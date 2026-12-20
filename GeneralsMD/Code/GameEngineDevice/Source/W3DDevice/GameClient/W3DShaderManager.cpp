@@ -846,6 +846,7 @@ static void pushDirect3D11Post(void)
 	Direct3D11_Set_Sun_Angle(TheGlobalData->m_sunSize * RADIANS_PER_TENTH_DEGREE);
 	Direct3D11_Set_Traced_Light_Resolution(TheGlobalData->m_tracedLightResolution / 100.0f);
 	Direct3D11_Set_Light_Bounces(TheGlobalData->m_lightBounces);
+	Direct3D11_Set_Ray_Denoiser(TheGlobalData->m_rayDenoiser != FALSE);
 }
 #endif
 

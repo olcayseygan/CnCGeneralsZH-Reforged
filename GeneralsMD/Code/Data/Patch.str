@@ -426,6 +426,10 @@ GUI:LightBounces
 "Light Bounces"
 END
 
+GUI:RayDenoiser
+"Denoiser"
+END
+
 GUI:GraphicsApi
 "Graphics API"
 END
@@ -8893,6 +8897,10 @@ END
 
 OPTIONTIP:LightBounces
 "For Ray Traced shadows only: sunlight that hits one surface and lands on another. At 1 a sunlit wall throws its colour onto the ground beside it and shade under a building fills in a little; each step past it lets the light go round one more corner first. 0 is off. Each step costs a little more on the graphics card; past 3 the picture barely changes."
+END
+
+OPTIONTIP:RayDenoiser
+"For Light Bounces only: smooths the bounced light's grain over each surface without spilling it onto the next, and keeps it off the edges of units and walls. Costs a little more on the graphics card. Nothing changes while Light Bounces is 0."
 END
 
 OPTIONTIP:TracedLightResolution

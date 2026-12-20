@@ -382,6 +382,8 @@ void Direct3D11_Ray_Traced_Lights();
 void Direct3D11_Ray_Traced_Bounces();
 // 0 off, 1 to 8 surfaces a path strikes.
 void Direct3D11_Set_Light_Bounces(int bounces);
+// The bounce light's denoiser: an edge filter over it and a depth-led spread to the full screen.
+void Direct3D11_Set_Ray_Denoiser(bool on);
 std::string Direct3D11_Ray_Shadow_Report();
 // ZHR_RT_LIGHTS_PROBE: the shadowed point lights' counts of the last frame read back, for a line
 // each logic frame; empty when nothing was lit.

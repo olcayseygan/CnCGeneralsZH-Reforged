@@ -3174,6 +3174,19 @@ TEST(dx11backend_a_half_scale_edge_comes_up_sharper_than_a_bilinear_stretch)
 // The Ray Traced level's grid for rays in any direction: a tilted triangle and one aside binned, one
 // left by an older pass ignored, and rays along the sun's depth and across it, short and long, from
 // inside the grid and from outside it.  The sun's matrix is the identity, so the world is clip space.
+// A program that fails to compile refuses the whole pass, so Light Bounces would draw nothing with the
+// Denoiser off as well.
+TEST(dx11backend_the_light_bounce_programs_compile)
+{
+	DX11DeviceClass device;
+	CHECK(device.Create_Offscreen());
+	DX11BackendClass backend;
+	CHECK(backend.Initialise(&device));
+	DX11RayBounceClass bounces;
+	CHECK(bounces.Make(backend, device.Get_Device(), 64, 48));
+	bounces.Release();
+}
+
 TEST(dx11backend_the_ray_grid_finds_a_triangle_from_any_side)
 {
 	DX11DeviceClass device;

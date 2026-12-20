@@ -58,6 +58,7 @@ static const char BOUNCE_BLOCK[] =
 	"    float4 BnSun;\n"				// the way to the sun; one when there is a sun
 	"    float4 BnSunColour;\n"			// the sun's colour; bounces
 	"    float4 BnTuning;\n"				// world units a pixel spans per unit of eye distance, most frames, strength, reach
+	"    float4 BnFilter;\n"				// the edge filter's step in half size pixels; one when denoising
 	"};\n";
 
 static const char BOUNCE_COMMON[] =
@@ -75,6 +76,37 @@ static const char BOUNCE_COMMON[] =
 	"{\n"
 	"    frames = fmod(packed, 32.0);\n"
 	"    distance_along = floor(packed / 32.0) * 0.25;\n"
+	"}\n";
+
+// The denoiser's edge test, for the fold, the edge filter and the apply.  A half size pixel's eye
+// distance against what the pixel's own depth slope expects there, out of BN_EDGE_PIXELS pixels'
+// width of world at that distance.
+static const char BOUNCE_EDGE[] =
+	"#define BN_EDGE_PIXELS 4.0\n"
+	"float bn_half_distance(int2 half_pixel)\n"
+	"{\n"
+	"    return bn_eye_distance(BnDepth.Load(int3(min(half_pixel * 2 + 1, int2(BnScreen.xy) - 1), 0)));\n"
+	"}\n"
+	// The slope each way off the nearer neighbour, so an edge on one side does not tilt the plane; at
+	// the frame's edge the one neighbour there is.
+	"float bn_nearer(float behind, float ahead, int at, int last)\n"
+	"{\n"
+	"    if (at <= 0) return ahead;\n"
+	"    if (at >= last) return behind;\n"
+	"    return abs(behind) < abs(ahead) ? behind : ahead;\n"
+	"}\n"
+	"float2 bn_slope(int2 half_pixel, float centre, int2 last)\n"
+	"{\n"
+	"    float left = bn_half_distance(max(half_pixel - int2(1, 0), int2(0, 0)));\n"
+	"    float right = bn_half_distance(min(half_pixel + int2(1, 0), last));\n"
+	"    float up = bn_half_distance(max(half_pixel - int2(0, 1), int2(0, 0)));\n"
+	"    float down = bn_half_distance(min(half_pixel + int2(0, 1), last));\n"
+	"    return float2(bn_nearer(centre - left, right - centre, half_pixel.x, last.x),\n"
+	"        bn_nearer(centre - up, down - centre, half_pixel.y, last.y));\n"
+	"}\n"
+	"float bn_edge(int2 tap, float expected)\n"
+	"{\n"
+	"    return exp(-abs(bn_half_distance(tap) - expected) / (BN_EDGE_PIXELS * BnTuning.x * abs(expected) + 1e-4));\n"
 	"}\n";
 
 static const char BOUNCE_TRACE_PROGRAM[] =
@@ -186,12 +218,26 @@ static const char BOUNCE_FOLD_PROGRAM[] =
 	"    float distance_along = bn_eye_distance(raw);\n"
 	"    if (raw >= 0.99999) { BnFolded[half_pixel] = float4(0.0, 0.0, 0.0, bn_pack(distance_along, 0.0)); return; }\n"
 	"    float3 now = float3(0.0, 0.0, 0.0);\n"
-	"    [unroll] for (int y = -1; y <= 1; ++y) {\n"
-	"        [unroll] for (int x = -1; x <= 1; ++x) {\n"
-	"            now += BnRaw.Load(int3(clamp(half_pixel + int2(x, y), int2(0, 0), last), 0)).rgb;\n"
+	"    if (BnFilter.y > 0.5) {\n"
+	"        float weights = 0.0;\n"
+	"        float2 slope = bn_slope(half_pixel, distance_along, last);\n"
+	"        [unroll] for (int y = -1; y <= 1; ++y) {\n"
+	"            [unroll] for (int x = -1; x <= 1; ++x) {\n"
+	"                int2 tap = clamp(half_pixel + int2(x, y), int2(0, 0), last);\n"
+	"                float weight = bn_edge(tap, distance_along + dot(slope, float2(x, y)));\n"
+	"                now += BnRaw.Load(int3(tap, 0)).rgb * weight;\n"
+	"                weights += weight;\n"
+	"            }\n"
 	"        }\n"
+	"        now /= weights;\n"
+	"    } else {\n"
+	"        [unroll] for (int y = -1; y <= 1; ++y) {\n"
+	"            [unroll] for (int x = -1; x <= 1; ++x) {\n"
+	"                now += BnRaw.Load(int3(clamp(half_pixel + int2(x, y), int2(0, 0), last), 0)).rgb;\n"
+	"            }\n"
+	"        }\n"
+	"        now /= 9.0;\n"
 	"    }\n"
-	"    now /= 9.0;\n"
 	"    float3 history = now;\n"
 	"    float frames = 0.0;\n"
 	"    float4 before = mul(float4(bn_world(texel, raw), 1.0), BnPreviousClipFromWorld);\n"
@@ -233,12 +279,70 @@ static const char BOUNCE_FOLD_PROGRAM[] =
 // The folded light onto the scene, bilinear from the half size texture: the blend takes the scene
 // times one plus it.
 static const char BOUNCE_APPLY_PROGRAM[] =
-	"Texture2D<float4> BnLight : register(t0);\n"
+	"Texture2D<float4> BnLight : register(t1);\n"
 	"SamplerState BnSampler : register(s0);\n"
 	"float4 main(float4 position : SV_Position) : SV_Target\n"
 	"{\n"
 	"    float2 at = (position.xy * 0.5 - 0.25) / BnHalf.xy;\n"
-	"    return float4(BnLight.SampleLevel(BnSampler, at, 0.0).rgb, 1.0);\n"
+	"    float3 spread = BnLight.SampleLevel(BnSampler, at, 0.0).rgb;\n"
+	"    if (BnFilter.y < 0.5) return float4(spread, 1.0);\n"
+	// The denoiser's: the four half size pixels round this one, each only as far as its depth is this pixel's.
+	"    float here = bn_eye_distance(BnDepth.Load(int3(int2(position.xy), 0)));\n"
+	"    float allowed = BN_EDGE_PIXELS * BnTuning.x * here;\n"
+	"    float2 half_at = (position.xy - 1.5) * 0.5;\n"
+	"    int2 corner = int2(floor(half_at));\n"
+	"    float2 part = half_at - corner;\n"
+	"    int2 last = int2(BnHalf.xy) - 1;\n"
+	"    float3 sum = float3(0.0, 0.0, 0.0);\n"
+	"    float total = 0.0;\n"
+	"    float3 nearest = spread;\n"
+	"    float nearest_gap = 1e30;\n"
+	"    [unroll] for (int y = 0; y < 2; ++y) {\n"
+	"        [unroll] for (int x = 0; x < 2; ++x) {\n"
+	"            int2 tap = clamp(corner + int2(x, y), int2(0, 0), last);\n"
+	"            float gap = abs(bn_half_distance(tap) - here);\n"
+	"            float3 light = BnLight.Load(int3(tap, 0)).rgb;\n"
+	"            float weight = (x == 1 ? part.x : 1.0 - part.x) * (y == 1 ? part.y : 1.0 - part.y) * exp(-gap / allowed);\n"
+	"            sum += light * weight;\n"
+	"            total += weight;\n"
+	"            if (gap < nearest_gap) { nearest_gap = gap; nearest = light; }\n"
+	"        }\n"
+	"    }\n"
+	// A pixel on none of the four surfaces (a pole, a wire) takes the one nearest its depth.
+	"    return float4(total > 0.001 ? sum / total : nearest, 1.0);\n"
+	"}\n";
+
+// One pass of the denoiser's edge filter, a half size pixel a thread: the a-trous 5x5 of the B3 spline
+// at BnFilter.x half size pixels a step, each tap weighed by how far its eye distance lies off the
+// plane the pixel's own depth slope makes.  Three passes at 1, 2 and 4 reach 14 half size pixels, 28 of the screen's.
+// ponytail: depth alone decides an edge, so a wall's foot and the ground before it share their light
+// where the two meet at one depth; a normal or albedo guide is the upgrade.
+static const char BOUNCE_FILTER_PROGRAM[] =
+	"Texture2D<float4> BnFilterIn : register(t2);\n"
+	"RWTexture2D<float4> BnFiltered : register(u0);\n"
+	"[numthreads(8, 8, 1)]\n"
+	"void main(uint3 id : SV_DispatchThreadID)\n"
+	"{\n"
+	"    int2 half_pixel = int2(id.xy);\n"
+	"    int2 last = int2(BnHalf.xy) - 1;\n"
+	"    if (any(half_pixel > last)) return;\n"
+	"    float centre = bn_half_distance(half_pixel);\n"
+	"    float2 slope = bn_slope(half_pixel, centre, last);\n"
+	"    const float spline[5] = { 0.0625, 0.25, 0.375, 0.25, 0.0625 };\n"
+	"    int step = (int)BnFilter.x;\n"
+	"    float3 sum = float3(0.0, 0.0, 0.0);\n"
+	"    float total = 0.0;\n"
+	"    [unroll] for (int y = -2; y <= 2; ++y) {\n"
+	"        [unroll] for (int x = -2; x <= 2; ++x) {\n"
+	"            int2 offset = int2(x, y) * step;\n"
+	"            int2 tap = half_pixel + offset;\n"
+	"            if (any(tap < 0) || any(tap > last)) continue;\n"
+	"            float weight = spline[x + 2] * spline[y + 2] * bn_edge(tap, centre + dot(slope, float2(offset)));\n"
+	"            sum += BnFilterIn.Load(int3(tap, 0)).rgb * weight;\n"
+	"            total += weight;\n"
+	"        }\n"
+	"    }\n"
+	"    BnFiltered[half_pixel] = float4(total > 0.0 ? sum / total : float3(0.0, 0.0, 0.0), 1.0);\n"
 	"}\n";
 
 // a times b, row vectors as the backend's matrices are.
@@ -266,8 +370,10 @@ static void release_all(IUnknown ** const held[], unsigned count)
 }
 
 DX11RayBounceClass::DX11RayBounceClass()
-	: Refused(false), BounceCount(0), Width(0), Height(0), Program(NULL), Accumulate(NULL), Apply(NULL), ApplyBlend(NULL),
-	  ConstantBuffer(NULL), Sampler(NULL), Texture(NULL), Write(NULL), Read(NULL), HistoryIndex(0), HistoryHeld(false),
+	: Refused(false), BounceCount(0), Denoise(false), Width(0), Height(0), Program(NULL), Accumulate(NULL), EdgeFilter(NULL),
+	  Apply(NULL), ApplyBlend(NULL),
+	  ConstantBuffer(NULL), Sampler(NULL), Texture(NULL), Write(NULL), Read(NULL), Spare(NULL), SpareWrite(NULL), SpareRead(NULL),
+	  HistoryIndex(0), HistoryHeld(false),
 	  TracedThisFrame(false), TracedLastFrame(false), FrameNumber(0)
 {
 	memset(History, 0, sizeof(History));
@@ -287,8 +393,9 @@ void DX11RayBounceClass::Set_Bounces(unsigned bounces)
 
 void DX11RayBounceClass::Release()
 {
-	IUnknown ** const held[] = { (IUnknown **)&Program, (IUnknown **)&Accumulate, (IUnknown **)&Apply, (IUnknown **)&ApplyBlend,
-		(IUnknown **)&ConstantBuffer, (IUnknown **)&Sampler, (IUnknown **)&Write, (IUnknown **)&Read, (IUnknown **)&Texture,
+	IUnknown ** const held[] = { (IUnknown **)&Program, (IUnknown **)&Accumulate, (IUnknown **)&EdgeFilter, (IUnknown **)&Apply,
+		(IUnknown **)&ApplyBlend, (IUnknown **)&ConstantBuffer, (IUnknown **)&Sampler, (IUnknown **)&Write, (IUnknown **)&Read,
+		(IUnknown **)&Texture, (IUnknown **)&SpareWrite, (IUnknown **)&SpareRead, (IUnknown **)&Spare,
 		(IUnknown **)&HistoryWrite[0], (IUnknown **)&HistoryRead[0], (IUnknown **)&History[0],
 		(IUnknown **)&HistoryWrite[1], (IUnknown **)&HistoryRead[1], (IUnknown **)&History[1] };
 	release_all(held, sizeof(held) / sizeof(held[0]));
@@ -310,9 +417,11 @@ bool DX11RayBounceClass::Make(DX11BackendClass & backend, ID3D11Device * device,
 		made = backend.Compile_Program(tally + BOUNCE_LIST_CAP + DX11RayGridClass::First_Hit_Program() + block + BOUNCE_COMMON
 				+ BOUNCE_TRACE_PROGRAM, "raybounce", "cs_5_0", code)
 			&& SUCCEEDED(device->CreateComputeShader(&code[0], code.size(), NULL, &Program));
-		made = made && backend.Compile_Program(block + BOUNCE_COMMON + BOUNCE_FOLD_PROGRAM, "raybouncefold", "cs_5_0", code)
+		made = made && backend.Compile_Program(block + BOUNCE_COMMON + BOUNCE_EDGE + BOUNCE_FOLD_PROGRAM, "raybouncefold", "cs_5_0", code)
 			&& SUCCEEDED(device->CreateComputeShader(&code[0], code.size(), NULL, &Accumulate));
-		made = made && backend.Compile_Program(block + BOUNCE_APPLY_PROGRAM, "raybounceapply", "ps_5_0", code)
+		made = made && backend.Compile_Program(block + BOUNCE_COMMON + BOUNCE_EDGE + BOUNCE_FILTER_PROGRAM, "raybouncefilter", "cs_5_0", code)
+			&& SUCCEEDED(device->CreateComputeShader(&code[0], code.size(), NULL, &EdgeFilter));
+		made = made && backend.Compile_Program(block + BOUNCE_COMMON + BOUNCE_EDGE + BOUNCE_APPLY_PROGRAM, "raybounceapply", "ps_5_0", code)
 			&& SUCCEEDED(device->CreatePixelShader(&code[0], code.size(), NULL, &Apply));
 		D3D11_BUFFER_DESC constants;
 		memset(&constants, 0, sizeof(constants));
@@ -342,6 +451,7 @@ bool DX11RayBounceClass::Make(DX11BackendClass & backend, ID3D11Device * device,
 	}
 	if (made && (Texture == NULL || Width != width || Height != height)) {
 		IUnknown ** const old[] = { (IUnknown **)&Write, (IUnknown **)&Read, (IUnknown **)&Texture,
+			(IUnknown **)&SpareWrite, (IUnknown **)&SpareRead, (IUnknown **)&Spare,
 			(IUnknown **)&HistoryWrite[0], (IUnknown **)&HistoryRead[0], (IUnknown **)&History[0],
 			(IUnknown **)&HistoryWrite[1], (IUnknown **)&HistoryRead[1], (IUnknown **)&History[1] };
 		release_all(old, sizeof(old) / sizeof(old[0]));
@@ -357,7 +467,10 @@ bool DX11RayBounceClass::Make(DX11BackendClass & backend, ID3D11Device * device,
 		description.BindFlags = D3D11_BIND_UNORDERED_ACCESS | D3D11_BIND_SHADER_RESOURCE;
 		made = SUCCEEDED(device->CreateTexture2D(&description, NULL, &Texture))
 			&& SUCCEEDED(device->CreateUnorderedAccessView(Texture, NULL, &Write))
-			&& SUCCEEDED(device->CreateShaderResourceView(Texture, NULL, &Read));
+			&& SUCCEEDED(device->CreateShaderResourceView(Texture, NULL, &Read))
+			&& SUCCEEDED(device->CreateTexture2D(&description, NULL, &Spare))
+			&& SUCCEEDED(device->CreateUnorderedAccessView(Spare, NULL, &SpareWrite))
+			&& SUCCEEDED(device->CreateShaderResourceView(Spare, NULL, &SpareRead));
 		// The packed eye distance and frames need a float's 24 bits.
 		description.Format = DXGI_FORMAT_R32G32B32A32_FLOAT;
 		for (unsigned index = 0; index < 2 && made; ++index) {
@@ -446,6 +559,8 @@ bool DX11BackendClass::Trace_Ray_Bounces()
 	block.Tuning[1] = BOUNCE_FRAMES;
 	block.Tuning[2] = BOUNCE_STRENGTH;
 	block.Tuning[3] = BOUNCE_REACH;
+	block.Filter[0] = 1.0f;
+	block.Filter[1] = bounces.Denoise ? 1.0f : 0.0f;
 	context->UpdateSubresource(bounces.ConstantBuffer, 0, NULL, &block, 0, 0);
 
 	// The depth is read, so it cannot stay bound as the depth the frame tests against.
@@ -479,6 +594,26 @@ bool DX11BackendClass::Trace_Ray_Bounces()
 	ID3D11ShaderResourceView * no_reads[4] = { NULL, NULL, NULL, NULL };
 	ID3D11Buffer * no_buffer = NULL;
 	context->CSSetUnorderedAccessViews(0, 1, &no_write, NULL);
+	// The denoiser's edge filter: the history into the raw paths' texture, then to and fro with the
+	// spare, so the third pass lands back in the raw paths' texture for the apply.
+	ID3D11ShaderResourceView * shown = bounces.HistoryRead[bounces.HistoryIndex];
+	if (bounces.Denoise) {
+		const unsigned FILTER_PASSES = 3;
+		ID3D11ShaderResourceView * const sources[FILTER_PASSES] = { shown, bounces.Read, bounces.SpareRead };
+		ID3D11UnorderedAccessView * const targets[FILTER_PASSES] = { bounces.Write, bounces.SpareWrite, bounces.Write };
+		context->CSSetShader(bounces.EdgeFilter, NULL, 0);
+		for (unsigned pass = 0; pass < FILTER_PASSES; ++pass) {
+			block.Filter[0] = static_cast<float>(1u << pass);
+			context->UpdateSubresource(bounces.ConstantBuffer, 0, NULL, &block, 0, 0);
+			ID3D11ShaderResourceView * filtering[3] = { depth, NULL, sources[pass] };
+			context->CSSetShaderResources(0, 3, filtering);
+			context->CSSetUnorderedAccessViews(0, 1, &targets[pass], NULL);
+			context->Dispatch(groups_x, groups_y, 1);
+			context->CSSetUnorderedAccessViews(0, 1, &no_write, NULL);
+			context->CSSetShaderResources(0, 3, no_reads);
+		}
+		shown = bounces.Read;
+	}
 	context->CSSetShaderResources(0, 4, no_reads);
 	context->CSSetConstantBuffers(0, 1, &no_buffer);
 	context->CSSetShader(NULL, NULL, 0);
@@ -499,13 +634,14 @@ bool DX11BackendClass::Trace_Ray_Bounces()
 	context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 	context->VSSetShader(DepthResolveVertexShader, NULL, 0);
 	context->PSSetConstantBuffers(0, 1, &bounces.ConstantBuffer);
-	context->PSSetShaderResources(0, 1, &bounces.HistoryRead[bounces.HistoryIndex]);
+	ID3D11ShaderResourceView * applying[2] = { depth, shown };
+	context->PSSetShaderResources(0, 2, applying);
 	context->PSSetSamplers(0, 1, &bounces.Sampler);
 	context->OMSetBlendState(bounces.ApplyBlend, NULL, 0xffffffff);
 	context->PSSetShader(bounces.Apply, NULL, 0);
 	context->Draw(3, 0);
 	ID3D11SamplerState * no_sampler = NULL;
-	context->PSSetShaderResources(0, 1, no_reads);
+	context->PSSetShaderResources(0, 2, no_reads);
 	context->PSSetConstantBuffers(0, 1, &no_buffer);
 	context->PSSetSamplers(0, 1, &no_sampler);
 	Forget_Bindings();

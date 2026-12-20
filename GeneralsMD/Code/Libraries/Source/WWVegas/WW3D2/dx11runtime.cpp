@@ -1200,6 +1200,11 @@ void Direct3D11_Set_Light_Bounces(int bounces)
 	Backend.Set_Light_Bounces(bounces > 0 ? static_cast<unsigned>(bounces) : 0u);
 }
 
+void Direct3D11_Set_Ray_Denoiser(bool on)
+{
+	Backend.Set_Ray_Denoiser(on);
+}
+
 void Direct3D11_Ray_Traced_Shadows()
 {
 	if (Active && Backend.Trace_Ray_Shadows()) {

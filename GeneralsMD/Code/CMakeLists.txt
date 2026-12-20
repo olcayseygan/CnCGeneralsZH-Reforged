@@ -742,7 +742,7 @@ target_link_libraries(dx11texture PUBLIC dx11resource d3d9 d3d11 dxguid)
 # screen passes over it.  Depends on the device and on nothing else: it reads a
 # texture and writes a render target, and knows nothing about the state
 # translation the rest of the backend is.
-add_library(dx11post STATIC ${WW}/WW3D2/dx11post.cpp)
+add_library(dx11post STATIC ${WW}/WW3D2/dx11post.cpp ${WW}/WW3D2/dx11dlss.cpp)
 set_target_properties(dx11post PROPERTIES CXX_STANDARD 17)
 target_include_directories(dx11post PUBLIC ${WW}/WW3D2)
 target_link_libraries(dx11post PUBLIC dx11device d3d11)
@@ -2256,6 +2256,24 @@ set(FFMPEG_RUNTIME
 add_custom_command(TARGET generals POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
           ${FFMPEG_RUNTIME} ${CMAKE_CURRENT_SOURCE_DIR}/../Run/)
+# DLSS Super Resolution (the Upscaler option's DLSS): NVIDIA's NGX library is built against the DLL runtime
+# and the game against the static one, so it lives in zhr_dlss.dll, built only where vendor.ps1 put the NGX
+# SDK (x64 alone has its library) and copied beside the exe with nvngx_dlss.dll, NVIDIA's model.  Without
+# them the game keeps EASU and says why in its log.
+set(NGX_DIR ${CMAKE_CURRENT_SOURCE_DIR}/Libraries/Source/NGX)
+if(EXISTS ${NGX_DIR}/include/nvsdk_ngx.h AND NOT CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "ARM64")
+  add_library(zhr_dlss SHARED Libraries/Source/ZhrDlss/zhr_dlss.cpp)
+  set_target_properties(zhr_dlss PROPERTIES CXX_STANDARD 17 MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+  target_include_directories(zhr_dlss PRIVATE ${WW}/WW3D2 ${NGX_DIR}/include)
+  target_link_libraries(zhr_dlss PRIVATE
+    $<IF:$<CONFIG:Debug>,${NGX_DIR}/lib/Windows_x86_64/nvsdk_ngx_d_dbg.lib,${NGX_DIR}/lib/Windows_x86_64/nvsdk_ngx_d.lib> d3d11)
+  add_dependencies(generals zhr_dlss)
+  add_custom_command(TARGET generals POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            $<TARGET_FILE:zhr_dlss> ${NGX_DIR}/bin/nvngx_dlss.dll ${CMAKE_CURRENT_SOURCE_DIR}/../Run/)
+else()
+  message(STATUS "DLSS: no NGX SDK in ${NGX_DIR}, the Upscaler's DLSS falls back to EASU (Tools/vendor.ps1 fetches it)")
+endif()
 # The Direct3D 11 programs that ship with the game, compiled by Microsoft's d3dcompiler_47 when they were
 # recorded (Tools/record-dx11-shaders.ps1): next to the exe, where the backend reads them before compiling
 # anything.  Without them a first start compiles every program, and under Wine that took minutes (X2).

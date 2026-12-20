@@ -402,6 +402,10 @@ GUI:Upscaler1
 "FSR 1"
 END
 
+GUI:Upscaler2
+"DLSS"
+END
+
 GUI:Sharpening
 "Sharpening"
 END
@@ -8868,7 +8872,7 @@ OPTIONTIP:LowLatency
 END
 
 OPTIONTIP:Upscaler
-"How the battlefield comes up to the screen when Render Scale is below 100%. FSR 1 follows edges, so a slanted wall stays one line instead of a smear over two or three pixels; it costs about a tenth of a millisecond. Does nothing at 100%."
+"How the battlefield comes up to the screen when Render Scale is below 100%. FSR 1 follows edges, so a slanted wall stays one line instead of a smear over two or three pixels; it costs about a tenth of a millisecond. DLSS (NVIDIA RTX cards) builds each frame from the last ones and smooths edges at 100% too; it needs Antialiasing off, and falls back to FSR 1 where it cannot run. Bilinear and FSR 1 do nothing at 100%."
 END
 
 OPTIONTIP:Sharpening

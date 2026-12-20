@@ -113,8 +113,9 @@ enum UpscalerType
 {
 	UPSCALER_BILINEAR	= 0,
 	UPSCALER_EASU			= 1,	///< FidelityFX Super Resolution 1's edge adaptive upsampling
+	UPSCALER_DLSS			= 2,	///< NVIDIA's DLSS Super Resolution, at 100 too; EASU where it cannot run
 
-	UPSCALER_COUNT		= 2,
+	UPSCALER_COUNT		= 3,
 };
 
 /** The device the game draws with, from the next start; -d3d9 still wins for one run. */
@@ -552,7 +553,7 @@ public:
 	Int m_textureFilterMode;			///< 0 bilinear, 1 trilinear, 2 anisotropic
 	Int m_anisotropyLevel;				///< samples anisotropic filtering may take; 0 = whatever the card offers
 	Int m_renderScale;						///< percent of the screen's width and height the world is drawn at, 50 to 100
-	Int m_upscaler;								///< how a render scale below 100 comes up to the screen: UPSCALER_BILINEAR or UPSCALER_EASU
+	Int m_upscaler;								///< how a render scale below 100 comes up to the screen: UPSCALER_BILINEAR, UPSCALER_EASU or UPSCALER_DLSS
 	Int m_sharpening;							///< the post chain's sharpen in hundredths, 0 to 100; 35 is what it always was
 	Int m_tracedLightResolution;	///< 25 to 100, hundredths of the screen the Ray Traced level's light and occlusion rays are cast at
 	Int m_sunSize;								///< the sun's disc in tenths of a degree, 5 to 50: how fast a Ray Traced shadow's edge spreads

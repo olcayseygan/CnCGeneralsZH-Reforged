@@ -15206,6 +15206,10 @@ GUI:Upscaler1
 "FSR 1"
 END
 
+GUI:Upscaler2
+"DLSS"
+END
+
 GUI:Sharpening
 "Keskinlik"
 END
@@ -23052,7 +23056,7 @@ OPTIONTIP:LowLatency
 END
 
 OPTIONTIP:Upscaler
-"Çizim Ölçeği yüzde 100'ün altındayken savaş alanının ekrana nasıl büyütüleceği. FSR 1 kenarları izler; eğik bir duvar iki üç piksele yayılmadan tek çizgi kalır. Bedeli milisaniyenin onda biri kadar. yüzde 100'de hiçbir şey yapmaz."
+"Çizim Ölçeği yüzde 100'ün altındayken savaş alanının ekrana nasıl büyütüleceği. FSR 1 kenarları izler; eğik bir duvar iki üç piksele yayılmadan tek çizgi kalır. Bedeli milisaniyenin onda biri kadar. DLSS (NVIDIA RTX kartlar) her kareyi öncekilerden kurar ve yüzde 100'de de kenarları yumuşatır; Kenar Yumuşatma kapalı olmalıdır, çalışamadığı yerde FSR 1'e döner. Bilineer ve FSR 1 yüzde 100'de hiçbir şey yapmaz."
 END
 
 OPTIONTIP:Sharpening

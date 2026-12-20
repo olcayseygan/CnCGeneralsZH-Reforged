@@ -681,8 +681,9 @@ const OptionDef TheOptionCatalog[] =
 		OPTION_INT, APPLY_LIVE, 50, 100,
 		get_m_renderScale, set_m_renderScale },
 
-	// How the world drawn below 100 comes up to the screen: a bilinear stretch, or AMD's FidelityFX
-	// Super Resolution 1 edge adaptive upsampling, about 0.1 ms more at 1080p.  Nothing at 100.
+	// How the world drawn below 100 comes up to the screen: a bilinear stretch, AMD's FidelityFX
+	// Super Resolution 1 edge adaptive upsampling, about 0.1 ms more at 1080p, or NVIDIA's DLSS Super
+	// Resolution on an RTX card, which also runs at 100 as anti-aliasing (EASU where it cannot).
 	// Direct3D 11 only, read by the post chain every frame (pushDirect3D11Post).
 	{ "Upscaler",									OPT_WND( "ComboBoxUpscaler" ), "GUI:Upscaler",
 		OPTION_ENUM, APPLY_LIVE, 0, UPSCALER_COUNT - 1,

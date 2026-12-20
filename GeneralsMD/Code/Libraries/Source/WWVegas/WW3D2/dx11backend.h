@@ -443,15 +443,28 @@ public:
 	// before Set_Scene_View, under an orthographic camera or when the device refused the pass.  A
 	// frame after one without a scene camera reads nought everywhere.
 	ID3D11ShaderResourceView * Scene_Motion();
+	// The scene camera for the motion vectors alone, every frame with the projection held being the
+	// camera's: Set_Scene_View does it too, but runs only when the sun's map begins, and making it
+	// run always would switch the haze and the occlusion on for frames without one.
+	void Set_Motion_View(const float view[16]);
+	// The frame's jitter put on a perspective projection read back from the device (the programs
+	// that build their matrix on the CPU), the same step Set_Transform puts on the scene's.
+	void Apply_Camera_Jitter(float projection[16]) const;
 	// The camera jitter for a temporal reader: every perspective projection set here while it is on
 	// is moved by Direct3D11_Jitter_Offset's sub-pixel step of the frame, the scene's depth included.
-	// Not the programs that build their matrix on the CPU from the wrapper's projection (the batched
-	// trees, the grass, the classic water's waves), and nothing is recorded for Scene_Motion on a
-	// frame whose sun map did not begin (shadows off, Classic).  Off by default, and nothing may turn
-	// it on that does not resolve the jitter out again, or the picture shakes by up to half a pixel.
+	// The programs that build their matrix on the CPU (the batched trees, the grass, the classic
+	// water's waves) take it through DX8Wrapper::_Get_DX8_Transform.  Off by default, and nothing
+	// may turn it on that does not resolve the jitter out again, or the picture shakes by up to half
+	// a pixel.
 	void Set_Camera_Jitter(bool on);
 	// This frame's jitter in pixels of the scene target; false and nought while it is off.
 	bool Camera_Jitter(float pixels[2]) const;
+	// The last frame's camera is known, so this frame's vectors say where its pixels were; false on
+	// the first frame and after one with no camera, when a temporal reader has no history to take.
+	bool Motion_Has_History() const { return PreviousSceneKnown; }
+	// The camera's eye moved further than a scroll takes it in one frame: a jump on the minimap or to an
+	// event, which a temporal reader takes as a cut and starts its history again.
+	bool Motion_Is_Cut() const;
 	// The last vectors made, read back (a stall): their mean, mean length and longest in pixels and
 	// this frame's jitter, for the probe that ZHR_MOTION_PROBE adds to the DX11 GPU line.
 	std::string Motion_Report();
@@ -943,7 +956,13 @@ private:
 	// depth was drawn, with the jitter it carried in clip units.
 	float SceneView[16];
 	float SceneProjection[16];
-	float SceneJitter[2];
+	// The camera the motion vectors take, from Set_Scene_View or Set_Motion_View: its view, its
+	// projection as drawn and the jitter that carried in clip units.
+	float MotionView[16];
+	float PreviousMotionView[16];		// the motion camera of the frame PreviousSceneClip came from
+	float MotionProjection[16];
+	float MotionJitter[2];
+	bool MotionViewThisFrame;
 	// The jitter: wanted, the frame of its cycle, and this frame's step in clip units and pixels.
 	bool JitterWanted;
 	unsigned JitterFrame;

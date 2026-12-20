@@ -280,6 +280,14 @@ unsigned Direct3D11_Shadow_Skin_Generation();
 // back.  A draw made in camera space (identity view, perspective projection: the sorted particles)
 // looks its shadow up through it.
 void Direct3D11_Set_Scene_View(const float view[16]);
+// The same camera for the motion vectors alone, every frame, whether the sun's map ran or not.
+void Direct3D11_Set_Motion_View(const float view[16]);
+// A perspective projection read back from the device takes the frame's camera jitter, as the
+// scene's own draws do; nought when the jitter is off.
+void Direct3D11_Jitter_Projection(float projection[16]);
+// The next thing said about the Upscaler's DLSS (running, its mode and sizes, or why not), each said
+// once a session, NULL when none is waiting; the game logs them.
+const char * Direct3D11_Take_Dlss_Report();
 
 // The draws that follow carry a fire's glow in their normals, to be added after the shade
 // (DX11BackendClass::Set_Smoke_Glow).  The sorting pool sets it around the smoke billboards' runs.

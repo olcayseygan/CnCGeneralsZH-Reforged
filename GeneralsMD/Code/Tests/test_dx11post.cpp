@@ -34,6 +34,7 @@
 #include "test_harness.h"
 
 #include "dx11device.h"
+#include "dx11dlss.h"
 #include "dx11post.h"
 #include "dx11runtime.h"
 
@@ -258,6 +259,19 @@ TEST(dx11post_chain_names_parse)
 	CHECK_STR("sharpen", DX11Post_Effect_Name(DX11_POST_SHARPEN));
 	CHECK_STR("copy", DX11Post_Effect_Name(DX11_POST_COPY));
 	CHECK_STR("bloom", DX11Post_Effect_Name(DX11_POST_BLOOM));
+}
+
+// Render Scale picks DLSS's mode: each mode's share of the display width or more takes it, so the
+// default 67 at 1920 (1286 wide) is Quality and 100 is DLAA.
+TEST(dx11post_dlss_quality_follows_the_render_scale)
+{
+	const unsigned display = 1920;
+	CHECK_EQ((int)ZHR_DLSS_DLAA, DX11DlssClass::Quality_For(1920, display));
+	CHECK_EQ((int)ZHR_DLSS_QUALITY, DX11DlssClass::Quality_For(1286, display));
+	CHECK_EQ((int)ZHR_DLSS_QUALITY, DX11DlssClass::Quality_For(1191, display));
+	CHECK_EQ((int)ZHR_DLSS_BALANCED, DX11DlssClass::Quality_For(1113, display));
+	CHECK_EQ((int)ZHR_DLSS_PERFORMANCE, DX11DlssClass::Quality_For(960, display));
+	CHECK_EQ((int)ZHR_DLSS_ULTRA_PERFORMANCE, DX11DlssClass::Quality_For(640, display));
 }
 
 TEST(dx11post_off_and_nonsense_both_leave_no_chain)

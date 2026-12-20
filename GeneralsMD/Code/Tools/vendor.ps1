@@ -182,6 +182,40 @@ function Install-Mbedtls {
   Step "mbedTLS 3.6.7 -> Libraries\Source\mbedtls"
 }
 
+# --- NVIDIA's NGX SDK for DLSS Super Resolution, out of the Streamline SDK's public release, checked
+# against the sha256 of the archive as it was first taken. Only the headers, the x64 import libraries,
+# nvngx_dlss.dll (the model, NVIDIA's to redistribute with the game under its licence) and the licences
+# are kept; CMakeLists.txt builds zhr_dlss.dll on them. The archive is 276 MB, so it is fetched once.
+function Install-Ngx {
+  $destination = Join-Path $libraries 'Source\NGX'
+  $stamp = Join-Path $destination 'streamline-2.14.16'
+  if ((Test-Path $stamp) -and -not $Force) { return }
+  $sha = '32041E51DB0CAB709A271B72A352281B690C2ABBD669A827809401A5DD23956B'
+  $archive = Get-File 'https://github.com/NVIDIA-RTX/Streamline/releases/download/v2.14.16/streamline-sdk-v2.14.16.zip' (Join-Path $work 'streamline-sdk-v2.14.16.zip')
+  $hash = (Get-FileHash $archive -Algorithm SHA256).Hash
+  if ($hash -ne $sha) {
+    Remove-Item $archive -ErrorAction SilentlyContinue
+    throw "streamline-sdk-v2.14.16.zip downloaded with hash $hash, and it was taken as $sha"
+  }
+  $target = Join-Path $work 'ngx'
+  if (Test-Path $target) { Remove-Item -Recurse -Force $target }
+  New-Item -ItemType Directory -Force -Path $target | Out-Null
+  Step 'unpacking the NGX SDK'
+  tar -xf $archive -C $target external/ngx-sdk bin/x64/nvngx_dlss.dll bin/x64/nvngx_dlss.license.txt
+  # folder by folder, so the committed .gitignore stays
+  foreach ($name in @('include', 'lib')) {
+    $folder = Join-Path $destination $name
+    if (Test-Path $folder) { Remove-Item -Recurse -Force $folder }
+    Copy-Item (Join-Path $target "external\ngx-sdk\$name") $folder -Recurse -Force
+  }
+  New-Item -ItemType Directory -Force -Path (Join-Path $destination 'bin') | Out-Null
+  Copy-Item (Join-Path $target 'bin\x64\nvngx_dlss.dll') (Join-Path $destination 'bin') -Force
+  Copy-Item (Join-Path $target 'bin\x64\nvngx_dlss.license.txt') (Join-Path $destination 'bin') -Force
+  Copy-Item (Join-Path $target 'external\ngx-sdk\license.txt') (Join-Path $destination 'license.txt') -Force
+  Set-Content -Path $stamp -Value $sha
+  Step "NGX SDK (Streamline 2.14.16) -> Libraries\Source\NGX"
+}
+
 # --- The fork's own upscaled art: every 3D texture at twice its size, and the ground, and the
 # rebuilt models, one Reforged<Side>.big per side that Tools\artpack.py packs, and the structures'
 # fracture sets in ReforgedFracture.big, cut from retail models and so never in git either. Not in git -
@@ -312,6 +346,7 @@ Install-DirectX
 Install-GameSpy
 Install-Miniaudio
 Install-Mbedtls
+Install-Ngx
 # SDL3 is the platform layer for everything that is not Windows (decision 3 in PORTING.md). Windows
 # keeps Win32Device, so it is not fetched here; vendor.sh fetches it, and says it skips DirectX the
 # same way. The same holds for SDL3's Metal patch, Libraries\Source\sdl3-metal-windowless.patch:

@@ -3164,6 +3164,7 @@ Libraries/Source/EABrowserDispatch/BrowserDispatch.idl
 Libraries/Source/EABrowserDispatch/EABrowserDispatch.dsp
 Libraries/Source/FFmpeg/.gitignore
 Libraries/Source/GameSpy/.gitignore
+Libraries/Source/NGX/.gitignore
 Libraries/Source/SDL3/.gitignore
 Libraries/Source/SDL_shadercross/.gitignore
 Libraries/Source/SPIRV-Cross/.gitignore
@@ -3275,6 +3276,8 @@ Libraries/Source/WWVegas/WW3D2/dx11backend.cpp
 Libraries/Source/WWVegas/WW3D2/dx11backend.h
 Libraries/Source/WWVegas/WW3D2/dx11device.cpp
 Libraries/Source/WWVegas/WW3D2/dx11device.h
+Libraries/Source/WWVegas/WW3D2/dx11dlss.cpp
+Libraries/Source/WWVegas/WW3D2/dx11dlss.h
 Libraries/Source/WWVegas/WW3D2/dx11latency.cpp
 Libraries/Source/WWVegas/WW3D2/dx11latency.h
 Libraries/Source/WWVegas/WW3D2/dx11layout.cpp
@@ -3529,6 +3532,7 @@ Libraries/Source/WWVegas/WW3D2/ww3dformat.cpp
 Libraries/Source/WWVegas/WW3D2/ww3dformat.h
 Libraries/Source/WWVegas/WW3D2/ww3dids.h
 Libraries/Source/WWVegas/WW3D2/ww3dtrig.h
+Libraries/Source/WWVegas/WW3D2/zhr_dlss.h
 Libraries/Source/WWVegas/WWAudio/AABTreeSoundCullClass.h
 Libraries/Source/WWVegas/WWAudio/AudibleSound.cpp
 Libraries/Source/WWVegas/WWAudio/AudibleSound.h
@@ -4061,6 +4065,7 @@ Libraries/Source/WWVegas/wwshade/shdsimple.h
 Libraries/Source/WWVegas/wwshade/shdsubmesh.cpp
 Libraries/Source/WWVegas/wwshade/shdsubmesh.h
 Libraries/Source/WWVegas/wwshade/wwshade.dsp
+Libraries/Source/ZhrDlss/zhr_dlss.cpp
 Libraries/Source/d3d8to9/.gitignore
 Libraries/Source/debug/_pch.cpp
 Libraries/Source/debug/_pch.h

@@ -329,12 +329,16 @@ DX11BackendClass::DX11BackendClass()
 	set_identity(SceneProjection);
 	SceneViewKnown = false;
 	SceneViewThisFrame = false;
-	SceneJitter[0] = SceneJitter[1] = 0.0f;
+	set_identity(MotionView);
+	set_identity(MotionProjection);
+	MotionJitter[0] = MotionJitter[1] = 0.0f;
+	MotionViewThisFrame = false;
 	JitterWanted = false;
 	JitterFrame = 0;
 	JitterClip[0] = JitterClip[1] = 0.0f;
 	JitterPixels[0] = JitterPixels[1] = 0.0f;
 	set_identity(PreviousSceneClip);
+	set_identity(PreviousMotionView);
 	PreviousSceneKnown = false;
 	MotionThisFrame = NULL;
 	SmokeMapSurface = NULL;
@@ -1821,30 +1825,81 @@ void DX11BackendClass::Set_Scene_View(const float view[16])
 		ConstantsChanged = true;
 	}
 	memcpy(SceneProjection, Projection, sizeof(SceneProjection));
-	const bool jittered = JitterWanted && Projection[11] != 0.0f;
-	SceneJitter[0] = jittered ? JitterClip[0] * Projection[11] : 0.0f;
-	SceneJitter[1] = jittered ? JitterClip[1] * Projection[11] : 0.0f;
 	SceneViewThisFrame = true;
+	Set_Motion_View(view);
+}
+
+void DX11BackendClass::Set_Motion_View(const float view[16])
+{
+	// The world's camera comes first in a frame; a preview drawn after it (the skins, the ladder) must
+	// not become the camera the next frame's vectors start from.
+	if (MotionViewThisFrame) {
+		return;
+	}
+	memcpy(MotionView, view, sizeof(MotionView));
+	memcpy(MotionProjection, Projection, sizeof(MotionProjection));
+	const bool jittered = JitterWanted && Projection[11] != 0.0f;
+	MotionJitter[0] = jittered ? JitterClip[0] * Projection[11] : 0.0f;
+	MotionJitter[1] = jittered ? JitterClip[1] * Projection[11] : 0.0f;
+	MotionViewThisFrame = true;
+}
+
+// A view matrix in the device's row vector form: the eye is where the rotation takes the translation
+// back to nought.
+static void eye_of_view(const float view[16], float eye[3])
+{
+	for (int axis = 0; axis < 3; ++axis) {
+		eye[axis] = -(view[12] * view[axis * 4] + view[13] * view[axis * 4 + 1] + view[14] * view[axis * 4 + 2]);
+	}
+}
+
+bool DX11BackendClass::Motion_Is_Cut() const
+{
+	// A full speed scroll at 20 frames a second moves the eye about 50 units; a jump moves hundreds.
+	static const float CUT_DISTANCE = 120.0f;
+	if (!PreviousSceneKnown || !MotionViewThisFrame) {
+		return false;
+	}
+	float now[3];
+	float before[3];
+	eye_of_view(MotionView, now);
+	eye_of_view(PreviousMotionView, before);
+	const float x = now[0] - before[0];
+	const float y = now[1] - before[1];
+	const float z = now[2] - before[2];
+	return x * x + y * y + z * z > CUT_DISTANCE * CUT_DISTANCE;
 }
 
 bool DX11BackendClass::Scene_Clip_Unjittered(float clip_from_world[16]) const
 {
-	if (!SceneViewThisFrame || SceneProjection[11] == 0.0f) {
+	if (!MotionViewThisFrame || MotionProjection[11] == 0.0f) {
 		return false;
 	}
 	float projection[16];
-	memcpy(projection, SceneProjection, sizeof(projection));
-	projection[8] -= SceneJitter[0];
-	projection[9] -= SceneJitter[1];
-	multiply(SceneView, projection, clip_from_world);
+	memcpy(projection, MotionProjection, sizeof(projection));
+	projection[8] -= MotionJitter[0];
+	projection[9] -= MotionJitter[1];
+	multiply(MotionView, projection, clip_from_world);
 	return true;
+}
+
+void DX11BackendClass::Apply_Camera_Jitter(float projection[16]) const
+{
+	if (JitterWanted && projection[11] != 0.0f) {
+		projection[8] += JitterClip[0] * projection[11];
+		projection[9] += JitterClip[1] * projection[11];
+	}
 }
 
 void DX11BackendClass::Open_Frame()
 {
 	PreviousSceneKnown = Scene_Clip_Unjittered(PreviousSceneClip);
+	if (PreviousSceneKnown) {
+		memcpy(PreviousMotionView, MotionView, sizeof(PreviousMotionView));
+	}
 	MotionThisFrame = NULL;
 	SceneViewThisFrame = false;
+	MotionViewThisFrame = false;
 	if (JitterWanted && Device != NULL && Device->Get_Scene_Width() > 0 && Device->Get_Scene_Height() > 0) {
 		++JitterFrame;
 		Direct3D11_Jitter_Offset(JitterFrame, JitterPixels[0], JitterPixels[1]);
@@ -1869,6 +1924,8 @@ bool DX11BackendClass::Camera_Jitter(float pixels[2]) const
 	pixels[1] = JitterPixels[1];
 	return JitterWanted;
 }
+
+static bool invert(const float in[16], float out[16]);
 
 // A half float's value; the motion vectors are R16G16.
 static double half_to_float(unsigned short half)
@@ -1934,7 +1991,13 @@ ID3D11ShaderResourceView * DX11BackendClass::Scene_Motion()
 	}
 	DX11MotionClass::Constants block;
 	memset(&block, 0, sizeof(block));
-	if (Device == NULL || !Scene_World_From_Clip(block.WorldFromClip) || !Scene_Clip_Unjittered(block.ClipFromWorld)) {
+	if (Device == NULL || !MotionViewThisFrame || MotionProjection[11] == 0.0f
+			|| !Scene_Clip_Unjittered(block.ClipFromWorld)) {
+		return NULL;
+	}
+	float drawn_clip[16];
+	multiply(MotionView, MotionProjection, drawn_clip);
+	if (!invert(drawn_clip, block.WorldFromClip)) {
 		return NULL;
 	}
 	memcpy(block.PreviousClipFromWorld, PreviousSceneKnown ? PreviousSceneClip : block.ClipFromWorld,
@@ -3088,8 +3151,7 @@ void DX11BackendClass::Set_Transform(D3DTRANSFORMSTATETYPE state, const float ma
 	float jittered[16];
 	if (held == Projection && JitterWanted && matrix[11] != 0.0f) {
 		memcpy(jittered, matrix, sizeof(jittered));
-		jittered[8] += JitterClip[0] * matrix[11];
-		jittered[9] += JitterClip[1] * matrix[11];
+		Apply_Camera_Jitter(jittered);
 		matrix = jittered;
 	}
 	if (held != NULL && memcmp(held, matrix, sizeof(float) * 16) != 0) {

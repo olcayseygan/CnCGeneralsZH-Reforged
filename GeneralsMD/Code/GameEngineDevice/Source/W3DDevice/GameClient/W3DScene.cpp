@@ -1788,6 +1788,13 @@ void RTS3DScene::Customized_Render( RenderInfoClass &rinfo )
 		Get_Extra_Pass_Polygon_Mode() == EXTRA_PASS_DISABLE)
 	{
 		TheW3DVolumetricShadowManager->renderShadowMap(rinfo.Camera);
+		// The motion vectors want the frame's camera on every frame, the sun's map or not.
+		{
+			Matrix4x4 view;
+			DX8Wrapper::Get_Transform(D3DTS_VIEW, view);
+			const Matrix4x4 deviceView = view.Transpose();
+			Direct3D11_Set_Motion_View((const float *)&deviceView);
+		}
 		// Before the frame for the same reason: it has to lie under all of it.  The pass above has just
 		// handed the backend the camera it needs.
 		if (TheGlobalData->m_atmosphere)

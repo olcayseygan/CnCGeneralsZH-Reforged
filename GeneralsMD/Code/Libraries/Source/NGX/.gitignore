@@ -1,0 +1,4 @@
+# Ignore everything in this directory: NVIDIA's NGX SDK, fetched by Tools/vendor.ps1
+*
+# Except this file
+!.gitignore

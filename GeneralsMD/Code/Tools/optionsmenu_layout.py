@@ -207,6 +207,7 @@ GROUP_LAYOUT = [
             combo("Monitor", "LabelMonitor", "ComboBoxMonitor"),
             combo("FrameRateLimit", "LabelFrameRateLimit", "ComboBoxFrameRateLimit"),
             check("VSync", "CheckVSync"),
+            combo("LowLatency", "LabelLowLatency", "ComboBoxLowLatency"),
             slider("Gamma", "GammaLabel", "SliderGamma", "ValueGamma"),
             combo("FullscreenScaling", "LabelFullscreenScaling", "ComboBoxFullscreenScaling", MORE),
             check("SmoothMotion", "CheckSmoothMotion", MORE)]),
@@ -455,6 +456,9 @@ NEW_VIEWS = [
     ("VALUE", "ValueSunSize", None),
     ("LABEL", "LabelGraphicsApi", "GUI:GraphicsApi"),
     ("COMBO", "ComboBoxGraphicsApi", None),
+    # the catalog's LowLatency row, Reflex or Anti-Lag 2 (2026-12-20)
+    ("LABEL", "LabelLowLatency", "GUI:LowLatency"),
+    ("COMBO", "ComboBoxLowLatency", None),
     # the catalog's TouchLayout row, the phone's PC or Android match controls (2026-12-11); shown under touch only
     ("LABEL", "LabelTouchLayout", "GUI:TouchLayout"),
     ("COMBO", "ComboBoxTouchLayout", None),
@@ -1058,8 +1062,8 @@ def selfcheck():
     # Tree Canopy Lighting and Leaf Lighting (2026-12-18), less the two 45 degree snap boxes that Ctrl
     # replaced (GitHub #292, #300), the four foliage boxes as one Foliage Quality (2026-12-19) and
     # Render Scale, Upscaler, Sharpening, Sun Size and Graphics API (2026-12-20)
-    if len(stems) != 117:
-        problems.append("%d settings on the screen, expected 117" % len(stems))
+    if len(stems) != 118:
+        problems.append("%d settings on the screen, expected 118" % len(stems))
     for stem in stems:
         for table, language in ((keys, "Patch.str"), (turkish, "Turkish/Generals.str")):
             if "OPTIONTIP:%s" % stem not in table:

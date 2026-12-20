@@ -587,6 +587,23 @@ bool Direct3D11_Has_Frame_Wait();
 // that follows does not wait again.  With the vsync on only; otherwise Begin_Scene keeps the wait.
 void Direct3D11_Wait_For_Frame();
 
+// The Low Latency option (dx11latency.cpp): NVIDIA Reflex on a GeForce, AMD Anti-Lag 2 on a Radeon,
+// nothing elsewhere.  Off, On, or On with Reflex's boost, which keeps the GPU's clocks up.
+enum
+{
+	DIRECT3D11_LOW_LATENCY_OFF = 0,
+	DIRECT3D11_LOW_LATENCY_ON = 1,
+	DIRECT3D11_LOW_LATENCY_BOOST = 2,
+};
+
+// Hand the option's value in once a frame; a changed value goes to the driver and comes back as one
+// line for the log saying what the driver made of it, null when nothing changed.
+const char * Direct3D11_Low_Latency(int mode);
+
+// The driver's sleep, once a pass at its very top, after the queue's wait and before the input is
+// read: where Reflex and Anti-Lag 2 hold the CPU back by as long as the GPU is behind.
+void Direct3D11_Latency_Sleep();
+
 // How the backend writes its constant blocks (DX11BackendClass::Constant_Path), for the shutdown
 // report.  Empty with no backend.
 const char * Direct3D11_Constant_Path();

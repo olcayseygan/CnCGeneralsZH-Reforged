@@ -15182,6 +15182,22 @@ GUI:Upscaler
 "Büyütücü"
 END
 
+GUI:LowLatency
+"Düşük Gecikme"
+END
+
+GUI:LowLatency0
+"Kapalı"
+END
+
+GUI:LowLatency1
+"Açık"
+END
+
+GUI:LowLatency2
+"Açık + Takviye"
+END
+
 GUI:Upscaler0
 "Bilineer"
 END
@@ -23025,6 +23041,10 @@ END
 
 OPTIONTIP:RenderScale
 "Savaş alanını ekran çözünürlüğünün bir kısmında çizip ekranı dolduracak kadar büyütür. Tam boyutun altında birimler ve zemin yumuşar; arayüz ve yazılar keskin kalır."
+END
+
+OPTIONTIP:LowLatency
+"GeForce'ta NVIDIA Reflex, Radeon'da AMD Anti-Lag 2. Oyun fareyi okumadan önce ekran kartını bekler; bir tıklama önceden çizilmiş karelerin arkasında sıraya girmez, bir sonraki karede görünür. Takviye GeForce'u tam saat hızında tutar, Radeon onu Açık sayar. Başka kartlar ve Direct3D 9 bunu yok sayar."
 END
 
 OPTIONTIP:Upscaler

@@ -132,6 +132,8 @@ Sun Size, on the Graphics page under Shadow Quality, sets how wide the sun is fo
 
 Graphics API picks Direct3D 11 or the old Direct3D 9 renderer from the next start, the menu's own version of the -d3d9 switch, for a machine where Direct3D 11 misbehaves. Windows only.
 
+Low Latency, under VSync on the General page, turns on NVIDIA Reflex on a GeForce and AMD Anti-Lag 2 on a Radeon. When the graphics card is the bottleneck, the game used to read your mouse and then wait behind two pictures already queued; now the driver holds the game back until the card is ready, so a click goes into the very next picture. On a 4K window with 8x MSAA and Ray Traced shadows, running at 51 pictures a second, the time from reading the input to the card finishing that picture fell from 54.5 ms to 36.5 ms, one whole picture sooner, for about two pictures a second less. When the card keeps up with your monitor there is nothing to win and nothing changes. On + Boost also keeps a GeForce at full clock speed; Intel cards are not covered, since Intel's XeLL needs Direct3D 12. Off by default.
+
 Menu Transition Speed did nothing on the main menu, because the new menu opened its lists and panels in a single frame. Solo Play, Load and the side, Challenge and Mods panels now come up out of black: a third of a second at 100%, 1.3 seconds at 25%, a twentieth at 400%.
 
 ## Huge armies on screen stutter less

@@ -136,6 +136,7 @@ OPTION_INT_ACCESSORS( m_upscaler )
 OPTION_INT_ACCESSORS( m_sharpening )
 OPTION_INT_ACCESSORS( m_sunSize )
 OPTION_INT_ACCESSORS( m_graphicsApi )
+OPTION_INT_ACCESSORS( m_lowLatency )
 OPTION_INT_ACCESSORS( m_windowMode )
 OPTION_INT_ACCESSORS( m_fullscreenScaling )
 OPTION_INT_ACCESSORS( m_msaaLevel )
@@ -751,6 +752,14 @@ const OptionDef TheOptionCatalog[] =
 	{ "VSync",										OPT_WND( "CheckVSync" ), "GUI:VSync",
 		OPTION_BOOL, APPLY_DEVICE_RESET, 0, 1,
 		get_m_vsync, set_m_vsync },
+
+	// NVIDIA Reflex on a GeForce, AMD Anti-Lag 2 on a Radeon: the driver holds the top of each pass
+	// back by as long as the GPU is behind, so the input read after it reaches the next picture.  On
+	// with Boost keeps a GeForce's clocks up as well; Anti-Lag 2 has no boost and takes it as On.
+	// Nothing on other cards or under -d3d9.  Read every pass (W3DDisplay::waitForFrameQueue).
+	{ "LowLatency",								OPT_WND( "ComboBoxLowLatency" ), "GUI:LowLatency",
+		OPTION_ENUM, APPLY_LIVE, 0, 2,
+		get_m_lowLatency, set_m_lowLatency },
 
 	// A ceiling on the pictures a second, for a card that runs hot drawing hundreds of them (GitHub
 	// #149).  GameEngine::execute waits out the rest of each picture's time after the present; the
@@ -1795,6 +1804,7 @@ static const PhoneOptionRow ThePhoneOptionRows[] =
 	{ "WindowMode", FALSE },
 	{ "FullscreenScaling", FALSE },
 	{ "VSync", FALSE },
+	{ "LowLatency", FALSE },
 	{ "GraphicsApi", FALSE },
 };
 

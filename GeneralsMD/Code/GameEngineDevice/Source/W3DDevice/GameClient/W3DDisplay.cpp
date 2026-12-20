@@ -3508,6 +3508,12 @@ void W3DDisplay::createLightPulse( const Coord3D *pos, const RGBColor *color,
 void W3DDisplay::waitForFrameQueue( void )
 {
 	Direct3D11_Wait_For_Frame();
+	// The Low Latency option's sleep comes after the queue's wait and before the input is read,
+	// once a pass; a changed setting reaches the driver here, so Accept applies it mid-match.
+	const char *latencyReport = Direct3D11_Low_Latency( TheGlobalData->m_lowLatency );
+	if( latencyReport )
+		DEBUG_LOG(( "LOWLATENCY: %s\n", latencyReport ));
+	Direct3D11_Latency_Sleep();
 }
 
 void W3DDisplay::stepDynamicLights( void )

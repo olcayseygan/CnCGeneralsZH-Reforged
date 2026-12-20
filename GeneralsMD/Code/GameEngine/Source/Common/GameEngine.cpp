@@ -983,6 +983,9 @@ static void startAutoSkirmish( Int numPlayersWanted )
 	TheSkirmishGameInfo->setExtremeAI( findEarlyCommandLineOption( L"-extremeai" ) != NULL );
 	// -fearlessai: the Fearless AI box for an -autoskirmish run; the replay's header carries it as FA=1
 	TheSkirmishGameInfo->setFearlessAI( findEarlyCommandLineOption( L"-fearlessai" ) != NULL );
+	// -noaisurrender: the AI Surrender box off for an -autoskirmish run, so no computer concedes; the
+	// replay's header carries it as AS=0
+	TheSkirmishGameInfo->setAISurrender( findEarlyCommandLineOption( L"-noaisurrender" ) == NULL );
 	// -dsmixed: Direct Strike's Mixed box for an -autoskirmish run; the replay's header carries it as MX
 	TheSkirmishGameInfo->setDirectStrikeMixed( findEarlyCommandLineOption( L"-dsmixed" ) != NULL );
 	// -aodlevel <0..6>: Art of Defense's difficulty for an -autoskirmish run, Easy without it; the replay's header carries it as AL

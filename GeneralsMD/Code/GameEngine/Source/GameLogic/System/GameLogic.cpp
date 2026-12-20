@@ -1762,6 +1762,7 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
       m_supplyRegrow = TheGameInfo->getSupplyRegrow();
       // the host's box the same way; -extremeai reaches it as TheSkirmishGameInfo's box for -autoskirmish
       m_extremeAI = TheGameInfo->getExtremeAI();
+      // the host's box; -noaisurrender turns it off for -autoskirmish
       m_aiSurrender = TheGameInfo->getAISurrender();
       // the host's box; -fearlessai reaches it as TheSkirmishGameInfo's box for -autoskirmish, as -extremeai does
       m_fearlessAI = TheGameInfo->getFearlessAI();

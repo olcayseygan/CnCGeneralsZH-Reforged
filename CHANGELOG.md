@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Artillery shells fly like shells
+
+An artillery shell used to land a fixed time after it left, near or far, so a Nuke Cannon's shell at 150 flew less than half as fast as one at 350, and in EA's game an Inferno shell fired at a target 50 away crawled at a quarter of its speed. Now every shell leaves the barrel at its gun's speed at any range and gravity brings it down. The range picks the angle: a far target gets a 45 degree shot, a close one a steep lob nearly straight up, and the barrel rises to it before it fires. A higher lob stays up longer, as it would: a Fire Base shell takes 1.8 seconds to a target 50 away and 1.3 to one 275 away, an Inferno shell 2.4 and 1.7, a Nuke Cannon shell 3.4 at 150 and 2.5 at 350. That is longer than before, so a moving target has more time to get out from under it. The Fire Base, the Inferno Cannon, the Nuke Cannon and the battleships all fly this way. Replays recorded before this change no longer play back the same.
+
 ## The Particle Cannon's beam comes down out of the sky
 
 With Glow on, the Particle Cannon's beam no longer simply appears on the target. It drops out of the sky as a thin thread with a bright head, crosses the sky in a blink and slows over the last stretch above the ground, so you see it come down; it lands a third of a second after it fires. The moment it touches the ground a blue-white shockwave rolls out across the dirt, and the spot under the beam lights up blue-white on the tanks and the ground around it. With Heat Haze on the air over that spot shimmers while the beam stays straight, where the first try bent it like lightning. At the uplink the beam climbs out of the dish the same way, slowly at first and then up out of sight. That climb had not been drawn at all since a change of ours this year: the rising beam sat at a map corner, off the screen, for the whole shot, and now it rises from the raised dish. The light and the shimmer are Direct3D 11 only, like Firelight, and Classic graphics keeps EA's beam. Only the picture changed, so replays and online games are unaffected.

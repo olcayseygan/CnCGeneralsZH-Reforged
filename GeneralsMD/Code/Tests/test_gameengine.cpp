@@ -9343,6 +9343,59 @@ TEST(terrainlogic_finds_a_trigger_area_by_name_and_notices_edits)
 	CHECK( tl.getTriggerAreaByName( "Zone1" ) == NULL );
 }
 
+/* A ballistic shell leaves the muzzle at WeaponSpeed at every range and the range picks the angle:
+	 45 degrees at BallisticRange, steep up close. Fixed flight times flew a close shot six times
+	 slower than a far one. */
+TEST(ballistic_shell_leaves_at_its_speed_at_every_range)
+{
+	CHECK( bootOnce() );
+
+	if( TheWeaponStore == NULL )
+		TheWeaponStore = NEW WeaponStore;
+
+	writeFile( TEST_INI,
+		"Weapon BallisticProbeGun\r\n"
+		"  AttackRange = 275.0\r\n"
+		"  WeaponSpeed = 300\r\n"
+		"  BallisticRange = 275\r\n"
+		"End\r\n" );
+	CHECK( loadIni( TEST_INI ) );
+	remove( TEST_INI );
+
+	const WeaponTemplate *gun = TheWeaponStore->findWeaponTemplate( "BallisticProbeGun" );
+	CHECK( gun != NULL );
+	if( gun == NULL )
+		return;
+	CHECK( gun->isBallistic() );
+
+	TestTerrainLogic flatGround;
+	TerrainLogic *savedTerrain = TheTerrainLogic;
+	TheTerrainLogic = &flatGround;
+
+	const Real ranges[] = { 50.0f, 150.0f, 275.0f };
+	const Real speed = gun->getWeaponSpeed();
+	const Real gravity = gun->getBallisticGravity();
+	Coord3D muzzle;
+	muzzle.zero();
+	for( Int i = 0; i < 3; ++i )
+	{
+		Coord3D target;
+		target.set( ranges[ i ], 0.0f, 0.0f );
+		Real peakHeight = gun->getBallisticPeakHeight( muzzle, target );
+		Real flightFrames = sqrtf( 8.0f * peakHeight / gravity );
+		Real launchSpeed = sqrtf( sqr( ranges[ i ] ) + sqr( 4.0f * peakHeight ) ) / flightFrames;
+		CHECK_NEAR( launchSpeed, speed, speed * 0.001f );
+	}
+
+	Coord3D farTarget, closeTarget;
+	farTarget.set( 275.0f, 0.0f, 0.0f );
+	closeTarget.set( 50.0f, 0.0f, 0.0f );
+	CHECK_NEAR( gun->getBallisticLaunchPitch( muzzle, farTarget ), PI / 4.0f, 0.01f );
+	CHECK( gun->getBallisticLaunchPitch( muzzle, closeTarget ) > 80.0f * PI / 180.0f );
+
+	TheTerrainLogic = savedTerrain;
+}
+
 // A restarted skirmish must draw the same random colors, start positions and factions as the first
 // run did.  The draws only happen for a slot whose value is still negative, so the setup captured
 // before the first draw has to be put back before the second start.

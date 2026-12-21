@@ -1215,11 +1215,11 @@ StateReturnType TurretAIAimTurretState::update()
 			}
 		}
 		const WeaponTemplate* shot = turretWeapon->getTemplate();
-		// A shell with a flight time leaves along the parabola that lands it on time, so the barrel goes to
+		// A ballistic shell leaves along the parabola its speed and the range give, so the barrel goes to
 		// that pitch, measured from where the shell will leave the muzzle. The muzzle moves as the barrel
 		// does, and the next frame's aim takes the moved muzzle; the gun's own art pitch (the Fire Base's
 		// barrel is modelled 25 degrees up) comes out of the difference between barrel and turret.
-		if( shot->getBallisticFlightFrames() > 0 )
+		if( shot->isBallistic() )
 		{
 			Matrix3D launchTransform(true);
 			Coord3D launchPos;

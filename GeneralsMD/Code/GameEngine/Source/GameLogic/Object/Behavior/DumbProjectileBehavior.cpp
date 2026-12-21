@@ -374,8 +374,6 @@ void DumbProjectileBehavior::projectileFireAtObjectOrPosition( const Object *vic
 {
 	const DumbProjectileBehaviorModuleData* d = getDumbProjectileBehaviorModuleData();
 	Object* projectile = getObject();
-	Real weaponSpeed = detWeap ? detWeap->getWeaponSpeed() : 0.0f;
-	Real minWeaponSpeed = detWeap ? detWeap->getMinWeaponSpeed() : 0.0f;
 
 	// At an object, the weapon has picked the shot's point on its body (Weapon::randomPointOnBody) and
 	// the shell flies there. A bridge's attack point is not on it, so a shell at a bridge aims at its
@@ -389,25 +387,10 @@ void DumbProjectileBehavior::projectileFireAtObjectOrPosition( const Object *vic
 		Weapon::bodyOffsetFromPoint(victim, victimPosToUse, m_aimOffset);
 	}
 
-	if( detWeap  &&  detWeap->isScaleWeaponSpeed() )
-	{
-		// Some weapons want to scale their start speed to the range
-		Real minRange = detWeap->getMinimumAttackRange();
-		Real maxRange = detWeap->getUnmodifiedAttackRange();
-		Real range = sqrt(ThePartitionManager->getDistanceSquared( projectile, &victimPosToUse, FROM_CENTER_2D ) );
-		// guard the degenerate min==max range and clamp: a shot inside the minimum range gave a
-		// negative ratio and a speed below MinWeaponSpeed (possibly <= 0, which then made
-		// ceil(dist/speed) a negative or infinite segment count below).
-		Real rangeSpan = maxRange - minRange;
-		Real rangeRatio = (rangeSpan > 0.0f) ? ((range - minRange) / rangeSpan) : 1.0f;
-		rangeRatio = clamp( 0.0f, rangeRatio, 1.0f );
-		m_flightPathSpeed = (rangeRatio * (weaponSpeed - minWeaponSpeed)) + minWeaponSpeed;
-	}
-	else
-	{
-		m_flightPathSpeed = weaponSpeed;
-	}
-	
+	// EA's ScaleWeaponSpeed slowed a lobbed shell down to MinWeaponSpeed at its minimum range, so an
+	// Inferno shell fired at 50 crawled at 75 a second. A shell leaves at its speed at any range now.
+	m_flightPathSpeed = detWeap ? detWeap->getWeaponSpeed() : 0.0f;
+
  	PhysicsBehavior* physics = projectile->getPhysics();
  	if ( d->m_tumbleRandomly && physics)
 	{
@@ -451,24 +434,25 @@ Bool DumbProjectileBehavior::calcFlightPath(Bool recalcNumSegments)
 		return false;
 	}
 
-	// An artillery shell with a flight time flies a true parabola and lands that many frames after it
-	// left, near or far, the way a gunner sets the charge and the elevation for a time on target. A
-	// Bezier whose inner points sit a third of the way along the launch and landing tangents is that
-	// parabola exactly, at an even pace, so one sample a frame is where the shell is each frame. The
-	// turret raised the barrel to the same launch pitch (WeaponTemplate::getBallisticLaunchPitch), aimed
-	// at the middle of the target, and the shot lands on a point of its body a few feet off that: the
-	// peak takes up the difference, so the shell still leaves along the barrel. A barrel nowhere near
-	// the solution (one held at its lowest pitch) moves the peak a quarter at most.
-	UnsignedInt ballisticFrames = m_detonationWeaponTmpl ? m_detonationWeaponTmpl->getBallisticFlightFrames() : 0;
-	if( ballisticFrames > 0 )
+	// An artillery shell flies a true parabola: it leaves at its weapon's speed at any range, gravity
+	// bends it down, and the range picks the angle (WeaponTemplate::getBallisticPeakHeight), steep for a
+	// close target. A Bezier whose inner points sit a third of the way along the launch and landing
+	// tangents is that parabola exactly, at an even pace, so one sample a frame is where the shell is
+	// each frame. The turret raised the barrel to the same launch pitch, aimed at the middle of the
+	// target, and the shot lands on a point of its body a few feet off that: the peak takes up the
+	// difference, so the shell still leaves along the barrel. A barrel nowhere near the solution (one
+	// held at its lowest pitch) moves the peak a quarter at most. The flight time follows from the peak
+	// under the weapon's gravity, so a higher arc lands later, as it would.
+	if( m_detonationWeaponTmpl && m_detonationWeaponTmpl->isBallistic() )
 	{
 		const Real LAUNCH_RISE_TO_PEAK_HEIGHT = 0.25f;
 		const Real PEAK_HEIGHT_TO_INNER_POINT_RISE = 4.0f / 3.0f;
 		const Real PEAK_HEIGHT_SHIFT_LIMIT = 0.25f;
+		const Real PEAK_HEIGHT_TO_FALL_TIME_SQUARED = 8.0f;
 		Coord3D span;
 		span.set( &controlPoints[3] );
 		span.sub( &controlPoints[0] );
-		Real peakHeight = m_detonationWeaponTmpl->getBallisticPeakHeight();
+		Real peakHeight = m_detonationWeaponTmpl->getBallisticPeakHeight( controlPoints[0], controlPoints[3] );
 		Real barrelPeakHeight = LAUNCH_RISE_TO_PEAK_HEIGHT * ( m_launchSlope * sqrtf( sqr( span.x ) + sqr( span.y ) ) - span.z );
 		peakHeight = clamp( peakHeight * ( 1.0f - PEAK_HEIGHT_SHIFT_LIMIT ), barrelPeakHeight, peakHeight * ( 1.0f + PEAK_HEIGHT_SHIFT_LIMIT ) );
 		// and never under the ground on the way: the barrel was raised for the ridge too
@@ -482,7 +466,10 @@ Bool DumbProjectileBehavior::calcFlightPath(Bool recalcNumSegments)
 			controlPoints[inner].z = controlPoints[0].z + share * span.z + innerRise;
 		}
 		if( recalcNumSegments )
-			m_flightPathSegments = ballisticFrames + 1;
+		{
+			Real flightFrames = sqrtf( PEAK_HEIGHT_TO_FALL_TIME_SQUARED * peakHeight / m_detonationWeaponTmpl->getBallisticGravity() );
+			m_flightPathSegments = max( 1, REAL_TO_INT_CEIL( flightFrames ) ) + 1;
+		}
 		BezierSegment( controlPoints ).getSegmentPoints( m_flightPathSegments, &m_flightPath );
 		return true;
 	}

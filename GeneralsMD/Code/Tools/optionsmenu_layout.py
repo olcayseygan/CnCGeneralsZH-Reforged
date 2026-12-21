@@ -319,7 +319,6 @@ GROUP_LAYOUT = [
         ("GUI:OptionsHeadBar", [
             combo("TouchLayout", "LabelTouchLayout", "ComboBoxTouchLayout"),
             combo("HudLayout", "LabelHudLayout", "ComboBoxHudLayout"),
-            check("GridKeys", "CheckGridKeys"),
             check("GroupProduction", "CheckGroupProduction"),
             slider("MinimapSize", "LabelMinimapSize", "SliderMinimapSize", "ValueMinimapSize"),
             check("AllyViews", "CheckAllyViews"),
@@ -513,13 +512,15 @@ TEXT_OVERRIDES = [
 # the pane's name for the test row, which has no label of its own
 BUTTON_ROW_KEYS = {"ConnectionTest": "GUI:OptionsConnectionTest"}
 
-# The Hotkeys page: over its top the drawn keyboard with what goes with it (the layout's name, the
-# modifiers, import and export), under it three columns, the commands, the bar of one building or unit
+# The Hotkeys page: over its top the drawn keyboard with what goes with it (the layout's name, Grid Keys,
+# the modifiers, import and export), under it three columns, the commands, the bar of one building or unit
 # and the picked command over its keys, and the note at the foot.  Its lists are cloned from the LAN
 # lobby's chat list.  OptionsMenuHotkeys.cpp fills all of it in.
 #   (name, left, top, right, bottom)
 HOTKEY_LIST_SOURCE = "ListboxChatWindowLanGame"
-HOTKEY_LAYOUT = ("HotkeyLayout", 372, 132, 1000, 168)
+HOTKEY_LAYOUT = ("HotkeyLayout", 372, 132, 704, 168)
+# the catalog's GridKeys row, off the Interface page since 2026-12-22 (the owner's)
+HOTKEY_GRID_KEYS = ("CheckGridKeys", 720, 132, 928, 168)
 HOTKEY_MODIFIERS = [("CheckHotkeyCtrl", 1016, 132, 1096, 168), ("CheckHotkeyAlt", 1104, 132, 1184, 168),
                     ("CheckHotkeyShift", 1192, 132, 1280, 168)]
 HOTKEY_IMPORT = ("ComboBoxHotkeyImport", 1304, 132, 1524, 168)
@@ -552,7 +553,7 @@ HOTKEY_STRINGS = ["GUI:HotkeysNone", "GUI:HotkeysPressKey", "GUI:HotkeysPressLet
                   "GUI:HotkeysMoved", "GUI:HotkeysPick", "GUI:HotkeysOnFixedKey",
                   "GUI:HotkeysButtonMoved", "GUI:HotkeysAlsoOnKey",
                   "GUI:HotkeysShow", "GUI:HotkeysOffLayout",
-                  "GUI:HotkeysKeyboard", "GUI:HotkeysScheme", "GUI:HotkeysImport",
+                  "GUI:HotkeysKeyboard", "GUI:HotkeysImport",
                   "GUI:HotkeysExported", "GUI:HotkeysExportFailed", "GUI:HotkeysNoKeysIn",
                   "GUI:HotkeysImported0", "GUI:HotkeysImported1",
                   "TOOLTIP:HotkeyChange", "TOOLTIP:HotkeyClear", "TOOLTIP:HotkeyDefault"]
@@ -949,14 +950,10 @@ def build_hotkeys_page(page, templates, lan_list, take):
     for spec, columns in ((HOTKEY_COMMANDS, HOTKEY_COMMAND_COLUMNS), (HOTKEY_BUTTONS, HOTKEY_BUTTON_COLUMNS)):
         take(spec[0])
         page.children.append(make_list(lan_list, spec, columns))
-    for name, left, top, right, bottom in (HOTKEY_FACTION, HOTKEY_OBJECT):
-        combo_box = take(name)
-        place(combo_box, left, top, right, bottom)
-        page.children.append(combo_box)
-    name, left, top, right, bottom = HOTKEY_NOTE
-    note = take(name)
-    place(note, left, top, right, bottom)
-    page.children.append(note)
+    for name, left, top, right, bottom in (HOTKEY_FACTION, HOTKEY_OBJECT, HOTKEY_NOTE, HOTKEY_GRID_KEYS):
+        control = take(name)
+        place(control, left, top, right, bottom)
+        page.children.append(control)
     ghost = make("LABEL", HOTKEY_GHOST)
     ghost.children = []
     set_status(ghost, True)
@@ -1107,7 +1104,7 @@ def selfcheck():
 
     # every row, fader and rail choice has its pane sentences in both languages, and its name
     stems = [row[0] for _page, groups in GROUP_LAYOUT for _h, rs in groups for row in rs] + RAIL_STEMS
-    # the plan's 118, Key Grid's Grid Keys and Ground Relief (2026-11-27), Income Sound, Income
+    # the plan's 118, Ground Relief (2026-11-27), Income Sound, Income
     # Readout and Alternate Mouse (2026-11-28), Ally Cameras, Skip Intro and Skip Cutscenes (2026-11-29),
     # No AI Content (2026-12-01), the touch controls' Map Drag Speed (2026-12-05) and Target Markers
     # (2026-12-07), Announcer (2026-12-08), the phone's Touch Layout (2026-12-11), Screen Flashes
@@ -1115,8 +1112,8 @@ def selfcheck():
     # Tree Canopy Lighting and Leaf Lighting (2026-12-18), less the two 45 degree snap boxes that Ctrl
     # replaced (GitHub #292, #300), the four foliage boxes as one Foliage Quality (2026-12-19) and
     # Render Scale, Upscaler, Sharpening, Sun Size and Graphics API (2026-12-20)
-    if len(stems) != 124:
-        problems.append("%d settings on the screen, expected 124" % len(stems))
+    if len(stems) != 123:
+        problems.append("%d settings on the screen, expected 123" % len(stems))
     for stem in stems:
         for table, language in ((keys, "Patch.str"), (turkish, "Turkish/Generals.str")):
             if "OPTIONTIP:%s" % stem not in table:
@@ -1186,7 +1183,7 @@ def check_layout(path, g, rows, quality):
               + [name for _p, name in HIDDEN_MODELS] + ["OptionsPane", "ButtonLookClassic", "ButtonLookReforged",
                                                        "SliderGraphicsQuality", "TextEntryOptionsSearch",
                                                        "ButtonOptionsAdvanced"]
-              + [spec[0] for spec in [HOTKEY_LAYOUT, HOTKEY_IMPORT, HOTKEY_KEYBOARD, HOTKEY_SHOW_COMMANDS,
+              + [spec[0] for spec in [HOTKEY_LAYOUT, HOTKEY_GRID_KEYS, HOTKEY_IMPORT, HOTKEY_KEYBOARD, HOTKEY_SHOW_COMMANDS,
                                       HOTKEY_COMMANDS, HOTKEY_FACTION,
                                       HOTKEY_OBJECT, HOTKEY_BUTTONS, HOTKEY_PICKED, HOTKEY_NOTE, HOTKEY_GHOST]
                  + HOTKEY_MODIFIERS + HOTKEY_KEYS])

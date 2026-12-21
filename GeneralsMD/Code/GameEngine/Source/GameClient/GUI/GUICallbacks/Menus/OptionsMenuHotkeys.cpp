@@ -144,8 +144,9 @@ struct SchemeKeys
 SchemeKeys s_stash[ HOTKEY_SCHEME_COUNT ];
 Int s_scheme = HOTKEY_SCHEME_CLASSIC;			///< the scheme shown, HOTKEY_SCHEME_*
 Int s_openScheme = HOTKEY_SCHEME_CLASSIC;	///< the scheme in force when the page opened
-GameWindow *s_gridCheck = NULL;					///< the catalog's Grid Keys box on the Interface page, which picks Key Grid's keys with its layout
+GameWindow *s_gridCheck = NULL;					///< the catalog's Grid Keys box over the board, which picks Key Grid's keys with its layout
 Bool s_openGridKeys = FALSE;							///< the box as the page opened: a change gives the bar its letters again on Accept
+Bool s_slotGrid = FALSE;									///< the bar's keys as filled in are its window slots' (shownSlotGrid)
 
 /// the layout the combo shows, its entry turned back into the layout (optionValueForEntry)
 Int shownLayout( void )
@@ -161,9 +162,13 @@ Int shownLayout( void )
 /// the scheme of the layout the combo shows and the Grid Keys box (hotkeySchemeFor)
 Int shownScheme( void )
 {
-	const Int layout = shownLayout();
-	const Bool grid = s_gridCheck ? GadgetCheckBoxIsChecked( s_gridCheck ) : TheGlobalData->m_gridKeys;
-	return hotkeySchemeFor( layout, grid );
+	return hotkeySchemeFor( shownLayout(), GadgetCheckBoxIsChecked( s_gridCheck ) );
+}
+
+/// HotKeyManager::slotGridOn for the layout, the box and the file shown, none of them in force before Accept
+Bool shownSlotGrid( void )
+{
+	return shownLayout() != HUD_LAYOUT_GRID && ( GadgetCheckBoxIsChecked( s_gridCheck ) || s_file.commandBarGrid );
 }
 
 Int s_active = 0;					///< the list touched last: 0 the commands, 1 the bar
@@ -446,7 +451,7 @@ WideChar slotKey( const BarObject *object, Int slot, const std::map< std::string
 		types[ each ] = object->slots[ each ] ? object->slots[ each ]->getCommandType() : GUI_COMMAND_NONE;
 	HotKeyManager::commandBarUpgradeRanks( types, BAR_SLOTS, ranks );
 	return HotKeyManager::buttonKeyIn( button->getName(),
-		TheGameText->fetchEnglishHotKey( button->getTextLabel() ), button->getCommandType(), keys, slot, ranks[ slot ], s_scheme );
+		TheGameText->fetchEnglishHotKey( button->getTextLabel() ), button->getCommandType(), keys, slot, ranks[ slot ], s_scheme, s_slotGrid );
 }
 
 /// The command that presses a slot of the shown bar by its place, an index into s_rows; -1 for a slot
@@ -902,7 +907,7 @@ void updateNote( void )
 	}
 	else if( s_active == 1 && s_button )
 	{
-		const WideChar fixed = HotKeyManager::fixedKey( s_button->getName(), s_button->getCommandType(), s_scheme );
+		const WideChar fixed = s_slotGrid ? 0 : HotKeyManager::fixedKey( s_button->getName(), s_button->getCommandType(), s_scheme );
 		const std::string name = s_button->getName().str();
 		const Int slot = selectedSlot();
 		changed = slot >= 0 && buttonChanged( object, slot, buttonKeys() );
@@ -949,6 +954,7 @@ void updateNote( void )
 
 void refresh( void )
 {
+	s_slotGrid = shownSlotGrid();
 	fillCommands();
 	fillButtons();
 	mapKeys();
@@ -969,7 +975,7 @@ void showCommands( Bool shown )
 	refresh();
 }
 
-/// The other scheme's keys on the page, this one's edits put aside until Accept or Back.
+/// A scheme's keys on the page, the last one's edits put aside until Accept or Back.
 void showScheme( Int scheme )
 {
 	swapShown( s_scheme );
@@ -1460,29 +1466,20 @@ void drawKeyboard( GameWindow *window, WinInstanceData *instData )
 		drawKey( s_keys[ each ], modifiers, each == hovered );
 }
 
-/// Over the board's left: the Windows layout it is drawn in and the scheme whose keys are on it.
+/// Over the board's left: the Windows layout it is drawn in, which Windows may have no name for.
 void drawLayoutLine( GameWindow *window, WinInstanceData *instData )
 {
+	if( s_layoutName.isEmpty() )
+		return;
 	Int x, y, w, h;
 	window->winGetScreenPosition( &x, &y );
 	window->winGetSize( &w, &h );
 	GameFont *label = UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL, TRUE );
 	GameFont *body = UIStyle::menuFont( UIStyle::MENU_TEXT_BODY );
-	AsciiString scheme;
-	scheme.format( "GUI:HotkeyScheme%d", s_scheme );
-	const struct { const char *key; UnicodeString words; } PARTS[] =
-	{
-		{ "GUI:HotkeysKeyboard", s_layoutName }, { "GUI:HotkeysScheme", TheGameText->fetch( scheme ) },
-	};
-	const Int middle = y + h / 2, right = x + w;
-	for( Int part = 0; part < ARRAY_SIZE( PARTS ); part++ )
-	{
-		if( PARTS[ part ].words.isEmpty() )
-			continue;
-		x += UIStyle::drawTracked( UIStyle::capitals( TheGameText->fetch( PARTS[ part ].key ) ), label, x, middle - label->height / 2,
-			UIStyle::MUTED, UIStyle::MENU_LABEL_TRACKING ) + UIStyle::px( 10.0f );
-		x += pickedDraw( UIStyle::fitText( PARTS[ part ].words, body, right - x ), body, x, middle, UIStyle::INK ) + UIStyle::px( 32.0f );
-	}
+	const Int middle = y + h / 2;
+	const Int used = UIStyle::drawTracked( UIStyle::capitals( TheGameText->fetch( "GUI:HotkeysKeyboard" ) ), label, x,
+		middle - label->height / 2, UIStyle::MUTED, UIStyle::MENU_LABEL_TRACKING ) + UIStyle::px( 10.0f );
+	pickedDraw( UIStyle::fitText( s_layoutName, body, w - used ), body, x + used, middle, UIStyle::INK );
 }
 
 /// What is carried, under the mouse.
@@ -1795,13 +1792,16 @@ void OptionsHotkeysInit( void )
 }
 
 //-------------------------------------------------------------------------------------------------
-/** The board follows a switch of the Windows layout, and the Import list a file dropped in its folder. */
+/** The page follows the game's layout, the Grid Keys box and Defaults, which sets both without a
+	* message; the board a switch of the Windows layout, and the Import list a file dropped in its folder. */
 //-------------------------------------------------------------------------------------------------
 void OptionsHotkeysUpdate( void )
 {
 	const UnsignedInt PROFILES_EVERY_MS = 1000;
 	if( s_commandList == NULL || s_commandList->winGetParent()->winIsHidden() )
 		return;
+	if( shownScheme() != s_scheme || shownSlotGrid() != s_slotGrid )
+		showScheme( shownScheme() );
 	if( KeyboardMap_layoutId() != s_layoutId )
 	{
 		readLayout();
@@ -1816,15 +1816,11 @@ Bool OptionsHotkeysSystem( UnsignedInt msg, GameWindow *control, WindowMsgData r
 {
 	if( s_commandList == NULL || s_filling )
 		return FALSE;
-	// the layout combo and the Grid Keys box are the catalog's, so the menu goes on with them after the
-	// page follows.  Picking Key Grid ticks Grid Keys and picking another layout clears it (the owner's,
-	// 2026-11-27); the player may still change the box after
-	if( control != NULL && ( control == s_schemeCombo || ( control == s_gridCheck && s_gridCheck != NULL ) ) )
+	// the layout combo is the catalog's, so the menu goes on with it.  Picking Key Grid ticks Grid Keys and
+	// picking another layout clears it (the owner's, 2026-11-27); the player may still change the box after
+	if( control != NULL && control == s_schemeCombo && msg == GCM_SELECTED )
 	{
-		if( control == s_schemeCombo && msg == GCM_SELECTED && s_gridCheck != NULL )
-			GadgetCheckBoxSetChecked( s_gridCheck, shownLayout() == HUD_LAYOUT_GRID );
-		if( shownScheme() != s_scheme )
-			showScheme( shownScheme() );
+		GadgetCheckBoxSetChecked( s_gridCheck, shownLayout() == HUD_LAYOUT_GRID );
 		return FALSE;
 	}
 	// a modifier's box is read as the board draws, and a key being waited for can still be clicked with it

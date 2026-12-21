@@ -16035,14 +16035,6 @@ GUI:GridKeys
 "Izgara Tuşları"
 END
 
-TOOLTIP:GridKeys
-"Her komut tuşuna kendi harfiyle değil, durduğu yerle basılır. Tuş Izgarası'nda bu, tuşun üstündeki harftir: Q W E R T Y, altında A S D F G H, en altta Z X C V B N. Öteki düzenlerde çubuğun iki sırasıdır: Q W E R T Y U, altında A S D F G H J. Tuş Izgarası seçilince bu da açılır."
-END
-
-OPTIONTIP:GridKeys
-"Her komut tuşuna kendi harfiyle değil, çubuktaki yeriyle basılır. Tuş Izgarası seçilince açılır."
-END
-
 GUI:GroupProduction
 "Takıma Üret"
 END
@@ -17540,10 +17532,6 @@ GUI:HotkeysKeyboard
 "Klavye"
 END
 
-GUI:HotkeysScheme
-"Tuşlar"
-END
-
 GUI:HotkeysImport
 "İçe aktar"
 END
@@ -17898,14 +17886,6 @@ END
 
 GUI:HotkeysCommandHOLD_POSITION
 "Yerini koru"
-END
-
-GUI:HotkeyScheme0
-"Klasik"
-END
-
-GUI:HotkeyScheme1
-"Tuş Izgarası"
 END
 
 GUI:HotkeysCommandDEPLOY

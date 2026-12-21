@@ -134,10 +134,16 @@ public:
 	static WideChar playerButtonKey( const AsciiString& button, WideChar labelKey, Int commandType,
 		Int barSlot = -1, Int upgradeRank = -1 );
 	/** playerButtonKey over `keys` (lower case button name to letter, 0 for none) in place of the file's,
-		* under keyboard scheme `scheme` (HOTKEY_SCHEME_*, -1 the scheme in force).  A label's letter the
-		* player did not choose also gives way when the scheme's table binds it bare. */
+		* under keyboard scheme `scheme` (HOTKEY_SCHEME_*, -1 the scheme in force) and with the bar on its
+		* window slots' letters or not.  A label's letter the player did not choose also gives way when the
+		* scheme's table binds it bare. */
 	static WideChar buttonKeyIn( const AsciiString& button, WideChar labelKey, Int commandType,
-		const std::map< std::string, WideChar >& keys, Int barSlot = -1, Int upgradeRank = -1, Int scheme = -1 );
+		const std::map< std::string, WideChar >& keys, Int barSlot = -1, Int upgradeRank = -1, Int scheme = -1,
+		Bool slotGrid = slotGridOn() );
+	/** The command bar grid by window slot (commandBarGridKey): CommandBarGrid in Hotkeys.ini, or the Grid
+		* Keys box (GlobalData m_gridKeys) on the bottom bar.  Never on Key Grid's bar, whose grid is its
+		* places'. */
+	static Bool slotGridOn( void );
 	/** The grid's letter for command bar window slot barSlot: column barSlot / 2, row barSlot % 2,
 		* Q W E R T Y U I O along the top and A S D F G H J K L along the bottom.  The k-th upgrade
 		* (upgradeRank k) takes X C V B N instead, a sixth or later its slot's letter.  0 past the grid. */

@@ -502,10 +502,7 @@ static Int schemeOf( Int scheme )
 	return chosen;
 }
 
-/** The command bar grid by window slot (commandBarGridKey): CommandBarGrid in Hotkeys.ini, or the Grid
-	* Keys box (GlobalData m_gridKeys) on the bottom bar.  Never on Key Grid's bar, whose grid is its
-	* places'. */
-static Bool slotGridOn( void )
+Bool HotKeyManager::slotGridOn( void )
 {
 	if( TheControlBar != NULL && TheControlBar->isKeyGridLayout() )
 		return FALSE;
@@ -595,7 +592,7 @@ static Int keyClaim( GameWindow *win, const AsciiString& key, Int barSlot )
 	WideChar letter = 0;
 	if( findPlayerSlotKey( s_playerButtonKeys, std::string( lower.str() ), barSlot, &letter ) )
 		return letter != 0 && HotKeyManager::nameOf( letter ) == key ? 1 : 0;
-	if( slotGridOn() && barSlot >= 0 )
+	if( HotKeyManager::slotGridOn() && barSlot >= 0 )
 		return 0;
 	const WideChar fixed = fixedButtonKey( lower, command->getCommandType(), schemeOf( -1 ) );
 	return fixed != 0 && HotKeyManager::nameOf( fixed ) == key ? 2 : 0;
@@ -650,7 +647,7 @@ WideChar HotKeyManager::fixedKey( const AsciiString& button, Int commandType, In
 
 //-----------------------------------------------------------------------------
 WideChar HotKeyManager::buttonKeyIn( const AsciiString& button, WideChar labelKey, Int commandType,
-	const std::map< std::string, WideChar >& keys, Int barSlot, Int upgradeRank, Int scheme )
+	const std::map< std::string, WideChar >& keys, Int barSlot, Int upgradeRank, Int scheme, Bool slotGrid )
 {
 	scheme = schemeOf( scheme );
 	// Force Attack is Ctrl.  The English label's F is not the key and may not bind the button.
@@ -673,7 +670,7 @@ WideChar HotKeyManager::buttonKeyIn( const AsciiString& button, WideChar labelKe
 			return 0;
 		return chosen || !schemeHoldsLetter( scheme, letter ) ? letter : 0;
 	}
-	if( !chosen && slotGridOn() && barSlot >= 0 )
+	if( !chosen && slotGrid && barSlot >= 0 )
 	{
 		const Bool upgrade = commandType == GUI_COMMAND_PLAYER_UPGRADE || commandType == GUI_COMMAND_OBJECT_UPGRADE;
 		return commandBarGridKey( barSlot, upgrade ? upgradeRank : -1 );

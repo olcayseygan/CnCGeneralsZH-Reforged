@@ -184,19 +184,41 @@ static Bool canPlayGeneral( Int index )
 //-------------------------------------------------------------------------------------------------
 // enable the appropriate buttons, make sure they aren't hidden, and set the correct images
 //-------------------------------------------------------------------------------------------------
-/// one of the nine places the screen draws a card in; a mod that enables Leang or a general past him
-/// (ShockWave's Deathstrike and Ironside) has no card for them, and a window never placed sat at 0,0
+/// three cards a side, or four when the shown set enables a general of the fourth place (ShockWave's
+/// Ironside, Leang and Deathstrike; retail's Leang starts disabled and is only the final battle)
+static Int cardsPerSide( void )
+{
+	const GeneralPersona *generals = TheChallengeGenerals->getChallengeGenerals();
+	for (Int side = 0; side < SinglePlayerLayout::SIDES; side++)
+		if (generals[ SinglePlayerLayout::sidePersona( side, SinglePlayerLayout::CARDS_PER_SIDE ) ].isStartingEnabled())
+			return SinglePlayerLayout::MOST_CARDS_PER_SIDE;
+	return SinglePlayerLayout::CARDS_PER_SIDE;
+}
+
+/// one of the places the screen draws a card in; a window never placed sits at 0,0
 static Bool hasCard( Int index )
 {
+	const Int perSide = cardsPerSide();
 	for (Int side = 0; side < SinglePlayerLayout::SIDES; side++)
-		for (Int slot = 0; slot < SinglePlayerLayout::CARDS_PER_SIDE; slot++)
+		for (Int slot = 0; slot < perSide; slot++)
 			if (SinglePlayerLayout::sidePersona( side, slot ) == index)
 				return TRUE;
 	return FALSE;
 }
 
+/// every card at its place for the shown set's count a side
+static void placeCards( void )
+{
+	const Int perSide = cardsPerSide();
+	for (Int side = 0; side < SinglePlayerLayout::SIDES; side++)
+		for (Int slot = 0; slot < perSide; slot++)
+			SinglePlayerParts::place( buttonGeneralPosition[ SinglePlayerLayout::sidePersona( side, slot ) ],
+				SinglePlayerLayout::card( side, slot, perSide ) );
+}
+
 void setEnabledButtons()
 {
+	placeCards();
 	for (Int i = 0; i < NUM_GENERALS; i++)
 	{
 		const GeneralPersona* generals = TheChallengeGenerals->getChallengeGenerals();
@@ -314,9 +336,10 @@ static void challengeCardDraw( GameWindow *window, WinInstanceData * )
 	const Int top = r.lo.y + inset + side + SPP::px( 8.0f );
 	const Int middle = ( r.lo.x + r.hi.x ) / 2;
 	const Int widest = r.hi.x - r.lo.x - SPP::px( 16.0f );
-	SPP::words( challengeText, bioText( persona( index )->getBioName() ), UIStyle::MENU_TEXT_BODY, FALSE, middle,
+	const UnicodeString name = bioText( persona( index )->getBioName() );
+	SPP::words( challengeText, cardsPerSide() > SPL::CARDS_PER_SIDE ? surname( name ) : name, UIStyle::MENU_TEXT_BODY, FALSE, middle,
 		top + SPP::px( 13.0f ), picked ? UIStyle::GOLD : UIStyle::INK, widest, MenuBox::CENTRE, TRUE );
-	SPP::capitalsKey( SPL::armyKey( index ), middle, top + SPP::px( 38.0f ), UIStyle::MUTED, MenuBox::CENTRE, widest );
+	SPP::capitalsKey( SPL::cardArmyKey( index ), middle, top + SPP::px( 38.0f ), UIStyle::MUTED, MenuBox::CENTRE, widest );
 }
 
 /// the dossier: name, rank and branch, the portrait to the foot, tactics, station and his challenge
@@ -557,7 +580,7 @@ static void showSet( Int set )
 	lastHilitedIndex = -1;
 	previewIndex = -1;
 	for( Int side = 0; side < SinglePlayerLayout::SIDES; side++ )
-		for( Int slot = 0; slot < SinglePlayerLayout::CARDS_PER_SIDE; slot++ )
+		for( Int slot = 0; slot < SinglePlayerLayout::MOST_CARDS_PER_SIDE; slot++ )
 		{
 			const Int index = SinglePlayerLayout::sidePersona( side, slot );
 			if( previewIndex < 0 && !buttonGeneralPosition[ index ]->winIsHidden() )
@@ -676,7 +699,7 @@ void ChallengeMenuInit( WindowLayout *layout, void *userData )
 	previewIndex = -1;
 	lastHilitedIndex = -1;
 	for( Int side = 0; side < SinglePlayerLayout::SIDES; side++ )
-		for( Int slot = 0; slot < SinglePlayerLayout::CARDS_PER_SIDE; slot++ )
+		for( Int slot = 0; slot < SinglePlayerLayout::MOST_CARDS_PER_SIDE; slot++ )
 		{
 			const Int index = SinglePlayerLayout::sidePersona( side, slot );
 			buttonGeneralPosition[index]->winSetDrawFunc( challengeCardDraw );
@@ -692,10 +715,7 @@ void ChallengeMenuInit( WindowLayout *layout, void *userData )
 	SinglePlayerParts::touchBody( TRUE );
 	if( TouchUI_enabled() )
 	{
-		for( Int side = 0; side < SinglePlayerLayout::SIDES; side++ )
-			for( Int slot = 0; slot < SinglePlayerLayout::CARDS_PER_SIDE; slot++ )
-				SinglePlayerParts::place( buttonGeneralPosition[ SinglePlayerLayout::sidePersona( side, slot ) ],
-					SinglePlayerLayout::card( side, slot ) );
+		placeCards();		// again, now in the fitted body
 		SinglePlayerParts::touchKeys( buttonBack, buttonPlay, NULL, 0 );
 	}
 	SinglePlayerParts::key( buttonBack, "GUI:Back", FALSE );

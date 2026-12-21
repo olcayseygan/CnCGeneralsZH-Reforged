@@ -9591,6 +9591,18 @@ GUI:SPArmyDemolition
 "Demolition"
 END
 
+GUI:SPArmySpecialWeapons
+"Special Weapons"
+END
+
+GUI:SPArmySalvage
+"Salvage"
+END
+
+GUI:SPArmyArmor
+"Armor"
+END
+
 GUI:SPReplays
 "Replays"
 END

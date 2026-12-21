@@ -23771,6 +23771,18 @@ GUI:SPArmyDemolition
 "Yıkım"
 END
 
+GUI:SPArmySpecialWeapons
+"Özel Silahlar"
+END
+
+GUI:SPArmySalvage
+"Hurda"
+END
+
+GUI:SPArmyArmor
+"Zırh"
+END
+
 GUI:SPReplays
 "Tekrarlar"
 END

@@ -28786,10 +28786,12 @@ Int AIPlayer::foreignTechRung( void ) const
 }
 
 /** The template's side, as the player templates name its base side ("AmericaAirForceGeneral" is America),
-	* is not this player's.  A side no player template names takes the base side of the longest template
-	* side it starts with: Contra's Cybernetic, Flame and Assault generals play as America, China and GLA,
-	* but their buildings say AmericaCyberneticGeneral, and read as foreign the seat's own dozer was never
-	* used and it never put up a supply center.  A side nothing prefixes (the civilians) is its own base. */
+	* is not this player's.  A mod's army may build under a side no player template names: Contra's
+	* Cybernetic general plays as America but its buildings say AmericaCyberneticGeneral, Rise of the Reds'
+	* ECA has BaseSide ECA and buildings that say Europe.  Read as foreign, the seat's own dozer was never
+	* used and it never put up a supply center.  Such a side takes the base side of the army whose starting
+	* building carries it, else of the longest playable template side it starts with (Contra's Flame
+	* buildings for a Nuke seat); a side neither finds (the civilians) is its own base. */
 Bool AIPlayer::isForeignTemplate( const ThingTemplate *tmpl ) const
 {
 	if( tmpl == NULL || m_player == NULL || m_player->getBaseSide().isEmpty() )
@@ -28798,6 +28800,7 @@ Bool AIPlayer::isForeignTemplate( const ThingTemplate *tmpl ) const
 	if( side.isEmpty() )
 		return FALSE;
 	AsciiString base = side;
+	AsciiString startedBase;
 	Int matched = 0;
 	for( Int i = 0; i < ThePlayerTemplateStore->getPlayerTemplateCount(); ++i )
 	{
@@ -28805,16 +28808,23 @@ Bool AIPlayer::isForeignTemplate( const ThingTemplate *tmpl ) const
 		if( pt == NULL || pt->getSide().isEmpty() )
 			continue;
 		if( pt->getSide() == side )
+			return pt->getBaseSide().compareNoCase( m_player->getBaseSide() ) != 0 && pt->getBaseSide().isNotEmpty();
+		if( !pt->isPlayableSide() )
+			continue;
+		if( startedBase.isEmpty() && pt->getStartingBuilding().isNotEmpty() )
 		{
-			base = pt->getBaseSide();
-			break;
+			const ThingTemplate *start = TheThingFactory->findTemplate( pt->getStartingBuilding(), FALSE );
+			if( start != NULL && start->getDefaultOwningSide() == side )
+				startedBase = pt->getBaseSide();
 		}
-		if( pt->isPlayableSide() && pt->getSide().getLength() > matched && side.startsWith( pt->getSide().str() ) )
+		if( pt->getSide().getLength() > matched && side.startsWith( pt->getSide().str() ) )
 		{
 			base = pt->getBaseSide();
 			matched = pt->getSide().getLength();
 		}
 	}
+	if( startedBase.isNotEmpty() )
+		base = startedBase;
 	return !base.isEmpty() && base.compareNoCase( m_player->getBaseSide() ) != 0;
 }
 

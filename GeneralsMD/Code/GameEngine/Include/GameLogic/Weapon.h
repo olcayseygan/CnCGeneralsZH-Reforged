@@ -417,12 +417,12 @@ public:
 	inline const AsciiString& getLaserBoneName() const { return m_laserBoneName; }
 	inline NameKeyType getNameKey() const { return m_nameKey; }
 	inline Real getWeaponSpeed() const { return m_weaponSpeed; }
-	inline Real getMinWeaponSpeed() const { return m_minWeaponSpeed; }
-	inline Bool isScaleWeaponSpeed() const { return m_isScaleWeaponSpeed; }
-	inline UnsignedInt getBallisticFlightFrames() const { return m_ballisticFlightFrames; }
+	inline Bool isBallistic() const { return m_ballisticRange > 0.0f && m_weaponSpeed > 0.0f; }	///< no gravity without a muzzle speed
 	/// a lobbed shell flies over a building or a hill in its way, so its gun needs no clear line to the target
-	inline Bool firesOverObstacles() const { return m_ballisticFlightFrames > 0; }
-	inline Real getBallisticPeakHeight() const { return m_ballisticPeakHeight; }
+	inline Bool firesOverObstacles() const { return isBallistic(); }
+	/// pull per frame squared that lands a shot leaving at WeaponSpeed 45 degrees up BallisticRange away
+	inline Real getBallisticGravity() const { Real speed = m_weaponSpeed; return speed * speed / m_ballisticRange; }
+	Real getBallisticPeakHeight(const Coord3D& from, const Coord3D& to) const;	///< over the line, at mid flight
 	Real getBallisticLaunchPitch(const Coord3D& from, const Coord3D& to) const;
 	Real getBallisticGroundPeakHeight(const Coord3D& from, const Coord3D& to) const;	///< the least peak that clears the ground between, zero when the line does
 	inline Real getWeaponRecoilAmount() const { return m_weaponRecoil; }
@@ -523,10 +523,9 @@ private:
 	DamageType m_damageType;								///< damage type enum
 	DeathType m_deathType;									///< death type enum
 	VelocityPerFrame m_weaponSpeed;											///< speed of damage travel, in dist/frame
-	VelocityPerFrame m_minWeaponSpeed;									///< speed of damage travel, in dist/frame
-	Bool m_isScaleWeaponSpeed;							///< Scale from min to normal based on range (for lobbers)
-	DurationFrames m_ballisticFlightFrames;		///< nonzero: the shell flies a parabola and lands this many frames after launch, at any range
-	Real m_ballisticPeakHeight;							///< how far that parabola rises over the line from muzzle to target, at mid flight
+	VelocityPerFrame m_minWeaponSpeed;									///< parsed and ignored: a shot leaves at WeaponSpeed at any range
+	Bool m_isScaleWeaponSpeed;							///< parsed and ignored, as MinWeaponSpeed
+	Real m_ballisticRange;									///< nonzero: the shell flies a parabola under gravity, and a 45 degree shot lands this far away
 	Real m_weaponRecoil;										///< amt of recoil caused to firer, in rads
 	Real m_minTargetPitch;									///< min pitch from source->victim allowable in order to target
 	Real m_maxTargetPitch;									///< max pitch from source->victim allowable in order to target

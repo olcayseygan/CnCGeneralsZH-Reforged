@@ -270,8 +270,7 @@ const FieldParse WeaponTemplate::TheWeaponTemplateFieldParseTable[] =
 	{ "WeaponSpeed",							SPEED_FIELD( WeaponTemplate, m_weaponSpeed ) },		
 	{ "MinWeaponSpeed",						SPEED_FIELD( WeaponTemplate, m_minWeaponSpeed ) },		
 	{ "ScaleWeaponSpeed",					INI::parseBool,													NULL,							offsetof(WeaponTemplate, m_isScaleWeaponSpeed) },
-	{ "BallisticFlightTime",			SPEED_FIELD( WeaponTemplate, m_ballisticFlightFrames ) },
-	{ "BallisticPeakHeight",			INI::parseReal,													NULL,							offsetof(WeaponTemplate, m_ballisticPeakHeight) },
+	{ "BallisticRange",						INI::parseReal,													NULL,							offsetof(WeaponTemplate, m_ballisticRange) },
 	{ "WeaponRecoil",							INI::parseAngleReal,										NULL,							offsetof(WeaponTemplate, m_weaponRecoil) },		
 	{ "MinTargetPitch",						INI::parseAngleReal,										NULL,							offsetof(WeaponTemplate, m_minTargetPitch) },		
 	{ "MaxTargetPitch",						INI::parseAngleReal,										NULL,							offsetof(WeaponTemplate, m_maxTargetPitch) },		
@@ -360,8 +359,7 @@ WeaponTemplate::WeaponTemplate() : m_nextTemplate(NULL)
 	m_weaponSpeed.setRaw( 19999980.0f );	// effectively instant
 	m_minWeaponSpeed.setRaw( 19999980.0f );	// effectively instant: dist/sec, 999999.0f a frame at the native speed
 	m_isScaleWeaponSpeed						= FALSE;
-	m_ballisticFlightFrames.setRaw( 0 );
-	m_ballisticPeakHeight						= 0.0f;
+	m_ballisticRange								= 0.0f;
 	m_weaponRecoil									= 0.0f;		// no recoil
 	m_minTargetPitch								= -PI;
 	m_maxTargetPitch								= PI;
@@ -597,20 +595,41 @@ Real WeaponTemplate::getUnmodifiedAttackRange() const
 }
 
 //-------------------------------------------------------------------------------------------------
-// A parabola that lands on time and peaks h over the line at mid flight leaves at a vertical speed of
-// (rise + 4h) over the flight time, against a horizontal speed of distance over the same time, so
-// the time cancels out of the pitch. A close target gets the steep lob, a far one the flat shot.
+// A shell leaves the muzzle at WeaponSpeed whatever the range, and gravity alone bends it down, so
+// the range sets the angle and the angle the arc. Of the two angles that reach a target the gun
+// takes the high one: a close target gets the steep lob, one at BallisticRange the 45 degree shot.
+// A parabola that peaks h over the line at mid flight takes T = sqrt(8h / g) to land and leaves at
+// (run, rise + 4h) / T; setting its speed to v gives h = (v^2 - g rise + sqrt(D)) / 4g, with
+// D = (v^2 - g rise)^2 - g^2 (run^2 + rise^2). A target out of reach (D < 0) gets the least-speed
+// shot, which peaks a quarter of the distance up: only that one leaves faster than WeaponSpeed.
+Real WeaponTemplate::getBallisticPeakHeight(const Coord3D& from, const Coord3D& to) const
+{
+	const Real OUT_OF_REACH_PEAK_SHARE = 0.25f;
+	Real gravity = getBallisticGravity();
+	Real speed = m_weaponSpeed;
+	Real rise = to.z - from.z;
+	Real distance = sqrtf(sqr(to.x - from.x) + sqr(to.y - from.y) + sqr(rise));
+	Real reach = speed * speed - gravity * rise;
+	Real discriminant = sqr(reach) - sqr(gravity * distance);
+	Real peakHeight = (discriminant > 0.0f)
+		? (reach + sqrtf(discriminant)) / (4.0f * gravity)
+		: OUT_OF_REACH_PEAK_SHARE * distance;
+	return max(peakHeight, getBallisticGroundPeakHeight(from, to));
+}
+
+//-------------------------------------------------------------------------------------------------
+// The parabola leaves at a vertical speed of (rise + 4h) over the flight time, against a horizontal
+// speed of distance over the same time, so the time cancels out of the pitch.
 Real WeaponTemplate::getBallisticLaunchPitch(const Coord3D& from, const Coord3D& to) const
 {
 	const Real PEAK_HEIGHT_TO_LAUNCH_RISE = 4.0f;
 	Real run = sqrtf(sqr(to.x - from.x) + sqr(to.y - from.y));
-	Real peakHeight = max(m_ballisticPeakHeight, getBallisticGroundPeakHeight(from, to));
-	return ATan2(to.z - from.z + PEAK_HEIGHT_TO_LAUNCH_RISE * peakHeight, run);
+	return ATan2(to.z - from.z + PEAK_HEIGHT_TO_LAUNCH_RISE * getBallisticPeakHeight(from, to), run);
 }
 
 //-------------------------------------------------------------------------------------------------
 // The least peak over the line that keeps the parabola off the ground between, zero when the line
-// is clear. EA's arc sat FirstHeight over the highest ground on the way; a BallisticPeakHeight over
+// is clear. EA's arc sat FirstHeight over the highest ground on the way; a fixed peak over
 // the line alone sent an Inferno shell fired over a ridge into the hillside. At share t of the run
 // the parabola stands 4 * peak * t * (1 - t) over the line, so each sample of the ground asks for a
 // peak and the highest ask wins. The ground next to either end is the launcher's and the target's

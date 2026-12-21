@@ -334,6 +334,7 @@ GROUP_LAYOUT = [
             check("SelectionOutlines", "CheckSelectionOutlines"),
             check("OrderLines", "CheckOrderLines"),
             check("DamageNumbers", "CheckDamageNumbers"),
+            combo("ProductionBadge", "LabelProductionBadge", "ComboBoxProductionBadge"),
             combo("TargetMarkers", "LabelTargetMarkers", "ComboBoxTargetMarkers", MORE),
             check("HitFlash", "CheckHitFlash", MORE),
             check("BehindBuilding", "CheckBehindBuilding", MORE),
@@ -484,6 +485,9 @@ NEW_VIEWS = [
     # the catalog's TargetMarkers row, Reforged or Classic power markers (2026-12-07)
     ("LABEL", "LabelTargetMarkers", "GUI:TargetMarkers"),
     ("COMBO", "ComboBoxTargetMarkers", None),
+    # the catalog's ProductionBadge row, the badge over a building that is building (2026-12-21)
+    ("LABEL", "LabelProductionBadge", "GUI:ProductionBadge"),
+    ("COMBO", "ComboBoxProductionBadge", None),
     # the catalog's AnnouncerVolume row, the game modes' announcers on a fader of their own (2026-12-08)
     ("LABEL", "LabelAnnouncerVolume", "GUI:AnnouncerVolume"),
     ("SLIDER", "SliderAnnouncerVolume", None),
@@ -1082,8 +1086,8 @@ def selfcheck():
     # Tree Canopy Lighting and Leaf Lighting (2026-12-18), less the two 45 degree snap boxes that Ctrl
     # replaced (GitHub #292, #300), the four foliage boxes as one Foliage Quality (2026-12-19) and
     # Render Scale, Upscaler, Sharpening, Sun Size and Graphics API (2026-12-20)
-    if len(stems) != 123:
-        problems.append("%d settings on the screen, expected 123" % len(stems))
+    if len(stems) != 124:
+        problems.append("%d settings on the screen, expected 124" % len(stems))
     for stem in stems:
         for table, language in ((keys, "Patch.str"), (turkish, "Turkish/Generals.str")):
             if "OPTIONTIP:%s" % stem not in table:

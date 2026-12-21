@@ -315,14 +315,16 @@ static DisplayString *badgeString( const UnicodeString &text, GameFont *font )
 
 // drawCountBadge =============================================================
 /** Draw a small number badge in the button's bottom right corner (queued unit
-	* counts, selection sizes; below 0 "+N", the phone tray's hidden queue entries).  One shared
-	* DisplayString serves every button. */
+	* counts, selection sizes; below 0 "+N", the phone tray's hidden queue entries; "xN" for a build
+	* queue cell standing for a run of one unit).  One shared DisplayString serves every button. */
 //=============================================================================
-static void drawCountBadge( GameWindow *window, Int count )
+static void drawCountBadge( GameWindow *window, Int count, Bool asRun )
 {
 	UnicodeString text;
 	if( count < 0 )
 		text.format( u"+%d", -count );
+	else if( asRun )
+		text.format( u"x%d", count );
 	else
 		text.format( u"%d", count );
 	drawBadge( window, text, COUNT_BADGE_DESIGN_POINTS, HUD_READOUT_BOTTOM_RIGHT, GameMakeColor( 255, 255, 255, 255 ) );
@@ -616,7 +618,7 @@ void W3DGadgetPushButtonDraw( GameWindow *window, WinInstanceData *instData )
 		}
 
 		if( pData->drawCount != 0 )
-			drawCountBadge( window, pData->drawCount );
+			drawCountBadge( window, pData->drawCount, pData->drawCountAsRun );
 
 		if( pData->drawClock != NO_CLOCK && pData->clockSeconds > 0 )
 			drawClockSeconds( window, pData->clockSeconds );
@@ -800,7 +802,7 @@ void W3DGadgetPushButtonImageDrawOne( GameWindow *window,
 		}
 
 		if( pData->drawCount != 0 )
-			drawCountBadge( window, pData->drawCount );
+			drawCountBadge( window, pData->drawCount, pData->drawCountAsRun );
 
 		if( pData->drawClock != NO_CLOCK && pData->clockSeconds > 0 )
 			drawClockSeconds( window, pData->clockSeconds );
@@ -1069,7 +1071,7 @@ void W3DGadgetPushButtonImageDrawThree(GameWindow *window, WinInstanceData *inst
 		}
 
 		if( pData->drawCount != 0 )
-			drawCountBadge( window, pData->drawCount );
+			drawCountBadge( window, pData->drawCount, pData->drawCountAsRun );
 
 		if( pData->drawClock != NO_CLOCK && pData->clockSeconds > 0 )
 			drawClockSeconds( window, pData->clockSeconds );

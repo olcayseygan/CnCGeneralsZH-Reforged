@@ -137,6 +137,7 @@ Data/Art/Textures/ReforgedLobbySpot.tga
 Data/Art/Textures/ReforgedMatchClock.tga
 Data/Art/Textures/ReforgedModeArt.tga
 Data/Art/Textures/ReforgedPlatforms.tga
+Data/Art/Textures/ReforgedProductionBadge.tga
 Data/Art/Textures/ReforgedRallyMarkers.dds
 Data/Art/Textures/ReforgedSignalBase.tga
 Data/Art/Textures/ReforgedSignalBaseEdge.tga
@@ -813,6 +814,7 @@ Data/INI/MappedImages/HandCreated/ReforgedLobbySpot.ini
 Data/INI/MappedImages/HandCreated/ReforgedMatchClock.ini
 Data/INI/MappedImages/HandCreated/ReforgedModeArt.ini
 Data/INI/MappedImages/HandCreated/ReforgedPlatforms.ini
+Data/INI/MappedImages/HandCreated/ReforgedProductionBadge.ini
 Data/INI/MappedImages/HandCreated/ReforgedRallyMarkers.ini
 Data/INI/MappedImages/HandCreated/SPPlacesMap.ini
 Data/INI/ModernWater.ini
@@ -5238,6 +5240,7 @@ Tools/hud_direct_strike.py
 Tools/hud_direct_strike_theme.py
 Tools/hud_key_grid.py
 Tools/hud_match_clock.py
+Tools/hud_production_badge.py
 Tools/hud_sidebar.py
 Tools/hud_touch_android.py
 Tools/hud_touch_pc.py

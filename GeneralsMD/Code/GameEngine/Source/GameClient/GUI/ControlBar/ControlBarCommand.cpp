@@ -885,14 +885,29 @@ void ControlBar::resetBuildQueueButtons( void )
 //-------------------------------------------------------------------------------------------------
 UnsignedInt getQueueCap( const ProductionUpdateInterface *pu )
 {
-	return MIN( pu->getMaxQueueEntries(), (UnsignedInt)MAX_BUILD_QUEUE_BUTTONS );
+	return pu->getMaxQueueEntries();
 }
 
 //-------------------------------------------------------------------------------------------------
-/** The build queue, EA's: the first MAX_BUILD_QUEUE_BUTTONS entries of the producer's queue
-	* on the queue buttons, each a cancel of its own entry.  Past them the last cell stands for the
-	* queue's tail, the last entry's cameo with "+N" on its badge for the N entries no cell shows, and a
-	* tap takes the last entry back, so every entry can be seen and refunded with no paging. */
+std::vector< Int > ControlBar_queueRuns( const std::vector< const void * > &kinds )
+{
+	std::vector< Int > runs;
+	for( size_t i = 0; i < kinds.size(); ++i )
+	{
+		if( i > 0 && kinds[ i ] == kinds[ i - 1 ] )
+			++runs.back();
+		else
+			runs.push_back( 1 );
+	}
+	return runs;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The build queue in runs: entries in a row of one unit share a queue button, "x8" on its badge,
+	* and a tap takes back that run's newest entry, so the one being built goes last.  A hundred fit
+	* in the queue and nine buttons show it.  Past them the last button stands for the queue's tail,
+	* the last run's cameo with "+N" on its badge for the N entries no other button shows, and a tap
+	* takes the last entry back, so every entry can be seen and refunded with no paging. */
 //-------------------------------------------------------------------------------------------------
 void ControlBar::populateBuildQueue( Object *producer )
 {
@@ -902,17 +917,25 @@ void ControlBar::populateBuildQueue( Object *producer )
 	resetBuildQueueButtons();
 
 	ProductionUpdateInterface *pu = producer->getProductionUpdateInterface();
-	const Int cells = MAX_BUILD_QUEUE_BUTTONS;
-	const Int count = pu->getProductionCount();
-	const Int tailCell = cells > 0 && count > cells ? cells - 1 : -1;
-	Int windowIndex = 0;
-	for( const ProductionEntry *production = pu->firstProduction();
-			 production && windowIndex < MAX_BUILD_QUEUE_BUTTONS;
-			 production = pu->nextProduction( production ), windowIndex++ )
+	std::vector< const ProductionEntry * > entries;
+	std::vector< const void * > kinds;
+	for( const ProductionEntry *production = pu->firstProduction(); production; production = pu->nextProduction( production ) )
 	{
-		if( windowIndex == tailCell )
-			while( pu->nextProduction( production ) )
-				production = pu->nextProduction( production );
+		entries.push_back( production );
+		kinds.push_back( production->getProductionType() == PRODUCTION_UNIT
+			? (const void *)production->getProductionObject() : (const void *)production->getProductionUpgrade() );
+	}
+	const std::vector< Int > runs = ControlBar_queueRuns( kinds );
+
+	const Int cells = MAX_BUILD_QUEUE_BUTTONS;
+	const Int runCount = (Int)runs.size();
+	const Int tailCell = runCount > cells ? cells - 1 : -1;
+	Int runEnd = 0;		// one past the run's last entry
+	for( Int windowIndex = 0; windowIndex < cells && windowIndex < runCount; ++windowIndex )
+	{
+		runEnd += runs[ windowIndex ];
+		const Int shownLast = windowIndex == tailCell ? (Int)entries.size() - 1 : runEnd - 1;
+		const ProductionEntry *production = entries[ shownLast ];
 		GameWindow *control = m_queueData[ windowIndex ].control;
 		control->winEnable( TRUE );
 		control->winSetStatus( WIN_STATUS_USE_OVERLAY_STATES );
@@ -933,7 +956,9 @@ void ControlBar::populateBuildQueue( Object *producer )
 		}
 		// after setControlCommand, which wipes a recycled button's badge
 		if( windowIndex == tailCell )
-			GadgetButtonSetCount( control, -( count - cells ) );	// "+N", the entries no cell shows
+			GadgetButtonSetCount( control, -( (Int)entries.size() - 1 - ( runEnd - runs[ windowIndex ] ) ) );	// "+N", the entries no other button shows
+		else
+			GadgetButtonSetRunCount( control, runs[ windowIndex ] );
 	}
 
 	m_displayedQueueCount = pu->getProductionCount();

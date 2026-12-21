@@ -16079,6 +16079,22 @@ GUI:TargetMarkers1
 "Klasik"
 END
 
+GUI:ProductionBadge
+"Üretim Rozeti"
+END
+
+GUI:ProductionBadge0
+"Reforged"
+END
+
+GUI:ProductionBadge1
+"Her Zaman"
+END
+
+GUI:ProductionBadge2
+"Kapalı"
+END
+
 TOOLTIP:PlayerColors
 "Siz, müttefik, düşman; sizi maviye, sizin taraftaki herkesi yeşile, size ateş eden herkesi kırmızıya boyar. Takıma göre, her ittifaka kendi rengini, her üyesine de o rengin bir tonunu verir. Yalnızca kendi ekranınızı etkiler; oyundaki başka kimse için hiçbir şey değişmez."
 END
@@ -23533,6 +23549,10 @@ END
 
 OPTIONTIP:TargetMarkers
 "Bir gücün nişan aldığı ve düştüğü yerdeki halka. Klasik, orijinal oyunun dairelerini geri getirir."
+END
+
+OPTIONTIP:ProductionBadge
+"Bir şey üreten her binanın üstünde küçük bir resim: ne ürettiği, ne kadar ilerlediği ve arka arkaya kaç tane sırada olduğu. Reforged, Klasik Grafik ya da Klasik düzen açık değilse gösterir."
 END
 
 OPTIONTIP:SelectionOutlines

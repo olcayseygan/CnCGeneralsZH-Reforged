@@ -254,6 +254,12 @@ enum { INCOME_READOUT_OFF, INCOME_READOUT_PER_SECOND, INCOME_READOUT_PER_MINUTE,
 // Strings: GUI:TargetMarkers, GUI:TargetMarkers0..1.
 enum { TARGET_MARKERS_REFORGED, TARGET_MARKERS_CLASSIC, TARGET_MARKERS_COUNT };
 
+// The badge over a building that is building something ("ProductionBadge", GlobalData m_productionBadge):
+// 0 Reforged, the default, on unless ClassicGraphics or the Classic layout is; 1 always; 2 off. Your own
+// buildings, everyone's for an observer (Drawable::drawProductionBadge). Client only.
+// Strings: GUI:ProductionBadge, GUI:ProductionBadge0..2.
+enum { PRODUCTION_BADGE_REFORGED_BAR, PRODUCTION_BADGE_ALWAYS, PRODUCTION_BADGE_OFF, PRODUCTION_BADGE_COUNT };
+
 // The keyboard scheme (GlobalData m_hotkeyScheme): 0 Classic, today's keys, the default.  The table is
 // GameClient/HotkeyScheme.h.  It has no Options.ini key or control of its own: the layout picks it, and
 // the Hotkeys page follows the HudLayout combo through it.  1 Key Grid, the Key Grid layout's with its

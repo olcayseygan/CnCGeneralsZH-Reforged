@@ -452,7 +452,9 @@ Int getBuildBatchCount( void );
 UnsignedInt getQueueCap( const ProductionUpdateInterface *pu );
 
 // The build queue in runs, one cell a run: entries in a row of one kind (the unit's template, or the
-// upgrade's) share a cell. Eight A, four B, two A is three runs, 8 4 2; four more A join the last, 8 4 6.
+// upgrade's) share a cell, at most MOST_PER_QUEUE_CELL to a cell (the owner's, 2026-12-21). Eight A,
+// four B, two A is three runs, 8 4 2; four more A join the last, 8 4 6; twelve A alone is 10 2.
+enum { MOST_PER_QUEUE_CELL = 10 };
 std::vector< Int > ControlBar_queueRuns( const std::vector< const void * > &kinds );
 
 enum { MAX_COMMANDS_PER_SET = 18 };  // user interface max is 14 (but internally it's 18 for script only buttons!)

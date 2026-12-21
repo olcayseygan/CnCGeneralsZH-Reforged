@@ -86,7 +86,6 @@
 #include "Common/OptionsCatalog.h"
 #include "GameClient/ControlBar.h"
 #include "GameClient/Display.h"
-#include "GameClient/UIStyle.h"
 #include "GameClient/DisplayStringManager.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/DrawGroupInfo.h"
@@ -5828,45 +5827,39 @@ static Bool productionBadgeWanted( void )
 	}
 }
 
-// The badge's pieces (Tools/hud_production_badge.py, ReforgedProductionBadge.ini): a frame and a tag a
-// side, a tag for x2 to x9 and a wide one for x10 up, each 64x70 texels drawn one to one at 1920x1080
-// and grown with the interface past it.  The rects below are in those texels and the same on every side.
+// The badge's pieces (Tools/hud_production_badge.py, ReforgedProductionBadge.ini): a frame a side,
+// 78x70 texels drawn one to one at 1920x1080 and grown with the interface past it.  The rects below
+// are in those texels and the same on every side.  The count sits in the cameo's bottom right corner
+// on a dark patch, the way the queue strip's cells carry theirs.
 static const Real BADGE_TEXELS_PER_UI_SCALE = 1.0f / 1.8f;	// TheUIScale is 1.8 at 1080
-static const Int BADGE_IMAGE_WIDTH = 64;
+static const Int BADGE_IMAGE_WIDTH = 78;
 static const Int BADGE_IMAGE_HEIGHT = 70;
-static const Int BADGE_PLATE_CENTRE = 35;
-static const IRegion2D BADGE_CAMEO = { { 18, 24 }, { 52, 51 } };
-static const IRegion2D BADGE_TRACK = { { 21, 54 }, { 49, 57 } };
-static const IRegion2D BADGE_TAG_TEXT = { { 32, 7 }, { 57, 23 } };
-static const IRegion2D BADGE_WIDE_TAG_TEXT = { { 9, 7 }, { 57, 23 } };
-static const Int BADGE_WIDE_TAG_FROM = 10;
-static const Int BADGE_FOOT = 65;											// the plate's point, China's one lower
+static const Int BADGE_PLATE_CENTRE = 39;
+static const IRegion2D BADGE_CAMEO = { { 14, 11 }, { 64, 51 } };
+static const IRegion2D BADGE_TRACK = { { 17, 54 }, { 61, 58 } };
+static const Real BADGE_COUNT_DESIGN_POINTS = 11.0f;	// the queue strip's count, times the bar's scale
+static const Int BADGE_COUNT_LEAST_POINTS = 7;
+static const Int BADGE_FOOT = 67;											// the plate's point, the GLA's one higher
 static const Int BADGE_ABOVE_BAR = 6;									// from the health bar's line to the foot
 static const Int BADGE_FILL_LEAST_LUMA = 110;					// a darker house colour is lifted to this
 static const Int BADGE_FILL_TOP_LIFT = 70;						// the fill's top row, lighter by this much
-static const Int BADGE_MOST_RUN = DEFAULT_MAX_QUEUE_ENTRIES;
+static const Int BADGE_MOST_RUN = MOST_PER_QUEUE_CELL;
 
 enum BadgeSide { BADGE_AMERICA, BADGE_CHINA, BADGE_GLA, BADGE_SIDE_COUNT };
 
 //-------------------------------------------------------------------------------------------------
-/** Each side's frame and tags, by the owner's base side: a general plays his country's plate */
+/** Each side's frame, by the owner's base side: a general plays his country's plate */
 //-------------------------------------------------------------------------------------------------
-static void badgeImages( const Player *owner, const Image **frame, const Image **tag, const Image **wideTag )
+static const Image *badgeFrame( const Player *owner )
 {
 	static const char *SIDE_NAMES[ BADGE_SIDE_COUNT ] = { "America", "China", "Gla" };
 	static const Image *frames[ BADGE_SIDE_COUNT ] = { NULL };
-	static const Image *tags[ BADGE_SIDE_COUNT ] = { NULL };
-	static const Image *wideTags[ BADGE_SIDE_COUNT ] = { NULL };
 	if( frames[ BADGE_AMERICA ] == NULL )
 		for( Int i = 0; i < BADGE_SIDE_COUNT; ++i )
 		{
 			AsciiString name;
 			name.format( "ReforgedProductionBadgeFrame%s", SIDE_NAMES[ i ] );
 			frames[ i ] = TheMappedImageCollection->findImageByName( name );
-			name.format( "ReforgedProductionBadgeTag%s", SIDE_NAMES[ i ] );
-			tags[ i ] = TheMappedImageCollection->findImageByName( name );
-			name.format( "ReforgedProductionBadgeTagWide%s", SIDE_NAMES[ i ] );
-			wideTags[ i ] = TheMappedImageCollection->findImageByName( name );
 		}
 
 	const AsciiString base = owner->getBaseSide();
@@ -5875,9 +5868,7 @@ static void badgeImages( const Player *owner, const Image **frame, const Image *
 		side = BADGE_GLA;
 	else if( base.compareNoCase( "China" ) == 0 )
 		side = BADGE_CHINA;
-	*frame = frames[ side ];
-	*tag = tags[ side ];
-	*wideTag = wideTags[ side ];
+	return frames[ side ];
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -5925,7 +5916,10 @@ static DisplayString *badgeRunString( Int run )
 	if( strings[ run ] == NULL )
 	{
 		strings[ run ] = TheDisplayStringManager->newDisplayString();
-		strings[ run ]->setFont( UIStyle::readableFont( UIStyle::TEXT_SMALL, TRUE ) );
+		// the queue strip's count face and size (W3DPushButton's COUNT_BADGE_DESIGN_POINTS), so the
+		// badge's x8 and the strip's x8 are one marking
+		strings[ run ]->setFont( TheFontLibrary->getFont( AsciiString( "Arial" ),
+			max( BADGE_COUNT_LEAST_POINTS, REAL_TO_INT_FLOOR( BADGE_COUNT_DESIGN_POINTS * ControlBarHudScale() ) ), TRUE ) );
 		UnicodeString text;
 		text.format( u"x%d", run );
 		strings[ run ]->setText( text );
@@ -5958,7 +5952,8 @@ static void drawProductionBadge( Drawable *draw, Object *obj, const IRegion2D *h
 	Int run = 1;
 	if( unit )
 		for( const ProductionEntry *next = pu->nextProduction( first );
-				 next && next->getProductionType() == PRODUCTION_UNIT && next->getProductionObject() == first->getProductionObject();
+				 run < MOST_PER_QUEUE_CELL && next && next->getProductionType() == PRODUCTION_UNIT
+				 && next->getProductionObject() == first->getProductionObject();
 				 next = pu->nextProduction( next ) )
 			++run;
 
@@ -5977,8 +5972,7 @@ static void drawProductionBadge( Drawable *draw, Object *obj, const IRegion2D *h
 			return;
 	}
 
-	const Image *frame, *tag, *wideTag;
-	badgeImages( obj->getControllingPlayer(), &frame, &tag, &wideTag );
+	const Image *frame = badgeFrame( obj->getControllingPlayer() );
 	if( frame == NULL )
 		return;
 
@@ -6009,20 +6003,14 @@ static void drawProductionBadge( Drawable *draw, Object *obj, const IRegion2D *h
 		TheDisplay->drawFillRect( trackX, trackY + topRowH, fillW, trackH - topRowH, fill );
 	}
 
-	const Bool wide = run >= BADGE_WIDE_TAG_FROM;
-	const Image *runTag = wide ? wideTag : tag;
-	if( run > 1 && runTag )
+	if( run > 1 )
 	{
-		TheDisplay->drawImage( runTag, left, top, BADGE_X( BADGE_IMAGE_WIDTH ), BADGE_Y( BADGE_IMAGE_HEIGHT ) );
-		const IRegion2D &box = wide ? BADGE_WIDE_TAG_TEXT : BADGE_TAG_TEXT;
-		DisplayString *count = badgeRunString( run );
-		Int textW, textH;
-		count->getSize( &textW, &textH );
-		const Int boxX = BADGE_X( box.lo.x );
-		const Int boxY = BADGE_Y( box.lo.y );
-		count->draw( boxX + ( BADGE_X( box.hi.x ) - boxX - textW ) / 2,
-								 boxY + ( BADGE_Y( box.hi.y ) - boxY - textH ) / 2,
-								 GameMakeColor( 236, 238, 242, 255 ), GameMakeColor( 0, 0, 0, 210 ) );
+		IRegion2D cameoCell;
+		cameoCell.lo.x = BADGE_X( BADGE_CAMEO.lo.x );
+		cameoCell.lo.y = BADGE_Y( BADGE_CAMEO.lo.y );
+		cameoCell.hi.x = BADGE_X( BADGE_CAMEO.hi.x );
+		cameoCell.hi.y = BADGE_Y( BADGE_CAMEO.hi.y );
+		HudReadout_draw( badgeRunString( run ), cameoCell, HUD_READOUT_BOTTOM_RIGHT, GameMakeColor( 255, 255, 255, 255 ) );
 	}
 	#undef BADGE_X
 	#undef BADGE_Y

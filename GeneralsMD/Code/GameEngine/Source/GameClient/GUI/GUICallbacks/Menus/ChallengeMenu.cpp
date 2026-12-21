@@ -416,7 +416,10 @@ static void drawPlaces( Int who, Bool mine, const std::vector< Int > &ladder )
 			unknown.push_back( members[ each ] );
 	}
 	std::vector< Real > px = ax, py = ay;
-	SPL::spreadRings( px, py, SPL::PLACES );
+	std::vector< IRegion2D > covers( 1, SPL::PLACES_LEGEND );
+	if( !unknown.empty() )
+		covers.push_back( SPL::unknownBox( (Int)unknown.size() ) );
+	SPL::spreadRings( px, py, SPL::PLACES, (Real)SPL::RING_GAP, covers );
 	const Int radius = SPP::px( (Real)SPL::RING_RADIUS );
 	for( size_t k = 0; k < placed.size(); k++ )
 	{

@@ -23763,6 +23763,10 @@ GUI:SPArmySuperweapon
 "Süper Silah"
 END
 
+GUI:SPArmySuperweapon_Short
+"Süper S."
+END
+
 GUI:SPArmyTank
 "Tank"
 END
@@ -23785,6 +23789,10 @@ END
 
 GUI:SPArmySpecialWeapons
 "Özel Silahlar"
+END
+
+GUI:SPArmySpecialWeapons_Short
+"Özel S."
 END
 
 GUI:SPArmySalvage

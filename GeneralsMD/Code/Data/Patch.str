@@ -9583,6 +9583,10 @@ GUI:SPArmySuperweapon
 "Superweapon"
 END
 
+GUI:SPArmySuperweapon_Short
+"Super Wpn."
+END
+
 GUI:SPArmyTank
 "Tank"
 END
@@ -9605,6 +9609,10 @@ END
 
 GUI:SPArmySpecialWeapons
 "Special Weapons"
+END
+
+GUI:SPArmySpecialWeapons_Short
+"Spec. Wpn."
 END
 
 GUI:SPArmySalvage

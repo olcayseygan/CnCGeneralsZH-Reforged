@@ -133,9 +133,12 @@ namespace SinglePlayerLayout
 
 	/** Rings that would come closer than gap are pushed apart along the line between them, kept 16
 		* in from the box's edge; a ring that moved keeps a leader line to its station (the caller's).
-		* The design's spread, step for step: at most 120 rounds, stopping on the first quiet one. */
-	inline void spreadRings( std::vector< Real > &x, std::vector< Real > &y, const IRegion2D &box, Real gap = (Real)RING_GAP )
+		* The design's spread, step for step: at most 120 rounds, stopping on the first quiet one.  A ring
+		* under one of keepOut (the boxes drawn over the map's foot) goes up to clear its top. */
+	inline void spreadRings( std::vector< Real > &x, std::vector< Real > &y, const IRegion2D &box, Real gap = (Real)RING_GAP,
+		const std::vector< IRegion2D > &keepOut = std::vector< IRegion2D >() )
 	{
+		const Real clearance = (Real)( RING_RADIUS + 4 );
 		const size_t n = x.size();
 		for( Int round = 0; round < 120; round++ )
 		{
@@ -168,6 +171,15 @@ namespace SinglePlayerLayout
 				const Real ly = (Real)( box.lo.y + 16 ), hy = (Real)( box.hi.y - 16 );
 				x[ k ] = x[ k ] < lx ? lx : x[ k ] > hx ? hx : x[ k ];
 				y[ k ] = y[ k ] < ly ? ly : y[ k ] > hy ? hy : y[ k ];
+				for( size_t cover = 0; cover < keepOut.size(); cover++ )
+				{
+					const IRegion2D &r = keepOut[ cover ];
+					if( x[ k ] > r.lo.x - clearance && x[ k ] < r.hi.x + clearance && y[ k ] > r.lo.y - clearance && y[ k ] < r.hi.y + clearance )
+					{
+						y[ k ] = r.lo.y - clearance;
+						moved = TRUE;
+					}
+				}
 			}
 			if( !moved )
 				break;

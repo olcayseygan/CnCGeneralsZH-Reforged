@@ -3202,6 +3202,18 @@ void Locomotor::moveTowardsPositionThrust(Object* obj, PhysicsBehavior *physics,
 		Vector3 accelVec = thrustDir * maxAccel - curVel * damping;
 		//DEBUG_LOG(("accel %f (max %f) vel %f (max %f) damping %f\n",accelVec.Length(),maxAccel,curVel.Length(),maxForwardSpeed,damping));
 
+		// A rocket turns without losing speed. The damping that caps its top speed pulled against the
+		// whole velocity while the thrust pointed off it, so every turn braked it: a Rocket Buggy's rocket
+		// diving onto a target 60 away came down from 12 to 8.8 a frame and hit slower than a far one.
+		Real curSpeed = curVel.Length();
+		if (obj->isKindOf(KINDOF_PROJECTILE) && forwardSpeedDelta >= 0.0f && curSpeed > 0.0f)
+		{
+			Vector3 velDir = curVel / curSpeed;
+			Real alongVel = Vector3::Dot_Product(accelVec, velDir);
+			if (alongVel < 0.0f)
+				accelVec -= velDir * alongVel;
+		}
+
 		Real mass = physics->getMass();
 
 		Coord3D force;

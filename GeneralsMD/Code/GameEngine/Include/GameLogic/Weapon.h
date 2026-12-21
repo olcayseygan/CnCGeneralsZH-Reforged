@@ -422,8 +422,8 @@ public:
 	inline Bool firesOverObstacles() const { return isBallistic(); }
 	/// pull per frame squared that lands a shot leaving at WeaponSpeed 45 degrees up BallisticRange away
 	inline Real getBallisticGravity() const { Real speed = m_weaponSpeed; return speed * speed / m_ballisticRange; }
-	Real getBallisticPeakHeight(const Coord3D& from, const Coord3D& to) const;	///< over the line, at mid flight
-	Real getBallisticLaunchPitch(const Coord3D& from, const Coord3D& to) const;
+	Real getBallisticPeakHeight(const Coord3D& from, const Coord3D& to, ObjectID shooterID) const;	///< over the line, at mid flight
+	Real getBallisticLaunchPitch(const Coord3D& from, const Coord3D& to, ObjectID shooterID) const;
 	Real getBallisticGroundPeakHeight(const Coord3D& from, const Coord3D& to) const;	///< the least peak that clears the ground between, zero when the line does
 	inline Real getWeaponRecoilAmount() const { return m_weaponRecoil; }
 	inline Real getMinTargetPitch() const { return m_minTargetPitch; }

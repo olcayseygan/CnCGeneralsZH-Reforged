@@ -435,8 +435,8 @@ Bool DumbProjectileBehavior::calcFlightPath(Bool recalcNumSegments)
 	}
 
 	// An artillery shell flies a true parabola: it leaves at its weapon's speed at any range, gravity
-	// bends it down, and the range picks the angle (WeaponTemplate::getBallisticPeakHeight), steep for a
-	// close target. A Bezier whose inner points sit a third of the way along the launch and landing
+	// bends it down, and the range picks the angle (WeaponTemplate::getBallisticPeakHeight), the low one
+	// unless something is in its way. A Bezier whose inner points sit a third of the way along the launch and landing
 	// tangents is that parabola exactly, at an even pace, so one sample a frame is where the shell is
 	// each frame. The turret raised the barrel to the same launch pitch, aimed at the middle of the
 	// target, and the shot lands on a point of its body a few feet off that: the peak takes up the
@@ -452,7 +452,7 @@ Bool DumbProjectileBehavior::calcFlightPath(Bool recalcNumSegments)
 		Coord3D span;
 		span.set( &controlPoints[3] );
 		span.sub( &controlPoints[0] );
-		Real peakHeight = m_detonationWeaponTmpl->getBallisticPeakHeight( controlPoints[0], controlPoints[3] );
+		Real peakHeight = m_detonationWeaponTmpl->getBallisticPeakHeight( controlPoints[0], controlPoints[3], m_launcherID );
 		Real barrelPeakHeight = LAUNCH_RISE_TO_PEAK_HEIGHT * ( m_launchSlope * sqrtf( sqr( span.x ) + sqr( span.y ) ) - span.z );
 		peakHeight = clamp( peakHeight * ( 1.0f - PEAK_HEIGHT_SHIFT_LIMIT ), barrelPeakHeight, peakHeight * ( 1.0f + PEAK_HEIGHT_SHIFT_LIMIT ) );
 		// and never under the ground on the way: the barrel was raised for the ridge too

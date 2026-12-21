@@ -267,6 +267,16 @@ void MissileAIUpdate::projectileFireAtObjectOrPosition( const Object *victim, co
 			curLoco->setMaxAcceleration(m_maxAccel);
 		}
 	}
+	else if (obj->isKindOf(KINDOF_SMALL_MISSILE) && d->m_ignitionDelay == 0 && getCurLocomotor())
+	{
+		// A rocket whose motor lights in the tube leaves at its top speed. Left at InitialVelocity it
+		// came up to that speed only slowly, so a Rocket Buggy's rocket at 60 hit at 78% of the speed
+		// of one at 280: near targets were hit by slow rockets. The big missiles (a Scud, a Tomahawk,
+		// the Scud Storm's) keep their slow lift off the launcher.
+		Real topSpeed = getCurLocomotor()->getMaxSpeedForCondition(BODY_PRISTINE);
+		if (initialVelToUse < topSpeed)
+			initialVelToUse = topSpeed;
+	}
 
 	Real deltaZ = victimPos->z - obj->getPosition()->z;
 	Real dx = victimPos->x - obj->getPosition()->x;

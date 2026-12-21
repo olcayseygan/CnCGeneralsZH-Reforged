@@ -596,13 +596,14 @@ Real WeaponTemplate::getUnmodifiedAttackRange() const
 
 //-------------------------------------------------------------------------------------------------
 // A shell leaves the muzzle at WeaponSpeed whatever the range, and gravity alone bends it down, so
-// the range sets the angle and the angle the arc. Of the two angles that reach a target the gun
-// takes the high one: a close target gets the steep lob, one at BallisticRange the 45 degree shot.
+// the range sets the angle and the angle the arc. Two angles reach a target. The gun fires the low
+// one, straight at a close target and 45 degrees at BallisticRange, and lobs the high one only when
+// a building stands on the line or the ground rises into the low arc.
 // A parabola that peaks h over the line at mid flight takes T = sqrt(8h / g) to land and leaves at
-// (run, rise + 4h) / T; setting its speed to v gives h = (v^2 - g rise + sqrt(D)) / 4g, with
+// (run, rise + 4h) / T; setting its speed to v gives h = (v^2 - g rise -+ sqrt(D)) / 4g, with
 // D = (v^2 - g rise)^2 - g^2 (run^2 + rise^2). A target out of reach (D < 0) gets the least-speed
 // shot, which peaks a quarter of the distance up: only that one leaves faster than WeaponSpeed.
-Real WeaponTemplate::getBallisticPeakHeight(const Coord3D& from, const Coord3D& to) const
+Real WeaponTemplate::getBallisticPeakHeight(const Coord3D& from, const Coord3D& to, ObjectID shooterID) const
 {
 	const Real OUT_OF_REACH_PEAK_SHARE = 0.25f;
 	Real gravity = getBallisticGravity();
@@ -611,20 +612,27 @@ Real WeaponTemplate::getBallisticPeakHeight(const Coord3D& from, const Coord3D& 
 	Real distance = sqrtf(sqr(to.x - from.x) + sqr(to.y - from.y) + sqr(rise));
 	Real reach = speed * speed - gravity * rise;
 	Real discriminant = sqr(reach) - sqr(gravity * distance);
-	Real peakHeight = (discriminant > 0.0f)
-		? (reach + sqrtf(discriminant)) / (4.0f * gravity)
-		: OUT_OF_REACH_PEAK_SHARE * distance;
-	return max(peakHeight, getBallisticGroundPeakHeight(from, to));
+	Real groundPeakHeight = getBallisticGroundPeakHeight(from, to);
+	if (discriminant <= 0.0f)
+		return max(OUT_OF_REACH_PEAK_SHARE * distance, groundPeakHeight);
+
+	Real lowPeakHeight = (reach - sqrtf(discriminant)) / (4.0f * gravity);
+	// ponytail: a building is looked for on the straight line, not under the low arc itself; the low
+	// arc of a far shot already clears what stands on the line near either end.
+	Bool buildingInTheWay = TheAI && TheAI->pathfinder()->isGroundViewBlockedByObstacle(from, to, shooterID);
+	if (lowPeakHeight >= groundPeakHeight && !buildingInTheWay)
+		return lowPeakHeight;
+	return max((reach + sqrtf(discriminant)) / (4.0f * gravity), groundPeakHeight);
 }
 
 //-------------------------------------------------------------------------------------------------
 // The parabola leaves at a vertical speed of (rise + 4h) over the flight time, against a horizontal
 // speed of distance over the same time, so the time cancels out of the pitch.
-Real WeaponTemplate::getBallisticLaunchPitch(const Coord3D& from, const Coord3D& to) const
+Real WeaponTemplate::getBallisticLaunchPitch(const Coord3D& from, const Coord3D& to, ObjectID shooterID) const
 {
 	const Real PEAK_HEIGHT_TO_LAUNCH_RISE = 4.0f;
 	Real run = sqrtf(sqr(to.x - from.x) + sqr(to.y - from.y));
-	return ATan2(to.z - from.z + PEAK_HEIGHT_TO_LAUNCH_RISE * getBallisticPeakHeight(from, to), run);
+	return ATan2(to.z - from.z + PEAK_HEIGHT_TO_LAUNCH_RISE * getBallisticPeakHeight(from, to, shooterID), run);
 }
 
 //-------------------------------------------------------------------------------------------------

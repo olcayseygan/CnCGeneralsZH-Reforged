@@ -1,0 +1,49 @@
+# Apocalypse: the dead raze a tech building a seat holds (Discord report 2026-12-21: a crowd of zombies
+# stood on a captured oil derrick on night 7 and never hit it).
+#
+#   generals.exe -headless -quickstart -noshellmap -observer -multiInstance -noFPSLimit
+#     -randommap 3 2 normal apocalypse -autoskirmish 2 -takeover
+#     -side 0 FactionAmerica -side 1 FactionChina -seed 3 -maxframes 4000
+#     -scenario apoc_derrick -logPrefix apoc_derrick_
+#
+# Lone seat structures out in each lobe before the first wave, six walkers beside each:
+#   A seat 0 TechOilDerrick, as if captured (TECH_BUILDING CAPTURABLE)
+#   B seat 0 TechHospital (TECH_BUILDING CAPTURABLE)
+#   C seat 1 SmallMapOilDerrick (the derrick's reskin without TECH_BUILDING)
+#   D seat 1 ChinaPowerPlant (a plain building, the control)
+#
+# Scenario frames are game frames, 1.5 a logic frame at game speed 150; the first wave comes at logic
+# frame 1200. Read the HEADLESS TALLY lines and HEADLESS RESULT. Pass: the hospital is gone by 1500,
+# the derrick's health falls from 4200 on, and the match is decided (both seats fall, logic frame 3532 on
+# 2026-12-21). Before the fix the derrick and the hospital stood at 2000 of 2000 to the end while the
+# rest of seat 0 was razed, seat 0 never fell and the run reached its frame limit.
+
+10    spawn      0         TechOilDerrick               1   start0:-260:260
+10    spawn      civilian  ApocalypseZombie             6   start0:-260:340   12
+10    spawn      0         TechHospital                 1   start0:260:-260
+10    spawn      civilian  ApocalypseZombie             6   start0:260:-360   12
+10    spawn      1         SmallMapOilDerrick           1   start1:-260:260
+10    spawn      civilian  ApocalypseZombie             6   start1:-260:340   12
+10    spawn      1         ChinaPowerPlant              1   start1:260:-260
+10    spawn      civilian  ApocalypseZombie             6   start1:260:-360   12
+
+20    tally      0         *
+20    tally      1         *
+1500  tally      0         TechOilDerrick
+1500  tally      0         TechHospital
+1500  tally      1         SmallMapOilDerrick
+1500  tally      1         ChinaPowerPlant
+3000  tally      0         TechOilDerrick
+3000  tally      0         TechHospital
+3000  tally      0         *
+3000  tally      1         *
+4200  tally      0         TechOilDerrick
+4200  tally      0         *
+4800  tally      0         TechOilDerrick
+4800  tally      1         SmallMapOilDerrick
+5200  tally      0         TechOilDerrick
+5200  tally      1         SmallMapOilDerrick
+5900  tally      0         TechOilDerrick
+5900  tally      0         TechHospital
+5900  tally      0         *
+5900  tally      1         *

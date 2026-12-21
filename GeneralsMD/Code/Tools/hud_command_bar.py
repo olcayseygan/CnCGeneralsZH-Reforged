@@ -27,8 +27,8 @@ at 45 degrees with the emblem's chevrons; China is cast armour in square terrace
 GLA is scrap sheet welded and bolted over a ragged frame.  The emblem in every side's selection window is the launcher's
 (launcher/ui/emblem.svg beside this checkout, or --emblem).  The observer's HUD is one more side bar
 (round 24, paint_obs_*): America's radar box with five keys (ReforgedHudObsCommandBar), China's centre panel
-for the followed player (ReforgedHudObsPlayerWindow), America's right box cut in crop slices with its mount
-(ReforgedHudObsSpec) and a sheet of keys, dropdown faces and tray pieces (ReforgedHudObsPieces).  Each
+for the followed player (ReforgedHudObsPlayerWindow), the ledger's two drawers and their pieces hung top right
+(ReforgedHudObsSpec) and a sheet of keys and tray pieces (ReforgedHudObsPieces).  Each
 side and the observer also have a painting for the Tab screen (ReforgedHud<Side>TabPanel).
 
     python Tools/hud_command_bar.py --out DIR [--side all|Observer|Guard|America|China|Gla] [--dds TEXTURES]
@@ -3715,8 +3715,8 @@ def check_mapped(M, size):
 # the watcher's HUD as one more side bar, every box round 18's three tiers in OBS_LOOK's steel with its glass lifted
 # so retail's scanline reads, round 20's mix of builds kept.  The radar box is America's, its glass the map's square
 # and five keys in a recess right of it (the bar's painting, ReforgedHudObsCommandBar); the followed player's panel
-# is China's centre panel (ReforgedHudObsPlayerWindow); the roster or the standings stand in America's box where the
-# selection box stands, grown to the list (ReforgedHudObsSpec: the box in four crop slices and its mount).  Every
+# is China's centre panel (ReforgedHudObsPlayerWindow).  The roster and the standings stood in America's box where the
+# selection box stands until 2026-12-21; the ledger hung top right holds them since (ReforgedHudObsSpec).  Every
 # rect is GameClient/ObserverHudLayout.h's at 1920x1080; InGameUI.cpp draws the rows, words and pictures.
 OBS_RADAR_GLASS = (5, 828, 249, 1072)           # Observer8x6's RadarUL/LR, a 244 square
 OBS_RADAR_OUTLINE = [(0, 812), (317, 812), (345, 840), (345, 1080), (0, 1080)]
@@ -3725,7 +3725,6 @@ OBS_RADAR_BLOCK = (0, 795, 345, 1080)           # Observer8x6's BlockRadar
 OBS_KEYS = ("Standings", "Vision", "Chat", "Options", "Back")
 OBS_KEY_W, OBS_KEY_H = 58, 36
 OBS_STATES = ("", "H", "P", "I")
-OBS_DROP_W, OBS_DROP_H = 160, 32
 OBS_PANEL_AT = (540, 800)                       # the followed player's painting's top left on the screen
 OBS_PANEL_SIZE = (870, 280)
 OBS_PANEL_POWER = (646, 888, 1304, 898)
@@ -3733,9 +3732,6 @@ OBS_PANEL_PORTRAIT = (584, 924, 708, 1048)
 OBS_PANEL_ID_X = (718, 928)
 OBS_PANEL_ID_ROWS = [(922, 952), (958, 986), (992, 1020), (1026, 1054)]
 OBS_PANEL_CELLS = (940, 918, 1374, 1074)
-OBS_BOX_REF = (860, 880)                        # the right box drawn once this size, the widest and tallest it gets
-OBS_BOX_CUT = 24                                # the right and bottom strips it is cut into
-OBS_MOUNT = (230, 74)
 OBS_PIECES_SIZE, OBS_SPEC_SIZE = (512, 512), (1024, 1024)
 
 
@@ -3858,45 +3854,188 @@ def paint_obs_player_panel():
     return sheet_img
 
 
-def obs_box_reference():
-    """America's box where the player's selection box stands, as on America's bar, drawn once at OBS_BOX_REF with
-    its top left at the origin: a 45 degree cut at the corner facing the field, a hairline and two panel seams on
-    its top lip, octagon studs, the crown's channel for the teams' shares and the list's one scanline well.  Open
-    on the right and the foot (the screen's edges), lit without falloff so the slices cut from it meet."""
-    W, H = OBS_BOX_REF
-    b = ObsBox(-16, -16, W + 16, H + 16)
-    b.tiers(plate(0, 0, W, H, tl=("cut", 36)))
-    b.floor(plate(12, 12, W - 4, H, tl=("cut", 28)))
-    b.well(plate(*grow((30, 20, W - 22, 30), 2)), 5, 1.6)
-    b.well(plate(20, 78, W - 14, H - 12, tl=("cut", 8)), 6, 2.5)
-    b.inlay([plate(56, 5, 200, 7)], ACCENT, 0.5)
-    b.inlay([plate(x, 3, x + 1, 12) for x in (214, 300)], INKM, 0.8)
-    for x, y in ((6, H - 14), (W - 8, H - 14), (44, 8)):
-        b.stud(x, y, 2.6)
-    return b.finish(falloff=False).crop((16, 16, W + 16, H + 16))
+# ---------------------------------------------------------------------------------------------- the ledger, round 24
+#
+# The owner's pick of 2026-12-21 (the wrapper's experiments/hud-sides-modern/observer/round24-ledger, direction A of
+# round 23): the watcher's standings as a rack hung from the screen's top right, two of round 22's drawers in the
+# common frame's Forged Alloy, open on the right (the screen's edge).  The camera's drawer holds three keys, the
+# clock's well and a line for who is followed; the standings' drawer a two-line row a seat, a team's head, the
+# followed seat's details and the legend, each its own piece laid on the drawer's floor.  Every rect is
+# GameClient/ObserverHudLayout.h's (ObsHud_rack*); InGameUI.cpp's drawObsLedger writes every word and figure.
+LEDGER_W = 404
+LEDGER_CAMERA_H = 104
+LEDGER_STAND_H = 1080 - 106                     # the standings' drawer as tall as the screen lets it be, cut by the code
+LEDGER_FOOT_H = 16                              # its closed foot, OBSHUD_RACK_STAND_FOOT
+LEDGER_MODES = (("Free", 60), ("Follow", 72), ("Director", 92))
+LEDGER_STATES = ("", "H", "P")
+LEDGER_TAB = (52, 26)
+LEDGER_TAB_OUT = {"": 14, "H": 8, "P": 0}       # where the eye tab's body starts in its piece; the code reads the same
+LEDGER_EYE = (16, 10)
+LEDGER_WELLS = {"LedgerRow": (382, 42), "LedgerTeam": (382, 24), "LedgerDetails": (376, 60), "LedgerLegend": (376, 44)}
+LEDGER_OPEN = (False,) * 4
 
 
-def obs_box_slices():
-    """The box's four crop slices: Big, its top left W-24 x H-24 (drawn at the box's top left and cut to its
-    size), Right the strip down its right edge, Bottom the strip along its foot, Corner the two's corner."""
-    W, H = OBS_BOX_REF
-    c = OBS_BOX_CUT
-    ref = obs_box_reference()
-    return {"BoxBig": ref.crop((0, 0, W - c, H - c)), "BoxRight": ref.crop((W - c, 0, W, H - c)),
-            "BoxBottom": ref.crop((0, H - c, W - c, H)), "BoxCorner": ref.crop((W - c, H - c, W, H))}
+def ledger_lit(w, h, draw, shadow=False, pad=24):
+    """A ledger piece lit as the watcher's other boxes are (obs_look: the glass lifted, retail's scanlines, no gloss),
+    with no falloff, so a cut drawer and the pieces laid on it meet at one shade."""
+    p = Painter(w + 2 * pad, h + 2 * pad)
+    draw(Offset(p, pad, pad))
+    p.limit[:] = True
+    look = obs_look()
+    img = bar_finish(shade(p, look, shadow=shadow, falloff=False), p, look, gloss=False)
+    return img.crop((pad, pad, pad + w, pad + h))
 
 
-def obs_mount():
-    """The mount over the box's top right, as on every side's bar: the clock's well, a grille, the tally, an
-    octagon stud."""
-    w, h = OBS_MOUNT
-    b = ObsBox(-16, -16, w + 16, h + 32)
-    b.tiers(plate(0, 0, w, h, tl=("cut", 16)), 9, 12, 4, 2.2)
-    b.well(obs_cut4(grow((22, 12, 166, 48), 1), 4), 6, 2)
-    grille(b.p, 178 + 16, 14 + 16, 216 + 16, 32 + 16, 3.2)
-    tally(b.p, 197 + 16, 42 + 16, 3.0)
-    b.stud(10, 52, 2.4)
-    return b.finish(falloff=False).crop((16, 16, w + 16, h + 16))
+def ledger_cap(p, x0, y0, x1, label_w):
+    """Round 22's drawer cap: a ledge ending in the bar's arrow point toward the field, the label's glass well, a
+    seam along its foot, 45 degree vents and two octagon studs at its right."""
+    p.tiers([[(x0 + 1, y0 + 15.5), (x0 + 13, y0 + 3.5), (x1 + 20, y0 + 3.5), (x1 + 20, y0 + 27), (x0 + 13, y0 + 27)]], LEDGER_OPEN,
+            8.0, 11.0, 3.6, 1.8, 2.0)
+    p.sink([shape("machined", x0 + 20, y0 + 7, x0 + 20 + label_w, y0 + 25, 3)], 4, 1.6)
+    p.inlay([plate(x0 + 26 + label_w, y0 + 25, x1 + 20, y0 + 25.6)], INKM, 0.3)
+    vents(p, x1 - 106, x1 - 44, y0 + 9, y0 + 20, 6)
+    p.stud(x1 - 32, y0 + 15, 2.6)
+    p.stud(x1 - 12, y0 + 15, 2.6)
+
+
+def ledger_drawer(p, x0, y0, x1, y1, top_open=False):
+    """Round 22's drawer: shell and lip open on the right (the screen's edge), the bottom left cut, a recessed floor."""
+    top = -20 if top_open else y0 + 20
+    p.tiers([[(x0 + 8, top), (x1 + 20, top), (x1 + 20, y1), (x0 + 18, y1), (x0 + 8, y1 - 10)]], LEDGER_OPEN)
+    p.recess([plate(x0 + 14, max(top, 0) + (0 if top_open else 5), x1 + 20, y1 - 5, bl=("cut", 5))], LEDGER_OPEN, 3.0, 2.0)
+
+
+def ledger_well(p, r, depth=4.0, lip=1.6, c=3, mat=GLASS):
+    p.sink([shape("machined", *r, c)], depth, lip, mat)
+
+
+def ledger_camera():
+    """The camera's drawer, hung from the screen's top: its cap with the label's well and the tally, the three keys'
+    socket, the clock's well and the line for who is followed."""
+    w, h = LEDGER_W, LEDGER_CAMERA_H
+
+    def draw(p):
+        ledger_drawer(p, 0, 0, w, h, top_open=True)
+        ledger_cap(p, 0, 0, w, 132)
+        lens(p, 135, 16, 3.2, ACCENT2)
+        p.sink([shape("machined", 13, 33, 247, 69, 4)], 1.6, 0.8, DARK)
+        ledger_well(p, (252, 34, 392, 68), 5, 2.0, 4)
+        ledger_well(p, (16, 74, 392, 96), 5, 2.0, 4)
+    return ledger_lit(w, h, draw, shadow=True)
+
+
+def ledger_stand():
+    """The standings' drawer as tall as it ever gets: its cap with the label's well and the bronze hairline, the rule
+    under the column heads, a bare floor for the rows' pieces down to its closed foot."""
+    w, h = LEDGER_W, LEDGER_STAND_H
+
+    def draw(p):
+        ledger_drawer(p, 0, 0, w, h)
+        ledger_cap(p, 0, 0, w, 132)
+        p.inlay([plate(150, 5.5, 196, 6.6)], ACCENT, 0.5)
+        p.inlay([plate(20, 52, 392, 52.7)], INKM, 0.4)
+    return ledger_lit(w, h, draw, shadow=True)
+
+
+def ledger_floor(p, w, h):
+    """The drawer's floor round a piece laid on it, run past the crop so it shows no edge of its own."""
+    p.tiers([plate(-20, -20, w + 20, h + 20)], LEDGER_OPEN)
+    p.recess([plate(-14, -14, w + 14, h + 14)], LEDGER_OPEN, 3.0, 2.0)
+
+
+def ledger_well_piece(name):
+    """A row's well (and the superweapon's dark socket in it), a team's head, the followed seat's details (the power
+    channel, three queue cells) or the legend's well, each sunk in a patch of the drawer's floor."""
+    w, h = LEDGER_WELLS[name]
+
+    def draw(p):
+        ledger_floor(p, w, h)
+        if name == "LedgerRow":
+            ledger_well(p, (0, 0, w, h), 4, 1.6, 3)
+            ledger_well(p, (301, 4, 329, 22), 1.2, 0.6, 2, DARK)
+        elif name == "LedgerTeam":
+            ledger_well(p, (0, 0, w, h), 2.2, 1.0, 3, DARK)
+        elif name == "LedgerDetails":
+            ledger_well(p, (0, 0, w, h), 2.0, 1.0, 4, DARK)
+            ledger_well(p, (72, 7, 280, 19), 2.6, 1.0, 2)
+            for i in range(3):
+                ledger_well(p, (10 + 42 * i, 26, 48 + 42 * i, 54), 2.0, 0.8, 2)
+        else:
+            ledger_well(p, (0, 0, w, h), 3, 1.2, 3)
+    return ledger_lit(w, h, draw)
+
+
+def ledger_mode(w, state):
+    """A camera key: round 22's bezel round a dark face for the code's word; P, the mode on, wears the lit rim and an
+    underline in Forged Alloy's lit bronze."""
+    h = 30
+
+    def draw(p):
+        p.tiers([shape("machined", 1, 1, w - 1, h - 1, 5)], LEDGER_OPEN, 3.0, 4.0 if state == "P" else 5.0, 1.6, 1.2, 1.6,
+                BRIGHT if state == "H" else None)
+        p.sink([shape("machined", 5, 5, w - 5, h - 5, 3)], 2.6 if state == "P" else 1.6, 1.0)
+    img = ledger_lit(w, h, draw)
+    if state == "P":
+        d = ImageDraw.Draw(img)
+        d.rectangle((5, 5, w - 6, h - 6), outline=OBS_LOOK["hilite"] + (255,))
+        d.rectangle((10, h - 8, w - 11, h - 7), fill=OBS_LOOK["hilite"] + (255,))
+    return img
+
+
+def ledger_tab(state):
+    """The eye tab out of a row's left: a bezel cut at its two outer corners with the eye's socket; under the pointer
+    it stands further out, the followed seat's furthest, with a lit rim and a bronze lamp."""
+    w, h = LEDGER_TAB
+    x0 = LEDGER_TAB_OUT[state]
+
+    def draw(p):
+        p.tiers([plate(x0, 1, w + 12, h - 1, tl=("cut", 6), bl=("cut", 6))], LEDGER_OPEN, 3.0, 5.0, 1.8, 1.2, 1.8,
+                BRIGHT if state == "H" else None)
+        p.sink([shape("machined", x0 + 5, 6, x0 + 25, 20, 2)], 2.0, 0.8)
+        if state == "P":
+            lens(p, x0 + 31, 13, 2.2, ACCENT2)
+    img = ledger_lit(w, h, draw)
+    if state == "P":
+        ImageDraw.Draw(img).rectangle((x0 + 5, 6, x0 + 24, 19), outline=OBS_LOOK["hilite"] + (255,))
+    return img
+
+
+def ledger_eye(on):
+    """The player's eye, white for the code to tint in his colour (gold for the followed one): an almond and a pupil,
+    drawn at 4x and box filtered; P full white with a glint, the rest 70% grey."""
+    w, h = LEDGER_EYE
+    s = 4
+    cx, cy, rx, ry, t, pupil = w / 2, h / 2, 7.4, 4.4, 1.3, 2.1
+
+    def almond(r_x, r_y):
+        top = [(cx + r_x * np.cos(a), cy - r_y * np.sin(a) ** 0.9) for a in np.linspace(np.pi, 0, 24)]
+        return top + [(cx + r_x * np.cos(a), cy + r_y * np.sin(a) ** 0.9) for a in np.linspace(0, np.pi, 24)]
+    m = Image.new("L", (w * s, h * s), 0)
+    d = ImageDraw.Draw(m)
+    d.polygon([(x * s, y * s) for x, y in almond(rx, ry)], fill=255)
+    d.polygon([(x * s, y * s) for x, y in almond(rx - t * 1.6, ry - t)], fill=0)
+    d.ellipse(((cx - pupil) * s, (cy - pupil) * s, (cx + pupil) * s, (cy + pupil) * s), fill=255)
+    if on:
+        d.ellipse(((cx - 1.6) * s, (cy - 1.6) * s, (cx - 0.4) * s, (cy - 0.4) * s), fill=0)
+    v = 255 if on else 178
+    img = Image.new("RGBA", (w, h), (v, v, v, 0))
+    img.putalpha(m.resize((w, h), Image.BOX))
+    return img
+
+
+def ledger_pieces():
+    """Every piece of ReforgedHudObsSpec by its name after ObserverPro."""
+    stand = ledger_stand()
+    out = {"LedgerCamera": ledger_camera(), "LedgerStand": stand,
+           "LedgerStandFoot": stand.crop((0, LEDGER_STAND_H - LEDGER_FOOT_H, LEDGER_W, LEDGER_STAND_H))}
+    out.update({name: ledger_well_piece(name) for name in LEDGER_WELLS})
+    for kind, w in LEDGER_MODES:
+        for st in LEDGER_STATES:
+            out["Ledger%s%s" % (kind, st)] = ledger_mode(w, st)
+    for st in LEDGER_STATES:
+        out["LedgerTab" + st] = ledger_tab(st)
+    out["LedgerEye"], out["LedgerEyeP"] = ledger_eye(False), ledger_eye(True)
+    return out
 
 
 def obs_key_glyph(kind, cx, cy):
@@ -3918,9 +4057,8 @@ def obs_unhover(p, r):
 
 def paint_obs_pieces(svg_path=EMBLEM_SVG):
     """ReforgedHudObsPieces, 512x512: the radar box's five keys in four states (the toolbar's machined bezel,
-    paper under the pointer), the crown's two dropdown faces (the same machined bezel) in three, and what the
-    watcher's scheme names besides: the emblem (ObserverProLogo), the rank bar and the superweapon tray's pieces,
-    all in the common frame's Forged Alloy."""
+    paper under the pointer) and what the watcher's scheme names besides: the emblem (ObserverProLogo), the rank
+    bar and the superweapon tray's pieces, all in the common frame's Forged Alloy."""
     M = read_mapped("Obs", "Pieces")
     p = Painter(*OBS_PIECES_SIZE)
     for kind in OBS_KEYS:
@@ -3935,11 +4073,6 @@ def paint_obs_pieces(svg_path=EMBLEM_SVG):
                        {"": PAPERM, "H": PAPERM, "P": HILITE, "I": DIM}[st])
             if st == "H":
                 obs_unhover(p, r)
-    for st in ("", "H", "P"):
-        r = M["ObserverProDrop" + st]
-        button(p, r, None, st, "machined")
-        if st == "H":
-            obs_unhover(p, r)
     exp_bar(p, *M["ObserverProExpBar"][:2], "machined")
     p.limit[:] = True
     look = obs_look()
@@ -3953,7 +4086,7 @@ def paint_obs_pieces(svg_path=EMBLEM_SVG):
     pieces.update(ready_glow_pieces("machined", "B"))
     for name, img in pieces.items():
         put(sheet_img, img, M["ObserverPro" + name])
-    want = {"ObserverPro%s%s" % (k, s) for k in OBS_KEYS for s in OBS_STATES} | {"ObserverProDrop" + s for s in ("", "H", "P")}
+    want = {"ObserverPro%s%s" % (k, s) for k in OBS_KEYS for s in OBS_STATES}
     want |= {"ObserverProLogo", "ObserverProExpBar"} | {"ObserverPro" + n for n in pieces}
     assert set(M) == want, "ReforgedHudObsPieces.ini and its pieces differ: %s" % sorted(set(M) ^ want)
     for k in OBS_KEYS:
@@ -3964,11 +4097,11 @@ def paint_obs_pieces(svg_path=EMBLEM_SVG):
 
 
 def paint_obs_spec():
-    """ReforgedHudObsSpec, 2048x1024: the right box's four crop slices and its mount, where the INI maps them."""
+    """ReforgedHudObsSpec, 1024x1024: the ledger's pieces, where the INI maps them."""
     M = read_mapped("Obs", "Spec")
-    pieces = obs_box_slices()
-    pieces["Mount"] = obs_mount()
-    assert set(M) == {"ObserverPro" + n for n in pieces}, "ReforgedHudObsSpec.ini and its pieces differ: %s" % sorted(set(M))
+    pieces = ledger_pieces()
+    assert set(M) == {"ObserverPro" + n for n in pieces}, "ReforgedHudObsSpec.ini and its pieces differ: %s" % \
+        sorted(set(M) ^ {"ObserverPro" + n for n in pieces})
     sheet_img = Image.new("RGBA", OBS_SPEC_SIZE, (0, 0, 0, 0))
     for name, img in pieces.items():
         put(sheet_img, img, M["ObserverPro" + name])
@@ -3978,7 +4111,7 @@ def paint_obs_spec():
 
 def check_obs(bar, panel_sheet, spec_sheet):
     """The cuts stay clear, the glass and every key socket stand on plate, nothing is opaque past BlockRadar,
-    the right box's slices are opaque where the code stands them, and Observer8x6 names the radar's glass and
+    the ledger's pieces are opaque where the code writes on them, and Observer8x6 names the radar's glass and
     blocker and the followed player's panel's blocker."""
     a = np.asarray(bar)[..., 3]
     for x in SEAMS:
@@ -3996,9 +4129,18 @@ def check_obs(bar, panel_sheet, spec_sheet):
         assert (pa[r[1] - ay:r[3] - ay, r[0] - ax:r[2] - ax] == 255).all(), "panel window %s is not on the plate" % (r,)
     M = read_mapped("Obs", "Spec")
     sa = np.asarray(spec_sheet)[..., 3]
-    for name in ("BoxRight", "BoxBottom", "BoxCorner"):
+    # the wells laid on the drawer are solid to their edges, and every window the code writes in stands on plate:
+    # the camera's keys, clock and status line, the standings' heads and rows down to the closed foot
+    for name in LEDGER_WELLS:
         x0, y0, x1, y1 = M["ObserverPro" + name]
         assert (sa[y0:y1, x0:x1] == 255).all(), "ObserverPro%s has a hole" % name
+    cx, cy = M["ObserverProLedgerCamera"][:2]
+    for r in [(13, 33, 247, 69), (252, 34, 392, 68), (16, 74, 392, 96)]:
+        assert (sa[cy + r[1]:cy + r[3], cx + r[0]:cx + r[2]] == 255).all(), "LedgerCamera window %s is not on the plate" % (r,)
+    sx, sy = M["ObserverProLedgerStand"][:2]
+    assert (sa[sy + 30:sy + LEDGER_STAND_H - LEDGER_FOOT_H, sx + 14:sx + LEDGER_W] == 255).all(), "LedgerStand has a hole in its rows"
+    fx, fy = M["ObserverProLedgerStandFoot"][:2]
+    assert (sa[fy:fy + LEDGER_FOOT_H - 1, fx + 20:fx + LEDGER_W] == 255).all(), "LedgerStandFoot has a hole"
     text = open(SCHEME_INI, encoding="latin-1").read()
     body = re.search(r"ControlBarScheme Observer8x6\b(.*?)(?=\nControlBarScheme |\Z)", text, re.S).group(1)
     named = {k + c: (int(x), int(y)) for k, c, x, y in re.findall(r"\n\s*(\w+?)(UL|LR) X:(\d+) Y:(\d+)", body)}

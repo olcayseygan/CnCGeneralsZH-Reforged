@@ -2047,7 +2047,7 @@ GUI:ObsConTipStandings
 END
 
 GUI:ObsConTipStandingsLine
-"Every player ranked by the stat you pick"
+"Every player's numbers; click a column to sort"
 END
 
 GUI:ObsConTipVisionAll
@@ -2112,6 +2112,51 @@ END
 
 GUI:ObsConObservers
 "OBSERVERS"
+END
+
+// The watcher's ledger, top right: its two drawers, the status line and the legend's keys.
+GUI:ObsConCamera
+"CAMERA"
+END
+
+GUI:ObsConStandings
+"STANDINGS"
+END
+
+GUI:ObsConWatching
+"Watching"
+END
+
+GUI:ObsConFollowHint
+"Click a row to follow a player"
+END
+
+GUI:ObsConKillsLost
+"K / L"
+END
+
+GUI:ObsConKillsLostKey
+"kills / lost"
+END
+
+GUI:ObsConRank
+"rank"
+END
+
+GUI:ObsConBuilding
+"building"
+END
+
+GUI:ObsConNextSuper
+"next superweapon"
+END
+
+GUI:ObsConUnits
+"UNITS"
+END
+
+GUI:ObsConBuildings
+"BUILDINGS"
 END
 
 GUI:HotkeysCommandOBSERVER_TOGGLE_STANDINGS

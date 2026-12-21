@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## A watcher's standings hang from the top right
+
+Watching a match, every player now sits in one ledger hung from the top right corner, with the camera's keys and the clock in a drawer above it. Each player has a two-line row: his place, picture, name, rank, what he is building and his next superweapon on the first line, then money, income, army, kills against losses and power, each in its own column under its head. Click a head to sort by it, click a row or the eye tab beside it to follow that player, and the wheel scrolls when there are more players than the screen holds. In a team game each team gets a head with its summed income, army and kills. With the player panel hidden, the followed player's row opens to his power, his queue and his unit and building counts. The Standings key, or Alt+S, shows and hides the whole ledger. It replaces the box in the bottom right and its stat dropdown, which showed one stat at a time.
+
 ## The carrier's jets stop floating in the sea
 
 On the Classic water, the second USA mission of Zero Hour showed about fifteen dark, upside-down Raptors lying on the open sea beside the aircraft carrier. The jets parked on the deck were mirrored in the water, but the carrier under them was not, so nothing hid their reflection. A building standing in the sea now goes into the water's reflection too: the hull shows dark along its side and the jets above it stay on the deck. Buildings on the beach are left out, so the shore looks as it did. Modern water already reflected everything and has not changed.

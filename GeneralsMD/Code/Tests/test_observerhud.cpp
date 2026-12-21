@@ -58,63 +58,80 @@ TEST(observer_hud_panel_wells_stand_inside_the_panel_and_apart)
 	CHECK( !overlap( ObsHud_panelBlock(), ObsHud_radarBox() ) );
 }
 
-TEST(observer_hud_roster_box_grows_with_its_list_and_stays_clear)
+TEST(observer_hud_ledger_camera_drawer_holds_its_keys_and_clock)
 {
-	// README-spec's tops (the mount's): 2 seats of one team each at 816, 8 in two teams at 578, 16 at 438, 4 teams
-	// of 8 in two columns at 470
-	ObsRosterTier t = ObsHud_rosterTier( 2 );
-	CHECK_EQ( ObsHud_rightBox( OBSHUD_ROSTER_X1, ObsHud_rosterBody( 2, 2, t.row, 0 ) ).mount.y0, 816 );
-	t = ObsHud_rosterTier( 8 );
-	CHECK_EQ( ObsHud_rightBox( OBSHUD_ROSTER_X1, ObsHud_rosterBody( 2, 8, t.row, t.head ) ).mount.y0, 578 );
-	t = ObsHud_rosterTier( 16 );
-	CHECK_EQ( t.columns, 1 );
-	CHECK_EQ( ObsHud_rightBox( OBSHUD_ROSTER_X1, ObsHud_rosterBody( 2, 16, t.row, t.head ) ).mount.y0, 438 );
-	t = ObsHud_rosterTier( 32 );
-	CHECK_EQ( t.columns, 2 );
-	CHECK_EQ( ObsHud_rightBox( OBSHUD_ROSTER_X2, ObsHud_rosterBody( 2, 16, t.row, t.head ) ).mount.y0, 470 );
-	// teams of one carry no heads
-	CHECK_EQ( ObsHud_rosterBody( 8, 8, 30, 0 ), 26 + 8 * 30 + 30 );
-
-	for( int seats = 2; seats <= 32; seats++ )
+	const ObsRect camera = ObsHud_rackCamera();
+	CHECK_EQ( camera.x1, 1920 );
+	CHECK_EQ( camera.y0, 0 );
+	for( int i = 0; i < 3; i++ )
 	{
-		t = ObsHud_rosterTier( seats );
-		const int rows = t.columns == 2 ? ( seats + 1 ) / 2 : seats;
-		const ObsRightBox b = ObsHud_rightBox( t.columns == 2 ? OBSHUD_ROSTER_X2 : OBSHUD_ROSTER_X1, ObsHud_rosterBody( 2, rows, t.row, t.head ) );
-		CHECK( b.box.w() <= OBSHUD_BOX_REF_W );
-		CHECK( b.box.h() <= OBSHUD_BOX_REF_H );
-		CHECK( b.mount.y0 >= 0 );
-		CHECK( inside( b.well, b.box ) );
-		CHECK( inside( b.drop[ 0 ], b.box ) );
-		CHECK( inside( b.drop[ 1 ], b.box ) );
-		CHECK( !overlap( b.drop[ 0 ], b.drop[ 1 ] ) );
-		CHECK( b.drop[ 1 ].y1 <= b.well.y0 );
-		CHECK( inside( b.clock, b.mount ) );
-		// the followed player's panel steps left to clear the box and still clears the radar box
-		ObsRect panel = ObsHud_panelBlock();
-		panel.x0 += ObsHud_panelShift( b.box.x0 );
-		panel.x1 += ObsHud_panelShift( b.box.x0 );
-		CHECK( !overlap( b.block, panel ) );
-		CHECK( !overlap( panel, ObsHud_radarBox() ) );
-		CHECK( !overlap( b.block, ObsHud_radarBox() ) );
+		CHECK( inside( ObsHud_rackMode( i ), camera ) );
+		CHECK( !overlap( ObsHud_rackMode( i ), ObsHud_rackClock() ) );
+		if( i > 0 )
+			CHECK( !overlap( ObsHud_rackMode( i ), ObsHud_rackMode( i - 1 ) ) );
 	}
-	CHECK_EQ( ObsHud_panelShift( OBSHUD_ROSTER_X1 ), 0 );
-	CHECK_EQ( ObsHud_panelShift( OBSHUD_ROSTER_X2 ), -94 );
+	// the pieces' widths: free, follow, director
+	CHECK_EQ( ObsHud_rackMode( 0 ).w(), 60 );
+	CHECK_EQ( ObsHud_rackMode( 1 ).w(), 72 );
+	CHECK_EQ( ObsHud_rackMode( 2 ).w(), 92 );
+	CHECK( inside( ObsHud_rackClock(), camera ) );
+	CHECK( inside( ObsHud_rackStatus(), camera ) );
+	CHECK( ObsHud_rackStatus().y0 >= ObsHud_rackClock().y1 );
+	CHECK( camera.y1 <= OBSHUD_RACK_STAND_Y );
 }
 
-TEST(observer_hud_standings_fit_the_box_at_every_seat_count)
+TEST(observer_hud_ledger_rows_hold_their_parts)
 {
-	CHECK_EQ( ObsHud_standBody( 32 ), 30 + 32 * 22 + 12 + 30 );
+	for( int k = 0; k < OBSHUD_COLUMNS; k++ )
+	{
+		const ObsRect c = ObsHud_rackColumn( k );
+		CHECK( c.x0 >= OBSHUD_RACK_X0 + 20 );
+		CHECK( c.x1 <= ObsHud_rackRow( OBSHUD_RACK_ROWS_Y ).x1 - 4 );
+		CHECK( c.w() >= 56 );
+		CHECK( c.y1 < OBSHUD_RACK_ROWS_Y );
+		if( k > 0 )
+			CHECK( ObsHud_rackColumn( k - 1 ).x1 <= c.x0 - 8 );
+	}
+	const int y = OBSHUD_RACK_ROWS_Y;
+	const ObsRect row = ObsHud_rackRow( y );
+	CHECK_EQ( row.h(), 42 );
+	CHECK( row.y1 <= y + OBSHUD_RACK_ROW );
+	CHECK_EQ( ObsHud_rackTab( y ).x1, OBSHUD_RACK_X0 );
+	CHECK( ObsHud_rackTeam( y ).y1 <= y + OBSHUD_RACK_TEAM );
+	const ObsRect details = ObsHud_rackDetails( y );
+	CHECK( details.y1 <= y + OBSHUD_RACK_DETAILS );
+	CHECK( inside( ObsHud_rackPower( y ), details ) );
+	for( int i = 0; i < 3; i++ )
+	{
+		CHECK( inside( ObsHud_rackQueue( y, i ), details ) );
+		CHECK( !overlap( ObsHud_rackQueue( y, i ), ObsHud_rackPower( y ) ) );
+		if( i > 0 )
+			CHECK( !overlap( ObsHud_rackQueue( y, i ), ObsHud_rackQueue( y, i - 1 ) ) );
+	}
+}
+
+TEST(observer_hud_ledger_grows_with_its_list_and_stays_clear)
+{
+	// the round 24 mockup's feet: a duel at 314, two teams of four at 650, 716 with the followed seat's details
+	CHECK_EQ( ObsHud_rackFoot( ObsHud_rackList( 0, 2, 0 ) ), 314 );
+	CHECK_EQ( ObsHud_rackFoot( ObsHud_rackList( 2, 8, 0 ) ), 650 );
+	CHECK_EQ( ObsHud_rackFoot( ObsHud_rackList( 2, 8, 1 ) ), 716 );
+	CHECK_EQ( ObsHud_rackFoot( ObsHud_rackListRoom() ), 1080 );
+	// 16 seats in two teams fit; their followed seat's details or 32 seats scroll
+	CHECK( ObsHud_rackList( 2, 16, 0 ) <= ObsHud_rackListRoom() );
+	CHECK( ObsHud_rackList( 2, 16, 1 ) > ObsHud_rackListRoom() );
+	CHECK( ObsHud_rackList( 2, 32, 0 ) > ObsHud_rackListRoom() );
 	for( int seats = 2; seats <= 32; seats++ )
-		for( int nameW = 40; nameW <= 400; nameW += 90 )
+		for( int teams = 0; teams <= 4; teams++ )
 		{
-			const int x0 = ObsHud_standX0( seats, nameW );
-			const ObsRightBox b = ObsHud_rightBox( x0, ObsHud_standBody( seats ) );
-			CHECK( b.box.w() >= 384 );
-			CHECK( b.box.w() <= OBSHUD_BOX_REF_W );
-			CHECK( b.box.h() <= OBSHUD_BOX_REF_H );
-			CHECK( b.mount.y0 >= 0 );
-			// the panel shows only with the roster; the standings stay clear of the radar box
-			CHECK( !overlap( b.block, ObsHud_radarBox() ) );
+			int list = ObsHud_rackList( teams, seats, 1 );
+			if( list > ObsHud_rackListRoom() )
+				list = ObsHud_rackListRoom();
+			const ObsRect block = ObsHud_rackBlock( ObsHud_rackFoot( list ) );
+			CHECK( block.y1 <= 1080 );
+			CHECK( !overlap( block, ObsHud_radarBox() ) );
+			CHECK( !overlap( block, ObsHud_panelBlock() ) );
+			CHECK( inside( ObsHud_rackLegend( ObsHud_rackFoot( list ) - OBSHUD_RACK_FOOT_PAD - OBSHUD_RACK_LEGEND ), block ) );
 		}
 }
 

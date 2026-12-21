@@ -3096,10 +3096,8 @@ enum ConsoleAction
 	CON_HIDE_ALL,
 	CON_OPTIONS, CON_CHAT, CON_QUIT,
 	CON_LOOK,				///< arg: an object to look at
-	CON_STANDINGS,	///< the right box shows the standings in the roster's place, or the roster again
 	CON_VISION_CYCLE,	///< the vision key: all, the followed seat's team, the followed seat, round again
-	CON_DROP,				///< arg: the crown's dropdown (0 the camera, 1 the stat) opened or closed
-	CON_STAT_PICK		///< arg: the stat
+	CON_STAT_PICK		///< arg: the stat, a column head of the ledger
 };
 
 /// the modules a watcher hides on his own, for the match
@@ -14920,6 +14918,8 @@ struct ObsMap
 	IRegion2D atL( const ObsRect &r ) const { return box( L( r.x0 ), Y( r.y0 ), L( r.x1 ), Y( r.y1 ) ); }
 	IRegion2D atR( const ObsRect &r ) const { return box( R( r.x0 ), Y( r.y0 ), R( r.x1 ), Y( r.y1 ) ); }
 	IRegion2D atC( const ObsRect &r ) const { return box( C( r.x0 ), Y( r.y0 ), C( r.x1 ), Y( r.y1 ) ); }
+	/// hung from the top right, as the ledger is
+	IRegion2D atT( const ObsRect &r ) const { return box( R( r.x0 ), S( r.y0 ), R( r.x1 ), S( r.y1 ) ); }
 };
 
 static ObsMap obsMap( void )
@@ -14984,7 +14984,7 @@ struct ConsoleHit
 	Int arg;
 };
 static std::vector< ConsoleHit > theConsoleHits;
-static IRegion2D theConsoleBlock[ 6 ];			///< radar, board, card, dropdown, top header, unit inspector: a press on any is the HUD's
+static IRegion2D theConsoleBlock[ 6 ];			///< radar, ledger, card, unused, top header, unit inspector: a press on any is the HUD's
 static Int theConsoleOrder[ MAX_PLAYER_COUNT ];	///< the player indices in the board's order, for prev and next
 static Int theConsoleOrderCount = 0;
 
@@ -15199,9 +15199,7 @@ static std::vector< ConsolePower > consolePowers( const SuperweaponMap &powers )
 // The watcher's HUD's small drawing: the inks README-spec.md names, a hairline, a player's colour in its light
 // keyline, a picture set in a well as the bar sets a cameo, the power bar's flat fill, a caret, the best's rule
 //-------------------------------------------------------------------------------------------------
-static const Color OBS_PAPER		= GameMakeColor( 232, 234, 240, 255 );
 static const Color OBS_HAIR			= GameMakeColor( 66, 70, 78, 255 );
-static const Color OBS_HAIR_LIT	= GameMakeColor( 104, 108, 116, 255 );
 static const Color OBS_KEYLINE	= GameMakeColor( 170, 176, 186, 255 );
 static const Color OBS_CAMEO_RIM	= GameMakeColor( 92, 98, 108, 255 );
 
@@ -15349,12 +15347,18 @@ static Int drawObsName( const ConsoleSeat &seat, const UnicodeString &name, Game
 /// the stat words in the order of the stat keys
 static const char *const OBS_STAT_WORDS[ CON_STATS ] = { "GUI:ObsConStatMoney", "GUI:ObsConStatIncome", "GUI:ObsConStatArmy",
 	"GUI:ObsConStatKills", "GUI:ObsConStatPower", "GUI:ObsConStatBuilds", "GUI:ObsConStatSuper" };
-/// the camera dropdown's entries, in CON_CAMERA's order
+/// the ledger's camera keys, their words and pieces, in CON_CAMERA's order
 static const char *const OBS_CAMERA_WORDS[ 3 ] = { "GUI:ObsConCamFree", "GUI:ObsConCamFollow", "GUI:ObsConCamDirector" };
+static const char *const OBS_CAMERA_PIECES[ 3 ] = { "LedgerFree", "LedgerFollow", "LedgerDirector" };
+/// the ledger's second line, its column heads in OBSHUD_COLUMNS' order: the stats they sort by are 0 to 4
+static const char *const OBS_COLUMN_WORDS[ OBSHUD_COLUMNS ] = { "GUI:ObsConStatMoney", "GUI:ObsConStatIncome", "GUI:ObsConStatArmy",
+	"GUI:ObsConKillsLost", "GUI:ObsConStatPower" };
 
-/// the open dropdown (0 the camera, 1 the stat) or none, the standings key, and the pass the Tab screen last drew in
-static Int theDropOpen = -1;
-static Bool theStandingsOpen = FALSE;
+/// how many of the ledger's lines are scrolled off its top and the most that can be, the list's place on the
+/// screen for the wheel, and the pass the Tab screen last drew in
+static Int theRackScroll = 0;
+static Int theRackScrollMax = 0;
+static IRegion2D theRackList;
 static UnsignedInt theTabDrawnPass = 0;
 /// the Tab screen's mute keys, drawn by drawObserverTab and pressed through clickObserverTab
 struct ObsTabMute { IRegion2D box; Int slot; };
@@ -15442,50 +15446,54 @@ static Int obsBest( const std::vector< ConsoleSeat > &seats, Int stat )
 	return holders == 1 ? best : -1;
 }
 
-/// The right box's painting at box (from its top to the screen's foot) and its mount: the box's four crop
-/// slices (ReforgedHudObsSpec), Big from the box's top left cut to its size, Right down the screen's edge, Bottom
-/// along its foot, the Corner in the screen's corner, each scaled by k
-static void drawObsBox( const ObsMap &m, const ObsRightBox &rb )
+/// one of the ledger's pieces at r on the screen, or the theme's plate where the sheet lacks it
+static void drawObsPiece( const char *name, const IRegion2D &r, const char *state = "" )
 {
-	const IRegion2D box = m.atR( rb.box );
-	const Int c = m.S( OBSHUD_BOX_CUT );
-	const Image *big = obsPiece( "BoxBig" ), *right = obsPiece( "BoxRight" ), *bottom = obsPiece( "BoxBottom" ), *corner = obsPiece( "BoxCorner" );
-	if( big == NULL || right == NULL || bottom == NULL || corner == NULL )
-	{
-		obsFill( box.lo.x, box.lo.y, box.hi.x, box.hi.y, DirectStrikeTheme::PLATE );
-		return;
-	}
-	const Int bigW = m.S( (Real)big->getImageWidth() ), bigH = m.S( (Real)big->getImageHeight() );
-	auto clipped = [ & ]( const Image *image, Int x, Int y, Int w, Int h, Int cx0, Int cy0, Int cx1, Int cy1 )
-	{
-		if( cx1 <= cx0 || cy1 <= cy0 )
-			return;
-		IRegion2D clip = ObsMap::box( cx0, cy0, cx1, cy1 );
-		TheDisplay->setClipRegion( &clip );
-		TheDisplay->enableClipping( TRUE );
-		TheDisplay->drawImage( image, x, y, x + w, y + h );
-		TheDisplay->enableClipping( FALSE );
-	};
-	clipped( big, box.lo.x, box.lo.y, bigW, bigH, box.lo.x, box.lo.y, box.hi.x - c, box.hi.y - c );
-	clipped( right, box.hi.x - c, box.lo.y, c, bigH, box.hi.x - c, box.lo.y, box.hi.x, box.hi.y - c );
-	clipped( bottom, box.lo.x, box.hi.y - c, bigW, c, box.lo.x, box.hi.y - c, box.hi.x - c, box.hi.y );
-	TheDisplay->drawImage( corner, box.hi.x - c, box.hi.y - c, box.hi.x, box.hi.y );
-	if( const Image *mount = obsPiece( "Mount" ) )
-	{
-		const IRegion2D r = m.atR( rb.mount );
-		TheDisplay->drawImage( mount, r.lo.x, r.lo.y, r.hi.x, r.hi.y );
-	}
+	if( const Image *image = obsPiece( name, state ) )
+		TheDisplay->drawImage( image, r.lo.x, r.lo.y, r.hi.x, r.hi.y );
+	else
+		obsFill( r.lo.x, r.lo.y, r.hi.x, r.hi.y, DirectStrikeTheme::PLATE );
 }
 
-/// "$1.0k HIGHEST" at the foot of a list: the key to the white rule under a column's best
-static void drawObsLegend( const ObsMap &m, Int x, Int y )
+/// The standings drawer from its cap at stand.lo.y down to its foot at stand.hi.y: LedgerStand, drawn once as tall
+/// as the screen lets it be, cut at its size above the closed foot LedgerStandFoot, both at their own scale
+static void drawLedgerStand( const ObsMap &m, const IRegion2D &stand )
+{
+	const Image *body = obsPiece( "LedgerStand" ), *foot = obsPiece( "LedgerStandFoot" );
+	if( body == NULL || foot == NULL )
+	{
+		obsFill( stand.lo.x, stand.lo.y, stand.hi.x, stand.hi.y, DirectStrikeTheme::PLATE );
+		return;
+	}
+	const Int footH = m.S( OBSHUD_RACK_STAND_FOOT );
+	IRegion2D clip = ObsMap::box( stand.lo.x, stand.lo.y, stand.hi.x, stand.hi.y - footH );
+	TheDisplay->setClipRegion( &clip );
+	TheDisplay->enableClipping( TRUE );
+	TheDisplay->drawImage( body, stand.lo.x, stand.lo.y, stand.hi.x, stand.lo.y + m.S( (Real)body->getImageHeight() ) );
+	TheDisplay->enableClipping( FALSE );
+	TheDisplay->drawImage( foot, stand.lo.x, stand.hi.y - footH, stand.hi.x, stand.hi.y );
+}
+
+/// "$1.0k HIGHEST" at the foot of a list: the key to the white rule under a column's best; returns where it ends
+static Int drawObsLegend( const ObsMap &m, Int x, Int y )
 {
 	using namespace DirectStrikeTheme;
 	GameFont *labelFont= font( OBSHUD_FLOOR );
 	const UnicodeString sample = consoleMoney( 1000 );
 	const Int w = drawText( sample, labelFont,x, y, m.S( 22 ), TEXT_WHITE );
 	obsFill( x, y + m.S( 19 ), x + w, y + m.S( 19 ) + max( 1, m.S( 2 ) ), TEXT_WHITE );
-	drawText( TheGameText->fetch( "GUI:ObsConHighest" ), labelFont,x + w + m.S( 8 ), y, m.S( 22 ), TEXT_GREY );
+	const Int x1 = x + w + m.S( 8 );
+	return x1 + drawText( TheGameText->fetch( "GUI:ObsConHighest" ), labelFont,x1, y, m.S( 22 ), TEXT_GREY );
+}
+
+/// the mark for what a seat has building: two queue cells, the front one filling, its top left at x, y
+static void drawObsQueueMark( const ObsMap &m, Int x, Int y, Color c )
+{
+	const Int s = max( 6, m.S( 9 ) ), o = max( 2, m.S( 3 ) );
+	TheDisplay->drawOpenRect( x + o, y, s, s, 1.0f, c );
+	obsFill( x, y + o, x + s, y + o + s, GameMakeColor( 12, 14, 18, 255 ) );
+	TheDisplay->drawOpenRect( x, y + o, s, s, 1.0f, c );
+	obsFill( x + 2, y + o + s / 2, x + s - 2, y + o + s - 2, c );
 }
 
 /// a seat's name struck through in red after his platform's mark, for a seat that is out
@@ -15498,31 +15506,6 @@ static void drawObsStruck( const ConsoleSeat &seat, const UnicodeString &name, G
 	const UnicodeString shown = UIStyle::fitName( name, f, max( room, 1 ) );
 	const Int w = drawText( shown, f, x, y, h, TEXT_DIM );
 	obsFill( x, y + h / 2, x + w, y + h / 2 + max( 1, REAL_TO_INT( scale() * 2 ) ), TEXT_RED );
-}
-
-/// the parts of a seat's row the roster and the standings share: the gold rim of the followed seat, the red
-/// one of a seat under attack, the place or seat number, the team's tick, the picture, the colour; returns where
-/// the name starts
-static Int drawObsSeatHead( const ObsMap &m, const ConsoleSeat &seat, const IRegion2D &r, Int number, Int tickAt, Bool followed, Bool hot )
-{
-	using namespace DirectStrikeTheme;
-	const Int h = r.hi.y - r.lo.y, ym = ( r.lo.y + r.hi.y ) / 2;
-	if( hot )
-		obsHair( r.lo.x, r.hi.x, r.lo.y, OBS_HAIR_LIT );
-	if( followed )
-		TheDisplay->drawOpenRect( r.lo.x + 1, r.lo.y + 1, r.hi.x - r.lo.x - 2, h - 2, 1.0f, TEXT_GOLD );
-	else if( seat.stats->underAttack && !seat.out )
-		TheDisplay->drawOpenRect( r.lo.x + 1, r.lo.y + 1, r.hi.x - r.lo.x - 2, h - 2, max( 1.0f, m.k * 2 ),
-			UIStyle::withAlpha( TEXT_RED, REAL_TO_INT( 255 * ( 0.35f + 0.65f * consolePulse( 500 ) ) ) ) );
-	UnicodeString n;
-	n.format( u"%d", number );
-	drawText( n, font( OBSHUD_FLOOR ), r.lo.x + m.S( 13 ), r.lo.y, h, followed ? TEXT_GOLD : TEXT_GREY, 0 );
-	obsFill( r.lo.x + m.S( tickAt ), r.lo.y + m.S( 3 ), r.lo.x + m.S( tickAt + 3 ), r.hi.y - m.S( 4 ), consoleTeamColour( seat.stats->team ) );
-	const Int ps = h - m.S( 6 ), px = r.lo.x + m.S( tickAt + 5 );
-	obsSlot( ObsMap::box( px, r.lo.y + m.S( 3 ), px + ps, r.lo.y + m.S( 3 ) + ps ), obsPortrait( seat.player ), seat.out );
-	const Int sx = px + ps + m.S( 8 ), half = m.S( h > m.S( 28 ) ? 7.0f : 5.0f );
-	obsSwatch( sx, ym - half, sx + m.S( 9 ), ym + half, rackColour( seat.player ) );
-	return sx + m.S( 16 );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -15663,182 +15646,325 @@ void InGameUI::drawObserverConsoleBay( void )
 }
 
 //-------------------------------------------------------------------------------------------------
-/** The roster in the right box's well: a column to 16 seats and two past (the teams split by half), the column
-	* heads, a head a team when any team has two seats, a row a seat with its number, team tick, picture, colour,
-	* name and army, the best army ruled white, the key to the rule at the foot. */
+/** The ledger's lines top to bottom: a team's head when any team holds two seats, a seat, and the followed
+	* seat's details under his row while the centre panel is hidden.  Teams in their order, the seats of each
+	* ranked by the picked stat with the beaten ones at its foot, and every seat in one list when no team has two. */
 //-------------------------------------------------------------------------------------------------
-static void drawObsRoster( const ObsMap &m, const IRegion2D &well, const std::vector< std::vector< const ConsoleSeat * > > &columns,
-	const ObsRosterTier &tier, Int head, const std::vector< ConsoleSeat > &seats, const Player *picked )
+enum { LEDGER_TEAM, LEDGER_SEAT, LEDGER_DETAILS };
+struct LedgerLine { Int kind; const ConsoleSeat *seat; Int place; };
+
+static Int ledgerLineHeight( Int kind )
 {
-	using namespace DirectStrikeTheme;
-	const Int nc = (Int)columns.size(), gap = m.S( 10 );
-	const Int cw = ( well.hi.x - well.lo.x - m.S( 16 ) - gap * ( nc - 1 ) ) / max( nc, 1 );
-	const Int best = obsBest( seats, OBSHUD_STAT_ARMY );
-	const Int rowH = m.S( tier.row ), headH = m.S( head );
-	GameFont *labelFont= font( OBSHUD_FLOOR ), *nameFont = font( tier.nameSize );
-	const Int teamSize = max( (Int)OBSHUD_FLOOR, tier.nameSize - 1 );
-	GameFont *teamFont = font( teamSize );
-	Int teamArmy[ MAX_PLAYER_COUNT ] = { 0 };
+	return kind == LEDGER_TEAM ? OBSHUD_RACK_TEAM : kind == LEDGER_SEAT ? OBSHUD_RACK_ROW : OBSHUD_RACK_DETAILS;
+}
+
+static void ledgerLines( std::vector< LedgerLine > &lines, const std::vector< ConsoleSeat > &seats, Int stat, Bool teamed, const Player *detailsOf )
+{
+	std::vector< const ConsoleSeat * > ranked;
 	for( size_t each = 0; each < seats.size(); each++ )
-		teamArmy[ max( 0, min( seats[ each ].stats->team, (Int)MAX_PLAYER_COUNT - 1 ) ) ] += seats[ each ].stats->army;
-	for( Int c = 0; c < nc; c++ )
-	{
-		const Int cx0 = well.lo.x + m.S( 8 ) + c * ( cw + gap ), cx1 = cx0 + cw, vx1 = cx1 - m.S( 6 );
-		// a row's place is the well's top plus its offset at 1080, scaled once, so rounding never adds up down a list
-		Int at = 4;
-		Int y = well.lo.y + m.S( at );
-		drawText( UnicodeString( u"#" ), labelFont,cx0 + m.S( 14 ), y, m.S( 20 ), TEXT_GREY, 0 );
-		drawText( TheGameText->fetch( "GUI:ObsConPlayers" ), labelFont,cx0 + m.S( 30 ), y, m.S( 20 ), TEXT_GREY );
-		drawText( TheGameText->fetch( "GUI:ObsConStatArmy" ), labelFont,vx1, y, m.S( 20 ), TEXT_GREY, 1 );
-		at += 22;
-		y = well.lo.y + m.S( at );
-		obsHair( cx0, cx1, y, OBS_HAIR_LIT );
-		Int lastTeam = -1;
-		for( size_t each = 0; each < columns[ c ].size(); each++ )
+		ranked.push_back( &seats[ each ] );
+	std::stable_sort( ranked.begin(), ranked.end(), [ stat, teamed ]( const ConsoleSeat *a, const ConsoleSeat *b )
 		{
-			const ConsoleSeat &seat = *columns[ c ][ each ];
-			const Int t = max( 0, min( seat.stats->team, (Int)MAX_PLAYER_COUNT - 1 ) );
-			if( head > 0 && t != lastTeam )
-			{
-				if( lastTeam >= 0 )
-					at += 6;
-				y = well.lo.y + m.S( at );
-				lastTeam = t;
-				obsSwatch( cx0 + m.S( 8 ), y + headH / 2 - m.S( 6 ), cx0 + m.S( 20 ), y + headH / 2 + m.S( 6 ), consoleTeamColour( t ) );
-				UnicodeString team;
-				team.format( TheGameText->fetch( "GUI:ObsConTeam" ), t + 1 );
-				drawSpaced( team, teamFont, cx0 + m.S( 30 ), y, headH, teamSize * 0.16f, TEXT_WHITE );
-				drawText( consoleMoney( teamArmy[ t ] ), teamFont, vx1, y, headH, TEXT_GREY, 1 );
-				at += head;
-				y = well.lo.y + m.S( at );
-			}
-			const IRegion2D r = ObsMap::box( cx0, y, cx1, y + rowH );
-			obsHair( cx0, cx1, y );
-			const Bool followed = seat.player == picked;
-			const Int nameX = drawObsSeatHead( m, seat, r, seat.seat, 25, followed, consoleHot( r ) );
-			const Int room = vx1 - m.S( 70 ) - nameX;
-			if( seat.out )
-			{
-				drawObsStruck( seat, seat.player->getPlayerDisplayName(), nameFont, nameX, y, rowH, room );
-				drawText( TheGameText->fetch( "GUI:ObsConOut" ), nameFont, vx1, y, rowH, TEXT_RED, 1 );
-			}
-			else
-			{
-				drawObsName( seat, seat.player->getPlayerDisplayName(), nameFont, nameX, y, rowH, room, followed ? TEXT_GOLD : TEXT_WHITE );
-				const Int w = drawText( consoleMoney( seat.stats->army ), nameFont, vx1, y, rowH, TEXT_WHITE, 1 );
-				if( seat.stats->army == best )
-					obsFill( vx1 - w, y + rowH / 2 + m.S( tier.nameSize * 0.55f ), vx1, y + rowH / 2 + m.S( tier.nameSize * 0.55f ) + max( 1, m.S( 2 ) ), TEXT_WHITE );
-			}
-			const ConsoleHit hit = { r, CON_PICK, seat.index };
-			theConsoleHits.push_back( hit );
-			at += tier.row;
-			y = well.lo.y + m.S( at );
+			if( teamed && a->stats->team != b->stats->team )
+				return a->stats->team < b->stats->team;
+			return a->out != b->out ? !a->out : a->value[ stat ] > b->value[ stat ];
+		} );
+	lines.clear();
+	Int place = 0, lastTeam = -1;
+	for( size_t each = 0; each < ranked.size(); each++ )
+	{
+		const ConsoleSeat *seat = ranked[ each ];
+		if( teamed && seat->stats->team != lastTeam )
+		{
+			lastTeam = seat->stats->team;
+			place = 0;
+			const LedgerLine head = { LEDGER_TEAM, seat, 0 };
+			lines.push_back( head );
 		}
-		obsHair( cx0, cx1, y, OBS_HAIR_LIT );
-		if( c == nc - 1 )
-			drawObsLegend( m, cx0 + m.S( 8 ), y + m.S( 4 ) );
+		const LedgerLine row = { LEDGER_SEAT, seat, ++place };
+		lines.push_back( row );
+		if( seat->player == detailsOf )
+		{
+			const LedgerLine details = { LEDGER_DETAILS, seat, place };
+			lines.push_back( details );
+		}
 	}
 }
 
 //-------------------------------------------------------------------------------------------------
-/** The standings in the right box's well: one list ranked by the picked stat, seven columns (the picked one
-	* wider, lit and ruled), a break every eight places, the seats that are out at its foot, a column's best ruled
-	* white.  A column's word picks its stat. */
+/** The ledger, the watcher's standings hung from the top right (round 24, the owner's pick of 2026-12-21).  The
+	* camera's drawer over the standings': three camera keys, the clock, who is followed; then a seat a row of two
+	* lines, his place, picture, colour, name, rank, what he has building and his soonest superweapon over his
+	* money, income, army, kills and losses and power, the picked column lit and each column's best ruled white.
+	* An eye tab out of each row's left follows him, as the row does; a column's head sorts by it.  Past the
+	* screen's foot the list scrolls a line a notch.  Returns its blocker. */
 //-------------------------------------------------------------------------------------------------
-static void drawObsStandings( const ObsMap &m, const IRegion2D &well, const std::vector< ConsoleSeat > &seats, Int stat, const Player *picked )
+static IRegion2D drawObsLedger( const ObsMap &m, const std::vector< ConsoleSeat > &seats, Int stat, const Player *picked, Bool details,
+	Bool teamed )
 {
 	using namespace DirectStrikeTheme;
-	const Int n = (Int)seats.size();
-	const Int rowH = m.S( ObsHud_standRow( n ) ), nameSize = ObsHud_standNameSize( n );
-	GameFont *labelFont= font( OBSHUD_FLOOR ), *f = font( nameSize );
-	const Int lx0 = well.lo.x + m.S( 8 ), lx1 = well.hi.x - m.S( 8 );
-	Int colX0[ CON_STATS ], colX1[ CON_STATS ];
-	Int x = lx1 - m.S( 4 );
-	for( Int k = CON_STATS - 1; k >= 0; k-- )
-	{
-		colX1[ k ] = x;
-		x -= m.S( k == stat ? OBSHUD_STAND_PICKED : OBSHUD_STAND_COL );
-		colX0[ k ] = x;
-	}
-	const Int nameX1 = x - m.S( 10 );
-	std::vector< const ConsoleSeat * > ranked;
-	for( Int each = 0; each < n; each++ )
-		ranked.push_back( &seats[ each ] );
-	std::stable_sort( ranked.begin(), ranked.end(), [ stat ]( const ConsoleSeat *a, const ConsoleSeat *b )
-		{
-			return a->out != b->out ? !a->out : a->value[ stat ] > b->value[ stat ];
-		} );
-	Int best[ CON_STATS ];
-	for( Int k = 0; k < CON_STATS; k++ )
-		best[ k ] = k == CON_STATS - 1 ? -1 : obsBest( seats, k );
+	auto at = [ & ]( const ObsRect &r ) { return m.atT( r ); };
+	auto X = [ & ]( Int x ) { return m.R( (Real)( OBSHUD_RACK_X0 + x ) ); };
+	auto Y = [ & ]( Int y ) { return m.S( (Real)y ); };
+	GameFont *label = font( OBSHUD_FLOOR ), *figure = font( 15 );
 
-	// a row's place is the well's top plus its offset at 1080, scaled once, so rounding never adds up down a list
-	const Int row1080 = ObsHud_standRow( n );
-	Int at = 4;
-	Int y = well.lo.y + m.S( at );
-	const Int listFoot = well.lo.y + m.S( 4 + 30 + n * row1080 + 4 * ( n > 0 ? ( n - 1 ) / 8 : 0 ) );
-	obsFill( colX0[ stat ] - m.S( 2 ), y, colX1[ stat ] + m.S( 2 ), listFoot, GameMakeColor( 255, 255, 255, 12 ) );
-	drawText( UnicodeString( u"#" ), labelFont,lx0 + m.S( 13 ), y, m.S( 22 ), TEXT_GREY, 0 );
-	drawText( TheGameText->fetch( "GUI:ObsConPlayers" ), labelFont,lx0 + m.S( 34 ), y, m.S( 22 ), TEXT_GREY );
-	for( Int k = 0; k < CON_STATS; k++ )
+	// the lines that fit under the heads from the scrolled one on; past the screen's foot the rest wait
+	std::vector< LedgerLine > lines;
+	ledgerLines( lines, seats, stat, teamed, details ? picked : NULL );
+	const Int room = ObsHud_rackListRoom();
+	Int tail = 0;
+	theRackScrollMax = (Int)lines.size();
+	while( theRackScrollMax > 0 && tail + ledgerLineHeight( lines[ theRackScrollMax - 1 ].kind ) <= room )
+		tail += ledgerLineHeight( lines[ --theRackScrollMax ].kind );
+	theRackScroll = max( 0, min( theRackScroll, theRackScrollMax ) );
+	std::vector< std::pair< const LedgerLine *, Int > > shown;
+	Int list = 0;
+	for( Int each = theRackScroll; each < (Int)lines.size(); each++ )
 	{
-		const UnicodeString word = obsWord( OBS_STAT_WORDS[ k ], labelFont,colX1[ k ] - colX0[ k ] - m.S( 6 ) );
-		drawText( word, labelFont,colX1[ k ] - m.S( 4 ), y, m.S( 22 ), k == stat ? TEXT_WHITE : TEXT_GREY, 1 );
-		const ConsoleHit hit = { ObsMap::box( colX0[ k ], y, colX1[ k ], y + m.S( 22 ) ), CON_STAT_PICK, k };
+		const Int h = ledgerLineHeight( lines[ each ].kind );
+		if( list + h > room )
+			break;
+		shown.push_back( std::make_pair( &lines[ each ], OBSHUD_RACK_ROWS_Y + list ) );
+		list += h;
+	}
+	const Int foot = ObsHud_rackFoot( list );
+	theRackList = at( ObsHud_rect( OBSHUD_RACK_X0, OBSHUD_RACK_ROWS_Y, 1920, OBSHUD_RACK_ROWS_Y + list ) );
+
+	// the eye tabs first, so the drawer's edge covers their roots; the followed seat's stands furthest out
+	static const Int TAB_OUT[ 3 ] = { 14, 8, 0 };		// LedgerTab, H and P: where the tab's body starts in its piece
+	for( size_t each = 0; each < shown.size(); each++ )
+	{
+		if( shown[ each ].first->kind != LEDGER_SEAT )
+			continue;
+		const ConsoleSeat &seat = *shown[ each ].first->seat;
+		const Int y = shown[ each ].second;
+		const IRegion2D tab = at( ObsHud_rackTab( y ) );
+		const Bool followed = seat.player == picked, hot = consoleHot( tab );
+		const Int state = followed ? 2 : hot ? 1 : 0;
+		drawObsPiece( "LedgerTab", ObsMap::box( tab.lo.x, tab.lo.y, X( 12 ), tab.hi.y ), state == 2 ? "P" : state == 1 ? "H" : "" );
+		if( const Image *eye = obsPiece( "LedgerEye", followed ? "P" : "" ) )
+		{
+			const Int ex = tab.lo.x + m.S( (Real)( TAB_OUT[ state ] + 7 ) ), ey = Y( y + 9 );
+			TheDisplay->drawImage( eye, ex, ey, ex + m.S( 16 ), ey + m.S( 10 ), followed ? TEXT_GOLD : rackColour( seat.player ) );
+		}
+		const ConsoleHit hit = { tab, CON_PICK, seat.index };
 		theConsoleHits.push_back( hit );
 	}
-	obsHair( colX0[ stat ] + m.S( 6 ), colX1[ stat ] - m.S( 4 ), y + m.S( 21 ), TEXT_WHITE );
-	at += 26;
-	y = well.lo.y + m.S( at );
-	obsHair( lx0, lx1, y, OBS_HAIR_LIT );
-	for( Int place = 1; place <= n; place++ )
+
+	// the two drawers
+	drawObsPiece( "LedgerCamera", at( ObsHud_rackCamera() ) );
+	drawLedgerStand( m, at( ObsHud_rect( OBSHUD_RACK_X0, OBSHUD_RACK_STAND_Y, 1920, foot ) ) );
+
+	// the camera's drawer: its three keys, the clock, who is followed
+	drawText( TheGameText->fetch( "GUI:ObsConCamera" ), label, X( 26 ), Y( 7 ), Y( 25 ) - Y( 7 ), TEXT_WHITE );
+	const ObserverCameraMode mode = TheObserverCamera.getMode();
+	const Int camera = mode == OBSERVER_CAMERA_FREE ? 0 : mode == OBSERVER_CAMERA_PLAYER ? 1 : 2;
+	for( Int each = 0; each < 3; each++ )
 	{
-		const ConsoleSeat &seat = *ranked[ place - 1 ];
-		if( place > 1 && ( place - 1 ) % 8 == 0 )
+		const IRegion2D r = at( ObsHud_rackMode( each ) );
+		const Bool hot = consoleKey( OBS_CAMERA_PIECES[ each ], r, each == camera, CON_CAMERA, each );
+		drawText( obsWord( OBS_CAMERA_WORDS[ each ], label, r.hi.x - r.lo.x - m.S( 10 ) ), label, ( r.lo.x + r.hi.x ) / 2, r.lo.y,
+			r.hi.y - r.lo.y, each == camera || hot ? TEXT_WHITE : TEXT_GREY, 0 );
+	}
+	const IRegion2D clock = at( ObsHud_rackClock() );
+	UnicodeString clockText;
+	clockText.translate( AsciiString( spectatorClock( TheGameLogic->getFrame() ).c_str() ) );
+	drawText( clockText, font( 24 ), ( clock.lo.x + clock.hi.x ) / 2, clock.lo.y, clock.hi.y - clock.lo.y, TEXT_WHITE, 0 );
+	const IRegion2D status = at( ObsHud_rackStatus() );
+	const Int sx = status.lo.x + m.S( 8 ), sh = status.hi.y - status.lo.y, sRoom = status.hi.x - m.S( 8 ) - sx;
+	const ConsoleSeat *followedSeat = NULL;
+	for( size_t each = 0; each < seats.size(); each++ )
+		if( seats[ each ].player == picked )
+			followedSeat = &seats[ each ];
+	if( followedSeat != NULL )
+	{
+		const UnicodeString watching = UIStyle::fitText( TheGameText->fetch( "GUI:ObsConWatching" ), label, sRoom / 2 );
+		const Int w = drawText( watching, label, sx, status.lo.y, sh, TEXT_GREY ) + m.S( 6 );
+		drawObsName( *followedSeat, followedSeat->label, label, sx + w, status.lo.y, sh, sRoom - w, TEXT_GOLD );
+	}
+	else
+		drawText( UIStyle::fitText( TheGameText->fetch( "GUI:ObsConFollowHint" ), label, sRoom ), label, sx, status.lo.y, sh, TEXT_GREY );
+
+	// the standings' title on its cap and the column heads, the picked one white and ruled; a head sorts by its stat
+	drawText( TheGameText->fetch( "GUI:ObsConStandings" ), label, X( 26 ), Y( 113 ), Y( 131 ) - Y( 113 ), TEXT_WHITE );
+	IRegion2D column[ OBSHUD_COLUMNS ];
+	for( Int k = 0; k < OBSHUD_COLUMNS; k++ )
+	{
+		column[ k ] = at( ObsHud_rackColumn( k ) );
+		const IRegion2D &r = column[ k ];
+		const Bool hot = consoleHot( r );
+		const Int w = drawText( obsWord( OBS_COLUMN_WORDS[ k ], label, r.hi.x - r.lo.x ), label, r.hi.x, r.lo.y, r.hi.y - r.lo.y,
+			k == stat || hot ? TEXT_WHITE : TEXT_GREY, 1 );
+		if( k == stat )
+			obsFill( r.hi.x - w, Y( 154 ), r.hi.x, Y( 154 ) + max( 1, m.S( 2 ) ), TEXT_WHITE );
+		const ConsoleHit hit = { r, CON_STAT_PICK, k };
+		theConsoleHits.push_back( hit );
+	}
+
+	// every column's best among the seats still standing, ruled white; the teams' sums for their heads
+	Int best[ OBSHUD_COLUMNS ];
+	for( Int k = 0; k < OBSHUD_COLUMNS; k++ )
+		best[ k ] = obsBest( seats, k );
+	Int teamIncome[ MAX_PLAYER_COUNT ] = { 0 }, teamArmy[ MAX_PLAYER_COUNT ] = { 0 }, teamKills[ MAX_PLAYER_COUNT ] = { 0 },
+		teamLosses[ MAX_PLAYER_COUNT ] = { 0 };
+	for( size_t each = 0; each < seats.size(); each++ )
+	{
+		const Int t = max( 0, min( seats[ each ].stats->team, (Int)MAX_PLAYER_COUNT - 1 ) );
+		teamIncome[ t ] += seats[ each ].stats->income;
+		teamArmy[ t ] += seats[ each ].stats->army;
+		teamKills[ t ] += seats[ each ].stats->kills;
+		teamLosses[ t ] += seats[ each ].stats->losses;
+	}
+
+	const Image *star = art( OBS_ICON_STAR );
+	const Image *anySuperweapon = NULL;
+	UnicodeString n;
+	for( size_t each = 0; each < shown.size(); each++ )
+	{
+		const LedgerLine &line = *shown[ each ].first;
+		const ConsoleSeat &seat = *line.seat;
+		const SpectatorStats &stats = *seat.stats;
+		const Int y = shown[ each ].second;
+		const Int t = max( 0, min( stats.team, (Int)MAX_PLAYER_COUNT - 1 ) );
+		if( line.kind == LEDGER_TEAM )
 		{
-			at += 4;
-			y = well.lo.y + m.S( at );
-			obsHair( lx0, lx1, y - m.S( 2 ), OBS_HAIR_LIT );
+			drawObsPiece( "LedgerTeam", at( ObsHud_rackTeam( y ) ) );
+			const Int ty = Y( y + 6 ), th = Y( y + 24 ) - ty;
+			obsFill( X( 16 ), ty, X( 19 ), ty + th, consoleTeamColour( t ) );
+			n.format( TheGameText->fetch( "GUI:ObsConTeam" ), t + 1 );
+			drawText( n, label, X( 24 ), ty, th, TEXT_GREY );
+			drawText( broadcastNumber( "+", max( teamIncome[ t ], 0 ) ), label, column[ 1 ].hi.x, ty, th, TEXT_GREY, 1 );
+			drawText( consoleMoney( teamArmy[ t ] ), label, column[ 2 ].hi.x, ty, th, TEXT_WHITE, 1 );
+			n.format( u"%d / %d", teamKills[ t ], teamLosses[ t ] );
+			drawText( n, label, column[ 3 ].hi.x, ty, th, TEXT_GREY, 1 );
+			continue;
 		}
-		else if( place > 1 )
-			obsHair( lx0, lx1, y );
-		const IRegion2D r = ObsMap::box( lx0, y, lx1, y + rowH );
-		const Bool followed = seat.player == picked;
-		const Int nameX = drawObsSeatHead( m, seat, r, place, 28, followed, consoleHot( r ) );
-		if( seat.out )
+		if( line.kind == LEDGER_DETAILS )
 		{
-			drawObsStruck( seat, seat.label, f, nameX, y, rowH, nameX1 - nameX );
-			drawText( TheGameText->fetch( "GUI:ObsConOut" ), f, colX1[ 0 ] - m.S( 4 ), y, rowH, TEXT_RED, 1 );
+			// his power, what he has coming and his count of units and buildings, for when the centre panel is down
+			drawObsPiece( "LedgerDetails", at( ObsHud_rackDetails( y ) ) );
+			const Int py = Y( y + 6 ), ph = Y( y + 24 ) - py, ly = Y( y + 34 ), lh = Y( y + 52 ) - ly;
+			drawText( obsWord( "GUI:ObsConStatPower", label, X( 86 ) - X( 30 ) ), label, X( 30 ), py, ph, TEXT_GREY );
+			const Int used = max( stats.produced - stats.power, 0 );
+			const IRegion2D channel = at( ObsHud_rackPower( y ) );
+			if( stats.produced > 0 || used > 0 )
+			{
+				const Real share = stats.produced > 0 ? min( 1.0f, (Real)used / stats.produced ) : 1.0f;
+				obsBar( channel.lo.x + 2, channel.lo.y + 3, channel.lo.x + 2 + REAL_TO_INT( ( channel.hi.x - channel.lo.x - 4 ) * share ),
+					channel.hi.y - 3, stats.power < 0 ? TEXT_RED : TEXT_GREEN );
+			}
+			n.format( u"%d / %d", used, stats.produced );
+			drawText( n, label, X( 388 ), py, ph, stats.power < 0 ? TEXT_RED : TEXT_WHITE, 1 );
+			if( seat.queue != NULL )
+				for( Int q = 0; q < seat.queue->count && q < 3; q++ )
+				{
+					const InGameUI::ProductionListSlot &slot = seat.queue->slot[ q ];
+					const IRegion2D c = at( ObsHud_rackQueue( y, q ) );
+					obsSlot( c, slot.cameo, FALSE );
+					TheDisplay->drawRemainingRectClock( c.lo.x + 1, c.lo.y + 1, c.hi.x - c.lo.x - 2, c.hi.y - c.lo.y - 2, slot.percent,
+						GameMakeColor( 0, 0, 0, 150 ) );
+				}
+			drawText( obsWord( "GUI:ObsConUnits", label, X( 214 ) - X( 164 ) ), label, X( 164 ), ly, lh, TEXT_GREY );
+			n.format( u"%d", stats.unitCount );
+			drawText( n, figure, X( 218 ), ly, lh, TEXT_WHITE );
+			drawText( obsWord( "GUI:ObsConBuildings", label, X( 350 ) - X( 262 ) ), label, X( 262 ), ly, lh, TEXT_GREY );
+			n.format( u"%d", stats.buildingCount );
+			drawText( n, figure, X( 354 ), ly, lh, TEXT_WHITE );
+			continue;
+		}
+
+		// a seat's row: the first line who he is, the second his numbers
+		const Bool followed = seat.player == picked;
+		const IRegion2D row = at( ObsHud_rackRow( y ) );
+		drawObsPiece( "LedgerRow", row );
+		const Int l1 = Y( y + 4 ), h1 = Y( y + 24 ) - l1, l2 = Y( y + 24 ), h2 = Y( y + 42 ) - l2;
+		obsFill( X( 18 ), Y( y + 5 ), X( 21 ), Y( y + 41 ), consoleTeamColour( t ) );
+		n.format( u"%d", line.place );
+		drawText( n, figure, X( 32 ), l1, h1, followed ? TEXT_GOLD : TEXT_GREY, 0 );
+		obsSlot( ObsMap::box( X( 44 ), Y( y + 4 ), X( 66 ), Y( y + 26 ) ), obsPortrait( seat.player ), seat.out );
+		obsSwatch( X( 72 ), Y( y + 9 ), X( 79 ), Y( y + 19 ), rackColour( seat.player ) );
+		if( seat.out )
+			drawObsStruck( seat, seat.label, figure, X( 84 ), l1, h1, X( 212 ) - X( 84 ) );
+		else
+			drawObsName( seat, seat.label, figure, X( 84 ), l1, h1, X( 212 ) - X( 84 ), followed ? TEXT_GOLD : TEXT_WHITE );
+		if( star != NULL )
+			TheDisplay->drawImage( star, X( 220 ), Y( y + 7 ), X( 220 ) + m.S( 13 ), Y( y + 7 ) + m.S( 13 ), GameMakeColor( 226, 230, 236, 255 ) );
+		n.format( u"%d", stats.rank );
+		drawText( n, figure, X( 252 ), l1, h1, TEXT_GREY, 1 );
+		drawObsQueueMark( m, X( 262 ), Y( y + 8 ), stat == 5 ? TEXT_WHITE : TEXT_GREY );
+		n.format( u"%d", seat.value[ 5 ] );
+		drawText( n, figure, X( 278 ), l1, h1, stat == 5 ? TEXT_WHITE : seat.value[ 5 ] > 0 ? TEXT_GREY : TEXT_DIM );
+		if( seat.hasSuperweapon )
+		{
+			anySuperweapon = anySuperweapon != NULL ? anySuperweapon : seat.superweaponCameo;
+			obsSlot( ObsMap::box( X( 312 ), Y( y + 7 ), X( 340 ), Y( y + 23 ) ), seat.superweaponCameo, !seat.superweaponReady );
+			drawText( consoleValueText( 6, seat ), seat.superweaponReady ? label : figure, X( 392 ), l1, h1,
+				seat.superweaponReady ? TEXT_GREEN : stat == 6 ? TEXT_WHITE : TEXT_GREY, 1 );
 		}
 		else
-		{
-			drawObsName( seat, seat.label, f, nameX, y, rowH, nameX1 - nameX, followed ? TEXT_GOLD : TEXT_WHITE );
-			for( Int k = 0; k < CON_STATS; k++ )
+			drawText( UnicodeString( u"-" ), figure, X( 392 ), l1, h1, TEXT_DIM, 1 );
+		if( seat.out )
+			drawText( TheGameText->fetch( "GUI:ObsConOut" ), label, column[ 0 ].hi.x, l2, h2, TEXT_RED, 1 );
+		else
+			for( Int k = 0; k < OBSHUD_COLUMNS; k++ )
 			{
-				const Bool ready = k == CON_STATS - 1 && seat.superweaponReady;
-				const Color ink = ready ? TEXT_GREEN : ( k == 4 && seat.value[ k ] < 0 ) ? TEXT_RED : k == stat ? TEXT_WHITE : TEXT_GREY;
-				const Int w = drawText( consoleValueText( k, seat ), f, colX1[ k ] - m.S( 4 ), y, rowH, ink, 1 );
+				const IRegion2D &c = column[ k ];
+				if( k == stat )
+					obsFill( c.lo.x - m.S( 2 ), l2, c.hi.x + m.S( 2 ), l2 + h2, GameMakeColor( 255, 255, 255, 12 ) );
+				if( k == 3 )
+					n.format( u"%d / %d", stats.kills, stats.losses );
+				else
+					n = consoleValueText( k, seat );
+				const Color ink = k == 4 && seat.value[ k ] < 0 ? TEXT_RED : k == stat ? TEXT_WHITE : TEXT_GREY;
+				const Int w = drawText( n, figure, c.hi.x, l2, h2, ink, 1 );
 				if( best[ k ] >= 0 && seat.value[ k ] == best[ k ] )
-				{
-					const Int uy = y + rowH / 2 + m.S( nameSize * 0.55f );
-					obsFill( colX1[ k ] - m.S( 4 ) - w, uy, colX1[ k ] - m.S( 4 ), uy + max( 1, m.S( 2 ) ), TEXT_WHITE );
-				}
+					obsFill( c.hi.x - w, Y( y + 41 ), c.hi.x, Y( y + 41 ) + max( 1, m.S( 2 ) ), TEXT_WHITE );
 			}
-		}
-		const ConsoleHit hit = { r, CON_PICK, seat.index };
+		if( followed )
+			TheDisplay->drawOpenRect( row.lo.x, row.lo.y, row.hi.x - row.lo.x, row.hi.y - row.lo.y, 1.0f, TEXT_GOLD );
+		else if( stats.underAttack && !seat.out )
+			TheDisplay->drawOpenRect( row.lo.x, row.lo.y, row.hi.x - row.lo.x, row.hi.y - row.lo.y, max( 1.0f, m.k * 2 ),
+				UIStyle::withAlpha( TEXT_RED, REAL_TO_INT( 255 * ( 0.35f + 0.65f * consolePulse( 500 ) ) ) ) );
+		const ConsoleHit hit = { row, CON_PICK, seat.index };
 		theConsoleHits.push_back( hit );
-		at += row1080;
-		y = well.lo.y + m.S( at );
 	}
-	obsHair( lx0, lx1, y, OBS_HAIR_LIT );
-	drawObsLegend( m, lx0 + m.S( 8 ), y + m.S( 4 ) );
+
+	// the legend: the rule under a column's best and the kills' pair, then the marks of the first line; carets at its
+	// right while lines wait above or below
+	const Int legendY = foot - OBSHUD_RACK_FOOT_PAD - OBSHUD_RACK_LEGEND;
+	const IRegion2D legend = at( ObsHud_rackLegend( legendY ) );
+	drawObsPiece( "LedgerLegend", legend );
+	const Int g1 = Y( legendY + 1 ), g2 = Y( legendY + 21 ), gh = m.S( 22 ), gap = m.S( 14 );
+	Int lx = drawObsLegend( m, X( 24 ), g1 ) + gap;
+	lx += drawText( TheGameText->fetch( "GUI:ObsConKillsLost" ), label, lx, g1, gh, TEXT_WHITE ) + m.S( 6 );
+	drawText( TheGameText->fetch( "GUI:ObsConKillsLostKey" ), label, lx, g1, gh, TEXT_GREY );
+	lx = X( 24 );
+	if( star != NULL )
+		TheDisplay->drawImage( star, lx, g2 + m.S( 4 ), lx + m.S( 13 ), g2 + m.S( 17 ), GameMakeColor( 226, 230, 236, 255 ) );
+	lx += m.S( 17 );
+	lx += drawText( TheGameText->fetch( "GUI:ObsConRank" ), label, lx, g2, gh, TEXT_GREY ) + gap;
+	drawObsQueueMark( m, lx, g2 + m.S( 5 ), TEXT_GREY );
+	lx += m.S( 16 );
+	lx += drawText( TheGameText->fetch( "GUI:ObsConBuilding" ), label, lx, g2, gh, TEXT_GREY ) + gap;
+	if( anySuperweapon != NULL )
+	{
+		obsSlot( ObsMap::box( lx, g2 + m.S( 3 ), lx + m.S( 26 ), g2 + m.S( 19 ) ), anySuperweapon, FALSE );
+		drawText( TheGameText->fetch( "GUI:ObsConNextSuper" ), label, lx + m.S( 32 ), g2, gh, TEXT_GREY );
+	}
+	const Int cx = X( 380 ), half = max( 2, m.S( 5 ) );
+	if( theRackScroll > 0 )
+		for( Int r = 0; r <= half; r++ )
+			obsFill( cx - r, Y( legendY + 6 ) + r, cx + r + 1, Y( legendY + 6 ) + r + 1, TEXT_WHITE );
+	if( theRackScroll + (Int)shown.size() < (Int)lines.size() )
+		obsCaret( cx, Y( legendY + 32 ), half, TEXT_WHITE );
+	return at( ObsHud_rackBlock( foot ) );
 }
 
 //-------------------------------------------------------------------------------------------------
 /** The watcher's HUD, over the windows and the world's bars: the five keys in the radar box (its painting is
-	* the scheme's, drawn with the bar), the right box with the roster or the standings, the followed player's
-	* panel, an open dropdown's list over all of it and the hovered key's tooltip on the radar's ledge.  See the
-	* section's head.  The right box steps away while the Tab screen is up: that lists every seat with more. */
+	* the scheme's, drawn with the bar), the ledger top right, the followed player's panel and the hovered key's
+	* tooltip on the radar's ledge.  See the section's head.  The ledger steps away while the Tab screen is up:
+	* that lists every seat with more. */
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 // Top-center broadcast match header bar: 2-team / 1v1 head-to-head scoreboard with team colours,
@@ -16043,8 +16169,8 @@ void InGameUI::drawObserverConsole( void )
 			pickedSeat = &seats[ each ];
 	const Bool tabOpen = theTabDrawnPass != 0 && theTabDrawnPass + 1 >= m_hudCellPass;
 
-	// the teams, and whether any holds two seats (a head each in the roster, a team's share in the channel)
-	Int teamSize[ MAX_PLAYER_COUNT ] = { 0 }, teamArmy[ MAX_PLAYER_COUNT ] = { 0 };
+	// the teams, and whether any holds two seats (a head each in the ledger)
+	Int teamSize[ MAX_PLAYER_COUNT ] = { 0 };
 	Int teamCount = 0;
 	Bool teamed = FALSE;
 	for( size_t each = 0; each < seats.size(); each++ )
@@ -16052,179 +16178,36 @@ void InGameUI::drawObserverConsole( void )
 		const Int t = max( 0, min( seats[ each ].stats->team, (Int)MAX_PLAYER_COUNT - 1 ) );
 		teamCount = max( teamCount, t + 1 );
 		teamSize[ t ]++;
-		teamArmy[ t ] += seats[ each ].stats->army;
 		teamed = teamed || teamSize[ t ] >= 2;
 	}
 
-	// the radar box's steel is the HUD's, and its five keys
+	// the radar box's steel is the HUD's, and its five keys; the first shows or hides the ledger
 	theConsoleBlock[ 0 ] = m.atL( ObsHud_radarBox() );
 	static const char *const KEY_PIECES[ OBSHUD_KEYS ] = { "Standings", "Vision", "Chat", "Options", "Back" };
-	static const Int KEY_ACTION[ OBSHUD_KEYS ] = { CON_STANDINGS, CON_VISION_CYCLE, CON_CHAT, CON_OPTIONS, CON_QUIT };
+	static const Int KEY_ACTION[ OBSHUD_KEYS ] = { CON_HIDE, CON_VISION_CYCLE, CON_CHAT, CON_OPTIONS, CON_QUIT };
+	static const Int KEY_ARG[ OBSHUD_KEYS ] = { CON_MODULE_BOARD, 0, 0, 0, 0 };
 	WindowLayout *options = TheShell != NULL ? TheShell->getOptionsLayout( FALSE ) : NULL;
-	const Bool lit[ OBSHUD_KEYS ] = { theStandingsOpen, FALSE, IsInGameChatActive(), options != NULL && !options->isHidden(), isQuitMenuVisible() };
+	const Bool lit[ OBSHUD_KEYS ] = { !theConsoleHidden[ CON_MODULE_BOARD ], FALSE, IsInGameChatActive(), options != NULL && !options->isHidden(),
+		isQuitMenuVisible() };
 	// chat is dimmed where there is nobody to talk to (a skirmish watched alone, a replay)
 	const Bool usable[ OBSHUD_KEYS ] = { TRUE, TRUE, IsInGameChatAvailable(), TRUE, TRUE };
 	Int tip = -1;
 	for( Int each = 0; each < OBSHUD_KEYS; each++ )
-		if( consoleKey( KEY_PIECES[ each ], m.atL( ObsHud_key( each ) ), lit[ each ], KEY_ACTION[ each ], 0, usable[ each ] ) )
+		if( consoleKey( KEY_PIECES[ each ], m.atL( ObsHud_key( each ) ), lit[ each ], KEY_ACTION[ each ], KEY_ARG[ each ], usable[ each ] ) )
 			tip = each;
 
-	// the right box, as tall as its list
-	Int rightX0 = 1920;
-	IRegion2D dropAt[ 2 ];
-	Bool boxShown = FALSE;
+	// the ledger, top right; the followed seat's details in it while his panel is down
+	const Bool panelShown = pickedSeat != NULL && !theConsoleHidden[ CON_MODULE_DOSSIER ];
 	if( !tabOpen && !theConsoleHidden[ CON_MODULE_BOARD ] && n > 0 )
-	{
-		boxShown = TRUE;
-		ObsRosterTier tier = ObsHud_rosterTier( n );
-		const Int head = teamed ? tier.head : 0;
-		std::vector< std::vector< const ConsoleSeat * > > columns( tier.columns );
-		Int x0 = 0, body = 0;
-		if( theStandingsOpen )
-		{
-			// as wide as the longest name needs, at 1080, measured when the standings are gathered again (twice a
-			// second) and before anything is drawn: the measure takes the theme's strings, which begin gives back
-			static UnsignedInt measuredAt = 0xFFFFFFFF;
-			static Int nameW1080 = 0;
-			if( measuredAt != theRackStatsFrame )
-			{
-				Int nameW = 0;
-				GameFont *f = font( ObsHud_standNameSize( n ) );
-				for( Int each = 0; each < n; each++ )
-					nameW = max( nameW, obsMarkRoom( seats[ each ], f ) + textWidth( seats[ each ].label, f ) + obsBadgeRoom( seats[ each ], f ) );
-				begin( SIDE_COMMON, m.k );
-				nameW1080 = REAL_TO_INT( nameW / m.k ) + 12;
-				measuredAt = theRackStatsFrame;
-			}
-			x0 = ObsHud_standX0( n, nameW1080 );
-			body = ObsHud_standBody( n );
-		}
-		else
-		{
-			// past 16 seats two columns, the teams split by half
-			std::vector< Int > teams;
-			for( Int each = 0; each < n; each++ )
-				if( teams.empty() || teams.back() != seats[ each ].stats->team )
-					teams.push_back( seats[ each ].stats->team );
-			const Int half = ( (Int)teams.size() + 1 ) / 2;
-			Int teamsIn = 0, rowsIn = 0;
-			for( Int each = 0; each < n; each++ )
-			{
-				Int at = 0;
-				for( Int t = 0; t < (Int)teams.size(); t++ )
-					if( teams[ t ] == seats[ each ].stats->team )
-						at = t;
-				columns[ tier.columns == 2 && at >= half ? 1 : 0 ].push_back( &seats[ each ] );
-			}
-			for( size_t c = 0; c < columns.size(); c++ )
-			{
-				Int distinct = 0, last = -1;
-				for( size_t each = 0; each < columns[ c ].size(); each++ )
-					if( columns[ c ][ each ]->stats->team != last || each == 0 )
-					{
-						distinct++;
-						last = columns[ c ][ each ]->stats->team;
-					}
-				teamsIn = max( teamsIn, distinct );
-				rowsIn = max( rowsIn, (Int)columns[ c ].size() );
-			}
-			x0 = tier.columns == 2 ? OBSHUD_ROSTER_X2 : OBSHUD_ROSTER_X1;
-			body = ObsHud_rosterBody( teamsIn, rowsIn, tier.row, head );
-		}
-		const ObsRightBox rb = ObsHud_rightBox( x0, body );
-		rightX0 = x0;
-		drawObsBox( m, rb );
-		theConsoleBlock[ 1 ] = m.atR( rb.block );
-
-		// the crown: the clock in the mount's well, the teams' (or the players') shares of the armies poured into
-		// the channel with a mark at its middle, the camera's and the stat's dropdowns
-		const IRegion2D clock = m.atR( rb.clock );
-		UnicodeString clockText;
-		clockText.translate( AsciiString( spectatorClock( TheGameLogic->getFrame() ).c_str() ) );
-		drawText( clockText, font( 24 ), ( clock.lo.x + clock.hi.x ) / 2, clock.lo.y, clock.hi.y - clock.lo.y, TEXT_WHITE, 0 );
-		const IRegion2D channel = m.atR( rb.channel );
-		std::vector< std::pair< Int, Color > > shares;
-		if( teamed )
-		{
-			for( Int t = 0; t < teamCount; t++ )
-				if( teamSize[ t ] > 0 )
-					shares.push_back( std::make_pair( teamArmy[ t ], consoleTeamColour( t ) ) );
-		}
-		else
-			for( Int each = 0; each < n; each++ )
-				if( !seats[ each ].out )
-					shares.push_back( std::make_pair( seats[ each ].stats->army, rackColour( seats[ each ].player ) ) );
-		Int total = 0;
-		for( size_t each = 0; each < shares.size(); each++ )
-			total += max( shares[ each ].first, 0 );
-		Int at = channel.lo.x;
-		for( size_t each = 0; each < shares.size() && total > 0; each++ )
-		{
-			const Int end = each + 1 == shares.size() ? channel.hi.x : at + ( channel.hi.x - channel.lo.x ) * max( shares[ each ].first, 0 ) / total;
-			obsBar( at, channel.lo.y, end, channel.hi.y, shares[ each ].second );
-			at = end;
-		}
-		const Int mid = ( channel.lo.x + channel.hi.x ) / 2;
-		obsFill( mid - max( 1, m.S( 1 ) ), channel.lo.y - m.S( 4 ), mid + max( 1, m.S( 1 ) ), channel.hi.y + m.S( 3 ), TEXT_WHITE );
-		const ObserverCameraMode mode = TheObserverCamera.getMode();
-		const Int camera = mode == OBSERVER_CAMERA_FREE ? 0 : mode == OBSERVER_CAMERA_PLAYER ? 1 : 2;
-		const char *const dropWords[ 2 ] = { OBS_CAMERA_WORDS[ camera ], OBS_STAT_WORDS[ stat ] };
-		GameFont *dropFont = font( 15 );
-		for( Int d = 0; d < 2; d++ )
-		{
-			const IRegion2D r = m.atR( rb.drop[ d ] );
-			dropAt[ d ] = r;
-			const Bool hot = consoleHot( r );
-			if( const Image *face = obsPiece( "Drop", theDropOpen == d ? "P" : hot ? "H" : "" ) )
-				TheDisplay->drawImage( face, r.lo.x, r.lo.y, r.hi.x, r.hi.y );
-			drawText( obsWord( dropWords[ d ], dropFont, r.hi.x - r.lo.x - m.S( 38 ) ), dropFont, r.lo.x + m.S( 12 ), r.lo.y, r.hi.y - r.lo.y,
-				hot || theDropOpen == d ? TEXT_WHITE : OBS_PAPER );
-			obsCaret( r.hi.x - m.S( 15 ), ( r.lo.y + r.hi.y ) / 2, max( 2, m.S( 5 ) ), hot || theDropOpen == d ? TEXT_WHITE : OBS_PAPER );
-			const ConsoleHit hit = { r, CON_DROP, d };
-			theConsoleHits.push_back( hit );
-		}
-
-		if( theStandingsOpen )
-			drawObsStandings( m, m.atR( rb.well ), seats, stat, picked );
-		else
-			drawObsRoster( m, m.atR( rb.well ), columns, tier, head, seats, picked );
-	}
+		theConsoleBlock[ 1 ] = drawObsLedger( m, seats, stat, picked, pickedSeat != NULL && !panelShown, teamed );
 
 	// Top-center esports broadcast header bar
 	if( !tabOpen && n > 0 )
 		theConsoleBlock[ 4 ] = drawObserverBroadcastHeader( m, seats, teamed, teamCount, teamSize );
 
-	// the followed player's panel, beside the roster; the standings show his row and leave the middle clear
-	if( pickedSeat != NULL && !theStandingsOpen && !theConsoleHidden[ CON_MODULE_DOSSIER ] )
-	{
-		m.shift = boxShown ? ObsHud_panelShift( rightX0 ) : 0;
+	// the followed player's panel where the command grid stands
+	if( panelShown )
 		theConsoleBlock[ 2 ] = drawObserverPanel( m, *pickedSeat, m_superweapons[ pickedSeat->index ] );
-		m.shift = 0;
-	}
-
-	// an open dropdown's list over everything, the current entry lit, the one under the pointer brighter
-	if( boxShown && theDropOpen >= 0 && theDropOpen < 2 )
-	{
-		const IRegion2D r = dropAt[ theDropOpen ];
-		const Int h = r.hi.y - r.lo.y;
-		const Int entries = theDropOpen == 0 ? 3 : CON_STATS;
-		const ObserverCameraMode mode = TheObserverCamera.getMode();
-		const Int current = theDropOpen == 0 ? ( mode == OBSERVER_CAMERA_FREE ? 0 : mode == OBSERVER_CAMERA_PLAYER ? 1 : 2 ) : stat;
-		GameFont *dropFont = font( 15 );
-		for( Int e = 0; e < entries; e++ )
-		{
-			const IRegion2D er = ObsMap::box( r.lo.x, r.hi.y + e * h, r.hi.x, r.hi.y + ( e + 1 ) * h );
-			const Bool hot = consoleHot( er );
-			if( const Image *face = obsPiece( "Drop", e == current ? "P" : hot ? "H" : "" ) )
-				TheDisplay->drawImage( face, er.lo.x, er.lo.y, er.hi.x, er.hi.y );
-			const char *key = theDropOpen == 0 ? OBS_CAMERA_WORDS[ e ] : OBS_STAT_WORDS[ e ];
-			drawText( obsWord( key, dropFont, er.hi.x - er.lo.x - m.S( 24 ) ), dropFont, er.lo.x + m.S( 12 ), er.lo.y, h,
-				e == current || hot ? TEXT_WHITE : OBS_PAPER );
-			const ConsoleHit hit = { er, theDropOpen == 0 ? CON_CAMERA : CON_STAT_PICK, e };
-			theConsoleHits.push_back( hit );
-		}
-		theConsoleBlock[ 3 ] = ObsMap::box( r.lo.x, r.hi.y, r.hi.x, r.hi.y + entries * h );
-	}
 
 	// the key under the pointer: its name and hotkey, and one line of what it does, on the radar's ledge
 	if( tip >= 0 )
@@ -16748,16 +16731,10 @@ void InGameUI::runConsoleAction( Int action, Int arg )
 			name.format( "%s%d", FOLLOW_ACTION.c_str(), index );
 		runSpectatorAction( name.str() );
 	};
-	// any press but a dropdown's own closes its list
-	if( action != CON_DROP )
-		theDropOpen = -1;
 	switch( action )
 	{
 		case CON_PICK:
 			follow( picked != NULL && picked->getPlayerIndex() == arg ? -1 : arg );
-			break;
-		case CON_STANDINGS:
-			theStandingsOpen = !theStandingsOpen;
 			break;
 		case CON_VISION_CYCLE:
 		{
@@ -16776,9 +16753,6 @@ void InGameUI::runConsoleAction( Int action, Int arg )
 			runConsoleAction( CON_VISION, ( theConsoleVision + 1 ) % 3 );
 			break;
 		}
-		case CON_DROP:
-			theDropOpen = theDropOpen == arg ? -1 : arg;
-			break;
 		case CON_STAT_PICK:
 			m_rackStat = max( 0, min( arg, (Int)CON_STATS - 1 ) );
 			break;
@@ -16860,7 +16834,7 @@ Bool InGameUI::runObserverCommand( Int meta )
 		{ GameMessage::MSG_META_OBSERVER_PREV_SEAT, CON_SEAT_STEP, -1 },
 		{ GameMessage::MSG_META_OBSERVER_NEXT_STAT, CON_STAT_STEP, 1 },
 		{ GameMessage::MSG_META_OBSERVER_PREV_STAT, CON_STAT_STEP, -1 },
-		{ GameMessage::MSG_META_OBSERVER_TOGGLE_STANDINGS, CON_STANDINGS, 0 },
+		{ GameMessage::MSG_META_OBSERVER_TOGGLE_STANDINGS, CON_HIDE, CON_MODULE_BOARD },
 		{ GameMessage::MSG_META_OBSERVER_VISION_CYCLE, CON_VISION_CYCLE, 0 }
 	};
 	for( Int each = 0; each < ARRAY_SIZE( COMMANDS ); each++ )
@@ -16872,15 +16846,20 @@ Bool InGameUI::runObserverCommand( Int meta )
 	return FALSE;
 }
 
-/// the wheel over the board steps the picked stat; TRUE when the board took it
+/// the wheel over the ledger: over its rows while some wait past its foot it scrolls them a line a notch, a roll
+/// toward you down the list, anywhere else on it it steps the picked stat; TRUE when the ledger took it
 Bool InGameUI::handleConsoleWheel( const ICoord2D *mouse, Real notches )
 {
 	if( !theConsoleShown || m_hudCellDrawnPass + 1 != m_hudCellPass || theConsoleHidden[ CON_MODULE_BOARD ] )
 		return FALSE;
-	const IRegion2D &board = theConsoleBlock[ 1 ];
-	if( mouse->x < board.lo.x || mouse->x >= board.hi.x || mouse->y < board.lo.y || mouse->y >= board.hi.y )
+	auto over = [ mouse ]( const IRegion2D &r ) { return mouse->x >= r.lo.x && mouse->x < r.hi.x && mouse->y >= r.lo.y && mouse->y < r.hi.y; };
+	if( !over( theConsoleBlock[ 1 ] ) )
 		return FALSE;
-	if( notches != 0.0f )
+	if( notches == 0.0f )
+		return TRUE;
+	if( theRackScrollMax > 0 && over( theRackList ) )
+		theRackScroll = max( 0, min( theRackScroll + ( notches < 0.0f ? 1 : -1 ), theRackScrollMax ) );
+	else
 		runConsoleAction( CON_STAT_STEP, notches < 0.0f ? 1 : -1 );
 	return TRUE;
 }
@@ -17179,8 +17158,7 @@ Bool InGameUI::handleHudCellClick( const ICoord2D *mouse, Bool cancel )
 		return TRUE;
 	}
 
-	// the observer HUD: its keys, rows and cells, the last drawn on top (an open list over the rows), and the
-	// rest of its steel is its own; a click anywhere else closes an open list and goes no further
+	// the observer HUD: its keys, rows and cells, the last drawn on top, and the rest of its steel is its own
 	for( size_t each = theConsoleHits.size(); each > 0; each-- )
 	{
 		const ConsoleHit &hit = theConsoleHits[ each - 1 ];
@@ -17190,13 +17168,9 @@ Bool InGameUI::handleHudCellClick( const ICoord2D *mouse, Bool cancel )
 			runConsoleAction( hit.action, hit.arg );
 		return TRUE;
 	}
-	const Bool listWasOpen = theDropOpen >= 0;
-	theDropOpen = -1;
 	for( Int each = 0; each < 6; each++ )
 		if( inside( theConsoleBlock[ each ] ) )
 			return TRUE;
-	if( listWasOpen )
-		return TRUE;
 
 
 	for( Int each = 0; each < m_productionListCells; each++ )

@@ -16741,7 +16741,7 @@ GUI:ObsConTipStandings
 END
 
 GUI:ObsConTipStandingsLine
-"Her oyuncu seçtiğin istatistiğe göre sıralı"
+"Her oyuncunun sayıları; sıralamak için sütuna tıkla"
 END
 
 GUI:ObsConTipVisionAll
@@ -16806,6 +16806,50 @@ END
 
 GUI:ObsConObservers
 "İZLEYİCİ"
+END
+
+GUI:ObsConCamera
+"KAMERA"
+END
+
+GUI:ObsConStandings
+"SIRALAMA"
+END
+
+GUI:ObsConWatching
+"İzlenen"
+END
+
+GUI:ObsConFollowHint
+"Bir oyuncuyu izlemek için satırına tıkla"
+END
+
+GUI:ObsConKillsLost
+"İ / K"
+END
+
+GUI:ObsConKillsLostKey
+"imha / kayıp"
+END
+
+GUI:ObsConRank
+"rütbe"
+END
+
+GUI:ObsConBuilding
+"üretimde"
+END
+
+GUI:ObsConNextSuper
+"sıradaki süper silah"
+END
+
+GUI:ObsConUnits
+"BİRİM"
+END
+
+GUI:ObsConBuildings
+"BİNA"
 END
 
 GUI:HotkeysCommandOBSERVER_TOGGLE_STANDINGS

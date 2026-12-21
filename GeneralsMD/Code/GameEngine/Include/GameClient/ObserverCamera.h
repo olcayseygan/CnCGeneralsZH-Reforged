@@ -23,8 +23,8 @@
 // watcher's own hands.  Director goes to the fight of the last few seconds with the most at stake,
 // each hit counted by what the thing hit cost and more for a kill or a superweapon, and stays there
 // a while before it looks for a bigger fight.  A special power used anywhere outranks any fight and
-// takes the camera at once: it is shown where it lands until the dust settles, for 30 seconds at the
-// most, a laser followed along its sweep, and one landing off the picture while another is shown
+// takes the camera at once: it is shown where it lands until the dust settles, 12 seconds past its first
+// hit at the most, a laser followed along its sweep, and one landing off the picture while another is shown
 // goes into a recording's corner window at the lower right.  A power that only looks or hurts nobody, a spy
 // satellite, a radar scan, a paradrop, never takes the camera.  Hits on infantry count for a
 // quarter, so a skirmish of riflemen rarely takes the camera from tanks or buildings.  The camera glides between places on a spring and only cuts across
@@ -354,8 +354,9 @@ Bool ObserverCamera_stayOnEvent( const DirectorEvent *current, const DirectorEve
 Bool ObserverCamera_sameUse( const DirectorEvent &event, const Player *owner, const SpecialPowerTemplate *power, const Coord2D &target,
 	UnsignedInt frame );
 /// the frame an event shown until until is kept to when something more happens at it on frame: a few
-/// seconds past frame, never past EVENT_MOST_FRAMES after it began.  Kept going by every hit round its
-/// target, a particle cannon fired into the middle of a map held the camera there for eight minutes
+/// seconds past frame, never past EVENT_LANDED_MOST_FRAMES after its first hit, landedAt, nor before that
+/// past EVENT_MOST_FRAMES after it began.  Kept going by every hit round its target, a particle cannon
+/// fired into the middle of a map held the camera there for eight minutes
 UnsignedInt ObserverCamera_eventKeptTo( const DirectorEvent &event, UnsignedInt frame, UnsignedInt more );
 /// how widely the hits within DIRECTOR_GATHER_RADIUS of a place lie round it, by weight
 Real ObserverCamera_spreadAround( const std::vector< DirectorHeat > &hits, const Coord2D &around );
@@ -666,7 +667,7 @@ private:
 	UnsignedInt m_lastCollapse;											///< the last card's, which the next one waits out
 	UnsignedInt m_winnerFrame;											///< the frame the winner's banner starts to come in, 0 before the match is decided
 
-	std::vector< DirectorHeat > m_fights;	///< the last scan's hits one player dealt another he is at war with; the second fight counts only these
+	std::vector< DirectorHeat > m_fights;	///< the last scan's hits one player dealt another he is at war with; the director and its second fight count only these
 	std::vector< PlayerMaskType > m_fightSides;	///< and the two players each of them was between
 	std::vector< IRegion2D > m_broadcast;	///< the rectangles the broadcast drew over the main picture this frame
 	Real m_screenGround;									///< the ground the whole picture spans across its middle row

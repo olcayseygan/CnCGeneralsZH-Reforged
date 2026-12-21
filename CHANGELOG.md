@@ -3,10 +3,14 @@
 EA opened the source of Generals and Zero Hour, the game that is still on sale and still runs on
 Steam. This build is that source with the bugs the game shipped with fixed and everything below added.
 
-**137 changes. ~580 engine source files ported. 14 automated test suites. Around 60 original bugs
+**138 changes. ~580 engine source files ported. 14 automated test suites. Around 60 original bugs
 found and fixed, EA's own, not port damage.**
 
 ---
+
+## The Director stops staring at what is already over
+
+Watching on Director, a superweapon used to own the camera long after it had done its work. In an eight-player film, 32 Particle Cannons held the screen for 24.6 seconds each, the fires they left keeping the camera on burning rubble while bigger battles went unseen: 13 of the film's 26 minutes were cannons. A power now has the screen from the launch until its last hit and a few seconds more, 12 seconds past its first hit at the most, and then the fighting gets the camera back. Between battles the Director no longer goes round the same corner of the map: on Iron Dragon it showed four GLA bases standing side by side in 64 of 168 looks, because a base 300 paces from the last one counted as somewhere new. Bases close together now count as one place, and it moves on after six seconds instead of nine, keeping clear of the last five places it showed. It no longer cuts away for something that isn't a battle, either. A captured Reinforcement Pad's parachutes, gone as they touch down every 80 seconds, pulled the camera off the bases 22 times in 20 minutes, and a picket fence knocked flat counted as a fight. A hit counts now when an enemy lands it, or when it costs a player something he paid for, so a Chinook shot down still brings the camera for the troops who go down with it.
 
 ## Type a number, the GLA Worker says it out loud
 

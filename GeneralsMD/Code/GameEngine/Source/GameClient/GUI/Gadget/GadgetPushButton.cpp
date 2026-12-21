@@ -617,6 +617,7 @@ PushButtonData * getNewPushButtonData( void )
 	p->drawClock = NO_CLOCK;
 	p->clockSeconds = -1;
 	p->drawCount = 0;
+	p->drawCountAsRun = FALSE;
 	p->drawRepeat = FALSE;
 	p->overlayImage = NULL;
 	return p;
@@ -637,7 +638,20 @@ void GadgetButtonSetCount( GameWindow *g, Int count )
 		pData = getNewPushButtonData();
 	}
 	pData->drawCount = count;
+	pData->drawCountAsRun = FALSE;
 	g->winSetUserData(pData);
+}
+
+// GadgetButtonSetRunCount ====================================================
+/** The badge for a build queue cell that stands for a run of one unit: "x4" for four in a row,
+	* none for one */
+//=============================================================================
+void GadgetButtonSetRunCount( GameWindow *g, Int count )
+{
+	GadgetButtonSetCount( g, count > 1 ? count : 0 );
+	PushButtonData *pData = g ? (PushButtonData *)g->winGetUserData() : NULL;
+	if( pData )
+		pData->drawCountAsRun = TRUE;
 }
 
 // GadgetButtonSetRepeat ======================================================

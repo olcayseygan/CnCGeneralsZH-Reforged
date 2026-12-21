@@ -3,10 +3,18 @@
 EA opened the source of Generals and Zero Hour, the game that is still on sale and still runs on
 Steam. This build is that source with the bugs the game shipped with fixed and everything below added.
 
-**135 changes. ~580 engine source files ported. 14 automated test suites. Around 60 original bugs
+**137 changes. ~580 engine source files ported. 14 automated test suites. Around 60 original bugs
 found and fixed, EA's own, not port damage.**
 
 ---
+
+## See what every factory is making without clicking it
+
+Every building of yours that is making something now wears a small framed picture of it overhead, with a bar under it that fills as it builds and "x8" in its corner when eight of it are queued in a row. A glance over the base says which War Factory is turning out tanks, which Barracks went quiet and how long the Airfield's next jet has left, without selecting each one. Watching a match, you see it over every player's buildings. Enemies never see yours. It is on in the Reforged game and off with Classic Graphics or the Classic layout, and Options > Interface has it as Factory Badge: Reforged, Always or Off. Where it shows, it takes the place of the thin white bar and the row of squares that used to stand over the health bar.
+
+## A hundred units in one factory's queue, shown in runs
+
+A factory used to take nine orders and refuse the tenth. It now takes a hundred, as many as a control and shift click asks for, and the queue under the portrait shows them in runs instead of one button an order. Eight tanks, then four of another, then two more of the first, is three buttons marked x8, x4 and x2. Queue four more of the first and they join the last button, which becomes x6. A click on a button takes back that run's newest order and refunds it, so the one already being built goes last. The computer players keep the old nine, so they play exactly as before.
 
 ## Apocalypse's dead tear down the oil derricks you captured
 

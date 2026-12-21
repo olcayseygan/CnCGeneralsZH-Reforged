@@ -437,9 +437,9 @@ private:
 //-------------------------------------------------------------------------------------------------
 //
 // How many units one click on a build button queues, and how many a right-click takes back out.
-// Shift is five, control is twenty, the two together mean "as many as will go" - the queue is nine
-// deep by default and the batch loop stops on its own at a full queue or an empty bank, so the
-// third rung fills every selected factory and spends whatever is left.
+// Shift is five, control is twenty, the two together mean "as many as will go" - the queue is a
+// hundred deep by default and the batch loop stops on its own at a full queue or an empty bank, so
+// the third rung fills every selected factory and spends whatever is left.
 //
 enum { SHIFT_BUILD_QUEUE_COUNT = 5 };
 enum { CTRL_BUILD_QUEUE_COUNT = 20 };
@@ -448,9 +448,12 @@ enum { CTRL_SHIFT_BUILD_QUEUE_COUNT = 100 };
 // the count the modifiers currently held ask for; 1 with nothing held
 Int getBuildBatchCount( void );
 
-// how deep a producer's queue may go from the bar: its own MaxQueueEntries, and no deeper than
-// the nine queue buttons that show it
+// how deep a producer's queue may go from the bar: its own MaxQueueEntries
 UnsignedInt getQueueCap( const ProductionUpdateInterface *pu );
+
+// The build queue in runs, one cell a run: entries in a row of one kind (the unit's template, or the
+// upgrade's) share a cell. Eight A, four B, two A is three runs, 8 4 2; four more A join the last, 8 4 6.
+std::vector< Int > ControlBar_queueRuns( const std::vector< const void * > &kinds );
 
 enum { MAX_COMMANDS_PER_SET = 18 };  // user interface max is 14 (but internally it's 18 for script only buttons!)
 

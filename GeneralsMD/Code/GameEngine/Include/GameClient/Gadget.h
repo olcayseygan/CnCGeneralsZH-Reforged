@@ -445,6 +445,7 @@ typedef struct _PushButtonData
 	Bool drawBorder;				///< We only want to draw the border if we want to
 	Color colorBorder;			///< The color for the border around the button
 	Int drawCount;					///< when not 0, a small number badge drawn in the bottom right corner; below 0 it reads "+N"
+	Bool drawCountAsRun;		///< the badge reads "xN": a build queue cell standing for N of one unit in a row
 	Bool drawRepeat;				///< a spinning repeat mark in the top right corner: the unit is built on repeat
 	void *userData;					///< random additional data we can set
 	const Image *overlayImage; ///< An overlay image (like a veterancy symbol)

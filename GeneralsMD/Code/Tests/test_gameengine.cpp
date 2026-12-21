@@ -21161,13 +21161,40 @@ TEST(replay_crc_parked_ahead_of_its_partner_is_counted_until_taken)
 }
 
 
-/** The build queue strip has nine buttons, and that is the production cap: a shift-click that
-	 would overshoot stops at nine, and so does the factory itself (INI MaxQueueEntries, default 9). */
-TEST(a_factorys_queue_is_as_deep_as_the_button_strip)
+/** A factory queues a hundred, the control and shift batch, though the strip has nine buttons: the
+	 strip shows the queue in runs of one unit (INI MaxQueueEntries, default 100). */
+TEST(a_factorys_queue_holds_a_whole_batch)
 {
 	ProductionUpdateModuleData data;
 
-	CHECK_EQ( MAX_BUILD_QUEUE_BUTTONS, data.m_maxQueueEntries );
+	CHECK_EQ( CTRL_SHIFT_BUILD_QUEUE_COUNT, data.m_maxQueueEntries );
+	CHECK( data.m_maxQueueEntries > MAX_BUILD_QUEUE_BUTTONS );
+}
+
+/** The strip shows the queue in runs: eight A, four B, two A is three buttons, x8 x4 x2, and four
+	 more A queued after them join the last button, x6, not a fourth one. */
+TEST(the_build_queue_groups_runs_of_one_unit)
+{
+	const char units[ 2 ] = { 0, 0 };
+	const void *unitA = &units[ 0 ];
+	const void *unitB = &units[ 1 ];
+	std::vector< const void * > kinds;
+	kinds.insert( kinds.end(), 8, unitA );
+	kinds.insert( kinds.end(), 4, unitB );
+	kinds.insert( kinds.end(), 2, unitA );
+
+	std::vector< Int > runs = ControlBar_queueRuns( kinds );
+	CHECK_EQ( 3, (Int)runs.size() );
+	CHECK_EQ( 8, runs[ 0 ] );
+	CHECK_EQ( 4, runs[ 1 ] );
+	CHECK_EQ( 2, runs[ 2 ] );
+
+	kinds.insert( kinds.end(), 4, unitA );
+	runs = ControlBar_queueRuns( kinds );
+	CHECK_EQ( 3, (Int)runs.size() );
+	CHECK_EQ( 6, runs[ 2 ] );
+
+	CHECK( ControlBar_queueRuns( std::vector< const void * >() ).empty() );
 }
 
 /** A docking ends on the frame the last box changes hands, not one action delay later.  Both ends

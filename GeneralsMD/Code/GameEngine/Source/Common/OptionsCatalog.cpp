@@ -192,6 +192,7 @@ OPTION_BOOL_ACCESSORS( m_showAllyViews )
 OPTION_BOOL_ACCESSORS( m_hitFlash )
 OPTION_BOOL_ACCESSORS( m_damageNumbers )
 OPTION_BOOL_ACCESSORS( m_classicTargetMarkers )
+OPTION_INT_ACCESSORS( m_productionBadge )
 OPTION_BOOL_ACCESSORS( m_idleWorkerCamera )
 OPTION_BOOL_ACCESSORS( m_useShadowVolumesForSkins )
 OPTION_BOOL_ACCESSORS( m_shadowsForProjectiles )
@@ -1036,6 +1037,13 @@ const OptionDef TheOptionCatalog[] =
 	{ "TargetMarkers",						OPT_WND( "ComboBoxTargetMarkers" ), "GUI:TargetMarkers",
 		OPTION_ENUM, APPLY_LIVE, 0, TARGET_MARKERS_COUNT - 1,
 		get_m_classicTargetMarkers, set_m_classicTargetMarkers },
+
+	// The badge over a building that is building: the cameo of what it makes, how far along, and "x8"
+	// for eight of it in a row (Drawable::drawProductionBadge).  0 Reforged, the default at the owner's
+	// word (2026-12-21): off in the Classic game (no Options.ini) and under the Classic bar; 1 always; 2 off.
+	{ "ProductionBadge",					OPT_WND( "ComboBoxProductionBadge" ), "GUI:ProductionBadge",
+		OPTION_ENUM, APPLY_LIVE, 0, PRODUCTION_BADGE_COUNT - 1,
+		get_m_productionBadge, set_m_productionBadge },
 
 	// The idle worker key and buttons centre the camera on the worker they pick, every press, on every
 	// layout (InGameUI::selectNextIdleWorker reads it).  On by default: that is the original game, and

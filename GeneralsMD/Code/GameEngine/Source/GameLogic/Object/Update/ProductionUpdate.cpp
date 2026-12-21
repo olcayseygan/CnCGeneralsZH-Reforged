@@ -109,8 +109,7 @@ ProductionUpdateModuleData::ProductionUpdateModuleData( void )
 	m_doorClosingTime.setRaw( 0 );
 	m_constructionCompleteDuration.setRaw( 0 );
 	m_quantityModifiers.clear();
-	// nine, matching the queue strip; objects that must build one at a time still say MaxQueueEntries = 1 in INI
-	m_maxQueueEntries = 9;
+	m_maxQueueEntries = DEFAULT_MAX_QUEUE_ENTRIES;
 	m_disabledTypesToProcess = MAKE_DISABLED_MASK(DISABLED_HELD);
 }
 
@@ -233,12 +232,23 @@ ProductionUpdate::~ProductionUpdate( void )
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
+UnsignedInt ProductionUpdate::getMaxQueueEntries( void ) const
+{
+	const UnsignedInt fromData = getProductionUpdateModuleData()->m_maxQueueEntries;
+	const Player *owner = getObject()->getControllingPlayer();
+	if( owner && owner->getPlayerType() == PLAYER_COMPUTER )
+		return min( fromData, (UnsignedInt)COMPUTER_MAX_QUEUE_ENTRIES );
+	return fromData;
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
 CanMakeType ProductionUpdate::canQueueUpgrade( const UpgradeTemplate *upgrade ) const
 {
 	if( !canResearchWithStatus( getObject()->getStatusBits() ) )
 		return CANMAKE_FACTORY_IS_DISABLED;
 
-	if (m_productionCount >= getProductionUpdateModuleData()->m_maxQueueEntries)
+	if (m_productionCount >= getMaxQueueEntries())
 		return CANMAKE_QUEUE_FULL;
 
 	return CANMAKE_OK;
@@ -261,7 +271,7 @@ CanMakeType ProductionUpdate::canQueueCreateUnit( const ThingTemplate *unitType 
 		}
 	}
 
-	if (m_productionCount >= getProductionUpdateModuleData()->m_maxQueueEntries)
+	if (m_productionCount >= getMaxQueueEntries())
 		return CANMAKE_QUEUE_FULL;
 
 	return CANMAKE_OK;
@@ -310,7 +320,7 @@ Bool ProductionUpdate::queueUpgrade( const UpgradeTemplate *upgrade )
       (player->hasUpgradeComplete( upgrade ) || player->hasUpgradeInProduction( upgrade )) ) 
 		return FALSE;
 
-	if (m_productionCount >= getProductionUpdateModuleData()->m_maxQueueEntries)
+	if (m_productionCount >= getMaxQueueEntries())
 	{
 		DEBUG_CRASH(("Production Queue is full... how did we get here?"));
 		return FALSE;
@@ -465,7 +475,7 @@ Bool ProductionUpdate::queueCreateUnit( const ThingTemplate *unitType, Productio
 		}
 	}
 
-	if (m_productionCount >= getProductionUpdateModuleData()->m_maxQueueEntries)
+	if (m_productionCount >= getMaxQueueEntries())
 	{
 		DEBUG_CRASH(("Production Queue is full... how did we get here?"));
 		return FALSE;

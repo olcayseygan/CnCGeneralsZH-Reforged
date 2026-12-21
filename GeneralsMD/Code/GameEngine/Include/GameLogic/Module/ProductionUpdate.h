@@ -130,6 +130,14 @@ struct QuantityModifier
 	Int					m_quantity;
 };
 
+// How deep a factory's queue goes when its INI says nothing: a hundred, the control and shift batch's
+// size, so one click can queue a whole army. Objects that build one at a time still say
+// MaxQueueEntries = 1 in INI.
+enum { DEFAULT_MAX_QUEUE_ENTRIES = 100 };
+// The old default, kept for the computer players: at Savage and Insane their doctrine and favoured
+// trains ask for up to 15, and nine was what held them, so a deeper queue would change how they play.
+enum { COMPUTER_MAX_QUEUE_ENTRIES = 9 };
+
 //-------------------------------------------------------------------------------------------------
 class ProductionUpdateModuleData : public UpdateModuleData
 {
@@ -309,7 +317,7 @@ public:
 	virtual Bool isRepeatUnit( const ThingTemplate *unitType ) const { return m_repeat.has( unitType ); }
 
 	virtual UnsignedInt getProductionCount( void ) const { return m_productionCount; }    ///< return # of things in the production queue
-	virtual UnsignedInt getMaxQueueEntries( void ) const { return getProductionUpdateModuleData()->m_maxQueueEntries; }  ///< how deep the queue may go (INI MaxQueueEntries)
+	virtual UnsignedInt getMaxQueueEntries( void ) const;  ///< how deep the queue may go: INI MaxQueueEntries, a computer player's held to COMPUTER_MAX_QUEUE_ENTRIES
 
 	// walking the production list from outside
 	virtual const ProductionEntry *firstProduction( void ) const { return m_productionQueue; }

@@ -1328,6 +1328,7 @@ GlobalData::GlobalData()
 	m_hitFlash = FALSE;
 	m_damageNumbers = FALSE;
 	m_classicTargetMarkers = FALSE;
+	m_productionBadge = PRODUCTION_BADGE_REFORGED_BAR;	// on at the owner's word (2026-12-21), off with ClassicGraphics or Classic's bar
 	m_idleWorkerCamera = TRUE;		// retail's: the camera goes to the worker; off is what the fork added
 	m_workersReturnToSupply = TRUE;
 	m_archiveReplays = TRUE;

@@ -1309,6 +1309,22 @@ GUI:TargetMarkers1
 "Classic"
 END
 
+GUI:ProductionBadge
+"Factory Badge"
+END
+
+GUI:ProductionBadge0
+"Reforged"
+END
+
+GUI:ProductionBadge1
+"Always"
+END
+
+GUI:ProductionBadge2
+"Off"
+END
+
 // Language - the Gameplay page's second group.  Each entry is written in its own language, so a
 // player who cannot read the current one can still find theirs.
 
@@ -9351,6 +9367,10 @@ END
 
 OPTIONTIP:TargetMarkers
 "The ring under a power's aim and where it lands. Classic brings back the original game's circles."
+END
+
+OPTIONTIP:ProductionBadge
+"A small picture over each of your buildings that is making something: what it makes, how far along it is, and how many of it are queued in a row. Reforged shows it unless Classic Graphics or the Classic layout is on."
 END
 
 OPTIONTIP:SelectionOutlines

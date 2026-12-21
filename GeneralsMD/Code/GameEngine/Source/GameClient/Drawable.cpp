@@ -83,8 +83,10 @@
 
 #include "GameClient/CinemaDirector.h"
 #include "GameClient/Anim2D.h"
+#include "Common/OptionsCatalog.h"
 #include "GameClient/ControlBar.h"
 #include "GameClient/Display.h"
+#include "GameClient/UIStyle.h"
 #include "GameClient/DisplayStringManager.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/DrawGroupInfo.h"
@@ -4527,6 +4529,8 @@ void Drawable::drawAltitudeLine( void )
 	* that we should overlay on the screen any 2D elements for purposes of user interface
 	* information (such as a heatlh bar, veterency levels, etc.) */
 // ------------------------------------------------------------------------------------------------
+static void drawProductionBadge( Drawable *draw, Object *obj, const IRegion2D *healthBarRegion );
+
 void Drawable::drawIconUI( void )
 {
 	/* -cinema takes the interface off, and these are interface: the health bar, the rank chevrons a
@@ -4578,6 +4582,7 @@ void Drawable::drawIconUI( void )
 		drawHealing( healthBarRegion );//call so dead things can kill their healing icons
 		drawBombed( healthBarRegion );
 		drawCaptureProgress();
+		drawProductionBadge( this, obj, healthBarRegion );
 	
 	
 		//Disabled for multiplay!
@@ -5807,6 +5812,224 @@ void Drawable::drawSupplyCash( const IRegion2D *healthBarRegion )
 }  // end drawSupplyCash
 
 //-------------------------------------------------------------------------------------------------
+/** The badge's row (OptionsCatalog.h): its default, Reforged, shows it in the Reforged game, off with
+	* Classic Graphics (no Options.ini is that game) and with the Classic bar */
+//-------------------------------------------------------------------------------------------------
+static Bool productionBadgeWanted( void )
+{
+	switch( TheGlobalData->m_productionBadge )
+	{
+		case PRODUCTION_BADGE_ALWAYS:
+			return TRUE;
+		case PRODUCTION_BADGE_OFF:
+			return FALSE;
+		default:
+			return !TheGlobalData->m_classicGraphics && TheGlobalData->m_hudLayout != HUD_LAYOUT_RETAIL;
+	}
+}
+
+// The badge's pieces (Tools/hud_production_badge.py, ReforgedProductionBadge.ini): a frame and a tag a
+// side, a tag for x2 to x9 and a wide one for x10 up, each 64x70 texels drawn one to one at 1920x1080
+// and grown with the interface past it.  The rects below are in those texels and the same on every side.
+static const Real BADGE_TEXELS_PER_UI_SCALE = 1.0f / 1.8f;	// TheUIScale is 1.8 at 1080
+static const Int BADGE_IMAGE_WIDTH = 64;
+static const Int BADGE_IMAGE_HEIGHT = 70;
+static const Int BADGE_PLATE_CENTRE = 35;
+static const IRegion2D BADGE_CAMEO = { { 18, 24 }, { 52, 51 } };
+static const IRegion2D BADGE_TRACK = { { 21, 54 }, { 49, 57 } };
+static const IRegion2D BADGE_TAG_TEXT = { { 32, 7 }, { 57, 23 } };
+static const IRegion2D BADGE_WIDE_TAG_TEXT = { { 9, 7 }, { 57, 23 } };
+static const Int BADGE_WIDE_TAG_FROM = 10;
+static const Int BADGE_FOOT = 65;											// the plate's point, China's one lower
+static const Int BADGE_ABOVE_BAR = 6;									// from the health bar's line to the foot
+static const Int BADGE_FILL_LEAST_LUMA = 110;					// a darker house colour is lifted to this
+static const Int BADGE_FILL_TOP_LIFT = 70;						// the fill's top row, lighter by this much
+static const Int BADGE_MOST_RUN = DEFAULT_MAX_QUEUE_ENTRIES;
+
+enum BadgeSide { BADGE_AMERICA, BADGE_CHINA, BADGE_GLA, BADGE_SIDE_COUNT };
+
+//-------------------------------------------------------------------------------------------------
+/** Each side's frame and tags, by the owner's base side: a general plays his country's plate */
+//-------------------------------------------------------------------------------------------------
+static void badgeImages( const Player *owner, const Image **frame, const Image **tag, const Image **wideTag )
+{
+	static const char *SIDE_NAMES[ BADGE_SIDE_COUNT ] = { "America", "China", "Gla" };
+	static const Image *frames[ BADGE_SIDE_COUNT ] = { NULL };
+	static const Image *tags[ BADGE_SIDE_COUNT ] = { NULL };
+	static const Image *wideTags[ BADGE_SIDE_COUNT ] = { NULL };
+	if( frames[ BADGE_AMERICA ] == NULL )
+		for( Int i = 0; i < BADGE_SIDE_COUNT; ++i )
+		{
+			AsciiString name;
+			name.format( "ReforgedProductionBadgeFrame%s", SIDE_NAMES[ i ] );
+			frames[ i ] = TheMappedImageCollection->findImageByName( name );
+			name.format( "ReforgedProductionBadgeTag%s", SIDE_NAMES[ i ] );
+			tags[ i ] = TheMappedImageCollection->findImageByName( name );
+			name.format( "ReforgedProductionBadgeTagWide%s", SIDE_NAMES[ i ] );
+			wideTags[ i ] = TheMappedImageCollection->findImageByName( name );
+		}
+
+	const AsciiString base = owner->getBaseSide();
+	BadgeSide side = BADGE_AMERICA;
+	if( base.compareNoCase( "GLA" ) == 0 )
+		side = BADGE_GLA;
+	else if( base.compareNoCase( "China" ) == 0 )
+		side = BADGE_CHINA;
+	*frame = frames[ side ];
+	*tag = tags[ side ];
+	*wideTag = wideTags[ side ];
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The bar's fill: the owner's house colour, mixed toward white until it is no darker than
+	* BADGE_FILL_LEAST_LUMA, so a black or navy player's bar still reads on the dark track */
+//-------------------------------------------------------------------------------------------------
+static void badgeFillColors( Color house, Color *fill, Color *top )
+{
+	UnsignedByte houseRed, houseGreen, houseBlue, houseAlpha;
+	GameGetColorComponents( house, &houseRed, &houseGreen, &houseBlue, &houseAlpha );
+	Int red = houseRed, green = houseGreen, blue = houseBlue;
+	const Real luma = 0.299f * red + 0.587f * green + 0.114f * blue;
+	if( luma < BADGE_FILL_LEAST_LUMA )
+	{
+		const Real toWhite = ( BADGE_FILL_LEAST_LUMA - luma ) / ( 255.0f - luma );
+		red += REAL_TO_INT( ( 255 - red ) * toWhite );
+		green += REAL_TO_INT( ( 255 - green ) * toWhite );
+		blue += REAL_TO_INT( ( 255 - blue ) * toWhite );
+	}
+	*fill = GameMakeColor( red, green, blue, 255 );
+	*top = GameMakeColor( min( 255, red + BADGE_FILL_TOP_LIFT ), min( 255, green + BADGE_FILL_TOP_LIFT ),
+												min( 255, blue + BADGE_FILL_TOP_LIFT ), 255 );
+}
+
+//-------------------------------------------------------------------------------------------------
+/** "x8" in the badge's corner, one string a count, made again when the interface's scale moves */
+//-------------------------------------------------------------------------------------------------
+static DisplayString *badgeRunString( Int run )
+{
+	static DisplayString *strings[ BADGE_MOST_RUN + 1 ] = { NULL };
+	static Real madeForScale = 0.0f;
+	const Real scale = TheUIScale();
+	if( scale != madeForScale )
+	{
+		for( Int i = 0; i <= BADGE_MOST_RUN; ++i )
+			if( strings[ i ] )
+			{
+				TheDisplayStringManager->freeDisplayString( strings[ i ] );
+				strings[ i ] = NULL;
+			}
+		madeForScale = scale;
+	}
+
+	run = min( run, (Int)BADGE_MOST_RUN );
+	if( strings[ run ] == NULL )
+	{
+		strings[ run ] = TheDisplayStringManager->newDisplayString();
+		strings[ run ]->setFont( UIStyle::readableFont( UIStyle::TEXT_SMALL, TRUE ) );
+		UnicodeString text;
+		text.format( u"x%d", run );
+		strings[ run ]->setText( text );
+	}
+	return strings[ run ];
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The production badge: over a building that is building, the cameo of what it makes, how far
+	* along it is on a bar under it, and "x8" in its corner for eight of it queued in a row (the run the
+	* command bar's queue shows on its first button).  Yours, and everyone's for an observer, the same
+	* test the white production bar goes by; drawn with it, that bar stands down. */
+//-------------------------------------------------------------------------------------------------
+static void drawProductionBadge( Drawable *draw, Object *obj, const IRegion2D *healthBarRegion )
+{
+	if( !productionBadgeWanted() || !draw->hasProductionModule() || !showsOwnerDetail( obj ) )
+		return;
+	if( obj->getStatusBits().test( OBJECT_STATUS_UNDER_CONSTRUCTION ) || obj->getStatusBits().test( OBJECT_STATUS_SOLD ) )
+		return;
+	if( draw->getShroudForDraw() != OBJECTSHROUD_CLEAR )
+		return;
+
+	ProductionUpdateInterface *pu = obj->getProductionUpdateInterface();
+	const ProductionEntry *first = pu ? pu->firstProduction() : NULL;
+	if( first == NULL )
+		return;
+
+	const Bool unit = first->getProductionType() == PRODUCTION_UNIT;
+	const Image *cameo = unit ? first->getProductionObject()->getButtonImage() : first->getProductionUpgrade()->getButtonImage();
+	Int run = 1;
+	if( unit )
+		for( const ProductionEntry *next = pu->nextProduction( first );
+				 next && next->getProductionType() == PRODUCTION_UNIT && next->getProductionObject() == first->getProductionObject();
+				 next = pu->nextProduction( next ) )
+			++run;
+
+	// stood on the health bar's top edge, or where it would be when no bar is drawn
+	ICoord2D screen;
+	if( healthBarRegion )
+	{
+		screen.x = ( healthBarRegion->lo.x + healthBarRegion->hi.x ) / 2;
+		screen.y = healthBarRegion->lo.y;
+	}
+	else
+	{
+		Coord3D pos;
+		obj->getHealthBoxPosition( pos );
+		if( !TheTacticalView->worldToScreen( &pos, &screen ) )
+			return;
+	}
+
+	const Image *frame, *tag, *wideTag;
+	badgeImages( obj->getControllingPlayer(), &frame, &tag, &wideTag );
+	if( frame == NULL )
+		return;
+
+	// texel to screen: the plate's middle over the building, its foot just over the health bar
+	const Real texel = TheUIScale() * BADGE_TEXELS_PER_UI_SCALE;
+	const Int left = screen.x - REAL_TO_INT( BADGE_PLATE_CENTRE * texel );
+	const Int top = screen.y - REAL_TO_INT( ( BADGE_FOOT + BADGE_ABOVE_BAR ) * texel );
+	#define BADGE_X( texels ) ( left + REAL_TO_INT( ( texels ) * texel ) )
+	#define BADGE_Y( texels ) ( top + REAL_TO_INT( ( texels ) * texel ) )
+
+	TheDisplay->drawImage( frame, left, top, BADGE_X( BADGE_IMAGE_WIDTH ), BADGE_Y( BADGE_IMAGE_HEIGHT ) );
+	if( cameo )
+		TheDisplay->drawImage( cameo, BADGE_X( BADGE_CAMEO.lo.x ), BADGE_Y( BADGE_CAMEO.lo.y ),
+													 BADGE_X( BADGE_CAMEO.hi.x ), BADGE_Y( BADGE_CAMEO.hi.y ) );
+
+	// the entry keeps counting past 100% while the finished unit waits for a free exit door
+	const Real done = min( 100.0f, max( 0.0f, first->getPercentComplete() ) ) * 0.01f;
+	const Int trackX = BADGE_X( BADGE_TRACK.lo.x );
+	const Int trackY = BADGE_Y( BADGE_TRACK.lo.y );
+	const Int fillW = REAL_TO_INT( ( BADGE_X( BADGE_TRACK.hi.x ) - trackX ) * done );
+	const Int trackH = BADGE_Y( BADGE_TRACK.hi.y ) - trackY;
+	const Int topRowH = max( 1, trackH / BADGE_TRACK.height() );
+	Color fill, fillTop;
+	badgeFillColors( obj->getControllingPlayer()->getPlayerColor(), &fill, &fillTop );
+	if( fillW > 0 )
+	{
+		TheDisplay->drawFillRect( trackX, trackY, fillW, topRowH, fillTop );
+		TheDisplay->drawFillRect( trackX, trackY + topRowH, fillW, trackH - topRowH, fill );
+	}
+
+	const Bool wide = run >= BADGE_WIDE_TAG_FROM;
+	const Image *runTag = wide ? wideTag : tag;
+	if( run > 1 && runTag )
+	{
+		TheDisplay->drawImage( runTag, left, top, BADGE_X( BADGE_IMAGE_WIDTH ), BADGE_Y( BADGE_IMAGE_HEIGHT ) );
+		const IRegion2D &box = wide ? BADGE_WIDE_TAG_TEXT : BADGE_TAG_TEXT;
+		DisplayString *count = badgeRunString( run );
+		Int textW, textH;
+		count->getSize( &textW, &textH );
+		const Int boxX = BADGE_X( box.lo.x );
+		const Int boxY = BADGE_Y( box.lo.y );
+		count->draw( boxX + ( BADGE_X( box.hi.x ) - boxX - textW ) / 2,
+								 boxY + ( BADGE_Y( box.hi.y ) - boxY - textH ) / 2,
+								 GameMakeColor( 236, 238, 242, 255 ), GameMakeColor( 0, 0, 0, 210 ) );
+	}
+	#undef BADGE_X
+	#undef BADGE_Y
+
+}  // end drawProductionBadge
+
+//-------------------------------------------------------------------------------------------------
 /** Draw caption */
 //-------------------------------------------------------------------------------------------------
 void Drawable::drawCaption( const IRegion2D *healthBarRegion )
@@ -6370,8 +6593,8 @@ void Drawable::drawHealthBar(const IRegion2D* healthBarRegion)
 		// bars stack upwards from just above the health bar, each clearing what is drawn over the one below it
 		Int stackY = healthBarRegion->lo.y - 3;
 
-		// own producers show a white production-progress bar above the health bar
-		ProductionUpdateInterface *pu = hasIconModule( ICON_MODULE_PRODUCTION ) && showsOwnerDetail( obj )
+		// own producers show a white production-progress bar above the health bar, or the badge does
+		ProductionUpdateInterface *pu = hasIconModule( ICON_MODULE_PRODUCTION ) && showsOwnerDetail( obj ) && !productionBadgeWanted()
 			? obj->getProductionUpdateInterface() : NULL;
 		const ProductionEntry *pe = pu ? pu->firstProduction() : NULL;
 		if( pe )
@@ -6392,11 +6615,12 @@ void Drawable::drawHealthBar(const IRegion2D* healthBarRegion)
 			stackY = prodY - 3;
 
 			//
-			// One white square over the bar's right end for each entry waiting behind the one being made.
+			// One white square over the bar's right end for each entry waiting behind the one being made,
+			// as many as the queue's buttons less the one being made: a hundred go in a queue now.
 			// The squares share a black outline, so they stay apart on any ground, follow the bar's own
 			// thickness up the screen sizes, and start a new row when a far zoom makes the bar too short.
 			//
-			const Int waiting = (Int)pu->getProductionCount() - 1;
+			const Int waiting = min( (Int)pu->getProductionCount() - 1, (Int)MAX_BUILD_QUEUE_BUTTONS - 1 );
 			if( waiting > 0 )
 			{
 				const Int side = (Int)healthBoxHeight + 2;

@@ -176,6 +176,7 @@ static const Int K_SCRIPT_LIST_DATA_VERSION_1 = 1;
 #define RMG_FORD_TAPER_STEPS	14.0f	///< and the steps over which the river narrows into the ford
 #define RMG_FORD_TIP			0.4f	///< of its width, what the river is down to where the ford begins
 #define RMG_RIVER_HALF_LEAST	2.5f	///< cells, the narrowest mean half-width a map type's river is given
+#define RMG_APOC_RIVER_HALF		5.5f	///< and the Apocalypse map's, whose river is sized for a bridge and not by the size of the map
 #define RMG_RIVER_LAKE_CLEAR	8.0f	///< cells past the river's widest a lake keeps off its line
 #define RMG_RIVER_SHELF			2.5f	///< cells in from its edge a river or a pool reaches its bed
 #define RMG_RIVER_BANK			7.0f	///< and out from it its bank climbs back into the land
@@ -196,6 +197,8 @@ static const Int K_SCRIPT_LIST_DATA_VERSION_1 = 1;
 #define RMG_BRIDGE_FORD_APART	26.0f	///< cells at the least from a bridge's middle to a ford's
 #define RMG_BRIDGE_FORD_LEAST	20.0f	///< and where that leaves a small map short of its count, the least for the rest
 #define RMG_BRIDGE_APART		40.0f	///< and to another bridge's
+#define RMG_APOC_BRIDGE_FORD_MOST	70.0f	///< on an Apocalypse map, cells at the most from a bridge to a ford, its river running on through the fog
+#define RMG_APOC_BRIDGE_APART	90.0f	///< and between its two bridges, so each stands by a trail of its own
 #define RMG_BRIDGE_REACH		0.6f	///< of the playable size, how far from the middle along the river a bridge may stand
 #define RMG_BRIDGE_PAIR_AT		0.24f	///< and where a pair is wanted first, one each side of the middle
 #define RMG_BRIDGE_PAIR_STEP	0.03f	///< then this much nearer or further, both sides alike
@@ -312,6 +315,7 @@ static const Int K_SCRIPT_LIST_DATA_VERSION_1 = 1;
 #define RMG_TOWN_JITTER			2.0f	///< cells a building sits off its own frontage line
 #define RMG_TOWN_DRY_MARGIN		4.0f	///< cells a building or a street keeps off the water
 #define RMG_TOWN_REROLLS		6		///< plans a town tries, and as many small ones after for a map with no town yet
+#define RMG_APOC_TOWN_FAR		150.0f	///< cells from a start an Apocalypse map's town stands at the most, on this side of the fog
 #define RMG_TOWN_SMALL_BLOCK_MAX	22.0f	///< the widest block of a small plan
 #define RMG_TOWN_START_CLEAR	( RMG_BLEND_RADIUS + 2.0f )	///< cells round every start no building stands in
 
@@ -1660,6 +1664,14 @@ enum RMGRoadGround
 	RMG_GROUND_CLOSED
 };
 
+/// Ground an Apocalypse map keeps dry, and why.
+enum RMGDryGround
+{
+	RMG_DRY_NOT = 0,
+	RMG_DRY_TRAIL,		///< a trail of the dead
+	RMG_DRY_SUNK		///< the basin and its rim, some of it lower than the river outside and never lifted out of it
+};
+
 /** What a road's middle line keeps from the land's edges, in cells. The first is what it likes; the others
 	are for what that leaves apart, since a ford and a mountain pass are narrower and the only way there
 	is. Even the least of them keeps the widest roadway's edge out of the water. */
@@ -1737,6 +1749,8 @@ public:
 	Real m_riverAngle;					///< and the way it runs
 	std::vector<Real> m_riverDist;		///< cells from each map cell to that line, a chamfer measure
 	std::vector<char> m_standingWater;	///< the lakes and pools without the river, which the fords repaint it over
+	std::vector<Int> m_trailFords;		///< an Apocalypse map's river steps the trails of the dead cross at; empty for none
+	std::vector<char> m_dryGround;		///< an Apocalypse map's ground no lake, river or town takes, an RMGDryGround a cell; empty for none
 	std::vector< std::vector<RMGPoint> > m_riverStrips;	///< each wet stretch of the river as WorldBuilder's river rows (RMGLake::m_river)
 	std::vector< std::pair<RMGPoint, RMGPoint> > m_riverBridges;	///< the river's bridges, each from one bank's end to the other's, playable cells
 	std::vector<RMGMassifLobe> m_massifLobes;	///< a massif map's high ground, one or two tables
@@ -1820,6 +1834,10 @@ private:
 	Real lakeEdgeRise( const UnsignedByte perm[512], Int mapX, Int mapY ) const;
 	void paintRiver( const UnsignedByte perm[512] );
 	void planRiver( void );
+	void measureRiver( void );
+	void layRange( void );
+	void planApocalypseRiver( const std::vector<Real>& rimDistance );
+	void growApocalypsePonds( const std::vector<Real>& rimDistance );
 	void planSea( void );
 	void paintSea( void );
 	Real riverMeanHalf( void ) const;
@@ -1919,6 +1937,7 @@ private:
 	void pruneDeadStreets( void );
 	Int layPlaza( const RMGPoint& centre, Real half );
 	RMGPoint mapMiddle( void ) const;
+	Real middlePlazaHalf( void ) const;
 	void closeRoadGround( Real cellX, Real cellY, Real radius, RMGRoadGround mark );
 	void closeRoadLink( const RMGRoadLink& link );
 	void crowdRoadLink( const RMGRoadLink& link );
@@ -1959,6 +1978,7 @@ private:
 	Real distanceToNearestStart( Real cellX, Real cellY ) const;
 	Bool siteIsClear( Real cellX, Real cellY, Real radius ) const;
 	Bool offMarsh( Real cellX, Real cellY, Real clearance ) const;
+	Bool offTrails( Real cellX, Real cellY, Real clearance ) const;
 	void markWayDistance( void );
 	Bool findSiteNear( Real centreX, Real centreY, Real minRadius, Real maxRadius, Real clearance,
 										 RMGPoint *out ) const;
@@ -2754,6 +2774,8 @@ Bool RMGLayout::waterAllowedAt( Int mapX, Int mapY ) const
 	if( px < margin || py < margin ||
 			px >= m_settings.m_playableCells - margin ||
 			py >= m_settings.m_playableCells - margin )
+		return FALSE;
+	if( !m_dryGround.empty() && m_dryGround[cellIndex( mapX, mapY )] != RMG_DRY_NOT )
 		return FALSE;
 	// a lake grown into the sea's beach is a bay of it with a bank across its mouth
 	if( !m_seaCoast.empty() && m_seaCoast[cellIndex( mapX, mapY )] < RMG_SEA_LAKE_KEEP )
@@ -3633,6 +3655,9 @@ static Real rmgRiverHalf( Int playableCells )
 /// This map's river's mean half-width, cells: the river map's, narrowed by the map type.
 Real RMGLayout::riverMeanHalf( void ) const
 {
+	// sized to the map's thirty-two seats, a bridge could not span it
+	if( m_settings.m_style == RMG_STYLE_APOCALYPSE )
+		return RMG_APOC_RIVER_HALF;
 	Real half = rmgRiverHalf( m_settings.m_playableCells ) * m_type->m_riverWidth;
 	return half > RMG_RIVER_HALF_LEAST ? half : RMG_RIVER_HALF_LEAST;
 }
@@ -3738,9 +3763,14 @@ void RMGLayout::planRiver( void )
 		}
 		layLine( bestAngle, bestOffset );
 	}
+	measureRiver();
+	layRange();
+}
 
-	/* Cells from the line, a two-pass chamfer from the cells it runs through: within a few percent
-		of the true distance, which is all the massif's cut and the lakes' clearance ask of it. */
+/** Cells from the river's line, a two-pass chamfer from the cells it runs through: within a few percent
+	of the true distance, which is all the massif's cut and the lakes' clearance ask of it. */
+void RMGLayout::measureRiver( void )
+{
 	const Int cellCount = m_width * m_height;
 	m_riverDist.assign( cellCount, 1.0e9f );
 	for( UnsignedInt i = 0; i < m_riverLine.size(); i++ )
@@ -3772,47 +3802,58 @@ void RMGLayout::planRiver( void )
 			if( x > 0 && y + 1 < m_height && m_riverDist[cellIndex( x - 1, y + 1 )] + diagonal < d ) d = m_riverDist[cellIndex( x - 1, y + 1 )] + diagonal;
 		}
 	}
+}
 
-	/* A range layout lays its line the way a river is laid, so it bends the same, keeps off a massif
-		the same and seats the players on a mirrored ring either side of it the same; it just stands up
-		where a river would be cut down (raiseRidge). Its one pass goes at the point nearest the middle,
-		moved along the range by the seed, so a seat and its mirror across the range walk as far to it. */
-	if( !m_layout->m_river )
+/// A line with a point every cell of its length, the last point kept.
+static void rmgEvenLine( std::vector<RMGPoint>& line )
+{
+	std::vector<RMGPoint> even;
+	Real carry = 0.0f;
+	for( UnsignedInt i = 0; i + 1 < line.size(); i++ )
 	{
-		m_rangeDist.swap( m_riverDist );
-		m_riverHalf.clear();
-		/* A cell a point, as a type's ridge has, since the pass and the crest's notch are counted in
-			points: on the river's longer steps a Huge map's pass came out 40 cells wide. */
-		m_rangeLine.clear();
-		Real carry = 0.0f;
-		for( UnsignedInt i = 0; i + 1 < m_riverLine.size(); i++ )
+		const RMGPoint& a = line[i];
+		const RMGPoint& b = line[i + 1];
+		const Real step = sqrtf( ( b.m_cellX - a.m_cellX ) * ( b.m_cellX - a.m_cellX ) + ( b.m_cellY - a.m_cellY ) * ( b.m_cellY - a.m_cellY ) );
+		for( ; carry < step; carry += 1.0f )
 		{
-			const RMGPoint& a = m_riverLine[i];
-			const RMGPoint& b = m_riverLine[i + 1];
-			const Real step = sqrtf( ( b.m_cellX - a.m_cellX ) * ( b.m_cellX - a.m_cellX ) + ( b.m_cellY - a.m_cellY ) * ( b.m_cellY - a.m_cellY ) );
-			for( ; carry < step; carry += 1.0f )
-			{
-				RMGPoint p;
-				p.m_cellX = a.m_cellX + ( b.m_cellX - a.m_cellX ) * carry / step;
-				p.m_cellY = a.m_cellY + ( b.m_cellY - a.m_cellY ) * carry / step;
-				m_rangeLine.push_back( p );
-			}
-			carry -= step;
+			RMGPoint p;
+			p.m_cellX = a.m_cellX + ( b.m_cellX - a.m_cellX ) * carry / step;
+			p.m_cellY = a.m_cellY + ( b.m_cellY - a.m_cellY ) * carry / step;
+			even.push_back( p );
 		}
-		m_rangeLine.push_back( m_riverLine.back() );
-		m_riverLine.clear();
-		const Real alongX = Cos( m_riverAngle );
-		const Real alongY = Sin( m_riverAngle );
-		const Real wanted = (Real)playable * RMG_RANGE_PASS_SWING * 2.0f * ( hashUnit( (UnsignedInt)m_settings.m_seed + 9411U, 0, 0 ) - 0.5f );
-		Real nearest = 1.0e9f;
-		for( Int i = 0; i < (Int)m_rangeLine.size(); i++ )
+		carry -= step;
+	}
+	even.push_back( line.back() );
+	line.swap( even );
+}
+
+/** A range layout lays its line the way a river is laid (planRiver), so it bends the same, keeps off a
+	massif the same and seats the players on a mirrored ring either side of it the same; it just stands up
+	where a river would be cut down (raiseRidge). Its one pass goes at the point nearest the middle, moved
+	along the range by the seed, so a seat and its mirror across the range walk as far to it. */
+void RMGLayout::layRange( void )
+{
+	if( m_layout->m_river )
+		return;
+	m_rangeDist.swap( m_riverDist );
+	m_riverHalf.clear();
+	/* A cell a point, as a type's ridge has, since the pass and the crest's notch are counted in
+		points: on the river's longer steps a Huge map's pass came out 40 cells wide. */
+	m_rangeLine.swap( m_riverLine );
+	m_riverLine.clear();
+	rmgEvenLine( m_rangeLine );
+	const Real playable = (Real)m_settings.m_playableCells;
+	const Real alongX = Cos( m_riverAngle );
+	const Real alongY = Sin( m_riverAngle );
+	const Real wanted = playable * RMG_RANGE_PASS_SWING * 2.0f * ( hashUnit( (UnsignedInt)m_settings.m_seed + 9411U, 0, 0 ) - 0.5f );
+	Real nearest = 1.0e9f;
+	for( Int i = 0; i < (Int)m_rangeLine.size(); i++ )
+	{
+		Real along = ( m_rangeLine[i].m_cellX - 0.5f * playable ) * alongX + ( m_rangeLine[i].m_cellY - 0.5f * playable ) * alongY;
+		if( fabsf( along - wanted ) < nearest )
 		{
-			Real along = ( m_rangeLine[i].m_cellX - centre ) * alongX + ( m_rangeLine[i].m_cellY - centre ) * alongY;
-			if( fabsf( along - wanted ) < nearest )
-			{
-				nearest = fabsf( along - wanted );
-				m_rangePass = i;
-			}
+			nearest = fabsf( along - wanted );
+			m_rangePass = i;
 		}
 	}
 }
@@ -4553,10 +4594,13 @@ Real RMGLayout::ridgeCliffShare( void ) const
 	return full > 0 ? (Real)walled / (Real)full : 0.0f;
 }
 
-/** The river steps the fords go at for the starts as they stand, in order along the river. */
+/** The river steps the fords go at for the starts as they stand, in order along the river; on an Apocalypse
+	map where the trails of the dead cross it (planApocalypseRiver). */
 void RMGLayout::fordsForStarts( std::vector<Int>& fords ) const
 {
-	fords.clear();
+	fords = m_trailFords;
+	if( !fords.empty() )
+		return;
 
 	/* Two fords closer than twice this along the river are made one. The water between them would be
 		too short a stretch to keep (paintRiverStretches), and drying it left a land bridge three fords
@@ -5021,21 +5065,25 @@ void RMGLayout::extractLakePolygons( void )
 	// The polygon is what the game floods. Rebuild the mask from it so a chord
 	// that cuts a bay does not leave carved bed sitting outside the water area.
 	m_inLake.assign( m_width * m_height, 0 );
-	for( Int y = 0; y < m_height; y++ )
+	for( UnsignedInt i = 0; i < m_lakes.size(); i++ )
 	{
-		for( Int x = 0; x < m_width; x++ )
+		const std::vector<RMGPoint>& polygon = m_lakes[i].m_polygon;
+		// a river's outline held against every cell of a big map took a second
+		Real lowX = 1.0e9f, lowY = 1.0e9f, highX = -1.0e9f, highY = -1.0e9f;
+		for( UnsignedInt p = 0; p < polygon.size(); p++ )
 		{
-			Real px = (Real)( x - RMG_BORDER_CELLS ) + 0.5f;
-			Real py = (Real)( y - RMG_BORDER_CELLS ) + 0.5f;
-			for( UnsignedInt i = 0; i < m_lakes.size(); i++ )
-			{
-				if( rmgPointInPolygon( px, py, m_lakes[i].m_polygon ) )
-				{
-					m_inLake[cellIndex( x, y )] = 1;
-					break;
-				}
-			}
+			lowX = min( lowX, polygon[p].m_cellX );
+			lowY = min( lowY, polygon[p].m_cellY );
+			highX = max( highX, polygon[p].m_cellX );
+			highY = max( highY, polygon[p].m_cellY );
 		}
+		const Int firstX = max( (Int)floorf( lowX ) + RMG_BORDER_CELLS - 1, 0 ), lastX = min( (Int)floorf( highX ) + RMG_BORDER_CELLS + 1, m_width - 1 );
+		const Int firstY = max( (Int)floorf( lowY ) + RMG_BORDER_CELLS - 1, 0 ), lastY = min( (Int)floorf( highY ) + RMG_BORDER_CELLS + 1, m_height - 1 );
+		for( Int y = firstY; y <= lastY; y++ )
+			for( Int x = firstX; x <= lastX; x++ )
+				if( !m_inLake[cellIndex( x, y )]
+					&& rmgPointInPolygon( (Real)( x - RMG_BORDER_CELLS ) + 0.5f, (Real)( y - RMG_BORDER_CELLS ) + 0.5f, polygon ) )
+					m_inLake[cellIndex( x, y )] = 1;
 	}
 }
 
@@ -5382,7 +5430,7 @@ void RMGLayout::carveLakeBasins( void )
 	if( m_lakes.empty() )
 		return;
 
-	Real bed = RMG_BASE_HEIGHT - RMG_WATER_DROP - RMG_LAKE_DEPTH;
+	Real bed = m_waterHeight - RMG_LAKE_DEPTH;
 	Real atTheWaterline = m_waterHeight - 1.0f;
 
 	std::vector<Real> straightShore;
@@ -5486,6 +5534,14 @@ void RMGLayout::liftLandOutOfWater( Real rimDepth )
 	{
 		for( Int landX = 0; landX < m_width; landX++ )
 		{
+			Int index = cellIndex( landX, landY );
+			if( (Real)m_heights[index] >= bank )
+				continue;
+			if( !m_dryGround.empty() && m_dryGround[index] == RMG_DRY_SUNK )
+				continue;
+			// the heightmap's last row and column lie on the sea's outline or past the shore distance's reach
+			if( !m_seaCoast.empty() && m_seaCoast[index] < RMG_SEA_OPEN )
+				continue;
 			Real px = (Real)(landX - RMG_BORDER_CELLS);
 			Real py = (Real)(landY - RMG_BORDER_CELLS);
 			Bool covered = FALSE;
@@ -5505,13 +5561,7 @@ void RMGLayout::liftLandOutOfWater( Real rimDepth )
 			// rounded world vertex can fall into. The rim is rimDepth cells deep.
 			if( covered && distanceToShore < rimDepth )
 				continue;
-			Int index = cellIndex( landX, landY );
-			// the heightmap's last row and column lie on the sea's outline or past the shore distance's reach
-			if( !m_seaCoast.empty() && m_seaCoast[index] < RMG_SEA_OPEN )
-				continue;
-
-			if( (Real)m_heights[index] < bank )
-				m_heights[index] = (UnsignedByte)(bank + 0.5f);
+			m_heights[index] = (UnsignedByte)(bank + 0.5f);
 		}
 	}
 }
@@ -10019,6 +10069,15 @@ RMGPoint RMGLayout::mapMiddle( void ) const
 	return middle;
 }
 
+/// Half a side of the square of road round the middle of the map, 0 on a map with nothing there to go round.
+Real RMGLayout::middlePlazaHalf( void ) const
+{
+	if( !m_hillGround.empty() )
+		return RMG_KOTH_PLAZA_HALF;
+	// round the dock in the heart of the basin
+	return m_settings.m_style == RMG_STYLE_APOCALYPSE ? RMG_PLAZA_HALF : 0.0f;
+}
+
 /// Marks a disc of the ground roads are searched over; closed ground stays closed.
 void RMGLayout::closeRoadGround( Real cellX, Real cellY, Real radius, RMGRoadGround mark )
 {
@@ -10098,8 +10157,8 @@ void RMGLayout::markRoadGround( Int margin )
 	}
 	for( UnsignedInt s = 0; s < m_starts.size(); s++ )
 		closeRoadGround( m_starts[s].m_cellX, m_starts[s].m_cellY, RMG_PLAZA_HALF, RMG_GROUND_TAKEN );
-	if( !m_hillGround.empty() )
-		closeRoadGround( mapMiddle().m_cellX, mapMiddle().m_cellY, RMG_KOTH_PLAZA_HALF, RMG_GROUND_TAKEN );
+	if( middlePlazaHalf() > 0.0f )
+		closeRoadGround( mapMiddle().m_cellX, mapMiddle().m_cellY, middlePlazaHalf(), RMG_GROUND_TAKEN );
 	for( UnsignedInt t = 0; t < m_townPlates.size(); t++ )
 	{
 		const RMGTownPlate& plate = m_townPlates[t];
@@ -10739,10 +10798,11 @@ void RMGLayout::levelRoads( void )
 	}
 }
 
-/** A plain map's roads: one network with no loose end. Every start and the tower of a King of the Hill map
-	has its square (layPlaza), every town its streets (placeTowns); a road is laid up to either end of every bridge, then the shortest from each
-	separate piece to the next until one is left, then a second way round where two neighbours' road is a
-	long detour, and last the roads out of the map. They used to be the passes the ground was carved with,
+/** The roads: one network with no loose end. Every start, the tower of a King of the Hill map and the heart of
+	an Apocalypse one has its square (layPlaza), every town its streets (placeTowns); a road is laid up to
+	either end of every bridge, then the shortest from each separate piece to the next until one is left, then
+	a second way round where two neighbours' road is a long detour, and last the roads out of the map. They
+	used to be the passes the ground was carved with,
 	drawn where one happened to be: cut off at every base, bank and street, and none at all on a map whose
 	bases needed no pass. */
 void RMGLayout::buildRoadNetwork( void )
@@ -10750,8 +10810,8 @@ void RMGLayout::buildRoadNetwork( void )
 	std::vector<Int> plazas;
 	for( UnsignedInt s = 0; s < m_starts.size(); s++ )
 		plazas.push_back( layPlaza( m_starts[s], RMG_PLAZA_HALF ) );
-	if( !m_hillGround.empty() )
-		plazas.push_back( layPlaza( mapMiddle(), RMG_KOTH_PLAZA_HALF ) );
+	if( middlePlazaHalf() > 0.0f )
+		plazas.push_back( layPlaza( mapMiddle(), middlePlazaHalf() ) );
 	buildPassability();
 	if( !m_riverLine.empty() )
 	{
@@ -10881,7 +10941,8 @@ Bool RMGLayout::findSiteNear( Real centreX, Real centreY, Real minRadius, Real m
 			if( !passableAtCell( mapX, mapY ) )
 				continue;
 
-			if( !standsDry( x, y, clearance ) || !siteIsClear( x, y, clearance ) || !offMarsh( x, y, clearance ) )
+			if( !standsDry( x, y, clearance ) || !siteIsClear( x, y, clearance ) || !offMarsh( x, y, clearance )
+				|| !offTrails( x, y, clearance ) )
 				continue;
 
 			Real roughness = roughnessAt( mapX, mapY, 5 );
@@ -11000,6 +11061,19 @@ Bool RMGLayout::offMarsh( Real cellX, Real cellY, Real clearance ) const
 		if( insidePlayable( wetX, wetY ) && m_wet[cellIndex( wetX, wetY )] != 0 )
 			return FALSE;
 	}
+	return TRUE;
+}
+
+/// Whether a disc of an Apocalypse map lies clear of the basin and of every trail into it.
+Bool RMGLayout::offTrails( Real cellX, Real cellY, Real clearance ) const
+{
+	if( m_dryGround.empty() )
+		return TRUE;
+	const Int reach = (Int)clearance;
+	for( Int dy = -reach; dy <= reach; dy++ )
+		for( Int dx = -reach; dx <= reach; dx++ )
+			if( dx * dx + dy * dy <= reach * reach && m_dryGround[roadCellAt( cellX + (Real)dx, cellY + (Real)dy )] != RMG_DRY_NOT )
+				return FALSE;
 	return TRUE;
 }
 
@@ -11731,7 +11805,8 @@ void RMGLayout::placeTowns( void )
 			// Out of everybody's base, in the ground between them, which is where a town is worth
 			// fighting through rather than one more thing in somebody's back garden.
 			Real inner = RMG_BLEND_RADIUS + plan.m_radius + 6.0f;
-			Real outer = inner + (Real)m_settings.m_playableCells * 0.22f;
+			Real outer = m_settings.m_style == RMG_STYLE_APOCALYPSE ? RMG_APOC_TOWN_FAR
+				: inner + (Real)m_settings.m_playableCells * 0.22f;
 			UnsignedInt which = (UnsignedInt)town % (UnsignedInt)m_starts.size();
 
 			for( UnsignedInt tried = 0; tried < m_starts.size() && !found; tried++ )
@@ -11740,7 +11815,7 @@ void RMGLayout::placeTowns( void )
 				found = findSiteNear( m_starts[around].m_cellX, m_starts[around].m_cellY, inner, outer,
 															plan.m_radius, &site );
 			}
-			if( !found )
+			if( !found && m_settings.m_style != RMG_STYLE_APOCALYPSE )
 			{
 				Real middle = (Real)m_settings.m_playableCells * 0.5f;
 				found = findSiteNear( middle, middle, 0.0f, middle, plan.m_radius, &site );
@@ -11750,7 +11825,8 @@ void RMGLayout::placeTowns( void )
 			radius is clear, and keeps each building off the bases and the money on its own instead. A
 			crowded six-seat map had no ground the whole grid's radius clear of every pad. */
 		Bool squeezed = FALSE;
-		if( !found && town == towns - 1 && townsPlaced == 0 && !m_style && !m_skeleton )
+		if( !found && town == towns - 1 && townsPlaced == 0 && !m_style && !m_skeleton
+			&& m_settings.m_style != RMG_STYLE_APOCALYPSE )
 		{
 			Real middle = (Real)m_settings.m_playableCells * 0.5f;
 			found = findSiteNear( middle, middle, 0.0f, middle, plan.m_radius * RMG_TOWN_SQUEEZE, &site );
@@ -13746,9 +13822,12 @@ void RMGLayout::buildLane( void )
 	a shared heart, its rim an escarpment of uneven height and width. One pass a seat and one or two on
 	the seams cut it, each a canyon, a valley or a wide valley bending as it goes out, so whatever comes
 	in comes through a pass the players can hold. Past the rim lies RMG_APOC_WILDERNESS cells of
-	wilderness: hills, a dry riverbed, rocky ground, woods in clumps, and a worn trail with no tree or
-	stone on it winding down every pass's line into the fog, so the dead never get stuck in a wood on
-	their way in. The fog takes the rest of the map, and the dead rise in its inner edge.
+	wilderness: hills and crags, a river across one side of it (planApocalypseRiver), ponds, two towns
+	nobody lives in, woods in clumps, and a worn trail with no tree or stone on it winding down every pass's
+	line into the fog, so the dead never get stuck in a wood on their way in. Roads run from the bases and
+	the heart out through the passes to the towns, over the river's bridges and off the map; where a trail
+	meets the river the dead wade it, for they cross no deck. The fog takes the rest of the map, and the
+	dead rise in its inner edge.
 
 	Each start stands on its lobe's axis with a supply dock out along it; the heart holds a dock and
 	a derrick on every seam, and a small supply pile lies outside each pass beside its trail, worth a
@@ -13788,15 +13867,40 @@ void RMGLayout::buildLane( void )
 #define RMG_APOC_CLEAR_SPREAD	2		///< bearings either side whose rim a bearing keeps the wilderness from as well
 #define RMG_APOC_CLEAR_EXTRA	110.0f	///< cells the outline runs out past the wilderness at the most, over high ground
 #define RMG_APOC_SPAWN_PAST		14.0f	///< cells into the fog a pass's spawn stands
-#define RMG_APOC_HILLS			22.0f	///< bytes the belt's hills rise at most
+#define RMG_APOC_LAND			50.0f	///< bytes the lowest of the land outside lies over the basin
+#define RMG_APOC_HILLS			34.0f	///< bytes its hills rise over that at most
 #define RMG_APOC_SWELL_FREQ		0.008f	///< the broad swells' field, cells: a hill or a hollow every sixty cells or so
 #define RMG_APOC_HILL_REACH		24.0f	///< cells over which they come up off the wall
-#define RMG_APOC_RIVERBED		12.0f	///< bytes the dry riverbed lies under the land round it
-#define RMG_APOC_RIVER_WIDTH	0.025f	///< how near nought its noise line runs inside the bed
+#define RMG_APOC_SCARP			18.0f	///< bytes a step in the hills stands high, a crag where it is steep and a slope where it is not
+#define RMG_APOC_SCARP_FREQ		0.012f	///< the field a step runs along a level line of
+#define RMG_APOC_SCARP_LEVEL	0.1f	///< and which line
+#define RMG_APOC_SCARP_STEEP	0.01f	///< of that field, what a step takes at its steepest: about a cell
+#define RMG_APOC_SCARP_SOFT		0.2f	///< and at its easiest, about fifteen
+#define RMG_APOC_WATER_UNDER	7.0f	///< bytes the river lies under the lowest of the land
+#define RMG_APOC_FLOODPLAIN		34.0f	///< cells from the river's banks over which the hills come up
+#define RMG_APOC_RIVER_BEARINGS	16		///< ways the river could run that are looked at
+#define RMG_APOC_RIVER_DRAW		0.72f	///< of its farthest from the middle, what it draws in to between two lobes at the most
+#define RMG_APOC_RIVER_SMOOTH	26		///< cells either way its line round the lobes is smoothed over
+#define RMG_APOC_RIVER_SWING	20.0f	///< cells its long bends swing out from that
+#define RMG_APOC_RIVER_MEANDER	12.0f	///< and its meanders on top
+#define RMG_APOC_RIVER_FAR_SWING	70.0f	///< and either way once it is past the basin
+#define RMG_APOC_CROSSINGS		2.5f	///< trails it should cross: two or three
+#define RMG_APOC_CROSSING_PRICE	40.0f	///< cells of river one more or one less is worth
+#define RMG_APOC_TRAIL_WIDEN	1.2f	///< times a pass's width the ground its trail keeps dry
+#define RMG_APOC_TRAIL_MARGIN	2.0f	///< and cells on either side of that
+#define RMG_APOC_PONDS_LEAST	2U		///< ponds in the wilderness at the least
+#define RMG_APOC_PONDS_SPREAD	3U		///< and how many counts from there the seed picks among
+#define RMG_APOC_POND_TRIES		400		///< places tried for them
+#define RMG_APOC_POND_LEAST		7.0f	///< cells across a pond's short half
+#define RMG_APOC_POND_MOST		13.0f
+#define RMG_APOC_POND_STRETCH	1.5f	///< times that its long half
+#define RMG_APOC_PONDS_APART	90.0f	///< cells between two ponds
+#define RMG_APOC_SHORE_SAND		3.0f	///< cells of sand along the water
+#define RMG_APOC_BANK_WOODS		12.0f	///< and cells out from the water the woods on its banks run
 #define RMG_APOC_FLAT_SPAN		1.0f	///< world units a cell's corners span at most to count as flat ground to build on in the log
 #define RMG_APOC_FOG_FRINGE		16.0f	///< cells the woods run on into the fog at the most
 #define RMG_APOC_ROCKY_SPAN		7.0f	///< world units a cell's corners span from which a slope shows rock
-#define RMG_APOC_BARE_TOPS		150.0f	///< bytes over the basin from which the high ground's tops lie bare
+#define RMG_APOC_BARE_TOPS		92.0f	///< bytes over the basin from which the high ground's tops lie bare
 #define RMG_APOC_PILE_OUT		14.0f	///< cells from the wall's outer foot to a gate's pile
 #define RMG_APOC_PILE_ASIDE		10.0f	///< and off its trail
 #define RMG_APOC_SEATS_MOST		4		///< co-op seats at most (clampSettings): a lobe each
@@ -13834,6 +13938,166 @@ static Real rmgApocalypseWallThickness( void )
 	return 2.0f * RMG_APOC_WALL_FACE + RMG_APOC_WALL_TOP;
 }
 
+/** The Apocalypse map's river, from edge to edge of the map past one side of the basin: as near the rim as its
+	own valley lets it, so the seats see it on this side of the fog, bending out round the lobes. Of
+	RMG_APOC_RIVER_BEARINGS ways it could run it takes one that two or three trails of the dead cross, and of those
+	the one with the least river lost to them. A trail goes through it on a dry bar as wide as the trail
+	(m_trailFords), since the dead walk on ground alone and cross no deck; the bridges stand beside those. */
+void RMGLayout::planApocalypseRiver( const std::vector<Real>& rimDistance )
+{
+	const UnsignedInt seed = (UnsignedInt)m_settings.m_seed;
+	const Real centre = 0.5f * (Real)m_settings.m_playableCells;
+	const Int reach = m_width * 3 / 4;		// past half the map's diagonal
+	const Int steps = 2 * reach + 1;
+	const Int keep = (Int)( RMG_APOC_HILL_REACH + RMG_APOC_RIVER_HALF * RMG_RIVER_WIDE + RMG_RIVER_BANK );
+	auto onMap = [&]( const RMGPoint& at ) -> Bool
+	{
+		const Int x = (Int)floorf( at.m_cellX + 0.5f ) + RMG_BORDER_CELLS, y = (Int)floorf( at.m_cellY + 0.5f ) + RMG_BORDER_CELLS;
+		return x >= 1 && y >= 1 && x < m_width - 1 && y < m_height - 1;
+	};
+
+	// the river along bearing number b; what its fords cost it
+	auto layLine = [&]( Int b ) -> Real
+	{
+		m_riverAngle = 2.0f * PI * (Real)b / (Real)RMG_APOC_RIVER_BEARINGS;
+		const Real alongX = Cos( m_riverAngle ), alongY = Sin( m_riverAngle );
+		auto pointAt = [&]( Int step, Real side ) -> RMGPoint
+		{
+			const Real along = (Real)( step - reach );
+			const RMGPoint at = { centre + alongX * along - alongY * side, centre + alongY * along + alongX * side };
+			return at;
+		};
+
+		// how far out to its side of the middle the rim reaches at each step, and what the line keeps from it
+		std::vector<Real> side( steps, 0.0f );
+		Real farthest = 0.0f;
+		for( Int k = 0; k < steps; k++ )
+		{
+			Real rimOut = -1.0f;
+			for( Real out = 0.0f; out < centre; out += 2.0f )
+			{
+				const RMGPoint at = pointAt( k, out );
+				if( onMap( at ) && rimDistance[roadCellAt( at.m_cellX, at.m_cellY )] <= rmgApocalypseWallThickness() )
+					rimOut = out;
+			}
+			if( rimOut < 0.0f )
+				continue;
+			for( Int u = max( -keep, -k ); u <= min( keep, steps - 1 - k ); u++ )
+				side[k + u] = std::max( side[k + u], rimOut + sqrtf( (Real)( keep * keep - u * u ) ) );
+			farthest = std::max( farthest, rimOut + (Real)keep );
+		}
+		/* Drawn in between the lobes to RMG_APOC_RIVER_DRAW of its farthest and no nearer. The mean over a window
+			of the most over the same window is never under what it is the mean of. */
+		std::vector<Real> most( steps, RMG_APOC_RIVER_DRAW * farthest );
+		for( Int k = 0; k < steps; k++ )
+			for( Int u = max( k - RMG_APOC_RIVER_SMOOTH, 0 ); u <= min( k + RMG_APOC_RIVER_SMOOTH, steps - 1 ); u++ )
+				most[k] = std::max( most[k], side[u] );
+		m_riverLine.clear();
+		for( Int k = 0; k < steps; k++ )
+		{
+			Real sum = 0.0f;
+			for( Int u = k - RMG_APOC_RIVER_SMOOTH; u <= k + RMG_APOC_RIVER_SMOOTH; u++ )
+				sum += most[max( 0, min( u, steps - 1 ) )];
+			const Real t = (Real)( k - reach );
+			// past the basin it bends either way, and wider
+			const Real pastBasin = fadeCurve( rmgUnit( fabsf( t ) / farthest - 0.6f ) );
+			const Real swing = RMG_APOC_RIVER_SWING * rmgUnit( 0.5f + fractalNoise( m_perm, t * 0.008f + 7.5f, 3.25f + (Real)b, 2 ) )
+				+ RMG_APOC_RIVER_MEANDER * rmgUnit( 0.5f + fractalNoise( m_perm, t * 0.025f - 3.1f, 9.7f + (Real)b, 2 ) )
+				+ RMG_APOC_RIVER_FAR_SWING * pastBasin *fractalNoise( m_perm, t * 0.011f + 23.9f, 61.3f + (Real)b, 2 );
+			const RMGPoint at = pointAt( k, sum / (Real)( 2 * RMG_APOC_RIVER_SMOOTH + 1 ) + swing );
+			if( onMap( at ) )
+				m_riverLine.push_back( at );
+		}
+		rmgEvenLine( m_riverLine );
+		const Int n = (Int)m_riverLine.size();
+		m_riverHalf.resize( n );
+		for( Int i = 0; i < n; i++ )
+			m_riverHalf[i] = riverMeanHalf() * lerpReal( RMG_RIVER_NARROW, RMG_RIVER_WIDE,
+				rmgUnit( 0.5f + 1.6f * fractalNoise( m_perm, (Real)i * 0.015f + 2.2f, -5.1f, 2 ) ) );
+
+		// the steps with a trail anywhere across them
+		m_trailFords.clear();
+		Int crossings = 0;
+		for( Int i = 0; i < n; i++ )
+		{
+			const RMGPoint& back = m_riverLine[max( i - RMG_RIVER_TANGENT_STEPS, 0 )];
+			const RMGPoint& ahead = m_riverLine[min( i + RMG_RIVER_TANGENT_STEPS, n - 1 )];
+			const Real length = cellsBetween( back, ahead );
+			const Real acrossX = -( ahead.m_cellY - back.m_cellY ) / length, acrossY = ( ahead.m_cellX - back.m_cellX ) / length;
+			Bool crossed = FALSE;
+			for( Real off = -m_riverHalf[i]; off <= m_riverHalf[i] && !crossed; off += 1.0f )
+				crossed = m_dryGround[roadCellAt( m_riverLine[i].m_cellX + acrossX * off, m_riverLine[i].m_cellY + acrossY * off )] == RMG_DRY_TRAIL;
+			if( !crossed )
+				continue;
+			// one out in the fog is nobody's to see and no bridge's to stand by
+			const Bool inSight = rimDistance[roadCellAt( m_riverLine[i].m_cellX, m_riverLine[i].m_cellY )] < RMG_APOC_WILDERNESS + RMG_APOC_RIVER_SWING;
+			crossings += inSight && ( m_trailFords.empty() || m_trailFords.back() != i - 1 ) ? 1 : 0;
+			m_trailFords.push_back( i );
+		}
+		return (Real)m_trailFords.size() + RMG_APOC_CROSSING_PRICE * fabsf( (Real)crossings - RMG_APOC_CROSSINGS )
+			+ ( crossings == 0 ? (Real)steps : 0.0f );
+	};
+
+	Int best = 0;
+	Real leastPrice = 1.0e9f;
+	for( Int b = 0; b < RMG_APOC_RIVER_BEARINGS; b++ )
+	{
+		const Real price = layLine( b ) + RMG_APOC_CROSSING_PRICE * hashUnit( seed + 61021U, b, 0 );
+		if( price < leastPrice )
+		{
+			leastPrice = price;
+			best = b;
+		}
+	}
+	layLine( best );
+	measureRiver();
+}
+
+/** A few ponds in the wilderness, each a disc drawn out one way with an uneven shore, off the trails, the river's
+	valley and each other. */
+void RMGLayout::growApocalypsePonds( const std::vector<Real>& rimDistance )
+{
+	const UnsignedInt seed = (UnsignedInt)m_settings.m_seed;
+	const UnsignedInt wanted = RMG_APOC_PONDS_LEAST + hashCell( seed + 61031U, 0, 0 ) % RMG_APOC_PONDS_SPREAD;
+	std::vector<RMGPoint> ponds;
+	for( Int tried = 0; tried < RMG_APOC_POND_TRIES && ponds.size() < wanted; tried++ )
+	{
+		const RMGPoint at = { (Real)m_settings.m_playableCells * hashUnit( seed + 61033U, tried, 0 ),
+			(Real)m_settings.m_playableCells * hashUnit( seed + 61033U, tried, 1 ) };
+		const Real radius = lerpReal( RMG_APOC_POND_LEAST, RMG_APOC_POND_MOST, hashUnit( seed + 61033U, tried, 2 ) );
+		const Int middle = roadCellAt( at.m_cellX, at.m_cellY );
+		Bool clear = rimDistance[middle] < RMG_APOC_WILDERNESS + radius
+			&& m_riverDist[middle] > RMG_APOC_RIVER_HALF * RMG_RIVER_WIDE + RMG_LAKE_SHORE + RMG_APOC_POND_STRETCH * radius;
+		for( UnsignedInt p = 0; p < ponds.size() && clear; p++ )
+			clear = cellsBetween( ponds[p], at ) > RMG_APOC_PONDS_APART;
+		if( !clear )
+			continue;
+
+		const Real turn = PI * hashUnit( seed + 61033U, tried, 3 );
+		const Real longX = Cos( turn ), longY = Sin( turn );
+		std::vector<Int> cells;
+		const Int reach = (Int)( RMG_APOC_POND_STRETCH * radius * 1.5f ) + 1;
+		for( Int dy = -reach; dy <= reach && clear; dy++ )
+		{
+			for( Int dx = -reach; dx <= reach && clear; dx++ )
+			{
+				const Real along = ( (Real)dx * longX + (Real)dy * longY ) / RMG_APOC_POND_STRETCH, across = (Real)dy * longX - (Real)dx * longY;
+				const Real shore = radius * ( 1.0f + 0.5f * fractalNoise( m_perm, ( at.m_cellX + (Real)dx ) * 0.07f + 19.1f, ( at.m_cellY + (Real)dy ) * 0.07f + 83.7f, 2 ) );
+				if( along * along + across * across > shore * shore )
+					continue;
+				const Int x = middle % m_width + dx, y = middle / m_width + dy;
+				clear = waterAllowedAt( x, y );
+				cells.push_back( cellIndex( x, y ) );
+			}
+		}
+		if( !clear )
+			continue;
+		for( UnsignedInt c = 0; c < cells.size(); c++ )
+			m_inLake[cells[c]] = 1;
+		ponds.push_back( at );
+	}
+}
+
 void RMGLayout::buildApocalypse( void )
 {
 	m_style = NULL;
@@ -13854,8 +14118,8 @@ void RMGLayout::buildApocalypse( void )
 	const Real half = 0.5f * (Real)m_settings.m_playableCells;
 	m_width = m_settings.m_playableCells + 2 * RMG_BORDER_CELLS;
 	m_height = m_width;
-	m_waterHeight = 0.0f;		// no water anywhere
-	m_playable = TRUE;
+	// the basin lies lower than this, behind its rim (RMG_DRY_SUNK)
+	m_waterHeight = (Real)RMG_APOC_GROUND + RMG_APOC_LAND - RMG_APOC_WATER_UNDER;
 	m_starts.clear();
 	m_objects.clear();
 	m_waypointLinks.clear();
@@ -13868,8 +14132,6 @@ void RMGLayout::buildApocalypse( void )
 
 	const Real startRing = rmgApocalypseStartRing( players );
 	const Real wallRing = startRing + RMG_APOC_WALL_OUT, thick = rmgApocalypseWallThickness();
-	// the farthest the rim's inner foot ever runs from the middle
-	const Real rimMost = wallRing * RMG_APOC_LOBE_MOST * ( 1.0f + RMG_APOC_RIM_SWELL + RMG_APOC_RIM_BAYS ) + RMG_APOC_WALL_WOBBLE + RMG_APOC_RIM_CRAGS;
 	const Real turn = 2.0f * PI * hashUnit( seed + 61001U, 0, 0 );
 	/* Co-op: the basin is a heart in the middle with one lobe a seat.  The lobes are not one shape turned
 		round: each is turned off its even bearing, and runs longer or shorter, a long lobe narrower and a
@@ -13989,28 +14251,41 @@ void RMGLayout::buildApocalypse( void )
 	{
 		return d > 0.0f && d < thick && !( gate >= 0 && across < passHalf[gate] * ( 0.8f + 0.6f * d / thick ) );
 	};
-	// one for the dry riverbed's floor at cell (x, y), falling to nought on its banks: the line where a slow field crosses nought
-	auto riverbedAt = [&]( Int x, Int y ) -> Real
-	{
-		const Real line = fractalNoise( m_perm, (Real)x * 0.0045f + 3.3f, (Real)y * 0.0045f + 71.1f, 1 );
-		return fadeCurve( 1.0f - rmgUnit( fabsf( line ) / RMG_APOC_RIVER_WIDTH ) );
-	};
 
-	// the clearing flat, the wall up out of it, the belt's hills coming up past the wall
-	m_heights.assign( cells, (UnsignedByte)RMG_APOC_GROUND );
-	std::vector<Real> heights( cells, (Real)RMG_APOC_GROUND );
+	/* The basin and every trail's own ground are kept dry, then the river finds its way round them, and only
+		then is the land raised, falling away to the river as a valley. */
 	std::vector<Real> rimDistance( cells, -1.0e9f );
+	std::vector<Int> gateAt( cells, -1 );			// gateOf at every cell
+	std::vector<Real> acrossAt( cells, 0.0f );
+	m_dryGround.assign( cells, RMG_DRY_NOT );
 	for( Int y = 0; y < m_height; y++ )
 	{
 		for( Int x = 0; x < m_width; x++ )
 		{
 			const Real dx = (Real)( x - RMG_BORDER_CELLS ) - half, dy = (Real)( y - RMG_BORDER_CELLS ) - half;
-			const Real d = pastWall( dx, dy );
-			rimDistance[cellIndex( x, y )] = d;
+			const Int i = cellIndex( x, y );
+			rimDistance[i] = pastWall( dx, dy );
+			gateAt[i] = gateOf( dx, dy, &acrossAt[i] );
+			if( rimDistance[i] < thick + RMG_APOC_HILL_REACH )
+				m_dryGround[i] = RMG_DRY_SUNK;
+			else if( gateAt[i] >= 0 && acrossAt[i] < passHalf[gateAt[i]] * RMG_APOC_TRAIL_WIDEN + RMG_APOC_TRAIL_MARGIN )
+				m_dryGround[i] = RMG_DRY_TRAIL;
+		}
+	}
+	planApocalypseRiver( rimDistance );
+
+	// the clearing flat, the wall up out of it, the belt's hills coming up past the wall
+	m_heights.assign( cells, (UnsignedByte)RMG_APOC_GROUND );
+	std::vector<Real> heights( cells, (Real)RMG_APOC_GROUND );
+	for( Int y = 0; y < m_height; y++ )
+	{
+		for( Int x = 0; x < m_width; x++ )
+		{
+			const Real d = rimDistance[cellIndex( x, y )];
 			if( d <= -std::max( RMG_APOC_KNOB_REACH, RMG_APOC_SCREE_FOOT ) )
 				continue;
-			Real across;
-			const Int gate = gateOf( dx, dy, &across );
+			const Int gate = gateAt[cellIndex( x, y )];
+			const Real across = acrossAt[cellIndex( x, y )];
 			Real height = (Real)RMG_APOC_GROUND;
 			/* The basin is sunk below the land round it: the rim is the high ground's edge, one escarpment
 				and no wall standing on flat ground, its height coming and going along it.  A pass is a ramp
@@ -14051,16 +14326,20 @@ void RMGLayout::buildApocalypse( void )
 				height += foot + ( rise - foot ) * rmgUnit( d / face );
 			}
 			/* Past the rim the high ground rolls on: broad swells on the same field the fronts' passes were
-				taken from the low ground of, a few long ridges on a slower one, every pass's line sunk into a
-				valley that the trail runs down, and a dry riverbed winding across the wilderness. */
+				taken from the low ground of, a few long ridges on a slower one, steps that are crags along part
+				of their length and slopes along the rest, every pass's line sunk into a valley that the trail
+				runs down, and all of it falling away to the river. */
 			const Real swell = 0.5f + 0.5f * fractalNoise( m_perm, (Real)x * RMG_APOC_SWELL_FREQ + 31.7f, (Real)y * RMG_APOC_SWELL_FREQ + 17.3f, 2 );
 			const Real ridges = 1.0f - fabsf( fractalNoise( m_perm, (Real)x * 0.016f + 66.1f, (Real)y * 0.016f + 12.7f, 1 ) );
+			const Real softness = rmgUnit( 0.5f + 1.4f * fractalNoise( m_perm, (Real)x * 0.013f + 41.3f, (Real)y * 0.013f + 6.9f, 1 ) );
+			const Real step = fadeCurve( rmgUnit( ( fractalNoise( m_perm, (Real)x * RMG_APOC_SCARP_FREQ + 2.9f, (Real)y * RMG_APOC_SCARP_FREQ + 55.1f, 2 )
+				- RMG_APOC_SCARP_LEVEL ) / lerpReal( RMG_APOC_SCARP_STEEP, RMG_APOC_SCARP_SOFT, softness ) ) );
 			const Real valley = gate >= 0 ? 0.2f + 0.8f * fadeCurve( rmgUnit( across / ( passHalf[gate] * RMG_APOC_VALLEY ) ) ) : 1.0f;
-			const Real hill = ( 0.9f * swell + 0.1f * ridges ) * valley;
+			const Real floodplain = fadeCurve( rmgUnit( ( m_riverDist[cellIndex( x, y )] - RMG_APOC_RIVER_HALF - RMG_RIVER_BANK ) / RMG_APOC_FLOODPLAIN ) );
+			const Real land = (Real)RMG_APOC_GROUND + RMG_APOC_LAND
+				+ ( RMG_APOC_HILLS * ( 0.85f * swell + 0.15f * ridges ) + RMG_APOC_SCARP * step ) * valley * floodplain;
 			const Real past = fadeCurve( rmgUnit( ( d - thick ) / RMG_APOC_HILL_REACH ) );
-			height += RMG_APOC_HILLS * hill * past;
-			height -= RMG_APOC_RIVERBED * riverbedAt( x, y ) * past;
-			heights[cellIndex( x, y )] = height;
+			heights[cellIndex( x, y )] = lerpReal( height, land, past );
 		}
 	}
 
@@ -14085,6 +14364,13 @@ void RMGLayout::buildApocalypse( void )
 	}
 	for( Int i = 0; i < cells; i++ )
 		m_heights[i] = (UnsignedByte)(Int)( std::max( 0.0f, std::min( 255.0f, heights[i] ) ) + 0.5f );
+
+	growApocalypsePonds( rimDistance );
+	m_standingWater = m_inLake;
+	paintRiverStretches( m_trailFords );
+	extractLakePolygons();
+	buildLakeMask();
+	carveLakeBasins();
 
 	Int waypointID = 1;
 	auto addWaypoint = [&]( const AsciiString& name, Real cellX, Real cellY )
@@ -14176,6 +14462,7 @@ void RMGLayout::buildApocalypse( void )
 		m_areas.push_back( clear );
 	}
 	addWaypoint( AsciiString( "Apocalypse_Centre" ), half, half );
+	std::vector<Int> spawnCells;
 	for( Int g = 0; g < gates; g++ )
 	{
 		// down the pass's bent line to RMG_APOC_SPAWN_PAST into the fog
@@ -14192,36 +14479,57 @@ void RMGLayout::buildApocalypse( void )
 		}
 		name.format( "Apocalypse_Spawn_%d", g + 1 );
 		addWaypoint( name, spawnX, spawnY );
+		spawnCells.push_back( roadCellAt( spawnX, spawnY ) );
 
-		const Real out = rimMost + thick + RMG_APOC_PILE_OUT;
-		const Real bearing = passBearing( g, out );
-		const Real ux = Cos( bearing ), uy = Sin( bearing );
+		// beside the trail at the first dry place RMG_APOC_PILE_OUT past the rim
 		const Real aside = ( g & 1 ) ? -( RMG_APOC_PILE_ASIDE + passHalf[g] ) : RMG_APOC_PILE_ASIDE + passHalf[g];
-		const Real pileX = half + out * ux - aside * uy, pileY = half + out * uy + aside * ux;
+		Real pileX = half, pileY = half;
+		for( Real out = seamRim; out < half; out += 1.0f )
+		{
+			const Real bearing = passBearing( g, out );
+			const Real ux = Cos( bearing ), uy = Sin( bearing );
+			pileX = half + out * ux - aside * uy;
+			pileY = half + out * uy + aside * ux;
+			if( pastWall( pileX - half, pileY - half ) > thick + RMG_APOC_PILE_OUT && standsDry( pileX, pileY, RMG_PILE_PAD + RMG_PILE_BLEND ) )
+				break;
+		}
 		flattenPad( pileX, pileY, RMG_PILE_PAD, RMG_PILE_BLEND );
 		reserveSite( pileX, pileY, RMG_PILE_PAD + 2.0f );
 		name.format( "SupplyPile %d", g + 1 );
 		addObject( "SupplyPileSmall", name.str(), pileX, pileY, 0.0f );
 	}
 
+	/* The towns the living left, then the roads that joined them, the bases and the heart and still run out over
+		the river and off the map. */
+	buildPassability();
+	placeTowns();
+	liftLandOutOfWater( 1.0e9f );
+	buildRoadNetwork();
+	buildPassability();
+	for( UnsignedInt b = 0; b < m_riverBridges.size(); b++ )
+	{
+		reserveSite( m_riverBridges[b].first.m_cellX, m_riverBridges[b].first.m_cellY, RMG_BRIDGE_RAMP );
+		reserveSite( m_riverBridges[b].second.m_cellX, m_riverBridges[b].second.m_cellY, RMG_BRIDGE_RAMP );
+	}
+
 	/* The ground by place, height and slope: the basin's own ground with a worn patch in the heart and
 		scree at the rim's foot, the escarpment and every steep slope in rock, rocky patches on the
-		steeper hillsides, the riverbed's dry sand, bare dirt on the high tops and down each pass's trail,
-		and the wilderness's grass broken by patches of the second class. */
+		steeper hillsides, sand along the water and under it, bare dirt on the high tops and down each pass's
+		trail, and the wilderness's grass broken by patches of the second class. */
 	m_terrain.assign( cells, (UnsignedByte)RMG_TERRAIN_GRASS );
-	m_passable.assign( cells, 0 );
 	for( Int y = 0; y + 1 < m_height; y++ )
 	{
 		for( Int x = 0; x + 1 < m_width; x++ )
 		{
 			const Int i = cellIndex( x, y );
 			const Real dx = (Real)( x - RMG_BORDER_CELLS ) + 0.5f - half, dy = (Real)( y - RMG_BORDER_CELLS ) + 0.5f - half;
-			const Real d = rimDistance[i];
-			Real across;
-			const Int gate = gateOf( dx, dy, &across );
+			const Real d = rimDistance[i], across = acrossAt[i];
+			const Int gate = gateAt[i];
 			const Real wander = fractalNoise( m_perm, (Real)x * 0.09f + 5.3f, (Real)y * 0.09f + 61.7f, 2 );
 			const Real span = cellSpanWorld( x, y );
-			const Real rise = heights[i] - (Real)RMG_APOC_GROUND;
+			const Real rise = (Real)m_heights[i] - (Real)RMG_APOC_GROUND;
+			Real shore;
+			insideLake( (Real)( x - RMG_BORDER_CELLS ), (Real)( y - RMG_BORDER_CELLS ), &shore );
 			UnsignedByte terrainClass = RMG_TERRAIN_GRASS;
 			if( d <= 0.0f )
 			{
@@ -14230,10 +14538,10 @@ void RMGLayout::buildApocalypse( void )
 				else if( rise > 3.0f + 2.0f * wander )
 					terrainClass = span > RMG_APOC_ROCKY_SPAN ? RMG_TERRAIN_ROCK : RMG_TERRAIN_DIRT;
 			}
+			else if( shore < RMG_APOC_SHORE_SAND * ( 1.0f + wander ) )
+				terrainClass = RMG_TERRAIN_SAND;
 			else if( gate >= 0 && across < 2.5f + 1.5f * wander )
 				terrainClass = RMG_TERRAIN_DIRT;
-			else if( riverbedAt( x, y ) > 0.25f + 0.2f * wander )
-				terrainClass = RMG_TERRAIN_SAND;
 			else if( span > RMG_APOC_ROCKY_SPAN + 2.0f * wander
 				|| ( span > 0.6f * RMG_APOC_ROCKY_SPAN && fractalNoise( m_perm, (Real)x * 0.05f + 23.3f, (Real)y * 0.05f + 9.7f, 2 ) > 0.45f ) )
 				terrainClass = RMG_TERRAIN_ROCK;
@@ -14241,11 +14549,9 @@ void RMGLayout::buildApocalypse( void )
 				terrainClass = RMG_TERRAIN_DIRT;
 			else if( fractalNoise( m_perm, (Real)x * 0.05f + 87.3f, (Real)y * 0.05f + 45.6f, 3 ) > 0.3f )
 				terrainClass = RMG_TERRAIN_SAND;
-			const Bool cliff = span > RMG_CLIFF_WORLD_SPAN;
-			if( cliff || inWall( d, gate, across ) )
+			if( span > RMG_CLIFF_WORLD_SPAN || inWall( d, gate, across ) )
 				terrainClass = RMG_TERRAIN_ROCK;
 			m_terrain[i] = terrainClass;
-			m_passable[i] = insidePlayable( x, y ) && !cliff ? 1 : 0;
 		}
 	}
 
@@ -14300,23 +14606,26 @@ void RMGLayout::buildApocalypse( void )
 		const Real outside = rimDistance[cellIndex( x, y )] - thick;
 		if( outside < 3.0f )
 			return PROP_NONE;
-		Real across;
-		const Int pass = gateOf( dx, dy, &across );
+		const Int pass = gateAt[cellIndex( x, y )];
+		const Real across = acrossAt[cellIndex( x, y )];
 		if( pass >= 0 && across < passHalf[pass] + 3.0f )
 			return PROP_NONE;
 		const Real roll = (Real)( hashCell( seed + 61005U, x, y ) % 1024U ) / 1024.0f;
 		/* Woods stand in clumps: thick under the rim's outer face in uneven bands, on the banks of the
-			dry riverbed, along each pass valley's sides and wherever a slow field gathers them, with a
+			river and the ponds, along each pass valley's sides and wherever a slow field gathers them, with a
 			stray tree or two between.  Stones lie in heaps under the rim and on the rocky ground. */
 		const Real clump = fractalNoise( m_perm, (Real)x * 0.05f + 7.1f, (Real)y * 0.05f + 3.9f, 3 );
 		const Real underRim = 1.0f - rmgUnit( ( outside - 3.0f ) / 22.0f );
 		const Real band = fractalNoise( m_perm, (Real)x * 0.09f + 61.3f, (Real)y * 0.09f + 14.9f, 2 );
-		const Real bed = riverbedAt( x, y );
-		const Bool bank = bed > 0.0f && bed < 0.25f;
+		Real shore;
+		insideLake( (Real)( x - RMG_BORDER_CELLS ), (Real)( y - RMG_BORDER_CELLS ), &shore );
+		if( shore < RMG_APOC_SHORE_SAND )
+			return PROP_NONE;
+		const Bool bank = shore < RMG_APOC_BANK_WOODS && band > -0.1f;
 		const Bool valleySide = pass >= 0 && across < passHalf[pass] * RMG_APOC_VALLEY * 1.3f && band > 0.0f;
 		const Bool wooded = clump > 0.25f || ( underRim > 0.0f && band > -0.15f ) || bank || valleySide;
 		const Real treeChance = ( wooded ? woods : strays ) * ( 1.0f + 2.0f * underRim + ( clump > 0.4f ? 1.0f : 0.0f ) );
-		if( bed < 0.25f && roll < treeChance )
+		if( roll < treeChance )
 			return PROP_TREE;
 		const Bool rocky = m_terrain[cellIndex( x, y )] == RMG_TERRAIN_ROCK;
 		return roll > 1.0f - stones * ( 1.0f + 4.0f * underRim + ( rocky ? 6.0f : 0.0f ) ) ? PROP_ROCK : PROP_NONE;
@@ -14349,7 +14658,14 @@ void RMGLayout::buildApocalypse( void )
 		}
 	}
 
+	drawRoadNetwork();
+	placeShoreWaves();
 	buildBlends();
+
+	// the dead cross no deck: from every spawn there is a way in over the ground
+	m_playable = everyoneReaches();
+	for( UnsignedInt s = 0; s < spawnCells.size(); s++ )
+		m_playable = m_playable && m_visited[spawnCells[s]];
 }
 
 //-----------------------------------------------------------------------------
@@ -16674,7 +16990,8 @@ void RMGLayout::placeRiverBridges( void )
 			const Real apart = sqrtf( dx * dx + dy * dy );
 			site.m_fordApart = apart < site.m_fordApart ? apart : site.m_fordApart;
 		}
-		if( site.m_fordApart < RMG_BRIDGE_FORD_LEAST )
+		if( site.m_fordApart < RMG_BRIDGE_FORD_LEAST
+			|| ( m_settings.m_style == RMG_STYLE_APOCALYPSE && site.m_fordApart > RMG_APOC_BRIDGE_FORD_MOST ) )
 			return FALSE;
 		const RMGPoint& back = m_riverLine[i - RMG_BRIDGE_STRAIGHT_STEPS];
 		const RMGPoint& ahead = m_riverLine[i + RMG_BRIDGE_STRAIGHT_STEPS];
@@ -16786,6 +17103,8 @@ void RMGLayout::placeRiverBridges( void )
 			sites.push_back( site );
 	}
 	std::vector<Int> chosen;
+	const Bool apocalypse = m_settings.m_style == RMG_STYLE_APOCALYPSE;
+	const Real bridgesApart = apocalypse ? RMG_APOC_BRIDGE_APART : RMG_BRIDGE_APART;
 	/* The narrowest site within slack cells along the river of the place asked for, fordApart from every ford,
 		apart from those chosen; -1 for none. */
 	auto narrowestNear = [&]( Real along, Real slack, Real fordApart ) -> Int
@@ -16802,14 +17121,14 @@ void RMGLayout::placeRiverBridges( void )
 				const RMGPoint& a = m_riverLine[sites[k].m_index];
 				const RMGPoint& b = m_riverLine[sites[chosen[c]].m_index];
 				apart = ( a.m_cellX - b.m_cellX ) * ( a.m_cellX - b.m_cellX ) + ( a.m_cellY - b.m_cellY ) * ( a.m_cellY - b.m_cellY )
-					>= RMG_BRIDGE_APART * RMG_BRIDGE_APART;
+					>= bridgesApart * bridgesApart;
 			}
 			if( apart )
 				best = k;
 		}
 		return best;
 	};
-	const UnsignedInt wanted = m_settings.m_playableCells < RMG_BRIDGE_THIRD_CELLS ? 2 : 3;
+	const UnsignedInt wanted = apocalypse || m_settings.m_playableCells < RMG_BRIDGE_THIRD_CELLS ? 2 : 3;
 	if( wanted % 2 == 1 )
 	{
 		const Int middle = narrowestNear( 0.0f, RMG_BRIDGE_MIDDLE_SLACK * playable, RMG_BRIDGE_FORD_APART );
@@ -16954,6 +17273,8 @@ void RMGLayout::build( const RandomMapSettings& settings, Bool skeleton )
 	m_riverDist.clear();
 	m_riverBridges.clear();
 	m_standingWater.clear();
+	m_trailFords.clear();
+	m_dryGround.clear();
 	m_wet.clear();
 	m_wetCells = 0;
 	m_wetPools = 0;

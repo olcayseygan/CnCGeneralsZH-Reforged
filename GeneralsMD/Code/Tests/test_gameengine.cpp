@@ -37384,6 +37384,30 @@ TEST(koth_map_every_start_walks_to_the_others_and_up_to_the_crown)
 	}
 }
 
+// the dead walk in from every spawn over the ground alone, and the river still has bridges with a road at both ends
+TEST(apocalypse_map_lets_the_dead_in_from_every_spawn_and_bridges_its_river)
+{
+	CHECK( bootOnce() );
+	for( Int players = 1; players <= 4; players++ )
+	{
+		for( Int seed = 1; seed <= 2; seed++ )
+		{
+			RandomMapSettings settings;
+			settings.m_style = RandomMapGenerator::styleNamed( "apocalypse" );
+			CHECK( settings.m_style != 0 );
+			settings.m_seed = seed * 7 + players;
+			settings.m_numPlayers = players;
+			RandomMapGenerator::clampSettings( settings );
+			RandomMapFeatures features;
+			RandomMapGenerator::naturalFeatures( settings, features );
+			CHECK( features.m_playable );
+			CHECK( features.m_riverBridges >= 1 );
+			CHECK( features.m_riverBridges <= 2 );
+			CHECK_EQ( features.m_bridgeFaults, 0 );
+		}
+	}
+}
+
 /// a sysfs cpu directory with one cpu_capacity a core, under the working directory
 static void writeCpuCapacities( const char *root, const Int *capacities, Int cores )
 {

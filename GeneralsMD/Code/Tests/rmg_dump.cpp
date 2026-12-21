@@ -1,0 +1,95 @@
+/*
+**	Command & Conquer Generals Zero Hour(tm)
+**	Copyright 2025 Electronic Arts Inc.
+**
+**	This program is free software: you can redistribute it and/or modify
+**	it under the terms of the GNU General Public License as published by
+**	the Free Software Foundation, either version 3 of the License, or
+**	(at your option) any later version.
+**
+**	This program is distributed in the hope that it will be useful,
+**	but WITHOUT ANY WARRANTY; without even the implied warranty of
+**	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+**	GNU General Public License for more details.
+**
+**	You should have received a copy of the GNU General Public License
+**	along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+// rmg_dump.cpp
+// Writes generated maps to disk for Tools/RandomMapLab/rmg_sheet.py, which draws and measures them.
+//
+//   rmg_dump <folder> <players> <tiny|small|normal|large|huge>[:style] <seed> [seed ...]
+//
+// A tool, not a test: it checks nothing and ctest does not run it. Each map lands in
+// <folder>/<seed>_<players>p_<size>.map, the bytes the game itself would load.
+
+#include "PreRTS.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <string>
+#include <vector>
+
+#include "Common/GameMemory.h"
+#include "Common/NameKeyGenerator.h"
+#include "Common/RandomMapGenerator.h"
+
+static const char *const theSizeNames[RANDOM_MAP_SIZE_COUNT] = { "tiny", "small", "normal", "large", "huge" };
+static const int FIRST_SEED_ARGUMENT = 4;
+
+static int sizeNamed( const std::string& name )
+{
+	for( int size = 0; size < RANDOM_MAP_SIZE_COUNT; size++ )
+		if( name == theSizeNames[size] )
+			return size;
+	return -1;
+}
+
+static bool writeMap( const std::string& path, const std::vector<char>& bytes )
+{
+	FILE *file = fopen( path.c_str(), "wb" );
+	if( file == NULL )
+		return false;
+	const size_t written = fwrite( &bytes[0], 1, bytes.size(), file );
+	return fclose( file ) == 0 && written == bytes.size();
+}
+
+int main( int argc, char **argv )
+{
+	const std::string kind = argc > FIRST_SEED_ARGUMENT ? argv[3] : "";
+	const size_t colon = kind.find( ':' );
+	const std::string style = colon == std::string::npos ? "" : kind.substr( colon + 1 );
+	const int size = sizeNamed( kind.substr( 0, colon ) );
+	if( size < 0 )
+	{
+		fprintf( stderr, "usage: rmg_dump <folder> <players> <tiny|small|normal|large|huge>[:style] <seed> [seed ...]\n" );
+		return 2;
+	}
+
+	initMemoryManager();
+	TheNameKeyGenerator = NEW NameKeyGenerator;
+	TheNameKeyGenerator->init();
+
+	for( int argument = FIRST_SEED_ARGUMENT; argument < argc; argument++ )
+	{
+		RandomMapSettings settings;
+		settings.m_seed = atoi( argv[argument] );
+		settings.m_numPlayers = atoi( argv[2] );
+		settings.m_style = RandomMapGenerator::styleNamed( style.c_str() );
+		settings.m_playableCells = RandomMapGenerator::cellsFor( (RandomMapSize)size, settings.m_numPlayers );
+
+		std::vector<char> bytes;
+		RandomMapGenerator::generate( settings, bytes );
+
+		const std::string path = std::string( argv[1] ) + "/" + argv[argument] + "_" + argv[2] + "p_"
+			+ kind.substr( 0, colon ) + style + ".map";
+		if( !writeMap( path, bytes ) )
+		{
+			fprintf( stderr, "rmg_dump: could not write %s\n", path.c_str() );
+			return 1;
+		}
+	}
+	return 0;
+}

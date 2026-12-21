@@ -2938,6 +2938,16 @@ if(ZH_PLATFORM_POSIX)
   add_executable(lan_broadcast_probe ${TESTS}/lan_broadcast_probe.cpp ${TESTS}/test_gameengine_stubs.cpp)
   target_link_libraries(lan_broadcast_probe PRIVATE gameengine posixdevice w3ddevice)
 endif()
+# A tool, not a test: writes generated maps to disk for Tools/RandomMapLab/rmg_sheet.py. Built by name only.
+add_executable(rmg_dump EXCLUDE_FROM_ALL ${TESTS}/rmg_dump.cpp ${TESTS}/test_gameengine_stubs.cpp)
+target_link_libraries(rmg_dump PRIVATE gameengine)
+if(ZH_PLATFORM_POSIX)
+  target_link_libraries(rmg_dump PRIVATE posixdevice w3ddevice)
+else()
+  target_sources(rmg_dump PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Source/W3DDevice/GameClient/HazardCloudUnsupported.cpp)
+endif()
+set_target_properties(rmg_dump PROPERTIES CXX_STANDARD 17)
 add_lib_test(test_terrain_golden gameengine)
 target_compile_definitions(test_terrain_golden PRIVATE
   TERRAIN_GOLDEN_FILE="${CMAKE_CURRENT_SOURCE_DIR}/Tests/terrain_golden.txt")

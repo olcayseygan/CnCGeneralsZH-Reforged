@@ -1,0 +1,23 @@
+# Four MiGs spawned round a Chinese airfield on Golden Oasis's hillside field (jethill's spot), each
+# left idle so it flies home. MiG 508 is the one that used to circle short of the runway for the rest
+# of the match.
+#
+#   generals.exe -headless -quickstart -noshellmap -observer -multiInstance -noFPSLimit
+#     -map "Maps\Golden Oasis\Golden Oasis.map" -autoskirmish 2 -takeover
+#     -side 0 FactionAmerica -side 1 FactionChina -seed 7 -gamespeed 200 -maxframes 2400
+#     -scenario jetholdloop -logPrefix jetholdloop_
+#
+# Measured 2026-12-21. Before: MiG 508 never handed the landing its final; its "JET RETURN ... at"
+# lines run from frame 300 to 2370, the end of the run, 90 frames a lap. The return's hold first slid
+# 120 in and out with its height over the hill every half turn; held still, it sat on the circle the jet
+# turns at full yaw. After: the hold only moves out, and that MiG "gives the line-up to the landing" at
+# frame 392 after two full circles near it and goes "on final" at 394. All four go on final.
+# At -gamespeed 150 the same file stuck MiG 508 too before the fix; after it, the held hold alone is
+# enough: it "hands off" at 587 and goes on final at 632.
+
+30    spawn      0  ChinaAirfield                1   3500 1200
+40    spawn      0  ChinaJetMIG                  1   3183 319
+160   spawn      0  ChinaJetMIG                  1   4449 1699
+280   spawn      0  ChinaJetMIG                  1   3103 1304
+400   spawn      0  ChinaJetMIG                  1   3795 739
+3500  tally      0  ChinaJetMIG

@@ -135,6 +135,12 @@ public:
 	void friend_setTurnRoundSide(Int side) { setFlag(TURN_ROUND_PICKED, side != 0); setFlag(TURN_ROUND_LEFT, side > 0); }
 	Bool friend_isTurningFromReverse() const { return getFlag(TURNING_FROM_REVERSE); }
 	void friend_setTurningFromReverse(Bool v) { setFlag(TURNING_FROM_REVERSE, v); }
+	Real friend_getReturnFarthestHold() const { return m_returnFarthestHold; }
+	void friend_setReturnFarthestHold(Real hold) { m_returnFarthestHold = hold; }
+	Real friend_getReturnTurnNearHold() const { return m_returnTurnNearHold; }
+	void friend_setReturnTurnNearHold(Real turn) { m_returnTurnNearHold = turn; }
+	Real friend_getReturnLastHeading() const { return m_returnLastHeading; }
+	void friend_setReturnLastHeading(Real heading) { m_returnLastHeading = heading; }
 	const Coord3D& friend_getLandingPosForHelipadStuff() const { return m_landingPosForHelipadStuff; }
 	void friend_enableAfterburners(Bool v);
 	void friend_setAllowAirLoco(Bool a);
@@ -195,6 +201,9 @@ private:
 	Int											m_flags;
 	Coord3D									m_landingPosForHelipadStuff;
 	Bool										m_enginesOn;					///<
+	Real										m_returnFarthestHold;	///< the farthest hold this return has planned, along the runway (negative)
+	Real										m_returnTurnNearHold;	///< signed heading change this return has flown near that hold, radians
+	Real										m_returnLastHeading;	///< the heading the return saw last frame
 
 	void getProducerLocation();
 	void buildLockonDrawableIfNecessary();

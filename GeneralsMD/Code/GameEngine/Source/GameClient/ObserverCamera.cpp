@@ -96,6 +96,10 @@ static const UnsignedInt EVENT_LAUNCH_FRAMES = 4 * LOGICFRAMES_PER_SECOND;
 static const UnsignedInt EVENT_AFTERMATH_FRAMES = 5 * LOGICFRAMES_PER_SECOND;
 /// and never longer than this after it began, however much goes on hitting round the target
 static const UnsignedInt EVENT_MOST_FRAMES = 30 * LOGICFRAMES_PER_SECOND;
+/// nor longer than this after it first hit: the beam's sweep or the blast and a few seconds of what it
+/// left.  Held to thirty seconds from the launch, 32 particle cannons in an eight-player film held the
+/// camera 24.6 s each, the fires they left burning keeping it there, 13 of the film's 26 minutes
+static const UnsignedInt EVENT_LANDED_MOST_FRAMES = 12 * LOGICFRAMES_PER_SECOND;
 /// a hit on a thing that cost this much counts twice what a free one does
 static const Real DIRECTOR_COST_PER_WEIGHT = 500.0f;
 /// a kill counts this many times a hit, and anything on a superweapon this many times again
@@ -103,10 +107,14 @@ static const Real DIRECTOR_KILL_FACTOR = 2.0f;
 static const Real DIRECTOR_SUPERWEAPON_FACTOR = 3.0f;
 /// and a hit on infantry this share of it: a few riflemen trading shots took the camera from tanks
 static const Real DIRECTOR_INFANTRY_FACTOR = 0.25f;
-/// with no fight on, how long the director looks at one army, base or building site
-static const UnsignedInt DIRECTOR_SIGHT_FRAMES = 9 * LOGICFRAMES_PER_SECOND;
-/// how many of the last sights the director will not go back to while there is another
-static const size_t DIRECTOR_SEEN_COUNT = 3;
+/// with no fight on, how long the director looks at one army, base or building site.  At nine
+/// seconds an eight-player film opened on two minutes of still bases, thirteen of them
+static const UnsignedInt DIRECTOR_SIGHT_FRAMES = 6 * LOGICFRAMES_PER_SECOND;
+/// how many of the last sights the director will not go back to while there is another, and how near
+/// one of them another sight is still the same picture.  At three and a fight's own radius, the four
+/// GLA bases in one corner of Iron Dragon, their sights 300 paces apart, took 64 of 168 sights
+static const size_t DIRECTOR_SEEN_COUNT = 5;
+static const Real DIRECTOR_SIGHT_APART = 2.0f * DIRECTOR_GATHER_RADIUS;
 /// further apart than this the camera cuts rather than glides: a glide across most of a map is too
 /// long to sit through and shows nothing
 static const Real CUT_DISTANCE = 1600.0f;
@@ -311,7 +319,7 @@ Bool ObserverCamera_nextSight( const std::vector< DirectorHeat > &sights, const 
 	{
 		Bool wasSeen = FALSE;
 		for( size_t look = 0; look < seen.size() && !wasSeen; look++ )
-			wasSeen = sameFight( sights[ index ].position, seen[ look ] );
+			wasSeen = within( sights[ index ].position, seen[ look ], DIRECTOR_SIGHT_APART );
 		if( !wasSeen )
 			fresh.push_back( sights[ index ] );
 	}
@@ -401,7 +409,8 @@ Bool ObserverCamera_stayOnEvent( const DirectorEvent *current, const DirectorEve
 //-------------------------------------------------------------------------------------------------
 UnsignedInt ObserverCamera_eventKeptTo( const DirectorEvent &event, UnsignedInt frame, UnsignedInt more )
 {
-	return min( max( event.until, frame + more ), event.since + EVENT_MOST_FRAMES );
+	const UnsignedInt most = event.landedAt != 0 ? event.landedAt + EVENT_LANDED_MOST_FRAMES : event.since + EVENT_MOST_FRAMES;
+	return min( max( event.until, frame + more ), most );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1613,9 +1622,10 @@ void ObserverCamera::noteSuperweaponHit( const Player *owner, const Coord3D *at,
 
 		if( follow )
 			event.target = where;
-		event.until = ObserverCamera_eventKeptTo( event, frame, EVENT_AFTERMATH_FRAMES );
+		// its first hit ends the wait for it to arrive: from here it lasts while it goes on hitting
 		if( event.landedAt == 0 )
 			event.landedAt = frame;
+		event.until = ObserverCamera_eventKeptTo( event, frame, EVENT_AFTERMATH_FRAMES );
 		return;
 	}
 
@@ -2625,19 +2635,24 @@ Bool ObserverCamera::takenByHand( const ViewLocation &current ) const
 }
 
 //-------------------------------------------------------------------------------------------------
-/** The players a recent hit was between, when one dealt it to another he is at war with; none for a
-	* tree a dozer cleared, or a building's own wear, which is no fight. */
+/** The players a recent hit was between, when one dealt it to another he is at war with, or the player
+	* alone when no enemy dealt it and it hurt something he paid for: a downed Chinook's passengers die
+	* with nobody's name on the shot, a blast takes his own buildings with it.  None for a tree a dozer
+	* cleared, a building's own wear, a map's picket fence or a captured reinforcement pad's parachute,
+	* gone as it lands.  Every hit took the director once, and that parachute, every 80 seconds, cut away
+	* from Iron Dragon's quiet bases 22 times in 20 minutes. */
 //-------------------------------------------------------------------------------------------------
 static PlayerMaskType fightSides( const Object *obj, const BodyModuleInterface *body )
 {
 	const PlayerMaskType sourceMask = body->getLastDamageInfo()->in.m_sourcePlayerMask;
 	const Player *victim = obj->getControllingPlayer();
-	if( sourceMask == 0 || victim == NULL || ( sourceMask & victim->getPlayerMask() ) != 0 )
+	if( victim == NULL || ( sourceMask & victim->getPlayerMask() ) != 0 )
 		return 0;
-	const Player *source = ThePlayerList->getPlayerFromMask( sourceMask );
-	if( source == NULL || victim->getRelationship( source->getDefaultTeam() ) != ENEMIES )
-		return 0;
-	return sourceMask | victim->getPlayerMask();
+	const Player *source = sourceMask == 0 ? NULL : ThePlayerList->getPlayerFromMask( sourceMask );
+	if( source != NULL && victim->getRelationship( source->getDefaultTeam() ) == ENEMIES )
+		return sourceMask | victim->getPlayerMask();
+	const Bool paidFor = obj->getTemplate()->friend_getBuildCost() > 0 && victim->isPlayableSide();
+	return paidFor ? victim->getPlayerMask() : 0;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -2796,7 +2811,6 @@ Bool ObserverCamera::directorPlace( const Player *narrowTo, Coord2D *place )
 	}
 	m_placeScanned = frame;
 
-	std::vector< DirectorHeat > hits;
 	std::vector< DirectorHeat > fights;
 	std::vector< PlayerMaskType > sides;
 	std::vector< DirectorHeat > sights;
@@ -2828,13 +2842,11 @@ Bool ObserverCamera::directorPlace( const Player *narrowTo, Coord2D *place )
 		if( !mine && ( body->getLastDamageInfo()->in.m_sourcePlayerMask & narrowTo->getPlayerMask() ) == 0 )
 			continue;
 
-		heat.weight = ObserverCamera_hitWeight( cost, obj->isEffectivelyDead(), superweapon, obj->isKindOf( KINDOF_INFANTRY ) );
-		hits.push_back( heat );
-
-		// -directorrecord's second fight counts only fights, and the window's chip names who is in them
+		// only a fight counts (fightSides), as the scouting pass and the corner window count it
 		const PlayerMaskType between = fightSides( obj, body );
 		if( between == 0 )
 			continue;
+		heat.weight = ObserverCamera_hitWeight( cost, obj->isEffectivelyDead(), superweapon, obj->isKindOf( KINDOF_INFANTRY ) );
 		fights.push_back( heat );
 		sides.push_back( between );
 	}
@@ -2843,7 +2855,7 @@ Bool ObserverCamera::directorPlace( const Player *narrowTo, Coord2D *place )
 
 	Coord2D hottest;
 	Real hottestHeat = 0.0f;
-	ObserverCamera_hottestPlace( hits, &hottest, &hottestHeat );
+	ObserverCamera_hottestPlace( fights, &hottest, &hottestHeat );
 	// a fight the scouting pass saw come to nothing is not worth the trip
 	const Bool timeline = narrowTo == NULL && !m_timeline.empty();
 	if( timeline && hottestHeat > 0.0f && ObserverCamera_fizzles( m_timeline, hottest, frame ) )
@@ -2868,7 +2880,7 @@ Bool ObserverCamera::directorPlace( const Player *narrowTo, Coord2D *place )
 		if( event.owner != narrowTo && narrowTo != NULL && ObserverCamera_heatAround( sights, event.target, &middle ) <= 0.0f )
 			continue;
 		// hits at the target keep it going: the missiles arriving, the bombs, the fires after
-		if( event.landed && frame >= event.since + EVENT_LAUNCH_FRAMES && ObserverCamera_heatAround( hits, event.target, &middle ) > 0.0f )
+		if( event.landed && frame >= event.since + EVENT_LAUNCH_FRAMES && ObserverCamera_heatAround( fights, event.target, &middle ) > 0.0f )
 			event.until = ObserverCamera_eventKeptTo( event, frame, EVENT_AFTERMATH_FRAMES );
 		// one landing late, a strike flown in from the map's edge, is shown from when it lands
 		if( !event.landed && ObserverCamera_landsNow( event, frame, !m_timeline.empty(), ObserverCamera_heatAround( fights, event.target, &middle ) > 0.0f ) )
@@ -2947,7 +2959,7 @@ Bool ObserverCamera::directorPlace( const Player *narrowTo, Coord2D *place )
 	{
 		const DirectorMoment &moment = m_timeline[ upcoming ];
 		Coord2D middle;
-		const Real heatHere = m_placeValid && m_placeKind == PLACE_FIGHT ? ObserverCamera_heatAround( hits, m_place, &middle ) : 0.0f;
+		const Real heatHere = m_placeValid && m_placeKind == PLACE_FIGHT ? ObserverCamera_heatAround( fights, m_place, &middle ) : 0.0f;
 		if( moment.power || heatHere <= 0.0f || ( held >= DIRECTOR_SETTLE_FRAMES && moment.peak > heatHere * DIRECTOR_SWITCH_MARGIN ) )
 		{
 			// a power is waited for where it lands, not where it is fired from
@@ -2968,7 +2980,7 @@ Bool ObserverCamera::directorPlace( const Player *narrowTo, Coord2D *place )
 
 	if( m_placeValid && m_placeKind == PLACE_FIGHT )
 	{
-		const Real heatHere = ObserverCamera_heatAround( hits, m_place, &followed );
+		const Real heatHere = ObserverCamera_heatAround( fights, m_place, &followed );
 		// the director keeps its own fight while it goes on rather than take the window's; once it is
 		// over the director moves there and the window lets it go
 		const Bool heldByWindow = m_split && within( hottest, m_secondPlace, m_splitApart );
@@ -2979,7 +2991,7 @@ Bool ObserverCamera::directorPlace( const Player *narrowTo, Coord2D *place )
 			const Real dy = followed.y - m_place.y;
 			if( dx * dx + dy * dy > DIRECTOR_FOLLOW_SLACK * DIRECTOR_FOLLOW_SLACK )
 				m_place = followed;
-			m_placeHeight = ObserverCamera_fightHeight( ObserverCamera_spreadAround( hits, followed ) );
+			m_placeHeight = ObserverCamera_fightHeight( ObserverCamera_spreadAround( fights, followed ) );
 			*place = m_place;
 			return TRUE;
 		}
@@ -2998,7 +3010,7 @@ Bool ObserverCamera::directorPlace( const Player *narrowTo, Coord2D *place )
 		m_place = hottest;
 		m_placeKind = PLACE_FIGHT;
 		m_placePeak = hottestHeat;
-		m_placeHeight = ObserverCamera_fightHeight( ObserverCamera_spreadAround( hits, hottest ) );
+		m_placeHeight = ObserverCamera_fightHeight( ObserverCamera_spreadAround( fights, hottest ) );
 	}
 	else
 	{

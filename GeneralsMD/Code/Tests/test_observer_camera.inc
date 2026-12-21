@@ -116,12 +116,29 @@ TEST(a_special_power_holds_the_camera_thirty_seconds_at_the_most)
 	DirectorEvent cannon;
 	cannon.since = 1000;
 	cannon.until = 1000 + 20 * LOGICFRAMES_PER_SECOND;
+	cannon.landedAt = 0;
 	// a hit at the target keeps it five seconds past the hit
 	CHECK_EQ( ObserverCamera_eventKeptTo( cannon, 1000 + 18 * LOGICFRAMES_PER_SECOND, 5 * LOGICFRAMES_PER_SECOND ),
 		1000u + 23 * LOGICFRAMES_PER_SECOND );
 	// and never past 30 seconds from the launch: the fight round S1-A1's middle kept one for eight minutes
 	CHECK_EQ( ObserverCamera_eventKeptTo( cannon, 1000 + 400 * LOGICFRAMES_PER_SECOND, 5 * LOGICFRAMES_PER_SECOND ),
 		1000u + 30 * LOGICFRAMES_PER_SECOND );
+}
+
+TEST(a_special_power_lets_the_camera_go_twelve_seconds_after_its_first_hit)
+{
+	// a cannon fired at 1000 whose beam first hits two seconds later
+	DirectorEvent cannon;
+	cannon.since = 1000;
+	cannon.until = 1000 + 20 * LOGICFRAMES_PER_SECOND;
+	cannon.landedAt = 1000 + 2 * LOGICFRAMES_PER_SECOND;
+	// the beam still sweeping keeps it five seconds past each hit
+	CHECK_EQ( ObserverCamera_eventKeptTo( cannon, 1000 + 3 * LOGICFRAMES_PER_SECOND, 5 * LOGICFRAMES_PER_SECOND ),
+		1000u + 14 * LOGICFRAMES_PER_SECOND );
+	// and once it has hit, the twenty seconds it was given to arrive are over: the fires it left burning
+	// held 32 cannons on the camera 24.6 s each
+	CHECK_EQ( ObserverCamera_eventKeptTo( cannon, 1000 + 18 * LOGICFRAMES_PER_SECOND, 5 * LOGICFRAMES_PER_SECOND ),
+		1000u + 14 * LOGICFRAMES_PER_SECOND );
 }
 
 TEST(the_director_with_no_fight_goes_round_the_sights_and_never_parks)
@@ -155,6 +172,29 @@ TEST(the_director_with_no_fight_goes_round_the_sights_and_never_parks)
 	seen.erase( seen.begin() );
 	CHECK( ObserverCamera_nextSight( sights, seen, &place ) );
 	CHECK_NEAR( place.x, 1000.0f, 0.001f );
+}
+
+TEST(a_sight_beside_one_just_seen_is_the_same_picture)
+{
+	// two bases 300 paces apart in one corner, and a smaller one across the map
+	std::vector< DirectorHeat > sights;
+	DirectorHeat corner = directorHit( 4600.0f, 2170.0f );
+	corner.weight = ObserverCamera_sightWeight( 8000, TRUE, FALSE, FALSE );
+	DirectorHeat beside = directorHit( 4300.0f, 1970.0f );
+	beside.weight = ObserverCamera_sightWeight( 8000, TRUE, FALSE, FALSE );
+	DirectorHeat across = directorHit( 900.0f, 900.0f );
+	across.weight = ObserverCamera_sightWeight( 3000, TRUE, FALSE, FALSE );
+	sights.push_back( corner );
+	sights.push_back( beside );
+	sights.push_back( across );
+
+	// the corner seen, the base beside it is no new picture: the tour crosses the map, where it took the
+	// corner's other base next and spent 64 of 168 sights in that one corner
+	std::vector< Coord2D > seen;
+	seen.push_back( corner.position );
+	Coord2D place;
+	CHECK( ObserverCamera_nextSight( sights, seen, &place ) );
+	CHECK_NEAR( place.x, 900.0f, 0.001f );
 }
 
 static DirectorEvent directorEvent( UnsignedInt id, Real weight, Bool superweapon )

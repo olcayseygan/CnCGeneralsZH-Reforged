@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Type a number, the GLA Worker says it out loud
+
+Chat taunts, the way Age of Empires players know them. Type a number from 1 to 50 alone in the match chat and everyone who sees the line hears the GLA Worker say it. 1 is yes, 2 is no, 3 begs for money, 11 laughs, 14 tells the host to start already, 30 claims your base for himself, and 34 asks for an air force before remembering the GLA has none. Each line was written for this game and voiced in one voice, the same nervous labourer who calls the game modes. The numbers that ask for something mean it too: 3, 31 and 39 send your computer allies the same money, attack and help requests as typing the words. A muted player's taunts stay as quiet as his chat.
+
 ## See what every factory is making without clicking it
 
 Every building of yours that is making something now wears a framed picture of it overhead, with a bar under it that fills as it builds and "x8" in the picture's corner when eight of it are queued in a row. A glance over the base says which War Factory is turning out tanks, which Barracks went quiet and how long the Airfield's next jet has left, without selecting each one. Watching a match, you see it over every player's buildings. Enemies never see yours. It is on in the Reforged game and off with Classic Graphics or the Classic layout, and Options > Interface has it as Factory Badge: Reforged, Always or Off. Where it shows, it takes the place of the thin white bar and the row of squares that used to stand over the health bar.

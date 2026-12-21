@@ -355,6 +355,8 @@ enum InGameChatType
 };
 extern void ToggleInGameChat( Bool immediate = TRUE );
 extern Bool InGameChat_isGGMessage( const UnicodeString &msg );
+enum { CHAT_TAUNT_COUNT = 50 };	///< ChatTaunt01..50 in AnnouncerReforged.ini
+extern Int InGameChat_tauntNumber( const UnicodeString &msg );
 extern void HideInGameChat( Bool immediate = TRUE );
 extern void ShowInGameChat( Bool immediate = TRUE );
 void ResetInGameChat( void );

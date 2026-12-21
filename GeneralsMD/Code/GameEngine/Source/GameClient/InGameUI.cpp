@@ -4638,6 +4638,15 @@ void InGameUI::chatMessage( Player *player, const UnicodeString &text )
 	const Color color = player->getPlayerColor();
 	addClassicMessage( said, &color );
 	InGameChat_remember( said, color );	// the touch Communicator's history
+
+	const Int taunt = InGameChat_tauntNumber( text );
+	if( taunt > 0 )
+	{
+		AsciiString eventName;
+		eventName.format( "ChatTaunt%02d", taunt );
+		AudioEventRTS tauntEvent( eventName );
+		TheAudio->addAudioEvent( &tauntEvent );
+	}
 }
 
 //-------------------------------------------------------------------------------------------------

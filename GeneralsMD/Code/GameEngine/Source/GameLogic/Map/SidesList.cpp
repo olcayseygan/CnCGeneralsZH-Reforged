@@ -476,6 +476,61 @@ static Bool ParseModTeamsDataChunk(DataChunkInput &file, DataChunkInfo *info, vo
 	return true;
 }
 
+/** A script that fills object lists, and besides them sets no more than the player's own counters,
+	* timers and flags: The End of Days' "Define Object Lists" also starts the "Object Lists Defined"
+	* timer its armies' scripts wait on. */
+static Bool definesObjectLists(Script *script)
+{
+	ScriptAction *const actions[] = { script->getAction(), script->getFalseAction() };
+	Bool fillsList = FALSE;
+	for (Int list = 0; list < 2; ++list)
+	{
+		for (ScriptAction *action = actions[list]; action; action = action->getNext())
+		{
+			switch (action->getActionType())
+			{
+				case ScriptAction::OBJECTLIST_ADDOBJECTTYPE:
+				case ScriptAction::OBJECTLIST_REMOVEOBJECTTYPE:
+					fillsList = TRUE;
+					break;
+				case ScriptAction::SET_FLAG:
+				case ScriptAction::SET_COUNTER:
+				case ScriptAction::SET_TIMER:
+				case ScriptAction::SET_MILLISECOND_TIMER:
+					break;
+				default:
+					return FALSE;
+			}
+		}
+	}
+	return fillsList;
+}
+
+/** The object lists a mod's file fills from a player the mod keeps no side for go to every kept
+	* player, ahead of its own scripts.  The End of Days fills "Utility", "Supply Centers" and "Power"
+	* under PlyrCivilian; without them its USA counted no dozer and never built a supply center or a
+	* war factory.  A list is global and takes each type once, so every kept player may carry it. */
+static Int copyObjectListScripts(Script *first, ScriptList *to)
+{
+	Int copied = 0;
+	for (Script *script = first; script; script = script->getNext())
+	{
+		if (definesObjectLists(script)) {
+			to->addScript(script->duplicate(), 0);
+			++copied;
+		}
+	}
+	return copied;
+}
+
+static Int copyObjectListScripts(ScriptList *from, ScriptList *to)
+{
+	Int copied = copyObjectListScripts(from->getScript(), to);
+	for (ScriptGroup *group = from->getScriptGroup(); group; group = group->getNext())
+		copied += copyObjectListScripts(group->getScript(), to);
+	return copied;
+}
+
 /** What a mod's skirmish scripts call its own: its kept players and their default teams under
 	* "M<n>~", and what they build, upgrade, research, fire or press read as the mod's where it defines
 	* one.  Script, flag and counter names stay, Player::initFromDict qualifies those per player. */
@@ -664,6 +719,7 @@ void SidesList::loadModSkirmishScripts(void)
 		names.mod = mod;
 		names.prefix.format("M%d~", mod + 1);
 		const size_t firstSide = m_modSkirmishSides.size();
+		std::vector<ScriptList *> dropped;
 		for (Int i = 0; i < count; ++i)
 		{
 			// a file written without the players' dicts names its factions only through the map's player of that name
@@ -676,7 +732,7 @@ void SidesList::loadModSkirmishScripts(void)
 			if (!parsed || scripts[i] == NULL || pt == NULL || pt->getModIndex() != mod || !pt->isPlayableSide())
 			{
 				if (scripts[i])
-					scripts[i]->deleteInstance();
+					dropped.push_back(scripts[i]);
 				continue;
 			}
 			names.players.push_back(static_readPlayerNames[i]);
@@ -687,6 +743,15 @@ void SidesList::loadModSkirmishScripts(void)
 			m_modSkirmishSides.back().init(&sideDict);
 			m_modSkirmishSides.back().setScriptList(scripts[i]);
 		}
+		Int listScripts = 0;
+		for (size_t d = 0; d < dropped.size(); ++d)
+		{
+			for (size_t s = firstSide; s < m_modSkirmishSides.size(); ++s)
+				listScripts += copyObjectListScripts(dropped[d], m_modSkirmishSides[s].getScriptList());
+			dropped[d]->deleteInstance();
+		}
+		if (listScripts > 0)
+			DEBUG_LOG(("MODNS M%d~ SkirmishScripts.scb: %d object list scripts copied from players it keeps no side for\n", mod + 1, listScripts));
 		for (size_t s = firstSide; s < m_modSkirmishSides.size(); ++s)
 			names.scripts(m_modSkirmishSides[s].getScriptList());
 

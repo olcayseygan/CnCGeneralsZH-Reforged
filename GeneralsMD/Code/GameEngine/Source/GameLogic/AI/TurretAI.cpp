@@ -1228,7 +1228,7 @@ StateReturnType TurretAIAimTurretState::update()
 			Real barrelPitch = ATan2( barrel.Z, sqrtf( sqr( barrel.X ) + sqr( barrel.Y ) ) );
 			Coord3D landing = enemyPosition;
 			landing.z += bodyMiddleHeight;
-			desiredPitch = turret->getTurretPitch() + shot->getBallisticLaunchPitch( launchPos, landing ) - barrelPitch;
+			desiredPitch = turret->getTurretPitch() + shot->getBallisticLaunchPitch( launchPos, landing, obj->getID() ) - barrelPitch;
 			if( desiredPitch < turret->getMinPitch() )
 			{
 				desiredPitch = turret->getMinPitch();

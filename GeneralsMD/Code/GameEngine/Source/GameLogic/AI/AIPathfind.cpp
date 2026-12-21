@@ -13229,7 +13229,9 @@ Bool Pathfinder::isAttackViewBlockedByObstacle(const Object* attacker, const Coo
 	* (a defence on the placement cursor) and a ground target with no Object: the same cells, the same
 	* callback.  standingIn is a building the shooter would stand in, whose cells are no more in its way
 	* than a standing defence's own are (the reach proof puts the cursor's twin on a built defence).
-	* Only the client's reach overlay asks; nothing in the simulation does. */
+	* The client's reach overlay asks it, and so does an artillery shell choosing its low or high arc
+	* (WeaponTemplate::getBallisticPeakHeight), with the gun as standingIn. It reads and writes nothing
+	* but the pathfinder's cells, so the logic may call it. */
 Bool Pathfinder::isGroundViewBlockedByObstacle(const Coord3D& attackerPos, const Coord3D& victimPos, ObjectID standingIn)
 {
 	ViewAttackBlockedStruct info;

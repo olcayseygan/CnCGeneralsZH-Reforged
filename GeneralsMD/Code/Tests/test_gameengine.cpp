@@ -9344,8 +9344,8 @@ TEST(terrainlogic_finds_a_trigger_area_by_name_and_notices_edits)
 }
 
 /* A ballistic shell leaves the muzzle at WeaponSpeed at every range and the range picks the angle:
-	 45 degrees at BallisticRange, steep up close. Fixed flight times flew a close shot six times
-	 slower than a far one. */
+	 45 degrees at BallisticRange, nearly flat up close, and the steep lob only when the ground rises
+	 into the low arc. Fixed flight times flew a close shot six times slower than a far one. */
 TEST(ballistic_shell_leaves_at_its_speed_at_every_range)
 {
 	CHECK( bootOnce() );
@@ -9372,26 +9372,36 @@ TEST(ballistic_shell_leaves_at_its_speed_at_every_range)
 	TerrainLogic *savedTerrain = TheTerrainLogic;
 	TheTerrainLogic = &flatGround;
 
+	// muzzle and target ten over flat ground: nothing rises into the low arc
+	const Real aboveGround = 10.0f;
 	const Real ranges[] = { 50.0f, 150.0f, 275.0f };
 	const Real speed = gun->getWeaponSpeed();
 	const Real gravity = gun->getBallisticGravity();
 	Coord3D muzzle;
-	muzzle.zero();
+	muzzle.set( 0.0f, 0.0f, aboveGround );
 	for( Int i = 0; i < 3; ++i )
 	{
 		Coord3D target;
-		target.set( ranges[ i ], 0.0f, 0.0f );
-		Real peakHeight = gun->getBallisticPeakHeight( muzzle, target );
+		target.set( ranges[ i ], 0.0f, aboveGround );
+		Real peakHeight = gun->getBallisticPeakHeight( muzzle, target, INVALID_ID );
 		Real flightFrames = sqrtf( 8.0f * peakHeight / gravity );
 		Real launchSpeed = sqrtf( sqr( ranges[ i ] ) + sqr( 4.0f * peakHeight ) ) / flightFrames;
 		CHECK_NEAR( launchSpeed, speed, speed * 0.001f );
 	}
 
 	Coord3D farTarget, closeTarget;
-	farTarget.set( 275.0f, 0.0f, 0.0f );
-	closeTarget.set( 50.0f, 0.0f, 0.0f );
-	CHECK_NEAR( gun->getBallisticLaunchPitch( muzzle, farTarget ), PI / 4.0f, 0.01f );
-	CHECK( gun->getBallisticLaunchPitch( muzzle, closeTarget ) > 80.0f * PI / 180.0f );
+	farTarget.set( 275.0f, 0.0f, aboveGround );
+	closeTarget.set( 50.0f, 0.0f, aboveGround );
+	CHECK_NEAR( gun->getBallisticLaunchPitch( muzzle, farTarget, INVALID_ID ), PI / 4.0f, 0.01f );
+	CHECK( gun->getBallisticLaunchPitch( muzzle, closeTarget, INVALID_ID ) < 10.0f * PI / 180.0f );
+
+	// from the ground itself the low arc grazes it, so the gun lobs, still at its own speed
+	Coord3D groundMuzzle, groundTarget;
+	groundMuzzle.zero();
+	groundTarget.set( 50.0f, 0.0f, 0.0f );
+	Real lobPeakHeight = gun->getBallisticPeakHeight( groundMuzzle, groundTarget, INVALID_ID );
+	CHECK( gun->getBallisticLaunchPitch( groundMuzzle, groundTarget, INVALID_ID ) > 80.0f * PI / 180.0f );
+	CHECK_NEAR( sqrtf( sqr( 50.0f ) + sqr( 4.0f * lobPeakHeight ) ) / sqrtf( 8.0f * lobPeakHeight / gravity ), speed, speed * 0.001f );
 
 	TheTerrainLogic = savedTerrain;
 }

@@ -7474,9 +7474,11 @@ Bool PartitionFilterPossibleToAttack::allow(Object *objOther)
 	// on sight - the one thing you can do with a derrick that earns nobody anything - when it could
 	// have walked an infantryman in and owned it.  As above, this filter only ever runs when a unit is
 	// picking its own target, so an explicit order to level one still goes through, and a tech
-	// building that shoots back is still shot back at.
+	// building that shoots back is still shot back at.  Only a playable side captures: the civilians,
+	// Apocalypse's dead among them, have no one to walk in, so a derrick a seat holds is theirs to raze.
 	//
 	if (m_obj->getControllingPlayer() && m_obj->getControllingPlayer()->isForkMapComputer() &&
+			m_obj->getControllingPlayer()->isPlayableSide() &&
 			aiIsIncomeNotATarget(objOther->isKindOf(KINDOF_TECH_BUILDING),
 													 objOther->isKindOf(KINDOF_CAPTURABLE),
 													 objOther->isKindOf(KINDOF_TECH_BASE_DEFENSE)))

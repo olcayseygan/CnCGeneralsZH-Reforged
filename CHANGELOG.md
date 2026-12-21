@@ -8,6 +8,14 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Drag your hotkeys onto a keyboard
+
+Options > Hotkeys was two lists and a Change button, and the only way to see which keys were still free was to read every row. The page now draws your keyboard, with every command written on the key that gives it and every command bar button's picture on its letter. Drag a command or a button onto a key and it is bound; drag it from one key to another and it moves. Tick Ctrl, Alt or Shift over the board, or hold the key itself, and the board shows what those chords do and takes your drop there. A clash turns red as you make it, and a key you changed is gold.
+
+The board is the keyboard you have. Set Windows to Turkish Q, German or AZERTY and the caps change with it, even while the page is open, so a button dropped to the right of L on a Turkish board gets Ş. Switch to English with that Ş still set and the button turns red, with a line saying the US keyboard has no Ş, instead of going quiet in your next match. The board follows the layout you play on too: on Key Grid a button belongs to its place on the bar, so moving it moves that place, Shift and Ctrl included, and the bar in the match wears the new key.
+
+Only here for your build buttons? Untick Show over the commands and they leave the list and the board, with the bar's own keys left alone on it. Export writes your keys to a dated file, Import lists the files you have, and Folder opens the place they are kept, so a friend's keys are one file dropped in there. Importing changes nothing until you press Accept.
+
 ## The Director stops staring at what is already over
 
 Watching on Director, a superweapon used to own the camera long after it had done its work. In an eight-player film, 32 Particle Cannons held the screen for 24.6 seconds each, the fires they left keeping the camera on burning rubble while bigger battles went unseen: 13 of the film's 26 minutes were cannons. A power now has the screen from the launch until its last hit and a few seconds more, 12 seconds past its first hit at the most, and then the fighting gets the camera back. Between battles the Director no longer goes round the same corner of the map: on Iron Dragon it showed four GLA bases standing side by side in 64 of 168 looks, because a base 300 paces from the last one counted as somewhere new. Bases close together now count as one place, and it moves on after six seconds instead of nine, keeping clear of the last five places it showed. It no longer cuts away for something that isn't a battle, either. A captured Reinforcement Pad's parachutes, gone as they touch down every 80 seconds, pulled the camera off the bases 22 times in 20 minutes, and a picket fence knocked flat counted as a fight. A hit counts now when an enemy lands it, or when it costs a player something he paid for, so a Chinook shot down still brings the camera for the troops who go down with it.

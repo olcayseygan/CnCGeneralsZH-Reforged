@@ -13,7 +13,8 @@ World commands are the scenario-file grammar with the leading frame number left 
 that works in Run/Scenarios/*.txt works here. The rest are ping, status, screenshot and quit,
 and the client-side input that goes through the game's own message stream:
 
-    key KEY_Q [ALT] [CTRL] [SHIFT] [HOLD|RELEASE]   one key; a modifier is pressed around it
+    key KEY_Q [ALT] [CTRL] [SHIFT] [HOLD|RELEASE]   one key; a modifier is pressed around it, and
+                                                     ALT, CTRL or SHIFT can be the key itself
     select all                                       every unit of yours (screen, then map)
     hover <x> <y>                                    put the pointer there: buttons light up under it
     click <x> <y> [HOLD]                             left click at a screen pixel: selects, places;

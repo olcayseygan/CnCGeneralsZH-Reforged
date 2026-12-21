@@ -1103,10 +1103,10 @@ static void layDeckTray( GameWindow *panel )
 			GadgetButtonSetEnabledImage( button, entry.button->getButtonImage() );
 			GadgetButtonSetData( button, (void *)entry.button );
 		}
-		const WideChar letter[ 2 ] = { lettered ? ControlBar_commandPlaceKey( place ) : (WideChar)0, 0 };
-		if( button->winGetText().compare( UnicodeString( letter ) ) != 0 )
-			GadgetButtonSetText( button, UnicodeString( letter ) );
-		if( letter[ 0 ] != 0 )
+		const UnicodeString label = lettered ? ControlBar_commandPlaceLabel( place ) : UnicodeString();
+		if( button->winGetText().compare( label ) != 0 )
+			GadgetButtonSetText( button, label );
+		if( !label.isEmpty() )
 			button->winSetStatus( WIN_STATUS_SHORTCUT_BUTTON );
 		else
 			button->winClearStatus( WIN_STATUS_SHORTCUT_BUTTON );

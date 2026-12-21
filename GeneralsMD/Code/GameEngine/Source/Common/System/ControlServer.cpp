@@ -2310,19 +2310,6 @@ static void handleCommand( const AsciiString &command )
 		strncpy( words, command.str() + 4, sizeof( words ) - 1 );
 		words[ sizeof( words ) - 1 ] = 0;
 
-		Int key = KEY_NONE;
-		const char *keyName = strtok( words, " " );
-		for( const LookupListRec *name = KeyNames; keyName && name->name; ++name )
-		{
-			if (strcmp( name->name, keyName ) == 0)
-				key = name->value;
-		}
-		if (key == KEY_NONE)
-		{
-			replyError( "key wants a KEY_ name from CommandMap.ini, e.g. key KEY_Z ALT" );
-			return;
-		}
-
 		/* A modifier is pressed before the key and let go after it, as a hand does.  A key carrying
 			 CTRL in its state with no Ctrl press of its own left MetaEventTranslator's m_lastModState on
 			 Ctrl: the force attack hold began and only ended on the next key without it, so a click sent
@@ -2333,6 +2320,26 @@ static void handleCommand( const AsciiString &command )
 			{ "CTRL", KEY_STATE_LCONTROL, KEY_LCTRL },
 			{ "SHIFT", KEY_STATE_LSHIFT, KEY_LSHIFT },
 		};
+
+		Int key = KEY_NONE;
+		const char *keyName = strtok( words, " " );
+		for( const LookupListRec *name = KeyNames; keyName && name->name; ++name )
+		{
+			if (strcmp( name->name, keyName ) == 0)
+				key = name->value;
+		}
+		// a modifier alone, or with another round it: key SHIFT ALT is the Windows layout switch
+		for( Int m = 0; keyName && m < (Int)ARRAY_SIZE( MODIFIER_KEYS ); ++m )
+		{
+			if (strcmp( MODIFIER_KEYS[ m ].word, keyName ) == 0)
+				key = MODIFIER_KEYS[ m ].key;
+		}
+		if (key == KEY_NONE)
+		{
+			replyError( "key wants a KEY_ name from CommandMap.ini or ALT, CTRL, SHIFT, e.g. key KEY_Z ALT" );
+			return;
+		}
+
 		Int modifiers = KEY_STATE_NONE;
 		Bool down = TRUE;
 		Bool up = TRUE;

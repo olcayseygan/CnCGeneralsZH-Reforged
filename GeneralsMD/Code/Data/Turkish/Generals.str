@@ -17525,7 +17525,55 @@ GUI:HotkeysButtonMoved
 END
 
 GUI:HotkeysPick
-"Bir komut ya da düğme seçin, sonra çift tıklayın ya da Değiştir'e basın."
+"Bir komutu ya da düğmeyi bir tuşa sürükleyin ya da çift tıklayıp tuşa basın."
+END
+
+GUI:HotkeysShow
+"Göster"
+END
+
+GUI:HotkeysOffLayout
+"%s klavyesinde %s yok."
+END
+
+GUI:HotkeysKeyboard
+"Klavye"
+END
+
+GUI:HotkeysScheme
+"Tuşlar"
+END
+
+GUI:HotkeysImport
+"İçe aktar"
+END
+
+GUI:HotkeysExport
+"DIŞA AKTAR"
+END
+
+GUI:HotkeysFolder
+"KLASÖR"
+END
+
+GUI:HotkeysExported
+"%s olarak kaydedildi."
+END
+
+GUI:HotkeysExportFailed
+"%s yazılamadı."
+END
+
+GUI:HotkeysNoKeysIn
+"%s dosyasında tuş yok."
+END
+
+GUI:HotkeysImported0
+"Klasik tuşları %s dosyasından yüklendi. Kaydetmek için Kabul Et'e basın."
+END
+
+GUI:HotkeysImported1
+"Tuş Izgarası tuşları %s dosyasından yüklendi. Kaydetmek için Kabul Et'e basın."
 END
 
 GUI:HotkeysOnFixedKey
@@ -17585,7 +17633,7 @@ GUI:HotkeysFamilyShortcut
 END
 
 GUI:HotkeysFamilySlot
-"Komut çubuğunda %d. yer"
+"%d. çubuk yeri"
 END
 
 GUI:HotkeysCommandSELECT_HERO
@@ -17800,6 +17848,22 @@ GUI:HotkeysCommandOBSERVER_PREV_STAT
 "Önceki istatistik"
 END
 
+GUI:HotkeysCommandBEGIN_FORCEATTACK
+"Zorla saldır (basılı tut)"
+END
+
+GUI:HotkeysCommandBEGIN_PATH_BUILD
+"Duvar hattı (basılı tut)"
+END
+
+GUI:HotkeysCommandFOLLOW
+"Takip et"
+END
+
+GUI:HotkeysCommandOPTIONS
+"Menü"
+END
+
 GUI:HotkeysCommandBEGIN_WAYPOINTS
 "Emirleri sıraya koy (basılı tut)"
 END
@@ -17842,10 +17906,6 @@ END
 
 GUI:HotkeyScheme1
 "Tuş Izgarası"
-END
-
-GUI:HotkeysEditingScheme
-"%s tuşlarını düzenliyorsun."
 END
 
 GUI:HotkeysCommandDEPLOY

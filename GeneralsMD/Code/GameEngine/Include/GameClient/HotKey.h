@@ -109,6 +109,9 @@ public:
 	AsciiString searchHotKey( const AsciiString& label);
 	AsciiString searchHotKey( const UnicodeString& uStr );
 	static AsciiString nameOf( WideChar c );	///< the map key for a letter: lower case, UTF-8
+	/** The letter the player's keyboard layout types on the key with this scan code, bare: what a
+		* label's '&' and a bar button's key mean. */
+	static WideChar typedLetter( UnsignedByte scanCode );
 
 	/** The window this key is bound to at the moment, or NULL for a key nothing
 		* claims.  When there is one, pressable comes back with the answer
@@ -210,14 +213,13 @@ struct HotkeyCommandRow
 	std::string category;
 	std::string label;			///< DisplayName, empty for none
 	std::string pair;				///< END_ of a BEGIN_, empty otherwise
-	Bool barOnly;						///< Force Attack's hold, which the options menu's page leaves to the launcher's
 	Bool hold;							///< a BEGIN_ the shipped file puts on a modifier alone, which a modifier alone may take again
 	Bool launcherDefault;		///< a key the launcher gives a command the game leaves unbound
 };
 
 struct HotkeysFile
 {
-	std::map< std::string, std::string > buttons;				///< button name to its letter, "" for none
+	std::map< std::string, std::string > buttons;				///< button name to its Hotkeys_letterKey, "" for none
 	std::map< std::string, HotkeyBinding > commands;		///< command to its key, key "" for none
 	std::string launcherPart;	///< what followed HOTKEYS_LAUNCHER_PART, verbatim; empty when the file had none
 	Bool fixedOrderKeys;			///< FixedOrderKeys' Enabled; written only when off
@@ -236,6 +238,19 @@ Bool Hotkeys_canClash( const std::string& one, const std::string& other );
 HotkeysFile Hotkeys_parse( const std::string& text, const std::vector< HotkeyCommandRow >& rows );
 /** The file for these keys, byte for byte what the launcher writes for the same player part. */
 std::string Hotkeys_format( const HotkeysFile& file, const std::vector< HotkeyCommandRow >& rows );
+/** A keys file to hand to another player: Hotkeys_format under a line naming the scheme it is for. */
+std::string Hotkeys_exportText( const HotkeysFile& file, const std::vector< HotkeyCommandRow >& rows, Int scheme );
+/** The scheme an exported text names, or -1: a plain Hotkeys.ini or an old launcher's export names none. */
+Int Hotkeys_exportScheme( const std::string& text );
+/** Another player's keys file as the player's own part, the launcher's part folded in under it.  The
+	* text is a stranger's, so a command no row knows, a modifier the game would refuse and a button block
+	* with no name or an endless one are left out: any of them would stop the file there at the next start. */
+HotkeysFile Hotkeys_import( const std::string& text, const std::vector< HotkeyCommandRow >& rows );
+/** The letter a CommandButtonHotKey's Key gives, upper case: an ASCII letter or digit, or one Latin
+	* letter in UTF-8 (a Turkish layout's Ş); 0 for anything else, NONE included. */
+WideChar Hotkeys_letterOf( const std::string& key );
+/** That Key for a letter, "" for 0 and for a character no button takes. */
+std::string Hotkeys_letterKey( WideChar letter );
 /** The launcher's part's own blocks, by name to its Key line (CommandMap) or letter (CommandButtonHotKey). */
 void Hotkeys_launcherKeys( const std::string& launcherPart, std::map< std::string, HotkeyBinding > *commands,
 	std::map< std::string, std::string > *buttons );

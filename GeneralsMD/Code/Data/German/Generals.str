@@ -15613,10 +15613,6 @@ GUI:HotkeyScheme0
 "Klassisch"
 END
 
-GUI:HotkeysEditingScheme
-"Du bearbeitest die Belegung %s."
-END
-
 GUI:HotkeysCommandDEPLOY
 "Entfalten"
 END

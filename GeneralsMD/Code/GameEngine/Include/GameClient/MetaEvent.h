@@ -158,6 +158,10 @@ enum MappableKeyType
 	MK_KPSLASH			= KEY_KPSLASH,
 	MK_KPPLUS				= KEY_KPPLUS,
 	MK_KPMINUS			= KEY_KPMINUS,
+	MK_KPSTAR				= KEY_KPSTAR,
+	MK_KPDEL				= KEY_KPDEL,
+	MK_KPENTER			= KEY_KPENTER,
+	MK_102					= KEY_102,
 	MK_NONE					= KEY_NONE
 
 };	
@@ -251,6 +255,10 @@ static const LookupListRec KeyNames[] =
 	{ "KEY_INS", MK_INS },
 	{ "KEY_DEL", MK_DEL },
 	{ "KEY_KPSLASH", MK_KPSLASH },
+	{ "KEY_KPSTAR", MK_KPSTAR },
+	{ "KEY_KPDEL", MK_KPDEL },
+	{ "KEY_KPENTER", MK_KPENTER },
+	{ "KEY_102", MK_102 },		// the ISO key right of the left shift
 	{ "KEY_NONE", MK_NONE },
 	{ NULL, 0	} // keep this last!
 };

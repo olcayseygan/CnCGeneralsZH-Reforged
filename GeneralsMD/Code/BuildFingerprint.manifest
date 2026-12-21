@@ -1622,6 +1622,7 @@ GameEngine/Include/GameClient/InGameUI.h
 GameEngine/Include/GameClient/KeyDefs.h
 GameEngine/Include/GameClient/KeyDownInfo.h
 GameEngine/Include/GameClient/Keyboard.h
+GameEngine/Include/GameClient/KeyboardMap.h
 GameEngine/Include/GameClient/LanguageFilter.h
 GameEngine/Include/GameClient/Line2D.h
 GameEngine/Include/GameClient/LoadScreen.h
@@ -2332,6 +2333,7 @@ GameEngine/Source/GameClient/GraphDraw.cpp
 GameEngine/Source/GameClient/GroupPanel.cpp
 GameEngine/Source/GameClient/InGameUI.cpp
 GameEngine/Source/GameClient/Input/Keyboard.cpp
+GameEngine/Source/GameClient/Input/KeyboardMap.cpp
 GameEngine/Source/GameClient/Input/Mouse.cpp
 GameEngine/Source/GameClient/LanguageFilter.cpp
 GameEngine/Source/GameClient/Line2D.cpp

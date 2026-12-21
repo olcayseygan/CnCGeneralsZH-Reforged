@@ -1700,6 +1700,51 @@ static void saveAudioOutputOptions( OptionPreferences &out )
 	}
 }
 
+//-------------------------------------------------------------------------------------------------
+/** The menus' map, outside the catalog for the endpoint's reason: Options.ini keeps a name ("" for
+	* Zero Hour's, "Generals", a mod's folder), and the list is whatever this run can load. */
+//-------------------------------------------------------------------------------------------------
+static const char *const MENU_BACKGROUND_KEY = "MenuBackground";
+static std::vector< MenuBackground > menuBackgrounds;
+static Int menuBackgroundShown = 0;
+
+static void fillMenuBackgroundList( void )
+{
+	GameWindow *combo = audioOutputWidget( "OptionsMenu.wnd:ComboBoxMenuBackground" );
+	OptionPreferences::const_iterator saved = pref->find( MENU_BACKGROUND_KEY );
+	const AsciiString savedKey = saved != pref->end() ? saved->second : AsciiString();
+	Shell_menuBackgrounds( menuBackgrounds );
+	GadgetComboBoxReset( combo );
+	menuBackgroundShown = 0;
+	for( size_t entry = 0; entry < menuBackgrounds.size(); ++entry )
+	{
+		GadgetComboBoxAddEntry( combo, menuBackgrounds[ entry ].name, MENU_ENTRY_COLOR );
+		if( menuBackgrounds[ entry ].key.compareNoCase( savedKey.str() ) == 0 )
+			menuBackgroundShown = (Int)entry;
+	}
+	GadgetComboBoxSetSelectedPos( combo, menuBackgroundShown );
+}
+
+static void saveMenuBackground( OptionPreferences &out )
+{
+	Int index = -1;
+	GadgetComboBoxGetSelectedPos( audioOutputWidget( "OptionsMenu.wnd:ComboBoxMenuBackground" ), &index );
+	if( index < 0 || index >= (Int)menuBackgrounds.size() || index == menuBackgroundShown )
+		return;
+	out[ MENU_BACKGROUND_KEY ] = menuBackgrounds[ index ].key;
+	Shell_useMenuBackground( menuBackgrounds[ index ].key );
+	menuBackgroundShown = index;
+	// the map behind the menus changes now; a match's options leave it for the next menu
+	if( TheGameLogic->isInGame() && TheGameLogic->getGameMode() == GAME_SHELL )
+	{
+		TheMessageStream->appendMessage( GameMessage::MSG_CLEAR_GAME_DATA );
+		TheWritableGlobalData->m_pendingFile = TheGlobalData->m_shellMapName;
+		InitRandom( 0 );
+		GameMessage *newGame = TheMessageStream->appendMessage( GameMessage::MSG_NEW_GAME );
+		newGame->appendIntegerArgument( GAME_SHELL );
+	}
+}
+
 static void saveOptions( void )
 {
 	Int index;
@@ -1736,6 +1781,7 @@ static void saveOptions( void )
 	//-------------------------------------------------------------------------------------------------
 	// speaker setup and endpoint, in place of EA's surround check box
 	saveAudioOutputOptions( *pref );
+	saveMenuBackground( *pref );
 
 	//-------------------------------------------------------------------------------------------------
 	// language filter
@@ -6802,6 +6848,7 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 	fillMonitorList();
 	fillResolutionList( selectedMonitor(), TheDisplay->getWidth(), TheDisplay->getHeight() );
 	fillAudioOutputLists();
+	fillMenuBackgroundList();
 
 	// set the display detail
 	GadgetComboBoxReset(comboBoxDetail);

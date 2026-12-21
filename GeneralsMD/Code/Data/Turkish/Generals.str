@@ -15723,6 +15723,14 @@ GUI:AudioDeviceDefault
 "Varsayılan"
 END
 
+GUI:MenuBackground
+"Menü Haritası"
+END
+
+TOOLTIP:MenuBackground
+"Menülerin arkasında dönen savaş."
+END
+
 GUI:SpeakerType
 "Hoparlör Düzeni"
 END
@@ -23297,6 +23305,10 @@ END
 
 OPTIONTIP:AnnouncerVolume
 "Kıyamet, Art of Defense ve Direct Strike'ta anları duyuran ses. En alta çekince susar."
+END
+
+OPTIONTIP:MenuBackground
+"Menülerin arkasında oynayan savaş: Zero Hour'unki, ilk Generals'ınki ya da yüklü bir modun getirdiği."
 END
 
 OPTIONTIP:AudioDevice

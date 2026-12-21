@@ -949,6 +949,14 @@ GUI:AudioDeviceDefault
 "Default"
 END
 
+GUI:MenuBackground
+"Menu Map"
+END
+
+TOOLTIP:MenuBackground
+"The battle running behind the menus."
+END
+
 GUI:SpeakerType
 "Speaker Setup"
 END
@@ -9113,6 +9121,10 @@ END
 
 OPTIONTIP:AnnouncerVolume
 "The voice that calls the moments of Apocalypse, Art of Defense and Direct Strike. All the way down silences it."
+END
+
+OPTIONTIP:MenuBackground
+"The battle that plays behind the menus: Zero Hour's, the original Generals one, or one a loaded mod brings."
 END
 
 OPTIONTIP:AudioDevice

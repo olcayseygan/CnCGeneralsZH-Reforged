@@ -99,6 +99,8 @@
 #ifndef __SHELL_H_
 #define __SHELL_H_
 
+#include <vector>
+
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 
 // FORWARD REFERENCES /////////////////////////////////////////////////////////////////////////////
@@ -205,6 +207,18 @@ protected:
 };  // end class Shell
 
 // INLINING ///////////////////////////////////////////////////////////////////////////////////////
+
+/** A map the menus can run behind them (Options' "MenuBackground"): Zero Hour's own, the base game's
+	* from ZH_Generals, and each -mod's that names one in its GameData.ini and ships it. */
+struct MenuBackground
+{
+	AsciiString key;		///< what Options.ini stores: "" for Zero Hour's, "Generals", or the mod's folder name
+	UnicodeString name;
+	AsciiString map;
+};
+extern void Shell_menuBackgrounds( std::vector< MenuBackground > &out );
+/// the menus' map from now on, the next time the shell map starts; Zero Hour's for a key no longer offered
+extern void Shell_useMenuBackground( const AsciiString &key );
 
 // EXTERNALS //////////////////////////////////////////////////////////////////////////////////////
 extern Shell *TheShell;  ///< the shell external interface

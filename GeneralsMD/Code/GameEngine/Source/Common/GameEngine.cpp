@@ -1862,16 +1862,18 @@ void GameEngine::init( int argc, char *argv[] )
 		}
 
 		// 
-		if (TheMapCache && TheGlobalData->m_shellMapOn)
+		// the menus' map Options picked (MenuBackground): Zero Hour's, the base game's or a mod's
 		{
-			AsciiString lowerName = TheGlobalData->m_shellMapName;
-			lowerName.toLower();
-
-			MapCache::const_iterator it = TheMapCache->find(lowerName);
-			if (it == TheMapCache->end())
-			{
+			OptionPreferences pref;
+			OptionPreferences::const_iterator picked = pref.find( "MenuBackground" );
+			Shell_useMenuBackground( picked != pref.end() ? picked->second : AsciiString() );
+		}
+		if (TheMapCache && TheGlobalData->m_shellMapOn && TheMapCache->findMap( TheGlobalData->m_shellMapName ) == NULL)
+		{
+			// a picked map that does not load gives way to Zero Hour's before the menus go dark
+			Shell_useMenuBackground( AsciiString() );
+			if (TheMapCache->findMap( TheGlobalData->m_shellMapName ) == NULL)
 				TheWritableGlobalData->m_shellMapOn = FALSE;
-			}
 		}
 
 		if(!TheGlobalData->m_playIntro)

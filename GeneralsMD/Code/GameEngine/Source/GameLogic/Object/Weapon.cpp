@@ -57,6 +57,7 @@
  
 #include "GameClient/Drawable.h"
 #include "GameClient/FXList.h"
+#include "GameClient/GameClient.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/ParticleSys.h"
 
@@ -1563,6 +1564,14 @@ void WeaponTemplate::dealDamageInternal(ObjectID sourceID, ObjectID victimID, co
 
 		Real primaryRadiusSqr = sqr(primaryRadius);
 		Real radius = max(primaryRadius, secondaryRadius);
+
+		// grass and trees answer it on the client alone: a flame of any size sets them alight, a blast
+		// as wide as a shell's throws them about; a rifle round or a missile's 5 does neither
+		const Real FOLIAGE_BLAST_FROM_RADIUS = 20.0f;
+		const Bool flame = damageType == DAMAGE_FLAME;
+		if (pos && (flame ? radius > 0.0f : radius >= FOLIAGE_BLAST_FROM_RADIUS))
+			TheGameClient->foliageHit(pos, radius, flame);
+
 		if (radius > 0.0f)
 		{
 			iter = ThePartitionManager->iterateObjectsInRange(pos, radius, DAMAGE_RANGE_CALC_TYPE);

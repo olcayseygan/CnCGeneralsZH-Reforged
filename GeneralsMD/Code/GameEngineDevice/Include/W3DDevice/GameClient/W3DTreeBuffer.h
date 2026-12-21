@@ -148,6 +148,12 @@ typedef struct {
 
 	Char		snowState;					///< whether it stands on a snow class: -1 not asked yet, 0, 1 (the GroundFoliage dusting)
 
+	// Fire, the client's alone and never saved: a burning tree burns down, falls and sinks.
+	UnsignedInt	burnFrames;				///< logic frames of burning left, 0 when not alight
+	UnsignedInt	fireSystem;				///< the flames' ParticleSystemID, 0 for none
+	Int					burnGeneration;		///< how many trees the fire passed through to reach this one
+	Bool				burnt;						///< it has burnt once and does not catch again
+
 } TTree;
 
 /// The individual data for a tree type.
@@ -214,8 +220,12 @@ public:
 	Int addTreeType(const W3DTreeDrawModuleData *data);
 	/// Updates a tree's location.  
 	Bool updateTreePosition(DrawableID id, Coord3D location, Real angle);
-	void pushAsideTree( DrawableID id, const Coord3D *pusherPos, 
+	void pushAsideTree( DrawableID id, const Coord3D *pusherPos,
 		const Coord3D *pusherDirection, ObjectID pusherID );
+	/// A blast: every standing tree within radius falls away from its middle, the nearer the faster.
+	void blastTrees(const Vector3 &at, Real radius);
+	/// A flame: every tree within radius that has not burnt yet catches fire.
+	void igniteTrees(const Vector3 &at, Real radius, Int generation);
 	/// Remove a tree.
 	void removeTree(DrawableID id);
 	/// Remove trees that would be under a building.
@@ -390,6 +400,7 @@ protected:
 	Int  getPartitionBucket(const Coord3D &pos) const;
 
 	void updateTopplingTree(TTree *tree);
+	void stepBurningTree(Int index);
 	void applyTopplingForce( TTree *tree, const Coord3D* toppleDirection, Real toppleSpeed,
 																			 UnsignedInt options );
 

@@ -205,6 +205,8 @@ public:
 	void addGroundMark(const Vector3 &location, Real radius, Int type);
 	/// The same option's crater under a big blast: nothing where one already is (GroundMarks::Craters).
 	void addCrater(const Vector3 &location, Real radius);
+	/// A blast throws the grass off and the batched trees down outward; a flame sets both alight.
+	void foliageHit(const Vector3 &location, Real radius, Bool fire);
 	/// The option, and a picture that draws it: Direct3D 11 and not Classic.
 	static Bool groundMarksOn(void);
 	/// Everything added so far came with the map and is not to be thrown away to make room.

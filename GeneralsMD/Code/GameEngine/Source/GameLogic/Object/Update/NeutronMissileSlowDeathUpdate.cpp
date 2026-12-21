@@ -346,6 +346,13 @@ void NeutronMissileSlowDeathBehavior::doBlast( const BlastInfo *blastInfo, Real 
 	// scan objects around us and do damage to objects we have "passed over" and are behind us
 	if( blastInfo->outerRadius )
 	{
+		// the ring as it grows throws the trees down and the grass off, and sets alight what stands
+		// inside the inner radius; the client's alone, and asked again each frame the ring grows
+		const Real reach = min( ringOuter, blastInfo->outerRadius );
+		TheGameClient->foliageHit( missilePos, reach, FALSE );
+		if( blastInfo->innerRadius > 0.0f )
+			TheGameClient->foliageHit( missilePos, min( reach, blastInfo->innerRadius ), TRUE );
+
 		ObjectIterator *iter = ThePartitionManager->iterateObjectsInRange( missilePos,
 																																			 min( ringOuter, blastInfo->outerRadius ),
 																																			 FROM_BOUNDINGSPHERE_3D,

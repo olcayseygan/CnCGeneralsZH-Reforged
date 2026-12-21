@@ -95,6 +95,7 @@ public:
 	virtual void addGroundMark(const Coord3D *pos, Real radius, Int type);
 	virtual void addCrater(const Coord3D *pos, Real radius);
 	virtual void structureFell(const Coord3D *pos, Real radius);
+	virtual void foliageHit(const Coord3D *pos, Real radius, Bool fire);
 	virtual void splashInWater(const Coord3D *pos, Real radius);
 	virtual void structureCollapsing(Drawable *draw, Real height);
 	virtual void createRayEffectByTemplate( const Coord3D *start, const Coord3D *end, const ThingTemplate* tmpl );  ///< create effect needing start and end location

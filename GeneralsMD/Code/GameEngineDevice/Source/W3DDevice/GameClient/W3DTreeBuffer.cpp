@@ -84,6 +84,7 @@ enum
 #include "GameClient/ClientRandomValue.h"
 #include "GameClient/GameClient.h"		// logic-frame gate for the sway phase
 #include "GameClient/FXList.h"
+#include "GameClient/ParticleSys.h"
 #include "GameClient/ObserverCamera.h"
 #include "W3DDevice/GameClient/TerrainTex.h"
 #include "W3DDevice/GameClient/HeightMap.h"
@@ -1972,6 +1973,10 @@ Int W3DTreeBuffer::insertTree(DrawableID id, Coord3D location, Real scale, Real 
 	m_trees[m_numTrees].pushAsideSin = 1;
 	m_trees[m_numTrees].m_toppleState = TOPPLE_UPRIGHT;
 	m_trees[m_numTrees].snowState = -1;
+	m_trees[m_numTrees].burnFrames = 0;
+	m_trees[m_numTrees].fireSystem = INVALID_PARTICLE_SYSTEM_ID;
+	m_trees[m_numTrees].burnGeneration = 0;
+	m_trees[m_numTrees].burnt = false;
 	return m_numTrees++;
 }
 
@@ -2483,6 +2488,9 @@ void W3DTreeBuffer::stepTrees( void )
 	m_lastTreeStepFrame = now;
 
 	for (Int curTree=0; curTree<m_numTrees; curTree++) {
+		if (m_trees[curTree].burnFrames > 0) {
+			stepBurningTree(curTree);
+		}
 		Int type = m_trees[curTree].treeType;
 		if (type<0) { // deleted.
 			continue;
@@ -2978,8 +2986,132 @@ void W3DTreeBuffer::applyTopplingForce( TTree *tree, const Coord3D* toppleDirect
 
 }
 
+// A burning tree: how long it burns, when it falls, how far its fire jumps to the next tree and how
+// many trees it may pass through, so a forest burns down along a front and not over the whole map.
+static const Real TREE_BURN_SECONDS = 8.0f;
+static const Real TREE_FALL_AT_SHARE = 0.55f;		///< of the burn gone, it falls, still alight
+static const Real TREE_SPREAD_AT_SHARE = 0.35f;	///< of the burn gone, it lights its neighbours
+static const Real TREE_SPREAD_REACH = 32.0f;
+static const Int TREE_SPREAD_GENERATIONS = 4;
+static const UnsignedInt TREE_SPREAD_CHANCE = 150;	///< of 255 for each neighbour, by a hash of the pair
+static const char *const TREE_FIRE_SYSTEM = "FireTreeSmall";
+// A blast's push: the speed of the fall at the middle, in radians a logic frame, falling to nothing at the edge.
+static const Real TREE_BLAST_SPEED = 0.12f;
+
+static UnsignedInt treeFireHash(UnsignedInt a, UnsignedInt b)
+{
+	UnsignedInt h = a * 0x9E3779B1u ^ (b + 0x7F4A7C15u) * 0x85EBCA77u;
+	h ^= h >> 15;
+	h *= 0x2C1B3C6Du;
+	h ^= h >> 12;
+	return h;
+}
+
+//-------------------------------------------------------------------------------------------------
+void W3DTreeBuffer::blastTrees(const Vector3 &at, Real radius)
+{
+	for (Int i = 0; i < m_numTrees; i++) {
+		TTree &tree = m_trees[i];
+		if (tree.treeType < 0 || tree.m_toppleState != TOPPLE_UPRIGHT || tree.drawableID == INVALID_DRAWABLE_ID) {
+			continue;
+		}
+		Coord3D away;
+		away.set(tree.location.X - at.X, tree.location.Y - at.Y, 0.0f);
+		const Real dist = away.length();
+		if (dist >= radius) {
+			continue;
+		}
+		if (dist < 0.5f) {
+			away.set(1.0f, 0.0f, 0.0f);	// right under it: any way will do
+		}
+		applyTopplingForce(&tree, &away, TREE_BLAST_SPEED * (1.0f - dist / radius), W3D_TOPPLE_OPTIONS_NONE);
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+void W3DTreeBuffer::igniteTrees(const Vector3 &at, Real radius, Int generation)
+{
+	const ParticleSystemTemplate *flames = TheParticleSystemManager ?
+		TheParticleSystemManager->findTemplate(TREE_FIRE_SYSTEM) : NULL;
+	for (Int i = 0; i < m_numTrees; i++) {
+		TTree &tree = m_trees[i];
+		if (tree.treeType < 0 || tree.burnt || tree.burnFrames > 0 || tree.drawableID == INVALID_DRAWABLE_ID) {
+			continue;
+		}
+		const Real dx = tree.location.X - at.X;
+		const Real dy = tree.location.Y - at.Y;
+		// the flame reaches the crown as well as the trunk
+		const Real reach = radius + 0.5f * tree.bounds.Radius;
+		if (dx * dx + dy * dy >= reach * reach) {
+			continue;
+		}
+		tree.burnFrames = REAL_TO_UNSIGNEDINT(TREE_BURN_SECONDS * LOGICFRAMES_PER_SECOND);
+		tree.burnGeneration = generation;
+		tree.burnt = true;
+		if (flames) {
+			ParticleSystem *system = TheParticleSystemManager->createParticleSystem(flames);
+			if (system) {
+				const Coord3D crown = { tree.bounds.Center.X, tree.bounds.Center.Y, tree.bounds.Center.Z };
+				system->setPosition(&crown);
+				tree.fireSystem = system->getSystemID();
+			}
+		}
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/** One logic frame of a burning tree: its flames follow the crown as it falls, it lights its
+	* neighbours once, falls, and its flames go out when it has burnt or sunk. */
+//-------------------------------------------------------------------------------------------------
+void W3DTreeBuffer::stepBurningTree(Int index)
+{
+	TTree &tree = m_trees[index];
+	const UnsignedInt total = REAL_TO_UNSIGNEDINT(TREE_BURN_SECONDS * LOGICFRAMES_PER_SECOND);
+	const UnsignedInt spreadAt = total - REAL_TO_UNSIGNEDINT(TREE_SPREAD_AT_SHARE * total);
+	const UnsignedInt fallAt = total - REAL_TO_UNSIGNEDINT(TREE_FALL_AT_SHARE * total);
+	if (tree.treeType < 0) {
+		tree.burnFrames = 0;
+	} else {
+		--tree.burnFrames;
+	}
+	if (tree.burnFrames == spreadAt && tree.burnGeneration < TREE_SPREAD_GENERATIONS) {
+		for (Int j = 0; j < m_numTrees; j++) {
+			if (j != index && (treeFireHash(index, j) & 0xFF) < TREE_SPREAD_CHANCE) {
+				const Real dx = m_trees[j].location.X - tree.location.X;
+				const Real dy = m_trees[j].location.Y - tree.location.Y;
+				if (dx * dx + dy * dy < TREE_SPREAD_REACH * TREE_SPREAD_REACH) {
+					igniteTrees(m_trees[j].location, 0.0f, tree.burnGeneration + 1);
+				}
+			}
+		}
+	}
+	if (tree.burnFrames == fallAt && tree.m_toppleState == TOPPLE_UPRIGHT) {
+		const Real angle = (treeFireHash(index, 0x51ED) & 0xFFFF) * (2.0f * PI / 65536.0f);
+		Coord3D way;
+		way.set(WWMath::Cos(angle), WWMath::Sin(angle), 0.0f);
+		applyTopplingForce(&tree, &way, 0.0f, W3D_TOPPLE_OPTIONS_NONE);
+	}
+	ParticleSystem *system = tree.fireSystem != INVALID_PARTICLE_SYSTEM_ID ?
+		TheParticleSystemManager->findParticleSystem((ParticleSystemID)tree.fireSystem) : NULL;
+	if (system == NULL) {
+		tree.fireSystem = INVALID_PARTICLE_SYSTEM_ID;
+		return;
+	}
+	if (tree.burnFrames == 0) {
+		system->destroy();
+		tree.fireSystem = INVALID_PARTICLE_SYSTEM_ID;
+		return;
+	}
+	if (tree.m_toppleState != TOPPLE_UPRIGHT) {
+		Vector3 crown;
+		tree.m_mtx.Transform_Vector(tree.m_mtx, Vector3(0.0f, 0.0f, tree.bounds.Center.Z - tree.location.Z), &crown);
+		const Coord3D where = { crown.X, crown.Y, crown.Z };
+		system->setPosition(&where);
+	}
+}
+
 // this is our "bounce" limit -- slightly less that 90 degrees, to account for slop.
-static const Real ANGULAR_LIMIT = PI/2 - PI/64;		
+static const Real ANGULAR_LIMIT = PI/2 - PI/64;
 
 //-------------------------------------------------------------------------------------------------
 ///< Keep track of rotational fall distance, bounce and/or stop when needed.

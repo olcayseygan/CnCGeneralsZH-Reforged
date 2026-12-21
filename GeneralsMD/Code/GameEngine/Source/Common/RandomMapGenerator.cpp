@@ -247,6 +247,7 @@ static const Int K_SCRIPT_LIST_DATA_VERSION_1 = 1;
 #define RMG_START_RING_STEP		0.02f
 #define RMG_START_RIVER_RING_SIZES	4		///< sizes of the mirrored river ring walked for six and eight seats
 #define RMG_START_CLOSE_COST	1.0f	///< score a layout loses for each share its closest pair gives up
+#define RMG_START_HILL_COST		3.0f	///< and on a King of the Hill map for each share one seat is further from the hill than another
 #define RMG_START_CLIFF_COST	30		///< flat steps a cliff cell is worth when seats are compared: the ring routes go a long way round one
 #define RMG_START_NUDGES		4		///< seat moves tried on the chosen layout
 #define RMG_START_NUDGE_CELLS	12.0f	///< and how far one may go
@@ -434,6 +435,7 @@ static const Int K_SCRIPT_LIST_DATA_VERSION_1 = 1;
 #define RMG_ROAD_WATER			2500
 // A plain map's paved roads: one network (buildRoadNetwork). Distances are cells, prices are roadStepCost's.
 #define RMG_PLAZA_HALF			10.0f	///< half a side of the square of road round a start, its corners on the base's flat
+#define RMG_KOTH_PLAZA_HALF		8.0f	///< and of the one round the King of the Hill tower, its corners on the hill's crown
 #define RMG_ROAD_HALF_WIDTH		3.0f	///< the widest road's half, 60 world units across
 #define RMG_ROAD_LINK			7.0f	///< the length of a road's links: short, so each bends little and the renderer miters it
 #define RMG_ROAD_BANK_CLEAR		6.0f	///< what a road keeps from the water, where there is room (theRoadMargins)
@@ -1172,7 +1174,7 @@ static const UnsignedInt RMG_LANE_TEAM_B_SEATS = 0x2A;		///< starts 2, 4, 6
 static const UnsignedInt RMG_LANE_ALL_SEATS = ( 1u << RMG_LANE_SEATS ) - 1;
 static const Int RMG_STYLE_LANE_SEATS_FIRST = RMG_STYLE_SYM_LAST + 1;
 static const Int RMG_STYLE_LANE_SEATS_LAST = RMG_STYLE_LANE_SEATS_FIRST + (Int)RMG_LANE_ALL_SEATS;
-/** The King of the Hill map (RMGLayout::buildKoth), past the seat styles so no older style's number moves:
+/** The King of the Hill map (RMGLayout::raiseKothHill), past the seat styles so no older style's number moves:
 	"-randommap <seed> <players> [size] koth". Two to eight seats; the size is the room's. */
 #define RMG_KOTH_SEATS_MOST		8
 static const Int RMG_STYLE_KOTH = RMG_STYLE_LANE_SEATS_LAST + 1;
@@ -1775,16 +1777,27 @@ public:
 		UnsignedByte m_longDiagonal;
 	};
 	std::vector<RMGBlend> m_blends;
-	std::vector<Int> m_kothRampCells;	///< the King of the Hill ramps' running surface, every cell wholly on one (buildKoth)
+	std::vector<RMGPoint> m_hillSeats;	///< where a King of the Hill map's seats are meant to stand (planKothHill)
+	Real m_hillTurn;					///< the bearing of the first of them
+	std::vector<char> m_hillGround;		///< the cells its hill shaped, down to where the ground is the map's own; empty, as m_hillSeats is, on every other map
+	std::vector<Int> m_hillClimbCells;	///< the straight way up the flank from every start (raiseKothHill)
 
-	/// Ramp cells a unit could not drive: impassable, or steep past RMG_STEEP_BYTES.
-	Int countKothRampFaults( void ) const;
+	/// Cells of those ways a unit could not drive: impassable, or steep past RMG_STEEP_BYTES.
+	Int countHillClimbFaults( void ) const;
 
 private:
 	void buildLane( void );
 	void buildApocalypse( void );
 	void buildAod( void );
-	void buildKoth( void );
+	const RMGLayoutShape *kothLayout( const RMGLayoutShape *rolled ) const;
+	Int startMargin( void ) const;
+	void planKothHill( void );
+	Real hillSpread( const std::vector<RMGPoint>& starts ) const;
+	void raiseKothHill( void );
+	Real hillClimbOff( Real dx, Real dy ) const;
+	void lockKothHill( void );
+	void placeKothTower( void );
+	void openKothHill( void );
 	void buildSymmetric( void );
 	void placeBowlStarts( void );
 	Real bowlRimAt( Real unitX, Real unitY ) const;
@@ -1904,7 +1917,8 @@ private:
 	Int roadCellAt( Real cellX, Real cellY ) const;
 	Bool streetFits( Real fromX, Real fromY, Real toX, Real toY ) const;
 	void pruneDeadStreets( void );
-	void layPlazas( std::vector<Int>& plazas );
+	Int layPlaza( const RMGPoint& centre, Real half );
+	RMGPoint mapMiddle( void ) const;
 	void closeRoadGround( Real cellX, Real cellY, Real radius, RMGRoadGround mark );
 	void closeRoadLink( const RMGRoadLink& link );
 	void crowdRoadLink( const RMGRoadLink& link );
@@ -2161,7 +2175,6 @@ Real RMGLayout::bowlHeight( Real cellX, Real cellY, Real noise ) const
 	massif used to be the same scalloped disc at the same size in the middle of the map. */
 void RMGLayout::planMassif( void )
 {
-	m_massifLobes.clear();
 	if( m_type->m_massif <= 0.0f || m_style )
 		return;
 
@@ -2745,6 +2758,20 @@ Bool RMGLayout::waterAllowedAt( Int mapX, Int mapY ) const
 	// a lake grown into the sea's beach is a bay of it with a bank across its mouth
 	if( !m_seaCoast.empty() && m_seaCoast[cellIndex( mapX, mapY )] < RMG_SEA_LAKE_KEEP )
 		return FALSE;
+	// a King of the Hill map's hill goes up later, straight over any water in its place, and its seats keep their even ring
+	if( !m_hillSeats.empty() )
+	{
+		// the noise keeps a shore off a circle
+		const Real swing = 1.0f + fractalNoise( m_perm, (Real)px * 0.09f + 53.0f, (Real)py * 0.09f - 7.0f, 2 );
+		if( massifClearance( (Real)px, (Real)py ) < RMG_LAKE_SHORE * swing )
+			return FALSE;
+		for( UnsignedInt s = 0; s < m_hillSeats.size(); s++ )
+		{
+			const Real dx = (Real)px - m_hillSeats[s].m_cellX, dy = (Real)py - m_hillSeats[s].m_cellY;
+			if( sqrtf( dx * dx + dy * dy ) < RMG_BLEND_RADIUS + 0.5f * RMG_LAKE_SHORE * swing )
+				return FALSE;
+		}
+	}
 
 	return TRUE;
 }
@@ -5509,6 +5536,22 @@ Real RMGLayout::distanceToNearestStart( Real cellX, Real cellY ) const
 	return nearest;
 }
 
+/** Cells from the playable edge to the nearest a start may stand. The flat disc has to be inside the
+	playable area, and a good deal more than that: the search takes whichever site is furthest from the
+	ones already picked, which on its own walks every base into a corner. A share of the map is kept clear
+	of the edge as well, so there is ground behind a base to retreat into and to be attacked through. A map
+	too small to give that up keeps the disc's own margin and nothing more. */
+Int RMGLayout::startMargin( void ) const
+{
+	const Int playable = m_settings.m_playableCells;
+	Int margin = (Int)(RMG_FLAT_RADIUS + RMG_START_MARGIN);
+	Int inset = (Int)((Real)playable * RMG_START_EDGE_FRACTION);
+	if( inset > margin && playable - 2 * inset >= (Int)(4.0f * RMG_FLAT_RADIUS) )
+		margin = inset;
+	// an outer rim takes its ground from the edge, and the base keeps what it had behind it inside the rim
+	return margin + (Int)( m_rimReach + 0.5f );
+}
+
 /** The starts are found, not placed: every spot the search looks at is scored
 	for how flat and how dry it is, and a seat only ever lands on one of those.
 	Only a river map is mirrored; everywhere else the seats stand on ground the
@@ -5518,18 +5561,7 @@ void RMGLayout::chooseStarts( void )
 	m_starts.clear();
 
 	Int playable = m_settings.m_playableCells;
-
-	/* The flat disc has to be inside the playable area, and a good deal more than that: the search
-		below takes whichever site is furthest from the ones already picked, which on its own walks
-		every base into a corner. A share of the map is kept clear of the edge as well, so there is
-		ground behind a base to retreat into and to be attacked through. A map too small to give
-		that up keeps the disc's own margin and nothing more. */
-	Int margin = (Int)(RMG_FLAT_RADIUS + RMG_START_MARGIN);
-	Int inset = (Int)((Real)playable * RMG_START_EDGE_FRACTION);
-	if( inset > margin && playable - 2 * inset >= (Int)(4.0f * RMG_FLAT_RADIUS) )
-		margin = inset;
-	// an outer rim takes its ground from the edge, and the base keeps what it had behind it inside the rim
-	margin += (Int)( m_rimReach + 0.5f );
+	const Int margin = startMargin();
 	/* A range's foot may come into a base's outer ring, which leaves it standing (flattenBases), but
 		not up to its flat. Kept clear of the whole ring, a Tiny map's range left one side no seat. */
 	const Real rangeKeep = RMG_BLEND_RADIUS + RMG_RANGE_BASE_KEEP;
@@ -5673,8 +5705,10 @@ void RMGLayout::chooseStarts( void )
 		// a ring that ran out of sites seats nobody; the layouts below seat everybody
 	}
 
-	// A duel is fair by symmetry: each base is the other's nearest enemy, at one walk.
-	if( players == 2 )
+	/* A duel is fair by symmetry: each base is the other's nearest enemy, at one walk. A hill in the middle
+		has to be as far from the one as from the other too, so there a duel sits on a ring like the rest. */
+	const Bool hasHill = m_settings.m_style == RMG_STYLE_KOTH;
+	if( players == 2 && !hasHill )
 	{
 		searchStarts( candidates );
 		return;
@@ -5719,21 +5753,23 @@ void RMGLayout::chooseStarts( void )
 	}
 
 	// Six seats and the furthest-from-the-rest search walks the last ones into the corners.
-	if( players < RMG_CIRCLE_PLAYERS )
+	if( players < RMG_CIRCLE_PLAYERS && !hasHill )
 	{
 		searchStarts( candidates );
 		layouts.push_back( m_starts );
 	}
 
-	Real seedTurn = (Real)(hashCell( m_settings.m_seed, 5, 11 ) % 8U) * (PI * 0.25f);
+	// round a hill the water already keeps off one turn's seats (planKothHill), so no other is tried
+	Real seedTurn = hasHill ? m_hillTurn : (Real)(hashCell( m_settings.m_seed, 5, 11 ) % 8U) * (PI * 0.25f);
 	Real seatArc = 2.0f * PI / (Real)players;
+	const Int turns = hasHill ? 1 : RMG_START_RING_TURNS;
 	for( Int size = 0; size < RMG_START_RING_SIZES; size++ )
 	{
 		Real ring = (Real)playable * (RMG_CIRCLE_RADIUS - RMG_START_RING_STEP * (Real)size);
 		if( ring > ringLimit )
 			ring = ringLimit;
 
-		for( Int turn = 0; turn < RMG_START_RING_TURNS; turn++ )
+		for( Int turn = 0; turn < turns; turn++ )
 		{
 			ringStarts( candidates, seedTurn + seatArc * (Real)turn / (Real)RMG_START_RING_TURNS, ring, 0.0f );
 			if( (Int)m_starts.size() == players )
@@ -5789,6 +5825,8 @@ void RMGLayout::chooseStarts( void )
 		if( anyEven && lopsided[layout] )
 			continue;
 		Real score = spreads[layout] + RMG_START_CLOSE_COST * (1.0f - (Real)closest[layout] / (Real)farthest);
+		if( hasHill )
+			score += RMG_START_HILL_COST * hillSpread( layouts[layout] );
 		if( score < bestScore )
 		{
 			bestScore = score;
@@ -5804,7 +5842,7 @@ void RMGLayout::chooseStarts( void )
 		priceRiverByFords( forded );
 		nudgeStarts( candidates, forded, farthest );
 	}
-	else
+	else if( !hasHill )
 		nudgeStarts( candidates, cost, farthest );
 }
 
@@ -6078,6 +6116,8 @@ void RMGLayout::ringStarts( const std::vector<RMGStartCandidate>& candidates, Re
 	Real centre = (Real)m_settings.m_playableCells * 0.5f;
 	std::vector<char> used( candidates.size(), 0 );
 	Real hardFloor = 2.0f * RMG_FLAT_RADIUS + 6.0f;
+	// what a rough site is worth in cells: round a hill the even ring counts for more, the base levels its ground
+	const Real roughCost = m_hillSeats.empty() ? 0.5f : 0.1f;
 
 	for( Int seat = 0; seat < m_settings.m_numPlayers; seat++ )
 	{
@@ -6111,7 +6151,7 @@ void RMGLayout::ringStarts( const std::vector<RMGStartCandidate>& candidates, Re
 
 			Real dx = candidates[i].m_cellX - targetX;
 			Real dy = candidates[i].m_cellY - targetY;
-			Real score = sqrtf( dx * dx + dy * dy ) + candidates[i].m_roughness * 0.5f;
+			Real score = sqrtf( dx * dx + dy * dy ) + candidates[i].m_roughness * roughCost;
 			if( score < bestScore || (clearOfTheFloor && !foundClear) )
 			{
 				bestScore = score;
@@ -7889,7 +7929,7 @@ Int RMGLayout::spanBytes( Int x, Int y ) const
 
 /** The ground the finishing passes leave alone, as 1, or RMG_SETTLE_KEEP_SHORE for the shore: under
 	and round whatever stands on it by now (trees, rocks, waypoints and road points apart), the
-	water's edge, and every base's level. */
+	water's edge, a King of the Hill map's hill, and every base's level. */
 void RMGLayout::markStandingGround( std::vector<char>& keep ) const
 {
 	keep.assign( m_width * m_height, 0 );
@@ -7919,6 +7959,11 @@ void RMGLayout::markStandingGround( std::vector<char>& keep ) const
 		{
 			if( keep[cellIndex( x, y )] )
 				continue;
+			if( !m_hillGround.empty() && m_hillGround[cellIndex( x, y )] )
+			{
+				keep[cellIndex( x, y )] = 1;
+				continue;
+			}
 			Real shore;
 			insideLake( (Real)( x - RMG_BORDER_CELLS ), (Real)( y - RMG_BORDER_CELLS ), &shore );
 			if( shore < RMG_SETTLE_SHORE )
@@ -9945,30 +9990,33 @@ void RMGLayout::pruneDeadStreets( void )
 			m_roadPorts.erase( m_roadPorts.begin() + p );
 }
 
-/** A square of road round every start, on the flat every seat has, with a way out in the middle of each
-	side. A road used to stop dead at the edge of a base's level; it comes to the square now. plazas gets
-	one node of each square, in seat order. */
-void RMGLayout::layPlazas( std::vector<Int>& plazas )
+/** A square of road, half a side long either way, with a way out in the middle of each side; returns one
+	node of it. A road used to stop dead at the edge of a base's level; it comes to the start's square now. */
+Int RMGLayout::layPlaza( const RMGPoint& centre, Real half )
 {
 	static const Int theCornerX[4] = { -1, 1, 1, -1 };
 	static const Int theCornerY[4] = { -1, -1, 1, 1 };
-	for( UnsignedInt s = 0; s < m_starts.size(); s++ )
+	Int middle = -1;
+	for( Int side = 0; side < 4; side++ )
 	{
-		Int middle = -1;
-		for( Int side = 0; side < 4; side++ )
-		{
-			const Int next = ( side + 1 ) % 4;
-			const Real outX = 0.5f * (Real)( theCornerX[side] + theCornerX[next] );
-			const Real outY = 0.5f * (Real)( theCornerY[side] + theCornerY[next] );
-			middle = roadNodeAt( m_starts[s].m_cellX + RMG_PLAZA_HALF * outX, m_starts[s].m_cellY + RMG_PLAZA_HALF * outY );
-			const Int ends[2] = { side, next };
-			for( Int e = 0; e < 2; e++ )
-				linkRoad( roadNodeAt( m_starts[s].m_cellX + RMG_PLAZA_HALF * (Real)theCornerX[ends[e]],
-					m_starts[s].m_cellY + RMG_PLAZA_HALF * (Real)theCornerY[ends[e]] ), middle, RMG_ROAD_PLAZA );
-			addRoadPort( middle, outX, outY, FALSE );
-		}
-		plazas.push_back( middle );
+		const Int next = ( side + 1 ) % 4;
+		const Real outX = 0.5f * (Real)( theCornerX[side] + theCornerX[next] );
+		const Real outY = 0.5f * (Real)( theCornerY[side] + theCornerY[next] );
+		middle = roadNodeAt( centre.m_cellX + half * outX, centre.m_cellY + half * outY );
+		const Int ends[2] = { side, next };
+		for( Int e = 0; e < 2; e++ )
+			linkRoad( roadNodeAt( centre.m_cellX + half * (Real)theCornerX[ends[e]],
+				centre.m_cellY + half * (Real)theCornerY[ends[e]] ), middle, RMG_ROAD_PLAZA );
+		addRoadPort( middle, outX, outY, FALSE );
 	}
+	return middle;
+}
+
+RMGPoint RMGLayout::mapMiddle( void ) const
+{
+	RMGPoint middle;
+	middle.m_cellX = middle.m_cellY = 0.5f * (Real)m_settings.m_playableCells;
+	return middle;
 }
 
 /// Marks a disc of the ground roads are searched over; closed ground stays closed.
@@ -10050,6 +10098,8 @@ void RMGLayout::markRoadGround( Int margin )
 	}
 	for( UnsignedInt s = 0; s < m_starts.size(); s++ )
 		closeRoadGround( m_starts[s].m_cellX, m_starts[s].m_cellY, RMG_PLAZA_HALF, RMG_GROUND_TAKEN );
+	if( !m_hillGround.empty() )
+		closeRoadGround( mapMiddle().m_cellX, mapMiddle().m_cellY, RMG_KOTH_PLAZA_HALF, RMG_GROUND_TAKEN );
 	for( UnsignedInt t = 0; t < m_townPlates.size(); t++ )
 	{
 		const RMGTownPlate& plate = m_townPlates[t];
@@ -10563,23 +10613,28 @@ void RMGLayout::joinNetworks( void )
 }
 
 /** One network of shortest links is a tree, and two neighbours at the tips of it are a long drive apart.
-	Such a pair gets a second way round, from the one's square back in near the other's. */
+	Such a pair gets a second way round, from the one's square back in near the other's; so does a start
+	with a long drive to the square on a King of the Hill map's hill, which plazas then ends with. */
 void RMGLayout::shortenDetours( const std::vector<Int>& plazas )
 {
-	const Int seats = (Int)plazas.size();
-	const Int pairs = seats > 2 ? seats : 1;
-	for( Int i = 0; i < pairs; i++ )
+	auto shorten = [&]( Int from, Int to, Real apart )
 	{
-		const Int next = ( i + 1 ) % seats;
 		std::vector<Real> distances;
-		roadDistances( plazas[i], distances );
-		const Real detour = distances[plazas[next]];
-		if( detour < RMG_ROAD_DETOUR * cellsBetween( m_starts[i], m_starts[next] ) )
-			continue;
+		roadDistances( plazas[from], distances );
+		const Real detour = distances[plazas[to]];
+		if( detour < RMG_ROAD_DETOUR * apart )
+			return;
 		const Real roundPlaza = 4.0f * RMG_PLAZA_HALF + 1.0f;
 		joinRoads( [&]( const RMGRoadDoor& door ) { return (Bool)( distances[door.m_node] >= 0.0f && distances[door.m_node] <= roundPlaza ); },
 			[&]( const RMGRoadDoor& door ) { return (Bool)( distances[door.m_node] > RMG_ROAD_DETOUR_FAR * detour ); }, FALSE );
-	}
+	};
+	const Int seats = (Int)m_starts.size();
+	if( (Int)plazas.size() > seats )
+		for( Int i = 0; i < seats; i++ )
+			shorten( i, seats, cellsBetween( m_starts[i], mapMiddle() ) );
+	const Int pairs = seats > 2 ? seats : 1;
+	for( Int i = 0; i < pairs; i++ )
+		shorten( i, ( i + 1 ) % seats, cellsBetween( m_starts[i], m_starts[( i + 1 ) % seats] ) );
 }
 
 /** The ground under every road, level from side to side and eased along it. A point a cell stands on
@@ -10684,8 +10739,8 @@ void RMGLayout::levelRoads( void )
 	}
 }
 
-/** A plain map's roads: one network with no loose end. Every start has its square (layPlazas), every town
-	its streets (placeTowns); a road is laid up to either end of every bridge, then the shortest from each
+/** A plain map's roads: one network with no loose end. Every start and the tower of a King of the Hill map
+	has its square (layPlaza), every town its streets (placeTowns); a road is laid up to either end of every bridge, then the shortest from each
 	separate piece to the next until one is left, then a second way round where two neighbours' road is a
 	long detour, and last the roads out of the map. They used to be the passes the ground was carved with,
 	drawn where one happened to be: cut off at every base, bank and street, and none at all on a map whose
@@ -10693,7 +10748,10 @@ void RMGLayout::levelRoads( void )
 void RMGLayout::buildRoadNetwork( void )
 {
 	std::vector<Int> plazas;
-	layPlazas( plazas );
+	for( UnsignedInt s = 0; s < m_starts.size(); s++ )
+		plazas.push_back( layPlaza( m_starts[s], RMG_PLAZA_HALF ) );
+	if( !m_hillGround.empty() )
+		plazas.push_back( layPlaza( mapMiddle(), RMG_KOTH_PLAZA_HALF ) );
 	buildPassability();
 	if( !m_riverLine.empty() )
 	{
@@ -16281,365 +16339,260 @@ void RMGLayout::buildSymmetric( void )
 // The King of the Hill map
 //-----------------------------------------------------------------------------
 
-/* King of the Hill plays on this map (KothDirector.h): a round field walled by mountains, the starts
-	spread round its rim, and one round hill in the middle, the highest ground on the map. A wide skirt
-	rises gently from the field to the foot of a cliff wall, and the wall stands to a flat crown big
-	enough for the tower and a fight round it. The only ways up are its ramps, straight causeways on the
-	hill's radii at one even grade from the skirt to the crown's edge, six cells wide with their sides
-	blended down into the skirt and the wall, one on every seat's bearing and one between when the seats
-	are few. Between the bases and the hill every seat's sector is the same ground turned (localOf): a
-	rock outcrop either side of its road, a broken rock ridge on each seam, woods in clumps, an oil
-	derrick on each seam below the ridge's end and a pile out by the bases, and a road from every base
-	straight up its ramp to the crown. A dock stands behind every start. The ground wears an Art of
-	Defense theme (rmgAodBiome): cliff texture on the wall and the steep sides, dirt on the crown and the
-	ramps, the field's own ground on the skirt.
+/* King of the Hill plays on this map (KothDirector.h): a plain map, its water, woods, towns, money and
+	roads laid as on any other, with one hill standing in the middle of it (the owner, 2026-12-22: "a more
+	natural hill, not one of ramps"). It has no way up of its own: the flank falls off a level crown on
+	uneven ground that a unit climbs from any side, its outline and its width wandering with the bearing,
+	and here and there it breaks off in a crag with a slope of scree at its foot. No crag stands in the
+	straight way up from a start, so every seat has the same climb. A square of road lies round the tower
+	and joins the map's network, the roads finding their own way over the flank.
+
+	The hill is a massif lobe to everything that finds a place, so the lakes, the starts, the money and the
+	towns keep off it, and wall to everything that carves, so its flank stays as it is raised here, until
+	the roads are laid (openKothHill).
 
 	Koth_Centre		waypoint on the crown, which wakes the director
 	KothHill		the KothTower on it (objectName) */
-#define RMG_KOTH_GROUND			40.0f	///< height bytes of the field
-#define RMG_KOTH_ROLL			6.0f	///< bytes the field rolls up and down by on a slow noise
-#define RMG_KOTH_SKIRT			40.0f	///< bytes the skirt rises from the field to the wall's foot
-#define RMG_KOTH_CROWN			72.0f	///< bytes the crown stands over the wall's foot: 112 over the field, 70 world units
+#define RMG_KOTH_RISE			76.0f	///< bytes the crown stands over the ground round the hill, 47 world units
 #define RMG_KOTH_CROWN_LEAST	12.0f	///< cells from the middle to the crown's edge, and one more a seat
-#define RMG_KOTH_FACE			3.0f	///< cells the wall drops over: 24 bytes a cell, past RMG_CLIFF_BYTES
-#define RMG_KOTH_RAMP_HALF		3.0f	///< cells from a ramp's middle to the edge of its even running surface
-#define RMG_KOTH_RAMP_SIDE		2.5f	///< cells its side takes to blend down into the skirt or the wall
-#define RMG_KOTH_RAMP_GRADE		5.0f	///< bytes a ramp climbs a cell: a diagonal cell spans 7, under RMG_STEEP_BYTES
-#define RMG_KOTH_RAMPS_MOST		8
-#define RMG_KOTH_SKIRT_SHARE	0.55f	///< the skirt's share of the ground from the wall's foot to the start ring
-#define RMG_KOTH_RIM_IN			6.0f	///< cells the mountain ring keeps off the map's edge
-#define RMG_KOTH_MOUNTAIN		54.0f	///< bytes the ring rises over the field, under the crown
-#define RMG_KOTH_START_IN		34.0f	///< cells from the ring's foot to a start
-#define RMG_KOTH_DOCK_OUT		18.0f	///< cells from a start to its dock, straight out
-#define RMG_KOTH_BASE_FLAT		14.0f	///< cells of flat round a start
-#define RMG_KOTH_OUTCROP		5.0f	///< cells an outcrop reaches from its middle
-#define RMG_KOTH_OUTCROP_RISE	30.0f	///< bytes it stands, over a cell's edge: a cliff all round
-#define RMG_KOTH_OUTCROP_AT		0.5f	///< its share of the ground from the skirt's foot to the start ring
-#define RMG_KOTH_RIDGE_ROCK		2.6f	///< cells each rock of a seam's ridge reaches
-#define RMG_KOTH_RIDGE_FROM		0.08f	///< the ridge's share from the skirt's foot where it starts
-#define RMG_KOTH_RIDGE_TO		0.32f	///< and ends
-#define RMG_KOTH_RIDGE_STEP		3.0f	///< cells between two of its rocks
-#define RMG_KOTH_DERRICK_AT		0.62f	///< a seam's derrick, its share from the skirt's foot
-#define RMG_KOTH_PILE_AT		0.92f	///< a seam's pile
-#define RMG_KOTH_ROAD_CLEAR		6.0f	///< cells either side of a road that no tree or rock takes
+#define RMG_KOTH_CROWN_SWING	0.3f	///< of that, how far out the edge wanders at the most
+#define RMG_KOTH_FLANK			22.0f	///< cells the flank takes to the foot at the least: 5 bytes a cell at the most, a diagonal cell under RMG_STEEP_BYTES
+#define RMG_KOTH_FLANK_SWING	0.2f	///< of that, how much wider it runs at the most
+#define RMG_KOTH_CLIMB_HALF		6.0f	///< cells either side of a start's straight way up that no crag comes into
+#define RMG_KOTH_CLIMB_SIDE		5.0f	///< and the cells over which one comes up to its full height past them
+#define RMG_KOTH_CLIMB_CHECKED	3.0f	///< cells either side of it that hillClimbFaults looks at
+#define RMG_KOTH_CRAG_SHOULDER	0.9f	///< of the rise, where a crag's face breaks off
+#define RMG_KOTH_CRAG_SCREE		0.3f	///< and where it comes down to the scree
+#define RMG_KOTH_CRAG_FACE		0.13f	///< of the flank's width, what the face takes: about 20 bytes a cell, past RMG_CLIFF_BYTES
+#define RMG_KOTH_CRAG_HIGHEST	0.15f	///< of the flank's width, how far down it the face starts at the least
+#define RMG_KOTH_CRAG_LOWEST	0.55f	///< and at the most
+#define RMG_KOTH_LEVEL			11.0f	///< cells round the tower that stay dead level, its square of road on them
+#define RMG_KOTH_BROW			6.0f	///< and the cells past them over which the humps and hollows come up
+#define RMG_KOTH_ROUGH			12.0f	///< bytes those go up and down at the most
+#define RMG_KOTH_ROUGH_CLIMB	0.2f	///< of that, what is left of them on a start's way up
+#define RMG_KOTH_TURNS			12		///< turns of the seats' ring tried for the one furthest from the sea
+#define RMG_KOTH_CORNER_SEATS	4		///< the most seats whose ring can turn clear of a sea in every corner
+#define RMG_KOTH_BLEND			10.0f	///< cells past the hill's foot over which the ground becomes the map's own
+#define RMG_KOTH_LEVEL_LEAST	50.0f	///< height bytes the hill's foot stands at the least, well over the water
+#define RMG_KOTH_LEVEL_MOST		130.0f	///< and at the most, so the crown stays under a height byte's end
+#define RMG_KOTH_SEAT_ROOM		4.0f	///< cells a start's ring keeps past the blend and the base's own, for the search to snap in
 
-/// the hill's ramps on a map of that many seats: two a seat for two and three, one a seat from four
-static Int rmgKothRamps( Int players )
+/// cells from the middle to the crown's edge where it wanders out the least
+static Real rmgKothCrown( Int players )
 {
-	return std::min( (Int)RMG_KOTH_RAMPS_MOST, players >= 4 ? players : 2 * players );
+	return RMG_KOTH_CROWN_LEAST + (Real)players;
 }
 
-void RMGLayout::buildKoth( void )
+/// cells from the middle to the hill's foot where it runs out the furthest
+static Real rmgKothFoot( Int players )
 {
-	m_style = NULL;
-	m_styleScale = 1.0f;
-	m_skeleton = FALSE;
-	m_type = &theMapTypes[RMG_MAP_PLAINS];
-	const Int legacyBiome = rmgLegacyBiomeFor( m_settings.m_seed );
-	m_biome = rmgAodBiome( legacyBiome );
-	m_timeOfDay = rmgTimeOfDayFor( m_settings.m_seed );
-	m_snowy = legacyBiome == RMG_BIOME_WINTER;
-	const UnsignedInt seed = (UnsignedInt)m_settings.m_seed;
-	seedPermutation( m_settings.m_seed, m_perm );
+	return rmgKothCrown( players ) * ( 1.0f + RMG_KOTH_CROWN_SWING ) + RMG_KOTH_FLANK * ( 1.0f + RMG_KOTH_FLANK_SWING );
+}
 
-	const Int players = m_settings.m_numPlayers, ramps = rmgKothRamps( players );
+/// the least playable cells whose ring of starts stands clear of the hill
+static Int rmgKothLeastCells( Int players )
+{
+	const Real ring = rmgKothFoot( players ) + RMG_KOTH_BLEND + RMG_BLEND_RADIUS + RMG_KOTH_SEAT_ROOM;
+	return (Int)( ring / RMG_CIRCLE_RADIUS ) + 1;
+}
+
+/** The layout a hill map takes for the one its seed rolls. Nothing may run through the middle, a rim or a
+	sea all round needs the room for a ring of starts inside it, and a sea in the corners a ring with room
+	between its seats; lakes fit every map. */
+const RMGLayoutShape *RMGLayout::kothLayout( const RMGLayoutShape *rolled ) const
+{
+	const Bool closesIn = rolled->m_rim || rolled->m_sea == RMG_SEA_ISLAND || rolled->m_sea == RMG_SEA_PENINSULA;
+	const Real edgeKept = RMG_SEA_WIDTH + RMG_SEA_SWING;
+	const Bool roomInside = ( 1.0f - 2.0f * edgeKept ) * (Real)m_settings.m_playableCells
+		>= (Real)rmgKothLeastCells( m_settings.m_numPlayers );
+	const Bool seatsInCorners = rolled->m_sea == RMG_SEA_CORNERS && m_settings.m_numPlayers > RMG_KOTH_CORNER_SEATS;
+	return rolled->m_river || rolled->m_range || seatsInCorners || ( closesIn && !roomInside ) ? &theLayouts[RMG_LAYOUT_LAKES] : rolled;
+}
+
+/** The hill's place, as a lobe of a massif the size of the hill and its blend, for whatever looks for a site,
+	and the ring its seats will stand on, so the lakes leave it to them: grown first, lakes took one side of
+	a small map's ring and all four seats stood on the other. The seats turn to where the sea is furthest. */
+void RMGLayout::planKothHill( void )
+{
+	const Int players = m_settings.m_numPlayers;
+	const Real playable = (Real)m_settings.m_playableCells, half = 0.5f * playable;
+	const Real ring = std::min( playable * RMG_CIRCLE_RADIUS, half - (Real)startMargin() );
+	const Real seatArc = 2.0f * PI / (Real)players;
+	const Real seedTurn = 2.0f * PI * hashUnit( (UnsignedInt)m_settings.m_seed + 71001U, 0, 0 );
+	const Int turns = m_seaCoast.empty() ? 1 : RMG_KOTH_TURNS;
+	Real driest = -1.0e9f;
+	for( Int t = 0; t < turns; t++ )
+	{
+		const Real turn = seedTurn + seatArc * (Real)t / (Real)turns;
+		std::vector<RMGPoint> seats;
+		Real coast = 1.0e9f;
+		for( Int s = 0; s < players; s++ )
+		{
+			RMGPoint seat;
+			seat.m_cellX = half + ring * Cos( turn + seatArc * (Real)s );
+			seat.m_cellY = half + ring * Sin( turn + seatArc * (Real)s );
+			seats.push_back( seat );
+			if( !m_seaCoast.empty() )
+				coast = std::min( coast, m_seaCoast[roadCellAt( seat.m_cellX, seat.m_cellY )] );
+		}
+		if( coast <= driest )
+			continue;
+		driest = coast;
+		m_hillTurn = turn;
+		m_hillSeats.swap( seats );
+	}
+
+	const Real slopeOut = 0.5f * ( RMG_MASSIF_SLOPE_RIM - RMG_MASSIF_RIM );
+	RMGMassifLobe lobe = {};
+	lobe.m_cos = 1.0f;
+	lobe.m_cellX = lobe.m_cellY = half;
+	lobe.m_major = lobe.m_minor = ( rmgKothFoot( players ) + RMG_KOTH_BLEND - slopeOut ) / ( 1.0f + RMG_MASSIF_WOBBLE );
+	m_massifLobes.push_back( lobe );
+}
+
+/// How much further the furthest start is from the middle than the nearest, as a share of the nearest; 0 is even.
+Real RMGLayout::hillSpread( const std::vector<RMGPoint>& starts ) const
+{
+	const RMGPoint middle = mapMiddle();
+	Real nearest = cellsBetween( starts[0], middle ), farthest = nearest;
+	for( UnsignedInt s = 1; s < starts.size(); s++ )
+	{
+		nearest = std::min( nearest, cellsBetween( starts[s], middle ) );
+		farthest = std::max( farthest, cellsBetween( starts[s], middle ) );
+	}
+	return farthest / nearest - 1.0f;
+}
+
+/** The hill raised on the finished ground, the starts already chosen: level with the mean of the ground
+	round it, so it stands on the map and not in a pit or on a plate. */
+void RMGLayout::raiseKothHill( void )
+{
+	const Int players = m_settings.m_numPlayers;
 	const Real half = 0.5f * (Real)m_settings.m_playableCells;
-	m_width = m_settings.m_playableCells + 2 * RMG_BORDER_CELLS;
-	m_height = m_width;
-	m_waterHeight = 0.0f;
-	m_playable = TRUE;
-	m_starts.clear();
-	m_objects.clear();
-	m_waypointLinks.clear();
-	m_lakes.clear();
-	m_areas.clear();
-	m_sites.clear();
-	m_routeLock.clear();
-	const Int cells = m_width * m_height;
-	m_inLake.assign( cells, 0 );
+	const Real crown = rmgKothCrown( players ), reach = rmgKothFoot( players ) + RMG_KOTH_BLEND;
 
-	const Real rim = half - RMG_KOTH_RIM_IN;
-	const Real startRing = rim - RMG_KOTH_START_IN;
-	const Real turn = 2.0f * PI * hashUnit( seed + 71001U, 0, 0 );
-	const Real rampStep = 2.0f * PI / (Real)ramps;
-	const Real seatStep = 2.0f * PI / (Real)players;
-	const Real crown = RMG_KOTH_CROWN_LEAST + (Real)players;
-	const Real ledge = crown + RMG_KOTH_FACE;
-	const Real foot = ledge + RMG_KOTH_SKIRT_SHARE * ( startRing - ledge );
-	const Real span = startRing - foot;
-	const Real top = RMG_KOTH_SKIRT + RMG_KOTH_CROWN;
-
-	// a point seen from its own seat's bearing, that seat's road along +x: every sector is the same ground turned
-	auto localOf = [&]( Real dx, Real dy, Real *lx, Real *ly )
+	const Int bearings = 64;
+	Real level = 0.0f;
+	for( Int b = 0; b < bearings; b++ )
 	{
-		const Real r = sqrtf( dx * dx + dy * dy );
-		Real a = ATan2( dy, dx ) - turn;
-		a -= seatStep * floorf( a / seatStep + 0.5f );
-		*lx = r * Cos( a );
-		*ly = r * Sin( a );
-	};
-
-	// the hill without its ramps, by distance from the middle: the crown, the wall, the skirt down to the field
-	auto profileAt = [&]( Real r ) -> Real
-	{
-		if( r <= crown )
-			return top;
-		if( r < ledge )
-			return RMG_KOTH_SKIRT + RMG_KOTH_CROWN * ( 1.0f - ( r - crown ) / RMG_KOTH_FACE );
-		const Real u = rmgUnit( ( r - ledge ) / ( foot - ledge ) );
-		return RMG_KOTH_SKIRT * ( 1.0f - u * u * ( 3.0f - 2.0f * u ) );
-	};
-	// a ramp's running surface, falling one grade a cell from the crown's edge; it ends where it meets the skirt
-	auto rampLineAt = [&]( Real along ) -> Real
-	{
-		return top - RMG_KOTH_RAMP_GRADE * std::max( 0.0f, along - crown );
-	};
-	Real rampEnd = ledge;
-	while( rampEnd < foot && rampLineAt( rampEnd ) > profileAt( rampEnd ) )
-		rampEnd += 0.25f;
-	std::vector<Real> rampX( ramps ), rampY( ramps );
-	for( Int k = 0; k < ramps; k++ )
-	{
-		rampX[k] = Cos( turn + rampStep * (Real)k );
-		rampY[k] = Sin( turn + rampStep * (Real)k );
+		const Real angle = 2.0f * PI * (Real)b / (Real)bearings;
+		level += (Real)m_heights[roadCellAt( half + reach * Cos( angle ), half + reach * Sin( angle ) )] / (Real)bearings;
 	}
-	// the nearest ramp's frame: how far along its radius and how far off its middle line; FALSE off every ramp's reach
-	auto rampFrame = [&]( Real dx, Real dy, Real *along, Real *off ) -> Bool
+	level = std::max( RMG_KOTH_LEVEL_LEAST, std::min( RMG_KOTH_LEVEL_MOST, level ) );
+
+	// nought to one on a field read on the bearing alone, so the crown, the flank and the crags each wander round the hill
+	auto roundHill = [&]( Real unitX, Real unitY, Real turns, Real field ) -> Real
 	{
-		for( Int k = 0; k < ramps; k++ )
+		return rmgUnit( 0.5f + 1.4f * fractalNoise( m_perm, unitX * turns + field, unitY * turns - field, 2 ) );
+	};
+	// the share of the rise left at t of the way down the flank: a slope rounded at both ends, no steeper than 1.35 of an even one
+	auto slopeAt = [&]( Real t ) -> Real
+	{
+		return 1.0f - lerpReal( t, fadeCurve( t ), 0.7f );
+	};
+	// and down a crag that breaks off at face: a shoulder, the face, its scree
+	auto cragAt = [&]( Real t, Real face ) -> Real
+	{
+		if( t < face )
+			return lerpReal( 1.0f, RMG_KOTH_CRAG_SHOULDER, t / face );
+		const Real down = ( t - face ) / RMG_KOTH_CRAG_FACE;
+		if( down < 1.0f )
+			return lerpReal( RMG_KOTH_CRAG_SHOULDER, RMG_KOTH_CRAG_SCREE, down );
+		return RMG_KOTH_CRAG_SCREE * ( 1.0f - fadeCurve( ( t - face - RMG_KOTH_CRAG_FACE ) / ( 1.0f - face - RMG_KOTH_CRAG_FACE ) ) );
+	};
+
+	if( m_wall.empty() )
+		m_wall.assign( m_width * m_height, 0 );
+	m_hillGround.assign( m_width * m_height, 0 );
+	const Int box = (Int)reach + 1, middle = (Int)( half + 0.5f ) + RMG_BORDER_CELLS;
+	for( Int y = middle - box; y <= middle + box; y++ )
+	{
+		for( Int x = middle - box; x <= middle + box; x++ )
 		{
-			const Real a = dx * rampX[k] + dy * rampY[k];
-			const Real d = fabsf( dy * rampX[k] - dx * rampY[k] );
-			if( a < crown - 1.0f || a > rampEnd || d > RMG_KOTH_RAMP_HALF + RMG_KOTH_RAMP_SIDE )
+			const Real dx = (Real)( x - RMG_BORDER_CELLS ) - half, dy = (Real)( y - RMG_BORDER_CELLS ) - half;
+			const Real r = sqrtf( dx * dx + dy * dy );
+			if( r >= reach )
 				continue;
-			*along = a;
-			*off = d;
-			return TRUE;
-		}
-		return FALSE;
-	};
-
-	// the hill's height over the field: the profile, with each ramp's surface laid in and its sides blended down
-	auto hillAt = [&]( Real dx, Real dy, Bool *onRamp ) -> Real
-	{
-		const Real h = profileAt( sqrtf( dx * dx + dy * dy ) );
-		Real along, off;
-		*onRamp = rampFrame( dx, dy, &along, &off );
-		if( !*onRamp )
-			return h;
-		const Real side = rmgUnit( ( off - RMG_KOTH_RAMP_HALF ) / RMG_KOTH_RAMP_SIDE );
-		const Real weight = 1.0f - side * side * ( 3.0f - 2.0f * side );
-		return h + ( rampLineAt( along ) - h ) * weight;
-	};
-
-	// the rocks of one sector in its own frame: an outcrop either side of the road, a broken ridge on each seam
-	struct KothRock { Real m_x, m_y, m_reach, m_rise; };
-	std::vector<KothRock> rocks;
-	const Real outcropAngle = ( 0.2f + 0.08f * hashUnit( seed + 71011U, 0, 0 ) ) * seatStep;
-	const Real outcropAt = foot + RMG_KOTH_OUTCROP_AT * span;
-	// the ridge starts clear of a seam ramp's foot, its first rock at its roughest (rockAt's 1.15) a cell short of it
-	const Real ridgeFrom = std::max( foot + RMG_KOTH_RIDGE_FROM * span, rampEnd + 1.15f * RMG_KOTH_RIDGE_ROCK + 1.0f );
-	const Real ridgeTo = std::max( foot + RMG_KOTH_RIDGE_TO * span, ridgeFrom + RMG_KOTH_RIDGE_STEP );
-	const Int ridgeRocks = std::max( 2, (Int)( ( ridgeTo - ridgeFrom ) / RMG_KOTH_RIDGE_STEP ) + 1 );
-	for( Int side = -1; side <= 1; side += 2 )
-	{
-		const KothRock outcrop = { outcropAt * Cos( side * outcropAngle ), outcropAt * Sin( side * outcropAngle ),
-			RMG_KOTH_OUTCROP, RMG_KOTH_OUTCROP_RISE };
-		rocks.push_back( outcrop );
-		const Real seam = 0.5f * seatStep * (Real)side;
-		for( Int k = 0; k < ridgeRocks; k++ )
-		{
-			const Real along = ridgeFrom + ( ridgeTo - ridgeFrom ) * (Real)k / (Real)( ridgeRocks - 1 );
-			const KothRock rock = { along * Cos( seam ), along * Sin( seam ), RMG_KOTH_RIDGE_ROCK,
-				RMG_KOTH_OUTCROP_RISE * ( 0.7f + 0.3f * hashUnit( seed + 71013U, k, 0 ) ) };
-			rocks.push_back( rock );
+			const Real unitX = r > 0.0f ? dx / r : 1.0f, unitY = r > 0.0f ? dy / r : 0.0f;
+			const Real edge = crown * ( 1.0f + RMG_KOTH_CROWN_SWING * roundHill( unitX, unitY, 1.4f, 61.0f ) );
+			const Real flank = RMG_KOTH_FLANK * ( 1.0f + RMG_KOTH_FLANK_SWING * roundHill( unitX, unitY, 1.5f, 17.0f ) );
+			const Real foot = edge + flank, down = rmgUnit( ( r - edge ) / flank );
+			const Real off = hillClimbOff( dx, dy );
+			const Real beside = rmgUnit( ( off - RMG_KOTH_CLIMB_HALF ) / RMG_KOTH_CLIMB_SIDE );
+			const Real crag = fadeCurve( beside * rmgUnit( 2.4f * roundHill( unitX, unitY, 1.7f, 83.0f ) - 0.9f ) );
+			const Real face = lerpReal( RMG_KOTH_CRAG_HIGHEST, RMG_KOTH_CRAG_LOWEST, roundHill( unitX, unitY, 3.4f, 39.0f ) );
+			// from the square round the tower, which stands level, out over the crown's brow and down to the foot
+			const Real rough = RMG_KOTH_ROUGH * rmgUnit( ( r - RMG_KOTH_LEVEL ) / RMG_KOTH_BROW ) * ( 1.0f - down )
+				* lerpReal( RMG_KOTH_ROUGH_CLIMB, 1.0f, beside ) * fractalNoise( m_perm, dx * 0.1f + 9.0f, dy * 0.1f - 4.0f, 3 );
+			const Real h = RMG_KOTH_RISE * lerpReal( slopeAt( down ), cragAt( down, face ), crag ) + rough;
+			const Int cell = cellIndex( x, y );
+			const Real own = fadeCurve( rmgUnit( ( r - foot ) / RMG_KOTH_BLEND ) );
+			m_heights[cell] = (UnsignedByte)( lerpReal( level + h, (Real)m_heights[cell], own ) + 0.5f );
+			// the blend with it: a way carved again across that alone stood a step at the foot
+			m_wall[cell] = m_hillGround[cell] = 1;
+			if( off <= RMG_KOTH_CLIMB_CHECKED && r >= edge && r <= foot - 1.0f )
+				m_hillClimbCells.push_back( cell );
 		}
 	}
-	// how far a point in the local frame stands up as rock, its edge a rough cliff
-	auto rockAt = [&]( Real lx, Real ly ) -> Real
-	{
-		Real rise = 0.0f;
-		const Real rough = 0.85f + 0.3f * fractalNoise( m_perm, lx * 0.2f + 3.7f, ly * 0.2f + 8.1f, 2 );
-		for( UnsignedInt k = 0; k < rocks.size(); k++ )
-		{
-			const Real ox = lx - rocks[k].m_x, oy = ly - rocks[k].m_y;
-			const Real d = sqrtf( ox * ox + oy * oy ), reach = rocks[k].m_reach * rough;
-			if( d < reach )
-				rise = std::max( rise, rocks[k].m_rise * rmgUnit( reach - d ) );
-		}
-		return rise;
-	};
+}
 
-	m_heights.assign( cells, (UnsignedByte)RMG_KOTH_GROUND );
-	std::vector<Real> heights( cells, RMG_KOTH_GROUND );
-	std::vector<char> ramp( cells, 0 );
-	std::vector<char> rocky( cells, 0 );
+/// Cells a point off the hill's middle lies beside the nearest start's straight way up.
+Real RMGLayout::hillClimbOff( Real dx, Real dy ) const
+{
+	const RMGPoint middle = mapMiddle();
+	Real nearest = 1.0e9f;
+	for( UnsignedInt s = 0; s < m_starts.size(); s++ )
+	{
+		const Real outX = m_starts[s].m_cellX - middle.m_cellX, outY = m_starts[s].m_cellY - middle.m_cellY;
+		if( dx * outX + dy * outY >= 0.0f )
+			nearest = std::min( nearest, fabsf( dy * outX - dx * outY ) / sqrtf( outX * outX + outY * outY ) );
+	}
+	return nearest;
+}
+
+/// The crown and every start's way up closed to the bunkers, the trees and the rocks: the fight is for them.
+void RMGLayout::lockKothHill( void )
+{
+	if( m_routeLock.size() != m_heights.size() )
+		m_routeLock.assign( m_heights.size(), 0 );
+	const Real half = 0.5f * (Real)m_settings.m_playableCells;
+	const Real crownMost = rmgKothCrown( m_settings.m_numPlayers ) * ( 1.0f + RMG_KOTH_CROWN_SWING );
 	for( Int y = 0; y < m_height; y++ )
 	{
 		for( Int x = 0; x < m_width; x++ )
 		{
 			const Real dx = (Real)( x - RMG_BORDER_CELLS ) - half, dy = (Real)( y - RMG_BORDER_CELLS ) - half;
-			const Real r = sqrtf( dx * dx + dy * dy );
-			Real lx, ly;
-			localOf( dx, dy, &lx, &ly );
-			// the field rolls a little, flat on the hill so its foot is the same all round
-			const Real roll = RMG_KOTH_ROLL * ( 0.5f + 0.5f * fractalNoise( m_perm, lx * 0.03f + 11.3f, ly * 0.03f + 47.9f, 3 ) )
-				* rmgUnit( ( r - foot ) / 12.0f );
-			Bool onRamp;
-			const Real rock = rockAt( lx, ly );
-			Real h = RMG_KOTH_GROUND + roll + hillAt( dx, dy, &onRamp ) + rock;
-			ramp[cellIndex( x, y )] = onRamp ? 1 : 0;
-			rocky[cellIndex( x, y )] = rock > 0.0f ? 1 : 0;
-			// the mountain ring: a cliff up out of the field, rough along its line
-			const Real wobble = 3.0f * fractalNoise( m_perm, dx * 0.05f + 5.1f, dy * 0.05f + 71.7f, 2 );
-			const Real past = r - rim - wobble;
-			if( past > 0.0f )
-				h += RMG_KOTH_MOUNTAIN * ( 0.6f + 0.4f * rmgUnit( past / 6.0f ) )
-					* ( 0.8f + 0.2f * fractalNoise( m_perm, (Real)x * 0.08f + 3.3f, (Real)y * 0.08f + 9.1f, 2 ) );
-			heights[cellIndex( x, y )] = h;
+			if( dx * dx + dy * dy <= crownMost * crownMost
+				|| ( m_hillGround[cellIndex( x, y )] && hillClimbOff( dx, dy ) <= RMG_KOTH_CLIMB_HALF ) )
+				m_routeLock[cellIndex( x, y )] = 1;
 		}
 	}
-	for( Int i = 0; i < cells; i++ )
-		m_heights[i] = (UnsignedByte)(Int)( std::max( 0.0f, std::min( 255.0f, heights[i] ) ) + 0.5f );
+}
 
-	Int waypointID = 1;
-	auto addWaypoint = [&]( const AsciiString& name, Real cellX, Real cellY )
-	{
-		RMGObject waypoint;
-		waypoint.m_templateName = "*Waypoints/Waypoint";
-		waypoint.m_uniqueID = name;
-		waypoint.m_worldX = cellX * MAP_XY_FACTOR;
-		waypoint.m_worldY = cellY * MAP_XY_FACTOR;
-		waypoint.m_angle = 0.0f;
-		waypoint.m_waypointID = waypointID++;
-		waypoint.m_flags = 0;
-		m_objects.push_back( waypoint );
-	};
-
-	/* The starts on the seats' bearings, a dock behind each; on the seam to the next seat a derrick below the
-		ridge's end and a pile out by the bases; a road from each base to its ramp's foot and on up the ramp. */
-	AsciiString name;
-	// a pad's blend, cut short where its wandering edge would reach a ramp's foot and bend the grade: the least maps only
-	auto padBlendShort = [&]( Real at, Real radius, Real blend ) -> Real
-	{
-		const Real room = at - rampEnd - radius;
-		return std::min( blend, radius + std::max( 1.0f, room / ( 1.0f + RMG_PAD_BLEND_SWING ) ) );
-	};
-	const Real roadFrom = startRing - RMG_KOTH_BASE_FLAT;
-	const Real roadBend = 0.5f * ( roadFrom + ledge );
-	for( Int i = 0; i < players; i++ )
-	{
-		const Real angle = turn + seatStep * (Real)i;
-		const Real ux = Cos( angle ), uy = Sin( angle );
-		const RMGPoint start = { half + startRing * ux, half + startRing * uy };
-		flattenPad( start.m_cellX, start.m_cellY, RMG_KOTH_BASE_FLAT, padBlendShort( startRing, RMG_KOTH_BASE_FLAT, RMG_KOTH_BASE_FLAT + 8.0f ) );
-		reserveSite( start.m_cellX, start.m_cellY, RMG_KOTH_BASE_FLAT );
-		m_starts.push_back( start );
-		name.format( "Player_%d_Start", i + 1 );
-		addWaypoint( name, start.m_cellX, start.m_cellY );
-		const Real dockX = half + ( startRing + RMG_KOTH_DOCK_OUT ) * ux, dockY = half + ( startRing + RMG_KOTH_DOCK_OUT ) * uy;
-		flattenPad( dockX, dockY, RMG_PAD_RADIUS, RMG_PAD_BLEND );
-		reserveSite( dockX, dockY, RMG_PAD_RADIUS + 2.0f );
-		name.format( "SupplyDock %d", i + 1 );
-		addObject( "SupplyDock", name.str(), dockX, dockY, angle + PI );
-
-		const Real seam = angle + 0.5f * seatStep;
-		const Real derrickAt = foot + RMG_KOTH_DERRICK_AT * span;
-		const Real derrickX = half + derrickAt * Cos( seam ), derrickY = half + derrickAt * Sin( seam );
-		flattenPad( derrickX, derrickY, RMG_PAD_RADIUS, padBlendShort( derrickAt, RMG_PAD_RADIUS, RMG_PAD_BLEND ) );
-		reserveSite( derrickX, derrickY, RMG_PAD_RADIUS + 2.0f );
-		name.format( "Derrick %d", i + 1 );
-		addObject( "TechOilDerrick", name.str(), derrickX, derrickY, seam + PI );
-		const Real pileAt = foot + RMG_KOTH_PILE_AT * span;
-		const Real pileX = half + pileAt * Cos( seam ), pileY = half + pileAt * Sin( seam );
-		flattenPad( pileX, pileY, RMG_PILE_PAD, padBlendShort( pileAt, RMG_PILE_PAD, RMG_PILE_BLEND ) );
-		reserveSite( pileX, pileY, RMG_PILE_PAD + 2.0f );
-		name.format( "SupplyPile %d", i + 1 );
-		addObject( "SupplyPileSmall", name.str(), pileX, pileY, 0.0f );
-
-		addRoad( half + roadFrom * ux, half + roadFrom * uy, half + roadBend * ux, half + roadBend * uy );
-		// the ramp on this seat's bearing is ramp i, or 2i when the seats are few and every other ramp falls between
-		addRoad( half + roadBend * ux, half + roadBend * uy, half + crown * ux, half + crown * uy );
-	}
-	reserveSite( half, half, foot );
-	addWaypoint( AsciiString( "Koth_Centre" ), half, half );
-	addObject( "KothTower", "KothHill", half, half, turn );
+/// The tower and the waypoint under it, which the director finds by their names. After every repair, which clears what stands on locked ground.
+void RMGLayout::placeKothTower( void )
+{
+	const Real half = 0.5f * (Real)m_settings.m_playableCells;
+	RMGObject waypoint;
+	waypoint.m_templateName = "*Waypoints/Waypoint";
+	waypoint.m_uniqueID = "Koth_Centre";
+	waypoint.m_worldX = waypoint.m_worldY = half * MAP_XY_FACTOR;
+	waypoint.m_angle = 0.0f;
+	waypoint.m_waypointID = 1;
+	waypoint.m_flags = 0;
+	for( UnsignedInt o = 0; o < m_objects.size(); o++ )
+		waypoint.m_waypointID = std::max( waypoint.m_waypointID, m_objects[o].m_waypointID + 1 );
+	m_objects.push_back( waypoint );
+	addObject( "KothTower", "KothHill", half, half, m_hillTurn );
 	m_objects.back().m_objectName = "KothHill";
+}
 
-	/* Cliff texture on the wall, the rocks, the steeper slopes and the mountains; dirt on the crown and the
-		ramps; the field's ground in patches of the second, the skirt included. A cell whose four corners lie on
-		a ramp's running surface is kept for kothRampFaults. */
-	m_terrain.assign( cells, (UnsignedByte)RMG_TERRAIN_GRASS );
-	m_passable.assign( cells, 0 );
-	m_kothRampCells.clear();
-	for( Int y = 0; y + 1 < m_height; y++ )
-	{
-		for( Int x = 0; x + 1 < m_width; x++ )
-		{
-			const Int i = cellIndex( x, y );
-			const Real dx = (Real)( x - RMG_BORDER_CELLS ) + 0.5f - half, dy = (Real)( y - RMG_BORDER_CELLS ) + 0.5f - half;
-			const Real r = sqrtf( dx * dx + dy * dy );
-			Real lx, ly;
-			localOf( dx, dy, &lx, &ly );
-			const Real slope = cellSpanWorld( x, y );
-			const Bool cliff = slope > RMG_CLIFF_WORLD_SPAN;
-			const Real patch = fractalNoise( m_perm, lx * 0.05f + 87.3f, ly * 0.05f + 45.6f, 3 );
-			UnsignedByte terrainClass = RMG_TERRAIN_GRASS;
-			if( cliff || rocky[i] || slope > 0.6f * RMG_CLIFF_WORLD_SPAN || r > rim + 2.0f )
-				terrainClass = RMG_TERRAIN_ROCK;
-			else if( ramp[i] || r < crown + 0.5f )
-				terrainClass = RMG_TERRAIN_DIRT;
-			else if( patch > 0.3f )
-				terrainClass = RMG_TERRAIN_SAND;
-			m_terrain[i] = terrainClass;
-			m_passable[i] = insidePlayable( x, y ) && !cliff ? 1 : 0;
-			Real along, off;
-			if( rampFrame( dx, dy, &along, &off ) && off <= RMG_KOTH_RAMP_HALF - 0.75f && along >= crown + 0.5f
-				&& along <= rampEnd - 1.0f )
-				m_kothRampCells.push_back( i );
-		}
-	}
-
-	// woods in clumps between the bases and the hill, the same in every sector, never on a road, a rock or the money
-	Int propID = 1;
-	AsciiString uniqueID;
-	const Int lo = RMG_BORDER_CELLS, hi = RMG_BORDER_CELLS + m_settings.m_playableCells;
-	for( Int y = lo; y < hi; y += 2 )
-	{
-		for( Int x = lo; x < hi; x += 2 )
-		{
-			const Int i = cellIndex( x, y );
-			if( !m_passable[i] || ramp[i] || m_terrain[i] == RMG_TERRAIN_ROCK )
-				continue;
-			const Real cellX = (Real)( x - RMG_BORDER_CELLS ) + 0.5f, cellY = (Real)( y - RMG_BORDER_CELLS ) + 0.5f;
-			const Real dx = cellX - half, dy = cellY - half;
-			const Real r = sqrtf( dx * dx + dy * dy );
-			if( r < foot + 3.0f || r > rim - 3.0f )
-				continue;
-			Real lx, ly;
-			localOf( dx, dy, &lx, &ly );
-			if( fabsf( ly ) < RMG_KOTH_ROAD_CLEAR && lx < startRing )
-				continue;
-			if( fractalNoise( m_perm, lx * 0.05f + 7.1f, ly * 0.05f + 3.9f, 3 ) < 0.25f )
-				continue;
-			const UnsignedInt hash = hashCell( seed + 71005U, (Int)floorf( lx + 0.5f ) + 4096, (Int)floorf( ly + 0.5f ) + 4096 );
-			if( hash % 1024U > 360U * m_biome->m_treeShare || !siteIsClear( cellX, cellY, 1.0f ) )
-				continue;
-			uniqueID.format( "Prop %d", propID++ );
-			addObject( m_biome->m_trees[( hash >> 10 ) % (UnsignedInt)RMG_BIOME_TREES], uniqueID.str(), cellX, cellY,
-				(Real)( ( hash >> 14 ) % 8U ) * PI * 0.25f );
-		}
-	}
-
-	const Bool everyone = everyoneReaches();
-	const Int middle = (Int)( half + 0.5f ) + RMG_BORDER_CELLS;
-	const Bool hillReached = m_visited[cellIndex( middle, middle )] != 0;
-	m_playable = everyone && hillReached;
-	DEBUG_LOG(( "random map: king of the hill seed %d, %d seats, %d cells, start ring %.0f, crown %.0f, skirt foot %.0f, %d ramps %.1f cells long, %d props%s%s\n",
-		m_settings.m_seed, players, m_settings.m_playableCells, startRing, crown, foot, ramps, rampEnd - crown, propID - 1,
-		everyone ? "" : ", a start or its money is cut off", hillReached ? "" : ", the crown is cut off" ));
-
-	buildBlends();
+/// The hill's flank opened to the roads, once nothing carves any more.
+void RMGLayout::openKothHill( void )
+{
+	for( UnsignedInt c = 0; c < m_wall.size(); c++ )
+		if( m_hillGround[c] )
+			m_wall[c] = 0;
 }
 
 //-----------------------------------------------------------------------------
@@ -16995,7 +16948,7 @@ void RMGLayout::build( const RandomMapSettings& settings, Bool skeleton )
 	m_roadGround.clear();
 	m_roadMargin = 0;
 	m_carveKeep = NULL;
-	m_kothRampCells.clear();
+	m_hillClimbCells.clear();
 	m_riverLine.clear();
 	m_riverHalf.clear();
 	m_riverDist.clear();
@@ -17035,12 +16988,6 @@ void RMGLayout::build( const RandomMapSettings& settings, Bool skeleton )
 		restoreFPMode( callersFPMode );
 		return;
 	}
-	if( m_settings.m_style == RMG_STYLE_KOTH )
-	{
-		buildKoth();
-		restoreFPMode( callersFPMode );
-		return;
-	}
 	if( rmgIsSymmetric( m_settings.m_style ) )
 	{
 		buildSymmetric();
@@ -17056,6 +17003,9 @@ void RMGLayout::build( const RandomMapSettings& settings, Bool skeleton )
 		lakes with a range 78, corner seas 116, the island 103 and the peninsula 104. */
 	m_type = &theMapTypes[rmgMapTypeFor( m_settings.m_seed )];
 	m_layout = &theLayouts[rmgLayoutFor( m_settings.m_seed )];
+	const Bool hasHill = m_settings.m_style == RMG_STYLE_KOTH;
+	if( hasHill )
+		m_layout = kothLayout( m_layout );
 	m_biome = &theBiomes[rmgBiomeFor( m_settings.m_seed, m_settings.m_theme )];
 	m_timeOfDay = rmgTimeOfDayFor( m_settings.m_seed );
 	m_snowy = rmgSnowsOn( m_settings.m_seed, m_settings.m_theme );
@@ -17063,7 +17013,7 @@ void RMGLayout::build( const RandomMapSettings& settings, Bool skeleton )
 	// A style fixes what the seed would have picked; the seed still lays out the ground.
 	m_style = NULL;
 	m_styleScale = 1.0f;
-	if( m_settings.m_style > 0 )
+	if( m_settings.m_style > 0 && !hasHill )
 	{
 		m_style = &theStyles[m_settings.m_style - 1];
 		m_type = &theBowlType;
@@ -17103,12 +17053,19 @@ void RMGLayout::build( const RandomMapSettings& settings, Bool skeleton )
 
 	if( m_style )
 		placeBowlStarts();
-	planMassif();
+	m_massifLobes.clear();
+	m_hillSeats.clear();
+	m_hillTurn = 0.0f;
+	m_hillGround.clear();
+	if( !hasHill )
+		planMassif();
 	planRiver();
 	planSea();
 	buildHeights( perm );
 	if( !m_style && !m_skeleton )
 		erodeHeights( perm );
+	if( hasHill )
+		planKothHill();
 	placeLakes( perm );
 	m_heights.swap( m_landHeights );
 	m_landHeights.clear();
@@ -17129,10 +17086,16 @@ void RMGLayout::build( const RandomMapSettings& settings, Bool skeleton )
 
 	m_ramps.clear();
 	connectStarts();
-	if( !m_massifLobes.empty() )
+	if( !m_massifLobes.empty() && !hasHill )
 		carveMassifRamps();
 	if( !m_style && !m_skeleton )
 		settleSlopes();
+	// over the ways carved between the starts, which its own flank carries on: raised before them, a way cut along its foot left a step there
+	if( hasHill )
+	{
+		raiseKothHill();
+		buildPassability();
+	}
 	// the bowl's ramps, so no rock is set on one
 	for( UnsignedInt i = 0; m_style && i < m_starts.size(); i++ )
 	{
@@ -17156,6 +17119,8 @@ void RMGLayout::build( const RandomMapSettings& settings, Bool skeleton )
 		ground is walked once more at the end; a repair that has to run then clears whatever stands
 		on its roadway. */
 	placeMoney();
+	if( hasHill )
+		lockKothHill();
 	m_lockCarves = TRUE;
 	ensurePlayability();
 	flattenBases();
@@ -17187,14 +17152,20 @@ void RMGLayout::build( const RandomMapSettings& settings, Bool skeleton )
 		}
 	}
 	m_lockCarves = FALSE;
+	if( hasHill )
+	{
+		placeKothTower();
+		openKothHill();
+	}
 	if( !m_style && !m_skeleton )
 	{
 		liftLandOutOfWater( 1.0e9f );
 		buildRoadNetwork();
 		drawRoadNetwork();
 	}
-	// a seat, a start or any money still cut off: built anyway, flagged and logged
-	m_playable = everyoneReaches();
+	// a seat, a start, any money or the hill still cut off: built anyway, flagged and logged
+	const Int middle = m_settings.m_playableCells / 2 + RMG_BORDER_CELLS;
+	m_playable = everyoneReaches() && ( !hasHill || m_visited[cellIndex( middle, middle )] );
 	if( !m_style && !m_skeleton )
 		reseatApproachWaypoints();
 	if( !m_playable )
@@ -17701,7 +17672,7 @@ void RandomMapGenerator::clampSettings( RandomMapSettings& settings )
 		settings.m_templateCRC = 0;
 		if( settings.m_playableCells <= 0 )
 			settings.m_playableCells = cellsFor( RANDOM_MAP_SIZE_NORMAL, settings.m_numPlayers );
-		const Int least = cellsFor( RANDOM_MAP_SIZE_SMALL, settings.m_numPlayers );
+		const Int least = std::max( cellsFor( RANDOM_MAP_SIZE_SMALL, settings.m_numPlayers ), rmgKothLeastCells( settings.m_numPlayers ) );
 		if( settings.m_playableCells < least ) settings.m_playableCells = least;
 		if( settings.m_playableCells > maxCellsFor( settings.m_numPlayers ) ) settings.m_playableCells = maxCellsFor( settings.m_numPlayers );
 		return;
@@ -18491,20 +18462,20 @@ void RMGLayout::features( RandomMapFeatures& out ) const
 	}
 }
 
-Int RandomMapGenerator::kothRampFaults( const RandomMapSettings& settings, Int *rampCells )
+Int RandomMapGenerator::hillClimbFaults( const RandomMapSettings& settings, Int *climbCells )
 {
 	RMGLayout layout;
 	layout.build( settings );
-	*rampCells = (Int)layout.m_kothRampCells.size();
-	return layout.countKothRampFaults();
+	*climbCells = (Int)layout.m_hillClimbCells.size();
+	return layout.countHillClimbFaults();
 }
 
-Int RMGLayout::countKothRampFaults( void ) const
+Int RMGLayout::countHillClimbFaults( void ) const
 {
 	Int faults = 0;
-	for( UnsignedInt k = 0; k < m_kothRampCells.size(); k++ )
+	for( UnsignedInt k = 0; k < m_hillClimbCells.size(); k++ )
 	{
-		const Int i = m_kothRampCells[k];
+		const Int i = m_hillClimbCells[k];
 		const Int x = i % m_width, y = i / m_width;
 		if( !m_passable[i] || cellSpanWorld( x, y ) >= (Real)RMG_STEEP_BYTES * MAP_HEIGHT_SCALE )
 			faults++;
@@ -19035,7 +19006,7 @@ static const char *rulesFor( const AsciiString& path, Int *sizeOut )
 	}
 	*sizeOut = (Int)sizeof(theSnowRules) - 1;
 	const Bool legacyMode = rmgIsLane( settings.m_style ) || settings.m_style == RMG_STYLE_APOCALYPSE
-		|| settings.m_style == RMG_STYLE_AOD || settings.m_style == RMG_STYLE_KOTH;
+		|| settings.m_style == RMG_STYLE_AOD;
 	const Bool snows = legacyMode ? ( rmgLegacyBiomeFor( settings.m_seed ) == RMG_BIOME_WINTER )
 		: rmgSnowsOn( settings.m_seed, settings.m_theme );
 	return snows ? theSnowRules : NULL;

@@ -146,9 +146,9 @@ public:
 		itself does not carry the carved ones. */
 	static void roadCells( const RandomMapSettings& settings, std::vector< std::vector<Int> >& roads, Int *mapWidth );
 
-	/** A King of the Hill map's ramp cells that are impassable or span RMG_STEEP_BYTES or more of height, out of
-		*rampCells, every cell wholly on a ramp's running surface. 0 of many is a climb with no step and no cliff. */
-	static Int kothRampFaults( const RandomMapSettings& settings, Int *rampCells );
+	/** The cells of the straight ways up a King of the Hill map's hill, one from every start, that are impassable or
+		span RMG_STEEP_BYTES or more of height, out of *climbCells. 0 of many is a flank with no step and no cliff. */
+	static Int hillClimbFaults( const RandomMapSettings& settings, Int *climbCells );
 
 	/** How big a map of this size is for this many players. Every player brings
 		ground with them, so an eight-way game is not eight bases crammed onto a

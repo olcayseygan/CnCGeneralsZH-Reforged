@@ -40,6 +40,7 @@
 #include "Common/Debug.h"
 #include "Common/FileSystem.h"
 #include "Common/GameAudio.h"
+#include "Common/GlobalData.h"
 #include "Common/INI.h"
 #include "Common/LogicThread.h"
 
@@ -89,6 +90,9 @@ Bool FileSystem::isRetailLanguage(const char *language)
 	}
 	return FALSE;
 }
+// ArchiveFileSystem asks these only of a mod's archives; nothing loads mods here.
+Bool FileSystem::isMapPath(const AsciiString &) { unreachable("FileSystem::isMapPath"); return FALSE; }
+Bool FileSystem::isForkUIPath(const AsciiString &) { unreachable("FileSystem::isForkUIPath"); return FALSE; }
 
 // GameDataGone (Common/Debug.h): an archive read failed because its drive went away.  Every archive this
 // test opens is on the local install and stays there, so that never happens here.
@@ -97,9 +101,11 @@ extern "C" void GameDataGone(const char *what) { fprintf(stderr, "GameDataGone(%
 // The archive code's other reaches, for this test:
 //  - TheAudio: Win32BIGFileSystem::closeArchiveFile stops the music when Music.big closes; nothing
 //    closes an archive here.
+//  - TheWritableGlobalData: ArchiveFileSystem::loadMods reads -mod's settings; nothing loads mods here.
 //  - MessageBoxWrapper: the missing-base-game warning.  Counted, so the test can say the base game
 //    was found without one.
 AudioManager *TheAudio = NULL;
+GlobalData *TheWritableGlobalData = NULL;
 int g_messageBoxes = 0;
 int MessageBoxWrapper(const char *text, const char *caption, unsigned int)
 {

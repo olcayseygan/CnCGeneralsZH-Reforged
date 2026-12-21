@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Mods come back, beside the stock armies
+
+Start the game with `-mod <folder>` and a mod's armies join the faction list instead of replacing the stock ones: ShockWave's USA, China and GLA and all its generals show up as "ShockWave - USA" and the like under the usual sides, and you can put ShockWave's China against a stock GLA in one skirmish. A mod's units, weapons, upgrades, sounds and text come in under its own names, so nothing of the stock game is overwritten, and the computer plays a mod's army with the mod's own skirmish scripts. A plain Random never deals you a mod's army; tick it in the random pool if you want one. Your interface, menus and maps stay ours: a mod's control bar, main menu and loading screens are left out. Tried on ShockWave 1.201: its China against our GLA and its GLA against our USA each played a 15 minute computer match to the time limit with no crash. Not there yet: a mod's own challenges and missions, which replace the stock maps under the same names; a LAN join that fails over a different mod says only that the data differs; a mod command set with more than fourteen buttons loses the ones past fourteen.
+
 ## Shells and rockets keep their speed at any range
 
 An artillery shell used to land a fixed time after it left, near or far, so a Nuke Cannon's shell at 150 flew less than half as fast as one at 350, and in EA's game an Inferno shell fired at a target 50 away crawled at a quarter of its speed. Now every shell leaves the barrel at its gun's speed at any range and gravity brings it down. The range picks the angle, and the gun fires straight at a close target and 45 degrees up at a far one: a Fire Base shell reaches a target 50 away in 0.17 seconds and one 275 away in 1.3, a Nuke Cannon shell takes 0.8 seconds at 150 and 2.5 at 350. With one of your buildings or a hill on the line, the gun lobs the steep shot over it instead, at the same speed, and that one stays up longer, as it would. The barrel rises to whichever it fires. The Fire Base, the Inferno Cannon, the Nuke Cannon and the battleships all fly this way.

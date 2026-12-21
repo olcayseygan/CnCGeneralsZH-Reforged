@@ -135,6 +135,35 @@ TEST(observer_hud_ledger_grows_with_its_list_and_stays_clear)
 		}
 }
 
+TEST(observer_hud_ai_drawer_holds_its_fields_and_lines_clear_of_the_rest)
+{
+	const ObsRect drawer = ObsHud_think();
+	CHECK_EQ( drawer.x0, 0 );		// hung off the screen's left edge
+	CHECK( drawer.x1 < OBSHUD_RACK_X0 - OBSHUD_RACK_TAB_OUT );
+	CHECK( !overlap( drawer, ObsHud_radarBox() ) );
+	CHECK( !overlap( drawer, ObsHud_tip( 420 ) ) );
+	CHECK( inside( ObsHud_thinkName(), drawer ) );
+	CHECK( ObsHud_thinkName().h() >= 18 );
+	const ObsRect list = ObsHud_thinkList();
+	CHECK( inside( list, drawer ) );
+	CHECK( list.y1 <= drawer.y1 - 8 );		// the drawer closes under the list
+	for( int i = 0; i < OBSHUD_THINK_FIELDS; i++ )
+	{
+		const ObsRect f = ObsHud_thinkField( i );
+		CHECK( inside( f, drawer ) );
+		CHECK( f.h() >= 22 );
+		CHECK( !overlap( f, ObsHud_thinkName() ) );
+		CHECK( !overlap( f, list ) );
+		if( i > 0 )
+			CHECK( !overlap( f, ObsHud_thinkField( i - 1 ) ) );
+	}
+	for( int i = 0; i < OBSHUD_THINK_LINES; i++ )
+	{
+		CHECK( inside( ObsHud_thinkLine( i ), list ) );
+		CHECK( ObsHud_thinkLine( i ).h() >= 20 );		// 15 px words
+	}
+}
+
 TEST(observer_hud_tab_table_holds_four_columns_of_eight)
 {
 	const ObsRect table = ObsHud_tabTable();

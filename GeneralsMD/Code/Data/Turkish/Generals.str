@@ -16852,6 +16852,22 @@ GUI:ObsConBuildings
 "BİNA"
 END
 
+GUI:ObsAiPlays
+"TARZ"
+END
+
+GUI:ObsAiTarget
+"HEDEF"
+END
+
+GUI:ObsAiSaving
+"BİRİKİM"
+END
+
+GUI:ObsAiNoTarget
+"henüz yok"
+END
+
 GUI:HotkeysCommandOBSERVER_TOGGLE_STANDINGS
 "Sıralama aç/kapa"
 END

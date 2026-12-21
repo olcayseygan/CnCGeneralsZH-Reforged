@@ -13567,8 +13567,6 @@ static UnicodeString thoughtSubjectName( const AsciiString &name )
 	return plain;
 }
 
-static Player *observerPickedPlayer( void );
-
 /// a seat as the panel names it: every computer is "Hard AI", so its general's name goes beside it
 static UnicodeString aiSeatLabel( Player *seat )
 {
@@ -13580,91 +13578,6 @@ static UnicodeString aiSeatLabel( Player *seat )
 		label.concat( side->getDisplayName() );
 	}
 	return label;
-}
-
-/** The watcher's look into the head of the computer player he has picked (observerPickedPlayer: his button,
-	* a standings row or a unit of his), down the left of the screen: who it means to fight, what it saves for,
-	* and the last few things it decided (AIPlayer::noteThought), newest on top and the older ones dimmer.
-	* Nothing while no one, or a person, is picked.  Reads the logic, writes nothing back. */
-static void drawAIThoughts( void )
-{
-	using namespace DirectStrikeTheme;
-	const Real PANEL_TOP_SHARE = 0.18f;
-	const Real LINE_EM = 15.0f;
-	const Real HEADER_EM = 17.0f;
-	const Real SCREEN_HEIGHT_1080 = 1080.0f;
-	const Real k = TheDisplay->getHeight() / SCREEN_HEIGHT_1080;
-	const Int MARGIN = REAL_TO_INT( 12 * k );
-	const Int INDENT = REAL_TO_INT( 10 * k );
-	const Int PANEL_WIDTH = REAL_TO_INT( 420 * k );
-	const Int PANEL_ALPHA = 170;
-	const Int OLDEST_ALPHA = 110;
-	const Color GROUND = GameMakeColor( 8, 9, 10, PANEL_ALPHA );
-	const Color PLAIN = GameMakeColor( 225, 228, 232, 255 );
-	const UnsignedInt SECONDS_PER_MINUTE = 60;
-
-	Player *seat = observerPickedPlayer();
-	AIPlayer *ai = seat != NULL ? seat->getAIPlayer() : NULL;
-	if( ai == NULL || !seat->isPlayerActive() || !ai->runsOwnAI() )
-		return;
-	GameFont *header = font( HEADER_EM );
-	GameFont *line = font( LINE_EM );
-	if( header == NULL || line == NULL )
-		return;
-	const Int headerHeight = header->height + 2;
-	const Int lineHeight = line->height + 1;
-	const Int left = MARGIN;
-	const Int top = REAL_TO_INT( TheDisplay->getHeight() * PANEL_TOP_SHARE );
-
-	Int thoughts = 0;
-	while( ai->getThought( thoughts ) != NULL )
-		++thoughts;
-	const AsciiString *saving = ai->getSavingFor();
-	const Int height = headerHeight + lineHeight * ( 2 + ( saving ? 1 : 0 ) + thoughts ) + INDENT / 2;
-	TheDisplay->drawFillRect( left, top, PANEL_WIDTH, height, GROUND );
-	TheDisplay->drawFillRect( left, top, 3, height, seat->getPlayerColor() );
-
-	drawText( aiSeatLabel( seat ), header, left + INDENT, top, headerHeight, seat->getPlayerColor() );
-	Int y = top + headerHeight;
-
-	UnicodeString persona( u"Plays: " );
-	UnicodeString personaName;
-	personaName.translate( aiPersonalityName( ai->getAIPersonality() ) );
-	persona.concat( personaName );
-	drawText( persona, line, left + INDENT, y, lineHeight, PLAIN );
-	y += lineHeight;
-
-	Player *enemy = const_cast<Player *>( ai->peekAiEnemy() );	// getPlayerDisplayName is not const
-	UnicodeString target( u"Target: " );
-	target.concat( enemy ? aiSeatLabel( enemy ) : UnicodeString( u"none yet" ) );
-	drawText( target, line, left + INDENT, y, lineHeight, enemy ? enemy->getPlayerColor() : PLAIN );
-	y += lineHeight;
-	if( saving )
-	{
-		UnicodeString wants( u"Saving up for: " );
-		wants.concat( thoughtSubjectName( *saving ) );
-		drawText( wants, line, left + INDENT, y, lineHeight, PLAIN );
-		y += lineHeight;
-	}
-
-	for( Int back = 0; back < thoughts; ++back )
-	{
-		const AIPlayer::Thought *thought = ai->getThought( back );
-		const UnsignedInt seconds = thought->frame / LOGICFRAMES_PER_SECOND;
-		UnicodeString text;
-		text.format( u"%u:%02u  ", seconds / SECONDS_PER_MINUTE, seconds % SECONDS_PER_MINUTE );
-		UnicodeString doing;
-		doing.translate( thought->doing );
-		text.concat( doing );
-		if( !thought->what.isEmpty() )
-		{
-			text.concat( u" " );
-			text.concat( thoughtSubjectName( thought->what ) );
-		}
-		const Int alpha = 255 - ( 255 - OLDEST_ALPHA ) * back / ( AIPlayer::THOUGHT_COUNT - 1 );
-		drawText( text, line, left + INDENT, y, lineHeight, back == 0 ? PLAIN : GameMakeColor( 160, 166, 174, alpha ) );
-		y += lineHeight;
-	}
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -13694,10 +13607,7 @@ void InGameUI::drawHudOverlay( void )
 
 	// the observer console, here so the health bars and the cash floating off a refinery go under it
 	if( localPlayerWatching() )
-	{
 		drawObserverConsole();
-		drawAIThoughts();
-	}
 
 	// the match clock at the top middle, under the readout strip while that is up; a watcher's is on his
 	// console, and the top of his screen stays clear
@@ -14920,6 +14830,8 @@ struct ObsMap
 	IRegion2D atC( const ObsRect &r ) const { return box( C( r.x0 ), Y( r.y0 ), C( r.x1 ), Y( r.y1 ) ); }
 	/// hung from the top right, as the ledger is
 	IRegion2D atT( const ObsRect &r ) const { return box( R( r.x0 ), S( r.y0 ), R( r.x1 ), S( r.y1 ) ); }
+	/// hung from the top left, as the computer's drawer is
+	IRegion2D atTL( const ObsRect &r ) const { return box( L( r.x0 ), S( r.y0 ), L( r.x1 ), S( r.y1 ) ); }
 };
 
 static ObsMap obsMap( void )
@@ -14984,14 +14896,15 @@ struct ConsoleHit
 	Int arg;
 };
 static std::vector< ConsoleHit > theConsoleHits;
-static IRegion2D theConsoleBlock[ 6 ];			///< radar, ledger, card, unused, top header, unit inspector: a press on any is the HUD's
+enum { CON_BLOCKS = 4 };
+static IRegion2D theConsoleBlock[ CON_BLOCKS ];	///< radar, ledger, card, the computer's drawer: a press on any is the HUD's
 static Int theConsoleOrder[ MAX_PLAYER_COUNT ];	///< the player indices in the board's order, for prev and next
 static Int theConsoleOrderCount = 0;
 
 static void forgetConsole( void )
 {
 	theConsoleHits.clear();
-	for( Int each = 0; each < 6; each++ )
+	for( Int each = 0; each < CON_BLOCKS; each++ )
 		theConsoleBlock[ each ] = noHudTab();
 	theConsoleShown = FALSE;
 }
@@ -15960,186 +15873,86 @@ static IRegion2D drawObsLedger( const ObsMap &m, const std::vector< ConsoleSeat 
 	return at( ObsHud_rackBlock( foot ) );
 }
 
+static_assert( OBSHUD_THINK_LINES == AIPlayer::THOUGHT_COUNT, "the computer's drawer holds a line a thought it keeps" );
+
+//-------------------------------------------------------------------------------------------------
+/** The watcher's look into the head of the computer he follows, a drawer of the ledger's steel hung off the
+	* screen's left edge: the seat and its general on the cap, how it plays, whom it means to fight and what it
+	* saves for, and the last things it decided (AIPlayer::noteThought), newest on top and the older ones dimmer.
+	* Nothing while no one, or a person, is followed.  Reads the logic, writes nothing back.  Returns its blocker. */
+//-------------------------------------------------------------------------------------------------
+static IRegion2D drawObsThinking( const ObsMap &m, Player *seat )
+{
+	using namespace DirectStrikeTheme;
+	static const char *const FIELD_WORDS[ OBSHUD_THINK_FIELDS ] = { "GUI:ObsAiPlays", "GUI:ObsAiTarget", "GUI:ObsAiSaving" };
+	const Int OLDEST_ALPHA = 110;
+	const UnsignedInt SECONDS_PER_MINUTE = 60;
+	AIPlayer *ai = seat != NULL ? seat->getAIPlayer() : NULL;
+	if( ai == NULL || !seat->isPlayerActive() || !ai->runsOwnAI() )
+		return noHudTab();
+	GameFont *label = font( OBSHUD_FLOOR ), *figure = font( 15 );
+	const IRegion2D drawer = m.atTL( ObsHud_think() );
+	drawObsPiece( "LedgerThink", drawer );
+
+	// the cap: the seat and its general, in its colour
+	const IRegion2D cap = m.atTL( ObsHud_thinkName() );
+	const Int pad = m.S( 8 );
+	drawText( UIStyle::fitText( aiSeatLabel( seat ), figure, cap.hi.x - cap.lo.x - 2 * pad ), figure, cap.lo.x + pad, cap.lo.y,
+		cap.hi.y - cap.lo.y, rackColour( seat ) );
+
+	// the fields: a word, then its value
+	UnicodeString value[ OBSHUD_THINK_FIELDS ];
+	Color ink[ OBSHUD_THINK_FIELDS ] = { TEXT_WHITE, TEXT_GREY, TEXT_WHITE };
+	AsciiString persona;
+	persona.format( "GUI:AIPersona%s", aiPersonalityName( ai->getAIPersonality() ) );
+	value[ 0 ] = TheGameText->fetch( persona );
+	Player *enemy = const_cast< Player * >( ai->peekAiEnemy() );	// getPlayerDisplayName is not const
+	value[ 1 ] = enemy != NULL ? aiSeatLabel( enemy ) : TheGameText->fetch( "GUI:ObsAiNoTarget" );
+	if( enemy != NULL )
+		ink[ 1 ] = rackColour( enemy );
+	const AsciiString *saving = ai->getSavingFor();
+	value[ 2 ] = saving != NULL ? thoughtSubjectName( *saving ) : UnicodeString( u"-" );
+	if( saving == NULL )
+		ink[ 2 ] = TEXT_DIM;
+	for( Int i = 0; i < OBSHUD_THINK_FIELDS; i++ )
+	{
+		const IRegion2D f = m.atTL( ObsHud_thinkField( i ) );
+		const Int h = f.hi.y - f.lo.y, wordX = f.lo.x + m.S( 10 ), valueX = f.lo.x + m.S( 112 );
+		drawText( obsWord( FIELD_WORDS[ i ], label, valueX - m.S( 8 ) - wordX ), label, wordX, f.lo.y, h, TEXT_GREY );
+		drawText( UIStyle::fitText( value[ i ], figure, f.hi.x - pad - valueX ), figure, valueX, f.lo.y, h, ink[ i ] );
+	}
+
+	// the decisions, newest on top, each with the match time it was taken
+	for( Int back = 0; back < OBSHUD_THINK_LINES; back++ )
+	{
+		const AIPlayer::Thought *thought = ai->getThought( back );
+		if( thought == NULL )
+			break;
+		const IRegion2D l = m.atTL( ObsHud_thinkLine( back ) );
+		const Int h = l.hi.y - l.lo.y, textX = l.lo.x + m.S( 50 );
+		const UnsignedInt seconds = thought->frame / LOGICFRAMES_PER_SECOND;
+		const Color dim = GameMakeColor( 160, 166, 174, 255 - ( 255 - OLDEST_ALPHA ) * back / ( OBSHUD_THINK_LINES - 1 ) );
+		UnicodeString text;
+		text.format( u"%u:%02u", seconds / SECONDS_PER_MINUTE, seconds % SECONDS_PER_MINUTE );
+		drawText( text, figure, textX - m.S( 8 ), l.lo.y, h, back == 0 ? TEXT_GREY : dim, 1 );
+		text.translate( thought->doing );
+		if( !thought->what.isEmpty() )
+		{
+			text.concat( u" " );
+			text.concat( thoughtSubjectName( thought->what ) );
+		}
+		drawText( UIStyle::fitText( text, figure, l.hi.x - textX ), figure, textX, l.lo.y, h, back == 0 ? TEXT_WHITE : dim );
+	}
+	return drawer;
+}
+
 //-------------------------------------------------------------------------------------------------
 /** The watcher's HUD, over the windows and the world's bars: the five keys in the radar box (its painting is
-	* the scheme's, drawn with the bar), the ledger top right, the followed player's panel and the hovered key's
+	* the scheme's, drawn with the bar), the ledger top right, the followed computer's drawer top left, the
+	* followed player's panel and the hovered key's
 	* tooltip on the radar's ledge.  See the section's head.  The ledger steps away while the Tab screen is up:
 	* that lists every seat with more. */
 //-------------------------------------------------------------------------------------------------
-//-------------------------------------------------------------------------------------------------
-// Top-center broadcast match header bar: 2-team / 1v1 head-to-head scoreboard with team colours,
-// cash, income, army value, kills, centre match clock + speed/vision/camera strip and army balance
-// tug-of-war bar; falls back to a compact broadcast ticker pill on 3+ team / FFA matches.
-//-------------------------------------------------------------------------------------------------
-static IRegion2D drawObserverBroadcastHeader( const ObsMap &m, const std::vector< ConsoleSeat > &seats,
-	Bool teamed, Int teamCount, const Int *teamSize )
-{
-	using namespace DirectStrikeTheme;
-	const Int screenW = TheDisplay->getWidth();
-	const Int topY = m.S( 8 );
-
-	// Collect distinct active sides (either 2 teams or 2 players in 1v1).
-	struct SideSummary
-	{
-		UnicodeString name;
-		Color color;
-		Int cash;
-		Int income;
-		Int army;
-		Int kills;
-		Bool unlimited;
-		const Player *leadPlayer;
-	};
-	std::vector< SideSummary > sides;
-	if( teamed )
-	{
-		for( Int t = 0; t < teamCount; ++t )
-		{
-			if( teamSize[ t ] <= 0 )
-				continue;
-			SideSummary s;
-			s.color = Drawable_healthBarFillColor( consoleTeamColour( t ) );
-			s.cash = s.income = s.army = s.kills = 0;
-			s.unlimited = FALSE;
-			s.leadPlayer = NULL;
-			for( size_t i = 0; i < seats.size(); ++i )
-			{
-				if( seats[ i ].stats->team != t )
-					continue;
-				if( s.leadPlayer == NULL )
-					s.leadPlayer = seats[ i ].player;
-				s.cash += seats[ i ].stats->cash;
-				s.income += seats[ i ].stats->income;
-				s.army += seats[ i ].stats->army;
-				s.kills += seats[ i ].stats->kills;
-				if( seats[ i ].stats->unlimited )
-					s.unlimited = TRUE;
-			}
-			s.name.format( u"TEAM %d", t + 1 );
-			sides.push_back( s );
-		}
-	}
-	else
-	{
-		for( size_t i = 0; i < seats.size(); ++i )
-		{
-			SideSummary s;
-			s.name = seats[ i ].player->getPlayerDisplayName();
-			s.color = Drawable_healthBarFillColor( rackColour( seats[ i ].player ) );
-			s.cash = seats[ i ].stats->cash;
-			s.income = seats[ i ].stats->income;
-			s.army = seats[ i ].stats->army;
-			s.kills = seats[ i ].stats->kills;
-			s.unlimited = seats[ i ].stats->unlimited;
-			s.leadPlayer = seats[ i ].player;
-			sides.push_back( s );
-		}
-	}
-
-	UnicodeString clockText;
-	clockText.translate( AsciiString( spectatorClock( TheGameLogic->getFrame() ).c_str() ) );
-	const ObserverCameraMode camMode = TheObserverCamera.getMode();
-	const WideChar *camTag = (camMode == OBSERVER_CAMERA_FREE) ? u"FREE" : (camMode == OBSERVER_CAMERA_PLAYER) ? u"PLR" : u"AUTO";
-	const Int vision = TheObserverCamera.isFogOn() ? ( theConsoleVision == 1 ? 1 : 2 ) : 0;
-	const WideChar *visTag = (vision == 0) ? u"ALL" : (vision == 1) ? u"TEAM" : u"PLR";
-	UnicodeString statusLine;
-	statusLine.format( u"%s \x00B7 %s", visTag, camTag );	// an escape: the compiler reads this file as ANSI, a typed dot came out as two letters
-
-	if( sides.size() == 2 )
-	{
-		const Int barW = min( screenW - m.S( 40 ), m.S( 780 ) );
-		const Int barH = m.S( 58 );
-		const Int tugH = max( 4, m.S( 5 ) );
-		const Int x0 = (screenW - barW) / 2;
-		const Int x1 = x0 + barW;
-		const Int y0 = topY;
-		const Int y1 = y0 + barH;
-		const Int hubW = m.S( 138 );
-		const Int hubX0 = (screenW - hubW) / 2;
-		const Int hubX1 = hubX0 + hubW;
-		const Int accentW = max( 4, m.S( 5 ) );
-
-		// Main dark broadcast frame + subtle metallic border
-		obsFill( x0, y0, x1, y1 + tugH, GameMakeColor( 12, 15, 20, 222 ) );
-		TheDisplay->drawOpenRect( x0, y0, barW, barH + tugH, 1.0f, GameMakeColor( 95, 108, 126, 200 ) );
-		// Center hub darker inset with subtle gold top rule
-		obsFill( hubX0, y0 + 1, hubX1, y1, GameMakeColor( 7, 9, 13, 240 ) );
-		obsFill( hubX0, y0 + 1, hubX1, y0 + max( 2, m.S( 2 ) ), TEXT_GOLD );
-		obsFill( hubX0, y0 + 1, hubX0 + 1, y1, GameMakeColor( 70, 80, 95, 180 ) );
-		obsFill( hubX1 - 1, y0 + 1, hubX1, y1, GameMakeColor( 70, 80, 95, 180 ) );
-
-		// Center clock & vision/camera status
-		drawText( clockText, font( 22 ), screenW / 2, y0 + m.S( 4 ), m.S( 30 ), TEXT_WHITE, 0 );
-		drawText( statusLine, font( 12 ), screenW / 2, y0 + m.S( 35 ), m.S( 18 ), TEXT_GREY, 0 );
-
-		// Left and Right sides
-		GameFont *nameFont = font( 16 );
-		GameFont *statFont = font( 13 );
-		for( Int s = 0; s < 2; ++s )
-		{
-			const SideSummary &side = sides[ s ];
-			const Bool left = (s == 0);
-			const Int sx0 = left ? x0 + accentW + m.S( 10 ) : hubX1 + m.S( 10 );
-			const Int sx1 = left ? hubX0 - m.S( 10 ) : x1 - accentW - m.S( 10 );
-			if( left )
-				obsFill( x0 + 1, y0 + 1, x0 + 1 + accentW, y1, side.color );
-			else
-				obsFill( x1 - 1 - accentW, y0 + 1, x1 - 1, y1, side.color );
-
-			// Top row: Name (clickable to follow lead player)
-			drawText( side.name, nameFont, left ? sx0 : sx1, y0 + m.S( 4 ), m.S( 24 ), side.color, left ? -1 : 1 );
-			if( side.leadPlayer != NULL )
-			{
-				const IRegion2D hitR = ObsMap::box( left ? x0 : hubX1, y0, left ? hubX0 : x1, y1 );
-				const ConsoleHit hit = { hitR, CON_PICK, side.leadPlayer->getPlayerIndex() };
-				theConsoleHits.push_back( hit );
-			}
-
-			// Bottom row: Cash | Income | Army | Kills
-			UnicodeString cashStr = side.unlimited ? UnicodeString( u"∞" ) : broadcastNumber( "$", side.cash );
-			UnicodeString incStr = broadcastNumber( "+$", side.income );
-			incStr.concat( u"/m" );
-			UnicodeString armyStr = broadcastNumber( "A:", side.army );
-			UnicodeString killStr;
-			killStr.format( u"K:%d", side.kills );
-			UnicodeString statsLine;
-			if( left )
-				statsLine.format( u"%s   %s   %s   %s", cashStr.str(), incStr.str(), armyStr.str(), killStr.str() );
-			else
-				statsLine.format( u"%s   %s   %s   %s", killStr.str(), armyStr.str(), incStr.str(), cashStr.str() );
-			drawText( statsLine, statFont, left ? sx0 : sx1, y0 + m.S( 31 ), m.S( 22 ), TEXT_WHITE, left ? -1 : 1 );
-		}
-
-		// Bottom Army Power Tug-of-War Bar
-		const Int totalArmy = max( 0, sides[ 0 ].army ) + max( 0, sides[ 1 ].army );
-		const Int splitX = (totalArmy > 0)
-			? (x0 + 1 + (barW - 2) * max( 0, sides[ 0 ].army ) / totalArmy)
-			: (screenW / 2);
-		obsFill( x0 + 1, y1, splitX, y1 + tugH - 1, sides[ 0 ].color );
-		obsFill( splitX, y1, x1 - 1, y1 + tugH - 1, sides[ 1 ].color );
-		obsFill( screenW / 2 - 1, y1 - 1, screenW / 2 + 1, y1 + tugH, TEXT_WHITE );
-
-		return ObsMap::box( x0, y0, x1, y1 + tugH );
-	}
-
-	// FFA / 3+ teams: compact broadcast ticker pill
-	Int alive = 0;
-	for( size_t i = 0; i < seats.size(); ++i )
-		if( !seats[ i ].out )
-			++alive;
-	const Int pillW = m.S( 300 );
-	const Int pillH = m.S( 34 );
-	const Int x0 = (screenW - pillW) / 2;
-	const Int y0 = topY;
-	obsFill( x0, y0, x0 + pillW, y0 + pillH, GameMakeColor( 12, 15, 20, 220 ) );
-	obsFill( x0, y0, x0 + pillW, y0 + max( 2, m.S( 2 ) ), TEXT_GOLD );
-	TheDisplay->drawOpenRect( x0, y0, pillW, pillH, 1.0f, GameMakeColor( 95, 108, 126, 200 ) );
-	UnicodeString ticker;
-	ticker.format( u"%s   \x00B7   %s   \x00B7   %d/%d", clockText.str(), statusLine.str(), alive, (Int)seats.size() );
-	drawText( ticker, font( 15 ), screenW / 2, y0 + m.S( 2 ), pillH - m.S( 2 ), TEXT_WHITE, 0 );
-	return ObsMap::box( x0, y0, x0 + pillW, y0 + pillH );
-}
-
 void InGameUI::drawObserverConsole( void )
 {
 	forgetConsole();
@@ -16169,16 +15982,13 @@ void InGameUI::drawObserverConsole( void )
 			pickedSeat = &seats[ each ];
 	const Bool tabOpen = theTabDrawnPass != 0 && theTabDrawnPass + 1 >= m_hudCellPass;
 
-	// the teams, and whether any holds two seats (a head each in the ledger)
+	// whether any team holds two seats (a head each in the ledger)
 	Int teamSize[ MAX_PLAYER_COUNT ] = { 0 };
-	Int teamCount = 0;
 	Bool teamed = FALSE;
 	for( size_t each = 0; each < seats.size(); each++ )
 	{
 		const Int t = max( 0, min( seats[ each ].stats->team, (Int)MAX_PLAYER_COUNT - 1 ) );
-		teamCount = max( teamCount, t + 1 );
-		teamSize[ t ]++;
-		teamed = teamed || teamSize[ t ] >= 2;
+		teamed = teamed || ++teamSize[ t ] >= 2;
 	}
 
 	// the radar box's steel is the HUD's, and its five keys; the first shows or hides the ledger
@@ -16201,9 +16011,9 @@ void InGameUI::drawObserverConsole( void )
 	if( !tabOpen && !theConsoleHidden[ CON_MODULE_BOARD ] && n > 0 )
 		theConsoleBlock[ 1 ] = drawObsLedger( m, seats, stat, picked, pickedSeat != NULL && !panelShown, teamed );
 
-	// Top-center esports broadcast header bar
-	if( !tabOpen && n > 0 )
-		theConsoleBlock[ 4 ] = drawObserverBroadcastHeader( m, seats, teamed, teamCount, teamSize );
+	// the followed computer's head, top left
+	if( !tabOpen )
+		theConsoleBlock[ 3 ] = drawObsThinking( m, observerPickedPlayer() );
 
 	// the followed player's panel where the command grid stands
 	if( panelShown )
@@ -17168,7 +16978,7 @@ Bool InGameUI::handleHudCellClick( const ICoord2D *mouse, Bool cancel )
 			runConsoleAction( hit.action, hit.arg );
 		return TRUE;
 	}
-	for( Int each = 0; each < 6; each++ )
+	for( Int each = 0; each < CON_BLOCKS; each++ )
 		if( inside( theConsoleBlock[ each ] ) )
 			return TRUE;
 

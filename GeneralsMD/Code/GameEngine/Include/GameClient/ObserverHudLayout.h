@@ -127,6 +127,25 @@ inline int ObsHud_rackList( int teams, int rows, int details ) { return teams * 
 /// what a press on the rack is the HUD's: the drawers and the tabs out of their left
 inline ObsRect ObsHud_rackBlock( int foot ) { return ObsHud_rect( OBSHUD_RACK_X0 - OBSHUD_RACK_TAB_OUT, 0, 1920, foot ); }
 
+/// The computer's head, the followed AI seat's drawer hung off the screen's left edge, the ledger's steel: its cap
+/// names the seat and its general, three fields (how it plays, whom it means to fight, what it saves for), and
+/// its last decisions newest first in a list well, one line each.  LedgerThink is the whole drawer, one piece
+enum
+{
+	OBSHUD_THINK_Y			= 194,		///< the drawer's top: under the power-used lines at the top left
+	OBSHUD_THINK_W			= 420,
+	OBSHUD_THINK_H			= 288,
+	OBSHUD_THINK_FIELDS	= 3,
+	OBSHUD_THINK_LINES	= 6,			///< AIPlayer::THOUGHT_COUNT
+	OBSHUD_THINK_LINE		= 22
+};
+inline ObsRect ObsHud_think( void ) { return ObsHud_rect( 0, OBSHUD_THINK_Y, OBSHUD_THINK_W, OBSHUD_THINK_Y + OBSHUD_THINK_H ); }
+inline ObsRect ObsHud_thinkName( void ) { return ObsHud_rect( 12, OBSHUD_THINK_Y + 7, 330, OBSHUD_THINK_Y + 25 ); }
+/// field i's well, the word in its first 104 px and the value after it
+inline ObsRect ObsHud_thinkField( int i ) { const int y = OBSHUD_THINK_Y + 38 + 30 * i; return ObsHud_rect( 12, y, 408, y + 26 ); }
+inline ObsRect ObsHud_thinkList( void ) { return ObsHud_rect( 12, OBSHUD_THINK_Y + 132, 408, OBSHUD_THINK_Y + 132 + 10 + OBSHUD_THINK_LINES * OBSHUD_THINK_LINE ); }
+inline ObsRect ObsHud_thinkLine( int i ) { const ObsRect l = ObsHud_thinkList(); const int y = l.y0 + 5 + OBSHUD_THINK_LINE * i; return ObsHud_rect( l.x0 + 10, y, l.x1 - 10, y + OBSHUD_THINK_LINE ); }
+
 /// the Tab screen (Diplomacy.wnd's window at 1379x714): the titles, a column a team in the table, the facts
 inline ObsRect ObsHud_tabTitles( void ) { return ObsHud_rect( 16, 14, 1362, 58 ); }
 inline ObsRect ObsHud_tabTable( void ) { return ObsHud_rect( 16, 66, 1362, 640 ); }

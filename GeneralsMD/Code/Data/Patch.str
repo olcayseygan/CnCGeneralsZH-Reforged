@@ -2144,7 +2144,7 @@ GUI:ObsConRank
 END
 
 GUI:ObsConBuilding
-"building"
+"in production"
 END
 
 GUI:ObsConNextSuper
@@ -2157,6 +2157,23 @@ END
 
 GUI:ObsConBuildings
 "BUILDINGS"
+END
+
+// The followed computer's drawer, top left: its three fields.
+GUI:ObsAiPlays
+"PLAYS"
+END
+
+GUI:ObsAiTarget
+"TARGET"
+END
+
+GUI:ObsAiSaving
+"SAVING FOR"
+END
+
+GUI:ObsAiNoTarget
+"none yet"
 END
 
 GUI:HotkeysCommandOBSERVER_TOGGLE_STANDINGS

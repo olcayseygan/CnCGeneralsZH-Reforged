@@ -3952,7 +3952,6 @@ def ledger_well_piece(name):
         ledger_floor(p, w, h)
         if name == "LedgerRow":
             ledger_well(p, (0, 0, w, h), 4, 1.6, 3)
-            ledger_well(p, (301, 4, 329, 22), 1.2, 0.6, 2, DARK)
         elif name == "LedgerTeam":
             ledger_well(p, (0, 0, w, h), 2.2, 1.0, 3, DARK)
         elif name == "LedgerDetails":
@@ -4023,6 +4022,32 @@ def ledger_eye(on):
     return img
 
 
+LEDGER_THINK = (420, 288)                       # ObserverHudLayout.h's ObsHud_think, hung off the screen's left edge
+LEDGER_THINK_NAME = (12, 7, 330, 25)
+LEDGER_THINK_FIELDS = [(12, 38 + 30 * i, 408, 64 + 30 * i) for i in range(3)]
+LEDGER_THINK_LIST = (12, 132, 408, 274)
+
+
+def ledger_think():
+    """The followed computer's drawer, the ledger's drawer drawn again open on the left (the screen's edge) and cut
+    at its bottom right, lit from the top left like everything else: a cap ending in the arrow point toward the
+    field with the seat's name in its well, three field wells and the decisions' list well, in one piece."""
+    w, h = LEDGER_THINK
+
+    def draw(p):
+        p.tiers([[(-20, 20), (w - 8, 20), (w - 8, h - 10), (w - 18, h), (-20, h)]], LEDGER_OPEN)
+        p.recess([plate(-20, 25, w - 14, h - 5, br=("cut", 5))], LEDGER_OPEN, 3.0, 2.0)
+        p.tiers([[(-20, 3.5), (w - 13, 3.5), (w - 1, 15.5), (w - 13, 27), (-20, 27)]], LEDGER_OPEN, 8.0, 11.0, 3.6, 1.8, 2.0)
+        p.sink([shape("machined", *LEDGER_THINK_NAME, 3)], 4, 1.6)
+        p.inlay([plate(0, 25, LEDGER_THINK_NAME[0] - 4, 25.6)], INKM, 0.3)
+        p.stud(352, 15, 2.6)
+        p.stud(374, 15, 2.6)
+        for r in LEDGER_THINK_FIELDS:
+            ledger_well(p, r, 2.2, 1.0, 3, DARK)
+        ledger_well(p, LEDGER_THINK_LIST, 3, 1.2, 3)
+    return ledger_lit(w, h, draw, shadow=True)
+
+
 def ledger_pieces():
     """Every piece of ReforgedHudObsSpec by its name after ObserverPro."""
     stand = ledger_stand()
@@ -4035,6 +4060,7 @@ def ledger_pieces():
     for st in LEDGER_STATES:
         out["LedgerTab" + st] = ledger_tab(st)
     out["LedgerEye"], out["LedgerEyeP"] = ledger_eye(False), ledger_eye(True)
+    out["LedgerThink"] = ledger_think()
     return out
 
 
@@ -4139,6 +4165,9 @@ def check_obs(bar, panel_sheet, spec_sheet):
         assert (sa[cy + r[1]:cy + r[3], cx + r[0]:cx + r[2]] == 255).all(), "LedgerCamera window %s is not on the plate" % (r,)
     sx, sy = M["ObserverProLedgerStand"][:2]
     assert (sa[sy + 30:sy + LEDGER_STAND_H - LEDGER_FOOT_H, sx + 14:sx + LEDGER_W] == 255).all(), "LedgerStand has a hole in its rows"
+    tx, ty = M["ObserverProLedgerThink"][:2]
+    for r in [LEDGER_THINK_NAME, LEDGER_THINK_LIST] + LEDGER_THINK_FIELDS:
+        assert (sa[ty + r[1]:ty + r[3], tx + r[0]:tx + r[2]] == 255).all(), "LedgerThink window %s is not on the plate" % (r,)
     fx, fy = M["ObserverProLedgerStandFoot"][:2]
     assert (sa[fy:fy + LEDGER_FOOT_H - 1, fx + 20:fx + LEDGER_W] == 255).all(), "LedgerStandFoot has a hole"
     text = open(SCHEME_INI, encoding="latin-1").read()

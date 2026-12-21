@@ -330,10 +330,9 @@ static void challengeCardDraw( GameWindow *window, WinInstanceData * )
 	else
 		MenuBox::outline( r, UIStyle::FRAME );
 	const Int inset = SPP::px( (Real)SPL::CARD_PORTRAIT_INSET );
-	const Int side = r.hi.x - r.lo.x - 2 * inset;
-	SPP::framed( persona( index )->getBioPortraitLarge(),
-		MenuBox::region( r.lo.x + inset, r.lo.y + inset, r.lo.x + inset + side, r.lo.y + inset + side ) );
-	const Int top = r.lo.y + inset + side + SPP::px( 8.0f );
+	const Int tall = SPP::px( (Real)SPL::CARD_PORTRAIT_HEIGHT );
+	SPP::framed( persona( index )->getBioPortraitLarge(), MenuBox::region( r.lo.x + inset, r.lo.y + inset, r.hi.x - inset, r.lo.y + inset + tall ) );
+	const Int top = r.lo.y + inset + tall + SPP::px( 8.0f );
 	const Int middle = ( r.lo.x + r.hi.x ) / 2;
 	const Int widest = r.hi.x - r.lo.x - SPP::px( 16.0f );
 	const UnicodeString name = bioText( persona( index )->getBioName() );

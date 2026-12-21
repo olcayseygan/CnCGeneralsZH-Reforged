@@ -80,13 +80,14 @@ namespace SinglePlayerLayout
 		return rect( x0, BODY_TOP, x0 + SIDE_WIDTH, BODY_TOP + 24 );
 	}
 	/// a mod's set may enable a fourth general a side (ShockWave's Ironside, Leang and Deathstrike): its
-	/// cards share the side's width, as tall as the narrower portrait needs
+	/// cards share the side's width at the full height, the narrower portrait cropped taller
 	const Int MOST_CARDS_PER_SIDE = 4;
+	const Int CARD_PORTRAIT_HEIGHT = CARD_WIDTH - 2 * CARD_PORTRAIT_INSET;	///< the three a side's square
 	inline IRegion2D card( Int side, Int slot, Int cardsPerSide = CARDS_PER_SIDE )
 	{
 		const Int width = ( SIDE_WIDTH - ( cardsPerSide - 1 ) * CARD_GAP ) / cardsPerSide;
 		const Int x0 = sideHead( side ).lo.x + slot * ( width + CARD_GAP );
-		return rect( x0, CARDS_TOP, x0 + width, CARDS_TOP + CARD_HEIGHT - ( CARD_WIDTH - width ) );
+		return rect( x0, CARDS_TOP, x0 + width, CARDS_TOP + CARD_HEIGHT );
 	}
 
 	const IRegion2D DOSSIER_NAME = { { 60, 424 }, { 612, 472 } };

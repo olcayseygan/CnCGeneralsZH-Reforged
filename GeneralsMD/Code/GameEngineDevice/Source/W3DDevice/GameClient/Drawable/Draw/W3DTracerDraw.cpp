@@ -91,10 +91,11 @@ static const Vector3 TRACER_CORE_TINT( 1.0f, 0.86f, 0.6f );	// times the INI col
 // The first try (2026-12-20) drew a light grey (0.58) at 0.22 over three times the INI width and was
 // nowhere on Twilight Flame's sand, the same brightness as the ground. A mid grey at 0.55 showed on open
 // sand and went in smoke and fire; the owner asked for it white and plainer (2026-12-21), which sits
-// above the sand's brightness instead of on it. At 0.75 he liked it and asked for it a little fainter.
+// above the sand's brightness instead of on it. At 0.75 he liked it and asked for it a little fainter,
+// and at 0.6 fainter again.
 static const Real TRACER_SMOKE_WIDTH_SCALE	= 2.0f;		// over the INI width: 1.4 on Reforged's guns
 static const Real TRACER_SMOKE_SPREAD			= 1.5f;		// extra width by the end of the linger
-static const Real TRACER_SMOKE_OPACITY		= 0.6f;		// the strand's peak alpha, the texture's lumps and edges under it
+static const Real TRACER_SMOKE_OPACITY		= 0.42f;		// the strand's peak alpha, the texture's lumps and edges under it
 static const Vector3 TRACER_SMOKE_COLOR( 0.93f, 0.93f, 0.91f );	// white
 static const Real TRACER_SMOKE_LINGER			= 1.0f;		// seconds the strand outlives the round
 static const Real TRACER_SMOKE_RISE				= 3.0f;		// units it rises over the linger

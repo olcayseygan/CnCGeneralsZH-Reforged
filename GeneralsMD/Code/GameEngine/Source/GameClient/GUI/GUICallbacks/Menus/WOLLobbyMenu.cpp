@@ -1767,9 +1767,15 @@ void WOLLobbyMenuUpdate( WindowLayout * layout, void *userData)
 							s = TheGameText->fetch("GUI:JoinFailedDefault");
 							break;
 						}
-						AsciiString until;
+						AsciiString until, modSet, modNames;
 						if (OnlineIsEnabled() && OnlineTakeMaintenanceRefusal(until))
 							s = OnlineMaintenanceText(until);
+						else if (OnlineIsEnabled() && OnlineTakeModsRefusal(modSet, modNames))
+						{
+							const UnicodeString mods = LobbyModsRefusal(modSet, modNames);
+							if (!mods.isEmpty())
+								s = mods;
+						}
 						GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"), s);
 						if (groupRoomToJoin)
 						{
@@ -2041,6 +2047,8 @@ WindowMsgHandledType WOLLobbyMenuInput( GameWindow *window, UnsignedInt msg,
 				const Int boardX = REAL_TO_INT( ( x - fit.x ) / fit.scale );
 				const Int boardY = REAL_TO_INT( ( y - fit.y ) / fit.scale );
 				if (boardY >= 216 && boardY < 244 && LobbySortByColumn( LobbyGameColumnAt( boardX, FALSE ) ))
+					return MSG_HANDLED;
+				if (LobbyModsFilterClick( boardX, boardY ))
 					return MSG_HANDLED;
 			}
 			break;

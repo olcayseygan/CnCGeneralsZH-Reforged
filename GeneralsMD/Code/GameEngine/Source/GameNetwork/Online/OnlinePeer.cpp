@@ -155,7 +155,7 @@ OnlineSession &OnlineSession::get()
 
 OnlineSession::OnlineSession() :
 	connection( NULL ), capture( NULL ), status( ONLINE_OFF ), relayPort( 0 ), testMode( FALSE ), failRetry( 0 ),
-	noticeSerial( 0 ), maintenanceRefused( FALSE ), relayTicketFresh( FALSE ), rejoinSerial( 0 ), cardSerial( 0 ), ladderState( ONLINE_LADDER_FAILED ), armiesState( ONLINE_LADDER_FAILED ), historySerial( 0 ), revealing( FALSE ),
+	noticeSerial( 0 ), maintenanceRefused( FALSE ), modsRefused( FALSE ), relayTicketFresh( FALSE ), rejoinSerial( 0 ), cardSerial( 0 ), ladderState( ONLINE_LADDER_FAILED ), armiesState( ONLINE_LADDER_FAILED ), historySerial( 0 ), revealing( FALSE ),
 	revealSerial( 0 ), aiSpeed( 100 ), aiVerdictSerial( 0 ), friendsOn( FALSE ), friendsSerial( 0 ), invitesSerial( 0 ), friendErrorSerial( 0 ),
 	teamOn( FALSE ), partyNickOn( FALSE ), aodModeOn( FALSE ), kothModeOn( FALSE ), partyLeader( 0 ), partySerial( 0 ), teamReady( FALSE ), teamQueueSize( 0 ), partyScriptInvited( FALSE ), partyScriptStarted( FALSE ), coopOn( FALSE ), missionsSerial( 0 ), missionLive( FALSE ), peer( NULL ), buddy( NULL ), ps( NULL )
 {
@@ -187,6 +187,7 @@ void OnlineSession::connectionGone()
 	noticeUntil.clear();
 	maintenanceRefused = FALSE;
 	maintenanceUntil.clear();
+	modsRefused = FALSE;
 }
 
 void OnlineSession::forgetAccount()
@@ -1013,6 +1014,10 @@ void OnlineSession::dispatch( const OnlineMessage &m )
 		}
 		else if (what == "game.join")
 		{
+			// a room whose mods our list did not have yet: the lobby names them (OnlineTakeModsRefusal)
+			modsRefused = code == "mods";
+			modsRefusedSet = m.getString( "mods" );
+			modsRefusedNames = m.getString( "modnames" );
 			PeerResponse r = makePeer( PeerResponse::PEERRESPONSE_JOINSTAGINGROOM );
 			r.joinStagingRoom.id = (Int)joiningGame;
 			r.joinStagingRoom.ok = FALSE;
@@ -2473,6 +2478,17 @@ Bool OnlineTakeMaintenanceRefusal( AsciiString &until )
 		return FALSE;
 	s.maintenanceRefused = FALSE;
 	until = s.maintenanceUntil.c_str();
+	return TRUE;
+}
+
+Bool OnlineTakeModsRefusal( AsciiString &set, AsciiString &names )
+{
+	OnlineSession &s = OnlineSession::get();
+	if (!s.modsRefused)
+		return FALSE;
+	s.modsRefused = FALSE;
+	set = s.modsRefusedSet.c_str();
+	names = s.modsRefusedNames.c_str();
 	return TRUE;
 }
 

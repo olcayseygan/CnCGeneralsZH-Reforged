@@ -23581,6 +23581,18 @@ GUI:LobbyOtherBuild
 "Başka sürüm"
 END
 
+GUI:LobbyFilterAll
+"Tümü"
+END
+
+GUI:LobbyFilterStock
+"Modsuz"
+END
+
+GUI:LobbyFilterModded
+"Modlu"
+END
+
 GUI:LobbyRoomNeedsMods
 "Bu oda %s istiyor. Launcher'dan kurup oyunu onlarla başlat."
 END

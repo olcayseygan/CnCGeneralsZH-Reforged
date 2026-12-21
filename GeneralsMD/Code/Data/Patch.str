@@ -9401,6 +9401,18 @@ GUI:LobbyOtherBuild
 "Other build"
 END
 
+GUI:LobbyFilterAll
+"All"
+END
+
+GUI:LobbyFilterStock
+"Stock"
+END
+
+GUI:LobbyFilterModded
+"Modded"
+END
+
 GUI:LobbyRoomNeedsMods
 "This room needs %s. Install them in the launcher and start the game with them."
 END

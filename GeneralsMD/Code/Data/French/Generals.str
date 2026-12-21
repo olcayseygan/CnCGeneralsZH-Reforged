@@ -17509,10 +17509,6 @@ GUI:HotkeysCommandHOLD_POSITION
 "Tenir la position"
 END
 
-GUI:HotkeyScheme0
-"Classique"
-END
-
 GUI:HotkeysCommandDEPLOY
 "Déployer"
 END

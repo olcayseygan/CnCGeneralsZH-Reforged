@@ -1777,6 +1777,30 @@ TEST(flipbook_frame_plays_inside_the_particles_variant)
 	CHECK_EQ( Particle::flipbookFrameAt( 64, 4, 0, 40, 0, 100, 0.0f, SPF ), 15u );
 }
 
+/* What the renderer fades a flipbook's frame into: the next one of the same run, by how far the
+	 particle is on the way there.  Once over the life the last frame holds, a loop goes round. */
+TEST(flipbook_frame_turns_into_the_next_of_its_run)
+{
+	const Real SPF = 0.05f;
+	Particle::FlipbookMoment moment = Particle::flipbookMomentAt( 64, 4, 2, 0, 25, 200, 0.0f, SPF );
+	CHECK_EQ( moment.frame, 34u );
+	CHECK_EQ( moment.next, 35u );
+	CHECK_NEAR( moment.turned, 0.0f, 0.001f );
+	moment = Particle::flipbookMomentAt( 64, 4, 2, 0, 29, 200, 0.0f, SPF );
+	CHECK_EQ( moment.frame, 34u );
+	CHECK_NEAR( moment.turned, 0.32f, 0.001f );
+
+	moment = Particle::flipbookMomentAt( 64, 4, 2, 0, 195, 200, 0.0f, SPF );
+	CHECK_EQ( moment.frame, 47u );
+	CHECK_EQ( moment.next, 47u );
+	CHECK_NEAR( moment.turned, 0.0f, 0.001f );
+
+	moment = Particle::flipbookMomentAt( 64, 4, 1, 0, 31, 200, 10.0f, SPF );
+	CHECK_EQ( moment.frame, 31u );
+	CHECK_EQ( moment.next, 16u );
+	CHECK_NEAR( moment.turned, 0.5f, 0.001f );
+}
+
 /* Data\INI\FXListReforged.ini is the fork's own explosion light: 89 of EA's FXLists, each repeated
 	 whole with one LightPulse added.  Whole, because FXListStore::parseFXListDefinition clears an
 	 entry before re-reading it - a half-copied block does not add a light, it deletes an explosion.

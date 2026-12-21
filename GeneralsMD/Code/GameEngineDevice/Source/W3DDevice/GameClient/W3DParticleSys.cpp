@@ -865,6 +865,17 @@ static RGBColor smokeTintFor( ParticleSystem *sys )
 /// would spend more on the interlocked claim than the work is worth
 static const Int BILLBOARD_FILLS_PER_CLAIM = 4;
 
+/** FIRE_LOOK_FLIPBOOK_STEP's packing: the flipbook's log2 frames a side, the cells across and down from
+	* the frame shown to the one it turns into, and how far it has turned, held off the whole numbers on
+	* both sides so the interpolated value never floors to the next one. */
+static Real flipbookTurn( const Particle::FlipbookMoment &moment, UnsignedInt log2 )
+{
+	const Int side = 1 << log2;
+	const Int across = (Int)moment.next % side - (Int)moment.frame % side;
+	const Int down = (Int)moment.next / side - (Int)moment.frame / side;
+	return (Real)( ( ( down + 16 ) << 8 ) | ( ( across + 16 ) << 3 ) | (Int)log2 ) + 0.01f + 0.98f * moment.turned;
+}
+
 /** One sorted billboard system's quads, written into the range reserved for it.  Reads the system's
 	* particles and writes only that range and that fill's counts: no allocation, no device calls,
 	* nothing another job touches.  The cull and the 512-a-system cut are the ones the serial loop
@@ -919,9 +930,18 @@ static void fillBillboards( Int index, void *context )
 		const unsigned packed = DX8Wrapper::Convert_Color_Clamp( Vector4( red, green, blue, alpha ) );
 		// The orientation table's index wraps, as it did on Windows (Platform/MsvcFloatCasts.h).
 		const uint8 orientation = floatToByteAsMsvc( p->getAngle() * 255.0f / (2.0f * PI) );
+		Particle::FlipbookMoment moment = { 0, 0, 0.0f };
+		if (flipbookLog2)
+			moment = p->getFlipbookMoment();
 		PointGroupClass::Write_Billboard( quad, job->view, Vector3( pos->x, pos->y, pos->z ), psize,
-			orientation, packed, glow, flipbookLog2, flipbookLog2 ? p->getFlipbookFrame() : 0, p->isFlipbookMirrored() );
-		if (fill.fire)
+			orientation, packed, glow, flipbookLog2, moment.frame, p->isFlipbookMirrored() );
+		if (fill.look == RenderParticles::CARD_FLIPBOOK)
+		{
+			const Real turn = flipbookTurn( moment, flipbookLog2 );
+			for (Int k = 0; k < 4; ++k)
+				quad[ k ].v2 = turn;
+		}
+		else if (fill.look == RenderParticles::CARD_FIRE)
 		{
 			// FIRE_LOOK_SAMPLING's packing: a whole number below 256, the seed times eight plus the
 			// flipbook's log2 frames a side, so the noise bends a flipbook frame inside its own cell;
@@ -2713,7 +2733,8 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 		fill.drawn = 0;
 		fill.pastLimit = 0;
 		fill.glow = FALSE;
-		fill.fire = sys->getTemplate()->isFireLook();
+		fill.look = sys->getTemplate()->isFireLook() ? RenderParticles::CARD_FIRE
+			: sys->getTemplate()->getFlipbookGridLog2() != 0 ? RenderParticles::CARD_FLIPBOOK : RenderParticles::CARD_PLAIN;
 		fill.hardEdge = sys->isAttachedToMine();
 		fill.texture = particleTexture( sys->getParticleTypeName() );
 		PointGroupClass::Reserve_Sorted_Billboards( fill.capacity, &fill.range );
@@ -2733,6 +2754,10 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 	// A reflecting water's mirror comes here first with its own, smaller box; the picks are the frame's.
 	if (!ShaderClass::Is_Backface_Culling_Inverted())
 	{
+		// FlipbookSunSide: the light's position is the way it shines, so the sun stands the other way.
+		const Coord3D &sunShines = TheGlobalData->m_terrainLightPos[ 0 ];
+		Particle::noteSunOnRight( fillJob.view[ 0 ][ 0 ] * sunShines.x + fillJob.view[ 0 ][ 1 ] * sunShines.y
+			+ fillJob.view[ 0 ][ 2 ] * sunShines.z < 0.0f );
 		s_firelightCount = 0;
 		if (TheGlobalData->m_firelight && RenderLighting::LightsPerPixel())
 			gatherFirelights( bbox, m_lastLogicFrameUpdate, m_frameFires, m_frameFireFades );
@@ -2812,7 +2837,7 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 		if (nextFill < m_billboardFills.size() && m_billboardFills[ nextFill ].system == sys)
 		{
 			BillboardFill &fill = m_billboardFills[ nextFill++ ];
-			PointGroupClass::Insert_Sorted_Billboards( &fill.range, fill.drawn, fill.texture, fill.shader, fill.glow != FALSE, fill.fire != FALSE,
+			PointGroupClass::Insert_Sorted_Billboards( &fill.range, fill.drawn, fill.texture, fill.shader, fill.glow != FALSE, fill.look,
 				sys->getTemplate()->isEmissive() != FALSE, fill.hardEdge != FALSE );
 			m_fieldParticleCount += fill.fieldIncrement * fill.drawn;
 			m_onScreenParticleCount += fill.drawn;

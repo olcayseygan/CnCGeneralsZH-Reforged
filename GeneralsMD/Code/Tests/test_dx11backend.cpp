@@ -1440,6 +1440,140 @@ TEST(dx11backend_a_draw_that_samples_its_own_target_reads_what_was_drawn)
 	backend.Shutdown();
 }
 
+// A flipbook card fades from the frame its first coordinate set shows into the one its second set's v
+// names (FIRE_LOOK_FLIPBOOK_STEP).  Two frames a side, each one flat colour, so the colour drawn says
+// which two were read and how far the card had turned: a step across, one that goes back and down as
+// a row's last frame does, and a plain card, which has to leave the packed number alone.
+TEST(dx11backend_a_flipbook_card_fades_into_the_frame_it_names)
+{
+	DX11DeviceClass device;
+	device.Request_Debug_Layer();
+	CHECK(device.Create_Offscreen());
+	ID3D11Device * d3d = device.Get_Device();
+
+	DX11BackendClass backend;
+	CHECK(backend.Initialise(&device));
+
+	D3D11_TEXTURE2D_DESC target_description;
+	memset(&target_description, 0, sizeof(target_description));
+	target_description.Width = TARGET_SIZE;
+	target_description.Height = TARGET_SIZE;
+	target_description.MipLevels = 1;
+	target_description.ArraySize = 1;
+	target_description.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+	target_description.SampleDesc.Count = 1;
+	target_description.Usage = D3D11_USAGE_DEFAULT;
+	target_description.BindFlags = D3D11_BIND_RENDER_TARGET;
+	ID3D11Texture2D * target = NULL;
+	CHECK(SUCCEEDED(d3d->CreateTexture2D(&target_description, NULL, &target)));
+	ID3D11RenderTargetView * target_view = NULL;
+	CHECK(SUCCEEDED(d3d->CreateRenderTargetView(target, NULL, &target_view)));
+
+	D3D11_TEXTURE2D_DESC staging_description = target_description;
+	staging_description.Usage = D3D11_USAGE_STAGING;
+	staging_description.BindFlags = 0;
+	staging_description.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+	ID3D11Texture2D * staging = NULL;
+	CHECK(SUCCEEDED(d3d->CreateTexture2D(&staging_description, NULL, &staging)));
+
+	static const unsigned FRAMES_A_SIDE_LOG2 = 1;
+	static const unsigned FRAMES_A_SIDE = 1u << FRAMES_A_SIDE_LOG2;
+	static const unsigned RED = 0xffc80000;
+	static const unsigned GREEN = 0xff00c800;
+	static const unsigned BLUE = 0xff0000c8;
+	static const unsigned BLACK = 0xff000000;
+	const unsigned frames[FRAMES_A_SIDE * FRAMES_A_SIDE] = { RED, GREEN, BLUE, BLACK };
+	D3D11_TEXTURE2D_DESC texture_description = target_description;
+	texture_description.Width = FRAMES_A_SIDE;
+	texture_description.Height = FRAMES_A_SIDE;
+	texture_description.Usage = D3D11_USAGE_IMMUTABLE;
+	texture_description.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+	D3D11_SUBRESOURCE_DATA texture_data = { frames, FRAMES_A_SIDE * sizeof(unsigned), 0 };
+	ID3D11Texture2D * texture = NULL;
+	CHECK(SUCCEEDED(d3d->CreateTexture2D(&texture_description, &texture_data, &texture)));
+	ID3D11ShaderResourceView * texture_view = NULL;
+	CHECK(SUCCEEDED(d3d->CreateShaderResourceView(texture, NULL, &texture_view)));
+
+	ID3D11Buffer * indices = NULL;
+	CHECK(DX11Resource_Create_Index_Buffer(d3d, sizeof(QUAD_INDICES), D3DPOOL_MANAGED, 0,
+		QUAD_INDICES, &indices));
+
+	backend.Set_Viewport(0, 0, TARGET_SIZE, TARGET_SIZE);
+	configure_unlit_pass_through(backend);
+	backend.Set_Texture_Stage_State(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+	backend.Set_Texture_Stage_State(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+	backend.Set_Render_State(D3DRS_ALPHABLENDENABLE, TRUE);
+	backend.Set_Render_State(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+	backend.Set_Render_State(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+	backend.Set_Texture(0, texture_view);
+	backend.Set_Indices(indices, DXGI_FORMAT_R16_UINT);
+
+	struct Turn
+	{
+		RenderParticles::CardLook look;
+		float u;
+		int across;
+		int down;
+		float turned;
+		int expected_blue;
+		int expected_green;
+		int expected_red;
+	};
+	static const float FIRST_COLUMN = 0.25f;
+	static const float SECOND_COLUMN = 0.75f;
+	static const float FIRST_ROW = 0.25f;
+	static const Turn TURNS[] = {
+		{ RenderParticles::CARD_FLIPBOOK, FIRST_COLUMN, 1, 0, 0.0f, 0, 0, 200 },
+		{ RenderParticles::CARD_FLIPBOOK, FIRST_COLUMN, 1, 0, 0.25f, 0, 50, 150 },
+		{ RenderParticles::CARD_FLIPBOOK, FIRST_COLUMN, 1, 0, 1.0f, 0, 200, 0 },
+		{ RenderParticles::CARD_FLIPBOOK, SECOND_COLUMN, -1, 1, 0.5f, 100, 100, 0 },
+		{ RenderParticles::CARD_PLAIN, FIRST_COLUMN, 1, 0, 0.5f, 0, 0, 200 }
+	};
+	static const int ROUNDING = 2;
+	for (const Turn & turn : TURNS) {
+		// flipbookTurn's packing (W3DParticleSys.cpp).
+		const float packed = (float)(((turn.down + 16) << 8) | ((turn.across + 16) << 3) | (int)FRAMES_A_SIDE_LOG2)
+			+ 0.01f + 0.98f * turn.turned;
+		BackendVertex quad[4];
+		memcpy(quad, QUAD_VERTICES, sizeof(quad));
+		for (BackendVertex & corner : quad) {
+			corner.TexCoord0[0] = turn.u;
+			corner.TexCoord0[1] = FIRST_ROW;
+			corner.TexCoord1[1] = packed;
+		}
+		ID3D11Buffer * vertices = NULL;
+		CHECK(DX11Resource_Create_Vertex_Buffer(d3d, sizeof(quad), D3DPOOL_MANAGED, 0, quad, &vertices));
+
+		const float clear_colour[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+		device.Get_Context()->ClearRenderTargetView(target_view, clear_colour);
+		device.Get_Context()->OMSetRenderTargets(1, &target_view, NULL);
+		backend.Set_Stream_Source(vertices, sizeof(BackendVertex), 0);
+		backend.Set_Card_Look(turn.look);
+		CHECK(backend.Draw_Indexed_Triangles(6, 0, 0));
+
+		device.Get_Context()->CopyResource(staging, target);
+		D3D11_MAPPED_SUBRESOURCE mapped;
+		CHECK(SUCCEEDED(device.Get_Context()->Map(staging, 0, D3D11_MAP_READ, 0, &mapped)));
+		const unsigned char * centre = static_cast<const unsigned char *>(mapped.pData)
+			+ mapped.RowPitch * (TARGET_SIZE / 2) + (TARGET_SIZE / 2) * 4;
+		printf("  step %d,%d turned %.2f: bgr %d %d %d\n", turn.across, turn.down, turn.turned,
+			centre[0], centre[1], centre[2]);
+		CHECK(abs((int)centre[0] - turn.expected_blue) <= ROUNDING);
+		CHECK(abs((int)centre[1] - turn.expected_green) <= ROUNDING);
+		CHECK(abs((int)centre[2] - turn.expected_red) <= ROUNDING);
+		device.Get_Context()->Unmap(staging, 0);
+		vertices->Release();
+	}
+
+	indices->Release();
+	texture_view->Release();
+	texture->Release();
+	target_view->Release();
+	staging->Release();
+	target->Release();
+	backend.Shutdown();
+}
+
 // W3DShaderManager's render texture stands in for the scene: Direct3D 11 never draws into it, so a
 // draw sampling it (the heat haze) has to read the scene, where the frame really is.  Without the
 // stand-in it reads the texture's own black and the centre comes back 00 00 00.

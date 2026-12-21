@@ -364,6 +364,8 @@ Particle::Particle( ParticleSystem *system, const ParticleInfo *info )
 			m_flipbookStart = (UnsignedByte)GameClientRandomValue( 0, (Int)run - 1 );
 		if (flipbook->isFlipbookMirror())
 			m_flipbookMirrored = GameClientRandomValue( 0, 1 ) != 0;
+		else if (flipbook->isFlipbookSunSide())
+			m_flipbookMirrored = m_sunOnRight;
 	}
 
 	m_size = info->m_size;
@@ -433,10 +435,10 @@ Particle::~Particle()
 	* with it.  A particle with no lifetime never ages and keeps its first frame.  Reads only the
 	* particle and its template, so the render's fill jobs may call it. */
 // ------------------------------------------------------------------------------------------------
-UnsignedInt Particle::getFlipbookFrame( void ) const
+Particle::FlipbookMoment Particle::getFlipbookMoment( void ) const
 {
 	const ParticleSystemTemplate *flipbook = m_system->getTemplate();
-	return flipbookFrameAt( 1u << ( 2 * flipbook->getFlipbookGridLog2() ), flipbook->getFlipbookVariants(), m_flipbookVariant,
+	return flipbookMomentAt( 1u << ( 2 * flipbook->getFlipbookGridLog2() ), flipbook->getFlipbookVariants(), m_flipbookVariant,
 		m_flipbookStart, m_lifetime - m_lifetimeLeft, m_lifetime, flipbook->getFlipbookRate(), GAME_SECONDS_PER_LOGICFRAME_REAL );
 }
 
@@ -450,22 +452,34 @@ UnsignedInt Particle::getFlipbookFrame( void ) const
 /** At one variant it is the whole atlas as before, the same casts in the same order, so a template
 	* without FlipbookVariants shows the frames it showed. */
 // ------------------------------------------------------------------------------------------------
-/*static*/ UnsignedInt Particle::flipbookFrameAt( UnsignedInt frames, UnsignedInt variants, UnsignedInt variant, UnsignedInt start,
+/*static*/ Particle::FlipbookMoment Particle::flipbookMomentAt( UnsignedInt frames, UnsignedInt variants, UnsignedInt variant, UnsignedInt start,
 	UnsignedInt age, UnsignedInt lifetime, Real rate, Real secondsPerLogicFrame )
 {
 	const UnsignedInt run = flipbookRunLength( frames, variants );
 	const UnsignedInt base = ( variant < frames / run ? variant : 0 ) * run;
 	if (start >= run)
 		start = run - 1;
+	FlipbookMoment moment = { base + start, base + start, 0.0f };
 	if (run == 1 || lifetime == 0)
-		return base + start;
+		return moment;
 
-	if (rate > 0.0f)
-		return base + ( start + (UnsignedInt)( age * rate * secondsPerLogicFrame ) ) % run;
-
-	const UnsignedInt frame = start + (UnsignedInt)( (Real)age / (Real)lifetime * (Real)( run - start ) );
-	return base + ( frame < run ? frame : run - 1 );
+	const Bool loops = rate > 0.0f;
+	const Real played = loops ? age * rate * secondsPerLogicFrame : (Real)age / (Real)lifetime * (Real)( run - start );
+	const UnsignedInt whole = (UnsignedInt)played;
+	const UnsignedInt frame = loops ? ( start + whole ) % run : start + whole;
+	const UnsignedInt last = run - 1;
+	if (!loops && frame >= last)
+	{
+		moment.frame = moment.next = base + last;
+		return moment;
+	}
+	moment.frame = base + frame;
+	moment.next = base + ( frame + 1 ) % run;
+	moment.turned = played - (Real)whole;
+	return moment;
 }
+
+/*static*/ Bool Particle::m_sunOnRight = FALSE;
 
 // ------------------------------------------------------------------------------------------------
 /** See ParticleSys.h.  The density scales the optical depth the alpha implies and is untuned; a
@@ -3811,6 +3825,7 @@ const FieldParse ParticleSystemTemplate::m_fieldParseTable[] =
 	{ "FlipbookRandomStart",				INI::parseBool,												NULL,		offsetof( ParticleSystemTemplate, m_flipbookRandomStart ) },
 	{ "FlipbookVariants",						INI::parseUnsignedByte,								NULL,		offsetof( ParticleSystemTemplate, m_flipbookVariants ) },
 	{ "FlipbookMirror",							INI::parseBool,												NULL,		offsetof( ParticleSystemTemplate, m_flipbookMirror ) },
+	{ "FlipbookSunSide",						INI::parseBool,												NULL,		offsetof( ParticleSystemTemplate, m_flipbookSunSide ) },
 
 	{ "Lifetime",								SPEED_FIELD( ParticleSystemTemplate, m_lifetime ) },
 	{ "SystemLifetime",					SPEED_FIELD( ParticleSystemTemplate, m_systemLifetime ) },
@@ -3993,6 +4008,7 @@ ParticleSystemTemplate::ParticleSystemTemplate( const AsciiString &name ) :
 	m_flipbookRandomStart = FALSE;
 	m_flipbookVariants = 1;
 	m_flipbookMirror = FALSE;
+	m_flipbookSunSide = FALSE;
 }
 
 // ------------------------------------------------------------------------------------------------

@@ -155,7 +155,7 @@ public:
 	unsigned short vertex_count;			// Number of vertices used in vb
 	bool quads;									// four vertices a quad, in order from min_vertex_index; the ib is not read
 	bool glow;									// the normals hold a fire's glow (Insert_Quads)
-	bool fire;									// a fire system's quads, age and seed in v2 (Insert_Quads)
+	RenderParticles::CardLook look;		// what the quads carry in v2 (Insert_Quads)
 	bool emissive;							// an Emissive system's quads: no shadow, no smoke shade (Insert_Quads)
 	bool hard_edge;							// quads with no soft particle fade, a mine's flare (Insert_Quads)
 	// The object's Direct3D 11 look (RTS3DScene::renderOneObject) as the mesh renderer had it set
@@ -263,7 +263,7 @@ void SortingRendererClass::Insert_Triangles(
 	state->vertex_count=vertex_count;
 	state->quads=false;
 	state->glow=false;
-	state->fire=false;
+	state->look=RenderParticles::CARD_PLAIN;
 	state->emissive=_InsertEmissive;
 	state->hard_edge=false;
 	state->draw_effect=RenderEffects::RequestedDrawEffect(state->draw_effect_parameters);
@@ -354,7 +354,7 @@ void SortingRendererClass::Insert_Quads(
 	unsigned short min_vertex_index,
 	unsigned short vertex_count,
 	bool glow,
-	bool fire,
+	RenderParticles::CardLook look,
 	bool emissive,
 	bool hard_edge)
 {
@@ -383,7 +383,7 @@ void SortingRendererClass::Insert_Quads(
 	state->vertex_count=vertex_count;
 	state->quads=true;
 	state->glow=glow;
-	state->fire=fire;
+	state->look=look;
 	state->emissive=emissive;
 	state->hard_edge=hard_edge;
 	No_Draw_Effect(state);
@@ -593,7 +593,7 @@ static bool Same_Draw_State(const RenderStateStruct& a, const RenderStateStruct&
 // A billboard run fades into the depth behind it and a mesh run does not, so the two never share one.
 static bool Same_Run_State(const SortingNodeStruct* a,const SortingNodeStruct* b)
 {
-	return a->glow==b->glow && a->fire==b->fire && a->emissive==b->emissive && a->quads==b->quads
+	return a->glow==b->glow && a->look==b->look && a->emissive==b->emissive && a->quads==b->quads
 		&& Same_Draw_Effect(a,b) && a->excludeSunReceivers==b->excludeSunReceivers
 		&& a->casterEffect==b->casterEffect && Same_Draw_State(a->sorting_state,b->sorting_state);
 }
@@ -625,7 +625,7 @@ static unsigned Run_State_Hash(const SortingNodeStruct* node,int textures)
 	const unsigned fields[3]={
 		state.shader.Get_Bits(),
 		node->draw_effect,
-		(node->glow?1u:0u)|(node->fire?2u:0u)|(node->emissive?4u:0u)|(node->quads?8u:0u)|(node->excludeSunReceivers?16u:0u) };
+		(node->glow?1u:0u)|(node->emissive?4u:0u)|(node->quads?8u:0u)|(node->excludeSunReceivers?16u:0u)|((unsigned)node->look<<5) };
 	unsigned hash=Hash_Words(2166136261u,fields,sizeof(fields));
 	hash=Hash_Words(hash,&state.material,sizeof(state.material));
 	hash=Hash_Words(hash,state.Textures,sizeof(state.Textures[0])*textures);
@@ -996,7 +996,7 @@ static void Draw_Run(SortingNodeStruct* state,unsigned first_index,unsigned tria
 {
 	Apply_Render_State(state->sorting_state);
 	SunShadow::SetSmokeGlow(DX8Wrapper::_Get_D3D_Device(),state->glow);
-	RenderParticles::SetFireLook(state->fire);
+	RenderParticles::SetCardLook(state->look);
 	Direct3D11_Set_Emissive(state->emissive);
 	RenderParticles::SetSoftParticles(state->quads);
 	RenderEffects::SetDrawEffect(state->draw_effect,state->draw_effect_parameters);
@@ -1082,7 +1082,7 @@ static void Flush_Sorting_Batch(const TempIndexStruct* entries,unsigned entry_co
 	}
 	Draw_Run(overlapping_nodes[run_class],run_first_index,run_triangles,run_first_vertex,vertex_cursor-run_first_vertex);
 	SunShadow::SetSmokeGlow(DX8Wrapper::_Get_D3D_Device(),false);
-	RenderParticles::SetFireLook(false);
+	RenderParticles::SetCardLook(RenderParticles::CARD_PLAIN);
 	Direct3D11_Set_Emissive(false);
 	RenderParticles::SetSoftParticles(false);
 	static const float no_effect[4]={0.0f,0.0f,0.0f,0.0f};
@@ -1430,7 +1430,7 @@ void SortingRendererClass::Insert_VolumeParticle(
 	state->vertex_count=vertex_count * layerCount;//THIS IS VOLUME_PARTICLE SPECIFIC
 	state->quads=false;
 	state->glow=false;
-	state->fire=false;
+	state->look=RenderParticles::CARD_PLAIN;
 	state->emissive=false;
 	state->hard_edge=false;
 	No_Draw_Effect(state);

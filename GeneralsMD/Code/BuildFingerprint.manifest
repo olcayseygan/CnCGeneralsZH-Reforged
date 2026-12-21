@@ -141,6 +141,7 @@ Data/Art/Textures/ReforgedProductionBadge.tga
 Data/Art/Textures/ReforgedRallyMarkers.dds
 Data/Art/Textures/ReforgedSignalBase.tga
 Data/Art/Textures/ReforgedSignalBaseEdge.tga
+Data/Art/Textures/ReforgedSmokeBillow.dds
 Data/Art/Textures/ReforgedSmokeLoop.dds
 Data/Art/Textures/SPPlacesMap.tga
 Data/Art/Textures/ZBAbom.tga
@@ -5450,6 +5451,7 @@ Tools/replay-check.sh
 Tools/root-readonly-check.sh
 Tools/signal_marks.py
 Tools/singleplayer_layout.py
+Tools/smoke_billow.py
 Tools/sprite_flipbook.py
 Tools/stage-overlay.sh
 Tools/sun-shadow-check.py

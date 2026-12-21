@@ -8,6 +8,14 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Smoke billows, and a rocket leaves in a cloud of its own
+
+The smoke over a burning tank, a wrecked building or a shell hit is one thick body now, bright on the side that faces the sun and dark on the other, where it was a stack of thin grey cards. It rolls as it rises: each picture of it melts into the next, so it no longer twitches from one shape to another three times a second. It is as short-lived as before and hides no unit for longer than it did.
+
+Explosions lose their black. A tank that blew up sent a straight pole of soot over the fight, a building left a taller one, and a Scud's fireball filled with black blots. Now the smoke is lit orange where it leaves the fire, turns grey-brown, spreads as it climbs, leans with the wind and thins out. Some of EA's soot hung in the air for up to ten seconds after a big blast; it is gone in three or four.
+
+A big rocket used to climb off its launcher over a few pale wisps. A nuclear missile now goes up out of a white cloud that rolls out over the whole silo and stands there for six seconds, and a Scud or a Tomahawk leaves one half as long-lived round its truck, with a solid column of smoke behind the rocket all the way up. With every big launcher on the map firing in the same second a picture takes a third of a millisecond longer at 1080p; an ordinary tank battle takes a tenth. Direct3D 9 gets the same smoke without the melting between pictures. Only the picture changed, so replays and online games are unaffected.
+
 ## The Director stops staring at what is already over
 
 Watching on Director, a superweapon used to own the camera long after it had done its work. In an eight-player film, 32 Particle Cannons held the screen for 24.6 seconds each, the fires they left keeping the camera on burning rubble while bigger battles went unseen: 13 of the film's 26 minutes were cannons. A power now has the screen from the launch until its last hit and a few seconds more, 12 seconds past its first hit at the most, and then the fighting gets the camera back. Between battles the Director no longer goes round the same corner of the map: on Iron Dragon it showed four GLA bases standing side by side in 64 of 168 looks, because a base 300 paces from the last one counted as somewhere new. Bases close together now count as one place, and it moves on after six seconds instead of nine, keeping clear of the last five places it showed. It no longer cuts away for something that isn't a battle, either. A captured Reinforcement Pad's parachutes, gone as they touch down every 80 seconds, pulled the camera off the bases 22 times in 20 minutes, and a picket fence knocked flat counted as a fight. A hit counts now when an enemy lands it, or when it costs a player something he paid for, so a Chinook shot down still brings the camera for the troops who go down with it.

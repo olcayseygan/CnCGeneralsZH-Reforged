@@ -4962,6 +4962,8 @@ static Bool s_videoFinished = FALSE;
 static UnsignedInt s_videoLastPicture = 0;
 static Int s_videoFramesWritten = 0;
 static Int s_videoFramesMissed = 0;
+static Int s_videoFramesRepeated = 0;
+static Int s_videoFillsOwed = 0;		///< pictures skipped since the last one copied, for the next to fill
 static char s_videoDirectory[_MAX_PATH];
 /* Every picture of the recording is copied off the GPU into a slot of the record its frame is drawn
 	 into, and read back a frame later while the next frame is drawn into the other record: reading the
@@ -4977,6 +4979,7 @@ struct VideoRecord
 {
 	Bool pending;			///< the main picture's copy is made and the frame is still to be written
 	UnsignedInt picture;
+	Int fills;				///< pictures skipped in front of this one, which it is written in place of too
 	Bool paneCopied[OBSERVER_DRAWN_PANES];
 	UnsignedInt panePicture[OBSERVER_DRAWN_PANES];
 	IRegion2D window;		///< where the corner window's picture lay when the main picture was drawn, empty for none
@@ -5081,10 +5084,12 @@ static void finishVideo(void)
 	}
 	s_videoFinished = TRUE;
 
-	// the last frame drawn is still waiting on its copy
+	// the last frame drawn is still waiting on its copy, and stands in for any picture skipped after it
+	s_videoRecords[1 - s_videoDrawingRecord].fills += s_videoFillsOwed;
+	s_videoFillsOwed = 0;
 	writeVideoRecord(1 - s_videoDrawingRecord);
-	DEBUG_LOG(("VIDEO: %d frames written to %s at %d a second, %d pictures went by unrecorded\n",
-		s_videoFramesWritten, s_videoDirectory, videoFramesPerSecond(), s_videoFramesMissed));
+	DEBUG_LOG(("VIDEO: %d frames written to %s at %d a second, %d pictures went by unrecorded, %d of them filled by a picture beside them\n",
+		s_videoFramesWritten, s_videoDirectory, videoFramesPerSecond(), s_videoFramesMissed, s_videoFramesRepeated));
 	releaseFrameCopies();
 	std::vector<UnsignedByte>().swap(s_videoJoined);
 
@@ -5474,6 +5479,18 @@ static void writeVideoRecord(Int recordIndex)
 		pixels = &s_videoJoined[0];
 	}
 
+	/* The pictures skipped in front of this one get it in their place, so the film keeps one picture per
+		 -recordfps tick and stays as long as the -wav beside it.  A RotR director film of 2026-12-21 lost
+		 every other picture from its fifth minute on, and the cause did not show again in two reruns; the
+		 film came out three minutes shorter than its sound. */
+	for (Int fill = 0; fill < record.fills; ++fill)
+	{
+		if (writeVideoFrame(pixels, width, height))
+		{
+			++s_videoFramesWritten;
+			++s_videoFramesRepeated;
+		}
+	}
 	if (writeVideoFrame(pixels, width, height))
 		++s_videoFramesWritten;
 	else
@@ -5548,6 +5565,7 @@ static void captureVideoFrame(void)
 	else if (picture > s_videoLastPicture + 1 && !replaying)
 	{
 		s_videoFramesMissed += picture - s_videoLastPicture - 1;
+		s_videoFillsOwed += picture - s_videoLastPicture - 1;
 	}
 	s_videoLastPicture = picture;
 
@@ -5556,10 +5574,14 @@ static void captureVideoFrame(void)
 	if (!queueFrameCopy(videoCopySlot(drawingIndex, 0)))
 	{
 		++s_videoFramesMissed;
+		if (!replaying)
+			++s_videoFillsOwed;
 		return;
 	}
 	drawing.pending = TRUE;
 	drawing.picture = picture;
+	drawing.fills = s_videoFillsOwed;
+	s_videoFillsOwed = 0;
 	drawing.window = TheObserverCamera.getWindowRect();
 	drawing.broadcast = TheObserverCamera.getBroadcast();
 

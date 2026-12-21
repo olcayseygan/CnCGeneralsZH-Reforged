@@ -231,6 +231,9 @@ void Shell::update( void )
 			m_screenStack[ i ]->runUpdate( NULL );
 
 		}  // end for i
+		// the options open over the shell and over a match, never on the stack
+		if( m_optionsLayout != NULL && !m_optionsLayout->isHidden() )
+			m_optionsLayout->runUpdate( NULL );
 		if(TheGlobalData->m_shellMapOn && m_shellMapOn &&m_background)
 		{
 			

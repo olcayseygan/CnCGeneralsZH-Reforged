@@ -17513,10 +17513,6 @@ GUI:HotkeyScheme0
 "Classique"
 END
 
-GUI:HotkeysEditingScheme
-"Modification des touches %s."
-END
-
 GUI:HotkeysCommandDEPLOY
 "Déployer"
 END

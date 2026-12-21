@@ -15,6 +15,7 @@
    <filesystem> goes first again: GCC 15's pulls <locale>, which BaseType.h's min/max macros break. */
 #include <filesystem>
 #include <limits>
+#include <set>
 #include <string>
 
 #include "Common/crc.h"
@@ -73,6 +74,8 @@
 #include "GameClient/ChromaKeyboard.h"
 #include "GameClient/MetaEvent.h"
 #include "GameClient/HotKey.h"
+#include "GameClient/KeyDefs.h"
+#include "GameClient/KeyboardMap.h"
 #include "GameClient/ClickTolerance.h"
 #include "Common/version.h"
 #include "GameClient/KeyDownInfo.h"
@@ -2496,6 +2499,53 @@ TEST(hotkey_names_fold_turkish_letters_and_case)
 	CHECK( HotKeyManager::nameOf( 0x00C7 ) == HotKeyManager::nameOf( 0x00E7 ) );	// Ç ç
 	CHECK( HotKeyManager::nameOf( 0x011E ) == HotKeyManager::nameOf( 0x011F ) );	// Ğ ğ
 	CHECK( HotKeyManager::nameOf( 0x015E ) != HotKeyManager::nameOf( u'^' ) );	// not its low byte
+	CHECK( HotKeyManager::nameOf( 0x0141 ) == HotKeyManager::nameOf( 0x0142 ) );	// Ł ł, odd capitals
+	CHECK( HotKeyManager::nameOf( 0x0179 ) == HotKeyManager::nameOf( 0x017A ) );	// Ź ź
+	CHECK( HotKeyManager::nameOf( 0x0142 ) != HotKeyManager::nameOf( 0x0143 ) );	// ł against Ń
+}
+
+/* A bar button takes any Latin letter the player's keyboard types, as one UTF-8 letter in its Key line. */
+TEST(hotkeys_letter_key_takes_latin_letters_and_nothing_else)
+{
+	CHECK_STR( Hotkeys_letterKey( u'b' ).c_str(), "B" );
+	CHECK_STR( Hotkeys_letterKey( u'7' ).c_str(), "7" );
+	CHECK_STR( Hotkeys_letterKey( 0x015F ).c_str(), "\xC5\x9E" );	// ş is kept as Ş
+	CHECK_STR( Hotkeys_letterKey( 0x0131 ).c_str(), "I" );
+	CHECK_STR( Hotkeys_letterKey( 0x00F6 ).c_str(), "\xC3\x96" );	// ö is Ö
+	CHECK_STR( Hotkeys_letterKey( 0 ).c_str(), "" );
+	CHECK_STR( Hotkeys_letterKey( u';' ).c_str(), "" );
+	CHECK_STR( Hotkeys_letterKey( 0x00F7 ).c_str(), "" );					// the division sign stands among the letters
+	CHECK_STR( Hotkeys_letterKey( 0x0444 ).c_str(), "" );					// Cyrillic types its US letter instead
+	CHECK_EQ( (Int)Hotkeys_letterOf( "\xC5\x9E" ), 0x015E );
+	CHECK_EQ( (Int)Hotkeys_letterOf( "NONE" ), 0 );
+	CHECK_EQ( (Int)Hotkeys_letterOf( "" ), 0 );
+}
+
+/* KeyboardMap.cpp: the drawn board.  Keys stand inside it and never on one another, and every key a
+	 command can be bound to is there to be dropped on. */
+TEST(keyboard_map_holds_every_key_once_on_both_boards)
+{
+	for( Int iso = 0; iso < 2; iso++ )
+	{
+		Int count = 0;
+		const KeyboardMapKey *keys = KeyboardMap_keys( iso != 0, &count );
+		std::set< Int > drawn;
+		for( Int one = 0; one < count; one++ )
+		{
+			const KeyboardMapKey &a = keys[ one ];
+			CHECK( a.left >= 0 && a.top >= 0 && a.left + a.width <= KEYBOARD_MAP_WIDTH && a.top + a.height <= KEYBOARD_MAP_HEIGHT );
+			CHECK( a.scanCode == KEY_NONE || drawn.insert( a.scanCode ).second );
+			for( Int other = one + 1; other < count; other++ )
+			{
+				const KeyboardMapKey &b = keys[ other ];
+				CHECK( a.left + a.width <= b.left || b.left + b.width <= a.left || a.top + a.height <= b.top || b.top + b.height <= a.top );
+			}
+		}
+		for( const LookupListRec *key = KeyNames; key->name != NULL; key++ )
+			if( Hotkeys_isKeyName( key->name ) && ( iso || key->value != KEY_102 ) )
+				CHECK( drawn.count( key->value ) == 1 );
+		CHECK_EQ( (Int)drawn.count( KEY_102 ), iso );
+	}
 }
 
 /* HotKey.cpp, Hotkeys_*: the options menu's Hotkeys page writes Hotkeys.ini the way the launcher does.
@@ -2662,8 +2712,8 @@ TEST(hotkeys_file_reads_the_launchers_rows_and_leaves_its_defaults_out)
 	CHECK( !demo );
 	CHECK( !endHalf );
 	CHECK( team != NULL && team->binding == HotkeyBinding( "KEY_1", "NONE" ) && team->category == "TEAM" && team->label == "GUI:SelectTeam1" );
-	// KEY_NONE is not a key the launcher shows, so the shipped hold comes back as its own bar-only row
-	CHECK( hold != NULL && hold->barOnly && hold->binding == HotkeyBinding( "", "CTRL" ) && hold->pair == "END_FORCEATTACK" );
+	// KEY_NONE is not a key a row can have, so the shipped hold comes back as a row of its own
+	CHECK( hold != NULL && hold->hold && hold->binding == HotkeyBinding( "", "CTRL" ) && hold->pair == "END_FORCEATTACK" );
 	CHECK( idle != NULL && idle->launcherDefault && idle->binding.key == "KEY_I" );
 	// the signals to the allies start on Alt and Z, X and C (issue 129) and the bar's command tabs on
 	// Ctrl with Q, W and E, the game's own keys (MetaMap::keepArrowsForCamera), so the options
@@ -2688,14 +2738,46 @@ TEST(hotkeys_file_reads_the_launchers_rows_and_leaves_its_defaults_out)
 			&& rows[ each ].binding == HotkeyBinding() && rows[ each ].category == "INFORMATION" );
 	CHECK( money );
 
-	// the launcher's own defaults in the player's part are no change of his
+	// the shipped hold in the player's part is no change of his; the idle worker's I is, the game itself
+	// leaving that command unbound
 	const HotkeysFile mine = Hotkeys_parse(
 		"CommandMap SELECT_NEXT_IDLE_WORKER\r\n  Key = KEY_I\r\n  Modifiers = NONE\r\n  UseableIn = GAME\r\nEnd\r\n"
 		"CommandMap BEGIN_FORCEATTACK\r\n  Key = KEY_NONE\r\n  Modifiers = CTRL\r\n  UseableIn = GAME\r\nEnd\r\n"
 		"CommandMap SCATTER\r\n  Key = KEY_NOTAKEY\r\n  Modifiers = CTRL\r\n  UseableIn = GAME\r\nEnd\r\n", rows );
-	CHECK_EQ( (Int)mine.commands.size(), 1 );
+	CHECK_EQ( (Int)mine.commands.size(), 2 );
 	CHECK( mine.commands.find( "SCATTER" )->second == HotkeyBinding( "", "NONE" ) );
+	CHECK( mine.commands.find( "SELECT_NEXT_IDLE_WORKER" )->second == HotkeyBinding( "KEY_I", "NONE" ) );
 	CHECK( mine.launcherPart.empty() );
+}
+
+/* A keys file handed to another player: what the page exports comes back whole and names its scheme,
+	 and a stranger's file brings in nothing that would stop Hotkeys.ini at the next start. */
+TEST(hotkeys_export_round_trips_and_import_takes_only_what_the_game_reads)
+{
+	const std::vector< HotkeyCommandRow > rows = Hotkeys_commandRows( HOTKEYS_COMMAND_MAP );
+	HotkeysFile mine;
+	mine.commands[ "SELECT_TEAM1" ] = HotkeyBinding( "KEY_F4", "SHIFT_CTRL" );
+	mine.commands[ "SELECT_NEXT_IDLE_WORKER" ] = HotkeyBinding();
+	mine.buttons[ "Command_Sell@3" ] = Hotkeys_letterKey( 0x015F );
+	const std::string text = Hotkeys_exportText( mine, rows, HOTKEY_SCHEME_GRID );
+	CHECK_EQ( Hotkeys_exportScheme( text ), HOTKEY_SCHEME_GRID );
+	const HotkeysFile back = Hotkeys_import( text, rows );
+	CHECK( back.commands == mine.commands );
+	CHECK( back.buttons == mine.buttons );
+
+	CHECK_EQ( Hotkeys_exportScheme( HOTKEYS_FROM_LAUNCHER ), -1 );
+	const HotkeysFile launchers = Hotkeys_import( HOTKEYS_FROM_LAUNCHER, rows );
+	CHECK( launchers.launcherPart.empty() );
+	CHECK( launchers.commands.count( "VIEW_COMMAND_CENTER" ) == 1 );
+	CHECK( launchers.buttons.count( "AirF_Command_A10ThunderboltMissileStrike" ) == 1 );
+
+	const HotkeysFile strange = Hotkeys_import(
+		"CommandMap NO_SUCH_COMMAND\r\n  Key = KEY_A\r\n  Modifiers = NONE\r\nEnd\r\n"
+		"CommandMap SELECT_TEAM1\r\n  Key = KEY_A\r\n  Modifiers = HYPER\r\nEnd\r\n"
+		"CommandButtonHotKey " + std::string( 4000, 'x' ) + "\r\n  Key = A\r\nEnd\r\n", rows );
+	CHECK( strange.commands.empty() );
+	CHECK( strange.buttons.empty() );
+	CHECK_EQ( Hotkeys_exportScheme( "" ), -1 );
 }
 
 // the name lookup CommandMap.ini and Hotkeys.ini go through on their way to a message
@@ -2724,7 +2806,7 @@ TEST(hotkeys_every_row_the_page_lists_is_a_command_the_game_knows)
 			autoOrders++;
 		// the bar's fixed orders, guard among them, are keys a player sets whatever the bar says
 		for( size_t name = 0; name < sizeof( ORDERS ) / sizeof( ORDERS[ 0 ] ); name++ )
-			if( rows[ each ].id == ORDERS[ name ] && rows[ each ].category == "CONTROL" && rows[ each ].binding.key.empty() && !rows[ each ].barOnly )
+			if( rows[ each ].id == ORDERS[ name ] && rows[ each ].category == "CONTROL" && rows[ each ].binding.key.empty() )
 				orders++;
 	}
 	CHECK_EQ( idle, 6 );
@@ -2882,11 +2964,11 @@ TEST(hotkeys_waypoint_and_selection_holds_are_rows_and_keep_their_end)
 		prefer = rows[ each ].id == "BEGIN_PREFER_SELECTION" ? &rows[ each ] : prefer;
 		force = rows[ each ].id == "BEGIN_FORCEATTACK" ? &rows[ each ] : force;
 	}
-	CHECK( waypoints != NULL && waypoints->hold && !waypoints->barOnly && waypoints->binding == HotkeyBinding( "", "ALT" )
+	CHECK( waypoints != NULL && waypoints->hold && waypoints->binding == HotkeyBinding( "", "ALT" )
 		&& waypoints->pair == "END_WAYPOINTS" && waypoints->category == "CONTROL" );
-	CHECK( prefer != NULL && prefer->hold && !prefer->barOnly && prefer->binding == HotkeyBinding( "", "SHIFT" )
+	CHECK( prefer != NULL && prefer->hold && prefer->binding == HotkeyBinding( "", "SHIFT" )
 		&& prefer->pair == "END_PREFER_SELECTION" );
-	CHECK( force != NULL && force->hold && force->barOnly );
+	CHECK( force != NULL && force->hold );
 
 	// Alt's hold moved to Q, and Shift's to Ctrl alone: both halves of each in the file
 	HotkeysFile file = Hotkeys_parse( "", rows );

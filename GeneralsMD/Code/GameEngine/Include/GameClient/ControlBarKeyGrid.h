@@ -60,6 +60,12 @@ inline WideChar ControlBar_commandPlaceKey( Int place )
 	return place >= 0 && place < COMMAND_PLACE_COUNT ? (WideChar)"QWERTYASDFGHZXCVBN"[ place ] : 0;
 }
 
+/** What to paint on a place: the key its command (COMMAND_SLOT01 to 18) is on now, as the player's
+	* Windows layout prints it ("A" for Q's key on a French board), "S+Q" with Shift; empty for no key. */
+UnicodeString ControlBar_commandPlaceLabel( Int place );
+/// The key maps were read again: the labels are looked up afresh.
+void ControlBar_commandPlaceKeysChanged( void );
+
 //-------------------------------------------------------------------------------------------------
 /** What a builder's structure is for, on Key Grid's rows (order.py's role()).  A fake reads as the
 	* building it imitates. */
@@ -125,6 +131,9 @@ extern const Int KEY_GRID_RIDER_PLACES[ 11 ];
 	* whatever is left on any free place. */
 //-------------------------------------------------------------------------------------------------
 Bool ControlBar_keyGridPlaces( const KeyGridSlot *slots, Int count, Int *places );
+/** ControlBar_keyGridPlaces for a command set's own MAX_COMMANDS_PER_SET buttons, NULL for an empty slot,
+	* with nothing selected and no match running: the options menu's Hotkeys page. */
+void ControlBar_commandSetPlaces( const CommandButton *const *commands, Int *places );
 
 //-------------------------------------------------------------------------------------------------
 /** The squad tray on the deck (GroupPanel): `count` entries on the grid's places in reading order,

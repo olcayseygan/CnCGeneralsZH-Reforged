@@ -21,10 +21,10 @@
 // Where the watcher's HUD stands, in plain integers at 1920x1080 so test_observerhud checks it alone.  The owner's
 // pick of 2026-11-24, the watcher's HUD as one more side bar (the wrapper's
 // experiments/proofs/2026-11-24/spirit/b-bar/README-spec.md): America's radar box bottom left with five keys beside
-// its square glass, China's centre panel for the followed player where the command grid stands, and a box
-// bottom right holding the roster or the standings, as tall as its list.  The paintings are
+// its square glass and China's centre panel for the followed player where the command grid stands.  Since
+// 2026-12-21 the standings are the ledger, a rack hung from the top right.  The paintings are
 // Tools/hud_command_bar.py's (paint_obs_*), drawn by InGameUI.cpp, which maps these numbers onto the screen: the
-// radar box hangs from the left edge, the right box from the right, the panel from the middle, all on the foot.
+// radar box hangs from the left edge and the panel from the middle, both on the foot, the rack from the top right.
 //
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -48,20 +48,21 @@ enum
 	OBSHUD_KEY_STANDINGS = 0, OBSHUD_KEY_VISION, OBSHUD_KEY_CHAT, OBSHUD_KEY_OPTIONS, OBSHUD_KEY_QUIT,
 	OBSHUD_STATS				= 7,			///< money, income, army, kills, power, builds, super
 	OBSHUD_STAT_ARMY		= 2,
-	OBSHUD_CROWN				= 78,			///< the right box's top to its list well
-	OBSHUD_MOUNT_H			= 58,			///< the mount's rise over the box
-	OBSHUD_LIST_FOOT		= 1068,		///< the list well's foot
-	OBSHUD_BOX_CUT			= 24,			///< the box's right and bottom slices (ReforgedHudObsSpec)
-	OBSHUD_BOX_REF_W		= 860,		///< the box as drawn once, the largest it gets
-	OBSHUD_BOX_REF_H		= 880,
+	OBSHUD_COLUMNS			= 5,			///< the ledger's second line: money, income, army, kills and losses, power
 	OBSHUD_FLOOR				= 14,			///< no text under 14 px at 1080 (9 at 720)
-	OBSHUD_STAND_COL		= 66,			///< a standings column; the picked one 74
-	OBSHUD_STAND_PICKED	= 74,
-	OBSHUD_NAME_MIN			= 120,		///< the standings' name column, as the longest name needs between these
-	OBSHUD_NAME_MAX			= 230,
-	OBSHUD_ROSTER_X1		= 1556,		///< the right box's left edge, one roster column (to 16 seats)
-	OBSHUD_ROSTER_X2		= 1316,		///< two columns
-	OBSHUD_STAND_X_MAX	= 1536		///< the standings box is never narrower than 384
+	// the ledger (round 24, the owner's pick of 2026-12-21): a rack of two drawers hung top right, the camera's
+	// over the standings', every seat a two-line row grouped by team, an eye tab out of each row's left
+	OBSHUD_RACK_X0			= 1516,		///< the rack's left edge; its right is the screen's
+	OBSHUD_RACK_STAND_Y	= 106,		///< the standings drawer's top (its cap)
+	OBSHUD_RACK_HEADS_Y	= 137,		///< the column heads' line
+	OBSHUD_RACK_ROWS_Y	= 162,		///< the first row's top, under the heads' rule
+	OBSHUD_RACK_ROW			= 46,			///< a seat's two lines
+	OBSHUD_RACK_TEAM		= 30,			///< a team's head
+	OBSHUD_RACK_DETAILS	= 66,			///< the followed seat's details under his row
+	OBSHUD_RACK_LEGEND	= 44,			///< the two-line legend's well, 4 under the last row
+	OBSHUD_RACK_FOOT_PAD	= 12,		///< the drawer's floor under the legend's well
+	OBSHUD_RACK_STAND_FOOT	= 16,		///< the drawer's last rows, its closed foot (LedgerStandFoot)
+	OBSHUD_RACK_TAB_OUT	= 40			///< how far an eye tab stands out left of the rack
 };
 
 /// the radar box with its ledge (BlockRadar), its square glass (RadarUL/LR) and the five keys down its recess
@@ -90,63 +91,60 @@ inline ObsRect ObsHud_panelCell( int row, int i ) { const int x = 940 + 66 + i *
 inline ObsRect ObsHud_panelPowersWord( void ) { const int x = 940 + 66 + 3 * 50 + 6, y = 918 + 6 + 100; return ObsHud_rect( x, y, x + 64, y + 44 ); }
 inline ObsRect ObsHud_panelPower( int i ) { const int x = ObsHud_panelPowersWord().x0 + 68 + i * 56, y = 918 + 6 + 100; return ObsHud_rect( x, y, x + 52, y + 44 ); }
 
-/// how far the panel and everything in it steps left of its place so it clears a right box starting at rightX0:
-/// the two-column roster past 16 seats starts at 1316, inside the panel's 1410
-inline int ObsHud_panelShift( int rightX0 ) { return rightX0 < ObsHud_panel().x1 ? rightX0 - ObsHud_panel().x1 : 0; }
-
-/// a roster's sizes by seat count: the row, a team head's height, the name's size and the columns
-struct ObsRosterTier { int row, head, nameSize, columns; };
-inline ObsRosterTier ObsHud_rosterTier( int seats )
+/// The ledger, laid out from the screen's top right (the wrapper's experiments/hud-sides-modern/observer/
+/// round24-ledger).  Its camera drawer: the three mode keys (free, follow, director), the clock's well, who is
+/// followed.  x is from the rack's left edge in the pieces; these are the screen's
+inline ObsRect ObsHud_rackCamera( void ) { return ObsHud_rect( OBSHUD_RACK_X0, 0, 1920, 104 ); }
+inline ObsRect ObsHud_rackMode( int i )
 {
-	ObsRosterTier t;
-	if( seats <= 8 ) { t.row = 30; t.head = 26; t.nameSize = 16; t.columns = 1; }
-	else if( seats <= 16 ) { t.row = 24; t.head = 24; t.nameSize = 14; t.columns = 1; }
-	else { t.row = 22; t.head = 24; t.nameSize = 14; t.columns = 2; }
-	return t;
+	static const int X[ 4 ] = { 16, 78, 152, 246 };		// 60, 72 and 92 wide, 2 apart
+	return ObsHud_rect( OBSHUD_RACK_X0 + X[ i ], 36, OBSHUD_RACK_X0 + X[ i + 1 ] - 2, 66 );
 }
-
-/// the roster's list well's height: its column heads, the taller column's team heads and rows, the gaps between
-/// teams and the legend's line; head 0 when every team is one seat
-inline int ObsHud_rosterBody( int teamsInColumn, int rowsInColumn, int row, int head )
+inline ObsRect ObsHud_rackClock( void ) { return ObsHud_rect( OBSHUD_RACK_X0 + 252, 34, OBSHUD_RACK_X0 + 392, 68 ); }
+inline ObsRect ObsHud_rackStatus( void ) { return ObsHud_rect( OBSHUD_RACK_X0 + 16, 74, OBSHUD_RACK_X0 + 392, 96 ); }
+/// a column of the rows' second line with its head over it, words and figures right-aligned on its right edge
+inline ObsRect ObsHud_rackColumn( int k )
 {
-	return 26 + teamsInColumn * head + rowsInColumn * row + ( teamsInColumn > 0 && head > 0 ? ( teamsInColumn - 1 ) * 6 : 0 ) + 30;
+	static const int X[ OBSHUD_COLUMNS ][ 2 ] = { { 24, 96 }, { 104, 174 }, { 182, 252 }, { 260, 316 }, { 324, 392 } };
+	return ObsHud_rect( OBSHUD_RACK_X0 + X[ k ][ 0 ], OBSHUD_RACK_HEADS_Y, OBSHUD_RACK_X0 + X[ k ][ 1 ], OBSHUD_RACK_HEADS_Y + 16 );
 }
+/// a seat's row from its top y: its well (LedgerRow), and the eye tab out of its left that follows him
+inline ObsRect ObsHud_rackRow( int y ) { return ObsHud_rect( OBSHUD_RACK_X0 + 14, y + 2, OBSHUD_RACK_X0 + 396, y + 44 ); }
+inline ObsRect ObsHud_rackTab( int y ) { return ObsHud_rect( OBSHUD_RACK_X0 - OBSHUD_RACK_TAB_OUT, y + 2, OBSHUD_RACK_X0, y + 28 ); }
+inline ObsRect ObsHud_rackTeam( int y ) { return ObsHud_rect( OBSHUD_RACK_X0 + 14, y + 3, OBSHUD_RACK_X0 + 396, y + 27 ); }
+inline ObsRect ObsHud_rackDetails( int y ) { return ObsHud_rect( OBSHUD_RACK_X0 + 20, y + 2, OBSHUD_RACK_X0 + 396, y + 62 ); }
+/// the details' power channel and queue cell i
+inline ObsRect ObsHud_rackPower( int y ) { return ObsHud_rect( OBSHUD_RACK_X0 + 92, y + 9, OBSHUD_RACK_X0 + 300, y + 21 ); }
+inline ObsRect ObsHud_rackQueue( int y, int i ) { return ObsHud_rect( OBSHUD_RACK_X0 + 30 + 42 * i, y + 28, OBSHUD_RACK_X0 + 68 + 42 * i, y + 56 ); }
+inline ObsRect ObsHud_rackLegend( int y ) { return ObsHud_rect( OBSHUD_RACK_X0 + 16, y, OBSHUD_RACK_X0 + 392, y + OBSHUD_RACK_LEGEND ); }
 
-/// the standings: rows 30 high and names at 15 to 8 seats, 22 and 14 past
-inline int ObsHud_standRow( int seats ) { return seats <= 8 ? 30 : 22; }
-inline int ObsHud_standNameSize( int seats ) { return seats <= 8 ? 15 : 14; }
-/// its list well's height: the heads, a row a seat, a 4 pixel break every 8 places, the legend
-inline int ObsHud_standBody( int seats ) { return 30 + seats * ObsHud_standRow( seats ) + 4 * ( seats > 0 ? ( seats - 1 ) / 8 : 0 ) + 30; }
-/// its left edge for the longest name: the place, the tick, the picture, the swatch, the name, seven columns
-inline int ObsHud_standX0( int seats, int nameW )
-{
-	const int name = nameW < OBSHUD_NAME_MIN ? OBSHUD_NAME_MIN : nameW > OBSHUD_NAME_MAX ? OBSHUD_NAME_MAX : nameW;
-	const int inner = 8 + 34 + ( ObsHud_standRow( seats ) - 6 ) + 7 + 15 + name + 10 + OBSHUD_STAND_PICKED + 6 * OBSHUD_STAND_COL + 12;
-	const int x0 = 1920 - 14 - 20 - inner;
-	return x0 < OBSHUD_STAND_X_MAX ? x0 : OBSHUD_STAND_X_MAX;
-}
+/// the rack's foot under a list this tall: the rows' top, the list, the legend's well 4 under it, the floor
+inline int ObsHud_rackFoot( int list ) { return OBSHUD_RACK_ROWS_Y + list + 4 + OBSHUD_RACK_LEGEND + OBSHUD_RACK_FOOT_PAD; }
+/// the most list the rack shows: it stops at the screen's foot and scrolls past
+inline int ObsHud_rackListRoom( void ) { return 1080 - ObsHud_rackFoot( 0 ); }
+/// the list's height: team heads (none when every team is one seat), seat rows, the followed seat's details
+inline int ObsHud_rackList( int teams, int rows, int details ) { return teams * OBSHUD_RACK_TEAM + rows * OBSHUD_RACK_ROW + details * OBSHUD_RACK_DETAILS; }
+/// what a press on the rack is the HUD's: the drawers and the tabs out of their left
+inline ObsRect ObsHud_rackBlock( int foot ) { return ObsHud_rect( OBSHUD_RACK_X0 - OBSHUD_RACK_TAB_OUT, 0, 1920, foot ); }
 
-/// the right box at its left edge and its list's height: the box from its top to the screen's foot, the mount
-/// over its top right with the clock's well, the shares' channel, the two dropdowns and the list's well
-struct ObsRightBox
+/// The computer's head, the followed AI seat's drawer hung off the screen's left edge, the ledger's steel: its cap
+/// names the seat and its general, three fields (how it plays, whom it means to fight, what it saves for), and
+/// its last decisions newest first in a list well, one line each.  LedgerThink is the whole drawer, one piece
+enum
 {
-	ObsRect box, mount, clock, channel, drop[ 2 ], well, block;
+	OBSHUD_THINK_Y			= 194,		///< the drawer's top: under the power-used lines at the top left
+	OBSHUD_THINK_W			= 420,
+	OBSHUD_THINK_H			= 288,
+	OBSHUD_THINK_FIELDS	= 3,
+	OBSHUD_THINK_LINES	= 6,			///< AIPlayer::THOUGHT_COUNT
+	OBSHUD_THINK_LINE		= 22
 };
-inline ObsRightBox ObsHud_rightBox( int x0, int body )
-{
-	ObsRightBox b;
-	const int top = OBSHUD_LIST_FOOT - body - OBSHUD_CROWN;
-	b.box = ObsHud_rect( x0, top, 1920, 1080 );
-	b.mount = ObsHud_rect( 1690, top - OBSHUD_MOUNT_H, 1920, top + 16 );
-	b.clock = ObsHud_rect( 1712, top - 46, 1856, top - 10 );
-	b.channel = ObsHud_rect( x0 + 30, top + 20, 1898, top + 30 );
-	const int dw = ( 1906 - x0 - 30 ) / 2 < 160 ? ( 1906 - x0 - 30 ) / 2 : 160;
-	b.drop[ 0 ] = ObsHud_rect( x0 + 22, top + 38, x0 + 22 + dw, top + 70 );
-	b.drop[ 1 ] = ObsHud_rect( x0 + 30 + dw, top + 38, x0 + 30 + 2 * dw, top + 70 );
-	b.well = ObsHud_rect( x0 + 20, top + OBSHUD_CROWN, 1906, OBSHUD_LIST_FOOT );
-	b.block = ObsHud_rect( x0, b.mount.y0 < top ? b.mount.y0 : top, 1920, 1080 );
-	return b;
-}
+inline ObsRect ObsHud_think( void ) { return ObsHud_rect( 0, OBSHUD_THINK_Y, OBSHUD_THINK_W, OBSHUD_THINK_Y + OBSHUD_THINK_H ); }
+inline ObsRect ObsHud_thinkName( void ) { return ObsHud_rect( 12, OBSHUD_THINK_Y + 7, 330, OBSHUD_THINK_Y + 25 ); }
+/// field i's well, the word in its first 104 px and the value after it
+inline ObsRect ObsHud_thinkField( int i ) { const int y = OBSHUD_THINK_Y + 38 + 30 * i; return ObsHud_rect( 12, y, 408, y + 26 ); }
+inline ObsRect ObsHud_thinkList( void ) { return ObsHud_rect( 12, OBSHUD_THINK_Y + 132, 408, OBSHUD_THINK_Y + 132 + 10 + OBSHUD_THINK_LINES * OBSHUD_THINK_LINE ); }
+inline ObsRect ObsHud_thinkLine( int i ) { const ObsRect l = ObsHud_thinkList(); const int y = l.y0 + 5 + OBSHUD_THINK_LINE * i; return ObsHud_rect( l.x0 + 10, y, l.x1 - 10, y + OBSHUD_THINK_LINE ); }
 
 /// the Tab screen (Diplomacy.wnd's window at 1379x714): the titles, a column a team in the table, the facts
 inline ObsRect ObsHud_tabTitles( void ) { return ObsHud_rect( 16, 14, 1362, 58 ); }

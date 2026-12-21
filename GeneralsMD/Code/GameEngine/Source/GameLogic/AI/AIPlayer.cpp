@@ -28786,7 +28786,10 @@ Int AIPlayer::foreignTechRung( void ) const
 }
 
 /** The template's side, as the player templates name its base side ("AmericaAirForceGeneral" is America),
-	* is not this player's.  A side no player template names (the civilians) is its own base side. */
+	* is not this player's.  A side no player template names takes the base side of the longest template
+	* side it starts with: Contra's Cybernetic, Flame and Assault generals play as America, China and GLA,
+	* but their buildings say AmericaCyberneticGeneral, and read as foreign the seat's own dozer was never
+	* used and it never put up a supply center.  A side nothing prefixes (the civilians) is its own base. */
 Bool AIPlayer::isForeignTemplate( const ThingTemplate *tmpl ) const
 {
 	if( tmpl == NULL || m_player == NULL || m_player->getBaseSide().isEmpty() )
@@ -28795,13 +28798,21 @@ Bool AIPlayer::isForeignTemplate( const ThingTemplate *tmpl ) const
 	if( side.isEmpty() )
 		return FALSE;
 	AsciiString base = side;
+	Int matched = 0;
 	for( Int i = 0; i < ThePlayerTemplateStore->getPlayerTemplateCount(); ++i )
 	{
 		const PlayerTemplate *pt = ThePlayerTemplateStore->getNthPlayerTemplate( i );
-		if( pt && pt->getSide() == side )
+		if( pt == NULL || pt->getSide().isEmpty() )
+			continue;
+		if( pt->getSide() == side )
 		{
 			base = pt->getBaseSide();
 			break;
+		}
+		if( pt->isPlayableSide() && pt->getSide().getLength() > matched && side.startsWith( pt->getSide().str() ) )
+		{
+			base = pt->getBaseSide();
+			matched = pt->getSide().getLength();
 		}
 	}
 	return !base.isEmpty() && base.compareNoCase( m_player->getBaseSide() ) != 0;

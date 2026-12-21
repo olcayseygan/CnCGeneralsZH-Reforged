@@ -14,7 +14,7 @@ Every building of yours that is making something now wears a framed picture of i
 
 ## A hundred units in one factory's queue, shown in runs
 
-A factory used to take nine orders and refuse the tenth. It now takes a hundred, as many as a control and shift click asks for, and the queue under the portrait shows them in runs instead of one button an order. Eight tanks, then four of another, then two more of the first, is three buttons marked x8, x4 and x2. Queue four more of the first and they join the last button, which becomes x6. A button holds ten at most, so twelve tanks in a row is x10 and x2, and the picture over the factory counts the first button's. A click on a button takes back that run's newest order and refunds it, so the one already being built goes last. The computer players keep the old nine, so they play exactly as before.
+A factory used to take nine orders and refuse the tenth. It now takes a hundred, as many as a control and shift click asks for, and the queue under the portrait shows them in runs instead of one button an order. Eight tanks, then four of another, then two more of the first, is three buttons marked x8, x4 and x2. Queue four more of the first and they join the last button, which becomes x6. A button holds ten at most, so twelve tanks in a row is x10 and x2, in the production list over the radar too, and the picture over the factory counts the first button's. A click on a button takes back that run's newest order and refunds it, so the one already being built goes last. The computer players keep the old nine, so they play exactly as before.
 
 ## Apocalypse's dead tear down the oil derricks you captured
 

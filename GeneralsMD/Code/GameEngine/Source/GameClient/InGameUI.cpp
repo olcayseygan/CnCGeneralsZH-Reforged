@@ -14290,10 +14290,12 @@ static void appendProducerQueue( Object *obj, InGameUI::ProductionListSlot *slot
 		(*total)++;
 
 		// a run of the same thing queued back to back in one producer folds into the cell the run
-		// started, which wears an "xN" and the time the next of them arrives
+		// started, which wears an "xN" and the time the next of them arrives; ten to a cell, as the
+		// command bar's queue holds them, so twelve in a row is x10 and x2
 		const Int id = isUpgrade ? typeKey : (Int)p->getProductionID();
 		if( runAt >= 0 && runAt < *count && slots[ runAt ].typeKey == typeKey
-				&& slots[ runAt ].isUpgrade == isUpgrade && slots[ runAt ].producer == obj->getID() )
+				&& slots[ runAt ].isUpgrade == isUpgrade && slots[ runAt ].producer == obj->getID()
+				&& slots[ runAt ].quantity < MOST_PER_QUEUE_CELL )
 		{
 			// a cancel takes the newest of the run off, as the command bar's does
 			slots[ runAt ].quantity++;

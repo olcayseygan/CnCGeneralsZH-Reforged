@@ -1068,15 +1068,26 @@ void W3DGrassBuffer::clearFootprint(const Coord3D *pos, const GeometryInfo &geom
 	}
 }
 
-// Burning grass: how long a cell burns, when it lights its neighbours, how far a fire runs from where
-// it caught (cells of 10 units) and how many cells may hold flames at once, the rest burning unseen.
-static const Real GRASS_BURN_SECONDS = 3.0f;
-static const Real GRASS_SPREAD_AT_SHARE = 0.4f;
-static const Int GRASS_SPREAD_GENERATIONS = 5;
-static const UnsignedInt GRASS_SPREAD_CHANCE = 140;	///< of 255 for each neighbour, by a hash of the pair
+// Burning grass.  Every number a cell burns by is spread by its own hash, and each of its eight
+// neighbours gets one chance at its own moment, a corner less often than a side, so the front runs
+// ragged instead of square by square.  The flame stands somewhere inside the cell, not on its middle,
+// at its own size.  What it leaves is a thin scatter of its grass, often on a burn mark, not a clean square.
+static const Real GRASS_BURN_SECONDS_LEAST = 1.6f;
+static const Real GRASS_BURN_SECONDS_SPREAD = 2.6f;
+static const Real GRASS_CATCH_EARLIEST_SHARE = 0.15f;	///< of its burn, the first a neighbour may catch
+static const Real GRASS_CATCH_SPREAD_SHARE = 0.7f;
+static const Int GRASS_SPREAD_GENERATIONS = 6;
+static const UnsignedInt GRASS_SIDE_CHANCE = 170;		///< of 255, a side neighbour catching
+static const UnsignedInt GRASS_CORNER_CHANCE = 90;		///< of 255, a corner one
 static const size_t MAX_GRASS_FLAMES = 160;
+static const UnsignedInt GRASS_FLAME_CHANCE = 200;		///< of 255, a cell showing a flame at all; the rest smoulder unseen
+static const UnsignedInt GRASS_SMOKE_CHANCE = 70;		///< of 255, a cell sending up smoke
+static const UnsignedInt GRASS_MARK_CHANCE = 150;		///< of 255, a cell leaving a burn mark
+static const UnsignedInt GRASS_KEEPS_SOME_CHANCE = 60;	///< of 255, a burnt cell keeping a little grass at all
+static const UnsignedInt GRASS_LEFT_MOST = 70;			///< of 255, the most of its grass such a cell keeps
 static const Int GRASS_TREE_GENERATION = 2;		///< a tree the grass lit spreads to fewer trees than one a flame hit
 static const char *const GRASS_FIRE_SYSTEM = "SmolderingFire";
+static const char *const GRASS_SMOKE_SYSTEM = "SmolderingSmoke";
 
 static UnsignedInt grassFireHash(Int x, Int y, Int salt)
 {
@@ -1085,6 +1096,23 @@ static UnsignedInt grassFireHash(Int x, Int y, Int salt)
 	h *= 0x5BD1E995u;
 	h ^= h >> 15;
 	return h;
+}
+
+static Real grassFireUnit(Int x, Int y, Int salt)
+{
+	return (Real)(grassFireHash(x, y, salt) & 0xFFFF) / 65535.0f;
+}
+
+static UnsignedInt startGrassSystem(const char *templateName, const Coord3D &where, Real size)
+{
+	const ParticleSystemTemplate *look = TheParticleSystemManager ? TheParticleSystemManager->findTemplate(templateName) : NULL;
+	ParticleSystem *made = look ? TheParticleSystemManager->createParticleSystem(look) : NULL;
+	if (made == NULL) {
+		return INVALID_PARTICLE_SYSTEM_ID;
+	}
+	made->setPosition(&where);
+	made->setSizeMultiplier(size);
+	return made->getSystemID();
 }
 
 void W3DGrassBuffer::blast(const Vector3 &at, Real radius)
@@ -1139,20 +1167,24 @@ void W3DGrassBuffer::igniteCell(Int x, Int y, Int generation)
 	BurningCell burning;
 	burning.x = x;
 	burning.y = y;
-	burning.framesLeft = REAL_TO_UNSIGNEDINT(GRASS_BURN_SECONDS * LOGICFRAMES_PER_SECOND);
+	burning.age = 0;
+	burning.total = REAL_TO_UNSIGNEDINT((GRASS_BURN_SECONDS_LEAST + GRASS_BURN_SECONDS_SPREAD * grassFireUnit(x, y, 1)) * LOGICFRAMES_PER_SECOND);
 	burning.fireSystem = INVALID_PARTICLE_SYSTEM_ID;
+	burning.smokeSystem = INVALID_PARTICLE_SYSTEM_ID;
 	burning.generation = generation;
-	const ParticleSystemTemplate *flames = TheParticleSystemManager ?
-		TheParticleSystemManager->findTemplate(GRASS_FIRE_SYSTEM) : NULL;
-	if (flames && m_burning.size() < MAX_GRASS_FLAMES && TheTerrainLogic) {
-		ParticleSystem *system = TheParticleSystemManager->createParticleSystem(flames);
-		if (system) {
-			Coord3D where;
-			where.x = (x - m_border + 0.5f) * MAP_XY_FACTOR;
-			where.y = (y - m_border + 0.5f) * MAP_XY_FACTOR;
-			where.z = TheTerrainLogic->getGroundHeight(where.x, where.y);
-			system->setPosition(&where);
-			burning.fireSystem = system->getSystemID();
+	burning.tried = 0;
+	if (m_burning.size() < MAX_GRASS_FLAMES && TheTerrainLogic) {
+		Coord3D where;
+		where.x = (x - m_border + 0.1f + 0.8f * grassFireUnit(x, y, 2)) * MAP_XY_FACTOR;
+		where.y = (y - m_border + 0.1f + 0.8f * grassFireUnit(x, y, 3)) * MAP_XY_FACTOR;
+		where.z = TheTerrainLogic->getGroundHeight(where.x, where.y);
+		// thick grass burns taller than a thin edge
+		const Real thick = cell[BYTE_GRASS] / 255.0f;
+		if ((grassFireHash(x, y, 4) & 0xFF) < GRASS_FLAME_CHANCE) {
+			burning.fireSystem = startGrassSystem(GRASS_FIRE_SYSTEM, where, 0.45f + 0.5f * thick + 0.45f * grassFireUnit(x, y, 5));
+		}
+		if ((grassFireHash(x, y, 6) & 0xFF) < GRASS_SMOKE_CHANCE) {
+			burning.smokeSystem = startGrassSystem(GRASS_SMOKE_SYSTEM, where, 0.4f + 0.4f * grassFireUnit(x, y, 7));
 		}
 	}
 	m_burning.push_back(burning);
@@ -1170,45 +1202,69 @@ void W3DGrassBuffer::stepBurning(W3DTreeBuffer *trees)
 	}
 	m_lastBurnStepFrame = now;
 
-	const UnsignedInt total = REAL_TO_UNSIGNEDINT(GRASS_BURN_SECONDS * LOGICFRAMES_PER_SECOND);
-	const UnsignedInt spreadAt = total - REAL_TO_UNSIGNEDINT(GRASS_SPREAD_AT_SHARE * total);
-	Grid grid = { &m_cells[0], m_width, m_height, MAP_XY_FACTOR, -m_border * MAP_XY_FACTOR, -m_border * MAP_XY_FACTOR, CELL_BYTES };
+	static const Int NEIGHBOUR_X[8] = { 1, -1, 0, 0, 1, 1, -1, -1 };
+	static const Int NEIGHBOUR_Y[8] = { 0, 0, 1, -1, 1, -1, 1, -1 };
 	Range burnt = { m_width, m_height, -1, -1 };
 	// igniteCell appends while this walks, so it goes by index over the cells that were burning
 	const size_t burningBefore = m_burning.size();
 	for (size_t i = 0; i < burningBefore; ++i) {
 		BurningCell burning = m_burning[i];
-		--burning.framesLeft;
-		if (burning.framesLeft == spreadAt) {
-			if (burning.generation < GRASS_SPREAD_GENERATIONS) {
-				for (Int dy = -1; dy <= 1; ++dy) {
-					for (Int dx = -1; dx <= 1; ++dx) {
-						if ((dx != 0 || dy != 0) && (grassFireHash(burning.x + dx, burning.y + dy, burning.x * 3 + burning.y) & 0xFF) < GRASS_SPREAD_CHANCE) {
-							igniteCell(burning.x + dx, burning.y + dy, burning.generation + 1);
-						}
-					}
-				}
+		++burning.age;
+		const Real total = (Real)burning.total;
+		for (Int n = 0; n < 8; ++n) {
+			if (burning.tried & (1 << n)) {
+				continue;
 			}
-			if (trees) {
-				const Vector3 middle((burning.x - m_border + 0.5f) * MAP_XY_FACTOR, (burning.y - m_border + 0.5f) * MAP_XY_FACTOR, 0.0f);
-				trees->igniteTrees(middle, 0.5f * MAP_XY_FACTOR, GRASS_TREE_GENERATION);
+			const Int nx = burning.x + NEIGHBOUR_X[n];
+			const Int ny = burning.y + NEIGHBOUR_Y[n];
+			const UnsignedInt catchAt = REAL_TO_UNSIGNEDINT(total * (GRASS_CATCH_EARLIEST_SHARE
+				+ GRASS_CATCH_SPREAD_SHARE * grassFireUnit(nx * 7 + burning.x, ny * 7 + burning.y, 8)));
+			if (burning.age < catchAt) {
+				continue;
+			}
+			burning.tried |= (UnsignedByte)(1 << n);
+			const UnsignedInt chance = n < 4 ? GRASS_SIDE_CHANCE : GRASS_CORNER_CHANCE;
+			if (burning.generation < GRASS_SPREAD_GENERATIONS
+					&& (grassFireHash(nx, ny, burning.x * 3 + burning.y) & 0xFF) < chance) {
+				igniteCell(nx, ny, burning.generation + 1);
 			}
 		}
-		if (burning.framesLeft == 0) {
-			clearCell(grid, burning.x, burning.y);
+		if (trees && burning.age == burning.total / 2) {
+			const Vector3 middle((burning.x - m_border + 0.5f) * MAP_XY_FACTOR, (burning.y - m_border + 0.5f) * MAP_XY_FACTOR, 0.0f);
+			trees->igniteTrees(middle, 0.5f * MAP_XY_FACTOR, GRASS_TREE_GENERATION);
+		}
+		if (burning.age >= burning.total) {
+			UnsignedByte *cell = &m_cells[((size_t)burning.y * m_width + burning.x) * CELL_BYTES];
+			const UnsignedInt keep = grassFireHash(burning.x, burning.y, 9) % (GRASS_LEFT_MOST + 1);
+			// any grass left grows the forest floor's shrubs and ferns back, so most cells keep none
+			const Bool keepsSome = (grassFireHash(burning.x, burning.y, 15) & 0xFF) < GRASS_KEEPS_SOME_CHANCE;
+			cell[BYTE_GRASS] = keepsSome ? (UnsignedByte)(cell[BYTE_GRASS] * keep / 255) : 0;
+			cell[BYTE_TWIGS] = 0;
+			cell[BYTE_BLADES] = 0;
+			cell[BYTE_SCATTER] = 0;
 			burnt.loX = min(burnt.loX, burning.x);
 			burnt.loY = min(burnt.loY, burning.y);
 			burnt.hiX = max(burnt.hiX, burning.x);
 			burnt.hiY = max(burnt.hiY, burning.y);
+			if (m_terrain && (grassFireHash(burning.x, burning.y, 10) & 0xFF) < GRASS_MARK_CHANCE && TheTerrainLogic) {
+				const Real mx = (burning.x - m_border + grassFireUnit(burning.x, burning.y, 11)) * MAP_XY_FACTOR;
+				const Real my = (burning.y - m_border + grassFireUnit(burning.x, burning.y, 12)) * MAP_XY_FACTOR;
+				m_terrain->addGroundMark(Vector3(mx, my, TheTerrainLogic->getGroundHeight(mx, my)),
+					(0.6f + 0.7f * grassFireUnit(burning.x, burning.y, 13)) * MAP_XY_FACTOR,
+					grassFireHash(burning.x, burning.y, 14) % GroundMarks::BURN_KINDS);
+			}
 			if (burning.fireSystem != INVALID_PARTICLE_SYSTEM_ID) {
 				TheParticleSystemManager->destroyParticleSystemByID((ParticleSystemID)burning.fireSystem);
+			}
+			if (burning.smokeSystem != INVALID_PARTICLE_SYSTEM_ID) {
+				TheParticleSystemManager->destroyParticleSystemByID((ParticleSystemID)burning.smokeSystem);
 			}
 		}
 		m_burning[i] = burning;
 	}
 	size_t kept = 0;
 	for (size_t i = 0; i < m_burning.size(); ++i) {
-		if (m_burning[i].framesLeft > 0) {
+		if (m_burning[i].age < m_burning[i].total) {
 			m_burning[kept++] = m_burning[i];
 		}
 	}

@@ -158,9 +158,12 @@ private:
 	struct BurningCell
 	{
 		Int x, y;
-		UnsignedInt framesLeft;
+		UnsignedInt age;					///< logic frames since it caught
+		UnsignedInt total;				///< how long this one burns, from its own hash
 		UnsignedInt fireSystem;		///< ParticleSystemID, 0 for none
+		UnsignedInt smokeSystem;
 		Int generation;						///< cells the fire passed through to reach this one
+		UnsignedByte tried;				///< the neighbours it has already had its one chance at, a bit each
 	};
 	std::vector<BurningCell> m_burning;
 	std::vector<UnsignedByte> m_burnState;	///< a cell: 0 never alight, else it caught once; sized with m_cells when first lit

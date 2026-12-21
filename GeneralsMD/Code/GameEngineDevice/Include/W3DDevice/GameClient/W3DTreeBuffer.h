@@ -148,11 +148,16 @@ typedef struct {
 
 	Char		snowState;					///< whether it stands on a snow class: -1 not asked yet, 0, 1 (the GroundFoliage dusting)
 
-	// Fire, the client's alone and never saved: a burning tree burns down, falls and sinks.
-	UnsignedInt	burnFrames;				///< logic frames of burning left, 0 when not alight
-	UnsignedInt	fireSystem;				///< the flames' ParticleSystemID, 0 for none
+	// Fire, the client's alone and never saved: a burning tree chars black, and falls and sinks or is
+	// left standing as a snag.
+	UnsignedInt	burnAge;					///< logic frames since it caught, 0 when not alight
+	UnsignedInt	burnTotal;				///< how long this one burns, from its own hash
+	UnsignedInt	fireSystem;				///< the big flames' ParticleSystemID, 0 for none
+	UnsignedInt	emberSystem;			///< the small flames it catches with and dies down to
+	UnsignedInt	smokeSystem;			///< its smoke
 	Int					burnGeneration;		///< how many trees the fire passed through to reach this one
-	Bool				burnt;						///< it has burnt once and does not catch again
+	Bool				burnt;						///< it has caught once and does not catch again
+	Real				charring;					///< 0 green to CHAR_MOST, taken off its shade
 
 } TTree;
 
@@ -400,7 +405,8 @@ protected:
 	Int  getPartitionBucket(const Coord3D &pos) const;
 
 	void updateTopplingTree(TTree *tree);
-	void stepBurningTree(Int index);
+	Bool stepBurningTree(Int index);	///< TRUE while its char deepens, so its vertices are written again
+	void lightTree(TTree &tree, UnsignedInt *system, const char *templateName, const Coord3D &where, Real size);
 	void applyTopplingForce( TTree *tree, const Coord3D* toppleDirection, Real toppleSpeed,
 																			 UnsignedInt options );
 

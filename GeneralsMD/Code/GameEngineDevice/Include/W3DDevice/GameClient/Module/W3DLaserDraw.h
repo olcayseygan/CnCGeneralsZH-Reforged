@@ -117,10 +117,12 @@ public:
 protected:
 
 	void drawGlow( Real widthScale, Real sinceArrivalMs );
+	void drawFlow( Real widest, Real widthScale, const Vector3 &hue, Real light, Real sinceArrivalMs );
 
 	SegmentedLineClass **m_line3D;  ///< line 3D for effect
 	SegmentedLineClass **m_glow3D;  ///< halo, body and hot core per segment, NULL for beams that do not glow
 	SegmentedLineClass *m_flare3D[ 4 ];	///< muzzle glow and core, impact glow and core; made beside m_glow3D
+	SegmentedLineClass *m_flow3D[ 12 ];	///< an orbital beam's bolts of lightning pouring along it; made on its first draw
 	Vector3 m_beamStart;						///< the first segment's start and the last one's end, for the flares
 	Vector3 m_beamEnd;
 	Real m_glowWidth;								///< the halo's and the body's widths as last placed, for gatherHeat

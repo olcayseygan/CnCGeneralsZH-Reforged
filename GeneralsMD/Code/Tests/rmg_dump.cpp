@@ -21,6 +21,7 @@
 //
 //   rmg_dump <folder> <players> <tiny|small|normal|large|huge>[:style] <seed> [seed ...]
 //
+// A style of @file.map makes the maps from that shipped map as their template (RandomMapTemplate.cpp).
 // A tool, not a test: it checks nothing and ctest does not run it. Each map lands in
 // <folder>/<seed>_<players>p_<size>.map, the bytes the game itself would load.
 
@@ -35,9 +36,11 @@
 #include "Common/GameMemory.h"
 #include "Common/NameKeyGenerator.h"
 #include "Common/RandomMapGenerator.h"
+#include "Common/RandomMapTemplate.h"
 
 static const char *const theSizeNames[RANDOM_MAP_SIZE_COUNT] = { "tiny", "small", "normal", "large", "huge" };
 static const int FIRST_SEED_ARGUMENT = 4;
+static const char TEMPLATE_MARK = '@';
 
 static int sizeNamed( const std::string& name )
 {
@@ -56,6 +59,19 @@ static bool writeMap( const std::string& path, const std::vector<char>& bytes )
 	return fclose( file ) == 0 && written == bytes.size();
 }
 
+static bool readMap( const std::string& path, std::vector<char>& bytes )
+{
+	FILE *file = fopen( path.c_str(), "rb" );
+	if( file == NULL )
+		return false;
+	fseek( file, 0, SEEK_END );
+	bytes.resize( ftell( file ) );
+	fseek( file, 0, SEEK_SET );
+	const size_t readBytes = bytes.empty() ? 0 : fread( &bytes[0], 1, bytes.size(), file );
+	fclose( file );
+	return readBytes > 0 && readBytes == bytes.size();
+}
+
 int main( int argc, char **argv )
 {
 	const std::string kind = argc > FIRST_SEED_ARGUMENT ? argv[3] : "";
@@ -66,6 +82,13 @@ int main( int argc, char **argv )
 	{
 		fprintf( stderr, "usage: rmg_dump <folder> <players> <tiny|small|normal|large|huge>[:style] <seed> [seed ...]\n" );
 		return 2;
+	}
+
+	std::vector<char> exemplar;
+	if( style.size() > 1 && style[0] == TEMPLATE_MARK && !readMap( style.substr( 1 ), exemplar ) )
+	{
+		fprintf( stderr, "rmg_dump: could not read %s\n", style.c_str() + 1 );
+		return 1;
 	}
 
 	initMemoryManager();
@@ -81,10 +104,16 @@ int main( int argc, char **argv )
 		settings.m_playableCells = RandomMapGenerator::cellsFor( (RandomMapSize)size, settings.m_numPlayers );
 
 		std::vector<char> bytes;
-		RandomMapGenerator::generate( settings, bytes );
+		if( exemplar.empty() )
+			RandomMapGenerator::generate( settings, bytes );
+		else if( !rmgSynthesise( settings, exemplar, NULL, bytes, NULL, NULL ) )
+		{
+			fprintf( stderr, "rmg_dump: no map from %s\n", style.c_str() );
+			return 1;
+		}
 
 		const std::string path = std::string( argv[1] ) + "/" + argv[argument] + "_" + argv[2] + "p_"
-			+ kind.substr( 0, colon ) + style + ".map";
+			+ kind.substr( 0, colon ) + ( exemplar.empty() ? style : "template" ) + ".map";
 		if( !writeMap( path, bytes ) )
 		{
 			fprintf( stderr, "rmg_dump: could not write %s\n", path.c_str() );

@@ -15,6 +15,7 @@ One line per map goes to stdout:
     far       starts with no road within PLAZA_REACH cells
     steep     cells of road whose ground spans more than ROAD_SPAN_MOST bytes across the roadway
     sunk      cells of road under water
+    bare      bridges without a road at both ends
     road      cells of road
 """
 
@@ -120,10 +121,13 @@ class Map:
             degree[end] += 1
             edges.append((start, end))
         bridge_ends = [end for _, a, b in self.bridges for end in (a, b)]
+        bare = 0
         for _, a, b in self.bridges:
             near = [min(degree, key=lambda node: math.dist(node, end)) for end in (a, b)] if degree else []
             if near and all(math.dist(node, end) <= BRIDGE_JOIN_CELLS for node, end in zip(near, (a, b))):
                 edges.append((near[0], near[1]))
+            else:
+                bare += 1
 
         playable = self.style.playable
         ends = sum(1 for (x, y), count in degree.items()
@@ -143,7 +147,7 @@ class Map:
         far = sum(1 for start in self.style.starts
                   if not any(math.dist(start, point) <= PLAZA_REACH for point in points))
         return {"wet": wet, "ends": ends, "nets": components(edges), "far": far, "steep": int(steep),
-                "sunk": sunk, "road": length, "bridges": len(self.bridges)}
+                "sunk": sunk, "bare": bare, "road": length, "bridges": len(self.bridges)}
 
     def picture(self, scale):
         style = self.style

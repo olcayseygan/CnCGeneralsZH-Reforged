@@ -32,6 +32,7 @@
 #include <math.h>
 #include <float.h>
 #include <algorithm>
+#include <functional>
 #include <map>
 
 #include "Common/RandomMapGenerator.h"
@@ -257,6 +258,8 @@ static const Int K_SCRIPT_LIST_DATA_VERSION_1 = 1;
 #define RMG_FAR_SUPPLY_SEPARATION	0.22f	///< fraction of the playable size
 #define RMG_DERRICKS_PER_PLAYER	2
 #define RMG_SMALL_PILES_PER_PLAYER	2
+#define RMG_SITE_SHORE			6.0f	///< cells anything placed keeps off the water, past half its own clearance
+#define RMG_SITE_SHORE_MOST		26.0f	///< and the most that comes to
 #define RMG_PILE_CLEARANCE		4.0f	///< the small bale is a cylinder 16 world units across
 #define RMG_PILE_PAD			2.0f
 #define RMG_PILE_BLEND			5.0f
@@ -310,9 +313,6 @@ static const Int K_SCRIPT_LIST_DATA_VERSION_1 = 1;
 #define RMG_TOWN_REROLLS		6		///< plans a town tries, and as many small ones after for a map with no town yet
 #define RMG_TOWN_SMALL_BLOCK_MAX	22.0f	///< the widest block of a small plan
 #define RMG_TOWN_START_CLEAR	( RMG_BLEND_RADIUS + 2.0f )	///< cells round every start no building stands in
-// A street is laid a block at a time, and a block that reaches water stops at the bank.
-#define RMG_ROAD_STEP			2.0f	///< cells between two wet-or-dry samples along a block
-#define RMG_ROAD_MIN_RUN		12.0f	///< cells; a street from a crossing to the bank shorter than this is a stub
 
 // Bunkers go on the ramps, which is the ground worth holding.
 #define RMG_BUNKER_CLEARANCE	10.0f
@@ -432,8 +432,35 @@ static const Int K_SCRIPT_LIST_DATA_VERSION_1 = 1;
 #define RMG_ROAD_CUT_MOST		20.0f	///< height bytes a cutting takes off a crest the way could not go round
 #define RMG_ROAD_CLIFF			600
 #define RMG_ROAD_WATER			2500
-#define RMG_WAY_APART			3		///< cells off a drawn way another way counts as running beside it
-#define RMG_WAY_DRY_MARGIN		2.0f	///< cells a drawn way stops short of the water
+// A plain map's paved roads: one network (buildRoadNetwork). Distances are cells, prices are roadStepCost's.
+#define RMG_PLAZA_HALF			10.0f	///< half a side of the square of road round a start, its corners on the base's flat
+#define RMG_ROAD_HALF_WIDTH		3.0f	///< the widest road's half, 60 world units across
+#define RMG_ROAD_LINK			7.0f	///< the length of a road's links: short, so each bends little and the renderer miters it
+#define RMG_ROAD_BANK_CLEAR		6.0f	///< what a road keeps from the water, where there is room (theRoadMargins)
+#define RMG_ROAD_CROWD_REACH	16.0f	///< from a road already down, ground a second one beside it pays for
+#define RMG_ROAD_CROWD			30		///< that price a cell
+#define RMG_ROAD_UNREACHED		0x7FFFFFFF	///< the price of a cell no road comes to
+#define RMG_ROAD_FOLLOW_MOST	0.25f	///< of a second way round, how much may run beside a road already there
+#define RMG_ROAD_EDGE_CLEAR		8		///< and from the edge of the map, except where it leaves over it
+#define RMG_ROAD_MEAN_REACH		4		///< points either side a road's line is averaged over
+#define RMG_ROAD_MEAN_PASSES	3
+#define RMG_ROAD_UNEVEN_REACH	3		///< cells either way the ground's relief is read over
+#define RMG_ROAD_UNEVEN_FREE	4		///< height bytes of it a road does not mind
+#define RMG_ROAD_UNEVEN			5		///< price of each byte past that
+#define RMG_ROAD_DETOUR			2.0f	///< a road between two neighbours this many times the straight line gets a second way round
+#define RMG_ROAD_DETOUR_FAR		0.6f	///< of the detour's length, how far along it that way comes back in at the least
+#define RMG_ROAD_LEVEL_PASSES	60		///< times the ground's height is averaged along a road: a hump shorter than a dozen cells goes
+#define RMG_ROAD_BANK			5.0f	///< past the roadway, over which the ground under a road eases into the ground beside it
+#define RMG_ROAD_SCENERY_CLEAR	4.0f	///< from a road's middle line no tree or rock stands
+#define RMG_EXITS_MOST			4		///< roads out of the map
+#define RMG_EXIT_STEP			4.0f	///< between two places along an edge tried for one
+#define RMG_EXIT_CORNER			24.0f	///< from a corner of the map the nearest is
+#define RMG_EXIT_START_CLEAR	24.0f	///< and from a start
+#define RMG_EXIT_APART			0.45f	///< of the playable size, from another road out
+#define RMG_EXIT_FAR			160.0f	///< past the heightmap the renderer draws a road and a river on (TerrainSkirt::CELLS)
+#define RMG_RIVER_DRIFT_MOST	1.74f	///< cells sideways a river drifts out there for each one out (TerrainSkirt::TRAIL_LEAST_OUT)
+#define RMG_EXIT_COST_MOST		30.0f	///< price per playable cell the way to one may cost
+#define RMG_EXIT_COST_SPREAD	5.0f	///< and how much of it the seed adds, so the nearest edge does not always win
 
 //-----------------------------------------------------------------------------
 // Chunk writer
@@ -892,7 +919,7 @@ static const RMGLayoutShape theLayouts[RMG_LAYOUT_COUNT] =
 #define RMG_SEA_OPEN			-2.0f	///< cells out from the coast past which nothing lifts the sea's bed to land
 #define RMG_SEA_LEAST_CELLS		128	///< a smaller map stays dry: on 96 cells an island's two seats stood 15 cells apart
 
-#define RMG_RANGE_PASS_HALF		7.0f	///< cells either side of a range's one pass its floor runs at ground level: every army goes through it
+#define RMG_RANGE_PASS_HALF		13.0f	///< cells either side of a range's one pass its floor runs at ground level: every army goes through it, and a road beside the dock two seats fight over there
 #define RMG_RANGE_PASS_SWING	0.1f	///< of the playable size, how far off the middle the seed may move that pass along the range
 #define RMG_RANGE_BASE_KEEP		4.0f	///< cells past a base's blend radius a start keeps from a range's line
 #define RMG_RIM_WIDTH			0.04f	///< of the playable size, the rim's crest from the edge inward on the mean
@@ -1575,6 +1602,84 @@ struct RMGMoneyWalk
 	Int m_walk;
 };
 
+enum RMGRoadKind
+{
+	RMG_ROAD_WAY,		///< a road through open country
+	RMG_ROAD_STREET,	///< a town's
+	RMG_ROAD_PLAZA,		///< a side of a start's square
+	RMG_ROAD_DECK		///< a bridge: it carries the network across and is not paved
+};
+
+/// One straight piece of the road network, between two of its nodes (RMGLayout::m_roadNodes).
+struct RMGRoadLink
+{
+	Int m_from;
+	Int m_to;
+	RMGRoadKind m_kind;
+};
+
+/// A node made for a road to leave from: the middle of a plaza's side, a town's outer crossing, a bridge's end.
+struct RMGRoadPort
+{
+	Int m_node;
+	Real m_outX;		///< the way out, a unit vector
+	Real m_outY;
+	Bool m_deck;		///< a bridge's end, whose own flat carries the road off the bank
+};
+
+/// A port or a bend a road can start or end at as things stand (RMGLayout::findRoadDoors).
+struct RMGRoadDoor
+{
+	Int m_node;
+	Int m_net;			///< the network the node is in, by its lowest node
+	RMGPoint m_out;		///< a straight's length out (RMGRoadMargins::m_stub), where the search takes over
+};
+
+/// The ground inside a town's outermost streets, turned as its plan is.
+struct RMGTownPlate
+{
+	Real m_centreX;
+	Real m_centreY;
+	Real m_cosine;
+	Real m_sine;
+	Real m_acrossFrom;
+	Real m_acrossTo;
+	Real m_downFrom;
+	Real m_downTo;
+};
+
+/** What stands in a road's way. Closed is the land's doing: the border, a cliff, the water and its
+	bank, a range or a rim, and whatever is built there. Taken is a road, a plaza or a town already
+	down, which a new road joins at a door and crosses nowhere. */
+enum RMGRoadGround
+{
+	RMG_GROUND_OPEN = 0,
+	RMG_GROUND_TAKEN,
+	RMG_GROUND_CLOSED
+};
+
+/** What a road's middle line keeps from the land's edges, in cells. The first is what it likes; the others
+	are for what that leaves apart, since a ford and a mountain pass are narrower and the only way there
+	is. Even the least of them keeps the widest roadway's edge out of the water. */
+struct RMGRoadMargins
+{
+	Real m_bank;		///< from the water
+	Int m_cliff;		///< from a cliff
+	Real m_money;		///< from a dock, a derrick or a pile
+	Real m_building;	///< from a town's building or a bunker
+	Real m_road;		///< from the middle line of a road already down
+	Real m_town;		///< past a town's outermost streets, ground its own streets alone cross
+	Int m_stub;			///< the straight a road leaves a junction on, square to the road it joins
+};
+static const RMGRoadMargins theRoadMargins[] =
+{
+	//	bank					cliff	money	building	road	town	stub
+	{	RMG_ROAD_BANK_CLEAR,	2,		9.0f,	5.0f,		6.0f,	4.0f,	8	},
+	{	3.5f,					1,		7.5f,	5.0f,		6.0f,	4.0f,	8	},
+	{	3.5f,					0,		7.0f,	4.0f,		5.0f,	2.0f,	6	},
+};
+static const Int ROAD_MARGIN_COUNT = sizeof(theRoadMargins) / sizeof(theRoadMargins[0]);
+
 /** Everything derived from the settings, in one place, so the map bytes and the
 	preview tga are two views of the same layout rather than two guesses at it. */
 class RMGLayout
@@ -1790,7 +1895,41 @@ private:
 	void plantGroves( const char *const *theTreeNames, Int *propID, Int *treeBudget );
 	void flattenPad( Real cellX, Real cellY, Real radius, Real blend );
 	void addRoad( Real fromX, Real fromY, Real toX, Real toY );
-	void drawCarvedWays( void );
+	Int roadNodeAt( Real cellX, Real cellY );
+	void linkRoad( Int from, Int to, RMGRoadKind kind );
+	void addRoadPort( Int node, Real outX, Real outY, Bool deck );
+	Int roadDegree( Int node ) const;
+	void roadNets( std::vector<Int>& nets ) const;
+	void roadDistances( Int from, std::vector<Real>& distances ) const;
+	Int roadCellAt( Real cellX, Real cellY ) const;
+	Bool streetFits( Real fromX, Real fromY, Real toX, Real toY ) const;
+	void pruneDeadStreets( void );
+	void layPlazas( std::vector<Int>& plazas );
+	void closeRoadGround( Real cellX, Real cellY, Real radius, RMGRoadGround mark );
+	void closeRoadLink( const RMGRoadLink& link );
+	void crowdRoadLink( const RMGRoadLink& link );
+	void markRoadGround( Int margin );
+	void closeUnreachedGround( void );
+	void priceUnevenGround( void );
+	Bool roadCanLeave( const RMGPoint& from, Real outX, Real outY, Bool deck ) const;
+	void findRoadDoors( std::vector<RMGRoadDoor>& doors ) const;
+	Int searchRoad( const std::vector<Int>& sources, const std::vector<char>& targets,
+									std::vector<Int>& cameFrom, std::vector<Int>& cost );
+	void layRoad( Int fromNode, const RMGPoint& fromOut, const std::vector<Int>& way, const RMGPoint& toOut, Int toNode );
+	void closeRoadPort( Int node, const RMGPoint& out );
+	Bool joinRoads( const std::function<Bool( const RMGRoadDoor& )>& isSource,
+									const std::function<Bool( const RMGRoadDoor& )>& isTarget, Bool mayFollow = TRUE );
+	Bool riverCrossesExit( Int outX, Int outY, Real along ) const;
+	Bool layRoadOut( Int which, std::vector<RMGPoint>& exits );
+	Bool joinNarrowest( const std::function<Bool( const RMGRoadDoor& )>& isSource,
+											const std::function<Bool( const RMGRoadDoor& )>& isTarget );
+	Bool joinBridge( Int bridge );
+	void joinBridges( void );
+	void joinNetworks( void );
+	void shortenDetours( const std::vector<Int>& plazas );
+	void levelRoads( void );
+	void buildRoadNetwork( void );
+	void drawRoadNetwork( void );
 	void recordRoad( Real fromX, Real fromY, Real toX, Real toY );
 	Int spanBytes( Int x, Int y ) const;
 	void markStandingGround( std::vector<char>& keep ) const;
@@ -1798,7 +1937,6 @@ private:
 	void settleSlopesKeeping( std::vector<char>& keep, const std::vector<char> *walls, Int passes, Int most );
 	void routeProfile( const std::vector<Int>& route, std::vector<Real>& profile ) const;
 	void relayRoads( void );
-	void addRoadIfDry( Real fromX, Real fromY, Real toX, Real toY );
 	Bool dryAt( Real cellX, Real cellY, Real margin ) const;
 
 	Real cellSpanWorld( Int x, Int y ) const;
@@ -1817,6 +1955,7 @@ private:
 	Bool findSiteOnCompass( Real centreX, Real centreY, Real targetRadius, Real band, Real preferred,
 													Real clearance, RMGPoint *out ) const;
 	Bool spotIsBuildable( Real x, Real y, Real clearance ) const;
+	Bool standsDry( Real cellX, Real cellY, Real clearance ) const;
 	Real outwardBearing( Real cellX, Real cellY ) const;
 	Bool findContestedSite( Int startA, Int startB, Real minWalk, Real clearance, RMGPoint *out ) const;
 	void floodDistancesFromCell( Int startX, Int startY, std::vector<Int>& dist ) const;
@@ -1855,6 +1994,15 @@ private:
 	Bool m_lockCarves;					///< cutTowardLevel locks the roadway it cuts: the repairs after the money
 	std::vector<UnsignedByte> m_wayDistance;	///< cells from the nearest carved way, capped (markWayDistance)
 	Bool m_padsKeepOffWays;				///< siteIsClear also keeps RMG_PAD_WAY_CLEAR cells off every carved way
+	std::vector<RMGPoint> m_roadNodes;	///< every point two of the network's links share, playable cells
+	std::vector<RMGRoadLink> m_roadLinks;	///< and the links: the towns' streets first, the rest from buildRoadNetwork
+	std::vector<RMGRoadPort> m_roadPorts;	///< the ways out nothing has been joined to yet
+	std::vector<RMGTownPlate> m_townPlates;
+	std::vector<UnsignedByte> m_roadGround;	///< RMGRoadGround per map cell, empty until buildRoadNetwork marks it
+	Int m_roadMargin;					///< and which of theRoadMargins it is marked at
+	std::vector<Int> m_roadPrice;		///< roadStepCost's own price per cell, worked out as it is asked for
+	std::vector<Int> m_roadUneven;		///< and the price of the relief round it (priceUnevenGround)
+	std::vector<char> m_roadCrowded;	///< the cells within RMG_ROAD_CROWD_REACH of a road already down
 	std::vector< std::vector<Int> > m_floodQueues;	///< a breadth-first queue a start, kept between floods
 	std::vector<char> m_baseLevelled;	///< cells a base blend has touched
 	std::vector<UnsignedByte> m_baseUnder;	///< and the ground it blended there
@@ -5220,8 +5368,27 @@ void RMGLayout::carveLakeBasins( void )
 		read off a second shore distance, to the lakes alone. */
 	std::vector<Real> lakeShore;
 	const Bool channels = !m_riverLine.empty() && m_standingWater.size() == m_inLake.size();
+	/* The river's bed runs on through its fords: cells past the edge of the river as it was before they
+		dried it, below nought in it. A ford was left at the height of the land, a dam between two ponds;
+		it is a bar of the bed now, just clear of the water, with the river's own banks either side. */
+	std::vector<Real> riverBed;
 	if( channels )
 	{
+		riverBed.assign( m_width * m_height, RMG_RIVER_BANK );
+		for( UnsignedInt i = 0; i < m_riverLine.size(); i++ )
+		{
+			const Real reach = m_riverHalf[i] + RMG_RIVER_BANK;
+			const Real atX = m_riverLine[i].m_cellX + (Real)RMG_BORDER_CELLS, atY = m_riverLine[i].m_cellY + (Real)RMG_BORDER_CELLS;
+			for( Int y = max( (Int)( atY - reach ), 0 ); y <= min( (Int)( atY + reach ) + 1, m_height - 1 ); y++ )
+				for( Int x = max( (Int)( atX - reach ), 0 ); x <= min( (Int)( atX + reach ) + 1, m_width - 1 ); x++ )
+				{
+					const Real dx = (Real)x - atX, dy = (Real)y - atY;
+					const Real past = sqrtf( dx * dx + dy * dy ) - m_riverHalf[i];
+					if( past < riverBed[cellIndex( x, y )] )
+						riverBed[cellIndex( x, y )] = past;
+				}
+		}
+
 		std::vector<char> allWater( m_standingWater );
 		m_inLake.swap( allWater );
 		buildShoreDistance( lakeShore, TRUE );
@@ -5257,6 +5424,13 @@ void RMGLayout::carveLakeBasins( void )
 				Real t = rmgUnit( distanceToShore / ( channel ? RMG_RIVER_BANK : RMG_LAKE_SHORE ) );
 				h = lerpReal( atTheWaterline + 2.0f, (Real)m_heights[cellIndex( x, y )],
 											fadeCurve( t ) );
+				if( channel )
+				{
+					const Real ford = lerpReal( m_waterHeight + RMG_LAKE_BANK, (Real)m_heights[cellIndex( x, y )],
+						fadeCurve( rmgUnit( riverBed[cellIndex( x, y )] / RMG_RIVER_BANK ) ) );
+					if( ford < h )
+						h = ford;
+				}
 			}
 
 			if( h < 1.0f ) h = 1.0f;
@@ -8487,6 +8661,8 @@ void RMGLayout::holdMoneyWalks( void )
 						continue;
 					if( !placersSide( money.m_cellX + dx, money.m_cellY + dy, player, money.m_rival, RMG_MONEY_NO_RIVAL ) )
 						continue;
+					if( !standsDry( (Real)( money.m_cellX + dx - RMG_BORDER_CELLS ), (Real)( money.m_cellY + dy - RMG_BORDER_CELLS ), RMG_SITE_CLEARANCE ) )
+						continue;
 					bestX = dx;
 					bestY = dy;
 					bestOff = off;
@@ -8647,6 +8823,9 @@ void RMGLayout::buildTerrainClasses( const UnsignedByte perm[512] )
 
 		for( UnsignedInt r = 0; r < m_roads.size(); r++ )
 		{
+			// worn ground lies along a road that is there, not along the passes cut before the roads
+			if( m_roadCarved[r] )
+				continue;
 			for( UnsignedInt k = 0; k < m_roads[r].size(); k++ )
 			{
 				const Int c = m_roads[r][k];
@@ -9606,115 +9785,981 @@ void RMGLayout::addRoad( Real fromX, Real fromY, Real toX, Real toY )
 	recordRoad( fromX, fromY, toX, toY );
 }
 
-/** A plain map's carved ways drawn as roads, the road objects its town streets are, along the line
-	each was cut on (smoothed and laid again by then), so the earthwork a player sees has a road on it.
-	A way is cut into segments sharing exact ends, which W3DRoadBuffer joins with a curve, none shorter
-	than a street's RMG_ROAD_MIN_RUN. It stops at a base's level, since the base is the player's to build
-	on, and at the water's edge; where it comes beside a town's street or a way drawn before it, it stops
-	short and is left to that one, so it never crosses a street half way along, which the renderer draws
-	as two strips laid over each other, and two ways down one corridor draw one road. Trees and rocks on
-	the roadway go. Nothing here moves ground. */
-void RMGLayout::drawCarvedWays( void )
+//-----------------------------------------------------------------------------
+// The road network
+//-----------------------------------------------------------------------------
+
+/// What a player has to reach: their money and the neutral money between them.
+static Bool rmgIsMoney( const AsciiString& templateName )
 {
-	std::vector<char> drawn( m_width * m_height, 0 );
-	auto markBeside = [&]( const std::vector<Int>& cells )
+	return templateName.compare( "SupplyDock" ) == 0 || templateName.compare( "TechOilDerrick" ) == 0
+		|| templateName.compare( "SupplyPileSmall" ) == 0;
+}
+
+static Real cellsBetween( const RMGPoint& a, const RMGPoint& b )
+{
+	const Real dx = b.m_cellX - a.m_cellX, dy = b.m_cellY - a.m_cellY;
+	return sqrtf( dx * dx + dy * dy );
+}
+
+/** The node at a point, made when there is none. W3DRoadBuffer joins segments whose ends are the same
+	numbers and nothing else, so a road that meets another holds the other's node rather than a point
+	worked out a second time. */
+Int RMGLayout::roadNodeAt( Real cellX, Real cellY )
+{
+	for( UnsignedInt n = 0; n < m_roadNodes.size(); n++ )
+		if( m_roadNodes[n].m_cellX == cellX && m_roadNodes[n].m_cellY == cellY )
+			return (Int)n;
+	RMGPoint node;
+	node.m_cellX = cellX;
+	node.m_cellY = cellY;
+	m_roadNodes.push_back( node );
+	return (Int)m_roadNodes.size() - 1;
+}
+
+void RMGLayout::linkRoad( Int from, Int to, RMGRoadKind kind )
+{
+	RMGRoadLink link;
+	link.m_from = from;
+	link.m_to = to;
+	link.m_kind = kind;
+	m_roadLinks.push_back( link );
+	if( m_roadGround.empty() )
+		return;
+	closeRoadLink( link );
+	crowdRoadLink( link );
+}
+
+void RMGLayout::addRoadPort( Int node, Real outX, Real outY, Bool deck )
+{
+	RMGRoadPort port;
+	port.m_node = node;
+	port.m_outX = outX;
+	port.m_outY = outY;
+	port.m_deck = deck;
+	m_roadPorts.push_back( port );
+}
+
+Int RMGLayout::roadDegree( Int node ) const
+{
+	Int degree = 0;
+	for( UnsignedInt l = 0; l < m_roadLinks.size(); l++ )
+		degree += ( m_roadLinks[l].m_from == node ? 1 : 0 ) + ( m_roadLinks[l].m_to == node ? 1 : 0 );
+	return degree;
+}
+
+/// Which separate network every node belongs to, by the lowest node in it; a bridge carries one across.
+void RMGLayout::roadNets( std::vector<Int>& nets ) const
+{
+	nets.resize( m_roadNodes.size() );
+	for( UnsignedInt n = 0; n < nets.size(); n++ )
+		nets[n] = (Int)n;
+	for( Bool changed = TRUE; changed; )
 	{
-		for( UnsignedInt c = 0; c < cells.size(); c++ )
+		changed = FALSE;
+		for( UnsignedInt l = 0; l < m_roadLinks.size(); l++ )
 		{
-			const Int x = cells[c] % m_width, y = cells[c] / m_width;
-			for( Int dy = -RMG_WAY_APART; dy <= RMG_WAY_APART; dy++ )
-				for( Int dx = -RMG_WAY_APART; dx <= RMG_WAY_APART; dx++ )
-					if( x + dx >= 0 && y + dy >= 0 && x + dx < m_width && y + dy < m_height )
-						drawn[cellIndex( x + dx, y + dy )] = 1;
-		}
-	};
-	auto cellsApart = [&]( Int a, Int b ) -> Real
-	{
-		const Real dx = (Real)( a % m_width - b % m_width ), dy = (Real)( a / m_width - b / m_width );
-		return sqrtf( dx * dx + dy * dy );
-	};
-	for( UnsignedInt r = 0; r < m_roads.size(); r++ )
-		if( !m_roadCarved[r] )
-			markBeside( m_roads[r] );
-	std::vector<Int> laid;
-	for( UnsignedInt r = 0; r < m_roads.size(); r++ )
-	{
-		if( !m_roadCarved[r] )
-			continue;
-		const std::vector<Int>& way = m_roads[r];
-		std::vector<Int> run;
-		for( UnsignedInt k = 0; k <= way.size(); k++ )
-		{
-			Bool open = k < way.size();
-			Bool beside = FALSE;
-			if( open )
-			{
-				const Int x = way[k] % m_width, y = way[k] / m_width;
-				const Real playX = (Real)( x - RMG_BORDER_CELLS ), playY = (Real)( y - RMG_BORDER_CELLS );
-				open = insidePlayable( x, y ) && dryAt( playX, playY, RMG_WAY_DRY_MARGIN )
-					&& distanceToNearestStart( playX, playY ) > RMG_FLAT_RADIUS;
-				beside = open && drawn[way[k]];
-				// the way meets the road it runs into: the first cell beside it closes the run
-				if( beside && !run.empty() )
-					run.push_back( way[k] );
-			}
-			if( open && !beside )
-			{
-				// a run that starts beside an earlier road starts on it
-				if( run.empty() && k > 0 && drawn[way[k - 1]] )
-					run.push_back( way[k - 1] );
-				run.push_back( way[k] );
+			Int& from = nets[m_roadLinks[l].m_from];
+			Int& to = nets[m_roadLinks[l].m_to];
+			if( from == to )
 				continue;
-			}
-			// the run's break points, each a street's shortest run past the one before; a short tail joins the last
-			std::vector<UnsignedInt> breaks;
-			if( !run.empty() && cellsApart( run.front(), run.back() ) >= RMG_ROAD_MIN_RUN )
+			from = to = min( from, to );
+			changed = TRUE;
+		}
+	}
+}
+
+/// Cells of road from one node to every other, -1 where none goes.
+void RMGLayout::roadDistances( Int from, std::vector<Real>& distances ) const
+{
+	const Real unreached = -1.0f, shorter = 0.01f;
+	distances.assign( m_roadNodes.size(), unreached );
+	distances[from] = 0.0f;
+	for( Bool changed = TRUE; changed; )
+	{
+		changed = FALSE;
+		for( UnsignedInt l = 0; l < m_roadLinks.size(); l++ )
+		{
+			const Real length = cellsBetween( m_roadNodes[m_roadLinks[l].m_from], m_roadNodes[m_roadLinks[l].m_to] );
+			for( Int way = 0; way < 2; way++ )
 			{
-				breaks.push_back( 0 );
-				for( UnsignedInt c = 1; c < run.size(); c++ )
-					if( cellsApart( run[breaks.back()], run[c] ) >= RMG_ROAD_MIN_RUN && cellsApart( run[c], run.back() ) >= RMG_ROAD_MIN_RUN )
-						breaks.push_back( c );
-				if( breaks.size() > 1 && cellsApart( run[breaks.back()], run.back() ) < RMG_ROAD_MIN_RUN )
-					breaks.pop_back();
-				breaks.push_back( (UnsignedInt)run.size() - 1 );
+				const Int here = way == 0 ? m_roadLinks[l].m_from : m_roadLinks[l].m_to;
+				const Int there = way == 0 ? m_roadLinks[l].m_to : m_roadLinks[l].m_from;
+				if( distances[here] < 0.0f )
+					continue;
+				const Real reached = distances[here] + length;
+				if( distances[there] >= 0.0f && distances[there] <= reached + shorter )
+					continue;
+				distances[there] = reached;
+				changed = TRUE;
 			}
-			// one segment shares neither end with anything: a scrap of road lying on its own
-			if( breaks.size() >= 3 )
+		}
+	}
+}
+
+/// The map cell under a playable point, -1 off the map.
+Int RMGLayout::roadCellAt( Real cellX, Real cellY ) const
+{
+	const Int x = (Int)floorf( cellX + 0.5f ) + RMG_BORDER_CELLS, y = (Int)floorf( cellY + 0.5f ) + RMG_BORDER_CELLS;
+	return x >= 0 && y >= 0 && x < m_width && y < m_height ? cellIndex( x, y ) : -1;
+}
+
+/** Whether a town's block can be paved from end to end: dry, off every cliff and off whatever was
+	placed before the town, which a squeezed town's streets can run into. */
+Bool RMGLayout::streetFits( Real fromX, Real fromY, Real toX, Real toY ) const
+{
+	const Real spanX = toX - fromX, spanY = toY - fromY;
+	const Int steps = (Int)sqrtf( spanX * spanX + spanY * spanY ) + 1;
+	for( Int s = 0; s <= steps; s++ )
+	{
+		const Real x = fromX + spanX * (Real)s / (Real)steps, y = fromY + spanY * (Real)s / (Real)steps;
+		const Int cell = roadCellAt( x, y );
+		if( cell < 0 || !insidePlayable( cell % m_width, cell / m_width ) || !dryAt( x, y, RMG_TOWN_DRY_MARGIN )
+			|| !siteIsClear( x, y, RMG_ROAD_HALF_WIDTH ) )
+			return FALSE;
+		for( Int dy = -1; dy <= 1; dy++ )
+			for( Int dx = -1; dx <= 1; dx++ )
+				if( spanBytes( cell % m_width + dx, cell / m_width + dy ) >= RMG_CLIFF_BYTES )
+					return FALSE;
+	}
+	return TRUE;
+}
+
+/** Streets that lead nowhere go, back to the last crossing with another way on, and with them the ways
+	out of a crossing no street reaches. */
+void RMGLayout::pruneDeadStreets( void )
+{
+	for( Bool pruned = TRUE; pruned; )
+	{
+		pruned = FALSE;
+		for( Int l = (Int)m_roadLinks.size() - 1; l >= 0; l-- )
+		{
+			if( roadDegree( m_roadLinks[l].m_from ) > 1 && roadDegree( m_roadLinks[l].m_to ) > 1 )
+				continue;
+			m_roadLinks.erase( m_roadLinks.begin() + l );
+			pruned = TRUE;
+		}
+	}
+	for( Int p = (Int)m_roadPorts.size() - 1; p >= 0; p-- )
+		if( roadDegree( m_roadPorts[p].m_node ) == 0 )
+			m_roadPorts.erase( m_roadPorts.begin() + p );
+}
+
+/** A square of road round every start, on the flat every seat has, with a way out in the middle of each
+	side. A road used to stop dead at the edge of a base's level; it comes to the square now. plazas gets
+	one node of each square, in seat order. */
+void RMGLayout::layPlazas( std::vector<Int>& plazas )
+{
+	static const Int theCornerX[4] = { -1, 1, 1, -1 };
+	static const Int theCornerY[4] = { -1, -1, 1, 1 };
+	for( UnsignedInt s = 0; s < m_starts.size(); s++ )
+	{
+		Int middle = -1;
+		for( Int side = 0; side < 4; side++ )
+		{
+			const Int next = ( side + 1 ) % 4;
+			const Real outX = 0.5f * (Real)( theCornerX[side] + theCornerX[next] );
+			const Real outY = 0.5f * (Real)( theCornerY[side] + theCornerY[next] );
+			middle = roadNodeAt( m_starts[s].m_cellX + RMG_PLAZA_HALF * outX, m_starts[s].m_cellY + RMG_PLAZA_HALF * outY );
+			const Int ends[2] = { side, next };
+			for( Int e = 0; e < 2; e++ )
+				linkRoad( roadNodeAt( m_starts[s].m_cellX + RMG_PLAZA_HALF * (Real)theCornerX[ends[e]],
+					m_starts[s].m_cellY + RMG_PLAZA_HALF * (Real)theCornerY[ends[e]] ), middle, RMG_ROAD_PLAZA );
+			addRoadPort( middle, outX, outY, FALSE );
+		}
+		plazas.push_back( middle );
+	}
+}
+
+/// Marks a disc of the ground roads are searched over; closed ground stays closed.
+void RMGLayout::closeRoadGround( Real cellX, Real cellY, Real radius, RMGRoadGround mark )
+{
+	const Int centreX = (Int)floorf( cellX + 0.5f ) + RMG_BORDER_CELLS, centreY = (Int)floorf( cellY + 0.5f ) + RMG_BORDER_CELLS;
+	const Int reach = (Int)radius;
+	for( Int y = max( centreY - reach, 0 ); y <= min( centreY + reach, m_height - 1 ); y++ )
+		for( Int x = max( centreX - reach, 0 ); x <= min( centreX + reach, m_width - 1 ); x++ )
+		{
+			const Int dx = x - centreX, dy = y - centreY;
+			if( (Real)( dx * dx + dy * dy ) <= radius * radius && m_roadGround[cellIndex( x, y )] != RMG_GROUND_CLOSED )
+				m_roadGround[cellIndex( x, y )] = (UnsignedByte)mark;
+		}
+}
+
+void RMGLayout::closeRoadLink( const RMGRoadLink& link )
+{
+	const RMGPoint from = m_roadNodes[link.m_from], to = m_roadNodes[link.m_to];
+	const Int steps = (Int)cellsBetween( from, to ) + 1;
+	for( Int s = 0; s <= steps; s++ )
+	{
+		const Real t = (Real)s / (Real)steps;
+		closeRoadGround( lerpReal( from.m_cellX, to.m_cellX, t ), lerpReal( from.m_cellY, to.m_cellY, t ), theRoadMargins[m_roadMargin].m_road, RMG_GROUND_TAKEN );
+	}
+}
+
+/// Prices the ground beside a road, so a second one takes a way of its own or joins the first.
+void RMGLayout::crowdRoadLink( const RMGRoadLink& link )
+{
+	const RMGPoint& from = m_roadNodes[link.m_from];
+	const RMGPoint& to = m_roadNodes[link.m_to];
+	const Int reach = (Int)RMG_ROAD_CROWD_REACH;
+	const Int steps = (Int)( cellsBetween( from, to ) / RMG_ROAD_HALF_WIDTH ) + 1;
+	for( Int s = 0; s <= steps; s++ )
+	{
+		const Real t = (Real)s / (Real)steps;
+		const Int cell = roadCellAt( lerpReal( from.m_cellX, to.m_cellX, t ), lerpReal( from.m_cellY, to.m_cellY, t ) );
+		for( Int dy = -reach; dy <= reach; dy++ )
+			for( Int dx = -reach; dx <= reach; dx++ )
 			{
-				for( UnsignedInt k = 0; k + 1 < breaks.size(); k++ )
-				{
-					const UnsignedInt c = breaks[k], next = breaks[k + 1];
-					RMGObject point;
-					point.m_templateName = m_biome->m_road;
-					point.m_uniqueID = AsciiString::TheEmptyString;
-					point.m_angle = 0.0f;
-					point.m_waypointID = 0;
-					point.m_worldX = (Real)( run[c] % m_width - RMG_BORDER_CELLS ) * MAP_XY_FACTOR;
-					point.m_worldY = (Real)( run[c] / m_width - RMG_BORDER_CELLS ) * MAP_XY_FACTOR;
-					point.m_flags = RMG_FLAG_ROAD_POINT1;
-					m_objects.push_back( point );
-					point.m_worldX = (Real)( run[next] % m_width - RMG_BORDER_CELLS ) * MAP_XY_FACTOR;
-					point.m_worldY = (Real)( run[next] / m_width - RMG_BORDER_CELLS ) * MAP_XY_FACTOR;
-					point.m_flags = RMG_FLAG_ROAD_POINT2;
-					m_objects.push_back( point );
-				}
-				laid.insert( laid.end(), run.begin(), run.end() );
-				markBeside( run );
+				const Int x = cell % m_width + dx, y = cell / m_width + dy;
+				if( dx * dx + dy * dy <= reach * reach && x >= 0 && y >= 0 && x < m_width && y < m_height )
+					m_roadCrowded[cellIndex( x, y )] = 1;
 			}
-			run.clear();
+	}
+}
+
+/// The ground a new road can be laid over at one of theRoadMargins, and the ground beside the roads there are.
+void RMGLayout::markRoadGround( Int margin )
+{
+	m_roadMargin = margin;
+	const RMGRoadMargins& margins = theRoadMargins[margin];
+	m_roadGround.assign( m_width * m_height, RMG_GROUND_CLOSED );
+	m_roadCrowded.assign( m_width * m_height, 0 );
+	const Int inset = RMG_BORDER_CELLS + RMG_ROAD_EDGE_CLEAR;
+	for( Int y = inset; y < m_height - inset; y++ )
+	{
+		for( Int x = inset; x < m_width - inset; x++ )
+		{
+			Bool open = ( m_wall.empty() || !m_wall[cellIndex( x, y )] )
+				&& dryAt( (Real)( x - RMG_BORDER_CELLS ), (Real)( y - RMG_BORDER_CELLS ), margins.m_bank );
+			for( Int dy = -margins.m_cliff; dy <= margins.m_cliff && open; dy++ )
+				for( Int dx = -margins.m_cliff; dx <= margins.m_cliff && open; dx++ )
+					open = passableAtCell( x + dx, y + dy );
+			if( open )
+				m_roadGround[cellIndex( x, y )] = RMG_GROUND_OPEN;
 		}
 	}
 
-	// the roadway clear of trees and rocks, as a repair's is
-	std::vector<char> roadway( m_width * m_height, 0 );
-	for( UnsignedInt c = 0; c < laid.size(); c++ )
+	for( UnsignedInt o = 0; o < m_objects.size(); o++ )
 	{
-		const Int x = laid[c] % m_width, y = laid[c] / m_width;
-		for( Int dy = -RMG_PASS_HALF_WIDTH; dy <= RMG_PASS_HALF_WIDTH; dy++ )
-			for( Int dx = -RMG_PASS_HALF_WIDTH; dx <= RMG_PASS_HALF_WIDTH; dx++ )
-				if( x + dx >= 0 && y + dy >= 0 && x + dx < m_width && y + dy < m_height )
-					roadway[cellIndex( x + dx, y + dy )] = 1;
+		const RMGObject& object = m_objects[o];
+		if( object.m_flags != 0 || object.m_waypointID != 0 || object.m_uniqueID.startsWith( "Prop " )
+			|| object.m_templateName.compare( "AmbientWavesLake" ) == 0 )
+			continue;
+		closeRoadGround( object.m_worldX / MAP_XY_FACTOR, object.m_worldY / MAP_XY_FACTOR,
+			rmgIsMoney( object.m_templateName ) ? margins.m_money : margins.m_building, RMG_GROUND_CLOSED );
 	}
+	for( UnsignedInt s = 0; s < m_starts.size(); s++ )
+		closeRoadGround( m_starts[s].m_cellX, m_starts[s].m_cellY, RMG_PLAZA_HALF, RMG_GROUND_TAKEN );
+	for( UnsignedInt t = 0; t < m_townPlates.size(); t++ )
+	{
+		const RMGTownPlate& plate = m_townPlates[t];
+		for( Real across = plate.m_acrossFrom - margins.m_town; across <= plate.m_acrossTo + margins.m_town; across += 1.0f )
+			for( Real down = plate.m_downFrom - margins.m_town; down <= plate.m_downTo + margins.m_town; down += 1.0f )
+				closeRoadGround( plate.m_centreX + across * plate.m_cosine - down * plate.m_sine,
+					plate.m_centreY + across * plate.m_sine + down * plate.m_cosine, 1.0f, RMG_GROUND_TAKEN );
+	}
+	for( UnsignedInt l = 0; l < m_roadLinks.size(); l++ )
+	{
+		closeRoadLink( m_roadLinks[l] );
+		crowdRoadLink( m_roadLinks[l] );
+	}
+}
+
+/** How broken the ground round each cell is, as a price: the relief within RMG_ROAD_UNEVEN_REACH cells
+	past the little a road does not mind. It is what takes a road round a knoll and along a slope's foot. */
+void RMGLayout::priceUnevenGround( void )
+{
+	m_roadPrice.assign( m_width * m_height, -1 );
+	m_roadUneven.assign( m_width * m_height, 0 );
+	std::vector<UnsignedByte> low( m_heights ), high( m_heights );
+	for( Int axis = 0; axis < 2; axis++ )
+	{
+		const std::vector<UnsignedByte> lowBefore( low ), highBefore( high );
+		const Int stride = axis == 0 ? 1 : m_width;
+		for( Int y = 0; y < m_height; y++ )
+		{
+			for( Int x = 0; x < m_width; x++ )
+			{
+				const Int along = axis == 0 ? x : y;
+				const Int cell = cellIndex( x, y );
+				for( Int d = -RMG_ROAD_UNEVEN_REACH; d <= RMG_ROAD_UNEVEN_REACH; d++ )
+				{
+					if( along + d < 0 || along + d >= m_width )
+						continue;
+					low[cell] = min( low[cell], lowBefore[cell + d * stride] );
+					high[cell] = max( high[cell], highBefore[cell + d * stride] );
+				}
+			}
+		}
+	}
+	for( UnsignedInt c = 0; c < m_roadUneven.size(); c++ )
+		m_roadUneven[c] = max( (Int)high[c] - (Int)low[c] - RMG_ROAD_UNEVEN_FREE, 0 ) * RMG_ROAD_UNEVEN;
+}
+
+/** Whether a road can leave a point that way: its first straight over ground a road can take, the end of
+	it clear of the roads there are. The flat a deck ends on is made for one. */
+Bool RMGLayout::roadCanLeave( const RMGPoint& from, Real outX, Real outY, Bool deck ) const
+{
+	Int cell = -1;
+	for( Real step = RMG_ROAD_HALF_WIDTH; step <= (Real)theRoadMargins[m_roadMargin].m_stub; step += 1.0f )
+	{
+		cell = roadCellAt( from.m_cellX + outX * step, from.m_cellY + outY * step );
+		if( cell < 0 || ( !deck && m_roadGround[cell] == RMG_GROUND_CLOSED ) )
+			return FALSE;
+	}
+	return m_roadGround[cell] == RMG_GROUND_OPEN;
+}
+
+/** Every place a new road can start or end: a port, or a bend of an open road whose neighbours are
+	bends too, square off to either side of it, so its junctions stand two links apart. */
+void RMGLayout::findRoadDoors( std::vector<RMGRoadDoor>& doors ) const
+{
+	doors.clear();
+	const Real stub = (Real)theRoadMargins[m_roadMargin].m_stub;
+	std::vector<Int> nets;
+	roadNets( nets );
+	auto tryDoor = [&]( Int node, Real outX, Real outY, Bool deck )
+	{
+		const RMGPoint& at = m_roadNodes[node];
+		if( !roadCanLeave( at, outX, outY, deck ) )
+			return;
+		RMGRoadDoor door;
+		door.m_node = node;
+		door.m_net = nets[node];
+		door.m_out.m_cellX = at.m_cellX + outX * stub;
+		door.m_out.m_cellY = at.m_cellY + outY * stub;
+		doors.push_back( door );
+	};
+	for( UnsignedInt p = 0; p < m_roadPorts.size(); p++ )
+		tryDoor( m_roadPorts[p].m_node, m_roadPorts[p].m_outX, m_roadPorts[p].m_outY, m_roadPorts[p].m_deck );
+
+	std::vector< std::vector<Int> > beside( m_roadNodes.size() );
+	std::vector<char> bend( m_roadNodes.size(), 1 );
+	for( UnsignedInt l = 0; l < m_roadLinks.size(); l++ )
+	{
+		const RMGRoadLink& link = m_roadLinks[l];
+		beside[link.m_from].push_back( link.m_to );
+		beside[link.m_to].push_back( link.m_from );
+		if( link.m_kind != RMG_ROAD_WAY )
+			bend[link.m_from] = bend[link.m_to] = 0;
+	}
+	for( UnsignedInt n = 0; n < m_roadNodes.size(); n++ )
+		if( beside[n].size() != 2 )
+			bend[n] = 0;
+	for( UnsignedInt n = 0; n < m_roadNodes.size(); n++ )
+	{
+		if( !bend[n] || !bend[beside[n][0]] || !bend[beside[n][1]] )
+			continue;
+		const RMGPoint& back = m_roadNodes[beside[n][0]];
+		const RMGPoint& ahead = m_roadNodes[beside[n][1]];
+		const Real length = cellsBetween( back, ahead );
+		const Real alongX = ( ahead.m_cellX - back.m_cellX ) / length, alongY = ( ahead.m_cellY - back.m_cellY ) / length;
+		tryDoor( (Int)n, -alongY, alongX, FALSE );
+		tryDoor( (Int)n, alongY, -alongX, FALSE );
+	}
+}
+
+/** The cheapest way over open ground from any source cell to any target, priced as the carved ways are
+	(roadStepCost) with broken ground dearer still. The cell reached, or -1; with no target every cell's
+	price comes out in cost. */
+Int RMGLayout::searchRoad( const std::vector<Int>& sources, const std::vector<char>& targets,
+													 std::vector<Int>& cameFrom, std::vector<Int>& cost )
+{
+	static const Int offsetX[8] = { 1, -1, 0, 0, 1, 1, -1, -1 };
+	static const Int offsetY[8] = { 0, 0, 1, -1, 1, -1, 1, -1 };
+	cost.assign( m_width * m_height, RMG_ROAD_UNREACHED );
+	cameFrom.assign( m_width * m_height, -1 );
+	// the cell breaks a tie of prices, so the heap's own order never shows
+	typedef std::pair<Int, Int> OpenCell;
+	const std::greater<OpenCell> cheapestFirst = std::greater<OpenCell>();
+	std::vector<OpenCell> open;
+	for( UnsignedInt s = 0; s < sources.size(); s++ )
+	{
+		cost[sources[s]] = 0;
+		open.push_back( OpenCell( 0, sources[s] ) );
+	}
+	std::make_heap( open.begin(), open.end(), cheapestFirst );
+	while( !open.empty() )
+	{
+		std::pop_heap( open.begin(), open.end(), cheapestFirst );
+		const OpenCell cheapest = open.back();
+		open.pop_back();
+		const Int cell = cheapest.second;
+		if( cheapest.first > cost[cell] )
+			continue;
+		if( !targets.empty() && targets[cell] )
+			return cell;
+		for( Int i = 0; i < 8; i++ )
+		{
+			// closed ground runs all round the map, so an open cell's neighbours are on it
+			const Int next = cell + offsetX[i] + offsetY[i] * m_width;
+			if( m_roadGround[next] != RMG_GROUND_OPEN )
+				continue;
+			const Int price = cheapest.first + roadStepCost( cell, next, i >= 4, m_roadPrice ) + m_roadUneven[next]
+				+ ( m_roadCrowded[next] ? RMG_ROAD_CROWD : 0 );
+			if( price >= cost[next] )
+				continue;
+			cost[next] = price;
+			cameFrom[next] = cell;
+			open.push_back( OpenCell( price, next ) );
+			std::push_heap( open.begin(), open.end(), cheapestFirst );
+		}
+	}
+	return -1;
+}
+
+/// Closes the open ground no road from what is already down could come to.
+void RMGLayout::closeUnreachedGround( void )
+{
+	std::vector<RMGRoadDoor> doors;
+	findRoadDoors( doors );
+	std::vector<Int> sources, cameFrom, cost;
+	for( UnsignedInt d = 0; d < doors.size(); d++ )
+		sources.push_back( roadCellAt( doors[d].m_out.m_cellX, doors[d].m_out.m_cellY ) );
+	searchRoad( sources, std::vector<char>(), cameFrom, cost );
+	for( UnsignedInt c = 0; c < m_roadGround.size(); c++ )
+		if( m_roadGround[c] == RMG_GROUND_OPEN && cost[c] == RMG_ROAD_UNREACHED )
+			m_roadGround[c] = RMG_GROUND_CLOSED;
+}
+
+/// The port a road has just left by is used up.
+void RMGLayout::closeRoadPort( Int node, const RMGPoint& out )
+{
+	const RMGPoint& at = m_roadNodes[node];
+	for( Int p = (Int)m_roadPorts.size() - 1; p >= 0; p-- )
+	{
+		const Real along = m_roadPorts[p].m_outX * ( out.m_cellX - at.m_cellX ) + m_roadPorts[p].m_outY * ( out.m_cellY - at.m_cellY );
+		if( m_roadPorts[p].m_node == node && along > 0.5f * cellsBetween( at, out ) )
+			m_roadPorts.erase( m_roadPorts.begin() + p );
+	}
+}
+
+/** The road laid along a found way, from one door's node to the other's. The search's chain of straight
+	and 45 degree runs goes through a running mean, the straights at both doors held so a road leaves its
+	junction square, and comes out as links near RMG_ROAD_LINK long. A point the mean would carry onto
+	closed ground stays where the search put it. */
+void RMGLayout::layRoad( Int fromNode, const RMGPoint& fromOut, const std::vector<Int>& way, const RMGPoint& toOut, Int toNode )
+{
+	std::vector<RMGPoint> points;
+	const Int held = theRoadMargins[m_roadMargin].m_stub;
+	auto addStraight = [&]( const RMGPoint& from, const RMGPoint& to )
+	{
+		for( Int s = 0; s <= held; s++ )
+		{
+			const Real t = (Real)s / (Real)held;
+			RMGPoint point;
+			point.m_cellX = lerpReal( from.m_cellX, to.m_cellX, t );
+			point.m_cellY = lerpReal( from.m_cellY, to.m_cellY, t );
+			points.push_back( point );
+		}
+	};
+	addStraight( m_roadNodes[fromNode], fromOut );
+	for( UnsignedInt c = 1; c + 1 < way.size(); c++ )
+	{
+		RMGPoint point;
+		point.m_cellX = (Real)( way[c] % m_width - RMG_BORDER_CELLS );
+		point.m_cellY = (Real)( way[c] / m_width - RMG_BORDER_CELLS );
+		points.push_back( point );
+	}
+	addStraight( toOut, m_roadNodes[toNode] );
+
+	const Int count = (Int)points.size();
+	for( Int pass = 0; pass < RMG_ROAD_MEAN_PASSES; pass++ )
+	{
+		const std::vector<RMGPoint> before( points );
+		for( Int i = held + 1; i < count - 1 - held; i++ )
+		{
+			RMGPoint mean;
+			mean.m_cellX = mean.m_cellY = 0.0f;
+			for( Int k = i - RMG_ROAD_MEAN_REACH; k <= i + RMG_ROAD_MEAN_REACH; k++ )
+			{
+				mean.m_cellX += before[k].m_cellX;
+				mean.m_cellY += before[k].m_cellY;
+			}
+			mean.m_cellX /= (Real)( 2 * RMG_ROAD_MEAN_REACH + 1 );
+			mean.m_cellY /= (Real)( 2 * RMG_ROAD_MEAN_REACH + 1 );
+			const Int cell = roadCellAt( mean.m_cellX, mean.m_cellY );
+			if( cell >= 0 && m_roadGround[cell] != RMG_GROUND_CLOSED )
+				points[i] = mean;
+		}
+	}
+
+	closeRoadPort( fromNode, fromOut );
+	closeRoadPort( toNode, toOut );
+	std::vector<Real> travelled( count, 0.0f );
+	const Int first = held, last = count - 1 - held;
+	for( Int i = first + 1; i <= last; i++ )
+		travelled[i] = travelled[i - 1] + cellsBetween( points[i - 1], points[i] );
+	const Int links = max( (Int)( travelled[last] / RMG_ROAD_LINK + 0.5f ), 1 );
+	Int node = roadNodeAt( fromOut.m_cellX, fromOut.m_cellY );
+	linkRoad( fromNode, node, RMG_ROAD_WAY );
+	Int at = first;
+	for( Int l = 1; l <= links; l++ )
+	{
+		while( at < last && ( l == links || travelled[at] < travelled[last] * (Real)l / (Real)links ) )
+			at++;
+		const Int next = roadNodeAt( points[at].m_cellX, points[at].m_cellY );
+		if( next != node )
+			linkRoad( node, next, RMG_ROAD_WAY );
+		node = next;
+	}
+	linkRoad( node, toNode, RMG_ROAD_WAY );
+}
+
+/** The cheapest road from any door that is a source to any that is a target; FALSE when no ground joins
+	them, or, unless mayFollow, when the way only runs along beside a road already there. */
+Bool RMGLayout::joinRoads( const std::function<Bool( const RMGRoadDoor& )>& isSource,
+													 const std::function<Bool( const RMGRoadDoor& )>& isTarget, Bool mayFollow )
+{
+	std::vector<RMGRoadDoor> doors;
+	findRoadDoors( doors );
+	std::vector<Int> sources, doorAt( m_width * m_height, -1 );
+	std::vector<char> targets( m_width * m_height, 0 );
+	for( UnsignedInt d = 0; d < doors.size(); d++ )
+	{
+		const Int cell = roadCellAt( doors[d].m_out.m_cellX, doors[d].m_out.m_cellY );
+		const Bool source = isSource( doors[d] );
+		if( doorAt[cell] >= 0 || ( !source && !isTarget( doors[d] ) ) )
+			continue;
+		doorAt[cell] = (Int)d;
+		if( source )
+			sources.push_back( cell );
+		else
+			targets[cell] = 1;
+	}
+	std::vector<Int> cameFrom, cost, way;
+	const Int reached = searchRoad( sources, targets, cameFrom, cost );
+	if( reached < 0 )
+		return FALSE;
+	Int crowded = 0;
+	for( Int cell = reached; cell >= 0; cell = cameFrom[cell] )
+	{
+		way.push_back( cell );
+		crowded += m_roadCrowded[cell];
+	}
+	// both ends of any road lie beside the roads it joins
+	if( !mayFollow && (Real)crowded > 2.0f * RMG_ROAD_CROWD_REACH + RMG_ROAD_FOLLOW_MOST * (Real)way.size() )
+		return FALSE;
+	std::reverse( way.begin(), way.end() );
+	const RMGRoadDoor& from = doors[doorAt[way.front()]];
+	const RMGRoadDoor& to = doors[doorAt[way.back()]];
+	layRoad( from.m_node, from.m_out, way, to.m_out, to.m_node );
+	return TRUE;
+}
+
+/** Whether the river, carried on past the map as the renderer carries it (WaterRenderObjClass::addSkirtRivers:
+	straight on along its last heading, turned out to TerrainSkirt::TRAIL_LEAST_OUT), would run over a road
+	that leaves by the same side, straight out, at along cells from the map's corner. */
+Bool RMGLayout::riverCrossesExit( Int outX, Int outY, Real along ) const
+{
+	const Int n = (Int)m_riverLine.size();
+	if( n <= RMG_RIVER_ROW_STEPS )
+		return FALSE;
+	const Real playable = (Real)m_settings.m_playableCells;
+	for( Int end = 0; end < 2; end++ )
+	{
+		const Int last = end == 0 ? 0 : n - 1;
+		const RMGPoint& mouth = m_riverLine[last];
+		const RMGPoint& before = m_riverLine[end == 0 ? RMG_RIVER_ROW_STEPS : n - 1 - RMG_RIVER_ROW_STEPS];
+		const Real headX = mouth.m_cellX - before.m_cellX, headY = mouth.m_cellY - before.m_cellY;
+		const Real out = headX * (Real)outX + headY * (Real)outY;
+		const Bool leavesHere = outX + outY > 0 ? ( outX ? mouth.m_cellX : mouth.m_cellY ) > playable : ( outX ? mouth.m_cellX : mouth.m_cellY ) < 0.0f;
+		if( !leavesHere || out <= 0.0f )
+			continue;
+		const Real apart = along - ( outX ? mouth.m_cellY : mouth.m_cellX );
+		Real drift = ( outX ? headY : headX ) / out;
+		if( drift > RMG_RIVER_DRIFT_MOST ) drift = RMG_RIVER_DRIFT_MOST;
+		if( drift < -RMG_RIVER_DRIFT_MOST ) drift = -RMG_RIVER_DRIFT_MOST;
+		const Real toward = apart > 0.0f ? drift : -drift;
+		if( fabsf( apart ) < m_riverHalf[last] + RMG_ROAD_BANK_CLEAR + ( toward > 0.0f ? toward * RMG_EXIT_FAR : 0.0f ) )
+			return TRUE;
+	}
+	return FALSE;
+}
+
+/** A road out of the map: from the network to the cheapest place on the edge with dry, whole ground
+	through the border, and straight across it. The renderer carries a road that ends in the border on to
+	the horizon (W3DRoadBuffer::addEdgeRoads), so it is a road from somewhere else and not one that stops. */
+Bool RMGLayout::layRoadOut( Int which, std::vector<RMGPoint>& exits )
+{
+	static const Int theOutX[4] = { 1, 0, -1, 0 };
+	static const Int theOutY[4] = { 0, 1, 0, -1 };
+	std::vector<RMGRoadDoor> doors;
+	findRoadDoors( doors );
+	std::vector<Int> sources, doorAt( m_width * m_height, -1 );
+	for( UnsignedInt d = 0; d < doors.size(); d++ )
+	{
+		const Int cell = roadCellAt( doors[d].m_out.m_cellX, doors[d].m_out.m_cellY );
+		if( doorAt[cell] >= 0 )
+			continue;
+		doorAt[cell] = (Int)d;
+		sources.push_back( cell );
+	}
+	std::vector<Int> cameFrom, cost;
+	searchRoad( sources, std::vector<char>(), cameFrom, cost );
+
+	const Real playable = (Real)m_settings.m_playableCells;
+	const Real lowSide = (Real)RMG_ROAD_EDGE_CLEAR + 1.0f, highSide = playable - 1.0f - lowSide;
+	const Int across = RMG_ROAD_EDGE_CLEAR + RMG_BORDER_CELLS;
+	auto opensOut = [&]( const RMGPoint& inner, Int side ) -> Bool
+	{
+		if( distanceToNearestStart( inner.m_cellX, inner.m_cellY ) < RMG_EXIT_START_CLEAR )
+			return FALSE;
+		for( UnsignedInt e = 0; e < exits.size(); e++ )
+			if( cellsBetween( exits[e], inner ) < RMG_EXIT_APART * playable )
+				return FALSE;
+		const Int half = (Int)RMG_ROAD_HALF_WIDTH + 1;
+		for( Int out = 1; out <= across; out++ )
+			for( Int off = -half; off <= half; off++ )
+			{
+				const Real x = inner.m_cellX + (Real)( theOutX[side] * out + theOutY[side] * off );
+				const Real y = inner.m_cellY + (Real)( theOutY[side] * out + theOutX[side] * off );
+				const Int cell = roadCellAt( x, y );
+				if( !dryAt( x, y, RMG_ROAD_BANK_CLEAR ) || spanBytes( cell % m_width, cell / m_width ) >= RMG_CLIFF_BYTES
+					|| ( !m_wall.empty() && m_wall[cell] ) )
+					return FALSE;
+			}
+		return TRUE;
+	};
+
+	Int best = -1, bestSide = 0;
+	RMGPoint bestInner = { 0.0f, 0.0f };
+	Real bestPrice = playable * RMG_EXIT_COST_MOST;
+	for( Int side = 0; side < 4; side++ )
+	{
+		for( Real along = RMG_EXIT_CORNER; along <= playable - RMG_EXIT_CORNER; along += RMG_EXIT_STEP )
+		{
+			RMGPoint inner;
+			inner.m_cellX = theOutX[side] == 0 ? along : ( theOutX[side] > 0 ? highSide : lowSide );
+			inner.m_cellY = theOutY[side] == 0 ? along : ( theOutY[side] > 0 ? highSide : lowSide );
+			const Int cell = roadCellAt( inner.m_cellX, inner.m_cellY );
+			// a door's own cell is no place to end: there would be no road up to the straight
+			if( cameFrom[cell] < 0 )
+				continue;
+			const Real price = (Real)cost[cell] + playable * RMG_EXIT_COST_SPREAD
+				* hashUnit( (UnsignedInt)m_settings.m_seed + 4801U, which * 4 + side, (Int)along );
+			if( price >= bestPrice || !opensOut( inner, side ) || riverCrossesExit( theOutX[side], theOutY[side], along ) )
+				continue;
+			bestPrice = price;
+			best = cell;
+			bestSide = side;
+			bestInner = inner;
+		}
+	}
+	if( best < 0 )
+		return FALSE;
+
+	std::vector<Int> way;
+	for( Int cell = best; cell >= 0; cell = cameFrom[cell] )
+		way.push_back( cell );
+	std::reverse( way.begin(), way.end() );
+	exits.push_back( bestInner );
+	const RMGRoadDoor& from = doors[doorAt[way.front()]];
+	const Int end = roadNodeAt( bestInner.m_cellX + (Real)( theOutX[bestSide] * across ), bestInner.m_cellY + (Real)( theOutY[bestSide] * across ) );
+	layRoad( from.m_node, from.m_out, way, bestInner, end );
+	return TRUE;
+}
+
+/** joinRoads with the widest of theRoadMargins that lets a road through, and the ground back at the first.
+	A road that needs less room is laid in its turn and not after all the rest, which used to run their
+	roads past a town's last way out and shut it in. */
+Bool RMGLayout::joinNarrowest( const std::function<Bool( const RMGRoadDoor& )>& isSource,
+															 const std::function<Bool( const RMGRoadDoor& )>& isTarget )
+{
+	Bool joined = joinRoads( isSource, isTarget );
+	for( Int m = 1; m < ROAD_MARGIN_COUNT && !joined; m++ )
+	{
+		markRoadGround( m );
+		joined = joinRoads( isSource, isTarget );
+	}
+	if( m_roadMargin != 0 )
+		markRoadGround( 0 );
+	return joined;
+}
+
+/// A road up to both ends of one bridge, or, when either has no way to it, to neither.
+Bool RMGLayout::joinBridge( Int bridge )
+{
+	const std::vector<RMGPoint> nodes( m_roadNodes );
+	const std::vector<RMGRoadLink> links( m_roadLinks );
+	const std::vector<RMGRoadPort> ports( m_roadPorts );
+
+	const RMGPoint& a = m_riverBridges[bridge].first;
+	const RMGPoint& c = m_riverBridges[bridge].second;
+	const Real span = cellsBetween( a, c );
+	const Real alongX = ( c.m_cellX - a.m_cellX ) / span, alongY = ( c.m_cellY - a.m_cellY ) / span;
+	const Int nearEnd = roadNodeAt( a.m_cellX, a.m_cellY ), farEnd = roadNodeAt( c.m_cellX, c.m_cellY );
+	addRoadPort( nearEnd, -alongX, -alongY, TRUE );
+	addRoadPort( farEnd, alongX, alongY, TRUE );
+	const auto joinEnd = [&]( Int end ) -> Bool
+	{
+		return joinNarrowest( [&]( const RMGRoadDoor& door ) { return (Bool)( door.m_node == end ); },
+			[&]( const RMGRoadDoor& door ) { return (Bool)( door.m_node != nearEnd && door.m_node != farEnd ); } );
+	};
+	if( joinEnd( nearEnd ) && joinEnd( farEnd ) )
+	{
+		linkRoad( nearEnd, farEnd, RMG_ROAD_DECK );
+		return TRUE;
+	}
+	m_roadNodes = nodes;
+	m_roadLinks = links;
+	m_roadPorts = ports;
+	markRoadGround( 0 );
+	return FALSE;
+}
+
+/** Every bridge gets its roads before anything else is joined: left to the search between networks, a
+	bridge no road needs would stand on its own. One no road can come to after all is taken away again. */
+void RMGLayout::joinBridges( void )
+{
+	std::vector< std::pair<RMGPoint, RMGPoint> > kept;
+	for( UnsignedInt b = 0; b < m_riverBridges.size(); b++ )
+	{
+		if( joinBridge( (Int)b ) )
+		{
+			kept.push_back( m_riverBridges[b] );
+			continue;
+		}
+		const RMGPoint ends[2] = { m_riverBridges[b].first, m_riverBridges[b].second };
+		for( Int o = (Int)m_objects.size() - 1; o >= 0; o-- )
+			for( Int e = 0; e < 2; e++ )
+				if( ( m_objects[o].m_flags & ( FLAG_BRIDGE_POINT1 | FLAG_BRIDGE_POINT2 ) )
+					&& m_objects[o].m_worldX == ends[e].m_cellX * MAP_XY_FACTOR && m_objects[o].m_worldY == ends[e].m_cellY * MAP_XY_FACTOR )
+				{
+					m_objects.erase( m_objects.begin() + o );
+					break;
+				}
+	}
+	m_riverBridges.swap( kept );
+}
+
+/** The shortest road from each separate network to whichever other is nearest, until one is left or no
+	ground joins the rest. */
+void RMGLayout::joinNetworks( void )
+{
+	std::vector<char> stuck( m_roadNodes.size(), 0 );
+	for( ;; )
+	{
+		std::vector<Int> nets;
+		roadNets( nets );
+		stuck.resize( m_roadNodes.size(), 0 );
+		std::vector<Int> separate;
+		for( UnsignedInt l = 0; l < m_roadLinks.size(); l++ )
+		{
+			const Int net = nets[m_roadLinks[l].m_from];
+			if( std::find( separate.begin(), separate.end(), net ) == separate.end() )
+				separate.push_back( net );
+		}
+		UnsignedInt which = 0;
+		while( which < separate.size() && stuck[separate[which]] )
+			which++;
+		if( separate.size() < 2 || which == separate.size() )
+			return;
+		const Int own = separate[which];
+		if( !joinNarrowest( [&]( const RMGRoadDoor& door ) { return (Bool)( door.m_net == own ); },
+				[&]( const RMGRoadDoor& door ) { return (Bool)( door.m_net != own && roadDegree( door.m_node ) > 0 ); } ) )
+			stuck[own] = 1;
+	}
+}
+
+/** One network of shortest links is a tree, and two neighbours at the tips of it are a long drive apart.
+	Such a pair gets a second way round, from the one's square back in near the other's. */
+void RMGLayout::shortenDetours( const std::vector<Int>& plazas )
+{
+	const Int seats = (Int)plazas.size();
+	const Int pairs = seats > 2 ? seats : 1;
+	for( Int i = 0; i < pairs; i++ )
+	{
+		const Int next = ( i + 1 ) % seats;
+		std::vector<Real> distances;
+		roadDistances( plazas[i], distances );
+		const Real detour = distances[plazas[next]];
+		if( detour < RMG_ROAD_DETOUR * cellsBetween( m_starts[i], m_starts[next] ) )
+			continue;
+		const Real roundPlaza = 4.0f * RMG_PLAZA_HALF + 1.0f;
+		joinRoads( [&]( const RMGRoadDoor& door ) { return (Bool)( distances[door.m_node] >= 0.0f && distances[door.m_node] <= roundPlaza ); },
+			[&]( const RMGRoadDoor& door ) { return (Bool)( distances[door.m_node] > RMG_ROAD_DETOUR_FAR * detour ); }, FALSE );
+	}
+}
+
+/** The ground under every road, level from side to side and eased along it. A point a cell stands on
+	every link at the ground's height, and those heights are averaged with their neighbours' along the
+	roads, junctions included, so a hump goes and a hill's long climb stays; the roadway takes the nearest
+	point's height and RMG_ROAD_BANK cells either side ease back into the ground there was. The bases,
+	whatever stands, the walls, the cliffs and the shore keep their ground. */
+void RMGLayout::levelRoads( void )
+{
+	std::vector<char> keep;
+	markStandingGround( keep );
+	std::vector<RMGPoint> points( m_roadNodes );
+	std::vector< std::vector<Int> > beside( points.size() );
+	for( UnsignedInt l = 0; l < m_roadLinks.size(); l++ )
+	{
+		if( m_roadLinks[l].m_kind == RMG_ROAD_DECK )
+			continue;
+		const RMGPoint from = m_roadNodes[m_roadLinks[l].m_from], to = m_roadNodes[m_roadLinks[l].m_to];
+		const Int steps = max( (Int)cellsBetween( from, to ), 1 );
+		Int previous = m_roadLinks[l].m_from;
+		for( Int s = 1; s <= steps; s++ )
+		{
+			Int point = m_roadLinks[l].m_to;
+			if( s < steps )
+			{
+				RMGPoint between;
+				between.m_cellX = lerpReal( from.m_cellX, to.m_cellX, (Real)s / (Real)steps );
+				between.m_cellY = lerpReal( from.m_cellY, to.m_cellY, (Real)s / (Real)steps );
+				point = (Int)points.size();
+				points.push_back( between );
+				beside.push_back( std::vector<Int>() );
+			}
+			beside[previous].push_back( point );
+			beside[point].push_back( previous );
+			previous = point;
+		}
+	}
+
+	const Int count = (Int)points.size();
+	std::vector<Real> level( count );
+	std::vector<char> held( count );
+	for( Int p = 0; p < count; p++ )
+	{
+		const Int cell = roadCellAt( points[p].m_cellX, points[p].m_cellY );
+		level[p] = (Real)m_heights[cell];
+		held[p] = keep[cell] || beside[p].empty();
+	}
+	for( Int pass = 0; pass < RMG_ROAD_LEVEL_PASSES; pass++ )
+	{
+		const std::vector<Real> before( level );
+		for( Int p = 0; p < count; p++ )
+		{
+			if( held[p] )
+				continue;
+			Real total = 2.0f * before[p];
+			for( UnsignedInt b = 0; b < beside[p].size(); b++ )
+				total += before[beside[p][b]];
+			level[p] = total / (Real)( 2 + beside[p].size() );
+		}
+	}
+
+	const Real farthest = RMG_ROAD_HALF_WIDTH + RMG_ROAD_BANK;
+	std::vector<Real> distance( m_width * m_height, farthest ), target( m_width * m_height, 0.0f );
+	const Int reach = (Int)farthest + 1;
+	for( Int p = 0; p < count; p++ )
+	{
+		if( beside[p].empty() )
+			continue;
+		const Int cell = roadCellAt( points[p].m_cellX, points[p].m_cellY );
+		for( Int y = max( cell / m_width - reach, 1 ); y <= min( cell / m_width + reach, m_height - 2 ); y++ )
+			for( Int x = max( cell % m_width - reach, 1 ); x <= min( cell % m_width + reach, m_width - 2 ); x++ )
+			{
+				RMGPoint here;
+				here.m_cellX = (Real)( x - RMG_BORDER_CELLS );
+				here.m_cellY = (Real)( y - RMG_BORDER_CELLS );
+				const Real apart = cellsBetween( here, points[p] );
+				if( apart >= distance[cellIndex( x, y )] )
+					continue;
+				distance[cellIndex( x, y )] = apart;
+				target[cellIndex( x, y )] = level[p];
+			}
+	}
+	for( Int y = 1; y < m_height - 1; y++ )
+	{
+		for( Int x = 1; x < m_width - 1; x++ )
+		{
+			const Int cell = cellIndex( x, y );
+			if( distance[cell] >= farthest || keep[cell] || ( !m_wall.empty() && m_wall[cell] ) )
+				continue;
+			// a corner of the ground belongs to the four cells round it, and a cliff keeps all of its own
+			if( !passableAtCell( x, y ) || !passableAtCell( x - 1, y ) || !passableAtCell( x, y - 1 ) || !passableAtCell( x - 1, y - 1 ) )
+				continue;
+			Real shore;
+			insideLake( (Real)( x - RMG_BORDER_CELLS ), (Real)( y - RMG_BORDER_CELLS ), &shore );
+			const Real dry = ( shore - RMG_PAD_SHORE_KEEP ) / ( RMG_ROAD_BANK_CLEAR - RMG_PAD_SHORE_KEEP );
+			if( dry <= 0.0f )
+				continue;
+			const Real past = distance[cell] - RMG_ROAD_HALF_WIDTH;
+			const Real weight = ( past <= 0.0f ? 1.0f : 1.0f - fadeCurve( past / RMG_ROAD_BANK ) ) * ( dry < 1.0f ? dry : 1.0f );
+			m_heights[cell] = (UnsignedByte)( lerpReal( (Real)m_heights[cell], target[cell], weight ) + 0.5f );
+		}
+	}
+}
+
+/** A plain map's roads: one network with no loose end. Every start has its square (layPlazas), every town
+	its streets (placeTowns); a road is laid up to either end of every bridge, then the shortest from each
+	separate piece to the next until one is left, then a second way round where two neighbours' road is a
+	long detour, and last the roads out of the map. They used to be the passes the ground was carved with,
+	drawn where one happened to be: cut off at every base, bank and street, and none at all on a map whose
+	bases needed no pass. */
+void RMGLayout::buildRoadNetwork( void )
+{
+	std::vector<Int> plazas;
+	layPlazas( plazas );
+	buildPassability();
+	if( !m_riverLine.empty() )
+	{
+		priceUnevenGround();
+		markRoadGround( 1 );
+		closeUnreachedGround();
+		placeRiverBridges();
+		buildPassability();
+	}
+	priceUnevenGround();
+	markRoadGround( 0 );
+	joinBridges();
+	joinNetworks();
+	shortenDetours( plazas );
+	std::vector<RMGPoint> exits;
+	const Int wanted = min( RMG_EXITS_MOST, 2 + m_settings.m_numPlayers / 4 );
+	for( Int e = 0; e < wanted; e++ )
+		if( !layRoadOut( e, exits ) )
+			break;
+	levelRoads();
+}
+
+/** The network written out as road objects. A bend turns wide in the open and tight in a town and a
+	plaza, whose blocks have no room for a wide one. The trees and rocks on the roadway go. */
+void RMGLayout::drawRoadNetwork( void )
+{
+	std::vector<char> roadway( m_width * m_height, 0 );
+	std::vector<RMGObject> paved;
+	for( UnsignedInt l = 0; l < m_roadLinks.size(); l++ )
+	{
+		const RMGRoadLink& link = m_roadLinks[l];
+		if( link.m_kind == RMG_ROAD_DECK )
+			continue;
+		const RMGPoint& from = m_roadNodes[link.m_from];
+		const RMGPoint& to = m_roadNodes[link.m_to];
+		RMGObject point;
+		point.m_templateName = m_biome->m_road;
+		point.m_angle = 0.0f;
+		point.m_waypointID = 0;
+		point.m_worldX = from.m_cellX * MAP_XY_FACTOR;
+		point.m_worldY = from.m_cellY * MAP_XY_FACTOR;
+		point.m_flags = link.m_kind == RMG_ROAD_WAY ? RMG_FLAG_ROAD_POINT1 : RMG_FLAG_ROAD_POINT1 | RMG_FLAG_ROAD_CORNER_TIGHT;
+		paved.push_back( point );
+		point.m_worldX = to.m_cellX * MAP_XY_FACTOR;
+		point.m_worldY = to.m_cellY * MAP_XY_FACTOR;
+		point.m_flags = RMG_FLAG_ROAD_POINT2;
+		paved.push_back( point );
+		// placeTowns recorded the streets
+		if( link.m_kind != RMG_ROAD_STREET )
+			recordRoad( from.m_cellX, from.m_cellY, to.m_cellX, to.m_cellY );
+
+		const Int steps = (Int)cellsBetween( from, to ) + 1;
+		const Int reach = (Int)RMG_ROAD_SCENERY_CLEAR;
+		for( Int s = 0; s <= steps; s++ )
+		{
+			const Int cell = roadCellAt( lerpReal( from.m_cellX, to.m_cellX, (Real)s / (Real)steps ), lerpReal( from.m_cellY, to.m_cellY, (Real)s / (Real)steps ) );
+			for( Int dy = -reach; dy <= reach; dy++ )
+				for( Int dx = -reach; dx <= reach; dx++ )
+				{
+					const Int x = cell % m_width + dx, y = cell / m_width + dy;
+					if( dx * dx + dy * dy <= reach * reach && x >= 0 && y >= 0 && x < m_width && y < m_height )
+						roadway[cellIndex( x, y )] = 1;
+				}
+		}
+	}
+
 	UnsignedInt kept = 0;
 	for( UnsignedInt o = 0; o < m_objects.size(); o++ )
 	{
@@ -9730,6 +10775,7 @@ void RMGLayout::drawCarvedWays( void )
 		kept++;
 	}
 	m_objects.resize( kept );
+	m_objects.insert( m_objects.end(), paved.begin(), paved.end() );
 }
 
 /// Whether a point is far enough from every lake to build or pave on.
@@ -9739,45 +10785,6 @@ Bool RMGLayout::dryAt( Real cellX, Real cellY, Real margin ) const
 	insideLake( cellX, cellY, &distanceToShore );
 
 	return distanceToShore >= margin;
-}
-
-/** One block of street, between two crossings. A road object pair does not care whether the ground
-	under it is a lake bed - it paves it, and what the player sees is tarmac going into the water. So
-	a block that reaches the water keeps only the dry run from each crossing it starts at, and the run
-	stops at the bank. Whatever dry ground lies between two wet stretches is left bare: it touches no
-	crossing, and a few cells of street on their own are what the old clip left lying about. */
-void RMGLayout::addRoadIfDry( Real fromX, Real fromY, Real toX, Real toY )
-{
-	Real spanX = toX - fromX;
-	Real spanY = toY - fromY;
-	Real length = sqrtf( spanX * spanX + spanY * spanY );
-	Int steps = (Int)(length / RMG_ROAD_STEP) + 1;
-	Int firstWet = -1, lastWet = -1;
-
-	for( Int step = 0; step <= steps; step++ )
-	{
-		Real along = (Real)step / (Real)steps;
-		if( dryAt( fromX + spanX * along, fromY + spanY * along, RMG_TOWN_DRY_MARGIN ) )
-			continue;
-		if( firstWet < 0 )
-			firstWet = step;
-		lastWet = step;
-	}
-
-	if( firstWet < 0 )
-	{
-		addRoad( fromX, fromY, toX, toY );
-		return;
-	}
-
-	// the crossing ends keep their exact numbers, which is what joins them to the other streets
-	Real dryFrom = (Real)(firstWet - 1) / (Real)steps;
-	if( firstWet > 0 && dryFrom * length >= RMG_ROAD_MIN_RUN )
-		addRoad( fromX, fromY, fromX + spanX * dryFrom, fromY + spanY * dryFrom );
-
-	Real dryTo = (Real)(lastWet + 1) / (Real)steps;
-	if( lastWet < steps && ( 1.0f - dryTo ) * length >= RMG_ROAD_MIN_RUN )
-		addRoad( fromX + spanX * dryTo, fromY + spanY * dryTo, toX, toY );
 }
 
 /** The flattest buildable spot in a ring around a point, whatever else is on the map. This is how
@@ -9816,20 +10823,7 @@ Bool RMGLayout::findSiteNear( Real centreX, Real centreY, Real minRadius, Real m
 			if( !passableAtCell( mapX, mapY ) )
 				continue;
 
-			/* Off the water by something like what is being placed, capped: a town wants its middle
-				well clear of a lake, but demanding the whole grid's radius of dry ground would mean
-				no town on any map with water on it. What overhangs the bank is clipped where it is
-				laid instead. */
-			Real dryMargin = 4.0f + clearance * 0.5f;
-			if( dryMargin > 26.0f )
-				dryMargin = 26.0f;
-
-			Real distanceToShore;
-			insideLake( x, y, &distanceToShore );
-			if( distanceToShore < dryMargin )
-				continue;
-
-			if( !siteIsClear( x, y, clearance ) || !offMarsh( x, y, clearance ) )
+			if( !standsDry( x, y, clearance ) || !siteIsClear( x, y, clearance ) || !offMarsh( x, y, clearance ) )
 				continue;
 
 			Real roughness = roughnessAt( mapX, mapY, 5 );
@@ -9888,16 +10882,7 @@ Bool RMGLayout::findSiteOnRing( Real centreX, Real centreY, Real targetRadius, R
 			if( !passableAtCell( mapX, mapY ) )
 				continue;
 
-			Real dryMargin = 4.0f + clearance * 0.5f;
-			if( dryMargin > 26.0f )
-				dryMargin = 26.0f;
-
-			Real distanceToShore;
-			insideLake( x, y, &distanceToShore );
-			if( distanceToShore < dryMargin )
-				continue;
-
-			if( !siteIsClear( x, y, clearance ) || !offMarsh( x, y, clearance ) )
+			if( !standsDry( x, y, clearance ) || !siteIsClear( x, y, clearance ) || !offMarsh( x, y, clearance ) )
 				continue;
 
 			Real roughness = roughnessAt( mapX, mapY, 5 );
@@ -9927,16 +10912,20 @@ Bool RMGLayout::spotIsBuildable( Real x, Real y, Real clearance ) const
 	if( !passableAtCell( mapX, mapY ) )
 		return FALSE;
 
-	Real dryMargin = 4.0f + clearance * 0.5f;
-	if( dryMargin > 26.0f )
-		dryMargin = 26.0f;
+	return standsDry( x, y, clearance ) && siteIsClear( x, y, clearance ) && offMarsh( x, y, clearance );
+}
 
-	Real distanceToShore;
-	insideLake( x, y, &distanceToShore );
-	if( distanceToShore < dryMargin )
+/** Whether something placed here stands clear of the water, turned any way round: a supply dock's corner
+	is 7 cells from its middle, and at 7.5 cells off a lake one stood with its edge in it. The margin grows
+	with what is placed and is capped: a town wants its middle well clear of a lake, but demanding the
+	whole grid's radius of dry ground would mean no town on any map with water on it. A ford is dry and
+	still the river: a dock on one stood in the riverbed with the water either side of it, and in the way. */
+Bool RMGLayout::standsDry( Real cellX, Real cellY, Real clearance ) const
+{
+	const Real margin = min( RMG_SITE_SHORE + clearance * 0.5f, RMG_SITE_SHORE_MOST );
+	if( !m_riverDist.empty() && m_riverDist[roadCellAt( cellX, cellY )] < riverMeanHalf() + margin )
 		return FALSE;
-
-	return siteIsClear( x, y, clearance ) && offMarsh( x, y, clearance );
+	return dryAt( cellX, cellY, margin );
 }
 
 /// Whether a site's middle and the four points of its clearance round it all stand off the marsh.
@@ -10130,15 +11119,8 @@ Bool RMGLayout::findContestedSite( Int startA, Int startB, Real minWalk, Real cl
 			Real cellX = (Real)(x - RMG_BORDER_CELLS);
 			Real cellY = (Real)(y - RMG_BORDER_CELLS);
 
-			Real dryMargin = 4.0f + clearance * 0.5f;
-			if( dryMargin > 26.0f )
-				dryMargin = 26.0f;
-			Real distanceToShore;
-			insideLake( cellX, cellY, &distanceToShore );
-			if( distanceToShore < dryMargin )
-				continue;
-
-			if( !siteIsClear( cellX, cellY, clearance ) || !offMarsh( cellX, cellY, clearance ) )
+			if( !standsDry( cellX, cellY, clearance ) || !siteIsClear( cellX, cellY, clearance )
+				|| !offMarsh( cellX, cellY, clearance ) )
 				continue;
 
 			Int balance = distA[index] - distB[index];
@@ -10216,9 +11198,6 @@ Bool RMGLayout::findSiteByWalk( const std::vector< std::vector<Int> >& walk,
 	Real playable = (Real)m_settings.m_playableCells;
 	Real ring = (Real)target / RMG_MONEY_WALK_STRETCH;
 	Real edge = 4.0f + clearance;
-	Real dryMargin = 4.0f + clearance * 0.5f;
-	if( dryMargin > 26.0f )
-		dryMargin = 26.0f;
 
 	Real bestScore = 1.0e9f;
 	Bool found = FALSE;
@@ -10267,12 +11246,8 @@ Bool RMGLayout::findSiteByWalk( const std::vector< std::vector<Int> >& walk,
 			if( score >= bestScore )
 				continue;
 
-			Real distanceToShore;
-			insideLake( cellX, cellY, &distanceToShore );
-			if( distanceToShore < dryMargin )
-				continue;
-
-			if( !siteIsClear( cellX, cellY, clearance ) || !offMarsh( cellX, cellY, clearance ) )
+			if( !standsDry( cellX, cellY, clearance ) || !siteIsClear( cellX, cellY, clearance )
+				|| !offMarsh( cellX, cellY, clearance ) )
 				continue;
 
 			score += roughnessAt( x, y, 5 ) * 0.35f;
@@ -10754,18 +11729,51 @@ void RMGLayout::placeTowns( void )
 										 &crossingX[across][down], &crossingY[across][down] );
 		}
 
+		/* A block whose ground no street can take, wet or over a cliff, is left out whole, and what then leads
+			nowhere goes with it (pruneDeadStreets). The outer crossings are where the road network comes in. */
+		const UnsignedInt firstStreet = m_roadLinks.size();
+		auto layStreet = [&]( Int fromAcross, Int fromDown, Int toAcross, Int toDown )
+		{
+			const Real fromX = crossingX[fromAcross][fromDown], fromY = crossingY[fromAcross][fromDown];
+			const Real toX = crossingX[toAcross][toDown], toY = crossingY[toAcross][toDown];
+			if( streetFits( fromX, fromY, toX, toY ) )
+				linkRoad( roadNodeAt( fromX, fromY ), roadNodeAt( toX, toY ), RMG_ROAD_STREET );
+		};
+		for( across = 0; across < plan.m_streetsAcross; across++ )
+			for( down = 0; down + 1 < plan.m_streetsDown; down++ )
+				layStreet( across, down, across, down + 1 );
+		for( down = 0; down < plan.m_streetsDown; down++ )
+			for( across = 0; across + 1 < plan.m_streetsAcross; across++ )
+				layStreet( across, down, across + 1, down );
+
+		RMGTownPlate plate;
+		plate.m_centreX = site.m_cellX;
+		plate.m_centreY = site.m_cellY;
+		plate.m_cosine = Cos( plan.m_rotation );
+		plate.m_sine = Sin( plan.m_rotation );
+		plate.m_acrossFrom = plan.m_acrossAt[0];
+		plate.m_acrossTo = plan.m_acrossAt[plan.m_streetsAcross - 1];
+		plate.m_downFrom = plan.m_downAt[0];
+		plate.m_downTo = plan.m_downAt[plan.m_streetsDown - 1];
+		m_townPlates.push_back( plate );
 		for( across = 0; across < plan.m_streetsAcross; across++ )
 		{
-			for( down = 0; down + 1 < plan.m_streetsDown; down++ )
-				addRoadIfDry( crossingX[across][down], crossingY[across][down],
-											crossingX[across][down + 1], crossingY[across][down + 1] );
+			const Int lastDown = plan.m_streetsDown - 1;
+			addRoadPort( roadNodeAt( crossingX[across][0], crossingY[across][0] ), plate.m_sine, -plate.m_cosine, FALSE );
+			addRoadPort( roadNodeAt( crossingX[across][lastDown], crossingY[across][lastDown] ), -plate.m_sine, plate.m_cosine, FALSE );
 		}
-
 		for( down = 0; down < plan.m_streetsDown; down++ )
 		{
-			for( across = 0; across + 1 < plan.m_streetsAcross; across++ )
-				addRoadIfDry( crossingX[across][down], crossingY[across][down],
-											crossingX[across + 1][down], crossingY[across + 1][down] );
+			const Int lastAcross = plan.m_streetsAcross - 1;
+			addRoadPort( roadNodeAt( crossingX[0][down], crossingY[0][down] ), -plate.m_cosine, -plate.m_sine, FALSE );
+			addRoadPort( roadNodeAt( crossingX[lastAcross][down], crossingY[lastAcross][down] ), plate.m_cosine, plate.m_sine, FALSE );
+		}
+		pruneDeadStreets();
+		for( UnsignedInt l = firstStreet; l < m_roadLinks.size(); l++ )
+		{
+			const RMGPoint& from = m_roadNodes[m_roadLinks[l].m_from];
+			const RMGPoint& to = m_roadNodes[m_roadLinks[l].m_to];
+			recordRoad( from.m_cellX, from.m_cellY, to.m_cellX, to.m_cellY );
 		}
 
 		/* Buildings stand back from a street on both sides, facing it, down its whole length. The
@@ -11810,13 +12818,6 @@ void RMGLayout::placeDressing( const UnsignedByte perm[512] )
 	m_sites.erase( m_sites.begin() + massifSite, m_sites.begin() + massifSite + m_ridgeSites );
 	placeShoreWaves();
 	placeScenery( perm );
-}
-
-/// What a player has to reach: their money and the neutral money between them.
-static Bool rmgIsMoney( const AsciiString& templateName )
-{
-	return templateName.compare( "SupplyDock" ) == 0 || templateName.compare( "TechOilDerrick" ) == 0
-		|| templateName.compare( "SupplyPileSmall" ) == 0;
 }
 
 /** The finished ground walked once more: every start on dry ground of its own and reached from the
@@ -15797,6 +16798,9 @@ void RMGLayout::placeRiverBridges( void )
 				return FALSE;
 			if( distanceToNearestStart( pad.m_cellX, pad.m_cellY ) < RMG_BLEND_RADIUS + RMG_BRIDGE_PAD )
 				return FALSE;
+			// a bridge no road comes to is a bridge to nowhere
+			if( !roadCanLeave( site.m_ends[e], e == 0 ? -nx : nx, e == 0 ? -ny : ny, TRUE ) )
+				return FALSE;
 			const Int end = cellAt( site.m_ends[e].m_cellX, site.m_ends[e].m_cellY );
 			if( end < 0 || ( !m_wet.empty() && m_wet[end] >= 128 ) )
 				return FALSE;
@@ -15984,6 +16988,12 @@ void RMGLayout::build( const RandomMapSettings& settings, Bool skeleton )
 	m_playable = FALSE;
 	m_roads.clear();
 	m_roadCarved.clear();
+	m_roadNodes.clear();
+	m_roadLinks.clear();
+	m_roadPorts.clear();
+	m_townPlates.clear();
+	m_roadGround.clear();
+	m_roadMargin = 0;
 	m_carveKeep = NULL;
 	m_kothRampCells.clear();
 	m_riverLine.clear();
@@ -16175,12 +17185,14 @@ void RMGLayout::build( const RandomMapSettings& settings, Bool skeleton )
 			holdMoneyWalks();
 			clearLockedGround();
 		}
-		drawCarvedWays();
 	}
 	m_lockCarves = FALSE;
 	if( !m_style && !m_skeleton )
+	{
 		liftLandOutOfWater( 1.0e9f );
-	placeRiverBridges();
+		buildRoadNetwork();
+		drawRoadNetwork();
+	}
 	// a seat, a start or any money still cut off: built anyway, flagged and logged
 	m_playable = everyoneReaches();
 	if( !m_style && !m_skeleton )

@@ -136,6 +136,32 @@ static const char *const ORBITAL_SHOCKWAVE			= "ReforgedParticleCannonShockwave"
 static const Real ORBITAL_LEAST_SCALE						= 0.6f;
 static const Real ORBITAL_ARRIVAL_KICK					= 1.2f;
 static const Real ORBITAL_ARRIVAL_KICK_MS				= 400.0f;
+// Once it has landed, an orbital beam pours bolts of lightning along its sides for as long as it
+// burns: down out of the sky into the hit, or up out of the uplink. Anything inside the beam is lost
+// in its white middle and its halo (wide soft knots read as the glow breathing, 2026-12-21), so these
+// are thin, hot and stand off the middle, each at its own angle round the beam, picked again every
+// pass; straight streaks were too tidy for the owner, so each bolt is a zigzag that jumps to a new
+// one every FLOW_JAG_MS. They run over the stretch nearest the ground, where a camera sees it, fading
+// in where they enter it and into the impact flare or the sky where they leave, and thin out with
+// the beam. On the picture's clock, so they pour on across the uplink's rebuild and a -video
+// recording gets the same bolts every run.
+static const Int FLOW_COUNT											= 12;
+static const Real FLOW_WINDOW										= 480.0f;		// world units of beam they run over
+static const Real FLOW_SPEED										= 900.0f;		// world units a second, give or take FLOW_SPEED_SPREAD
+static const Real FLOW_SPEED_SPREAD							= 0.3f;
+static const Real FLOW_LENGTH										= 110.0f;		// a bolt's middle, between its round caps
+static const Int FLOW_KINKS											= 6;				// straight runs in a bolt's middle
+static const Int FLOW_POINTS										= 3 * FLOW_KINKS + 1;	// each cap as many points as the middle: glowTexel's thirds
+static const Real FLOW_JAG											= 0.6f;			// how far a kink stands off the bolt's line, over the beam's widest layer
+static const UnsignedInt FLOW_JAG_MS						= 45;
+static const Real FLOW_WIDTH_SCALE							= 0.15f;		// over the beam's widest layer
+static const Real FLOW_MIN_WIDTH								= 3.0f;
+static const Real FLOW_NEAREST									= 0.55f;		// off the middle, over the beam's widest layer
+static const Real FLOW_FURTHEST									= 1.0f;
+static const Real FLOW_WHITEN										= 0.6f;
+static const Real FLOW_ENTER_SHARE							= 0.35f;		// of the stretch, fading in at the sky's end
+static const Real FLOW_LEAVE_SHARE							= 0.1f;			// and out into the hit
+static const Real FLOW_RAMP_MS									= 250.0f;		// after the head lands
 
 // The beams drawn lately, by who fired at whom, so a beam fired again before the last one is gone
 // carries on rather than travelling out once more.
@@ -492,6 +518,8 @@ W3DLaserDraw::W3DLaserDraw( Thing *thing, const ModuleData* moduleData ) :
 	m_textureAspectRatio(1.0f),
 	m_selfDirty(TRUE)
 {
+	for( Int f = 0; f < FLOW_COUNT; f++ )
+		m_flow3D[ f ] = NULL;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -636,6 +664,11 @@ W3DLaserDraw::~W3DLaserDraw( void )
 		{
 			W3DDisplay::m_3DScene->Remove_Render_Object( m_flare3D[ f ] );
 			REF_PTR_RELEASE( m_flare3D[ f ] );
+		}
+		for( Int f = 0; f < FLOW_COUNT && m_flow3D[ f ]; f++ )
+		{
+			W3DDisplay::m_3DScene->Remove_Render_Object( m_flow3D[ f ] );
+			REF_PTR_RELEASE( m_flow3D[ f ] );
 		}
 		for( size_t b = 0; b < s_glowingBeams.size(); b++ )
 		{
@@ -986,6 +1019,8 @@ void W3DLaserDraw::drawGlow( Real widthScale, Real sinceArrivalMs )
 			m_glow3D[ g ]->Set_Color( Vector3( 0.0f, 0.0f, 0.0f ) );
 		for( Int f = 0; f < FLARE_COUNT; f++ )
 			m_flare3D[ f ]->Set_Color( Vector3( 0.0f, 0.0f, 0.0f ) );
+		for( Int f = 0; f < FLOW_COUNT && m_flow3D[ f ]; f++ )
+			m_flow3D[ f ]->Set_Color( Vector3( 0.0f, 0.0f, 0.0f ) );
 		m_light = 0.0f;
 		return;
 	}
@@ -1065,6 +1100,114 @@ void W3DLaserDraw::drawGlow( Real widthScale, Real sinceArrivalMs )
 		line->Set_Width( width );
 		line->Set_Points( GLOW_LINE_POINTS, flarePoints );
 		line->Set_Color( ( hue * ( 1.0f - whiten ) + white * whiten ) * MIN( light * shimmer, 1.0f ) );
+	}
+
+	if( m_orbital )
+		drawFlow( widest, MIN( widthScale, 1.0f ), hue, light, sinceArrivalMs );
+}
+
+// one in 0..1 for a seed, the same on every run
+static Real flowHash( UnsignedInt seed )
+{
+	UnsignedInt h = seed * 2654435761u;
+	h ^= h >> 15;
+	h *= 2246822519u;
+	h ^= h >> 13;
+	return ( h & 0xFFFF ) / 65535.0f;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The bolts an orbital beam pours along its sides once it has landed (FLOW_COUNT above), each on
+	* its own clock over the stretch nearest the ground, from start to end; widest is the beam's widest
+	* layer before widthScale, which takes the bolts in, thins them and dims them as the beam goes. */
+//-------------------------------------------------------------------------------------------------
+void W3DLaserDraw::drawFlow( Real widest, Real widthScale, const Vector3 &hue, Real light, Real sinceArrivalMs )
+{
+	if( m_flow3D[ 0 ] == NULL )
+	{
+		TextureClass *glowTexture = peekGlowTexture();
+		for( Int f = 0; f < FLOW_COUNT; f++ )
+		{
+			SegmentedLineClass *line = NEW SegmentedLineClass;
+			line->Set_Shader( glowingAdditiveShader() );
+			line->Set_Texture( glowTexture );
+			line->Set_Texture_Mapping_Mode( SegLineRendererClass::TILED_TEXTURE_MAP );
+			line->Set_Texture_Tile_Factor( 1.0f / ( FLOW_POINTS - 1 ) );
+			W3DDisplay::m_3DScene->Add_Render_Object( line );
+			m_flow3D[ f ] = line;
+		}
+	}
+
+	Vector3 direction = m_beamEnd - m_beamStart;
+	const Real length = direction.Length();
+	const Real ramp = MIN( MAX( sinceArrivalMs / FLOW_RAMP_MS, 0.0f ), 1.0f ) * widthScale;
+	if( length <= 0.0f || ramp <= 0.0f )
+	{
+		for( Int f = 0; f < FLOW_COUNT; f++ )
+			m_flow3D[ f ]->Set_Color( Vector3( 0.0f, 0.0f, 0.0f ) );
+		return;
+	}
+	direction /= length;
+
+	// coming down, the stretch is the beam's last and the bolts fade in at its sky end; going up, it
+	// is the first and they come out of the uplink bright and fade into the sky
+	const Bool down = m_beamEnd.Z < m_beamStart.Z;
+	const Real stretch = MIN( FLOW_WINDOW, length );
+	const Real stretchStart = down ? length - stretch : 0.0f;
+	const Real enterShare = down ? FLOW_ENTER_SHARE : FLOW_LEAVE_SHARE;
+	const Real leaveShare = down ? FLOW_LEAVE_SHARE : FLOW_ENTER_SHARE;
+	// two directions square to the beam, to stand each bolt off its middle and bend its kinks
+	Vector3 across;
+	Vector3::Cross_Product( direction, fabsf( direction.Z ) < 0.9f ? Vector3( 0.0f, 0.0f, 1.0f ) : Vector3( 1.0f, 0.0f, 0.0f ), &across );
+	across.Normalize();
+	Vector3 around;
+	Vector3::Cross_Product( direction, across, &around );
+	const UnsignedInt now = WW3D::Get_Sync_Time();
+	const UnsignedInt jagStep = now / FLOW_JAG_MS;
+	const UnsignedInt seed = (UnsignedInt)getDrawable()->getID() * 131;
+	const Real width = MAX( widest * FLOW_WIDTH_SCALE, FLOW_MIN_WIDTH ) * widthScale;
+	const Real jag = widest * FLOW_JAG * widthScale;
+	const Vector3 white( 1.0f, 1.0f, 1.0f );
+	const Vector3 color = hue * ( 1.0f - FLOW_WHITEN ) + white * FLOW_WHITEN;
+	const Vector3 kinkStep = direction * ( FLOW_LENGTH / FLOW_KINKS );
+	const Vector3 capStep = direction * ( width * 0.5f / FLOW_KINKS );
+	for( Int f = 0; f < FLOW_COUNT; f++ )
+	{
+		// its own speed and its own start on the clock, both for good; its own angle and distance
+		// off the middle for each pass down the stretch
+		const Real speed = FLOW_SPEED * ( 1.0f + FLOW_SPEED_SPREAD * ( flowHash( seed + f ) * 2.0f - 1.0f ) );
+		const UnsignedInt periodMs = (UnsignedInt)( stretch / speed * 1000.0f ) + 1;
+		const UnsignedInt clock = now + (UnsignedInt)( flowHash( seed + 37 + f ) * periodMs );
+		const UnsignedInt pass = clock / periodMs;
+		const Real progress = (Real)( clock % periodMs ) / periodMs;
+		const Real angle = flowHash( seed * 7 + pass * 61 + f ) * 2.0f * PI;
+		const Real distance = widest * widthScale * ( FLOW_NEAREST + ( FLOW_FURTHEST - FLOW_NEAREST ) * flowHash( seed * 11 + pass * 89 + f ) );
+		const Real envelope = MIN( progress / enterShare, 1.0f ) * MIN( ( 1.0f - progress ) / leaveShare, 1.0f );
+		const Vector3 at = m_beamStart + direction * ( stretchStart + progress * stretch )
+			+ ( across * cosf( angle ) + around * sinf( angle ) ) * distance;
+
+		// a straight cap behind, the zigzag, a straight cap past; the middle's two ends stay on the
+		// bolt's line, every kink between them stands off it its own way
+		Vector3 flowPoints[ FLOW_POINTS ];
+		const Vector3 first = at - direction * ( FLOW_LENGTH * 0.5f );
+		for( Int k = 0; k <= FLOW_KINKS; k++ )
+		{
+			flowPoints[ k ] = first - capStep * (Real)( FLOW_KINKS - k );
+			Vector3 kink = first + kinkStep * (Real)k;
+			if( k > 0 && k < FLOW_KINKS )
+			{
+				const UnsignedInt kinkSeed = seed * 13 + jagStep * 97 + f * 17 + k;
+				const Real turn = flowHash( kinkSeed ) * 2.0f * PI;
+				const Real reach = jag * ( 0.4f + 0.6f * flowHash( kinkSeed + 5 ) );
+				kink += ( across * cosf( turn ) + around * sinf( turn ) ) * reach;
+			}
+			flowPoints[ FLOW_KINKS + k ] = kink;
+			flowPoints[ 2 * FLOW_KINKS + k ] = first + kinkStep * (Real)FLOW_KINKS + capStep * (Real)k;
+		}
+		SegmentedLineClass *line = m_flow3D[ f ];
+		line->Set_Width( width );
+		line->Set_Points( FLOW_POINTS, flowPoints );
+		line->Set_Color( color * MIN( light * ramp * envelope, 1.0f ) );
 	}
 }
 

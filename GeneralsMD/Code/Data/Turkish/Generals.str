@@ -23581,6 +23581,18 @@ GUI:LobbyOtherBuild
 "Başka sürüm"
 END
 
+GUI:LobbyRoomNeedsMods
+"Bu oda %s istiyor. Launcher'dan kurup oyunu onlarla başlat."
+END
+
+GUI:LobbyRoomNoMods
+"Bu oda modsuz oynanıyor. Katılmak için oyunu modsuz başlat."
+END
+
+GUI:OnlineWithoutMods
+"Modsuz oynanır"
+END
+
 GUI:LobbyPassword
 "Şifre"
 END

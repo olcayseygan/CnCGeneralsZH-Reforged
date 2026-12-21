@@ -34,6 +34,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 #include "Lib/Clock.h"
 
+#include "Common/CommandLine.h"
 #include "Common/GameEngine.h"
 #include "Common/GameState.h"
 #include "Common/MiniLog.h"
@@ -1834,6 +1835,7 @@ void WOLLobbyMenuUpdate( WindowLayout * layout, void *userData)
 							room.setAllowObservers(resp.stagingRoom.allowObservers);
               room.setUseStats(resp.stagingRoom.useStats);
 							room.setPingString(resp.stagingServerPingString.c_str());
+							room.setMods(resp.stagingRoomMods.c_str(), resp.stagingRoomModNames.c_str());
 							room.setLadderIP(resp.stagingServerLadderIP.c_str());
 							room.setLadderPort(resp.stagingRoom.ladderPort);
 							room.setReportedNumPlayers(resp.stagingRoom.numPlayers);
@@ -2234,6 +2236,14 @@ WindowMsgHandledType WOLLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 								GameSpyStagingRoom *roomToJoin = srmIt->second;
 								if (roomToJoin && roomToJoin->isGameInProgress())
 									break;	// a double click reaches here past the disabled button
+								// another set of mods says which, where the CRCs below could only say "other build"
+								const UnicodeString modsRefusal = LobbyRoomModsRefusal( roomToJoin );
+								if (!modsRefusal.isEmpty())
+								{
+									DEBUG_LOG(("ONLINE JOIN refused, mods: room '%s', ours '%s'\n", roomToJoin->getModSet().str(), CommandLine_modSet().str()));
+									GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"), modsRefusal);
+									break;
+								}
 								if (!roomToJoin || roomToJoin->getExeCRC() != TheGlobalData->m_exeCRC || roomToJoin->getIniCRC() != TheGlobalData->m_iniCRC)
 								{
 									// bad crc.  don't go.

@@ -3201,12 +3201,45 @@ static AsciiString modJsonString( const std::string &json, const char *key )
 	return value;
 }
 
+enum { MOD_KEY_MOST = 32 };	///< the longest id or version in the mod set string (docs/plans/MOD-DISTRIBUTION.md)
+
+/** A mod.json id as the mod set string takes it: lowercase letters, digits and '-', starting with a letter
+	* or digit, at most MOD_KEY_MOST.  Anything else becomes '-', so a folder name serves as an id. */
+static std::string modSetId( const std::string &raw )
+{
+	std::string id;
+	for (size_t i = 0; i < raw.size() && id.size() < MOD_KEY_MOST; ++i)
+	{
+		const char letter = (char)tolower( (unsigned char)raw[i] );
+		const Bool kept = (letter >= 'a' && letter <= 'z') || (letter >= '0' && letter <= '9');
+		id += kept ? letter : '-';
+	}
+	if (id.empty() || id[0] == '-')
+		id.insert( 0, "m" );
+	return id.substr( 0, MOD_KEY_MOST );
+}
+
+/** A version as the mod set string takes it: no comma, '@' or whitespace, at most MOD_KEY_MOST, "0" when none. */
+static std::string modSetVersion( const std::string &raw )
+{
+	std::string version;
+	for (size_t i = 0; i < raw.size() && version.size() < MOD_KEY_MOST; ++i)
+	{
+		const char letter = raw[i];
+		const Bool kept = letter != ',' && letter != '@' && !isspace( (unsigned char)letter ) && (unsigned char)letter >= 0x20;
+		version += kept ? letter : '-';
+	}
+	return version.empty() ? std::string( "0" ) : version;
+}
+
 /** What the mod is called on the version line, in the replay and in a refused join: "<name> <version>"
 	* from the folder's mod.json, else the folder's or the archive's own name.  *bareName is the same
-	* without the version, which is what -modfactions puts in front of a faction. */
-static AsciiString modIdentity( const AsciiString &modPath, Bool isDir, AsciiString *bareName )
+	* without the version, which is what -modfactions puts in front of a faction.  *setKey is the mod's
+	* "id@version" in the mod set string online play compares: mod.json's id, else the folder's name made one. */
+static AsciiString modIdentity( const AsciiString &modPath, Bool isDir, AsciiString *bareName, AsciiString *setKey )
 {
 	AsciiString name;
+	std::string id, version;
 	if (isDir)
 	{
 		AsciiString jsonPath = modPath;
@@ -3221,29 +3254,45 @@ static AsciiString modIdentity( const AsciiString &modPath, Bool isDir, AsciiStr
 
 			name = modJsonString( json, "name" );
 			*bareName = name;
-			AsciiString version = modJsonString( json, "version" );
-			if (name.isNotEmpty() && version.isNotEmpty())
+			id = modJsonString( json, "id" ).str();
+			version = modJsonString( json, "version" ).str();
+			if (name.isNotEmpty() && !version.empty())
 			{
 				name.concat( ' ' );
-				name.concat( version );
+				name.concat( version.c_str() );
 			}
 		}
 	}
+	// the last path component, without the trailing separator a folder was given and without ".big"
+	std::string path( modPath.str() );
+	while (!path.empty() && (path.back() == '\\' || path.back() == '/'))
+		path.pop_back();
+	size_t slash = path.find_last_of( "\\/" );
+	if (slash != std::string::npos)
+		path.erase( 0, slash + 1 );
+	if (!isDir && path.size() > 4 && strcasecmp( path.c_str() + path.size() - 4, ".big" ) == 0)
+		path.erase( path.size() - 4 );
 	if (name.isEmpty())
 	{
-		// the last path component, without the trailing separator a folder was given and without ".big"
-		std::string path( modPath.str() );
-		while (!path.empty() && (path.back() == '\\' || path.back() == '/'))
-			path.pop_back();
-		size_t slash = path.find_last_of( "\\/" );
-		if (slash != std::string::npos)
-			path.erase( 0, slash + 1 );
-		if (!isDir && path.size() > 4 && strcasecmp( path.c_str() + path.size() - 4, ".big" ) == 0)
-			path.erase( path.size() - 4 );
 		name = path.c_str();
 		*bareName = name;
 	}
+	*setKey = CommandLine_modSetKey( id.empty() ? path.c_str() : id.c_str(), version.c_str() );
 	return name;
+}
+
+AsciiString CommandLine_modSetKey( const char *id, const char *version )
+{
+	AsciiString key;
+	key.format( "%s@%s", modSetId( id ).c_str(), modSetVersion( version ).c_str() );
+	return key;
+}
+
+static AsciiString s_modSet;
+
+const AsciiString &CommandLine_modSet()
+{
+	return s_modSet;
 }
 
 static Int addMod(char *args[], Int num, Bool isPatch)
@@ -3299,9 +3348,12 @@ static Int addMod(char *args[], Int num, Bool isPatch)
 		TheWritableGlobalData->m_mods.push_back( modPath );
 		TheWritableGlobalData->m_modIsPatch.push_back( isPatch );
 
-		AsciiString bareName;
-		AsciiString name = modIdentity( modPath, (statBuf.st_mode & S_IFDIR) != 0, &bareName );
+		AsciiString bareName, setKey;
+		AsciiString name = modIdentity( modPath, (statBuf.st_mode & S_IFDIR) != 0, &bareName, &setKey );
 		TheWritableGlobalData->m_modNames.push_back( bareName );
+		if (s_modSet.isNotEmpty())
+			s_modSet.concat( ',' );
+		s_modSet.concat( setKey );
 		// a patch reads "ShockWave 1.201 + Tweak 1.0" in the version line, a replay and a refused join
 		if (TheGlobalData->m_modName.isNotEmpty())
 			TheWritableGlobalData->m_modName.concat( isPatch ? " + " : ", " );
@@ -3648,7 +3700,7 @@ void parseCommandLine(int argc, char *argv[])
 	// GameData.ini and the language check have already asked about files the mod may now supply
 	if (TheGlobalData->m_modName.isNotEmpty())
 	{
-		DEBUG_LOG(("MODS %d loaded, last wins: %s\n", (Int)TheGlobalData->m_mods.size(), TheGlobalData->m_modName.str()));
+		DEBUG_LOG(("MODS %d loaded, last wins: %s (set %s)\n", (Int)TheGlobalData->m_mods.size(), TheGlobalData->m_modName.str(), s_modSet.str()));
 		TheFileSystem->reset();
 		// the mod's skirmish and multiplayer scripts are the ones the match runs, so they are the ones the join compares
 		TheWritableGlobalData->computeExeCRC();

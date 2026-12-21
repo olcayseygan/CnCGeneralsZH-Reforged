@@ -1020,5 +1020,7 @@ void GameSpyStagingRoom::reset(void)
 		 Without it the flag outlived the match on TheGameSpyGame, and the next room hosted or joined on
 		 the same sign-in scored as ranked.  Before GameInfo::reset, which takes the game speed from it. */
 	m_isQM = FALSE;
+	m_modSet.clear();
+	m_modNames.clear();
 	GameInfo::reset();
 }

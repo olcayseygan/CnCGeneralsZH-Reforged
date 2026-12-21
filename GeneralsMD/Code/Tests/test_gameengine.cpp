@@ -28654,6 +28654,18 @@ TEST(strings_set_from_their_own_text_copy_it_whole)
 	 at a time until AsciiString's 32767-byte ceiling threw ERROR_OUT_OF_MEMORY out of
 	 parseCommandLine, GameEngine::init caught it and ran on to its tail, and the first frame
 	 faulted on a NULL TheGameLogic - reported as a crash in update(), with no main menu. */
+/* The mod set string online play compares (docs/plans/MOD-DISTRIBUTION.md): the server, the site and the
+	 launcher match it byte for byte, so a folder name and a version must come out the same on every client. */
+TEST(mod_set_key_takes_an_id_or_makes_one_from_a_folder_name)
+{
+	CHECK_STR( CommandLine_modSetKey( "rotr", "1.86" ).str(), "rotr@1.86" );
+	CHECK_STR( CommandLine_modSetKey( "Rise of the Reds", "1.86" ).str(), "rise-of-the-reds@1.86" );
+	CHECK_STR( CommandLine_modSetKey( "_Contra", "009 Final" ).str(), "m-contra@009-Final" );
+	CHECK_STR( CommandLine_modSetKey( "ShockWave", "" ).str(), "shockwave@0" );
+	CHECK_STR( CommandLine_modSetKey( "a", "1,2@3" ).str(), "a@1-2-3" );
+	CHECK_STR( CommandLine_modSetKey( "abcdefghijabcdefghijabcdefghijabcdefghij", "1" ).str(), "abcdefghijabcdefghijabcdefghijab@1" );
+}
+
 TEST(map_path_conversion_terminates_on_a_path_with_no_map_file)
 {
 	AsciiString longForm( "Maps\\Twilight Flame\\Twilight Flame.map" );

@@ -24,6 +24,7 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
+#include "Common/CommandLine.h"
 #include "Common/GlobalData.h"
 #include "Common/InstallFiles.h"
 #include "Common/MultiplayerSettings.h"
@@ -344,8 +345,16 @@ void OnlineSession::dial()
 		return;
 	}
 	status = ONLINE_CONNECTING;
-	connection->send( OnlineHelloLine( TheGlobalData->m_exeCRC, TheGlobalData->m_iniCRC,
-		TheVersion ? TheVersion->getReleaseVersion().str() : "" ) );
+	OnlineMessage hello = OnlineHelloLine( TheGlobalData->m_exeCRC, TheGlobalData->m_iniCRC,
+		TheVersion ? TheVersion->getReleaseVersion().str() : "" );
+	// the mods this run loaded: the server puts them on our rooms, refuses a room of another set and keeps us
+	// out of Quick Match and Play vs AI (docs/plans/MOD-DISTRIBUTION.md); an older server ignores both
+	if (CommandLine_modSet().isNotEmpty())
+	{
+		hello.setString( "mods", CommandLine_modSet().str() );
+		hello.setString( "modnames", TheGlobalData->m_modName.str() );
+	}
+	connection->send( hello );
 }
 
 OnlineMessage OnlineHelloLine( UnsignedInt exe, UnsignedInt ini, const char *ver )
@@ -610,6 +619,8 @@ void OnlineSession::gameListEntry( const OnlineMessage &m )
 	r.stagingRoom.useStats = TRUE;
 	r.stagingRoom.requiresPassword = m.getBool( "locked" );		// a friends server's password room
 	r.stagingRoomPlayerNames[0] = m.getString( "host" );
+	r.stagingRoomMods = m.getString( "mods" );
+	r.stagingRoomModNames = m.getString( "modnames" );
 	// a host sits in its staging room, out of the chat room, so the list's ping column reads its card from here
 	if (m.has( "hostPing" ) && !m.getString( "host" ).empty())
 	{

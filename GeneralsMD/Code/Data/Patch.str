@@ -9401,6 +9401,18 @@ GUI:LobbyOtherBuild
 "Other build"
 END
 
+GUI:LobbyRoomNeedsMods
+"This room needs %s. Install them in the launcher and start the game with them."
+END
+
+GUI:LobbyRoomNoMods
+"This room is played without mods. Start the game without them to join."
+END
+
+GUI:OnlineWithoutMods
+"Played without mods"
+END
+
 GUI:LobbyPassword
 "Password"
 END

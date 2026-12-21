@@ -89,6 +89,9 @@ void LobbySetJoiningGame( Int gameID );
 	 list's names and profile IDs were packed together (GameSpyInfo::setGameOptions) listed an open seat
 	 as a computer. */
 Bool LobbyGameFull( const GameSpyStagingRoom *game );
+/// the line a Join refused for mods shows: the room's mods when ours differ, "played without mods" for a stock
+/// room while we have some; empty when the two sets agree (docs/plans/MOD-DISTRIBUTION.md)
+UnicodeString LobbyRoomModsRefusal( const GameSpyStagingRoom *room );
 
 /* The game lists in the menu language (MENU-REDESIGN.md package 10, screens/game-lists/README-game-lists.md):
 	 the online Custom games page and the LAN lobby draw their lists, the picked game and the heads with these,
@@ -117,6 +120,7 @@ struct LobbyGameRow
 	UnicodeString name;
 	UnicodeString map;
 	Int mode;
+	UnicodeString mods;			///< a modded online room's mods, shown in the mode column; empty for a stock room
 	Int seated;
 	Int seats;
 	Int ping;					///< ms, -1 unknown

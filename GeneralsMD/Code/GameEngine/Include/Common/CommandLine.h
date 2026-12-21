@@ -40,4 +40,11 @@ void parseCommandLine(int argc, char *argv[]); ///< Parse command-line parameter
 /// in it; that used to run until AsciiString's length ceiling threw out of parseCommandLine.
 void ConvertShortMapPathToLongMapPath(AsciiString &mapName);
 
+/// The mods this run loaded as online play compares them: each mod's "id@version", patches included, joined
+/// by ',' in load order ("rotr@1.86,shockwave@1.201"); empty without -mod.  docs/plans/MOD-DISTRIBUTION.md
+const AsciiString &CommandLine_modSet();
+
+/// The same rules applied to one mod.json id or folder name and one version, for the tests
+AsciiString CommandLine_modSetKey(const char *id, const char *version);
+
 #endif // _COMMAND_LINE_H_

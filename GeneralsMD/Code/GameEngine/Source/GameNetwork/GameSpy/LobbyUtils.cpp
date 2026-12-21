@@ -33,8 +33,10 @@
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
+#include "Common/CommandLine.h"
 #include "Common/GameEngine.h"
 #include "Common/MultiplayerSettings.h"
+#include "Lib/WideCharFns.h"
 #include "Common/PlayerTemplate.h"
 #include "Common/version.h"
 #include "GameClient/AnimateWindowManager.h"
@@ -213,6 +215,29 @@ static GameWindow *parentGameListLarge = NULL;
        //GameWindow *listboxLobbyGamesSmall = NULL;
        GameWindow *listboxLobbyGamesLarge = NULL;
        //GameWindow *listboxLobbyGameInfo = NULL;
+
+/// A modded online room's mods as its host's game names them ("Rise of the Reds 1.86, ShockWave 1.201"), empty for a stock room
+static UnicodeString roomModNames( const GameSpyStagingRoom *room )
+{
+	if (room->getModSet().isEmpty())
+		return UnicodeString::TheEmptyString;
+	const AsciiString &names = room->getModNames().isNotEmpty() ? room->getModNames() : room->getModSet();
+	WideChar wide[512];
+	WideCharFromUtf8( names.str(), wide, ARRAY_SIZE( wide ) );
+	return UnicodeString( wide );
+}
+
+UnicodeString LobbyRoomModsRefusal( const GameSpyStagingRoom *room )
+{
+	if (room == NULL || room->getModSet() == CommandLine_modSet())
+		return UnicodeString::TheEmptyString;
+	UnicodeString words;
+	if (room->getModSet().isEmpty())
+		words = TheGameText->fetch( "GUI:LobbyRoomNoMods" );
+	else
+		words.format( TheGameText->fetch( "GUI:LobbyRoomNeedsMods" ), roomModNames( room ).str() );
+	return words;
+}
 
 /// A listed room's map as the list names it: the mode for a Direct Strike lane map, which nobody picked
 /// and nobody has before he builds it from its name at load, the cache's name for a map this machine
@@ -810,8 +835,20 @@ void LobbyDrawGameRow( Int row, const LobbyGameRow &game, const IRegion2D &rect,
 	LobbyGameColumnSpan( LOBBY_COL_GAME, lan, left, right );
 	drawFitted( slot, game.name, UIStyle::MENU_TEXT_BODY, FALSE, bx( left ), mid, bx( right ) - bx( left ), ink );
 	LobbyGameColumnSpan( LOBBY_COL_MODE, lan, left, right );
-	drawFitted( slot + 1, LobbyModeName( game.mode ), UIStyle::MENU_TEXT_HINT, FALSE, bx( left ), mid, bx( right ) - bx( left ),
-		game.mode != HOST_MODE_CLASSIC && !dim ? UIStyle::INK : UIStyle::MUTED );
+	// a modded room names its mods where the mode goes, ahead of a mode of its own
+	UnicodeString mode = LobbyModeName( game.mode );
+	if (!game.mods.isEmpty())
+	{
+		UnicodeString mods = game.mods;
+		if (game.mode != HOST_MODE_CLASSIC)
+		{
+			mods.concat( u" \x00B7 " );
+			mods.concat( mode );
+		}
+		mode = mods;
+	}
+	drawFitted( slot + 1, mode, UIStyle::MENU_TEXT_HINT, FALSE, bx( left ), mid, bx( right ) - bx( left ),
+		(game.mode != HOST_MODE_CLASSIC || !game.mods.isEmpty()) && !dim ? UIStyle::INK : UIStyle::MUTED );
 	LobbyGameColumnSpan( LOBBY_COL_MAP, lan, left, right );
 	drawFitted( slot + 2, game.map, UIStyle::MENU_TEXT_HINT, FALSE, bx( left ), mid, bx( right ) - bx( left ), UIStyle::MUTED );
 
@@ -1496,6 +1533,7 @@ static void drawGameRow( GameWindow *list, Int row, const IRegion2D &rect, const
 	game.name = room->getGameName();
 	game.map = LobbyMapName( room->getMap() );
 	game.mode = LobbyMapMode( room->getMap() );
+	game.mods = roomModNames( room );
 	game.seated = room->getReportedNumPlayers();
 	game.seats = room->getReportedMaxPlayers();
 	game.ping = rowPing( room );

@@ -36437,6 +36437,21 @@ TEST(in_game_chat_gg_detection)
 	CHECK( !InGameChat_isGGMessage( UnicodeString( u"/pause" ) ) );
 }
 
+TEST(in_game_chat_taunt_number)
+{
+	CHECK_EQ( InGameChat_tauntNumber( UnicodeString( u"1" ) ), 1 );
+	CHECK_EQ( InGameChat_tauntNumber( UnicodeString( u" 30 " ) ), 30 );
+	CHECK_EQ( InGameChat_tauntNumber( UnicodeString( u"07" ) ), 7 );
+	CHECK_EQ( InGameChat_tauntNumber( UnicodeString( u"50" ) ), CHAT_TAUNT_COUNT );
+	CHECK_EQ( InGameChat_tauntNumber( UnicodeString( u"51" ) ), 0 );
+	CHECK_EQ( InGameChat_tauntNumber( UnicodeString( u"0" ) ), 0 );
+	CHECK_EQ( InGameChat_tauntNumber( UnicodeString( u"100" ) ), 0 );
+	CHECK_EQ( InGameChat_tauntNumber( UnicodeString( u"" ) ), 0 );
+	CHECK_EQ( InGameChat_tauntNumber( UnicodeString( u"3a" ) ), 0 );
+	CHECK_EQ( InGameChat_tauntNumber( UnicodeString( u"-3" ) ), 0 );
+	CHECK_EQ( InGameChat_tauntNumber( UnicodeString( u"gg" ) ), 0 );
+}
+
 #include "GameClient/GameText.h"
 
 TEST(lobby_change_log_diffs_rules_and_slots)

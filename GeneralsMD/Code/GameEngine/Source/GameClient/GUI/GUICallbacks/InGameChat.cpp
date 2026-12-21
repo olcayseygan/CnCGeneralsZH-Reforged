@@ -347,7 +347,8 @@ void InGameChat_teamRequest( Int kind )
 
 // ------------------------------------------------------------------------------------------------
 /** help / attack / money, or yardim / saldir / para, as the whole line: a request to the computer
-	* allies (MSG_TEAM_REQUEST) at where the camera looks.  The line still goes out as chat. */
+	* allies (MSG_TEAM_REQUEST) at where the camera looks.  The taunts that ask the same (39, 31, 3)
+	* do too.  The line still goes out as chat. */
 // ------------------------------------------------------------------------------------------------
 static void sendTeamRequest( const UnicodeString &line )
 {
@@ -355,6 +356,8 @@ static void sendTeamRequest( const UnicodeString &line )
 		{ u"help", AIREQ_HELP }, { u"yardim", AIREQ_HELP }, { u"yard\u0131m", AIREQ_HELP },
 		{ u"attack", AIREQ_ATTACK }, { u"saldir", AIREQ_ATTACK }, { u"sald\u0131r", AIREQ_ATTACK },
 		{ u"money", AIREQ_MONEY }, { u"para", AIREQ_MONEY } };
+	static const struct { Int taunt; Int kind; } TAUNTS[] = {
+		{ 39, AIREQ_HELP }, { 31, AIREQ_ATTACK }, { 3, AIREQ_MONEY } };
 	for( Int c = 0; c < (Int)( sizeof( COMMANDS ) / sizeof( COMMANDS[ 0 ] ) ); ++c )
 	{
 		if( line.compareNoCase( COMMANDS[ c ].word ) != 0 )
@@ -362,6 +365,37 @@ static void sendTeamRequest( const UnicodeString &line )
 		InGameChat_teamRequest( COMMANDS[ c ].kind );
 		return;
 	}
+	const Int taunt = InGameChat_tauntNumber( line );
+	for( Int t = 0; t < (Int)( sizeof( TAUNTS ) / sizeof( TAUNTS[ 0 ] ) ); ++t )
+	{
+		if( TAUNTS[ t ].taunt != taunt )
+			continue;
+		InGameChat_teamRequest( TAUNTS[ t ].kind );
+		return;
+	}
+}
+
+// ------------------------------------------------------------------------------------------------
+/** The taunt a line of chat calls, Age of Empires style: a number alone from 1 to CHAT_TAUNT_COUNT,
+	* blanks around it allowed.  0 for any other line. */
+// ------------------------------------------------------------------------------------------------
+Int InGameChat_tauntNumber( const UnicodeString &msg )
+{
+	const Int MOST_DIGITS = 2;
+	UnicodeString trimmed = msg;
+	trimmed.trim();
+	const Int length = trimmed.getLength();
+	if( length == 0 || length > MOST_DIGITS )
+		return 0;
+	Int number = 0;
+	for( Int i = 0; i < length; ++i )
+	{
+		const WideChar digit = trimmed.getCharAt( i );
+		if( digit < u'0' || digit > u'9' )
+			return 0;
+		number = number * 10 + ( digit - u'0' );
+	}
+	return number <= CHAT_TAUNT_COUNT ? number : 0;
 }
 
 // ------------------------------------------------------------------------------------------------

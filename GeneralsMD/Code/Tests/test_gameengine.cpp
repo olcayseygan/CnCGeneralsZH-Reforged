@@ -190,6 +190,7 @@ static int GetSystemMetrics( int which )
 #include "GameLogic/Module/SupplyTruckAIUpdate.h"
 #include "GameLogic/Module/SpecialAbilityUpdate.h"
 #include "GameClient/InGameUI.h"
+#include "GameClient/KeptWreck.h"
 #include "GameClient/GlobalLanguage.h"
 #include "GameClient/View.h"
 #include "GameLogic/AIPlayer.h"
@@ -37476,4 +37477,79 @@ TEST(cpu_clusters_count_the_fast_cores_of_a_phone)
 
 	// a desktop build is never a weak phone, whatever its cores
 	CHECK( !CpuClusters_isWeakPhone() );
+}
+
+// ---- KeptWreck: the Wrecks Stay option ----------------------------------------------------------
+
+/* A hulk lies until a vehicle drives through it or something is built on it.  The tank that was on
+	 it as it died, the one that crushed it, has to leave first. */
+TEST(a_kept_wreck_goes_when_driven_through_or_built_on)
+{
+	const Int viewer = 2;
+
+	KeptWreck left;
+	for( Int probe = 0; probe < 1000; ++probe )
+		left.touch( FALSE, FALSE );
+	CHECK_EQ( (Int)left.look( viewer, OBJECTSHROUD_CLEAR ), (Int)KeptWreck::STAYS );
+
+	KeptWreck crushed;
+	crushed.touch( TRUE, FALSE );
+	crushed.touch( TRUE, FALSE );
+	CHECK_EQ( (Int)crushed.look( viewer, OBJECTSHROUD_CLEAR ), (Int)KeptWreck::STAYS );
+	crushed.touch( FALSE, FALSE );
+	CHECK_EQ( (Int)crushed.look( viewer, OBJECTSHROUD_CLEAR ), (Int)KeptWreck::STAYS );
+	crushed.touch( TRUE, FALSE );
+	CHECK_EQ( (Int)crushed.look( viewer, OBJECTSHROUD_CLEAR ), (Int)KeptWreck::BURNS );
+
+	KeptWreck builtOn;
+	builtOn.touch( FALSE, TRUE );
+	CHECK_EQ( (Int)builtOn.look( viewer, OBJECTSHROUD_PARTIAL_CLEAR ), (Int)KeptWreck::BURNS );
+}
+
+/* A wreck tells a player nothing about ground he cannot see: it stands in the fog as he last saw it,
+	 driven through or not, and one that fell out of his sight is not drawn at all. */
+TEST(a_kept_wreck_in_the_fog_is_what_the_player_last_saw)
+{
+	const Int viewer = 2;
+	const Int otherViewer = 3;
+
+	KeptWreck seen;
+	CHECK_EQ( (Int)seen.look( viewer, OBJECTSHROUD_CLEAR ), (Int)KeptWreck::STAYS );
+	seen.touch( FALSE, FALSE );
+	seen.touch( TRUE, FALSE );
+	CHECK_EQ( (Int)seen.look( viewer, OBJECTSHROUD_FOGGED ), (Int)KeptWreck::STAYS );
+	CHECK( seen.isShown( OBJECTSHROUD_FOGGED ) );
+	CHECK( !seen.isShown( OBJECTSHROUD_SHROUDED ) );
+	CHECK_EQ( (Int)seen.look( viewer, OBJECTSHROUD_CLEAR ), (Int)KeptWreck::GONE );		// and he finds it gone, not burning
+
+	KeptWreck unseen;
+	CHECK_EQ( (Int)unseen.look( viewer, OBJECTSHROUD_FOGGED ), (Int)KeptWreck::STAYS );
+	CHECK( !unseen.isShown( OBJECTSHROUD_FOGGED ) );
+	unseen.take();
+	CHECK_EQ( (Int)unseen.look( viewer, OBJECTSHROUD_FOGGED ), (Int)KeptWreck::GONE );
+
+	// an observer turning to another player sees with that one's eyes
+	KeptWreck watched;
+	watched.noteSeen( viewer );
+	CHECK_EQ( (Int)watched.look( otherViewer, OBJECTSHROUD_FOGGED ), (Int)KeptWreck::STAYS );
+	CHECK( !watched.isShown( OBJECTSHROUD_FOGGED ) );
+}
+
+/* On without a line in Options.ini, and nothing under Classic, which is what a first run is. */
+TEST(wrecks_stay_by_default_and_never_under_classic)
+{
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+
+	const OptionDef *option = findOptionDef( "KeepWrecks" );
+	CHECK( option != NULL );
+	CHECK_EQ( option->get(), 1 );
+	CHECK( !KeptWreck::areKept() );
+	findOptionDef( "ClassicGraphics" )->set( 0 );
+	CHECK( KeptWreck::areKept() );
+	option->set( 0 );
+	CHECK( !KeptWreck::areKept() );
+
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
 }

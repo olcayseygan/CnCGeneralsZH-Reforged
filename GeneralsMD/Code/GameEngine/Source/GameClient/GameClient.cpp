@@ -77,6 +77,7 @@
 #include "GameClient/HotKey.h"
 #include "GameClient/IMEManager.h"
 #include "GameClient/InGameUI.h"
+#include "GameClient/KeptWreck.h"
 #include "GameClient/Keyboard.h"
 #include "GameClient/LanguageFilter.h"
 #include "GameClient/LookAtXlat.h"
@@ -594,7 +595,10 @@ void GameClient::reset( void )
 			listed.push_back( draw );
 	}
 	for( size_t i = 0; i < listed.size(); ++i )
+	{
+		listed[ i ]->forgetWreck();		// no wreck outlives the map
 		destroyDrawable( listed[ i ] );
+	}
 	// the clear-game tick resets from inside the tick: what it made before that was never linked
 	for( size_t i = 0; i < m_madeInTick.size(); ++i )
 	{
@@ -1071,7 +1075,9 @@ void GameClient::update( void )
 						&& Object_isAwaitingBuilder( object->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ),
 																				 object->getConstructionPercent() );
 
-					draw->setFullyObscuredByShroud( GameClient_hiddenByShroud( ss, ownPlacementSilhouette ) );
+					// a wreck that stays is shown in the fog where the player saw it (Drawable::walkWreck, below)
+					if( !draw->isKeptWreck() )
+						draw->setFullyObscuredByShroud( GameClient_hiddenByShroud( ss, ownPlacementSilhouette ) );
 				}
 			}
 			draw->updateDrawable();
@@ -1087,8 +1093,12 @@ void GameClient::update( void )
 	// frozen time included, as the draw asked it.  The walk above has filled the cache for this player,
 	// so this reads it; the draw no longer calls into the partition beside a tick.
 	parkStart = Clock_Ticks();
-	for( Drawable *draw = m_drawableList; draw; draw = draw->getNextDrawable() )
+	Int wrecksLying = 0;
+	Drawable *oldestWreck = NULL;		// the list has the newest first
+	Drawable *nextDraw = NULL;
+	for( Drawable *draw = m_drawableList; draw; draw = nextDraw )
 	{
+		nextDraw = draw->getNextDrawable();		// a wreck that has gone is destroyed here
 		Object *object = draw->getObject();
 		// An object that does not name this drawable back has been bound to another one, and destroying
 		// it destroyed that one only: this drawable's pointer outlived it.  The walk above only read the
@@ -1113,6 +1123,13 @@ void GameClient::update( void )
 			// the dead burn away where they stood instead of sinking, where the scene can draw it
 			if( object->isEffectivelyDead() )
 				draw->takeDissolve( object );
+			if( draw->isWreckLying() )
+			{
+				++wrecksLying;
+				oldestWreck = draw;
+			}
+			if( draw->isKeptWreck() )
+				draw->walkWreck();
 			// and the rest of what the scene asks of it
 			forDraw.awaitingBuilder = Object_isAwaitingBuilder( object->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ),
 																													object->getConstructionPercent() );
@@ -1133,6 +1150,17 @@ void GameClient::update( void )
 		}
 		forDraw.awaitingBuilder = FALSE;
 		draw->setObjectForDraw( forDraw );
+		if( draw->isKeptWreck() )
+		{
+			if( draw->isWreckLying() )
+			{
+				++wrecksLying;
+				oldestWreck = draw;
+			}
+			if( !draw->walkWreck() )
+				destroyDrawable( draw );
+			continue;
+		}
 		//Hack for prison camps which contain enemy prisoner drawables: another object holds the shroud
 		ObjectShroudStatus status = OBJECTSHROUD_CLEAR;
 		const ObjectID shroudObjectID = draw->getDrawableInfo()->m_shroudStatusObjectID;
@@ -1144,6 +1172,9 @@ void GameClient::update( void )
 		}
 		draw->setShroudForDraw( status, FALSE );
 	}
+	// ponytail: one a pass, which a pass a tick keeps up with; a loop if a bomb ever leaves more
+	if( wrecksLying > KeptWreck::MOST_HULKS )
+		oldestWreck->takeWreck();
 	GameEngine_notePark( PARK_DRAWREADS, parkStart );
 
 	// update all particle systems
@@ -1313,6 +1344,13 @@ void GameClient::destroyDrawable( Drawable *draw )
 
 		DEBUG_ASSERTCRASH( obj->getDrawable() == draw, ("Object/Drawable pointer mismatch!\n") );
 		obj->friend_bindToDrawable( NULL );
+
+		// a wreck that stays loses its object alone; the walk in update destroys it when it goes
+		if( draw->isKeptWreck() )
+		{
+			draw->friend_dropObject();
+			return;
+		}
 
 	}  // end if
 
@@ -2019,6 +2057,10 @@ void GameClient::addTOCEntry( AsciiString name, UnsignedShort id )
 // ------------------------------------------------------------------------------------------------
 static Bool shouldSaveDrawable(const Drawable* draw)
 {
+	// a wreck whose object has gone is this machine's option, not part of the match
+	if (draw->isKeptWreck() && draw->getObject() == NULL)
+		return false;
+
 	if (draw->testDrawableStatus(DRAWABLE_STATUS_NO_SAVE))
 	{
 		if (draw->getObject() == NULL)

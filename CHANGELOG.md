@@ -16,6 +16,12 @@ Explosions lose their black. A tank that blew up sent a straight pole of soot ov
 
 A big rocket used to climb off its launcher over a few pale wisps. A nuclear missile now goes up out of a white cloud that rolls out over the whole silo and stands there for six seconds, and a Scud or a Tomahawk leaves one half as long-lived round its truck, with a solid column of smoke behind the rocket all the way up. With every big launcher on the map firing in the same second a picture takes a third of a millisecond longer at 1080p; an ordinary tank battle takes a tenth. Direct3D 9 gets the same smoke without the melting between pictures. Only the picture changed, so replays and online games are unaffected.
 
+## A battlefield keeps its wrecks
+
+A tank that died burned away a few seconds later, and a building's ruin lay for twelve seconds before the ground was clean again. Both now lie where they fell for the rest of the match, so the pass where two armies met still looks like it an hour later. Drive a vehicle through a wreck and it burns away; put a building on top of one and it is gone. The pieces an explosion throws off still disappear as they did.
+
+A wreck is a picture and nothing else. Units walk and shoot through it as if the ground were empty, it cannot be clicked, and it tells you nothing about ground you cannot see: a wreck in the fog stands there until you look again, even if somebody has driven through it since. The oldest goes once 150 vehicles or 40 buildings are lying about. Options > World > Wrecks Stay turns it off, each player for himself, and Classic Graphics never has it. It needs Direct3D 11.
+
 ## Drag your hotkeys onto a keyboard
 
 Options > Hotkeys was two lists and a Change button, and the only way to see which keys were still free was to read every row. The page now draws your keyboard, with every command written on the key that gives it and every command bar button's picture on its letter. Drag a command or a button onto a key and it is bound; drag it from one key to another and it moves. Tick Ctrl, Alt or Shift over the board, or hold the key itself, and the board shows what those chords do and takes your drop there. A clash turns red as you make it, and a key you changed is gold.

@@ -2665,6 +2665,14 @@ TOOLTIP:StructureCollapse
 "A destroyed building sinks into the ground under the blast instead of vanishing in one frame, or swapping to its rubble in one. Only your picture changes: it blocks nothing, nothing in the game reads it, and other players see their own setting. Direct3D 11 only, and off under Classic Graphics."
 END
 
+GUI:KeepWrecks
+"Wrecks Stay"
+END
+
+TOOLTIP:KeepWrecks
+"A destroyed vehicle's hulk and a fallen building's ruin lie where they fell instead of burning away after a few seconds. A vehicle driving through one, or a new building on top of it, clears it. Only the pieces thrown off still go. Looks only: a wreck blocks nothing, and other players see their own setting. Direct3D 11 only, and off under Classic Graphics."
+END
+
 GUI:FormationDrag
 "Drag Formation"
 END
@@ -9222,6 +9230,10 @@ END
 
 OPTIONTIP:StructureCollapse
 "A destroyed building sinks into the ground instead of vanishing at once."
+END
+
+OPTIONTIP:KeepWrecks
+"Wrecked tanks and fallen buildings lie where they fell until something drives through them or is built on them. Looks only."
 END
 
 OPTIONTIP:Ragdoll

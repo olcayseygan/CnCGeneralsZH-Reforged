@@ -43,10 +43,13 @@
 #include "GameClient/ClientRandomValue.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/GameClient.h"
+#include "GameClient/KeptWreck.h"
 #include "GameClient/LoadScreen.h"
+#include "GameClient/ObserverCamera.h"
 #include "GameClient/ParticleSys.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
+#include "GameLogic/PartitionManager.h"
 #include "GameLogic/Module/BodyModule.h"
 #include "W3DDevice/GameClient/BaseHeightMap.h"
 #include "W3DDevice/GameClient/FractureCore.h"
@@ -787,6 +790,9 @@ public:
 		finishes the fall on its own, nothing to pick, then its ruin lies a while and sinks away. */
 	void orphan( void );
 	Bool orphanTick( void );										///< FALSE once it is gone, or a new game began
+	void walkRuin( void );											///< what this player sees of it, and what is on it (KeptWreck.h)
+	Bool isRuinLying( void ) const { return !m_wreck.isTaken(); }
+	void takeRuin( void ) { m_wreck.take(); }		///< there are too many
 
 private:
 
@@ -869,6 +875,9 @@ private:
 	Matrix3D m_ruinRoot;										///< an orphan's root when its ruin settled
 	Real m_ruinAt;													///< an orphan's: game seconds its ruin settled, -1 before
 	Real m_ruinBurn;												///< an orphan's ruin burning away where it lies, 0 to 1; -1 before
+	KeptWreck m_wreck;											///< an orphan's: what has happened to it on the ground (walkRuin)
+	KeptWreck::Fate m_fate;									///< and what becomes of it
+	DrawableInfo m_fogInfo;									///< names no drawable, which the scene draws in the fog's light, as a ghost
 	UnsignedInt m_shownVersion;							///< moves at each rebuild of what is shown
 	/// The stencil volumes, world space, four corners a silhouette edge: one a bone (the ruin: one), then what moves
 	std::vector< std::vector<Vector3> > m_volumes;
@@ -887,7 +896,7 @@ FractureRenderObjClass::FractureRenderObjClass( Shared *shared, Drawable *drawab
 	m_model( NULL ), m_look( shared->asset.materials.size(), (TextureClass *)NULL ), m_root( true ), m_pileOrigin( 0, 0, 0 ),
 	m_now( -1.0f ), m_deathTime( 0.0f ), m_removedVolume( 0.0f ), m_dustLeft( MAX_DUST ), m_dirty( TRUE ),
 	m_collapsing( FALSE ), m_dropped( FALSE ), m_settled( FALSE ), m_ruin( FALSE ), m_damagedLook( FALSE ),
-	m_houseMaterial( NULL ), m_ruinRoot( true ), m_ruinAt( -1.0f ), m_ruinBurn( -1.0f ), m_shownVersion( 0 ), m_movingVolumeAt( 0.0f ), m_castsVolume( castsVolumeWhole( drawable ) ),
+	m_houseMaterial( NULL ), m_ruinRoot( true ), m_ruinAt( -1.0f ), m_ruinBurn( -1.0f ), m_fate( KeptWreck::STAYS ), m_shownVersion( 0 ), m_movingVolumeAt( 0.0f ), m_castsVolume( castsVolumeWhole( drawable ) ),
 	m_blastCenter( 0, 0, 0 ), m_blastRadius( 0.0f ), m_blastAt( 0.0f ), m_reach( BOUNDS_MARGIN )
 {
 	++shared->users;
@@ -2057,6 +2066,33 @@ void FractureRenderObjClass::orphan( void )
 }
 
 //-------------------------------------------------------------------------------------------------
+/** An orphan's, at the render's sync point, where the partition may be asked.  With no object it has no
+	shroud of its own: it is shown where this player sees its ground, dimmed as a ghost is in the fog
+	where he saw it, and not at all where it fell out of his sight. */
+//-------------------------------------------------------------------------------------------------
+void FractureRenderObjClass::walkRuin( void )
+{
+	const Real TOUCH_SHARE = 0.6f;		// of what the building covered: driving past a corner is not driving through
+	const Real TOUCH_HEIGHT = 10.0f;
+	if( !Is_In_Scene() )
+		return;			// the map was reset under it, and orphanTick lets it go
+	const Fracture::Asset &a = m_shared->asset;
+	const Vector3 middle = m_root * Vector3( ( a.boxMin[0] + a.boxMax[0] ) * 0.5f, ( a.boxMin[1] + a.boxMax[1] ) * 0.5f, 0.0f );
+	const Coord3D ground = { middle.X, middle.Y, middle.Z };
+	if( m_ruin && m_moving.empty() && TheGameLogic->getFrame() % KeptWreck::PROBE_FRAMES == 0 )
+	{
+		const GeometryInfo footprint( GEOMETRY_BOX, FALSE, TOUCH_HEIGHT, max( 1.0f, ( a.boxMax[0] - a.boxMin[0] ) * 0.5f * TOUCH_SHARE ),
+			max( 1.0f, ( a.boxMax[1] - a.boxMin[1] ) * 0.5f * TOUCH_SHARE ) );
+		m_wreck.probe( ground, m_root.Get_Z_Rotation(), footprint );
+	}
+	const Int viewer = TheObserverCamera.getShroudPlayerIndex();
+	const ObjectShroudStatus sight = ThePartitionManager->getPropShroudStatusForPlayer( viewer, &ground );
+	m_fate = m_wreck.look( viewer, sight );
+	Set_Hidden( !m_wreck.isShown( sight ) );
+	Set_User_Data( sight == OBJECTSHROUD_FOGGED ? &m_fogInfo : NULL );
+}
+
+//-------------------------------------------------------------------------------------------------
 Bool FractureRenderObjClass::orphanTick( void )
 {
 	const Real now = gameSeconds();
@@ -2072,6 +2108,14 @@ Bool FractureRenderObjClass::orphanTick( void )
 		m_ruinRoot = m_root;
 	}
 	const Bool burns = RenderEffects::DissolveAvailable();
+	// one that stays (KeptWreck.h) has lain its time already, and goes when something takes it
+	if( burns && KeptWreck::areKept() && m_ruinBurn < 0.0f && m_moving.empty() )
+	{
+		if( m_fate == KeptWreck::GONE )
+			return FALSE;
+		const Real laidDown = now - ORPHAN_RUIN_LIES;
+		m_ruinAt = m_fate == KeptWreck::STAYS ? laidDown : min( m_ruinAt, laidDown );
+	}
 	const Real sunk = ( now - m_ruinAt - ORPHAN_RUIN_LIES ) / ( burns ? ORPHAN_RUIN_BURNS : ORPHAN_RUIN_SINKS );
 	if( sunk >= 1.0f )
 	{
@@ -2274,7 +2318,9 @@ void FractureRenderObjClass::Render( RenderInfoClass &rinfo )
 Bool FractureRenderObjClass::castsShadow( void )
 {
 	if( !Is_In_Scene() || ( m_drawable && m_drawable->isDrawableEffectivelyHidden() ) )
-		return FALSE;		// an orphan (no drawable) casts while it lies
+		return FALSE;
+	if( m_drawable == NULL && Is_Hidden() )
+		return FALSE;		// an orphan casts while it lies in sight (walkRuin)
 	// a building in the fog keeps its shadow under its ghost, by the model's own rule
 	return m_modelDraw == NULL || !m_modelDraw->isShadowHiddenByShroud();
 }
@@ -2771,6 +2817,19 @@ void W3DFractureDraw::takeReadsForRender( void )
 	for( size_t i = 0; i < s_modules.size(); ++i )
 		if( s_modules[i]->m_fracture )
 			s_modules[i]->m_fracture->repair();
+	Int lying = 0;
+	FractureRenderObjClass *oldest = NULL;
+	for( size_t i = 0; i < s_orphans.size(); ++i )
+	{
+		s_orphans[i]->walkRuin();
+		if( !s_orphans[i]->isRuinLying() )
+			continue;
+		++lying;
+		if( oldest == NULL )
+			oldest = s_orphans[i];
+	}
+	if( lying > KeptWreck::MOST_RUINS )
+		oldest->takeRuin();
 }
 
 //-------------------------------------------------------------------------------------------------

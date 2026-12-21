@@ -493,7 +493,7 @@ protected:
 	void handleClientTurretPositioning();
 	void handleClientRecoil();
 	void recalcBonesForClientParticleSystems();
-	void stopClientParticleSystems();
+	virtual void stopClientParticleSystems();
 	void doHideShowSubObjs(const std::vector<ModelConditionInfo::HideShowSubObjInfo>* vec);
 	virtual void adjustTransformMtx(Matrix3D& mtx) const;
 

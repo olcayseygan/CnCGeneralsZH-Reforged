@@ -78,8 +78,11 @@
 #include "GameLogic/Module/StealthUpdate.h"
 #include "GameLogic/Module/StickyBombUpdate.h"
 #include "GameLogic/Module/BattlePlanUpdate.h"
+#include "GameLogic/PartitionManager.h"
 #include "GameLogic/ScriptEngine.h"
+#include "GameLogic/TerrainLogic.h"
 #include "GameLogic/Weapon.h"
+#include "WWMath/obbox.h"
 
 #include "GameClient/CinemaDirector.h"
 #include "GameClient/Anim2D.h"
@@ -94,6 +97,7 @@
 #include "GameClient/GlobalLanguage.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/Image.h"
+#include "GameClient/KeptWreck.h"
 #include "GameClient/ObserverCamera.h"
 #include "GameClient/ParticleSys.h"
 #include "GameClient/PlayerColorScheme.h"
@@ -159,27 +163,44 @@ void Drawable::noteDissolveDrawn( Bool drawn )
 	theDissolveDrawn = drawn;
 }
 
-/** GameClient::update's sync walk, outside the tick's window, for a dead object.  Until its death
-	* starts the retail sink the height it lies at is kept; the frame the sink starts, the burn begins
-	* there, with a wisp of smoke.  The object goes on sinking and is destroyed on its own frame: only
-	* the drawing changes, so the CRC and every replay stay as they were. */
-void Drawable::takeDissolve( const Object *object )
+static void takeDissolveClock( void )
 {
 	const UnsignedInt now = TheGameLogic->getFrame();
-	if( now != theDissolveFrame )
-	{
-		Bool onPicture = FALSE;
-		theDissolveFrame = now;
-		theDissolveFrameMs = stealthClockNow( onPicture );
-	}
+	if( now == theDissolveFrame )
+		return;
+	Bool onPicture = FALSE;
+	theDissolveFrame = now;
+	theDissolveFrameMs = stealthClockNow( onPicture );
+}
+
+/** Whether the Wrecks Stay option leaves this body lying (KeptWreck.h): the hulk of a vehicle or an
+	* aircraft, or a vehicle whose own model is its wreck.  Not one in the water or on a bridge, which
+	* would hang in the air once the bridge fell. */
+static Bool leavesWreck( const Object *object )
+{
+	if( !KeptWreck::areKept() || !( object->isKindOf( KINDOF_HULK ) || object->isKindOf( KINDOF_VEHICLE ) ) )
+		return FALSE;
+	const Coord3D *position = object->getPosition();
+	return object->getLayer() == LAYER_GROUND && !TheTerrainLogic->isUnderwater( position->x, position->y );
+}
+
+/** GameClient::update's sync walk, outside the tick's window, for a dead object.  Until its death
+	* starts the retail sink the height it lies at is kept; the frame the sink starts, the burn begins
+	* there, with a wisp of smoke, or the body becomes a wreck that stays (walkWreck).  The object goes
+	* on sinking and is destroyed on its own frame: only the drawing changes, so the CRC and every
+	* replay stay as they were. */
+void Drawable::takeDissolve( const Object *object )
+{
+	takeDissolveClock();
 	if( !theDissolveDrawn )
 	{
 		// Classic switched on mid-burn, or a device without it: back to the sink where the object is
 		m_dissolveStartFrame = 0;
 		m_dissolveZ = object->getPosition()->z;
+		m_wreck.reset();
 		return;
 	}
-	if( m_dissolveStartFrame != 0 )
+	if( m_dissolveStartFrame != 0 || m_wreck )
 		return;
 	const UnsignedInt wanted = (UnsignedInt)( DISSOLVE_SECONDS * LOGICFRAMES_PER_SECOND );
 	UnsignedInt framesLeft = 0;
@@ -199,13 +220,27 @@ void Drawable::takeDissolve( const Object *object )
 			m_dissolveZ = object->getPosition()->z;
 		return;
 	}
-	// a save loaded mid-sink, or a death that started sinking between two walks: where it is now
+	// a save loaded mid-sink, or a death that started sinking between two walks: where it is now, half
+	// in the ground already, so it burns even where wrecks stay
 	if( m_dissolveZ == DISSOLVE_NO_Z )
 		m_dissolveZ = object->getPosition()->z;
-	m_dissolveStartFrame = now;
+	else if( leavesWreck( object ) )
+	{
+		m_wreck.reset( new KeptWreck );
+		if( m_shroudClearFrame != 0 )
+			m_wreck->noteSeen( TheObserverCamera.getShroudPlayerIndex() );
+		return;
+	}
 	const UnsignedInt least = (UnsignedInt)( LOGICFRAMES_PER_SECOND / 4 );
 	// never past the object's own end: a burn cut off by the destruction pops out half done
-	m_dissolveFrames = framesLeft < least ? max( (UnsignedInt)1, framesLeft ) : min( wanted, framesLeft );
+	startDissolve( framesLeft < least ? max( (UnsignedInt)1, framesLeft ) : min( wanted, framesLeft ) );
+}
+
+//-------------------------------------------------------------------------------------------------
+void Drawable::startDissolve( UnsignedInt frames )
+{
+	m_dissolveStartFrame = theDissolveFrame;
+	m_dissolveFrames = frames;
 	m_dissolve = 0.0f;
 
 	// a wisp off it while it burns, as wide as it is
@@ -216,7 +251,7 @@ void Drawable::takeDissolve( const Object *object )
 		if( system )
 		{
 			const GeometryInfo &geometry = getTemplate()->getTemplateGeometryInfo();
-			Coord3D at = *object->getPosition();
+			Coord3D at = *getPosition();
 			at.z = m_dissolveZ + geometry.getMaxHeightAbovePosition() * 0.3f;
 			system->setPosition( &at );
 			Coord3D half;
@@ -229,6 +264,93 @@ void Drawable::takeDissolve( const Object *object )
 			system->setFiniteSystemLifetime( m_dissolveFrames );
 		}
 	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/** What is over a wreck, from the ground its model covers.  Narrowed: a vehicle brushing past its
+	* corner has not driven through it. */
+//-------------------------------------------------------------------------------------------------
+void Drawable::probeWreck( void )
+{
+	const Real TOUCH_SHARE = 0.6f;
+	const Real TOUCH_HEIGHT = 10.0f;
+	OBBoxClass box;
+	Bool measured = FALSE;
+	for( DrawModule **dm = getDrawModules(); *dm && !measured; ++dm )
+	{
+		const ObjectDrawInterface *di = (*dm)->getObjectDrawInterface();
+		measured = di != NULL && di->clientOnly_getRenderObjBoundBox( &box );
+	}
+	if( !measured )
+		return;
+	const GeometryInfo footprint( GEOMETRY_BOX, FALSE, TOUCH_HEIGHT, max( 1.0f, (Real)box.Extent.X * TOUCH_SHARE ),
+		max( 1.0f, (Real)box.Extent.Y * TOUCH_SHARE ) );
+	const Coord3D middle = { box.Center.X, box.Center.Y, m_dissolveZ };
+	m_wreck->probe( middle, getOrientation(), footprint );
+}
+
+//-------------------------------------------------------------------------------------------------
+/** GameClient::update's sync walk, for a wreck that stays, with its object still sinking under it or
+	* long gone.  It is shown where this player sees the ground, dimmed in the fog where he saw it.
+	* FALSE once the client is to destroy it. */
+//-------------------------------------------------------------------------------------------------
+Bool Drawable::walkWreck( void )
+{
+	takeDissolveClock();
+	const Bool alone = getObject() == NULL;
+	if( !theDissolveDrawn )
+		return !alone;		// Classic switched on: retail left nothing here
+
+	Coord3D ground = *getPosition();
+	ground.z = m_dissolveZ;
+	if( alone && m_wreck->leaveObject() )
+	{
+		DEBUG_LOG( ( "WRECK LIES %s at (%.0f,%.0f) frame %d\n", getTemplate()->getName().str(), ground.x, ground.y, (Int)TheGameLogic->getFrame() ) );
+		setPosition( &ground );		// out of the ground its object took it into
+		for( DrawModule **dm = getDrawModules(); *dm; ++dm )
+		{
+			ObjectDrawInterface *di = (*dm)->getObjectDrawInterface();
+			if( di )
+				di->stopClientParticleSystems();
+		}
+	}
+
+	const Int viewer = TheObserverCamera.getShroudPlayerIndex();
+	const ObjectShroudStatus sight = ThePartitionManager->getPropShroudStatusForPlayer( viewer, &ground );
+	setShroudForDraw( sight, TRUE );
+	if( m_dissolveStartFrame != 0 )
+		return !alone || theDissolveFrame - m_dissolveStartFrame < m_dissolveFrames;
+
+	if( !KeptWreck::areKept() )
+		m_wreck->take();
+	else if( theDissolveFrame % KeptWreck::PROBE_FRAMES == (UnsignedInt)getID() % KeptWreck::PROBE_FRAMES )
+		probeWreck();
+	const KeptWreck::Fate fate = m_wreck->look( viewer, sight );
+	setFullyObscuredByShroud( fate == KeptWreck::GONE || !m_wreck->isShown( sight ) );
+	if( fate != KeptWreck::STAYS )
+		DEBUG_LOG( ( "WRECK %s %s at (%.0f,%.0f) frame %d\n", fate == KeptWreck::BURNS ? "BURNS" : "GONE", getTemplate()->getName().str(),
+			ground.x, ground.y, (Int)TheGameLogic->getFrame() ) );
+	if( fate == KeptWreck::BURNS )
+		startDissolve( (UnsignedInt)( DISSOLVE_SECONDS * LOGICFRAMES_PER_SECOND ) );
+	return !alone || fate != KeptWreck::GONE;
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool Drawable::isWreckLying( void ) const
+{
+	return m_wreck && !m_wreck->isTaken();
+}
+
+//-------------------------------------------------------------------------------------------------
+void Drawable::takeWreck( void )
+{
+	m_wreck->take();
+}
+
+//-------------------------------------------------------------------------------------------------
+void Drawable::forgetWreck( void )
+{
+	m_wreck.reset();
 }
 
 // The stealth fade clock now: a recorded picture's own time inside a -video range, as the shader's
@@ -3909,6 +4031,10 @@ void Drawable::draw( View *view )
 			between = min( 1.0f, (Real)( theStealthClockMs - theDissolveFrameMs ) * (Real)LOGICFRAMES_PER_SECOND * 0.001f );
 		const Real burned = ( (Real)( theDissolveFrame - m_dissolveStartFrame ) + between ) / (Real)m_dissolveFrames;
 		m_dissolve = burned < 1.0f ? burned : 1.0f;
+	}
+	// a wreck that stays is held there too, before it burns
+	if( m_dissolveStartFrame != 0 || m_wreck )
+	{
 		// by the difference, so an instance matrix's own lift is kept
 		transformMtx.Adjust_Z_Translation( m_dissolveZ - getTransformMatrix()->Get_Z_Translation() );
 	}

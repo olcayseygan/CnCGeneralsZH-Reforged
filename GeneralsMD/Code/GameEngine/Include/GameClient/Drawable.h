@@ -45,6 +45,7 @@
 #include "GameClient/DrawableInfo.h"
 
 #include <functional>
+#include <memory>
 
 enum DamageType : int;		// GameLogic/Damage.h
 
@@ -64,6 +65,7 @@ class ModuleInfo;
 class Anim2DTemplate;
 class Image;
 class DynamicAudioEventInfo;
+class KeptWreck;
 enum BodyDamageType : Int;
 
 // this is a very worthwhile performance win. left conditionally defined for now, just 
@@ -426,6 +428,7 @@ public:
 
 	void friend_bindToObject( Object *obj ); ///< bind this drawable to an object ID. for use ONLY by GameLogic!
 	void friend_forgetObject( void ) { m_object = NULL; m_doomed = TRUE; }	///< GameClient::destroyDrawable, for a deletion that waits for the flush
+	void friend_dropObject( void ) { m_object = NULL; }		///< the same call, for a wreck that outlives its object (walkWreck)
 	void setIndicatorColor(Color color);
 	void refreshIndicatorColor( void );			///< re-apply the last colour asked for, under whatever scheme is on now
 	
@@ -474,6 +477,15 @@ public:
 	void takeDissolve( const Object *object );
 	Real getDissolveForDraw( void ) const { return m_dissolveStartFrame ? m_dissolve : -1.0f; }
 	Real getDissolveFootForDraw( void ) const { return m_dissolveZ; }
+
+	/** The Wrecks Stay option (KeptWreck.h): a vehicle's body that takeDissolve left lying where it
+		* stood instead of burning.  It outlives its object, and GameClient::update's sync walk asks
+		* walkWreck every pass what becomes of it: FALSE once the client is to destroy it. */
+	Bool isKeptWreck( void ) const { return m_wreck != nullptr; }
+	Bool isWreckLying( void ) const;	///< and nothing has taken it yet
+	Bool walkWreck( void );
+	void takeWreck( void );						///< there are too many: it burns away, or is gone when next looked at
+	void forgetWreck( void );					///< the map is going, and it with everything else
 	StealthLookType getStealthLook() const { return LogicThread::isInsideWindow() ? m_lookForDraw.stealthLook : m_stealthLook; }
 	StealthLookType getStealthDrawnLook() const { return LogicThread::isInsideWindow() ? m_lookForDraw.stealthDrawnLook : m_stealthDrawnLook; }
 	Real getStealthFade() const { return LogicThread::isInsideWindow() ? m_lookForDraw.stealthFade : m_stealthFade; }
@@ -888,6 +900,8 @@ protected:
 #endif
 
 	virtual void reactToTransformChange(const Matrix3D* oldMtx, const Coord3D* oldPos, Real oldAngle);
+	void startDissolve( UnsignedInt frames );		///< the burn, from now on
+	void probeWreck( void );										///< what drives over or stands on the wreck
 	void updateHiddenStatus();
 
 private:
@@ -949,6 +963,7 @@ private:
 	UnsignedInt		m_dissolveFrames;						///< and how many it lasts
 	Real					m_dissolveZ;								///< where it stood: the last height before the sink
 	Real					m_dissolve;									///< how far it has burned, the draw's
+	std::unique_ptr<KeptWreck> m_wreck;				///< a wreck that stays, see isKeptWreck
 
 	DrawableLocoInfo*	m_locoInfo;	// lazily allocated
 

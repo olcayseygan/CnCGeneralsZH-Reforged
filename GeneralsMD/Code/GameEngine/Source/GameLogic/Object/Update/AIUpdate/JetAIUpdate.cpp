@@ -105,6 +105,8 @@ static const Real JET_FINAL_DIST = 150.0f;			// the straight final after the cir
 static const Real JET_HIGH_AT_TURN_IN = 10.0f;		// more than this above the glide at the turn in, the circuit runs further out
 static const Real JET_MAX_EXTRA_CIRCUIT = 300.0f;	// a high jet flies the circuit at most this much further out
 static const Real JET_RETURN_HANDOFF = 15.0f;		// still this far outside the turn in when the return hands the landing the final
+static const Real JET_RETURN_LOOP_RADII = 3.0f;		// within this many home turn radii of the hold, the return's turning counts toward a loop
+static const Real JET_RETURN_LOOP_TURNS = 2.0f;		// this many full circles one way near the hold without lining up, and the landing takes over
 static const Real JET_REVERSE_BAND = 0.35f;			// this close to straight back, a heading either side of it is the same nose
 static const Real JET_REVERSE_ACROSS = 24.0f;		// a reversed jet this close to the centre line is aimed abeam, not further out
 static const Real JET_APPROACH_CHECK_DIST = 600.0f;	// the approach is checked for rising ground this far out, past where the glide meets cruise height
@@ -2239,7 +2241,7 @@ EMPTY_DTOR(JetOrHeliReloadAmmoState)
 */
 class JetOrHeliReturnForLandingState : public AIInternalMoveToState
 {
-	MEMORY_POOL_GLUE_WITH_USERLOOKUP_CREATE(JetOrHeliReturnForLandingState, "JetOrHeliReturnForLandingState")		
+	MEMORY_POOL_GLUE_WITH_USERLOOKUP_CREATE(JetOrHeliReturnForLandingState, "JetOrHeliReturnForLandingState")
 public:
 	JetOrHeliReturnForLandingState( StateMachine *machine ) : AIInternalMoveToState( machine, "JetOrHeliReturnForLandingState") { }
 
@@ -2247,6 +2249,9 @@ public:
 	{
 		Object* jet = getMachineOwner();
 		JetAIUpdate* jetAI = (JetAIUpdate*)jet->getAIUpdateInterface();
+		jetAI->friend_setReturnFarthestHold(0.0f);
+		jetAI->friend_setReturnTurnNearHold(0.0f);
+		jetAI->friend_setReturnLastHeading(jet->getOrientation());
 
 		ParkingPlaceBehaviorInterface* pp = getPP(jet->getProducerID());
 		if (pp == NULL)
@@ -2292,6 +2297,12 @@ public:
 		JetAIUpdate* jetAI = (JetAIUpdate*)jet->getAIUpdateInterface();
 		if (jetAI == NULL)
 			return STATE_FAILURE;
+
+		// This frame's turn, taken before any return below, so a frame that skips the loop guard
+		// does not hand the next one its turn as a jump.
+		Real heading = jet->getOrientation();
+		Real turned = stdAngleDiff(heading, jetAI->friend_getReturnLastHeading());
+		jetAI->friend_setReturnLastHeading(heading);
 
 		// A heli, a pad jet and one that needs no runway follow the path home. So does a carrier
 		// jet: its deck offset is not zero, and the deck keeps its own approach.
@@ -2362,6 +2373,15 @@ public:
 			recover = bySlope;
 		if (-hold < recover)
 			hold = -recover;
+		// The hold only moves out during one return. Both sums above grow with the jet's live height,
+		// and a jet turning over a hill rises and sinks under its own plan: a MiG beside the hill at
+		// Golden Oasis's north east had its hold slide 120 in and out every half turn, joined the near
+		// one, arrived nose in already inside the far one, looped out and did it again until the match
+		// ended. Stop did not help, since idle sends an empty jet straight back into the same loop.
+		if (hold > jetAI->friend_getReturnFarthestHold())
+			hold = jetAI->friend_getReturnFarthestHold();
+		else
+			jetAI->friend_setReturnFarthestHold(hold);
 		Real clearance = (radius > 1.0f) ? radius : JET_MIN_LOOKAHEAD;
 
 		// On the centre line and pointing down the runway. Outside the hold that is the straight
@@ -2389,6 +2409,29 @@ public:
 		Real planR = (homeRate > 0.0f) ? loco->getMaxSpeedForCondition(bdt) / homeRate : 2.0f * radius;
 		const Coord3D* vel = jet->getPhysics()->getVelocity();
 		Real speed2D = sqrt(sqr(vel->x) + sqr(vel->y));
+
+		// A jet that has turned two full circles one way near the hold without lining up is looping,
+		// whatever the cause, and the landing's own circuit brings it round from there. With the hold
+		// held still, a MiG on Golden Oasis's hill field still circled it for good: the hold sat on the
+		// very circle it turns at full yaw, and steering at a point on that circle never closes. The
+		// turn is counted, not the time: a wide join near the hold took as long as a loop at full yaw.
+		if (planR > 2.0f)
+		{
+			Real nearHold = jetAI->friend_getReturnTurnNearHold();
+			if (sqrt(sqr(along - hold) + sqr(across)) < JET_RETURN_LOOP_RADII * planR)
+			{
+				nearHold += turned;
+				jetAI->friend_setReturnTurnNearHold(nearHold);
+			}
+			if (fabs(nearHold) >= JET_RETURN_LOOP_TURNS * 2.0f * PI)
+			{
+				DEBUG_LOG(("JET RETURN frame %d '%s' %d gives the line-up to the landing at (%.0f,%.0f) along %.0f across %.0f heading %.0f hold %.0f\n",
+					TheGameLogic->getFrame(), jet->getTemplate()->getName().str(), jet->getID(),
+					pos->x, pos->y, along, across, offLine * (180.0f / PI), hold));
+				return STATE_SUCCESS;
+			}
+		}
+
 		if (planR > 2.0f)
 		{
 			Bool tangent = jetReturnJoinPoint(along, across, offLine, hold, planR, sideSign, goalAlong, goalAcross, true);
@@ -2713,6 +2756,9 @@ JetAIUpdate::JetAIUpdate( Thing *thing, const ModuleData* moduleData ) : AIUpdat
 	m_producerLocation.zero();
 	//
 	m_enginesOn = TRUE;
+	m_returnFarthestHold = 0.0f;
+	m_returnTurnNearHold = 0.0f;
+	m_returnLastHeading = 0.0f;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -3625,13 +3671,14 @@ void JetAIUpdate::crc( Xfer *xfer )
 	* 3: TheSuperHackers @bugfix Save the helipad landing position.
 	* 4: the most recent command keeps its source
 	* 5: a kamikaze's area
-	* 6: no kamikaze's area; version 5 reads it and throws it away */
+	* 6: no kamikaze's area; version 5 reads it and throws it away
+	* 7: the return's farthest hold and its turning near it, so a rejoin checkpoint flies the same loop guard */
 // ------------------------------------------------------------------------------------------------
 void JetAIUpdate::xfer( Xfer *xfer )
 {
 
   // version
-  XferVersion currentVersion = 6;
+  XferVersion currentVersion = 7;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
 
@@ -3694,6 +3741,13 @@ void JetAIUpdate::xfer( Xfer *xfer )
 	{
 		Coord3D discardKamikazeArea;
 		xfer->xferCoord3D( &discardKamikazeArea );
+	}
+
+	if( version >= 7 )
+	{
+		xfer->xferReal( &m_returnFarthestHold );
+		xfer->xferReal( &m_returnTurnNearHold );
+		xfer->xferReal( &m_returnLastHeading );
 	}
 
 }  // end xfer

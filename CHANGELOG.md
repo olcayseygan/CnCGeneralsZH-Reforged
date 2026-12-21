@@ -3,10 +3,14 @@
 EA opened the source of Generals and Zero Hour, the game that is still on sale and still runs on
 Steam. This build is that source with the bugs the game shipped with fixed and everything below added.
 
-**133 changes. ~580 engine source files ported. 14 automated test suites. Around 60 original bugs
+**134 changes. ~580 engine source files ported. 14 automated test suites. Around 60 original bugs
 found and fixed, EA's own, not port damage.**
 
 ---
+
+## Jets home from a strike stop circling short of the runway
+
+A player reported it: a jet flies back empty, gets close to the airfield just before its approach, and starts circling for good. Stop does nothing, because a jet with no ammo that goes idle turns straight back for home and into the same circle; only flying it away by hand and clicking the airfield again broke the loop. Our own computer matches had MiGs doing it for over three minutes. It happens where the ground under the approach is uneven. The jet picks the point where it lines up with the runway from how high it is flying, and over a hill that height rises and falls as it turns, so the point slid 120 out and back every half circle. The jet lined up on the near spot, arrived already past the far one, looped out and tried again. The point now only ever moves out during one return. A jet that still manages two full circles near it without lining up hands over to the landing, which brings it round on its own circuit. Of 64 MiGs sent home to Golden Oasis's hillside field, two used to stay stuck there at 1.5x speed and three at 2.0x. Now all of them land at both speeds, and on a flat field every one of 64 MiGs and 48 American jets still lands, as before. Replays with jets in them recorded before this change play out differently.
 
 ## A watcher's standings hang from the top right
 

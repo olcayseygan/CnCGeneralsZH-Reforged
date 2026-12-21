@@ -80,24 +80,27 @@ static const Int TRACER_TEXTURE_SIZE			= 64;
 // Under the Reforged look a round is a small warm light with a faint smoke strand behind it (owner,
 // 2026-12-20: "a very faint light at the tip, a very faint smoke-shaped trail behind, very subtle").
 // EA's box shrinks to its head, tinted from the INI colour toward gold so a white tracer is no white
-// core, and its halo shrinks with it. The trail is an alpha blended strand, grey-brown, from the
-// muzzle (or a trail length back) to the head; when the round lands the head goes and the strand
-// stays a moment, thickening, rising and drifting sideways as it fades. Its place is worked from the
-// logic frame and the tick fraction, not stepped per draw. Classic keeps EA's streak.
+// core, and its halo shrinks with it. The trail is a long thin alpha blended strand, grey, from the
+// muzzle all the way to the head (owner, 2026-12-21: the round goes and leaves a long thin smoke trail
+// behind it, "fiiiuuuvv"; the first take's 48 unit wisp read as nothing); when the round lands the
+// head goes and the strand hangs in the air for a second, widening, rising and drifting sideways as it
+// fades. Its place is worked from the logic frame and the tick fraction, not stepped per draw.
+// Classic keeps EA's streak.
 static const Real TRACER_CORE_SHARE				= 0.25f;	// share of the INI length the head keeps: 8 of 32
 static const Vector3 TRACER_CORE_TINT( 1.0f, 0.86f, 0.6f );	// times the INI colour: white becomes pale gold
-static const Real TRACER_SMOKE_SHARE			= 1.5f;		// trail length over the INI length: 48 of 32
 // The first try (2026-12-20) drew a light grey (0.58) at 0.22 over three times the INI width and was
-// nowhere on Twilight Flame's sand, the same brightness as the ground; drawn black and opaque it showed
-// as a strand about five pixels wide at play zoom. Darker, wider and a little stronger reads as a wisp.
-static const Real TRACER_SMOKE_WIDTH_SCALE	= 4.0f;		// over the INI width: 2.8 on Reforged's guns
-static const Real TRACER_SMOKE_SPREAD			= 1.0f;		// extra width by the end of the linger
-static const Real TRACER_SMOKE_OPACITY		= 0.45f;	// the strand's peak alpha, the texture's lumps and edges under it
-static const Vector3 TRACER_SMOKE_COLOR( 0.32f, 0.30f, 0.27f );	// dark grey-brown
-static const Real TRACER_SMOKE_LINGER			= 0.5f;		// seconds the strand outlives the round
-static const Real TRACER_SMOKE_RISE				= 1.5f;		// units it rises over the linger
-static const Real TRACER_SMOKE_WOBBLE			= 0.6f;		// sideways drift at the old end, units
-static const Int TRACER_SMOKE_POINTS			= 12;			// spread evenly from the old end to the head, 4 units apart at full length
+// nowhere on Twilight Flame's sand, the same brightness as the ground. A mid grey at 0.55 showed on open
+// sand and went in smoke and fire; the owner asked for it white and plainer (2026-12-21), which sits
+// above the sand's brightness instead of on it. At 0.75 he liked it and asked for it a little fainter,
+// and at 0.6 fainter again.
+static const Real TRACER_SMOKE_WIDTH_SCALE	= 2.0f;		// over the INI width: 1.4 on Reforged's guns
+static const Real TRACER_SMOKE_SPREAD			= 1.5f;		// extra width by the end of the linger
+static const Real TRACER_SMOKE_OPACITY		= 0.42f;		// the strand's peak alpha, the texture's lumps and edges under it
+static const Vector3 TRACER_SMOKE_COLOR( 0.93f, 0.93f, 0.91f );	// white
+static const Real TRACER_SMOKE_LINGER			= 1.0f;		// seconds the strand outlives the round
+static const Real TRACER_SMOKE_RISE				= 3.0f;		// units it rises over the linger
+static const Real TRACER_SMOKE_WOBBLE			= 1.0f;		// sideways drift at the muzzle end, units
+static const Int TRACER_SMOKE_POINTS			= 16;			// spread evenly from the muzzle to the head
 
 static TextureClass *s_smokeTexture = NULL;	// as s_tracerTexture, 16 KB for the process
 
@@ -149,7 +152,7 @@ static TextureClass *makeTracerTexture( void )
 	return texture;
 }
 
-// white, the density in alpha: a soft falloff across, and along (0 the old end, 1 the head) a rise
+// white, the density in alpha: a soft falloff across, and along (0 the muzzle, 1 the head) a short rise
 // from nothing, a few slow lumps, and an ease under the head so the smoke does not sit on the light
 static TextureClass *makeSmokeTexture( void )
 {
@@ -160,8 +163,8 @@ static TextureClass *makeSmokeTexture( void )
 	for( Int y = 0; y < TRACER_TEXTURE_SIZE; y++ )
 	{
 		Real along = ( y + 0.5f ) / TRACER_TEXTURE_SIZE;
-		Real rise = WWMath::Clamp( along / 0.6f, 0.0f, 1.0f );
-		Real head = WWMath::Clamp( ( 1.0f - along ) / 0.12f, 0.0f, 1.0f );
+		Real rise = WWMath::Clamp( along / 0.08f, 0.0f, 1.0f );
+		Real head = WWMath::Clamp( ( 1.0f - along ) / 0.06f, 0.0f, 1.0f );
 		Real lumps = 0.8f + 0.12f * sinf( along * 23.0f ) + 0.08f * sinf( along * 41.0f + 1.3f );
 		Real lengthwise = rise * rise * ( 3.0f - 2.0f * rise ) * ( 0.5f + 0.5f * head ) * lumps;
 		UnsignedInt *row = (UnsignedInt*)( pData + y * pitch );
@@ -366,12 +369,10 @@ void W3DTracerDraw::flyReforged( void )
 		}
 	}
 
-	// the strand: from a trail length behind the head (never behind the muzzle) to the head's middle
+	// the strand: from the muzzle to the head's middle
 	const Real linger = WWMath::Clamp( ( age - m_flightFrames ) / ( TRACER_SMOKE_LINGER * LOGICFRAMES_PER_SECOND ), 0.0f, 1.0f );
-	const Real trail = m_length * TRACER_SMOKE_SHARE;
 	const Real front = head - core * 0.5f;
-	const Real back = MAX( front - trail, 0.0f );
-	if( linger >= 1.0f || front - back < 1.0f )
+	if( linger >= 1.0f || front < 1.0f )
 	{
 		m_smoke->Set_Hidden( TRUE );
 		return;
@@ -379,10 +380,11 @@ void W3DTracerDraw::flyReforged( void )
 	m_smoke->Set_Hidden( FALSE );
 	for( Int i = 0; i < TRACER_SMOKE_POINTS; i++ )
 	{
-		const Real x = back + ( front - back ) * i / ( TRACER_SMOKE_POINTS - 1 );
-		// older smoke, further behind the round or later in the linger, has drifted further
-		const Real drift = TRACER_SMOKE_WOBBLE * MIN( ( front - x ) / trail + linger * 1.5f, 2.0f );
-		m_smoke->Set_Point_Location( i, Vector3( x, drift * sinf( x * 0.19f + m_wobblePhase ), drift * 0.5f * sinf( x * 0.11f + m_wobblePhase * 1.7f ) + TRACER_SMOKE_RISE * linger ) );
+		const Real x = front * i / ( TRACER_SMOKE_POINTS - 1 );
+		// older smoke, nearer the muzzle or later in the linger, has drifted further; the waves are long
+		// enough (125 and 210 units) for the points to follow them on a 300 unit shot
+		const Real drift = TRACER_SMOKE_WOBBLE * MIN( ( front - x ) / front + linger * 1.5f, 2.0f );
+		m_smoke->Set_Point_Location( i, Vector3( x, drift * sinf( x * 0.05f + m_wobblePhase ), drift * 0.5f * sinf( x * 0.03f + m_wobblePhase * 1.7f ) + TRACER_SMOKE_RISE * linger ) );
 	}
 	m_smoke->Set_Width( m_width * TRACER_SMOKE_WIDTH_SCALE * ( 1.0f + TRACER_SMOKE_SPREAD * linger ) );
 	const Real fade = 1.0f - linger;

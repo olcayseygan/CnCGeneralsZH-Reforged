@@ -531,16 +531,21 @@ struct ModScriptNames
 	}
 	/** Maps stay retail's under every mod, so what stands on them is retail's: a mod's script asking
 		* after a SupplyDock means the map's, and M<n>~SupplyDock stands nowhere.  Contra's stash trucks
-		* never left home for a pile. */
+		* never left home for a pile.  An army's own object is never the map's, whichever side the mod
+		* wrote on it: Operation Firestorm's dozer and barracks say AmericaSocomGeneral under a faction
+		* whose side is America, kept their retail names, and its AI never built a factory. */
 	Bool namesMapObject(const AsciiString& name, const AsciiString& modded) const
 	{
 		const ThingTemplate *modTemplate = TheThingFactory->findTemplate(modded, FALSE);
-		if (modTemplate == NULL || modded == name || TheThingFactory->findTemplate(name, FALSE) == NULL)
+		const ThingTemplate *retailTemplate = TheThingFactory->findTemplate(name, FALSE);
+		if (modTemplate == NULL || modded == name || retailTemplate == NULL)
 			return FALSE;
 		for (Int i = 0; i < ThePlayerTemplateStore->getPlayerTemplateCount(); ++i)
 		{
 			const PlayerTemplate *faction = ThePlayerTemplateStore->getNthPlayerTemplate(i);
 			if (faction->getModIndex() == mod && faction->getSide() == modTemplate->getDefaultOwningSide())
+				return FALSE;
+			if (faction->getModIndex() < 0 && faction->isPlayableSide() && faction->getSide() == retailTemplate->getDefaultOwningSide())
 				return FALSE;
 		}
 		return TRUE;

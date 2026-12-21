@@ -1465,6 +1465,7 @@ void W3DTreeBuffer::updateVertexBuffer(void)
 //=============================================================================
 W3DTreeBuffer::~W3DTreeBuffer(void)
 {
+	putOutFires();
 	freeTreeBuffers();
 	REF_PTR_RELEASE(m_treeTexture);
 	Int i;
@@ -1686,6 +1687,7 @@ void W3DTreeBuffer::clearAllTrees(void)
 	}
 	m_numShadowTextures = 0;
 
+	putOutFires();
 	m_numTrees=0;
 	m_alwaysVisibleTrees = -1;
 	m_alwaysVertices = 0;
@@ -1973,6 +1975,7 @@ Int W3DTreeBuffer::insertTree(DrawableID id, Coord3D location, Real scale, Real 
 	m_trees[m_numTrees].pushAsideSin = 1;
 	m_trees[m_numTrees].m_toppleState = TOPPLE_UPRIGHT;
 	m_trees[m_numTrees].snowState = -1;
+	m_trees[m_numTrees].burnStart = 0;
 	m_trees[m_numTrees].burnAge = 0;
 	m_trees[m_numTrees].burnTotal = 0;
 	m_trees[m_numTrees].fireSystem = INVALID_PARTICLE_SYSTEM_ID;
@@ -2490,16 +2493,18 @@ void W3DTreeBuffer::stepTrees( void )
 		return;
 	}
 	m_lastTreeStepFrame = now;
+	// a fire counts logic frames, so it burns as long when a replay seek draws one frame in thirty
+	const UnsignedInt logicNow = TheGameLogic ? TheGameLogic->getFrame() : now;
 
 	for (Int curTree=0; curTree<m_numTrees; curTree++) {
-		const Bool charred = m_trees[curTree].burnAge > 0 && stepBurningTree(curTree);
+		const Bool charred = m_trees[curTree].burnTotal > 0 && stepBurningTree(curTree, logicNow);
 		Int type = m_trees[curTree].treeType;
 		if (type<0) { // deleted.
 			continue;
 		}
 		// A tree whose vertices move this logic frame is marked, and only such a tree: one lying still
-		// on the ground, or held up in the fog, rewrites nothing.  A burning one darkens each frame.
-		Bool moved = charred;
+		// on the ground, or held up in the fog, rewrites nothing.  A burning one is written again as it chars.
+		Bool moved = false;
 		if(m_trees[curTree].m_toppleState == TOPPLE_FALLING ||
 			 m_trees[curTree].m_toppleState == TOPPLE_FOGGED) {
 			const W3DToppleState before = m_trees[curTree].m_toppleState;
@@ -2526,13 +2531,14 @@ void W3DTreeBuffer::stepTrees( void )
 				m_trees[curTree].pushAside = 0.0f;
 			}
 		}
-		if (moved) {
+		if (moved || charred) {
 			if (!m_trees[curTree].moved) {
 				m_trees[curTree].moved = true;
 				m_movedTrees.push_back(curTree);
 			}
 			m_anyPushChanged = true;
-			m_movedSinceCull = true;
+			// a darker shade alone leaves its shape, and with it the sun map's cull, as it was
+			m_movedSinceCull = m_movedSinceCull || moved;
 		}
 	}
 }
@@ -3008,8 +3014,11 @@ static const UnsignedInt TREE_SPREAD_CHANCE = 150;	///< of 255 for each neighbou
 static const char *const TREE_CROWN_FIRE = "FireTreeSmall";
 static const char *const TREE_SMALL_FIRE = "FireTreeSmaller";
 static const char *const TREE_SMOKE = "SmokeTreeSmall";
-// A blast's push: the speed of the fall at the middle, in radians a logic frame, falling to nothing at the edge.
-static const Real TREE_BLAST_SPEED = 0.12f;
+// A blast's push at its middle, as a share of the tree type's own minimum fall speed on top of it:
+// the nearest trees fall three times as fast as those at the edge.
+static const Real TREE_BLAST_EXTRA_SPEED = 2.0f;
+static const Int MAX_BURNING_TREES = 80;		///< three particle systems each; past it a fire stops spreading
+static const Int TREE_CHAR_STEPS = 16;			///< a burning tree's vertices are written again 16 times, not every frame
 
 static UnsignedInt treeFireHash(UnsignedInt a, UnsignedInt b)
 {
@@ -3031,7 +3040,8 @@ void W3DTreeBuffer::blastTrees(const Vector3 &at, Real radius)
 {
 	for (Int i = 0; i < m_numTrees; i++) {
 		TTree &tree = m_trees[i];
-		if (tree.treeType < 0 || tree.m_toppleState != TOPPLE_UPRIGHT || tree.drawableID == INVALID_DRAWABLE_ID) {
+		if (tree.treeType < 0 || tree.m_toppleState != TOPPLE_UPRIGHT || tree.drawableID == INVALID_DRAWABLE_ID
+				|| !m_treeTypes[tree.treeType].m_data->m_doTopple) {
 			continue;
 		}
 		Coord3D away;
@@ -3043,7 +3053,8 @@ void W3DTreeBuffer::blastTrees(const Vector3 &at, Real radius)
 		if (dist < 0.5f) {
 			away.set(1.0f, 0.0f, 0.0f);	// right under it: any way will do
 		}
-		applyTopplingForce(&tree, &away, TREE_BLAST_SPEED * (1.0f - dist / radius), W3D_TOPPLE_OPTIONS_NONE);
+		const Real minimum = ConvertRetailPerFrameRate(m_treeTypes[tree.treeType].m_data->m_minimumToppleSpeed);
+		applyTopplingForce(&tree, &away, minimum * (1.0f + TREE_BLAST_EXTRA_SPEED * (1.0f - dist / radius)), W3D_TOPPLE_OPTIONS_NONE);
 	}
 }
 
@@ -3055,54 +3066,89 @@ void W3DTreeBuffer::lightTree(TTree &tree, UnsignedInt *system, const char *temp
 	if (made == NULL) {
 		return;
 	}
+	// the burn is never saved, so a loaded save or a replay seek must not bring its flames back
+	made->setSaveable(FALSE);
 	made->setPosition(&where);
 	made->setSizeMultiplier(size);
 	*system = made->getSystemID();
 }
 
 //-------------------------------------------------------------------------------------------------
+void W3DTreeBuffer::igniteTree(Int index, Int generation)
+{
+	TTree &tree = m_trees[index];
+	if (tree.treeType < 0 || tree.burnt || tree.drawableID == INVALID_DRAWABLE_ID || m_burningTrees >= MAX_BURNING_TREES) {
+		return;
+	}
+	++m_burningTrees;
+	tree.burnt = true;
+	tree.burnStart = TheGameLogic ? TheGameLogic->getFrame() : 0;
+	tree.burnAge = 0;
+	tree.burnTotal = REAL_TO_UNSIGNEDINT((TREE_BURN_SECONDS_LEAST + TREE_BURN_SECONDS_SPREAD * treeFireUnit(index, 1)) * LOGICFRAMES_PER_SECOND);
+	tree.burnGeneration = generation;
+	// it catches low on one side of the trunk, never in the crown's middle
+	const Real side = 2.0f * PI * treeFireUnit(index, 2);
+	const Real out = 0.3f * tree.bounds.Radius;
+	const Coord3D low = { tree.location.X + out * WWMath::Cos(side), tree.location.Y + out * WWMath::Sin(side),
+		tree.location.Z + 0.3f * (tree.bounds.Center.Z - tree.location.Z) };
+	lightTree(tree, &tree.emberSystem, TREE_SMALL_FIRE, low, 0.6f + 0.5f * treeFireUnit(index, 3));
+}
+
+//-------------------------------------------------------------------------------------------------
 void W3DTreeBuffer::igniteTrees(const Vector3 &at, Real radius, Int generation)
 {
 	for (Int i = 0; i < m_numTrees; i++) {
-		TTree &tree = m_trees[i];
-		if (tree.treeType < 0 || tree.burnt || tree.drawableID == INVALID_DRAWABLE_ID) {
-			continue;
-		}
+		const TTree &tree = m_trees[i];
 		const Real dx = tree.location.X - at.X;
 		const Real dy = tree.location.Y - at.Y;
 		// the flame reaches the crown as well as the trunk
 		const Real reach = radius + 0.5f * tree.bounds.Radius;
-		if (dx * dx + dy * dy >= reach * reach) {
-			continue;
+		if (dx * dx + dy * dy < reach * reach) {
+			igniteTree(i, generation);
 		}
-		tree.burnt = true;
-		tree.burnAge = 1;
-		tree.burnTotal = REAL_TO_UNSIGNEDINT((TREE_BURN_SECONDS_LEAST + TREE_BURN_SECONDS_SPREAD * treeFireUnit(i, 1)) * LOGICFRAMES_PER_SECOND);
-		tree.burnGeneration = generation;
-		// it catches low on one side of the trunk, never in the crown's middle
-		const Real side = 2.0f * PI * treeFireUnit(i, 2);
-		const Real out = 0.3f * tree.bounds.Radius;
-		const Coord3D low = { tree.location.X + out * WWMath::Cos(side), tree.location.Y + out * WWMath::Sin(side),
-			tree.location.Z + 0.3f * (tree.bounds.Center.Z - tree.location.Z) };
-		lightTree(tree, &tree.emberSystem, TREE_SMALL_FIRE, low, 0.6f + 0.5f * treeFireUnit(i, 3));
 	}
 }
 
 //-------------------------------------------------------------------------------------------------
-/** One logic frame of a burning tree.  Its flames and smoke follow the crown as it falls, and they all
-	* go out when it has burnt through or sunk.  TRUE while it still darkens. */
+void W3DTreeBuffer::putOutFires(void)
+{
+	if (m_burningTrees == 0) {
+		return;	// also what keeps the constructor's call off the uninitialised trees
+	}
+	for (Int i = 0; i < m_numTrees; i++) {
+		TTree &tree = m_trees[i];
+		UnsignedInt *systems[] = { &tree.fireSystem, &tree.emberSystem, &tree.smokeSystem };
+		for (UnsignedInt *system : systems) {
+			if (*system != INVALID_PARTICLE_SYSTEM_ID && TheParticleSystemManager) {
+				TheParticleSystemManager->destroyParticleSystemByID((ParticleSystemID)*system);
+			}
+			*system = INVALID_PARTICLE_SYSTEM_ID;
+		}
+		tree.burnTotal = 0;
+	}
+	m_burningTrees = 0;
+}
+
 //-------------------------------------------------------------------------------------------------
-Bool W3DTreeBuffer::stepBurningTree(Int index)
+/** A burning tree, brought up to the logic frame now.  Each moment of its burn is taken when its age
+	* passes it, so a replay seek that steps one drawn frame in thirty misses none.  Its flames and smoke
+	* follow the crown as it falls, and they all go out when it has burnt through or sunk.  TRUE when its
+	* char deepened a step. */
+//-------------------------------------------------------------------------------------------------
+Bool W3DTreeBuffer::stepBurningTree(Int index, UnsignedInt now)
 {
 	TTree &tree = m_trees[index];
-	const UnsignedInt age = tree.burnAge++;
+	const UnsignedInt before = tree.burnAge;
+	const UnsignedInt age = now - tree.burnStart;
+	tree.burnAge = age;
+	const auto passes = [before, age](UnsignedInt moment) { return before < moment && age >= moment; };
 	const Real total = (Real)tree.burnTotal;
 	const UnsignedInt crownAt = REAL_TO_UNSIGNEDINT(total * TREE_CROWN_AT_SHARE * (1.0f + treeFireUnit(index, 4)));
 	const UnsignedInt crownOutAt = REAL_TO_UNSIGNEDINT(total * TREE_CROWN_OUT_AT_SHARE);
 	const UnsignedInt embersOutAt = REAL_TO_UNSIGNEDINT(total * TREE_EMBERS_OUT_AT_SHARE);
 	const UnsignedInt spreadAt = REAL_TO_UNSIGNEDINT(total * (TREE_SPREAD_AT_SHARE + 0.25f * treeFireUnit(index, 5)));
 	const UnsignedInt fallAt = REAL_TO_UNSIGNEDINT(total * (TREE_FALL_AT_SHARE + 0.35f * treeFireUnit(index, 6)));
-	const Bool stands = (treeFireHash(index, 7) & 0xFF) < TREE_STANDS_CHANCE;
+	const Bool stands = (treeFireHash(index, 7) & 0xFF) < TREE_STANDS_CHANCE || !m_treeTypes[max(tree.treeType, 0)].m_data->m_doTopple;
 	const Bool gone = tree.treeType < 0;
 
 	// where the crown is now: standing, or carried down with the tree as it falls
@@ -3113,23 +3159,26 @@ Bool W3DTreeBuffer::stepBurningTree(Int index)
 	}
 	const Coord3D crownAt3 = { crown.X, crown.Y, crown.Z };
 
-	if (!gone && age == crownAt) {
+	if (!gone && passes(crownAt) && age < crownOutAt) {
 		lightTree(tree, &tree.fireSystem, TREE_CROWN_FIRE, crownAt3, 0.55f + 0.6f * treeFireUnit(index, 8));
 		const Coord3D top = { crown.X, crown.Y, crown.Z + 0.6f * crownLocal.Z };
 		lightTree(tree, &tree.smokeSystem, TREE_SMOKE, top, 0.7f + 0.6f * treeFireUnit(index, 9));
 	}
-	if (!gone && age == spreadAt && tree.burnGeneration < TREE_SPREAD_GENERATIONS) {
+	if (!gone && passes(spreadAt) && tree.burnGeneration < TREE_SPREAD_GENERATIONS) {
+		// ponytail: a scan of every tree for each one that spreads, fine for a map's few thousand; walk
+		// m_areaPartition if a napalm strike over a big forest ever shows in the frame time
 		for (Int j = 0; j < m_numTrees; j++) {
-			if (j != index && (treeFireHash(index, j) & 0xFF) < TREE_SPREAD_CHANCE) {
-				const Real dx = m_trees[j].location.X - tree.location.X;
-				const Real dy = m_trees[j].location.Y - tree.location.Y;
-				if (dx * dx + dy * dy < TREE_SPREAD_REACH * TREE_SPREAD_REACH) {
-					igniteTrees(m_trees[j].location, 0.0f, tree.burnGeneration + 1);
-				}
+			if (j == index || m_trees[j].treeType < 0 || (treeFireHash(index, j) & 0xFF) >= TREE_SPREAD_CHANCE) {
+				continue;
+			}
+			const Real dx = m_trees[j].location.X - tree.location.X;
+			const Real dy = m_trees[j].location.Y - tree.location.Y;
+			if (dx * dx + dy * dy < TREE_SPREAD_REACH * TREE_SPREAD_REACH) {
+				igniteTree(j, tree.burnGeneration + 1);
 			}
 		}
 	}
-	if (!gone && !stands && age == fallAt && tree.m_toppleState == TOPPLE_UPRIGHT) {
+	if (!gone && !stands && passes(fallAt) && tree.m_toppleState == TOPPLE_UPRIGHT) {
 		const Real angle = 2.0f * PI * treeFireUnit(index, 10);
 		Coord3D way;
 		way.set(WWMath::Cos(angle), WWMath::Sin(angle), 0.0f);
@@ -3152,14 +3201,16 @@ Bool W3DTreeBuffer::stepBurningTree(Int index)
 			system->setPosition(&crownAt3);
 		}
 	}
-	if (gone || age >= tree.burnTotal) {
-		tree.burnAge = 0;
-		return false;
-	}
 	const Real wasCharred = tree.charring;
-	tree.charring = TREE_CHAR_MOST * min(1.0f, (Real)age / (TREE_CHAR_BY_SHARE * total));
-	return tree.charring != wasCharred;
+	const Real share = min(1.0f, (Real)age / (TREE_CHAR_BY_SHARE * total));
+	tree.charring = TREE_CHAR_MOST * floorf(share * TREE_CHAR_STEPS) / TREE_CHAR_STEPS;
+	if (gone || age >= tree.burnTotal) {
+		tree.burnTotal = 0;
+		--m_burningTrees;
+	}
+	return !gone && tree.charring != wasCharred;
 }
+
 // this is our "bounce" limit -- slightly less that 90 degrees, to account for slop.
 static const Real ANGULAR_LIMIT = PI/2 - PI/64;
 
@@ -3266,6 +3317,7 @@ void W3DTreeBuffer::xfer( Xfer *xfer )
 	Int numTrees = m_numTrees;
 	xfer->xferInt(&numTrees);
 	if (xfer->getXferMode() == XFER_LOAD)	{	
+		putOutFires();
 		m_numTrees = 0;
 		for (i=0; i<PARTITION_WIDTH_HEIGHT*PARTITION_WIDTH_HEIGHT; i++) {
 			m_areaPartition[i] = END_OF_PARTITION;

@@ -3,10 +3,16 @@
 EA opened the source of Generals and Zero Hour, the game that is still on sale and still runs on
 Steam. This build is that source with the bugs the game shipped with fixed and everything below added.
 
-**132 changes. ~580 engine source files ported. 14 automated test suites. Around 60 original bugs
+**133 changes. ~580 engine source files ported. 14 automated test suites. Around 60 original bugs
 found and fixed, EA's own, not port damage.**
 
 ---
+
+## Grass and trees burn, and blasts knock them down
+
+Trees and ground cover now answer what is fired into them. A big explosion throws the trees around it down, away from its middle, the near ones fastest, and tears up the grass under it. A nuke does this as its blast ring runs outward, so the forest falls as the shockwave passes, and the trees at its heart catch fire.
+
+Flame weapons set grass and trees alight. A Dragon Tank's stream catches the grass, and the fire spreads on its own along a ragged front, each patch burning for its own few seconds with its own flame and smoke, and leaves bare scorched ground with the odd tuft. A tree catches low on one side, then its crown goes up in flames and smoke, and it chars black as it burns. It passes the fire to its neighbours, then falls or is left standing as a black snag. A fire runs a few trees deep from where it started, not across the whole map. Only the picture changes, so replays and online games are unaffected.
 
 ## Shells and rockets keep their speed at any range
 

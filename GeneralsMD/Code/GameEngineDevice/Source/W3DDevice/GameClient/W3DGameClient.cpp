@@ -191,6 +191,10 @@ void W3DGameClient::foliageHit(const Coord3D *pos, Real radius, Bool fire)
 	LOGIC_AFTER_TICK( [=]() { foliageHit( &at, radius, fire ); } );
 	if (TheTerrainRenderObject == NULL || TheTerrainLogic == NULL)
 		return;
+	// the grass and its fire are drawn only by the modern Direct3D 11 frame, so the trees answer only there
+	// too: the same flamethrower burns the same forest edge on every device that shows it at all
+	if (TheGlobalData->m_classicGraphics || !RenderEffects::WorldEffectsAvailable())
+		return;
 	const Real MIN_HEIGHT_REACH = 15.0f;
 	if (pos->z - TheTerrainLogic->getGroundHeight(pos->x, pos->y) > max(MIN_HEIGHT_REACH, 0.5f * radius))
 		return;

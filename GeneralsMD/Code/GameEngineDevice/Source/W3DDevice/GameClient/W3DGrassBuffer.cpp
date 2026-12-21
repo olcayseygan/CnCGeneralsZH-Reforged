@@ -492,6 +492,7 @@ W3DGrassBuffer::W3DGrassBuffer(BaseHeightMapRenderObjClass *terrain) :
 
 W3DGrassBuffer::~W3DGrassBuffer(void)
 {
+	putOutFires();
 	freeGrassBuffers();
 	REF_PTR_RELEASE(m_texture);
 }
@@ -599,7 +600,7 @@ void W3DGrassBuffer::clear(void)
 	m_anyFoliage = FALSE;
 	m_seenObjectID = INVALID_ID;
 	m_cells.clear();
-	m_burning.clear();
+	putOutFires();
 	m_burnState.clear();
 	m_propChunks.clear();
 	m_bladeStyles.clear();
@@ -1110,6 +1111,8 @@ static UnsignedInt startGrassSystem(const char *templateName, const Coord3D &whe
 	if (made == NULL) {
 		return INVALID_PARTICLE_SYSTEM_ID;
 	}
+	// the burn is never saved, so a loaded save or a replay seek must not bring its flames back
+	made->setSaveable(FALSE);
 	made->setPosition(&where);
 	made->setSizeMultiplier(size);
 	return made->getSystemID();
@@ -1167,6 +1170,7 @@ void W3DGrassBuffer::igniteCell(Int x, Int y, Int generation)
 	BurningCell burning;
 	burning.x = x;
 	burning.y = y;
+	burning.start = TheGameLogic ? TheGameLogic->getFrame() : 0;
 	burning.age = 0;
 	burning.total = REAL_TO_UNSIGNEDINT((GRASS_BURN_SECONDS_LEAST + GRASS_BURN_SECONDS_SPREAD * grassFireUnit(x, y, 1)) * LOGICFRAMES_PER_SECOND);
 	burning.fireSystem = INVALID_PARTICLE_SYSTEM_ID;
@@ -1196,20 +1200,23 @@ void W3DGrassBuffer::stepBurning(W3DTreeBuffer *trees)
 		return;
 	}
 	const UnsignedInt now = TheGameClient ? TheGameClient->getFrame() : 0;
-	const Bool paused = (TheGameLogic && TheGameLogic->isGamePaused()) || TheScriptEngine->isTimeFrozenScript();
+	const Bool paused = (TheGameLogic && TheGameLogic->isGamePaused()) || TheScriptEngine->isTimeFrozenScript()
+		|| TheScriptEngine->isTimeFrozenDebug();
 	if (paused || now == m_lastBurnStepFrame) {
 		return;
 	}
 	m_lastBurnStepFrame = now;
+	// a cell counts logic frames, so it burns as long when a replay seek draws one frame in thirty
+	const UnsignedInt logicNow = TheGameLogic ? TheGameLogic->getFrame() : now;
 
 	static const Int NEIGHBOUR_X[8] = { 1, -1, 0, 0, 1, 1, -1, -1 };
 	static const Int NEIGHBOUR_Y[8] = { 0, 0, 1, -1, 1, -1, 1, -1 };
-	Range burnt = { m_width, m_height, -1, -1 };
 	// igniteCell appends while this walks, so it goes by index over the cells that were burning
 	const size_t burningBefore = m_burning.size();
 	for (size_t i = 0; i < burningBefore; ++i) {
 		BurningCell burning = m_burning[i];
-		++burning.age;
+		const UnsignedInt before = burning.age;
+		burning.age = logicNow - burning.start;
 		const Real total = (Real)burning.total;
 		for (Int n = 0; n < 8; ++n) {
 			if (burning.tried & (1 << n)) {
@@ -1229,7 +1236,7 @@ void W3DGrassBuffer::stepBurning(W3DTreeBuffer *trees)
 				igniteCell(nx, ny, burning.generation + 1);
 			}
 		}
-		if (trees && burning.age == burning.total / 2) {
+		if (trees && before < burning.total / 2 && burning.age >= burning.total / 2) {
 			const Vector3 middle((burning.x - m_border + 0.5f) * MAP_XY_FACTOR, (burning.y - m_border + 0.5f) * MAP_XY_FACTOR, 0.0f);
 			trees->igniteTrees(middle, 0.5f * MAP_XY_FACTOR, GRASS_TREE_GENERATION);
 		}
@@ -1242,10 +1249,8 @@ void W3DGrassBuffer::stepBurning(W3DTreeBuffer *trees)
 			cell[BYTE_TWIGS] = 0;
 			cell[BYTE_BLADES] = 0;
 			cell[BYTE_SCATTER] = 0;
-			burnt.loX = min(burnt.loX, burning.x);
-			burnt.loY = min(burnt.loY, burning.y);
-			burnt.hiX = max(burnt.hiX, burning.x);
-			burnt.hiY = max(burnt.hiY, burning.y);
+			// cell by cell: one box over two fires far apart would rebuild every chunk between them
+			dirtyCells(burning.x, burning.y, burning.x, burning.y);
 			if (m_terrain && (grassFireHash(burning.x, burning.y, 10) & 0xFF) < GRASS_MARK_CHANCE && TheTerrainLogic) {
 				const Real mx = (burning.x - m_border + grassFireUnit(burning.x, burning.y, 11)) * MAP_XY_FACTOR;
 				const Real my = (burning.y - m_border + grassFireUnit(burning.x, burning.y, 12)) * MAP_XY_FACTOR;
@@ -1269,9 +1274,19 @@ void W3DGrassBuffer::stepBurning(W3DTreeBuffer *trees)
 		}
 	}
 	m_burning.resize(kept);
-	if (burnt.hiX >= 0) {
-		dirtyCells(burnt.loX, burnt.loY, burnt.hiX, burnt.hiY);
+}
+
+void W3DGrassBuffer::putOutFires(void)
+{
+	for (const BurningCell &burning : m_burning) {
+		if (burning.fireSystem != INVALID_PARTICLE_SYSTEM_ID && TheParticleSystemManager) {
+			TheParticleSystemManager->destroyParticleSystemByID((ParticleSystemID)burning.fireSystem);
+		}
+		if (burning.smokeSystem != INVALID_PARTICLE_SYSTEM_ID && TheParticleSystemManager) {
+			TheParticleSystemManager->destroyParticleSystemByID((ParticleSystemID)burning.smokeSystem);
+		}
 	}
+	m_burning.clear();
 }
 
 void W3DGrassBuffer::clearStructures(void)

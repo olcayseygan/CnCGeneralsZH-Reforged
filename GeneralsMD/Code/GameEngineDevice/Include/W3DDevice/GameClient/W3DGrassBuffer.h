@@ -158,7 +158,8 @@ private:
 	struct BurningCell
 	{
 		Int x, y;
-		UnsignedInt age;					///< logic frames since it caught
+		UnsignedInt start;				///< the logic frame it caught on
+		UnsignedInt age;					///< logic frames since it caught, as of its last step
 		UnsignedInt total;				///< how long this one burns, from its own hash
 		UnsignedInt fireSystem;		///< ParticleSystemID, 0 for none
 		UnsignedInt smokeSystem;
@@ -169,6 +170,7 @@ private:
 	std::vector<UnsignedByte> m_burnState;	///< a cell: 0 never alight, else it caught once; sized with m_cells when first lit
 	UnsignedInt m_lastBurnStepFrame = 0;
 	void igniteCell(Int x, Int y, Int generation);
+	void putOutFires(void);	///< every burning cell's flames and smoke gone, before the cells are
 	std::vector<FoliagePlacement::BladeStyle> m_bladeStyles;	///< one per source tile
 	// Local bounds keep grass on a plateau from making the whole height
 	// of the map count against the visible blade budget.

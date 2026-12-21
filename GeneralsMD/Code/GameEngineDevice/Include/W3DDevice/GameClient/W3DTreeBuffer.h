@@ -150,8 +150,9 @@ typedef struct {
 
 	// Fire, the client's alone and never saved: a burning tree chars black, and falls and sinks or is
 	// left standing as a snag.
-	UnsignedInt	burnAge;					///< logic frames since it caught, 0 when not alight
-	UnsignedInt	burnTotal;				///< how long this one burns, from its own hash
+	UnsignedInt	burnStart;				///< the logic frame it caught on
+	UnsignedInt	burnAge;					///< logic frames since it caught, as of its last step
+	UnsignedInt	burnTotal;				///< how long this one burns, from its own hash; 0 when not alight
 	UnsignedInt	fireSystem;				///< the big flames' ParticleSystemID, 0 for none
 	UnsignedInt	emberSystem;			///< the small flames it catches with and dies down to
 	UnsignedInt	smokeSystem;			///< its smoke
@@ -349,6 +350,7 @@ private:
 	Real		m_curSwayOffset[MAX_SWAY_TYPES];
 	UnsignedInt	m_lastSwayFrame;		///< last logic frame the sway was stepped on (drawTrees runs per render frame)
 	UnsignedInt	m_lastTreeStepFrame;	///< last logic frame stepTrees moved the toppling and pushed trees on
+	Int					m_burningTrees = 0;		///< trees alight now, held under a cap
 	BreezeInfo m_breezeForDraw{};
 	Bool m_pauseForDraw = FALSE;
 	Bool m_varietyBaked = FALSE;	///< the buffers hold the GroundFoliage option's scale and colour jitter
@@ -405,7 +407,9 @@ protected:
 	Int  getPartitionBucket(const Coord3D &pos) const;
 
 	void updateTopplingTree(TTree *tree);
-	Bool stepBurningTree(Int index);	///< TRUE while its char deepens, so its vertices are written again
+	Bool stepBurningTree(Int index, UnsignedInt now);	///< TRUE when its char deepens a step, so its vertices are written again
+	void igniteTree(Int index, Int generation);
+	void putOutFires(void);	///< every tree's flames and smoke gone, before the trees are
 	void lightTree(TTree &tree, UnsignedInt *system, const char *templateName, const Coord3D &where, Real size);
 	void applyTopplingForce( TTree *tree, const Coord3D* toppleDirection, Real toppleSpeed,
 																			 UnsignedInt options );

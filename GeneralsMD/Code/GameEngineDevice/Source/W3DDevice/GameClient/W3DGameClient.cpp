@@ -182,6 +182,26 @@ void W3DGameClient::addCrater(const Coord3D *pos, Real radius)
 }
 
 //-------------------------------------------------------------------------------------------------
+/** Grass and trees answer a weapon: called from logic's pass with a blast's or a flame's reach, and
+	* played after it.  A hit high over the ground (an aircraft, a roof) reaches nothing growing. */
+//-------------------------------------------------------------------------------------------------
+void W3DGameClient::foliageHit(const Coord3D *pos, Real radius, Bool fire)
+{
+	const Coord3D at = *pos;
+	LOGIC_AFTER_TICK( [=]() { foliageHit( &at, radius, fire ); } );
+	if (TheTerrainRenderObject == NULL || TheTerrainLogic == NULL)
+		return;
+	// the grass and its fire are drawn only by the modern Direct3D 11 frame, so the trees answer only there
+	// too: the same flamethrower burns the same forest edge on every device that shows it at all
+	if (TheGlobalData->m_classicGraphics || !RenderEffects::WorldEffectsAvailable())
+		return;
+	const Real MIN_HEIGHT_REACH = 15.0f;
+	if (pos->z - TheTerrainLogic->getGroundHeight(pos->x, pos->y) > max(MIN_HEIGHT_REACH, 0.5f * radius))
+		return;
+	TheTerrainRenderObject->foliageHit(Vector3(pos->x, pos->y, pos->z), radius, fire);
+}
+
+//-------------------------------------------------------------------------------------------------
 /** A building is down, in cells this screen sees: a soft stain with cracks in it.  Called from the
 	* body's change of state inside logic's pass, and played after it. */
 //-------------------------------------------------------------------------------------------------

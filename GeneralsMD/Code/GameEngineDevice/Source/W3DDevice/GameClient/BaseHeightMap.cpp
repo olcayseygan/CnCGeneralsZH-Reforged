@@ -2297,6 +2297,23 @@ void BaseHeightMapRenderObjClass::addGroundMark(const Vector3 &location, Real ra
 //=============================================================================
 // BaseHeightMapRenderObjClass::addCrater
 //=============================================================================
+void BaseHeightMapRenderObjClass::foliageHit(const Vector3 &location, Real radius, Bool fire)
+{
+	if (fire) {
+		if (m_treeBuffer)
+			m_treeBuffer->igniteTrees(location, radius, 0);
+		if (m_grassBuffer)
+			m_grassBuffer->ignite(location, radius);
+		return;
+	}
+	if (m_treeBuffer)
+		m_treeBuffer->blastTrees(location, radius);
+	// the grass goes off a little short of where the trees go down: the edge of a blast bends it
+	const Real GRASS_BLAST_SHARE = 0.7f;
+	if (m_grassBuffer)
+		m_grassBuffer->blast(location, GRASS_BLAST_SHARE * radius);
+}
+
 void BaseHeightMapRenderObjClass::addCrater(const Vector3 &location, Real radius)
 {
 #ifdef DO_SCORCH
@@ -2691,6 +2708,8 @@ void BaseHeightMapRenderObjClass::removeAllTrees()
 void BaseHeightMapRenderObjClass::stepTrees(void)
 {
 	m_treeBuffer->stepTrees();
+	if (m_grassBuffer)
+		m_grassBuffer->stepBurning(m_treeBuffer);
 	if (m_skirtTrees)
 		m_skirtTrees->stepTrees();	// the breeze and the pause; nothing of it topples
 	// The skirt's scenery, once the skirt is built: here at the sync point, outside the logic window,

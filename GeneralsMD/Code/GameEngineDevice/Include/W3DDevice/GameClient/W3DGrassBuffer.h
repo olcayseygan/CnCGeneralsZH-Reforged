@@ -80,6 +80,13 @@ public:
 	void clearFootprint(const Coord3D *pos, const GeometryInfo &geom, Real angle);
 	/// Every structure logic holds, after a save loaded.
 	void clearStructures(void);
+	/// A blast: everything growing within radius is thrown off, for the rest of the match.
+	void blast(const Vector3 &at, Real radius);
+	/// A flame: the grass within radius catches; a burning cell lights its neighbours and the trees
+	/// on it, then is bare ground.  Never saved.
+	void ignite(const Vector3 &at, Real radius);
+	/// At the render's sync point, once a logic frame: the burning cells burn on.
+	void stepBurning(W3DTreeBuffer *trees);
 	/// At the render's sync point: the structures logic made since the last look, which no build
 	/// placement told us of (a script's, an OCL's, a reinforcement's).  Nothing when no object is new.
 	void clearNewStructures(void);
@@ -148,6 +155,22 @@ private:
 	Bool m_anyFoliage;											///< a map with nothing to draw builds nothing
 	ObjectID m_seenObjectID;								///< logic's next ID at the last look at its structures: anything from it on is new
 	std::vector<UnsignedByte> m_cells;			///< FoliagePlacement::CELL_BYTES a cell, whole map, border included
+	struct BurningCell
+	{
+		Int x, y;
+		UnsignedInt start;				///< the logic frame it caught on
+		UnsignedInt age;					///< logic frames since it caught, as of its last step
+		UnsignedInt total;				///< how long this one burns, from its own hash
+		UnsignedInt fireSystem;		///< ParticleSystemID, 0 for none
+		UnsignedInt smokeSystem;
+		Int generation;						///< cells the fire passed through to reach this one
+		UnsignedByte tried;				///< the neighbours it has already had its one chance at, a bit each
+	};
+	std::vector<BurningCell> m_burning;
+	std::vector<UnsignedByte> m_burnState;	///< a cell: 0 never alight, else it caught once; sized with m_cells when first lit
+	UnsignedInt m_lastBurnStepFrame = 0;
+	void igniteCell(Int x, Int y, Int generation);
+	void putOutFires(void);	///< every burning cell's flames and smoke gone, before the cells are
 	std::vector<FoliagePlacement::BladeStyle> m_bladeStyles;	///< one per source tile
 	// Local bounds keep grass on a plateau from making the whole height
 	// of the map count against the visible blade budget.

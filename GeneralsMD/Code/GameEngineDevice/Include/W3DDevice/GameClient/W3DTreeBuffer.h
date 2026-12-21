@@ -148,6 +148,18 @@ typedef struct {
 
 	Char		snowState;					///< whether it stands on a snow class: -1 not asked yet, 0, 1 (the GroundFoliage dusting)
 
+	// Fire, the client's alone and never saved: a burning tree chars black, and falls and sinks or is
+	// left standing as a snag.
+	UnsignedInt	burnStart;				///< the logic frame it caught on
+	UnsignedInt	burnAge;					///< logic frames since it caught, as of its last step
+	UnsignedInt	burnTotal;				///< how long this one burns, from its own hash; 0 when not alight
+	UnsignedInt	fireSystem;				///< the big flames' ParticleSystemID, 0 for none
+	UnsignedInt	emberSystem;			///< the small flames it catches with and dies down to
+	UnsignedInt	smokeSystem;			///< its smoke
+	Int					burnGeneration;		///< how many trees the fire passed through to reach this one
+	Bool				burnt;						///< it has caught once and does not catch again
+	Real				charring;					///< 0 green to CHAR_MOST, taken off its shade
+
 } TTree;
 
 /// The individual data for a tree type.
@@ -214,8 +226,12 @@ public:
 	Int addTreeType(const W3DTreeDrawModuleData *data);
 	/// Updates a tree's location.  
 	Bool updateTreePosition(DrawableID id, Coord3D location, Real angle);
-	void pushAsideTree( DrawableID id, const Coord3D *pusherPos, 
+	void pushAsideTree( DrawableID id, const Coord3D *pusherPos,
 		const Coord3D *pusherDirection, ObjectID pusherID );
+	/// A blast: every standing tree within radius falls away from its middle, the nearer the faster.
+	void blastTrees(const Vector3 &at, Real radius);
+	/// A flame: every tree within radius that has not burnt yet catches fire.
+	void igniteTrees(const Vector3 &at, Real radius, Int generation);
 	/// Remove a tree.
 	void removeTree(DrawableID id);
 	/// Remove trees that would be under a building.
@@ -334,6 +350,7 @@ private:
 	Real		m_curSwayOffset[MAX_SWAY_TYPES];
 	UnsignedInt	m_lastSwayFrame;		///< last logic frame the sway was stepped on (drawTrees runs per render frame)
 	UnsignedInt	m_lastTreeStepFrame;	///< last logic frame stepTrees moved the toppling and pushed trees on
+	Int					m_burningTrees = 0;		///< trees alight now, held under a cap
 	BreezeInfo m_breezeForDraw{};
 	Bool m_pauseForDraw = FALSE;
 	Bool m_varietyBaked = FALSE;	///< the buffers hold the GroundFoliage option's scale and colour jitter
@@ -390,6 +407,10 @@ protected:
 	Int  getPartitionBucket(const Coord3D &pos) const;
 
 	void updateTopplingTree(TTree *tree);
+	Bool stepBurningTree(Int index, UnsignedInt now);	///< TRUE when its char deepens a step, so its vertices are written again
+	void igniteTree(Int index, Int generation);
+	void putOutFires(void);	///< every tree's flames and smoke gone, before the trees are
+	void lightTree(TTree &tree, UnsignedInt *system, const char *templateName, const Coord3D &where, Real size);
 	void applyTopplingForce( TTree *tree, const Coord3D* toppleDirection, Real toppleSpeed,
 																			 UnsignedInt options );
 

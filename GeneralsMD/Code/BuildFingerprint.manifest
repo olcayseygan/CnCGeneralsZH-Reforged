@@ -2911,8 +2911,6 @@ GameEngineDevice/Source/PosixDevice/Render/SdlHazardCloud.cpp
 GameEngineDevice/Source/PosixDevice/Render/SdlHazardCloudEmbers.cpp
 GameEngineDevice/Source/PosixDevice/Render/SdlHazardCloudEmbers.h
 GameEngineDevice/Source/PosixDevice/Render/SdlHazardCloudShared.cpp
-GameEngineDevice/Source/PosixDevice/Render/SdlHazardCloudSharedShader.cpp
-GameEngineDevice/Source/PosixDevice/Render/SdlHazardCloudSharedShader.h
 GameEngineDevice/Source/PosixDevice/Render/SdlPipelineCache.cpp
 GameEngineDevice/Source/PosixDevice/Render/SdlPipelineCache.h
 GameEngineDevice/Source/PosixDevice/Render/SdlPostAtmosphere.cpp
@@ -3004,6 +3002,7 @@ GameEngineDevice/Source/W3DDevice/GameClient/HazardCloudCore.cpp
 GameEngineDevice/Source/W3DDevice/GameClient/HazardCloudFlow.cpp
 GameEngineDevice/Source/W3DDevice/GameClient/HazardCloudShader.cpp
 GameEngineDevice/Source/W3DDevice/GameClient/HazardCloudSharedModel.cpp
+GameEngineDevice/Source/W3DDevice/GameClient/HazardCloudSharedShader.cpp
 GameEngineDevice/Source/W3DDevice/GameClient/HazardCloudUnsupported.cpp
 GameEngineDevice/Source/W3DDevice/GameClient/HeightMap.cpp
 GameEngineDevice/Source/W3DDevice/GameClient/ParticleGpuShader.cpp
@@ -3109,6 +3108,7 @@ Libraries/Include/Platform/HazardCloudFlow.h
 Libraries/Include/Platform/HazardCloudPolicy.h
 Libraries/Include/Platform/HazardCloudShared.h
 Libraries/Include/Platform/HazardCloudSharedModel.h
+Libraries/Include/Platform/HazardCloudSharedShader.h
 Libraries/Include/Platform/IsWindows9x.h
 Libraries/Include/Platform/LoadTiming.h
 Libraries/Include/Platform/MSVCCompat.h

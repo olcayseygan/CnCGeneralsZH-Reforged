@@ -1438,6 +1438,7 @@ std::unique_ptr<HazardCloudShared::Renderer> s_sharedCloud;
 HazardCloudShared::Model s_sharedCloudModel;
 std::map<FieldKey, HazardCloudShared::Source> s_sharedCloudFields;
 HazardCloudShared::Bounds s_sharedCloudBounds = {};
+std::string s_sharedCloudError;
 float s_sharedTerrainChecked = -100;
 bool s_sharedTerrainValid = false, s_sharedCloudReady = false, s_sharedCloudFailed = false;
 bool warmSharedClouds()
@@ -1723,6 +1724,9 @@ void drawSharedClouds(const AABoxClass &view, const HazardCloud::Camera &camera,
 	s_sharedCloud->setHeatEnabled(TheGlobalData->m_useHeatEffects != FALSE);
 	std::string error;
 	s_sharedCloudReady = s_sharedCloud->render(camera, s_sharedCloudModel, seconds, error);
+	if (!s_sharedCloudReady && error != s_sharedCloudError)
+		DEBUG_LOG(("HAZARDCLOUD: Classic clouds stand in: %s\n", error.c_str()));
+	s_sharedCloudError = error;
 }
 
 bool drawModernCloud(const FieldKey &key, FieldState &state, float fade, float seconds, int now,

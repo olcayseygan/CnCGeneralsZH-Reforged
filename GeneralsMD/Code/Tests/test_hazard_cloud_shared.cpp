@@ -92,6 +92,30 @@ void binCoverageMatchesSupport()
 	}
 }
 
+void theSlabFollowsTheGround()
+{
+	auto sources = fields(1, true);
+	const float height = sources[0].field.height;
+	S::Model model;
+	CHECK(model.setSources(sources, {-99, 61, 25, 185, 7, 60}));
+	// A hill of 90 under the cloud widens the ray's interval, never the slices.
+	const S::Bounds hill = model.slab({10, 100});
+	CHECK_EQ(hill.bottom, 0.f);
+	CHECK_EQ(hill.top, height);
+	CHECK_EQ(hill.minZ, 10.f);
+	CHECK_EQ(hill.maxZ, 100 + height);
+	// A deck over that hill has to fit wherever the ground lies below it.
+	sources[0].terrain = false;
+	sources[0].field.ground.z = 120;
+	CHECK(model.setSources(sources, {-99, 61, 25, 185, 7, 60}));
+	const S::Bounds deck = model.slab({10, 100});
+	CHECK_EQ(deck.bottom, 20.f);
+	CHECK_EQ(deck.top, 110 + height);
+	const S::Bounds noGround = model.slab({});
+	CHECK_EQ(noGround.bottom, 120.f);
+	CHECK_EQ(noGround.maxZ, 120 + height);
+}
+
 void productionSnapshotsAreTransactional()
 {
 	auto sources = fields(129, true);
@@ -145,6 +169,7 @@ void productionSnapshotsAreTransactional()
 
 TEST(shared_cloud_bins_retain_257_overlapping_fields) { uncappedBins(); }
 TEST(shared_cloud_bins_cover_all_129_distributed_supports) { binCoverageMatchesSupport(); }
+TEST(shared_cloud_slices_follow_the_ground) { theSlabFollowsTheGround(); }
 TEST(shared_cloud_snapshots_are_transactional) { productionSnapshotsAreTransactional(); }
 
 TEST(shared_cloud_capability_declines_without_a_backend)

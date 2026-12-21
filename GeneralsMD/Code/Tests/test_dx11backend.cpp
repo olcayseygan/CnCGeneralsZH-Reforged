@@ -33,6 +33,7 @@
 #include "dx11resource.h"
 #include "dx11water.h"
 #include "Platform/HazardCloudCore.h"
+#include "Platform/HazardCloudSharedShader.h"
 #include "Platform/WaterConstants.h"
 
 #include <math.h>
@@ -2369,11 +2370,11 @@ TEST(dx11backend_the_hazard_cloud_programs_compile_at_shader_model_5)
 	struct Program { std::string source; bool vertex; };
 	const Program programs[] = {
 		{ HazardCloud::vertexShader(), true },
-		{ HazardCloud::pixelShader(HazardCloud::Pass::Volume, false), false },
-		{ HazardCloud::pixelShader(HazardCloud::Pass::Composite, false), false },
-		{ HazardCloud::pixelShader(HazardCloud::Pass::Density, false), false },
-		{ HazardCloud::pixelShader(HazardCloud::Pass::Lighting, false), false },
-		{ HazardCloud::pixelShader(HazardCloud::Pass::Heat, false), false },
+		{ HazardCloudShared::sharedPixelShader(HazardCloudShared::ShaderPass::Inject, false), false },
+		{ HazardCloudShared::sharedPixelShader(HazardCloudShared::ShaderPass::Light, false), false },
+		{ HazardCloudShared::sharedPixelShader(HazardCloudShared::ShaderPass::Volume, false), false },
+		{ HazardCloudShared::sharedPixelShader(HazardCloudShared::ShaderPass::Composite, false), false },
+		{ HazardCloudShared::sharedPixelShader(HazardCloudShared::ShaderPass::Heat, false), false },
 		{ HazardCloud::emberVertexShader(false), true },
 		{ HazardCloud::emberPixelShader(false), false },
 	};

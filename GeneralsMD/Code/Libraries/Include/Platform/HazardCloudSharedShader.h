@@ -4,5 +4,6 @@
 #include <string>
 namespace HazardCloudShared {
 enum class ShaderPass { Inject, Light, Volume, Composite, Heat };
-std::string sharedPixelShader(ShaderPass pass);
+// The register spaces are for SDL GPU alone, as in HazardCloudCore.h.
+std::string sharedPixelShader(ShaderPass pass, bool registerSpaces);
 }

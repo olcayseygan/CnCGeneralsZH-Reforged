@@ -486,7 +486,7 @@ bool PosixDevice9::Read_Soft_Depth(SdlMainViewSnapshot &view)
 namespace RenderParticles {
 void AllowEnhancements(IDirect3DDevice9 *d,bool e) { if(d) static_cast<PosixDevice9 *>(d)->Allow_Particle_Enhancements(e); }
 void SetSoftParticles(IDirect3DDevice9 *d,bool e) { if(d) static_cast<PosixDevice9 *>(d)->Set_Soft_Particles(e); }
-void SetFireLook(IDirect3DDevice9 *d,bool e) { if(d) static_cast<PosixDevice9 *>(d)->Set_Fire_Look(e); }
+void SetCardLook(IDirect3DDevice9 *d,CardLook look) { if(d) static_cast<PosixDevice9 *>(d)->Set_Card_Look(look); }
 void TakeSceneDepth(IDirect3DDevice9 *d) { if(d) static_cast<PosixDevice9 *>(d)->Take_Particle_Depth(); }
 }
 

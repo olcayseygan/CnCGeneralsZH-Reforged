@@ -218,16 +218,33 @@ public:
 
 	/// The cell of its template's flipbook this particle shows now (ParticleSystemTemplate's Flipbook
 	/// fields), counted row by row from the top left; 0 for a card that is not a flipbook.
-	UnsignedInt getFlipbookFrame( void ) const;
-	/// Whether this particle's flipbook frame is drawn flipped left to right (FlipbookMirror).
+	UnsignedInt getFlipbookFrame( void ) const { return getFlipbookMoment().frame; }
+	/// Whether this particle's flipbook frame is drawn flipped left to right (FlipbookMirror, FlipbookSunSide).
 	Bool isFlipbookMirrored( void ) const { return m_flipbookMirrored; }
 
-	/** The flipbook cell for a particle: an atlas of frames cut into variants equal runs, the run it
+	/// Where a flipbook stands: the cell shown, the one it turns into and how far it has turned, 0 to
+	/// under 1.  A run at its last frame turns into itself.
+	struct FlipbookMoment
+	{
+		UnsignedInt	frame;
+		UnsignedInt	next;
+		Real				turned;
+	};
+	FlipbookMoment getFlipbookMoment( void ) const;
+
+	/** The flipbook moment of a particle: an atlas of frames cut into variants equal runs, the run it
 		* picked, the frame it starts on inside that run, its age and lifetime in logic frames, and the
 		* rate in frames a second with the game seconds a logic frame lasts (a rate of 0 plays the run
 		* once over the life).  Pure, so the tests can hold it. */
-	static UnsignedInt flipbookFrameAt( UnsignedInt frames, UnsignedInt variants, UnsignedInt variant, UnsignedInt start,
+	static FlipbookMoment flipbookMomentAt( UnsignedInt frames, UnsignedInt variants, UnsignedInt variant, UnsignedInt start,
 		UnsignedInt age, UnsignedInt lifetime, Real rate, Real secondsPerLogicFrame );
+	static UnsignedInt flipbookFrameAt( UnsignedInt frames, UnsignedInt variants, UnsignedInt variant, UnsignedInt start,
+		UnsignedInt age, UnsignedInt lifetime, Real rate, Real secondsPerLogicFrame )
+	{
+		return flipbookMomentAt( frames, variants, variant, start, age, lifetime, rate, secondsPerLogicFrame ).frame;
+	}
+	/// The renderer's word, once a frame, on which side of the picture the sun stands (FlipbookSunSide).
+	static void noteSunOnRight( Bool onRight ) { m_sunOnRight = onRight; }
 	/// How many frames one run of the atlas holds: frames over variants, the whole atlas for 0 or 1 or too many.
 	static UnsignedInt flipbookRunLength( UnsignedInt frames, UnsignedInt variants );
 
@@ -270,7 +287,8 @@ protected:
 	Bool							m_diesThisUpdate;											///< set on the job pool, read when the dead are removed; never saved
 	UnsignedByte			m_flipbookStart;											///< the flipbook cell it starts on inside its run; drawing only, never saved
 	UnsignedByte			m_flipbookVariant;										///< the run of frames it plays (FlipbookVariants); drawing only, never saved
-	Bool							m_flipbookMirrored;										///< drawn flipped left to right (FlipbookMirror); drawing only, never saved
+	Bool							m_flipbookMirrored;										///< drawn flipped left to right (FlipbookMirror, FlipbookSunSide); drawing only, never saved
+	static Bool				m_sunOnRight;													///< noteSunOnRight's last word
 public:
 	Bool							m_inSystemList;
 	Bool							m_inOverallList;
@@ -698,7 +716,13 @@ public:
 		* all work inside it.  Frames left over past the last whole run are never shown.
 		* "FlipbookMirror = Yes" draws about half the particles flipped left to right, picked at birth,
 		* and only with a FlipbookGrid: a plain card ignores it.  It mirrors the sorted billboards, which is nearly every smoke, fire and dust system; an
-		* alpha-tested, ground-aligned or volume flipbook, drawn by the point group, is not mirrored. */
+		* alpha-tested, ground-aligned or volume flipbook, drawn by the point group, is not mirrored.
+		* "FlipbookSunSide = Yes" is for art painted with the sun on its left, and flips a particle born
+		* while the sun stands on the right of the picture, so its lit side faces the light.  Such a
+		* system takes no FlipbookMirror and little spin.  Picked at birth and kept, so a turning camera
+		* never flips smoke that is already in the air.
+		* The Direct3D 11 billboards fade each frame into the next (FIRE_LOOK_FLIPBOOK in ffshader.h),
+		* except under FireLook, whose age and seed ride where the next frame would. */
 	/** "Emissive = Yes": an alpha blended system that gives light rather than takes it, a fireball's
 		* body: no glow from nearby fires and lights, and nothing cast into the sun's smoke map, so it
 		* neither shades itself nor darkens the ground under it.  Drawing only. */
@@ -714,6 +738,7 @@ public:
 	Bool isFlipbookRandomStart( void ) const { return m_flipbookRandomStart; }
 	UnsignedInt getFlipbookVariants( void ) const { return m_flipbookVariants; }
 	Bool isFlipbookMirror( void ) const { return m_flipbookMirror; }
+	Bool isFlipbookSunSide( void ) const { return m_flipbookSunSide; }
 
 	// This function was made const because of update modules' module data being all const.
 	ParticleSystem *createSlaveSystem( Bool createSlaves = TRUE ) const ;					///< if returns non-NULL, it is a slave system for use
@@ -749,6 +774,7 @@ protected:
 	Bool											m_flipbookRandomStart;						///< each particle starts on a random flipbook frame (client only)
 	UnsignedByte							m_flipbookVariants;								///< equal runs of frames, each particle playing one, 1 for the whole atlas (client only)
 	Bool											m_flipbookMirror;									///< about half the particles drawn flipped left to right (client only)
+	Bool											m_flipbookSunSide;								///< the art's lit left side turned to the sun at birth (client only)
 
 	// This has to be mutable because of the delayed initialization thing in createSlaveSystem
 	mutable const ParticleSystemTemplate *m_slaveTemplate;		///< if non-NULL, use this to create a slave system

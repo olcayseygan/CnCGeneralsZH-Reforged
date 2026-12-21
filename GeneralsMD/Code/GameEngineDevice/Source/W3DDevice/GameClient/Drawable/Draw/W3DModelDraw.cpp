@@ -4019,7 +4019,7 @@ void W3DModelDraw::drawNightGlows(RenderInfoClass& /*rinfo*/)
 		PointGroupClass::Write_Billboard(range.Vertices + 4 * i, view, Vector3(light.glowX, light.glowY, light.glowZ),
 			light.glowSize, 0, colour, noGlow);
 	}
-	PointGroupClass::Insert_Sorted_Billboards(&range, count, texture, shader, false, false, true, false);
+	PointGroupClass::Insert_Sorted_Billboards(&range, count, texture, shader, false, RenderParticles::CARD_PLAIN, true, false);
 }
 
 //-------------------------------------------------------------------------------------------------

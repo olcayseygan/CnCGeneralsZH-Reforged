@@ -485,6 +485,11 @@ which only the device-less tests still link. `HazardCloud::Supported()` is true 
 11 frame presents on a feature level 11 device, so the Cloud style selector shows on the default
 renderer and stays hidden under `-d3d9` and `-headless`.
 
+Since 2026-12-22 `DX11HazardCloud.cpp` draws every cloud from one shared volume, as the SDL backend
+does (`docs/hazard-clouds.md`), and the two compile the same model and shader text
+(`HazardCloudSharedModel.cpp`, `HazardCloudSharedShader.cpp`). The one layer per cloud that this
+section described until then is gone from Windows.
+
 The extended field rules in `W3DParticleSys.cpp` (keys, owner choice, grace period, initial delay)
 now need the Volumetric style as well as the capability, and the Classic graphics setting turns
 them off, so a Classic player on any platform tracks the fields as upstream did. The cloud programs

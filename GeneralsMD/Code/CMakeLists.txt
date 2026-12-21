@@ -1979,8 +1979,7 @@ if(ZH_PLATFORM_POSIX)
   target_sources(w3ddevice PRIVATE
     ${ZH_POSIX_RENDER_DIR}/SdlHazardCloud.cpp
     ${ZH_POSIX_RENDER_DIR}/SdlHazardCloudEmbers.cpp
-    ${ZH_POSIX_RENDER_DIR}/SdlHazardCloudShared.cpp
-    ${ZH_POSIX_RENDER_DIR}/SdlHazardCloudSharedShader.cpp)
+    ${ZH_POSIX_RENDER_DIR}/SdlHazardCloudShared.cpp)
   target_sources(w3ddevice PRIVATE
     ${ZH_POSIX_RENDER_DIR}/SdlReachOverlay.cpp
     ${ZH_POSIX_RENDER_DIR}/SdlReachOverlayShader.cpp
@@ -2818,7 +2817,8 @@ add_lib_test(test_engineshader engineshader)
 add_lib_test(test_dx11backend dx11backend dx11post)
 # The hazard clouds' text, which the backend compiles for DX11HazardCloud.cpp.
 target_sources(test_dx11backend PRIVATE
-  ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Source/W3DDevice/GameClient/HazardCloudShader.cpp)
+  ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Source/W3DDevice/GameClient/HazardCloudShader.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Source/W3DDevice/GameClient/HazardCloudSharedShader.cpp)
 target_include_directories(test_dx11backend PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Libraries/Include)
 set_target_properties(test_dx11backend PROPERTIES CXX_STANDARD 17)
 add_lib_test(test_dx11post dx11post dx11device user32)
@@ -3274,7 +3274,7 @@ find_program(ZH_SPIRV_VAL spirv-val)
 add_lib_test(test_shader_sdl ffvertex engineshader sdl3shadercompile)
 target_sources(test_shader_sdl PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Source/W3DDevice/GameClient/HazardCloudShader.cpp
-  ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Source/PosixDevice/Render/SdlHazardCloudSharedShader.cpp)
+  ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Source/W3DDevice/GameClient/HazardCloudSharedShader.cpp)
 # Reflect the Linux Modern water blocks against their CPU upload structures.
 if(ZH_PLATFORM_LINUX)
   target_link_libraries(test_shader_sdl PRIVATE spirv-cross-c)

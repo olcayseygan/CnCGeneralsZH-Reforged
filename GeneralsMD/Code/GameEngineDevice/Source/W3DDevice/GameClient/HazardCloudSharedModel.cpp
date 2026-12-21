@@ -38,6 +38,29 @@ bool Model::setSources(const std::vector<Source> &sources, const Bounds &bounds)
 	return true;
 }
 
+Bounds Model::slab(const std::vector<float> &groundHeights) const
+{
+	float lowestGround = 0, highestGround = 0;
+	if (!groundHeights.empty()) {
+		const auto extrema = std::minmax_element(groundHeights.begin(), groundHeights.end());
+		lowestGround = *extrema.first;
+		highestGround = *extrema.second;
+	}
+	Bounds slab = domain;
+	slab.bottom = (std::numeric_limits<float>::max)();
+	slab.top = std::numeric_limits<float>::lowest();
+	for (const Source &source : values) {
+		// A source on a deck keeps its plane, wherever the ground runs beneath it.
+		const bool followsGround = source.terrain && !groundHeights.empty();
+		const float plane = source.field.ground.z;
+		slab.bottom = (std::min)(slab.bottom, followsGround ? 0 : plane - highestGround);
+		slab.top = (std::max)(slab.top, source.field.height + (followsGround ? 0 : plane - lowestGround));
+	}
+	slab.minZ = lowestGround + slab.bottom;
+	slab.maxZ = highestGround + slab.top;
+	return slab;
+}
+
 Grid Model::buildBins(float cellSize) const
 {
 	Grid grid;

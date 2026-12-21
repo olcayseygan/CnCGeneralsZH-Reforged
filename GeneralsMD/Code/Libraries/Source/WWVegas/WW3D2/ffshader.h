@@ -136,8 +136,9 @@ struct CombinerDescription
 
 	// D3D11 only: a sorted billboard of a fire or explosion system (FIRE_LOOK_*, FIRE_LOOK_SAMPLING).
 	// FIRE_LOOK_ALPHA wears the flame away through the alpha, for a SRCALPHA blend; FIRE_LOOK_COLOUR
-	// through the colour, for an additive one.  Initialised here for a caller that fills the rest
-	// field by field.
+	// through the colour, for an additive one.  FIRE_LOOK_FLIPBOOK fades the card's flipbook frame
+	// into the next one instead (FIRE_LOOK_FLIPBOOK_STEP).  Initialised here for a caller that fills
+	// the rest field by field.
 	unsigned FireLook = 0;
 
 	// D3D11 only: a house colour mesh under the Team Glow option (DX11BackendClass::Set_Team_Glow).  After
@@ -167,7 +168,8 @@ enum
 {
 	FIRE_LOOK_NONE = 0,
 	FIRE_LOOK_ALPHA = 1,
-	FIRE_LOOK_COLOUR = 2
+	FIRE_LOOK_COLOUR = 2,
+	FIRE_LOOK_FLIPBOOK = 3	// no fire: a flipbook card that fades into its next frame
 };
 
 enum
@@ -1074,6 +1076,21 @@ const unsigned NORMAL_MAPPED_LIGHTS = 4;
 	"    current.rgb = lerp(current.rgb, fire_ramp(fire_heat) * fire_level, 0.65);\n" \
 	"    float fire_edge = fire_age * fire_age * 0.9 - 0.1;\n" \
 	"    float fire_keep = smoothstep(fire_edge, fire_edge + 0.2, fire_shape * (0.5 + 0.5 * fire_grain));\n"
+
+// A flipbook billboard that is no fire (FIRE_LOOK_FLIPBOOK).  Sixteen frames over a smoke's five
+// seconds are three a second, and a card that swaps one for the next jerks.  The second coordinate
+// set's v is the same for the whole card and packs, as eight times a whole number plus the flipbook's
+// log2 frames a side, the cells from this frame to the next (across + 16 plus 32 times down + 16),
+// and in its fraction how far the card has turned, 0.01 + 0.98 * turned
+// (W3DParticleSys.cpp, flipbookTurn).  The step is the same at every corner, so a mirrored card needs
+// nothing more and the second sample takes the mip the first did.
+#define FIRE_LOOK_FLIPBOOK_STEP \
+	"    float flipbook_turned = saturate((frac(input.TexCoord1.y) - 0.01) / 0.98);\n" \
+	"    uint flipbook_packed = (uint)input.TexCoord1.y;\n" \
+	"    float2 flipbook_cells = float2((float)((flipbook_packed >> 3) & 31u), (float)(flipbook_packed >> 8)) - 16.0;\n" \
+	"    float2 flipbook_step = flipbook_cells / (float)(1u << (flipbook_packed & 7u));\n"
+#define FIRE_LOOK_FLIPBOOK_SAMPLE \
+	"    texel = lerp(texel, Texture0.Sample(Sampler0, input.TexCoord0 + flipbook_step), flipbook_turned);\n"
 
 // The constant block's fields for it, declared after SkyUp: DX11BackendClass::PixelConstantBlock.
 // The soft particles' field closes it, so a program that fades declares the whole block.

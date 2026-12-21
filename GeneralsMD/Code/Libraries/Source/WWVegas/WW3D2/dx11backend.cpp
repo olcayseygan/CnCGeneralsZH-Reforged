@@ -265,7 +265,7 @@ DX11BackendClass::DX11BackendClass()
 	, ShadowSkyFill(0.0f)
 	, ShadowReceiving(false)
 	, SmokeGlow(false)
-	, FireLook(false)
+	, CardLook(RenderParticles::CARD_PLAIN)
 	, Emissive(false)
 	, TeamGlow(false)
 	, HemiAmbient(false)
@@ -2026,10 +2026,10 @@ void DX11BackendClass::Set_Smoke_Glow(bool glow)
 	}
 }
 
-void DX11BackendClass::Set_Fire_Look(bool fire)
+void DX11BackendClass::Set_Card_Look(RenderParticles::CardLook look)
 {
-	if (FireLook != fire) {
-		FireLook = fire;
+	if (CardLook != look) {
+		CardLook = look;
 		PipelineChanged = true;
 	}
 }
@@ -2074,13 +2074,13 @@ bool DX11BackendClass::Team_Glow() const
 }
 
 /** Which way a fire billboard wears its look: through the colour for a blend that adds it
-		unweighted, through the alpha otherwise.  Off under Classic, whose picture is -d3d9's
-		(SoftParticlesAllowed carries that setting), and off for anything but a one-stage fixed-function
-		draw with a second coordinate set to read, and for a multiplicative blend, which a burnt-away
-		flame would darken rather than leave. */
+		unweighted, through the alpha otherwise.  A flipbook's fades its frames whichever the blend.  Off
+		under Classic, whose picture is -d3d9's (SoftParticlesAllowed carries that setting), and off for
+		anything but a one-stage fixed-function draw with a second coordinate set to read, and for a
+		multiplicative blend, which a burnt-away flame would darken rather than leave. */
 unsigned DX11BackendClass::Fire_Look() const
 {
-	if (!FireLook || !SoftParticlesAllowed || ShadowMapBound
+	if (CardLook == RenderParticles::CARD_PLAIN || !SoftParticlesAllowed || ShadowMapBound
 		|| VertexProgram != ENGINE_SHADER_NONE || PixelProgram != ENGINE_SHADER_NONE
 		|| (VertexFormat & D3DFVF_XYZRHW) != 0
 		|| (VertexFormat & D3DFVF_TEXCOUNT_MASK) < D3DFVF_TEX2
@@ -2092,6 +2092,9 @@ unsigned DX11BackendClass::Fire_Look() const
 	const DWORD destination = RenderStates.Get_Render_State(D3DRS_DESTBLEND);
 	if (source == D3DBLEND_DESTCOLOR || source == D3DBLEND_ZERO || destination == D3DBLEND_SRCCOLOR) {
 		return FIRE_LOOK_NONE;
+	}
+	if (CardLook == RenderParticles::CARD_FLIPBOOK) {
+		return FIRE_LOOK_FLIPBOOK;
 	}
 	return (source == D3DBLEND_ONE) ? FIRE_LOOK_COLOUR : FIRE_LOOK_ALPHA;
 }

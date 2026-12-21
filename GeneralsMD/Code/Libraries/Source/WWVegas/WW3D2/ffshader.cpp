@@ -273,7 +273,8 @@ static bool generate_combiners(const CombinerDescription & description,
 	const unsigned effect = (volumetric && description.DrawEffect < DRAW_EFFECT_COUNT)
 		? description.DrawEffect : DRAW_EFFECT_NONE;
 	// The fire look reads no constant, but the vertex half that feeds it is the D3D11 one's.
-	const unsigned fire = volumetric ? description.FireLook : FIRE_LOOK_NONE;
+	const bool flipbook = volumetric && description.FireLook == FIRE_LOOK_FLIPBOOK;
+	const unsigned fire = (volumetric && !flipbook) ? description.FireLook : FIRE_LOOK_NONE;
 	// The ground's sun per pixel, which needs WorldFromClip and the heights whether or not a shadow lands.
 	const bool relight = volumetric && description.PixelPipeline.TerrainRelight;
 	// The Ground Relief option over a draw whose stage 0 is the atlas (the 3-way tiles).
@@ -319,6 +320,9 @@ static bool generate_combiners(const CombinerDescription & description,
 			snprintf(line, sizeof(line), "    texel = float4(1.0, 1.0, 1.0, 1.0);\n");
 		}
 		body += line;
+		if (stage == 0 && flipbook && source.TextureBound) {
+			body += FIRE_LOOK_FLIPBOOK_SAMPLE;
+		}
 		// The Ground Relief option's ledges over the atlas's texel, as the two layer ground draws them.
 		if (stage == 0 && relief && source.TextureBound) {
 			body += "    texel = terrain_ledge(texel);\n";
@@ -507,6 +511,9 @@ static bool generate_combiners(const CombinerDescription & description,
 	hlsl += "    float4 current = input.Diffuse;\n";
 	if (fire != FIRE_LOOK_NONE) {
 		hlsl += FIRE_LOOK_BEND;
+	}
+	if (flipbook) {
+		hlsl += FIRE_LOOK_FLIPBOOK_STEP;
 	}
 	hlsl += body;
 	// Before the shade and the fog, as the art's own colour would be.

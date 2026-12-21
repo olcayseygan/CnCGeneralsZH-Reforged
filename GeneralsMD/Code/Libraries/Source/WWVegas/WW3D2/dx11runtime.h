@@ -55,6 +55,7 @@
 // RenderWindow, RenderRect and RenderPoint: on Windows HWND, RECT and POINT themselves (A0).  Off
 // Windows there is no Direct3D 11, and dx11runtime_posix.cpp answers every call as a machine without
 // it would: nothing is ever active.
+#include "Platform/RenderParticles.h"
 #include "Platform/RenderTypes.h"
 
 #include <string>
@@ -293,9 +294,9 @@ const char * Direct3D11_Take_Dlss_Report();
 // (DX11BackendClass::Set_Smoke_Glow).  The sorting pool sets it around the smoke billboards' runs.
 void Direct3D11_Set_Smoke_Glow(bool glow);
 
-// The draws that follow are a fire or explosion system's billboards, with each particle's age and
-// seed in the second coordinate set (DX11BackendClass::Set_Fire_Look).  The sorting pool sets it.
-void Direct3D11_Set_Fire_Look(bool fire);
+// What the billboards that follow carry in the second coordinate set (DX11BackendClass::Set_Card_Look).
+// The sorting pool sets it.
+void Direct3D11_Set_Card_Look(RenderParticles::CardLook look);
 
 // The scene's opaque meshes drawn instanced (DX11BackendClass::Set_Instances): ready says the frame
 // can take it now, set makes the indexed draws that follow one per world (rows of a Matrix3D, NULL

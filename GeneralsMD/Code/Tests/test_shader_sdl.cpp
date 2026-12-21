@@ -1385,7 +1385,7 @@ TEST(authored_surf_wrapper_compiles_with_original_fixed_function_fog_and_alpha)
 
 // Keep BaseType.h's legacy min/max macros out of the independent shader cases above.
 #include "Platform/HazardCloudCore.h"
-#include "../GameEngineDevice/Source/PosixDevice/Render/SdlHazardCloudSharedShader.h"
+#include "Platform/HazardCloudSharedShader.h"
 // Shared clouds must retain SDL descriptor bindings on Vulkan and Metal.
 TEST(shared_cloud_programs_compile_validate_and_translate)
 {
@@ -1397,7 +1397,7 @@ TEST(shared_cloud_programs_compile_validate_and_translate)
 		{HazardCloud::emberPixelShader(true), false}
 	};
 	for (unsigned pass = 0; pass < 5; ++pass)
-		programs.push_back({HazardCloudShared::sharedPixelShader(static_cast<ShaderPass>(pass)), false});
+		programs.push_back({HazardCloudShared::sharedPixelShader(static_cast<ShaderPass>(pass), true), false});
 	for (const auto &program : programs) {
 		std::vector<unsigned char> spirv;
 		std::string log, msl;

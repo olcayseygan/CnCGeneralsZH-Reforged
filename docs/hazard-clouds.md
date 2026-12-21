@@ -23,12 +23,22 @@ game's own picture, puddles included. The heat effects option takes the nuclear 
   `PosixDevice/Render/SdlHazardCloud*.cpp`. `Supported()` is true when the device in use is the SDL
   GPU device and it provides a sampleable scene depth plus the R16F/RGBA16F/RGBA32F formats the
   clouds use. Its shaders go through `SDL3_Create_Shader`, so Metal gets them transpiled from SPIR-V.
-- **Direct3D 11 backend**, Windows: `W3DDevice/GameClient/DX11HazardCloud.cpp`. `Supported()` is
+- **The shared volume**, on every backend: `Platform/HazardCloudShared.h` (the renderer API),
+  `HazardCloudSharedModel.cpp` (sources, bounds and bins) and `HazardCloudSharedShader.cpp` (the
+  passes' text, cut out of `HazardCloudShader.cpp`). All visible clouds are baked into one 256 x 256
+  x 24 volume, 8 slices a frame at most, and drawn by one half-resolution march and one composite,
+  so the screen cost no longer grows with their number. The slices follow the ground, or a hill
+  would leave a cloud on its side two or three of the 24. Where clouds overlap, the density stops
+  at twice the strongest one, or a Toxin Tractor's work ends as flat green fog.
+- **Direct3D 11 backend**, Windows: `W3DDevice/GameClient/DX11HazardCloud.cpp`, the shared volume
+  alone: `CreateLayer()` returns null there. `Supported()` is
   true while the Direct3D 11 frame presents (not under `-d3d9` or `-headless`) on a feature level
   11 device that renders and samples R16F and RGBA16F and samples RGBA32F and R32F. The same HLSL
   is compiled at shader model 5 without SDL's register spaces, through
   `DX11BackendClass::Compile_Program`, so the programs land in `Run/dx11shaders.cache` and a second
-  run compiles nothing. `test_dx11backend` compiles every pass and fails if FXC refuses one.
+  run compiles nothing. `test_dx11backend` compiles every pass and fails if FXC refuses one. A layer
+  per cloud, which this backend drew until 2026-12-22, marched and composited the screen up to eight
+  times a frame.
 - **No backend**: `HazardCloudUnsupported.cpp`, where `Supported()` is false and `CreateLayer()`
   returns null, linked only into the tests that carry no device.
 
@@ -47,9 +57,8 @@ by height and owner, owner binding for nuclear pulses, the sparse-emitter grace 
 systems still in their initial delay) runs only with a backend and the Volumetric style. The device
 is asked once and the answer cached; the mode is decided at the sync point only, and when it changes
 the field tables are cleared before their key ordering changes. The first sync point with Volumetric
-on (or a new device) also initializes a throwaway layer, which builds the programs every layer
-shares: built by the first hazard, a program missing from the shader cache froze that frame for 3.6
-to 5.5 s on Direct3D 11.
+on (or a new device) also makes the shared renderer and its programs: built by the first hazard, a
+program missing from the shader cache froze that frame for 3.6 to 5.5 s on Direct3D 11.
 
 A field's object fires its weapon on the frame it dies, so one last system turns up with no living
 owner. It joins the bound field already standing at the same place and palette, the dead owner's,
@@ -78,20 +87,19 @@ new field. A cloud that only ages or is stirred rebakes at most `BakesPerSecond`
 second, and a wake grid with no infantry moving and nothing left to heal is put at rest and not
 uploaded again. `test_hazard_cloud_policy` holds both rules.
 
-The client admits at most eight visible cloud layers within a 192 MiB atlas-cache budget.
-Over-budget fields, unknown effects and missing GPU resources keep the Classic effect. Clouds draw
-after opaque geometry and water in the main scene; reflection and custom passes leave the
-main-view caches and wakes alone. A map's end frees the layers; the programs and screen-sized
-targets they share stay until `ReleaseDevice`, which `releaseCloudResources` calls at the display's
-device sites (teardown, alt-tab reset, a resolution or window change).
+The shared volume takes every visible cloud. Unknown effects and missing GPU resources keep the
+Classic effect. Clouds draw after opaque geometry and water in the main scene; reflection and
+custom passes leave the main-view caches and wakes alone. A map's end empties the volume; its
+programs and targets stay until `releaseCloudResources` drops the renderer at the display's device
+sites (teardown, alt-tab reset, a resolution or window change).
 
 The support model follows height-map terrain or an elevated plane. Cliffs and crossing decks have no
 dedicated fixture or automatic geometry fallback: one height per XY sample cannot represent
 several support surfaces within a field. Exactly coincident owners of the same palette cannot be
 told apart by position.
 
-`HAZARDCLOUD:` in the Windows log says when a layer first draws on Direct3D 11, and why the clouds
-stopped if a program or a texture was refused.
+`HAZARDCLOUD:` in the Windows log says when the shared volume is first lit on Direct3D 11, and why
+the clouds stopped if a program or a texture was refused.
 
 ## Tests
 

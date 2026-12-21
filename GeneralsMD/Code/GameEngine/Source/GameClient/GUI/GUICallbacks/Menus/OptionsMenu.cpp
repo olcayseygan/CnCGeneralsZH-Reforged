@@ -1280,6 +1280,12 @@ static void fillCatalogWidgets( void )
 					GadgetComboBoxAddEntry( widget, TheGameText->fetch( key ), entryColor );
 				}
 				GadgetComboBoxSetSelectedPos( widget, optionEntryForValue( def, min( value, shownHi ) ) );
+				// a run with mods plays Classic alone (set_m_hudLayout): shown, greyed, and never read back
+				if( strcmp( def.iniKey, "HudLayout" ) == 0 && !TheGlobalData->m_mods.empty() )
+				{
+					GadgetComboBoxSetSelectedPos( widget, optionEntryForValue( def, HUD_LAYOUT_RETAIL ) );
+					widget->winEnable( FALSE );
+				}
 				break;
 			}
 
@@ -1366,6 +1372,9 @@ static void readCatalogWidgets( OptionPreferences &out )
 			continue;
 		}
 
+		// the Classic a run with mods shows is that run's, not the player's pick
+		if( strcmp( def.iniKey, "HudLayout" ) == 0 && !TheGlobalData->m_mods.empty() )
+			continue;
 		// A hidden, unfilled combo must not overwrite the player's opt-in.
 		if (strcmp(def.iniKey, "CloudStyle") == 0 && !HazardCloud::Supported())
 			continue;

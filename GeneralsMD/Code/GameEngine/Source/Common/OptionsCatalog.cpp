@@ -163,11 +163,21 @@ OPTION_INT_ACCESSORS( m_healthBarColors )
 // The keys follow the layout and the Grid Keys box (hotkeySchemeFor).  Options.ini's lines, the menu's
 // Accept and Defaults all come through these two, in either order, so the scheme in force is always the
 // one the pair names.
-static Int get_m_hudLayout( void ) { return TheGlobalData->m_hudLayout; }
+// A run with mods plays the Classic bar whatever the player picked (the owner's, 2026-12-21): the pick
+// stays in Options.ini for the next run without mods, and the bar in force is Classic.
+static Int s_hudLayoutPicked = HUD_LAYOUT_CLASSIC;
+static Int get_m_hudLayout( void ) { return TheGlobalData->m_mods.empty() ? TheGlobalData->m_hudLayout : s_hudLayoutPicked; }
 static void set_m_hudLayout( Int value )
 {
-	TheWritableGlobalData->m_hudLayout = value;
-	TheWritableGlobalData->m_hotkeyScheme = hotkeySchemeFor( value, TheGlobalData->m_gridKeys );
+	s_hudLayoutPicked = value;
+	const Int layout = TheGlobalData->m_mods.empty() ? value : (Int)HUD_LAYOUT_RETAIL;
+	TheWritableGlobalData->m_hudLayout = layout;
+	TheWritableGlobalData->m_hotkeyScheme = hotkeySchemeFor( layout, TheGlobalData->m_gridKeys );
+}
+
+void OptionsCatalog_holdHudLayoutForMods( void )
+{
+	set_m_hudLayout( s_hudLayoutPicked );
 }
 static Int get_m_groupProduction( void ) { return TheGlobalData->m_groupProduction ? 1 : 0; }
 static void set_m_groupProduction( Int value ) { TheWritableGlobalData->m_groupProduction = value != 0; }

@@ -6423,6 +6423,71 @@ TEST(controlbar_promotion_columns_map_to_the_screens_three_rows)
 	CHECK_EQ( seen8, (1 << MAX_PURCHASE_SCIENCE_RANK_8) - 1 );
 }
 
+TEST(controlbar_wide_grid_only_for_a_set_past_fourteen)
+{
+	enum { SLOTS = MAX_COMMANDS_PER_SET };
+	const Int N = GUI_COMMAND_NONE, B = GUI_COMMAND_DOZER_CONSTRUCT, P = GUI_COMMAND_PURCHASE_SCIENCE;
+
+	/* Stealth's Arms Dealer: twelve buttons, one of them in 15 */
+	const Int armsDealer[ SLOTS ] = { N, B, B, B, B, B, N, B, N, B, B, B, B, B, B, N, N, N };
+	CHECK( !ControlBar_needsWideCommandGrid( armsDealer, SLOTS ) );
+
+	/* a promotion screen's set has its own screen, however many slots it fills */
+	Int science[ SLOTS ];
+	for( Int slot = 0; slot < SLOTS; slot++ )
+		science[ slot ] = P;
+	CHECK( !ControlBar_needsWideCommandGrid( science, SLOTS ) );
+
+	/* fourteen fit, fifteen do not */
+	Int full[ SLOTS ];
+	for( Int slot = 0; slot < SLOTS; slot++ )
+		full[ slot ] = slot < 14 ? B : N;
+	CHECK( !ControlBar_needsWideCommandGrid( full, SLOTS ) );
+	full[ 16 ] = B;
+	CHECK( ControlBar_needsWideCommandGrid( full, SLOTS ) );
+}
+
+TEST(controlbar_wide_plate_moves_windows_with_its_cuts)
+{
+	/* America8x6's Classic windows, authored at 1920 */
+	ICoord2D ul, lr;
+
+	/* the left column (options, alert, worker, chat) moves a column left */
+	ul.x = 579; lr.x = 633;
+	ControlBar_widenSchemeRect( 1920, &ul, &lr );
+	CHECK_EQ( 487, ul.x );
+	CHECK_EQ( 541, lr.x );
+
+	/* the right column (select army, idle buttons) a column right */
+	ul.x = 1312; lr.x = 1366;
+	ControlBar_widenSchemeRect( 1920, &ul, &lr );
+	CHECK_EQ( 1404, ul.x );
+	CHECK_EQ( 1458, lr.x );
+
+	/* the power rail across both cuts grows at both ends; the money box between them stays */
+	ul.x = 646; lr.x = 1304;
+	ControlBar_widenSchemeRect( 1920, &ul, &lr );
+	CHECK_EQ( 554, ul.x );
+	CHECK_EQ( 1396, lr.x );
+	ul.x = 924; lr.x = 1051;
+	ControlBar_widenSchemeRect( 1920, &ul, &lr );
+	CHECK_EQ( 924, ul.x );
+	CHECK_EQ( 1051, lr.x );
+
+	/* the radar and the selection pieces are not the middle plate's */
+	ul.x = 5; lr.x = 327;
+	ControlBar_widenSchemeRect( 1920, &ul, &lr );
+	CHECK_EQ( 5, ul.x );
+	ul.x = 1626; lr.x = 1920;
+	ControlBar_widenSchemeRect( 1920, &ul, &lr );
+	CHECK_EQ( 1626, ul.x );
+
+	/* a scheme authored at 800 cuts at the same share of its width */
+	ul.x = 241; lr.x = 263;
+	ControlBar_widenSchemeRect( 800, &ul, &lr );
+	CHECK_EQ( 203, ul.x );
+}
+
 TEST(controlbar_command_places_go_in_rows_by_what_they_are_for)
 {
 	enum { SLOTS = 14 };

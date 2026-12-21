@@ -225,6 +225,10 @@ enum { HEALTH_BAR_COLORS_COUNT = 2 };
 // 2026-11-20 between v4.2.0 and v4.3.0, never in a release, so a dev machine that picked it that
 // afternoon is the only one that opens on Key Grid.  GUI:HudLayout3.
 enum { HUD_LAYOUT_CLASSIC = 0, HUD_LAYOUT_REMOVED_SIDEBAR = 1, HUD_LAYOUT_RETAIL = 2, HUD_LAYOUT_GRID = 3, HUD_LAYOUT_COUNT = 4 };
+/// A run with mods (GlobalData m_mods) plays HUD_LAYOUT_RETAIL, shown as Classic, whatever the row holds (the
+/// owner's, 2026-12-21); the row keeps the player's pick for a run without them.  parseCommandLine calls this
+/// once the mods are in, since Options.ini was read before them.
+void OptionsCatalog_holdHudLayoutForMods( void );
 /// the bottom bar's Buildings, Ground and Aircraft tabs and their painted socket: Reforged's alone
 inline Bool hudLayoutHasCommandTabs( Int layout ) { return layout != HUD_LAYOUT_RETAIL && layout != HUD_LAYOUT_GRID; }
 

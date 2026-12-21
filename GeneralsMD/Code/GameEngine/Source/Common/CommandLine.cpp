@@ -3704,6 +3704,7 @@ void parseCommandLine(int argc, char *argv[])
 		TheFileSystem->reset();
 		// the mod's skirmish and multiplayer scripts are the ones the match runs, so they are the ones the join compares
 		TheWritableGlobalData->computeExeCRC();
+		OptionsCatalog_holdHudLayoutForMods();
 	}
 }
 

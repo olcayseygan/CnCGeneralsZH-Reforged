@@ -120,6 +120,7 @@
 #include "GameLogic/SidesList.h"
 
 #include "GameClient/CampaignManager.h"		// -campaign
+#include "GameClient/ChallengeGenerals.h"		// -campaign with a challenge
 #include "GameClient/ChromaKeyboard.h"
 #include "GameClient/CinemaDirector.h"
 #include "GameClient/Display.h"
@@ -1787,6 +1788,27 @@ void GameEngine::init( int argc, char *argv[] )
 			TheCampaignManager->setGameDifficulty( DIFFICULTY_NORMAL );
 			if (TheCampaignManager->getCurrentMission())
 				TheWritableGlobalData->m_initialFile = TheCampaignManager->getCurrentMap();
+			// a challenge plays its general's army in slot 0, as the challenge menu sets it (setGeneralCampaign)
+			const Campaign *campaign = TheCampaignManager->getCurrentCampaign();
+			const GeneralPersona *persona = campaign && campaign->m_isChallengeCampaign && TheChallengeGenerals
+				? TheChallengeGenerals->getPlayerGeneralByCampaignName( campaign->m_name ) : NULL;
+			const Int templateNum = persona ? ThePlayerTemplateStore->getTemplateNumByName( persona->getPlayerTemplateName() ) : -1;
+			if (templateNum >= 0)
+			{
+				TheChallengeGenerals->setCurrentPlayerTemplateNum( templateNum );
+				// the challenge menu's setup of its game (ChallengeMenuInit), which no menu ran here
+				if (TheChallengeGameInfo == NULL)
+					TheChallengeGameInfo = NEW SkirmishGameInfo;
+				TheChallengeGameInfo->init();
+				TheChallengeGameInfo->clearSlotList();
+				TheChallengeGameInfo->reset();
+				TheChallengeGameInfo->enterGame();
+				TheChallengeGameInfo->setMap( TheCampaignManager->getCurrentMap() );
+				GameSlot slot;
+				slot.setState( SLOT_PLAYER, ThePlayerTemplateStore->getNthPlayerTemplate( templateNum )->getDisplayName() );
+				slot.setPlayerTemplate( templateNum );
+				TheChallengeGameInfo->setSlot( 0, slot );
+			}
 			DEBUG_LOG(("-campaign: %s %s -> '%s'\n", TheGlobalData->m_initialCampaign.str(),
 				TheGlobalData->m_initialMission.str(), TheGlobalData->m_initialFile.str()));
 		}

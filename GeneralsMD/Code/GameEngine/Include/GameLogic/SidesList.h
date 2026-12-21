@@ -232,6 +232,8 @@ protected:
 	std::vector<SidesInfo>	m_modSkirmishSides;
 	TeamsInfoRec	m_modSkirmishTeamrec;
 	void loadModSkirmishScripts(void);
+	/// a mod's own map, just read: its factions, build lists, teams and scripts take the mod's names
+	void renameModMapNames(Int mod);
 
 	Bool validateAllyEnemyList(const AsciiString& tname, AsciiString& allies);
 };

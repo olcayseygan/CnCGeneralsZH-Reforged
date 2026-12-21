@@ -188,7 +188,7 @@ enum ModNameType
 class ModNamespace
 {
 public:
-	ModNamespace() : m_active( -1 ) {}
+	ModNamespace() : m_active( -1 ), m_mapMod( -1 ) {}
 
 	void scanMods( void );															///< every -mod's faction files, each under its own FileSystem focus
 	void scanLine( Int mod, const char *line );					///< a block header names one of the mod's own; "Side = X" keeps X out
@@ -198,6 +198,10 @@ public:
 	void addAsset( Int mod, const char *fileName );
 	void setActive( Int mod ) { m_active = mod; }				///< -1: nothing is rewritten
 	Int getActive( void ) const { return m_active; }
+	/// the mod whose own map ("Maps\X\M<n>~X.map") is being read, -1 for any other: its objects, sides,
+	/// teams and scripts name the mod's things the way its INI does, and read with its prefix
+	void setMapMod( Int mod ) { m_mapMod = mod; }
+	Int getMapMod( void ) const { return m_mapMod; }
 	Int getNameCount( Int mod ) const { return (Int)m_mods[ mod ].all.size(); }
 
 	/// rewrite the active mod's names, and in a file field the files it ships, in a comment-free line in
@@ -236,6 +240,7 @@ private:
 	Bool prefixWords( char *line, size_t capacity, WordTest test ) const;
 	std::vector<Names> m_mods;
 	Int m_active;
+	Int m_mapMod;
 };
 extern ModNamespace TheModNamespace;
 

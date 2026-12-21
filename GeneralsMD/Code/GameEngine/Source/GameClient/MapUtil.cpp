@@ -114,18 +114,7 @@ static const Int MAP_RULES_FILE_COUNT = sizeof( MAP_RULES_FILES ) / sizeof( MAP_
 
 static AsciiString mapFolderFile( const AsciiString &fname, const char *leaf )
 {
-	// the map's folder, cut the way startNewGame cuts it
-	char folder[_MAX_PATH];
-	strncpy( folder, fname.str(), _MAX_PATH - 1 );
-	folder[_MAX_PATH - 1] = 0;
-	char *separator = folder + strlen( folder );
-	while ((separator > folder) && (*separator != '\\') && (*separator != '/'))
-		--separator;
-	*separator = 0;
-
-	AsciiString path;
-	path.format( "%s\\%s", folder, leaf );
-	return path;
+	return FileSystem::mapFolderFile( fname, leaf );
 }
 
 static AsciiString mapRulesPath( const AsciiString &fname, Int rulesIndex )

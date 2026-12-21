@@ -54,6 +54,7 @@
 
 #include "GameClient/CampaignManager.h"
 
+#include "Common/FileSystem.h"
 #include "Common/INI.h"
 #include "Common/Xfer.h"
 #include "GameClient/ChallengeGenerals.h"//For TheChallengeGenerals, so I can save it too.
@@ -105,6 +106,14 @@ void INI::parseCampaignDefinition( INI *ini )
 	DEBUG_ASSERTCRASH( TheCampaignManager, ("parseCampaignDefinition: Unable to Get TheCampaignManager\n") );
 	if( !TheCampaignManager )
 		return;
+
+	// a mod's campaign is "M<n>~CHALLENGE_0", beside retail's CHALLENGE_0 instead of over it
+	if( TheModNamespace.getActive() >= 0 )
+	{
+		AsciiString modded;
+		modded.format( "M%d~%s", TheModNamespace.getActive() + 1, name.str() );
+		name = modded;
+	}
 
 	// If we have a previously allocated Campaign
 	campaign = TheCampaignManager->newCampaign( name );
@@ -255,6 +264,18 @@ void CampaignManager::init( void )
 	// the original Generals campaigns as GEN_USA, GEN_GLA and GEN_CHINA: under their own names
 	// newCampaign would let them replace Zero Hour's
 	ini.load( AsciiString( "Data\\INI\\CampaignReforged.ini" ), INI_LOAD_OVERWRITE, NULL );
+	// each mod's own, its campaigns and maps under its M<n>~ names
+	for( Int mod = 0; TheGlobalData && TheGlobalData->m_modFactions && mod < (Int)TheGlobalData->m_mods.size(); ++mod )
+	{
+		AsciiString path;
+		path.format( "Data\\INI\\M%d~Campaign.ini", mod + 1 );
+		if( !TheFileSystem->doesFileExist( path.str() ) )
+			continue;
+		TheModNamespace.setActive( mod );
+		INI modIni;
+		modIni.load( path, INI_LOAD_OVERWRITE, NULL );
+		TheModNamespace.setActive( -1 );
+	}
 }
 
 //-----------------------------------------------------------------------------
@@ -416,6 +437,16 @@ void CampaignManager::parseMissionPart( INI* ini, void *instance, void *store, c
 
 	Mission *mission = ((Campaign*)instance)->newMission(name );
 	ini->initFromINI(mission, myFieldParse);
+
+	// a mod's mission plays the mod's own map: "Maps\X\M<n>~X.map" (FileSystem::splitModName)
+	if( TheModNamespace.getActive() >= 0 && mission->m_mapName.isNotEmpty() )
+	{
+		const std::string path = mission->m_mapName.str();
+		const size_t at = ModNamespace::lastPathPart( path );
+		AsciiString modded;
+		modded.format( "%sM%d~%s", path.substr( 0, at ).c_str(), TheModNamespace.getActive() + 1, path.c_str() + at );
+		mission->m_mapName = modded;
+	}
 }
 	
 

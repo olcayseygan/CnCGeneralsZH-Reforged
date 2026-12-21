@@ -389,7 +389,8 @@ AsciiString GameLogic_setUpCoopMission( Int kind, AsciiString campaign, Int miss
 	const GameDifficulty difficulty = (GameDifficulty)difficultyIndex;
 	if (kind == GameInfo::COOP_KIND_CHALLENGE)
 	{
-		const GeneralPersona *generals = TheChallengeGenerals->getChallengeGenerals();
+		// ponytail: retail's set only, a mod's challenge has no co-op; carry the set beside CG= when one does
+		const GeneralPersona *generals = TheChallengeGenerals->getRetailGenerals();
 		const GeneralPersona &persona = generals[ min( general, NUM_GENERALS - 1 ) ];
 		TheCampaignManager->setCampaign( persona.getCampaign() );
 		TheChallengeGenerals->setCurrentPlayerTemplateNum(
@@ -1878,8 +1879,17 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 	// before loading the map, load the map.ini file in the same directory.
 	loadMapINI( TheGlobalData->m_mapName );
 
-	// load a map
+	// load a map; a mod's own reads its objects, sides and scripts with the mod's names.  A save's copy
+	// of one is named by the map it was copied from, as loadMapINI does
+	const AsciiString modMapName = TheGameState->isInSaveDirectory( TheGlobalData->m_mapName )
+		? TheGameState->getSaveGameInfo()->pristineMapName : TheGlobalData->m_mapName;
+	Int mapMod = -1;
+	AsciiString bareMapName;
+	if (!FileSystem::splitModName( modMapName, &mapMod, &bareMapName ))
+		mapMod = -1;
+	TheModNamespace.setMapMod( mapMod );
 	TheTerrainLogic->loadMap( TheGlobalData->m_mapName, false );
+	TheModNamespace.setMapMod( -1 );
 	// anytime the world's size changes, must reset the partition mgr
 	//ThePartitionManager->init();
 
@@ -3229,9 +3239,15 @@ void GameLogic::loadMapINI( AsciiString mapName )
 
 	// sanity
 	int length = strlen(filename);
-	if (length < 4) { 
+	if (length < 4) {
 		return;
 	}
+	// a mod's own map ("Maps\X\M1~X.map") reads its own M1~map.ini, solo.ini and map.str, with the mod's names
+	const AsciiString mapPath = filename;
+	Int mapMod = -1;
+	AsciiString bareMap;
+	if (!FileSystem::splitModName( mapPath, &mapMod, &bareMap ))
+		mapMod = -1;
 
 	// back up over the ".map" extension and to the first directory separator
 	char *extension = filename + length - 4;
@@ -3259,7 +3275,8 @@ void GameLogic::loadMapINI( AsciiString mapName )
 		s_waterSettingsSaved = TRUE;
 	}
 
-	snprintf(fullFledgeFilename, _MAX_PATH, "%s\\map.ini", filename); fullFledgeFilename[_MAX_PATH-1] = 0;
+	TheModNamespace.setActive( mapMod );
+	strlcpy(fullFledgeFilename, FileSystem::mapFolderFile( mapPath, "map.ini" ).str(), _MAX_PATH);
 	s_mapINILoaded = TheFileSystem->doesFileExist(fullFledgeFilename);
 	if (s_mapINILoaded) {
 		DEBUG_LOG(("Loading map.ini\n"));
@@ -3272,7 +3289,7 @@ void GameLogic::loadMapINI( AsciiString mapName )
 		}
 	}
 
-	snprintf(fullFledgeFilename, _MAX_PATH, "%s\\solo.ini", filename); fullFledgeFilename[_MAX_PATH-1] = 0;
+	strlcpy(fullFledgeFilename, FileSystem::mapFolderFile( mapPath, "solo.ini" ).str(), _MAX_PATH);
 	if (TheFileSystem->doesFileExist(fullFledgeFilename)) {
 		DEBUG_LOG(("Loading solo.ini\n"));
 		INI ini;
@@ -3283,6 +3300,7 @@ void GameLogic::loadMapINI( AsciiString mapName )
 			DEBUG_LOG(("%s does not parse, the rest of it is ignored\n", fullFledgeFilename));
 		}
 	}
+	TheModNamespace.setActive( -1 );
 
 	// A weapon's projectile and OCLs are names until the store's post-process pass turns them into
 	// pointers, and that pass ran once at startup, before any map. A weapon a map.ini made or edited
@@ -3294,7 +3312,7 @@ void GameLogic::loadMapINI( AsciiString mapName )
 	// No error here. There could've just *not* been a map.ini file.
 
 	// now look for a string file
-	snprintf(fullFledgeFilename, _MAX_PATH, "%s\\map.str", filename); fullFledgeFilename[_MAX_PATH-1] = 0;
+	strlcpy(fullFledgeFilename, FileSystem::mapFolderFile( mapPath, "map.str" ).str(), _MAX_PATH);
 
 	if (TheFileSystem->doesFileExist(fullFledgeFilename)) {
 		TheGameText->initMapStringFile(fullFledgeFilename);

@@ -322,6 +322,8 @@ Bool SidesList::ParseSidesDataChunk(DataChunkInput &file, DataChunkInfo *info, v
 			scripts[i] = NULL;
 		}
 	}
+	if (TheModNamespace.getMapMod() >= 0)
+		TheSidesList->renameModMapNames( TheModNamespace.getMapMod() );
 	TheSidesList->validateSides();
 
 	DEBUG_ASSERTCRASH(file.atEndOfChunk(), ("Incorrect data file length."));
@@ -482,6 +484,9 @@ struct ModScriptNames
 	Int mod;
 	AsciiString prefix;
 	std::vector<AsciiString> players;
+	Bool ownMap;		///< the mod's own map: what stands on it is the mod's, nothing is retail's (namesMapObject)
+
+	ModScriptNames() : mod( -1 ), ownMap( FALSE ) {}
 
 	Bool isPlayer(const AsciiString& name) const
 	{
@@ -521,7 +526,7 @@ struct ModScriptNames
 			default: return;
 		}
 		const AsciiString modded = TheModNamespace.modName(mod, type, parm->getString());
-		if (type != MODNAME_OBJECT || !namesMapObject(parm->getString(), modded))
+		if (type != MODNAME_OBJECT || ownMap || !namesMapObject(parm->getString(), modded))
 			parm->friend_setString(modded);
 	}
 	/** Maps stay retail's under every mod, so what stands on them is retail's: a mod's script asking
@@ -571,6 +576,56 @@ struct ModScriptNames
 		}
 	}
 };
+
+static const NameKeyType *teamUnitKeys( size_t *count )
+{
+	static const NameKeyType keys[] = { TheKey_teamUnitType1, TheKey_teamUnitType2, TheKey_teamUnitType3,
+		TheKey_teamUnitType4, TheKey_teamUnitType5, TheKey_teamUnitType6, TheKey_teamUnitType7, TheKey_teamTransport };
+	*count = ARRAY_SIZE( keys );
+	return keys;
+}
+
+/** A mod's own map (a challenge's or a mission's) was written against the mod's INI, so its factions,
+	* build lists, teams and scripts read with the mod's prefix wherever the mod defines the name.  Its
+	* sides and teams are the map's own and keep their names. */
+static void renameModMap( SidesList *sides, TeamsInfoRec *teams, Int mod )
+{
+	ModScriptNames names;
+	names.mod = mod;
+	names.ownMap = TRUE;
+	for (Int i = 0; i < sides->getNumSides(); ++i)
+	{
+		SidesInfo *side = sides->getSideInfo(i);
+		Dict *sideDict = side->getDict();
+		Bool exists = FALSE;
+		const AsciiString faction = sideDict->getAsciiString(TheKey_playerFaction, &exists);
+		if (exists)
+			sideDict->setAsciiString(TheKey_playerFaction, TheModNamespace.modName(mod, MODNAME_PLAYERTEMPLATE, faction));
+		for (BuildListInfo *build = side->getBuildList(); build; build = build->getNext())
+			build->setTemplateName(TheModNamespace.modName(mod, MODNAME_OBJECT, build->getTemplateName()));
+		if (side->getScriptList())
+			names.scripts(side->getScriptList());
+	}
+	size_t unitKeyCount = 0;
+	const NameKeyType *unitKeys = teamUnitKeys(&unitKeyCount);
+	for (Int t = 0; t < teams->getNumTeams(); ++t)
+	{
+		Dict *teamDict = teams->getTeamInfo(t)->getDict();
+		for (size_t k = 0; k < unitKeyCount; ++k)
+		{
+			Bool exists = FALSE;
+			const AsciiString unit = teamDict->getAsciiString(unitKeys[k], &exists);
+			if (exists)
+				teamDict->setAsciiString(unitKeys[k], TheModNamespace.modName(mod, MODNAME_OBJECT, unit));
+		}
+	}
+	DEBUG_LOG(("MODNS M%d~ map: %d sides, %d teams read with the mod's names\n", mod + 1, sides->getNumSides(), teams->getNumTeams()));
+}
+
+void SidesList::renameModMapNames( Int mod )
+{
+	renameModMap( this, &m_teamrec, mod );
+}
 
 /** -modfactions: each mod's own SkirmishScripts.scb, for its factions' computer players.  A player of
 	* the file whose faction the mod defines (FactionAmerica read as M<n>~FactionAmerica) is kept with
@@ -630,8 +685,8 @@ void SidesList::loadModSkirmishScripts(void)
 		for (size_t s = firstSide; s < m_modSkirmishSides.size(); ++s)
 			names.scripts(m_modSkirmishSides[s].getScriptList());
 
-		const NameKeyType unitKeys[] = { TheKey_teamUnitType1, TheKey_teamUnitType2, TheKey_teamUnitType3,
-			TheKey_teamUnitType4, TheKey_teamUnitType5, TheKey_teamUnitType6, TheKey_teamUnitType7, TheKey_teamTransport };
+		size_t unitKeyCount = 0;
+		const NameKeyType *unitKeys = teamUnitKeys(&unitKeyCount);
 		Int teams = 0;
 		for (Int t = 0; t < static_readModTeams.getNumTeams(); ++t)
 		{
@@ -641,7 +696,7 @@ void SidesList::loadModSkirmishScripts(void)
 				continue;
 			teamDict.setAsciiString(TheKey_teamOwner, names.player(owner));
 			teamDict.setAsciiString(TheKey_teamName, names.team(teamDict.getAsciiString(TheKey_teamName)));
-			for (size_t k = 0; k < ARRAY_SIZE(unitKeys); ++k)
+			for (size_t k = 0; k < unitKeyCount; ++k)
 			{
 				Bool exists = FALSE;
 				const AsciiString unit = teamDict.getAsciiString(unitKeys[k], &exists);

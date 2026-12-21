@@ -31,6 +31,8 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
+#include "Lib/WideCharFns.h"
+
 #include "Common/FileSystem.h"
 #include "Common/GameEngine.h"
 //#include "Common/GameLOD.h"
@@ -140,11 +142,18 @@ Int findPositionButton( Int controlID )
 //-------------------------------------------------------------------------------------------------
 static Bool canPlayGeneral( Int index )
 {
-	static Bool s_checked[NUM_GENERALS];
-	static Bool s_playable[NUM_GENERALS];
-	if (s_checked[index])
-		return s_playable[index];
-	s_checked[index] = TRUE;
+	// per set: a mod's generals are decided apart from retail's in the same place
+	static std::vector<Bool> s_checked;
+	static std::vector<Bool> s_playable;
+	const size_t slot = (size_t)( TheChallengeGenerals->getCurrentSet() * NUM_GENERALS + index );
+	if (s_checked.size() <= slot)
+	{
+		s_checked.resize( slot + 1, FALSE );
+		s_playable.resize( slot + 1, FALSE );
+	}
+	if (s_checked[slot])
+		return s_playable[slot];
+	s_checked[slot] = TRUE;
 
 	const GeneralPersona &general = TheChallengeGenerals->getChallengeGenerals()[index];
 	const PlayerTemplate *playerTemplate = ThePlayerTemplateStore->getNthPlayerTemplate(ThePlayerTemplateStore->getTemplateNumByName(general.getPlayerTemplateName()));
@@ -165,21 +174,33 @@ static Bool canPlayGeneral( Int index )
 		}
 	}
 	if (missing.isNotEmpty())
-		DEBUG_LOG(("ChallengeMenu: general %d is left out, the data has no %s\n", index, missing.str()));
+		DEBUG_LOG(("ChallengeMenu: general %d of set %d is left out, the data has no %s\n", index,
+			TheChallengeGenerals->getCurrentSet(), missing.str()));
 
-	s_playable[index] = missing.isEmpty();
-	return s_playable[index];
+	s_playable[slot] = missing.isEmpty();
+	return s_playable[slot];
 }
 
 //-------------------------------------------------------------------------------------------------
 // enable the appropriate buttons, make sure they aren't hidden, and set the correct images
 //-------------------------------------------------------------------------------------------------
+/// one of the nine places the screen draws a card in; a mod that enables Leang or a general past him
+/// (ShockWave's Deathstrike and Ironside) has no card for them, and a window never placed sat at 0,0
+static Bool hasCard( Int index )
+{
+	for (Int side = 0; side < SinglePlayerLayout::SIDES; side++)
+		for (Int slot = 0; slot < SinglePlayerLayout::CARDS_PER_SIDE; slot++)
+			if (SinglePlayerLayout::sidePersona( side, slot ) == index)
+				return TRUE;
+	return FALSE;
+}
+
 void setEnabledButtons()
 {
 	for (Int i = 0; i < NUM_GENERALS; i++)
 	{
 		const GeneralPersona* generals = TheChallengeGenerals->getChallengeGenerals();
-		const Bool playable = generals[i].isStartingEnabled() && canPlayGeneral(i);
+		const Bool playable = hasCard(i) && generals[i].isStartingEnabled() && canPlayGeneral(i);
 		buttonGeneralPosition[i]->winEnable(playable);
 		buttonGeneralPosition[i]->winHide(!playable);
 	}
@@ -246,7 +267,8 @@ static void ladderOf( Int index, std::vector< Int > &out )
 	for( Campaign::MissionListIt it = campaign->m_missions.begin(); it != campaign->m_missions.end(); ++it )
 	{
 		const GeneralPersona *opponent = TheChallengeGenerals->getGeneralByGeneralName( (*it)->m_generalName );
-		if( opponent )
+		// one of the shown set's; a name only another set has is not on this screen
+		if( opponent >= first && opponent < first + NUM_GENERALS )
 			out.push_back( (Int)( opponent - first ) );
 	}
 }
@@ -470,6 +492,83 @@ static void drawDifficulty( void )
 		keys.hi.x - x - vw - SPP::px( 16.0f ) );
 }
 
+//-------------------------------------------------------------------------------------------------
+// With a mod that brings its own challenge, tabs at the title row's right: ZERO HOUR, then each such
+// mod by its mod.json name.  A tab shows that set's generals in the same nine places.
+//-------------------------------------------------------------------------------------------------
+static const Int SET_TAB_WIDTH = 220;
+static const Int SET_TAB_GAP = 8;
+static const Int SET_TAB_INSET = 4;		///< off the title row's top and bottom
+static Int hoveredSet = -1;
+
+static IRegion2D setTab( Int set )
+{
+	const Int count = TheChallengeGenerals->getSetCount();
+	const Int x1 = SPL::RIGHT - ( count - 1 - set ) * ( SET_TAB_WIDTH + SET_TAB_GAP );
+	return SPP::on( SPL::rect( x1 - SET_TAB_WIDTH, UIStyle::MENU_TITLE_TOP + SET_TAB_INSET, x1,
+		UIStyle::MENU_TITLE_BOTTOM - SET_TAB_INSET ) );
+}
+
+static Int setTabAt( Int x, Int y )
+{
+	for( Int set = 0; TheChallengeGenerals && TheChallengeGenerals->getSetCount() > 1 && set < TheChallengeGenerals->getSetCount(); ++set )
+	{
+		const IRegion2D r = setTab( set );
+		if( x >= r.lo.x && x < r.hi.x && y >= r.lo.y && y < r.hi.y )
+			return set;
+	}
+	return -1;
+}
+
+static UnicodeString setName( Int set )
+{
+	const Int mod = TheChallengeGenerals->getSetMod( set );
+	if( mod < 0 || mod >= (Int)TheGlobalData->m_modNames.size() )
+		return UnicodeString( u"ZERO HOUR" );
+	WideChar name[ 128 ];
+	WideCharFromUtf8( TheGlobalData->m_modNames[ mod ].str(), name, ARRAY_SIZE( name ) );
+	return UIStyle::capitals( UnicodeString( name ) );
+}
+
+static void drawSetTabs( void )
+{
+	if( TheChallengeGenerals == NULL || TheChallengeGenerals->getSetCount() < 2 )
+		return;
+	for( Int set = 0; set < TheChallengeGenerals->getSetCount(); ++set )
+		UIStyle::menuTab( setTab( set ), challengeText.get( setName( set ) ), set == TheChallengeGenerals->getCurrentSet(),
+			set == hoveredSet );
+}
+
+/// another set on the cards: nobody picked, the first general it can field previewed
+static void showSet( Int set )
+{
+	if( set == TheChallengeGenerals->getCurrentSet() )
+		return;
+	if( lastButtonIndex >= 0 )
+	{
+		isAutoSelecting = TRUE;
+		GadgetCheckBoxSetChecked( buttonGeneralPosition[ lastButtonIndex ], FALSE );
+		isAutoSelecting = FALSE;
+		lastButtonIndex = -1;
+		buttonPlay->winEnable( FALSE );
+	}
+	TheChallengeGenerals->selectSet( set );
+	setEnabledButtons();
+	lastHilitedIndex = -1;
+	previewIndex = -1;
+	for( Int side = 0; side < SinglePlayerLayout::SIDES; side++ )
+		for( Int slot = 0; slot < SinglePlayerLayout::CARDS_PER_SIDE; slot++ )
+		{
+			const Int index = SinglePlayerLayout::sidePersona( side, slot );
+			if( previewIndex < 0 && !buttonGeneralPosition[ index ]->winIsHidden() )
+				previewIndex = index;
+		}
+	if( previewIndex < 0 )
+		previewIndex = 0;
+	AudioEventRTS event( "GUIClick" );
+	TheAudio->addAudioEvent( &event );
+}
+
 /// the screen: frame A over the shell map, the title row, the side heads; the cards draw themselves
 static void challengeDraw( GameWindow *, WinInstanceData * )
 {
@@ -477,6 +576,7 @@ static void challengeDraw( GameWindow *, WinInstanceData * )
 	challengeText.begin();
 	SPP::screenFrame( challengeText.get( capitals( TheGameText->fetch( "GUI:SPChallengeTitle" ) ) ),
 		challengeText.get( TheGameText->fetch( "GUI:SPChooseGeneral" ) ) );
+	drawSetTabs();
 	static const char *heads[ SPL::SIDES ] = { "GUI:SPSideUSA", "GUI:SPSideChina", "GUI:SPSideGLA" };
 	for( Int side = 0; side < SPL::SIDES; side++ )
 	{
@@ -713,8 +813,23 @@ void ChallengeMenuShutdown( WindowLayout *layout, void *userData )
 //-------------------------------------------------------------------------------------------------
 WindowMsgHandledType ChallengeMenuInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
 {
-	switch( msg ) 
+	switch( msg )
 	{
+		// the set tabs are drawn on the parent, so the parent takes their pointer
+		case GWM_MOUSE_POS:
+			hoveredSet = setTabAt( (Short)LOLONGTOSHORT( mData1 ), (Short)HILONGTOSHORT( mData1 ) );
+			break;
+
+		case GWM_LEFT_UP:
+		{
+			const Int set = setTabAt( (Short)LOLONGTOSHORT( mData1 ), (Short)HILONGTOSHORT( mData1 ) );
+			if( set >= 0 && !isShuttingDown )
+			{
+				showSet( set );
+				return MSG_HANDLED;
+			}
+			break;
+		}
 
 		// --------------------------------------------------------------------------------------------
 		case GWM_CHAR:

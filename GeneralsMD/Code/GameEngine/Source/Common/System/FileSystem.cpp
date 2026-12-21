@@ -54,6 +54,7 @@
 #include "Common/ArchiveFileSystem.h"
 #include "Common/CDManager.h"
 #include "Common/GameAudio.h"
+#include "Common/GameState.h"
 #include "Common/GlobalData.h"
 #include "Common/LocalFileSystem.h"
 #include "Common/PerfTimer.h"
@@ -224,10 +225,40 @@ Bool FileSystem::splitModName( const AsciiString& filename, Int *mod, AsciiStrin
 	const long n = strtol( name + 1, &tilde, 10 );
 	if (*tilde != '~' || n < 1 || n > (long)TheGlobalData->m_mods.size())
 		return FALSE;
+	// a save's copy of a mod's map keeps its "m1~" leaf but is a loose file of its own, never the mod's
+	if (TheGameState != NULL && TheGameState->isInSaveDirectory( filename ))
+		return FALSE;
 	*mod = (Int)n - 1;
 	*bare = std::string( path, name - path ).c_str();
 	bare->concat( tilde + 1 );
 	return TRUE;
+}
+
+//============================================================================
+// FileSystem::mapFolderFile
+//============================================================================
+
+AsciiString FileSystem::mapFolderFile( const AsciiString& mapName, const char *leaf )
+{
+	const char *path = mapName.str();
+	const char *name = path;
+	for (const char *p = path; *p != 0; ++p)
+	{
+		if (*p == '\\' || *p == '/')
+			name = p + 1;
+	}
+	AsciiString folderFile = std::string( path, name == path ? 0 : name - path - 1 ).c_str();
+	folderFile.concat( "\\" );
+	Int mod;
+	AsciiString bare;
+	if (splitModName( mapName, &mod, &bare ))
+	{
+		AsciiString prefix;
+		prefix.format( "M%d~", mod + 1 );
+		folderFile.concat( prefix );
+	}
+	folderFile.concat( leaf );
+	return folderFile;
 }
 
 //============================================================================

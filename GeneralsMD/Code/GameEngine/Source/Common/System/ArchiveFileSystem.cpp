@@ -375,15 +375,17 @@ void ArchiveFileSystem::addToTree(ArchivedDirectoryInfo &root, const ArchiveFile
 
 	archiveFile->getFileListInDirectory(AsciiString(""), AsciiString(""), AsciiString("*"), filenameList, TRUE);
 
-	// a mod's maps never go in, merged or kept apart: the maps are ours (FileSystem::isMapPath)
+	// a mod's maps never go in the merged view: the maps are ours (FileSystem::isMapPath).  Kept apart they
+	// do, reached only as "Maps\X\M<n>~X.map", for the mod's own challenges and missions
 	const Bool modArchive = modLayerOf(archiveFilename).isNotEmpty();
+	const Bool mergedView = &root == &m_rootDirectory;
 	Int mapsIgnored = 0;
 	Int uiKept = 0;
 
 	FilenameListIter it = filenameList.begin();
 
 	while (it != filenameList.end()) {
-		if (modArchive && FileSystem::isMapPath(*it)) {
+		if (modArchive && mergedView && FileSystem::isMapPath(*it)) {
 			++mapsIgnored;
 			it++;
 			continue;

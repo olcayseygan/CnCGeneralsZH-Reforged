@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## The carrier's jets stop floating in the sea
+
+On the Classic water, the second USA mission of Zero Hour showed about fifteen dark, upside-down Raptors lying on the open sea beside the aircraft carrier. The jets parked on the deck were mirrored in the water, but the carrier under them was not, so nothing hid their reflection. A building standing in the sea now goes into the water's reflection too: the hull shows dark along its side and the jets above it stay on the deck. Buildings on the beach are left out, so the shore looks as it did. Modern water already reflected everything and has not changed.
+
 ## Grass and trees burn, and blasts knock them down
 
 Trees and ground cover now answer what is fired into them. A big explosion throws the trees around it down, away from its middle, the near ones fastest, and tears up the grass under it. A nuke does this as its blast ring runs outward, so the forest falls as the shockwave passes, and the trees at its heart catch fire.

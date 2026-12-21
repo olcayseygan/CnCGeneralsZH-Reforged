@@ -156,6 +156,7 @@ public:
 	TextureClass *getSkyTexture(void) const { return m_settings[m_tod].skyTexture; }	///< the time of day's sky, as WaterSet names it
 	Bool hasModernVesselFoam(UnsignedInt objectID) const; ///< replacement was submitted for this hull in the current render frame
 	Bool isModernFullMirror() const;
+	Bool isClassicMirror() const { return m_renderingMirror && !m_useModernWater; }	///< the mirror being drawn is the Classic water's
 	/// the height of the plane the mirror reflects in: map water's the first water area in view decided.
 	/// FALSE when map water in view stands at more than one height, so the next mirror's plane is not known.
 	Bool getMirrorLevel(Real *level) const

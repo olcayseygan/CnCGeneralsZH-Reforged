@@ -726,6 +726,7 @@ void RTS3DScene::Visibility_Check(CameraClass * camera)
 	{	//we are rendering reflections
 		///@todo: Have better flag to detect reflection pass
 		const Bool modernFullMirror = TheWaterRenderObj && TheWaterRenderObj->isModernFullMirror();
+		const Bool classicMirror = TheWaterRenderObj && TheWaterRenderObj->isClassicMirror();
 
 		// Loop over all top-level RenderObjects in this scene. If the bounding sphere is not in front
 		// of all the frustum planes, it is invisible.
@@ -764,7 +765,23 @@ void RTS3DScene::Visibility_Check(CameraClass * camera)
 					// An enemy going into its cloak is out of the water at once: the mirror draws no glass.
 					Bool hidden = robj->Is_Hidden() || draw->isDrawableEffectivelyHidden() || draw->getFullyObscuredByShroud()
 						|| draw->getStealthLook() == STEALTHLOOK_INVISIBLE;
-					robj->Set_Visible(!hidden && (modernFullMirror || draw->getDrawsInMirror()) && (!camera->Cull_Sphere(robj->Get_Bounding_Sphere()) || posedPartsInView(robj, camera)));
+					// A building standing in the sea goes in too, unasked: the carrier in the second USA
+					// mission carries no reflection flag and its Raptors do, so the parked jets showed
+					// dark in the water with no hull's reflection in front of them.
+					// The water and the ground come from the render's own copies, never logic's, since the
+					// tick may be running beside this pass.  A water area runs on under its beach, so the
+					// ground has to be under the surface too, or every hotel on the front goes in.
+					const Bool standsInSea = classicMirror && draw->isKindOf(KINDOF_STRUCTURE);
+					const Bool wanted = !hidden && (modernFullMirror || draw->getDrawsInMirror() || standsInSea);
+					Bool visible = wanted && (!camera->Cull_Sphere(robj->Get_Bounding_Sphere()) || posedPartsInView(robj, camera));
+					if (visible && standsInSea && !draw->getDrawsInMirror())
+					{
+						const Vector3 position = robj->Get_Position();
+						const Real waterLevel = TheWaterRenderObj->getDrawnWaterLevel(position.X, position.Y);
+						visible = waterLevel != INVALID_WATER_HEIGHT && TheTerrainRenderObject
+							&& TheTerrainRenderObject->getDrawHeight(position.X, position.Y) < waterLevel;
+					}
+					robj->Set_Visible(visible);
 				}
 			}
 			else

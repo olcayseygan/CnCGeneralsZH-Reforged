@@ -894,7 +894,7 @@ std::vector< Int > ControlBar_queueRuns( const std::vector< const void * > &kind
 	std::vector< Int > runs;
 	for( size_t i = 0; i < kinds.size(); ++i )
 	{
-		if( i > 0 && kinds[ i ] == kinds[ i - 1 ] )
+		if( i > 0 && kinds[ i ] == kinds[ i - 1 ] && runs.back() < MOST_PER_QUEUE_CELL )
 			++runs.back();
 		else
 			runs.push_back( 1 );

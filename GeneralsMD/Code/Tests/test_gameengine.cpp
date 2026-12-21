@@ -21194,6 +21194,12 @@ TEST(the_build_queue_groups_runs_of_one_unit)
 	CHECK_EQ( 3, (Int)runs.size() );
 	CHECK_EQ( 6, runs[ 2 ] );
 
+	// a cell holds ten at most: twelve A alone is two cells, x10 and x2
+	runs = ControlBar_queueRuns( std::vector< const void * >( 12, unitA ) );
+	CHECK_EQ( 2, (Int)runs.size() );
+	CHECK_EQ( MOST_PER_QUEUE_CELL, runs[ 0 ] );
+	CHECK_EQ( 2, runs[ 1 ] );
+
 	CHECK( ControlBar_queueRuns( std::vector< const void * >() ).empty() );
 }
 

@@ -208,7 +208,8 @@ public:
 		m_height = cellsY * m_perCell;
 		m_patchesX = (m_width + PATCH - 1) / PATCH;
 		m_texels.assign((size_t)m_width * m_height, (unsigned char)UNTOUCHED);
-		m_patches.assign((size_t)m_patchesX * ((m_height + PATCH - 1) / PATCH), Patch());
+		m_patches.assign((size_t)m_patchesX * bands(), Patch());
+		m_opened.assign(bands(), std::vector<int>());
 		m_driven.clear();
 		m_closed.clear();
 		m_next = 0;
@@ -229,45 +230,37 @@ public:
 
 	// One tread or wheel from a to b, in cells, halfWidth cells either side of its middle line and as deep
 	// as weight says, 1 to the bottom.
+	struct Press
+	{
+		float ax, ay, bx, by;
+		float halfWidth;
+		float weight;
+	};
+
 	void press(float ax, float ay, float bx, float by, float halfWidth, unsigned int now, float weight = 1.0f)
 	{
-		if (empty())
-			return;
-		const float scale = (float)m_perCell;
-		const float half = halfWidth * scale;
-		ax *= scale; ay *= scale; bx *= scale; by *= scale;
-		const float reach = half + 0.5f + RIDGE_TEXELS;
-		const int fromX = clampTo((int)floorf((ax < bx ? ax : bx) - reach), m_width);
-		const int toX = clampTo((int)ceilf((ax > bx ? ax : bx) + reach), m_width);
-		const int fromY = clampTo((int)floorf((ay < by ? ay : by) - reach), m_height);
-		const int toY = clampTo((int)ceilf((ay > by ? ay : by) + reach), m_height);
-		const float wayX = bx - ax, wayY = by - ay;
-		const float length2 = wayX * wayX + wayY * wayY;
-		for (int y = fromY; y <= toY; ++y)
-			for (int x = fromX; x <= toX; ++x) {
-				const float px = x + 0.5f - ax, py = y + 0.5f - ay;
-				const float t = length2 > 0.0f ? clampUnit((px * wayX + py * wayY) / length2) : 0.0f;
-				const float dx = px - wayX * t, dy = py - wayY * t;
-				const float away2 = dx * dx + dy * dy;
-				if (away2 >= reach * reach)
-					continue;
-				const float off = sqrtf(away2) - half;
-				unsigned char &texel = m_texels[(size_t)y * m_width + x];
-				if (off < 0.5f) {
-					const int pressed = UNTOUCHED + (int)(DEEPEST_PRESS * weight * clampUnit(0.5f - off));
-					if (pressed <= texel)
-						continue;
-					texel = (unsigned char)pressed;
-				}
-				else {
-					// a ridge never fills a track that is already there
-					const int thrown = UNTOUCHED - (int)(RIDGE * weight * (1.0f - (off - 0.5f) / RIDGE_TEXELS));
-					if (texel > UNTOUCHED || thrown >= texel)
-						continue;
-					texel = (unsigned char)thrown;
-				}
-				touch((y / PATCH) * m_patchesX + x / PATCH, now);
-			}
+		const Press one = { ax, ay, bx, by, halfWidth, weight };
+		for (int band = 0; band < bands(); ++band)
+			pressBand(&one, 1, band, now);
+		joinBands();
+	}
+
+	// Many at once: a band is one row of patches and writes nothing of another's, so the bands go to
+	// jobs side by side, and every texel still meets the presses in their order.  joinBands() after them.
+	int bands() const { return (m_height + PATCH - 1) / PATCH; }
+
+	void pressBand(const Press *presses, size_t count, int band, unsigned int now)
+	{
+		for (size_t index = 0; index < count; ++index)
+			pressRows(presses[index], band, now);
+	}
+
+	void joinBands()
+	{
+		for (std::vector<int> &opened : m_opened) {
+			m_driven.insert(m_driven.end(), opened.begin(), opened.end());
+			opened.clear();
+		}
 	}
 
 	// The snow that fell since each driven patch was last walked: one step back to UNTOUCHED every
@@ -326,7 +319,51 @@ private:
 		return at < 0 ? 0 : (at >= side ? side - 1 : at);
 	}
 
-	void touch(int index, unsigned int now)
+	// The rows of the press that lie in the band.
+	void pressRows(const Press &press, int band, unsigned int now)
+	{
+		const float scale = (float)m_perCell;
+		const float half = press.halfWidth * scale;
+		const float reach = half + 0.5f + RIDGE_TEXELS;
+		const float ay = press.ay * scale, by = press.by * scale;
+		const int firstRow = band * PATCH;
+		const int fromY = (std::max)(clampTo((int)floorf((ay < by ? ay : by) - reach), m_height), firstRow);
+		const int toY = (std::min)(clampTo((int)ceilf((ay > by ? ay : by) + reach), m_height), firstRow + PATCH - 1);
+		if (fromY > toY)
+			return;
+		const float ax = press.ax * scale, bx = press.bx * scale;
+		const int fromX = clampTo((int)floorf((ax < bx ? ax : bx) - reach), m_width);
+		const int toX = clampTo((int)ceilf((ax > bx ? ax : bx) + reach), m_width);
+		const float wayX = bx - ax, wayY = by - ay;
+		const float length2 = wayX * wayX + wayY * wayY;
+		for (int y = fromY; y <= toY; ++y)
+			for (int x = fromX; x <= toX; ++x) {
+				const float px = x + 0.5f - ax, py = y + 0.5f - ay;
+				const float t = length2 > 0.0f ? clampUnit((px * wayX + py * wayY) / length2) : 0.0f;
+				const float dx = px - wayX * t, dy = py - wayY * t;
+				const float away2 = dx * dx + dy * dy;
+				if (away2 >= reach * reach)
+					continue;
+				const float off = sqrtf(away2) - half;
+				unsigned char &texel = m_texels[(size_t)y * m_width + x];
+				if (off < 0.5f) {
+					const int pressed = UNTOUCHED + (int)(DEEPEST_PRESS * press.weight * clampUnit(0.5f - off));
+					if (pressed <= texel)
+						continue;
+					texel = (unsigned char)pressed;
+				}
+				else {
+					// a ridge never fills a track that is already there
+					const int thrown = UNTOUCHED - (int)(RIDGE * press.weight * (1.0f - (off - 0.5f) / RIDGE_TEXELS));
+					if (texel > UNTOUCHED || thrown >= texel)
+						continue;
+					texel = (unsigned char)thrown;
+				}
+				touch(band * m_patchesX + x / PATCH, band, now);
+			}
+	}
+
+	void touch(int index, int band, unsigned int now)
 	{
 		Patch &patch = m_patches[index];
 		patch.changed = true;
@@ -334,7 +371,7 @@ private:
 			return;
 		patch.driven = true;
 		patch.fallenTo = now;
-		m_driven.push_back(index);
+		m_opened[band].push_back(index);
 	}
 
 	// true while a texel of the patch is still off UNTOUCHED
@@ -376,6 +413,7 @@ private:
 	std::vector<unsigned char> m_texels;
 	std::vector<Patch> m_patches;
 	std::vector<int> m_driven;	// patches with a track in them
+	std::vector<std::vector<int>> m_opened;	// a band each: patches its presses drove into first, until joinBands
 	std::vector<int> m_closed;	// patches just snowed shut, still owed their last upload
 };
 

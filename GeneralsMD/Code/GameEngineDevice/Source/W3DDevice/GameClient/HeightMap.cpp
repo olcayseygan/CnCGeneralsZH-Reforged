@@ -104,6 +104,7 @@
 #include "W3DDevice/GameClient/W3DCustomScene.h"
 #include "GameLogic/DayNightCycle.h"
 
+#include "Common/JobSystem.h"
 #include "Common/PerfTimer.h"
 #include "Common/UnitTimings.h" //Contains the DO_UNIT_TIMINGS define jba.		 
 
@@ -1471,8 +1472,10 @@ void HeightMapRenderObjClass::pressSnow(const Vector3 &from, const Vector3 &to, 
 	if (!snowLies()) {
 		return;
 	}
-	const SnowPress press = { from, to, halfWidth, weight };
-	m_snowPresses.push_back(press);
+	const Real cells = 1.0f / MAP_XY_FACTOR;
+	const Real border = (Real)m_map->getBorderSizeInline();
+	m_snowPresses.push_back({ from.X * cells + border, from.Y * cells + border, to.X * cells + border,
+		to.Y * cells + border, halfWidth * cells, weight });
 	if (m_snowPresses.size() >= MOST_WAITING) {
 		pressWaitingSnow();
 	}
@@ -1483,12 +1486,14 @@ void HeightMapRenderObjClass::pressSnow(const Vector3 &from, const Vector3 &to, 
 //=============================================================================
 void HeightMapRenderObjClass::pressWaitingSnow(void)
 {
-	const Real cells = 1.0f / MAP_XY_FACTOR;
-	const Real border = (Real)m_map->getBorderSizeInline();
-	for (const SnowPress &press : m_snowPresses) {
-		m_snowTracks.press(press.from.X * cells + border, press.from.Y * cells + border, press.to.X * cells + border,
-			press.to.Y * cells + border, press.halfWidth * cells, WW3D::Get_Sync_Time(), press.weight);
+	if (m_snowPresses.empty()) {
+		return;
 	}
+	JobSystem::parallel_for(m_snowTracks.bands(), 1, [](Int band, void *context) {
+		HeightMapRenderObjClass &ground = *static_cast<HeightMapRenderObjClass *>(context);
+		ground.m_snowTracks.pressBand(ground.m_snowPresses.data(), ground.m_snowPresses.size(), band, WW3D::Get_Sync_Time());
+	}, this);
+	m_snowTracks.joinBands();
 	m_snowPresses.clear();
 }
 

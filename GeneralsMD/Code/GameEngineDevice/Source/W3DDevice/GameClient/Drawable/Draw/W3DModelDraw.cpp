@@ -1880,6 +1880,7 @@ W3DModelDraw::W3DModelDraw(Thing *thing, const ModuleData* moduleData) : DrawMod
 	m_pauseAnimation = false;
 	m_curState = NULL;
 	forgetProjectileShown();
+	m_flashesHidden = FALSE;
 	m_hexColor = 0;
 	m_skin = 0;
 	m_renderObject = NULL;
@@ -3185,6 +3186,7 @@ void W3DModelDraw::applyHideShowSubObjs(const std::vector<ModelConditionInfo::Hi
 	if (!m_renderObject)
 		return;
 
+	m_flashesHidden = FALSE;	// a part shown by name shows what hangs on its bone, a flash included
 	if (!vec->empty())
 	{
 		for (std::vector<ModelConditionInfo::HideShowSubObjInfo>::const_iterator it = vec->begin(); it != vec->end(); ++it)
@@ -3361,6 +3363,7 @@ void W3DModelDraw::handleClientRecoil()
 	const W3DModelDrawModuleData* d = getW3DModelDrawModuleData();
 
 	// do recoil, if any
+	Bool flashesHidden = TRUE;
 	for (int wslot = 0; wslot < WEAPONSLOT_COUNT; ++wslot)
 	{
 		if (!m_curState->m_hasRecoilBonesOrMuzzleFlashes[wslot])
@@ -3378,7 +3381,9 @@ void W3DModelDraw::handleClientRecoil()
 			{
 				Bool hidden = recoils[i].m_state != WeaponRecoilInfo::RECOIL_START;
 				//DEBUG_LOG(("adjust muzzleflash %08lx for Draw %08lx state %s to %d at frame %d\n",subObjToHide,this,m_curState->m_description.str(),hidden?1:0,TheGameLogic->getFrame()));
-				barrels[i].setMuzzleFlashHidden(m_renderObject, hidden);
+				if (!hidden || !m_flashesHidden)
+					barrels[i].setMuzzleFlashHidden(m_renderObject, hidden);
+				flashesHidden = flashesHidden && hidden;
 			}
 
 			const Real TINY_RECOIL = ConvertRetailPerFrameRate(0.01f);
@@ -3444,6 +3449,7 @@ void W3DModelDraw::handleClientRecoil()
 			}
 		}
 	}
+	m_flashesHidden = flashesHidden;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -5206,7 +5212,10 @@ Bool W3DModelDraw::handleWeaponFireFX(WeaponSlotType wslot, Int specificBarrelTo
 		recoil.m_state = WeaponRecoilInfo::RECOIL_START;
 		recoil.m_recoilRate = getW3DModelDrawModuleData()->m_initialRecoil;
 		if (info.m_muzzleFlashBone != 0)
+		{
 			info.setMuzzleFlashHidden(m_renderObject, false);
+			m_flashesHidden = FALSE;
+		}
 	}
 
 	return handled;
@@ -5461,6 +5470,7 @@ void W3DModelDraw::applySubObjectVec()
 	if (!m_renderObject)
 		return;
 
+	m_flashesHidden = FALSE;
 	if (!m_subObjectVec.empty())
 	{
 		for (std::vector<ModelConditionInfo::HideShowSubObjInfo>::const_iterator it = m_subObjectVec.begin(); it != m_subObjectVec.end(); ++it)

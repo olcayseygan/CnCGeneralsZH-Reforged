@@ -187,15 +187,8 @@ protected:
 	WorldHeightMap *m_snowMap;
 	Bool m_snowLies;
 	TerrainSnow::Tracks m_snowTracks;
-	/// a stretch of track in world units, waiting for prepareSnow: the tick's movers press all at once, at the sync point
-	struct SnowPress
-	{
-		Vector3 from;
-		Vector3 to;
-		Real halfWidth;
-		Real weight;
-	};
-	std::vector<SnowPress> m_snowPresses;
+	/// waiting for prepareSnow: the tick's movers press all at once, at the sync point
+	std::vector<TerrainSnow::Tracks::Press> m_snowPresses;
 	void pressWaitingSnow(void);
 	Bool prepareSnow(void);				///< the snow up for this frame, fallen and driven through; whether the ground takes it
 public:

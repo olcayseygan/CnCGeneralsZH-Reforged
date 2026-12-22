@@ -176,6 +176,7 @@ const Int BRIDGE_CLEAR = 6;
 const Int TEXTURE_REACH = 16;
 const Int CLUMP_CELLS = 5;
 const Int TREE_TRIES = 40;
+const Real TREES_MOST = 3600.0f;		// the tree buffer draws 4000 and leaves the rest out
 
 // mapfeatures.py
 const Int CANYON_DROP = 25;
@@ -6175,20 +6176,21 @@ Bool rmgSynthesise( const RandomMapSettings& clamped, const std::vector<char>& e
 		}
 		maskGrow( paths, W, H, PATH_CELLS, pathsNear );
 	}
+	// the woods run on over the border: kept to the playable ground they ended along a ruled line
 	Mask treesAllowed( W * H );
 	Int allowedCount = 0, treeGround = 0;
 	for( Int i = 0; i < W * H; i++ )
 	{
-		treesAllowed[i] = f.play[i] && pads[i] < 0.9f && keep[i] < 0.5f && !pathsNear[i] && !plan.keepout[i] && !wetNear[i];
+		treesAllowed[i] = pads[i] < 0.9f && keep[i] < 0.5f && !pathsNear[i] && !plan.keepout[i] && !wetNear[i];
 		allowedCount += treesAllowed[i];
-		treeGround += f.play[i] && pads[i] < 0.9f && !plan.wet[i];
+		treeGround += pads[i] < 0.9f && !plan.wet[i];
 	}
 	Real inTowns = 0.0f;
 	for( size_t s = 0; s < plan.stamps.size(); s++ )
 		for( Int y = plan.stamps[s].sy; y < plan.stamps[s].sy + plan.stamps[s].rows; y++ )
 			for( Int x = plan.stamps[s].sx; x < plan.stamps[s].sx + plan.stamps[s].cols; x++ )
 				inTowns += src.trees[y * src.m.W + x];
-	Real treesWanted = std::max( src.treeDensity * treeGround - inTowns, 0.0f );
+	Real treesWanted = std::max( std::min( src.treeDensity * treeGround, TREES_MOST ) - inTowns, 0.0f );
 	Int64 treeRateQ16 = allowedCount ? (Int64)( treesWanted * 65536.0f / allowedCount ) : 0;
 
 	// the ground the quilt matches besides height: the water that will be water (plan.wet holds dry ground
@@ -6538,7 +6540,7 @@ Bool rmgSynthesise( const RandomMapSettings& clamped, const std::vector<char>& e
 			Int i = y * W + x;
 			Int o = syMap[i] * SW + sxMap[i];
 			if( src.sceneryFirst[o] == src.sceneryFirst[o + 1] ) continue;
-			if( !f.play[i] || pads[i] >= 0.9f || keep[i] >= 0.95f || plan.keepout[i] || wetNear[i] || stamped[i] ) continue;
+			if( pads[i] >= 0.9f || keep[i] >= 0.95f || plan.keepout[i] || wetNear[i] || stamped[i] ) continue;
 			// nothing on a wall the new ground made where the exemplar's cell was not one
 			if( cliff[i] && !src.m.cliff[o] ) continue;
 			Bool near = FALSE;

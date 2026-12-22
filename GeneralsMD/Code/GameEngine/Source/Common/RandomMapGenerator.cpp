@@ -326,6 +326,7 @@ static const Int K_SCRIPT_LIST_DATA_VERSION_1 = 1;
 // times the trees, or a wood is a hedge with a field around it.
 #define RMG_CELLS_PER_TREE		60.0f	///< a ceiling the woods never reach, not the count
 #define RMG_TREE_CELLS_EACH		110.0f	///< the most the woods field may plant: one tree to this many cells
+#define RMG_TREES_MOST			3600	///< trees on the whole map at most: the tree buffer draws 4000 and leaves the rest out
 #define RMG_CELLS_PER_ROCK		2600.0f
 #define RMG_ROCK_EDGE_CELLS		10		///< no rock this close to the playable edge
 #define RMG_PROP_STRIDE			2
@@ -4477,7 +4478,8 @@ void RMGLayout::stampRidge( const std::vector<Real>& passes, Real passHalf, Bool
 			continue;
 		Int px = (Int)floorf( m_ridgeLine[k].m_cellX + 0.5f ) + RMG_BORDER_CELLS;
 		Int py = (Int)floorf( m_ridgeLine[k].m_cellY + 0.5f ) + RMG_BORDER_CELLS;
-		const Real foot = insidePlayable( px, py ) ? (Real)m_heights[cellIndex( px, py )] : around;
+		const Bool onMap = px >= 0 && py >= 0 && px < m_width && py < m_height;
+		const Real foot = onMap ? (Real)m_heights[cellIndex( px, py )] : around;
 		Real top = foot + RMG_RIDGE_HEIGHT;
 		if( top < around + RMG_RIDGE_OVER )
 			top = around + RMG_RIDGE_OVER;
@@ -4487,7 +4489,8 @@ void RMGLayout::stampRidge( const std::vector<Real>& passes, Real passHalf, Bool
 		{
 			for( Int x = px - stamp; x <= px + stamp; x++ )
 			{
-				if( !insidePlayable( x, y ) )
+				// over the border too: a range stopped at the playable edge was a cut face across the view
+				if( x < 0 || y < 0 || x >= m_width || y >= m_height )
 					continue;
 				Real dx = (Real)( x - RMG_BORDER_CELLS ) - m_ridgeLine[k].m_cellX;
 				Real dy = (Real)( y - RMG_BORDER_CELLS ) - m_ridgeLine[k].m_cellY;
@@ -12533,7 +12536,9 @@ Bool RMGLayout::sceneryMayStand( Real cellX, Real cellY ) const
 	Int mapY = (Int)(cellY + 0.5f) + RMG_BORDER_CELLS;
 	if( mapX < 1 || mapY < 1 || mapX >= m_width - 1 || mapY >= m_height - 1 )
 		return FALSE;
-	if( !passableAtCell( mapX, mapY ) )
+	// the border is nobody's ground, and the woods run on over it
+	if( insidePlayable( mapX, mapY ) ? !passableAtCell( mapX, mapY )
+			: cellSpanWorld( mapX, mapY ) > RMG_CLIFF_WORLD_SPAN || underwaterAtCell( mapX, mapY ) )
 		return FALSE;
 
 	Real distanceToShore;
@@ -12621,7 +12626,9 @@ static bool deeperInTheWood( const RMGTreeSpot& a, const RMGTreeSpot& b )
 /** Trees stand in woods rather than in a sprinkle: a slow noise field decides where a wood is, a
 	per-cell hash decides which cells of it are used, and the species is chosen per wood so one
 	stand does not hold four kinds of tree. The woods thicken beside a route, so they line the way
-	between two bases and leave the route itself open. Rocks go where the ground is already rock. */
+	between two bases and leave the route itself open. Rocks go where the ground is already rock.
+	All of it runs on over the border: planted on the playable ground alone, every wood at the edge
+	was cut off along a ruled line with bare ground behind it. */
 void RMGLayout::placeScenery( const UnsignedByte perm[512] )
 {
 	const char *const *theTreeNames = m_biome->m_trees;
@@ -12637,9 +12644,9 @@ void RMGLayout::placeScenery( const UnsignedByte perm[512] )
 		and it scales with the ground because it is sampled per cell. A budget spent in scan order
 		would put every tree in the top of the map, so it sits high enough that an ordinary map
 		never reaches it. */
-	Real area = playable * playable;
+	Real area = (Real)m_width * (Real)m_height;
 	const Bool woodland = m_type->m_woodland;
-	Int treeBudget = (Int)(area / ( woodland ? RMG_WOOD_BUDGET_CELLS : RMG_CELLS_PER_TREE ));
+	Int treeBudget = std::min( (Int)(area / ( woodland ? RMG_WOOD_BUDGET_CELLS : RMG_CELLS_PER_TREE )), RMG_TREES_MOST );
 	// A base in a black forest sits in a clearing a good deal wider than its levelled ground.
 	const Real baseClearing = woodland ? RMG_BLEND_RADIUS + 10.0f : RMG_BLEND_RADIUS;
 	Int rockBudget = (Int)(area / RMG_CELLS_PER_ROCK);
@@ -12653,9 +12660,9 @@ void RMGLayout::placeScenery( const UnsignedByte perm[512] )
 	{
 		// The ground steepens where the playable area meets the border, and rocks set along
 		// that line stand in a ruled row round the map.
-		if( x < RMG_ROCK_EDGE_CELLS || y < RMG_ROCK_EDGE_CELLS ||
-				x >= m_settings.m_playableCells - RMG_ROCK_EDGE_CELLS ||
-				y >= m_settings.m_playableCells - RMG_ROCK_EDGE_CELLS )
+		const Int last = m_settings.m_playableCells - 1;
+		const Int insideEdge = std::min( std::min( x, y ), std::min( last - x, last - y ) );	// negative in the border
+		if( abs( insideEdge ) < RMG_ROCK_EDGE_CELLS )
 			return FALSE;
 		// A ramp's sides are steep too, and a rock there blocks the one way up.
 		if( nearRamp( (Real)x, (Real)y, RMG_MASSIF_ROCK_CLEAR ) )
@@ -12692,14 +12699,15 @@ void RMGLayout::placeScenery( const UnsignedByte perm[512] )
 	std::vector<RMGTreeSpot> spots;
 
 	const Int passes = 4;
-	const Int rowsPerPass = ( m_settings.m_playableCells - 4 ) / ( passes * RMG_PROP_STRIDE ) + 1;
+	const Int from = 2 - RMG_BORDER_CELLS, to = m_settings.m_playableCells + RMG_BORDER_CELLS - 2;
+	const Int rowsPerPass = ( to - from ) / ( passes * RMG_PROP_STRIDE ) + 1;
 	for( Int row = 0; row < passes * rowsPerPass; row++ )
 	{
-		Int y = 2 + ( row / rowsPerPass ) * RMG_PROP_STRIDE + ( row % rowsPerPass ) * passes * RMG_PROP_STRIDE;
-		if( y >= m_settings.m_playableCells - 2 )
+		Int y = from + ( row / rowsPerPass ) * RMG_PROP_STRIDE + ( row % rowsPerPass ) * passes * RMG_PROP_STRIDE;
+		if( y >= to )
 			continue;
 
-		for( Int x = 2; x < m_settings.m_playableCells - 2; x += RMG_PROP_STRIDE )
+		for( Int x = from; x < to; x += RMG_PROP_STRIDE )
 		{
 			if( treeBudget <= 0 && rockBudget <= 0 )
 				break;
@@ -12921,7 +12929,7 @@ void RMGLayout::placeScenery( const UnsignedByte perm[512] )
 	Real share = woodland ? 0.5f + 0.5f * m_biome->m_treeShare : m_biome->m_treeShare;
 	Real wooded = ( woodland ? 1.8f : 1.3f - 4.0f * forestThreshold ) * share
 		* ( 0.75f + 0.5f * hashUnit( m_settings.m_seed, 9001, 17 ) );
-	UnsignedInt target = (UnsignedInt)( area / RMG_TREE_CELLS_EACH * wooded );
+	const UnsignedInt target = std::min( (UnsignedInt)( area / RMG_TREE_CELLS_EACH * wooded ), (UnsignedInt)std::max( treeBudget, 0 ) );
 	if( spots.size() > target )
 	{
 		std::stable_sort( spots.begin(), spots.end(), deeperInTheWood );

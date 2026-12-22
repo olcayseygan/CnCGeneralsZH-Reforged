@@ -2551,6 +2551,8 @@ StageModel loadKind(const StageRoad &road, size_t kind, Bool lit)
 	const StageKind &loaded = STAGE_KINDS[road.kinds[kind]];
 	const Bool snow = road.climate == STAGE_SNOW;
 	StageModel model = loadStageModel(loaded.name, lit ? (snow ? "NIGHT SNOW" : "NIGHT") : snow ? "SNOW" : "", road.house);
+	if (lit && model.shapes.empty())
+		return loadKind(road, kind, FALSE);		// Chalet2's night in the snow was never made: the house went at dusk
 	if (loaded.pool >= STAGE_TREE && loaded.pool <= STAGE_TUFT)
 		holdLeaves(model);
 	return model;

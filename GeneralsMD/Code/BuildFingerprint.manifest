@@ -1245,6 +1245,7 @@ Data/Scenarios/shiftbuild.txt
 Data/Scenarios/shiftbuildmove.txt
 Data/Scenarios/shiftorders.txt
 Data/Scenarios/shiftqueue.txt
+Data/Scenarios/signaltarget.txt
 Data/Scenarios/smallmapderrick.txt
 Data/Scenarios/snipesave.txt
 Data/Scenarios/spectre_reaim.txt

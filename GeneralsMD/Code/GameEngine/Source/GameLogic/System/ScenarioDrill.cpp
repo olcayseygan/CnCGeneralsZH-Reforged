@@ -778,6 +778,8 @@ ScenarioParseResult ScenarioDrill_parseLine( const char *line, ScenarioAction *a
 			const ScenarioParseResult position = parseScenarioPosition( tokens, count, &next, action );
 			if (position != SCENARIO_PARSE_OK)
 				return position;
+			if (count > next)
+				action->targetSelector = tokens[ next ];
 			break;
 		}
 	}
@@ -2954,16 +2956,35 @@ static Bool executeGroupQueue( const ScenarioAction &action, Player *player )
 	  second per seat still holds. */
 static Bool executeSignal( const ScenarioAction &action, Player *player, const Coord3D &point )
 {
+	const Object *target = NULL;
+	if (!action.targetSelector.isEmpty())
+	{
+		Real best = 0.0f;
+		for( Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject() )
+		{
+			if (obj->isEffectivelyDead() || !selectorMatches( action.targetSelector, obj ))
+				continue;
+			const Real distance = ThePartitionManager->getDistanceSquared( obj, &point, FROM_CENTER_2D );
+			if (target == NULL || distance < best)
+			{
+				target = obj;
+				best = distance;
+			}
+		}
+	}
+
 	const Int kind = signalKindNamed( action.selector );
 	GameMessage *msg = newInstance( GameMessage )( GameMessage::MSG_PLACE_SIGNAL );
 	msg->friend_setPlayerIndex( player->getPlayerIndex() );
-	msg->appendLocationArgument( point );
+	msg->appendLocationArgument( target ? *target->getPosition() : point );
 	msg->appendIntegerArgument( kind );
+	if (target != NULL)
+		msg->appendObjectIDArgument( target->getID() );
 	TheGameLogic->logicMessageDispatcher( msg, NULL );
 	msg->deleteInstance();
 
-	DEBUG_LOG(("SCENARIO: frame %d signal slot %d %s at (%.0f, %.0f)\n", action.frame, action.slot,
-						 action.selector.str(), point.x, point.y));
+	DEBUG_LOG(("SCENARIO: frame %d signal slot %d %s at (%.0f, %.0f) on object %u\n", action.frame, action.slot,
+						 action.selector.str(), point.x, point.y, target ? (UnsignedInt)target->getID() : 0u));
 	return TRUE;
 }
 

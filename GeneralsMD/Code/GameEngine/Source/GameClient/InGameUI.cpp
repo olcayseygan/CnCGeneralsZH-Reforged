@@ -3554,7 +3554,6 @@ void InGameUI::update( void )
 	UnsignedInt currLogicFrame = TheGameLogic->getFrame();
 	if( TheGameLogic->isInGame() && !TheGameLogic->isInShellGame() )
 		watchDozers();
-	updateSignalMarks();
 	updatePingWheel();
 	ReachOverlay_update();		// the ground a selected or sited defence hits, drawn on the terrain
 	UnsignedByte r, g, b, a;
@@ -11212,13 +11211,67 @@ static RGBColor signalGlow( SignalKind kind, Color sender )
 	return kind == SIGNAL_DANGER ? SIGNAL_DANGER_LIGHT : Signal_light( sender, SIGNAL_LIGHT_LUMA );
 }
 
-//-------------------------------------------------------------------------------------------------
-/** A signal's mark at `pos` in `color`: its pool and ring go on the ground now, the rest is drawn
-	* every frame by drawSignals and by the radar. */
-//-------------------------------------------------------------------------------------------------
-void InGameUI::addSignalMark( SignalKind kind, const Coord3D &pos, const Coord3D &origin, Color color, UnsignedInt dieFrame )
+/** A signal's target while the local player has it in sight, else NULL: an enemy back in the fog or under
+	* its cloak, a unit inside another and one that has died leave the mark where they were last seen.  A
+	* building stays known in the fog. */
+static Object *seenSignalTarget( ObjectID id )
 {
-	LOGIC_AFTER_TICK( [=]() { addSignalMark( kind, pos, origin, color, dieFrame ); } );
+	Object *object = id != INVALID_ID ? TheGameLogic->findObjectByID( id ) : NULL;
+	const Drawable *drawable = object ? object->getDrawable() : NULL;
+	if( drawable == NULL || object->isEffectivelyDead() || object->getContainedBy() != NULL
+			|| drawable->isDrawableEffectivelyHidden() || drawable->getStealthLook() == STEALTHLOOK_INVISIBLE )
+		return NULL;
+	const ObjectShroudStatus DARKEST = object->isKindOf( KINDOF_IMMOBILE ) ? OBJECTSHROUD_FOGGED : OBJECTSHROUD_PARTIAL_CLEAR;
+	return object->getShroudedStatus( TheObserverCamera.getShroudPlayerIndex() ) <= DARKEST ? object : NULL;
+}
+
+/// what the local player takes a thing for: an enemy in disguise is what it pretends to be, as under the pointer
+static const ThingTemplate *knownTemplate( const Object *object )
+{
+	StealthUpdate *stealth = object->isKindOf( KINDOF_DISGUISER ) ? object->getStealth() : NULL;
+	const Player *local = ThePlayerList->getLocalPlayer();
+	const Bool isTakenIn = stealth != NULL && stealth->isDisguised() && local->isPlayerActive()
+		&& object->getControllingPlayer()->getRelationship( local->getDefaultTeam() ) != ALLIES;
+	return isTakenIn ? stealth->getDisguisedTemplate() : object->getTemplate();
+}
+
+/// `spot`, on the water's face where water stands over it
+static Coord3D overWater( Coord3D spot )
+{
+	Real waterZ = 0.0f;
+	if( TheTerrainLogic->isUnderwater( spot.x, spot.y, &waterZ ) )
+		spot.z = max( spot.z, waterZ );
+	return spot;
+}
+
+/// the ground, the deck or the water under a target that stands or flies at `at`, where its signal lies
+static Coord3D signalSpot( const Object *target, const Coord3D &at )
+{
+	Coord3D spot = at;
+	spot.z = TheTerrainLogic->getLayerHeight( at.x, at.y, target->getLayer() );
+	return overWater( spot );
+}
+
+ObjectID InGameUI::pickSignalTarget( const ICoord2D &pixel )
+{
+	Drawable *drawable = TheTacticalView->pickDrawable( &pixel, FALSE, PICK_TYPE_SELECTABLE );
+	Object *object = drawable ? drawable->getObject() : NULL;
+	if( object != NULL && object->isKindOf( KINDOF_IGNORED_IN_GUI ) )		// one of an angry mob stands for the mob, as under the pointer
+	{
+		static NameKeyType key_MobMemberSlavedUpdate = NAMEKEY( "MobMemberSlavedUpdate" );
+		const MobMemberSlavedUpdate *member = (const MobMemberSlavedUpdate *)object->findUpdateModule( key_MobMemberSlavedUpdate );
+		object = member ? TheGameLogic->findObjectByID( member->getSlaverID() ) : NULL;
+	}
+	return object ? object->getID() : INVALID_ID;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** A signal's mark at `pos` or on `target`, in `color`: its pool and ring go on the ground now, the rest
+	* is drawn every frame by drawSignals and by the radar. */
+//-------------------------------------------------------------------------------------------------
+void InGameUI::addSignalMark( SignalKind kind, const Coord3D &pos, const Coord3D &origin, ObjectID target, Color color, UnsignedInt dieFrame )
+{
+	LOGIC_AFTER_TICK( [=]() { addSignalMark( kind, pos, origin, target, color, dieFrame ); } );
 	LOGIC_CENSUS( CENSUS_INGAMEUI );
 	// No decal manager without a renderer (headless, or off Windows until the D track): no mark.
 	// GameLogicDispatch calls this for every signal a player sends, replays included.
@@ -11249,6 +11302,7 @@ void InGameUI::addSignalMark( SignalKind kind, const Coord3D &pos, const Coord3D
 		Shadow::ShadowTypeInfo decalInfo;
 		decalInfo.allowUpdates = FALSE;
 		decalInfo.allowWorldAlign = TRUE;		// wrapped over the terrain it lands on
+		decalInfo.overFog = TRUE;						// a sender's colour in the fog too
 		decalInfo.m_type = LOOKS[ slot ].type;
 		snprintf( decalInfo.m_ShadowName, sizeof( decalInfo.m_ShadowName ), "%s", LOOKS[ slot ].texture );
 		decalInfo.m_sizeX = 1.0f;		// updateSignalMarks sizes it by the camera
@@ -11262,13 +11316,15 @@ void InGameUI::addSignalMark( SignalKind kind, const Coord3D &pos, const Coord3D
 		decal->setAngle( 0.0f );
 		decal->setColor( signalColor( LOOKS[ slot ].color, 1.0f, 1.0f ) );
 		decal->setOpacity( 0 );
-		decal->setPosition( pos.x, pos.y, pos.z );
 		mark.decal[ slot ] = decal;
 	}
 	mark.kind = kind;
 	mark.dieFrame = dieFrame;
-	mark.pos = pos;
+	mark.pos = overWater( pos );
 	mark.origin = origin;
+	mark.target = target;
+	mark.targetHeight = 0.0f;
+	mark.targetRadius = 0.0f;
 	mark.color = color;
 	mark.bornMs = Clock_Milliseconds();
 	m_signalMarks.push_back( mark );
@@ -11288,11 +11344,12 @@ SignalMoment Signal_momentNow( const InGameUI::SignalMark &mark )
 }
 
 //-------------------------------------------------------------------------------------------------
-/** Each mark lasts until its logic frame, the frame the radar's event dies on too.  Its decals are
-	* sized to the camera, so they keep their pixels as the shaft over them does.  Hidden while scripts
-	* or -cinema hide the icons, like a radius decal. */
+/** Each mark lasts until its logic frame, the frame the radar's event dies on too, and goes with its
+	* target while the local player sees that.  Its decals are sized to the camera, so they keep their
+	* pixels as the shaft over them does.  Hidden while scripts or -cinema hide the icons, like a radius
+	* decal.  Once a picture, at `tickShare` of the way through the tick, where the models are drawn. */
 //-------------------------------------------------------------------------------------------------
-void InGameUI::updateSignalMarks( void )
+void InGameUI::updateSignalMarks( Real tickShare )
 {
 	const Bool shown = signalsAreShown();
 	const UnsignedInt frame = TheGameLogic->getFrame();
@@ -11309,13 +11366,27 @@ void InGameUI::updateSignalMarks( void )
 			continue;
 		}
 
+		if( const Object *target = seenSignalTarget( mark.target ) )
+		{
+			const ThingTemplate *known = knownTemplate( target );
+			const GeometryInfo &geometry = known == target->getTemplate() ? target->getGeometryInfo() : known->getTemplateGeometryInfo();
+			Coord3D standing = *target->getDrawable()->getPosition();
+			if( tickShare < 1.0f )
+				target->getDrawable()->getSmoothMotionPosition( tickShare, &standing );
+			mark.pos = signalSpot( target, standing );
+			mark.targetHeight = standing.z - mark.pos.z + geometry.getMaxHeightAbovePosition();
+			mark.targetRadius = geometry.getBoundingCircleRadius();
+		}
+
 		Coord2D spot;
 		Real pixelsPerUnit;
 		const Bool seen = shown && TheTacticalView->worldToScreenScaled( mark.pos, &spot, &pixelsPerUnit );
 		const SignalMoment moment = Signal_momentNow( mark );
 		const Bool plate = signalIsPlate( mark.kind );
 		const Real pool = plate ? SIGNAL_PLATE_SHADOW_RADIUS : SIGNAL_POOL_RADIUS;
-		const Real ring = ( plate ? SIGNAL_SCOUT_CIRCLE_RADIUS : SIGNAL_RING_RADIUS ) * moment.ringReach;
+		const Real PAST_TARGET = 1.25f;		// so a building's own floor does not hide the ring
+		const Real round = seen ? PAST_TARGET * mark.targetRadius * pixelsPerUnit / toScreen : 0.0f;
+		const Real ring = max( plate ? SIGNAL_SCOUT_CIRCLE_RADIUS : SIGNAL_RING_RADIUS, round ) * moment.ringReach;
 		const Real RING_BODY_SHARE = plate ? 1.0f : 0.75f;
 		const Real radii[ SIGNAL_DECAL_COUNT ] = { pool, ring, pool, ring };
 		const Real strengths[ SIGNAL_DECAL_COUNT ] = { moment.poolBody, moment.ring * RING_BODY_SHARE, moment.pool, moment.ring };
@@ -11330,6 +11401,7 @@ void InGameUI::updateSignalMarks( void )
 			{
 				const Real across = 2.0f * radii[ slot ] * toScreen / pixelsPerUnit;
 				decal->setSize( across, across );
+				decal->setPosition( mark.pos.x, mark.pos.y, mark.pos.z );
 			}
 		}
 		index++;
@@ -11347,19 +11419,23 @@ void InGameUI::clearSignalMarks( void )
 
 //-------------------------------------------------------------------------------------------------
 /** The same logic message from the Alt+Z/X/C keys and the ping wheel, so the same throttle and the
-	* same allies see it. */
+	* same allies see it.  On a target it goes where that stands now, not where the press found it. */
 //-------------------------------------------------------------------------------------------------
-void InGameUI::sendSignal( SignalKind kind, const Coord3D &world )
+void InGameUI::sendSignal( SignalKind kind, const Coord3D &world, ObjectID target )
 {
+	const Object *seen = seenSignalTarget( target );
+	const Coord3D spot = seen ? signalSpot( seen, *seen->getPosition() ) : world;
 	GameMessage *message = TheMessageStream->appendMessage( GameMessage::MSG_PLACE_SIGNAL );
-	message->appendLocationArgument( world );
+	message->appendLocationArgument( spot );
 	message->appendIntegerArgument( kind );
+	if( seen != NULL )
+		message->appendObjectIDArgument( target );
 	const Int request = Command_teamRequestForSignal( kind );
 	if( request >= 0 )
 	{
 		GameMessage *requestMessage = TheMessageStream->appendMessage( GameMessage::MSG_TEAM_REQUEST );
 		requestMessage->appendIntegerArgument( request );
-		requestMessage->appendLocationArgument( world );
+		requestMessage->appendLocationArgument( spot );
 	}
 }
 
@@ -11391,12 +11467,43 @@ static const PingWheelSlice PING_WHEEL_SLICES[ SIGNAL_KIND_COUNT ] =
 	{ SIGNAL_ON_MY_WAY,		"GUI:PingOnMyWay" },
 };
 
+void InGameUI::announceSignal( Player *sender, SignalKind kind, ObjectID target )
+{
+	LOGIC_AFTER_TICK( [=]() { announceSignal( sender, kind, target ); } );
+	static const char *const ANNOUNCEMENTS[ SIGNAL_KIND_COUNT ] =
+	{
+		"GUI:SignalAttackPlaced",
+		"GUI:SignalDefendPlaced",
+		"GUI:SignalAttentionPlaced",
+		"GUI:SignalDangerPlaced",
+		"GUI:SignalHelpPlaced",
+		"GUI:SignalOnMyWayPlaced",
+		"GUI:SignalScoutPlaced",
+		"GUI:SignalEnemyPlaced",
+	};
+	const Object *seen = seenSignalTarget( target );
+	const UnicodeString name = seen ? knownTemplate( seen )->getDisplayName() : UnicodeString::TheEmptyString;
+	const UnicodeString who = sender->getPlayerDisplayName();
+	UnicodeString line;
+	if( name.isEmpty() )
+		line.format( TheGameText->fetch( ANNOUNCEMENTS[ kind ] ), who.str() );
+	else
+	{
+		Int slice = 0;
+		while( PING_WHEEL_SLICES[ slice ].kind != kind )
+			++slice;
+		const UnicodeString word = TheGameText->fetch( PING_WHEEL_SLICES[ slice ].label );
+		line.format( TheGameText->fetch( "GUI:SignalOnTarget" ), who.str(), word.str(), name.str() );
+	}
+	playerMessage( sender, line );
+}
+
 enum
 {
 	PING_WHEEL_HOLD_MS				= 200,		///< a still press this long opens the wheel; a shorter one is an Alt click
 	PING_WHEEL_STILL_PIXELS		= 12,			///< a press that moves this far first is an Alt box
 	PING_WHEEL_OUTER_AT_1080	= 132,		///< the ring's outer radius on a 1080 line screen
-	PING_WHEEL_LABEL_POINTS		= 13
+	PING_WHEEL_LABEL_POINTS		= 11
 };
 static const Real PING_WHEEL_HUB_SHARE = 0.35f;		///< of the outer radius: the hub, where letting go sends nothing
 
@@ -11426,6 +11533,7 @@ void InGameUI::pingWheelPress( const ICoord2D &pixel )
 		return;
 	if( !TheTacticalView->screenToTerrain( &pixel, &m_pingWheel.world ) )
 		return;
+	m_pingWheel.target = pickSignalTarget( pixel );
 	m_pingWheel.state = PING_WHEEL_PRESSED;
 	m_pingWheel.pressMs = Clock_Milliseconds();
 	m_pingWheel.press = pixel;
@@ -11444,7 +11552,7 @@ void InGameUI::pingWheelRelease( void )
 		const Int hub = REAL_TO_INT( pingWheelOuterRadius() * PING_WHEEL_HUB_SHARE );
 		const SignalKind kind = pingWheelSlice( m_pingWheel.centre, TheMouse->getMouseStatus()->pos, hub );
 		if( kind != SIGNAL_KIND_COUNT && canSendSignals() )
-			sendSignal( kind, m_pingWheel.world );
+			sendSignal( kind, m_pingWheel.world, m_pingWheel.target );
 	}
 	m_pingWheel.state = pingWheelOwnsButton() ? PING_WHEEL_RELEASED : PING_WHEEL_IDLE;
 }
@@ -11655,7 +11763,13 @@ void InGameUI::drawSignals( void )
 			continue;
 		const SignalMoment moment = Signal_momentNow( mark );
 		const RGBColor WHITE = { 1.0f, 1.0f, 1.0f };
-		Coord2D iconAt = { spot.x, spot.y - moment.iconHeight * toScreen };
+		Coord3D top = mark.pos;
+		top.z += mark.targetHeight;
+		Coord2D crown;		// the icon's height counts from here, so a tall target does not wear it on its face
+		Real crownScale;
+		if( !TheTacticalView->worldToScreenScaled( top, &crown, &crownScale ) )
+			crown = spot;
+		Coord2D iconAt = { crown.x, crown.y - moment.iconHeight * toScreen };
 		if( !signalIsPlate( mark.kind ) )
 		{
 			const RGBColor glow = signalGlow( mark.kind, mark.color );
@@ -11664,8 +11778,8 @@ void InGameUI::drawSignals( void )
 			{
 				const Coord2D &up = whole[ 1 ].middle;
 				const Real length = max( 1.0f, hypotf( up.x - spot.x, up.y - spot.y ) );
-				iconAt.x = spot.x + ( up.x - spot.x ) / length * moment.iconHeight * toScreen;
-				iconAt.y = spot.y + ( up.y - spot.y ) / length * moment.iconHeight * toScreen;
+				iconAt.x = crown.x + ( up.x - spot.x ) / length * moment.iconHeight * toScreen;
+				iconAt.y = crown.y + ( up.y - spot.y ) / length * moment.iconHeight * toScreen;
 			}
 			if( moment.shaft > 0.0f )
 			{

@@ -547,19 +547,6 @@ void GameLogic::prepareNewGame( Int gameMode, GameDifficulty diff, Int rankPoint
 }  // end prepareNewGame
 
 //-------------------------------------------------------------------------------------------------
-/// what each signal says on an ally's screen, by SignalKind
-static const char *const SIGNAL_ANNOUNCEMENTS[ SIGNAL_KIND_COUNT ] =
-{
-	"GUI:SignalAttackPlaced",
-	"GUI:SignalDefendPlaced",
-	"GUI:SignalAttentionPlaced",
-	"GUI:SignalDangerPlaced",
-	"GUI:SignalHelpPlaced",
-	"GUI:SignalOnMyWayPlaced",
-	"GUI:SignalScoutPlaced",
-	"GUI:SignalEnemyPlaced",
-};
-
 /// the mark on the ground and the radar ping go together, as long as the feed's line
 static const Real SIGNAL_SECONDS = 10.0f;
 
@@ -2893,16 +2880,16 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 			if( kind == SIGNAL_ON_MY_WAY && currentlySelectedGroup != NULL && !currentlySelectedGroup->getCenter( &origin ) )
 				origin = pos;
 
-			TheInGameUI->addSignalMark( (SignalKind)kind, pos, origin, clientPlayerColor( thisPlayer ),
+			// a signal put on a unit names it; only the client looks it up, by what its own player can see
+			const ObjectID target = msg->getArgumentCount() > 2 ? msg->getArgument( 2 )->objectID : INVALID_ID;
+			TheInGameUI->addSignalMark( (SignalKind)kind, pos, origin, target, clientPlayerColor( thisPlayer ),
 				getFrame() + (UnsignedInt)( LOGICFRAMES_PER_SECOND * SIGNAL_SECONDS ) );
 
 			// The event is what the spacebar jumps to; the mark draws itself.  Never RADAR_EVENT_UNDER_ATTACK:
 			// Radar::tryEvent refuses a real attack warning within ten seconds of one of those.
 			TheRadar->createPlayerEvent( thisPlayer, &pos, RADAR_EVENT_INFORMATION, SIGNAL_SECONDS, RADAR_MARK_SIGNAL );
 
-			UnicodeString announcement;
-			announcement.format( TheGameText->fetch( SIGNAL_ANNOUNCEMENTS[ kind ] ), thisPlayer->getPlayerDisplayName().str() );
-			TheInGameUI->playerMessage( thisPlayer, announcement );
+			TheInGameUI->announceSignal( thisPlayer, (SignalKind)kind, target );
 
 			static AudioEventRTS signalSound( "BeaconPlaced" );
 			signalSound.setPlayerIndex( thisPlayer->getPlayerIndex() );

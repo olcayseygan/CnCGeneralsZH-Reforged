@@ -1321,17 +1321,24 @@ public:  // ********************************************************************
 		UnsignedInt dieFrame;				///< the logic frame it goes, the radar's event with it
 		Coord3D pos;
 		Coord3D origin;							///< where the sender's units stood, for on my way's line on the radar; pos without any
+		ObjectID target;						///< the unit or building it was put on, INVALID_ID for the ground: pos goes with it while the local player sees it
+		Real targetHeight;					///< how far over pos the icon starts: the target's top, its altitude in it; 0 on the ground
+		Real targetRadius;					///< the target's, which the ring runs out past; 0 on the ground
 		Color color;								///< the sender's
 		UnsignedInt bornMs;					///< the wall clock it came at
 	};
-	/// an ally signal's mark in the sender's colour, on the ground and the radar until logic frame dieFrame
-	void addSignalMark( SignalKind kind, const Coord3D &pos, const Coord3D &origin, Color color, UnsignedInt dieFrame );
+	/// an ally signal's mark in the sender's colour, on the ground or its target and on the radar until logic frame dieFrame
+	void addSignalMark( SignalKind kind, const Coord3D &pos, const Coord3D &origin, ObjectID target, Color color, UnsignedInt dieFrame );
 	const std::vector< SignalMark > &getSignalMarks( void ) const { return m_signalMarks; }
+	/// the signal's line of text, naming its target as the local player knows it
+	void announceSignal( Player *sender, SignalKind kind, ObjectID target );
+	/// the unit or building under a pixel that a signal goes on, INVALID_ID over bare ground
+	static ObjectID pickSignalTarget( const ICoord2D &pixel );
 	/// the signal and, for attack, defend and help, the request to computer allies at the same spot
-	void sendSignal( SignalKind kind, const Coord3D &world );
+	void sendSignal( SignalKind kind, const Coord3D &world, ObjectID target );
 	Bool canSendSignals( void ) const;			///< a live player in a skirmish or a network game, no replay
 
-	/** The ping wheel: Alt and the left button held still on the ground opens six signals round the
+	/** The ping wheel: Alt and the left button held still on the ground opens eight signals round the
 		* press, and letting go over one sends it there.  A press that moves first or lets go first is an
 		* ordinary Alt click or Alt box.  From the moment it opens it owns the left button until the
 		* button comes up: SelectionXlat hands it the press and the release and eats what lies between. */
@@ -1705,7 +1712,7 @@ protected:
 	void drawCellSeconds( DisplayString *&string, Int seconds, const IRegion2D &cameo, const Image *plate );	///< "45s" in a cameo's corner
 
 	std::vector< SignalMark >		m_signalMarks;
-	void updateSignalMarks( void );
+	void updateSignalMarks( Real tickShare );
 	void drawSignals( void );
 	void clearSignalMarks( void );
 
@@ -1725,6 +1732,7 @@ protected:
 		UnsignedInt pressMs;				///< the wall clock at the press
 		Bool mouseHeld;							///< the mouse itself had the button down at the press, so it is watched for a release no translator saw
 		Coord3D world;							///< the ground under the press, where the signal goes
+		ObjectID target;						///< what the press landed on, which the signal goes on instead; INVALID_ID for the ground
 	};
 	PingWheel										m_pingWheel;
 	DisplayString								*m_pingWheelLabel;

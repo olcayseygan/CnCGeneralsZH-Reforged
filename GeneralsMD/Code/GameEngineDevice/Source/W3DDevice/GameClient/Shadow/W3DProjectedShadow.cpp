@@ -996,6 +996,9 @@ void W3DProjectedShadowManager::queueDecal(W3DProjectedShadow *shadow, Bool sunC
 		{	//no render object so use shadow's local position and default orientation
 			objPos.Set(shadow->m_x,shadow->m_y,shadow->m_z);
 			objXform.Rotate_Z(shadow->m_localAngle);
+			const Real CLEAR_OF_GROUND = 2.0f;	//more than the drawn ground's bulges stand off the logic's
+			if (shadow->m_overFog && objPos.Z > TheTerrainRenderObject->getDrawHeight(objPos.X, objPos.Y) + CLEAR_OF_GROUND)
+				layerHeight=BRIDGE_OFFSET_FACTOR+objPos.Z;	//a signal on a bridge or on water, which hides what lies under it
 		}
 
 		//Find size of heightmap sub-rectangle affected by shadow
@@ -1588,6 +1591,15 @@ Int W3DProjectedShadowManager::renderShadows(RenderInfoClass & rinfo)
 		flushDecals(lastShadowDecalTexture,lastShadowType);	//make sure there are not any unrendered decals left over.
 		TheDX8MeshRenderer.Flush();	//draw all the shadow receiving objects
 	}//rendering shadows
+	return projectionCount + renderDecals(FALSE);
+}
+
+/** The decals that follow no object.  Called twice in a frame that draws shadows: from renderShadows,
+	* which finds the drawn terrain for both, and again after the fog's grey for those with overFog. */
+Int W3DProjectedShadowManager::renderDecals(Bool overFog)
+{
+	W3DProjectedShadow *shadow;
+	Int projectionCount=0;
 	if (m_decalList)
 	{
 		//keep track of active decal texture so we can render all decals at once.
@@ -1595,8 +1607,8 @@ Int W3DProjectedShadowManager::renderShadows(RenderInfoClass & rinfo)
 		ShadowType lastShadowType = SHADOW_NONE;
 
 		for( shadow = m_decalList; shadow; shadow = shadow->m_next )
-		{		
-			if (shadow->m_isEnabled && !shadow->m_isInvisibleEnabled)
+		{
+			if (shadow->m_isEnabled && !shadow->m_isInvisibleEnabled && shadow->m_overFog == overFog)
 			{
 				if (lastShadowDecalTexture == NULL)
 					lastShadowDecalTexture=m_decalList->m_shadowTexture[0];
@@ -1685,6 +1697,7 @@ Shadow* W3DProjectedShadowManager::addDecal(Shadow::ShadowTypeInfo *shadowInfo)
 	shadow->setTexture(0,st);	///@todo: Fix projected shadows to allow multiple lights
 	shadow->m_type = shadowType;		/// type of projection
 	shadow->m_allowWorldAlign=allowWorldAlign;	/// wrap shadow around world geometry - else align perpendicular to local z-axis.
+	shadow->m_overFog=shadowInfo->overFog;
 
 	shadow->m_oowDecalSizeX = 1.0f/decalSizeX;	//one over width
 	shadow->m_oowDecalSizeY = 1.0f/decalSizeY;	//one over height
@@ -2282,6 +2295,7 @@ W3DProjectedShadow::W3DProjectedShadow(void)
 	m_lastObjPosition.Set(0,0,0);
 	m_type = SHADOW_NONE;		/// type of projection
 	m_allowWorldAlign = FALSE;	/// wrap shadow around world geometry - else align perpendicular to local z-axis.
+	m_overFog = FALSE;
 	m_decalCenterU = 0.0f;
 	m_isEnabled = TRUE;
 	m_isInvisibleEnabled = FALSE;

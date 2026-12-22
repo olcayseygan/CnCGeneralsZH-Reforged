@@ -690,7 +690,7 @@ public:
 		MSG_DO_FORMATION_ATTACKMOVETO,							///< (location...) the same curve, taken as an attack move (fork)
 		MSG_DO_FORMATION_FORCEATTACK,								///< (location...) the same curve, each unit force firing its own point (fork)
 		MSG_DO_FORMATION_GUARD,											///< (location...) the same curve, each unit guarding its own point (fork)
-		MSG_PLACE_SIGNAL,														///< (location, Int SignalKind) smoke only the sender's allies are shown (fork)
+		MSG_PLACE_SIGNAL,														///< (location, Int SignalKind[, objectID]) a mark only the sender's allies are shown, on that object when there is one (fork)
 		MSG_CHEAT,																	///< (Int CheatKind, Int amount) a console cheat, refused in a network game (fork)
 		MSG_QUEUE_NEXT_ORDER,												///< (Int OrderQueueMode) the order right after this one is a shift-queued one (fork)
 		MSG_CLEAR_RALLY_POINT,											///< (objectID) the building forgets its rally point (fork)

@@ -12,7 +12,8 @@
 #     -borderless -xres 1920 -yres 1080 -maxframes 460 -scenario allysignals -logPrefix signals_
 #
 # See mobstress.txt for the line grammar; signal is
-# <frame> signal <slot> attack|defend|look|danger|help|onmyway|scout|enemy <position>.
+# <frame> signal <slot> attack|defend|look|danger|help|onmyway|scout|enemy <position> [template].
+# signaltarget.txt puts them on units.
 
 48    signal  0  look     start0:-270:240
 108   signal  0  attack   start0:-90:240

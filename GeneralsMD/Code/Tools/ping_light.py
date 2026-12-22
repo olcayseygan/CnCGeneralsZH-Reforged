@@ -305,7 +305,7 @@ def light_textures(rows=252):
     q = (0.93 - r) / 0.93                           # share of the radius behind the front
     out["Ring"] = np.clip((0.96 - r) / 0.03, 0, 1) * np.where(q < 0, 1, np.exp(-(q / 0.030) ** 2) + 0.24 * np.exp(-q / 0.16))
     # scout's circle: a thin even line, alpha blended so it holds on snow
-    out["Circle"] = np.clip(1.6 - np.abs(r - 0.94) / 0.010, 0, 1)
+    out["Circle"] = np.clip(1.6 - np.abs(r - 0.94) / 0.017, 0, 1)
     return out
 
 

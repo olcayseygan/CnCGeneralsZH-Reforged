@@ -30462,6 +30462,9 @@ TEST(scenario_parses_every_signal)
 	CHECK_EQ( (Int)ScenarioDrill_parseLine( "60 signal 0 attack start1", &action ), (Int)SCENARIO_PARSE_OK );
 	CHECK_EQ( (Int)ScenarioDrill_parseLine( "60 signal 0 onmyway start1", &action ), (Int)SCENARIO_PARSE_OK );
 	CHECK_EQ( (Int)ScenarioDrill_parseLine( "60 signal 0 enemy start1", &action ), (Int)SCENARIO_PARSE_OK );
+	CHECK( action.targetSelector.isEmpty() );
+	CHECK_EQ( (Int)ScenarioDrill_parseLine( "60 signal 0 attack start1:10:20 AmericaTankCrusader", &action ), (Int)SCENARIO_PARSE_OK );
+	CHECK( action.targetSelector == "AmericaTankCrusader" );
 	CHECK_EQ( (Int)ScenarioDrill_parseLine( "60 signal 0 retreat start1", &action ), (Int)SCENARIO_PARSE_BAD_ACTION );
 }
 

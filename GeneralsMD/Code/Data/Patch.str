@@ -150,6 +150,11 @@ GUI:SignalEnemyPlaced
 "%s: enemy here!"
 END
 
+// A signal put on a unit or a building: who, the wheel's word (GUI:Ping...) and the target's name.
+GUI:SignalOnTarget
+"%s: %s, %s"
+END
+
 // The ping wheel (Alt and the left button held on the ground): the aimed slice's word under the ring.
 GUI:PingAttack
 "Attack"

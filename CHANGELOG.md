@@ -174,6 +174,8 @@ A signal is hard to miss now. A shaft of light in the sender's colour drops onto
 
 The minimap shows the same signs, tinted with the sender's colour, each with one ring as it arrives. On my way draws a dashed line that marches from the sender's units to the spot. The three signal keys over the minimap are gone: the wheel and Alt+Z, X and C do their work.
 
+Open the wheel on a unit or a building and the signal goes on it. The mark walks with that tank for its ten seconds, on the ground and on the minimap, and the line in the chat says which one you mean. If the enemy tank you called out drives back into the fog, the mark waits where your side last saw it. A disguised Bomb Truck is called by what it pretends to be.
+
 A quick Alt click still lays a waypoint, an Alt drag still boxes only your armed units, and letting go in the middle of the wheel or pressing the right button sends nothing. A signal is a picture and a line of text, so replays and network games play the same.
 
 EA's own code could not put a coloured light on the ground: it added the red and the green into the blue, so every such light came out blue. The signals needed that fixed, and the scan grid of the Spy Satellite and the Spy Drone went with it. It is the dim slate blue its data always asked for, where it used to be a hard bright one.

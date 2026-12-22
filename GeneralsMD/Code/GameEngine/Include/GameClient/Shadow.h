@@ -83,7 +83,7 @@ public:
 				// moment its first byte is not zero - so a debris shadow was strlen'ing and
 				// copying whatever happened to be on the stack. Start every field known.
 				ShadowTypeInfo()
-					: m_type( SHADOW_NONE ), allowUpdates( FALSE ), allowWorldAlign( FALSE ),
+					: m_type( SHADOW_NONE ), allowUpdates( FALSE ), allowWorldAlign( FALSE ), overFog( FALSE ),
 						m_sizeX( 0.0f ), m_sizeY( 0.0f ), m_offsetX( 0.0f ), m_offsetY( 0.0f )
 				{
 					m_ShadowName[ 0 ] = '\0';
@@ -93,6 +93,7 @@ public:
 				ShadowType m_type;			//type of shadow
 				Bool	allowUpdates;			//whether to update the shadow image when object/light moves.
 				Bool	allowWorldAlign;	//whether to align shadow to world geometry or draw as horizontal decal.
+				Bool	overFog;			//addDecal( info ) only: drawn after the fog's grey, which drains any colour under it, and after the water, so it lies at its own z where that is over the ground.
 				Real	m_sizeX;			//world size of decal projection
 				Real	m_sizeY;			//world size of decal projection
 				Real	m_offsetX;			//world shift along x axis

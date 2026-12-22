@@ -130,6 +130,14 @@ void DoShadows(RenderInfoClass & rinfo, Bool stencilPass)
 		TheW3DShadowManager->queueShadows(FALSE);
 
 }
+
+/** The decals that keep their colour in the fog.  After DoShadows( rinfo, FALSE ) in the same Flush,
+	* whose drawn terrain and vertex buffer they go on using. */
+void DoDecalsOverFog(void)
+{
+	SunShadow::ReceiverExclusion sunReceivers(DX8Wrapper::_Get_D3D_Device());
+	TheW3DProjectedShadowManager->renderDecals(TRUE);
+}
 	
 W3DShadowManager::W3DShadowManager( void )
 {

@@ -2883,13 +2883,10 @@ def check_talents(sheet_img, side_name, M):
 # looking them up by the scheme's TooltipImage prefix: <prefix>Tip<TL..BR>, <prefix>CursorTip<TL..BR> and
 # <prefix>TipIcon<Kind>.  The frames are cut like the radar's and stretched by the code the same way, so
 # whatever runs along an edge is even along its length and every fitting sits in a corner, mostly top right.
-#   Tip        the build card (ControlBarPopupDescription.wnd), hung on the screen's left edge, its left
-#              side open like the radar's.  Its top row holds the name slot, the stat row's well, the low
-#              rib between them and the description well's top lip, so the card grows by stretching the
-#              middle row alone.  TIP_TEXT is where the card's texts stand, from its top left (a right or
-#              bottom edge below zero is from the card's right or bottom): the name left in the slot, the
-#              price right of it (money icon and figure, clock and build time), the unit's figures as icon
-#              and value cells in the second row, the description under them.
+#   Tip        the box of the trainer's console and the observer console's keys, its left side open like the
+#              radar's.  Its top row holds a name slot, a well under it, the low rib between them and the
+#              text well's top lip, so it grows by stretching the middle row alone.  The card over a build
+#              button wore it until hud_build_card.py drew that one its own.
 #   CursorTip  the pointer's tooltip (Mouse::drawTooltip): a small framed well, closed all round, the
 #              text inside it with TIP_CURSOR_PAD of glass round it.
 #   TipIcon    the stat icons, TIP_ICON square, one set of glyphs lit in each side's steel.
@@ -2898,11 +2895,9 @@ def check_talents(sheet_img, side_name, M):
 # each piece goes is its sheet's MappedImages INI.
 TIP_EDGE = (16, 68, 48, 14)                     # left, top, right, bottom: the card's corners
 TIP_REF = (192, 146)                            # the card drawn once, its middle 128 wide and 64 high
-TIP_TEXT = dict(name=(12, 5, -190, 27), cost=(-186, 5, -46, 27), stats=(8, 31, -18, 57), description=(8, 66, -18, -14))
-# a card with no stat row (a general's power, an upgrade) takes TipHeadTL/T/TR, TIP_HEAD high, for its top row:
-# the name slot and the description well's top lip, the description from TIP_TEXT_HEAD's top
+# a box without the second well takes TipHeadTL/T/TR, TIP_HEAD high, for its top row: the name slot and the text
+# well's top lip
 TIP_HEAD = 38
-TIP_TEXT_HEAD = dict(TIP_TEXT, stats=None, description=(8, 36, -18, -14))
 TIP_ICON = 16                                   # every stat icon, at 1080
 TIP_ICONS = ("Money", "Time", "Health", "Armor", "Damage", "Rate", "Range", "Speed", "Power")
 TIP_CURSOR_EDGE, TIP_CURSOR_REF, TIP_CURSOR_PAD = 8, (48, 32), 6

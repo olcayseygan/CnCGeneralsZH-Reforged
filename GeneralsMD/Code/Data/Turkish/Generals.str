@@ -16499,16 +16499,20 @@ TOOLTIP:StatHealth
 "Can"
 END
 
-TOOLTIP:StatAttackSpeed
-"Atış hızı"
-END
-
 TOOLTIP:StatPerSecond
 "/sn"
 END
 
-TOOLTIP:StatDamagePerSecond
-"Saniyelik hasar"
+TOOLTIP:StatSpeed
+"Hız"
+END
+
+TOOLTIP:StatRadius
+"Yarıçap"
+END
+
+TOOLTIP:StatReload
+"Dolum"
 END
 
 TOOLTIP:StatArmor
@@ -16516,7 +16520,31 @@ TOOLTIP:StatArmor
 END
 
 TOOLTIP:StatArmorStronger
-"güçlenir, her vuruşun daha azı geçer"
+"Daha güçlü zırh"
+END
+
+TOOLTIP:KindUnit
+"BİRLİK"
+END
+
+TOOLTIP:KindBuilding
+"BİNA"
+END
+
+TOOLTIP:KindUpgrade
+"GELİŞTİRME"
+END
+
+TOOLTIP:KindPower
+"GÜÇ"
+END
+
+TOOLTIP:StrongVersus
+"Güçlü:"
+END
+
+TOOLTIP:WeakVersus
+"Zayıf:"
 END
 
 TOOLTIP:StatNewWeapon
@@ -16529,10 +16557,6 @@ END
 
 TOOLTIP:StatNewWeaponAir
 "Uçaksavar silahı"
-END
-
-TOOLTIP:StatNewWeaponFigures
-"%d hasar, %d menzil"
 END
 
 TOOLTIP:ArmorNo
@@ -16729,22 +16753,6 @@ END
 
 TOOLTIP:ArmorWall
 "Duvar"
-END
-
-TOOLTIP:Upgrades
-"GELİŞTİRMELER"
-END
-
-TOOLTIP:UpgradeChanges
-"ETKİLEDİKLERİ"
-END
-
-TOOLTIP:UpgradesHint
-"(onsuz → onunla)"
-END
-
-TOOLTIP:UpgradeChangesHint
-"(yalın birlik → bununla)"
 END
 
 TOOLTIP:UpgradeOwned
@@ -18787,20 +18795,20 @@ GUI:GraphShare
 "Pay"
 END
 
-GUI:GraphPeak
-"en yüksek %ls"
-END
-
-GUI:SummaryUnits_Short
-"Birlik"
-END
-
 GUI:GraphLead
 "Fark"
 END
 
 GUI:GraphPerMinute
 "%ls/dk"
+END
+
+GUI:GraphPeak
+"en yüksek %ls"
+END
+
+GUI:SummaryUnits_Short
+"Birlik"
 END
 
 GUI:GraphBuildings_Short

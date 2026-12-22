@@ -16593,16 +16593,20 @@ TOOLTIP:StatHealth
 "Здоровье"
 END
 
-TOOLTIP:StatAttackSpeed
-"Скорость атаки"
-END
-
 TOOLTIP:StatPerSecond
 "/с"
 END
 
-TOOLTIP:StatDamagePerSecond
-"Урон в секунду"
+TOOLTIP:StatSpeed
+"Скорость"
+END
+
+TOOLTIP:StatRadius
+"Радиус"
+END
+
+TOOLTIP:StatReload
+"Зарядка"
 END
 
 TOOLTIP:StatArmor
@@ -16610,7 +16614,31 @@ TOOLTIP:StatArmor
 END
 
 TOOLTIP:StatArmorStronger
-"прочнее"
+"Усиленная броня"
+END
+
+TOOLTIP:KindUnit
+"ЮНИТ"
+END
+
+TOOLTIP:KindBuilding
+"ЗДАНИЕ"
+END
+
+TOOLTIP:KindUpgrade
+"УЛУЧШЕНИЕ"
+END
+
+TOOLTIP:KindPower
+"СПОСОБНОСТЬ"
+END
+
+TOOLTIP:StrongVersus
+"Силён против"
+END
+
+TOOLTIP:WeakVersus
+"Слаб против"
 END
 
 TOOLTIP:StatNewWeapon
@@ -16623,18 +16651,6 @@ END
 
 TOOLTIP:StatNewWeaponAir
 "Зенитное оружие"
-END
-
-TOOLTIP:StatNewWeaponFigures
-"урон %d, дальность %d"
-END
-
-TOOLTIP:Upgrades
-"УЛУЧШЕНИЯ"
-END
-
-TOOLTIP:UpgradeChanges
-"ИЗМЕНЕНИЯ"
 END
 
 TOOLTIP:UpgradeOwned
@@ -18445,14 +18461,6 @@ TOOLTIP:ArmorStructure
 "Здание"
 END
 
-TOOLTIP:UpgradesHint
-"(без него → с ним)"
-END
-
-TOOLTIP:UpgradeChangesHint
-"(обычный юнит → с этим)"
-END
-
 TOOLTIP:ArmorAFG_Comanche
 "Вертолёт"
 END
@@ -19826,20 +19834,20 @@ GUI:GraphPeak
 "пик %ls"
 END
 
-GUI:GraphShare
-"Доля"
-END
-
-GUI:GraphUnitsLost
-"Потеряно юнитов"
-END
-
 GUI:GraphLead
 "Перевес"
 END
 
 GUI:GraphPerMinute
 "%ls/мин"
+END
+
+GUI:GraphShare
+"Доля"
+END
+
+GUI:GraphUnitsLost
+"Потеряно юнитов"
 END
 
 GUI:GraphValueDestroyed

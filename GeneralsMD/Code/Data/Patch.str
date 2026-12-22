@@ -1513,16 +1513,20 @@ TOOLTIP:StatHealth
 "Health"
 END
 
-TOOLTIP:StatAttackSpeed
-"Attack speed"
-END
-
 TOOLTIP:StatPerSecond
 "/s"
 END
 
-TOOLTIP:StatDamagePerSecond
-"Damage per second"
+TOOLTIP:StatSpeed
+"Speed"
+END
+
+TOOLTIP:StatRadius
+"Radius"
+END
+
+TOOLTIP:StatReload
+"Reload"
 END
 
 TOOLTIP:StatArmor
@@ -1530,7 +1534,7 @@ TOOLTIP:StatArmor
 END
 
 TOOLTIP:StatArmorStronger
-"stronger, less of each hit gets through"
+"Stronger armor"
 END
 
 TOOLTIP:StatNewWeapon
@@ -1545,12 +1549,36 @@ TOOLTIP:StatNewWeaponAir
 "Anti-air weapon"
 END
 
-TOOLTIP:StatNewWeaponFigures
-"%d damage, %d range"
+// The chip under the card's name.
+
+TOOLTIP:KindUnit
+"UNIT"
 END
 
-// The card's armour cell: the class of the unconditioned ArmorSet's armour, TOOLTIP:Armor and the
-// Armor block's name with its first "Armor" taken out.  Short, a cell is about sixty pixels wide.
+TOOLTIP:KindBuilding
+"BUILDING"
+END
+
+TOOLTIP:KindUpgrade
+"UPGRADE"
+END
+
+TOOLTIP:KindPower
+"POWER"
+END
+
+// How a line of a unit's description starts, to the letter: the card writes these words in green and red.
+
+TOOLTIP:StrongVersus
+"Strong vs."
+END
+
+TOOLTIP:WeakVersus
+"Weak vs."
+END
+
+// The card's armour figure: the class of the unconditioned ArmorSet's armour, TOOLTIP:Armor and the
+// Armor block's name with its first "Armor" taken out.
 
 TOOLTIP:ArmorNo
 "None"
@@ -1748,23 +1776,7 @@ TOOLTIP:ArmorWall
 "Wall"
 END
 
-// Under the figures: a unit's upgrades, or on an upgrade's card the units it changes.
-
-TOOLTIP:Upgrades
-"UPGRADES"
-END
-
-TOOLTIP:UpgradeChanges
-"CHANGES"
-END
-
-TOOLTIP:UpgradesHint
-"(without it → with it)"
-END
-
-TOOLTIP:UpgradeChangesHint
-"(plain unit → with this)"
-END
+// Beside an upgrade the player has, in the rows under a unit's figures.
 
 TOOLTIP:UpgradeOwned
 "owned"
@@ -4172,6 +4184,14 @@ GUI:GraphShare
 "Share"
 END
 
+GUI:GraphLead
+"Lead"
+END
+
+GUI:GraphPerMinute
+"%ls/min"
+END
+
 GUI:GraphPeak
 "peak %ls"
 END
@@ -4184,14 +4204,6 @@ END
 
 GUI:GraphBuildings_Short
 "Bldgs."
-GUI:GraphLead
-"Lead"
-END
-
-GUI:GraphPerMinute
-"%ls/min"
-END
-
 END
 
 GUI:SummaryUnitsBuilt_Short

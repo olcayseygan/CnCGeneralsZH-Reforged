@@ -230,6 +230,14 @@ What happened stands over the chart at its own minute. Superweapons built and fi
 
 Move the pointer over the chart and a card reads out that minute, the player with the most first. Point at a name in the list on the right to pick its line out of the others, or click it to put the line away.
 
+## A card over the button you point at
+
+Point at a build button and its card opens right over it, with a point at its foot that touches the button. It used to sit over the minimap, a screen's width away from where you were looking. The picture and the name head it, and the price, the build time and the key close it.
+
+In between it says what you get for the money. "Strong vs." is green and "Weak vs." red. The figures stand in two columns under their names, and where an upgrade would raise one, the raised figure is beside it in green: a Stealth Fighter's damage reads 100, then 125. Each upgrade that changes the unit has a row that says by how much, or that you own it already. An upgrade's own card turns it round and lists the units it improves with what each gains.
+
+A general's power shows its reload and the size of the area it covers. The money, the power bar and the small buttons round the command bar open the same card with a line on what they do.
+
 ## A computer in a map corner builds its whole base
 
 A skirmish computer keeps three cells of open ground round every building it puts up, so it never walls itself in. In a corner of a small map that left no room at all: a GLA in the corner of a 128-cell map found no lot anywhere for its Palace, a second Barracks or a second Arms Dealer, and against a walled-in player it ended thirty minutes with two production buildings and 118,000 in the bank. It also kept looking for room behind its base past the edge of the map. Now, when a search of the whole map finds nothing at three cells, the computer searches again at one, and it no longer looks off the map. Your own building placement is unchanged.

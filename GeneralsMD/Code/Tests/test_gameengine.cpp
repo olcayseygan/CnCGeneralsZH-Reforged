@@ -37765,6 +37765,50 @@ TEST(lobby_change_log_diffs_rules_and_slots)
 	TheWritableGlobalData = savedGlobal;
 }
 
+#include "GameClient/BuildCard.h"
+
+TEST(build_card_words_leave_out_what_the_figures_say)
+{
+	struct LabelsAsText : public GameTextInterface
+	{
+		AsciiStringVec none;
+		void init( void ) override {}
+		void reset( void ) override {}
+		void update( void ) override {}
+		UnicodeString fetch( const Char *label, Bool * = NULL ) override
+		{
+			UnicodeString text;
+			text.translate( AsciiString( label ) );
+			return text;
+		}
+		UnicodeString fetch( AsciiString label, Bool *exists = NULL ) override { return fetch( label.str(), exists ); }
+		AsciiStringVec& getStringsWithLabelPrefix( AsciiString ) override { return none; }
+		void initMapStringFile( const AsciiString& ) override {}
+	} labels;
+	GameTextInterface *const before = TheGameText;
+	TheGameText = &labels;
+
+	// EA's own shapes: a power line, a blank one, a clock, spaces round a line, and "Weak vs:" with either mark
+	const UnicodeString text( u" Guards the base \n\nTOOLTIP:StrongVersus aircraft\nTOOLTIP:WeakVersus: tanks\nPower Required: 3\nCountdown Timer: 6:00" );
+	BuildCard building;
+	BuildCard_describe( building, text, -3, FALSE );
+	CHECK_EQ( (Int)building.words.size(), 4 );
+	CHECK( building.words[ 0 ].label.isEmpty() && building.words[ 0 ].text == UnicodeString( u"Guards the base" ) );
+	CHECK( building.words[ 1 ].ink == BuildCard::INK_GOOD && building.words[ 1 ].text == UnicodeString( u"aircraft" ) );
+	CHECK( building.words[ 2 ].ink == BuildCard::INK_BAD && building.words[ 2 ].text == UnicodeString( u"tanks" ) );
+	CHECK( building.words[ 3 ].text == UnicodeString( u"Countdown Timer: 6:00" ) );
+	// a power's reload has a figure and a building's draw of another size has not
+	BuildCard power;
+	BuildCard_describe( power, text, 13, TRUE );
+	CHECK_EQ( (Int)power.words.size(), 4 );
+	CHECK( power.words[ 3 ].text == UnicodeString( u"Power Required: 3" ) );
+	BuildCard nothing;
+	BuildCard_describe( nothing, UnicodeString( u"\n \n" ), 0, TRUE );
+	CHECK( nothing.words.empty() );
+
+	TheGameText = before;
+}
+
 #include "GameLogic/FlowFieldPathfinder.h"
 
 TEST(flowfield_routes_around_wall_and_reuses_cache)

@@ -22,10 +22,7 @@
 #include "Common/ThingTemplate.h"
 #include "Common/UnicodeString.h"
 #include "GameClient/ControlBar.h"
-#include "GameClient/ControlBarKeyGrid.h"
 #include "GameClient/Display.h"
-#include "GameClient/DisplayString.h"
-#include "GameClient/DisplayStringManager.h"
 #include "GameClient/GadgetTextEntry.h"
 #include "GameClient/GameFont.h"
 #include "GameClient/GameText.h"
@@ -33,6 +30,7 @@
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GroupPanel.h"
 #include "GameClient/GUICallbacks.h"
+#include "GameClient/HudDraw.h"
 #include "GameClient/Image.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/Mouse.h"
@@ -48,14 +46,10 @@
 #include <string>
 #include <vector>
 
+using namespace HudDraw;
+
 namespace
 {
-	/// a rectangle at 1080, where the bar's own painting has it
-	struct Place
-	{
-		Real x, y, w, h;
-	};
-
 	const Real PIECE_MARGIN = 8.0f;											///< the shadow round a box or a plate, in its picture
 	const Place BOX = { 566.0f, 566.0f, 818.0f, 246.0f };
 	const Place HISTORY = { 580.0f, 580.0f, 742.0f, 166.0f };
@@ -79,7 +73,6 @@ namespace
 	const Real REFUSAL_IN = 28.0f, REFUSAL_OUT = 20.0f;		///< an end piece's plate in from the body's side, and its picture out of it
 	const UnsignedInt REFUSAL_MS = 2000, REFUSAL_FADE_MS = 300;
 
-	const Int SMALLEST_EM = 13;													///< whatever the screen
 	const UnsignedInt FRESH_FRAMES = 9 * LOGICFRAMES_PER_SECOND, FADE_FRAMES = LOGICFRAMES_PER_SECOND;
 	const UnsignedInt JOIN_FRAMES = 3 * LOGICFRAMES_PER_SECOND;
 	const size_t CHAT_KEPT = 200;
@@ -139,36 +132,11 @@ namespace
 		Int rows, width;
 	};
 
-	/// the text one surface draws, kept so a line that stands is set once
-	struct TextPool
-	{
-		std::vector< DisplayString * > strings;
-		size_t used;
-	};
-
 	struct Hit
 	{
 		IRegion2D box;
 		InGameUI::SignalTarget target;
 		Coord3D place;
-	};
-
-	/// 1080 to the screen: the bar's place now, or the screen's edges with the bar away
-	struct Placement
-	{
-		Real x, y, scale;
-		Int atX( Real x1080 ) const { return REAL_TO_INT_FLOOR( x + x1080 * scale + 0.5f ); }
-		Int atY( Real y1080 ) const { return REAL_TO_INT_FLOOR( y + y1080 * scale + 0.5f ); }
-		Int length( Real at1080 ) const { return max( REAL_TO_INT_FLOOR( at1080 * scale + 0.5f ), 1 ); }
-		IRegion2D rect( const Place &place ) const
-		{
-			IRegion2D r;
-			r.lo.x = atX( place.x );
-			r.lo.y = atY( place.y );
-			r.hi.x = atX( place.x + place.w );
-			r.hi.y = atY( place.y + place.h );
-			return r;
-		}
 	};
 
 	enum BoxKey { BOX_UP, BOX_DOWN, BOX_NEWEST, BOX_EVERYONE, BOX_ALLIES, BOX_CLEAR, BOX_KEY_COUNT };
@@ -191,7 +159,6 @@ namespace
 	UnicodeString s_refusal;
 	UnsignedInt s_refusalMs = 0;
 	TextPool s_boxText = { {}, 0 }, s_screenText = { {}, 0 };
-	DisplayString *s_measure = NULL;
 	std::vector< Hit > s_hits, s_boxHits;									///< the last draw's lines with a place
 	Int s_heldKey = BOX_KEY_COUNT;
 }
@@ -203,58 +170,14 @@ Bool MatchMessages_on( void )
 }
 
 // Text and pieces --------------------------------------------------------------------------------
-static GameFont *faceOf( Real size, Real scale )
-{
-	return TheFontLibrary->getFont( "Arial", UIStyle::menuFontPoints( max( REAL_TO_INT( size * scale + 0.5f ), SMALLEST_EM ) ), TRUE );
-}
-
-static Int widthOf( const UnicodeString &words, GameFont *font )
-{
-	if( s_measure == NULL )
-		s_measure = TheDisplayStringManager->newDisplayString();
-	if( s_measure->getFont() != font )
-		s_measure->setFont( font );
-	s_measure->setText( words );
-	return s_measure->getWidth();
-}
-
-/// a line's words with their left end on x and their middle on middle
-static void write( TextPool &pool, const UnicodeString &words, GameFont *font, Int x, Int middle, Color color )
-{
-	if( pool.used == pool.strings.size() )
-		pool.strings.push_back( TheDisplayStringManager->newDisplayString() );
-	DisplayString *string = pool.strings[ pool.used++ ];
-	if( string->getFont() != font )
-		string->setFont( font );
-	if( string->peekText().compare( words ) != 0 )
-		string->setText( words );
-	UnsignedByte red, green, blue, alpha;
-	GameGetColorComponents( color, &red, &green, &blue, &alpha );
-	string->draw( x, middle - font->height / 2, color, UIStyle::withAlpha( SHADOW, alpha ) );
-}
-
 static void writeCentred( TextPool &pool, const UnicodeString &words, GameFont *font, const IRegion2D &box, Color color )
 {
 	write( pool, words, font, ( box.lo.x + box.hi.x - widthOf( words, font ) ) / 2, ( box.lo.y + box.hi.y ) / 2, color );
 }
 
-static void freePool( TextPool &pool )
-{
-	for( size_t i = 0; i < pool.strings.size(); ++i )
-		TheDisplayStringManager->freeDisplayString( pool.strings[ i ] );
-	pool.strings.clear();
-	pool.used = 0;
-}
-
 static const Image *mapped( const char *name )
 {
 	return TheMappedImageCollection->findImageByName( name );
-}
-
-static void drawPiece( const Image *image, const IRegion2D &box, Color color = WHITE )
-{
-	if( image != NULL )
-		TheDisplay->drawImage( image, box.lo.x, box.lo.y, box.hi.x, box.hi.y, color );
 }
 
 /// how much of a line still stands at that age: whole, then gone within a second
@@ -268,45 +191,6 @@ static Int alphaAt( UnsignedInt born )
 }
 
 // Placement --------------------------------------------------------------------------------------
-/** The bar's centre piece as it stands, dropping and sliding with it (MatchClock.cpp's gaugePlace).  Under
-	* Key Grid the box stands on the deck's top row; with the bar away (a watcher, Direct Strike) in the
-	* middle of the screen, where the bar would have had it. */
-static Placement barPlacement( void )
-{
-	const Real BAR_MIDDLE = 975.0f, DECK_GAP = 6.0f, SCREEN = 1080.0f;
-	const Real height = (Real)TheDisplay->getHeight();
-	Placement at;
-	static NameKeyType barKey = TheNameKeyGenerator->nameToKey( "ControlBar.wnd:ControlBarParent" );
-	GameWindow *bar = TheWindowManager->winGetWindowFromId( NULL, barKey );
-	if( bar == NULL || bar->winIsHidden() )
-	{
-		HudLayoutRects hud;
-		TheControlBar->getHudLayoutRects( &hud );
-		at.scale = height / SCREEN;
-		at.x = ( hud.play.lo.x + hud.play.hi.x ) / 2.0f - BAR_MIDDLE * at.scale;
-		at.y = 0.0f;
-		return at;
-	}
-	if( TheControlBar->isKeyGridLayout() )
-	{
-		KeyGridRects grid;
-		TheControlBar->getKeyGridRects( &grid );
-		at.scale = grid.scale;
-		at.x = grid.cells[ 0 ].lo.x - BOX.x * at.scale;
-		at.y = grid.cells[ 0 ].lo.y - ( DECK_GAP + BOX.y + BOX.h ) * at.scale;
-		return at;
-	}
-	Real scaleX, scaleY, originX;
-	ControlBarHudPieceTransform( ControlBar::CB_PANEL_CENTER, (Real)TheDisplay->getWidth(), height, &scaleX, &scaleY, &originX );
-	const Real DESIGN_HEIGHT = 600.0f;
-	ICoord2D now;
-	bar->winGetScreenPosition( &now.x, &now.y );
-	at.scale = scaleY * DESIGN_HEIGHT / SCREEN;
-	at.x = originX + ( now.x - TheControlBar->getPanelOrigin()->x );
-	at.y = height - SCREEN * at.scale + ( now.y - TheControlBar->getPanelOrigin()->y );
-	return at;
-}
-
 /// the feed hangs off the top left corner of the area the interface keeps to
 static Placement feedPlacement( void )
 {
@@ -870,6 +754,20 @@ static void drawChat( const Placement &at, Bool isShut )
 	}
 }
 
+/** Where the refusal's foot goes over an open button card, which is drawn after it and most often belongs
+	* to the very button that was refused; `foot` itself with none in the way. */
+static Int footOverCard( Int left, Int right, Int foot, Int gap )
+{
+	WindowLayout *layout = TheControlBar->getBuildTooltipLayout();
+	if( layout == NULL || layout->isHidden() )
+		return foot;
+	ICoord2D card, size;
+	layout->getFirstWindow()->winGetScreenPosition( &card.x, &card.y );
+	layout->getFirstWindow()->winGetSize( &size.x, &size.y );
+	const Bool isBeside = card.x >= right || card.x + size.x <= left;
+	return isBeside || card.y >= foot ? foot : card.y - gap;
+}
+
 static void drawRefusal( const Placement &at )
 {
 	const UnsignedInt age = Clock_Milliseconds() - s_refusalMs;
@@ -879,7 +777,8 @@ static void drawRefusal( const Placement &at )
 	const Int alpha = left >= REFUSAL_FADE_MS ? 255 : (Int)( 255 * left / REFUSAL_FADE_MS );
 	GameFont *font = faceOf( REFUSAL_SIZE, at.scale );
 	const Int half = widthOf( s_refusal, font ) / 2 + at.length( REFUSAL_PAD );
-	const Int middle = at.atX( REFUSAL_MIDDLE ), foot = at.atY( IsInGameChatActive() ? REFUSAL_FOOT_OVER_BOX : REFUSAL_FOOT );
+	const Int middle = at.atX( REFUSAL_MIDDLE );
+	const Int foot = footOverCard( middle - half, middle + half, at.atY( IsInGameChatActive() ? REFUSAL_FOOT_OVER_BOX : REFUSAL_FOOT ), at.length( PIECE_MARGIN ) );
 	const Int top = foot - at.length( REFUSAL_HEIGHT );
 	drawPlate( "ProRefusalL", "ProRefusalRun", "ProRefusalR", middle - half - at.length( REFUSAL_OUT ), middle + half - at.length( REFUSAL_IN ),
 		top - at.length( PIECE_MARGIN ), at, REFUSAL_HEIGHT, UIStyle::withAlpha( WHITE, alpha ) );
@@ -913,9 +812,6 @@ void MatchMessages_clear( void )
 	s_heldKey = BOX_KEY_COUNT;
 	freePool( s_boxText );
 	freePool( s_screenText );
-	if( s_measure != NULL )
-		TheDisplayStringManager->freeDisplayString( s_measure );
-	s_measure = NULL;
 }
 
 Int MatchMessages_feedFoot( void )

@@ -16529,16 +16529,20 @@ TOOLTIP:StatHealth
 "Здоров'я"
 END
 
-TOOLTIP:StatAttackSpeed
-"Швидкість атаки"
-END
-
 TOOLTIP:StatPerSecond
 "/с"
 END
 
-TOOLTIP:StatDamagePerSecond
-"Шкода за секунду"
+TOOLTIP:StatSpeed
+"Швидкість"
+END
+
+TOOLTIP:StatRadius
+"Радіус"
+END
+
+TOOLTIP:StatReload
+"Зарядка"
 END
 
 TOOLTIP:StatArmor
@@ -16546,7 +16550,31 @@ TOOLTIP:StatArmor
 END
 
 TOOLTIP:StatArmorStronger
-"міцніша"
+"Міцніша броня"
+END
+
+TOOLTIP:KindUnit
+"ПІДРОЗДІЛ"
+END
+
+TOOLTIP:KindBuilding
+"БУДІВЛЯ"
+END
+
+TOOLTIP:KindUpgrade
+"ПОКРАЩЕННЯ"
+END
+
+TOOLTIP:KindPower
+"ЗДІБНІСТЬ"
+END
+
+TOOLTIP:StrongVersus
+"Сильний проти"
+END
+
+TOOLTIP:WeakVersus
+"Слабкий проти"
 END
 
 TOOLTIP:StatNewWeapon
@@ -16559,18 +16587,6 @@ END
 
 TOOLTIP:StatNewWeaponAir
 "Зенітна зброя"
-END
-
-TOOLTIP:StatNewWeaponFigures
-"шкода %d, дальність %d"
-END
-
-TOOLTIP:Upgrades
-"ПОКРАЩЕННЯ"
-END
-
-TOOLTIP:UpgradeChanges
-"ЗМІНИ"
 END
 
 TOOLTIP:UpgradeOwned
@@ -18161,10 +18177,6 @@ TOOLTIP:ArmorStructure
 "Будівля"
 END
 
-TOOLTIP:UpgradesHint
-"(без нього → з ним)"
-END
-
 SCIENCE:ChinaTalent6A
 "Дешеві хакери"
 END
@@ -19630,6 +19642,14 @@ GUI:GraphPeak
 "пік %ls"
 END
 
+GUI:GraphLead
+"Перевага"
+END
+
+GUI:GraphPerMinute
+"%ls/хв"
+END
+
 GUI:GraphShare
 "Частка"
 END
@@ -19640,14 +19660,6 @@ END
 
 GUI:GraphValueDestroyed
 "Знищено на суму"
-END
-
-GUI:GraphLead
-"Перевага"
-END
-
-GUI:GraphPerMinute
-"%ls/хв"
 END
 
 GUI:GroupTrayTraining
@@ -21668,8 +21680,4 @@ END
 
 TOOLTIP:OnlineKeepSignedIn
 "Ваш пароль ніколи не зберігається"
-END
-
-TOOLTIP:UpgradeChangesHint
-"(звичайний підрозділ → з цим)"
 END

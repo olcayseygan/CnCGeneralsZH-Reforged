@@ -16565,16 +16565,20 @@ TOOLTIP:StatHealth
 "Santé"
 END
 
-TOOLTIP:StatAttackSpeed
-"Cadence d'attaque"
-END
-
 TOOLTIP:StatPerSecond
 "/s"
 END
 
-TOOLTIP:StatDamagePerSecond
-"Dégâts par seconde"
+TOOLTIP:StatSpeed
+"Vitesse"
+END
+
+TOOLTIP:StatRadius
+"Rayon"
+END
+
+TOOLTIP:StatReload
+"Recharge"
 END
 
 TOOLTIP:StatArmor
@@ -16582,7 +16586,31 @@ TOOLTIP:StatArmor
 END
 
 TOOLTIP:StatArmorStronger
-"plus résistant"
+"Blindage renforcé"
+END
+
+TOOLTIP:KindUnit
+"UNITÉ"
+END
+
+TOOLTIP:KindBuilding
+"BÂTIMENT"
+END
+
+TOOLTIP:KindUpgrade
+"AMÉLIORATION"
+END
+
+TOOLTIP:KindPower
+"POUVOIR"
+END
+
+TOOLTIP:StrongVersus
+"Efficace contre"
+END
+
+TOOLTIP:WeakVersus
+"Vulnérable face"
 END
 
 TOOLTIP:StatNewWeapon
@@ -16595,18 +16623,6 @@ END
 
 TOOLTIP:StatNewWeaponAir
 "Arme antiaérienne"
-END
-
-TOOLTIP:StatNewWeaponFigures
-"%d dégâts, %d portée"
-END
-
-TOOLTIP:Upgrades
-"AMÉLIORATIONS"
-END
-
-TOOLTIP:UpgradeChanges
-"CHANGEMENTS"
 END
 
 TOOLTIP:UpgradeOwned
@@ -18533,14 +18549,6 @@ TOOLTIP:ArmorStructure
 "Bâtiment"
 END
 
-TOOLTIP:UpgradesHint
-"(sans → avec)"
-END
-
-TOOLTIP:UpgradeChangesHint
-"(unité de base → avec ceci)"
-END
-
 TOOLTIP:ArmorAFG_Comanche
 "Hélicoptère"
 END
@@ -19921,20 +19929,20 @@ GUI:GraphPeak
 "pic %ls"
 END
 
-GUI:GraphShare
-"Part"
-END
-
-GUI:GraphUnitsLost
-"Unités perdues"
-END
-
 GUI:GraphLead
 "Avance"
 END
 
 GUI:GraphPerMinute
 "%ls/min"
+END
+
+GUI:GraphShare
+"Part"
+END
+
+GUI:GraphUnitsLost
+"Unités perdues"
 END
 
 GUI:GraphValueDestroyed

@@ -485,7 +485,8 @@ def ship(name, note, images, img=None, dds=True):
         H.save_dxt5(img, path) if dds else img.save(path)
         a, b = (np.asarray(Image.open(path).convert("RGBA") if i else img).astype(int) for i in (0, 1))
         seen = np.maximum(a[..., 3:], b[..., 3:]) / 255
-        assert (np.abs(a - b)[..., :3] * seen).mean() < 2, "%s lost its colours" % path
+        lost = (np.abs(a - b)[..., :3] * seen).sum() / (3 * seen.sum())     # a channel's, over what is painted
+        assert lost < 3.5, "%s lost its colours, %.2f of 255" % (path, lost)
     files.append((MAPPED, name + ".ini"))
     with open(os.path.join(DATA, *files[-1]), "w", encoding="ascii", newline="\r\n") as f:
         f.write(ini_text(note, images))

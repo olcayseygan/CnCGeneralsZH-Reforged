@@ -14785,12 +14785,16 @@ TOOLTIP:StatHealth
 "Gesundheit"
 END
 
-TOOLTIP:StatAttackSpeed
-"Angriffstempo"
+TOOLTIP:StatSpeed
+"Tempo"
 END
 
-TOOLTIP:StatDamagePerSecond
-"Schaden pro Sekunde"
+TOOLTIP:StatRadius
+"Radius"
+END
+
+TOOLTIP:StatReload
+"Ladezeit"
 END
 
 TOOLTIP:StatArmor
@@ -14798,7 +14802,31 @@ TOOLTIP:StatArmor
 END
 
 TOOLTIP:StatArmorStronger
-"stärker"
+"Stärkere Panzerung"
+END
+
+TOOLTIP:KindUnit
+"EINHEIT"
+END
+
+TOOLTIP:KindBuilding
+"GEBÄUDE"
+END
+
+TOOLTIP:KindUpgrade
+"AUFRÜSTUNG"
+END
+
+TOOLTIP:KindPower
+"FÄHIGKEIT"
+END
+
+TOOLTIP:StrongVersus
+"Stark gegen"
+END
+
+TOOLTIP:WeakVersus
+"Schwach gegen"
 END
 
 TOOLTIP:StatNewWeapon
@@ -14811,18 +14839,6 @@ END
 
 TOOLTIP:StatNewWeaponAir
 "Luftabwehrwaffe"
-END
-
-TOOLTIP:StatNewWeaponFigures
-"%d Schaden, %d Reichweite"
-END
-
-TOOLTIP:Upgrades
-"AUFRÜSTUNGEN"
-END
-
-TOOLTIP:UpgradeChanges
-"ÄNDERUNGEN"
 END
 
 TOOLTIP:UpgradeOwned
@@ -15843,10 +15859,6 @@ END
 
 TOOLTIP:ArmorStructure
 "Gebäude"
-END
-
-TOOLTIP:UpgradesHint
-"(ohne → mit)"
 END
 
 SCIENCE:ChinaTalent6A
@@ -17770,6 +17782,14 @@ GUI:GraphPeak
 "Spitze %ls"
 END
 
+GUI:GraphLead
+"Vorsprung"
+END
+
+GUI:GraphPerMinute
+"%ls/min"
+END
+
 GUI:GraphPromotion
 "Beförderung"
 END
@@ -17780,14 +17800,6 @@ END
 
 GUI:GraphShare
 "Anteil"
-END
-
-GUI:GraphLead
-"Vorsprung"
-END
-
-GUI:GraphPerMinute
-"%ls/min"
 END
 
 GUI:GraphSummary
@@ -19996,10 +20008,6 @@ END
 
 TOOLTIP:StatSeconds
 "%ds"
-END
-
-TOOLTIP:UpgradeChangesHint
-"(einfache Einheit → mit diesem)"
 END
 
 GUI:Ok

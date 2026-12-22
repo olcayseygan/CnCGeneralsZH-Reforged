@@ -1144,6 +1144,7 @@ private:
 	UnicodeString					m_generalName;		///< (SAVE) This is the name of the general the player is allowed to change.
 	
 	PlayerTeamList				m_playerTeamPrototypes;				///< ALL the teams we control, via prototype
+	mutable ObjectID			m_standingBuildingID = INVALID_ID;		///< (NO-SAVE) hasAnyBuildings' last find, checked again before it is believed
 
 	struct TemplateCountMembers
 	{

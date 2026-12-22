@@ -2202,10 +2202,17 @@ Bool Player::hasAnyBuildings(void) const
 //=============================================================================
 Bool Player::hasAnyBuildings(KindOfMaskType kindOf) const
 {
-	for (PlayerTeamList::const_iterator it = m_playerTeamPrototypes.begin(); 
+	// asked every tick, and a team of a thousand tanks lists all of them before its buildings
+	const Object *known = TheGameLogic->findObjectByID(m_standingBuildingID);
+	if (known && known->getControllingPlayer() == this && Team::isStandingBuilding(known, kindOf))
+		return true;
+
+	for (PlayerTeamList::const_iterator it = m_playerTeamPrototypes.begin();
 			 it != m_playerTeamPrototypes.end(); ++it)
-	{	
-		if ((*it)->hasAnyBuildings(kindOf)) {
+	{
+		const Object *building = (*it)->findStandingBuilding(kindOf);
+		if (building) {
+			m_standingBuildingID = building->getID();
 			return true;
 		}
 	}

@@ -1063,13 +1063,14 @@ Bool TeamPrototype::hasAnyBuildings() const
 }
 
 // ------------------------------------------------------------------------
-Bool TeamPrototype::hasAnyBuildings(KindOfMaskType kindOf) const
+const Object *TeamPrototype::findStandingBuilding(const KindOfMaskType& kindOf) const
 {
 	for (DLINK_ITERATOR<Team> iter = iterate_TeamInstanceList(); !iter.done(); iter.advance())
 	{
-		if (iter.cur()->hasAnyBuildings(kindOf)) return true;
+		const Object *building = iter.cur()->findStandingBuilding(kindOf);
+		if (building) return building;
 	}
-	return false;
+	return NULL;
 }
 
 // ------------------------------------------------------------------------
@@ -1930,24 +1931,21 @@ Bool Team::hasAnyBuildings() const
 }
 
 // ------------------------------------------------------------------------
-Bool Team::hasAnyBuildings(KindOfMaskType kindOf) const
+Bool Team::isStandingBuilding(const Object *obj, const KindOfMaskType& kindOf)
+{
+	return !obj->isEffectivelyDead() && !obj->isDestroyed() && objectKeepsOwnerAlive(obj)
+		&& obj->isKindOf(KINDOF_STRUCTURE) && obj->isKindOfMulti(kindOf, KINDOFMASK_NONE);
+}
+
+// ------------------------------------------------------------------------
+const Object *Team::findStandingBuilding(const KindOfMaskType& kindOf) const
 {
 	for (DLINK_ITERATOR<Object> iter = iterate_TeamMemberList(); !iter.done(); iter.advance())
 	{
-		if (iter.cur()->isEffectivelyDead())
-			continue;
-
-		if (iter.cur()->isDestroyed())
-			continue;
-
-		if (!objectKeepsOwnerAlive(iter.cur()))
-			continue;
-
-		kindOf.set(KINDOF_STRUCTURE);
-		if (iter.cur()->isKindOfMulti(kindOf, KINDOFMASK_NONE))
-			return true;
+		if (isStandingBuilding(iter.cur(), kindOf))
+			return iter.cur();
 	}
-	return false;
+	return NULL;
 }
 
 // ------------------------------------------------------------------------

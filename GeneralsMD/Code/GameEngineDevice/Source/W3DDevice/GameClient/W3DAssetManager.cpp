@@ -565,7 +565,6 @@ static void remapAlphaTexture16Bit(Int dx, Int dy, Int pitch, SurfaceClass::Surf
 	Int x,y;
 
 #ifdef DO_HUE_SHIFT
-	Vector3 hsv;
 	Vector3 hsv_color;
 	RGB_To_HSV(hsv_color,v_color);
 #endif
@@ -580,10 +579,8 @@ static void remapAlphaTexture16Bit(Int dx, Int dy, Int pitch, SurfaceClass::Surf
 			{	//some house color needs to show through
 				///@todo: optimize this alpha blend to use fixed point math.
 #ifdef DO_HUE_SHIFT
-				RGB_To_HSV(hsv,Vector3(((pixel>>8)&0xf)/15.0f,((pixel>>4)&0xf)/15.0f,(pixel &0xf)/15.0f));
-				hsv.X=hsv_color.X;
-				hsv.Y*=hsv_color.Y;
-				HSV_To_RGB(rgb,hsv);
+				rgb.Set(((pixel>>8)&0xf)/15.0f,((pixel>>4)&0xf)/15.0f,(pixel &0xf)/15.0f);
+				Tint_Cloth(rgb,hsv_color);
 #else
 				fpixelAlpha=pixelAlpha/15.0f;
 				fpixelAlphaInv=1.0f-fpixelAlpha;
@@ -663,7 +660,6 @@ static void remapAlphaTexture32Bit(Int dx, Int dy, Int pitch, SurfaceClass::Surf
 	Vector3 rgb,v_color((float)((color>>16)&0xff)/255.0f,(float)((color>>8)&0xff)/255.0f,(float)(color&0xff)/255.0f);
 	Int x,y;
 #ifdef DO_HUE_SHIFT
-	Vector3 hsv;
 	Vector3 hsv_color;
 	RGB_To_HSV(hsv_color,v_color);
 #endif
@@ -676,10 +672,8 @@ static void remapAlphaTexture32Bit(Int dx, Int dy, Int pitch, SurfaceClass::Surf
 			if (pixelAlpha)
 			{	//some house color needs to show through
 #ifdef DO_HUE_SHIFT
-				RGB_To_HSV(hsv,Vector3(((pixel>>16)&0xff)/255.0f,((pixel>>8)&0xff)/255.0f,(pixel &0xff)/255.0f));
-				hsv.X=hsv_color.X;
-				hsv.Y*=hsv_color.Y;
-				HSV_To_RGB(rgb,hsv);
+				rgb.Set(((pixel>>16)&0xff)/255.0f,((pixel>>8)&0xff)/255.0f,(pixel &0xff)/255.0f);
+				Tint_Cloth(rgb,hsv_color);
 #else
 				///@todo: optimize this alpha blend to use fixed point math.
 				fpixelAlpha=pixelAlpha/255.0f;

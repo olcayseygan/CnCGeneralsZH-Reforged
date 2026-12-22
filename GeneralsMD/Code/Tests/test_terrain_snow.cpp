@@ -7,6 +7,7 @@
 #include "W3DDevice/GameClient/TerrainSnow.h"
 
 #include <algorithm>
+#include <string.h>
 #include <vector>
 
 namespace
@@ -134,6 +135,28 @@ TEST(a_tread_presses_the_snow_and_throws_a_ridge_on_both_sides)
 	tracks.press(30.0f, 25.0f, 30.0f, 35.0f, 0.2f, 0, 0.5f);
 	CHECK_EQ((int)tracks.at(x, y), TerrainSnow::UNTOUCHED + TerrainSnow::DEEPEST_PRESS);
 	CHECK_EQ((int)tracks.at(x, y - 16), TerrainSnow::UNTOUCHED + TerrainSnow::DEEPEST_PRESS / 2);
+}
+
+TEST(presses_in_bands_leave_the_snow_the_presses_one_by_one_leave)
+{
+	// crossing treads and boots of different depths, so the order they meet a texel in shows
+	std::vector<TerrainSnow::Tracks::Press> presses;
+	for (int lane = 0; lane < 200; ++lane) {
+		const float along = 2.0f + (lane * 7 % 60), depth = 0.3f + 0.1f * (lane % 8);
+		presses.push_back({ along, 1.0f, 63.0f - along, 62.0f, 0.2f, depth });
+		presses.push_back({ 1.0f, along, 62.0f, along + 1.5f, 0.1f, 1.0f - 0.5f * depth });
+	}
+	TerrainSnow::Tracks oneByOne, inBands;
+	oneByOne.reset(CELLS, CELLS);
+	inBands.reset(CELLS, CELLS);
+	for (const TerrainSnow::Tracks::Press &press : presses)
+		oneByOne.press(press.ax, press.ay, press.bx, press.by, press.halfWidth, 0, press.weight);
+	for (int band = inBands.bands() - 1; band >= 0; --band)
+		inBands.pressBand(presses.data(), presses.size(), band, 0);
+	inBands.joinBands();
+	CHECK(offUntouched(oneByOne) > 0);
+	CHECK(memcmp(oneByOne.texels(), inBands.texels(), (size_t)oneByOne.width() * oneByOne.height()) == 0);
+	CHECK_EQ((int)inBands.drivenPatches(), (int)oneByOne.drivenPatches());
 }
 
 TEST(falling_snow_closes_a_track_and_its_patches_go_quiet)

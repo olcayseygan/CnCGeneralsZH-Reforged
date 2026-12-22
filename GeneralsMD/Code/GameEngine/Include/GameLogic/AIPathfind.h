@@ -38,6 +38,7 @@
 #include "Common/Snapshot.h"
 //#include "GameLogic/Locomotor.h"	// no, do not include this, unless you like long recompiles
 #include "GameLogic/LocomotorSet.h"
+#include "GameLogic/FlowFieldPathfinder.h"
 #include "GameLogic/GameLogic.h"
 
 class Bridge;
@@ -45,7 +46,6 @@ class Object;
 class Weapon;
 class PathfindZoneManager;
 class PathfindCell;		// PathfindCellInfo names it before its definition; a friend declaration alone does not declare it
-class FlowFieldEngine;
 
 // How close is close enough when moving.
 
@@ -230,6 +230,14 @@ public:
 	/// Given a location, return nearest location on path, and along-path dist to end as function result
 	void computePointOnPath( const Object *obj, const LocomotorSet& locomotorSet, const Coord3D& pos, ClosestPointOnPathInfo& out);
 
+	/** For a job, before the tick's first update: asks the flow field what computePointOnPath is about
+			to, and keeps the answer until it does. */
+	void sampleFlowFieldAhead( const Object *obj );
+
+	/** Whether every computePointOnPath of this tick, from pos, finds its answer kept in the path: a point on the
+			ground with more than leastToGo of the route behind it. */
+	Bool hasFlowPointsAtHand( const Coord3D &pos, Real leastToGo ) const;
+
 	/// Given a location, return nearest location on path, and along-path dist to end as function result
 	void peekCachedPointOnPath( Coord3D& pos ) const {pos = m_cpopOut.posOnPath;}
 
@@ -291,6 +299,9 @@ protected:
 	enum {MAX_CPOP=20 * LOGICFRAMES_PER_RETAIL_FRAME};
 	MEMORY_POOL_GLUE_WITH_USERLOOKUP_CREATE( Path, "PathPool" );							///< @todo Set real numbers for mem alloc
 
+	/// whether a unit now at pos may steer by the point the flow field last gave, and how far it has driven since
+	Bool lastFlowPointStillDoes( const Coord3D &pos, Real &drivenSqr ) const;
+
 	PathNode*		m_path;															///< The list of PathNode objects that define the path
 	PathNode*		m_pathTail;
 	Bool				m_isOptimized;											///< True if the path has been optimized
@@ -305,6 +316,7 @@ protected:
 	ICoord2D								m_flowAnchorGoal;
 	PathfindLayerEnum				m_flowGoalLayer;
 	UnsignedByte						m_flowLocoClass;
+	FlowSampleAhead					m_flowAhead;						///< not saved: a sample nobody worked out ahead is worked out when asked for
 };
 
 //----------------------------------------------------------------------------------------------------------
@@ -1217,6 +1229,8 @@ public:
 	void removeWallFromMyFootprint( Object *obj ){internal_classifyObjectFootprint(obj, false);}   // Undo createAWallFromMyFootprint.
 
 	Path *getMoveAwayFromPath(Object *obj, Object *otherObj, Path *pathToAvoid, Object *otherObj2, Path *pathToAvoid2);
+	/// may another unit still look for a way aside this frame?  One turned away is asked again while it is in the way
+	Bool hasStepAsideBudget( void ) const;
 
 	void changeBridgeState( PathfindLayerEnum layer, Bool repaired );
 
@@ -1232,16 +1246,26 @@ public:
 		Coord3D *adjustedTo
 	);
 	Bool sampleFlowField(
-		const Object *obj,
 		const Coord3D &unitPos,
 		PathfindLayerEnum unitLayer,
 		const Coord3D &exactGoalPos,
 		const ICoord2D &anchorGoal,
 		PathfindLayerEnum goalLayer,
 		UnsignedByte locoClass,
+		FlowSampleAhead &ahead,		///< the answer, if a job worked it out and it still stands
 		ClosestPointOnPathInfo &out,
-		Bool *deferred = NULL		///< set when the unit's field waits for a later frame's build budget
+		Bool &deferred		///< set when the unit's field waits for a later frame's build budget
 	);
+	/// for a job: fills in ahead where the field is there to be asked
+	void sampleFlowFieldAhead(
+		const Coord3D &unitPos,
+		PathfindLayerEnum unitLayer,
+		const Coord3D &exactGoalPos,
+		const ICoord2D &anchorGoal,
+		PathfindLayerEnum goalLayer,
+		UnsignedByte locoClass,
+		FlowSampleAhead &ahead
+	) const;
 
 	Bool findBrokenBridge(const LocomotorSet &locomotorSet, const Coord3D *from, const Coord3D *to, ObjectID *bridgeID);
 
@@ -1362,7 +1386,8 @@ public:
 
 protected:
 	virtual Path *internalFindPath( Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from, const Coord3D *to);	///< Find a short, valid path between given locations
-	Path *continueFindPath( Object *obj, const LocomotorSet& locomotorSet, Bool mayStop );	///< internalFindPath's cell search, from wherever it last stopped
+	enum { MAX_INTERNAL_CELL_COUNT = 40000 };	///< cells one search may take in all, however many frames it runs
+	Path *continueFindPath( Object *obj, const LocomotorSet& locomotorSet, Bool mayStop, Int cellCap );	///< internalFindPath's cell search, from wherever it last stopped
 	void settleSuspendedSearch( void );	///< finish a stopped search before another search takes the lists
 	void dropSuspendedSearch( void );		///< throw a stopped search away
 	void closeSearch( void );						///< hand back the lists of the main search that just ended
@@ -1566,6 +1591,24 @@ private:
 	Int						m_moveAlliesDepth;
 	ObjectID			m_moveAlliesObjects[MOVE_ALLIES_MAX_DEPTH];	///< unit of each active moveAllies call, by depth
 
+	/* A big group ordered to one point asked for the same few hundred cells round it once a member, and what is
+		 taken stays taken within the tick: adjustDestination asks once for each kind of unit in the group. */
+	struct TakenCells
+	{
+		const ThingTemplate *thing;
+		const Player	*player;
+		UnsignedInt		groupID;
+		UnsignedInt		frame;
+		PathfindLayerEnum layer;
+		Int						iRadius;
+		Bool					center;
+		std::vector<bool> isTaken;		///< by extent index
+	};
+	enum { TAKEN_CELLS_KEPT = 16 };		// the kinds of unit in one group
+	TakenCells		m_takenCells[TAKEN_CELLS_KEPT] = {};	///< this tick's, never saved
+	Int						m_oldestTakenCells = 0;
+	TakenCells *takenCellsFor(Object *obj, PathfindLayerEnum layer, Int iRadius, Bool center);
+
 	std::vector<Real>	m_floodBlockArrival;	///< floodMixedSoldiers, by extent index: soonest arrival of a vehicle whose goal (one cell round) covers the cell, FLT_MAX for none; empty outside it
 	Int								m_floodBlockCells;		///< how many cells it marks: the soldiers' flood looks that many further
 
@@ -1577,7 +1620,7 @@ private:
 		 walking up to 2048 slots on every request. Derived from the rings, never saved. */
 	std::vector<bool>	m_isQueuedForPath;
 	Int						m_cumulativeCellsAllocated;
-	Int						m_queueCellBudget;		///< this frame's cells for the queue (Pathfinder_queueCellBudget), set each frame from the queue, never saved
+	Int						m_queueCellBudget;		///< this frame's cells for the queue (Pathfinder_queueCellBudget), set each frame from the queue
 
 	/* The main cell search's state, kept here rather than on the stack so a search that runs out of
 		 the queue's cells for the frame can stop and carry on from the same cell next frame.  At most

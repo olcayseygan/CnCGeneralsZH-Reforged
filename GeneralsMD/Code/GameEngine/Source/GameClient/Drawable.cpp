@@ -46,10 +46,12 @@
 #include "Common/GameLOD.h"
 #include "Common/GameState.h"
 #include "Common/GlobalData.h"
+#include "Common/JobSystem.h"
 #include "Common/ModuleFactory.h"
 #include "Common/PerfTimer.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
+#include "Common/Prefetch.h"
 #include "Common/Team.h"
 #include "Common/ThingFactory.h"
 #include "Common/ThingTemplate.h"
@@ -1070,6 +1072,15 @@ void Drawable::advanceStealthFades( void )
 		m_stealthAmber = MIN( 1.0f, m_stealthAmber + seconds / STEALTH_FADE_IN_SECONDS );
 	else if( m_stealthAmber > 0.0f )
 		m_stealthAmber = MAX( 0.0f, m_stealthAmber - seconds / STEALTH_FADE_OUT_SECONDS );
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool Drawable::isLookItsOwn( void ) const
+{
+	return !m_isModelDirty
+		&& m_stealthProvisionChecked && m_stealthProvisionalFrame == 0
+		&& m_stealthLook == STEALTHLOOK_NONE && m_stealthDrawnLook == STEALTHLOOK_NONE
+		&& m_stealthFade == 0.0f && m_stealthAmber == 0.0f;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -2255,6 +2266,21 @@ void Drawable::imitateStealthLook( Drawable& otherDraw )
 
 
 
+
+//-------------------------------------------------------------------------------------------------
+Bool Drawable::isUpdateItsOwn( void ) const
+{
+	ClientUpdateModule const **clientUpdates = getClientUpdateModules();
+	return ( clientUpdates == NULL || *clientUpdates == NULL )
+		&& m_ambientSound == NULL
+		&& m_fadeMode == FADING_NONE
+		&& m_terrainDecalType == TERRAIN_DECAL_NONE
+		&& m_expirationDate == 0
+		&& m_flashCount <= 0
+		&& m_prevTintStatus == m_tintStatus		// a change may make the envelope
+		// ponytail: both options are off by default; with either on, every drawable goes the slow way
+		&& !TheGlobalData->m_hitFlash && !TheGlobalData->m_damageNumbers;
+}
 
 //-------------------------------------------------------------------------------------------------
 /** update is called once per frame */
@@ -4342,8 +4368,17 @@ static std::vector<MobMemberForDraw> s_mobMembers;		///< sorted by nexus
 
 static Bool mobMemberBefore( const MobMemberForDraw& a, const MobMemberForDraw& b ) { return a.nexus < b.nexus; }
 
-// ponytail: one walk of every drawable each sync point, a lookup only for those something produced. A
-// list kept by SpawnBehavior would be cheaper, and is a GameLogic change.
+/// GameClient::walkDrawablesInJobs' work: FALSE for a member of a mob, alive and on the ground
+static Bool belongsToNoMob( Drawable *draw, void * )
+{
+	const Object *obj = draw->getObject();
+	if( obj == NULL || obj->getProducerID() == INVALID_ID || obj->isEffectivelyDead() || obj->isContained()
+		|| draw->isDrawableEffectivelyHidden() )
+		return TRUE;
+	const Object *producer = TheGameLogic->findObjectByID( obj->getProducerID() );
+	return producer == NULL || !producer->isKindOf( KINDOF_MOB_NEXUS );
+}
+
 void Drawable_takeMobsForRender( Bool smooth, Real alpha )
 {
 	s_mobMembers.clear();
@@ -4351,21 +4386,16 @@ void Drawable_takeMobsForRender( Bool smooth, Real alpha )
 		return;
 	// only members the drawn fog lets you see: an enemy mob's bar must not lean toward the ones in fog
 	const Int shroudPlayer = TheObserverCamera.getShroudPlayerIndex();
-	for( Drawable *draw = TheGameClient->firstDrawable(); draw; draw = draw->getNextDrawable() )
+	for( const DrawableID id : TheGameClient->walkDrawablesInJobs( GameClient::WALK_OBJECTS, belongsToNoMob, NULL ) )
 	{
+		Drawable *draw = TheGameClient->findDrawableByID( id );
 		const Object *obj = draw->getObject();
-		if( obj == NULL || obj->getProducerID() == INVALID_ID || obj->isEffectivelyDead() || obj->isContained()
-			|| draw->isDrawableEffectivelyHidden() )
-			continue;
-		const Object *nexus = TheGameLogic->findObjectByID( obj->getProducerID() );
-		if( nexus == NULL || !nexus->isKindOf( KINDOF_MOB_NEXUS ) )
-			continue;
 		if( obj->getShroudedStatus( shroudPlayer ) > OBJECTSHROUD_PARTIAL_CLEAR )
 			continue;
 
 		MobMemberForDraw member;
-		member.nexus = nexus->getID();
-		member.drawable = draw->getID();
+		member.nexus = obj->getProducerID();
+		member.drawable = id;
 		member.pos = *draw->getPosition();
 		if( smooth )
 			draw->getSmoothMotionPosition( alpha, &member.pos );
@@ -7474,13 +7504,36 @@ DrawModule** Drawable::getDrawModulesFlushed()
 }
 
 //-------------------------------------------------------------------------------------------------
+/** The whole of this drawable's client work, when it only moved and its models leave nothing behind.
+	FALSE, with the work still owed, when there is more to it. */
+Bool Drawable::finishMoveInJob()
+{
+	if (!m_transformPending || m_renderPending || m_isModelDirty || !m_pendingSteps.empty())
+		return FALSE;
+	for (DrawModule** dm = getDrawModulesNonDirty(); *dm; ++dm)
+		if (!(*dm)->reactToTransformChangeInJob())
+			return FALSE;
+	m_transformPending = FALSE;
+	m_clientWorkQueued = FALSE;
+	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
 void Drawable::flushPendingClientWork()
 {
+	enum { DRAWABLES_PER_JOB = 64 };
+	JobSystem::parallel_for( (Int)s_clientWorkQueue.size(), DRAWABLES_PER_JOB, []( Int index, void* )
+	{
+		Drawable* draw = TheGameClient->findDrawableByID( s_clientWorkQueue[index] );
+		if (draw != NULL && draw->finishMoveInJob())
+			s_clientWorkQueue[index] = INVALID_DRAWABLE_ID;
+	}, NULL );
+
 	for (size_t i = 0; i < s_clientWorkQueue.size(); ++i)
 	{
 		Drawable* draw = TheGameClient->findDrawableByID( s_clientWorkQueue[i] );
 		if (draw == NULL)
-			continue;		// destroyed in the tick
+			continue;		// finished in a job, or destroyed in the tick
 		draw->m_clientWorkQueued = FALSE;
 		draw->doPendingClientWork( FALSE );
 	}
@@ -8206,6 +8259,14 @@ void Drawable::removeFromList(Drawable **pListHead)
 		m_prevDrawable->m_nextDrawable = m_nextDrawable;
 	else
 		*pListHead = m_nextDrawable;
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+void Drawable::prefetchForWalk( Bool whole ) const
+{
+	prefetchLine( getPosition() );
+	prefetchSpan( &m_object, whole ? (const void *)&m_isModelDirty : (const void *)&m_smoothFrame );
 }
 
 //-------------------------------------------------------------------------------------------------

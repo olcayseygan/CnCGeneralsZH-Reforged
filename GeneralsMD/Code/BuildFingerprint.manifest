@@ -1296,6 +1296,7 @@ Data/Scenarios/swtray.txt
 Data/Scenarios/targetpick.txt
 Data/Scenarios/technicalexit.txt
 Data/Scenarios/techrespawn.txt
+Data/Scenarios/tenthousand.txt
 Data/Scenarios/todayshow.txt
 Data/Scenarios/towncross.txt
 Data/Scenarios/toxinslope.txt
@@ -1514,6 +1515,7 @@ GameEngine/Include/Common/PerfTimer.h
 GameEngine/Include/Common/Player.h
 GameEngine/Include/Common/PlayerList.h
 GameEngine/Include/Common/PlayerTemplate.h
+GameEngine/Include/Common/Prefetch.h
 GameEngine/Include/Common/ProductionPrerequisite.h
 GameEngine/Include/Common/QuickTrig.h
 GameEngine/Include/Common/QuickmatchPreferences.h

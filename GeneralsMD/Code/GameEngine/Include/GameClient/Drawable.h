@@ -414,6 +414,10 @@ public:
 
 	Drawable *getNextDrawable( void ) const { return m_nextDrawable; }	///< return the next drawable in the global list
 
+	Int getListSlot( void ) const { return m_listSlot; }						///< its place in GameClient::m_drawableSlots
+	void friend_setListSlot( Int slot ) { m_listSlot = slot; }				///< for use ONLY by GameClient!
+	void prefetchForWalk( Bool whole ) const;												///< asks for the lines with its links and place, or for all it is made of
+
 	/** R1, smooth motion: the logic moved this drawable in one step it did not travel (a teleport, a
 		container's exit, a parachute rider placed): show the new place at once rather than blend to it. */
 	void markMotionDiscontinuity( void ) { m_motionDiscontinuity = TRUE; }
@@ -637,6 +641,7 @@ public:
 		Coord3D					position;
 	};
 	void takeLookForDraw( void );
+	Bool isLookItsOwn( void ) const;	///< takeLookForDraw only copies this drawable's fields, so a job may call it
 	void advanceStealthFades( void );	///< takeLookForDraw's: the stealth fades, once a rendered picture
 	static void takeStealthClock( void );	///< once a pass, before the drawables' takeLookForDraw
 	/** Where it stood at the sync point, for the draw's own walks of the drawables: the Thing's cache moves with the tick. */
@@ -667,6 +672,7 @@ public:
 
 	void draw( View *view );													///< render the drawable to the given view
 	void updateDrawable();														///< update the drawable
+	Bool isUpdateItsOwn( void ) const;								///< updateDrawable reaches nothing but this drawable, so a job may call it
 
 	void drawIconUI( void );													///< draw "icon"(s) needed on drawable (health bars, veterency, etc)
 
@@ -681,6 +687,7 @@ public:
 	void setID( DrawableID id );											///< set this drawable's unique ID
 
 	inline const ModelConditionFlags& getModelConditionFlags( void ) const { LOGIC_WINDOW_READ( WINDOW_DRAWABLE_FIELD ); return m_conditionState; }
+	const void *getModelConditionFlagsAddress( void ) const { return &m_conditionState; }	///< for a prefetch hint only
 
 	//
 	// NOTE: avoid repeated calls to the set and clear for the condition state as they 
@@ -940,7 +947,8 @@ private:
 	Object *m_object;						///< object (if any) that this drawable represents
 		
 	DrawableID m_id;						///< this drawable's unique ID
-	Drawable *m_nextDrawable; 
+	Int m_listSlot = -1;				///< see getListSlot, -1 off the list
+	Drawable *m_nextDrawable;
 	Coord3D m_smoothPrevPos;		///< R1: the position on the logic tick before m_smoothCurPos
 	Coord3D m_smoothCurPos;			///< R1: the position on the last logic tick the client saw
 	UnsignedInt m_smoothFrame;		///< R1: the client frame m_smoothCurPos was taken on
@@ -1043,6 +1051,7 @@ private:
 	Bool m_renderPending;								///< made in a tick: the draw modules have not built their render objects
 	Bool m_doomed;											///< destroyed in a tick, deleted at its flush (friend_forgetObject)
 	Int m_clipFeedbackSlots;						///< the draw modules' getProjectileClipFeedbackSlots, or'd at creation
+	Bool finishMoveInJob();							///< flushPendingClientWork's jobs
 	struct PendingStep
 	{
 		ModelConditionFlags condition;		///< a state an in-tick flush would have applied, when work is empty
@@ -1113,6 +1122,8 @@ private:
 	Bool hasIconModule( IconModule module );
 public:
 	Bool hasProductionModule( void ) { return hasIconModule( ICON_MODULE_PRODUCTION ); }	///< the object's; it has one
+	/// FALSE once its object is known to have no production module; looks for nothing, so a job may ask
+	Bool mayHaveProductionModule( void ) const { return m_iconModules == 0 || ( m_iconModules & ICON_MODULE_PRODUCTION ) != 0; }
 private:
 
 	static Bool							s_staticImagesInited;

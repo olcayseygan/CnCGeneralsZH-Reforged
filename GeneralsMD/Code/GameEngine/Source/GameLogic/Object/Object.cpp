@@ -39,9 +39,11 @@
 #include "Common/Dict.h"
 #include "Common/GameEngine.h"
 #include "Common/GameState.h"
+#include "Common/JobSystem.h"
 #include "Common/ModuleFactory.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
+#include "Common/Prefetch.h"
 #include "Common/Radar.h"
 #include "Common/SpecialPower.h"
 #include "Common/Team.h"
@@ -267,6 +269,7 @@ Object::Object( const ThingTemplate *tt, const ObjectStatusMaskType &objectStatu
 
 	m_notedPos = *getPosition();
 	m_notedAngle = getOrientation();
+	m_holdsMove = FALSE;
 
 	// Force the thing template to use the most overridden version of itself - jkmcd
 	// Note that after this, the object will be using m_template, which forces the usage of the 
@@ -1275,7 +1278,7 @@ void Object::setScriptStatus( ObjectScriptStatusBit bit, Bool set )
 }
 
 //=============================================================================
-Bool Object::canCrushOrSquish(Object *otherObj, CrushSquishTestType testType ) const
+Bool Object::canCrushOrSquish(const Object *otherObj, CrushSquishTestType testType ) const
 {
 	DEBUG_ASSERTCRASH(this, ("null this in canCrushOrSquish"));
 
@@ -2004,14 +2007,36 @@ void Object::reactToTurretChange( WhichTurretType turret, Real oldRotation, Real
 void Object::reactToTransformChange(const Matrix3D* oldMtx, const Coord3D* oldPos, Real oldAngle)
 {
 	//USE_PERF_TIMER(Object_reactToTransformChange)
-	RevealWakeGrid::noteMove( this, oldPos );
-	// every move, the ones too small to dirty the cells below included (PartitionManager::visitNearestFirst)
-	if (m_partitionData)
-		ThePartitionManager->noteObjectMoved( m_partitionData, oldPos, getPosition() );
 	// moved by something else: a dormant body's next run is no longer nothing.  Even a set to where it
 	// already is: that drops the altitude cache the awake run would have filled again at its turn.
 	if (m_physics)
 		m_physics->wakeIfDormant();
+	if (!m_holdsMove)
+		m_heldMoveFrom = *oldPos;
+	m_holdsMove = TRUE;
+	// a unit driven on the job pool (PhysicsBehavior::runAhead): the grids and the lists below are everybody's
+	if (!JobSystem::isInsideJob())
+		settleHeldMove();
+}
+
+//-------------------------------------------------------------------------------------------------
+void Object::settleHeldMove()
+{
+	if (!m_holdsMove)
+		return;
+	m_holdsMove = FALSE;
+	const Coord3D movedFrom = m_heldMoveFrom;
+	reactToMove( &movedFrom );
+}
+
+//-------------------------------------------------------------------------------------------------
+/// tells the world of a move that began at oldPos
+void Object::reactToMove(const Coord3D* oldPos)
+{
+	RevealWakeGrid::noteMove( this, oldPos );
+	// every move, the ones too small to dirty the cells below included (PartitionManager::visitNearestFirst)
+	if (m_partitionData)
+		ThePartitionManager->noteObjectMoved( m_partitionData, oldPos, getPosition() );
 	if(_isnan(getPosition()->x) || _isnan(getPosition()->y) || _isnan(getPosition()->z)) {
 		DEBUG_CRASH(("Object pos is nan."));
 		TheGameLogic->destroyObject(this);
@@ -2809,6 +2834,15 @@ void Object::onCollide( Object *other, const Coord3D *loc, const Coord3D *normal
 #endif
 		collide->onCollide(other, loc, normal);
 	}
+}
+
+//-------------------------------------------------------------------------------------------------
+TouchEffect Object::getTouchEffect( Object *other ) const
+{
+	TouchEffect worst = TOUCH_DOES_NOTHING;
+	for (CollideModuleInterface** c = m_collides; *c && worst != TOUCH_ACTS; ++c)
+		worst = std::max(worst, (*c)->getTouchEffect(other));
+	return worst;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -5687,6 +5721,29 @@ void Object::wakeWeaponStatusHelper() const
 {
 	if (m_wsHelper)
 		m_wsHelper->wakeIfResting();
+}
+
+//-------------------------------------------------------------------------------------------------
+void Object::prefetchHotFields() const
+{
+	prefetchSpan( this, &m_drawable );
+	prefetchLine( &m_status );
+	prefetchLine( &m_disabledMask );
+	prefetchSpan( &m_behaviors, &m_partitionData );
+	prefetchSpan( &m_team, &m_curWeaponSetFlags );
+	prefetchSpan( &m_enteredOrExitedFrame, &m_numTriggerAreasActive );
+}
+
+//-------------------------------------------------------------------------------------------------
+void Object::prefetchHotParts() const
+{
+	if (m_drawable)
+	{
+		prefetchSpan( m_drawable, m_drawable->getPosition() );
+		prefetchLine( m_drawable->getModelConditionFlagsAddress() );
+	}
+	if (m_partitionData)
+		m_partitionData->prefetchHotFields();
 }
 
 //-------------------------------------------------------------------------------------------------

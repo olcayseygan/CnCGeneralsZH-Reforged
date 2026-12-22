@@ -764,6 +764,18 @@ static UnsignedInt mixReal( UnsignedInt hash, Real value )
 	return mix( hash, bits );
 }
 
+/// a walk of every object on the map, so only for a frame that shows a standing defence's reach
+static void markStructures( void )
+{
+	for( const Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject() )
+	{
+		if( !obj->isKindOf( KINDOF_STRUCTURE ) || obj->isEffectivelyDead() )
+			continue;
+		StructureMark mark = { obj->getID(), obj->getPosition()->x, obj->getPosition()->y };
+		theStructures.push_back( mark );
+	}
+}
+
 /// what the grid depends on: the defence and its guns, and every structure standing near it
 static UnsignedInt shooterSignature( const ReachShooter &s )
 {
@@ -836,13 +848,6 @@ void ReachOverlay_update( void )
 	const UnsignedInt now = TheGameClient ? TheGameClient->getFrame() : 0;
 
 	theStructures.clear();
-	for( Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject() )
-	{
-		if( !obj->isKindOf( KINDOF_STRUCTURE ) || obj->isEffectivelyDead() )
-			continue;
-		StructureMark mark = { obj->getID(), obj->getPosition()->x, obj->getPosition()->y };
-		theStructures.push_back( mark );
-	}
 
 	// which defences are wanted: the selected ones, or while a building is on the cursor none but
 	// that one; every defence at once buries the ground in colour
@@ -915,6 +920,8 @@ void ReachOverlay_update( void )
 		ReachShooter s;
 		if( !liveShooter( wanted[ k ], s ) )
 			continue;
+		if( theStructures.empty() )
+			markStructures();		// the defence itself is one, so once a frame
 
 		ReachEntry &entry = theEntries[ s.obj->getID() ];
 		entry.lastWanted = now;

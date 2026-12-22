@@ -2467,8 +2467,11 @@ static void smoothMotionBegin()
 		return;
 	const Int64 passStart = Clock_Ticks();
 	s_smoothPositionFrame = frame;
-	for (Drawable *draw = TheGameClient->firstDrawable(); draw != NULL; draw = draw->getNextDrawable())
-		draw->smoothMotionCapturePosition(frame);
+	TheGameClient->walkDrawablesInJobs(GameClient::WALK_PLACES, [](Drawable *draw, void *clientFrame) -> Bool
+	{
+		draw->smoothMotionCapturePosition(*static_cast<const UnsignedInt *>(clientFrame));
+		return TRUE;
+	}, const_cast<UnsignedInt *>(&frame));
 	s_smoothPassTicks += Clock_Ticks() - passStart;
 }
 
@@ -2485,6 +2488,7 @@ static void smoothMotionApply()
 	s_smoothModelFrame = frame;
 	for (Drawable *draw = TheGameClient->firstDrawable(); draw != NULL; draw = draw->getNextDrawable())
 	{
+		TheGameClient->prefetchDrawablesAfter(draw, GameClient::WALK_DRAWABLES);
 		DrawModule **modules = draw->getDrawModules();
 		if (modules == NULL)
 			continue;
@@ -2617,6 +2621,15 @@ static Bool rendersThisPass( void )
 	 GameClient::update's drawable walk (Drawable::getObjectForDraw) and the radar's blips by its update. */
 extern void W3DControlBar_takeReadsForRender( void );
 
+/// GameClient::walkDrawablesInJobs' work: the look of a drawable that has only fields to copy
+static Bool takeOwnLook( Drawable *draw, void * )
+{
+	if( !draw->isLookItsOwn() )
+		return FALSE;
+	draw->takeLookForDraw();
+	return TRUE;
+}
+
 static void takeReadsForRender( Bool renders )
 {
 	TheDisplay->freeDeferred();
@@ -2627,8 +2640,10 @@ static void takeReadsForRender( Bool renders )
 	TheGameClient->takeFrameForDraw();
 	Drawable_flashOrderTargets();		// before the looks are taken, so a flash shows in this picture
 	Drawable::takeStealthClock();		// the stealth fades' clock, once for every look below
-	for( Drawable *draw = TheGameClient->firstDrawable(); draw; draw = draw->getNextDrawable() )
+	const std::vector<DrawableID> &unlookedDrawables = TheGameClient->walkDrawablesInJobs( GameClient::WALK_DRAWABLES, takeOwnLook, NULL );
+	for( size_t unlooked = 0; unlooked < unlookedDrawables.size(); ++unlooked )
 	{
+		Drawable *draw = TheGameClient->findDrawableByID( unlookedDrawables[ unlooked ] );
 		// flushes the conditions the client set; inside the window the scene's dirty walk is a no-op
 		draw->getDrawModules();
 		draw->takeLookForDraw();

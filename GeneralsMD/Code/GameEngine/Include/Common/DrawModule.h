@@ -104,6 +104,9 @@ public:
 	virtual Bool isVisible() const { return true; }	///< for limiting tree sway, etc to visible objects
 
 	virtual void reactToTransformChange(const Matrix3D* oldMtx, const Coord3D* oldPos, Real oldAngle) = 0;
+	/** reactToTransformChange from inside a job, where only this module and its own render object may be
+		written.  FALSE when the move asks for more than that, and the main thread then calls the other one. */
+	virtual Bool reactToTransformChangeInJob() { return FALSE; }
 
 	/** R1, smooth motion (W3DSmoothMotion.h), the client's render pass only: take the transform this
 		module's render object holds after a new logic tick, show a blend of the last two before the scene

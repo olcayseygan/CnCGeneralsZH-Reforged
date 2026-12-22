@@ -320,6 +320,7 @@ public:
 	Bool isTryingToAimAtTarget(const Object* victim) const;
 
 	UpdateSleepTime updateTurretAI();			///< implement this module's behavior
+	Bool looksForTargets( UnsignedInt now ) const;	///< will this frame's updateTurretAI check for an idle mood target?
 
 	virtual void notifyFired();
 	virtual void notifyNewVictimChosen(Object* victim);

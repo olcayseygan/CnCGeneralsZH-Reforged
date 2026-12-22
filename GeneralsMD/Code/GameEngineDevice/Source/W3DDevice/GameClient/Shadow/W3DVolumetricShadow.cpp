@@ -2005,7 +2005,7 @@ W3DVolumetricShadow::W3DVolumetricShadow( void )
 {
 	Int i,j;
 
-	m_next = NULL;
+	m_slot = 0;
 	m_geometry = NULL;
 	m_shadowLengthScale = 0.0f;
 	m_extraExtrusionPadding = 0.0f;
@@ -4222,15 +4222,17 @@ public:
 	}
 };
 
-/** Every enabled caster in list order, and what the gather decided for each.  Kept: five hundred
-		casters every frame in a fight. */
+/** What the gather decided for each caster, and its model, in the manager's order.  Kept: ten
+		thousand casters every frame in a large fight. */
 enum CasterVerdict
 {
-	CASTER_OUT_OF_BOX,		///< not in the sun's box
+	CASTER_LEFT_OUT,			///< switched off, or not in the sun's box
 	CASTER_OUT_OF_VIEW,		///< in the box, its shadow reaching nothing drawn
 	CASTER_DRAWN,
+	CASTER_TAKEN,					///< drawn, its parts already in its item's chunk (DX8MeshRendererClass::Collect_Shadow_Caster)
 	CASTER_ON_MAIN,				///< a part of another model: gathered on the main thread after the fork
 };
+static const Int CASTERS_PER_ITEM = 16;
 static std::vector<RenderObjClass *> s_casters;
 static std::vector<UnsignedByte> s_casterVerdicts;
 
@@ -4252,7 +4254,7 @@ static UnsignedByte gatherCaster( RenderObjClass *robj, const Matrix3D &sun, Rea
 	Matrix3D::Inverse_Transform_Vector( sun, posed ? bound.Center : robj->Get_Position(), &inSun );
 	const Real reach = halfWidth + bound.Radius;
 	if (inSun.X < -reach || inSun.X > reach || inSun.Y < -reach || inSun.Y > reach)
-		return CASTER_OUT_OF_BOX;
+		return CASTER_LEFT_OUT;
 	if (!casterCull.Visible(bound))
 	{
 		CasterAnimationClock::advance(robj);
@@ -4263,8 +4265,50 @@ static UnsignedByte gatherCaster( RenderObjClass *robj, const Matrix3D &sun, Rea
 	return CASTER_DRAWN;
 }
 
+/// The drawable behind a caster, NULL for a ghost or a prop, which casts in full.
+static const Drawable *drawableOfCaster( RenderObjClass *robj )
+{
+	const DrawableInfo *info = (const DrawableInfo *)robj->Get_User_Data();
+	return info ? info->m_drawable : NULL;
+}
+
+/** An own stealthed unit in the cloak's glass.  An enemy coming out of hiding wears the same look, so
+		its shadow comes in with it. */
+static Bool castsThroughCloak( const Drawable *caster )
+{
+	return (caster->getStealthDrawnLook() == STEALTHLOOK_VISIBLE_FRIENDLY
+			|| caster->getStealthDrawnLook() == STEALTHLOOK_VISIBLE_FRIENDLY_DETECTED)
+		&& !caster->isKindOf( KINDOF_MINE )
+		&& caster->getStealthFade() > 0.001f;
+}
+
+/// Whether a caster's shadow has gone with its body.
+static Bool shadowGoneWithBody( const Drawable *caster, Bool cloakHidesShadow )
+{
+	if (caster == NULL)
+		return FALSE;
+	// a unit the logic hid from this player casts nothing once half its body has gone (the cloak
+	// test below), and nothing at all in any other look on the way to hiding
+	if (caster->getStealthLook() == STEALTHLOOK_INVISIBLE
+		&& caster->getStealthDrawnLook() != STEALTHLOOK_VISIBLE_FRIENDLY
+		&& caster->getStealthDrawnLook() != STEALTHLOOK_VISIBLE_FRIENDLY_DETECTED)
+		return TRUE;
+	// a wreck burning away casts until half of it has gone, whole or nothing as the cloak does
+	if (caster->getDissolveForDraw() >= 0.5f)
+		return TRUE;
+#ifdef _WIN32
+	/* Whole or nothing, turning at the middle of the fade.  A share of the texels kept through
+		 the fade stood as lit bricks in the shadow at close zoom, where the filter reads a texel
+		 or two.  The SDL3 builds, which draw no glass, keep a share (effect_cloak_shadow in
+		 ffshader.h). */
+	if (cloakHidesShadow && castsThroughCloak( caster ) && caster->getStealthFade() >= 0.5f)
+		return TRUE;
+#endif
+	return FALSE;
+}
+
 /** One fork for the pass's CPU work, so the main thread works through it with the pool instead of
-		waiting on it: the smoke cull's chunks first, the heaviest items, then one caster an item, so
+		waiting on it: the smoke cull's chunks first, the heaviest items, then a few casters an item, so
 		no thread is left holding a long group at the end.  A caster's gather reads it, its HTree and
 		the shared animation data, and writes only the caster and its sub-objects: the motion channels'
 		shared caches are safe across threads and decode the same values from any cache state
@@ -4272,16 +4316,21 @@ static UnsignedByte gatherCaster( RenderObjClass *robj, const Matrix3D &sun, Rea
 		never plays because nothing hands AnimatedSoundMgrClass a sound library, so Trigger_Sound
 		returns its frame untouched.  A part of another model is left to the main thread, since its
 		transform reaches up into a container a second caster may share.  Each verdict goes to the
-		caster's own slot, and Render then draws in list order as before, the pose current. */
-struct ShadowPassJob
+		caster's own slot.  Where the instanced casters draw, the job also puts the caster's parts in its
+		item's chunk; the rest Render draws in list order after, the pose current. */
+struct W3DVolumetricShadowManager::ShadowPassJob
 {
 	Int smokeChunks;
+	W3DVolumetricShadow *const *shadows;
+	Int shadowCount;
 	const Matrix3D *sun;
 	Real halfWidth;
 	const SunShadowCasterCull *casterCull;
+	const RenderInfoClass *instancedInfo;	///< NULL where the instanced casters do not draw
+	Bool cloakHidesShadow;
 };
 
-static void shadowPassItem( Int index, void *context )
+void W3DVolumetricShadowManager::shadowPassItem( Int index, void *context )
 {
 	const ShadowPassJob &job = *(const ShadowPassJob *)context;
 	if (index < job.smokeChunks)
@@ -4289,10 +4338,27 @@ static void shadowPassItem( Int index, void *context )
 		cullSmokeChunk( index );
 		return;
 	}
-	const Int c = index - job.smokeChunks;
-	RenderObjClass *robj = s_casters[ c ];
-	s_casterVerdicts[ c ] = robj->Get_Container() != NULL ? (UnsignedByte)CASTER_ON_MAIN
-		: gatherCaster( robj, *job.sun, job.halfWidth, *job.casterCull );
+	const Int chunk = index - job.smokeChunks;
+	const Int first = chunk * CASTERS_PER_ITEM;
+	const Int end = (std::min)( first + CASTERS_PER_ITEM, job.shadowCount );
+	for (Int c = first; c < end; ++c)
+	{
+		W3DVolumetricShadow *shadow = job.shadows[ c ];
+		RenderObjClass *robj = shadow->getRenderObject();
+		s_casters[ c ] = robj;
+		if (robj == NULL || !shadow->isRenderEnabled() || shadow->isInvisibleEnabled())
+			s_casterVerdicts[ c ] = CASTER_LEFT_OUT;
+		else if (robj->Get_Container() != NULL)
+			s_casterVerdicts[ c ] = CASTER_ON_MAIN;
+		else
+			s_casterVerdicts[ c ] = gatherCaster( robj, *job.sun, job.halfWidth, *job.casterCull );
+		if (job.instancedInfo && s_casterVerdicts[ c ] == CASTER_DRAWN
+			&& !shadowGoneWithBody( drawableOfCaster( robj ), job.cloakHidesShadow ))
+		{
+			DX8MeshRendererClass::Collect_Shadow_Caster( chunk, robj, *job.instancedInfo );
+			s_casterVerdicts[ c ] = CASTER_TAKEN;
+		}
+	}
 }
 
 /** Where an edge of the view crosses the level z, held to the stretch between its near and far
@@ -4697,7 +4763,7 @@ void W3DVolumetricShadowManager::renderShadowMap( CameraClass &sceneCamera )
 	const Bool captureShadows = geometryShadows || TheGlobalData->m_volumetricSmokeShadows;
 #else
 	const Bool geometryShadows = TRUE;
-	const Bool captureShadows = m_shadowList != NULL;
+	const Bool captureShadows = !m_shadows.empty();
 #endif
 
 	/* The freecam asks for a map four times as wide and makes do with the usual one if refused.  A
@@ -4915,31 +4981,32 @@ void W3DVolumetricShadowManager::renderShadowMap( CameraClass &sceneCamera )
 		mirrorReads ? &mirrorSeen : NULL};
 
 #if defined(__linux__)
-	W3DVolumetricShadow *firstCaster = TheGlobalData->m_useShadowVolumes ? m_shadowList : NULL;
+	const Int shadowCount = TheGlobalData->m_useShadowVolumes ? (Int)m_shadows.size() : 0;
 #else
-	W3DVolumetricShadow *firstCaster = m_shadowList;
+	const Int shadowCount = (Int)m_shadows.size();
 #endif
 	beginSmokeMap( transform, halfWidth, farClip );
 	/* A tick running beside the render can reach a live model through
 		 getDrawModulesFlushed and set its state or read its bones, so it waits here from the casters'
 		 gathering to the end of their poses (LogicThread::g_liveModelLock). */
 	std::unique_lock<std::recursive_mutex> liveModels( LogicThread::g_liveModelLock );
-	s_casters.clear();
-	for (W3DVolumetricShadow *shadow = firstCaster; shadow; shadow = shadow->m_next)
-	{
-		RenderObjClass *robj = shadow->getRenderObject();
-		if (robj != NULL && shadow->isRenderEnabled() && !shadow->isInvisibleEnabled())
-			s_casters.push_back( robj );
-	}
-	s_casterVerdicts.resize( s_casters.size() );
+	s_casters.resize( shadowCount );
+	s_casterVerdicts.resize( shadowCount );
 
+	const Bool cloakHidesShadow = cloakBodiesDrawn && SunShadow::CasterEffects(DX8Wrapper::_Get_D3D_Device());
+	const Int casterChunks = (shadowCount + CASTERS_PER_ITEM - 1) / CASTERS_PER_ITEM;
+	DX8MeshRendererClass::Begin_Shadow_Caster_Chunks( MeshClass::Shadow_Lean_Casters ? casterChunks : 0 );
 	{
 		ShadowPassJob job;
+		job.instancedInfo = MeshClass::Shadow_Lean_Casters ? &sunInfo : NULL;
+		job.cloakHidesShadow = cloakHidesShadow;
 		job.smokeChunks = s_smoke.chunks;
+		job.shadows = m_shadows.data();
+		job.shadowCount = shadowCount;
 		job.sun = &transform;
 		job.halfWidth = halfWidth;
 		job.casterCull = &casterCull;
-		const Int items = job.smokeChunks + (Int)s_casters.size();
+		const Int items = job.smokeChunks + casterChunks;
 		if (items > 0)
 			JobSystem::parallel_for( items, 1, shadowPassItem, &job );
 	}
@@ -4951,53 +5018,32 @@ void W3DVolumetricShadowManager::renderShadowMap( CameraClass &sceneCamera )
 			s_casterVerdicts[ c ] = gatherCaster( s_casters[ c ], transform, halfWidth, casterCull );
 		if (s_casterVerdicts[ c ] == CASTER_OUT_OF_VIEW)
 			++castersOutOfView;
+		else if (s_casterVerdicts[ c ] == CASTER_TAKEN)
+			++castersCounted;
 	}
 	liveModels.unlock();
 
+	DX8MeshRendererClass::Join_Shadow_Caster_Chunks( sunInfo );
 	for (size_t c = 0; c < s_casters.size(); ++c)
 	{
 		if (s_casterVerdicts[ c ] != CASTER_DRAWN)
 			continue;
 		RenderObjClass *robj = s_casters[ c ];
-
-		/* An own stealthed unit in the cloak's glass casts no shadow once its fade is past the middle,
-			 and all of it before (the SDL3 builds, which draw no glass, keep a share through
-			 effect_cloak_shadow in ffshader.h).  An enemy coming out of hiding wears the same look, so
-			 its shadow comes in with it.  A render object with no drawable behind it, a ghost or a
-			 prop, casts in full. */
+		const Drawable *caster = drawableOfCaster( robj );
+		if (shadowGoneWithBody( caster, cloakHidesShadow ))
+			continue;
+#ifndef _WIN32
+		// the SDL3 builds draw no glass, so the body stays by its opacity and keeps half its shadow
 		sunInfo.drawEffect = DRAW_EFFECT_NONE;
-		const DrawableInfo *casterInfo = (const DrawableInfo *)robj->Get_User_Data();
-		const Drawable *caster = casterInfo ? casterInfo->m_drawable : NULL;
-		// a unit the logic hid from this player casts nothing once half its body has gone (the cloak
-		// test below), and nothing at all in any other look on the way to hiding
-		if (caster && caster->getStealthLook() == STEALTHLOOK_INVISIBLE
-			&& caster->getStealthDrawnLook() != STEALTHLOOK_VISIBLE_FRIENDLY
-			&& caster->getStealthDrawnLook() != STEALTHLOOK_VISIBLE_FRIENDLY_DETECTED)
-			continue;
-		// a wreck burning away casts until half of it has gone, whole or nothing as the cloak does
-		if (caster && caster->getDissolveForDraw() >= 0.5f)
-			continue;
-		if (caster && cloakBodiesDrawn && SunShadow::CasterEffects(DX8Wrapper::_Get_D3D_Device())
-			&& (caster->getStealthDrawnLook() == STEALTHLOOK_VISIBLE_FRIENDLY
-				|| caster->getStealthDrawnLook() == STEALTHLOOK_VISIBLE_FRIENDLY_DETECTED)
-			&& !caster->isKindOf( KINDOF_MINE )
-			&& caster->getStealthFade() > 0.001f)
+		if (caster && cloakHidesShadow && castsThroughCloak( caster ))
 		{
-#ifdef _WIN32
-			/* Whole or nothing, turning at the middle of the fade.  A share of the texels kept through
-				 the fade stood as lit bricks in the shadow at close zoom, where the filter reads a texel
-				 or two. */
-			if (caster->getStealthFade() >= 0.5f)
-				continue;
-#else
-			// the SDL3 builds draw no glass, so the body stays by its opacity and keeps half its shadow
 			const Real keptShare = 1.0f - 0.5f * caster->getStealthFade();
 			sunInfo.drawEffect = DRAW_EFFECT_CLOAK_SHADOW;
 			sunInfo.drawEffectParameters[0] = cornerTexelX;
 			sunInfo.drawEffectParameters[1] = cornerTexelY;
 			sunInfo.drawEffectParameters[3] = 2.0f * keptShare;
-#endif
 		}
+#endif
 
 		robj->Render( sunInfo );
 		++castersCounted;
@@ -5191,7 +5237,6 @@ void W3DVolumetricShadowManager::renderShadowMap( CameraClass &sceneCamera )
 void W3DVolumetricShadowManager::renderShadows( Bool forceStencilFill )
 {
 	USE_PERF_TIMER(stencilShadows)
-	W3DVolumetricShadow *shadow;
 	Int numRenderedShadows = 0;
 
 	/* The volumes stand down only where the sun's map has actually taken this frame.  The casters
@@ -5217,7 +5262,7 @@ void W3DVolumetricShadowManager::renderShadows( Bool forceStencilFill )
  	beY = bbox.Extent.Y;
  	beZ = bbox.Extent.Z;
 
-	if (m_shadowList && TheGlobalData->m_useShadowVolumes)
+	if (!m_shadows.empty() && TheGlobalData->m_useShadowVolumes)
 	{
 
 		LPDIRECT3DDEVICE9 m_pDev=DX8Wrapper::_Get_D3D_Device();
@@ -5325,7 +5370,7 @@ void W3DVolumetricShadowManager::renderShadows( Bool forceStencilFill )
 			// CPU: silhouette and extrusion for every enabled caster.  Touches no D3D state.
 			USE_PERF_TIMER(shadowVolumeUpdate)
 			W3DFractureDraw::holdModelVolumes();	// before the walk, or a model turned back on casts this picture
-			for( shadow = m_shadowList; shadow; shadow = shadow->m_next )
+			for( W3DVolumetricShadow *shadow : m_shadows )
 			{
 				if (shadow->m_isEnabled && !shadow->m_isInvisibleEnabled)
 					shadow->Update();
@@ -5490,14 +5535,10 @@ public:
 void W3DVolumetricShadowManager::invalidateCachedLightPositions(void)
 {
 
-	if (!m_shadowList)
-		return;	//there are no shadows to render.
-
-	W3DVolumetricShadow *shadow;
 	Vector3 vec(0,0,0);
 
 	// step through each of our shadows and update previous light position.
-	for( shadow = m_shadowList; shadow; shadow = shadow->m_next )
+	for( W3DVolumetricShadow *shadow : m_shadows )
 	{
 		for(Int i = 0; i < MAX_SHADOW_LIGHTS; i++ )
 		{
@@ -5513,8 +5554,6 @@ void W3DVolumetricShadowManager::invalidateCachedLightPositions(void)
 // ============================================================================
 W3DVolumetricShadowManager::W3DVolumetricShadowManager( void )
 {
-
-	m_shadowList = NULL;
 
 	m_W3DShadowGeometryManager = NEW W3DShadowGeometryManager;
 
@@ -5534,7 +5573,7 @@ W3DVolumetricShadowManager::~W3DVolumetricShadowManager( void )
 	TheW3DBufferManager=NULL;
 
 	//all shadows should be freed up at this point but check anyway
-	assert(m_shadowList==NULL);
+	assert(m_shadows.empty());
 
 }  // end ~W3DVolumetricShadowManager
 
@@ -5629,7 +5668,7 @@ Bool W3DVolumetricShadowManager::init( void )
 void W3DVolumetricShadowManager::reset( void )
 {
 
-	assert (m_shadowList == NULL);
+	assert (m_shadows.empty());
 	m_W3DShadowGeometryManager->Free_All_Geoms();
 	TheW3DBufferManager->freeAllBuffers();
 
@@ -5702,9 +5741,8 @@ W3DVolumetricShadow* W3DVolumetricShadowManager::addShadow(RenderObjClass *robj,
 	if (!draw || !draw->isKindOf(KINDOF_IMMOBILE))
 		shadow->setOptimalExtrusionPadding(SHADOW_EXTRUSION_BUFFER);
 
-	// add to our shadow list through the shadow next links
-	shadow->m_next = m_shadowList;
-	m_shadowList = shadow;	
+	shadow->m_slot = m_shadows.size();
+	m_shadows.push_back( shadow );
 	return shadow;
 }
 
@@ -5715,23 +5753,12 @@ W3DVolumetricShadow* W3DVolumetricShadowManager::addShadow(RenderObjClass *robj,
 */
 void W3DVolumetricShadowManager::removeShadow(W3DVolumetricShadow *shadow)
 {
-	W3DVolumetricShadow *prev_shadow=NULL;
-	W3DVolumetricShadow *next_shadow=NULL;
-
-	//search for this shadow
-	for( next_shadow = m_shadowList; next_shadow; prev_shadow=next_shadow, next_shadow = next_shadow->m_next )
-	{
-		if (next_shadow == shadow)
-		{
-			if (prev_shadow)
-				prev_shadow->m_next=shadow->m_next;
-			else
-				m_shadowList=shadow->m_next;
-
-			delete shadow;
-			break;
-		}
-	}  // end for
+	// the last one takes the freed place
+	W3DVolumetricShadow *last = m_shadows.back();
+	m_shadows[ shadow->m_slot ] = last;
+	last->m_slot = shadow->m_slot;
+	m_shadows.pop_back();
+	delete shadow;
 }
 
 /** removeAllShadows ===========================================================
@@ -5741,17 +5768,9 @@ void W3DVolumetricShadowManager::removeShadow(W3DVolumetricShadow *shadow)
 */
 void W3DVolumetricShadowManager::removeAllShadows(void)
 {
-	W3DVolumetricShadow *cur_shadow=NULL;
-	W3DVolumetricShadow *next_shadow=m_shadowList;
-	m_shadowList = NULL;
-
-	//search for this shadow
-	for( cur_shadow = next_shadow; cur_shadow; cur_shadow = next_shadow )
-	{
-		next_shadow = cur_shadow->m_next;
-		cur_shadow->m_next = NULL;
-		delete cur_shadow;
-	}  // end for
+	for( W3DVolumetricShadow *shadow : m_shadows )
+		delete shadow;
+	m_shadows.clear();
 }
 
 W3DShadowGeometryManager::W3DShadowGeometryManager(void) 

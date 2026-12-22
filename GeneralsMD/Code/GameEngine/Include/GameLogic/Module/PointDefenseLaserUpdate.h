@@ -83,6 +83,8 @@ public:
 
 protected:
 
+	UpdateSleepTime sleepWhileNothingIsTracked();
+
 	ObjectID m_bestTargetID;
 	Bool m_inRange;
 	Int m_nextScanFrames;

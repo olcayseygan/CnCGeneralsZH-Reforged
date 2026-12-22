@@ -104,6 +104,7 @@
 #include "W3DDevice/GameClient/W3DCustomScene.h"
 #include "GameLogic/DayNightCycle.h"
 
+#include "Common/JobSystem.h"
 #include "Common/PerfTimer.h"
 #include "Common/UnitTimings.h" //Contains the DO_UNIT_TIMINGS define jba.		 
 
@@ -1444,6 +1445,7 @@ Bool HeightMapRenderObjClass::prepareSnow(void)
 	}
 	const Bool snowing = TheSnowManager != NULL && TheSnowManager->isVisible()
 		&& TheSnowManager->getWeatherKind() == WEATHER_KIND_SNOW;
+	pressWaitingSnow();
 	m_snowTracks.fall(WW3D::Get_Sync_Time(), snowing ? SNOWING_STEP_MS : STEP_MS, FALL_PATCHES);
 	const TerrainSnow::Tracks &tracks = m_snowTracks;
 	m_snowTracks.send([&tracks](int x, int y, int width, int height) {
@@ -1466,13 +1468,33 @@ Bool HeightMapRenderObjClass::snowLies(void) const
 //=============================================================================
 void HeightMapRenderObjClass::pressSnow(const Vector3 &from, const Vector3 &to, Real halfWidth, Real weight)
 {
+	const size_t MOST_WAITING = 8192;	// while the ground is not drawn nothing else empties the list
 	if (!snowLies()) {
 		return;
 	}
 	const Real cells = 1.0f / MAP_XY_FACTOR;
 	const Real border = (Real)m_map->getBorderSizeInline();
-	m_snowTracks.press(from.X * cells + border, from.Y * cells + border, to.X * cells + border,
-		to.Y * cells + border, halfWidth * cells, WW3D::Get_Sync_Time(), weight);
+	m_snowPresses.push_back({ from.X * cells + border, from.Y * cells + border, to.X * cells + border,
+		to.Y * cells + border, halfWidth * cells, weight });
+	if (m_snowPresses.size() >= MOST_WAITING) {
+		pressWaitingSnow();
+	}
+}
+
+//=============================================================================
+// HeightMapRenderObjClass::pressWaitingSnow
+//=============================================================================
+void HeightMapRenderObjClass::pressWaitingSnow(void)
+{
+	if (m_snowPresses.empty()) {
+		return;
+	}
+	JobSystem::parallel_for(m_snowTracks.bands(), 1, [](Int band, void *context) {
+		HeightMapRenderObjClass &ground = *static_cast<HeightMapRenderObjClass *>(context);
+		ground.m_snowTracks.pressBand(ground.m_snowPresses.data(), ground.m_snowPresses.size(), band, WW3D::Get_Sync_Time());
+	}, this);
+	m_snowTracks.joinBands();
+	m_snowPresses.clear();
 }
 
 //=============================================================================
@@ -1605,6 +1627,7 @@ Int HeightMapRenderObjClass::initHeightData(Int x, Int y, WorldHeightMap *pMap, 
 		m_snowMap = NULL;
 		m_snowLies = FALSE;
 		m_snowTracks.clear();
+		m_snowPresses.clear();
 	}
 	BaseHeightMapRenderObjClass::initHeightData(x, y, pMap, pLightsIterator, updateExtraPassTiles);
 	Int i,j;

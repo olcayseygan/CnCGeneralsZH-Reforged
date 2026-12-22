@@ -1851,6 +1851,21 @@ int HLodClass::Get_Lod_Model_Bone(int lod_index, int model_index) const
 }
 
 
+/* Every armed model in view asks this of its muzzle flashes each frame. */
+void HLodClass::Set_First_Model_On_Bone_Hidden(int bone, bool hide)
+{
+	for (int lod = 0; lod < LodCount; ++lod) {
+		ModelArrayClass & models = Lod[lod];
+		for (int index = 0; index < models.Count(); ++index) {
+			if (models[index].BoneIndex == bone) {
+				models[index].Model->Set_Hidden(hide);
+				break;
+			}
+		}
+	}
+}
+
+
 /***********************************************************************************************
  * HLodClass::Get_Additional_Model_Count -- number of additional sub-objs                      *
  *                                                                                             *
@@ -2195,17 +2210,24 @@ int HLodClass::Get_Num_Polys(void) const
  *=============================================================================================*/
 void HLodClass::Render(RenderInfoClass & rinfo)
 {
-	int i;
-
 	if (Is_Not_Hidden_At_All() == false) {
 		return;
 	}
 
 	Animatable3DObjClass::Render(rinfo);
 
+	Visit_Drawn_Models([](RenderObjClass * model, void * context) {
+		model->Render(*static_cast<RenderInfoClass *>(context));
+	}, &rinfo);
+}
+
+void HLodClass::Visit_Drawn_Models(void (*visit)(RenderObjClass * model, void * context), void * context)
+{
+	int i;
+
 	for (i = 0; i < Lod[CurLod].Count(); i++) {
 		if (Lod[CurLod][i].Model->Class_ID() != CLASSID_OBBOX)	///We have no use for these - MW
-			Lod[CurLod][i].Model->Render(rinfo);
+			visit(Lod[CurLod][i].Model, context);
 	}
 
 	/*
@@ -2230,7 +2252,7 @@ void HLodClass::Render(RenderInfoClass & rinfo)
 				}
 			}
 			if (!dressed) {
-				model->Render(rinfo);
+				visit(model, context);
 			}
 		}
 	}
@@ -2238,11 +2260,11 @@ void HLodClass::Render(RenderInfoClass & rinfo)
 	if (Is_Sub_Objects_Match_LOD_Enabled()) {
 		for (i = 0; i < AdditionalModels.Count(); i++) {
 			AdditionalModels[i].Model->Set_LOD_Level(Get_LOD_Level());
-			AdditionalModels[i].Model->Render(rinfo);
+			visit(AdditionalModels[i].Model, context);
 		}
 	} else {
 		for (i = 0; i < AdditionalModels.Count(); i++) {
-			AdditionalModels[i].Model->Render(rinfo);
+			visit(AdditionalModels[i].Model, context);
 		}
 	}
 }

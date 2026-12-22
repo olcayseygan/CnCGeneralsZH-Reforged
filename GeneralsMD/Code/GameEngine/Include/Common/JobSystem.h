@@ -28,10 +28,10 @@
 #include "Lib/BaseType.h"
 
 /**
-	* A deliberately minimal fork-join pool.  One entry point, no task dependencies, no work
-	* stealing, no futures - because the only workloads on the roadmap are pure functions over an
-	* array (THREADING-ROADMAP.md section 3), and everything past fork-join is code nobody has a
-	* use for yet.
+	* A deliberately minimal fork-join pool.  No task dependencies, no work stealing, no futures -
+	* because the workloads on the roadmap are pure functions over an array (THREADING-ROADMAP.md
+	* section 3).  Past fork-join there is one job beside the tick, runInBackground, for work a tick
+	* has no room to wait for.
 	*
 	* Three rules the callers have to keep, all of them from section 1 of that document:
 	*
@@ -73,12 +73,18 @@ namespace JobSystem
 		* against its own single-threaded baseline in the same binary, on the same machine, without
 		* a rebuild in between.
 		*
+		* `-joborder backward` makes every inline fork take its last item first. With `-jobthreads 0`
+		* it is the proof that no item depends on another: the HEADLESS CRC has to be the one of a
+		* forward run. A march and its own physics once shared a fork one tick in a few hundred; fifteen
+		* workers showed it in one run of four, this shows it in every one.
+		*
 		* Calling this twice without a shutdown() in between does nothing the second time. */
 	void init( Int workers = -1 );
 
 	/** Stop the pool and join every worker.  Safe to call without an init(), and safe to call
 		* while another shutdown is not in flight; there is no work in flight by construction,
-		* because parallel_for does not return until its fork has joined. */
+		* because parallel_for does not return until its fork has joined, and the background job is
+		* finished first. */
 	void shutdown( void );
 
 	/** Extra threads in the pool this thread forks on.  0 means parallel_for runs everything inline,
@@ -95,6 +101,18 @@ namespace JobSystem
 		* calling thread - the same code path, so a single-threaded machine is a supported build
 		* and not an untested one. */
 	void parallel_for( Int count, Int granularity, JobFunc fn, void *context );
+
+	/** Run fn(0, context) on one of the logic pool's workers beside the tick, which goes on and still
+		* forks; a worker busy with it is only one fewer for those forks.  One at a time, a second waits for
+		* the first.  With no workers it has run by the time this returns.
+		*
+		* It may read what nobody writes before finishBackground() and write what nobody reads before then,
+		* and the simulation has to take its result on a tick settled when it began, never when it is done. */
+	void runInBackground( JobFunc fn, void *context );
+
+	/** Return once the job runInBackground() last started is done, working it here if no worker has
+		* come to it yet.  Nothing to wait for is fine. */
+	void finishBackground( void );
 
 	/** TRUE on a pool worker, FALSE on the thread that called parallel_for (and everywhere else). */
 	Bool isWorkerThread( void );

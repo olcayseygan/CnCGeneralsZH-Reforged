@@ -141,6 +141,12 @@ protected:
 
 	virtual void setFrameRate(Real msecsPerFrame) { TheW3DFrameLengthInMsec = msecsPerFrame; }
 
+private:
+
+	void pushTreesAside( void );									///< unitMoved for m_movedUnits, after the tick
+	std::vector<ObjectID> m_movedUnits;						///< whom the running tick moved, for the trees they pass
+	UnsignedInt m_movedUnitsFrame = 0;						///< the tick m_movedUnits was filled in
+
 };  // end class W3DGameClient
 
 #if defined(_WIN32)

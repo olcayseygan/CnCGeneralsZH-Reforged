@@ -224,6 +224,7 @@ public:
 
 	// PhysicsBehavior methods
 	virtual void onCollide( Object *other, const Coord3D *loc, const Coord3D *normal );
+	virtual void runAhead() { }		///< a train rides its rails in update(), with no body of its own to move
 	virtual Bool isRailroad() const ;
 	virtual UpdateSleepTime update( void );
 

@@ -615,12 +615,17 @@ static Int wholeLODFloor(HLodClass *hlod, Int count)
 	// ponytail: keyed by name, so a prototype reloaded under its name with other art keeps the old
 	// floor; no path does that within a run today
 	static std::map<std::string, Int, std::less<> > floors;
+	if (hlod->Get_LOD_Floor() != HLodClass::LOD_FLOOR_UNMEASURED)
+		return hlod->Get_LOD_Floor();
 	const char *name = hlod->Get_Name();
 	if (name == NULL || name[0] == 0)
 		return 0;
 	std::map<std::string, Int, std::less<> >::const_iterator found = floors.find(name);
 	if (found != floors.end())
+	{
+		hlod->Set_LOD_Floor(found->second);
 		return found->second;
+	}
 	std::vector<float> surfaces(count);
 	for (Int lod = 0; lod < count; ++lod)
 		surfaces[lod] = lodSurface(hlod, lod);

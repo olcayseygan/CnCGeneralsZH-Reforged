@@ -437,9 +437,10 @@ public:
 	Bool hasAnyBuildings(void) const;
 
 	/**
-		a convenience routine to quickly check if any buildings with a specific KindOfType flag are owned.
+		a member that keeps its owner in the match as a building with the given KindOfType flags; NULL if none does.
 	*/
-	Bool hasAnyBuildings(KindOfMaskType kindOf) const;
+	const Object *findStandingBuilding(const KindOfMaskType& kindOf) const;
+	static Bool isStandingBuilding(const Object *obj, const KindOfMaskType& kindOf);
 
 	/**
 		a convenience routine to quickly check if any units are owned.
@@ -605,9 +606,9 @@ public:
 	Bool hasAnyBuildings(void) const;		
 
 	/**
-		a convenience routine to quickly check if any buildings with a specific KindOfType flag are owned.
+		Team::findStandingBuilding over every instance.
 	*/
-	Bool hasAnyBuildings(KindOfMaskType kindOf) const;
+	const Object *findStandingBuilding(const KindOfMaskType& kindOf) const;
 
 	/**
 		a convenience routine to quickly check if any units are owned.

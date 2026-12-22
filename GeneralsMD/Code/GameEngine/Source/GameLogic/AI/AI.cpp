@@ -1042,14 +1042,14 @@ static const AIArmourRow &AI_armourOf( const ThingTemplate *tmpl )
 	return known->second;
 }
 
-/** On the logic thread before the idle checks searched ahead fork (AIUpdate.cpp): fill the two tables
-	* and the name keys a job may only read, for o, so whether a job gives up never depends on what this
-	* process asked before, a client tooltip or an earlier match among it. */
+/** As o joins the logic: fill the two tables and the name keys a mood search run ahead in a job
+	* (AIUpdate.cpp) may only read, so whether a job gives up never depends on what this process asked
+	* before, a client tooltip or an earlier match among it. */
 void AI_prewarmTargetTables( const Object *o )
 {
 	/* Everything AI_targetValue may fill for any player's Object of this template is filled here, so
-		 the fill hangs on the template alone, and a template met once since AI::reset is skipped: the walk
-		 asks this of every Object every frame, and two map lookups and a cost apiece were most of it.
+		 the fill hangs on the template alone, and a template met once since AI::reset is skipped: every
+		 shot of a battle is an Object too.
 		 Asking per Object filled the variation parent only where that Object's player prices it at
 		 nothing. Where a template lands in this table only decides what gets asked again. */
 	const ThingTemplate *tmpl = o->getTemplate();

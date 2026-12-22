@@ -142,7 +142,7 @@ public:
 	virtual void update( void );														///< update the world
 
 #if defined(_DEBUG) || defined(_INTERNAL)
-	Int getNumberSleepyUpdates() const {return m_sleepyUpdates.size();} //For profiling, so not in Release.
+	Int getNumberSleepyUpdates() const {return m_sleepySlotIndex.size() - m_sleepyFreeSlots.size();} //For profiling, so not in Release.
 #endif
 	void processCommandList( CommandList *list );		///< process the command list
 
@@ -414,6 +414,10 @@ public:
 		* exactly when it would have: this frame while the sleepy loop has not yet passed its key, else the next. */
 	UnsignedInt friend_frameToWakeExactly(UpdateModulePtr update) const;
 
+	/** Adds the modules whose update is still to come this frame, the running one's among them, in an order
+		* that means nothing. */
+	void listModulesToCome(std::vector<UpdateModulePtr> &modules) const;
+
 	/// Object::setDisabledUntil has just set a disabled bit: the end-of-frame check looks at this one from now on
 	void watchDisabled( const Object *obj );
 
@@ -427,9 +431,22 @@ protected:
 private:
 
 	void pushSleepyUpdate(UpdateModulePtr u);
-	UpdateModulePtr peekSleepyUpdate() const;
 	void popSleepyUpdate();
-	void eraseSleepyUpdate(Int i);
+	void eraseSleepyUpdate(Int place);
+	void removeFromSleepyHeap(Int i);
+	void addToSleepyHeap(const SleepyEntry &e);
+	const SleepyEntry &sleepyEntryAt(Int place) const;
+	SleepyEntry takeFromAwakeRun(Int place);
+	const SleepyEntry *nextSleepyEntry();
+	void requeueSleepyUpdate(UpdateModulePtr u);
+	void beginAwakeRun(UnsignedInt now);
+	void prepareAwakeRun();
+	static void prepareAwakeModuleJob(Int index, void *run);
+	void prefetchAwakeRun(size_t turnNow) const;
+	void runPhaseAhead(SleepyUpdatePhase phase);
+	static void runAheadJob(Int index, void *logic);
+	void listSleepersToCome(size_t place, UnsignedInt64 lastKey, std::vector<UpdateModulePtr> &modules) const;
+	void returnAwakeRunsToHeap();
 	void rebalanceSleepyUpdate(Int i);
 	Int rebalanceParentSleepyUpdate(Int i);
 	Int rebalanceChildSleepyUpdate(Int i);
@@ -529,6 +546,15 @@ private:
 	// cache.  The heap itself moves exactly as before.  Freed slots are reused.
 	std::vector<Int> m_sleepySlotIndex;
 	std::vector<Int> m_sleepyFreeSlots;
+
+	// The modules that run again next frame, most of a big battle's, stand in key order here instead of
+	// sinking through the whole heap every frame.  The loop walks m_awakeRuns[m_awakeRunning] from
+	// m_awakeCursor and takes whichever of its front and the heap's sorts first; the other run collects
+	// next frame's, and stays sorted by itself because modules run in key order; those who slept until
+	// that frame are merged in as it begins.  An entry that left early keeps its key and has a NULL module.
+	std::vector<SleepyEntry> m_awakeRuns[2];
+	Int m_awakeRunning;
+	size_t m_awakeCursor;
 	
 #ifdef ALLOW_NONSLEEPY_UPDATES
 	// this is a plain old list, not a pq.

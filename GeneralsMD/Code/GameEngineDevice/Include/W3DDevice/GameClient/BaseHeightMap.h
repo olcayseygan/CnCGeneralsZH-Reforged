@@ -237,6 +237,7 @@ public:
 	void removeAllProps(void);
 
 	void unitMoved( Object *unit );
+	Bool touchesTree( const Object *unit ) const;	///< would unitMoved push or topple anything; asked from jobs
 	void notifyShroudChanged(void);
 	void removeTreesAndPropsForConstruction(
 		const Coord3D* pos, 

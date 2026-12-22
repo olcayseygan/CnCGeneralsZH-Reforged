@@ -56,11 +56,6 @@ class Drawable;
 class MaterialPassClass;
 class W3DShroudMaterialPassClass;
 class W3DMaskMaterialPassClass;
-class HLodClass;
-
-/// the coarsest of a model's count levels of detail that still has most of it
-Int wholeLODFloor(HLodClass *hlod, Int count);
-
 //-----------------------------------------------------------------------------
 // RTS3DScene
 //-----------------------------------------------------------------------------

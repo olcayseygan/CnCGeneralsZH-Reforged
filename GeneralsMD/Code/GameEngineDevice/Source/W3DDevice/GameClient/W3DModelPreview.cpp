@@ -1475,8 +1475,6 @@ const float STAGE_SLOWEST = 25.0f, STAGE_FASTEST = 90.0f;	// units a second on t
 const float STAGE_GONE = 1300.0f;							// what stands farther from the eye is taken back
 const float STAGE_CREST = 0.75f;							// from that share of the way there the land falls off,
 const float STAGE_FALLS = 110.0f;							// this far by the end, so that it sinks out of sight before it goes
-const Int STAGE_LEVELS = 4;
-const float STAGE_LEVEL_FROM[STAGE_LEVELS] = { 0.0f, 330.0f, 560.0f, 900.0f };	// from the eye, where a coarser level of detail does
 const float STAGE_LONGEST_STEP = 0.25f;				// seconds one picture takes it on at most: a stall is not made up for
 const double STAGE_KIND_EVERY = 0.35;					// seconds between two kinds loaded on the way
 const float STAGE_SHADOW_BIAS = 0.8f;					// the match's six units would lift a tuft's whole shadow off it
@@ -1610,10 +1608,10 @@ struct SkyCloud
 	bool operator<( const SkyCloud &other ) const { return at.Y > other.at.Y; }		// the far ones first
 };
 
-/// one kind of the visit, each level of detail joined into as few meshes as it is drawn by
+/// one kind of the visit, joined into as few meshes as it is drawn by
 struct StageModel
 {
-	std::vector<MeshModelClass *> levels[STAGE_LEVELS];
+	std::vector<MeshModelClass *> shapes;
 	std::vector<TextureClass *> sheets;		// what those are drawn with, held by them
 	float foot;														// its lowest point, where that hangs over the ground
 	float reach;													// how far its walls stand from its middle
@@ -1636,8 +1634,7 @@ struct StageStanding
 	Matrix3D lies;												// turned and tipped, at no place yet
 	float height;													// of the ground there
 	Bool lit;															// which of its kind's two it is dressed in
-	Int level;														// of detail, none under nought
-	std::vector<MeshClass *> meshes;
+	std::vector<MeshClass *> meshes;			// none until it is dressed
 };
 
 /// how the way lies under the unit at a moment
@@ -2229,8 +2226,9 @@ void letPrototypesGo(std::vector<StringClass> &names)
 	names.clear();
 }
 
-/// the meshes a model shows, so many levels of detail under its finest
-void addShownMeshes(std::vector<MeshClass *> &meshes, RenderObjClass *model, Int coarser)
+/// the meshes a model shows in its finest level of detail.  A coarser one far off would be seen to change on the
+/// way: a power mast's has no lattice, a palm's half a trunk
+void addShownMeshes(std::vector<MeshClass *> &meshes, RenderObjClass *model)
 {
 	if (model->Class_ID() == RenderObjClass::CLASSID_MESH)
 	{
@@ -2242,12 +2240,11 @@ void addShownMeshes(std::vector<MeshClass *> &meshes, RenderObjClass *model, Int
 	else if (model->Class_ID() == RenderObjClass::CLASSID_HLOD)
 	{
 		HLodClass *whole = (HLodClass *)model;
-		const Int count = whole->Get_LOD_Count();
-		const Int level = WWMath::Max(count - 1 - coarser, wholeLODFloor(whole, count));
-		for (Int i = 0; i < whole->Get_Lod_Model_Count(level); ++i)
-			addShownMeshes(meshes, whole->Peek_Lod_Model(level, i), coarser);
+		const Int finest = whole->Get_LOD_Count() - 1;
+		for (Int i = 0; i < whole->Get_Lod_Model_Count(finest); ++i)
+			addShownMeshes(meshes, whole->Peek_Lod_Model(finest, i));
 		for (Int i = 0; i < whole->Get_Additional_Model_Count(); ++i)
-			addShownMeshes(meshes, whole->Peek_Additional_Model(i), coarser);
+			addShownMeshes(meshes, whole->Peek_Additional_Model(i));
 	}
 }
 
@@ -2322,43 +2319,31 @@ StageModel loadStageModel(const char *name, const AsciiString &states, Color hou
 	placeModel(made, Matrix3D(true));
 
 	StageModel model;
-	std::vector<MeshClass *> finer;
-	for (Int level = 0; level < STAGE_LEVELS; ++level)
+	std::vector<MeshClass *> meshes;
+	for (size_t p = 0; p < made.parts.size(); ++p)
 	{
-		std::vector<MeshClass *> meshes;
-		for (size_t p = 0; p < made.parts.size(); ++p)
-		{
-			made.parts[p]->Update_Sub_Object_Transforms();
-			addShownMeshes(meshes, made.parts[p], level);
-		}
-		for (size_t i = 0; i < meshes.size(); ++i)
-		{
-			MaterialInfoClass *drawnWith = meshes[i]->Get_Material_Info();
-			for (Int t = 0; t < drawnWith->Texture_Count(); ++t)
-				if (std::find(model.sheets.begin(), model.sheets.end(), drawnWith->Peek_Texture(t)) == model.sheets.end())
-					model.sheets.push_back(drawnWith->Peek_Texture(t));
-			REF_PTR_RELEASE(drawnWith);
-		}
-		if (level > 0 && meshes == finer)
-		{
-			model.levels[level] = model.levels[level - 1];
-			for (size_t i = 0; i < model.levels[level].size(); ++i)
-				model.levels[level][i]->Add_Ref();
-		}
-		else
-			model.levels[level] = joinMeshes(meshes);
-		finer = meshes;
+		made.parts[p]->Update_Sub_Object_Transforms();
+		addShownMeshes(meshes, made.parts[p]);
 	}
+	for (size_t i = 0; i < meshes.size(); ++i)
+	{
+		MaterialInfoClass *drawnWith = meshes[i]->Get_Material_Info();
+		for (Int t = 0; t < drawnWith->Texture_Count(); ++t)
+			if (std::find(model.sheets.begin(), model.sheets.end(), drawnWith->Peek_Texture(t)) == model.sheets.end())
+				model.sheets.push_back(drawnWith->Peek_Texture(t));
+		REF_PTR_RELEASE(drawnWith);
+	}
+	model.shapes = joinMeshes(meshes);
 
 	model.foot = 1e9f;
-	for (size_t i = 0; i < model.levels[0].size(); ++i)
+	for (size_t i = 0; i < model.shapes.size(); ++i)
 	{
 		AABoxClass box;
-		model.levels[0][i]->Get_Bounding_Box(&box);
+		model.shapes[i]->Get_Bounding_Box(&box);
 		model.reach = WWMath::Max(model.reach, WWMath::Max(fabsf(box.Center.X) + box.Extent.X, fabsf(box.Center.Y) + box.Extent.Y));
 		model.foot = WWMath::Min(model.foot, box.Center.Z - box.Extent.Z);
 	}
-	model.foot = model.levels[0].empty() ? 0.0f : WWMath::Max(model.foot, 0.0f);
+	model.foot = model.shapes.empty() ? 0.0f : WWMath::Max(model.foot, 0.0f);
 	releaseModel(made);
 	std::vector<StringClass> loaded = prototypeNames(prototypesBefore);
 	letPrototypesGo(loaded);
@@ -2507,25 +2492,24 @@ void StageGround::cover(const StageLand &land, const StageLie &lie, const StageL
 	Invalidate_Cached_Bounding_Volumes();
 }
 
-/// a thing by the way in that level of detail, or in none
-void dressStanding(UnitStage &s, StageStanding &standing, Int level)
+void undressStanding(UnitStage &s, StageStanding &standing)
 {
-	if (level == standing.level)
-		return;
 	for (size_t i = 0; i < standing.meshes.size(); ++i)
 	{
 		s.set.scene->Remove_Render_Object(standing.meshes[i]);
 		REF_PTR_RELEASE(standing.meshes[i]);
 	}
 	standing.meshes.clear();
-	standing.level = level;
-	if (level < 0)
-		return;
-	const std::vector<MeshModelClass *> &models = s.road->stock[standing.thing.stock].by[standing.lit].levels[level];
-	for (size_t i = 0; i < models.size(); ++i)
+}
+
+/// a thing by the way as its kind looks in the light it stands in
+void dressStanding(UnitStage &s, StageStanding &standing)
+{
+	const std::vector<MeshModelClass *> &shapes = s.road->stock[standing.thing.stock].by[standing.lit].shapes;
+	for (size_t i = 0; i < shapes.size(); ++i)
 	{
 		MeshClass *mesh = NEW_REF(MeshClass, ());
-		mesh->Set_Model(models[i]);
+		mesh->Set_Model(shapes[i]);
 		s.set.scene->Add_Render_Object(mesh);
 		standing.meshes.push_back(mesh);
 	}
@@ -2541,25 +2525,22 @@ Bool lightOf(const StageRoad &road, size_t kind, Bool night)
 void holdLeaves(StageModel &model)
 {
 	const Vector3 LEAVES(0.70f, 0.67f, 0.68f);
-	for (Int level = 0; level < STAGE_LEVELS; ++level)
+	for (size_t m = 0; m < model.shapes.size(); ++m)
 	{
-		for (size_t m = 0; m < model.levels[level].size(); ++m)
+		MeshModelClass *mesh = model.shapes[m];
+		const Int count = mesh->Has_Material_Array(0) ? mesh->Get_Vertex_Count() : 1;
+		for (Int v = 0; v < count; ++v)
 		{
-			MeshModelClass *mesh = model.levels[level][m];
-			const Int count = mesh->Has_Material_Array(0) ? mesh->Get_Vertex_Count() : 1;
-			for (Int v = 0; v < count; ++v)
-			{
-				VertexMaterialClass *painted = mesh->Peek_Material(v);
-				Vector3 colour;
-				painted->Get_Diffuse(&colour);
-				if (colour == LEAVES)
-					continue;
-				VertexMaterialClass *held = NEW_REF(VertexMaterialClass, (*painted));
-				held->Set_Ambient(LEAVES);
-				held->Set_Diffuse(LEAVES);
-				mesh->Replace_VertexMaterial(painted, held);
-				REF_PTR_RELEASE(held);
-			}
+			VertexMaterialClass *painted = mesh->Peek_Material(v);
+			Vector3 colour;
+			painted->Get_Diffuse(&colour);
+			if (colour == LEAVES)
+				continue;
+			VertexMaterialClass *held = NEW_REF(VertexMaterialClass, (*painted));
+			held->Set_Ambient(LEAVES);
+			held->Set_Diffuse(LEAVES);
+			mesh->Replace_VertexMaterial(painted, held);
+			REF_PTR_RELEASE(held);
 		}
 	}
 }
@@ -2626,9 +2607,8 @@ void bringNextKind(StageRoad &road, double step, Bool night)
 
 void releaseStageModel(StageModel &model)
 {
-	for (Int level = 0; level < STAGE_LEVELS; ++level)
-		for (size_t m = 0; m < model.levels[level].size(); ++m)
-			REF_PTR_RELEASE(model.levels[level][m]);
+	for (size_t m = 0; m < model.shapes.size(); ++m)
+		REF_PTR_RELEASE(model.shapes[m]);
 }
 
 StageMoment stageMoment(const StageRoad &road)
@@ -2703,7 +2683,7 @@ void leaveLand(UnitStage &s)
 {
 	StageRoad &road = *s.road;
 	for (size_t i = 0; i < road.standing.size(); ++i)
-		dressStanding(s, road.standing[i], -1);
+		undressStanding(s, road.standing[i]);
 	road.standing.clear();
 	road.way.leave();
 	s.set.scene->lamps.clear();
@@ -2956,7 +2936,6 @@ void rollRoad(UnitStage &s, const StageLie &lie, const StageLook &look)
 		standing.lies.Rotate_X(laid[i].side);
 		standing.height = road.land.height(laid[i].along, laid[i].across);
 		standing.lit = FALSE;
-		standing.level = -1;
 		road.standing.push_back(standing);
 	}
 
@@ -2976,7 +2955,7 @@ void rollRoad(UnitStage &s, const StageLie &lie, const StageLook &look)
 		const float depth = at.Y - lie.eye.Y;
 		if (depth > STAGE_GONE || lie.sight.isPastRight(x, y, thing.reach))
 		{
-			dressStanding(s, standing, -1);
+			undressStanding(s, standing);
 			continue;
 		}
 		if (thing.foreground)
@@ -2992,13 +2971,11 @@ void rollRoad(UnitStage &s, const StageLie &lie, const StageLook &look)
 		const Bool night = NightLights::propLit(look.night, (float)thing.along, thing.across);
 		const Bool lit = stocked.has[night] ? night : !night;
 		if (lit != standing.lit)
-			dressStanding(s, standing, -1);
+			undressStanding(s, standing);
 		standing.lit = lit;
 		at.Z = lie.onStage(standing.height, depth) - stocked.by[lit].foot * scale;
-		Int level = STAGE_LEVELS - 1;
-		while (depth < STAGE_LEVEL_FROM[level])
-			--level;
-		dressStanding(s, standing, WWMath::Max(level, 0));
+		if (standing.meshes.empty())
+			dressStanding(s, standing);
 		Matrix3D placed = standing.lies;
 		placed.Scale(scale);
 		placed.Set_Translation(at);

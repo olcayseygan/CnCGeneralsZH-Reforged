@@ -37,6 +37,7 @@
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/BodyModule.h"
 #include "GameLogic/Object.h"
+#include "GameLogic/PartitionManager.h"
 #include "GameLogic/TerrainLogic.h"
 #include "GameLogic/Weapon.h"
 #include "GameNetwork/GameInfo.h"
@@ -179,6 +180,8 @@ void KothDirector::newMap( Bool loadingSaveGame )
 	hill->setStatus( MAKE_OBJECT_STATUS_MASK2( OBJECT_STATUS_NO_ATTACK, OBJECT_STATUS_UNATTACKABLE ) );
 	if( hill->getBodyModule() != NULL )
 		hill->getBodyModule()->setIndestructible( TRUE );
+	// lookers on the hilltop's cells for good; the cells are in the save, so a load keeps them without this
+	ThePartitionManager->doShroudReveal( hill->getPosition()->x, hill->getPosition()->y, KOTH_OPEN_RADIUS, PLAYERMASK_ALL );
 	// the room's rules, from the options every machine agreed on (a replay's from its header)
 	m_target = Koth_targetOfGame( TheGameInfo );
 	m_minutes = Koth_minutesOfGame( TheGameInfo );
@@ -199,6 +202,25 @@ Object *KothDirector::getHill( void ) const
 		return NULL;
 	Object *hill = TheGameLogic->findObjectByID( m_hillID );
 	return hill != NULL && !hill->isEffectivelyDead() ? hill : NULL;
+}
+
+//-------------------------------------------------------------------------------------------------
+/// The flags at the ways up in the holder's colour; NULL gives them back their own, the neutral player's.
+void KothDirector::paintFlags( const Player *holder ) const
+{
+	Int flags = 0;
+	for( Object *obj = TheGameLogic->getFirstObject(); obj != NULL; obj = obj->getNextObject() )
+	{
+		if( obj->getTemplate()->getName() != "KothFlag" )
+			continue;
+		++flags;
+		if( holder != NULL )
+			obj->setCustomIndicatorColor( holder->getPlayerColor() );
+		else
+			obj->removeCustomIndicatorColor();
+	}
+	DEBUG_LOG(( "HEADLESS KOTH FLAGS: frame %u %d flags in player %d's colour\n", TheGameLogic->getFrame(), flags,
+							holder != NULL ? holder->getPlayerIndex() : -1 ));
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -333,6 +355,7 @@ void KothDirector::update( void )
 	{
 		const Int was = m_holder;
 		m_holder = holder;
+		paintFlags( holder >= 0 ? owner : NULL );
 		if( holder >= 0 )
 		{
 			++m_captures;

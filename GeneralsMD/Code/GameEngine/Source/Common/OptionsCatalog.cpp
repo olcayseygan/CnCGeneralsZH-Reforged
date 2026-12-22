@@ -184,6 +184,7 @@ OPTION_INT_ACCESSORS( m_textLanguage )
 OPTION_BOOL_ACCESSORS( m_showOrderLines )
 OPTION_BOOL_ACCESSORS( m_aircraftAltitudeLine )
 OPTION_BOOL_ACCESSORS( m_selectionOutlines )
+OPTION_BOOL_ACCESSORS( m_unitContrast )
 OPTION_BOOL_ACCESSORS( m_showNetBox )
 OPTION_INT_ACCESSORS( m_incomeReadout )
 OPTION_INT_ACCESSORS( m_minimapSize )
@@ -980,6 +981,13 @@ const OptionDef TheOptionCatalog[] =
 	{ "SelectionOutlines",				OPT_WND( "CheckSelectionOutlines" ), "GUI:SelectionOutlines",
 		OPTION_BOOL, APPLY_LIVE, 0, 1,
 		get_m_selectionOutlines, set_m_selectionOutlines },
+
+	// Units' paint with more colour and contrast than the ground under them.  The scene reads it for
+	// every unit it draws, so the box shows at once.  Off under Classic graphics and -d3d9.  No quality
+	// row: like the behind-buildings marker it is there to read the battlefield.
+	{ "UnitContrast",							OPT_WND( "CheckUnitContrast" ), "GUI:UnitContrast",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_m_unitContrast, set_m_unitContrast },
 
 	// The box in the top right corner: the match clock, the frame rates and, in a network game, the
 	// connection.  Off, the superweapon timers move up into the corner it leaves.  A key of its own

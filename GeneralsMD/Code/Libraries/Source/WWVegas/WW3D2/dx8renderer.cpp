@@ -1833,6 +1833,7 @@ struct InstanceCandidate
 	unsigned long long LightHash;
 	int BaseVertexOffset;
 	int Scaled;
+	unsigned DrawEffect;	///< none, or a unit's contrast, which one draw of a group shares
 	unsigned TaskIndex;
 	const LightEnvironmentClass * Light;
 	const float * World;
@@ -1844,6 +1845,7 @@ bool instance_candidate_less(const InstanceCandidate & left, const InstanceCandi
 	if (left.LightHash != right.LightHash) return left.LightHash < right.LightHash;
 	if (left.BaseVertexOffset != right.BaseVertexOffset) return left.BaseVertexOffset < right.BaseVertexOffset;
 	if (left.Scaled != right.Scaled) return left.Scaled < right.Scaled;
+	if (left.DrawEffect != right.DrawEffect) return left.DrawEffect < right.DrawEffect;
 	return left.TaskIndex < right.TaskIndex;
 }
 
@@ -1880,17 +1882,20 @@ bool same_group(const InstanceCandidate & left, const InstanceCandidate & right)
 {
 	return left.Renderer == right.Renderer && left.LightHash == right.LightHash
 		&& left.BaseVertexOffset == right.BaseVertexOffset && left.Scaled == right.Scaled
+		&& left.DrawEffect == right.DrawEffect
 		&& same_light(*left.Light, *right.Light);
 }
 
 // A mesh this pass draws as nothing but its world and its light: no camera facing, no skin, no sorting,
-// no look, no alpha or material override.
+// no look but a unit's contrast, which carries no number of its own, no alpha or material override.
 bool fill_instance_candidate(MeshClass * mesh, DX8PolygonRendererClass * renderer, InstanceCandidate & candidate)
 {
 	MeshModelClass * model = mesh->Peek_Model();
+	const unsigned draw_effect = mesh->Get_Draw_Effect();
 	if (model->Get_Flag(MeshModelClass::ALIGNED) || model->Get_Flag(MeshModelClass::ORIENTED)
 		|| model->Get_Flag(MeshModelClass::SKIN) || model->Get_Flag(MeshGeometryClass::SORT)
-		|| mesh->Get_Draw_Effect() != 0 || mesh->Get_Alpha_Override() != 1.0f
+		|| (draw_effect != DRAW_EFFECT_NONE && draw_effect != DRAW_EFFECT_UNIT)
+		|| mesh->Get_Alpha_Override() != 1.0f
 		|| (mesh->Get_User_Data() != NULL && *(int *)mesh->Get_User_Data() == RenderObjClass::USER_DATA_MATERIAL_OVERRIDE)
 		|| mesh->Get_Base_Vertex_Offset() == VERTEX_BUFFER_OVERFLOW) {
 		return false;
@@ -1912,6 +1917,7 @@ bool fill_instance_candidate(MeshClass * mesh, DX8PolygonRendererClass * rendere
 	candidate.LightHash = hash;
 	candidate.BaseVertexOffset = mesh->Get_Base_Vertex_Offset();
 	candidate.Scaled = mesh->Get_ObjectScale() != 1.0f;
+	candidate.DrawEffect = draw_effect;
 	candidate.Light = light;
 	candidate.World = mesh->Is_Transform_Identity() ? NULL : reinterpret_cast<const float *>(&mesh->Get_Transform());
 	return true;
@@ -1995,6 +2001,7 @@ void DX8TextureCategoryClass::Render_Instanced(void)
 			if (team_glow) {
 				RenderTeamGlow::SetDraw(true);
 			}
+			RenderEffects::SetDrawEffect(key.DrawEffect, mesh->Get_Draw_Effect_Parameters());
 			DX8Wrapper::Apply_Render_State_Changes();
 			bool drawn = false;
 			if (Direct3D11_Set_Instances(&_InstanceWorlds[0], (unsigned)_InstanceWorlds.size())) {
@@ -2002,6 +2009,7 @@ void DX8TextureCategoryClass::Render_Instanced(void)
 				drawn = Direct3D11_Instanced_Draw_Made();
 				Direct3D11_Set_Instances(NULL, 0);
 			}
+			RenderEffects::SetDrawEffect(DRAW_EFFECT_NONE, mesh->Get_Draw_Effect_Parameters());
 			if (team_glow) {
 				RenderTeamGlow::SetDraw(false);
 			}

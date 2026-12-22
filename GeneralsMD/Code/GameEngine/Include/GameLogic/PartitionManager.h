@@ -385,14 +385,21 @@ public:
 
 	void addLooker( Int playerIndex );
 	void removeLooker( Int playerIndex );
+	// the counting half of the two above: TRUE when the cell came into the player's sight or went out of
+	// it, which the caller owes an onShroudEdge. They write this cell's counts alone, so jobs may call them.
+	Bool countLooker( Int playerIndex );
+	Bool uncountLooker( Int playerIndex );
+	void onShroudEdge( Int playerIndex, Bool wentOutOfSight );
 	void addShrouder( Int playerIndex );
 	void removeShrouder( Int playerIndex );
 	CellShroudStatus getShroudStatusForPlayer( Int playerIndex ) const;
 	const ShroudLevel &getShroudLevel( Int playerIndex ) const { return m_shroudLevel[playerIndex]; }	///< as crc() folds it in
 	Bool isAlwaysShrouded() const { return m_alwaysShrouded; }
 	void setAlwaysShrouded( Bool on ) { m_alwaysShrouded = on; }
-	void addAirLooker( Int playerIndex );
-	void removeAirLooker( Int playerIndex );
+	/* Only an aircraft reads the air count, and only where the ground is not in sight; TRUE when the air over
+		 the cell came into sight or went out of it, and the objects here have to think again. */
+	Bool countAirLooker( Int playerIndex );
+	Bool uncountAirLooker( Int playerIndex );
 	Bool isAirSeenByPlayer( Int playerIndex ) const { return m_airLookers[playerIndex] > 0; }
 
 	// @todo: All of these are inline candidates
@@ -405,7 +412,7 @@ public:
 	void removeCashValue( Int playerIndex, UnsignedInt cashValue );
 
 	void invalidateShroudedStatusForAllCois(Int playerIndex);
-	void updateSeenStructures(Int playerIndex, CellShroudStatus oldShroud, CellShroudStatus newShroud);	///< this cell just changed for that player: who kept or lost sight of which structure
+	void updateSeenStructures(Int playerIndex, Bool wentOutOfSight);	///< this cell just changed for that player: who kept or lost sight of which structure
 
 #ifdef PM_CACHE_TERRAIN_HEIGHT
 	inline Real getLoTerrain() const { return m_loTerrainZ; }
@@ -1452,6 +1459,17 @@ private:
 
 	std::deque<SightingInfo *> m_pendingUndoShroudReveals;	///< Undos waiting for their frame, sorted by it: an unlook waits a constant and goes on the back, a timed reveal is inserted in order
 
+	/** A blocked reveal asked for. While update puts the moved objects back in their cells the looks they
+		take gather here, and all of them are worked out together once every object stands where it is now. */
+	struct QueuedLook
+	{
+		SightingInfo *m_sighting;
+		const Object *m_looker;
+		Real m_flatRange;
+	};
+	std::vector<QueuedLook>	m_queuedLooks;
+	Bool										m_queueingLooks;
+
 #ifdef FASTER_GCO
 	Int							m_maxGcoRadius;
 	RadiusVec				m_radiusVec;
@@ -1535,8 +1553,12 @@ protected:
 	friend void hLineAddValue(Int x1, Int x2, Int y, void *threatValueParms);
 	friend void hLineRemoveValue(Int x1, Int x2, Int y, void *threatValueParms);
 
-	/// add or take away a looker on every cell a sighting recorded as revealed
-	void applyRecordedReveal( const SightingInfo *sighting, Bool reveal );
+	/// add or take away a looker on every cell each sighting recorded as revealed
+	void applyRecordedReveals( const SightingInfo *const *sightings, Int count, Bool reveal );
+
+	void findRevealedCells( SightingInfo *sighting, const Object *looker, Real flatRange );
+	static void findRevealedCellsJob( Int index, void *managerVoid );
+	void runQueuedLooks();
 
 	void processPendingUndoShroudRevealQueue(Bool considerTimestamp = TRUE);				///< keep popping and processing untill you get to one that is in the future
 	void resetPendingUndoShroudRevealQueue();					///< Just delete everything in the queue without doing anything with them

@@ -104,7 +104,12 @@ const Int CROSS_STEP = 8;				// cells between the places tried for a crossing al
 const Real CALM_EASE = 20.0f;			// cells over which a river's wander comes back past a crossing
 const Real BRIDGE_DECK = 4.0f;			// cells a bridge's deck takes along its river
 const Real BRIDGE_END = 4.0f;			// cells round a river bridge's end raised to its bank
-const Real CROSS_GUARD = 0.3f;			// how far into a pad's fade a crossing may reach
+const Int BRIDGE_DRY = 2;					// cells of dry ground before and beside an end
+const Int BRIDGE_STRETCH = 16;		// cells an end standing in water is drawn out looking for them
+const Int BRIDGE_SEAT = 12;				// cells round an end its ground is brought within a road's climb of the deck
+const Real BRIDGE_CLIMB = 3.0f;		// bytes a cell of that climb
+const Real NO_ROAD_ROOM = 0.95f;	// a bridge no road can come to, against how far a pad's fade reaches under its deck: the last choice but one over a pad
+const Real CROSS_GUARD = 0.3f;		// how far into a pad's fade a crossing may reach
 const Int CROSS_LEAST = 20;				// cells a side, the least of a crossing cut down to fit: a bridge and its banks
 const Int CROSS_CROPS = 6;				// the cuts of a crossing tried, the whole of it first
 const Real CROSS_CROP[CROSS_CROPS] = { 1.0f, 0.75f, 0.55f, 0.4f, 0.3f, 0.2f };
@@ -113,7 +118,6 @@ const Real SLOPE_REACH = 100.0f;
 const Int PILE_FLAT = 4;
 const Int FINISH_BASE = 16;				// cells round a start the ground's finish leaves alone (RandomMapGenerator.cpp RMG_SETTLE_BASE)
 const Int FINISH_OBJECT = 5;			// cells round a building a copy carries that the finish leaves alone: the footprint and RMG_SETTLE_OBJECT
-const Int FINISH_ROUNDS = 3;			// times the roads are laid again over repairReach's ramps and what that cuts off is ramped to
 const Int TECH_FLAT = 8;
 const Real MIN_RELIEF = 60.0f;
 
@@ -124,7 +128,10 @@ const Real FORD_AT = 0.6f;
 const Real FORD_CELLS = 8.0f;
 const Real SHORE_CELLS = 6.0f;
 const Real VALLEY_CELLS = 20.0f;
+const Real POND_WIDER = 2.2f;			// a pond at a river's end on the map, its radius over half the river's bed
+const Real POND_WOBBLE = 0.25f;		// share of that radius its bank wanders
 const Int RIVER_TRIES = 6;
+const Int RIVER_DRY_STEP = 40;
 const Real RIVER_MIN = 0.3f;
 const Real JUNCTION_CLEAR = 40.0f;
 const Real BRANCH_TURN = 0.6f;
@@ -135,31 +142,13 @@ const Int LAKE_POINTS = 24;
 const Real SEA_FLOOR = 8.0f;
 const Real COAST_WOBBLE = 8.0f;
 const Real CAUSEWAY_CELLS = 12.0f;
-const Real ROAD_CLIMB = 0.5f;
-// RandomMapGenerator.cpp's RMG_ROAD_GENTLE, _STEEP over its step price of 10, _CREST_REACH, _CREST_FREE, _CREST over 10
-const Real ROAD_GENTLE = 2.0f;
-const Real ROAD_STEEP = 0.6f;
-const Int ROAD_CREST_REACH = 6;
-const Real ROAD_CREST_FREE = 2.0f;
-const Real ROAD_CREST = 2.4f;
-const Real ROAD_COST_MOST = 1000.0f;		// units a cell's price is held under
-const Real ROAD_STEEPEST = 9.0f;		// bytes of corner span a road's cells may have: under the 10 that read as a wall
-const Int ROAD_LEAST = 6;
-const Int ROAD_SPACING = 2;
-const Real ROAD_TOLERANCE = 1.5f;
-const Int ROAD_CLEAR = 3;
-const Real ROAD_MIN = 60.0f;
-// a road is pulled straight up to this many cells ahead, where the straight line costs no more than
-// this many thousandths of the path it replaces (so a pull never climbs what the path went round)
-const Int ROAD_PULL_REACH = 64;
-const Int ROAD_PULL_SLACK = 1100;
-// a bend kept closer than this to where two roads meet folds into the meeting point: a sliver shorter
-// than half a road's width turns the renderer's tee inside out
-const Real ROAD_JOIN_SNAP = 3.0f;
-// how far from where it was cut a road looks for the road it ran into, in cells
-const Int ROAD_JOIN_REACH = 6;
-// a copied road end flagged to join another road, with none this near, is a stub left in the open
-const Real ROAD_STUB_REACH = 3.0f;
+const Int ROAD_CLEAR = 4;							// cells from a road's middle line no tree, rock or fence stands (RMG_ROAD_SCENERY_CLEAR)
+const Real ROAD_WORN = 3.0f;					// cells from it its worn ground reaches, half of that wandering in and out
+const Real ROAD_WORN_CELLS = 9.0f;		// over which that edge wanders
+const Real ROAD_LEAST = 60.0f;				// cells of road outside its towns an exemplar has at the least for its map to get a network
+// of a road kind's length outside the towns, over which it is one and not a pavement or a painted line round the houses
+const Real ROAD_OPEN_SHARE = 0.1f;
+const Real STREET_LEAST = 3.0f;				// cells of a street cut at its town's edge kept past the last whole piece
 const Real COAST_EDGE = 0.4f;
 const Real FULL_EDGE = 0.9f;
 const Real RIVER_SLOPE = 3.0f;
@@ -168,11 +157,11 @@ const Int TOWN_STEP = 8;
 const Int TOWN_RELIEF = 50;
 const Int TOWN_LEAST = 30;				// cells a side, the least of a town cut down to fit
 const Int PATH_CELLS = 4;
-// what the quilt matches a cell on beside its height, a bit each (Exemplar::ground): the target's
-// GROUND_STRIP is a planned road's clearance, the exemplar's a road strip's texture class
+// what the quilt matches a cell on beside its height, a bit each (Exemplar::ground): GROUND_STRIP is a road
+// strip's texture class, which the target never asks for
 const UnsignedByte GROUND_CLIFF = 1, GROUND_WET = 2, GROUND_SHORE = 4, GROUND_STRIP = 8;
 // a mismatch's price in quarters of a cliff's: a sea laid on land's ground, bank sand off the shore,
-// and a road strip where no road runs (one way: plain ground under a new road costs nothing)
+// and a road strip, which only the new roads wear (wearRoadGround)
 const Int PRICE_CLIFF = 4, PRICE_WET = 4, PRICE_SHORE = 2, PRICE_STRIP = 4;
 const Int SHORE_GROUND = 4;				// cells off its water a bank's ground lies: Heartland Shield's bank sand in 2849 of 2855 cells
 const Int STRIP_LIFT = 4;				// a class this many times as common along the roads as over the map is a road's strip
@@ -1186,7 +1175,7 @@ struct InvWater
 struct InvCanyon { Real floorDz, width, length, winding, centreShare; Bool reachesEdge; Int arms; };
 struct InvMesa { Int area; Real radius, topDz, centreShare; Int exits; Mask near; };
 struct InvBridge { AsciiString name; Real length; Int over; Real endsDz[2]; Real centreShare; Int onMesa; Int water; };
-struct InvRoad { AsciiString name; Int segments; Real length, outsideLength, segmentLength; Int flags[2]; };
+struct InvRoad { AsciiString name; Real length, outsideLength; };
 struct InvTown { Int buildings; Real box[4]; Real centreShare; std::vector<YX> houses; };	///< houses: grid cells, border in
 struct InvTech { AsciiString name; Real centreShare; Int onMesa; };
 
@@ -1511,7 +1500,7 @@ void takeInventory( const SynthMap& m, const Levels& lv, CivilianTest civilian, 
 	}
 
 	// bridges and roads, as the engine pairs them: a POINT1 object and the POINT2 one after it
-	struct Segment { AsciiString name; Real x1, y1, x2, y2; Int f1, f2; };
+	struct Segment { AsciiString name; Real x1, y1, x2, y2; };
 	std::vector<Segment> segments;
 	inv.roadLines.assign( W * H, 0 );
 	for( size_t k = 0; k + 1 < m.things.size(); k++ )
@@ -1563,7 +1552,6 @@ void takeInventory( const SynthMap& m, const Levels& lv, CivilianTest civilian, 
 			Segment s;
 			s.name = p.name;
 			s.x1 = p.x + b; s.y1 = p.y + b; s.x2 = q.x + b; s.y2 = q.y + b;
-			s.f1 = p.flags; s.f2 = q.flags;
 			segments.push_back( s );
 			lineCells( yx( s.y1, s.x1 ), yx( s.y2, s.x2 ), W, H, inv.roadLines );
 		}
@@ -1646,36 +1634,14 @@ void takeInventory( const SynthMap& m, const Levels& lv, CivilianTest civilian, 
 		{
 			InvRoad road;
 			road.name = segments[k].name;
-			road.segments = 0;
 			road.length = road.outsideLength = 0.0f;
 			inv.roads.push_back( road );
 		}
 		InvRoad& road = inv.roads[r];
 		Real length = hypotr( segments[k].x2 - segments[k].x1, segments[k].y2 - segments[k].y1 );
-		road.segments++;
 		road.length += length;
 		if( !inTown( 0.5f * ( segments[k].x1 + segments[k].x2 ), 0.5f * ( segments[k].y1 + segments[k].y2 ) ) )
 			road.outsideLength += length;
-	}
-	for( size_t r = 0; r < inv.roads.size(); r++ )
-	{
-		InvRoad& road = inv.roads[r];
-		road.segmentLength = road.length / road.segments;
-		// the end flags most of its pairs carry, the first seen of equal counts
-		std::vector< std::pair<Int, Int> > pairs;
-		std::vector<Int> counts;
-		for( size_t k = 0; k < segments.size(); k++ )
-		{
-			if( !( segments[k].name == road.name ) ) continue;
-			std::pair<Int, Int> p( segments[k].f1, segments[k].f2 );
-			size_t j = std::find( pairs.begin(), pairs.end(), p ) - pairs.begin();
-			if( j == pairs.size() ) { pairs.push_back( p ); counts.push_back( 0 ); }
-			counts[j]++;
-		}
-		size_t most = 0;
-		for( size_t j = 1; j < counts.size(); j++ ) if( counts[j] > counts[most] ) most = j;
-		road.flags[0] = pairs[most].first;
-		road.flags[1] = pairs[most].second;
 	}
 
 	// tech buildings but the derricks, which are money
@@ -2039,8 +2005,7 @@ struct RiverLine
 	std::vector<YX> points, sites;
 };
 
-struct PlannedBridge { AsciiString name; YX a, z; };
-struct PlannedRoad { AsciiString name; std::vector<YX> points; };
+struct PlannedBridge { AsciiString name; YX a, z; Bool overWater; };	// overWater: a river's, not one between two mesas
 struct Stamp { Int ty, tx, sy, sx, rows, cols; };
 struct PlannedTech { AsciiString name; Int y, x; };
 
@@ -2160,7 +2125,6 @@ struct Plan
 	Field level;				///< that polygon's surface, bytes: under it is water; -1 elsewhere
 	std::vector<WaterPoly> water;
 	std::vector<RiverLine> lines;
-	std::vector<PlannedRoad> roads;
 	std::vector<PlannedBridge> bridges;
 	std::vector<Stamp> stamps;
 	std::vector<Copy> copies;
@@ -2819,6 +2783,7 @@ struct Composer
 				bridge.name = ours[i]->name;
 				bridge.a = a;
 				bridge.z = z;
+				bridge.overWater = FALSE;
 				plan.bridges.push_back( bridge );
 			}
 		}
@@ -3311,6 +3276,7 @@ struct Composer
 	{
 		Real angle, my, mx, sLo, sHi;
 		Bool anchored;
+		Bool pondLo, pondHi;		///< that end lies on the map, where the river widens into a pond
 		Int salt;
 		Real calmAt, calmReach;		///< no wander within calmReach of calmAt, where the crossing lies; 0 for none
 		Real calmWidth;				///< the crossing's reach across the river
@@ -3427,6 +3393,7 @@ struct Composer
 				discAtLeast( h, bridge.a, BRIDGE_END, bank );
 				discAtLeast( h, bridge.z, BRIDGE_END, bank );
 			}
+			bridge.overWater = TRUE;
 			plan.bridges.push_back( bridge );
 		}
 		// a river town is done whatever the cut carried: stamped again it would stand twice where the cut
@@ -3450,17 +3417,20 @@ struct Composer
 				out.push_back( &src.inv.bridges[k] );
 	}
 
-	/// A river's line; one that carries the crossing calms where the crossing finds room.
-	LineSpec riverLine( const InvWater& river, Int salt, Real side, Bool edge, Bool crossing ) const
+	/// A river's line, either end off the map or on it; one that carries the crossing calms where the crossing
+	/// finds room.
+	LineSpec riverLine( const InvWater& river, Int salt, Real side, Bool lowOut, Bool highOut, Bool crossing ) const
 	{
 		LineSpec line;
 		line.angle = f.axis( seed, salt, side );
 		YX m = Frame::point( line.angle, f.cy, f.cx, 0.0f, side );
 		line.my = m.y;
 		line.mx = m.x;
-		Real length = edge ? 0.5f * hypotr( (Real)H, (Real)W ) + 20.0f : 0.5f * river.length * f.k;
-		line.sLo = -length;
-		line.sHi = length;
+		const Real outside = 0.5f * hypotr( (Real)H, (Real)W ) + 20.0f, onMap = 0.5f * river.length * f.k;
+		line.sLo = lowOut ? -outside : -onMap;
+		line.sHi = highOut ? outside : onMap;
+		line.pondLo = !lowOut;
+		line.pondHi = !highOut;
 		line.anchored = FALSE;
 		line.salt = salt;
 		line.calmAt = line.calmReach = line.calmWidth = 0.0f;
@@ -3512,6 +3482,21 @@ struct Composer
 			*z = Frame::point( line.angle, line.my, line.mx, at + reach * Sin( turn ), centre - reach * Cos( turn ) );
 		};
 
+		// a road's turn of playable ground past both ends of a deck: one beside the map's edge no road came to
+		auto roadRoom = [&]( const YX& a, const YX& z ) -> Bool
+		{
+			const Real span = hypotr( z.y - a.y, z.x - a.x );
+			const Real pastY = ( z.y - a.y ) * BRIDGE_SEAT / span, pastX = ( z.x - a.x ) * BRIDGE_SEAT / span;
+			const YX past[2] = { yx( a.y - pastY, a.x - pastX ), yx( z.y + pastY, z.x + pastX ) };
+			Bool room = TRUE;
+			for( Int e = 0; e < 2; e++ )
+			{
+				const Int y = roundi( past[e].y ), x = roundi( past[e].x );
+				room = room && y >= 0 && x >= 0 && y < H && x < W && f.play[y * W + x];
+			}
+			return room;
+		};
+
 		Real s0 = line.sLo, s1 = line.sHi;
 		Bool anyInside = FALSE;
 		for( Real v = line.sLo; v < line.sHi; v += 2.0f )
@@ -3521,6 +3506,19 @@ struct Composer
 			s1 = v;
 		}
 		if( anchored ) s0 = std::max( s0, JUNCTION_CLEAR );
+
+		// a river through a crossing keeps the exemplar's width, or it would not meet the town's banks
+		const Real half = std::max( 0.5f * ( river.width * ( calm ? 1.0f : f.k ) - SHORE_CELLS ), 3.0f );
+		// an end on the map runs out of a pond, clear of the crossing: the bed only faded away there, a river cut off in a field
+		const Real pondRadius = POND_WIDER * half, pondIn = pondRadius + SHORE_CELLS + VALLEY_CELLS;
+		struct Pond { Bool there; Real at, across; } ponds[2] = {
+			{ line.pondLo, line.sLo + pondIn, wander( line.sLo + pondIn ) }, { line.pondHi, line.sHi - pondIn, wander( line.sHi - pondIn ) } };
+		for( Int e = 0; e < 2; e++ )
+			ponds[e].there = ponds[e].there && line.sHi - line.sLo > 3.0f * pondIn
+				&& !( calm && fabsf( ponds[e].at - line.calmAt ) < line.calmReach + pondRadius );
+		if( ponds[0].there ) s0 = std::max( s0, ponds[0].at + pondRadius + BRIDGE_DECK );
+		if( ponds[1].there ) s1 = std::min( s1, ponds[1].at - pondRadius - BRIDGE_DECK );
+		auto pastPond = [&]( Int e, Real at ) -> Bool { return e == 0 ? at < ponds[0].at : at > ponds[1].at; };
 
 		/* Evenly along it outside the crossing's calm stretch, which takes no bridge, each moved to the
 			nearest place clear of every site and of the water already there. Spread over the whole line, a
@@ -3557,6 +3555,7 @@ struct Composer
 						Int c = y * W + x;
 						ok = y >= 0 && y < H && x >= 0 && x < W && f.play[c] && f.guard[c] < CROSS_GUARD && !plan.wet[c];
 					}
+					ok = ok && roadRoom( a, z );
 					for( size_t s = 0; s < sites.size() && ok; s++ ) ok = fabsf( even + nudge - sites[s] ) > 30.0f;
 					// past the crossing's fade, where the river still runs straight out of it
 					ok = ok && ( !calm || fabsf( even + nudge - line.calmAt ) > line.calmReach - CALM_EASE + COPY_FADE + BRIDGE_DECK );
@@ -3582,7 +3581,7 @@ struct Composer
 			{
 				YX a, z;
 				bridgeEnds( v, 0.5f * bridges[0]->length + BRIDGE_DECK, &a, &z );
-				Real span = hypotr( z.y - a.y, z.x - a.x ), worst = 0.0f;
+				Real span = hypotr( z.y - a.y, z.x - a.x ), worst = roadRoom( a, z ) ? 0.0f : NO_ROAD_ROOM;
 				for( Real t = 0.0f; t <= span && worst <= best; t += 1.0f )
 				{
 					Int y = roundi( a.y + ( z.y - a.y ) * t / span ), x = roundi( a.x + ( z.x - a.x ) * t / span );
@@ -3604,9 +3603,9 @@ struct Composer
 			}
 		}
 
-		// a river through a crossing keeps the exemplar's width, or it would not meet the town's banks
-		Real half = std::max( 0.5f * ( river.width * ( calm ? 1.0f : f.k ) - SHORE_CELLS ), 3.0f );
 		Real reachC = half + SHORE_CELLS + VALLEY_CELLS + ( 255.0f - bank ) / RIVER_SLOPE + amp + 2.0f;
+		if( ponds[0].there || ponds[1].there )
+			reachC += pondRadius * ( 1.0f + POND_WOBBLE ) - half;
 		out = h;
 		Bool meets = FALSE;
 		Int dammed = 0;
@@ -3629,6 +3628,13 @@ struct Composer
 				Real inner = half * narrow;
 				Real edge = inner + 0.5f * SHORE_CELLS + 2.0f;		// the polygon's reach
 				Real d = fabsf( c - wander( s ) );
+				for( Int e = 0; e < 2; e++ )
+				{
+					if( !ponds[e].there ) continue;
+					const Real radius = pondRadius * ( 1.0f + POND_WOBBLE * valueNoise( seed, (Real)y, (Real)x, pondRadius ) );
+					const Real toPond = hypotr( s - ponds[e].at, c - ponds[e].across ) - ( radius - inner );
+					d = pastPond( e, s ) ? toPond : std::min( d, toPond );
+				}
 				Real outside = d - inner - SHORE_CELLS - VALLEY_CELLS;
 				Real target = d < inner ? bed :
 					d < inner + SHORE_CELLS ? bed + ( surface + 3.0f - bed ) * ( d - inner ) / SHORE_CELLS :
@@ -3674,16 +3680,34 @@ struct Composer
 		if( meetsOut ) *meetsOut = meets;
 		if( dammedOut ) *dammedOut = dammed;
 
-		// the water area: the waterline either side of the bed, every eight cells along
+		// the water area: the waterline either side of the bed, every eight cells along, closer round a pond
 		WaterPoly poly;
 		std::vector<YX> right;
 		Real width = half + 0.5f * SHORE_CELLS + 2.0f;
-		for( Real v = line.sLo; v < line.sHi + 8.0f; v += 8.0f )
+		const Real pondReach = pondRadius * ( 1.0f + POND_WOBBLE ) + 0.5f * SHORE_CELLS + 2.0f;
+		Real step = 8.0f;
+		for( Real v = line.sLo; v < line.sHi + 8.0f; v += step )
 		{
 			// over the crossing as wide as its box: the town's ground stands over the plane, its river under it
 			Real reachW = calm && fabsf( v - line.calmAt ) < line.calmReach ? std::max( width, line.calmWidth ) : width;
-			YX l = Frame::point( line.angle, line.my, line.mx, v, wander( v ) + reachW );
-			YX r = Frame::point( line.angle, line.my, line.mx, v, wander( v ) - reachW );
+			Real leftmost = wander( v ) + reachW, rightmost = wander( v ) - reachW;
+			step = 8.0f;
+			Bool dry = FALSE;
+			for( Int e = 0; e < 2; e++ )
+			{
+				if( !ponds[e].there ) continue;
+				const Real off = fabsf( v - ponds[e].at );
+				const Bool past = pastPond( e, v );
+				if( off < pondReach + 8.0f ) step = 2.0f;
+				dry = dry || ( past && off >= pondReach );
+				if( off >= pondReach ) continue;
+				const Real chord = sqrtf( pondReach * pondReach - off * off );
+				leftmost = past ? ponds[e].across + chord : std::max( leftmost, ponds[e].across + chord );
+				rightmost = past ? ponds[e].across - chord : std::min( rightmost, ponds[e].across - chord );
+			}
+			if( dry ) continue;
+			YX l = Frame::point( line.angle, line.my, line.mx, v, leftmost );
+			YX r = Frame::point( line.angle, line.my, line.mx, v, rightmost );
 			poly.points.push_back( yx( clampr( l.y, 0.0f, (Real)( H - 1 ) ), clampr( l.x, 0.0f, (Real)( W - 1 ) ) ) );
 			right.push_back( yx( clampr( r.y, 0.0f, (Real)( H - 1 ) ), clampr( r.x, 0.0f, (Real)( W - 1 ) ) ) );
 		}
@@ -3712,6 +3736,7 @@ struct Composer
 			bridge.name = ours[k]->name;
 			bridge.a = a;
 			bridge.z = z;
+			bridge.overWater = TRUE;
 			plan.bridges.push_back( bridge );
 		}
 	}
@@ -3720,7 +3745,8 @@ struct Composer
 	{
 		Bool meets, splits;
 		Int blocked;		///< 2 the line runs through a pad, 1 a dock, derrick or pad's edge holds part of its bed dry
-		Bool shape;			///< it reaches the edge where the exemplar's does not, or the other way
+		Int dry;			///< how much of the bed is held dry, a step every RIVER_DRY_STEP cells: the least broken river of those
+		Int shape;			///< how many of its ends reach the edge where the exemplar's do not, or the other way
 		Bool near;
 		Int cropAt;			///< the cut of the crossing that found room on it, CROSS_CROPS for none: the less cut, the more town
 		Real off, clear;
@@ -3730,7 +3756,8 @@ struct Composer
 			if( meets != o.meets ) return !meets;
 			if( splits != o.splits ) return !splits;
 			if( blocked != o.blocked ) return blocked < o.blocked;
-			if( shape != o.shape ) return !shape;
+			if( dry != o.dry ) return dry < o.dry;
+			if( shape != o.shape ) return shape < o.shape;
 			if( near != o.near ) return !near;
 			if( cropAt != o.cropAt ) return cropAt < o.cropAt;
 			if( off != o.off ) return off < o.off;
@@ -3738,7 +3765,7 @@ struct Composer
 		}
 		Bool sameHead( const RiverScore& o ) const
 		{
-			return meets == o.meets && splits == o.splits && blocked == o.blocked && shape == o.shape && near == o.near && cropAt == o.cropAt;
+			return meets == o.meets && splits == o.splits && blocked == o.blocked && dry == o.dry && shape == o.shape && near == o.near && cropAt == o.cropAt;
 		}
 	};
 
@@ -3765,11 +3792,14 @@ struct Composer
 			for( Int sg = 0; sg < 2; sg++ )
 			{
 				Real sign = sg == 0 ? first : -first;
-				for( Int e = 0; e < 2; e++ )
+				// the exemplar's own ends, then one of them the other way, then both
+				for( Int turned = 0; turned < 4; turned++ )
 				{
-					Bool edge = e == 0 ? river.reachesEdge : !river.reachesEdge;
+					const Bool lowTurned = turned == 1 || turned == 3, highTurned = turned >= 2;
+					const Int unlike = lowTurned + highTurned;
 					Plan trial = plan;
-					LineSpec line = riverLine( river, salt, sign * share * f.half, edge, crossing );
+					LineSpec line = riverLine( river, salt, sign * share * f.half, river.reachesEdge != lowTurned,
+						river.reachesEdge != highTurned, crossing );
 					Bool meets = FALSE;
 					Int dammed = 0;
 					bridgesOutside( line, allBridges, outside );
@@ -3789,12 +3819,13 @@ struct Composer
 					}
 					Ranked r;
 					r.score.blocked = throughPad ? 2 : dammed > 0 ? 1 : 0;
-					r.score.shape = edge != river.reachesEdge;
+					r.score.dry = dammed / RIVER_DRY_STEP;
+					r.score.shape = unlike;
 					r.score.cropAt = line.cropAt;
 					r.score.meets = meets;
 					r.score.splits = split && !maySplit;
 					r.score.near = clear < want;
-					r.score.off = fabsf( theSteps[st] ) + ( edge != river.reachesEdge ? 0.05f : 0.0f );
+					r.score.off = fabsf( theSteps[st] ) + 0.025f * unlike;
 					r.score.clear = clear;
 					r.line = line;
 					r.number = (Int)ranked.size();
@@ -3918,6 +3949,8 @@ struct Composer
 			line.sLo = -mainLine.half - SHORE_CELLS;
 			line.sHi = ranked[r].length + 20.0f;
 			line.anchored = TRUE;
+			line.pondLo = FALSE;
+			line.pondHi = ranked[r].length >= wantLength;
 			line.salt = 85;
 			line.calmAt = line.calmReach = line.calmWidth = 0.0f;
 			memset( line.crop, 0, sizeof(line.crop) );
@@ -4127,437 +4160,6 @@ struct Composer
 		}
 	}
 
-	// The exemplar's road network outside its towns, rebuilt between our places (synthmap.lay_roads). One
-	// Dijkstra from every place at once rather than one each: the joins are the places whose regions meet,
-	// which is all a minimum spanning tree of the places needs.
-	void layRoads( const Field& h, Plan& plan ) const
-	{
-		std::vector<const InvRoad *> roads;
-		Real total = 0.0f;
-		for( size_t r = 0; r < src.inv.roads.size(); r++ )
-			if( src.inv.roads[r].outsideLength > 0.0f )
-			{
-				roads.push_back( &src.inv.roads[r] );
-				total += src.inv.roads[r].outsideLength;
-			}
-		if( roads.empty() ) return;
-		Real scale = 2.0f * f.half / ( 0.5f * ( src.m.playX + src.m.playY ) );
-		Real wanted = scale * total;
-		if( wanted < ROAD_MIN )
-		{
-			plan.note( "roads outside the towns (the exemplar's are %d cells long)", (Int)wanted );
-			return;
-		}
-		Mask cliff, walk, wetNear, open( W * H );
-		Field rounded( h.size() );
-		// a road keeps off any slope that reads as a wall, not only off the cliffs: up a plateau's rim it
-		// stood across a step its grading could not cut
-		for( size_t i = 0; i < h.size(); i++ ) rounded[i] = (Real)roundi( h[i] ) * CLIFF_SPAN / ( ROAD_STEEPEST * MAP_Z );
-		spanCliff( rounded, W, H, cliff );
-		walkable( cliff, W, H, walk );
-		maskGrow( plan.wet, W, H, 2, wetNear );
-		for( Int i = 0; i < W * H; i++ ) open[i] = walk[i] && !wetNear[i] && f.play[i];
-
-		std::vector<YX> nodes;
-		for( size_t s = 0; s < f.starts.size(); s++ ) nodes.push_back( f.starts[s] );
-		for( size_t s = 0; s < plan.stamps.size(); s++ )
-			nodes.push_back( yx( (Real)( plan.stamps[s].ty + plan.stamps[s].rows / 2 ), (Real)( plan.stamps[s].tx + plan.stamps[s].cols / 2 ) ) );
-		for( size_t s = 0; s < plan.tech.size(); s++ ) nodes.push_back( yx( (Real)plan.tech[s].y, (Real)plan.tech[s].x ) );
-		for( size_t s = 0; s < f.docks.size(); s++ ) nodes.push_back( f.docks[s] );
-		// as many ways off the map as the exemplar's roads have, evenly round the edge from a bearing the seed turns
-		if( src.inv.roadExits > 0 )
-		{
-			Mask playNear;
-			Mask notPlay( W * H );
-			for( Int i = 0; i < W * H; i++ ) notPlay[i] = !f.play[i];
-			maskGrow( notPlay, W, H, 1, playNear );
-			std::vector<Int> rim;
-			std::vector<Real> bearings;
-			for( Int i = 0; i < W * H; i++ )
-				if( f.play[i] && playNear[i] && open[i] )
-				{
-					rim.push_back( i );
-					bearings.push_back( ATan2( i / W - f.cy, i % W - f.cx ) );
-				}
-			for( Int k = 0; k < src.inv.roadExits && !rim.empty(); k++ )
-			{
-				Real angle = 2.0f * PI_R * ( k + hashUnit( seed, 97, 0 ) ) / src.inv.roadExits + PI_R;
-				angle = angle - 2.0f * PI_R * floorf( angle / ( 2.0f * PI_R ) ) - PI_R;
-				size_t pick = 0;
-				Real bestOff = 1.0e9f;
-				for( size_t r = 0; r < rim.size(); r++ )
-				{
-					Real off = bearings[r] - angle + PI_R;
-					off = fabsf( off - 2.0f * PI_R * floorf( off / ( 2.0f * PI_R ) ) - PI_R );
-					if( off < bestOff ) { bestOff = off; pick = r; }
-				}
-				nodes.push_back( yx( (Real)( rim[pick] / W ), (Real)( rim[pick] % W ) ) );
-			}
-		}
-		if( nodes.size() < 2 ) return;
-		for( size_t k = 0; k < plan.bridges.size(); k++ )
-		{
-			const YX ends[2] = { plan.bridges[k].a, plan.bridges[k].z };
-			for( Int e = 0; e < 2; e++ )
-				for( Int y = (Int)ends[e].y - 2; y <= (Int)ends[e].y + 2; y++ )
-					for( Int x = (Int)ends[e].x - 2; x <= (Int)ends[e].x + 2; x++ )
-						if( y >= 0 && x >= 0 && y < H && x < W ) open[y * W + x] = 1;
-		}
-		for( size_t k = 0; k < nodes.size(); k++ )
-			for( Int y = (Int)nodes[k].y - 2; y <= (Int)nodes[k].y + 2; y++ )
-				for( Int x = (Int)nodes[k].x - 2; x <= (Int)nodes[k].x + 2; x++ )
-					if( y >= 0 && x >= 0 && y < H && x < W ) open[y * W + x] = 1;
-
-		/* A cell's cost, in thousandths: 1, half a unit for each byte a cell the ground climbs (np.gradient),
-			and a plain map's way's prices for the rest (RandomMapGenerator.cpp roadStepCost, a step there
-			costing 10): the square of each byte a cell past the gentle grade, and each byte the cell stands
-			over the ground ROAD_CREST_REACH cells off both ways along any line through it past the free
-			rise. Priced on the climb alone, a road went straight over any hill lower than its detour. */
-		std::vector<Int> cost( W * H );
-		static const Int theLineY[4] = { 0, 1, 1, -1 }, theLineX[4] = { 1, 0, 1, 1 };
-		for( Int y = 0; y < H; y++ )
-		{
-			for( Int x = 0; x < W; x++ )
-			{
-				Real gy = y == 0 ? h[W + x] - h[x] : y == H - 1 ? h[y * W + x] - h[( y - 1 ) * W + x] : 0.5f * ( h[( y + 1 ) * W + x] - h[( y - 1 ) * W + x] );
-				Real gx = x == 0 ? h[y * W + 1] - h[y * W] : x == W - 1 ? h[y * W + x] - h[y * W + x - 1] : 0.5f * ( h[y * W + x + 1] - h[y * W + x - 1] );
-				const Real grade = hypotr( gy, gx );
-				const Real past = std::max( grade - ROAD_GENTLE, 0.0f );
-				Real crest = 0.0f;
-				for( Int line = 0; line < 4; line++ )
-				{
-					const Int reach = line < 2 ? ROAD_CREST_REACH : ( ROAD_CREST_REACH * 5 + 3 ) / 7;
-					const Int ay = y + theLineY[line] * reach, ax = x + theLineX[line] * reach;
-					const Int by = y - theLineY[line] * reach, bx = x - theLineX[line] * reach;
-					if( ay < 0 || ax < 0 || ay >= H || ax >= W || by < 0 || bx < 0 || by >= H || bx >= W ) continue;
-					crest = std::max( crest, std::min( h[y * W + x] - h[ay * W + ax], h[y * W + x] - h[by * W + bx] ) );
-				}
-				const Real ridge = std::max( crest - ROAD_CREST_FREE, 0.0f );
-				// held under a thousand units, so a diagonal step's 1414 / 1000 stays inside an Int
-				const Real units = std::min( 1.0f + ROAD_CLIMB * grade + ROAD_STEEP * past * past + ROAD_CREST * ridge, ROAD_COST_MOST );
-				cost[y * W + x] = roundi( 1000.0f * units );
-			}
-		}
-		std::vector<Int> bridgeTo( W * H, -1 );
-		std::vector<Int> bridgeCost( W * H, 0 );
-		for( size_t k = 0; k < plan.bridges.size(); k++ )
-		{
-			Int a = clampi( (Int)plan.bridges[k].a.y, 0, H - 1 ) * W + clampi( (Int)plan.bridges[k].a.x, 0, W - 1 );
-			Int z = clampi( (Int)plan.bridges[k].z.y, 0, H - 1 ) * W + clampi( (Int)plan.bridges[k].z.x, 0, W - 1 );
-			Int c = roundi( 1000.0f * hypotr( plan.bridges[k].z.y - plan.bridges[k].a.y, plan.bridges[k].z.x - plan.bridges[k].a.x ) );
-			bridgeTo[a] = z; bridgeCost[a] = c;
-			bridgeTo[z] = a; bridgeCost[z] = c;
-		}
-
-		const Int64 INF = (Int64)1 << 60;
-		std::vector<Int64> dist( W * H, INF );
-		std::vector<Int> owner( W * H, -1 ), previous( W * H, -1 );
-		typedef std::pair<Int64, Int> Item;
-		std::priority_queue< Item, std::vector<Item>, std::greater<Item> > queue;
-		std::vector<Int> nodeCell;
-		for( size_t k = 0; k < nodes.size(); k++ )
-		{
-			Int i = clampi( (Int)nodes[k].y, 0, H - 1 ) * W + clampi( (Int)nodes[k].x, 0, W - 1 );
-			nodeCell.push_back( i );
-			if( dist[i] == 0 ) continue;
-			dist[i] = 0;
-			owner[i] = (Int)k;
-			queue.push( Item( 0, i ) );
-		}
-		static const Int theDy[8] = { 0, 0, 1, -1, 1, 1, -1, -1 }, theDx[8] = { 1, -1, 0, 0, 1, -1, 1, -1 };
-		while( !queue.empty() )
-		{
-			Item top = queue.top();
-			queue.pop();
-			Int i = top.second;
-			if( top.first != dist[i] ) continue;
-			Int y = i / W, x = i % W;
-			for( Int n = 0; n < 9; n++ )
-			{
-				Int j, step;
-				if( n < 8 )
-				{
-					Int ny = y + theDy[n], nx = x + theDx[n];
-					if( ny < 0 || nx < 0 || ny >= H || nx >= W ) continue;
-					j = ny * W + nx;
-					if( !open[i] || !open[j] ) continue;
-					step = ( cost[i] + cost[j] ) / 2;
-					if( n >= 4 ) step = step * 1414 / 1000;
-				}
-				else
-				{
-					j = bridgeTo[i];
-					if( j < 0 ) continue;
-					step = bridgeCost[i];
-				}
-				if( dist[i] + step < dist[j] )
-				{
-					dist[j] = dist[i] + step;
-					owner[j] = owner[i];
-					previous[j] = i;
-					queue.push( Item( dist[j], j ) );
-				}
-			}
-		}
-		// where two places' regions meet, the cheapest crossing is their join
-		struct Join { Int64 cost; Int a, b; Int u, v; };
-		std::map< std::pair<Int, Int>, Join > meets;
-		for( Int i = 0; i < W * H; i++ )
-		{
-			if( owner[i] < 0 ) continue;
-			Int y = i / W, x = i % W;
-			for( Int n = 0; n < 9; n++ )
-			{
-				Int j, step;
-				if( n < 8 )
-				{
-					Int ny = y + theDy[n], nx = x + theDx[n];
-					if( ny < 0 || nx < 0 || ny >= H || nx >= W ) continue;
-					j = ny * W + nx;
-					if( !open[i] || !open[j] ) continue;
-					step = ( cost[i] + cost[j] ) / 2;
-					if( n >= 4 ) step = step * 1414 / 1000;
-				}
-				else
-				{
-					j = bridgeTo[i];
-					if( j < 0 ) continue;
-					step = bridgeCost[i];
-				}
-				if( owner[j] < 0 || owner[j] <= owner[i] ) continue;
-				Int64 c = dist[i] + step + dist[j];
-				std::pair<Int, Int> key( owner[i], owner[j] );
-				std::map< std::pair<Int, Int>, Join >::iterator it = meets.find( key );
-				if( it == meets.end() || c < it->second.cost )
-				{
-					Join join;
-					join.cost = c; join.a = owner[i]; join.b = owner[j]; join.u = i; join.v = j;
-					meets[key] = join;
-				}
-			}
-		}
-		std::vector<Join> joins;
-		for( std::map< std::pair<Int, Int>, Join >::iterator it = meets.begin(); it != meets.end(); ++it )
-			joins.push_back( it->second );
-		std::stable_sort( joins.begin(), joins.end(), []( const Join& a, const Join& b ) { return a.cost < b.cost; } );
-		// Kruskal: the tree's joins first, then the rest, each cheapest first
-		std::vector<Int> parent( nodes.size() );
-		for( size_t k = 0; k < parent.size(); k++ ) parent[k] = (Int)k;
-		auto root = [&]( Int k ) { while( parent[k] != k ) k = parent[k] = parent[parent[k]]; return k; };
-		std::vector<Join> tree, others;
-		for( size_t k = 0; k < joins.size(); k++ )
-		{
-			Int ra = root( joins[k].a ), rb = root( joins[k].b );
-			if( ra != rb ) { parent[ra] = rb; tree.push_back( joins[k] ); }
-			else others.push_back( joins[k] );
-		}
-		tree.insert( tree.end(), others.begin(), others.end() );
-
-		// where a road stops: a pad, a town's box, a tech building's ground, a dock
-		Mask stop( W * H, 0 );
-		for( size_t s = 0; s < f.starts.size(); s++ ) discMask( stop, f.starts[s], PAD_INNER - 0.01f );
-		for( size_t s = 0; s < plan.stamps.size(); s++ )
-			for( Int y = plan.stamps[s].ty; y < plan.stamps[s].ty + plan.stamps[s].rows; y++ )
-				for( Int x = plan.stamps[s].tx; x < plan.stamps[s].tx + plan.stamps[s].cols; x++ )
-					stop[y * W + x] = 1;
-		for( size_t s = 0; s < plan.tech.size(); s++ ) discMask( stop, yx( (Real)plan.tech[s].y, (Real)plan.tech[s].x ), TECH_FLAT + 2 - 0.01f );
-		for( size_t s = 0; s < f.docks.size(); s++ ) discMask( stop, f.docks[s], SITE_INNER - 0.01f );
-		Mask used( W * H, 0 ), onRoad( W * H, 0 ), junction( W * H, 0 );
-		auto stepCost = [&]( Int i, Int j ) -> Int
-		{
-			Int step = ( cost[i] + cost[j] ) / 2;
-			return i / W != j / W && i % W != j % W ? step * 1414 / 1000 : step;
-		};
-		auto spaceOut = [&]( Int c )
-		{
-			Int y = c / W, x = c % W;
-			for( Int yy = std::max( y - ROAD_SPACING, 0 ); yy <= std::min( y + ROAD_SPACING, H - 1 ); yy++ )
-				for( Int xx = std::max( x - ROAD_SPACING, 0 ); xx <= std::min( x + ROAD_SPACING, W - 1 ); xx++ )
-					used[yy * W + xx] = 1;
-		};
-		// the cell of a laid road nearest c, nearest first then lowest index; -1 when the spacing there came from
-		// a run that laid nothing. It looks further than the spacing: the spacing is also grown round the run,
-		// and the road laid along it may have been pulled a few cells off
-		auto roadNear = [&]( Int c ) -> Int
-		{
-			Int y = c / W, x = c % W, best = -1, bestD = ROAD_JOIN_REACH + 1;
-			for( Int yy = std::max( y - ROAD_JOIN_REACH, 0 ); yy <= std::min( y + ROAD_JOIN_REACH, H - 1 ); yy++ )
-				for( Int xx = std::max( x - ROAD_JOIN_REACH, 0 ); xx <= std::min( x + ROAD_JOIN_REACH, W - 1 ); xx++ )
-				{
-					Int d = std::max( abs( yy - y ), abs( xx - x ) );
-					if( onRoad[yy * W + xx] && d < bestD ) { bestD = d; best = yy * W + xx; }
-				}
-			return best;
-		};
-		// the cells from a to z, one a step on the longer axis, rounded half away from zero
-		auto walkLine = [&]( Int a, Int z, std::vector<Int>& out )
-		{
-			Int ay = a / W, ax = a % W, dy = z / W - ay, dx = z % W - ax;
-			Int steps = std::max( abs( dy ), abs( dx ) );
-			for( Int s = 1; s <= steps; s++ )
-			{
-				Int y = ay + ( 2 * dy * s + ( dy >= 0 ? steps : -steps ) ) / ( 2 * steps );
-				Int x = ax + ( 2 * dx * s + ( dx >= 0 ? steps : -steps ) ) / ( 2 * steps );
-				out.push_back( y * W + x );
-			}
-		};
-		// Dijkstra's octilinear path pulled straight: from each kept cell to the farthest cell ahead that a
-		// straight line reaches over open ground, clear of stops and other roads, for little more than the path
-		// costs; a dogleg on even ground costs the same as its straight line, so it goes
-		auto pull = [&]( const std::vector<Int>& piece, std::vector<Int>& out )
-		{
-			std::vector<Int64> along( piece.size(), 0 );
-			for( size_t c = 1; c < piece.size(); c++ ) along[c] = along[c - 1] + stepCost( piece[c - 1], piece[c] );
-			out.assign( 1, piece[0] );
-			std::vector<Int> line;
-			for( Int k = 0; k + 1 < (Int)piece.size(); )
-			{
-				Int next = k + 1;
-				for( Int j = std::min( (Int)piece.size() - 1, k + ROAD_PULL_REACH ); j > k + 1; j-- )
-				{
-					line.clear();
-					walkLine( piece[k], piece[j], line );
-					Int64 spent = 0;
-					Bool clear = TRUE;
-					for( size_t c = 0; c < line.size() && clear; c++ )
-					{
-						spent += stepCost( c ? line[c - 1] : piece[k], line[c] );
-						clear = c + 1 == line.size() || ( open[line[c]] && !stop[line[c]] && !used[line[c]] );
-					}
-					if( clear && spent * 1000 <= ( along[j] - along[k] ) * ROAD_PULL_SLACK ) { next = j; break; }
-				}
-				line.clear();
-				walkLine( piece[k], piece[next], line );
-				out.insert( out.end(), line.begin(), line.end() );
-				k = next;
-			}
-		};
-		std::vector< std::vector<Int> > polylines;
-		Int laid = 0;
-		for( size_t k = 0; k < tree.size() && laid < wanted; k++ )
-		{
-			// from place b to the crossing, over it, and on to place a
-			std::vector<Int> run, back;
-			for( Int c = tree[k].v; c >= 0; c = previous[c] ) back.push_back( c );
-			for( Int c = (Int)back.size() - 1; c >= 0; c-- ) run.push_back( back[c] );
-			for( Int c = tree[k].u; c >= 0; c = previous[c] ) run.push_back( c );
-			// a piece that leaves or runs into an earlier road's spacing starts or ends on that road, so the two
-			// share a point and the renderer joins them
-			std::vector<Int> piece, pulled;
-			Int head = -1;
-			const size_t before = polylines.size();
-			auto lay = [&]( Int tail )
-			{
-				if( (Int)piece.size() > ROAD_LEAST )
-				{
-					pull( piece, pulled );
-					if( head >= 0 ) { pulled.insert( pulled.begin(), head ); junction[head] = 1; }
-					if( tail >= 0 ) { pulled.push_back( tail ); junction[tail] = 1; }
-					for( size_t c = 0; c < pulled.size(); c++ ) onRoad[pulled[c]] = 1;
-					polylines.push_back( pulled );
-				}
-				piece.clear();
-				head = -1;
-			};
-			for( size_t r = 0; r < run.size(); r++ )
-			{
-				Int y = run[r] / W, x = run[r] % W;
-				Bool jump = r > 0 && std::max( abs( y - run[r - 1] / W ), abs( x - run[r - 1] % W ) ) > 1;
-				if( stop[run[r]] || used[run[r]] || jump )
-				{
-					lay( !jump && !stop[run[r]] ? roadNear( run[r] ) : -1 );
-					if( !stop[run[r]] && !used[run[r]] ) piece.push_back( run[r] );
-					continue;
-				}
-				if( piece.empty() && r > 0 && used[run[r - 1]] && !stop[run[r - 1]] )
-					head = roadNear( run[r - 1] );
-				piece.push_back( run[r] );
-			}
-			lay( -1 );
-			// the spacing round what was laid, as drawn, and round the rest of the run, which later runs share
-			for( size_t p = before; p < polylines.size(); p++ )
-				for( size_t c = 0; c < polylines[p].size(); c++ ) spaceOut( polylines[p][c] );
-			for( size_t r = 0; r < run.size(); r++ )
-				if( !stop[run[r]] ) spaceOut( run[r] );
-			laid = 0;
-			for( size_t p = 0; p < polylines.size(); p++ ) laid += (Int)polylines[p].size();
-		}
-		// the templates by share of length, the longest roads to the most used
-		std::stable_sort( polylines.begin(), polylines.end(), []( const std::vector<Int>& a, const std::vector<Int>& b ) { return a.size() > b.size(); } );
-		std::vector<Real> owed;
-		for( size_t r = 0; r < roads.size(); r++ ) owed.push_back( roads[r]->outsideLength / total * laid );
-		Mask mask( W * H, 0 );
-		for( size_t p = 0; p < polylines.size(); p++ )
-		{
-			size_t pick = 0;
-			for( size_t r = 1; r < owed.size(); r++ ) if( owed[r] > owed[pick] ) pick = r;
-			owed[pick] -= polylines[p].size();
-			std::vector<YX> cells;
-			for( size_t c = 0; c < polylines[p].size(); c++ ) cells.push_back( yx( (Real)( polylines[p][c] / W ), (Real)( polylines[p][c] % W ) ) );
-			// where a later road meets this one is a point of its own, simplified up to and on from, so both
-			// roads hold exactly that point; a bend that close to it folds in
-			std::vector<YX> simple;
-			for( Int from = 0, to = 1; to < (Int)cells.size(); to++ )
-			{
-				if( to + 1 < (Int)cells.size() && !junction[polylines[p][to]] ) continue;
-				size_t first = simple.size();
-				simplify( cells, from, to, simple );
-				for( size_t s = simple.size() - 1; s > first; s-- )
-				{
-					Real toStart = hypotr( simple[s].y - cells[from].y, simple[s].x - cells[from].x );
-					Real toEnd = hypotr( simple[s].y - cells[to].y, simple[s].x - cells[to].x );
-					if( toStart < ROAD_JOIN_SNAP || toEnd < ROAD_JOIN_SNAP ) simple.erase( simple.begin() + s );
-				}
-				from = to;
-			}
-			simple.push_back( cells.back() );
-			PlannedRoad road;
-			road.name = roads[pick]->name;
-			Real step = std::max( roads[pick]->segmentLength, 1.0f );
-			// as many pieces an edge as the exemplar's mean segment fits best, not the most it fits
-			for( size_t s = 0; s + 1 < simple.size(); s++ )
-			{
-				Int pieces = std::max( roundi( hypotr( simple[s + 1].y - simple[s].y, simple[s + 1].x - simple[s].x ) / step ), 1 );
-				for( Int q = 0; q < pieces; q++ )
-					road.points.push_back( yx( simple[s].y + ( simple[s + 1].y - simple[s].y ) * q / pieces, simple[s].x + ( simple[s + 1].x - simple[s].x ) * q / pieces ) );
-			}
-			road.points.push_back( simple.back() );
-			plan.roads.push_back( road );
-			for( size_t c = 0; c < polylines[p].size(); c++ ) mask[polylines[p][c]] = 1;
-		}
-		Mask clear;
-		maskGrow( mask, W, H, ROAD_CLEAR, clear );
-		for( Int i = 0; i < W * H; i++ ) if( clear[i] ) plan.keepout[i] = 1;
-	}
-
-	/// Douglas and Peucker over cells[from..to], every point kept but cells[to] appended to out.
-	static void simplify( const std::vector<YX>& cells, Int from, Int to, std::vector<YX>& out )
-	{
-		if( to - from < 2 )
-		{
-			for( Int k = from; k < to; k++ ) out.push_back( cells[k] );
-			return;
-		}
-		const YX& a = cells[from];
-		const YX& z = cells[to];
-		Real span = hypotr( z.y - a.y, z.x - a.x );
-		if( span == 0.0f ) span = 1.0f;
-		Int far = from;
-		Real farthest = -1.0f;
-		for( Int k = from; k <= to; k++ )
-		{
-			Real d = fabsf( ( z.y - a.y ) * ( cells[k].x - a.x ) - ( z.x - a.x ) * ( cells[k].y - a.y ) ) / span;
-			if( d > farthest ) { farthest = d; far = k; }
-		}
-		if( farthest <= ROAD_TOLERANCE )
-		{
-			out.push_back( a );
-			return;
-		}
-		simplify( cells, from, far, out );
-		simplify( cells, far, to, out );
-	}
-
 	Plan compose( Field& h )
 	{
 		const Inventory& inv = src.inv;
@@ -4631,7 +4233,6 @@ struct Composer
 
 		stampTowns( h, plan );
 		placeTech( h, plan );
-		layRoads( h, plan );
 		return plan;
 	}
 };
@@ -4745,7 +4346,7 @@ Int quilt( const Exemplar& src, const SynthMap& skm, const Levels& skel, const F
 		{
 			const Int differ = s ^ t;
 			price[t][s] = PRICE_CLIFF * ( ( differ & GROUND_CLIFF ) != 0 ) + PRICE_WET * ( ( differ & GROUND_WET ) != 0 ) +
-				PRICE_SHORE * ( ( differ & GROUND_SHORE ) != 0 ) + PRICE_STRIP * ( ( s & GROUND_STRIP ) && !( t & GROUND_STRIP ) );
+				PRICE_SHORE * ( ( differ & GROUND_SHORE ) != 0 ) + PRICE_STRIP * ( ( s & GROUND_STRIP ) != 0 );
 		}
 
 	// source patches touching a town or reaching past the playable ground (the border is the edge
@@ -5578,6 +5179,41 @@ void levelDisc( std::vector<Int>& h, Int W, Int H, Int cy, Int cx, Int radius )
 				h[y * W + x] = level;
 }
 
+/** A bridge keeps its exemplar's length, so where a lake meets its river an end stood in the water: such an
+	end is drawn out along the deck to the first dry ground, if BRIDGE_STRETCH cells reach any. */
+YX dryBridgeEnd( const YX& end, const YX& other, const Mask& wet, const Mask& play, Int W, Int H )
+{
+	const Real span = hypotr( end.y - other.y, end.x - other.x );
+	const Real alongY = ( end.y - other.y ) / span, alongX = ( end.x - other.x ) / span;
+	for( Int step = 0; step <= BRIDGE_STRETCH; step++ )
+	{
+		const YX at = yx( end.y + alongY * step, end.x + alongX * step );
+		const Int cy = roundi( at.y + alongY * BRIDGE_DRY ), cx = roundi( at.x + alongX * BRIDGE_DRY );
+		Bool dry = TRUE;
+		for( Int y = cy - BRIDGE_DRY; y <= cy + BRIDGE_DRY && dry; y++ )
+			for( Int x = cx - BRIDGE_DRY; x <= cx + BRIDGE_DRY && dry; x++ )
+				dry = y >= 0 && x >= 0 && y < H && x < W && play[y * W + x] && !wet[y * W + x];
+		if( dry )
+			return at;
+	}
+	return end;
+}
+
+/** The ground a bridge's end stands on: its disc at the deck's level, and the dry ground round it within a
+	road's climb of that. The disc alone was a table 12 bytes over its bank, which no road came up. */
+void seatBridgeEnd( std::vector<Int>& heights, const Mask& wet, Int W, Int H, const YX& end, Int level )
+{
+	for( Int y = std::max( (Int)end.y - BRIDGE_SEAT, 0 ); y <= std::min( (Int)end.y + BRIDGE_SEAT, H - 1 ); y++ )
+		for( Int x = std::max( (Int)end.x - BRIDGE_SEAT, 0 ); x <= std::min( (Int)end.x + BRIDGE_SEAT, W - 1 ); x++ )
+		{
+			const Real past = hypotr( y - end.y, x - end.x ) - BRIDGE_END;
+			if( past + BRIDGE_END > BRIDGE_SEAT || ( past > 0.0f && wet[y * W + x] ) )
+				continue;
+			const Int off = past > 0.0f ? (Int)( past * BRIDGE_CLIMB ) : 0;
+			heights[y * W + x] = clampi( heights[y * W + x], level - off, level + off );
+		}
+}
+
 /** The finished map's cliffs, the cells the file's cliff bits mark impassable and the texture paints as
 	rock: a span past the engine's cliff rule, and a span of WALL_BYTES or more that the rule would leave
 	open. A shipped map paints such a slope impassable by hand; computed from the span alone it was a
@@ -6189,6 +5825,58 @@ void widenRamps( std::vector<Int>& heights, Int W, Int H, Int border, const Plan
 	}
 }
 
+/** The ground the network's roads wear: the exemplar's commonest road strip, laid along their lines with an
+	edge that wanders. The new cells all point at one plain cell of that class, which blendChunk tiles and
+	blends into its neighbours; an exemplar whose roads have no strip of their own leaves the ground as it is. */
+void wearRoadGround( const Exemplar& src, const Mask& lines, const Mask& bare, Int W, Int H, Int seed,
+	std::vector<Int>& syMap, std::vector<Int>& sxMap )
+{
+	const Int SW = src.m.W, SH = src.m.H;
+	std::vector<Int> along( src.m.classes.size() + 1, 0 );
+	for( Int i = 0; i < SW * SH; i++ )
+		if( src.inv.roadLines[i] && ( src.ground[i] & GROUND_STRIP ) )
+			along[src.cls[i]]++;
+	const Int strip = (Int)( std::max_element( along.begin(), along.end() ) - along.begin() );
+	if( along[strip] == 0 )
+		return;
+
+	Int plain = -1;
+	for( Int y = 1; y < SH - 1 && plain < 0; y++ )
+		for( Int x = 1; x < SW - 1 && plain < 0; x++ )
+		{
+			Bool whole = TRUE;
+			for( Int dy = -1; dy <= 1 && whole; dy++ )
+				for( Int dx = -1; dx <= 1 && whole; dx++ )
+				{
+					const Int j = ( y + dy ) * SW + x + dx;
+					whole = src.cls[j] == strip && !src.m.blends[j] && !src.m.extras[j] && !( src.ground[j] & ( GROUND_CLIFF | GROUND_WET ) );
+				}
+			if( whole )
+				plain = y * SW + x;
+		}
+	if( plain < 0 )
+		return;
+
+	std::vector<Int> cells;
+	for( Int i = 0; i < W * H; i++ )
+		if( lines[i] )
+			cells.push_back( i );
+	const Int reach = (Int)ceilf( ROAD_WORN );
+	for( size_t k = 0; k < cells.size(); k++ )
+	{
+		const Int cy = cells[k] / W, cx = cells[k] % W;
+		for( Int y = std::max( cy - reach, 0 ); y <= std::min( cy + reach, H - 1 ); y++ )
+			for( Int x = std::max( cx - reach, 0 ); x <= std::min( cx + reach, W - 1 ); x++ )
+			{
+				const Real wide = ROAD_WORN * ( 0.75f + 0.25f * valueNoise( seed, (Real)y, (Real)x, ROAD_WORN_CELLS ) );
+				if( !bare[y * W + x] || hypotr( (Real)( y - cy ), (Real)( x - cx ) ) > wide )
+					continue;
+				syMap[y * W + x] = plain / SW;
+				sxMap[y * W + x] = plain % SW;
+			}
+	}
+}
+
 /** Where a start, dock, derrick or tech building is cut off from the first start, a ramp along the
 	cheapest way to the ground that start reaches: through a cliff at a price, never through the border,
 	which the pathfinder does not walk. Water costs far more than a cliff and is crossed only where
@@ -6504,20 +6192,17 @@ Bool rmgSynthesise( const RandomMapSettings& clamped, const std::vector<char>& e
 	Int64 treeRateQ16 = allowedCount ? (Int64)( treesWanted * 65536.0f / allowedCount ) : 0;
 
 	// the ground the quilt matches besides height: the water that will be water (plan.wet holds dry ground
-	// a pad's guard kept, so it is the composed height under the plane), its bank, and the roads' clearance.
-	// An exemplar with no water has no bed or bank to match, and a price every patch pays alike only moves the jitter.
+	// a pad's guard kept, so it is the composed height under the plane) and its bank. A road's strip is laid with
+	// the roads, once the ground they go over is there (wearRoadGround). An exemplar with no water has no bed
+	// or bank to match, and a price every patch pays alike only moves the jitter.
 	Mask targetGround( W * H, 0 );
 	{
-		Mask wetSkel( W * H, 0 ), roads( W * H, 0 ), shore, clear;
+		Mask wetSkel( W * H, 0 ), shore;
 		if( src.hasWater )
 			for( Int i = 0; i < W * H; i++ ) wetSkel[i] = plan.wet[i] && skel.h[i] < plan.level[i];
 		maskGrow( wetSkel, W, H, SHORE_GROUND, shore );
-		for( size_t k = 0; k < plan.roads.size(); k++ )
-			for( size_t p = 0; p + 1 < plan.roads[k].points.size(); p++ )
-				lineCells( plan.roads[k].points[p], plan.roads[k].points[p + 1], W, H, roads );
-		maskGrow( roads, W, H, ROAD_CLEAR, clear );
 		for( Int i = 0; i < W * H; i++ )
-			targetGround[i] = ( wetSkel[i] ? GROUND_WET : 0 ) | ( shore[i] ? GROUND_SHORE : 0 ) | ( clear[i] ? GROUND_STRIP : 0 );
+			targetGround[i] = ( wetSkel[i] ? GROUND_WET : 0 ) | ( shore[i] ? GROUND_SHORE : 0 );
 	}
 	std::vector<Int> syMap, sxMap;
 	Int patches = quilt( src, skm, skel, keep, seed, plan.stamps, plan.fixedSource, treesAllowed, treeRateQ16, targetGround, syMap, sxMap );
@@ -6595,8 +6280,27 @@ Bool rmgSynthesise( const RandomMapSettings& clamped, const std::vector<char>& e
 	Mask levelWet( W * H ), decks( W * H, 0 ), lines( W * H, 0 );
 	Field surfaceNow;
 	waterNow( plan, heights, W, H, levelWet, surfaceNow );
+	// where a pad held the river's bed dry its bridge would stand in a field: repairReach makes the way over instead
+	plan.bridges.erase( std::remove_if( plan.bridges.begin(), plan.bridges.end(), [&]( const PlannedBridge& bridge ) -> Bool
+	{
+		Mask under( W * H, 0 );
+		lineCells( bridge.a, bridge.z, W, H, under );
+		Bool wetUnder = FALSE;
+		for( Int i = 0; i < W * H; i++ ) wetUnder = wetUnder || ( under[i] && levelWet[i] );
+		return bridge.overWater && !wetUnder;
+	} ), plan.bridges.end() );
 	for( size_t k = 0; k < plan.bridges.size(); k++ )
-		lineCells( plan.bridges[k].a, plan.bridges[k].z, W, H, lines );
+	{
+		PlannedBridge& bridge = plan.bridges[k];
+		const Int level = heights[clampi( (Int)bridge.a.y, 0, H - 1 ) * W + clampi( (Int)bridge.a.x, 0, W - 1 )];
+		const Int farLevel = heights[clampi( (Int)bridge.z.y, 0, H - 1 ) * W + clampi( (Int)bridge.z.x, 0, W - 1 )];
+		bridge.a = dryBridgeEnd( bridge.a, bridge.z, levelWet, f.play, W, H );
+		bridge.z = dryBridgeEnd( bridge.z, bridge.a, levelWet, f.play, W, H );
+		seatBridgeEnd( heights, levelWet, W, H, bridge.a, level );
+		seatBridgeEnd( heights, levelWet, W, H, bridge.z, farLevel );
+		lineCells( bridge.a, bridge.z, W, H, lines );
+	}
+	cliffOf( heights, W, H, cliff );
 	maskGrow( lines, W, H, 1, decks );
 	Mask walk, passable( W * H ), reached, openGround( W * H );
 	walkable( cliff, W, H, walk );
@@ -6684,35 +6388,14 @@ Bool rmgSynthesise( const RandomMapSettings& clamped, const std::vector<char>& e
 		added.push_back( one );
 	}
 
-	/* The plain map's finish (rmgFinishTemplateGround): the roads laid at a road's grade, cut through a
-		crest they top, and no walkable cell left spanning the 10 to 15 bytes that read as a wall. A shipped
-		map paints its walls impassable whatever their slope, and the new map's cliffs come from the heights
-		alone, so an exemplar wall copied at 12 bytes a cell was a slope tanks drove down. Such a cell
-		steepens into a cliff where its source was painted one, and eases under the band elsewhere. The
-		bases' own level, the towns, the bridges' ends, the buildings on the pads, the money and tech and
-		the water's edge keep their ground. */
-	std::vector< std::vector<Int> > roadCells;
-	std::vector<char> finishKeep( W * H, 0 ), walls( W * H, 0 );
+	/* The plain map's finish (rmgFinishTemplateGround): no walkable cell left spanning the 10 to 15 bytes
+		that read as a wall. A shipped map paints its walls impassable whatever their slope, and the new
+		map's cliffs come from the heights alone, so an exemplar wall copied at 12 bytes a cell was a slope
+		tanks drove down. Such a cell steepens into a cliff where its source was painted one, and eases
+		under the band elsewhere. The bases' own level, the towns, the bridges' ends, the buildings on the
+		pads, the money and tech and the water's edge keep their ground. */
 	{
-		for( size_t k = 0; k < plan.roads.size(); k++ )
-		{
-			const std::vector<YX>& points = plan.roads[k].points;
-			std::vector<Int> cells;
-			for( size_t p = 0; p + 1 < points.size(); p++ )
-			{
-				const Real dy = points[p + 1].y - points[p].y, dx = points[p + 1].x - points[p].x;
-				const Int steps = (Int)( 2.0f * hypotr( dy, dx ) ) + 1;
-				for( Int s = 0; s <= steps; s++ )
-				{
-					const Int cy = clampi( roundi( points[p].y + dy * s / steps ), 0, H - 1 );
-					const Int cx = clampi( roundi( points[p].x + dx * s / steps ), 0, W - 1 );
-					if( cells.empty() || cells.back() != cy * W + cx )
-						cells.push_back( cy * W + cx );
-				}
-			}
-			if( cells.size() >= 2 )
-				roadCells.push_back( cells );
-		}
+		std::vector<char> finishKeep( W * H, 0 ), walls( W * H, 0 );
 		Mask wetNow( W * H ), shoreNow, deckNear;
 		waterNow( plan, heights, W, H, wetNow, surfaceNow );
 		maskGrow( wetNow, W, H, 2, shoreNow );
@@ -6755,12 +6438,10 @@ Bool rmgSynthesise( const RandomMapSettings& clamped, const std::vector<char>& e
 		for( size_t k = 0; k < levelledMoney.size(); k++ ) keepDisc( levelledMoney[k].y, levelledMoney[k].x, PILE_FLAT + 3 );
 		for( size_t s = 0; s < skm.supplies.size(); s++ ) keepDisc( skm.supplies[s].y + b, skm.supplies[s].x + b, (Int)SITE_INNER );
 		for( size_t s = 0; s < skm.derricks.size(); s++ ) keepDisc( skm.derricks[s].y + b, skm.derricks[s].x + b, (Int)SITE_INNER );
-		rmgFinishTemplateGround( skm.playable, heights, W, H, roadCells, finishKeep, walls, TRUE );
+		rmgFinishTemplateGround( skm.playable, heights, W, H, finishKeep, walls );
 	}
 
-	/* Every start, dock, derrick and tech building the first start cannot walk to gets a ramp. A ramp
-		cut across a road leaves its side wall on the road, 43 bytes a cell on Tournament City, so the
-		roads are laid at their grade again over the ramps and whatever that walls off is cut to again. */
+	// every start, dock, derrick and tech building the first start cannot walk to gets a ramp
 	// the money at the cell the report's cut-off check reads it at, or a site reached two cells off one way is cut two cells off the other
 	std::vector<YX> mustReach( f.starts );
 	for( size_t s = 0; s < skm.supplies.size(); s++ )
@@ -6769,19 +6450,21 @@ Bool rmgSynthesise( const RandomMapSettings& clamped, const std::vector<char>& e
 		mustReach.push_back( yx( (Real)( (Int)( skm.derricks[s].y + 0.5f ) + b ), (Real)( (Int)( skm.derricks[s].x + 0.5f ) + b ) ) );
 	for( size_t s = 0; s < plan.tech.size(); s++ ) mustReach.push_back( yx( (Real)plan.tech[s].y, (Real)plan.tech[s].x ) );
 	Int ramps = repairReach( heights, W, H, plan, decks, f.play, firstStart, mustReach );
-	for( Int round = 0, added = ramps; round < FINISH_ROUNDS && added > 0; round++ )
-	{
-		rmgFinishTemplateGround( skm.playable, heights, W, H, roadCells, finishKeep, walls, FALSE );
-		added = repairReach( heights, W, H, plan, decks, f.play, firstStart, mustReach );
-		ramps += added;
-	}
 
 	/* A waypoint or a pile the water, a new cliff or a pocket now holds goes to the nearest ground the
 		starts share. The piles go first, each levelled where it lands, then the waypoints on the ground
 		that leaves. A seat's start stays on its pad: repairReach and the report count it reached by the
 		cells round it, and the pads, the reach and the cut-off check all still name its old spot. A first
 		start on no ground shares nothing with the others, and then nothing moves rather than all onto it. */
-	Mask ground, wetClear;
+	Mask ground, wetClear, bridgeSeats( W * H, 0 );		// a pile on a bridge's seat stands in the way of the road to it
+	for( size_t k = 0; k < plan.bridges.size(); k++ )
+	{
+		const YX ends[2] = { plan.bridges[k].a, plan.bridges[k].z };
+		for( Int e = 0; e < 2; e++ )
+			for( Int y = std::max( (Int)ends[e].y - BRIDGE_SEAT, 0 ); y <= std::min( (Int)ends[e].y + BRIDGE_SEAT, H - 1 ); y++ )
+				for( Int x = std::max( (Int)ends[e].x - BRIDGE_SEAT, 0 ); x <= std::min( (Int)ends[e].x + BRIDGE_SEAT, W - 1 ); x++ )
+					bridgeSeats[y * W + x] = 1;
+	}
 	Bool anchored = FALSE;
 	auto findGround = [&]()
 	{
@@ -6810,7 +6493,8 @@ Bool rmgSynthesise( const RandomMapSettings& clamped, const std::vector<char>& e
 			Int cy = (Int)( readReal( c.body, 4 ) / MAP_XY ) + b, cx = (Int)( readReal( c.body, 0 ) / MAP_XY ) + b;
 			cy = clampi( cy, 0, H - 1 );
 			cx = clampi( cx, 0, W - 1 );
-			if( ground[cy * W + cx] )
+			auto fits = [&]( Int cell ) -> Bool { return ground[cell] && !( pilesPass && bridgeSeats[cell] ); };
+			if( fits( cy * W + cx ) )
 				continue;
 			Int best = -1, bestD = 0x7fffffff;
 			for( Int r = 1; r < std::max( W, H ) && ( best < 0 || bestD > r * r ); r++ )
@@ -6821,7 +6505,7 @@ Bool rmgSynthesise( const RandomMapSettings& clamped, const std::vector<char>& e
 					const Bool edgeRow = y == cy - r || y == cy + r;
 					for( Int x = cx - r; x <= cx + r; x += edgeRow ? 1 : 2 * r )
 					{
-						if( x < 0 || x >= W || !ground[y * W + x] ) continue;
+						if( x < 0 || x >= W || !fits( y * W + x ) ) continue;
 						Int d = ( y - cy ) * ( y - cy ) + ( x - cx ) * ( x - cx );
 						if( d < bestD ) { bestD = d; best = y * W + x; }
 					}
@@ -6998,74 +6682,26 @@ Bool rmgSynthesise( const RandomMapSettings& clamped, const std::vector<char>& e
 		sites.swap( reachable );
 	}
 
-	// the roads, a pair of objects a segment, the exemplar's own pair with the end flags most of its pairs carry
-	Int segments = 0;
-	struct PlannedPiece { size_t at; size_t road; YX ends[2]; };
-	std::vector<PlannedPiece> plannedPieces;
-	for( size_t k = 0; k < plan.roads.size(); k++ )
+	/* The roads: a network in the exemplar's main road, laid at the end over the finished ground and round
+		everything that stands on it (rmgLayTemplateRoads). The towns bring their streets, which it joins; a
+		base's own roads stay behind, for every start gets its square. An exemplar with next to no road
+		outside its towns gets no network, and its towns' streets are copied like anything else in them. */
+	const InvRoad *mainRoad = NULL;
+	for( size_t r = 0; r < src.inv.roads.size(); r++ )
+		if( src.inv.roads[r].outsideLength >= ( mainRoad ? mainRoad->outsideLength : ROAD_LEAST ) )
+			mainRoad = &src.inv.roads[r];
+	auto isStreet = [&]( const AsciiString& name ) -> Bool
 	{
-		const InvRoad *road = NULL;
-		for( size_t r = 0; r < src.inv.roads.size(); r++ )
-			if( src.inv.roads[r].name == plan.roads[k].name )
-				road = &src.inv.roads[r];
-		Int pair = -1;
-		for( size_t p = 0; p + 1 < src.m.things.size(); p++ )
-		{
-			const MapThing&one = src.m.things[p];
-			const MapThing&two = src.m.things[p + 1];
-			if( !( one.flags & FLAG_ROAD_POINT1 ) || !( two.flags & FLAG_ROAD_POINT2 ) || !( one.name == plan.roads[k].name ) )
-				continue;
-			if( pair < 0 ) pair = (Int)p;
-			if( one.flags == road->flags[0] && two.flags == road->flags[1] ) { pair = (Int)p; break; }
-		}
-		if( pair < 0 ) continue;
-		// both ends of a road say they join: where one meets a road of its own kind the renderer counts the
-		// shared point and ignores the flag, where it meets another kind it lays the blend between them, and in
-		// the open it fades the road out instead of cutting it square
-		const std::vector<YX>& points = plan.roads[k].points;
-		for( size_t s = 0; s + 1 < points.size(); s++ )
-		{
-			PlannedPiece piece = { kept.size(), k, { points[s], points[s + 1] } };
-			plannedPieces.push_back( piece );
-			movedObject( src.m, pair, skm.raw, points[s].y, points[s].x, b, ++serial, kept );
-			movedObject( src.m, pair + 1, skm.raw, points[s + 1].y, points[s + 1].x, b, ++serial, kept );
-			for( Int e = 0; e < 2; e++ )
-			{
-				if( e == 0 ? s != 0 : s + 2 != points.size() ) continue;
-				Chunk& end = kept[kept.size() - 2 + e];
-				Int flags;
-				memcpy( &flags, &end.body[16], 4 );
-				flags |= FLAG_ROAD_JOIN;
-				memcpy( &end.body[16], &flags, 4 );
-			}
-			segments++;
-		}
-	}
-
-	// A copy takes a road pair only with both ends on it, so an exemplar road that runs off a copy leaves the
-	// pairs it led to cut: a chain ending at the copy's edge, or a stub flagged to join a road that stayed
-	// behind. After each copy its road pairs are peeled from every such loose end back to a junction, and
-	// what is closed inside the copy stays. Shared ends are the exemplar's own points, compared exactly.
-	struct CopiedRoad { size_t at; Int thing; YX ends[2]; };
-	std::vector<CopiedRoad> copiedRoads, keptCopies;
-	std::vector<Int> cutRoads;
-	std::vector< std::pair<YX, YX> > emittedRoads;
-	for( size_t k = 0; k < plan.roads.size(); k++ )
-		for( size_t s = 0; s + 1 < plan.roads[k].points.size(); s++ )
-			emittedRoads.push_back( std::make_pair( plan.roads[k].points[s], plan.roads[k].points[s + 1] ) );
-	auto offRoad = []( const YX& e, const YX& a, const YX& z ) -> Real
-	{
-		Real dy = z.y - a.y, dx = z.x - a.x, span = dy * dy + dx * dx;
-		Real t = span > 0.0f ? clampr( ( ( e.y - a.y ) * dy + ( e.x - a.x ) * dx ) / span, 0.0f, 1.0f ) : 0.0f;
-		return hypotr( e.y - a.y - t * dy, e.x - a.x - t * dx );
+		for( size_t r = 0; r < src.inv.roads.size() && mainRoad; r++ )
+			if( src.inv.roads[r].name == name )
+				return src.inv.roads[r].outsideLength > ROAD_OPEN_SHARE * src.inv.roads[r].length;
+		return FALSE;
 	};
-	auto sameSpot = [&]( Int i, Int j ) -> Bool
-	{
-		return src.m.things[i].x == src.m.things[j].x && src.m.things[i].y == src.m.things[j].y;
-	};
-	/* A copied pair that runs over a wall of the finished map or off its playable ground is cut like one
-		that left its copy: on its exemplar it ran over a ramp the finish made a wall, or down a slope the
-		pad's edge never had, 13 bytes a cell on Tournament City's base roads. */
+	RMGTemplateNetwork network;
+	std::vector<Int> streetThings;	// the exemplar's first point of each of network.m_streets
+	// a street over a wall or the water of the finished map or off its playable ground stays behind: on its
+	// exemplar it ran over a ramp the finish made a wall, or where a lake lies now
+	waterNow( plan, heights, W, H, levelWet, surfaceNow );
 	auto overWall = [&]( const YX& a, const YX& z ) -> Bool
 	{
 		const Int steps = (Int)( 2.0f * hypotr( z.y - a.y, z.x - a.x ) ) + 1;
@@ -7074,60 +6710,64 @@ Bool rmgSynthesise( const RandomMapSettings& clamped, const std::vector<char>& e
 			const Real y = a.y + ( z.y - a.y ) * s / steps, x = a.x + ( z.x - a.x ) * s / steps;
 			if( y < 0.0f || x < 0.0f || y >= (Real)H || x >= (Real)W ) return TRUE;
 			const Int i = (Int)y * W + (Int)x;
-			if( cliff[i] || !f.play[i] ) return TRUE;
+			if( cliff[i] || levelWet[i] || !f.play[i] ) return TRUE;
 		}
 		return FALSE;
 	};
-	Int copied = 0;
-	auto peelCutRoads = [&]()
+	// a house of the exemplar's dry ground that would stand in the water here
+	auto drowned = [&]( const MapThing& thing, const YX& at ) -> Bool
 	{
-		const size_t n = copiedRoads.size();
-		std::vector<Bool> loose( 2 * n, FALSE ), alive( n, TRUE );
-		for( size_t k = 0; k < n; k++ )
-			for( Int e = 0; e < 2; e++ )
-			{
-				const Int t = copiedRoads[k].thing + e;
-				for( size_t d = 0; d < cutRoads.size(); d++ )
-					loose[2 * k + e] = loose[2 * k + e] || sameSpot( t, cutRoads[d] ) || sameSpot( t, cutRoads[d] + 1 );
-				if( !( src.m.things[t].flags & FLAG_ROAD_JOIN ) ) continue;
-				Bool near = FALSE;
-				for( size_t j = 0; j < emittedRoads.size() && !near; j++ )
-					near = offRoad( copiedRoads[k].ends[e], emittedRoads[j].first, emittedRoads[j].second ) <= ROAD_STUB_REACH;
-				for( size_t j = 0; j < n && !near; j++ )
-					near = j != k && offRoad( copiedRoads[k].ends[e], copiedRoads[j].ends[0], copiedRoads[j].ends[1] ) <= ROAD_STUB_REACH;
-				loose[2 * k + e] = loose[2 * k + e] || !near;
-			}
-		for( Bool peeled = TRUE; peeled; )
-		{
-			peeled = FALSE;
-			for( size_t k = 0; k < n; k++ )
-			{
-				if( !alive[k] || !( loose[2 * k] || loose[2 * k + 1] ) ) continue;
-				// gone; the pair beyond its other end becomes the loose end, unless several meet there
-				const Int other = copiedRoads[k].thing + ( loose[2 * k] ? 1 : 0 );
-				Int meets = 0, beyond = -1;
-				for( size_t j = 0; j < n; j++ )
-					for( Int g = 0; g < 2; g++ )
-						if( j != k && alive[j] && sameSpot( other, copiedRoads[j].thing + g ) ) { meets++; beyond = 2 * (Int)j + g; }
-				alive[k] = FALSE;
-				if( meets == 1 ) loose[beyond] = TRUE;
-				peeled = TRUE;
-			}
-		}
-		for( size_t k = n; k-- > 0; )
-		{
-			if( alive[k] )
-			{
-				emittedRoads.push_back( std::make_pair( copiedRoads[k].ends[0], copiedRoads[k].ends[1] ) );
-				keptCopies.push_back( copiedRoads[k] );
-				continue;
-			}
-			kept.erase( kept.begin() + copiedRoads[k].at, kept.begin() + copiedRoads[k].at + 2 );
-			copied -= 2;
-		}
-		copiedRoads.clear();
-		cutRoads.clear();
+		const Int from = clampi( roundi( thing.y + src.m.border ), 0, src.m.H - 1 ) * src.m.W + clampi( roundi( thing.x + src.m.border ), 0, src.m.W - 1 );
+		return levelWet[clampi( roundi( at.y ), 0, H - 1 ) * W + clampi( roundi( at.x ), 0, W - 1 )] && !( src.ground[from] & GROUND_WET );
 	};
+	/* A street of a town whose ground came out of a box of the exemplar's cells (y0, x0, y1, x1). One that
+		ran on out of the town is cut at the box's edge, and the network takes it from there. */
+	auto takeStreet = [&]( Int thing, const Int box[4], const std::function<YX( Real, Real )>& toTarget )
+	{
+		YX ends[2], at[2];
+		Bool inside[2];
+		for( Int e = 0; e < 2; e++ )
+		{
+			ends[e] = yx( src.m.things[thing + e].y + src.m.border, src.m.things[thing + e].x + src.m.border );
+			inside[e] = box[0] <= ends[e].y && ends[e].y < box[2] && box[1] <= ends[e].x && ends[e].x < box[3];
+			at[e] = toTarget( ends[e].y, ends[e].x );
+		}
+		if( !inside[0] && !inside[1] )
+			return;
+		const Int out = inside[0] ? 1 : 0;
+		const YX& in = at[1 - out];
+		const Real length = hypotr( at[out].y - in.y, at[out].x - in.x );
+		if( length <= 0.0f )
+			return;
+		const RMGTemplateStreetEnd ran = { 0.0f, 0.0f, ( at[out].x - in.x ) / length, ( at[out].y - in.y ) / length };
+		Real share = 1.0f;		// of the piece that stays
+		if( !inside[out] )
+		{
+			const YX& from = ends[1 - out];
+			const YX& to = ends[out];
+			if( to.y < box[0] ) share = std::min( share, ( box[0] - from.y ) / ( to.y - from.y ) );
+			if( to.y >= box[2] ) share = std::min( share, ( box[2] - from.y ) / ( to.y - from.y ) );
+			if( to.x < box[1] ) share = std::min( share, ( box[1] - from.x ) / ( to.x - from.x ) );
+			if( to.x >= box[3] ) share = std::min( share, ( box[3] - from.x ) / ( to.x - from.x ) );
+			if( share * length < STREET_LEAST )
+				share = 0.0f;
+			at[out] = yx( in.y + share * ( at[out].y - in.y ), in.x + share * ( at[out].x - in.x ) );
+		}
+		if( overWall( at[0], at[1] ) )
+			return;
+		if( !inside[out] )
+		{
+			network.m_streetEnds.push_back( ran );
+			network.m_streetEnds.back().m_x = at[out].x - b;
+			network.m_streetEnds.back().m_y = at[out].y - b;
+		}
+		if( share == 0.0f )
+			return;
+		const RMGTemplateRoad street = { { at[0].x - b, at[1].x - b }, { at[0].y - b, at[1].y - b }, -1, FALSE };
+		network.m_streets.push_back( street );
+		streetThings.push_back( thing );
+	};
+	Int copied = 0;
 
 	// the towns: every object of the exemplar inside each stamped box, moved with it; a road only with both ends inside
 	for( size_t s = 0; s < plan.stamps.size(); s++ )
@@ -7144,6 +6784,12 @@ Bool rmgSynthesise( const RandomMapSettings& clamped, const std::vector<char>& e
 			if( t.flags & FLAG_BRIDGE_FLAGS ) continue;
 			if( t.waypointID || t.name.startsWithNoCase( "supply" ) || t.name.startsWithNoCase( "tech" ) || strstr( t.name.str(), "aypoint" ) )
 				continue;
+			if( group == 2 && isStreet( t.name ) )
+			{
+				const Int box[4] = { st.sy, st.sx, st.sy + st.rows, st.sx + st.cols };
+				takeStreet( (Int)first, box, [&]( Real y, Real x ) { return yx( y - st.sy + st.ty, x - st.sx + st.tx ); } );
+				continue;
+			}
 			Bool inside = TRUE, onCliff = FALSE;
 			Real cys[2], cxs[2];
 			for( Int g = 0; g < group; g++ )
@@ -7154,28 +6800,23 @@ Bool rmgSynthesise( const RandomMapSettings& clamped, const std::vector<char>& e
 				cys[g] = cy - st.sy + st.ty;
 				cxs[g] = cx - st.sx + st.tx;
 				if( inside )
-					onCliff = onCliff || cliff[clampi( (Int)cys[g], 0, H - 1 ) * W + clampi( (Int)cxs[g], 0, W - 1 )];
+					onCliff = onCliff || cliff[clampi( (Int)cys[g], 0, H - 1 ) * W + clampi( (Int)cxs[g], 0, W - 1 )] || drowned( u, yx( cys[g], cxs[g] ) );
 			}
-			const Bool road = ( t.flags & FLAG_ROAD_POINT1 ) && group == 2;
-			if( inside && road )
+			if( inside && group == 2 )
 				onCliff = onCliff || overWall( yx( cys[0], cxs[0] ), yx( cys[1], cxs[1] ) );
 			if( !inside || onCliff )
-			{
-				if( road ) cutRoads.push_back( (Int)first );
 				continue;
-			}
-			if( road )
-			{
-				CopiedRoad one = { kept.size(), (Int)first, { yx( cys[0], cxs[0] ), yx( cys[1], cxs[1] ) } };
-				copiedRoads.push_back( one );
-			}
 			for( Int g = 0; g < group; g++ )
 			{
 				movedObject( src.m, (Int)( first + g ), skm.raw, cys[g], cxs[g], b, ++serial, kept );
 				copied++;
 			}
 		}
-		peelCutRoads();
+		if( mainRoad )
+		{
+			const RMGTemplateTown town = { st.tx + 0.5f * st.cols - b, st.ty + 0.5f * st.rows - b, 1.0f, 0.0f, 0.5f * st.cols, 0.5f * st.rows };
+			network.m_towns.push_back( town );
+		}
 	}
 
 	// each exemplar dock's and derrick's place in src.m.supplies or src.m.derricks, the lists padMoney counts in
@@ -7205,6 +6846,12 @@ Bool rmgSynthesise( const RandomMapSettings& clamped, const std::vector<char>& e
 			k += group;
 			if( ( t.flags & FLAG_BRIDGE_FLAGS ) || t.waypointID || strstr( t.name.str(), "aypoint" ) )
 				continue;
+			if( group == 2 && isStreet( t.name ) )
+			{
+				if( !pad )
+					takeStreet( (Int)first, copy.box, [&]( Real y, Real x ) { return copy.toTarget( y, x ); } );
+				continue;
+			}
 			const Bool money = t.name.startsWithNoCase( "supply" ) || t.name.startsWithNoCase( "tech" );
 			if( !pad && money )
 				continue;
@@ -7232,26 +6879,17 @@ Bool rmgSynthesise( const RandomMapSettings& clamped, const std::vector<char>& e
 				inside = copy.carries( u.y + sb, u.x + sb );
 				ats[g] = copy.toTarget( u.y + sb, u.x + sb );
 				const Int ty = roundi( ats[g].y ), tx = roundi( ats[g].x );
-				inside = inside && ty >= 0 && tx >= 0 && ty < H && tx < W;
+				inside = inside && ty >= 0 && tx >= 0 && ty < H && tx < W && !drowned( u, ats[g] );
 				if( inside && pad && group == 1 )
 				{
 					const Int o = clampi( roundi( u.y + sb ), 0, src.m.H - 1 ) * src.m.W + clampi( roundi( u.x + sb ), 0, src.m.W - 1 );
 					inside = !cliff[ty * W + tx] || src.m.cliff[o];
 				}
 			}
-			const Bool road = ( t.flags & FLAG_ROAD_POINT1 ) && group == 2;
-			if( inside && road )
+			if( inside && group == 2 )
 				inside = !overWall( ats[0], ats[1] );
 			if( !inside )
-			{
-				if( road ) cutRoads.push_back( (Int)first );
 				continue;
-			}
-			if( road )
-			{
-				CopiedRoad one = { kept.size(), (Int)first, { ats[0], ats[1] } };
-				copiedRoads.push_back( one );
-			}
 			for( Int g = 0; g < group; g++ )
 			{
 				const MapThing&u = src.m.things[first + g];
@@ -7262,73 +6900,101 @@ Bool rmgSynthesise( const RandomMapSettings& clamped, const std::vector<char>& e
 				copied++;
 			}
 		}
-		peelCutRoads();
+		if( mainRoad && !pad )
+		{
+			const YX middle = copy.toTarget( 0.5f * ( copy.box[0] + copy.box[2] ), 0.5f * ( copy.box[1] + copy.box[3] ) );
+			const RMGTemplateTown town = { middle.x - b, middle.y - b, Cos( copy.angle( 0.0f ) ), Sin( copy.angle( 0.0f ) ),
+				0.5f * copy.scale * ( copy.box[3] - copy.box[1] ), 0.5f * copy.scale * ( copy.box[2] - copy.box[0] ) };
+			network.m_towns.push_back( town );
+		}
 	}
 
-	/* A planned segment over half of whose length lies within a cell of a copied road of its kind is the
-		same road twice, which the renderer draws as two (Tournament City's DirtRoad5, Silent River's
-		TwoLane): it goes, and a neighbour of its chain left with a new end there joins the copied road at
-		its nearest point within ROAD_JOIN_SNAP, or is flagged to fade into it. */
+	if( mainRoad )
 	{
-		std::vector<Bool> along( plannedPieces.size(), FALSE );
-		for( size_t i = 0; i < plannedPieces.size(); i++ )
+		// an Object's body is x, y, z, angle, flags, then its template name (neutralObject)
+		auto standsInTheWay = [&]( const AsciiString& name, Int flags ) -> Bool
 		{
-			const PlannedPiece& piece = plannedPieces[i];
-			const Int steps = std::max( (Int)( 2.0f * hypotr( piece.ends[1].y - piece.ends[0].y, piece.ends[1].x - piece.ends[0].x ) ), 1 );
-			Int near = 0;
-			for( Int s = 0; s <= steps; s++ )
-			{
-				const YX p = yx( piece.ends[0].y + ( piece.ends[1].y - piece.ends[0].y ) * s / steps,
-					piece.ends[0].x + ( piece.ends[1].x - piece.ends[0].x ) * s / steps );
-				for( size_t c = 0; c < keptCopies.size(); c++ )
-					if( src.m.things[keptCopies[c].thing].name == plan.roads[piece.road].name
-						&& offRoad( p, keptCopies[c].ends[0], keptCopies[c].ends[1] ) <= 1.0f ) { near++; break; }
-			}
-			along[i] = 2 * near > steps + 1;
-		}
-		auto sharedByKept = [&]( const YX& p, size_t self ) -> Bool
-		{
-			for( size_t j = 0; j < plannedPieces.size(); j++ )
-				for( Int e = 0; e < 2; e++ )
-					if( j != self && !along[j] && plannedPieces[j].ends[e].y == p.y && plannedPieces[j].ends[e].x == p.x ) return TRUE;
-			return FALSE;
+			return ( flags & FLAG_BRIDGE_FLAGS ) || name.startsWithNoCase( "supply" ) || name.startsWithNoCase( "tech" )
+				|| ( civilian && civilian( name.str() ) );
 		};
-		for( size_t i = 0; i < plannedPieces.size(); i++ )
+		network.m_seed = seed;
+		network.m_playableCells = skm.playable;
+		network.m_exits = src.inv.roadExits;
+		network.m_wet.assign( levelWet.begin(), levelWet.end() );
+		for( size_t s = 0; s < f.starts.size(); s++ )
 		{
-			if( along[i] ) continue;
-			const PlannedPiece& piece = plannedPieces[i];
+			const Coord2D start = { f.starts[s].x - b, f.starts[s].y - b };
+			network.m_starts.push_back( start );
+		}
+		for( size_t k = 0; k < plan.bridges.size(); k++ )
+		{
+			const Coord2D a = { plan.bridges[k].a.x - b, plan.bridges[k].a.y - b }, z = { plan.bridges[k].z.x - b, plan.bridges[k].z.y - b };
+			network.m_bridges.push_back( std::make_pair( a, z ) );
+		}
+		for( size_t k = 0; k < kept.size(); k++ )
+		{
+			RMGTemplateThing thing;
+			readAscii( kept[k].body, 20, &thing.m_name );
+			thing.m_x = readReal( kept[k].body, 0 ) / MAP_XY;
+			thing.m_y = readReal( kept[k].body, 4 ) / MAP_XY;
+			thing.m_flags = readInt( kept[k].body, 16 );
+			if( standsInTheWay( thing.m_name, thing.m_flags ) )
+				network.m_things.push_back( thing );
+		}
+		rmgLayTemplateRoads( network, heights, W, H );
+		// a road cut lower than the sea past its bank would be a puddle beside it
+		Mask wetAfter( W * H );
+		waterNow( plan, heights, W, H, wetAfter, surfaceNow );
+		for( Int i = 0; i < W * H; i++ )
+			if( wetAfter[i] && !levelWet[i] )
+				heights[i] = (Int)ceilf( surfaceNow[i] ) + 1;
+
+		// what stood where a road runs now, and the ground it wears
+		Mask lines( W * H, 0 ), clear;
+		for( size_t r = 0; r < network.m_roads.size(); r++ )
+		{
+			const RMGTemplateRoad& road = network.m_roads[r];
+			if( road.m_street < 0 )
+				lineCells( yx( road.m_y[0] + b, road.m_x[0] + b ), yx( road.m_y[1] + b, road.m_x[1] + b ), W, H, lines );
+		}
+		maskGrow( lines, W, H, ROAD_CLEAR, clear );
+		for( size_t k = kept.size(); k-- > 0; )
+		{
+			AsciiString name;
+			readAscii( kept[k].body, 20, &name );
+			const Int flags = readInt( kept[k].body, 16 );
+			const Int x = clampi( (Int)( readReal( kept[k].body, 0 ) / MAP_XY ) + b, 0, W - 1 );
+			const Int y = clampi( (Int)( readReal( kept[k].body, 4 ) / MAP_XY ) + b, 0, H - 1 );
+			if( clear[y * W + x] && flags == 0 && !( name == "*Waypoints/Waypoint" ) && !standsInTheWay( name, flags ) )
+				kept.erase( kept.begin() + k );
+		}
+		cliffOf( heights, W, H, cliff );
+		Mask bare( W * H );
+		for( Int i = 0; i < W * H; i++ ) bare[i] = !stamped[i] && !cliff[i] && !levelWet[i];
+		wearRoadGround( src, lines, bare, W, H, seed, syMap, sxMap );
+
+		// each a pair of objects like the exemplar's own; where two kinds of road meet, both ends blend
+		Int mainThing = 0;
+		while( !( src.m.things[mainThing].flags & FLAG_ROAD_POINT1 ) || !( src.m.things[mainThing].name == mainRoad->name ) )
+			mainThing++;
+		auto thingOf = [&]( size_t r ) -> Int { return network.m_roads[r].m_street < 0 ? mainThing : streetThings[network.m_roads[r].m_street]; };
+		for( size_t r = 0; r < network.m_roads.size(); r++ )
+		{
+			const RMGTemplateRoad& road = network.m_roads[r];
 			for( Int e = 0; e < 2; e++ )
 			{
-				// the chain's neighbour on this end, gone
-				const size_t j = e == 0 ? i - 1 : i + 1;
-				if( ( e == 0 && i == 0 ) || j >= plannedPieces.size() || plannedPieces[j].road != piece.road || !along[j] ) continue;
-				if( sharedByKept( piece.ends[e], i ) ) continue;
-				const AsciiString& name = plan.roads[piece.road].name;
-				Real best = ROAD_JOIN_SNAP;
-				YX to = piece.ends[e];
-				for( size_t c = 0; c < keptCopies.size(); c++ )
+				Int flags = e == 0 ? FLAG_ROAD_POINT1 | ( road.m_square ? FLAG_ROAD_CORNER_TIGHT : 0 ) : FLAG_ROAD_POINT2;
+				if( road.m_street >= 0 )
+					flags = src.m.things[thingOf( r ) + e].flags & ~FLAG_ROAD_JOIN;
+				for( size_t o = 0; o < network.m_roads.size(); o++ )
 					for( Int g = 0; g < 2; g++ )
-					{
-						const YX& q = keptCopies[c].ends[g];
-						const Real d = hypotr( q.y - piece.ends[e].y, q.x - piece.ends[e].x );
-						if( src.m.things[keptCopies[c].thing].name == name && d < best ) { best = d; to = q; }
-					}
-				Chunk& end = kept[piece.at + e];
-				const Real wx = ( to.x - b ) * MAP_XY, wy = ( to.y - b ) * MAP_XY;
-				memcpy( &end.body[0], &wx, 4 );
-				memcpy( &end.body[4], &wy, 4 );
-				Int flags;
-				memcpy( &flags, &end.body[16], 4 );
-				flags |= FLAG_ROAD_JOIN;
-				memcpy( &end.body[16], &flags, 4 );
+						if( network.m_roads[o].m_x[g] == road.m_x[e] && network.m_roads[o].m_y[g] == road.m_y[e]
+							&& !( src.m.things[thingOf( o )].name == src.m.things[thingOf( r )].name ) )
+							flags |= FLAG_ROAD_JOIN;
+				movedObject( src.m, thingOf( r ) + e, skm.raw, road.m_y[e] + b, road.m_x[e] + b, b, ++serial, kept );
+				memcpy( &kept.back().body[16], &flags, 4 );
 			}
 		}
-		for( size_t i = plannedPieces.size(); i-- > 0; )
-			if( along[i] )
-			{
-				kept.erase( kept.begin() + plannedPieces[i].at, kept.begin() + plannedPieces[i].at + 2 );
-				segments--;
-			}
 	}
 
 	// the chunks: heights, textures, objects, water, the exemplar's light and weather
@@ -7421,7 +7087,7 @@ Bool rmgSynthesise( const RandomMapSettings& clamped, const std::vector<char>& e
 	r.m_rivers = (Int)plan.lines.size();
 	r.m_towns = (Int)plan.stamps.size();
 	r.m_tech = (Int)plan.tech.size();
-	r.m_roads = segments;
+	r.m_roads = (Int)network.m_roads.size();
 	r.m_trees = trees;
 	r.m_scenery = scenery;
 	r.m_patches = patches;
@@ -7437,7 +7103,7 @@ Bool rmgSynthesise( const RandomMapSettings& clamped, const std::vector<char>& e
 		"%d tech, %d bridges, %d rivers, %d road segments, %d towns, %d copies (%d objects), %d water areas, %d ramps cut, %d waypoints moved; "
 		"cut off: starts %d, docks and derricks %d, tech %d\n",
 		clamped.m_template.str(), seed, clamped.m_numPlayers, clamped.m_playableCells, patches, scenery, trees,
-		roundi( treesWanted ), (Int)plan.tech.size(), (Int)plan.bridges.size(), (Int)plan.lines.size(), segments, (Int)plan.stamps.size(),
+		roundi( treesWanted ), (Int)plan.tech.size(), (Int)plan.bridges.size(), (Int)plan.lines.size(), r.m_roads, (Int)plan.stamps.size(),
 		(Int)plan.copies.size(), copied, (Int)plan.water.size(), ramps, snapped, r.m_cutOffStarts, r.m_cutOffSites, r.m_cutOffTech ));
 	for( size_t n = 0; n < plan.notes.size(); n++ )
 		DEBUG_LOG(( "random map:   not built: %s\n", plan.notes[n].str() ));

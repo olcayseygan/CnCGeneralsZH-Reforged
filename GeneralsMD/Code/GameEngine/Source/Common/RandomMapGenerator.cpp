@@ -457,6 +457,9 @@ static const Int K_SCRIPT_LIST_DATA_VERSION_1 = 1;
 #define RMG_ROAD_DETOUR			2.0f	///< a road between two neighbours this many times the straight line gets a second way round
 #define RMG_YARD_HALF			5.0f	///< half a side of the square at a bridge's end no other road comes to
 #define RMG_YARD_APART			20.0f	///< cells from that end to its middle at the least
+#define RMG_PLAZA_LEAST			6.0f	///< half a side of the smallest square a template's base gets where the whole one does not fit
+#define RMG_STREET_BRIDGE		5.0f	///< cells from a bridge's end a template town's street that led up to it stops at the most
+#define RMG_STREET_ROUND		60.0f	///< cells round by road from a street's cut end to where a road from it comes in, at the least
 #define RMG_ROAD_DETOUR_FAR		0.6f	///< of the detour's length, how far along it that way comes back in at the least
 #define RMG_ROAD_LEVEL_PASSES	60		///< times the ground's height is averaged along a road: a hump shorter than a dozen cells goes
 #define RMG_ROAD_BANK			5.0f	///< past the roadway, over which the ground under a road eases into the ground beside it
@@ -1709,7 +1712,9 @@ public:
 
 	/// A template map's ground given a plain map's finish (rmgFinishTemplateGround).
 	void finishTemplateGround( Int playableCells, std::vector<Int>& heights, Int width, Int height,
-		const std::vector< std::vector<Int> >& roads, const std::vector<char>& keep, const std::vector<char>& walls, Bool settle );
+		const std::vector<char>& keep, const std::vector<char>& walls );
+	/// And its roads (rmgLayTemplateRoads).
+	void layTemplateRoads( RMGTemplateNetwork& network, std::vector<Int>& heights, Int width, Int height );
 
 	Int cellIndex( Int x, Int y ) const { return y * m_width + x; }
 	UnsignedByte heightAtCell( Int x, Int y ) const { return m_heights[cellIndex( x, y )]; }
@@ -1972,6 +1977,11 @@ private:
 	void levelRoads( void );
 	void buildRoadNetwork( void );
 	void drawRoadNetwork( void );
+	void takeTemplateGround( Int playableCells, const std::vector<Int>& heights, Int width, Int height );
+	Int layPlazaThatFits( const RMGPoint& centre );
+	void takeStreets( const RMGTemplateNetwork& network );
+	void joinStreetEnds( const std::vector<Int>& streetEnds );
+	void dropStreetsApart( const std::vector<Int>& plazas );
 	void recordRoad( Real fromX, Real fromY, Real toX, Real toY );
 	Int spanBytes( Int x, Int y ) const;
 	void markStandingGround( std::vector<char>& keep ) const;
@@ -7382,14 +7392,8 @@ void RMGLayout::relayRoads( void )
 	m_carveKeep = NULL;
 }
 
-/** A template map's finished ground through the plain map's last two passes: every road laid at a
-	road's grade with a cutting through a crest it tops (routeProfile and cutTowardLevel, as relayRoads
-	lays a plain map's ways), then with settle settleSlopes and the roads laid once more, since easing a
-	cutting's banks spills them back over the way. keep is markStandingGround's mask for the template's
-	ground, walls the cells its exemplar painted as cliff. Only the members those passes read are set,
-	so a layout used this way builds nothing else. */
-void RMGLayout::finishTemplateGround( Int playableCells, std::vector<Int>& heights, Int width, Int height,
-	const std::vector< std::vector<Int> >& roads, const std::vector<char>& keep, const std::vector<char>& walls, Bool settle )
+/// Takes up a template map's ground, for a layout that finishes it and builds nothing of its own.
+void RMGLayout::takeTemplateGround( Int playableCells, const std::vector<Int>& heights, Int width, Int height )
 {
 	m_settings = RandomMapSettings();
 	m_settings.m_playableCells = playableCells;
@@ -7398,42 +7402,30 @@ void RMGLayout::finishTemplateGround( Int playableCells, std::vector<Int>& heigh
 	m_lockCarves = FALSE;
 	m_width = width;
 	m_height = height;
-	m_waterHeight = 0.0f;			// the template's water is in keep, every level of it
+	m_waterHeight = 0.0f;
 	m_heights.resize( heights.size() );
 	for( size_t i = 0; i < heights.size(); i++ )
 		m_heights[i] = (UnsignedByte)( heights[i] < 0 ? 0 : heights[i] > 255 ? 255 : heights[i] );
-	m_roads = roads;
-	m_roadCarved.assign( roads.size(), TRUE );
-	std::vector<Real> profile;
-	for( Int pass = 0; pass < ( settle ? 2 : 1 ); pass++ )
-	{
-		if( pass > 0 )
-		{
-			std::vector<char> settleKeep( keep );
-			settleSlopesKeeping( settleKeep, &walls, RMG_SETTLE_TEMPLATE_PASSES, RMG_SETTLE_TEMPLATE_MOST );
-		}
-		m_carveKeep = &keep;
-		for( UnsignedInt r = 0; r < m_roads.size(); r++ )
-		{
-			routeProfile( m_roads[r], profile );
-			for( UnsignedInt i = 0; i < m_roads[r].size(); i++ )
-			{
-				Int cell = m_roads[r][i];
-				if( fabsf( profile[i] - (Real)m_heights[cell] ) >= 1.0f )
-					cutTowardLevel( cell % m_width, cell / m_width, profile[i], FALSE, 0.0f, 0.0f, 0.0f );
-			}
-		}
-		m_carveKeep = NULL;
-	}
+}
+
+/** A template map's finished ground through settleSlopes. keep is markStandingGround's mask for the
+	template's ground, its water at every level of it included, walls the cells its exemplar painted as
+	cliff. */
+void RMGLayout::finishTemplateGround( Int playableCells, std::vector<Int>& heights, Int width, Int height,
+	const std::vector<char>& keep, const std::vector<char>& walls )
+{
+	takeTemplateGround( playableCells, heights, width, height );
+	std::vector<char> settleKeep( keep );
+	settleSlopesKeeping( settleKeep, &walls, RMG_SETTLE_TEMPLATE_PASSES, RMG_SETTLE_TEMPLATE_MOST );
 	for( size_t i = 0; i < heights.size(); i++ )
 		heights[i] = m_heights[i];
 }
 
 void rmgFinishTemplateGround( Int playableCells, std::vector<Int>& heights, Int width, Int height,
-	const std::vector< std::vector<Int> >& roads, const std::vector<char>& keep, const std::vector<char>& walls, Bool settle )
+	const std::vector<char>& keep, const std::vector<char>& walls )
 {
 	RMGLayout layout;
-	layout.finishTemplateGround( playableCells, heights, width, height, roads, keep, walls, settle );
+	layout.finishTemplateGround( playableCells, heights, width, height, keep, walls );
 }
 
 /** Earthwork round one cell of a route, and no more of it than the route needs. The ground near the
@@ -10030,8 +10022,8 @@ Bool RMGLayout::streetFits( Real fromX, Real fromY, Real toX, Real toY ) const
 	return TRUE;
 }
 
-/** Streets that lead nowhere go, back to the last crossing with another way on, and with them the ways
-	out of a crossing no street reaches. */
+/** Streets that lead nowhere go, back to the last crossing with another way on or to a bridge, and with them
+	the ways out of a crossing no street reaches. */
 void RMGLayout::pruneDeadStreets( void )
 {
 	for( Bool pruned = TRUE; pruned; )
@@ -10039,7 +10031,7 @@ void RMGLayout::pruneDeadStreets( void )
 		pruned = FALSE;
 		for( Int l = (Int)m_roadLinks.size() - 1; l >= 0; l-- )
 		{
-			if( roadDegree( m_roadLinks[l].m_from ) > 1 && roadDegree( m_roadLinks[l].m_to ) > 1 )
+			if( m_roadLinks[l].m_kind == RMG_ROAD_DECK || ( roadDegree( m_roadLinks[l].m_from ) > 1 && roadDegree( m_roadLinks[l].m_to ) > 1 ) )
 				continue;
 			m_roadLinks.erase( m_roadLinks.begin() + l );
 			pruned = TRUE;
@@ -11078,6 +11070,192 @@ void RMGLayout::drawRoadNetwork( void )
 	}
 	m_objects.resize( kept );
 	m_objects.insert( m_objects.end(), paved.begin(), paved.end() );
+}
+
+/** The widest square of road, down to RMG_PLAZA_LEAST, whose sides lie on ground a road can take: a base
+	copied off a shipped map may have a wall, a pond or a house nearer its start than a plain map's level
+	reaches. A node of it, or -1 where none fits. */
+Int RMGLayout::layPlazaThatFits( const RMGPoint& centre )
+{
+	for( Real half = RMG_PLAZA_HALF; half >= RMG_PLAZA_LEAST; half -= 1.0f )
+	{
+		Bool fits = TRUE;
+		for( Real along = -half; along <= half && fits; along += 1.0f )
+		{
+			const Real sides[4][2] = { { along, -half }, { along, half }, { -half, along }, { half, along } };
+			for( Int side = 0; side < 4 && fits; side++ )
+			{
+				const Int cell = roadCellAt( centre.m_cellX + sides[side][0], centre.m_cellY + sides[side][1] );
+				fits = cell >= 0 && m_roadGround[cell] != RMG_GROUND_CLOSED;
+			}
+		}
+		if( fits )
+			return layPlaza( centre, half );
+	}
+	return -1;
+}
+
+/** The streets of a template's towns, each town a plate no road but its own streets crosses, with a way
+	out where a street was cut at the town's edge. A street that led up to a bridge still does. */
+void RMGLayout::takeStreets( const RMGTemplateNetwork& network )
+{
+	for( size_t t = 0; t < network.m_towns.size(); t++ )
+	{
+		const RMGTemplateTown& town = network.m_towns[t];
+		const RMGTownPlate plate = { town.m_x, town.m_y, town.m_cosine, town.m_sine,
+			-town.m_halfAcross, town.m_halfAcross, -town.m_halfDown, town.m_halfDown };
+		m_townPlates.push_back( plate );
+	}
+	const UnsignedInt firstLink = m_roadLinks.size();
+	for( size_t s = 0; s < network.m_streets.size(); s++ )
+	{
+		const RMGTemplateRoad& street = network.m_streets[s];
+		const Int from = roadNodeAt( street.m_x[0], street.m_y[0] );
+		linkRoad( from, roadNodeAt( street.m_x[1], street.m_y[1] ), RMG_ROAD_STREET );
+	}
+	const UnsignedInt lastLink = m_roadLinks.size();
+	for( UnsignedInt b = 0; b < m_riverBridges.size(); b++ )
+	{
+		const RMGPoint ends[2] = { m_riverBridges[b].first, m_riverBridges[b].second };
+		for( Int e = 0; e < 2; e++ )
+		{
+			Int nearest = -1;
+			Real apart = RMG_STREET_BRIDGE;
+			for( UnsignedInt l = firstLink; l < lastLink; l++ )
+			{
+				const Int nodes[2] = { m_roadLinks[l].m_from, m_roadLinks[l].m_to };
+				for( Int n = 0; n < 2; n++ )
+				{
+					const Real distance = cellsBetween( m_roadNodes[nodes[n]], ends[e] );
+					if( distance >= apart )
+						continue;
+					apart = distance;
+					nearest = nodes[n];
+				}
+			}
+			if( nearest >= 0 )
+				linkRoad( nearest, roadNodeAt( ends[e].m_cellX, ends[e].m_cellY ), RMG_ROAD_DECK );
+		}
+	}
+}
+
+/// A road from every street still cut off at its town's edge to somewhere a good way round, where one can go.
+void RMGLayout::joinStreetEnds( const std::vector<Int>& streetEnds )
+{
+	for( UnsignedInt s = 0; s < streetEnds.size(); s++ )
+	{
+		const Int end = streetEnds[s];
+		if( roadDegree( end ) != 1 )
+			continue;
+		std::vector<Real> distances;
+		roadDistances( end, distances );
+		joinRoads( [&]( const RMGRoadDoor& door ) { return (Bool)( door.m_node == end ); },
+			[&]( const RMGRoadDoor& door ) { return (Bool)( distances[door.m_node] < 0.0f || distances[door.m_node] > RMG_STREET_ROUND ); }, FALSE );
+	}
+}
+
+/// Streets no road from any start's square comes to go, and with pruneDeadStreets every one that ends nowhere.
+void RMGLayout::dropStreetsApart( const std::vector<Int>& plazas )
+{
+	std::vector<Int> nets;
+	roadNets( nets );
+	for( Int l = (Int)m_roadLinks.size() - 1; l >= 0; l-- )
+	{
+		Bool reached = m_roadLinks[l].m_kind != RMG_ROAD_STREET;
+		for( UnsignedInt p = 0; p < plazas.size() && !reached; p++ )
+			reached = nets[m_roadLinks[l].m_from] == nets[plazas[p]];
+		if( !reached )
+			m_roadLinks.erase( m_roadLinks.begin() + l );
+	}
+	pruneDeadStreets();
+}
+
+void RMGLayout::layTemplateRoads( RMGTemplateNetwork& network, std::vector<Int>& heights, Int width, Int height )
+{
+	takeTemplateGround( network.m_playableCells, heights, width, height );
+	m_settings.m_seed = network.m_seed;
+	m_settings.m_numPlayers = (Int)network.m_starts.size();
+	m_waterHeight = 256.0f;		// over every byte: the mask alone says what is wet
+	m_roadTurns = 1;
+	seedPermutation( m_settings.m_seed, m_perm );
+	m_inLake = network.m_wet;
+	buildLakeMask();
+	auto pointAt = []( const Coord2D& at ) -> RMGPoint
+	{
+		const RMGPoint point = { at.x, at.y };
+		return point;
+	};
+	for( size_t t = 0; t < network.m_things.size(); t++ )
+	{
+		RMGObject object;
+		object.m_templateName = network.m_things[t].m_name;
+		object.m_worldX = network.m_things[t].m_x * MAP_XY_FACTOR;
+		object.m_worldY = network.m_things[t].m_y * MAP_XY_FACTOR;
+		object.m_angle = 0.0f;
+		object.m_waypointID = 0;
+		object.m_flags = network.m_things[t].m_flags;
+		m_objects.push_back( object );
+	}
+	for( size_t b = 0; b < network.m_bridges.size(); b++ )
+		m_riverBridges.push_back( std::make_pair( pointAt( network.m_bridges[b].first ), pointAt( network.m_bridges[b].second ) ) );
+
+	buildPassability();
+	markRoadGround( 1 );
+	std::vector<Int> plazas;
+	for( size_t s = 0; s < network.m_starts.size(); s++ )
+	{
+		m_starts.push_back( pointAt( network.m_starts[s] ) );
+		const Int plaza = layPlazaThatFits( m_starts.back() );
+		if( plaza >= 0 )
+			plazas.push_back( plaza );
+	}
+	takeStreets( network );
+	std::vector<Int> streetEnds;
+	for( size_t e = 0; e < network.m_streetEnds.size(); e++ )
+	{
+		const RMGTemplateStreetEnd& end = network.m_streetEnds[e];
+		streetEnds.push_back( roadNodeAt( end.m_x, end.m_y ) );
+		addRoadPort( streetEnds.back(), end.m_outX, end.m_outY, FALSE );
+	}
+	priceUnevenGround();
+	markRoadGround( 0 );
+	joinTrenchBridges();
+	joinNetworks();
+	joinStreetEnds( streetEnds );
+	dropStreetsApart( plazas );
+	markRoadGround( 0 );
+	if( plazas.size() == m_starts.size() )
+		shortenDetours( plazas );
+	std::vector<RMGPoint> exits;
+	for( Int e = 0; e < min( network.m_exits, RMG_EXITS_MOST ); e++ )
+		if( !layRoadOut( e, exits, RMG_EXIT_START_CLEAR ) )
+			break;
+	levelRoads();
+
+	for( UnsignedInt l = 0; l < m_roadLinks.size(); l++ )
+	{
+		const RMGRoadLink& link = m_roadLinks[l];
+		if( link.m_kind == RMG_ROAD_DECK )
+			continue;
+		const RMGPoint& from = m_roadNodes[link.m_from];
+		const RMGPoint& to = m_roadNodes[link.m_to];
+		RMGTemplateRoad road = { { from.m_cellX, to.m_cellX }, { from.m_cellY, to.m_cellY }, -1, link.m_kind == RMG_ROAD_PLAZA };
+		for( size_t s = 0; s < network.m_streets.size() && link.m_kind == RMG_ROAD_STREET && road.m_street < 0; s++ )
+		{
+			const RMGTemplateRoad& street = network.m_streets[s];
+			if( street.m_x[0] == road.m_x[0] && street.m_y[0] == road.m_y[0] && street.m_x[1] == road.m_x[1] && street.m_y[1] == road.m_y[1] )
+				road.m_street = (Int)s;
+		}
+		network.m_roads.push_back( road );
+	}
+	for( size_t i = 0; i < heights.size(); i++ )
+		heights[i] = m_heights[i];
+}
+
+void rmgLayTemplateRoads( RMGTemplateNetwork& network, std::vector<Int>& heights, Int width, Int height )
+{
+	RMGLayout layout;
+	layout.layTemplateRoads( network, heights, width, height );
 }
 
 /// Whether a point is far enough from every lake to build or pave on.

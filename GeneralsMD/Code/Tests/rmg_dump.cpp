@@ -22,6 +22,8 @@
 //   rmg_dump <folder> <players> <tiny|small|normal|large|huge>[:style] <seed> [seed ...]
 //
 // A style of @file.map makes the maps from that shipped map as their template (RandomMapTemplate.cpp).
+// RMG_TEMPLATE_CIVILIANS names a file of town building names, one a line, as in test_gameengine.cpp;
+// without it a template map has no towns.
 // A tool, not a test: it checks nothing and ctest does not run it. Each map lands in
 // <folder>/<seed>_<players>p_<size>.map, the bytes the game itself would load.
 
@@ -30,6 +32,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -72,6 +75,23 @@ static bool readMap( const std::string& path, std::vector<char>& bytes )
 	return readBytes > 0 && readBytes == bytes.size();
 }
 
+static std::vector<AsciiString> theCivilians;
+
+static Bool isListedCivilian( const char *name )
+{
+	for( size_t i = 0; i < theCivilians.size(); i++ )
+		if( theCivilians[i].compareNoCase( name ) == 0 )
+			return TRUE;
+	return FALSE;
+}
+
+static void readCivilians( const char *path )
+{
+	std::ifstream list( path );
+	for( std::string name; std::getline( list, name ); )
+		theCivilians.push_back( AsciiString( name.substr( 0, name.find( '\r' ) ).c_str() ) );
+}
+
 int main( int argc, char **argv )
 {
 	const std::string kind = argc > FIRST_SEED_ARGUMENT ? argv[3] : "";
@@ -94,6 +114,9 @@ int main( int argc, char **argv )
 	initMemoryManager();
 	TheNameKeyGenerator = NEW NameKeyGenerator;
 	TheNameKeyGenerator->init();
+	const char *civilians = getenv( "RMG_TEMPLATE_CIVILIANS" );
+	if( civilians )
+		readCivilians( civilians );
 
 	for( int argument = FIRST_SEED_ARGUMENT; argument < argc; argument++ )
 	{
@@ -104,13 +127,17 @@ int main( int argc, char **argv )
 		settings.m_playableCells = RandomMapGenerator::cellsFor( (RandomMapSize)size, settings.m_numPlayers );
 
 		std::vector<char> bytes;
+		RMGTemplateReport report;
 		if( exemplar.empty() )
 			RandomMapGenerator::generate( settings, bytes );
-		else if( !rmgSynthesise( settings, exemplar, NULL, bytes, NULL, NULL ) )
+		else if( !rmgSynthesise( settings, exemplar, isListedCivilian, bytes, NULL, &report ) )
 		{
 			fprintf( stderr, "rmg_dump: no map from %s\n", style.c_str() );
 			return 1;
 		}
+		else
+			printf( "%s: %d towns, %d roads, %d bridges, cut off %d starts %d sites %d tech\n%s", argv[argument], report.m_towns,
+				report.m_roads, report.m_bridges, report.m_cutOffStarts, report.m_cutOffSites, report.m_cutOffTech, report.m_notes.str() );
 
 		const std::string path = std::string( argv[1] ) + "/" + argv[argument] + "_" + argv[2] + "p_"
 			+ kind.substr( 0, colon ) + ( exemplar.empty() ? style : "template" ) + ".map";

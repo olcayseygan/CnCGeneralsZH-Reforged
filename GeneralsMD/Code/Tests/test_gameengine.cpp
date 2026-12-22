@@ -18508,8 +18508,8 @@ TEST(a_template_map_comes_out_the_same_twice_and_every_start_walks_to_every_othe
 	// the bytes themselves, pinned like the generator's: a change here is a change to every template map's name
 	// Re-pinned for eadc837a1 (AOD bridges), whose version bump 28 -> 29 moved one bit of each, as it did
 	// the generator's own pins; the template map's bytes did not change. Version 32 (the layouts) moved them
-	// by its version byte alone the same way.
-	static const UnsignedInt theTemplateFingerprints[2] = { 0x65946231u, 0xA22EC887u };
+	// by its version byte alone the same way. Version 35 (rivers, bridges and one road network) moved the bytes too.
+	static const UnsignedInt theTemplateFingerprints[2] = { 0x65946A31u, 0x5AFC8F86u };
 	for( Int players = 2; players <= 8; players += 6 )
 	{
 		RandomMapSettings settings;
@@ -19687,9 +19687,9 @@ TEST(a_template_map_never_comes_smaller_than_its_tiny_size)
 	into, every end cut square, in the 0- and 45-degree doglegs of a grid path and in pieces shorter
 	than the exemplar's, and a pad brought along a stub flagged to join a road the pad left behind.
 	Heartland Shield at 4 seats had no tee, 44 ends in the open, none of them flagged to join, and 60%
-	of its segments on the grid's bearings. The exemplar is the generated one with a ring road laid
-	through its starts and that stub off the first start, the one way a test has roads without the
-	game's archives. */
+	of its segments on the grid's bearings. Now the roads are one network, a square of it at every start
+	and no end but off the map. The exemplar is the generated one with a ring road laid through its starts
+	and that stub off the first start, the one way a test has roads without the game's archives. */
 //-------------------------------------------------------------------------------------------------
 TEST(a_template_maps_roads_meet_the_roads_they_run_into_and_leave_no_stub)
 {
@@ -19752,39 +19752,83 @@ TEST(a_template_maps_roads_meet_the_roads_they_run_into_and_leave_no_stub)
 	parseGeneratedMap( map );
 
 	// every road pair's ends, counted by exact point: the renderer joins two roads only where they share one
-	std::map< std::pair<Real, Real>, Int > ends, joins;
-	Int pairs = 0, stubs = 0, gridBearing = 0;
+	typedef std::pair<Real, Real> RoadPoint;
+	std::map<RoadPoint, Int> ends;
+	std::map< RoadPoint, std::vector<RoadPoint> > beside;
+	std::map<RoadPoint, Bool> square;
+	Int pairs = 0, ways = 0, stubs = 0, gridBearing = 0;
 	for( Int i = 0; i + 1 < theRMGParse.m_numObjects; i++ )
 	{
 		if( !( theRMGParse.m_objectFlags[i] & FLAG_ROAD_POINT1 ) || !( theRMGParse.m_objectFlags[i + 1] & FLAG_ROAD_POINT2 ) )
 			continue;
 		pairs++;
 		stubs += theRMGParse.m_objectNames[i] == "TestStub";
+		RoadPoint at[2];
 		for( Int e = 0; e < 2; e++ )
 		{
-			std::pair<Real, Real> at( theRMGParse.m_objectPositions[i + e].x, theRMGParse.m_objectPositions[i + e].y );
-			ends[at]++;
-			joins[at] |= ( theRMGParse.m_objectFlags[i + e] & FLAG_ROAD_JOIN ) != 0;
+			at[e] = RoadPoint( theRMGParse.m_objectPositions[i + e].x, theRMGParse.m_objectPositions[i + e].y );
+			ends[at[e]]++;
 		}
-		Real degrees = atan2f( theRMGParse.m_objectPositions[i + 1].y - theRMGParse.m_objectPositions[i].y,
-			theRMGParse.m_objectPositions[i + 1].x - theRMGParse.m_objectPositions[i].x ) * 180.0f / PI;
-		degrees = fmodf( degrees + 360.0f, 45.0f );
-		gridBearing += std::min( degrees, 45.0f - degrees ) < 3.0f;
+		beside[at[0]].push_back( at[1] );
+		beside[at[1]].push_back( at[0] );
+		if( theRMGParse.m_objectFlags[i] & FLAG_ROAD_CORNER_TIGHT )
+			square[at[0]] = square[at[1]] = TRUE;
 	}
-	Int tees = 0, bare = 0;
-	for( std::map< std::pair<Real, Real>, Int >::iterator it = ends.begin(); it != ends.end(); ++it )
+	// a start's square stands square to the map, and the ways leave it straight out
+	for( std::map< RoadPoint, std::vector<RoadPoint> >::iterator it = beside.begin(); it != beside.end(); ++it )
+		for( size_t n = 0; n < it->second.size(); n++ )
+		{
+			const RoadPoint& from = it->first;
+			const RoadPoint& to = it->second[n];
+			if( to < from || square[from] || square[to] )
+				continue;
+			ways++;
+			const Real degrees = fmodf( atan2f( to.second - from.second, to.first - from.first ) * 180.0f / PI + 360.0f, 45.0f );
+			gridBearing += std::min( degrees, 45.0f - degrees ) < 3.0f;
+		}
+	const Real playable = settings.m_playableCells * MAP_XY_FACTOR;
+	Int tees = 0, openEnds = 0;
+	for( std::map<RoadPoint, Int>::iterator it = ends.begin(); it != ends.end(); ++it )
 	{
 		tees += it->second >= 3;
-		bare += it->second == 1 && !joins[it->first];
+		const RoadPoint& at = it->first;
+		openEnds += it->second == 1 && at.first > 0.0f && at.second > 0.0f && at.first < playable && at.second < playable;
 	}
-	printf( "  %d road pairs, %d tees, %d ends cut square, %d on the grid's bearings, %d stubs\n", pairs, tees, bare, gridBearing, stubs );
-	CHECK( pairs > 0 );
+	// everywhere the roads lead from one end of the first of them
+	std::map<RoadPoint, Bool> reached;
+	std::vector<RoadPoint> open( 1, ends.empty() ? RoadPoint() : ends.begin()->first );
+	while( !open.empty() )
+	{
+		const RoadPoint at = open.back();
+		open.pop_back();
+		if( reached[at] )
+			continue;
+		reached[at] = TRUE;
+		open.insert( open.end(), beside[at].begin(), beside[at].end() );
+	}
+	const Real SQUARE_REACH = 16.0f * MAP_XY_FACTOR;
+	Int roadless = 0, numStarts = 0;
+	for( size_t i = 0; i < theRMGParse.m_waypointNames.size(); i++ )
+	{
+		if( !theRMGParse.m_waypointNames[i].startsWith( "Player_" ) || !theRMGParse.m_waypointNames[i].endsWith( "_Start" ) )
+			continue;
+		numStarts++;
+		Bool onRoad = FALSE;
+		for( std::map<RoadPoint, Int>::iterator it = ends.begin(); it != ends.end(); ++it )
+			onRoad = onRoad || hypotf( it->first.first - theRMGParse.m_waypointPositions[i].x, it->first.second - theRMGParse.m_waypointPositions[i].y ) < SQUARE_REACH;
+		roadless += !onRoad;
+	}
+	printf( "  %d road pairs, %d tees, %d ends on the map, %d of %d ways on the grid's bearings, %d stubs, %d of %d points in one network, %d of %d starts without a road\n",
+		pairs, tees, openEnds, gridBearing, ways, stubs, (Int)reached.size(), (Int)ends.size(), roadless, numStarts );
+	CHECK( ways > 0 );
 	// a road that runs into another ends on it
 	CHECK( tees > 0 );
-	// an end in the open fades out
-	CHECK_EQ( bare, 0 );
-	// a grid path pulled straight: at most a third of the segments on 0 or 45 degrees
-	CHECK( gridBearing * 3 <= pairs );
+	CHECK_EQ( openEnds, 0 );
+	CHECK_EQ( (Int)reached.size(), (Int)ends.size() );
+	CHECK_EQ( numStarts, settings.m_numPlayers );
+	CHECK_EQ( roadless, 0 );
+	// a grid path pulled straight: at most a third of the ways on 0 or 45 degrees
+	CHECK( gridBearing * 3 <= ways );
 	// a stub whose road stayed behind stays behind too
 	CHECK_EQ( stubs, 0 );
 }

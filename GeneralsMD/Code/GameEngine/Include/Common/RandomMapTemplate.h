@@ -87,13 +87,58 @@ extern Real rmgJoinShare( Int pairLeast, Int sum );
 	no scenery, towns or bunkers. */
 extern void rmgBuildSkeleton( const RandomMapSettings& settings, std::vector<char>& mapBytes );
 
-/** And the plain map's finish on a template map's ground (map cells, border in): each road in roads
-	(the cells along it, in order) laid at a road's grade with a cutting through any crest it tops, then
-	with settle no walkable cell left in the band that reads as a cliff and the roads laid again. keep
-	is 1 where nothing may move and 2 on the shore, which keeps even a spike; walls the cells that
-	steepen into a cliff rather than ease. */
+/** And the plain map's finish on a template map's ground (map cells, border in): no walkable cell left
+	in the band that reads as a cliff. keep is 1 where nothing may move and 2 on the shore, which keeps
+	even a spike; walls the cells that steepen into a cliff rather than ease. */
 extern void rmgFinishTemplateGround( Int playableCells, std::vector<Int>& heights, Int width, Int height,
-	const std::vector< std::vector<Int> >& roads, const std::vector<char>& keep, const std::vector<char>& walls,
-	Bool settle );
+	const std::vector<char>& keep, const std::vector<char>& walls );
+
+/// What stands on a template map and a road goes round, or a bridge's end. Playable cells, like all below.
+struct RMGTemplateThing
+{
+	AsciiString m_name;
+	Real m_x, m_y;
+	Int m_flags;				///< MapObject's own
+};
+
+/// A town copied from the exemplar: a box about its middle, turned by the angle whose cosine and sine these are.
+struct RMGTemplateTown
+{
+	Real m_x, m_y;
+	Real m_cosine, m_sine;
+	Real m_halfAcross, m_halfDown;
+};
+
+/// A street cut at its town's edge, and the way it ran on out of it.
+struct RMGTemplateStreetEnd { Real m_x, m_y, m_outX, m_outY; };
+
+struct RMGTemplateRoad
+{
+	Real m_x[2], m_y[2];
+	Int m_street;				///< which of m_streets it is, -1 for a road the network laid
+	Bool m_square;				///< a side of a start's square, whose corners turn tight
+};
+
+/// A template map's roads: what they have to go by, and what comes out.
+struct RMGTemplateNetwork
+{
+	Int m_seed;
+	Int m_playableCells;
+	Int m_exits;									///< roads wanted off the map
+	std::vector<char> m_wet;			///< map cells under water
+	std::vector<RMGTemplateThing> m_things;
+	std::vector<Coord2D> m_starts;
+	std::vector< std::pair<Coord2D, Coord2D> > m_bridges;
+	std::vector<RMGTemplateTown> m_towns;
+	std::vector<RMGTemplateRoad> m_streets;
+	std::vector<RMGTemplateStreetEnd> m_streetEnds;
+
+	std::vector<RMGTemplateRoad> m_roads;		///< out: every road and every street that leads somewhere
+};
+
+/** The plain map's road network (RMGLayout::buildRoadNetwork) on a template map's finished ground: a
+	square round every start, the towns' streets, the bridges and the ways off the map in one piece with
+	no loose end, and the ground levelled under them. */
+extern void rmgLayTemplateRoads( RMGTemplateNetwork& network, std::vector<Int>& heights, Int width, Int height );
 
 #endif  // __RANDOMMAPTEMPLATE_H_

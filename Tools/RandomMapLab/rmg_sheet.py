@@ -16,7 +16,7 @@ One line per map goes to stdout:
     steep     cells of road whose ground spans more than ROAD_SPAN_MOST bytes across the roadway
     sunk      cells of road under water
     bare      bridges without a road at both ends
-    road      cells of road
+    road      cells of road, the PAVEMENTS beside a town's houses left out of this and the rest
 """
 
 import argparse
@@ -38,6 +38,7 @@ FOOTPRINT_CELLS = {"SupplyDock": 5, "TechOilDerrick": 3, "SupplyPileSmall": 2}
 BUILDING_FOOTPRINT_CELLS = 2
 PLAZA_REACH = 16.0
 ROAD_SPAN_MOST = 10
+PAVEMENTS = ("Sidewalk", "DryCracks")
 ROAD_HALF_WIDTH = 2
 BRIDGE_JOIN_CELLS = 3.0
 WATER_COLOUR = np.array([40.0, 80.0, 150.0])
@@ -83,7 +84,8 @@ class Map:
         shape = (self.style.height, self.style.width)
         self.heights = np.frombuffer(bytes(self.style.heights), np.uint8).reshape(shape).astype(np.float64)
         self.wet = self.water_mask()
-        self.roads = flagged_pairs(data, mapfeatures.FLAG_ROAD_POINT1, mapfeatures.FLAG_ROAD_POINT2)
+        self.roads = [road for road in flagged_pairs(data, mapfeatures.FLAG_ROAD_POINT1, mapfeatures.FLAG_ROAD_POINT2)
+                      if not road[0].startswith(PAVEMENTS)]
         self.bridges = flagged_pairs(data, mapfeatures.FLAG_BRIDGE_POINT1, mapfeatures.FLAG_BRIDGE_POINT2)
 
     def water_mask(self):

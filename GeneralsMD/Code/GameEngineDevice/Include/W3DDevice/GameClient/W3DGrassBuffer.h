@@ -117,7 +117,8 @@ private:
 		MAX_CHUNK_INDICES = 63488,
 		BUFFER_STEP = 2048,					///< a slot's buffers grow in these
 		BUILDS_PER_FRAME = 2,				///< bakes a frame, dirty slots included; missing chunks take more while BUILD_BUDGET_MS lasts
-		BUILD_BUDGET_MS = 3,				///< missing chunks only: after a minimap jump the far firs fill in a few frames, not 1 to 2 s
+		BUILD_BUDGET_MS = 3,				///< missing chunks only: a pan's leading strip, and the blades after a jump (GrassDetail::bladesShown)
+		JUMP_BUDGET_MS = 100,				///< the one picture after a jump, for the props and again for the field; about 50 is usual
 		MAX_DRAWN_THIN = 25000			///< cards (tufts, twigs, pebbles) drawn in a frame at most
 	};
 
@@ -197,6 +198,7 @@ private:
 	std::vector<Slot> m_slots; ///< grow to the largest visible set, reuse on camera moves
 	Slot m_bladeSlots[BLADE_SLOTS];
 	Slot m_fieldSlots[FIELD_SLOTS];
+	Real m_bladesShown = 0.0f;	///< GrassDetail::bladesShown, 0 to 1
 	Bool m_replacedTufts;
 	Bool m_bladesWithProps;
 	Bool m_treeLighting = FALSE; ///< baked into the generated firs and dead trees

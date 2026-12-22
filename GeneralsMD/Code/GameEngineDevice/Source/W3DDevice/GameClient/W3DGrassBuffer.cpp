@@ -2499,19 +2499,28 @@ void W3DGrassBuffer::drawChunks(CameraClass *camera, const Matrix3D &world, cons
 	m_visibleIndex.assign((size_t)across * down, -1);
 	m_drawSlots.assign(numNear, nullptr);
 	for (Int n = 0; n < numNear; ++n) m_visibleIndex[m_visible[n].key] = n;
+	Int missing = numNear, stayed = 0, left = 0;
 	for (Int i = 0; i < capacity; ++i) {
 		Slot &slot = slots[i];
 		if (slot.key < 0) continue;
 		const Int n = m_visibleIndex[slot.key];
+		if (slot.lastUsed + 1 == m_drawFrame) ++(n < 0 ? left : stayed);
 		if (n < 0) continue;
 		slot.lastUsed = m_drawFrame;
 		m_drawSlots[n] = &slot;
+		--missing;
 	}
 
 	// a slot each, nearest first.  A dirty one rebakes BUILDS_PER_FRAME a frame and draws its old pieces
 	// meanwhile (a light or height change dirties every slot, and that stays two a frame).  A missing
-	// one, which draws nothing, bakes past that while BUILD_BUDGET_MS lasts: two a frame alone took a
-	// minimap jump's far firs 1 to 2 s to fill in.  The clock only paces the bake; nothing reaches logic.
+	// one, which draws nothing, bakes past that while BUILD_BUDGET_MS lasts.  The clock only paces the
+	// bake; nothing reaches logic.  After a jump the props and the field are all baked in this picture;
+	// the blades, many small patches, take their time and stay out until the view has every one.
+	const Bool jumped = GrassDetail::jumped(missing, numNear, stayed, left);
+	if (jumped && layer != DETAIL_GRASS) {
+		deadline = Clock_Ticks() + Clock_Ticks_Per_Second() * JUMP_BUDGET_MS / 1000;
+	}
+	const Bool bladesOut = layer == DETAIL_GRASS && (jumped || m_bladesShown <= 0.0f);
 	Int drawn = 0;
 	Int builds = 0;
 	Int wantedThin = 0;
@@ -2525,7 +2534,7 @@ void W3DGrassBuffer::drawChunks(CameraClass *camera, const Matrix3D &world, cons
 	for (Int n = 0; n < numNear; n++) {
 		const Int key = m_visible[n].key;
 		Slot *slot = m_drawSlots[n];
-		if (slot && slot->dirty && builds < guaranteed) {
+		if (slot && slot->dirty && builds < guaranteed && !(bladesOut && missing > 0)) {
 			bake(*slot, key);
 			builds++;
 			if (slot->key != key) {
@@ -2546,6 +2555,7 @@ void W3DGrassBuffer::drawChunks(CameraClass *camera, const Matrix3D &world, cons
 			if (slot) {
 				bake(*slot, key);
 				builds++;
+				missing--;	// a failed upload too, or one bad patch would keep every blade out
 				if (slot->key != key) {
 					continue;
 				}
@@ -2565,6 +2575,12 @@ void W3DGrassBuffer::drawChunks(CameraClass *camera, const Matrix3D &world, cons
 		m_drawSlots[drawn++] = slot;
 	}
 	m_drawSlots.resize(drawn);
+	if (layer == DETAIL_GRASS) {
+		// the field covers for blades that are out: lod.tufts() follows lod.blades
+		m_bladesShown = GrassDetail::bladesShown(m_bladesShown, jumped, missing);
+		lod.blades *= m_bladesShown;
+		if (lod.blades <= 0.f) return;
+	}
 	if (m_drawSlots.empty()) return;
 	// Apply one density across the view. The same ranked subset of each
 	// chunk is retained, including at the old 480-unit draw limit.

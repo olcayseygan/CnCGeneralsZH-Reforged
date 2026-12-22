@@ -526,6 +526,16 @@ TEST(load_bar_fills_toward_the_reported_percent_at_its_pace)
 	CHECK_NEAR( LoadBar_fill( 50.0f, 20, 1000 ), 50.0f, 1e-4f );
 }
 
+TEST(load_board_nobody_draws_holds_no_match_up)
+{
+	// a minimised window stops the drawing; the ordinary gap between two pictures does not count
+	CHECK( !LoadBoard_unseen( 5000, 5033 ) );
+	CHECK( !LoadBoard_unseen( 5000, 5000 + LOAD_UNSEEN_MS ) );
+	CHECK( LoadBoard_unseen( 5000, 5001 + LOAD_UNSEEN_MS ) );
+	// the clock wraps after 49 days up
+	CHECK( !LoadBoard_unseen( 0xFFFFFFF0u, 16 ) );
+}
+
 TEST(load_showcase_plates_clear_the_units_and_each_other)
 {
 	// two units side by side; the second plate slides off the first, and none lands on a hull

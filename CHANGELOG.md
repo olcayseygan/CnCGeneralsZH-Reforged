@@ -36,6 +36,10 @@ Two took whole matches with them. A computer opponent strong enough to split its
 
 The rest were smaller doors: coming back to the online lobby after a co-op mission, quitting the game on Linux and Mac, pressing Accept in a LAN room whose host had just closed it, going on to the next Generals Challenge mission from the score screen, and the score screen of an install that still carries the original Generals' layout file.
 
+## Alt-Tab while a match loads
+
+Minimise the game while a LAN or online match loads and nobody got to play. The match waits for the load bar to fill and for each team's turn on the hill, and nothing on that screen moves while its window is minimised, so the others sat looking at their own loading screens until you came back. A loading screen nobody can see no longer holds a match up. Against the computer the game still pauses while it is minimised, as it always has.
+
 ## Units that stand off the ground
 
 A green tank on the dark grass of Forgotten Forest was easy to lose, and the thicker grass and haze of the newer looks made it easier. Nearly half of what you saw of a unit there was within a shade of the ground beside it. Options > Graphics > Unit Contrast brings that under a third: soldiers, vehicles and aircraft get deeper colour, with the bright and dark parts of their paint pushed apart. It does nearly as much for a night map. On sand it does the least, since GLA paint is the colour of the desert.

@@ -25587,6 +25587,62 @@ TEST(a_background_job_runs_once_beside_the_forks)
 	}
 }
 
+/* Crash report 3999: workers asking one armor or model finder at the same time broke its map. It takes no
+	 lock now, so here every worker asks for every set of conditions at once, from an empty finder. */
+struct TestConditionSet
+{
+	ArmorSetFlags m_conditions;
+
+	Int getConditionsYesCount() const { return 1; }
+	const ArmorSetFlags &getNthConditionsYes( Int ) const { return m_conditions; }
+	AsciiString getDescription() const { return AsciiString( "TestConditionSet" ); }
+};
+enum { CONDITION_SET_COUNT = 1 << ARMORSET_COUNT };
+
+struct TestConditionLookup
+{
+	std::vector<TestConditionSet> m_sets;
+	SparseMatchFinder<TestConditionSet, ArmorSetFlags> m_finder;
+};
+
+static void findConditionSetJob( Int index, void *context )
+{
+	const TestConditionLookup &lookup = *static_cast<const TestConditionLookup *>( context );
+	const TestConditionSet *wanted = &lookup.m_sets[ index % CONDITION_SET_COUNT ];
+	s_jobVisits[ index ] = lookup.m_finder.findBestInfo( lookup.m_sets, wanted->m_conditions ) == wanted ? 1 : 0;
+}
+
+TEST(a_match_finder_asked_by_every_worker_at_once_answers_right)
+{
+	enum { ROUNDS = 50 };
+	TestConditionLookup lookup;
+	lookup.m_sets.resize( CONDITION_SET_COUNT );
+	for( Int set = 0; set < CONDITION_SET_COUNT; ++set )
+		for( Int bit = 0; bit < ARMORSET_COUNT; ++bit )
+			lookup.m_sets[ set ].m_conditions.set( bit, ( set >> bit ) & 1 );
+
+	CriticalSection poolLock;		// as WinMain installs it: a miss allocates
+	TheMemoryPoolCriticalSection = &poolLock;
+	JobSystem::shutdown();
+	JobSystem::init( 8 );
+	for( Int round = 0; round < ROUNDS; ++round )
+	{
+		lookup.m_finder.clear();
+		resetJobVisits();
+		JobSystem::parallel_for( JOB_TEST_MAX, 1, findConditionSetJob, &lookup );
+		Int answeredRight = 0;
+		for( Int i = 0; i < JOB_TEST_MAX; ++i )
+			answeredRight += s_jobVisits[ i ];
+		CHECK_EQ( (Int)JOB_TEST_MAX, answeredRight );
+	}
+	JobSystem::shutdown();
+	TheMemoryPoolCriticalSection = NULL;
+
+	// a copy answers out of its own sets, never the original's
+	TestConditionLookup copy( lookup );
+	CHECK( copy.m_finder.findBestInfo( copy.m_sets, copy.m_sets[ 5 ].m_conditions ) == &copy.m_sets[ 5 ] );
+}
+
 /* A jet 0.14 off on one seat: the draw stored a speed in the jet's physics while the tick ran beside it.
 	 Every lazy logic cache the client reaches (speed, facing, heights, armour, a weapon's status) stores
 	 only where Thing::isCachePeek says no; this pins who that is. */

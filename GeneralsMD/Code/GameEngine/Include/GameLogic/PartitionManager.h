@@ -1411,6 +1411,10 @@ private:
 		 in.  The update that ends a load lists them in load order instead; stopKeepingCellsFromSave puts
 		 the saved order back. */
 	std::vector< Int > m_loadedCellOrder;
+	/* The objects of m_moduleArray in its order when the game was saved (xfer 6), the order those in
+		 contact are looked at again in.  A unit out of a transport went to its back; a load puts them all
+		 there in load order until stopKeepingCellsFromSave. */
+	std::vector< ObjectID > m_loadedModuleOrder;
 
 	std::deque<SightingInfo *> m_pendingUndoShroudReveals;	///< Undos waiting for their frame, sorted by it: an unlook waits a constant and goes on the back, a timed reveal is inserted in order
 

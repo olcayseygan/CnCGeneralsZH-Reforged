@@ -15126,12 +15126,14 @@ static Int64 loadedSearchKey( Int layer, const ICoord2D &cell )
 	*		 cell or two from where the saved game's did.
 	* 5: Every cell's structure ground (xferCellGround).  A load had each structure classify itself onto
 	*		 the bare map, and a GLA hole that went down while the building it replaces still stood had marked
-	*		 nothing in the game that was saved: the building's cells were taken, and its going cleared them. */
+	*		 nothing in the game that was saved: the building's cells were taken, and its going cleared them.
+	* 6: The last frame's cells for the queue, which the units asked to step aside before the next queue
+	*		 runs are measured against (hasStepAsideBudget). */
 void Pathfinder::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 5;
+	XferVersion currentVersion = 6;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 	if (version < 2)
@@ -15280,6 +15282,8 @@ void Pathfinder::xfer( Xfer *xfer )
 	}
 	if (version >= 5)
 		xferCellGround( xfer );
+	if (version >= 6)
+		xfer->xferInt( &m_queueCellBudget );
 	if (xfer->getXferMode() == XFER_LOAD)
 		m_loadedQueueLine.clear();
 

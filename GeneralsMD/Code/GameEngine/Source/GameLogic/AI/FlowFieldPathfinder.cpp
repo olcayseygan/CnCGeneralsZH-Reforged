@@ -1809,7 +1809,9 @@ static int32_t sharedAnchorReach(int32_t fieldsInUse)
 	 thousand. Every field past the last slot was refused, and each refusal was two classic searches over
 	 13000 cells: with 10000 units on an attack move, the whole of the queue's budget, every frame. A
 	 field ending near the goal, in sight of it, takes the unit all but the last stretch, which
-	 sampleDirection drives straight. */
+	 sampleDirection drives straight.
+	 ponytail: a load starts with no field and no congestion, as it always has, so a loaded battle this
+	 crowded picks other anchors than the one that was saved; the cache would have to go in the save. */
 ICoord2D FlowFieldEngine::chooseAnchor(
 	int32_t goalX,
 	int32_t goalY,

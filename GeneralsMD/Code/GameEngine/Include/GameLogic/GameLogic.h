@@ -550,8 +550,8 @@ private:
 	// The modules that run again next frame, most of a big battle's, stand in key order here instead of
 	// sinking through the whole heap every frame.  The loop walks m_awakeRuns[m_awakeRunning] from
 	// m_awakeCursor and takes whichever of its front and the heap's sorts first; the other run collects
-	// next frame's, and stays sorted by itself because modules run in key order.  An entry that left
-	// early keeps its key and has a NULL module.
+	// next frame's, and stays sorted by itself because modules run in key order; those who slept until
+	// that frame are merged in as it begins.  An entry that left early keeps its key and has a NULL module.
 	std::vector<SleepyEntry> m_awakeRuns[2];
 	Int m_awakeRunning;
 	size_t m_awakeCursor;

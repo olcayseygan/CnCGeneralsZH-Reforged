@@ -4345,7 +4345,9 @@ void GameLogic::addToSleepyHeap(const SleepyEntry &e)
 
 // ------------------------------------------------------------------------------------------------
 /** Last frame's collecting run becomes the one to walk.  It holds modules due at the frame after the
-	* last loop's, so any other frame gives everything back to the heap first. */
+	* last loop's, so any other frame gives everything back to the heap first.  Whoever slept until now
+	* joins it: a module in the run looks and runs ahead, and a save, which puts them all on the heap, a
+	* load or a replay's checkpoint must not leave anybody out of that. */
 void GameLogic::beginAwakeRun(UnsignedInt now)
 {
 	if (m_sleepyCursorFrame + 1 != now)
@@ -4353,6 +4355,22 @@ void GameLogic::beginAwakeRun(UnsignedInt now)
 	m_awakeRunning = 1 - m_awakeRunning;
 	m_awakeRuns[1 - m_awakeRunning].clear();
 	m_awakeCursor = 0;
+
+	std::vector<SleepyEntry> &running = m_awakeRuns[m_awakeRunning];
+	const size_t stayedAwake = running.size();
+	const UnsignedInt64 nextFrame = sleepyKeyOfPriority((now + 1) << 2);
+	while (!m_sleepyUpdates.empty() && m_sleepyUpdates.front().key < nextFrame)
+	{
+		running.push_back(m_sleepyUpdates.front());
+		removeFromSleepyHeap(0);
+	}
+	std::inplace_merge(running.begin(), running.begin() + stayedAwake, running.end(),
+		[](const SleepyEntry &a, const SleepyEntry &b) { return a.key < b.key; });
+	for (size_t i = 0; i < running.size(); ++i)
+	{
+		if (running[i].module != NULL)
+			m_sleepySlotIndex[running[i].slot] = awakePlace(m_awakeRunning, i);
+	}
 }
 
 // ------------------------------------------------------------------------------------------------

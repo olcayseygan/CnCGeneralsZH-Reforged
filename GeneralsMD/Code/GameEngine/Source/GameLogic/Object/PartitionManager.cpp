@@ -3072,6 +3072,7 @@ void PartitionManager::shutdown()
 	m_cellsFromSave = FALSE;
 	m_loadedDirty.clear();
 	m_loadedCellOrder.clear();
+	m_loadedModuleOrder.clear();
 	ThePartitionManager->removeAllDirtyModules();
 
 	// modules still alive keep stale links, which unlinkCenter never follows while the grid is down
@@ -6615,13 +6616,14 @@ void PartitionManager::getShroudBandCRCs( Int playerCount, Int bandCount, Int ro
 	* 3: the cells are kept as saved through the update that ends the load
 	* 4: the dirty list, which carries collisions from one frame's update into the next
 	* 5: the order of each cell's objects (m_loadedCellOrder)
+	* 6: the order of the module array (m_loadedModuleOrder)
 	*/
 // ------------------------------------------------------------------------------------------------
 void PartitionManager::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 5;
+	XferVersion currentVersion = 6;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -6723,6 +6725,11 @@ void PartitionManager::xfer( Xfer *xfer )
 		// Version 1 save games will just not have any SightingInfos in the queue to be undone.
 	}
 
+	// no list of objects below can be longer than the objects this save holds
+	UnsignedInt objects = 0;
+	for( Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject() )
+		++objects;
+
 	if( version >= 4 )
 	{
 		// the dirty list, head first: the objects the next frame's update tests for collisions
@@ -6740,9 +6747,6 @@ void PartitionManager::xfer( Xfer *xfer )
 		xfer->xferUnsignedInt( &count );
 		if( xfer->getXferMode() == XFER_LOAD )
 		{
-			UnsignedInt objects = 0;
-			for( Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject() )
-				++objects;
 			if( count > objects )
 				throw SC_INVALID_DATA;
 			m_loadedDirty.resize( count );
@@ -6793,6 +6797,29 @@ void PartitionManager::xfer( Xfer *xfer )
 			m_loadedCellOrder.clear();
 	}
 
+	if( version >= 6 )
+	{
+		m_loadedModuleOrder.clear();
+		if( xfer->getXferMode() != XFER_LOAD )
+		{
+			for( size_t i = 0; i < m_moduleArray.size(); ++i )
+				if( m_moduleArray[ i ] && m_moduleArray[ i ]->getObject() )
+					m_loadedModuleOrder.push_back( m_moduleArray[ i ]->getObject()->getID() );
+		}
+		UnsignedInt count = (UnsignedInt)m_loadedModuleOrder.size();
+		xfer->xferUnsignedInt( &count );
+		if( xfer->getXferMode() == XFER_LOAD )
+		{
+			if( count > objects )
+				throw SC_INVALID_DATA;
+			m_loadedModuleOrder.resize( count );
+		}
+		for( UnsignedInt i = 0; i < count; ++i )
+			xfer->xferObjectID( &m_loadedModuleOrder[ i ] );
+		if( xfer->getXferMode() != XFER_LOAD )
+			m_loadedModuleOrder.clear();
+	}
+
 }  // end xfer
 
 // ------------------------------------------------------------------------------------------------
@@ -6838,6 +6865,25 @@ void PartitionManager::stopKeepingCellsFromSave( void )
 			cell.friend_addToCellList( listed[ k - 1 ] );
 	}
 	m_loadedCellOrder.clear();
+
+	// the module array in its saved order (xfer 6), and behind it whatever the save did not name
+	std::vector< PartitionData * > unnamed;
+	unnamed.swap( m_moduleArray );
+	m_moduleArrayHoles = 0;
+	for( size_t i = 0; i < m_loadedModuleOrder.size(); ++i )
+	{
+		Object *obj = TheGameLogic->findObjectByID( m_loadedModuleOrder[ i ] );
+		PartitionData *mod = obj ? obj->friend_getPartitionData() : NULL;
+		const Int held = mod ? mod->friend_getModuleIndex() : -1;
+		if( held < 0 || held >= (Int)unnamed.size() || unnamed[ held ] != mod )
+			continue;
+		unnamed[ held ] = NULL;
+		addToModuleArray( mod );
+	}
+	for( size_t i = 0; i < unnamed.size(); ++i )
+		if( unnamed[ i ] )
+			addToModuleArray( unnamed[ i ] );
+	m_loadedModuleOrder.clear();
 
 	// back to front, each in front, so the list comes out in the saved order
 	for( size_t i = m_loadedDirty.size(); i > 0; --i )

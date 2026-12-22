@@ -522,7 +522,7 @@ void W3DTreeBuffer::cull(const CameraClass * camera, const CameraClass *sunCamer
 		wanted += need[curTree] != NEED_NONE;
 		inBuffers += tree.visible;
 		// the sun's tree that found no room last time finds none now either
-		refill = refill || (!tree.visible && (need[curTree] == NEED_SCREEN || (need[curTree] == NEED_SUN && !m_buffersFull)));
+		refill = refill || (!tree.visible && (need[curTree] == NEED_SCREEN || (need[curTree] == NEED_SUN && !tree.foundNoRoom)));
 	}
 	refill = refill || inBuffers > 2 * wanted + MOST_SPARE_TREES;
 
@@ -534,7 +534,8 @@ void W3DTreeBuffer::cull(const CameraClass * camera, const CameraClass *sunCamer
 	if (refill) {
 		Int roomVertices = (MAX_BUFFERS - 1) * MAX_TREE_VERTEX;
 		Int roomIndices = (MAX_BUFFERS - 1) * MAX_TREE_INDEX;
-		m_buffersFull = FALSE;
+		for (curTree=0; curTree<m_numTrees; curTree++)
+			m_trees[curTree].foundNoRoom = FALSE;
 		for (Int round=NEED_SCREEN; round>NEED_NONE; round--) {
 			for (curTree=0; curTree<m_numTrees; curTree++) {
 				if (need[curTree] != round)
@@ -544,7 +545,7 @@ void W3DTreeBuffer::cull(const CameraClass * camera, const CameraClass *sunCamer
 				const Int indices = 3 * model->Get_Polygon_Count();
 				if (round != NEED_SCREEN && (vertices > roomVertices || indices > roomIndices)) {
 					need[curTree] = NEED_NONE;
-					m_buffersFull = TRUE;
+					m_trees[curTree].foundNoRoom = round == NEED_SUN;
 					continue;
 				}
 				roomVertices -= vertices;
@@ -1925,6 +1926,7 @@ Int W3DTreeBuffer::insertTree(DrawableID id, Coord3D location, Real scale, Real 
 	m_trees[m_numTrees].bounds.Center += m_trees[m_numTrees].location;
 	// Initially set it invisible.  cull will update it's visiblity flag.
 	m_trees[m_numTrees].visible = false;
+	m_trees[m_numTrees].foundNoRoom = false;
 	m_trees[m_numTrees].drawableID = id;
 
 	m_trees[m_numTrees].firstIndex = 0;

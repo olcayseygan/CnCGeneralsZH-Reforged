@@ -1867,10 +1867,11 @@ void W3DRadar::update( void )
 	// is, whether the drawn player sees it and whether it is stealthed, and draw runs inside the
 	// render, beside the tick once it runs there (LOGIC-THREAD.md phase 3).  A radar with thousands on it
 	// is collected every few ticks: ten thousand blips cost two milliseconds of every sync point, and a
-	// unit crosses less than a pixel of the map between two of them.
+	// unit crosses less than a pixel of the map between two of them.  In a pause no tick comes, and a unit
+	// picked then still has to light up.
 	const UnsignedInt BLIPS_PER_TICK = 3000;
 	const UnsignedInt sinceBlips = TheGameLogic->getFrame() - m_blipFrame;
-	if( m_overlayDrawn && sinceBlips >= m_blips.size() / BLIPS_PER_TICK )
+	if( m_overlayDrawn && ( sinceBlips >= m_blips.size() / BLIPS_PER_TICK || TheGameLogic->isGamePaused() ) )
 	{
 		m_overlayDrawn = FALSE;
 		m_blipFrame = TheGameLogic->getFrame();

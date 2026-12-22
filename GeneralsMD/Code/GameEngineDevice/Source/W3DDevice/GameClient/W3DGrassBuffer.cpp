@@ -36,11 +36,13 @@
 #include "Common/GameCommon.h"
 #include "Common/Geometry.h"
 #include "Common/GlobalData.h"
+#include "Common/JobSystem.h"
 #include "Lib/Clock.h"
 #include "Common/MapObject.h"
 #include "Common/TerrainTypes.h"
 #include "Common/ThingTemplate.h"
 #include "GameClient/GameClient.h"
+#include "GameClient/ObserverCamera.h"
 #include "GameClient/ParticleSys.h"
 #include "GameClient/Snow.h"
 #include "GameClient/TerrainRoads.h"
@@ -447,7 +449,61 @@ namespace
 		v.u1 = u;
 		v.v1 = t;
 	}
+
+	struct GrassPaint
+	{
+		const UnsignedByte *rgb = NULL;
+		BladeStyle style = NO_BLADES;
+		UnsignedByte alpha[4] = {};
+		Bool flip = FALSE;
+
+		Vector3 colour(Real u, Real v) const
+		{
+			// One quadrant of the tile's 16x16 BGRA mip. Each quadrant is one map cell.
+			if (!rgb) return Vector3(0, 0, 0);
+			const UnsignedByte *p = rgb + 4 * (16 * min(7, (Int)(8*v)) + min(7, (Int)(8*u)));
+			return Vector3(p[2], p[1], p[0]) * (1.0f / 255);
+		}
+	};
+
+	struct GrassCell
+	{
+		GrassPaint paint[3];
+		Int x, y;
+		Bool planted;
+		UnsignedInt light;
+		Real canopy;
+		Real bushU, bushV, bushRadius;
+	};
 }
+
+struct W3DGrassBuffer::BladeBake
+{
+	Slot *slot = NULL;
+	Bool field = FALSE;
+	Real share = 1;						///< of its clumps, those to upload
+	Int x0 = 0, y0 = 0;				///< the patch's first cell
+	Vector3 sun;
+	BladeShade shade{MAP_XY_FACTOR, 0, 0};
+	Int contactCells = 0;
+	Int clumps = 0;						///< Slot::clumps to be
+	std::vector<GrassCell> cells;
+	GrassArt::Mesh clump;
+	std::vector<VertexFormatXYZNDUV1> vertices;
+	std::vector<UnsignedShort> indices;
+	std::vector<UnsignedInt> ends;	///< Slot::ends to be
+
+	/// The most a patch can take, so that no worker has to allocate (JobSystem.h).
+	BladeBake()
+	{
+		vertices.reserve(65535);
+		indices.reserve(65535);
+		ends.reserve(max(GrassDetail::PATCH_CELLS * GrassDetail::PATCH_CELLS * GrassDetail::ROUNDS,
+			BLADE_CELLS * BLADE_CELLS * GrassDetail::DENSE_ROUNDS));
+		clump.vertices.reserve(128);
+		clump.indices.reserve(256);
+	}
+};
 
 W3DGrassBuffer::W3DGrassBuffer(BaseHeightMapRenderObjClass *terrain) :
 	m_terrain(terrain),
@@ -1849,69 +1905,36 @@ namespace
 		return (unit(hash(i,j,salt))*(1-u) + unit(hash(i+1,j,salt))*u)*(1-v)
 			+ (unit(hash(i,j+1,salt))*(1-u) + unit(hash(i+1,j+1,salt))*u)*v;
 	}
-
-	struct GrassPaint
-	{
-		const UnsignedByte *rgb = NULL;
-		BladeStyle style = NO_BLADES;
-		UnsignedByte alpha[4] = {};
-		Bool flip = FALSE;
-
-		Vector3 colour(Real u, Real v) const
-		{
-			// One quadrant of the tile's 16x16 BGRA mip. Each quadrant is one map cell.
-			if (!rgb) return Vector3(0, 0, 0);
-			const UnsignedByte *p = rgb + 4 * (16 * min(7, (Int)(8*v)) + min(7, (Int)(8*u)));
-			return Vector3(p[2], p[1], p[0]) * (1.0f / 255);
-		}
-	};
-
-	struct GrassCell
-	{
-		GrassPaint paint[3];
-		Int x, y;
-		Bool planted;
-		UnsignedInt light;
-		Real canopy;
-		Real bushU, bushV, bushRadius;
-	};
 }
 
-// Bake in rounds, one clump per cell per round. A prefix of the buffer is an evenly spaced
-// subset at every distance. No sorting, per-frame sampling, or individual shadow casters.
-void W3DGrassBuffer::buildBlades(Slot &slot, Int key, Bool field)
+// What a patch takes from the map, on the drawing thread: getExtraAlphaUVData keeps its answers.
+void W3DGrassBuffer::readBlades(BladeBake &bake, Slot &slot, Int key, Bool field)
 {
 	const Int span = field ? GrassDetail::PATCH_CELLS : BLADE_CELLS;
-	// One quad per persistent tuft. The denser mesh checks the space
-	// available to each complete round including the contact overlay.
-	static_assert(GrassDetail::PATCH_CELLS * GrassDetail::PATCH_CELLS * GrassDetail::ROUNDS * 6 <= 65535 - BUFFER_STEP,
-		"field buffer overflow");
 	slot.contactCells = 0;
 	slot.key = key;
 	slot.dirty = FALSE;
 	slot.ends.clear();
-	m_vertices.clear();
-	m_indices.clear();
 	const Int across = (m_width + span - 1) / span;
 	const Int x0 = key % across * span, y0 = key / across * span;
-	const Real originX = (x0 - m_border)*MAP_XY_FACTOR, originY = (y0 - m_border)*MAP_XY_FACTOR;
+	bake.slot = &slot;
+	bake.field = field;
+	bake.share = field ? 1.0f : GrassDetail::uploaded(m_blades);
+	bake.x0 = x0;
+	bake.y0 = y0;
 	const Coord3D &ray = TheGlobalData->m_terrainLightPos[0];
-	Vector3 sun(ray.x,ray.y,ray.z);
-	if (sun.Length2() > .000001f) sun.Normalize();
-	else sun.Set(0,0,-1);
-	BladeShade shade(MAP_XY_FACTOR, sun.X, sun.Y);
+	bake.sun.Set(ray.x,ray.y,ray.z);
+	if (bake.sun.Length2() > .000001f) bake.sun.Normalize();
+	else bake.sun.Set(0,0,-1);
 	WorldHeightMap *map = m_terrain->getMap();
-	GrassCell nearCells[BLADE_CELLS * BLADE_CELLS];
-	std::vector<GrassCell> patchCells;
-	if (field) patchCells.resize(m_fieldChunks[key].cells);
-	GrassCell *cells = field ? patchCells.data() : nearCells;
-	Int count = 0;
+	bake.cells.clear();
 	for (Int y = y0; y < min(y0 + span, m_height - 1); ++y) {
 		for (Int x = x0; x < min(x0 + span, m_width - 1); ++x) {
 			const Int ndx = y * m_width + x;
 			const UnsignedByte *cell = &m_cells[(size_t)ndx * CELL_BYTES];
 			if (!cell[BYTE_BLADES]) continue;
-			GrassCell &c = cells[count++];
+			bake.cells.emplace_back();
+			GrassCell &c = bake.cells.back();
 			c.x = x;
 			c.y = y;
 			c.planted = FALSE;
@@ -1947,16 +1970,40 @@ void W3DGrassBuffer::buildBlades(Slot &slot, Int key, Bool field)
 			}
 		}
 	}
+}
 
+// Bake in rounds, one clump per cell per round. A prefix of the buffer is an evenly spaced
+// subset at every distance. No sorting, per-frame sampling, or individual shadow casters.
+// Runs beside other patches: it writes its own bake and only reads the terrain and this buffer.
+void W3DGrassBuffer::growBlades(BladeBake &bake) const
+{
+	// One quad per persistent tuft. The denser mesh checks the space
+	// available to each complete round including the contact overlay.
+	static_assert(GrassDetail::PATCH_CELLS * GrassDetail::PATCH_CELLS * GrassDetail::ROUNDS * 6 <= 65535 - BUFFER_STEP,
+		"field buffer overflow");
+	const Bool field = bake.field;
+	const Int x0 = bake.x0, y0 = bake.y0;
+	const Real originX = (x0 - m_border)*MAP_XY_FACTOR, originY = (y0 - m_border)*MAP_XY_FACTOR;
+	const Vector3 &sun = bake.sun;
+	BladeShade &shade = bake.shade;
+	shade = BladeShade(MAP_XY_FACTOR, sun.X, sun.Y);
+	GrassArt::Mesh &clump = bake.clump;
+	std::vector<VertexFormatXYZNDUV1> &vertices = bake.vertices;
+	std::vector<UnsignedShort> &indices = bake.indices;
+	vertices.clear();
+	indices.clear();
+	bake.ends.clear();
+	bake.contactCells = 0;
+	GrassCell *cells = bake.cells.data();
+	const Int count = (Int)bake.cells.size();
 	const Int rounds = field ? GrassDetail::ROUNDS : GrassDetail::DENSE_ROUNDS;
 	const Int reserved = field ? 0 : count*24;
 	const Int maxIndices = 65535 - BUFFER_STEP - reserved;
-	GrassArt::Mesh clump;
 	for (Int round = 0; round < rounds; ++round) {
 		// A flower is the most expensive clump (five blades, two stem
 		// triangles and fifteen petal triangles). Stop at a complete round
 		// so a 16-bit buffer boundary never cuts a row through the patch.
-		if (!field && (Int)m_indices.size() + count*66 > maxIndices) break;
+		if (!field && (Int)indices.size() + count*66 > maxIndices) break;
 		for (Int i = 0; i < count; ++i) {
 			GrassCell &c = cells[i];
 			const GrassDetail::Site site(c.x,c.y,round,!field);
@@ -1993,7 +2040,7 @@ void W3DGrassBuffer::buildBlades(Slot &slot, Int key, Bool field)
 			const GrassArt::Vec root = shape.root*.35f + GrassArt::Vec{local.X,local.Y,local.Z}*.34f;
 			const GrassArt::Vec tip = (shape.tip*.48f + GrassArt::Vec{local.X,local.Y,local.Z}*.75f)*(.96f+.08f*dry);
 			const Real flowers = kind == FLOWERS ? smoothGrass((grassPatch(x/8,y/8,105)-.42f)*3.8f) : 0.f;
-			const UnsignedShort first = (UnsignedShort)m_vertices.size();
+			const UnsignedShort first = (UnsignedShort)vertices.size();
 			if (field) {
 				// One wind-animated, terrain-rooted quad per site. Stagger its
 				// direction in world space so the field never forms camera rows.
@@ -2015,14 +2062,14 @@ void W3DGrassBuffer::buildBlades(Slot &slot, Int key, Bool field)
 					// The field has no per-root occlusion. Store both horizontal
 					// offsets in its spare colour factor for the vertex shader.
 					const Real offset = GrassArt::Tufts::packOffset(end ? dx : -dx, end ? dy : -dy);
-					m_vertices.emplace_back();
-					putVertex(m_vertices.back(),bx,by,foot,sway,foot,colour,tu,(kind+.06f)/variants);
-					m_vertices.back().ny = offset;
-					m_vertices.emplace_back();
-					putVertex(m_vertices.back(),bx,by,foot+top,sway,foot,colour,tu,(kind+.94f)/variants);
-					m_vertices.back().ny = offset;
+					vertices.emplace_back();
+					putVertex(vertices.back(),bx,by,foot,sway,foot,colour,tu,(kind+.06f)/variants);
+					vertices.back().ny = offset;
+					vertices.emplace_back();
+					putVertex(vertices.back(),bx,by,foot+top,sway,foot,colour,tu,(kind+.94f)/variants);
+					vertices.back().ny = offset;
 				}
-				for (Int k : {0,1,3,0,3,2}) m_indices.push_back(UnsignedShort(first+k));
+				for (Int k : {0,1,3,0,3,2}) indices.push_back(UnsignedShort(first+k));
 			} else {
 				c.planted = TRUE;
 				shade.add(x-originX,y-originY,height);
@@ -2033,47 +2080,72 @@ void W3DGrassBuffer::buildBlades(Slot &slot, Int key, Bool field)
 					{-sun.X,-sun.Y,-sun.Z});
 				for (const auto &blade : clump.vertices) {
 					const auto &light = blade.light;
-					m_vertices.emplace_back();
-					putVertex(m_vertices.back(),blade.p.x,blade.p.y,blade.p.z,sway,z,
+					vertices.emplace_back();
+					putVertex(vertices.back(),blade.p.x,blade.p.y,blade.p.z,sway,z,
 						tinted(c.light,Vector3(light.x,light.y,light.z)),blade.u,blade.v);
 				}
-				for (unsigned k : clump.indices) m_indices.push_back(UnsignedShort(first+k));
+				for (unsigned k : clump.indices) indices.push_back(UnsignedShort(first+k));
 			}
-			slot.ends.push_back((UnsignedInt)m_indices.size() | ((UnsignedInt)m_vertices.size() << 16));
+			bake.ends.push_back((UnsignedInt)indices.size() | ((UnsignedInt)vertices.size() << 16));
 		}
 	}
-	if (field) {
-		if (!m_vertices.empty() && !uploadChunk(slot)) releaseSlot(slot);
-		return;
-	}
-	if (slot.ends.empty()) return;
+	bake.clumps = (Int)bake.ends.size();
+	if (field || bake.clumps == 0) return;
 
 	// All neighbours have contributed. The original colour multiplier darkens just
 	// the roots, interpolating back to normal lighting on the way up the blade.
-	for (VertexFormatXYZNDUV1 &v : m_vertices) {
+	for (VertexFormatXYZNDUV1 &v : vertices) {
 		if (v.z == v.nz) v.ny = shade.rootLight(v.x-originX, v.y-originY);
 	}
-	if (uploadContacts(slot, shade)) {
-		// The exact same triangles as the subdivided ground, lifted just clear of it.
-		// Append to this slot's buffers, outside every prefix used for blade thinning.
-		for (Int i = 0; i < count; ++i) {
-			const GrassCell &c = cells[i];
-			if (!c.planted) continue;
-			const Int first = (Int)m_vertices.size();
-			for (Int b = 0; b < 3; ++b) for (Int a = 0; a < 3; ++a) {
-				const Real dx = c.x-x0 + a*.5f, dy = c.y-y0 + b*.5f;
-				const Real z = m_terrain->drawnHalfZ(2*c.x+a, 2*c.y+b) + .035f;
-				m_vertices.emplace_back();
-				putVertex(m_vertices.back(), originX + dx*MAP_XY_FACTOR, originY + dy*MAP_XY_FACTOR,
-					z, 0, z, 0xffffffff, dx/BLADE_CELLS, dy/BLADE_CELLS);
-			}
-			const size_t at = m_indices.size();
-			m_indices.resize(at + 24);
-			TerrainSubdivide::cell(&m_indices[at], first, m_terrain->drawnFlip(c.x, c.y));
-			++slot.contactCells;
+	// The exact same triangles as the subdivided ground, lifted just clear of it.
+	// Append to this slot's buffers, outside every prefix used for blade thinning.
+	for (Int i = 0; i < count; ++i) {
+		const GrassCell &c = cells[i];
+		if (!c.planted) continue;
+		const Int first = (Int)vertices.size();
+		for (Int b = 0; b < 3; ++b) for (Int a = 0; a < 3; ++a) {
+			const Real dx = c.x-x0 + a*.5f, dy = c.y-y0 + b*.5f;
+			const Real z = m_terrain->drawnHalfZ(2*c.x+a, 2*c.y+b) + .035f;
+			vertices.emplace_back();
+			putVertex(vertices.back(), originX + dx*MAP_XY_FACTOR, originY + dy*MAP_XY_FACTOR,
+				z, 0, z, 0xffffffff, dx/BLADE_CELLS, dy/BLADE_CELLS);
 		}
+		const size_t at = indices.size();
+		indices.resize(at + 24);
+		TerrainSubdivide::cell(&indices[at], first, m_terrain->drawnFlip(c.x, c.y));
+		++bake.contactCells;
 	}
-	if (!uploadChunk(slot)) releaseSlot(slot);
+
+	// The upload costs more than the growing, and most of a patch is never drawn from afar. The
+	// contact cells close up behind the clumps that go; the shade is that of the whole patch.
+	const size_t kept = max((size_t)1, (size_t)ceilf(bake.share * bake.ends.size()));
+	if (kept >= bake.ends.size()) return;
+	const UnsignedInt whole = bake.ends.back(), end = bake.ends[kept - 1];
+	const Int fewer = (whole >> 16) - (end >> 16);
+	vertices.erase(vertices.begin() + (end >> 16), vertices.begin() + (whole >> 16));
+	indices.erase(indices.begin() + (end & 0xffff), indices.begin() + (whole & 0xffff));
+	for (size_t i = end & 0xffff; i < indices.size(); ++i) indices[i] = UnsignedShort(indices[i] - fewer);
+	bake.ends.resize(kept);
+}
+
+void W3DGrassBuffer::uploadBlades(BladeBake &bake)
+{
+	Slot &slot = *bake.slot;
+	slot.clumps = bake.clumps;
+	if (bake.ends.empty()) return;
+	slot.ends = bake.ends;
+	// without its texture the overlay's cells lie past the last clump and nothing draws them
+	if (!bake.field && uploadContacts(slot, bake.shade)) slot.contactCells = bake.contactCells;
+	if (!uploadChunk(slot, bake.vertices, bake.indices)) releaseSlot(slot);
+}
+
+void W3DGrassBuffer::finishBakes(Int queued)
+{
+	JobSystem::parallel_for(queued, 1, [](Int index, void *context) {
+		W3DGrassBuffer &buffer = *(W3DGrassBuffer *)context;
+		buffer.growBlades(buffer.m_bakes[index]);
+	}, this);
+	for (Int i = 0; i < queued; ++i) uploadBlades(m_bakes[i]);
 }
 
 // One small clamped texture per cached chunk. Reuse it across rebakes and slot
@@ -2319,7 +2391,7 @@ void W3DGrassBuffer::buildChunk(Slot &slot, Int key)
 		slot.groups[cp.group]++;
 	}
 	appendShrubLeaves(slot);
-	if (!uploadChunk(slot)) {
+	if (!uploadChunk(slot, m_vertices, m_indices)) {
 		releaseSlot(slot);	// a device that has gone away: the next bake makes new buffers
 	}
 }
@@ -2327,9 +2399,10 @@ void W3DGrassBuffer::buildChunk(Slot &slot, Int key)
 //-------------------------------------------------------------------------------------------------
 /** The baked chunk into its slot's buffers, grown in BUFFER_STEP when it does not fit. */
 //-------------------------------------------------------------------------------------------------
-Bool W3DGrassBuffer::uploadChunk(Slot &slot)
+Bool W3DGrassBuffer::uploadChunk(Slot &slot, const std::vector<VertexFormatXYZNDUV1> &chunkVertices,
+	const std::vector<UnsignedShort> &chunkIndices)
 {
-	const Int vertices = (Int)m_vertices.size(), indices = (Int)m_indices.size();
+	const Int vertices = (Int)chunkVertices.size(), indices = (Int)chunkIndices.size();
 	if (vertices == 0) {
 		return TRUE;
 	}
@@ -2344,20 +2417,21 @@ Bool W3DGrassBuffer::uploadChunk(Slot &slot)
 		slot.ib = NEW_REF(DX8IndexBufferClass, (slot.ibCapacity, DX8IndexBufferClass::USAGE_DEFAULT));
 	}
 	{
-		DX8VertexBufferClass::WriteLockClass lock(slot.vb, 0);
+		// a WriteLock copies the whole buffer over, whatever part of it this chunk fills
+		DX8VertexBufferClass::AppendLockClass lock(slot.vb, 0, vertices);
 		VertexFormatXYZNDUV1 *vb = (VertexFormatXYZNDUV1 *)lock.Get_Vertex_Array();
 		if (vb == NULL) {
 			return FALSE;
 		}
-		memcpy(vb, &m_vertices[0], vertices * sizeof(VertexFormatXYZNDUV1));
+		memcpy(vb, &chunkVertices[0], vertices * sizeof(VertexFormatXYZNDUV1));
 	}
 	{
-		DX8IndexBufferClass::WriteLockClass lock(slot.ib, 0);
+		DX8IndexBufferClass::AppendLockClass lock(slot.ib, 0, indices);
 		UnsignedShort *ib = lock.Get_Index_Array();
 		if (ib == NULL) {
 			return FALSE;
 		}
-		memcpy(ib, &m_indices[0], indices * sizeof(UnsignedShort));
+		memcpy(ib, &chunkIndices[0], indices * sizeof(UnsignedShort));
 	}
 	return TRUE;
 }
@@ -2436,6 +2510,7 @@ void W3DGrassBuffer::drawGrass(CameraClass *camera, Int contentVersion, const Ma
 	}
 	if (blades && m_white && m_tufts) {
 		if (lod.blades > 0) drawChunks(camera, world, focus, DETAIL_GRASS, deadline, lod);
+		else m_bladesShown = 0.f;
 		if (lod.tufts() > 0) drawChunks(camera, world, focus, FIELD_GRASS, deadline, lod);
 	}
 }
@@ -2447,10 +2522,6 @@ void W3DGrassBuffer::drawChunks(CameraClass *camera, const Matrix3D &world, cons
 	const Bool blades = layer != PROPS;
 	const Int cells = field ? GrassDetail::PATCH_CELLS : blades ? BLADE_CELLS : m_chunkCells;
 	const Int across = (m_width + cells - 1) / cells, down = (m_height + cells - 1) / cells;
-	auto bake = [&](Slot &slot, Int key) {
-		if (blades) buildBlades(slot, key, field);
-		else buildChunk(slot, key);
-	};
 
 	// Visit the camera frustum. Distance only prioritises pending work. A
 	// fixed radius or a nearest-N cap would outline the camera on the ground.
@@ -2483,7 +2554,10 @@ void W3DGrassBuffer::drawChunks(CameraClass *camera, const Matrix3D &world, cons
 		lod.limitField(eligible);
 	} else if (blades) {
 		lod.limitDetail(eligible,Int(m_visible.size()));
-		if (lod.blades <= 0.f) return;
+		if (lod.blades <= 0.f) {
+			m_bladesShown = 0.f;
+			return;
+		}
 	} else if (m_slots.size() < m_visible.size()) {
 		m_slots.resize(m_visible.size());
 	}
@@ -2511,37 +2585,75 @@ void W3DGrassBuffer::drawChunks(CameraClass *camera, const Matrix3D &world, cons
 		--missing;
 	}
 
-	// a slot each, nearest first.  A dirty one rebakes BUILDS_PER_FRAME a frame and draws its old pieces
-	// meanwhile (a light or height change dirties every slot, and that stays two a frame).  A missing
+	// a slot each, nearest first.  A dirty one is rebaked, a guaranteed few a frame, and draws its old pieces
+	// meanwhile (a light or height change dirties every slot, and that stays a few a frame).  A missing
 	// one, which draws nothing, bakes past that while BUILD_BUDGET_MS lasts.  The clock only paces the
-	// bake; nothing reaches logic.  After a jump the props and the field are all baked in this picture;
-	// the blades, many small patches, take their time and stay out until the view has every one.
-	const Bool jumped = GrassDetail::jumped(missing, numNear, stayed, left);
-	if (jumped && layer != DETAIL_GRASS) {
-		deadline = Clock_Ticks() + Clock_Ticks_Per_Second() * JUMP_BUDGET_MS / 1000;
+	// bake; nothing reaches logic.  After a jump everything is baked in this picture; blades it had no
+	// time for stay out until the view has every one, and so do blades a zoom in brings into range.
+	// One jump on another is the minimap dragged: the blades wait for the hand to stop.
+	const Bool newView = GrassDetail::newView(stayed, left);
+	const Bool moved = GrassDetail::jumped(missing, numNear, stayed, left);
+	Bool jumped = moved;
+	if (layer == DETAIL_GRASS) {
+		const Bool bare = newView && missing > 0;
+		const Bool cutIntoRange = stayed + left == 0 && lod.blades > GrassDetail::FAINT_BLADES;
+		// -directorrecord's corner window draws every frame twice, each time a new view and no drag
+		if (newView && (!bare || cutIntoRange)) m_bladesShown = 1.0f;
+		else if (bare && m_bladesJumped && !TheObserverCamera.isWindowDrawn()) m_bladesShown = 0.0f;
+		m_bladesJumped = bare;
+		jumped = moved && m_bladesShown > 0.0f;
 	}
-	const Bool bladesOut = layer == DETAIL_GRASS && (jumped || m_bladesShown <= 0.0f);
+	if (jumped) {
+		const Int jumpBudget = layer == DETAIL_GRASS ? BLADES_JUMP_BUDGET_MS : JUMP_BUDGET_MS;
+		deadline = Clock_Ticks() + Clock_Ticks_Per_Second() * jumpBudget / 1000;
+	}
+	if (field) {
+		m_rounds = moved ? lod.rounds
+			: GrassDetail::followed(m_rounds, lod.rounds, Real(GrassDetail::FIELD_TARGET) / max(eligible, 1));
+		lod.rounds = m_rounds;
+	} else if (blades) {
+		m_blades = moved || m_bladesShown <= 0.0f ? lod.blades
+			: GrassDetail::followed(m_blades, lod.blades, Real(lod.target) / (GrassDetail::DENSE_ROUNDS * max(eligible, 1)));
+	}
+	auto clumpsAt = [](const Slot &slot, Real share) {
+		return Int(share * slot.clumps + .5f);
+	};
 	Int drawn = 0;
 	Int builds = 0;
 	Int wantedThin = 0;
+	const Int threads = min((Int)MAX_BAKES, JobSystem::workerCount() + 1);
+	if (blades && (Int)m_bakes.size() != threads) m_bakes.resize(threads);
+	const Int batch = jumped ? threads : min((Int)PAN_BAKES, threads);
 	// Ultra's chunks are a quarter the area, so four times as many a frame keeps a light change crossing
-	// the screen as fast as on High; blades rebake two a frame over their 176 slots on every step
+	// the screen as fast as on High; blades rebake one batch a frame over their 176 slots on every step
 	const Int lushShare = (CHUNK_CELLS / m_chunkCells) * (CHUNK_CELLS / m_chunkCells);
-	const Int guaranteed = blades ? 2 : BUILDS_PER_FRAME * lushShare;
+	const Int guaranteed = blades ? max((Int)BUILDS_PER_FRAME, batch) : BUILDS_PER_FRAME * lushShare;
 	auto mayBuild = [&]() {
 		return builds < guaranteed || Clock_Ticks() < deadline;
 	};
+	Int queued = 0;
+	auto finishQueued = [&]() {
+		finishBakes(queued);
+		queued = 0;
+	};
+	auto bake = [&](Slot &slot, Int key) {
+		if (!blades) {
+			buildChunk(slot, key);
+			return;
+		}
+		readBlades(m_bakes[queued++], slot, key, field);
+		if (queued == batch) finishQueued();
+	};
 	for (Int n = 0; n < numNear; n++) {
 		const Int key = m_visible[n].key;
-		Slot *slot = m_drawSlots[n];
-		if (slot && slot->dirty && builds < guaranteed && !(bladesOut && missing > 0)) {
+		Slot *&slot = m_drawSlots[n];
+		// a zoom in wants more of a patch than was worth uploading from afar
+		const Bool tooFew = slot && layer == DETAIL_GRASS && clumpsAt(*slot, m_blades) > (Int)slot->ends.size();
+		// the old pieces of a dirty one still cover its ground: what covers none goes first
+		if (slot && ((slot->dirty && builds + missing < guaranteed) || (tooFew && mayBuild()))) {
 			bake(*slot, key);
 			builds++;
-			if (slot->key != key) {
-				continue;	// the upload failed
-			}
-		}
-		if (slot == NULL && mayBuild()) {
+		} else if (slot == NULL && mayBuild()) {
 			// a free slot, or the one drawn longest ago that this frame has not claimed
 			for (Int i = 0; i < capacity; i++) {
 				if (slots[i].key < 0) {
@@ -2553,18 +2665,19 @@ void W3DGrassBuffer::drawChunks(CameraClass *camera, const Matrix3D &world, cons
 				}
 			}
 			if (slot) {
+				slot->lastUsed = m_drawFrame;
 				bake(*slot, key);
 				builds++;
 				missing--;	// a failed upload too, or one bad patch would keep every blade out
-				if (slot->key != key) {
-					continue;
-				}
 			}
 		}
-		if (slot == NULL) {
-			continue;
+	}
+	if (queued > 0) finishQueued();
+	for (Int n = 0; n < numNear; n++) {
+		Slot *slot = m_drawSlots[n];
+		if (slot == NULL || slot->key != m_visible[n].key) {
+			continue;	// not baked yet, or its upload failed
 		}
-		slot->lastUsed = m_drawFrame;
 		slot->drawnThin = 0;
 		slot->drawnLeaves = 0;
 		if (slot->ends.empty()) continue;
@@ -2578,7 +2691,7 @@ void W3DGrassBuffer::drawChunks(CameraClass *camera, const Matrix3D &world, cons
 	if (layer == DETAIL_GRASS) {
 		// the field covers for blades that are out: lod.tufts() follows lod.blades
 		m_bladesShown = GrassDetail::bladesShown(m_bladesShown, jumped, missing);
-		lod.blades *= m_bladesShown;
+		lod.blades = m_blades * m_bladesShown;
 		if (lod.blades <= 0.f) return;
 	}
 	if (m_drawSlots.empty()) return;
@@ -2592,7 +2705,7 @@ void W3DGrassBuffer::drawChunks(CameraClass *camera, const Matrix3D &world, cons
 		Slot &slot = *entry;
 		if (blades) {
 			// Every prefix spans the patch. A zoom changes just the draw count.
-			drawPieces(slot, 0, (Int)(fraction * slot.ends.size() + .5f));
+			drawPieces(slot, 0, min(clumpsAt(slot, fraction), (Int)slot.ends.size()));
 			continue;
 		}
 		slot.drawnThin = Int(slot.groups[GROUP_THIN] * budget + .5f);
@@ -2612,7 +2725,7 @@ void W3DGrassBuffer::drawChunks(CameraClass *camera, const Matrix3D &world, cons
 		DX8Wrapper::Set_Vertex_Shader_Constant(20, &contact, 1);
 		for (const Slot *entry : m_drawSlots) {
 			const Slot &slot = *entry;
-			if (!slot.contactCells || fraction*slot.ends.size() < .5f) continue;
+			if (!slot.contactCells || clumpsAt(slot, fraction) == 0) continue;
 			const UnsignedInt end = slot.ends.back();
 			DX8Wrapper::Set_Texture(0, slot.contact);
 			drawRange(slot, end & 0xffff, slot.contactCells*24, end >> 16, slot.contactCells*9);

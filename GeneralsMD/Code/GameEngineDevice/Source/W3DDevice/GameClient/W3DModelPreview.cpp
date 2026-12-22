@@ -20,7 +20,7 @@
 // W3DModelPreview.cpp: Display::drawModelPreview on W3D, one unit model drawn live inside a
 // rectangle of a shell screen (the skins screen); Display::drawShowcase, a team's units made the
 // same way and stood on the versus load screen's hillside; and Display::openUnitStage, one unit made
-// the same way before its side's base, in the world's place (both at the end of the file).
+// the same way and always travelling, in the world's place (both at the end of the file).
 //
 // The 3D cursor is the precedent (W3DMouse::draw): a scene of its own and a camera of its own,
 // rendered after the interface with the depth cleared, which the interface does not use.  The
@@ -46,6 +46,7 @@
 #include "W3DDevice/GameClient/W3DAssetManager.h"
 #include "W3DDevice/GameClient/Module/W3DModelDraw.h"
 #include "W3DDevice/GameClient/ModelPreviewFrame.h"
+#include "W3DDevice/GameClient/W3DScene.h"
 #include "W3DDevice/GameClient/W3DShaderManager.h"
 #include "W3DDevice/GameClient/W3DVolumetricShadow.h"
 #include "Common/GameLOD.h"
@@ -57,7 +58,10 @@
 #include "GameClient/LoadScreenLayout.h"
 #include "GameClient/OnlineHome.h"
 #include "GameClient/UIStyle.h"
+#include "GameClient/UnitStageLayout.h"
 #include "GameLogic/GameLogic.h"
+#include "GameLogic/Locomotor.h"
+#include "GameLogic/Module/AIUpdate.h"
 #include "Lib/Clock.h"
 #include "WW3D2/ww3d.h"
 #include "WW3D2/scene.h"
@@ -68,6 +72,10 @@
 #include "WW3D2/mesh.h"
 #include "WW3D2/meshmdl.h"
 #include "WW3D2/render2d.h"
+#include "WW3D2/dynamesh.h"
+#include "WW3D2/vertmaterial.h"
+#include "WW3D2/matinfo.h"
+#include "WW3D2/textureloader.h"
 #include "WW3D2/dx11runtime.h"
 #include "WW3D2/dx8renderer.h"
 #include "Platform/RenderLighting.h"
@@ -80,6 +88,7 @@
 #include <math.h>
 #include <string.h>
 #include <algorithm>
+#include <functional>
 #include <vector>
 
 namespace {
@@ -121,7 +130,7 @@ struct PreviewTurret
 struct PreviewModel
 {
 	AsciiString templateName;
-	AsciiString state;								// the model condition it is shown in; empty for its default
+	AsciiString state;								// the model conditions it is shown in, a space between two; empty for its default
 	Int skin;
 	Color house;
 	std::vector<RenderObjClass *> parts;	// one a draw module; empty when the template has no model
@@ -280,8 +289,10 @@ PreviewModel makeModel(const AsciiString &templateName, const AsciiString &state
 		if (md == NULL)
 			continue;
 		ModelConditionFlags flags;
-		if (stateName.isNotEmpty() && !flags.setBitByName(stateName.str()))
-			DEBUG_LOG(("MODELPREVIEW: no model condition '%s'\n", stateName.str()));
+		AsciiString left = stateName, condition;
+		while (left.nextToken(&condition))
+			if (!flags.setBitByName(condition.str()))
+				DEBUG_LOG(("MODELPREVIEW: no model condition '%s'\n", condition.str()));
 		const ModelConditionInfo *state = md->findBestInfo(flags);
 		if (state == NULL || isNoModel(state->m_modelName))
 			continue;
@@ -858,7 +869,9 @@ public:
 	RenderObjClass *land;									///< a caster's ground, which takes the shadows and casts none
 	Vector3 toSun;												///< toward the first light, whose shadows the map holds
 	Vector3 shadowLo, shadowHi;						///< the world box the sun's map covers
-	ShowcaseSceneClass( void ) : land( NULL ), toSun( 0, 0, 1 ) {}
+	float shadowStrength;									///< the share of the light its shadows take, 0 for the match's own
+	float shadowBias;											///< units a surface lies behind the map's before it is shaded, 0 for the match's own
+	ShowcaseSceneClass( void ) : land( NULL ), toSun( 0, 0, 1 ), shadowStrength( 0.0f ), shadowBias( 0.0f ) {}
 	virtual void Customized_Render( RenderInfoClass &rinfo );
 };
 
@@ -883,7 +896,7 @@ void ShowcaseSceneClass::Customized_Render( RenderInfoClass &rinfo )
 		if( land )
 			land->Set_Hidden( true );
 		W3DVolumetricShadowManager::renderSceneShadowMap( rinfo.Camera, toSun, shadowLo, shadowHi, &casters[0],
-			(Int)casters.size() );
+			(Int)casters.size(), shadowStrength, shadowBias );
 		if( land )
 			land->Set_Hidden( false );
 	}
@@ -907,7 +920,7 @@ void ShowcaseSceneClass::Customized_Render( RenderInfoClass &rinfo )
 /// what a scene over the whole screen is made of: its art, its light and its haze
 struct ShowcaseLook
 {
-	const char *art;							// an LSScene... model, whose prototypes go with the scene; NULL in the open sky
+	const char *art;							// an LSScene... model, whose prototypes go with the scene; NULL where the land is made up as it goes
 	const float *ambient;
 	const PreviewLight *lights;		// the first throws the shadows
 	Int lightCount;
@@ -925,6 +938,18 @@ struct ShowcaseSet
 	RenderObjClass *ground;
 	ShowcaseSet() : scene(NULL), camera(NULL), ground(NULL) {}
 };
+
+/// a light's colour and way; the way it travels
+Vector3 aimLight(LightClass *light, const PreviewLight &l)
+{
+	light->Set_Diffuse(Vector3(l.diffuse[0], l.diffuse[1], l.diffuse[2]));
+	Vector3 direction(l.direction[0], l.direction[1], l.direction[2]);
+	direction.Normalize();
+	Matrix3D mtx;
+	mtx.Set(Vector3(1, 0, 0), Vector3(0, 1, 0), direction, Vector3(0, 0, 0));
+	light->Set_Transform(mtx);
+	return direction;
+}
 
 /// the scene, its camera, lights, haze and art; FALSE, with nothing made, when the art is not there
 Bool openSet(ShowcaseSet &set, const ShowcaseLook &look)
@@ -955,18 +980,12 @@ Bool openSet(ShowcaseSet &set, const ShowcaseLook &look)
 	set.scene->Set_Ambient_Light(Vector3(look.ambient[0], look.ambient[1], look.ambient[2]));
 	for (Int i = 0; i < look.lightCount; ++i)
 	{
-		const PreviewLight &l = look.lights[i];
 		LightClass *light = NEW_REF(LightClass, (LightClass::DIRECTIONAL));
 		light->Set_Ambient(Vector3(0, 0, 0));
-		light->Set_Diffuse(Vector3(l.diffuse[0], l.diffuse[1], l.diffuse[2]));
 		light->Set_Specular(Vector3(0, 0, 0));
-		Vector3 direction(l.direction[0], l.direction[1], l.direction[2]);
-		direction.Normalize();
+		const Vector3 direction = aimLight(light, look.lights[i]);
 		if (i == 0)
 			set.scene->toSun = -direction;
-		Matrix3D mtx;
-		mtx.Set(Vector3(1, 0, 0), Vector3(0, 1, 0), direction, Vector3(0, 0, 0));
-		light->Set_Transform(mtx);
 		set.scene->Add_Render_Object(light);
 		set.lights.push_back(light);
 	}
@@ -1371,30 +1390,18 @@ void W3DDisplay::closeShowcase( void )
 }
 
 // The online screens' stage ===================================================
-/* One unit on worn ground at dusk with its own side's base soft in the haze behind it, drawn in the world's
-	 place while an online screen has it open: LSSceneStage (a flat grid to the horizon under LSGroundStage,
-	 the game's dirt and concrete tiles baked into one sheet), the game's dusk sky and smoke as 2D under it,
-	 and the side's shipped buildings and vehicles as makeModel makes them.  The numbers are the approved
-	 picture's (Blender, 2026-12-22), its lamps in the game's terms.  The camera keeps that picture's aim at
-	 every unit and only dollies, and the base stands where the picture has it from the eye, so a Ranger and
-	 an Overlord fill the same part of the screen before the same background.  Wall clock only, no GameLogic. */
+/* One unit always on its way, drawn in the world's place while an online screen has it open.  It keeps its place
+	 on the board and the land slides back under it: what stands by the way is thrown as it comes and the hour
+	 goes round (UnitStageLayout.h), out of the buildings, houses, trees and wrecks the game ships, each joined
+	 into a few meshes as it is loaded.  The unit is alone, no other stands or drives anywhere.  The camera keeps
+	 the approved picture's aim at every unit (Blender, 2026-12-22) and only dollies, and the way is laid out
+	 from the eye, so a Ranger and an Overlord fill the same part of the screen before the same land.  Wall clock
+	 and dice of its own, no GameLogic. */
 namespace {
-
-const char *const STAGE_SCENE = "LSSceneStage";
-const float STAGE_AMBIENT[3] = { 0.42f, 0.44f, 0.50f };
-const PreviewLight STAGE_LIGHTS[] =
-{
-	{ { 1.90f, 1.15f, 0.45f },	{ -130.0f, -105.0f, -58.0f } },		// the low sun, behind and to the right
-	{ { 0.74f, 0.71f, 0.68f },	{ 50.0f, 120.0f, -95.0f } },			// the sky it lights, in front
-	{ { 0.16f, 0.22f, 0.40f },	{ 110.0f, 50.0f, -46.0f } },			// a cold edge from the left
-};
-const float STAGE_HAZE[3] = { 91.0f / 255.0f, 81.0f / 255.0f, 89.0f / 255.0f };
-const ShowcaseLook STAGE_LOOK = { STAGE_SCENE, STAGE_AMBIENT, STAGE_LIGHTS, sizeof(STAGE_LIGHTS) / sizeof(STAGE_LIGHTS[0]),
-	STAGE_HAZE, 120.0f, 900.0f };
 
 const float STAGE_PITCH = 2.907f;							// degrees down, which puts the horizon at y 398 of the board's 1080
 const float STAGE_TAN_HALF_X = 0.34432761f;		// tan 19 degrees
-const float STAGE_DISTANCE = 128.0f;					// the picture's eye from its Overlord, which the base is laid out by
+const float STAGE_DISTANCE = 128.0f;					// the picture's eye from its Overlord, which the way is laid out by
 const float STAGE_WIDE = 1000.0f / 1920.0f;		// the unit at most, of the picture; a narrow screen has less room (homeStage)
 const float STAGE_TALL = 585.0f / 1080.0f;
 
@@ -1406,45 +1413,36 @@ const float STAGE_DRIFT = 0.5f;								// of the load screen's sway, whose units
 const UnsignedInt STAGE_FADE_MS = 300;				// out of black once it has drawn whole
 const UnsignedInt STAGE_WAIT_MOST_MS = 4000;	// black no longer than this, whatever is still compiling
 
-struct StageProp
-{
-	const char *templateName;
-	float x, y, turn;											// from the picture's unit, and degrees about Z
-};
-const Int STAGE_PROP_COUNT = 7;
 struct StageSide
 {
 	const char *side;											// the start of a template's owning side; the last row takes the rest
 	Color house;
-	StageProp props[STAGE_PROP_COUNT];
 };
-const StageSide STAGE_SIDES[] =
+const StageSide STAGE_SIDES[STAGE_BASES] =
 {
-	{ "China", GameMakeColor(176, 24, 18, 255), {
-		{ "ChinaWarFactory", -78.0f, 205.0f, -70.0f },
-		{ "ChinaPowerPlant", 130.0f, 330.0f, -100.0f },
-		{ "ChinaSpeakerTower", 65.0f, 272.0f, -120.0f },
-		{ "ChinaCommandCenter", 190.0f, 420.0f, -120.0f },
-		{ "ChinaTankBattleMaster", -50.0f, 84.0f, -112.0f },
-		{ "ChinaTankBattleMaster", -20.0f, 128.0f, -112.0f },
-		{ "ChinaTankGattling", 62.0f, 150.0f, -108.0f } } },
-	{ "GLA", GameMakeColor(38, 120, 34, 255), {
-		{ "GLAArmsDealer", -78.0f, 205.0f, -70.0f },
-		{ "GLAPalace", 130.0f, 330.0f, -100.0f },
-		{ "GLABlackMarket", 65.0f, 272.0f, -120.0f },
-		{ "GLACommandCenter", 190.0f, 420.0f, -120.0f },
-		{ "GLATankScorpion", -50.0f, 84.0f, -112.0f },
-		{ "GLATankScorpion", -20.0f, 128.0f, -112.0f },
-		{ "GLAVehicleQuadCannon", 62.0f, 150.0f, -108.0f } } },
-	{ "", GameMakeColor(22, 58, 168, 255), {
-		{ "AmericaWarFactory", -78.0f, 205.0f, -70.0f },
-		{ "AmericaPowerPlant", 130.0f, 330.0f, -100.0f },
-		{ "AmericaPatriotBattery", 65.0f, 272.0f, -120.0f },
-		{ "AmericaCommandCenter", 190.0f, 420.0f, -120.0f },
-		{ "AmericaTankCrusader", -50.0f, 84.0f, -112.0f },
-		{ "AmericaTankCrusader", -20.0f, 128.0f, -112.0f },
-		{ "AmericaVehicleTomahawk", 62.0f, 150.0f, -108.0f } } },
+	{ "China", GameMakeColor(176, 24, 18, 255) },
+	{ "GLA", GameMakeColor(38, 120, 34, 255) },
+	{ "", GameMakeColor(22, 58, 168, 255) },
 };
+
+const float STAGE_SLOWEST = 25.0f, STAGE_FASTEST = 90.0f;	// units a second on the ground, whatever its own speed
+const float STAGE_GONE = 1300.0f;							// what stands farther from the eye is taken back
+const float STAGE_CREST = 0.75f;							// from that share of the way there the land falls off,
+const float STAGE_FALLS = 110.0f;							// this far by the end, so that it sinks out of sight before it goes
+const Int STAGE_LEVELS = 4;
+const float STAGE_LEVEL_FROM[STAGE_LEVELS] = { 0.0f, 330.0f, 560.0f, 900.0f };	// from the eye, where a coarser level of detail does
+const float STAGE_LONGEST_STEP = 0.25f;				// seconds one picture takes it on at most: a stall is not made up for
+const double STAGE_KIND_EVERY = 0.35;					// seconds between two kinds loaded on the way
+const float STAGE_SHADOW_BIAS = 0.8f;					// the match's six units would lift a tuft's whole shadow off it
+const float LAND_TILE = 124.0f;								// units one ground sheet covers
+const float LAND_ASKEW = 0.45f;								// radians its rows lie off the picture's, which hides that it repeats
+const float LAND_NEAREST = 2.5f;							// of the eye's height: from there on the land is in the picture
+const Int LAND_ROWS = 48, LAND_COLUMNS = 25;
+const char *const LAND_SHEETS[STAGE_CLIMATES] = { "LSGroundDesert.tga", "LSGroundGrass.tga", "LSGroundSnow.tga" };
+const Int RIDGE_STRIPS = 4;										// in LSSkyRidges, one under the other: desert, dunes, grass, snow
+const float RIDGE_ACROSS = 0.42f;							// of a strip, over the picture's width
+const float RIDGE_SLIDES = 0.0001f;						// of a strip a unit travelled: some 8 pixels a second behind a tank
+const float RIDGE_LIT = 1.25f;								// the strips are painted that much darker than their look's tint
 
 /// a unit shown with what players buy for it standing on it
 struct StageRider
@@ -1454,21 +1452,6 @@ struct StageRider
 const StageRider STAGE_RIDERS[] =
 {
 	{ "ChinaTankOverlord", "ChinaTankOverlordGattlingCannon", "FIREPOINT01" },
-};
-
-/// smoke over the base: the middle and the size in the world, laid out as the base is
-struct StageSmoke
-{
-	Vector3 at;
-	float wide, tall;
-	UnsignedInt tint;
-	float turn;														// its share of the slow swell's circle
-};
-const StageSmoke STAGE_SMOKE[] =
-{
-	{ Vector3(-96.0f, 700.0f, 92.0f), 70.0f, 80.0f, 0xBFAE8E86, 0.4f },
-	{ Vector3(-80.0f, 710.0f, 142.0f), 96.0f, 100.0f, 0x99B59791, 1.7f },
-	{ Vector3(-54.0f, 720.0f, 200.0f), 130.0f, 120.0f, 0x6BBCA09A, 2.9f },
 };
 
 /* An aircraft flies instead: the same sky, sun and eye over a sea of clouds, with no ground and no base.  The
@@ -1528,25 +1511,108 @@ struct SkyCloud
 	bool operator<( const SkyCloud &other ) const { return at.Y > other.at.Y; }		// the far ones first
 };
 
-struct UnitStage
+/// one kind of the visit, each level of detail joined into as few meshes as it is drawn by
+struct StageModel
+{
+	std::vector<MeshModelClass *> levels[STAGE_LEVELS];
+	std::vector<TextureClass *> sheets;		// what those are drawn with, held by them
+	float foot;														// its lowest point, where that hangs over the ground
+	float reach;													// how far its walls stand from its middle
+	StageModel() : foot(0.0f), reach(0.0f) {}
+};
+
+/// what stands by the way right now
+struct StageStanding
+{
+	StageThing thing;
+	Matrix3D lies;												// turned and tipped, at no place yet
+	float height;													// of the ground there
+	Int level;														// of detail it is dressed in, none under nought
+	std::vector<MeshClass *> meshes;
+};
+
+/// how the way lies under the unit at a moment
+struct StageLie
+{
+	double travelled, foregroundTravelled;
+	Vector3 eye;
+	Vector3 back;													// lays the way out from the eye rather than from the unit
+	float closer;													// the eye's distance as a share of the picture's, the foreground's size
+	float level;													// the land's height that lies at nought, under the unit
+	float high;														// the eye over the land
+	StageSight sight;
+
+	/// from the world to the way: along it and across it
+	void toWay(float x, float y, double *along, float *across) const
+	{
+		x -= back.X;
+		y -= back.Y;
+		*along = travelled - (x * sight.back[0] + y * sight.back[1]);
+		*across = x * sight.right[0] + y * sight.right[1];
+	}
+	/// the land's height at that depth from the eye, on the stage
+	float onStage(float height, float depth) const
+	{
+		const float over = WWMath::Max(depth / STAGE_GONE - STAGE_CREST, 0.0f) / (1.0f - STAGE_CREST);
+		return height - level - STAGE_FALLS * over * over;
+	}
+};
+
+/// the land itself: a net whose squares are even on the screen, laid over the way anew as that goes by under it
+class StageGround : public DynamicMeshClass
+{
+public:
+	explicit StageGround(TextureClass *sheet);
+	void cover(const StageLand &land, const StageLie &lie, const StageLook &look);
+};
+
+/// the way of one visit and everything by it
+struct StageRoad
+{
+	Int climate, weather;
+	Color house;													// of the base by it
+	StageDice dice;
+	StageLand land;
+	StageWay way;
+	Int ridge;														// the strip of LSSkyRidges behind it
+	std::vector<Int> kinds;								// the visit's, of STAGE_KINDS
+	std::vector<StageModel> stock;				// the ones of them that may stand by the way, in that order
+	StageModel coming;										// the next one, while its sheets are read
+	Bool isComing;
+	double sinceLast;											// seconds since one came
+	std::vector<StageStanding> standing;
+	StageGround *ground;
+	double travelled, foregroundTravelled;
+	double daySeconds;
+	StageRoad(Int inClimate, Color inHouse, UnsignedInt seed) : climate(inClimate), weather(STAGE_CLEAR), house(inHouse), dice(seed),
+		land(inClimate, dice), way(inClimate, dice.state), ridge(inClimate == STAGE_DESERT ? dice.below(2) : inClimate + 1),
+		isComing(FALSE), sinceLast(0.0), ground(NULL), travelled(0.0), foregroundTravelled(0.0), daySeconds(0.0) {}
+};
+
+/// the one on the stage, which another may take the place of while all else stays
+struct StageUnit
 {
 	AsciiString templateName;
-	ShowcaseSet set;
 	PreviewModel unit;
 	PreviewModel rider;
 	size_t riderPart;											// the unit's part and bone the rider stands on
 	Int riderBone;
-	std::vector<PreviewModel> props;
-	std::vector<StringClass> prototypes;	// what the asset manager loaded for it, given back with it
+	std::vector<StringClass> prototypes;	// what the asset manager loaded for the unit, given back with it
 	Bool flies;													// in the sky's set
 	std::vector<Vector3> wingtips, engines;	// in the unit's own space
 	LoadShowcaseCamera camera;
 	float focus, sharp;										// the eye distance of the unit's middle, and half its depth
-	Vector3 back;													// what lays the base out from the eye rather than from the unit
-	TextureClass *sky, *smoke, *clouds, *vapour, *burner;
-	UnsignedInt openedAt, shownAt;				// wall clock; shownAt 0 until it has drawn whole
-	UnitStage() : riderPart(0), riderBone(0), flies(FALSE), focus(0), sharp(0), back(0, 0, 0), sky(NULL), smoke(NULL),
-		clouds(NULL), vapour(NULL), burner(NULL), openedAt(0), shownAt(0) {}
+	float speed;													// units a second
+	StageUnit() : riderPart(0), riderBone(0), flies(FALSE), focus(0), sharp(0), speed(0) {}
+};
+
+struct UnitStage : public StageUnit
+{
+	ShowcaseSet set;
+	StageRoad *road;
+	std::vector<std::pair<const char *, TextureClass *> > sheets;	// what its 2D has been drawn with, by name
+	UnsignedInt openedAt, shownAt, drawnAt;	// wall clock; shownAt 0 until it has drawn whole
+	UnitStage() : road(NULL), openedAt(0), shownAt(0), drawnAt(0) {}
 };
 UnitStage *s_unitStage = NULL;
 
@@ -1564,14 +1630,18 @@ Matrix3D stagePlace(float x, float y, float z, float turn)
 	return tm;
 }
 
-/// a model joins the stage for as long as it is open
+/// a model joins the stage, or leaves it
 void addToStage(UnitStage &s, const PreviewModel &model)
 {
 	for (size_t p = 0; p < model.parts.size(); ++p)
-	{
 		s.set.scene->Add_Render_Object(model.parts[p]);
-		s.set.scene->casters.push_back(model.parts[p]);
-	}
+}
+
+void takeFromStage(UnitStage &s, PreviewModel &model)
+{
+	for (size_t p = 0; p < model.parts.size(); ++p)
+		s.set.scene->Remove_Render_Object(model.parts[p]);
+	releaseModel(model);
 }
 
 /// the picture's camera dollied until the points fill the unit's part of the board, its feet on their line or,
@@ -1806,47 +1876,580 @@ void addVapour(Render2DClass &draw, const StageView &view, const UnitStage &s, f
 	}
 }
 
-/// the scene's haze on a base model: the meshes are loaded without it (openSet's note), and the shell map
-/// may hold them already, so each part takes a mesh model of its own first
-/// ponytail: a mesh with a shader a triangle shares that array with its prototype and stays unhazed
-void hazeModel(const PreviewModel &model)
-{
-	for (size_t p = 0; p < model.parts.size(); ++p)
-	{
-		RenderObjClass *whole = model.parts[p];
-		const Bool single = whole->Class_ID() == RenderObjClass::CLASSID_MESH;
-		const Int count = single ? 1 : whole->Get_Num_Sub_Objects();
-		for (Int i = 0; i < count; ++i)
-		{
-			RenderObjClass *part = single ? whole : whole->Get_Sub_Object(i);
-			if (part->Class_ID() == RenderObjClass::CLASSID_MESH)
-			{
-				((MeshClass *)part)->Make_Unique();
-				MeshModelClass *mesh = ((MeshClass *)part)->Peek_Model();
-				for (Int pass = 0; pass < mesh->Get_Pass_Count(); ++pass)
-				{
-					if (mesh->Has_Shader_Array(pass))
-						continue;
-					ShaderClass shader = mesh->Get_Single_Shader(pass);
-					shader.Enable_Fog(part->Get_Name());
-					mesh->Set_Single_Shader(shader, pass);
-				}
-			}
-			if (!single)
-				part->Release_Ref();
-		}
-	}
-}
-
-/// every prototype's name, in the order they were added
-std::vector<StringClass> prototypeNames()
+/// every prototype's name, in the order they were added, but for the first so many
+std::vector<StringClass> prototypeNames(size_t after = 0)
 {
 	std::vector<StringClass> names;
 	RenderObjIterator *it = W3DDisplay::m_assetManager->Create_Render_Obj_Iterator();
 	for (it->First(); !it->Is_Done(); it->Next())
 		names.push_back(StringClass(it->Current_Item_Name()));
 	W3DDisplay::m_assetManager->Release_Render_Obj_Iterator(it);
+	names.erase(names.begin(), names.begin() + after);
 	return names;
+}
+
+/// a map loaded meanwhile may have purged some already, or stand on some, whose own instances keep them
+void letPrototypesGo(std::vector<StringClass> &names)
+{
+	for (size_t i = 0; W3DDisplay::m_assetManager && i < names.size(); ++i)
+		W3DDisplay::m_assetManager->Remove_Prototype(names[i]);
+	names.clear();
+}
+
+/// the meshes a model shows, so many levels of detail under its finest
+void addShownMeshes(std::vector<MeshClass *> &meshes, RenderObjClass *model, Int coarser)
+{
+	if (model->Class_ID() == RenderObjClass::CLASSID_MESH)
+	{
+		// what turns to the camera is a glow or a flash, and cannot be joined
+		MeshModelClass *shape = ((MeshClass *)model)->Peek_Model();
+		if (model->Is_Not_Hidden_At_All() && !shape->Get_Flag(MeshGeometryClass::ALIGNED) && !shape->Get_Flag(MeshGeometryClass::ORIENTED))
+			meshes.push_back((MeshClass *)model);
+	}
+	else if (model->Class_ID() == RenderObjClass::CLASSID_HLOD)
+	{
+		HLodClass *whole = (HLodClass *)model;
+		const Int count = whole->Get_LOD_Count();
+		const Int level = WWMath::Max(count - 1 - coarser, wholeLODFloor(whole, count));
+		for (Int i = 0; i < whole->Get_Lod_Model_Count(level); ++i)
+			addShownMeshes(meshes, whole->Peek_Lod_Model(level, i), coarser);
+		for (Int i = 0; i < whole->Get_Additional_Model_Count(); ++i)
+			addShownMeshes(meshes, whole->Peek_Additional_Model(i), coarser);
+	}
+}
+
+/// as few models as those meshes can be drawn by, in the stage's haze: the game loads every mesh without it
+std::vector<MeshModelClass *> joinMeshes(const std::vector<MeshClass *> &meshes)
+{
+	const Int MOST_VERTICES = 65535;		// an index has 16 bits
+	std::vector<std::vector<MeshClass *> > groups;
+	std::vector<Int> vertices;
+	for (size_t i = 0; i < meshes.size(); ++i)
+	{
+		const MeshModelClass *shape = meshes[i]->Peek_Model();
+		size_t g = 0;
+		while (g < groups.size() && (!shape->Can_Join(*groups[g][0]->Peek_Model()) || vertices[g] + shape->Get_Vertex_Count() > MOST_VERTICES))
+			++g;
+		if (g == groups.size())
+		{
+			groups.push_back(std::vector<MeshClass *>());
+			vertices.push_back(0);
+		}
+		groups[g].push_back(meshes[i]);
+		vertices[g] += shape->Get_Vertex_Count();
+	}
+	std::vector<MeshModelClass *> joined;
+	for (size_t g = 0; g < groups.size(); ++g)
+	{
+		MeshModelClass *model = NEW_REF(MeshModelClass, ());
+		model->Join(&groups[g][0], (Int)groups[g].size());
+		for (Int pass = 0; pass < model->Get_Pass_Count(); ++pass)
+		{
+			const Bool several = model->Has_Shader_Array(pass);
+			for (Int p = 0; p < (several ? model->Get_Polygon_Count() : 1); ++p)
+			{
+				ShaderClass shader = model->Get_Shader(p, pass);
+				shader.Enable_Fog(model->Get_Name());
+				if (several)
+					model->Set_Shader(p, shader, pass);
+				else
+					model->Set_Single_Shader(shader, pass);
+			}
+		}
+		joined.push_back(model);
+	}
+	return joined;
+}
+
+/// while one stands a new model leaves its sheets unread: the first draw with one reads it, or the loader's own
+/// thread ahead of that.  A house has a dozen sheets for the four or five it shows
+struct SheetsLater
+{
+	const bool was;
+	SheetsLater() : was(WW3D::Get_Thumbnail_Enabled()) { WW3D::Set_Thumbnail_Enabled(true); }
+	~SheetsLater() { WW3D::Set_Thumbnail_Enabled(was); }
+};
+
+/// a kind as this visit shows it, out of its template or its bare model.  What the asset manager loaded for it
+/// goes again at once
+StageModel loadStageModel(const char *name, const AsciiString &states, Color house)
+{
+	const SheetsLater later;
+	const size_t prototypesBefore = prototypeNames().size();
+	PreviewModel made;
+	if (TheThingFactory->findTemplate(name, FALSE))
+		made = makeModel(name, states, 0, house);
+	else if (RenderObjClass *bare = W3DDisplay::m_assetManager->Create_Render_Obj(name))
+		made.parts.push_back(bare);
+	else
+		DEBUG_LOG(("UNITSTAGE: no template and no model '%s'\n", name));
+	placeModel(made, Matrix3D(true));
+
+	StageModel model;
+	std::vector<MeshClass *> finer;
+	for (Int level = 0; level < STAGE_LEVELS; ++level)
+	{
+		std::vector<MeshClass *> meshes;
+		for (size_t p = 0; p < made.parts.size(); ++p)
+		{
+			made.parts[p]->Update_Sub_Object_Transforms();
+			addShownMeshes(meshes, made.parts[p], level);
+		}
+		for (size_t i = 0; i < meshes.size(); ++i)
+		{
+			MaterialInfoClass *drawnWith = meshes[i]->Get_Material_Info();
+			for (Int t = 0; t < drawnWith->Texture_Count(); ++t)
+				if (std::find(model.sheets.begin(), model.sheets.end(), drawnWith->Peek_Texture(t)) == model.sheets.end())
+					model.sheets.push_back(drawnWith->Peek_Texture(t));
+			REF_PTR_RELEASE(drawnWith);
+		}
+		if (level > 0 && meshes == finer)
+		{
+			model.levels[level] = model.levels[level - 1];
+			for (size_t i = 0; i < model.levels[level].size(); ++i)
+				model.levels[level][i]->Add_Ref();
+		}
+		else
+			model.levels[level] = joinMeshes(meshes);
+		finer = meshes;
+	}
+
+	model.foot = 1e9f;
+	for (size_t i = 0; i < model.levels[0].size(); ++i)
+	{
+		AABoxClass box;
+		model.levels[0][i]->Get_Bounding_Box(&box);
+		model.reach = WWMath::Max(model.reach, WWMath::Max(fabsf(box.Center.X) + box.Extent.X, fabsf(box.Center.Y) + box.Extent.Y));
+		model.foot = WWMath::Min(model.foot, box.Center.Z - box.Extent.Z);
+	}
+	model.foot = model.levels[0].empty() ? 0.0f : WWMath::Max(model.foot, 0.0f);
+	releaseModel(made);
+	std::vector<StringClass> loaded = prototypeNames(prototypesBefore);
+	letPrototypesGo(loaded);
+	return model;
+}
+
+StageGround::StageGround(TextureClass *sheet) : DynamicMeshClass(2 * (LAND_ROWS - 1) * (LAND_COLUMNS - 1), LAND_ROWS * LAND_COLUMNS)
+{
+	PolyCount = Model->Get_Polygon_Count();
+	VertCount = Model->Get_Vertex_Count();
+	Model->Set_Counts(PolyCount, VertCount);
+	ShaderClass shader = ShaderClass::_PresetOpaqueShader;
+	shader.Set_Fog_Func(ShaderClass::FOG_ENABLE);
+	Model->Set_Single_Shader(shader);
+	VertexMaterialClass *lit = VertexMaterialClass::Get_Preset(VertexMaterialClass::PRELIT_DIFFUSE);
+	Model->Set_Single_Material(lit);
+	REF_PTR_RELEASE(lit);
+	Model->Set_Single_Texture(sheet);
+	TriIndex *triangle = Model->Get_Non_Const_Polygon_Array();
+	for (Int row = 0; row + 1 < LAND_ROWS; ++row)
+	{
+		for (Int column = 0; column + 1 < LAND_COLUMNS; ++column)
+		{
+			const UnsignedShort corner = (UnsignedShort)(row * LAND_COLUMNS + column);
+			const UnsignedShort across = corner + LAND_COLUMNS;
+			*triangle++ = TriIndex(corner, corner + 1, across + 1);
+			*triangle++ = TriIndex(corner, across + 1, across);
+		}
+	}
+}
+
+/// the net over the land as the way lies now, in the look's light, which it takes a corner at a time
+void StageGround::cover(const StageLand &land, const StageLie &lie, const StageLook &look)
+{
+	Vector3 *at = Model->Get_Vertex_Array();
+	Vector2 *uv = Model->Get_UV_Array(0);
+	unsigned *colour = Model->Get_Color_Array(0);
+	const float turnedX = cosf(LAND_ASKEW), turnedY = sinf(LAND_ASKEW);
+	// the sheet's own start in double: hours on the way leave a float too coarse for it
+	const float startU = (float)fmod(turnedX * lie.travelled, (double)LAND_TILE);
+	const float startV = (float)fmod(-turnedY * lie.travelled, (double)LAND_TILE);
+	const float nearest = LAND_NEAREST * lie.high;
+	const float farther = powf(STAGE_GONE / nearest, 1.0f / (LAND_ROWS - 1));
+	std::vector<float> patches(VertCount);
+	float depth = nearest;
+	for (Int row = 0, v = 0; row < LAND_ROWS; ++row, depth *= farther)
+	{
+		for (Int column = 0; column < LAND_COLUMNS; ++column, ++v)
+		{
+			const float x = lie.eye.X + (2.0f * column / (LAND_COLUMNS - 1) - 1.0f) * lie.sight.edge * depth;
+			const float y = lie.eye.Y + depth;
+			double along;
+			float across;
+			lie.toWay(x, y, &along, &across);
+			const float passed = (float)(along - lie.travelled);
+			at[v].Set(x, y, lie.onStage(land.height(along, across), depth));
+			uv[v].Set((startU + turnedX * passed + turnedY * across) / LAND_TILE, (startV - turnedY * passed + turnedX * across) / LAND_TILE);
+			patches[v] = land.tint(along, across);
+		}
+	}
+
+	const Real *const lights[] = { look.sun, look.fill, look.edge };
+	const Real *const from[] = { look.sunFrom, look.fillFrom, look.edgeFrom };
+	Vector3 toward[3];
+	for (Int l = 0; l < 3; ++l)
+	{
+		toward[l].Set(from[l][0], from[l][1], from[l][2]);
+		toward[l].Normalize();
+	}
+	for (Int row = 0, v = 0; row < LAND_ROWS; ++row)
+	{
+		for (Int column = 0; column < LAND_COLUMNS; ++column, ++v)
+		{
+			const Vector3 right = at[column + 1 < LAND_COLUMNS ? v + 1 : v] - at[column > 0 ? v - 1 : v];
+			const Vector3 away = at[row + 1 < LAND_ROWS ? v + LAND_COLUMNS : v] - at[row > 0 ? v - LAND_COLUMNS : v];
+			Vector3 up;
+			Vector3::Cross_Product(right, away, &up);
+			up.Normalize();
+			float falls[3];
+			for (Int l = 0; l < 3; ++l)
+				falls[l] = WWMath::Max(Vector3::Dot_Product(up, toward[l]), 0.0f);
+			UnsignedInt whole = 0xFF;
+			for (Int c = 0; c < 3; ++c)
+			{
+				const float light = WWMath::Min(look.ambient[c] + falls[0] * lights[0][c] + falls[1] * lights[1][c] + falls[2] * lights[2][c], 1.0f);
+				whole = whole << 8 | (UnsignedInt)(255.0f * WWMath::Min(light * look.ground[c] * patches[v], 1.0f));
+			}
+			colour[v] = whole;
+		}
+	}
+	Invalidate_Cached_Bounding_Volumes();
+}
+
+/// a thing by the way in that level of detail, or in none
+void dressStanding(UnitStage &s, StageStanding &standing, Int level)
+{
+	if (level == standing.level)
+		return;
+	for (size_t i = 0; i < standing.meshes.size(); ++i)
+	{
+		s.set.scene->Remove_Render_Object(standing.meshes[i]);
+		REF_PTR_RELEASE(standing.meshes[i]);
+	}
+	standing.meshes.clear();
+	standing.level = level;
+	if (level < 0)
+		return;
+	const std::vector<MeshModelClass *> &models = s.road->stock[standing.thing.stock].levels[level];
+	for (size_t i = 0; i < models.size(); ++i)
+	{
+		MeshClass *mesh = NEW_REF(MeshClass, ());
+		mesh->Set_Model(models[i]);
+		s.set.scene->Add_Render_Object(mesh);
+		standing.meshes.push_back(mesh);
+	}
+}
+
+/// the visit's next kind, loaded but for its sheets
+StageModel loadNextKind(const StageRoad &road)
+{
+	return loadStageModel(STAGE_KINDS[road.kinds[road.stock.size()]].name, road.climate == STAGE_SNOW ? "SNOW" : "", road.house);
+}
+
+/// that kind may stand by the way from now on
+void addKind(StageRoad &road, const StageModel &model)
+{
+	const StageStock kind = { STAGE_KINDS[road.kinds[road.stock.size()]].pool, model.reach };
+	road.stock.push_back(model);
+	road.way.add(kind);
+}
+
+/// the loader's own thread reads what of its sheets nothing has yet
+void readSheets(const StageModel &model)
+{
+	for (size_t i = 0; i < model.sheets.size(); ++i)
+		TextureLoader::Request_Background_Loading(model.sheets[i]);
+}
+
+/// the kinds the first picture did without, one after the other while the first ones go by
+void bringNextKind(StageRoad &road, double step)
+{
+	road.sinceLast += step;
+	if (!road.isComing)
+	{
+		if (road.stock.size() == road.kinds.size() || road.sinceLast < STAGE_KIND_EVERY)
+			return;
+		road.coming = loadNextKind(road);
+		readSheets(road.coming);
+		road.isComing = TRUE;
+	}
+	for (size_t i = 0; i < road.coming.sheets.size(); ++i)
+		if (!road.coming.sheets[i]->Is_Initialized())
+			return;
+	addKind(road, road.coming);
+	road.coming = StageModel();
+	road.isComing = FALSE;
+	road.sinceLast = 0.0;
+}
+
+void releaseStageModel(StageModel &model)
+{
+	for (Int level = 0; level < STAGE_LEVELS; ++level)
+		for (size_t m = 0; m < model.levels[level].size(); ++m)
+			REF_PTR_RELEASE(model.levels[level][m]);
+}
+
+/// the visit's way: its kinds drawn and the first of them loaded, nothing laid yet
+void openRoad(UnitStage &s, Int base)
+{
+	StageDice visit(Clock_Milliseconds());
+	Int climate = visit.below(STAGE_CLIMATES);
+	s.road = new StageRoad(climate, STAGE_SIDES[base].house, visit.state);
+	StageRoad &road = *s.road;
+	size_t first;
+	road.kinds = UnitStage_kinds(climate, base, road.dice, &first);
+	while (road.stock.size() < first)
+		addKind(road, loadNextKind(road));
+	TextureClass *sheet = W3DDisplay::m_assetManager->Get_Texture(LAND_SHEETS[climate]);
+	road.ground = NEW_REF(StageGround, (sheet));
+	REF_PTR_RELEASE(sheet);
+}
+
+StageMoment stageMoment(const StageRoad &road)
+{
+	return UnitStage_moment(road.climate, road.weather, road.daySeconds);
+}
+
+void closeRoad(UnitStage &s)
+{
+	if (s.road == NULL)
+		return;
+	for (size_t i = 0; i < s.road->standing.size(); ++i)
+		dressStanding(s, s.road->standing[i], -1);
+	for (size_t i = 0; i < s.road->stock.size(); ++i)
+		releaseStageModel(s.road->stock[i]);
+	releaseStageModel(s.road->coming);
+	if (s.road->ground)
+		s.set.scene->Remove_Render_Object(s.road->ground);
+	REF_PTR_RELEASE(s.road->ground);
+	delete s.road;
+	s.road = NULL;
+}
+
+/// how the way lies under the unit now, for a picture that wide: sideways the tangent of half its view
+StageLie lieOf(const UnitStage &s, float sideways)
+{
+	const StageRoad &road = *s.road;
+	const Vector3 eye(s.camera.eye[0], s.camera.eye[1], s.camera.eye[2]);
+	// a small unit is seen from close by and the way comes with the eye; a large one only pushes the eye back
+	const Vector3 back(eye.X, WWMath::Max(eye.Y + STAGE_DISTANCE, 0.0f), 0.0f);
+	StageLie lie = { road.travelled, road.foregroundTravelled, eye, back, WWMath::Min(-eye.Y / STAGE_DISTANCE, 1.0f), 0.0f, eye.Z,
+		StageSight(STAGE_TURN, 0.0f, eye.Y - back.Y, sideways) };
+	double along;
+	float across;
+	lie.toWay(0.0f, 0.0f, &along, &across);
+	lie.level = road.land.height(along, across);
+	return lie;
+}
+
+/// the way moved on under the unit: what has come up to the picture's edge stands by it, what is out of sight goes
+void rollRoad(UnitStage &s, const StageLie &lie, const StageLook &look)
+{
+	StageRoad &road = *s.road;
+	const std::vector<StageThing> laid = road.way.lay(lie.travelled, lie.foregroundTravelled, lie.sight, (STAGE_GONE + lie.sight.eye[1]) / lie.sight.back[1]);
+	for (size_t i = 0; i < laid.size(); ++i)
+	{
+		StageStanding standing;
+		standing.thing = laid[i];
+		standing.lies.Make_Identity();
+		standing.lies.Rotate_Z(laid[i].turn);
+		standing.lies.Rotate_Y(laid[i].nose);
+		standing.lies.Rotate_X(laid[i].side);
+		standing.height = road.land.height(laid[i].along, laid[i].across);
+		standing.level = -1;
+		road.standing.push_back(standing);
+	}
+
+	ShowcaseSceneClass &scene = *s.set.scene;
+	size_t kept = 0;
+	for (size_t i = 0; i < road.standing.size(); ++i)
+	{
+		StageStanding &standing = road.standing[i];
+		const StageThing &thing = standing.thing;
+		const float closer = thing.foreground ? lie.closer : 1.0f;
+		const float passed = (float)((thing.foreground ? lie.foregroundTravelled : lie.travelled) - thing.along);
+		const float x = lie.sight.back[0] * passed + lie.sight.right[0] * thing.across;
+		const float y = lie.sight.back[1] * passed + lie.sight.right[1] * thing.across;
+		Vector3 at(lie.back.X + closer * x, (thing.foreground ? 0.0f : lie.back.Y) + closer * y, 0.0f);
+		const float depth = at.Y - lie.eye.Y;
+		if (depth > STAGE_GONE || lie.sight.isPastRight(x, y, thing.reach))
+		{
+			dressStanding(s, standing, -1);
+			continue;
+		}
+		if (thing.foreground)
+		{
+			double along;
+			float across;
+			lie.toWay(at.X, at.Y, &along, &across);
+			standing.height = road.land.height(along, across);
+		}
+		const float scale = closer * thing.scale;
+		at.Z = lie.onStage(standing.height, depth) - road.stock[thing.stock].foot * scale;
+		Int level = STAGE_LEVELS - 1;
+		while (depth < STAGE_LEVEL_FROM[level])
+			--level;
+		dressStanding(s, standing, WWMath::Max(level, 0));
+		Matrix3D placed = standing.lies;
+		placed.Scale(scale);
+		placed.Set_Translation(at);
+		const Bool shades = at.X + thing.reach > scene.shadowLo.X && at.X - thing.reach < scene.shadowHi.X
+			&& at.Y + thing.reach > scene.shadowLo.Y && at.Y - thing.reach < scene.shadowHi.Y;
+		for (size_t m = 0; m < standing.meshes.size(); ++m)
+		{
+			standing.meshes[m]->Set_ObjectScale(scale);
+			standing.meshes[m]->Set_Transform(placed);
+			if (shades)
+				scene.casters.push_back(standing.meshes[m]);
+		}
+		if (kept != i)
+			std::swap(road.standing[kept], road.standing[i]);
+		++kept;
+	}
+	road.standing.resize(kept);
+	road.ground->cover(road.land, lie, look);
+}
+
+/// the look's three lights, the sun first
+void lightsOf(const StageLook &look, PreviewLight lights[3])
+{
+	const Real *const diffuse[] = { look.sun, look.fill, look.edge };
+	const Real *const from[] = { look.sunFrom, look.fillFrom, look.edgeFrom };
+	for (Int l = 0; l < 3; ++l)
+	{
+		for (Int c = 0; c < 3; ++c)
+		{
+			lights[l].diffuse[c] = diffuse[l][c];
+			lights[l].direction[c] = -from[l][c];
+		}
+	}
+}
+
+/// the scene under that look
+void lightSet(ShowcaseSet &set, const StageLook &look)
+{
+	PreviewLight lights[3];
+	lightsOf(look, lights);
+	for (size_t l = 0; l < set.lights.size(); ++l)
+	{
+		const Vector3 direction = aimLight(set.lights[l], lights[l]);
+		if (l == 0)
+			set.scene->toSun = -direction;
+	}
+	set.scene->Set_Ambient_Light(Vector3(look.ambient[0], look.ambient[1], look.ambient[2]));
+	set.scene->Set_Fog_Color(Vector3(look.haze[0], look.haze[1], look.haze[2]));
+	set.scene->Set_Fog_Range(look.hazeNear, look.hazeFar);
+	set.scene->shadowStrength = look.shadow;
+	set.scene->shadowBias = STAGE_SHADOW_BIAS;
+}
+
+/// a texture the stage's 2D is drawn with, held until it closes
+TextureClass *stageSheet(UnitStage &s, const char *name)
+{
+	for (size_t i = 0; i < s.sheets.size(); ++i)
+		if (strcmp(s.sheets[i].first, name) == 0)
+			return s.sheets[i].second;
+	s.sheets.push_back(std::make_pair(name, W3DDisplay::m_assetManager->Get_Texture(name)));
+	return s.sheets.back().second;
+}
+
+UnsignedInt stageColor(const Real colour[3], Real cover)
+{
+	UnsignedInt whole = (UnsignedInt)(255.0f * cover);
+	for (Int c = 0; c < 3; ++c)
+		whole = whole << 8 | (UnsignedInt)(255.0f * WWMath::Clamp(colour[c], 0.0f, 1.0f));
+	return whole;
+}
+
+/// draws what quads adds with a sheet, or with plain colour under NULL
+typedef std::function<void(TextureClass *sheet, Bool additive, const std::function<void(Render2DClass &)> &quads)> StagePaint;
+
+/// the picture's pixels: its middle, the horizon's foot, and how high the wall of sky behind it stands
+struct StageBoard
+{
+	float width, height, scale;
+	float middle, foot, wall;
+};
+
+/// the game's own sky with its horizon at the foot of ours, that much of it over what is there
+void paintSkySheet(UnitStage &s, const StagePaint &paint, const StageBoard &board, const StageSky &sky, const Real tint[3], float cover)
+{
+	const float across = 0.687f / (1920.0f * board.scale);
+	const float up = sky.band / board.wall;
+	const RectClass screen(0.0f, 0.0f, board.width, board.foot);
+	const RectClass uv(sky.middle - board.middle * across, sky.horizon - board.foot * up, sky.middle + (board.width - board.middle) * across, sky.horizon);
+	TextureClass *sheet = stageSheet(s, sky.sheet);
+	paint(sheet, FALSE, [&](Render2DClass &draw) { draw.Add_Quad(screen, uv, stageColor(tint, cover)); });
+	// a night sheet is held up to more than itself: the rest of it over it once more
+	const Real rest[3] = { cover * (tint[0] - 1.0f), cover * (tint[1] - 1.0f), cover * (tint[2] - 1.0f) };
+	if (WWMath::Max(WWMath::Max(rest[0], rest[1]), rest[2]) > 0.0f)
+		paint(sheet, TRUE, [&](Render2DClass &draw) { draw.Add_Quad(screen, uv, stageColor(rest, 1.0f)); });
+}
+
+/// the sky of a moment, the light along its horizon and the ridge that stands there
+void paintSky(UnitStage &s, const StagePaint &paint, const StageBoard &board, const StageMoment &moment)
+{
+	const StageLook &look = moment.look;
+	const Bool sameSky = strcmp(moment.sky.sheet, moment.nextSky.sheet) == 0;
+	paintSkySheet(s, paint, board, moment.sky, look.sky, 1.0f);
+	if (moment.share > 0.0f && !sameSky)
+		paintSkySheet(s, paint, board, moment.nextSky, look.sky, moment.share);
+
+	const Int GLOW_BANDS = 8;
+	const float glow = look.glowHeight * board.wall;
+	paint(NULL, FALSE, [&](Render2DClass &draw)
+	{
+		for (Int band = 0; band < GLOW_BANDS; ++band)
+		{
+			UnsignedInt tint[2];
+			for (Int end = 0; end < 2; ++end)
+			{
+				const float up = (float)(band + end) / GLOW_BANDS;
+				tint[end] = stageColor(look.glow, 1.0f - up * up * (3.0f - 2.0f * up));
+			}
+			draw.Add_Quad_VGradient(RectClass(0.0f, board.foot - glow * (band + 1) / GLOW_BANDS, board.width, board.foot - glow * band / GLOW_BANDS), tint[1], tint[0]);
+		}
+	});
+
+	// the ridge stands a little under the horizon, its own foot in the haze the land ends in
+	const float RIDGE_DOWN = 6.0f, RIDGE_MIST = 0.030f, TEXEL = 1.0f / 1024.0f;
+	const float ridgeFoot = board.foot + RIDGE_DOWN * board.scale;
+	const float high = look.ridgeHeight * board.wall;
+	const float across = RIDGE_ACROSS / (1920.0f * board.scale);
+	const float slid = -(float)fmod(s.road->travelled * RIDGE_SLIDES, 1.0);
+	const Real lit[3] = { RIDGE_LIT * look.ridge[0], RIDGE_LIT * look.ridge[1], RIDGE_LIT * look.ridge[2] };
+	paint(stageSheet(s, "LSSkyRidges.tga"), FALSE, [&](Render2DClass &draw)
+	{
+		draw.Add_Quad(RectClass(0.0f, ridgeFoot - high, board.width, ridgeFoot), RectClass(slid, (float)s.road->ridge / RIDGE_STRIPS + TEXEL,
+			slid + board.width * across, (float)(s.road->ridge + 1) / RIDGE_STRIPS - TEXEL), stageColor(lit, 1.0f));
+	});
+	paint(NULL, FALSE, [&](Render2DClass &draw)
+	{
+		draw.Add_Quad_VGradient(RectClass(0.0f, ridgeFoot - RIDGE_MIST * board.wall, board.width, ridgeFoot), stageColor(look.haze, 0.0f), stageColor(look.haze, 1.0f));
+		draw.Add_Quad(RectClass(0.0f, ridgeFoot, board.width, board.height), stageColor(look.haze, 1.0f));
+	});
+}
+
+/// how fast the unit goes by the land: its own speed in a match, held to what still reads as driving
+float stageSpeed(const ThingTemplate &tmpl)
+{
+	if (tmpl.isKindOf(KINDOF_AIRCRAFT))
+		return SKY_SPEED;
+	const ThingTemplate *made = &tmpl;
+	if (!tmpl.getBuildVariations().empty())		// a Technical's own is a shell of what is built
+		made = TheThingFactory->findTemplate(tmpl.getBuildVariations().front(), FALSE);
+	Real fastest = 0.0f;
+	const ModuleInfo &modules = made->getBehaviorModuleInfo();
+	for (Int m = 0; m < modules.getCount(); ++m)
+	{
+		const ModuleData *data = modules.getNthData(m);
+		if (data == NULL || !data->isAiModuleData())
+			continue;
+		const LocomotorTemplateVector *set = static_cast<const AIUpdateModuleData *>(data)->findLocomotorTemplateVector(LOCOMOTORSET_NORMAL);
+		for (size_t each = 0; set && each < set->size(); ++each)
+			fastest = WWMath::Max(fastest, (*set)[each]->getMaxSpeed());
+	}
+	return WWMath::Clamp(fastest * LOGICFRAMES_PER_SECOND, STAGE_SLOWEST, STAGE_FASTEST);
 }
 
 Int textureCount()
@@ -1866,33 +2469,36 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName )
 {
 	if( s_unitStage && s_unitStage->templateName == templateName )
 		return TRUE;
-	closeUnitStage();
 	const ThingTemplate *tmpl = TheThingFactory ? TheThingFactory->findTemplate( templateName, FALSE ) : NULL;
 	if( tmpl == NULL || m_assetManager == NULL )
+	{
+		closeUnitStage();
 		return FALSE;
+	}
 
+	const SheetsLater later;
 	const size_t prototypesBefore = prototypeNames().size();
 	const Int texturesBefore = textureCount();
 	const UnsignedInt began = Clock_Milliseconds();
-	s_unitStage = new UnitStage;
+	Int base = 0;
+	while( !tmpl->getDefaultOwningSide().startsWith( STAGE_SIDES[base].side ) )
+		++base;
+	const Color house = STAGE_SIDES[base].house;
+	const Bool opens = s_unitStage == NULL;
+	if( opens )
+		s_unitStage = new UnitStage;
 	UnitStage &s = *s_unitStage;
+	takeFromStage( s, s.unit );
+	takeFromStage( s, s.rider );
+	std::vector<StringClass> prototypesOfLast = s.prototypes;
+	(StageUnit &)s = StageUnit();
 	s.templateName = templateName;
-	const StageSide *side = STAGE_SIDES;
-	while( !tmpl->getDefaultOwningSide().startsWith( side->side ) )
-		++side;
+	s.speed = stageSpeed( *tmpl );
 	s.flies = tmpl->isKindOf( KINDOF_AIRCRAFT );
-	s.unit = makeModel( templateName, s.flies ? "JETAFTERBURNER" : "", 0, side->house );
-	ShowcaseLook look = STAGE_LOOK;
-	if( s.flies )
-		look.art = NULL;
-	const Bool stands = openSet( s.set, look ) && !s.unit.parts.empty() && !s.unit.corners.empty();
+	s.unit = makeModel( templateName, s.flies ? "JETAFTERBURNER" : "", 0, house );
+	const Bool stands = !s.unit.parts.empty() && !s.unit.corners.empty();
 	if( stands && !s.flies )
 	{
-		for( Int i = 0; i < STAGE_PROP_COUNT; ++i )
-		{
-			s.props.push_back( makeModel( side->props[i].templateName, AsciiString::TheEmptyString, 0, side->house ) );
-			hazeModel( s.props.back() );
-		}
 		for( size_t i = 0; i < sizeof(STAGE_RIDERS) / sizeof(STAGE_RIDERS[0]); ++i )
 		{
 			if( templateName != STAGE_RIDERS[i].templateName )
@@ -1903,19 +2509,29 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName )
 				s.riderBone = s.unit.parts[p]->Get_Bone_Index( STAGE_RIDERS[i].bone );
 			}
 			if( s.riderBone > 0 )
-				s.rider = makeModel( STAGE_RIDERS[i].rider, AsciiString::TheEmptyString, 0, side->house );
+				s.rider = makeModel( STAGE_RIDERS[i].rider, AsciiString::TheEmptyString, 0, house );
 		}
 	}
-	s.prototypes = prototypeNames();
-	s.prototypes.erase( s.prototypes.begin(), s.prototypes.begin() + prototypesBefore );
+	s.prototypes = prototypeNames( prototypesBefore );
+	letPrototypesGo( prototypesOfLast );
 	if( !stands )
 	{
-		DEBUG_LOG(("UNITSTAGE: '%s' or %s has no art, the screen keeps its backdrop\n", templateName.str(), STAGE_SCENE));
+		DEBUG_LOG(("UNITSTAGE: '%s' has no art, the screen keeps its backdrop\n", templateName.str()));
 		closeUnitStage();
 		return FALSE;
 	}
+	if( opens )
+	{
+		openRoad( s, base );
+		const StageLook look = stageMoment( *s.road ).look;
+		PreviewLight lights[3];
+		lightsOf( look, lights );
+		const ShowcaseLook set = { NULL, look.ambient, lights, 3, look.haze, look.hazeNear, look.hazeFar };
+		openSet( s.set, set );
+		s.set.scene->Add_Render_Object( s.road->ground );
+	}
 
-	// the unit first, then the camera, then the base
+	// the unit, then the camera on it
 	for( size_t i = 0; !s.flies && i < s.unit.rotors.size(); ++i )
 		REF_PTR_RELEASE( s.unit.rotors[i] );
 	if( !s.flies )
@@ -1938,31 +2554,17 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName )
 	s.camera = fitStage( points, s.flies );
 	s.focus = 0.5f * ( lo.Y + hi.Y ) - s.camera.eye[1];
 	s.sharp = 0.5f * ( hi.Y - lo.Y );
-	// a small unit is seen from close by and the base comes with the eye; a large one only pushes the eye back
-	s.back.Set( s.camera.eye[0], WWMath::Max( s.camera.eye[1] + STAGE_DISTANCE, 0.0f ), 0.0f );
 	addToStage( s, s.unit );
 	addToStage( s, s.rider );
-	for( size_t i = 0; i < s.props.size(); ++i )
-	{
-		const StageProp &prop = side->props[i];
-		placeModel( s.props[i], stagePlace( prop.x + s.back.X, prop.y + s.back.Y, 0.0f, prop.turn * WWMATH_PI / 180.0f ) );
-		addToStage( s, s.props[i] );
-	}
-	// the sun's map: the unit, the long shadow it throws to the lower left, and the vehicles right behind it
+	// the sun's map: the unit, the long shadow it throws to the lower left, and what goes by right behind it
 	s.set.scene->shadowLo = lo - Vector3( 80.0f, 80.0f, 10.0f );
 	s.set.scene->shadowHi = hi + Vector3( 60.0f, 110.0f, 30.0f );
-	s.sky = m_assetManager->Get_Texture( "tsdusky_n.tga" );
-	if( !s.flies )
-		s.smoke = m_assetManager->Get_Texture( "exsmokepuf01.tga" );
-	else
+	if( s.flies )
 	{
 		// all it shades up there is itself, as far as it sways
 		const Vector3 sway( 8.0f, 8.0f, 8.0f );
 		s.set.scene->shadowLo = lo - sway;
 		s.set.scene->shadowHi = hi + sway;
-		s.clouds = m_assetManager->Get_Texture( "LSSkyClouds.tga" );
-		s.vapour = m_assetManager->Get_Texture( "exjetsmoke.tga" );
-		s.burner = m_assetManager->Get_Texture( "exlnzflar2.tga" );
 		const Matrix3D placed = s.unit.parts[0]->Get_Transform();
 		placeModel( s.unit, Matrix3D( true ) );
 		static const char *const TIPS[] = { "WINGTIP01", "WINGTIP02" };
@@ -1978,10 +2580,12 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName )
 		}
 		placeModel( s.unit, placed );
 	}
-	s.openedAt = Clock_Milliseconds();
-	DEBUG_LOG(("UNITSTAGE: '%s' open in %u ms, box (%.1f,%.1f,%.1f) to (%.1f,%.1f,%.1f), eye (%.1f,%.1f,%.1f), over %d prototypes and %d textures it loaded %d and %d\n",
-		templateName.str(), s.openedAt - began, lo.X, lo.Y, lo.Z, hi.X, hi.Y, hi.Z, s.camera.eye[0], s.camera.eye[1], s.camera.eye[2],
-		(Int)prototypesBefore, texturesBefore, (Int)s.prototypes.size(), textureCount() - texturesBefore));
+	const UnsignedInt now = Clock_Milliseconds();
+	if( opens )
+		s.openedAt = s.drawnAt = now;
+	DEBUG_LOG(("UNITSTAGE: '%s' %s in %u ms, box (%.1f,%.1f,%.1f) to (%.1f,%.1f,%.1f), eye (%.1f,%.1f,%.1f), %.0f units a second, over %d prototypes and %d textures it loaded %d and %d\n",
+		templateName.str(), opens ? "open" : "swapped in", now - began, lo.X, lo.Y, lo.Z, hi.X, hi.Y, hi.Z, s.camera.eye[0], s.camera.eye[1], s.camera.eye[2],
+		s.speed, (Int)prototypesBefore, texturesBefore, (Int)s.prototypes.size(), textureCount() - texturesBefore));
 	return TRUE;
 }
 
@@ -1993,17 +2597,11 @@ void W3DDisplay::closeUnitStage( void )
 		return;
 	releaseModel( s_unitStage->unit );
 	releaseModel( s_unitStage->rider );
-	for( size_t i = 0; i < s_unitStage->props.size(); ++i )
-		releaseModel( s_unitStage->props[i] );
+	closeRoad( *s_unitStage );
 	closeSet( s_unitStage->set );
-	REF_PTR_RELEASE( s_unitStage->sky );
-	REF_PTR_RELEASE( s_unitStage->smoke );
-	REF_PTR_RELEASE( s_unitStage->clouds );
-	REF_PTR_RELEASE( s_unitStage->vapour );
-	REF_PTR_RELEASE( s_unitStage->burner );
-	// a map loaded meanwhile may have purged some already, or stand on some, whose own instances keep them
-	for( size_t i = 0; m_assetManager && i < s_unitStage->prototypes.size(); ++i )
-		m_assetManager->Remove_Prototype( s_unitStage->prototypes[i] );
+	for( size_t i = 0; i < s_unitStage->sheets.size(); ++i )
+		REF_PTR_RELEASE( s_unitStage->sheets[i].second );
+	letPrototypesGo( s_unitStage->prototypes );
 	delete s_unitStage;
 	s_unitStage = NULL;
 	if( m_assetManager == NULL )
@@ -2025,8 +2623,13 @@ Bool W3DDisplay::isUnitStageOpen( void ) const
 void W3DDisplay::drawUnitStage( void )
 {
 	UnitStage &s = *s_unitStage;
+	StageRoad &road = *s.road;
 	const UnsignedInt now = Clock_Milliseconds();
 	const float seconds = (float)( now - s.openedAt ) / 1000.0f;
+	const double step = min( ( now - s.drawnAt ) / 1000.0, (double)STAGE_LONGEST_STEP );
+	s.drawnAt = now;
+	if( s.shownAt != 0 )
+		bringNextKind( road, step );
 	const float W = (float)getWidth();
 	const float H = (float)getHeight();
 	const IRegion2D board = UIStyle::boardRect( 0, 0, 1920, 1080 );
@@ -2041,84 +2644,63 @@ void W3DDisplay::drawUnitStage( void )
 	drift.pitch *= STAGE_DRIFT;
 	aimSet( s.set, s.camera, drift, board, W, H );
 
-	// the sky: the dusk sheet's band over its horizon, seen as the picture's wall 1500 units off shows it
+	const StageMoment moment = stageMoment( road );
+	lightSet( s.set, moment.look );
+
+	// the sky stands over the horizon as the picture's wall 1500 units off shows it, its foot a little under that
 	Vector3 ndc;
-	float middle, horizon;
+	StageBoard sky = { W, H, scale, 0.0f, 0.0f, 1062.0f * scale };
 	s.set.camera->Project( ndc, Vector3( s.camera.eye[0], s.camera.eye[1] + 5000.0f, s.camera.eye[2] ) );
-	ModelPreviewFrame::ndcToPixel( ndc.X, ndc.Y, W, H, &middle, &horizon );
-	const float wall = 1062.0f * scale;				// the wall's height on the screen
-	const float foot = horizon + 0.0435f * wall;		// its foot, a little under the horizon
-	const float sheetAcross = 0.687f / ( 1920.0f * scale );
-	const float sheetUp = 0.36f / wall;
-	const auto drawWith = [this]( TextureClass *sheet )
+	ModelPreviewFrame::ndcToPixel( ndc.X, ndc.Y, W, H, &sky.middle, &sky.foot );
+	sky.foot += 0.0435f * sky.wall;
+	const StagePaint paint = [this]( TextureClass *sheet, Bool additive, const std::function<void(Render2DClass &)> &quads )
 	{
 		setup2D( NULL, FALSE );
 		m_2DRender->Enable_Texturing( sheet != NULL );
 		m_2DRender->Set_Texture( sheet );
+		if( additive )
+			m_2DRender->Enable_Additive( TRUE );
+		quads( *m_2DRender );
+		finish2D();
+		m_2DRender->Enable_Alpha( TRUE );
 	};
-	drawWith( s.sky );
-	m_2DRender->Add_Quad( RectClass( 0.0f, 0.0f, W, foot ), RectClass( 0.46f - middle * sheetAcross, 0.522f - foot * sheetUp,
-		0.46f + ( W - middle ) * sheetAcross, 0.522f ), 0xFFFFD6B3 );
-	finish2D();
-	// the last of the sun along it, gone a third of the way up
-	const Int STAGE_GLOW_BANDS = 8;
-	const float glow = 0.34f * wall;
-	drawWith( NULL );
-	for( Int band = 0; band < STAGE_GLOW_BANDS; ++band )
-	{
-		UnsignedInt tint[2];
-		for( Int end = 0; end < 2; ++end )
-		{
-			const float up = (float)( band + end ) / STAGE_GLOW_BANDS;
-			tint[end] = ( (UnsignedInt)( 255.0f * ( 1.0f - up * up * ( 3.0f - 2.0f * up ) ) ) << 24 ) | 0x00AD7752;
-		}
-		m_2DRender->Add_Quad_VGradient( RectClass( 0.0f, foot - glow * ( band + 1 ) / STAGE_GLOW_BANDS, W, foot - glow * band / STAGE_GLOW_BANDS ), tint[1], tint[0] );
-	}
-	finish2D();
+	paintSky( s, paint, sky, moment );
 	const StageView view = { s.set.camera, Vector3( s.camera.eye[0], s.camera.eye[1], s.camera.eye[2] ), W, H, scale * 960.0f / STAGE_TAN_HALF_X };
+	const float sideways = 1.05f * 0.5f * W / view.scale;
+	ShowcaseSceneClass &scene = *s.set.scene;
+	scene.casters = s.unit.parts;
+	scene.casters.insert( scene.casters.end(), s.rider.parts.begin(), s.rider.parts.end() );
 	std::vector<SkyCloud> clouds;
+	road.ground->Set_Hidden( s.flies );
 	if( s.flies )
 	{
 		// the haze the sea of clouds lies in, dark at the foot of the screen
-		const float deep = foot + 0.35f * ( H - foot );
-		drawWith( NULL );
-		m_2DRender->Add_Quad_VGradient( RectClass( 0.0f, foot, W, deep ), 0xFFAD7752, 0xFF5B5560 );
-		m_2DRender->Add_Quad_VGradient( RectClass( 0.0f, deep, W, H ), 0xFF5B5560, 0xFF2A2E3B );
-		finish2D();
-		clouds = skyClouds( view.eye, 1.05f * 0.5f * W / view.scale, ( now - s.openedAt ) / 1000.0 );
-		drawWith( s.clouds );
-		addSkyClouds( *m_2DRender, view, clouds, FALSE );
-		finish2D();
-		drawWith( s.vapour );
-		addVapour( *m_2DRender, view, s, seconds, FALSE );
-		finish2D();
-		drawWith( s.burner );
-		m_2DRender->Enable_Additive( TRUE );
-		for( size_t i = 0; i < s.engines.size(); ++i )
+		const float deep = sky.foot + 0.35f * ( H - sky.foot );
+		paint( NULL, FALSE, [&]( Render2DClass &draw )
 		{
-			const Vector3 at = flightPoint( s, seconds, s.engines[i] );
-			const Vector2 middle = view.pixelOf( at );
-			const float half = SKY_BURNER * ( 1.0f + 0.12f * sinf( seconds * 53.0f + (float)i ) ) * view.pixelsAt( at );
-			m_2DRender->Add_Quad( RectClass( middle.X - half, middle.Y - half, middle.X + half, middle.Y + half ), RectClass( 0.0f, 0.0f, 1.0f, 1.0f ) );
-		}
-		finish2D();
-		m_2DRender->Enable_Alpha( TRUE );
+			draw.Add_Quad_VGradient( RectClass( 0.0f, sky.foot, W, deep ), 0xFFAD7752, 0xFF5B5560 );
+			draw.Add_Quad_VGradient( RectClass( 0.0f, deep, W, H ), 0xFF5B5560, 0xFF2A2E3B );
+		} );
+		clouds = skyClouds( view.eye, sideways, ( now - s.openedAt ) / 1000.0 );
+		paint( stageSheet( s, "LSSkyClouds.tga" ), FALSE, [&]( Render2DClass &draw ) { addSkyClouds( draw, view, clouds, FALSE ); } );
+		paint( stageSheet( s, "exjetsmoke.tga" ), FALSE, [&]( Render2DClass &draw ) { addVapour( draw, view, s, seconds, FALSE ); } );
+		paint( stageSheet( s, "exlnzflar2.tga" ), TRUE, [&]( Render2DClass &draw )
+		{
+			for( size_t i = 0; i < s.engines.size(); ++i )
+			{
+				const Vector3 at = flightPoint( s, seconds, s.engines[i] );
+				const Vector2 middle = view.pixelOf( at );
+				const float half = SKY_BURNER * ( 1.0f + 0.12f * sinf( seconds * 53.0f + (float)i ) ) * view.pixelsAt( at );
+				draw.Add_Quad( RectClass( middle.X - half, middle.Y - half, middle.X + half, middle.Y + half ), RectClass( 0.0f, 0.0f, 1.0f, 1.0f ) );
+			}
+		} );
 	}
 	else
 	{
-		drawWith( s.smoke );
-		for( size_t i = 0; i < sizeof(STAGE_SMOKE) / sizeof(STAGE_SMOKE[0]); ++i )
-		{
-			const StageSmoke &puff = STAGE_SMOKE[i];
-			const float swell = sinf( seconds * 0.35f + puff.turn );
-			Vector3 at = puff.at + s.back;
-			at.X += 5.0f * swell;
-			const float wide = 0.5f * puff.wide * ( 1.0f + 0.06f * swell ) * view.pixelsAt( at );
-			const float tall = 0.5f * puff.tall * ( 1.0f + 0.06f * swell ) * view.pixelsAt( at );
-			const Vector2 centre = view.pixelOf( at );
-			m_2DRender->Add_Quad( RectClass( centre.X - wide, centre.Y - tall, centre.X + wide, centre.Y + tall ), RectClass( 0.0f, 0.0f, 1.0f, 1.0f ), puff.tint );
-		}
-		finish2D();
+		road.travelled += step * s.speed;
+		const StageLie lie = lieOf( s, sideways );
+		road.foregroundTravelled += step * s.speed / lie.closer;
+		rollRoad( s, lie, moment.look );
 	}
 
 	poseStageUnit( s, seconds, 0.0f, STAGE_TURRET_SWING / LOAD_SHOWCASE_SCAN_TURN );
@@ -2127,12 +2709,8 @@ void W3DDisplay::drawUnitStage( void )
 	RenderPost::BeforeTransparent();
 	if( s.flies )
 	{
-		drawWith( s.vapour );
-		addVapour( *m_2DRender, view, s, seconds, TRUE );
-		finish2D();
-		drawWith( s.clouds );
-		addSkyClouds( *m_2DRender, view, clouds, TRUE );
-		finish2D();
+		paint( stageSheet( s, "exjetsmoke.tga" ), FALSE, [&]( Render2DClass &draw ) { addVapour( draw, view, s, seconds, TRUE ); } );
+		paint( stageSheet( s, "LSSkyClouds.tga" ), FALSE, [&]( Render2DClass &draw ) { addSkyClouds( draw, view, clouds, TRUE ); } );
 	}
 	if( Direct3D11_Is_Active() )
 	{
@@ -2149,6 +2727,8 @@ void W3DDisplay::drawUnitStage( void )
 	if( s.shownAt == 0 && ( whole || now - s.openedAt > STAGE_WAIT_MOST_MS ) )
 	{
 		s.shownAt = now;
+		for( size_t i = 0; i < road.stock.size(); ++i )
+			readSheets( road.stock[i] );		// what the first picture did not show yet
 		DEBUG_LOG(("UNITSTAGE: '%s' whole after %u ms\n", s.templateName.str(), now - s.openedAt));
 	}
 	const UnsignedInt lit = s.shownAt == 0 ? 0 : now - s.shownAt;

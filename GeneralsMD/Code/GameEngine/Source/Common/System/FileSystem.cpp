@@ -1137,7 +1137,7 @@ Bool FileSystem::isForkOwnedPath(const AsciiString& filename)
 		// buildings share the prefix, but they are never loose, and only a loose copy is ever kept over a mod's
 		|| starts("art\\w3d\\zb") || starts("art\\textures\\zb")
 		|| starts("art\\w3d\\lw") || starts("art\\textures\\lw")
-		|| starts("art\\w3d\\lsscene") || starts("art\\textures\\lsground") || starts("art\\textures\\lsskyclouds")
+		|| starts("art\\w3d\\lsscene") || starts("art\\textures\\lsground") || starts("art\\textures\\lssky")
 		|| p == "art\\textures\\spplacesmap.tga" || p == "data\\ini\\mappedimages\\handcreated\\spplacesmap.ini"
 		|| starts("art\\w3d\\aodbridge") || p == "art\\w3d\\smderrick_sc.w3d"
 		|| starts("window\\")

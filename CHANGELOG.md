@@ -22,7 +22,7 @@ Play vs AI also has a fix. With the USA picked for Quick Match it sent you in wi
 
 ## Your own unit stands behind the online home
 
-The online home used to hang over the main menu's backdrop. Now the unit you have built most stands behind it, live, on worn ground at dusk with its side's base out of focus in the haze. An Overlord carries its gatling and looks about for targets. Anything that flies is up in the same evening sky instead, over a sea of clouds that slides away under it: a Raptor banks along with its burners lit and vapour coming off its wing tips, a Comanche goes nose down with its rotor turning. Before your first online match in this version it is the main tank of the army you last queued with.
+The online home used to hang over the main menu's backdrop. Now the unit you have built most is behind it, live and on the move. The land goes by out of focus: desert, meadow or snow, with its side's base, villages, woods and burnt out trucks along the way, drawn by lot on every visit. An Overlord carries its gatling and looks about for targets. Anything that flies is up in the evening sky instead, over a sea of clouds that slides away under it: a Raptor banks along with its burners lit and vapour coming off its wing tips, a Comanche goes nose down with its rotor turning. Before your first online match in this version it is the main tank of the army you last queued with.
 
 Its name, what you built and lost of it and how your last match went stand under it. Change unit opens every unit of the three armies over the stage; point at one and it drives on. You can give yours a name of its own, Old Ironback say, and the figures it has earned stay with it.
 

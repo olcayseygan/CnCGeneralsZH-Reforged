@@ -610,7 +610,7 @@ static Real lodSurface(HLodClass *hlod, Int lod)
   * from the one prototype, and the archives a run mounts do not change under it.  Hidden parts count
   * as the art has them, so the floor is the same for every copy.  A model with no name is one put
   * together at run time, not the art kits', and keeps every level. */
-static Int wholeLODFloor(HLodClass *hlod, Int count)
+Int wholeLODFloor(HLodClass *hlod, Int count)
 {
 	// ponytail: keyed by name, so a prototype reloaded under its name with other art keeps the old
 	// floor; no path does that within a run today

@@ -220,6 +220,13 @@ public:
 	void							Replace_Texture(TextureClass* texture,TextureClass* new_texture);
 	void							Replace_VertexMaterial(VertexMaterialClass* vmat,VertexMaterialClass* new_vmat);
 
+	// Can one mesh hold that model and this one?  Their passes, their UV and colour arrays and the way they
+	// are sorted and lit have to be the same; their textures, shaders and materials need not.
+	bool							Can_Join(const MeshModelClass & that) const;
+	// Makes this model out of the meshes' own, each where its mesh stands (a skin as it is posed).  All
+	// have to be able to join the first.
+	void							Join(MeshClass * const * meshes,int count);
+
 	/////////////////////////////////////////////////////////////////////////////////////
 	// Modification interface.  Call these functions to cause the model to ensure
 	// that the specified array is unique to this instance.  (I.e. if the specified
@@ -322,6 +329,7 @@ protected:
 	// mat info support
 	void install_materials(MeshLoadContextClass * loadinfo);
 	void clone_materials(const MeshModelClass & srcmesh);
+	void join_materials(MeshClass * const * meshes,int count,int pass);
 	void install_alternate_material_desc(MeshLoadContextClass * context);
 	
 	// Material Descriptions

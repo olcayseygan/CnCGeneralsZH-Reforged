@@ -5,9 +5,12 @@ Data/Art/Textures/KothFlagCloth.tga
 Data/Art/Textures/LSGround0.dds
 Data/Art/Textures/LSGround1.dds
 Data/Art/Textures/LSGround2.dds
+Data/Art/Textures/LSGroundDesert.dds
 Data/Art/Textures/LSGroundDetail.tga
-Data/Art/Textures/LSGroundStage.dds
+Data/Art/Textures/LSGroundGrass.dds
+Data/Art/Textures/LSGroundSnow.dds
 Data/Art/Textures/LSSkyClouds.dds
+Data/Art/Textures/LSSkyRidges.dds
 Data/Art/Textures/LWFort_Concrete.tga
 Data/Art/Textures/LWFort_ConcreteD.tga
 Data/Art/Textures/LWFort_Decal.tga
@@ -206,7 +209,6 @@ Data/Art/W3D/AODBRIDGE.W3D
 Data/Art/W3D/AODBRIDGE_R.W3D
 Data/Art/W3D/KothFlag.W3D
 Data/Art/W3D/LSScene.w3d
-Data/Art/W3D/LSSceneStage.w3d
 Data/Art/W3D/LWFORT.W3D
 Data/Art/W3D/LWFORT.lwcollapse
 Data/Art/W3D/LWFORT.lwfrag
@@ -1718,6 +1720,7 @@ GameEngine/Include/GameClient/TouchControls.h
 GameEngine/Include/GameClient/TouchUI.h
 GameEngine/Include/GameClient/UIStyle.h
 GameEngine/Include/GameClient/UiAnimClock.h
+GameEngine/Include/GameClient/UnitStageLayout.h
 GameEngine/Include/GameClient/VideoPlayer.h
 GameEngine/Include/GameClient/View.h
 GameEngine/Include/GameClient/Water.h
@@ -4497,6 +4500,7 @@ Tests/test_terrain_relief.cpp
 Tests/test_terrain_skirt.cpp
 Tests/test_terrain_snow.cpp
 Tests/test_terrain_subdivide.cpp
+Tests/test_unit_stage.inc
 Tests/test_user_data_guard.cpp
 Tests/test_userfolders.cpp
 Tests/test_w3dlayout.cpp
@@ -5518,6 +5522,7 @@ Tools/smoke_billow.py
 Tools/sprite_flipbook.py
 Tools/stage-overlay.sh
 Tools/stage_clouds.py
+Tools/stage_land.py
 Tools/sun-shadow-check.py
 Tools/syntax_sweep.py
 Tools/terrain_oracle_extract.py

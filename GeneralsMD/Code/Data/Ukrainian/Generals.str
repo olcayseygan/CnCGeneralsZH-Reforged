@@ -18081,14 +18081,6 @@ GUI:OnlineRejoinElapsed
 "Триває %d:%02d"
 END
 
-GUI:OnlineRejoinPlaying
-"У грі"
-END
-
-GUI:OnlineRejoinAway
-"Від'єднано"
-END
-
 GUI:OnlineRejoin
 "Повернутися"
 END
@@ -20113,36 +20105,8 @@ GUI:OnlineHubAgoMinutes
 "%d хв тому"
 END
 
-GUI:OnlineHubBrowse
-"ОГЛЯД ІГОР"
-END
-
-GUI:OnlineHubCustomLead
-"Без рейтингу · 2-8"
-END
-
-GUI:OnlineHubCustomTitle
-"Свої ігри"
-END
-
-GUI:OnlineHubFindMatch
-"ЗНАЙТИ МАТЧ"
-END
-
-GUI:OnlineHubFrom
-"Від %ls"
-END
-
 GUI:OnlineHubInQueue
 "У черзі"
-END
-
-GUI:OnlineHubMatchAI
-"проти ШІ"
-END
-
-GUI:OnlineHubMyCard
-"МОЯ КАРТКА"
 END
 
 GUI:OnlineHubPlay
@@ -20161,28 +20125,12 @@ GUI:OnlineHubRankedGames
 "%d з %d ігор"
 END
 
-GUI:OnlineHubRecent
-"Останні матчі"
-END
-
-GUI:OnlineHubRecentNoAnswer
-"Сервер не надіслав історію матчів."
-END
-
-GUI:OnlineHubRecentNone
-"Ще немає швидких ігор чи ігор проти ШІ."
-END
-
 GUI:OnlineHubRecord
 "В–П"
 END
 
 GUI:OnlineHubSignOut
 "ВИЙТИ"
-END
-
-GUI:OnlineHubVsAILead
-"Без рейтингу"
 END
 
 GUI:OnlineHubVsAITitle
@@ -23221,28 +23169,8 @@ GUI:OnlineLossLetter
 "П"
 END
 
-GUI:OnlineHeadResult
-"Результат"
-END
-
 GUI:OnlineHeadMode
 "Режим"
-END
-
-GUI:OnlineHeadOpponent
-"Суперник"
-END
-
-GUI:OnlineHeadMap
-"Карта"
-END
-
-GUI:OnlineHeadChange
-"Зміна"
-END
-
-GUI:OnlineHeadWhen
-"Коли"
 END
 
 GUI:OnlineHeadPlayer
@@ -25439,10 +25367,6 @@ END
 
 GUI:FactionPickHintTick_Short
 "Клацніть, щоб позначити · Esc: назад"
-END
-
-GUI:OnlineHubTeamLabel
-"Команда"
 END
 
 GUI:OnlineHubFindTeam

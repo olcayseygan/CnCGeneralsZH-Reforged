@@ -131,11 +131,18 @@ IRegion2D homeRect( Int left, Int top, Int right, Int bottom )
 	return r;
 }
 
+enum { STAGE_LEFT = 440, STAGE_RIGHT = 1440, STAGE_FEET = 790, WORDS_TOP = 820, NARROW_LIFT = 120 };		///< the unit and its words
+
 Bool homeNarrow( void )
 {
-	enum { STAGE_LEFT = 440, STAGE_RIGHT = 1440, FIGURES_ROOM = 780 };
+	enum { FIGURES_ROOM = 780 };
 	const IRegion2D stage = homeRect( STAGE_LEFT, 0, STAGE_RIGHT, 0 );
 	return stage.hi.x - stage.lo.x < rounded( FIGURES_ROOM * homeBoard().scale );
+}
+
+IRegion2D homeStage( void )
+{
+	return homeRect( STAGE_LEFT, UIStyle::MENU_HEADER_RULE, STAGE_RIGHT, homeNarrow() ? STAGE_FEET - NARROW_LIFT : STAGE_FEET );
 }
 
 /// Arial at that em, never under the least the screen may show
@@ -295,7 +302,8 @@ void homeMark( const IRegion2D &box, HomeMark mark, Color color )
 		{ { -5, -2, 0, 3 }, { 0, 3, 5, -2 } },
 	};
 	const Int x = ( box.lo.x + box.hi.x ) / 2, y = ( box.lo.y + box.hi.y ) / 2;
-	const Real scale = paneScale();
+	static const Real TOUCH_KEY_LARGER = 1.6f;		// a finger's keys outgrow the pane's own scale, and their marks with them
+	const Real scale = paneScale() * ( TouchUI_enabled() ? TOUCH_KEY_LARGER : 1.0f );
 	for (Int i = 0; i < STROKES; ++i)
 	{
 		const Real *at = FROM_TO[ mark ][ i ];
@@ -757,8 +765,8 @@ void homeHead( Bool stage )
 	{
 		// the scene stays open in the middle: dark only where words stand, and enough of it for the muted ones over
 		// snow at noon (WORDS_GROUND leaves them 5 to 1 on white)
-		enum { HEAD_GROUND = 215, COLUMN_GROUND = 170, WORDS_GROUND = 200, WORDS_FADE = 100, NARROW_LIFT = 120 };
-		const Int wordsTop = homeNarrow() ? 820 - NARROW_LIFT : 820;
+		enum { HEAD_GROUND = 215, COLUMN_GROUND = 170, WORDS_GROUND = 200, WORDS_FADE = 100 };
+		const Int wordsTop = homeNarrow() ? WORDS_TOP - NARROW_LIFT : WORDS_TOP;
 		homeFade( homeRect( UIStyle::MENU_PANEL_LEFT, UIStyle::MENU_PANEL_TOP, UIStyle::MENU_PANEL_RIGHT, 260 ), HEAD_GROUND, 0, FALSE );
 		homeFade( homeRect( UIStyle::MENU_PANEL_LEFT, UIStyle::MENU_HEADER_RULE + 2, 560, UIStyle::MENU_PANEL_BOTTOM ), COLUMN_GROUND, 0, TRUE );
 		homeFade( homeRect( 1380, UIStyle::MENU_HEADER_RULE + 2, UIStyle::MENU_PANEL_RIGHT, UIStyle::MENU_PANEL_BOTTOM ), 0, COLUMN_GROUND, TRUE );

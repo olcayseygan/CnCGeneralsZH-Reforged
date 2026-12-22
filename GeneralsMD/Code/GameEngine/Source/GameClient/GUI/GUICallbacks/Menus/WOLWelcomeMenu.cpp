@@ -813,14 +813,20 @@ static void pressLeaveParty( Int )
 	OnlineLeaveParty();
 }
 
+static void drawSeatBox( const IRegion2D &at, Bool hovered )
+{
+	homeFill( at, GameMakeColor( 10, 12, 20, hovered ? 230 : 160 ) );
+	homeEdge( at, hovered ? UIStyle::EDGE_LIT : UIStyle::FRAME );
+}
+
 /// the party of up to four Play vs AI takes, the local player gold, an empty seat a plus
 static void drawParty( GameWindow *window, WinInstanceData *instData )
 {
-	enum { SEAT_GAP = 8 };
+	enum { SEAT_TOP = 44, SEAT_GAP = 8, NAME_BELOW = 20 };
 	const IRegion2D pane = homePaneBegin( window );
 	homeBox( pane );
-	const Real right = homeUnits( pane.hi.x - pane.lo.x ) - 16;		// 344, less on a phone
-	const Real pitch = ( right - 16 + SEAT_GAP ) / ONLINE_TEAM_SEATS, side = pitch - SEAT_GAP;
+	if (TheGameSpyInfo == NULL)
+		return;		// logOut tore it down, and the hub is still fading out
 	std::vector<OnlinePartyMember> party;
 	OnlineGetParty( party );
 	if (party.empty())
@@ -831,6 +837,9 @@ static void drawParty( GameWindow *window, WinInstanceData *instData )
 		party.push_back( alone );
 	}
 	const Int members = (Int)party.size();
+	const Bool leaveBox = TouchUI_enabled() && members >= 2;		// the head's key is too low for a finger: a box after the seats
+	const Real right = homeUnits( pane.hi.x - pane.lo.x ) - 16;		// 344, less on a phone
+	const Real pitch = ( right - 16 + SEAT_GAP ) / ( ONLINE_TEAM_SEATS + ( leaveBox ? 1 : 0 ) ), side = pitch - SEAT_GAP;
 
 	const IRegion2D head = homeIn( pane, 16, 9, right, 35 );
 	const Int middle = ( head.lo.y + head.hi.y ) / 2;
@@ -838,16 +847,24 @@ static void drawParty( GameWindow *window, WinInstanceData *instData )
 	UnicodeString count;
 	count.format( u"%d / %d", members, (Int)ONLINE_TEAM_SEATS );
 	homeWords( count, homeFont( UIStyle::MENU_TEXT_HINT ), head.lo.x + width + homePx( 10.0f ), middle, UIStyle::INK );
-	if (members >= 2)
+	if (members >= 2 && !leaveBox)
 		homeKey( window, homeIn( pane, right - 84, 9, right, 35 ), TheGameText->fetch( "GUI:OnlineHubLeaveParty" ), pressLeaveParty );
 
 	GameFont *hint = homeFont( UIStyle::MENU_TEXT_HINT );
-	const Int nameMiddle = homeIn( pane, 0, 140, 0, 0 ).lo.y;
+	const Int nameMiddle = homeIn( pane, 0, SEAT_TOP + side + NAME_BELOW, 0, 0 ).lo.y, room = homePx( pitch - 4.0f );
+	if (leaveBox)
+	{
+		const IRegion2D at = homeIn( pane, right - side, SEAT_TOP, right, SEAT_TOP + side );
+		drawSeatBox( at, homeHovered( window, at ) );
+		homeMark( at, HOME_MARK_NO, UIStyle::MUTED );
+		homeWords( TheGameText->fetch( "GUI:OnlineHubLeaveParty" ), hint, ( at.lo.x + at.hi.x ) / 2, nameMiddle, UIStyle::MUTED, HOME_CENTRE, room );
+		homeCell( window, at, pressLeaveParty );
+	}
 	for (Int seat = 0; seat < (Int)ONLINE_TEAM_SEATS; ++seat)
 	{
 		const Real left = 16 + seat * pitch;
-		const IRegion2D at = homeIn( pane, left, 44, left + side, 44 + side );
-		const Int centre = ( at.lo.x + at.hi.x ) / 2, room = homePx( pitch - 4.0f );
+		const IRegion2D at = homeIn( pane, left, SEAT_TOP, left + side, SEAT_TOP + side );
+		const Int centre = ( at.lo.x + at.hi.x ) / 2;
 		const Bool hovered = homeHovered( window, at );
 		if (seat < members)
 		{
@@ -859,8 +876,7 @@ static void drawParty( GameWindow *window, WinInstanceData *instData )
 		}
 		else
 		{
-			homeFill( at, GameMakeColor( 10, 12, 20, hovered ? 230 : 160 ) );
-			homeEdge( at, hovered ? UIStyle::EDGE_LIT : UIStyle::FRAME );
+			drawSeatBox( at, hovered );
 			homeWords( UnicodeString( u"+" ), homeFont( UIStyle::MENU_TEXT_ROW_FIGURE ), centre, ( at.lo.y + at.hi.y ) / 2,
 				hovered ? UIStyle::INK : UIStyle::MUTED, HOME_CENTRE );
 			if (seat == members)
@@ -1055,7 +1071,7 @@ static void drawFriend( GameWindow *window, const IRegion2D &at, const OnlineFri
 		right -= homeWords( words, hint, right, middle, UIStyle::MUTED, HOME_RIGHT, ( right - left ) / 2 ) + gap;
 	const Color ink = row.presence == ONLINE_PRESENCE_OFFLINE && row.status == ONLINE_FRIEND_ACCEPTED ? UIStyle::MUTED : UIStyle::INK;
 	const Int name = left + homeWords( fromServer( row.nick ), homeFont( UIStyle::MENU_TEXT_BODY ), left, middle, ink, HOME_LEFT, right - left, TRUE );
-	static const Real LEAST_ROOM_NAME = 40.0f;		// under it a name is all dots
+	static const Real LEAST_ROOM_NAME = 60.0f;		// under it a name is a stub and dots
 	if (row.presence == ONLINE_PRESENCE_ROOM && right - name - gap > homePx( LEAST_ROOM_NAME ))
 		homeWords( row.roomName, hint, name + gap, middle, UIStyle::MUTED, HOME_LEFT, right - name - gap, TRUE );
 }

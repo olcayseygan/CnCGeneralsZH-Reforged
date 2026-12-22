@@ -18253,14 +18253,6 @@ GUI:OnlineRejoinElapsed
 "En cours depuis %d:%02d"
 END
 
-GUI:OnlineRejoinPlaying
-"En jeu"
-END
-
-GUI:OnlineRejoinAway
-"Déconnecté"
-END
-
 GUI:OnlineRejoin
 "Rejoindre"
 END
@@ -20401,36 +20393,8 @@ GUI:OnlineHubAgoMinutes
 "il y a %d min"
 END
 
-GUI:OnlineHubBrowse
-"PARTIES"
-END
-
-GUI:OnlineHubCustomLead
-"Non classée · 2-8"
-END
-
-GUI:OnlineHubCustomTitle
-"Parties perso"
-END
-
-GUI:OnlineHubFindMatch
-"CHERCHER"
-END
-
-GUI:OnlineHubFrom
-"Depuis %ls"
-END
-
 GUI:OnlineHubInQueue
 "En file d'attente"
-END
-
-GUI:OnlineHubMatchAI
-"contre IA"
-END
-
-GUI:OnlineHubMyCard
-"MA FICHE"
 END
 
 GUI:OnlineHubPlay
@@ -20449,28 +20413,12 @@ GUI:OnlineHubRankedGames
 "%d parties sur %d"
 END
 
-GUI:OnlineHubRecent
-"Parties récentes"
-END
-
-GUI:OnlineHubRecentNoAnswer
-"Le serveur n'a envoyé aucun historique de parties."
-END
-
-GUI:OnlineHubRecentNone
-"Pas encore de Quickmatch ni de partie contre l'IA."
-END
-
 GUI:OnlineHubRecord
 "V–D"
 END
 
 GUI:OnlineHubSignOut
 "DÉCONNEXION"
-END
-
-GUI:OnlineHubVsAILead
-"Non classée"
 END
 
 GUI:OnlineHubVsAITitle
@@ -23237,28 +23185,8 @@ GUI:OnlineLossLetter
 "D"
 END
 
-GUI:OnlineHeadResult
-"Résultat"
-END
-
 GUI:OnlineHeadMode
 "Mode"
-END
-
-GUI:OnlineHeadOpponent
-"Adversaire"
-END
-
-GUI:OnlineHeadMap
-"Carte"
-END
-
-GUI:OnlineHeadChange
-"Variation"
-END
-
-GUI:OnlineHeadWhen
-"Quand"
 END
 
 GUI:OnlineHeadPlayer
@@ -25455,10 +25383,6 @@ END
 
 GUI:FactionPickHintTick_Short
 "Cliquez pour cocher · Échap revient"
-END
-
-GUI:OnlineHubTeamLabel
-"Équipe"
 END
 
 GUI:OnlineHubFindTeam

@@ -15761,14 +15761,6 @@ GUI:OnlineRejoinElapsed
 "Läuft seit %d:%02d"
 END
 
-GUI:OnlineRejoinPlaying
-"Spielt"
-END
-
-GUI:OnlineRejoinAway
-"Getrennt"
-END
-
 GUI:OnlineRejoin
 "Weiterspielen"
 END
@@ -18381,36 +18373,8 @@ GUI:OnlineHubAgoMinutes
 "vor %d Min."
 END
 
-GUI:OnlineHubBrowse
-"SPIELE ANSEHEN"
-END
-
-GUI:OnlineHubCustomLead
-"Ungewertet · 2-8"
-END
-
-GUI:OnlineHubCustomTitle
-"Eigene Spiele"
-END
-
-GUI:OnlineHubFindMatch
-"GEGNER SUCHEN"
-END
-
-GUI:OnlineHubFrom
-"Aus %ls"
-END
-
 GUI:OnlineHubInQueue
 "In der Warteschlange"
-END
-
-GUI:OnlineHubMatchAI
-"gegen KI"
-END
-
-GUI:OnlineHubMyCard
-"MEINE KARTE"
 END
 
 GUI:OnlineHubPlay
@@ -18429,28 +18393,12 @@ GUI:OnlineHubRankedGames
 "%d von %d Spielen"
 END
 
-GUI:OnlineHubRecent
-"Letzte Partien"
-END
-
-GUI:OnlineHubRecentNoAnswer
-"Der Server hat keinen Spielverlauf geschickt."
-END
-
-GUI:OnlineHubRecentNone
-"Noch keine Schnellspiele oder KI-Partien."
-END
-
 GUI:OnlineHubRecord
 "S–N"
 END
 
 GUI:OnlineHubSignOut
 "ABMELDEN"
-END
-
-GUI:OnlineHubVsAILead
-"Ungewertet"
 END
 
 GUI:OnlineHubVsAITitle
@@ -21725,28 +21673,8 @@ GUI:OnlineLossLetter
 "N"
 END
 
-GUI:OnlineHeadResult
-"Ergebnis"
-END
-
 GUI:OnlineHeadMode
 "Modus"
-END
-
-GUI:OnlineHeadOpponent
-"Gegner"
-END
-
-GUI:OnlineHeadMap
-"Karte"
-END
-
-GUI:OnlineHeadChange
-"Änderung"
-END
-
-GUI:OnlineHeadWhen
-"Wann"
 END
 
 GUI:OnlineHeadPlayer
@@ -23943,10 +23871,6 @@ END
 
 GUI:FactionPickHintTick_Short
 "Klick zum Anhaken · Esc geht zurück"
-END
-
-GUI:OnlineHubTeamLabel
-"Team"
 END
 
 GUI:OnlineHubFindTeam

@@ -20153,10 +20153,6 @@ GUI:OnlineHubVsAITitle
 "ضد الكمبيوتر"
 END
 
-GUI:OnlineHubVsAILead
-"غير مصنّفة"
-END
-
 GUI:OnlineHubRecord
 "ف / خ"
 END
@@ -20173,30 +20169,6 @@ GUI:OnlineHubInQueue
 "في الانتظار"
 END
 
-GUI:OnlineHubFindMatch
-"بحث عن مباراة"
-END
-
-GUI:OnlineHubCustomTitle
-"ألعاب مخصصة"
-END
-
-GUI:OnlineHubCustomLead
-"غير مصنّفة · 2 إلى 8"
-END
-
-GUI:OnlineHubBrowse
-"تصفح الألعاب"
-END
-
-GUI:OnlineHubRecent
-"المباريات الأخيرة"
-END
-
-GUI:OnlineHubMatchAI
-"ضد الكمبيوتر"
-END
-
 GUI:OnlineHubAgoHours
 "قبل %d س"
 END
@@ -20207,14 +20179,6 @@ END
 
 GUI:OnlineHubAgoDays
 "منذ أيام: %d"
-END
-
-GUI:OnlineHubFrom
-"من %ls"
-END
-
-GUI:OnlineHubMyCard
-"بطاقتي"
 END
 
 GUI:OnlineHubSignOut
@@ -20579,14 +20543,6 @@ END
 
 GUI:OnlineHubAgoMinutes
 "قبل %d د"
-END
-
-GUI:OnlineHubRecentNone
-"لا مباريات سريعة أو ضد الكمبيوتر بعد."
-END
-
-GUI:OnlineHubRecentNoAnswer
-"لم يرسل الخادم سجل المباريات."
 END
 
 GUI:OnlineCardArmyUsaSuper
@@ -21031,14 +20987,6 @@ END
 
 GUI:OnlineRejoinElapsed
 "جارية منذ %d:%02d"
-END
-
-GUI:OnlineRejoinPlaying
-"يلعب"
-END
-
-GUI:OnlineRejoinAway
-"غائب"
 END
 
 GUI:OnlineRejoin
@@ -22121,28 +22069,8 @@ GUI:OnlineLossLetter
 "خ"
 END
 
-GUI:OnlineHeadResult
-"النتيجة"
-END
-
 GUI:OnlineHeadMode
 "الوضع"
-END
-
-GUI:OnlineHeadOpponent
-"الخصم"
-END
-
-GUI:OnlineHeadMap
-"الخريطة"
-END
-
-GUI:OnlineHeadChange
-"التغير"
-END
-
-GUI:OnlineHeadWhen
-"الوقت"
 END
 
 GUI:OnlineHeadPlayer
@@ -24343,10 +24271,6 @@ END
 
 GUI:FactionPickHintTick_Short
 "انقر للتأشير · Esc للرجوع"
-END
-
-GUI:OnlineHubTeamLabel
-"الفريق"
 END
 
 GUI:OnlineHubFindTeam

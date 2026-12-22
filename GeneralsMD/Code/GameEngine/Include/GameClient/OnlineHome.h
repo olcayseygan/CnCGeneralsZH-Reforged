@@ -54,6 +54,8 @@ IRegion2D homeRect( Int left, Int top, Int right, Int bottom );
 IRegion2D homeWindowBox( GameWindow *window );
 /// the stage is too narrow for the unit's figures beside its name (4:3): they stand under it
 Bool homeNarrow( void );
+/// the room for the unit, from the header to the line its feet are on, between the two columns
+IRegion2D homeStage( void );
 GameFont *homeFont( Int px1080, Bool bold = FALSE );
 
 enum HomeAlign { HOME_LEFT, HOME_RIGHT, HOME_CENTRE };

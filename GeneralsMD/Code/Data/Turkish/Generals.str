@@ -20509,10 +20509,6 @@ GUI:OnlineHubVsAITitle
 "Bota karşı"
 END
 
-GUI:OnlineHubVsAILead
-"Lige sayılmaz"
-END
-
 GUI:OnlineHubRecord
 "G–M"
 END
@@ -20531,30 +20527,6 @@ GUI:OnlineHubInQueue
 END
 
 
-GUI:OnlineHubFindMatch
-"MAÇ ARA"
-END
-
-GUI:OnlineHubCustomTitle
-"Özel oyunlar"
-END
-
-GUI:OnlineHubCustomLead
-"Lige sayılmaz · 2-8"
-END
-
-GUI:OnlineHubBrowse
-"OYUNLARA BAK"
-END
-
-GUI:OnlineHubRecent
-"Son maçlar"
-END
-
-GUI:OnlineHubMatchAI
-"Bilgisayar"
-END
-
 GUI:OnlineHubAgoHours
 "%d sa önce"
 END
@@ -20565,15 +20537,6 @@ END
 
 GUI:OnlineHubAgoDays
 "%d gün önce"
-END
-
-GUI:OnlineHubFrom
-"%ls duyurusu"
-END
-
-
-GUI:OnlineHubMyCard
-"KARTIM"
 END
 
 GUI:OnlineHubSignOut
@@ -20958,14 +20921,6 @@ END
 
 GUI:OnlineHubAgoMinutes
 "%d dk önce"
-END
-
-GUI:OnlineHubRecentNone
-"Henüz hızlı maç ya da bilgisayar maçı yok."
-END
-
-GUI:OnlineHubRecentNoAnswer
-"Sunucu maç geçmişi göndermedi."
 END
 
 GUI:OnlineCardArmyUsaSuper
@@ -21412,14 +21367,6 @@ END
 
 GUI:OnlineRejoinElapsed
 "%d:%02d süredir oynanıyor"
-END
-
-GUI:OnlineRejoinPlaying
-"Oynuyor"
-END
-
-GUI:OnlineRejoinAway
-"Bağlı değil"
 END
 
 GUI:OnlineRejoin
@@ -22535,28 +22482,8 @@ GUI:OnlineLossLetter
 "M"
 END
 
-GUI:OnlineHeadResult
-"Sonuç"
-END
-
 GUI:OnlineHeadMode
 "Mod"
-END
-
-GUI:OnlineHeadOpponent
-"Rakip"
-END
-
-GUI:OnlineHeadMap
-"Harita"
-END
-
-GUI:OnlineHeadChange
-"Değişim"
-END
-
-GUI:OnlineHeadWhen
-"Ne zaman"
 END
 
 GUI:OnlineHeadPlayer
@@ -25010,12 +24937,7 @@ GUI:FactionPickHintTick_Short
 "Tıkla işaretle · Esc geri"
 END
 
-// Team vs AI on the hub's Play vs AI card: the Team fact, the search, the party and its LEAVE, the mode's word on
-// a party invite's toast
-
-GUI:OnlineHubTeamLabel
-"Takım"
-END
+// Team vs AI on the hub: the search, the party and its LEAVE, the mode's word on a party invite's toast
 
 GUI:OnlineHubFindTeam
 "Takım bul"

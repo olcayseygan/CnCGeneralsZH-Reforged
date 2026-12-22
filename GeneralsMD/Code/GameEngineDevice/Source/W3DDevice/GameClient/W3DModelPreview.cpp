@@ -55,6 +55,7 @@
 #include "Common/ModuleFactory.h"
 #include "Common/NameKeyGenerator.h"
 #include "GameClient/LoadScreenLayout.h"
+#include "GameClient/OnlineHome.h"
 #include "GameClient/UIStyle.h"
 #include "GameLogic/GameLogic.h"
 #include "Lib/Clock.h"
@@ -1394,10 +1395,7 @@ const ShowcaseLook STAGE_LOOK = { STAGE_SCENE, STAGE_AMBIENT, STAGE_LIGHTS, size
 const float STAGE_PITCH = 2.907f;							// degrees down, which puts the horizon at y 398 of the board's 1080
 const float STAGE_TAN_HALF_X = 0.34432761f;		// tan 19 degrees
 const float STAGE_DISTANCE = 128.0f;					// the picture's eye from its Overlord, which the base is laid out by
-// where the unit stands on the board, in fractions from its left and its foot
-const float STAGE_MIDDLE = 940.0f / 1920.0f;
-const float STAGE_WIDE = 1000.0f / 1920.0f;
-const float STAGE_FEET = 1.0f - 790.0f / 1080.0f;
+const float STAGE_WIDE = 1000.0f / 1920.0f;		// the unit at most, of the picture; a narrow screen has less room (homeStage)
 const float STAGE_TALL = 585.0f / 1080.0f;
 
 const float STAGE_TURN = -117.0f * WWMATH_PI / 180.0f;				// the unit's front toward the camera's left
@@ -1584,6 +1582,13 @@ LoadShowcaseCamera fitStage(const std::vector<Vector3> &points, Bool flies)
 	camera.tanHalfX = STAGE_TAN_HALF_X;
 	camera.tanHalfY = STAGE_TAN_HALF_X * LOAD_SHOWCASE_ASPECT;
 	camera.centreY = 0.0f;
+	// the home's room for it in fractions of the 16:9 picture, which stands whole in the middle of any screen
+	const IRegion2D room = homeStage();
+	const Real screenWide = TheDisplay->getWidth(), screenTall = TheDisplay->getHeight();
+	const Real pictureWide = min(screenWide, screenTall / LOAD_SHOWCASE_ASPECT), pictureTall = pictureWide * LOAD_SHOWCASE_ASPECT;
+	const Real middle = 0.5f + 0.5f * (room.lo.x + room.hi.x - screenWide) / pictureWide;
+	const Real wide = min(STAGE_WIDE, (room.hi.x - room.lo.x) / pictureWide);
+	const Real feet = 0.5f - (room.hi.y - 0.5f * screenTall) / pictureTall;
 	// from far off, where the size on the screen goes as the distance, so each round lands closer
 	camera.eye[1] = -10.0f * STAGE_DISTANCE;
 	for (Int round = 0; round < 32; ++round)
@@ -1600,10 +1605,10 @@ LoadShowcaseCamera fitStage(const std::vector<Vector3> &points, Bool flies)
 			high = max(high, up);
 		}
 		const Real distance = -camera.eye[1];
-		camera.eye[0] += (0.5f * (left + right) - STAGE_MIDDLE) * 2.0f * camera.tanHalfX * distance;
-		const Real off = flies ? 0.5f * (low + high) - SKY_MIDDLE : low - STAGE_FEET;
+		camera.eye[0] += (0.5f * (left + right) - middle) * 2.0f * camera.tanHalfX * distance;
+		const Real off = flies ? 0.5f * (low + high) - SKY_MIDDLE : low - feet;
 		camera.eye[2] += off * 2.0f * camera.tanHalfY * distance;
-		camera.eye[1] = -distance * max((right - left) / STAGE_WIDE, (high - low) / STAGE_TALL);
+		camera.eye[1] = -distance * max((right - left) / wide, (high - low) / STAGE_TALL);
 	}
 	return camera;
 }

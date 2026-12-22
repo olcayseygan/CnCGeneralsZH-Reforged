@@ -6307,10 +6307,6 @@ GUI:OnlineHubVsAITitle
 "Play vs AI"
 END
 
-GUI:OnlineHubVsAILead
-"Unranked"
-END
-
 GUI:OnlineHubRecord
 "W–L"
 END
@@ -6327,30 +6323,6 @@ GUI:OnlineHubInQueue
 "In queue"
 END
 
-GUI:OnlineHubFindMatch
-"FIND MATCH"
-END
-
-GUI:OnlineHubCustomTitle
-"Custom games"
-END
-
-GUI:OnlineHubCustomLead
-"Unranked · 2-8"
-END
-
-GUI:OnlineHubBrowse
-"BROWSE GAMES"
-END
-
-GUI:OnlineHubRecent
-"Recent matches"
-END
-
-GUI:OnlineHubMatchAI
-"vs AI"
-END
-
 GUI:OnlineHubAgoHours
 "%d h ago"
 END
@@ -6361,14 +6333,6 @@ END
 
 GUI:OnlineHubAgoDays
 "%d days ago"
-END
-
-GUI:OnlineHubFrom
-"From %ls"
-END
-
-GUI:OnlineHubMyCard
-"MY CARD"
 END
 
 GUI:OnlineHubSignOut
@@ -6750,14 +6714,6 @@ END
 
 GUI:OnlineHubAgoMinutes
 "%d min ago"
-END
-
-GUI:OnlineHubRecentNone
-"No Quick Match or AI games yet."
-END
-
-GUI:OnlineHubRecentNoAnswer
-"The server sent no match history."
 END
 
 GUI:OnlineCardArmyUsaSuper
@@ -7203,14 +7159,6 @@ END
 
 GUI:OnlineRejoinElapsed
 "Playing for %d:%02d"
-END
-
-GUI:OnlineRejoinPlaying
-"Playing"
-END
-
-GUI:OnlineRejoinAway
-"Away"
 END
 
 GUI:OnlineRejoin
@@ -8369,28 +8317,8 @@ GUI:OnlineLossLetter
 "L"
 END
 
-GUI:OnlineHeadResult
-"Result"
-END
-
 GUI:OnlineHeadMode
 "Mode"
-END
-
-GUI:OnlineHeadOpponent
-"Opponent"
-END
-
-GUI:OnlineHeadMap
-"Map"
-END
-
-GUI:OnlineHeadChange
-"Change"
-END
-
-GUI:OnlineHeadWhen
-"When"
 END
 
 GUI:OnlineHeadPlayer
@@ -10857,12 +10785,7 @@ GUI:FactionPickHintTick_Short
 "Click to tick · Esc goes back"
 END
 
-// Team vs AI on the hub's Play vs AI card: the Team fact, the search, the party and its LEAVE, the mode's word on
-// a party invite's toast
-
-GUI:OnlineHubTeamLabel
-"Team"
-END
+// Team vs AI on the hub: the search, the party and its LEAVE, the mode's word on a party invite's toast
 
 GUI:OnlineHubFindTeam
 "Find team"

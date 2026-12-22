@@ -13266,8 +13266,8 @@ void RMGLayout::clearLockedGround( void )
 	the Direct Strike minimap: a rounded blob round the lane and both plot columns whose coast wanders
 	on two noise fields per seed, a slow one for its shape and a quicker one for its bays and capes. A
 	light beach RMG_LANE_SAND cells wide and more runs round it, the ground falls from it into the sea
-	over RMG_LANE_BEACH cells, and a shallow shelf RMG_LANE_SHELF cells wide lies off it before the
-	bed drops. There are no lakes. The map is 16:9, with RMG_LANE_SEA_END cells behind each plot column
+	over RMG_LANE_BEACH cells, and a shallow shelf RMG_LANE_SHELF cells wide or more lies off it before
+	the bed drops. A few islets with trees stand off the coast where the sea has room. There are no lakes. The map is 16:9, with RMG_LANE_SEA_END cells behind each plot column
 	so the camera sees the whole island in open water. No cell spans a cliff anywhere on dry ground.
 
 	The lane and the plots wear the theme's own ground like the rest of the island; only the beach and
@@ -13335,9 +13335,9 @@ static const char *const RMG_LANE_MIDDLE_TEMPLATE = NULL;	///< a structure in th
 #define RMG_LANE_GROUND			64		///< height bytes of the lane, the plots and the level ring round them
 #define RMG_LANE_FLAT_RING		3		///< cells of level ground round all of those
 #define RMG_LANE_RING_WANDER	4.0f	///< and up to this many more on a slow noise field, so the hills' foot is no ruled line
-#define RMG_LANE_HILLS			22.0f	///< bytes the bank's hills rise at most
-#define RMG_LANE_HILL_REACH		14.0f	///< cells over which they come up off the beach
-#define RMG_LANE_HILL_FOOT		24.0f	///< and off the level ring round play, gentler, so a low sun draws no edge along the lane
+#define RMG_LANE_HILLS			38.0f	///< bytes the bank's hills rise at most
+#define RMG_LANE_HILL_REACH		20.0f	///< cells over which they come up off the beach
+#define RMG_LANE_HILL_FOOT		36.0f	///< and off the level ring round play, gentler, so a low sun draws no edge along the lane
 #define RMG_LANE_WATER			50		///< of every water surface, under the ground so no sea can flood it
 #define RMG_LANE_WATER_BED		38		///< of the sea's bed
 #define RMG_LANE_CORE_SIDE		9.0f	///< cells the island's core stands off the plots' outer edges, across the lane
@@ -13347,14 +13347,29 @@ static const char *const RMG_LANE_MIDDLE_TEMPLATE = NULL;	///< a structure in th
 #define RMG_LANE_REACH_MEAN		14.0f	///< cells from the core to the coast on the seed's thinnest island, on average
 #define RMG_LANE_REACH_SEED		14.0f	///< and how much more a seed may add to that
 #define RMG_LANE_REACH_SWING	34.0f	///< cells the coast wanders either side on the slow field, the island's shape
-#define RMG_LANE_BAY_SWING		14.0f	///< and on the quick one, its bays and capes
+#define RMG_LANE_BAY_SWING		22.0f	///< and on the quick one, its bays and capes, half as much straight off an end
 #define RMG_LANE_REACH_LEAST	16.0f	///< never nearer the plots than this: the level ring and a whole beach
 #define RMG_LANE_REACH_MOST		44.0f	///< never further out than this, so the sea round it stays wide
 #define RMG_LANE_SEA_LEAST		14.0f	///< cells of sea inside every playable edge at least
 #define RMG_LANE_BEACH			8.0f	///< cells over which the ground rises from the waterline to the bank
 #define RMG_LANE_SAND			6.0f	///< cells of beach in from the waterline at least, up to 3 more on a noise field
-#define RMG_LANE_SHELF			10.0f	///< cells of shallow water off the waterline, a few bytes deep, before the bed drops
+#define RMG_LANE_SHELF			6.0f	///< cells of shallow water off the waterline at least, a few bytes deep, before the bed drops
+#define RMG_LANE_SHELF_MOST		22.0f	///< and at the most, where a sandbank lies off the coast
 #define RMG_LANE_DROP			6.0f	///< and the cells over which it drops to the bed
+#define RMG_LANE_ISLETS_LEAST	2		///< islets off the coast a seed asks for, trees on a beach of their own; the sea may not have room for all
+#define RMG_LANE_ISLETS_MOST	6
+#define RMG_LANE_ISLET_TRIES	400
+#define RMG_LANE_ISLET_LEAST	10.0f	///< cells, an islet's radius
+#define RMG_LANE_ISLET_MOST		17.0f
+#define RMG_LANE_ISLET_SWING	0.3f	///< the share of it its coast wanders either way
+#define RMG_LANE_ISLET_CHANNEL	7.0f	///< cells of water between its coast and any other
+#define RMG_LANE_ISLET_FAR		40.0f	///< and it stands no further off than this
+#define RMG_LANE_ISLET_EDGE		52.0f	///< cells from its coast to the playable edge, the open sea the island itself keeps
+#define RMG_LANE_WOODS			0.12f	///< of the woods' noise, past which the trees stand close
+#define RMG_LANE_WOODS_MARGIN	16.0f	///< cells the edge of the woods stands off play at most, past what any tree keeps
+#define RMG_LANE_WOODS_EASE		60.0f	///< cells along the lane's ends over which they thin out
+#define RMG_LANE_SCATTER		0.33f	///< of the stones' noise, past which they lie in a scatter
+#define RMG_LANE_SCATTER_STONES	8.0f	///< times as many of them as elsewhere
 #define RMG_LANE_PROP_CLEAR		3		///< cells a tree or stone keeps off play
 
 /// Everything the constants above put somewhere, in playable cells; vertices at the integers.
@@ -13450,8 +13465,8 @@ static Bool rmgLaneTwilight( Int seed )
 	in every theme but winter's so a beach rings the island (on the desert, the steppe and at twilight
 	the old shore was the bank's own colour); the third class is the worn ground round the fortresses
 	and towers, dirt and gravel, packed sand or slush, the lane's own ground before that rule (winter's
-	was frozen golden sand, slush now). The fourth, the plots' ground before it, is painted nowhere,
-	except in winter (m_bankMix), where it is a second snow laid in slow patches over the first.
+	was frozen golden sand, slush now). The fourth is the ground under the woods, off the lane and the
+	plots; in winter (m_bankMix) it is a second snow laid in slow patches over the first, everywhere.
 	Winter's bank was SnowType1, a sheet of four tiles whose green-flecked mottle repeated every two
 	cells and read as a woven grid from the plan camera, and its slush hardly showed on that mottle;
 	the bank is the six by six SnowLargeType1 now, broken up by the specked SnowType6, and the grey
@@ -13474,20 +13489,20 @@ struct RMGLaneGround
 	const char *m_trees[RMG_BIOME_TREES];		///< NULL first: the biome's own
 	UnsignedByte m_gridColour[3];				///< the slot grid's lines
 	UnsignedByte m_gridAlpha[2];				///< between the slots and round the plot
-	Bool m_bankMix;								///< the fourth class is a second bank ground, laid in patches over the first
+	Bool m_bankMix;								///< the fourth class is laid in patches over the whole island, not only under its woods
 };
 
 static const RMGLaneGround theLaneGrounds[RMG_LEGACY_BIOME_COUNT + 1] =
 {
-	{	// temperate: dark grass, cream beach, brown gravel round the walls, green oaks, straw lines
-		{ "GrassType1", "SandMediumType13", "DirtType1", "SandLargeType3Light" },
-		{ { 86, 122, 62 }, { 247, 231, 195 }, { 125, 107, 88 }, { 238, 219, 158 } },
+	{	// temperate: dark grass, cream beach, brown gravel round the walls, long grass under green oaks, straw lines
+		{ "GrassType1", "SandMediumType13", "DirtType1", "GrassMediumType14" },
+		{ { 86, 122, 62 }, { 247, 231, 195 }, { 125, 107, 88 }, { 80, 108, 69 } },
 		{ "TreeOak01", "TreeOak05", "TreeOak02", "TreeOak06" },
 		{ 234, 230, 172 }, { 0x60, 0x98 }, FALSE
 	},
-	{	// desert: yellow sand, cream beach, packed pebbled dirt round the walls, umber lines
-		{ "SandLargeType2", "SandMediumType13", "DirtMediumType10", "DirtType3" },
-		{ { 237, 203, 129 }, { 247, 231, 195 }, { 191, 161, 107 }, { 116, 86, 60 } },
+	{	// desert: yellow sand, cream beach, packed pebbled dirt round the walls, grassy sand under the palms, umber lines
+		{ "SandLargeType2", "SandMediumType13", "DirtMediumType10", "SandMediumType7Grassy" },
+		{ { 237, 203, 129 }, { 247, 231, 195 }, { 191, 161, 107 }, { 184, 170, 118 } },
 		{ NULL, NULL, NULL, NULL },
 		{ 92, 60, 28 }, { 0x68, 0xA0 }, FALSE
 	},
@@ -13503,9 +13518,9 @@ static const RMGLaneGround theLaneGrounds[RMG_LEGACY_BIOME_COUNT + 1] =
 		{ NULL, NULL, NULL, NULL },
 		{ 80, 52, 30 }, { 0x68, 0xA0 }, FALSE
 	},
-	{	// twilight: its tan dirt, pale beach, red gravel round the walls, lavender lines that read at dusk
-		{ "DirtMediumType10", "SandLargeType3Light", "DirtType3", "SandMediumType13" },
-		{ { 191, 161, 107 }, { 238, 219, 158 }, { 116, 86, 60 }, { 247, 231, 195 } },
+	{	// twilight: its tan dirt, pale beach, red gravel round the walls, golden ground under the trees, lavender lines that read at dusk
+		{ "DirtMediumType10", "SandLargeType3Light", "DirtType3", "DirtMediumType8" },
+		{ { 191, 161, 107 }, { 238, 219, 158 }, { 116, 86, 60 }, { 206, 174, 120 } },
 		{ NULL, NULL, NULL, NULL },
 		{ 214, 206, 238 }, { 0x58, 0x90 }, FALSE
 	},
@@ -13714,7 +13729,7 @@ void RMGLayout::buildLane( void )
 
 			const Real noiseX = shape.m_middleX + edgeX + probe * nx, noiseY = shape.m_middleY + edgeY + probe * ny;
 			const Real shapeNoise = fractalNoise( m_perm, noiseX * 0.011f + 41.3f, noiseY * 0.011f + 27.9f, 3 );
-			const Real bayNoise = fractalNoise( m_perm, noiseX * 0.035f + 13.7f, noiseY * 0.035f + 52.1f, 2 );
+			const Real bayNoise = fractalNoise( m_perm, noiseX * 0.024f + 13.7f, noiseY * 0.024f + 52.1f, 2 );
 			// beside the lane a bay may come in to the lane's own least; the cut eases in over 40 cells,
 			// as a quicker one squeezed the beach into one steep cell where it held the coast, and is
 			// gone by the start of an end
@@ -13722,7 +13737,7 @@ void RMGLayout::buildLane( void )
 			const Real least = RMG_LANE_REACH_LEAST - beside * besideLaneCut + 4.0f + 5.0f * bayNoise;
 			const Real meanReach = 0.5f * ( lowReach + highReach ) + 0.5f * ( highReach - lowReach ) * ny;
 			const Real most = RMG_LANE_REACH_MOST - ( RMG_LANE_REACH_MOST - RMG_LANE_TIP_REACH ) * nx * nx;
-			Real reach = meanReach + RMG_LANE_REACH_SWING * shapeNoise + RMG_LANE_BAY_SWING * bayNoise;
+			Real reach = meanReach + RMG_LANE_REACH_SWING * shapeNoise + RMG_LANE_BAY_SWING * ( 1.0f - 0.5f * nx * nx ) * bayNoise;
 			reach = std::min( rmgSoftMax( reach, least, 6.0f ), most );
 
 			const Real edge = (Real)std::min( std::min( px, py ), std::min( shape.m_playX - px, shape.m_playY - py ) );
@@ -13730,17 +13745,60 @@ void RMGLayout::buildLane( void )
 		}
 	}
 
+	// islets wherever the sea off the coast is wide enough for one, each keeping its channel from the last
+	std::vector<RMGPoint> islets;
+	const UnsignedInt isletsWanted = RMG_LANE_ISLETS_LEAST + hashCell( seed + 51021U, 0, 0 ) % ( RMG_LANE_ISLETS_MOST - RMG_LANE_ISLETS_LEAST + 1 );
+	for( Int tried = 0; tried < RMG_LANE_ISLET_TRIES && islets.size() < isletsWanted; tried++ )
+	{
+		const Real radius = lerpReal( RMG_LANE_ISLET_LEAST, RMG_LANE_ISLET_MOST, hashUnit( seed + 51023U, tried, 0 ) );
+		const Real most = radius * ( 1.0f + RMG_LANE_ISLET_SWING ), inset = RMG_LANE_ISLET_EDGE + most;
+		const Int x = RMG_BORDER_CELLS + (Int)lerpReal( inset, (Real)shape.m_playX - inset, hashUnit( seed + 51023U, tried, 1 ) );
+		const Int y = RMG_BORDER_CELLS + (Int)lerpReal( inset, (Real)shape.m_playY - inset, hashUnit( seed + 51023U, tried, 2 ) );
+		const Real off = -coast[cellIndex( x, y )];
+		if( off < most + RMG_LANE_ISLET_CHANNEL || off > most + RMG_LANE_ISLET_FAR )
+			continue;
+		const RMGPoint middle = { (Real)( x - RMG_BORDER_CELLS ), (Real)( y - RMG_BORDER_CELLS ) };
+		islets.push_back( middle );
+		for( Int i = 0; i < cells; i++ )
+		{
+			const RMGPoint at = { (Real)( i % m_width - RMG_BORDER_CELLS ), (Real)( i / m_width - RMG_BORDER_CELLS ) };
+			const Real wander = 1.6f * fractalNoise( m_perm, at.m_cellX * 0.055f + 77.1f, at.m_cellY * 0.055f + 36.3f, 2 );
+			coast[i] = std::max( coast[i], radius * ( 1.0f + RMG_LANE_ISLET_SWING * std::max( -1.0f, std::min( 1.0f, wander ) ) ) - cellsBetween( middle, at ) );
+		}
+	}
+	auto onIslet = [&]( Real cellX, Real cellY ) -> Bool
+	{
+		const RMGPoint at = { cellX, cellY };
+		for( UnsignedInt i = 0; i < islets.size(); i++ )
+			if( cellsBetween( islets[i], at ) < RMG_LANE_ISLET_MOST * ( 1.0f + RMG_LANE_ISLET_SWING ) )
+				return TRUE;
+		return FALSE;
+	};
+	/* Where the woods stand: more along the long sides than round the ends, and on every islet; off play by
+		a margin that wanders, or the forest's edge ran along the lane as straight as the lane. */
+	auto woodsAt = [&]( Int x, Int y ) -> Bool
+	{
+		const Real cellX = (Real)( x - RMG_BORDER_CELLS ) + 0.5f, cellY = (Real)( y - RMG_BORDER_CELLS ) + 0.5f;
+		const Real margin = RMG_LANE_WOODS_MARGIN * rmgUnit( 0.5f + fractalNoise( m_perm, (Real)x * 0.045f + 17.7f, (Real)y * 0.045f + 81.3f, 2 ) );
+		if( (Real)offPlay[cellIndex( x, y )] <= (Real)RMG_LANE_PROP_CLEAR + margin )
+			return FALSE;
+		const Real pastEnd = std::min( cellX - (Real)shape.m_laneX0, (Real)shape.m_laneX1 - cellX );
+		const Real share = onIslet( cellX, cellY ) ? 1.0f : rmgUnit( 0.5f + pastEnd / RMG_LANE_WOODS_EASE );
+		return fractalNoise( m_perm, (Real)x * 0.05f + 7.1f, (Real)y * 0.05f + 3.9f, 3 ) + lerpReal( -0.15f, 0.1f, share ) > RMG_LANE_WOODS;
+	};
+
 	/* Play and the ring round it are level at RMG_LANE_GROUND. Past the ring the bank rolls up into low
 		hills, which settle again towards the coast. The beach rises from just over the water at the
 		coast to the bank over RMG_LANE_BEACH cells; off it a shelf RMG_LANE_SHELF cells wide lies one
-		to five bytes under the water, through which the sand shows, and the bed drops past it to
-		RMG_LANE_WATER_BED over RMG_LANE_DROP cells.
+		to five bytes under the water, through which the sand shows, or up to RMG_LANE_SHELF_MOST where
+		a sandbank lies, and the bed drops past it to RMG_LANE_WATER_BED over RMG_LANE_DROP cells.
 
-		The ring is RMG_LANE_FLAT_RING wide plus up to RMG_LANE_RING_WANDER more on a slow noise field,
-		and the hills come up off it over RMG_LANE_HILL_FOOT cells, not the beach's 14. As wide
-		everywhere and that quick, the rise began at one distance all along the lane and reached 10
+		The hills stand apart: the noise is squared, so most of the bank lies low and its few tops stand
+		out of it. The ring is RMG_LANE_FLAT_RING wide plus up to RMG_LANE_RING_WANDER more on a slow
+		noise field, and the hills come up off it over RMG_LANE_HILL_FOOT cells, not the beach's 14. As
+		wide everywhere and that quick, the rise began at one distance all along the lane and reached 10
 		degrees seven cells out, and under the twilight's low sun the lit lane met the shaded bank in
-		a ruled crease down each of its edges; over 24 cells the bank tilts 6 degrees at most. It stays
+		a ruled crease down each of its edges; over 36 cells the bank tilts 6 degrees at most. It stays
 		measured in cell steps: straight distance reaches further into the rise across a plot's corner
 		and steepened the ground there past what the slope test allows near play. */
 	m_heights.assign( cells, (UnsignedByte)RMG_LANE_GROUND );
@@ -13752,7 +13810,8 @@ void RMGLayout::buildLane( void )
 			Real height = (Real)RMG_LANE_GROUND;
 			if( kind[i] == LANE_BANK )
 			{
-				const Real hill = 0.5f + 0.5f * fractalNoise( m_perm, (Real)x * 0.035f + 31.7f, (Real)y * 0.035f + 17.3f, 3 );
+				const Real top = rmgUnit( 0.5f + 0.75f * fractalNoise( m_perm, (Real)x * 0.035f + 31.7f, (Real)y * 0.035f + 17.3f, 3 ) );
+				const Real hill = top * top;
 				const Real ring = (Real)RMG_LANE_FLAT_RING + RMG_LANE_RING_WANDER
 					* rmgUnit( 0.5f + 0.9f * fractalNoise( m_perm, (Real)x * 0.06f + 63.1f, (Real)y * 0.06f + 9.7f, 2 ) );
 				const Real offRing = fadeCurve( rmgUnit( ( (Real)offPlay[i] - ring ) / RMG_LANE_HILL_FOOT ) );
@@ -13764,8 +13823,10 @@ void RMGLayout::buildLane( void )
 				else
 				{
 					const Real shelf = (Real)RMG_LANE_WATER - 1.0f, foot = (Real)RMG_LANE_WATER - 5.0f;
-					height = shelf - ( shelf - foot ) * fadeCurve( rmgUnit( -coast[i] / RMG_LANE_SHELF ) )
-						- ( foot - (Real)RMG_LANE_WATER_BED ) * fadeCurve( rmgUnit( ( -coast[i] - RMG_LANE_SHELF ) / RMG_LANE_DROP ) );
+					const Real wide = lerpReal( RMG_LANE_SHELF, RMG_LANE_SHELF_MOST,
+						rmgUnit( 0.4f + 1.1f * fractalNoise( m_perm, (Real)x * 0.022f + 91.3f, (Real)y * 0.022f + 58.7f, 2 ) ) );
+					height = shelf - ( shelf - foot ) * fadeCurve( rmgUnit( -coast[i] / wide ) )
+						- ( foot - (Real)RMG_LANE_WATER_BED ) * fadeCurve( rmgUnit( ( -coast[i] - wide ) / RMG_LANE_DROP ) );
 				}
 			}
 			m_heights[i] = (UnsignedByte)(Int)( height + 0.5f );
@@ -13800,8 +13861,9 @@ void RMGLayout::buildLane( void )
 		between, which settleTerrainForBlends fills, and a dense fringe filled into a bigger solid patch
 		with the same blocky edge.
 
-		In winter (m_bankMix) a second snow lies in slow patches over the bank, kept off the worn ground
-		and its fringe, where it would take the slush's edge. */
+		The theme's fourth ground lies under the woods, well off play. In winter (m_bankMix) it is a second
+		snow in slow patches over all of the bank, kept off the worn ground and its fringe, where it would
+		take the slush's edge. */
 	Int propID = 1;
 	AsciiString uniqueID;
 	m_terrain.assign( cells, (UnsignedByte)RMG_TERRAIN_GRASS );
@@ -13815,7 +13877,8 @@ void RMGLayout::buildLane( void )
 		for( Int x = 0; x + 1 < m_width; x++ )
 		{
 			const Int i = cellIndex( x, y );
-			if( ground.m_bankMix && fractalNoise( m_perm, (Real)x * 0.045f + 87.3f, (Real)y * 0.045f + 45.6f, 3 ) > 0.08f )
+			if( ground.m_bankMix ? fractalNoise( m_perm, (Real)x * 0.045f + 87.3f, (Real)y * 0.045f + 45.6f, 3 ) > 0.08f
+					: woodsAt( x, y ) )
 				m_terrain[i] = (UnsignedByte)RMG_TERRAIN_ROCK;
 			const Real shoreWander = 0.5f + 0.5f * fractalNoise( m_perm, (Real)x * 0.07f + 21.4f, (Real)y * 0.07f + 15.9f, 2 );
 			const Real cellCoast = 0.25f * ( coast[i] + coast[cellIndex( x + 1, y )] + coast[cellIndex( x, y + 1 )] + coast[cellIndex( x + 1, y + 1 )] );
@@ -13850,7 +13913,7 @@ void RMGLayout::buildLane( void )
 	/* Trees and stones on the dry bank inside the playable edge, never within RMG_LANE_PROP_CLEAR of
 		play and never on the beach, where a stone stood half in the water. How wooded and how stony the
 		seed rolls; a slow noise field gathers the trees into patches of forest with a few strays
-		between, more patches along the long sides than round the ends. */
+		between (woodsAt), and a quicker one the stones into scatters of a dozen. */
 	const Real woods = ( 0.10f + 0.15f * hashUnit( seed + 51001U, 0, 0 ) ) * m_biome->m_treeShare;
 	const Real strays = 0.004f * m_biome->m_treeShare;
 	const Real stones = 0.003f + 0.010f * hashUnit( seed + 51001U, 0, 1 );
@@ -13873,12 +13936,11 @@ void RMGLayout::buildLane( void )
 					|| ( cellY > (Real)shape.m_columnY0[1] && cellY < (Real)shape.m_columnY1[1] && cellX > columnBackB
 						&& cellX < columnBackB + RMG_LANE_DERRICK_CLEAR ) )
 				continue;
-			const Bool longSide = cellX > (Real)shape.m_laneX0 && cellX < (Real)shape.m_laneX1;
-			const Real patch = fractalNoise( m_perm, (Real)x * 0.05f + 7.1f, (Real)y * 0.05f + 3.9f, 3 ) + ( longSide ? 0.1f : -0.15f );
+			const Bool scatter = fractalNoise( m_perm, (Real)x * 0.08f + 44.9f, (Real)y * 0.08f + 66.1f, 2 ) > RMG_LANE_SCATTER;
 			const char *templateName = NULL;
-			if( roll < ( patch > 0.12f ? woods : strays ) )
+			if( roll < ( woodsAt( x, y ) ? woods : strays ) )
 				templateName = m_biome->m_trees[( hash >> 10 ) % (UnsignedInt)RMG_BIOME_TREES];
-			else if( roll > 1.0f - stones && dry >= 3.0f )
+			else if( roll > 1.0f - ( scatter ? RMG_LANE_SCATTER_STONES : 1.0f ) * stones && dry >= 3.0f )
 				templateName = m_biome->m_rocks[( hash >> 10 ) % (UnsignedInt)RMG_BIOME_ROCKS];
 			if( templateName == NULL || !siteIsClear( cellX, cellY, 0.5f ) )
 				continue;

@@ -303,7 +303,7 @@ static Int applyShroudToRiverDiffuse(W3DShroud *shroud, Real x, Real y, Int diff
 
 	const Int cellX = REAL_TO_INT_FLOOR( x / shroud->getCellWidth() );
 	const Int cellY = REAL_TO_INT_FLOOR( y / shroud->getCellHeight() );
-	const Int level = shroud->getShroudLevel( cellX, cellY );	// 0 = black, 255 = clear
+	const Int level = shroud->getTexelLevel( cellX, cellY );	// 0 = black, 255 = clear; past the map the border's own, not black
 
 	if (level >= 255)
 		return diffuse;

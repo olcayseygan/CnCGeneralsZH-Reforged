@@ -182,6 +182,7 @@ public:
 	Int getApparentPlayerTemplate( void ) const;
 	Int getApparentColor( void ) const;
 	Int getApparentStartPos( void ) const;
+	Bool isArmyHidden( void ) const;	///< he picked Random, and the match keeps what he drew from this machine's player
 	UnicodeString getApparentPlayerTemplateDisplayName( void ) const;
 
 	// Various tests

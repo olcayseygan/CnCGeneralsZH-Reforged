@@ -15066,6 +15066,102 @@ GUI:SignalOnTarget
 "%s: %s, %s"
 END
 
+GUI:ChatAlliesChip
+"MÜTTEFİK"
+END
+
+GUI:ChatEveryone
+"Herkes"
+END
+
+GUI:ChatAllies
+"Müttefikler"
+END
+
+GUI:ChatObservers
+"Gözlemciler"
+END
+
+GUI:CallCash
+"Kasada $%d var"
+END
+
+GUI:CallEnergy
+"%d elektrik fazlam var"
+END
+
+GUI:CallEnergyShort
+"%d elektrik eksik"
+END
+
+GUI:CallReady
+"%s: hazır"
+END
+
+GUI:CallShortOfCash
+"%s: $%d eksik"
+END
+
+GUI:CallBuyable
+"%s: alabilirim"
+END
+
+GUI:CallNotYet
+"%s: henüz yok"
+END
+
+GUI:FeedBuilt
+"KURDU"
+END
+
+GUI:FeedReady
+"HAZIR"
+END
+
+GUI:FeedFired
+"ATEŞLEDİ"
+END
+
+GUI:FeedUsed
+"KULLANDI"
+END
+
+GUI:FeedRank
+"RÜTBE %d"
+END
+
+GUI:FeedLost
+"KAYBETTİ"
+END
+
+GUI:FeedCaptured
+"ELE GEÇİRDİ"
+END
+
+GUI:FeedBounty
+"ÖDÜL"
+END
+
+GUI:FeedDefeated
+"YENİLDİ"
+END
+
+GUI:FeedLeft
+"AYRILDI"
+END
+
+GUI:FeedNoDozer
+"DOZER KALMADI"
+END
+
+GUI:FeedNoWorker
+"İŞÇİ KALMADI"
+END
+
+GUI:RefusedNoMoney
+"Yeterli para yok"
+END
+
 GUI:PingAttack
 "Saldır"
 END

@@ -50,6 +50,7 @@ Data/Art/Textures/ReforgedHudAmericaCommandBarNoTabs.dds
 Data/Art/Textures/ReforgedHudAmericaCommandBarNoTabsWide.dds
 Data/Art/Textures/ReforgedHudAmericaDirectStrike.dds
 Data/Art/Textures/ReforgedHudAmericaKeyGrid.dds
+Data/Art/Textures/ReforgedHudAmericaMatchChat.dds
 Data/Art/Textures/ReforgedHudAmericaPingWheel.dds
 Data/Art/Textures/ReforgedHudAmericaPowers.dds
 Data/Art/Textures/ReforgedHudAmericaSidebar.dds
@@ -64,6 +65,7 @@ Data/Art/Textures/ReforgedHudChinaCommandBarNoTabs.dds
 Data/Art/Textures/ReforgedHudChinaCommandBarNoTabsWide.dds
 Data/Art/Textures/ReforgedHudChinaDirectStrike.dds
 Data/Art/Textures/ReforgedHudChinaKeyGrid.dds
+Data/Art/Textures/ReforgedHudChinaMatchChat.dds
 Data/Art/Textures/ReforgedHudChinaPingWheel.dds
 Data/Art/Textures/ReforgedHudChinaPowers.dds
 Data/Art/Textures/ReforgedHudChinaSidebar.dds
@@ -80,6 +82,7 @@ Data/Art/Textures/ReforgedHudGlaCommandBarNoTabs.dds
 Data/Art/Textures/ReforgedHudGlaCommandBarNoTabsWide.dds
 Data/Art/Textures/ReforgedHudGlaDirectStrike.dds
 Data/Art/Textures/ReforgedHudGlaKeyGrid.dds
+Data/Art/Textures/ReforgedHudGlaMatchChat.dds
 Data/Art/Textures/ReforgedHudGlaPingWheel.dds
 Data/Art/Textures/ReforgedHudGlaPowers.dds
 Data/Art/Textures/ReforgedHudGlaSidebar.dds
@@ -139,6 +142,7 @@ Data/Art/Textures/ReforgedHudTouchPromoteGla.dds
 Data/Art/Textures/ReforgedLaserPink.tga
 Data/Art/Textures/ReforgedLayoutCards.tga
 Data/Art/Textures/ReforgedLobbySpot.tga
+Data/Art/Textures/ReforgedMatchChat.tga
 Data/Art/Textures/ReforgedMatchClock.tga
 Data/Art/Textures/ReforgedModeArt.tga
 Data/Art/Textures/ReforgedPingCircle.tga
@@ -814,6 +818,7 @@ Data/INI/FXListReforged.ini
 Data/INI/FixesReforged.ini
 Data/INI/MappedImages/HandCreated/ReforgedBadges.ini
 Data/INI/MappedImages/HandCreated/ReforgedBarChinaBeacon.ini
+Data/INI/MappedImages/HandCreated/ReforgedFaces.ini
 Data/INI/MappedImages/HandCreated/ReforgedFactionPortraits.ini
 Data/INI/MappedImages/HandCreated/ReforgedForceAttack.ini
 Data/INI/MappedImages/HandCreated/ReforgedGroundMarkers.ini
@@ -821,6 +826,7 @@ Data/INI/MappedImages/HandCreated/ReforgedGuardShield.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudAmericaCommandBar.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudAmericaDirectStrike.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudAmericaKeyGrid.ini
+Data/INI/MappedImages/HandCreated/ReforgedHudAmericaMatchChat.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudAmericaPingWheel.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudAmericaPowers.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudAmericaSidebar.ini
@@ -830,6 +836,7 @@ Data/INI/MappedImages/HandCreated/ReforgedHudBlankTexture.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudChinaCommandBar.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudChinaDirectStrike.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudChinaKeyGrid.ini
+Data/INI/MappedImages/HandCreated/ReforgedHudChinaMatchChat.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudChinaPingWheel.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudChinaPowers.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudChinaSidebar.ini
@@ -841,6 +848,7 @@ Data/INI/MappedImages/HandCreated/ReforgedHudDisconnectWindow.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudGlaCommandBar.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudGlaDirectStrike.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudGlaKeyGrid.ini
+Data/INI/MappedImages/HandCreated/ReforgedHudGlaMatchChat.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudGlaPingWheel.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudGlaPowers.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudGlaSidebar.ini
@@ -871,6 +879,7 @@ Data/INI/MappedImages/HandCreated/ReforgedHudTouchPromoteChina.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudTouchPromoteGla.ini
 Data/INI/MappedImages/HandCreated/ReforgedLayoutCards.ini
 Data/INI/MappedImages/HandCreated/ReforgedLobbySpot.ini
+Data/INI/MappedImages/HandCreated/ReforgedMatchChat.ini
 Data/INI/MappedImages/HandCreated/ReforgedMatchClock.ini
 Data/INI/MappedImages/HandCreated/ReforgedModeArt.ini
 Data/INI/MappedImages/HandCreated/ReforgedPingIcons.ini
@@ -1628,6 +1637,7 @@ GameEngine/Include/GameClient/HeaderTemplate.h
 GameEngine/Include/GameClient/HintSpy.h
 GameEngine/Include/GameClient/HotKey.h
 GameEngine/Include/GameClient/HotkeyScheme.h
+GameEngine/Include/GameClient/HudCall.h
 GameEngine/Include/GameClient/IMEManager.h
 GameEngine/Include/GameClient/IMEManagerPosix.h
 GameEngine/Include/GameClient/Image.h
@@ -1646,6 +1656,7 @@ GameEngine/Include/GameClient/MainMenuLayout.h
 GameEngine/Include/GameClient/MapPicker.h
 GameEngine/Include/GameClient/MapUtil.h
 GameEngine/Include/GameClient/MatchClock.h
+GameEngine/Include/GameClient/MatchMessages.h
 GameEngine/Include/GameClient/MenuBoxParts.h
 GameEngine/Include/GameClient/MessageBox.h
 GameEngine/Include/GameClient/MetaEvent.h
@@ -2346,6 +2357,7 @@ GameEngine/Source/GameClient/GameText.cpp
 GameEngine/Source/GameClient/GlobalLanguage.cpp
 GameEngine/Source/GameClient/GraphDraw.cpp
 GameEngine/Source/GameClient/GroupPanel.cpp
+GameEngine/Source/GameClient/HudCall.cpp
 GameEngine/Source/GameClient/InGameUI.cpp
 GameEngine/Source/GameClient/Input/Keyboard.cpp
 GameEngine/Source/GameClient/Input/KeyboardMap.cpp
@@ -2355,6 +2367,7 @@ GameEngine/Source/GameClient/LanguageFilter.cpp
 GameEngine/Source/GameClient/Line2D.cpp
 GameEngine/Source/GameClient/MapUtil.cpp
 GameEngine/Source/GameClient/MatchClock.cpp
+GameEngine/Source/GameClient/MatchMessages.cpp
 GameEngine/Source/GameClient/MessageStream/CommandXlat.cpp
 GameEngine/Source/GameClient/MessageStream/GUICommandTranslator.cpp
 GameEngine/Source/GameClient/MessageStream/HintSpy.cpp
@@ -5311,6 +5324,7 @@ Tools/hud_command_bar.py
 Tools/hud_direct_strike.py
 Tools/hud_direct_strike_theme.py
 Tools/hud_key_grid.py
+Tools/hud_match_chat.py
 Tools/hud_match_clock.py
 Tools/hud_production_badge.py
 Tools/hud_sidebar.py

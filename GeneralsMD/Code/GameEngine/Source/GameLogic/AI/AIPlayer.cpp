@@ -29736,7 +29736,7 @@ void AIPlayer::coopChat( const char *trigger )
 	label.format( "GUI:AICoop%s", trigger );
 	m_chatFrame = now;
 	DEBUG_LOG(("AI CHAT frame %d player %d %s\n", now, m_player->getPlayerIndex(), label.str()));
-	TheInGameUI->chatMessage( m_player, TheGameText->fetch( label ) );
+	TheInGameUI->chatMessage( m_player, TheGameText->fetch( label ), TRUE );
 }
 
 /** A computer player's own requests: the armed enemy nearest the middle of its base while it is hit,

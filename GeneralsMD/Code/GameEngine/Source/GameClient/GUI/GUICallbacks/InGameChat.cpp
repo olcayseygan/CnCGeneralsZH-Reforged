@@ -47,6 +47,7 @@
 #include "GameClient/GUICallbacks.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/LanguageFilter.h"
+#include "GameClient/MatchMessages.h"
 #include "GameClient/TouchControls.h"
 #include "GameClient/View.h"
 #include "GameLogic/AI.h"
@@ -61,8 +62,29 @@ static GameWindow *chatWindow = NULL;
 static GameWindow *chatTextEntry = NULL;
 static GameWindow *chatTypeStaticText = NULL;
 static UnicodeString s_savedChat;
+static Bool s_isBox = FALSE;		///< chatWindow was made as MatchMessages' box, not as EA's bar
 static InGameChatType inGameChatType;
 static const UnsignedInt SAME_PRESS_MS = 150;	///< ToggleInGameChat: two calls this close are one Enter
+
+// ------------------------------------------------------------------------------------------------
+/** The box's entry field: Tab turns the line to the other audience and Page Up and Page Down go
+	* through the history, three keys the gadget has no use for here. */
+// ------------------------------------------------------------------------------------------------
+static WindowMsgHandledType chatEntryInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
+{
+	const Int PAGE_LINES = 6;
+	if( msg == GWM_CHAR && ( mData1 == KEY_TAB || mData1 == KEY_PGUP || mData1 == KEY_PGDN ) )
+	{
+		if( !BitTest( mData2, KEY_STATE_DOWN ) )
+			return MSG_HANDLED;
+		if( mData1 != KEY_TAB )
+			MatchMessages_scroll( mData1 == KEY_PGUP ? PAGE_LINES : -PAGE_LINES );
+		else if( ThePlayerList->getLocalPlayer()->isPlayerActive() )
+			SetInGameChatType( inGameChatType == INGAME_CHAT_ALLIES ? INGAME_CHAT_EVERYONE : INGAME_CHAT_ALLIES );
+		return MSG_HANDLED;
+	}
+	return GadgetTextEntryInput( window, msg, mData1, mData2 );
+}
 
 // ------------------------------------------------------------------------------------------------
 // ------------------------------------------------------------------------------------------------
@@ -77,6 +99,13 @@ void ShowInGameChat( Bool immediate )
 	if (TheDisconnectMenu && TheDisconnectMenu->isScreenVisible())
 		return;
 
+	if (chatWindow && s_isBox != MatchMessages_on())
+	{
+		// the HUD layout was changed in the options since: the other one's windows, with the line kept
+		const UnicodeString typed = s_savedChat;
+		ResetInGameChat();
+		s_savedChat = typed;
+	}
 	if (chatWindow)
 	{
 		chatWindow->winHide(FALSE);
@@ -92,10 +121,18 @@ void ShowInGameChat( Bool immediate )
 
 		static NameKeyType textEntryChatID = TheNameKeyGenerator->nameToKey( "InGameChat.wnd:TextEntryChat" );
 		chatTextEntry = TheWindowManager->winGetWindowFromId( NULL, textEntryChatID );
-		GadgetTextEntrySetText( chatTextEntry, UnicodeString::TheEmptyString );
+		GadgetTextEntrySetText( chatTextEntry, s_savedChat );
+		s_savedChat.clear();
 
 		static NameKeyType chatTypeStaticTextID = TheNameKeyGenerator->nameToKey( "InGameChat.wnd:StaticTextChatType" );
 		chatTypeStaticText = TheWindowManager->winGetWindowFromId( NULL, chatTypeStaticTextID );
+
+		s_isBox = MatchMessages_on();
+		if (s_isBox)
+		{
+			MatchMessages_openBox( chatWindow, chatTextEntry );
+			chatTextEntry->winSetInputFunc( chatEntryInput );
+		}
 	}
 	TheWindowManager->winSetFocus( chatTextEntry );
 	SetInGameChatType( INGAME_CHAT_EVERYONE );
@@ -152,6 +189,23 @@ void SetInGameChatType( InGameChatType chatType )
 			break;
 		}
 	}
+}
+
+InGameChatType GetInGameChatType( void )
+{
+	return inGameChatType;
+}
+
+GameWindow *GetInGameChatEntryField( void )
+{
+	return chatTextEntry;
+}
+
+void ClearInGameChatEntry( void )
+{
+	if (chatTextEntry)
+		GadgetTextEntrySetText( chatTextEntry, UnicodeString::TheEmptyString );
+	s_savedChat.clear();
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -441,8 +495,11 @@ void InGameChat_sendLine( UnicodeString msg, InGameChatType type, Int toSlot )
 	msg.trim();
 	if (msg.isEmpty())
 		return;
-	sendTeamRequest(msg);
-	if (handleInGameSlashCommands(msg))
+	HudCall call;
+	const Bool isCall = HudCall_read( msg, &call );		// names and numbers, no words to act on or to filter
+	if (!isCall)
+		sendTeamRequest(msg);
+	if (!isCall && handleInGameSlashCommands(msg))
 		return;
 	const Player *localPlayer = ThePlayerList->getLocalPlayer();
 	if (TheNetwork == NULL)
@@ -485,7 +542,8 @@ void InGameChat_sendLine( UnicodeString msg, InGameChatType type, Int toSlot )
 			}
 		}
 	}
-	TheLanguageFilter->filterLine(msg);
+	if (!isCall)
+		TheLanguageFilter->filterLine(msg);
 	TheNetwork->sendChat(msg, playerMask);
 	if (localPlayer && !localPlayer->isPlayerObserver() && localPlayer->isPlayerActive()
 		&& (!TheVictoryConditions || TheVictoryConditions->getEndFrame() == 0)
@@ -607,8 +665,19 @@ void ToggleInGameChat( Bool immediate )
 WindowMsgHandledType InGameChatInput( GameWindow *window, UnsignedInt msg,
 																			WindowMsgData mData1, WindowMsgData mData2 )
 {
+	if( s_isBox )
+	{
+		ICoord2D mouse;
+		mouse.x = mData1 & 0xFFFF;
+		mouse.y = mData1 >> 16;
+		if( MatchMessages_boxInput( msg, mouse ) )
+		{
+			TheWindowManager->winSetFocus( chatTextEntry );		// a press on the box does not stop the typing
+			return MSG_HANDLED;
+		}
+	}
 
-	switch( msg ) 
+	switch( msg )
 	{
 
 		// --------------------------------------------------------------------------------------------
@@ -682,11 +751,7 @@ WindowMsgHandledType InGameChatSystem( GameWindow *window, UnsignedInt msg,
 			GameWindow *control = (GameWindow *)mData1;
 			static NameKeyType buttonClearID = TheNameKeyGenerator->nameToKey( AsciiString( "InGameChat.wnd:ButtonClear" ) );
 			if (control && control->winGetWindowId() == buttonClearID)
-			{
-				if (chatTextEntry)
-					GadgetTextEntrySetText( chatTextEntry, UnicodeString::TheEmptyString );
-				s_savedChat.clear();
-			}
+				ClearInGameChatEntry();
 			break;
 
 		}  // end button selected

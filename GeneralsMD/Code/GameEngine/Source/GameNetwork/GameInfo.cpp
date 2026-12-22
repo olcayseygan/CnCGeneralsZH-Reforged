@@ -299,10 +299,15 @@ static Bool isSlotLocalAlly(const GameSlot *slot)
 	return FALSE;
 }
 
+Bool GameSlot::isArmyHidden( void ) const
+{
+	return TheMultiplayerSettings && TheMultiplayerSettings->showRandomPlayerTemplate() &&
+		IsRandomPlayerTemplate(m_origPlayerTemplate) && !isSlotLocalAlly(this);
+}
+
 UnicodeString GameSlot::getApparentPlayerTemplateDisplayName( void ) const
 {
-	if (TheMultiplayerSettings && TheMultiplayerSettings->showRandomPlayerTemplate() &&
-		IsRandomPlayerTemplate(m_origPlayerTemplate) && !isSlotLocalAlly(this))
+	if (isArmyHidden())
 	{
 		return TheGameText->fetch("GUI:Random");
 	}

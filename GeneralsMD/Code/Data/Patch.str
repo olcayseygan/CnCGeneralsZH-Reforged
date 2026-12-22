@@ -155,6 +155,106 @@ GUI:SignalOnTarget
 "%s: %s, %s"
 END
 
+// The chat box over the command bar: the mark on a line sent to allies alone, and the audience keys
+GUI:ChatAlliesChip
+"ALLIES"
+END
+
+GUI:ChatEveryone
+"Everyone"
+END
+
+GUI:ChatAllies
+"Allies"
+END
+
+GUI:ChatObservers
+"Observers"
+END
+
+// Alt and a click on a piece of the HUD, told to the allies in chat after the player's name
+GUI:CallCash
+"$%d in the bank"
+END
+
+GUI:CallEnergy
+"%d power to spare"
+END
+
+GUI:CallEnergyShort
+"%d power short"
+END
+
+GUI:CallReady
+"%s: ready"
+END
+
+GUI:CallShortOfCash
+"%s: $%d short"
+END
+
+GUI:CallBuyable
+"%s: can buy it"
+END
+
+GUI:CallNotYet
+"%s: not yet"
+END
+
+// The match's feed at the top left: a player's name stands before each word and what it is about as a picture
+GUI:FeedBuilt
+"BUILT"
+END
+
+GUI:FeedReady
+"READY"
+END
+
+GUI:FeedFired
+"FIRED"
+END
+
+GUI:FeedUsed
+"USED"
+END
+
+GUI:FeedRank
+"RANK %d"
+END
+
+GUI:FeedLost
+"LOST"
+END
+
+GUI:FeedCaptured
+"CAPTURED"
+END
+
+GUI:FeedBounty
+"BOUNTY"
+END
+
+GUI:FeedDefeated
+"DEFEATED"
+END
+
+GUI:FeedLeft
+"LEFT"
+END
+
+GUI:FeedNoDozer
+"NO DOZER LEFT"
+END
+
+GUI:FeedNoWorker
+"NO WORKER LEFT"
+END
+
+// The line over the command bar when an order is refused for want of money
+GUI:RefusedNoMoney
+"Not enough money"
+END
+
 // The ping wheel (Alt and the left button held on the ground): the aimed slice's word under the ring.
 GUI:PingAttack
 "Attack"

@@ -200,6 +200,7 @@ static Object *pickRepairBuilder( Player *player, const Object *target )
 #include "GameClient/GUICallbacks.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/KeyDefs.h"
+#include "GameClient/MatchMessages.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/ObserverCamera.h"
 #include "GameClient/ParticleSys.h"
@@ -289,7 +290,7 @@ static void doSetRallyPoint( Object *obj, const Coord3D& pos, Object *enterTarge
 		{
 
 			// display error message to user
-			TheInGameUI->message( TheGameText->fetch( "GUI:RallyPointNoPath" ) );
+			TheInGameUI->message( "GUI:RallyPointNoPath" );
 
 			// play the no can do sound
 			static AudioEventRTS rallyNotSet("UnableToSetRallyPoint");
@@ -1042,7 +1043,7 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 			DEBUG_LOG(( "MONEY TRANSFER: frame %d player %d gave %u to player %d, now %u and %u\n", getFrame(),
 									thisPlayer->getPlayerIndex(), moved, targetIndex,
 									thisPlayer->getMoney()->countMoney(), target->getMoney()->countMoney() ));
-			if( TheInGameUI )
+			if( TheInGameUI && !MatchMessages_note( NOTE_MONEY, thisPlayer, NULL, (Int)moved, target ) )
 			{
 				if( thisPlayer == ThePlayerList->getLocalPlayer() )
 					TheInGameUI->message( "GUI:MoneyTransferSent", (Int)moved, target->getPlayerDisplayName().str() );
@@ -2774,7 +2775,7 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 					if (thisPlayer == ThePlayerList->getLocalPlayer())
 					{
 						// tell the user
-						TheInGameUI->message( TheGameText->fetch("GUI:TooManyBeacons") );
+						TheInGameUI->message( "GUI:TooManyBeacons" );
 
 						// play a sound
 						static AudioEventRTS aSound("BeaconPlacementFailed");
@@ -2838,7 +2839,7 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 			else
 			{
 				// tell the user
-				TheInGameUI->message( TheGameText->fetch("GUI:BeaconPlacementFailed") );
+				TheInGameUI->message( "GUI:BeaconPlacementFailed" );
 
 				// play a sound
 				static AudioEventRTS aSound("BeaconPlacementFailed");
@@ -2889,7 +2890,7 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 			// Radar::tryEvent refuses a real attack warning within ten seconds of one of those.
 			TheRadar->createPlayerEvent( thisPlayer, &pos, RADAR_EVENT_INFORMATION, SIGNAL_SECONDS, RADAR_MARK_SIGNAL );
 
-			TheInGameUI->announceSignal( thisPlayer, (SignalKind)kind, target );
+			TheInGameUI->announceSignal( thisPlayer, (SignalKind)kind, target, pos );
 
 			static AudioEventRTS signalSound( "BeaconPlaced" );
 			signalSound.setPlayerIndex( thisPlayer->getPlayerIndex() );

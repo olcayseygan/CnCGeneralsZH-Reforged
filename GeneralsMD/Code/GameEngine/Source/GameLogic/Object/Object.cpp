@@ -59,6 +59,7 @@
 #include "GameClient/Eva.h"
 #include "GameClient/GameClient.h"
 #include "GameClient/InGameUI.h"
+#include "GameClient/MatchMessages.h"
 
 #include "GameLogic/AI.h"
 #include "GameLogic/AIPlayer.h"
@@ -5400,6 +5401,9 @@ void Object::onCapture( Player *oldOwner, Player *newOwner )
 
 	// this gets the new owner some points
 	newOwner->getScoreKeeper()->addObjectCaptured(this);
+	if( isKindOf( KINDOF_STRUCTURE ) && oldOwner != newOwner && newOwner->isPlayableSide() )
+		MatchMessages_note( NOTE_CAPTURED, newOwner, MatchMessages_picture( getTemplate() ), 0,
+			oldOwner->isPlayableSide() ? oldOwner : NULL, getPosition() );
 
 	// rip through the behavior modules and call the onCapture for any modules that care
 	for( BehaviorModule **module = m_behaviors; *module; ++module )
@@ -5492,6 +5496,9 @@ void Object::onDie( DamageInfo *damageInfo )
 	handlePartitionCellMaintenance();
 	if(m_team)
 		m_team->notifyTeamOfObjectDeath();
+
+	if( isKindOf( KINDOF_HERO ) && !selfInflicted && getControllingPlayer() )
+		MatchMessages_note( NOTE_LOST, getControllingPlayer(), MatchMessages_picture( getTemplate() ), 0, NULL, getPosition() );
 
 	if (isLocallyControlled() && !selfInflicted) // wasLocallyControlled? :-)
 	{

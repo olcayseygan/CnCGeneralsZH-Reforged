@@ -305,6 +305,11 @@ static const Image *findPiece( const AsciiString &prefix, const char *piece )
 	return TheMappedImageCollection->findImageByName( name );
 }
 
+const Image *GroupPanel_sidePiece( const char *piece )
+{
+	return findPiece( sidePrefix(), piece );
+}
+
 static const Pieces &pieces( void )
 {
 	const AsciiString prefix = sidePrefix();

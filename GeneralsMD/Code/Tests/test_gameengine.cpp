@@ -3558,6 +3558,41 @@ TEST(a_signal_waits_a_second_after_the_last_one)
 	CHECK( !Signal_isThrottled( 40, 50000 ) );
 }
 
+/* HudCall.cpp: what an Alt click on the HUD tells the allies comes back as it was sent, and a line that
+   is not one, or that a peer made up, is no call. */
+#include "GameClient/HudCall.h"
+
+TEST(a_hud_call_comes_back_as_it_was_sent)
+{
+	const HudCall sent[] =
+	{
+		{ HudCall::CALL_CASH, "-", HudCall::CALL_READY, 9999999, 0 },
+		{ HudCall::CALL_ENERGY, "-", HudCall::CALL_READY, 12, 15 },
+		{ HudCall::CALL_SUPERWEAPON, "SuperweaponScudStorm", HudCall::CALL_WAITING, 85, 3 },
+		{ HudCall::CALL_BUTTON, "Command_ConstructAmericaTankCrusader", HudCall::CALL_SHORT_OF_CASH, 350, 0 },
+	};
+	for( size_t each = 0; each < ARRAY_SIZE( sent ); ++each )
+	{
+		HudCall read;
+		CHECK( HudCall_read( HudCall_write( sent[ each ] ), &read ) );
+		CHECK( read.kind == sent[ each ].kind && read.state == sent[ each ].state );
+		CHECK( read.name.compare( sent[ each ].name ) == 0 );
+		CHECK( read.number == sent[ each ].number && read.other == sent[ each ].other );
+	}
+}
+
+TEST(a_line_that_is_no_hud_call_is_left_alone)
+{
+	HudCall call;
+	CHECK( !HudCall_read( UnicodeString::TheEmptyString, &call ) );
+	CHECK( !HudCall_read( UnicodeString( u"3|Command_Stop|0|0|0" ), &call ) );				// typed, without the mark
+	CHECK( !HudCall_read( UnicodeString( u"\uE000" ), &call ) );
+	CHECK( !HudCall_read( UnicodeString( u"\uE0009|Command_Stop|0|0|0" ), &call ) );	// no such kind
+	CHECK( !HudCall_read( UnicodeString( u"\uE0003|Command_Stop|9|0|0" ), &call ) );	// no such state
+	CHECK( !HudCall_read( UnicodeString( u"\uE0002|Scud|1|5|-1" ), &call ) );					// nobody's
+	CHECK( !HudCall_read( UnicodeString( u"\uE0003|%s%s%n|0|0|0" ), &call ) );				// a name no button has
+}
+
 /* ParticleSys.cpp: tinting a white key by a colour gives that colour.  RGBColor::setFromInt already
    scales to 0..1 and the tint divided by 255 again, so every tinted system came out black. */
 #include "GameClient/ParticleSys.h"

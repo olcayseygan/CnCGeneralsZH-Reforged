@@ -66,6 +66,7 @@
 #include "GameLogic/VictoryConditions.h"
 #include "GameClient/DisconnectMenu.h"
 #include "GameClient/InGameUI.h"
+#include "GameClient/MatchMessages.h"
 #include "GameClient/AllyViews.h"
 #include "Platform/StrdupAsWindows.h"
 
@@ -1353,7 +1354,15 @@ void ConnectionManager::processChat(NetChatCommandMsg *msg)
 	
 	if ( (slotBit(m_localSlot) & msg->getPlayerMask() ) && canSeeChat  )
 	{
-		TheInGameUI->chatMessage(player, msg->getText());
+		// a player still in the match whom the line was not sent to: it went to his allies.  A watcher's goes to
+		// everyone and is hidden above
+		Bool toAllies = FALSE;
+		for (Int slot = 0; slot < MAX_SLOTS; ++slot)
+		{
+			if (TheGameInfo->getConstSlot(slot)->isHuman() && !(msg->getPlayerMask() & slotBit(slot)))
+				toAllies = !fromObserver;
+		}
+		TheInGameUI->chatMessage(player, msg->getText(), toAllies);
 
 		// feedback for received chat messages in-game
 		AudioEventRTS audioEvent("GUICommunicatorIncoming");
@@ -2373,10 +2382,11 @@ void ConnectionManager::showPlayerLine(Int slot, const char *label) {
 	AsciiString slotName;
 	slotName.format( "player%d", slot );
 	Player *player = ThePlayerList->findPlayerWithNameKey( TheNameKeyGenerator->nameToKey( slotName ) );
-	if( player )
-		TheInGameUI->playerMessage( player, line );
-	else
+	const Bool hasLeft = strcmp( label, "Network:PlayerLeftGame" ) == 0;
+	if( player == NULL )
 		TheInGameUI->message( UnicodeString( u"%ls" ), line.str() );
+	else if( !hasLeft || !MatchMessages_note( NOTE_LEFT, player ) )
+		TheInGameUI->playerMessage( player, line );
 
 	// People are boneheads. Also play a sound
 	static AudioEventRTS leftGameSound("GUIMessageReceived");

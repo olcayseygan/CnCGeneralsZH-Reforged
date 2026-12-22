@@ -74,6 +74,9 @@ void GroupPanel_showAvailability( GameWindow *button, CommandAvailability availa
 	* Returns how many orders went out, 0 when the bank or the queues had room for none. */
 Int GroupPanel_queueUnit( const ThingTemplate *thing, Int squad, ObjectID factory = INVALID_ID );
 
+/// a "Pro" piece ("ProChatBox") as the local player's command bar has it, NULL when his side has none
+const Image *GroupPanel_sidePiece( const char *piece );
+
 /** Where the bar's build card of `cardSize` goes when `anchor` is one of the build tray's buttons:
 	* left of the tray at the button's height, kept on the screen.  FALSE, `at` untouched, for any
 	* other window.  ControlBar::populateBuildTooltipLayout asks it every time it places the card. */

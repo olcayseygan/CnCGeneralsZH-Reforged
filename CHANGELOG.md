@@ -178,6 +178,20 @@ Open the wheel on a unit or a building and the signal goes on it. The mark walks
 
 A quick Alt click still lays a waypoint, an Alt drag still boxes only your armed units, and letting go in the middle of the wheel or pressing the right button sends nothing. A signal is a picture and a line of text, so replays and network games play the same.
 
+## Chat, news and refusals each in their own place
+
+Everything the match had to say used to land in the same six lines at the top left, where a chat message, a building placed in the wrong spot and an ally's superweapon pushed each other off the screen. They have a place each now.
+
+Enter opens a chat box over the money tab, in your side's steel. It keeps the last two hundred lines: the wheel, Page Up and Page Down or the three keys beside it go back through them, and the bottom key brings you to the newest and counts what came in while you were reading. Every line carries the general's face and the name in its colour, and one sent to allies alone says so. Two keys pick who hears you, and Tab swaps them while you type. Close the box and the fresh lines stay on the same rows for a few seconds. When somebody signals on a unit, its picture and name are in the line, and a click on the line takes the camera there.
+
+The top left is for the match's news, one plate for each thing that happened: who, a picture of what, and a word. A superweapon built, charged or fired, a general's power used, a promotion, a hero lost, a building captured, bounty, money given, a last dozer gone, a player beaten or gone. The same thing from the same player inside three seconds adds to the plate that is there. You read of an enemy only what the game already told you about him, and an observer reads everything.
+
+An order the game refuses says why in one red line above the command bar and is gone in two seconds.
+
+Hold Alt and click a piece of the interface to tell your allies what it shows: your money, your power, a superweapon's countdown, or whether you can pay for the button under the pointer. Each ally reads it in their own language.
+
+The Classic layout and the phone keep the lines they had.
+
 EA's own code could not put a coloured light on the ground: it added the red and the green into the blue, so every such light came out blue. The signals needed that fixed, and the scan grid of the Spy Satellite and the Spy Drone went with it. It is the dim slate blue its data always asked for, where it used to be a hard bright one.
 
 ## A computer in a map corner builds its whole base

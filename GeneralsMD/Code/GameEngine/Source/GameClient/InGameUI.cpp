@@ -117,6 +117,7 @@
 #include "GameClient/GroupPanel.h"
 #include "GameClient/DirectStrikeHud.h"
 #include "GameClient/MatchClock.h"
+#include "GameClient/MatchMessages.h"
 #include "GameClient/DirectStrikeEndScreen.h"
 #include "GameClient/UIStyle.h"
 #include "GameClient/DirectStrikeTheme.h"
@@ -717,7 +718,7 @@ static const CommandButton *powerButton( const SpecialPowerTemplate *powerTempla
 	return NULL;
 }
 
-static const Image *superweaponCameo( const SpecialPowerTemplate *powerTemplate )
+const Image *superweaponCameo( const SpecialPowerTemplate *powerTemplate )
 {
 	const CommandButton *button = powerButton( powerTemplate );
 	return button ? button->getButtonImage() : NULL;
@@ -4048,6 +4049,7 @@ void InGameUI::reset( void )
 void InGameUI::freeMessageResources( void )
 {
 	freeClassicMessages();
+	MatchMessages_clear();
 }  // end freeMessageResources
 
 //-------------------------------------------------------------------------------------------------
@@ -4079,6 +4081,11 @@ void InGameUI::addClassicMessage( const UnicodeString &text, const Color *color,
 		return;
 	}
 	LOGIC_CENSUS( CENSUS_INGAMEUI );
+	if( MatchMessages_on() )
+	{
+		MatchMessages_text( text, color, place );
+		return;
+	}
 	const Color color1 = color ? ( *color | GameMakeColor( 0, 0, 0, 255 ) ) : m_messageColor1;
 	const Color color2 = color ? ( *color | GameMakeColor( 0, 0, 0, 255 ) ) : m_messageColor2;
 
@@ -4298,16 +4305,20 @@ static void drawUnitAbilityPopups( void )
 	}
 }
 
-void InGameUI::powerUsedMessage( const Player *owner, const UnicodeString &power, const Coord3D *at )
+void InGameUI::powerUsedMessage( const Player *owner, const SpecialPowerTemplate *power, Bool isSuperweapon,
+	const UnicodeString &powerName, const Coord3D *at )
 {
-	if( !localPlayerWatching() || owner == NULL || at == NULL || power.isEmpty() )
+	if( owner == NULL || at == NULL )
 		return;
 	Player *user = const_cast< Player * >( owner );	// the getters below are not const; nothing is changed
+	const Bool isInFeed = MatchMessages_note( isSuperweapon ? NOTE_FIRED : NOTE_USED, user, superweaponCameo( power ), 0, NULL, at );
+	if( !localPlayerWatching() || powerName.isEmpty() )
+		return;
 	UnicodeString text = user->getPlayerDisplayName();
 	text.concat( u':' );
 	text.concat( u' ' );
 	// the button's label, less its hotkey's '&'
-	for( const WideChar *letter = power.str(); *letter != 0; letter++ )
+	for( const WideChar *letter = powerName.str(); *letter != 0; letter++ )
 		if( *letter != u'&' )
 			text.concat( *letter );
 	AsciiString logged;
@@ -4315,7 +4326,8 @@ void InGameUI::powerUsedMessage( const Player *owner, const UnicodeString &power
 	DEBUG_LOG(( "OBSERVER FEED frame %u player %d '%s' at (%.0f,%.0f)\n", TheGameLogic->getFrame(), owner->getPlayerIndex(),
 		logged.str(), at->x, at->y ));
 	const Color color = owner->getPlayerColor();
-	addClassicMessage( text, &color, at );
+	if( !isInFeed )
+		addClassicMessage( text, &color, at );
 	TheRadar->createPlayerEvent( user, at,RADAR_EVENT_INFORMATION, POWER_PING_SECONDS );
 }
 
@@ -4371,6 +4383,11 @@ void InGameUI::drawClassicMessages( void )
 	theFeedHits.clear();
 	if( !m_messagesOn )
 		return;
+	if( MatchMessages_on() )
+	{
+		MatchMessages_draw();
+		return;
+	}
 
 	// the screen's own top left corner, not the menus' 4:3 box; HudWidth's centred area's on a screen
 	// wider than the choice; under touch, the touch HUD's rows at the top middle, newest first
@@ -4415,17 +4432,37 @@ void InGameUI::drawClassicMessages( void )
 
 //-------------------------------------------------------------------------------------------------
 /** The foot of the message lines as drawClassicMessages stacks them when all six are up:
-	* MessagePosition's y and six lines of the message font, the language's when it names one.  All
-	* six whether or not they show now, so whatever sits under them does not jump as lines come and
-	* fade (the squad list). */
+	* MessagePosition's y and six lines of the message font, the language's when it names one, or the
+	* feed's six plates.  All six whether or not they show now, so whatever sits under them does not
+	* jump as lines come and fade (the squad list). */
 //-------------------------------------------------------------------------------------------------
 Int InGameUI::getMessageLinesBottom( void ) const
 {
+	if( MatchMessages_on() )
+		return MatchMessages_feedFoot();
 	GameFont *font = TheFontLibrary->getFont( m_messageFont,
 		TheGlobalLanguageData->adjustFontSize( m_messagePointSize ), m_messageBold );
 	if( TouchControls_enabled() )
 		return TouchControls_messageFoot();
 	return m_messagePosition.y + ( font != NULL ? CLASSIC_MESSAGES * font->height : 0 );
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The words a refused order is told in, for the line over the bar; NULL for a label that refuses nothing.
+	* What is short of money says the short thing, since the button already says of what. */
+//-------------------------------------------------------------------------------------------------
+static const char *refusalShown( const AsciiString &label )
+{
+	static const char *const NO_MONEY[] = { "GUI:NotEnoughMoneyToBuild", "GUI:NotEnoughMoneyToUpgrade" };
+	static const char *const REFUSALS[] = { "GUI:ProductionQueueFull", "GUI:ParkingPlacesFull", "GUI:UnitMaxedOut",
+		"GUI:RallyPointNoPath", "GUI:TooManyBeacons", "GUI:BeaconPlacementFailed" };
+	for( size_t index = 0; index < ARRAY_SIZE( NO_MONEY ); ++index )
+		if( label.compare( NO_MONEY[ index ] ) == 0 )
+			return "GUI:RefusedNoMoney";
+	for( size_t index = 0; index < ARRAY_SIZE( REFUSALS ); ++index )
+		if( label.compare( REFUSALS[ index ] ) == 0 )
+			return REFUSALS[ index ];
+	return label.startsWith( "GUI:CantBuild" ) ? label.str() : NULL;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -4437,6 +4474,13 @@ void InGameUI::message( AsciiString stringManagerLabel, ... )
 {
 	UnicodeString stringManagerString;
 	UnicodeString formattedMessage;
+
+	const char *const refusal = MatchMessages_on() ? refusalShown( stringManagerLabel ) : NULL;
+	if( refusal != NULL )
+	{
+		MatchMessages_refuse( TheGameText->fetch( refusal ) );
+		return;
+	}
 
 	// fetch the string from the string manger
 	stringManagerString = TheGameText->fetch( stringManagerLabel.str() );
@@ -4556,6 +4600,8 @@ void InGameUI::watchDozers( void )
 			continue;
 
 		const Bool workers = player->getPlayerTemplate()->getSide().startsWith( "GLA" );
+		if( MatchMessages_note( workers ? NOTE_NO_WORKER : NOTE_NO_DOZER, player ) )
+			continue;
 		UnicodeString text;
 		text.format( TheGameText->fetch( workers ? "GUI:HudNoWorkerLeft" : "GUI:HudNoDozerLeft" ), player->getPlayerDisplayName().str() );
 		playerMessage( player, text );
@@ -4606,10 +4652,16 @@ static Int radarFrameTop( void )
 }
 
 //-------------------------------------------------------------------------------------------------
-/** A line of chat from `player`, EA's way: "[name] text" in the message list, in his colour. */
+/** A line of chat from `player`: in the chat box, or EA's way as "[name] text" in the message list, in
+	* his colour. */
 //-------------------------------------------------------------------------------------------------
-void InGameUI::chatMessage( Player *player, const UnicodeString &text )
+void InGameUI::chatMessage( Player *player, const UnicodeString &text, Bool toAllies )
 {
+	HudCall call;
+	const Bool isCall = HudCall_read( text, &call );
+	const UnicodeString words = isCall ? HudCall_words( call, player ) : text;
+	if( words.isEmpty() )
+		return;
 	Bool isAdmin = FALSE;
 	if( TheGameInfo != NULL && player != NULL )
 	{
@@ -4631,11 +4683,14 @@ void InGameUI::chatMessage( Player *player, const UnicodeString &text )
 	}
 	UnicodeString said;
 	if( isAdmin )
-		said.format( u"[ADMIN] [%ls] %ls", player->getPlayerDisplayName().str(), text.str() );
+		said.format( u"[ADMIN] [%ls] %ls", player->getPlayerDisplayName().str(), words.str() );
 	else
-		said.format( u"[%ls] %ls", player->getPlayerDisplayName().str(), text.str() );
+		said.format( u"[%ls] %ls", player->getPlayerDisplayName().str(), words.str() );
 	const Color color = player->getPlayerColor();
-	addClassicMessage( said, &color );
+	if( MatchMessages_on() )
+		MatchMessages_chat( player, words, toAllies, isCall ? HudCall_picture( call ) : NULL );
+	else
+		addClassicMessage( said, &color );
 	InGameChat_remember( said, color );	// the touch Communicator's history
 
 	const Int taunt = InGameChat_tauntNumber( text );
@@ -9320,6 +9375,12 @@ void InGameUI::postDraw( void )
 			ObjectID jump;			///< the local player's own building, which a click looks at; INVALID_ID otherwise
 			SuperweaponInfo *info;	///< its timer, whose strings the cameo tray writes into
 			AsciiString power;	///< the special power's name, "GUI:<power>" its label
+			Int player;					///< whose, by player index
+			HudCall call( void ) const
+			{
+				const HudCall said = { HudCall::CALL_SUPERWEAPON, power, ready ? HudCall::CALL_READY : HudCall::CALL_WAITING, seconds, player };
+				return said;
+			}
 		};
 		std::vector< ListedSuperweapon > listed;
 
@@ -9417,6 +9478,9 @@ void InGameUI::postDraw( void )
                       }
                     }
                   }
+                  if( TheGameLogic->getFrame() > 0 )
+                    MatchMessages_note( NOTE_READY, owningObject->getControllingPlayer(), superweaponCameo( info->getSpecialPowerTemplate() ),
+                      0, NULL, owningObject->getPosition() );
                   info->m_evaReadyPlayed = true;
                 }
                 else
@@ -9438,7 +9502,7 @@ void InGameUI::postDraw( void )
                 const CommandButton *shortcut = powerButton( info->getSpecialPowerTemplate() );
                 ListedSuperweapon line = { shortcut ? shortcut->getButtonImage() : NULL,
                                            clientColor( info->getColor() ), isReady, readySecs, percent, jump,
-                                           info, mapIt->first };
+                                           info, mapIt->first, i };
                 listed.push_back( line );
                 if (info->getSpecialPowerTemplate()->isSharedNSync())
                   break; // Wow, it is almost too easy!
@@ -9540,6 +9604,7 @@ void InGameUI::postDraw( void )
 						box.lo.y = startY;
 						box.hi.y = startY + h;
 						m_superweaponJump[ rows ] = line.jump;
+						m_superweaponCall[ rows ] = line.call();
 						rows++;
 					}
 					startY += h;
@@ -9591,6 +9656,7 @@ void InGameUI::postDraw( void )
 					place[ each ].hi.y = place[ each ].lo.y + cameoH;
 					m_superweaponPlace[ each ] = hudCellBox( style, place[ each ] );
 					m_superweaponJump[ each ] = listed[ shown[ each ] ].jump;
+					m_superweaponCall[ each ] = listed[ shown[ each ] ].call();
 				}
 				m_superweaponCells = cameos;
 				// under the last row's cell at the edge, below the tray's own bottom edge
@@ -11225,14 +11291,26 @@ static Object *seenSignalTarget( ObjectID id )
 	return object->getShroudedStatus( TheObserverCamera.getShroudPlayerIndex() ) <= DARKEST ? object : NULL;
 }
 
-/// what the local player takes a thing for: an enemy in disguise is what it pretends to be, as under the pointer
-static const ThingTemplate *knownTemplate( const Object *object )
+/// the disguise that takes the local player in, as under the pointer; NULL for a thing he knows for what it is
+static StealthUpdate *disguiseBelieved( const Object *object )
 {
 	StealthUpdate *stealth = object->isKindOf( KINDOF_DISGUISER ) ? object->getStealth() : NULL;
 	const Player *local = ThePlayerList->getLocalPlayer();
 	const Bool isTakenIn = stealth != NULL && stealth->isDisguised() && local->isPlayerActive()
 		&& object->getControllingPlayer()->getRelationship( local->getDefaultTeam() ) != ALLIES;
-	return isTakenIn ? stealth->getDisguisedTemplate() : object->getTemplate();
+	return isTakenIn ? stealth : NULL;
+}
+
+static const ThingTemplate *knownTemplate( const Object *object )
+{
+	StealthUpdate *disguise = disguiseBelieved( object );
+	return disguise != NULL ? disguise->getDisguisedTemplate() : object->getTemplate();
+}
+
+static const Player *knownOwner( const Object *object )
+{
+	StealthUpdate *disguise = disguiseBelieved( object );
+	return disguise != NULL ? ThePlayerList->getNthPlayer( disguise->getDisguisedPlayerIndex() ) : object->getControllingPlayer();
 }
 
 /// `spot`, on the water's face where water stands over it
@@ -11250,6 +11328,12 @@ static Coord3D signalSpot( const Object *target, const Coord3D &at )
 	Coord3D spot = at;
 	spot.z = TheTerrainLogic->getLayerHeight( at.x, at.y, target->getLayer() );
 	return overWater( spot );
+}
+
+void InGameUI::followSignalTarget( ObjectID target, Coord3D *place )
+{
+	if( const Object *seen = seenSignalTarget( target ) )
+		*place = signalSpot( seen, *seen->getPosition() );
 }
 
 ObjectID InGameUI::pickSignalTarget( const ICoord2D &pixel )
@@ -11467,9 +11551,9 @@ static const PingWheelSlice PING_WHEEL_SLICES[ SIGNAL_KIND_COUNT ] =
 	{ SIGNAL_ON_MY_WAY,		"GUI:PingOnMyWay" },
 };
 
-void InGameUI::announceSignal( Player *sender, SignalKind kind, ObjectID target )
+void InGameUI::announceSignal( Player *sender, SignalKind kind, ObjectID target, const Coord3D &pos )
 {
-	LOGIC_AFTER_TICK( [=]() { announceSignal( sender, kind, target ); } );
+	LOGIC_AFTER_TICK( [=]() { announceSignal( sender, kind, target, pos ); } );
 	static const char *const ANNOUNCEMENTS[ SIGNAL_KIND_COUNT ] =
 	{
 		"GUI:SignalAttackPlaced",
@@ -11482,19 +11566,22 @@ void InGameUI::announceSignal( Player *sender, SignalKind kind, ObjectID target 
 		"GUI:SignalEnemyPlaced",
 	};
 	const Object *seen = seenSignalTarget( target );
+	Int slice = 0;
+	while( PING_WHEEL_SLICES[ slice ].kind != kind )
+		++slice;
+	const UnicodeString word = TheGameText->fetch( PING_WHEEL_SLICES[ slice ].label );
+	if( MatchMessages_on() )
+	{
+		MatchMessages_signal( sender, kind, word, seen ? knownTemplate( seen ) : NULL, seen ? knownOwner( seen ) : NULL, target, pos );
+		return;
+	}
 	const UnicodeString name = seen ? knownTemplate( seen )->getDisplayName() : UnicodeString::TheEmptyString;
 	const UnicodeString who = sender->getPlayerDisplayName();
 	UnicodeString line;
 	if( name.isEmpty() )
 		line.format( TheGameText->fetch( ANNOUNCEMENTS[ kind ] ), who.str() );
 	else
-	{
-		Int slice = 0;
-		while( PING_WHEEL_SLICES[ slice ].kind != kind )
-			++slice;
-		const UnicodeString word = TheGameText->fetch( PING_WHEEL_SLICES[ slice ].label );
 		line.format( TheGameText->fetch( "GUI:SignalOnTarget" ), who.str(), word.str(), name.str() );
-	}
 	playerMessage( sender, line );
 }
 
@@ -17257,7 +17344,9 @@ Bool InGameUI::handleHudCellClick( const ICoord2D *mouse, Bool cancel )
 	if( GroupPanel_click( mouse, cancel ) )
 		return TRUE;
 
-	// a watcher's power line: the camera goes where the power went
+	// a line that names a place: the camera goes there
+	if( MatchMessages_click( mouse, cancel ) )
+		return TRUE;
 	for( size_t each = 0; each < theFeedHits.size(); each++ )
 	{
 		if( !inside( theFeedHits[ each ].box ) )
@@ -17312,6 +17401,21 @@ Bool InGameUI::handleHudCellClick( const ICoord2D *mouse, Bool cancel )
 		return TRUE;
 	}
 
+	return FALSE;
+}
+
+Bool InGameUI::superweaponCallAt( const ICoord2D &mouse, HudCall *call ) const
+{
+	if( m_hudCellDrawnPass + 1 != m_hudCellPass )		// as handleHudCellClick: the boxes of a pass that drew nothing
+		return FALSE;
+	for( Int each = 0; each < m_superweaponCells; each++ )
+	{
+		const IRegion2D &box = m_superweaponPlace[ each ];
+		if( mouse.x < box.lo.x || mouse.x >= box.hi.x || mouse.y < box.lo.y || mouse.y >= box.hi.y )
+			continue;
+		*call = m_superweaponCall[ each ];
+		return TRUE;
+	}
 	return FALSE;
 }
 

@@ -46,6 +46,7 @@
 #include "Common/Xfer.h"
 
 #include "GameClient/InGameUI.h"
+#include "GameClient/MatchMessages.h"
 #include "GameClient/Diplomacy.h"
 #include "GameClient/GameText.h"
 #include "GameClient/GUICallbacks.h"
@@ -246,7 +247,9 @@ void VictoryConditions::update( void )
 				}
 				else
 					defeated.format( TheGameText->fetch( "GUI:PlayerHasBeenDefeated" ), p->getPlayerDisplayName().str() );
-				TheInGameUI->playerMessage( p, defeated );
+				const Bool isHeldOut = ISSET(APOCALYPSE) || ISSET(AOD);
+				if ( isHeldOut || !MatchMessages_note( NOTE_DEFEATED, p ) )
+					TheInGameUI->playerMessage( p, defeated );
 				// People are boneheads. Also play a sound
 				static AudioEventRTS leftGameSound("GUIMessageReceived");
 				TheAudio->addAudioEvent(&leftGameSound);

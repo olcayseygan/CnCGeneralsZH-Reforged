@@ -54,6 +54,7 @@
 #include <string>
 #include <vector>
 
+#include "GameClient/HudCall.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/RadiusDecal.h"
 #include "GameClient/View.h"
@@ -121,6 +122,8 @@ struct SignalMoment
 SignalMoment Signal_moment( SignalKind kind, Real age, Real left );
 /// a signal's picture by its kind, ReforgedPing<piece><kind>; NULL when the art is not there
 const Image *Signal_image( const char *piece, SignalKind kind );
+/// the picture on the button a power is fired from; NULL for no power and for one with no button
+const Image *superweaponCameo( const SpecialPowerTemplate *power );
 /// a sender's colour as light: a dark one raised until it shines, its luma at least `lumaFloor`
 RGBColor Signal_light( Color sender, Real lumaFloor );
 
@@ -450,10 +453,13 @@ public:  // ********************************************************************
 	virtual void message( UnicodeString format, ... );				  ///< display a message to the user
 	virtual void message( AsciiString stringManagerLabel, ... );///< display a message to the user
 	void playerMessage( Player *player, const UnicodeString &text );	///< a message about that player, in his colour
-	void chatMessage( Player *player, const UnicodeString &text );		///< a line of chat, "[name] text" in his colour
-	/// a watcher's line for a general's power or superweapon used, "name: power" in the user's colour, with a
-	/// radar ping where it went; a click on the line looks there. Client only; the logic calls it mid-tick
-	void powerUsedMessage( const Player *owner, const UnicodeString &power, const Coord3D *at );
+	/// a line of chat, "[name] text" in his colour; toAllies when only his allies were sent it
+	void chatMessage( Player *player, const UnicodeString &text, Bool toAllies = FALSE );
+	/// a general's power or superweapon used: a plate of the feed, or for a watcher in EA's list "name: power" in
+	/// the user's colour, a click looking where it went.  A watcher's radar pings there.  Client only; the logic
+	/// calls it mid-tick
+	void powerUsedMessage( const Player *owner, const SpecialPowerTemplate *power, Bool isSuperweapon,
+		const UnicodeString &powerName, const Coord3D *at );
 	/// brief world-space ability callout floating over a unit/building when it activates a skill or power; client only
 	void noteUnitAbilityUsed( const Object *caster, const SpecialPowerTemplate *power );
 	virtual void toggleMessages( void ) { m_messagesOn = 1 - m_messagesOn; }	///< toggle messages on/off
@@ -1228,6 +1234,8 @@ public:  // ********************************************************************
 	/// A production cell takes the camera to its building, or with `cancel` takes the newest of its
 	/// items off that building's queue; one of your own superweapons takes the camera to it
 	Bool handleHudCellClick( const ICoord2D *mouse, Bool cancel );
+	/// the superweapon whose cell is at `mouse`, as an Alt click tells the allies of it (HudCall.h); FALSE over none
+	Bool superweaponCallAt( const ICoord2D &mouse, HudCall *call ) const;
 	/// Click on the GG surrender countdown Cancel button or the Match Paused Resume button
 	Bool handleOverlayClick( const ICoord2D *mouse );
 	/// Escape cancels an active GG surrender countdown
@@ -1330,10 +1338,12 @@ public:  // ********************************************************************
 	/// an ally signal's mark in the sender's colour, on the ground or its target and on the radar until logic frame dieFrame
 	void addSignalMark( SignalKind kind, const Coord3D &pos, const Coord3D &origin, ObjectID target, Color color, UnsignedInt dieFrame );
 	const std::vector< SignalMark > &getSignalMarks( void ) const { return m_signalMarks; }
-	/// the signal's line of text, naming its target as the local player knows it
-	void announceSignal( Player *sender, SignalKind kind, ObjectID target );
+	/// the signal's line of text, naming its target as the local player knows it; a click on it looks at pos
+	void announceSignal( Player *sender, SignalKind kind, ObjectID target, const Coord3D &pos );
 	/// the unit or building under a pixel that a signal goes on, INVALID_ID over bare ground
 	static ObjectID pickSignalTarget( const ICoord2D &pixel );
+	/// place to where a signal's target stands now, untouched while the local player does not see it
+	static void followSignalTarget( ObjectID target, Coord3D *place );
 	/// the signal and, for attack, defend and help, the request to computer allies at the same spot
 	void sendSignal( SignalKind kind, const Coord3D &world, ObjectID target );
 	Bool canSendSignals( void ) const;			///< a live player in a skirmish or a network game, no replay
@@ -1818,6 +1828,7 @@ protected:
 	IRegion2D										m_pauseResumeRect;				///< Resume button hitbox on the /pause banner
 	IRegion2D										m_superweaponPlace[ SUPERWEAPON_LIST_OPEN_CELLS ];
 	ObjectID										m_superweaponJump[ SUPERWEAPON_LIST_OPEN_CELLS ];	///< the building a click looks at, INVALID_ID for none
+	HudCall											m_superweaponCall[ SUPERWEAPON_LIST_OPEN_CELLS ];	///< what an Alt click says of it
 	/// the Classic layout's superweapon lines: laid out by postDraw, drawn by drawHudOverlay, over the health bars
 	struct ClassicSuperweaponLine
 	{

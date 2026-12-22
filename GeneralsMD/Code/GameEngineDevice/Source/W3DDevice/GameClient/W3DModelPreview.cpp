@@ -1511,7 +1511,7 @@ const SkyClouds SKY_CLOUDS[] =
 	{ 1, 62.0f, 62.0f, -9.0f, 13.0f, 1.40f, 1.40f, 9.0f, 6, 2, 0xC8FFF0E4, 0xC8FFF0E4, 4.0f },						// a wisp at the eye
 };
 const float SKY_FOOT = 1650.0f;				// how far off the sea is at the foot of the screen, where its tint is all the near one
-const float SKY_NEAR_SIDE = 100.0f;		// a cloud closer than this passes before the unit
+const float SKY_NEAR_SIDE = 100.0f;		// a row that comes in closer than this passes before the unit, all its way
 const float SKY_VARIES = 0.22f;				// how far a cloud's width strays from its row's
 const Int SKY_CELLS_ACROSS = 2, SKY_CELLS_DOWN = 4;
 /// the rows of its cell a cloud fills (stage_clouds.py prints them): the rest is not worth its pixels
@@ -1526,6 +1526,7 @@ struct SkyCloud
 	float halfWide;
 	Int cell;
 	UnsignedInt tint;
+	Bool nearSide;												// between the unit and the eye
 	bool operator<( const SkyCloud &other ) const { return at.Y > other.at.Y; }		// the far ones first
 };
 
@@ -1699,7 +1700,8 @@ UnsignedInt mixTint(UnsignedInt from, UnsignedInt to, float share)
 /// the whole screen's view, past whose edges a cloud comes in and leaves
 /// ponytail: no edge past SKY_WIDEST, where a cloud blown away from the eye would never reach it, so three
 /// screens side by side see them come and go short of their ends
-std::vector<SkyCloud> skyClouds(const Vector3 &eye, float sideways, float seconds)
+/// seconds in double: a float is too coarse for them after a few hours on the page
+std::vector<SkyCloud> skyClouds(const Vector3 &eye, float sideways, double seconds)
 {
 	const float SKY_WIDEST = 0.8f;
 	sideways = WWMath::Min(sideways, SKY_WIDEST);
@@ -1719,10 +1721,11 @@ std::vector<SkyCloud> skyClouds(const Vector3 &eye, float sideways, float second
 			const Int abreast = WWMath::Max((Int)ceilf(edge / (halfWide * layer.spacing)), 1);
 			for (Int beside = 0; beside < abreast; ++beside, ++place)
 			{
-				const float turns = seconds / period + ((float)beside + 0.6f * skyChance(place, 0, 0)) / (float)abreast;
+				const double turns = seconds / period + ((float)beside + 0.6f * skyChance(place, 0, 0)) / (float)abreast;
 				const Int turn = (Int)turns;
 				SkyCloud cloud;
-				cloud.at = eye + SKY_WIND * ((turns - (float)turn) * period * SKY_SPEED) + Vector3(-edge,
+				cloud.nearSide = layer.nearest < SKY_NEAR_SIDE;
+				cloud.at = eye + SKY_WIND * ((float)(turns - turn) * period * SKY_SPEED) + Vector3(-edge,
 					depth * (1.0f - 0.1f * skyChance(place, turn, 1)), WWMath::Lerp(layer.low, layer.high, skyChance(place, turn, 2)));
 				cloud.halfWide = halfWide * (1.0f + SKY_VARIES * (2.0f * skyChance(place, turn, 3) - 1.0f));
 				cloud.cell = layer.firstCell + (Int)(skyChance(place, turn, 4) * layer.cells);
@@ -1759,7 +1762,7 @@ void addSkyClouds(Render2DClass &draw, const StageView &view, const std::vector<
 	for (size_t i = 0; i < clouds.size(); ++i)
 	{
 		const SkyCloud &cloud = clouds[i];
-		if ((cloud.at.Y - view.eye.Y < SKY_NEAR_SIDE) != nearSide)
+		if (cloud.nearSide != nearSide)
 			continue;
 		const Vector2 middle = view.pixelOf(cloud.at);
 		const float halfWide = cloud.halfWide * view.pixelsAt(cloud.at);
@@ -1919,7 +1922,7 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName )
 		addPoints( points, s.unit, s.flies ? STAGE_BURIED : 0.0f );
 		addPoints( points, s.rider, 0.0f );
 	}
-	if( !s.flies )
+	if( !s.flies || points.empty() )
 		points.push_back( Vector3( 0.0f, 0.0f, 0.0f ) );
 	Vector3 lo = points[0], hi = points[0];
 	for( size_t i = 1; i < points.size(); ++i )
@@ -2077,7 +2080,7 @@ void W3DDisplay::drawUnitStage( void )
 		m_2DRender->Add_Quad_VGradient( RectClass( 0.0f, foot, W, deep ), 0xFFAD7752, 0xFF5B5560 );
 		m_2DRender->Add_Quad_VGradient( RectClass( 0.0f, deep, W, H ), 0xFF5B5560, 0xFF2A2E3B );
 		finish2D();
-		clouds = skyClouds( view.eye, 1.05f * 0.5f * W / view.scale, seconds );
+		clouds = skyClouds( view.eye, 1.05f * 0.5f * W / view.scale, ( now - s.openedAt ) / 1000.0 );
 		drawWith( s.clouds );
 		addSkyClouds( *m_2DRender, view, clouds, FALSE );
 		finish2D();

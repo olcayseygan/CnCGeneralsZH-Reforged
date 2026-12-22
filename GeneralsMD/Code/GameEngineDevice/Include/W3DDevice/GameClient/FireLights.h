@@ -339,4 +339,18 @@ inline bool propLit(float nightAmount, float x, float y)
 	return nightAmount >= 0.35f + 0.3f * (float)(h % 1000u) / 1000.0f;
 }
 
+/// What a pixel is lit by where the scene's own light is that, which a lamp's gain on it is weighed by.
+/// Over each channel of the moon alone, Dark Night's blue one (0.29, 0.39, 0.87 summed) turned the lit
+/// ground orange, so each is taken halfway towards their mean.  The floor keeps a near black map from
+/// turning a lamp into a floodlight.
+inline void lampBase(const float scene[3], float base[3])
+{
+	const float mean = (scene[0] + scene[1] + scene[2]) / 3.0f;
+	for (int c = 0; c < 3; ++c)
+		base[c] = sqrtf((scene[c] > 0.15f ? scene[c] : 0.15f) * (mean > 0.15f ? mean : 0.15f));
+}
+
+/// A vehicle's headlight, a warm white: its light at the surface it faces.
+static const float HEADLIGHT[3] = { 1.6f, 1.48f, 1.25f };
+
 }	// namespace NightLights

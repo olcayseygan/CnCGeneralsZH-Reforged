@@ -1751,10 +1751,8 @@ static void handBlastLights(RefRenderObjListClass &dynamicLights, const CameraCl
 	const RGBColor &ambient = TheGlobalData->m_terrainAmbient[0];
 	const RGBColor &diffuse = TheGlobalData->m_terrainDiffuse[0];
 	const Real map[3] = { ambient.red + diffuse.red, ambient.green + diffuse.green, ambient.blue + diffuse.blue };
-	const Real mean = (map[0] + map[1] + map[2]) / 3.0f;
 	Real base[3];
-	for (Int c = 0; c < 3; ++c)
-		base[c] = sqrtf((map[c] > 0.15f ? map[c] : 0.15f) * (mean > 0.15f ? mean : 0.15f));
+	NightLights::lampBase(map, base);
 
 	static float lights[BLAST_LIGHT_SLOTS][BLAST_LIGHT_FLOATS];
 	unsigned count = 0;

@@ -48,6 +48,7 @@
 #include "W3DDevice/GameClient/Module/W3DTankDraw.h"
 #include "W3DDevice/GameClient/Module/W3DTankTruckDraw.h"
 #include "W3DDevice/GameClient/Module/W3DTruckDraw.h"
+#include "W3DDevice/GameClient/FireLights.h"
 #include "W3DDevice/GameClient/ModelPreviewFrame.h"
 #include "W3DDevice/GameClient/W3DScene.h"
 #include "W3DDevice/GameClient/W3DShaderManager.h"
@@ -885,6 +886,13 @@ const float SHOWCASE_SHADOW_REACH = 160.0f;
 const float SHOWCASE_SHADOW_HEADROOM = 250.0f;
 const float SHOWCASE_SHADOW_FOOTROOM = 40.0f;
 
+/// one of RenderLighting::SetBlastLights': where, its reach, its colour, how far it is at its full, and its
+/// share on what faces away
+struct ShowcaseLamp
+{
+	float slot[12];
+};
+
 /** The hillside's scene, which on Direct3D 11 draws as a match does wherever an option means anything
 	* without a map: the sun's map first (the Shadows check box and Shadow Quality), Sky And Ground Light,
 	* and the Ambient Occlusion option over the opaque draws.  Elsewhere it is the plain scene. */
@@ -897,7 +905,13 @@ public:
 	Vector3 shadowLo, shadowHi;						///< the world box the sun's map covers
 	float shadowStrength;									///< the share of the light its shadows take, 0 for the match's own
 	float shadowBias;											///< units a surface lies behind the map's before it is shaded, 0 for the match's own
-	ShowcaseSceneClass( void ) : land( NULL ), toSun( 0, 0, 1 ), shadowStrength( 0.0f ), shadowBias( 0.0f ) {}
+	std::vector<ShowcaseLamp> lamps;			///< what is lit at night, on Direct3D 11
+	Bool headlit;													///< and the unit's own headlight, with what it adds to each channel
+	float headlight[8], headlightGain[3];
+	ShowcaseSceneClass( void ) : land( NULL ), toSun( 0, 0, 1 ), shadowStrength( 0.0f ), shadowBias( 0.0f ), headlit( FALSE )
+	{
+		headlightGain[0] = headlightGain[1] = headlightGain[2] = 0.0f;
+	}
 	virtual void Customized_Render( RenderInfoClass &rinfo );
 };
 
@@ -928,9 +942,8 @@ void ShowcaseSceneClass::Customized_Render( RenderInfoClass &rinfo )
 	}
 
 	// the match's last lights are not this scene's
-	const float noGain[3] = { 0.0f, 0.0f, 0.0f };
-	RenderLighting::SetHeadlights( NULL, 0, noGain );
-	RenderLighting::SetBlastLights( NULL, 0 );
+	RenderLighting::SetHeadlights( headlight, headlit ? 1 : 0, headlightGain );
+	RenderLighting::SetBlastLights( lamps.empty() ? NULL : lamps[0].slot, (unsigned)lamps.size() );
 	RenderLighting::SetHemiAmbient( TheGlobalData->m_hemiAmbient && !classic );
 
 	SimpleSceneClass::Customized_Render( rinfo );
@@ -1474,6 +1487,8 @@ const float RIDGE_LIT = 1.25f;								// the strips are painted that much darker
 const float DUST_HALF_WIDE = 14.0f;						// the hull its sizes were drawn for, an Overlord's
 const float DUST_EVERY = 9.0f;								// units of way between two puffs of a track
 const Int DUST_PUFFS = 15;										// behind each
+const float DUST_SHEET = 0.68f;								// how bright ReforgedSmokeBillow is where it is thick
+const Int LAMPS_MOST = 32;										// street lamps in sight at once
 const float SHADE_REACH = 1.5f;								// of the hull: its sheet is clear well before its edge
 const float SHADE_LIFTED = 0.25f;							// off the land it would else flicker with
 const UnsignedInt SHADE_COLOUR = 0xB0000000;
@@ -1555,13 +1570,23 @@ struct StageModel
 	StageModel() : foot(0.0f), reach(0.0f) {}
 };
 
+/// a kind by day and with its lights on, whichever of the two the visit has needed so far; what has no
+/// windows is by day all night
+struct StageStocked
+{
+	StageModel by[2];
+	Bool has[2];
+	StageStocked() { has[FALSE] = has[TRUE] = FALSE; }
+};
+
 /// what stands by the way right now
 struct StageStanding
 {
 	StageThing thing;
 	Matrix3D lies;												// turned and tipped, at no place yet
 	float height;													// of the ground there
-	Int level;														// of detail it is dressed in, none under nought
+	Bool lit;															// which of its kind's two it is dressed in
+	Int level;														// of detail, none under nought
 	std::vector<MeshClass *> meshes;
 };
 
@@ -1621,18 +1646,20 @@ struct StageRoad
 	StageWay way;
 	Int ridge;														// the strip of LSSkyRidges behind it
 	std::vector<Int> kinds;								// the visit's, of STAGE_KINDS
-	std::vector<StageModel> stock;				// the ones of them that may stand by the way, in that order
-	StageModel coming;										// the next one, while its sheets are read
+	std::vector<StageStocked> stock;			// the ones of them that may stand by the way, in that order
+	StageModel coming;										// the next one, while its sheets are read,
+	size_t comingKind;										// which that is,
+	Bool comingLit;												// and whether with its lights on
 	Bool isComing;
 	double sinceLast;											// seconds since one came
 	std::vector<StageStanding> standing;
 	StageGround *ground;
-	StageSprites *dust, *shade;						// the shade right under the unit, which the low sun's shadow leaves out
+	StageSprites *dust, *shade, *lamps;		// the shade is the one right under the unit, which the low sun's shadow leaves out
 	double travelled, foregroundTravelled;
 	double daySeconds;
 	StageRoad(Int inClimate, Color inHouse, UnsignedInt seed) : climate(inClimate), weather(STAGE_CLEAR), house(inHouse), dice(seed),
 		land(inClimate, dice), way(inClimate, dice.state), ridge(inClimate == STAGE_DESERT ? dice.below(2) : inClimate + 1),
-		isComing(FALSE), sinceLast(0.0), ground(NULL), dust(NULL), shade(NULL), travelled(0.0), foregroundTravelled(0.0), daySeconds(0.0) {}
+		comingKind(0), comingLit(FALSE), isComing(FALSE), sinceLast(0.0), ground(NULL), dust(NULL), shade(NULL), lamps(NULL), travelled(0.0), foregroundTravelled(0.0), daySeconds(0.0) {}
 };
 
 /// a wheel of the unit's on its bone
@@ -1659,10 +1686,11 @@ struct StageUnit
 	float beltSlides;											// and how much of their sheet goes by a unit of way
 	float stride;													// units of way one loop of a soldier's run takes him
 	float halfLong, halfWide;							// its hull's, for what it throws up and how it lies on the land
+	Bool headlights;											// on
 	LoadShowcaseCamera camera;
 	float focus, sharp;										// the eye distance of the unit's middle, and half its depth
 	float speed;													// units a second
-	StageUnit() : riderPart(0), riderBone(0), flies(FALSE), belts(0), beltSlides(0), stride(0), halfLong(0), halfWide(0), focus(0), sharp(0), speed(0) {}
+	StageUnit() : riderPart(0), riderBone(0), flies(FALSE), belts(0), beltSlides(0), stride(0), halfLong(0), halfWide(0), headlights(FALSE), focus(0), sharp(0), speed(0) {}
 	Bool rolls() const { return belts > 0 || !wheels.empty(); }
 };
 
@@ -2284,7 +2312,7 @@ StageModel loadStageModel(const char *name, const AsciiString &states, Color hou
 StageSprites::StageSprites(const char *sheet, Int most, Bool glows) : DynamicMeshClass(2 * most, 4 * most)
 {
 	ShaderClass shader = glows ? ShaderClass::_PresetAdditiveSpriteShader : ShaderClass::_PresetAlphaSpriteShader;
-	shader.Set_Primary_Gradient(ShaderClass::GRADIENT_MODULATE);
+	shader.Set_Primary_Gradient(ShaderClass::GRADIENT_MODULATE2X);		// a grey sheet can come out white
 	shader.Set_Cull_Mode(ShaderClass::CULL_MODE_DISABLE);
 	shader.Set_Fog_Func(glows ? ShaderClass::FOG_SCALE_FRAGMENT : ShaderClass::FOG_ENABLE);
 	Model->Set_Single_Shader(shader);
@@ -2435,7 +2463,7 @@ void dressStanding(UnitStage &s, StageStanding &standing, Int level)
 	standing.level = level;
 	if (level < 0)
 		return;
-	const std::vector<MeshModelClass *> &models = s.road->stock[standing.thing.stock].levels[level];
+	const std::vector<MeshModelClass *> &models = s.road->stock[standing.thing.stock].by[standing.lit].levels[level];
 	for (size_t i = 0; i < models.size(); ++i)
 	{
 		MeshClass *mesh = NEW_REF(MeshClass, ());
@@ -2445,18 +2473,61 @@ void dressStanding(UnitStage &s, StageStanding &standing, Int level)
 	}
 }
 
-/// the visit's next kind, loaded but for its sheets
-StageModel loadNextKind(const StageRoad &road)
+/// the light one of the visit's kinds is needed in: its windows' own, where it has any, at night
+Bool lightOf(const StageRoad &road, size_t kind, Bool night)
 {
-	return loadStageModel(STAGE_KINDS[road.kinds[road.stock.size()]].name, road.climate == STAGE_SNOW ? "SNOW" : "", road.house);
+	return night && STAGE_KINDS[road.kinds[kind]].pool <= STAGE_TOWER;
 }
 
-/// that kind may stand by the way from now on
-void addKind(StageRoad &road, const StageModel &model)
+/// leaves are painted so bright that they would outshine the unit: held back, on materials of their own
+void holdLeaves(StageModel &model)
 {
-	const StageStock kind = { STAGE_KINDS[road.kinds[road.stock.size()]].pool, model.reach };
-	road.stock.push_back(model);
-	road.way.add(kind);
+	const Vector3 LEAVES(0.70f, 0.67f, 0.68f);
+	for (Int level = 0; level < STAGE_LEVELS; ++level)
+	{
+		for (size_t m = 0; m < model.levels[level].size(); ++m)
+		{
+			MeshModelClass *mesh = model.levels[level][m];
+			const Int count = mesh->Has_Material_Array(0) ? mesh->Get_Vertex_Count() : 1;
+			for (Int v = 0; v < count; ++v)
+			{
+				VertexMaterialClass *painted = mesh->Peek_Material(v);
+				Vector3 colour;
+				painted->Get_Diffuse(&colour);
+				if (colour == LEAVES)
+					continue;
+				VertexMaterialClass *held = NEW_REF(VertexMaterialClass, (*painted));
+				held->Set_Ambient(LEAVES);
+				held->Set_Diffuse(LEAVES);
+				mesh->Replace_VertexMaterial(painted, held);
+				REF_PTR_RELEASE(held);
+			}
+		}
+	}
+}
+
+/// one of the visit's kinds, loaded but for its sheets
+StageModel loadKind(const StageRoad &road, size_t kind, Bool lit)
+{
+	const StageKind &loaded = STAGE_KINDS[road.kinds[kind]];
+	const Bool snow = road.climate == STAGE_SNOW;
+	StageModel model = loadStageModel(loaded.name, lit ? (snow ? "NIGHT SNOW" : "NIGHT") : snow ? "SNOW" : "", road.house);
+	if (loaded.pool >= STAGE_TREE && loaded.pool <= STAGE_TUFT)
+		holdLeaves(model);
+	return model;
+}
+
+/// that kind may stand by the way from now on, in that light
+void stockKind(StageRoad &road, size_t kind, Bool lit, const StageModel &model)
+{
+	if (kind == road.stock.size())
+	{
+		const StageStock laid = { STAGE_KINDS[road.kinds[kind]].pool, model.reach };
+		road.stock.push_back(StageStocked());
+		road.way.add(laid);
+	}
+	road.stock[kind].by[lit] = model;
+	road.stock[kind].has[lit] = TRUE;
 }
 
 /// the loader's own thread reads what of its sheets nothing has yet
@@ -2466,22 +2537,30 @@ void readSheets(const StageModel &model)
 		TextureLoader::Request_Background_Loading(model.sheets[i]);
 }
 
-/// the kinds the first picture did without, one after the other while the first ones go by
-void bringNextKind(StageRoad &road, double step)
+/// the kinds the first picture did without, one after the other while the first ones go by, and then what
+/// all of them look like in the light that comes
+void bringNextKind(StageRoad &road, double step, Bool night)
 {
 	road.sinceLast += step;
 	if (!road.isComing)
 	{
-		if (road.stock.size() == road.kinds.size() || road.sinceLast < STAGE_KIND_EVERY)
+		if (road.sinceLast < STAGE_KIND_EVERY)
 			return;
-		road.coming = loadNextKind(road);
+		size_t kind = 0;
+		while (kind < road.stock.size() && (road.stock.size() < road.kinds.size() || road.stock[kind].has[lightOf(road, kind, night)]))
+			++kind;
+		if (kind == road.kinds.size())
+			return;
+		road.comingKind = kind;
+		road.comingLit = lightOf(road, kind, night);
+		road.coming = loadKind(road, kind, road.comingLit);
 		readSheets(road.coming);
 		road.isComing = TRUE;
 	}
 	for (size_t i = 0; i < road.coming.sheets.size(); ++i)
 		if (!road.coming.sheets[i]->Is_Initialized())
 			return;
-	addKind(road, road.coming);
+	stockKind(road, road.comingKind, road.comingLit, road.coming);
 	road.coming = StageModel();
 	road.isComing = FALSE;
 	road.sinceLast = 0.0;
@@ -2494,6 +2573,17 @@ void releaseStageModel(StageModel &model)
 			REF_PTR_RELEASE(model.levels[level][m]);
 }
 
+StageMoment stageMoment(const StageRoad &road)
+{
+	return UnitStage_moment(road.climate, road.weather, road.daySeconds);
+}
+
+/// whether it is night now, or is getting to be
+Bool isNightNear(const StageMoment &moment)
+{
+	return (moment.share > 0.0f ? (moment.hour + 1) % STAGE_HOURS : moment.hour) == STAGE_NIGHT;
+}
+
 /// the visit's way: its kinds drawn and the first of them loaded, nothing laid yet
 void openRoad(UnitStage &s, Int base)
 {
@@ -2501,21 +2591,25 @@ void openRoad(UnitStage &s, Int base)
 	Int climate = visit.below(STAGE_CLIMATES);
 	s.road = new StageRoad(climate, STAGE_SIDES[base].house, visit.state);
 	StageRoad &road = *s.road;
+	// the first visit in the dusk the stage is known by, the others at any hour
+	static Bool visited = FALSE;
+	road.daySeconds = visit.between(0.0f, visited ? STAGE_HOURS * (STAGE_HOUR_HOLDS + STAGE_HOUR_CROSSES) : 0.5f * STAGE_HOUR_HOLDS);
+	visited = TRUE;
 	size_t first;
 	road.kinds = UnitStage_kinds(climate, base, road.dice, &first);
-	while (road.stock.size() < first)
-		addKind(road, loadNextKind(road));
+	const Bool night = isNightNear(stageMoment(road));
+	for (size_t kind = 0; kind < first; ++kind)
+	{
+		const Bool lit = lightOf(road, kind, night);
+		stockKind(road, kind, lit, loadKind(road, kind, lit));
+	}
 	TextureClass *sheet = W3DDisplay::m_assetManager->Get_Texture(LAND_SHEETS[climate]);
 	road.ground = NEW_REF(StageGround, (sheet));
 	REF_PTR_RELEASE(sheet);
 	road.dust = NEW_REF(StageSprites, ("ReforgedSmokeBillow.tga", 2 * DUST_PUFFS, FALSE));
 	road.shade = NEW_REF(StageSprites, ("Shadow.tga", 1, FALSE));
 	road.shade->Set_Sort_Level(SORT_LEVEL_BIN1);		// under the dust
-}
-
-StageMoment stageMoment(const StageRoad &road)
-{
-	return UnitStage_moment(road.climate, road.weather, road.daySeconds);
+	road.lamps = NEW_REF(StageSprites, ("EXFuzzyDot.tga", LAMPS_MOST, TRUE));
 }
 
 void closeRoad(UnitStage &s)
@@ -2525,14 +2619,19 @@ void closeRoad(UnitStage &s)
 	for (size_t i = 0; i < s.road->standing.size(); ++i)
 		dressStanding(s, s.road->standing[i], -1);
 	for (size_t i = 0; i < s.road->stock.size(); ++i)
-		releaseStageModel(s.road->stock[i]);
+	{
+		releaseStageModel(s.road->stock[i].by[FALSE]);
+		releaseStageModel(s.road->stock[i].by[TRUE]);
+	}
 	releaseStageModel(s.road->coming);
 	s.set.scene->Remove_Render_Object(s.road->ground);
 	s.set.scene->Remove_Render_Object(s.road->dust);
 	s.set.scene->Remove_Render_Object(s.road->shade);
+	s.set.scene->Remove_Render_Object(s.road->lamps);
 	REF_PTR_RELEASE(s.road->ground);
 	REF_PTR_RELEASE(s.road->dust);
 	REF_PTR_RELEASE(s.road->shade);
+	REF_PTR_RELEASE(s.road->lamps);
 	delete s.road;
 	s.road = NULL;
 }
@@ -2553,10 +2652,11 @@ StageLie lieOf(const UnitStage &s, float sideways)
 	return lie;
 }
 
-/// a colour of the look's as a vertex holds it
-UnsignedInt vertexColour(const Real colour[3], float alpha)
+/// what a sprite out of a sheet that bright needs to show in that colour
+UnsignedInt spriteColour(const Real colour[3], float sheet, float alpha)
 {
-	return DX8Wrapper::Convert_Color_Clamp(Vector4(colour[0], colour[1], colour[2], alpha));
+	const float half = 0.5f / sheet;
+	return DX8Wrapper::Convert_Color_Clamp(Vector4(half * colour[0], half * colour[1], half * colour[2], alpha));
 }
 
 /// the dust behind the unit's two tracks or tyres: a puff stays over the land it was thrown up from, spreads and thins
@@ -2587,7 +2687,7 @@ void raiseDust(UnitStage &s, const StageLie &lie, const StageLook &look)
 			const float lean = dice.between(-0.3f, 0.3f), column = (float)(2 + dice.below(6)), row = (float)(1 + 2 * dice.below(4));
 			const Vector3 right(0.75f * wide * cosf(lean), 0.0f, 0.75f * wide * sinf(lean)), up(-0.5f * wide * sinf(lean), 0.0f, 0.5f * wide * cosf(lean));
 			const float thick = look.dustCover * powf(1.0f - age, 0.8f) * WWMath::Min(behind / every, 1.0f);
-			dust.add(middle, right, up, RectClass(column / 8.0f, row / 8.0f, (column + 1.0f) / 8.0f, (row + 1.0f) / 8.0f), vertexColour(look.dust, thick));
+			dust.add(middle, right, up, RectClass(column / 8.0f, row / 8.0f, (column + 1.0f) / 8.0f, (row + 1.0f) / 8.0f), spriteColour(look.dust, DUST_SHEET, thick));
 		}
 	}
 	dust.end();
@@ -2605,6 +2705,43 @@ void layShade(UnitStage &s, const Matrix3D &place)
 	shade.end();
 }
 
+/// what one of the kinds lights at night where it stands, as a match has it (FireLights.h): the ground round a
+/// house's windows and under a lamp, on Direct3D 11, and a card on the lamp's head everywhere
+void lightUp(UnitStage &s, const StageLook &look, Int stock, Bool lit, const Matrix3D &placed, float scale, float depth)
+{
+	const Vector3 LAMP_HEAD(13.0f, 0.0f, 24.0f);		// PMStrtLamp's, on the end of its arm
+	const float LAMPS_FROM = 500.0f;								// from the eye: their light on the ground comes up out of nothing there
+	const Int pool = STAGE_KINDS[s.road->kinds[stock]].pool;
+	if (!lit && pool != STAGE_LAMP)
+		return;
+	const Vector3 foot = placed.Get_Translation();
+	NightLights::Light light;
+	if (lit)
+	{
+		const float reach = 0.7f * scale * s.road->stock[stock].by[lit].reach;
+		light = NightLights::building(foot.X, foot.Y, foot.Z, reach, reach, reach);
+	}
+	else
+	{
+		Vector3 head;
+		Matrix3D::Transform_Vector(placed, LAMP_HEAD, &head);
+		light = NightLights::lamp(head.X, head.Y, head.Z, head.Z - foot.Z);
+		const Vector3 right(light.glowSize, 0.0f, 0.0f), up(0.0f, 0.0f, light.glowSize);
+		const Real warm[3] = { light.red, light.green, light.blue };
+		s.road->lamps->add(head, right, up, RectClass(0.0f, 0.0f, 1.0f, 1.0f), spriteColour(warm, 1.0f, 1.0f));
+	}
+	ShowcaseSceneClass &scene = *s.set.scene;
+	const float near01 = 1.0f - depth / LAMPS_FROM;
+	if (near01 <= 0.0f || scene.lamps.size() >= NightLights::MAX_LIGHTS)
+		return;
+	float base[3];
+	NightLights::lampBase(look.lit, base);
+	const float red = near01 * light.red / base[0], green = near01 * light.green / base[1], blue = near01 * light.blue / base[2];
+	const ShowcaseLamp lamp = { { light.x, light.y, light.z, light.reach, red, green, blue, light.inner,
+		light.ambient * red, light.ambient * green, light.ambient * blue, 0.0f } };
+	scene.lamps.push_back(lamp);
+}
+
 /// the way moved on under the unit: what has come up to the picture's edge stands by it, what is out of sight goes
 void rollRoad(UnitStage &s, const StageLie &lie, const StageLook &look)
 {
@@ -2619,11 +2756,14 @@ void rollRoad(UnitStage &s, const StageLie &lie, const StageLook &look)
 		standing.lies.Rotate_Y(laid[i].nose);
 		standing.lies.Rotate_X(laid[i].side);
 		standing.height = road.land.height(laid[i].along, laid[i].across);
+		standing.lit = FALSE;
 		standing.level = -1;
 		road.standing.push_back(standing);
 	}
 
 	ShowcaseSceneClass &scene = *s.set.scene;
+	scene.lamps.clear();
+	road.lamps->begin();
 	size_t kept = 0;
 	for (size_t i = 0; i < road.standing.size(); ++i)
 	{
@@ -2648,7 +2788,14 @@ void rollRoad(UnitStage &s, const StageLie &lie, const StageLook &look)
 			standing.height = road.land.height(along, across);
 		}
 		const float scale = closer * thing.scale;
-		at.Z = lie.onStage(standing.height, depth) - road.stock[thing.stock].foot * scale;
+		// each has its light come on, and go off, in its own part of the crossing
+		const StageStocked &stocked = road.stock[thing.stock];
+		const Bool night = NightLights::propLit(look.night, (float)thing.along, thing.across);
+		const Bool lit = stocked.has[night] ? night : !night;
+		if (lit != standing.lit)
+			dressStanding(s, standing, -1);
+		standing.lit = lit;
+		at.Z = lie.onStage(standing.height, depth) - stocked.by[lit].foot * scale;
 		Int level = STAGE_LEVELS - 1;
 		while (depth < STAGE_LEVEL_FROM[level])
 			--level;
@@ -2665,13 +2812,43 @@ void rollRoad(UnitStage &s, const StageLie &lie, const StageLook &look)
 			if (shades)
 				scene.casters.push_back(standing.meshes[m]);
 		}
+		if (night)
+			lightUp(s, look, thing.stock, lit, placed, scale, depth);
 		if (kept != i)
 			std::swap(road.standing[kept], road.standing[i]);
 		++kept;
 	}
 	road.standing.resize(kept);
+	road.lamps->end();
 	road.ground->cover(road.land, lie, look);
 	raiseDust(s, lie, look);
+}
+
+/// the unit's headlights as it stands now, on with the night: a match's own (W3DModelDraw::lightHeadlights)
+void lightHeadlights(UnitStage &s, const StageLook &look)
+{
+	const float LIGHTS_ON = 0.5f;		// of the night
+	const Bool on = look.night > LIGHTS_ON;
+	ShowcaseSceneClass &scene = *s.set.scene;
+	scene.headlit = FALSE;
+	for (size_t p = 0; p < s.unit.parts.size(); ++p)
+	{
+		RenderObjClass *part = s.unit.parts[p];
+		for (Int i = 0; on != s.headlights && i < part->Get_Num_Sub_Objects(); ++i)
+		{
+			RenderObjClass *beam = part->Get_Sub_Object(i);
+			if (strstr(beam->Get_Name(), "HEADLIGHT"))
+				beam->Set_Hidden(!on);
+			REF_PTR_RELEASE(beam);
+		}
+		if (on && !scene.headlit)
+			scene.headlit = W3DModelDraw::headlightOf(part, scene.headlight);
+	}
+	s.headlights = on;
+	float base[3];
+	NightLights::lampBase(look.lit, base);
+	for (Int c = 0; c < 3; ++c)
+		scene.headlightGain[c] = NightLights::HEADLIGHT[c] / base[c];
 }
 
 /// the look's three lights, the sun first
@@ -2915,6 +3092,7 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName )
 		s.set.scene->Add_Render_Object( s.road->ground );
 		s.set.scene->Add_Render_Object( s.road->dust );
 		s.set.scene->Add_Render_Object( s.road->shade );
+		s.set.scene->Add_Render_Object( s.road->lamps );
 	}
 
 	// the unit, then the camera on it
@@ -3032,8 +3210,11 @@ void W3DDisplay::drawUnitStage( void )
 	const float seconds = (float)( now - s.openedAt ) / 1000.0f;
 	const double step = min( ( now - s.drawnAt ) / 1000.0, (double)STAGE_LONGEST_STEP );
 	s.drawnAt = now;
+	road.daySeconds += step;
+	// the clouds are the dusk's, so what flies keeps to that hour
+	const StageMoment moment = s.flies ? UnitStage_moment( road.climate, STAGE_CLEAR, 0.0 ) : stageMoment( road );
 	if( s.shownAt != 0 )
-		bringNextKind( road, step );
+		bringNextKind( road, step, isNightNear( moment ) );
 	const float W = (float)getWidth();
 	const float H = (float)getHeight();
 	const IRegion2D board = UIStyle::boardRect( 0, 0, 1920, 1080 );
@@ -3048,7 +3229,6 @@ void W3DDisplay::drawUnitStage( void )
 	drift.pitch *= STAGE_DRIFT;
 	aimSet( s.set, s.camera, drift, board, W, H );
 
-	const StageMoment moment = stageMoment( road );
 	lightSet( s.set, moment.look );
 
 	// the sky stands over the horizon as the picture's wall 1500 units off shows it, its foot a little under that
@@ -3111,6 +3291,7 @@ void W3DDisplay::drawUnitStage( void )
 	}
 
 	poseStageUnit( s, place, road.travelled, seconds, 0.0f, STAGE_TURRET_SWING / LOAD_SHOWCASE_SCAN_TURN );
+	lightHeadlights( s, moment.look );
 	const Bool whole = renderSet( s.set );
 	// the post chain's own occlusion now, not after the lens: there it drew every edge of the blurred base sharp
 	RenderPost::BeforeTransparent();
@@ -3135,7 +3316,8 @@ void W3DDisplay::drawUnitStage( void )
 	{
 		s.shownAt = now;
 		for( size_t i = 0; i < road.stock.size(); ++i )
-			readSheets( road.stock[i] );		// what the first picture did not show yet
+			for( Int lit = FALSE; lit <= TRUE; ++lit )
+				readSheets( road.stock[i].by[lit] );		// what the first picture did not show yet
 		DEBUG_LOG(("UNITSTAGE: '%s' whole after %u ms\n", s.templateName.str(), now - s.openedAt));
 	}
 	const UnsignedInt lit = s.shownAt == 0 ? 0 : now - s.shownAt;

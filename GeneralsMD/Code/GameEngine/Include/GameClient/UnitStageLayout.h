@@ -572,6 +572,7 @@ struct StageLook
 	Real ground[ 3 ];									///< the ground sheet's tint
 	Real dust[ 3 ], dustCover, dustHigh;		///< off the tracks: its colour, how thick, and how far up it rises
 	Real night;												///< how much of a lamp's light shows
+	Real lit[ 3 ];										///< what all of it comes to on level ground
 };
 
 /// the game's own sky over it: where on the sheet the horizon is, how much of it stands over it, and its middle
@@ -624,8 +625,8 @@ inline StageLook UnitStage_look( Int climate, Int weather, Int hour, StageSky *s
 			{ 0.17f, 0.20f, 0.31f }, { 0.114f, 0.149f, 0.227f }, 110, 820, 0.42f, { 1.30f, 1.42f, 1.56f }, { 0.169f, 0.227f, 0.345f }, 0.40f,
 			{ 0.110f, 0.145f, 0.251f }, 0, { 1, 1, 1 }, { 1, 1, 1 }, 0, 0, 1 },
 		{ { 1.50f, 1.14f, 0.80f }, { -130, 92, 46 }, { 0.44f, 0.55f, 0.75f }, { -20, -120, 90 }, { 0.34f, 0.27f, 0.30f }, { 120, 40, 50 },
-			{ 0.35f, 0.42f, 0.56f }, { 0.573f, 0.588f, 0.690f }, 70, 720, 0.44f, { 0.706f, 0.737f, 0.863f }, { 0.902f, 0.745f, 0.620f }, 0.24f,
-			{ 0.525f, 0.549f, 0.675f }, 0, { 1, 1, 1 }, { 1, 1, 1 }, 0, 0, 0 },
+			{ 0.35f, 0.42f, 0.56f }, { 0.615f, 0.545f, 0.560f }, 110, 1050, 0.44f, { 0.706f, 0.737f, 0.863f }, { 0.902f, 0.745f, 0.620f }, 0.30f,
+			{ 0.470f, 0.425f, 0.490f }, 0, { 1, 1, 1 }, { 1, 1, 1 }, 0, 0, 0 },
 		{ { 1.18f, 1.10f, 0.94f }, { -70, -62, 150 }, { 0.30f, 0.34f, 0.42f }, { 60, -120, 60 }, { 0.30f, 0.32f, 0.36f }, { 80, 120, 60 },
 			{ 0.40f, 0.44f, 0.52f }, { 0.620f, 0.675f, 0.745f }, 160, 1350, 0.52f, { 0.784f, 0.824f, 0.863f }, { 0.706f, 0.769f, 0.839f }, 0.26f,
 			{ 0.510f, 0.588f, 0.667f }, 0, { 1, 1, 1 }, { 1, 1, 1 }, 0, 0, 0 },
@@ -706,13 +707,17 @@ inline StageLook UnitStage_look( Int climate, Int weather, Int hour, StageSky *s
 		look.glowHeight = 0.95f;
 	}
 
-	// the dust off the tracks in the colour of the lit land
-	Real lit = std::min( stageGrey( look.ambient ) + 0.55f * stageGrey( look.fill ) + 0.35f * stageGrey( look.sun ), 1.15f )
-		* ( hour == STAGE_NIGHT ? 0.55f : clouded ? 0.80f : 1.0f );
-	if( weather == STAGE_SANDSTORM )
-		lit *= 0.55f + 0.45f * stageGrey( look.haze ) / 0.68f;
+	// the dust off the tracks is the lit land's own, a little paler
+	const Real *const lights[] = { look.sun, look.fill, look.edge };
+	const Real *const from[] = { look.sunFrom, look.fillFrom, look.edgeFrom };
 	for( Int c = 0; c < 3; ++c )
-		look.dust[ c ] = std::min( lean.land[ c ] * look.ground[ c ] * lit * 1.18f, 1.0f );
+	{
+		look.lit[ c ] = look.ambient[ c ];
+		for( Int l = 0; l < 3; ++l )
+			look.lit[ c ] += lights[ l ][ c ] * from[ l ][ 2 ] / sqrtf( from[ l ][ 0 ] * from[ l ][ 0 ] + from[ l ][ 1 ] * from[ l ][ 1 ] + from[ l ][ 2 ] * from[ l ][ 2 ] );
+		look.lit[ c ] = std::min( look.lit[ c ], 1.0f );
+		look.dust[ c ] = std::min( lean.land[ c ] * look.ground[ c ] * look.lit[ c ] * 1.1f, 1.0f );
+	}
 	look.dustCover = lean.dustCover;
 	look.dustHigh = lean.dustHigh;
 	if( weather == STAGE_RAIN )			// its dust lies: a little spray instead

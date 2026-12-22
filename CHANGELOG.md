@@ -36,6 +36,8 @@ A green tank on the dark grass of Forgotten Forest was easy to lose, and the thi
 
 The ground, the trees and the buildings keep the picture they had, and so does a wreck, so a living tank is easier to pick out among dead ones. It is off until you tick it, works at once in a match, and needs Direct3D 11 with Classic Graphics off.
 
+Charcoal, Silver and White players all commanded the same white soldiers. A soldier's cloth took the tint of your colour and left out how dark it was, and a grey has no tint to take, so your tanks were charcoal and your Rangers looked like the White player's. Now Charcoal's men wear black, Silver's wear grey, and the emblem in front of a general's Command Center follows. This needs no option and works in Classic Graphics too. The eight colours the game came with look exactly as they did.
+
 ## Smoke billows, and a rocket leaves in a cloud of its own
 
 The smoke over a burning tank, a wrecked building or a shell hit is one thick body now, bright on the side that faces the sun and dark on the other, where it was a stack of thin grey cards. It rolls as it rises: each picture of it melts into the next, so it no longer twitches from one shape to another three times a second. It is as short-lived as before and hides no unit for longer than it did.

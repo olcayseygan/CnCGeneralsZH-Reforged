@@ -1252,10 +1252,13 @@ const OptionDef TheOptionCatalog[] =
 		OPTION_BOOL, APPLY_LIVE, 0, 1,
 		get_m_atmosphere, set_m_atmosphere },
 
-	// A building's last model goes into the ground: StructureCollapse.cpp moves a copy no drawable owns,
-	// and no sim reads it.  Off under Classic graphics and -d3d9.  On Options > Display, under Picture:
-	// every column of Graphics and Effects is full.
-	{ "StructureCollapse",				OPT_WND( "CheckStructureCollapse" ), "GUI:StructureCollapse",
+	// Buildings break where they are hit and come down in pieces (W3DFractureDraw), under every look and
+	// device; what has no pieces sinks, under Reforged on Direct3D 11 (StructureCollapse.cpp).  Asked at
+	// each hit, no sim reads it, and a load with it off cuts nothing.  On by default, and no quality slider
+	// row, so no preset takes it away.  The windows and strings keep the name of the sinking alone; the
+	// key does not, because every Options.ini of that time says StructureCollapse = no.  On Options >
+	// Graphics, under World & Effects.
+	{ "BuildingsBreakApart",			OPT_WND( "CheckStructureCollapse" ), "GUI:StructureCollapse",
 		OPTION_BOOL, APPLY_LIVE, 0, 1,
 		get_m_structureCollapse, set_m_structureCollapse },
 
@@ -1344,11 +1347,11 @@ const Int TheOptionCatalogCount = (sizeof( TheOptionCatalog ) / sizeof( TheOptio
 // MapLight, TeamGlow and WaterFoam are greyed and the slider leaves them; the shadow map and the
 // volumetric clouds are the other renderers' alone.
 //
-// The nine looks of 2026-10-31 all rise above High, so High stays the picture the Classic box's
-// untick has always given.  Their costs are GPU means past frame 600, on against off in two pairs on
+// The looks of 2026-10-31 all rise above High, so High stays the picture the Classic box's untick has
+// always given.  Their costs are GPU means past frame 600, on against off in two pairs on
 // trailer chaos (water splashes on constant shelling), rows under 0.15 ms again written 0.  Weather
-// and Atmosphere change a map's mood, and Atmosphere, Firelight and StructureCollapse still carry
-// faults listed in docs/plans/TODO.md, so those three wait for Ultra.
+// and Atmosphere change a map's mood, and Atmosphere and Firelight still carry faults listed in
+// docs/plans/TODO.md, so those two wait for Ultra.
 //
 // Trees have no row: GameLogic reads the setting as a map loads, so it stays with the memory test
 // as EA had it and a preset never turns them off.  The behind-buildings marker has none either; it
@@ -1384,7 +1387,6 @@ const GraphicsQualityRow TheGraphicsQualityTable[] =
 	{ "CheckNoDynamicLOD",			0.0f,  {    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    1 } },
 	{ "CheckInternalHdr",				0.0f,  {    0,    0,    0,    0,    0,    0,    0,    0,    1,    1,    1 } },
 	{ "CheckHemiAmbient",				0.0f,  {    0,    0,    0,    0,    0,    0,    0,    0,    1,    1,    1 } },
-	{ "CheckStructureCollapse",	0.0f,  {    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    1 } },
 	// 3.395 ms GPU off (3.39 to 3.41), 3.54 on (3.53 to 3.56), median of six interleaved pairs on the
 	// sweep's fight (2026-12-04), so 0.145 written 0.15.  Ultra only, beside the other 0.15 row, for the
 	// faults docs/plans/TODO.md still lists (shader cache, structures a script makes).  That was the Low

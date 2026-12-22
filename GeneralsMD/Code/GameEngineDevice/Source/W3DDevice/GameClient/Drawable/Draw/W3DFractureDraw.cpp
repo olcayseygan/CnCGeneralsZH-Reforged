@@ -979,13 +979,23 @@ Shared *findOrBegin( const ThingTemplate *tmplate, const W3DFractureDrawModuleDa
 	return s;
 }
 
-/// The fragments a template's building breaks into, read or cut at the first call; NULL for one that cannot break.
+/** The fragments a template's building breaks into, read or cut at the first call; NULL for one that
+	cannot break.  A set the load did not pin (a structure off a captured builder of another side, Buildings
+	Break turned on in the match) is held from here, or the next hand-back anywhere would free it and every
+	early hit read it again. */
 Shared *sharedFor( const ThingTemplate *tmplate, const W3DFractureDrawModuleData *data )
 {
 	std::vector<Loading> loads;
 	Shared *s = findOrBegin( tmplate, data, loads );
 	finishLoads( loads );
-	return s && s->ok ? s : NULL;
+	if( s == NULL || !s->ok )
+		return NULL;
+	if( !s->pinned )
+	{
+		s->pinned = TRUE;
+		++s->users;
+	}
+	return s;
 }
 
 /// Game seconds, between ticks too: a pause holds everything still.
@@ -2971,6 +2981,15 @@ W3DFractureDraw::~W3DFractureDraw( void )
 }
 
 //-------------------------------------------------------------------------------------------------
+void W3DFractureDraw::forgetLoadedHoles( void )
+{
+	m_loadedStanding.clear();
+	m_loadedWay = -1;
+	m_loadedKnocked.clear();
+	m_loadedKnockedAt.clear();
+}
+
+//-------------------------------------------------------------------------------------------------
 void W3DFractureDraw::doDrawModule( const Matrix3D *transformMtx )
 {
 	Drawable *draw = getDrawable();
@@ -2986,10 +3005,7 @@ void W3DFractureDraw::doDrawModule( const Matrix3D *transformMtx )
 		if( rubble )
 			m_fracture->collapse( m_loaded );
 	}
-	m_loadedStanding.clear();
-	m_loadedWay = -1;
-	m_loadedKnocked.clear();
-	m_loadedKnockedAt.clear();
+	forgetLoadedHoles();
 	if( m_fracture == NULL )
 		return;
 	// Sold after a hit: the model takes the sale down as it would have, holes and debris gone.  Or whole
@@ -3024,13 +3040,14 @@ void W3DFractureDraw::doDrawModule( const Matrix3D *transformMtx )
 }
 
 //-------------------------------------------------------------------------------------------------
-/** The fragments in the model's place, from its pose now.  FALSE with nothing drawn, no art, or the
-	building not finished (underConstruction).  The draw they stand in for is picked here, once. */
+/** The fragments in the model's place, from its pose now.  FALSE with nothing drawn, no art, the
+	Buildings Break option off, or the building not finished (underConstruction).  The draw they stand in
+	for is picked here, once. */
 Bool W3DFractureDraw::makeFracture( void )
 {
 	if( m_fracture )
 		return TRUE;
-	if( TheGlobalData->m_headless || W3DDisplay::m_3DScene == NULL || W3DDisplay::m_assetManager == NULL || underConstruction( getDrawable() ) )
+	if( !TheGlobalData->m_structureCollapse || TheGlobalData->m_headless || W3DDisplay::m_3DScene == NULL || W3DDisplay::m_assetManager == NULL || underConstruction( getDrawable() ) )
 		return FALSE;
 	const W3DFractureDrawModuleData *data = getW3DFractureDrawModuleData();
 	Shared *shared = sharedFor( getDrawable()->getTemplate(), data );
@@ -3057,7 +3074,10 @@ Bool W3DFractureDraw::makeFracture( void )
 	first hit instead, a set was a file, a model, vertex buffers and textures in the middle of a fight,
 	and a structure handed back whole (doDrawModule) would have made its set again at the next hit.  The
 	civilian player's side is no reason: it owns every house of every map.  One walk of the templates a
-	load, whichever fractured drawable asks first. */
+	load, whichever fractured drawable asks first.  With Buildings Break off nothing is read, and what the
+	last match pinned goes.
+	ponytail: turned on in the middle of a match, each set is made at its first hit, 15 to 80 ms of one
+	frame; walk here again from the option if players feel it. */
 //-------------------------------------------------------------------------------------------------
 void W3DFractureDraw::preloadAssets( TimeOfDay timeOfDay )
 {
@@ -3081,6 +3101,8 @@ void W3DFractureDraw::preloadAssets( TimeOfDay timeOfDay )
 		if( seated && asked.insert( t ).second )
 			buildings.push_back( t );
 	}
+	if( !TheGlobalData->m_structureCollapse )
+		buildings.clear();
 	std::set<const Shared *> wanted;
 	std::vector<Loading> loads;
 	for( size_t b = 0; b < buildings.size(); ++b )
@@ -3126,6 +3148,13 @@ void W3DFractureDraw::setFullyObscuredByShroud( Bool fullyObscured )
 //-------------------------------------------------------------------------------------------------
 void W3DFractureDraw::reactToImpact( const Coord3D &pos, Real radius, const Coord3D *source, DamageType damageType )
 {
+	// Buildings Break off.  Before the death is noted, and with a save's holes dropped, or what fell while it
+	// was off would stand up and fall again as the option came on; what already stands in fragments stays
+	if( !TheGlobalData->m_structureCollapse && m_fracture == NULL )
+	{
+		forgetLoadedHoles();
+		return;
+	}
 	// a hit while it stands whole that could not knock even the smallest fragment out (hit's budget, the
 	// share of health lost): no fragments made only to hand the model back the same frame
 	const Object *hitObj = getDrawable()->getObject();
@@ -3135,13 +3164,6 @@ void W3DFractureDraw::reactToImpact( const Coord3D &pos, Real radius, const Coor
 	if( m_fracture == NULL && m_loadedStanding.empty() && radius >= 0.0f && isAlive )
 	{
 		Shared *shared = sharedFor( getDrawable()->getTemplate(), getW3DFractureDrawModuleData() );
-		// a set the load did not pin (a structure off a captured builder of another side) is held from here,
-		// or the next hand-back anywhere would free it and every early hit read it again
-		if( shared != NULL && !shared->pinned )
-		{
-			shared->pinned = TRUE;
-			++shared->users;
-		}
 		const BodyModuleInterface *body = hitObj->getBodyModule();
 		if( shared != NULL && body != NULL && body->getMaxHealth() > 0.0f )
 		{
@@ -3159,10 +3181,7 @@ void W3DFractureDraw::reactToImpact( const Coord3D &pos, Real radius, const Coor
 	if( !m_loadedStanding.empty() )
 	{
 		m_fracture->restore( m_loadedStanding, m_loadedWay, m_loadedKnocked, m_loadedKnockedAt );		// a hit before the first picture after a load
-		m_loadedStanding.clear();
-		m_loadedWay = -1;
-		m_loadedKnocked.clear();
-		m_loadedKnockedAt.clear();
+		forgetLoadedHoles();
 	}
 	if( source )
 		m_fracture->heardFrom( *source );
@@ -3284,7 +3303,7 @@ Bool W3DFractureDraw::stagesCollapse( const Drawable *draw )
 		const W3DFractureDraw *fracture = (const W3DFractureDraw *)*dm;
 		if( fracture->m_fracture )
 			return TRUE;
-		// unfinished, no fragments will be made for it: the Collapse option takes it down as before
+		// unfinished, no fragments will be made for it: its last model sinks (StructureCollapse.h)
 		return !underConstruction( draw ) && sharedFor( draw->getTemplate(), fracture->getW3DFractureDrawModuleData() ) != NULL;
 	}
 	return FALSE;

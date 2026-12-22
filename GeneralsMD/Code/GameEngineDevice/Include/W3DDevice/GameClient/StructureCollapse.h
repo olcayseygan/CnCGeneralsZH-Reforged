@@ -18,9 +18,10 @@
 // Modified 2026 by Olcay Seygan for Zero Hour Reforged; see the git history.
 
 // FILE: StructureCollapse.h
-// The Collapse option: a copy of a building's last model goes into the ground.  A render object no
-// drawable owns: the object is already gone or already rubble, and nothing in the game reads any of
-// this.  The timing is here, free of the engine, so a test can hold it.
+// The Buildings Break option for the few structures W3DFractureDraw has no fragments of: a copy of the
+// last model goes into the ground.  A render object no drawable owns: the object is already gone or
+// already rubble, and nothing in the game reads any of this.  The timing is here, free of the engine,
+// so a test can hold it.
 
 #pragma once
 

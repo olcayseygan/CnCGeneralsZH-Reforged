@@ -549,7 +549,7 @@ public:
 		first (animation timing, a model rebuild), which an on-demand flush inside the tick runs; the
 		rest an on-demand flush leaves for after the tick. */
 	void doClientWork( const std::function<void()>& work, ClientWorkOrder order, Bool movesBones = FALSE );
-	void startCollapse();		///< the Collapse option, on the way to rubble
+	void startCollapse();		///< the Buildings Break option, on the way to rubble
 	/** Logic tells the client where a hit that took health landed (DamageInfoInput's impact): the draw
 		modules hear it after the tick (DrawModule::reactToImpact), and only on a drawable one of them
 		asked for it, so every other hit costs a flag test. */

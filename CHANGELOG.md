@@ -8,6 +8,18 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Random maps with roads that go somewhere
+
+Roads on a random map used to start in a field, cross a ridge and stop in another field. On 36 maps we counted 308 such loose ends. There are none now. Every start position has its own square of road, the squares are joined to each other, to the towns and to the bridges, and up to four roads leave over the edge of the map and run on toward the horizon. They pick even ground, go round hills and cliffs, bend instead of snapping, and stay out of the water.
+
+Rivers have bridges. A river map keeps its fords and gets one to three stone bridges beside them, each with a road at both ends. The river's edge is a smooth line where it was a row of teeth, and its water no longer turns black a step past the map's border. Supply docks and derricks keep off the shore, so none of them stands in a lake any more.
+
+King of the Hill lost its walled circle with the ruled ramps. Its map is a natural one with rivers, woods and towns, and one real hill in the middle that a tank climbs from any side between the crags. Apocalypse is fought in rolling country with a river, two bridges and ponds outside the basin's rim. Art of Defense has roads over the plateau, hills, ponds and a rim that wanders. Direct Strike's island keeps its lane and plots to the inch and gains bays, sandbanks, higher hills and a few islets offshore.
+
+The land past the playable edge belongs to the picture too: the woods, the mountain ranges and the roads run on over it, where they used to stop on a ruled line.
+
+Random maps built from an official map share all of this. Their roads are one network, a river that ends on the map ends in a pond, and no bridge stands where the water has already stopped. The same number makes a different map in this version, so a replay or a save on a random map from an earlier one does not play in it.
+
 ## Smoke billows, and a rocket leaves in a cloud of its own
 
 The smoke over a burning tank, a wrecked building or a shell hit is one thick body now, bright on the side that faces the sun and dark on the other, where it was a stack of thin grey cards. It rolls as it rises: each picture of it melts into the next, so it no longer twitches from one shape to another three times a second. It is as short-lived as before and hides no unit for longer than it did.

@@ -192,5 +192,7 @@ TEST( menu_style_tracked_width )
 	CHECK_EQ( trackedWidthOf( UnicodeString( u"AB C" ), 2, menuTestMeasure, NULL ), 41 );
 	CHECK_EQ( trackedWidthOf( UnicodeString( u"A" ), 7, menuTestMeasure, NULL ), 10 );
 	CHECK_EQ( trackedWidthOf( UnicodeString::TheEmptyString, 3, menuTestMeasure, NULL ), 0 );
+	// Arabic letters join, so they are measured as one word with nothing between them
+	CHECK_EQ( trackedWidthOf( UnicodeString( u"\u0633\u0644" ), 7, menuTestMeasure, NULL ), 20 );
 	CHECK_EQ( trackedWidthOf( UnicodeString( u"ABCD" ), 0, menuTestMeasure, NULL ), menuTestMeasure( UnicodeString( u"ABCD" ), NULL ) );
 }

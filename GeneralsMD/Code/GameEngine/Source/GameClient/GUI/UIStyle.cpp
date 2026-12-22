@@ -54,6 +54,7 @@
 #include "GameNetwork/GameSpy/GSConfig.h"
 #include "GameNetwork/GameSpy/PeerDefs.h"
 #include "GameNetwork/Online/OnlineQueues.h"
+#include "Lib/ArabicText.h"
 #include "Lib/WideCharFns.h"
 
 namespace UIStyle
@@ -855,10 +856,11 @@ void coverImage( const Image *image, Int x, Int y, Int width, Int height, const 
 	TheDisplay->enableClipping( FALSE );
 }
 
-/// the languages that write a decimal comma; every one the game has but English
+/// the languages that write a decimal comma; every one the game has but English and Arabic, whose
+/// strings keep the Latin digits and their point
 static Bool decimalComma( Int language )
 {
-	return language != TEXT_LANGUAGE_ENGLISH;
+	return language != TEXT_LANGUAGE_ENGLISH && language != TEXT_LANGUAGE_ARABIC;
 }
 
 UnicodeString ratingTextIn( Real rating, Bool sign, Int language )
@@ -909,7 +911,7 @@ UnicodeString percentTextIn( Int value, Int language )
 	UnicodeString text;
 	if( language == TEXT_LANGUAGE_TURKISH )
 		text.format( u"%%%d", value );
-	else if( language == TEXT_LANGUAGE_ENGLISH )
+	else if( language == TEXT_LANGUAGE_ENGLISH || language == TEXT_LANGUAGE_ARABIC )
 		text.format( u"%d%%", value );
 	else
 		text.format( u"%d %%", value );
@@ -2403,6 +2405,9 @@ static Int letterAdvance( const UnicodeString &letter, void *context )
 
 Int trackedWidthOf( const UnicodeString &text, Int trackingPx, TextMeasure measure, void *context )
 {
+	// Arabic letters join: spaced apart they would come out unjoined and from the wrong end
+	if( ArabicText::needsPreparing( text.str() ) )
+		return measure( text, context );
 	Int width = 0;
 	const Int length = text.getLength();
 	for( Int each = 0; each < length; each++ )
@@ -2442,6 +2447,12 @@ UnicodeString fitCapitals( const UnicodeString &text, GameFont *font, Int widest
 
 Int drawTracked( const UnicodeString &text, GameFont *font, Int x, Int y, Color color, Real tracking1080 )
 {
+	if( ArabicText::needsPreparing( text.str() ) )
+	{
+		DisplayString *joined = cachedText( font, text );
+		joined->draw( x, y, color, black( 160 ) );
+		return joined->getWidth( -1 );
+	}
 	const Int tracking = REAL_TO_INT( tracking1080 * boardFit( TheDisplay->getWidth(), TheDisplay->getHeight() ).scale + 0.5f );
 	Int at = x;
 	const Int length = text.getLength();

@@ -9,7 +9,7 @@
 | `-win`, `-fullscreen`, `-borderless` | Window mode for this run |
 | `-xres <w>` `-yres <h>` | Resolution for this run |
 | `-msaa [N]` | Multisampling; bare is 4x, a number asks for N from 2 to 16 |
-| `-language english\|turkish\|german\|ukrainian\|russian\|french` | Language for this run, overriding Options |
+| `-language english\|turkish\|german\|ukrainian\|russian\|french\|arabic` | Language for this run, overriding Options |
 | `-replay <name>` | Opens a replay from the replay folder, extension optional |
 | `-loadsave <name>` | Opens a save game the same way |
 | `-quickstart` | Skips the intro movie, the shell map and the menu animations |

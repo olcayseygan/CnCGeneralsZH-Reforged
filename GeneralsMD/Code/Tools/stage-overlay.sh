@@ -25,7 +25,7 @@
 # The shipped overlay, from generals' Windows post-build list (CMakeLists.txt) less what package.bat
 # leaves out, as P1 inferred it (to be confirmed against upstream's release tooling):
 #   Data/INI/, Data/Patch.str, Data/Cursors/, Data/Audio/, Data/Scripts/, Data/Turkish/, Data/German/,
-#   Data/Ukrainian/, Data/Russian/, Data/French/, Install_Final.bmp, Art/Textures/, Art/W3D/, Window/
+#   Data/Ukrainian/, Data/Russian/, Data/French/, Data/Arabic/, Install_Final.bmp, Art/Textures/, Art/W3D/, Window/
 # A folder the post-build list gains has to be added here too: Art/W3D is in the multiplayer INI CRC
 # (GameEngine.cpp's checksumModels), and an overlay without it was refused by every Windows player.
 # and the fork's art archives, Reforged*.big from the Run folder when vendor.sh has fetched them,
@@ -84,6 +84,7 @@ else
 	copy Ukrainian Data/Ukrainian
 	copy Russian Data/Russian
 	copy French Data/French
+	copy Arabic Data/Arabic
 	copy Install_Final.bmp Install_Final.bmp
 	copy Art/Textures Art/Textures
 	# the fork's own models: their names and bytes are in the multiplayer INI CRC

@@ -19,6 +19,7 @@ One line per map goes to stdout:
     kinks     places a road turns by BEND_MOST degrees or more, the right angles of the squares left out
     dry       bridges with water on one side of the deck only: the river stops beside them
     ondeck    trees and rocks standing on a bridge's deck
+    through   bridges whose deck the ground under it stands up through
     road      cells of road, the PAVEMENTS beside a town's houses left out of this and the rest
 """
 
@@ -47,6 +48,8 @@ BRIDGE_JOIN_CELLS = 3.0
 BEND_MOST = 75.0
 SQUARE_CORNER_SLACK = 0.6
 DECK_HALF_WIDTH = 4.0
+DECK_FLOAT = 0.25  # BRIDGE_FLOAT_AMT, W3DBridgeBuffer.cpp
+DECK_STEP = 0.25
 BESIDE_DECK = range(9, 21)
 ALONG_DECK = range(-14, 15, 2)
 WATER_BESIDE_LEAST = 8
@@ -149,6 +152,31 @@ class Map:
                 ondeck += template.startswith(SCENERY) and 0 <= along <= length and abs(across) < DECK_HALF_WIDTH
         return dry, ondeck
 
+    def ground(self, x, y):
+        """World height at a cell position, blended between the four samples round it as the game does."""
+        column, row = np.asarray(x) + self.style.border, np.asarray(y) + self.style.border
+        left = np.clip(np.floor(column).astype(int), 0, self.heights.shape[1] - 2)
+        low = np.clip(np.floor(row).astype(int), 0, self.heights.shape[0] - 2)
+        right_share, high_share = column - left, row - low
+        low_edge = self.heights[low, left] * (1 - right_share) + self.heights[low, left + 1] * right_share
+        high_edge = self.heights[low + 1, left] * (1 - right_share) + self.heights[low + 1, left + 1] * right_share
+        return (low_edge * (1 - high_share) + high_edge * high_share) * MAP_HEIGHT_SCALE
+
+    def decks_through(self):
+        """Bridges with ground over the deck, which hangs straight between the ground at its two ends."""
+        count = 0
+        for _, start, end in self.bridges:
+            length = math.dist(start, end)
+            along_x, along_y = (end[0] - start[0]) / length, (end[1] - start[1]) / length
+            along, across = np.meshgrid(np.arange(DECK_STEP, length, DECK_STEP),
+                                        np.arange(-DECK_HALF_WIDTH + DECK_STEP, DECK_HALF_WIDTH, DECK_STEP))
+            start_height, end_height = self.ground(*start), self.ground(*end)
+            deck = start_height + (end_height - start_height) * along / length + DECK_FLOAT
+            under = self.ground(start[0] + along_x * along - along_y * across,
+                                start[1] + along_y * along + along_x * across)
+            count += bool((under > deck).any())
+        return count
+
     def faults(self):
         civilians = mapfeatures.civilian_buildings()
         wet = 0
@@ -191,7 +219,7 @@ class Map:
                   if not any(math.dist(start, point) <= PLAZA_REACH for point in points))
         dry, ondeck = self.deck_faults()
         return {"wet": wet, "ends": ends, "nets": components(edges), "far": far, "steep": int(steep),
-                "sunk": sunk, "bare": bare, "kinks": self.kinks(), "dry": dry, "ondeck": ondeck,
+                "sunk": sunk, "bare": bare, "kinks": self.kinks(), "dry": dry, "ondeck": ondeck, "through": self.decks_through(),
                 "road": length, "bridges": len(self.bridges)}
 
     def picture(self, scale):

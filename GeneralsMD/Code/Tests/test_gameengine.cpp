@@ -17981,7 +17981,7 @@ TEST(the_generator_still_turns_a_seed_into_the_bytes_it_used_to)
 		{ 7, 8, 128, 0, 0xFF40B561 },
 		{ 7, 4, 200, 1, 0x2B493B2A },
 		{ 7, 6, 0, 6, 0x774F06B0 },		// sym3, the symmetric team map for three teams of two
-		{ 0, 2, 248, 0, 0xF6B081CC },	// a river map with its bridges
+		{ 0, 2, 248, 0, 0x13867D23 },	// a river map with its bridges
 	};
 	const Int numFingerprints = sizeof(theFingerprints) / sizeof(theFingerprints[0]);
 
@@ -18008,6 +18008,7 @@ TEST(the_generator_still_turns_a_seed_into_the_bytes_it_used_to)
 		{ 3, 2, "lane", 0x3EF27293 },
 		{ 3, 6, "lane", 0xA3851C70 },
 		{ 3, 2, "lanea1b12", 0x89895BB5 },
+		{ 6, 4, "aod", 0x1B9C1B2F },	// an Art of Defense map, its bridges over the lanes
 	};
 	for( Int i = 0; i < (Int)( sizeof( theLaneFingerprints ) / sizeof( theLaneFingerprints[0] ) ); i++ )
 	{
@@ -35271,8 +35272,10 @@ TEST(apocalypse_lights_stagger_across_dusk_and_dawn)
 	lane as long and its stops as far from the middle as lane 1's. Every lane family (each forced in turn) at one,
 	two, four and six seats, nine asked for six; the seed alone at three and five; then 40 seeds alone at each of
 	one, two, four and six seats, since every seed draws its own lane (how many gave way to another family, and
-	how many fell back to the plain switchback, is printed and none may fall back). */
-TEST(an_aod_map_walks_every_lane_from_its_entry_to_the_exit)
+	how many fell back to the plain switchback, is printed and none may fall back). AOD_WALK_PARTS tests share the
+	maps out, a run of every seat count at a time, for ctest -j to walk side by side. */
+static const Int AOD_WALK_PARTS = 4;
+static void walkAodMaps( Int part )
 {
 	CHECK( bootOnce() );
 	CHECK( RandomMapGenerator::styleNamed( "aod" ) != 0 );
@@ -35282,9 +35285,12 @@ TEST(an_aod_map_walks_every_lane_from_its_entry_to_the_exit)
 	const Int forcedCases = RandomMapGenerator::aodFamilyCount() * perFamily;
 	const Int sweep = 40 * perFamily;
 	const Int cases = forcedCases + 2 + sweep;
-	Int gaveWay = 0, fellBack = 0;
+	Int gaveWay = 0, fellBack = 0, walked = 0;
 	for( Int c = 0; c < cases; c++ )
 	{
+		if( ( c / perFamily ) % AOD_WALK_PARTS != part )
+			continue;
+		walked++;
 		const Bool forced = c < forcedCases;
 		const Bool swept = c >= forcedCases + 2;
 		const Int family = forced ? c / perFamily : -1;
@@ -35726,9 +35732,14 @@ TEST(an_aod_map_walks_every_lane_from_its_entry_to_the_exit)
 						CHECK( dx * dx + dy * dy > 400.0f );
 					}
 	}
-	printf( "  aod seed sweep: %d maps, %d gave way to another family, %d fell back to the plain switchback\n", sweep, gaveWay, fellBack );
+	printf( "  aod seed sweep: %d of %d maps, %d gave way to another family, %d fell back to the plain switchback\n", walked, cases, gaveWay, fellBack );
+	CHECK( walked >= cases / AOD_WALK_PARTS - perFamily );
 	RandomMapGenerator::setAodFamilyForTests( -1 );
 }
+TEST(an_aod_map_walks_every_lane_from_its_entry_to_the_exit_1_of_4) { walkAodMaps( 0 ); }
+TEST(an_aod_map_walks_every_lane_from_its_entry_to_the_exit_2_of_4) { walkAodMaps( 1 ); }
+TEST(an_aod_map_walks_every_lane_from_its_entry_to_the_exit_3_of_4) { walkAodMaps( 2 ); }
+TEST(an_aod_map_walks_every_lane_from_its_entry_to_the_exit_4_of_4) { walkAodMaps( 3 ); }
 
 /** TerrainHeightSampling::isClearLineOfSight over the parsed map's height bytes, depth scaled: the same walk
 	over the cells (each the highest of its four corners, half a unit of slop), with every height over the lane
@@ -35925,16 +35936,18 @@ TEST(aod_lane_floor_hides_behind_its_rim_but_build_ground_is_in_reach)
 	{
 		const Real mean = spots[o] > 0 ? 100.0f * seen[o] / (Real)spots[o] : 0.0f;
 		const Real meanShallow = spots[o] > 0 ? 100.0f * seenShallow[o] / (Real)spots[o] : 0.0f;
-		printf( "  aod sight from %3.0f out: %4d gun spots see %3.0f%% of the lane in reach over the ground (a 12.5-unit trench %3.0f%%)\n",
+		printf( "  aod sight from %3.0f out: %4d gun spots see %4.1f%% of the lane in reach over the ground (a 12.5-unit trench %4.1f%%)\n",
 			theOut[o], spots[o], mean, meanShallow );
 		CHECK( spots[o] > 100 );
-		// the pin: the rim sees most of it, from 130 out the ground hides most of it, from 170 even on the shallowest trench
+		/* the pin: the rim sees most of it, from 130 out the ground hides most of it, from 170 half of it even on the
+			shallowest trench, which no map digs (49.0 of it seen before the ground under the bridges was cut to the
+			deck on 2026-12-22, 50.0 since; the trench as it is dug 1.9 both times) */
 		if( theOut[o] <= 90.0f )
 			CHECK( mean > 50.0f );
 		if( theOut[o] >= 130.0f )
 			CHECK( mean < 25.0f );
 		if( theOut[o] >= 170.0f )
-			CHECK( meanShallow < 50.0f );
+			CHECK( meanShallow < 52.0f );
 	}
 	printf( "  aod build ground: %d of %d points of lane 1's middle have none within 150 units\n", outOfReach, lanePoints );
 	CHECK_EQ( outOfReach, 0 );

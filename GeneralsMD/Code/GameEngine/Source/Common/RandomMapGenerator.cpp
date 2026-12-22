@@ -1866,6 +1866,7 @@ private:
 	void openFordsAtStarts( const std::vector<UnsignedByte>& uncarved );
 	void fordsForStarts( std::vector<Int>& fords ) const;
 	void placeRiverBridges( void );
+	void levelUnderDeck( const RMGPoint& from, const RMGPoint& to );
 	void priceRiverByFords( std::vector<Int>& cost ) const;
 	void extractLakePolygons( void );
 	void buildShoreDistance( std::vector<Real> &dist, Bool straight ) const;
@@ -15252,6 +15253,7 @@ void RMGLayout::buildApocalypse( void )
 #define RMG_AOD_BRIDGE_SNOW		"AodBridgeSNOW"
 #define RMG_AOD_BRIDGE_HALF		10.0f	///< cells from a lane's middle to each end of a bridge over it
 #define RMG_AOD_DECK_SIDE		6.0f	///< cells from a deck's middle line past its side (CBBridgeArc is 83 units wide) and a wall's face
+#define RMG_AOD_DECK_END		1.5f	///< cells round a deck's end whose ground is the end's own height: past the samples it stands between
 #define RMG_AOD_POCKET			60		///< cells of walkable plateau a region needs before it must have a bridge to it
 #define RMG_AOD_BRIDGE_APART	30.0f	///< cells at the least between two bridges over one stretch of trench, middle to middle
 #define RMG_AOD_APEX			24.0f	///< cells of flat at every turn of a family whose legs would meet in a point
@@ -16790,6 +16792,7 @@ void RMGLayout::buildAod( void )
 			for( UnsignedInt k = 0; k < picked.size(); k++ )
 			{
 				const RMGPoint ends[2] = { n == 0 ? picked[k].first : turned( picked[k].first, angle ), n == 0 ? picked[k].second : turned( picked[k].second, angle ) };
+				levelUnderDeck( ends[0], ends[1] );
 				for( Int e = 0; e < 2; e++ )
 				{
 					RMGObject point;
@@ -17607,6 +17610,36 @@ void RMGLayout::openKothHill( void )
 // The river's bridges
 //-----------------------------------------------------------------------------
 
+/** A stone deck (RMG_AOD_BRIDGE) hangs straight between the ground at its two ends. An end on a step of the
+	ground sat on the step's low side, and the high side stood up through the planks: each end takes the
+	lowest of the samples round it, and nothing under the deck stands over the line between them. */
+void RMGLayout::levelUnderDeck( const RMGPoint& from, const RMGPoint& to )
+{
+	auto lowestRound = [&]( const RMGPoint& end ) -> Int
+	{
+		const Int x = (Int)floorf( end.m_cellX ) + RMG_BORDER_CELLS, y = (Int)floorf( end.m_cellY ) + RMG_BORDER_CELLS;
+		return min( min( heightAtCell( x, y ), heightAtCell( x + 1, y ) ), min( heightAtCell( x, y + 1 ), heightAtCell( x + 1, y + 1 ) ) );
+	};
+	const Int level = lowestRound( from ), farLevel = lowestRound( to );
+	const Real spanX = to.m_cellX - from.m_cellX, spanY = to.m_cellY - from.m_cellY;
+	const Real span = sqrtf( spanX * spanX + spanY * spanY );
+	const Int middleX = (Int)floorf( ( from.m_cellX + to.m_cellX ) * 0.5f ), middleY = (Int)floorf( ( from.m_cellY + to.m_cellY ) * 0.5f );
+	const Int reach = (Int)( span * 0.5f + RMG_AOD_DECK_SIDE + RMG_AOD_DECK_END ) + 1;
+	for( Int cellY = middleY - reach; cellY <= middleY + reach; cellY++ )
+		for( Int cellX = middleX - reach; cellX <= middleX + reach; cellX++ )
+		{
+			const Real fromX = (Real)cellX - from.m_cellX, fromY = (Real)cellY - from.m_cellY;
+			const Real along = ( fromX * spanX + fromY * spanY ) / span, across = fabsf( fromX * spanY - fromY * spanX ) / span;
+			if( across > RMG_AOD_DECK_SIDE || along < -RMG_AOD_DECK_END || along > span + RMG_AOD_DECK_END
+				|| !insidePlayable( cellX + RMG_BORDER_CELLS, cellY + RMG_BORDER_CELLS ) )
+				continue;
+			const Int most = along < RMG_AOD_DECK_END ? level : ( along > span - RMG_AOD_DECK_END ? farLevel
+				: (Int)lerpReal( (Real)level, (Real)farLevel, along / span ) - 1 );	// a byte: level with the line it showed through the planks
+			UnsignedByte& height = m_heights[cellIndex( cellX + RMG_BORDER_CELLS, cellY + RMG_BORDER_CELLS )];
+			height = (UnsignedByte)min( (Int)height, most );
+		}
+}
+
 /** Bridges over a river map's river (the owner, 2026-12-11: "if you run a river, always through the middle,
 	joined with bridges"), and the fords stay: a crossing is a dry span or a wade, two routes, so no bridge
 	stands within RMG_BRIDGE_FORD_APART of a ford. The span is the Art of Defense lanes' stone deck
@@ -17900,13 +17933,17 @@ void RMGLayout::placeRiverBridges( void )
 					const Real distance = sqrtf( (Real)( dx * dx + dy * dy ) );
 					if( cell < 0 || distance >= ramp || underwaterAtCell( cell % m_width, cell / m_width ) )
 						continue;
-					const Real t = distance <= RMG_BRIDGE_PAD ? 0.0f : ( distance - RMG_BRIDGE_PAD ) / ( ramp - RMG_BRIDGE_PAD );
+					// the samples the end itself stands between are flat too: the deck hangs from the lowest of them
+					const Real endX = (Real)( cell % m_width - RMG_BORDER_CELLS ) - site.m_ends[e].m_cellX, endY = (Real)( cell / m_width - RMG_BORDER_CELLS ) - site.m_ends[e].m_cellY;
+					const Bool underEnd = endX * endX + endY * endY <= RMG_AOD_DECK_END * RMG_AOD_DECK_END;
+					const Real t = distance <= RMG_BRIDGE_PAD || underEnd ? 0.0f : ( distance - RMG_BRIDGE_PAD ) / ( ramp - RMG_BRIDGE_PAD );
 					const Real behind = -( ( (Real)dx + pad.m_cellX - site.m_ends[e].m_cellX ) * outX + ( (Real)dy + pad.m_cellY - site.m_ends[e].m_cellY ) * outY );
 					if( behind > RMG_BRIDGE_BANK )
 						continue;
 					m_heights[cell] = (UnsignedByte)( lerpReal( site.m_level, (Real)m_heights[cell], fadeCurve( t ) ) + 0.5f );
 				}
 		}
+		levelUnderDeck( site.m_ends[0], site.m_ends[1] );
 
 		for( Int e = 0; e < 2; e++ )
 		{

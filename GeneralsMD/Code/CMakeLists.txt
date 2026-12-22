@@ -2882,7 +2882,10 @@ endif()
 # ZH_GAMEENGINE_SHARDS shards. "build.bat Release test changed" leaves the rmg label out unless the
 # generator changed (Tools/changed-tests.ps1).
 set(ZH_RMG_SLOW_TESTS
-  an_aod_map_walks_every_lane_from_its_entry_to_the_exit
+  an_aod_map_walks_every_lane_from_its_entry_to_the_exit_1_of_4
+  an_aod_map_walks_every_lane_from_its_entry_to_the_exit_2_of_4
+  an_aod_map_walks_every_lane_from_its_entry_to_the_exit_3_of_4
+  an_aod_map_walks_every_lane_from_its_entry_to_the_exit_4_of_4
   aod_no_structure_goes_up_round_a_lane_entry
   aod_lane_floor_hides_behind_its_rim_but_build_ground_is_in_reach
   a_generated_duel_keeps_its_starts_apart

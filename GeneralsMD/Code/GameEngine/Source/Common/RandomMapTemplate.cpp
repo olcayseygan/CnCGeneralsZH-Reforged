@@ -105,6 +105,7 @@ const Real CALM_EASE = 20.0f;			// cells over which a river's wander comes back 
 const Real BRIDGE_DECK = 4.0f;			// cells a bridge's deck takes along its river
 const Real BRIDGE_WATER = 8.0f;		// cells of river past a bridge before the bed fades out at the river's end
 const Real BRIDGE_END = 4.0f;			// cells round a river bridge's end raised to its bank
+const Real BRIDGE_SAMPLE = 1.5f;		// cells past an end that take its height: the samples its own height is read between
 const Int BRIDGE_DRY = 2;					// cells of dry ground before and beside an end
 const Int BRIDGE_STRETCH = 16;		// cells an end standing in water is drawn out looking for them
 const Int BRIDGE_SEAT = 12;				// cells round an end its ground is brought within a road's climb of the deck
@@ -3709,6 +3710,7 @@ struct Composer
 		Real width = half + 0.5f * SHORE_CELLS + 2.0f;
 		const Real pondReach = pondRadius * ( 1.0f + POND_WOBBLE ) + 0.5f * SHORE_CELLS + 2.0f;
 		Real step = 8.0f;
+		std::vector< std::pair<YX, YX> > rows;
 		for( Real v = line.sLo; v < line.sHi + 8.0f; v += step )
 		{
 			// over the crossing as wide as its box: the town's ground stands over the plane, its river under it
@@ -3731,6 +3733,25 @@ struct Composer
 			if( dry ) continue;
 			YX l = Frame::point( line.angle, line.my, line.mx, v, leftmost );
 			YX r = Frame::point( line.angle, line.my, line.mx, v, rightmost );
+			rows.push_back( std::make_pair( l, r ) );
+		}
+		/* Past the map's edge every row is clamped onto it, and a dozen of them folded the outline back and
+			forth along the edge: the water carried on past it had slits between the folds. Of the rows out
+			there only those beside a row on the map are written, which close the outline on the edge. A row
+			across a corner has its ends past two edges and its middle on the map. */
+		auto rowOnMap = [&]( Int k ) -> Bool
+		{
+			if( k < 0 || k >= (Int)rows.size() ) return FALSE;
+			const YX& l = rows[k].first;
+			const YX& r = rows[k].second;
+			return std::max( l.y, r.y ) >= 0.0f && std::max( l.x, r.x ) >= 0.0f
+				&& std::min( l.y, r.y ) <= (Real)( H - 1 ) && std::min( l.x, r.x ) <= (Real)( W - 1 );
+		};
+		for( Int k = 0; k < (Int)rows.size(); k++ )
+		{
+			if( !rowOnMap( k - 1 ) && !rowOnMap( k ) && !rowOnMap( k + 1 ) ) continue;
+			const YX& l = rows[k].first;
+			const YX& r = rows[k].second;
 			poly.points.push_back( yx( clampr( l.y, 0.0f, (Real)( H - 1 ) ), clampr( l.x, 0.0f, (Real)( W - 1 ) ) ) );
 			right.push_back( yx( clampr( r.y, 0.0f, (Real)( H - 1 ) ), clampr( r.x, 0.0f, (Real)( W - 1 ) ) ) );
 		}
@@ -5234,6 +5255,33 @@ void seatBridgeEnd( std::vector<Int>& heights, const Mask& wet, Int W, Int H, co
 				continue;
 			const Int off = past > 0.0f ? (Int)( past * BRIDGE_CLIMB ) : 0;
 			heights[y * W + x] = clampi( heights[y * W + x], level - off, level + off );
+		}
+}
+
+/** A deck hangs straight between the ground at its two ends. Where one bank stands far over the other, the
+	ground that end is seated on ran on level under the deck and stood up through it: each end takes the
+	lowest of the samples round it, and from there in no ground stands over the line between them. */
+void clearUnderDeck( std::vector<Int>& heights, Int W, Int H, const PlannedBridge& bridge )
+{
+	auto lowestRound = [&]( const YX& end ) -> Int
+	{
+		const Int cell = clampi( (Int)end.y, 0, H - 2 ) * W + clampi( (Int)end.x, 0, W - 2 );
+		return std::min( std::min( heights[cell], heights[cell + 1] ), std::min( heights[cell + W], heights[cell + W + 1] ) );
+	};
+	const Int level = lowestRound( bridge.a ), farLevel = lowestRound( bridge.z );
+	const Real spanY = bridge.z.y - bridge.a.y, spanX = bridge.z.x - bridge.a.x, span = hypotr( spanY, spanX );
+	const Int reach = (Int)( 0.5f * span + BRIDGE_DECK ) + 1;
+	const Int middleY = roundi( 0.5f * ( bridge.a.y + bridge.z.y ) ), middleX = roundi( 0.5f * ( bridge.a.x + bridge.z.x ) );
+	for( Int y = std::max( middleY - reach, 0 ); y <= std::min( middleY + reach, H - 1 ); y++ )
+		for( Int x = std::max( middleX - reach, 0 ); x <= std::min( middleX + reach, W - 1 ); x++ )
+		{
+			const Real fromY = (Real)y - bridge.a.y, fromX = (Real)x - bridge.a.x;
+			const Real along = ( fromY * spanY + fromX * spanX ) / span, across = fabsf( fromX * spanY - fromY * spanX ) / span;
+			if( along < -BRIDGE_SAMPLE || along > span + BRIDGE_SAMPLE || across > BRIDGE_DECK + 1.0f )
+				continue;
+			const Int clear = along > BRIDGE_SAMPLE && along < span - BRIDGE_SAMPLE ? 1 : 0;	// a byte: level with the line it showed through the planks
+			const Int deck = (Int)( (Real)level + (Real)( farLevel - level ) * clampr( along / span, 0.0f, 1.0f ) ) - clear;
+			heights[y * W + x] = std::min( heights[y * W + x], deck );
 		}
 }
 
@@ -7031,6 +7079,10 @@ Bool rmgSynthesise( const RandomMapSettings& clamped, const std::vector<char>& e
 			}
 		}
 	}
+
+	// after the last step that moves the ground: the ways and roads to a bridge raise it again
+	for( size_t k = 0; k < plan.bridges.size(); k++ )
+		clearUnderDeck( heights, W, H, plan.bridges[k] );
 
 	// the chunks: heights, textures, objects, water, the exemplar's light and weather
 	RawMap& out = skm.raw;

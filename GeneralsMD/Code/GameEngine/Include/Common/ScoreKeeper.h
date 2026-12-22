@@ -97,6 +97,9 @@ public:
 	Int getTotalFactionBuildingsCaptured( void ) { return m_totalFactionBuildingsCaptured; }
 	Int getTotalObjectsBuilt( const ThingTemplate *pTemplate ); // get a count of objects built matching a specific thing template
 	const ThingTemplate *getMostBuiltUnit( void ) const;	///< the fighting unit built most often, or NULL before the first
+	typedef std::map<const ThingTemplate *, Int> ObjectCountMap;
+	const ObjectCountMap &getObjectsBuilt( void ) const { return m_objectsBuilt; }
+	const ObjectCountMap &getObjectsLost( void ) const { return m_objectsLost; }
 	Int getUnitValueLost( void ) const;				///< what the units this player lost cost it, buildings left out
 	Int getUnitValueDestroyed( void ) const;	///< what the enemy units it killed cost their owners
 
@@ -128,7 +131,6 @@ private:
 
 	Int m_myPlayerIdx;								///< We need to not score kills on ourselves... so we need to know who we are
 
-	typedef std::map<const ThingTemplate *, Int> ObjectCountMap;
 	typedef ObjectCountMap::iterator ObjectCountMapIt;
 	ObjectCountMap m_objectsBuilt;			///< How many and what kinds of objects did we build
 	ObjectCountMap m_objectsDestroyed[MAX_PLAYER_COUNT];		///< How many and what kinds and who's did we kill

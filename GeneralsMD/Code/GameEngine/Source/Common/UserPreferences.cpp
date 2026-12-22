@@ -143,6 +143,8 @@ Bool UserPreferences::load(AsciiString fname)
 
 			AsciiString key, val;
 			line.nextToken(&key, "=");
+			if (line.isEmpty())
+				continue;		// no "=": nothing to step over
 			val = line.str() + 1;
 
 			key.trim();

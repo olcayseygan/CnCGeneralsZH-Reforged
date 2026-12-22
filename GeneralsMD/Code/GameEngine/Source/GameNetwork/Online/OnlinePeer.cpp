@@ -2678,6 +2678,11 @@ Bool OnlineIsAIMatchLive( void )
 	return !OnlineSession::get().aiMatch.empty();
 }
 
+AsciiString OnlineLiveAIMatchId( void )
+{
+	return OnlineSession::get().aiMatch.c_str();
+}
+
 void OnlineDropAIMatch( void )
 {
 	OnlineSession::get().aiMatch.clear();

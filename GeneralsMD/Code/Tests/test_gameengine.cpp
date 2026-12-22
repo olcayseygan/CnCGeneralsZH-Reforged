@@ -38981,3 +38981,78 @@ TEST(a_shell_going_away_deletes_each_screen_once_and_pushes_none)
 	CHECK_EQ( shell.getScreenCount(), 0 );
 	CHECK_EQ( BareShell::shutdowns, 2 );
 }
+
+#include "GameNetwork/Online/OnlineUnits.h"
+
+static OnlineUnitKind unitKindForTest( const AsciiString &unit )
+{
+	if( unit == "GoneWithItsMod" )
+		return ONLINE_UNIT_NONE;
+	return unit == "AmericaVehicleDozer" ? ONLINE_UNIT_WORKER : ONLINE_UNIT_FIGHTER;
+}
+
+/* OnlineUnits.cpp: the unit on the online screens is the picked one, else the fighter built most, else the
+   army's main tank; a match counts once whichever screen says so; a file that does not read is an empty one. */
+TEST(online_units_pick_in_order_count_a_match_once_and_survive_a_broken_file)
+{
+	const char *const FILENAME = "zhtest_units.ini";
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	const std::string path = std::string( TheGlobalData->getPath_UserData().str() ) + FILENAME;
+	remove( path.c_str() );
+
+	{
+		OnlineUnits store( FILENAME );
+		CHECK_STR( store.getUnitToShow( "GLA", unitKindForTest ).str(), "GLATankScorpion" );
+		CHECK_STR( store.getUnitToShow( "", unitKindForTest ).str(), "AmericaTankCrusader" );
+
+		OnlineUnitRecords units;
+		units["AmericaVehicleDozer"].built = 9;
+		units["GoneWithItsMod"].built = 8;
+		units["ChinaTankOverlord"].built = 5;
+		units["ChinaTankOverlord"].lost = 2;
+		units["ChinaTankGattling"].built = 3;
+		CHECK( !store.countMatch( "", "China", TRUE, units ) );
+		CHECK( store.countMatch( "match1", "China", TRUE, units ) );
+		CHECK( !store.countMatch( "match1", "China", FALSE, units ) );
+		OnlineUnitRecords second;
+		second["ChinaTankOverlord"].built = 1;
+		CHECK( store.countMatch( "match2", "China", FALSE, second ) );
+	}
+	{
+		OnlineUnits store( FILENAME );		// what the file kept
+		const OnlineUnitRecord overlord = store.getRecord( "ChinaTankOverlord" );
+		CHECK_EQ( overlord.built, 6 );
+		CHECK_EQ( overlord.lost, 2 );
+		CHECK_EQ( overlord.games, 2 );
+		CHECK_EQ( overlord.wins, 1 );
+		CHECK_EQ( store.getRecord( "ChinaTankGattling" ).games, 1 );
+		CHECK_EQ( store.getRecord( "AmericaTankCrusader" ).games, 0 );
+		CHECK_STR( store.getUnitToShow( "America", unitKindForTest ).str(), "ChinaTankOverlord" );
+
+		store.setPicked( "AmericaVehicleDozer", UnicodeString( u"  Old\tIron Sides of the 3rd  " ) );
+		CHECK_STR( store.getUnitToShow( "America", unitKindForTest ).str(), "AmericaVehicleDozer" );
+		CHECK( store.getPickedName() == UnicodeString( u"OldIron Sides of t" ) );
+		store.setPicked( "GoneWithItsMod", UnicodeString::TheEmptyString );
+		CHECK_STR( store.getUnitToShow( "America", unitKindForTest ).str(), "ChinaTankOverlord" );
+	}
+
+	FILE *broken = fopen( path.c_str(), "wb" );
+	CHECK( broken != NULL );
+	if( broken != NULL )
+	{
+		const char junk[] = "Built_ChinaTankOverlord\nBuilt_ChinaTankGattling = 4 x\n\x01\xff\0= = 7\nBuilt_GLATankScorpion = -1 0 0 0\nLastSide = China\nBuilt_Am";
+		fwrite( junk, 1, sizeof( junk ), broken );
+		fclose( broken );
+	}
+	{
+		OnlineUnits store( FILENAME );
+		CHECK_EQ( store.getRecord( "ChinaTankOverlord" ).built, 0 );
+		CHECK_EQ( store.getRecord( "ChinaTankGattling" ).built, 0 );
+		CHECK_EQ( store.getRecord( "GLATankScorpion" ).built, 0 );
+		CHECK_STR( store.getUnitToShow( "", unitKindForTest ).str(), "ChinaTankBattleMaster" );		// the side played last
+	}
+	remove( path.c_str() );
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
+}

@@ -108,6 +108,7 @@
 #include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/GameSpyOverlay.h"
 #include "GameNetwork/Online/OnlineQueues.h"
+#include "GameNetwork/Online/OnlineUnits.h"
 #include "GameNetwork/GameSpy/BuddyDefs.h"
 #include "GameNetwork/GUIUtil.h"
 #include "GameNetwork/GameSpy/BuddyThread.h"
@@ -1005,6 +1006,8 @@ void ScoreScreenInit( WindowLayout *layout, void *userData )
 		buttonSaveReplay->winEnable(FALSE);
 		buttonSaveReplay->winHide(TRUE);
 	}
+
+	OnlineCountMatchUnits();		// a match left before it was decided; a decided one is counted already
 
 	// -online: a co-op mission won counts on each player's own progress, every client sending its own
 	// and NEXT MISSION, when the campaign has one, takes both players on to it (coopNextMission)

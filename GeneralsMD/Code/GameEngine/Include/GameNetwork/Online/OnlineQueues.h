@@ -571,6 +571,7 @@ void OnlineQueueTeamAI( Int size, const AsciiString &army, Int speed );
 void OnlineLeaveTeamAIQueue( void );
 Int OnlineGetTeamAIQueue( void );
 Bool OnlineIsAIMatchLive( void );
+AsciiString OnlineLiveAIMatchId( void );		///< that match's id, empty once its result went
 void OnlineDropAIMatch( void );
 void OnlineSendAITick( Int frame );
 struct OnlineAIResult

@@ -1,0 +1,219 @@
+/*
+**	Command & Conquer Generals Zero Hour(tm)
+**	Copyright 2025 Electronic Arts Inc.
+**
+**	This program is free software: you can redistribute it and/or modify
+**	it under the terms of the GNU General Public License as published by
+**	the Free Software Foundation, either version 3 of the License, or
+**	(at your option) any later version.
+**
+**	This program is distributed in the hope that it will be useful,
+**	but WITHOUT ANY WARRANTY; without even the implied warranty of
+**	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+**	GNU General Public License for more details.
+**
+**	You should have received a copy of the GNU General Public License
+**	along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+// FILE: OnlineUnits.cpp //////////////////////////////////////////////////////////////////////////
+// Desc:   The account's units (OnlineUnits.h): UserPreferences' "key = value" lines, one a unit, and
+//         the match that adds to them.
+///////////////////////////////////////////////////////////////////////////////////////////////////
+
+#include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
+
+#include "Common/Player.h"
+#include "Common/PlayerList.h"
+#include "Common/QuotedPrintable.h"
+#include "Common/ScoreKeeper.h"
+#include "Common/ThingFactory.h"
+#include "Common/ThingTemplate.h"
+#include "GameLogic/GameLogic.h"
+#include "GameLogic/VictoryConditions.h"
+#include "GameNetwork/GameSpyOverlay.h"
+#include "GameNetwork/GameSpy/PeerDefs.h"
+#include "GameNetwork/Online/OnlineQueues.h"
+#include "GameNetwork/Online/OnlineUnits.h"
+
+static const char *const PICKED_KEY = "Unit";
+static const char *const PICKED_NAME_KEY = "UnitName";
+static const char *const LAST_MATCH_KEY = "LastMatch";
+static const char *const LAST_SIDE_KEY = "LastSide";
+static const char *const RECORD_PREFIX = "Built_";		///< and the template: "built lost games wins"
+
+static const struct { const char *side; const char *tank; } MAIN_TANKS[] =
+{
+	{ "China",	"ChinaTankBattleMaster" },
+	{ "GLA",		"GLATankScorpion" },
+};
+static const char *const MAIN_TANK_ELSE = "AmericaTankCrusader";
+
+OnlineUnitKind OnlineUnitKindOf( const AsciiString &unit )
+{
+	const ThingTemplate *thing = TheThingFactory->findTemplate( unit, FALSE );
+	if( thing == NULL || thing->isKindOf( KINDOF_STRUCTURE ) )
+		return ONLINE_UNIT_NONE;
+	return thing->isKindOf( KINDOF_DOZER ) || thing->isKindOf( KINDOF_HARVESTER ) ? ONLINE_UNIT_WORKER : ONLINE_UNIT_FIGHTER;
+}
+
+/// a general's version of a unit as the unit it is a version of: Tank_ChinaTankOverlord and
+/// GC_Chem_GLATankScorpion lose what stands before the name of a template that is there without it
+static AsciiString baseUnit( const AsciiString &unit )
+{
+	for( const char *rest = strchr( unit.str(), '_' ); rest != NULL; rest = strchr( rest + 1, '_' ) )
+		if( TheThingFactory->findTemplate( AsciiString( rest + 1 ), FALSE ) )
+			return AsciiString( rest + 1 );
+	return unit;
+}
+
+/// at most ONLINE_UNIT_NAME_MOST characters, no control characters, no space at either end, no half of a pair
+static UnicodeString cleanName( const UnicodeString &typed )
+{
+	UnicodeString name;
+	for( Int i = 0; i < typed.getLength(); ++i )
+	{
+		const WideChar c = typed.getCharAt( i );
+		if( c >= 0x20 && !(c >= 0x7f && c <= 0x9f) )
+			name.concat( c );
+	}
+	name.trim();
+	while( name.getLength() > ONLINE_UNIT_NAME_MOST )
+		name.removeLastChar();
+	if( !name.isEmpty() &&(name.getCharAt( name.getLength() - 1 ) & 0xfc00) == 0xd800 )
+		name.removeLastChar();
+	name.trim();
+	return name;
+}
+
+/// FALSE for a line of the file that is no record
+static Bool readRecord( const AsciiString &text, OnlineUnitRecord &record )
+{
+	return sscanf( text.str(), "%d %d %d %d", &record.built, &record.lost, &record.games, &record.wins ) == 4
+		&& record.built >= 0 && record.lost >= 0 && record.games >= 0 && record.wins >= 0;
+}
+
+static AsciiString recordKey( const AsciiString &unit )
+{
+	AsciiString key( RECORD_PREFIX );
+	key.concat( unit );
+	return key;
+}
+
+OnlineUnits::OnlineUnits( void )
+{
+	AsciiString filename;
+	filename.format( "GeneralsOnline\\Units%d.ini", TheGameSpyInfo->getLocalProfileID() );
+	load( filename );
+}
+
+OnlineUnits::OnlineUnits( const AsciiString &filename )
+{
+	load( filename );
+}
+
+OnlineUnitRecord OnlineUnits::getRecord( const AsciiString &unit ) const
+{
+	OnlineUnitRecord record;
+	return readRecord( getAsciiString( recordKey( unit ), AsciiString::TheEmptyString ), record ) ? record : OnlineUnitRecord();
+}
+
+AsciiString OnlineUnits::getPicked( void ) const
+{
+	return getAsciiString( PICKED_KEY, AsciiString::TheEmptyString );
+}
+
+UnicodeString OnlineUnits::getPickedName( void ) const
+{
+	return cleanName( QuotedPrintableToUnicodeString( getAsciiString( PICKED_NAME_KEY, AsciiString::TheEmptyString ) ) );
+}
+
+void OnlineUnits::setPicked( const AsciiString &unit, const UnicodeString &name )
+{
+	setAsciiString( PICKED_KEY, unit );
+	setAsciiString( PICKED_NAME_KEY, UnicodeStringToQuotedPrintable( cleanName( name ) ) );
+	write();
+}
+
+Bool OnlineUnits::countMatch( const AsciiString &matchId, const AsciiString &armySide, Bool won, const OnlineUnitRecords &units )
+{
+	if( matchId.isEmpty() || matchId == getAsciiString( LAST_MATCH_KEY, AsciiString::TheEmptyString ) )
+		return FALSE;
+	for( OnlineUnitRecords::const_iterator it = units.begin(); it != units.end(); ++it )
+	{
+		OnlineUnitRecord record = getRecord( it->first );
+		record.built += it->second.built;
+		record.lost += it->second.lost;
+		++record.games;
+		if( won )
+			++record.wins;
+		AsciiString text;
+		text.format( "%d %d %d %d", record.built, record.lost, record.games, record.wins );
+		setAsciiString( recordKey( it->first ), text );
+	}
+	setAsciiString( LAST_MATCH_KEY, matchId );
+	setAsciiString( LAST_SIDE_KEY, armySide );
+	write();
+	return TRUE;
+}
+
+AsciiString OnlineUnits::getUnitToShow( const AsciiString &armySide, OnlineUnitKind (*kindOf)( const AsciiString & ) ) const
+{
+	const AsciiString picked = getPicked();
+	if( picked.isNotEmpty() && kindOf( picked ) != ONLINE_UNIT_NONE )
+		return picked;
+
+	AsciiString most;
+	Int mostBuilt = 0;
+	for( const_iterator it = begin(); it != end(); ++it )
+	{
+		OnlineUnitRecord record;
+		if( !it->first.startsWith( RECORD_PREFIX ) || !readRecord( it->second, record ) || record.built <= mostBuilt )
+			continue;
+		const AsciiString unit( it->first.str() + strlen( RECORD_PREFIX ) );
+		if( kindOf( unit ) != ONLINE_UNIT_FIGHTER )
+			continue;
+		most = unit;
+		mostBuilt = record.built;
+	}
+	if( most.isNotEmpty() )
+		return most;
+
+	const AsciiString side = armySide.isNotEmpty() ? armySide : getAsciiString( LAST_SIDE_KEY, AsciiString::TheEmptyString );
+	for( size_t i = 0; i < sizeof(MAIN_TANKS) / sizeof(MAIN_TANKS[0]); ++i )
+		if( side == MAIN_TANKS[i].side )
+			return MAIN_TANKS[i].tank;
+	return MAIN_TANK_ELSE;
+}
+
+void OnlineCountMatchUnits( void )
+{
+	if( !OnlineIsEnabled() || TheGameSpyInfo == NULL || TheGameSpyInfo->getLocalProfileID() == 0
+			|| TheGameLogic->isInReplayGame() || TheGameLogic->isCoopMission() )
+		return;
+	Player *me = ThePlayerList->getLocalPlayer();
+	if( me == NULL || me->isPlayerObserver() )
+		return;
+	const AsciiString matchId = TheGameLogic->isInInternetGame() ? OnlineCurrentMatchId()
+		: TheGameLogic->isInSkirmishGame() ? OnlineLiveAIMatchId() : AsciiString::TheEmptyString;
+	if( matchId.isEmpty() )
+		return;
+
+	OnlineUnitRecords units;
+	const ScoreKeeper::ObjectCountMap &built = me->getScoreKeeper()->getObjectsBuilt();
+	for( ScoreKeeper::ObjectCountMap::const_iterator it = built.begin(); it != built.end(); ++it )
+		if( !it->first->isKindOf( KINDOF_STRUCTURE ) )
+			units[ baseUnit( it->first->getName() ) ].built += it->second;
+	const ScoreKeeper::ObjectCountMap &lost = me->getScoreKeeper()->getObjectsLost();
+	for( ScoreKeeper::ObjectCountMap::const_iterator it = lost.begin(); it != lost.end(); ++it )
+	{
+		OnlineUnitRecords::iterator unit = units.find( baseUnit( it->first->getName() ) );
+		if( unit != units.end() )		// one it captured and lost is no unit of its own
+			unit->second.lost += it->second;
+	}
+
+	const Bool won = TheVictoryConditions->getEndFrame() > 0 && TheVictoryConditions->isLocalAlliedVictory();
+	OnlineUnits store;
+	if( store.countMatch( matchId, me->getBaseSide(), won, units ) )
+		DEBUG_LOG(("ONLINE UNITS match=%s won=%d units=%d army=%s\n", matchId.str(), won, (Int)units.size(), me->getBaseSide().str()));
+}

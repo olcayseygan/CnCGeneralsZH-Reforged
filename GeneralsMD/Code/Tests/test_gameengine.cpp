@@ -8856,6 +8856,57 @@ TEST(options_build_without_worker_row_defaults_off_and_round_trips)
 	TheWritableGlobalData = savedData;
 }
 
+/* A click on the options rail scrolls the column by a section's offset, so the head it names leads the body
+	 and the offset stays what it was. */
+TEST(options_flow_scrolled_by_a_heads_offset_puts_it_first)
+{
+	const Int kinds[] = { OPTIONS_FLOW_HEAD, OPTIONS_FLOW_ROW, OPTIONS_FLOW_ROW, OPTIONS_FLOW_HEAD, OPTIONS_FLOW_ROW, OPTIONS_FLOW_ROW };
+	const Int count = ARRAY_SIZE( kinds ), secondHead = 3;
+	OptionsFlowItem items[ count ];
+	for( Int i = 0; i < count; ++i )
+	{
+		items[ i ].kind = kinds[ i ];
+		items[ i ].height = kinds[ i ] == OPTIONS_FLOW_HEAD ? 36 : 40;
+		items[ i ].shown = TRUE;
+	}
+	OptionsFlowMetrics body;
+	body.top = 186;
+	body.bottom = body.top + 100;
+	body.groupGap = 16;
+	optionsFlow( items, count, body, 0 );
+	const Int offset = items[ secondHead ].offset;
+	CHECK_EQ( offset, 36 + 40 + 40 + 16 );
+	CHECK_EQ( items[ secondHead ].top, -1 );
+
+	optionsFlow( items, count, body, offset );
+	CHECK_EQ( items[ secondHead ].top, body.top );
+	CHECK_EQ( items[ secondHead ].offset, offset );
+	CHECK_EQ( items[ 0 ].top, -1 );
+}
+
+/* A search's tree in the options rail leaves its settings out before its lines are too thin to read, then
+	 its sections, and always names the pages. */
+TEST(options_search_tree_drops_whole_depths_to_fit_the_rail)
+{
+	const Int room = 574, least = 22, most = 28;
+	const Int few[ OPTIONS_TREE_DEPTHS ] = { 3, 3, 5 };
+	OptionsTreeFit fit = optionsTreeFit( few, room, least, most );
+	CHECK_EQ( fit.depth, (Int)OPTIONS_TREE_SETTINGS );
+	CHECK_EQ( fit.pitch, most );
+
+	const Int crowded[ OPTIONS_TREE_DEPTHS ] = { 5, 14, 60 };
+	fit = optionsTreeFit( crowded, room, least, most );
+	CHECK_EQ( fit.depth, (Int)OPTIONS_TREE_SECTIONS );
+	CHECK_EQ( fit.pitch, most );
+
+	const Int everything[ OPTIONS_TREE_DEPTHS ] = { 6, 40, 120 };
+	fit = optionsTreeFit( everything, room, least, most );
+	CHECK_EQ( fit.depth, (Int)OPTIONS_TREE_PAGES );
+
+	const Int nothing[ OPTIONS_TREE_DEPTHS ] = { 0, 0, 0 };
+	CHECK_EQ( optionsTreeFit( nothing, room, least, most ).pitch, most );
+}
+
 /* Skip Intro and Skip Cutscenes, two Interface boxes, start off and read a "yes" from Options.ini. */
 TEST(options_skip_intro_and_cutscenes_rows_default_off)
 {

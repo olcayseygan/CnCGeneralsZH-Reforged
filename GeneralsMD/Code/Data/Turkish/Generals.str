@@ -22867,6 +22867,10 @@ GUI:OptionsSearchEmpty
 "Eşleşen ayar bulunamadı."
 END
 
+GUI:OptionsSearchAt
+"%d / %d"
+END
+
 GUI:OptionsAdvanced
 "Gelişmiş"
 END
@@ -22963,36 +22967,12 @@ GUI:OptionsLegendNextMap
 "sonraki haritadan"
 END
 
-GUI:OptionsNeeds
-"Gerekenler"
-END
-
-GUI:OptionsNeededBy
-"Buna bağlı olanlar"
-END
-
-GUI:OptionsChoices
-"Seçimler"
-END
-
-GUI:OptionsGroupAsSet
-"%s · şu anki hali"
-END
-
-GUI:OptionsNot
-"%s değil"
-END
-
 GUI:OptionsValueOn
 "Açık"
 END
 
 GUI:OptionsValueOff
 "Kapalı"
-END
-
-GUI:OptionsNeedD3D11
-"Direct3D 11"
 END
 
 GUI:OptionsTestNotRun
@@ -25287,10 +25267,6 @@ END
 
 GUI:TouchPhaseDawn
 "Şafak"
-END
-
-GUI:OptionsAsSetMore
-"+%d daha"
 END
 
 GUI:OptionsRowsBelow

@@ -346,6 +346,7 @@ struct OptionsFlowItem
 	Bool	shown;		///< a row on this machine; a head's is worked out
 	Int		top;			///< out: where it stands, or -1 when it is not drawn
 	Int		drawnHeight;	///< out: a fader's height; the item's own otherwise
+	Int		offset;		///< out: how far under the page's first item it stands, scrolled or not; scrolled by it, it leads the body
 };
 
 struct OptionsFlowMetrics
@@ -368,6 +369,21 @@ struct OptionsFlowResult
 };
 
 extern OptionsFlowResult optionsFlow( OptionsFlowItem *items, Int count, const OptionsFlowMetrics &m, Int scroll );
+
+//-----------------------------------------------------------------------------
+// A search's tree in the desktop's rail: pages, their sections, the sections' settings, a line each.
+// counts holds how many lines each depth adds.  The tree goes as deep as fits room at least lines tall,
+// a depth that does not fit left out whole, and its lines are never taller than most.  Pure, for the test.
+//-----------------------------------------------------------------------------
+enum OptionsTreeDepth { OPTIONS_TREE_PAGES, OPTIONS_TREE_SECTIONS, OPTIONS_TREE_SETTINGS, OPTIONS_TREE_DEPTHS };
+
+struct OptionsTreeFit
+{
+	Int depth;								///< OptionsTreeDepth, the deepest shown
+	Int pitch;								///< a line's height
+};
+
+extern OptionsTreeFit optionsTreeFit( const Int counts[ OPTIONS_TREE_DEPTHS ], Int room, Int least, Int most );
 
 //-----------------------------------------------------------------------------
 // The phone's options screen (OptionsMenuClassicTouch.wnd, authored on the 1920 board) across a screen

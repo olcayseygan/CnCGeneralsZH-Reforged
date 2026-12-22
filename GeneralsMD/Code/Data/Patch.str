@@ -8693,6 +8693,10 @@ GUI:OptionsSearchEmpty
 "No matching settings."
 END
 
+GUI:OptionsSearchAt
+"%d of %d"
+END
+
 GUI:OptionsAdvanced
 "Advanced"
 END
@@ -8789,36 +8793,12 @@ GUI:OptionsLegendNextMap
 "from the next map"
 END
 
-GUI:OptionsNeeds
-"Needs"
-END
-
-GUI:OptionsNeededBy
-"These need it"
-END
-
-GUI:OptionsChoices
-"Choices"
-END
-
-GUI:OptionsGroupAsSet
-"%s · as set"
-END
-
-GUI:OptionsNot
-"not %s"
-END
-
 GUI:OptionsValueOn
 "On"
 END
 
 GUI:OptionsValueOff
 "Off"
-END
-
-GUI:OptionsNeedD3D11
-"Direct3D 11"
 END
 
 GUI:OptionsTestNotRun
@@ -11120,10 +11100,6 @@ END
 
 GUI:TouchPhaseDawn
 "Dawn"
-END
-
-GUI:OptionsAsSetMore
-"+%d more"
 END
 
 GUI:OptionsRowsBelow

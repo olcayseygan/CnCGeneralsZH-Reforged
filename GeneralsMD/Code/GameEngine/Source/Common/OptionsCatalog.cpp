@@ -1632,6 +1632,7 @@ OptionsFlowResult optionsFlow( OptionsFlowItem *items, Int count, const OptionsF
 	{
 		OptionsFlowItem &item = items[ i ];
 		item.top = -1;
+		item.offset = 0;
 		item.drawnHeight = item.kind == OPTIONS_FLOW_FADER ? faderHeight : item.height;
 		if( !item.shown )
 			continue;
@@ -1655,6 +1656,7 @@ OptionsFlowResult optionsFlow( OptionsFlowItem *items, Int count, const OptionsF
 		}
 		else
 			y += item.height;
+		item.offset = at + scroll - m.top;
 		if( at >= m.top && at + item.drawnHeight <= m.bottom )
 		{
 			item.top = at;
@@ -1721,6 +1723,21 @@ OptionsFlowResult optionsFlow( OptionsFlowItem *items, Int count, const OptionsF
 	}
 	out.end = scrolls ? m.bottom : lastFoot;
 	return out;
+}
+
+//-----------------------------------------------------------------------------
+OptionsTreeFit optionsTreeFit( const Int counts[ OPTIONS_TREE_DEPTHS ], Int room, Int least, Int most )
+{
+	Int lines = 0;
+	for( Int depth = 0; depth < OPTIONS_TREE_DEPTHS; ++depth )
+		lines += counts[ depth ];
+
+	OptionsTreeFit fit;
+	fit.depth = OPTIONS_TREE_SETTINGS;
+	while( fit.depth > OPTIONS_TREE_PAGES && lines * least > room )
+		lines -= counts[ fit.depth-- ];
+	fit.pitch = lines > 0 ? min( most, room / lines ) : most;
+	return fit;
 }
 
 //-----------------------------------------------------------------------------

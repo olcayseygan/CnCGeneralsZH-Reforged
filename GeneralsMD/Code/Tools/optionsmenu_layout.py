@@ -54,15 +54,19 @@ VERSION = (1260, 46, 1860, 94)
 RULE = (34, 110, 1886, 112)
 BODY_TOP, BODY_BOTTOM = 132, 954
 ROWS_TOP = 186
-SEARCH_BOX = (388, 132, 1136, 172)
 ADVANCED_BUTTON = (1152, 132, 1340, 172)
-RAIL_LEFT, RAIL_RIGHT = 60, 340
-TAB_HEIGHT, TAB_PITCH = 76, 88
-# 40 under the last tab and 40 again to the quality track, Look's and Quality's captions in that air,
-# so every gap in the rail is on the 8 px grid
+# the keys that walk a search's matches, beside its count over the rows
+SEARCH_STEPS = ((1028, 132, 1068, 172), (1076, 132, 1116, 172))
+SEARCH_STEP_NAMES = ("ButtonSearchPrevious", "ButtonSearchNext")
+RAIL_LEFT, RAIL_RIGHT = 60, 360
+# the search heads the rail, its magnifier drawn in the 40 px left of the entry
+SEARCH_BOX = (100, 132, 360, 172)
+# the tree under it: a page's tab closed; the code grows the open one over its sections, down to RAIL_BOTTOM
+RAIL_TOP, RAIL_BOTTOM = 188, 762
+TAB_HEIGHT, TAB_PITCH = 46, 52
 LOOK_TOP, LOOK_BOTTOM = 804, 840
-LOOK_BOXES = ((60, 196), (204, 340))
-QUALITY_SLIDER = (60, 880, 340, 904)
+LOOK_BOXES = ((60, 206), (214, 360))
+QUALITY_SLIDER = (60, 880, 360, 904)
 ROWS_LEFT, ROWS_RIGHT = 388, 1340
 LABEL_LEFT, LABEL_RIGHT = 404, 928
 CONTROL_LEFT, CONTROL_RIGHT = 940, 1324
@@ -87,8 +91,8 @@ class Geometry(object):
 
 DESKTOP = Geometry(
     PANEL=PANEL, TITLE=TITLE, VERSION=VERSION, RULE=RULE, BODY_TOP=BODY_TOP, BODY_BOTTOM=BODY_BOTTOM,
-    ROWS_TOP=ROWS_TOP, SEARCH_BOX=SEARCH_BOX, ADVANCED_BUTTON=ADVANCED_BUTTON,
-    RAIL_BOTTOM=BODY_BOTTOM, RAIL_LEFT=RAIL_LEFT, RAIL_RIGHT=RAIL_RIGHT, TAB_HEIGHT=TAB_HEIGHT, TAB_PITCH=TAB_PITCH,
+    ROWS_TOP=ROWS_TOP, SEARCH_BOX=SEARCH_BOX, SEARCH_STEPS=SEARCH_STEPS, ADVANCED_BUTTON=ADVANCED_BUTTON,
+    RAIL_TOP=RAIL_TOP, RAIL_BOTTOM=RAIL_BOTTOM, RAIL_LEFT=RAIL_LEFT, RAIL_RIGHT=RAIL_RIGHT, TAB_HEIGHT=TAB_HEIGHT, TAB_PITCH=TAB_PITCH,
     LOOK_TOP=LOOK_TOP, LOOK_BOTTOM=LOOK_BOTTOM, LOOK_BOXES=LOOK_BOXES, QUALITY_SLIDER=QUALITY_SLIDER,
     ROWS_LEFT=ROWS_LEFT, ROWS_RIGHT=ROWS_RIGHT, PAGE_RIGHT=ROWS_RIGHT, LABEL_LEFT=LABEL_LEFT, LABEL_RIGHT=LABEL_RIGHT,
     CONTROL_LEFT=CONTROL_LEFT, CONTROL_RIGHT=CONTROL_RIGHT, SLIDER_LEFT=SLIDER_LEFT, SLIDER_RIGHT=SLIDER_RIGHT,
@@ -135,8 +139,8 @@ TOUCH_FADER_MIN = 400               # a 48 dp cap with room to travel; OptionsMe
 TOUCH = Geometry(
     PANEL=(84, 8, 1836, 1072), TITLE=(400, 16, 1000, 128), VERSION=(1000, 16, 1504, 128), RULE=(86, 140, 1834, 142),
     BODY_TOP=152, BODY_BOTTOM=882, ROWS_TOP=280,
-    SEARCH_BOX=(424, 152, 940, 264), ADVANCED_BUTTON=(956, 152, 1160, 264),
-    RAIL_BOTTOM=TOUCH_KEYS_BOTTOM,
+    SEARCH_BOX=(424, 152, 940, 264), SEARCH_STEPS=(), ADVANCED_BUTTON=(956, 152, 1160, 264),
+    RAIL_TOP=152, RAIL_BOTTOM=TOUCH_KEYS_BOTTOM,
     RAIL_LEFT=TOUCH_LEFT, RAIL_RIGHT=400, TAB_HEIGHT=TOUCH_TAB, TAB_PITCH=TOUCH_TAB_PITCH,
     LOOK_TOP=940, LOOK_BOTTOM=1056, LOOK_BOXES=((424, 624), (640, 840)), QUALITY_SLIDER=(872, 940, 1307, 1056),
     ROWS_LEFT=424, ROWS_RIGHT=1096, PAGE_RIGHT=1176, LABEL_LEFT=440, LABEL_RIGHT=760,
@@ -584,14 +588,13 @@ SLIDER_RANGES = [("SliderAnisotropy", 0, 16), ("SliderDragTolerance", 2, 50),
 # the reasons a row is greyed, the merged lists' entries, the connection test.
 CODE_STRINGS = (
     ["GUI:OptionsTabGeneral", "GUI:OptionsHeadWorldEffects",
-     "GUI:OptionsSearchPlaceholder", "GUI:OptionsSearchEmpty", "GUI:OptionsAdvanced",
+     "GUI:OptionsSearchPlaceholder", "GUI:OptionsSearchEmpty", "GUI:OptionsSearchAt", "GUI:OptionsAdvanced",
      "GUI:OptionsDiscardTitle", "GUI:OptionsDiscardMsg", "GUI:OptionsRestartTitle", "GUI:OptionsRestartMsg",
      "GUI:OptionsLook", "GUI:OptionsLookName", "GUI:OptionsLookClassic", "GUI:OptionsLookReforged",
      "GUI:OptionsQuality", "GUI:OptionsQualityName", "GUI:OptionsLocked", "GUI:OptionsHeadFrameRate_Short",
      "GUI:OptionsBadgeRestart", "GUI:OptionsBadgeNextMap", "GUI:OptionsLegendRestart",
-     "GUI:OptionsLegendNextMap", "GUI:OptionsNeeds", "GUI:OptionsNeededBy", "GUI:OptionsChoices",
-     "GUI:OptionsGroupAsSet", "GUI:OptionsNot",
-     "GUI:OptionsValueOn", "GUI:OptionsValueOff", "GUI:OptionsNeedD3D11", "GUI:OptionsTestNotRun",
+     "GUI:OptionsLegendNextMap",
+     "GUI:OptionsValueOn", "GUI:OptionsValueOff", "GUI:OptionsTestNotRun",
      "GUI:OptionsTestDone", "GUI:OptionsReasonReforged", "GUI:OptionsReasonD3D11",
      "GUI:OptionsReasonClassicWater", "GUI:OptionsReasonCastShadows", "GUI:OptionsReasonLegacySound",
      "GUI:OptionsReasonFullscreen", "GUI:OptionsReasonRayTraced"]
@@ -710,7 +713,7 @@ def build(layout, g=DESKTOP):
     waiting = {}
     generated = ("Row", "Fader", "Head", "GroupHeading", "ButtonMore", "ButtonLook", "OptionsPane", "HotkeyPicked",
                  "HotkeyLayout", "HotkeyKeyboard", "HotkeyGhost", "CheckHotkey", "ComboBoxHotkeyImport",
-                 "ButtonHotkey", "TextEntryOptionsSearch", "ButtonOptionsAdvanced")
+                 "ButtonHotkey", "TextEntryOptionsSearch", "ButtonOptionsAdvanced") + SEARCH_STEP_NAMES
     kept = []
     for child in old.children:
         name = short(child)
@@ -877,6 +880,16 @@ def build(layout, g=DESKTOP):
     advanced_btn.put_prop("TEXT", '"GUI:OptionsAdvanced"')
     drop_prop(advanced_btn, "TOOLTIPTEXT")
     place(advanced_btn, *g.ADVANCED_BUTTON)
+    # hidden until a search has matches to walk; the code draws their chevrons
+    steps = []
+    for name, rect in zip(SEARCH_STEP_NAMES, g.SEARCH_STEPS):
+        step = clone(templates["BUTTON"], _named(name))
+        step.children = []
+        drop_prop(step, "TEXT")
+        drop_prop(step, "TOOLTIPTEXT")
+        place(step, *rect)
+        set_status(step, True)
+        steps.append(step)
 
     # the rail: the quality slider, Look's two boxes, the tabs (the phone's Look and Quality in the foot)
     quality = take("SliderGraphicsQuality")
@@ -912,6 +925,7 @@ def build(layout, g=DESKTOP):
     old.children.append(pane)
     old.children.append(search_box)
     old.children.append(advanced_btn)
+    old.children.extend(steps)
     old.children.append(quality)
     old.children.extend(look)
     for index, (_page, tab_name, text) in enumerate(TABS):
@@ -921,7 +935,7 @@ def build(layout, g=DESKTOP):
         drop_prop(tab, "TOOLTIPTEXT")
         # a page the screen leaves out keeps its tab, hidden over the first, for the code to find
         hidden = tab_name in g.HIDDEN_TABS
-        top = g.BODY_TOP + (0 if hidden else index * g.TAB_PITCH)
+        top = g.RAIL_TOP + (0 if hidden else index * g.TAB_PITCH)
         place(tab, g.RAIL_LEFT, top, g.RAIL_RIGHT, top + g.TAB_HEIGHT)
         if hidden:
             set_status(tab, True)
@@ -1196,6 +1210,7 @@ def check_layout(path, g, rows, quality):
               + [name for _p, name in HIDDEN_MODELS] + ["OptionsPane", "ButtonLookClassic", "ButtonLookReforged",
                                                        "SliderGraphicsQuality", "TextEntryOptionsSearch",
                                                        "ButtonOptionsAdvanced"]
+              + [name for name, _rect in zip(SEARCH_STEP_NAMES, g.SEARCH_STEPS)]
               + [spec[0] for spec in [HOTKEY_LAYOUT, HOTKEY_GRID_KEYS, HOTKEY_IMPORT, HOTKEY_KEYBOARD, HOTKEY_SHOW_COMMANDS,
                                       HOTKEY_COMMANDS, HOTKEY_FACTION,
                                       HOTKEY_OBJECT, HOTKEY_BUTTONS, HOTKEY_PICKED, HOTKEY_NOTE, HOTKEY_GHOST]
@@ -1233,12 +1248,11 @@ def check_layout(path, g, rows, quality):
         control = layout.find(tab)
         if control is None or control.rect[0] < g.RAIL_LEFT or control.rect[2] > g.RAIL_RIGHT:
             problems.append("%s: %s is not in the rail" % (name_of, tab))
-        # the desktop's foot rule crosses the rail under BODY_BOTTOM, which no window rect shows; the
-        # phone's rail runs down beside the foot to RAIL_BOTTOM, its rule starting right of it
+        # the desktop's tree ends over Look and Quality; the phone's rail runs down beside the foot
         elif "HIDDEN" not in (control.prop("STATUS") or "") and \
-                (control.rect[1] < g.BODY_TOP or control.rect[3] > g.RAIL_BOTTOM):
+                (control.rect[1] < g.RAIL_TOP or control.rect[3] > g.RAIL_BOTTOM):
             problems.append("%s: %s runs %d to %d, out of the rail's %d to %d"
-                            % (name_of, tab, control.rect[1], control.rect[3], g.BODY_TOP, g.RAIL_BOTTOM))
+                            % (name_of, tab, control.rect[1], control.rect[3], g.RAIL_TOP, g.RAIL_BOTTOM))
     # the phone's: every control a finger takes at least 48 dp both ways
     if g is TOUCH:
         problems.extend("%s: %s" % (name_of, found) for found in touch_targets(layout.root))

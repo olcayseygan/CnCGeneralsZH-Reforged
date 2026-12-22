@@ -146,6 +146,7 @@ Data/Art/Textures/ReforgedLobbySpot.tga
 Data/Art/Textures/ReforgedMatchChat.tga
 Data/Art/Textures/ReforgedMatchClock.tga
 Data/Art/Textures/ReforgedModeArt.tga
+Data/Art/Textures/ReforgedOptionsIcons.tga
 Data/Art/Textures/ReforgedPingCircle.tga
 Data/Art/Textures/ReforgedPingIcons.dds
 Data/Art/Textures/ReforgedPingLight.tga
@@ -884,6 +885,7 @@ Data/INI/MappedImages/HandCreated/ReforgedLobbySpot.ini
 Data/INI/MappedImages/HandCreated/ReforgedMatchChat.ini
 Data/INI/MappedImages/HandCreated/ReforgedMatchClock.ini
 Data/INI/MappedImages/HandCreated/ReforgedModeArt.ini
+Data/INI/MappedImages/HandCreated/ReforgedOptionsIcons.ini
 Data/INI/MappedImages/HandCreated/ReforgedPingIcons.ini
 Data/INI/MappedImages/HandCreated/ReforgedPingLight.ini
 Data/INI/MappedImages/HandCreated/ReforgedPlatforms.ini
@@ -5471,6 +5473,7 @@ Tools/net-check.sh
 Tools/net_check.py
 Tools/online-libs.ps1
 Tools/online_layout.py
+Tools/options_icons.py
 Tools/optionsmenu_layout.py
 Tools/overlay-crc-check.sh
 Tools/package-common.sh

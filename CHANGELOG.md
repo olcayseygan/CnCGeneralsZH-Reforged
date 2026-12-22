@@ -178,6 +178,8 @@ Open the wheel on a unit or a building and the signal goes on it. The mark walks
 
 A quick Alt click still lays a waypoint, an Alt drag still boxes only your armed units, and letting go in the middle of the wheel or pressing the right button sends nothing. A signal is a picture and a line of text, so replays and network games play the same.
 
+EA's own code could not put a coloured light on the ground: it added the red and the green into the blue, so every such light came out blue. The signals needed that fixed, and the scan grid of the Spy Satellite and the Spy Drone went with it. It is the dim slate blue its data always asked for, where it used to be a hard bright one.
+
 ## Chat, news and refusals each in their own place
 
 Everything the match had to say used to land in the same six lines at the top left, where a chat message, a building placed in the wrong spot and an ally's superweapon pushed each other off the screen. They have a place each now.
@@ -192,7 +194,11 @@ Hold Alt and click a piece of the interface to tell your allies what it shows: y
 
 The Classic layout and the phone keep the lines they had.
 
-EA's own code could not put a coloured light on the ground: it added the red and the green into the blue, so every such light came out blue. The signals needed that fixed, and the scan grid of the Spy Satellite and the Spy Drone went with it. It is the dim slate blue its data always asked for, where it used to be a hard bright one.
+## Settings you can find
+
+Every options page stands in a column down the left now, with the number of settings it holds. Open one and its sections hang under it, and a click on a section takes you straight there. The setting under your pointer is explained on the right, with its pictures above the words where it has any.
+
+Type in the box over the column and the page turns into what you were looking for. Each setting with that word in its name or its description stands in its own section with the word marked, the ones kept behind Advanced included. The column lists the same finds, and the arrow keys or the two buttons beside the count walk through them.
 
 ## A computer in a map corner builds its whole base
 

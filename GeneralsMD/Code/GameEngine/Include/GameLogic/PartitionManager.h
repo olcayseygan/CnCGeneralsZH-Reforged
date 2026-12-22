@@ -458,7 +458,6 @@ private:
 	};
 
 	enum { CENTER_NONE = -1, CENTER_BIG = -2 };	///< m_centerCell when in no list, and in the wide Objects' list
-	enum { NOT_A_COLLIDER = 0x7FFFFFFF };	///< m_colliderPlace, sorting after every collider's
 
 	Object											*m_object;								///< Object this module is for
 	Int													m_doneFlag;								///< beside m_object: a range query reads both of every COI it walks
@@ -467,16 +466,16 @@ private:
 	PartitionData								*m_next;									///< next module in master list
 	PartitionData								*m_prev;									///< prev module in master list
 	Int													m_moduleIndex;						///< its slot in PartitionManager's m_moduleArray
-	PartitionData								*m_nextDirty;
-	PartitionData								*m_prevDirty;
+	Int													m_dirtyPlace;							///< its slot in PartitionManager's m_dirtyModules while it is dirty
 
 	Int													m_coiArrayCount;					///< number of COIs allocated (may be more than are in use)
 	CellAndObjectIntersection		*m_coiArray;							///< The array of COIs
+	UnsignedInt64								m_colliderTurn;						///< when it last went looking for contacts, counted over every module that ever did (PartitionContactList)
 	Int													m_countedPlayer;					///< player index this module's COIs are counted under in their cells, -1 for none
-	Int													m_colliderPlace;					///< which of this tick's colliders it is (PartitionContactList), NOT_A_COLLIDER between ticks
 	Bool												m_sightBlocker;						///< its COIs count in their cells' m_sightBlockerCoiCount; fixed from attachToObject on
 	Bool												m_noCollide;							///< its Object is KINDOF_NO_COLLIDE, for collidesWith
 	Bool												m_immobile;								///< its Object is KINDOF_IMMOBILE: it is touched, it never goes looking
+	Bool												m_wasInTheAir;						///< its Object was an airborne target when its cells were last looked at; such a one is seen by other rules
 	DirtyStatus									m_dirtyStatus;
 	PartitionData								*m_centerNext;						///< next in its center-grid list (PartitionManager::visitNearestFirst)
 	PartitionData								*m_centerPrev;
@@ -521,55 +520,24 @@ private:
 	*/
 	void updateCellsTouched();
 
-	/**
-		If you imagine the array of Partition Cells as pixels, then this method
-		'sets' the pixel [cell] at cell coordinate (x, y).
-	*/
-	void addSubPixToCoverage(PartitionCell *cell);
+	/// the ground an Object or a ghost stands on
+	struct Footprint
+	{
+		GeometryType	m_geom;
+		Bool					m_isSmall;			///< at most four cells, so a simpler fill does
+		Coord3D				m_pos;
+		Real					m_angle;
+		Real					m_majorRadius;
+		Real					m_minorRadius;
+	};
+	Footprint getFootprint() const;
 
-	/**
-		fill in the pixels covered by the given 'small' shape with the given
-		center and radius. 'small' shapes are special in that they
-		are always assumed to cover at most 4 Cells, and so we can use
-		a more efficient special-purpose filler, rather than a general
-		rasterizer.
-	*/
-	void doSmallFill(
-		Real centerX,
-		Real centerY,
-		Real radius
-	);
+	/// calls visit with every cell the footprint overlaps, each once and always in the same order
+	template <class Visit> static void visitCells(const Footprint &footprint, Visit visit);
 
-	/// helper function for doCircleFill.
-	void hLineCircle(Int x1, Int x2, Int y);
-
-	/**
-		fill in the pixels covered by the given circular shape with the given
-		center and radius. Note that this is used for both spheres and cylinders.
-	*/
-	/**
-		The same fill, asking whether the circle actually reaches each cell rather than drawing a
-		midpoint-circle outline and filling between its spans.
-	*/
-	void doCircleFillPrecise(Real centerX, Real centerY, Real radius);
-
-	void doCircleFill(
-		Real centerX,
-		Real centerY,
-		Real radius
-	);
-
-	/**
-		fill in the pixels covered by the given rectangular shape with the given
-		center, dimensions, and rotation.
-	*/
-	void doRectFill(
-		Real centerX,
-		Real centerY,
-		Real halfsizeX,
-		Real halfsizeY,
-		Real angle
-	);
+	/** TRUE when updateCellsTouched would change nothing but the shroud status: its Object still covers
+		the cells it is listed in, its center is in the same one and it has the same owner. */
+	Bool isInItsCells() const;
 
 	/**
 		do a careful test of the geometries of 'this' and 'that', and return
@@ -602,8 +570,7 @@ public:
 	void makeDirty(Bool needToUpdateCells);
 
 	Bool isInNeedOfUpdatingCells() const { return m_dirtyStatus == NEED_CELL_UPDATE_AND_COLLISION_CHECK; }
-	Bool isInNeedOfCollisionCheck() const { return m_dirtyStatus != NOT_DIRTY; }
-	PartitionData *friend_getNextDirty() const { return m_nextDirty; }	///< the dirty list's order, for a save
+	Bool isDirty() const { return m_dirtyStatus != NOT_DIRTY; }
 
 	void invalidateShroudedStatusForPlayer(Int playerIndex);
 	void invalidateShroudedStatusForAllPlayers();
@@ -657,33 +624,6 @@ public:
 	// these are only for use by PartitionManager's module array
 	Int friend_getModuleIndex() const { return m_moduleIndex; }
 	void friend_setModuleIndex(Int i) { m_moduleIndex = i; }
-
-	inline Bool isInListDirtyModules(PartitionData* const* pListHead) const
-	{
-		Bool result = (*pListHead == this || m_prevDirty || m_nextDirty);
-		DEBUG_ASSERTCRASH(result == (m_dirtyStatus != NOT_DIRTY), ("dirty flag mismatch"));
-		return result;
-	}
-	inline void prependToDirtyModules(PartitionData** pListHead)
-	{
-		DEBUG_ASSERTCRASH((m_dirtyStatus != NOT_DIRTY), ("dirty flag mismatch"));
-		m_nextDirty = *pListHead;
-		if (*pListHead)
-			(*pListHead)->m_prevDirty = this;
-		*pListHead = this;
-	}
-	void removeFromDirtyModules(PartitionData** pListHead)
-	{
-		m_dirtyStatus = NOT_DIRTY;
-		if (m_nextDirty)
-			m_nextDirty->m_prevDirty = m_prevDirty;
-		if (m_prevDirty)
-			m_prevDirty->m_nextDirty = m_nextDirty;
-		else
-			*pListHead = m_nextDirty;
-		m_prevDirty = 0;
-		m_nextDirty = 0;
-	}
 
 };
 
@@ -1442,7 +1382,21 @@ private:
 	Int							m_cellCountY;			///< number of cells, y
 	Int							m_totalCellCount;	///< x * y
 	PartitionCell*	m_cells;					///< array of cells
-	PartitionData*	m_dirtyModules;
+
+	/// in the order they were dirtied, NULL where one left; an update takes the newest first
+	std::vector<PartitionData *>	m_dirtyModules;
+
+	/// what the jobs found out about one of the modules this update took
+	struct DirtyModule
+	{
+		PartitionData	*m_module;
+		Bool					m_changesCells;		///< it is no longer in the cells it is listed in
+		Bool					m_goesLooking;		///< for contacts, which a structure or a ghost never does
+	};
+	std::vector<DirtyModule>			m_takenModules;
+	std::vector<PartitionData *>	m_takenOrder;			///< m_dirtyModules as this update found it
+	static void takeDirtyModuleJob( Int index, void *manager );
+
 	Bool						m_updatedSinceLastReset;	///< Used to force a return of OBJECTSHROUD_INVALID before update has been called.
 	Bool						m_cellsFromSave;					///< see isKeepingCellsFromSave
 	/* The objects waiting in m_dirtyModules when the game was saved, head first, and whether each wanted
@@ -1606,6 +1560,9 @@ public:
 											PlayerMaskType onlyPlayers, JobGather &out );
 
 	void prepareJobGathers( void );
+
+	/// how many objects a gather can find at most
+	Int getModuleCount() const { return (Int)m_moduleArray.size(); }
 
 	/** While one lives on a thread, a whole range query asked there (getClosestObjects and all that is
 		built on it, which share done flags and allocate) answers nothing and says so in refused(). A logic
@@ -1827,26 +1784,9 @@ public:
 	*/
 	Bool isClearLineOfSightTerrain(const Object* obj, const Coord3D& objPos, const Object* other, const Coord3D& otherPos);
 
-	inline Bool isInListDirtyModules(PartitionData* o) const
-	{
-		return o->isInListDirtyModules(&m_dirtyModules);
-	}
-	inline void prependToDirtyModules(PartitionData* o)
-	{
-		o->prependToDirtyModules(&m_dirtyModules);
-	}
-	inline void removeFromDirtyModules(PartitionData* o)
-	{
-		o->removeFromDirtyModules(&m_dirtyModules);
-	}
-	inline void removeAllDirtyModules()
-	{
-		while (m_dirtyModules)
-		{
-			PartitionData *tmp = m_dirtyModules;
-			removeFromDirtyModules(tmp);
-		}
-	}
+	void addToDirtyModules(PartitionData *module);
+	void removeFromDirtyModules(PartitionData *module);
+	void removeAllDirtyModules();
 
 	/** 
 		Reveals the map for the given player, but does not override Shroud generation.  (Script)

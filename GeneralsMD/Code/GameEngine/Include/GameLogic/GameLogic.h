@@ -414,6 +414,10 @@ public:
 		* exactly when it would have: this frame while the sleepy loop has not yet passed its key, else the next. */
 	UnsignedInt friend_frameToWakeExactly(UpdateModulePtr update) const;
 
+	/** Adds the modules whose update is still to come this frame, the running one's among them, in an order
+		* that means nothing. */
+	void listModulesToCome(std::vector<UpdateModulePtr> &modules) const;
+
 	/// Object::setDisabledUntil has just set a disabled bit: the end-of-frame check looks at this one from now on
 	void watchDisabled( const Object *obj );
 
@@ -439,6 +443,7 @@ private:
 	void prepareAwakeRun();
 	static void prepareAwakeModuleJob(Int index, void *run);
 	void prefetchAwakeRun() const;
+	void listSleepersToCome(size_t place, UnsignedInt64 lastKey, std::vector<UpdateModulePtr> &modules) const;
 	void returnAwakeRunsToHeap();
 	void rebalanceSleepyUpdate(Int i);
 	Int rebalanceParentSleepyUpdate(Int i);

@@ -661,9 +661,19 @@ void PhysicsBehavior::prefetchUpdate(Int step) const
 {
 	UpdateModule::prefetchUpdate(step);
 	if (step == 0)
+	{
 		prefetchSpan(this, &m_velMag);
+	}
 	else if (step == 1)
+	{
 		getObject()->prefetchHotParts();
+		if (const AIUpdateInterface *ai = getObject()->getAI())
+			ai->prefetchGroundMovement();
+	}
+	else if (const AIUpdateInterface *ai = getObject()->getAI())
+	{
+		prefetchLine(ai->getCurLocomotor());
+	}
 }
 
 //-------------------------------------------------------------------------------------------------

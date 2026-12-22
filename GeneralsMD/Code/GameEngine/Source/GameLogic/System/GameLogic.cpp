@@ -4376,6 +4376,35 @@ inline void GameLogic::prefetchAwakeRun() const
 }
 
 // ------------------------------------------------------------------------------------------------
+void GameLogic::listModulesToCome(std::vector<UpdateModulePtr> &modules) const
+{
+	for (Int run = 0; run < 2; ++run)
+	{
+		// the other run collects for the next frame once this frame's loop has begun
+		if (run != m_awakeRunning && m_sleepyCursorFrame == m_frame)
+			continue;
+		for (size_t i = run == m_awakeRunning ? m_awakeCursor : 0; i < m_awakeRuns[run].size(); ++i)
+		{
+			if (m_awakeRuns[run][i].module != NULL)
+				modules.push_back(m_awakeRuns[run][i].module);
+		}
+	}
+	const UnsignedInt LAST_PHASE = 3;
+	listSleepersToCome(0, sleepyKeyOfPriority((m_frame << 2) | LAST_PHASE) | SLEEPY_KEY_TIE_MASK, modules);
+}
+
+// ------------------------------------------------------------------------------------------------
+/** A heap: whoever stands below an entry wakes no earlier than it does. */
+void GameLogic::listSleepersToCome(size_t place, UnsignedInt64 lastKey, std::vector<UpdateModulePtr> &modules) const
+{
+	if (place >= m_sleepyUpdates.size() || m_sleepyUpdates[place].key > lastKey)
+		return;
+	modules.push_back(m_sleepyUpdates[place].module);
+	listSleepersToCome(2 * place + 1, lastKey, modules);
+	listSleepersToCome(2 * place + 2, lastKey, modules);
+}
+
+// ------------------------------------------------------------------------------------------------
 void GameLogic::returnAwakeRunsToHeap()
 {
 	for (Int run = 0; run < 2; ++run)
@@ -6781,6 +6810,10 @@ void GameLogic::registerObject( Object *obj )
 
 	// add object to lookup table
 	addObjectToLookupTable( obj );
+
+	// a job that weighs it as a target only reads these tables
+	extern void AI_prewarmTargetTables( const Object *o );	// AI.cpp
+	AI_prewarmTargetTables( obj );
 
 	// and to the end-of-frame pass's index, which a load rebuilds once every ID is the save's
 	if( !m_objIndexStale )

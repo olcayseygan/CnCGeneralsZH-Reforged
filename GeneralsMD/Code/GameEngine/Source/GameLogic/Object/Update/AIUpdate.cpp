@@ -1358,6 +1358,13 @@ void AIUpdateInterface::prefetchUpdate(Int step) const
 }
 
 //-------------------------------------------------------------------------------------------------
+void AIUpdateInterface::prefetchGroundMovement() const
+{
+	prefetchSpan(&m_pathfindCurCell.x, &m_pathfindCurCell.y);
+	prefetchSpan(&m_locomotorSet, &m_curLocomotor);
+}
+
+//-------------------------------------------------------------------------------------------------
 /**
  * The "main loop" of the AI subsystem
  */
@@ -7955,10 +7962,16 @@ Bool AIUpdateInterface::describeMoodScan( Bool calledByAI, Bool allowOutOfWeapon
 	 An attack move is searched ahead as the scan that may close with what it finds. One that turns out
 	 to want only what it can reach from where it stands asks a different search and leaves its answer
 	 unused; so does one whose fight ended in this frame's update, which was busy when the batch ran. */
-extern void AI_prewarmTargetTables( const Object *o );	// AI.cpp
-
 namespace
 {
+	/// a unit about to search, as the listing jobs note it
+	struct MoodSearcher
+	{
+		AIUpdateInterface						*ai;
+		AIUpdateInterface::MoodScan	scan;
+		Bool												attackMove;
+	};
+
 	struct MoodSearch
 	{
 		AIUpdateInterface						*ai;
@@ -7976,7 +7989,8 @@ namespace
 	{
 		MOOD_SEARCH_SLOTS = 32,				///< scratch for JobSystem::threadSlot 0 to 31
 		MOOD_SEARCH_CAPACITY = 16384,	///< candidates one search may gather before it gives up to the logic thread
-		MOOD_SEARCH_MINIMUM = 4				///< fewer due searches than this search on their own, as before
+		MOOD_SEARCH_MINIMUM = 4,			///< fewer due searches than this search on their own, as before
+		MODULES_PER_LISTING = 64			///< modules one listing job goes through
 	};
 
 	struct MoodSearchScratch
@@ -7987,7 +8001,10 @@ namespace
 		Int										reserved = 0;		///< clumps the iterator holds blocks for, filled on the logic thread
 	};
 
-	std::vector<MoodSearch>	s_moodSearches;
+	std::vector<UpdateModulePtr>	s_modulesToCome;
+	std::vector<MoodSearcher>			s_moodSearchers;				///< MODULES_PER_LISTING places a listing job, filled from its first
+	std::vector<Int>							s_moodSearcherCounts;		///< a listing job's filled places
+	std::vector<MoodSearch>				s_moodSearches;
 	UnsignedInt							s_moodSearchFrame = 0xFFFFFFFF;
 	MoodSearchScratch				s_moodSearchScratch[ MOOD_SEARCH_SLOTS ];
 
@@ -8026,64 +8043,86 @@ namespace
 		s.scans = job.scans;
 	}
 
-	void runMoodSearches( AIUpdateInterface *trigger, const AIUpdateInterface::MoodScan &triggerScan, Bool triggerAttackMove,
-												UnsignedInt now )
+	/** For a job, which only reads: whether module is a unit's AI that will search in its update this frame. */
+	Bool willSearch( UpdateModulePtr module, UnsignedInt now, MoodSearcher &searcher )
+	{
+		AIUpdateInterface *ai = module->getAIUpdateInterface();
+		if( ai == NULL )
+			return FALSE;
+		// An AI a disable halts (a building out of power, anything EMPed or hacked) does not update, so it
+		// never takes an answer, and its mood clock stands where it stopped: every frame of a brownout
+		// searched for each dark Laser Defense turret all over again. 15 of them over a crowd of 600
+		// were 6.4 ms of every frame (GitHub #216).
+		if( module->friend_getObject()->isAIHaltedByDisable() )
+			return FALSE;
+		// an attack move scans on its own clock (AIAttackMoveToState::update), an idle unit on the mood clock
+		searcher.attackMove = ai->attackMoveScansThisFrame( now );
+		if( !searcher.attackMove && ( ai->getNextMoodCheckTime() > now || !ai->isIdle() ) )
+			return FALSE;
+		if( !ai->wouldSearchForMoodTarget( !searcher.attackMove ) )
+			return FALSE;
+		Object *answer = NULL;
+		searcher.ai = ai;
+		return ai->describeMoodScan( TRUE, searcher.attackMove, FALSE, searcher.scan, &answer );
+	}
+
+	void listMoodSearchersJob( Int listing, void *now )
+	{
+		Thing::CachePeek cachePeek;
+		const Int first = listing * MODULES_PER_LISTING;
+		const Int end = min( first + (Int)MODULES_PER_LISTING, (Int)s_modulesToCome.size() );
+		Int found = 0;
+		for( Int i = first; i < end; ++i )
+		{
+			// a unit whose question needs a whole range query is left to ask it in its own update
+			PartitionManager::JobQueryGuard guard;
+			if( willSearch( s_modulesToCome[ i ], *static_cast<const UnsignedInt *>( now ), s_moodSearchers[ first + found ] )
+					&& !guard.refused() )
+				++found;
+		}
+		s_moodSearcherCounts[ listing ] = found;
+	}
+
+	/** Every unit whose update is still to come this frame and will search, the trigger first. */
+	void listMoodSearches( const MoodSearcher &trigger, UnsignedInt now )
+	{
+		s_modulesToCome.clear();
+		TheGameLogic->listModulesToCome( s_modulesToCome );
+		const Int listings = ( (Int)s_modulesToCome.size() + MODULES_PER_LISTING - 1 ) / MODULES_PER_LISTING;
+		s_moodSearchers.resize( listings * MODULES_PER_LISTING );
+		s_moodSearcherCounts.resize( listings );
+		JobSystem::parallel_for( listings, 1, listMoodSearchersJob, &now );
+
+		Int most = 1;
+		for( Int listing = 0; listing < listings; ++listing )
+			most += s_moodSearcherCounts[ listing ];
+		s_moodSearches.resize( most );
+
+		Int count = 0;
+		const auto add = [ &count ]( const MoodSearcher &searcher )
+		{
+			MoodSearch &search = s_moodSearches[ count++ ];
+			search.ai = searcher.ai;
+			search.scan = searcher.scan;
+			search.attackMove = searcher.attackMove;
+		};
+		add( trigger );
+		for( Int listing = 0; listing < listings; ++listing )
+		{
+			for( Int i = 0; i < s_moodSearcherCounts[ listing ]; ++i )
+			{
+				const MoodSearcher &searcher = s_moodSearchers[ listing * MODULES_PER_LISTING + i ];
+				if( searcher.ai != trigger.ai )
+					add( searcher );
+			}
+		}
+		s_moodSearches.resize( count );
+	}
+
+	void runMoodSearches( const MoodSearcher &trigger, UnsignedInt now )
 	{
 		s_moodSearchFrame = now;
-		s_moodSearches.clear();
-
-		MoodSearch first;
-		first.ai = trigger;
-		first.scan = triggerScan;
-		first.attackMove = triggerAttackMove;
-		s_moodSearches.push_back( first );
-		/* The lazy caches a search reads are filled in this one walk, on the logic thread, so the jobs only
-			 read them: the AI's worth and armour tables and name keys for every Object's template
-			 (AI_prewarmTargetTables), and an aircraft's facing for the searches that read it. They fill
-			 whether or not this frame then searches ahead; a fill is the same whenever it happens. An
-			 Object's own armour is not asked here any more: a job works it out under Thing::CachePeek
-			 without storing it, and the template's cache of armour sets it reads already holds every
-			 Object's flags, since ActiveBody works them out the moment they change. Asking it of every
-			 Object every frame was a lock and a map lookup apiece, about a third of this function at 3000
-			 objects. A height above the ground is likewise worked out in the job and not stored. */
-		Int objectCount = 0;
-		for( Object *o = TheGameLogic->getFirstObject(); o; o = o->getNextObject() )
-		{
-			AI_prewarmTargetTables( o );
-			++objectCount;
-
-			AIUpdateInterface *ai = o->getAI();
-			if( ai == NULL )
-				continue;
-			// an aircraft's forward arc reads its facing, a lazy cache filled here rather than in a job
-			if( ai == trigger )
-			{
-				if( triggerScan.arc == 1 )
-					o->getUnitDirectionVector2D();
-				continue;
-			}
-			// An AI a disable halts (a building out of power, anything EMPed or hacked) does not update, so it
-			// never takes an answer, and its mood clock stands where it stopped: every frame of a brownout
-			// searched for each dark Laser Defense turret all over again. 15 of them over a crowd of 600
-			// were 6.4 ms of every frame (GitHub #216).
-			if( o->isAIHaltedByDisable() )
-				continue;
-			// an attack move scans on its own clock (AIAttackMoveToState::update), an idle unit on the mood clock
-			const Bool attackMove = ai->attackMoveScansThisFrame( now );
-			if( !attackMove && ( ai->getNextMoodCheckTime() > now || !ai->isIdle() ) )
-				continue;
-			if( !ai->wouldSearchForMoodTarget( !attackMove ) )
-				continue;
-			MoodSearch s;
-			Object *answer = NULL;
-			if( !ai->describeMoodScan( TRUE, attackMove, FALSE, s.scan, &answer ) )
-				continue;
-			if( s.scan.arc == 1 )
-				o->getUnitDirectionVector2D();
-			s.ai = ai;
-			s.attackMove = attackMove;
-			s_moodSearches.push_back( s );
-		}
+		listMoodSearches( trigger, now );
 		if( (Int)s_moodSearches.size() < MOOD_SEARCH_MINIMUM )
 		{
 			s_moodSearches.clear();
@@ -8100,7 +8139,7 @@ namespace
 			 fills past the smaller of the two. Its pool blocks are taken here, on the logic thread, by one
 			 throwaway fill that recycle() keeps as spares: a job then takes nothing from the pool (the
 			 iterator's blocks were the last allocations from a job in HEADLESS JOBS, TODO 190). */
-		const Int fill = min( objectCount, (Int)MOOD_SEARCH_CAPACITY );
+		const Int fill = min( ThePartitionManager->getModuleCount(), (Int)MOOD_SEARCH_CAPACITY );
 		const Int slots = min( JobSystem::workerCount() + 1, (Int)MOOD_SEARCH_SLOTS );
 		for( Int s = 0; s < slots; ++s )
 		{
@@ -8165,7 +8204,7 @@ Bool AIUpdate_takeMoodSearch( AIUpdateInterface *ai, const AIUpdateInterface::Mo
 {
 	// a -scenario run plays the same: its TARGET PICK lines come from the jobs then, in search order
 	if( s_moodSearchFrame != now )
-		runMoodSearches( ai, scan, attackMove, now );
+		runMoodSearches( MoodSearcher{ ai, scan, attackMove }, now );
 	if( ai->m_moodBatchFrame != now )
 		return FALSE;
 	ai->m_moodBatchFrame = 0xFFFFFFFF;		// one answer, one take

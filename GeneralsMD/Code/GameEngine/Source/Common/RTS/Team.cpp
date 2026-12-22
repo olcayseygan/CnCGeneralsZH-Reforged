@@ -1720,7 +1720,7 @@ Object *Team::getTeamTargetObject(void)
 		// Let team members acquire aircraft individually.  jba. [8/27/2003]
 		target = NULL;
 	}
-	if (target == NULL) {
+	if (target == NULL && !Thing::isCachePeek()) {
 		m_commonAttackTarget = INVALID_ID;
 	}
 	return target;

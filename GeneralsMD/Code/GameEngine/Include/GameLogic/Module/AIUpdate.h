@@ -621,6 +621,7 @@ public:
 
 	virtual void prepareUpdate();						///< asks the flow field where the unit will steer for
 	virtual void prefetchUpdate(Int step) const;
+	void prefetchGroundMovement() const;		///< what Pathfinder::updatePos reads of a unit its physics moved
 	virtual UpdateSleepTime update( void );	///< update this object's AI
 
 	/// if we are attacking "fromID", stop that and attack "toID" instead

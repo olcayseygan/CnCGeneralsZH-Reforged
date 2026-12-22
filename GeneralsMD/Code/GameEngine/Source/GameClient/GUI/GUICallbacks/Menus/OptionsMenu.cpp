@@ -2901,6 +2901,7 @@ namespace
 		{ "FullDetailAtDistance", ROW_REFORGED },
 		{ "TargetMarkers", ROW_REFORGED },
 		{ "LightingStyle", ROW_NEXT_MAP | ROW_REFORGED },
+		{ "UnitContrast", ROW_REFORGED | ROW_D3D11 },
 		{ "MapLight", ROW_NEXT_MAP | ROW_D3D11 },
 		{ "SunShafts", ROW_REFORGED | ROW_D3D11 },
 		{ "AmbientOcclusion", ROW_REFORGED | ROW_D3D11 },
@@ -2956,7 +2957,8 @@ namespace
 	const char *const TheDirect3D11OnlyRows[] = { "MapLight", "TeamGlow", "WaterFoam", "GroundMarks", "Firelight", "HemiAmbient",
 		"AmbientOcclusion", "InternalHdr", "Weather", "WaterSplashes", "Atmosphere", "StructureCollapse", "KeepWrecks", "FoliageQuality",
 		"SunShafts", "TerrainRelief", "RenderScale", "Upscaler", "Sharpening", "SunSize",
-		"LowLatency", "TracedLightResolution", "FrameGeneration", "LightBounces", "RayDenoiser", "DepthOfField" };
+		"LowLatency", "TracedLightResolution", "FrameGeneration", "LightBounces", "RayDenoiser", "DepthOfField",
+		"UnitContrast" };
 
 	// the merged lists' views and the models behind them, and the preset-driven models the slider still drives
 	const char *const TheMergedModels[] =
@@ -7034,6 +7036,7 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 		findOptionWidget( *findOptionDef( worldEffects[ i ] ) )->winEnable( RenderEffects::WorldEffectsAvailable() );
 	findOptionWidget(*findOptionDef("Firelight"))->winEnable(TheDisplay && TheDisplay->supportsPerPixelLighting());
 	findOptionWidget(*findOptionDef("HemiAmbient"))->winEnable(TheDisplay && TheDisplay->supportsHemisphericAmbient());
+	findOptionWidget(*findOptionDef("UnitContrast"))->winEnable(FALSE);	// the SDL renderer does not take DRAW_EFFECT_UNIT
 #endif
 #if defined(__linux__)
 	// The game side of the haze, the atmosphere and the weather is built for Linux only so far.

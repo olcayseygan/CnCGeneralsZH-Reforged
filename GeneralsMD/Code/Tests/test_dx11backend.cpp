@@ -1157,6 +1157,93 @@ TEST(dx11backend_an_additive_draw_takes_the_glow_gain_past_white)
 	backend.Shutdown();
 }
 
+// A unit's contrast on an orange team's paint in full light: brighter and deeper, never past white,
+// and still orange.  Cut back one channel at a time it came out as gold, red and green both full.  A
+// draw that blends, and the plain draw after it, keep the paint as it was.
+TEST(dx11backend_a_units_contrast_keeps_an_orange_team_orange)
+{
+	DX11DeviceClass device;
+	CHECK(device.Create_Offscreen());
+	ID3D11Device * d3d = device.Get_Device();
+
+	DX11BackendClass backend;
+	CHECK(backend.Initialise(&device));
+
+	D3D11_TEXTURE2D_DESC target_description;
+	memset(&target_description, 0, sizeof(target_description));
+	target_description.Width = TARGET_SIZE;
+	target_description.Height = TARGET_SIZE;
+	target_description.MipLevels = 1;
+	target_description.ArraySize = 1;
+	target_description.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+	target_description.SampleDesc.Count = 1;
+	target_description.Usage = D3D11_USAGE_DEFAULT;
+	target_description.BindFlags = D3D11_BIND_RENDER_TARGET;
+
+	ID3D11Texture2D * target = NULL;
+	CHECK(SUCCEEDED(d3d->CreateTexture2D(&target_description, NULL, &target)));
+	D3D11_TEXTURE2D_DESC staging_description = target_description;
+	staging_description.Usage = D3D11_USAGE_STAGING;
+	staging_description.BindFlags = 0;
+	staging_description.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+	ID3D11Texture2D * staging = NULL;
+	CHECK(SUCCEEDED(d3d->CreateTexture2D(&staging_description, NULL, &staging)));
+	ID3D11RenderTargetView * target_view = NULL;
+	CHECK(SUCCEEDED(d3d->CreateRenderTargetView(target, NULL, &target_view)));
+	device.Get_Context()->OMSetRenderTargets(1, &target_view, NULL);
+
+	backend.Set_Viewport(0, 0, TARGET_SIZE, TARGET_SIZE);
+	configure_unlit_pass_through(backend);
+	BackendVertex orange[4];
+	memcpy(orange, QUAD_VERTICES, sizeof(orange));
+	for (unsigned index = 0; index < 4; ++index) {
+		orange[index].Diffuse = 0xffffa019;
+	}
+	ID3D11Buffer * vertices = NULL;
+	CHECK(DX11Resource_Create_Vertex_Buffer(d3d, sizeof(orange), D3DPOOL_MANAGED, 0, orange, &vertices));
+	ID3D11Buffer * indices = NULL;
+	CHECK(DX11Resource_Create_Index_Buffer(d3d, sizeof(QUAD_INDICES), D3DPOOL_MANAGED, 0,
+		QUAD_INDICES, &indices));
+	backend.Set_Stream_Source(vertices, sizeof(BackendVertex), 0);
+	backend.Set_Indices(indices, DXGI_FORMAT_R16_UINT);
+	backend.Set_Render_State(D3DRS_SRCBLEND, D3DBLEND_ONE);
+	backend.Set_Render_State(D3DRS_DESTBLEND, D3DBLEND_ZERO);
+
+	const float no_numbers[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+	const float plain_green = 160.0f / 255.0f;
+	const float plain_blue = 25.0f / 255.0f;
+	struct Case { unsigned Effect; DWORD Blend; float LeastGreen; float MostGreen; float Blue; };
+	const Case cases[] = {
+		{ DRAW_EFFECT_UNIT, FALSE, 0.45f, 0.60f, 0.0f },
+		{ DRAW_EFFECT_UNIT, TRUE, plain_green - 0.01f, plain_green + 0.01f, plain_blue },
+		{ DRAW_EFFECT_NONE, FALSE, plain_green - 0.01f, plain_green + 0.01f, plain_blue },
+	};
+	for (unsigned index = 0; index < sizeof(cases) / sizeof(cases[0]); ++index) {
+		backend.Set_Draw_Effect(cases[index].Effect, no_numbers);
+		backend.Set_Render_State(D3DRS_ALPHABLENDENABLE, cases[index].Blend);
+		CHECK(backend.Draw_Indexed_Triangles(6, 0, 0));
+
+		device.Get_Context()->CopyResource(staging, target);
+		D3D11_MAPPED_SUBRESOURCE mapped;
+		CHECK(SUCCEEDED(device.Get_Context()->Map(staging, 0, D3D11_MAP_READ, 0, &mapped)));
+		const unsigned short * centre = reinterpret_cast<const unsigned short *>(
+			static_cast<const unsigned char *>(mapped.pData) + mapped.RowPitch * (TARGET_SIZE / 2))
+			+ (TARGET_SIZE / 2) * 4;
+		const float green = half_to_float(centre[1]);
+		CHECK_NEAR(half_to_float(centre[0]), 1.0f, 0.01f);
+		CHECK(green >= cases[index].LeastGreen && green <= cases[index].MostGreen);
+		CHECK_NEAR(half_to_float(centre[2]), cases[index].Blue, 0.01f);
+		device.Get_Context()->Unmap(staging, 0);
+	}
+
+	indices->Release();
+	vertices->Release();
+	target_view->Release();
+	staging->Release();
+	target->Release();
+	backend.Shutdown();
+}
+
 static const char * const CACHE_FILE_NAME = "dx11backend_test_shaders.cache";
 static const long LAST_RECORD_CUT_BYTES = 4;
 

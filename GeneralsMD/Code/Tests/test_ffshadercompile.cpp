@@ -205,6 +205,38 @@ TEST(ffshadercompile_leaf_transmission_reuses_the_tree_sample)
 	if (compile) CHECK(compiles(compile, hlsl, D3D11_PROFILE));
 }
 
+// A unit's contrast is a program of its own that bends the paint before the shade, samples nothing
+// more, and is Direct3D 11's alone.
+TEST(ffshadercompile_unit_contrast_bends_the_paint_before_the_shade)
+{
+	D3DCompileFunction compile = load_compiler();
+	CombinerDescription unit;
+	unit.StageCount = 1;
+	unit.Stages[0] = one_stage(D3DTOP_MODULATE, D3DTA_TEXTURE, D3DTA_DIFFUSE,
+		D3DTOP_MODULATE, D3DTA_TEXTURE, D3DTA_DIFFUSE, 0, true);
+	unit.ShadowReceiving = true;
+	const std::string plain_key = CombinerShader_Key(unit);
+	std::string plain;
+	CHECK(CombinerShader_Generate(unit, COMBINER_SHADER_TARGET_D3D11, plain));
+	CHECK(plain.find("unit_gain") == std::string::npos);
+
+	unit.UnitContrast = true;
+	CHECK(CombinerShader_Key(unit) == plain_key + ":U");
+	std::string eleven;
+	std::string nine;
+	CHECK(CombinerShader_Generate(unit, COMBINER_SHADER_TARGET_D3D11, eleven));
+	CHECK(CombinerShader_Generate(unit, COMBINER_SHADER_TARGET_D3D9, nine));
+	const size_t bend = eleven.find("* unit_gain;");
+	CHECK(bend != std::string::npos);
+	// Cut back as one colour, or an orange team in the sun turns gold.
+	CHECK(eleven.find("current.rgb *= min(1.0, 1.0 / max(", bend) != std::string::npos);
+	CHECK(bend < eleven.rfind("light_reaching(input.Position)"));
+	CHECK(nine.find("unit_gain") == std::string::npos);
+	if (compile != NULL) {
+		CHECK(compiles(compile, eleven, D3D11_PROFILE));
+	}
+}
+
 // The tree shadow pass reads the texture factor for its colour and its alpha both, and reads no
 // varying but one coordinate set.  Under ps_4_0 an unread input is still a declared one.
 TEST(ffshadercompile_the_tree_shadow_program_compiles)

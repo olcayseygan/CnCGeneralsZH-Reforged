@@ -119,6 +119,7 @@
 #include "visrasterizer.h"
 #include "wwmemlog.h"
 #include "dx8rendererdebugger.h"
+#include "ffshader.h"
 #include <stdio.h>
 #include <wwprofile.h>
 
@@ -854,6 +855,11 @@ void MeshClass::Render(RenderInfoClass & rinfo)
 void MeshClass::Take_Draw_Effect(const RenderInfoClass & rinfo)
 {
 	m_drawEffect = rinfo.drawEffect;
+	// A sorted mesh blends, which a unit's contrast leaves alone, and a tag would only hold it out of
+	// the sorting pool's batches (Run_Stays_In_Order).
+	if (m_drawEffect == DRAW_EFFECT_UNIT && Model->Get_Flag(MeshGeometryClass::SORT)) {
+		m_drawEffect = DRAW_EFFECT_NONE;
+	}
 	for (int i = 0; i < 4; ++i) {
 		m_drawEffectParameters[i] = rinfo.drawEffectParameters[i];
 	}

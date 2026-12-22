@@ -16,6 +16,12 @@ Two took whole matches with them. A computer opponent strong enough to split its
 
 The rest were smaller doors: coming back to the online lobby after a co-op mission, quitting the game on Linux and Mac, pressing Accept in a LAN room whose host had just closed it, going on to the next Generals Challenge mission from the score screen, and the score screen of an install that still carries the original Generals' layout file.
 
+## Units that stand off the ground
+
+A green tank on the dark grass of Forgotten Forest was easy to lose, and the thicker grass and haze of the newer looks made it easier. Nearly half of what you saw of a unit there was within a shade of the ground beside it. Options > Graphics > Unit Contrast brings that under a third: soldiers, vehicles and aircraft get deeper colour, with the bright and dark parts of their paint pushed apart. It does nearly as much for a night map. On sand it does the least, since GLA paint is the colour of the desert.
+
+The ground, the trees and the buildings keep the picture they had, and so does a wreck, so a living tank is easier to pick out among dead ones. It is off until you tick it, works at once in a match, and needs Direct3D 11 with Classic Graphics off.
+
 ## Smoke billows, and a rocket leaves in a cloud of its own
 
 The smoke over a burning tank, a wrecked building or a shell hit is one thick body now, bright on the side that faces the sun and dark on the other, where it was a stack of thin grey cards. It rolls as it rises: each picture of it melts into the next, so it no longer twitches from one shape to another three times a second. It is as short-lived as before and hides no unit for longer than it did.

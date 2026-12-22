@@ -593,6 +593,7 @@ public:
 	inline ThingTemplate *friend_getNextTemplate() const { return m_nextThingTemplate; }
 	inline void friend_setNextTemplate(ThingTemplate *tmplate) { m_nextThingTemplate = tmplate; }
 	inline void friend_setTemplateID(UnsignedShort id) { m_templateID = id; }
+	void friend_addDrawModule( const AsciiString& name, const AsciiString& tag, const ModuleData *data, Int interfaceMask ) { m_drawModuleInfo.addModuleInfo( this, name, tag, data, interfaceMask, FALSE ); }
 
 	Int getEnergyProduction() const { return m_energyProduction; }
 	Int getEnergyBonus() const { return m_energyBonus; }

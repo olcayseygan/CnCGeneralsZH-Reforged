@@ -55,7 +55,7 @@ const float GROUNDED_BELOW = 3.0f;
 
 struct Material
 {
-	char texture[33];					///< LWFort_Stone.tga, LWFrag_InnerStone.tga
+	std::string texture;			///< LWFort_Stone.tga, LWFrag_InnerStone.tga
 	unsigned char flags;			///< MATERIAL_*
 	unsigned char cls;				///< an inner material's class, 1 stone to 5 sand
 };
@@ -150,8 +150,9 @@ inline bool parse( const unsigned char *data, size_t size, Asset &out )
 	for( unsigned m = 0; m < materials; ++m )
 	{
 		Material &mat = out.materials[m];
-		r.take( mat.texture, 32 );
-		mat.texture[32] = 0;
+		char texture[33] = { 0 };
+		r.take( texture, 32 );
+		mat.texture = texture;
 		mat.flags = r.u8();
 		mat.cls = r.u8();
 		r.u16();
@@ -441,6 +442,57 @@ inline float boxDistanceSquared( const Fragment &f, const float point[3] )
 	return d;
 }
 
+/// Where something that leans on a building is: the corners of its box and the middle, model space.
+struct Leaning
+{
+	enum { POINTS = 9 };
+	float points[POINTS][3];
+	std::vector<unsigned> fragments;		///< what it leans on (leanOn): it goes with the first of them that does
+};
+
+/** Finds the fragments each thing leans on: for each of its points the one whose box is nearest, of several
+	the point lies in the one whose centroid is.  A thing none of whose points comes near a fragment hangs on
+	another, as a flag does on its pole, and goes with that one. */
+inline void leanOn( const Asset &a, std::vector<Leaning> &things )
+{
+	const float HANGS_FREE = 3.0f;
+	std::vector<unsigned char> hangs( things.size(), 1 );
+	for( size_t t = 0; t < things.size(); ++t )
+		for( int p = 0; p < Leaning::POINTS; ++p )
+		{
+			const float *point = things[t].points[p];
+			unsigned best = 0;
+			std::pair<float, float> nearest;
+			for( size_t f = 0; f < a.fragments.size(); ++f )
+			{
+				const std::pair<float, float> distance( boxDistanceSquared( a.fragments[f], point ), detail::distanceSquared( a.fragments[f].centroid, point ) );
+				if( f > 0 && !( distance < nearest ) )
+					continue;
+				nearest = distance;
+				best = (unsigned)f;
+			}
+			if( nearest.first <= HANGS_FREE * HANGS_FREE )
+				hangs[t] = 0;
+			if( std::find( things[t].fragments.begin(), things[t].fragments.end(), best ) == things[t].fragments.end() )
+				things[t].fragments.push_back( best );
+		}
+	for( size_t t = 0; t < things.size(); ++t )
+	{
+		if( !hangs[t] )
+			continue;
+		float nearest = -1.0f;
+		for( size_t o = 0; o < things.size(); ++o )
+			for( int p = 0; !hangs[o] && p < Leaning::POINTS * Leaning::POINTS; ++p )
+			{
+				const float distance = detail::distanceSquared( things[t].points[p / Leaning::POINTS], things[o].points[p % Leaning::POINTS] );
+				if( nearest >= 0.0f && distance >= nearest )
+					continue;
+				nearest = distance;
+				things[t].fragments = things[o].fragments;
+			}
+	}
+}
+
 /** The fragments a hit at point (model space) with a hole of this radius knocks out, nearest first,
 	and takes them out of standing: those whose centroid or at least half their samples lie in the hole
 	(a hit lands on the surface, so half the hole is air and the centroid rule is what reaches a fortress
@@ -541,8 +593,22 @@ struct MeshLook
 	std::vector<std::string> textures;
 };
 
+/** How long the rebuilt art's ending on a texture key is, 0 for retail's own sheet: "_r", or "_rr" where
+	retail's sheet of the ruin has the "_r" name already (CBMogDis03_R). */
+inline size_t rebuiltEnding( const std::string &key )
+{
+	static const char *const ENDINGS[] = { "_rr", "_r" };
+	for( size_t i = 0; i < sizeof( ENDINGS ) / sizeof( ENDINGS[0] ); ++i )
+	{
+		const size_t length = strlen( ENDINGS[i] );
+		if( key.size() > length && key.compare( key.size() - length, length, ENDINGS[i] ) == 0 )
+			return length;
+	}
+	return 0;
+}
+
 /** A texture key down to the sheet it was made from: a team coloured copy's "#<colour>#" or a hue
-	shifted copy's "#", extension and "!H..S..V.." off, and the rebuilt art's "_r" ending off. */
+	shifted copy's "#", extension and "!H..S..V.." off, and the rebuilt art's ending off. */
 inline std::string sheetStem( const std::string &key )
 {
 	const size_t hash = key.rfind( '#' );
@@ -553,18 +619,16 @@ inline std::string sheetStem( const std::string &key )
 	const size_t dot = stem.rfind( '.' );		// a hue shifted name's extension sits before its "!"
 	if( dot != std::string::npos )
 		stem.resize( dot );
-	const size_t n = stem.size();
-	if( n > 2 && stem.compare( n - 2, 2, "_r" ) == 0 )
-		stem.resize( n - 2 );
+	stem.resize( stem.size() - rebuiltEnding( stem ) );
 	return stem;
 }
 
 /** Whether texture key `other` is the sheet `cut` or a state copy of it: the same stem, or it followed by
-	up to three of the state letters the art uses (damaged D, night N, snow S, E), after an underscore or
-	not (nbrunway_DS_R, TRAirfld_ConcD). */
+	up to four of the state letters the art uses (damaged D and E, night N, snow S, garrisoned G), after an
+	underscore or not (nbrunway_DS_R, TRAirfld_ConcD, CBGCtage01_DNG). */
 inline bool sameSheet( const std::string &cut, const std::string &other )
 {
-	static const size_t STATE_LETTERS_MAX = 3;
+	static const size_t STATE_LETTERS_MAX = 4;
 	const std::string base = sheetStem( cut ), stem = sheetStem( other );
 	if( stem.compare( 0, base.size(), base ) != 0 )
 		return false;
@@ -574,7 +638,7 @@ inline bool sameSheet( const std::string &cut, const std::string &other )
 	if( stem.size() - at > STATE_LETTERS_MAX || ( at == stem.size() && at != base.size() ) )
 		return false;
 	for( ; at < stem.size(); ++at )
-		if( strchr( "dnse", stem[at] ) == NULL )
+		if( strchr( "dnseg", stem[at] ) == NULL )
 			return false;
 	return true;
 }
@@ -622,6 +686,51 @@ inline bool findTexture( const std::vector<MeshLook> &model, const std::string &
 				return true;
 			}
 	return false;
+}
+
+/// A sheet's key without the state letters after its last underscore: cbairport_ds to cbairport.
+inline std::string withoutState( const std::string &sheet )
+{
+	const size_t underscore = sheet.rfind( '_' );
+	const bool isStateCopy = underscore != std::string::npos && sheet.find_first_not_of( "dnseg", underscore + 1 ) == std::string::npos;
+	return isStateCopy ? sheet.substr( 0, underscore ) : sheet;
+}
+
+/** Where a model wears a sheet or its state copy, on whatever mesh: the damaged and garrisoned civilian
+	houses are modelled again, with other mesh names, over sheets laid out as the first.  The shortest name
+	wins, CBAirport_D before the lit windows' CBAirport_DN.  A house cut on a snow map wears a copy itself,
+	and its damaged one is CBAirport_DS: another copy of the same sheet.  FALSE when no mesh wears one. */
+inline bool findStateCopy( const std::vector<MeshLook> &model, const std::string &sheet, unsigned &mesh, unsigned &slot )
+{
+	size_t shortest = std::string::npos;
+	for( size_t m = 0; m < model.size(); ++m )
+		for( size_t k = 0; k < model[m].textures.size(); ++k )
+		{
+			const size_t length = sheetStem( model[m].textures[k] ).size();
+			if( length >= shortest || !sameSheet( sheet, model[m].textures[k] ) )
+				continue;
+			shortest = length;
+			mesh = (unsigned)m;
+			slot = (unsigned)k;
+		}
+	const std::string stem = sheetStem( sheet ), plain = withoutState( stem );
+	return shortest != std::string::npos || ( plain != stem && findStateCopy( model, plain, mesh, slot ) );
+}
+
+/** Whether a mesh of a garrisoned copy is something the garrison brought, sandbags, wire or its flag, and no
+	wall of the house: the cut model has neither its name nor a sheet of its. */
+inline bool isBroughtByGarrison( const std::vector<MeshLook> &cut, const MeshLook &worn )
+{
+	for( size_t m = 0; m < cut.size(); ++m )
+	{
+		if( cut[m].mesh == worn.mesh )
+			return false;
+		for( size_t k = 0; k < cut[m].textures.size(); ++k )
+			for( size_t w = 0; w < worn.textures.size(); ++w )
+				if( sameSheet( cut[m].textures[k], worn.textures[w] ) )
+					return false;
+	}
+	return true;
 }
 
 /** A model's name as the asset manager's copies carry it, lower case: a team coloured, scaled or
@@ -683,15 +792,17 @@ inline int pickDraw( const std::vector<int> &shared )
 	return best >= 0 ? best : first;
 }
 
-/// The damaged sheets a texture may have, in the order to try them: retail's <name>_D, then <name>D.
+/** The damaged sheets a texture may have, in the order to try them: retail's <name>_D, then <name>D.  A
+	rebuilt sheet's are rebuilt too, <name>_D_r. */
 inline bool damagedNames( const char *name, std::string out[2] )
 {
 	const char *dot = name ? strrchr( name, '.' ) : NULL;
 	if( dot == NULL )
 		return false;
-	const std::string base( name, dot - name );
-	out[0] = base + "_D" + dot;
-	out[1] = base + "D" + dot;
+	const size_t rebuilt = rebuiltEnding( textureKey( name ) );
+	const std::string base( name, dot - name - rebuilt ), ending = std::string( rebuilt ? "_r" : "" ) + dot;
+	out[0] = base + "_D" + ending;
+	out[1] = base + "D" + ending;
 	return true;
 }
 

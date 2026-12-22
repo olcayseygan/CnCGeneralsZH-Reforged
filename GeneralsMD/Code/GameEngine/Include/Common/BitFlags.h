@@ -204,6 +204,12 @@ public:
 		return m_bits.count();
 	}
 
+	/// differs between compilers: for a lookup table, never for anything the game is played by
+	inline size_t hash() const
+	{
+		return std::hash< std::bitset<NUMBITS> >()( m_bits );
+	}
+
 	inline Bool any() const
 	{
 		return m_bits.any();

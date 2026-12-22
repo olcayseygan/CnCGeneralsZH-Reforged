@@ -32,7 +32,7 @@ Its name, what you built and lost of it and how your last match went stand under
 
 To know which unit is yours, the game counts what you build and lose in your online matches and keeps that in a file on your own PC, one for each account. Replays and matches you only watch leave it alone. Workers and dozers are never the favourite, or everyone's would be a dozer.
 
-It costs about 0.4 ms a frame. Direct3D 9 and Classic Graphics show the same scene without the blur and the shadows, and phones keep the old backdrop.
+It takes about 0.9 ms of the processor's time a frame, and only while you stand on that page. Direct3D 9 and Classic Graphics show the same scene without the blur and the shadows, and phones keep the old backdrop.
 
 ## Every house on the map breaks apart
 

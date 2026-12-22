@@ -3002,13 +3002,12 @@ void rollRoad(UnitStage &s, const StageLie &lie, const StageLook &look)
 		Matrix3D placed = standing.lies;
 		placed.Scale(scale);
 		placed.Set_Translation(at);
-		const Bool shades = !s.flies && at.X + thing.reach > scene.shadowLo.X && at.X - thing.reach < scene.shadowHi.X
-			&& at.Y + thing.reach > scene.shadowLo.Y && at.Y - thing.reach < scene.shadowHi.Y;
 		for (size_t m = 0; m < standing.meshes.size(); ++m)
 		{
 			standing.meshes[m]->Set_ObjectScale(scale);
 			standing.meshes[m]->Set_Transform(placed);
-			if (shades)
+			// what goes by behind the unit leaves the sun's map in mid picture, where its shade went off at once
+			if (thing.foreground && !s.flies)
 				scene.casters.push_back(standing.meshes[m]);
 		}
 		if (night)
@@ -3340,7 +3339,7 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName )
 	s.sharp = 0.5f * ( hi.Y - lo.Y );
 	addToStage( s, s.unit );
 	addToStage( s, s.rider );
-	// the sun's map: the unit, the long shadow it throws to the lower left, and what goes by right behind it
+	// the sun's map: the unit, the long shadow it throws to the lower left, and the foreground on its way past
 	s.set.scene->shadowLo = lo - Vector3( 80.0f, 80.0f, 10.0f );
 	s.set.scene->shadowHi = hi + Vector3( 60.0f, 110.0f, 30.0f );
 	if( s.flies )

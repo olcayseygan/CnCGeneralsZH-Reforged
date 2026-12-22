@@ -28,6 +28,7 @@
 #include "W3DDevice/GameClient/W3DRoadBuffer.h"
 
 #include <limits>
+#include <vector>
 
 // The names the game's executable supplies, as test_install_textures supplies them.
 static char s_noAppPrefix[] = "";
@@ -54,6 +55,54 @@ TEST(road_columns_are_one_a_cell_at_least_two_and_never_longer_than_the_map)
 	CHECK_EQ(W3DRoadBuffer::roadColumnCountFor(std::numeric_limits<float>::quiet_NaN(), x, y), 2);
 	// no map at all: the floor
 	CHECK_EQ(W3DRoadBuffer::roadColumnCountFor(500.0f, 0, 0), 2);
+}
+
+/*
+ * The thinned road over a profile: how far its lines go under the ground and over it, and what is kept.
+ */
+struct ThinnedRoad { Real m_under, m_over; Int m_kept; };
+
+static ThinnedRoad thinRoad(const std::vector<Real> &ground)
+{
+	const Int last = (Int)ground.size() - 1;
+	std::vector<Int> kept(1, 0);
+	Real steepest = W3DRoadBuffer::ANY_SLOPE;
+	for (Int column = 1; column < last; column++)
+		if (!W3DRoadBuffer::columnSpared((Real)(column - kept.back()), 1.0f, ground[kept.back()], ground[column], ground[column + 1], &steepest))
+			kept.push_back(column);
+	kept.push_back(last);
+	ThinnedRoad road = { 0.0f, 0.0f, (Int)kept.size() };
+	for (size_t k = 1; k < kept.size(); k++)
+		for (Int column = kept[k - 1]; column <= kept[k]; column++) {
+			const Real share = (Real)(column - kept[k - 1])/(Real)(kept[k] - kept[k - 1]);
+			const Real over = ground[kept[k - 1]]*(1.0f - share) + ground[kept[k]]*share - ground[column];
+			road.m_under = max(road.m_under, -over);
+			road.m_over = max(road.m_over, over);
+		}
+	return road;
+}
+
+TEST(a_thinned_road_goes_neither_under_the_ground_nor_a_height_step_over_it)
+{
+	const Real STEP = 0.625f, ROUNDING = 0.001f;
+	// a generated Apocalypse map's north road over a gentle brow: three cells of it were under the ground
+	std::vector<Real> brow(21, 92.5f);
+	brow.insert(brow.end(), 5, 91.875f);
+	brow.insert(brow.end(), 5, 91.25f);
+	// level, then a ramp: held to its last column alone, the road hung 4.2 over the foot of it
+	std::vector<Real> ramp(20, 0.0f);
+	for (Int column = 1; column <= 10; column++)
+		ramp.push_back(column*STEP);
+	const std::vector<Real> level(30, 91.25f);
+
+	const std::vector<Real> *grounds[] = { &brow, &ramp, &level };
+	for (const std::vector<Real> *ground : grounds) {
+		const ThinnedRoad road = thinRoad(*ground);
+		CHECK(road.m_under < ROUNDING);
+		CHECK(road.m_over < 1.1f*STEP + ROUNDING);
+		CHECK(road.m_kept < (Int)ground->size()/2);
+	}
+	CHECK_EQ(thinRoad(level).m_kept, 2);
 }
 
 /*

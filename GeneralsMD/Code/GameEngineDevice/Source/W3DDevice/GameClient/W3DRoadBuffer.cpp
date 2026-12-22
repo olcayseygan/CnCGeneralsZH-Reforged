@@ -191,8 +191,7 @@ void RoadType::loadTexture(AsciiString path, Int ID)
 	m_roadTexture->Get_Filter().Set_U_Addr_Mode(TextureFilterClass::TEXTURE_ADDRESS_REPEAT);
 	m_roadTexture->Get_Filter().Set_V_Addr_Mode(TextureFilterClass::TEXTURE_ADDRESS_REPEAT);
 
-	m_vertexRoad=NEW_REF(DX8VertexBufferClass,(DX8_FVF_XYZDUV1,TheGlobalData->m_maxRoadVertex+4, (s_dynamic?DX8VertexBufferClass::USAGE_DYNAMIC:DX8VertexBufferClass::USAGE_DEFAULT)));
-	m_indexRoad=NEW_REF(DX8IndexBufferClass,(TheGlobalData->m_maxRoadIndex+4, (s_dynamic?DX8IndexBufferClass::USAGE_DYNAMIC:DX8IndexBufferClass::USAGE_DEFAULT)));
+	makeRoom(0, 0);
 	m_numRoadVertices=0;
 	m_numRoadIndices=0;
 
@@ -200,6 +199,28 @@ void RoadType::loadTexture(AsciiString path, Int ID)
 	m_texturePath = path;
 #endif
 	m_uniqueID = ID;
+}
+
+//=============================================================================
+// RoadType makeRoom
+//=============================================================================
+/** GameData.ini's 3000 vertices a type are full on a large map paved in one road, and what came after
+was left out: the roads carried past the edge first, then the map's own. */
+//=============================================================================
+void RoadType::makeRoom(Int numVertices, Int numIndices)
+{
+	const Int SPARE = 4;
+	const Int MOST = 65535;	// the indices are 16 bits, and so are the buffers' own counts
+	const Int vertices = min(max(numVertices, TheGlobalData->m_maxRoadVertex) + SPARE, MOST);
+	const Int indices = min(max(numIndices, TheGlobalData->m_maxRoadIndex) + SPARE, MOST);
+	if (m_vertexRoad == NULL || m_vertexRoad->Get_Vertex_Count() < vertices) {
+		REF_PTR_RELEASE(m_vertexRoad);
+		m_vertexRoad=NEW_REF(DX8VertexBufferClass,(DX8_FVF_XYZDUV1, vertices, (s_dynamic?DX8VertexBufferClass::USAGE_DYNAMIC:DX8VertexBufferClass::USAGE_DEFAULT)));
+	}
+	if (m_indexRoad == NULL || m_indexRoad->Get_Index_Count() < indices) {
+		REF_PTR_RELEASE(m_indexRoad);
+		m_indexRoad=NEW_REF(DX8IndexBufferClass,(indices, (s_dynamic?DX8IndexBufferClass::USAGE_DYNAMIC:DX8IndexBufferClass::USAGE_DEFAULT)));
+	}
 }
 
 #ifdef LOAD_TEST_ASSETS
@@ -576,6 +597,21 @@ Int W3DRoadBuffer::roadColumnCountFor(Real roadLen, Int xExtent, Int yExtent)
 	return columns;
 }
 
+/** The column goes when the straight line between the last column kept and the next one passes over its
+ground, and over neither it nor a column gone before it by more than a height step.  The two distances
+stood the wrong way round: the farther a neighbour was the more it weighed, so on the brow of a gentle
+slope a road ran on under the ground, a few cells of it missing. */
+Bool W3DRoadBuffer::columnSpared(Real toPrevious, Real toNext, Real previousZ, Real z, Real nextZ, Real *steepest)
+{
+	const Real MAX_ERROR = MAP_HEIGHT_SCALE*1.1f;
+	*steepest = min(*steepest, (z + MAX_ERROR - previousZ)/toPrevious);
+	const Real lineZ = (previousZ*toNext + nextZ*toPrevious)/(toPrevious + toNext);
+	const Bool spared = lineZ >= z && (nextZ - previousZ)/(toPrevious + toNext) < *steepest;
+	if (!spared)
+		*steepest = ANY_SLOPE;
+	return spared;
+}
+
 Int W3DRoadBuffer::roadColumnCount(Real roadLen) const
 {
 	return roadColumnCountFor(roadLen, m_map ? m_map->getXExtent() : 0, m_map ? m_map->getYExtent() : 0);
@@ -595,7 +631,7 @@ void W3DRoadBuffer::loadFloat4PtSection(RoadSegment *pRoad, Vector2 loc,
 {
 	
 	const Real FLOAT_AMOUNT = MAP_HEIGHT_SCALE/8;
-	const Real MAX_ERROR = MAP_HEIGHT_SCALE*1.1f;
+	Real steepest = ANY_SLOPE;
 	UnsignedShort ib[MAX_SEG_INDEX];
 	VertexFormatXYZDUV1 vb[MAX_SEG_VERTEX];
 	Int numRoadVertices = 0;
@@ -704,22 +740,9 @@ void W3DRoadBuffer::loadFloat4PtSection(RoadSegment *pRoad, Vector2 loc,
 				curColumn = nextColumn;
 			} else {
 				if (prevColumn.collapsed && curColumn.collapsed && nextColumn.collapsed) {
-					Bool okToDelete = false;
-
-					Real theZ = prevColumn.vtx[0].Z * (curColumn.uIndex-prevColumn.uIndex) + 
-										nextColumn.vtx[0].Z * (nextColumn.uIndex-curColumn.uIndex);
-					theZ /= nextColumn.uIndex-prevColumn.uIndex;
-					if (theZ >= curColumn.vtx[0].Z && theZ < curColumn.vtx[0].Z + MAX_ERROR) {
-						theZ = prevColumn.vtx[1].Z * (curColumn.uIndex-prevColumn.uIndex) + 
-											nextColumn.vtx[1].Z * (nextColumn.uIndex-curColumn.uIndex);
-						theZ /= nextColumn.uIndex-prevColumn.uIndex;
-						if (theZ >= curColumn.vtx[1].Z && theZ < curColumn.vtx[1].Z + MAX_ERROR) {
-							okToDelete = true;
-						}
-					}
-					if (okToDelete) {
-						curColumn.deleted = true;
-					}				
+					// a collapsed column's two sides stand at one height
+					curColumn.deleted = columnSpared(curColumn.uIndex-prevColumn.uIndex, nextColumn.uIndex-curColumn.uIndex,
+						prevColumn.vtx[0].Z, curColumn.vtx[0].Z, nextColumn.vtx[0].Z, &steepest);
 				}
 			}
 		}
@@ -814,7 +837,7 @@ void W3DRoadBuffer::loadLit4PtSection(RoadSegment *pRoad, UnsignedShort *ib, Ver
 {
 	
 	const Real FLOAT_AMOUNT = MAP_HEIGHT_SCALE/8;
-	const Real MAX_ERROR = MAP_HEIGHT_SCALE*1.1f;
+	Real steepest = ANY_SLOPE;
 
 	
 	if (pRoad->m_uniqueID != m_curUniqueID) {
@@ -930,22 +953,9 @@ void W3DRoadBuffer::loadLit4PtSection(RoadSegment *pRoad, UnsignedShort *ib, Ver
 				curColumn = nextColumn;
 			} else {
 				if (prevColumn.collapsed && curColumn.collapsed && nextColumn.collapsed) {
-					Bool okToDelete = false;
-
-					Real theZ = prevColumn.vtx[0].Z * (curColumn.uIndex-prevColumn.uIndex) + 
-										nextColumn.vtx[0].Z * (nextColumn.uIndex-curColumn.uIndex);
-					theZ /= nextColumn.uIndex-prevColumn.uIndex;
-					if (theZ >= curColumn.vtx[0].Z && theZ < curColumn.vtx[0].Z + MAX_ERROR) {
-						theZ = prevColumn.vtx[1].Z * (curColumn.uIndex-prevColumn.uIndex) + 
-											nextColumn.vtx[1].Z * (nextColumn.uIndex-curColumn.uIndex);
-						theZ /= nextColumn.uIndex-prevColumn.uIndex;
-						if (theZ >= curColumn.vtx[1].Z && theZ < curColumn.vtx[1].Z + MAX_ERROR) {
-							okToDelete = true;
-						}
-					}
-					if (okToDelete) {
-						curColumn.deleted = true;
-					}				
+					// a collapsed column's two sides stand at one height
+					curColumn.deleted = columnSpared(curColumn.uIndex-prevColumn.uIndex, nextColumn.uIndex-curColumn.uIndex,
+						prevColumn.vtx[0].Z, curColumn.vtx[0].Z, nextColumn.vtx[0].Z, &steepest);
 				}
 			}
 		}
@@ -1266,6 +1276,14 @@ void W3DRoadBuffer::loadRoadsInVertexAndIndexBuffers()
 		this->m_roadTypes[m_curRoadType].setNumIndices(0);
 		return;
 	}
+	Int vertices = 0, indices = 0;
+	for (Int i = 0; i < m_numRoads; i++) {
+		if (m_roads[i].m_uniqueID == m_curUniqueID && m_roads[i].m_visible) {
+			vertices += m_roads[i].GetNumVertex();
+			indices += m_roads[i].GetNumIndex();
+		}
+	}
+	m_roadTypes[m_curRoadType].makeRoom(vertices, indices);
 	DX8IndexBufferClass::WriteLockClass lockIdxBuffer(m_roadTypes[m_curRoadType].getIB(), s_dynamic?D3DLOCK_DISCARD:0);
 	DX8VertexBufferClass::WriteLockClass lockVtxBuffer(m_roadTypes[m_curRoadType].getVB(), s_dynamic?D3DLOCK_DISCARD:0);
 	vb=(VertexFormatXYZDUV1*)lockVtxBuffer.Get_Vertex_Array();
@@ -1404,10 +1422,11 @@ void W3DRoadBuffer::loadRoadSegment(UnsignedShort *ib, VertexFormatXYZDUV1 *vb, 
 		return;
 	}
 	Int curVertex = m_curNumRoadVertices;
-	if (curVertex+pRoad->GetNumVertex() >= m_maxRoadVertex || m_curNumRoadIndices+pRoad->GetNumIndex() >= m_maxRoadIndex) {
-		if (pRoad->m_pastEdge)
-			DEBUG_LOG(("ROADS PAST EDGE: a road of type %d carried past the edge left out, %d of %d vertices taken\n",
-				m_curUniqueID, curVertex, m_maxRoadVertex));
+	const Int roomVertices = m_roadTypes[m_curRoadType].getVB()->Get_Vertex_Count();
+	const Int roomIndices = m_roadTypes[m_curRoadType].getIB()->Get_Index_Count();
+	if (curVertex+pRoad->GetNumVertex() > roomVertices || m_curNumRoadIndices+pRoad->GetNumIndex() > roomIndices) {
+		DEBUG_LOG(("ROADS: a road of type %d left out, %d of %d vertices and %d of %d indices taken\n",
+			m_curUniqueID, curVertex, roomVertices, m_curNumRoadIndices, roomIndices));
 		return;
 	}
 	m_curNumRoadVertices += pRoad->GetVertices(vb+curVertex, pRoad->GetNumVertex());

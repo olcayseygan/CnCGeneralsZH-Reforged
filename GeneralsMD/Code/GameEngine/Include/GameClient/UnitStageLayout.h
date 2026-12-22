@@ -684,7 +684,7 @@ inline StageLook UnitStage_look( Int climate, Int weather, Int hour, StageSky *s
 		look.sky[ 1 ] = pale * ( weather == STAGE_RAIN ? 1.0f : 1.04f );
 		look.sky[ 2 ] = pale * ( weather == STAGE_RAIN ? 1.0f : 1.12f );
 		stageMix( look.glow, look.haze[ 0 ], look.haze[ 1 ], look.haze[ 2 ], 1.0f );
-		look.glowHeight = 0.5f;
+		look.glowHeight = weather == STAGE_SNOWFALL ? 0.9f : 0.5f;		// or a far house stands pale before a dark sky
 		stageMix( look.ridge, look.haze[ 0 ] * 0.86f, look.haze[ 1 ] * 0.86f, look.haze[ 2 ] * 0.86f, 1.0f );
 		const Real plain = stageGrey( look.ground );
 		stageMix( look.ground, plain * 0.98f, plain, plain * 1.03f, 0.65f );

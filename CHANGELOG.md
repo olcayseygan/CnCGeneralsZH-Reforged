@@ -24,7 +24,7 @@ Play vs AI also has a fix. With the USA picked for Quick Match it sent you in wi
 
 The online home used to hang over the main menu's backdrop. Now the unit you have built most is behind it, live and on the move. The land goes by out of focus: desert, meadow or snow, with its side's base, villages, woods and burnt out trucks along the way, drawn by lot on every visit. An Overlord carries its gatling, runs on turning tracks and looks about for targets, with dust hanging in the air behind it. A Ranger walks, and his feet stay where he sets them down.
 
-The day goes round in ten minutes while you stand there. Your first visit starts at dusk, the next ones at any hour. When night falls the windows light up house by house, the street lamps come on and your Humvee switches on its headlights.
+The day goes round in ten minutes while you stand there. Your first visit starts at dusk, the next ones at any hour. When night falls the windows light up house by house, the street lamps come on and your Humvee switches on its headlights. Half the visits have weather: a grey sky anywhere, a sandstorm in the desert, rain over the meadows, falling snow in the cold.
 
 Anything that flies is up in the evening sky instead, over a sea of clouds that slides away under it: a Raptor banks along with its burners lit and vapour coming off its wing tips, a Comanche goes nose down with its rotor turning. Before your first online match in this version it is the main tank of the army you last queued with.
 

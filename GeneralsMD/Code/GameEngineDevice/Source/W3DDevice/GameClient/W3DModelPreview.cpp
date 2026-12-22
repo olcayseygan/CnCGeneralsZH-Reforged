@@ -1493,6 +1493,30 @@ const float SHADE_REACH = 1.5f;								// of the hull: its sheet is clear well b
 const float SHADE_LIFTED = 0.25f;							// off the land it would else flicker with
 const UnsignedInt SHADE_COLOUR = 0xB0000000;
 
+/// what a weather fills the air before the eye with, a box of it that goes round: what leaves it on one side
+/// comes in on the other
+struct StageFall
+{
+	Int weather;
+	const char *sheet;
+	Bool puffs;														// in the cells of the dust's sheet
+	Int count;
+	float halfWide, halfLong;							// along the way it goes
+	Vector3 way;													// units a second over the land, the wind to the right in all of them
+	Real colour[3];
+	float cover;
+};
+const char *const DUST_ART = "ReforgedSmokeBillow.tga";
+const StageFall STAGE_FALLS_BY[] =
+{
+	{ STAGE_RAIN, "EXRainDrop.tga", FALSE, 1300, 0.21f, 8.5f, Vector3(190.0f, 0.0f, -760.0f), { 0.80f, 0.89f, 0.93f }, 0.95f },
+	{ STAGE_SNOWFALL, "EXSnowFlake1.tga", FALSE, 1800, 0.21f, 0.21f, Vector3(14.0f, 0.0f, -26.0f), { 0.91f, 0.93f, 0.96f }, 0.95f },
+	{ STAGE_SANDSTORM, "EXRainDrop.tga", FALSE, 500, 0.12f, 13.0f, Vector3(620.0f, 0.0f, -60.0f), { 0.93f, 0.83f, 0.64f }, 0.26f },
+	{ STAGE_SANDSTORM, DUST_ART, TRUE, 60, 9.0f, 18.0f, Vector3(210.0f, 0.0f, 0.0f), { 0.93f, 0.83f, 0.64f }, 0.22f },
+};
+const float FALLS_FROM = 18.0f, FALLS_TO = 150.0f;	// from the eye, and a drop comes up out of nothing at either end
+const float FALLS_LOW = -0.27f, FALLS_HIGH = 0.17f;	// of that far end, from the eye's height
+
 /// a unit shown with what players buy for it standing on it
 struct StageRider
 {
@@ -1636,6 +1660,14 @@ public:
 	void cover(const StageLand &land, const StageLie &lie, const StageLook &look);
 };
 
+/// one of the weather's falls, each drop scattered over the box in shares of it
+struct StageAir
+{
+	const StageFall *fall;
+	StageSprites *sprites;
+	std::vector<Vector3> scattered;
+};
+
 /// the way of one visit and everything by it
 struct StageRoad
 {
@@ -1653,6 +1685,7 @@ struct StageRoad
 	Bool isComing;
 	double sinceLast;											// seconds since one came
 	std::vector<StageStanding> standing;
+	std::vector<StageAir> air;
 	StageGround *ground;
 	StageSprites *dust, *shade, *lamps;		// the shade is the one right under the unit, which the low sun's shadow leaves out
 	double travelled, foregroundTravelled;
@@ -2595,6 +2628,7 @@ void openRoad(UnitStage &s, Int base)
 	static Bool visited = FALSE;
 	road.daySeconds = visit.between(0.0f, visited ? STAGE_HOURS * (STAGE_HOUR_HOLDS + STAGE_HOUR_CROSSES) : 0.5f * STAGE_HOUR_HOLDS);
 	visited = TRUE;
+	road.weather = UnitStage_weather(climate, visit);
 	size_t first;
 	road.kinds = UnitStage_kinds(climate, base, road.dice, &first);
 	const Bool night = isNightNear(stageMoment(road));
@@ -2606,7 +2640,22 @@ void openRoad(UnitStage &s, Int base)
 	TextureClass *sheet = W3DDisplay::m_assetManager->Get_Texture(LAND_SHEETS[climate]);
 	road.ground = NEW_REF(StageGround, (sheet));
 	REF_PTR_RELEASE(sheet);
-	road.dust = NEW_REF(StageSprites, ("ReforgedSmokeBillow.tga", 2 * DUST_PUFFS, FALSE));
+	for (size_t i = 0; i < sizeof(STAGE_FALLS_BY) / sizeof(STAGE_FALLS_BY[0]); ++i)
+	{
+		const StageFall &fall = STAGE_FALLS_BY[i];
+		if (fall.weather != road.weather)
+			continue;
+		StageAir air;
+		air.fall = &fall;
+		air.sprites = NEW_REF(StageSprites, (fall.sheet, fall.count, FALSE));
+		for (Int drop = 0; drop < fall.count; ++drop)
+		{
+			const float across = visit.roll(), deep = visit.roll();
+			air.scattered.push_back(Vector3(across, deep, visit.roll()));
+		}
+		road.air.push_back(air);
+	}
+	road.dust = NEW_REF(StageSprites, (DUST_ART, 2 * DUST_PUFFS, FALSE));
 	road.shade = NEW_REF(StageSprites, ("Shadow.tga", 1, FALSE));
 	road.shade->Set_Sort_Level(SORT_LEVEL_BIN1);		// under the dust
 	road.lamps = NEW_REF(StageSprites, ("EXFuzzyDot.tga", LAMPS_MOST, TRUE));
@@ -2624,6 +2673,11 @@ void closeRoad(UnitStage &s)
 		releaseStageModel(s.road->stock[i].by[TRUE]);
 	}
 	releaseStageModel(s.road->coming);
+	for (size_t i = 0; i < s.road->air.size(); ++i)
+	{
+		s.set.scene->Remove_Render_Object(s.road->air[i].sprites);
+		REF_PTR_RELEASE(s.road->air[i].sprites);
+	}
 	s.set.scene->Remove_Render_Object(s.road->ground);
 	s.set.scene->Remove_Render_Object(s.road->dust);
 	s.set.scene->Remove_Render_Object(s.road->shade);
@@ -2659,6 +2713,58 @@ UnsignedInt spriteColour(const Real colour[3], float sheet, float alpha)
 	return DX8Wrapper::Convert_Color_Clamp(Vector4(half * colour[0], half * colour[1], half * colour[2], alpha));
 }
 
+/// one of the dust sheet's puffs, out of the rows and columns where they are full
+RectClass puffCell(StageDice &dice)
+{
+	const Int SHEET_CELLS = 8, FIRST_COLUMN = 2;
+	const float column = (float)(FIRST_COLUMN + dice.below(SHEET_CELLS - FIRST_COLUMN)), row = (float)(1 + 2 * dice.below(SHEET_CELLS / 2));
+	return RectClass(column / SHEET_CELLS, row / SHEET_CELLS, (column + 1.0f) / SHEET_CELLS, (row + 1.0f) / SHEET_CELLS);
+}
+
+/// the weather's drops, flakes or sand between the eye and what is behind the unit
+void fillAir(StageRoad &road, const StageLie &lie, const StageLook &look, float speed, double seconds)
+{
+	const Vector3 box(2.0f * lie.sight.edge * FALLS_TO, FALLS_TO - FALLS_FROM, (FALLS_HIGH - FALLS_LOW) * FALLS_TO);
+	const Vector3 corner(lie.eye.X - 0.5f * box.X, lie.eye.Y + FALLS_FROM, lie.eye.Z + FALLS_LOW * FALLS_TO);
+	const float light = WWMath::Min(0.5f + 0.75f * stageGrey(look.haze), 1.0f);
+	for (size_t i = 0; i < road.air.size(); ++i)
+	{
+		const StageAir &air = road.air[i];
+		const StageFall &fall = *air.fall;
+		StageSprites &sprites = *air.sprites;
+		const Real tint[3] = { light * fall.colour[0], light * fall.colour[1], light * fall.colour[2] };
+		// the air stays over the land, which goes back under the unit
+		const Vector3 land(lie.sight.back[0], lie.sight.back[1], 0.0f);
+		Vector3 moved;
+		for (Int c = 0; c < 3; ++c)
+			moved[c] = (float)fmod((fall.way[c] * seconds + land[c] * road.travelled) / box[c], 1.0);
+		Vector3 up = fall.way + land * speed, right;
+		up.Normalize();
+		Vector3::Cross_Product(up, Vector3(0.0f, 1.0f, 0.0f), &right);
+		right.Normalize();
+		up *= fall.halfLong;
+		right *= fall.halfWide;
+		sprites.begin();
+		for (size_t drop = 0; drop < air.scattered.size(); ++drop)
+		{
+			Vector3 at;
+			for (Int c = 0; c < 3; ++c)
+			{
+				const float share = air.scattered[drop][c] + moved[c];
+				at[c] = corner[c] + (share - floorf(share)) * box[c];
+			}
+			const float depth = at.Y - lie.eye.Y;
+			if (fabsf(at.X - lie.eye.X) > lie.sight.edge * depth + fall.halfLong)
+				continue;
+			const float ends = WWMath::Min(WWMath::Min((depth - FALLS_FROM) / FALLS_FROM, (FALLS_TO - depth) / FALLS_FROM), 1.0f);
+			StageDice dice((UnsignedInt)drop);
+			sprites.add(at, right, up, fall.puffs ? puffCell(dice) : RectClass(0.0f, 0.0f, 1.0f, 1.0f),
+				spriteColour(tint, fall.puffs ? DUST_SHEET : 1.0f, ends * fall.cover));
+		}
+		sprites.end();
+	}
+}
+
 /// the dust behind the unit's two tracks or tyres: a puff stays over the land it was thrown up from, spreads and thins
 void raiseDust(UnitStage &s, const StageLie &lie, const StageLook &look)
 {
@@ -2684,10 +2790,10 @@ void raiseDust(UnitStage &s, const StageLie &lie, const StageLook &look)
 			float over;
 			lie.toWay(x, y, &along, &over);
 			const Vector3 middle(x, y, s.road->land.height(along, over) - lie.level + 0.3f * wide);
-			const float lean = dice.between(-0.3f, 0.3f), column = (float)(2 + dice.below(6)), row = (float)(1 + 2 * dice.below(4));
+			const float lean = dice.between(-0.3f, 0.3f);
 			const Vector3 right(0.75f * wide * cosf(lean), 0.0f, 0.75f * wide * sinf(lean)), up(-0.5f * wide * sinf(lean), 0.0f, 0.5f * wide * cosf(lean));
 			const float thick = look.dustCover * powf(1.0f - age, 0.8f) * WWMath::Min(behind / every, 1.0f);
-			dust.add(middle, right, up, RectClass(column / 8.0f, row / 8.0f, (column + 1.0f) / 8.0f, (row + 1.0f) / 8.0f), spriteColour(look.dust, DUST_SHEET, thick));
+			dust.add(middle, right, up, puffCell(dice), spriteColour(look.dust, DUST_SHEET, thick));
 		}
 	}
 	dust.end();
@@ -3093,6 +3199,8 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName )
 		s.set.scene->Add_Render_Object( s.road->dust );
 		s.set.scene->Add_Render_Object( s.road->shade );
 		s.set.scene->Add_Render_Object( s.road->lamps );
+		for( size_t i = 0; i < s.road->air.size(); ++i )
+			s.set.scene->Add_Render_Object( s.road->air[i].sprites );
 	}
 
 	// the unit, then the camera on it
@@ -3288,6 +3396,7 @@ void W3DDisplay::drawUnitStage( void )
 		layShade( s, place );
 		road.foregroundTravelled += step * s.speed / lie.closer;
 		rollRoad( s, lie, moment.look );
+		fillAir( road, lie, moment.look, s.speed, ( now - s.openedAt ) / 1000.0 );
 	}
 
 	poseStageUnit( s, place, road.travelled, seconds, 0.0f, STAGE_TURRET_SWING / LOAD_SHOWCASE_SCAN_TURN );
@@ -3316,8 +3425,10 @@ void W3DDisplay::drawUnitStage( void )
 	{
 		s.shownAt = now;
 		for( size_t i = 0; i < road.stock.size(); ++i )
-			for( Int lit = FALSE; lit <= TRUE; ++lit )
-				readSheets( road.stock[i].by[lit] );		// what the first picture did not show yet
+		{
+			readSheets( road.stock[i].by[FALSE] );		// what the first picture did not show yet
+			readSheets( road.stock[i].by[TRUE] );
+		}
 		DEBUG_LOG(("UNITSTAGE: '%s' whole after %u ms\n", s.templateName.str(), now - s.openedAt));
 	}
 	const UnsignedInt lit = s.shownAt == 0 ? 0 : now - s.shownAt;

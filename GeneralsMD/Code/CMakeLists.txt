@@ -855,6 +855,9 @@ add_library(debuglib ALIAS debug)
 # debug.h asks the linker for this library by the build's name (#pragma comment(lib, "debugdebug.lib") under
 # _DEBUG), so a Debug build names it that way.  Release keeps debug.lib, the name it asks for there.
 set_target_properties(debug PROPERTIES OUTPUT_NAME_DEBUG debugdebug)
+# It starts itself through two pointers in the CRT's initialiser table (debug_debug.cpp, .CRT$XCB and
+# .CRT$XCY) that no code names, and ZH_LTCG throws those away.
+set_target_properties(debug PROPERTIES INTERPROCEDURAL_OPTIMIZATION_RELEASE OFF)
 
 # ---- profile --------------------------------------------------------------
 # EA's in-repo sampling/function profiler.  GameEngine includes profile.h, whose

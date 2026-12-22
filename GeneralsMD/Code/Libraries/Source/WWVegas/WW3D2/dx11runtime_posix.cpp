@@ -99,7 +99,7 @@ void Direct3D11_Set_Motion_View(const float [16]) {}
 void Direct3D11_Jitter_Projection(float [16]) {}
 const char * Direct3D11_Take_Dlss_Report() { return NULL; }
 void Direct3D11_Set_Smoke_Glow(bool) {}
-void Direct3D11_Set_Fire_Look(bool) {}
+void Direct3D11_Set_Card_Look(RenderParticles::CardLook) {}
 bool Direct3D11_Instancing_Ready() { return false; }
 bool Direct3D11_Set_Instances(const float * const *, unsigned) { return false; }
 bool Direct3D11_Instanced_Draw_Made() { return false; }

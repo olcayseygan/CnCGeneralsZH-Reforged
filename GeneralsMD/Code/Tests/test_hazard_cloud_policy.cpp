@@ -205,6 +205,14 @@ TEST(hazard_cloud_neutral_flow_advances_and_resets_without_a_renderer)
     const float disturbance = flow.maxDisturbance();
     flow.step(0.0f, nullptr, 0);
     CHECK_EQ(flow.maxDisturbance(), disturbance);
+    // The view moves on: the wake stays where the walker left it, and not outside the old domain.
+    flow.moveDomain(-80, -40, 208, 104);
+    CHECK_EQ(flow.domainMaxX(), 208.0f);
+    CHECK_NEAR(flow.maxDisturbance(), disturbance, 0.25f * disturbance);
+    CHECK_EQ(flow.data()[(flow.width() * flow.height() - 1) * 4], 0.0f);
+    flow.moveDomain(1000, 1000, 1160, 1080);
+    CHECK_EQ(flow.maxDisturbance(), 0.0f);
+    flow.setDomain(-80, -40, 80, 40);
     flow.reset();
     CHECK(flow.valid());
     CHECK_EQ(flow.domainMinX(), -80.0f);

@@ -1035,8 +1035,9 @@ RenderResult PosixDevice9::Gpu_Draw(const DrawCall &call)
 	const bool sprite_blend=RenderStates[D3DRS_ALPHABLENDENABLE] && source_blend!=D3DBLEND_DESTCOLOR &&
 		source_blend!=D3DBLEND_ZERO && destination_blend!=D3DBLEND_SRCCOLOR;
 	if(sprite_format && sprite_blend) {
-		if(FireLookDraw && TextureStageStates[1][D3DTSS_COLOROP]==D3DTOP_DISABLE)
-			combiner.FireLook=source_blend==D3DBLEND_ONE?FIRE_LOOK_COLOUR:FIRE_LOOK_ALPHA;
+		if(CardLookDraw!=RenderParticles::CARD_PLAIN && TextureStageStates[1][D3DTSS_COLOROP]==D3DTOP_DISABLE)
+			combiner.FireLook=CardLookDraw==RenderParticles::CARD_FLIPBOOK?FIRE_LOOK_FLIPBOOK:
+				source_blend==D3DBLEND_ONE?FIRE_LOOK_COLOUR:FIRE_LOOK_ALPHA;
 		if(SoftParticlesDraw && Sun_Camera_Space()) {
 			SdlMainViewSnapshot depth;
 			if(Read_Soft_Depth(depth) && (sprite_sampler=Samplers->Sampler(SamplerStates[0]))) {

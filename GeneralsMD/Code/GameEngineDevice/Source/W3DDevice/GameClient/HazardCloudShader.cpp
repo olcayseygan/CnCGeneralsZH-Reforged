@@ -4,7 +4,6 @@
 #include "Platform/HazardCloudCore.h"
 
 namespace HazardCloud {
-namespace {
 
 // ", spaceN" out of every register(): SDL GPU's resource sets, which FXC refuses.
 std::string withSpaces(std::string source, bool registerSpaces)
@@ -14,6 +13,8 @@ std::string withSpaces(std::string source, bool registerSpaces)
         source.erase(at, 8);
     return source;
 }
+
+namespace {
 
 // The text is cut into several literals: MSVC refuses one longer than 16 KB (C2026).
 std::string cloudShader(int pass)

@@ -94,6 +94,20 @@ void W3DPoliceCarDraw::buildRenderObjects( Bool madeInTick )
 //-------------------------------------------------------------------------------------------------
 W3DPoliceCarDraw::~W3DPoliceCarDraw( void )
 {
+	releaseLight();
+}
+
+//-------------------------------------------------------------------------------------------------
+/// Its wreck does not flash.
+void W3DPoliceCarDraw::leaveObject( void )
+{
+	releaseLight();
+	W3DTruckDraw::leaveObject();
+}
+
+//-------------------------------------------------------------------------------------------------
+void W3DPoliceCarDraw::releaseLight( void )
+{
 
 	// disable the light ... the scene will re-use it later
 	if( m_light )
@@ -118,6 +132,11 @@ void W3DPoliceCarDraw::doDrawModule(const Matrix3D* transformMtx)
 	RenderObjClass* policeCarRenderObj = getRenderObject();
 	if( policeCarRenderObj == NULL )
 		return;
+	if( !getDrawable()->getObjectForDraw().hasObject )
+	{
+		W3DTruckDraw::doDrawModule( transformMtx );
+		return;
+	}
 
 	HAnimClass *anim = policeCarRenderObj->Peek_Animation();
 	if (anim)

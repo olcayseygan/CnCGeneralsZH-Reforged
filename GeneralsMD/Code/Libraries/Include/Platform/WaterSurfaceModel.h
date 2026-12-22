@@ -3,6 +3,13 @@
 #include <cmath>
 #include <string>
 #include <cstdint>
+#include <cstddef>
+#if defined(_MSC_VER) && defined(_M_X64)
+#include <immintrin.h>
+#define WATER_HEIGHT_LANES 1
+#else
+#define WATER_HEIGHT_LANES 0
+#endif
 
 // kx, ky (radians/world unit), amplitude (world units), angular frequency, initial phase.
 // Differing dispersion and directions ensure this cannot be represented by scrolling a static map.
@@ -57,9 +64,44 @@ inline Sample Evaluate(float x, float y, float seconds) {
 #undef WATER_MODE_EVAL
     return value;
 }
-// Displacement uses exactly the same height arithmetic without retaining the outlined
-// full evaluator's slope accumulation on the release compiler.
+#if WATER_HEIGHT_LANES
+// Every mesh vertex sums a whole spectrum each frame, so its height takes the modes four at a
+// time. The phases match the scalar model's to the bit; the sines differ in the last digits.
+template<size_t Count> inline float SumModeHeights(const float (&kx)[Count],const float (&ky)[Count],
+    const float (&amplitude)[Count],const float (&omega)[Count],const float (&phase)[Count],
+    float x,float y,float seconds,float harmonic) {
+    static_assert(Count%4==0,"The spectrum has to fill whole lanes");
+    const __m128 xs=_mm_set1_ps(x),ys=_mm_set1_ps(y),times=_mm_set1_ps(seconds),harmonics=_mm_set1_ps(harmonic);
+    __m128 heights=_mm_setzero_ps();
+    for (size_t first=0;first<Count;first+=4) {
+        const __m128 plane=_mm_add_ps(_mm_mul_ps(xs,_mm_loadu_ps(kx+first)),_mm_mul_ps(ys,_mm_loadu_ps(ky+first)));
+        const __m128 phases=_mm_add_ps(_mm_sub_ps(plane,_mm_mul_ps(times,_mm_loadu_ps(omega+first))),
+            _mm_loadu_ps(phase+first));
+        __m128 cosines;
+        const __m128 sines=_mm_sincos_ps(&cosines,phases);
+        const __m128 crests=_mm_add_ps(sines,_mm_mul_ps(harmonics,_mm_mul_ps(sines,cosines)));
+        heights=_mm_add_ps(heights,_mm_mul_ps(_mm_loadu_ps(amplitude+first),crests));
+    }
+    alignas(16) float lanes[4];
+    _mm_store_ps(lanes,heights);
+    return lanes[0]+lanes[1]+lanes[2]+lanes[3];
+}
+#define WATER_MODE_KX(kx,ky,amplitude,omega,phase) kx,
+#define WATER_MODE_KY(kx,ky,amplitude,omega,phase) ky,
+#define WATER_MODE_AMPLITUDE(kx,ky,amplitude,omega,phase) amplitude,
+#define WATER_MODE_OMEGA(kx,ky,amplitude,omega,phase) omega,
+#define WATER_MODE_PHASE(kx,ky,amplitude,omega,phase) phase,
+#define WATER_SUM_MODE_HEIGHTS(modes,x,y,seconds,harmonic) \
+    static const float kx[]={modes(WATER_MODE_KX)},ky[]={modes(WATER_MODE_KY)}, \
+        amplitude[]={modes(WATER_MODE_AMPLITUDE)},omega[]={modes(WATER_MODE_OMEGA)},phase[]={modes(WATER_MODE_PHASE)}; \
+    const float height=SumModeHeights(kx,ky,amplitude,omega,phase,x,y,seconds,harmonic);
+#endif
+// Displacement uses the same height arithmetic without retaining the outlined full
+// evaluator's slope accumulation on the release compiler.
 inline float EvaluateHeight(float x, float y, float seconds) {
+#if WATER_HEIGHT_LANES
+    WATER_SUM_MODE_HEIGHTS(WATER_SURFACE_MODES,x,y,seconds,0.13f*2.0f)
+#else
     float height=0;
 #define WATER_MODE_HEIGHT_EVAL(kx,ky,amplitude,omega,phase) { \
     const float p = x*kx+y*ky-seconds*omega+phase; \
@@ -67,6 +109,7 @@ inline float EvaluateHeight(float x, float y, float seconds) {
     height += amplitude*(s+0.13f*2.0f*s*c); }
     WATER_SURFACE_MODES(WATER_MODE_HEIGHT_EVAL)
 #undef WATER_MODE_HEIGHT_EVAL
+#endif
     return height;
 }
 // Open water has its own spectrum. Height energy is shared by several crossing swells rather
@@ -149,6 +192,9 @@ inline Sample EvaluateOcean(float x,float y,float seconds) {
 // The mode accumulation, warp and envelope match the full model.
 inline float EvaluateOceanHeight(float x,float y,float seconds) {
     const OceanWarp warp=OceanWarpAt(x,y,seconds);
+#if WATER_HEIGHT_LANES
+    WATER_SUM_MODE_HEIGHTS(WATER_OCEAN_MODES,warp.px,warp.py,seconds,0.16f)
+#else
     float height=0;
 #define WATER_OCEAN_HEIGHT_EVAL(kx,ky,amplitude,omega,phase) { \
     const float p=warp.px*kx+warp.py*ky-seconds*omega+phase; \
@@ -156,6 +202,7 @@ inline float EvaluateOceanHeight(float x,float y,float seconds) {
     height+=amplitude*(s+0.16f*s*c); }
     WATER_OCEAN_MODES(WATER_OCEAN_HEIGHT_EVAL)
 #undef WATER_OCEAN_HEIGHT_EVAL
+#endif
     return height*OceanEnvelope(warp.s0,warp.s1);
 }
 inline Sample BlendSamples(const Sample &river,const Sample &ocean,const Sample &offshore) {

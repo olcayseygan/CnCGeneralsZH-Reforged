@@ -233,6 +233,7 @@ static void set_foliageQuality( Int step )
 
 OPTION_BOOL_ACCESSORS( m_terrainRelief )
 OPTION_BOOL_ACCESSORS( m_ragdoll )
+OPTION_BOOL_ACCESSORS( m_keepWrecks )
 OPTION_BOOL_ACCESSORS( m_groundMarks )
 OPTION_BOOL_ACCESSORS( m_firelight )
 OPTION_BOOL_ACCESSORS( m_hemiAmbient )
@@ -921,8 +922,9 @@ const OptionDef TheOptionCatalog[] =
 	// Grid Keys, Age of Empires IV's grid hotkeys (the owner's, 2026-11-27): every command button
 	// pressed by where it stands.  Under Key Grid that is its place's letter (HOTKEY_SCHEME_GRID); on the
 	// other layouts the bar's window slots, Q W E R T Y U over A S D F G H J (HotKeyManager's
-	// commandBarGridKey, what Hotkeys.ini's CommandBarGrid block turns on too).  Off by default; the menu
-	// ticks it when Key Grid is picked and clears it when another layout is (OptionsMenuHotkeys.cpp).
+	// commandBarGridKey, what Hotkeys.ini's CommandBarGrid block turns on too).  Off by default; the menu,
+	// where the box stands on the Hotkeys page since 2026-12-22, ticks it when Key Grid is picked and
+	// clears it when another layout is (OptionsMenuHotkeys.cpp).
 	// After HudLayout, so both lines are read before the scheme is used.  Client only.
 	{ "GridKeys",									OPT_WND( "CheckGridKeys" ), "GUI:GridKeys",
 		OPTION_BOOL, APPLY_LIVE, 0, 1,
@@ -1160,6 +1162,14 @@ const OptionDef TheOptionCatalog[] =
 	{ "Ragdoll",									OPT_WND( "CheckRagdoll" ), "GUI:Ragdoll",
 		OPTION_BOOL, APPLY_LIVE, 0, 1,
 		get_m_ragdoll, set_m_ragdoll },
+
+	// The hulk of a destroyed vehicle and the ruin of a fallen building lie until driven through or built
+	// on (KeptWreck.h).  Asked every pass, so a switch mid-match clears the field.  Client only.  On by
+	// default at the owner's word, and nothing under Classic graphics or -d3d9, so the Classic game is
+	// still retail's.  On Options > World.  No quality slider row: a taste, as Ragdoll is.
+	{ "KeepWrecks",								OPT_WND( "CheckKeepWrecks" ), "GUI:KeepWrecks",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_m_keepWrecks, set_m_keepWrecks },
 
 	// Craters and a building's stain on the terrain, fading over minutes, and darker treads.  The
 	// scorch buffer asks every draw.  Off under Classic graphics and -d3d9.  On Options > Effects.

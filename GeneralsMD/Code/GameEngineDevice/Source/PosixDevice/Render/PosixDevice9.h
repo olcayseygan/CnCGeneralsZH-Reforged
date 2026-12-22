@@ -47,6 +47,7 @@
 #include "Platform/RenderTypes.h"
 #include "Platform/RenderPost.h"
 #include "Platform/RenderLighting.h"
+#include "Platform/RenderParticles.h"
 #include "Platform/D3D9Posix.h"
 #include "Platform/WaterShoreOverlay.h"
 #include "Platform/WaterCleanPrecompute.h"
@@ -213,7 +214,7 @@ public:
 	void Present_Offscreen(unsigned int hz);
 	void Allow_Particle_Enhancements(bool allowed);
 	void Set_Soft_Particles(bool enabled) { SoftParticlesDraw = enabled; }
-	void Set_Fire_Look(bool enabled) { FireLookDraw = enabled; }
+	void Set_Card_Look(RenderParticles::CardLook look) { CardLookDraw = look; }
 	void Take_Particle_Depth();
 	bool Read_Soft_Depth(struct SdlMainViewSnapshot &);
 	bool Read_Particle_Context(struct SdlGpuParticlesContext &);
@@ -433,7 +434,8 @@ protected:
 	bool SunActive = false, SunFailed = false, SunReady = false;
 	bool SmokeGlow = false;
 	bool GlowDraw = false;
-	bool ParticlesAllowed = true, SoftParticlesDraw = false, FireLookDraw = false;
+	bool ParticlesAllowed = true, SoftParticlesDraw = false;
+	RenderParticles::CardLook CardLookDraw = RenderParticles::CARD_PLAIN;
 	unsigned SpriteRefusalForTest = 0;
 	bool ModelEffectsAllowed = true;
 	unsigned ModelEffect = 0, ModelRefusalForTest = 0;

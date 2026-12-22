@@ -512,6 +512,19 @@ TEST(ffshadercompile_a_fire_billboard_burns_on_d3d11_and_sdl)
 	CHECK(sdl.find("fire_") != std::string::npos);
 	CHECK(nine.find("fire_") == std::string::npos);
 
+	// A flipbook that is no fire: its next frame faded in over the first sample, and no ramp or bend.
+	description.FireLook = FIRE_LOOK_FLIPBOOK;
+	std::string turning;
+	CHECK(CombinerShader_Key(description).find(":B3") != std::string::npos);
+	CHECK(CombinerShader_Generate(description, COMBINER_SHADER_TARGET_D3D11, turning));
+	const size_t first_frame = turning.find("Texture0.Sample(Sampler0, input.TexCoord0)");
+	const size_t next_frame = turning.find("Texture0.Sample(Sampler0, input.TexCoord0 + flipbook_step)");
+	CHECK(turning.find("float2 flipbook_step =") < first_frame);
+	CHECK(first_frame < next_frame && next_frame != std::string::npos);
+	CHECK(turning.find("fire_") == std::string::npos);
+	CHECK(CombinerShader_Generate(description, COMBINER_SHADER_TARGET_D3D9, nine));
+	CHECK(nine.find("flipbook_") == std::string::npos);
+
 	D3DCompileFunction compile = load_compiler();
 	if (compile == NULL) {
 		printf("  d3dcompiler_47.dll not present, skipping the compile\n");
@@ -519,4 +532,5 @@ TEST(ffshadercompile_a_fire_billboard_burns_on_d3d11_and_sdl)
 	}
 	CHECK(compiles(compile, flame, D3D11_PROFILE));
 	CHECK(compiles(compile, fireball, D3D11_PROFILE));
+	CHECK(compiles(compile, turning, D3D11_PROFILE));
 }

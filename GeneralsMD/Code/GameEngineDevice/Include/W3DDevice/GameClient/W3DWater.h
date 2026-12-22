@@ -274,7 +274,6 @@ protected:
 	size_t m_modernProjectedBudget=60000;
 	Bool m_modernProjectedCacheEnabled=TRUE;
 	struct ModernProjectedSample { Real height,damping,obstacle,hullFreeObstacle,offshore,fftDamping,exposure; };
-	std::unordered_map<WaterProjectedMesh::WorldKey,ModernProjectedSample,WaterProjectedMesh::WorldHash> m_modernProjectedSamples;
 	WaterRenderCaches::Cache<ModernProjectedSample> m_modernRenderCaches;
 	Vector3 m_modernCamera;
 	CameraClass *m_modernRenderCamera = NULL;

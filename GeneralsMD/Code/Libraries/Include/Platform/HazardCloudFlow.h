@@ -25,6 +25,8 @@ public:
     // Covers the texture edges, with cells sampled at their centres. Setting a
     // domain resets all flow. reset() preserves the domain and clears history.
     void setDomain(float minX, float minY, float maxX, float maxY);
+    // The same for a domain that follows the view: wakes inside both survive.
+    void moveDomain(float minX, float minY, float maxX, float maxY);
     void reset();
 
     // Fixed 1/60-second steps with a capped catch-up interval. Empty input heals

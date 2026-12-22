@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <memory>
 
 namespace HazardCloudFlow {
 namespace {
@@ -212,6 +213,22 @@ struct Flow::Impl {
         reset();
     }
 
+    void moveDomain(float newMinX, float newMinY, float newMaxX, float newMaxY)
+    {
+        if (configured && newMinX == minX && newMinY == minY && newMaxX == maxX && newMaxY == maxY) return;
+        const auto held = std::make_unique<Impl>(*this);
+        setDomain(newMinX, newMinY, newMaxX, newMaxY);
+        if (!configured || !held->configured) return;
+        for (unsigned index = 0; index < CellCount; ++index) {
+            const float x = minX + (index % GridWidth + 0.5f) * cellWidth;
+            const float y = minY + (index / GridWidth + 0.5f) * cellHeight;
+            if (x >= held->minX && x <= held->maxX && y >= held->minY && y <= held->maxY)
+                cells[index] = held->sample(x, y);
+        }
+        remainder = held->remainder;
+        publish();
+    }
+
     void reset()
     {
         cells.fill({});
@@ -274,6 +291,10 @@ Flow::~Flow() { delete impl; }
 void Flow::setDomain(float minX, float minY, float maxX, float maxY)
 {
     impl->setDomain(minX, minY, maxX, maxY);
+}
+void Flow::moveDomain(float minX, float minY, float maxX, float maxY)
+{
+    impl->moveDomain(minX, minY, maxX, maxY);
 }
 void Flow::reset() { impl->reset(); }
 void Flow::step(float deltaSeconds, const Body *bodies, unsigned count)

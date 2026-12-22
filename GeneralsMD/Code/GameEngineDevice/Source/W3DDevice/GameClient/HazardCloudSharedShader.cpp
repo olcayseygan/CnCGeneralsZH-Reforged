@@ -1,6 +1,6 @@
 // Shared-grid density, formation and dissipation reuse the approved cloud shader.
 // Distributed under the repository's GPL-3.0 terms; see LICENSE.md.
-#include "SdlHazardCloudSharedShader.h"
+#include "Platform/HazardCloudSharedShader.h"
 #include "Platform/HazardCloudCore.h"
 #include <stdexcept>
 
@@ -30,7 +30,7 @@ std::string section(const std::string &text, const char *first, const char *last
 }
 }
 
-std::string sharedPixelShader(ShaderPass pass)
+std::string sharedPixelShader(ShaderPass pass, bool registerSpaces)
 {
 	const std::string original = HazardCloud::pixelShader(HazardCloud::Pass::Composite, true);
 	std::string prefix = original.substr(0, marker(original, "// Each slice has its own"));
@@ -101,17 +101,23 @@ uint indexAt(uint at)
 	float4 ids = IndexData.Load(int3(texel % 1024, texel / 1024, 0));
 	return (uint)ids[at % 4];
 }
+// What the volume's slices are stacked on: the ground where there is a grid of it.
+float sharedBase(float2 world)
+{
+	return SharedData.z >= 2.0 ? volumeGround(world, 0, 0, 0, 1) : 0.0;
+}
 float3 atlasWorld(float2 pixel)
 {
 	uint2 p = (uint2)pixel;
 	uint side = (uint)SharedGrid.x, columns = (uint)SharedGrid.z;
 	uint z = p.x / side + p.y / side * columns;
-	float3 voxel = float3(p.x % side, p.y % side, z);
-	return SharedMin.xyz + voxel / float3(side - 1, side - 1, SharedGrid.y - 1) * (SharedMax.xyz - SharedMin.xyz);
+	float2 ground = lerp(SharedMin.xy, SharedMax.xy, float2(p % side) / (side - 1.0));
+	return float3(ground, sharedBase(ground) + lerp(SharedMin.w, SharedMax.w, z / (SharedGrid.y - 1.0)));
 }
 float4 sharedRead(float3 world, bool lit)
 {
-	float3 uv = (world - SharedMin.xyz) / (SharedMax.xyz - SharedMin.xyz);
+	float3 uv = (float3(world.xy, world.z - sharedBase(world.xy)) - float3(SharedMin.xy, SharedMin.w))
+		/ (float3(SharedMax.xy, SharedMax.w) - float3(SharedMin.xy, SharedMin.w));
 	if (any(uv < 0) || any(uv > 1)) return 0;
 	float3 voxel = saturate(uv) * float3(SharedGrid.xx - 1, SharedGrid.y - 1);
 	uint z0 = (uint)floor(voxel.z), z1 = min(z0 + 1, (uint)SharedGrid.y - 1);
@@ -132,7 +138,9 @@ float4 inject(float3 world)
 	if (SharedData.z >= 2.0) sharedGround = volumeGround(world.xy, 0, 0, 0, 1);
 	float2 displacement = volumeInteraction(world.xy).xy;
 	displacement *= min(1.0, max(FlowSettings.y, 0.0) / max(length(displacement), 0.0001));
+	const float OverlapDensityLimit = 2.0;
 	float4 result = 0;
+	float strongest = 0;
 	// CSR lists are variable length: no fixed per-bin source limit or fallback.
 	[loop] for (uint item = 0; item < (uint)range.y; ++item) {
 		uint id = indexAt((uint)range.x + item);
@@ -164,8 +172,10 @@ float4 inject(float3 world)
 		}
 		result.rgb += colour * coefficient * PaletteMain[palette].w;
 		result.a += coefficient;
+		strongest = max(strongest, coefficient);
 	}
-	return result;
+	// Clouds that overlap would otherwise add up to a flat fog with no folds left in it.
+	return result * min(1.0, OverlapDensityLimit * strongest / max(result.a, 0.000001));
 }
 float4 lightVolume(float3 world)
 {
@@ -259,6 +269,6 @@ float4 volumeRaymarch(float2 pixel)
 	return 0;
 )HLSL";
 	source += "}\n";
-	return source;
+	return HazardCloud::withSpaces(source, registerSpaces);
 }
 }

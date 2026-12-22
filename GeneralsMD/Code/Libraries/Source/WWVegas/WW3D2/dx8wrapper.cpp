@@ -6207,11 +6207,11 @@ void SetSoftParticles(bool e) {
 	SetSoftParticles(DX8Wrapper::_Get_D3D_Device(),e);
 #endif
 }
-void SetFireLook(bool e) {
+void SetCardLook(CardLook look) {
 #if defined(_WIN32)
-	Direct3D11_Set_Fire_Look(e);
+	Direct3D11_Set_Card_Look(look);
 #else
-	SetFireLook(DX8Wrapper::_Get_D3D_Device(),e);
+	SetCardLook(DX8Wrapper::_Get_D3D_Device(),look);
 #endif
 }
 void TakeSceneDepth() {

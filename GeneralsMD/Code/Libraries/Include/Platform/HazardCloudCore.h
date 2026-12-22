@@ -81,6 +81,7 @@ bool inverse(const float source[16], float result[16]);
 // HLSL text. SDL GPU wants explicit register spaces; FXC's shader model 5
 // rejects them, so the Direct3D 11 backend asks for the text without.
 enum class Pass { Volume, Composite, Density, Lighting, Heat };
+std::string withSpaces(std::string source, bool registerSpaces);
 std::string vertexShader();
 std::string pixelShader(Pass pass, bool registerSpaces);
 std::string emberVertexShader(bool registerSpaces);

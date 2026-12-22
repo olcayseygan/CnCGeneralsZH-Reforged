@@ -106,7 +106,6 @@ void HotkeyScheme_applyToRows( std::vector< HotkeyCommandRow > &rows, Int scheme
 			row.category = ( begin || row.id == "DEPLOY" ) ? "CONTROL" : "INTERFACE";
 			if( begin )
 				row.pair = "END_" + row.id.substr( 6 );
-			row.barOnly = FALSE;
 			row.hold = FALSE;
 			row.launcherDefault = FALSE;
 			rows.push_back( row );

@@ -314,6 +314,7 @@ static void lookClearSearch( void );
 
 // The Hotkeys page, OptionsMenuHotkeys.cpp.  Its keys are written on Accept like the rest.
 void OptionsHotkeysInit( void );
+void OptionsHotkeysUpdate( void );
 Bool OptionsHotkeysSystem( UnsignedInt msg, GameWindow *control, WindowMsgData row );
 Bool OptionsHotkeysKey( UnsignedByte key, Int state );
 void OptionsHotkeysSave( void );
@@ -2921,6 +2922,7 @@ namespace
 		{ "GroundMarks", ROW_REFORGED | ROW_D3D11 },
 		{ "StructureCollapse", ROW_REFORGED | ROW_D3D11 },
 		{ "Ragdoll", ROW_REFORGED },
+		{ "KeepWrecks", ROW_REFORGED | ROW_D3D11 },
 		{ "ExtraAnimations", ROW_NEXT_MAP },
 		{ "Language", ROW_RESTART },
 		{ "Look", ROW_RESTART },
@@ -2952,7 +2954,7 @@ namespace
 
 	// the rows -d3d9 greys (OptionsMenuInit); Heat Haze is not one, EA's half of its box still draws there
 	const char *const TheDirect3D11OnlyRows[] = { "MapLight", "TeamGlow", "WaterFoam", "GroundMarks", "Firelight", "HemiAmbient",
-		"AmbientOcclusion", "InternalHdr", "Weather", "WaterSplashes", "Atmosphere", "StructureCollapse", "FoliageQuality",
+		"AmbientOcclusion", "InternalHdr", "Weather", "WaterSplashes", "Atmosphere", "StructureCollapse", "KeepWrecks", "FoliageQuality",
 		"SunShafts", "TerrainRelief", "RenderScale", "Upscaler", "Sharpening", "SunSize",
 		"LowLatency", "TracedLightResolution", "FrameGeneration", "LightBounces", "RayDenoiser", "DepthOfField" };
 
@@ -4802,6 +4804,7 @@ static void lookTabDraw( GameWindow *window, WinInstanceData *instData )
 	std::vector< UnicodeString > heads;
 	if( page == OPTIONS_PAGE_COUNT - 1 )
 	{
+		heads.push_back( TheGameText->fetch( "GUI:HotkeysKeyboard" ) );
 		heads.push_back( TheGameText->fetch( "GUI:HotkeysCommands" ) );
 		heads.push_back( TheGameText->fetch( "GUI:HotkeysCommandBar" ) );
 	}
@@ -6335,7 +6338,8 @@ static void lookStyle( void )
 		s_lookAdvancedBtn->winSetDrawFunc( lookAdvancedDraw );
 	}
 	lookShowLook();
-	static const char *const keys[] = { "ButtonDefaults", "ButtonBack", "ButtonFirewallRefresh", "ButtonHotkeyChange", "ButtonHotkeyClear", "ButtonHotkeyDefault" };
+	static const char *const keys[] = { "ButtonDefaults", "ButtonBack", "ButtonFirewallRefresh", "ButtonHotkeyChange", "ButtonHotkeyClear", "ButtonHotkeyDefault",
+		"ButtonHotkeyExport", "ButtonHotkeyFolder" };
 	for( Int i = 0; i < ARRAY_SIZE( keys ); ++i )
 		UIStyle::setMenuKey( lookFind( keys[ i ] ), FALSE );
 	UIStyle::setMenuKey( lookFind( "ButtonAccept" ), TRUE );
@@ -6427,7 +6431,7 @@ static void lookStyle( void )
 				}
 			}
 		}
-	// the Hotkeys page's heads and its combos
+	// the Hotkeys page's heads, its modifiers' boxes and its combos
 	if( optionsPage[ OPTIONS_PAGE_COUNT - 1 ] )
 		for( GameWindow *child = optionsPage[ OPTIONS_PAGE_COUNT - 1 ]->winGetChild(); child; child = child->winGetNext() )
 		{
@@ -6436,6 +6440,8 @@ static void lookStyle( void )
 				child->winClearStatus( WIN_STATUS_SEE_THRU );
 				child->winSetDrawFunc( lookHeadDraw );
 			}
+			else if( BitTest( child->winGetStyle(), GWS_CHECK_BOX ) )
+				UIStyle::setMenuCheckBox( child );
 			else if( BitTest( child->winGetStyle(), GWS_COMBO_BOX ) )
 			{
 				UIStyle::setMenuComboBox( child );
@@ -7097,6 +7103,7 @@ void OptionsMenuShutdown( WindowLayout *layout, void *userData )
 void OptionsMenuUpdate( WindowLayout *layout, void *userData )
 {
 	lookSyncSearch();
+	OptionsHotkeysUpdate();
 }  // end OptionsMenuUpdate
 
 //-------------------------------------------------------------------------------------------------

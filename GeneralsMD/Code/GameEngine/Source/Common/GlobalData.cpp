@@ -862,6 +862,7 @@ GlobalData::GlobalData()
 	m_lushFoliage = FALSE;
 	m_terrainRelief = FALSE;
 	m_ragdoll = FALSE;
+	m_keepWrecks = TRUE;		// draws nothing under Classic, which is what a first run is
 	m_groundMarks = FALSE;
 	m_firelight = FALSE;
 	m_heatHaze = FALSE;

@@ -1261,14 +1261,6 @@ GUI:GridKeys
 "Grid Keys"
 END
 
-TOOLTIP:GridKeys
-"Every command button is pressed by where it stands, not by a letter of its own. Under Key Grid that is the letter on its key: Q W E R T Y, under it A S D F G H, then Z X C V B N. On the other layouts it is the bar's two rows, Q W E R T Y U over A S D F G H J. Picking Key Grid ticks it."
-END
-
-OPTIONTIP:GridKeys
-"Each command button is pressed by its place on the bar instead of its own letter. Picking Key Grid turns it on."
-END
-
 GUI:GroupProduction
 "Squad Builds"
 END
@@ -2665,6 +2657,14 @@ TOOLTIP:StructureCollapse
 "A destroyed building sinks into the ground under the blast instead of vanishing in one frame, or swapping to its rubble in one. Only your picture changes: it blocks nothing, nothing in the game reads it, and other players see their own setting. Direct3D 11 only, and off under Classic Graphics."
 END
 
+GUI:KeepWrecks
+"Wrecks Stay"
+END
+
+TOOLTIP:KeepWrecks
+"A destroyed vehicle's hulk and a fallen building's ruin lie where they fell instead of burning away after a few seconds. A vehicle driving through one, or a new building on top of it, clears it. Only the pieces thrown off still go. Looks only: a wreck blocks nothing, and other players see their own setting. Direct3D 11 only, and off under Classic Graphics."
+END
+
 GUI:FormationDrag
 "Drag Formation"
 END
@@ -2885,7 +2885,54 @@ GUI:HotkeysButtonMoved
 END
 
 GUI:HotkeysPick
-"Pick a command or a button, then double-click it or press Change."
+"Drag a command or a button onto a key, or double-click it and press one."
+END
+
+// Over the drawn keyboard: the Windows layout's name follows the first, the key scheme's the second.
+GUI:HotkeysShow
+"Show"
+END
+
+// The Windows layout's name, then the letter it has no key for.
+GUI:HotkeysOffLayout
+"The %s keyboard has no %s."
+END
+
+GUI:HotkeysKeyboard
+"Keyboard"
+END
+
+GUI:HotkeysImport
+"Import"
+END
+
+GUI:HotkeysExport
+"EXPORT"
+END
+
+GUI:HotkeysFolder
+"FOLDER"
+END
+
+// The file lines take a file's name.  HotkeysImported ends in the scheme's number, as HotkeyScheme does.
+GUI:HotkeysExported
+"Saved as %s."
+END
+
+GUI:HotkeysExportFailed
+"%s could not be written."
+END
+
+GUI:HotkeysNoKeysIn
+"%s holds no keys."
+END
+
+GUI:HotkeysImported0
+"Classic keys loaded from %s. Accept keeps them."
+END
+
+GUI:HotkeysImported1
+"Key Grid keys loaded from %s. Accept keeps them."
 END
 
 GUI:HotkeysOnFixedKey
@@ -2945,7 +2992,7 @@ GUI:HotkeysFamilyShortcut
 END
 
 GUI:HotkeysFamilySlot
-"Command bar place %d"
+"Bar place %d"
 END
 
 GUI:HotkeysCommandSELECT_HERO
@@ -3160,6 +3207,22 @@ GUI:HotkeysCommandOBSERVER_PREV_STAT
 "Previous stat"
 END
 
+GUI:HotkeysCommandBEGIN_FORCEATTACK
+"Force Attack (hold)"
+END
+
+GUI:HotkeysCommandBEGIN_PATH_BUILD
+"Wall line (hold)"
+END
+
+GUI:HotkeysCommandFOLLOW
+"Follow"
+END
+
+GUI:HotkeysCommandOPTIONS
+"Menu"
+END
+
 GUI:HotkeysCommandBEGIN_WAYPOINTS
 "Queue orders (hold)"
 END
@@ -3194,18 +3257,6 @@ END
 
 GUI:HotkeysCommandHOLD_POSITION
 "Hold position"
-END
-
-GUI:HotkeyScheme0
-"Classic"
-END
-
-GUI:HotkeyScheme1
-"Key Grid"
-END
-
-GUI:HotkeysEditingScheme
-"Editing the %s keys."
 END
 
 GUI:HotkeysCommandDEPLOY
@@ -9159,6 +9210,10 @@ END
 
 OPTIONTIP:StructureCollapse
 "A destroyed building sinks into the ground instead of vanishing at once."
+END
+
+OPTIONTIP:KeepWrecks
+"Wrecked tanks and fallen buildings lie where they fell until something drives through them or is built on them. Looks only."
 END
 
 OPTIONTIP:Ragdoll

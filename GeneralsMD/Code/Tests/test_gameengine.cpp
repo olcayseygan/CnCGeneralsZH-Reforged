@@ -15,6 +15,7 @@
    <filesystem> goes first again: GCC 15's pulls <locale>, which BaseType.h's min/max macros break. */
 #include <filesystem>
 #include <limits>
+#include <set>
 #include <string>
 
 #include "Common/crc.h"
@@ -73,6 +74,8 @@
 #include "GameClient/ChromaKeyboard.h"
 #include "GameClient/MetaEvent.h"
 #include "GameClient/HotKey.h"
+#include "GameClient/KeyDefs.h"
+#include "GameClient/KeyboardMap.h"
 #include "GameClient/ClickTolerance.h"
 #include "Common/version.h"
 #include "GameClient/KeyDownInfo.h"
@@ -187,6 +190,7 @@ static int GetSystemMetrics( int which )
 #include "GameLogic/Module/SupplyTruckAIUpdate.h"
 #include "GameLogic/Module/SpecialAbilityUpdate.h"
 #include "GameClient/InGameUI.h"
+#include "GameClient/KeptWreck.h"
 #include "GameClient/GlobalLanguage.h"
 #include "GameClient/View.h"
 #include "GameLogic/AIPlayer.h"
@@ -1777,6 +1781,30 @@ TEST(flipbook_frame_plays_inside_the_particles_variant)
 	CHECK_EQ( Particle::flipbookFrameAt( 64, 4, 0, 40, 0, 100, 0.0f, SPF ), 15u );
 }
 
+/* What the renderer fades a flipbook's frame into: the next one of the same run, by how far the
+	 particle is on the way there.  Once over the life the last frame holds, a loop goes round. */
+TEST(flipbook_frame_turns_into_the_next_of_its_run)
+{
+	const Real SPF = 0.05f;
+	Particle::FlipbookMoment moment = Particle::flipbookMomentAt( 64, 4, 2, 0, 25, 200, 0.0f, SPF );
+	CHECK_EQ( moment.frame, 34u );
+	CHECK_EQ( moment.next, 35u );
+	CHECK_NEAR( moment.turned, 0.0f, 0.001f );
+	moment = Particle::flipbookMomentAt( 64, 4, 2, 0, 29, 200, 0.0f, SPF );
+	CHECK_EQ( moment.frame, 34u );
+	CHECK_NEAR( moment.turned, 0.32f, 0.001f );
+
+	moment = Particle::flipbookMomentAt( 64, 4, 2, 0, 195, 200, 0.0f, SPF );
+	CHECK_EQ( moment.frame, 47u );
+	CHECK_EQ( moment.next, 47u );
+	CHECK_NEAR( moment.turned, 0.0f, 0.001f );
+
+	moment = Particle::flipbookMomentAt( 64, 4, 1, 0, 31, 200, 10.0f, SPF );
+	CHECK_EQ( moment.frame, 31u );
+	CHECK_EQ( moment.next, 16u );
+	CHECK_NEAR( moment.turned, 0.5f, 0.001f );
+}
+
 /* Data\INI\FXListReforged.ini is the fork's own explosion light: 89 of EA's FXLists, each repeated
 	 whole with one LightPulse added.  Whole, because FXListStore::parseFXListDefinition clears an
 	 entry before re-reading it - a half-copied block does not add a light, it deletes an explosion.
@@ -2496,6 +2524,53 @@ TEST(hotkey_names_fold_turkish_letters_and_case)
 	CHECK( HotKeyManager::nameOf( 0x00C7 ) == HotKeyManager::nameOf( 0x00E7 ) );	// Ç ç
 	CHECK( HotKeyManager::nameOf( 0x011E ) == HotKeyManager::nameOf( 0x011F ) );	// Ğ ğ
 	CHECK( HotKeyManager::nameOf( 0x015E ) != HotKeyManager::nameOf( u'^' ) );	// not its low byte
+	CHECK( HotKeyManager::nameOf( 0x0141 ) == HotKeyManager::nameOf( 0x0142 ) );	// Ł ł, odd capitals
+	CHECK( HotKeyManager::nameOf( 0x0179 ) == HotKeyManager::nameOf( 0x017A ) );	// Ź ź
+	CHECK( HotKeyManager::nameOf( 0x0142 ) != HotKeyManager::nameOf( 0x0143 ) );	// ł against Ń
+}
+
+/* A bar button takes any Latin letter the player's keyboard types, as one UTF-8 letter in its Key line. */
+TEST(hotkeys_letter_key_takes_latin_letters_and_nothing_else)
+{
+	CHECK_STR( Hotkeys_letterKey( u'b' ).c_str(), "B" );
+	CHECK_STR( Hotkeys_letterKey( u'7' ).c_str(), "7" );
+	CHECK_STR( Hotkeys_letterKey( 0x015F ).c_str(), "\xC5\x9E" );	// ş is kept as Ş
+	CHECK_STR( Hotkeys_letterKey( 0x0131 ).c_str(), "I" );
+	CHECK_STR( Hotkeys_letterKey( 0x00F6 ).c_str(), "\xC3\x96" );	// ö is Ö
+	CHECK_STR( Hotkeys_letterKey( 0 ).c_str(), "" );
+	CHECK_STR( Hotkeys_letterKey( u';' ).c_str(), "" );
+	CHECK_STR( Hotkeys_letterKey( 0x00F7 ).c_str(), "" );					// the division sign stands among the letters
+	CHECK_STR( Hotkeys_letterKey( 0x0444 ).c_str(), "" );					// Cyrillic types its US letter instead
+	CHECK_EQ( (Int)Hotkeys_letterOf( "\xC5\x9E" ), 0x015E );
+	CHECK_EQ( (Int)Hotkeys_letterOf( "NONE" ), 0 );
+	CHECK_EQ( (Int)Hotkeys_letterOf( "" ), 0 );
+}
+
+/* KeyboardMap.cpp: the drawn board.  Keys stand inside it and never on one another, and every key a
+	 command can be bound to is there to be dropped on. */
+TEST(keyboard_map_holds_every_key_once_on_both_boards)
+{
+	for( Int iso = 0; iso < 2; iso++ )
+	{
+		Int count = 0;
+		const KeyboardMapKey *keys = KeyboardMap_keys( iso != 0, &count );
+		std::set< Int > drawn;
+		for( Int one = 0; one < count; one++ )
+		{
+			const KeyboardMapKey &a = keys[ one ];
+			CHECK( a.left >= 0 && a.top >= 0 && a.left + a.width <= KEYBOARD_MAP_WIDTH && a.top + a.height <= KEYBOARD_MAP_HEIGHT );
+			CHECK( a.scanCode == KEY_NONE || drawn.insert( a.scanCode ).second );
+			for( Int other = one + 1; other < count; other++ )
+			{
+				const KeyboardMapKey &b = keys[ other ];
+				CHECK( a.left + a.width <= b.left || b.left + b.width <= a.left || a.top + a.height <= b.top || b.top + b.height <= a.top );
+			}
+		}
+		for( const LookupListRec *key = KeyNames; key->name != NULL; key++ )
+			if( Hotkeys_isKeyName( key->name ) && ( iso || key->value != KEY_102 ) )
+				CHECK( drawn.count( key->value ) == 1 );
+		CHECK_EQ( (Int)drawn.count( KEY_102 ), iso );
+	}
 }
 
 /* HotKey.cpp, Hotkeys_*: the options menu's Hotkeys page writes Hotkeys.ini the way the launcher does.
@@ -2662,8 +2737,8 @@ TEST(hotkeys_file_reads_the_launchers_rows_and_leaves_its_defaults_out)
 	CHECK( !demo );
 	CHECK( !endHalf );
 	CHECK( team != NULL && team->binding == HotkeyBinding( "KEY_1", "NONE" ) && team->category == "TEAM" && team->label == "GUI:SelectTeam1" );
-	// KEY_NONE is not a key the launcher shows, so the shipped hold comes back as its own bar-only row
-	CHECK( hold != NULL && hold->barOnly && hold->binding == HotkeyBinding( "", "CTRL" ) && hold->pair == "END_FORCEATTACK" );
+	// KEY_NONE is not a key a row can have, so the shipped hold comes back as a row of its own
+	CHECK( hold != NULL && hold->hold && hold->binding == HotkeyBinding( "", "CTRL" ) && hold->pair == "END_FORCEATTACK" );
 	CHECK( idle != NULL && idle->launcherDefault && idle->binding.key == "KEY_I" );
 	// the signals to the allies start on Alt and Z, X and C (issue 129) and the bar's command tabs on
 	// Ctrl with Q, W and E, the game's own keys (MetaMap::keepArrowsForCamera), so the options
@@ -2688,14 +2763,46 @@ TEST(hotkeys_file_reads_the_launchers_rows_and_leaves_its_defaults_out)
 			&& rows[ each ].binding == HotkeyBinding() && rows[ each ].category == "INFORMATION" );
 	CHECK( money );
 
-	// the launcher's own defaults in the player's part are no change of his
+	// the shipped hold in the player's part is no change of his; the idle worker's I is, the game itself
+	// leaving that command unbound
 	const HotkeysFile mine = Hotkeys_parse(
 		"CommandMap SELECT_NEXT_IDLE_WORKER\r\n  Key = KEY_I\r\n  Modifiers = NONE\r\n  UseableIn = GAME\r\nEnd\r\n"
 		"CommandMap BEGIN_FORCEATTACK\r\n  Key = KEY_NONE\r\n  Modifiers = CTRL\r\n  UseableIn = GAME\r\nEnd\r\n"
 		"CommandMap SCATTER\r\n  Key = KEY_NOTAKEY\r\n  Modifiers = CTRL\r\n  UseableIn = GAME\r\nEnd\r\n", rows );
-	CHECK_EQ( (Int)mine.commands.size(), 1 );
+	CHECK_EQ( (Int)mine.commands.size(), 2 );
 	CHECK( mine.commands.find( "SCATTER" )->second == HotkeyBinding( "", "NONE" ) );
+	CHECK( mine.commands.find( "SELECT_NEXT_IDLE_WORKER" )->second == HotkeyBinding( "KEY_I", "NONE" ) );
 	CHECK( mine.launcherPart.empty() );
+}
+
+/* A keys file handed to another player: what the page exports comes back whole and names its scheme,
+	 and a stranger's file brings in nothing that would stop Hotkeys.ini at the next start. */
+TEST(hotkeys_export_round_trips_and_import_takes_only_what_the_game_reads)
+{
+	const std::vector< HotkeyCommandRow > rows = Hotkeys_commandRows( HOTKEYS_COMMAND_MAP );
+	HotkeysFile mine;
+	mine.commands[ "SELECT_TEAM1" ] = HotkeyBinding( "KEY_F4", "SHIFT_CTRL" );
+	mine.commands[ "SELECT_NEXT_IDLE_WORKER" ] = HotkeyBinding();
+	mine.buttons[ "Command_Sell@3" ] = Hotkeys_letterKey( 0x015F );
+	const std::string text = Hotkeys_exportText( mine, rows, HOTKEY_SCHEME_GRID );
+	CHECK_EQ( Hotkeys_exportScheme( text ), HOTKEY_SCHEME_GRID );
+	const HotkeysFile back = Hotkeys_import( text, rows );
+	CHECK( back.commands == mine.commands );
+	CHECK( back.buttons == mine.buttons );
+
+	CHECK_EQ( Hotkeys_exportScheme( HOTKEYS_FROM_LAUNCHER ), -1 );
+	const HotkeysFile launchers = Hotkeys_import( HOTKEYS_FROM_LAUNCHER, rows );
+	CHECK( launchers.launcherPart.empty() );
+	CHECK( launchers.commands.count( "VIEW_COMMAND_CENTER" ) == 1 );
+	CHECK( launchers.buttons.count( "AirF_Command_A10ThunderboltMissileStrike" ) == 1 );
+
+	const HotkeysFile strange = Hotkeys_import(
+		"CommandMap NO_SUCH_COMMAND\r\n  Key = KEY_A\r\n  Modifiers = NONE\r\nEnd\r\n"
+		"CommandMap SELECT_TEAM1\r\n  Key = KEY_A\r\n  Modifiers = HYPER\r\nEnd\r\n"
+		"CommandButtonHotKey " + std::string( 4000, 'x' ) + "\r\n  Key = A\r\nEnd\r\n", rows );
+	CHECK( strange.commands.empty() );
+	CHECK( strange.buttons.empty() );
+	CHECK_EQ( Hotkeys_exportScheme( "" ), -1 );
 }
 
 // the name lookup CommandMap.ini and Hotkeys.ini go through on their way to a message
@@ -2724,7 +2831,7 @@ TEST(hotkeys_every_row_the_page_lists_is_a_command_the_game_knows)
 			autoOrders++;
 		// the bar's fixed orders, guard among them, are keys a player sets whatever the bar says
 		for( size_t name = 0; name < sizeof( ORDERS ) / sizeof( ORDERS[ 0 ] ); name++ )
-			if( rows[ each ].id == ORDERS[ name ] && rows[ each ].category == "CONTROL" && rows[ each ].binding.key.empty() && !rows[ each ].barOnly )
+			if( rows[ each ].id == ORDERS[ name ] && rows[ each ].category == "CONTROL" && rows[ each ].binding.key.empty() )
 				orders++;
 	}
 	CHECK_EQ( idle, 6 );
@@ -2882,11 +2989,11 @@ TEST(hotkeys_waypoint_and_selection_holds_are_rows_and_keep_their_end)
 		prefer = rows[ each ].id == "BEGIN_PREFER_SELECTION" ? &rows[ each ] : prefer;
 		force = rows[ each ].id == "BEGIN_FORCEATTACK" ? &rows[ each ] : force;
 	}
-	CHECK( waypoints != NULL && waypoints->hold && !waypoints->barOnly && waypoints->binding == HotkeyBinding( "", "ALT" )
+	CHECK( waypoints != NULL && waypoints->hold && waypoints->binding == HotkeyBinding( "", "ALT" )
 		&& waypoints->pair == "END_WAYPOINTS" && waypoints->category == "CONTROL" );
-	CHECK( prefer != NULL && prefer->hold && !prefer->barOnly && prefer->binding == HotkeyBinding( "", "SHIFT" )
+	CHECK( prefer != NULL && prefer->hold && prefer->binding == HotkeyBinding( "", "SHIFT" )
 		&& prefer->pair == "END_PREFER_SELECTION" );
-	CHECK( force != NULL && force->hold && force->barOnly );
+	CHECK( force != NULL && force->hold );
 
 	// Alt's hold moved to Q, and Shift's to Ctrl alone: both halves of each in the file
 	HotkeysFile file = Hotkeys_parse( "", rows );
@@ -37591,4 +37698,166 @@ TEST(cpu_clusters_count_the_fast_cores_of_a_phone)
 
 	// a desktop build is never a weak phone, whatever its cores
 	CHECK( !CpuClusters_isWeakPhone() );
+}
+
+// ---- KeptWreck: the Wrecks Stay option ----------------------------------------------------------
+
+/* A hulk lies until a vehicle drives through it or something is built on it.  The tank that was on
+	 it as it died, the one that crushed it, has to leave first. */
+TEST(a_kept_wreck_goes_when_driven_through_or_built_on)
+{
+	const Int viewer = 2;
+
+	KeptWreck left;
+	for( Int probe = 0; probe < 1000; ++probe )
+		left.touch( FALSE, FALSE );
+	CHECK_EQ( (Int)left.look( viewer, OBJECTSHROUD_CLEAR ), (Int)KeptWreck::STAYS );
+
+	KeptWreck crushed;
+	crushed.touch( TRUE, FALSE );
+	crushed.touch( TRUE, FALSE );
+	CHECK_EQ( (Int)crushed.look( viewer, OBJECTSHROUD_CLEAR ), (Int)KeptWreck::STAYS );
+	crushed.touch( FALSE, FALSE );
+	CHECK_EQ( (Int)crushed.look( viewer, OBJECTSHROUD_CLEAR ), (Int)KeptWreck::STAYS );
+	crushed.touch( TRUE, FALSE );
+	CHECK_EQ( (Int)crushed.look( viewer, OBJECTSHROUD_CLEAR ), (Int)KeptWreck::BURNS );
+
+	KeptWreck builtOn;
+	builtOn.touch( FALSE, TRUE );
+	CHECK_EQ( (Int)builtOn.look( viewer, OBJECTSHROUD_PARTIAL_CLEAR ), (Int)KeptWreck::BURNS );
+
+	// the partition is asked once a probe frame however many passes draw it, and not of a taken one
+	const UnsignedInt probeFrame = 10 * KeptWreck::PROBE_FRAMES;
+	CHECK( left.takeProbe( probeFrame, 0 ) );
+	CHECK( !left.takeProbe( probeFrame, 0 ) );
+	CHECK( !left.takeProbe( probeFrame + 1, 0 ) );
+	CHECK( left.takeProbe( probeFrame + KeptWreck::PROBE_FRAMES, 0 ) );
+	CHECK( !builtOn.takeProbe( probeFrame, 0 ) );
+}
+
+/* A wreck tells a player nothing about ground he cannot see: it stands in the fog as he last saw it,
+	 driven through or not, and one that fell out of his sight is not drawn at all. */
+TEST(a_kept_wreck_in_the_fog_is_what_the_player_last_saw)
+{
+	const Int viewer = 2;
+	const Int otherViewer = 3;
+
+	KeptWreck seen;
+	CHECK_EQ( (Int)seen.look( viewer, OBJECTSHROUD_CLEAR ), (Int)KeptWreck::STAYS );
+	seen.touch( FALSE, FALSE );
+	seen.touch( TRUE, FALSE );
+	CHECK_EQ( (Int)seen.look( viewer, OBJECTSHROUD_FOGGED ), (Int)KeptWreck::STAYS );
+	CHECK( seen.isShown( OBJECTSHROUD_FOGGED ) );
+	CHECK( !seen.isShown( OBJECTSHROUD_SHROUDED ) );
+	CHECK_EQ( (Int)seen.look( viewer, OBJECTSHROUD_CLEAR ), (Int)KeptWreck::GONE );		// and he finds it gone, not burning
+
+	KeptWreck unseen;
+	CHECK_EQ( (Int)unseen.look( viewer, OBJECTSHROUD_FOGGED ), (Int)KeptWreck::STAYS );
+	CHECK( !unseen.isShown( OBJECTSHROUD_FOGGED ) );
+	unseen.touch( FALSE, TRUE );
+	CHECK_EQ( (Int)unseen.look( viewer, OBJECTSHROUD_FOGGED ), (Int)KeptWreck::GONE );
+
+	// the oldest of too many leaves the fog at once: kept there it would no longer be counted
+	KeptWreck oldest;
+	oldest.noteSeen( viewer );
+	oldest.clearAway();
+	CHECK_EQ( (Int)oldest.look( viewer, OBJECTSHROUD_FOGGED ), (Int)KeptWreck::GONE );
+
+	// an observer turning to another player sees with that one's eyes
+	KeptWreck watched;
+	watched.noteSeen( viewer );
+	CHECK_EQ( (Int)watched.look( otherViewer, OBJECTSHROUD_FOGGED ), (Int)KeptWreck::STAYS );
+	CHECK( !watched.isShown( OBJECTSHROUD_FOGGED ) );
+}
+
+/* A cargo plane comes down nose first on one wing, its nose on the path, and a fighter the logic is
+	 already rolling is left to it.  A helicopter tips further the faster it falls and ends on its side. */
+TEST(a_falling_aircraft_leans_with_its_fall)
+{
+	const Real pathDown = 0.7f;
+	const Int twoSeconds = 60;		// retail frames
+	FallLean cargo = { 0.0f, 0.0f, 0.0f };
+	FallLean fighter = { 0.0f, 0.0f, 0.0f };
+	for( Int frame = 0; frame < twoSeconds; ++frame )
+	{
+		cargo.stepPlane( pathDown, -1.0f, FALSE );
+		fighter.stepPlane( pathDown, -1.0f, TRUE );
+	}
+	CHECK( fabs( cargo.noseDown - pathDown ) < 0.01f );
+	CHECK( cargo.leftWingDown < -1.0f && cargo.leftWingDown > -PI / 2.0f );
+	CHECK( fabs( fighter.noseDown - pathDown ) < 0.01f );
+	CHECK_EQ( fighter.leftWingDown, 0.0f );
+
+	FallLean gentle = { 0.0f, 0.0f, 0.0f };
+	FallLean hard = { 0.0f, 0.0f, 0.0f };
+	for( Int frame = 0; frame < twoSeconds; ++frame )
+	{
+		gentle.stepHelicopter( 0.1f, 1.0f, frame );
+		hard.stepHelicopter( 1.0f, 1.0f, frame );
+	}
+	CHECK( gentle.noseDown > 0.0f && hard.noseDown > gentle.noseDown );
+	CHECK( gentle.leftWingDown > 0.0f && hard.leftWingDown > gentle.leftWingDown );
+	for( Int frame = 0; frame < twoSeconds; ++frame )
+		hard.stepDown( 1.0f );
+	CHECK( fabs( hard.noseDown ) < 0.01f );
+	CHECK( hard.leftWingDown > 0.5f );
+	CHECK( fabs( hard.leftWingDown - FallLean::getRestingLean( 1.0f ) ) < 0.01f );		// the hull lies as it settled
+}
+
+/* Down, it ploughs on the way it flew, lies nearly flat when it stops and stops at once at a wall. */
+TEST(a_crashed_plane_ploughs_on_and_lies_flat)
+{
+	CrashSlide::Touchdown touchdown;
+	touchdown.position.set( 100.0f, 200.0f, 10.0f );
+	touchdown.velocity.set( 6.0f, 0.0f, -8.0f );
+	touchdown.heading = 0.0f;
+	touchdown.noseDown = 0.8f;
+	touchdown.leftWingDown = 1.0f;
+	touchdown.belly = 5.0f;
+
+	CrashSlide slide( touchdown );
+	CrashSlide stopped( touchdown );
+	const Matrix3D first = slide.getTransform();
+	CHECK_EQ( first.Get_Z_Translation(), touchdown.position.z );		// where it was drawn the tick before
+	const Int fiveSeconds = 5 * LOGICFRAMES_PER_GAME_SECOND;
+	for( Int tick = 0; tick < fiveSeconds; ++tick )
+	{
+		slide.step( slide.getAhead(), FALSE );
+		stopped.step( stopped.getAhead(), TRUE );
+	}
+	CHECK( !slide.isMoving() );
+	CHECK( slide.getPosition().x > 130.0f && slide.getPosition().x < 250.0f );
+	CHECK_EQ( slide.getPosition().y, touchdown.position.y );
+	const Matrix3D last = slide.getTransform();
+	CHECK( last.Get_Z_Vector().Z > 0.98f );
+	CHECK( fabs( last.Get_Z_Translation() - ( touchdown.position.z + touchdown.belly ) ) < 0.1f );
+	CHECK( slide.isBurntOut( 4.0f ) && !slide.isBurntOut( 6.0f ) );
+	CHECK( !stopped.isMoving() );
+	CHECK_EQ( stopped.getPosition().x, touchdown.position.x );
+
+	// a tick is walked once however many passes draw it, and a pause is not caught up on
+	const UnsignedInt frame = 500;
+	CHECK_EQ( slide.takeTicks( frame ), 1 );
+	CHECK_EQ( slide.takeTicks( frame ), 0 );
+	CHECK_EQ( slide.takeTicks( frame + 2 ), 2 );
+	CHECK( slide.takeTicks( frame + 1000 ) < 10 );
+}
+
+/* On without a line in Options.ini, and nothing under Classic, which is what a first run is. */
+TEST(wrecks_stay_by_default_and_never_under_classic)
+{
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+
+	const OptionDef *option = findOptionDef( "KeepWrecks" );
+	CHECK( option != NULL );
+	CHECK_EQ( option->get(), 1 );
+	CHECK( !KeptWreck::areKept() );
+	findOptionDef( "ClassicGraphics" )->set( 0 );
+	CHECK( KeptWreck::areKept() );
+	option->set( 0 );
+	CHECK( !KeptWreck::areKept() );
+
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
 }

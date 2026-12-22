@@ -114,7 +114,7 @@ public:
 		Int																			drawn;						///< written by the job
 		UnsignedInt															pastLimit;				///< written by the job: on-screen particles past capacity
 		Bool																		glow;							///< written by the job: the fire's glow is in the normals, not the colour
-		Bool																		fire;							///< the template's FireLook: each particle's age and seed go in v2
+		RenderParticles::CardLook								look;							///< what goes in v2: FireLook's age and seed, or a flipbook's next frame
 		Bool																		hardEdge;					///< ParticleSystem::isAttachedToMine: no soft particle fade (Insert_Sorted_Billboards)
 	};
 

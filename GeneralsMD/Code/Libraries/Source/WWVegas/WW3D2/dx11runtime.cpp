@@ -950,10 +950,10 @@ void Direct3D11_Set_Smoke_Glow(bool glow)
 	}
 }
 
-void Direct3D11_Set_Fire_Look(bool fire)
+void Direct3D11_Set_Card_Look(RenderParticles::CardLook look)
 {
 	if (Active) {
-		Backend.Set_Fire_Look(fire);
+		Backend.Set_Card_Look(look);
 	}
 }
 

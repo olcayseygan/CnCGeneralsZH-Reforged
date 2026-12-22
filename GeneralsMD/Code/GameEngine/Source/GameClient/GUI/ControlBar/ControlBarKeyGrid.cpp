@@ -36,8 +36,11 @@
 #include "GameClient/GameWindow.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GroupPanel.h"
+#include "GameClient/HotKey.h"
 #include "GameClient/Image.h"
 #include "GameClient/InGameUI.h"
+#include "GameClient/KeyboardMap.h"
+#include "GameClient/MetaEvent.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
 
@@ -279,6 +282,70 @@ static AsciiString mirrorKey( const ThingTemplate *thing )
 	std::string out( s, fake - s );
 	out += fake + 4;
 	return AsciiString( out.c_str() );
+}
+
+//-------------------------------------------------------------------------------------------------
+void ControlBar_commandSetPlaces( const CommandButton *const *commands, Int *places )
+{
+	readStructureFacts();
+	KeyGridSlot slots[ MAX_COMMANDS_PER_SET ];
+	for( Int slot = 0; slot < MAX_COMMANDS_PER_SET; slot++ )
+		keyGridSlotOf( commands[ slot ], &slots[ slot ] );
+	ControlBar_keyGridPlaces( slots, MAX_COMMANDS_PER_SET, places );
+}
+
+//-------------------------------------------------------------------------------------------------
+// The bar asks for these every frame, so they are kept until the key maps or the Windows layout change.
+static UnicodeString s_placeLabels[ COMMAND_PLACE_COUNT ];
+static Bool s_placeLabelsRead = FALSE;
+static UnsignedInt s_placeLabelsLayout = 0;
+
+void ControlBar_commandPlaceKeysChanged( void )
+{
+	s_placeLabelsRead = FALSE;
+}
+
+/// A record's key as short as a bar button shows it, a modifier by its first letter: "Q", "S+Q", "F5".
+static UnicodeString placeLabelOf( const MetaMapRec& rec )
+{
+	UnicodeString label;
+	if( rec.m_key == MK_NONE || rec.m_usableIn == COMMANDUSABLE_NONE )
+		return label;
+	label = BitTest( rec.m_modState, CTRL ) ? u"C+" : u"";
+	label.concat( BitTest( rec.m_modState, ALT ) ? u"A+" : u"" );
+	label.concat( BitTest( rec.m_modState, SHIFT ) ? u"S+" : u"" );
+	const WideChar cap[ 2 ] = { KeyboardMap_cap( (UnsignedByte)rec.m_key ), 0 };
+	if( cap[ 0 ] != 0 )
+	{
+		label.concat( cap );
+		return label;
+	}
+	for( const LookupListRec *key = KeyNames; key->name != NULL; ++key )
+		if( key->value == (Int)rec.m_key )
+		{
+			UnicodeString word;
+			word.translate( AsciiString( Hotkeys_chordText( HotkeyBinding( key->name, "NONE" ) ).c_str() ) );
+			label.concat( word );
+		}
+	return label;
+}
+
+UnicodeString ControlBar_commandPlaceLabel( Int place )
+{
+	if( place < 0 || place >= COMMAND_PLACE_COUNT || TheMetaMap == NULL )
+		return UnicodeString();
+	const UnsignedInt layout = KeyboardMap_layoutId();
+	if( !s_placeLabelsRead || layout != s_placeLabelsLayout )
+	{
+		s_placeLabelsRead = TRUE;
+		s_placeLabelsLayout = layout;
+		for( Int each = 0; each < COMMAND_PLACE_COUNT; each++ )
+			s_placeLabels[ each ].clear();
+		for( const MetaMapRec *rec = TheMetaMap->getFirstMetaMapRec(); rec != NULL; rec = rec->m_next )
+			if( rec->m_meta >= GameMessage::MSG_META_COMMAND_SLOT01 && rec->m_meta <= GameMessage::MSG_META_COMMAND_SLOT18 )
+				s_placeLabels[ rec->m_meta - GameMessage::MSG_META_COMMAND_SLOT01 ] = placeLabelOf( *rec );
+	}
+	return s_placeLabels[ place ];
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -687,9 +754,9 @@ void ControlBar::arrangeKeyGrid( void )
 		// a builder standing in for an empty selection lends its buildings to the keys and nothing else
 		const CommandButton *command = (const CommandButton *)GadgetButtonGetData( win );
 		const Bool keyed = !standIn || ( command != NULL && command->getCommandType() == GUI_COMMAND_DOZER_CONSTRUCT );
-		const WideChar letter[ 2 ] = { keyed ? ControlBar_commandPlaceKey( place ) : (WideChar)0, 0 };
-		if( win->winGetText().compare( UnicodeString( letter ) ) != 0 )
-			GadgetButtonSetText( win, UnicodeString( letter ) );
+		const UnicodeString label = keyed ? ControlBar_commandPlaceLabel( place ) : UnicodeString();
+		if( win->winGetText().compare( label ) != 0 )
+			GadgetButtonSetText( win, label );
 		if( keyed )
 			win->winSetStatus( WIN_STATUS_SHORTCUT_BUTTON );
 		else
@@ -708,9 +775,9 @@ void ControlBar::arrangeKeyGrid( void )
 		placeWindowAt( button, moved( kg.cells[ place ], d ) );
 		if( !lettered )
 			return;
-		const WideChar letter[ 2 ] = { ControlBar_commandPlaceKey( place ), 0 };
-		if( button->winGetText().compare( UnicodeString( letter ) ) != 0 )
-			GadgetButtonSetText( button, UnicodeString( letter ) );
+		const UnicodeString label = ControlBar_commandPlaceLabel( place );
+		if( button->winGetText().compare( label ) != 0 )
+			GadgetButtonSetText( button, label );
 		button->winSetStatus( WIN_STATUS_SHORTCUT_BUTTON );
 	};
 	const IRegion2D stop = moved( kg.cells[ COMMAND_PLACE_STOP ], d );
@@ -741,16 +808,16 @@ void ControlBar::arrangeKeyGrid( void )
 }
 
 //-------------------------------------------------------------------------------------------------
-WideChar ControlBar::keyGridLetter( const GameWindow *win ) const
+UnicodeString ControlBar::keyGridLabel( const GameWindow *win ) const
 {
 	if( !m_keyGridLayout || win == NULL || TheGlobalData->m_hotkeyScheme != HOTKEY_SCHEME_GRID )
-		return 0;
+		return UnicodeString();
 	Int places[ MAX_COMMANDS_PER_SET ];
 	getKeyGridPlaces( places );
 	for( Int slot = 0; slot < MAX_COMMANDS_PER_SET; slot++ )
 		if( m_commandWindows[ slot ] == win )
-			return ControlBar_commandPlaceKey( places[ slot ] );
-	return 0;
+			return ControlBar_commandPlaceLabel( places[ slot ] );
+	return UnicodeString();
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -937,9 +1004,10 @@ void ControlBar::drawKeyGridEmptyKey( Int place, const IRegion2D &cell, Bool liv
 		text = TheDisplayStringManager->newDisplayString();
 		if( text == NULL )
 			return;
-		const WideChar letter[ 2 ] = { ControlBar_commandPlaceKey( place ), 0 };
-		text->setText( UnicodeString( letter ) );
 	}
+	const UnicodeString label = ControlBar_commandPlaceLabel( place );
+	if( text->getText().compare( label ) != 0 )
+		text->setText( label );
 	if( text->getFont() != font )
 		text->setFont( font );
 	Int w, h;

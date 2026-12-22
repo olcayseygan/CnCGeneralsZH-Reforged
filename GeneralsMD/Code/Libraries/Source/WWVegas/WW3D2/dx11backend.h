@@ -56,6 +56,7 @@
 #include "dx11raylights.h"
 #include "dx11raybounce.h"
 #include "dx11motion.h"
+#include "Platform/RenderParticles.h"
 
 #include <d3d11_1.h>
 #include <d3d9.h>
@@ -355,9 +356,10 @@ public:
 	void Set_Smoke_Glow(bool glow);
 
 	// The draws that follow are billboards of a fire or explosion system, carrying each particle's
-	// age and seed in the second coordinate set (ffshader.h, FIRE_LOOK_SAMPLING).  Only the sorting
-	// pool sets it, around those systems' runs.  A draw it does not suit takes none (Fire_Look).
-	void Set_Fire_Look(bool fire);
+	// age and seed in the second coordinate set (ffshader.h, FIRE_LOOK_SAMPLING), or of a flipbook,
+	// carrying the frame it turns into (FIRE_LOOK_FLIPBOOK).  Only the sorting pool sets it, around
+	// those systems' runs.  A draw it does not suit takes none (Fire_Look).
+	void Set_Card_Look(RenderParticles::CardLook look);
 
 	// The indexed draws that follow are drawn once for each world (the three rows of a Matrix3D, NULL
 	// for an identity world), until Set_Instances with a count of nought.  Each instance's three
@@ -990,8 +992,8 @@ private:
 	bool Camera_Space_Draw() const;
 	bool SmokeGlow;
 	bool Smoke_Glow() const;
-	// Set_Fire_Look, and which way the current draw wears it (a FIRE_LOOK_* value).
-	bool FireLook;
+	// Set_Card_Look, and which way the current draw wears it (a FIRE_LOOK_* value).
+	RenderParticles::CardLook CardLook;
 	unsigned Fire_Look() const;
 	// Set_Emissive: the current draws take no shadow and no smoke shade (Shadow_Receiving).
 	bool Emissive;

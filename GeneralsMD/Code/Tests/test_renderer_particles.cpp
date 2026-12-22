@@ -81,7 +81,7 @@ static int gpu()
         if(stale) CHECK(frame->Present(nullptr));
         state(D3DRS_SRCBLEND,fire?D3DBLEND_ONE:D3DBLEND_SRCALPHA);
         state(D3DRS_DESTBLEND,fire?D3DBLEND_ONE:D3DBLEND_INVSRCALPHA);
-        RenderParticles::SetSoftParticles(device,soft);RenderParticles::SetFireLook(device,fire);
+        RenderParticles::SetSoftParticles(device,soft);RenderParticles::SetCardLook(device,fire?RenderParticles::CARD_FIRE:RenderParticles::CARD_PLAIN);
         device->Refuse_Next_Sprite_For_Test(fault);
         const float packed=17+0.01f+0.98f*age;
         Vertex vertices[]={{-2,-2,2,0,0,1,0xFFFFFFFF,0,1,width,packed},
@@ -91,7 +91,7 @@ static int gpu()
         CHECK(device->Draws_Recorded()==recorded+1);CHECK(device->Draw_Refusals()==refused);
         // The delayed draw owns its selected programs/constants and copied payload.
         for(auto &v:vertices){v.width=0.001f;v.age=0;v.colour=0;}
-        RenderParticles::SetSoftParticles(device,false);RenderParticles::SetFireLook(device,false);
+        RenderParticles::SetSoftParticles(device,false);RenderParticles::SetCardLook(device,RenderParticles::CARD_PLAIN);
         std::vector<uint8_t> pixels;CHECK(frame->Read_Back(frame->Back_Buffer(),16,16,pixels));
         device->End_Post_View(scope);return pixels;
     };

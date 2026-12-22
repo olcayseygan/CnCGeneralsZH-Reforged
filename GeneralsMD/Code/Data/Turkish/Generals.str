@@ -16035,14 +16035,6 @@ GUI:GridKeys
 "Izgara Tuşları"
 END
 
-TOOLTIP:GridKeys
-"Her komut tuşuna kendi harfiyle değil, durduğu yerle basılır. Tuş Izgarası'nda bu, tuşun üstündeki harftir: Q W E R T Y, altında A S D F G H, en altta Z X C V B N. Öteki düzenlerde çubuğun iki sırasıdır: Q W E R T Y U, altında A S D F G H J. Tuş Izgarası seçilince bu da açılır."
-END
-
-OPTIONTIP:GridKeys
-"Her komut tuşuna kendi harfiyle değil, çubuktaki yeriyle basılır. Tuş Izgarası seçilince açılır."
-END
-
 GUI:GroupProduction
 "Takıma Üret"
 END
@@ -17328,6 +17320,14 @@ TOOLTIP:StructureCollapse
 "Yok edilen bina bir karede kaybolmak ya da enkaza dönmek yerine patlamanın altında yere gömülür. Değişen sadece sizin görüntünüzdür: hiçbir şeyi engellemez, oyunda hiçbir şey bunu okumaz, diğer oyuncular kendi ayarını görür. Yalnızca Direct3D 11 ile, Klasik Grafikler açıkken kapalıdır."
 END
 
+GUI:KeepWrecks
+"Enkazlar Kalsın"
+END
+
+TOOLTIP:KeepWrecks
+"Yok edilen aracın gövdesi ve yıkılan binanın enkazı birkaç saniye sonra yanıp gitmek yerine düştüğü yerde kalır. İçinden bir araç geçince ya da üstüne yeni bina kurulunca kaybolur. Yalnızca etrafa savrulan parçalar gider. Sadece görüntüdür: enkaz hiçbir şeyi engellemez, diğer oyuncular kendi ayarını görür. Yalnızca Direct3D 11 ile, Klasik Grafikler açıkken kapalıdır."
+END
+
 GUI:FormationDrag
 "Sürükleyip Diz"
 END
@@ -17525,7 +17525,51 @@ GUI:HotkeysButtonMoved
 END
 
 GUI:HotkeysPick
-"Bir komut ya da düğme seçin, sonra çift tıklayın ya da Değiştir'e basın."
+"Bir komutu ya da düğmeyi bir tuşa sürükleyin ya da çift tıklayıp tuşa basın."
+END
+
+GUI:HotkeysShow
+"Göster"
+END
+
+GUI:HotkeysOffLayout
+"%s klavyesinde %s yok."
+END
+
+GUI:HotkeysKeyboard
+"Klavye"
+END
+
+GUI:HotkeysImport
+"İçe aktar"
+END
+
+GUI:HotkeysExport
+"DIŞA AKTAR"
+END
+
+GUI:HotkeysFolder
+"KLASÖR"
+END
+
+GUI:HotkeysExported
+"%s olarak kaydedildi."
+END
+
+GUI:HotkeysExportFailed
+"%s yazılamadı."
+END
+
+GUI:HotkeysNoKeysIn
+"%s dosyasında tuş yok."
+END
+
+GUI:HotkeysImported0
+"Klasik tuşları %s dosyasından yüklendi. Kaydetmek için Kabul Et'e basın."
+END
+
+GUI:HotkeysImported1
+"Tuş Izgarası tuşları %s dosyasından yüklendi. Kaydetmek için Kabul Et'e basın."
 END
 
 GUI:HotkeysOnFixedKey
@@ -17585,7 +17629,7 @@ GUI:HotkeysFamilyShortcut
 END
 
 GUI:HotkeysFamilySlot
-"Komut çubuğunda %d. yer"
+"%d. çubuk yeri"
 END
 
 GUI:HotkeysCommandSELECT_HERO
@@ -17800,6 +17844,22 @@ GUI:HotkeysCommandOBSERVER_PREV_STAT
 "Önceki istatistik"
 END
 
+GUI:HotkeysCommandBEGIN_FORCEATTACK
+"Zorla saldır (basılı tut)"
+END
+
+GUI:HotkeysCommandBEGIN_PATH_BUILD
+"Duvar hattı (basılı tut)"
+END
+
+GUI:HotkeysCommandFOLLOW
+"Takip et"
+END
+
+GUI:HotkeysCommandOPTIONS
+"Menü"
+END
+
 GUI:HotkeysCommandBEGIN_WAYPOINTS
 "Emirleri sıraya koy (basılı tut)"
 END
@@ -17834,18 +17894,6 @@ END
 
 GUI:HotkeysCommandHOLD_POSITION
 "Yerini koru"
-END
-
-GUI:HotkeyScheme0
-"Klasik"
-END
-
-GUI:HotkeyScheme1
-"Tuş Izgarası"
-END
-
-GUI:HotkeysEditingScheme
-"%s tuşlarını düzenliyorsun."
 END
 
 GUI:HotkeysCommandDEPLOY
@@ -23341,6 +23389,10 @@ END
 
 OPTIONTIP:StructureCollapse
 "Yıkılan bina bir anda kaybolmak yerine yere gömülür."
+END
+
+OPTIONTIP:KeepWrecks
+"Yok edilen araçlar ve yıkılan binalar, içlerinden bir araç geçene ya da üstlerine bina kurulana kadar düştükleri yerde kalır. Yalnızca görüntüdür."
 END
 
 OPTIONTIP:Ragdoll

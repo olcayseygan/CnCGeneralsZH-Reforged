@@ -4,7 +4,7 @@
 #include "Platform/HazardCloudShared.h"
 #include "Platform/HazardCloudSharedModel.h"
 #include "Platform/HazardCloudBake.h"
-#include "SdlHazardCloudSharedShader.h"
+#include "Platform/HazardCloudSharedShader.h"
 #include "Platform/HazardCloudCore.h"
 #include "SdlGpuFrame.h"
 #include "SdlHazardCloudEmbers.h"
@@ -156,6 +156,7 @@ struct SdlRenderer::Impl {
 		constants.common.FlowSettings[1] = HazardCloud::MaximumDisplacement;
 		constants.minimum[0] = bounds.minX; constants.minimum[1] = bounds.minY; constants.minimum[2] = bounds.minZ;
 		constants.maximum[0] = bounds.maxX; constants.maximum[1] = bounds.maxY; constants.maximum[2] = bounds.maxZ;
+		constants.minimum[3] = bounds.bottom; constants.maximum[3] = bounds.top;
 		constants.grid[0] = config.volumeSide; constants.grid[1] = config.slices;
 		constants.grid[2] = 6; constants.grid[3] = config.slices / 6;
 		constants.bins[0] = grid.minX; constants.bins[1] = grid.minY;
@@ -217,7 +218,7 @@ struct SdlRenderer::Impl {
 		if (!SDL3_Compile_HLSL_To_SPIRV(HazardCloud::vertexShader(), true, spirv, error)
 			|| !(vertex = SDL3_Create_Shader(gpu, spirv, true, error))) return false;
 		for (unsigned i = 0; i < 5; ++i) {
-			if (!SDL3_Compile_HLSL_To_SPIRV(sharedPixelShader(static_cast<ShaderPass>(i)), false, spirv, error)
+			if (!SDL3_Compile_HLSL_To_SPIRV(sharedPixelShader(static_cast<ShaderPass>(i), true), false, spirv, error)
 				|| !(pixels[i] = SDL3_Create_Shader(gpu, spirv, false, error))) {
 				error = "shared cloud shader " + std::to_string(i) + ": " + error;
 				return false;
@@ -385,22 +386,10 @@ bool SdlRenderer::render(const HazardCloud::Camera &camera, const Model &model, 
 	if (!target.Colour || !depth) { error = "shared-volume renderer needs readable scene depth"; return false; }
 	if (p.frame->Batch_Is_Full() && !p.frame->Flush()) { error = "could not submit scene"; return false; }
 	if (!p.texture(p.low,(target.Width + 1) / 2,(target.Height + 1) / 2,VolumeFormat,true,error)) return false;
-	Bounds bounds = model.bounds();
-	// Model bounds include the taller heat envelope; smoke needs all slices in
-	// its thin slab. Terrain extrema expand it without losing elevated support.
-	float lowZ = bounds.minZ, highZ = lowZ + 0.01f;
-	for (const auto &source : model.sources()) highZ = (std::max)(highZ,source.field.ground.z + source.field.height);
-	if (!p.terrainValues.empty()) {
-		const auto extrema = std::minmax_element(p.terrainValues.begin(),p.terrainValues.end());
-		lowZ = (std::min)(lowZ,*extrema.first);
-		float height = 0;
-		for (const auto &source : model.sources()) height = (std::max)(height,source.field.height);
-		highZ = (std::max)(highZ,*extrema.second + height);
-	}
-	bounds.minZ = lowZ; bounds.maxZ = highZ;
+	const Bounds bounds = model.slab(p.terrainValues);
 	const bool domainChanged = !p.boundsValid || std::memcmp(&bounds,&p.previousBounds,sizeof(bounds)) != 0;
 	if (domainChanged) {
-		p.wake.setDomain(bounds.minX,bounds.minY,bounds.maxX,bounds.maxY);
+		p.wake.moveDomain(bounds.minX,bounds.minY,bounds.maxX,bounds.maxY);
 		p.previousBounds = bounds; p.boundsValid = true;
 	}
 	const float elapsed = p.lastTime >= 0 && seconds >= p.lastTime ? seconds - p.lastTime : 0;

@@ -17493,14 +17493,6 @@ GUI:HotkeysCommandHOLD_POSITION
 "Удерживать позицию"
 END
 
-GUI:HotkeyScheme0
-"Классическая"
-END
-
-GUI:HotkeysEditingScheme
-"Изменяются клавиши: %s."
-END
-
 GUI:HotkeysCommandDEPLOY
 "Развернуть"
 END

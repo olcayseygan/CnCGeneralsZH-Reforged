@@ -123,6 +123,8 @@ public:
 	virtual RenderObjClass *	Peek_Lod_Model (int lod_index, int model_index) const;
 	virtual RenderObjClass *	Get_Lod_Model (int lod_index, int model_index) const;
 	virtual int						Get_Lod_Model_Bone (int lod_index, int model_index) const;
+	// The first model on the bone in each level, hidden or shown.
+	void								Set_First_Model_On_Bone_Hidden (int bone, bool hide);
 	virtual int						Get_Additional_Model_Count(void) const;
 	virtual RenderObjClass *	Peek_Additional_Model (int model_index) const;
 	virtual RenderObjClass *	Get_Additional_Model (int model_index) const;

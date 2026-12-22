@@ -3104,18 +3104,7 @@ void ModelConditionInfo::WeaponBarrelInfo::setMuzzleFlashHidden(RenderObjClass *
 			 retail one, is the same part as below. */
 		if (fullObject->Class_ID() == RenderObjClass::CLASSID_HLOD && ((HLodClass *)fullObject)->Get_LOD_Count() > 1)
 		{
-			HLodClass *hlod = (HLodClass *)fullObject;
-			for (Int lod = 0; lod < hlod->Get_LOD_Count(); ++lod)
-			{
-				for (Int i = 0; i < hlod->Get_Lod_Model_Count(lod); ++i)
-				{
-					if (hlod->Get_Lod_Model_Bone(lod, i) == m_muzzleFlashBone)
-					{
-						hlod->Peek_Lod_Model(lod, i)->Set_Hidden(hide);
-						break;
-					}
-				}
-			}
+			((HLodClass *)fullObject)->Set_First_Model_On_Bone_Hidden(m_muzzleFlashBone, hide != FALSE);
 			return;
 		}
 

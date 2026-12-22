@@ -1851,6 +1851,21 @@ int HLodClass::Get_Lod_Model_Bone(int lod_index, int model_index) const
 }
 
 
+/* Every armed model in view asks this of its muzzle flashes each frame. */
+void HLodClass::Set_First_Model_On_Bone_Hidden(int bone, bool hide)
+{
+	for (int lod = 0; lod < LodCount; ++lod) {
+		ModelArrayClass & models = Lod[lod];
+		for (int index = 0; index < models.Count(); ++index) {
+			if (models[index].BoneIndex == bone) {
+				models[index].Model->Set_Hidden(hide);
+				break;
+			}
+		}
+	}
+}
+
+
 /***********************************************************************************************
  * HLodClass::Get_Additional_Model_Count -- number of additional sub-objs                      *
  *                                                                                             *

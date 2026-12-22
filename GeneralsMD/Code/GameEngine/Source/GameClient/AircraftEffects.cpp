@@ -379,6 +379,15 @@ namespace
 		else
 			release( s.heat );
 	}
+
+	/// GameClient::walkDrawablesInJobs' work: no name to compare for the thousands on the ground
+	Bool staysOnTheGround( Drawable *draw, void * )
+	{
+		const Object *obj = draw->getObject();
+		return obj == NULL || obj->getDrawable() != draw
+			|| ( !obj->isKindOf( KINDOF_AIRCRAFT )
+				&& ( obj->isKindOf( KINDOF_INFANTRY ) || obj->isKindOf( KINDOF_VEHICLE ) || obj->isKindOf( KINDOF_STRUCTURE ) ) );
+	}
 }
 
 void AircraftEffects_reset( void )
@@ -425,16 +434,13 @@ void AircraftEffects_update( void )
 	s_lastFrame = now;
 	const Real perSecond = (Real)LOGICFRAMES_PER_GAME_SECOND;
 
-	for( Drawable *draw = TheGameClient->getDrawableList(); draw; draw = draw->getNextDrawable() )
+	for( const DrawableID id : TheGameClient->walkDrawablesInJobs( GameClient::WALK_OBJECTS, staysOnTheGround, NULL ) )
 	{
-		TheGameClient->prefetchDrawablesAfter( draw, GameClient::WALK_OBJECTS );
+		Drawable *draw = TheGameClient->findDrawableByID( id );
+		if( draw == NULL )
+			continue;
 		Object *obj = draw->getObject();
-		if( obj == NULL || obj->getDrawable() != draw )
-			continue;
 		const Bool aircraft = obj->isKindOf( KINDOF_AIRCRAFT );
-		// no name to compare for the thousands on the ground
-		if( !aircraft && ( obj->isKindOf( KINDOF_INFANTRY ) || obj->isKindOf( KINDOF_VEHICLE ) || obj->isKindOf( KINDOF_STRUCTURE ) ) )
-			continue;
 		const Bool flare = !aircraft && obj->getTemplate()->getName() == "CountermeasureFlare";
 		const Bool bomb = !aircraft && ( nameHas( obj, "AuroraBomb" ) || nameHas( obj, "CarpetBomb" ) );
 		if( !aircraft && !flare && !bomb )

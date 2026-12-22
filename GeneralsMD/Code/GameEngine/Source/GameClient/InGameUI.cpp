@@ -17594,24 +17594,20 @@ void InGameUI::updateIdleUnitButtons( void )
 		return;
 	}
 
-	// ponytail: the whole object list every render frame; keep a list per kind if it shows in a profile.
+	// ponytail: the local player's every object each render frame; keep a list per kind if it shows in a profile.
 	// The owned test rides the same pass and drops out per kind at its first find.
-	Int lit = 0;
-	for( Object *obj = TheGameLogic->getFirstObject(); obj && lit < IDLE_BUTTON_COUNT; obj = obj->getNextObject() )
+	struct ButtonLooks { const KindOfMaskType *mustBeSet, *mustBeClear; Bool *idle, *owned; } looks = { mustBeSet, mustBeClear, idle, owned };
+	ThePlayerList->getLocalPlayer()->iterateObjects( []( Object *obj, void *context )
 	{
-		if( !obj->isLocallyControlled() )
-			continue;
-		for( i = 0; i < IDLE_BUTTON_COUNT; i++ )
+		const ButtonLooks &looks = *static_cast<const ButtonLooks *>( context );
+		for( Int button = 0; button < IDLE_BUTTON_COUNT; button++ )
 		{
-			if( !idle[ i ] && isIdleOfKinds( obj, mustBeSet[ i ], mustBeClear[ i ] ) )
-			{
-				idle[ i ] = TRUE;
-				lit++;
-			}
-			if( rightClick[ i ] && !owned[ i ] && isSelectAllOfKinds( obj, mustBeSet[ i ], mustBeClear[ i ] ) )
-				owned[ i ] = TRUE;
+			if( !looks.idle[ button ] && isIdleOfKinds( obj, looks.mustBeSet[ button ], looks.mustBeClear[ button ] ) )
+				looks.idle[ button ] = TRUE;
+			if( rightClick[ button ] && !looks.owned[ button ] && isSelectAllOfKinds( obj, looks.mustBeSet[ button ], looks.mustBeClear[ button ] ) )
+				looks.owned[ button ] = TRUE;
 		}
-	}
+	}, &looks );
 	for( i = 0; i < IDLE_BUTTON_COUNT; i++ )
 	{
 		if( win[ i ] == NULL )

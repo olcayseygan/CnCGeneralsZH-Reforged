@@ -2467,11 +2467,11 @@ static void smoothMotionBegin()
 		return;
 	const Int64 passStart = Clock_Ticks();
 	s_smoothPositionFrame = frame;
-	for (Drawable *draw = TheGameClient->firstDrawable(); draw != NULL; draw = draw->getNextDrawable())
+	TheGameClient->walkDrawablesInJobs(GameClient::WALK_PLACES, [](Drawable *draw, void *clientFrame) -> Bool
 	{
-		TheGameClient->prefetchDrawablesAfter(draw, GameClient::WALK_PLACES);
-		draw->smoothMotionCapturePosition(frame);
-	}
+		draw->smoothMotionCapturePosition(*static_cast<const UnsignedInt *>(clientFrame));
+		return TRUE;
+	}, const_cast<UnsignedInt *>(&frame));
 	s_smoothPassTicks += Clock_Ticks() - passStart;
 }
 

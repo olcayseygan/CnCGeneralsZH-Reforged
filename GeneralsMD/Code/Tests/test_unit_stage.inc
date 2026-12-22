@@ -101,6 +101,36 @@ TEST(unit_stage_things_come_in_out_of_sight_and_stand_free_of_each_other)
 	}
 }
 
+TEST(unit_stage_flight_changes_its_world_only_inside_the_cloud)
+{
+	const double STEP = 0.05;
+	Int jumps = 0, bared = 0;
+	Real lowest = 1e9f, highest = -1e9f;
+	StageFlight before = UnitStage_flight( 0.0 );
+	for( double at = STEP; at < STAGE_ROUND_MOST; at += STEP )
+	{
+		const StageFlight now = UnitStage_flight( at );
+		const Real risen = now.height - before.height;
+		if( fabsf( risen - now.climbs * (Real)STEP ) > 0.2f || fabsf( now.climbs ) > STAGE_CLIMB_MOST + 0.01f || fabsf( now.veil - before.veil ) > 0.03f )
+			++jumps;
+		// the land goes, the sheet of the sky changes and the clouds' sea comes in at one height, and none of it shows
+		if( now.seesLand() != before.seesLand() && std::min( now.veil, before.veil ) < 0.99f )
+			++bared;
+		if( now.seesLand() == ( now.above > 0.0f ) )
+			++bared;
+		lowest = std::min( lowest, now.height );
+		highest = std::max( highest, now.height );
+		before = now;
+	}
+	CHECK_EQ( jumps, 0 );
+	CHECK_EQ( bared, 0 );
+	CHECK_EQ( lowest, STAGE_FLIES_LOW );
+	CHECK_EQ( highest, STAGE_FLIES_OVER );
+	// a cloud takes the light it comes in by, half way from one hour into the next
+	CHECK_EQ( UnitStage_hour( STAGE_HOUR_HOLDS + 0.49 * STAGE_HOUR_CROSSES ), STAGE_DUSK );
+	CHECK_EQ( UnitStage_hour( STAGE_HOUR_HOLDS + 0.51 * STAGE_HOUR_CROSSES ), STAGE_NIGHT );
+}
+
 TEST(unit_stage_day_goes_round_without_a_jump)
 {
 	const double DAY = STAGE_HOURS * ( STAGE_HOUR_HOLDS + STAGE_HOUR_CROSSES ), STEP = 0.1;

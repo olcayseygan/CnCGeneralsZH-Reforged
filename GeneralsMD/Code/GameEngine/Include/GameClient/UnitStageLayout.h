@@ -261,6 +261,14 @@ public:
 	/// what has come up to the picture's edge since the last call; the first lays all in sight, back to behind.
 	/// The foreground goes by its own odometer: it is laid out nearer to a small unit, so more of it goes by
 	std::vector< StageThing > lay( double travelled, double foregroundTravelled, const StageSight &sight, Real behind );
+	/// all that was laid is out of sight at once: the next call lays another country
+	void leave( void )
+	{
+		m_parts.clear();
+		m_taken.clear();
+		m_standing.clear();
+		m_begun = FALSE;
+	}
 
 private:
 	enum Stretch { BASE, VILLAGE, WOOD, OPEN, BATTLE, STRETCHES };
@@ -774,6 +782,86 @@ inline Int UnitStage_weather( Int climate, StageDice &dice )
 {
 	static const Int OTHERS[ STAGE_CLIMATES ][ 2 ] = { { STAGE_OVERCAST, STAGE_SANDSTORM }, { STAGE_OVERCAST, STAGE_RAIN }, { STAGE_OVERCAST, STAGE_SNOWFALL } };
 	return dice.chance( 0.5f ) ? STAGE_CLEAR : OTHERS[ climate ][ dice.below( 2 ) ];
+}
+
+/// the hour whose light is the nearer one at that moment
+inline Int UnitStage_hour( double daySeconds )
+{
+	return (Int)( (Int64)( ( daySeconds + 0.5 * STAGE_HOUR_CROSSES ) / ( STAGE_HOUR_HOLDS + STAGE_HOUR_CROSSES ) ) % STAGE_HOURS );
+}
+
+// How high it flies ==================================================================================
+
+const Real STAGE_FLIES_LOW = 75.0f;				///< over the land, clear of its roofs,
+const Real STAGE_FLIES_AMONG = 540.0f;		///< in the clouds
+const Real STAGE_FLIES_OVER = 830.0f;			///< and over the sea of them
+const Real STAGE_LAND_GONE = 230.0f;			///< from there up the mist hides the last roof the picture still has at its foot
+const Real STAGE_CLIMB_SECONDS = 20.0f;		///< from one of the three to the next
+const Real STAGE_CLIMB_MOST = 1.5f * ( STAGE_FLIES_AMONG - STAGE_FLIES_LOW ) / STAGE_CLIMB_SECONDS;	///< units a second
+const Real STAGE_ROUND_MOST = 1000.0f;		///< seconds into its round a visit may begin
+
+/// where an aircraft is between the land and the sky; what drives is at nought
+struct StageFlight
+{
+	Real height;											///< over the land
+	Real climbs;											///< units a second
+	Real veil;												///< how much of what lies behind it the cloud it is in hides
+	Real above;												///< how much of the weather lies under it, and how much of the clouds' sea shows
+	Bool seesLand( void ) const { return height < STAGE_LAND_GONE; }
+};
+
+inline Real stageEase( Real from, Real to, Real at )
+{
+	const Real share = std::min( std::max( ( at - from ) / ( to - from ), 0.0f ), 1.0f );
+	return share * share * ( 3.0f - 2.0f * share );
+}
+
+inline StageFlight UnitStage_flightAt( Real height, Real climbs )
+{
+	const Real MIST_FROM = 130.0f, THICK_TO = 280.0f, CLEAR_FROM = 620.0f, SEA_FROM = 320.0f;
+	const StageFlight flight = { height, climbs, stageEase( MIST_FROM, STAGE_LAND_GONE, height ) * ( 1.0f - stageEase( THICK_TO, CLEAR_FROM, height ) ),
+		stageEase( STAGE_LAND_GONE, SEA_FROM, height ) };
+	return flight;
+}
+
+/// that many seconds into its round, which begins low: a while at each height, then slowly on to the next
+inline StageFlight UnitStage_flight( double seconds )
+{
+	struct Leg { Real height, holds; };
+	static const Leg LEGS[] = { { STAGE_FLIES_LOW, 45.0f }, { STAGE_FLIES_AMONG, 30.0f }, { STAGE_FLIES_OVER, 55.0f }, { STAGE_FLIES_AMONG, 30.0f } };
+	const Int COUNT = sizeof( LEGS ) / sizeof( LEGS[ 0 ] );
+	double round = 0.0;
+	for( Int leg = 0; leg < COUNT; ++leg )
+		round += LEGS[ leg ].holds + STAGE_CLIMB_SECONDS;
+	Real into = (Real)fmod( seconds, round );
+	Int leg = 0;
+	while( into >= LEGS[ leg ].holds + STAGE_CLIMB_SECONDS && leg + 1 < COUNT )
+		into -= LEGS[ leg++ ].holds + STAGE_CLIMB_SECONDS;
+	const Real up = LEGS[ ( leg + 1 ) % COUNT ].height - LEGS[ leg ].height;
+	const Real share = std::max( into - LEGS[ leg ].holds, 0.0f ) / STAGE_CLIMB_SECONDS;
+	return UnitStage_flightAt( LEGS[ leg ].height + up * stageEase( 0.0f, 1.0f, share ), up * 6.0f * share * ( 1.0f - share ) / STAGE_CLIMB_SECONDS );
+}
+
+/// what is up round it: under the clouds the climate's weather, over them always the hour's clear sky
+inline StageMoment UnitStage_flownMoment( Int climate, Int weather, double daySeconds, const StageFlight &flight )
+{
+	StageMoment moment = UnitStage_moment( climate, weather, daySeconds );
+	if( flight.above > 0.0f )
+	{
+		// the sheet, its tint and the horizon's light change at once: here the cloud hides all of them
+		StageMoment clear = UnitStage_moment( climate, STAGE_CLEAR, daySeconds );
+		const StageLook look = UnitStage_crossed( moment.look, clear.look, flight.above );
+		moment.sky = clear.sky;
+		moment.nextSky = clear.nextSky;
+		moment.look = look;
+		std::copy( clear.look.sky, clear.look.sky + 3, moment.look.sky );
+		std::copy( clear.look.glow, clear.look.glow + 3, moment.look.glow );
+		moment.look.glowHeight = clear.look.glowHeight;
+	}
+	const Real MIST_NEAR = 60.0f, MIST_FAR = 330.0f;
+	moment.look.hazeNear += ( MIST_NEAR - moment.look.hazeNear ) * flight.veil;
+	moment.look.hazeFar += ( MIST_FAR - moment.look.hazeFar ) * flight.veil;
+	return moment;
 }
 
 #endif // _UNITSTAGELAYOUT_H_

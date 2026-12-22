@@ -5,7 +5,7 @@
 Blender (BLENDER names it, else the 5.2 install) renders each cell once into the work folder, cells
 already there are kept, and the script grades and packs them into the atlas: two across and four down,
 three heaped banks, three low rolls of the deck and two wisps.  They stand as the stage's camera sees
-them, under its own low sun, so a cell is never mirrored or turned.
+them, on the atlas's left half under the dusk's low sun and on its right the same ones under the day's.
 """
 import math
 import os
@@ -19,7 +19,12 @@ ACROSS, DOWN = 2, 4
 SAMPLES = 256
 BOUNCES = 24
 SPAN = 3.3								# what the picture is wide, in Blender units; it is half as tall
-SUN_TRAVEL = (-130.0, -105.0, -58.0)		# the stage's first light
+# each light, from the atlas's left: the way its sun travels, its strength and colour, the sky's colour and
+# strength, and the grade of the clouds' dark side and of the sun's
+LIGHTS = {
+	"dusk": ((-130.0, -105.0, -58.0), 9.0, (1.0, 0.62, 0.30), (0.50, 0.58, 0.80), 0.42, (0.62, 0.66, 0.80), (1.00, 0.80, 0.58)),
+	"day": ((70.0, 62.0, -150.0), 5.5, (1.0, 0.98, 0.94), (0.62, 0.74, 1.00), 0.55, (0.80, 0.86, 0.98), (1.00, 0.99, 0.97)),
+}
 LOOK_DOWN = 8.0						# degrees, between a bank at the horizon and the deck at the foot of the screen
 # each cell: its seed, how wide and tall the heap of balls is, how many, and their radii
 BANK, ROLL, WISP = "bank", "roll", "wisp"
@@ -36,7 +41,6 @@ CELLS = (
 FOLDS = ((0.52, 0.20), (0.25, 0.12), (0.11, 0.055), (0.05, 0.022))		# each fold size with its depth, coarse to fine
 DENSITY = 22.0
 WISP_DENSITY = 2.4
-SHADE, SUNLIT = (0.62, 0.66, 0.80), (1.00, 0.80, 0.58)		# the grade of the dark side and of the sun's
 
 DEFAULT_BLENDER = "C:/Program Files/Blender Foundation/Blender 5.2/blender.exe"
 ATLAS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Data", "Art", "Textures", "LSSkyClouds.dds")
@@ -46,9 +50,10 @@ def cell_path(folder, index):
 	return os.path.join(folder, "cloud_%d.npy" % index)
 
 
-def set_scene(bpy):
-	"""The stage's sun from behind the clouds and to the right, its dusk sky all round, an orthographic eye."""
+def set_scene(bpy, light):
+	"""That light's sun, its sky all round, an orthographic eye."""
 	from mathutils import Vector
+	travel, energy, warmth, air, glow, _, _ = LIGHTS[light]
 	scene = bpy.context.scene
 	for thing in list(bpy.data.objects):
 		bpy.data.objects.remove(thing)
@@ -71,8 +76,8 @@ def set_scene(bpy):
 	world = bpy.data.worlds.new("sky")
 	world.use_nodes = True
 	sky = world.node_tree.nodes["Background"]
-	sky.inputs[0].default_value = (0.50, 0.58, 0.80, 1.0)
-	sky.inputs[1].default_value = 0.42
+	sky.inputs[0].default_value = air + (1.0,)
+	sky.inputs[1].default_value = glow
 	scene.world = world
 	camera = bpy.data.objects.new("camera", bpy.data.cameras.new("camera"))
 	camera.data.type = "ORTHO"
@@ -83,10 +88,10 @@ def set_scene(bpy):
 	scene.collection.objects.link(camera)
 	scene.camera = camera
 	sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
-	sun.data.energy = 9.0
+	sun.data.energy = energy
 	sun.data.angle = 0.05
-	sun.data.color = (1.0, 0.62, 0.30)
-	sun.rotation_euler = Vector(SUN_TRAVEL).to_track_quat("-Z", "Y").to_euler()
+	sun.data.color = warmth
+	sun.rotation_euler = Vector(travel).to_track_quat("-Z", "Y").to_euler()
 	scene.collection.objects.link(sun)
 	return scene
 
@@ -194,10 +199,10 @@ def add_heap(bpy, seed, half_wide, tall, count, smallest, largest):
 	return heap
 
 
-def render_missing(folder):
-	"""Inside Blender: every cell the folder does not hold yet."""
+def render_missing(folder, light):
+	"""Inside Blender: every cell the light's folder does not hold yet."""
 	import bpy
-	scene = set_scene(bpy)
+	scene = set_scene(bpy, light)
 	exr = os.path.join(folder, "cell.exr")
 	for index, (kind, seed, half_wide, tall, count, smallest, largest) in enumerate(CELLS):
 		if os.path.exists(cell_path(folder, index)):
@@ -222,15 +227,16 @@ def render_missing(folder):
 		bpy.data.objects.remove(body)
 
 
-def grade(render):
+def grade(render, light):
 	"""One linear render premultiplied: the sun's side warm, the shade blue-grey, the rim of the cell clear."""
+	shade, sunlit = LIGHTS[light][5:]
 	import sprite_flipbook as book
 	from scipy.ndimage import gaussian_filter
 	render = gaussian_filter(render, (0.6, 0.6, 0.0))		# the denoiser leaves the cover its grain
 	alpha = np.clip(render[..., 3:], 0.0, 1.0)
-	light = render[..., :3] / np.maximum(render[..., 3:], 1e-3)
-	lit = book.smoothstep(0.25, 1.1, light.mean(axis=-1, keepdims=True))
-	colour = (1.0 - np.exp(-1.25 * light)) * (np.array(SHADE) * (1.0 - lit) + np.array(SUNLIT) * lit)
+	seen = render[..., :3] / np.maximum(render[..., 3:], 1e-3)
+	lit = book.smoothstep(0.25, 1.1, seen.mean(axis=-1, keepdims=True))
+	colour = (1.0 - np.exp(-1.25 * seen)) * (np.array(shade) * (1.0 - lit) + np.array(sunlit) * lit)
 	across = np.abs((np.arange(WIDE) + 0.5) / WIDE * 2.0 - 1.0)
 	up = np.abs((np.arange(TALL) + 0.5) / TALL * 2.0 - 1.0)
 	rim = book.smoothstep(1.0, 0.90, across)[None, :] * book.smoothstep(1.0, 0.84, up)[:, None]
@@ -240,12 +246,14 @@ def grade(render):
 
 def pack(folder, preview):
 	import sprite_flipbook as book
-	cells = np.stack([book.straight(grade(np.load(cell_path(folder, index)).astype(float))[None])[0] for index in range(len(CELLS))])
-	image = cells.reshape(DOWN, ACROSS, TALL, WIDE, 4).transpose(0, 2, 1, 3, 4).reshape(DOWN * TALL, ACROSS * WIDE, 4)
+	halves = [np.stack([book.straight(grade(np.load(cell_path(os.path.join(folder, light), index)).astype(float), light)[None])[0]
+		for index in range(len(CELLS))]) for light in LIGHTS]
+	image = np.concatenate([cells.reshape(DOWN, ACROSS, TALL, WIDE, 4).transpose(0, 2, 1, 3, 4).reshape(DOWN * TALL, ACROSS * WIDE, 4)
+		for cells in halves], axis=1)
 	with open(ATLAS, "wb") as atlas:
 		atlas.write(book.dds(image, WIDE, False))		# a cell's own rim is clear, so the rings only cross between cells
-	print("wrote %s, the rows a cloud fills (SKY_CELL_FILLED):" % os.path.normpath(ATLAS))
-	for cell in cells:
+	print("wrote %s, the rows a cloud fills in either light (SKY_CELL_FILLED):" % os.path.normpath(ATLAS))
+	for cell in np.maximum(*halves):
 		filled = np.where(cell[..., 3].max(axis=1) > 1.0 / 255.0)[0]
 		print("  %.2f %.2f" % (filled[0] / TALL, (filled[-1] + 1) / TALL))
 	if preview:
@@ -257,15 +265,17 @@ def pack(folder, preview):
 
 def main():
 	if "--" in sys.argv:
-		render_missing(sys.argv[sys.argv.index("--") + 1])
+		render_missing(*sys.argv[sys.argv.index("--") + 1:])
 		return
 	if len(sys.argv) < 2:
 		sys.exit(__doc__)
 	folder = os.path.abspath(sys.argv[1])
-	os.makedirs(folder, exist_ok=True)
 	blender = os.environ.get("BLENDER", DEFAULT_BLENDER)
-	subprocess.run([blender, "-b", "--factory-startup", "--python-exit-code", "1", "-P", os.path.abspath(__file__), "--", folder],
-		check=True, stdout=subprocess.DEVNULL)
+	for light in LIGHTS:
+		cells = os.path.join(folder, light)
+		os.makedirs(cells, exist_ok=True)
+		subprocess.run([blender, "-b", "--factory-startup", "--python-exit-code", "1", "-P", os.path.abspath(__file__), "--", cells, light],
+			check=True, stdout=subprocess.DEVNULL)
 	pack(folder, sys.argv[2] if len(sys.argv) > 2 else None)
 
 

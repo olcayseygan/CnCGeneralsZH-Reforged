@@ -26,7 +26,7 @@ The online home used to hang over the main menu's backdrop. Now the unit you hav
 
 The day goes round in ten minutes while you stand there. Your first visit starts at dusk, the next ones at any hour. When night falls the windows light up house by house, the street lamps come on and your Humvee switches on its headlights. Half the visits have weather: a grey sky anywhere, a sandstorm in the desert, rain over the meadows, falling snow in the cold.
 
-Anything that flies is up in the evening sky instead, over a sea of clouds that slides away under it: a Raptor banks along with its burners lit and vapour coming off its wing tips, a Comanche goes nose down with its rotor turning. Before your first online match in this version it is the main tank of the army you last queued with.
+Anything that flies starts low over the same land and climbs. After most of a minute it pulls up into the cloud, comes out among the heaps and goes on until a whole sea of them slides away under it, then sinks back down. It can rain on the roofs below while the sun shines up there. A Raptor banks along with its burners lit and vapour coming off its wing tips, a Comanche goes nose down with its rotor turning. Before your first online match in this version it is the main tank of the army you last queued with.
 
 Its name, what you built and lost of it and how your last match went stand under it. Change unit opens every unit of the three armies over the stage; point at one and it drives on. You can give yours a name of its own, Old Ironback say, and the figures it has earned stay with it.
 

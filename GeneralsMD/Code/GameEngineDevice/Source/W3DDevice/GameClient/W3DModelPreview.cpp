@@ -1527,14 +1527,16 @@ const StageRider STAGE_RIDERS[] =
 	{ "ChinaTankOverlord", "ChinaTankOverlordGattlingCannon", "FIREPOINT01" },
 };
 
-/* An aircraft flies instead: the same sky, sun and eye over a sea of clouds, with no ground and no base.  The
-	 eye flies along ahead of it, so all the air slides back past them at one speed, and what is near crosses
-	 the screen the faster.  LSSkyClouds holds eight clouds under this very sun (Tools/stage_clouds.py), drawn
-	 as 2D from the far ones to the near, under the unit but for a thin one now and then between it and the
-	 eye.  A cloud comes in past one edge and leaves past the other, and is another one the next time. */
+/* An aircraft flies instead, low over the same land, up through the clouds, over the sea of them and down again
+	 (UnitStage_flight).  The eye flies along ahead of it, so all the air slides back past them at one speed, and
+	 what is near crosses the screen the faster.  LSSkyClouds holds eight clouds under the dusk's sun and under the
+	 day's (Tools/stage_clouds.py), drawn as 2D from the far ones to the near, behind the land and the unit but
+	 for a thin one now and then between it and the eye.  A cloud comes in past one edge and leaves past the
+	 other, and is another one the next time. */
 const float SKY_TURN = -134.0f * WWMATH_PI / 180.0f;		// the unit's front, and the way it flies
 const Vector3 SKY_WIND(-cosf(SKY_TURN), -sinf(SKY_TURN), 0.0f);
-const float SKY_SPEED = 300.0f;											// units a second
+const float SKY_SPEED = 300.0f;											// units a second, a plane's
+const float SKY_ROTOR_FASTER = 1.5f;								// a helicopter at that much of its own speed
 const float SKY_MIDDLE = 1.0f - 480.0f / 1080.0f;			// the unit's middle on the board, up from its foot
 const float SKY_CLIMB = 4.0f * WWMATH_PI / 180.0f;			// a plane's nose up,
 const float SKY_LEAN = -7.0f * WWMATH_PI / 180.0f;			// a helicopter's down
@@ -1544,30 +1546,48 @@ const float SKY_TREMBLE = 0.0022f;											// radians
 const float SKY_VAPOUR_SECONDS = 0.55f;								// how long the thread off a wing tip lasts
 const Int SKY_VAPOUR_STEPS = 14;
 const float SKY_BURNER = 5.5f;										// the afterburner's glare (JetLenzflare's), half its size
+const float SKY_VAPOUR_HAZE = 0.35f;							// the haze's colour is that much of the vapour's
 
 /// rows of clouds, evenly deep on the screen between the first and the last of them
+enum SkyKind { SKY_SEA, SKY_HEAPS, SKY_BANKS, SKY_WISPS, SKY_KINDS };
 struct SkyClouds
 {
+	SkyKind kind;
+	Bool mist;													// only in the thick of the clouds rather than over them
 	Int rows;
 	float nearest, farthest;						// from the eye, where they come in
-	float low, high;										// their middles, from the eye's own height
+	float low, high;										// their middles, from the eye's own height at the top of its round
 	float nearWide, farWide;						// a cloud across, as a share of the board
 	float spacing;											// from one to the next in a row, in its own width
 	Int firstCell, cells;
-	UnsignedInt nearTint, farTint;			// alpha, then what its colour is held back to
-	float wait;													// seconds with nothing between two
+	float wait;													// units of way with nothing between two
 };
 const SkyClouds SKY_CLOUDS[] =
 {
-	{ 18, 700.0f, 30000.0f, -430.0f, -395.0f, 1.30f, 0.16f, 0.60f, 3, 3, 0xFF363B4C, 0xD0F0D6CC, 0.0f },		// the sea of them far below
-	{ 4, 1200.0f, 7000.0f, -190.0f, -110.0f, 0.44f, 0.16f, 2.6f, 0, 3, 0xF0B0A8B0, 0xE0E8D4CC, 0.0f },			// heaps standing out of it
-	{ 2, 520.0f, 900.0f, -40.0f, 60.0f, 0.42f, 0.34f, 9.0f, 0, 6, 0xB0E0CCC4, 0xB0E0CCC4, 2.0f },						// banks sweeping by behind the unit
-	{ 1, 62.0f, 62.0f, -9.0f, 13.0f, 1.40f, 1.40f, 9.0f, 6, 2, 0xC8FFF0E4, 0xC8FFF0E4, 4.0f },						// a wisp at the eye
+	{ SKY_SEA, FALSE, 18, 700.0f, 30000.0f, -430.0f, -395.0f, 1.30f, 0.16f, 0.60f, 3, 3, 0.0f },			// the sea of them far below
+	{ SKY_HEAPS, FALSE, 4, 1200.0f, 7000.0f, -190.0f, -110.0f, 0.44f, 0.16f, 2.6f, 0, 3, 0.0f },				// heaps standing out of it
+	{ SKY_BANKS, FALSE, 2, 520.0f, 900.0f, -40.0f, 60.0f, 0.42f, 0.34f, 9.0f, 0, 6, 600.0f },				// banks sweeping by behind the unit
+	{ SKY_WISPS, FALSE, 1, 62.0f, 62.0f, -9.0f, 13.0f, 1.40f, 1.40f, 9.0f, 6, 2, 1200.0f },						// a wisp at the eye
+	{ SKY_BANKS, TRUE, 3, 260.0f, 700.0f, -70.0f, 70.0f, 1.10f, 0.80f, 2.0f, 0, 6, 0.0f },							// and all round it
+};
+/// what an hour makes of them: the half of their sheet, turned over where its sun stands on the other side
+struct SkyLight
+{
+	Bool byDay, mirrored;
+	UnsignedInt tints[SKY_KINDS][2];		// at the eye and far off: alpha, then what the sheet's colour is held back to
+	UnsignedInt deep[3];								// the haze their sea lies in, from the horizon to the foot of the screen
+};
+const SkyLight SKY_LIGHTS[STAGE_HOURS] =
+{
+	{ FALSE, FALSE, { { 0xFF363B4C, 0xD0F0D6CC }, { 0xF0B0A8B0, 0xE0E8D4CC }, { 0xB0E0CCC4, 0xB0E0CCC4 }, { 0xC8FFF0E4, 0xC8FFF0E4 } }, { 0xFFAD7752, 0xFF5B5560, 0xFF2A2E3B } },
+	{ TRUE, FALSE, { { 0xFF1A2440, 0xD05C6E9C }, { 0xF0465680, 0xE0647AA8 }, { 0xB0506292, 0xB0506292 }, { 0xC85A6C9C, 0xC85A6C9C } }, { 0xFF2B3A58, 0xFF18223C, 0xFF080C1A } },
+	{ FALSE, TRUE, { { 0xFF566A9A, 0xD0F2DEE4 }, { 0xF0B4B4CC, 0xE0F0DCE0 }, { 0xB0E8DCE4, 0xB0E8DCE4 }, { 0xC8F8ECF0, 0xC8F8ECF0 } }, { 0xFFE6BE9E, 0xFF8A8EAC, 0xFF444C6A } },
+	{ TRUE, FALSE, { { 0xFFB4C6DE, 0xD0F6F8FC }, { 0xF0D8E0EA, 0xE0F4F6FA }, { 0xB0F4F6FA, 0xB0F4F6FA }, { 0xC8FFFFFF, 0xC8FFFFFF } }, { 0xFFB4C4D6, 0xFF86A2C6, 0xFF46669A } },
 };
 const float SKY_FOOT = 1650.0f;				// how far off the sea is at the foot of the screen, where its tint is all the near one
 const float SKY_NEAR_SIDE = 100.0f;		// a row that comes in closer than this passes before the unit, all its way
 const float SKY_VARIES = 0.22f;				// how far a cloud's width strays from its row's
-const Int SKY_CELLS_ACROSS = 2, SKY_CELLS_DOWN = 4;
+const Int SKY_CELLS_ACROSS = 2, SKY_CELLS_DOWN = 4;		// of either half of the sheet
 /// the rows of its cell a cloud fills (stage_clouds.py prints them): the rest is not worth its pixels
 const float SKY_CELL_FILLED[SKY_CELLS_ACROSS * SKY_CELLS_DOWN][2] =
 {
@@ -1578,7 +1598,7 @@ struct SkyCloud
 {
 	Vector3 at;
 	float halfWide;
-	Int cell;
+	Int cell, hour;												// its picture, under the light it came in by
 	UnsignedInt tint;
 	Bool nearSide;												// between the unit and the eye
 	bool operator<( const SkyCloud &other ) const { return at.Y > other.at.Y; }		// the far ones first
@@ -1647,8 +1667,9 @@ class StageSprites : public DynamicMeshClass
 public:
 	StageSprites(const char *sheet, Int most, Bool glows);
 	void begin();
-	/// one from middle to its right and its upper edge; past the most it holds it is left out
-	void add(const Vector3 &middle, const Vector3 &right, const Vector3 &up, const RectClass &cell, UnsignedInt colour);
+	/// one from middle to its right and its upper edge, its foot in a colour of its own; past the most it holds it is left out
+	void add(const Vector3 &middle, const Vector3 &right, const Vector3 &up, const RectClass &cell, UnsignedInt colour, UnsignedInt foot);
+	void add(const Vector3 &middle, const Vector3 &right, const Vector3 &up, const RectClass &cell, UnsignedInt colour) { add(middle, right, up, cell, colour, colour); }
 	void end();
 };
 
@@ -1688,11 +1709,15 @@ struct StageRoad
 	std::vector<StageAir> air;
 	StageGround *ground;
 	StageSprites *dust, *shade, *lamps;		// the shade is the one right under the unit, which the low sun's shadow leaves out
+	StageSprites *vapour, *glare;					// off an aircraft's wing tips and out of its engines
+	std::vector<DynamicMeshClass *> hung;	// all of those, to be taken down again
 	double travelled, foregroundTravelled;
 	double daySeconds;
+	double flownSeconds;									// of an aircraft's round, up and down
 	StageRoad(Int inClimate, Color inHouse, UnsignedInt seed) : climate(inClimate), weather(STAGE_CLEAR), house(inHouse), dice(seed),
 		land(inClimate, dice), way(inClimate, dice.state), ridge(inClimate == STAGE_DESERT ? dice.below(2) : inClimate + 1),
-		comingKind(0), comingLit(FALSE), isComing(FALSE), sinceLast(0.0), ground(NULL), dust(NULL), shade(NULL), lamps(NULL), travelled(0.0), foregroundTravelled(0.0), daySeconds(0.0) {}
+		comingKind(0), comingLit(FALSE), isComing(FALSE), sinceLast(0.0), ground(NULL), dust(NULL), shade(NULL), lamps(NULL),
+		vapour(NULL), glare(NULL), travelled(0.0), foregroundTravelled(0.0), daySeconds(0.0), flownSeconds(0.0) {}
 };
 
 /// a wheel of the unit's on its bone
@@ -1723,7 +1748,10 @@ struct StageUnit
 	LoadShowcaseCamera camera;
 	float focus, sharp;										// the eye distance of the unit's middle, and half its depth
 	float speed;													// units a second
-	StageUnit() : riderPart(0), riderBone(0), flies(FALSE), belts(0), beltSlides(0), stride(0), halfLong(0), halfWide(0), headlights(FALSE), focus(0), sharp(0), speed(0) {}
+	float noseUp;													// radians, a plane's while it climbs
+	StageUnit() : riderPart(0), riderBone(0), flies(FALSE), belts(0), beltSlides(0), stride(0), halfLong(0), halfWide(0), headlights(FALSE), focus(0), sharp(0), speed(0), noseUp(0) {}
+	/// nosed up as far as it goes up; a helicopter rises as it is
+	void climb(float climbs) { noseUp = unit.rotors.empty() ? atan2f(climbs, speed) : 0.0f; }
 	Bool rolls() const { return belts > 0 || !wheels.empty(); }
 };
 
@@ -1843,7 +1871,7 @@ void addPoints(std::vector<Vector3> &points, const PreviewModel &model, float gr
 Matrix3D flightSwayed(const UnitStage &s, float nose, float roll)
 {
 	Matrix3D tm = stagePlace(0.0f, 0.0f, 0.0f, SKY_TURN);
-	tm.Rotate_Y(-(s.unit.rotors.empty() ? SKY_CLIMB : SKY_LEAN) - SKY_SWAY / 3.0f * nose);
+	tm.Rotate_Y(-(s.unit.rotors.empty() ? SKY_CLIMB : SKY_LEAN) - s.noseUp - SKY_SWAY / 3.0f * nose);
 	tm.Rotate_X(SKY_BANK + SKY_SWAY * roll);
 	return tm;
 }
@@ -2081,40 +2109,52 @@ UnsignedInt mixTint(UnsignedInt from, UnsignedInt to, float share)
 	return mixed;
 }
 
-/// every cloud where the wind has it at seconds, from the far ones to the near; sideways the tangent of half
-/// the whole screen's view, past whose edges a cloud comes in and leaves
+/// every cloud where the way has it now, from the far ones to the near, of those the height shows; sideways the
+/// tangent of half the whole screen's view, past whose edges a cloud comes in and leaves
 /// ponytail: no edge past SKY_WIDEST, where a cloud blown away from the eye would never reach it, so three
 /// screens side by side see them come and go short of their ends
-/// seconds in double: a float is too coarse for them after a few hours on the page
-std::vector<SkyCloud> skyClouds(const Vector3 &eye, float sideways, double seconds)
+std::vector<SkyCloud> skyClouds(const StageRoad &road, const StageFlight &flight, const StageMoment &moment, const Vector3 &eye, float sideways, float speed, double secondsOpen)
 {
 	const float SKY_WIDEST = 0.8f;
 	sideways = WWMath::Min(sideways, SKY_WIDEST);
+	const SkyLight &light = SKY_LIGHTS[moment.hour], &next = SKY_LIGHTS[(moment.hour + 1) % STAGE_HOURS];
 	std::vector<SkyCloud> clouds;
 	Int place = 0;
 	for (size_t i = 0; i < sizeof(SKY_CLOUDS) / sizeof(SKY_CLOUDS[0]); ++i)
 	{
 		const SkyClouds &layer = SKY_CLOUDS[i];
-		for (Int row = 0; row < layer.rows; ++row)
+		const float cover = layer.mist ? flight.veil * flight.above : flight.above;
+		const float higher = layer.kind == SKY_SEA || layer.kind == SKY_HEAPS ? STAGE_FLIES_OVER - flight.height : 0.0f;
+		UnsignedInt tints[2];
+		for (Int end = 0; end < 2; ++end)
+		{
+			UnsignedInt tint = mixTint(light.tints[layer.kind][end], next.tints[layer.kind][end], moment.share);
+			if (layer.kind == SKY_SEA)		// dark only from high over it: from among them they are heaps like the others
+				tint = mixTint(tint, mixTint(light.tints[SKY_HEAPS][end], next.tints[SKY_HEAPS][end], moment.share),
+					WWMath::Min(higher / (STAGE_FLIES_OVER - STAGE_FLIES_AMONG), 1.0f));
+			tints[end] = mixTint(tint & 0x00FFFFFF, tint, cover);
+		}
+		for (Int row = 0; cover > 0.0f && row < layer.rows; ++row)
 		{
 			const float share = layer.rows > 1 ? (float)row / (float)(layer.rows - 1) : 0.0f;
 			const float depth = 1.0f / WWMath::Lerp(1.0f / layer.nearest, 1.0f / layer.farthest, share);
 			const float halfWide = WWMath::Lerp(layer.nearWide, layer.farWide, share) * STAGE_TAN_HALF_X * depth;
 			const float edge = sideways * depth + halfWide * (1.0f + SKY_VARIES);
-			const float crossing = 2.0f * edge / (SKY_WIND.X - sideways * SKY_WIND.Y);
-			const float period = crossing / SKY_SPEED + layer.wait;
+			const float period = 2.0f * edge / (SKY_WIND.X - sideways * SKY_WIND.Y) + layer.wait;		// of way
 			const Int abreast = WWMath::Max((Int)ceilf(edge / (halfWide * layer.spacing)), 1);
 			for (Int beside = 0; beside < abreast; ++beside, ++place)
 			{
-				const double turns = seconds / period + ((float)beside + 0.6f * skyChance(place, 0, 0)) / (float)abreast;
+				const double turns = road.travelled / period + ((float)beside + 0.6f * skyChance(place, 0, 0)) / (float)abreast;
 				const Int turn = (Int)turns;
+				const float passed = (float)(turns - turn) * period;
 				SkyCloud cloud;
 				cloud.nearSide = layer.nearest < SKY_NEAR_SIDE;
-				cloud.at = eye + SKY_WIND * ((float)(turns - turn) * period * SKY_SPEED) + Vector3(-edge,
-					depth * (1.0f - 0.1f * skyChance(place, turn, 1)), WWMath::Lerp(layer.low, layer.high, skyChance(place, turn, 2)));
+				cloud.at = eye + SKY_WIND * passed + Vector3(-edge,
+					depth * (1.0f - 0.1f * skyChance(place, turn, 1)), higher + WWMath::Lerp(layer.low, layer.high, skyChance(place, turn, 2)));
 				cloud.halfWide = halfWide * (1.0f + SKY_VARIES * (2.0f * skyChance(place, turn, 3) - 1.0f));
 				cloud.cell = layer.firstCell + (Int)(skyChance(place, turn, 4) * layer.cells);
-				cloud.tint = mixTint(layer.nearTint, layer.farTint, WWMath::Max(1.0f - SKY_FOOT / (cloud.at.Y - eye.Y), 0.0f));
+				cloud.hour = UnitStage_hour(road.daySeconds - WWMath::Min((double)passed / speed, secondsOpen));
+				cloud.tint = mixTint(tints[0], tints[1], WWMath::Max(1.0f - SKY_FOOT / (cloud.at.Y - eye.Y), 0.0f));
 				clouds.push_back(cloud);
 			}
 		}
@@ -2151,38 +2191,13 @@ void addSkyClouds(Render2DClass &draw, const StageView &view, const std::vector<
 			continue;
 		const Vector2 middle = view.pixelOf(cloud.at);
 		const float halfWide = cloud.halfWide * view.pixelsAt(cloud.at);
-		const float left = (float)(cloud.cell % SKY_CELLS_ACROSS) / SKY_CELLS_ACROSS;
+		const SkyLight &light = SKY_LIGHTS[cloud.hour];
+		const float across = 0.5f / SKY_CELLS_ACROSS;
+		const float left = (float)(cloud.cell % SKY_CELLS_ACROSS + (light.byDay ? SKY_CELLS_ACROSS : 0)) * across, right = left + across;
 		const float top = (float)(cloud.cell / SKY_CELLS_ACROSS);
 		const float *filled = SKY_CELL_FILLED[cloud.cell];
 		draw.Add_Quad(RectClass(middle.X - halfWide, middle.Y + (filled[0] - 0.5f) * halfWide, middle.X + halfWide, middle.Y + (filled[1] - 0.5f) * halfWide),
-			RectClass(left, (top + filled[0]) / SKY_CELLS_DOWN, left + 1.0f / SKY_CELLS_ACROSS, (top + filled[1]) / SKY_CELLS_DOWN), cloud.tint);
-	}
-}
-
-/// the thread of vapour off each wing tip on one side of the unit, laid where the tip was and blown back since
-void addVapour(Render2DClass &draw, const StageView &view, const UnitStage &s, float seconds, Bool nearSide)
-{
-	for (size_t t = 0; t < s.wingtips.size(); ++t)
-	{
-		if ((flightPoint(s, seconds, s.wingtips[t]).Y < 0.0f) != nearSide)
-			continue;
-		Vector2 was, wasEdge;
-		UnsignedInt wasTint = 0;
-		for (Int step = 0; step <= SKY_VAPOUR_STEPS; ++step)
-		{
-			const float share = (float)step / SKY_VAPOUR_STEPS;
-			const float age = share * SKY_VAPOUR_SECONDS;
-			const Vector3 at = flightPoint(s, seconds - age, s.wingtips[t]) + SKY_WIND * (age * SKY_SPEED);
-			const Vector2 now = view.pixelOf(at);
-			const Vector2 on = view.pixelOf(at + SKY_WIND) - now;
-			const Vector2 edge = Vector2(-on.Y, on.X) * ((0.12f + 1.1f * share) * view.pixelsAt(at) / WWMath::Max(on.Length(), 0.001f));
-			const UnsignedInt tint = (UnsignedInt)(150.0f * (1.0f - share) * (1.0f - share)) << 24 | 0x00FFF0E4;
-			if (step > 0)
-				draw.Add_Quad_VGradient(was + wasEdge, now + edge, was - wasEdge, now - edge, RectClass(0.0f, 0.0f, 1.0f, 1.0f), wasTint, tint);
-			was = now;
-			wasEdge = edge;
-			wasTint = tint;
-		}
+			RectClass(light.mirrored ? right : left, (top + filled[0]) / SKY_CELLS_DOWN, light.mirrored ? left : right, (top + filled[1]) / SKY_CELLS_DOWN), cloud.tint);
 	}
 }
 
@@ -2370,7 +2385,7 @@ void StageSprites::begin()
 	PolyCount = VertCount = 0;
 }
 
-void StageSprites::add(const Vector3 &middle, const Vector3 &right, const Vector3 &up, const RectClass &cell, UnsignedInt colour)
+void StageSprites::add(const Vector3 &middle, const Vector3 &right, const Vector3 &up, const RectClass &cell, UnsignedInt colour, UnsignedInt foot)
 {
 	if (VertCount == Model->Get_Vertex_Count())
 		return;
@@ -2384,7 +2399,9 @@ void StageSprites::add(const Vector3 &middle, const Vector3 &right, const Vector
 	uv[1].Set(cell.Left, cell.Bottom);
 	uv[2].Set(cell.Right, cell.Bottom);
 	uv[3].Set(cell.Right, cell.Top);
-	std::fill_n(Model->Get_Color_Array(0) + VertCount, 4, colour);
+	unsigned *corner = Model->Get_Color_Array(0) + VertCount;
+	corner[0] = corner[3] = colour;
+	corner[1] = corner[2] = foot;
 	VertCount += 4;
 	PolyCount += 2;
 }
@@ -2617,6 +2634,14 @@ Bool isNightNear(const StageMoment &moment)
 	return (moment.share > 0.0f ? (moment.hour + 1) % STAGE_HOURS : moment.hour) == STAGE_NIGHT;
 }
 
+/// one more sheet of sprites in the stage's air
+StageSprites *hangSprites(StageRoad &road, const char *sheet, Int most, Bool glows)
+{
+	StageSprites *sprites = NEW_REF(StageSprites, (sheet, most, glows));
+	road.hung.push_back(sprites);
+	return sprites;
+}
+
 /// the visit's way: its kinds drawn and the first of them loaded, nothing laid yet
 void openRoad(UnitStage &s, Int base)
 {
@@ -2639,6 +2664,7 @@ void openRoad(UnitStage &s, Int base)
 	}
 	TextureClass *sheet = W3DDisplay::m_assetManager->Get_Texture(LAND_SHEETS[climate]);
 	road.ground = NEW_REF(StageGround, (sheet));
+	road.hung.push_back(road.ground);
 	REF_PTR_RELEASE(sheet);
 	for (size_t i = 0; i < sizeof(STAGE_FALLS_BY) / sizeof(STAGE_FALLS_BY[0]); ++i)
 	{
@@ -2647,7 +2673,7 @@ void openRoad(UnitStage &s, Int base)
 			continue;
 		StageAir air;
 		air.fall = &fall;
-		air.sprites = NEW_REF(StageSprites, (fall.sheet, fall.count, FALSE));
+		air.sprites = hangSprites(road, fall.sheet, fall.count, FALSE);
 		for (Int drop = 0; drop < fall.count; ++drop)
 		{
 			const float across = visit.roll(), deep = visit.roll();
@@ -2655,50 +2681,58 @@ void openRoad(UnitStage &s, Int base)
 		}
 		road.air.push_back(air);
 	}
-	road.dust = NEW_REF(StageSprites, (DUST_ART, 2 * DUST_PUFFS, FALSE));
-	road.shade = NEW_REF(StageSprites, ("Shadow.tga", 1, FALSE));
+	road.dust = hangSprites(road, DUST_ART, 2 * DUST_PUFFS, FALSE);
+	road.shade = hangSprites(road, "Shadow.tga", 1, FALSE);
 	road.shade->Set_Sort_Level(SORT_LEVEL_BIN1);		// under the dust
-	road.lamps = NEW_REF(StageSprites, ("EXFuzzyDot.tga", LAMPS_MOST, TRUE));
+	road.lamps = hangSprites(road, "EXFuzzyDot.tga", LAMPS_MOST, TRUE);
+	road.vapour = hangSprites(road, "exjetsmoke.tga", 2 * SKY_VAPOUR_STEPS, FALSE);
+	road.glare = hangSprites(road, "exlnzflar2.tga", 2, TRUE);
+	road.flownSeconds = visit.between(0.0f, STAGE_ROUND_MOST);
+}
+
+/// no land in the picture: nothing stands by the way any more, and what comes up under the next clouds is new
+void leaveLand(UnitStage &s)
+{
+	StageRoad &road = *s.road;
+	for (size_t i = 0; i < road.standing.size(); ++i)
+		dressStanding(s, road.standing[i], -1);
+	road.standing.clear();
+	road.way.leave();
+	s.set.scene->lamps.clear();
 }
 
 void closeRoad(UnitStage &s)
 {
 	if (s.road == NULL)
 		return;
-	for (size_t i = 0; i < s.road->standing.size(); ++i)
-		dressStanding(s, s.road->standing[i], -1);
+	leaveLand(s);
 	for (size_t i = 0; i < s.road->stock.size(); ++i)
 	{
 		releaseStageModel(s.road->stock[i].by[FALSE]);
 		releaseStageModel(s.road->stock[i].by[TRUE]);
 	}
 	releaseStageModel(s.road->coming);
-	for (size_t i = 0; i < s.road->air.size(); ++i)
+	for (size_t i = 0; i < s.road->hung.size(); ++i)
 	{
-		s.set.scene->Remove_Render_Object(s.road->air[i].sprites);
-		REF_PTR_RELEASE(s.road->air[i].sprites);
+		s.set.scene->Remove_Render_Object(s.road->hung[i]);
+		REF_PTR_RELEASE(s.road->hung[i]);
 	}
-	s.set.scene->Remove_Render_Object(s.road->ground);
-	s.set.scene->Remove_Render_Object(s.road->dust);
-	s.set.scene->Remove_Render_Object(s.road->shade);
-	s.set.scene->Remove_Render_Object(s.road->lamps);
-	REF_PTR_RELEASE(s.road->ground);
-	REF_PTR_RELEASE(s.road->dust);
-	REF_PTR_RELEASE(s.road->shade);
-	REF_PTR_RELEASE(s.road->lamps);
 	delete s.road;
 	s.road = NULL;
 }
 
-/// how the way lies under the unit now, for a picture that wide: sideways the tangent of half its view
-StageLie lieOf(const UnitStage &s, float sideways)
+/// how the way lies under the unit now, for a picture that wide: sideways the tangent of half its view, height an
+/// aircraft's over it
+StageLie lieOf(const UnitStage &s, float sideways, float height)
 {
 	const StageRoad &road = *s.road;
 	const Vector3 eye(s.camera.eye[0], s.camera.eye[1], s.camera.eye[2]);
 	// a small unit is seen from close by and the way comes with the eye; a large one only pushes the eye back
 	const Vector3 back(eye.X, WWMath::Max(eye.Y + STAGE_DISTANCE, 0.0f), 0.0f);
-	StageLie lie = { road.travelled, road.foregroundTravelled, eye, back, WWMath::Min(-eye.Y / STAGE_DISTANCE, 1.0f), 0.0f, eye.Z,
-		StageSight(STAGE_TURN, 0.0f, eye.Y - back.Y, sideways) };
+	StageLie lie = { road.travelled, road.foregroundTravelled, eye, back, WWMath::Min(-eye.Y / STAGE_DISTANCE, 1.0f), height, eye.Z + height,
+		StageSight(s.flies ? SKY_TURN : STAGE_TURN, 0.0f, eye.Y - back.Y, sideways) };
+	if (s.flies)
+		return lie;
 	double along;
 	float across;
 	lie.toWay(0.0f, 0.0f, &along, &across);
@@ -2721,9 +2755,55 @@ RectClass puffCell(StageDice &dice)
 	return RectClass(column / SHEET_CELLS, row / SHEET_CELLS, (column + 1.0f) / SHEET_CELLS, (row + 1.0f) / SHEET_CELLS);
 }
 
-/// the weather's drops, flakes or sand between the eye and what is behind the unit
-void fillAir(StageRoad &road, const StageLie &lie, const StageLook &look, float speed, double seconds)
+/// the thread of vapour off each wing tip, laid where the tip was and blown back since
+void trailVapour(UnitStage &s, const Vector3 &eye, const StageLook &look, float seconds)
 {
+	const float THICKEST = 0.59f;
+	StageSprites &vapour = *s.road->vapour;
+	vapour.begin();
+	for (size_t t = 0; t < s.wingtips.size(); ++t)
+	{
+		Vector3 was(0.0f, 0.0f, 0.0f);
+		UnsignedInt wasColour = 0;
+		for (Int step = 0; step <= SKY_VAPOUR_STEPS; ++step)
+		{
+			const float share = (float)step / SKY_VAPOUR_STEPS;
+			const float age = share * SKY_VAPOUR_SECONDS;
+			const Vector3 at = flightPoint(s, seconds - age, s.wingtips[t]) + SKY_WIND * (age * s.speed);
+			const UnsignedInt colour = spriteColour(look.haze, SKY_VAPOUR_HAZE, THICKEST * (1.0f - share) * (1.0f - share));
+			if (step > 0)
+			{
+				const Vector3 middle = 0.5f * (was + at), up = 0.5f * (was - at);
+				Vector3 right;
+				Vector3::Cross_Product(up, middle - eye, &right);
+				right.Normalize();
+				vapour.add(middle, right * (0.12f + 1.1f * share), up, RectClass(0.0f, 0.0f, 1.0f, 1.0f), wasColour, colour);
+			}
+			was = at;
+			wasColour = colour;
+		}
+	}
+	vapour.end();
+}
+
+/// the glare in each engine that burns
+void lightEngines(UnitStage &s, float seconds)
+{
+	const Real WHITE[3] = { 1.0f, 1.0f, 1.0f };
+	StageSprites &glare = *s.road->glare;
+	glare.begin();
+	for (size_t i = 0; i < s.engines.size(); ++i)
+	{
+		const float half = SKY_BURNER * (1.0f + 0.12f * sinf(seconds * 53.0f + (float)i));
+		glare.add(flightPoint(s, seconds, s.engines[i]), Vector3(half, 0.0f, 0.0f), Vector3(0.0f, 0.0f, half), RectClass(0.0f, 0.0f, 1.0f, 1.0f), spriteColour(WHITE, 1.0f, 1.0f));
+	}
+	glare.end();
+}
+
+/// the weather's drops, flakes or sand between the eye and what is behind the unit, as much of it as cover
+void fillAir(StageRoad &road, const StageLie &lie, const StageLook &look, float speed, double seconds, float cover)
+{
+	const float SHUTTER = 1.0f / 120.0f;		// a flake that goes fast is seen as the streak it draws in that time
 	const Vector3 box(2.0f * lie.sight.edge * FALLS_TO, FALLS_TO - FALLS_FROM, (FALLS_HIGH - FALLS_LOW) * FALLS_TO);
 	const Vector3 corner(lie.eye.X - 0.5f * box.X, lie.eye.Y + FALLS_FROM, lie.eye.Z + FALLS_LOW * FALLS_TO);
 	const float light = WWMath::Min(0.5f + 0.75f * stageGrey(look.haze), 1.0f);
@@ -2732,6 +2812,9 @@ void fillAir(StageRoad &road, const StageLie &lie, const StageLook &look, float 
 		const StageAir &air = road.air[i];
 		const StageFall &fall = *air.fall;
 		StageSprites &sprites = *air.sprites;
+		sprites.Set_Hidden(cover <= 0.0f);
+		if (cover <= 0.0f)
+			continue;
 		const Real tint[3] = { light * fall.colour[0], light * fall.colour[1], light * fall.colour[2] };
 		// the air stays over the land, which goes back under the unit
 		const Vector3 land(lie.sight.back[0], lie.sight.back[1], 0.0f);
@@ -2739,10 +2822,11 @@ void fillAir(StageRoad &road, const StageLie &lie, const StageLook &look, float 
 		for (Int c = 0; c < 3; ++c)
 			moved[c] = (float)fmod((fall.way[c] * seconds + land[c] * road.travelled) / box[c], 1.0);
 		Vector3 up = fall.way + land * speed, right;
+		const float halfLong = WWMath::Max(fall.halfLong, 0.5f * SHUTTER * up.Length());
 		up.Normalize();
 		Vector3::Cross_Product(up, Vector3(0.0f, 1.0f, 0.0f), &right);
 		right.Normalize();
-		up *= fall.halfLong;
+		up *= halfLong;
 		right *= fall.halfWide;
 		sprites.begin();
 		for (size_t drop = 0; drop < air.scattered.size(); ++drop)
@@ -2754,12 +2838,12 @@ void fillAir(StageRoad &road, const StageLie &lie, const StageLook &look, float 
 				at[c] = corner[c] + (share - floorf(share)) * box[c];
 			}
 			const float depth = at.Y - lie.eye.Y;
-			if (fabsf(at.X - lie.eye.X) > lie.sight.edge * depth + fall.halfLong)
+			if (fabsf(at.X - lie.eye.X) > lie.sight.edge * depth + halfLong)
 				continue;
 			const float ends = WWMath::Min(WWMath::Min((depth - FALLS_FROM) / FALLS_FROM, (FALLS_TO - depth) / FALLS_FROM), 1.0f);
 			StageDice dice((UnsignedInt)drop);
 			sprites.add(at, right, up, fall.puffs ? puffCell(dice) : RectClass(0.0f, 0.0f, 1.0f, 1.0f),
-				spriteColour(tint, fall.puffs ? DUST_SHEET : 1.0f, ends * fall.cover));
+				spriteColour(tint, fall.puffs ? DUST_SHEET : 1.0f, ends * cover * fall.cover));
 		}
 		sprites.end();
 	}
@@ -2909,7 +2993,7 @@ void rollRoad(UnitStage &s, const StageLie &lie, const StageLook &look)
 		Matrix3D placed = standing.lies;
 		placed.Scale(scale);
 		placed.Set_Translation(at);
-		const Bool shades = at.X + thing.reach > scene.shadowLo.X && at.X - thing.reach < scene.shadowHi.X
+		const Bool shades = !s.flies && at.X + thing.reach > scene.shadowLo.X && at.X - thing.reach < scene.shadowHi.X
 			&& at.Y + thing.reach > scene.shadowLo.Y && at.Y - thing.reach < scene.shadowHi.Y;
 		for (size_t m = 0; m < standing.meshes.size(); ++m)
 		{
@@ -3033,8 +3117,8 @@ void paintSkySheet(UnitStage &s, const StagePaint &paint, const StageBoard &boar
 		paint(sheet, TRUE, [&](Render2DClass &draw) { draw.Add_Quad(screen, uv, stageColor(rest, 1.0f)); });
 }
 
-/// the sky of a moment, the light along its horizon and the ridge that stands there
-void paintSky(UnitStage &s, const StagePaint &paint, const StageBoard &board, const StageMoment &moment)
+/// the sky of a moment, the light along its horizon and the ridge that stands there, its foot in mist of that colour
+void paintSky(UnitStage &s, const StagePaint &paint, const StageBoard &board, const StageMoment &moment, const Real mist[3])
 {
 	const StageLook &look = moment.look;
 	const Bool sameSky = strcmp(moment.sky.sheet, moment.nextSky.sheet) == 0;
@@ -3072,7 +3156,7 @@ void paintSky(UnitStage &s, const StagePaint &paint, const StageBoard &board, co
 	});
 	paint(NULL, FALSE, [&](Render2DClass &draw)
 	{
-		draw.Add_Quad_VGradient(RectClass(0.0f, ridgeFoot - RIDGE_MIST * board.wall, board.width, ridgeFoot), stageColor(look.haze, 0.0f), stageColor(look.haze, 1.0f));
+		draw.Add_Quad_VGradient(RectClass(0.0f, ridgeFoot - RIDGE_MIST * board.wall, board.width, ridgeFoot), stageColor(mist, 0.0f), stageColor(mist, 1.0f));
 		draw.Add_Quad(RectClass(0.0f, ridgeFoot, board.width, board.height), stageColor(look.haze, 1.0f));
 	});
 }
@@ -3161,8 +3245,9 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName )
 	if( !tmpl->getBuildVariations().empty() )		// a Technical's own is a shell of what is built
 		made = TheThingFactory->findTemplate( tmpl->getBuildVariations().front(), FALSE );
 	const float fastest = topSpeed( *made );
-	s.speed = s.flies ? SKY_SPEED : WWMath::Clamp( fastest * LOGICFRAMES_PER_SECOND, STAGE_SLOWEST, STAGE_FASTEST );
 	s.unit = makeModel( made->getName(), s.flies ? AsciiString( "JETAFTERBURNER" ) : drivenState( *made ), 0, house );
+	const float pace = fastest * LOGICFRAMES_PER_SECOND;
+	s.speed = !s.flies ? WWMath::Clamp( pace, STAGE_SLOWEST, STAGE_FASTEST ) : s.unit.rotors.empty() ? SKY_SPEED : WWMath::Clamp( SKY_ROTOR_FASTER * pace, STAGE_FASTEST, SKY_SPEED );
 	const Bool stands = !s.unit.parts.empty() && !s.unit.corners.empty();
 	if( stands && !s.flies )
 	{
@@ -3195,13 +3280,11 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName )
 		lightsOf( look, lights );
 		const ShowcaseLook set = { NULL, look.ambient, lights, 3, look.haze, look.hazeNear, look.hazeFar };
 		openSet( s.set, set );
-		s.set.scene->Add_Render_Object( s.road->ground );
-		s.set.scene->Add_Render_Object( s.road->dust );
-		s.set.scene->Add_Render_Object( s.road->shade );
-		s.set.scene->Add_Render_Object( s.road->lamps );
-		for( size_t i = 0; i < s.road->air.size(); ++i )
-			s.set.scene->Add_Render_Object( s.road->air[i].sprites );
+		for( size_t i = 0; i < s.road->hung.size(); ++i )
+			s.set.scene->Add_Render_Object( s.road->hung[i] );
 	}
+	if( !s.flies )
+		s.road->flownSeconds = 0.0;		// an aircraft that takes its place starts out low over the same land
 
 	// the unit, then the camera on it
 	for( size_t i = 0; !s.flies && i < s.unit.rotors.size(); ++i )
@@ -3228,6 +3311,7 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName )
 	for( Int look = 0; look < looks; ++look )
 	{
 		const float end = look & 1 ? 1.0f : -1.0f, other = look & 2 ? 1.0f : -1.0f;
+		s.climb( other * STAGE_CLIMB_MOST );
 		poseStageUnit( s, s.flies ? flightSwayed( s, other, end ) : stagePlace( 0.0f, 0.0f, 0.0f, STAGE_TURN ),
 			s.stride * look / looks, 0.0f, end * STAGE_TURRET_SWING, 0.0f );
 		addPoints( points, s.unit, s.flies ? STAGE_BURIED : 0.0f );
@@ -3241,6 +3325,7 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName )
 		lo.Update_Min( points[i] );
 		hi.Update_Max( points[i] );
 	}
+	s.climb( 0.0f );
 	s.camera = fitStage( points, s.flies );
 	s.focus = 0.5f * ( lo.Y + hi.Y ) - s.camera.eye[1];
 	s.sharp = 0.5f * ( hi.Y - lo.Y );
@@ -3319,8 +3404,16 @@ void W3DDisplay::drawUnitStage( void )
 	const double step = min( ( now - s.drawnAt ) / 1000.0, (double)STAGE_LONGEST_STEP );
 	s.drawnAt = now;
 	road.daySeconds += step;
-	// the clouds are the dusk's, so what flies keeps to that hour
-	const StageMoment moment = s.flies ? UnitStage_moment( road.climate, STAGE_CLEAR, 0.0 ) : stageMoment( road );
+	if( s.flies )
+		road.flownSeconds += step;
+	StageFlight flight = s.flies ? UnitStage_flight( road.flownSeconds ) : UnitStage_flightAt( 0.0f, 0.0f );
+	StageMoment moment = UnitStage_flownMoment( road.climate, road.weather, road.daySeconds, flight );
+	if( s.flies )
+	{
+		moment.look.hazeFar = WWMath::Min( moment.look.hazeFar, STAGE_CREST * STAGE_GONE );		// from up there the land is seen to its edge
+		moment.look.ridgeHeight = 0.0f;		// and the ridge is a line ruled across the horizon
+	}
+	s.climb( flight.climbs );
 	if( s.shownAt != 0 )
 		bringNextKind( road, step, isNightNear( moment ) );
 	const float W = (float)getWidth();
@@ -3356,65 +3449,76 @@ void W3DDisplay::drawUnitStage( void )
 		finish2D();
 		m_2DRender->Enable_Alpha( TRUE );
 	};
-	paintSky( s, paint, sky, moment );
+	paintSky( s, paint, sky, moment, s.flies ? moment.look.glow : moment.look.haze );
 	const StageView view = { s.set.camera, Vector3( s.camera.eye[0], s.camera.eye[1], s.camera.eye[2] ), W, H, scale * 960.0f / STAGE_TAN_HALF_X };
 	const float sideways = 1.05f * 0.5f * W / view.scale;
 	ShowcaseSceneClass &scene = *s.set.scene;
 	scene.casters = s.unit.parts;
 	scene.casters.insert( scene.casters.end(), s.rider.parts.begin(), s.rider.parts.end() );
+	const double secondsOpen = ( now - s.openedAt ) / 1000.0;
+	road.travelled += step * s.speed;
+	const StageLie lie = lieOf( s, sideways, flight.height );
+	road.foregroundTravelled += step * s.speed / lie.closer;
+	const Matrix3D place = s.flies ? flightPlace( s, seconds ) : drivePlace( s, lie, seconds );
 	std::vector<SkyCloud> clouds;
-	Matrix3D place = flightPlace( s, seconds );
-	road.ground->Set_Hidden( s.flies );
 	if( s.flies )
 	{
-		// the haze the sea of clouds lies in, dark at the foot of the screen
+		// the haze the sea of clouds lies in, dark at the foot of the screen, and the cloud it is in over all of that
 		const float deep = sky.foot + 0.35f * ( H - sky.foot );
+		const UnsignedInt *is = SKY_LIGHTS[moment.hour].deep, *willBe = SKY_LIGHTS[( moment.hour + 1 ) % STAGE_HOURS].deep;
+		UnsignedInt down[3];
+		for( Int i = 0; i < 3; ++i )
+		{
+			const UnsignedInt colour = mixTint( is[i], willBe[i], moment.share );
+			down[i] = mixTint( colour & 0x00FFFFFF, colour, flight.above );
+		}
 		paint( NULL, FALSE, [&]( Render2DClass &draw )
 		{
-			draw.Add_Quad_VGradient( RectClass( 0.0f, sky.foot, W, deep ), 0xFFAD7752, 0xFF5B5560 );
-			draw.Add_Quad_VGradient( RectClass( 0.0f, deep, W, H ), 0xFF5B5560, 0xFF2A2E3B );
-		} );
-		clouds = skyClouds( view.eye, sideways, ( now - s.openedAt ) / 1000.0 );
-		paint( stageSheet( s, "LSSkyClouds.tga" ), FALSE, [&]( Render2DClass &draw ) { addSkyClouds( draw, view, clouds, FALSE ); } );
-		paint( stageSheet( s, "exjetsmoke.tga" ), FALSE, [&]( Render2DClass &draw ) { addVapour( draw, view, s, seconds, FALSE ); } );
-		paint( stageSheet( s, "exlnzflar2.tga" ), TRUE, [&]( Render2DClass &draw )
-		{
-			for( size_t i = 0; i < s.engines.size(); ++i )
+			if( flight.seesLand() )			// from low over the land the mist it ends in takes the horizon's light
+				draw.Add_Quad_VGradient( RectClass( 0.0f, sky.foot, W, deep ), stageColor( moment.look.glow, 1.0f ), stageColor( moment.look.glow, 0.0f ) );
+			else
 			{
-				const Vector3 at = flightPoint( s, seconds, s.engines[i] );
-				const Vector2 middle = view.pixelOf( at );
-				const float half = SKY_BURNER * ( 1.0f + 0.12f * sinf( seconds * 53.0f + (float)i ) ) * view.pixelsAt( at );
-				draw.Add_Quad( RectClass( middle.X - half, middle.Y - half, middle.X + half, middle.Y + half ), RectClass( 0.0f, 0.0f, 1.0f, 1.0f ) );
+				draw.Add_Quad_VGradient( RectClass( 0.0f, sky.foot, W, deep ), down[0], down[1] );
+				draw.Add_Quad_VGradient( RectClass( 0.0f, deep, W, H ), down[1], down[2] );
 			}
+			if( flight.veil > 0.0f )
+				draw.Add_Quad( RectClass( 0.0f, 0.0f, W, H ), stageColor( moment.look.haze, flight.veil ) );
 		} );
+		clouds = skyClouds( road, flight, moment, view.eye, sideways, s.speed, secondsOpen );
+		if( !clouds.empty() )
+			paint( stageSheet( s, "LSSkyClouds.tga" ), FALSE, [&]( Render2DClass &draw ) { addSkyClouds( draw, view, clouds, FALSE ); } );
 	}
 	else
-	{
-		road.travelled += step * s.speed;
-		const StageLie lie = lieOf( s, sideways );
-		place = drivePlace( s, lie, seconds );
 		layShade( s, place );
-		road.foregroundTravelled += step * s.speed / lie.closer;
+	road.shade->Set_Hidden( s.flies );
+	trailVapour( s, view.eye, moment.look, seconds );
+	lightEngines( s, seconds );
+	road.ground->Set_Hidden( !flight.seesLand() );
+	road.dust->Set_Hidden( !flight.seesLand() );
+	road.lamps->Set_Hidden( !flight.seesLand() );
+	if( flight.seesLand() )
 		rollRoad( s, lie, moment.look );
-		fillAir( road, lie, moment.look, s.speed, ( now - s.openedAt ) / 1000.0 );
-	}
+	else
+		leaveLand( s );
+	fillAir( road, lie, moment.look, s.speed, secondsOpen, flight.seesLand() ? 1.0f - flight.veil : 0.0f );
 
 	poseStageUnit( s, place, road.travelled, seconds, 0.0f, STAGE_TURRET_SWING / LOAD_SHOWCASE_SCAN_TURN );
 	lightHeadlights( s, moment.look );
+	// the occlusion comes once a picture: taken before anything stands in it, it does not ink the outline of
+	// every roof the mist has already hidden
+	if( s.flies )
+		RenderPost::BeforeTransparent();
 	const Bool whole = renderSet( s.set );
 	// the post chain's own occlusion now, not after the lens: there it drew every edge of the blurred base sharp
 	RenderPost::BeforeTransparent();
-	if( s.flies )
-	{
-		paint( stageSheet( s, "exjetsmoke.tga" ), FALSE, [&]( Render2DClass &draw ) { addVapour( draw, view, s, seconds, TRUE ); } );
+	if( !clouds.empty() )
 		paint( stageSheet( s, "LSSkyClouds.tga" ), FALSE, [&]( Render2DClass &draw ) { addSkyClouds( draw, view, clouds, TRUE ); } );
-	}
 	if( Direct3D11_Is_Active() )
 	{
 #if defined(_WIN32)
 		// the lens on the unit, sharp through its own depth.  Classic graphics keeps the plain haze, and the
 		// open sky needs none: its clouds are soft already, and a rotor has no depth of its own to be sharp by
-		const Bool lens = !TheGlobalData->m_classicGraphics && !s.flies;
+		const Bool lens = !TheGlobalData->m_classicGraphics && flight.seesLand();
 		DX11Post_Set_Depth_Of_Field( lens ? DX11_DEPTH_OF_FIELD_LENS : DX11_DEPTH_OF_FIELD_OFF, s.focus, s.sharp );
 #endif
 		finishSet();

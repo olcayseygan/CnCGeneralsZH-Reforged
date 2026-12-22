@@ -438,6 +438,7 @@ private:
 	void beginAwakeRun(UnsignedInt now);
 	void prepareAwakeRun();
 	static void prepareAwakeModuleJob(Int index, void *run);
+	void prefetchAwakeRun() const;
 	void returnAwakeRunsToHeap();
 	void rebalanceSleepyUpdate(Int i);
 	Int rebalanceParentSleepyUpdate(Int i);

@@ -681,6 +681,7 @@ public:
 	void setID( DrawableID id );											///< set this drawable's unique ID
 
 	inline const ModelConditionFlags& getModelConditionFlags( void ) const { LOGIC_WINDOW_READ( WINDOW_DRAWABLE_FIELD ); return m_conditionState; }
+	const void *getModelConditionFlagsAddress( void ) const { return &m_conditionState; }	///< for a prefetch hint only
 
 	//
 	// NOTE: avoid repeated calls to the set and clear for the condition state as they 

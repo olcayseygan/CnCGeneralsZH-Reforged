@@ -494,6 +494,9 @@ public:
 	PartitionData *friend_getPartitionData() const { return m_partitionData; }
 	const PartitionData *friend_getConstPartitionData() const { return m_partitionData; }
 
+	void prefetchHotFields() const;		///< asks for the lines nearly every update of this object reads
+	void prefetchHotParts() const;		///< and, once those are in, for the drawable and the partition data
+
 	void onPartitionCellChange();///< We have moved a 'significant' amount, so do maintenence that can be considered 'cell-based'
 	void handlePartitionCellMaintenance();					///< Undo and redo all shroud actions.  Call when something has changed, like position or ownership or Death
 

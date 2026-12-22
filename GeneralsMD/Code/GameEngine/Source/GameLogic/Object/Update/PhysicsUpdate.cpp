@@ -34,6 +34,7 @@
 
 #include "Common/PerfTimer.h"
 #include "Common/Player.h"
+#include "Common/Prefetch.h"
 #include "Common/ThingTemplate.h"
 #include "Common/Xfer.h"
 #include "GameLogic/GameLogic.h"
@@ -653,6 +654,16 @@ void PhysicsBehavior::setBounceSound(const AudioEventRTS* bounceSound)
 			m_bounceSound = NULL;
 		}
 	}
+}
+
+//-------------------------------------------------------------------------------------------------
+void PhysicsBehavior::prefetchUpdate(Int step) const
+{
+	UpdateModule::prefetchUpdate(step);
+	if (step == 0)
+		prefetchSpan(this, &m_velMag);
+	else if (step == 1)
+		getObject()->prefetchHotParts();
 }
 
 //-------------------------------------------------------------------------------------------------

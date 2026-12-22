@@ -62,6 +62,7 @@
 #include "Common/PerfTimer.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
+#include "Common/Prefetch.h"
 #include "Common/Radar.h"
 #include "Common/ThingFactory.h"	// for bullet type hack
 #include "Common/ThingTemplate.h"
@@ -91,20 +92,6 @@
 #include <algorithm>
 #include <chrono>
 #include <float.h>
-
-/* A hint that a cache line is about to be read. It reads nothing the program sees and decides
-	 nothing, so no result can depend on it; on a compiler without one it is no code at all. */
-#if defined(__GNUC__) || defined(__clang__)
-	#define PM_PREFETCH(addr) __builtin_prefetch(addr)
-#elif defined(_M_X64) || defined(_M_IX86)
-	#include <xmmintrin.h>
-	#define PM_PREFETCH(addr) _mm_prefetch((const char *)(addr), _MM_HINT_T0)
-#elif defined(_M_ARM64)
-	#include <intrin.h>
-	#define PM_PREFETCH(addr) __prefetch(addr)
-#else
-	#define PM_PREFETCH(addr) ((void)0)
-#endif
 
 #ifdef _DEBUG
 //#include "GameClient/InGameUI.h"	// for debugHints
@@ -2496,6 +2483,13 @@ theObjName = obj->getTemplate()->getName();
 }
 
 //-----------------------------------------------------------------------------
+void PartitionData::prefetchHotFields() const
+{
+	prefetchSpan(this, &m_centerCell);
+	prefetchLine(&m_lastCell);
+}
+
+//-----------------------------------------------------------------------------
 void PartitionData::makeDirty(Bool needToUpdateCells)
 {
 	//DEBUG_LOG(("makeDirty for pd %08lx obj %08lx\n",this,m_object));
@@ -4025,14 +4019,14 @@ namespace
 		{
 			// the serial walk's two cursors (getClosestObjects): the module further on, then its Object
 			if (i + 16 < end && gatherModuleAt( job, i + 16 ))
-				PM_PREFETCH( gatherModuleAt( job, i + 16 ) );
+				prefetchLine( gatherModuleAt( job, i + 16 ) );
 			if (i + 8 < end && gatherModuleAt( job, i + 8 ))
 			{
 				const Object *aheadObj = gatherModuleAt( job, i + 8 )->getObject();
 				if (aheadObj)
 				{
-					PM_PREFETCH( aheadObj->getPosition() );
-					PM_PREFETCH( &aheadObj->getGeometryInfo() );
+					prefetchLine( aheadObj->getPosition() );
+					prefetchLine( &aheadObj->getGeometryInfo() );
 				}
 			}
 
@@ -4449,14 +4443,14 @@ Object *PartitionManager::getClosestObjects(
 		for (Int i = (Int)m_moduleArray.size() - 1; i >= 0; --i)
 		{
 			if (i >= WALK_PREFETCH_MODULE && modules[i - WALK_PREFETCH_MODULE])
-				PM_PREFETCH(modules[i - WALK_PREFETCH_MODULE]);
+				prefetchLine(modules[i - WALK_PREFETCH_MODULE]);
 			if (i >= WALK_PREFETCH_OBJECT && modules[i - WALK_PREFETCH_OBJECT])
 			{
 				const Object *aheadObj = modules[i - WALK_PREFETCH_OBJECT]->getObject();
 				if (aheadObj)
 				{
-					PM_PREFETCH(aheadObj->getPosition());
-					PM_PREFETCH(&aheadObj->getGeometryInfo());
+					prefetchLine(aheadObj->getPosition());
+					prefetchLine(&aheadObj->getGeometryInfo());
 				}
 			}
 
@@ -4534,7 +4528,7 @@ Object *PartitionManager::getClosestObjects(
 				const ICoord2D& ahead = *(it + GCO_PREFETCH_AHEAD);
 				const PartitionCell *aheadCell = getCellAt(cellCenterX + ahead.x, cellCenterY + ahead.y);
 				if (aheadCell)
-					PM_PREFETCH(aheadCell->getHotFieldsAddress());
+					prefetchLine(aheadCell->getHotFieldsAddress());
 			}
 
 			PartitionCell* thisCell = getCellAt(cellCenterX + it->x, cellCenterY + it->y);

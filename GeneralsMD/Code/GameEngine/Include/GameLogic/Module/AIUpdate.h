@@ -620,6 +620,7 @@ public:
 	void setFinalPosition(const Coord3D *pos) { m_finalPosition = *pos; m_doFinalPosition = false;}
 
 	virtual void prepareUpdate();						///< asks the flow field where the unit will steer for
+	virtual void prefetchUpdate(Int step) const;
 	virtual UpdateSleepTime update( void );	///< update this object's AI
 
 	/// if we are attacking "fromID", stop that and attack "toID" instead

@@ -42,6 +42,7 @@
 #include "Common/ModuleFactory.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
+#include "Common/Prefetch.h"
 #include "Common/Radar.h"
 #include "Common/SpecialPower.h"
 #include "Common/Team.h"
@@ -5687,6 +5688,29 @@ void Object::wakeWeaponStatusHelper() const
 {
 	if (m_wsHelper)
 		m_wsHelper->wakeIfResting();
+}
+
+//-------------------------------------------------------------------------------------------------
+void Object::prefetchHotFields() const
+{
+	prefetchSpan( this, &m_drawable );
+	prefetchLine( &m_status );
+	prefetchLine( &m_disabledMask );
+	prefetchSpan( &m_behaviors, &m_partitionData );
+	prefetchSpan( &m_team, &m_curWeaponSetFlags );
+	prefetchSpan( &m_enteredOrExitedFrame, &m_numTriggerAreasActive );
+}
+
+//-------------------------------------------------------------------------------------------------
+void Object::prefetchHotParts() const
+{
+	if (m_drawable)
+	{
+		prefetchSpan( m_drawable, m_drawable->getPosition() );
+		prefetchLine( m_drawable->getModelConditionFlagsAddress() );
+	}
+	if (m_partitionData)
+		m_partitionData->prefetchHotFields();
 }
 
 //-------------------------------------------------------------------------------------------------

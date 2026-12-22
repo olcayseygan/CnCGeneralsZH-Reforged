@@ -178,10 +178,15 @@ public:
 	// BehaviorModule
 	virtual UpdateModuleInterface* getUpdate() { return this; }
 
-	/** Called from a job for a module awake since last frame, once physics has moved everything and before
-		the first PHASE_NORMAL update: a place to work out ahead what update() will ask. It may read the world
-		and write what belongs to this module alone; update() has to do as well without it. */
+	/** Called from a job for a module awake since last frame, before the tick's first update: a place to work
+		out ahead what update() will ask. It may read the world and write what belongs to this module alone;
+		update() has to do as well without it. */
 	virtual void prepareUpdate() { }
+
+	/** Asks for the memory update() is about to read, a few turns before this module's own: step 0 for its own
+		fields and its object's, each later step for what the one before points at. */
+	enum { PREFETCH_STEPS = 3 };
+	virtual void prefetchUpdate(Int step) const;
 
 	// UpdateModuleInterface
 	virtual UpdateSleepTime update() = 0;

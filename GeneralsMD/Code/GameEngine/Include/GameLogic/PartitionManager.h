@@ -585,6 +585,7 @@ public:
 
 	void attachToObject( Object* object );
 	void detachFromObject( void );
+	void prefetchHotFields( void ) const;		///< asks for the lines a moving object's updates read
 	/// as many cell intersections as the object's geometry needs now (Object::xfer, a loaded geometry)
 	void resizeCoisForGeometry( void );
 	void attachToGhostObject(GhostObject* object);

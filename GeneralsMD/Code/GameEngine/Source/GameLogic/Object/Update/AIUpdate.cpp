@@ -41,6 +41,7 @@
 #include "Common/JobSystem.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
+#include "Common/Prefetch.h"
 #include "Common/RandomValue.h"
 #include "Common/Team.h"
 #include "Common/ThingFactory.h"
@@ -1325,6 +1326,35 @@ void AIUpdateInterface::prepareUpdate()
 {
 	if (m_path)
 		m_path->sampleFlowFieldAhead(getObject());
+}
+
+//-------------------------------------------------------------------------------------------------
+void AIUpdateInterface::prefetchUpdate(Int step) const
+{
+	const Int STATE_BYTES = 192;	// of a move or attack-move state, the ones a crowd is in
+
+	UpdateModule::prefetchUpdate(step);
+	if (step == 0)
+	{
+		prefetchSpan(this, &m_desiredSpeed);
+		prefetchSpan(&m_path, &m_crowdLat);
+		prefetchSpan(&m_noProgress, &m_ditherFrom);
+		prefetchSpan(&m_locomotorSet, &m_nextMoodCheckTime);
+	}
+	else if (step == 1)
+	{
+		getObject()->prefetchHotParts();
+		prefetchSpan(m_stateMachine, &m_stateMachine->getGoalPosition()->z);
+		if (m_path)
+			prefetchSpan(m_path, m_path + 1);
+		if (m_curLocomotor)
+			prefetchSpan(m_curLocomotor, m_curLocomotor + 1);
+	}
+	else
+	{
+		const char *const state = static_cast<const char *>(m_stateMachine->getCurrentStateAddress());
+		prefetchSpan(state, state + STATE_BYTES);
+	}
 }
 
 //-------------------------------------------------------------------------------------------------

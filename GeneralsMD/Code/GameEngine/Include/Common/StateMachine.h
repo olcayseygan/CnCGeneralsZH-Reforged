@@ -285,6 +285,7 @@ public:
 	// no, this is now deprecated. you should strive to avoid having to get the current state.
 	// try to make do with getCurrentStateID() or isInIdleState() instead. (srj)
 	// State *getCurrentState() { return m_currentState; }	///< return the current state of the machine
+	const void *getCurrentStateAddress() const { return m_currentState; }	///< for a prefetch hint only
 
 	/**
 	 * Lock/unlock this state machine.

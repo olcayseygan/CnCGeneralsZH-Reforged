@@ -32,12 +32,20 @@
 #include "Common/Xfer.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Module/UpdateModule.h"
+#include "GameLogic/Object.h"
 
 #ifdef _INTERNAL
 // for occasional debugging...
 //#pragma optimize("", off)
 //#pragma MESSAGE("************************************** WARNING, optimization disabled for debugging purposes")
 #endif
+
+// ------------------------------------------------------------------------------------------------
+void UpdateModule::prefetchUpdate(Int step) const
+{
+	if (step == 0)
+		getObject()->prefetchHotFields();
+}
 
 // ------------------------------------------------------------------------------------------------
 // ------------------------------------------------------------------------------------------------

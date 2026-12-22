@@ -56,6 +56,7 @@
 #include "Common/PlayerList.h"
 #include "Common/Science.h"
 #include "Common/PlayerTemplate.h"
+#include "Common/Prefetch.h"
 #include "Common/Radar.h"
 #include "Common/RandomValue.h"
 #include "Common/Recorder.h"
@@ -139,20 +140,6 @@
 #include "GameNetwork/Online/OnlineQueues.h"
 
 #include <rts/profile.h>
-
-/* A hint that a cache line is about to be read, as PM_PREFETCH in PartitionManager.cpp. It decides
-	 nothing, so the sleepy heap's walk and the order the modules run in cannot depend on it. */
-#if defined(__GNUC__) || defined(__clang__)
-	#define GL_PREFETCH(addr) __builtin_prefetch(addr)
-#elif defined(_M_X64) || defined(_M_IX86)
-	#include <xmmintrin.h>
-	#define GL_PREFETCH(addr) _mm_prefetch((const char *)(addr), _MM_HINT_T0)
-#elif defined(_M_ARM64)
-	#include <intrin.h>
-	#define GL_PREFETCH(addr) __prefetch(addr)
-#else
-	#define GL_PREFETCH(addr) ((void)0)
-#endif
 
 DECLARE_PERF_TIMER(SleepyMaintenance)
 
@@ -4188,9 +4175,9 @@ Int GameLogic::rebalanceChildSleepyUpdate(Int i)
 			 heap holds a few thousand entries and each level of the walk was a miss waiting on the last. */
 		const Int grandchild = ((child+1)<<1)-1;
 		if (grandchild < sz)
-			GL_PREFETCH(&entries[grandchild]);
+			prefetchLine(&entries[grandchild]);
 		if (grandchild + 3 < sz)
-			GL_PREFETCH(&entries[grandchild + 3]);
+			prefetchLine(&entries[grandchild + 3]);
 
 		// choose the higher-priority of the two children; we must be higher-pri than that.
 		if (child < sz-1)
@@ -4359,13 +4346,33 @@ void GameLogic::prepareAwakeModuleJob(Int index, void *run)
 }
 
 // ------------------------------------------------------------------------------------------------
-/** What is left of the run gets to look ahead, all at once: in a battle of ten thousand units, asking the
-	* flow fields where to steer was a tenth of the tick, one unit after another. */
+/** Everybody awake gets to look ahead, all at once: in a battle of ten thousand units, asking the flow
+	* fields where to steer was a tenth of the tick, one unit after another. */
 void GameLogic::prepareAwakeRun()
 {
 	const Int MODULES_PER_JOB = 64;
 	std::vector<SleepyEntry> &running = m_awakeRuns[m_awakeRunning];
-	JobSystem::parallel_for((Int)(running.size() - m_awakeCursor), MODULES_PER_JOB, prepareAwakeModuleJob, running.data() + m_awakeCursor);
+	JobSystem::parallel_for((Int)running.size(), MODULES_PER_JOB, prepareAwakeModuleJob, running.data());
+}
+
+// ------------------------------------------------------------------------------------------------
+/** The run says who is next, and with ten thousand units nothing of the next one is in the cache any more:
+	* its update waited on memory two dozen times over.  So each turn asks for a little of the turns to come,
+	* what a module points at only once the module itself is in. */
+inline void GameLogic::prefetchAwakeRun() const
+{
+	const size_t TURNS_TO_MODULE = 8;
+	const size_t TURNS_TO_STEP[UpdateModule::PREFETCH_STEPS] = { 6, 4, 2 };
+	const std::vector<SleepyEntry> &running = m_awakeRuns[m_awakeRunning];
+
+	if (m_awakeCursor + TURNS_TO_MODULE < running.size())
+		prefetchLine(running[m_awakeCursor + TURNS_TO_MODULE].module);
+	for (Int step = 0; step < UpdateModule::PREFETCH_STEPS; ++step)
+	{
+		const size_t turn = m_awakeCursor + TURNS_TO_STEP[step];
+		if (turn < running.size() && running[turn].module != NULL)
+			running[turn].module->prefetchUpdate(step);
+	}
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -6459,9 +6466,9 @@ void GameLogic::update( void )
 	tSleepyStart = Clock_Ticks();
 	{
 		beginAwakeRun( now );
+		prepareAwakeRun();
 		m_sleepyCursorFrame = now;
 		m_sleepyCursor = 0;
-		Bool prepared = FALSE;
 		while (const SleepyEntry *entry = nextSleepyEntry())
 		{
 			UpdateModulePtr u = entry->module;
@@ -6477,20 +6484,7 @@ void GameLogic::update( void )
 			if (entry->key > m_sleepyCursor)
 				m_sleepyCursor = entry->key;
 
-			// physics is over: everybody stands where he will be asked from
-			if (!prepared && u->friend_getNextCallPhase() >= PHASE_NORMAL)
-			{
-				prepared = TRUE;
-				prepareAwakeRun();
-			}
-
-			// the run says who is next, and its first read is its own fields; the update in between is
-			// long enough to have the line in
-			const std::vector<SleepyEntry> &running = m_awakeRuns[m_awakeRunning];
-			if (m_awakeCursor + 1 < running.size())
-				GL_PREFETCH(running[m_awakeCursor + 1].module);
-			if (m_awakeCursor + 2 < running.size())
-				GL_PREFETCH(running[m_awakeCursor + 2].module);
+			prefetchAwakeRun();
 
 			UpdateSleepTime sleepLen = UPDATE_SLEEP_NONE;	// default, if it is disabled.
 

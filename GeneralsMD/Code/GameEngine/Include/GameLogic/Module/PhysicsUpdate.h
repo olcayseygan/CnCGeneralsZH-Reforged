@@ -109,6 +109,7 @@ public:
 	virtual Bool isSalvageCrateCollide() const { return false; }
 	virtual Bool isSabotageBuildingCrateCollide() const { return FALSE; }
 
+	virtual void prefetchUpdate(Int step) const;
 	// UpdateModuleInterface
 	virtual UpdateSleepTime update();
 	// Disabled conditions to process -- all

@@ -35,6 +35,7 @@
 
 #include "Common/PerfTimer.h"
 #include "Common/Player.h"
+#include "Common/Prefetch.h"
 #include "Common/CRCDebug.h"
 #include "Common/GameState.h"
 #include "Common/GlobalData.h"
@@ -1738,20 +1739,6 @@ void PathfindCellInfo::releaseCellInfos(void)
 	s_firstFree = NULL;
 }
 
-/* A hint that a cache line is about to be read, as PM_PREFETCH in PartitionManager.cpp.  It decides
-	 nothing, so no claim and no search can depend on it. */
-#if defined(__GNUC__) || defined(__clang__)
-	#define PF_PREFETCH(addr) __builtin_prefetch(addr)
-#elif defined(_M_X64) || defined(_M_IX86)
-	#include <xmmintrin.h>
-	#define PF_PREFETCH(addr) _mm_prefetch((const char *)(addr), _MM_HINT_T0)
-#elif defined(_M_ARM64)
-	#include <intrin.h>
-	#define PF_PREFETCH(addr) __prefetch(addr)
-#else
-	#define PF_PREFETCH(addr) ((void)0)
-#endif
-
 /**
  * Gets a pathfindcellinfo.
  */
@@ -1766,7 +1753,7 @@ PathfindCellInfo *PathfindCellInfo::getACellInfo(PathfindCell *cell,const ICoord
 			 match's logic on this one line (GitHub #272). Asked for now, the next one is in by the
 			 next allocation. The list and its order are untouched. */
 		if (s_firstFree)
-			PF_PREFETCH(s_firstFree);
+			prefetchLine(s_firstFree);
 		info->m_isFree = false;  // Just allocated it.
 		info->m_cell = cell;
 		info->m_pos = pos;
@@ -5612,9 +5599,9 @@ void Pathfinder::stampClaimAt( const Coord3D *pos, UnsignedInt frame, Int dilati
 			Int y = c.y + dy;
 			if (y < m_extent.lo.y || y > m_extent.hi.y) continue;
 			Int cell = x*h + y;
-			PF_PREFETCH(&m_claims[claimSlotOf(cell, bucket)]);
-			if (bucket > 0) PF_PREFETCH(&m_claims[claimSlotOf(cell, bucket-1)]);
-			PF_PREFETCH(&m_claims[claimSlotOf(cell, bucket+1)]);
+			prefetchLine(&m_claims[claimSlotOf(cell, bucket)]);
+			if (bucket > 0) prefetchLine(&m_claims[claimSlotOf(cell, bucket-1)]);
+			prefetchLine(&m_claims[claimSlotOf(cell, bucket+1)]);
 		}
 	}
 	for (Int dx = -dilation; dx <= dilation; dx++) {

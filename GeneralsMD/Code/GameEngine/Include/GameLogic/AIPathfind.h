@@ -230,8 +230,8 @@ public:
 	/// Given a location, return nearest location on path, and along-path dist to end as function result
 	void computePointOnPath( const Object *obj, const LocomotorSet& locomotorSet, const Coord3D& pos, ClosestPointOnPathInfo& out);
 
-	/** For a job, once obj stands where this tick's physics left it: asks the flow field what
-			computePointOnPath is about to, and keeps the answer until it does. */
+	/** For a job, before the tick's first update: asks the flow field what computePointOnPath is about
+			to, and keeps the answer until it does. */
 	void sampleFlowFieldAhead( const Object *obj );
 
 	/// Given a location, return nearest location on path, and along-path dist to end as function result

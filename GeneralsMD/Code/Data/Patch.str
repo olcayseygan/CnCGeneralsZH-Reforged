@@ -2944,7 +2944,7 @@ TOOLTIP:MoveScrollAnchor
 END
 
 // The options menu's Hotkeys page (OptionsMenuHotkeys.cpp), the launcher's Hotkeys page in the game.
-// GUI:HotkeysClash takes the key and the buttons' names; the family lines take a number.
+// The family lines take a number.
 GUI:OptionsTabHotkeys
 "Hotkeys"
 END
@@ -2957,8 +2957,8 @@ GUI:HotkeysCommandBar
 "Command bar"
 END
 
-GUI:HotkeysChange
-"CHANGE"
+GUI:HotkeysReset
+"RESET"
 END
 
 GUI:HotkeysClear
@@ -2973,8 +2973,8 @@ GUI:FirewallRefresh
 "REFRESH NAT"
 END
 
-TOOLTIP:HotkeyChange
-"Wait for a new key for the selected command or button. A double click or Enter on it does the same."
+TOOLTIP:HotkeyReset
+"Put every command and button back on the game's own key. Keys are written when you press Accept."
 END
 
 TOOLTIP:HotkeyClear
@@ -3001,20 +3001,21 @@ GUI:HotkeysPressHold
 "Press a key, or Ctrl, Alt or Shift alone. Esc cancels."
 END
 
-GUI:HotkeysClash
-"%s: %s share this key. Only one of them gets it in the game: a fixed order keeps its own, and a letter you set beats the game's."
+// In the cell of the key being waited for.
+GUI:HotkeysWaiting
+"Press a key"
+END
+
+GUI:HotkeysWaiting_Short
+"Press"
 END
 
 GUI:HotkeysAlsoOn
 "Same key as %s."
 END
 
-GUI:HotkeysFixed
-"The same default on every bar: A attack move, S stop, G guard, Y rally point, V evacuate, C combat drop, N sell, H mines, camo netting and the fake switch. Change moves it."
-END
-
-GUI:HotkeysGameKey
-"The game's own key is %s."
+GUI:HotkeysEveryBar
+"The game puts this order on the same key on every bar. Click its key to move it."
 END
 
 GUI:HotkeysMoved
@@ -3026,12 +3027,16 @@ GUI:HotkeysButtonMoved
 END
 
 GUI:HotkeysPick
-"Drag a command or a button onto a key, or double-click it and press one."
+"Click a key in the lists and press the new one, or drag a row onto the keyboard."
 END
 
-// Over the drawn keyboard: the Windows layout's name follows the first, the key scheme's the second.
+GUI:HotkeysClickKey
+"Click its key and press the new one."
+END
+
+// The box over the drawn keyboard that keeps the commands on it, beside the bar's buttons.
 GUI:HotkeysShow
-"Show"
+"Show commands"
 END
 
 // The Windows layout's name, then the letter it has no key for.
@@ -3406,6 +3411,136 @@ END
 
 GUI:HotkeysCommandTOGGLE_KEY_GRID_TRAY
 "Squad tray"
+END
+
+// A command as a drawn key wears it, two lines about nine letters wide; one without a line here wears its
+// name.  The numbered ones take their number.
+GUI:HotkeysCapSAVE_VIEW
+"Save view %d"
+END
+
+GUI:HotkeysCapVIEW_VIEW
+"View %d"
+END
+
+GUI:HotkeysCapCREATE_TEAM
+"Make team %d"
+END
+
+GUI:HotkeysCapSELECT_TEAM
+"Team %d"
+END
+
+GUI:HotkeysCapADD_TEAM
+"Add to team %d"
+END
+
+GUI:HotkeysCapVIEW_TEAM
+"Go to team %d"
+END
+
+GUI:HotkeysCapSHORTCUT_SLOT
+"Power %d"
+END
+
+GUI:HotkeysCapCOMMAND_SLOT
+"Place %d"
+END
+
+GUI:HotkeysCapTOGGLE_CONTROL_BAR
+"Hide bar"
+END
+
+GUI:HotkeysCapTAKE_SCREENSHOT
+"Screen shot"
+END
+
+GUI:HotkeysCapSELECT_ALL
+"Select all"
+END
+
+GUI:HotkeysCapSELECT_ALL_MILITARY
+"All infantry"
+END
+
+GUI:HotkeysCapSELECT_ALL_VEHICLES
+"All vehicles"
+END
+
+GUI:HotkeysCapSELECT_ALL_AIRCRAFT
+"All aircraft"
+END
+
+GUI:HotkeysCapSELECT_NEXT_IDLE_WORKER
+"Idle worker"
+END
+
+GUI:HotkeysCapSELECT_NEXT_UNIT
+"Next unit"
+END
+
+GUI:HotkeysCapSELECT_PREV_UNIT
+"Last unit"
+END
+
+GUI:HotkeysCapVIEW_COMMAND_CENTER
+"Center base"
+END
+
+GUI:HotkeysCapTOGGLE_FAST_FORWARD_REPLAY
+"Fast replay"
+END
+
+GUI:HotkeysCapBEGIN_WAYPOINTS
+"Queue orders"
+END
+
+GUI:HotkeysCapPLACE_BEACON
+"Place beacon"
+END
+
+GUI:HotkeysCapDELETE_BEACON
+"Delete beacon"
+END
+
+GUI:HotkeysCapBEGIN_CAMERA_ROTATE_LEFT
+"Turn left"
+END
+
+GUI:HotkeysCapBEGIN_CAMERA_ROTATE_RIGHT
+"Turn right"
+END
+
+GUI:HotkeysCapBEGIN_CAMERA_ZOOM_IN
+"Zoom in"
+END
+
+GUI:HotkeysCapBEGIN_CAMERA_ZOOM_OUT
+"Zoom out"
+END
+
+GUI:HotkeysCapCAMERA_RESET
+"Reset view"
+END
+
+GUI:HotkeysCapTOGGLE_COMMAND_TAB_GROUND
+"Ground tab"
+END
+
+GUI:HotkeysCapTOGGLE_COMMAND_TAB_AIRCRAFT
+"Aircraft tab"
+END
+
+GUI:HotkeysCapSIGNAL_ATTACK
+"Attack here"
+END
+
+GUI:HotkeysCapSIGNAL_DEFEND
+"Defend here"
+END
+
+GUI:HotkeysCapSIGNAL_ATTENTION
+"Look here"
 END
 
 // The match load screen (LoadScreenBoard in LoadScreen.cpp)
@@ -9069,11 +9204,23 @@ GUI:OptionsPingSounds
 END
 
 GUI:NoticeDefeated
-"Player beaten or left"
+"Player out"
+END
+
+GUI:NoticeBuilt
+"New superweapon"
 END
 
 GUI:NoticeReady
-"Superweapon ready"
+"Weapon ready"
+END
+
+GUI:NoticeFired
+"Weapon fired"
+END
+
+GUI:NoticePower
+"General's power"
 END
 
 GUI:NoticeHero
@@ -9081,7 +9228,7 @@ GUI:NoticeHero
 END
 
 GUI:NoticeCaptured
-"Building captured"
+"Building taken"
 END
 
 GUI:NoticeBounty
@@ -9089,11 +9236,11 @@ GUI:NoticeBounty
 END
 
 GUI:NoticeMoney
-"Money from allies"
+"Money received"
 END
 
 GUI:NoticeBuilders
-"Last builder lost"
+"No builder left"
 END
 
 GUI:OptionsHeadGame
@@ -9154,14 +9301,6 @@ END
 
 GUI:OptionsCancel
 "Cancel"
-END
-
-GUI:HotkeysPicked
-"Picked"
-END
-
-GUI:HotkeysAlsoOnKey
-"Also on this key"
 END
 
 OPTIONTIP:Resolution

@@ -17125,20 +17125,12 @@ GUI:HotkeysCommandBar
 "Панель команд"
 END
 
-GUI:HotkeysChange
-"ЗМІНИТИ"
-END
-
 GUI:HotkeysClear
 "БЕЗ КЛАВІШІ"
 END
 
 GUI:HotkeysDefault
 "КЛАВІША ГРИ"
-END
-
-TOOLTIP:HotkeyChange
-"Чекати нову клавішу для вибраної команди чи кнопки. Подвійний клік або Enter робить те саме."
 END
 
 TOOLTIP:HotkeyClear
@@ -17165,20 +17157,8 @@ GUI:HotkeysPressHold
 "Натисніть клавішу або лише Ctrl, Alt чи Shift. Esc скасовує."
 END
 
-GUI:HotkeysClash
-"%s: %s ділять цю клавішу. У грі її отримає лише одна з них: фіксований порядок зберігає свою, а задана вами літера перемагає ігрову."
-END
-
 GUI:HotkeysAlsoOn
 "Та сама клавіша, що й у %s."
-END
-
-GUI:HotkeysFixed
-"Однакові за замовчуванням на кожній панелі: A атакувати в русі, S стоп, G охороняти, Y пункт збору, V евакуація, C десант у бою, N продати, H міни, маскувальна сітка і фальшивий перемикач. Зміна переміщує."
-END
-
-GUI:HotkeysGameKey
-"Власна клавіша гри: %s."
 END
 
 GUI:HotkeysMoved
@@ -17190,7 +17170,7 @@ GUI:HotkeysButtonMoved
 END
 
 GUI:HotkeysPick
-"Виберіть команду або кнопку, потім двічі клацніть по ній або натисніть «Змінити»."
+"Клацніть клавішу у списку й натисніть нову або перетягніть рядок на клавіатуру."
 END
 
 GUI:HotkeysOnFixedKey

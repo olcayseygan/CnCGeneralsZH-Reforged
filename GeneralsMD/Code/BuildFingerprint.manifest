@@ -1672,6 +1672,7 @@ GameEngine/Include/GameClient/Mouse.h
 GameEngine/Include/GameClient/ObserverCamera.h
 GameEngine/Include/GameClient/ObserverHudLayout.h
 GameEngine/Include/GameClient/OnlineSelfLayout.h
+GameEngine/Include/GameClient/OptionsHotkeys.h
 GameEngine/Include/GameClient/ParabolicEase.h
 GameEngine/Include/GameClient/ParticleClosedForm.h
 GameEngine/Include/GameClient/ParticleSys.h

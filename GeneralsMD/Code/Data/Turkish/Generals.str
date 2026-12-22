@@ -17596,8 +17596,8 @@ GUI:HotkeysCommandBar
 "Komut çubuğu"
 END
 
-GUI:HotkeysChange
-"DEĞİŞTİR"
+GUI:HotkeysReset
+"SIFIRLA"
 END
 
 GUI:HotkeysClear
@@ -17608,8 +17608,8 @@ GUI:HotkeysDefault
 "OYUNUN TUŞU"
 END
 
-TOOLTIP:HotkeyChange
-"Seçili komut ya da düğme için yeni bir tuş bekler. Üzerine çift tıklamak ya da Enter da aynısını yapar."
+TOOLTIP:HotkeyReset
+"Her komutu ve düğmeyi oyunun kendi tuşuna döndürür. Tuşlar Kabul Et'e bastığınızda yazılır."
 END
 
 TOOLTIP:HotkeyClear
@@ -17636,20 +17636,20 @@ GUI:HotkeysPressHold
 "Bir tuşa ya da tek başına Ctrl, Alt veya Shift tuşuna basın. Esc vazgeçer."
 END
 
-GUI:HotkeysClash
-"%s: %s aynı tuşu kullanıyor. Oyunda tuş yalnızca birinde çalışır: sabit emir kendi tuşunu korur, senin verdiğin harf oyununkinden önce gelir."
+GUI:HotkeysWaiting
+"Tuşa basın"
+END
+
+GUI:HotkeysWaiting_Short
+"Basın"
 END
 
 GUI:HotkeysAlsoOn
 "Şununla aynı tuş: %s."
 END
 
-GUI:HotkeysFixed
-"Her çubukta aynı varsayılan tuş: A saldırarak ilerle, S dur, G koru, Y toplanma noktası, V boşalt, C çatışma inişi, N sat, H mayın, kamuflaj ağı ve sahte bina geçişi. Değiştir ile taşınır."
-END
-
-GUI:HotkeysGameKey
-"Oyunun kendi tuşu %s."
+GUI:HotkeysEveryBar
+"Oyun bu emri her çubukta aynı tuşa koyar. Taşımak için tuşuna tıklayın."
 END
 
 GUI:HotkeysMoved
@@ -17661,11 +17661,15 @@ GUI:HotkeysButtonMoved
 END
 
 GUI:HotkeysPick
-"Bir komutu ya da düğmeyi bir tuşa sürükleyin ya da çift tıklayıp tuşa basın."
+"Listelerdeki bir tuşa tıklayıp yenisine basın ya da satırı klavyeye sürükleyin."
+END
+
+GUI:HotkeysClickKey
+"Tuşuna tıklayıp yenisine basın."
 END
 
 GUI:HotkeysShow
-"Göster"
+"Komut adları"
 END
 
 GUI:HotkeysOffLayout
@@ -18038,6 +18042,134 @@ END
 
 GUI:HotkeysCommandTOGGLE_KEY_GRID_TRAY
 "Takım tepsisi"
+END
+
+GUI:HotkeysCapSAVE_VIEW
+"Kaydet %d"
+END
+
+GUI:HotkeysCapVIEW_VIEW
+"Yer imi %d"
+END
+
+GUI:HotkeysCapCREATE_TEAM
+"Takım kur %d"
+END
+
+GUI:HotkeysCapSELECT_TEAM
+"Takım %d"
+END
+
+GUI:HotkeysCapADD_TEAM
+"Takıma ekle %d"
+END
+
+GUI:HotkeysCapVIEW_TEAM
+"Takıma git %d"
+END
+
+GUI:HotkeysCapSHORTCUT_SLOT
+"Güç %d"
+END
+
+GUI:HotkeysCapCOMMAND_SLOT
+"Yer %d"
+END
+
+GUI:HotkeysCapTOGGLE_CONTROL_BAR
+"Çubuğu gizle"
+END
+
+GUI:HotkeysCapTAKE_SCREENSHOT
+"Ekran resmi"
+END
+
+GUI:HotkeysCapSELECT_ALL
+"Hepsini seç"
+END
+
+GUI:HotkeysCapSELECT_ALL_MILITARY
+"Bütün piyade"
+END
+
+GUI:HotkeysCapSELECT_ALL_VEHICLES
+"Bütün araçlar"
+END
+
+GUI:HotkeysCapSELECT_ALL_AIRCRAFT
+"Hava araçları"
+END
+
+GUI:HotkeysCapSELECT_NEXT_IDLE_WORKER
+"Boştaki işçi"
+END
+
+GUI:HotkeysCapSELECT_NEXT_UNIT
+"Sonraki birlik"
+END
+
+GUI:HotkeysCapSELECT_PREV_UNIT
+"Önceki birlik"
+END
+
+GUI:HotkeysCapVIEW_COMMAND_CENTER
+"Üsse git"
+END
+
+GUI:HotkeysCapTOGGLE_FAST_FORWARD_REPLAY
+"Hızlı tekrar"
+END
+
+GUI:HotkeysCapBEGIN_WAYPOINTS
+"Sıraya koy"
+END
+
+GUI:HotkeysCapPLACE_BEACON
+"Fişek koy"
+END
+
+GUI:HotkeysCapDELETE_BEACON
+"Fişeği sil"
+END
+
+GUI:HotkeysCapBEGIN_CAMERA_ROTATE_LEFT
+"Sola döndür"
+END
+
+GUI:HotkeysCapBEGIN_CAMERA_ROTATE_RIGHT
+"Sağa döndür"
+END
+
+GUI:HotkeysCapBEGIN_CAMERA_ZOOM_IN
+"Yakına gel"
+END
+
+GUI:HotkeysCapBEGIN_CAMERA_ZOOM_OUT
+"Uzağa git"
+END
+
+GUI:HotkeysCapCAMERA_RESET
+"Kamera sıfırla"
+END
+
+GUI:HotkeysCapTOGGLE_COMMAND_TAB_GROUND
+"Kara sekmesi"
+END
+
+GUI:HotkeysCapTOGGLE_COMMAND_TAB_AIRCRAFT
+"Hava sekmesi"
+END
+
+GUI:HotkeysCapSIGNAL_ATTACK
+"Buraya saldır"
+END
+
+GUI:HotkeysCapSIGNAL_DEFEND
+"Burayı savun"
+END
+
+GUI:HotkeysCapSIGNAL_ATTENTION
+"Buraya bak"
 END
 
 // Maç yükleme ekranı (LoadScreen.cpp içindeki LoadScreenBoard)
@@ -23240,11 +23372,23 @@ GUI:OptionsPingSounds
 END
 
 GUI:NoticeDefeated
-"Oyuncu yenildi, ayrıldı"
+"Oyuncu elendi"
+END
+
+GUI:NoticeBuilt
+"Süper silah"
 END
 
 GUI:NoticeReady
-"Süper silah hazır"
+"Silah hazır"
+END
+
+GUI:NoticeFired
+"Silah ateşlendi"
+END
+
+GUI:NoticePower
+"General Gücü"
 END
 
 GUI:NoticeHero
@@ -23260,11 +23404,11 @@ GUI:NoticeBounty
 END
 
 GUI:NoticeMoney
-"Müttefikten para"
+"Gelen para"
 END
 
 GUI:NoticeBuilders
-"Son işçi kaybedildi"
+"İşçi kalmadı"
 END
 
 GUI:OptionsHeadGame
@@ -23325,14 +23469,6 @@ END
 
 GUI:OptionsCancel
 "İptal"
-END
-
-GUI:HotkeysPicked
-"Seçili"
-END
-
-GUI:HotkeysAlsoOnKey
-"Bu tuşta ayrıca"
 END
 
 OPTIONTIP:Resolution

@@ -17201,10 +17201,6 @@ GUI:HotkeysCommandBar
 "Barre commandes"
 END
 
-GUI:HotkeysChange
-"CHANGER"
-END
-
 GUI:HotkeysClear
 "AUCUNE TOUCHE"
 END
@@ -17215,10 +17211,6 @@ END
 
 GUI:FirewallRefresh
 "ACTUALISER NAT"
-END
-
-TOOLTIP:HotkeyChange
-"Attend une nouvelle touche pour la commande ou le bouton sélectionné. Un double-clic ou Entrée dessus fait de même."
 END
 
 TOOLTIP:HotkeyClear
@@ -17245,20 +17237,8 @@ GUI:HotkeysPressHold
 "Appuyez sur une touche, ou sur Ctrl, Alt ou Maj seul. Échap annule."
 END
 
-GUI:HotkeysClash
-"%s : %s partagent cette touche. Un seul l'obtient en jeu : un ordre fixe garde la sienne, et une lettre que vous avez choisie l'emporte sur celle du jeu."
-END
-
 GUI:HotkeysAlsoOn
 "Même touche que %s."
-END
-
-GUI:HotkeysFixed
-"La même touche par défaut sur chaque barre : A attaque en mouvement, S arrêt, G garde, Y point de ralliement, V évacuation, C largage, N vente, H mines, filet de camouflage et bascule des faux bâtiments. Changer la déplace."
-END
-
-GUI:HotkeysGameKey
-"La touche d'origine du jeu est %s."
 END
 
 GUI:HotkeysMoved
@@ -17270,7 +17250,7 @@ GUI:HotkeysButtonMoved
 END
 
 GUI:HotkeysPick
-"Choisissez une commande ou un bouton, puis double-cliquez dessus ou cliquez sur Changer."
+"Cliquez sur une touche des listes et appuyez sur la nouvelle, ou faites glisser une ligne sur le clavier."
 END
 
 GUI:HotkeysOnFixedKey

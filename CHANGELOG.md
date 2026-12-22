@@ -218,6 +218,8 @@ Type in the box over the column and the page turns into what you were looking fo
 
 A page called New heads the column after an update. It has a card for each setting that arrived or changed, with the day and a line on what it does. Click a card to go to the setting, or its cross to close it for good. The page goes away with its last card.
 
+Hotkeys lists every command the game has under its keyboard, in sections, with the key it answers to at the end of its line. Click that key and press the new one, or drag the line onto a key of the drawn keyboard. A key two commands share turns red in both places, and Reset gives every command the game's own key back. The box over the column finds commands too, so you can type "idle" and give the next idle worker a key right there.
+
 Interface has a Notifications section. Eleven boxes pick what the feed at the top left tells you, so a player who has no use for promotions stops reading them, and eight more silence a ping's sound one kind at a time while its mark and its chat line still arrive.
 
 ## A computer in a map corner builds its whole base

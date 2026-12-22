@@ -3,10 +3,11 @@
 
 The design is experiments/proofs/2026-11-24/screens/settings/README-settings.md in the wrapper
 (menu package 8 of docs/plans/MENU-REDESIGN.md): frame A's panel on 32,28 to 1888,1052, a rail of
-eight tabs down the left with Look and Quality under them, one column of rows in the middle and the
+tabs down the left with Look and Quality under them, one column of rows in the middle and the
 pane on the right that explains whatever row the pointer or the focus is on.
 
-Eight pages: System, Graphics, World, Effects, Audio, Controls, Interface, Hotkeys.  Each is a list of
+Pages: New, System, Graphics, Audio, Controls, Interface, Hotkeys.  New is cards and Hotkeys a keyboard
+over the game's commands, whose rows OptionsMenu.cpp makes from the commands.  Each other is a list of
 groups, each group a head and its rows, a group's first rows before its second-tier ones, the way the
 plan orders them.  A row is a container window named Row<Stem> holding its label and its control, so the code moves, hides and lights a row as one; its TEXT is the
 label key the pane names it by, and OPTIONTIP:<Stem> in Patch.str is the pane's two sentences.  The
@@ -215,9 +216,9 @@ MORE = "more"
 # the ping wheel's clockwise one.
 #   (stem, text key)
 FEED_BOXES = [
-    ("FeedDefeated", "GUI:NoticeDefeated"), ("FeedBuilt", "GUI:GraphSuperweaponBuilt"),
-    ("FeedReady", "GUI:NoticeReady"), ("FeedFired", "GUI:GraphSuperweaponFired"),
-    ("FeedPower", "GUI:GraphGeneralPower"), ("FeedRank", "GUI:GraphPromotion"), ("FeedHero", "GUI:NoticeHero"),
+    ("FeedDefeated", "GUI:NoticeDefeated"), ("FeedBuilt", "GUI:NoticeBuilt"),
+    ("FeedReady", "GUI:NoticeReady"), ("FeedFired", "GUI:NoticeFired"),
+    ("FeedPower", "GUI:NoticePower"),("FeedRank", "GUI:GraphPromotion"), ("FeedHero", "GUI:NoticeHero"),
     ("FeedCaptured", "GUI:NoticeCaptured"), ("FeedBounty", "GUI:NoticeBounty"), ("FeedMoney", "GUI:NoticeMoney"),
     ("FeedBuilders", "GUI:NoticeBuilders"),
 ]
@@ -225,7 +226,7 @@ PING_BOXES = [(stem, "GUI:%s" % stem) for stem in (
     "PingLook", "PingAttack", "PingHelp", "PingDefend", "PingScout", "PingEnemy", "PingDanger", "PingOnMyWay")]
 
 #   (page, [(head key, [rows])]) in the plan's order: SETTINGS-PLAN.md, "The new order", with the
-#   eight tabs and groups of settings.py's TABS
+#   tabs and groups of settings.py's TABS
 GROUP_LAYOUT = [
     ("PageSystem", [
         ("GUI:OptionsHeadGame", [
@@ -390,7 +391,8 @@ RAIL_STEMS = ["Look", "Quality"]
 # The two 45 degree snap boxes went when Ctrl became the step (GitHub #292, #300, 2026-12-12), the four
 # foliage boxes when Foliage Quality took their place (2026-12-19).
 RETIRED_CONTROLS = ("CheckSnapCamera45", "CheckSnapBuild45", "CheckGroundFoliage", "CheckEnhancedGrass",
-                    "CheckEnhancedTrees", "CheckLeafLightingMotion")
+                    "CheckEnhancedTrees", "CheckLeafLightingMotion", "ListboxHotkeyCommands", "ListboxHotkeyButtons",
+                    "HotkeyNote")
 
 # Controls a merge, the rail, or the Quality preset took off the screen.  They stay, hidden, as the model
 # the code reads and writes: a catalog row keeps its widget and its Options.ini key, so nobody's choice
@@ -562,51 +564,45 @@ TEXT_OVERRIDES = [
 # the pane's name for the test row, which has no label of its own
 BUTTON_ROW_KEYS = {"ConnectionTest": "GUI:OptionsConnectionTest"}
 
-# The Hotkeys page: over its top the drawn keyboard with what goes with it (the layout's name, Grid Keys,
-# the modifiers, import and export), under it three columns, the commands, the bar of one building or unit
-# and the picked command over its keys, and the note at the foot.  Its lists are cloned from the LAN
-# lobby's chat list.  OptionsMenuHotkeys.cpp fills all of it in.
+# The Hotkeys page: the files of keys in the title row, under it the drawn keyboard with what goes with it
+# (the layout's name, Grid Keys, Show commands, the modifiers), then the commands beside the bar of one
+# building or unit, and at the foot a strip on what is picked with its two keys.  The commands stand on a
+# page of their own, PageCommands, in front of this one, so a search can show them with it hidden: here
+# are their sections, in order, and OptionsMenu.cpp puts a row under them for each command the game has.
+# OptionsMenuHotkeys.cpp fills in the rest.
 #   (name, left, top, right, bottom)
-HOTKEY_LIST_SOURCE = "ListboxChatWindowLanGame"
-HOTKEY_LAYOUT = ("HotkeyLayout", 372, 132, 704, 168)
+HOTKEY_LAYOUT = ("HotkeyLayout", 388, 182, 680, 214)
 # the catalog's GridKeys row, off the Interface page since 2026-12-22 (the owner's)
-HOTKEY_GRID_KEYS = ("CheckGridKeys", 720, 132, 928, 168)
-HOTKEY_MODIFIERS = [("CheckHotkeyCtrl", 1016, 132, 1096, 168), ("CheckHotkeyAlt", 1104, 132, 1184, 168),
-                    ("CheckHotkeyShift", 1192, 132, 1280, 168)]
-HOTKEY_IMPORT = ("ComboBoxHotkeyImport", 1304, 132, 1524, 168)
-# KEYBOARD_MAP_WIDTH by KEYBOARD_MAP_HEIGHT quarter keys (KeyboardMap.h) at 16.5 by 13.8
-HOTKEY_KEYBOARD = ("HotkeyKeyboard", 372, 176, 1860, 520)
-HOTKEY_HEAD_TOP = 528
-# after the commands' head, over the list's right end
-HOTKEY_SHOW_COMMANDS = ("CheckHotkeyCommands", 760, 528, 868, 564)
-# 8 under the heads, 16 between a column's parts, 8 between the keys
-HOTKEY_COMMANDS = ("ListboxHotkeyCommands", 372, 572, 868, 906)
-HOTKEY_FACTION = ("ComboBoxHotkeyFaction", 892, 572, 1136, 608)
-HOTKEY_OBJECT = ("ComboBoxHotkeyObject", 1144, 572, 1388, 608)
-HOTKEY_BUTTONS = ("ListboxHotkeyButtons", 892, 616, 1388, 906)
-HOTKEY_PICKED = ("HotkeyPicked", 1412, 572, 1860, 790)
-HOTKEY_NOTE = ("HotkeyNote", 372, 914, 1860, 950)
+HOTKEY_GRID_KEYS = ("CheckGridKeys", 700, 182, 880, 214)
+HOTKEY_SHOW_COMMANDS = ("CheckHotkeyCommands", 890, 182, 1170, 214)
+HOTKEY_MODIFIERS = [("CheckHotkeyCtrl", 1610, 182, 1692, 214), ("CheckHotkeyAlt", 1700, 182, 1776, 214),
+                    ("CheckHotkeyShift", 1784, 182, 1860, 214)]
+HOTKEY_IMPORT = ("ComboBoxHotkeyImport", 1092, 132, 1300, 172)
+# KEYBOARD_MAP_WIDTH by KEYBOARD_MAP_HEIGHT quarter keys (KeyboardMap.h)
+HOTKEY_KEYBOARD = ("HotkeyKeyboard", 388, 218, 1860, 552)
+HOTKEY_COMMANDS_PAGE = (388, 564, 1340, 906)
+HOTKEY_SECTIONS = ("SELECTION", "TEAM", "INFORMATION", "CONTROL", "INTERFACE", "SHORTCUTS", "GRID", "OBSERVER", "MISC")
+HOTKEY_HEADING = ("HeadHotkeys", 1364, 564, 1860, 600)
+HOTKEY_FACTION = ("ComboBoxHotkeyFaction", 1364, 600, 1564, 634)
+HOTKEY_OBJECT = ("ComboBoxHotkeyObject", 1576, 600, 1860, 634)
+HOTKEY_BUTTONS = ("HotkeyButtons", 1364, 641, 1860, 906)
+HOTKEY_PICKED = ("HotkeyPicked", 388, 912, 1444, 954)
 # what is dragged is drawn over the whole page (BODY_TOP to BODY_BOTTOM); the code shows it for a drag
-HOTKEY_GHOST = ("HotkeyGhost", 372, 132, 1860, 954)
-HOTKEY_HEADINGS = [("GUI:HotkeysCommands", 372, 744), ("GUI:HotkeysCommandBar", 892, 1388),
-                   ("GUI:HotkeysPicked", 1412, 1860)]
+HOTKEY_GHOST = ("HotkeyGhost", 388, 132, 1860, 954)
 #   (name, caption key, left, top, right, bottom)
-HOTKEY_KEYS = [("ButtonHotkeyExport", "GUI:HotkeysExport", 1532, 132, 1692, 168),
-               ("ButtonHotkeyFolder", "GUI:HotkeysFolder", 1700, 132, 1860, 168),
-               ("ButtonHotkeyChange", "GUI:HotkeysChange", 1412, 806, 1860, 852),
-               ("ButtonHotkeyClear", "GUI:HotkeysClear", 1412, 860, 1632, 906),
-               ("ButtonHotkeyDefault", "GUI:HotkeysDefault", 1640, 860, 1860, 906)]
-HOTKEY_COMMAND_COLUMNS = (62, 38)
-HOTKEY_BUTTON_COLUMNS = (8, 64, 28)
-HOTKEY_STRINGS = ["GUI:HotkeysNone", "GUI:HotkeysPressKey", "GUI:HotkeysPressLetter",
-                  "GUI:HotkeysClash", "GUI:HotkeysAlsoOn", "GUI:HotkeysFixed", "GUI:HotkeysGameKey",
-                  "GUI:HotkeysMoved", "GUI:HotkeysPick", "GUI:HotkeysOnFixedKey",
-                  "GUI:HotkeysButtonMoved", "GUI:HotkeysAlsoOnKey",
-                  "GUI:HotkeysShow", "GUI:HotkeysOffLayout",
-                  "GUI:HotkeysKeyboard", "GUI:HotkeysImport",
+HOTKEY_KEYS = [("ButtonHotkeyExport", "GUI:HotkeysExport", 1312, 132, 1472, 172),
+               ("ButtonHotkeyFolder", "GUI:HotkeysFolder", 1484, 132, 1644, 172),
+               ("ButtonHotkeyReset", "GUI:HotkeysReset", 1680, 132, 1860, 172),
+               ("ButtonHotkeyClear", "GUI:HotkeysClear", 1452, 917, 1602, 949),
+               ("ButtonHotkeyDefault", "GUI:HotkeysDefault", 1614, 917, 1854, 949)]
+HOTKEY_STRINGS = ["GUI:HotkeysNone", "GUI:HotkeysPressKey", "GUI:HotkeysPressLetter", "GUI:HotkeysPressHold",
+                  "GUI:HotkeysWaiting", "GUI:HotkeysAlsoOn", "GUI:HotkeysEveryBar", "GUI:HotkeysMoved", "GUI:HotkeysPick",
+                  "GUI:HotkeysClickKey", "GUI:HotkeysOnFixedKey", "GUI:HotkeysButtonMoved", "GUI:HotkeysShow",
+                  "GUI:HotkeysOffLayout", "GUI:HotkeysKeyboard", "GUI:HotkeysCommandBar", "GUI:HotkeysImport",
                   "GUI:HotkeysExported", "GUI:HotkeysExportFailed", "GUI:HotkeysNoKeysIn",
                   "GUI:HotkeysImported0", "GUI:HotkeysImported1",
-                  "TOOLTIP:HotkeyChange", "TOOLTIP:HotkeyClear", "TOOLTIP:HotkeyDefault"]
+                  "TOOLTIP:HotkeyReset", "TOOLTIP:HotkeyClear", "TOOLTIP:HotkeyDefault"] \
+    + ["GUI:HotkeysCategory%s" % section for section in HOTKEY_SECTIONS]
 
 # Slider ranges, held to the catalog rows' own bounds by selfcheck.
 SLIDER_RANGES = [("SliderAnisotropy", 0, 16), ("SliderDragTolerance", 2, 50),
@@ -710,17 +706,6 @@ def container(template, name):
     return window
 
 
-def make_list(template, spec, columns):
-    name, left, top, right, bottom = spec
-    listbox = clone(template, _named(name))
-    place(listbox, left, top, right, bottom)
-    listbox.set_prop("STATUS", "ENABLED")
-    widths = "".join("COLUMNSWIDTH: %d, " % share for share in columns)
-    listbox.set_prop("LISTBOXDATA", "LENGTH: 300, AUTOSCROLL: 0, SCROLLIFATEND: 0, AUTOPURGE: 0, SCROLLBAR: 1, "
-                     "MULTISELECT: 0, COLUMNS: %d, %sFORCESELECT: 0" % (len(columns), widths))
-    return listbox
-
-
 def row_names(row):
     """The windows a row holds, label first."""
     kind = row[1]
@@ -737,9 +722,6 @@ def build(layout, g=DESKTOP):
     place(root, 0, 0, WIDE[0] - 1, WIDE[1] - 1)
     parent = layout.find("OptionsMenuParent")
     old = layout.find("OptionsMenuParentOld")
-    lan = wndlayout.load(LAN_LAYOUT)
-    lan_list = lan.find(HOTKEY_LIST_SOURCE)
-    # the LAN lobby's list is authored at 1920x1080 or older; it is placed again below either way
     page_template = None
 
     # Everything on a page or generated by an earlier run comes off the old parent: the controls go
@@ -747,7 +729,7 @@ def build(layout, g=DESKTOP):
     # boxes, the merged views) is made again.
     waiting = {}
     generated = ("Row", "Fader", "Head", "GroupHeading", "ButtonMore", "ButtonLook", "OptionsPane", "HotkeyPicked",
-                 "HotkeyLayout", "HotkeyKeyboard", "HotkeyGhost", "CheckHotkey", "ComboBoxHotkeyImport",
+                 "HotkeyLayout", "HotkeyKeyboard", "HotkeyButtons", "HotkeyGhost", "CheckHotkey", "ComboBoxHotkeyImport",
                  "ButtonHotkey", "ButtonNews", "TextEntryOptionsSearch", "ButtonOptionsAdvanced") + SEARCH_STEP_NAMES
     kept = []
     for child in old.children:
@@ -824,7 +806,16 @@ def build(layout, g=DESKTOP):
         page = make_page(page_name)
         pages.append(page)
         if page_name == "PageHotkeys":
-            build_hotkeys_page(page, templates, lan_list, take)
+            build_hotkeys_page(page, templates, take)
+            commands = make_page("PageCommands")
+            place(commands, *HOTKEY_COMMANDS_PAGE)
+            left, top, right, _bottom = HOTKEY_COMMANDS_PAGE
+            for index, section in enumerate(HOTKEY_SECTIONS):
+                head = make_head(page_name, index, "GUI:HotkeysCategory%s" % section, left, right,
+                                 top + index * HEAD_HEIGHT, HEAD_HEIGHT)
+                head.name = _named("Head%s" % section)
+                commands.children.append(head)
+            pages.append(commands)
             continue
         if page_name == "PageNew":
             build_news_page(page, templates)
@@ -1001,6 +992,14 @@ def build(layout, g=DESKTOP):
             set_status(tab, True)
         old.children.append(tab)
     old.children.extend(pages)
+    name, *rect = HOTKEY_GHOST
+    ghost = clone(templates["LABEL"], _named(name))
+    ghost.children = []
+    drop_prop(ghost, "TEXT")
+    drop_prop(ghost, "TOOLTIPTEXT")
+    place(ghost, *rect)
+    set_status(ghost, True)
+    old.children.append(ghost)
     return layout
 
 
@@ -1022,7 +1021,7 @@ def build_news_page(page, templates):
             page.children.append(key)
 
 
-def build_hotkeys_page(page, templates, lan_list, take):
+def build_hotkeys_page(page, templates, take):
     def make(template, spec, text=None):
         name, left, top, right, bottom = spec
         window = clone(templates[template], _named(name))
@@ -1036,7 +1035,7 @@ def build_hotkeys_page(page, templates, lan_list, take):
         return window
 
     # a later window is drawn over an earlier one: the Import list hangs over the keyboard
-    for spec in (HOTKEY_LAYOUT, HOTKEY_KEYBOARD, HOTKEY_PICKED):
+    for spec in (HOTKEY_LAYOUT, HOTKEY_KEYBOARD, HOTKEY_BUTTONS, HOTKEY_PICKED):
         make("LABEL", spec).children = []
     for spec in HOTKEY_MODIFIERS:
         make("CHECK", spec)
@@ -1046,22 +1045,14 @@ def build_hotkeys_page(page, templates, lan_list, take):
         tooltip = "TOOLTIP:%s" % name[len("Button"):]
         if tooltip in HOTKEY_STRINGS:
             button.put_prop("TOOLTIPTEXT", '"%s"' % tooltip)
-    for index, (key, left, right) in enumerate(HOTKEY_HEADINGS):
-        head = make("LABEL", ("HeadHotkeys%d" % index, left, HOTKEY_HEAD_TOP, right, HOTKEY_HEAD_TOP + HEAD_HEIGHT), key)
-        head.children = []
-        head.put_prop("STATICTEXTDATA", "CENTERED: 0")
+    head = make("LABEL", HOTKEY_HEADING, "GUI:HotkeysCommandBar")
+    head.children = []
+    head.put_prop("STATICTEXTDATA", "CENTERED: 0")
     make("CHECK", HOTKEY_SHOW_COMMANDS, "GUI:HotkeysShow")
-    # the lists are cloned afresh from the LAN lobby's, which the page's old copies came from
-    for spec, columns in ((HOTKEY_COMMANDS, HOTKEY_COMMAND_COLUMNS), (HOTKEY_BUTTONS, HOTKEY_BUTTON_COLUMNS)):
-        take(spec[0])
-        page.children.append(make_list(lan_list, spec, columns))
-    for name, left, top, right, bottom in (HOTKEY_FACTION, HOTKEY_OBJECT, HOTKEY_NOTE, HOTKEY_GRID_KEYS):
+    for name, left, top, right, bottom in (HOTKEY_FACTION, HOTKEY_OBJECT, HOTKEY_GRID_KEYS):
         control = take(name)
         place(control, left, top, right, bottom)
         page.children.append(control)
-    ghost = make("LABEL", HOTKEY_GHOST)
-    ghost.children = []
-    set_status(ghost, True)
 
 
 # ---------------------------------------------------------------------------
@@ -1080,7 +1071,6 @@ TOUCH_LAYOUT = os.path.join(_CODE, "Data", "Window", "Menus", "OptionsMenuClassi
 LAYOUTS = [(LAYOUT, DESKTOP), (TOUCH_LAYOUT, TOUCH)]
 # what a finger takes on the phone's layout, held to TOUCH_TARGET by the selfcheck
 TOUCH_TARGET_TYPES = ("PUSHBUTTON", "CHECKBOX", "COMBOBOX", "HORZSLIDER", "ENTRYFIELD", "RADIOBUTTON")
-LAN_LAYOUT = os.path.join(_CODE, "Data", "Window", "Menus", "LanGameOptionsMenu.wnd")
 INCLUDE = os.path.join(_CODE, "GameEngine", "Include")
 
 _ROW = re.compile(
@@ -1235,13 +1225,10 @@ def selfcheck():
             if "OPTIONTIP:%s" % stem not in table:
                 problems.append("OPTIONTIP:%s is not in %s" % (stem, language))
     for key in CODE_STRINGS + [head for _p, groups in GROUP_LAYOUT for head, _r in groups] \
-            + [text for _p, _t, text in TABS] + [key for key, _l, _r in HOTKEY_HEADINGS] \
-            + [spec[1] for spec in HOTKEY_KEYS] + HOTKEY_STRINGS:
+            + [text for _p, _t, text in TABS] + [spec[1] for spec in HOTKEY_KEYS] + HOTKEY_STRINGS:
         for table, language in ((keys, "Patch.str"), (turkish, "Turkish/Generals.str")):
-            if key not in table and not key.startswith("TOOLTIP:") and not key.startswith("GUI:Hotkeys"):
+            if key not in table:
                 problems.append("%s is not in %s" % (key, language))
-        if key not in keys and key not in turkish:
-            problems.append("%s is in neither string table" % key)
 
     # New's cards fit the page, each tells of a setting that is there and has its words
     news = read_news()
@@ -1313,9 +1300,10 @@ def check_layout(path, g, rows, quality):
               + ["ButtonNews%s%d" % (part, card) for part in ("", "Close") for card in range(NEWS_CARDS)]
               + [name for name, _rect in zip(SEARCH_STEP_NAMES, g.SEARCH_STEPS)]
               + [spec[0] for spec in [HOTKEY_LAYOUT, HOTKEY_GRID_KEYS, HOTKEY_IMPORT, HOTKEY_KEYBOARD, HOTKEY_SHOW_COMMANDS,
-                                      HOTKEY_COMMANDS, HOTKEY_FACTION,
-                                      HOTKEY_OBJECT, HOTKEY_BUTTONS, HOTKEY_PICKED, HOTKEY_NOTE, HOTKEY_GHOST]
-                 + HOTKEY_MODIFIERS + HOTKEY_KEYS])
+                                      HOTKEY_HEADING, HOTKEY_FACTION,
+                                      HOTKEY_OBJECT, HOTKEY_BUTTONS, HOTKEY_PICKED, HOTKEY_GHOST]
+                 + HOTKEY_MODIFIERS + HOTKEY_KEYS]
+              + ["PageCommands"] + ["Head%s" % section for section in HOTKEY_SECTIONS])
     for page, groups in GROUP_LAYOUT:
         for _h, rs in groups:
             for row in rs:

@@ -77,6 +77,7 @@
 #include "GameClient/ShellHooks.h"
 #include "GameClient/GUICallbacks.h"
 #include "GameClient/GadgetListBox.h"
+#include "GameClient/OptionsHotkeys.h"
 #include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
 #include "GameNetwork/FirewallHelper.h"
@@ -266,7 +267,7 @@ WindowLayout *OptionsLayout = NULL;
 // EA's screen was one panel with every control on it, and it was already out of room when it
 // shipped - the language filter, the keyboard button and the four camera check boxes are all still
 // in the layout, parked off the right edge with HIDDEN set because there was nowhere to put them.
-// The layout sorts the same controls into eight pages behind a rail of tabs, in the menu language
+// The layout sorts the same controls into pages behind a rail of tabs, in the menu language
 // since menu package 8 (Tools/optionsmenu_layout.py); this is the two arrays that name them and the
 // one function that decides which one you are looking at.  Shell::optionsLayoutFile names the
 // file, OptionsMenuClassic.wnd.  Network is System's last group and the Linux water rows are
@@ -292,7 +293,7 @@ static const char *TheOptionsPageNames[ OPTIONS_PAGE_COUNT ] =
 	"OptionsMenu.wnd:PageAudio",
 	"OptionsMenu.wnd:PageControls",
 	"OptionsMenu.wnd:PageInterface",
-	"OptionsMenu.wnd:PageHotkeys",
+	"OptionsMenu.wnd:PageCommands",		// the rest of the page is PageHotkeys, behind it (OptionsHotkeys.h)
 };
 
 static const char *TheOptionsTabNames[ OPTIONS_PAGE_COUNT ] =
@@ -321,14 +322,6 @@ static void lookSyncSearch( void );
 static Bool lookHandleEscape( void );
 static void lookClearSearch( void );
 
-// The Hotkeys page, OptionsMenuHotkeys.cpp.  Its keys are written on Accept like the rest.
-void OptionsHotkeysInit( void );
-void OptionsHotkeysUpdate( void );
-Bool OptionsHotkeysSystem( UnsignedInt msg, GameWindow *control, WindowMsgData row );
-Bool OptionsHotkeysKey( UnsignedByte key, Int state );
-void OptionsHotkeysSave( void );
-void OptionsHotkeysClose( void );
-
 // The Water page's rows drive the SDL Modern water, which only Linux draws.
 static Bool modernWaterSettingsSupported( void )
 {
@@ -349,7 +342,7 @@ static Bool rayTracedShadowsHidden( const OptionDef& def )
 
 //-------------------------------------------------------------------------------------------------
 /** Show one page and hide the rest.  The open tab is drawn green (lookTabDraw); the pane stands
-	* beside every page but Hotkeys, whose lists take its place. */
+	* beside every page but Hotkeys, whose keyboard and bar take its place. */
 //-------------------------------------------------------------------------------------------------
 static void showOptionsPage( Int which )
 {
@@ -2849,9 +2842,10 @@ static void markDetailCustom( void )
 //-------------------------------------------------------------------------------------------------
 // The screen in the menu language (docs/plans/MENU-REDESIGN.md, package 8; the design is
 // experiments/proofs/2026-11-24/screens/settings/README-settings.md in the wrapper).  The layout
-// (Tools/optionsmenu_layout.py) holds the windows at 1920x1080: a rail of eight tabs with Look and
+// (Tools/optionsmenu_layout.py) holds the windows at 1920x1080: a rail of tabs with Look and
 // Quality under them, one column of rows, each row a container Row<Stem> round its label and control,
-// Audio's volumes as Fader<Stem>, and the pane.  Every row of a page stands in the column, no fold; a
+// Audio's volumes as Fader<Stem>, and the pane.  Hotkeys' rows are made here, one Command<ID> for every
+// command the game has (lookMakeCommands).  Every row of a page stands in the column, no fold; a
 // page taller than the body scrolls under the wheel with a thin track at the column's right edge while
 // the pane stays put.  The code lays each page down its column again whenever a row goes or the page
 // scrolls (optionsFlow), and draws every line, frame, state and figure.  The pane explains the row under the
@@ -2893,6 +2887,14 @@ namespace
 	Int LOOK_FOOT_RULE = 966;
 	Int LOOK_KEYS_MIDDLE = 1006;
 	Int LOOK_WHEEL_STEP = 3 * 40;					///< a wheel notch's scroll, three rows; the phone's drag sends one a list row
+	// Hotkeys' commands, two columns under the drawn keyboard (HOTKEY_COMMANDS_PAGE in the script)
+	const Int LOOK_COMMANDS_TOP = 564;
+	const Int LOOK_COMMANDS_BOTTOM = 906;
+	const Int LOOK_COMMAND_LEFTS[] = { 388, 866 };
+	const Int LOOK_COMMAND_WIDTH = 466;
+	const Int LOOK_COMMAND_PITCH = 33;
+	const Int LOOK_COMMAND_GAP = 3;				///< between two rows, under each
+	const Int LOOK_COMMAND_HEAD = 36;
 
 	// The phone's screen (docs/plans/ANDROID-TOUCH-MENUS.md): the BACK key at the top left beside the
 	// title and Defaults at the top right, the rail of tabs 48 dp tall down to the foot, rows 56 dp, Look
@@ -2913,7 +2915,7 @@ namespace
 	const Int TOUCH_CUE = 44;							///< the band under a long page's rows: how many more, and which way
 	const Int TOUCH_FADER_MIN = 400;			///< the phone's faders: the script's TOUCH FADER_MIN, room for a 48 dp cap to travel
 
-	enum LookItemKind { LOOK_HEAD, LOOK_ROW, LOOK_FADER };
+	enum LookItemKind { LOOK_HEAD, LOOK_ROW, LOOK_FADER, LOOK_COMMAND };
 
 	/// a row's facts the plan gives it: its badges and what greys it
 	enum
@@ -2950,7 +2952,7 @@ namespace
 		Int flags;
 	};
 
-	// SETTINGS-PLAN.md's badge column, read for the eight tabs
+	// SETTINGS-PLAN.md's badge column
 	const LookRowFlags TheLookRowFlags[] =
 	{
 		{ "ShadowQuality", ROW_REFORGED },
@@ -3502,10 +3504,15 @@ static Bool lookFeedHere( void )
 	return !TouchUI_enabled() && lookShownLayout() != HUD_LAYOUT_RETAIL;
 }
 
-/// a check box of the two columns in Notifications, its word right of it
+/// a row of two columns: Notifications' check boxes, their words right of them, and Hotkeys' commands
 static Bool lookIsHalf( const LookItem &item )
 {
-	return item.kind == LOOK_ROW && item.right - item.left < LOOK_CONTROL_INSET;
+	return ( item.kind == LOOK_ROW || item.kind == LOOK_COMMAND ) && item.right - item.left < LOOK_CONTROL_INSET;
+}
+
+static Int lookCommandOf( const LookItem &item )
+{
+	return (Int)(intptr_t)item.window->winGetUserData();
 }
 
 /// a row that is on this machine at all: its control was not taken away (water the device lacks, one monitor)
@@ -3513,6 +3520,8 @@ static Bool lookRowHere( const LookItem &item )
 {
 	if( item.kind == LOOK_FADER )
 		return TRUE;
+	if( item.kind == LOOK_COMMAND )
+		return OptionsHotkeysHas( lookCommandOf( item ) );
 	if( item.stem.startsWith( "Feed" ) && !lookFeedHere() )
 		return FALSE;
 	return item.control != NULL && !item.control->winIsHidden();
@@ -3638,6 +3647,63 @@ static Int lookHeadOf( Int page, Int index )
 	return index;
 }
 
+/// a window to a screen rectangle, its parent's offset taken off
+static void lookPlaceOnScreen( GameWindow *window, const IRegion2D &box )
+{
+	Int parentX = 0, parentY = 0;
+	if( GameWindow *parent = window->winGetParent() )
+		parent->winGetScreenPosition( &parentX, &parentY );
+	window->winSetPosition( box.lo.x - parentX, box.lo.y - parentY );
+	Int w, h;
+	window->winGetSize( &w, &h );
+	if( w != box.hi.x - box.lo.x || h != box.hi.y - box.lo.y )
+		window->winSetSize( box.hi.x - box.lo.x, box.hi.y - box.lo.y );
+}
+
+/// a window to a board rectangle
+static void lookPlace( GameWindow *window, Int l, Int t, Int r, Int b )
+{
+	lookPlaceOnScreen( window, lookRect( l, t, r, b ) );
+}
+
+static const char LOOK_COMMAND_NAME[] = "Command";	///< a command's row is this and its CommandMap.ini name
+
+/// Hotkeys' page as the others are authored: a row for every command under its section's head, the left column first
+static void lookMakeCommands( void )
+{
+	const std::vector< HotkeyLine > lines = OptionsHotkeysLines();
+	Int top = LOOK_COMMANDS_TOP;
+	for( size_t start = 0, end; start < lines.size(); start = end )
+	{
+		for( end = start; end < lines.size() && lines[ end ].section == lines[ start ].section; )
+			++end;
+		AsciiString name;
+		name.format( "Head%s", lines[ start ].section );
+		lookPlace( lookFind( name.str() ), LOOK_COMMAND_LEFTS[ 0 ], top, LOOK_COMMAND_LEFTS[ 1 ] + LOOK_COMMAND_WIDTH, top + LOOK_COMMAND_HEAD );
+		top += LOOK_COMMAND_HEAD;
+		const Int down = (Int)( end - start + 1 ) / 2;
+		for( Int at = 0; at < (Int)( end - start ); ++at )
+		{
+			const HotkeyLine &line = lines[ start + at ];
+			name.format( "%s%s", LOOK_COMMAND_NAME, line.id.str() );
+			GameWindow *row = lookFind( name.str() );
+			if( row == NULL )
+			{
+				WinInstanceData inst;
+				inst.init();
+				inst.m_decoratedNameString.format( "OptionsMenu.wnd:%s", name.str() );
+				inst.m_id = (Int)NAMEKEY( inst.m_decoratedNameString );
+				row = TheWindowManager->winCreate( optionsPage[ OPTIONS_PAGE_HOTKEYS ], WIN_STATUS_ENABLED | WIN_STATUS_NO_FOCUS, 0, 0, 1, 1, GameWinDefaultSystem, &inst );
+			}
+			row->winSetText( line.name );
+			row->winSetUserData( (void *)(intptr_t)line.command );
+			const Int left = LOOK_COMMAND_LEFTS[ at / down ], rowTop = top + at % down * LOOK_COMMAND_PITCH;
+			lookPlace( row, left, rowTop, left + LOOK_COMMAND_WIDTH, rowTop + LOOK_COMMAND_PITCH );
+		}
+		top += down * LOOK_COMMAND_PITCH;
+	}
+}
+
 static Bool lookLess( const LookItem &a, const LookItem &b )
 {
 	if( a.top != b.top )
@@ -3686,7 +3752,9 @@ static void lookBuildPages( void )
 				item.kind = LOOK_FADER;
 				item.stem = name.str() + 5;
 			}
-			else if( name.startsWith( "Head" ) && page != OPTIONS_PAGE_HOTKEYS )
+			else if( name.startsWith( LOOK_COMMAND_NAME ) )
+				item.kind = LOOK_COMMAND;
+			else if( name.startsWith( "Head" ) )
 				item.kind = LOOK_HEAD;
 			else
 				continue;
@@ -3732,25 +3800,6 @@ static void lookBuildPages( void )
 		}
 	}
 	s_lookBuilt = TRUE;
-}
-
-/// a window to a screen rectangle, its parent's offset taken off
-static void lookPlaceOnScreen( GameWindow *window, const IRegion2D &box )
-{
-	Int parentX = 0, parentY = 0;
-	if( GameWindow *parent = window->winGetParent() )
-		parent->winGetScreenPosition( &parentX, &parentY );
-	window->winSetPosition( box.lo.x - parentX, box.lo.y - parentY );
-	Int w, h;
-	window->winGetSize( &w, &h );
-	if( w != box.hi.x - box.lo.x || h != box.hi.y - box.lo.y )
-		window->winSetSize( box.hi.x - box.lo.x, box.hi.y - box.lo.y );
-}
-
-/// a window to a board rectangle
-static void lookPlace( GameWindow *window, Int l, Int t, Int r, Int b )
-{
-	lookPlaceOnScreen( window, lookRect( l, t, r, b ) );
 }
 
 /// a window and every window under it but a gadget's own parts, each with its rect on the board as the
@@ -3825,6 +3874,22 @@ static void lookStretchForTouch( void )
 	}
 }
 
+/// Hotkeys on screen, not a search over it: its commands scroll under the keyboard and have no pane beside them
+static Bool lookOnHotkeys( void )
+{
+	return !s_lookSearching && s_lookShown == OPTIONS_PAGE_HOTKEYS;
+}
+
+static Int lookRowsTop( void )
+{
+	return lookOnHotkeys() ? LOOK_COMMANDS_TOP : LOOK_ROWS_TOP;
+}
+
+static Int lookRowsBottom( void )
+{
+	return lookOnHotkeys() ? LOOK_COMMANDS_BOTTOM : LOOK_BODY_BOTTOM;
+}
+
 /// what the desktop's pane explains from now on: the row, or the first one drawn under a head
 static void lookExplain( const LookRef &at )
 {
@@ -3854,9 +3919,10 @@ static void lookDropHiddenHover( void )
 static void lookPlacePages( const std::vector< LookRef > &column, const std::vector< OptionsFlowItem > &flow )
 {
 	const IRegion2D body = lookWindowRect( optionsPage[ OPTIONS_PAGE_SYSTEM ] );
-	for( Int page = OPTIONS_PAGE_SYSTEM + 1; page < OPTIONS_PAGE_HOTKEYS; ++page )
+	const IRegion2D commands = lookRect( LOOK_ROWS_LEFT, LOOK_COMMANDS_TOP, LOOK_ROWS_RIGHT, LOOK_COMMANDS_BOTTOM );
+	for( Int page = OPTIONS_PAGE_SYSTEM + 1; page < OPTIONS_PAGE_COUNT; ++page )
 	{
-		IRegion2D rows = body;
+		IRegion2D rows = page == OPTIONS_PAGE_HOTKEYS && !s_lookSearching ? commands : body;
 		if( s_lookSearching )
 		{
 			Int top = -1, bottom = -1;
@@ -3893,8 +3959,8 @@ static OptionsFlowResult lookLayoutColumn( const std::vector< LookRef > &column,
 		flow.push_back( f );
 	}
 	OptionsFlowMetrics m;
-	m.top = LOOK_ROWS_TOP;
-	m.bottom = LOOK_BODY_BOTTOM;
+	m.top = lookRowsTop();
+	m.bottom = lookRowsBottom();
 	m.groupGap = LOOK_GROUP_GAP;
 	m.faderMin = TouchUI_enabled() ? TOUCH_FADER_MIN : 300;
 	// the phone's NETWORK never stands on the foot with LAN IP past it
@@ -3964,7 +4030,7 @@ static void lookSearch( void )
 	for( Int pass = 0; pass < 2 && s_lookSearchMatches.empty(); ++pass )
 	{
 		const Bool byName = pass == 0;
-		for( Int page = 0; page < OPTIONS_PAGE_HOTKEYS; ++page )
+		for( Int page = 0; page < OPTIONS_PAGE_COUNT; ++page )
 		{
 			const std::vector< LookItem > &items = s_lookPage[ page ].items;
 			const Bool pageNamed = byName && lookFoundAt( lookPageName( page ) ) >= 0;
@@ -4005,7 +4071,7 @@ static void lookSearch( void )
 	for( Int page = 0; page < OPTIONS_PAGE_COUNT; ++page )
 	{
 		if( optionsPage[ page ] )
-			optionsPage[ page ]->winHide( page == OPTIONS_PAGE_NEW || page == OPTIONS_PAGE_HOTKEYS );
+			optionsPage[ page ]->winHide( page == OPTIONS_PAGE_NEW );
 		for( size_t i = 0; i < s_lookPage[ page ].items.size(); ++i )
 			if( column.count( s_lookPage[ page ].items[ i ].window ) == 0 )
 				s_lookPage[ page ].items[ i ].window->winHide( TRUE );
@@ -4029,7 +4095,24 @@ static void lookLayoutShown( void )
 /// the scroll that puts an item in the middle of the body
 static Int lookCentred( const LookItem &item )
 {
-	return item.offset - ( LOOK_BODY_BOTTOM - LOOK_ROWS_TOP - ( item.bottom - item.top ) ) / 2;
+	return item.offset - ( lookRowsBottom() - lookRowsTop() - ( item.bottom - item.top ) ) / 2;
+}
+
+void OptionsMenuShowCommand( Int command )
+{
+	LookPage &p = s_lookPage[ OPTIONS_PAGE_HOTKEYS ];
+	for( size_t i = 0; i < p.items.size() && lookOnHotkeys(); ++i )
+		if( p.items[ i ].kind == LOOK_COMMAND && lookCommandOf( p.items[ i ] ) == command && p.items[ i ].window->winIsHidden() )
+		{
+			p.scroll = lookCentred( p.items[ i ] );
+			s_lookSection = -1;
+			lookLayoutPage( OPTIONS_PAGE_HOTKEYS );
+		}
+}
+
+void OptionsMenuCommandsChanged( void )
+{
+	lookLayoutShown();
 }
 
 /// a match brought into the body, lit and explained until the mouse moves
@@ -4800,6 +4883,26 @@ static Bool lookIsHover( const LookItem *item )
 	return s_lookRail == 0 && item != NULL && lookItem( s_lookHoverPage, s_lookHover ) == item;
 }
 
+/// a command: its name on a plate, bold while it is picked, and its key in a cell at the right
+static void lookCommandDraw( GameWindow *window, WinInstanceData *instData )
+{
+	const LookItem *item = lookItemOfWindow( window );
+	if( item == NULL )
+		return;
+	const Int command = lookCommandOf( *item );
+	const Bool isPicked = OptionsHotkeysIsPicked( command );
+	IRegion2D plate = lookWindowRect( window );
+	plate.hi.y -= lookPx( (Real)LOOK_COMMAND_GAP );
+	IRegion2D cell = plate;
+	cell.lo.x = cell.hi.x - lookPx( (Real)HOTKEY_CELL_WIDTH );
+	plate.hi.x = cell.lo.x - lookPx( 4.0f );
+	OptionsHotkeysDrawPlate( plate, isPicked, lookIsHover( item ) );
+	GameFont *font = UIStyle::menuFont( UIStyle::MENU_TEXT_BODY, isPicked );
+	const Int x = plate.lo.x + lookPx( 12.0f );
+	lookDrawFound( UIStyle::fitText( window->winGetText(), font, plate.hi.x - x - lookPx( 8.0f ) ), font, x, ( plate.lo.y + plate.hi.y ) / 2, UIStyle::INK );
+	OptionsHotkeysDrawCell( command, cell );
+}
+
 /// a row: the lift when hovered or focused, the label and its badges, or the reason
 static void lookRowDraw( GameWindow *window, WinInstanceData *instData )
 {
@@ -5280,6 +5383,9 @@ static void lookRailPageDraw( const LookRailLine &line, const IRegion2D &r, Bool
 	lookDrawFound( lookPageName( line.page ), UIStyle::menuFont( s_lookSearching ? UIStyle::MENU_TEXT_BODY : UIStyle::MENU_TEXT_KEY, TRUE ),
 		r.lo.x + lookPx( s_lookSearching ? 34.0f : 52.0f ), middle, ink );
 	UnicodeString figure;
+	// a command is no setting, and there are more of them than of everything else
+	if( line.page == OPTIONS_PAGE_HOTKEYS && !s_lookSearching )
+		return;
 	if( line.page == OPTIONS_PAGE_NEW )
 	{
 		// news is counted in a filled box, so it reads as something to look at and not as settings
@@ -5391,19 +5497,12 @@ static void lookTabDraw( GameWindow *window, WinInstanceData *instData )
 
 	// the groups line, the table of contents: shortened first, then its last groups dropped
 	std::vector< UnicodeString > heads;
-	if( page == OPTIONS_PAGE_HOTKEYS )
+	for( Int i = 0; i < (Int)s_lookPage[ page ].items.size(); ++i )
 	{
-		heads.push_back( TheGameText->fetch( "GUI:HotkeysKeyboard" ) );
-		heads.push_back( TheGameText->fetch( "GUI:HotkeysCommands" ) );
-		heads.push_back( TheGameText->fetch( "GUI:HotkeysCommandBar" ) );
+		const LookItem &headItem = s_lookPage[ page ].items[ i ];
+		if( headItem.kind == LOOK_HEAD && lookSectionShown( page, i ) )
+			heads.push_back( GadgetStaticTextGetText( headItem.window ) );
 	}
-	else
-		for( Int i = 0; i < (Int)s_lookPage[ page ].items.size(); ++i )
-		{
-			const LookItem &headItem = s_lookPage[ page ].items[ i ];
-			if( headItem.kind == LOOK_HEAD && lookSectionShown( page, i ) )
-				heads.push_back( GadgetStaticTextGetText( headItem.window ) );
-		}
 	const UnicodeString longRate = TheGameText->fetch( "GUI:OptionsHeadFrameRate" );
 	const Int room = r.hi.x - lookPx( 10.0f ) - x;
 	for( Int pass = 0; pass < 2; ++pass )
@@ -5630,10 +5729,11 @@ static void lookStepDraw( GameWindow *window, WinInstanceData *instData )
 	lookChevron( ( r.lo.x + r.hi.x ) / 2, ( r.lo.y + r.hi.y ) / 2, lookPx( 6.0f ), drop, 2.0f, UIStyle::INK );
 }
 
-/// what stands over the rows and beside them: nothing on Hotkeys but a search's, and the keys that walk it
+/// what stands over the rows and beside them: Hotkeys' keyboard and bar or the pane, and the keys that walk a search
 static void lookShowKeys( void )
 {
-	const Bool rows = s_lookSearching || s_lookShown != OPTIONS_PAGE_HOTKEYS;
+	const Bool rows = !lookOnHotkeys();
+	lookFind( "PageHotkeys" )->winHide( rows );
 	if( s_lookPane )
 		s_lookPane->winHide( !rows );
 	if( s_lookAdvancedBtn )
@@ -5711,7 +5811,7 @@ static Int s_lookScrollGrab = 0;					///< where on the thumb, screen pixels from
 /// a long page's scroll track on the screen
 static IRegion2D lookScrollTrack( void )
 {
-	return lookRect( LOOK_TRACK_LEFT, LOOK_ROWS_TOP, LOOK_TRACK_RIGHT, LOOK_BODY_BOTTOM );
+	return lookRect( LOOK_TRACK_LEFT, lookRowsTop(), LOOK_TRACK_RIGHT, lookRowsBottom() );
 }
 
 /// the thumb's top and height on track for a page scrolled scroll of maxScroll
@@ -5790,7 +5890,7 @@ static void lookPageDraw( GameWindow *window, WinInstanceData *instData )
 	for( Int p = 0; p < OPTIONS_PAGE_COUNT; ++p )
 		if( optionsPage[ p ] == window )
 			page = p;
-	if( page < 0 || page == OPTIONS_PAGE_HOTKEYS )
+	if( page < 0 )
 		return;
 	if( s_lookSearching )
 	{
@@ -6451,7 +6551,7 @@ static void lookExplainDraw( void )
 	const AsciiString stem = news && news->section ? AsciiString( news->section ) : item ? item->stem : AsciiString( s_lookRail == 1 ? "Look" : "Quality" );
 	const UnicodeString label = news ? lookNewsName( *news ) : item ? lookRowName( *item, NULL, 0 )
 		: TheGameText->fetch( s_lookRail == 1 ? "GUI:OptionsLookName" : "GUI:OptionsQualityName" );
-	const UnicodeString tip = lookStemText( "OPTIONTIP", stem );
+	const UnicodeString tip = item && item->kind == LOOK_COMMAND ? OptionsHotkeysSays( lookCommandOf( *item ) ) : lookStemText( "OPTIONTIP", stem );
 	std::vector< LookShot > shots;
 	Int picked = -1;
 	lookCollectShots( stem, item, shots, picked );
@@ -6699,8 +6799,7 @@ static void lookFrameDraw( GameWindow *window, WinInstanceData *instData )
 				lookExplainNews( card );
 	if( !touch )
 	{
-		if( s_lookSearching || s_lookShown != OPTIONS_PAGE_HOTKEYS )
-			lookHeadingDraw();
+		lookHeadingDraw();
 		lookFill( lookRect( LOOK_RAIL_LEFT, LOOK_RAIL_BOTTOM + 6, LOOK_RAIL_RIGHT, LOOK_RAIL_BOTTOM + 7 ), UIStyle::withAlpha( UIStyle::FRAME, 160 ) );
 	}
 
@@ -6861,8 +6960,8 @@ static void lookStyle( void )
 		if( steps[ i ] )
 			steps[ i ]->winSetDrawFunc( lookStepDraw );
 	lookShowLook();
-	static const char *const keys[] = { "ButtonDefaults", "ButtonBack", "ButtonNewsCloseAll", "ButtonFirewallRefresh", "ButtonHotkeyChange", "ButtonHotkeyClear", "ButtonHotkeyDefault",
-		"ButtonHotkeyExport", "ButtonHotkeyFolder" };
+	static const char *const keys[] = { "ButtonDefaults", "ButtonBack", "ButtonNewsCloseAll", "ButtonFirewallRefresh", "ButtonHotkeyClear", "ButtonHotkeyDefault",
+		"ButtonHotkeyExport", "ButtonHotkeyFolder", "ButtonHotkeyReset" };
 	for( Int i = 0; i < ARRAY_SIZE( keys ); ++i )
 		UIStyle::setMenuKey( lookFind( keys[ i ] ), FALSE );
 	UIStyle::setMenuKey( lookFind( "ButtonAccept" ), TRUE );
@@ -6882,6 +6981,9 @@ static void lookStyle( void )
 	if( comboBoxMonitor && menuMonitorCount < 2 )
 		comboBoxMonitor->winHide( TRUE );
 
+	// a phone has no keys
+	if( !TouchUI_enabled() )
+		lookMakeCommands();
 	lookBuildPages();
 	// after the pages read their rows where the loader put them
 	lookStretchForTouch();
@@ -6897,6 +6999,11 @@ static void lookStyle( void )
 			{
 				item.window->winSetDrawFunc( lookFaderDraw );
 				item.window->winSetInputFunc( lookFaderInput );
+			}
+			else if( item.kind == LOOK_COMMAND )
+			{
+				item.window->winSetDrawFunc( lookCommandDraw );
+				item.window->winSetInputFunc( OptionsHotkeysRowInput );
 			}
 			else
 			{
@@ -6953,28 +7060,27 @@ static void lookStyle( void )
 				}
 			}
 		}
-	// the Hotkeys page's heads, its modifiers' boxes and its combos
-	if( optionsPage[ OPTIONS_PAGE_HOTKEYS ] )
-		for( GameWindow *child = optionsPage[ OPTIONS_PAGE_HOTKEYS ]->winGetChild(); child; child = child->winGetNext() )
+	// the bar's head on the Hotkeys page, the boxes over its keyboard and its combos
+	GameWindow *hotkeys = lookFind( "PageHotkeys" );
+	hotkeys->winSetDrawFunc( lookNothingDraw );
+	for( GameWindow *child = hotkeys->winGetChild(); child; child = child->winGetNext() )
+	{
+		if( lookShortName( child ).startsWith( "Head" ) )
 		{
-			if( lookShortName( child ).startsWith( "Head" ) )
-			{
-				child->winClearStatus( WIN_STATUS_SEE_THRU );
-				child->winSetDrawFunc( lookHeadDraw );
-			}
-			else if( BitTest( child->winGetStyle(), GWS_CHECK_BOX ) )
-				UIStyle::setMenuCheckBox( child );
-			else if( BitTest( child->winGetStyle(), GWS_COMBO_BOX ) )
-			{
-				UIStyle::setMenuComboBox( child );
-				UIStyle::setMenuComboField( child );
-				GadgetComboBoxSetFont( child, body );
-				if( GameWindow *list = GadgetComboBoxGetListBox( child ) )
-					UIStyle::setMenuListBox( list );
-			}
-			else if( BitTest( child->winGetStyle(), GWS_STATIC_TEXT ) )
-				child->winSetFont( UIStyle::menuFont( UIStyle::MENU_TEXT_HINT ) );
+			child->winClearStatus( WIN_STATUS_SEE_THRU );
+			child->winSetDrawFunc( lookHeadDraw );
 		}
+		else if( BitTest( child->winGetStyle(), GWS_CHECK_BOX ) )
+			UIStyle::setMenuCheckBox( child );
+		else if( BitTest( child->winGetStyle(), GWS_COMBO_BOX ) )
+		{
+			UIStyle::setMenuComboBox( child );
+			UIStyle::setMenuComboField( child );
+			GadgetComboBoxSetFont( child, body );
+			if( GameWindow *list = GadgetComboBoxGetListBox( child ) )
+				UIStyle::setMenuListBox( list );
+		}
+	}
 }
 
 /// the page on screen: laid down its column, the pane beside it but on Hotkeys
@@ -7835,7 +7941,7 @@ WindowMsgHandledType OptionsMenuSystem( GameWindow *window, UnsignedInt msg,
 					break;
 				GameWindow *control = (GameWindow *)mData1;
 				Int controlID = control->winGetWindowId();
-				if( OptionsHotkeysSystem( msg, control, mData2 ) )
+				if( OptionsHotkeysSystem( msg, control ) )
 					break;
 
 				if( lookViewPicked( control ) )
@@ -7872,15 +7978,6 @@ WindowMsgHandledType OptionsMenuSystem( GameWindow *window, UnsignedInt msg,
 		}
 
 		//---------------------------------------------------------------------------------------------
-		case GLM_SELECTED:
-		case GLM_DOUBLE_CLICKED:
-		{
-			if( ignoreSelected || !OptionsHotkeysSystem( msg, (GameWindow *)mData1, mData2 ) )
-				return MSG_IGNORED;
-			break;
-		}
-
-		//---------------------------------------------------------------------------------------------
 		case GSM_SLIDER_TRACK:
 		case GSM_SLIDER_DONE:
 		{
@@ -7910,7 +8007,7 @@ WindowMsgHandledType OptionsMenuSystem( GameWindow *window, UnsignedInt msg,
 					lookRailClicked( page );
 					return MSG_HANDLED;
 				}
-			if( OptionsHotkeysSystem( msg, control, mData2 ) )
+			if( OptionsHotkeysSystem( msg, control ) )
 				return MSG_HANDLED;
 			if( lookClicked( control ) )
 				return MSG_HANDLED;

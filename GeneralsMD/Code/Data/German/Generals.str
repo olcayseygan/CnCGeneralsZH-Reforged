@@ -15305,20 +15305,12 @@ GUI:HotkeysCommandBar
 "Befehlsleiste"
 END
 
-GUI:HotkeysChange
-"ÄNDERN"
-END
-
 GUI:HotkeysClear
 "KEINE TASTE"
 END
 
 GUI:HotkeysDefault
 "STANDARD"
-END
-
-TOOLTIP:HotkeyChange
-"Wartet auf eine neue Taste für den gewählten Befehl oder die gewählte Schaltfläche. Ein Doppelklick oder Enter darauf tut dasselbe."
 END
 
 TOOLTIP:HotkeyClear
@@ -15345,20 +15337,8 @@ GUI:HotkeysPressHold
 "Drücke eine Taste, oder Strg, Alt oder Umschalt allein. Esc bricht ab."
 END
 
-GUI:HotkeysClash
-"%s: %s teilen sich diese Taste. Im Spiel bekommt sie nur einer davon: ein fester Befehl behält seine eigene, und ein Buchstabe von dir schlägt den des Spiels."
-END
-
 GUI:HotkeysAlsoOn
 "Dieselbe Taste wie %s."
-END
-
-GUI:HotkeysFixed
-"Dieselbe Vorgabe auf jeder Leiste: A Angriffsmarsch, S Stopp, G Bewachen, Y Sammelpunkt, V Evakuieren, C Abseilen, N Verkaufen, H Minen, Tarnnetz und der Wechsel zur Attrappe. Ändern verlegt sie."
-END
-
-GUI:HotkeysGameKey
-"Die Taste des Spiels ist %s."
 END
 
 GUI:HotkeysMoved
@@ -15370,7 +15350,7 @@ GUI:HotkeysButtonMoved
 END
 
 GUI:HotkeysPick
-"Wähle einen Befehl oder eine Schaltfläche, dann doppelklicke darauf oder drücke Ändern."
+"Klicke in den Listen auf eine Taste und drücke die neue, oder ziehe eine Zeile auf die Tastatur."
 END
 
 GUI:HotkeysOnFixedKey

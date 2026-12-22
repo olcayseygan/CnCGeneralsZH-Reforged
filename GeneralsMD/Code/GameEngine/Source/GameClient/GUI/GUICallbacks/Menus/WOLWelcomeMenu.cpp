@@ -279,7 +279,7 @@ static Int quickMatchArmy( void )
 	if (army == NULL || !army->isPlayableSide() || army->getSide() == "Boss")
 		return PLAYERTEMPLATE_RANDOM;
 	const AsciiString base = army->getBaseSide();
-	return base == "America" || base == "China" || base == "GLA" ? pick : PLAYERTEMPLATE_RANDOM;
+	return base == "USA" || base == "China" || base == "GLA" ? pick : PLAYERTEMPLATE_RANDOM;
 }
 
 /// still signed in: a disconnect on a page over the hub resets TheGameSpyInfo (no profile) and pops back here

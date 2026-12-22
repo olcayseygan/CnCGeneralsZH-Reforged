@@ -1825,6 +1825,9 @@ private:
 	Real hillClimbOff( Real dx, Real dy ) const;
 	void lockKothHill( void );
 	void placeKothTower( void );
+	Real hillWander( Real unitX, Real unitY, Real turns, Real field ) const;
+	Real hillCrownEdge( Real unitX, Real unitY ) const;
+	void placeKothFlags( void );
 	void openKothHill( void );
 	void buildSymmetric( void );
 	void placeBowlStarts( void );
@@ -17363,7 +17366,8 @@ void RMGLayout::buildSymmetric( void )
 	the roads are laid (openKothHill).
 
 	Koth_Centre		waypoint on the crown, which wakes the director
-	KothHill		the KothTower on it (objectName) */
+	KothHill		the KothTower on it (objectName)
+	KothFlag		the flags at the top of every way up, which take the holder's colour */
 #define RMG_KOTH_RISE			76.0f	///< bytes the crown stands over the ground round the hill, 47 world units
 #define RMG_KOTH_CROWN_LEAST	12.0f	///< cells from the middle to the crown's edge, and one more a seat
 #define RMG_KOTH_CROWN_SWING	0.3f	///< of that, how far out the edge wanders at the most
@@ -17386,6 +17390,11 @@ void RMGLayout::buildSymmetric( void )
 #define RMG_KOTH_BLEND			10.0f	///< cells past the hill's foot over which the ground becomes the map's own
 #define RMG_KOTH_LEVEL_LEAST	50.0f	///< height bytes the hill's foot stands at the least, well over the water
 #define RMG_KOTH_LEVEL_MOST		130.0f	///< and at the most, so the crown stays under a height byte's end
+#define RMG_KOTH_FLAG_SIDE		5.0f	///< cells from the middle of a start's way up to the flag at each of its corners
+#define RMG_KOTH_FLAG_APART		8.0f	///< cells two ways' neighbouring flags keep between them, or one stands for both
+#define RMG_KOTH_FLAG_INSIDE	1.5f	///< cells they stand in from the crown's edge
+#define RMG_KOTH_FLAG_OFF_ROAD	2.8f	///< cells from a road's middle line to one: half the road and the flag's foot
+#define RMG_KOTH_FLAG_STEPS		16	///< half cells one gives way to a road, at the most
 #define RMG_KOTH_SEAT_ROOM		4.0f	///< cells a start's ring keeps past the blend and the base's own, for the search to snap in
 
 /// cells from the middle to the crown's edge where it wanders out the least
@@ -17474,13 +17483,25 @@ Real RMGLayout::hillSpread( const std::vector<RMGPoint>& starts ) const
 	return farthest / nearest - 1.0f;
 }
 
+/// Nought to one on a field read on the bearing alone, so the crown, the flank and the crags each wander round the hill.
+Real RMGLayout::hillWander( Real unitX, Real unitY, Real turns, Real field ) const
+{
+	return rmgUnit( 0.5f + 1.4f * fractalNoise( m_perm, unitX * turns + field, unitY * turns - field, 2 ) );
+}
+
+/// Cells from the hill's middle to the edge of its crown on a bearing.
+Real RMGLayout::hillCrownEdge( Real unitX, Real unitY ) const
+{
+	return rmgKothCrown( m_settings.m_numPlayers ) * ( 1.0f + RMG_KOTH_CROWN_SWING * hillWander( unitX, unitY, 1.4f, 61.0f ) );
+}
+
 /** The hill raised on the finished ground, the starts already chosen: level with the mean of the ground
 	round it, so it stands on the map and not in a pit or on a plate. */
 void RMGLayout::raiseKothHill( void )
 {
 	const Int players = m_settings.m_numPlayers;
 	const Real half = 0.5f * (Real)m_settings.m_playableCells;
-	const Real crown = rmgKothCrown( players ), reach = rmgKothFoot( players ) + RMG_KOTH_BLEND;
+	const Real reach = rmgKothFoot( players ) + RMG_KOTH_BLEND;
 
 	const Int bearings = 64;
 	Real level = 0.0f;
@@ -17491,11 +17512,6 @@ void RMGLayout::raiseKothHill( void )
 	}
 	level = std::max( RMG_KOTH_LEVEL_LEAST, std::min( RMG_KOTH_LEVEL_MOST, level ) );
 
-	// nought to one on a field read on the bearing alone, so the crown, the flank and the crags each wander round the hill
-	auto roundHill = [&]( Real unitX, Real unitY, Real turns, Real field ) -> Real
-	{
-		return rmgUnit( 0.5f + 1.4f * fractalNoise( m_perm, unitX * turns + field, unitY * turns - field, 2 ) );
-	};
 	// the share of the rise left at t of the way down the flank: a slope rounded at both ends, no steeper than 1.35 of an even one
 	auto slopeAt = [&]( Real t ) -> Real
 	{
@@ -17525,13 +17541,13 @@ void RMGLayout::raiseKothHill( void )
 			if( r >= reach )
 				continue;
 			const Real unitX = r > 0.0f ? dx / r : 1.0f, unitY = r > 0.0f ? dy / r : 0.0f;
-			const Real edge = crown * ( 1.0f + RMG_KOTH_CROWN_SWING * roundHill( unitX, unitY, 1.4f, 61.0f ) );
-			const Real flank = RMG_KOTH_FLANK * ( 1.0f + RMG_KOTH_FLANK_SWING * roundHill( unitX, unitY, 1.5f, 17.0f ) );
+			const Real edge = hillCrownEdge( unitX, unitY );
+			const Real flank = RMG_KOTH_FLANK * ( 1.0f + RMG_KOTH_FLANK_SWING * hillWander( unitX, unitY, 1.5f, 17.0f ) );
 			const Real foot = edge + flank, down = rmgUnit( ( r - edge ) / flank );
 			const Real off = hillClimbOff( dx, dy );
 			const Real beside = rmgUnit( ( off - RMG_KOTH_CLIMB_HALF ) / RMG_KOTH_CLIMB_SIDE );
-			const Real crag = fadeCurve( beside * rmgUnit( 2.4f * roundHill( unitX, unitY, 1.7f, 83.0f ) - 0.9f ) );
-			const Real face = lerpReal( RMG_KOTH_CRAG_HIGHEST, RMG_KOTH_CRAG_LOWEST, roundHill( unitX, unitY, 3.4f, 39.0f ) );
+			const Real crag = fadeCurve( beside * rmgUnit( 2.4f * hillWander( unitX, unitY, 1.7f, 83.0f ) - 0.9f ) );
+			const Real face = lerpReal( RMG_KOTH_CRAG_HIGHEST, RMG_KOTH_CRAG_LOWEST, hillWander( unitX, unitY, 3.4f, 39.0f ) );
 			// from the square round the tower, which stands level, out over the crown's brow and down to the foot
 			const Real rough = RMG_KOTH_ROUGH * rmgUnit( ( r - RMG_KOTH_LEVEL ) / RMG_KOTH_BROW ) * ( 1.0f - down )
 				* lerpReal( RMG_KOTH_ROUGH_CLIMB, 1.0f, beside ) * fractalNoise( m_perm, dx * 0.1f + 9.0f, dy * 0.1f - 4.0f, 3 );
@@ -17596,6 +17612,65 @@ void RMGLayout::placeKothTower( void )
 	m_objects.push_back( waypoint );
 	addObject( "KothTower", "KothHill", half, half, m_hillTurn );
 	m_objects.back().m_objectName = "KothHill";
+}
+
+/** A flag at each corner of every start's way up, where it comes over the crown's edge: in the colour of
+	whoever holds the hill (KothDirector). Where the ways crowd, two neighbours' flags are one between them. */
+void RMGLayout::placeKothFlags( void )
+{
+	const RMGPoint middle = mapMiddle();
+	std::vector<Real> ways;
+	for( UnsignedInt s = 0; s < m_starts.size(); s++ )
+		ways.push_back( ATan2( m_starts[s].m_cellY - middle.m_cellY, m_starts[s].m_cellX - middle.m_cellX ) );
+	std::sort( ways.begin(), ways.end() );
+
+	auto onRoad = [&]( const RMGPoint& spot ) -> Bool
+	{
+		for( UnsignedInt l = 0; l < m_roadLinks.size(); l++ )
+		{
+			const RMGPoint& from = m_roadNodes[m_roadLinks[l].m_from];
+			const RMGPoint& to = m_roadNodes[m_roadLinks[l].m_to];
+			const Real alongX = to.m_cellX - from.m_cellX, alongY = to.m_cellY - from.m_cellY;
+			const Real lengthSquared = std::max( alongX * alongX + alongY * alongY, 0.01f );
+			const Real share = rmgUnit( ( ( spot.m_cellX - from.m_cellX ) * alongX + ( spot.m_cellY - from.m_cellY ) * alongY ) / lengthSquared );
+			const RMGPoint nearest = { from.m_cellX + share * alongX, from.m_cellY + share * alongY };
+			if( cellsBetween( spot, nearest ) < RMG_KOTH_FLAG_OFF_ROAD )
+				return TRUE;
+		}
+		return FALSE;
+	};
+	Int flagID = 0;
+	// at the bearing, or as many half cells further round the crown (away: 1 or -1) as clear a road
+	auto place = [&]( Real bearing, Real away )
+	{
+		RMGPoint spot = middle;
+		for( Int step = 0; step <= RMG_KOTH_FLAG_STEPS; step++ )
+		{
+			const Real turned = bearing + away * 0.5f * (Real)step / rmgKothCrown( m_settings.m_numPlayers );
+			const Real unitX = Cos( turned ), unitY = Sin( turned );
+			const Real out = hillCrownEdge( unitX, unitY ) - RMG_KOTH_FLAG_INSIDE;
+			spot.m_cellX = middle.m_cellX + out * unitX;
+			spot.m_cellY = middle.m_cellY + out * unitY;
+			if( !onRoad( spot ) )
+				break;
+		}
+		AsciiString uniqueID;
+		uniqueID.format( "KothFlag %d", flagID++ );
+		addObject( "KothFlag", uniqueID.str(), spot.m_cellX, spot.m_cellY, 0.0f );	// one wind: the model flies its cloth across the default view
+	};
+	for( UnsignedInt w = 0; w < ways.size(); w++ )
+	{
+		const Bool last = w + 1 == ways.size();
+		const Real next = last ? ways[0] + 2.0f * PI : ways[w + 1], between = 0.5f * ( ways[w] + next );
+		const Real edge = hillCrownEdge( Cos( between ), Sin( between ) ), side = RMG_KOTH_FLAG_SIDE / edge;
+		if( ( next - ways[w] - 2.0f * side ) * edge < RMG_KOTH_FLAG_APART )
+			place( between, 1.0f );
+		else
+		{
+			place( ways[w] + side, 1.0f );
+			place( next - side, -1.0f );
+		}
+	}
 }
 
 /// The hill's flank opened to the roads, once nothing carves any more.
@@ -18215,6 +18290,8 @@ void RMGLayout::build( const RandomMapSettings& settings, Bool skeleton )
 		buildRoadNetwork();
 		drawRoadNetwork();
 	}
+	if( hasHill )
+		placeKothFlags();		// after the roads, which bent round them as round a building
 	// a seat, a start, any money or the hill still cut off: built anyway, flagged and logged
 	const Int middle = m_settings.m_playableCells / 2 + RMG_BORDER_CELLS;
 	m_playable = everyoneReaches() && ( !hasHill || m_visited[cellIndex( middle, middle )] );

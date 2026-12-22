@@ -5276,6 +5276,10 @@ void Object::loadPostProcess()
 	else
 		m_containedBy = NULL;
 
+	// the drawable was bound in its owner's colour before xfer read the custom one
+	if( m_indicatorColor != 0 && m_drawable )
+		m_drawable->changedTeam();
+
 }  // end loadPostProcess
 
 //-------------------------------------------------------------------------------------------------

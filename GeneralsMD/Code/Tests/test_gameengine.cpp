@@ -18009,6 +18009,8 @@ TEST(the_generator_still_turns_a_seed_into_the_bytes_it_used_to)
 		{ 3, 6, "lane", 0xA3851C70 },
 		{ 3, 2, "lanea1b12", 0x89895BB5 },
 		{ 6, 4, "aod", 0x1B9C1B2F },	// an Art of Defense map, its bridges over the lanes
+		{ 1, 2, "koth", 0xEE0B77FD },	// King of the Hill: the hill, its ways up and their flags
+		{ 3, 8, "koth", 0x7638D853 },
 	};
 	for( Int i = 0; i < (Int)( sizeof( theLaneFingerprints ) / sizeof( theLaneFingerprints[0] ) ); i++ )
 	{
@@ -37641,6 +37643,60 @@ TEST(koth_map_every_start_walks_to_the_others_and_up_to_the_crown)
 			RandomMapGenerator::clampSettings( settings );
 			CHECK( RandomMapGenerator::isPlayable( settings ) );
 		}
+	}
+}
+
+// a flag at each corner of every start's way up, on the crown, in the open ground round the tower and out of the way itself
+TEST(koth_every_way_up_has_a_flag_at_both_its_corners)
+{
+	CHECK( bootOnce() );
+	const Real leastAside = 30.0f, mostAside = 150.0f;	// one gives way to a road, further from the way
+	for( Int players = 2; players <= 8; players++ )
+	{
+		RandomMapSettings settings;
+		settings.m_style = RandomMapGenerator::styleNamed( "koth" );
+		settings.m_seed = players;
+		settings.m_numPlayers = players;
+		RandomMapGenerator::clampSettings( settings );
+		std::vector<char> bytes;
+		RandomMapGenerator::generate( settings, bytes );
+		parseGeneratedMap( bytes );
+
+		Coord3D tower = { 0.0f, 0.0f, 0.0f };
+		std::vector<Coord3D> flags;
+		for( UnsignedInt o = 0; o < theRMGParse.m_objectNames.size(); o++ )
+		{
+			if( theRMGParse.m_objectNames[o] == "KothTower" )
+				tower = theRMGParse.m_objectPositions[o];
+			else if( theRMGParse.m_objectNames[o] == "KothFlag" )
+				flags.push_back( theRMGParse.m_objectPositions[o] );
+		}
+		CHECK( (Int)flags.size() >= players );
+		CHECK( (Int)flags.size() <= 2 * players );
+		for( const Coord3D& flag : flags )
+			CHECK( hypotf( flag.x - tower.x, flag.y - tower.y ) < (Real)KOTH_OPEN_RADIUS );
+
+		Int starts = 0;
+		for( UnsignedInt w = 0; w < theRMGParse.m_waypointNames.size(); w++ )
+		{
+			if( !theRMGParse.m_waypointNames[w].startsWith( "Player_" ) || !theRMGParse.m_waypointNames[w].endsWith( "_Start" ) )
+				continue;
+			starts++;
+			const Real outX = theRMGParse.m_waypointPositions[w].x - tower.x, outY = theRMGParse.m_waypointPositions[w].y - tower.y;
+			const Real out = hypotf( outX, outY );
+			Real nearestLeft = mostAside, nearestRight = mostAside;
+			for( const Coord3D& flag : flags )
+			{
+				const Real flagX = flag.x - tower.x, flagY = flag.y - tower.y;
+				if( flagX * outX + flagY * outY <= 0.0f )
+					continue;
+				const Real aside = ( outX * flagY - outY * flagX ) / out;
+				( aside > 0.0f ? nearestLeft : nearestRight ) = min( aside > 0.0f ? nearestLeft : nearestRight, fabsf( aside ) );
+			}
+			CHECK( nearestLeft > leastAside && nearestLeft < mostAside );
+			CHECK( nearestRight > leastAside && nearestRight < mostAside );
+		}
+		CHECK_EQ( starts, players );
 	}
 }
 

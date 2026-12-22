@@ -1,4 +1,6 @@
 CMakeLists.txt
+Data/Art/Textures/KothFlag.tga
+Data/Art/Textures/KothFlagCloth.tga
 Data/Art/Textures/LSGround0.dds
 Data/Art/Textures/LSGround1.dds
 Data/Art/Textures/LSGround2.dds
@@ -183,6 +185,7 @@ Data/Art/Textures/ZBZRun.tga
 Data/Art/Textures/ZBZomb.tga
 Data/Art/W3D/AODBRIDGE.W3D
 Data/Art/W3D/AODBRIDGE_R.W3D
+Data/Art/W3D/KothFlag.W3D
 Data/Art/W3D/LSScene.w3d
 Data/Art/W3D/LWFORT.W3D
 Data/Art/W3D/LWFORT.lwcollapse

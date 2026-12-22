@@ -31,6 +31,10 @@
 // alike.  The skirmish AI is sent: every KOTH_PUSH_SECONDS its idle army goes for the hill, or guards it
 // while its team holds it (the capture itself is AIPlayer::doCapture's, which this mode points at the hill).
 //
+// The hilltop lies open to every player from the first frame, no fog on it whoever holds it (the owner,
+// 2026-12-22), and the KothFlag objects at the top of the ways up fly the holder's colour, plain while
+// nobody holds it.
+//
 // Pure logic state, fed only by the map, the room's options every machine agreed on and the frame.  Nothing
 // here reads the client.
 //
@@ -58,6 +62,7 @@ enum
 	KOTH_PUSH_LEAST = 4,				///< idle army units a computer seat sends at once at the least
 	KOTH_LOG_SECONDS = 30,			///< between two HEADLESS KOTH status lines
 	KOTH_BOARD_TOP = 3,					///< teams a scoreboard always shows; the viewer's own makes a fourth below them
+	KOTH_OPEN_RADIUS = 300,			///< world units round the tower no player has fog on: the widest crown and the brow of the ways up
 };
 
 /// the room's picks: points to win, and the time limit in minutes (0 for none)
@@ -125,6 +130,7 @@ protected:
 private:
 	void finish( Int team, UnsignedInt now, const char *why );
 	void pushComputers( UnsignedInt now );
+	void paintFlags( const Player *holder ) const;
 
 	// from the map, on every newMap; not saved
 	Bool m_active;

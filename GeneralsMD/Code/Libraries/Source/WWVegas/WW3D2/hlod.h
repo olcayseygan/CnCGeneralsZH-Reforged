@@ -113,7 +113,11 @@ public:
 	// Restore Set_Required_LOD_Bone from whether any sub-object on `bone` is currently visible.
 	void Sync_Required_LOD_Bone_Visibility(int bone);
 	int Get_LOD_With_Required_Bone(int lod) const { WWASSERT(lod >= 0 && lod < LodCount); return lod + Lod[lod].RequiredBoneLodOffset; }
-	
+	// Whole_LOD_Floor's answer for this model, kept here by the scene, which asks every pass.
+	enum { LOD_FLOOR_UNMEASURED = -1 };
+	int  Get_LOD_Floor(void) const { return LODFloor; }
+	void Set_LOD_Floor(int lod) { LODFloor = lod; }
+
 	virtual int						Get_Lod_Count(void) const;
 	virtual int						Get_Lod_Model_Count (int lod_index) const;
 	virtual RenderObjClass *	Peek_Lod_Model (int lod_index, int model_index) const;
@@ -293,6 +297,7 @@ protected:
 	// each model in an HLodModel will be a mesh or a "simple" HLod (one with a single LOD)
 	int								LodCount;
 	int								CurLod;
+	int								LODFloor = LOD_FLOOR_UNMEASURED;
 	ModelArrayClass *				Lod;
 
 	//

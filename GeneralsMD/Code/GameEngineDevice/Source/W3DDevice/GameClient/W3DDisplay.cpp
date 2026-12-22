@@ -3179,7 +3179,10 @@ AGAIN:
 				tSceneStart = Clock_Ticks();
 #endif
 				if( isUnitStageOpen() )
+				{
 					drawUnitStage();
+					stepDynamicLights();		// the shell map fights on unseen and its scene's render is what fades its lights
+				}
 				else
 					drawViews();
 #ifdef DEBUG_LOGGING

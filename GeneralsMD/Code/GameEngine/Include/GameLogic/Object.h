@@ -117,6 +117,7 @@ enum CommandSourceType : Int;
 enum HackerAttackMode : Int;
 enum NameKeyType : Int;
 enum SpecialPowerType : Int;
+enum TouchEffect : Int;
 enum WeaponBonusConditionType : Int;
 enum WeaponChoiceCriteria : Int;
 enum WeaponSetConditionType : Int;
@@ -341,7 +342,7 @@ public:
 	void setGeometryInfoZ( Real newZ );
 
 	void onCollide( Object *other, const Coord3D *loc, const Coord3D *normal );
-	Bool isIndifferentToTouching( Object *other ) const;	///< onCollide would change nothing (CollideModuleInterface)
+	TouchEffect getTouchEffect( Object *other ) const;	///< what onCollide would do (CollideModuleInterface)
 	
 	Real getCarrierDeckHeight() const;
 	// access to modules

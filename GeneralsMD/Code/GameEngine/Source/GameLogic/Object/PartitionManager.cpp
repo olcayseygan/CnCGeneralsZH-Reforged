@@ -1077,7 +1077,9 @@ PartitionManager *ThePartitionManager = NULL;  ///< the object manager singleton
 
 	Forty thousand pairs touch in that crowd every tick, and to most of them it is nothing: soldiers
 	walk through soldiers.  A pair whose collide actions would change nothing is not listed, only
-	remembered, so that both are looked at again next tick.
+	remembered, so that both are looked at again next tick.  Of the seven thousand left two in three
+	only make somebody step aside from a vehicle; the job works out which way, and the logic thread
+	adds it up.
 */
 class PartitionContactList
 {
@@ -1091,15 +1093,25 @@ private:
 		CollideLocAndNormal	m_where;
 	};
 
+	/// what touching somebody did to a unit that steps aside from him
+	struct SideStep
+	{
+		AIUpdateInterface		*m_ai;
+		Coord2D							m_away;
+	};
+
 	enum
 	{
 		COLLIDERS_PER_CHUNK = 64,
-		FIRST_CONTACTS_PER_CHUNK = 512		///< doubled, for good, by the first chunk that finds more
+		FIRST_CONTACTS_PER_CHUNK = 512,		///< doubled, for good, by the first chunk that finds more
+		SIDE_STEPS_PER_CONTACT = 2				///< both of a pair may step aside
 	};
 
 	std::vector<PartitionData *>	m_colliders;		///< the dirty modules that go looking, in the order they were updated
 	std::vector<Contact>					m_contacts;			///< m_contactsPerChunk to a chunk
 	std::vector<Int>							m_chunkCounts;	///< contacts each chunk found, -1 when it had no room for them
+	std::vector<SideStep>					m_sideSteps;		///< SIDE_STEPS_PER_CONTACT times m_contactsPerChunk to a chunk
+	std::vector<Int>							m_chunkSideSteps;	///< side steps each chunk found
 	Int														m_contactsPerChunk;
 
 	/** Nonzero for a module some job found touching with nothing to do about it: a row for each
@@ -1107,7 +1119,9 @@ private:
 	std::vector<UnsignedByte>			m_touchesAgain;
 
 	static void findChunk( Int chunk, void *context );
-	static Int findContactsOf( PartitionData *collider, UnsignedByte *touchesAgain, Contact *out, Int capacity );
+	static Bool findContactsOf( PartitionData *collider, UnsignedByte *touchesAgain, Contact *contacts, Int &contactCount,
+		SideStep *sideSteps, Int &sideStepCount, Int capacity );
+	void takeSideSteps();
 	void lookAgainNextTick( Int moduleCount, Int rows );
 	void processContact( Contact &contact );
 
@@ -2714,17 +2728,18 @@ static Bool passThroughEachOther( const Object *obj, const Object *other )
 //-----------------------------------------------------------------------------
 /** For a job: what collider touches where everything stands now, in the order its cells list them,
 	* without the colliders placed before it, which list the pair themselves.  It reads the world and
-	* writes this thread's own stamps, as PartitionManager::gatherFromJob does.  Returns how many it wrote
-	* to out, or -1 when there were more than capacity.  A dead collider looks too: a dead technical
-	* flying through the air has to meet the structures it would otherwise pass through. */
-Int PartitionContactList::findContactsOf( PartitionData *collider, UnsignedByte *touchesAgain, Contact *out, Int capacity )
+	* writes this thread's own stamps, as PartitionManager::gatherFromJob does.  FALSE when there were
+	* more than capacity pairs of either sort.  A dead collider looks too: a dead technical flying
+	* through the air has to meet the structures it would otherwise pass through. */
+Bool PartitionContactList::findContactsOf( PartitionData *collider, UnsignedByte *touchesAgain, Contact *contacts, Int &contactCount,
+	SideStep *sideSteps, Int &sideStepCount, Int capacity )
 {
 	const Int slot = JobSystem::threadSlot();
 	Int *stamps = &ThePartitionManager->m_jobStamps[slot][0];
 	const Int epoch = ++ThePartitionManager->m_jobEpoch[slot];
 	stamps[collider->m_moduleIndex] = epoch;
 
-	Int found = 0;
+	Object *obj = collider->m_object;
 	CellAndObjectIntersection *myCoi = collider->m_coiArray;
 	for (Int i = collider->m_coiInUseCount; i > 0; --i, ++myCoi)
 	{
@@ -2742,29 +2757,42 @@ Int PartitionContactList::findContactsOf( PartitionData *collider, UnsignedByte 
 			if (that->m_object == NULL || that->m_colliderPlace < collider->m_colliderPlace)
 				continue;
 
+			Object *other = that->m_object;
 			CollideLocAndNormal where;
-			if (!collider->collidesWith(that, &where) || passThroughEachOther(collider->m_object, that->m_object))
+			if (!collider->collidesWith(that, &where) || passThroughEachOther(obj, other))
 				continue;
+			if (contactCount == capacity || sideStepCount + SIDE_STEPS_PER_CONTACT > capacity * SIDE_STEPS_PER_CONTACT)
+				return FALSE;
 
-			if (collider->m_object->isIndifferentToTouching(that->m_object) && that->m_object->isIndifferentToTouching(collider->m_object))
+			const TouchEffect effect = obj->getTouchEffect(other);
+			const TouchEffect otherEffect = effect == TOUCH_ACTS ? TOUCH_ACTS : other->getTouchEffect(obj);
+			if (otherEffect == TOUCH_ACTS)
 			{
-				if (!isSettledContact(collider->m_object, that->m_object))
-				{
-					touchesAgain[collider->m_moduleIndex] = TRUE;
-					touchesAgain[that->m_moduleIndex] = TRUE;
-				}
+				Contact &contact = contacts[contactCount++];
+				contact.m_obj = collider;
+				contact.m_other = that;
+				contact.m_where = where;
 				continue;
 			}
 
-			if (found == capacity)
-				return -1;
-			out[found].m_obj = collider;
-			out[found].m_other = that;
-			out[found].m_where = where;
-			++found;
+			if (effect == TOUCH_STEPS_ASIDE)
+			{
+				const SideStep step = { obj->getAI(), obj->getAI()->sideStepFrom(other) };
+				sideSteps[sideStepCount++] = step;
+			}
+			if (otherEffect == TOUCH_STEPS_ASIDE)
+			{
+				const SideStep step = { other->getAI(), other->getAI()->sideStepFrom(obj) };
+				sideSteps[sideStepCount++] = step;
+			}
+			if (!isSettledContact(obj, other))
+			{
+				touchesAgain[collider->m_moduleIndex] = TRUE;
+				touchesAgain[that->m_moduleIndex] = TRUE;
+			}
 		}
 	}
-	return found;
+	return TRUE;
 }
 
 //-----------------------------------------------------------------------------
@@ -2772,24 +2800,32 @@ void PartitionContactList::findChunk( Int chunk, void *context )
 {
 	Thing::CachePeek cachePeek;
 	PartitionContactList &list = *(PartitionContactList *)context;
-	Contact *out = &list.m_contacts[chunk * list.m_contactsPerChunk];
+	Contact *contacts = &list.m_contacts[chunk * list.m_contactsPerChunk];
+	SideStep *sideSteps = &list.m_sideSteps[chunk * list.m_contactsPerChunk * SIDE_STEPS_PER_CONTACT];
 	UnsignedByte *touchesAgain = &list.m_touchesAgain[JobSystem::threadSlot() * ThePartitionManager->m_moduleArray.size()];
 	const Int end = minInt((chunk + 1) * COLLIDERS_PER_CHUNK, (Int)list.m_colliders.size());
 
-	Int count = 0;
-	for (Int i = chunk * COLLIDERS_PER_CHUNK; i < end; ++i)
+	Int contactCount = 0;
+	Int sideStepCount = 0;
+	Bool roomForAll = TRUE;
+	for (Int i = chunk * COLLIDERS_PER_CHUNK; i < end && roomForAll; ++i)
 	{
-		if (list.m_colliders[i] == NULL)
-			continue;
-		const Int found = findContactsOf(list.m_colliders[i], touchesAgain, out + count, list.m_contactsPerChunk - count);
-		if (found < 0)
-		{
-			count = -1;
-			break;
-		}
-		count += found;
+		if (list.m_colliders[i] != NULL)
+			roomForAll = findContactsOf(list.m_colliders[i], touchesAgain, contacts, contactCount, sideSteps, sideStepCount, list.m_contactsPerChunk);
 	}
-	list.m_chunkCounts[chunk] = count;
+	list.m_chunkCounts[chunk] = roomForAll ? contactCount : -1;
+	list.m_chunkSideSteps[chunk] = sideStepCount;
+}
+
+//-----------------------------------------------------------------------------
+void PartitionContactList::takeSideSteps()
+{
+	for (size_t chunk = 0; chunk < m_chunkSideSteps.size(); ++chunk)
+	{
+		const SideStep *steps = &m_sideSteps[chunk * m_contactsPerChunk * SIDE_STEPS_PER_CONTACT];
+		for (Int i = 0; i < m_chunkSideSteps[chunk]; ++i)
+			steps[i].m_ai->addSideStep(steps[i].m_away);
+	}
 }
 
 //-----------------------------------------------------------------------------
@@ -2799,6 +2835,7 @@ void PartitionContactList::findContacts()
 	const Int moduleCount = (Int)ThePartitionManager->m_moduleArray.size();
 	const Int rows = JobSystem::workerCount() + 1;
 	m_chunkCounts.assign(chunks, 0);
+	m_chunkSideSteps.assign(chunks, 0);
 	m_touchesAgain.assign((size_t)rows * moduleCount, FALSE);
 	ThePartitionManager->prepareJobGathers();
 
@@ -2806,7 +2843,10 @@ void PartitionContactList::findContacts()
 	while (!complete)
 	{
 		if (m_contacts.size() < (size_t)chunks * m_contactsPerChunk)
+		{
 			m_contacts.resize((size_t)chunks * m_contactsPerChunk);
+			m_sideSteps.resize((size_t)chunks * m_contactsPerChunk * SIDE_STEPS_PER_CONTACT);
+		}
 		JobSystem::parallel_for(chunks, 1, findChunk, this);
 		complete = std::find(m_chunkCounts.begin(), m_chunkCounts.end(), -1) == m_chunkCounts.end();
 		if (!complete)
@@ -2819,6 +2859,7 @@ void PartitionContactList::findContacts()
 			m_colliders[i]->m_colliderPlace = PartitionData::NOT_A_COLLIDER;
 	}
 	m_colliders.clear();
+	takeSideSteps();
 	lookAgainNextTick(moduleCount, rows);
 }
 

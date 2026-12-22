@@ -1304,7 +1304,7 @@ void PhysicsBehavior::doBounceSound(const Coord3D& prevPos)
 }
 
 //-------------------------------------------------------------------------------------------------
-Bool PhysicsBehavior::isIndifferentToTouching( Object *other ) const
+TouchEffect PhysicsBehavior::getTouchEffect( Object *other ) const
 {
 	const Object *obj = getObject();
 	const AIUpdateInterface *ai = obj->getAI();
@@ -1315,19 +1315,19 @@ Bool PhysicsBehavior::isIndifferentToTouching( Object *other ) const
 			|| obj->testStatus(OBJECT_STATUS_PARACHUTING)
 			|| obj->getContainedBy() != NULL || other->getContainedBy() != NULL
 			|| ai->getIgnoredObstacleID() == other->getID())
-		return FALSE;
+		return TOUCH_ACTS;
 
 	if ((aiOther != NULL && aiOther->getIgnoredObstacleID() == obj->getID())
 			|| isIgnoringCollisionsWith(other->getID())
 			|| (otherPhysics != NULL && otherPhysics->isIgnoringCollisionsWith(obj->getID())))
-		return TRUE;
+		return TOUCH_DOES_NOTHING;
 
 	// driving over somebody, or being driven over (checkForOverlapCollision)
 	if (!isVerySmall3D(m_vel)
 			&& (obj->canCrushOrSquish(other, TEST_CRUSH_ONLY) || other->canCrushOrSquish(getObject(), TEST_CRUSH_ONLY)))
-		return FALSE;
+		return TOUCH_ACTS;
 
-	return ai->isIndifferentToTouching(other);
+	return ai->getTouchEffect(other);
 }
 
 //-------------------------------------------------------------------------------------------------

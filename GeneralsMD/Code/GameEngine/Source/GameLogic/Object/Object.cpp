@@ -2811,14 +2811,12 @@ void Object::onCollide( Object *other, const Coord3D *loc, const Coord3D *normal
 }
 
 //-------------------------------------------------------------------------------------------------
-Bool Object::isIndifferentToTouching( Object *other ) const
+TouchEffect Object::getTouchEffect( Object *other ) const
 {
-	for (CollideModuleInterface** c = m_collides; *c; ++c)
-	{
-		if (!(*c)->isIndifferentToTouching(other))
-			return FALSE;
-	}
-	return TRUE;
+	TouchEffect worst = TOUCH_DOES_NOTHING;
+	for (CollideModuleInterface** c = m_collides; *c && worst != TOUCH_ACTS; ++c)
+		worst = std::max(worst, (*c)->getTouchEffect(other));
+	return worst;
 }
 
 //-------------------------------------------------------------------------------------------------

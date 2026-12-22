@@ -54,7 +54,7 @@ public:
 
 	/// This collide method gets called when collision occur
 	virtual void onCollide( Object *other, const Coord3D *loc, const Coord3D *normal );
-	virtual Bool isIndifferentToTouching( Object *other ) const;
+	virtual TouchEffect getTouchEffect( Object *other ) const;
 
 protected:
 

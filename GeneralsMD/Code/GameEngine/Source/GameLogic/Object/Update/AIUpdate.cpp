@@ -2024,35 +2024,78 @@ static Real nudgeApartDistance(const Object *obj, const Object *other)
 }
 
 //-------------------------------------------------------------------------------------------------
-Bool AIUpdateInterface::isIndifferentToTouching(Object *other) const
+/* A soldier walks round a vehicle rather than waiting at its side. The blocked-speed rule stops him dead in
+	 front of any tank facing his way or standing still, and a tank queueing in a street is both: on Alpine
+	 Assault a Ranger stood 135 frames against the flank of a Crusader that was itself queued behind another.
+	 Here he only notes which way is out, and doLocomotor takes the part of his step that points into the hull
+	 away and adds a half step out from it. Asking blockedBy first made it flicker: turned along the hull, the
+	 hull is off his nose and no longer blocks him, so he turned back, and stood turning on the spot. */
+Bool AIUpdateInterface::walksRound(const Object *other) const
+{
+	return getObject()->isKindOf(KINDOF_INFANTRY) && other->isKindOf(KINDOF_VEHICLE)
+		&& getStateMachine()->getCurrentStateID() != AI_PANIC;
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool AIUpdateInterface::edgesAwayFrom(const Object *other) const
+{
+	return getPath() && getPath()->isFlowFieldPath()
+		&& getObject()->isKindOf(KINDOF_VEHICLE) && other->isKindOf(KINDOF_VEHICLE);
+}
+
+//-------------------------------------------------------------------------------------------------
+Coord2D AIUpdateInterface::sideStepFrom(const Object *other) const
+{
+	static const Real STANDS_ON_HIM = 0.01f;
+	Coord2D away;
+	away.x = getObject()->getPosition()->x - other->getPosition()->x;
+	away.y = getObject()->getPosition()->y - other->getPosition()->y;
+	const Real distance = sqrtf(away.x*away.x + away.y*away.y);
+	const Real scale = distance > STANDS_ON_HIM ? 1.0f / distance : 0.0f;
+	away.x *= scale;
+	away.y *= scale;
+	return away;
+}
+
+//-------------------------------------------------------------------------------------------------
+void AIUpdateInterface::addSideStep(const Coord2D &away)
+{
+	m_sideStep.x += away.x;
+	m_sideStep.y += away.y;
+	m_sideStepSeen = TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+TouchEffect AIUpdateInterface::getTouchEffect(Object *other) const
 {
 	if (isAiInDeadState())
-		return FALSE;
+		return TOUCH_ACTS;
 	if (m_ignoreCollisionsUntil > TheGameLogic->getFrame() || m_canPathThroughUnits)
-		return TRUE;
+		return TOUCH_DOES_NOTHING;
 
 	const AIUpdateInterface *aiOther = other->getAI();
 	if (aiOther == NULL || !isDoingGroundMovement() || !aiOther->isDoingGroundMovement())
-		return TRUE;
+		return TOUCH_DOES_NOTHING;
 
 	const Object *obj = getObject();
 	const Bool betweenVehicles = obj->isKindOf(KINDOF_VEHICLE) && other->isKindOf(KINDOF_VEHICLE);
 	if (isMoving())
 	{
-		const Bool stepsAside = (obj->isKindOf(KINDOF_INFANTRY) && other->isKindOf(KINDOF_VEHICLE))
-			|| (betweenVehicles && getPath() && getPath()->isFlowFieldPath());
-		if (stepsAside)
-			return FALSE;
+		if (walksRound(other))
+			return TOUCH_STEPS_ASIDE;
 		Bool meetsHeadOn = FALSE;
-		return !wouldBeBlockedBy(other, meetsHeadOn) && !meetsHeadOn;
+		if (wouldBeBlockedBy(other, meetsHeadOn) || meetsHeadOn)
+			return TOUCH_ACTS;
+		return edgesAwayFrom(other) ? TOUCH_STEPS_ASIDE : TOUCH_DOES_NOTHING;
 	}
 
 	if (aiOther->isMoving())
-		return TRUE;
+		return TOUCH_DOES_NOTHING;
 	const Real dx = obj->getPosition()->x - other->getPosition()->x;
 	const Real dy = obj->getPosition()->y - other->getPosition()->y;
 	const Real tooClose = betweenVehicles ? nudgeApartDistance(obj, other) : PATHFIND_CELL_SIZE_F*0.5f;
-	return dx*dx + dy*dy >= std::max(sqr(tooClose), sqr(PATHFIND_CELL_SIZE_F*0.5f));
+	const Bool apart = dx*dx + dy*dy >= std::max(sqr(tooClose), sqr(PATHFIND_CELL_SIZE_F*0.5f));
+	return apart ? TOUCH_DOES_NOTHING : TOUCH_ACTS;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -2081,40 +2124,13 @@ Bool AIUpdateInterface::processCollision(PhysicsBehavior *physics, Object *other
 	if (!aiOther->isDoingGroundMovement()) return FALSE;
 	if (selfMoving) 
 	{
-		/* A soldier walks round a vehicle rather than waiting at its side. The blocked-speed rule stops
-			 him dead in front of any tank facing his way or standing still, and a tank queueing in a
-			 street is both: on Alpine Assault a Ranger stood 135 frames against the flank of a Crusader
-			 that was itself queued behind another. Here he only notes which way is out, and doLocomotor
-			 takes the part of his step that points into the hull away and adds a half step out from it.
-			 Asking blockedBy first made it flicker: turned along the hull, the hull is off his nose and no
-			 longer blocks him, so he turned back, and stood turning on the spot. */
-		if (getObject()->isKindOf(KINDOF_INFANTRY) && other->isKindOf(KINDOF_VEHICLE)
-			&& getStateMachine()->getCurrentStateID() != AI_PANIC)
+		if (walksRound(other))
 		{
-			Real ax = getObject()->getPosition()->x - other->getPosition()->x;
-			Real ay = getObject()->getPosition()->y - other->getPosition()->y;
-			const Real len = sqrtf(ax*ax + ay*ay);
-			if (len > 0.01f)
-			{
-				m_sideStep.x += ax / len;
-				m_sideStep.y += ay / len;
-				m_sideStepSeen = TRUE;
-				return FALSE;
-			}
+			addSideStep(sideStepFrom(other));
+			return FALSE;
 		}
-		if (getPath() && getPath()->isFlowFieldPath() &&
-			getObject()->isKindOf(KINDOF_VEHICLE) && other->isKindOf(KINDOF_VEHICLE))
-		{
-			Real ax = getObject()->getPosition()->x - other->getPosition()->x;
-			Real ay = getObject()->getPosition()->y - other->getPosition()->y;
-			const Real len = sqrtf(ax*ax + ay*ay);
-			if (len > 0.01f)
-			{
-				m_sideStep.x += ax / len;
-				m_sideStep.y += ay / len;
-				m_sideStepSeen = TRUE;
-			}
-		}
+		if (edgesAwayFrom(other))
+			addSideStep(sideStepFrom(other));
 		Bool blocked = blockedBy(other);
 		if (blocked) 
 		{

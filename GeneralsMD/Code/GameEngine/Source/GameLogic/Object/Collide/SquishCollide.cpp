@@ -62,12 +62,13 @@ SquishCollide::~SquishCollide( void )
 }
 
 //-------------------------------------------------------------------------------------------------
-Bool SquishCollide::isIndifferentToTouching( Object *other ) const
+TouchEffect SquishCollide::getTouchEffect( Object *other ) const
 {
 	// order matters: we want to know if IT considers ME to be an ally (a reversal of the usual situation)
 	// This reads the crusher level itself rather than asking Object::canCrushOrSquish, so it needs the
 	// same word on dead crushers: a wreck sliding on (SlowDeathBehavior's momentum) squishes nobody.
-	return other->getCrusherLevel() == 0 || other->isEffectivelyDead() || other->getRelationship( getObject() ) == ALLIES;
+	const Bool squishesNobody = other->getCrusherLevel() == 0 || other->isEffectivelyDead() || other->getRelationship( getObject() ) == ALLIES;
+	return squishesNobody ? TOUCH_DOES_NOTHING : TOUCH_ACTS;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -76,7 +77,7 @@ Bool SquishCollide::isIndifferentToTouching( Object *other ) const
 void SquishCollide::onCollide( Object *other, const Coord3D *loc, const Coord3D *normal )
 {
 	// Note that other == null means "collide with ground"
-	if (other == NULL || isIndifferentToTouching( other ))
+	if (other == NULL || getTouchEffect( other ) == TOUCH_DOES_NOTHING)
 		return;
 	
 	Object *self = getObject();

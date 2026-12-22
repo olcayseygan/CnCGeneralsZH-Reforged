@@ -66,6 +66,7 @@ class JetAIUpdate;
 enum AIStateType : Int;
 enum HordeActionType : Int;
 enum ObjectID : Int;
+enum TouchEffect : Int;
 
 
 //-------------------------------------------------------------------------------------------------
@@ -581,9 +582,11 @@ public:
 	void friend_setGoalObject(Object *obj);
 
 	virtual Bool processCollision(PhysicsBehavior *physics, Object *other); ///< Returns true if the physics collide should apply the force.  Normally not.  jba.
-	/** TRUE when processCollision would answer no and write nothing, for two living units. It only reads:
-		PartitionManager's jobs ask it, so a touch that changes nothing never reaches the logic thread. */
-	Bool isIndifferentToTouching(Object *other) const;
+	/** What processCollision would do, for two living units. It only reads: PartitionManager's jobs ask it,
+		so a touch that changes nothing never reaches the logic thread. */
+	TouchEffect getTouchEffect(Object *other) const;
+	Coord2D sideStepFrom(const Object *other) const;	///< one unit straight away from him, nothing when we stand on him
+	void addSideStep(const Coord2D &away);
 	ObjectID getIgnoredObstacleID( void ) const;
 	/// a soldier last ordered in a group with no vehicle stops on one cell (Pathfinder::getRadiusAndCenter)
 	Bool isCompactGoal( void ) const { return m_compactGoal; }
@@ -747,6 +750,8 @@ protected:
 
 	Bool blockedBy(Object *other); ///< Returns true if we are blocked by "other"
 	Bool wouldBeBlockedBy(Object *other, Bool &meetsHeadOn) const; ///< blockedBy, writing nothing: meetsHeadOn turns TRUE when other drives straight at us
+	Bool walksRound(const Object *other) const;			///< a soldier touching a vehicle: he steps aside and is never blocked by it
+	Bool edgesAwayFrom(const Object *other) const;	///< a vehicle on a flow route touching another: it steps aside and may be blocked too
 	Bool needToRotate(void); ///< Returns true if we are not pointing in the right direction for movement.
 	Real calculateMaxBlockedSpeed(Object *other) const;
 

@@ -180,6 +180,7 @@ static float EyeFromDepth[2] = { 0.0f, 0.0f };
 static const float DEPTH_OF_FIELD_LINES = 1080.0f;
 static const float LENS_BLUR = 14.0f;			///< pixels for a pixel twice the focus's distance or at half of it
 static const float LENS_BLUR_MOST = 10.0f;
+static const float LENS_SMOOTHING = 0.35f;		///< the second pass's blur as a share of the first's
 static const float TILT_BLUR_MOST = 5.0f;
 static const float TILT_BAND_FROM = 0.25f;		///< the share of the screen's height from its middle that stays sharp
 
@@ -485,10 +486,12 @@ static const char * const EASU_SHADER_BODY = PostShader_Pixel_Body(POST_SHADER_E
 // t1.  Tuning: the depth's way back to eye distance (x scale, y offset), the lens's blur in pixels for
 // a pixel twice the focus's distance or at half of it (z), the most any pixel takes (w); BlurDirection.x
 // the mode, .y where the tilt's band starts from the screen's middle, .z the focus when the game names
-// one, .w how far either side of the focus the lens leaves sharp.  A pixel gathers 32 taps over a
-// disc of its own blur, each counted only as far as the tap's own blur reaches back to the pixel, so a
-// sharp thing never smears into the blur behind it.  The focus is the mean eye distance of nine points
-// round the screen's centre, the sky left out.
+// one, .w how far either side of the focus the lens leaves sharp.  A pixel gathers up to 32 taps over
+// a disc of its own blur, each counted only as far as the tap's own blur reaches back to the pixel, so a
+// sharp thing never smears into the blur behind it.  The taps of a wide disc lie pixels apart and leave
+// a fine texture standing as lines, which the sharpening then draws out, so the pass runs a second time
+// with its blur cut to LENS_SMOOTHING, about that gap.  The focus is the mean eye distance of nine
+// points round the screen's centre, the sky left out.
 static const char DEPTH_OF_FIELD_SHADER_BODY[] =
 	"float dof_eye(float raw) { return (raw >= 0.99999) ? 1e6 : 1.0 / (raw * Tuning.x + Tuning.y); }\n"
 	"float dof_radius(float2 at, float eye, float focus)\n"
@@ -515,8 +518,9 @@ static const char DEPTH_OF_FIELD_SHADER_BODY[] =
 	"    if (radius < 0.5) return here;\n"
 	"    float3 sum = here.rgb;\n"
 	"    float total = 1.0;\n"
-	"    [loop] for (int tap = 0; tap < 32; ++tap) {\n"
-	"        float out_by = sqrt((tap + 0.5) / 32.0) * radius;\n"
+	"    int taps = (int)clamp(radius * radius, 8.0, 32.0);\n"
+	"    [loop] for (int tap = 0; tap < taps; ++tap) {\n"
+	"        float out_by = sqrt((tap + 0.5) / taps) * radius;\n"
 	"        float turn = tap * 2.39996323;\n"
 	"        float2 offset = float2(cos(turn), sin(turn)) * out_by;\n"
 	"        float2 at = input.Texture + offset * TexelSize.xy;\n"
@@ -2586,8 +2590,8 @@ void DX11PostProcessClass::Draw_Pass(const PassSetup & pass)
 		block.Tuning[2] = AO_RADIUS;
 		block.Tuning[3] = AO_SPREAD;
 	}
-	if (pass.DepthOfField) {
-		const float lines = static_cast<float>(pass.SourceHeight) / DEPTH_OF_FIELD_LINES;
+	if (pass.LensBlur > 0.0f) {
+		const float lines = static_cast<float>(pass.SourceHeight) / DEPTH_OF_FIELD_LINES * pass.LensBlur;
 		const bool tilt = DepthOfFieldMode == DX11_DEPTH_OF_FIELD_TILT;
 		block.Tuning[0] = EyeFromDepth[0];
 		block.Tuning[1] = EyeFromDepth[1];
@@ -2845,7 +2849,6 @@ bool DX11PostProcessClass::Finish(const DX11PostEffect * effects, unsigned count
 	// Depth of field rides behind the bloom's tone mapping, so a chain without bloom has none.
 	const bool depth_of_field = effects[0] == DX11_POST_BLOOM && DepthOfFieldMode != DX11_DEPTH_OF_FIELD_OFF
 		&& DepthOfFieldShader != NULL && EyeFromDepth[0] != 0.0f && Device->Get_Depth_Texture() != NULL;
-	bool depth_of_field_drew = false;
 	if (effects[0] == DX11_POST_BLOOM) {
 		// Bloom is the only effect that reads the half float scene, and the frame is eight bits by
 		// the time it hands over. If it is also the last thing in the chain it writes the screen.
@@ -2878,31 +2881,35 @@ bool DX11PostProcessClass::Finish(const DX11PostEffect * effects, unsigned count
 		first = 1;
 	}
 	if (depth_of_field) {
-		// From the first chain target into the second, or the screen when nothing comes after it.
+		// From the first chain target into the second and back, or to the screen when nothing comes after.
 		const bool last = (scene_count == 1) && !warp && !upscaled;
 		PassSetup lens;
 		memset(&lens, 0, sizeof(lens));
 		lens.Shader = DepthOfFieldShader;
 		lens.Source = source;
 		lens.Extra = Device->Get_Depth_Texture();
-		lens.DepthOfField = true;
-		lens.Destination = last ? back_buffer : ChainTargets[1].View;
-		lens.DestinationWidth = Destination_Width(lens.Destination);
-		lens.DestinationHeight = Destination_Height(lens.Destination);
+		lens.LensBlur = 1.0f;
+		lens.Destination = ChainTargets[1].View;
+		lens.DestinationWidth = Width;
+		lens.DestinationHeight = Height;
 		lens.SourceWidth = Width;
 		lens.SourceHeight = Height;
+		Draw_Pass(lens);
+		lens.Source = ChainTargets[1].Resource;
+		lens.LensBlur = LENS_SMOOTHING;
+		lens.Destination = last ? back_buffer : ChainTargets[0].View;
+		lens.DestinationWidth = Destination_Width(lens.Destination);
+		lens.DestinationHeight = Destination_Height(lens.Destination);
 		Draw_Pass(lens);
 		if (last) {
 			Resolved = true;
 			return true;
 		}
-		source = ChainTargets[1].Resource;
-		depth_of_field_drew = true;
 	}
 
 	// Each remaining pass reads one eight bit target and writes the other, and the last one writes
 	// the swap chain instead, so an odd or an even chain both end up on the screen.
-	unsigned destination = (first == 0 || depth_of_field_drew) ? 0u : 1u;
+	unsigned destination = (first == 0) ? 0u : 1u;
 	PassSetup pass;
 	memset(&pass, 0, sizeof(pass));
 	pass.DestinationWidth = Width;

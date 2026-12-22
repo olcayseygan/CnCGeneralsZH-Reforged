@@ -458,8 +458,9 @@ private:
 		bool World;
 		// The Atmosphere option's: its own constants in the haze's slots, the sky at t3 and s1.
 		bool Atmosphere;
-		// The depth of field's: its eye distance and blur sizes in Tuning, its mode in BlurDirection.
-		bool DepthOfField;
+		// The depth of field's: its eye distance and blur sizes in Tuning, its mode in BlurDirection.  The
+		// share of the lens's blur this pass takes, zero for every other pass.
+		float LensBlur;
 		// The bright pass's saturation (DX11Post_Set_Bloom), zero for every other pass.
 		float Saturation;
 		// The composite's clarity strength, or in a blur pass one when it carries the clarity's

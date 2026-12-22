@@ -8429,11 +8429,14 @@ namespace
 			}
 			if( scratch.reserved < fill )
 			{
+				// at least twice what it had: in a battle the count creeps up tick after tick, and each step
+				// filled every slot from the start again
+				const Int reserve = min( max( fill, 2 * scratch.reserved ), (Int)MOOD_SEARCH_CAPACITY );
 				Object *any = TheGameLogic->getFirstObject();
-				for( Int i = 0; i < fill; ++i )
+				for( Int i = 0; i < reserve; ++i )
 					scratch.iterator->insert( any, 0.0f );
 				scratch.iterator->recycle();
-				scratch.reserved = fill;
+				scratch.reserved = reserve;
 			}
 		}
 

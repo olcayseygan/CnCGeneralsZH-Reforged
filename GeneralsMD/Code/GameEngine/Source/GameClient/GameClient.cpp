@@ -1427,26 +1427,29 @@ void GameClient::update( void )
 	GameEngine_notePark( PARK_UI, parkStart );
 }  // end update
 
+/// a drawable iterateDrawablesInRegion passes over; no region takes in everything
+static Bool standsOutsideRegion( Drawable *draw, void *context )
+{
+	const Region3D *region = static_cast<const Region3D *>( context );
+	const Coord3D pos = *draw->getPosition();
+	return region != NULL &&
+		!(pos.x >= region->lo.x && pos.x <= region->hi.x &&
+			pos.y >= region->lo.y && pos.y <= region->hi.y &&
+			pos.z >= region->lo.z && pos.z <= region->hi.z);
+}
+
 /** -----------------------------------------------------------------------------------------------
  * Call the given callback function for each object contained within the given region.
  */
 void GameClient::iterateDrawablesInRegion( Region3D *region, GameClientFuncPtr userFunc, void *userData )
 {
-	Drawable *draw, *nextDrawable;
-
-	for( draw = m_drawableList; draw; draw=nextDrawable )
+	// a copy: the callback may walk the drawables itself, and the walk keeps one list
+	const std::vector<DrawableID> inside = walkDrawablesInJobs( WALK_PLACES, standsOutsideRegion, region );
+	for( const DrawableID id : inside )
 	{
-		nextDrawable = draw->getNextDrawable();
-		prefetchDrawablesAfter( draw, WALK_PLACES );
-
-		Coord3D pos = *draw->getPosition();
-		if( region == NULL ||
-			  (pos.x >= region->lo.x && pos.x <= region->hi.x &&
-			   pos.y >= region->lo.y && pos.y <= region->hi.y &&
-				 pos.z >= region->lo.z && pos.z <= region->hi.z) )
-		{
+		Drawable *draw = findDrawableByID( id );
+		if( draw != NULL )
 			(*userFunc)( draw, userData );
-		}
 	}
 }
 

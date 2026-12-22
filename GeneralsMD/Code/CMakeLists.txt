@@ -2882,7 +2882,10 @@ endif()
 # ZH_GAMEENGINE_SHARDS shards. "build.bat Release test changed" leaves the rmg label out unless the
 # generator changed (Tools/changed-tests.ps1).
 set(ZH_RMG_SLOW_TESTS
-  an_aod_map_walks_every_lane_from_its_entry_to_the_exit
+  an_aod_map_walks_every_lane_from_its_entry_to_the_exit_1_of_4
+  an_aod_map_walks_every_lane_from_its_entry_to_the_exit_2_of_4
+  an_aod_map_walks_every_lane_from_its_entry_to_the_exit_3_of_4
+  an_aod_map_walks_every_lane_from_its_entry_to_the_exit_4_of_4
   aod_no_structure_goes_up_round_a_lane_entry
   aod_lane_floor_hides_behind_its_rim_but_build_ground_is_in_reach
   a_generated_duel_keeps_its_starts_apart
@@ -2893,7 +2896,9 @@ set(ZH_RMG_SLOW_TESTS
   town_streets_meet_only_at_shared_ends_so_the_renderer_builds_junctions
   every_natural_map_has_a_river_a_wetland_and_a_ridge_with_passes
   a_seed_rolls_its_layout_and_each_layout_has_what_makes_it_one
-  start_positions_land_inside_the_map_with_room_between_them)
+  start_positions_land_inside_the_map_with_room_between_them
+  apocalypse_map_lets_the_dead_in_from_every_spawn_and_bridges_its_river
+  koth_hill_climbs_straight_up_from_every_start_with_no_step_or_cliff_cell)
 set(ZH_GAMEENGINE_SHARDS 4)
 set(_zh_gameengine_excludes --exclude=every_start_reaches_its_money_and_has_two_ways_out_)
 foreach(_zh_slow ${ZH_RMG_SLOW_TESTS})
@@ -2938,6 +2943,16 @@ if(ZH_PLATFORM_POSIX)
   add_executable(lan_broadcast_probe ${TESTS}/lan_broadcast_probe.cpp ${TESTS}/test_gameengine_stubs.cpp)
   target_link_libraries(lan_broadcast_probe PRIVATE gameengine posixdevice w3ddevice)
 endif()
+# A tool, not a test: writes generated maps to disk for Tools/RandomMapLab/rmg_sheet.py. Built by name only.
+add_executable(rmg_dump EXCLUDE_FROM_ALL ${TESTS}/rmg_dump.cpp ${TESTS}/test_gameengine_stubs.cpp)
+target_link_libraries(rmg_dump PRIVATE gameengine)
+if(ZH_PLATFORM_POSIX)
+  target_link_libraries(rmg_dump PRIVATE posixdevice w3ddevice)
+else()
+  target_sources(rmg_dump PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Source/W3DDevice/GameClient/HazardCloudUnsupported.cpp)
+endif()
+set_target_properties(rmg_dump PROPERTIES CXX_STANDARD 17)
 add_lib_test(test_terrain_golden gameengine)
 target_compile_definitions(test_terrain_golden PRIVATE
   TERRAIN_GOLDEN_FILE="${CMAKE_CURRENT_SOURCE_DIR}/Tests/terrain_golden.txt")
@@ -3024,10 +3039,10 @@ target_compile_definitions(test_gameengine PRIVATE
   OPTIONS_MENU_WND="${CMAKE_CURRENT_SOURCE_DIR}/Data/Window/Menus/OptionsMenuClassic.wnd"
   PLATE_TEXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Data/Art/Textures")
 
-# W3: these three link the engine without its device and WinMain, whose Debug-only names it reads
+# W3: these link the engine without its device and WinMain, whose Debug-only names it reads
 # (Tests/debug_build_stubs.cpp; empty outside _DEBUG).
 if(MSVC)
-  foreach(name test_gameengine test_terrain_golden test_water_grid test_oom)
+  foreach(name test_gameengine test_terrain_golden test_water_grid test_oom rmg_dump)
     target_sources(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Tests/debug_build_stubs.cpp)
     target_compile_definitions(${name} PRIVATE ZH_DEBUG_STUBS_ENGINE)
   endforeach()

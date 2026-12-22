@@ -172,6 +172,8 @@ protected:
 #endif
 public:
 	void loadTexture(AsciiString path, Int id);
+	/// Buffers that hold at least this many vertices and indices, and never less than GameData.ini asks for.
+	void makeRoom(Int numVertices, Int numIndices);
 	void applyTexture(void);
 	Int getStacking(void) {return m_stackingOrder;}
 	void setStacking(Int order) {m_stackingOrder = order;}
@@ -202,6 +204,10 @@ public:
 	/// Columns a road section of this length is cut into: one a cell, at least two, and never more than a
 	/// map of these extents is long in cells, corner to corner.
 	static Int roadColumnCountFor(Real roadLen, Int xExtent, Int yExtent);
+	/// Whether a road can do without a column of vertices that stands this far from the last one kept and
+	/// the next.  steepest carries the limit the columns gone since then set; it starts at ANY_SLOPE.
+	static Bool columnSpared(Real toPrevious, Real toNext, Real previousZ, Real z, Real nextZ, Real *steepest);
+	static constexpr Real ANY_SLOPE = 1.0e9f;
 	/// Whether two segments joined along these headings turn enough to be mitered (miter): within
 	/// MITER_LEAST_TURN of one line their edges meet absurdly far off, and the corners already meet.
 	static Bool miterWanted(Vector2 along1, Vector2 along2);

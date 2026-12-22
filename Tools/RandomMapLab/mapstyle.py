@@ -172,6 +172,7 @@ class StyleMap(GeneratedMap):
         self.cliff_bits = None
         self.texture_classes = []                   # (name, first tile, tile count)
         self.starts = []
+        self.waypoints = {}                         # name -> (cell x, cell y)
         self.supplies = []                          # docks
         self.piles = []                             # the small one-off piles
         self.derricks = []
@@ -256,6 +257,7 @@ class StyleMap(GeneratedMap):
 
             waypoint = entries.get("waypointName", "")
             if "waypointID" in entries:
+                self.waypoints[waypoint] = (x, y)
                 if waypoint.startswith("Player_") and waypoint.endswith("_Start"):
                     self.starts.append((int(waypoint.split("_")[1]), (x, y)))
                 continue

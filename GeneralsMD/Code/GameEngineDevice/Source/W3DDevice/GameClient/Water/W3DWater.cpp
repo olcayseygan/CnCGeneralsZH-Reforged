@@ -303,7 +303,7 @@ static Int applyShroudToRiverDiffuse(W3DShroud *shroud, Real x, Real y, Int diff
 
 	const Int cellX = REAL_TO_INT_FLOOR( x / shroud->getCellWidth() );
 	const Int cellY = REAL_TO_INT_FLOOR( y / shroud->getCellHeight() );
-	const Int level = shroud->getShroudLevel( cellX, cellY );	// 0 = black, 255 = clear
+	const Int level = shroud->getTexelLevel( cellX, cellY );	// 0 = black, 255 = clear; past the map the border's own, not black
 
 	if (level >= 255)
 		return diffuse;
@@ -627,9 +627,13 @@ void WaterRenderObjClass::addSkirtSeaRuns(const ICoord3D &a, const ICoord3D &b, 
 		return;
 	const Int REACH = (Int)TerrainSkirt::REACH;
 	const Int CELL = (Int)MAP_XY_FACTOR;
-	const Int HALF_CELL = CELL/2;
+	// Out to the shore, which lies before the dry sample: half way there the water ended in a straight cut.
+	// The dry sample itself stays outside, or the skirt would lay sea floor under it.
+	const Int TO_SHORE = CELL - 1;
 	const Int lowU = min(ua, ub), highU = max(ua, ub);
-	const Int first = (Int)ceilf((Real)lowU/CELL), last = (Int)floorf((Real)highU/CELL);
+	// A run that starts or ends with its side goes all the way to the side's corner, where the next side's
+	// strip begins, and a side between two samples goes by the one past it: each left a slit in the sea.
+	const Int first = (Int)ceilf((Real)lowU/CELL), last = max(first, (Int)floorf((Real)highU/CELL));
 	const Int samples = alongX ? w : h;
 	auto pointAt = [&](Int u) {
 		const Real t = (Real)(u - ua)/(Real)(ub - ua);
@@ -639,24 +643,25 @@ void WaterRenderObjClass::addSkirtSeaRuns(const ICoord3D &a, const ICoord3D &b, 
 		p.z = REAL_TO_INT_FLOOR(a.z + (b.z - a.z)*t + 0.5f);
 		return p;
 	};
+	auto wetAt = [&](Int s) -> Bool {
+		if (s < first || s > last)
+			return FALSE;
+		const Int cell = max(0, min(samples - 1, s + border));
+		const Int index = edge == SKIRT_SEA_BOTTOM ? cell : (edge == SKIRT_SEA_TOP ? (h - 1)*w + cell
+			: (edge == SKIRT_SEA_LEFT ? cell*w : cell*w + w - 1));
+		return data[index]*MAP_HEIGHT_SCALE < (Real)pointAt(s*CELL).z;
+	};
 	Int runStart = 0;
 	Bool inRun = FALSE;
 	for (Int s = first; s <= last + 1; ++s) {
-		Bool wet = FALSE;
-		if (s <= last) {
-			const Int cell = max(0, min(samples - 1, s + border));
-			const Int index = edge == SKIRT_SEA_BOTTOM ? cell : (edge == SKIRT_SEA_TOP ? (h - 1)*w + cell
-				: (edge == SKIRT_SEA_LEFT ? cell*w : cell*w + w - 1));
-			wet = data[index]*MAP_HEIGHT_SCALE < (Real)pointAt(s*CELL).z;
-		}
+		// the skirt has a corner on every even sample: one dry odd one between two wet lies over sea floor
+		const Bool wet = wetAt(s) || (((s + border) & 1) != 0 && wetAt(s - 1) && wetAt(s + 1));
 		if (wet && !inRun) {
 			runStart = s;
 			inRun = TRUE;
 		} else if (!wet && inRun) {
 			inRun = FALSE;
-			const Int start = max(lowU, runStart*CELL - HALF_CELL), end = min(highU, (s - 1)*CELL + HALF_CELL);
-			if (end <= start)
-				continue;
+			const Int start = runStart == first ? lowU : runStart*CELL - TO_SHORE, end = s > last ? highU : (s - 1)*CELL + TO_SHORE;
 			const ICoord3D near0 = pointAt(start), near1 = pointAt(end);
 			ICoord3D quad[4] = { near0, near1, near1, near0 };
 			if (edge == SKIRT_SEA_LEFT) quad[2].x = quad[3].x = -border*CELL - REACH;
@@ -824,9 +829,13 @@ void WaterRenderObjClass::addSkirtRivers(uintptr_t *added)
 			carried.center.z = 0.0f;
 			carried.radius = 0.5f*sqrtf((maxX - minX)*(maxX - minX) + (maxY - minY)*(maxY - minY));
 			m_waterPolygonsForDraw.push_back(std::move(carried));
+			// The bed is dug from the map's edge on.  A generated river's own strip already runs past it, and
+			// dug from that strip's end the ground stood between the two as a dam.  Half a width further back
+			// for the corner a slanted river leaves by; the map's own ground is not the skirt's to dig.
+			const Real back = inside < 0.0f ? -inside/(dx*nx + dy*ny) + 0.5f*width : 0.0f;
 			TerrainSkirt::Trail trail;
-			trail.x = cx;
-			trail.y = cy;
+			trail.x = cx - dx*back;
+			trail.y = cy - dy*back;
 			trail.dx = dx;
 			trail.dy = dy;
 			trail.halfWidth = 0.5f*width;

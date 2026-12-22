@@ -16377,6 +16377,127 @@ static Bool floodedAt( Real x, Real y )
 	return ground < theRMGParse.m_waterPolygons[area][0].z;
 }
 
+/** The parsed map's roads as one graph, its points joined where road ends share them exactly, which is
+	where the renderer joins them, and across the bridges they lead to. */
+struct RMGRoadGraph
+{
+	typedef std::pair<Real, Real> Point;
+	std::map<Point, Int> m_ends;							///< road ends at each point
+	std::map< Point, std::vector<Point> > m_beside;			///< and the points a road or a bridge leads to from it
+	std::map<Point, Bool> m_square;							///< those on a start's square or a street
+	Int m_pairs, m_tees, m_openEnds, m_wet, m_reached, m_starts, m_roadlessStarts;
+};
+
+static RMGRoadGraph roadGraph( void )
+{
+	const Real SQUARE_REACH = 16.0f * MAP_XY_FACTOR;
+	const Real playable = (Real)( theRMGParse.m_width - 2 * theRMGParse.m_border ) * MAP_XY_FACTOR;
+	typedef RMGRoadGraph::Point Point;
+	RMGRoadGraph graph;
+	graph.m_pairs = graph.m_tees = graph.m_openEnds = graph.m_wet = graph.m_reached = graph.m_starts = graph.m_roadlessStarts = 0;
+	for( Int i = 0; i + 1 < theRMGParse.m_numObjects; i++ )
+	{
+		const Bool road = ( theRMGParse.m_objectFlags[i] & FLAG_ROAD_POINT1 ) != 0;
+		if( !road && !( theRMGParse.m_objectFlags[i] & FLAG_BRIDGE_POINT1 ) )
+			continue;
+		const Coord3D& from = theRMGParse.m_objectPositions[i];
+		const Coord3D& to = theRMGParse.m_objectPositions[i + 1];
+		const Point a( from.x, from.y ), z( to.x, to.y );
+		graph.m_beside[a].push_back( z );
+		graph.m_beside[z].push_back( a );
+		if( !road )
+			continue;
+		graph.m_pairs++;
+		graph.m_ends[a]++;
+		graph.m_ends[z]++;
+		if( theRMGParse.m_objectFlags[i] & FLAG_ROAD_CORNER_TIGHT )
+			graph.m_square[a] = graph.m_square[z] = TRUE;
+		const Int steps = (Int)( hypotf( to.x - from.x, to.y - from.y ) / MAP_XY_FACTOR ) + 1;
+		for( Int s = 0; s <= steps; s++ )
+			graph.m_wet += floodedAt( from.x + ( to.x - from.x ) * s / steps, from.y + ( to.y - from.y ) * s / steps );
+	}
+	if( graph.m_ends.empty() )
+		return graph;
+	for( std::map<Point, Int>::const_iterator it = graph.m_ends.begin(); it != graph.m_ends.end(); ++it )
+	{
+		const Point& at = it->first;
+		graph.m_tees += it->second >= 3;
+		graph.m_openEnds += graph.m_beside[at].size() == 1 && at.first > 0.0f && at.second > 0.0f && at.first < playable && at.second < playable;
+	}
+	std::map<Point, Bool> seen;
+	std::vector<Point> open( 1, graph.m_ends.begin()->first );
+	while( !open.empty() )
+	{
+		const Point at = open.back();
+		open.pop_back();
+		if( seen[at] )
+			continue;
+		seen[at] = TRUE;
+		graph.m_reached += graph.m_ends.count( at ) != 0;
+		open.insert( open.end(), graph.m_beside[at].begin(), graph.m_beside[at].end() );
+	}
+	for( size_t w = 0; w < theRMGParse.m_waypointNames.size(); w++ )
+	{
+		if( !theRMGParse.m_waypointNames[w].startsWith( "Player_" ) || !theRMGParse.m_waypointNames[w].endsWith( "_Start" ) )
+			continue;
+		const Coord3D& start = theRMGParse.m_waypointPositions[w];
+		Bool onRoad = FALSE;
+		for( std::map<Point, Int>::const_iterator it = graph.m_ends.begin(); it != graph.m_ends.end(); ++it )
+			onRoad = onRoad || hypotf( it->first.first - start.x, it->first.second - start.y ) < SQUARE_REACH;
+		graph.m_starts++;
+		graph.m_roadlessStarts += !onRoad;
+	}
+	return graph;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** A generated map's roads began and ended in open country: 308 loose ends and 171 separate pieces of
+	road over 36 maps, some of them running into a lake. They are one network now, a square of it at
+	every start, joined across the river's bridges, and it ends nowhere but off the map. The woods run
+	on past the playable edge with it, where they stopped along a ruled line. */
+//-------------------------------------------------------------------------------------------------
+TEST(a_generated_maps_roads_are_one_dry_network_that_ends_only_off_the_map)
+{
+	CHECK( bootOnce() );
+
+	const Int TREE_BUFFER = 4000;	// W3DTreeBuffer's MAX_TREES
+	static const Int thePlayers[] = { 2, 4, 6 };
+	Int treesInBorder = 0;
+	for( Int seed = 1; seed <= 9; seed++ )
+	{
+		RandomMapSettings settings;
+		settings.m_seed = seed;
+		settings.m_numPlayers = thePlayers[seed % 3];
+		settings.m_playableCells = RandomMapGenerator::cellsFor( RANDOM_MAP_SIZE_NORMAL, settings.m_numPlayers );
+		std::vector<char> bytes;
+		RandomMapGenerator::generate( settings, bytes );
+		parseGeneratedMap( bytes );
+
+		const RMGRoadGraph roads = roadGraph();
+		Int trees = 0;
+		for( Int o = 0; o < theRMGParse.m_numObjects; o++ )
+		{
+			if( !theRMGParse.m_objectNames[o].startsWith( "Tree" ) )
+				continue;
+			const Coord3D& at = theRMGParse.m_objectPositions[o];
+			const Real edge = settings.m_playableCells * MAP_XY_FACTOR;
+			trees++;
+			treesInBorder += at.x < 0.0f || at.y < 0.0f || at.x > edge || at.y > edge;
+		}
+		printf( "  seed %d, %dp: %d road pairs, %d ends on the map, %d wet, %d of %d points in one network, %d of %d starts without a road, %d trees\n",
+			seed, settings.m_numPlayers, roads.m_pairs, roads.m_openEnds, roads.m_wet, roads.m_reached, (Int)roads.m_ends.size(),
+			roads.m_roadlessStarts, roads.m_starts, trees );
+		CHECK( roads.m_pairs > 0 );
+		CHECK_EQ( roads.m_openEnds, 0 );
+		CHECK_EQ( roads.m_wet, 0 );
+		CHECK_EQ( roads.m_reached, (Int)roads.m_ends.size() );
+		CHECK_EQ( roads.m_starts, settings.m_numPlayers );
+		CHECK_EQ( roads.m_roadlessStarts, 0 );
+		CHECK( trees < TREE_BUFFER );
+	}
+	CHECK( treesInBorder > 0 );
+}
+
 //-------------------------------------------------------------------------------------------------
 /** A road object pair does not care what is under it - it paves the ground, lake bed included, and
 	a street laid across a lake comes out as tarmac running into the water. The streets are clipped
@@ -16952,14 +17073,16 @@ TEST(a_town_is_rolled_rather_than_stamped)
 	one point are a tee, four a crossroads, two at an angle a curve. Two streets that cross half way
 	along are drawn as two strips of tarmac laid over each other. So a town's streets are split at
 	every crossing, nothing touches another street anywhere but at a shared end, and the water no
-	longer leaves a few cells of street lying on their own: a street that reaches the bank keeps the
-	run from its crossing, and only if that run is long enough to read as a street. */
+	longer leaves a few cells of street lying on their own. A road is laid in short links, each a small
+	bend, so a link may be short; a dead end may not, nor any link shorter than the road is wide. */
 //-------------------------------------------------------------------------------------------------
 TEST(town_streets_meet_only_at_shared_ends_so_the_renderer_builds_junctions)
 {
 	CHECK( bootOnce() );
 
-	const Real shortestStreet = 12.0f * MAP_XY_FACTOR;	// RMG_ROAD_MIN_RUN
+	const Real SHORTEST_DEAD_END = 12.0f * MAP_XY_FACTOR;
+	const Real ROAD_WIDTH = 3.5f * MAP_XY_FACTOR;
+	Real shortestLink = 1.0e9f;
 	Int tees = 0, crossroads = 0, bends = 0, crossings = 0, stubs = 0, loose = 0, segmentsSeen = 0;
 
 	static const Int thePlayers[] = { 2, 4, 8 };
@@ -16986,6 +17109,12 @@ TEST(town_streets_meet_only_at_shared_ends_so_the_renderer_builds_junctions)
 				to.push_back( theRMGParse.m_objectPositions[i + 1] );
 			}
 			segmentsSeen += (Int)from.size();
+			// a road that leaves the map ends past its edge
+			auto edgeOf = [&]( const Coord3D& at ) -> Bool
+			{
+				const Real playable = settings.m_playableCells * MAP_XY_FACTOR;
+				return at.x < 0.0f || at.y < 0.0f || at.x > playable || at.y > playable;
+			};
 
 			std::map< std::pair<Real, Real>, std::vector<Int> > ends;	// end point to the segments there
 			for( Int s = 0; s < (Int)from.size(); s++ )
@@ -16993,17 +17122,17 @@ TEST(town_streets_meet_only_at_shared_ends_so_the_renderer_builds_junctions)
 				ends[std::make_pair( from[s].x, from[s].y )].push_back( s );
 				ends[std::make_pair( to[s].x, to[s].y )].push_back( s );
 
-				Real dx = to[s].x - from[s].x, dy = to[s].y - from[s].y;
-				if( sqrtf( dx * dx + dy * dy ) < shortestStreet - 1.0f )
-					stubs++;
+				shortestLink = std::min( shortestLink, (Real)hypotf( to[s].x - from[s].x, to[s].y - from[s].y ) );
 			}
 
 			// a piece of street that shares neither end with another lies on its own
 			for( Int s = 0; s < (Int)from.size(); s++ )
 			{
-				if( ends[std::make_pair( from[s].x, from[s].y )].size() == 1 &&
-						ends[std::make_pair( to[s].x, to[s].y )].size() == 1 )
-					loose++;
+				const Bool fromOpen = ends[std::make_pair( from[s].x, from[s].y )].size() == 1;
+				const Bool toOpen = ends[std::make_pair( to[s].x, to[s].y )].size() == 1;
+				const Real length = hypotf( to[s].x - from[s].x, to[s].y - from[s].y );
+				stubs += ( fromOpen || toOpen ) && !edgeOf( fromOpen ? from[s] : to[s] ) && length < SHORTEST_DEAD_END;
+				loose += fromOpen && toOpen;
 			}
 
 			for( std::map< std::pair<Real, Real>, std::vector<Int> >::const_iterator it = ends.begin(); it != ends.end(); ++it )
@@ -17057,8 +17186,9 @@ TEST(town_streets_meet_only_at_shared_ends_so_the_renderer_builds_junctions)
 		}
 	}
 
-	printf( "  town streets: %d segments, %d tees, %d crossroads, %d bends, %d crossings, %d stubs, %d loose\n",
-		segmentsSeen, tees, crossroads, bends, crossings, stubs, loose );
+	printf( "  town streets: %d segments, %d tees, %d crossroads, %d bends, %d crossings, %d stubs, %d loose, shortest link %.0f\n",
+		segmentsSeen, tees, crossroads, bends, crossings, stubs, loose, shortestLink );
+	CHECK( shortestLink >= ROAD_WIDTH );
 	CHECK( segmentsSeen > 0 );
 	CHECK_EQ( crossings, 0 );
 	CHECK_EQ( stubs, 0 );
@@ -17833,21 +17963,25 @@ TEST(the_generator_still_turns_a_seed_into_the_bytes_it_used_to)
 {
 	CHECK( bootOnce() );
 
-	CHECK_EQ( RANDOM_MAP_GENERATOR_VERSION, 34 );
+	CHECK_EQ( RANDOM_MAP_GENERATOR_VERSION, 35 );
 
 	/* Version 32 (the layouts) moved every pin by the version byte alone, one power of two added,
 		but seed 7's eight-seat map, whose seed rolls a range. Version 33 (the seas) did the same but
 		for seed 12345, which rolls a sea layout and on 96 cells, too small for a sea, grows its lakes
 		with no river. Version 34 (every ridge walled) moved them all by the version byte alone; sym3's
-		carried out of the top bit and back in at the bottom. */
+		carried out of the top bit and back in at the bottom. Version 35 (bridges, one road network, river
+		banks cut to their polygon, the border planted) moved the bytes of all but sym3's, whose version
+		byte alone changed. Seed 0 is a river map, but 64 cells has no room for a bridge, so seed 0 on
+		248 cells pins one with two. */
 	struct RMGFingerprint { Int m_seed, m_players, m_cells, m_style; UnsignedInt m_crc; };
 	static const RMGFingerprint theFingerprints[] =
 	{
-		{ 0, 2, 64, 0, 0xF2BC9350 },
-		{ 12345, 4, 96, 0, 0xE91C890F },
-		{ 7, 8, 128, 0, 0x51D5F5B8 },
-		{ 7, 4, 200, 1, 0xAC131315 },
-		{ 7, 6, 0, 6, 0x374F06B0 },		// sym3, the symmetric team map for three teams of two
+		{ 0, 2, 64, 0, 0x778133D4 },
+		{ 12345, 4, 96, 0, 0x4A077415 },
+		{ 7, 8, 128, 0, 0xFF40B561 },
+		{ 7, 4, 200, 1, 0x2B493B2A },
+		{ 7, 6, 0, 6, 0x774F06B0 },		// sym3, the symmetric team map for three teams of two
+		{ 0, 2, 248, 0, 0x13867D23 },	// a river map with its bridges
 	};
 	const Int numFingerprints = sizeof(theFingerprints) / sizeof(theFingerprints[0]);
 
@@ -17871,9 +18005,12 @@ TEST(the_generator_still_turns_a_seed_into_the_bytes_it_used_to)
 	struct LaneFingerprint { Int m_seed, m_players; const char *m_style; UnsignedInt m_crc; };
 	static const LaneFingerprint theLaneFingerprints[] =
 	{
-		{ 3, 2, "lane", 0xB9E57A36 },
-		{ 3, 6, "lane", 0x5E5E7C36 },
-		{ 3, 2, "lanea1b12", 0x9C8289DD },
+		{ 3, 2, "lane", 0x3EF27293 },
+		{ 3, 6, "lane", 0xA3851C70 },
+		{ 3, 2, "lanea1b12", 0x89895BB5 },
+		{ 6, 4, "aod", 0x1B9C1B2F },	// an Art of Defense map, its bridges over the lanes
+		{ 1, 2, "koth", 0xEE0B77FD },	// King of the Hill: the hill, its ways up and their flags
+		{ 3, 8, "koth", 0x7638D853 },
 	};
 	for( Int i = 0; i < (Int)( sizeof( theLaneFingerprints ) / sizeof( theLaneFingerprints[0] ) ); i++ )
 	{
@@ -18612,8 +18749,8 @@ TEST(a_template_map_comes_out_the_same_twice_and_every_start_walks_to_every_othe
 	// the bytes themselves, pinned like the generator's: a change here is a change to every template map's name
 	// Re-pinned for eadc837a1 (AOD bridges), whose version bump 28 -> 29 moved one bit of each, as it did
 	// the generator's own pins; the template map's bytes did not change. Version 32 (the layouts) moved them
-	// by its version byte alone the same way.
-	static const UnsignedInt theTemplateFingerprints[2] = { 0x65946231u, 0xA22EC887u };
+	// by its version byte alone the same way. Version 35 (rivers, bridges and one road network) moved the bytes too.
+	static const UnsignedInt theTemplateFingerprints[2] = { 0x313BA5B0u, 0xAFCFEEB5u };
 	for( Int players = 2; players <= 8; players += 6 )
 	{
 		RandomMapSettings settings;
@@ -18858,6 +18995,17 @@ TEST(a_river_town_crossing_keeps_its_bridge_ends_dry_and_says_what_it_left)
 	// bridge's place; the rest of the test works in that row or column's frame, u across, v along
 	Int siteV = -1, siteU0 = 0, siteU1 = 0, siteAxis = 0;
 	Real nearest = 1.0e9f;
+	// clear of the river's own bridges: a town copied with two decks through each other is no town of a shipped map
+	const Real BRIDGE_APART = 40.0f * MAP_XY_FACTOR;
+	auto byABridge = [&]( Int x, Int y ) -> Bool
+	{
+		for( Int i = 0; i < theRMGParse.m_numObjects; i++ )
+			if( ( theRMGParse.m_objectFlags[i] & FLAG_BRIDGE_FLAGS )
+				&& hypotf( theRMGParse.m_objectPositions[i].x - (Real)( x - B ) * MAP_XY_FACTOR,
+					theRMGParse.m_objectPositions[i].y - (Real)( y - B ) * MAP_XY_FACTOR ) < BRIDGE_APART )
+				return TRUE;
+		return FALSE;
+	};
 	for( Int axis = 0; axis < 2; axis++ )
 	{
 		auto wet = [&]( Int u, Int v ) -> Bool { return axis ? wetAt( v, u ) : wetAt( u, v ); };
@@ -18874,7 +19022,8 @@ TEST(a_river_town_crossing_keeps_its_bridge_ends_dry_and_says_what_it_left)
 				for( Int d = 1; d <= 20 && banks; d++ )
 					banks = !wet( run - d, v ) && !wet( u - 1 + d, v );
 				Real centre = hypotf( (Real)( v - H / 2 ), (Real)( run + length / 2 - W / 2 ) );
-				if( banks && centre < nearest )
+				const Int middle = run + length / 2;
+				if( banks && centre < nearest && !byABridge( axis ? v : middle, axis ? middle : v ) )
 				{
 					nearest = centre;
 					siteV = v; siteU0 = run; siteU1 = u; siteAxis = axis;
@@ -18962,12 +19111,13 @@ TEST(a_river_town_crossing_keeps_its_bridge_ends_dry_and_says_what_it_left)
 		if( carried > 0 && bridgeEnds < 2 )
 			printf( "  seed %d: crossing laid with %d bridge ends, notes:\n%s", settings.m_seed, bridgeEnds, report.m_notes.str() );
 		CHECK( carried == 0 || bridgeEnds >= 2 );
-		// a town the crossing cut short is in the notes with what it carried
+		// a town the crossing cut short is in the notes with what it carried, and so are houses the river took
 		if( carried > 0 && carried < houses )
 		{
-			if( strstr( report.m_notes.str(), "on the crossing)" ) == NULL )
+			const Bool said = strstr( report.m_notes.str(), "on the crossing)" ) || strstr( report.m_notes.str(), "stand in the water)" );
+			if( !said )
 				printf( "  seed %d: %d of %d houses on the crossing, notes:\n%s", settings.m_seed, carried, houses, report.m_notes.str() );
-			CHECK( strstr( report.m_notes.str(), "on the crossing)" ) != NULL );
+			CHECK( said );
 		}
 	}
 	// the test is about a crossing: one was laid
@@ -19791,9 +19941,9 @@ TEST(a_template_map_never_comes_smaller_than_its_tiny_size)
 	into, every end cut square, in the 0- and 45-degree doglegs of a grid path and in pieces shorter
 	than the exemplar's, and a pad brought along a stub flagged to join a road the pad left behind.
 	Heartland Shield at 4 seats had no tee, 44 ends in the open, none of them flagged to join, and 60%
-	of its segments on the grid's bearings. The exemplar is the generated one with a ring road laid
-	through its starts and that stub off the first start, the one way a test has roads without the
-	game's archives. */
+	of its segments on the grid's bearings. Now the roads are one network, a square of it at every start
+	and no end but off the map. The exemplar is the generated one with a ring road laid through its starts
+	and that stub off the first start, the one way a test has roads without the game's archives. */
 //-------------------------------------------------------------------------------------------------
 TEST(a_template_maps_roads_meet_the_roads_they_run_into_and_leave_no_stub)
 {
@@ -19855,40 +20005,34 @@ TEST(a_template_maps_roads_meet_the_roads_they_run_into_and_leave_no_stub)
 		return;
 	parseGeneratedMap( map );
 
-	// every road pair's ends, counted by exact point: the renderer joins two roads only where they share one
-	std::map< std::pair<Real, Real>, Int > ends, joins;
-	Int pairs = 0, stubs = 0, gridBearing = 0;
-	for( Int i = 0; i + 1 < theRMGParse.m_numObjects; i++ )
-	{
-		if( !( theRMGParse.m_objectFlags[i] & FLAG_ROAD_POINT1 ) || !( theRMGParse.m_objectFlags[i + 1] & FLAG_ROAD_POINT2 ) )
-			continue;
-		pairs++;
+	RMGRoadGraph roads = roadGraph();
+	Int ways = 0, stubs = 0, gridBearing = 0;
+	for( Int i = 0; i < theRMGParse.m_numObjects; i++ )
 		stubs += theRMGParse.m_objectNames[i] == "TestStub";
-		for( Int e = 0; e < 2; e++ )
+	// a start's square stands square to the map, and the ways leave it straight out
+	for( std::map< RMGRoadGraph::Point, std::vector<RMGRoadGraph::Point> >::iterator it = roads.m_beside.begin(); it != roads.m_beside.end(); ++it )
+		for( size_t n = 0; n < it->second.size(); n++ )
 		{
-			std::pair<Real, Real> at( theRMGParse.m_objectPositions[i + e].x, theRMGParse.m_objectPositions[i + e].y );
-			ends[at]++;
-			joins[at] |= ( theRMGParse.m_objectFlags[i + e] & FLAG_ROAD_JOIN ) != 0;
+			const RMGRoadGraph::Point& from = it->first;
+			const RMGRoadGraph::Point& to = it->second[n];
+			if( to < from || roads.m_square[from] || roads.m_square[to] )
+				continue;
+			ways++;
+			const Real degrees = fmodf( atan2f( to.second - from.second, to.first - from.first ) * 180.0f / PI + 360.0f, 45.0f );
+			gridBearing += std::min( degrees, 45.0f - degrees ) < 3.0f;
 		}
-		Real degrees = atan2f( theRMGParse.m_objectPositions[i + 1].y - theRMGParse.m_objectPositions[i].y,
-			theRMGParse.m_objectPositions[i + 1].x - theRMGParse.m_objectPositions[i].x ) * 180.0f / PI;
-		degrees = fmodf( degrees + 360.0f, 45.0f );
-		gridBearing += std::min( degrees, 45.0f - degrees ) < 3.0f;
-	}
-	Int tees = 0, bare = 0;
-	for( std::map< std::pair<Real, Real>, Int >::iterator it = ends.begin(); it != ends.end(); ++it )
-	{
-		tees += it->second >= 3;
-		bare += it->second == 1 && !joins[it->first];
-	}
-	printf( "  %d road pairs, %d tees, %d ends cut square, %d on the grid's bearings, %d stubs\n", pairs, tees, bare, gridBearing, stubs );
-	CHECK( pairs > 0 );
+	printf( "  %d road pairs, %d tees, %d ends on the map, %d of %d ways on the grid's bearings, %d stubs, %d of %d points in one network, %d of %d starts without a road\n",
+		roads.m_pairs, roads.m_tees, roads.m_openEnds, gridBearing, ways, stubs, roads.m_reached, (Int)roads.m_ends.size(), roads.m_roadlessStarts, roads.m_starts );
+	CHECK( ways > 0 );
 	// a road that runs into another ends on it
-	CHECK( tees > 0 );
-	// an end in the open fades out
-	CHECK_EQ( bare, 0 );
-	// a grid path pulled straight: at most a third of the segments on 0 or 45 degrees
-	CHECK( gridBearing * 3 <= pairs );
+	CHECK( roads.m_tees > 0 );
+	CHECK_EQ( roads.m_openEnds, 0 );
+	CHECK_EQ( roads.m_wet, 0 );
+	CHECK_EQ( roads.m_reached, (Int)roads.m_ends.size() );
+	CHECK_EQ( roads.m_starts, settings.m_numPlayers );
+	CHECK_EQ( roads.m_roadlessStarts, 0 );
+	// a grid path pulled straight: at most a third of the ways on 0 or 45 degrees
+	CHECK( gridBearing * 3 <= ways );
 	// a stub whose road stayed behind stays behind too
 	CHECK_EQ( stubs, 0 );
 }
@@ -20806,6 +20950,7 @@ TEST(a_seed_rolls_its_layout_and_each_layout_has_what_makes_it_one)
 			CHECK_EQ( features.m_crestReached, 0 );
 			CHECK_EQ( features.m_riverCells, 0 );
 			CHECK_EQ( features.m_wetlandPools, 0 );
+			CHECK_EQ( features.m_riverBridges, 0 );
 			if( layout == DRY )
 				CHECK_EQ( features.m_lakes, 0 );
 			if( layout == LAKES )
@@ -20857,6 +21002,60 @@ TEST(a_seed_rolls_its_layout_and_each_layout_has_what_makes_it_one)
 			}
 		}
 		CHECK_EQ( maps, 3 );
+	}
+
+	/* A river map's river has bridges as well as its fords: up to two on a Tiny map, whose bank may have no
+		room for one, and one to three from Medium up, where a bridge no road can come to is left out, each a pair of AodBridge ends the engine makes a logic bridge of, over water with both ends
+		on ground the first start drives to, raised over the water by the deck's height, and well clear of
+		every ford, which stays a way of its own. */
+	{
+		Int maps = 0, bridges = 0;
+		for( Int seed = 0; seed < 200 && maps < 6; seed++ )
+		{
+			if( RandomMapGenerator::layoutForSeed( seed ) != RIVER )
+				continue;
+			RandomMapSettings settings;
+			settings.m_seed = seed;
+			settings.m_numPlayers = maps % 2 == 0 ? 2 : 4;
+			const Bool tiny = maps >= 4;
+			settings.m_playableCells = RandomMapGenerator::cellsFor( tiny ? RANDOM_MAP_SIZE_TINY : RANDOM_MAP_SIZE_NORMAL, settings.m_numPlayers );
+			maps++;
+			RandomMapFeatures features;
+			RandomMapGenerator::naturalFeatures( settings, features );
+			std::vector<char> bytes;
+			RandomMapGenerator::generate( settings, bytes );
+			parseGeneratedMap( bytes );
+			Real waterZ = 0.0f;
+			for( UnsignedInt w = 0; w < theRMGParse.m_waterPolygons.size(); w++ )
+				if( theRMGParse.m_waterRivers[w] )
+					waterZ = theRMGParse.m_waterPolygons[w][0].z;
+			Int pairs = 0, lowEnds = 0;
+			for( Int o = 0; o + 1 < theRMGParse.m_numObjects; o++ )
+			{
+				if( !( theRMGParse.m_objectFlags[o] & FLAG_BRIDGE_POINT1 ) )
+					continue;
+				pairs += ( theRMGParse.m_objectFlags[o + 1] & FLAG_BRIDGE_POINT2 ) && theRMGParse.m_objectNames[o].startsWith( "AodBridge" ) ? 1 : 0;
+				for( Int e = 0; e < 2; e++ )
+				{
+					const Coord3D& at = theRMGParse.m_objectPositions[o + e];
+					const Int x = (Int)floorf( at.x / MAP_XY_FACTOR + 0.5f ) + theRMGParse.m_border;
+					const Int y = (Int)floorf( at.y / MAP_XY_FACTOR + 0.5f ) + theRMGParse.m_border;
+					lowEnds += theRMGParse.m_heights[y * theRMGParse.m_width + x] * MAP_HEIGHT_SCALE < waterZ + 11.0f ? 1 : 0;
+				}
+			}
+			printf( "  river seed %d, %dp %d cells: %d bridges, %d pairs in the map, %d ends low, %d faults, nearest ford %.0f cells off; %s\n",
+				seed, settings.m_numPlayers, settings.m_playableCells, features.m_riverBridges, pairs, lowEnds, features.m_bridgeFaults,
+				features.m_bridgeFordApart, features.m_playable ? "playable" : "NOT PLAYABLE" );
+			CHECK( features.m_playable );
+			CHECK( features.m_riverBridges >= ( tiny ? 0 : 1 ) && features.m_riverBridges <= ( tiny ? 2 : 3 ) );
+			bridges += features.m_riverBridges;
+			CHECK_EQ( pairs, features.m_riverBridges );
+			CHECK_EQ( lowEnds, 0 );
+			CHECK_EQ( features.m_bridgeFaults, 0 );
+			CHECK( features.m_bridgeFordApart >= 18.0f );
+		}
+		CHECK_EQ( maps, 6 );
+		CHECK( bridges > maps );
 	}
 
 	/* What a sweep of seeds 100 on, two to eight seats on the Tiny, Medium and Huge sizes, found first:
@@ -35075,8 +35274,10 @@ TEST(apocalypse_lights_stagger_across_dusk_and_dawn)
 	lane as long and its stops as far from the middle as lane 1's. Every lane family (each forced in turn) at one,
 	two, four and six seats, nine asked for six; the seed alone at three and five; then 40 seeds alone at each of
 	one, two, four and six seats, since every seed draws its own lane (how many gave way to another family, and
-	how many fell back to the plain switchback, is printed and none may fall back). */
-TEST(an_aod_map_walks_every_lane_from_its_entry_to_the_exit)
+	how many fell back to the plain switchback, is printed and none may fall back). AOD_WALK_PARTS tests share the
+	maps out, a run of every seat count at a time, for ctest -j to walk side by side. */
+static const Int AOD_WALK_PARTS = 4;
+static void walkAodMaps( Int part )
 {
 	CHECK( bootOnce() );
 	CHECK( RandomMapGenerator::styleNamed( "aod" ) != 0 );
@@ -35086,9 +35287,12 @@ TEST(an_aod_map_walks_every_lane_from_its_entry_to_the_exit)
 	const Int forcedCases = RandomMapGenerator::aodFamilyCount() * perFamily;
 	const Int sweep = 40 * perFamily;
 	const Int cases = forcedCases + 2 + sweep;
-	Int gaveWay = 0, fellBack = 0;
+	Int gaveWay = 0, fellBack = 0, walked = 0;
 	for( Int c = 0; c < cases; c++ )
 	{
+		if( ( c / perFamily ) % AOD_WALK_PARTS != part )
+			continue;
+		walked++;
 		const Bool forced = c < forcedCases;
 		const Bool swept = c >= forcedCases + 2;
 		const Int family = forced ? c / perFamily : -1;
@@ -35530,9 +35734,14 @@ TEST(an_aod_map_walks_every_lane_from_its_entry_to_the_exit)
 						CHECK( dx * dx + dy * dy > 400.0f );
 					}
 	}
-	printf( "  aod seed sweep: %d maps, %d gave way to another family, %d fell back to the plain switchback\n", sweep, gaveWay, fellBack );
+	printf( "  aod seed sweep: %d of %d maps, %d gave way to another family, %d fell back to the plain switchback\n", walked, cases, gaveWay, fellBack );
+	CHECK( walked >= cases / AOD_WALK_PARTS - perFamily );
 	RandomMapGenerator::setAodFamilyForTests( -1 );
 }
+TEST(an_aod_map_walks_every_lane_from_its_entry_to_the_exit_1_of_4) { walkAodMaps( 0 ); }
+TEST(an_aod_map_walks_every_lane_from_its_entry_to_the_exit_2_of_4) { walkAodMaps( 1 ); }
+TEST(an_aod_map_walks_every_lane_from_its_entry_to_the_exit_3_of_4) { walkAodMaps( 2 ); }
+TEST(an_aod_map_walks_every_lane_from_its_entry_to_the_exit_4_of_4) { walkAodMaps( 3 ); }
 
 /** TerrainHeightSampling::isClearLineOfSight over the parsed map's height bytes, depth scaled: the same walk
 	over the cells (each the highest of its four corners, half a unit of slop), with every height over the lane
@@ -35729,16 +35938,18 @@ TEST(aod_lane_floor_hides_behind_its_rim_but_build_ground_is_in_reach)
 	{
 		const Real mean = spots[o] > 0 ? 100.0f * seen[o] / (Real)spots[o] : 0.0f;
 		const Real meanShallow = spots[o] > 0 ? 100.0f * seenShallow[o] / (Real)spots[o] : 0.0f;
-		printf( "  aod sight from %3.0f out: %4d gun spots see %3.0f%% of the lane in reach over the ground (a 12.5-unit trench %3.0f%%)\n",
+		printf( "  aod sight from %3.0f out: %4d gun spots see %4.1f%% of the lane in reach over the ground (a 12.5-unit trench %4.1f%%)\n",
 			theOut[o], spots[o], mean, meanShallow );
 		CHECK( spots[o] > 100 );
-		// the pin: the rim sees most of it, from 130 out the ground hides most of it, from 170 even on the shallowest trench
+		/* the pin: the rim sees most of it, from 130 out the ground hides most of it, from 170 half of it even on the
+			shallowest trench, which no map digs (49.0 of it seen before the ground under the bridges was cut to the
+			deck on 2026-12-22, 50.0 since; the trench as it is dug 1.9 both times) */
 		if( theOut[o] <= 90.0f )
 			CHECK( mean > 50.0f );
 		if( theOut[o] >= 130.0f )
 			CHECK( mean < 25.0f );
 		if( theOut[o] >= 170.0f )
-			CHECK( meanShallow < 50.0f );
+			CHECK( meanShallow < 52.0f );
 	}
 	printf( "  aod build ground: %d of %d points of lane 1's middle have none within 150 units\n", outOfReach, lanePoints );
 	CHECK_EQ( outOfReach, 0 );
@@ -37389,8 +37600,8 @@ TEST(koth_board_shows_the_top_three_and_the_viewers_team_below_them)
 	CHECK_EQ( Koth_boardPlace( scores, 6, 4 ), 6 );
 }
 
-// every start walks to every other, its money and the hill's crown up a ramp, at every seat count, the room's size and the least
-TEST(koth_ramps_climb_at_one_even_grade_with_no_step_or_cliff_cell)
+// a unit drives straight up the hill from every start, at every seat count, the room's size and the least
+TEST(koth_hill_climbs_straight_up_from_every_start_with_no_step_or_cliff_cell)
 {
 	CHECK( bootOnce() );
 	for( Int players = 2; players <= 8; players++ )
@@ -37404,15 +37615,16 @@ TEST(koth_ramps_climb_at_one_even_grade_with_no_step_or_cliff_cell)
 			if( seed % 2 == 0 )
 				settings.m_playableCells = 1;
 			RandomMapGenerator::clampSettings( settings );
-			Int rampCells = 0;
-			const Int faults = RandomMapGenerator::kothRampFaults( settings, &rampCells );
-			// every ramp at least 4 cells wide and 15 long
-			CHECK( rampCells >= std::min( 8, players >= 4 ? players : 2 * players ) * 4 * 15 );
+			Int climbCells = 0;
+			const Int faults = RandomMapGenerator::hillClimbFaults( settings, &climbCells );
+			// every way up at least 5 cells wide and 15 long
+			CHECK( climbCells >= players * 5 * 15 );
 			CHECK_EQ( faults, 0 );
 		}
 	}
 }
 
+// every start walks to every other, its money and the hill's crown, at the same counts and sizes
 TEST(koth_map_every_start_walks_to_the_others_and_up_to_the_crown)
 {
 	CHECK( bootOnce() );
@@ -37430,6 +37642,84 @@ TEST(koth_map_every_start_walks_to_the_others_and_up_to_the_crown)
 				settings.m_playableCells = smallestAsked;
 			RandomMapGenerator::clampSettings( settings );
 			CHECK( RandomMapGenerator::isPlayable( settings ) );
+		}
+	}
+}
+
+// a flag at each corner of every start's way up, on the crown, in the open ground round the tower and out of the way itself
+TEST(koth_every_way_up_has_a_flag_at_both_its_corners)
+{
+	CHECK( bootOnce() );
+	const Real leastAside = 30.0f, mostAside = 150.0f;	// one gives way to a road, further from the way
+	for( Int players = 2; players <= 8; players++ )
+	{
+		RandomMapSettings settings;
+		settings.m_style = RandomMapGenerator::styleNamed( "koth" );
+		settings.m_seed = players;
+		settings.m_numPlayers = players;
+		RandomMapGenerator::clampSettings( settings );
+		std::vector<char> bytes;
+		RandomMapGenerator::generate( settings, bytes );
+		parseGeneratedMap( bytes );
+
+		Coord3D tower = { 0.0f, 0.0f, 0.0f };
+		std::vector<Coord3D> flags;
+		for( UnsignedInt o = 0; o < theRMGParse.m_objectNames.size(); o++ )
+		{
+			if( theRMGParse.m_objectNames[o] == "KothTower" )
+				tower = theRMGParse.m_objectPositions[o];
+			else if( theRMGParse.m_objectNames[o] == "KothFlag" )
+				flags.push_back( theRMGParse.m_objectPositions[o] );
+		}
+		CHECK( (Int)flags.size() >= players );
+		CHECK( (Int)flags.size() <= 2 * players );
+		for( const Coord3D& flag : flags )
+			CHECK( hypotf( flag.x - tower.x, flag.y - tower.y ) < (Real)KOTH_OPEN_RADIUS );
+
+		Int starts = 0;
+		for( UnsignedInt w = 0; w < theRMGParse.m_waypointNames.size(); w++ )
+		{
+			if( !theRMGParse.m_waypointNames[w].startsWith( "Player_" ) || !theRMGParse.m_waypointNames[w].endsWith( "_Start" ) )
+				continue;
+			starts++;
+			const Real outX = theRMGParse.m_waypointPositions[w].x - tower.x, outY = theRMGParse.m_waypointPositions[w].y - tower.y;
+			const Real out = hypotf( outX, outY );
+			Real nearestLeft = mostAside, nearestRight = mostAside;
+			for( const Coord3D& flag : flags )
+			{
+				const Real flagX = flag.x - tower.x, flagY = flag.y - tower.y;
+				if( flagX * outX + flagY * outY <= 0.0f )
+					continue;
+				const Real aside = ( outX * flagY - outY * flagX ) / out;
+				( aside > 0.0f ? nearestLeft : nearestRight ) = min( aside > 0.0f ? nearestLeft : nearestRight, fabsf( aside ) );
+			}
+			CHECK( nearestLeft > leastAside && nearestLeft < mostAside );
+			CHECK( nearestRight > leastAside && nearestRight < mostAside );
+		}
+		CHECK_EQ( starts, players );
+	}
+}
+
+// the dead walk in from every spawn over the ground alone, and the river still has bridges with a road at both ends
+TEST(apocalypse_map_lets_the_dead_in_from_every_spawn_and_bridges_its_river)
+{
+	CHECK( bootOnce() );
+	for( Int players = 1; players <= 4; players++ )
+	{
+		for( Int seed = 1; seed <= 2; seed++ )
+		{
+			RandomMapSettings settings;
+			settings.m_style = RandomMapGenerator::styleNamed( "apocalypse" );
+			CHECK( settings.m_style != 0 );
+			settings.m_seed = seed * 7 + players;
+			settings.m_numPlayers = players;
+			RandomMapGenerator::clampSettings( settings );
+			RandomMapFeatures features;
+			RandomMapGenerator::naturalFeatures( settings, features );
+			CHECK( features.m_playable );
+			CHECK( features.m_riverBridges >= 1 );
+			CHECK( features.m_riverBridges <= 2 );
+			CHECK_EQ( features.m_bridgeFaults, 0 );
 		}
 	}
 }

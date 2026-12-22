@@ -42,6 +42,7 @@
 #include "Common/TerrainTypes.h"
 #include "Common/ThingTemplate.h"
 #include "GameClient/GameClient.h"
+#include "GameClient/ObserverCamera.h"
 #include "GameClient/ParticleSys.h"
 #include "GameClient/Snow.h"
 #include "GameClient/TerrainRoads.h"
@@ -448,7 +449,61 @@ namespace
 		v.u1 = u;
 		v.v1 = t;
 	}
+
+	struct GrassPaint
+	{
+		const UnsignedByte *rgb = NULL;
+		BladeStyle style = NO_BLADES;
+		UnsignedByte alpha[4] = {};
+		Bool flip = FALSE;
+
+		Vector3 colour(Real u, Real v) const
+		{
+			// One quadrant of the tile's 16x16 BGRA mip. Each quadrant is one map cell.
+			if (!rgb) return Vector3(0, 0, 0);
+			const UnsignedByte *p = rgb + 4 * (16 * min(7, (Int)(8*v)) + min(7, (Int)(8*u)));
+			return Vector3(p[2], p[1], p[0]) * (1.0f / 255);
+		}
+	};
+
+	struct GrassCell
+	{
+		GrassPaint paint[3];
+		Int x, y;
+		Bool planted;
+		UnsignedInt light;
+		Real canopy;
+		Real bushU, bushV, bushRadius;
+	};
 }
+
+struct W3DGrassBuffer::BladeBake
+{
+	Slot *slot = NULL;
+	Bool field = FALSE;
+	Real share = 1;						///< of its clumps, those to upload
+	Int x0 = 0, y0 = 0;				///< the patch's first cell
+	Vector3 sun;
+	BladeShade shade{MAP_XY_FACTOR, 0, 0};
+	Int contactCells = 0;
+	Int clumps = 0;						///< Slot::clumps to be
+	std::vector<GrassCell> cells;
+	GrassArt::Mesh clump;
+	std::vector<VertexFormatXYZNDUV1> vertices;
+	std::vector<UnsignedShort> indices;
+	std::vector<UnsignedInt> ends;	///< Slot::ends to be
+
+	/// The most a patch can take, so that no worker has to allocate (JobSystem.h).
+	BladeBake()
+	{
+		vertices.reserve(65535);
+		indices.reserve(65535);
+		ends.reserve(max(GrassDetail::PATCH_CELLS * GrassDetail::PATCH_CELLS * GrassDetail::ROUNDS,
+			BLADE_CELLS * BLADE_CELLS * GrassDetail::DENSE_ROUNDS));
+		clump.vertices.reserve(128);
+		clump.indices.reserve(256);
+	}
+};
 
 W3DGrassBuffer::W3DGrassBuffer(BaseHeightMapRenderObjClass *terrain) :
 	m_terrain(terrain),
@@ -1850,61 +1905,7 @@ namespace
 		return (unit(hash(i,j,salt))*(1-u) + unit(hash(i+1,j,salt))*u)*(1-v)
 			+ (unit(hash(i,j+1,salt))*(1-u) + unit(hash(i+1,j+1,salt))*u)*v;
 	}
-
-	struct GrassPaint
-	{
-		const UnsignedByte *rgb = NULL;
-		BladeStyle style = NO_BLADES;
-		UnsignedByte alpha[4] = {};
-		Bool flip = FALSE;
-
-		Vector3 colour(Real u, Real v) const
-		{
-			// One quadrant of the tile's 16x16 BGRA mip. Each quadrant is one map cell.
-			if (!rgb) return Vector3(0, 0, 0);
-			const UnsignedByte *p = rgb + 4 * (16 * min(7, (Int)(8*v)) + min(7, (Int)(8*u)));
-			return Vector3(p[2], p[1], p[0]) * (1.0f / 255);
-		}
-	};
-
-	struct GrassCell
-	{
-		GrassPaint paint[3];
-		Int x, y;
-		Bool planted;
-		UnsignedInt light;
-		Real canopy;
-		Real bushU, bushV, bushRadius;
-	};
 }
-
-struct W3DGrassBuffer::BladeBake
-{
-	Slot *slot = NULL;
-	Bool field = FALSE;
-	Real share = 1;						///< of its clumps, those to upload
-	Int x0 = 0, y0 = 0;				///< the patch's first cell
-	Vector3 sun;
-	BladeShade shade{MAP_XY_FACTOR, 0, 0};
-	Int contactCells = 0;
-	Int clumps = 0;						///< Slot::clumps to be
-	std::vector<GrassCell> cells;
-	GrassArt::Mesh clump;
-	std::vector<VertexFormatXYZNDUV1> vertices;
-	std::vector<UnsignedShort> indices;
-	std::vector<UnsignedInt> ends;	///< Slot::ends to be
-
-	/// The most a patch can take, so that no worker has to allocate (JobSystem.h).
-	BladeBake()
-	{
-		vertices.reserve(65535);
-		indices.reserve(65535);
-		ends.reserve(max(GrassDetail::PATCH_CELLS * GrassDetail::PATCH_CELLS * GrassDetail::ROUNDS,
-			BLADE_CELLS * BLADE_CELLS * GrassDetail::DENSE_ROUNDS));
-		clump.vertices.reserve(128);
-		clump.indices.reserve(256);
-	}
-};
 
 // What a patch takes from the map, on the drawing thread: getExtraAlphaUVData keeps its answers.
 void W3DGrassBuffer::readBlades(BladeBake &bake, Slot &slot, Int key, Bool field)
@@ -2591,24 +2592,26 @@ void W3DGrassBuffer::drawChunks(CameraClass *camera, const Matrix3D &world, cons
 	// time for stay out until the view has every one, and so do blades a zoom in brings into range.
 	// One jump on another is the minimap dragged: the blades wait for the hand to stop.
 	const Bool newView = GrassDetail::newView(stayed, left);
-	Bool jumped = newView;
+	const Bool moved = GrassDetail::jumped(missing, numNear, stayed, left);
+	Bool jumped = moved;
 	if (layer == DETAIL_GRASS) {
 		const Bool bare = newView && missing > 0;
-		if (newView && !bare) m_bladesShown = 1.0f;
-		else if (bare && m_bladesJumped) m_bladesShown = 0.0f;
+		const Bool cutIntoRange = stayed + left == 0 && lod.blades > GrassDetail::FAINT_BLADES;
+		// -directorrecord's corner window draws every frame twice, each time a new view and no drag
+		if (newView && (!bare || cutIntoRange)) m_bladesShown = 1.0f;
+		else if (bare && m_bladesJumped && !TheObserverCamera.isWindowDrawn()) m_bladesShown = 0.0f;
 		m_bladesJumped = bare;
-		jumped = newView && m_bladesShown > 0.0f;
+		jumped = moved && m_bladesShown > 0.0f;
 	}
 	if (jumped) {
 		deadline = Clock_Ticks() + Clock_Ticks_Per_Second() * JUMP_BUDGET_MS / 1000;
 	}
-	const Bool bladesOut = layer == DETAIL_GRASS && (jumped || m_bladesShown <= 0.0f);
 	if (field) {
-		m_rounds = newView ? lod.rounds
+		m_rounds = moved ? lod.rounds
 			: GrassDetail::followed(m_rounds, lod.rounds, Real(GrassDetail::FIELD_TARGET) / max(eligible, 1));
 		lod.rounds = m_rounds;
 	} else if (blades) {
-		m_blades = newView || bladesOut ? lod.blades
+		m_blades = moved || m_bladesShown <= 0.0f ? lod.blades
 			: GrassDetail::followed(m_blades, lod.blades, Real(lod.target) / (GrassDetail::DENSE_ROUNDS * max(eligible, 1)));
 	}
 	auto clumpsAt = [](const Slot &slot, Real share) {
@@ -2645,7 +2648,8 @@ void W3DGrassBuffer::drawChunks(CameraClass *camera, const Matrix3D &world, cons
 		Slot *&slot = m_drawSlots[n];
 		// a zoom in wants more of a patch than was worth uploading from afar
 		const Bool tooFew = slot && layer == DETAIL_GRASS && clumpsAt(*slot, m_blades) > (Int)slot->ends.size();
-		if (slot && ((slot->dirty && builds < guaranteed && !(bladesOut && missing > 0)) || (tooFew && mayBuild()))) {
+		// the old pieces of a dirty one still cover its ground: what covers none goes first
+		if (slot && ((slot->dirty && builds + missing < guaranteed) || (tooFew && mayBuild()))) {
 			bake(*slot, key);
 			builds++;
 		} else if (slot == NULL && mayBuild()) {

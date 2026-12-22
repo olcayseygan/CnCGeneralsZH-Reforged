@@ -202,10 +202,10 @@ TEST(a_jump_is_a_view_that_has_little_of_the_last_picture_left)
 	CHECK(newView(0,0)); // the first picture
 	CHECK(newView(14,120)); // a minimap click
 	CHECK(newView(34,100)); // a cut from a wide shot to a close one of the same spot
-	CHECK(!newView(164,0)); // a camera at rest
-	CHECK(!newView(152,12)); // the strip a pan uncovers
-	CHECK(!newView(4,0)); // a pan from bare ground onto a lawn
-	CHECK(!newView(6,0)); // a blast up close clears the patches it covers
+	CHECK(!newView(164,0) && !jumped(0,164,164,0)); // a camera at rest
+	CHECK(!newView(152,12) && !jumped(12,164,152,12)); // the strip a pan uncovers
+	CHECK(!newView(33,0) && jumped(102,135,33,0)); // the camera reset from close up: a cut outwards
+	CHECK(!newView(90,57) && jumped(57,147,90,57)); // a minimap click nearby
 }
 
 TEST(dense_grass_roots_and_clump_indices_are_stable_and_bounded)

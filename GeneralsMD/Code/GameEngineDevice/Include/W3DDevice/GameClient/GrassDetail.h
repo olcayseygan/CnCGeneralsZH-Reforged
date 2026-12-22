@@ -142,14 +142,22 @@ inline float uploaded(float drawn)
 	return (std::min)(1.f,(std::max)(LEAST_UPLOADED,2*drawn));
 }
 
-// A minimap jump or a film's cut: more of the last picture's patches have left the view than stayed in
-// it. Baked a few a picture from the middle out, the missing ones were a circle of cover growing over
-// the ground for more than a second. A pan onto a lawn or a blast up close also wants many patches at
-// once, but beside ones the player is looking at.
+// A minimap jump or a film's cut: more of the last picture's patches have left the view than stayed in it.
 inline bool newView(int stayed, int left)
 {
 	return left >= stayed;
 }
+
+// Any picture that shows much ground the last one did not: a new view, but also a hop beside the old
+// one or a cut outwards on the same spot, which keep patches the player was looking at. Baked a few a
+// picture from the middle out, the missing ones were a circle of cover growing over the ground.
+inline bool jumped(int missing, int visible, int stayed, int left)
+{
+	return newView(stayed,left) || missing*4 > visible;
+}
+
+// Blades asked for as thin as this are only coming into range of a zoom in; a cut asks for more at once.
+constexpr float FAINT_BLADES = .02f;
 
 // How far the curved blades are in. A jump's own picture has them when it could bake every patch. On a
 // machine too slow for that they stay out until the view has them all; then they come up over the

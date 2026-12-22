@@ -223,6 +223,7 @@ public:
 	void setAlwaysVisible(Bool on) {m_alwaysVisible = on;}
 	/// Notify that an object moved, so check for collisions.
 	void unitMoved(Object *unit);
+	Bool touchesTree(const Object *unit) const;	///< would unitMoved push or topple anything; asked from jobs
 	/// Add a type of tree.  Name is the w3d model name.
 	Int addTreeType(const W3DTreeDrawModuleData *data);
 	/// Updates a tree's location.  
@@ -414,6 +415,7 @@ protected:
 	void updateTexture(void);
 
 	Int  getPartitionBucket(const Coord3D &pos) const;
+	template <class Visit> void visitTreesTouched(const Object *unit, Visit visit) const;
 
 	void updateTopplingTree(TTree *tree);
 	Bool stepBurningTree(Int index, UnsignedInt now);	///< TRUE when its char deepens a step, so its vertices are written again

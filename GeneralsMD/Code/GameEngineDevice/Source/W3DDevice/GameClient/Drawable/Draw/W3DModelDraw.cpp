@@ -4960,18 +4960,57 @@ Int W3DModelDraw::getCurrentBonePositions(
 }
 
 //-------------------------------------------------------------------------------------------------
-void W3DModelDraw::reactToTransformChange( const Matrix3D* oldMtx, 
-																					 const Coord3D* oldPos, 
-																					 Real oldAngle )
-{
+static const Real SHORTEST_STRIDE = 4.0f;	///< a soldier's trail through snow is pressed a stride at a time: each press walks the same ridge again
 
-	// set the position of our render object
+/// a soldier leaves no track of his own but wades through lying snow
+static Bool wadesThroughSnow( const Drawable *draw )
+{
+	return TheTerrainRenderObject != NULL && TheTerrainRenderObject->snowLies() && draw->isKindOf(KINDOF_INFANTRY);
+}
+
+//-------------------------------------------------------------------------------------------------
+void W3DModelDraw::moveRenderObject()
+{
 	if( m_renderObject )
 	{
 		Matrix3D mtx = *getDrawable()->getTransformMatrix();
 		adjustTransformMtx(mtx);
 		m_renderObject->Set_Transform(mtx);
 	}
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool W3DModelDraw::leavesNothingBehind() const
+{
+	const Drawable *draw = getDrawable();
+	const Coord3D *pos = draw->getPosition();
+	if (m_trackRenderObject)
+	{
+		const Object *obj = draw->getObject();
+		if ( m_fullyObscuredByShroud || obj == NULL || obj->testStatus( OBJECT_STATUS_STEALTHED ) )
+			return m_trackRenderObject->isCapped();
+		Thing::CachePeek trackReadLeavesNoCache;
+		return !obj->isSignificantlyAboveTerrain() && m_trackRenderObject->isShortOfNextEdge(pos->x, pos->y);
+	}
+	return !wadesThroughSnow( draw ) || (Vector3(pos->x, pos->y, 0.0f) - m_wadedFrom).Length2() < sqr(SHORTEST_STRIDE);
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool W3DModelDraw::reactToTransformChangeInJob()
+{
+	// a bone to stand on is looked up once for all the drawables of a kind, on the first ask
+	if (getW3DModelDrawModuleData()->m_attachToDrawableBone.isNotEmpty() || !leavesNothingBehind())
+		return FALSE;
+	moveRenderObject();
+	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+void W3DModelDraw::reactToTransformChange( const Matrix3D* oldMtx,
+																					 const Coord3D* oldPos,
+																					 Real oldAngle )
+{
+	moveRenderObject();
 
 	if (m_trackRenderObject)
 	{
@@ -4996,12 +5035,11 @@ void W3DModelDraw::reactToTransformChange( const Matrix3D* oldMtx,
 			m_trackRenderObject->addEdgeToTrack(pos->x, pos->y);
 		}
 	}
-	else if (TheTerrainRenderObject != NULL && TheTerrainRenderObject->snowLies() && getDrawable()->isKindOf(KINDOF_INFANTRY))
+	else if (wadesThroughSnow( getDrawable() ))
 	{
-		// a soldier leaves no track of his own but wades through lying snow; seen by the tank's rules above
+		// seen by the tank's rules above
 		const Real BOOTS_HALF_WIDTH = 0.9f;	// narrower than a texel of the tracks it would break into dashes
 		const Real BOOTS_WEIGHT = 0.5f;			// half as deep as a tread, and snowed shut the sooner
-		const Real SHORTEST_STRIDE = 4.0f;	// pressed a stride at a time: each press walks the same ridge again
 		const Real LONGEST_STRIDE = 10.0f;	// further is no walk: his first place on the map, or a jump
 		const Object *soldier = getDrawable()->getObject();
 		const Vector3 waded = m_wadedFrom;	// oldPos is the new place too (Drawable::flushPendingTransform)

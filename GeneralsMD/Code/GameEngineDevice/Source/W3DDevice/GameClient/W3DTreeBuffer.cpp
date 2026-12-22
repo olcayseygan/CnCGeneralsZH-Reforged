@@ -1482,11 +1482,11 @@ void W3DTreeBuffer::freeTreeBuffers(void)
 }
 
 //=============================================================================
-// W3DTreeBuffer::unitMoved
+// W3DTreeBuffer::visitTreesTouched
 //=============================================================================
-/** Check to see if a unit collided with a tree/grass/bush. */
+/** Calls visit with the index of every tree within the unit's reach, until it answers FALSE. */
 //=============================================================================
-void W3DTreeBuffer::unitMoved(Object *unit)
+template <class Visit> void W3DTreeBuffer::visitTreesTouched(const Object *unit, Visit visit) const
 {
 	if (unit->isKindOf(KINDOF_IMMOBILE)) {
 		// This is the initial positioning of the object, and we don't care. jba. [6/5/2003]
@@ -1539,25 +1539,49 @@ void W3DTreeBuffer::unitMoved(Object *unit)
 				Coord3D delta;
 				delta.set(m_trees[treeNdx].location.X, m_trees[treeNdx].location.Y, m_trees[treeNdx].location.Z );
 				delta.sub(&pos);
-				if (radius*radius>delta.lengthSqr()) {
-					bool canTopple = unit->getCrusherLevel() > 1;
-					if (canTopple && m_treeTypes[m_trees[treeNdx].treeType].m_data->m_doTopple) {
-						// Give a vector with direction to thing.
-						Coord3D toppleVector;
-						toppleVector.set(m_trees[treeNdx].location.X, m_trees[treeNdx].location.Y, 0);
-						toppleVector.x -= unit->getPosition()->x;
-						toppleVector.y -= unit->getPosition()->y;
-						applyTopplingForce(m_trees+treeNdx, &toppleVector, 0, W3D_TOPPLE_OPTIONS_NONE);
-					} else if (m_treeTypes[m_trees[treeNdx].treeType].m_data->m_framesToMoveOutward>1) {
-						pushAsideTree(m_trees[treeNdx].drawableID, &pos, unit->getUnitDirectionVector2D(), unit->getID());
-					}
-				}
+				if (radius*radius>delta.lengthSqr() && !visit(treeNdx))
+					return;
 				treeNdx = m_trees[treeNdx].nextInPartition;
 			}
 		}
 	}
+}
 
+//=============================================================================
+// W3DTreeBuffer::touchesTree
+//=============================================================================
+Bool W3DTreeBuffer::touchesTree(const Object *unit) const
+{
+	Bool touches = FALSE;
+	visitTreesTouched(unit, [&touches](Int) {
+		touches = TRUE;
+		return FALSE;
+	});
+	return touches;
+}
 
+//=============================================================================
+// W3DTreeBuffer::unitMoved
+//=============================================================================
+/** Check to see if a unit collided with a tree/grass/bush. */
+//=============================================================================
+void W3DTreeBuffer::unitMoved(Object *unit)
+{
+	visitTreesTouched(unit, [this, unit](Int treeNdx) {
+		const Coord3D pos = *unit->getPosition();
+		const Bool canTopple = unit->getCrusherLevel() > 1;
+		if (canTopple && m_treeTypes[m_trees[treeNdx].treeType].m_data->m_doTopple) {
+			// Give a vector with direction to thing.
+			Coord3D toppleVector;
+			toppleVector.set(m_trees[treeNdx].location.X, m_trees[treeNdx].location.Y, 0);
+			toppleVector.x -= pos.x;
+			toppleVector.y -= pos.y;
+			applyTopplingForce(m_trees+treeNdx, &toppleVector, 0, W3D_TOPPLE_OPTIONS_NONE);
+		} else if (m_treeTypes[m_trees[treeNdx].treeType].m_data->m_framesToMoveOutward>1) {
+			pushAsideTree(m_trees[treeNdx].drawableID, &pos, unit->getUnitDirectionVector2D(), unit->getID());
+		}
+		return TRUE;
+	});
 }
 
 //=============================================================================

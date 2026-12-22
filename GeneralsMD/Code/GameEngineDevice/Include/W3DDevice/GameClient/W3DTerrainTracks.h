@@ -71,6 +71,8 @@ public:
 	void init( Real width, Real length, const Char *texturename);	///<allocate W3D resources and set size
 	void addEdgeToTrack(Real x, Real y);	///< add a new segment to the track
 	void addCapEdgeToTrack(Real x, Real y);	///< cap the existing segment so we can resume at an unconnected position.
+	Bool isCapped(void) const {return m_haveCap;}	///< addCapEdgeToTrack would do nothing
+	Bool isShortOfNextEdge(Real x, Real y) const;	///< addEdgeToTrack would do nothing; asked from jobs
 	void setAirborne(void) {m_airborne = true; }	///< Starts a new section of track, generally after going airborne.
 	void setOwnerDrawable(const Drawable *owner) {m_ownerDrawable = owner;}
 

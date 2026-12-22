@@ -2646,6 +2646,14 @@ void BaseHeightMapRenderObjClass::unitMoved( Object *unit )
 }
 
 //=============================================================================
+// BaseHeightMapRenderObjClass::touchesTree
+//=============================================================================
+Bool BaseHeightMapRenderObjClass::touchesTree( const Object *unit ) const
+{
+	return m_treeBuffer != NULL && m_treeBuffer->touchesTree(unit);
+}
+
+//=============================================================================
 // BaseHeightMapRenderObjClass::removeTreesAndPropsForConstruction
 //=============================================================================
 /** Tell that a unit moved.*/

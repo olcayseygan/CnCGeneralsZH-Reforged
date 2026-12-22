@@ -248,9 +248,10 @@ public:
 				const float px = x + 0.5f - ax, py = y + 0.5f - ay;
 				const float t = length2 > 0.0f ? clampUnit((px * wayX + py * wayY) / length2) : 0.0f;
 				const float dx = px - wayX * t, dy = py - wayY * t;
-				const float off = sqrtf(dx * dx + dy * dy) - half;
-				if (off >= 0.5f + RIDGE_TEXELS)
+				const float away2 = dx * dx + dy * dy;
+				if (away2 >= reach * reach)
 					continue;
+				const float off = sqrtf(away2) - half;
 				unsigned char &texel = m_texels[(size_t)y * m_width + x];
 				if (off < 0.5f) {
 					const int pressed = UNTOUCHED + (int)(DEEPEST_PRESS * weight * clampUnit(0.5f - off));

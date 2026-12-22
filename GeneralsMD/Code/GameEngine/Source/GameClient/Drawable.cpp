@@ -46,6 +46,7 @@
 #include "Common/GameLOD.h"
 #include "Common/GameState.h"
 #include "Common/GlobalData.h"
+#include "Common/JobSystem.h"
 #include "Common/ModuleFactory.h"
 #include "Common/PerfTimer.h"
 #include "Common/Player.h"
@@ -7501,13 +7502,36 @@ DrawModule** Drawable::getDrawModulesFlushed()
 }
 
 //-------------------------------------------------------------------------------------------------
+/** The whole of this drawable's client work, when it only moved and its models leave nothing behind.
+	FALSE, with the work still owed, when there is more to it. */
+Bool Drawable::finishMoveInJob()
+{
+	if (!m_transformPending || m_renderPending || m_isModelDirty || !m_pendingSteps.empty())
+		return FALSE;
+	for (DrawModule** dm = getDrawModulesNonDirty(); *dm; ++dm)
+		if (!(*dm)->reactToTransformChangeInJob())
+			return FALSE;
+	m_transformPending = FALSE;
+	m_clientWorkQueued = FALSE;
+	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
 void Drawable::flushPendingClientWork()
 {
+	enum { DRAWABLES_PER_JOB = 64 };
+	JobSystem::parallel_for( (Int)s_clientWorkQueue.size(), DRAWABLES_PER_JOB, []( Int index, void* )
+	{
+		Drawable* draw = TheGameClient->findDrawableByID( s_clientWorkQueue[index] );
+		if (draw != NULL && draw->finishMoveInJob())
+			s_clientWorkQueue[index] = INVALID_DRAWABLE_ID;
+	}, NULL );
+
 	for (size_t i = 0; i < s_clientWorkQueue.size(); ++i)
 	{
 		Drawable* draw = TheGameClient->findDrawableByID( s_clientWorkQueue[i] );
 		if (draw == NULL)
-			continue;		// destroyed in the tick
+			continue;		// finished in a job, or destroyed in the tick
 		draw->m_clientWorkQueued = FALSE;
 		draw->doPendingClientWork( FALSE );
 	}

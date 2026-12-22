@@ -1051,6 +1051,7 @@ private:
 	Bool m_renderPending;								///< made in a tick: the draw modules have not built their render objects
 	Bool m_doomed;											///< destroyed in a tick, deleted at its flush (friend_forgetObject)
 	Int m_clipFeedbackSlots;						///< the draw modules' getProjectileClipFeedbackSlots, or'd at creation
+	Bool finishMoveInJob();							///< flushPendingClientWork's jobs
 	struct PendingStep
 	{
 		ModelConditionFlags condition;		///< a state an in-tick flush would have applied, when work is empty

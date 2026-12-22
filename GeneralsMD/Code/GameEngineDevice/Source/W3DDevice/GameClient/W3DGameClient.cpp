@@ -45,6 +45,7 @@
 #include "Common/RandomValue.h"
 #include "Common/GlobalData.h"
 #include "Common/GameLOD.h"
+#include "Common/JobSystem.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/GameClient.h"
 #include "GameClient/ObserverCamera.h"
@@ -480,17 +481,46 @@ void W3DGameClient::adjustLOD( Int adj )
 void W3DGameClient::notifyTerrainObjectMoved(Object *obj)
 {
 	// LOGIC-THREAD.md: drawTrees reads the trees beside the tick, so a push or a topple waits for its
-	// end and takes the unit as it stands then.  A unit the tick destroyed pushes nothing.
-	const ObjectID id = obj->getID();
-	LOGIC_AFTER_TICK( [this, id]() {
-		Object *mover = TheGameLogic->findObjectByID( id );
-		if( mover )
-			notifyTerrainObjectMoved( mover );
-	} );
+	// end and takes the unit as it stands then.
+	if( LogicThread::defersEffects() )
+	{
+		// asked by the frame, not by an empty list: a game thrown away drops the call and leaves the list
+		const UnsignedInt frame = TheGameLogic->getFrame();
+		if( m_movedUnits.empty() || m_movedUnitsFrame != frame )
+		{
+			m_movedUnits.clear();
+			m_movedUnitsFrame = frame;
+			LogicThread::callAfterTick( [this]() { pushTreesAside(); } );
+		}
+		m_movedUnits.push_back( obj->getID() );
+		return;
+	}
 	if (TheTerrainRenderObject) {
 		TheTerrainRenderObject->unitMoved(obj);
 	}
 
-}  // end setTimeOfDay
+}
 
+//-------------------------------------------------------------------------------------------------
+/** The trees of everybody the tick moved.  Nearly all of them stand clear of every tree, and the jobs
+		strike those out.  A unit the tick destroyed pushes nothing. */
+//-------------------------------------------------------------------------------------------------
+void W3DGameClient::pushTreesAside( void )
+{
+	enum { UNITS_PER_JOB = 128 };
+	if( TheTerrainRenderObject )
+	{
+		JobSystem::parallel_for( (Int)m_movedUnits.size(), UNITS_PER_JOB, []( Int index, void *movedUnits )
+		{
+			ObjectID &id = static_cast<ObjectID *>( movedUnits )[ index ];
+			const Object *mover = TheGameLogic->findObjectByID( id );
+			if( mover == NULL || !TheTerrainRenderObject->touchesTree( mover ) )
+				id = INVALID_ID;
+		}, m_movedUnits.data() );
+		for( size_t i = 0; i < m_movedUnits.size(); ++i )
+			if( m_movedUnits[ i ] != INVALID_ID )
+				TheTerrainRenderObject->unitMoved( TheGameLogic->findObjectByID( m_movedUnits[ i ] ) );
+	}
+	m_movedUnits.clear();
+}
 

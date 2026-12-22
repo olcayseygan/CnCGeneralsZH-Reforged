@@ -150,7 +150,27 @@ struct CombinerDescription
 
 	// The tree vertex program supplies light transmission in Specular.a.
 	bool LeafLighting = false;
+
+	// D3D11 only: a unit's opaque draw under the Unit Contrast option (DRAW_EFFECT_UNIT).  The paint
+	// leaves its own grey by UNIT_CONTRAST_SATURATION and its light and dark parts part round
+	// UNIT_CONTRAST_PIVOT, before the shade.
+	bool UnitContrast = false;
 };
+
+// The paint's brightness the two sides part from: the texture's own, the light on it divided out, so
+// a unit in the dark is not pushed darker than the ground it stands on.  Low on purpose: most unit
+// paint is over it, and a unit lifted off dark grass is what the option is for (2026-12-22, the colour
+// distance from the ground round a unit over four maps, first at 0.30).
+#define UNIT_CONTRAST_PIVOT "0.20"
+// The power the brightness over the pivot is raised to, less one.
+#define UNIT_CONTRAST_POWER "0.55"
+// How far the gain may go either way, so black tyres and white stripes keep their detail.  At 1.9
+// sunlit paint on snow burnt out.
+#define UNIT_CONTRAST_LEAST "0.65"
+#define UNIT_CONTRAST_MOST "1.7"
+// What the Reforged style's grade takes off the whole picture (GRADE_SATURATION), given back to units
+// and some more.
+#define UNIT_CONTRAST_SATURATION "1.5"
 
 // What the brightest house colour texel adds on top of itself under TeamGlow, in units of its own
 // brightest channel.  The bloom's threshold is 1.0, so a whole texel lit past 0.2 goes over, which
@@ -202,6 +222,10 @@ inline bool Is_Tree_Draw(unsigned effect)
 {
 	return effect >= DRAW_EFFECT_TREE_CANOPY && effect <= DRAW_EFFECT_TREE_BOTH;
 }
+
+// A unit's draws under the Unit Contrast option: a combiner flag (UnitContrast) and no pixel effect,
+// so it takes no numbers.
+const unsigned DRAW_EFFECT_UNIT = DRAW_EFFECT_COUNT + 3;
 
 // The constant block still carries this many normal mapped light slots, unread, so the shadow and
 // sky fields behind them keep their offsets.

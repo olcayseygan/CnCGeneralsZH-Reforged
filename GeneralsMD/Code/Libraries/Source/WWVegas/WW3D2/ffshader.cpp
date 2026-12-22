@@ -274,7 +274,9 @@ static bool generate_combiners(const CombinerDescription & description,
 	const unsigned effect = (volumetric && description.DrawEffect < DRAW_EFFECT_COUNT)
 		? description.DrawEffect : DRAW_EFFECT_NONE;
 	// The fire look reads no constant, but the vertex half that feeds it is the D3D11 one's.
-	const bool flipbook = volumetric && description.FireLook == FIRE_LOOK_FLIPBOOK;
+	const bool flipbook = volumetric && (description.FireLook == FIRE_LOOK_FLIPBOOK
+		|| description.FireLook == FIRE_LOOK_FLIPBOOK_COLOUR);
+	const bool fire_covers = volumetric && Fire_Look_Covers(description.FireLook);
 	const unsigned fire = (volumetric && !flipbook) ? description.FireLook : FIRE_LOOK_NONE;
 	// The ground's sun per pixel, which needs WorldFromClip and the heights whether or not a shadow lands.
 	const bool relight = volumetric && description.PixelPipeline.TerrainRelight;
@@ -524,9 +526,12 @@ static bool generate_combiners(const CombinerDescription & description,
 	if (fire != FIRE_LOOK_NONE) {
 		hlsl += (fire == FIRE_LOOK_COLOUR)
 			? "    float fire_shape = " FIRE_LOOK_BURN_SHAPE_COLOUR ";\n" FIRE_LOOK_BURN
-				"    current *= fire_keep;\n"
+				"    current *= fire_keep;\n" FIRE_LOOK_RIM
 			: "    float fire_shape = " FIRE_LOOK_BURN_SHAPE_ALPHA ";\n" FIRE_LOOK_BURN
 				"    current.a *= fire_keep;\n";
+	}
+	if (fire_covers) {
+		hlsl += FIRE_LOOK_COVER;
 	}
 	// The house colour's hue at full brightness, taken from the lit colour before the shade touches
 	// it, so the light's level drops out.  Only the texture's bright texels get it, and only as much

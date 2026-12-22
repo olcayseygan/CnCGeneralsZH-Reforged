@@ -1605,6 +1605,7 @@ TEST(dx11backend_a_flipbook_card_fades_into_the_frame_it_names)
 		int expected_blue;
 		int expected_green;
 		int expected_red;
+		bool added = false;
 	};
 	static const float FIRST_COLUMN = 0.25f;
 	static const float SECOND_COLUMN = 0.75f;
@@ -1614,7 +1615,11 @@ TEST(dx11backend_a_flipbook_card_fades_into_the_frame_it_names)
 		{ RenderParticles::CARD_FLIPBOOK, FIRST_COLUMN, 1, 0, 0.25f, 0, 50, 150 },
 		{ RenderParticles::CARD_FLIPBOOK, FIRST_COLUMN, 1, 0, 1.0f, 0, 200, 0 },
 		{ RenderParticles::CARD_FLIPBOOK, SECOND_COLUMN, -1, 1, 0.5f, 100, 100, 0 },
-		{ RenderParticles::CARD_PLAIN, FIRST_COLUMN, 1, 0, 0.5f, 0, 0, 200 }
+		{ RenderParticles::CARD_PLAIN, FIRST_COLUMN, 1, 0, 0.5f, 0, 0, 200 },
+		// An additive flame hides 0.45 of its own brightness of the white behind it with the glow off
+		// (FIRE_LOOK_COVER); a plain additive card only adds.
+		{ RenderParticles::CARD_FLIPBOOK, FIRST_COLUMN, 1, 0, 0.0f, 165, 165, 255, true },
+		{ RenderParticles::CARD_PLAIN, FIRST_COLUMN, 1, 0, 0.0f, 255, 255, 255, true }
 	};
 	static const int ROUNDING = 2;
 	for (const Turn & turn : TURNS) {
@@ -1636,6 +1641,8 @@ TEST(dx11backend_a_flipbook_card_fades_into_the_frame_it_names)
 		device.Get_Context()->OMSetRenderTargets(1, &target_view, NULL);
 		backend.Set_Stream_Source(vertices, sizeof(BackendVertex), 0);
 		backend.Set_Card_Look(turn.look);
+		backend.Set_Render_State(D3DRS_SRCBLEND, turn.added ? D3DBLEND_ONE : D3DBLEND_SRCALPHA);
+		backend.Set_Render_State(D3DRS_DESTBLEND, turn.added ? D3DBLEND_ONE : D3DBLEND_INVSRCALPHA);
 		CHECK(backend.Draw_Indexed_Triangles(6, 0, 0));
 
 		device.Get_Context()->CopyResource(staging, target);

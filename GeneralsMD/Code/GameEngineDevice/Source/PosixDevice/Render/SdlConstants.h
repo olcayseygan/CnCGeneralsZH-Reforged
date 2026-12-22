@@ -60,7 +60,7 @@ struct SdlPixelConstants
 {
 	float TextureFactor[4];
 	float FogColour[4];
-	float AlphaReference[4];		///< .x is D3DRS_ALPHAREF as a whole level, 0 to 255
+	float AlphaReference[4];		///< .x is D3DRS_ALPHAREF as a whole level, 0 to 255; .y the glow's gain (FIRE_LOOK_COVER)
 };
 
 // Optional authored-surf wrapper. The original fixed-function prefix is byte-identical.

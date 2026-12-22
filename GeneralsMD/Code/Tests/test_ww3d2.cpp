@@ -1840,6 +1840,74 @@ TEST(clamp_color_leaves_the_callee_saved_registers_alone)
 }
 
 /*=========================================================================
+   colorspace - a soldier's cloth in the player's colour
+  =========================================================================*/
+
+#include "colorspace.h"
+
+static const Vector3 PALE_CLOTH(0.9f, 0.8f, 0.7f);
+
+static Vector3 player_color_hsv(int red, int green, int blue)
+{
+	Vector3 hsv;
+	RGB_To_HSV(hsv, Vector3(red / 255.0f, green / 255.0f, blue / 255.0f));
+	return hsv;
+}
+
+/* What the original game paints: the cloth keeps its own brightness, whatever the colour's is. */
+static Vector3 retail_cloth(const Vector3 &cloth, const Vector3 &player_hsv)
+{
+	Vector3 rgb, hsv;
+	RGB_To_HSV(hsv, cloth);
+	HSV_To_RGB(rgb, Vector3(player_hsv.X, hsv.Y * player_hsv.Y, hsv.Z));
+	return rgb;
+}
+
+/* Charcoal, Silver and White soldiers all came out in the same white cloth. */
+TEST(cloth_in_a_grey_player_colour_is_as_dark_as_the_grey)
+{
+	static const int GREYS[] = { 45, 80, 178, 250 };	/* Charcoal by day and by night, Silver, White */
+	for (int grey : GREYS)
+	{
+		Vector3 cloth = PALE_CLOTH;
+		Tint_Cloth(cloth, player_color_hsv(grey, grey, grey));
+		const float expected = PALE_CLOTH.X * grey / 255.0f;
+		CHECK_NEAR(cloth.X, expected, 0.0001f);
+		CHECK_NEAR(cloth.Y, expected, 0.0001f);
+		CHECK_NEAR(cloth.Z, expected, 0.0001f);
+	}
+}
+
+/* Multiplayer.ini's eight, Purple's and Pink's night shades with them, to the last bit.  The last is
+   no lobby colour: MD_GLA02 gives it to all three enemies of its mission. */
+TEST(cloth_in_ea_player_colours_is_painted_as_the_original_game_paints_it)
+{
+	static const int EA_COLORS[][3] = {
+		{ 221, 226, 13 }, { 255, 0, 0 }, { 67, 104, 254 }, { 62, 209, 46 }, { 255, 160, 25 },
+		{ 50, 215, 230 }, { 150, 0, 200 }, { 223, 0, 156 }, { 255, 150, 255 }, { 255, 130, 248 },
+		{ 128, 64, 64 } };
+	for (const int (&color)[3] : EA_COLORS)
+	{
+		const Vector3 player_hsv = player_color_hsv(color[0], color[1], color[2]);
+		const Vector3 expected = retail_cloth(PALE_CLOTH, player_hsv);
+		Vector3 cloth = PALE_CLOTH;
+		Tint_Cloth(cloth, player_hsv);
+		CHECK(cloth == expected);
+	}
+}
+
+/* Plum (120, 72, 128) sits between: darker than the original game paints it, lighter than its own
+   brightness would make it. */
+TEST(cloth_in_a_pale_dark_colour_takes_part_of_its_darkness)
+{
+	const Vector3 plum_hsv = player_color_hsv(120, 72, 128);
+	Vector3 cloth = PALE_CLOTH;
+	Tint_Cloth(cloth, plum_hsv);
+	CHECK(cloth.Z < retail_cloth(PALE_CLOTH, plum_hsv).Z);
+	CHECK(cloth.Z > PALE_CLOTH.X * plum_hsv.Z);
+}
+
+/*=========================================================================
    render2dsentence - FontCharsClass owns its glyph buffers
   =========================================================================*/
 

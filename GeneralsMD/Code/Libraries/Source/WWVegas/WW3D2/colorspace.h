@@ -156,6 +156,27 @@ inline void Recolor(unsigned& rgba, const Vector3 &hsv_shift)
 	rgba = DX8Wrapper::Convert_Color(rgba_v);
 }
 
+// The saturation from which a player's colour tints cloth without darkening it.  EA's eight colours
+// are past it or at full brightness, and the muddy red the second GLA mission gives its enemies
+// (128,64,64) sits right on it, so all of them are painted as the original game paints them.
+const float CLOTH_TINT_FULL_SATURATION=0.5f;
+
+// Paints one texel a ZHCA sheet marks as the player's (soldiers' cloth, generals' emblems, upgrade
+// kits): the player's hue and saturation over the texel's own light and shade.  A grey has no
+// saturation to give, so the greyer the colour, the more of its brightness the texel takes as well.
+// Without that every grey, charcoal too, paints white cloth.
+inline void Tint_Cloth(Vector3 &rgb, const Vector3 &player_hsv)
+{
+	float greyness=1.0f-WWMath::Min(player_hsv.Y/CLOTH_TINT_FULL_SATURATION,1.0f);
+
+	Vector3 hsv;
+	RGB_To_HSV(hsv,rgb);
+	hsv.X=player_hsv.X;
+	hsv.Y*=player_hsv.Y;
+	hsv.Z*=1.0f-greyness*(1.0f-player_hsv.Z);
+	HSV_To_RGB(rgb,hsv);
+}
+
 
 #endif
 

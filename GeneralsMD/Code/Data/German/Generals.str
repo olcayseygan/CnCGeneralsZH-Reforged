@@ -15286,7 +15286,7 @@ GUI:HotkeysCommandBar
 END
 
 GUI:HotkeysClear
-"KEINE TASTE"
+"LEEREN"
 END
 
 GUI:HotkeysDefault
@@ -24854,7 +24854,7 @@ GUI:PingEnemy
 END
 
 GUI:HotkeysReset
-"STANDARD"
+"ZURÜCKSETZEN"
 END
 
 TOOLTIP:HotkeyReset
@@ -24914,7 +24914,7 @@ GUI:HotkeysCapTOGGLE_CONTROL_BAR
 END
 
 GUI:HotkeysCapTAKE_SCREENSHOT
-"Bildschirmfoto"
+"Foto"
 END
 
 GUI:HotkeysCapSELECT_ALL
@@ -24974,11 +24974,11 @@ GUI:HotkeysCapBEGIN_CAMERA_ROTATE_RIGHT
 END
 
 GUI:HotkeysCapBEGIN_CAMERA_ZOOM_IN
-"Hineinzoomen"
+"Zoom rein"
 END
 
 GUI:HotkeysCapBEGIN_CAMERA_ZOOM_OUT
-"Herauszoomen"
+"Zoom raus"
 END
 
 GUI:HotkeysCapCAMERA_RESET

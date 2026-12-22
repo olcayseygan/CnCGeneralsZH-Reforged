@@ -68,6 +68,7 @@
 
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
+#include "Lib/ArabicText.h"
 #include "Lib/Clock.h"
 
 #include "Common/GlobalData.h"
@@ -718,10 +719,24 @@ static Bool endsInClock( const WideCharString &line )
 	return colon != WideCharString::npos && colon > 0 && colon + 1 < last.size() && last.find_first_not_of( u"0123456789:" ) == WideCharString::npos;
 }
 
+/// which of `forms` a line opens with, empty for none; a language that declines "Strong vs." lists its forms as "a|b"
+static UnicodeString openingOf( const WideCharString &line, const UnicodeString &forms )
+{
+	const WideCharString all = forms.str();
+	for( size_t from = 0, to; from < all.size(); from = to + 1 )
+	{
+		to = min( all.find( u'|', from ), all.size() );
+		if( line.compare( 0, to - from, all, from, to - from ) == 0 )
+			return UnicodeString( all.substr( from, to - from ).c_str() );
+	}
+	return UnicodeString::TheEmptyString;
+}
+
 //-------------------------------------------------------------------------------------------------
 /** A description line by line, without the blank ones and what the card has a figure for: `power`, 0 for
 	* none, and a power's reload.  "Strong vs." and "Weak vs." stand before their lines in green and red;
-	* a language whose words for them the string table does not know keeps the line as it is. */
+	* a language whose words for them the string table does not know keeps the line as it is.  Read from the
+	* right they stand at a line's far end, so there the line stays whole and is all in their colour. */
 //-------------------------------------------------------------------------------------------------
 void BuildCard_describe( BuildCard &card, const UnicodeString &text, Int power, Bool hasReload )
 {
@@ -746,14 +761,17 @@ void BuildCard_describe( BuildCard &card, const UnicodeString &text, Int power, 
 		BuildCard::Words words = { UnicodeString::TheEmptyString, UnicodeString( line.c_str() ), BuildCard::INK_PLAIN };
 		for( size_t each = 0; each < ARRAY_SIZE( VERSUS ); ++each )
 		{
-			const UnicodeString label = TheGameText->fetch( VERSUS[ each ].label );
-			if( line.compare( 0, label.getLength(), label.str() ) != 0 )
+			const UnicodeString label = openingOf( line, TheGameText->fetch( VERSUS[ each ].label ) );
+			if( label.isEmpty() )
 				continue;
-			line.erase( 0, label.getLength() );
-			line.erase( 0, line.find_first_not_of( u" :" ) );
-			words.label = label;
-			words.text = line.c_str();
 			words.ink = VERSUS[ each ].ink;
+			if( !ArabicText::interfaceReadsRightToLeft() )
+			{
+				line.erase( 0, label.getLength() );
+				line.erase( 0, line.find_first_not_of( u" :" ) );
+				words.label = label;
+				words.text = line.c_str();
+			}
 			break;
 		}
 		card.words.push_back( words );
@@ -852,7 +870,8 @@ void ControlBarPopupDescriptionUpdateFunc( WindowLayout *layout, void *param )
 // ---------------------------------------------------------------------------------------
 void ControlBar::showBuildTooltipLayout( GameWindow *cmdButton )
 {
-	if (TheInGameUI->areTooltipsDisabled() 	|| TheScriptEngine->isGameEnding())
+	// the chat box stands where the card would, and its writer's pointer often rests on the bar
+	if (TheInGameUI->areTooltipsDisabled() 	|| TheScriptEngine->isGameEnding() || IsInGameChatActive())
 	{
 		return;
 	}

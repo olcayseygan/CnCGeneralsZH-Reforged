@@ -17170,7 +17170,7 @@ GUI:HotkeysCommandBar
 END
 
 GUI:HotkeysClear
-"НЕТ КЛАВИШИ"
+"УБРАТЬ"
 END
 
 GUI:HotkeysDefault
@@ -26218,11 +26218,11 @@ TOOLTIP:KindPower
 END
 
 TOOLTIP:StrongVersus
-"Силён против"
+"Силён против|Эффективен против|Эффективна против|Сильны против"
 END
 
 TOOLTIP:WeakVersus
-"Слаб против"
+"Слаб против|Слабы против"
 END
 
 GUI:GraphLead
@@ -26470,11 +26470,11 @@ GUI:HotkeysCapBEGIN_CAMERA_ROTATE_RIGHT
 END
 
 GUI:HotkeysCapBEGIN_CAMERA_ZOOM_IN
-"Приблизить"
+"Ближе"
 END
 
 GUI:HotkeysCapBEGIN_CAMERA_ZOOM_OUT
-"Отдалить"
+"Дальше"
 END
 
 GUI:HotkeysCapCAMERA_RESET

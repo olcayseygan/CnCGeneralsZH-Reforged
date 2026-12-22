@@ -17,6 +17,7 @@
 #include "GameClient/HudDraw.h"
 #include "GameClient/Image.h"
 #include "GameClient/UIStyle.h"
+#include "Lib/ArabicText.h"
 
 using namespace HudDraw;
 
@@ -141,6 +142,7 @@ static Real putParagraphs( const BuildCard &card, Real y )
 		if( !card.words[ i ].label.isEmpty() )
 			hang = max( hang, widthOf( card.words[ i ].label, font ) + px( LABEL_GAP ) );
 	auto measure = []( const UnicodeString &words, void *context ) { return widthOf( words, (GameFont *)context ); };
+	const Bool fromRight = ArabicText::interfaceReadsRightToLeft();
 	for( size_t i = 0; i < card.words.size(); ++i )
 	{
 		const BuildCard::Words &words = card.words[ i ];
@@ -151,7 +153,7 @@ static Real putParagraphs( const BuildCard &card, Real y )
 		std::vector< UnicodeString > lines;
 		UIStyle::wrapLines( words.text, widest, measure, font, lines );
 		for( size_t line = 0; line < lines.size(); ++line, y += WORD_ROW )
-			putWords( lines[ line ], WORD_SIZE, isLabelled ? WORDS : inkOf( words.ink ), x, y + WORD_ROW / 2.0f, widest );
+			putWords( lines[ line ], WORD_SIZE, isLabelled ? WORDS : inkOf( words.ink ), fromRight ? x + widest : x, y + WORD_ROW / 2.0f, widest, fromRight );
 	}
 	return y;
 }

@@ -17182,7 +17182,7 @@ GUI:HotkeysCommandBar
 END
 
 GUI:HotkeysClear
-"AUCUNE TOUCHE"
+"RETIRER"
 END
 
 GUI:HotkeysDefault
@@ -26366,7 +26366,7 @@ GUI:PingEnemy
 END
 
 GUI:HotkeysReset
-"PAR DÉFAUT"
+"RÉINITIALISER"
 END
 
 TOOLTIP:HotkeyReset

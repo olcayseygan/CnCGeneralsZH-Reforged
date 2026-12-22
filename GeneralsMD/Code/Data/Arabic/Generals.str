@@ -25318,7 +25318,7 @@ TOOLTIP:StrongVersus
 END
 
 TOOLTIP:WeakVersus
-"ضعيف ضد"
+"ضعيف أمام"
 END
 
 GUI:HotkeysReset

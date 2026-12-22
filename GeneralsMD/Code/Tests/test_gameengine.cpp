@@ -37779,8 +37779,10 @@ TEST(build_card_words_leave_out_what_the_figures_say)
 		void update( void ) override {}
 		UnicodeString fetch( const Char *label, Bool * = NULL ) override
 		{
-			UnicodeString text;
-			text.translate( AsciiString( label ) );
+			// two forms of the words, as a language that declines them lists
+			UnicodeString text( u"Another form|" ), name;
+			name.translate( AsciiString( label ) );
+			text.concat( name );
 			return text;
 		}
 		UnicodeString fetch( AsciiString label, Bool *exists = NULL ) override { return fetch( label.str(), exists ); }

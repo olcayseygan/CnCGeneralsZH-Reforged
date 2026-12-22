@@ -17106,7 +17106,7 @@ GUI:HotkeysCommandBar
 END
 
 GUI:HotkeysClear
-"БЕЗ КЛАВІШІ"
+"ПРИБРАТИ"
 END
 
 GUI:HotkeysDefault
@@ -26218,11 +26218,11 @@ TOOLTIP:KindPower
 END
 
 TOOLTIP:StrongVersus
-"Сильний проти"
+"Сильний проти|Ефективний проти|Сильна проти|Ефективна проти|Ефективні проти"
 END
 
 TOOLTIP:WeakVersus
-"Слабкий проти"
+"Слабкий проти|Слабка проти"
 END
 
 GUI:GraphLead
@@ -26470,11 +26470,11 @@ GUI:HotkeysCapBEGIN_CAMERA_ROTATE_RIGHT
 END
 
 GUI:HotkeysCapBEGIN_CAMERA_ZOOM_IN
-"Наблизити"
+"Ближче"
 END
 
 GUI:HotkeysCapBEGIN_CAMERA_ZOOM_OUT
-"Віддалити"
+"Далі"
 END
 
 GUI:HotkeysCapCAMERA_RESET

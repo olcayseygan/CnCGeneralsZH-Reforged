@@ -8592,7 +8592,9 @@ Bool Pathfinder::queueForPath(ObjectID id)
 
 	PathRequestRing &ring = pathRequestIsHuman( TheGameLogic->findObjectByID( id ) ) ? m_humanQueue : m_computerQueue;
 	if (!ring.push( id, TheGameLogic->getFrame() )) {
-		DEBUG_LOG(("PATHFIND QUEUE FULL: object %d asks again shortly\n", id));
+		// a full queue refuses hundreds a frame; the match total is on the HEADLESS PATHFIND line
+		if (thePFQFull == 0)
+			DEBUG_LOG(("PATHFIND QUEUE FULL: object %d asks again shortly\n", id));
 		thePFQFull++;
 		return false;
 	}

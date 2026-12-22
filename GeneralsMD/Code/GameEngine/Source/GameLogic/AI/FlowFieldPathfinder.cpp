@@ -1725,6 +1725,54 @@ ICoord2D FlowFieldEngine::quantizeGoalCell(
 	return out;
 }
 
+/* How far from its goal, in cells, a path may take another goal's field, by how many fields are in use:
+	 none while there is plenty of room, so a match of ordinary size keeps a field per goal block. */
+static int32_t sharedAnchorReach(int32_t fieldsInUse)
+{
+	if (fieldsInUse < FlowFieldEngine::kMaxCachedFields / 2)
+		return 0;
+	if (fieldsInUse < FlowFieldEngine::kMaxCachedFields * 3 / 4)
+		return 16;
+	return fieldsInUse < FlowFieldEngine::kMaxCachedFields ? 32 : 64;
+}
+
+/* A formation's goals fall in as many 8x8 blocks as it covers, and ten thousand units' in over a
+	 thousand. Every field past the last slot was refused, and each refusal was two classic searches over
+	 13000 cells: with 10000 units on an attack move, the whole of the queue's budget, every frame. A
+	 field ending near the goal, in sight of it, takes the unit all but the last stretch, which
+	 sampleDirection drives straight. */
+ICoord2D FlowFieldEngine::chooseAnchor(
+	int32_t goalX,
+	int32_t goalY,
+	PathfindLayerEnum goalLayer,
+	FlowLocoClass loco,
+	UnsignedInt currentFrame
+) const
+{
+	ICoord2D anchor = quantizeGoalCell(goalX, goalY, goalLayer, loco);
+	if (goalLayer != LAYER_GROUND)
+		return anchor;
+
+	int32_t fieldsInUse = 0;
+	for (const CachedField &cf : cache_)
+		fieldsInUse += (cf.inUse && currentFrame - cf.lastUsedFrame <= kStaleIdleFrames) ? 1 : 0;
+
+	int32_t nearest = sharedAnchorReach(fieldsInUse) + 1;
+	for (const CachedField &cf : cache_)
+	{
+		if (!cf.inUse || cf.goalLayer != goalLayer || cf.locoClass != loco || cf.topologyEpoch != topologyEpoch_)
+			continue;
+		const int32_t distance = std::max(std::abs(cf.goalX - goalX), std::abs(cf.goalY - goalY));
+		if (distance < nearest && isGroundLineClear(static_cast<uint8_t>(loco), goalX, goalY, cf.goalX, cf.goalY))
+		{
+			nearest = distance;
+			anchor.x = cf.goalX;
+			anchor.y = cf.goalY;
+		}
+	}
+	return anchor;
+}
+
 void FlowFieldEngine::clearComputedClusters(CachedField &field)
 {
 	if (static_cast<int32_t>(field.integration.size()) != totalNodeCount_)
@@ -2595,7 +2643,7 @@ Bool FlowFieldEngine::ensureReachable(
 	if (!ready_ || !inBounds(startX, startY) || !inBounds(goalX, goalY))
 		return FALSE;
 
-	const ICoord2D anchor = quantizeGoalCell(goalX, goalY, goalLayer, locoClass);
+	const ICoord2D anchor = chooseAnchor(goalX, goalY, goalLayer, locoClass, currentFrame);
 	if (outAnchorGoal)
 		*outAnchorGoal = anchor;
 
@@ -2721,11 +2769,17 @@ FlowSampleResult FlowFieldEngine::sampleDirection(
 	ux = std::max<int32_t>(0, std::min<int32_t>(width_ - 1, ux));
 	uy = std::max<int32_t>(0, std::min<int32_t>(height_ - 1, uy));
 
-	const Real kDirectApproachDist = PATHFIND_CELL_SIZE_F * 4.0f;
-	if (unitLayer == LAYER_GROUND && goalLayer == LAYER_GROUND && distGoalSq <= kDirectApproachDist * kDirectApproachDist)
+	const int32_t egx = std::max<int32_t>(0, std::min<int32_t>(width_ - 1, REAL_TO_INT_FLOOR(exactGoalPos.x / PATHFIND_CELL_SIZE_F)));
+	const int32_t egy = std::max<int32_t>(0, std::min<int32_t>(height_ - 1, REAL_TO_INT_FLOOR(exactGoalPos.y / PATHFIND_CELL_SIZE_F)));
+	// a shared field ends short of the goal (chooseAnchor): from there on, and a little before, the unit
+	// drives straight at the goal, or the field would turn it back to where it ends
+	int32_t directApproachCells = 4;
+	const int32_t anchorToGoal = std::max(std::abs(anchorGoalX - egx), std::abs(anchorGoalY - egy));
+	if (anchorToGoal > kSnapBlockHalf)
+		directApproachCells += anchorToGoal * 3 / 2;	// a diagonal is 1.42 times its longer side
+	const Real directApproachDist = PATHFIND_CELL_SIZE_F * static_cast<Real>(directApproachCells);
+	if (unitLayer == LAYER_GROUND && goalLayer == LAYER_GROUND && distGoalSq <= directApproachDist * directApproachDist)
 	{
-		int32_t egx = std::max<int32_t>(0, std::min<int32_t>(width_ - 1, REAL_TO_INT_FLOOR(exactGoalPos.x / PATHFIND_CELL_SIZE_F)));
-		int32_t egy = std::max<int32_t>(0, std::min<int32_t>(height_ - 1, REAL_TO_INT_FLOOR(exactGoalPos.y / PATHFIND_CELL_SIZE_F)));
 		if (isGroundLineClear(static_cast<uint8_t>(locoClass), ux, uy, egx, egy))
 		{
 			res.valid = TRUE;

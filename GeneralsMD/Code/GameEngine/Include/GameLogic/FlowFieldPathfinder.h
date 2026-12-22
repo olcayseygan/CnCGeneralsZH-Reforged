@@ -385,6 +385,8 @@ private:
 	Bool fieldTouches(const CachedField &cf, const FlowGridRect &dirty) const;
 	void rebuildFieldInPlace(CachedField &field);
 	void invalidateAllFields();
+	/// the anchor a goal's path takes: its own, or that of a field already in use beside it once those run short
+	ICoord2D chooseAnchor(int32_t goalX, int32_t goalY, PathfindLayerEnum goalLayer, FlowLocoClass loco, UnsignedInt currentFrame) const;
 	void clearComputedClusters(CachedField &field);
 
 	void ensureStartCoveredInField(

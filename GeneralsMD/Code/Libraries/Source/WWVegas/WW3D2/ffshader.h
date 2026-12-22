@@ -90,6 +90,12 @@ struct PixelPipelineDescription
 	// t10 bends the sun's normal and decides the blend between its two tiles (TERRAIN_RELIEF_SAMPLING).
 	// Key suffix ",N".
 	bool TerrainRelief = false;
+
+	// D3D11 only, and only with TerrainRelight: the Snow Cover option.  Lying snow and the tracks through
+	// it, at t12 and t13, over the ground's own texel and light (TERRAIN_SNOW_FUNCTIONS).  Key suffix ",S".
+	bool TerrainSnow = false;
+	// And with TerrainSnow: a road over it, which takes the tracks and is never snowed under.  ",SR".
+	bool TerrainSnowRoad = false;
 };
 
 struct CombinerDescription
@@ -1008,6 +1014,120 @@ const unsigned NORMAL_MAPPED_LIGHTS = 4;
 #define TERRAIN_RELIEF_APPLY_ONE_LAYER \
 	"    float3 relief0 = terrain_relief_texel(input.TexCoord0);\n" \
 	"    input.Diffuse.rgb = terrain_relight(input.Position, input.Diffuse.rgb, input.TexCoord0, relief0.xy);\n"
+
+// The Snow Cover option (TerrainSnow.h), Direct3D 11 only and only beside the sun per pixel, with the
+// Ground Relief option or without it.  Two textures over the whole height map: the drifts at t12 (red
+// and green the snow's lean, blue its depth) and the tracks at t13, one byte that is 128 where nothing
+// drove, above it pressed down and below it thrown up.  Both read through stage 0's sampler at their
+// one level: one sample of the drifts a pixel, and five of the tracks only where snow lies.
+//
+// The two depths are world units: how far a drift's own slope and a tread's walls tilt the sun's normal.
+// THIN to FULL is the depth over which the painted ground goes under; GRAIN and TRACK_GROUND how much of
+// the painting still shows through lying snow and at the bottom of a track.
+// A tread is three texels wide, so read as it lies its walls would meet and it would look like a hose
+// lying on the snow: WALL_FROM to WALL_TO is the share of the depth its walls stand in, and the rest is
+// flat floor.
+// A road is a strip painted over that ground.  It bends the sun as the snow beside it does, so a track
+// runs on across it, but it keeps its own paint: a pressed place is ROAD_PRESSED as bright.
+#define TERRAIN_SNOW_DRIFT_DEPTH "12.0"
+#define TERRAIN_SNOW_TRACK_DEPTH "1.1"
+#define TERRAIN_SNOW_WALL_FROM "0.3"
+#define TERRAIN_SNOW_WALL_TO "0.7"
+#define TERRAIN_SNOW_DRIFT_SLOPE "0.5"		// TerrainSnow::DRIFT_SLOPE_RANGE
+#define TERRAIN_SNOW_THIN "0.05"
+#define TERRAIN_SNOW_FULL "0.45"
+#define TERRAIN_SNOW_WHITE "float3(0.96, 0.97, 0.99)"
+#define TERRAIN_SNOW_HOLLOW "float3(0.66, 0.72, 0.83)"
+#define TERRAIN_SNOW_PACKED "float3(0.62, 0.67, 0.76)"
+#define TERRAIN_SNOW_GRAIN "0.2"
+#define TERRAIN_SNOW_TRACK_GROUND "0.35"
+#define TERRAIN_SNOW_ROAD_PRESSED "0.75"
+#define TERRAIN_SNOW_FUNCTIONS \
+	"Texture2D TerrainSnowDrifts : register(t12);\n" \
+	"Texture2D<float> TerrainSnowTracks : register(t13);\n" \
+	"static float snow_depth;\n" \
+	"static float snow_cover;\n" \
+	"static float snow_pressed;\n" \
+	"static float2 snow_lean;\n" \
+	"\n" \
+	"float terrain_snow_level(float2 uv)\n" \
+	"{\n" \
+	"    float level = (128.0 / 255.0 - TerrainSnowTracks.SampleLevel(Sampler0, uv, 0.0)) * (255.0 / 127.0);\n" \
+	"    return level > 0.0 ? level : -smoothstep(" TERRAIN_SNOW_WALL_FROM ", " TERRAIN_SNOW_WALL_TO ", -level);\n" \
+	"}\n" \
+	"\n" \
+	"void terrain_snow_prepare(float2 grid, float2 cells)\n" \
+	"{\n" \
+	"    float2 uv = grid / cells;\n" \
+	"    float3 drift = TerrainSnowDrifts.SampleLevel(Sampler0, uv, 0.0).rgb;\n" \
+	"    snow_depth = drift.b;\n" \
+	"    snow_cover = smoothstep(" TERRAIN_SNOW_THIN ", " TERRAIN_SNOW_FULL ", drift.b);\n" \
+	"    snow_pressed = 0.0;\n" \
+	"    snow_lean = float2(0.0, 0.0);\n" \
+	"    if (drift.b <= 0.0) return;\n" \
+	"    uint width, height;\n" \
+	"    TerrainSnowTracks.GetDimensions(width, height);\n" \
+	"    float2 side = 0.5 / float2(width, height);\n" \
+	"    snow_pressed = saturate(-terrain_snow_level(uv));\n" \
+	"    float2 dent = float2(terrain_snow_level(uv + float2(side.x, 0.0)) - terrain_snow_level(uv - float2(side.x, 0.0)),\n" \
+	"                         terrain_snow_level(uv + float2(0.0, side.y)) - terrain_snow_level(uv - float2(0.0, side.y)));\n" \
+	"    dent *= width / cells.x * snow_cover * " TERRAIN_SNOW_TRACK_DEPTH ";\n" \
+	"    float2 lean = (drift.rg * 255.0 - 128.0) / 127.0 * " TERRAIN_SNOW_DRIFT_SLOPE " * " TERRAIN_SNOW_DRIFT_DEPTH ";\n" \
+	"    lean *= saturate(drift.b / " TERRAIN_SNOW_THIN ");\n" \
+	"    snow_lean = (dent + (1.0 - snow_pressed) * lean) * NormalMapParameters.y;\n" \
+	"}\n" \
+	"\n" \
+	"float3 terrain_snow_bend(float3 normal)\n" \
+	"{\n" \
+	"    return normalize(float3(normal.xy / max(normal.z, 0.05) - snow_lean, 1.0));\n" \
+	"}\n" \
+	"\n" \
+	"float4 terrain_snow(float4 painted)\n" \
+	"{\n" \
+	"    float3 lying = lerp(lerp(" TERRAIN_SNOW_HOLLOW ", " TERRAIN_SNOW_WHITE ", snow_depth), painted.rgb, " TERRAIN_SNOW_GRAIN ");\n" \
+	"    float3 pressed = lerp(" TERRAIN_SNOW_PACKED ", painted.rgb, " TERRAIN_SNOW_TRACK_GROUND ");\n" \
+	"    return float4(lerp(painted.rgb, lerp(lying, pressed, snow_pressed), snow_cover), painted.a);\n" \
+	"}\n" \
+	"\n" \
+	"float4 terrain_snow_road(float4 painted)\n" \
+	"{\n" \
+	"    return float4(painted.rgb * lerp(1.0, " TERRAIN_SNOW_ROAD_PRESSED ", snow_pressed * snow_cover), painted.a);\n" \
+	"}\n" \
+	"\n"
+#define TERRAIN_SNOW_SAMPLING \
+	TERRAIN_RELIGHT_HEAD \
+	TERRAIN_SNOW_FUNCTIONS \
+	"float3 terrain_relight(float4 position, float3 base)\n" \
+	TERRAIN_RELIGHT_NORMAL \
+	"    terrain_snow_prepare(grid, float2(width, height));\n" \
+	"    normal = terrain_snow_bend(normal);\n" \
+	TERRAIN_RELIGHT_LIGHT
+// Snow lies over the stones: the relief under it goes as the cover comes.
+#define TERRAIN_RELIEF_SNOW_SAMPLING \
+	TERRAIN_RELIGHT_HEAD \
+	TERRAIN_RELIEF_FUNCTIONS \
+	TERRAIN_LEDGE_FUNCTIONS \
+	TERRAIN_SNOW_FUNCTIONS \
+	"float3 terrain_relight(float4 position, float3 base, float2 relief_uv, float2 relief_slope)\n" \
+	TERRAIN_RELIGHT_NORMAL \
+	"    relief_slope *= 1.0 - terrain_ledge_prepare(world.xyz, grid, normal);\n" \
+	"    terrain_snow_prepare(grid, float2(width, height));\n" \
+	"    relief_slope *= 1.0 - 0.8 * snow_cover;\n" \
+	"    normal = terrain_relief_bend(normal, world.xyz, relief_uv, relief_slope);\n" \
+	"    normal = terrain_snow_bend(normal);\n" \
+	TERRAIN_RELIGHT_LIGHT
+
+// What a ground program declares and defines for the options it takes; NULL for none of them.
+inline const char * Terrain_Ground_Sampling(bool relight, bool relief, bool snow)
+{
+	if (!relight) {
+		return NULL;
+	}
+	if (relief) {
+		return snow ? TERRAIN_RELIEF_SNOW_SAMPLING : TERRAIN_RELIEF_SAMPLING;
+	}
+	return snow ? TERRAIN_SNOW_SAMPLING : TERRAIN_RELIGHT_SAMPLING;
+}
 
 // A particle sprite fading out where it meets what is drawn behind it.  The scene's depth is a copy
 // taken after the opaque world was drawn (DX11BackendClass::Soft_Particle_Depth), read texel for

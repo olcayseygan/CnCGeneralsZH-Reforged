@@ -861,6 +861,7 @@ GlobalData::GlobalData()
 	m_leafLightingMotion = FALSE;
 	m_lushFoliage = FALSE;
 	m_terrainRelief = FALSE;
+	m_snowCover = TRUE;			// and so does this
 	m_ragdoll = FALSE;
 	m_keepWrecks = TRUE;		// draws nothing under Classic, which is what a first run is
 	m_groundMarks = FALSE;

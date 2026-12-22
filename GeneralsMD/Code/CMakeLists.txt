@@ -2669,6 +2669,9 @@ target_include_directories(test_terrain_subdivide PRIVATE ${CMAKE_CURRENT_SOURCE
 # W3DDevice/GameClient/TerrainRelief.h: the Ground Relief option's relief, made from the terrain atlas.
 add_lib_test(test_terrain_relief)
 target_include_directories(test_terrain_relief PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Include)
+# W3DDevice/GameClient/TerrainSnow.h: the Snow Cover option's drifts and the tracks through them.
+add_lib_test(test_terrain_snow)
+target_include_directories(test_terrain_snow PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Include)
 # W3DDevice/GameClient/CloudShadowBake.h: the cloud shadow's texture, large cloud bodies made by noise.
 add_lib_test(test_cloud_shadow_bake)
 target_include_directories(test_cloud_shadow_bake PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Include)

@@ -2645,6 +2645,14 @@ TOOLTIP:TerrainRelief
 "The ground's stones, cracks and ridges catch the sun and throw their own shade, and where two kinds of ground meet, sand settles between the rocks instead of fading over them. Direct3D 11 only, and off under Classic Graphics. Applies when you press Accept."
 END
 
+GUI:SnowCover
+"Snow Cover"
+END
+
+TOOLTIP:SnowCover
+"Snow lies in drifts over the white ground of a winter map. Tanks, trucks and soldiers press their tracks into it, and the tracks fill up again in about a minute and a half while it snows, or in three without. Looks only: nobody is slowed down, and tracks give away nothing in the fog. Direct3D 11 only, and off under Classic Graphics."
+END
+
 GUI:Ragdoll
 "Ragdoll Deaths"
 END
@@ -9222,6 +9230,10 @@ END
 
 OPTIONTIP:KeepWrecks
 "Wrecked tanks and fallen buildings lie where they fell until something drives through them or is built on them. Looks only."
+END
+
+OPTIONTIP:SnowCover
+"Snow lies in drifts on winter maps. Tanks and soldiers leave tracks in it that fill up again as it snows. Looks only."
 END
 
 OPTIONTIP:Ragdoll

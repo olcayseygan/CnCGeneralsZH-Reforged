@@ -618,17 +618,18 @@ static void write_monochrome(std::string & hlsl)
 // matters is the one at the top, and it applies at every step, not only the last: a chain that
 // overflows in the middle and comes back down is a different colour with the clamps than without them.
 static void write_multiply_chain(std::string & hlsl, const EngineShaderEntry & entry,
-	bool volumetric, bool relight, bool relief)
+	bool volumetric, const PixelPipelineDescription & pipeline)
 {
 	// The sun per pixel needs WorldFromClip, which only the Direct3D 11 text declares.
-	relight = relight && volumetric;
+	const bool relight = pipeline.TerrainRelight && volumetric;
 	// The Ground Relief option rides on it: the two layer ground blends by the relief, and roadnoise2,
 	// which the 3-way tiles draw with under cloud and light map (the roads themselves draw with it
-	// off), takes stage 0's relief alone.
+	// off), takes stage 0's relief alone.  The Snow Cover option rides on the same two, roads included.
 	const bool two_layers = entry.Opening == TERRAIN_OPENING;
-	relief = relief && relight && (two_layers || entry.Opening == ROAD_NOISE_2_OPENING);
-	write_pixel_preamble(hlsl, volumetric,
-		relief ? TERRAIN_RELIEF_SAMPLING : (relight ? TERRAIN_RELIGHT_SAMPLING : NULL));
+	const bool atlas_ground = relight && (two_layers || entry.Opening == ROAD_NOISE_2_OPENING);
+	const bool relief = pipeline.TerrainRelief && atlas_ground;
+	const bool snow = pipeline.TerrainSnow && atlas_ground;
+	write_pixel_preamble(hlsl, volumetric, Terrain_Ground_Sampling(relight, relief, snow));
 	if (relief) {
 		hlsl += two_layers ? TERRAIN_RELIEF_APPLY : TERRAIN_RELIEF_APPLY_ONE_LAYER;
 	}
@@ -636,9 +637,17 @@ static void write_multiply_chain(std::string & hlsl, const EngineShaderEntry & e
 		hlsl += TERRAIN_RELIGHT_APPLY;
 	}
 
-	// and both draw the cliffs as ledges over the atlas's texel (terrain_ledge)
+	// and both draw the cliffs as ledges over the atlas's texel (terrain_ledge), then the snow on top
 	hlsl += "    float4 current = saturate(";
-	hlsl += !relief ? entry.Opening : (two_layers ? TERRAIN_RELIEF_OPENING : "terrain_ledge(texel0) * texel1");
+	if (snow) {
+		hlsl += pipeline.TerrainSnowRoad ? "terrain_snow_road(" : "terrain_snow(";
+		hlsl += two_layers ? (relief ? TERRAIN_RELIEF_OPENING : TERRAIN_OPENING)
+			: (relief ? "terrain_ledge(texel0)" : "texel0");
+		hlsl += two_layers ? ")" : ") * texel1";
+	}
+	else {
+		hlsl += !relief ? entry.Opening : (two_layers ? TERRAIN_RELIEF_OPENING : "terrain_ledge(texel0) * texel1");
+	}
 	hlsl += ");\n";
 
 	for (const char * const * step = entry.Chain; *step != NULL; ++step) {
@@ -1841,7 +1850,7 @@ static bool write_engine_pixel_program(EngineShaderProgram program,
 
 	const EngineShaderEntry * entry = entry_for(program);
 	if (entry != NULL && entry->Opening != NULL) {
-		write_multiply_chain(hlsl, *entry, volumetric, pipeline.TerrainRelight, pipeline.TerrainRelief);
+		write_multiply_chain(hlsl, *entry, volumetric, pipeline);
 	}
 	else if (program == ENGINE_SHADER_WATER_TRAPEZOID || program == ENGINE_SHADER_WATER_CLASSIC_TRAPEZOID) {
 		write_trapezoid_water(hlsl);

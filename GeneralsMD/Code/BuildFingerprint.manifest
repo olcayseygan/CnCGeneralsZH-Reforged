@@ -2802,6 +2802,7 @@ GameEngineDevice/Include/W3DDevice/GameClient/SunShadowCasterCull.h
 GameEngineDevice/Include/W3DDevice/GameClient/TankWheelSpin.h
 GameEngineDevice/Include/W3DDevice/GameClient/TerrainRelief.h
 GameEngineDevice/Include/W3DDevice/GameClient/TerrainSkirt.h
+GameEngineDevice/Include/W3DDevice/GameClient/TerrainSnow.h
 GameEngineDevice/Include/W3DDevice/GameClient/TerrainSubdivide.h
 GameEngineDevice/Include/W3DDevice/GameClient/TerrainTex.h
 GameEngineDevice/Include/W3DDevice/GameClient/TileData.h
@@ -4446,6 +4447,7 @@ Tests/test_team_glow.cpp
 Tests/test_terrain_golden.cpp
 Tests/test_terrain_relief.cpp
 Tests/test_terrain_skirt.cpp
+Tests/test_terrain_snow.cpp
 Tests/test_terrain_subdivide.cpp
 Tests/test_user_data_guard.cpp
 Tests/test_userfolders.cpp

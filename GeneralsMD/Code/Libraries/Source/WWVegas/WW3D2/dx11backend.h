@@ -143,6 +143,16 @@ public:
 	// And the cliffs' ledges beside it at t11, four 32 bit words a height sample (TerrainLedges in
 	// TerrainRelief.h), read with Load.  Made again whole each time.
 	bool Set_Terrain_Ledges_Map(const unsigned int * texels, unsigned width, unsigned height);
+	// The Snow Cover option (TERRAIN_SNOW_FUNCTIONS): the draws between an on and an off that add the sun
+	// also lie under the map's snow.  The drifts are an RGBA8 image made once a map, the tracks a byte a
+	// texel (TerrainSnow.h), rewritten a rectangle at a time as things drive and snow falls.  A road's
+	// draw takes the tracks alone.
+	void Set_Terrain_Snow(bool on, bool road);
+	bool Set_Terrain_Snow_Maps(const unsigned char * drifts, unsigned drifts_width, unsigned drifts_height,
+		const unsigned char * tracks, unsigned tracks_width, unsigned tracks_height);
+	void Update_Terrain_Tracks(const unsigned char * texels, unsigned pitch, unsigned x, unsigned y,
+		unsigned width, unsigned height);
+	bool Holds_Terrain_Snow() const { return TerrainTracksView != NULL; }
 	// The heights for a post pass that wants the ground (the sun shafts tell casters from terrain by it),
 	// and how a world point finds its texel: cells a world unit, the border in cells, world units a byte.
 	ID3D11ShaderResourceView * Terrain_Heights_View() const { return TerrainHeightsView; }
@@ -1112,6 +1122,15 @@ private:
 	bool Terrain_Relief() const;
 	void Release_Terrain_Relief();
 	void Release_Terrain_Ledges();
+	// Set_Terrain_Snow and Set_Terrain_Snow_Maps' two textures, taken as the relief is.
+	bool TerrainSnowOn;
+	bool TerrainSnowRoad;
+	ID3D11Texture2D * TerrainDriftsTexture;
+	ID3D11ShaderResourceView * TerrainDriftsView;
+	ID3D11Texture2D * TerrainTracksTexture;
+	ID3D11ShaderResourceView * TerrainTracksView;
+	bool Terrain_Snow() const;
+	void Release_Terrain_Snow();
 	// Set_Soft_Particles, and which fade the current draw takes (a SOFT_PARTICLE_* value).
 	bool SoftParticles;
 	bool SoftParticlesAllowed;
@@ -1449,6 +1468,9 @@ private:
 		// The atlas's relief at t10 and the cliffs' ledges at t11, for the Ground Relief option.
 		ID3D11ShaderResourceView * TerrainRelief;
 		ID3D11ShaderResourceView * TerrainLedges;
+		// The lying snow at t12 and the tracks through it at t13, for the Snow Cover option.
+		ID3D11ShaderResourceView * TerrainDrifts;
+		ID3D11ShaderResourceView * TerrainTracks;
 		ID3D11InputLayout * Layout;
 		ID3D11Buffer * VertexBuffer;
 		UINT VertexStride;

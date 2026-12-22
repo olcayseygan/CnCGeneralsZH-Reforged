@@ -233,6 +233,7 @@ static void set_foliageQuality( Int step )
 }
 
 OPTION_BOOL_ACCESSORS( m_terrainRelief )
+OPTION_BOOL_ACCESSORS( m_snowCover )
 OPTION_BOOL_ACCESSORS( m_ragdoll )
 OPTION_BOOL_ACCESSORS( m_keepWrecks )
 OPTION_BOOL_ACCESSORS( m_groundMarks )
@@ -1161,6 +1162,15 @@ const OptionDef TheOptionCatalog[] =
 		OPTION_BOOL, APPLY_LIVE, 0, 1,
 		get_m_terrainRelief, set_m_terrainRelief },
 
+	// Snow lying in drifts over the ground a map's author painted with snow, tracks pressed through it by
+	// what drives and walks, filled again by the snow that falls (TerrainSnow.h, TERRAIN_SNOW_FUNCTIONS).
+	// Read by the terrain draw every frame; rides on the ground's sun per pixel as Ground Relief does.
+	// Client only.  On by default like KeepWrecks, and nothing under Classic graphics or -d3d9.  On
+	// Options > World beside Weather.  No quality slider row: too cheap to be worth a step.
+	{ "SnowCover",								OPT_WND( "CheckSnowCover" ), "GUI:SnowCover",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_m_snowCover, set_m_snowCover },
+
 	// A dying soldier goes limp and falls by the last hit instead of playing his death animation.
 	// W3DRagdoll asks at each death, so a switch mid-match reaches the next one and a body already
 	// falling finishes.  Client only: the logic never reads it, and the dead object is the same with
@@ -1845,6 +1855,7 @@ static const PhoneOptionRow ThePhoneOptionRows[] =
 	{ "ShadowsForParticles", TRUE },
 	{ "FoliageQuality", TRUE },
 	{ "TerrainRelief", TRUE },
+	{ "SnowCover", TRUE },
 	{ "Weather", TRUE },
 	{ "Atmosphere", TRUE },
 	{ "MapLight", TRUE },

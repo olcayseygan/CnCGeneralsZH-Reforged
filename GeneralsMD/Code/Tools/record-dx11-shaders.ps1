@@ -58,7 +58,8 @@ param(
 	[string] $UserData = (Join-Path $env:TEMP "zh-record-dx11-shaders-userdata"),
 	[int[]] $Seeds = @(0, 1, 2),
 	# named skirmish maps played the same way, for the lighting the random maps do not have (night, snow)
-	[string[]] $Maps = @(),
+	# and for the Snow Cover option's ground and roads, which only a snow map draws
+	[string[]] $Maps = @("Bitter Winter"),
 	# seconds of game time each run plays, turned into logic frames at LOGICFRAMES_PER_SECOND from GameCommon.h
 	[int] $Seconds = 80,
 	# the same in logic frames outright; 0 takes it from -Seconds

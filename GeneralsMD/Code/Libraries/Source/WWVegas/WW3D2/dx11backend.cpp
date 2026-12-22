@@ -394,6 +394,12 @@ DX11BackendClass::DX11BackendClass()
 	TerrainReliefView = NULL;
 	TerrainLedgesTexture = NULL;
 	TerrainLedgesView = NULL;
+	TerrainSnowOn = false;
+	TerrainSnowRoad = false;
+	TerrainDriftsTexture = NULL;
+	TerrainDriftsView = NULL;
+	TerrainTracksTexture = NULL;
+	TerrainTracksView = NULL;
 	RayShadowsWanted = false;
 	RayShadowsRefused = false;
 	RayCapturing = false;
@@ -727,6 +733,7 @@ void DX11BackendClass::Shutdown()
 	Release_Terrain_Heights();
 	Release_Terrain_Relief();
 	Release_Terrain_Ledges();
+	Release_Terrain_Snow();
 	Release_Shadow_Casters();
 	Release_Instances();
 	Release_Scene_Depth();
@@ -2530,6 +2537,100 @@ void DX11BackendClass::Release_Terrain_Ledges()
 	PipelineChanged = true;
 }
 
+void DX11BackendClass::Set_Terrain_Snow(bool on, bool road)
+{
+	if (TerrainSnowOn != on || TerrainSnowRoad != road) {
+		TerrainSnowOn = on;
+		TerrainSnowRoad = road;
+		PipelineChanged = true;
+	}
+}
+
+/** One level of a texture a shader reads and the CPU may write again, holding pixels. */
+static bool make_written_texture(ID3D11Device * device, DXGI_FORMAT format, const unsigned char * pixels,
+	unsigned pitch, unsigned width, unsigned height, ID3D11Texture2D ** texture, ID3D11ShaderResourceView ** view)
+{
+	D3D11_TEXTURE2D_DESC description;
+	memset(&description, 0, sizeof(description));
+	description.Width = width;
+	description.Height = height;
+	description.MipLevels = 1;
+	description.ArraySize = 1;
+	description.Format = format;
+	description.SampleDesc.Count = 1;
+	description.Usage = D3D11_USAGE_DEFAULT;
+	description.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+	D3D11_SUBRESOURCE_DATA data;
+	memset(&data, 0, sizeof(data));
+	data.pSysMem = pixels;
+	data.SysMemPitch = pitch;
+	if (FAILED(device->CreateTexture2D(&description, &data, texture))) {
+		*texture = NULL;
+		return false;
+	}
+	if (FAILED(device->CreateShaderResourceView(*texture, NULL, view))) {
+		*view = NULL;
+		return false;
+	}
+	return true;
+}
+
+/** The map's snow, made again whole each time: a map's drifts are built once as it loads. */
+bool DX11BackendClass::Set_Terrain_Snow_Maps(const unsigned char * drifts, unsigned drifts_width,
+	unsigned drifts_height, const unsigned char * tracks, unsigned tracks_width, unsigned tracks_height)
+{
+	Release_Terrain_Snow();
+	if (Device == NULL) {
+		return false;
+	}
+	ID3D11Device * const device = Device->Get_Device();
+	if (!make_written_texture(device, DXGI_FORMAT_R8G8B8A8_UNORM, drifts, drifts_width * 4, drifts_width,
+			drifts_height, &TerrainDriftsTexture, &TerrainDriftsView)
+		|| !make_written_texture(device, DXGI_FORMAT_R8_UNORM, tracks, tracks_width, tracks_width,
+			tracks_height, &TerrainTracksTexture, &TerrainTracksView)) {
+		Release_Terrain_Snow();
+		return false;
+	}
+	PipelineChanged = true;
+	return true;
+}
+
+void DX11BackendClass::Update_Terrain_Tracks(const unsigned char * texels, unsigned pitch, unsigned x, unsigned y,
+	unsigned width, unsigned height)
+{
+	if (TerrainTracksTexture == NULL) {
+		return;
+	}
+	const D3D11_BOX box = { x, y, 0, x + width, y + height, 1 };
+	Device->Get_Context()->UpdateSubresource(TerrainTracksTexture, 0, &box, texels, pitch, 0);
+}
+
+void DX11BackendClass::Release_Terrain_Snow()
+{
+	if (TerrainDriftsView != NULL) {
+		TerrainDriftsView->Release();
+		TerrainDriftsView = NULL;
+	}
+	if (TerrainDriftsTexture != NULL) {
+		TerrainDriftsTexture->Release();
+		TerrainDriftsTexture = NULL;
+	}
+	if (TerrainTracksView != NULL) {
+		TerrainTracksView->Release();
+		TerrainTracksView = NULL;
+	}
+	if (TerrainTracksTexture != NULL) {
+		TerrainTracksTexture->Release();
+		TerrainTracksTexture = NULL;
+	}
+	PipelineChanged = true;
+}
+
+bool DX11BackendClass::Terrain_Snow() const
+{
+	return TerrainSnowOn && TerrainTracksView != NULL && Terrain_Relight();
+}
+
 bool DX11BackendClass::Terrain_Relief() const
 {
 	return TerrainReliefOn && TerrainReliefView != NULL && Terrain_Relight();
@@ -3805,6 +3906,8 @@ bool DX11BackendClass::Build_Combiner_Description(CombinerDescription & descript
 	description.PixelPipeline.AlphaToCoverage = Alpha_To_Coverage();
 	description.PixelPipeline.TerrainRelight = Terrain_Relight();
 	description.PixelPipeline.TerrainRelief = Terrain_Relief();
+	description.PixelPipeline.TerrainSnow = Terrain_Snow();
+	description.PixelPipeline.TerrainSnowRoad = TerrainSnowRoad;
 	description.SpecularAdd = RenderStates.Get_Render_State(D3DRS_SPECULARENABLE) != FALSE;
 
 	description.StageCount = 0;
@@ -4935,6 +5038,16 @@ void DX11BackendClass::Bind_State_Objects()
 			context->PSSetShaderResources(DX11_BACKEND_TEXTURE_STAGES + 6, 2, views);
 			Bound.TerrainRelief = views[0];
 			Bound.TerrainLedges = views[1];
+		}
+	}
+
+	// The lying snow at t12 and the tracks through it at t13, both read through stage 0's sampler.
+	if (Terrain_Snow()) {
+		ID3D11ShaderResourceView * const views[2] = { TerrainDriftsView, TerrainTracksView };
+		if (!known || views[0] != Bound.TerrainDrifts || views[1] != Bound.TerrainTracks) {
+			context->PSSetShaderResources(DX11_BACKEND_TEXTURE_STAGES + 8, 2, views);
+			Bound.TerrainDrifts = views[0];
+			Bound.TerrainTracks = views[1];
 		}
 	}
 }

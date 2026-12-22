@@ -43,6 +43,7 @@
 #include "Common/GameType.h"
 #include "WorldHeightMap.h"
 #include "BaseHeightMap.h"
+#include "TerrainSnow.h"
 
 #define VERTEX_BUFFER_TILE_LENGTH	32		//tiles of side length 32 (grid of 33x33 vertices).
 
@@ -181,7 +182,15 @@ protected:
 	Bool m_reliefBuilt;							///< and whether the backend took it
 	Int m_ledgesVersion;						///< the terrain content the cliffs' ledges were last made from, -1 for none
 	Bool prepareRelief(void);				///< the relief up for this frame's atlas; whether the ground takes it
+	/** The Snow Cover option (TerrainSnow.h): the map whose lying snow the backend holds, whether it has
+		any, and the tracks through it. */
+	WorldHeightMap *m_snowMap;
+	Bool m_snowLies;
+	TerrainSnow::Tracks m_snowTracks;
+	Bool prepareSnow(void);					///< the snow up for this frame, fallen and driven through; whether the ground takes it
 public:
+	virtual Bool snowLies(void) const;
+	virtual void pressSnow(const Vector3 &from, const Vector3 &to, Real halfWidth, Real weight);
 	virtual Bool sunPerPixelBaked(void) const { return m_sunPerPixel; }
 protected:
 	virtual Bool hasTerrainAtlas(void) const { return TRUE; }

@@ -207,6 +207,11 @@ public:
 	void addCrater(const Vector3 &location, Real radius);
 	/// A blast throws the grass off and the batched trees down outward; a flame sets both alight.
 	void foliageHit(const Vector3 &location, Real radius, Bool fire);
+	/// The Snow Cover option: whether this map's ground lies under snow, and a tread, wheel or boot pressed
+	/// through it from one point to the next, halfWidth world units either side of the line between them and
+	/// weight of its depth down.
+	virtual Bool snowLies(void) const { return FALSE; }
+	virtual void pressSnow(const Vector3 &, const Vector3 &, Real, Real) {}
 	/// The option, and a picture that draws it: Direct3D 11 and not Classic.
 	static Bool groundMarksOn(void);
 	/// Everything added so far came with the map and is not to be thrown away to make room.

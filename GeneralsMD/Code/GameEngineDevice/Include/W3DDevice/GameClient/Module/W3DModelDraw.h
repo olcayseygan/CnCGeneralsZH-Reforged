@@ -568,6 +568,7 @@ private:
 	Real													m_terrainDecalSizeX;							///< the size setTerrainDecalSize last asked for, 0 for the template's; put back on every rebuilt decal
 	Real													m_terrainDecalSizeY;
 	TerrainTracksRenderObjClass*	m_trackRenderObject;							///< This is rendered under object
+	Vector3												m_wadedFrom;											///< where a soldier's trail through lying snow has come to
 	ParticleSystemIDVec						m_particleSystemIDs;							///< The ID numbers of the particle systems currently running.
 	std::vector<ModelConditionInfo::HideShowSubObjInfo>		m_subObjectVec;
 	Bool													m_hideHeadlights;

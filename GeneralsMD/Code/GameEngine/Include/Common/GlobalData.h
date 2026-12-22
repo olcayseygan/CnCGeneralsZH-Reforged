@@ -713,6 +713,7 @@ public:
 	Bool m_leafLightingMotion;				///< High: light transmission, colour variation and flutter on leaves
 	Bool m_lushFoliage;							///< Ultra: denser grass and bushes, flowering patches, green firs where no unit goes
 	Bool m_terrainRelief;						///< "TerrainRelief": the ground's tiles lit as relief made from themselves, and blended by it (Direct3D 11, client only; off under Classic graphics)
+	Bool m_snowCover;								///< "SnowCover": snow lies in drifts on snowy ground, vehicles and soldiers press tracks through it and falling snow fills them (TerrainSnow; Direct3D 11, client only; off under Classic graphics)
 	Bool m_ragdoll;									///< "Ragdoll": a dying soldier goes limp instead of playing his death animation (W3DRagdoll; client only, never read by the logic; off under Classic graphics)
 	Bool m_keepWrecks;							///< "KeepWrecks": a vehicle's hulk and a building's ruin lie until driven through or built on (KeptWreck; Direct3D 11, client only; off under Classic graphics)
 	Bool m_groundMarks;							///< "GroundMarks": craters, stains and longer treads that fade over minutes (Direct3D 11, client only)

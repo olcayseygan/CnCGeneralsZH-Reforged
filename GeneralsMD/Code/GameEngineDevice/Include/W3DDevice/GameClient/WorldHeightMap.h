@@ -253,6 +253,10 @@ public:  // tile and texture info.
 	Bool buildTerrainRelief(std::vector<UnsignedByte> &relief, Int &width, Int &height);
 	/// and the ledges it draws the cliffs as, one texel a height sample (TerrainLedges in TerrainRelief.h)
 	Bool buildTerrainLedges(std::vector<UnsignedInt> &ledges, Int &width, Int &height);
+	/// the Snow Cover option's lying snow (TerrainSnow::buildDrifts); FALSE on a map with no snow painted
+	Bool buildTerrainSnow(std::vector<UnsignedByte> &drifts, Int &width, Int &height) const;
+	/// the texture class under each height sample's cell, -1 for none
+	void getCellClasses(std::vector<int> &cellClass) const;
 	TextureClass *getAlphaTerrainTexture(void); //< generates if needed and returns alpha terrain texture
 	TextureClass *getEdgeTerrainTexture(void); //< generates if needed and returns blend edge texture
 	/// UV mapping data for a cell to map into the terrain texture.  Returns true if the textures had to be stretched for cliffs.

@@ -2671,6 +2671,46 @@ TEST(dx11backend_the_terrain_sun_per_pixel_programs_compile)
 	CHECK(CombinerShader_Generate(tile, COMBINER_SHADER_TARGET_D3D11, fixed));
 	sources.push_back(fixed);
 
+	// The Snow Cover option over each of them, with Ground Relief and without: its own key, the snow over
+	// the ground's texel, and never a word of it in a program that does not take it.
+	for (const bool relief : { false, true }) {
+		PixelPipelineDescription bare = relit;
+		bare.TerrainRelief = relief;
+		PixelPipelineDescription snowed = bare;
+		snowed.TerrainSnow = true;
+		CHECK(CombinerShader_Pipeline_Key(snowed) == CombinerShader_Pipeline_Key(bare) + ",S");
+		for (const EngineShaderProgram ground : { ENGINE_SHADER_TERRAIN, ENGINE_SHADER_TERRAIN_NOISE,
+				ENGINE_SHADER_TERRAIN_NOISE_2, ENGINE_SHADER_ROAD_NOISE_2 }) {
+			std::string before;
+			std::string after;
+			CHECK(EngineShader_Pixel_Program(ground, bare, before));
+			CHECK(EngineShader_Pixel_Program(ground, snowed, after));
+			CHECK(before.find("terrain_snow") == std::string::npos);
+			CHECK(after.find("float4 current = saturate(terrain_snow(") != std::string::npos);
+			sources.push_back(after);
+		}
+		tile.PixelPipeline = snowed;
+		CHECK(CombinerShader_Generate(tile, COMBINER_SHADER_TARGET_D3D11, fixed));
+		CHECK(fixed.find("texel = terrain_snow(texel);") != std::string::npos);
+		sources.push_back(fixed);
+		CHECK(CombinerShader_Generate(tile, COMBINER_SHADER_TARGET_SDL3_GPU, sdl));
+		CHECK(sdl.find("terrain_snow") == std::string::npos);
+	}
+
+	// A road over the snow takes the tracks and keeps its own paint, in both programs roads draw with.
+	PixelPipelineDescription road = relit;
+	road.TerrainSnow = true;
+	road.TerrainSnowRoad = true;
+	CHECK(CombinerShader_Pipeline_Key(road) == CombinerShader_Pipeline_Key(relit) + ",SR");
+	std::string crossed;
+	CHECK(EngineShader_Pixel_Program(ENGINE_SHADER_ROAD_NOISE_2, road, crossed));
+	CHECK(crossed.find("float4 current = saturate(terrain_snow_road(texel0) * texel1);") != std::string::npos);
+	sources.push_back(crossed);
+	tile.PixelPipeline = road;
+	CHECK(CombinerShader_Generate(tile, COMBINER_SHADER_TARGET_D3D11, fixed));
+	CHECK(fixed.find("texel = terrain_snow_road(texel);") != std::string::npos);
+	sources.push_back(fixed);
+
 	for (const std::string & source : sources) {
 		std::vector<unsigned char> code;
 		const bool compiled = backend.Compile_Program(source, "terrain sun", "ps_4_0", code);
@@ -2694,8 +2734,17 @@ TEST(dx11backend_the_terrain_sun_per_pixel_programs_compile)
 	CHECK(backend.Set_Terrain_Heights(heights, 4, 3));
 	CHECK(backend.Holds_Terrain_Heights());
 	CHECK(backend.Set_Terrain_Heights(heights, 4, 3));
+
+	// the snow's two textures, a rectangle of the tracks written over, and gone with the device
+	const std::vector<unsigned char> drifts(8 * 6 * 4, 128);
+	const std::vector<unsigned char> tracks(32 * 24, 128);
+	CHECK(!backend.Holds_Terrain_Snow());
+	CHECK(backend.Set_Terrain_Snow_Maps(drifts.data(), 8, 6, tracks.data(), 32, 24));
+	CHECK(backend.Holds_Terrain_Snow());
+	backend.Update_Terrain_Tracks(tracks.data(), 32, 16, 8, 16, 16);
 	backend.Shutdown();
 	CHECK(!backend.Holds_Terrain_Heights());
+	CHECK(!backend.Holds_Terrain_Snow());
 }
 
 // The block the Modern water's two stages read, built from W3DWater's registers and the draw's

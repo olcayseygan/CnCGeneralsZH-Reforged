@@ -37927,6 +37927,11 @@ TEST(wrecks_stay_by_default_and_never_under_classic)
 	option->set( 0 );
 	CHECK( !KeptWreck::areKept() );
 
+	// so does the snow on winter ground, drawn or not by HeightMapRenderObjClass::prepareSnow
+	const OptionDef *snow = findOptionDef( "SnowCover" );
+	CHECK( snow != NULL );
+	CHECK_EQ( snow->get(), 1 );
+
 	delete TheWritableGlobalData;
 	TheWritableGlobalData = saved;
 }

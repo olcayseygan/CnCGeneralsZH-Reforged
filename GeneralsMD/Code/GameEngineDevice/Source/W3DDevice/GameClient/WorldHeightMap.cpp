@@ -56,6 +56,8 @@
 #include "W3DDevice/GameClient/TerrainTex.h"
 #include "W3DDevice/GameClient/TerrainRelief.h"
 #include "W3DDevice/GameClient/TerrainSkirt.h"
+#include "W3DDevice/GameClient/TerrainSnow.h"
+#include "W3DDevice/GameClient/FoliagePlacement.h"
 #include "W3DDevice/GameClient/W3DShadow.h"
 
 #include "Common/file.h"
@@ -1784,7 +1786,18 @@ Bool WorldHeightMap::buildTerrainLedges(std::vector<UnsignedInt> &ledges, Int &w
 		classes[k].y = m_textureClasses[k].positionInTexture.y;
 		classes[k].tiles = m_textureClasses[k].width;
 	}
-	std::vector<int> cellClass((size_t)m_width * m_height, -1);
+	std::vector<int> cellClass;
+	getCellClasses(cellClass);
+	TerrainLedges::build(m_width, m_height, m_data, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, cellClass.data(), classes,
+		TILE_PIXEL_EXTENT / 2, m_terrainTexHeight, isGeneratedMapPath(TheGlobalData->m_mapName), ledges);
+	width = m_width;
+	height = m_height;
+	return true;
+}
+
+void WorldHeightMap::getCellClasses(std::vector<int> &cellClass) const
+{
+	cellClass.assign((size_t)m_width * m_height, -1);
 	for (Int i = 0; i < m_width * m_height; i++) {
 		const Int tile = m_tileNdxes[i] >> 2;
 		for (Int k = 0; k < m_numTextureClasses; k++) {
@@ -1794,11 +1807,35 @@ Bool WorldHeightMap::buildTerrainLedges(std::vector<UnsignedInt> &ledges, Int &w
 			}
 		}
 	}
-	TerrainLedges::build(m_width, m_height, m_data, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, cellClass.data(), classes,
-		TILE_PIXEL_EXTENT / 2, m_terrainTexHeight, isGeneratedMapPath(TheGlobalData->m_mapName), ledges);
-	width = m_width;
-	height = m_height;
-	return true;
+}
+
+/** The names tell snow, not Terrain.ini's classes: SNOW_FLAT holds brown grass and grassy sand too.
+SnowType1 and its kin are snow through and through, DirtMediumType15Snow has some lying about, and
+nobody lets it lie on concrete.  DirtMediumType4 is trodden snow by its art and not by its name: the
+generator paints a winter road's shoulders with it, and the tracks broke off there on both sides. */
+static UnsignedByte snowUnderClass(const AsciiString &name)
+{
+	if (name.compareNoCase("DirtMediumType4") == 0)
+		return TerrainSnow::DEEP;
+	if (!FoliagePlacement::nameHas(name.str(), "snow") || FoliagePlacement::nameHas(name.str(), "concrete"))
+		return 0;
+	return FoliagePlacement::nameHas(name.str(), "snowtype") || FoliagePlacement::nameHas(name.str(), "snowlarge")
+		? TerrainSnow::DEEP : TerrainSnow::THIN;
+}
+
+Bool WorldHeightMap::buildTerrainSnow(std::vector<UnsignedByte> &drifts, Int &width, Int &height) const
+{
+	if (m_data == NULL || m_tileNdxes == NULL || m_width < 2 || m_height < 2) {
+		return false;
+	}
+	std::vector<int> cellClass;
+	getCellClasses(cellClass);
+	std::vector<UnsignedByte> snow(cellClass.size(), 0);
+	for (size_t i = 0; i < cellClass.size(); i++) {
+		if (cellClass[i] >= 0)
+			snow[i] = snowUnderClass(m_textureClasses[cellClass[i]].name);
+	}
+	return TerrainSnow::buildDrifts(m_width, m_height, m_data, MAP_HEIGHT_SCALE / MAP_XY_FACTOR, snow, drifts, width, height);
 }
 
 TextureClass *WorldHeightMap::getTerrainTexture(void)

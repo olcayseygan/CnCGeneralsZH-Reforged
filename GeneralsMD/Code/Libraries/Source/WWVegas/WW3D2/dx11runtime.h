@@ -193,6 +193,17 @@ bool Direct3D11_Holds_Terrain_Relief();
 // The cliffs' ledges the same draws take beside the relief (TerrainLedges in TerrainRelief.h): four
 // 32 bit words a height sample.  Dropped with the device, so a caller makes it again with the relief.
 bool Direct3D11_Set_Terrain_Ledges_Map(const unsigned int * texels, unsigned width, unsigned height);
+// The Snow Cover option (TERRAIN_SNOW_FUNCTIONS in ffshader.h): between an on and an off, the draws that
+// add the sun also lie under the map's snow.  The drifts are RGBA8 and the tracks a byte a texel, both
+// TerrainSnow.h's; Update rewrites one rectangle of the tracks, texels its first corner and pitch the
+// bytes from one row to the next.  Holds is false until the two went up, and again after the device was
+// made anew.  A road's draw takes the tracks and is not snowed under.
+void Direct3D11_Set_Terrain_Snow(bool on, bool road = false);
+bool Direct3D11_Set_Terrain_Snow_Maps(const unsigned char * drifts, unsigned drifts_width, unsigned drifts_height,
+	const unsigned char * tracks, unsigned tracks_width, unsigned tracks_height);
+void Direct3D11_Update_Terrain_Tracks(const unsigned char * texels, unsigned pitch, unsigned x, unsigned y,
+	unsigned width, unsigned height);
+bool Direct3D11_Holds_Terrain_Snow();
 
 // The draws that follow are sorted particle billboards, which fade where they meet the scene's
 // depth.  The sorting pool sets it around the billboards' runs.

@@ -17304,6 +17304,14 @@ TOOLTIP:TerrainRelief
 "Zemindeki taşlar, çatlaklar ve sırtlar güneşi yakalar, kendi gölgelerini düşürür. İki zemin buluştuğunda kum kayaların üstüne yayılmaz, aralarına dolar. Yalnızca Direct3D 11 ile, Klasik Grafikler açıkken kapalıdır. Kabul Et'e basınca uygulanır."
 END
 
+GUI:SnowCover
+"Kar Birikintisi"
+END
+
+TOOLTIP:SnowCover
+"Kış haritalarında beyaz zeminin üstünde kar birikir. Tanklar, kamyonlar ve askerler geçtikleri yerde iz bırakır. İzler kar yağarken yaklaşık bir buçuk dakikada, yağmazken üç dakikada kapanır. Yalnızca görüntüdür: kimseyi yavaşlatmaz, sisin içindeki izler görünmez. Yalnızca Direct3D 11 ile, Klasik Grafikler açıkken kapalıdır."
+END
+
 GUI:Ragdoll
 "Gevşek Ölümler"
 END
@@ -23393,6 +23401,10 @@ END
 
 OPTIONTIP:KeepWrecks
 "Yok edilen araçlar ve yıkılan binalar, içlerinden bir araç geçene ya da üstlerine bina kurulana kadar düştükleri yerde kalır. Yalnızca görüntüdür."
+END
+
+OPTIONTIP:SnowCover
+"Kış haritalarında kar birikir. Tanklar ve askerler içinde iz bırakır, kar yağdıkça izler kapanır. Yalnızca görüntüdür."
 END
 
 OPTIONTIP:Ragdoll

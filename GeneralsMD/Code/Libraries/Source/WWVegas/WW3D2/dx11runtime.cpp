@@ -825,6 +825,33 @@ bool Direct3D11_Set_Terrain_Ledges_Map(const unsigned int * texels, unsigned wid
 	return Active && Backend.Set_Terrain_Ledges_Map(texels, width, height);
 }
 
+void Direct3D11_Set_Terrain_Snow(bool on, bool road)
+{
+	if (Active) {
+		Backend.Set_Terrain_Snow(on, road);
+	}
+}
+
+bool Direct3D11_Set_Terrain_Snow_Maps(const unsigned char * drifts, unsigned drifts_width, unsigned drifts_height,
+	const unsigned char * tracks, unsigned tracks_width, unsigned tracks_height)
+{
+	return Active && Backend.Set_Terrain_Snow_Maps(drifts, drifts_width, drifts_height, tracks, tracks_width,
+		tracks_height);
+}
+
+void Direct3D11_Update_Terrain_Tracks(const unsigned char * texels, unsigned pitch, unsigned x, unsigned y,
+	unsigned width, unsigned height)
+{
+	if (Active) {
+		Backend.Update_Terrain_Tracks(texels, pitch, x, y, width, height);
+	}
+}
+
+bool Direct3D11_Holds_Terrain_Snow()
+{
+	return Active && Backend.Holds_Terrain_Snow();
+}
+
 void Direct3D11_Set_Soft_Particles(bool soft)
 {
 	if (Active) {

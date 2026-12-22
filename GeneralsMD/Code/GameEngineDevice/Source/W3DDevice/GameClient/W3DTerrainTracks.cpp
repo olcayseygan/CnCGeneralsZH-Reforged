@@ -429,6 +429,16 @@ void TerrainTracksRenderObjClass::addEdgeToTrack(Real x, Real y)
 	if (m_airborne || m_activeEdgeCount <= 1) {
 		topEdge.alpha=0.0f;	//smooth out track restarts by setting transparent
 	}
+
+	// the same stretch through lying snow, a furrow for each tread; a bridge's deck has none
+	if (!m_airborne && TheTerrainRenderObject != NULL && TheTerrainRenderObject->snowLies()
+			&& (m_ownerDrawable == NULL || m_ownerDrawable->getObject()->getLayer() == LAYER_GROUND))
+	{
+		const Real TREAD_HALF_WIDTH = 2.0f;	// half the width computeTrackSpacing gives a tread
+		const Vector3 out = (m_width * 0.5f - TREAD_HALF_WIDTH) * vX;
+		TheTerrainRenderObject->pressSnow(m_lastAnchor - out, vPos - out, TREAD_HALF_WIDTH, 1.0f);
+		TheTerrainRenderObject->pressSnow(m_lastAnchor + out, vPos + out, TREAD_HALF_WIDTH, 1.0f);
+	}
 	m_airborne = false;
 
 	m_lastAnchor=vPos;

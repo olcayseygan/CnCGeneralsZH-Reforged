@@ -1891,6 +1891,7 @@ W3DModelDraw::W3DModelDraw(Thing *thing, const ModuleData* moduleData) : DrawMod
 	m_terrainDecalSizeX = 0.0f;
 	m_terrainDecalSizeY = 0.0f;
 	m_trackRenderObject = NULL;
+	m_wadedFrom.Set(0.0f, 0.0f, 0.0f);	// the map's corner, further than a stride from anyone
 	m_whichAnimInCurState = -1;
 	m_nextState = NULL;
 	m_nextStateAnimLoopDuration = NO_NEXT_DURATION;
@@ -4995,7 +4996,27 @@ void W3DModelDraw::reactToTransformChange( const Matrix3D* oldMtx,
 			m_trackRenderObject->addEdgeToTrack(pos->x, pos->y);
 		}
 	}
-} 
+	else if (TheTerrainRenderObject != NULL && TheTerrainRenderObject->snowLies() && getDrawable()->isKindOf(KINDOF_INFANTRY))
+	{
+		// a soldier leaves no track of his own but wades through lying snow; seen by the tank's rules above
+		const Real BOOTS_HALF_WIDTH = 0.9f;	// narrower than a texel of the tracks it would break into dashes
+		const Real BOOTS_WEIGHT = 0.5f;			// half as deep as a tread, and snowed shut the sooner
+		const Real LONGEST_STRIDE = 10.0f;	// further is no walk: his first place on the map, or a jump
+		const Object *soldier = getDrawable()->getObject();
+		const Vector3 waded = m_wadedFrom;	// oldPos is the new place too (Drawable::flushPendingTransform)
+		const Coord3D* pos = getDrawable()->getPosition();
+		m_wadedFrom.Set(pos->x, pos->y, 0.0f);
+		// a rider goes along at his vehicle's own place, and in the fog he counts as seen; the dead are thrown about
+		if (!m_fullyObscuredByShroud && soldier != NULL && !soldier->isEffectivelyDead() && !soldier->testStatus( OBJECT_STATUS_STEALTHED )
+				&& soldier->getContainedBy() == NULL && soldier->getLayer() == LAYER_GROUND
+				&& (m_wadedFrom - waded).Length2() < sqr(LONGEST_STRIDE))
+		{
+			Thing::CachePeek wadeReadLeavesNoCache;
+			if (!soldier->isSignificantlyAboveTerrain())
+				TheTerrainRenderObject->pressSnow(waded, m_wadedFrom, BOOTS_HALF_WIDTH, BOOTS_WEIGHT);
+		}
+	}
+}
 
 //-------------------------------------------------------------------------------------------------
 /** R1, smooth motion (W3DSmoothMotion.h): on the first render pass after a logic tick, the transform the

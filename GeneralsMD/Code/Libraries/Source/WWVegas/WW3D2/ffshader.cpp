@@ -256,6 +256,7 @@ bool CombinerShader_Generate(const CombinerDescription & description, CombinerSh
 		// SDL has no heights at t4; its ground keeps the vertex light.
 		supported.PixelPipeline.TerrainRelight = false;
 		supported.PixelPipeline.TerrainRelief = false;
+		supported.PixelPipeline.TerrainSnow = false;
 		return generate_combiners(supported, target, hlsl, true)
 			&& SDL3_Shader_Retarget(hlsl, false);
 	}
@@ -277,9 +278,11 @@ static bool generate_combiners(const CombinerDescription & description,
 	const unsigned fire = (volumetric && !flipbook) ? description.FireLook : FIRE_LOOK_NONE;
 	// The ground's sun per pixel, which needs WorldFromClip and the heights whether or not a shadow lands.
 	const bool relight = volumetric && description.PixelPipeline.TerrainRelight;
-	// The Ground Relief option over a draw whose stage 0 is the atlas (the 3-way tiles).
-	const bool relief = relight && description.PixelPipeline.TerrainRelief && description.StageCount > 0
-		&& description.Stages[0].TextureBound;
+	// The Ground Relief and Snow Cover options over a draw whose stage 0 is the atlas (the 3-way tiles),
+	// and the snow's tracks over one whose stage 0 is a road.
+	const bool atlas_ground = relight && description.StageCount > 0 && description.Stages[0].TextureBound;
+	const bool relief = atlas_ground && description.PixelPipeline.TerrainRelief;
+	const bool snow = atlas_ground && description.PixelPipeline.TerrainSnow;
 	volumetric =volumetric && description.ShadowReceiving;
 	if (description.StageCount == 0 || description.StageCount > MAXIMUM_COMBINER_STAGES) {
 		return false;
@@ -326,6 +329,10 @@ static bool generate_combiners(const CombinerDescription & description,
 		// The Ground Relief option's ledges over the atlas's texel, as the two layer ground draws them.
 		if (stage == 0 && relief && source.TextureBound) {
 			body += "    texel = terrain_ledge(texel);\n";
+		}
+		if (stage == 0 && snow) {
+			body += description.PixelPipeline.TerrainSnowRoad ? "    texel = terrain_snow_road(texel);\n"
+				: "    texel = terrain_snow(texel);\n";
 		}
 		// The paint, kept for the team glow's brightness: a later stage's texel is a detail or an
 		// environment map, not the house colour's pattern.
@@ -451,11 +458,8 @@ static bool generate_combiners(const CombinerDescription & description,
 		if (fire != FIRE_LOOK_NONE) {
 			hlsl += FIRE_LOOK_SAMPLING;
 		}
-		if (relief) {
-			hlsl += TERRAIN_RELIEF_SAMPLING;
-		}
-		else if (relight) {
-			hlsl += TERRAIN_RELIGHT_SAMPLING;
+		if (relight) {
+			hlsl += Terrain_Ground_Sampling(relight, relief, snow);
 		}
 	}
 	else {
@@ -638,13 +642,14 @@ bool CombinerShader_Append_Pixel_Pipeline(const PixelPipelineDescription & pipel
 std::string CombinerShader_Pipeline_Key(const PixelPipelineDescription & pipeline)
 {
 	char field[32];
-	snprintf(field, sizeof(field), ":A%u,%lu,F%u%s%s%s",
+	snprintf(field, sizeof(field), ":A%u,%lu,F%u%s%s%s%s",
 		pipeline.AlphaTestEnabled ? 1u : 0u,
 		pipeline.AlphaTestEnabled ? pipeline.AlphaFunction : 0ul,
 		pipeline.FogEnabled ? 1u : 0u,
 		alpha_to_coverage(pipeline) ? ",C" : "",
 		pipeline.TerrainRelight ? ",T" : "",
-		pipeline.TerrainRelight && pipeline.TerrainRelief ? ",N" : "");
+		pipeline.TerrainRelight && pipeline.TerrainRelief ? ",N" : "",
+		pipeline.TerrainRelight && pipeline.TerrainSnow ? (pipeline.TerrainSnowRoad ? ",SR" : ",S") : "");
 	return field;
 }
 

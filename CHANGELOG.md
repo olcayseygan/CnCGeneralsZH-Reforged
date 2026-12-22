@@ -8,6 +8,12 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Snow that remembers who drove through it
+
+A winter map had a white floor. Now snow lies on it in drifts the wind has laid, a long climb to the crest and a short drop behind it, thin enough in the hollows for last year's grass to show. A tank presses two furrows through it with the snow thrown up along their edges, a truck leaves its wheels, a soldier a shallow trail, and where an army went through the furrows cross and run into each other. A road is no exception: the tracks go over it and on into the field behind. Falling snow fills them again in about a minute and a half. On a clear day the wind takes three.
+
+It is a picture and nothing else. Nobody is slower in snow, and a tank you cannot see leaves no track you can see. Options > World > Snow Cover turns it off. It needs Direct3D 11 and is off under Classic Graphics.
+
 ## Random maps with roads that go somewhere
 
 Roads on a random map used to start in a field, cross a ridge and stop in another field. On 36 maps we counted 308 such loose ends. There are none now. Every start position has its own square of road, the squares are joined to each other, to the towns and to the bridges, and up to four roads leave over the edge of the map and run on toward the horizon. They pick even ground, go round hills and cliffs, bend instead of snapping, and stay out of the water.

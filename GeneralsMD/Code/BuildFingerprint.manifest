@@ -7,6 +7,7 @@ Data/Art/Textures/LSGround1.dds
 Data/Art/Textures/LSGround2.dds
 Data/Art/Textures/LSGroundDetail.tga
 Data/Art/Textures/LSGroundStage.dds
+Data/Art/Textures/LSSkyClouds.dds
 Data/Art/Textures/LWFort_Concrete.tga
 Data/Art/Textures/LWFort_ConcreteD.tga
 Data/Art/Textures/LWFort_Decal.tga
@@ -5514,6 +5515,7 @@ Tools/singleplayer_layout.py
 Tools/smoke_billow.py
 Tools/sprite_flipbook.py
 Tools/stage-overlay.sh
+Tools/stage_clouds.py
 Tools/sun-shadow-check.py
 Tools/syntax_sweep.py
 Tools/terrain_oracle_extract.py

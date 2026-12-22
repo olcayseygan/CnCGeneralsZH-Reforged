@@ -1296,6 +1296,8 @@ list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedOptionsIcons\\.tga$")
 # The versus load screen's hillside (LSScene.w3d and its LSGround* textures): names of the fork's own, drawn only
 # while a match loads, so a build without them still joins one with them (checksumModels skips LSScene too).
 list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^[Ll][Ss][Gg][Rr][Oo][Uu][Nn][Dd].*\\.([tT][gG][aA]|[dD][dD][sS])$")
+# The online home's clouds (Tools/stage_clouds.py): a name of the fork's own, drawn only behind that screen.
+list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^LSSkyClouds\\.dds$")
 # The touch first-run question's two match shots (Tools/layout_cards.py): a name of the fork's own, drawn only on that menu card.
 list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedLayoutCards\\.tga$")
 # The ground foliage atlas (Tools/foliage_atlas.py): a name of the fork's own, drawn only by the client's grass and

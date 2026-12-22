@@ -10,7 +10,7 @@ found and fixed, EA's own, not port damage.**
 
 ## Your own unit stands behind the online home
 
-The online home used to hang over the main menu's backdrop. Now the unit you have built most stands behind it, live, on worn ground at dusk with its side's base out of focus in the haze. An Overlord carries its gatling and looks about for targets. A Comanche hangs over the sand with its rotor turning. Before your first online match in this version it is the main tank of the army you last queued with. For now the home's cards still cover most of it.
+The online home used to hang over the main menu's backdrop. Now the unit you have built most stands behind it, live, on worn ground at dusk with its side's base out of focus in the haze. An Overlord carries its gatling and looks about for targets. Anything that flies is up in the same evening sky instead, over a sea of clouds that slides away under it: a Raptor banks along with its burners lit and vapour coming off its wing tips, a Comanche goes nose down with its rotor turning. Before your first online match in this version it is the main tank of the army you last queued with. For now the home's cards still cover most of it.
 
 To know which unit is yours, the game counts what you build and lose in your online matches and keeps that in a file on your own PC, one for each account. Replays and matches you only watch leave it alone. Workers and dozers are never the favourite, or everyone's would be a dozer.
 

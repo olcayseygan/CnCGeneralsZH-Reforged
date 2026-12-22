@@ -129,6 +129,10 @@ TEST(unit_stage_flight_changes_its_world_only_inside_the_cloud)
 	// a cloud takes the light it comes in by, half way from one hour into the next
 	CHECK_EQ( UnitStage_hour( STAGE_HOUR_HOLDS + 0.49 * STAGE_HOUR_CROSSES ), STAGE_DUSK );
 	CHECK_EQ( UnitStage_hour( STAGE_HOUR_HOLDS + 0.51 * STAGE_HOUR_CROSSES ), STAGE_NIGHT );
+	// and one that was there when the visit opened has its light, never that of a day before the first
+	CHECK_EQ( UnitStage_hourBefore( STAGE_HOUR_HOLDS + STAGE_HOUR_CROSSES + 5.0, 90.0, 10.0 ), STAGE_NIGHT );
+	CHECK_EQ( UnitStage_hourBefore( STAGE_HOUR_HOLDS + STAGE_HOUR_CROSSES + 5.0, 90.0, 100.0 ), STAGE_DUSK );
+	CHECK_EQ( UnitStage_hourBefore( 5.0, 500.0, 600.0 ), STAGE_DUSK );
 }
 
 TEST(unit_stage_day_goes_round_without_a_jump)

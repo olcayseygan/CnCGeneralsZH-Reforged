@@ -596,6 +596,10 @@ void Direct3D11_Statistics(unsigned & pipelines_built, unsigned long long & draw
 void Direct3D11_Program_Statistics(unsigned & shipped, unsigned & held, unsigned & off_frame,
 	double & longest_milliseconds, unsigned long long & draws_waited);
 
+// Off, a missing program compiles on the frame that wants it and no draw is left out: for one picture
+// that has to be whole, which stands late instead.  On from the start; the caller puts it back.
+void Direct3D11_Compile_Off_Frame(bool enabled);
+
 // What the frame since the last call spent building pipelines and copying textures, and how many
 // of each, how many times the soft particles copied the scene's depth, and how many constant blocks
 // were written and how many of those writes renamed their buffer.  Taking it resets it.

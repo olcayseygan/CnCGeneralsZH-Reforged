@@ -908,7 +908,8 @@ public:
 	std::vector<ShowcaseLamp> lamps;			///< what is lit at night, on Direct3D 11
 	Bool headlit;													///< and the unit's own headlight, with what it adds to each channel
 	float headlight[8], headlightGain[3];
-	ShowcaseSceneClass( void ) : land( NULL ), toSun( 0, 0, 1 ), shadowStrength( 0.0f ), shadowBias( 0.0f ), headlit( FALSE )
+	Bool occludesEarly;										///< the chain's own occlusion under whatever blends too, not with the rest of the chain
+	ShowcaseSceneClass( void ) : land( NULL ), toSun( 0, 0, 1 ), shadowStrength( 0.0f ), shadowBias( 0.0f ), headlit( FALSE ), occludesEarly( FALSE )
 	{
 		headlightGain[0] = headlightGain[1] = headlightGain[2] = 0.0f;
 	}
@@ -919,6 +920,10 @@ void ShowcaseSceneClass::Customized_Render( RenderInfoClass &rinfo )
 {
 	if( !Direct3D11_Is_Active() )
 	{
+		// the match's last lights are not this scene's
+		const float noGain[3] = { 0.0f, 0.0f, 0.0f };
+		RenderLighting::SetHeadlights( NULL, 0, noGain );
+		RenderLighting::SetBlastLights( NULL, 0 );
 		SimpleSceneClass::Customized_Render( rinfo );
 		return;
 	}
@@ -941,7 +946,6 @@ void ShowcaseSceneClass::Customized_Render( RenderInfoClass &rinfo )
 			land->Set_Hidden( false );
 	}
 
-	// the match's last lights are not this scene's
 	RenderLighting::SetHeadlights( headlight, headlit ? 1 : 0, headlightGain );
 	RenderLighting::SetBlastLights( lamps.empty() ? NULL : lamps[0].slot, (unsigned)lamps.size() );
 	RenderLighting::SetHemiAmbient( TheGlobalData->m_hemiAmbient && !classic );
@@ -954,6 +958,8 @@ void ShowcaseSceneClass::Customized_Render( RenderInfoClass &rinfo )
 	const float wholeRect[4] = { 0.0f, 0.0f, 1.0f, 1.0f };
 	Direct3D11_Set_Haze_Shroud( NULL, wholeRect );
 	RenderPost::OpaqueScene( TheGlobalData->m_ambientOcclusion && !classic );
+	if( occludesEarly )
+		RenderPost::BeforeTransparent();
 }
 
 /// what a scene over the whole screen is made of: its art, its light and its haze
@@ -1749,7 +1755,8 @@ struct StageUnit
 	float focus, sharp;										// the eye distance of the unit's middle, and half its depth
 	float speed;													// units a second
 	float noseUp;													// radians, a plane's while it climbs
-	StageUnit() : riderPart(0), riderBone(0), flies(FALSE), belts(0), beltSlides(0), stride(0), halfLong(0), halfWide(0), headlights(FALSE), focus(0), sharp(0), speed(0), noseUp(0) {}
+	Bool drawnWhole;											// once, with every program it needs
+	StageUnit() : riderPart(0), riderBone(0), flies(FALSE), belts(0), beltSlides(0), stride(0), halfLong(0), halfWide(0), headlights(FALSE), focus(0), sharp(0), speed(0), noseUp(0), drawnWhole(FALSE) {}
 	/// nosed up as far as it goes up; a helicopter rises as it is
 	void climb(float climbs) { noseUp = unit.rotors.empty() ? atan2f(climbs, speed) : 0.0f; }
 	Bool rolls() const { return belts > 0 || !wheels.empty(); }
@@ -1762,7 +1769,8 @@ struct UnitStage : public StageUnit
 	StageRoad *road;
 	std::vector<std::pair<const char *, TextureClass *> > sheets;	// what its 2D has been drawn with, by name
 	UnsignedInt openedAt, shownAt, drawnAt;	// wall clock; shownAt 0 until it has drawn whole
-	UnitStage() : road(NULL), openedAt(0), shownAt(0), drawnAt(0) {}
+	double secondsOpen;										// drawn ones: a minimised window adds none, as it adds none to the day
+	UnitStage() : road(NULL), openedAt(0), shownAt(0), drawnAt(0), secondsOpen(0.0) {}
 };
 UnitStage *s_unitStage = NULL;
 
@@ -2153,7 +2161,7 @@ std::vector<SkyCloud> skyClouds(const StageRoad &road, const StageFlight &flight
 					depth * (1.0f - 0.1f * skyChance(place, turn, 1)), higher + WWMath::Lerp(layer.low, layer.high, skyChance(place, turn, 2)));
 				cloud.halfWide = halfWide * (1.0f + SKY_VARIES * (2.0f * skyChance(place, turn, 3) - 1.0f));
 				cloud.cell = layer.firstCell + (Int)(skyChance(place, turn, 4) * layer.cells);
-				cloud.hour = UnitStage_hour(road.daySeconds - WWMath::Min((double)passed / speed, secondsOpen));
+				cloud.hour = UnitStage_hourBefore(road.daySeconds, passed / speed, secondsOpen);
 				cloud.tint = mixTint(tints[0], tints[1], WWMath::Max(1.0f - SKY_FOOT / (cloud.at.Y - eye.Y), 0.0f));
 				clouds.push_back(cloud);
 			}
@@ -2823,6 +2831,7 @@ void fillAir(StageRoad &road, const StageLie &lie, const StageLook &look, float 
 			moved[c] = (float)fmod((fall.way[c] * seconds + land[c] * road.travelled) / box[c], 1.0);
 		Vector3 up = fall.way + land * speed, right;
 		const float halfLong = WWMath::Max(fall.halfLong, 0.5f * SHUTTER * up.Length());
+		const float thinned = cover * fall.cover * fall.halfLong / halfLong;		// it shows no more of itself for being drawn out
 		up.Normalize();
 		Vector3::Cross_Product(up, Vector3(0.0f, 1.0f, 0.0f), &right);
 		right.Normalize();
@@ -2843,7 +2852,7 @@ void fillAir(StageRoad &road, const StageLie &lie, const StageLook &look, float 
 			const float ends = WWMath::Min(WWMath::Min((depth - FALLS_FROM) / FALLS_FROM, (FALLS_TO - depth) / FALLS_FROM), 1.0f);
 			StageDice dice((UnsignedInt)drop);
 			sprites.add(at, right, up, fall.puffs ? puffCell(dice) : RectClass(0.0f, 0.0f, 1.0f, 1.0f),
-				spriteColour(tint, fall.puffs ? DUST_SHEET : 1.0f, ends * cover * fall.cover));
+				spriteColour(tint, fall.puffs ? DUST_SHEET : 1.0f, ends * thinned));
 		}
 		sprites.end();
 	}
@@ -3455,7 +3464,7 @@ void W3DDisplay::drawUnitStage( void )
 	ShowcaseSceneClass &scene = *s.set.scene;
 	scene.casters = s.unit.parts;
 	scene.casters.insert( scene.casters.end(), s.rider.parts.begin(), s.rider.parts.end() );
-	const double secondsOpen = ( now - s.openedAt ) / 1000.0;
+	s.secondsOpen += step;
 	road.travelled += step * s.speed;
 	const StageLie lie = lieOf( s, sideways, flight.height );
 	road.foregroundTravelled += step * s.speed / lie.closer;
@@ -3484,7 +3493,7 @@ void W3DDisplay::drawUnitStage( void )
 			if( flight.veil > 0.0f )
 				draw.Add_Quad( RectClass( 0.0f, 0.0f, W, H ), stageColor( moment.look.haze, flight.veil ) );
 		} );
-		clouds = skyClouds( road, flight, moment, view.eye, sideways, s.speed, secondsOpen );
+		clouds = skyClouds( road, flight, moment, view.eye, sideways, s.speed, s.secondsOpen );
 		if( !clouds.empty() )
 			paint( stageSheet( s, "LSSkyClouds.tga" ), FALSE, [&]( Render2DClass &draw ) { addSkyClouds( draw, view, clouds, FALSE ); } );
 	}
@@ -3500,24 +3509,30 @@ void W3DDisplay::drawUnitStage( void )
 		rollRoad( s, lie, moment.look );
 	else
 		leaveLand( s );
-	fillAir( road, lie, moment.look, s.speed, secondsOpen, flight.seesLand() ? 1.0f - flight.veil : 0.0f );
+	fillAir( road, lie, moment.look, s.speed, s.secondsOpen, flight.seesLand() ? 1.0f - flight.veil : 0.0f );
 
 	poseStageUnit( s, place, road.travelled, seconds, 0.0f, STAGE_TURRET_SWING / LOAD_SHOWCASE_SCAN_TURN );
 	lightHeadlights( s, moment.look );
-	// the occlusion comes once a picture: taken before anything stands in it, it does not ink the outline of
-	// every roof the mist has already hidden
+	// the chain's occlusion comes once a picture, and after the lens it would draw every edge of the blurred base
+	// sharp.  It goes on under the dust and the rain; from the air before anything stands in the picture, or it
+	// inks the outline of every roof the mist has already hidden
+	scene.occludesEarly = !s.flies;
 	if( s.flies )
 		RenderPost::BeforeTransparent();
+	// what a swapped in unit still lacks compiles here and now: the last picture stands a moment longer, where
+	// one drawn meanwhile would have the unit in pieces
+	Direct3D11_Compile_Off_Frame( s.shownAt == 0 || s.drawnWhole );
 	const Bool whole = renderSet( s.set );
-	// the post chain's own occlusion now, not after the lens: there it drew every edge of the blurred base sharp
-	RenderPost::BeforeTransparent();
+	Direct3D11_Compile_Off_Frame( true );
+	s.drawnWhole = s.drawnWhole || whole;
 	if( !clouds.empty() )
 		paint( stageSheet( s, "LSSkyClouds.tga" ), FALSE, [&]( Render2DClass &draw ) { addSkyClouds( draw, view, clouds, TRUE ); } );
 	if( Direct3D11_Is_Active() )
 	{
 #if defined(_WIN32)
 		// the lens on the unit, sharp through its own depth.  Classic graphics keeps the plain haze, and the
-		// open sky needs none: its clouds are soft already, and a rotor has no depth of its own to be sharp by
+		// open sky needs none: its clouds are soft already, and a rotor has no depth of its own to be sharp by.
+		// The Depth of Field option is about matches: the stage's land is soft whatever it says
 		const Bool lens = !TheGlobalData->m_classicGraphics && flight.seesLand();
 		DX11Post_Set_Depth_Of_Field( lens ? DX11_DEPTH_OF_FIELD_LENS : DX11_DEPTH_OF_FIELD_OFF, s.focus, s.sharp );
 #endif

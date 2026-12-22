@@ -1504,6 +1504,7 @@ void W3DDisplay::reset( void )
 	// a preview's models hold their prototypes; the next draw makes them again
 	freeModelPreviews();
 	closeShowcase();
+	closeUnitStage();		// the online home opens it again when it comes back
 
 	// release any unused assets from W3D
 	/// @todo really need that "scene abstraction", having this stuff in the display is icky

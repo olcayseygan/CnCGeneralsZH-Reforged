@@ -664,7 +664,8 @@ inline StageLook UnitStage_look( Int climate, Int weather, Int hour, StageSky *s
 	stageScale( look.ground, lean.ground[ hour ][ 0 ], lean.ground[ hour ][ 1 ], lean.ground[ hour ][ 2 ], 2.0f );
 	stageScale( look.haze, lean.haze[ 0 ], lean.haze[ 1 ], lean.haze[ 2 ] );
 	stageScale( look.ridge, lean.ridge[ 0 ], lean.ridge[ 1 ], lean.ridge[ 2 ] );
-	look.ridgeHeight = lean.ridgeHeight;
+	const Bool seesFar = weather == STAGE_CLEAR || weather == STAGE_OVERCAST;
+	look.ridgeHeight = seesFar ? lean.ridgeHeight : 0.0f;
 
 	const Bool clouded = weather == STAGE_OVERCAST || weather == STAGE_RAIN || weather == STAGE_SNOWFALL;
 	if( clouded )
@@ -706,7 +707,7 @@ inline StageLook UnitStage_look( Int climate, Int weather, Int hour, StageSky *s
 		for( Int c = 0; c < 3; ++c )
 		{
 			look.ambient[ c ] = std::min( ( look.ambient[ c ] + 0.10f ) * WARM[ c ], 1.0f );
-			look.haze[ c ] = look.glow[ c ] = look.ridge[ c ] = sand[ c ];
+			look.haze[ c ] = look.glow[ c ] = sand[ c ];
 			look.sky[ c ] = 0.9f * sand[ c ];
 		}
 		look.hazeNear = 30.0f;
@@ -788,6 +789,12 @@ inline Int UnitStage_weather( Int climate, StageDice &dice )
 inline Int UnitStage_hour( double daySeconds )
 {
 	return (Int)( (Int64)( ( daySeconds + 0.5 * STAGE_HOUR_CROSSES ) / ( STAGE_HOUR_HOLDS + STAGE_HOUR_CROSSES ) ) % STAGE_HOURS );
+}
+
+/// the hour some seconds ago, or the one the visit opened in where that is not as long ago
+inline Int UnitStage_hourBefore( double daySeconds, double seconds, double secondsOpen )
+{
+	return UnitStage_hour( std::max( daySeconds - std::min( seconds, secondsOpen ), 0.0 ) );
 }
 
 // How high it flies ==================================================================================

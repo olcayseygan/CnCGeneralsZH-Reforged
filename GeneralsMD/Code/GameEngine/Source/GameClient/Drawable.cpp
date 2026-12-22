@@ -301,10 +301,35 @@ void Drawable::startDissolve( UnsignedInt frames )
 //-------------------------------------------------------------------------------------------------
 Bool Drawable::startCrashSlide( const Object *object )
 {
+	const PhysicsBehavior *physics = object->getPhysics();
+	return physics != NULL && startCrashSlide( object, *physics->getVelocity(), m_locoInfo ? m_locoInfo->m_airPitch : 0.0f,
+		m_locoInfo ? m_locoInfo->m_airRoll : 0.0f );
+}
+
+//-------------------------------------------------------------------------------------------------
+/** A fighter blows up as it hits and leaves a hulk, a new object that keeps a share of its speed and lay
+	* flat on the spot.  Drawn, the hulk ploughs on as a cargo plane does. */
+//-------------------------------------------------------------------------------------------------
+void Drawable::slideAs( const Drawable *fallen, const Coord3D &velocity )
+{
+	const Real FURTHEST_ROLL = 1.3f;		// a fighter rolls over and over, and its hulk lies belly down
+	const Object *object = getObject();
+	if( object == NULL || !theDissolveDrawn )
+		return;
+	const Matrix3D *pose = fallen->getTransformMatrix();
+	const DrawableLocoInfo *lay = fallen->m_locoInfo;
+	const Real leftWingDown = WWMath::Atan2( -(*pose)[2][1], (*pose)[2][2] ) + ( lay ? lay->m_airRoll : 0.0f );
+	if( !fallen->getFullyObscuredByShroud() )
+		setShroudClearFrame( TheGameLogic->getFrame() );
+	startCrashSlide( object, velocity, lay ? lay->m_airPitch : 0.0f, clamp( -FURTHEST_ROLL, leftWingDown, FURTHEST_ROLL ) );
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool Drawable::startCrashSlide( const Object *object, const Coord3D &velocity, Real noseDown, Real leftWingDown )
+{
 	const Real ROOF = 5.0f;						// further over the ground it came down on a building
 	const Real BELLY_SHOWN = 0.8f;		// of its height, the rest is in the ground
-	const PhysicsBehavior *physics = object->getPhysics();
-	if( physics == NULL || !isOnDryGround( object ) || object->getHeightAboveTerrain() > ROOF )
+	if( !isOnDryGround( object ) || object->getHeightAboveTerrain() > ROOF )
 		return FALSE;
 
 	OBBoxClass box;
@@ -323,10 +348,10 @@ Bool Drawable::startCrashSlide( const Object *object )
 
 	CrashSlide::Touchdown touchdown;
 	touchdown.position = *object->getPosition();
-	touchdown.velocity = *physics->getVelocity();
+	touchdown.velocity = velocity;
 	touchdown.heading = object->getOrientation();
-	touchdown.noseDown = m_locoInfo ? m_locoInfo->m_airPitch : 0.0f;
-	touchdown.leftWingDown = m_locoInfo ? m_locoInfo->m_airRoll : 0.0f;
+	touchdown.noseDown = noseDown;
+	touchdown.leftWingDown = leftWingDown;
 	touchdown.belly = BELLY_SHOWN * max( 0.0f, (Real)box.Extent.Z - middleOverOrigin );
 	DEBUG_LOG( ( "CRASH SLIDE %s at (%.0f,%.0f) frame %d: speed %.1f a tick, nose %.2f down, left wing %.2f, belly %.1f\n",
 		getTemplate()->getName().str(), touchdown.position.x, touchdown.position.y, (Int)TheGameLogic->getFrame(),
@@ -430,7 +455,7 @@ Bool Drawable::walkWreck( void )
 			stopFires( this );
 		}
 	}
-	if( alone && slide != NULL )
+	if( slide != NULL )		// a fighter's hulk has its object for its first seconds, lying where it blew up
 	{
 		stepCrashSlide( *slide, isInSight );
 		if( slide->isBurntOut( KeptWreck::areKept() ? CRASH_FIRE_SECONDS : CRASH_FIRE_SECONDS_NOT_KEPT ) )

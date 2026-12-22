@@ -515,8 +515,8 @@ void W3DInGameUI::recordDraw( void )
 	// which of the local player's units are holding a guard
 	drawGuardMarkers();
 
-	// signals' pins stand on the ground, so they take the scroll shift with their rings
-	drawSignalPins();
+	// signals stand on the ground, so they take the scroll shift with their decals
+	drawSignals();
 	TheDisplay->endRecording();
 
 	// While the map loads the display calls this every pass to paint the load screen's windows, and

@@ -11083,21 +11083,32 @@ void InGameUI::addMoneyText( Int amount, const Coord3D *pos, const Player *owner
 	addFloatingText( text, pos, color );
 }
 
-/** A signal's mark (2026-12-19; it replaced ground marks the owner found too big and busy, and a flag
-	* he found off the theme): a small ring on the ground, a decal in the sender's colour that
-	* Tools/signal_marks.py draws, and over it a pin in the viewer's HUD steel (drawSignalPins), its well
-	* in that colour with the signal's icon and its point on the spot. */
-enum
+/** A signal in the world (2026-12-22, working as Dota 2's pings do; it replaced the pin and small ring
+	* of 2026-12-19): a shaft of light from the spot to past the top of the frame in the sender's colour, a
+	* flare at its foot, a ring that runs out over the ground once, and the signal's icon on the shaft.
+	* The light goes after three seconds; the icon comes down to the spot and stays as long as the radar's
+	* mark, so a player who jumps to that mark finds something there.  Scout and enemy seen are a plate
+	* over the spot with no light.  Tools/ping_light.py draws the pictures.  Light alone can only
+	* brighten, and snow leaves it no room, so a faint body in the same colour is blended under it.
+	* Sizes are pixels at 1080 lines and hold at every zoom. */
+static const Real SIGNAL_SHAFT_HALF_WIDTH = 23.0f;
+static const Real SIGNAL_RAYS_HALF_WIDTH = 27.0f;
+static const Real SIGNAL_FLARE_RADIUS = 44.0f;
+static const Real SIGNAL_POOL_RADIUS = 84.0f;
+static const Real SIGNAL_RING_RADIUS = 112.0f;
+static const Real SIGNAL_PLATE_SHADOW_RADIUS = 20.0f;
+static const Real SIGNAL_SCOUT_CIRCLE_RADIUS = 92.0f;
+static const Real SIGNAL_ICON_BOX = 79.0f;				///< the icon's square, the glyph in it 60
+static const Real SIGNAL_SHAFT_CAMERA_SHARE = 0.78f;	///< the shaft's height, of the camera's over the spot: over 0.68 it leaves the frame from any spot in view
+static const Real SIGNAL_LIGHT_LUMA = 0.34f;
+static const Real SIGNAL_BODY_SHADE = 0.55f;			///< the body's colour, of the light's
+static const RGBColor SIGNAL_DANGER_LIGHT = { 1.0f, 0.29f, 0.063f };	///< whoever sends it
+static const RGBColor SIGNAL_SCOUT_GREEN = { 0.36f, 1.0f, 0.34f };
+
+static Bool signalIsPlate( SignalKind kind )
 {
-	SIGNAL_BASE_SIZE						= 26,		///< the ground ring across, in world units: about a tank's width
-	SIGNAL_MARK_OPACITY					= 230,	///< out of 255, so the ground under it still shows a little
-	SIGNAL_PIN_AT_1080					= 84,		///< the pin's square on a 1080-line screen, in pixels
-	SIGNAL_PIN_DROP_MS					= 220,	///< the pin falls into place over this long
-};
-static const Real SIGNAL_PIN_TIP_U = 0.5f;			///< the point's tip, on the spot, in shares of the square
-static const Real SIGNAL_PIN_TIP_V = 0.952f;
-static const Real SIGNAL_PIN_DROP_SHARE = 0.5f;	///< how far above its spot the pin starts falling, of its square
-#define SIGNAL_MARK_FADE_OUT_FRAMES ((UnsignedInt)( LOGICFRAMES_PER_SECOND * 2 ))	///< the signal's last two seconds, over which the mark fades
+	return kind == SIGNAL_SCOUT || kind == SIGNAL_ENEMY;
+}
 
 static Real signalEaseOut( Real x )
 {
@@ -11105,92 +11116,151 @@ static Real signalEaseOut( Real x )
 	return 1.0f - ( 1.0f - x ) * ( 1.0f - x ) * ( 1.0f - x );
 }
 
-/** The minimap's moving shape round a signal (W3DRadar) at `seconds`, the wall clock modulo 2 s: its
-	* scale and how much of the mark's opacity it gets.  Every motion stays within half again the
-	* shape's size, the owner having found the wider ones too busy (2026-12-19).  Attack: chevrons
-	* drive in onto the glyph over 2 s, appearing and going.  Defend: the outward chevrons beat once a second.  Look: the
-	* brackets close in over 0.7 s of every second, like a camera finding focus.  Danger: a ripple runs
-	* out from the triangle every second, an alarm.  Help: the ring flashes twice and rests, a
-	* distress light.  On my way: a dashed ring closes on the arrows over 1.6 s and fades, someone
-	* arriving. */
-void Signal_motion( SignalKind kind, Real seconds, Int copy, Real &scale, Real &strength )
+/// as signalEaseOut, a little past the mark and back
+static Real signalOvershoot( Real x )
 {
-	if( kind == SIGNAL_DANGER )
+	const Real rest = clamp( 0.0f, x, 1.0f ) - 1.0f;
+	return 1.0f + 2.4f * rest * rest * rest + 1.4f * rest * rest;
+}
+
+SignalMoment Signal_moment( SignalKind kind, Real age, Real left )
+{
+	const Real LIGHT_SECONDS = 3.2f, LIGHT_FADE_SECONDS = 0.6f, ICON_FADE_SECONDS = 0.35f;
+	const Real POP_SECONDS = 0.16f, RING_SECONDS = 0.75f;
+	const Real leaving = clamp( 0.0f, left / ICON_FADE_SECONDS, 1.0f );
+
+	SignalMoment moment = {};
+	moment.icon = clamp( 0.0f, ( age - 0.03f ) / 0.06f, 1.0f ) * leaving;
+	moment.iconScale = 1.0f;
+	moment.flash = max( 0.0f, 1.0f - age / POP_SECONDS );
+	if( signalIsPlate( kind ) )
 	{
-		const Real p = fmodf( seconds + copy * 0.5f, 1.0f );
-		scale = 1.0f + 0.5f * signalEaseOut( p );
-		strength = 1.0f - p;
+		// the plate drops in from half again its size and blinks once more; scout's circle opens and stays
+		const Real PLATE_HEIGHT = 74.0f, DROP_SECONDS = 0.18f, BLINK_AT = 0.38f, BLINK_SECONDS = 0.12f, CIRCLE_SECONDS = 0.3f;
+		moment.iconScale = 1.0f + 0.5f * ( 1.0f - signalEaseOut( age / DROP_SECONDS ) );
+		moment.iconHeight = PLATE_HEIGHT * moment.iconScale;
+		moment.flash += 0.6f * max( 0.0f, 1.0f - fabsf( age - BLINK_AT ) / BLINK_SECONDS );
+		moment.ringReach = signalEaseOut( age / CIRCLE_SECONDS );
+		moment.ring = 0.85f * leaving;
+		moment.poolBody = 0.64f * leaving;
+		return moment;
 	}
-	else if( kind == SIGNAL_HELP )
-	{
-		const Real FLASH_SECONDS = 0.2f;
-		const Real first = max( 0.0f, 1.0f - fabsf( seconds - 0.2f ) / FLASH_SECONDS );
-		const Real second = max( 0.0f, 1.0f - fabsf( seconds - 0.65f ) / FLASH_SECONDS );
-		const Real flash = max( first, second );
-		scale = 1.0f + 0.1f * flash;
-		strength = 0.3f + 0.7f * flash;
-	}
-	else if( kind == SIGNAL_ON_MY_WAY )
-	{
-		const Real p = seconds * 0.5f;
-		scale = 1.25f - 0.25f * signalEaseOut( p / 0.8f );
-		strength = min( 1.0f, 4.0f * p ) * ( 1.0f - max( 0.0f, p - 0.8f ) * 5.0f );
-	}
-	else if( kind == SIGNAL_ATTACK )
-	{
-		const Real p = fmodf( seconds * 0.5f + copy * 0.5f, 1.0f );
-		scale = 1.4f - 0.4f * signalEaseOut( p );
-		strength = min( 1.0f, 4.0f * p ) * ( 1.0f - max( 0.0f, p - 0.75f ) * 4.0f );
-	}
-	else if( kind == SIGNAL_DEFEND )
-	{
-		const Real beat = 1.0f - fabsf( 2.0f * fmodf( seconds, 1.0f ) - 1.0f );
-		scale = ( 1.45f + 0.12f * beat ) / 1.45f;
-		strength = 0.6f + 0.4f * beat;
-	}
-	else
-	{
-		const Real p = signalEaseOut( fmodf( seconds, 1.0f ) / 0.7f );
-		scale = ( 1.45f - 0.25f * p ) / 1.2f;
-		strength = 0.5f + 0.5f * p;
-	}
+
+	const Real lit = clamp( 0.0f, ( LIGHT_SECONDS - age ) / LIGHT_FADE_SECONDS, 1.0f );
+	const Real breath = 1.0f + 0.07f * sinf( TWO_PI * age / 1.2f );
+	moment.climb = signalEaseOut( age / POP_SECONDS );
+	moment.width = ( 1.0f + 1.3f * ( 1.0f - signalEaseOut( age / 0.28f ) ) ) * ( 0.35f + 0.65f * lit );
+	moment.shaft = ( 0.82f + 0.6f * expf( -age / 0.14f ) ) * breath * lit;
+	moment.rays = 0.9f * clamp( 0.0f, ( age - 0.08f ) / 0.3f, 1.0f ) * lit;
+	moment.raysMirrored = 0.5f - 0.5f * sinf( TWO_PI * age / 1.7f );
+	moment.flare = ( 0.85f + 1.5f * expf( -age / 0.10f ) ) * breath * lit;
+	const Real pool = 1.0f + 1.2f * expf( -age / 0.2f );
+	moment.pool = 0.42f * pool * lit;
+	const Real STANDING_POOL = 0.3f;		// what is left under the icon once the light has gone
+	moment.poolBody = max( 0.5f * pool * lit, STANDING_POOL ) * leaving;
+	moment.ringReach = signalEaseOut( age / RING_SECONDS );
+	moment.ring = max( 0.0f, 1.0f - age / RING_SECONDS );
+
+	const Real ON_SHAFT = 112.0f, ON_SPOT = 48.0f, RIDE_SECONDS = 0.26f;
+	const Real settled = signalEaseOut( ( age - ( LIGHT_SECONDS - LIGHT_FADE_SECONDS ) ) / LIGHT_FADE_SECONDS );
+	moment.iconHeight = ON_SHAFT * signalOvershoot( age / RIDE_SECONDS ) + ( ON_SPOT - ON_SHAFT ) * settled;
+	return moment;
+}
+
+const Image *Signal_image( const char *piece, SignalKind kind )
+{
+	static const char *const KIND_NAMES[ SIGNAL_KIND_COUNT ] =
+		{ "Attack", "Defend", "Attention", "Danger", "Help", "OnMyWay", "Scout", "Enemy" };
+	AsciiString name;
+	name.format( "ReforgedPing%s%s", piece, KIND_NAMES[ kind ] );
+	return TheMappedImageCollection->findImageByName( name );
+}
+
+RGBColor Signal_light( Color sender, Real lumaFloor )
+{
+	const Real BRIGHTEST_FLOOR = 0.75f;		// navy, purple and charcoal still shine
+	RGBColor light;
+	light.setFromInt( sender );
+	const Real brightest = max( max( light.red, light.green ), max( light.blue, 1.0f / 255.0f ) );
+	const Real raise = max( 1.0f, BRIGHTEST_FLOOR / brightest );
+	light.red *= raise;
+	light.green *= raise;
+	light.blue *= raise;
+	const Real luma = 0.30f * light.red + 0.59f * light.green + 0.11f * light.blue;
+	const Real whiten = max( 0.0f, ( lumaFloor - luma ) / ( 1.0f - luma ) );
+	light.red += ( 1.0f - light.red ) * whiten;
+	light.green += ( 1.0f - light.green ) * whiten;
+	light.blue += ( 1.0f - light.blue ) * whiten;
+	return light;
+}
+
+static RGBColor signalMix( const RGBColor &light, Real share, Real white )
+{
+	const RGBColor mixed = { light.red * share + white, light.green * share + white, light.blue * share + white };
+	return mixed;
+}
+
+static Color signalColor( const RGBColor &color, Real strength, Real alpha )
+{
+	auto channel = [strength]( Real value ) { return (UnsignedByte)REAL_TO_INT( 255.0f * clamp( 0.0f, value * strength, 1.0f ) ); };
+	return GameMakeColor( channel( color.red ), channel( color.green ), channel( color.blue ),
+		(UnsignedByte)REAL_TO_INT( 255.0f * clamp( 0.0f, alpha, 1.0f ) ) );
+}
+
+static RGBColor signalGlow( SignalKind kind, Color sender )
+{
+	return kind == SIGNAL_DANGER ? SIGNAL_DANGER_LIGHT : Signal_light( sender, SIGNAL_LIGHT_LUMA );
 }
 
 //-------------------------------------------------------------------------------------------------
-/** A signal's mark at `pos` in `color`: its ring goes on the ground now, its pin is drawn every
-	* frame by drawSignalPins. */
+/** A signal's mark at `pos` in `color`: its pool and ring go on the ground now, the rest is drawn
+	* every frame by drawSignals and by the radar. */
 //-------------------------------------------------------------------------------------------------
-void InGameUI::addSignalMark( SignalKind kind, const Coord3D &pos, Color color, UnsignedInt dieFrame )
+void InGameUI::addSignalMark( SignalKind kind, const Coord3D &pos, const Coord3D &origin, Color color, UnsignedInt dieFrame )
 {
-	LOGIC_AFTER_TICK( [=]() { addSignalMark( kind, pos, color, dieFrame ); } );
+	LOGIC_AFTER_TICK( [=]() { addSignalMark( kind, pos, origin, color, dieFrame ); } );
 	LOGIC_CENSUS( CENSUS_INGAMEUI );
 	// No decal manager without a renderer (headless, or off Windows until the D track): no mark.
 	// GameLogicDispatch calls this for every signal a player sends, replays included.
 	if( TheProjectedShadowManager == NULL )
 		return;
 
+	const Bool plate = signalIsPlate( kind );
+	const RGBColor glow = signalGlow( kind, color );
+	const RGBColor body = signalMix( glow, SIGNAL_BODY_SHADE, 0.0f );
+	const RGBColor BLACK = { 0.0f, 0.0f, 0.0f };
+	const struct { const char *texture; ShadowType type; RGBColor color; } LOOKS[ SIGNAL_DECAL_COUNT ] =
+	{
+		{ "ReforgedPingPool", SHADOW_ALPHA_DECAL, plate ? BLACK : body },
+		{ plate ? "ReforgedPingCircle" : "ReforgedPingRing", SHADOW_ALPHA_DECAL, plate ? SIGNAL_SCOUT_GREEN : body },
+		{ "ReforgedPingPool", SHADOW_ADDITIVE_DECAL, glow },
+		{ "ReforgedPingRing", SHADOW_ADDITIVE_DECAL, glow },
+	};
+
+	// the manager draws the decals of one texture newest first, so the lights go in before the bodies under them
 	SignalMark mark;
-	for( Int slot = 0; slot < SIGNAL_MARK_DECALS; ++slot )
+	for( Int slot = SIGNAL_DECAL_COUNT - 1; slot >= 0; --slot )
 	{
 		mark.decal[ slot ] = NULL;
-		const Bool edge = slot == 1;
+		const Bool light = LOOKS[ slot ].type == SHADOW_ADDITIVE_DECAL;
+		if( ( plate && light ) || ( kind == SIGNAL_ENEMY && slot == SIGNAL_RING_BODY ) )
+			continue;
 
 		Shadow::ShadowTypeInfo decalInfo;
 		decalInfo.allowUpdates = FALSE;
 		decalInfo.allowWorldAlign = TRUE;		// wrapped over the terrain it lands on
-		// SHADOW_ALPHA_DECAL is the kind setColor and setOpacity reach, and removeShadow takes off
-		decalInfo.m_type = SHADOW_ALPHA_DECAL;
-		snprintf( decalInfo.m_ShadowName, sizeof( decalInfo.m_ShadowName ), "%s", edge ? "ReforgedSignalBaseEdge" : "ReforgedSignalBase" );
-		decalInfo.m_sizeX = (Real)SIGNAL_BASE_SIZE;
-		decalInfo.m_sizeY = (Real)SIGNAL_BASE_SIZE;
+		decalInfo.m_type = LOOKS[ slot ].type;
+		snprintf( decalInfo.m_ShadowName, sizeof( decalInfo.m_ShadowName ), "%s", LOOKS[ slot ].texture );
+		decalInfo.m_sizeX = 1.0f;		// updateSignalMarks sizes it by the camera
+		decalInfo.m_sizeY = 1.0f;
 		decalInfo.m_offsetX = 0.0f;
 		decalInfo.m_offsetY = 0.0f;
 
 		Shadow *decal = TheProjectedShadowManager->addDecal( &decalInfo );
 		if( decal == NULL )
 			continue;
-		decal->setAngle( TheTacticalView->getAngle() );
-		decal->setColor( edge ? GameMakeColor( 255, 255, 255, 255 ) : color );	// the edge keeps its own greys
+		decal->setAngle( 0.0f );
+		decal->setColor( signalColor( LOOKS[ slot ].color, 1.0f, 1.0f ) );
 		decal->setOpacity( 0 );
 		decal->setPosition( pos.x, pos.y, pos.z );
 		mark.decal[ slot ] = decal;
@@ -11198,38 +11268,70 @@ void InGameUI::addSignalMark( SignalKind kind, const Coord3D &pos, Color color, 
 	mark.kind = kind;
 	mark.dieFrame = dieFrame;
 	mark.pos = pos;
+	mark.origin = origin;
 	mark.color = color;
 	mark.bornMs = Clock_Milliseconds();
-	mark.opacity = 0;
 	m_signalMarks.push_back( mark );
 }
 
+static Bool signalsAreShown( void )
+{
+	return TheGameLogic->getDrawIconUI() && !CinemaDirector_hidesHud();
+}
+
+SignalMoment Signal_momentNow( const InGameUI::SignalMark &mark )
+{
+	const Real age = ( Clock_Milliseconds() - mark.bornMs ) * 0.001f;
+	const UnsignedInt frame = TheGameLogic->getFrame();
+	const Real left = mark.dieFrame > frame ? (Real)( mark.dieFrame - frame ) / LOGICFRAMES_PER_SECOND : 0.0f;
+	return Signal_moment( mark.kind, age, left );
+}
+
 //-------------------------------------------------------------------------------------------------
-/** Each mark lasts until its logic frame, the frame the radar's mark dies on too, and fades out
-	* over the last two seconds of it.  Hidden while scripts or -cinema hide the icons, like a radius
-	* decal. */
+/** Each mark lasts until its logic frame, the frame the radar's event dies on too.  Its decals are
+	* sized to the camera, so they keep their pixels as the shaft over them does.  Hidden while scripts
+	* or -cinema hide the icons, like a radius decal. */
 //-------------------------------------------------------------------------------------------------
 void InGameUI::updateSignalMarks( void )
 {
-	const Bool shown = TheGameLogic->getDrawIconUI() && !CinemaDirector_hidesHud();
+	const Bool shown = signalsAreShown();
 	const UnsignedInt frame = TheGameLogic->getFrame();
+	const Real toScreen = TheDisplay->getHeight() / 1080.0f;
 	for( size_t index = 0; index < m_signalMarks.size(); )
 	{
 		SignalMark &mark = m_signalMarks[ index ];
 		if( frame >= mark.dieFrame )
 		{
-			for( Int slot = 0; slot < SIGNAL_MARK_DECALS; ++slot )
+			for( Int slot = 0; slot < SIGNAL_DECAL_COUNT; ++slot )
 				if( mark.decal[ slot ] )
 					mark.decal[ slot ]->release();
 			m_signalMarks.erase( m_signalMarks.begin() + index );
 			continue;
 		}
 
-		const UnsignedInt left = mark.dieFrame - frame;
-		mark.opacity = shown ? min( (UnsignedInt)SIGNAL_MARK_OPACITY, left * SIGNAL_MARK_OPACITY / SIGNAL_MARK_FADE_OUT_FRAMES ) : 0;
-		for( Int slot = 0; slot < SIGNAL_MARK_DECALS; ++slot )
-			if( mark.decal[ slot ] )
-				mark.decal[ slot ]->setOpacity( (Int)mark.opacity );
+		Coord2D spot;
+		Real pixelsPerUnit;
+		const Bool seen = shown && TheTacticalView->worldToScreenScaled( mark.pos, &spot, &pixelsPerUnit );
+		const SignalMoment moment = Signal_momentNow( mark );
+		const Bool plate = signalIsPlate( mark.kind );
+		const Real pool = plate ? SIGNAL_PLATE_SHADOW_RADIUS : SIGNAL_POOL_RADIUS;
+		const Real ring = ( plate ? SIGNAL_SCOUT_CIRCLE_RADIUS : SIGNAL_RING_RADIUS ) * moment.ringReach;
+		const Real RING_BODY_SHARE = plate ? 1.0f : 0.75f;
+		const Real radii[ SIGNAL_DECAL_COUNT ] = { pool, ring, pool, ring };
+		const Real strengths[ SIGNAL_DECAL_COUNT ] = { moment.poolBody, moment.ring * RING_BODY_SHARE, moment.pool, moment.ring };
+		for( Int slot = 0; slot < SIGNAL_DECAL_COUNT; ++slot )
+		{
+			Shadow *decal = mark.decal[ slot ];
+			if( decal == NULL )
+				continue;
+			const Bool drawn = seen && radii[ slot ] >= 1.0f;
+			decal->setOpacity( drawn ? REAL_TO_INT( 255.0f * clamp( 0.0f, strengths[ slot ], 1.0f ) ) : 0 );
+			if( drawn )
+			{
+				const Real across = 2.0f * radii[ slot ] * toScreen / pixelsPerUnit;
+				decal->setSize( across, across );
+			}
+		}
 		index++;
 	}
 }
@@ -11237,7 +11339,7 @@ void InGameUI::updateSignalMarks( void )
 void InGameUI::clearSignalMarks( void )
 {
 	for( size_t index = 0; index < m_signalMarks.size(); index++ )
-		for( Int slot = 0; slot < SIGNAL_MARK_DECALS; ++slot )
+		for( Int slot = 0; slot < SIGNAL_DECAL_COUNT; ++slot )
 			if( m_signalMarks[ index ].decal[ slot ] )
 				m_signalMarks[ index ].decal[ slot ]->release();
 	m_signalMarks.clear();
@@ -11269,8 +11371,8 @@ Bool InGameUI::canSendSignals( void ) const
 }
 
 //-------------------------------------------------------------------------------------------------
-/** The ping wheel's slices, clockwise from twelve o'clock: attack on top with danger, its opposite,
-	* at the foot; the two calls to come on the right, holding and looking on the left. */
+/** The ping wheel's slices, clockwise from twelve o'clock: the plain call on top, the orders and the
+	* call for help down the right, the two sightings at the foot, danger and coming on the left. */
 //-------------------------------------------------------------------------------------------------
 struct PingWheelSlice
 {
@@ -11279,22 +11381,24 @@ struct PingWheelSlice
 };
 static const PingWheelSlice PING_WHEEL_SLICES[ SIGNAL_KIND_COUNT ] =
 {
-	{ SIGNAL_ATTACK,			"GUI:PingAttack" },
-	{ SIGNAL_ON_MY_WAY,		"GUI:PingOnMyWay" },
-	{ SIGNAL_HELP,				"GUI:PingHelp" },
-	{ SIGNAL_DANGER,			"GUI:PingDanger" },
-	{ SIGNAL_DEFEND,			"GUI:PingDefend" },
 	{ SIGNAL_ATTENTION,		"GUI:PingLook" },
+	{ SIGNAL_ATTACK,			"GUI:PingAttack" },
+	{ SIGNAL_HELP,				"GUI:PingHelp" },
+	{ SIGNAL_DEFEND,			"GUI:PingDefend" },
+	{ SIGNAL_SCOUT,				"GUI:PingScout" },
+	{ SIGNAL_ENEMY,				"GUI:PingEnemy" },
+	{ SIGNAL_DANGER,			"GUI:PingDanger" },
+	{ SIGNAL_ON_MY_WAY,		"GUI:PingOnMyWay" },
 };
 
 enum
 {
 	PING_WHEEL_HOLD_MS				= 200,		///< a still press this long opens the wheel; a shorter one is an Alt click
 	PING_WHEEL_STILL_PIXELS		= 12,			///< a press that moves this far first is an Alt box
-	PING_WHEEL_OUTER_AT_1080	= 112,		///< the ring's outer radius on a 1080 line screen
+	PING_WHEEL_OUTER_AT_1080	= 132,		///< the ring's outer radius on a 1080 line screen
 	PING_WHEEL_LABEL_POINTS		= 13
 };
-static const Real PING_WHEEL_HUB_SHARE = 0.38f;		///< of the outer radius: the hub, where letting go sends nothing
+static const Real PING_WHEEL_HUB_SHARE = 0.35f;		///< of the outer radius: the hub, where letting go sends nothing
 
 SignalKind InGameUI::pingWheelSlice( const ICoord2D &centre, const ICoord2D &cursor, Int hubRadius )
 {
@@ -11386,7 +11490,7 @@ void InGameUI::updatePingWheel( void )
 		pingWheelRelease();
 }
 
-/** The wheel's and the pins' pieces are drawn in each side's HUD steel (Tools/hud_command_bar.py
+/** The wheel's bed and its lit copy are drawn in each side's HUD steel (Tools/hud_command_bar.py
 	* --ping-wheel) under the stem the scheme on screen names (PingWheelImage AmericaProPingWheel gives
 	* AmericaProPingWheelBed); a scheme naming none, the observer's, takes America's. */
 static AsciiString pingWheelStem( void )
@@ -11403,17 +11507,20 @@ static const Image *pingWheelPiece( const AsciiString &stem, const char *piece )
 	return TheMappedImageCollection->findImageByName( name );
 }
 
-/// each signal's icon name in the pieces, by SignalKind
-static const char *const PING_WHEEL_ICONS[ SIGNAL_KIND_COUNT ] = { "Attack", "Defend", "Attention", "Danger", "Help", "OnMyWay" };
-
-/// the bed and lit squares reach this far past the ring, for the rim's glow
-static const Real PING_WHEEL_SQUARE_SHARE = 1.15f;
-/// an icon's square, of the outer radius
-static const Real PING_WHEEL_ICON_SHARE = 0.727f;
+/// the bed and lit squares reach this far past the ring, for the rim's glow: 304 texels round a ring of 264
+static const Real PING_WHEEL_SQUARE_SHARE = 304.0f / 264.0f;
+/// an icon's square and how far out its middle is, of the outer radius
+static const Real PING_WHEEL_ICON_SHARE = 0.41f;
+static const Real PING_WHEEL_ICON_AT = 0.665f;
+static const Real PING_WHEEL_AIMED_GROWTH = 45.0f / 41.0f;
+static const UnsignedByte PING_WHEEL_RESTING_GREY = 204;
+/// the hub's cross stays clear of the line to the pointer, in pixels at 1080 lines
+static const Real PING_WHEEL_CROSS_RADIUS = 17.0f;
 
 //-------------------------------------------------------------------------------------------------
 /** The wheel in the side's steel round the press, the aimed slice cut out of its lit picture, each
-	* slice's icon (inked when aimed) and the aimed signal's word under the ring. */
+	* slice's icon, dimmed unless aimed, a line from the hub to the pointer and the aimed signal's word
+	* under the ring. */
 //-------------------------------------------------------------------------------------------------
 void InGameUI::drawPingWheel( void )
 {
@@ -11444,16 +11551,27 @@ void InGameUI::drawPingWheel( void )
 				centre.x, centre.y, 0.0f, (Real)square, middle - SLICE_DEGREES * 0.5f * RADIANS, SLICE_DEGREES * RADIANS,
 				GameMakeColor( 255, 255, 255, 255 ) );
 
-		AsciiString iconName;
-		iconName.format( "Icon%s%s", PING_WHEEL_ICONS[ kind ], isAimed ? "H" : "" );
-		const Image *icon = pingWheelPiece( stem, iconName.str() );
+		const Image *icon = Signal_image( "Wheel", kind );
 		if( icon == NULL )
 			continue;
-		const Real at = ( hub + outer ) * 0.5f;
+		const Real at = outer * PING_WHEEL_ICON_AT;
 		const Int iconX = centre.x + REAL_TO_INT( at * cosf( middle ) );
 		const Int iconY = centre.y + REAL_TO_INT( at * sinf( middle ) );
-		const Int half = REAL_TO_INT( outer * PING_WHEEL_ICON_SHARE * 0.5f );
-		TheDisplay->drawImage( icon, iconX - half, iconY - half, iconX + half, iconY + half );
+		const Int half = REAL_TO_INT( outer * PING_WHEEL_ICON_SHARE * 0.5f * ( isAimed ? PING_WHEEL_AIMED_GROWTH : 1.0f ) );
+		const UnsignedByte grey = isAimed ? 255 : PING_WHEEL_RESTING_GREY;
+		TheDisplay->drawImage( icon, iconX - half, iconY - half, iconX + half, iconY + half, GameMakeColor( grey, grey, grey, 255 ) );
+	}
+
+	const ICoord2D &pointer = TheMouse->getMouseStatus()->pos;
+	const Real toPointer = hypotf( (Real)( pointer.x - centre.x ), (Real)( pointer.y - centre.y ) );
+	const Real crossRadius = PING_WHEEL_CROSS_RADIUS * TheDisplay->getHeight() / 1080.0f;
+	if( toPointer > crossRadius )
+	{
+		const Color LINE_EDGE = GameMakeColor( 10, 10, 10, 190 ), LINE_INK = GameMakeColor( 237, 237, 237, 242 );
+		const Int fromX = centre.x + REAL_TO_INT( ( pointer.x - centre.x ) * crossRadius / toPointer );
+		const Int fromY = centre.y + REAL_TO_INT( ( pointer.y - centre.y ) * crossRadius / toPointer );
+		TheDisplay->drawLine( fromX, fromY, pointer.x, pointer.y, 4.0f, LINE_EDGE );
+		TheDisplay->drawLine( fromX, fromY, pointer.x, pointer.y, 2.0f, LINE_INK );
 	}
 
 	if( aimed == SIGNAL_KIND_COUNT )
@@ -11478,45 +11596,101 @@ void InGameUI::drawPingWheel( void )
 }
 
 //-------------------------------------------------------------------------------------------------
-/** Every signal's pin over its spot as the camera sees it now, the same size whatever the zoom: the
-	* well in the sender's colour, the viewer's steel round it and the signal's icon.  It falls into
-	* place when the signal comes and fades with its ring. */
+/** The shaft's rungs from the spot up to `climb` of its height, each at its own place on the screen and
+	* wider the nearer it is to the camera, ending just past the top of the frame. */
 //-------------------------------------------------------------------------------------------------
-void InGameUI::drawSignalPins( void )
+static std::vector< Display::RibbonRung > signalShaftRungs( const Coord3D &pos, Real climb )
 {
-	if( m_signalMarks.empty() )
+	const Int RUNGS = 12;
+	const Real height = SIGNAL_SHAFT_CAMERA_SHARE * ( TheTacticalView->get3DCameraPosition().z - pos.z );
+	std::vector< Display::RibbonRung > rungs;
+	Real footScale = 0.0f;
+	for( Int step = 0; step <= RUNGS; ++step )
+	{
+		const Real share = climb * step / RUNGS;
+		Coord3D at = pos;
+		at.z += height * share;
+		Display::RibbonRung rung;
+		Real scale;
+		if( !TheTacticalView->worldToScreenScaled( at, &rung.middle, &scale ) )
+			break;
+		if( step == 0 )
+			footScale = scale;
+		rung.width = scale / footScale;
+		rung.row = 1.0f - share;
+		rungs.push_back( rung );
+		if( rung.middle.y < -SIGNAL_SHAFT_HALF_WIDTH )
+			break;
+	}
+	return rungs;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Every signal over its spot as the camera sees it now, without a depth test, so a spot on a building
+	* does not lose its foot in the walls.  Additive light takes its strength in the colour. */
+//-------------------------------------------------------------------------------------------------
+void InGameUI::drawSignals( void )
+{
+	if( m_signalMarks.empty() || !signalsAreShown() )
 		return;
-	const AsciiString stem = pingWheelStem();
-	const Image *well = pingWheelPiece( stem, "PinWell" );
-	const Image *frame = pingWheelPiece( stem, "PinFrame" );
-	if( well == NULL || frame == NULL )
-		return;
-	const Int side = max( 40, (Int)TheDisplay->getHeight() * SIGNAL_PIN_AT_1080 / 1080 );
-	const UnsignedInt now = Clock_Milliseconds();
+	const Image *shaft = TheMappedImageCollection->findImageByName( "ReforgedPingShaft" );
+	const Image *rays = TheMappedImageCollection->findImageByName( "ReforgedPingRays" );
+	const Image *flare = TheMappedImageCollection->findImageByName( "ReforgedPingFlare" );
+	const Real toScreen = TheDisplay->getHeight() / 1080.0f;
+	auto square = []( const Image *image, const Coord2D &middle, Real half, Color color, Display::DrawImageMode mode )
+	{
+		if( image == NULL )
+			return;
+		const Int left = REAL_TO_INT_FLOOR( middle.x - half + 0.5f ), top = REAL_TO_INT_FLOOR( middle.y - half + 0.5f );
+		const Int side = REAL_TO_INT_FLOOR( 2.0f * half + 0.5f );
+		TheDisplay->drawImage( image, left, top, left + side, top + side, color, mode );
+	};
+
 	for( size_t index = 0; index < m_signalMarks.size(); index++ )
 	{
 		const SignalMark &mark = m_signalMarks[ index ];
-		// a spot just under the screen's foot still has its pin on screen, so only a spot behind the
-		// camera, or a pin wholly off the screen, is skipped
-		ICoord2D tip;
-		if( mark.opacity == 0 || TheTacticalView->worldToScreenTriReturn( &mark.pos, &tip ) == View::WTS_INVALID )
+		Coord2D spot;
+		Real pixelsPerUnit;
+		if( !TheTacticalView->worldToScreenScaled( mark.pos, &spot, &pixelsPerUnit ) )
 			continue;
-		if( tip.x + side < 0 || tip.x - side > TheDisplay->getWidth() || tip.y < 0 || tip.y - side > TheDisplay->getHeight() )
-			continue;
-		const Real fallen = signalEaseOut( (Real)( now - mark.bornMs ) / SIGNAL_PIN_DROP_MS );
-		const Int left = tip.x - REAL_TO_INT( side * SIGNAL_PIN_TIP_U );
-		const Int top = tip.y - REAL_TO_INT( side * ( SIGNAL_PIN_TIP_V + SIGNAL_PIN_DROP_SHARE * ( 1.0f - fallen ) ) );
-		const UnsignedInt alpha = (UnsignedInt)REAL_TO_INT( mark.opacity * 255 / SIGNAL_MARK_OPACITY * min( 1.0f, fallen * 2.0f ) );
-		UnsignedByte red, green, blue, ignored;
-		GameGetColorComponents( mark.color, &red, &green, &blue, &ignored );
-		AsciiString iconName;
-		iconName.format( "PinIcon%s", PING_WHEEL_ICONS[ mark.kind ] );
-		const Image *icon = pingWheelPiece( stem, iconName.str() );
-		const Color untinted = GameMakeColor( 255, 255, 255, alpha );
-		TheDisplay->drawImage( well, left, top, left + side, top + side, GameMakeColor( red, green, blue, alpha ) );
-		TheDisplay->drawImage( frame, left, top, left + side, top + side, untinted );
-		if( icon != NULL )
-			TheDisplay->drawImage( icon, left, top, left + side, top + side, untinted );
+		const SignalMoment moment = Signal_momentNow( mark );
+		const RGBColor WHITE = { 1.0f, 1.0f, 1.0f };
+		Coord2D iconAt = { spot.x, spot.y - moment.iconHeight * toScreen };
+		if( !signalIsPlate( mark.kind ) )
+		{
+			const RGBColor glow = signalGlow( mark.kind, mark.color );
+			const std::vector< Display::RibbonRung > whole = signalShaftRungs( mark.pos, 1.0f );
+			if( whole.size() >= 2 )
+			{
+				const Coord2D &up = whole[ 1 ].middle;
+				const Real length = max( 1.0f, hypotf( up.x - spot.x, up.y - spot.y ) );
+				iconAt.x = spot.x + ( up.x - spot.x ) / length * moment.iconHeight * toScreen;
+				iconAt.y = spot.y + ( up.y - spot.y ) / length * moment.iconHeight * toScreen;
+			}
+			if( moment.shaft > 0.0f )
+			{
+				const std::vector< Display::RibbonRung > rungs = moment.climb < 1.0f ? signalShaftRungs( mark.pos, moment.climb ) : whole;
+				const Real half = SIGNAL_SHAFT_HALF_WIDTH * moment.width * toScreen;
+				const Real raysHalf = SIGNAL_RAYS_HALF_WIDTH * moment.width * toScreen;
+				const Real BODY_WIDTH = 1.25f, BODY_STRENGTH = 0.5f;
+				TheDisplay->drawImageRibbon( shaft, rungs, half * BODY_WIDTH, FALSE,
+					signalColor( signalMix( glow, SIGNAL_BODY_SHADE, 0.0f ), 1.0f, BODY_STRENGTH * min( moment.shaft, 1.0f ) ), Display::DRAW_IMAGE_ALPHA );
+				TheDisplay->drawImageRibbon( rays, rungs, raysHalf, FALSE,
+					signalColor( glow, moment.rays * ( 1.0f - 0.65f * moment.raysMirrored ), 1.0f ), Display::DRAW_IMAGE_ADDITIVE );
+				TheDisplay->drawImageRibbon( rays, rungs, raysHalf, TRUE,
+					signalColor( glow, moment.rays * ( 0.35f + 0.65f * moment.raysMirrored ), 1.0f ), Display::DRAW_IMAGE_ADDITIVE );
+				TheDisplay->drawImageRibbon( shaft, rungs, half, FALSE,
+					signalColor( signalMix( glow, 0.72f, 0.28f ), moment.shaft, 1.0f ), Display::DRAW_IMAGE_ADDITIVE );
+				square( flare, spot, SIGNAL_FLARE_RADIUS * ( 0.8f + 0.2f * moment.flare ) * toScreen,
+					signalColor( signalMix( glow, 0.8f, 0.2f ), moment.flare, 1.0f ), Display::DRAW_IMAGE_ADDITIVE );
+			}
+		}
+		const Real iconHalf = 0.5f * SIGNAL_ICON_BOX * moment.iconScale * toScreen;
+		if( moment.flash > 0.0f )
+			square( flare, iconAt, iconHalf, signalColor( WHITE, moment.flash, 1.0f ), Display::DRAW_IMAGE_ADDITIVE );
+		square( Signal_image( "Edge", mark.kind ), iconAt, iconHalf,
+			signalColor( Signal_light( mark.color, SIGNAL_LIGHT_LUMA ), 1.0f, moment.icon ), Display::DRAW_IMAGE_ALPHA );
+		square( Signal_image( "Icon", mark.kind ), iconAt, iconHalf, signalColor( WHITE, 1.0f, moment.icon ), Display::DRAW_IMAGE_ALPHA );
 	}
 }
 

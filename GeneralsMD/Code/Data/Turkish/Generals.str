@@ -15054,6 +15054,14 @@ GUI:SignalOnMyWayPlaced
 "%s: oraya geliyorum!"
 END
 
+GUI:SignalScoutPlaced
+"%s: burada keşif lazım."
+END
+
+GUI:SignalEnemyPlaced
+"%s: burada düşman var!"
+END
+
 GUI:PingAttack
 "Saldır"
 END
@@ -15076,6 +15084,14 @@ END
 
 GUI:PingOnMyWay
 "Geliyorum"
+END
+
+GUI:PingScout
+"Keşif"
+END
+
+GUI:PingEnemy
+"Düşman burada"
 END
 
 GUI:RequestMoneyChat

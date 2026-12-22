@@ -54,8 +54,8 @@ const static Coord2D reallyFarPoint = { 1000000.0, 1000000.0 };
 	*				FALSE - Line is not visible
 	*/
 //-------------------------------------------------------------------------------------------------
-Bool ClipLine2D( ICoord2D *p1, ICoord2D *p2, ICoord2D *c1, ICoord2D *c2,
-								 IRegion2D *clipRegion )
+Bool ClipLine2D( const ICoord2D *p1, const ICoord2D *p2, ICoord2D *c1, ICoord2D *c2,
+								 const IRegion2D *clipRegion )
 {
 	Int x1, y1, x2, y2;
 	Int clipLeft;

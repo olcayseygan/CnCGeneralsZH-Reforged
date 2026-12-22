@@ -83,24 +83,46 @@ enum ShadowType : Int;
 enum CanAttackResult : Int;
 enum ScienceType : Int;
 
-/** The smoke signals a player drops for their allies, carried as the integer argument of
+/** The signals a player drops for their allies, carried as the integer argument of
   * MSG_PLACE_SIGNAL.  The value arrives from another machine, so the receiving side range-checks
-  * it against SIGNAL_KIND_COUNT. */
+  * it against SIGNAL_KIND_COUNT, and replays carry it, so a new kind goes last. */
 enum SignalKind
 {
 	SIGNAL_ATTACK,
 	SIGNAL_DEFEND,
 	SIGNAL_ATTENTION,
-	SIGNAL_DANGER,					///< the ping wheel's three, which have no key of their own
+	SIGNAL_DANGER,					///< the ping wheel's own from here on, with no key
 	SIGNAL_HELP,
 	SIGNAL_ON_MY_WAY,
+	SIGNAL_SCOUT,
+	SIGNAL_ENEMY,
 	SIGNAL_KIND_COUNT
 };
 
-/** A signal mark's moving layer at `seconds`, the wall clock modulo 2 s: its scale and how much of
-	* the mark's opacity it gets.  The ground's decals and the minimap's mark both take it, so they move
-	* in step. */
-void Signal_motion( SignalKind kind, Real seconds, Int copy, Real &scale, Real &strength );
+/** Everything about a signal's mark that moves, at one moment of its life. */
+struct SignalMoment
+{
+	Real climb;							///< how much of its height the shaft has reached
+	Real width;							///< the shaft's, of its resting width
+	Real shaft;							///< strengths from here on, 0 to 1 and past it for a moment at the start
+	Real rays;
+	Real raysMirrored;			///< the mirrored copy's share of the rays' strength
+	Real flare;
+	Real pool;
+	Real poolBody;
+	Real ring;
+	Real ringReach;					///< how far out the ring has run, of its reach
+	Real icon;
+	Real iconScale;
+	Real iconHeight;				///< pixels above the spot at 1080 lines
+	Real flash;
+};
+/// `age` wall seconds after the signal came, `left` seconds before its mark goes
+SignalMoment Signal_moment( SignalKind kind, Real age, Real left );
+/// a signal's picture by its kind, ReforgedPing<piece><kind>; NULL when the art is not there
+const Image *Signal_image( const char *piece, SignalKind kind );
+/// a sender's colour as light: a dark one raised until it shines, its luma at least `lumaFloor`
+RGBColor Signal_light( Color sender, Real lumaFloor );
 
 // ------------------------------------------------------------------------------------------------
 enum RadiusCursorType : Int
@@ -1291,8 +1313,20 @@ public:  // ********************************************************************
 		* money figure goes through here, which decides who sees it: the owner and his allies, and an
 		* observer or replay viewer, never an enemy.  Client only; logic may call it mid-tick. */
 	void addMoneyText( Int amount, const Coord3D *pos, const Player *owner );
-	/// an ally signal's mark laid on the ground in the sender's colour, there until logic frame dieFrame
-	void addSignalMark( SignalKind kind, const Coord3D &pos, Color color, UnsignedInt dieFrame );
+	enum SignalDecal { SIGNAL_POOL_BODY, SIGNAL_RING_BODY, SIGNAL_POOL_LIGHT, SIGNAL_RING_LIGHT, SIGNAL_DECAL_COUNT };
+	struct SignalMark
+	{
+		Shadow *decal[ SIGNAL_DECAL_COUNT ];	///< NULL where the kind has none or the decal manager had no room
+		SignalKind kind;
+		UnsignedInt dieFrame;				///< the logic frame it goes, the radar's event with it
+		Coord3D pos;
+		Coord3D origin;							///< where the sender's units stood, for on my way's line on the radar; pos without any
+		Color color;								///< the sender's
+		UnsignedInt bornMs;					///< the wall clock it came at
+	};
+	/// an ally signal's mark in the sender's colour, on the ground and the radar until logic frame dieFrame
+	void addSignalMark( SignalKind kind, const Coord3D &pos, const Coord3D &origin, Color color, UnsignedInt dieFrame );
+	const std::vector< SignalMark > &getSignalMarks( void ) const { return m_signalMarks; }
 	/// the signal and, for attack, defend and help, the request to computer allies at the same spot
 	void sendSignal( SignalKind kind, const Coord3D &world );
 	Bool canSendSignals( void ) const;			///< a live player in a skirmish or a network game, no replay
@@ -1670,20 +1704,9 @@ protected:
 	DisplayString *cellString( DisplayString *&string, const UnicodeString &text );	///< a cell's kept readout string
 	void drawCellSeconds( DisplayString *&string, Int seconds, const IRegion2D &cameo, const Image *plate );	///< "45s" in a cameo's corner
 
-	enum { SIGNAL_MARK_DECALS = 2 };		///< the ground ring's fill and its edge
-	struct SignalMark
-	{
-		Shadow *decal[ SIGNAL_MARK_DECALS ];	///< NULL when the decal manager had no room
-		SignalKind kind;
-		UnsignedInt dieFrame;				///< the logic frame it goes, the radar's mark with it
-		Coord3D pos;								///< the spot, where the pin's point stands
-		Color color;								///< the sender's
-		UnsignedInt bornMs;					///< the wall clock it came at, for the pin's fall
-		UnsignedInt opacity;				///< this frame's, out of 255; the pin takes it too
-	};
 	std::vector< SignalMark >		m_signalMarks;
 	void updateSignalMarks( void );
-	void drawSignalPins( void );
+	void drawSignals( void );
 	void clearSignalMarks( void );
 
 	enum PingWheelState
@@ -1954,6 +1977,9 @@ protected:
 
 // the singleton
 extern InGameUI *TheInGameUI;
+
+/// where a signal on the field is in its life right now, for the world and the radar alike
+SignalMoment Signal_momentNow( const InGameUI::SignalMark &mark );
 
 //
 // A readout on a cell of the HUD: a countdown, a key, a price, a power figure, a count.  Every one

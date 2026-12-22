@@ -294,8 +294,8 @@ public:
 	AsciiString m_commandTabPageImage[ 2 ];
 	const Image *m_commandTabPage[ 2 ][ 4 ];
 
-	/// PingWheelImage: the stem of the side's ping wheel and signal pin pieces (AmericaProPingWheel gives
-	/// AmericaProPingWheelBed, ...Lit, ...Icon<Kind>, ...Pin...); empty for the default's
+	/// PingWheelImage: the stem of the side's ping wheel (AmericaProPingWheel gives AmericaProPingWheelBed
+	/// and ...Lit); empty for the default's.  The icons are every side's, ReforgedPingWheel<Kind>
 	AsciiString m_pingWheelImage;
 
 	/// GrownRadarImage: the side's own frame round a radar Minimap Size grew, <name>TL, T, TR, L, R, BL,

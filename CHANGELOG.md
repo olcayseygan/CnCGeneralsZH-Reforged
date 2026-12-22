@@ -168,11 +168,15 @@ Press F9 in a match, a replay or while watching and the camera lifts off: the in
 
 ## A ping wheel on Alt and the left button
 
-Hold Alt and the left button on the ground for a fifth of a second and a wheel of six signals opens round the pointer, cut from your side's own HUD steel. Slide toward one and let go, and your allies get it on that spot. Attack, defend and look here are the three you had on Alt+Z, X and C. Three are new. Danger says pull back, under a warning triangle. Help calls them over, under a cross, and a computer ally answers it the way it answers a defend call, by sending its army or its aircraft. On my way says you are coming, under two arrows. Each has its own sign, its own small moving mark on the minimap and its own line in your allies' chat, in the sender's colour as before.
+Hold Alt and the left button on the ground for a fifth of a second and a wheel of eight signals opens round the pointer, cut from your side's own HUD steel, with a line from its middle to where you aim. Slide toward one and let go, and your allies get it on that spot. Attack, defend and look here are the three you had on Alt+Z, X and C. Danger says pull back. Help calls them over, and a computer ally answers it the way it answers a defend call, by sending its army or its aircraft. On my way says you are coming. Scout asks for eyes on a place, and enemy here says you have seen something there. Each has its own sign and its own line in your allies' chat.
 
-A signal now stands on its spot as a small badge in the same steel, its face in the sender's colour with the signal's sign on it and its point on the spot, over a small ring on the ground. It drops in when the signal comes and stays the same size at any zoom. The big moving marks on the ground are gone, and so are the three signal keys over the minimap: the wheel and Alt+Z, X and C do their work.
+A signal is hard to miss now. A shaft of light in the sender's colour drops onto the spot from above the top of your screen, a ring runs out over the ground, and the signal's sign stands on the light. After three seconds the light goes and the sign settles over the spot for the rest of its ten, so there is something to find when you get there late. Danger burns orange whoever calls it. Scout and enemy here stay quiet: a small plate over the place and no light, since both are notes more than alarms.
+
+The minimap shows the same signs, tinted with the sender's colour, each with one ring as it arrives. On my way draws a dashed line that marches from the sender's units to the spot. The three signal keys over the minimap are gone: the wheel and Alt+Z, X and C do their work.
 
 A quick Alt click still lays a waypoint, an Alt drag still boxes only your armed units, and letting go in the middle of the wheel or pressing the right button sends nothing. A signal is a picture and a line of text, so replays and network games play the same.
+
+EA's own code could not put a coloured light on the ground: it added the red and the green into the blue, so every such light came out blue. The signals needed that fixed, and the scan grid of the Spy Satellite and the Spy Drone went with it. It is the dim slate blue its data always asked for, where it used to be a hard bright one.
 
 ## A computer in a map corner builds its whole base
 

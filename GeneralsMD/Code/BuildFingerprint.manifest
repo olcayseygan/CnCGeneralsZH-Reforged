@@ -141,11 +141,14 @@ Data/Art/Textures/ReforgedLayoutCards.tga
 Data/Art/Textures/ReforgedLobbySpot.tga
 Data/Art/Textures/ReforgedMatchClock.tga
 Data/Art/Textures/ReforgedModeArt.tga
+Data/Art/Textures/ReforgedPingCircle.tga
+Data/Art/Textures/ReforgedPingIcons.dds
+Data/Art/Textures/ReforgedPingLight.tga
+Data/Art/Textures/ReforgedPingPool.tga
+Data/Art/Textures/ReforgedPingRing.tga
 Data/Art/Textures/ReforgedPlatforms.tga
 Data/Art/Textures/ReforgedProductionBadge.tga
 Data/Art/Textures/ReforgedRallyMarkers.dds
-Data/Art/Textures/ReforgedSignalBase.tga
-Data/Art/Textures/ReforgedSignalBaseEdge.tga
 Data/Art/Textures/ReforgedSmokeBillow.dds
 Data/Art/Textures/ReforgedSmokeLoop.dds
 Data/Art/Textures/SPPlacesMap.tga
@@ -870,6 +873,8 @@ Data/INI/MappedImages/HandCreated/ReforgedLayoutCards.ini
 Data/INI/MappedImages/HandCreated/ReforgedLobbySpot.ini
 Data/INI/MappedImages/HandCreated/ReforgedMatchClock.ini
 Data/INI/MappedImages/HandCreated/ReforgedModeArt.ini
+Data/INI/MappedImages/HandCreated/ReforgedPingIcons.ini
+Data/INI/MappedImages/HandCreated/ReforgedPingLight.ini
 Data/INI/MappedImages/HandCreated/ReforgedPlatforms.ini
 Data/INI/MappedImages/HandCreated/ReforgedProductionBadge.ini
 Data/INI/MappedImages/HandCreated/ReforgedRallyMarkers.ini
@@ -5454,6 +5459,7 @@ Tools/overlay-crc-check.sh
 Tools/package-common.sh
 Tools/packaging-resolution-check.sh
 Tools/peacetime_layout.py
+Tools/ping_light.py
 Tools/pink_laser.py
 Tools/platform_icons.py
 Tools/rally_markers.py
@@ -5464,7 +5470,6 @@ Tools/relay/relay.js
 Tools/relay/test.js
 Tools/replay-check.sh
 Tools/root-readonly-check.sh
-Tools/signal_marks.py
 Tools/singleplayer_layout.py
 Tools/smoke_billow.py
 Tools/sprite_flipbook.py

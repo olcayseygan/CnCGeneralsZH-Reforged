@@ -314,6 +314,50 @@ void W3DRadar::drawHeroIcon( Int pixelX, Int pixelY, Int width, Int height, cons
 
 static void fillClipped( const IRegion2D &clip, Int x, Int y, Int size, UnsignedInt colour );
 
+/// a dashed line's pattern in pixels; `march` slides the dashes from `from` toward `to`
+struct DashPattern
+{
+	Real on;
+	Real off;
+	Real march;
+	Real width;
+	Color color;
+	Color keyline;		///< a pixel wider all round
+};
+
+static void drawDashedLine( const IRegion2D &clip, const ICoord2D &from, const ICoord2D &to, const DashPattern &dashes )
+{
+	const Real dx = INT_TO_REAL( to.x - from.x );
+	const Real dy = INT_TO_REAL( to.y - from.y );
+	const Real length = sqrtf( dx * dx + dy * dy );
+	if( length < 1.0f )
+		return;
+	const Real ux = dx / length;
+	const Real uy = dy / length;
+	auto drawPart = [&]( Real start, Real end, Real width, Color color )
+	{
+		ICoord2D dashFrom, dashTo, clippedFrom, clippedTo;
+		dashFrom.x = from.x + REAL_TO_INT( ux * start );
+		dashFrom.y = from.y + REAL_TO_INT( uy * start );
+		dashTo.x = from.x + REAL_TO_INT( ux * end );
+		dashTo.y = from.y + REAL_TO_INT( uy * end );
+		if( ClipLine2D( &dashFrom, &dashTo, &clippedFrom, &clippedTo, &clip ) )
+			TheDisplay->drawLine( clippedFrom.x, clippedFrom.y, clippedTo.x, clippedTo.y, width, color );
+	};
+
+	const Real period = dashes.on + dashes.off;
+	for( Real along = fmodf( dashes.march, period ) - period; along < length; along += period )
+	{
+		const Real start = max( along, 0.0f );
+		const Real end = min( along + dashes.on, length );
+		if( end <= start )
+			continue;
+		// the keyline runs a pixel past each end of the dash, as well as to either side of it
+		drawPart( start - 1.0f, end + 1.0f, dashes.width + 2.0f, dashes.keyline );
+		drawPart( start, end, dashes.width, dashes.color );
+	}
+}
+
 //-------------------------------------------------------------------------------------------------
 /** A dashed white line from each of the local player's units walking to its hotkey squad to where
 	* it walks, and a white dot where it walks to, from the copy update took at the sync point: draw
@@ -324,13 +368,10 @@ static void fillClipped( const IRegion2D &clip, Int x, Int y, Int size, Unsigned
 //-------------------------------------------------------------------------------------------------
 void W3DRadar::drawReinforcementLines( Int pixelX, Int pixelY, Int width, Int height )
 {
-	const Real dashOn = 6.0f;
-	const Real dashOff = 4.0f;
-	const Real lineWidth = 3.0f;
-	const Real keylineWidth = lineWidth + 2.0f;
 	const Int dot = 5;
 	const Color lineColor = GameMakeColor( 255, 255, 255, 255 );
 	const Color keylineColor = GameMakeColor( 12, 12, 12, 255 );
+	const DashPattern DASHES = { 6.0f, 4.0f, 0.0f, 3.0f, lineColor, keylineColor };
 
 	IRegion2D clip;
 	clip.lo.x = pixelX;
@@ -345,35 +386,7 @@ void W3DRadar::drawReinforcementLines( Int pixelX, Int pixelY, Int width, Int he
 		worldToPixel( &line.from, &from );
 		worldToPixel( &line.to, &to );
 
-		const Real dx = INT_TO_REAL( to.x - from.x );
-		const Real dy = INT_TO_REAL( to.y - from.y );
-		const Real length = sqrtf( dx * dx + dy * dy );
-		if( length >= 1.0f )
-		{
-			const Real ux = dx / length;
-			const Real uy = dy / length;
-
-			for( Real along = 0.0f; along < length; along += dashOn + dashOff )
-			{
-				const Real end = min( along + dashOn, length );
-				ICoord2D dashFrom, dashTo, clippedFrom, clippedTo;
-
-				// the keyline runs a pixel past each end of the dash, as well as to either side of it
-				dashFrom.x = from.x + REAL_TO_INT( ux * (along - 1.0f) );
-				dashFrom.y = from.y + REAL_TO_INT( uy * (along - 1.0f) );
-				dashTo.x = from.x + REAL_TO_INT( ux * (end + 1.0f) );
-				dashTo.y = from.y + REAL_TO_INT( uy * (end + 1.0f) );
-				if( ClipLine2D( &dashFrom, &dashTo, &clippedFrom, &clippedTo, &clip ) )
-					TheDisplay->drawLine( clippedFrom.x, clippedFrom.y, clippedTo.x, clippedTo.y, keylineWidth, keylineColor );
-
-				dashFrom.x = from.x + REAL_TO_INT( ux * along );
-				dashFrom.y = from.y + REAL_TO_INT( uy * along );
-				dashTo.x = from.x + REAL_TO_INT( ux * end );
-				dashTo.y = from.y + REAL_TO_INT( uy * end );
-				if( ClipLine2D( &dashFrom, &dashTo, &clippedFrom, &clippedTo, &clip ) )
-					TheDisplay->drawLine( clippedFrom.x, clippedFrom.y, clippedTo.x, clippedTo.y, lineWidth, lineColor );
-			}
-		}
+		drawDashedLine( clip, from, to, DASHES );
 
 		// the destination, on top of the last dash
 		fillClipped( clip, to.x - (dot + 2) / 2, to.y - (dot + 2) / 2, dot + 2, keylineColor );
@@ -985,8 +998,7 @@ void W3DRadar::drawSingleBeaconEvent( Int pixelX, Int pixelY, Int width, Int hei
 	*   structure lost   a cross where the building stood
 	*   built, upgraded  a tick
 	*   stealth          a diamond; one of yours revealed has a dot in it
-	*   ally signal      the ground mark small, by the type it borrowed: crossed blades and chevrons
-	*                    driving in, a shield and chevrons beating outward, an eye and closing brackets
+	*   ally signal      nothing here: drawSignals has a picture for each
 	*   anything else    EA's triangle, small and still
 	* Every stroke lies on a dark keyline a pixel wider all round, as the reinforcement lines do, so
 	* it reads on snow and on dark ground alike.  A new mark pops in at twice its size over a fifth
@@ -996,8 +1008,8 @@ void W3DRadar::drawSingleGenericEvent( Int pixelX, Int pixelY, Int width, Int he
 {
 	const RadarEvent *event = &m_event[ index ];
 
-	// half sizes at the 220 pixel radar of a 1080p HUD, by RadarEventMark: unit, harvester, structure, signal
-	static const Real HALF_SIZE[ RADAR_MARK_COUNT ] = { 4.0f, 5.0f, 7.0f, 4.5f, 4.5f, 4.5f, 4.5f };
+	// half sizes at the 220 pixel radar of a 1080p HUD, by RadarEventMark: unit, harvester, structure
+	static const Real HALF_SIZE[ RADAR_MARK_SIGNAL ] = { 4.0f, 5.0f, 7.0f };
 	const Real POP_FRAMES = LOGICFRAMES_PER_SECOND * 0.2f;
 	const Real PULSE_FRAMES = LOGICFRAMES_PER_SECOND * 1.0f;
 	const Real strokeWidth = 2.0f;
@@ -1018,7 +1030,7 @@ void W3DRadar::drawSingleGenericEvent( Int pixelX, Int pixelY, Int width, Int he
 		return;
 
 	const Real scale = max( 1.0f, max( width, height ) / 220.0f );
-	const Int mark = event->mark < RADAR_MARK_COUNT ? event->mark : RADAR_MARK_UNIT;
+	const Int mark = event->mark < RADAR_MARK_SIGNAL ? event->mark : RADAR_MARK_UNIT;
 	Real s = HALF_SIZE[ mark ] * scale;
 	if( age < POP_FRAMES )
 		s *= 2.0f - age / POP_FRAMES;
@@ -1030,7 +1042,7 @@ void W3DRadar::drawSingleGenericEvent( Int pixelX, Int pixelY, Int width, Int he
 
 	const Color stroke = GameMakeColor( (UnsignedByte)event->color1.red, (UnsignedByte)event->color1.green,
 																			(UnsignedByte)event->color1.blue, REAL_TO_UNSIGNEDBYTE( event->color1.alpha * fade ) );
-	Color keyline = GameMakeColor( 8, 10, 8, REAL_TO_UNSIGNEDBYTE( 200.0f * fade ) );	// the signal lightens it for a dark colour
+	const Color keyline = GameMakeColor( 8, 10, 8, REAL_TO_UNSIGNEDBYTE( 200.0f * fade ) );
 
 	// A polyline through points given as offsets from the centre, keyline first, then the stroke.
 	// ClipLine2D clips the centre line only, so each pass clips to the picture shrunk by half its
@@ -1091,133 +1103,6 @@ void W3DRadar::drawSingleGenericEvent( Int pixelX, Int pixelY, Int width, Int he
 		fillClipped( clip, centre.x - size / 2, centre.y - size / 2, size, colour );
 	};
 
-	if( mark >= RADAR_MARK_SIGNAL )
-	{
-		// The ground mark's V3 small, in the sender's colour, told apart by the type the signal borrowed
-		// (GameLogicDispatch's SIGNAL_LOOKS): attack crossed blades with four chevrons driving in over
-		// two seconds, defend a shield with four chevrons beating outward once a second, look an eye
-		// with camera brackets closing in once a second.  A dark colour takes a light keyline.
-		// The moving parts fade in and out, keyline and stroke together, as the ground's decals do.
-		const Real luma = 0.30f * event->color1.red + 0.59f * event->color1.green + 0.11f * event->color1.blue;
-		const UnsignedByte keyGrey = luma < 80.0f ? 220 : 8;
-		auto strength = [&]( Real share )
-		{
-			keyline = GameMakeColor( keyGrey, keyGrey, keyGrey, REAL_TO_UNSIGNEDBYTE( 200.0f * fade * share ) );
-			return GameMakeColor( (UnsignedByte)event->color1.red, (UnsignedByte)event->color1.green,
-														(UnsignedByte)event->color1.blue,
-														REAL_TO_UNSIGNEDBYTE( event->color1.alpha * fade * share ) );
-		};
-		auto easeOut = []( Real x )
-		{
-			x = clamp( 0.0f, x, 1.0f );
-			return 1.0f - ( 1.0f - x ) * ( 1.0f - x ) * ( 1.0f - x );
-		};
-		// a chevron's open V at dist from the centre along angle, its point toward the centre or away
-		auto chevron = [&]( Real dist, Real angle, Real size, Bool inward, Color colour )
-		{
-			const Real tip = inward ? -1.0f : 1.0f;
-			const Real local[] = { -tip * 0.45f * size, -0.7f * size, tip * 0.55f * size, 0.0f, -tip * 0.45f * size, 0.7f * size };
-			const Real c = Cos( angle ), sn = Sin( angle );
-			Real xy[ 6 ];
-			for( Int k = 0; k < 3; ++k )
-			{
-				const Real x = local[ 2 * k ] + dist, y = local[ 2 * k + 1 ];
-				xy[ 2 * k ] = x * c - y * sn;
-				xy[ 2 * k + 1 ] = x * sn + y * c;
-			}
-			polyline( xy, 3, FALSE, colour, strokeWidth, TRUE );
-		};
-		// the wall clock modulo 2 s, as InGameUI::updateSignalMarks moves the ground's mark, so the two
-		// move in step, paused or not, at any game speed
-		const Real seconds = (Real)( Clock_Milliseconds() % 2000u ) * 0.001f;
-		// kept within about 2.6 s of the centre (12 pixels at 1080) so three signals close together stay apart
-		const Real chevronSize = 0.75f * s;
-
-		// the ping wheel's three move by the ground mark's own clock (Signal_motion) round a ring
-		if( mark == RADAR_MARK_SIGNAL_DANGER )
-		{
-			Real grow, share;
-			Signal_motion( SIGNAL_DANGER, seconds, 0, grow, share );
-			if( share > 0.0f )
-				ring( s * 1.3f * grow, strength( share ), strokeWidth, TRUE );
-			const Real triangle[] = { 0.0f, -1.0f * s, 0.95f * s, 0.7f * s, -0.95f * s, 0.7f * s };
-			const Real bang[] = { 0.0f, -0.45f * s, 0.0f, 0.1f * s };
-			strength( 1.0f );
-			polyline( triangle, 3, TRUE, stroke, strokeWidth, TRUE );
-			polyline( bang, 2, FALSE, stroke, strokeWidth, FALSE );
-		}
-		else if( mark == RADAR_MARK_SIGNAL_HELP )
-		{
-			Real grow, share;
-			Signal_motion( SIGNAL_HELP, seconds, 0, grow, share );
-			ring( s * 1.6f * grow, strength( share ), strokeWidth, TRUE );
-			const Real across[] = { -0.85f * s, 0.0f, 0.85f * s, 0.0f };
-			const Real down[] = { 0.0f, -0.85f * s, 0.0f, 0.85f * s };
-			strength( 1.0f );
-			polyline( across, 2, FALSE, stroke, strokeWidth + 1.0f, TRUE );
-			polyline( down, 2, FALSE, stroke, strokeWidth + 1.0f, TRUE );
-		}
-		else if( mark == RADAR_MARK_SIGNAL_ON_MY_WAY )
-		{
-			Real grow, share;
-			Signal_motion( SIGNAL_ON_MY_WAY, seconds, 0, grow, share );
-			if( share > 0.0f )
-				ring( s * 1.5f * grow, strength( share ), strokeWidth, TRUE );
-			const Real trailing[] = { -0.75f * s, -0.7f * s, -0.05f * s, 0.0f, -0.75f * s, 0.7f * s };
-			const Real leading[] = { 0.05f * s, -0.7f * s, 0.75f * s, 0.0f, 0.05f * s, 0.7f * s };
-			strength( 1.0f );
-			polyline( trailing, 3, FALSE, stroke, strokeWidth, TRUE );
-			polyline( leading, 3, FALSE, stroke, strokeWidth, TRUE );
-		}
-		else if( event->type == RADAR_EVENT_BATTLE_PLAN )
-		{
-			const Real p = fmodf( seconds * 0.5f, 1.0f );
-			const Real share = min( 1.0f, 4.0f * p ) * ( 1.0f - max( 0.0f, p - 0.75f ) * 4.0f );
-			if( share > 0.0f )
-				for( Int k = 0; k < 4; ++k )
-					chevron( s * ( 2.3f - 0.8f * easeOut( p ) ), PI * 0.25f + k * PI * 0.5f, chevronSize, TRUE, strength( share ) );
-			const Real a[] = { -0.75f * s, -0.75f * s, 0.75f * s, 0.75f * s };
-			const Real b[] = { -0.75f * s, 0.75f * s, 0.75f * s, -0.75f * s };
-			strength( 1.0f );		// the glyph's keyline
-			polyline( a, 2, FALSE, stroke, strokeWidth, TRUE );
-			polyline( b, 2, FALSE, stroke, strokeWidth, TRUE );
-		}
-		else if( event->type == RADAR_EVENT_CONSTRUCTION )
-		{
-			const Real beat = 1.0f - fabsf( 2.0f * fmodf( seconds, 1.0f ) - 1.0f );
-			for( Int k = 0; k < 4; ++k )
-				chevron( s * ( 1.75f + 0.3f * beat ), k * PI * 0.5f, chevronSize, FALSE, strength( 0.6f + 0.4f * beat ) );
-			const Real shield[] = { -0.8f * s, -0.9f * s, 0.8f * s, -0.9f * s, 0.8f * s, 0.05f * s, 0.45f * s, 0.65f * s,
-															0.0f, 0.95f * s, -0.45f * s, 0.65f * s, -0.8f * s, 0.05f * s };
-			strength( 1.0f );
-			polyline( shield, 7, TRUE, stroke, strokeWidth, TRUE );
-		}
-		else
-		{
-			const Real p = easeOut( fmodf( seconds, 1.0f ) / 0.7f );
-			const Real half = s * ( 2.2f - 0.6f * p );
-			const Real arm = 0.7f * s;
-			const Color bracket = strength( 0.5f + 0.5f * p );
-			for( Int sx = -1; sx <= 1; sx += 2 )
-				for( Int sy = -1; sy <= 1; sy += 2 )
-				{
-					const Real corner[] = { sx * ( half - arm ), sy * half, sx * half, sy * half, sx * half, sy * ( half - arm ) };
-					polyline( corner, 3, FALSE, bracket, strokeWidth, TRUE );
-				}
-			enum { LENS = 12 };
-			Real lens[ 2 * LENS ];
-			for( Int k = 0; k < LENS; ++k )
-			{
-				lens[ 2 * k ] = Cos( TWO_PI * k / LENS ) * 1.1f * s;
-				lens[ 2 * k + 1 ] = Sin( TWO_PI * k / LENS ) * 0.6f * s;
-			}
-			strength( 1.0f );
-			polyline( lens, LENS, TRUE, stroke, strokeWidth, TRUE );
-			dot( max( 2, REAL_TO_INT( 2.0f * scale ) ), stroke );
-		}
-		return;
-	}
-
 	switch( event->type )
 	{
 		case RADAR_EVENT_UNDER_ATTACK:
@@ -1271,6 +1156,80 @@ void W3DRadar::drawSingleGenericEvent( Int pixelX, Int pixelY, Int width, Int he
 }
 
 //-------------------------------------------------------------------------------------------------
+/** Each ally signal as its own picture in the sender's colour for as long as the icon stands in the
+	* world, one ring running out of it over its first second.  On my way is a pin with its point on the
+	* spot and a dashed line marching there from the sender's units. */
+//-------------------------------------------------------------------------------------------------
+void W3DRadar::drawSignals( Int pixelX, Int pixelY, Int width, Int height )
+{
+	const std::vector< InGameUI::SignalMark > &marks = TheInGameUI->getSignalMarks();
+	if( marks.empty() )
+		return;
+
+	const Real LIGHT_LUMA = 0.46f;		// small and on a dark map: lifted further than the light in the world
+	const Int PICTURE_AT_220 = 24;
+	const Real PIN_RISE_AT_220 = 9.0f;
+	const Real RING_FROM = 8.0f, RING_REACH = 14.0f, RING_SECONDS = 1.0f;
+	const Real MARCH_PER_SECOND = 14.0f;
+	const Int RING_SEGMENTS = 24;
+
+	const IRegion2D clip = { { pixelX, pixelY }, { pixelX + width, pixelY + height } };
+	const Real scale = max( 1.0f, max( width, height ) / 220.0f );
+	const Int half = REAL_TO_INT( PICTURE_AT_220 * scale * 0.5f );
+	for( size_t index = 0; index < marks.size(); ++index )
+	{
+		const InGameUI::SignalMark &mark = marks[ index ];
+		const Real opacity = Signal_momentNow( mark ).icon;
+		const Real seconds = ( Clock_Milliseconds() - mark.bornMs ) * 0.001f;
+		const RGBColor light = Signal_light( mark.color, LIGHT_LUMA );
+		auto inLight = [&]( Real share )
+		{
+			return GameMakeColor( REAL_TO_UNSIGNEDBYTE( light.red * 255.0f ), REAL_TO_UNSIGNEDBYTE( light.green * 255.0f ),
+				REAL_TO_UNSIGNEDBYTE( light.blue * 255.0f ), REAL_TO_UNSIGNEDBYTE( 255.0f * opacity * share ) );
+		};
+
+		ICoord2D spot, centre;
+		worldToPixel( &mark.pos, &spot );
+		centre = spot;
+		if( mark.kind == SIGNAL_ON_MY_WAY )
+		{
+			ICoord2D origin;
+			worldToPixel( &mark.origin, &origin );
+			const DashPattern DASHES = { 5.0f, 4.0f, seconds * MARCH_PER_SECOND, 2.0f, inLight( 1.0f ),
+				GameMakeColor( 8, 10, 8, REAL_TO_UNSIGNEDBYTE( 204.0f * opacity ) ) };
+			drawDashedLine( clip, origin, spot, DASHES );
+			centre.y -= REAL_TO_INT( PIN_RISE_AT_220 * scale );
+		}
+
+		if( seconds < RING_SECONDS )
+		{
+			const Real share = seconds / RING_SECONDS;
+			const Real left = 1.0f - share;
+			const Real radius = ( RING_FROM + RING_REACH * ( 1.0f - left * left * left ) ) * scale;
+			ICoord2D last = { centre.x + REAL_TO_INT( radius ), centre.y };
+			for( Int segment = 1; segment <= RING_SEGMENTS; ++segment )
+			{
+				const Real angle = TWO_PI * segment / RING_SEGMENTS;
+				const ICoord2D next = { centre.x + REAL_TO_INT( radius * cosf( angle ) ), centre.y + REAL_TO_INT( radius * sinf( angle ) ) };
+				ICoord2D clippedFrom, clippedTo;
+				if( ClipLine2D( &last, &next, &clippedFrom, &clippedTo, &clip ) )
+					TheDisplay->drawLine( clippedFrom.x, clippedFrom.y, clippedTo.x, clippedTo.y, 2.0f, inLight( left ) );
+				last = next;
+			}
+		}
+
+		// off a zoomed map's edge drawImage would turn the picture inside out
+		const Image *picture = Signal_image( "Radar", mark.kind );
+		if( picture == NULL || !insidePicture( centre, pixelX, pixelY, width, height ) )
+			continue;
+		IRegion2D pictureClip = clip;
+		TheDisplay->setClipRegion( &pictureClip );
+		TheDisplay->drawImage( picture, centre.x - half, centre.y - half, centre.x + half, centre.y + half, inLight( 1.0f ) );
+		TheDisplay->enableClipping( FALSE );
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Draw all the radar events */
 //-------------------------------------------------------------------------------------------------
 void W3DRadar::drawEvents( Int pixelX, Int pixelY, Int width, Int height )
@@ -1290,7 +1249,7 @@ void W3DRadar::drawEvents( Int pixelX, Int pixelY, Int width, Int height )
 
 			if ( m_event[ i ].type == RADAR_EVENT_BEACON_PULSE )
 				drawSingleBeaconEvent( pixelX, pixelY, width, height, i );
-			else
+			else if( m_event[ i ].mark != RADAR_MARK_SIGNAL )
 				drawSingleGenericEvent( pixelX, pixelY, width, height, i );
 
 		}  // end if
@@ -2578,6 +2537,7 @@ void W3DRadar::draw( Int pixelX, Int pixelY, Int width, Int height )
 
 	// draw any radar events
 	drawEvents( ul.x, ul.y, scaledWidth, scaledHeight );
+	drawSignals( ul.x, ul.y, scaledWidth, scaledHeight );
 
 	// the allies' cameras and cursors, under this player's own box
 	drawAllyViews( ul.x, ul.y, scaledWidth, scaledHeight );

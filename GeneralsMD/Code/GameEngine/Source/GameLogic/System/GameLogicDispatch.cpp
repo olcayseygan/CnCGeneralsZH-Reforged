@@ -547,26 +547,17 @@ void GameLogic::prepareNewGame( Int gameMode, GameDifficulty diff, Int rankPoint
 }  // end prepareNewGame
 
 //-------------------------------------------------------------------------------------------------
-/** What each smoke signal says on an ally's screen, indexed by SignalKind.  The smoke is the sender's
-	* colour, so the kind is told apart by the mark it lays on the ground.  No signal uses
-	* RADAR_EVENT_UNDER_ATTACK, because Radar::tryEvent refuses a real attack warning within ten
-	* seconds of one of those. */
-//-------------------------------------------------------------------------------------------------
-struct SignalLook
+/// what each signal says on an ally's screen, by SignalKind
+static const char *const SIGNAL_ANNOUNCEMENTS[ SIGNAL_KIND_COUNT ] =
 {
-	RadarEventType radarEvent;
-	RadarEventMark radarMark;		///< the first three are told apart by their borrowed types, the wheel's by their marks
-	const char *announcementLabel;
-};
-
-static const SignalLook SIGNAL_LOOKS[ SIGNAL_KIND_COUNT ] =
-{
-	{ RADAR_EVENT_BATTLE_PLAN,	RADAR_MARK_SIGNAL,							"GUI:SignalAttackPlaced" },
-	{ RADAR_EVENT_CONSTRUCTION,	RADAR_MARK_SIGNAL,							"GUI:SignalDefendPlaced" },
-	{ RADAR_EVENT_INFORMATION,	RADAR_MARK_SIGNAL,							"GUI:SignalAttentionPlaced" },
-	{ RADAR_EVENT_INFORMATION,	RADAR_MARK_SIGNAL_DANGER,				"GUI:SignalDangerPlaced" },
-	{ RADAR_EVENT_INFORMATION,	RADAR_MARK_SIGNAL_HELP,					"GUI:SignalHelpPlaced" },
-	{ RADAR_EVENT_INFORMATION,	RADAR_MARK_SIGNAL_ON_MY_WAY,		"GUI:SignalOnMyWayPlaced" },
+	"GUI:SignalAttackPlaced",
+	"GUI:SignalDefendPlaced",
+	"GUI:SignalAttentionPlaced",
+	"GUI:SignalDangerPlaced",
+	"GUI:SignalHelpPlaced",
+	"GUI:SignalOnMyWayPlaced",
+	"GUI:SignalScoutPlaced",
+	"GUI:SignalEnemyPlaced",
 };
 
 /// the mark on the ground and the radar ping go together, as long as the feed's line
@@ -2895,20 +2886,22 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 			if( thisPlayer != localPlayer && !mutualAllies && !localPlayer->isPlayerObserver() )
 				break;
 
-			const SignalLook &look = SIGNAL_LOOKS[ kind ];
 			Coord3D pos = msg->getArgument( 0 )->location;
 
-			// the mark on the ground, no smoke (the owner had the coloured column taken out, 2026-11-29),
-			// gone on the frame the radar's mark dies
-			TheInGameUI->addSignalMark( (SignalKind)kind, pos, clientPlayerColor( thisPlayer ),
+			// on my way is drawn on the radar from where the sender's selection stands
+			Coord3D origin = pos;
+			if( kind == SIGNAL_ON_MY_WAY && currentlySelectedGroup != NULL && !currentlySelectedGroup->getCenter( &origin ) )
+				origin = pos;
+
+			TheInGameUI->addSignalMark( (SignalKind)kind, pos, origin, clientPlayerColor( thisPlayer ),
 				getFrame() + (UnsignedInt)( LOGICFRAMES_PER_SECOND * SIGNAL_SECONDS ) );
 
-			// the signal's own mark on the radar, in the sender's colour: its types are borrowed (the
-			// radar tells the first three apart by them), and a "defend" is no finished building
-			TheRadar->createPlayerEvent( thisPlayer, &pos, look.radarEvent, SIGNAL_SECONDS, look.radarMark );
+			// The event is what the spacebar jumps to; the mark draws itself.  Never RADAR_EVENT_UNDER_ATTACK:
+			// Radar::tryEvent refuses a real attack warning within ten seconds of one of those.
+			TheRadar->createPlayerEvent( thisPlayer, &pos, RADAR_EVENT_INFORMATION, SIGNAL_SECONDS, RADAR_MARK_SIGNAL );
 
 			UnicodeString announcement;
-			announcement.format( TheGameText->fetch( look.announcementLabel ), thisPlayer->getPlayerDisplayName().str() );
+			announcement.format( TheGameText->fetch( SIGNAL_ANNOUNCEMENTS[ kind ] ), thisPlayer->getPlayerDisplayName().str() );
 			TheInGameUI->playerMessage( thisPlayer, announcement );
 
 			static AudioEventRTS signalSound( "BeaconPlaced" );

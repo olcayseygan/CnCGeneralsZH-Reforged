@@ -135,6 +135,8 @@ public:
 
 protected:
 
+		Int additiveDiffuse(void) const;
+
 		Bool m_isEnabled;	/// toggle to turn rendering of this shadow on/off.
 		Bool m_isInvisibleEnabled;	/// if set, overrides and causes no rendering.
 		UnsignedInt m_opacity;		///< value between 0 (transparent) and 255 (opaque)
@@ -163,6 +165,17 @@ inline void Shadow::enableShadowInvisible(Bool isEnabled)
 	m_isInvisibleEnabled=isEnabled;
 }
 
+/** An additive decal's diffuse: its colour dimmed by its opacity, every channel in its own place.  EA
+	* shifted green and red down for the multiply and never back, so all of it came out blue. */
+inline Int Shadow::additiveDiffuse(void) const
+{
+	const Real strength=(Real)m_opacity/255.0f;
+	const Int blue=REAL_TO_INT((Real)(m_color & 0xff) * strength);
+	const Int green=REAL_TO_INT((Real)((m_color >> 8) & 0xff) * strength);
+	const Int red=REAL_TO_INT((Real)((m_color >> 16) & 0xff) * strength);
+	return blue | (green << 8) | (red << 16);
+}
+
 ///@todo: Pull these out so casting, etc. is only done for visible decals.
 inline void Shadow::setOpacity(Int value)
 {
@@ -176,12 +189,7 @@ inline void Shadow::setOpacity(Int value)
 	else
 	{
 		if (m_type & SHADOW_ADDITIVE_DECAL)
-		{
-			Real fvalue=(Real)m_opacity/255.0f;
-			m_diffuse=REAL_TO_INT(((Real)(m_color & 0xff) * fvalue))
-					|REAL_TO_INT(((Real)((m_color >> 8) & 0xff) * fvalue))
-					|REAL_TO_INT(((Real)((m_color >> 16) & 0xff) * fvalue));
-		}
+			m_diffuse=additiveDiffuse();
 	}
 }
 
@@ -196,12 +204,7 @@ inline void Shadow::setColor(Color value)
 	else
 	{
 		if (m_type & SHADOW_ADDITIVE_DECAL)
-		{
-			Real fvalue=(Real)m_opacity/255.0f;
-			m_diffuse=REAL_TO_INT(((Real)(m_color & 0xff) * fvalue))
-					|REAL_TO_INT(((Real)((m_color >> 8) & 0xff) * fvalue))
-					|REAL_TO_INT(((Real)((m_color >> 16) & 0xff) * fvalue));
-		}
+			m_diffuse=additiveDiffuse();
 	}
 }
 

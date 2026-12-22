@@ -47,6 +47,7 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
+#include "Lib/ArabicText.h"
 #include "Lib/WideCharFns.h"
 
 #include "GameClient/GameText.h"
@@ -265,6 +266,7 @@ static const char *const TheTextLanguageOverlays[ TEXT_LANGUAGE_COUNT ] =
 	"Data\\Ukrainian\\Generals.str",
 	"Data\\Russian\\Generals.str",
 	"Data\\French\\Generals.str",
+	"Data\\Arabic\\Generals.str",
 };
 
 //----------------------------------------------------------------------------
@@ -421,6 +423,7 @@ void GameTextManager::init( void )
 	// stays English rather than turning into a key name.
 	enum { OVERLAY_COUNT = 2 };
 	const Int language = TheGlobalData ? TheGlobalData->m_textLanguage : TEXT_LANGUAGE_ENGLISH;
+	ArabicText::interfaceReadsRightToLeft() = language == TEXT_LANGUAGE_ARABIC;
 	const char *overlays[ OVERLAY_COUNT ] =
 	{
 		"Data\\Patch.str",

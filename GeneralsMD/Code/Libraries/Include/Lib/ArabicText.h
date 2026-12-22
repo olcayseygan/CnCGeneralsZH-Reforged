@@ -16,23 +16,23 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Arabic typed by a player (chat, names, lobby text), made drawable by a renderer that draws one character
-// at a time (GitHub #321). Arabic letters change shape with their neighbours and the line reads right to
-// left; GDI's per-character ExtTextOutW and the FreeType rasteriser do neither, so a typed word came out
-// as isolated letters in the wrong order. Each letter is swapped for its joined form from the Unicode
-// presentation forms, which Arial and the phone's Arabic font both carry, lam and alef become their
-// ligature, and a line holding Arabic is laid out right to left with Latin words and numbers kept left
-// to right inside it.
+// Arabic, typed by a player (chat, names, lobby text) or the game's own words in Arabic, made drawable by a
+// renderer that draws one character at a time (GitHub #321). Arabic letters change shape with their
+// neighbours and the line reads right to left; GDI's per-character ExtTextOutW and the FreeType rasteriser
+// do neither, so a typed word came out as isolated letters in the wrong order. Each letter is swapped for
+// its joined form from the Unicode presentation forms, which Arial and the phone's Arabic font both carry,
+// lam and alef become their ligature, and a line holding Arabic is laid out right to left with Latin words
+// and numbers kept left to right inside it.
 //
-// ponytail: the line is reordered whole before the renderer wraps it, so a wrapped right-to-left
-// paragraph starts its first drawn line at its logical end; reorder each wrapped line instead if long
-// Arabic text ever needs to wrap. An edit box keeps a right-to-left line's newest letters, at its left,
-// in view and puts the caret there; the composing text of an input method is still drawn after it.
+// A right-to-left paragraph is broken into lines before it is put in drawing order (breakLine), so its first
+// words stand on its first line. An edit box keeps a right-to-left line's newest letters, at its left, in
+// view and puts the caret there; the composing text of an input method is still drawn after it.
 #pragma once
 #ifndef LIB_ARABICTEXT_H
 #define LIB_ARABICTEXT_H
 
 #include "Lib/WideChar.h"
+#include <vector>
 
 namespace ArabicText
 {
@@ -170,13 +170,16 @@ inline int letterAfter( const WideChar *line, int length, int index )
 }
 
 /** One line's letters in their joined forms, in logical order. Returns the length written to out, which
-	* holds length characters at most: a lam-alef is one character where the line had two. */
+	* holds length characters at most: a lam-alef is one character where the line had two. Vowel marks are left
+	* out, as print leaves most of them out: drawn one at a time, each comes on a dotted circle of its own. */
 inline int shapeLine( const WideChar *line, int length, WideChar *out )
 {
 	int written = 0;
 	for( int i = 0; i < length; ++i )
 	{
 		const WideChar ch = line[ i ];
+		if( isTransparent( ch ) )
+			continue;
 		const LetterForms *forms = formsOf( ch );
 		if( forms == 0 || forms->joining == JOINS_CAUSING )
 		{
@@ -188,7 +191,7 @@ inline int shapeLine( const WideChar *line, int length, WideChar *out )
 		const bool joinsBefore = forms->joining != JOINS_NONE && ( before == JOINS_DUAL || before == JOINS_CAUSING );
 		const int next = letterAfter( line, length, i );
 
-		if( ch == LETTER_LAM && next == i + 1 )
+		if( ch == LETTER_LAM && next >= 0 )
 		{
 			int lamAlef = 0;
 			for( int k = 0; k < LAM_ALEF_COUNT && lamAlef == 0; ++k )
@@ -197,7 +200,7 @@ inline int shapeLine( const WideChar *line, int length, WideChar *out )
 			if( lamAlef != 0 )
 			{
 				out[ written++ ] = (WideChar)( joinsBefore ? lamAlef + FORM_FINAL : lamAlef );
-				++i;
+				i = next;
 				continue;
 			}
 		}
@@ -235,13 +238,29 @@ inline void reverseRun( WideChar *line, bool *leftToRight, int start, int end )
 	}
 }
 
-/** Does a line read right to left as a whole. Its letters vote, digits left out, and a leading "[name]"
-	* does not, since the game writes chat as "[sender] message" and an Arabic name must not turn an English
-	* message round; a tie goes to the first letter, as the Unicode bidi rules would decide it.
+/// the game's own words are Arabic: every line holding Arabic reads right to left, whatever Latin names it carries
+inline bool &interfaceReadsRightToLeft()
+{
+	static bool rightToLeft = false;
+	return rightToLeft;
+}
+
+/** Does a line read right to left as a whole. In an Arabic interface one Arabic letter is enough: a mode's
+	* Latin name has more letters than the Arabic word beside it. In any other the letters vote, digits left
+	* out, and a leading "[name]" does not, since the game writes chat as "[sender] message" and an Arabic name
+	* must not turn an English message round; a tie goes to the first letter, as the Unicode bidi rules would
+	* decide it.
 	* ponytail: a vote, not the rules' first strong letter; a line mixing two long sentences can pick the
 	* other side. Explicit direction marks would settle it if players ever need them. */
 inline bool readsRightToLeft( const WideChar *line, int length )
 {
+	if( interfaceReadsRightToLeft() )
+	{
+		for( int i = 0; i < length; ++i )
+			if( isRightToLeft( line[ i ] ) )
+				return true;
+		return false;
+	}
 	int start = 0;
 	if( length > 0 && line[ 0 ] == '[' )
 		for( int i = 1; i < length; ++i )
@@ -267,22 +286,37 @@ inline bool readsRightToLeft( const WideChar *line, int length )
 	return true;
 }
 
+inline bool isDigit( WideChar ch )
+{
+	return ( ch >= '0' && ch <= '9' ) || isArabicDigit( ch );
+}
+
+/// a sign written against a number, "-5", "+25", "$500" or "55%", which reads left to right with it
+inline bool belongsToNumber( const WideChar *line, int length, int index )
+{
+	const WideChar ch = line[ index ];
+	const bool digitAfter = index + 1 < length && isDigit( line[ index + 1 ] );
+	const bool digitBefore = index > 0 && isDigit( line[ index - 1 ] );
+	if( ch == '+' || ch == '-' || ch == '$' )
+		return digitAfter && !digitBefore && ( index == 0 || !isRightToLeft( line[ index - 1 ] ) );
+	return ch == '%' && digitBefore;
+}
+
 /** One shaped line put into drawing order, left to right on the screen. A line that reads right to left
-	* (readsRightToLeft) is reversed whole and then every run of Latin or digits, with the spaces between its words,
+	* (baseRightToLeft) is reversed whole and then every run of Latin or digits, with the spaces between its words,
 	* put back the right way round; a line that starts in Latin ("Player X has been defeated" with an
 	* Arabic name for X) keeps its order and reverses only its Arabic runs. A space or a sign between two
 	* letters of one direction takes theirs, anywhere else the line's. In place. */
-inline void reorderLine( WideChar *line, int length )
+inline void reorderLine( WideChar *line, int length, bool baseRightToLeft )
 {
 	bool leftToRight[ 1024 ];
 	if( length > (int)( sizeof( leftToRight ) / sizeof( leftToRight[ 0 ] ) ) )
 		return;
-	const bool baseRightToLeft = readsRightToLeft( line, length );
 	for( int i = 0; i < length; ++i )
 	{
-		if( isStrong( line[ i ] ) )
+		if( isStrong( line[ i ] ) || belongsToNumber( line, length, i ) )
 		{
-			leftToRight[ i ] = isLeftToRight( line[ i ] );
+			leftToRight[ i ] = !isRightToLeft( line[ i ] );
 			continue;
 		}
 		int before = i - 1, after = i + 1;
@@ -315,9 +349,39 @@ inline void reorderLine( WideChar *line, int length )
 	}
 }
 
+/** A shaped line, still in reading order, broken where Render2DSentenceClass would break it: a space whose
+	* next word would reach wrapWidth becomes a line break. Returns the end of the piece that begins at start,
+	* which is a line break's index or length. */
+template< class WidthOf >
+inline int breakLine( WideChar *line, int length, int start, float wrapWidth, const WidthOf &widthOf )
+{
+	float lineWidth = 0.0f;
+	for( int i = start; i < length; ++i )
+	{
+		if( line[ i ] == ' ' )
+		{
+			float wordWidth = widthOf( ' ' );
+			for( int k = i + 1; k < length && line[ k ] > ' '; ++k )
+				wordWidth += widthOf( line[ k ] );
+			if( lineWidth + wordWidth >= wrapWidth )
+			{
+				line[ i ] = '\n';
+				return i;
+			}
+		}
+		lineWidth += widthOf( line[ i ] );
+	}
+	return length;
+}
+
 /** text made drawable, line by line, into out, which holds capacity characters with its terminator.
-	* A line without right-to-left characters is copied as it is. */
-inline void prepare( const WideChar *text, WideChar *out, int capacity )
+	* A line without right-to-left characters is copied as it is, and one that reads left to right is left for the
+	* renderer to wrap. wrapWidth 0 breaks nothing; widthOf gives a drawn character's width. Spaces a line starts
+	* with stay at its left, where the lobby draws a player's badges over them. lineReadsRightToLeft gets one
+	* entry for every line written, but for an empty last one. */
+template< class WidthOf >
+inline void prepareWrapped( const WideChar *text, WideChar *out, int capacity, float wrapWidth, const WidthOf &widthOf,
+	std::vector<bool> *lineReadsRightToLeft = 0 )
 {
 	int written = 0;
 	while( *text != 0 && written < capacity - 1 )
@@ -333,14 +397,26 @@ inline void prepare( const WideChar *text, WideChar *out, int capacity )
 			rightToLeft = isRightToLeft( text[ i ] );
 		if( rightToLeft )
 		{
-			const int shaped = shapeLine( text, length, out + written );
-			reorderLine( out + written, shaped );
+			WideChar *line = out + written;
+			const int shaped = shapeLine( text, length, line );
+			const bool baseRightToLeft = readsRightToLeft( line, shaped );
+			for( int start = 0, end = -1; end < shaped; start = end + 1 )
+			{
+				end = baseRightToLeft && wrapWidth > 0.0f ? breakLine( line, shaped, start, wrapWidth, widthOf ) : shaped;
+				while( start < end && line[ start ] == ' ' )
+					++start;
+				reorderLine( line + start, end - start, baseRightToLeft );
+				if( lineReadsRightToLeft )
+					lineReadsRightToLeft->push_back( baseRightToLeft );
+			}
 			written += shaped;
 		}
 		else
 		{
 			for( int i = 0; i < length; ++i )
 				out[ written++ ] = text[ i ];
+			if( lineReadsRightToLeft )
+				lineReadsRightToLeft->push_back( false );
 		}
 
 		text += length;
@@ -351,6 +427,17 @@ inline void prepare( const WideChar *text, WideChar *out, int capacity )
 		}
 	}
 	out[ written ] = 0;
+}
+
+struct NoWidth
+{
+	float operator()( WideChar ) const { return 0.0f; }
+};
+
+/// text made drawable without breaking any line
+inline void prepare( const WideChar *text, WideChar *out, int capacity )
+{
+	prepareWrapped( text, out, capacity, 0.0f, NoWidth() );
 }
 
 }	// namespace ArabicText

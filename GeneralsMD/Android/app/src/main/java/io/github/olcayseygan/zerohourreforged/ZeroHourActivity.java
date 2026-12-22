@@ -141,6 +141,7 @@ public class ZeroHourActivity extends SDLActivity {
             case "uk": return "ukrainian";
             case "ru": return "russian";
             case "fr": return "french";
+            case "ar": return "arabic";
             default: return "english";
         }
     }

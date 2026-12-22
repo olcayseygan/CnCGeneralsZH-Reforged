@@ -262,7 +262,7 @@ private:
 	void	Release_Pending_Surfaces (void);
 	void	Release_Spare_Textures (void);
 	void	Build_Sentence_Centered (const WideChar *text, int *hkX, int *hkY);
-	Vector2	Build_Sentence_Not_Centered (const WideChar *text, int *hkX, int *hkY,bool justCalcExtents = false );		
+	Vector2	Build_Sentence_Not_Centered (const WideChar *text, int *hkX, int *hkY,bool justCalcExtents = false, const float *lineIndents = NULL );
 	//
 	//	Private member data
 	//

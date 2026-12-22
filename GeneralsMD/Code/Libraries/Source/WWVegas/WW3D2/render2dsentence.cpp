@@ -48,16 +48,32 @@
 #include "dx8wrapper.h"
 #include "Lib/ArabicText.h"
 #include <math.h>
+#include <algorithm>
 #include <vector>
 
 namespace {
+/// a character's width as the wrap tests below count it: Build_Sentence_Centered counts every space twice
+struct WrapTestWidth
+{
+	FontCharsClass *Font;
+	bool Centered;
+	float operator()( WideChar ch ) const
+	{
+		const float spacing = (float)Font->Get_Char_Spacing( ch );
+		return Centered && ch == u' ' ? 2.0f * spacing : spacing;
+	}
+};
+
 /// the text as the renderer draws it: Arabic joined and laid right to left (GitHub #321), anything else as given
 class DrawableText
 {
 public:
 	/** dropHotKeyMarkers: the sentence parses '&' hotkey markers, which would break a join and land at
-		* the far end once reordered; the marked letter is drawn like the rest anyway, so take them out. */
-	DrawableText( const WideChar *text, bool dropHotKeyMarkers ) : Text( text )
+		* the far end once reordered; the marked letter is drawn like the rest anyway, so take them out.
+		* wrapWidth breaks a right-to-left paragraph here, before it is reordered; 0 leaves it on one line.
+		* ponytail: a centered word wider than its box that is followed by such a break draws a blank line too,
+		* as it does before any '\n'; Build_Sentence_Centered would have to swallow the break. */
+	DrawableText( const WideChar *text, bool dropHotKeyMarkers, FontCharsClass *font, bool centered, float wrapWidth ) : Text( text )
 	{
 		if( text == NULL || !ArabicText::needsPreparing( text ) )
 			return;
@@ -67,13 +83,39 @@ public:
 				logical.push_back( *p );
 		logical.push_back( 0 );
 		Prepared.resize( logical.size() );
-		ArabicText::prepare( &logical[ 0 ], &Prepared[ 0 ], (int)Prepared.size() );
+		const WrapTestWidth widthOf = { font, centered };
+		ArabicText::prepareWrapped( &logical[ 0 ], &Prepared[ 0 ], (int)Prepared.size(), wrapWidth, widthOf, &ReadsRightToLeft );
 		Text = &Prepared[ 0 ];
 	}
 	const WideChar *Get( void ) const { return Text; }
+	/// is there a line to push to the right: more than one line, and one of them read from the right
+	bool Needs_Indents( void ) const
+	{
+		return ReadsRightToLeft.size() > 1 &&
+			std::find( ReadsRightToLeft.begin(), ReadsRightToLeft.end(), true ) != ReadsRightToLeft.end();
+	}
+	/** how far in each line starts, one entry a line: the lines read from the right end flush at rightEdge,
+		* the widest line's end, which has to stay under the wrap width or the builder breaks them again */
+	std::vector<float> Get_Line_Indents( FontCharsClass *font, float rightEdge ) const
+	{
+		std::vector<float> widths( 1, 0.0f );
+		for( const WideChar *p = Text; *p != 0; ++p )
+		{
+			if( *p == u'\n' )
+				widths.push_back( 0.0f );
+			else
+				widths.back() += (float)font->Get_Char_Spacing( *p );
+		}
+		std::vector<float> indents( widths.size(), 0.0f );
+		for( size_t line = 0; line < ReadsRightToLeft.size(); ++line )
+			if( ReadsRightToLeft[ line ] && widths[ line ] < rightEdge )
+				indents[ line ] = floorf( rightEdge - widths[ line ] );
+		return indents;
+	}
 private:
 	const WideChar *Text;
 	std::vector<WideChar> Prepared;
+	std::vector<bool> ReadsRightToLeft;
 };
 }
 
@@ -330,7 +372,7 @@ Render2DSentenceClass::Set_Location (const Vector2 &loc)
 Vector2
 Render2DSentenceClass::Get_Text_Extents (const WideChar *logicalText)
 {
-	const DrawableText drawable( logicalText, ParseHotKey );
+	const DrawableText drawable( logicalText, ParseHotKey, Font, false, 0.0f );
 	const WideChar *text = drawable.Get();
 	Vector2 extent (0, Font->Get_Char_Height());
 
@@ -354,7 +396,7 @@ Render2DSentenceClass::Get_Text_Extents (const WideChar *logicalText)
 Vector2
 Render2DSentenceClass::Get_Formatted_Text_Extents (const WideChar *text)
 {
-	const DrawableText drawable( text, ParseHotKey );
+	const DrawableText drawable( text, ParseHotKey, Font, Centered, WrapWidth );
 	return Build_Sentence_Not_Centered(drawable.Get(), NULL, NULL, true);
 }
 
@@ -1088,7 +1130,7 @@ void	Render2DSentenceClass::Build_Sentence_Centered (const WideChar *text, int *
 //	Build_Sentence_NotCentered
 //
 ////////////////////////////////////////////////////////////////////////////////////
-Vector2	Render2DSentenceClass::Build_Sentence_Not_Centered (const WideChar *text, int *hkX, int *hkY, bool justCalcExtents)
+Vector2	Render2DSentenceClass::Build_Sentence_Not_Centered (const WideChar *text, int *hkX, int *hkY, bool justCalcExtents, const float *lineIndents)
 {
 	Vector2 cursor = Cursor;
 	int textureStartX = TextureStartX;
@@ -1107,7 +1149,7 @@ Vector2	Render2DSentenceClass::Build_Sentence_Not_Centered (const WideChar *text
 	{
 		Reset_Sentence_Data ();
 	}
-	Cursor.Set (0, 0);
+	Cursor.Set (lineIndents ? *lineIndents : 0, 0);
 
 	//
 	//	Ensure we have a surface to start with
@@ -1199,7 +1241,7 @@ Vector2	Render2DSentenceClass::Build_Sentence_Not_Centered (const WideChar *text
 				}
 
 			} else if (ch == u'\n') {
-				Cursor.X = 0;
+				Cursor.X = lineIndents ? *++lineIndents : 0;
 				Cursor.Y += char_height;
 			} else if (ch == 0) {
 				break;
@@ -1283,7 +1325,7 @@ Render2DSentenceClass::Build_Sentence (const WideChar *logicalText, int *hkX, in
 	if (logicalText == NULL) {
 		return ;
 	}
-	const DrawableText drawable( logicalText, ParseHotKey );
+	const DrawableText drawable( logicalText, ParseHotKey, Font, Centered, WrapWidth );
 	const WideChar *text = drawable.Get();
 
 	//	With no render device there is nowhere to rasterize a glyph: Allocate_New_Surface would ask
@@ -1302,6 +1344,14 @@ Render2DSentenceClass::Build_Sentence (const WideChar *logicalText, int *hkX, in
 
 	if(Centered && (WrapWidth > 0 || has_newline))
 		Build_Sentence_Centered(text, hkX, hkY);
+	else if(drawable.Needs_Indents())
+	{
+		float right_edge = Build_Sentence_Not_Centered(text, NULL, NULL, true).X - Font->Get_Extra_Overlap();
+		if (WrapWidth > 0)
+			right_edge = min(right_edge, WrapWidth - 1.0f);
+		const std::vector<float> indents = drawable.Get_Line_Indents(Font, right_edge);
+		Build_Sentence_Not_Centered(text, hkX, hkY, false, &indents[0]);
+	}
 	else
 		Build_Sentence_Not_Centered(text, hkX, hkY);
 

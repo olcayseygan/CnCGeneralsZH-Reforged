@@ -38,6 +38,14 @@ Two old faults went with this, on every map and EA's own among them. Where the g
 
 Random maps built from an official map share all of this. Their roads are one network, a river that ends on the map ends in a pond, and no bridge stands where the water has already stopped. The biggest ones come up sooner: a Huge map for 32 players took 35 seconds to make and takes 11. The same number makes a different map in this version, so a replay or a save on a random map from an earlier one does not play in it.
 
+## Arabic
+
+Generals sent its players through half the Middle East and never spoke a word of its language on screen. Now it does. Options > System > Language offers العربية, and the launcher's language box has it too: 6312 lines, the campaign's briefings and subtitles among them, every unit and upgrade, and all the screens Reforged added. Voices stay as you installed them, and two players can read one match in two languages.
+
+A paragraph starts at the top right, as it should. The game used to turn a long Arabic text round first and break it into lines afterwards, so a chat message that wrapped had its opening words at the bottom. Numbers and Latin names keep their own direction inside a line, and a minus stays in front of its figure.
+
+The screens themselves are not mirrored: the minimap and the buttons stand where they do in English. No native speaker has gone over the translation yet. If a line reads badly, send it to us as it stands.
+
 ## German, Russian, Ukrainian and French, with the gaps closed
 
 The new menus, the online rooms, the phone's buttons and most of the graphics options had been showing up in English inside a German, Russian, Ukrainian or French game. That was 1147 lines in each of the four. All of them are translated now, option tooltips included, and a mode, a key or a unit goes by the name it already had in your language. Nobody who grew up with these languages has read the new lines yet, so if one sounds wrong, tell us which.

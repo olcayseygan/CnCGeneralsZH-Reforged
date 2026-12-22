@@ -40,8 +40,8 @@ the language still shows in English, settings first, with the ones kept English 
     python gametext.py selfcheck
 
 round-trips synthetic strings through the writer and the parser, proves check catches a changed
-directive, and checks the tracked Turkish, German, Ukrainian, Russian and French masters: on their
-own always, and against the English when Run/EnglishZH.big is there.  Run by CTest as gametext_selfcheck.
+directive, and checks the tracked Turkish, German, Ukrainian, Russian, French and Arabic masters: on
+their own always, and against the English when Run/EnglishZH.big is there.  Run by CTest as gametext_selfcheck.
 """
 
 import argparse
@@ -58,7 +58,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _CODE = os.path.dirname(_HERE)
 
 MASTERS = [(language, os.path.join(_CODE, "Data", language, "Generals.str"))
-           for language in ("Turkish", "German", "Ukrainian", "Russian", "French")]
+           for language in ("Turkish", "German", "Ukrainian", "Russian", "French", "Arabic")]
 PATCH_STRINGS = os.path.join(_CODE, "Data", "Patch.str")
 ENGLISH_ARCHIVE = os.path.join(_CODE, "..", "Run", "EnglishZH.big")
 
@@ -346,7 +346,7 @@ KEEP_ENGLISH = {
     "GUI:RandomMapKoth": "mode name kept in English as Art of Defense's is",
     "GUI:GameModeKoth": "mode name kept in English as Art of Defense's is",
 }
-KEEP_ENGLISH.update(("GUI:Language%d" % n, "a language's own name, the same in every menu") for n in range(6))
+KEEP_ENGLISH.update(("GUI:Language%d" % n, "a language's own name, the same in every menu") for n in range(7))
 NUMBER_TAG = re.compile(r"^v?\d+(\.\d+)*x?$", re.IGNORECASE)
 
 

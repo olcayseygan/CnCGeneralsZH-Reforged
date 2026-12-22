@@ -36,6 +36,7 @@
 #include "GameClient/Image.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/UIStyle.h"
+#include "Lib/ArabicText.h"
 
 #include <vector>
 
@@ -385,6 +386,9 @@ Int textWidth( const UnicodeString &text, GameFont *font )
 
 Int drawSpaced( const UnicodeString &text, GameFont *font, Int x, Int y, Int h, Real spacing, Color color, Int align, Bool shadow )
 {
+	// Arabic letters join, so they are never spaced apart
+	if( ArabicText::needsPreparing( text.str() ) )
+		return drawText( text, font, x, y, h, color, align, shadow );
 	const Int length = text.getLength();
 	const Int gap = REAL_TO_INT( spacing * s_scale + 0.5f );
 	Int widths[ 64 ];

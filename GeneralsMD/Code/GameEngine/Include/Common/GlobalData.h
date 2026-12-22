@@ -92,8 +92,9 @@ enum TextLanguageType
 	TEXT_LANGUAGE_UKRAINIAN	= 3,
 	TEXT_LANGUAGE_RUSSIAN	= 4,
 	TEXT_LANGUAGE_FRENCH	= 5,
+	TEXT_LANGUAGE_ARABIC	= 6,
 
-	TEXT_LANGUAGE_COUNT		= 6,
+	TEXT_LANGUAGE_COUNT		= 7,
 };
 
 /** The LightingStyle option.  Classic draws a map's lights as the map gives them; Reforged takes

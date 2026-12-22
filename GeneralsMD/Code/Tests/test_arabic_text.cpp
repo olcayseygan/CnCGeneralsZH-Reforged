@@ -25,6 +25,12 @@ std::vector<WideChar> prepared( const WideChar *text )
 	return out;
 }
 
+/// every character one unit wide, so a wrap width is a count of drawn characters
+struct UnitWidth
+{
+	float operator()( WideChar ) const { return 1.0f; }
+};
+
 bool equals( const std::vector<WideChar> &got, const WideChar *expected, size_t count )
 {
 	return got.size() == count && ( count == 0 || memcmp( &got[ 0 ], expected, count * sizeof( WideChar ) ) == 0 );
@@ -88,15 +94,87 @@ TEST(arabic_mirrors_brackets_and_leaves_other_lines_alone)
 	CHECK( equals( prepared( text ), drawn, 12 ) );
 }
 
+TEST(arabic_paragraph_wraps_before_it_is_turned_round)
+{
+	// "salam marhaba", three and five characters drawn: too wide for eight, so salam keeps the first line
+	const WideChar text[] = { 0x0633, 0x0644, 0x0627, 0x0645, ' ', 0x0645, 0x0631, 0x062D, 0x0628, 0x0627, 0 };
+	const WideChar wrapped[] = { 0xFEE1, 0xFEFC, 0xFEB3, '\n', 0xFE8E, 0xFE92, 0xFEA3, 0xFEAE, 0xFEE3, 0 };
+	WideChar out[ 16 ];
+	ArabicText::prepareWrapped( text, out, 16, 8.0f, UnitWidth() );
+	CHECK( memcmp( out, wrapped, sizeof( wrapped ) ) == 0 );
+	// with room for both it is one line, read from the right
+	const WideChar whole[] = { 0xFE8E, 0xFE92, 0xFEA3, 0xFEAE, 0xFEE3, ' ', 0xFEE1, 0xFEFC, 0xFEB3, 0 };
+	ArabicText::prepareWrapped( text, out, 16, 20.0f, UnitWidth() );
+	CHECK( memcmp( out, whole, sizeof( whole ) ) == 0 );
+}
+
+TEST(arabic_lines_say_which_way_each_of_them_reads)
+{
+	// an English line naming "beh", "salam marhaba" broken in two, an English line: only the paragraph goes right
+	const WideChar text[] = { 'a', 'b', ' ', 0x0628, '\n',
+		0x0633, 0x0644, 0x0627, 0x0645, ' ', 0x0645, 0x0631, 0x062D, 0x0628, 0x0627, '\n', 'c', 0 };
+	WideChar out[ 32 ];
+	std::vector<bool> fromTheRight;
+	ArabicText::prepareWrapped( text, out, 32, 8.0f, UnitWidth(), &fromTheRight );
+	CHECK_EQ( fromTheRight.size(), (size_t)4 );
+	CHECK( !fromTheRight[ 0 ] && fromTheRight[ 1 ] && fromTheRight[ 2 ] && !fromTheRight[ 3 ] );
+	// a space that ends a full line still leaves one entry a line written
+	const WideChar trailing[] = { 0x0628, 0x0628, 0x0628, ' ', '\n', 'c', 0 };
+	fromTheRight.clear();
+	ArabicText::prepareWrapped( trailing, out, 32, 4.0f, UnitWidth(), &fromTheRight );
+	CHECK( out[ 3 ] == '\n' && out[ 4 ] == '\n' );
+	CHECK_EQ( fromTheRight.size(), (size_t)3 );
+	CHECK( !fromTheRight[ 2 ] );
+}
+
+TEST(arabic_leaves_leading_spaces_at_the_left_for_the_badges)
+{
+	const WideChar text[] = { ' ', ' ', '[', 'a', ']', ' ', 0x0633, 0x0644, 0x0627, 0x0645, 0 };
+	const WideChar drawn[] = { ' ', ' ', 0xFEE1, 0xFEFC, 0xFEB3, ' ', '[', 'a', ']' };
+	CHECK( equals( prepared( text ), drawn, 9 ) );
+}
+
+TEST(arabic_interface_reads_a_line_with_a_longer_latin_name_from_the_right)
+{
+	const WideChar text[] = { 'a', 'b', 'c', 'd', 'e', ' ', 0x0633, 0x0644, 0x0627, 0x0645, 0 };
+	const WideChar inEnglish[] = { 'a', 'b', 'c', 'd', 'e', ' ', 0xFEE1, 0xFEFC, 0xFEB3 };
+	CHECK( equals( prepared( text ), inEnglish, 9 ) );
+	const WideChar inArabic[] = { 0xFEE1, 0xFEFC, 0xFEB3, ' ', 'a', 'b', 'c', 'd', 'e' };
+	ArabicText::interfaceReadsRightToLeft() = true;
+	const std::vector<WideChar> drawn = prepared( text );
+	ArabicText::interfaceReadsRightToLeft() = false;
+	CHECK( equals( drawn, inArabic, 9 ) );
+}
+
+TEST(arabic_keeps_a_sign_on_its_number)
+{
+	const WideChar minus[] = { 0x0633, 0x0644, 0x0627, 0x0645, ' ', '-', '5', 0 };
+	const WideChar minusDrawn[] = { '-', '5', ' ', 0xFEE1, 0xFEFC, 0xFEB3 };
+	CHECK( equals( prepared( minus ), minusDrawn, 6 ) );
+	const WideChar percent[] = { 0x0633, 0x0644, 0x0627, 0x0645, ' ', '5', '5', '%', 0 };
+	const WideChar percentDrawn[] = { '5', '5', '%', ' ', 0xFEE1, 0xFEFC, 0xFEB3 };
+	CHECK( equals( prepared( percent ), percentDrawn, 7 ) );
+	// a dash between two words is no sign: it stays between them
+	const WideChar dash[] = { 0x0628, ' ', '-', ' ', '5', 0 };
+	const WideChar dashDrawn[] = { '5', ' ', '-', ' ', 0xFE8F };
+	CHECK( equals( prepared( dash ), dashDrawn, 5 ) );
+}
+
 TEST(arabic_joins_through_a_vowel_mark)
 {
-	// beh, fatha, beh: the mark does not break the join
+	// beh, fatha, beh: the mark does not break the join, and is not drawn
 	const WideChar text[] = { 0x0628, 0x064E, 0x0628 };
 	WideChar shaped[ 3 ];
-	CHECK_EQ( ArabicText::shapeLine( text, 3, shaped ), 3 );
+	CHECK_EQ( ArabicText::shapeLine( text, 3, shaped ), 2 );
 	CHECK_EQ( (int)shaped[ 0 ], 0xFE91 );
-	CHECK_EQ( (int)shaped[ 1 ], 0x064E );
-	CHECK_EQ( (int)shaped[ 2 ], 0xFE90 );
+	CHECK_EQ( (int)shaped[ 1 ], 0xFE90 );
+	// nor does it come between a lam and its alef
+	const WideChar lamAlef[] = { 0x0644, 0x064E, 0x0627 };
+	CHECK_EQ( ArabicText::shapeLine( lamAlef, 3, shaped ), 1 );
+	CHECK_EQ( (int)shaped[ 0 ], 0xFEFB );
+	// a line of marks alone draws nothing
+	const WideChar marks[] = { 0x064E, 0x0651, 0 };
+	CHECK( prepared( marks ).empty() );
 }
 
 TEST(arabic_leaves_text_without_it_untouched)

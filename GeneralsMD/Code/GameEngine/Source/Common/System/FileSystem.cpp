@@ -1126,6 +1126,7 @@ Bool FileSystem::isForkOwnedPath(const AsciiString& filename)
 		|| p == "data\\scripts\\skirmishscriptsretail.scb"	// EA's own, for a player's own map
 		|| starts("data\\turkish\\") || starts("data\\german\\")
 		|| starts("data\\ukrainian\\") || starts("data\\russian\\") || starts("data\\french\\")
+		|| starts("data\\arabic\\")
 		|| starts("art\\textures\\reforged")
 		|| p == "data\\ini\\mouse.ini" || starts("cursors\\reforged")
 		// the mode voices and the match taunts

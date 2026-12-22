@@ -2914,7 +2914,7 @@ namespace
 		"SunShafts", "AmbientOcclusion", "MapLight", "Atmosphere", "ShowProps",
 		"TerrainRelief", "SmoothWater",
 		"Firelight", "HeatHaze",
-		"GroundMarks", "StructureCollapse",
+		"GroundMarks",
 		"WaterFftResolution", "WaterRefractionQuality", "MapAwareWaveHeading",
 		"UnderwaterClarity", "Reflections", "WaterReflectionDetail",
 		"SpeakerType", "IncomeSound", "LegacySound", "DynamicMusic",
@@ -2977,7 +2977,6 @@ namespace
 		{ "ParticleBounce", ROW_RESTART },
 		{ "Firelight", ROW_REFORGED | ROW_D3D11 },
 		{ "GroundMarks", ROW_REFORGED | ROW_D3D11 },
-		{ "StructureCollapse", ROW_REFORGED | ROW_D3D11 },
 		{ "Ragdoll", ROW_REFORGED },
 		{ "KeepWrecks", ROW_REFORGED | ROW_D3D11 },
 		{ "ExtraAnimations", ROW_NEXT_MAP },
@@ -3011,7 +3010,7 @@ namespace
 
 	// the rows -d3d9 greys (OptionsMenuInit); Heat Haze is not one, EA's half of its box still draws there
 	const char *const TheDirect3D11OnlyRows[] = { "MapLight", "TeamGlow", "WaterFoam", "GroundMarks", "Firelight", "HemiAmbient",
-		"AmbientOcclusion", "InternalHdr", "Weather", "WaterSplashes", "Atmosphere", "StructureCollapse", "KeepWrecks", "FoliageQuality",
+		"AmbientOcclusion", "InternalHdr", "Weather", "WaterSplashes", "Atmosphere", "KeepWrecks", "FoliageQuality",
 		"SunShafts", "TerrainRelief", "SnowCover", "RenderScale", "Upscaler", "Sharpening", "SunSize",
 		"LowLatency", "TracedLightResolution", "FrameGeneration", "LightBounces", "RayDenoiser", "DepthOfField",
 		"UnitContrast" };
@@ -3469,7 +3468,7 @@ static Bool lookClassicHidesRow( Int page, const LookItem &item )
 		return FALSE;
 	static const char *const classicGraphicsStems[] =
 	{
-		"TextureResolution", "CastShadows", "ParticleCap",
+		"TextureResolution", "CastShadows", "ParticleCap", "StructureCollapse",
 		"CloudShadows", "ShowProps", "SmoothWater",
 	};
 	for( Int i = 0; i < ARRAY_SIZE( classicGraphicsStems ); ++i )
@@ -7105,7 +7104,7 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 	// Enabling its widget never changes the saved value or retags already loaded meshes.
 	findOptionWidget(*findOptionDef("TeamGlow"))->winEnable(RenderTeamGlow::Available());
 	findOptionWidget(*findOptionDef("WaterFoam"))->winEnable(RenderWaterFoam::Available());
-	static const char *const worldEffects[] = { "GroundMarks", "WaterSplashes", "StructureCollapse" };
+	static const char *const worldEffects[] = { "GroundMarks", "WaterSplashes" };
 	for( Int i = 0; i < (Int)( sizeof( worldEffects ) / sizeof( worldEffects[ 0 ] ) ); ++i )
 		findOptionWidget( *findOptionDef( worldEffects[ i ] ) )->winEnable( RenderEffects::WorldEffectsAvailable() );
 	findOptionWidget(*findOptionDef("Firelight"))->winEnable(TheDisplay && TheDisplay->supportsPerPixelLighting());

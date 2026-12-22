@@ -16,6 +16,8 @@ It works on 293 more buildings, the Turkiye ones among them, and on the ones a m
 
 Bridges, walls and the towers that topple onto what stands beside them fall the way they always did. Only the picture changed: the same match ends on the same checksum with and without it.
 
+Options > Graphics > Buildings Break turns all of it off, faction buildings included. They swap to their damaged model and then to rubble as in EA's game, and the second of loading is yours again. The box stands where Collapsing Buildings stood and is on by default, under Classic Graphics and on Direct3D 9 too.
+
 ## Snow that remembers who drove through it
 
 A winter map had a white floor. Now snow lies on it in drifts the wind has laid, a long climb to the crest and a short drop behind it, thin enough in the hollows for last year's grass to show. A tank presses two furrows through it with the snow thrown up along their edges, a truck leaves its wheels, a soldier a shallow trail, and where an army went through the furrows cross and run into each other. A road is no exception: the tracks go over it and on into the field behind. Falling snow fills them again in about a minute and a half. On a clear day the wind takes three.

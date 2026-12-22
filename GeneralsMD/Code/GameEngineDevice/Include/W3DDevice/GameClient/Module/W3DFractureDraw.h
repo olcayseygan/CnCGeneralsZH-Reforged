@@ -95,12 +95,13 @@ public:
 	/// At the top of renderShadows, before any caster queues its volume: a model whose fragments cast
 	/// keeps its own volume off, whatever turned it back on since (a model swap, an unhide, the options).
 	static void holdModelVolumes( void );
-	/// TRUE for a drawable whose fall this module draws, which the Collapse option then leaves alone.
+	/// TRUE for a drawable whose fall this module draws, whose last model then does not sink (StructureCollapse.h).
 	static Bool stagesCollapse( const Drawable *draw );
 
 private:
 
 	Bool makeFracture( void );
+	void forgetLoadedHoles( void );		///< what a save brought, once the fragments have it or never will
 
 	FractureRenderObjClass *m_fracture;						///< made at the first hit or the death
 	std::vector<unsigned char> m_loadedStanding;	///< a load's holes, until the fragments are made

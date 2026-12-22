@@ -13098,6 +13098,99 @@ WINDOW
         WINDOW
           WINDOWTYPE = USER;
           SCREENRECT = UPPERLEFT: 388 1354, BOTTOMRIGHT: 1340 1394, CREATIONRESOLUTION: 1920 1080;
+          NAME = "OptionsMenu.wnd:RowStructureCollapse";
+          TEXT = "GUI:StructureCollapse";
+          STATUS = ENABLED+NOFOCUS+SEE_THRU;
+          STYLE = USER;
+          SYSTEMCALLBACK = "PassMessagesToParentSystem";
+          INPUTCALLBACK = "[None]";
+          TOOLTIPCALLBACK = "[None]";
+          DRAWCALLBACK = "[None]";
+          FONT = NAME: "Times New Roman", SIZE: 14, BOLD: 0;
+          HEADERTEMPLATE = "[NONE]";
+          TOOLTIPDELAY = -1;
+          TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  255 255 255 255,
+                      DISABLED: 255 255 255 255, DISABLEDBORDER: 255 255 255 255,
+                      HILITE:   255 255 255 255, HILITEBORDER:   255 255 255 255;
+          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 0 0 0 255, BORDERCOLOR: 47 55 168 255,
+                            IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                            IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                            IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                            IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                            IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                            IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                            IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                            IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255;
+          DISABLEDDRAWDATA = IMAGE: NoImage, COLOR: 64 64 64 255, BORDERCOLOR: 254 254 254 255,
+                             IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                             IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                             IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                             IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                             IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                             IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                             IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                             IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255;
+          HILITEDRAWDATA = IMAGE: NoImage, COLOR: 128 128 255 255, BORDERCOLOR: 254 254 254 255,
+                           IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                           IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                           IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                           IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                           IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                           IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                           IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                           IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255;
+          CHILD
+          WINDOW
+            WINDOWTYPE = CHECKBOX;
+            SCREENRECT = UPPERLEFT: 388 1354, BOTTOMRIGHT: 1340 1394, CREATIONRESOLUTION: 1920 1080;
+            NAME = "OptionsMenu.wnd:CheckStructureCollapse";
+            STATUS = ENABLED+IMAGE+BORDER;
+            STYLE = CHECKBOX+MOUSETRACK;
+            SYSTEMCALLBACK = "[None]";
+            INPUTCALLBACK = "[None]";
+            TOOLTIPCALLBACK = "[None]";
+            DRAWCALLBACK = "[None]";
+            FONT = NAME: "Arial", SIZE: 14, BOLD: 0;
+            HEADERTEMPLATE = "MinorTitle";
+            TOOLTIPDELAY = -1;
+            TEXT = "GUI:StructureCollapse";
+            TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
+                        DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
+                        HILITE:   186 255 12 255, HILITEBORDER:   0 0 0 255;
+            ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 255 0 0 255, BORDERCOLOR: 255 128 128 255,
+                              IMAGE: Active-Unchecked, COLOR: 255 255 255 0, BORDERCOLOR: 128 128 255 255,
+                              IMAGE: Active-Checked, COLOR: 0 0 255 255, BORDERCOLOR: 128 128 255 255,
+                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
+            DISABLEDDRAWDATA = IMAGE: NoImage, COLOR: 128 128 128 255, BORDERCOLOR: 192 192 192 255,
+                               IMAGE: Disabled-Unchecked, COLOR: 255 255 255 0, BORDERCOLOR: 192 192 192 255,
+                               IMAGE: Disabled-Checked, COLOR: 64 64 64 255, BORDERCOLOR: 254 254 254 255,
+                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
+            HILITEDRAWDATA = IMAGE: NoImage, COLOR: 0 255 0 255, BORDERCOLOR: 128 255 128 255,
+                             IMAGE: Active-HiLighted, COLOR: 255 255 255 0, BORDERCOLOR: 128 128 255 255,
+                             IMAGE: Active-Checked, COLOR: 255 255 0 255, BORDERCOLOR: 254 254 254 255,
+                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
+          END
+          ENDALLCHILDREN
+        END
+        CHILD
+        WINDOW
+          WINDOWTYPE = USER;
+          SCREENRECT = UPPERLEFT: 388 1394, BOTTOMRIGHT: 1340 1434, CREATIONRESOLUTION: 1920 1080;
           NAME = "OptionsMenu.wnd:RowKeepWrecks";
           TEXT = "GUI:KeepWrecks";
           STATUS = ENABLED+NOFOCUS+SEE_THRU;
@@ -13142,7 +13235,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = CHECKBOX;
-            SCREENRECT = UPPERLEFT: 388 1354, BOTTOMRIGHT: 1340 1394, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 388 1394, BOTTOMRIGHT: 1340 1434, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:CheckKeepWrecks";
             STATUS = ENABLED+IMAGE+BORDER;
             STYLE = CHECKBOX+MOUSETRACK;
@@ -13190,7 +13283,7 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 388 1394, BOTTOMRIGHT: 1340 1434, CREATIONRESOLUTION: 1920 1080;
+          SCREENRECT = UPPERLEFT: 388 1434, BOTTOMRIGHT: 1340 1474, CREATIONRESOLUTION: 1920 1080;
           NAME = "OptionsMenu.wnd:RowFoliageQuality";
           TEXT = "GUI:FoliageQuality";
           STATUS = ENABLED+NOFOCUS+SEE_THRU;
@@ -13235,7 +13328,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = STATICTEXT;
-            SCREENRECT = UPPERLEFT: 404 1394, BOTTOMRIGHT: 928 1434, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 404 1434, BOTTOMRIGHT: 928 1474, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:LabelFoliageQuality";
             STATUS = ENABLED;
             STYLE = STATICTEXT+MOUSETRACK;
@@ -13282,7 +13375,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = COMBOBOX;
-            SCREENRECT = UPPERLEFT: 940 1398, BOTTOMRIGHT: 1324 1430, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 940 1438, BOTTOMRIGHT: 1324 1470, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:ComboBoxFoliageQuality";
             STATUS = ENABLED+IMAGE;
             STYLE = MOUSETRACK+COMBOBOX;
@@ -13523,7 +13616,7 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 388 1434, BOTTOMRIGHT: 1340 1474, CREATIONRESOLUTION: 1920 1080;
+          SCREENRECT = UPPERLEFT: 388 1474, BOTTOMRIGHT: 1340 1514, CREATIONRESOLUTION: 1920 1080;
           NAME = "OptionsMenu.wnd:RowSunShafts";
           TEXT = "GUI:SunShafts";
           STATUS = ENABLED+NOFOCUS+SEE_THRU;
@@ -13568,7 +13661,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = STATICTEXT;
-            SCREENRECT = UPPERLEFT: 404 1434, BOTTOMRIGHT: 928 1474, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 404 1474, BOTTOMRIGHT: 928 1514, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:LabelSunShafts";
             STATUS = ENABLED;
             STYLE = STATICTEXT+MOUSETRACK;
@@ -13615,7 +13708,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = COMBOBOX;
-            SCREENRECT = UPPERLEFT: 940 1438, BOTTOMRIGHT: 1324 1470, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 940 1478, BOTTOMRIGHT: 1324 1510, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:ComboBoxSunShafts";
             STATUS = ENABLED+IMAGE;
             STYLE = MOUSETRACK+COMBOBOX;
@@ -13856,7 +13949,7 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 388 1474, BOTTOMRIGHT: 1340 1514, CREATIONRESOLUTION: 1920 1080;
+          SCREENRECT = UPPERLEFT: 388 1514, BOTTOMRIGHT: 1340 1554, CREATIONRESOLUTION: 1920 1080;
           NAME = "OptionsMenu.wnd:RowAmbientOcclusion";
           TEXT = "GUI:OptionsAmbientOcclusion";
           STATUS = ENABLED+NOFOCUS+SEE_THRU;
@@ -13901,7 +13994,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = CHECKBOX;
-            SCREENRECT = UPPERLEFT: 388 1474, BOTTOMRIGHT: 1340 1514, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 388 1514, BOTTOMRIGHT: 1340 1554, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:CheckAmbientOcclusion";
             STATUS = ENABLED+IMAGE+BORDER;
             STYLE = CHECKBOX+MOUSETRACK;
@@ -13949,7 +14042,7 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 388 1514, BOTTOMRIGHT: 1340 1554, CREATIONRESOLUTION: 1920 1080;
+          SCREENRECT = UPPERLEFT: 388 1554, BOTTOMRIGHT: 1340 1594, CREATIONRESOLUTION: 1920 1080;
           NAME = "OptionsMenu.wnd:RowMapLight";
           TEXT = "GUI:MapLight";
           STATUS = ENABLED+NOFOCUS+SEE_THRU;
@@ -13994,7 +14087,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = CHECKBOX;
-            SCREENRECT = UPPERLEFT: 388 1514, BOTTOMRIGHT: 1340 1554, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 388 1554, BOTTOMRIGHT: 1340 1594, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:CheckMapLight";
             STATUS = ENABLED+IMAGE+BORDER;
             STYLE = CHECKBOX+MOUSETRACK;
@@ -14042,7 +14135,7 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 388 1554, BOTTOMRIGHT: 1340 1594, CREATIONRESOLUTION: 1920 1080;
+          SCREENRECT = UPPERLEFT: 388 1594, BOTTOMRIGHT: 1340 1634, CREATIONRESOLUTION: 1920 1080;
           NAME = "OptionsMenu.wnd:RowAtmosphere";
           TEXT = "GUI:Atmosphere";
           STATUS = ENABLED+NOFOCUS+SEE_THRU;
@@ -14087,7 +14180,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = CHECKBOX;
-            SCREENRECT = UPPERLEFT: 388 1554, BOTTOMRIGHT: 1340 1594, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 388 1594, BOTTOMRIGHT: 1340 1634, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:CheckAtmosphere";
             STATUS = ENABLED+IMAGE+BORDER;
             STYLE = CHECKBOX+MOUSETRACK;
@@ -14135,7 +14228,7 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 388 1594, BOTTOMRIGHT: 1340 1634, CREATIONRESOLUTION: 1920 1080;
+          SCREENRECT = UPPERLEFT: 388 1634, BOTTOMRIGHT: 1340 1674, CREATIONRESOLUTION: 1920 1080;
           NAME = "OptionsMenu.wnd:RowShowProps";
           TEXT = "GUI:ShowProps";
           STATUS = ENABLED+NOFOCUS+SEE_THRU;
@@ -14180,7 +14273,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = CHECKBOX;
-            SCREENRECT = UPPERLEFT: 388 1594, BOTTOMRIGHT: 1340 1634, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 388 1634, BOTTOMRIGHT: 1340 1674, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:CheckShowProps";
             STATUS = ENABLED+IMAGE+BORDER;
             STYLE = CHECKBOX+MOUSETRACK;
@@ -14228,7 +14321,7 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 388 1634, BOTTOMRIGHT: 1340 1674, CREATIONRESOLUTION: 1920 1080;
+          SCREENRECT = UPPERLEFT: 388 1674, BOTTOMRIGHT: 1340 1714, CREATIONRESOLUTION: 1920 1080;
           NAME = "OptionsMenu.wnd:RowTerrainRelief";
           TEXT = "GUI:TerrainRelief";
           STATUS = ENABLED+NOFOCUS+SEE_THRU;
@@ -14273,7 +14366,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = CHECKBOX;
-            SCREENRECT = UPPERLEFT: 388 1634, BOTTOMRIGHT: 1340 1674, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 388 1674, BOTTOMRIGHT: 1340 1714, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:CheckTerrainRelief";
             STATUS = ENABLED+IMAGE+BORDER;
             STYLE = CHECKBOX+MOUSETRACK;
@@ -14321,7 +14414,7 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 388 1674, BOTTOMRIGHT: 1340 1714, CREATIONRESOLUTION: 1920 1080;
+          SCREENRECT = UPPERLEFT: 388 1714, BOTTOMRIGHT: 1340 1754, CREATIONRESOLUTION: 1920 1080;
           NAME = "OptionsMenu.wnd:RowSmoothWater";
           TEXT = "GUI:SmoothWater";
           STATUS = ENABLED+NOFOCUS+SEE_THRU;
@@ -14366,7 +14459,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = CHECKBOX;
-            SCREENRECT = UPPERLEFT: 388 1674, BOTTOMRIGHT: 1340 1714, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 388 1714, BOTTOMRIGHT: 1340 1754, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:CheckSmoothWater";
             STATUS = ENABLED+IMAGE+BORDER;
             STYLE = CHECKBOX+MOUSETRACK;
@@ -14414,7 +14507,7 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 388 1714, BOTTOMRIGHT: 1340 1754, CREATIONRESOLUTION: 1920 1080;
+          SCREENRECT = UPPERLEFT: 388 1754, BOTTOMRIGHT: 1340 1794, CREATIONRESOLUTION: 1920 1080;
           NAME = "OptionsMenu.wnd:RowFirelight";
           TEXT = "GUI:Firelight";
           STATUS = ENABLED+NOFOCUS+SEE_THRU;
@@ -14459,7 +14552,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = CHECKBOX;
-            SCREENRECT = UPPERLEFT: 388 1714, BOTTOMRIGHT: 1340 1754, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 388 1754, BOTTOMRIGHT: 1340 1794, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:CheckFirelight";
             STATUS = ENABLED+IMAGE+BORDER;
             STYLE = CHECKBOX+MOUSETRACK;
@@ -14507,7 +14600,7 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 388 1754, BOTTOMRIGHT: 1340 1794, CREATIONRESOLUTION: 1920 1080;
+          SCREENRECT = UPPERLEFT: 388 1794, BOTTOMRIGHT: 1340 1834, CREATIONRESOLUTION: 1920 1080;
           NAME = "OptionsMenu.wnd:RowHeatHaze";
           TEXT = "GUI:OptionsHeatHaze";
           STATUS = ENABLED+NOFOCUS+SEE_THRU;
@@ -14552,7 +14645,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = CHECKBOX;
-            SCREENRECT = UPPERLEFT: 388 1754, BOTTOMRIGHT: 1340 1794, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 388 1794, BOTTOMRIGHT: 1340 1834, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:CheckHeatHaze";
             STATUS = ENABLED+IMAGE+BORDER;
             STYLE = CHECKBOX+MOUSETRACK;
@@ -14600,7 +14693,7 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 388 1794, BOTTOMRIGHT: 1340 1834, CREATIONRESOLUTION: 1920 1080;
+          SCREENRECT = UPPERLEFT: 388 1834, BOTTOMRIGHT: 1340 1874, CREATIONRESOLUTION: 1920 1080;
           NAME = "OptionsMenu.wnd:RowGroundMarks";
           TEXT = "GUI:GroundMarks";
           STATUS = ENABLED+NOFOCUS+SEE_THRU;
@@ -14645,7 +14738,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = CHECKBOX;
-            SCREENRECT = UPPERLEFT: 388 1794, BOTTOMRIGHT: 1340 1834, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 388 1834, BOTTOMRIGHT: 1340 1874, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:CheckGroundMarks";
             STATUS = ENABLED+IMAGE+BORDER;
             STYLE = CHECKBOX+MOUSETRACK;
@@ -14657,99 +14750,6 @@ WINDOW
             HEADERTEMPLATE = "MinorTitle";
             TOOLTIPDELAY = -1;
             TEXT = "GUI:GroundMarks";
-            TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
-                        DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
-                        HILITE:   186 255 12 255, HILITEBORDER:   0 0 0 255;
-            ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 255 0 0 255, BORDERCOLOR: 255 128 128 255,
-                              IMAGE: Active-Unchecked, COLOR: 255 255 255 0, BORDERCOLOR: 128 128 255 255,
-                              IMAGE: Active-Checked, COLOR: 0 0 255 255, BORDERCOLOR: 128 128 255 255,
-                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
-                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
-                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
-                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
-                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
-                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
-            DISABLEDDRAWDATA = IMAGE: NoImage, COLOR: 128 128 128 255, BORDERCOLOR: 192 192 192 255,
-                               IMAGE: Disabled-Unchecked, COLOR: 255 255 255 0, BORDERCOLOR: 192 192 192 255,
-                               IMAGE: Disabled-Checked, COLOR: 64 64 64 255, BORDERCOLOR: 254 254 254 255,
-                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
-                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
-                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
-                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
-                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
-                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
-            HILITEDRAWDATA = IMAGE: NoImage, COLOR: 0 255 0 255, BORDERCOLOR: 128 255 128 255,
-                             IMAGE: Active-HiLighted, COLOR: 255 255 255 0, BORDERCOLOR: 128 128 255 255,
-                             IMAGE: Active-Checked, COLOR: 255 255 0 255, BORDERCOLOR: 254 254 254 255,
-                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
-                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
-                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
-                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
-                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
-                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
-          END
-          ENDALLCHILDREN
-        END
-        CHILD
-        WINDOW
-          WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 388 1834, BOTTOMRIGHT: 1340 1874, CREATIONRESOLUTION: 1920 1080;
-          NAME = "OptionsMenu.wnd:RowStructureCollapse";
-          TEXT = "GUI:StructureCollapse";
-          STATUS = ENABLED+NOFOCUS+SEE_THRU;
-          STYLE = USER;
-          SYSTEMCALLBACK = "PassMessagesToParentSystem";
-          INPUTCALLBACK = "[None]";
-          TOOLTIPCALLBACK = "[None]";
-          DRAWCALLBACK = "[None]";
-          FONT = NAME: "Times New Roman", SIZE: 14, BOLD: 0;
-          HEADERTEMPLATE = "[NONE]";
-          TOOLTIPDELAY = -1;
-          TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  255 255 255 255,
-                      DISABLED: 255 255 255 255, DISABLEDBORDER: 255 255 255 255,
-                      HILITE:   255 255 255 255, HILITEBORDER:   255 255 255 255;
-          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 0 0 0 255, BORDERCOLOR: 47 55 168 255,
-                            IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                            IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                            IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                            IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                            IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                            IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                            IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                            IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255;
-          DISABLEDDRAWDATA = IMAGE: NoImage, COLOR: 64 64 64 255, BORDERCOLOR: 254 254 254 255,
-                             IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                             IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                             IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                             IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                             IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                             IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                             IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                             IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255;
-          HILITEDRAWDATA = IMAGE: NoImage, COLOR: 128 128 255 255, BORDERCOLOR: 254 254 254 255,
-                           IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                           IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                           IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                           IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                           IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                           IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                           IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                           IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255;
-          CHILD
-          WINDOW
-            WINDOWTYPE = CHECKBOX;
-            SCREENRECT = UPPERLEFT: 388 1834, BOTTOMRIGHT: 1340 1874, CREATIONRESOLUTION: 1920 1080;
-            NAME = "OptionsMenu.wnd:CheckStructureCollapse";
-            STATUS = ENABLED+IMAGE+BORDER;
-            STYLE = CHECKBOX+MOUSETRACK;
-            SYSTEMCALLBACK = "[None]";
-            INPUTCALLBACK = "[None]";
-            TOOLTIPCALLBACK = "[None]";
-            DRAWCALLBACK = "[None]";
-            FONT = NAME: "Arial", SIZE: 14, BOLD: 0;
-            HEADERTEMPLATE = "MinorTitle";
-            TOOLTIPDELAY = -1;
-            TEXT = "GUI:StructureCollapse";
             TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
                         DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
                         HILITE:   186 255 12 255, HILITEBORDER:   0 0 0 255;

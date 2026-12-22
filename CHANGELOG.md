@@ -36,6 +36,10 @@ Two took whole matches with them. A computer opponent strong enough to split its
 
 The rest were smaller doors: coming back to the online lobby after a co-op mission, quitting the game on Linux and Mac, pressing Accept in a LAN room whose host had just closed it, going on to the next Generals Challenge mission from the score screen, and the score screen of an install that still carries the original Generals' layout file.
 
+## The grass is there when you get there
+
+Click the far side of the minimap and the ground used to arrive bare, with bushes and grass spreading out from the middle of the screen like a stain for a second or more. Now the bushes, the trees' undergrowth and the grass are in the first picture you see. The finest blades follow about a second later, over the whole view together.
+
 ## Alt-Tab while a match loads
 
 Minimise the game while a LAN or online match loads and nobody got to play. The match waits for the load bar to fill and for each team's turn on the hill, and nothing on that screen moves while its window is minimised, so the others sat looking at their own loading screens until you came back. A loading screen nobody can see no longer holds a match up. Against the computer the game still pauses while it is minimised, as it always has.

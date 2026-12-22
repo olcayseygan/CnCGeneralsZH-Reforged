@@ -119,5 +119,25 @@ struct DenseLevel
 	}
 };
 
+// A minimap jump or a film's cut leaves most of the view without patches. Baked a few a picture from
+// the middle out, they were a circle of cover growing over the ground for more than a second. What
+// the last picture drew has to have left the view too: a pan onto a lawn or a blast up close also
+// wants many patches at once, beside ones the player is looking at.
+inline bool jumped(int missing, int visible, int stayed, int left)
+{
+	return missing*2 > visible && left >= stayed;
+}
+
+// How far the curved blades are in. A jump takes them out until the view has every patch; then they
+// come up over the whole view at once, over the tufts that stood in for them.
+// ponytail: counted in pictures drawn, a third of a second at 60; a clock if 144 looks abrupt
+constexpr int BLADE_FADE_PICTURES = 20;
+inline float bladesShown(float shown, bool afterJump, int missing)
+{
+	if (afterJump || (shown <= 0 && missing > 0)) return 0;
+	const float next = shown + 1.f/BLADE_FADE_PICTURES;
+	return next < 1 ? next : 1;
+}
+
 } // namespace GrassDetail
 } // namespace FoliagePlacement

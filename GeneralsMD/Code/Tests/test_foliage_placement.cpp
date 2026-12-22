@@ -139,6 +139,31 @@ TEST(dense_grass_simplifies_across_the_whole_view_before_reducing_coverage)
 	CHECK(opening.blades>0);
 }
 
+TEST(after_a_jump_the_blades_wait_for_the_whole_view_and_then_fade_in_together)
+{
+	using namespace GrassDetail;
+	CHECK_EQ(bladesShown(1.f,true,164),0.f);
+	CHECK_EQ(bladesShown(0.f,false,1),0.f);
+	float shown = bladesShown(0.f,false,0);
+	CHECK(shown>0 && shown<.1f);
+	shown = bladesShown(shown,false,3); // a pan during the fade does not take them out again
+	CHECK(shown>.05f);
+	for (int picture=0; picture<BLADE_FADE_PICTURES; ++picture) shown = bladesShown(shown,false,0);
+	CHECK_EQ(shown,1.f);
+	CHECK_EQ(bladesShown(1.f,false,12),1.f);
+}
+
+TEST(a_jump_is_a_view_that_has_little_of_the_last_picture_left)
+{
+	using namespace GrassDetail;
+	CHECK(jumped(164,164,0,0)); // the first picture
+	CHECK(jumped(150,164,14,120)); // a minimap click
+	CHECK(!jumped(0,0,0,0) && !jumped(0,164,0,140)); // nothing to bake: back where the patches still are
+	CHECK(!jumped(12,164,152,12)); // the strip a pan uncovers
+	CHECK(!jumped(8,12,4,0)); // a pan from bare ground onto a lawn
+	CHECK(!jumped(14,20,6,0)); // a blast up close clears the patches it covers
+}
+
 TEST(dense_grass_roots_and_clump_indices_are_stable_and_bounded)
 {
 	using namespace GrassDetail;

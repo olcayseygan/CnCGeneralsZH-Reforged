@@ -8677,6 +8677,100 @@ GUI:OptionsTabGeneral
 "General"
 END
 
+// The options page of what came since the last release, and the mark on a card of it
+GUI:OptionsTabNew
+"New"
+END
+
+GUI:OptionsNewsUpdated
+"Updated"
+END
+
+GUI:OptionsNewsCloseAll
+"CLOSE ALL"
+END
+
+OPTIONNEWS:FeedDefeated
+"Pick what the match feed and the pings tell you."
+END
+
+OPTIONNEWS:StructureCollapse
+"Every building comes apart now."
+END
+
+OPTIONNEWS:SnowCover
+"Snow lies on winter maps and keeps tracks."
+END
+
+OPTIONNEWS:KeepWrecks
+"Wrecks lie until something drives through."
+END
+
+OPTIONNEWS:UnitContrast
+"Units stand out from the ground."
+END
+
+OPTIONNEWS:ProductionBadge
+"What a factory makes, over its roof."
+END
+
+OPTIONNEWS:DepthOfField
+"A lens's soft focus in cutscenes."
+END
+
+OPTIONNEWS:FoliageQuality
+"One list now, with an Ultra."
+END
+
+// A day of the year, one line a month
+GUI:MonthDay1
+"Jan %d"
+END
+
+GUI:MonthDay2
+"Feb %d"
+END
+
+GUI:MonthDay3
+"Mar %d"
+END
+
+GUI:MonthDay4
+"Apr %d"
+END
+
+GUI:MonthDay5
+"May %d"
+END
+
+GUI:MonthDay6
+"Jun %d"
+END
+
+GUI:MonthDay7
+"Jul %d"
+END
+
+GUI:MonthDay8
+"Aug %d"
+END
+
+GUI:MonthDay9
+"Sep %d"
+END
+
+GUI:MonthDay10
+"Oct %d"
+END
+
+GUI:MonthDay11
+"Nov %d"
+END
+
+GUI:MonthDay12
+"Dec %d"
+END
+
 GUI:OptionsTabWorld
 "World"
 END
@@ -9636,6 +9730,10 @@ END
 
 OPTIONTIP:EmptyBuildingPips
 "Empty garrison slots show over buildings nobody is inside."
+END
+
+OPTIONTIP:Notifications
+"Eleven boxes pick what the feed at the top left tells you, and eight more turn a ping's sound off one kind at a time."
 END
 
 OPTIONTIP:FeedDefeated

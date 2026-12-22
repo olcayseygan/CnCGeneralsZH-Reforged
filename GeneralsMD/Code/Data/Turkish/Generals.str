@@ -22851,6 +22851,98 @@ GUI:OptionsTabGeneral
 "Genel"
 END
 
+GUI:OptionsTabNew
+"Yeni"
+END
+
+GUI:OptionsNewsUpdated
+"Değişti"
+END
+
+GUI:OptionsNewsCloseAll
+"TÜMÜNÜ KAPAT"
+END
+
+OPTIONNEWS:FeedDefeated
+"Maç akışının ve pinglerin ne söyleyeceğini seç."
+END
+
+OPTIONNEWS:StructureCollapse
+"Artık her bina parçalanıyor."
+END
+
+OPTIONNEWS:SnowCover
+"Kış haritalarında kar birikir, iz tutar."
+END
+
+OPTIONNEWS:KeepWrecks
+"Enkazlar içinden bir araç geçene dek kalır."
+END
+
+OPTIONNEWS:UnitContrast
+"Birimler zeminden ayrılır."
+END
+
+OPTIONNEWS:ProductionBadge
+"Fabrikanın ürettiği şey, çatısının üstünde."
+END
+
+OPTIONNEWS:DepthOfField
+"Ara sahnelerde merceğin yumuşak odağı."
+END
+
+OPTIONNEWS:FoliageQuality
+"Artık tek liste, Ultra da var."
+END
+
+GUI:MonthDay1
+"%d Oca"
+END
+
+GUI:MonthDay2
+"%d Şub"
+END
+
+GUI:MonthDay3
+"%d Mar"
+END
+
+GUI:MonthDay4
+"%d Nis"
+END
+
+GUI:MonthDay5
+"%d May"
+END
+
+GUI:MonthDay6
+"%d Haz"
+END
+
+GUI:MonthDay7
+"%d Tem"
+END
+
+GUI:MonthDay8
+"%d Ağu"
+END
+
+GUI:MonthDay9
+"%d Eyl"
+END
+
+GUI:MonthDay10
+"%d Eki"
+END
+
+GUI:MonthDay11
+"%d Kas"
+END
+
+GUI:MonthDay12
+"%d Ara"
+END
+
 GUI:OptionsTabWorld
 "Dünya"
 END
@@ -23809,6 +23901,10 @@ END
 
 OPTIONTIP:EmptyBuildingPips
 "İçinde kimse olmayan binaların üstünde boş yuvalar görünür."
+END
+
+OPTIONTIP:Notifications
+"On bir kutu sol üstteki akışın ne yazacağını seçer, sekiz kutu da ping seslerini tür tür kapatır."
 END
 
 OPTIONTIP:FeedDefeated

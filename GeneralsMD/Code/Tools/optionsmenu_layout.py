@@ -154,10 +154,18 @@ TOUCH = Geometry(
     DEFAULTS=(1520, 16, TOUCH_RIGHT, 128),
     BACK=(TOUCH_LEFT, 16, 376, 128),
     ACCEPT=(1339, TOUCH_KEYS_TOP, TOUCH_RIGHT, TOUCH_KEYS_BOTTOM),
-    HIDDEN_TABS=("TabHotkeys",))
+    HIDDEN_TABS=("TabNew", "TabHotkeys"))
+
+# New's cards, one under the other: OptionsMenu.cpp's LookNews table says which settings they tell of, and
+# draws each from its key's rect out to the rows' right edge.
+NEWS_CARDS = 8
+NEWS_TOP, NEWS_PITCH, NEWS_HEIGHT = 188, 97, 89
+NEWS_OPEN_RIGHT = 1268
+NEWS_CLOSE = (1276, 24, 1316, 64)       # its top and bottom from the card's top
 
 #   (page, tab, tab caption)
 TABS = [
+    ("PageNew",       "TabNew",       "GUI:OptionsTabNew"),
     ("PageSystem",    "TabSystem",    "GUI:OptionsTabGeneral"),
     ("PageGraphics",  "TabGraphics",  "GUI:OptionsTabGraphics"),
     ("PageAudio",     "TabAudio",     "GUI:OptionsTabAudio"),
@@ -622,7 +630,9 @@ CODE_STRINGS = (
      "GUI:OptionsValueOn", "GUI:OptionsValueOff", "GUI:OptionsTestNotRun",
      "GUI:OptionsTestDone", "GUI:OptionsReasonReforged", "GUI:OptionsReasonD3D11",
      "GUI:OptionsReasonClassicWater", "GUI:OptionsReasonCastShadows", "GUI:OptionsReasonLegacySound",
-     "GUI:OptionsReasonFullscreen", "GUI:OptionsReasonRayTraced", "GUI:OptionsMatchFeed", "GUI:OptionsPingSounds"]
+     "GUI:OptionsReasonFullscreen", "GUI:OptionsReasonRayTraced", "GUI:OptionsMatchFeed", "GUI:OptionsPingSounds",
+     "GUI:OptionsNewsUpdated", "GUI:OptionsNewsCloseAll"]
+    + ["GUI:MonthDay%d" % month for month in range(1, 13)]
     + ["GUI:OptionsQualityStep%d" % step for step in range(4)]
     + ["GUI:OptionsFiltering%d" % entry for entry in range(5)]
     + ["GUI:OptionsReflections%d" % entry for entry in range(4)]
@@ -738,7 +748,7 @@ def build(layout, g=DESKTOP):
     waiting = {}
     generated = ("Row", "Fader", "Head", "GroupHeading", "ButtonMore", "ButtonLook", "OptionsPane", "HotkeyPicked",
                  "HotkeyLayout", "HotkeyKeyboard", "HotkeyGhost", "CheckHotkey", "ComboBoxHotkeyImport",
-                 "ButtonHotkey", "TextEntryOptionsSearch", "ButtonOptionsAdvanced") + SEARCH_STEP_NAMES
+                 "ButtonHotkey", "ButtonNews", "TextEntryOptionsSearch", "ButtonOptionsAdvanced") + SEARCH_STEP_NAMES
     kept = []
     for child in old.children:
         name = short(child)
@@ -815,6 +825,9 @@ def build(layout, g=DESKTOP):
         pages.append(page)
         if page_name == "PageHotkeys":
             build_hotkeys_page(page, templates, lan_list, take)
+            continue
+        if page_name == "PageNew":
+            build_news_page(page, templates)
             continue
         groups = dict(GROUP_LAYOUT)[page_name]
         fixed = (len(groups) * g.HEAD_HEIGHT + (len(groups) - 1) * g.GROUP_GAP
@@ -921,6 +934,10 @@ def build(layout, g=DESKTOP):
     advanced_btn.put_prop("TEXT", '"GUI:OptionsAdvanced"')
     drop_prop(advanced_btn, "TOOLTIPTEXT")
     place(advanced_btn, *g.ADVANCED_BUTTON)
+    # New has no advanced settings: its own key stands in the same place, one of the two hidden
+    close_all = clone(advanced_btn, _named("ButtonNewsCloseAll"))
+    close_all.put_prop("TEXT", '"GUI:OptionsNewsCloseAll"')
+    set_status(close_all, True)
     # hidden until a search has matches to walk; the code draws their chevrons
     steps = []
     for name, rect in zip(SEARCH_STEP_NAMES, g.SEARCH_STEPS):
@@ -966,23 +983,43 @@ def build(layout, g=DESKTOP):
     old.children.append(pane)
     old.children.append(search_box)
     old.children.append(advanced_btn)
+    old.children.append(close_all)
     old.children.extend(steps)
     old.children.append(quality)
     old.children.extend(look)
-    for index, (_page, tab_name, text) in enumerate(TABS):
+    shown_tabs = [name for _page, name, _text in TABS if name not in g.HIDDEN_TABS]
+    for _page, tab_name, text in TABS:
         tab = clone(templates["BUTTON"], _named(tab_name))
         tab.children = []
         tab.put_prop("TEXT", '"%s"' % text)
         drop_prop(tab, "TOOLTIPTEXT")
         # a page the screen leaves out keeps its tab, hidden over the first, for the code to find
         hidden = tab_name in g.HIDDEN_TABS
-        top = g.RAIL_TOP + (0 if hidden else index * g.TAB_PITCH)
+        top = g.RAIL_TOP + (0 if hidden else shown_tabs.index(tab_name) * g.TAB_PITCH)
         place(tab, g.RAIL_LEFT, top, g.RAIL_RIGHT, top + g.TAB_HEIGHT)
         if hidden:
             set_status(tab, True)
         old.children.append(tab)
     old.children.extend(pages)
     return layout
+
+
+def build_news_page(page, templates):
+    """New's cards, a key each that opens the setting and a cross that closes the card, hidden until the
+    code has something to tell."""
+    left, top, right, bottom = NEWS_CLOSE
+    for index in range(NEWS_CARDS):
+        card = NEWS_TOP + index * NEWS_PITCH
+        # the cross last: a later window is drawn over an earlier one, and the card's own draw runs under it
+        for name, rect in (("ButtonNews%d", (ROWS_LEFT, card, NEWS_OPEN_RIGHT, card + NEWS_HEIGHT)),
+                           ("ButtonNewsClose%d", (left, card + top, right, card + bottom))):
+            key = clone(templates["BUTTON"], _named(name % index))
+            key.children = []
+            drop_prop(key, "TEXT")
+            drop_prop(key, "TOOLTIPTEXT")
+            place(key, *rect)
+            set_status(key, True)
+            page.children.append(key)
 
 
 def build_hotkeys_page(page, templates, lan_list, take):
@@ -1035,6 +1072,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _CODE = os.path.dirname(_HERE)
 
 CATALOG = os.path.join(_CODE, "GameEngine", "Source", "Common", "OptionsCatalog.cpp")
+OPTIONS_MENU = os.path.join(_CODE, "GameEngine", "Source", "GameClient", "GUI", "GUICallbacks", "Menus", "OptionsMenu.cpp")
 STRINGS = os.path.join(_CODE, "Data", "Patch.str")
 TURKISH = os.path.join(_CODE, "Data", "Turkish", "Generals.str")
 LAYOUT = os.path.join(_CODE, "Data", "Window", "Menus", "OptionsMenuClassic.wnd")
@@ -1059,6 +1097,15 @@ def read_catalog():
 
 
 _QUALITY_ROW = re.compile(r'\{\s*"(?P<control>\w+)",\s*(?P<cost>-?[\d.]+)f?,\s*\{(?P<values>[^}]*)\}\s*\}')
+
+
+def read_news():
+    """OptionsMenu.cpp's TheLookNews: each card's (stem, section or None)."""
+    with open(OPTIONS_MENU, "rb") as fp:
+        text = fp.read().decode("latin-1")
+    table = text[text.index("TheLookNews[] ="):]
+    rows = re.findall(r'\{ "(\w+)", (?:"(\w+)"|NULL), \d+, \d+, \d+, (?:TRUE|FALSE) \}', table[:table.index("};")])
+    return [(stem, section or None) for stem, section in rows]
 
 
 def read_quality_table():
@@ -1196,6 +1243,17 @@ def selfcheck():
         if key not in keys and key not in turkish:
             problems.append("%s is in neither string table" % key)
 
+    # New's cards fit the page, each tells of a setting that is there and has its words
+    news = read_news()
+    if not 0 < len(news) <= NEWS_CARDS:
+        problems.append("%d news cards, the page holds 1 to %d" % (len(news), NEWS_CARDS))
+    for stem, section in news:
+        if stem not in stems:
+            problems.append("the news tells of %s, which is no setting on the screen" % stem)
+        for key in ["OPTIONNEWS:%s" % stem] + (["GUI:OptionsHead%s" % section, "OPTIONTIP:%s" % section] if section else []):
+            if key not in keys or key not in turkish:
+                problems.append("%s is not in both string tables" % key)
+
     for name in MERGED_MODELS:
         if name not in [n for _p, n in HIDDEN_MODELS]:
             problems.append("merged model %s is not kept hidden" % name)
@@ -1251,7 +1309,8 @@ def check_layout(path, g, rows, quality):
     wanted = ([page for page, _t, _x in TABS] + [tab for _p, tab, _x in TABS]
               + [name for _p, name in HIDDEN_MODELS] + ["OptionsPane", "ButtonLookClassic", "ButtonLookReforged",
                                                        "SliderGraphicsQuality", "TextEntryOptionsSearch",
-                                                       "ButtonOptionsAdvanced"]
+                                                       "ButtonOptionsAdvanced", "ButtonNewsCloseAll"]
+              + ["ButtonNews%s%d" % (part, card) for part in ("", "Close") for card in range(NEWS_CARDS)]
               + [name for name, _rect in zip(SEARCH_STEP_NAMES, g.SEARCH_STEPS)]
               + [spec[0] for spec in [HOTKEY_LAYOUT, HOTKEY_GRID_KEYS, HOTKEY_IMPORT, HOTKEY_KEYBOARD, HOTKEY_SHOW_COMMANDS,
                                       HOTKEY_COMMANDS, HOTKEY_FACTION,

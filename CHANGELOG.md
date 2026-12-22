@@ -214,7 +214,9 @@ The Classic layout and the phone keep the lines they had.
 
 Every options page stands in a column down the left now, with the number of settings it holds. Open one and its sections hang under it, and a click on a section takes you straight there. The setting under your pointer is explained on the right, with its pictures above the words where it has any.
 
-Type in the box over the column and the page turns into what you were looking for. Each setting with that word in its name or its description stands in its own section with the word marked, the ones kept behind Advanced included. The column lists the same finds, and the arrow keys or the two buttons beside the count walk through them.
+Type in the box over the column and the page turns into what you were looking for. Each setting with that word in its name or its description stands in its own section with the word marked, the ones kept behind Advanced included. The column lists the same finds, and the arrow keys or the two buttons beside the count walk through them. Every setting found can be changed where it stands, whichever page it came from; until now a click only reached the ones from the last page.
+
+A page called New heads the column after an update. It has a card for each setting that arrived or changed, with the day and a line on what it does. Click a card to go to the setting, or its cross to close it for good. The page goes away with its last card.
 
 Interface has a Notifications section. Eleven boxes pick what the feed at the top left tells you, so a player who has no use for promotions stops reading them, and eight more silence a ping's sound one kind at a time while its mark and its chat line still arrive.
 

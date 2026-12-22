@@ -2080,6 +2080,17 @@ bool DX11BackendClass::Team_Glow() const
 		&& Draw_Effect() == DRAW_EFFECT_NONE;
 }
 
+/** A unit's opaque fixed-function draw, a mirror and a filter's target included so a unit keeps one
+		paint in all of them.  A blended draw is left alone: the shroud's pass over the unit multiplies,
+		a glow card adds, and neither is paint. */
+bool DX11BackendClass::Unit_Contrast() const
+{
+	return DrawEffect == DRAW_EFFECT_UNIT && SoftParticlesAllowed && !ShadowMapBound
+		&& VertexProgram == ENGINE_SHADER_NONE && PixelProgram == ENGINE_SHADER_NONE
+		&& (VertexFormat & D3DFVF_XYZRHW) == 0
+		&& RenderStates.Get_Render_State(D3DRS_ALPHABLENDENABLE) == FALSE;
+}
+
 /** Which way a fire billboard wears its look: through the colour for a blend that adds it
 		unweighted, through the alpha otherwise.  A flipbook's fades its frames whichever the blend.  Off
 		under Classic, whose picture is -d3d9's (SoftParticlesAllowed carries that setting), and off for
@@ -2135,16 +2146,21 @@ bool DX11BackendClass::Additive_Glow() const
 
 void DX11BackendClass::Set_Draw_Effect(unsigned effect, const float parameters[4])
 {
-	if (effect >= DRAW_EFFECT_COUNT && !Is_Tree_Draw(effect)) {
+	if (effect >= DRAW_EFFECT_COUNT && !Is_Tree_Draw(effect) && effect != DRAW_EFFECT_UNIT) {
 		effect = DRAW_EFFECT_NONE;
 	}
 	if (DrawEffect != effect) {
+		// A unit's contrast has no number and no texture, and it is set round every mesh of an army.
+		const bool program_alone = (DrawEffect == DRAW_EFFECT_NONE && effect == DRAW_EFFECT_UNIT)
+			|| (DrawEffect == DRAW_EFFECT_UNIT && effect == DRAW_EFFECT_NONE);
 		DrawEffect = effect;
 		PipelineChanged = true;
-		ConstantsChanged = true;
-		TexturesChanged = true;		// the cloak binds the scene's copy with the stages
+		if (!program_alone) {
+			ConstantsChanged = true;
+			TexturesChanged = true;		// the cloak binds the scene's copy with the stages
+		}
 	}
-	if (effect != DRAW_EFFECT_NONE && memcmp(DrawEffectNumbers, parameters, sizeof(DrawEffectNumbers)) != 0) {
+	if (effect != DRAW_EFFECT_NONE && effect != DRAW_EFFECT_UNIT && memcmp(DrawEffectNumbers, parameters, sizeof(DrawEffectNumbers)) != 0) {
 		memcpy(DrawEffectNumbers, parameters, sizeof(DrawEffectNumbers));
 		ConstantsChanged = true;
 	}
@@ -2213,8 +2229,9 @@ void DX11BackendClass::Resume_Scene()
 		translucency. */
 unsigned DX11BackendClass::Draw_Effect() const
 {
-	// A map tree's canopy and leaves are vertex and combiner flags (Tree_Draw), not a look.
-	if (Is_Tree_Draw(DrawEffect)) {
+	// A map tree's canopy and leaves are vertex and combiner flags (Tree_Draw), not a look, and a
+	// unit's contrast is a combiner flag (Unit_Contrast).
+	if (Is_Tree_Draw(DrawEffect) || DrawEffect == DRAW_EFFECT_UNIT) {
 		return DRAW_EFFECT_NONE;
 	}
 	// The cloak's shadow is the one look the sun's map takes, and the only place it is drawn.
@@ -3924,6 +3941,7 @@ bool DX11BackendClass::Build_Combiner_Description(CombinerDescription & descript
 	description.DrawEffect = Draw_Effect();
 	description.FireLook = Fire_Look();
 	description.TeamGlow = Team_Glow();
+	description.UnitContrast = Unit_Contrast();
 	return description.StageCount > 0;
 }
 

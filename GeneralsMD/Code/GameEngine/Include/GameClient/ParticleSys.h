@@ -435,6 +435,12 @@ extern Bool particleSmokeIsDecorative( const char *name );
  */
 extern Int particleSmokeParticleCap( Int shippedCap, Real thickness );
 
+/**
+ * How bright one of the old soft smoke and dust cards is beside the folded smoke sheet that takes
+ * its place (ParticleSystemTemplate::foldSmoke), or 0 for a texture that is not one of them.
+ */
+extern Real particleSmokeCardBrightness( const char *textureName );
+
 class ParticleSystemInfo : public Snapshot
 {
 
@@ -627,6 +633,16 @@ public:
 	Real m_windMotionEndAngleMax;						///< (for ping pong) max angel for angle 2
 	Byte m_windMotionMovingToEndAngle;			///< (for ping pong) TRUE if we're moving "towards" the end angle
 
+	// How the card is cut into frames, beside the card itself so that whatever copies or puts back a
+	// template's look takes both.  Read from the template alone, never saved, client only.
+	UnsignedByte m_flipbookGridLog2;				///< log2 of the flipbook's frames a side, 0 for a plain card
+	UnsignedByte m_flipbookVariants;				///< equal runs of frames, each particle playing one, 1 for the whole atlas
+	Real m_flipbookRate;										///< flipbook frames a second, looping; 0 plays once over the life
+	Bool m_flipbookRandomStart;							///< each particle starts on a random flipbook frame
+	Bool m_flipbookMirror;									///< about half the particles drawn flipped left to right
+	Bool m_flipbookSunSide;									///< the art's lit left side turned to the sun at birth
+	Bool m_softSmoke;												///< keeps EA's soft card, foldSmoke passes it by
+
 };
 
 /**
@@ -664,6 +680,11 @@ public:
 	/** Make this system's smoke last longer and read thicker ("-smoke").  Same reason as above:
 		* ParticleSystemInfo is a protected base, so the manager needs a way in. */
 	void forceSmokeBoost( const SmokeBoost &boost );
+
+	/** Draw a system still on one of the old soft smoke cards with the folded, sun-lit sheet, its colours
+		* scaled by how bright the old card was and nothing else about it changed.  Returns whether it did.
+		* "SoftSmoke = Yes" in the INI keeps the card, for a mist or an aura that should have no folds. */
+	Bool foldSmoke( void );
 
 	/** Classic Graphics: a system only the fork has, reached from data every machine loads, draws nothing. */
 	void emitNothing( void )
@@ -769,12 +790,6 @@ protected:
 	Bool											m_heatHaze;												///< bends the air behind it under the Heat Haze option (client only)
 	AsciiString								m_classicLookName;								///< the EA system it draws as under Classic Graphics (client only)
 	Bool											m_emissive;												///< alpha blended but takes no light and casts no smoke shadow (client only)
-	UnsignedByte							m_flipbookGridLog2;								///< log2 of the flipbook's frames a side, 0 for a plain card (client only)
-	Real											m_flipbookRate;										///< flipbook frames a second, looping; 0 plays once over the life (client only)
-	Bool											m_flipbookRandomStart;						///< each particle starts on a random flipbook frame (client only)
-	UnsignedByte							m_flipbookVariants;								///< equal runs of frames, each particle playing one, 1 for the whole atlas (client only)
-	Bool											m_flipbookMirror;									///< about half the particles drawn flipped left to right (client only)
-	Bool											m_flipbookSunSide;								///< the art's lit left side turned to the sun at birth (client only)
 
 	// This has to be mutable because of the delayed initialization thing in createSlaveSystem
 	mutable const ParticleSystemTemplate *m_slaveTemplate;		///< if non-NULL, use this to create a slave system
@@ -1164,6 +1179,8 @@ public:
 	Bool isClassicReadingForkSystems( void ) const { return m_classicReadingForkSystems; }	///< ParticleSystemReforged.ini going in under Classic Graphics
 	/// a map.ini is about to write over this template; reset() puts it back
 	void rememberTemplateBeforeMapINI( ParticleSystemTemplate *sysTemplate );
+	/// and has written it: the smoke among them is folded like everybody else's
+	void finishTemplateAfterMapINI( ParticleSystemTemplate *sysTemplate );
 
 	/// given a template, instantiate a particle system
 	ParticleSystem *createParticleSystem( const ParticleSystemTemplate *sysTemplate,
@@ -1273,6 +1290,10 @@ private:
 	TemplateMap m_templateMap;		///< a hash map of all particle system templates
 	Bool m_classicReadingForkSystems = FALSE;
 	std::vector< std::pair<ParticleSystemTemplate *, ParticleSystemInfo> > m_beforeMapOverrides;	///< see reset()
+
+	/// ParticleSystemTemplate::foldSmoke, keeping how a system read before it for a map.ini that edits it
+	Bool foldSmokeOf( ParticleSystemTemplate *sysTemplate );
+	std::map< ParticleSystemTemplate *, ParticleSystemInfo > m_beforeFold;	///< every folded system as its INI wrote it
 };
 
 /// The particle system manager singleton

@@ -241,6 +241,7 @@ GROUP_LAYOUT = [
             check("CloudShadows", "CheckCloudShadows", MORE)]),
         ("GUI:OptionsHeadWorldEffects", [
             combo("LightingStyle", "LabelLightingStyle", "ComboBoxLightingStyle"),
+            check("UnitContrast", "CheckUnitContrast"),
             combo("Bloom", "LabelBloom", "ComboBoxBloom"),
             combo("WaterStyle", "LabelWaterStyle", "ComboBoxWaterStyle"),
             combo("Smoke", "LabelSmoke", "ComboBoxSmoke"),
@@ -473,6 +474,8 @@ NEW_VIEWS = [
     ("COMBO", "ComboBoxDepthOfField", None),
     # the catalog's RayDenoiser row, the bounce light's edge filter (2026-12-20)
     ("CHECK", "CheckRayDenoiser", "GUI:RayDenoiser"),
+    # the catalog's UnitContrast row, units' paint apart from the ground's (2026-12-22)
+    ("CHECK", "CheckUnitContrast", "GUI:UnitContrast"),
     ("LABEL", "LabelGraphicsApi", "GUI:GraphicsApi"),
     ("COMBO", "ComboBoxGraphicsApi", None),
     # the catalog's LowLatency row, Reflex or Anti-Lag 2 (2026-12-20)
@@ -1118,8 +1121,8 @@ def selfcheck():
     # Tree Canopy Lighting and Leaf Lighting (2026-12-18), less the two 45 degree snap boxes that Ctrl
     # replaced (GitHub #292, #300), the four foliage boxes as one Foliage Quality (2026-12-19) and
     # Render Scale, Upscaler, Sharpening, Sun Size and Graphics API (2026-12-20)
-    if len(stems) != 125:
-        problems.append("%d settings on the screen, expected 125" % len(stems))
+    if len(stems) != 126:
+        problems.append("%d settings on the screen, expected 126" % len(stems))
     for stem in stems:
         for table, language in ((keys, "Patch.str"), (turkish, "Turkish/Generals.str")):
             if "OPTIONTIP:%s" % stem not in table:

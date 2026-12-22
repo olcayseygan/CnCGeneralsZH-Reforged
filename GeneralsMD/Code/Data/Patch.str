@@ -446,6 +446,10 @@ GUI:RayDenoiser
 "Denoiser"
 END
 
+GUI:UnitContrast
+"Unit Contrast"
+END
+
 GUI:GraphicsApi
 "Graphics API"
 END
@@ -9054,6 +9058,10 @@ END
 
 OPTIONTIP:DepthOfField
 "A camera lens's soft focus. Cinematic blurs what lies nearer or farther than the middle of the screen while the interface is away: mission cutscenes, the free camera and the battlefield behind the main menu. Tilt-Shift does that too, and in play softens the top and bottom edges of the screen a little, so the battle looks like a model; units in those edges blur with it. Costs at most 0.3 ms on the graphics card while it draws."
+END
+
+OPTIONTIP:UnitContrast
+"Soldiers, vehicles and aircraft are painted in stronger colours with brighter lights and deeper darks, so they stand out from the ground. The ground, the buildings and the wrecks keep their look."
 END
 
 OPTIONTIP:RayDenoiser

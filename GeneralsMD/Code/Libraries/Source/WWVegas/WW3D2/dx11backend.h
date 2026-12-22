@@ -1010,6 +1010,7 @@ private:
 	// Set_Team_Glow, and whether the current draw takes it.
 	bool TeamGlow;
 	bool Team_Glow() const;
+	bool Unit_Contrast() const;
 	// Set_Hemi_Ambient.
 	bool HemiAmbient;
 	// Set_Draw_Effect's look and numbers, and the look the current draw takes after the checks.

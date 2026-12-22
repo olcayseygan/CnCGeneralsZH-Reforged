@@ -539,6 +539,17 @@ static bool generate_combiners(const CombinerDescription & description,
 			" dot(team_texel.rgb, float3(0.299, 0.587, 0.114)));\n"
 			"    float3 team_glow = team_hue * (team_bright * team_saturation * " TEAM_GLOW_GAIN ");\n";
 	}
+	if (target == COMBINER_SHADER_TARGET_D3D11 && description.UnitContrast) {
+		hlsl += "    float unit_grey = dot(current.rgb, float3(0.299, 0.587, 0.114));\n"
+			"    float unit_light = dot(input.Diffuse.rgb, float3(0.299, 0.587, 0.114));\n"
+			"    float unit_paint = unit_grey / max(unit_light, 1.0 / 64.0);\n"
+			"    float unit_gain = clamp(pow(max(unit_paint, 1.0 / 64.0) / " UNIT_CONTRAST_PIVOT ", "
+			UNIT_CONTRAST_POWER "), " UNIT_CONTRAST_LEAST ", " UNIT_CONTRAST_MOST ");\n"
+			"    current.rgb = max(lerp(unit_grey.xxx, current.rgb, " UNIT_CONTRAST_SATURATION "), 0.0) * unit_gain;\n"
+			// The three channels together: cut one by one, as the shade does, an orange team in the sun
+			// came out as gold, and with no shadow map the paint went over the bloom's threshold.
+			"    current.rgb *= min(1.0, 1.0 / max(max(current.r, current.g), max(current.b, 1.0 / 64.0)));\n";
+	}
 	if (description.SpecularAdd && !description.SmokeGlow) {
 		// Before the fog and the alpha test, as D3D9 orders them; the alpha is the stages'.
 		hlsl += "    current.rgb = saturate(current.rgb + input.Specular.rgb);\n";
@@ -692,6 +703,9 @@ std::string CombinerShader_Key(const CombinerDescription & description)
 		key += ":H";
 	}
 	if (description.LeafLighting) key += ":LF";
+	if (description.UnitContrast) {
+		key += ":U";
+	}
 	if (description.SoftParticle != SOFT_PARTICLE_NONE) {
 		snprintf(field, sizeof(field), ":Z%u", description.SoftParticle);
 		key += field;

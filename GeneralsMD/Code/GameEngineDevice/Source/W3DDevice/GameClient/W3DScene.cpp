@@ -1042,6 +1042,17 @@ static unsigned chooseDrawEffect( const Drawable *draw, Bool translucentPass, fl
 	return effect;
 }
 
+//=============================================================================
+/** The Unit Contrast option's draws: every living soldier, vehicle and aircraft, a neutral car too,
+	* since it can be taken.  A wreck or a body goes back to the ground's own look. */
+//=============================================================================
+static Bool wearsUnitContrast( const Drawable *draw )
+{
+	return TheGlobalData->m_unitContrast && !TheGlobalData->m_classicGraphics && Direct3D11_Present_Is_Enabled()
+		&& !draw->isObjectDeadForDraw()
+		&& ( draw->isKindOf( KINDOF_INFANTRY ) || draw->isKindOf( KINDOF_VEHICLE ) || draw->isKindOf( KINDOF_AIRCRAFT ) );
+}
+
 //============================================================================
 // RTS3DScene::renderOneObject
 //=============================================================================
@@ -1157,6 +1168,8 @@ void RTS3DScene::renderOneObject(RenderInfoClass &rinfo, RenderObjClass *robj, I
 					? (float)TheGameLogic->getFrame()/LOGICFRAMES_PER_SECOND : -1.f;
 			}
 		}
+		if ( rinfo.drawEffect == DRAW_EFFECT_NONE && m_customPassMode == SCENE_PASS_DEFAULT && wearsUnitContrast( draw ) )
+			rinfo.drawEffect = DRAW_EFFECT_UNIT;
 
 		// HANDLE THE SPECIAL DRAWABLE-LEVEL COLORING SETTINGS FIRST
 

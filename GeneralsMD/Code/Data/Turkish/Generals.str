@@ -15250,6 +15250,10 @@ GUI:RayDenoiser
 "Gürültü Süzgeci"
 END
 
+GUI:UnitContrast
+"Birim Kontrastı"
+END
+
 GUI:GraphicsApi
 "Grafik API"
 END
@@ -23233,6 +23237,10 @@ END
 
 OPTIONTIP:DepthOfField
 "Kamera merceğinin yumuşak odağı. Sinematik, arayüz kapalıyken ekranın ortasından yakında ya da uzakta kalanı bulanıklaştırır: görev ara sahneleri, serbest kamera ve ana menünün arkasındaki savaş alanı. Tilt-Shift bunu da yapar, oyun sırasında da ekranın üst ve alt kenarını biraz yumuşatır, savaş bir maket gibi görünür; o kenarlardaki birimler de bulanıklaşır. Çizerken ekran kartına en çok 0,3 ms yük bindirir."
+END
+
+OPTIONTIP:UnitContrast
+"Askerler, araçlar ve uçaklar daha canlı renklerle, daha parlak açık ve daha koyu gölge tonlarıyla çizilir, böylece zeminden ayrılır. Zemin, binalar ve enkazlar olduğu gibi kalır."
 END
 
 OPTIONTIP:RayDenoiser

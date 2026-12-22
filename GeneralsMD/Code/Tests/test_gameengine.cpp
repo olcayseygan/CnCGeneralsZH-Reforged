@@ -5195,6 +5195,16 @@ TEST(smoke_off_takes_the_decorative_smoke_and_keeps_what_a_player_reads)
 	CHECK_EQ(particleSmokeParticleCap(2500, -1.0f), 2500);
 }
 
+TEST(smoke_card_brightness_knows_the_soft_cards_and_nothing_else)
+{
+	CHECK_NEAR(particleSmokeCardBrightness("EXCloud01.tga"), 0.76f, 1e-4f);
+	CHECK_NEAR(particleSmokeCardBrightness("excloud01.TGA"), 0.76f, 1e-4f);		// the INI spells it both ways
+	CHECK(particleSmokeCardBrightness("EXSmokNew1.tga") < particleSmokeCardBrightness("EXSmokNew2.tga"));
+	CHECK_EQ(particleSmokeCardBrightness("ReforgedSmokeBillow.tga"), 0.0f);		// already folded
+	CHECK_EQ(particleSmokeCardBrightness("EXexplo03.tga"), 0.0f);
+	CHECK_EQ(particleSmokeCardBrightness(""), 0.0f);
+}
+
 TEST(smoke_cap_leaves_the_shipped_ceiling_alone_when_the_switch_is_off)
 {
 	CHECK_EQ(particleSmokeParticleCap(2500, 0.0f), 2500);
@@ -27715,7 +27725,7 @@ TEST(no_options_file_is_the_classic_game_with_every_added_row_off)
 		"DebrisTrails", "MapLight", "TeamGlow", "WaterFoam", "GroundMarks", "Firelight", "HemiAmbient", "AmbientOcclusion",
 		"Weather", "WaterSplashes", "Atmosphere", "StructureCollapse", "InternalHdr", "Smoke", "ParticleBounce",
 		"HeatHaze", "FoliageQuality", "Ragdoll", "MapAwareWaveHeading", "UnderwaterClarity", "FullDetailAtDistance",
-		"SunShafts", NULL
+		"SunShafts", "UnitContrast", NULL
 	};
 	for( Int i = 0; off[ i ] != NULL; ++i )
 		CHECK_EQ( findOptionDef( off[ i ] )->get(), 0 );

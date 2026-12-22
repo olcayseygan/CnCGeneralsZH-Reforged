@@ -36,6 +36,12 @@ Two took whole matches with them. A computer opponent strong enough to split its
 
 The rest were smaller doors: coming back to the online lobby after a co-op mission, quitting the game on Linux and Mac, pressing Accept in a LAN room whose host had just closed it, going on to the next Generals Challenge mission from the score screen, and the score screen of an install that still carries the original Generals' layout file.
 
+## Units that stand off the ground
+
+A green tank on the dark grass of Forgotten Forest was easy to lose, and the thicker grass and haze of the newer looks made it easier. Nearly half of what you saw of a unit there was within a shade of the ground beside it. Options > Graphics > Unit Contrast brings that under a third: soldiers, vehicles and aircraft get deeper colour, with the bright and dark parts of their paint pushed apart. It does nearly as much for a night map. On sand it does the least, since GLA paint is the colour of the desert.
+
+The ground, the trees and the buildings keep the picture they had, and so does a wreck, so a living tank is easier to pick out among dead ones. It is off until you tick it, works at once in a match, and needs Direct3D 11 with Classic Graphics off.
+
 ## Smoke billows, and a rocket leaves in a cloud of its own
 
 The smoke over a burning tank, a wrecked building or a shell hit is one thick body now, bright on the side that faces the sun and dark on the other, where it was a stack of thin grey cards. It rolls as it rises: each picture of it melts into the next, so it no longer twitches from one shape to another three times a second. It is as short-lived as before and hides no unit for longer than it did.
@@ -43,6 +49,8 @@ The smoke over a burning tank, a wrecked building or a shell hit is one thick bo
 Explosions lose their black. A tank that blew up sent a straight pole of soot over the fight, a building left a taller one, and a Scud's fireball filled with black blots. Now the smoke is lit orange where it leaves the fire, turns grey-brown, spreads as it climbs, leans with the wind and thins out. Some of EA's soot hung in the air for up to ten seconds after a big blast; it is gone in three or four.
 
 A badly damaged building stood under a fence of thin black poles, one straight up from every scorched corner. Each corner now gives off a soft grey column that leans with the wind, the ones over a fire lit orange at the foot, and the dust that jumps off a building as it takes the hit is the same folded smoke. A base with eight burning buildings on screen draws in the same time as before.
+
+Everything else that smokes or kicks up dust followed: wheels and tracks, the dozer's exhaust, factory chimneys, the steam over a Scud Storm's grates, the dust of a building going up or coming down, toxin clouds rising from a wreck, and the great ring that rolls out under a nuclear blast. That is 317 effects, each keeping the colour, size and length of life EA gave it apart from a little whiter steam and sandier wheel dust. A crowded battle draws in the same time as before. Mist over water and the glow around a repairing or frenzied unit stay soft, as they should.
 
 A big rocket used to climb off its launcher over a few pale wisps. A nuclear missile now goes up out of a white cloud that rolls out over the whole silo and stands there for six seconds, and a Scud or a Tomahawk leaves one half as long-lived round its truck, with a solid column of smoke behind the rocket all the way up. With every big launcher on the map firing in the same second a picture takes a third of a millisecond longer at 1080p; an ordinary tank battle takes a tenth. Direct3D 9 gets the same smoke without the melting between pictures. Only the picture changed, so replays and online games are unaffected.
 

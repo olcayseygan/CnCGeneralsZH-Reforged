@@ -2468,7 +2468,10 @@ static void smoothMotionBegin()
 	const Int64 passStart = Clock_Ticks();
 	s_smoothPositionFrame = frame;
 	for (Drawable *draw = TheGameClient->firstDrawable(); draw != NULL; draw = draw->getNextDrawable())
+	{
+		TheGameClient->prefetchDrawablesAfter(draw, GameClient::WALK_PLACES);
 		draw->smoothMotionCapturePosition(frame);
+	}
 	s_smoothPassTicks += Clock_Ticks() - passStart;
 }
 
@@ -2485,6 +2488,7 @@ static void smoothMotionApply()
 	s_smoothModelFrame = frame;
 	for (Drawable *draw = TheGameClient->firstDrawable(); draw != NULL; draw = draw->getNextDrawable())
 	{
+		TheGameClient->prefetchDrawablesAfter(draw, GameClient::WALK_DRAWABLES);
 		DrawModule **modules = draw->getDrawModules();
 		if (modules == NULL)
 			continue;
@@ -2629,6 +2633,7 @@ static void takeReadsForRender( Bool renders )
 	Drawable::takeStealthClock();		// the stealth fades' clock, once for every look below
 	for( Drawable *draw = TheGameClient->firstDrawable(); draw; draw = draw->getNextDrawable() )
 	{
+		TheGameClient->prefetchDrawablesAfter( draw, GameClient::WALK_DRAWABLES );
 		// flushes the conditions the client set; inside the window the scene's dirty walk is a no-op
 		draw->getDrawModules();
 		draw->takeLookForDraw();

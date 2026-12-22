@@ -50,6 +50,7 @@
 #include "Common/PerfTimer.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
+#include "Common/Prefetch.h"
 #include "Common/Team.h"
 #include "Common/ThingFactory.h"
 #include "Common/ThingTemplate.h"
@@ -4351,6 +4352,7 @@ void Drawable_takeMobsForRender( Bool smooth, Real alpha )
 	const Int shroudPlayer = TheObserverCamera.getShroudPlayerIndex();
 	for( Drawable *draw = TheGameClient->firstDrawable(); draw; draw = draw->getNextDrawable() )
 	{
+		TheGameClient->prefetchDrawablesAfter( draw, GameClient::WALK_OBJECTS );
 		const Object *obj = draw->getObject();
 		if( obj == NULL || obj->getProducerID() == INVALID_ID || obj->isEffectivelyDead() || obj->isContained()
 			|| draw->isDrawableEffectivelyHidden() )
@@ -8204,6 +8206,14 @@ void Drawable::removeFromList(Drawable **pListHead)
 		m_prevDrawable->m_nextDrawable = m_nextDrawable;
 	else
 		*pListHead = m_nextDrawable;
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+void Drawable::prefetchForWalk( Bool whole ) const
+{
+	prefetchLine( getPosition() );
+	prefetchSpan( &m_object, whole ? (const void *)&m_isModelDirty : (const void *)&m_smoothFrame );
 }
 
 //-------------------------------------------------------------------------------------------------

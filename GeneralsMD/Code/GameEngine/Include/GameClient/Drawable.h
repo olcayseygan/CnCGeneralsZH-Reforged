@@ -414,6 +414,10 @@ public:
 
 	Drawable *getNextDrawable( void ) const { return m_nextDrawable; }	///< return the next drawable in the global list
 
+	Int getListSlot( void ) const { return m_listSlot; }						///< its place in GameClient::m_drawableSlots
+	void friend_setListSlot( Int slot ) { m_listSlot = slot; }				///< for use ONLY by GameClient!
+	void prefetchForWalk( Bool whole ) const;												///< asks for the lines with its links and place, or for all it is made of
+
 	/** R1, smooth motion: the logic moved this drawable in one step it did not travel (a teleport, a
 		container's exit, a parachute rider placed): show the new place at once rather than blend to it. */
 	void markMotionDiscontinuity( void ) { m_motionDiscontinuity = TRUE; }
@@ -941,7 +945,8 @@ private:
 	Object *m_object;						///< object (if any) that this drawable represents
 		
 	DrawableID m_id;						///< this drawable's unique ID
-	Drawable *m_nextDrawable; 
+	Int m_listSlot = -1;				///< see getListSlot, -1 off the list
+	Drawable *m_nextDrawable;
 	Coord3D m_smoothPrevPos;		///< R1: the position on the logic tick before m_smoothCurPos
 	Coord3D m_smoothCurPos;			///< R1: the position on the last logic tick the client saw
 	UnsignedInt m_smoothFrame;		///< R1: the client frame m_smoothCurPos was taken on

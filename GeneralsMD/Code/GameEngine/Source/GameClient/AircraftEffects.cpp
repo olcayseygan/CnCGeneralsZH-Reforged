@@ -427,10 +427,14 @@ void AircraftEffects_update( void )
 
 	for( Drawable *draw = TheGameClient->getDrawableList(); draw; draw = draw->getNextDrawable() )
 	{
+		TheGameClient->prefetchDrawablesAfter( draw, GameClient::WALK_OBJECTS );
 		Object *obj = draw->getObject();
 		if( obj == NULL || obj->getDrawable() != draw )
 			continue;
 		const Bool aircraft = obj->isKindOf( KINDOF_AIRCRAFT );
+		// no name to compare for the thousands on the ground
+		if( !aircraft && ( obj->isKindOf( KINDOF_INFANTRY ) || obj->isKindOf( KINDOF_VEHICLE ) || obj->isKindOf( KINDOF_STRUCTURE ) ) )
+			continue;
 		const Bool flare = !aircraft && obj->getTemplate()->getName() == "CountermeasureFlare";
 		const Bool bomb = !aircraft && ( nameHas( obj, "AuroraBomb" ) || nameHas( obj, "CarpetBomb" ) );
 		if( !aircraft && !flare && !bomb )

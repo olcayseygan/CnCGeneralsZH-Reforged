@@ -608,6 +608,8 @@ void GameClient::reset( void )
 	}
 	m_madeInTick.clear();
 	m_drawableList = NULL;
+	m_drawableSlots.clear();
+	m_emptyDrawableSlots = 0;
 	// the clear-game tick resets from inside the tick, and what it and the ticks before left goes
 	// before the scene does
 	flushDestroyedDrawables();
@@ -653,9 +655,59 @@ void GameClient::registerDrawable( Drawable *draw )
 		return;
 
 	// add the drawable to the master list
-	draw->prependToList( &m_drawableList );
+	linkDrawable( draw );
 
 }  // end registerDrawable
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+void GameClient::linkDrawable( Drawable *draw )
+{
+	draw->prependToList( &m_drawableList );
+
+	if( m_emptyDrawableSlots * 2 > m_drawableSlots.size() )
+	{
+		m_drawableSlots.erase( std::remove( m_drawableSlots.begin(), m_drawableSlots.end(), (Drawable *)NULL ), m_drawableSlots.end() );
+		m_emptyDrawableSlots = 0;
+		for( size_t slot = 0; slot < m_drawableSlots.size(); ++slot )
+			m_drawableSlots[ slot ]->friend_setListSlot( (Int)slot );
+	}
+	draw->friend_setListSlot( (Int)m_drawableSlots.size() );
+	m_drawableSlots.push_back( draw );
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+void GameClient::unlinkDrawable( Drawable *draw )
+{
+	draw->removeFromList( &m_drawableList );
+	if( draw->getListSlot() < 0 )
+		return;		// reset destroys what the tick made and never linked
+	m_drawableSlots[ draw->getListSlot() ] = NULL;
+	draw->friend_setListSlot( -1 );
+	++m_emptyDrawableSlots;
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+void GameClient::prefetchDrawablesAfter( const Drawable *draw, WalkReads reads ) const
+{
+	// each step reads what the one before it asked for a few places earlier
+	enum { DRAWABLES_AHEAD = 8, OBJECTS_AHEAD = 5, PARTITIONS_AHEAD = 2 };
+	const Int slot = draw->getListSlot();
+	if( slot < DRAWABLES_AHEAD )
+		return;
+	if( const Drawable *ahead = m_drawableSlots[ slot - DRAWABLES_AHEAD ] )
+		ahead->prefetchForWalk( reads != WALK_PLACES );
+	if( reads != WALK_OBJECTS )
+		return;
+	const Drawable *withObject = m_drawableSlots[ slot - OBJECTS_AHEAD ];
+	if( withObject && withObject->getObject() )
+		withObject->getObject()->prefetchHotFields();
+	const Drawable *withPartition = m_drawableSlots[ slot - PARTITIONS_AHEAD ];
+	if( withPartition && withPartition->getObject() )
+		withPartition->getObject()->prefetchHotParts();
+}
 
 /* A Play vs AI match as this pass sees it, for its ai.result: the armies after random was resolved, and
 	 the player's numbers as the score screen shows them.  The AI army is the first computer seat's, never a
@@ -1023,6 +1075,7 @@ void GameClient::update( void )
 		while (draw)
 		{	// update() could free the Drawable, so go ahead and grab 'next'
 			Drawable* next = draw->getNextDrawable();
+			prefetchDrawablesAfter( draw, WALK_OBJECTS );
 #if defined(_DEBUG) || defined(_INTERNAL)
 			if (TheGlobalData->m_shroudOn)
 #else
@@ -1100,6 +1153,7 @@ void GameClient::update( void )
 	for( Drawable *draw = m_drawableList; draw; draw = nextDraw )
 	{
 		nextDraw = draw->getNextDrawable();		// a wreck that has gone is destroyed here
+		prefetchDrawablesAfter( draw, WALK_OBJECTS );
 		Object *object = draw->getObject();
 		// An object that does not name this drawable back has been bound to another one, and destroying
 		// it destroyed that one only: this drawable's pointer outlived it.  The walk above only read the
@@ -1294,6 +1348,7 @@ void GameClient::iterateDrawablesInRegion( Region3D *region, GameClientFuncPtr u
 	for( draw = m_drawableList; draw; draw=nextDrawable )
 	{
 		nextDrawable = draw->getNextDrawable();
+		prefetchDrawablesAfter( draw, WALK_PLACES );
 
 		Coord3D pos = *draw->getPosition();
 		if( region == NULL ||
@@ -1369,7 +1424,7 @@ void GameClient::destroyDrawable( Drawable *draw )
 	}
 
 	// remove from the master list
-	draw->removeFromList(&m_drawableList);
+	unlinkDrawable( draw );
 
 	LOGIC_CENSUS( CENSUS_DESTROY_DRAWABLE );
 
@@ -1417,7 +1472,7 @@ void GameClient::linkDrawablesOfTick( void )
 		// one the same tick made was never linked
 		if( draw->getID() < m_drawableVector.size() && m_drawableVector[ draw->getID() ] == draw )
 		{
-			draw->removeFromList( &m_drawableList );
+			unlinkDrawable( draw );
 			removeDrawableFromLookupTable( draw );
 		}
 	}
@@ -1428,7 +1483,7 @@ void GameClient::linkDrawablesOfTick( void )
 		if( std::find( m_destroyedInTick.begin(), m_destroyedInTick.end(), draw ) != m_destroyedInTick.end() )
 			continue;
 		addDrawableToLookupTable( draw );
-		draw->prependToList( &m_drawableList );
+		linkDrawable( draw );
 	}
 	m_madeInTick.clear();
 }

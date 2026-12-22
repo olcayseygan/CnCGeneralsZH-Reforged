@@ -124,6 +124,12 @@ public:
 
 	virtual Drawable *firstDrawable( void ) { return m_drawableList; }
 
+	/// what a walk of the drawable list reads of each one
+	enum WalkReads { WALK_PLACES, WALK_DRAWABLES, WALK_OBJECTS };
+	/** For a walk standing at `draw`: asks for the memory of the drawables a few places on.  The list alone
+		* names only the next one, so with ten thousand units a pass's ten walks were mostly waiting for memory. */
+	void prefetchDrawablesAfter( const Drawable *draw, WalkReads reads ) const;
+
 	virtual GameMessage::Type evaluateContextCommand( Drawable *draw, 
 																										const Coord3D *pos, 
 																										CommandTranslator::CommandEvaluateType cmdType );
@@ -203,7 +209,11 @@ protected:
 	UnsignedInt m_frame;																				///< Simulation frame number from server
 	UnsignedInt m_frameForDraw = 0;																///< see takeFrameForDraw
 
+	void linkDrawable( Drawable *draw );												///< to the head of m_drawableList
+	void unlinkDrawable( Drawable *draw );											///< and off it
 	Drawable *m_drawableList;																		///< All of the drawables in the world
+	DrawablePtrVector m_drawableSlots;													///< the same ones, the list's last first; NULL where one has left
+	size_t m_emptyDrawableSlots = 0;
 //	DrawablePtrHash m_drawableHash;															///< Used for DrawableID lookups
 	DrawablePtrVector m_drawableVector;
 	std::vector<Drawable*> m_destroyedInTick;										///< destroyed inside a tick: unlinked by linkDrawablesOfTick, deleted by flushDestroyedDrawables

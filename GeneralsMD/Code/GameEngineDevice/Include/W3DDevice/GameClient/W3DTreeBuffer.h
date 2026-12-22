@@ -78,6 +78,7 @@ struct BreezeInfo;
 class GeometryInfo;
 class W3DProjectedShadow;
 struct SunShadowCasterCull;
+struct VertexFormatXYZNDUV1;
 
 //-----------------------------------------------------------------------------
 //           Type Defines
@@ -306,6 +307,11 @@ private:
 	DX8IndexBufferClass			*m_indexTree[MAX_BUFFERS];	///<indices defining a triangles for the tree drawing.
 	struct ShadowRange { Int first, count; };
 	std::vector<ShadowRange> m_shadowRanges[MAX_BUFFERS];
+	/// One tree of a buffer's fill, with what only the thread that forks may ask (a reference count, a
+	/// name, the lazy normals).  firstIndex is into the index buffer.
+	struct TreeFill { Int tree, firstIndex; Bool snowy; Vector3 emissive; const Vector3 *normals; };
+	struct TreeFillJob { const W3DTreeBuffer *buffer; VertexFormatXYZNDUV1 *vertices; UnsignedShort *indices; };
+	std::vector<TreeFill> m_fills;	///< the buffer being filled's trees
 	Bool m_lastShadowsForProps = FALSE;
 	Int m_sunCasterTrees = 0;
 	// What the last sun pass culled against: both views' frustum planes, the silhouette stretch and
@@ -315,6 +321,7 @@ private:
 	Real m_sunCullKey[SUN_CULL_KEY];
 	Int m_sunCullTrees = 0;
 	Bool m_sunCullValid = FALSE;
+	Bool m_buffersFull = FALSE;	///< the last fill left trees of the sun's box, or near ones, out for want of room
 	Bool m_movedSinceCull = FALSE;	///< a tree moved since the last full cull (a sinking one's sort key moves)
 	std::vector<Int> m_movedTrees;	///< the trees with moved set, in the order stepTrees moved them
 	IDirect3DPixelShader9 *	m_dwTreePixelShader;	///<D3D pixel shader
@@ -391,14 +398,16 @@ protected:
 	/// Updates the sway offsets.
 	void updateSway(const BreezeInfo& info);
 	void loadTreesInVertexAndIndexBuffers(RefRenderObjListIterator *pDynamicLightsIterator); ///< Fills the index and vertex buffers for drawing.
+	static void fillTreeJob(Int index, void *context);	///< fillTree for one of m_fills, on the job pool
+	void fillTree(const TreeFill &fill, VertexFormatXYZNDUV1 *vertices, UnsignedShort *indices) const;
 	void updateVertexBuffer(void); ///< Fills the index and vertex buffers for drawing.
 	void drawTreeBuffers(Bool shadowPass, Bool sunPass = FALSE); ///< Draws every filled buffer, as trees or as their shadows.
 	void drawModelShadows(CameraClass *camera, Real stretchX, Real stretchY); ///< the object trees' shadows
 	Int  addShadowTexture(TextureClass *tex);	///< index of this texture in the shadow list, adding it if new
 	void cull(const CameraClass * camera, const CameraClass *sunCamera = NULL); ///< Culls the trees.
 	UnsignedInt  doLighting(const Vector3 *normal,  
-		const GlobalData::TerrainLighting	*objectLighting, 
-		const Vector3 *emissive, UnsignedInt vertexDiffuse, Real &sunExposure) const;
+		const GlobalData::TerrainLighting	*objectLighting, const Vector3 *lightRays,
+		const Vector3 *emissive, UnsignedInt vertexDiffuse, Real &sunExposure) const;	///< lightRays: MAX_GLOBAL_LIGHTS unit vectors away from the lights
 #if 0 // sort is no longer used and messes up the order. jba [6/6/2003]
 	void sort( Int iterations );								 ///< Performs partial bubble sort.
 #endif 

@@ -69,6 +69,7 @@ public:
 	void forceRedraw() {}
 	const Coord3D& get3DCameraPosition() const { return m_pos; }
 	WorldToScreenReturn worldToScreenTriReturn(const Coord3D*, ICoord2D*) { return WTS_INSIDE_FRUSTUM; }
+	Bool worldToScreenScaled(const Coord3D&, Coord2D*, Real*) { return FALSE; }
 	void screenToWorld(const ICoord2D*, Coord3D*) {}
 	Bool screenToTerrain(const ICoord2D*, Coord3D *world)
 	{ ++terrainPicks; *world = terrainPoint; return terrainHit; }

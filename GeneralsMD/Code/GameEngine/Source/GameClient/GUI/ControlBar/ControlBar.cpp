@@ -3184,9 +3184,9 @@ void ControlBar_logPlacement( const char *tag, Int frame )
 		markerWin->winGetScreenPosition( &liveX, &liveY );
 
 	/* The other half of the complaint was tooltips off the screen, so put a real one up - the same
-		 call hovering a build button makes - and write down the rectangle it landed in.  The popup
-		 stands on the radar's frame, so it goes wherever the drift takes the radar.  Kept because it
-		 is the only thing that says where it landed. */
+		 call hovering a build button makes - and write down the rectangle it landed in.  With no button
+		 under the pointer it stands on the radar's frame, so it goes wherever the drift takes the radar.
+		 Kept because it is the only thing that says where it landed. */
 	Int tipX = -1, tipY = -1, tipW = 0, tipH = 0;
 	GameWindow *master = TheControlBar->getMasterParent();
 	GameWindow *button = master ? controlBarFirstCommandButton( master ) : NULL;

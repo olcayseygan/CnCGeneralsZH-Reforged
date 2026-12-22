@@ -3460,6 +3460,30 @@ View::WorldToScreenReturn W3DView::worldToScreenTriReturn( const Coord3D *w, ICo
 }  // end worldToScreenTriReturn
 
 //-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+Bool W3DView::worldToScreenScaled( const Coord3D &world, Coord2D *pixel, Real *pixelsPerUnit )
+{
+	if( m_3DCamera == NULL )
+		return FALSE;
+
+	const Vector3 point( world.x, world.y, world.z );
+	Vector3 logical;
+	const CameraClass::ProjectionResType projection = m_3DCamera->Project( logical, point );
+	if( projection != CameraClass::INSIDE_FRUSTUM && projection != CameraClass::OUTSIDE_FRUSTUM )
+		return FALSE;
+	pixel->x = m_originX + ( logical.X + 1.0f ) * 0.5f * getWidth();
+	pixel->y = m_originY + ( 1.0f - logical.Y ) * 0.5f * getHeight();
+
+	// the view plane is a unit from the camera, which looks down its own -Z
+	Vector3 inCamera;
+	Matrix3D::Inverse_Transform_Vector( m_3DCamera->Get_Transform(), point, &inCamera );
+	Vector2 planeLow, planeHigh;
+	m_3DCamera->Get_View_Plane( planeLow, planeHigh );
+	*pixelsPerUnit = getHeight() / ( ( planeHigh.Y - planeLow.Y ) * -inCamera.Z );
+	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Using the W3D camera translate the screen coord to world coord */
 //-------------------------------------------------------------------------------------------------
 void W3DView::screenToWorld( const ICoord2D *s, Coord3D *w )

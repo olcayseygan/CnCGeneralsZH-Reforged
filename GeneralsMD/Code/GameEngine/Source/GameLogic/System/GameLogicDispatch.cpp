@@ -32,6 +32,8 @@
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
+#include <cmath>
+
 #include "Lib/WideCharFns.h"
 
 #include "Common/ActionManager.h"
@@ -200,6 +202,7 @@ static Object *pickRepairBuilder( Player *player, const Object *target )
 #include "GameClient/GUICallbacks.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/KeyDefs.h"
+#include "GameClient/MatchMessages.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/ObserverCamera.h"
 #include "GameClient/ParticleSys.h"
@@ -289,7 +292,7 @@ static void doSetRallyPoint( Object *obj, const Coord3D& pos, Object *enterTarge
 		{
 
 			// display error message to user
-			TheInGameUI->message( TheGameText->fetch( "GUI:RallyPointNoPath" ) );
+			TheInGameUI->message( "GUI:RallyPointNoPath" );
 
 			// play the no can do sound
 			static AudioEventRTS rallyNotSet("UnableToSetRallyPoint");
@@ -547,28 +550,6 @@ void GameLogic::prepareNewGame( Int gameMode, GameDifficulty diff, Int rankPoint
 }  // end prepareNewGame
 
 //-------------------------------------------------------------------------------------------------
-/** What each smoke signal says on an ally's screen, indexed by SignalKind.  The smoke is the sender's
-	* colour, so the kind is told apart by the mark it lays on the ground.  No signal uses
-	* RADAR_EVENT_UNDER_ATTACK, because Radar::tryEvent refuses a real attack warning within ten
-	* seconds of one of those. */
-//-------------------------------------------------------------------------------------------------
-struct SignalLook
-{
-	RadarEventType radarEvent;
-	RadarEventMark radarMark;		///< the first three are told apart by their borrowed types, the wheel's by their marks
-	const char *announcementLabel;
-};
-
-static const SignalLook SIGNAL_LOOKS[ SIGNAL_KIND_COUNT ] =
-{
-	{ RADAR_EVENT_BATTLE_PLAN,	RADAR_MARK_SIGNAL,							"GUI:SignalAttackPlaced" },
-	{ RADAR_EVENT_CONSTRUCTION,	RADAR_MARK_SIGNAL,							"GUI:SignalDefendPlaced" },
-	{ RADAR_EVENT_INFORMATION,	RADAR_MARK_SIGNAL,							"GUI:SignalAttentionPlaced" },
-	{ RADAR_EVENT_INFORMATION,	RADAR_MARK_SIGNAL_DANGER,				"GUI:SignalDangerPlaced" },
-	{ RADAR_EVENT_INFORMATION,	RADAR_MARK_SIGNAL_HELP,					"GUI:SignalHelpPlaced" },
-	{ RADAR_EVENT_INFORMATION,	RADAR_MARK_SIGNAL_ON_MY_WAY,		"GUI:SignalOnMyWayPlaced" },
-};
-
 /// the mark on the ground and the radar ping go together, as long as the feed's line
 static const Real SIGNAL_SECONDS = 10.0f;
 
@@ -1064,7 +1045,7 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 			DEBUG_LOG(( "MONEY TRANSFER: frame %d player %d gave %u to player %d, now %u and %u\n", getFrame(),
 									thisPlayer->getPlayerIndex(), moved, targetIndex,
 									thisPlayer->getMoney()->countMoney(), target->getMoney()->countMoney() ));
-			if( TheInGameUI )
+			if( TheInGameUI && !MatchMessages_note( NOTE_MONEY, thisPlayer, NULL, (Int)moved, target ) )
 			{
 				if( thisPlayer == ThePlayerList->getLocalPlayer() )
 					TheInGameUI->message( "GUI:MoneyTransferSent", (Int)moved, target->getPlayerDisplayName().str() );
@@ -2796,7 +2777,7 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 					if (thisPlayer == ThePlayerList->getLocalPlayer())
 					{
 						// tell the user
-						TheInGameUI->message( TheGameText->fetch("GUI:TooManyBeacons") );
+						TheInGameUI->message( "GUI:TooManyBeacons" );
 
 						// play a sound
 						static AudioEventRTS aSound("BeaconPlacementFailed");
@@ -2860,7 +2841,7 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 			else
 			{
 				// tell the user
-				TheInGameUI->message( TheGameText->fetch("GUI:BeaconPlacementFailed") );
+				TheInGameUI->message( "GUI:BeaconPlacementFailed" );
 
 				// play a sound
 				static AudioEventRTS aSound("BeaconPlacementFailed");
@@ -2877,8 +2858,14 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 		// machine that does not stay in step.
 		case GameMessage::MSG_PLACE_SIGNAL:
 		{
-			Int kind = msg->getArgument( 1 )->integer;
-			if( kind < 0 || kind >= SIGNAL_KIND_COUNT )
+			if( msg->getArgumentCount() < 2 || msg->getArgumentDataType( 0 ) != ARGUMENTDATATYPE_LOCATION
+					|| msg->getArgumentDataType( 1 ) != ARGUMENTDATATYPE_INTEGER
+					|| ( msg->getArgumentCount() > 2 && msg->getArgumentDataType( 2 ) != ARGUMENTDATATYPE_OBJECTID ) )
+				break;
+			const Coord3D pos = msg->getArgument( 0 )->location;
+			const Int kind = msg->getArgument( 1 )->integer;
+			// a position that is no number passes every bounds test the mark's drawing makes with it
+			if( kind < 0 || kind >= SIGNAL_KIND_COUNT || !std::isfinite( pos.x + pos.y + pos.z ) )
 				break;
 
 			// one a second per player, held here rather than at the key so every machine applies it
@@ -2895,26 +2882,21 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 			if( thisPlayer != localPlayer && !mutualAllies && !localPlayer->isPlayerObserver() )
 				break;
 
-			const SignalLook &look = SIGNAL_LOOKS[ kind ];
-			Coord3D pos = msg->getArgument( 0 )->location;
+			// on my way is drawn on the radar from where the sender's selection stands
+			Coord3D origin = pos;
+			if( kind == SIGNAL_ON_MY_WAY && currentlySelectedGroup != NULL && !currentlySelectedGroup->getCenter( &origin ) )
+				origin = pos;
 
-			// the mark on the ground, no smoke (the owner had the coloured column taken out, 2026-11-29),
-			// gone on the frame the radar's mark dies
-			TheInGameUI->addSignalMark( (SignalKind)kind, pos, clientPlayerColor( thisPlayer ),
+			// a signal put on a unit names it; only the client looks it up, by what its own player can see
+			const ObjectID target = msg->getArgumentCount() > 2 ? msg->getArgument( 2 )->objectID : INVALID_ID;
+			TheInGameUI->addSignalMark( (SignalKind)kind, pos, origin, target, clientPlayerColor( thisPlayer ),
 				getFrame() + (UnsignedInt)( LOGICFRAMES_PER_SECOND * SIGNAL_SECONDS ) );
 
-			// the signal's own mark on the radar, in the sender's colour: its types are borrowed (the
-			// radar tells the first three apart by them), and a "defend" is no finished building
-			TheRadar->createPlayerEvent( thisPlayer, &pos, look.radarEvent, SIGNAL_SECONDS, look.radarMark );
+			// The event is what the spacebar jumps to; the mark draws itself.  Never RADAR_EVENT_UNDER_ATTACK:
+			// Radar::tryEvent refuses a real attack warning within ten seconds of one of those.
+			TheRadar->createPlayerEvent( thisPlayer, &pos, RADAR_EVENT_INFORMATION, SIGNAL_SECONDS, RADAR_MARK_SIGNAL );
 
-			UnicodeString announcement;
-			announcement.format( TheGameText->fetch( look.announcementLabel ), thisPlayer->getPlayerDisplayName().str() );
-			TheInGameUI->playerMessage( thisPlayer, announcement );
-
-			static AudioEventRTS signalSound( "BeaconPlaced" );
-			signalSound.setPlayerIndex( thisPlayer->getPlayerIndex() );
-			signalSound.setPosition( &pos );
-			TheAudio->addAudioEvent( &signalSound );
+			TheInGameUI->announceSignal( thisPlayer, (SignalKind)kind, target, pos );
 			break;
 		}
 

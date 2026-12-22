@@ -86,9 +86,9 @@ enum RadarEventType
 };
 
 //-------------------------------------------------------------------------------------------------
-/** How an alarm is drawn beyond its type: how big, by what it is about, and the ally signal's own
-	* mark, since a signal borrows the construction, battle plan and information types.  Saved with
-	* the event; RADAR_MARK_BY_TYPE asks createEvent to pick one from the type. */
+/** How an alarm is drawn beyond its type: how big, by what it is about.  An ally's signal is an event
+	* only for the spacebar, and InGameUI's signal marks draw it.  Saved with the event;
+	* RADAR_MARK_BY_TYPE asks createEvent to pick one from the type. */
 //-------------------------------------------------------------------------------------------------
 enum RadarEventMark
 {
@@ -97,9 +97,6 @@ enum RadarEventMark
 	RADAR_MARK_HARVESTER,
 	RADAR_MARK_STRUCTURE,
 	RADAR_MARK_SIGNAL,
-	RADAR_MARK_SIGNAL_DANGER,		///< the ping wheel's three, all on the information type; every mark from RADAR_MARK_SIGNAL on is a signal's
-	RADAR_MARK_SIGNAL_HELP,
-	RADAR_MARK_SIGNAL_ON_MY_WAY,
 
 	RADAR_MARK_COUNT
 };

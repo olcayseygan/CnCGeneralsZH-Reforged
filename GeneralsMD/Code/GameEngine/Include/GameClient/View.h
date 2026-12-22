@@ -227,6 +227,9 @@ public:
 
   Bool worldToScreen( const Coord3D *w, ICoord2D *s ) { return worldToScreenTriReturn( w, s ) == WTS_INSIDE_FRUSTUM; }	///< Transform world coordinate "w" into screen coordinate "s"
   virtual WorldToScreenReturn worldToScreenTriReturn(const Coord3D *w, ICoord2D *s ) = 0; ///< Like worldToScreen(), but with a more informative return value
+	/** Where a world point stands on the screen, unrounded, and how many pixels a world unit square to the
+		* camera spans there.  FALSE for a point the camera cannot see past its clip planes. */
+	virtual Bool worldToScreenScaled( const Coord3D &world, Coord2D *pixel, Real *pixelsPerUnit ) = 0;
 	virtual void screenToWorld( const ICoord2D *s, Coord3D *w ) = 0;										///< Transform screen coordinate "s" into world coordinate "w"
 	/// Transform a screen coord to a point on the 3D terrain.  FALSE when the ray reaches no ground,
 	/// which happens whenever the pixel is above the horizon; world is still filled in, with the

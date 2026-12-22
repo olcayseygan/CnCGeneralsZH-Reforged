@@ -1,0 +1,19 @@
+# Signals put on things that move: the mark goes with its target and waits where that was last seen.
+# Attack stands on an enemy crawler that drives across the opening camera and on into the fog, help on
+# the player's own ambulance on its way the other way, defend on the command centre, whose ring has to
+# come out past its floor.  Nobody here has a gun, so nothing dies on the way.  No -takeover: the seat it
+# empties shares its sight with seat 0, and the crawler would never be lost.
+#
+#   generals.exe -quickstart -noshellmap -multiInstance -map "Maps\Tournament Desert\Tournament Desert.map"
+#     -autoskirmish 2 -side 0 FactionAmerica -side 1 FactionChina -seed 8 -noFPSLimit
+#     -borderless -xres 1920 -yres 1080 -maxframes 460 -scenario signaltarget -logPrefix target_
+#
+# See mobstress.txt for the line grammar and allysignals.txt for signal's.
+
+30    spawn   0  AmericaVehicleMedic       1  start0:-270:240
+30    spawn   1  ChinaVehicleTroopCrawler  1  start0:-200:320
+90    move    1  ChinaVehicleTroopCrawler     start0:900:700
+90    move    0  AmericaVehicleMedic          start0:230:110
+96    signal  0  attack  start0:-200:320  ChinaVehicleTroopCrawler
+156   signal  0  help    start0:-270:240  AmericaVehicleMedic
+216   signal  0  defend  start0           AmericaCommandCenter

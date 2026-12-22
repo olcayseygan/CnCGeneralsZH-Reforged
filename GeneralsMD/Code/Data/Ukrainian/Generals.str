@@ -16529,16 +16529,8 @@ TOOLTIP:StatHealth
 "Здоров'я"
 END
 
-TOOLTIP:StatAttackSpeed
-"Швидкість атаки"
-END
-
 TOOLTIP:StatPerSecond
 "/с"
-END
-
-TOOLTIP:StatDamagePerSecond
-"Шкода за секунду"
 END
 
 TOOLTIP:StatArmor
@@ -16546,7 +16538,7 @@ TOOLTIP:StatArmor
 END
 
 TOOLTIP:StatArmorStronger
-"міцніша"
+"Міцніша броня"
 END
 
 TOOLTIP:StatNewWeapon
@@ -16559,18 +16551,6 @@ END
 
 TOOLTIP:StatNewWeaponAir
 "Зенітна зброя"
-END
-
-TOOLTIP:StatNewWeaponFigures
-"шкода %d, дальність %d"
-END
-
-TOOLTIP:Upgrades
-"ПОКРАЩЕННЯ"
-END
-
-TOOLTIP:UpgradeChanges
-"ЗМІНИ"
 END
 
 TOOLTIP:UpgradeOwned
@@ -17125,20 +17105,12 @@ GUI:HotkeysCommandBar
 "Панель команд"
 END
 
-GUI:HotkeysChange
-"ЗМІНИТИ"
-END
-
 GUI:HotkeysClear
-"БЕЗ КЛАВІШІ"
+"ПРИБРАТИ"
 END
 
 GUI:HotkeysDefault
 "КЛАВІША ГРИ"
-END
-
-TOOLTIP:HotkeyChange
-"Чекати нову клавішу для вибраної команди чи кнопки. Подвійний клік або Enter робить те саме."
 END
 
 TOOLTIP:HotkeyClear
@@ -17165,20 +17137,8 @@ GUI:HotkeysPressHold
 "Натисніть клавішу або лише Ctrl, Alt чи Shift. Esc скасовує."
 END
 
-GUI:HotkeysClash
-"%s: %s ділять цю клавішу. У грі її отримає лише одна з них: фіксований порядок зберігає свою, а задана вами літера перемагає ігрову."
-END
-
 GUI:HotkeysAlsoOn
 "Та сама клавіша, що й у %s."
-END
-
-GUI:HotkeysFixed
-"Однакові за замовчуванням на кожній панелі: A атакувати в русі, S стоп, G охороняти, Y пункт збору, V евакуація, C десант у бою, N продати, H міни, маскувальна сітка і фальшивий перемикач. Зміна переміщує."
-END
-
-GUI:HotkeysGameKey
-"Власна клавіша гри: %s."
 END
 
 GUI:HotkeysMoved
@@ -17190,7 +17150,7 @@ GUI:HotkeysButtonMoved
 END
 
 GUI:HotkeysPick
-"Виберіть команду або кнопку, потім двічі клацніть по ній або натисніть «Змінити»."
+"Клацніть клавішу у списку й натисніть нову або перетягніть рядок на клавіатуру."
 END
 
 GUI:HotkeysOnFixedKey
@@ -18179,10 +18139,6 @@ END
 
 TOOLTIP:ArmorStructure
 "Будівля"
-END
-
-TOOLTIP:UpgradesHint
-"(без нього → з ним)"
 END
 
 SCIENCE:ChinaTalent6A
@@ -19592,7 +19548,6 @@ END
 GUI:FactionPickRandomSide
 "Випадково: %s"
 END
-
 
 GUI:FactionPickTitle
 "Оберіть армію"
@@ -21682,10 +21637,6 @@ TOOLTIP:OnlineKeepSignedIn
 "Ваш пароль ніколи не зберігається"
 END
 
-TOOLTIP:UpgradeChangesHint
-"(звичайний підрозділ → з цим)"
-END
-
 GUI:SignalDangerPlaced
 "%s: тут небезпечно, відступайте!"
 END
@@ -22311,7 +22262,7 @@ TOOLTIP:KeepWrecks
 END
 
 GUI:HotkeysShow
-"Показати"
+"Назви команд"
 END
 
 GUI:HotkeysOffLayout
@@ -23838,36 +23789,12 @@ GUI:OptionsLegendNextMap
 "з наступної карти"
 END
 
-GUI:OptionsNeeds
-"Потребує"
-END
-
-GUI:OptionsNeededBy
-"Від цього залежать"
-END
-
-GUI:OptionsChoices
-"Варіанти"
-END
-
-GUI:OptionsGroupAsSet
-"%s · як задано"
-END
-
-GUI:OptionsNot
-"не %s"
-END
-
 GUI:OptionsValueOn
 "Увімк."
 END
 
 GUI:OptionsValueOff
 "Вимк."
-END
-
-GUI:OptionsNeedD3D11
-"Direct3D 11"
 END
 
 GUI:OptionsTestNotRun
@@ -24088,14 +24015,6 @@ END
 
 GUI:OptionsCancel
 "Скасувати"
-END
-
-GUI:HotkeysPicked
-"Вибрано"
-END
-
-GUI:HotkeysAlsoOnKey
-"Також на цій клавіші"
 END
 
 OPTIONTIP:Resolution
@@ -26134,10 +26053,6 @@ GUI:TouchPhaseDawn
 "Світанок"
 END
 
-GUI:OptionsAsSetMore
-"ще +%d"
-END
-
 GUI:OptionsRowsBelow
 "ЩЕ НИЖЧЕ: %d"
 END
@@ -26272,4 +26187,544 @@ END
 
 GUI:PhotoModeBack
 "Назад"
+END
+
+TOOLTIP:StatSpeed
+"Швидкість"
+END
+
+TOOLTIP:StatRadius
+"Радіус"
+END
+
+TOOLTIP:StatReload
+"Зарядка"
+END
+
+TOOLTIP:KindUnit
+"ПІДРОЗДІЛ"
+END
+
+TOOLTIP:KindBuilding
+"БУДІВЛЯ"
+END
+
+TOOLTIP:KindUpgrade
+"ПОКРАЩЕННЯ"
+END
+
+TOOLTIP:KindPower
+"ЗДІБНІСТЬ"
+END
+
+TOOLTIP:StrongVersus
+"Сильний проти|Ефективний проти|Сильна проти|Ефективна проти|Ефективні проти"
+END
+
+TOOLTIP:WeakVersus
+"Слабкий проти|Слабка проти"
+END
+
+GUI:GraphLead
+"Перевага"
+END
+
+GUI:GraphPerMinute
+"%ls/хв"
+END
+
+GUI:SignalScoutPlaced
+"%s: тут потрібна розвідка."
+END
+
+GUI:SignalEnemyPlaced
+"%s: тут ворог!"
+END
+
+GUI:SignalOnTarget
+"%s: %s, %s"
+END
+
+GUI:ChatAlliesChip
+"СОЮЗ"
+END
+
+GUI:ChatEveryone
+"Усі"
+END
+
+GUI:ChatAllies
+"Союзники"
+END
+
+GUI:ChatObservers
+"Спостерігачі"
+END
+
+GUI:CallCash
+"На рахунку $%s"
+END
+
+GUI:CallEnergy
+"%d енергії в запасі"
+END
+
+GUI:CallEnergyShort
+"бракує %d енергії"
+END
+
+GUI:CallReady
+"%s: готово"
+END
+
+GUI:CallShortOfCash
+"%s: бракує $%d"
+END
+
+GUI:CallBuyable
+"%s: можу купити"
+END
+
+GUI:CallNotYet
+"%s: ще ні"
+END
+
+GUI:FeedBuilt
+"ЗБУДОВАНО"
+END
+
+GUI:FeedReady
+"ГОТОВО"
+END
+
+GUI:FeedFired
+"ЗАПУСК"
+END
+
+GUI:FeedUsed
+"ЗАСТОСОВАНО"
+END
+
+GUI:FeedRank
+"РАНГ %d"
+END
+
+GUI:FeedLost
+"ВТРАТА"
+END
+
+GUI:FeedCaptured
+"ЗАХОПЛЕННЯ"
+END
+
+GUI:FeedBounty
+"НАГОРОДА"
+END
+
+GUI:FeedDefeated
+"РОЗБИТО"
+END
+
+GUI:FeedLeft
+"ВИЙШОВ"
+END
+
+GUI:FeedNoDozer
+"НЕМАЄ БУЛЬДОЗЕРІВ"
+END
+
+GUI:FeedNoWorker
+"НЕМАЄ РОБІТНИКІВ"
+END
+
+GUI:RefusedNoMoney
+"Бракує грошей"
+END
+
+GUI:PingScout
+"Розвідка"
+END
+
+GUI:PingEnemy
+"Тут ворог"
+END
+
+GUI:HotkeysReset
+"СКИНУТИ"
+END
+
+TOOLTIP:HotkeyReset
+"Повертає кожній команді та кнопці клавішу, задану грою. Клавіші записуються, коли ви натиснете «Прийняти»."
+END
+
+GUI:HotkeysWaiting
+"Натисніть"
+END
+
+GUI:HotkeysWaiting_Short
+"Клав."
+END
+
+GUI:HotkeysEveryBar
+"Гра ставить цей наказ на ту саму клавішу в кожній панелі. Клацніть по клавіші, щоб змінити її."
+END
+
+GUI:HotkeysClickKey
+"Клацніть по клавіші й натисніть нову."
+END
+
+GUI:HotkeysCapSAVE_VIEW
+"Запам'ятати %d"
+END
+
+GUI:HotkeysCapVIEW_VIEW
+"Вид %d"
+END
+
+GUI:HotkeysCapCREATE_TEAM
+"Зібрати %d"
+END
+
+GUI:HotkeysCapSELECT_TEAM
+"Група %d"
+END
+
+GUI:HotkeysCapADD_TEAM
+"До групи %d"
+END
+
+GUI:HotkeysCapVIEW_TEAM
+"До групи %d"
+END
+
+GUI:HotkeysCapSHORTCUT_SLOT
+"Здібність %d"
+END
+
+GUI:HotkeysCapCOMMAND_SLOT
+"Місце %d"
+END
+
+GUI:HotkeysCapTOGGLE_CONTROL_BAR
+"Сховати панель"
+END
+
+GUI:HotkeysCapTAKE_SCREENSHOT
+"Знімок"
+END
+
+GUI:HotkeysCapSELECT_ALL
+"Вибрати все"
+END
+
+GUI:HotkeysCapSELECT_ALL_MILITARY
+"Уся піхота"
+END
+
+GUI:HotkeysCapSELECT_ALL_VEHICLES
+"Уся техніка"
+END
+
+GUI:HotkeysCapSELECT_ALL_AIRCRAFT
+"Уся авіація"
+END
+
+GUI:HotkeysCapSELECT_NEXT_IDLE_WORKER
+"Вільний роб."
+END
+
+GUI:HotkeysCapSELECT_NEXT_UNIT
+"Наст. загін"
+END
+
+GUI:HotkeysCapSELECT_PREV_UNIT
+"Попер. загін"
+END
+
+GUI:HotkeysCapVIEW_COMMAND_CENTER
+"До бази"
+END
+
+GUI:HotkeysCapTOGGLE_FAST_FORWARD_REPLAY
+"Прискорити"
+END
+
+GUI:HotkeysCapBEGIN_WAYPOINTS
+"Черга"
+END
+
+GUI:HotkeysCapPLACE_BEACON
+"Маяк"
+END
+
+GUI:HotkeysCapDELETE_BEACON
+"Зняти маяк"
+END
+
+GUI:HotkeysCapBEGIN_CAMERA_ROTATE_LEFT
+"Вліво"
+END
+
+GUI:HotkeysCapBEGIN_CAMERA_ROTATE_RIGHT
+"Вправо"
+END
+
+GUI:HotkeysCapBEGIN_CAMERA_ZOOM_IN
+"Ближче"
+END
+
+GUI:HotkeysCapBEGIN_CAMERA_ZOOM_OUT
+"Далі"
+END
+
+GUI:HotkeysCapCAMERA_RESET
+"Скинути камеру"
+END
+
+GUI:HotkeysCapTOGGLE_COMMAND_TAB_GROUND
+"Наземні"
+END
+
+GUI:HotkeysCapTOGGLE_COMMAND_TAB_AIRCRAFT
+"Авіація"
+END
+
+GUI:HotkeysCapSIGNAL_ATTACK
+"Атакувати тут"
+END
+
+GUI:HotkeysCapSIGNAL_DEFEND
+"Захищати тут"
+END
+
+GUI:HotkeysCapSIGNAL_ATTENTION
+"Дивіться сюди"
+END
+
+GUI:OptionsTabNew
+"Нове"
+END
+
+GUI:OptionsNewsUpdated
+"Змінено"
+END
+
+GUI:OptionsNewsCloseAll
+"ЗАКРИТИ ВСІ"
+END
+
+OPTIONNEWS:FeedDefeated
+"Виберіть, про що сповіщають стрічка й сигнали."
+END
+
+OPTIONNEWS:StructureCollapse
+"Тепер розвалюється кожна будівля."
+END
+
+OPTIONNEWS:SnowCover
+"На зимових картах лежить сніг і зберігає сліди."
+END
+
+OPTIONNEWS:KeepWrecks
+"Уламки лежать, доки крізь них не проїдуть."
+END
+
+OPTIONNEWS:UnitContrast
+"Підрозділи виділяються на тлі землі."
+END
+
+OPTIONNEWS:ProductionBadge
+"Що виробляє завод, просто над його дахом."
+END
+
+OPTIONNEWS:DepthOfField
+"М'який фокус об'єктива в роликах."
+END
+
+OPTIONNEWS:FoliageQuality
+"Тепер один список, і в ньому є Ультра."
+END
+
+GUI:MonthDay1
+"%d січ."
+END
+
+GUI:MonthDay2
+"%d лют."
+END
+
+GUI:MonthDay3
+"%d бер."
+END
+
+GUI:MonthDay4
+"%d квіт."
+END
+
+GUI:MonthDay5
+"%d трав."
+END
+
+GUI:MonthDay6
+"%d черв."
+END
+
+GUI:MonthDay7
+"%d лип."
+END
+
+GUI:MonthDay8
+"%d серп."
+END
+
+GUI:MonthDay9
+"%d вер."
+END
+
+GUI:MonthDay10
+"%d жовт."
+END
+
+GUI:MonthDay11
+"%d лист."
+END
+
+GUI:MonthDay12
+"%d груд."
+END
+
+GUI:OptionsSearchAt
+"%d з %d"
+END
+
+GUI:OptionsHeadNotifications
+"Сповіщення"
+END
+
+GUI:OptionsMatchFeed
+"Стрічка матчу"
+END
+
+GUI:OptionsPingSounds
+"Звуки сигналів"
+END
+
+GUI:NoticeDefeated
+"Гравець вибув"
+END
+
+GUI:NoticeBuilt
+"Суперзброя"
+END
+
+GUI:NoticeReady
+"Зброя готова"
+END
+
+GUI:NoticeFired
+"Зброя в дії"
+END
+
+GUI:NoticePower
+"Здібність ген."
+END
+
+GUI:NoticeHero
+"Герой загинув"
+END
+
+GUI:NoticeCaptured
+"Захоплення"
+END
+
+GUI:NoticeBounty
+"Нагорода"
+END
+
+GUI:NoticeMoney
+"Гроші надійшли"
+END
+
+GUI:NoticeBuilders
+"Без будівників"
+END
+
+OPTIONTIP:Notifications
+"Одинадцять прапорців визначають, про що пише стрічка вгорі ліворуч, ще вісім вимикають звук сигналів за видами."
+END
+
+OPTIONTIP:FeedDefeated
+"Стрічка вгорі ліворуч сповіщає, що гравця розбито або він вийшов із матчу."
+END
+
+OPTIONTIP:FeedBuilt
+"Стрічка вгорі ліворуч сповіщає, що хтось добудував суперзброю."
+END
+
+OPTIONTIP:FeedReady
+"Стрічка вгорі ліворуч сповіщає, що суперзброя заряджена."
+END
+
+OPTIONTIP:FeedFired
+"Стрічка вгорі ліворуч сповіщає, що суперзброю застосовано."
+END
+
+OPTIONTIP:FeedPower
+"Стрічка вгорі ліворуч сповіщає, що союзник застосував здібність Генерала."
+END
+
+OPTIONTIP:FeedRank
+"Стрічка вгорі ліворуч сповіщає про підвищення союзника."
+END
+
+OPTIONTIP:FeedHero
+"Стрічка вгорі ліворуч сповіщає, що ви або союзник втратили героя."
+END
+
+OPTIONTIP:FeedCaptured
+"Стрічка вгорі ліворуч сповіщає, що ваша сторона захопила будівлю або втратила її."
+END
+
+OPTIONTIP:FeedBounty
+"Стрічка вгорі ліворуч рахує гроші, які союзник отримує за знищених ворогів."
+END
+
+OPTIONTIP:FeedMoney
+"Стрічка вгорі ліворуч сповіщає, що союзник надіслав вам гроші."
+END
+
+OPTIONTIP:FeedBuilders
+"Стрічка вгорі ліворуч сповіщає, що у вас або союзника не лишилося бульдозерів чи робітників."
+END
+
+OPTIONTIP:PingLook
+"Звук сигналу «Дивіться сюди». Якщо вимкнути, позначка й рядок у чаті залишаться."
+END
+
+OPTIONTIP:PingAttack
+"Звук сигналу «Атакувати». Якщо вимкнути, позначка й рядок у чаті залишаться."
+END
+
+OPTIONTIP:PingHelp
+"Звук сигналу «Допомога». Якщо вимкнути, позначка й рядок у чаті залишаться."
+END
+
+OPTIONTIP:PingDefend
+"Звук сигналу «Захищати». Якщо вимкнути, позначка й рядок у чаті залишаться."
+END
+
+OPTIONTIP:PingScout
+"Звук сигналу «Розвідка». Якщо вимкнути, позначка й рядок у чаті залишаться."
+END
+
+OPTIONTIP:PingEnemy
+"Звук сигналу «Тут ворог». Якщо вимкнути, позначка й рядок у чаті залишаться."
+END
+
+OPTIONTIP:PingDanger
+"Звук сигналу «Небезпека». Якщо вимкнути, позначка й рядок у чаті залишаться."
+END
+
+OPTIONTIP:PingOnMyWay
+"Звук сигналу «Уже йду». Якщо вимкнути, позначка й рядок у чаті залишаться."
 END

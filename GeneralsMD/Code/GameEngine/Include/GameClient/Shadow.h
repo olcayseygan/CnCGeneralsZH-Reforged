@@ -83,7 +83,7 @@ public:
 				// moment its first byte is not zero - so a debris shadow was strlen'ing and
 				// copying whatever happened to be on the stack. Start every field known.
 				ShadowTypeInfo()
-					: m_type( SHADOW_NONE ), allowUpdates( FALSE ), allowWorldAlign( FALSE ),
+					: m_type( SHADOW_NONE ), allowUpdates( FALSE ), allowWorldAlign( FALSE ), overFog( FALSE ),
 						m_sizeX( 0.0f ), m_sizeY( 0.0f ), m_offsetX( 0.0f ), m_offsetY( 0.0f )
 				{
 					m_ShadowName[ 0 ] = '\0';
@@ -93,6 +93,7 @@ public:
 				ShadowType m_type;			//type of shadow
 				Bool	allowUpdates;			//whether to update the shadow image when object/light moves.
 				Bool	allowWorldAlign;	//whether to align shadow to world geometry or draw as horizontal decal.
+				Bool	overFog;			//addDecal( info ) only: drawn after the fog's grey, which drains any colour under it, and after the water, so it lies at its own z where that is over the ground.
 				Real	m_sizeX;			//world size of decal projection
 				Real	m_sizeY;			//world size of decal projection
 				Real	m_offsetX;			//world shift along x axis
@@ -135,6 +136,8 @@ public:
 
 protected:
 
+		Int additiveDiffuse(void) const;
+
 		Bool m_isEnabled;	/// toggle to turn rendering of this shadow on/off.
 		Bool m_isInvisibleEnabled;	/// if set, overrides and causes no rendering.
 		UnsignedInt m_opacity;		///< value between 0 (transparent) and 255 (opaque)
@@ -163,6 +166,17 @@ inline void Shadow::enableShadowInvisible(Bool isEnabled)
 	m_isInvisibleEnabled=isEnabled;
 }
 
+/** An additive decal's diffuse: its colour dimmed by its opacity, every channel in its own place.  EA
+	* shifted green and red down for the multiply and never back, so all of it came out blue. */
+inline Int Shadow::additiveDiffuse(void) const
+{
+	const Real strength=(Real)m_opacity/255.0f;
+	const Int blue=REAL_TO_INT((Real)(m_color & 0xff) * strength);
+	const Int green=REAL_TO_INT((Real)((m_color >> 8) & 0xff) * strength);
+	const Int red=REAL_TO_INT((Real)((m_color >> 16) & 0xff) * strength);
+	return blue | (green << 8) | (red << 16);
+}
+
 ///@todo: Pull these out so casting, etc. is only done for visible decals.
 inline void Shadow::setOpacity(Int value)
 {
@@ -176,12 +190,7 @@ inline void Shadow::setOpacity(Int value)
 	else
 	{
 		if (m_type & SHADOW_ADDITIVE_DECAL)
-		{
-			Real fvalue=(Real)m_opacity/255.0f;
-			m_diffuse=REAL_TO_INT(((Real)(m_color & 0xff) * fvalue))
-					|REAL_TO_INT(((Real)((m_color >> 8) & 0xff) * fvalue))
-					|REAL_TO_INT(((Real)((m_color >> 16) & 0xff) * fvalue));
-		}
+			m_diffuse=additiveDiffuse();
 	}
 }
 
@@ -196,12 +205,7 @@ inline void Shadow::setColor(Color value)
 	else
 	{
 		if (m_type & SHADOW_ADDITIVE_DECAL)
-		{
-			Real fvalue=(Real)m_opacity/255.0f;
-			m_diffuse=REAL_TO_INT(((Real)(m_color & 0xff) * fvalue))
-					|REAL_TO_INT(((Real)((m_color >> 8) & 0xff) * fvalue))
-					|REAL_TO_INT(((Real)((m_color >> 16) & 0xff) * fvalue));
-		}
+			m_diffuse=additiveDiffuse();
 	}
 }
 

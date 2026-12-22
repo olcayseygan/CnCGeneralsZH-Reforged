@@ -129,7 +129,7 @@ enum ScenarioActionType
 	SCENARIO_ACTION_SCIENCE,					///< science <slot> <science>; the general's powers window's purchase with the seat's own rank and points, as MSG_PURCHASE_SCIENCE handed to the dispatcher (purchase grants rank and points first)
 	SCENARIO_ACTION_CLICKRALLY,				///< clickrally <slot> <building> <targetSlot> <targetSelector>; a player's click that puts the building's rally point in a building or transport, as MSG_SET_RALLY_POINT with the target's id
 	SCENARIO_ACTION_STATUES,					///< statues <slot> <anything>; turn the statue count (STATUE, HEADLESS STATUE) on from this frame; a file without it runs no count
-	SCENARIO_ACTION_SIGNAL						///< signal <slot> attack|defend|look <position>; the Alt+Z/X/C ally signal, as MSG_PLACE_SIGNAL handed to the dispatcher for that seat (one a second per seat, as ever)
+	SCENARIO_ACTION_SIGNAL						///< signal <slot> attack|defend|look|danger|help|onmyway|scout|enemy <position> [template]; an ally signal, on the living object of that template nearest the position when one is named, as MSG_PLACE_SIGNAL handed to the dispatcher for that seat (one a second per seat, as ever)
 };
 
 /// ScenarioAction::atStart when the position is plain numbers

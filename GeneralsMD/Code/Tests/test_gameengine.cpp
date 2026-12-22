@@ -3479,34 +3479,70 @@ TEST(attack_and_defend_signals_ask_the_computer_allies)
 	CHECK( Command_teamRequestForSignal( SIGNAL_ATTACK ) == AIREQ_ATTACK );
 	CHECK( Command_teamRequestForSignal( SIGNAL_DEFEND ) == AIREQ_HELP );
 	CHECK( Command_teamRequestForSignal( SIGNAL_ATTENTION ) == -1 );
-	// the ping wheel's help is the same call for help; danger and on my way are only words
+	// the ping wheel's help is the same call for help; the rest of the wheel is only words
 	CHECK( Command_teamRequestForSignal( SIGNAL_HELP ) == AIREQ_HELP );
 	CHECK( Command_teamRequestForSignal( SIGNAL_DANGER ) == -1 );
 	CHECK( Command_teamRequestForSignal( SIGNAL_ON_MY_WAY ) == -1 );
+	CHECK( Command_teamRequestForSignal( SIGNAL_SCOUT ) == -1 );
+	CHECK( Command_teamRequestForSignal( SIGNAL_ENEMY ) == -1 );
 }
 
-/* InGameUI.cpp: the ping wheel picks its slice by the cursor's angle round the press, attack at
-   twelve o'clock and on clockwise, and the hub picks nothing so letting go there sends no signal. */
+/* InGameUI.cpp: a signal is light for three seconds and an icon until its mark goes. */
+TEST(a_signal_is_light_first_and_an_icon_to_the_end)
+{
+	const SignalMoment fresh = Signal_moment( SIGNAL_ATTACK, 0.5f, 9.5f );
+	CHECK( fresh.climb == 1.0f && fresh.shaft > 0.5f && fresh.flare > 0.5f && fresh.icon == 1.0f );
+	const SignalMoment later = Signal_moment( SIGNAL_ATTACK, 5.0f, 5.0f );
+	CHECK( later.shaft == 0.0f && later.flare == 0.0f && later.pool == 0.0f && later.ring == 0.0f );
+	CHECK( later.icon == 1.0f && later.poolBody > 0.0f && later.iconHeight < fresh.iconHeight );
+	CHECK( Signal_moment( SIGNAL_ATTACK, 10.0f, 0.0f ).icon == 0.0f );
+	// the two sightings are plates, with no light at any age
+	CHECK( Signal_moment( SIGNAL_SCOUT, 0.5f, 9.5f ).shaft == 0.0f );
+	CHECK( Signal_moment( SIGNAL_ENEMY, 0.5f, 9.5f ).icon == 1.0f );
+}
+
+/* InGameUI.cpp: additive light in black is no light at all, so the darkest player colours are raised. */
+TEST(a_dark_player_colour_still_shines)
+{
+	const Real LUMA_FLOOR = 0.34f;
+	const Color DARK[] = { GameMakeColor( 0, 0, 0, 255 ), GameMakeColor( 20, 20, 90, 255 ), GameMakeColor( 60, 60, 60, 255 ) };
+	for( Color sender : DARK )
+	{
+		const RGBColor light = Signal_light( sender, LUMA_FLOOR );
+		CHECK( 0.30f * light.red + 0.59f * light.green + 0.11f * light.blue > LUMA_FLOOR - 0.01f );
+		CHECK( light.red <= 1.0f && light.green <= 1.0f && light.blue <= 1.0f );
+	}
+	const RGBColor red = Signal_light( GameMakeColor( 255, 0, 0, 255 ), 0.0f );
+	CHECK( red.red == 1.0f && red.green == 0.0f && red.blue == 0.0f );
+}
+
+/* InGameUI.cpp: the ping wheel picks its slice by the cursor's angle round the press, the plain call
+   at twelve o'clock and on clockwise, and the hub picks nothing so letting go there sends no signal. */
 TEST(the_ping_wheel_aims_by_angle_and_the_hub_sends_nothing)
 {
 	const ICoord2D centre = { 500, 400 };
 	const Int hub = 40;
 	const ICoord2D still = { 510, 395 };
 	CHECK( InGameUI::pingWheelSlice( centre, still, hub ) == SIGNAL_KIND_COUNT );
-	const ICoord2D up = { 500, 300 }, upRight = { 590, 350 }, downRight = { 590, 450 };
-	const ICoord2D down = { 500, 500 }, downLeft = { 410, 450 }, upLeft = { 410, 350 };
-	CHECK( InGameUI::pingWheelSlice( centre, up, hub ) == SIGNAL_ATTACK );
-	CHECK( InGameUI::pingWheelSlice( centre, upRight, hub ) == SIGNAL_ON_MY_WAY );
-	CHECK( InGameUI::pingWheelSlice( centre, downRight, hub ) == SIGNAL_HELP );
-	CHECK( InGameUI::pingWheelSlice( centre, down, hub ) == SIGNAL_DANGER );
-	CHECK( InGameUI::pingWheelSlice( centre, downLeft, hub ) == SIGNAL_DEFEND );
-	CHECK( InGameUI::pingWheelSlice( centre, upLeft, hub ) == SIGNAL_ATTENTION );
-	// just left of twelve o'clock is still attack, the slice is centred on it
+	const struct { ICoord2D cursor; SignalKind kind; } CLOCKWISE[ SIGNAL_KIND_COUNT ] =
+	{
+		{ { 500, 300 }, SIGNAL_ATTENTION },
+		{ { 570, 330 }, SIGNAL_ATTACK },
+		{ { 600, 400 }, SIGNAL_HELP },
+		{ { 570, 470 }, SIGNAL_DEFEND },
+		{ { 500, 500 }, SIGNAL_SCOUT },
+		{ { 430, 470 }, SIGNAL_ENEMY },
+		{ { 400, 400 }, SIGNAL_DANGER },
+		{ { 430, 330 }, SIGNAL_ON_MY_WAY },
+	};
+	for( const auto &aim : CLOCKWISE )
+		CHECK( InGameUI::pingWheelSlice( centre, aim.cursor, hub ) == aim.kind );
+	// just left of twelve o'clock is still the plain call, the slice is centred on it
 	const ICoord2D leftOfTop = { 480, 300 };
-	CHECK( InGameUI::pingWheelSlice( centre, leftOfTop, hub ) == SIGNAL_ATTACK );
+	CHECK( InGameUI::pingWheelSlice( centre, leftOfTop, hub ) == SIGNAL_ATTENTION );
 	// far past the ring still aims, so a quick flick works
 	const ICoord2D farDown = { 500, 1000 };
-	CHECK( InGameUI::pingWheelSlice( centre, farDown, hub ) == SIGNAL_DANGER );
+	CHECK( InGameUI::pingWheelSlice( centre, farDown, hub ) == SIGNAL_SCOUT );
 }
 
 /* GameLogicDispatch.cpp: one signal a second per player. */
@@ -3520,6 +3556,41 @@ TEST(a_signal_waits_a_second_after_the_last_one)
 
 	/* a frame left over from a longer earlier match does not silence the new one */
 	CHECK( !Signal_isThrottled( 40, 50000 ) );
+}
+
+/* HudCall.cpp: what an Alt click on the HUD tells the allies comes back as it was sent, and a line that
+   is not one, or that a peer made up, is no call. */
+#include "GameClient/HudCall.h"
+
+TEST(a_hud_call_comes_back_as_it_was_sent)
+{
+	const HudCall sent[] =
+	{
+		{ HudCall::CALL_CASH, "-", HudCall::CALL_READY, 9999999, 0 },
+		{ HudCall::CALL_ENERGY, "-", HudCall::CALL_READY, 12, 15 },
+		{ HudCall::CALL_SUPERWEAPON, "SuperweaponScudStorm", HudCall::CALL_WAITING, 85, 3 },
+		{ HudCall::CALL_BUTTON, "Command_ConstructAmericaTankCrusader", HudCall::CALL_SHORT_OF_CASH, 350, 0 },
+	};
+	for( size_t each = 0; each < ARRAY_SIZE( sent ); ++each )
+	{
+		HudCall read;
+		CHECK( HudCall_read( HudCall_write( sent[ each ] ), &read ) );
+		CHECK( read.kind == sent[ each ].kind && read.state == sent[ each ].state );
+		CHECK( read.name.compare( sent[ each ].name ) == 0 );
+		CHECK( read.number == sent[ each ].number && read.other == sent[ each ].other );
+	}
+}
+
+TEST(a_line_that_is_no_hud_call_is_left_alone)
+{
+	HudCall call;
+	CHECK( !HudCall_read( UnicodeString::TheEmptyString, &call ) );
+	CHECK( !HudCall_read( UnicodeString( u"3|Command_Stop|0|0|0" ), &call ) );				// typed, without the mark
+	CHECK( !HudCall_read( UnicodeString( u"\uE000" ), &call ) );
+	CHECK( !HudCall_read( UnicodeString( u"\uE0009|Command_Stop|0|0|0" ), &call ) );	// no such kind
+	CHECK( !HudCall_read( UnicodeString( u"\uE0003|Command_Stop|9|0|0" ), &call ) );	// no such state
+	CHECK( !HudCall_read( UnicodeString( u"\uE0002|Scud|1|5|-1" ), &call ) );					// nobody's
+	CHECK( !HudCall_read( UnicodeString( u"\uE0003|%s%s%n|0|0|0" ), &call ) );				// a name no button has
 }
 
 /* ParticleSys.cpp: tinting a white key by a colour gives that colour.  RGBColor::setFromInt already
@@ -8783,6 +8854,82 @@ TEST(options_build_without_worker_row_defaults_off_and_round_trips)
 
 	delete TheWritableGlobalData;
 	TheWritableGlobalData = savedData;
+}
+
+/* Notifications' two columns of boxes: the second's stand right of the first's and add no height. */
+TEST(options_flow_two_columns_share_their_lines)
+{
+	const Int count = 4, height = 32;
+	const Bool besides[ count ] = { FALSE, TRUE, FALSE, FALSE };		// two side by side, then two under them
+	OptionsFlowItem items[ count ];
+	for( Int i = 0; i < count; ++i )
+	{
+		items[ i ].kind = OPTIONS_FLOW_ROW;
+		items[ i ].height = height;
+		items[ i ].shown = TRUE;
+		items[ i ].beside = besides[ i ];
+	}
+	OptionsFlowMetrics body;
+	body.top = 100;
+	body.bottom = body.top + 3 * height;
+	const OptionsFlowResult result = optionsFlow( items, count, body, 0 );
+	CHECK_EQ( result.contentHeight, 3 * height );
+	CHECK_EQ( result.maxScroll, 0 );
+	CHECK_EQ( items[ 1 ].top, items[ 0 ].top );
+	CHECK_EQ( items[ 2 ].top, body.top + height );
+	CHECK_EQ( items[ 3 ].top, body.top + 2 * height );
+}
+
+/* A click on the options rail scrolls the column by a section's offset, so the head it names leads the body
+	 and the offset stays what it was. */
+TEST(options_flow_scrolled_by_a_heads_offset_puts_it_first)
+{
+	const Int kinds[] = { OPTIONS_FLOW_HEAD, OPTIONS_FLOW_ROW, OPTIONS_FLOW_ROW, OPTIONS_FLOW_HEAD, OPTIONS_FLOW_ROW, OPTIONS_FLOW_ROW };
+	const Int count = ARRAY_SIZE( kinds ), secondHead = 3;
+	OptionsFlowItem items[ count ];
+	for( Int i = 0; i < count; ++i )
+	{
+		items[ i ].kind = kinds[ i ];
+		items[ i ].height = kinds[ i ] == OPTIONS_FLOW_HEAD ? 36 : 40;
+		items[ i ].shown = TRUE;
+		items[ i ].beside = FALSE;
+	}
+	OptionsFlowMetrics body;
+	body.top = 186;
+	body.bottom = body.top + 100;
+	body.groupGap = 16;
+	optionsFlow( items, count, body, 0 );
+	const Int offset = items[ secondHead ].offset;
+	CHECK_EQ( offset, 36 + 40 + 40 + 16 );
+	CHECK_EQ( items[ secondHead ].top, -1 );
+
+	optionsFlow( items, count, body, offset );
+	CHECK_EQ( items[ secondHead ].top, body.top );
+	CHECK_EQ( items[ secondHead ].offset, offset );
+	CHECK_EQ( items[ 0 ].top, -1 );
+}
+
+/* A search's tree in the options rail leaves its settings out before its lines are too thin to read, then
+	 its sections, and always names the pages. */
+TEST(options_search_tree_drops_whole_depths_to_fit_the_rail)
+{
+	const Int room = 574, least = 22, most = 28;
+	const Int few[ OPTIONS_TREE_DEPTHS ] = { 3, 3, 5 };
+	OptionsTreeFit fit = optionsTreeFit( few, room, least, most );
+	CHECK_EQ( fit.depth, (Int)OPTIONS_TREE_SETTINGS );
+	CHECK_EQ( fit.pitch, most );
+
+	const Int crowded[ OPTIONS_TREE_DEPTHS ] = { 5, 14, 60 };
+	fit = optionsTreeFit( crowded, room, least, most );
+	CHECK_EQ( fit.depth, (Int)OPTIONS_TREE_SECTIONS );
+	CHECK_EQ( fit.pitch, most );
+
+	const Int everything[ OPTIONS_TREE_DEPTHS ] = { 6, 40, 120 };
+	fit = optionsTreeFit( everything, room, least, most );
+	CHECK_EQ( fit.depth, (Int)OPTIONS_TREE_PAGES );
+
+	const Int nothing[ OPTIONS_TREE_DEPTHS ] = { 0, 0, 0 };
+	CHECK_EQ( optionsTreeFit( nothing, room, least, most ).pitch, most );
 }
 
 /* Skip Intro and Skip Cutscenes, two Interface boxes, start off and read a "yes" from Options.ini. */
@@ -30420,6 +30567,20 @@ TEST(scenario_positions_can_name_a_start)
 	CHECK_EQ( (Int)ScenarioDrill_parseLine( "60 move 0 * start1:100:y", &action ), (Int)SCENARIO_PARSE_BAD_POSITION );
 }
 
+/* every ping of the wheel can be staged by name, and a word that names none is refused. */
+TEST(scenario_parses_every_signal)
+{
+	ScenarioAction action;
+
+	CHECK_EQ( (Int)ScenarioDrill_parseLine( "60 signal 0 attack start1", &action ), (Int)SCENARIO_PARSE_OK );
+	CHECK_EQ( (Int)ScenarioDrill_parseLine( "60 signal 0 onmyway start1", &action ), (Int)SCENARIO_PARSE_OK );
+	CHECK_EQ( (Int)ScenarioDrill_parseLine( "60 signal 0 enemy start1", &action ), (Int)SCENARIO_PARSE_OK );
+	CHECK( action.targetSelector.isEmpty() );
+	CHECK_EQ( (Int)ScenarioDrill_parseLine( "60 signal 0 attack start1:10:20 AmericaTankCrusader", &action ), (Int)SCENARIO_PARSE_OK );
+	CHECK( action.targetSelector == "AmericaTankCrusader" );
+	CHECK_EQ( (Int)ScenarioDrill_parseLine( "60 signal 0 retreat start1", &action ), (Int)SCENARIO_PARSE_BAD_ACTION );
+}
+
 /* arrive is the choke probe's clock: it takes a position like move and an optional radius. */
 TEST(scenario_parses_an_arrive_line)
 {
@@ -37604,6 +37765,52 @@ TEST(lobby_change_log_diffs_rules_and_slots)
 
 	TheGameText = savedText;
 	TheWritableGlobalData = savedGlobal;
+}
+
+#include "GameClient/BuildCard.h"
+
+TEST(build_card_words_leave_out_what_the_figures_say)
+{
+	struct LabelsAsText : public GameTextInterface
+	{
+		AsciiStringVec none;
+		void init( void ) override {}
+		void reset( void ) override {}
+		void update( void ) override {}
+		UnicodeString fetch( const Char *label, Bool * = NULL ) override
+		{
+			// two forms of the words, as a language that declines them lists
+			UnicodeString text( u"Another form|" ), name;
+			name.translate( AsciiString( label ) );
+			text.concat( name );
+			return text;
+		}
+		UnicodeString fetch( AsciiString label, Bool *exists = NULL ) override { return fetch( label.str(), exists ); }
+		AsciiStringVec& getStringsWithLabelPrefix( AsciiString ) override { return none; }
+		void initMapStringFile( const AsciiString& ) override {}
+	} labels;
+	GameTextInterface *const before = TheGameText;
+	TheGameText = &labels;
+
+	// EA's own shapes: a power line, a blank one, a clock, spaces round a line, and "Weak vs:" with either mark
+	const UnicodeString text( u" Guards the base \n\nTOOLTIP:StrongVersus aircraft\nTOOLTIP:WeakVersus: tanks\nPower Required: 3\nCountdown Timer: 6:00" );
+	BuildCard building;
+	BuildCard_describe( building, text, -3, FALSE );
+	CHECK_EQ( (Int)building.words.size(), 4 );
+	CHECK( building.words[ 0 ].label.isEmpty() && building.words[ 0 ].text == UnicodeString( u"Guards the base" ) );
+	CHECK( building.words[ 1 ].ink == BuildCard::INK_GOOD && building.words[ 1 ].text == UnicodeString( u"aircraft" ) );
+	CHECK( building.words[ 2 ].ink == BuildCard::INK_BAD && building.words[ 2 ].text == UnicodeString( u"tanks" ) );
+	CHECK( building.words[ 3 ].text == UnicodeString( u"Countdown Timer: 6:00" ) );
+	// a power's reload has a figure and a building's draw of another size has not
+	BuildCard power;
+	BuildCard_describe( power, text, 13, TRUE );
+	CHECK_EQ( (Int)power.words.size(), 4 );
+	CHECK( power.words[ 3 ].text == UnicodeString( u"Power Required: 3" ) );
+	BuildCard nothing;
+	BuildCard_describe( nothing, UnicodeString( u"\n \n" ), 0, TRUE );
+	CHECK( nothing.words.empty() );
+
+	TheGameText = before;
 }
 
 #include "GameLogic/FlowFieldPathfinder.h"

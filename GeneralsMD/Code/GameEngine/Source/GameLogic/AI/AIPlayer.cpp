@@ -56,6 +56,7 @@
 #include "GameClient/ControlBar.h"
 #include "GameClient/GameText.h"			// a personality's lines of chat
 #include "GameClient/InGameUI.h"			// ... and where they are shown
+#include "GameClient/MatchMessages.h"
 #include "GameClient/TerrainVisual.h"
 #include "Common/JobSystem.h"
 #include "GameLogic/GameLogic.h"
@@ -29736,7 +29737,8 @@ void AIPlayer::coopChat( const char *trigger )
 	label.format( "GUI:AICoop%s", trigger );
 	m_chatFrame = now;
 	DEBUG_LOG(("AI CHAT frame %d player %d %s\n", now, m_player->getPlayerIndex(), label.str()));
-	TheInGameUI->chatMessage( m_player, TheGameText->fetch( label ) );
+	if( MatchMessages_isOnSideOf( m_player ) )		// drawing alone: every machine has passed the clock above
+		TheInGameUI->chatMessage( m_player, TheGameText->fetch( label ), TRUE );
 }
 
 /** A computer player's own requests: the armed enemy nearest the middle of its base while it is hit,

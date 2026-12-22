@@ -15833,16 +15833,8 @@ TOOLTIP:StatHealth
 "الصحة"
 END
 
-TOOLTIP:StatAttackSpeed
-"سرعة الهجوم"
-END
-
 TOOLTIP:StatPerSecond
 "/ث"
-END
-
-TOOLTIP:StatDamagePerSecond
-"الضرر في الثانية"
 END
 
 TOOLTIP:StatArmor
@@ -15850,7 +15842,7 @@ TOOLTIP:StatArmor
 END
 
 TOOLTIP:StatArmorStronger
-"أقوى، ويمر جزء أقل من كل إصابة"
+"درع أقوى"
 END
 
 TOOLTIP:StatNewWeapon
@@ -15863,10 +15855,6 @@ END
 
 TOOLTIP:StatNewWeaponAir
 "سلاح مضاد للطائرات"
-END
-
-TOOLTIP:StatNewWeaponFigures
-"الضرر: %d، المدى: %d"
 END
 
 TOOLTIP:ArmorNo
@@ -16063,22 +16051,6 @@ END
 
 TOOLTIP:ArmorWall
 "جدار"
-END
-
-TOOLTIP:Upgrades
-"الترقيات"
-END
-
-TOOLTIP:UpgradeChanges
-"التغييرات"
-END
-
-TOOLTIP:UpgradesHint
-"(معها → بدونها)"
-END
-
-TOOLTIP:UpgradeChangesHint
-"(الوحدة العادية ← مع الترقية)"
 END
 
 TOOLTIP:UpgradeOwned
@@ -17181,20 +17153,12 @@ GUI:HotkeysCommandBar
 "شريط الأوامر"
 END
 
-GUI:HotkeysChange
-"تغيير"
-END
-
 GUI:HotkeysClear
 "بلا مفتاح"
 END
 
 GUI:HotkeysDefault
 "مفتاح اللعبة"
-END
-
-TOOLTIP:HotkeyChange
-"ينتظر مفتاحا جديدا للأمر أو الزر المحدد. النقر المزدوج عليه أو Enter يفعل الشيء نفسه."
 END
 
 TOOLTIP:HotkeyClear
@@ -17221,20 +17185,8 @@ GUI:HotkeysPressHold
 "اضغط مفتاحا، أو Ctrl أو Alt أو Shift وحده. Esc للإلغاء."
 END
 
-GUI:HotkeysClash
-"%s: هذا المفتاح مشترك بين %s. واحد فقط يحصل عليه في اللعبة: الأمر الثابت يحتفظ بمفتاحه، والحرف الذي تختاره يسبق حرف اللعبة."
-END
-
 GUI:HotkeysAlsoOn
 "المفتاح نفسه مع %s."
-END
-
-GUI:HotkeysFixed
-"المفتاح الافتراضي نفسه في كل شريط: A هجوم متقدم، S توقف، G حراسة، Y نقطة التجمع، V إخلاء، C إنزال قتالي، N بيع، H الألغام وشباك التمويه والتبديل إلى المبنى الوهمي. زر التغيير ينقله."
-END
-
-GUI:HotkeysGameKey
-"مفتاح اللعبة الأصلي هو %s."
 END
 
 GUI:HotkeysMoved
@@ -17246,11 +17198,11 @@ GUI:HotkeysButtonMoved
 END
 
 GUI:HotkeysPick
-"اسحب أمرا أو زرا إلى مفتاح، أو انقره نقرا مزدوجا ثم اضغط مفتاحا."
+"انقر مفتاحا في القوائم ثم اضغط المفتاح الجديد، أو اسحب صفا إلى لوحة المفاتيح."
 END
 
 GUI:HotkeysShow
-"إظهار"
+"إظهار الأوامر"
 END
 
 GUI:HotkeysOffLayout
@@ -22737,36 +22689,12 @@ GUI:OptionsLegendNextMap
 "من الخريطة التالية"
 END
 
-GUI:OptionsNeeds
-"يتطلب"
-END
-
-GUI:OptionsNeededBy
-"تعتمد عليه"
-END
-
-GUI:OptionsChoices
-"الاختيارات"
-END
-
-GUI:OptionsGroupAsSet
-"%s · الضبط الحالي"
-END
-
-GUI:OptionsNot
-"غير %s"
-END
-
 GUI:OptionsValueOn
 "تشغيل"
 END
 
 GUI:OptionsValueOff
 "إيقاف"
-END
-
-GUI:OptionsNeedD3D11
-"Direct3D 11"
 END
 
 GUI:OptionsTestNotRun
@@ -22987,14 +22915,6 @@ END
 
 GUI:OptionsCancel
 "إلغاء"
-END
-
-GUI:HotkeysPicked
-"المحدد"
-END
-
-GUI:HotkeysAlsoOnKey
-"على المفتاح نفسه أيضًا"
 END
 
 OPTIONTIP:Resolution
@@ -25037,10 +24957,6 @@ GUI:TouchPhaseDawn
 "الفجر"
 END
 
-GUI:OptionsAsSetMore
-"+%d أخرى"
-END
-
 GUI:OptionsRowsBelow
 "المزيد في الأسفل: %d"
 END
@@ -25251,4 +25167,544 @@ END
 
 OBJECT:Tank_Overlord
 "الإمبراطور"
+END
+
+GUI:SignalScoutPlaced
+"%s: هذا المكان يحتاج استطلاعا."
+END
+
+GUI:SignalEnemyPlaced
+"%s: العدو هنا!"
+END
+
+GUI:SignalOnTarget
+"%s: %s، %s"
+END
+
+GUI:ChatAlliesChip
+"الحلفاء"
+END
+
+GUI:ChatEveryone
+"الجميع"
+END
+
+GUI:ChatAllies
+"الحلفاء"
+END
+
+GUI:ChatObservers
+"المراقبون"
+END
+
+GUI:CallCash
+"في الخزينة $%s"
+END
+
+GUI:CallEnergy
+"لدي فائض طاقة %d"
+END
+
+GUI:CallEnergyShort
+"تنقصني طاقة %d"
+END
+
+GUI:CallReady
+"%s: جاهز"
+END
+
+GUI:CallShortOfCash
+"%s: ينقصني $%d"
+END
+
+GUI:CallBuyable
+"%s: يمكنني شراؤه"
+END
+
+GUI:CallNotYet
+"%s: ليس بعد"
+END
+
+GUI:FeedBuilt
+"بنى"
+END
+
+GUI:FeedReady
+"جاهز"
+END
+
+GUI:FeedFired
+"أطلق"
+END
+
+GUI:FeedUsed
+"استخدم"
+END
+
+GUI:FeedRank
+"رتبة %d"
+END
+
+GUI:FeedLost
+"خسر"
+END
+
+GUI:FeedCaptured
+"استولى"
+END
+
+GUI:FeedBounty
+"مكافأة"
+END
+
+GUI:FeedDefeated
+"هُزم"
+END
+
+GUI:FeedLeft
+"غادر"
+END
+
+GUI:FeedNoDozer
+"لا جرافات باقية"
+END
+
+GUI:FeedNoWorker
+"لا عمال باقون"
+END
+
+GUI:RefusedNoMoney
+"المال لا يكفي"
+END
+
+GUI:PingScout
+"استطلاع"
+END
+
+GUI:PingEnemy
+"العدو هنا"
+END
+
+TOOLTIP:StatSpeed
+"السرعة"
+END
+
+TOOLTIP:StatRadius
+"نصف القطر"
+END
+
+TOOLTIP:StatReload
+"التلقيم"
+END
+
+TOOLTIP:KindUnit
+"وحدة"
+END
+
+TOOLTIP:KindBuilding
+"مبنى"
+END
+
+TOOLTIP:KindUpgrade
+"ترقية"
+END
+
+TOOLTIP:KindPower
+"قدرة"
+END
+
+TOOLTIP:StrongVersus
+"قوي ضد"
+END
+
+TOOLTIP:WeakVersus
+"ضعيف أمام"
+END
+
+GUI:HotkeysReset
+"إعادة الضبط"
+END
+
+TOOLTIP:HotkeyReset
+"يعيد كل أمر وزر إلى مفتاح اللعبة الأصلي. تُحفظ المفاتيح عند الضغط على موافق."
+END
+
+GUI:HotkeysWaiting
+"اضغط مفتاحا"
+END
+
+GUI:HotkeysWaiting_Short
+"اضغط"
+END
+
+GUI:HotkeysEveryBar
+"تضع اللعبة هذا الأمر على المفتاح نفسه في كل شريط. انقر مفتاحه لتغييره."
+END
+
+GUI:HotkeysClickKey
+"انقر مفتاحه ثم اضغط المفتاح الجديد."
+END
+
+GUI:HotkeysCapSAVE_VIEW
+"حفظ العرض %d"
+END
+
+GUI:HotkeysCapVIEW_VIEW
+"العرض %d"
+END
+
+GUI:HotkeysCapCREATE_TEAM
+"إنشاء مجموعة %d"
+END
+
+GUI:HotkeysCapSELECT_TEAM
+"المجموعة %d"
+END
+
+GUI:HotkeysCapADD_TEAM
+"ضم إلى %d"
+END
+
+GUI:HotkeysCapVIEW_TEAM
+"اذهب إلى %d"
+END
+
+GUI:HotkeysCapSHORTCUT_SLOT
+"القدرة %d"
+END
+
+GUI:HotkeysCapCOMMAND_SLOT
+"الموضع %d"
+END
+
+GUI:HotkeysCapTOGGLE_CONTROL_BAR
+"إخفاء الشريط"
+END
+
+GUI:HotkeysCapTAKE_SCREENSHOT
+"لقطة شاشة"
+END
+
+GUI:HotkeysCapSELECT_ALL
+"تحديد الكل"
+END
+
+GUI:HotkeysCapSELECT_ALL_MILITARY
+"كل المشاة"
+END
+
+GUI:HotkeysCapSELECT_ALL_VEHICLES
+"كل المركبات"
+END
+
+GUI:HotkeysCapSELECT_ALL_AIRCRAFT
+"كل الطائرات"
+END
+
+GUI:HotkeysCapSELECT_NEXT_IDLE_WORKER
+"عامل خامل"
+END
+
+GUI:HotkeysCapSELECT_NEXT_UNIT
+"الوحدة التالية"
+END
+
+GUI:HotkeysCapSELECT_PREV_UNIT
+"الوحدة السابقة"
+END
+
+GUI:HotkeysCapVIEW_COMMAND_CENTER
+"إلى القاعدة"
+END
+
+GUI:HotkeysCapTOGGLE_FAST_FORWARD_REPLAY
+"تسريع الإعادة"
+END
+
+GUI:HotkeysCapBEGIN_WAYPOINTS
+"تتابع الأوامر"
+END
+
+GUI:HotkeysCapPLACE_BEACON
+"وضع إشارة"
+END
+
+GUI:HotkeysCapDELETE_BEACON
+"حذف الإشارة"
+END
+
+GUI:HotkeysCapBEGIN_CAMERA_ROTATE_LEFT
+"تدوير يسارا"
+END
+
+GUI:HotkeysCapBEGIN_CAMERA_ROTATE_RIGHT
+"تدوير يمينا"
+END
+
+GUI:HotkeysCapBEGIN_CAMERA_ZOOM_IN
+"تقريب"
+END
+
+GUI:HotkeysCapBEGIN_CAMERA_ZOOM_OUT
+"إبعاد"
+END
+
+GUI:HotkeysCapCAMERA_RESET
+"ضبط الكاميرا"
+END
+
+GUI:HotkeysCapTOGGLE_COMMAND_TAB_GROUND
+"تبويب البر"
+END
+
+GUI:HotkeysCapTOGGLE_COMMAND_TAB_AIRCRAFT
+"تبويب الجو"
+END
+
+GUI:HotkeysCapSIGNAL_ATTACK
+"هاجموا هنا"
+END
+
+GUI:HotkeysCapSIGNAL_DEFEND
+"دافعوا هنا"
+END
+
+GUI:HotkeysCapSIGNAL_ATTENTION
+"انظروا هنا"
+END
+
+GUI:GraphLead
+"الفارق"
+END
+
+GUI:GraphPerMinute
+"%ls/د"
+END
+
+GUI:OptionsTabNew
+"جديد"
+END
+
+GUI:OptionsNewsUpdated
+"مُحدَّث"
+END
+
+GUI:OptionsNewsCloseAll
+"إغلاق الكل"
+END
+
+OPTIONNEWS:FeedDefeated
+"اختر ما يخبرك به سجل المباراة والإشارات."
+END
+
+OPTIONNEWS:StructureCollapse
+"كل مبنى يتفكك الآن."
+END
+
+OPTIONNEWS:SnowCover
+"يغطي الثلج خرائط الشتاء ويحفظ الآثار."
+END
+
+OPTIONNEWS:KeepWrecks
+"يبقى الحطام حتى تمر عبره مركبة."
+END
+
+OPTIONNEWS:UnitContrast
+"تبرز الوحدات عن الأرض."
+END
+
+OPTIONNEWS:ProductionBadge
+"ما ينتجه المصنع، فوق سطحه."
+END
+
+OPTIONNEWS:DepthOfField
+"تركيز ناعم للعدسة في المشاهد السينمائية."
+END
+
+OPTIONNEWS:FoliageQuality
+"قائمة واحدة الآن، وفيها فائق."
+END
+
+GUI:MonthDay1
+"%d يناير"
+END
+
+GUI:MonthDay2
+"%d فبراير"
+END
+
+GUI:MonthDay3
+"%d مارس"
+END
+
+GUI:MonthDay4
+"%d أبريل"
+END
+
+GUI:MonthDay5
+"%d مايو"
+END
+
+GUI:MonthDay6
+"%d يونيو"
+END
+
+GUI:MonthDay7
+"%d يوليو"
+END
+
+GUI:MonthDay8
+"%d أغسطس"
+END
+
+GUI:MonthDay9
+"%d سبتمبر"
+END
+
+GUI:MonthDay10
+"%d أكتوبر"
+END
+
+GUI:MonthDay11
+"%d نوفمبر"
+END
+
+GUI:MonthDay12
+"%d ديسمبر"
+END
+
+GUI:OptionsSearchAt
+"%d من %d"
+END
+
+GUI:OptionsHeadNotifications
+"الإشعارات"
+END
+
+GUI:OptionsMatchFeed
+"سجل المباراة"
+END
+
+GUI:OptionsPingSounds
+"أصوات الإشارات"
+END
+
+GUI:NoticeDefeated
+"خروج لاعب"
+END
+
+GUI:NoticeBuilt
+"سلاح خارق"
+END
+
+GUI:NoticeReady
+"السلاح جاهز"
+END
+
+GUI:NoticeFired
+"أُطلق السلاح"
+END
+
+GUI:NoticePower
+"قدرة الجنرال"
+END
+
+GUI:NoticeHero
+"فقدان البطل"
+END
+
+GUI:NoticeCaptured
+"مبنى مستولى"
+END
+
+GUI:NoticeBounty
+"مكافأة"
+END
+
+GUI:NoticeMoney
+"وصول المال"
+END
+
+GUI:NoticeBuilders
+"لا بناة"
+END
+
+OPTIONTIP:Notifications
+"إحدى عشرة خانة تختار ما يكتبه السجل أعلى اليسار، وثمان أخرى تطفئ صوت الإشارات نوعا نوعا."
+END
+
+OPTIONTIP:FeedDefeated
+"يخبرك السجل أعلى اليسار حين يُهزم لاعب أو يغادر المباراة."
+END
+
+OPTIONTIP:FeedBuilt
+"يخبرك السجل أعلى اليسار حين يكمل أحدهم سلاحا خارقا."
+END
+
+OPTIONTIP:FeedReady
+"يخبرك السجل أعلى اليسار حين يكتمل شحن سلاح خارق."
+END
+
+OPTIONTIP:FeedFired
+"يخبرك السجل أعلى اليسار حين يُطلق سلاح خارق."
+END
+
+OPTIONTIP:FeedPower
+"يخبرك السجل أعلى اليسار حين يستخدم حليف قدرة جنرال."
+END
+
+OPTIONTIP:FeedRank
+"يخبرك السجل أعلى اليسار حين يُرقّى حليف."
+END
+
+OPTIONTIP:FeedHero
+"يخبرك السجل أعلى اليسار حين تفقد أنت أو حليف لك بطلا."
+END
+
+OPTIONTIP:FeedCaptured
+"يخبرك السجل أعلى اليسار حين يستولي طرفك على مبنى أو يفقد مبنى."
+END
+
+OPTIONTIP:FeedBounty
+"يحسب السجل أعلى اليسار المال الذي يكسبه حليف من القتل."
+END
+
+OPTIONTIP:FeedMoney
+"يخبرك السجل أعلى اليسار حين يرسل إليك حليف مالا."
+END
+
+OPTIONTIP:FeedBuilders
+"يخبرك السجل أعلى اليسار حين لا تبقى لك أو لحليف جرافة ولا عامل."
+END
+
+OPTIONTIP:PingLook
+"صوت إشارة «انظر هنا». عند إطفائه تبقى علامتها وسطرها في الدردشة."
+END
+
+OPTIONTIP:PingAttack
+"صوت إشارة «هجوم». عند إطفائه تبقى علامتها وسطرها في الدردشة."
+END
+
+OPTIONTIP:PingHelp
+"صوت إشارة «مساعدة». عند إطفائه تبقى علامتها وسطرها في الدردشة."
+END
+
+OPTIONTIP:PingDefend
+"صوت إشارة «دفاع». عند إطفائه تبقى علامتها وسطرها في الدردشة."
+END
+
+OPTIONTIP:PingScout
+"صوت إشارة «استطلاع». عند إطفائه تبقى علامتها وسطرها في الدردشة."
+END
+
+OPTIONTIP:PingEnemy
+"صوت إشارة «العدو هنا». عند إطفائه تبقى علامتها وسطرها في الدردشة."
+END
+
+OPTIONTIP:PingDanger
+"صوت إشارة «خطر». عند إطفائه تبقى علامتها وسطرها في الدردشة."
+END
+
+OPTIONTIP:PingOnMyWay
+"صوت إشارة «في الطريق». عند إطفائه تبقى علامتها وسطرها في الدردشة."
 END

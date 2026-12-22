@@ -16593,16 +16593,8 @@ TOOLTIP:StatHealth
 "Здоровье"
 END
 
-TOOLTIP:StatAttackSpeed
-"Скорость атаки"
-END
-
 TOOLTIP:StatPerSecond
 "/с"
-END
-
-TOOLTIP:StatDamagePerSecond
-"Урон в секунду"
 END
 
 TOOLTIP:StatArmor
@@ -16610,7 +16602,7 @@ TOOLTIP:StatArmor
 END
 
 TOOLTIP:StatArmorStronger
-"прочнее"
+"Усиленная броня"
 END
 
 TOOLTIP:StatNewWeapon
@@ -16623,18 +16615,6 @@ END
 
 TOOLTIP:StatNewWeaponAir
 "Зенитное оружие"
-END
-
-TOOLTIP:StatNewWeaponFigures
-"урон %d, дальность %d"
-END
-
-TOOLTIP:Upgrades
-"УЛУЧШЕНИЯ"
-END
-
-TOOLTIP:UpgradeChanges
-"ИЗМЕНЕНИЯ"
 END
 
 TOOLTIP:UpgradeOwned
@@ -17189,20 +17169,12 @@ GUI:HotkeysCommandBar
 "Панель команд"
 END
 
-GUI:HotkeysChange
-"ИЗМЕНИТЬ"
-END
-
 GUI:HotkeysClear
-"НЕТ КЛАВИШИ"
+"УБРАТЬ"
 END
 
 GUI:HotkeysDefault
 "КЛАВИША ИГРЫ"
-END
-
-TOOLTIP:HotkeyChange
-"Ждёт новую клавишу для выбранной команды или кнопки. Двойной щелчок или Enter делают то же самое."
 END
 
 TOOLTIP:HotkeyClear
@@ -17229,20 +17201,8 @@ GUI:HotkeysPressHold
 "Нажмите клавишу или Ctrl, Alt либо Shift отдельно. Esc отменяет."
 END
 
-GUI:HotkeysClash
-"%s: %s используют эту клавишу. В игре её получит только одна из них: фиксированный порядок сохраняет свою, а заданная вами буква важнее клавиши игры."
-END
-
 GUI:HotkeysAlsoOn
 "Та же клавиша, что и %s."
-END
-
-GUI:HotkeysFixed
-"Одинаково на всех панелях: A - атака с движением, S - стоп, G - охрана, Y - точка сбора, V - эвакуация, C - боевой десант, N - продажа, H - мины, маскировочная сеть и ложный переключатель. Изменить - значит сдвинуть."
-END
-
-GUI:HotkeysGameKey
-"Собственная клавиша игры: %s."
 END
 
 GUI:HotkeysMoved
@@ -17254,7 +17214,7 @@ GUI:HotkeysButtonMoved
 END
 
 GUI:HotkeysPick
-"Выберите команду или кнопку, затем дважды щёлкните по ней или нажмите «Изменить»."
+"Щёлкните клавишу в списке и нажмите новую или перетащите строку на клавиатуру."
 END
 
 GUI:HotkeysOnFixedKey
@@ -18463,14 +18423,6 @@ END
 
 TOOLTIP:ArmorStructure
 "Здание"
-END
-
-TOOLTIP:UpgradesHint
-"(без него → с ним)"
-END
-
-TOOLTIP:UpgradeChangesHint
-"(обычный юнит → с этим)"
 END
 
 TOOLTIP:ArmorAFG_Comanche
@@ -19788,7 +19740,6 @@ END
 GUI:FactionPickRandomSide
 "Случайно: %s"
 END
-
 
 GUI:FactionPickTitle
 "Выбор армии"
@@ -22311,7 +22262,7 @@ TOOLTIP:KeepWrecks
 END
 
 GUI:HotkeysShow
-"Показать"
+"Имена команд"
 END
 
 GUI:HotkeysOffLayout
@@ -23838,36 +23789,12 @@ GUI:OptionsLegendNextMap
 "со следующей карты"
 END
 
-GUI:OptionsNeeds
-"Требуется"
-END
-
-GUI:OptionsNeededBy
-"От этого зависят"
-END
-
-GUI:OptionsChoices
-"Варианты"
-END
-
-GUI:OptionsGroupAsSet
-"%s · как сейчас"
-END
-
-GUI:OptionsNot
-"не «%s»"
-END
-
 GUI:OptionsValueOn
 "Вкл."
 END
 
 GUI:OptionsValueOff
 "Выкл."
-END
-
-GUI:OptionsNeedD3D11
-"Direct3D 11"
 END
 
 GUI:OptionsTestNotRun
@@ -24088,14 +24015,6 @@ END
 
 GUI:OptionsCancel
 "Отмена"
-END
-
-GUI:HotkeysPicked
-"Выбрано"
-END
-
-GUI:HotkeysAlsoOnKey
-"Ещё на этой клавише"
 END
 
 OPTIONTIP:Resolution
@@ -26134,10 +26053,6 @@ GUI:TouchPhaseDawn
 "Рассвет"
 END
 
-GUI:OptionsAsSetMore
-"ещё %d"
-END
-
 GUI:OptionsRowsBelow
 "НИЖЕ ЕЩЁ %d"
 END
@@ -26272,4 +26187,544 @@ END
 
 GUI:PhotoModeBack
 "Назад"
+END
+
+TOOLTIP:StatSpeed
+"Скорость"
+END
+
+TOOLTIP:StatRadius
+"Радиус"
+END
+
+TOOLTIP:StatReload
+"Зарядка"
+END
+
+TOOLTIP:KindUnit
+"ЮНИТ"
+END
+
+TOOLTIP:KindBuilding
+"ЗДАНИЕ"
+END
+
+TOOLTIP:KindUpgrade
+"УЛУЧШЕНИЕ"
+END
+
+TOOLTIP:KindPower
+"СПОСОБНОСТЬ"
+END
+
+TOOLTIP:StrongVersus
+"Силён против|Эффективен против|Эффективна против|Сильны против"
+END
+
+TOOLTIP:WeakVersus
+"Слаб против|Слабы против"
+END
+
+GUI:GraphLead
+"Перевес"
+END
+
+GUI:GraphPerMinute
+"%ls/мин"
+END
+
+GUI:SignalScoutPlaced
+"%s: здесь нужна разведка."
+END
+
+GUI:SignalEnemyPlaced
+"%s: здесь враг!"
+END
+
+GUI:SignalOnTarget
+"%s: %s, %s"
+END
+
+GUI:ChatAlliesChip
+"СОЮЗ"
+END
+
+GUI:ChatEveryone
+"Все"
+END
+
+GUI:ChatAllies
+"Союзники"
+END
+
+GUI:ChatObservers
+"Наблюдатели"
+END
+
+GUI:CallCash
+"На счету $%s"
+END
+
+GUI:CallEnergy
+"%d энергии в запасе"
+END
+
+GUI:CallEnergyShort
+"не хватает %d энергии"
+END
+
+GUI:CallReady
+"%s: готово"
+END
+
+GUI:CallShortOfCash
+"%s: не хватает $%d"
+END
+
+GUI:CallBuyable
+"%s: могу купить"
+END
+
+GUI:CallNotYet
+"%s: ещё нет"
+END
+
+GUI:FeedBuilt
+"ПОСТРОЕНО"
+END
+
+GUI:FeedReady
+"ГОТОВО"
+END
+
+GUI:FeedFired
+"ЗАПУСК"
+END
+
+GUI:FeedUsed
+"ПРИМЕНЕНО"
+END
+
+GUI:FeedRank
+"РАНГ %d"
+END
+
+GUI:FeedLost
+"ПОТЕРЯ"
+END
+
+GUI:FeedCaptured
+"ЗАХВАТ"
+END
+
+GUI:FeedBounty
+"НАГРАДА"
+END
+
+GUI:FeedDefeated
+"РАЗБИТ"
+END
+
+GUI:FeedLeft
+"ВЫШЕЛ"
+END
+
+GUI:FeedNoDozer
+"НЕТ БУЛЬДОЗЕРОВ"
+END
+
+GUI:FeedNoWorker
+"НЕТ РАБОЧИХ"
+END
+
+GUI:RefusedNoMoney
+"Не хватает денег"
+END
+
+GUI:PingScout
+"Разведка"
+END
+
+GUI:PingEnemy
+"Здесь враг"
+END
+
+GUI:HotkeysReset
+"СБРОС"
+END
+
+TOOLTIP:HotkeyReset
+"Возвращает каждой команде и кнопке клавишу, заданную игрой. Клавиши записываются, когда вы нажмёте «Принять»."
+END
+
+GUI:HotkeysWaiting
+"Нажмите"
+END
+
+GUI:HotkeysWaiting_Short
+"Клав."
+END
+
+GUI:HotkeysEveryBar
+"Игра ставит этот приказ на одну клавишу во всех панелях. Щёлкните по клавише, чтобы сменить её."
+END
+
+GUI:HotkeysClickKey
+"Щёлкните по клавише и нажмите новую."
+END
+
+GUI:HotkeysCapSAVE_VIEW
+"Запомнить %d"
+END
+
+GUI:HotkeysCapVIEW_VIEW
+"Вид %d"
+END
+
+GUI:HotkeysCapCREATE_TEAM
+"Собрать %d"
+END
+
+GUI:HotkeysCapSELECT_TEAM
+"Группа %d"
+END
+
+GUI:HotkeysCapADD_TEAM
+"В группу %d"
+END
+
+GUI:HotkeysCapVIEW_TEAM
+"К группе %d"
+END
+
+GUI:HotkeysCapSHORTCUT_SLOT
+"Умение %d"
+END
+
+GUI:HotkeysCapCOMMAND_SLOT
+"Место %d"
+END
+
+GUI:HotkeysCapTOGGLE_CONTROL_BAR
+"Скрыть панель"
+END
+
+GUI:HotkeysCapTAKE_SCREENSHOT
+"Снимок"
+END
+
+GUI:HotkeysCapSELECT_ALL
+"Выбрать всё"
+END
+
+GUI:HotkeysCapSELECT_ALL_MILITARY
+"Вся пехота"
+END
+
+GUI:HotkeysCapSELECT_ALL_VEHICLES
+"Вся техника"
+END
+
+GUI:HotkeysCapSELECT_ALL_AIRCRAFT
+"Вся авиация"
+END
+
+GUI:HotkeysCapSELECT_NEXT_IDLE_WORKER
+"Свободный раб."
+END
+
+GUI:HotkeysCapSELECT_NEXT_UNIT
+"След. юнит"
+END
+
+GUI:HotkeysCapSELECT_PREV_UNIT
+"Пред. юнит"
+END
+
+GUI:HotkeysCapVIEW_COMMAND_CENTER
+"К базе"
+END
+
+GUI:HotkeysCapTOGGLE_FAST_FORWARD_REPLAY
+"Ускорить"
+END
+
+GUI:HotkeysCapBEGIN_WAYPOINTS
+"Очередь"
+END
+
+GUI:HotkeysCapPLACE_BEACON
+"Маяк"
+END
+
+GUI:HotkeysCapDELETE_BEACON
+"Убрать маяк"
+END
+
+GUI:HotkeysCapBEGIN_CAMERA_ROTATE_LEFT
+"Влево"
+END
+
+GUI:HotkeysCapBEGIN_CAMERA_ROTATE_RIGHT
+"Вправо"
+END
+
+GUI:HotkeysCapBEGIN_CAMERA_ZOOM_IN
+"Ближе"
+END
+
+GUI:HotkeysCapBEGIN_CAMERA_ZOOM_OUT
+"Вдаль"
+END
+
+GUI:HotkeysCapCAMERA_RESET
+"Сброс камеры"
+END
+
+GUI:HotkeysCapTOGGLE_COMMAND_TAB_GROUND
+"Наземные"
+END
+
+GUI:HotkeysCapTOGGLE_COMMAND_TAB_AIRCRAFT
+"Авиация"
+END
+
+GUI:HotkeysCapSIGNAL_ATTACK
+"Атаковать тут"
+END
+
+GUI:HotkeysCapSIGNAL_DEFEND
+"Защищать тут"
+END
+
+GUI:HotkeysCapSIGNAL_ATTENTION
+"Смотрите сюда"
+END
+
+GUI:OptionsTabNew
+"Новое"
+END
+
+GUI:OptionsNewsUpdated
+"Изменено"
+END
+
+GUI:OptionsNewsCloseAll
+"ЗАКРЫТЬ ВСЕ"
+END
+
+OPTIONNEWS:FeedDefeated
+"Выберите, о чём сообщают лента и сигналы."
+END
+
+OPTIONNEWS:StructureCollapse
+"Теперь рушится по частям любое здание."
+END
+
+OPTIONNEWS:SnowCover
+"На зимних картах лежит снег и хранит следы."
+END
+
+OPTIONNEWS:KeepWrecks
+"Обломки лежат, пока по ним не проедут."
+END
+
+OPTIONNEWS:UnitContrast
+"Юниты выделяются на фоне земли."
+END
+
+OPTIONNEWS:ProductionBadge
+"Что строит завод, прямо над его крышей."
+END
+
+OPTIONNEWS:DepthOfField
+"Мягкий фокус объектива в роликах."
+END
+
+OPTIONNEWS:FoliageQuality
+"Теперь один список, и в нём есть Ультра."
+END
+
+GUI:MonthDay1
+"%d янв."
+END
+
+GUI:MonthDay2
+"%d февр."
+END
+
+GUI:MonthDay3
+"%d марта"
+END
+
+GUI:MonthDay4
+"%d апр."
+END
+
+GUI:MonthDay5
+"%d мая"
+END
+
+GUI:MonthDay6
+"%d июня"
+END
+
+GUI:MonthDay7
+"%d июля"
+END
+
+GUI:MonthDay8
+"%d авг."
+END
+
+GUI:MonthDay9
+"%d сент."
+END
+
+GUI:MonthDay10
+"%d окт."
+END
+
+GUI:MonthDay11
+"%d нояб."
+END
+
+GUI:MonthDay12
+"%d дек."
+END
+
+GUI:OptionsSearchAt
+"%d из %d"
+END
+
+GUI:OptionsHeadNotifications
+"Уведомления"
+END
+
+GUI:OptionsMatchFeed
+"Лента матча"
+END
+
+GUI:OptionsPingSounds
+"Звуки сигналов"
+END
+
+GUI:NoticeDefeated
+"Игрок выбыл"
+END
+
+GUI:NoticeBuilt
+"Супероружие"
+END
+
+GUI:NoticeReady
+"Оружие готово"
+END
+
+GUI:NoticeFired
+"Оружие в деле"
+END
+
+GUI:NoticePower
+"Умение генер."
+END
+
+GUI:NoticeHero
+"Герой погиб"
+END
+
+GUI:NoticeCaptured
+"Захват здания"
+END
+
+GUI:NoticeBounty
+"Награда"
+END
+
+GUI:NoticeMoney
+"Деньги пришли"
+END
+
+GUI:NoticeBuilders
+"Нет строителей"
+END
+
+OPTIONTIP:Notifications
+"Одиннадцать флажков выбирают, о чём пишет лента слева вверху, ещё восемь отключают звук сигналов по видам."
+END
+
+OPTIONTIP:FeedDefeated
+"Лента слева вверху сообщает, что игрок разбит или вышел из матча."
+END
+
+OPTIONTIP:FeedBuilt
+"Лента слева вверху сообщает, что кто-то достроил супероружие."
+END
+
+OPTIONTIP:FeedReady
+"Лента слева вверху сообщает, что супероружие заряжено."
+END
+
+OPTIONTIP:FeedFired
+"Лента слева вверху сообщает, что супероружие применено."
+END
+
+OPTIONTIP:FeedPower
+"Лента слева вверху сообщает, что союзник применил умение генерала."
+END
+
+OPTIONTIP:FeedRank
+"Лента слева вверху сообщает о повышении союзника."
+END
+
+OPTIONTIP:FeedHero
+"Лента слева вверху сообщает, что вы или союзник потеряли героя."
+END
+
+OPTIONTIP:FeedCaptured
+"Лента слева вверху сообщает, что ваша сторона захватила здание или лишилась его."
+END
+
+OPTIONTIP:FeedBounty
+"Лента слева вверху считает деньги, которые союзник получает за уничтоженных врагов."
+END
+
+OPTIONTIP:FeedMoney
+"Лента слева вверху сообщает, что союзник прислал вам деньги."
+END
+
+OPTIONTIP:FeedBuilders
+"Лента слева вверху сообщает, что у вас или союзника не осталось бульдозеров или рабочих."
+END
+
+OPTIONTIP:PingLook
+"Звук сигнала «Смотрите сюда». Если выключить, метка и строка в чате останутся."
+END
+
+OPTIONTIP:PingAttack
+"Звук сигнала «Атака». Если выключить, метка и строка в чате останутся."
+END
+
+OPTIONTIP:PingHelp
+"Звук сигнала «Помощь». Если выключить, метка и строка в чате останутся."
+END
+
+OPTIONTIP:PingDefend
+"Звук сигнала «Оборона». Если выключить, метка и строка в чате останутся."
+END
+
+OPTIONTIP:PingScout
+"Звук сигнала «Разведка». Если выключить, метка и строка в чате останутся."
+END
+
+OPTIONTIP:PingEnemy
+"Звук сигнала «Здесь враг». Если выключить, метка и строка в чате останутся."
+END
+
+OPTIONTIP:PingDanger
+"Звук сигнала «Опасность». Если выключить, метка и строка в чате останутся."
+END
+
+OPTIONTIP:PingOnMyWay
+"Звук сигнала «Уже иду». Если выключить, метка и строка в чате останутся."
 END

@@ -1865,7 +1865,9 @@ static void handleCommand( const AsciiString &command )
 		return;
 	}
 
-	if (command == "screenshot")
+	// "screenshot lines" keeps the chat, the feed and the refusal on the shot
+	const Bool isKeepingLines = command == "screenshot lines";
+	if (command == "screenshot" || isKeepingLines)
 	{
 		if (TheDisplay == NULL)
 		{
@@ -1874,7 +1876,7 @@ static void handleCommand( const AsciiString &command )
 		}
 		// a shot of the HUD with the message rows empty: the last shot's "Screen Captured" note and a command's own line
 		// ("Selected across map") stood over the top middle of every review still (review 23-2)
-		if (TheInGameUI != NULL)
+		if (TheInGameUI != NULL && !isKeepingLines)
 			TheInGameUI->freeMessageResources();
 		TheDisplay->takeScreenShot();
 		replyOk( "\"screenshot\":\"requested\"" );
@@ -2426,6 +2428,28 @@ static void handleCommand( const AsciiString &command )
 		if (!TheMouse->warpCursor( x, y ))
 			TheMouse->setPosition( x, y );
 		replyOk( "\"hovered\":true" );
+		return;
+	}
+
+	/// chat <all|allies> <words>: a line of chat as if typed, ASCII only
+	if (strncmp( command.str(), "chat ", 5 ) == 0)
+	{
+		const char *const audience = command.str() + 5;
+		const Bool isToAllies = strncmp( audience, "allies ", 7 ) == 0;
+		if (!isToAllies && strncmp( audience, "all ", 4 ) != 0)
+		{
+			replyError( "chat <all|allies> <words>" );
+			return;
+		}
+		if (!IsInGameChatAvailable())
+		{
+			replyError( "no match with chat is running" );
+			return;
+		}
+		UnicodeString words;
+		words.translate( strchr( audience, ' ' ) + 1 );
+		InGameChat_sendLine( words, isToAllies ? INGAME_CHAT_ALLIES : INGAME_CHAT_EVERYONE, -1 );
+		replyOk( "\"sent\":true" );
 		return;
 	}
 

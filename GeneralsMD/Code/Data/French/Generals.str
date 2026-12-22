@@ -16565,16 +16565,8 @@ TOOLTIP:StatHealth
 "Santé"
 END
 
-TOOLTIP:StatAttackSpeed
-"Cadence d'attaque"
-END
-
 TOOLTIP:StatPerSecond
 "/s"
-END
-
-TOOLTIP:StatDamagePerSecond
-"Dégâts par seconde"
 END
 
 TOOLTIP:StatArmor
@@ -16582,7 +16574,7 @@ TOOLTIP:StatArmor
 END
 
 TOOLTIP:StatArmorStronger
-"plus résistant"
+"Blindage renforcé"
 END
 
 TOOLTIP:StatNewWeapon
@@ -16595,18 +16587,6 @@ END
 
 TOOLTIP:StatNewWeaponAir
 "Arme antiaérienne"
-END
-
-TOOLTIP:StatNewWeaponFigures
-"%d dégâts, %d portée"
-END
-
-TOOLTIP:Upgrades
-"AMÉLIORATIONS"
-END
-
-TOOLTIP:UpgradeChanges
-"CHANGEMENTS"
 END
 
 TOOLTIP:UpgradeOwned
@@ -17201,12 +17181,8 @@ GUI:HotkeysCommandBar
 "Barre commandes"
 END
 
-GUI:HotkeysChange
-"CHANGER"
-END
-
 GUI:HotkeysClear
-"AUCUNE TOUCHE"
+"RETIRER"
 END
 
 GUI:HotkeysDefault
@@ -17215,10 +17191,6 @@ END
 
 GUI:FirewallRefresh
 "ACTUALISER NAT"
-END
-
-TOOLTIP:HotkeyChange
-"Attend une nouvelle touche pour la commande ou le bouton sélectionné. Un double-clic ou Entrée dessus fait de même."
 END
 
 TOOLTIP:HotkeyClear
@@ -17245,20 +17217,8 @@ GUI:HotkeysPressHold
 "Appuyez sur une touche, ou sur Ctrl, Alt ou Maj seul. Échap annule."
 END
 
-GUI:HotkeysClash
-"%s : %s partagent cette touche. Un seul l'obtient en jeu : un ordre fixe garde la sienne, et une lettre que vous avez choisie l'emporte sur celle du jeu."
-END
-
 GUI:HotkeysAlsoOn
 "Même touche que %s."
-END
-
-GUI:HotkeysFixed
-"La même touche par défaut sur chaque barre : A attaque en mouvement, S arrêt, G garde, Y point de ralliement, V évacuation, C largage, N vente, H mines, filet de camouflage et bascule des faux bâtiments. Changer la déplace."
-END
-
-GUI:HotkeysGameKey
-"La touche d'origine du jeu est %s."
 END
 
 GUI:HotkeysMoved
@@ -17270,7 +17230,7 @@ GUI:HotkeysButtonMoved
 END
 
 GUI:HotkeysPick
-"Choisissez une commande ou un bouton, puis double-cliquez dessus ou cliquez sur Changer."
+"Cliquez sur une touche des listes et appuyez sur la nouvelle, ou faites glisser une ligne sur le clavier."
 END
 
 GUI:HotkeysOnFixedKey
@@ -18551,14 +18511,6 @@ END
 
 TOOLTIP:ArmorStructure
 "Bâtiment"
-END
-
-TOOLTIP:UpgradesHint
-"(sans → avec)"
-END
-
-TOOLTIP:UpgradeChangesHint
-"(unité de base → avec ceci)"
 END
 
 TOOLTIP:ArmorAFG_Comanche
@@ -22326,7 +22278,7 @@ TOOLTIP:KeepWrecks
 END
 
 GUI:HotkeysShow
-"Afficher"
+"Voir commandes"
 END
 
 GUI:HotkeysOffLayout
@@ -23853,36 +23805,12 @@ GUI:OptionsLegendNextMap
 "dès la carte suivante"
 END
 
-GUI:OptionsNeeds
-"Nécessite"
-END
-
-GUI:OptionsNeededBy
-"Nécessaire à"
-END
-
-GUI:OptionsChoices
-"Choix"
-END
-
-GUI:OptionsGroupAsSet
-"%s · tel que réglé"
-END
-
-GUI:OptionsNot
-"pas %s"
-END
-
 GUI:OptionsValueOn
 "Activé"
 END
 
 GUI:OptionsValueOff
 "Désactivé"
-END
-
-GUI:OptionsNeedD3D11
-"Direct3D 11"
 END
 
 GUI:OptionsTestNotRun
@@ -24103,14 +24031,6 @@ END
 
 GUI:OptionsCancel
 "Annuler"
-END
-
-GUI:HotkeysPicked
-"Sélection"
-END
-
-GUI:HotkeysAlsoOnKey
-"Aussi sur cette touche"
 END
 
 OPTIONTIP:Resolution
@@ -26149,10 +26069,6 @@ GUI:TouchPhaseDawn
 "Aube"
 END
 
-GUI:OptionsAsSetMore
-"+%d de plus"
-END
-
 GUI:OptionsRowsBelow
 "%d DE PLUS EN BAS"
 END
@@ -26287,4 +26203,544 @@ END
 
 GUI:PhotoModeBack
 "Retour"
+END
+
+TOOLTIP:StatSpeed
+"Vitesse"
+END
+
+TOOLTIP:StatRadius
+"Rayon"
+END
+
+TOOLTIP:StatReload
+"Recharge"
+END
+
+TOOLTIP:KindUnit
+"UNITÉ"
+END
+
+TOOLTIP:KindBuilding
+"BÂTIMENT"
+END
+
+TOOLTIP:KindUpgrade
+"AMÉLIORATION"
+END
+
+TOOLTIP:KindPower
+"POUVOIR"
+END
+
+TOOLTIP:StrongVersus
+"Efficace contre"
+END
+
+TOOLTIP:WeakVersus
+"Vulnérable face"
+END
+
+GUI:GraphLead
+"Avance"
+END
+
+GUI:GraphPerMinute
+"%ls/min"
+END
+
+GUI:SignalScoutPlaced
+"%s : il faut éclairer ici."
+END
+
+GUI:SignalEnemyPlaced
+"%s : ennemi ici !"
+END
+
+GUI:SignalOnTarget
+"%s : %s, %s"
+END
+
+GUI:ChatAlliesChip
+"ALLIÉS"
+END
+
+GUI:ChatEveryone
+"Tous"
+END
+
+GUI:ChatAllies
+"Alliés"
+END
+
+GUI:ChatObservers
+"Observateurs"
+END
+
+GUI:CallCash
+"$%s en caisse"
+END
+
+GUI:CallEnergy
+"%d d'énergie en trop"
+END
+
+GUI:CallEnergyShort
+"il manque %d d'énergie"
+END
+
+GUI:CallReady
+"%s : prêt"
+END
+
+GUI:CallShortOfCash
+"%s : il manque $%d"
+END
+
+GUI:CallBuyable
+"%s : je peux l'acheter"
+END
+
+GUI:CallNotYet
+"%s : pas encore"
+END
+
+GUI:FeedBuilt
+"CONSTRUIT"
+END
+
+GUI:FeedReady
+"PRÊT"
+END
+
+GUI:FeedFired
+"TIRÉ"
+END
+
+GUI:FeedUsed
+"UTILISÉ"
+END
+
+GUI:FeedRank
+"GRADE %d"
+END
+
+GUI:FeedLost
+"PERDU"
+END
+
+GUI:FeedCaptured
+"CAPTURÉ"
+END
+
+GUI:FeedBounty
+"PRIME"
+END
+
+GUI:FeedDefeated
+"VAINCU"
+END
+
+GUI:FeedLeft
+"PARTI"
+END
+
+GUI:FeedNoDozer
+"PLUS DE BULLDOZER"
+END
+
+GUI:FeedNoWorker
+"PLUS D'OUVRIER"
+END
+
+GUI:RefusedNoMoney
+"Pas assez d'argent"
+END
+
+GUI:PingScout
+"Éclairer"
+END
+
+GUI:PingEnemy
+"Ennemi ici"
+END
+
+GUI:HotkeysReset
+"RÉINITIALISER"
+END
+
+TOOLTIP:HotkeyReset
+"Remet chaque commande et chaque bouton sur la touche d'origine du jeu. Rien n'est écrit avant que vous n'acceptiez."
+END
+
+GUI:HotkeysWaiting
+"Une touche"
+END
+
+GUI:HotkeysWaiting_Short
+"Touche"
+END
+
+GUI:HotkeysEveryBar
+"Le jeu met cet ordre sur la même touche dans chaque barre. Cliquez sur sa touche pour la changer."
+END
+
+GUI:HotkeysClickKey
+"Cliquez sur sa touche et appuyez sur la nouvelle."
+END
+
+GUI:HotkeysCapSAVE_VIEW
+"Garder vue %d"
+END
+
+GUI:HotkeysCapVIEW_VIEW
+"Vue %d"
+END
+
+GUI:HotkeysCapCREATE_TEAM
+"Créer équipe %d"
+END
+
+GUI:HotkeysCapSELECT_TEAM
+"Équipe %d"
+END
+
+GUI:HotkeysCapADD_TEAM
+"Vers équipe %d"
+END
+
+GUI:HotkeysCapVIEW_TEAM
+"Voir équipe %d"
+END
+
+GUI:HotkeysCapSHORTCUT_SLOT
+"Pouvoir %d"
+END
+
+GUI:HotkeysCapCOMMAND_SLOT
+"Place %d"
+END
+
+GUI:HotkeysCapTOGGLE_CONTROL_BAR
+"Cacher barre"
+END
+
+GUI:HotkeysCapTAKE_SCREENSHOT
+"Capture"
+END
+
+GUI:HotkeysCapSELECT_ALL
+"Tout choisir"
+END
+
+GUI:HotkeysCapSELECT_ALL_MILITARY
+"Infanterie"
+END
+
+GUI:HotkeysCapSELECT_ALL_VEHICLES
+"Véhicules"
+END
+
+GUI:HotkeysCapSELECT_ALL_AIRCRAFT
+"Avions"
+END
+
+GUI:HotkeysCapSELECT_NEXT_IDLE_WORKER
+"Ouvrier libre"
+END
+
+GUI:HotkeysCapSELECT_NEXT_UNIT
+"Unité suivante"
+END
+
+GUI:HotkeysCapSELECT_PREV_UNIT
+"Unité préc."
+END
+
+GUI:HotkeysCapVIEW_COMMAND_CENTER
+"Voir la base"
+END
+
+GUI:HotkeysCapTOGGLE_FAST_FORWARD_REPLAY
+"Avance rapide"
+END
+
+GUI:HotkeysCapBEGIN_WAYPOINTS
+"Ordres en file"
+END
+
+GUI:HotkeysCapPLACE_BEACON
+"Poser balise"
+END
+
+GUI:HotkeysCapDELETE_BEACON
+"Ôter balise"
+END
+
+GUI:HotkeysCapBEGIN_CAMERA_ROTATE_LEFT
+"Tourner à g."
+END
+
+GUI:HotkeysCapBEGIN_CAMERA_ROTATE_RIGHT
+"Tourner à dr."
+END
+
+GUI:HotkeysCapBEGIN_CAMERA_ZOOM_IN
+"Zoom avant"
+END
+
+GUI:HotkeysCapBEGIN_CAMERA_ZOOM_OUT
+"Zoom arrière"
+END
+
+GUI:HotkeysCapCAMERA_RESET
+"Vue initiale"
+END
+
+GUI:HotkeysCapTOGGLE_COMMAND_TAB_GROUND
+"Onglet terre"
+END
+
+GUI:HotkeysCapTOGGLE_COMMAND_TAB_AIRCRAFT
+"Onglet avions"
+END
+
+GUI:HotkeysCapSIGNAL_ATTACK
+"Attaquez ici"
+END
+
+GUI:HotkeysCapSIGNAL_DEFEND
+"Défendez ici"
+END
+
+GUI:HotkeysCapSIGNAL_ATTENTION
+"Regardez ici"
+END
+
+GUI:OptionsTabNew
+"Nouveau"
+END
+
+GUI:OptionsNewsUpdated
+"Modifié"
+END
+
+GUI:OptionsNewsCloseAll
+"TOUT FERMER"
+END
+
+OPTIONNEWS:FeedDefeated
+"Choisissez ce que le fil et les pings vous disent."
+END
+
+OPTIONNEWS:StructureCollapse
+"Tous les bâtiments se disloquent maintenant."
+END
+
+OPTIONNEWS:SnowCover
+"La neige couvre les cartes d'hiver et garde les traces."
+END
+
+OPTIONNEWS:KeepWrecks
+"Les épaves restent jusqu'à ce qu'on roule dessus."
+END
+
+OPTIONNEWS:UnitContrast
+"Les unités se détachent du sol."
+END
+
+OPTIONNEWS:ProductionBadge
+"Ce que produit une usine, au-dessus de son toit."
+END
+
+OPTIONNEWS:DepthOfField
+"Le flou doux d'un objectif dans les cinématiques."
+END
+
+OPTIONNEWS:FoliageQuality
+"Une seule liste à présent, avec Ultra."
+END
+
+GUI:MonthDay1
+"%d janv."
+END
+
+GUI:MonthDay2
+"%d févr."
+END
+
+GUI:MonthDay3
+"%d mars"
+END
+
+GUI:MonthDay4
+"%d avr."
+END
+
+GUI:MonthDay5
+"%d mai"
+END
+
+GUI:MonthDay6
+"%d juin"
+END
+
+GUI:MonthDay7
+"%d juil."
+END
+
+GUI:MonthDay8
+"%d août"
+END
+
+GUI:MonthDay9
+"%d sept."
+END
+
+GUI:MonthDay10
+"%d oct."
+END
+
+GUI:MonthDay11
+"%d nov."
+END
+
+GUI:MonthDay12
+"%d déc."
+END
+
+GUI:OptionsSearchAt
+"%d sur %d"
+END
+
+GUI:OptionsHeadNotifications
+"Notifications"
+END
+
+GUI:OptionsMatchFeed
+"Fil de partie"
+END
+
+GUI:OptionsPingSounds
+"Sons des pings"
+END
+
+GUI:NoticeDefeated
+"Joueur éliminé"
+END
+
+GUI:NoticeBuilt
+"Superarme bâtie"
+END
+
+GUI:NoticeReady
+"Arme prête"
+END
+
+GUI:NoticeFired
+"Arme tirée"
+END
+
+GUI:NoticePower
+"Pouvoir général"
+END
+
+GUI:NoticeHero
+"Héros perdu"
+END
+
+GUI:NoticeCaptured
+"Bâtiment pris"
+END
+
+GUI:NoticeBounty
+"Prime"
+END
+
+GUI:NoticeMoney
+"Argent reçu"
+END
+
+GUI:NoticeBuilders
+"Plus d'ouvrier"
+END
+
+OPTIONTIP:Notifications
+"Onze cases choisissent ce que dit le fil en haut à gauche, huit autres coupent le son des pings, un type à la fois."
+END
+
+OPTIONTIP:FeedDefeated
+"Le fil en haut à gauche signale un joueur vaincu ou qui quitte la partie."
+END
+
+OPTIONTIP:FeedBuilt
+"Le fil en haut à gauche signale qu'une superarme vient d'être achevée."
+END
+
+OPTIONTIP:FeedReady
+"Le fil en haut à gauche signale qu'une superarme est chargée."
+END
+
+OPTIONTIP:FeedFired
+"Le fil en haut à gauche signale qu'une superarme est déclenchée."
+END
+
+OPTIONTIP:FeedPower
+"Le fil en haut à gauche signale qu'un allié utilise un pouvoir du général."
+END
+
+OPTIONTIP:FeedRank
+"Le fil en haut à gauche signale la promotion d'un allié."
+END
+
+OPTIONTIP:FeedHero
+"Le fil en haut à gauche signale que vous ou un allié perdez un héros."
+END
+
+OPTIONTIP:FeedCaptured
+"Le fil en haut à gauche signale que votre camp prend un bâtiment ou en perd un."
+END
+
+OPTIONTIP:FeedBounty
+"Le fil en haut à gauche compte l'argent qu'un allié gagne en détruisant l'ennemi."
+END
+
+OPTIONTIP:FeedMoney
+"Le fil en haut à gauche signale qu'un allié vous envoie de l'argent."
+END
+
+OPTIONTIP:FeedBuilders
+"Le fil en haut à gauche signale que vous ou un allié n'avez plus ni bulldozer ni ouvrier."
+END
+
+OPTIONTIP:PingLook
+"Le son d'un ping « Regardez ici ». Coupé, sa marque et sa ligne de discussion restent."
+END
+
+OPTIONTIP:PingAttack
+"Le son d'un ping « Attaque ». Coupé, sa marque et sa ligne de discussion restent."
+END
+
+OPTIONTIP:PingHelp
+"Le son d'un ping « À l'aide ». Coupé, sa marque et sa ligne de discussion restent."
+END
+
+OPTIONTIP:PingDefend
+"Le son d'un ping « Défense ». Coupé, sa marque et sa ligne de discussion restent."
+END
+
+OPTIONTIP:PingScout
+"Le son d'un ping « Éclairer ». Coupé, sa marque et sa ligne de discussion restent."
+END
+
+OPTIONTIP:PingEnemy
+"Le son d'un ping « Ennemi ici ». Coupé, sa marque et sa ligne de discussion restent."
+END
+
+OPTIONTIP:PingDanger
+"Le son d'un ping « Danger ». Coupé, sa marque et sa ligne de discussion restent."
+END
+
+OPTIONTIP:PingOnMyWay
+"Le son d'un ping « J'arrive ». Coupé, sa marque et sa ligne de discussion restent."
 END

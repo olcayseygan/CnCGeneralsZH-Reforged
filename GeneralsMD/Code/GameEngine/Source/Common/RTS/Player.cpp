@@ -82,6 +82,7 @@
 #include "GameClient/GameClient.h"
 #include "GameClient/GameText.h"
 #include "GameClient/InGameUI.h"
+#include "GameClient/MatchMessages.h"
 
 #include "GameLogic/AI.h"
 #include "GameLogic/AIPathfind.h"
@@ -1888,10 +1889,13 @@ void Player::onStructureConstructionComplete( Object *builder, Object *structure
 	if( TheControlBar )
 		TheControlBar->markUIDirty();
 
+	if( IsSuperweaponInMatch( structure->getTemplate() ) )
+		MatchMessages_note( NOTE_BUILT, this, MatchMessages_picture( structure->getTemplate() ), 0, NULL, structure->getPosition() );
+
 	// This object may require us to play some EVA sounds.
 	Player *localPlayer = ThePlayerList->getLocalPlayer();
 
-	if( structure->hasSpecialPower( SPECIAL_PARTICLE_UPLINK_CANNON ) || 
+	if( structure->hasSpecialPower( SPECIAL_PARTICLE_UPLINK_CANNON ) ||
 			structure->hasSpecialPower( SUPW_SPECIAL_PARTICLE_UPLINK_CANNON ) ||
 			structure->hasSpecialPower( LAZR_SPECIAL_PARTICLE_UPLINK_CANNON ) )
   {
@@ -2849,6 +2853,7 @@ void Player::doBountyForKill(const Object* killer, const Object* victim)
 		pos.set( killer->getPosition() );
 		pos.z += 10.0f; //add a little z to make it show up above the unit.
 		TheInGameUI->addMoneyText( bounty, &pos, this );
+		MatchMessages_note( NOTE_BOUNTY, this, NULL, bounty );
 	}
 }
 
@@ -3180,6 +3185,7 @@ Bool Player::setRankLevel(Int newLevel)
 	//DEBUG_LOG(("Set Rank Level %d -> %d\n",m_rankLevel,newLevel));
 
 	Int oldSPP = m_sciencePurchasePoints;
+	const Bool isPromoted = newLevel > m_rankLevel;
 
 	if (newLevel < m_rankLevel)
 	{
@@ -3214,6 +3220,8 @@ Bool Player::setRankLevel(Int newLevel)
 	const RankInfo* nextRank = TheRankInfoStore->getRankInfo(newLevel + 1, rankMod(this));
 	m_levelUp = nextRank ? nextRank->m_skillPointsNeeded : INT_MAX;
 	m_rankLevel = newLevel;
+	if (isPromoted && isPlayableSide() && TheGameLogic->getFrame() > 0)
+		MatchMessages_note(NOTE_RANK, this, NULL, newLevel);
 
 	DEBUG_ASSERTCRASH(m_skillPoints >= m_levelDown && m_skillPoints < m_levelUp, ("hmm, wrong"));
 	//DEBUG_LOG(("Rank %d, Skill %d, down %d, up %d\n",m_rankLevel,m_skillPoints, m_levelDown, m_levelUp));

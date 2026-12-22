@@ -15054,6 +15054,114 @@ GUI:SignalOnMyWayPlaced
 "%s: oraya geliyorum!"
 END
 
+GUI:SignalScoutPlaced
+"%s: burada keşif lazım."
+END
+
+GUI:SignalEnemyPlaced
+"%s: burada düşman var!"
+END
+
+GUI:SignalOnTarget
+"%s: %s, %s"
+END
+
+GUI:ChatAlliesChip
+"MÜTTEFİK"
+END
+
+GUI:ChatEveryone
+"Herkes"
+END
+
+GUI:ChatAllies
+"Müttefikler"
+END
+
+GUI:ChatObservers
+"Gözlemciler"
+END
+
+GUI:CallCash
+"Kasada $%s var"
+END
+
+GUI:CallEnergy
+"%d elektrik fazlam var"
+END
+
+GUI:CallEnergyShort
+"%d elektrik eksik"
+END
+
+GUI:CallReady
+"%s: hazır"
+END
+
+GUI:CallShortOfCash
+"%s: $%d eksik"
+END
+
+GUI:CallBuyable
+"%s: alabilirim"
+END
+
+GUI:CallNotYet
+"%s: henüz yok"
+END
+
+GUI:FeedBuilt
+"KURDU"
+END
+
+GUI:FeedReady
+"HAZIR"
+END
+
+GUI:FeedFired
+"ATEŞLEDİ"
+END
+
+GUI:FeedUsed
+"KULLANDI"
+END
+
+GUI:FeedRank
+"RÜTBE %d"
+END
+
+GUI:FeedLost
+"KAYBETTİ"
+END
+
+GUI:FeedCaptured
+"ELE GEÇİRDİ"
+END
+
+GUI:FeedBounty
+"ÖDÜL"
+END
+
+GUI:FeedDefeated
+"YENİLDİ"
+END
+
+GUI:FeedLeft
+"AYRILDI"
+END
+
+GUI:FeedNoDozer
+"DOZER KALMADI"
+END
+
+GUI:FeedNoWorker
+"İŞÇİ KALMADI"
+END
+
+GUI:RefusedNoMoney
+"Yeterli para yok"
+END
+
 GUI:PingAttack
 "Saldır"
 END
@@ -15076,6 +15184,14 @@ END
 
 GUI:PingOnMyWay
 "Geliyorum"
+END
+
+GUI:PingScout
+"Keşif"
+END
+
+GUI:PingEnemy
+"Düşman burada"
 END
 
 GUI:RequestMoneyChat
@@ -16383,16 +16499,20 @@ TOOLTIP:StatHealth
 "Can"
 END
 
-TOOLTIP:StatAttackSpeed
-"Atış hızı"
-END
-
 TOOLTIP:StatPerSecond
 "/sn"
 END
 
-TOOLTIP:StatDamagePerSecond
-"Saniyelik hasar"
+TOOLTIP:StatSpeed
+"Hız"
+END
+
+TOOLTIP:StatRadius
+"Yarıçap"
+END
+
+TOOLTIP:StatReload
+"Dolum"
 END
 
 TOOLTIP:StatArmor
@@ -16400,7 +16520,31 @@ TOOLTIP:StatArmor
 END
 
 TOOLTIP:StatArmorStronger
-"güçlenir, her vuruşun daha azı geçer"
+"Daha güçlü zırh"
+END
+
+TOOLTIP:KindUnit
+"BİRLİK"
+END
+
+TOOLTIP:KindBuilding
+"BİNA"
+END
+
+TOOLTIP:KindUpgrade
+"GELİŞTİRME"
+END
+
+TOOLTIP:KindPower
+"GÜÇ"
+END
+
+TOOLTIP:StrongVersus
+"Güçlü:"
+END
+
+TOOLTIP:WeakVersus
+"Zayıf:"
 END
 
 TOOLTIP:StatNewWeapon
@@ -16413,10 +16557,6 @@ END
 
 TOOLTIP:StatNewWeaponAir
 "Uçaksavar silahı"
-END
-
-TOOLTIP:StatNewWeaponFigures
-"%d hasar, %d menzil"
 END
 
 TOOLTIP:ArmorNo
@@ -16613,22 +16753,6 @@ END
 
 TOOLTIP:ArmorWall
 "Duvar"
-END
-
-TOOLTIP:Upgrades
-"GELİŞTİRMELER"
-END
-
-TOOLTIP:UpgradeChanges
-"ETKİLEDİKLERİ"
-END
-
-TOOLTIP:UpgradesHint
-"(onsuz → onunla)"
-END
-
-TOOLTIP:UpgradeChangesHint
-"(yalın birlik → bununla)"
 END
 
 TOOLTIP:UpgradeOwned
@@ -17480,8 +17604,8 @@ GUI:HotkeysCommandBar
 "Komut çubuğu"
 END
 
-GUI:HotkeysChange
-"DEĞİŞTİR"
+GUI:HotkeysReset
+"SIFIRLA"
 END
 
 GUI:HotkeysClear
@@ -17492,8 +17616,8 @@ GUI:HotkeysDefault
 "OYUNUN TUŞU"
 END
 
-TOOLTIP:HotkeyChange
-"Seçili komut ya da düğme için yeni bir tuş bekler. Üzerine çift tıklamak ya da Enter da aynısını yapar."
+TOOLTIP:HotkeyReset
+"Her komutu ve düğmeyi oyunun kendi tuşuna döndürür. Tuşlar Kabul Et'e bastığınızda yazılır."
 END
 
 TOOLTIP:HotkeyClear
@@ -17520,20 +17644,20 @@ GUI:HotkeysPressHold
 "Bir tuşa ya da tek başına Ctrl, Alt veya Shift tuşuna basın. Esc vazgeçer."
 END
 
-GUI:HotkeysClash
-"%s: %s aynı tuşu kullanıyor. Oyunda tuş yalnızca birinde çalışır: sabit emir kendi tuşunu korur, senin verdiğin harf oyununkinden önce gelir."
+GUI:HotkeysWaiting
+"Tuşa basın"
+END
+
+GUI:HotkeysWaiting_Short
+"Basın"
 END
 
 GUI:HotkeysAlsoOn
 "Şununla aynı tuş: %s."
 END
 
-GUI:HotkeysFixed
-"Her çubukta aynı varsayılan tuş: A saldırarak ilerle, S dur, G koru, Y toplanma noktası, V boşalt, C çatışma inişi, N sat, H mayın, kamuflaj ağı ve sahte bina geçişi. Değiştir ile taşınır."
-END
-
-GUI:HotkeysGameKey
-"Oyunun kendi tuşu %s."
+GUI:HotkeysEveryBar
+"Oyun bu emri her çubukta aynı tuşa koyar. Taşımak için tuşuna tıklayın."
 END
 
 GUI:HotkeysMoved
@@ -17545,11 +17669,15 @@ GUI:HotkeysButtonMoved
 END
 
 GUI:HotkeysPick
-"Bir komutu ya da düğmeyi bir tuşa sürükleyin ya da çift tıklayıp tuşa basın."
+"Listelerdeki bir tuşa tıklayıp yenisine basın ya da satırı klavyeye sürükleyin."
+END
+
+GUI:HotkeysClickKey
+"Tuşuna tıklayıp yenisine basın."
 END
 
 GUI:HotkeysShow
-"Göster"
+"Komut adları"
 END
 
 GUI:HotkeysOffLayout
@@ -17922,6 +18050,134 @@ END
 
 GUI:HotkeysCommandTOGGLE_KEY_GRID_TRAY
 "Takım tepsisi"
+END
+
+GUI:HotkeysCapSAVE_VIEW
+"Kaydet %d"
+END
+
+GUI:HotkeysCapVIEW_VIEW
+"Yer imi %d"
+END
+
+GUI:HotkeysCapCREATE_TEAM
+"Takım kur %d"
+END
+
+GUI:HotkeysCapSELECT_TEAM
+"Takım %d"
+END
+
+GUI:HotkeysCapADD_TEAM
+"Takıma ekle %d"
+END
+
+GUI:HotkeysCapVIEW_TEAM
+"Takıma git %d"
+END
+
+GUI:HotkeysCapSHORTCUT_SLOT
+"Güç %d"
+END
+
+GUI:HotkeysCapCOMMAND_SLOT
+"Yer %d"
+END
+
+GUI:HotkeysCapTOGGLE_CONTROL_BAR
+"Çubuğu gizle"
+END
+
+GUI:HotkeysCapTAKE_SCREENSHOT
+"Ekran resmi"
+END
+
+GUI:HotkeysCapSELECT_ALL
+"Hepsini seç"
+END
+
+GUI:HotkeysCapSELECT_ALL_MILITARY
+"Bütün piyade"
+END
+
+GUI:HotkeysCapSELECT_ALL_VEHICLES
+"Bütün araçlar"
+END
+
+GUI:HotkeysCapSELECT_ALL_AIRCRAFT
+"Hava araçları"
+END
+
+GUI:HotkeysCapSELECT_NEXT_IDLE_WORKER
+"Boştaki işçi"
+END
+
+GUI:HotkeysCapSELECT_NEXT_UNIT
+"Sonraki birlik"
+END
+
+GUI:HotkeysCapSELECT_PREV_UNIT
+"Önceki birlik"
+END
+
+GUI:HotkeysCapVIEW_COMMAND_CENTER
+"Üsse git"
+END
+
+GUI:HotkeysCapTOGGLE_FAST_FORWARD_REPLAY
+"Hızlı tekrar"
+END
+
+GUI:HotkeysCapBEGIN_WAYPOINTS
+"Sıraya koy"
+END
+
+GUI:HotkeysCapPLACE_BEACON
+"Fişek koy"
+END
+
+GUI:HotkeysCapDELETE_BEACON
+"Fişeği sil"
+END
+
+GUI:HotkeysCapBEGIN_CAMERA_ROTATE_LEFT
+"Sola döndür"
+END
+
+GUI:HotkeysCapBEGIN_CAMERA_ROTATE_RIGHT
+"Sağa döndür"
+END
+
+GUI:HotkeysCapBEGIN_CAMERA_ZOOM_IN
+"Yakına gel"
+END
+
+GUI:HotkeysCapBEGIN_CAMERA_ZOOM_OUT
+"Uzağa git"
+END
+
+GUI:HotkeysCapCAMERA_RESET
+"Kamera sıfırla"
+END
+
+GUI:HotkeysCapTOGGLE_COMMAND_TAB_GROUND
+"Kara sekmesi"
+END
+
+GUI:HotkeysCapTOGGLE_COMMAND_TAB_AIRCRAFT
+"Hava sekmesi"
+END
+
+GUI:HotkeysCapSIGNAL_ATTACK
+"Buraya saldır"
+END
+
+GUI:HotkeysCapSIGNAL_DEFEND
+"Burayı savun"
+END
+
+GUI:HotkeysCapSIGNAL_ATTENTION
+"Buraya bak"
 END
 
 // Maç yükleme ekranı (LoadScreen.cpp içindeki LoadScreenBoard)
@@ -18537,6 +18793,14 @@ END
 
 GUI:GraphShare
 "Pay"
+END
+
+GUI:GraphLead
+"Fark"
+END
+
+GUI:GraphPerMinute
+"%ls/dk"
 END
 
 GUI:GraphPeak
@@ -22735,6 +22999,98 @@ GUI:OptionsTabGeneral
 "Genel"
 END
 
+GUI:OptionsTabNew
+"Yeni"
+END
+
+GUI:OptionsNewsUpdated
+"Değişti"
+END
+
+GUI:OptionsNewsCloseAll
+"TÜMÜNÜ KAPAT"
+END
+
+OPTIONNEWS:FeedDefeated
+"Maç akışının ve pinglerin ne söyleyeceğini seç."
+END
+
+OPTIONNEWS:StructureCollapse
+"Artık her bina parçalanıyor."
+END
+
+OPTIONNEWS:SnowCover
+"Kış haritalarında kar birikir, iz tutar."
+END
+
+OPTIONNEWS:KeepWrecks
+"Enkazlar içinden bir araç geçene dek kalır."
+END
+
+OPTIONNEWS:UnitContrast
+"Birimler zeminden ayrılır."
+END
+
+OPTIONNEWS:ProductionBadge
+"Fabrikanın ürettiği şey, çatısının üstünde."
+END
+
+OPTIONNEWS:DepthOfField
+"Ara sahnelerde merceğin yumuşak odağı."
+END
+
+OPTIONNEWS:FoliageQuality
+"Artık tek liste, Ultra da var."
+END
+
+GUI:MonthDay1
+"%d Oca"
+END
+
+GUI:MonthDay2
+"%d Şub"
+END
+
+GUI:MonthDay3
+"%d Mar"
+END
+
+GUI:MonthDay4
+"%d Nis"
+END
+
+GUI:MonthDay5
+"%d May"
+END
+
+GUI:MonthDay6
+"%d Haz"
+END
+
+GUI:MonthDay7
+"%d Tem"
+END
+
+GUI:MonthDay8
+"%d Ağu"
+END
+
+GUI:MonthDay9
+"%d Eyl"
+END
+
+GUI:MonthDay10
+"%d Eki"
+END
+
+GUI:MonthDay11
+"%d Kas"
+END
+
+GUI:MonthDay12
+"%d Ara"
+END
+
 GUI:OptionsTabWorld
 "Dünya"
 END
@@ -22749,6 +23105,10 @@ END
 
 GUI:OptionsSearchEmpty
 "Eşleşen ayar bulunamadı."
+END
+
+GUI:OptionsSearchAt
+"%d / %d"
 END
 
 GUI:OptionsAdvanced
@@ -22847,36 +23207,12 @@ GUI:OptionsLegendNextMap
 "sonraki haritadan"
 END
 
-GUI:OptionsNeeds
-"Gerekenler"
-END
-
-GUI:OptionsNeededBy
-"Buna bağlı olanlar"
-END
-
-GUI:OptionsChoices
-"Seçimler"
-END
-
-GUI:OptionsGroupAsSet
-"%s · şu anki hali"
-END
-
-GUI:OptionsNot
-"%s değil"
-END
-
 GUI:OptionsValueOn
 "Açık"
 END
 
 GUI:OptionsValueOff
 "Kapalı"
-END
-
-GUI:OptionsNeedD3D11
-"Direct3D 11"
 END
 
 GUI:OptionsTestNotRun
@@ -23039,6 +23375,58 @@ GUI:OptionsHeadMarkers
 "İşaretler"
 END
 
+GUI:OptionsHeadNotifications
+"Bildirimler"
+END
+
+GUI:OptionsMatchFeed
+"Maç akışı"
+END
+
+GUI:OptionsPingSounds
+"Ping sesleri"
+END
+
+GUI:NoticeDefeated
+"Oyuncu elendi"
+END
+
+GUI:NoticeBuilt
+"Süper silah"
+END
+
+GUI:NoticeReady
+"Silah hazır"
+END
+
+GUI:NoticeFired
+"Silah ateşlendi"
+END
+
+GUI:NoticePower
+"General Gücü"
+END
+
+GUI:NoticeHero
+"Kahraman öldü"
+END
+
+GUI:NoticeCaptured
+"Bina ele geçti"
+END
+
+GUI:NoticeBounty
+"Nakit ödül"
+END
+
+GUI:NoticeMoney
+"Gelen para"
+END
+
+GUI:NoticeBuilders
+"İşçi kalmadı"
+END
+
 GUI:OptionsHeadGame
 "Oyun"
 END
@@ -23097,14 +23485,6 @@ END
 
 GUI:OptionsCancel
 "İptal"
-END
-
-GUI:HotkeysPicked
-"Seçili"
-END
-
-GUI:HotkeysAlsoOnKey
-"Bu tuşta ayrıca"
 END
 
 OPTIONTIP:Resolution
@@ -23673,6 +24053,86 @@ END
 
 OPTIONTIP:EmptyBuildingPips
 "İçinde kimse olmayan binaların üstünde boş yuvalar görünür."
+END
+
+OPTIONTIP:Notifications
+"On bir kutu sol üstteki akışın ne yazacağını seçer, sekiz kutu da ping seslerini tür tür kapatır."
+END
+
+OPTIONTIP:FeedDefeated
+"Bir oyuncu yenilince ya da maçtan ayrılınca sol üstteki akışta yazar."
+END
+
+OPTIONTIP:FeedBuilt
+"Biri süper silahını bitirince sol üstteki akışta yazar."
+END
+
+OPTIONTIP:FeedReady
+"Bir süper silah dolunca sol üstteki akışta yazar."
+END
+
+OPTIONTIP:FeedFired
+"Bir süper silah ateşlenince sol üstteki akışta yazar."
+END
+
+OPTIONTIP:FeedPower
+"Bir müttefik general gücü kullanınca sol üstteki akışta yazar."
+END
+
+OPTIONTIP:FeedRank
+"Bir müttefik terfi edince sol üstteki akışta yazar."
+END
+
+OPTIONTIP:FeedHero
+"Senin ya da bir müttefikin kahramanı ölünce sol üstteki akışta yazar."
+END
+
+OPTIONTIP:FeedCaptured
+"Tarafın bir binayı ele geçirince ya da kaptırınca sol üstteki akışta yazar."
+END
+
+OPTIONTIP:FeedBounty
+"Müttefikin öldürdükçe kazandığı para sol üstteki akışta toplanır."
+END
+
+OPTIONTIP:FeedMoney
+"Bir müttefik sana para yollayınca sol üstteki akışta yazar."
+END
+
+OPTIONTIP:FeedBuilders
+"Senin ya da bir müttefikin hiç dozeri ya da işçisi kalmayınca sol üstteki akışta yazar."
+END
+
+OPTIONTIP:PingLook
+"Buraya bak pinginin sesi. Kapalıyken işareti ve sohbet satırı yine gelir."
+END
+
+OPTIONTIP:PingAttack
+"Saldır pinginin sesi. Kapalıyken işareti ve sohbet satırı yine gelir."
+END
+
+OPTIONTIP:PingHelp
+"Yardım pinginin sesi. Kapalıyken işareti ve sohbet satırı yine gelir."
+END
+
+OPTIONTIP:PingDefend
+"Savun pinginin sesi. Kapalıyken işareti ve sohbet satırı yine gelir."
+END
+
+OPTIONTIP:PingScout
+"Keşif pinginin sesi. Kapalıyken işareti ve sohbet satırı yine gelir."
+END
+
+OPTIONTIP:PingEnemy
+"Düşman burada pinginin sesi. Kapalıyken işareti ve sohbet satırı yine gelir."
+END
+
+OPTIONTIP:PingDanger
+"Tehlike pinginin sesi. Kapalıyken işareti ve sohbet satırı yine gelir."
+END
+
+OPTIONTIP:PingOnMyWay
+"Geliyorum pinginin sesi. Kapalıyken işareti ve sohbet satırı yine gelir."
 END
 
 OPTIONTIP:Language
@@ -25171,10 +25631,6 @@ END
 
 GUI:TouchPhaseDawn
 "Şafak"
-END
-
-GUI:OptionsAsSetMore
-"+%d daha"
 END
 
 GUI:OptionsRowsBelow

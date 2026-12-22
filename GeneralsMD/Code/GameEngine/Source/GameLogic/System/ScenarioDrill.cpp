@@ -58,6 +58,7 @@
 #include "GameLogic/ScenarioDrill.h"
 #include "GameLogic/TerrainLogic.h"
 #include "GameClient/ControlBar.h"	// COMMAND_FIRED_BY_SCRIPT, the flag every script-fired power carries
+#include "GameClient/InGameUI.h"	// SignalKind
 #include "GameClient/ParticleSys.h"
 #include "GameClient/TerrainVisual.h"	// removeAllBibs, after the build check lights them
 #include "GameLogic/PartitionManager.h"
@@ -463,6 +464,17 @@ static Int tokensNeededFor( ScenarioActionType action )
 	return SCENARIO_TOKENS_STOP;
 }
 
+/// SIGNAL_KIND_COUNT for a word that names no signal
+static Int signalKindNamed( const AsciiString &word )
+{
+	static const char *const SIGNAL_WORDS[ SIGNAL_KIND_COUNT ] =
+		{ "attack", "defend", "look", "danger", "help", "onmyway", "scout", "enemy" };
+	Int kind = 0;
+	while (kind < SIGNAL_KIND_COUNT && word != SIGNAL_WORDS[ kind ])
+		++kind;
+	return kind;
+}
+
 ScenarioParseResult ScenarioDrill_parseLine( const char *line, ScenarioAction *action )
 {
 	AsciiString tokens[ SCENARIO_MAX_TOKENS ];
@@ -760,12 +772,14 @@ ScenarioParseResult ScenarioDrill_parseLine( const char *line, ScenarioAction *a
 
 		case SCENARIO_ACTION_SIGNAL:
 		{
-			if (action->selector != "attack" && action->selector != "defend" && action->selector != "look")
+			if (signalKindNamed( action->selector ) == SIGNAL_KIND_COUNT)
 				return SCENARIO_PARSE_BAD_ACTION;
 			Int next = SCENARIO_ORDER_POSITION_TOKEN;
 			const ScenarioParseResult position = parseScenarioPosition( tokens, count, &next, action );
 			if (position != SCENARIO_PARSE_OK)
 				return position;
+			if (count > next)
+				action->targetSelector = tokens[ next ];
 			break;
 		}
 	}
@@ -2938,20 +2952,39 @@ static Bool executeGroupQueue( const ScenarioAction &action, Player *player )
 	return TRUE;
 }
 
-/** An Alt+Z/X/C ally signal: MSG_PLACE_SIGNAL handed to the dispatcher as that seat's, the kind in
-	  InGameUI.h's SignalKind order.  The dispatcher's one a second per seat still holds. */
+/** An ally signal: MSG_PLACE_SIGNAL handed to the dispatcher as that seat's.  The dispatcher's one a
+	  second per seat still holds. */
 static Bool executeSignal( const ScenarioAction &action, Player *player, const Coord3D &point )
 {
-	const Int kind = action.selector == "attack" ? 0 : action.selector == "defend" ? 1 : 2;
+	const Object *target = NULL;
+	if (!action.targetSelector.isEmpty())
+	{
+		Real best = 0.0f;
+		for( Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject() )
+		{
+			if (obj->isEffectivelyDead() || !selectorMatches( action.targetSelector, obj ))
+				continue;
+			const Real distance = ThePartitionManager->getDistanceSquared( obj, &point, FROM_CENTER_2D );
+			if (target == NULL || distance < best)
+			{
+				target = obj;
+				best = distance;
+			}
+		}
+	}
+
+	const Int kind = signalKindNamed( action.selector );
 	GameMessage *msg = newInstance( GameMessage )( GameMessage::MSG_PLACE_SIGNAL );
 	msg->friend_setPlayerIndex( player->getPlayerIndex() );
-	msg->appendLocationArgument( point );
+	msg->appendLocationArgument( target ? *target->getPosition() : point );
 	msg->appendIntegerArgument( kind );
+	if (target != NULL)
+		msg->appendObjectIDArgument( target->getID() );
 	TheGameLogic->logicMessageDispatcher( msg, NULL );
 	msg->deleteInstance();
 
-	DEBUG_LOG(("SCENARIO: frame %d signal slot %d %s at (%.0f, %.0f)\n", action.frame, action.slot,
-						 action.selector.str(), point.x, point.y));
+	DEBUG_LOG(("SCENARIO: frame %d signal slot %d %s at (%.0f, %.0f) on object %u\n", action.frame, action.slot,
+						 action.selector.str(), point.x, point.y, target ? (UnsignedInt)target->getID() : 0u));
 	return TRUE;
 }
 

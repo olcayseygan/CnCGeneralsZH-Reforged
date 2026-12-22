@@ -76,6 +76,7 @@
 #include "W3DDevice/GameClient/W3DRallyMarkers.h"
 #include "W3DDevice/GameClient/W3DDisplay.h"
 #include "W3DDevice/GameClient/W3DScene.h"
+#include "W3DDevice/GameClient/W3DSmoothMotion.h"
 #include "W3DDevice/GameClient/W3DView.h"
 #include "W3DDevice/GameClient/BaseHeightMap.h"
 #include "W3DDevice/GameClient/W3DShroud.h"
@@ -477,6 +478,7 @@ void W3DInGameUI::recordDraw( void )
 	W3DGroundMarkers_clearDraw();		// nothing of the last picture's, under -cinema included
 	takeMoveHintTransforms();
 	m_playableEdgeShown = FALSE;
+	updateSignalMarks( TheSmoothMotionActive ? TheSmoothMotionAlpha : 1.0f );		// under -cinema too, which hides them
 	if( CinemaDirector_hidesHud() )
 		return;
 
@@ -515,8 +517,8 @@ void W3DInGameUI::recordDraw( void )
 	// which of the local player's units are holding a guard
 	drawGuardMarkers();
 
-	// signals' pins stand on the ground, so they take the scroll shift with their rings
-	drawSignalPins();
+	// signals stand on the ground, so they take the scroll shift with their decals
+	drawSignals();
 	TheDisplay->endRecording();
 
 	// While the map loads the display calls this every pass to paint the load screen's windows, and

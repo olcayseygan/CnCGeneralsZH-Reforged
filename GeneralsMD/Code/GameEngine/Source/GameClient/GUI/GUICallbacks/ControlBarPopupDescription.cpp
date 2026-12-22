@@ -68,6 +68,7 @@
 
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
+#include "Lib/ArabicText.h"
 #include "Lib/Clock.h"
 
 #include "Common/GlobalData.h"
@@ -75,27 +76,31 @@
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
 #include "Common/ProductionPrerequisite.h"
+#include "Common/SpecialPower.h"
+#include "Common/ThingFactory.h"
 #include "Common/ThingTemplate.h"
 #include "Common/Upgrade.h"
 #include "GameClient/AnimateWindowManager.h"
+#include "GameClient/BuildCard.h"
 #include "GameClient/DisconnectMenu.h"
 #include "GameClient/Display.h"
-#include "GameClient/GameFont.h"
 #include "GameClient/GameWindow.h"
 #include "GameClient/Gadget.h"
 #include "GameClient/GadgetTextEntry.h"
 #include "GameClient/GadgetPushButton.h"
-#include "GameClient/GadgetStaticText.h"
 #include "GameClient/GameClient.h"
 #include "GameClient/GameText.h"
 #include "GameClient/HotKey.h"
+#include "GameClient/Image.h"
 #include "GameClient/GUICallbacks.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/MetaEvent.h"
 #include "GameClient/ControlBar.h"
 #include "GameClient/ControlBarScheme.h"
 #include "GameClient/GroupPanel.h"
-#include "GameClient/DisplayStringManager.h"
+#include "GameClient/MatchMessages.h"
+#include "GameClient/TouchControls.h"
+#include "GameClient/UIStyle.h"
 #include "GameLogic/AI.h"
 #include "GameLogic/Armor.h"
 #include "GameLogic/ArmorSet.h"
@@ -110,7 +115,6 @@
 #include "GameLogic/ScriptEngine.h"
 
 #include "GameNetwork/NetworkInterface.h"
-#include "GameNetwork/GameSpy/ThreadUtils.h"		// WideCharStringToMultiByte
 #include "GameLogic/Weapon.h"		// WeaponTemplate/WeaponBonus for the build tooltip's figures
 #ifdef _INTERNAL
 // for occasional debugging...
@@ -125,16 +129,16 @@ static GameWindow *prevWindow = NULL;
 static Bool useAnimation = FALSE;
 
 //-------------------------------------------------------------------------------------------------
-/** " (Ctrl+Shift+I)" for the key the player's command map gives a meta event in a match, empty for
+/** "Ctrl+Shift+I" for the key the player's command map gives a meta event in a match, empty for
 	* one with no key.  The Idle Worker button has no letter of its own: its key is a chord in the
 	* command map, so the tooltip is the only place the button can say what it is. */
 //-------------------------------------------------------------------------------------------------
-static UnicodeString metaKeySuffix( GameMessage::Type meta )
+static UnicodeString metaKey( GameMessage::Type meta )
 {
-	UnicodeString suffix;
+	UnicodeString key;
 	// a touch screen has no keyboard, so a card names no key
 	if( TheGlobalData != NULL && TheGlobalData->m_touchControls )
-		return suffix;
+		return key;
 	for( const MetaMapRec *rec = TheMetaMap->getFirstMetaMapRec(); rec; rec = rec->m_next )
 	{
 		if( rec->m_meta != meta || rec->m_transition != DOWN || !( rec->m_usableIn & COMMANDUSABLE_GAME ) )
@@ -147,7 +151,7 @@ static UnicodeString metaKeySuffix( GameMessage::Type meta )
 		if( keyName == NULL || rec->m_key == MK_NONE )
 			continue;
 
-		AsciiString text( " (" );
+		AsciiString text;
 		if( rec->m_modState & CTRL )
 			text.concat( "Ctrl+" );
 		if( rec->m_modState & ALT )
@@ -155,15 +159,14 @@ static UnicodeString metaKeySuffix( GameMessage::Type meta )
 		if( rec->m_modState & SHIFT )
 			text.concat( "Shift+" );
 		text.concat( keyName );
-		text.concat( ")" );
-		suffix.translate( text );
+		key.translate( text );
 		break;
 	}
-	return suffix;
+	return key;
 }
 
 //-------------------------------------------------------------------------------------------------
-/** " (B)" for the key that presses the button `win`, empty for one with no key.  The label's '&'
+/** "B" for the key that presses the button `win`, empty for one with no key.  The label's '&'
 	* letter is only the game's default: the key the player gave it, a fixed order letter, the grid's
 	* letter or none at all is what setControlCommand paints on the cameo, so the card reads it there.
 	* The painted text counts only while the hotkey map binds that letter to this very window, since
@@ -171,75 +174,50 @@ static UnicodeString metaKeySuffix( GameMessage::Type meta )
 	* (showBuildTooltipLayout, repopulateBuildTooltipLayout): the window under the pointer is
 	* prevWindow then, hence the check that it carries `command`. */
 //-------------------------------------------------------------------------------------------------
-static UnicodeString paintedKeySuffix( GameWindow *win, const CommandButton *command )
+static UnicodeString paintedKey( GameWindow *win, const CommandButton *command )
 {
-	UnicodeString suffix;
 	if( ( TheGlobalData != NULL && TheGlobalData->m_touchControls ) || win == NULL || TheHotKeyManager == NULL || !BitTest( win->winGetStyle(), GWS_PUSH_BUTTON )
 			|| (const CommandButton *)GadgetButtonGetData( win ) != command )
-		return suffix;
+		return UnicodeString::TheEmptyString;
 	const UnicodeString painted = win->winGetText();
 	Bool pressable = FALSE;
 	// Key Grid paints the key of the place, which presses it with no hotkey map entry
 	const Bool byPlace = TheControlBar && painted.compare( TheControlBar->keyGridLabel( win ) ) == 0;
 	if( painted.isEmpty() || ( !byPlace && ( painted.getLength() != 1
 			|| TheHotKeyManager->findHotKey( HotKeyManager::nameOf( painted.getCharAt( 0 ) ), &pressable ) != win ) ) )
-		return suffix;
-	suffix = u" (";
-	suffix.concat( painted );
-	suffix.concat( u")" );
+		return UnicodeString::TheEmptyString;
+	return painted;
+}
+
+/// " (Ctrl+W)" for a line of a tooltip, nothing while the command has no key
+UnicodeString ControlBar_metaKeySuffix( Int meta )
+{
+	const UnicodeString key = metaKey( (GameMessage::Type)meta );
+	UnicodeString suffix;
+	if( !key.isEmpty() )
+		suffix.format( u" (%ls)", key.str() );
 	return suffix;
 }
 
-/// metaKeySuffix for the bar's own code-made keys (Key Grid's tray switch)
-UnicodeString ControlBar_metaKeySuffix( Int meta )
-{
-	return metaKeySuffix( (GameMessage::Type)meta );
-}
-
-/// A label whose %s takes metaKeySuffix: "Ground units%s: ..." reads "Ground units (Ctrl+W): ...",
+/// A label whose %s takes ControlBar_metaKeySuffix: "Ground units%s: ..." reads "Ground units (Ctrl+W): ...",
 /// and "Ground units: ..." while the command has no key
 UnicodeString ControlBar_withMetaKey( const UnicodeString& label, Int meta )
 {
-	const UnicodeString suffix = metaKeySuffix( (GameMessage::Type)meta );
+	const UnicodeString suffix = ControlBar_metaKeySuffix( meta );
 	UnicodeString text;
 	text.format( label, suffix.str() );
 	return text;
 }
 
 //-------------------------------------------------------------------------------------------------
-/** What the build tooltip says beyond retail's name, price and description, piece by piece, the
-	* way Reforged's card laid it out; ControlBarPopupDescription.wnd gets it as lines of its text. */
+/** One thing an upgrade does to a unit: the figure under `label` goes from `from` to `to`, or, with
+	* the two alike, what the label says by itself ("Stronger armor"). */
 //-------------------------------------------------------------------------------------------------
-/** One line of what an upgrade does: the figure under `label`, a string table label, goes from `from` to `to`. */
-struct BuildTooltipChange
+struct FigureChange
 {
-	const char *label;
-	std::string from;
-	std::string to;
-};
-
-/** An upgrade and what it does to one unit.  On a unit's card `name` is the upgrade's; on an
-	* upgrade's card it is the unit's. */
-struct BuildTooltipUpgrade
-{
-	UnicodeString name;
-	Bool owned;										///< the player has it already
-	std::vector< BuildTooltipChange > changes;
-};
-
-struct BuildTooltipCard
-{
-	Bool hasStats;								///< a unit's card: the figures below are there
-	Int health;										///< 0 for a body that cannot be hurt
-	Int damage;										///< the main weapon's, with the upgrades the player owns; 0 for no weapon
-	Int range;
-	Real attacksPerSecond;				///< shots a second over a whole clip and its reload
-	Int damagePerSecond;
-	UnicodeString armor;					///< the unconditioned armour's class, empty for none
-	Int speed;										///< the normal locomotor's top speed a second, 0 for none
-	Int power;										///< EnergyProduction: what it adds to the base's power, negative for what it draws
-	Bool structure;
-	std::vector< BuildTooltipUpgrade > upgrades;	///< a unit's upgrades, or the units an upgrade changes
+	UnicodeString label;
+	Int from, to;
+	Bool isCounted( void ) const { return from != to; }
 };
 
 /** One weapon slot's figures; `weapon` NULL for a slot with nothing in it that hurts. */
@@ -277,6 +255,7 @@ struct UpgradeEffect
 {
 	Bool weaponSet;				///< WeaponSetUpgrade: the PLAYER_UPGRADE weapon set
 	Bool weaponBonus;			///< WeaponBonusUpgrade: the PLAYER_UPGRADE weapon bonus
+	Bool projectileBonus;	///< the same module on a weapon's projectile (the Raptor's missile): the bonus to its damage alone
 	Bool armor;						///< ArmorUpgrade, which the tooltip names without a figure
 	Real addHealth;				///< MaxHealthUpgrade
 };
@@ -285,6 +264,7 @@ static void addEffect( UpgradeEffect &into, const UpgradeEffect &effect )
 {
 	into.weaponSet = into.weaponSet || effect.weaponSet;
 	into.weaponBonus = into.weaponBonus || effect.weaponBonus;
+	into.projectileBonus = into.projectileBonus || effect.projectileBonus;
 	into.armor = into.armor || effect.armor;
 	into.addHealth += effect.addHealth;
 }
@@ -293,21 +273,23 @@ typedef std::map< std::string, UpgradeEffect > UpgradeEffects;
 
 //-------------------------------------------------------------------------------------------------
 /** Every upgrade that triggers one of `thing`'s weapon, armour or health upgrade modules, by the
-	* upgrade's name, and what it does.  A module that wants all its triggers at once is counted under
-	* each of them alone. */
+	* upgrade's name, and what it does; of a weapon's projectile only the weapon bonus counts.  A module
+	* that wants all its triggers at once is counted under each of them alone. */
 // ponytail: RequiresAllTriggers is read as any trigger; no stock unit hangs a figure on two upgrades at once
 //-------------------------------------------------------------------------------------------------
-static void findUpgradeEffects( const ThingTemplate *thing, UpgradeEffects &effects )
+static void findModuleEffects( const ThingTemplate *thing, Bool isProjectile, UpgradeEffects &effects )
 {
 	const ModuleInfo &modules = thing->getBehaviorModuleInfo();
 	for( Int m = 0; m < modules.getCount(); ++m )
 	{
 		const AsciiString &module = modules.getNthName( m );
 		UpgradeEffect effect = {};
-		if( module.compareNoCase( "WeaponSetUpgrade" ) == 0 )
+		if( module.compareNoCase( "WeaponBonusUpgrade" ) == 0 )
+			( isProjectile ? effect.projectileBonus : effect.weaponBonus ) = TRUE;
+		else if( isProjectile )
+			continue;
+		else if( module.compareNoCase( "WeaponSetUpgrade" ) == 0 )
 			effect.weaponSet = TRUE;
-		else if( module.compareNoCase( "WeaponBonusUpgrade" ) == 0 )
-			effect.weaponBonus = TRUE;
 		else if( module.compareNoCase( "ArmorUpgrade" ) == 0 )
 			effect.armor = TRUE;
 		else if( module.compareNoCase( "MaxHealthUpgrade" ) == 0 )
@@ -319,6 +301,41 @@ static void findUpgradeEffects( const ThingTemplate *thing, UpgradeEffects &effe
 		for( size_t trigger = 0; trigger < mux.m_activationUpgradeNames.size(); ++trigger )
 			addEffect( effects[ mux.m_activationUpgradeNames[ trigger ].str() ], effect );
 	}
+}
+
+/// what a build button puts on the field: a Technical's button names a shell with no weapon or speed, built as
+/// one of its variations, which share their figures
+static const ThingTemplate *builtAs( const ThingTemplate *thing )
+{
+	const std::vector< AsciiString > &variations = thing->getBuildVariations();
+	const ThingTemplate *built = variations.empty() ? NULL : TheThingFactory->findTemplate( variations.front(), FALSE );
+	return built ? built : thing;
+}
+
+static UpgradeEffects findUpgradeEffects( const ThingTemplate *thing )
+{
+	UpgradeEffects effects;
+	findModuleEffects( thing, FALSE, effects );
+	const WeaponTemplateSetVector &sets = thing->getWeaponTemplateSets();
+	for( size_t set = 0; set < sets.size(); ++set )
+	{
+		for( Int slot = PRIMARY_WEAPON; slot < WEAPONSLOT_COUNT; ++slot )
+		{
+			const WeaponTemplate *weapon = sets[ set ].getNth( (WeaponSlotType)slot );
+			if( weapon && weapon->getProjectileTemplate() )
+				findModuleEffects( weapon->getProjectileTemplate(), TRUE, effects );
+		}
+	}
+	return effects;
+}
+
+/// does an upgrade raise what this weapon's own projectile does, where the unit may fire others beside it
+static Bool hasRaisedProjectile( const WeaponTemplate *weapon )
+{
+	UpgradeEffects effects;
+	if( weapon->getProjectileTemplate() )
+		findModuleEffects( weapon->getProjectileTemplate(), TRUE, effects );
+	return !effects.empty();
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -353,9 +370,10 @@ static const WeaponTemplate *suicideBomb( const ThingTemplate *thing )
 	* that heals, clears or unloads: a dozer's mine disarming "weapon" does 1 damage at a range of 5
 	* so that it can be aimed, and an Ambulance's cleanup is the same.  A weapon that reaches nobody but
 	* its user stands for the bomb his death fires, and one whose blast kills its user goes off once,
-	* so it has no rate and no damage a second. */
+	* so it has no rate and no damage a second.  `blast` is the bonus the damage is done with, the
+	* projectile's own beside the shooter's `bonus`. */
 //-------------------------------------------------------------------------------------------------
-static WeaponFigures weaponFigures( const ThingTemplate *thing, const WeaponTemplate *weapon, const WeaponBonus &bonus )
+static WeaponFigures weaponFigures( const ThingTemplate *thing, const WeaponTemplate *weapon, const WeaponBonus &bonus, const WeaponBonus &blast )
 {
 	WeaponFigures figure = {};
 	if( ( weapon->getAffectsMask() & ( WEAPON_AFFECTS_ALLIES | WEAPON_AFFECTS_ENEMIES | WEAPON_AFFECTS_NEUTRALS ) ) == 0 )
@@ -369,7 +387,7 @@ static WeaponFigures weaponFigures( const ThingTemplate *thing, const WeaponTemp
 			|| !IsHealthDamagingDamage( type ) )
 		return figure;
 
-	const Real damage = weapon->getPrimaryDamage( bonus );
+	const Real damage = weapon->getPrimaryDamage( blast );
 	if( damage <= 0.0f )
 		return figure;
 	const Real delay = max( 1.0f, INT_TO_REAL( weapon->getMinDelayBetweenShots() + weapon->getMaxDelayBetweenShots() ) * 0.5f
@@ -396,7 +414,8 @@ static UnitFigures figuresOf( const ThingTemplate *thing, const UpgradeEffect &e
 	WeaponSetFlags setFlags;
 	if( effect.weaponSet )
 		setFlags.set( WEAPONSET_PLAYER_UPGRADE );
-	const WeaponBonusConditionFlags bonusFlags = effect.weaponBonus ? ( 1 << WEAPONBONUSCONDITION_PLAYER_UPGRADE ) : 0;
+	const WeaponBonusConditionFlags raised = 1 << WEAPONBONUSCONDITION_PLAYER_UPGRADE;
+	const WeaponBonusConditionFlags bonusFlags = effect.weaponBonus ? raised : 0;
 	const WeaponTemplateSet *set = thing->findWeaponTemplateSet( setFlags );
 	for( Int slot = PRIMARY_WEAPON; set && slot < WEAPONSLOT_COUNT; ++slot )
 	{
@@ -404,59 +423,60 @@ static UnitFigures figuresOf( const ThingTemplate *thing, const UpgradeEffect &e
 		if( weapon == NULL )
 			continue;
 
-		WeaponBonus bonus;
-		TheGlobalData->m_weaponBonusSet->appendBonuses( bonusFlags, bonus );
-		if( weapon->getExtraBonus() )
-			weapon->getExtraBonus()->appendBonuses( bonusFlags, bonus );
-		figures.slots[ slot ] = weaponFigures( thing, weapon, bonus );
+		auto bonusOf = [ weapon ]( WeaponBonusConditionFlags flags )
+		{
+			WeaponBonus bonus;
+			TheGlobalData->m_weaponBonusSet->appendBonuses( flags, bonus );
+			if( weapon->getExtraBonus() )
+				weapon->getExtraBonus()->appendBonuses( flags, bonus );
+			return bonus;
+		};
+		const Bool isBlastRaised = effect.projectileBonus && hasRaisedProjectile( weapon );
+		figures.slots[ slot ] = weaponFigures( thing, weapon, bonusOf( bonusFlags ), bonusOf( isBlastRaised ? raised : bonusFlags ) );
 	}
 	return figures;
 }
 
-static std::string wholeFigure( Real value )
+/// "Damage/s"
+static UnicodeString damagePerSecondLabel( void )
 {
-	return std::to_string( REAL_TO_INT( value ) );
-}
-
-/** Attacks a second, two decimals and the string table's unit: "1.25/s". */
-static std::string rateFigure( Real value )
-{
-	char text[ 32 ];
-	snprintf( text, sizeof( text ), "%.2f", value );
-	return text + WideCharStringToMultiByte( TheGameText->fetch( "TOOLTIP:StatPerSecond" ).str() );
+	UnicodeString label = TheGameText->fetch( "TOOLTIP:StatDamage" );
+	label.concat( TheGameText->fetch( "TOOLTIP:StatPerSecond" ) );
+	return label;
 }
 
 //-------------------------------------------------------------------------------------------------
-/** The lines that tell `from` and `to` apart.  The main weapon is compared figure by figure when
-	* the upgrade leaves it in its slot; any other weapon the upgrade puts in, a Ranger's grenade or a
-	* Humvee's missile, is a line of its own with its damage and range.  Then the armour, when
-	* `effect` changes it. */
+/** What tells `from` and `to` apart, the figure a player asks about first in front.  The main weapon
+	* is compared figure by figure when the upgrade leaves it in its slot, its rate only where its damage
+	* stays; any other weapon the upgrade puts in, a Ranger's grenade or a Humvee's missile, is named.
+	* Then the armour, when `effect` changes it. */
 //-------------------------------------------------------------------------------------------------
-static void putChanges( const UnitFigures &from, const UnitFigures &to, const UpgradeEffect &effect,
-												std::vector< BuildTooltipChange > &changes )
+static std::vector< FigureChange > changesBetween( const UnitFigures &from, const UnitFigures &to, const UpgradeEffect &effect )
 {
-	if( wholeFigure( from.health ) != wholeFigure( to.health ) )
+	std::vector< FigureChange > changes;
+	auto compare = [ &changes ]( const UnicodeString &label, Real before, Real after )
 	{
-		const BuildTooltipChange health = { "TOOLTIP:StatHealth", wholeFigure( from.health ), wholeFigure( to.health ) };
-		changes.push_back( health );
-	}
+		const FigureChange change = { label, REAL_TO_INT( before ), REAL_TO_INT( after ) };
+		if( change.isCounted() )
+			changes.push_back( change );
+		return change.isCounted();
+	};
+	auto say = [ &changes ]( const char *label )
+	{
+		const FigureChange change = { TheGameText->fetch( label ), 0, 0 };
+		changes.push_back( change );
+	};
 
 	const Int main = from.mainSlot();
 	if( main != WEAPONSLOT_COUNT && to.slots[ main ].weapon )
 	{
 		const WeaponFigures &before = from.slots[ main ];
 		const WeaponFigures &after = to.slots[ main ];
-		const BuildTooltipChange damage = { "TOOLTIP:StatDamage", wholeFigure( before.damage ), wholeFigure( after.damage ) };
-		const BuildTooltipChange speed = { "TOOLTIP:StatAttackSpeed", rateFigure( before.attacksPerSecond ), rateFigure( after.attacksPerSecond ) };
-		const BuildTooltipChange perSecond = { "TOOLTIP:StatDamagePerSecond", wholeFigure( before.damage * before.attacksPerSecond ),
-																				 wholeFigure( after.damage * after.attacksPerSecond ) };
-		const BuildTooltipChange range = { "TOOLTIP:StatRange", wholeFigure( before.range ), wholeFigure( after.range ) };
-
-		const BuildTooltipChange *candidates[] = { &damage, &speed, &perSecond, &range };
-		for( Int each = 0; each < (Int)ARRAY_SIZE( candidates ); ++each )
-			if( candidates[ each ]->from != candidates[ each ]->to )
-				changes.push_back( *candidates[ each ] );
+		if( !compare( TheGameText->fetch( "TOOLTIP:StatDamage" ), before.damage, after.damage ) )
+			compare( damagePerSecondLabel(), before.damage * before.attacksPerSecond, after.damage * after.attacksPerSecond );
+		compare( TheGameText->fetch( "TOOLTIP:StatRange" ), before.range, after.range );
 	}
+	compare( TheGameText->fetch( "TOOLTIP:StatHealth" ), from.health, to.health );
 
 	for( Int slot = PRIMARY_WEAPON; slot < WEAPONSLOT_COUNT; ++slot )
 	{
@@ -468,19 +488,12 @@ static void putChanges( const UnitFigures &from, const UnitFigures &to, const Up
 		const Int aims = after.weapon->getAntiMask();
 		const Bool atGround = ( aims & WEAPON_ANTI_GROUND ) != 0;
 		const Bool atAir = ( aims & WEAPON_ANTI_AIRBORNE_VEHICLE ) != 0;
-		const char *label = atGround == atAir ? "TOOLTIP:StatNewWeapon" : ( atAir ? "TOOLTIP:StatNewWeaponAir" : "TOOLTIP:StatNewWeaponGround" );
-
-		UnicodeString figures;
-		figures.format( TheGameText->fetch( "TOOLTIP:StatNewWeaponFigures" ), REAL_TO_INT( after.damage ), REAL_TO_INT( after.range ) );
-		const BuildTooltipChange weapon = { label, "", WideCharStringToMultiByte( figures.str() ) };
-		changes.push_back( weapon );
+		say( atGround == atAir ? "TOOLTIP:StatNewWeapon" : ( atAir ? "TOOLTIP:StatNewWeaponAir" : "TOOLTIP:StatNewWeaponGround" ) );
 	}
 
 	if( effect.armor )
-	{
-		const BuildTooltipChange armor = { "TOOLTIP:StatArmor", "", WideCharStringToMultiByte( TheGameText->fetch( "TOOLTIP:StatArmorStronger" ).str() ) };
-		changes.push_back( armor );
-	}
+		say( "TOOLTIP:StatArmorStronger" );
+	return changes;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -499,13 +512,13 @@ static UpgradeEffect ownedEffect( const UpgradeEffects &effects, const Player *p
 }
 
 //-------------------------------------------------------------------------------------------------
-/** What the build button that sells `upgrade` calls it, so a unit's card and the upgrade's own card
-	* say the same name: the upgrade's own label reads "Ranger Flash-Bang Grenades" where its button
-	* reads "Flash-Bang Grenades".  The selection's own buttons first, since several buttons sell one
-	* upgrade under labels that differ ("Flash-Bang Grenade" on one, "Grenades" on the Barracks'); then
-	* any button; the upgrade's label when no button sells it. */
+/** The button that sells `upgrade`, for its picture and its words, so a unit's card and the upgrade's
+	* own card say the same name: the upgrade's own label reads "Ranger Flash-Bang Grenades" where its
+	* button reads "Flash-Bang Grenades".  The selection's own buttons first, since several buttons sell
+	* one upgrade under labels that differ ("Flash-Bang Grenade" on one, "Grenades" on the Barracks');
+	* then any button; NULL when none sells it. */
 //-------------------------------------------------------------------------------------------------
-static UnicodeString upgradeButtonName( const UpgradeTemplate *upgrade )
+static const CommandButton *upgradeButton( const UpgradeTemplate *upgrade )
 {
 	const Drawable *selected = TheInGameUI->getFirstSelectedDrawable();
 	const Object *seller = selected ? selected->getObject() : NULL;
@@ -514,53 +527,84 @@ static UnicodeString upgradeButtonName( const UpgradeTemplate *upgrade )
 	{
 		const CommandButton *button = set->getCommandButton( slot );
 		if( button && button->getUpgradeTemplate() == upgrade && button->getTextLabel().isNotEmpty() )
-			return TheGameText->fetch( button->getTextLabel() );
+			return button;
 	}
 
 	for( const CommandButton *button = TheControlBar->getCommandButtons(); button; button = button->getNext() )
 		if( button->getUpgradeTemplate() == upgrade && button->getTextLabel().isNotEmpty() )
-			return TheGameText->fetch( button->getTextLabel() );
-	return TheGameText->fetch( upgrade->getDisplayNameLabel() );
+			return button;
+	return NULL;
+}
+
+/// a figure of the card, `better` in green when the upgrades still to be bought would change it
+static BuildCard::Figure figure( Int icon, const UnicodeString &label, Real now, Real better )
+{
+	const Int value = REAL_TO_INT( now ), later = REAL_TO_INT( better );
+	const BuildCard::Figure put = { icon, label, UIStyle::grouped( value ), later == value ? UnicodeString::TheEmptyString : UIStyle::grouped( later ) };
+	return put;
+}
+
+/// "+25 Damage, +50 Range", and what has no figure by its own words
+static UnicodeString gainsText( const std::vector< FigureChange > &changes )
+{
+	UnicodeString text;
+	for( size_t each = 0; each < changes.size(); ++each )
+	{
+		UnicodeString gain = changes[ each ].label;
+		if( changes[ each ].isCounted() )
+			gain.format( u"%+d %ls", changes[ each ].to - changes[ each ].from, changes[ each ].label.str() );
+		if( each > 0 )
+			text.concat( u", " );
+		text.concat( gain );
+	}
+	return text;
 }
 
 //-------------------------------------------------------------------------------------------------
-/** A unit's card: its figures with the upgrades the player owns, and each upgrade that changes one
-	* of them with what it changes, from the figure without it to the figure with it. */
+/** A unit's health and weapon with the upgrades the player owns, in green what they would be with the
+	* rest, and a row for each upgrade that changes one of them: what it adds, or that he has it. */
 //-------------------------------------------------------------------------------------------------
-static void putUnitFigures( BuildTooltipCard &card, const ThingTemplate *thing, const Player *player )
+static void putWeaponAndUpgrades( BuildCard &card, const ThingTemplate *thing, const Player *player )
 {
-	UpgradeEffects effects;
-	findUpgradeEffects( thing, effects );
-
-	const UpgradeEffect owned = ownedEffect( effects, player, "" );
-	const UnitFigures now = figuresOf( thing, owned );
-	card.health = REAL_TO_INT( now.health );
-	const Int main = now.mainSlot();
-	if( main != WEAPONSLOT_COUNT )
-	{
-		const WeaponFigures &weapon = now.slots[ main ];
-		card.damage = REAL_TO_INT( weapon.damage );
-		card.range = REAL_TO_INT( weapon.range );
-		card.attacksPerSecond = weapon.attacksPerSecond;
-		card.damagePerSecond = REAL_TO_INT( weapon.damage * weapon.attacksPerSecond );
-	}
-
+	const UpgradeEffects effects = findUpgradeEffects( thing );
+	UpgradeEffect all = {};
 	for( UpgradeEffects::const_iterator effect = effects.begin(); effect != effects.end(); ++effect )
 	{
 		const UpgradeTemplate *upgrade = TheUpgradeCenter->findUpgrade( effect->first.c_str() );
 		if( upgrade == NULL )
 			continue;
-
-		BuildTooltipUpgrade entry;
-		entry.name = upgradeButtonName( upgrade );
-		entry.owned = player->hasUpgradeComplete( upgrade );
-		UpgradeEffect without = ownedEffect( effects, player, effect->first );
+		addEffect( all, effect->second );
+		const UpgradeEffect without = ownedEffect( effects, player, effect->first );
 		UpgradeEffect with = without;
 		addEffect( with, effect->second );
-		putChanges( figuresOf( thing, without ), figuresOf( thing, with ), effect->second, entry.changes );
-		if( !entry.changes.empty() )
-			card.upgrades.push_back( entry );
+		const std::vector< FigureChange > changes = changesBetween( figuresOf( thing, without ), figuresOf( thing, with ), effect->second );
+		if( changes.empty() )
+			continue;
+
+		const CommandButton *button = upgradeButton( upgrade );
+		BuildCard::Row row;
+		// no button sells a general's talent, and it has no picture of its own: the promotion's star stands for it
+		row.picture = button ? button->getButtonImage() : TheMappedImageCollection->findImageByName( "ReforgedChatStar" );
+		row.name = TouchControls_withoutHotkey( TheGameText->fetch( button ? button->getTextLabel() : upgrade->getDisplayNameLabel() ) );
+		if( player->hasUpgradeComplete( upgrade ) )
+			row.label = TheGameText->fetch( "TOOLTIP:UpgradeOwned" );
+		else
+			row.better = gainsText( changes );
+		card.rows.push_back( row );
 	}
+
+	const UnitFigures now = figuresOf( thing, ownedEffect( effects, player, "" ) ), later = figuresOf( thing, all );
+	if( REAL_TO_INT( now.health ) > 0 )
+		card.body.push_back( figure( ControlBarTooltipImages::ICON_HEALTH, TheGameText->fetch( "TOOLTIP:StatHealth" ), now.health, later.health ) );
+	const Int main = now.mainSlot();
+	if( main == WEAPONSLOT_COUNT )
+		return;
+	const WeaponFigures &weapon = now.slots[ main ], &better = later.slots[ main ].weapon ? later.slots[ main ] : weapon;
+	card.weapon.push_back( figure( ControlBarTooltipImages::ICON_DAMAGE, TheGameText->fetch( "TOOLTIP:StatDamage" ), weapon.damage, better.damage ) );
+	// a bomb that kills its carrier goes off once, so it does nothing a second
+	if( weapon.attacksPerSecond > 0.0f )
+		card.weapon.push_back( figure( ControlBarTooltipImages::ICON_RATE, damagePerSecondLabel(), weapon.damage * weapon.attacksPerSecond, better.damage * better.attacksPerSecond ) );
+	card.weapon.push_back( figure( ControlBarTooltipImages::ICON_RANGE, TheGameText->fetch( "TOOLTIP:StatRange" ), weapon.range, better.range ) );
 }
 
 enum
@@ -574,32 +618,41 @@ enum
 	* every template found the campaign's copies of a Ranger or a Crusader as well, one of them with a
 	* range of 999996.  Done only when the card is filled in, on hovering and when the bar changes. */
 //-------------------------------------------------------------------------------------------------
-static void putUpgradeTargets( BuildTooltipCard &card, const UpgradeTemplate *upgrade, const Player *player )
+static void putUpgradeTargets( BuildCard &card, const UpgradeTemplate *upgrade, const Player *player )
 {
 	const UpgradeEffect plain = {};
 	std::set< WideCharString > named;
 	for( const CommandButton *button = TheControlBar->getCommandButtons(); button; button = button->getNext() )
 	{
-		if( card.upgrades.size() >= UPGRADE_TARGETS_SHOWN )
+		if( card.rows.size() >= UPGRADE_TARGETS_SHOWN )
 			break;
 		const ThingTemplate *thing = button->getThingTemplate();
 		if( thing == NULL || thing->getDefaultOwningSide() != player->getSide() || named.count( thing->getDisplayName().str() ) )
 			continue;
 
-		UpgradeEffects effects;
-		findUpgradeEffects( thing, effects );
+		const ThingTemplate *built = builtAs( thing );
+		const UpgradeEffects effects = findUpgradeEffects( built );
 		UpgradeEffects::const_iterator effect = effects.find( upgrade->getUpgradeName().str() );
 		if( effect == effects.end() )
 			continue;
 
-		BuildTooltipUpgrade entry;
-		entry.name = thing->getDisplayName();
-		entry.owned = FALSE;
-		putChanges( figuresOf( thing, plain ), figuresOf( thing, effect->second ), effect->second, entry.changes );
-		if( entry.changes.empty() )
+		const std::vector< FigureChange > changes = changesBetween( figuresOf( built, plain ), figuresOf( built, effect->second ), effect->second );
+		if( changes.empty() )
 			continue;
 		named.insert( thing->getDisplayName().str() );
-		card.upgrades.push_back( entry );
+		BuildCard::Row row;
+		row.picture = MatchMessages_picture( thing );
+		row.name = thing->getDisplayName();
+		const FigureChange &change = changes.front();
+		if( change.isCounted() )
+		{
+			row.label = change.label;
+			row.value = UIStyle::grouped( change.from );
+			row.better = UIStyle::grouped( change.to );
+		}
+		else
+			row.better = change.label;
+		card.rows.push_back( row );
 	}
 }
 
@@ -645,50 +698,147 @@ static Int topSpeed( const ThingTemplate *thing )
 }
 
 //-------------------------------------------------------------------------------------------------
-/** `text` without its lines that end in ": <figure>", and the blank lines left at its end.  EA wrote
-	* "Power Required: 1" or "Power Provided: 5" into every building's description, in every language,
-	* and the card's power cell says it now. */
+/** Does the line end in ": 5", the building's power in words?  EA wrote "Power Required: 1" or "Power
+	* Provided: 5" into every building's description, in every language, and the card has a figure for it. */
 // ponytail: matched by the figure, not the words, so it holds in every language; a building whose
 // description ends another line in the same ": N" loses that line too, none of the stock ones does
 //-------------------------------------------------------------------------------------------------
-static UnicodeString withoutFigureLine( const UnicodeString &text, Int figure )
+static Bool endsInFigure( const WideCharString &line, Int figure )
 {
 	UnicodeString tail;
 	tail.format( u": %d", figure );
 	const WideCharString end = tail.str();
-	const WideCharString whole = text.str();
-	std::vector< WideCharString > kept;
-	for( size_t from = 0; from <= whole.size(); )
-	{
-		size_t to = whole.find( u'\n', from );
-		if( to == WideCharString::npos )
-			to = whole.size();
-		const WideCharString line = whole.substr( from, to - from );
-		const size_t last = line.find_last_not_of( u' ' );
-		const WideCharString trimmed = last == WideCharString::npos ? WideCharString() : line.substr( 0, last + 1 );
-		if( trimmed.size() < end.size() || trimmed.compare( trimmed.size() - end.size(), end.size(), end ) != 0 )
-			kept.push_back( line );
-		from = to + 1;
-	}
-	while( !kept.empty() && kept.back().find_first_not_of( u' ' ) == WideCharString::npos )
-		kept.pop_back();
-
-	UnicodeString out;
-	for( size_t each = 0; each < kept.size(); ++each )
-	{
-		if( each > 0 )
-			out.concat( u"\n" );
-		out.concat( kept[ each ].c_str() );
-	}
-	return out;
+	return line.size() >= end.size() && line.compare( line.size() - end.size(), end.size(), end ) == 0;
 }
 
-/// what the card's draw puts beside the texts, filled by populateBuildTooltipLayout
-static BuildTooltipFigures theFigures;
-
-const BuildTooltipFigures& ControlBarBuildTooltipFigures( void )
+/// ... or in a clock, EA's "Countdown Timer: 6:00" of a general's power, which holds at one game speed alone
+static Bool endsInClock( const WideCharString &line )
 {
-	return theFigures;
+	const WideCharString last = line.substr( line.rfind( u' ' ) + 1 );
+	const size_t colon = last.find( u':' );
+	return colon != WideCharString::npos && colon > 0 && colon + 1 < last.size() && last.find_first_not_of( u"0123456789:" ) == WideCharString::npos;
+}
+
+/// which of `forms` a line opens with, empty for none; a language that declines "Strong vs." lists its forms as "a|b"
+static UnicodeString openingOf( const WideCharString &line, const UnicodeString &forms )
+{
+	const WideCharString all = forms.str();
+	for( size_t from = 0, to; from < all.size(); from = to + 1 )
+	{
+		to = min( all.find( u'|', from ), all.size() );
+		if( line.compare( 0, to - from, all, from, to - from ) == 0 )
+			return UnicodeString( all.substr( from, to - from ).c_str() );
+	}
+	return UnicodeString::TheEmptyString;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** A description line by line, without the blank ones and what the card has a figure for: `power`, 0 for
+	* none, and a power's reload.  "Strong vs." and "Weak vs." stand before their lines in green and red;
+	* a language whose words for them the string table does not know keeps the line as it is.  Read from the
+	* right they stand at a line's far end, so there the line stays whole and is all in their colour. */
+//-------------------------------------------------------------------------------------------------
+void BuildCard_describe( BuildCard &card, const UnicodeString &text, Int power, Bool hasReload )
+{
+	static const struct
+	{
+		const char *label;
+		BuildCard::Ink ink;
+	}
+	VERSUS[] = { { "TOOLTIP:StrongVersus", BuildCard::INK_GOOD }, { "TOOLTIP:WeakVersus", BuildCard::INK_BAD } };
+
+	const WideCharString whole = text.str();
+	for( size_t from = 0; from < whole.size(); )
+	{
+		const size_t to = min( whole.find( u'\n', from ), whole.size() );
+		WideCharString line = whole.substr( from, to - from );
+		from = to + 1;
+		line.erase( line.find_last_not_of( u' ' ) + 1 );
+		line.erase( 0, line.find_first_not_of( u' ' ) );
+		if( line.empty() || ( power != 0 && endsInFigure( line, abs( power ) ) ) || ( hasReload && endsInClock( line ) ) )
+			continue;
+
+		BuildCard::Words words = { UnicodeString::TheEmptyString, UnicodeString( line.c_str() ), BuildCard::INK_PLAIN };
+		for( size_t each = 0; each < ARRAY_SIZE( VERSUS ); ++each )
+		{
+			const UnicodeString label = openingOf( line, TheGameText->fetch( VERSUS[ each ].label ) );
+			if( label.isEmpty() )
+				continue;
+			words.ink = VERSUS[ each ].ink;
+			if( !ArabicText::interfaceReadsRightToLeft() )
+			{
+				line.erase( 0, label.getLength() );
+				line.erase( 0, line.find_first_not_of( u" :" ) );
+				words.label = label;
+				words.text = line.c_str();
+			}
+			break;
+		}
+		card.words.push_back( words );
+	}
+}
+
+/// "40s", and from a minute on "6:00", on the wall's clock
+static UnicodeString clockText( Int frames )
+{
+	const Int MINUTE = 60, seconds = ControlBar_secondsFromFrames( (Real)frames );
+	UnicodeString text;
+	if( seconds < MINUTE )
+		text.format( TheGameText->fetch( "TOOLTIP:StatSeconds" ), seconds );
+	else
+		text.format( u"%d:%02d", seconds / MINUTE, seconds % MINUTE );
+	return text;
+}
+
+/// the special power a button fires, or the one the science it sells lets a button fire; NULL for neither
+static const SpecialPowerTemplate *powerBehind( const CommandButton *command, ScienceType science )
+{
+	if( command->getSpecialPowerTemplate() || science == SCIENCE_INVALID )
+		return command->getSpecialPowerTemplate();
+	for( const CommandButton *button = TheControlBar->getCommandButtons(); button; button = button->getNext() )
+	{
+		const ScienceVec &sciences = button->getScienceVec();
+		if( button->getSpecialPowerTemplate() && std::find( sciences.begin(), sciences.end(), science ) != sciences.end() )
+			return button->getSpecialPowerTemplate();
+	}
+	return NULL;
+}
+
+// ponytail: the damage a power does is not read; it takes a walk from its OCL over the plane and the bomb to a weapon
+static void putPower( BuildCard &card, const SpecialPowerTemplate *power, const Player *player )
+{
+	card.kind = BuildCard::KIND_POWER;
+	if( power->getReloadTime() > 0 )
+	{
+		card.time = clockText( power->getReloadTime() );
+		card.timeIsReload = TRUE;
+	}
+	const Real radius = power->getRadiusCursorRadius( player );
+	if( radius > 0.0f )
+		card.body.push_back( figure( ControlBarTooltipImages::ICON_RANGE, TheGameText->fetch( "TOOLTIP:StatRadius" ), radius, radius ) );
+}
+
+/// the key that does what the button does: a chord of the command map for the few whose cameo has no letter
+static UnicodeString keyOf( const CommandButton *command, GameWindow *anchor )
+{
+	static const struct
+	{
+		const char *button;
+		GameMessage::Type meta;
+	}
+	CHORDS[] =
+	{
+		{ "NonCommand_IdleWorker", GameMessage::MSG_META_SELECT_NEXT_IDLE_WORKER },
+		{ "NonCommand_IdleInfantry", GameMessage::MSG_META_SELECT_NEXT_IDLE_INFANTRY },
+		{ "NonCommand_IdleVehicle", GameMessage::MSG_META_SELECT_NEXT_IDLE_VEHICLE },
+		{ "NonCommand_IdleAircraft", GameMessage::MSG_META_SELECT_NEXT_IDLE_AIRCRAFT },
+		{ "NonCommand_SelectArmy", GameMessage::MSG_META_SELECT_ALL },
+		{ "NonCommand_Beacon", GameMessage::MSG_META_VIEW_LAST_RADAR_EVENT },
+	};
+	for( size_t each = 0; each < ARRAY_SIZE( CHORDS ); ++each )
+		if( command->getName() == CHORDS[ each ].button )
+			return metaKey( CHORDS[ each ].meta );
+	return paintedKey( anchor, command );
 }
 
 void ControlBarPopupDescriptionUpdateFunc( WindowLayout *layout, void *param )
@@ -720,7 +870,8 @@ void ControlBarPopupDescriptionUpdateFunc( WindowLayout *layout, void *param )
 // ---------------------------------------------------------------------------------------
 void ControlBar::showBuildTooltipLayout( GameWindow *cmdButton )
 {
-	if (TheInGameUI->areTooltipsDisabled() 	|| TheScriptEngine->isGameEnding())
+	// the chat box stands where the card would, and its writer's pointer often rests on the bar
+	if (TheInGameUI->areTooltipsDisabled() 	|| TheScriptEngine->isGameEnding() || IsInGameChatActive())
 	{
 		return;
 	}
@@ -820,8 +971,6 @@ void ControlBar::showBuildTooltipLayout( GameWindow *cmdButton )
 			return;
 		populateBuildTooltipLayout(NULL, cmdButton);
 	}
-	m_buildToolTipLayout->hide(FALSE);
-	m_buildToolTipLayout->bringForward();
 
 	if (useAnimation && TheGlobalData->m_animateWindows)
 	{
@@ -868,18 +1017,16 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 	Bool fireScienceButton = false;
 	UnsignedInt costToBuild = 0;
 	UnicodeString cardWarning;		// why it cannot be bought right now, empty when it can
+	Bool isBought = FALSE;				// the warning says no more than that he has it
 	UnicodeString cardRequires;		// "Requires: ..." naming what is still missing
-	BuildTooltipCard card = BuildTooltipCard();
-	theFigures = BuildTooltipFigures();
-	auto putTime = [&]( Int frames )
-	{
-		theFigures.time.format( TheGameText->fetch( "TOOLTIP:StatSeconds" ), ControlBar_secondsFromFrames( (Real)frames ) );
-	};
+	Int powerSaid = 0;						// what the building adds or draws, which its description says in words as well
+	BuildCard card;
 
 	if(commandButton)
 	{
 		const ThingTemplate *thingTemplate = commandButton->getThingTemplate();
 		const UpgradeTemplate *upgradeTemplate = commandButton->getUpgradeTemplate();
+		card.picture = commandButton->getButtonImage();
 
 		ScienceType	st = SCIENCE_INVALID; 
 		if( commandButton->getCommandType() != GUI_COMMAND_PLAYER_UPGRADE &&
@@ -1034,20 +1181,34 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 			costToBuild = thingTemplate->calcCostToBuild( player );
 			if( costToBuild > 0 )
 			{
-				theFigures.cost.format( u"%d", costToBuild );
-				theFigures.costIsMoney = TRUE;
+				card.cost = UIStyle::grouped( costToBuild );
+				card.costIsMoney = TRUE;
 			}
 
 			// retail tells you the price and nothing about what you get: the card adds the build time,
 			// the body, the main weapon's figures, the speed and the power, all read off the template,
 			// there is no Object yet
-			card.hasStats = TRUE;
-			putTime( thingTemplate->calcTimeToBuild( player ) );
-			putUnitFigures( card, thingTemplate, player );
-			card.armor = armorClass( thingTemplate );
-			card.speed = topSpeed( thingTemplate );
-			card.power = thingTemplate->getEnergyProduction();
-			card.structure = thingTemplate->isKindOf( KINDOF_STRUCTURE );
+			const Bool isStructure = thingTemplate->isKindOf( KINDOF_STRUCTURE );
+			card.kind = isStructure ? BuildCard::KIND_BUILDING : BuildCard::KIND_UNIT;
+			card.time = clockText( thingTemplate->calcTimeToBuild( player ) );
+			const ThingTemplate *built = builtAs( thingTemplate );
+			putWeaponAndUpgrades( card, built, player );
+			const UnicodeString armor = armorClass( built );
+			if( !armor.isEmpty() )
+			{
+				const BuildCard::Figure put = { ControlBarTooltipImages::ICON_ARMOR, TheGameText->fetch( "TOOLTIP:StatArmor" ), armor, UnicodeString::TheEmptyString };
+				card.body.push_back( put );
+			}
+			const Int speed = isStructure ? 0 : topSpeed( built );
+			if( speed > 0 )
+				card.body.push_back( figure( ControlBarTooltipImages::ICON_SPEED, TheGameText->fetch( "TOOLTIP:StatSpeed" ), (Real)speed, (Real)speed ) );
+			powerSaid = thingTemplate->getEnergyProduction();
+			if( powerSaid != 0 )
+			{
+				BuildCard::Figure power = { ControlBarTooltipImages::ICON_POWER, TheGameText->fetch( "CONTROLBAR:Power" ), UnicodeString::TheEmptyString, UnicodeString::TheEmptyString };
+				power.value.format( u"%+d", powerSaid );
+				card.body.push_back( power );
+			}
 
 			// ask each prerequisite to give us a list of the non satisfied prerequisites
 			for( Int i=0; i<thingTemplate->getPrereqCount(); i++ )
@@ -1070,6 +1231,7 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 		}
 		else if( upgradeTemplate )
 		{
+			card.kind = BuildCard::KIND_UPGRADE;
 			putUpgradeTargets( card, upgradeTemplate, player );
 
 			//We are looking at an upgrade purchase icon. Maybe we already purchased it?
@@ -1113,6 +1275,7 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 				//See if we can fetch the "already upgraded" text for this upgrade. If not.... use the default "fill me in".
 				//It goes under the description as the warning rather than over it: retail replaced the
 				//description, so a bought upgrade no longer said what it does.
+				isBought = TRUE;
 				if( commandButton->getPurchasedLabel().isNotEmpty() )
 				{
 					cardWarning = TheGameText->fetch( commandButton->getPurchasedLabel() );
@@ -1140,10 +1303,10 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 				costToBuild = upgradeTemplate->calcCostToBuild( player );
 				if( costToBuild > 0 )
 				{
-					theFigures.cost.format( u"%d", costToBuild );
-					theFigures.costIsMoney = TRUE;
+					card.cost = UIStyle::grouped( costToBuild );
+					card.costIsMoney = TRUE;
 				}
-				putTime( upgradeTemplate->calcTimeToBuild( player ) );
+				card.time = clockText( upgradeTemplate->calcTimeToBuild( player ) );
 
 				if( missingScience )
 					cardRequires.format( TheGameText->fetch( "CONTROLBAR:Requirements" ).str(), TheGameText->fetch( "CONTROLBAR:GeneralsPromotion" ).str() );
@@ -1156,8 +1319,9 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 			costToBuild = TheScienceStore->getSciencePurchaseCost( st );
 			if( costToBuild > 0 )
 			{
-				theFigures.cost.format( TheGameText->fetch("TOOLTIP:ScienceCost"), costToBuild );
+				card.cost.format( TheGameText->fetch("TOOLTIP:ScienceCost"), costToBuild );
 			}
+			card.kind = BuildCard::KIND_POWER;
 
 			// ask each prerequisite to give us a list of the non satisfied prerequisites
 			if( thingTemplate )
@@ -1182,6 +1346,9 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 			}
 
 		}
+		const SpecialPowerTemplate *power = thingTemplate || upgradeTemplate ? NULL : powerBehind( commandButton, fireScienceButton ? SCIENCE_INVALID : st );
+		if( power )
+			putPower( card, power, player );
 	}
 	else if(tooltipWin)
 	{
@@ -1229,160 +1396,76 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 
 	}
 
-	// the unit's figures, counted with the upgrades the player owns, go in the card's row of icons
-	// (BuildTooltipFigures); the description keeps what an icon cannot say: every upgrade that moves a
-	// figure and by how much (on an upgrade's own button, the units it changes), then why it cannot be
-	// bought now and what it still needs
-	if( card.hasStats )
+	GameWindow *anchor = tooltipWin ? tooltipWin : prevWindow;
+	card.name = TouchControls_withoutHotkey( name );
+	if( commandButton )
+		card.key = keyOf( commandButton, anchor );
+	BuildCard_describe( card, descrip, powerSaid, card.timeIsReload );
+	auto addLine = [ &card ]( const UnicodeString &line, BuildCard::Ink ink )
 	{
-		auto cell = [&]( Int icon, const UnicodeString &value )
+		const BuildCard::Words words = { UnicodeString::TheEmptyString, line, ink };
+		if( !line.isEmpty() )
+			card.words.push_back( words );
+	};
+	addLine( cardWarning, isBought ? BuildCard::INK_GOOD : BuildCard::INK_BAD );
+	addLine( cardRequires, BuildCard::INK_BAD );
+	placeBuildTooltip( anchor, BuildCard_fill( card ) );
+
+	// showing the layout shows every window of it, and the card draws its own words: the text windows of
+	// EA's layout, and of a mod's, stay hidden
+	m_buildToolTipLayout->hide(FALSE);
+	for( GameWindow *child = m_buildToolTipLayout->getFirstWindow()->winGetChild(); child; child = child->winGetNext() )
+		child->winHide( TRUE );
+	m_buildToolTipLayout->bringForward();
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Over a button of the bar the card stands on the painting's top row with its point at the button;
+	* beside a button of the build tray or the power shortcuts it stands to their left.  For anything else,
+	* the general's powers window and Classic's bar among them, it stands on the radar's frame, wherever the
+	* bar's own scale and its slide or minimising put the radar. */
+//-------------------------------------------------------------------------------------------------
+void ControlBar::placeBuildTooltip( GameWindow *anchor, const ICoord2D &size )
+{
+	const Int gap = BuildCard_pointHeight() / 2;
+	HudLayoutRects hud;
+	getHudLayoutRects( &hud );
+	ICoord2D at = { hud.area.lo.x, 0 }, button = { 0, 0 }, buttonSize = { 0, 0 };
+	if( anchor )
+	{
+		anchor->winGetScreenPosition( &button.x, &button.y );
+		anchor->winGetSize( &buttonSize.x, &buttonSize.y );
+	}
+	GameWindow *powersWindow = m_contextParent[ CP_PURCHASE_SCIENCE ];
+	const Bool isInPowersWindow = anchor && powersWindow && powersWindow->winIsChild( anchor );
+
+	if( GroupPanel_buildTooltipPosition( anchor, &size, &at ) )
+	{
+		// the tray's own place, here and on every refill of a dirty bar
+	}
+	else if( anchor && m_specialPowerShortcutParent && m_specialPowerShortcutParent->winIsChild( anchor ) )
+	{
+		// left of every power on show, whose window is wider than they are, and up from the button's foot, clear of the panel under them
+		Int powersLeft = button.x;
+		for( Int each = countVisibleSpecialPowerShortcuts() - 1; each >= 0; --each )
 		{
-			theFigures.cellIcon[ theFigures.cellCount ] = icon;
-			theFigures.cellValue[ theFigures.cellCount ] = value;
-			++theFigures.cellCount;
-		};
-		auto number = []( const WideChar *format, Int value )
-		{
-			UnicodeString text;
-			text.format( format, value );
-			return text;
-		};
-		if( card.health > 0 )
-			cell( ControlBarTooltipImages::ICON_HEALTH, number( u"%d", card.health ) );
-		if( !card.armor.isEmpty() )
-			cell( ControlBarTooltipImages::ICON_ARMOR, card.armor );
-		if( card.damage > 0 )
-		{
-			// the rate cell is damage a second; a bomb that kills its carrier goes off once, so it has none
-			UnicodeString rate( u"-" );
-			if( card.attacksPerSecond > 0.0f )
-			{
-				rate = number( u"%d", card.damagePerSecond );
-				rate.concat( TheGameText->fetch( "TOOLTIP:StatPerSecond" ) );
-			}
-			cell( ControlBarTooltipImages::ICON_DAMAGE, number( u"%d", card.damage ) );
-			cell( ControlBarTooltipImages::ICON_RATE, rate );
-			cell( ControlBarTooltipImages::ICON_RANGE, number( u"%d", card.range ) );
+			ICoord2D power;
+			m_specialPowerShortcutButtons[ each ]->winGetScreenPosition( &power.x, &power.y );
+			powersLeft = min( powersLeft, power.x );
 		}
-		if( !card.structure && card.speed > 0 )
-			cell( ControlBarTooltipImages::ICON_SPEED, number( u"%d", card.speed ) );
-		if( card.power != 0 )
-		{
-			cell( ControlBarTooltipImages::ICON_POWER, number( u"%+d", card.power ) );
-			descrip = withoutFigureLine( descrip, abs( card.power ) );
-		}
+		at.x = powersLeft - BuildCard_pointHeight() - size.x;
+		at.y = button.y + buttonSize.y - size.y;
 	}
-	if( !card.upgrades.empty() )
+	else if( anchor && !isInPowersWindow && button.y >= BuildCard_footOverBar() + BuildCard_pointHeight() )
 	{
-		descrip.concat( u"\n\n" );
-		descrip.concat( TheGameText->fetch( card.hasStats ? "TOOLTIP:Upgrades" : "TOOLTIP:UpgradeChanges" ) );
-		descrip.concat( u" " );
-		descrip.concat( TheGameText->fetch( card.hasStats ? "TOOLTIP:UpgradesHint" : "TOOLTIP:UpgradeChangesHint" ) );
-		for( size_t each = 0; each < card.upgrades.size(); ++each )
-		{
-			const BuildTooltipUpgrade &upgrade = card.upgrades[ each ];
-			WideCharString upgradeName = upgrade.name.str();
-			const size_t marker = upgradeName.find( u'&' );
-			if( marker != WideCharString::npos )
-				upgradeName.erase( marker, 1 );
-			descrip.concat( u"\n" );
-			descrip.concat( upgradeName.c_str() );
-			if( upgrade.owned )
-			{
-				descrip.concat( u" (" );
-				descrip.concat( TheGameText->fetch( "TOOLTIP:UpgradeOwned" ) );
-				descrip.concat( u")" );
-			}
-			for( size_t change = 0; change < upgrade.changes.size(); ++change )
-			{
-				const BuildTooltipChange &line = upgrade.changes[ change ];
-				descrip.concat( u"\n   " );
-				descrip.concat( TheGameText->fetch( line.label ) );
-				descrip.concat( u": " );
-				if( !line.from.empty() )
-				{
-					descrip.concat( MultiByteToWideCharSingleLine( line.from.c_str() ).c_str() );
-					descrip.concat( u" \x2192 " );
-				}
-				descrip.concat( MultiByteToWideCharSingleLine( line.to.c_str() ).c_str() );
-			}
-		}
+		const Int middle = button.x + buttonSize.x / 2;
+		at.x = max( hud.screen.lo.x + gap, min( middle - size.x / 2, hud.screen.hi.x - gap - size.x ) );
+		at.y = BuildCard_footOverBar() - size.y;
+		BuildCard_pointAt( middle - at.x );
 	}
-	if( !cardWarning.isEmpty() )
+	else
 	{
-		descrip.concat( u"\n\n" );
-		descrip.concat( cardWarning );
-	}
-	if( !cardRequires.isEmpty() )
-	{
-		if( !descrip.isEmpty() )
-			descrip.concat( u"\n" );
-		descrip.concat( cardRequires );
-	}
-
-	GameWindow *win = TheWindowManager->winGetWindowFromId(m_buildToolTipLayout->getFirstWindow(), TheNameKeyGenerator->nameToKey("ControlBarPopupDescription.wnd:StaticTextName"));
-	if(win)
-	{
-		if( commandButton && commandButton->getName() == "NonCommand_IdleWorker" )
-			name.concat( metaKeySuffix( GameMessage::MSG_META_SELECT_NEXT_IDLE_WORKER ) );
-		else if( commandButton && commandButton->getName() == "NonCommand_IdleInfantry" )
-			name.concat( metaKeySuffix( GameMessage::MSG_META_SELECT_NEXT_IDLE_INFANTRY ) );
-		else if( commandButton && commandButton->getName() == "NonCommand_IdleVehicle" )
-			name.concat( metaKeySuffix( GameMessage::MSG_META_SELECT_NEXT_IDLE_VEHICLE ) );
-		else if( commandButton && commandButton->getName() == "NonCommand_IdleAircraft" )
-			name.concat( metaKeySuffix( GameMessage::MSG_META_SELECT_NEXT_IDLE_AIRCRAFT ) );
-		else if( commandButton && commandButton->getName() == "NonCommand_SelectArmy" )
-			name.concat( metaKeySuffix( GameMessage::MSG_META_SELECT_ALL ) );
-		else if( commandButton && commandButton->getName() == "NonCommand_Beacon" )
-			name.concat( metaKeySuffix( GameMessage::MSG_META_VIEW_LAST_RADAR_EVENT ) );
-		else if( commandButton )
-			name.concat( paintedKeySuffix( tooltipWin ? tooltipWin : prevWindow, commandButton ) );
-		GadgetStaticTextSetText(win, name);
-	}
-
-	// the price is drawn with its icon by the card now; EA's layout still has the window that used
-	// to say it, empty
-	static const NameKeyType costID = TheNameKeyGenerator->nameToKey( "ControlBarPopupDescription.wnd:StaticTextCost" );
-	win = TheWindowManager->winGetWindowFromId( m_buildToolTipLayout->getFirstWindow(), costID );
-	if( win )
-		win->winHide( TRUE );
-
-	win = TheWindowManager->winGetWindowFromId(m_buildToolTipLayout->getFirstWindow(), TheNameKeyGenerator->nameToKey("ControlBarPopupDescription.wnd:StaticTextDescription"));
-	if(win)
-	{
-
-		static NameKeyType radarID = TheNameKeyGenerator->nameToKey( AsciiString( "ControlBar.wnd:LeftHUD" ) );
-
-		ICoord2D size, newSize, pos;
-
-		DisplayString *tempDString = TheDisplayStringManager->newDisplayString();
-		win->winGetSize(&size.x, &size.y);
-		tempDString->setFont(win->winGetFont());
-		tempDString->setWordWrap(size.x - 10);
-		tempDString->setText(descrip);
-		tempDString->getSize(&newSize.x, &newSize.y);
-		TheDisplayStringManager->freeDisplayString(tempDString);
-		tempDString = NULL;
- 		GameWindow *parent = m_buildToolTipLayout->getFirstWindow();
- 		if(!parent)
- 			return;
-
-		// the card's layout at 1080 (Tools/hud_command_bar.py, TIP_TEXT): the description from y 66 under
-		// the figures' row, right under the short top row when there is none, 14 of frame under it; never
-		// under 102 high.  The text window is as tall as its text, so its centring leaves the text at its
-		// top.  The card is 512 wide at 1080 and fitted (LAYOUT_FIT), so its width is the scale, as the
-		// draw takes it.
- 		parent->winGetSize(&size.x, &size.y);
-		const Real k = size.x / 512.0f;
-		const Int descTop = REAL_TO_INT( ( theFigures.cellCount > 0 ? 66 : BuildTooltipFigures::HEAD_HEIGHT ) * k );
-		const Int cardHeight = max( REAL_TO_INT( 102 * k ), descTop + max( newSize.y, REAL_TO_INT( 30 * k ) ) + REAL_TO_INT( 14 * k ) );
-		parent->winSetSize(size.x, cardHeight);
- 		parent->winGetPosition(&pos.x, &pos.y);
-
-		// The card stands on the radar's frame, 6 above it at 1080, wherever the bar's own scale and the
-		// bar's slide or minimising put the radar: the layout's fit anchors it to the screen's bottom
-		// instead, and on 1280x1024 that sank it over the radar's top.  A painting with a radar box of
-		// its own puts the card over the box's ledge (radarArtTop).
+		static const NameKeyType radarID = TheNameKeyGenerator->nameToKey( AsciiString( "ControlBar.wnd:LeftHUD" ) );
 		GameWindow *radar = TheWindowManager->winGetWindowFromId( NULL, radarID );
 		IRegion2D radarRect, radarOuter;
 		radar->winGetScreenPosition( &radarRect.lo.x, &radarRect.lo.y );
@@ -1393,34 +1476,14 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 		const Image *const *frame = getControlBarSchemeManager()->getRadarFrame();
 		if( frame )
 			ControlBarSchemeManager::radarFrameRect( frame, radarRect, &radarOuter );
-		else
+		else	// a painting with a radar box of its own puts the card over the box's ledge
 			radarOuter.lo.y = getControlBarSchemeManager()->radarArtTop( radarRect.lo.y );
-		ICoord2D cardAt;
-		cardAt.y = radarOuter.lo.y - REAL_TO_INT( 6 * k ) - cardHeight;
-
-		// ControlBarPopupDescription.wnd stands the card at the screen's left edge, which is the HudWidth
-		// area's left edge, where the Classic radar went
-		HudLayoutRects hud;
-		getHudLayoutRects( &hud );
-		cardAt.x = hud.area.lo.x;
-
-		GameWindow *anchor = tooltipWin ? tooltipWin : prevWindow;
-		// a build tray button's card stands beside the tray, here and on every refill of a dirty bar
-		const ICoord2D cardSize = { size.x, cardHeight };
-		GroupPanel_buildTooltipPosition( anchor, &cardSize, &cardAt );
-		cardAt.y = max( 0, min( cardAt.y, hud.screen.hi.y - cardHeight ) );
-		parent->winSetPosition( cardAt.x, cardAt.y );
-
-		ICoord2D descPos;
-		win->winGetPosition(&descPos.x, &descPos.y);
-		win->winSetPosition(descPos.x, descTop);
-		win->winGetSize(&size.x, &size.y);
- 		win->winSetSize(size.x, newSize.y);
-
-		GadgetStaticTextSetText(win, descrip);
+		at.y = radarOuter.lo.y - gap - size.y;
 	}
-	m_buildToolTipLayout->hide(FALSE);
-	m_buildToolTipLayout->bringForward();
+	at.y = max( 0, min( at.y, hud.screen.hi.y - size.y ) );
+	GameWindow *window = m_buildToolTipLayout->getFirstWindow();
+	window->winSetSize( size.x, size.y );
+	window->winSetPosition( at.x, at.y );
 }
 
 // ------------------------------------------------------------------------------------------------

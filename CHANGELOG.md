@@ -198,11 +198,59 @@ Press F9 in a match, a replay or while watching and the camera lifts off: the in
 
 ## A ping wheel on Alt and the left button
 
-Hold Alt and the left button on the ground for a fifth of a second and a wheel of six signals opens round the pointer, cut from your side's own HUD steel. Slide toward one and let go, and your allies get it on that spot. Attack, defend and look here are the three you had on Alt+Z, X and C. Three are new. Danger says pull back, under a warning triangle. Help calls them over, under a cross, and a computer ally answers it the way it answers a defend call, by sending its army or its aircraft. On my way says you are coming, under two arrows. Each has its own sign, its own small moving mark on the minimap and its own line in your allies' chat, in the sender's colour as before.
+Hold Alt and the left button on the ground for a fifth of a second and a wheel of eight signals opens round the pointer, cut from your side's own HUD steel, with a line from its middle to where you aim. Slide toward one and let go, and your allies get it on that spot. Attack, defend and look here are the three you had on Alt+Z, X and C. Danger says pull back. Help calls them over, and a computer ally answers it the way it answers a defend call, by sending its army or its aircraft. On my way says you are coming. Scout asks for eyes on a place, and enemy here says you have seen something there. Each has its own sign and its own line in your allies' chat.
 
-A signal now stands on its spot as a small badge in the same steel, its face in the sender's colour with the signal's sign on it and its point on the spot, over a small ring on the ground. It drops in when the signal comes and stays the same size at any zoom. The big moving marks on the ground are gone, and so are the three signal keys over the minimap: the wheel and Alt+Z, X and C do their work.
+A signal is hard to miss now. A shaft of light in the sender's colour drops onto the spot from above the top of your screen, a ring runs out over the ground, and the signal's sign stands on the light. After three seconds the light goes and the sign settles over the spot for the rest of its ten, so there is something to find when you get there late. Danger burns orange whoever calls it. Scout and enemy here stay quiet: a small plate over the place and no light, since both are notes more than alarms.
+
+The minimap shows the same signs, tinted with the sender's colour, each with one ring as it arrives. On my way draws a dashed line that marches from the sender's units to the spot. The three signal keys over the minimap are gone: the wheel and Alt+Z, X and C do their work.
+
+Open the wheel on a unit or a building and the signal goes on it. The mark walks with that tank for its ten seconds, on the ground and on the minimap, and the line in the chat says which one you mean. If the enemy tank you called out drives back into the fog, the mark waits where your side last saw it. A disguised Bomb Truck is called by what it pretends to be.
 
 A quick Alt click still lays a waypoint, an Alt drag still boxes only your armed units, and letting go in the middle of the wheel or pressing the right button sends nothing. A signal is a picture and a line of text, so replays and network games play the same.
+
+EA's own code could not put a coloured light on the ground: it added the red and the green into the blue, so every such light came out blue. The signals needed that fixed, and the scan grid of the Spy Satellite and the Spy Drone went with it. It is the dim slate blue its data always asked for, where it used to be a hard bright one.
+
+## Chat, news and refusals each in their own place
+
+Everything the match had to say used to land in the same six lines at the top left, where a chat message, a building placed in the wrong spot and an ally's superweapon pushed each other off the screen. They have a place each now.
+
+Enter opens a chat box over the money tab, in your side's steel. It keeps the last two hundred lines: the wheel, Page Up and Page Down or the three keys beside it go back through them, and the bottom key brings you to the newest and counts what came in while you were reading. Every line carries the general's face and the name in its colour, and one sent to allies alone says so. Two keys pick who hears you, and Tab swaps them while you type. Close the box and the fresh lines stay on the same rows for a few seconds. When somebody signals on a unit, its picture and name are in the line, and a click on the line takes the camera there.
+
+The top left is for the match's news, one plate for each thing that happened: who, a picture of what, and a word. A superweapon built, charged or fired, a general's power used, a promotion, a hero lost, a building captured, bounty, money given, a last dozer gone, a player beaten or gone. The same thing from the same player inside three seconds adds to the plate that is there. You read of an enemy only what the game already told you about him, and an observer reads everything.
+
+An order the game refuses says why in one red line above the command bar and is gone in two seconds.
+
+Hold Alt and click a piece of the interface to tell your allies what it shows: your money, your power, a superweapon's countdown, or whether you can pay for the button under the pointer. Each ally reads it in their own language.
+
+The Classic layout and the phone keep the lines they had.
+
+## Settings you can find
+
+Every options page stands in a column down the left now, with the number of settings it holds. Open one and its sections hang under it, and a click on a section takes you straight there. The setting under your pointer is explained on the right, with its pictures above the words where it has any.
+
+Type in the box over the column and the page turns into what you were looking for. Each setting with that word in its name or its description stands in its own section with the word marked, the ones kept behind Advanced included. The column lists the same finds, and the arrow keys or the two buttons beside the count walk through them. Every setting found can be changed where it stands, whichever page it came from; until now a click only reached the ones from the last page.
+
+A page called New heads the column after an update. It has a card for each setting that arrived or changed, with the day and a line on what it does. Click a card to go to the setting, or its cross to close it for good. The page goes away with its last card.
+
+Hotkeys lists every command the game has under its keyboard, in sections, with the key it answers to at the end of its line. Click that key and press the new one, or drag the line onto a key of the drawn keyboard. A key two commands share turns red in both places, and Reset gives every command the game's own key back. The box over the column finds commands too, so you can type "idle" and give the next idle worker a key right there.
+
+Interface has a Notifications section. Eleven boxes pick what the feed at the top left tells you, so a player who has no use for promotions stops reading them, and eight more silence a ping's sound one kind at a time while its mark and its chat line still arrive.
+
+## Graphs that show when the match turned
+
+The Graphs page after a match draws the same figures three ways. Lines is a line for each player. Share is how the whole was split at every minute, and Lead sets two teams against each other: over the middle line your side is ahead, under it theirs is, with the army's value as a filled line and income dashed beside it.
+
+What happened stands over the chart at its own minute. Superweapons built and fired, general's powers, promotions and beaten players each have a small picture, your side's along the top and the other side's along the bottom, so a lead that collapses at minute fourteen has the Particle Cannon standing right over it. Several at once join into one picture with a count.
+
+Move the pointer over the chart and a card reads out that minute, the player with the most first. Point at a name in the list on the right to pick its line out of the others, or click it to put the line away.
+
+## A card over the button you point at
+
+Point at a build button and its card opens right over it, with a point at its foot that touches the button. It used to sit over the minimap, a screen's width away from where you were looking. The picture and the name head it, and the price, the build time and the key close it.
+
+In between it says what you get for the money. "Strong vs." is green and "Weak vs." red. The figures stand in two columns under their names, and where an upgrade would raise one, the raised figure is beside it in green: a Stealth Fighter's damage reads 100, then 125. Each upgrade that changes the unit has a row that says by how much, or that you own it already. An upgrade's own card turns it round and lists the units it improves with what each gains.
+
+A general's power shows its reload and the size of the area it covers. The money, the power bar and the small buttons round the command bar open the same card with a line on what they do.
 
 ## A computer in a map corner builds its whole base
 

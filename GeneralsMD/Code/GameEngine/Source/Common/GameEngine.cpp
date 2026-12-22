@@ -3186,6 +3186,46 @@ static void updateShellScreenShot( void )
 	}
 }
 
+/* What every army of an unattended run was made of, whoever made it: factory, special power or script.
+ * The score keeper's own list leaves out what scores nothing, and a mod's stray object (a cinematic
+ * extra, a dummy) is exactly that. */
+struct ArmyEntry
+{
+	std::set< ObjectID > seen;		///< every one of the template ever seen alive
+	AsciiString madeBy;						///< what made the first one, "-" when nothing alive did
+};
+typedef std::map< std::pair< Int, AsciiString >, ArmyEntry > ArmyCensus;
+static ArmyCensus s_armyCensus;
+
+static void countArmies( void )
+{
+	for (Object *obj = TheGameLogic->getFirstObject(); obj != NULL; obj = obj->getNextObject())
+	{
+		const Player *owner = obj->getControllingPlayer();
+		if (obj->isKindOf( KINDOF_PROJECTILE ) || !owner->isPlayableSide() || owner->isPlayerObserver())
+			continue;
+		ArmyEntry &entry = s_armyCensus[ std::make_pair( owner->getPlayerIndex(), obj->getTemplate()->getName() ) ];
+		if (entry.seen.empty())
+		{
+			const Object *producer = TheGameLogic->findObjectByID( obj->getProducerID() );
+			entry.madeBy = producer ? producer->getTemplate()->getName() : AsciiString( "-" );
+		}
+		entry.seen.insert( obj->getID() );
+	}
+}
+
+static void logArmies( void )
+{
+	for (ArmyCensus::const_iterator it = s_armyCensus.begin(); it != s_armyCensus.end(); ++it)
+	{
+		const ThingTemplate *thing = TheThingFactory->findTemplate( it->first.second );
+		AsciiString shown;
+		shown.translate( thing->getDisplayName() );
+		DEBUG_LOG(("HEADLESS ARMY %d %d %s from %s cost %d %s\n", it->first.first, (Int)it->second.seen.size(),
+							 it->first.second.str(), it->second.madeBy.str(), thing->friend_getBuildCost(), shown.str()));
+	}
+}
+
 static void updateHeadlessRun( void )
 {
 	/* -autoskirmish counts as unattended even when it draws.  THREADING-ROADMAP.md section 0 step 4
@@ -3323,6 +3363,7 @@ static void updateHeadlessRun( void )
 			if (units > peakUnits[ i ])
 				peakUnits[ i ] = units;
 		}
+		countArmies();
 	}
 
 	// -modfactions: whose objects each side is made of, ten seconds in
@@ -3501,6 +3542,7 @@ static void updateHeadlessRun( void )
 		if (p->isSkirmishAIPlayer())
 			p->logAIPersonaSummary();
 	}
+	logArmies();
 
 	/* The score screen's graphs as numbers, for whatever reads a match afterwards (the Bot Cup's
 		 overlays): every sample, every player's build order and every event, one line each, the

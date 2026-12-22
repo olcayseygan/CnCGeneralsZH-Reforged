@@ -41,6 +41,7 @@
 #include "Common/PerfTimer.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
+#include "Common/PlayerTemplate.h"
 #include "Common/Team.h"
 #include "Common/ThingFactory.h"
 #include "Common/ThingTemplate.h"
@@ -7250,6 +7251,31 @@ void ScriptEngine::checkConditionsForTeamNames(Script *pScript)
 }
 
 //-------------------------------------------------------------------------------------------------
+/** A script that hands out cash on every frame its conditions hold: it may run again and waits for nothing.  A
+	* subroutine waits to be called: the one that pays for a new supply center does it once for each expansion. */
+//-------------------------------------------------------------------------------------------------
+Bool ScriptGrant_paysEveryFrame( Script *script )
+{
+	if (script->isOneShot() || script->isSubroutine() || script->getDelayEvalSeconds() > 0)
+		return FALSE;
+	for (ScriptAction *action = script->getAction(); action; action = action->getNext()) {
+		if (action->getActionType() == ScriptAction::PLAYER_GIVE_MONEY && action->getParameter(1)->getInt() > 0)
+			return TRUE;
+	}
+	return FALSE;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The scripts running are a mod faction's computer player's.  An "unlimited money" map pays every frame on
+	* purpose, and its scripts run for the map's own sides. */
+//-------------------------------------------------------------------------------------------------
+static Bool isModComputer( Player *player )
+{
+	return player && player->isSkirmishAIPlayer() && player->getPlayerTemplate()
+		&& player->getPlayerTemplate()->getModIndex() >= 0;
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Executes a script. */
 //-------------------------------------------------------------------------------------------------
 void ScriptEngine::executeScript( Script *pScript )
@@ -7338,7 +7364,11 @@ void ScriptEngine::executeScript( Script *pScript )
 				executeActions(pScript->getAction());
 			}
 
-			if (pScript->isOneShot()) {
+			// Reborn ticks "once" on the grant that pays for a superweapon and forgot it on four generals:
+			// their banks passed 45 million in ten minutes, and every rival, outweighed, gave up.  Still true
+			// right after paying means nothing will ever stop it, so it pays once, as the ticked ones do.
+			if (pScript->isOneShot() ||
+					(isModComputer(m_currentPlayer) && ScriptGrant_paysEveryFrame(pScript) && evaluateConditions(pScript))) {
 				pScript->setActive(false);
 			}
 		}	else if (pScript->getFalseAction()) {

@@ -1160,6 +1160,13 @@ ParticleSystemInfo::ParticleSystemInfo()
 
 }
 
+static const char HEAT_HAZE_TEXTURE_START[] = "SMUD";
+
+Bool ParticleSystemInfo::usesHazeTexture( void ) const
+{
+	return strncmp( INI::withoutModPrefix( m_particleTypeName.str() ), HEAT_HAZE_TEXTURE_START,
+		sizeof( HEAT_HAZE_TEXTURE_START ) - 1 ) == 0;
+}
 
 void ParticleSystemInfo::tintAllColors( Color tintColor )
 {
@@ -4071,7 +4078,7 @@ void ParticleSystemTemplate::forceSmokeBoost( const SmokeBoost &boost )
 Bool ParticleSystemTemplate::isGpuEligible( void ) const
 {
 	return m_particleType == PARTICLE
-		&& !m_particleTypeName.startsWith( "SMUD" )
+		&& !usesHazeTexture()
 		&& !m_isGroundAligned
 		&& m_windMotion == WIND_MOTION_NOT_USED
 		&& m_attachedSystemName.isEmpty()

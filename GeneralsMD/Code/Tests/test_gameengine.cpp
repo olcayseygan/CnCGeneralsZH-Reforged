@@ -1093,6 +1093,127 @@ TEST(patch_set_naming_a_missing_weapon_or_armor_is_skipped)
 	}
 }
 
+/* The AI trains fighters by what the button's unit shoots.  A button with BuildVariations has no weapon of its
+	 own, so Reborn's Ranger read as unarmed and its barracks trained 61 officers; a jammer's and a biohazard
+	 technician's "weapons" take no health, and a factory with nothing better trained dozens of those; The End of
+	 Days' Tank Hunter fires at 0.1 damage and its missile's death does the rest; Contra's Radar Van points with a
+	 one-point weapon that spares enemies, and a Battle Drone's one-point gun is a real one. */
+TEST(ai_reads_a_buttons_gun_off_the_unit_it_fields)
+{
+	CHECK( bootOnce() );
+
+	GlobalData *savedGlobals = TheWritableGlobalData;
+	if( savedGlobals == NULL )
+		TheWritableGlobalData = NEW GlobalData;
+	if( TheModuleFactory == NULL )
+	{
+		TheModuleFactory = NEW ModuleFactory;
+		TheModuleFactory->init();
+	}
+	if( TheThingFactory == NULL )
+		TheThingFactory = NEW ThingFactory;
+	if( TheWeaponStore == NULL )
+		TheWeaponStore = NEW WeaponStore;
+	if( TheArmorStore == NULL )
+		TheArmorStore = NEW ArmorStore;
+
+	writeFile( TEST_INI,
+		"Weapon FighterProbeRifle\r\n"
+		"  PrimaryDamage = 10.0\r\n"
+		"  DamageType = SMALL_ARMS\r\n"
+		"End\r\n"
+		"Weapon FighterProbeJammer\r\n"
+		"  PrimaryDamage = 2000.0\r\n"
+		"  DamageType = STATUS\r\n"
+		"End\r\n"
+		"Weapon FighterProbeCleaner\r\n"
+		"  PrimaryDamage = 100.0\r\n"
+		"  DamageType = HAZARD_CLEANUP\r\n"
+		"End\r\n"
+		"Weapon FighterProbePointer\r\n"
+		"  PrimaryDamage = 1.0\r\n"
+		"  DamageType = SMALL_ARMS\r\n"
+		"  RadiusDamageAffects = NEUTRALS\r\n"
+		"End\r\n"
+		"Weapon FighterProbeDroneGun\r\n"
+		"  PrimaryDamage = 1.0\r\n"
+		"  DamageType = SMALL_ARMS\r\n"
+		"  RadiusDamageAffects = ENEMIES\r\n"
+		"End\r\n"
+		"Weapon FighterProbeWarhead\r\n"
+		"  PrimaryDamage = 40.0\r\n"
+		"  DamageType = EXPLOSION\r\n"
+		"End\r\n"
+		"Weapon FighterProbeLauncher\r\n"
+		"  PrimaryDamage = 0.1\r\n"
+		"  DamageType = JET_MISSILES\r\n"
+		"  ProjectileObject = FighterProbeMissile\r\n"
+		"End\r\n"
+		"Object FighterProbeMissile\r\n"
+		"  Behavior = FireWeaponWhenDeadBehavior ModuleTag_01\r\n"
+		"    DeathWeapon = FighterProbeWarhead\r\n"
+		"    StartsActive = Yes\r\n"
+		"  End\r\n"
+		"End\r\n"
+		"Object FighterProbeRanger\r\n"
+		"  WeaponSet\r\n"
+		"    Conditions = None\r\n"
+		"    Weapon = PRIMARY FighterProbeRifle\r\n"
+		"  End\r\n"
+		"End\r\n"
+		"Object FighterProbeRangerButton\r\n"
+		"  BuildVariations = FighterProbeRanger\r\n"
+		"End\r\n"
+		"Object FighterProbeJammerTrooper\r\n"
+		"  WeaponSet\r\n"
+		"    Conditions = None\r\n"
+		"    Weapon = PRIMARY FighterProbeJammer\r\n"
+		"  End\r\n"
+		"End\r\n"
+		"Object FighterProbeTechnician\r\n"
+		"  WeaponSet\r\n"
+		"    Conditions = None\r\n"
+		"    Weapon = PRIMARY FighterProbeCleaner\r\n"
+		"  End\r\n"
+		"End\r\n"
+		"Object FighterProbeRadarVan\r\n"
+		"  WeaponSet\r\n"
+		"    Conditions = None\r\n"
+		"    Weapon = PRIMARY FighterProbePointer\r\n"
+		"  End\r\n"
+		"End\r\n"
+		"Object FighterProbeBattleDrone\r\n"
+		"  WeaponSet\r\n"
+		"    Conditions = None\r\n"
+		"    Weapon = PRIMARY FighterProbeDroneGun\r\n"
+		"  End\r\n"
+		"End\r\n"
+		"Object FighterProbeTankHunter\r\n"
+		"  WeaponSet\r\n"
+		"    Conditions = None\r\n"
+		"    Weapon = PRIMARY FighterProbeLauncher\r\n"
+		"  End\r\n"
+		"End\r\n" );
+	CHECK( loadIni( TEST_INI ) );
+	const_cast<WeaponTemplate *>( TheWeaponStore->findWeaponTemplate( "FighterProbeLauncher" ) )->postProcessLoad();
+
+	CHECK( AIMatchup_canFight( TheThingFactory->findTemplate( "FighterProbeRanger" ) ) );
+	CHECK( AIMatchup_canFight( TheThingFactory->findTemplate( "FighterProbeRangerButton" ) ) );
+	CHECK( AIMatchup_canFight( TheThingFactory->findTemplate( "FighterProbeTankHunter" ) ) );
+	CHECK( !AIMatchup_canFight( TheThingFactory->findTemplate( "FighterProbeJammerTrooper" ) ) );
+	CHECK( AIMatchup_canFight( TheThingFactory->findTemplate( "FighterProbeBattleDrone" ) ) );
+	CHECK( !AIMatchup_canFight( TheThingFactory->findTemplate( "FighterProbeRadarVan" ) ) );
+	CHECK( !AIMatchup_canFight( TheThingFactory->findTemplate( "FighterProbeTechnician" ) ) );
+	CHECK( !AIMatchup_canFight( TheThingFactory->findTemplate( "FighterProbeMissile" ) ) );
+
+	remove( TEST_INI );
+	if( savedGlobals == NULL )
+	{
+		delete TheWritableGlobalData;
+		TheWritableGlobalData = NULL;
+	}
+}
+
 /* The load-time reskin guard must distinguish authored RemoveModule operations from lost
    copied behaviors. Its type-based replacement compatibility still applies to every source tag. */
 TEST(reskin_module_guard_requires_successful_tag_provenance)
@@ -30162,6 +30283,60 @@ TEST(script_with_an_unknown_kindof_loads_switched_off)
 	TheScriptEngine = savedEngine;
 }
 
+/* Reborn's Nuke General script gave the computer 6000 for a superweapon on every frame its Propaganda
+ * Center stood: 60 million in ten minutes, and every rival gave up.  Only a grant with nothing between
+ * two payments counts; one a delay paces, one ticked "once", one that waits to be called and one that
+ * takes cash away do not. */
+extern Bool ScriptGrant_paysEveryFrame(Script *script);
+
+class GrantTestEngine : public ScriptEngine
+{
+public:
+	GrantTestEngine()
+	{
+		ActionTemplate &grant = m_actionTemplates[ScriptAction::PLAYER_GIVE_MONEY];
+		grant.m_numParameters = 2;
+		grant.m_parameters[0] = Parameter::SIDE;
+		grant.m_parameters[1] = Parameter::INT;
+	}
+};
+
+TEST(script_grant_with_no_wait_and_no_end_pays_every_frame)
+{
+	CHECK(bootOnce());
+	GrantTestEngine *engine = new GrantTestEngine;	// the tables are large for a stack
+	ScriptEngine *savedEngine = TheScriptEngine;
+	TheScriptEngine = engine;
+
+	const Int REBORN_GRANT = 6000;
+	Script *script = newInstance(Script);
+	ScriptAction *grant = newInstance(ScriptAction)(ScriptAction::PLAYER_GIVE_MONEY);
+	grant->getParameter(1)->friend_setInt(REBORN_GRANT);
+	script->setAction(grant);
+	script->setOneShot(FALSE);
+	script->setDelayEvalSeconds(0);
+	CHECK(ScriptGrant_paysEveryFrame(script));
+
+	script->setOneShot(TRUE);
+	CHECK(!ScriptGrant_paysEveryFrame(script));
+	script->setOneShot(FALSE);
+
+	script->setSubroutine(TRUE);
+	CHECK(!ScriptGrant_paysEveryFrame(script));
+	script->setSubroutine(FALSE);
+
+	script->setDelayEvalSeconds(30);
+	CHECK(!ScriptGrant_paysEveryFrame(script));
+	script->setDelayEvalSeconds(0);
+
+	grant->getParameter(1)->friend_setInt(-REBORN_GRANT);
+	CHECK(!ScriptGrant_paysEveryFrame(script));
+
+	script->deleteInstance();
+	delete engine;
+	TheScriptEngine = savedEngine;
+}
+
 /* Telling a click from a drag.
  *
  * Three terms, and each of them has been wrong at some point. The screen distance was compared one
@@ -31058,6 +31233,39 @@ TEST(modfactions_never_prefix_a_reserved_word)
 	CHECK_EQ( INI::scanIndexList( "M2~SMALL_ARMS", DamageTypeFlags::getBitNames() ), (Int)DAMAGE_SMALL_ARMS );
 	CHECK_STR( INI::withoutModPrefix( "M~Explosion" ), "M~Explosion" );
 	CHECK_STR( INI::withoutModPrefix( "MX2~Explosion" ), "MX2~Explosion" );
+}
+
+// Red Alert Redux and Tiberian Dawn Redux ship a SMUDGE.tga of their own, and their jets trailed black discs
+TEST(heat_haze_is_known_under_a_mods_prefix)
+{
+	CHECK( bootOnce() );
+
+	ParticleSystemInfo info;
+	info.m_particleTypeName = "SMUDGE.tga";
+	CHECK( info.usesHazeTexture() );
+	info.m_particleTypeName = "M1~SMUDGE.tga";
+	CHECK( info.usesHazeTexture() );
+	info.m_particleTypeName = "M1~EXSmokNew1.tga";
+	CHECK( !info.usesHazeTexture() );
+	info.m_particleTypeName.clear();
+	CHECK( !info.usesHazeTexture() );
+
+	// past the particle cap the GPU draws every card as it is painted, so haze stays off it
+	ParticleSystemManager *savedManager = TheParticleSystemManager;
+	{
+		TestParticleSystemManager mgr;
+		TheParticleSystemManager = &mgr;
+		writeFile( TEST_INI,
+			"ParticleSystem HazeProbeStock\r\n  Type = PARTICLE\r\n  Shader = ALPHA\r\n  ParticleName = SMUDGE.tga\r\nEnd\r\n"
+			"ParticleSystem HazeProbeMod\r\n  Type = PARTICLE\r\n  Shader = ALPHA\r\n  ParticleName = M1~SMUDGE.tga\r\nEnd\r\n"
+			"ParticleSystem HazeProbeSmoke\r\n  Type = PARTICLE\r\n  Shader = ALPHA\r\n  ParticleName = M1~EXSmokNew1.tga\r\nEnd\r\n" );
+		CHECK( loadIni( TEST_INI ) );
+		remove( TEST_INI );
+		CHECK( !mgr.findTemplate( "HazeProbeStock" )->isGpuEligible() );
+		CHECK( !mgr.findTemplate( "HazeProbeMod" )->isGpuEligible() );
+		CHECK( mgr.findTemplate( "HazeProbeSmoke" )->isGpuEligible() );
+	}
+	TheParticleSystemManager = savedManager;
 }
 
 class ModTestArchiveFile : public ArchiveFile

@@ -261,6 +261,7 @@ GameClient::~GameClient()
 	for( draw = m_drawableList; draw; draw = nextDraw )
 	{
 		nextDraw = draw->getNextDrawable();
+		draw->forgetWreck();		// or one whose object still lies there is only taken off it
 		destroyDrawable( draw );
 	}
 	m_drawableList = NULL;
@@ -1123,13 +1124,13 @@ void GameClient::update( void )
 			// the dead burn away where they stood instead of sinking, where the scene can draw it
 			if( object->isEffectivelyDead() )
 				draw->takeDissolve( object );
+			if( draw->isKeptWreck() )
+				draw->walkWreck();
 			if( draw->isWreckLying() )
 			{
 				++wrecksLying;
 				oldestWreck = draw;
 			}
-			if( draw->isKeptWreck() )
-				draw->walkWreck();
 			// and the rest of what the scene asks of it
 			forDraw.awaitingBuilder = Object_isAwaitingBuilder( object->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ),
 																													object->getConstructionPercent() );
@@ -1152,13 +1153,13 @@ void GameClient::update( void )
 		draw->setObjectForDraw( forDraw );
 		if( draw->isKeptWreck() )
 		{
-			if( draw->isWreckLying() )
+			if( !draw->walkWreck() )
+				destroyDrawable( draw );
+			else if( draw->isWreckLying() )
 			{
 				++wrecksLying;
 				oldestWreck = draw;
 			}
-			if( !draw->walkWreck() )
-				destroyDrawable( draw );
 			continue;
 		}
 		//Hack for prison camps which contain enemy prisoner drawables: another object holds the shroud

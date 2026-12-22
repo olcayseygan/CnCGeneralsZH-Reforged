@@ -23,6 +23,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
 #include "Common/GlobalData.h"
+#include "GameClient/Drawable.h"
 #include "GameClient/KeptWreck.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/PartitionManager.h"
@@ -52,6 +53,42 @@ static Bool standsOnTheGround( const Object *object )
 }
 
 //-------------------------------------------------------------------------------------------------
+/// The dead count for nothing, and a cloaked enemy must not be told on by a wreck that burns under it.
+static Bool mayBeKnownOf( const Object *object )
+{
+	const Drawable *draw = object->getDrawable();
+	return !object->isEffectivelyDead() && ( draw == NULL || draw->getStealthLook() != STEALTHLOOK_INVISIBLE );
+}
+
+//-------------------------------------------------------------------------------------------------
+ObjectShroudStatus KeptWreck::getSight( Int viewer, const Coord3D &ground )
+{
+	const Int CORNERS = 4;
+	const ObjectShroudStatus sight = ThePartitionManager->getPropShroudStatusForPlayer( viewer, &ground );
+	if( sight != OBJECTSHROUD_PARTIAL_CLEAR )
+		return sight;
+	const Real half = ThePartitionManager->getCellSize() * 0.5f;
+	for( Int corner = 0; corner < CORNERS; ++corner )
+	{
+		Coord3D at = ground;
+		at.x += ( corner & 1 ) ? half : -half;
+		at.y += ( corner & 2 ) ? half : -half;
+		if( ThePartitionManager->getShroudStatusForPlayer( viewer, &at ) == CELLSHROUD_CLEAR )
+			return sight;
+	}
+	return OBJECTSHROUD_FOGGED;
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool KeptWreck::takeProbe( UnsignedInt frame, UnsignedInt phase )
+{
+	if( m_taken || frame == m_probedFrame || ( frame + phase ) % PROBE_FRAMES != 0 )
+		return FALSE;
+	m_probedFrame = frame;
+	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
 void KeptWreck::probe( const Coord3D &position, Real angle, const GeometryInfo &footprint )
 {
 	Bool drivenOver = FALSE;
@@ -60,12 +97,25 @@ void KeptWreck::probe( const Coord3D &position, Real angle, const GeometryInfo &
 	MemoryPoolObjectHolder hold( iter );
 	for( Object *other = iter->first(); other; other = iter->next() )
 	{
-		if( other->isEffectivelyDead() )
+		if( !mayBeKnownOf( other ) )
 			continue;
 		drivenOver = drivenOver || drivesOnTheGround( other );
 		builtOn = builtOn || standsOnTheGround( other );
 	}
 	touch( drivenOver, builtOn );
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool KeptWreck::isBuiltOn( const Coord3D &position, Real angle, const GeometryInfo &footprint )
+{
+	ObjectIterator *iter = ThePartitionManager->iteratePotentialCollisions( &position, footprint, angle, TRUE );
+	MemoryPoolObjectHolder hold( iter );
+	for( Object *other = iter->first(); other; other = iter->next() )
+	{
+		if( mayBeKnownOf( other ) && standsOnTheGround( other ) )
+			return TRUE;
+	}
+	return FALSE;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -93,5 +143,5 @@ KeptWreck::Fate KeptWreck::look( Int viewer, ObjectShroudStatus sight )
 		return STAYS;
 	}
 	m_missed = m_taken;
-	return m_taken && !m_seen ? GONE : STAYS;
+	return m_taken && ( m_cleared || !m_seen ) ? GONE : STAYS;
 }

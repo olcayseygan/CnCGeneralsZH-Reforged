@@ -1541,6 +1541,7 @@ GameEngine/Include/Common/simpleplayer.h
 GameEngine/Include/Common/string.h
 GameEngine/Include/Common/urllaunch.h
 GameEngine/Include/Common/version.h
+GameEngine/Include/GameClient/AircraftCrash.h
 GameEngine/Include/GameClient/AircraftEffects.h
 GameEngine/Include/GameClient/AllyViews.h
 GameEngine/Include/GameClient/Anim2D.h
@@ -2204,6 +2205,7 @@ GameEngine/Source/Common/UserPreferences.cpp
 GameEngine/Source/Common/WellKnownKeys.cpp
 GameEngine/Source/Common/crc.cpp
 GameEngine/Source/Common/version.cpp
+GameEngine/Source/GameClient/AircraftCrash.cpp
 GameEngine/Source/GameClient/AircraftEffects.cpp
 GameEngine/Source/GameClient/AllyViews.cpp
 GameEngine/Source/GameClient/ChromaKeyboard.cpp

@@ -792,7 +792,7 @@ public:
 	Bool orphanTick( void );										///< FALSE once it is gone, or a new game began
 	void walkRuin( void );											///< what this player sees of it, and what is on it (KeptWreck.h)
 	Bool isRuinLying( void ) const { return !m_wreck.isTaken(); }
-	void takeRuin( void ) { m_wreck.take(); }		///< there are too many
+	void takeRuin( void ) { m_wreck.clearAway(); }		///< there are too many
 
 private:
 
@@ -2079,14 +2079,14 @@ void FractureRenderObjClass::walkRuin( void )
 	const Fracture::Asset &a = m_shared->asset;
 	const Vector3 middle = m_root * Vector3( ( a.boxMin[0] + a.boxMax[0] ) * 0.5f, ( a.boxMin[1] + a.boxMax[1] ) * 0.5f, 0.0f );
 	const Coord3D ground = { middle.X, middle.Y, middle.Z };
-	if( m_ruin && m_moving.empty() && TheGameLogic->getFrame() % KeptWreck::PROBE_FRAMES == 0 )
+	if( m_ruin && m_moving.empty() && m_wreck.takeProbe( TheGameLogic->getFrame(), 0 ) )
 	{
 		const GeometryInfo footprint( GEOMETRY_BOX, FALSE, TOUCH_HEIGHT, max( 1.0f, ( a.boxMax[0] - a.boxMin[0] ) * 0.5f * TOUCH_SHARE ),
 			max( 1.0f, ( a.boxMax[1] - a.boxMin[1] ) * 0.5f * TOUCH_SHARE ) );
 		m_wreck.probe( ground, m_root.Get_Z_Rotation(), footprint );
 	}
 	const Int viewer = TheObserverCamera.getShroudPlayerIndex();
-	const ObjectShroudStatus sight = ThePartitionManager->getPropShroudStatusForPlayer( viewer, &ground );
+	const ObjectShroudStatus sight = KeptWreck::getSight( viewer, ground );
 	m_fate = m_wreck.look( viewer, sight );
 	Set_Hidden( !m_wreck.isShown( sight ) );
 	Set_User_Data( sight == OBJECTSHROUD_FOGGED ? &m_fogInfo : NULL );

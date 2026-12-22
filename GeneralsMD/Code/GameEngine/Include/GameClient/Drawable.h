@@ -65,6 +65,7 @@ class ModuleInfo;
 class Anim2DTemplate;
 class Image;
 class DynamicAudioEventInfo;
+class CrashSlide;
 class KeptWreck;
 enum BodyDamageType : Int;
 
@@ -484,8 +485,9 @@ public:
 	Bool isKeptWreck( void ) const { return m_wreck != nullptr; }
 	Bool isWreckLying( void ) const;	///< and nothing has taken it yet
 	Bool walkWreck( void );
-	void takeWreck( void );						///< there are too many: it burns away, or is gone when next looked at
+	void takeWreck( void );						///< there are too many: it burns away, or is gone at once out of sight
 	void forgetWreck( void );					///< the map is going, and it with everything else
+	void lieAs( const Drawable *fallen );		///< a helicopter's hull, on the side the helicopter came to rest on
 	StealthLookType getStealthLook() const { return LogicThread::isInsideWindow() ? m_lookForDraw.stealthLook : m_stealthLook; }
 	StealthLookType getStealthDrawnLook() const { return LogicThread::isInsideWindow() ? m_lookForDraw.stealthDrawnLook : m_stealthDrawnLook; }
 	Real getStealthFade() const { return LogicThread::isInsideWindow() ? m_lookForDraw.stealthFade : m_stealthFade; }
@@ -879,13 +881,15 @@ protected:
 		Real m_totalRoll;						///< Current total roll for this frame.
 		Real m_totalYaw;						///< Current total yaw for this frame
 		Real m_totalZ;
+		Bool m_isFalling;						///< shot down: the pitch is off the heading, whatever the logic has rolled it to
 
-		PhysicsXformInfo() : m_totalPitch(0), m_totalRoll(0), m_totalYaw(0), m_totalZ(0) { }
+		PhysicsXformInfo() : m_totalPitch(0), m_totalRoll(0), m_totalYaw(0), m_totalZ(0), m_isFalling(FALSE) { }
 	};
 
 	Bool calcPhysicsXform(PhysicsXformInfo& info);
 	void calcPhysicsXformThrust(const Locomotor *locomotor, PhysicsXformInfo& info);
 	void calcPhysicsXformHoverOrWings(const Locomotor *locomotor, PhysicsXformInfo& info);
+	void calcPhysicsXformFalling(const Locomotor *locomotor, const Object *object, PhysicsXformInfo& info);
 	void calcPhysicsXformGround(const Locomotor *locomotor, PhysicsXformInfo& info);
 	void calcPhysicsXformTreads(const Locomotor *locomotor, PhysicsXformInfo& info);
 	void calcPhysicsXformWheels(const Locomotor *locomotor, PhysicsXformInfo& info);
@@ -902,6 +906,10 @@ protected:
 	virtual void reactToTransformChange(const Matrix3D* oldMtx, const Coord3D* oldPos, Real oldAngle);
 	void startDissolve( UnsignedInt frames );		///< the burn, from now on
 	void probeWreck( void );										///< what drives over or stands on the wreck
+	/** A plane that is down and leaves no hulk (the cargo planes and the bombers): its burnt body carries
+		* on along the ground to a stop.  FALSE where it cannot. */
+	Bool startCrashSlide( const Object *object );
+	void stepCrashSlide( CrashSlide &slide, Bool isSeen );
 	void updateHiddenStatus();
 
 private:

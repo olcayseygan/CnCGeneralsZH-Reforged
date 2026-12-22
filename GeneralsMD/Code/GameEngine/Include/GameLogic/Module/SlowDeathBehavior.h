@@ -133,6 +133,9 @@ public:
 		* object, once its destruction frame holds still (not flung, not sliding), with the frames left
 		* until it is destroyed and whether the sink has begun.  Reads, decides nothing. */
 	virtual Bool getSinkForDraw( UnsignedInt &framesLeft, Bool &sinking ) const { return FALSE; }
+	/** For the same walk: TRUE for an aircraft that has hit the ground and will be gone on the next
+		* tick with no hulk of its own to leave there. */
+	virtual Bool isDownWithoutHulk( void ) const { return FALSE; }
 };
 
 //-------------------------------------------------------------------------------------------------

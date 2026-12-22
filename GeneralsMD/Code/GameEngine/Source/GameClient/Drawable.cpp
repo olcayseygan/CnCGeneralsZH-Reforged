@@ -85,6 +85,8 @@
 #include "WWMath/obbox.h"
 
 #include "GameClient/CinemaDirector.h"
+#include "GameClient/AircraftCrash.h"
+#include "GameClient/AircraftEffects.h"
 #include "GameClient/Anim2D.h"
 #include "Common/OptionsCatalog.h"
 #include "GameClient/ControlBar.h"
@@ -173,15 +175,39 @@ static void takeDissolveClock( void )
 	theDissolveFrameMs = stealthClockNow( onPicture );
 }
 
-/** Whether the Wrecks Stay option leaves this body lying (KeptWreck.h): the hulk of a vehicle or an
-	* aircraft, or a vehicle whose own model is its wreck.  Not one in the water or on a bridge, which
-	* would hang in the air once the bridge fell. */
-static Bool leavesWreck( const Object *object )
+// How long a crashed plane burns, in game seconds, before it is a wreck like any other or, with the
+// option off, burns away.
+static const Real CRASH_FIRE_SECONDS = 12.0f;
+static const Real CRASH_FIRE_SECONDS_NOT_KEPT = 5.0f;
+
+/// Tells every model of a wreck.
+static void tellModels( Drawable *wreck, void ( ObjectDrawInterface::*order )() )
 {
-	if( !KeptWreck::areKept() || !( object->isKindOf( KINDOF_HULK ) || object->isKindOf( KINDOF_VEHICLE ) ) )
-		return FALSE;
+	for( DrawModule **dm = wreck->getDrawModules(); *dm; ++dm )
+	{
+		ObjectDrawInterface *di = (*dm)->getObjectDrawInterface();
+		if( di )
+			( di->*order )();
+	}
+}
+
+static void stopFires( Drawable *wreck )
+{
+	tellModels( wreck, &ObjectDrawInterface::stopClientParticleSystems );
+}
+
+/// Not in the water or on a bridge, where a body left behind would hang in the air once the bridge fell.
+static Bool isOnDryGround( const Object *object )
+{
 	const Coord3D *position = object->getPosition();
 	return object->getLayer() == LAYER_GROUND && !TheTerrainLogic->isUnderwater( position->x, position->y );
+}
+
+/** Whether the Wrecks Stay option leaves this body lying (KeptWreck.h): the hulk of a vehicle or an
+	* aircraft, or a vehicle whose own model is its wreck. */
+static Bool leavesWreck( const Object *object )
+{
+	return KeptWreck::areKept() && ( object->isKindOf( KINDOF_HULK ) || object->isKindOf( KINDOF_VEHICLE ) ) && isOnDryGround( object );
 }
 
 /** GameClient::update's sync walk, outside the tick's window, for a dead object.  Until its death
@@ -209,7 +235,11 @@ void Drawable::takeDissolve( const Object *object )
 	for( BehaviorModule **module = object->getBehaviorModules(); *module && !reported; ++module )
 	{
 		const SlowDeathBehaviorInterface *death = (*module)->getSlowDeathBehaviorInterface();
-		reported = death != NULL && death->getSinkForDraw( framesLeft, sinking );
+		if( death == NULL )
+			continue;
+		if( death->isDownWithoutHulk() && startCrashSlide( object ) )
+			return;
+		reported = death->getSinkForDraw( framesLeft, sinking );
 	}
 	// from the sink's first frame, or the burn's length before the destruction when that comes first:
 	// a hulk destroyed a second into its sink burned for that second only
@@ -267,6 +297,80 @@ void Drawable::startDissolve( UnsignedInt frames )
 }
 
 //-------------------------------------------------------------------------------------------------
+Bool Drawable::startCrashSlide( const Object *object )
+{
+	const Real ROOF = 5.0f;						// further over the ground it came down on a building
+	const Real BELLY_SHOWN = 0.8f;		// of its height, the rest is in the ground
+	const PhysicsBehavior *physics = object->getPhysics();
+	if( physics == NULL || !isOnDryGround( object ) || object->getHeightAboveTerrain() > ROOF )
+		return FALSE;
+
+	OBBoxClass box;
+	Matrix3D pose( true );
+	Coord3D middle;
+	Real radius = 0.0f;
+	Bool isMeasured = FALSE;
+	for( DrawModule **dm = getDrawModules(); *dm && !isMeasured; ++dm )
+	{
+		const ObjectDrawInterface *di = (*dm)->getObjectDrawInterface();
+		isMeasured = di != NULL && di->clientOnly_getRenderObjBoundBox( &box ) && di->clientOnly_getRenderObjInfo( &middle, &radius, &pose );
+	}
+	if( !isMeasured )
+		return FALSE;
+	const Real middleOverOrigin = Vector3::Dot_Product( box.Center - pose.Get_Translation(), pose.Get_Z_Vector() );
+
+	CrashSlide::Touchdown touchdown;
+	touchdown.position = *object->getPosition();
+	touchdown.velocity = *physics->getVelocity();
+	touchdown.heading = object->getOrientation();
+	touchdown.noseDown = m_locoInfo ? m_locoInfo->m_airPitch : 0.0f;
+	touchdown.leftWingDown = m_locoInfo ? m_locoInfo->m_airRoll : 0.0f;
+	touchdown.belly = BELLY_SHOWN * max( 0.0f, (Real)box.Extent.Z - middleOverOrigin );
+	DEBUG_LOG( ( "CRASH SLIDE %s at (%.0f,%.0f) frame %d: speed %.1f a tick, nose %.2f down, left wing %.2f, belly %.1f\n",
+		getTemplate()->getName().str(), touchdown.position.x, touchdown.position.y, (Int)TheGameLogic->getFrame(),
+		touchdown.velocity.length(), touchdown.noseDown, touchdown.leftWingDown, touchdown.belly ) );
+
+	m_wreck.reset( new KeptWreck );
+	m_wreck->beginSlide( touchdown );
+	if( m_shroudClearFrame != 0 )
+		m_wreck->noteSeen( TheObserverCamera.getShroudPlayerIndex() );
+	m_dissolveZ = touchdown.position.z;
+	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The body of a plane whose object has gone, a pass of the sync walk: on along the ground until the
+	* edge of the map, water, a building or a rise stops it, with the fire on it for as long as it lasts. */
+//-------------------------------------------------------------------------------------------------
+void Drawable::stepCrashSlide( CrashSlide &slide, Bool isSeen )
+{
+	const Real STEEPEST_RISE = 0.7f;
+	const Real BODY_LENGTH_SHARE = 0.5f;	// of its radius, which the wings make
+	const Real BODY_WIDTH_SHARE = 0.15f;
+	const Real BODY_HEIGHT = 10.0f;
+	const Real radius = getTemplate()->getTemplateGeometryInfo().getMajorRadius();
+	const GeometryInfo body( GEOMETRY_BOX, FALSE, BODY_HEIGHT, radius * BODY_LENGTH_SHARE, radius * BODY_WIDTH_SHARE );
+	Region3D extent;
+	TheTerrainLogic->getExtent( &extent );
+	for( Int ticks = slide.takeTicks( theDissolveFrame ); ticks > 0; --ticks )
+	{
+		const Coord3D &at = slide.getPosition();
+		Coord3D ahead = slide.getAhead();
+		ahead.z = TheTerrainLogic->getGroundHeight( ahead.x, ahead.y );
+		const Bool isOffMap = ahead.x < extent.lo.x || ahead.x > extent.hi.x || ahead.y < extent.lo.y || ahead.y > extent.hi.y;
+		const Real away = WWMath::Sqrt( sqr( ahead.x - at.x ) + sqr( ahead.y - at.y ) );
+		const Bool isBlocked = isOffMap || ahead.z - at.z > away * STEEPEST_RISE
+			|| TheTerrainLogic->isUnderwater( ahead.x, ahead.y ) || KeptWreck::isBuiltOn( ahead, slide.getHeading(), body );
+		slide.step( ahead, isBlocked );
+	}
+	const Matrix3D transform = slide.getTransform();
+	setTransformMatrix( &transform );
+	m_dissolveZ = transform.Get_Z_Translation();
+	if( slide.isMoving() && isSeen )
+		AircraftEffects_plough( slide.getPosition(), radius );
+}
+
+//-------------------------------------------------------------------------------------------------
 /** What is over a wreck, from the ground its model covers.  Narrowed: a vehicle brushing past its
 	* corner has not driven through it. */
 //-------------------------------------------------------------------------------------------------
@@ -303,31 +407,48 @@ Bool Drawable::walkWreck( void )
 
 	Coord3D ground = *getPosition();
 	ground.z = m_dissolveZ;
+	const Int viewer = TheObserverCamera.getShroudPlayerIndex();
+	const ObjectShroudStatus sight = KeptWreck::getSight( viewer, ground );
+	const Bool isInSight = KeptWreck::isInSight( sight );
+	setShroudForDraw( sight, TRUE );
+
+	CrashSlide *slide = m_wreck->getSlide();
+	if( alone && isInSight )
+		tellModels( this, &ObjectDrawInterface::returnToScene );
 	if( alone && m_wreck->leaveObject() )
 	{
 		DEBUG_LOG( ( "WRECK LIES %s at (%.0f,%.0f) frame %d\n", getTemplate()->getName().str(), ground.x, ground.y, (Int)TheGameLogic->getFrame() ) );
-		setPosition( &ground );		// out of the ground its object took it into
-		for( DrawModule **dm = getDrawModules(); *dm; ++dm )
+		enableAmbientSound( FALSE );
+		tellModels( this, &ObjectDrawInterface::leaveObject );
+		if( slide == NULL )
 		{
-			ObjectDrawInterface *di = (*dm)->getObjectDrawInterface();
-			if( di )
-				di->stopClientParticleSystems();
+			setPosition( &ground );		// out of the ground its object took it into
+			stopFires( this );
 		}
 	}
-
-	const Int viewer = TheObserverCamera.getShroudPlayerIndex();
-	const ObjectShroudStatus sight = ThePartitionManager->getPropShroudStatusForPlayer( viewer, &ground );
-	setShroudForDraw( sight, TRUE );
+	if( alone && slide != NULL )
+	{
+		stepCrashSlide( *slide, isInSight );
+		if( slide->isBurntOut( KeptWreck::areKept() ? CRASH_FIRE_SECONDS : CRASH_FIRE_SECONDS_NOT_KEPT ) )
+		{
+			stopFires( this );
+			m_wreck->endSlide();
+			slide = NULL;
+		}
+	}
 	if( m_dissolveStartFrame != 0 )
 		return !alone || theDissolveFrame - m_dissolveStartFrame < m_dissolveFrames;
 
-	if( !KeptWreck::areKept() )
-		m_wreck->take();
-	else if( theDissolveFrame % KeptWreck::PROBE_FRAMES == (UnsignedInt)getID() % KeptWreck::PROBE_FRAMES )
+	// a plane still on fire goes through whatever it meets, and with the option off it burns out first
+	const Bool isOnFire = slide != NULL;
+	if( !isOnFire && !KeptWreck::areKept() )
+		m_wreck->clearAway();
+	else if( !isOnFire && m_wreck->takeProbe( theDissolveFrame, (UnsignedInt)getID() ) )
 		probeWreck();
 	const KeptWreck::Fate fate = m_wreck->look( viewer, sight );
 	setFullyObscuredByShroud( fate == KeptWreck::GONE || !m_wreck->isShown( sight ) );
-	if( fate != KeptWreck::STAYS )
+	const Bool isEnding = fate == KeptWreck::BURNS || ( alone && fate == KeptWreck::GONE );
+	if( isEnding )
 		DEBUG_LOG( ( "WRECK %s %s at (%.0f,%.0f) frame %d\n", fate == KeptWreck::BURNS ? "BURNS" : "GONE", getTemplate()->getName().str(),
 			ground.x, ground.y, (Int)TheGameLogic->getFrame() ) );
 	if( fate == KeptWreck::BURNS )
@@ -344,7 +465,7 @@ Bool Drawable::isWreckLying( void ) const
 //-------------------------------------------------------------------------------------------------
 void Drawable::takeWreck( void )
 {
-	m_wreck->take();
+	m_wreck->clearAway();
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1467,6 +1588,8 @@ Bool Drawable::isVisible()
 Bool Drawable::getShouldAnimate( Bool considerPower ) const
 {
 	const Object *obj = getObject();
+	if( obj == NULL && m_wreck )
+		return FALSE;		// nor does one an EMP had stopped start again
 
 	if (obj)
 	{
@@ -2356,17 +2479,38 @@ void Drawable::flashAsSelected( const RGBColor *color ) ///< drawable takes care
 }
 
 //-------------------------------------------------------------------------------------------------
+/// An aircraft on its way down or lying where it came down, outside Classic graphics.
+static Bool isShotDown( const Object *object )
+{
+	return object->isEffectivelyDead() && object->isKindOf( KINDOF_AIRCRAFT ) && !TheGlobalData->m_classicGraphics;
+}
+
+//-------------------------------------------------------------------------------------------------
 void Drawable::applyPhysicsXform(Matrix3D* mtx)
 {
 	const Object *obj = getObject();
 
  	Bool frozen = TheTacticalView->isTimeFrozen() && !TheTacticalView->isCameraMovementFinished();
  	frozen = frozen || TheScriptEngine->isTimeFrozenDebug() || TheScriptEngine->isTimeFrozenScript();
-	if( !obj ||	obj->isDisabledByType( DISABLED_HELD ) || !TheGlobalData->m_showClientPhysics || frozen )
+	if( !obj || !TheGlobalData->m_showClientPhysics || frozen )
+		return;
+	// a helicopter shot down is held where it lies until it blows up, and lies there on its side
+	if( obj->isDisabledByType( DISABLED_HELD ) && !isShotDown( obj ) )
 		return;
 	PhysicsXformInfo info;
 	if (calcPhysicsXform(info))
 	{
+		if( info.m_isFalling )
+		{
+			// a fighter corkscrews on the logic's roll, which is undone for the pitch: its nose stays on the path
+			const Matrix3D *facing = getTransformMatrix();
+			const Real rolled = WWMath::Atan2( (*facing)[2][1], (*facing)[2][2] );
+			mtx->Translate( 0.0f, 0.0f, info.m_totalZ );
+			mtx->Rotate_X( -rolled );
+			mtx->Rotate_Y( info.m_totalPitch );
+			mtx->Rotate_X( rolled - info.m_totalRoll );
+			return;
+		}
 		mtx->Translate(0.0f, 0.0f, info.m_totalZ);
 		mtx->Rotate_Y( info.m_totalPitch );
 		mtx->Rotate_X( -info.m_totalRoll );
@@ -2397,7 +2541,10 @@ Bool Drawable::calcPhysicsXform(PhysicsXformInfo& info)
 					break;
 				case LOCO_HOVER:
 				case LOCO_WINGS:
-					calcPhysicsXformHoverOrWings(locomotor, info);
+					if( isShotDown( obj ) )
+						calcPhysicsXformFalling( locomotor, obj, info );
+					else
+						calcPhysicsXformHoverOrWings(locomotor, info);
 					hasPhysicsXform = true;
 					break;
 				case LOCO_THRUST:	
@@ -2513,6 +2660,77 @@ void Drawable::calcPhysicsXformThrust( const Locomotor *locomotor, PhysicsXformI
 
 	}  // end if
 
+}
+
+//-------------------------------------------------------------------------------------------------
+/// How far a helicopter tipped about its middle has to come up not to have half its side in the ground.
+static Real liftOnItsSide( const ThingTemplate *helicopter, Real leftWingDown )
+{
+	const Real BODY_SHARE = 0.25f;		// of the length: the Helix's cylinder is as wide as its rotors
+	const GeometryInfo &geometry = helicopter->getTemplateGeometryInfo();
+	const Real halfWidth = min( geometry.getMinorRadius(), geometry.getMajorRadius() * BODY_SHARE );
+	return WWMath::Sin( (Real)fabs( leftWingDown ) ) * halfWidth;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** An aircraft shot down (AircraftCrash.h), from the lean it was last drawn at, on the retail clock as
+	* the living ones are. */
+//-------------------------------------------------------------------------------------------------
+void Drawable::calcPhysicsXformFalling( const Locomotor *locomotor, const Object *object, PhysicsXformInfo& info )
+{
+	const UnsignedInt MOST_STEPS = 4;			// after a longer gap (hidden, out of view) it catches up no further
+	const Real FULL_FALL_SPEED = 120.0f;	// units a game second
+	const Real ROLLED = 0.001f;						// radians: the logic turns this one's roll itself
+	if( m_locoInfo == NULL )
+		m_locoInfo = newInstance( DrawableLocoInfo );
+	const PhysicsBehavior *physics = object->getPhysics();
+	if( physics == NULL )
+		return;
+
+	const UnsignedInt now = TheGameLogic->getFrame() / LOGICFRAMES_PER_RETAIL_FRAME;
+	const UnsignedInt steps = min( now - m_locoInfo->m_airFrame, MOST_STEPS );
+	m_locoInfo->m_airFrame = now;
+	const Coord3D *velocity = physics->getVelocity();
+	const Real side = ( getID() & 1 ) ? 1.0f : -1.0f;
+	const Bool isDown = object->isDisabledByType( DISABLED_HELD );
+	const Real pathDown = WWMath::Atan2( -velocity->z, WWMath::Sqrt( sqr( velocity->x ) + sqr( velocity->y ) ) );
+	const Real fallShare = clamp( 0.0f, -velocity->z * LOGICFRAMES_PER_GAME_SECOND / FULL_FALL_SPEED, 1.0f );
+	const Bool isRolledByLogic = fabs( (*getTransformMatrix())[2][1] ) > ROLLED;
+	FallLean lean = { m_locoInfo->m_airPitch, m_locoInfo->m_airRoll, m_locoInfo->m_rollRate };
+	for( UnsignedInt step = 0; step < steps; ++step )
+	{
+		if( locomotor->getAppearance() == LOCO_WINGS )
+			lean.stepPlane( pathDown, side, isRolledByLogic );
+		else if( isDown )
+			lean.stepDown( side );
+		else
+			lean.stepHelicopter( fallShare, side, now + step );
+	}
+	m_locoInfo->m_airPitch = lean.noseDown;
+	m_locoInfo->m_airRoll = lean.leftWingDown;
+	m_locoInfo->m_rollRate = lean.rollRate;
+
+	info.m_isFalling = TRUE;
+	info.m_totalPitch = lean.noseDown;
+	info.m_totalRoll = lean.leftWingDown;
+	if( isDown )
+		info.m_totalZ = liftOnItsSide( getTemplate(), lean.leftWingDown );
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The hull a helicopter leaves is a new object with a new drawable, and lies as the helicopter lay
+	* when it blew up.  Asked once that one's object has gone, so read off what it was last drawn at. */
+//-------------------------------------------------------------------------------------------------
+void Drawable::lieAs( const Drawable *fallen )
+{
+	const DrawableLocoInfo *lay = fallen->m_locoInfo;
+	if( lay == NULL || TheGlobalData->m_classicGraphics )
+		return;		// never drawn, or drawn level
+	Matrix3D lying( true );
+	lying.Translate( 0.0f, 0.0f, liftOnItsSide( fallen->getTemplate(), lay->m_airRoll ) );
+	lying.Rotate_Y( lay->m_airPitch );
+	lying.Rotate_X( -lay->m_airRoll );
+	setInstanceMatrix( &lying );
 }
 
 //-------------------------------------------------------------------------------------------------

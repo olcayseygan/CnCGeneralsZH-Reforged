@@ -22,6 +22,12 @@ A tank that died burned away a few seconds later, and a building's ruin lay for 
 
 A wreck is a picture and nothing else. Units walk and shoot through it as if the ground were empty, it cannot be clicked, and it tells you nothing about ground you cannot see: a wreck in the fog stands there until you look again, even if somebody has driven through it since. The oldest goes once 150 vehicles or 40 buildings are lying about. Options > World > Wrecks Stay turns it off, each player for himself, and Classic Graphics never has it. It needs Direct3D 11.
 
+## Aircraft fall like aircraft
+
+A cargo plane or a B-52 shot down over your base came out of the sky dead level, like a plank, and vanished in a flash where it touched. Now it rolls over on one wing with the nose going down after it, hits, and ploughs on through the dirt until it lies burnt out where it stopped, a scorched furrow behind it. It is a wreck like any other from then on: it stays until a vehicle drives through it or you build there. With Wrecks Stay off it burns for five seconds and goes. Direct3D 9 gets the fall and keeps the old ending.
+
+Helicopters used to spin faster, then slower, then faster again, sinking at one gentle speed with the rotor or without it. A hit one now winds up and never slows down, leaning and swinging as it goes. When the rotor flies off it drops at half of gravity, where it used to float down at about a tenth of it, and the hull stays on the side it landed on. A helicopter shot down from height reaches the ground sooner than it did, so replays from before this change in which one falls no longer play back.
+
 ## Drag your hotkeys onto a keyboard
 
 Options > Hotkeys was two lists and a Change button, and the only way to see which keys were still free was to read every row. The page now draws your keyboard, with every command written on the key that gives it and every command bar button's picture on its letter. Drag a command or a button onto a key and it is bound; drag it from one key to another and it moves. Tick Ctrl, Alt or Shift over the board, or hold the key itself, and the board shows what those chords do and takes your drop there. A clash turns red as you make it, and a key you changed is gold.

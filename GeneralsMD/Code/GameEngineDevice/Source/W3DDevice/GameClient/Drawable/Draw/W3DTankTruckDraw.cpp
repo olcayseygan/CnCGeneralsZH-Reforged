@@ -224,6 +224,14 @@ void W3DTankTruckDraw::setFullyObscuredByShroud(Bool fullyObscured)
 }
 
 //-------------------------------------------------------------------------------------------------
+/// Attached to the object, the emitters go with it, and are let go before they do.
+void W3DTankTruckDraw::leaveObject()
+{
+	tossEmitters();
+	W3DModelDraw::leaveObject();
+}
+
+//-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 /**
 
@@ -231,7 +239,7 @@ void W3DTankTruckDraw::setFullyObscuredByShroud(Bool fullyObscured)
  */
 void W3DTankTruckDraw::createEmitters( void )
 {
-	if (getDrawable()->isDrawableEffectivelyHidden())
+	if (getDrawable()->isDrawableEffectivelyHidden() || getDrawable()->getObject() == NULL)
 		return;
 	if (getW3DTankTruckDrawModuleData())
 	{

@@ -481,6 +481,8 @@ public:
 	virtual void onDrawableBoundToObject();
 	virtual void setTerrainDecalSize(Real x, Real y);
 	virtual void setTerrainDecalOpacity(Real o);
+	virtual void leaveObject();
+	virtual void returnToScene();
 
 protected:
 

@@ -359,48 +359,36 @@ UpdateSleepTime HelicopterSlowDeathBehavior::update( void )
 		xfrm.In_Place_Pre_Rotate_Z(m_selfSpin * m_orbitDirection);
 		copter->setTransformMatrix( &xfrm );
 
-		//
-		// over time we change the rate at which we self spin around our center of gravity ... we
-		// will ping pong back and forth between the MinSelfSpin and MaxSelfSpin defined in INI
-		//
-		if( modData->m_selfSpinUpdateDelay &&
+		/* With the tail rotor gone the main one winds the body up, from MinSelfSpin to MaxSelfSpin,
+			 and nothing slows it down again before the ground does.  EA's swung back and forth between
+			 the two.  Once the blades are off there is nothing left to wind it up either, and it keeps
+			 the spin it has. */
+		const Bool keepsBlades = modData->m_maxBladeFlyOffDelay <= 0.0f;		// a mod's that names no delay
+		const Bool hasBlades = keepsBlades || m_bladeFlyOffFrame > 0;
+		if( hasBlades && modData->m_selfSpinUpdateDelay &&
 				TheGameLogic->getFrame() - m_lastSelfSpinUpdateFrame > modData->m_selfSpinUpdateDelay )
 		{
-
-			// update the self spin
-			if( m_selfSpinTowardsMax == TRUE )
-			{
-
-				// we're going towards the max self spin, increase it		
-				m_selfSpin += modData->m_selfSpinUpdateAmount / LOGICFRAMES_PER_GAME_SECOND;
-				if( m_selfSpin > modData->m_maxSelfSpin )
-				{
-
-					m_selfSpin = modData->m_maxSelfSpin;  // cap at max
-					m_selfSpinTowardsMax = FALSE;					// now start changing spin towards min again
-
-				}  // end if
-
-			}  // end if
-			else
-			{
-			
-				// we're going towards the min self spin, decrease it
-				m_selfSpin -= modData->m_selfSpinUpdateAmount / LOGICFRAMES_PER_GAME_SECOND;
-				if( m_selfSpin < modData->m_minSelfSpin )
-				{
-
-					m_selfSpin = modData->m_minSelfSpin;  // cap at min
-					m_selfSpinTowardsMax = TRUE;					// now start chaning spin towards max again
-
-				}  // end if
-
-			}  // end else
-
-			// we have made a change to the self spinning
+			m_selfSpin = min( m_selfSpin + modData->m_selfSpinUpdateAmount / LOGICFRAMES_PER_GAME_SECOND, (Real)modData->m_maxSelfSpin );
 			m_lastSelfSpinUpdateFrame = TheGameLogic->getFrame();
+		}
 
-		}  // end if
+		/* And no blades hold it up or push it round its spiral: it goes on the way it was moving and
+			 drops, the lift gone over the next half second.  FallHowFast alone, 8 to 12% of gravity, let
+			 it down as gently without its rotor as with it. */
+		if( !hasBlades )
+		{
+			const Real BARE_FALL_FRACTION = 0.5f;		// of gravity, what JetSlowDeathBehavior gives a dead plane at least
+			const Real LIFT_KEPT = ConvertRetailPerFrameFactor( 0.85f );
+			m_forwardSpeed = 0.0f;
+			AIUpdateInterface *ai = copter->getAIUpdateInterface();
+			Locomotor *locomotor = ai ? ai->getCurLocomotor() : NULL;
+			if( locomotor )
+			{
+				const Real bareLift = -TheGlobalData->m_gravity * ( 1.0f - max( BARE_FALL_FRACTION, modData->m_fallHowFast ) );
+				const Real lift = locomotor->getMaxLift( copter->getBodyModule()->getDamageState() );
+				locomotor->setMaxLift( bareLift + ( lift - bareLift ) * LIFT_KEPT );
+			}
+		}
 
 		// get the physics update module
 		PhysicsBehavior *physics = copter->getPhysics();
@@ -657,7 +645,10 @@ UpdateSleepTime HelicopterSlowDeathBehavior::update( void )
 				const ObjectID rubbleID = rubble->getID();
 				LogicThread::callAfterTick( [wreckDraw, rubbleID]() {
 					Object *hull = TheGameLogic->findObjectByID( rubbleID );
-					if( hull && hull->getDrawable() && !wreckDraw->getFullyObscuredByShroud() )
+					if( hull == NULL || hull->getDrawable() == NULL )
+						return;
+					hull->getDrawable()->lieAs( wreckDraw );
+					if( !wreckDraw->getFullyObscuredByShroud() )
 						hull->getDrawable()->setShroudClearFrame( TheGameLogic->getFrame() );
 				} );
 			}

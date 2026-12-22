@@ -387,6 +387,30 @@ void AircraftEffects_reset( void )
 	s_lastFrame = 0;
 }
 
+void AircraftEffects_plough( const Coord3D &position, Real radius )
+{
+	const Real DUST_SPREAD = 0.35f;		// of the radius, to either side
+	const Real FURROW = 0.4f;
+	const Int DUST_A_PASS = 3;
+	const UnsignedInt FURROW_FRAMES = 3;
+	const UnsignedInt DEBRIS_FRAMES = 4;
+	const UnsignedInt now = TheGameLogic->getFrame();
+	char name[ 64 ];
+	byGround( name, sizeof( name ), "ReforgedRunwayBlast", position.x, position.y, FALSE );
+	for( Int i = 0; i < DUST_A_PASS; ++i )
+	{
+		Coord3D beside = position;
+		beside.x += GameClientRandomValueReal( -DUST_SPREAD, DUST_SPREAD ) * radius;
+		beside.y += GameClientRandomValueReal( -DUST_SPREAD, DUST_SPREAD ) * radius;
+		beside.z += 1.0f;
+		spawn( name, beside );
+	}
+	if( now % DEBRIS_FRAMES == 0 )
+		spawn( "ReforgedJetFallDebris", position );
+	if( now % FURROW_FRAMES == 0 )
+		TheGameClient->addScorch( &position, radius * FURROW, SCORCH_1 );
+}
+
 void AircraftEffects_update( void )
 {
 	if( TheGlobalData == NULL || TheGlobalData->m_classicGraphics || TheGlobalData->m_headless

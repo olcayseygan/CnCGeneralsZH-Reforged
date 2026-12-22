@@ -82,6 +82,7 @@ public:
 	ICoord2D m_size;							///< the size of the image needed when we draw it
 	Image *m_image;								///< the actual pointer to the mapped image
 	Image *m_imageNoTabs;					///< <ImageName>NoTabs when mapped: the painting without the command tabs' socket, drawn by the layouts that have no command tabs
+	Image *m_imageWide;						///< <ImageName>NoTabsWide when mapped: that painting two command columns wider, drawn while ControlBar::isCommandGridWide
 
 	// m_layer is where the image will get drawn,  everything in layer 0-2 gets drawn during the forground draw
 	// the layers 3-5 gets drawn during the background draw
@@ -121,15 +122,15 @@ private:
 
 
 /// The tooltips' art one TooltipImage prefix names (Tools/hud_command_bar.py, TIP_*): <prefix>Tip<piece> the
-/// build card's nine (ControlBarPopupDescription.wnd), <prefix>CursorTip<piece> the pointer's nine
-/// (Mouse::drawTooltip), <prefix>TipIcon<Kind> the card's figures, <prefix>TabPanel the Tab screen's painting
-/// (Diplomacy.cpp).  NULL where the art has none.
+/// nine of the boxes the console and the match's own panels stand in, <prefix>CursorTip<piece> the pointer's nine
+/// (Mouse::drawTooltip), <prefix>TipIcon<Kind> the figures of the card over a button (BuildCard.cpp, which has
+/// its own metal), <prefix>TabPanel the Tab screen's painting (Diplomacy.cpp).  NULL where the art has none.
 //-----------------------------------------------------------------------------
 struct ControlBarTooltipImages
 {
 	enum { ICON_MONEY, ICON_TIME, ICON_HEALTH, ICON_ARMOR, ICON_DAMAGE, ICON_RATE, ICON_RANGE, ICON_SPEED, ICON_POWER, ICON_COUNT };
 	const Image *card[ 9 ];					///< in ControlBarScheme::FRAME_* order
-	const Image *head[ 3 ];					///< <prefix>TipHead{TL,T,TR}: the card's top row without the figures' well, for a card with no figures
+	const Image *head[ 3 ];					///< <prefix>TipHead{TL,T,TR}: the same box's top row without the well under its title
 	const Image *cursor[ 9 ];
 	const Image *icon[ ICON_COUNT ];
 	const Image *tabPanel;
@@ -293,8 +294,8 @@ public:
 	AsciiString m_commandTabPageImage[ 2 ];
 	const Image *m_commandTabPage[ 2 ][ 4 ];
 
-	/// PingWheelImage: the stem of the side's ping wheel and signal pin pieces (AmericaProPingWheel gives
-	/// AmericaProPingWheelBed, ...Lit, ...Icon<Kind>, ...Pin...); empty for the default's
+	/// PingWheelImage: the stem of the side's ping wheel (AmericaProPingWheel gives AmericaProPingWheelBed
+	/// and ...Lit); empty for the default's.  The icons are every side's, ReforgedPingWheel<Kind>
 	AsciiString m_pingWheelImage;
 
 	/// GrownRadarImage: the side's own frame round a radar Minimap Size grew, <name>TL, T, TR, L, R, BL,

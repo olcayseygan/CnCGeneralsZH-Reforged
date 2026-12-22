@@ -532,6 +532,30 @@ Int ControlBar_commandGroup( const class CommandButton *command );
 	* what does not fit goes on in the next row down with room, then in the rows above. */
 Bool ControlBar_commandPlaces( const Int *types, const Int *groups, const Int *pinned, Int count, Int *places );
 
+/** The Classic bar's grid: seven columns of two, or nine for a mod drawn for ControlBar Pro's eighteen
+	* (Contra's edit, Hojjat's).  The wide plate is the narrow one cut at two places and opened one
+	* column at each cut (Tools/wide_command_bar.py), all in the 1920 wide design the painting is drawn at. */
+enum
+{
+	COMMAND_GRID_NARROW_SLOTS = 14,		///< ButtonCommand01 to 14, the bar every set of Zero Hour's fits
+	COMMAND_GRID_WIDE_STEP = 92,			///< one column of two cells
+	COMMAND_GRID_WIDE_LEFT_CUT = 708,	///< left of this moves one column left
+	COMMAND_GRID_WIDE_RIGHT_CUT = 1252,	///< from this on moves one column right
+	COMMAND_GRID_WIDE_BAND_LO = 440,	///< the middle piece the cuts apply to; the radar and the selection stay
+	COMMAND_GRID_WIDE_BAND_HI = 1476,
+	COMMAND_GRID_DESIGN_WIDTH = 1920
+};
+
+/** TRUE when one command set, `types` its slots' command types (GUI_COMMAND_NONE for an empty or
+	* script only slot), shows more buttons than the fourteen-window grid has.  A promotion screen's set,
+	* the only one of Zero Hour's with a slot past 14, is laid out on its own screen and never counts. */
+Bool ControlBar_needsWideCommandGrid( const Int *types, Int count );
+
+/** Where the wide plate puts a scheme window of the middle piece that the narrow plate puts at ul..lr,
+	* in a scheme authored `designWidth` wide: wholly left of the left cut one column left, wholly
+	* right of the right cut one column right, across both cuts one column longer at each end. */
+void ControlBar_widenSchemeRect( Int designWidth, ICoord2D *ul, ICoord2D *lr );
+
 /** A command tab's scroll: 'count' units on a grid of 'cells' in columns of 'rows'.  A list that fits
 	* takes every cell and never scrolls; one that does not gives two cells to the arrows when 'arrows'
 	* has room for them (a grid of fewer than three keeps every cell), so 'perView' units show at once.
@@ -1406,6 +1430,7 @@ protected:
 	void updateKeyGridSwitch( void );							///< the squad tray switch on the spine: shown with a squad's tray
 	Bool getKeyGridPlaces( Int *places ) const;		///< getCommandPlaces under Key Grid (ControlBar_keyGridPlaces)
 	Bool m_keyGridLayout;													///< see isKeyGridLayout
+	Bool m_commandGridWide;												///< see isCommandGridWide
 	Bool m_keyGridTrayView;												///< the deck shows the chosen squad's build tray, not the commands
 	GameWindow *m_keyGridSwitchParent;						///< the switch's window, checked against the window manager before use
 	// getKeyGridPlaces' last answer and what it was worked out from: each slot's shown command and the
@@ -1420,6 +1445,10 @@ public:
 	/// a command window under Key Grid's squad tray while the tray shows: its letter presses nothing (HotKey.cpp)
 	Bool keyGridTrayCovers( const GameWindow *win ) const;
 	Bool isKeyGridLayout( void ) const { return m_keyGridLayout; }
+	/** TRUE when a loaded command set needs all eighteen command windows under the Classic layout (a
+		* mod's): the grid is then nine columns, one more at each end of the plate, and the scheme draws
+		* its painting's NoTabsWide copy.  Fixed when the windows are looked up. */
+	Bool isCommandGridWide( void ) const { return m_commandGridWide; }
 	void getKeyGridRects( KeyGridRects *out ) const;	///< KeyGridLayoutForScreen for this screen, HUD width and map
 	Bool getKeyGridCells( IRegion2D *cells ) const;	///< the deck's eighteen cells where they stand now; FALSE off Key Grid
 	Bool keyGridTrayView( void ) const;							///< the deck shows the chosen squad's build tray now
@@ -1589,10 +1618,11 @@ public:
 	/// the same with the prices and figures counted for player rather than the local one
 	void populateBuildTooltipLayout( const CommandButton *commandButton, GameWindow *tooltipWin, Player *player );
 	void repopulateBuildTooltipLayout( void );
-	/// where the popup lives, so -uidrill can read the rectangle it landed in.  The tooltip stands on
-	/// the radar's frame, so it goes wherever the bar's windows went
+	/// where the popup lives, so -uidrill can read the rectangle it landed in.  The card stands over the
+	/// bar or beside its button, so it goes wherever the bar's windows went
 	WindowLayout *getBuildTooltipLayout( void ) { return m_buildToolTipLayout; }
 private:
+	void placeBuildTooltip( GameWindow *anchor, const ICoord2D &size );
 
 
 	// Command Bar button border bars stuff
@@ -1750,26 +1780,6 @@ extern void ControlBarLayoutUniform( GameWindow *root, Real anchorFracX, Real an
 extern Int ControlBar_secondsFromFrames( Real frames );
 extern Int ControlBar_secondsFromFramesAt( Real frames, Int logicFps );	///< ...at a rate you name
 extern Int ControlBar_productionSecondsLeft( const ProductionEntry *entry, Player *owner );	///< a queue entry's seconds left, as the production list counts them
-
-//-------------------------------------------------------------------------------------------------
-/** What the build card's draw (W3DCommandBarHelpPopupDraw) puts beside the .wnd's texts: the price and
-	* build time at the header's right, then a row of figure cells, each an icon and its value.  Filled by
-	* ControlBar::populateBuildTooltipLayout. */
-//-------------------------------------------------------------------------------------------------
-struct BuildTooltipFigures
-{
-	enum { MAX_CELLS = 7 };
-	/// a card with no figures wears the short top row (<prefix>TipHead*, 38 high at 1080) and its
-	/// description starts here (the generator's TIP_TEXT_HEAD)
-	enum { HEAD_HEIGHT = 36 };
-	UnicodeString cost;									///< empty when there is nothing to pay
-	Bool costIsMoney;										///< the money icon goes before it; a science's points go without
-	UnicodeString time;									///< empty for none
-	Int cellCount;											///< 0: no row, and the description moves up into it
-	Int cellIcon[ MAX_CELLS ];					///< ControlBarTooltipImages::ICON_*
-	UnicodeString cellValue[ MAX_CELLS ];
-};
-extern const BuildTooltipFigures& ControlBarBuildTooltipFigures( void );
 
 //-------------------------------------------------------------------------------------------------
 // What Key Grid lays out with (ControlBarLayout.cpp, ControlBarKeyGrid.cpp)

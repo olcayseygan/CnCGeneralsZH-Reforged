@@ -4490,6 +4490,61 @@ void W3DDisplay::drawImageSector( const Image *image, Int startX, Int startY, In
 
 }  // end drawImageSector
 
+// W3DDisplay::drawImageRibbon ================================================
+/** Two triangles between each rung and the next, so the picture's rows stay where the caller put them
+	* however the ribbon narrows. */
+//=============================================================================
+void W3DDisplay::drawImageRibbon( const Image *image, const std::vector< RibbonRung > &rungs, Real halfWidth, Bool mirrored,
+																	Color color, DrawImageMode mode )
+{
+	if( image == NULL || rungs.size() < 2 )
+		return;
+	if( isRecording() ) { record( [=]() { drawImageRibbon( image, rungs, halfWidth, mirrored, color, mode ); } ); return; }
+
+	const Coord2D &foot = rungs.front().middle, &head = rungs.back().middle;
+	const Real length = hypotf( head.x - foot.x, head.y - foot.y );
+	if( length < 1.0f )
+		return;
+	const Vector2 leftward( ( head.y - foot.y ) / length, -( head.x - foot.x ) / length );		// a climb up the screen has its left at -x
+
+	const Bool additive = mode == DRAW_IMAGE_ADDITIVE;
+	setup2D( image, FALSE );
+	m_2DRender->Enable_Texturing( TRUE );
+	if( additive )
+		m_2DRender->Enable_Additive( true );
+	if( BitTest( image->getStatus(), IMAGE_STATUS_RAW_TEXTURE ) )
+		m_2DRender->Set_Texture( (TextureClass *)(image->getRawTextureData()) );
+	else
+		m_2DRender->Set_Texture( image->getFilename().str() );
+
+	const Region2D *uv = image->getUV();
+	const Real leftU = mirrored ? uv->hi.x : uv->lo.x, rightU = mirrored ? uv->lo.x : uv->hi.x;
+	Vector2 lastLeft, lastRight;
+	Real lastV = 0.0f;
+	for( size_t rung = 0; rung < rungs.size(); ++rung )
+	{
+		const Vector2 middle( rungs[ rung ].middle.x, rungs[ rung ].middle.y );
+		const Vector2 reach = leftward * ( halfWidth * rungs[ rung ].width );
+		const Vector2 left = middle + reach, right = middle - reach;
+		const Real v = uv->lo.y + ( uv->hi.y - uv->lo.y ) * rungs[ rung ].row;
+		if( rung > 0 )
+		{
+			// wound as drawImage's triangles are, the later rung being the upper one
+			m_2DRender->Add_Tri( left, lastLeft, right, Vector2( leftU, v ), Vector2( leftU, lastV ), Vector2( rightU, v ), color );
+			m_2DRender->Add_Tri( lastRight, right, lastLeft, Vector2( rightU, lastV ), Vector2( rightU, v ), Vector2( leftU, lastV ), color );
+		}
+		lastLeft = left;
+		lastRight = right;
+		lastV = v;
+	}
+
+	finish2D();
+
+	if( additive )
+		m_2DRender->Enable_Alpha( true );
+
+}  // end drawImageRibbon
+
 //============================================================================
 // W3DDisplay::createVideoBuffer
 //============================================================================

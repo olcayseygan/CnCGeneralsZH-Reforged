@@ -82,6 +82,7 @@
 #include "GameClient/GameClient.h"
 #include "GameClient/GameText.h"
 #include "GameClient/InGameUI.h"
+#include "GameClient/MatchMessages.h"
 
 #include "GameLogic/AI.h"
 #include "GameLogic/AIPathfind.h"
@@ -889,8 +890,8 @@ void Player::setDefaultTeam(void) {
 	if (dt == NULL) {
 		/* A skirmish slot takes the name of the skirmish side its general's scripts are written for
 			 (initFromDict), drops its own teamplayer<n>, and gets its teams from those scripts instead.  A
-			 general the skirmish scripts have no player for is left with no team at all, and the AI read
-			 the NULL on its first pass.  Every player is given
+			 general the skirmish scripts have no player for - a mod's, under the fork's SkirmishScripts.scb -
+			 is left with no team at all, and the AI read the NULL on its first pass.  Every player is given
 			 its default team here, so the singleton validateSides would have added is made now. */
 		DEBUG_LOG(("Player::setDefaultTeam - %s had no %s, making it\n", m_playerName.str(), tname.str()));
 		Dict d;
@@ -930,6 +931,7 @@ void Player::initFromDict(const Dict* d)
 		// poorly-formed user maps might not, which would be bad, and could crash us later. so if it doesn't
 		// actually have a skirmish player defined for this side, declare it nonskirmish... the player won't
 		// really work, but it's better than crashing.
+		// -modfactions: a mod faction may have a skirmish player of its own mod's scripts, or retail's of its side
 		skirmish = pt != NULL && TheSidesList->findSkirmishSideFor(pt, NULL) != NULL;
 
 		DEBUG_ASSERTCRASH(skirmish, ("Could not find skirmish player for side %s... quietly making into nonskirmish.", getSide().str()));
@@ -988,6 +990,7 @@ void Player::initFromDict(const Dict* d)
 		AsciiString mySide = getSide();
 		Int i;
 		AsciiString  qualTemplatePlayerName;
+		// -modfactions: a mod faction runs its own mod's skirmish scripts and teams when the mod ships them
 		TeamsInfoRec *skirmishTeams = NULL;
 		SidesInfo *skirmishSide = TheSidesList->findSkirmishSideFor(getPlayerTemplate(), &skirmishTeams);
 		const Bool found = skirmishSide != NULL;
@@ -1886,10 +1889,13 @@ void Player::onStructureConstructionComplete( Object *builder, Object *structure
 	if( TheControlBar )
 		TheControlBar->markUIDirty();
 
+	if( IsSuperweaponInMatch( structure->getTemplate() ) )
+		MatchMessages_note( NOTE_BUILT, this, MatchMessages_picture( structure->getTemplate() ), 0, NULL, structure->getPosition() );
+
 	// This object may require us to play some EVA sounds.
 	Player *localPlayer = ThePlayerList->getLocalPlayer();
 
-	if( structure->hasSpecialPower( SPECIAL_PARTICLE_UPLINK_CANNON ) || 
+	if( structure->hasSpecialPower( SPECIAL_PARTICLE_UPLINK_CANNON ) ||
 			structure->hasSpecialPower( SUPW_SPECIAL_PARTICLE_UPLINK_CANNON ) ||
 			structure->hasSpecialPower( LAZR_SPECIAL_PARTICLE_UPLINK_CANNON ) )
   {
@@ -2854,6 +2860,7 @@ void Player::doBountyForKill(const Object* killer, const Object* victim)
 		pos.set( killer->getPosition() );
 		pos.z += 10.0f; //add a little z to make it show up above the unit.
 		TheInGameUI->addMoneyText( bounty, &pos, this );
+		MatchMessages_note( NOTE_BOUNTY, this, NULL, bounty );
 	}
 }
 
@@ -2861,6 +2868,14 @@ void Player::doBountyForKill(const Object* killer, const Object* victim)
 Bool Player::hasPrereqsForScience(ScienceType t) const
 {
 	return TheScienceStore->playerHasPrereqsForScience(this, t);
+}
+
+//=============================================================================
+/** The rank table a player climbs: under -modfactions a mod faction's is its own mod's Rank.ini, so
+	* it gets that mod's ranks, points and rank sciences ("M<n>~SCIENCE_Rank3") and nothing of retail's. */
+static Int rankMod(const Player *player)
+{
+	return player->getPlayerTemplate() ? player->getPlayerTemplate()->getModIndex() : -1;
 }
 
 //=============================================================================
@@ -2872,8 +2887,8 @@ Bool Player::addSkillPoints(Int delta)
 	if( delta == 0 )
 		return false;
 
-	Int levelCap = min( TheGameLogic->getRankLevelLimit(), TheRankInfoStore->getRankLevelCount() );
-	Int pointCap = TheRankInfoStore->getRankInfo(levelCap)->m_skillPointsNeeded; // Cap at lowest point of cap level, not highest.
+	Int levelCap = min( TheGameLogic->getRankLevelLimit(), TheRankInfoStore->getRankLevelCount(rankMod(this)) );
+	Int pointCap = TheRankInfoStore->getRankInfo(levelCap, rankMod(this))->m_skillPointsNeeded; // Cap at lowest point of cap level, not highest.
 
 	Bool levelGained = FALSE;
 	m_skillPoints = min( pointCap, (m_skillPoints + delta) );
@@ -2917,7 +2932,7 @@ void Player::resetSciences()
 
 	for (Int i = 1; i <= m_rankLevel; ++i)
 	{
-		const RankInfo* rank = TheRankInfoStore->getRankInfo(i);
+		const RankInfo* rank = TheRankInfoStore->getRankInfo(i, rankMod(this));
 		if (rank)
 		{
 			for (ScienceVec::const_iterator it = rank->m_sciencesGranted.begin(); it != rank->m_sciencesGranted.end(); ++it)
@@ -3148,12 +3163,12 @@ void Player::resetRank()
 {
 	m_rankLevel = 1;
 	m_skillPoints = 0;
-	const RankInfo* nextRank = TheRankInfoStore->getRankInfo(m_rankLevel+1);
+	const RankInfo* nextRank = TheRankInfoStore->getRankInfo(m_rankLevel+1, rankMod(this));
 	m_levelUp = nextRank ? nextRank->m_skillPointsNeeded : INT_MAX;
 	m_levelDown = 0;
 	m_sciences.clear();
 	m_sciencePurchasePoints = getPlayerTemplate() ? getPlayerTemplate()->getIntrinsicSciencePurchasePoints() : 0;
-	const RankInfo* curRank = TheRankInfoStore->getRankInfo(m_rankLevel);
+	const RankInfo* curRank = TheRankInfoStore->getRankInfo(m_rankLevel, rankMod(this));
 	m_sciencePurchasePoints += curRank ? curRank->m_sciencePurchasePointsGranted : 0;
 	m_generalName = TheGameText? TheGameText->fetch("SCIENCE:GeneralName"):UnicodeString::TheEmptyString;
 	resetSciences();
@@ -3165,8 +3180,8 @@ Bool Player::setRankLevel(Int newLevel)
 {
 	if (newLevel < 1) 
 		newLevel = 1;
-	else if (newLevel > TheRankInfoStore->getRankLevelCount())
-		newLevel = TheRankInfoStore->getRankLevelCount();
+	else if (newLevel > TheRankInfoStore->getRankLevelCount(rankMod(this)))
+		newLevel = TheRankInfoStore->getRankLevelCount(rankMod(this));
 
 	if (newLevel > TheGameLogic->getRankLevelLimit())
 		newLevel = TheGameLogic->getRankLevelLimit();
@@ -3177,6 +3192,7 @@ Bool Player::setRankLevel(Int newLevel)
 	//DEBUG_LOG(("Set Rank Level %d -> %d\n",m_rankLevel,newLevel));
 
 	Int oldSPP = m_sciencePurchasePoints;
+	const Bool isPromoted = newLevel > m_rankLevel;
 
 	if (newLevel < m_rankLevel)
 	{
@@ -3186,7 +3202,7 @@ Bool Player::setRankLevel(Int newLevel)
 
 	for (Int i = m_rankLevel + 1; i <= newLevel; ++i)
 	{
-		const RankInfo* rank = TheRankInfoStore->getRankInfo(i);
+		const RankInfo* rank = TheRankInfoStore->getRankInfo(i, rankMod(this));
 		DEBUG_ASSERTCRASH(rank, ("rank should never be null here"));
 		if (rank)
 		{
@@ -3208,9 +3224,11 @@ Bool Player::setRankLevel(Int newLevel)
 		}
 	}
 
-	const RankInfo* nextRank = TheRankInfoStore->getRankInfo(newLevel + 1);
+	const RankInfo* nextRank = TheRankInfoStore->getRankInfo(newLevel + 1, rankMod(this));
 	m_levelUp = nextRank ? nextRank->m_skillPointsNeeded : INT_MAX;
 	m_rankLevel = newLevel;
+	if (isPromoted && isPlayableSide() && TheGameLogic->getFrame() > 0)
+		MatchMessages_note(NOTE_RANK, this, NULL, newLevel);
 
 	DEBUG_ASSERTCRASH(m_skillPoints >= m_levelDown && m_skillPoints < m_levelUp, ("hmm, wrong"));
 	//DEBUG_LOG(("Rank %d, Skill %d, down %d, up %d\n",m_rankLevel,m_skillPoints, m_levelDown, m_levelUp));

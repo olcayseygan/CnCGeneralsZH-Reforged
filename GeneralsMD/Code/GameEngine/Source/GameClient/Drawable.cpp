@@ -2156,14 +2156,16 @@ const Real Drawable::getScale (void) const
 }
 
 //-------------------------------------------------------------------------------------------------
-/** The Collapse option: a building that is about to vanish or swap to rubble in one frame hands over
-	its model as it stands, which is why this comes before the rubble state.  What stages its own end
-	keeps it: EA's high rises, towers that topple, a slow death and a landmark bridge's animation. */
+/** The Buildings Break option, for a building that is about to vanish or swap to rubble in one frame: it
+	hands over its model as it stands, which is why this comes before the rubble state.  What stages its
+	own end keeps it: EA's high rises, towers that topple, a slow death and a landmark bridge's animation.
+	A wall goes as EA has it go. */
 //-------------------------------------------------------------------------------------------------
 void Drawable::startCollapse()
 {
 	const Object *obj = getObject();
 	if (obj == NULL || !isKindOf(KINDOF_STRUCTURE) || isKindOf(KINDOF_BRIDGE) || isKindOf(KINDOF_BRIDGE_TOWER)
+		|| isKindOf(KINDOF_DEFENSIVE_WALL) || isKindOf(KINDOF_WALK_ON_TOP_OF_WALL)
 		|| obj->testStatus(OBJECT_STATUS_UNDER_CONSTRUCTION) || obj->testStatus(OBJECT_STATUS_SOLD))
 		return;
 	static const NameKeyType collapseKey = NAMEKEY("StructureCollapseUpdate");

@@ -593,6 +593,7 @@ public:
 	inline ThingTemplate *friend_getNextTemplate() const { return m_nextThingTemplate; }
 	inline void friend_setNextTemplate(ThingTemplate *tmplate) { m_nextThingTemplate = tmplate; }
 	inline void friend_setTemplateID(UnsignedShort id) { m_templateID = id; }
+	void friend_addDrawModule( const AsciiString& name, const AsciiString& tag, const ModuleData *data, Int interfaceMask ) { m_drawModuleInfo.addModuleInfo( this, name, tag, data, interfaceMask, FALSE ); }
 
 	Int getEnergyProduction() const { return m_energyProduction; }
 	Int getEnergyBonus() const { return m_energyBonus; }
@@ -670,6 +671,9 @@ public:
 	Bool canPossiblyHaveAnyWeapon() const;
 
 	Bool isEquivalentTo(const ThingTemplate* tt) const;
+
+	/// the -mod whose army this is, read off the "M<n>~" on its name; -1 for retail's
+	Int getModIndex() const;
 
 	UnsignedByte getCrushableLevel() const { return m_crushableLevel; }
 	UnsignedByte getCrusherLevel() const { return m_crusherLevel; }

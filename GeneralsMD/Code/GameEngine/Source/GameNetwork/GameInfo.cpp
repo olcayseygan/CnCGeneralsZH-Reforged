@@ -121,7 +121,10 @@ UnsignedInt GetDefaultRandomPool( void )
 	GetRandomPoolCandidates( candidates );
 	UnsignedInt mask = 0;
 	for( size_t n = 0; n < candidates.size() && n < RANDOM_POOL_BITS; ++n )
-		mask |= 1u << n;
+	{
+		if( !ThePlayerTemplateStore->getNthPlayerTemplate( candidates[ n ] )->isRandomExcluded() )
+			mask |= 1u << n;
+	}
 	return mask;
 }
 
@@ -138,8 +141,8 @@ void GetRandomDraw( Int pick, Bool oldFactionsOnly, std::vector<Int> &draw )
 			const PlayerTemplate *pt = ThePlayerTemplateStore->getNthPlayerTemplate( candidates[ n ] );
 			if( oldFactionsOnly && !pt->isOldFaction() )
 				continue;
-			// pass 0 is the player's pool, pass 1 plain Random: every candidate
-			const Bool inPool = pass == 1 || ( n < RANDOM_POOL_BITS && ( mask & ( 1u << n ) ) != 0 );
+			// pass 0 is the player's pool, pass 1 plain Random: every candidate but a mod's
+			const Bool inPool = pass == 1 ? !pt->isRandomExcluded() : ( n < RANDOM_POOL_BITS && ( mask & ( 1u << n ) ) != 0 );
 			if( inPool )
 				draw.push_back( candidates[ n ] );
 		}
@@ -296,10 +299,15 @@ static Bool isSlotLocalAlly(const GameSlot *slot)
 	return FALSE;
 }
 
+Bool GameSlot::isArmyHidden( void ) const
+{
+	return TheMultiplayerSettings && TheMultiplayerSettings->showRandomPlayerTemplate() &&
+		IsRandomPlayerTemplate(m_origPlayerTemplate) && !isSlotLocalAlly(this);
+}
+
 UnicodeString GameSlot::getApparentPlayerTemplateDisplayName( void ) const
 {
-	if (TheMultiplayerSettings && TheMultiplayerSettings->showRandomPlayerTemplate() &&
-		IsRandomPlayerTemplate(m_origPlayerTemplate) && !isSlotLocalAlly(this))
+	if (isArmyHidden())
 	{
 		return TheGameText->fetch("GUI:Random");
 	}

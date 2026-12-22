@@ -125,6 +125,9 @@ public:
 	virtual void drawImageSector( const Image *image, Int startX, Int startY, Int endX, Int endY, Int apexX, Int apexY,
 																Real innerRadius, Real outerRadius, Real fromRadians, Real sweepRadians, Color color = 0xFFFFFFFF );
 
+	virtual void drawImageRibbon( const Image *image, const std::vector< RibbonRung > &rungs, Real halfWidth, Bool mirrored,
+																Color color = 0xFFFFFFFF, DrawImageMode mode = DRAW_IMAGE_ALPHA );
+
 	virtual Bool drawBackdropBlur( Int startX, Int startY, Int endX, Int endY );
 	virtual void staleBackdrop( void );
 

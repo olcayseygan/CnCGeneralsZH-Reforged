@@ -31,6 +31,8 @@
 #include "Common/GameLOD.h"
 #include "Common/GlobalData.h"
 #include "Common/UserPreferences.h"
+#include "GameClient/InGameUI.h"
+#include "GameClient/MatchMessages.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/PlayerColorScheme.h"
 #include "GameClient/View.h"
@@ -163,11 +165,21 @@ OPTION_INT_ACCESSORS( m_healthBarColors )
 // The keys follow the layout and the Grid Keys box (hotkeySchemeFor).  Options.ini's lines, the menu's
 // Accept and Defaults all come through these two, in either order, so the scheme in force is always the
 // one the pair names.
-static Int get_m_hudLayout( void ) { return TheGlobalData->m_hudLayout; }
+// A run with mods plays the Classic bar whatever the player picked (the owner's, 2026-12-21): the pick
+// stays in Options.ini for the next run without mods, and the bar in force is Classic.
+static Int s_hudLayoutPicked = HUD_LAYOUT_CLASSIC;
+static Int get_m_hudLayout( void ) { return TheGlobalData->m_mods.empty() ? TheGlobalData->m_hudLayout : s_hudLayoutPicked; }
 static void set_m_hudLayout( Int value )
 {
-	TheWritableGlobalData->m_hudLayout = value;
-	TheWritableGlobalData->m_hotkeyScheme = hotkeySchemeFor( value, TheGlobalData->m_gridKeys );
+	s_hudLayoutPicked = value;
+	const Int layout = TheGlobalData->m_mods.empty() ? value : (Int)HUD_LAYOUT_RETAIL;
+	TheWritableGlobalData->m_hudLayout = layout;
+	TheWritableGlobalData->m_hotkeyScheme = hotkeySchemeFor( layout, TheGlobalData->m_gridKeys );
+}
+
+void OptionsCatalog_holdHudLayoutForMods( void )
+{
+	set_m_hudLayout( s_hudLayoutPicked );
 }
 static Int get_m_groupProduction( void ) { return TheGlobalData->m_groupProduction ? 1 : 0; }
 static void set_m_groupProduction( Int value ) { TheWritableGlobalData->m_groupProduction = value != 0; }
@@ -190,6 +202,36 @@ OPTION_INT_ACCESSORS( m_incomeReadout )
 OPTION_INT_ACCESSORS( m_minimapSize )
 OPTION_BOOL_ACCESSORS( m_showEmptyBuildingPips )
 OPTION_BOOL_ACCESSORS( m_showAllyViews )
+
+// A box on Options > Interface > Notifications: ticked while none of its bits is in the muted mask.
+#define OPTION_UNMUTED_ACCESSORS( name, field, bits )																					\
+	static Int get_##name( void ) { return ( TheGlobalData->field & ( bits ) ) == 0 ? 1 : 0; }	\
+	static void set_##name( Int value )																													\
+	{																																														\
+		if( value != 0 )																																					\
+			TheWritableGlobalData->field &= ~( bits );																							\
+		else																																											\
+			TheWritableGlobalData->field |= ( bits );																								\
+	}
+OPTION_UNMUTED_ACCESSORS( FeedDefeated, m_mutedNotes, 1u << NOTE_DEFEATED | 1u << NOTE_LEFT )
+OPTION_UNMUTED_ACCESSORS( FeedBuilt, m_mutedNotes, 1u << NOTE_BUILT )
+OPTION_UNMUTED_ACCESSORS( FeedReady, m_mutedNotes, 1u << NOTE_READY )
+OPTION_UNMUTED_ACCESSORS( FeedFired, m_mutedNotes, 1u << NOTE_FIRED )
+OPTION_UNMUTED_ACCESSORS( FeedPower, m_mutedNotes, 1u << NOTE_USED )
+OPTION_UNMUTED_ACCESSORS( FeedRank, m_mutedNotes, 1u << NOTE_RANK )
+OPTION_UNMUTED_ACCESSORS( FeedHero, m_mutedNotes, 1u << NOTE_LOST )
+OPTION_UNMUTED_ACCESSORS( FeedCaptured, m_mutedNotes, 1u << NOTE_CAPTURED )
+OPTION_UNMUTED_ACCESSORS( FeedBounty, m_mutedNotes, 1u << NOTE_BOUNTY )
+OPTION_UNMUTED_ACCESSORS( FeedMoney, m_mutedNotes, 1u << NOTE_MONEY )
+OPTION_UNMUTED_ACCESSORS( FeedBuilders, m_mutedNotes, 1u << NOTE_NO_DOZER | 1u << NOTE_NO_WORKER )
+OPTION_UNMUTED_ACCESSORS( PingLook, m_mutedPings, 1u << SIGNAL_ATTENTION )
+OPTION_UNMUTED_ACCESSORS( PingAttack, m_mutedPings, 1u << SIGNAL_ATTACK )
+OPTION_UNMUTED_ACCESSORS( PingHelp, m_mutedPings, 1u << SIGNAL_HELP )
+OPTION_UNMUTED_ACCESSORS( PingDefend, m_mutedPings, 1u << SIGNAL_DEFEND )
+OPTION_UNMUTED_ACCESSORS( PingScout, m_mutedPings, 1u << SIGNAL_SCOUT )
+OPTION_UNMUTED_ACCESSORS( PingEnemy, m_mutedPings, 1u << SIGNAL_ENEMY )
+OPTION_UNMUTED_ACCESSORS( PingDanger, m_mutedPings, 1u << SIGNAL_DANGER )
+OPTION_UNMUTED_ACCESSORS( PingOnMyWay, m_mutedPings, 1u << SIGNAL_ON_MY_WAY )
 OPTION_BOOL_ACCESSORS( m_hitFlash )
 OPTION_BOOL_ACCESSORS( m_damageNumbers )
 OPTION_BOOL_ACCESSORS( m_classicTargetMarkers )
@@ -1027,6 +1069,67 @@ const OptionDef TheOptionCatalog[] =
 		OPTION_BOOL, APPLY_LIVE, 0, 1,
 		get_m_showAllyViews, set_m_showAllyViews },
 
+	// Options > Interface > Notifications.  A Feed row leaves its plate out of the match feed, a Ping row
+	// lets the ping arrive without its sound, mark and chat line staying.  All on, the game as it plays
+	// without them; client only, so two players in one match can differ.
+	{ "FeedDefeated",							OPT_WND( "CheckFeedDefeated" ), "GUI:NoticeDefeated",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_FeedDefeated, set_FeedDefeated },
+	{ "FeedBuilt",								OPT_WND( "CheckFeedBuilt" ), "GUI:NoticeBuilt",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_FeedBuilt, set_FeedBuilt },
+	{ "FeedReady",								OPT_WND( "CheckFeedReady" ), "GUI:NoticeReady",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_FeedReady, set_FeedReady },
+	{ "FeedFired",								OPT_WND( "CheckFeedFired" ), "GUI:NoticeFired",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_FeedFired, set_FeedFired },
+	{ "FeedPower",								OPT_WND( "CheckFeedPower" ), "GUI:NoticePower",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_FeedPower, set_FeedPower },
+	{ "FeedRank",									OPT_WND( "CheckFeedRank" ), "GUI:GraphPromotion",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_FeedRank, set_FeedRank },
+	{ "FeedHero",									OPT_WND( "CheckFeedHero" ), "GUI:NoticeHero",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_FeedHero, set_FeedHero },
+	{ "FeedCaptured",							OPT_WND( "CheckFeedCaptured" ), "GUI:NoticeCaptured",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_FeedCaptured, set_FeedCaptured },
+	{ "FeedBounty",								OPT_WND( "CheckFeedBounty" ), "GUI:NoticeBounty",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_FeedBounty, set_FeedBounty },
+	{ "FeedMoney",								OPT_WND( "CheckFeedMoney" ), "GUI:NoticeMoney",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_FeedMoney, set_FeedMoney },
+	{ "FeedBuilders",							OPT_WND( "CheckFeedBuilders" ), "GUI:NoticeBuilders",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_FeedBuilders, set_FeedBuilders },
+	{ "PingLook",									OPT_WND( "CheckPingLook" ), "GUI:PingLook",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_PingLook, set_PingLook },
+	{ "PingAttack",								OPT_WND( "CheckPingAttack" ), "GUI:PingAttack",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_PingAttack, set_PingAttack },
+	{ "PingHelp",									OPT_WND( "CheckPingHelp" ), "GUI:PingHelp",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_PingHelp, set_PingHelp },
+	{ "PingDefend",								OPT_WND( "CheckPingDefend" ), "GUI:PingDefend",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_PingDefend, set_PingDefend },
+	{ "PingScout",								OPT_WND( "CheckPingScout" ), "GUI:PingScout",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_PingScout, set_PingScout },
+	{ "PingEnemy",								OPT_WND( "CheckPingEnemy" ), "GUI:PingEnemy",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_PingEnemy, set_PingEnemy },
+	{ "PingDanger",								OPT_WND( "CheckPingDanger" ), "GUI:PingDanger",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_PingDanger, set_PingDanger },
+	{ "PingOnMyWay",							OPT_WND( "CheckPingOnMyWay" ), "GUI:PingOnMyWay",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_PingOnMyWay, set_PingOnMyWay },
+
 	// A unit or building that takes damage lights up red for a blink, through the selection flash's
 	// envelope (Drawable::updateDrawable watches the body's last damage frame).  Off by default, as
 	// every row the fork adds.  Client only: logic never reads it, so two players in one match can
@@ -1242,10 +1345,13 @@ const OptionDef TheOptionCatalog[] =
 		OPTION_BOOL, APPLY_LIVE, 0, 1,
 		get_m_atmosphere, set_m_atmosphere },
 
-	// A building's last model goes into the ground: StructureCollapse.cpp moves a copy no drawable owns,
-	// and no sim reads it.  Off under Classic graphics and -d3d9.  On Options > Display, under Picture:
-	// every column of Graphics and Effects is full.
-	{ "StructureCollapse",				OPT_WND( "CheckStructureCollapse" ), "GUI:StructureCollapse",
+	// Buildings break where they are hit and come down in pieces (W3DFractureDraw), under every look and
+	// device; what has no pieces sinks, under Reforged on Direct3D 11 (StructureCollapse.cpp).  Asked at
+	// each hit, no sim reads it, and a load with it off cuts nothing.  On by default, and no quality slider
+	// row, so no preset takes it away.  The windows and strings keep the name of the sinking alone; the
+	// key does not, because every Options.ini of that time says StructureCollapse = no.  On Options >
+	// Graphics, under World & Effects.
+	{ "BuildingsBreakApart",			OPT_WND( "CheckStructureCollapse" ), "GUI:StructureCollapse",
 		OPTION_BOOL, APPLY_LIVE, 0, 1,
 		get_m_structureCollapse, set_m_structureCollapse },
 
@@ -1334,11 +1440,11 @@ const Int TheOptionCatalogCount = (sizeof( TheOptionCatalog ) / sizeof( TheOptio
 // MapLight, TeamGlow and WaterFoam are greyed and the slider leaves them; the shadow map and the
 // volumetric clouds are the other renderers' alone.
 //
-// The nine looks of 2026-10-31 all rise above High, so High stays the picture the Classic box's
-// untick has always given.  Their costs are GPU means past frame 600, on against off in two pairs on
+// The looks of 2026-10-31 all rise above High, so High stays the picture the Classic box's untick has
+// always given.  Their costs are GPU means past frame 600, on against off in two pairs on
 // trailer chaos (water splashes on constant shelling), rows under 0.15 ms again written 0.  Weather
-// and Atmosphere change a map's mood, and Atmosphere, Firelight and StructureCollapse still carry
-// faults listed in docs/plans/TODO.md, so those three wait for Ultra.
+// and Atmosphere change a map's mood, and Atmosphere and Firelight still carry faults listed in
+// docs/plans/TODO.md, so those two wait for Ultra.
 //
 // Trees have no row: GameLogic reads the setting as a map loads, so it stays with the memory test
 // as EA had it and a preset never turns them off.  The behind-buildings marker has none either; it
@@ -1374,7 +1480,6 @@ const GraphicsQualityRow TheGraphicsQualityTable[] =
 	{ "CheckNoDynamicLOD",			0.0f,  {    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    1 } },
 	{ "CheckInternalHdr",				0.0f,  {    0,    0,    0,    0,    0,    0,    0,    0,    1,    1,    1 } },
 	{ "CheckHemiAmbient",				0.0f,  {    0,    0,    0,    0,    0,    0,    0,    0,    1,    1,    1 } },
-	{ "CheckStructureCollapse",	0.0f,  {    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    1 } },
 	// 3.395 ms GPU off (3.39 to 3.41), 3.54 on (3.53 to 3.56), median of six interleaved pairs on the
 	// sweep's fight (2026-12-04), so 0.145 written 0.15.  Ultra only, beside the other 0.15 row, for the
 	// faults docs/plans/TODO.md still lists (shader cache, structures a script makes).  That was the Low
@@ -1602,7 +1707,7 @@ OptionsFlowResult optionsFlow( OptionsFlowItem *items, Int count, const OptionsF
 		}
 		if( items[ i ].kind == OPTIONS_FLOW_FADER )
 			anyFader = TRUE;
-		else
+		else if( !items[ i ].beside )
 			fixed += items[ i ].height;
 	}
 	const Int body = m.bottom - m.top;
@@ -1622,6 +1727,7 @@ OptionsFlowResult optionsFlow( OptionsFlowItem *items, Int count, const OptionsF
 	{
 		OptionsFlowItem &item = items[ i ];
 		item.top = -1;
+		item.offset = 0;
 		item.drawnHeight = item.kind == OPTIONS_FLOW_FADER ? faderHeight : item.height;
 		if( !item.shown )
 			continue;
@@ -1643,8 +1749,11 @@ OptionsFlowResult optionsFlow( OptionsFlowItem *items, Int count, const OptionsF
 			}
 			at = faderTop;
 		}
+		else if( item.beside )
+			at = y - item.height;
 		else
 			y += item.height;
+		item.offset = at + scroll - m.top;
 		if( at >= m.top && at + item.drawnHeight <= m.bottom )
 		{
 			item.top = at;
@@ -1711,6 +1820,21 @@ OptionsFlowResult optionsFlow( OptionsFlowItem *items, Int count, const OptionsF
 	}
 	out.end = scrolls ? m.bottom : lastFoot;
 	return out;
+}
+
+//-----------------------------------------------------------------------------
+OptionsTreeFit optionsTreeFit( const Int counts[ OPTIONS_TREE_DEPTHS ], Int room, Int least, Int most )
+{
+	Int lines = 0;
+	for( Int depth = 0; depth < OPTIONS_TREE_DEPTHS; ++depth )
+		lines += counts[ depth ];
+
+	OptionsTreeFit fit;
+	fit.depth = OPTIONS_TREE_SETTINGS;
+	while( fit.depth > OPTIONS_TREE_PAGES && lines * least > room )
+		lines -= counts[ fit.depth-- ];
+	fit.pitch = lines > 0 ? min( most, room / lines ) : most;
+	return fit;
 }
 
 //-----------------------------------------------------------------------------

@@ -32,12 +32,11 @@
 #include "Common/Radar.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
+#include "GameClient/BuildCard.h"
 #include "GameClient/GameWindow.h"
 #include "W3DDevice/GameClient/W3DGameWindow.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/Display.h"
-#include "GameClient/DisplayStringManager.h"
-#include "GameClient/GameFont.h"
 #include "GameClient/GameText.h"
 #include "Common/NameKeyGenerator.h"
 #include "GameClient/ControlBar.h"
@@ -1148,116 +1147,10 @@ void drawSkinnyBorder( Int x, Int y, Int width, Int height)
 
 
 //-------------------------------------------------------------------------------------------------
-/** The build card (ControlBarPopupDescription.wnd): the scheme's nine pieces round the window, then
-	* what BuildTooltipFigures holds beside the .wnd's texts, laid out as Tools/hud_command_bar.py's
-	* TIP_TEXT at 1080: the money icon and price, the clock and build time, right-aligned in x -186..-46 of
-	* the header (y 5..27); then the figures, a cell each, icon and value, in x 8..-18, y 31..57. */
+/** The card over a button (ControlBarPopupDescription.wnd): all of it is BuildCard.cpp's. */
 //-------------------------------------------------------------------------------------------------
 void W3DCommandBarHelpPopupDraw( GameWindow *window, WinInstanceData *instData )
 {
-	const ControlBarTooltipImages &art = TheControlBar->getControlBarSchemeManager()->getTooltipImages();
-	IRegion2D card;
-	window->winGetScreenPosition( &card.lo.x, &card.lo.y );
-	window->winGetSize( &card.hi.x, &card.hi.y );
-	card.hi.x += card.lo.x;
-	card.hi.y += card.lo.y;
-	// the card is 512 wide at 1080 and the layout fits it (LAYOUT_FIT), so its width is its scale
-	const Real k = ( card.hi.x - card.lo.x ) / 512.0f;
-	const BuildTooltipFigures &figures = ControlBarBuildTooltipFigures();
-	// a card with no figures (a power, a generic window) takes the top row without the figures' well
-	const Image *pieces[ ControlBarScheme::FRAME_PIECE_COUNT ];
-	for( Int piece = 0; piece < ControlBarScheme::FRAME_PIECE_COUNT; ++piece )
-		pieces[ piece ] = art.card[ piece ];
-	if( figures.cellCount == 0 && art.head[ 0 ] )
-		for( Int piece = ControlBarScheme::FRAME_TL; piece <= ControlBarScheme::FRAME_TR; ++piece )
-			pieces[ piece ] = art.head[ piece ];
-	ControlBarDrawNinePieceBox( pieces, card, k );
-
-	auto px = [k]( Int at1080 ) { return REAL_TO_INT( at1080 * k ); };
-	const Int iconSize = px( 16 );
-	const Color white = GameMakeColor( 254, 254, 254, 255 );
-	const Color dim = GameMakeColor( 200, 204, 212, 255 );
-	const Color shadow = GameMakeColor( 0, 0, 0, 255 );
-
-	static NameKeyType nameID = NAMEKEY( "ControlBarPopupDescription.wnd:StaticTextName" );
-	GameFont *font = TheWindowManager->winGetWindowFromId( window, nameID )->winGetFont();
-	GameFont *bold = TheFontLibrary->getFont( font->nameString, font->pointSize, TRUE );
-
-	// one string a slot, so each keeps the texture of its text from frame to frame
-	enum { SLOT_COST, SLOT_TIME, SLOT_CELL };
-	static DisplayString *theStrings[ SLOT_CELL + BuildTooltipFigures::MAX_CELLS ] = { NULL };
-	auto text = [&]( Int slot, const UnicodeString &value, GameFont *withFont )
-	{
-		if( theStrings[ slot ] == NULL )
-			theStrings[ slot ] = TheDisplayStringManager->newDisplayString();
-		theStrings[ slot ]->setFont( withFont );
-		theStrings[ slot ]->setText( value );
-		return theStrings[ slot ];
-	};
-	// an icon (none for NULL) and its text after a gap, centred between top and bottom, the text cut at
-	// right: a long armour name stops at its cell's edge
-	auto figure = [&]( const Image *icon, DisplayString *value, Int gap, Int x, Int top, Int bottom, Int right, Color color )
-	{
-		const Int y = ( top + bottom - iconSize ) / 2;
-		if( icon )
-		{
-			TheDisplay->drawImage( icon, x, y, x + iconSize, y + iconSize );
-			x += iconSize + gap;
-		}
-		Int width, height;
-		value->getSize( &width, &height );
-		IRegion2D clip;
-		clip.lo.x = x;
-		clip.lo.y = top;
-		clip.hi.x = right;
-		clip.hi.y = bottom;
-		value->setClipRegion( &clip );
-		value->draw( x, ( top + bottom - height ) / 2, color, shadow );
-	};
-	auto widthOf = [&]( const Image *icon, DisplayString *value, Int gap )
-	{
-		return ( icon ? iconSize + gap : 0 ) + value->getWidth();
-	};
-
-	const Int headerTop = card.lo.y + px( 5 ), headerBottom = card.lo.y + px( 27 );
-	const Image *money = figures.costIsMoney ? art.icon[ ControlBarTooltipImages::ICON_MONEY ] : NULL;
-	const Image *clock = art.icon[ ControlBarTooltipImages::ICON_TIME ];
-	DisplayString *cost = figures.cost.isEmpty() ? NULL : text( SLOT_COST, figures.cost, bold );
-	DisplayString *time = figures.time.isEmpty() ? NULL : text( SLOT_TIME, figures.time, font );
-	Int x = card.hi.x - px( 46 ) - ( cost ? widthOf( money, cost, px( 4 ) ) : 0 ) - ( cost && time ? px( 12 ) : 0 )
-					- ( time ? widthOf( clock, time, px( 4 ) ) : 0 );
-	if( cost )
-	{
-		figure( money, cost, px( 4 ), x, headerTop, headerBottom, card.hi.x, white );
-		x += widthOf( money, cost, px( 4 ) ) + px( 12 );
-	}
-	if( time )
-		figure( clock, time, px( 4 ), x, headerTop, headerBottom, card.hi.x, dim );
-
-	if( figures.cellCount == 0 )
-		return;
-	// each cell as wide as its icon and text, the room left over spread as even gaps after them; a row
-	// whose cells will not fit at all (a long armour name on a narrow screen) takes even cells, cut
-	const Int rowLeft = card.lo.x + px( 10 ), rowRight = card.hi.x - px( 18 );
-	const Int rowTop = card.lo.y + px( 31 ), rowBottom = card.lo.y + px( 57 );
-	DisplayString *values[ BuildTooltipFigures::MAX_CELLS ];
-	Int widths[ BuildTooltipFigures::MAX_CELLS ];
-	Int total = 0;
-	for( Int cell = 0; cell < figures.cellCount; ++cell )
-	{
-		values[ cell ] = text( SLOT_CELL + cell, figures.cellValue[ cell ], font );
-		widths[ cell ] = widthOf( art.icon[ figures.cellIcon[ cell ] ], values[ cell ], px( 5 ) );
-		total += widths[ cell ];
-	}
-	const Int room = rowRight - rowLeft;
-	const Bool fits = total <= room;
-	const Int gap = fits ? ( room - total ) / figures.cellCount : 0;
-	x = rowLeft;
-	for( Int cell = 0; cell < figures.cellCount; ++cell )
-	{
-		const Int span = fits ? widths[ cell ] + gap : room / figures.cellCount;
-		figure( art.icon[ figures.cellIcon[ cell ] ], values[ cell ], px( 5 ), x, rowTop, rowBottom, x + span - ( fits ? 0 : px( 2 ) ), white );
-		x += span;
-	}
+	BuildCard_draw( window );
 }
 

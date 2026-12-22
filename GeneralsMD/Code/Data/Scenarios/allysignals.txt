@@ -1,16 +1,25 @@
-# The three ally signals side by side in front of the local player's base, for a look at the ground
-# marks (chevrons driving in, chevrons round a wall, closing brackets) and their three shapes on the
-# minimap.  A seat sends one signal a second at most; the frames below are retail frames, which at
-# 150% game speed land on logic frames 52, 92 and 132, 1.3 s apart (40 apart in the file put two
-# inside one second and the dispatcher dropped the defend).  Each lasts 10 s and fades over its last
-# 2.  The row sits between the command centre and the top of the opening camera.
+# The ping wheel's eight signals in two rows in front of the local player's base, for a look at the
+# light, the ground marks and the icons, and at their pictures on the minimap.  A seat sends one signal
+# a second at most; the frames below are retail frames, which at 150% game speed land 40 logic frames,
+# 1.3 s, apart (40 apart in the file put two inside one second and the dispatcher dropped one).  Each
+# is light for its first 3 s and stands as an icon to 10 s, so about frame 320 the first still stands,
+# the last three are still light and every kind is on screen at once.  The rows sit between the command
+# centre and the top of the opening camera.  On my way draws no dashed line on the minimap here: a file
+# has no selection for it to start from.
 #
 #   generals.exe -quickstart -noshellmap -multiInstance -map "Maps\Tournament Desert\Tournament Desert.map"
 #     -autoskirmish 2 -takeover -side 0 FactionAmerica -side 1 FactionChina -seed 8 -noFPSLimit
 #     -borderless -xres 1920 -yres 1080 -maxframes 460 -scenario allysignals -logPrefix signals_
 #
-# See mobstress.txt for the line grammar; signal is <frame> signal <slot> attack|defend|look <position>.
+# See mobstress.txt for the line grammar; signal is
+# <frame> signal <slot> attack|defend|look|danger|help|onmyway|scout|enemy <position> [template].
+# signaltarget.txt puts them on units.
 
-78    signal  0  attack  start0:-220:215
-138   signal  0  defend  start0:0:215
-198   signal  0  look    start0:220:215
+48    signal  0  look     start0:-270:240
+108   signal  0  attack   start0:-90:240
+168   signal  0  help     start0:90:240
+228   signal  0  defend   start0:270:240
+288   signal  0  scout    start0:-230:110
+348   signal  0  enemy    start0:-80:110
+408   signal  0  danger   start0:80:110
+468   signal  0  onmyway  start0:230:110

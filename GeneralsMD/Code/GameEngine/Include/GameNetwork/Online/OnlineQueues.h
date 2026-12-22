@@ -126,6 +126,9 @@ UnicodeString OnlineMaintenanceText( const AsciiString &until );
 	 or ai.refused): TRUE once, with its until, for the screen whose request it was.  The next request of those
 	 kinds drops one nobody took.  The host's start has its own, OnlineTakeStartRefusal. */
 Bool OnlineTakeMaintenanceRefusal( AsciiString &until );
+/* A join the server refused with code mods (the room's mods differ from ours): TRUE once, with the room's
+	 mod set and its names, both empty for a stock room. */
+Bool OnlineTakeModsRefusal( AsciiString &set, AsciiString &names );
 /* OnlineTakeMaintenanceRefusal in EA's message box, the maintenance sentence in it; FALSE, and no box, when
 	 there was none (or no -online). */
 Bool OnlineShowMaintenanceRefusal( void );

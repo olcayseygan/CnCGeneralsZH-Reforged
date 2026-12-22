@@ -249,7 +249,7 @@ namespace UIStyle
 	/// top a quarter of it, so a portrait keeps its head.  within, when given, bounds the picture too.
 	/// Clipping is off afterwards either way
 	void coverImage( const Image *image, Int x, Int y, Int width, Int height, const IRegion2D *within = NULL );
-	/// a rating to two decimals, the language's way: 22.70, and 22,70 in Turkish, German, French,
+	/// a rating to two decimals, the language's way: 22.70 in English and Arabic, 22,70 in Turkish, German, French,
 	/// Russian and Ukrainian; sign puts a + before a rise, for a change.  Never "-0.00".
 	UnicodeString ratingTextIn( Real rating, Bool sign, Int language );
 	UnicodeString ratingText( Real rating, Bool sign = FALSE );
@@ -260,7 +260,7 @@ namespace UIStyle
 	UnicodeString ladderText( Real value, Bool elo, Bool sign = FALSE );
 	/// part of whole in whole percent, rounded half up; 0 with no whole
 	Int percent( Int part, Int whole );
-	/// a percentage the language's way: 55%, %55 in Turkish (as the load screen's YÜKLENİYOR %81),
+	/// a percentage the language's way: 55% in English and Arabic, %55 in Turkish (as the load screen's YÜKLENİYOR %81),
 	/// 55 % in German, French, Russian and Ukrainian
 	UnicodeString percentTextIn( Int value, Int language );
 	UnicodeString percentText( Int value );
@@ -571,6 +571,9 @@ namespace UIStyle
 		* after each letter at 1080, scaled with the board.  Returns the width drawn. */
 	Int drawTracked( const UnicodeString &text, GameFont *font, Int x, Int y, Color color, Real tracking1080 );
 	Int trackedWidth( const UnicodeString &text, GameFont *font, Real tracking1080 );
+	/// text in capitals, abbreviated as fitText does but measured as drawTracked draws it, letter spacing included
+	UnicodeString fitCapitals( const UnicodeString &text, GameFont *font, Int widest, Real tracking1080,
+		const UnicodeString &shortForm = UnicodeString::TheEmptyString );
 	/// the pure part: the letters' advances summed, trackingPx between each two
 	Int trackedWidthOf( const UnicodeString &text, Int trackingPx, TextMeasure measure, void *context );
 	const Real MENU_LABEL_TRACKING = 1.2f;		///< the 14 px capitals' spacing at 1080

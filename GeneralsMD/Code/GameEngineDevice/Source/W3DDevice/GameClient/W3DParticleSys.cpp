@@ -280,14 +280,24 @@ static void addFireLight( Real w, Real x, Real y, Real z, Real sq, Real fade )
 		s_fireLights.push_back( fire );
 }
 
-/** A system's flames as weighted sums.  An Emissive body's colour stays white while its flipbook cools
-	* to soot, so its weight falls with the life left. */
-static void sumFlames( ParticleSystem *sys, FireLights::Flames &flames )
+/** Whether a particle of this colour lights its surroundings.  The light is the colour of fire, so a
+	* toxin's green, an anthrax's blue and a laser give none: under three quarters red, as FIRE_LOOK_BURN. */
+static Bool castsFireLight( const RGBColor &color )
+{
+	static const Real WARM_RED_SHARE = 0.75f;
+	return color.red >= WARM_RED_SHARE * max( color.green, color.blue );
+}
+
+/** A system's flames as weighted sums, for its light only those that cast any.  An Emissive body's
+	* colour stays white while its flipbook cools to soot, so its weight falls with the life left. */
+static void sumFlames( ParticleSystem *sys, Bool forLight, FireLights::Flames &flames )
 {
 	const Bool emissive = sys->getTemplate()->isEmissive();
 	for (Particle *p = sys->getFirstParticle(); p; p = p->m_systemNext)
 	{
 		const RGBColor *c = p->getColor();
+		if (forLight && !castsFireLight( *c ))
+			continue;
 		Real pw = (c->red + c->green + c->blue) * (1.0f / 3.0f) * p->getSize();
 		if (emissive && p->m_lifetime)
 			pw *= (Real)p->getLifetimeLeft() / (Real)p->m_lifetime;
@@ -302,7 +312,7 @@ static void sumFlames( ParticleSystem *sys, FireLights::Flames &flames )
 static void gatherFireLight( ParticleSystem *sys, Real fade )
 {
 	FireLights::Flames flames;
-	sumFlames( sys, flames );
+	sumFlames( sys, TRUE, flames );
 	addFireLight( flames.w, flames.x, flames.y, flames.z, flames.sq, fade );
 }
 
@@ -334,7 +344,7 @@ static void gatherFirelights( const AABoxClass &view, UnsignedInt frame, const s
 				|| WWMath::Fabs( first->getPosition()->y - view.Center.Y ) > view.Extent.Y + FireLights::MAX_REACH)
 			continue;
 		FireLights::Flames flames;
-		sumFlames( systems[ i ], flames );
+		sumFlames( systems[ i ], TRUE, flames );
 		flames.scale( fades[ i ] );
 		s_firelightGroups.add( flames );
 	}
@@ -506,7 +516,7 @@ static void gatherHeatHaze( CameraClass &camera, const std::vector<ParticleSyste
 		const HeatLook &look = ( kind && sys->getTemplate()->isHeatHaze() && sys->getShaderType() != ParticleSystemInfo::ADDITIVE )
 			? HEAT_BARREL_LOOK : HEAT_LOOKS[ kind ];
 		FireLights::Flames flames;
-		sumFlames( sys, flames );
+		sumFlames( sys, FALSE, flames );
 		if (flames.w <= 0.0f)
 			continue;
 		Real strength = flames.w * ( kind ? exhaustFades : fireFades )[ i ] / look.full;
@@ -620,7 +630,7 @@ static void gatherGpuFireLight( Int index, void *context )
 		const Real k = (Real)( now - sample.m_birthFrame + 1 );
 		ParticleClosedFormState state;
 		particleClosedFormEvaluate( spawn, entry, k, &state );
-		if (state.m_dead)
+		if (state.m_dead || !castsFireLight( state.m_color ))
 			continue;
 		Real pw = (state.m_color.red + state.m_color.green + state.m_color.blue) * (1.0f / 3.0f) * state.m_size;
 		if (emissive)
@@ -2530,7 +2540,7 @@ void W3DParticleSystemManager::refreshFrameView( void )
 			continue;
 		}
 		m_frameView.push_back( view );
-		if (sys->getTemplate()->isFireLook()
+		if (sys->getTemplate()->isFireLook() && !sys->getTemplate()->isMuzzleFlash()
 				&& (sys->getShaderType() == ParticleSystemInfo::ADDITIVE || sys->getTemplate()->isEmissive()))
 		{
 			m_frameFires.push_back( sys );
@@ -2612,7 +2622,7 @@ static void walkSunMapCasters( Int index, void *context )
 }
 
 /** See W3DParticleSys.h.  A ground-aligned system is a decal already, fire is additive and casts
-	* nothing, and the heat haze's texture names start with SMUD, as doParticles tests.  The particles
+	* nothing, and heat haze only bends what is behind it.  The particles
 	* are walked on the job pool, each system into room reserved for it in list order, and the gaps
 	* the faint ones leave are closed in the same order, so the list is the one a serial walk makes. */
 const std::vector<W3DParticleSystemManager::SunMapCaster> &W3DParticleSystemManager::getSunMapCasters( void )
@@ -2629,7 +2639,7 @@ const std::vector<W3DParticleSystemManager::SunMapCaster> &W3DParticleSystemMana
 		if (sys->getShaderType() != ParticleSystemInfo::ALPHA || !sys->shouldBillboard()
 				|| sys->isUsingStreak() || sys->isUsingSmudge() || sys->getTemplate()->isEmissive())
 			continue;
-		if (*((UnsignedInt *)sys->getParticleTypeName().str()) == 0x44554D53)
+		if (sys->usesHazeTexture())
 			continue;
 
 		SunMapWalk walk;
@@ -2747,7 +2757,7 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 		if (replaceLegacyVesselFoam(sys, m_frameView[ v ].owner))
 			continue;
 #endif
-		if (*((UnsignedInt *)sys->getParticleTypeName().str()) == 0x44554D53)
+		if (sys->usesHazeTexture())
 			continue;
 
 		BillboardFill fill;
@@ -2882,8 +2892,7 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 			continue;
 #endif
 
-		//temporary hack that checks if texture name starts with "SMUD" - if so, we can assume it's a smudge type
-		if (/*sys->isUsingSmudge()*/ *((UnsignedInt *)sys->getParticleTypeName().str()) == 0x44554D53)
+		if (sys->usesHazeTexture())
 		{
 			if (TheSmudgeManager && ((W3DSmudgeManager*)TheSmudgeManager)->getHardwareSupport() && TheGlobalData->m_useHeatEffects)
 			{

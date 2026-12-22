@@ -126,6 +126,7 @@
 extern void DoTrees(RenderInfoClass & rinfo, Bool grass);
 extern void DoGrass(RenderInfoClass & rinfo);
 extern void DoShadows(RenderInfoClass & rinfo, Bool stencilPass);
+extern void DoDecalsOverFog(void);
 extern void DoParticles(RenderInfoClass & rinfo);
 
 // The Direct3D 11 cloak goes by the stealthed state, not by the opacity, which a friendly stealth
@@ -1381,6 +1382,7 @@ static Real sceneElapsedMS( const Int64 &from, const Int64 &to )
 void RTS3DScene::Flush(RenderInfoClass & rinfo)
 {
 	const Bool modernFullMirror = TheWaterRenderObj && TheWaterRenderObj->isModernFullMirror();
+	const Bool drawsDecals = TheW3DShadowManager && TheW3DShadowManager->isShadowScene() && !modernFullMirror;	//the stencil pass clears the flag
 	//don't draw shadows in this mode because they interfere with destination alpha or are invisible (wireframe)
 	if (m_customPassMode == SCENE_PASS_DEFAULT && Get_Extra_Pass_Polygon_Mode() == EXTRA_PASS_DISABLE && !modernFullMirror)
 		DoShadows(rinfo, false);	//draw all non-stencil shadows (decals) since they fall under other objects.
@@ -1449,6 +1451,8 @@ void RTS3DScene::Flush(RenderInfoClass & rinfo)
 		// to grey, the one picture that has to say "not here".  So every translucent mesh in the fog
 		// keeps its full colour, on purpose.
 		Direct3D11_Shroud_Memory();
+		if (drawsDecals)
+			DoDecalsOverFog();		// a signal's light on the ground, grey in the fog like the ground until here
 		// The Direct3D 11 chain's ambient occlusion (and the haze and atmosphere with it) goes on
 		// here, over the world with every corner in its depth and under everything that blends:
 		// the fire and smoke, which write no depth, and the translucent meshes, which do.  Put on the

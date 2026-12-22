@@ -729,7 +729,7 @@ TEST(zero_hour_language_is_the_one_its_language_archive_names)
    unknown blocks, so an INI written for a newer build breaks an older one
    outright.  The throw is an INIException naming the file and the block: a
    bare INI_UNKNOWN_TOKEN reached GameEngine::init as "Uncaught Exception
-   during initialization." (v3.3.0 crash reports, a third-party Rank.ini). */
+   during initialization." (v3.3.0 crash reports, a mod's Rank.ini). */
 TEST(ini_unknown_block_aborts_the_file)
 {
 	CHECK( bootOnce() );
@@ -844,7 +844,7 @@ TEST(balance_patch_edits_a_weapon_in_place)
 	CHECK_NEAR( gun->getPrimaryDamage( noBonus ), 45.0f, 0.01f );
 	CHECK_NEAR( gun->getUnmodifiedAttackRange(), 150.0f, 0.01f );
 
-	/* a patch that names a weapon the loaded data lacks (a Weapon.ini without it) is read and
+	/* a patch that names a weapon the loaded data lacks (a mod's Weapon.ini without it) is read and
 		 dropped: no weapon is made for the name, and the block after it still applies */
 	writeFile( TEST_INI,
 		"Weapon BalancePatchProbeGunTypo\r\n"
@@ -873,11 +873,11 @@ TEST(balance_patch_edits_a_weapon_in_place)
 #include "../Stubs/NullAudioManager.h"
 
 /* The Paladin's infantry laser, the second point defense module BalanceReforged.ini gives it, once
-	 borrowed EA's WatchTowerMachineGun.  A Weapon.ini that leaves that weapon out had the MULTIFILE
-	 block for it dropped as the test above wants, the module got a null template and
+	 borrowed EA's WatchTowerMachineGun.  Contra's Weapon.ini leaves that weapon out, the MULTIFILE
+	 block for it was dropped as the test above wants, the module got a null template and
 	 PointDefenseLaserUpdate::scanClosestTarget crashed on it.  The weapon is the fork's own now, in
 	 WeaponReforged.ini, loaded the way GameEngine::init loads it: it has to come out whole from a
-	 store that holds none of EA's weapons. */
+	 store that holds none of EA's weapons, which is what a mod's Weapon.ini can leave. */
 ParticleSystemManager *newTestParticleSystemManager();	// below, beside TestParticleSystemManager
 
 TEST(weapon_reforged_ini_makes_the_paladin_infantry_laser_without_eas_weapons)
@@ -889,7 +889,7 @@ TEST(weapon_reforged_ini_makes_the_paladin_infantry_laser_without_eas_weapons)
 	if( TheFXListStore == NULL )
 		TheFXListStore = NEW FXListStore;
 
-	/* the fire FX the weapon names; a missing one reads as none */
+	/* the fire FX the weapon names; retail has it, Contra does not, and a missing one reads as none */
 	writeFile( TEST_INI,
 		"FXList WeaponFX_PaladinPointDefenseLaser\r\n"
 		"End\r\n" );
@@ -959,7 +959,7 @@ TEST(weapon_reforged_ini_makes_the_paladin_infantry_laser_without_eas_weapons)
 }
 
 /* WeaponReforged.ini also keeps copies of EA weapons FixesReforged.ini hands out, under EA's names,
-	 for data whose Weapon.ini dropped them.  Where the weapon is already defined the copy is read and
+	 for a mod whose Weapon.ini dropped them.  Where the weapon is already defined the copy is read and
 	 dropped and the first definition stands; this used to return mid-block, and the next field line
 	 threw as an unknown block. */
 TEST(weapon_defined_twice_keeps_the_first_and_reads_on)
@@ -1001,8 +1001,8 @@ TEST(weapon_defined_twice_keeps_the_first_and_reads_on)
 #include "GameLogic/ArmorSet.h"
 
 /* FixesReforged.ini's Toxin Tunnel Defender and Stinger sets name EA's Chem_ rockets and its Ranger
-	 armor set names ChemSuitHumanArmor.  On data that keeps those objects and drops the weapons and
-	 the armor, the set applied anyway left a null in each slot: the two went unarmed and the Rangers took
+	 armor set names ChemSuitHumanArmor; Contra keeps those objects and drops the weapons and the armor.
+	 Applied anyway, the set left a null in each slot: Contra's two went unarmed and its Rangers took
 	 every hit at full damage after Chemical Suits.  A patch set naming a missing weapon or armor is
 	 skipped now and the object keeps its own; a set that names what exists still applies. */
 TEST(patch_set_naming_a_missing_weapon_or_armor_is_skipped)
@@ -1088,6 +1088,127 @@ TEST(patch_set_naming_a_missing_weapon_or_armor_is_skipped)
 		if( armor != NULL )
 			CHECK( armor->getArmorTemplate() == TheArmorStore->findArmorTemplate( "MissingSetProbeArmor" ) );
 	}
+
+	remove( TEST_INI );
+	if( savedGlobals == NULL )
+	{
+		delete TheWritableGlobalData;
+		TheWritableGlobalData = NULL;
+	}
+}
+
+/* The AI trains fighters by what the button's unit shoots.  A button with BuildVariations has no weapon of its
+	 own, so Reborn's Ranger read as unarmed and its barracks trained 61 officers; a jammer's and a biohazard
+	 technician's "weapons" take no health, and a factory with nothing better trained dozens of those; The End of
+	 Days' Tank Hunter fires at 0.1 damage and its missile's death does the rest; Contra's Radar Van points with a
+	 one-point weapon that spares enemies, and a Battle Drone's one-point gun is a real one. */
+TEST(ai_reads_a_buttons_gun_off_the_unit_it_fields)
+{
+	CHECK( bootOnce() );
+
+	GlobalData *savedGlobals = TheWritableGlobalData;
+	if( savedGlobals == NULL )
+		TheWritableGlobalData = NEW GlobalData;
+	if( TheModuleFactory == NULL )
+	{
+		TheModuleFactory = NEW ModuleFactory;
+		TheModuleFactory->init();
+	}
+	if( TheThingFactory == NULL )
+		TheThingFactory = NEW ThingFactory;
+	if( TheWeaponStore == NULL )
+		TheWeaponStore = NEW WeaponStore;
+	if( TheArmorStore == NULL )
+		TheArmorStore = NEW ArmorStore;
+
+	writeFile( TEST_INI,
+		"Weapon FighterProbeRifle\r\n"
+		"  PrimaryDamage = 10.0\r\n"
+		"  DamageType = SMALL_ARMS\r\n"
+		"End\r\n"
+		"Weapon FighterProbeJammer\r\n"
+		"  PrimaryDamage = 2000.0\r\n"
+		"  DamageType = STATUS\r\n"
+		"End\r\n"
+		"Weapon FighterProbeCleaner\r\n"
+		"  PrimaryDamage = 100.0\r\n"
+		"  DamageType = HAZARD_CLEANUP\r\n"
+		"End\r\n"
+		"Weapon FighterProbePointer\r\n"
+		"  PrimaryDamage = 1.0\r\n"
+		"  DamageType = SMALL_ARMS\r\n"
+		"  RadiusDamageAffects = NEUTRALS\r\n"
+		"End\r\n"
+		"Weapon FighterProbeDroneGun\r\n"
+		"  PrimaryDamage = 1.0\r\n"
+		"  DamageType = SMALL_ARMS\r\n"
+		"  RadiusDamageAffects = ENEMIES\r\n"
+		"End\r\n"
+		"Weapon FighterProbeWarhead\r\n"
+		"  PrimaryDamage = 40.0\r\n"
+		"  DamageType = EXPLOSION\r\n"
+		"End\r\n"
+		"Weapon FighterProbeLauncher\r\n"
+		"  PrimaryDamage = 0.1\r\n"
+		"  DamageType = JET_MISSILES\r\n"
+		"  ProjectileObject = FighterProbeMissile\r\n"
+		"End\r\n"
+		"Object FighterProbeMissile\r\n"
+		"  Behavior = FireWeaponWhenDeadBehavior ModuleTag_01\r\n"
+		"    DeathWeapon = FighterProbeWarhead\r\n"
+		"    StartsActive = Yes\r\n"
+		"  End\r\n"
+		"End\r\n"
+		"Object FighterProbeRanger\r\n"
+		"  WeaponSet\r\n"
+		"    Conditions = None\r\n"
+		"    Weapon = PRIMARY FighterProbeRifle\r\n"
+		"  End\r\n"
+		"End\r\n"
+		"Object FighterProbeRangerButton\r\n"
+		"  BuildVariations = FighterProbeRanger\r\n"
+		"End\r\n"
+		"Object FighterProbeJammerTrooper\r\n"
+		"  WeaponSet\r\n"
+		"    Conditions = None\r\n"
+		"    Weapon = PRIMARY FighterProbeJammer\r\n"
+		"  End\r\n"
+		"End\r\n"
+		"Object FighterProbeTechnician\r\n"
+		"  WeaponSet\r\n"
+		"    Conditions = None\r\n"
+		"    Weapon = PRIMARY FighterProbeCleaner\r\n"
+		"  End\r\n"
+		"End\r\n"
+		"Object FighterProbeRadarVan\r\n"
+		"  WeaponSet\r\n"
+		"    Conditions = None\r\n"
+		"    Weapon = PRIMARY FighterProbePointer\r\n"
+		"  End\r\n"
+		"End\r\n"
+		"Object FighterProbeBattleDrone\r\n"
+		"  WeaponSet\r\n"
+		"    Conditions = None\r\n"
+		"    Weapon = PRIMARY FighterProbeDroneGun\r\n"
+		"  End\r\n"
+		"End\r\n"
+		"Object FighterProbeTankHunter\r\n"
+		"  WeaponSet\r\n"
+		"    Conditions = None\r\n"
+		"    Weapon = PRIMARY FighterProbeLauncher\r\n"
+		"  End\r\n"
+		"End\r\n" );
+	CHECK( loadIni( TEST_INI ) );
+	const_cast<WeaponTemplate *>( TheWeaponStore->findWeaponTemplate( "FighterProbeLauncher" ) )->postProcessLoad();
+
+	CHECK( AIMatchup_canFight( TheThingFactory->findTemplate( "FighterProbeRanger" ) ) );
+	CHECK( AIMatchup_canFight( TheThingFactory->findTemplate( "FighterProbeRangerButton" ) ) );
+	CHECK( AIMatchup_canFight( TheThingFactory->findTemplate( "FighterProbeTankHunter" ) ) );
+	CHECK( !AIMatchup_canFight( TheThingFactory->findTemplate( "FighterProbeJammerTrooper" ) ) );
+	CHECK( AIMatchup_canFight( TheThingFactory->findTemplate( "FighterProbeBattleDrone" ) ) );
+	CHECK( !AIMatchup_canFight( TheThingFactory->findTemplate( "FighterProbeRadarVan" ) ) );
+	CHECK( !AIMatchup_canFight( TheThingFactory->findTemplate( "FighterProbeTechnician" ) ) );
+	CHECK( !AIMatchup_canFight( TheThingFactory->findTemplate( "FighterProbeMissile" ) ) );
 
 	remove( TEST_INI );
 	if( savedGlobals == NULL )
@@ -1255,8 +1376,8 @@ TEST(reskin_later_parent_addition_is_still_reported)
 	remove(TEST_INI);
 }
 
-/* BalanceReforged.ini replaces Tank_ChinaBunker's ModuleTag_05 with a StructureBody.  Where data
-	 gives that tag another module, the type check in ThingTemplate::parseModuleName
+/* BalanceReforged.ini replaces Tank_ChinaBunker's ModuleTag_05 with a StructureBody.  Under the
+	 Shockwave mod that tag holds another module, and the type check in ThingTemplate::parseModuleName
 	 threw and stopped the game at start.  The block is skipped now: the template keeps the module it
 	 had, and the lines after the block still parse. */
 TEST(replace_module_of_another_type_is_skipped)
@@ -1341,7 +1462,7 @@ TEST(replace_module_of_another_type_is_skipped)
 	}
 }
 
-/* BalanceReforged.ini prices Nuke_ChinaGattlingCannon, and an install whose archives had no such
+/* BalanceReforged.ini prices Nuke_ChinaGattlingCannon, and an install whose mod archives had no such
 	 object threw in ThingFactory::parseObjectDefinition and stopped the game at start.  The block is
 	 read and dropped now: no template is made for the name, and the object after it is still edited. */
 TEST(patch_of_a_missing_object_is_skipped)
@@ -1544,12 +1665,12 @@ TEST(patch_module_with_a_missing_special_power_is_skipped)
 	}
 }
 
-/* FixesReforged.ini gives the Laser Turret's anti-air weapon Zero Hour's Lazr_PatriotLaserBeam;
-	 on data without it the beam vanished.  It gives the Emperor an upgrade naming
-	 Tank_OCL_OverlordGattlingCannon, which such data lacks too.  A patch naming something the loaded
-	 data lacks keeps what was there: the weapon its own beam, and a replaced module the module it
-	 replaced. */
-TEST(patch_naming_a_missing_laser_or_list_keeps_what_was_there)
+/* Under Contra FixesReforged.ini gave the Laser Turret's anti-air weapon Zero Hour's
+	 Lazr_PatriotLaserBeam, which Contra does not have, so the beam vanished, and gave the Emperor an
+	 upgrade naming Tank_OCL_OverlordGattlingCannon, which it does not have either.  A patch naming
+	 something the loaded data lacks keeps what was there: the weapon its own beam, and a replaced
+	 module the module it replaced. */
+TEST(patch_naming_a_missing_laser_or_list_keeps_the_mods_own)
 {
 	CHECK( bootOnce() );
 
@@ -2665,6 +2786,10 @@ static const char HOTKEYS_FROM_LAUNCHER[] =
 	"  Key = Q\r\n"
 	"End\r\n"
 	"\r\n"
+	"CommandButtonHotKey mymod:Command_Sell\r\n"
+	"  Key = K\r\n"
+	"End\r\n"
+	"\r\n"
 	"; the launcher's own keys from here on\r\n"
 	"\r\n"
 	"CommandMap SELECT_NEXT_IDLE_WORKER\r\n"
@@ -2829,7 +2954,7 @@ TEST(hotkeys_every_row_the_page_lists_is_a_command_the_game_knows)
 				idle++;
 		if( ( rows[ each ].id == "AUTO_GARRISON" || rows[ each ].id == "AUTO_REPAIR" ) && rows[ each ].category == "CONTROL" && rows[ each ].binding.key.empty() )
 			autoOrders++;
-		// the bar's fixed orders, guard among them, are keys a player sets whatever the bar says
+		// the bar's fixed orders, guard among them, are keys a player sets whatever the mod's bar says
 		for( size_t name = 0; name < sizeof( ORDERS ) / sizeof( ORDERS[ 0 ] ); name++ )
 			if( rows[ each ].id == ORDERS[ name ] && rows[ each ].category == "CONTROL" && rows[ each ].binding.key.empty() )
 				orders++;
@@ -2916,7 +3041,8 @@ TEST(hotkeys_file_the_launcher_wrote_comes_back_byte_for_byte)
 	CHECK( file.commands.find( "VIEW_LAST_RADAR_EVENT" )->second == HotkeyBinding( "", "NONE" ) );
 	CHECK( file.commands.find( "SELECT_TEAM1" )->second == HotkeyBinding( "KEY_KP1", "SHIFT_ALT_CTRL" ) );
 	CHECK( file.commands.find( "VIEW_COMMAND_CENTER" ) == file.commands.end() );	// the launcher's, not his
-	CHECK_EQ( (Int)file.buttons.size(), 4 );
+	CHECK_EQ( (Int)file.buttons.size(), 5 );
+	CHECK_STR( file.buttons.find( "mymod:Command_Sell" )->second.c_str(), "K" );
 	CHECK_STR( file.buttons.find( "command_lowercase" )->second.c_str(), "" );
 	CHECK( Hotkeys_format( file, rows ) == std::string( HOTKEYS_FROM_LAUNCHER ) );
 
@@ -2963,6 +3089,7 @@ TEST(hotkeys_names_sort_and_chords_read_as_the_launcher_has_them)
 	// String.localeCompare: case aside, '_' before the letters, then lower case first
 	CHECK( Hotkeys_nameLess( "command_lowercase", "Command_Sell" ) );
 	CHECK( Hotkeys_nameLess( "Command_Sell", "Command_UpgradeChinaMines" ) );
+	CHECK( Hotkeys_nameLess( "Command_UpgradeChinaMines", "mymod:Command_Sell" ) );
 	CHECK( Hotkeys_nameLess( "SELECT_ALL", "SELECT_ALL_MILITARY" ) );
 	CHECK( Hotkeys_nameLess( "SELECT_ALL_MILITARY", "SELECT_TEAM1" ) );
 	CHECK( Hotkeys_nameLess( "command_sell", "Command_Sell" ) );
@@ -3352,34 +3479,70 @@ TEST(attack_and_defend_signals_ask_the_computer_allies)
 	CHECK( Command_teamRequestForSignal( SIGNAL_ATTACK ) == AIREQ_ATTACK );
 	CHECK( Command_teamRequestForSignal( SIGNAL_DEFEND ) == AIREQ_HELP );
 	CHECK( Command_teamRequestForSignal( SIGNAL_ATTENTION ) == -1 );
-	// the ping wheel's help is the same call for help; danger and on my way are only words
+	// the ping wheel's help is the same call for help; the rest of the wheel is only words
 	CHECK( Command_teamRequestForSignal( SIGNAL_HELP ) == AIREQ_HELP );
 	CHECK( Command_teamRequestForSignal( SIGNAL_DANGER ) == -1 );
 	CHECK( Command_teamRequestForSignal( SIGNAL_ON_MY_WAY ) == -1 );
+	CHECK( Command_teamRequestForSignal( SIGNAL_SCOUT ) == -1 );
+	CHECK( Command_teamRequestForSignal( SIGNAL_ENEMY ) == -1 );
 }
 
-/* InGameUI.cpp: the ping wheel picks its slice by the cursor's angle round the press, attack at
-   twelve o'clock and on clockwise, and the hub picks nothing so letting go there sends no signal. */
+/* InGameUI.cpp: a signal is light for three seconds and an icon until its mark goes. */
+TEST(a_signal_is_light_first_and_an_icon_to_the_end)
+{
+	const SignalMoment fresh = Signal_moment( SIGNAL_ATTACK, 0.5f, 9.5f );
+	CHECK( fresh.climb == 1.0f && fresh.shaft > 0.5f && fresh.flare > 0.5f && fresh.icon == 1.0f );
+	const SignalMoment later = Signal_moment( SIGNAL_ATTACK, 5.0f, 5.0f );
+	CHECK( later.shaft == 0.0f && later.flare == 0.0f && later.pool == 0.0f && later.ring == 0.0f );
+	CHECK( later.icon == 1.0f && later.poolBody > 0.0f && later.iconHeight < fresh.iconHeight );
+	CHECK( Signal_moment( SIGNAL_ATTACK, 10.0f, 0.0f ).icon == 0.0f );
+	// the two sightings are plates, with no light at any age
+	CHECK( Signal_moment( SIGNAL_SCOUT, 0.5f, 9.5f ).shaft == 0.0f );
+	CHECK( Signal_moment( SIGNAL_ENEMY, 0.5f, 9.5f ).icon == 1.0f );
+}
+
+/* InGameUI.cpp: additive light in black is no light at all, so the darkest player colours are raised. */
+TEST(a_dark_player_colour_still_shines)
+{
+	const Real LUMA_FLOOR = 0.34f;
+	const Color DARK[] = { GameMakeColor( 0, 0, 0, 255 ), GameMakeColor( 20, 20, 90, 255 ), GameMakeColor( 60, 60, 60, 255 ) };
+	for( Color sender : DARK )
+	{
+		const RGBColor light = Signal_light( sender, LUMA_FLOOR );
+		CHECK( 0.30f * light.red + 0.59f * light.green + 0.11f * light.blue > LUMA_FLOOR - 0.01f );
+		CHECK( light.red <= 1.0f && light.green <= 1.0f && light.blue <= 1.0f );
+	}
+	const RGBColor red = Signal_light( GameMakeColor( 255, 0, 0, 255 ), 0.0f );
+	CHECK( red.red == 1.0f && red.green == 0.0f && red.blue == 0.0f );
+}
+
+/* InGameUI.cpp: the ping wheel picks its slice by the cursor's angle round the press, the plain call
+   at twelve o'clock and on clockwise, and the hub picks nothing so letting go there sends no signal. */
 TEST(the_ping_wheel_aims_by_angle_and_the_hub_sends_nothing)
 {
 	const ICoord2D centre = { 500, 400 };
 	const Int hub = 40;
 	const ICoord2D still = { 510, 395 };
 	CHECK( InGameUI::pingWheelSlice( centre, still, hub ) == SIGNAL_KIND_COUNT );
-	const ICoord2D up = { 500, 300 }, upRight = { 590, 350 }, downRight = { 590, 450 };
-	const ICoord2D down = { 500, 500 }, downLeft = { 410, 450 }, upLeft = { 410, 350 };
-	CHECK( InGameUI::pingWheelSlice( centre, up, hub ) == SIGNAL_ATTACK );
-	CHECK( InGameUI::pingWheelSlice( centre, upRight, hub ) == SIGNAL_ON_MY_WAY );
-	CHECK( InGameUI::pingWheelSlice( centre, downRight, hub ) == SIGNAL_HELP );
-	CHECK( InGameUI::pingWheelSlice( centre, down, hub ) == SIGNAL_DANGER );
-	CHECK( InGameUI::pingWheelSlice( centre, downLeft, hub ) == SIGNAL_DEFEND );
-	CHECK( InGameUI::pingWheelSlice( centre, upLeft, hub ) == SIGNAL_ATTENTION );
-	// just left of twelve o'clock is still attack, the slice is centred on it
+	const struct { ICoord2D cursor; SignalKind kind; } CLOCKWISE[ SIGNAL_KIND_COUNT ] =
+	{
+		{ { 500, 300 }, SIGNAL_ATTENTION },
+		{ { 570, 330 }, SIGNAL_ATTACK },
+		{ { 600, 400 }, SIGNAL_HELP },
+		{ { 570, 470 }, SIGNAL_DEFEND },
+		{ { 500, 500 }, SIGNAL_SCOUT },
+		{ { 430, 470 }, SIGNAL_ENEMY },
+		{ { 400, 400 }, SIGNAL_DANGER },
+		{ { 430, 330 }, SIGNAL_ON_MY_WAY },
+	};
+	for( const auto &aim : CLOCKWISE )
+		CHECK( InGameUI::pingWheelSlice( centre, aim.cursor, hub ) == aim.kind );
+	// just left of twelve o'clock is still the plain call, the slice is centred on it
 	const ICoord2D leftOfTop = { 480, 300 };
-	CHECK( InGameUI::pingWheelSlice( centre, leftOfTop, hub ) == SIGNAL_ATTACK );
+	CHECK( InGameUI::pingWheelSlice( centre, leftOfTop, hub ) == SIGNAL_ATTENTION );
 	// far past the ring still aims, so a quick flick works
 	const ICoord2D farDown = { 500, 1000 };
-	CHECK( InGameUI::pingWheelSlice( centre, farDown, hub ) == SIGNAL_DANGER );
+	CHECK( InGameUI::pingWheelSlice( centre, farDown, hub ) == SIGNAL_SCOUT );
 }
 
 /* GameLogicDispatch.cpp: one signal a second per player. */
@@ -3393,6 +3556,41 @@ TEST(a_signal_waits_a_second_after_the_last_one)
 
 	/* a frame left over from a longer earlier match does not silence the new one */
 	CHECK( !Signal_isThrottled( 40, 50000 ) );
+}
+
+/* HudCall.cpp: what an Alt click on the HUD tells the allies comes back as it was sent, and a line that
+   is not one, or that a peer made up, is no call. */
+#include "GameClient/HudCall.h"
+
+TEST(a_hud_call_comes_back_as_it_was_sent)
+{
+	const HudCall sent[] =
+	{
+		{ HudCall::CALL_CASH, "-", HudCall::CALL_READY, 9999999, 0 },
+		{ HudCall::CALL_ENERGY, "-", HudCall::CALL_READY, 12, 15 },
+		{ HudCall::CALL_SUPERWEAPON, "SuperweaponScudStorm", HudCall::CALL_WAITING, 85, 3 },
+		{ HudCall::CALL_BUTTON, "Command_ConstructAmericaTankCrusader", HudCall::CALL_SHORT_OF_CASH, 350, 0 },
+	};
+	for( size_t each = 0; each < ARRAY_SIZE( sent ); ++each )
+	{
+		HudCall read;
+		CHECK( HudCall_read( HudCall_write( sent[ each ] ), &read ) );
+		CHECK( read.kind == sent[ each ].kind && read.state == sent[ each ].state );
+		CHECK( read.name.compare( sent[ each ].name ) == 0 );
+		CHECK( read.number == sent[ each ].number && read.other == sent[ each ].other );
+	}
+}
+
+TEST(a_line_that_is_no_hud_call_is_left_alone)
+{
+	HudCall call;
+	CHECK( !HudCall_read( UnicodeString::TheEmptyString, &call ) );
+	CHECK( !HudCall_read( UnicodeString( u"3|Command_Stop|0|0|0" ), &call ) );				// typed, without the mark
+	CHECK( !HudCall_read( UnicodeString( u"\uE000" ), &call ) );
+	CHECK( !HudCall_read( UnicodeString( u"\uE0009|Command_Stop|0|0|0" ), &call ) );	// no such kind
+	CHECK( !HudCall_read( UnicodeString( u"\uE0003|Command_Stop|9|0|0" ), &call ) );	// no such state
+	CHECK( !HudCall_read( UnicodeString( u"\uE0002|Scud|1|5|-1" ), &call ) );					// nobody's
+	CHECK( !HudCall_read( UnicodeString( u"\uE0003|%s%s%n|0|0|0" ), &call ) );				// a name no button has
 }
 
 /* ParticleSys.cpp: tinting a white key by a colour gives that colour.  RGBColor::setFromInt already
@@ -3733,7 +3931,7 @@ TEST(troop_crawler_scans_at_least_as_far_as_its_troops_shoot)
 	/* a rifle outranges the INI knob: look as far as the man can shoot. */
 	CHECK_NEAR( AssaultTransport_clearScanRange( 50.0f, 150.0f ), 150.0f, 0.001f );
 
-	/* the knob is the wider of the two (a tuned value): honour it. */
+	/* the knob is the wider of the two (a modded value): honour it. */
 	CHECK_NEAR( AssaultTransport_clearScanRange( 200.0f, 150.0f ), 200.0f, 0.001f );
 
 	/* no weapon at all - getLargestWeaponRange returns -1; never scan a negative radius. */
@@ -6534,6 +6732,71 @@ TEST(controlbar_promotion_columns_map_to_the_screens_three_rows)
 	CHECK_EQ( seen8, (1 << MAX_PURCHASE_SCIENCE_RANK_8) - 1 );
 }
 
+TEST(controlbar_wide_grid_only_for_a_set_past_fourteen)
+{
+	enum { SLOTS = MAX_COMMANDS_PER_SET };
+	const Int N = GUI_COMMAND_NONE, B = GUI_COMMAND_DOZER_CONSTRUCT, P = GUI_COMMAND_PURCHASE_SCIENCE;
+
+	/* Stealth's Arms Dealer: twelve buttons, one of them in 15 */
+	const Int armsDealer[ SLOTS ] = { N, B, B, B, B, B, N, B, N, B, B, B, B, B, B, N, N, N };
+	CHECK( !ControlBar_needsWideCommandGrid( armsDealer, SLOTS ) );
+
+	/* a promotion screen's set has its own screen, however many slots it fills */
+	Int science[ SLOTS ];
+	for( Int slot = 0; slot < SLOTS; slot++ )
+		science[ slot ] = P;
+	CHECK( !ControlBar_needsWideCommandGrid( science, SLOTS ) );
+
+	/* fourteen fit, fifteen do not */
+	Int full[ SLOTS ];
+	for( Int slot = 0; slot < SLOTS; slot++ )
+		full[ slot ] = slot < 14 ? B : N;
+	CHECK( !ControlBar_needsWideCommandGrid( full, SLOTS ) );
+	full[ 16 ] = B;
+	CHECK( ControlBar_needsWideCommandGrid( full, SLOTS ) );
+}
+
+TEST(controlbar_wide_plate_moves_windows_with_its_cuts)
+{
+	/* America8x6's Classic windows, authored at 1920 */
+	ICoord2D ul, lr;
+
+	/* the left column (options, alert, worker, chat) moves a column left */
+	ul.x = 579; lr.x = 633;
+	ControlBar_widenSchemeRect( 1920, &ul, &lr );
+	CHECK_EQ( 487, ul.x );
+	CHECK_EQ( 541, lr.x );
+
+	/* the right column (select army, idle buttons) a column right */
+	ul.x = 1312; lr.x = 1366;
+	ControlBar_widenSchemeRect( 1920, &ul, &lr );
+	CHECK_EQ( 1404, ul.x );
+	CHECK_EQ( 1458, lr.x );
+
+	/* the power rail across both cuts grows at both ends; the money box between them stays */
+	ul.x = 646; lr.x = 1304;
+	ControlBar_widenSchemeRect( 1920, &ul, &lr );
+	CHECK_EQ( 554, ul.x );
+	CHECK_EQ( 1396, lr.x );
+	ul.x = 924; lr.x = 1051;
+	ControlBar_widenSchemeRect( 1920, &ul, &lr );
+	CHECK_EQ( 924, ul.x );
+	CHECK_EQ( 1051, lr.x );
+
+	/* the radar and the selection pieces are not the middle plate's */
+	ul.x = 5; lr.x = 327;
+	ControlBar_widenSchemeRect( 1920, &ul, &lr );
+	CHECK_EQ( 5, ul.x );
+	ul.x = 1626; lr.x = 1920;
+	ControlBar_widenSchemeRect( 1920, &ul, &lr );
+	CHECK_EQ( 1626, ul.x );
+
+	/* a scheme authored at 800 cuts at the same share of its width */
+	ul.x = 241; lr.x = 263;
+	ControlBar_widenSchemeRect( 800, &ul, &lr );
+	CHECK_EQ( 203, ul.x );
+}
+
 TEST(controlbar_command_places_go_in_rows_by_what_they_are_for)
 {
 	enum { SLOTS = 14 };
@@ -6767,11 +7030,11 @@ TEST(hotkeys_command_bar_grid_keys_by_window_slot)
 	static const char FILE_TEXT[] =
 		"CommandBarGrid\r\n  Enabled = Yes\r\nEnd\r\n\r\n"
 		"CommandButtonHotKey Command_TransportExit@4\r\n  Key = M\r\nEnd\r\n\r\n"
-		"CommandButtonHotKey Command_TransportExit@8\r\n  Key = NONE\r\nEnd\r\n\r\n";
+		"CommandButtonHotKey shockwave:Command_TransportExit@12\r\n  Key = NONE\r\nEnd\r\n\r\n";
 	HotkeysFile file = Hotkeys_parse( FILE_TEXT, rows );
 	CHECK( file.commandBarGrid );
 	CHECK_STR( file.buttons[ "Command_TransportExit@4" ].c_str(), "M" );
-	CHECK( file.buttons.count( "Command_TransportExit@8" ) == 1 );
+	CHECK( file.buttons.count( "shockwave:Command_TransportExit@12" ) == 1 );
 	const std::string text = Hotkeys_format( file, rows );
 	CHECK( text.find( FILE_TEXT ) != std::string::npos );
 	CHECK( Hotkeys_format( Hotkeys_parse( text, rows ), rows ) == text );
@@ -8593,6 +8856,82 @@ TEST(options_build_without_worker_row_defaults_off_and_round_trips)
 	TheWritableGlobalData = savedData;
 }
 
+/* Notifications' two columns of boxes: the second's stand right of the first's and add no height. */
+TEST(options_flow_two_columns_share_their_lines)
+{
+	const Int count = 4, height = 32;
+	const Bool besides[ count ] = { FALSE, TRUE, FALSE, FALSE };		// two side by side, then two under them
+	OptionsFlowItem items[ count ];
+	for( Int i = 0; i < count; ++i )
+	{
+		items[ i ].kind = OPTIONS_FLOW_ROW;
+		items[ i ].height = height;
+		items[ i ].shown = TRUE;
+		items[ i ].beside = besides[ i ];
+	}
+	OptionsFlowMetrics body;
+	body.top = 100;
+	body.bottom = body.top + 3 * height;
+	const OptionsFlowResult result = optionsFlow( items, count, body, 0 );
+	CHECK_EQ( result.contentHeight, 3 * height );
+	CHECK_EQ( result.maxScroll, 0 );
+	CHECK_EQ( items[ 1 ].top, items[ 0 ].top );
+	CHECK_EQ( items[ 2 ].top, body.top + height );
+	CHECK_EQ( items[ 3 ].top, body.top + 2 * height );
+}
+
+/* A click on the options rail scrolls the column by a section's offset, so the head it names leads the body
+	 and the offset stays what it was. */
+TEST(options_flow_scrolled_by_a_heads_offset_puts_it_first)
+{
+	const Int kinds[] = { OPTIONS_FLOW_HEAD, OPTIONS_FLOW_ROW, OPTIONS_FLOW_ROW, OPTIONS_FLOW_HEAD, OPTIONS_FLOW_ROW, OPTIONS_FLOW_ROW };
+	const Int count = ARRAY_SIZE( kinds ), secondHead = 3;
+	OptionsFlowItem items[ count ];
+	for( Int i = 0; i < count; ++i )
+	{
+		items[ i ].kind = kinds[ i ];
+		items[ i ].height = kinds[ i ] == OPTIONS_FLOW_HEAD ? 36 : 40;
+		items[ i ].shown = TRUE;
+		items[ i ].beside = FALSE;
+	}
+	OptionsFlowMetrics body;
+	body.top = 186;
+	body.bottom = body.top + 100;
+	body.groupGap = 16;
+	optionsFlow( items, count, body, 0 );
+	const Int offset = items[ secondHead ].offset;
+	CHECK_EQ( offset, 36 + 40 + 40 + 16 );
+	CHECK_EQ( items[ secondHead ].top, -1 );
+
+	optionsFlow( items, count, body, offset );
+	CHECK_EQ( items[ secondHead ].top, body.top );
+	CHECK_EQ( items[ secondHead ].offset, offset );
+	CHECK_EQ( items[ 0 ].top, -1 );
+}
+
+/* A search's tree in the options rail leaves its settings out before its lines are too thin to read, then
+	 its sections, and always names the pages. */
+TEST(options_search_tree_drops_whole_depths_to_fit_the_rail)
+{
+	const Int room = 574, least = 22, most = 28;
+	const Int few[ OPTIONS_TREE_DEPTHS ] = { 3, 3, 5 };
+	OptionsTreeFit fit = optionsTreeFit( few, room, least, most );
+	CHECK_EQ( fit.depth, (Int)OPTIONS_TREE_SETTINGS );
+	CHECK_EQ( fit.pitch, most );
+
+	const Int crowded[ OPTIONS_TREE_DEPTHS ] = { 5, 14, 60 };
+	fit = optionsTreeFit( crowded, room, least, most );
+	CHECK_EQ( fit.depth, (Int)OPTIONS_TREE_SECTIONS );
+	CHECK_EQ( fit.pitch, most );
+
+	const Int everything[ OPTIONS_TREE_DEPTHS ] = { 6, 40, 120 };
+	fit = optionsTreeFit( everything, room, least, most );
+	CHECK_EQ( fit.depth, (Int)OPTIONS_TREE_PAGES );
+
+	const Int nothing[ OPTIONS_TREE_DEPTHS ] = { 0, 0, 0 };
+	CHECK_EQ( optionsTreeFit( nothing, room, least, most ).pitch, most );
+}
+
 /* Skip Intro and Skip Cutscenes, two Interface boxes, start off and read a "yes" from Options.ini. */
 TEST(options_skip_intro_and_cutscenes_rows_default_off)
 {
@@ -9625,6 +9964,7 @@ TEST(online_ratings_tiers_and_rank_portraits)
 	CHECK( UIStyle::ratingTextIn( -0.004f, TRUE, TEXT_LANGUAGE_ENGLISH ) == UnicodeString( u"0.00" ) );
 	CHECK( UIStyle::ratingTextIn( 0.0f, FALSE, TEXT_LANGUAGE_GERMAN ) == UnicodeString( u"0,00" ) );
 	CHECK( UIStyle::ratingTextIn( 14.1f, FALSE, TEXT_LANGUAGE_ENGLISH ) == UnicodeString( u"14.10" ) );
+	CHECK( UIStyle::ratingTextIn( 22.7f, FALSE, TEXT_LANGUAGE_ARABIC ) == UnicodeString( u"22.70" ) );
 
 	CHECK_EQ( UIStyle::percent( 2, 3 ), 67 );
 	CHECK_EQ( UIStyle::percent( 1, 2 ), 50 );
@@ -9632,6 +9972,7 @@ TEST(online_ratings_tiers_and_rank_portraits)
 	CHECK( UIStyle::percentTextIn( 55, TEXT_LANGUAGE_ENGLISH ) == UnicodeString( u"55%" ) );
 	CHECK( UIStyle::percentTextIn( 55, TEXT_LANGUAGE_TURKISH ) == UnicodeString( u"%55" ) );
 	CHECK( UIStyle::percentTextIn( 55, TEXT_LANGUAGE_FRENCH ) == UnicodeString( u"55 %" ) );
+	CHECK( UIStyle::percentTextIn( 55, TEXT_LANGUAGE_ARABIC ) == UnicodeString( u"55%" ) );
 
 	CHECK_EQ( UIStyle::ratingTier( 22.7f, 41 ), UIStyle::TIER_MAJOR );
 	CHECK_EQ( UIStyle::ratingTier( 22.7f, 4 ), UIStyle::TIER_UNRANKED );
@@ -27675,8 +28016,8 @@ TEST(graphics_quality_slider_only_ever_turns_settings_up)
 
 	// the looks of 2026-10-31 rise above High, which stays the picture the Classic box's untick gives,
 	// and every one is on at Ultra and a fork's row, so a Classic page keeps them off
-	static const char *const aboveHigh[] = { "CheckInternalHdr", "CheckHemiAmbient", "CheckGroundMarks", "CheckStructureCollapse",
-		"CheckWaterSplashes", "CheckAtmosphere", "CheckAmbientOcclusion", "CheckFirelight", "CheckWeather", "CheckHeatHaze" };
+	static const char *const aboveHigh[] = { "CheckInternalHdr", "CheckHemiAmbient", "CheckGroundMarks", "CheckWaterSplashes",
+		"CheckAtmosphere", "CheckAmbientOcclusion", "CheckFirelight", "CheckWeather", "CheckHeatHaze" };
 	for( Int i = 0; i < (Int)( sizeof( aboveHigh ) / sizeof( aboveHigh[ 0 ] ) ); ++i )
 	{
 		const GraphicsQualityRow *look = findGraphicsQualityRow( aboveHigh[ i ] );
@@ -27760,7 +28101,7 @@ TEST(no_options_file_is_the_classic_game_with_every_added_row_off)
 		"VSync", "WaterStyle", "CloudStyle", "LightingStyle", "OrderLines", "ShowNetBox", "UseShadowVolumesForSkins",
 		"ShadowsForProjectiles", "ShadowsForProps", "ShadowsForParticles", "VolumetricSmokeShadows", "SmokeFireLighting",
 		"DebrisTrails", "MapLight", "TeamGlow", "WaterFoam", "GroundMarks", "Firelight", "HemiAmbient", "AmbientOcclusion",
-		"Weather", "WaterSplashes", "Atmosphere", "StructureCollapse", "InternalHdr", "Smoke", "ParticleBounce",
+		"Weather", "WaterSplashes", "Atmosphere", "InternalHdr", "Smoke", "ParticleBounce",
 		"HeatHaze", "FoliageQuality", "Ragdoll", "MapAwareWaveHeading", "UnderwaterClarity", "FullDetailAtDistance",
 		"SunShafts", "UnitContrast", NULL
 	};
@@ -28130,7 +28471,7 @@ TEST(the_pixel_past_the_last_tab_is_no_tab_at_all)
 }
 
 /** A .wnd that never set the tab size divided by it.  A .wnd that declares more tabs than the array
-	 holds indexed past it.  Both are data, and the engine takes data as it comes. */
+	 holds indexed past it.  Both are data, and data is what a mod hands the engine. */
 TEST(a_tab_control_with_no_size_or_too_many_tabs_answers_nothing)
 {
 	CHECK_EQ( GadgetTabControl_tabAtOffset( 40, 0, 3 ), -1 );
@@ -29034,6 +29375,18 @@ TEST(strings_set_from_their_own_text_copy_it_whole)
 	 at a time until AsciiString's 32767-byte ceiling threw ERROR_OUT_OF_MEMORY out of
 	 parseCommandLine, GameEngine::init caught it and ran on to its tail, and the first frame
 	 faulted on a NULL TheGameLogic - reported as a crash in update(), with no main menu. */
+/* The mod set string online play compares (docs/plans/MOD-DISTRIBUTION.md): the server, the site and the
+	 launcher match it byte for byte, so a folder name and a version must come out the same on every client. */
+TEST(mod_set_key_takes_an_id_or_makes_one_from_a_folder_name)
+{
+	CHECK_STR( CommandLine_modSetKey( "rotr", "1.86" ).str(), "rotr@1.86" );
+	CHECK_STR( CommandLine_modSetKey( "Rise of the Reds", "1.86" ).str(), "rise-of-the-reds@1.86" );
+	CHECK_STR( CommandLine_modSetKey( "_Contra", "009 Final" ).str(), "m-contra@009-Final" );
+	CHECK_STR( CommandLine_modSetKey( "ShockWave", "" ).str(), "shockwave@0" );
+	CHECK_STR( CommandLine_modSetKey( "a", "1,2@3" ).str(), "a@1-2-3" );
+	CHECK_STR( CommandLine_modSetKey( "abcdefghijabcdefghijabcdefghijabcdefghij", "1" ).str(), "abcdefghijabcdefghijabcdefghijab@1" );
+}
+
 TEST(map_path_conversion_terminates_on_a_path_with_no_map_file)
 {
 	AsciiString longForm( "Maps\\Twilight Flame\\Twilight Flame.map" );
@@ -29075,7 +29428,7 @@ TEST(the_bars_windows_can_be_torn_down_twice_without_taking_the_bar_with_them)
 }
 
 /* CommandSetReforged.ini names EA's Early_Command_ChinaCarpetBomb in slot 2 of a China command center
-	 set.  On data with no such button CommandSet::parseCommandButton threw and stopped the
+	 set.  Contra X Beta 2 has no such button, and CommandSet::parseCommandButton threw and stopped the
 	 game at start.  The slot is skipped now: it stays empty and the slots after it still parse. */
 TEST(command_set_slot_naming_an_unknown_button_is_skipped)
 {
@@ -30251,6 +30604,20 @@ TEST(scenario_positions_can_name_a_start)
 	CHECK_EQ( (Int)ScenarioDrill_parseLine( "60 move 0 * start1:100:y", &action ), (Int)SCENARIO_PARSE_BAD_POSITION );
 }
 
+/* every ping of the wheel can be staged by name, and a word that names none is refused. */
+TEST(scenario_parses_every_signal)
+{
+	ScenarioAction action;
+
+	CHECK_EQ( (Int)ScenarioDrill_parseLine( "60 signal 0 attack start1", &action ), (Int)SCENARIO_PARSE_OK );
+	CHECK_EQ( (Int)ScenarioDrill_parseLine( "60 signal 0 onmyway start1", &action ), (Int)SCENARIO_PARSE_OK );
+	CHECK_EQ( (Int)ScenarioDrill_parseLine( "60 signal 0 enemy start1", &action ), (Int)SCENARIO_PARSE_OK );
+	CHECK( action.targetSelector.isEmpty() );
+	CHECK_EQ( (Int)ScenarioDrill_parseLine( "60 signal 0 attack start1:10:20 AmericaTankCrusader", &action ), (Int)SCENARIO_PARSE_OK );
+	CHECK( action.targetSelector == "AmericaTankCrusader" );
+	CHECK_EQ( (Int)ScenarioDrill_parseLine( "60 signal 0 retreat start1", &action ), (Int)SCENARIO_PARSE_BAD_ACTION );
+}
+
 /* arrive is the choke probe's clock: it takes a position like move and an optional radius. */
 TEST(scenario_parses_an_arrive_line)
 {
@@ -30462,6 +30829,60 @@ TEST(script_with_an_unknown_kindof_loads_switched_off)
 			parameter->deleteInstance();
 		}
 	}
+	TheScriptEngine = savedEngine;
+}
+
+/* Reborn's Nuke General script gave the computer 6000 for a superweapon on every frame its Propaganda
+ * Center stood: 60 million in ten minutes, and every rival gave up.  Only a grant with nothing between
+ * two payments counts; one a delay paces, one ticked "once", one that waits to be called and one that
+ * takes cash away do not. */
+extern Bool ScriptGrant_paysEveryFrame(Script *script);
+
+class GrantTestEngine : public ScriptEngine
+{
+public:
+	GrantTestEngine()
+	{
+		ActionTemplate &grant = m_actionTemplates[ScriptAction::PLAYER_GIVE_MONEY];
+		grant.m_numParameters = 2;
+		grant.m_parameters[0] = Parameter::SIDE;
+		grant.m_parameters[1] = Parameter::INT;
+	}
+};
+
+TEST(script_grant_with_no_wait_and_no_end_pays_every_frame)
+{
+	CHECK(bootOnce());
+	GrantTestEngine *engine = new GrantTestEngine;	// the tables are large for a stack
+	ScriptEngine *savedEngine = TheScriptEngine;
+	TheScriptEngine = engine;
+
+	const Int REBORN_GRANT = 6000;
+	Script *script = newInstance(Script);
+	ScriptAction *grant = newInstance(ScriptAction)(ScriptAction::PLAYER_GIVE_MONEY);
+	grant->getParameter(1)->friend_setInt(REBORN_GRANT);
+	script->setAction(grant);
+	script->setOneShot(FALSE);
+	script->setDelayEvalSeconds(0);
+	CHECK(ScriptGrant_paysEveryFrame(script));
+
+	script->setOneShot(TRUE);
+	CHECK(!ScriptGrant_paysEveryFrame(script));
+	script->setOneShot(FALSE);
+
+	script->setSubroutine(TRUE);
+	CHECK(!ScriptGrant_paysEveryFrame(script));
+	script->setSubroutine(FALSE);
+
+	script->setDelayEvalSeconds(30);
+	CHECK(!ScriptGrant_paysEveryFrame(script));
+	script->setDelayEvalSeconds(0);
+
+	grant->getParameter(1)->friend_setInt(-REBORN_GRANT);
+	CHECK(!ScriptGrant_paysEveryFrame(script));
+
+	script->deleteInstance();
+	delete engine;
 	TheScriptEngine = savedEngine;
 }
 
@@ -31194,6 +31615,480 @@ TEST(unsigned_text_parses_as_windows_32_bit_strtoul)
 	CHECK_EQ(strtoulAsWindows(""), 0u);
 	CHECK_EQ(strtoulAsWindows("x1"), 0u);
 	CHECK_EQ(strtoulAsWindows("-"), 0u);
+}
+
+// No -mod replaces what the fork ships.  The set is Code/Data as the build copies it into Run, less
+// the three trees that never ship, so a new master that FileSystem::isForkOwnedPath does not cover
+// fails here instead of letting a mod quietly win over it.  Retail's own loose files stay the mod's.
+TEST(every_shipped_master_is_fork_owned_and_retail_files_are_not)
+{
+	const std::filesystem::path data = std::filesystem::path(ZH_CODE_DIR) / "Data";
+	Int masters = 0;
+	for (std::filesystem::recursive_directory_iterator it(data), end; it != end; ++it)
+	{
+		if (!it->is_regular_file())
+			continue;
+		std::string relative = std::filesystem::relative(it->path(), data).generic_string();
+		if (relative.rfind("Scenarios/", 0) == 0 || relative.rfind("Cinema/", 0) == 0 || relative == "dx11shaders.shipped")
+			continue;
+		// shipped, but the one master a mod may replace: its skirmish AI is written for its own generals
+		if (relative == "Scripts/SkirmishScripts.scb")
+			continue;
+		// the post-build copy keeps Data\ in front of these and puts the rest at the top of Run
+		const char *underData[] = { "INI/", "Scripts/", "Turkish/", "German/", "Ukrainian/", "Russian/", "French/", "Arabic/" };
+		Bool keepsData = relative == "Patch.str";
+		for (const char *prefix : underData)
+			keepsData = keepsData || relative.rfind(prefix, 0) == 0;
+		const std::string runPath = keepsData ? "Data/" + relative : relative;
+		if (!FileSystem::isForkOwnedPath(AsciiString(runPath.c_str())))
+			printf("    not fork-owned: %s\n", runPath.c_str());
+		CHECK(FileSystem::isForkOwnedPath(AsciiString(runPath.c_str())));
+		++masters;
+	}
+	CHECK(masters > 20);
+
+	CHECK(FileSystem::isForkOwnedPath(AsciiString("Art\\Textures\\ReforgedBarGLALeft.tga")));
+	CHECK(!FileSystem::isForkOwnedPath(AsciiString("Data\\Scripts\\MultiplayerScripts.scb")));
+	CHECK(!FileSystem::isForkOwnedPath(AsciiString("Data\\Scripts\\SkirmishScripts.scb")));
+	CHECK(!FileSystem::isForkOwnedPath(AsciiString("Data\\Scripts\\Scripts.ini")));
+	CHECK(!FileSystem::isForkOwnedPath(AsciiString("Data\\INI\\GameData.ini")));
+	CHECK(!FileSystem::isForkOwnedPath(AsciiString("Data\\INI\\Object\\AmericaTankReforged.ini")));
+	CHECK(!FileSystem::isForkOwnedPath(AsciiString("Data\\English\\Movies\\EA_LOGO.bik")));
+	CHECK(!FileSystem::isForkOwnedPath(AsciiString("Art\\Textures\\AVPaladin.tga")));
+}
+
+// -modfactions: a mod's own names get its prefix everywhere but the line's first word, a name it does
+// not define stays retail's, and a side name stays text even when the mod also calls a block that.
+TEST(modfactions_prefix_only_the_mods_own_names)
+{
+	bootOnce();
+	ModNamespace names;
+	names.scanLine( 0, "Object AmericaRanger ; the mod's own" );
+	names.scanLine( 0, "Weapon RangerGun" );
+	names.scanLine( 0, "  Weapon = PRIMARY RetailGun" );		// a field, not a definition
+	names.scanLine( 0, "CommandSet GLA CommandSet" );				// The End of Days really has this line
+	names.scanLine( 0, "  Side = GLA" );
+	names.scanLine( 0, "ObjectCreationList OCL_Mine" );
+	names.finishScan( 0 );
+	names.setActive( 0 );
+
+	char line[ 64 ];
+	strcpy( line, "Object AmericaRanger" );
+	CHECK( names.rewriteLine( line, sizeof( line ) ) );
+	CHECK_STR( line, "Object M1~AmericaRanger" );
+	// a colon parser's keyword stays the parser's, the name after it is the mod's; a label is neither
+	strcpy( line, "  FactionOCL = Faction:GLA OCL:OCL_Mine" );
+	CHECK( names.rewriteLine( line, sizeof( line ) ) );
+	CHECK_STR( line, "  FactionOCL = Faction:GLA OCL:M1~OCL_Mine" );
+	strcpy( line, "  DisplayName = OBJECT:OCL_Mine" );
+	CHECK( names.rewriteLine( line, sizeof( line ) ) );
+	CHECK_STR( line, "  DisplayName = OBJECT:OCL_Mine" );
+	strcpy( line, "  Weapon = PRIMARY RangerGun" );
+	CHECK( names.rewriteLine( line, sizeof( line ) ) );
+	CHECK_STR( line, "  Weapon = PRIMARY M1~RangerGun" );
+	strcpy( line, "  Weapon = SECONDARY RetailGun" );
+	CHECK( names.rewriteLine( line, sizeof( line ) ) );
+	CHECK_STR( line, "  Weapon = SECONDARY RetailGun" );
+	strcpy( line, "  Side = GLA" );
+	CHECK( names.rewriteLine( line, sizeof( line ) ) );
+	CHECK_STR( line, "  Side = GLA" );
+	strcpy( line, "RangerGun = RangerGun" );						// the first word is the field
+	CHECK( names.rewriteLine( line, sizeof( line ) ) );
+	CHECK_STR( line, "RangerGun = M1~RangerGun" );
+	strcpy( line, "Object AmericaRanger" );
+	CHECK( !names.rewriteLine( line, 23 ) );						// "Object M1~AmericaRanger" needs 24
+	CHECK_STR( line, "Object AmericaRanger" );
+
+	// a finder's miss: the mod's own name stays a miss, anything else is retail's
+	AsciiString retail;
+	CHECK( !names.findRetailName( AsciiString( "M1~AmericaRanger" ), MODNAME_OBJECT, &retail ) );
+	CHECK( names.findRetailName( AsciiString( "M1~RangerGun" ), MODNAME_OBJECT, &retail ) );
+	CHECK_STR( retail.str(), "RangerGun" );
+	CHECK( !names.findRetailName( AsciiString( "M1~RangerGun" ), MODNAME_WEAPON, &retail ) );
+	CHECK( !names.findRetailName( AsciiString( "M2~AmericaRanger" ), MODNAME_OBJECT, &retail ) );	// no second mod
+	CHECK( !names.findRetailName( AsciiString( "AmericaRanger" ), MODNAME_OBJECT, &retail ) );
+	NameKeyType key;
+	CHECK( names.findRetailKey( NAMEKEY( "M1~Upgrade_Retail" ), MODNAME_UPGRADE, &key ) );
+	CHECK_EQ( key, NAMEKEY( "Upgrade_Retail" ) );
+}
+
+// Shockwave Chaos's BlackMarketTank.ini has a 1019-character BuildVariations line of 43 of its own
+// tanks. It fits the file reader, but three characters of "M2~" on each name took it past a buffer of
+// that size, and the game stopped at startup whenever Chaos ran beside another full mod.
+TEST(modfactions_prefixed_line_outgrows_the_raw_line)
+{
+	bootOnce();
+	ModNamespace names;
+	std::string line = "  BuildVariations =";
+	for (Int i = 0; i < 43; ++i)
+	{
+		char name[ 32 ];
+		snprintf( name, sizeof( name ), "ChaosVariationTank_X%02d", i );
+		names.scanLine( 1, (std::string( "Object " ) + name).c_str() );
+		line += " ";
+		line += name;
+	}
+	names.finishScan( 1 );
+	names.setActive( 1 );
+	CHECK( (Int)line.size() < INI_MAX_CHARS_PER_LINE );
+
+	char buffer[ INI_MAX_CHARS_PER_PREFIXED_LINE + 1 ];
+	strcpy( buffer, line.c_str() );
+	CHECK( !names.rewriteLine( buffer, INI_MAX_CHARS_PER_LINE + 1 ) );		// the old buffer
+	CHECK( names.rewriteLine( buffer, sizeof( buffer ) ) );
+	CHECK_EQ( (Int)strlen( buffer ), (Int)line.size() + 43 * 3 );
+	CHECK( (Int)strlen( buffer ) > INI_MAX_CHARS_PER_LINE );
+	CHECK( strstr( buffer, " M2~ChaosVariationTank_X00 " ) != NULL );
+	CHECK( strstr( buffer, " M2~ChaosVariationTank_X42" ) != NULL );
+
+	// the worst a full line can do: a one-letter name in every other character, mod 99's prefix on each
+	ModNamespace worst;
+	worst.scanLine( 98, "Object A" );
+	worst.finishScan( 98 );
+	worst.setActive( 98 );
+	std::string full = "X";
+	while ((Int)full.size() + 2 < INI_MAX_CHARS_PER_LINE)
+		full += " A";
+	strcpy( buffer, full.c_str() );
+	CHECK( worst.rewriteLine( buffer, sizeof( buffer ) ) );
+}
+
+// The Power of the West defines "FXList No", and -modfactions made every "IsGrantable = No" an
+// "M2~No" that parseBool refused: a word the parser reads for itself is never the mod's name.
+TEST(modfactions_never_prefix_a_reserved_word)
+{
+	bootOnce();
+	ModNamespace names;
+	names.scanLine( 0, "FXList No" );
+	names.scanLine( 0, "Upgrade None" );
+	names.scanLine( 0, "FXList FX_Nope" );
+	names.finishScan( 0 );
+	names.setActive( 0 );
+
+	char line[ 64 ];
+	strcpy( line, "  IsGrantable = No" );
+	CHECK( names.rewriteLine( line, sizeof( line ) ) );
+	CHECK_STR( line, "  IsGrantable = No" );
+	strcpy( line, "  PrerequisiteSciences = None" );
+	CHECK( names.rewriteLine( line, sizeof( line ) ) );
+	CHECK_STR( line, "  PrerequisiteSciences = None" );
+	strcpy( line, "  FX = FX_Nope" );
+	CHECK( names.rewriteLine( line, sizeof( line ) ) );
+	CHECK_STR( line, "  FX = M1~FX_Nope" );
+
+	// and a name it gave a block that is also an engine word ("ParticleSystem Explosion") still reads as
+	// that word where only engine words go
+	CHECK( INI::scanBool( "M2~Yes" ) );
+	CHECK_EQ( INI::scanIndexList( "M2~SMALL_ARMS", DamageTypeFlags::getBitNames() ), (Int)DAMAGE_SMALL_ARMS );
+	CHECK_STR( INI::withoutModPrefix( "M~Explosion" ), "M~Explosion" );
+	CHECK_STR( INI::withoutModPrefix( "MX2~Explosion" ), "MX2~Explosion" );
+}
+
+// Red Alert Redux and Tiberian Dawn Redux ship a SMUDGE.tga of their own, and their jets trailed black discs
+TEST(heat_haze_is_known_under_a_mods_prefix)
+{
+	CHECK( bootOnce() );
+
+	ParticleSystemInfo info;
+	info.m_particleTypeName = "SMUDGE.tga";
+	CHECK( info.usesHazeTexture() );
+	info.m_particleTypeName = "M1~SMUDGE.tga";
+	CHECK( info.usesHazeTexture() );
+	info.m_particleTypeName = "M1~EXSmokNew1.tga";
+	CHECK( !info.usesHazeTexture() );
+	info.m_particleTypeName.clear();
+	CHECK( !info.usesHazeTexture() );
+
+	// past the particle cap the GPU draws every card as it is painted, so haze stays off it
+	ParticleSystemManager *savedManager = TheParticleSystemManager;
+	{
+		TestParticleSystemManager mgr;
+		TheParticleSystemManager = &mgr;
+		writeFile( TEST_INI,
+			"ParticleSystem HazeProbeStock\r\n  Type = PARTICLE\r\n  Shader = ALPHA\r\n  ParticleName = SMUDGE.tga\r\nEnd\r\n"
+			"ParticleSystem HazeProbeMod\r\n  Type = PARTICLE\r\n  Shader = ALPHA\r\n  ParticleName = M1~SMUDGE.tga\r\nEnd\r\n"
+			"ParticleSystem HazeProbeSmoke\r\n  Type = PARTICLE\r\n  Shader = ALPHA\r\n  ParticleName = M1~EXSmokNew1.tga\r\nEnd\r\n" );
+		CHECK( loadIni( TEST_INI ) );
+		remove( TEST_INI );
+		CHECK( !mgr.findTemplate( "HazeProbeStock" )->isGpuEligible() );
+		CHECK( !mgr.findTemplate( "HazeProbeMod" )->isGpuEligible() );
+		CHECK( mgr.findTemplate( "HazeProbeSmoke" )->isGpuEligible() );
+	}
+	TheParticleSystemManager = savedManager;
+}
+
+class ModTestArchiveFile : public ArchiveFile
+{
+public:
+	ModTestArchiveFile() { m_file = NULL; }	// the base leaves it to the device's archive to set
+	void add( const char *directory, const char *file )
+	{
+		ArchivedFileInfo info;
+		info.m_filename = file;
+		addFile( AsciiString( directory ), &info );
+	}
+	virtual Bool getFileInfo( const AsciiString&, FileInfo* ) const { return FALSE; }
+	virtual File* openFile( const Char*, Int ) { return NULL; }
+	virtual void closeAllFiles( void ) {}
+	virtual AsciiString getName( void ) { return AsciiString::TheEmptyString; }
+	virtual AsciiString getPath( void ) { return AsciiString::TheEmptyString; }
+	virtual void setSearchPriority( Int ) {}
+	virtual void close( void ) {}
+};
+
+class ModTestArchiveFileSystem : public ArchiveFileSystem
+{
+public:
+	virtual void init( void ) {}
+	virtual void update( void ) {}
+	virtual void reset( void ) {}
+	virtual void postProcessLoad( void ) {}
+	virtual ArchiveFile* openArchiveFile( const Char* ) { return NULL; }
+	virtual void closeArchiveFile( const Char* ) {}
+	virtual void closeAllArchiveFiles( void ) {}
+	virtual void closeAllFiles( void ) {}
+	virtual Bool loadBigFilesFromDirectory( AsciiString, AsciiString, Bool, Bool ) { return FALSE; }
+
+	void addRetail( ArchiveFile *archive, const char *name )
+	{
+		loadIntoDirectoryTree( archive, AsciiString( name ) );
+		m_archiveFileMap[ AsciiString( name ) ] = archive;
+	}
+	using ArchiveFileSystem::keepModsApart;
+	using ArchiveFileSystem::addModArchive;
+};
+
+// -modfactions' focus: retail sees the tree from before any -mod, a mod its own archives, nothing else
+TEST(modfactions_focus_sees_one_set_of_archives)
+{
+	bootOnce();
+	ModTestArchiveFileSystem archives;
+	ModTestArchiveFile *retail = new ModTestArchiveFile, *one = new ModTestArchiveFile, *two = new ModTestArchiveFile;
+	retail->add( "data\\ini\\", "weapon.ini" );
+	retail->add( "data\\ini\\object\\", "a.ini" );
+	one->add( "data\\ini\\", "weapon.ini" );
+	one->add( "data\\ini\\object\\", "b.ini" );
+	two->add( "data\\ini\\object\\", "c.ini" );
+	archives.addRetail( retail, "INIZH.big" );
+	archives.keepModsApart( 2 );
+	archives.addModArchive( 0, one, AsciiString( "Mods\\One\\!one.big" ) );
+	archives.addModArchive( 1, two, AsciiString( "Mods\\Two\\!two.big" ) );
+
+	const AsciiString weapon( "Data\\INI\\Weapon.ini" );
+	CHECK_STR( archives.getArchiveFilenameForFile( weapon ).str(), "INIZH.big" );	// the default view is retail's
+	archives.setFocus( FILE_FOCUS_RETAIL );
+	CHECK_STR( archives.getArchiveFilenameForFile( weapon ).str(), "INIZH.big" );
+	archives.setFocus( 0 );
+	CHECK_STR( archives.getArchiveFilenameForFile( weapon ).str(), "Mods\\One\\!one.big" );
+	archives.setFocus( 1 );
+	CHECK( !archives.doesFileExist( weapon.str() ) );
+
+	FilenameList listed;
+	archives.getFileListInDirectory( AsciiString( "" ), AsciiString( "Data\\INI\\Object\\" ), AsciiString( "*.ini" ), listed, TRUE );
+	CHECK_EQ( (Int)listed.size(), 1 );
+	CHECK( listed.begin()->endsWithNoCase( "c.ini" ) );
+	listed.clear();
+	archives.setFocus( FILE_FOCUS_RETAIL );
+	archives.getFileListInDirectory( AsciiString( "" ), AsciiString( "Data\\INI\\Object\\" ), AsciiString( "*.ini" ), listed, TRUE );
+	CHECK_EQ( (Int)listed.size(), 1 );
+	CHECK( listed.begin()->endsWithNoCase( "a.ini" ) );
+	listed.clear();
+	archives.setFocus( FILE_FOCUS_ALL );
+	archives.getFileListInDirectory( AsciiString( "" ), AsciiString( "Data\\INI\\Object\\" ), AsciiString( "*.ini" ), listed, TRUE );
+	CHECK_EQ( (Int)listed.size(), 1 );
+	CHECK( listed.begin()->endsWithNoCase( "a.ini" ) );
+
+	// a mod's own copy by index, whatever the focus: what an "M<n>~" file name asks for
+	archives.setFocus( 1 );
+	CHECK( archives.doesModFileExist( 0, weapon ) );
+	CHECK( !archives.doesModFileExist( 1, weapon ) );
+	CHECK( archives.doesModFileExist( 1, AsciiString( "Data\\INI\\Object\\c.ini" ) ) );
+	CHECK( !archives.doesModFileExist( 0, AsciiString( "Data\\INI\\Object\\a.ini" ) ) );
+	archives.setFocus( FILE_FOCUS_ALL );
+}
+
+// -modfactions: "M<n>~" on a file name's last part names mod n's copy, only with the switch and a mod n
+TEST(modfactions_split_a_mod_file_name)
+{
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	TheWritableGlobalData->m_mods.assign( 2, AsciiString( "Mods\\X" ) );
+	Int mod = -1;
+	AsciiString bare;
+	TheWritableGlobalData->m_modFactions = FALSE;
+	CHECK( !FileSystem::splitModName( AsciiString( "Art\\W3D\\M1~AVRanger.w3d" ), &mod, &bare ) );
+	TheWritableGlobalData->m_modFactions = TRUE;
+	CHECK( FileSystem::splitModName( AsciiString( "Art\\W3D\\M1~AVRanger.w3d" ), &mod, &bare ) );
+	CHECK_EQ( mod, 0 );
+	CHECK_STR( bare.str(), "Art\\W3D\\AVRanger.w3d" );
+	CHECK( FileSystem::splitModName( AsciiString( "m2~exsmoke.tga" ), &mod, &bare ) );
+	CHECK_EQ( mod, 1 );
+	CHECK_STR( bare.str(), "exsmoke.tga" );
+	CHECK( !FileSystem::splitModName( AsciiString( "Art\\W3D\\M3~AVRanger.w3d" ), &mod, &bare ) );	// no third mod
+	CHECK( !FileSystem::splitModName( AsciiString( "M1~Art\\W3D\\AVRanger.w3d" ), &mod, &bare ) );	// not the last part
+	CHECK( !FileSystem::splitModName( AsciiString( "Art\\W3D\\Mx~AVRanger.w3d" ), &mod, &bare ) );
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
+}
+
+// -modfactions: a mod's skirmish scripts name its things as the mod's only where the mod defines that
+// kind of thing under that name
+TEST(modfactions_mod_name_by_type)
+{
+	bootOnce();
+	ModNamespace names;
+	names.scanLine( 0, "Object AmericaTankCrusader" );
+	names.scanLine( 0, "Upgrade Upgrade_AmericaTOWMissile" );
+	names.finishScan( 0 );
+	CHECK_STR( names.modName( 0, MODNAME_OBJECT, AsciiString( "AmericaTankCrusader" ) ).str(), "M1~AmericaTankCrusader" );
+	CHECK_STR( names.modName( 0, MODNAME_UPGRADE, AsciiString( "Upgrade_AmericaTOWMissile" ) ).str(), "M1~Upgrade_AmericaTOWMissile" );
+	CHECK_STR( names.modName( 0, MODNAME_UPGRADE, AsciiString( "AmericaTankCrusader" ) ).str(), "AmericaTankCrusader" );	// not an upgrade
+	CHECK_STR( names.modName( 0, MODNAME_OBJECT, AsciiString( "ChinaTankOverlord" ) ).str(), "ChinaTankOverlord" );		// retail's
+	CHECK_STR( names.modName( 1, MODNAME_OBJECT, AsciiString( "AmericaTankCrusader" ) ).str(), "AmericaTankCrusader" );	// no second mod
+}
+
+// -modfactions: an AI on a mod faction reads its own mod's AIData side, under "M<n>~<side>", and
+// retail's of the side when the mod has none; a retail AI never reads a mod's
+TEST(modfactions_ai_side_lookups_take_the_mods_own_first)
+{
+	bootOnce();
+	CHECK_STR( AI::modSideKey( AsciiString( "America" ), -1 ).str(), "America" );
+	CHECK_STR( AI::modSideKey( AsciiString( "America" ), 1 ).str(), "M2~America" );
+
+	TAiData data;
+	AISideInfo *retail = newInstance(AISideInfo);
+	retail->m_side = "America";
+	data.addSideInfo( retail );
+	AISideInfo *shockwave = newInstance(AISideInfo);
+	shockwave->m_side = AI::modSideKey( AsciiString( "America" ), 0 );
+	data.addSideInfo( shockwave );
+	CHECK( data.findSideInfo( AsciiString( "America" ), -1 ) == retail );
+	CHECK( data.findSideInfo( AsciiString( "America" ), 0 ) == shockwave );
+	CHECK( data.findSideInfo( AsciiString( "America" ), 1 ) == retail );		// a mod without its own entry
+	CHECK( data.findSideInfo( AsciiString( "Russia" ), 1 ) == NULL );
+
+	AISideBuildList *russia = newInstance(AISideBuildList)( AI::modSideKey( AsciiString( "Russia" ), 1 ) );
+	data.addFactionBuildList( russia );
+	CHECK( data.findBuildList( AsciiString( "Russia" ), 1 ) == russia );
+	CHECK( data.findBuildList( AsciiString( "Russia" ), 0 ) == NULL );			// another mod's
+	CHECK( data.findBuildList( AsciiString( "Russia" ), -1 ) == NULL );
+}
+
+// A plain Random stays with retail's armies under any mod: a mod's faction plays only when it is picked
+TEST(modfactions_stay_out_of_a_plain_random)
+{
+	PlayerTemplate faction;
+	CHECK( !faction.isRandomExcluded() );
+	faction.setModIndex( 0 );
+	CHECK( faction.isRandomExcluded() );
+}
+
+// -modfactions: which skirmish player's scripts a computer player runs.  Its own mod's of its side
+// beats retail's, retail's stands in for a mod without any, and another mod's never fits
+TEST(modfactions_skirmish_side_fit)
+{
+	const AsciiString america( "America" );
+	CHECK_EQ( SidesList::skirmishSideFit( america, -1, america, -1 ), 2 );
+	CHECK_EQ( SidesList::skirmishSideFit( america, 0, america, 0 ), 2 );
+	CHECK_EQ( SidesList::skirmishSideFit( america, -1, america, 0 ), 1 );
+	CHECK_EQ( SidesList::skirmishSideFit( america, 1, america, 0 ), 0 );
+	CHECK_EQ( SidesList::skirmishSideFit( america, 0, america, -1 ), 0 );
+	CHECK_EQ( SidesList::skirmishSideFit( AsciiString( "China" ), -1, america, -1 ), 0 );
+}
+
+// -modfactions: a word naming a model, texture or sound the mod ships gets its prefix, so WW3D and the
+// FileSystem serve the mod's copy; art it does not ship stays retail's
+TEST(modfactions_prefix_the_mods_own_art)
+{
+	bootOnce();
+	ModNamespace names;
+	names.addAsset( 0, "Art\\W3D\\AVRanger.W3D" );
+	names.addAsset( 0, "Art\\W3D\\AVRanger_STND.w3d" );
+	names.addAsset( 0, "Art\\Textures\\exsmoke.dds" );
+	names.addAsset( 0, "Data\\Audio\\Sounds\\vrange01a.wav" );
+	names.finishScan( 0 );
+	names.setActive( 0 );
+
+	char line[ 96 ];
+	strcpy( line, "  Model = avranger" );
+	CHECK( names.rewriteLine( line, sizeof( line ) ) );
+	CHECK_STR( line, "  Model = M1~avranger" );
+	strcpy( line, "  Animation = AVRanger_SKL.AVRanger_STND" );
+	CHECK( names.rewriteLine( line, sizeof( line ) ) );
+	CHECK_STR( line, "  Animation = M1~AVRanger_SKL.AVRanger_STND" );
+	strcpy( line, "  ParticleName = EXSmoke.tga" );		// INI says .tga, the mod ships the .dds
+	CHECK( names.rewriteLine( line, sizeof( line ) ) );
+	CHECK_STR( line, "  ParticleName = M1~EXSmoke.tga" );
+	strcpy( line, "  ShadowTexture = EXSmoke" );			// a decal names its texture bare, the engine adds .tga
+	CHECK( names.rewriteLine( line, sizeof( line ) ) );
+	CHECK_STR( line, "  ShadowTexture = M1~EXSmoke" );
+	strcpy( line, "  Sounds = vrange01a vrange01b" );
+	CHECK( names.rewriteLine( line, sizeof( line ) ) );
+	CHECK_STR( line, "  Sounds = M1~vrange01a vrange01b" );
+	strcpy( line, "  Model = AVHumvee" );
+	CHECK( names.rewriteLine( line, sizeof( line ) ) );
+	CHECK_STR( line, "  Model = AVHumvee" );
+	strcpy( line, "  ShowSubObject = AVRanger" );			// a sub-object, not a file
+	CHECK( names.rewriteLine( line, sizeof( line ) ) );
+	CHECK_STR( line, "  ShowSubObject = AVRanger" );
+
+	// a texture named like a number leaves the animation's numbers alone
+	names.addAsset( 0, "Art\\Textures\\6.dds" );
+	strcpy( line, "  IdleAnimation = AVRanger_SKL.AVRanger_STND 0 6" );
+	CHECK( names.rewriteLine( line, sizeof( line ) ) );
+	CHECK_STR( line, "  IdleAnimation = M1~AVRanger_SKL.AVRanger_STND 0 6" );
+}
+
+// -modfactions: the file in a path-shaped word is its last part, past either slash
+TEST(modfactions_last_path_part)
+{
+	CHECK_EQ( (Int)ModNamespace::lastPathPart( "x.mp3" ), 0 );
+	CHECK_EQ( (Int)ModNamespace::lastPathPart( "Sub\\x.mp3" ), 4 );
+	CHECK_EQ( (Int)ModNamespace::lastPathPart( "A\\B/x.mp3" ), 4 );
+	CHECK_EQ( (Int)ModNamespace::lastPathPart( "Sub\\" ), 4 );
+	CHECK_EQ( (Int)ModNamespace::lastPathPart( "" ), 0 );
+}
+
+// -modfactions: a MusicTrack Filename names the whole file, maybe in a subfolder; the prefix goes on the
+// last part, where FileSystem::splitModName looks for it
+TEST(modfactions_prefix_the_last_part_of_a_file_path)
+{
+	bootOnce();
+	ModNamespace names;
+	names.addAsset( 0, "Data\\Audio\\Tracks\\Sub\\Score01.mp3" );
+	names.addAsset( 0, "Data\\Audio\\Tracks\\Score02.mp3" );
+	names.finishScan( 0 );
+	names.setActive( 0 );
+
+	char line[ 96 ];
+	strcpy( line, "  Filename = Sub\\Score01.mp3" );
+	CHECK( names.rewriteLine( line, sizeof( line ) ) );
+	CHECK_STR( line, "  Filename = Sub\\M1~Score01.mp3" );
+	strcpy( line, "  Filename = Score02.mp3" );
+	CHECK( names.rewriteLine( line, sizeof( line ) ) );
+	CHECK_STR( line, "  Filename = M1~Score02.mp3" );
+	strcpy( line, "  Filename = Sub/Score02.mp3" );
+	CHECK( names.rewriteLine( line, sizeof( line ) ) );
+	CHECK_STR( line, "  Filename = Sub/M1~Score02.mp3" );
+	strcpy( line, "  Filename = Sub\\Retail.mp3" );				// not the mod's: untouched
+	CHECK( names.rewriteLine( line, sizeof( line ) ) );
+	CHECK_STR( line, "  Filename = Sub\\Retail.mp3" );
+	strcpy( line, "  Sounds = Score01" );						// a sound event still names the base
+	CHECK( names.rewriteLine( line, sizeof( line ) ) );
+	CHECK_STR( line, "  Sounds = M1~Score01" );
+
+	// and the file system takes the prefix back off that part
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	TheWritableGlobalData->m_mods.assign( 1, AsciiString( "Mods\\X" ) );
+	TheWritableGlobalData->m_modFactions = TRUE;
+	Int mod = -1;
+	AsciiString bare;
+	CHECK( FileSystem::splitModName( AsciiString( "Data\\Audio\\Tracks\\Sub\\M1~Score01.mp3" ), &mod, &bare ) );
+	CHECK_EQ( mod, 0 );
+	CHECK_STR( bare.str(), "Data\\Audio\\Tracks\\Sub\\Score01.mp3" );
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
 }
 
 #include "Common/GameState.h"
@@ -36909,6 +37804,52 @@ TEST(lobby_change_log_diffs_rules_and_slots)
 	TheWritableGlobalData = savedGlobal;
 }
 
+#include "GameClient/BuildCard.h"
+
+TEST(build_card_words_leave_out_what_the_figures_say)
+{
+	struct LabelsAsText : public GameTextInterface
+	{
+		AsciiStringVec none;
+		void init( void ) override {}
+		void reset( void ) override {}
+		void update( void ) override {}
+		UnicodeString fetch( const Char *label, Bool * = NULL ) override
+		{
+			// two forms of the words, as a language that declines them lists
+			UnicodeString text( u"Another form|" ), name;
+			name.translate( AsciiString( label ) );
+			text.concat( name );
+			return text;
+		}
+		UnicodeString fetch( AsciiString label, Bool *exists = NULL ) override { return fetch( label.str(), exists ); }
+		AsciiStringVec& getStringsWithLabelPrefix( AsciiString ) override { return none; }
+		void initMapStringFile( const AsciiString& ) override {}
+	} labels;
+	GameTextInterface *const before = TheGameText;
+	TheGameText = &labels;
+
+	// EA's own shapes: a power line, a blank one, a clock, spaces round a line, and "Weak vs:" with either mark
+	const UnicodeString text( u" Guards the base \n\nTOOLTIP:StrongVersus aircraft\nTOOLTIP:WeakVersus: tanks\nPower Required: 3\nCountdown Timer: 6:00" );
+	BuildCard building;
+	BuildCard_describe( building, text, -3, FALSE );
+	CHECK_EQ( (Int)building.words.size(), 4 );
+	CHECK( building.words[ 0 ].label.isEmpty() && building.words[ 0 ].text == UnicodeString( u"Guards the base" ) );
+	CHECK( building.words[ 1 ].ink == BuildCard::INK_GOOD && building.words[ 1 ].text == UnicodeString( u"aircraft" ) );
+	CHECK( building.words[ 2 ].ink == BuildCard::INK_BAD && building.words[ 2 ].text == UnicodeString( u"tanks" ) );
+	CHECK( building.words[ 3 ].text == UnicodeString( u"Countdown Timer: 6:00" ) );
+	// a power's reload has a figure and a building's draw of another size has not
+	BuildCard power;
+	BuildCard_describe( power, text, 13, TRUE );
+	CHECK_EQ( (Int)power.words.size(), 4 );
+	CHECK( power.words[ 3 ].text == UnicodeString( u"Power Required: 3" ) );
+	BuildCard nothing;
+	BuildCard_describe( nothing, UnicodeString( u"\n \n" ), 0, TRUE );
+	CHECK( nothing.words.empty() );
+
+	TheGameText = before;
+}
+
 #include "GameLogic/FlowFieldPathfinder.h"
 
 TEST(flowfield_routes_around_wall_and_reuses_cache)
@@ -38073,6 +39014,23 @@ TEST(wrecks_stay_by_default_and_never_under_classic)
 	const OptionDef *snow = findOptionDef( "SnowCover" );
 	CHECK( snow != NULL );
 	CHECK_EQ( snow->get(), 1 );
+
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
+}
+
+/* On without a line in Options.ini, and deaf to the line every older file holds: StructureCollapse = no was
+	the sinking alone, off by default.  No preset turns the breaking off either. */
+TEST(buildings_break_by_default_and_the_old_collapse_line_does_not_stop_them)
+{
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+
+	const OptionDef *option = findOptionDef( "BuildingsBreakApart" );
+	CHECK( option != NULL );
+	CHECK_EQ( option->get(), 1 );
+	CHECK( findOptionDef( "StructureCollapse" ) == NULL );
+	CHECK( findGraphicsQualityRow( "CheckStructureCollapse" ) == NULL );
 
 	delete TheWritableGlobalData;
 	TheWritableGlobalData = saved;

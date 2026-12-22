@@ -395,6 +395,48 @@ Bool ControlBar_commandPlaces( const Int *types, const Int *groups, const Int *p
 }
 
 //-------------------------------------------------------------------------------------------------
+Bool ControlBar_needsWideCommandGrid( const Int *types, Int count )
+{
+	Int buttons = 0;
+	for( Int slot = 0; slot < count; slot++ )
+	{
+		if( types[ slot ] == GUI_COMMAND_PURCHASE_SCIENCE )
+			return FALSE;
+		buttons += types[ slot ] != GUI_COMMAND_NONE ? 1 : 0;
+	}
+	return buttons > COMMAND_GRID_NARROW_SLOTS;
+}
+
+//-------------------------------------------------------------------------------------------------
+void ControlBar_widenSchemeRect( Int designWidth, ICoord2D *ul, ICoord2D *lr )
+{
+	const Int step = COMMAND_GRID_WIDE_STEP * designWidth / COMMAND_GRID_DESIGN_WIDTH;
+	const Int leftCut = COMMAND_GRID_WIDE_LEFT_CUT * designWidth / COMMAND_GRID_DESIGN_WIDTH;
+	const Int rightCut = COMMAND_GRID_WIDE_RIGHT_CUT * designWidth / COMMAND_GRID_DESIGN_WIDTH;
+	const Int bandLo = COMMAND_GRID_WIDE_BAND_LO * designWidth / COMMAND_GRID_DESIGN_WIDTH;
+	const Int bandHi = COMMAND_GRID_WIDE_BAND_HI * designWidth / COMMAND_GRID_DESIGN_WIDTH;
+	if( ul->x < bandLo || lr->x > bandHi )
+		return;
+	const Bool crossesBoth = ul->x < leftCut && lr->x > rightCut;
+	const Int centre = ( ul->x + lr->x ) / 2;
+	if( crossesBoth )
+	{
+		ul->x -= step;
+		lr->x += step;
+	}
+	else if( centre < leftCut )
+	{
+		ul->x -= step;
+		lr->x -= step;
+	}
+	else if( centre >= rightCut )
+	{
+		ul->x += step;
+		lr->x += step;
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
 void ControlBar_orderKeyPlaces( const Int *places, Int count, Bool fights, Int *keys )
 {
 	for( Int key = 0; key < ORDER_KEY_EXTRAS; key++ )
@@ -2204,6 +2246,7 @@ ControlBar::ControlBar( void )
 	m_blockerSaved = FALSE;
 	m_blockerEnabled = FALSE;
 	m_keyGridLayout = FALSE;
+	m_commandGridWide = FALSE;
 	m_keyGridTrayView = FALSE;
 	m_keyGridSwitchParent = NULL;
 	m_keyGridPlacedOwner = NULL;
@@ -3141,9 +3184,9 @@ void ControlBar_logPlacement( const char *tag, Int frame )
 		markerWin->winGetScreenPosition( &liveX, &liveY );
 
 	/* The other half of the complaint was tooltips off the screen, so put a real one up - the same
-		 call hovering a build button makes - and write down the rectangle it landed in.  The popup
-		 stands on the radar's frame, so it goes wherever the drift takes the radar.  Kept because it
-		 is the only thing that says where it landed. */
+		 call hovering a build button makes - and write down the rectangle it landed in.  With no button
+		 under the pointer it stands on the radar's frame, so it goes wherever the drift takes the radar.
+		 Kept because it is the only thing that says where it landed. */
 	Int tipX = -1, tipY = -1, tipW = 0, tipH = 0;
 	GameWindow *master = TheControlBar->getMasterParent();
 	GameWindow *button = master ? controlBarFirstCommandButton( master ) : NULL;
@@ -3810,6 +3853,49 @@ void ControlBar::shutdownWindows( void )
 }  // end shutdownWindows
 
 //-------------------------------------------------------------------------------------------------
+/** Widen 'window' by 'step' pixels at both ends.  Its children stay where they stood on screen, or with
+	* 'carryChildren' move left with its left edge. */
+//-------------------------------------------------------------------------------------------------
+static void growSideways( GameWindow *window, Int step, Bool carryChildren )
+{
+	if( window == NULL )
+		return;
+	Int x, y, width, height;
+	window->winGetPosition( &x, &y );
+	window->winGetSize( &width, &height );
+	window->winSetPosition( x - step, y );
+	window->winSetSize( width + 2 * step, height );
+	if( carryChildren )
+		return;
+	for( GameWindow *child = window->winGetChild(); child; child = child->winGetNext() )
+	{
+		child->winGetPosition( &x, &y );
+		child->winSetPosition( x + step, y );
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The first loaded command set the fourteen-window grid cannot hold (ControlBar_needsWideCommandGrid),
+	* NULL when it holds them all.  Every Zero Hour set fits, the fork's too; a mod's may not. */
+//-------------------------------------------------------------------------------------------------
+static const CommandSet *commandSetPastNarrowGrid( void )
+{
+	for( CommandSet *each = TheCommandStore->friend_getCommandSets(); each; each = each->friend_getNext() )
+	{
+		const CommandSet *set = (const CommandSet *)each->friend_getFinalOverride();
+		Int types[ MAX_COMMANDS_PER_SET ];
+		for( Int slot = 0; slot < MAX_COMMANDS_PER_SET; slot++ )
+		{
+			const CommandButton *button = set->getCommandButton( slot );
+			types[ slot ] = ( button && !BitTest( button->getOptions(), SCRIPT_ONLY ) ) ? button->getCommandType() : GUI_COMMAND_NONE;
+		}
+		if( ControlBar_needsWideCommandGrid( types, MAX_COMMANDS_PER_SET ) )
+			return set;
+	}
+	return NULL;
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Look up every window the bar drives, and lay the bar out.  Re-callable: a resolution change
 	* rebuilds ControlBar.wnd and then calls this instead of replacing the whole ControlBar. */
 //-------------------------------------------------------------------------------------------------
@@ -3826,6 +3912,39 @@ void ControlBar::initWindows( void )
 		NameKeyType id;
 		id = TheNameKeyGenerator->nameToKey( "ControlBar.wnd:ControlBarParent" );
 		m_contextParent[ CP_MASTER ] = TheWindowManager->winGetWindowFromId( NULL, id );
+
+		//
+		// A mod whose sets hold more than fourteen buttons gets all eighteen windows under the Classic
+		// layout, the only one a run with mods plays: nine columns of two, the plate one column longer
+		// at each end, as Contra's edit of ControlBar Pro draws it.  ButtonCommand15 to 18 stand hidden
+		// one and two columns past 14, so moving the whole grid a column left and widening what frames
+		// it puts 01 to 18 down the columns from the new left end.  Done in the loader's stretched
+		// space before layoutPanels reads the authored rectangles, so the wide grid is the one it keeps.
+		//
+		m_commandGridWide = FALSE;
+		{
+			GameWindow *grid = barWindow( "ControlBar.wnd:CommandWindow" );
+			GameWindow *first = barWindow( "ControlBar.wnd:ButtonCommand01" );
+			GameWindow *third = barWindow( "ControlBar.wnd:ButtonCommand03" );
+			const CommandSet *wideSet = TheGlobalData->m_hudLayout == HUD_LAYOUT_RETAIL ? commandSetPastNarrowGrid() : NULL;
+			if( grid && first && third && wideSet )
+			{
+				ICoord2D firstAt, thirdAt;
+				first->winGetScreenPosition( &firstAt.x, &firstAt.y );
+				third->winGetScreenPosition( &thirdAt.x, &thirdAt.y );
+				const Int step = thirdAt.x - firstAt.x;
+				m_commandGridWide = TRUE;
+				growSideways( grid, step, TRUE );
+				growSideways( barWindow( "ControlBar.wnd:UnderConstructionWindow" ), step, FALSE );
+				growSideways( barWindow( "ControlBar.wnd:OCLTimerWindow" ), step, FALSE );
+				growSideways( barWindow( "ControlBar.wnd:BeaconWindow" ), step, FALSE );
+				growSideways( barWindow( "ControlBar.wnd:ControlBarProOverlayConstruction" ), step, TRUE );
+				growSideways( barWindow( "ControlBar.wnd:ControlBarProOverlayOCLTimer" ), step, TRUE );
+				growSideways( barWindow( "ControlBar.wnd:ControlBarProOverlayBeacon" ), step, TRUE );
+				growSideways( barWindow( "ControlBar.wnd:ControlBarProBlockInputBeacon" ), step, TRUE );
+				DEBUG_LOG(( "COMMANDGRID: eighteen windows, %s holds more than fourteen buttons\n", wideSet->getName().str() ));
+			}
+		}
 
 		//
 		// These windows are new, so anything remembered about the last set of them is about
@@ -3917,6 +4036,10 @@ void ControlBar::initWindows( void )
 
 		}  // end for i
 
+		// the narrow grid leaves the spare four hidden and out of the bar's reach, the bar it always was
+		if( !m_commandGridWide )
+			for( i = COMMAND_GRID_NARROW_SLOTS; i < MAX_COMMANDS_PER_SET; i++ )
+				m_commandWindows[ i ] = NULL;
 
 		for( i = 0; i < MAX_PURCHASE_SCIENCE_RANK_1; i++ )
 		{

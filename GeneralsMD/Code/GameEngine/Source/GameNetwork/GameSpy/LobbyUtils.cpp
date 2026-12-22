@@ -33,8 +33,10 @@
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
+#include "Common/CommandLine.h"
 #include "Common/GameEngine.h"
 #include "Common/MultiplayerSettings.h"
+#include "Lib/WideCharFns.h"
 #include "Common/PlayerTemplate.h"
 #include "Common/version.h"
 #include "GameClient/AnimateWindowManager.h"
@@ -213,6 +215,38 @@ static GameWindow *parentGameListLarge = NULL;
        //GameWindow *listboxLobbyGamesSmall = NULL;
        GameWindow *listboxLobbyGamesLarge = NULL;
        //GameWindow *listboxLobbyGameInfo = NULL;
+
+/// A modded online room's mods as its host's game names them ("Rise of the Reds 1.86, ShockWave 1.201"), empty for a stock room
+static UnicodeString modNamesText( const AsciiString &set, const AsciiString &names )
+{
+	if (set.isEmpty())
+		return UnicodeString::TheEmptyString;
+	WideChar wide[512];
+	WideCharFromUtf8( (names.isNotEmpty() ? names : set).str(), wide, ARRAY_SIZE( wide ) );
+	return UnicodeString( wide );
+}
+
+static UnicodeString roomModNames( const GameSpyStagingRoom *room )
+{
+	return modNamesText( room->getModSet(), room->getModNames() );
+}
+
+UnicodeString LobbyModsRefusal( const AsciiString &set, const AsciiString &names )
+{
+	if (set == CommandLine_modSet())
+		return UnicodeString::TheEmptyString;
+	UnicodeString words;
+	if (set.isEmpty())
+		words = TheGameText->fetch( "GUI:LobbyRoomNoMods" );
+	else
+		words.format( TheGameText->fetch( "GUI:LobbyRoomNeedsMods" ), modNamesText( set, names ).str() );
+	return words;
+}
+
+UnicodeString LobbyRoomModsRefusal( const GameSpyStagingRoom *room )
+{
+	return room == NULL ? UnicodeString::TheEmptyString : LobbyModsRefusal( room->getModSet(), room->getModNames() );
+}
 
 /// A listed room's map as the list names it: the mode for a Direct Strike lane map, which nobody picked
 /// and nobody has before he builds it from its name at load, the cache's name for a map this machine
@@ -810,8 +844,20 @@ void LobbyDrawGameRow( Int row, const LobbyGameRow &game, const IRegion2D &rect,
 	LobbyGameColumnSpan( LOBBY_COL_GAME, lan, left, right );
 	drawFitted( slot, game.name, UIStyle::MENU_TEXT_BODY, FALSE, bx( left ), mid, bx( right ) - bx( left ), ink );
 	LobbyGameColumnSpan( LOBBY_COL_MODE, lan, left, right );
-	drawFitted( slot + 1, LobbyModeName( game.mode ), UIStyle::MENU_TEXT_HINT, FALSE, bx( left ), mid, bx( right ) - bx( left ),
-		game.mode != HOST_MODE_CLASSIC && !dim ? UIStyle::INK : UIStyle::MUTED );
+	// a modded room names its mods where the mode goes, ahead of a mode of its own
+	UnicodeString mode = LobbyModeName( game.mode );
+	if (!game.mods.isEmpty())
+	{
+		UnicodeString mods = game.mods;
+		if (game.mode != HOST_MODE_CLASSIC)
+		{
+			mods.concat( u" \x00B7 " );
+			mods.concat( mode );
+		}
+		mode = mods;
+	}
+	drawFitted( slot + 1, mode, UIStyle::MENU_TEXT_HINT, FALSE, bx( left ), mid, bx( right ) - bx( left ),
+		(game.mode != HOST_MODE_CLASSIC || !game.mods.isEmpty()) && !dim ? UIStyle::INK : UIStyle::MUTED );
 	LobbyGameColumnSpan( LOBBY_COL_MAP, lan, left, right );
 	drawFitted( slot + 2, game.map, UIStyle::MENU_TEXT_HINT, FALSE, bx( left ), mid, bx( right ) - bx( left ), UIStyle::MUTED );
 
@@ -915,6 +961,85 @@ Bool LobbySortByColumn( Int column )
 	else
 		return FALSE;
 	return TRUE;
+}
+
+/* The online list's mods filter (docs/plans/MOD-DISTRIBUTION.md section 5): three words after GAMES on its
+	 head row, the picked one lit.  It is there only while something can be filtered, a listed room with mods
+	 or mods of our own, and a list without it shows every room. */
+enum LobbyModsFilter { LOBBY_MODS_ALL, LOBBY_MODS_STOCK, LOBBY_MODS_MODDED, LOBBY_MODS_FILTERS };
+static const char *const MODS_FILTER_KEYS[ LOBBY_MODS_FILTERS ] = { "GUI:LobbyFilterAll", "GUI:LobbyFilterStock", "GUI:LobbyFilterModded" };
+static const Int MODS_FILTER_GAP = 24;				///< board px after GAMES and between the words
+static const Int MODS_FILTER_TOP = 184;				///< the head row's board top, as drawGameList draws it
+static const Int MODS_FILTER_HEIGHT = 28;
+static Int s_modsFilter = LOBBY_MODS_ALL;
+static Int s_modsFilterEdge[ LOBBY_MODS_FILTERS ][ 2 ];	///< each word's board left and right as last drawn
+static Bool s_modsFilterDrawn = FALSE;
+
+static Bool modsFilterOffered( void )
+{
+	if (CommandLine_modSet().isNotEmpty())
+		return TRUE;
+	StagingRoomMap *rooms = TheGameSpyInfo->getStagingRoomList();
+	for (StagingRoomMap::iterator it = rooms->begin(); it != rooms->end(); ++it)
+		if (it->second && it->second->getModSet().isNotEmpty())
+			return TRUE;
+	return FALSE;
+}
+
+/// a room the list shows under the filter picked
+static Bool roomListed( const GameSpyStagingRoom *room )
+{
+	switch (s_modsFilter)
+	{
+		case LOBBY_MODS_STOCK:	return room->getModSet().isEmpty();
+		case LOBBY_MODS_MODDED:	return room->getModSet().isNotEmpty();
+		default:								return TRUE;
+	}
+}
+
+static void drawModsFilter( void )
+{
+	s_modsFilterDrawn = modsFilterOffered();
+	if (!s_modsFilterDrawn)
+	{
+		s_modsFilter = LOBBY_MODS_ALL;
+		return;
+	}
+	GameFont *headFont = UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL + 2, TRUE );
+	GameFont *font = UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL, TRUE );
+	const Real scale = UIStyle::boardFit( TheDisplay->getWidth(), TheDisplay->getHeight() ).scale;
+	const Real perPixel = scale > 0.0f ? 1.0f / scale : 1.0f;
+	const Int middle = by( MODS_FILTER_TOP + 13 );
+	Int left = UIStyle::ONLINE_LEFT + REAL_TO_INT( UIStyle::trackedWidth( UIStyle::capitals( TheGameText->fetch( "GUI:Games" ) ),
+		headFont, UIStyle::MENU_LABEL_TRACKING ) * perPixel ) + MODS_FILTER_GAP * 2;
+	for (Int filter = 0; filter < LOBBY_MODS_FILTERS; ++filter)
+	{
+		const UnicodeString words = UIStyle::capitals( TheGameText->fetch( MODS_FILTER_KEYS[ filter ] ) );
+		const Int width = REAL_TO_INT( UIStyle::trackedWidth( words, font, UIStyle::MENU_LABEL_TRACKING ) * perPixel );
+		const Bool picked = filter == s_modsFilter;
+		UIStyle::drawTracked( words, font, bx( left ), middle - font->height / 2, picked ? UIStyle::ACTIVE : UIStyle::MUTED,
+			UIStyle::MENU_LABEL_TRACKING );
+		if (picked)
+			UIStyle::litLine( bx( left ), by( MODS_FILTER_TOP + 24 ), bx( left + width ) - bx( left ), 1, UIStyle::ACTIVE );
+		s_modsFilterEdge[ filter ][ 0 ] = left;
+		s_modsFilterEdge[ filter ][ 1 ] = left + width;
+		left += width + MODS_FILTER_GAP;
+	}
+}
+
+Bool LobbyModsFilterClick( Int boardX, Int boardY )
+{
+	if (!s_modsFilterDrawn || boardY < MODS_FILTER_TOP || boardY >= MODS_FILTER_TOP + MODS_FILTER_HEIGHT)
+		return FALSE;
+	for (Int filter = 0; filter < LOBBY_MODS_FILTERS; ++filter)
+	{
+		if (boardX < s_modsFilterEdge[ filter ][ 0 ] - MODS_FILTER_GAP / 2 || boardX >= s_modsFilterEdge[ filter ][ 1 ] + MODS_FILTER_GAP / 2)
+			continue;
+		s_modsFilter = filter;
+		RefreshGameListBoxes();
+		return TRUE;
+	}
+	return FALSE;
 }
 
 /// the map's preview fitted in its box keeping its shape, edged; a mode game's mode in words on dark glass
@@ -1496,6 +1621,7 @@ static void drawGameRow( GameWindow *list, Int row, const IRegion2D &rect, const
 	game.name = room->getGameName();
 	game.map = LobbyMapName( room->getMap() );
 	game.mode = LobbyMapMode( room->getMap() );
+	game.mods = roomModNames( room );
 	game.seated = room->getReportedNumPlayers();
 	game.seats = room->getReportedMaxPlayers();
 	game.ping = rowPing( room );
@@ -1515,7 +1641,7 @@ static void drawGameList( GameWindow *window, WinInstanceData *instData )
 	for (StagingRoomMap::iterator it = games->begin(); it != games->end(); ++it)
 	{
 		GameSpyStagingRoom *game = it->second;
-		if (!game)
+		if (!game || !roomListed( game ))
 			continue;
 		locks = locks || game->getHasPassword();
 		if (game->isGameInProgress())
@@ -1528,7 +1654,8 @@ static void drawGameList( GameWindow *window, WinInstanceData *instData )
 		count.format( TheGameText->fetch( "GUI:OnlineLobbyCount" ), open, playing );
 	else
 		count.format( TheGameText->fetch( "GUI:OnlineLobbyCountOpen" ), open );
-	LobbyDrawGameHead( 184, FALSE, count, LobbySortedColumn() );
+	LobbyDrawGameHead( MODS_FILTER_TOP, FALSE, count, LobbySortedColumn() );
+	drawModsFilter();
 	LobbyDrawRows( window, drawGameRow );
 
 	UnicodeString empty;
@@ -1807,7 +1934,8 @@ void RefreshGameListBox( GameWindow *win, Bool showMap )
 	populateBuddyGames();
 	for (StagingRoomMap::iterator srmIt = srm->begin(); srmIt != srm->end(); ++srmIt)
 	{
-		sgl.insert(srmIt->second);
+		if (srmIt->second && roomListed( srmIt->second ))
+			sgl.insert(srmIt->second);
 	}
 
 	// populate listbox

@@ -24,6 +24,7 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
+#include "Common/CommandLine.h"
 #include "Common/GlobalData.h"
 #include "Common/InstallFiles.h"
 #include "Common/MultiplayerSettings.h"
@@ -154,7 +155,7 @@ OnlineSession &OnlineSession::get()
 
 OnlineSession::OnlineSession() :
 	connection( NULL ), capture( NULL ), status( ONLINE_OFF ), relayPort( 0 ), testMode( FALSE ), failRetry( 0 ),
-	noticeSerial( 0 ), maintenanceRefused( FALSE ), relayTicketFresh( FALSE ), rejoinSerial( 0 ), cardSerial( 0 ), ladderState( ONLINE_LADDER_FAILED ), armiesState( ONLINE_LADDER_FAILED ), historySerial( 0 ), revealing( FALSE ),
+	noticeSerial( 0 ), maintenanceRefused( FALSE ), modsRefused( FALSE ), relayTicketFresh( FALSE ), rejoinSerial( 0 ), cardSerial( 0 ), ladderState( ONLINE_LADDER_FAILED ), armiesState( ONLINE_LADDER_FAILED ), historySerial( 0 ), revealing( FALSE ),
 	revealSerial( 0 ), aiSpeed( 100 ), aiVerdictSerial( 0 ), friendsOn( FALSE ), friendsSerial( 0 ), invitesSerial( 0 ), friendErrorSerial( 0 ),
 	teamOn( FALSE ), partyNickOn( FALSE ), aodModeOn( FALSE ), kothModeOn( FALSE ), partyLeader( 0 ), partySerial( 0 ), teamReady( FALSE ), teamQueueSize( 0 ), partyScriptInvited( FALSE ), partyScriptStarted( FALSE ), coopOn( FALSE ), missionsSerial( 0 ), missionLive( FALSE ), peer( NULL ), buddy( NULL ), ps( NULL )
 {
@@ -186,6 +187,7 @@ void OnlineSession::connectionGone()
 	noticeUntil.clear();
 	maintenanceRefused = FALSE;
 	maintenanceUntil.clear();
+	modsRefused = FALSE;
 }
 
 void OnlineSession::forgetAccount()
@@ -344,8 +346,16 @@ void OnlineSession::dial()
 		return;
 	}
 	status = ONLINE_CONNECTING;
-	connection->send( OnlineHelloLine( TheGlobalData->m_exeCRC, TheGlobalData->m_iniCRC,
-		TheVersion ? TheVersion->getReleaseVersion().str() : "" ) );
+	OnlineMessage hello = OnlineHelloLine( TheGlobalData->m_exeCRC, TheGlobalData->m_iniCRC,
+		TheVersion ? TheVersion->getReleaseVersion().str() : "" );
+	// the mods this run loaded: the server puts them on our rooms, refuses a room of another set and keeps us
+	// out of Quick Match and Play vs AI (docs/plans/MOD-DISTRIBUTION.md); an older server ignores both
+	if (CommandLine_modSet().isNotEmpty())
+	{
+		hello.setString( "mods", CommandLine_modSet().str() );
+		hello.setString( "modnames", TheGlobalData->m_modName.str() );
+	}
+	connection->send( hello );
 }
 
 OnlineMessage OnlineHelloLine( UnsignedInt exe, UnsignedInt ini, const char *ver )
@@ -610,6 +620,8 @@ void OnlineSession::gameListEntry( const OnlineMessage &m )
 	r.stagingRoom.useStats = TRUE;
 	r.stagingRoom.requiresPassword = m.getBool( "locked" );		// a friends server's password room
 	r.stagingRoomPlayerNames[0] = m.getString( "host" );
+	r.stagingRoomMods = m.getString( "mods" );
+	r.stagingRoomModNames = m.getString( "modnames" );
 	// a host sits in its staging room, out of the chat room, so the list's ping column reads its card from here
 	if (m.has( "hostPing" ) && !m.getString( "host" ).empty())
 	{
@@ -1002,6 +1014,10 @@ void OnlineSession::dispatch( const OnlineMessage &m )
 		}
 		else if (what == "game.join")
 		{
+			// a room whose mods our list did not have yet: the lobby names them (OnlineTakeModsRefusal)
+			modsRefused = code == "mods";
+			modsRefusedSet = m.getString( "mods" );
+			modsRefusedNames = m.getString( "modnames" );
 			PeerResponse r = makePeer( PeerResponse::PEERRESPONSE_JOINSTAGINGROOM );
 			r.joinStagingRoom.id = (Int)joiningGame;
 			r.joinStagingRoom.ok = FALSE;
@@ -2462,6 +2478,17 @@ Bool OnlineTakeMaintenanceRefusal( AsciiString &until )
 		return FALSE;
 	s.maintenanceRefused = FALSE;
 	until = s.maintenanceUntil.c_str();
+	return TRUE;
+}
+
+Bool OnlineTakeModsRefusal( AsciiString &set, AsciiString &names )
+{
+	OnlineSession &s = OnlineSession::get();
+	if (!s.modsRefused)
+		return FALSE;
+	s.modsRefused = FALSE;
+	set = s.modsRefusedSet.c_str();
+	names = s.modsRefusedNames.c_str();
 	return TRUE;
 }
 

@@ -1209,6 +1209,13 @@ ParticleSystemInfo::ParticleSystemInfo()
 
 }
 
+static const char HEAT_HAZE_TEXTURE_START[] = "SMUD";
+
+Bool ParticleSystemInfo::usesHazeTexture( void ) const
+{
+	return strncmp( INI::withoutModPrefix( m_particleTypeName.str() ), HEAT_HAZE_TEXTURE_START,
+		sizeof( HEAT_HAZE_TEXTURE_START ) - 1 ) == 0;
+}
 
 void ParticleSystemInfo::tintAllColors( Color tintColor )
 {
@@ -3874,6 +3881,7 @@ const FieldParse ParticleSystemTemplate::m_fieldParseTable[] =
 	{ "PerParticleAttachedSystem",		INI::parseAsciiString,								NULL,		offsetof( ParticleSystemTemplate, m_attachedSystemName ) },
 	{ "ExplosionDebrisTrail",				INI::parseBool,												NULL,		offsetof( ParticleSystemTemplate, m_explosionDebrisTrail ) },
 	{ "FireLook",										INI::parseBool,												NULL,		offsetof( ParticleSystemTemplate, m_fireLook ) },
+	{ "MuzzleFlash",								INI::parseBool,												NULL,		offsetof( ParticleSystemTemplate, m_muzzleFlash ) },
 	{ "HeatHaze",										INI::parseBool,												NULL,		offsetof( ParticleSystemTemplate, m_heatHaze ) },
 	{ "ClassicLook",								INI::parseAsciiString,								NULL,		offsetof( ParticleSystemTemplate, m_classicLookName ) },
 	{ "Emissive",										INI::parseBool,												NULL,		offsetof( ParticleSystemTemplate, m_emissive ) },
@@ -4059,6 +4067,7 @@ ParticleSystemTemplate::ParticleSystemTemplate( const AsciiString &name ) :
 	m_explosionDebrisTrail = FALSE;
 	m_smokeOff = FALSE;
 	m_fireLook = FALSE;
+	m_muzzleFlash = FALSE;
 	m_heatHaze = FALSE;
 	m_emissive = FALSE;
 }
@@ -4184,7 +4193,7 @@ Bool ParticleSystemTemplate::foldSmoke( void )
 Bool ParticleSystemTemplate::isGpuEligible( void ) const
 {
 	return m_particleType == PARTICLE
-		&& !m_particleTypeName.startsWith( "SMUD" )
+		&& !usesHazeTexture()
 		&& !m_isGroundAligned
 		&& m_windMotion == WIND_MOTION_NOT_USED
 		&& m_attachedSystemName.isEmpty()
@@ -4267,6 +4276,8 @@ void ParticleSystemManager::init( void )
 	/// Read INI data and build templates
 	INI ini;
 	ini.load( AsciiString( "Data\\INI\\ParticleSystem.ini" ), INI_LOAD_OVERWRITE, NULL );
+	// -modfactions: each mod's systems after retail's, under its names
+	INI::loadModPasses( "Data\\INI\\ParticleSystem.ini", NULL );
 	// The fork's own systems, beside EA's 1088 rather than in a loose copy of all of them
 	m_classicReadingForkSystems = TheGlobalData && TheGlobalData->m_classicGraphics;
 	ini.load( AsciiString( "Data\\INI\\ParticleSystemReforged.ini" ), INI_LOAD_OVERWRITE, NULL );
@@ -4710,6 +4721,11 @@ ParticleSystemTemplate *ParticleSystemManager::findTemplate( const AsciiString &
 	TemplateMap::const_iterator find(m_templateMap.find(name));
 	if (find != m_templateMap.end()) {
 		sysTemplate = (*find).second;
+	}
+	else {
+		AsciiString retailName;
+		if (TheModNamespace.findRetailName(name, MODNAME_PARTICLESYSTEM, &retailName))
+			sysTemplate = findTemplate(retailName);
 	}
 
 	return sysTemplate;

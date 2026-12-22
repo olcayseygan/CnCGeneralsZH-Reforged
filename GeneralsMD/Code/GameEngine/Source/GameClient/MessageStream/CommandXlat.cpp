@@ -3704,8 +3704,10 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 			{
 				const ICoord2D *cursor = &TheMouse->getMouseStatus()->pos;
 				Coord3D world;
-				if( TheRadar->screenPixelToWorld( cursor, &world ) || TheTacticalView->screenToTerrain( cursor, &world ) )
-					TheInGameUI->sendSignal( Command_signalKindForMeta( t ), world );
+				if( TheRadar->screenPixelToWorld( cursor, &world ) )
+					TheInGameUI->sendSignal( Command_signalKindForMeta( t ), world, INVALID_ID );
+				else if( TheTacticalView->screenToTerrain( cursor, &world ) )
+					TheInGameUI->sendSignal( Command_signalKindForMeta( t ), world, InGameUI::pickSignalTarget( *cursor ) );
 			}
 			disp = DESTROY_MESSAGE;
 			break;

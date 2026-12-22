@@ -18,8 +18,10 @@
 // Modified 2026 by Olcay Seygan for Zero Hour Reforged; see the git history.
 
 // FILE: W3DFractureDraw.h
-// A structure drawn as the pre-fractured copy of its model once it is hit (the Direct Strike fortress and
-// watch tower).  It rides beside the object's W3DModelDraw, which keeps the turret, the bones, the
+// A structure drawn as its model in fragments once it is hit.  The faction buildings' and the modes'
+// fragments were cut beforehand and ship in ReforgedFracture.big; any other building (a civilian one, a
+// mod's) is cut from its own model as the map loads (FractureCut.h), and the thing factory gives it this
+// module (ThingFactory::postProcessLoad), so no INI names it.  It rides beside the object's W3DModelDraw, which keeps the turret, the bones, the
 // condition states and the picking: until the first hit nothing changes, then that model is hidden
 // and its fragments are drawn in its place, posed on its bones.  A hit knocks out the fragments where
 // it landed (FractureCore.h) and throws them as debris; at zero health the whole structure comes down
@@ -49,8 +51,8 @@ class FractureRenderObjClass;
 class W3DFractureDrawModuleData : public ModuleData
 {
 public:
-	AsciiString m_fractureFile;						///< Art/W3D/<name>.lwfrag, its .lwcollapse and the <name>.w3d it was cut from
-	std::vector<AsciiString> m_gunBones;	///< fragments on these bones are never knocked out by a hit
+	AsciiString m_fractureFile;						///< Art/W3D/<name>.lwfrag, its .lwcollapse and the <name>.w3d it was cut from; empty, the model the building stands in
+	std::vector<AsciiString> m_gunBones;	///< fragments on these bones are never knocked out by a hit; empty, the draw's turret bones
 
 	W3DFractureDrawModuleData() { }
 	static void buildFieldParse( MultiIniFieldParse &p );
@@ -93,12 +95,13 @@ public:
 	/// At the top of renderShadows, before any caster queues its volume: a model whose fragments cast
 	/// keeps its own volume off, whatever turned it back on since (a model swap, an unhide, the options).
 	static void holdModelVolumes( void );
-	/// TRUE for a drawable whose fall this module draws, which the Collapse option then leaves alone.
+	/// TRUE for a drawable whose fall this module draws, whose last model then does not sink (StructureCollapse.h).
 	static Bool stagesCollapse( const Drawable *draw );
 
 private:
 
 	Bool makeFracture( void );
+	void forgetLoadedHoles( void );		///< what a save brought, once the fragments have it or never will
 
 	FractureRenderObjClass *m_fracture;						///< made at the first hit or the death
 	std::vector<unsigned char> m_loadedStanding;	///< a load's holes, until the fragments are made
@@ -106,6 +109,7 @@ private:
 	std::vector<unsigned> m_loadedKnocked;				///< and the order they went in, for a repair
 	std::vector<Real> m_loadedKnockedAt;					///< and the share of health lost as each went
 	Bool m_loaded;																///< dead in a loaded save: the ruin it shows fell before it
+	Bool m_diedInPlay;														///< its death was told to this module: rubble without it is a ruin the map or a save brought
 
 };
 

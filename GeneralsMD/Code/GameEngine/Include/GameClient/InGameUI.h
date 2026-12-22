@@ -54,6 +54,7 @@
 #include <string>
 #include <vector>
 
+#include "GameClient/HudCall.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/RadiusDecal.h"
 #include "GameClient/View.h"
@@ -83,24 +84,48 @@ enum ShadowType : Int;
 enum CanAttackResult : Int;
 enum ScienceType : Int;
 
-/** The smoke signals a player drops for their allies, carried as the integer argument of
+/** The signals a player drops for their allies, carried as the integer argument of
   * MSG_PLACE_SIGNAL.  The value arrives from another machine, so the receiving side range-checks
-  * it against SIGNAL_KIND_COUNT. */
+  * it against SIGNAL_KIND_COUNT, and replays carry it, so a new kind goes last. */
 enum SignalKind
 {
 	SIGNAL_ATTACK,
 	SIGNAL_DEFEND,
 	SIGNAL_ATTENTION,
-	SIGNAL_DANGER,					///< the ping wheel's three, which have no key of their own
+	SIGNAL_DANGER,					///< the ping wheel's own from here on, with no key
 	SIGNAL_HELP,
 	SIGNAL_ON_MY_WAY,
+	SIGNAL_SCOUT,
+	SIGNAL_ENEMY,
 	SIGNAL_KIND_COUNT
 };
 
-/** A signal mark's moving layer at `seconds`, the wall clock modulo 2 s: its scale and how much of
-	* the mark's opacity it gets.  The ground's decals and the minimap's mark both take it, so they move
-	* in step. */
-void Signal_motion( SignalKind kind, Real seconds, Int copy, Real &scale, Real &strength );
+/** Everything about a signal's mark that moves, at one moment of its life. */
+struct SignalMoment
+{
+	Real climb;							///< how much of its height the shaft has reached
+	Real width;							///< the shaft's, of its resting width
+	Real shaft;							///< strengths from here on, 0 to 1 and past it for a moment at the start
+	Real rays;
+	Real raysMirrored;			///< the mirrored copy's share of the rays' strength
+	Real flare;
+	Real pool;
+	Real poolBody;
+	Real ring;
+	Real ringReach;					///< how far out the ring has run, of its reach
+	Real icon;
+	Real iconScale;
+	Real iconHeight;				///< pixels above the spot at 1080 lines
+	Real flash;
+};
+/// `age` wall seconds after the signal came, `left` seconds before its mark goes
+SignalMoment Signal_moment( SignalKind kind, Real age, Real left );
+/// a signal's picture by its kind, ReforgedPing<piece><kind>; NULL when the art is not there
+const Image *Signal_image( const char *piece, SignalKind kind );
+/// the picture on the button a power is fired from; NULL for no power and for one with no button
+const Image *superweaponCameo( const SpecialPowerTemplate *power );
+/// a sender's colour as light: a dark one raised until it shines, its luma at least `lumaFloor`
+RGBColor Signal_light( Color sender, Real lumaFloor );
 
 // ------------------------------------------------------------------------------------------------
 enum RadiusCursorType : Int
@@ -428,10 +453,13 @@ public:  // ********************************************************************
 	virtual void message( UnicodeString format, ... );				  ///< display a message to the user
 	virtual void message( AsciiString stringManagerLabel, ... );///< display a message to the user
 	void playerMessage( Player *player, const UnicodeString &text );	///< a message about that player, in his colour
-	void chatMessage( Player *player, const UnicodeString &text );		///< a line of chat, "[name] text" in his colour
-	/// a watcher's line for a general's power or superweapon used, "name: power" in the user's colour, with a
-	/// radar ping where it went; a click on the line looks there. Client only; the logic calls it mid-tick
-	void powerUsedMessage( const Player *owner, const UnicodeString &power, const Coord3D *at );
+	/// a line of chat, "[name] text" in his colour; toAllies when only his allies were sent it
+	void chatMessage( Player *player, const UnicodeString &text, Bool toAllies = FALSE );
+	/// a general's power or superweapon used: a plate of the feed, or for a watcher in EA's list "name: power" in
+	/// the user's colour, a click looking where it went.  A watcher's radar pings there.  Client only; the logic
+	/// calls it mid-tick
+	void powerUsedMessage( const Player *owner, const SpecialPowerTemplate *power, Bool isSuperweapon,
+		const UnicodeString &powerName, const Coord3D *at );
 	/// brief world-space ability callout floating over a unit/building when it activates a skill or power; client only
 	void noteUnitAbilityUsed( const Object *caster, const SpecialPowerTemplate *power );
 	virtual void toggleMessages( void ) { m_messagesOn = 1 - m_messagesOn; }	///< toggle messages on/off
@@ -1206,6 +1234,8 @@ public:  // ********************************************************************
 	/// A production cell takes the camera to its building, or with `cancel` takes the newest of its
 	/// items off that building's queue; one of your own superweapons takes the camera to it
 	Bool handleHudCellClick( const ICoord2D *mouse, Bool cancel );
+	/// the superweapon whose cell is at `mouse`, as an Alt click tells the allies of it (HudCall.h); FALSE over none
+	Bool superweaponCallAt( const ICoord2D &mouse, HudCall *call ) const;
 	/// Click on the GG surrender countdown Cancel button or the Match Paused Resume button
 	Bool handleOverlayClick( const ICoord2D *mouse );
 	/// Escape cancels an active GG surrender countdown
@@ -1291,13 +1321,42 @@ public:  // ********************************************************************
 		* money figure goes through here, which decides who sees it: the owner and his allies, and an
 		* observer or replay viewer, never an enemy.  Client only; logic may call it mid-tick. */
 	void addMoneyText( Int amount, const Coord3D *pos, const Player *owner );
-	/// an ally signal's mark laid on the ground in the sender's colour, there until logic frame dieFrame
-	void addSignalMark( SignalKind kind, const Coord3D &pos, Color color, UnsignedInt dieFrame );
+	/** What a signal was put on, as the local player knew it when it came: a truck that takes a disguise after
+		* that, or drops one, is no longer the thing the signal named, and nothing follows it. */
+	struct SignalTarget
+	{
+		ObjectID id;								///< INVALID_ID for the ground
+		const ThingTemplate *thing;	///< what he takes it for and whose, both NULL when he does not see it
+		const Player *owner;
+	};
+	enum SignalDecal { SIGNAL_POOL_BODY, SIGNAL_RING_BODY, SIGNAL_POOL_LIGHT, SIGNAL_RING_LIGHT, SIGNAL_DECAL_COUNT };
+	struct SignalMark
+	{
+		Shadow *decal[ SIGNAL_DECAL_COUNT ];	///< NULL where the kind has none or the decal manager had no room
+		SignalKind kind;
+		UnsignedInt dieFrame;				///< the logic frame it goes, the radar's event with it
+		Coord3D pos;
+		Coord3D origin;							///< where the sender's units stood, for on my way's line on the radar; pos without any
+		SignalTarget target;				///< pos goes with it while the local player sees it
+		Real targetHeight;					///< how far over pos the icon starts: the target's top, its altitude in it; 0 on the ground
+		Real targetRadius;					///< the target's, which the ring runs out past; 0 on the ground
+		Color color;								///< the sender's
+		UnsignedInt bornMs;					///< the wall clock it came at
+	};
+	/// an ally signal's mark in the sender's colour, on the ground or its target and on the radar until logic frame dieFrame
+	void addSignalMark( SignalKind kind, const Coord3D &pos, const Coord3D &origin, ObjectID target, Color color, UnsignedInt dieFrame );
+	const std::vector< SignalMark > &getSignalMarks( void ) const { return m_signalMarks; }
+	/// the signal's sound and its line of text, naming its target as the local player knows it; a click on it looks at pos
+	void announceSignal( Player *sender, SignalKind kind, ObjectID target, const Coord3D &pos );
+	/// the unit or building under a pixel that a signal goes on, INVALID_ID over bare ground
+	static ObjectID pickSignalTarget( const ICoord2D &pixel );
+	/// place to where a signal's target stands now, untouched while the local player does not see it
+	static void followSignalTarget( const SignalTarget &target, Coord3D *place );
 	/// the signal and, for attack, defend and help, the request to computer allies at the same spot
-	void sendSignal( SignalKind kind, const Coord3D &world );
+	void sendSignal( SignalKind kind, const Coord3D &world, ObjectID target );
 	Bool canSendSignals( void ) const;			///< a live player in a skirmish or a network game, no replay
 
-	/** The ping wheel: Alt and the left button held still on the ground opens six signals round the
+	/** The ping wheel: Alt and the left button held still on the ground opens eight signals round the
 		* press, and letting go over one sends it there.  A press that moves first or lets go first is an
 		* ordinary Alt click or Alt box.  From the moment it opens it owns the left button until the
 		* button comes up: SelectionXlat hands it the press and the release and eats what lies between. */
@@ -1670,20 +1729,9 @@ protected:
 	DisplayString *cellString( DisplayString *&string, const UnicodeString &text );	///< a cell's kept readout string
 	void drawCellSeconds( DisplayString *&string, Int seconds, const IRegion2D &cameo, const Image *plate );	///< "45s" in a cameo's corner
 
-	enum { SIGNAL_MARK_DECALS = 2 };		///< the ground ring's fill and its edge
-	struct SignalMark
-	{
-		Shadow *decal[ SIGNAL_MARK_DECALS ];	///< NULL when the decal manager had no room
-		SignalKind kind;
-		UnsignedInt dieFrame;				///< the logic frame it goes, the radar's mark with it
-		Coord3D pos;								///< the spot, where the pin's point stands
-		Color color;								///< the sender's
-		UnsignedInt bornMs;					///< the wall clock it came at, for the pin's fall
-		UnsignedInt opacity;				///< this frame's, out of 255; the pin takes it too
-	};
 	std::vector< SignalMark >		m_signalMarks;
-	void updateSignalMarks( void );
-	void drawSignalPins( void );
+	void updateSignalMarks( Real tickShare );
+	void drawSignals( void );
 	void clearSignalMarks( void );
 
 	enum PingWheelState
@@ -1702,6 +1750,7 @@ protected:
 		UnsignedInt pressMs;				///< the wall clock at the press
 		Bool mouseHeld;							///< the mouse itself had the button down at the press, so it is watched for a release no translator saw
 		Coord3D world;							///< the ground under the press, where the signal goes
+		ObjectID target;						///< what the press landed on, which the signal goes on instead; INVALID_ID for the ground
 	};
 	PingWheel										m_pingWheel;
 	DisplayString								*m_pingWheelLabel;
@@ -1787,6 +1836,7 @@ protected:
 	IRegion2D										m_pauseResumeRect;				///< Resume button hitbox on the /pause banner
 	IRegion2D										m_superweaponPlace[ SUPERWEAPON_LIST_OPEN_CELLS ];
 	ObjectID										m_superweaponJump[ SUPERWEAPON_LIST_OPEN_CELLS ];	///< the building a click looks at, INVALID_ID for none
+	HudCall											m_superweaponCall[ SUPERWEAPON_LIST_OPEN_CELLS ];	///< what an Alt click says of it
 	/// the Classic layout's superweapon lines: laid out by postDraw, drawn by drawHudOverlay, over the health bars
 	struct ClassicSuperweaponLine
 	{
@@ -1955,6 +2005,9 @@ protected:
 // the singleton
 extern InGameUI *TheInGameUI;
 
+/// where a signal on the field is in its life right now, for the world and the radar alike
+SignalMoment Signal_momentNow( const InGameUI::SignalMark &mark );
+
 //
 // A readout on a cell of the HUD: a countdown, a key, a price, a power figure, a count.  Every one
 // of them stands on a solid plate in a corner of the cell's inner rectangle, which is the cell less
@@ -1982,6 +2035,9 @@ extern void HudReadout_draw( DisplayString *text, const IRegion2D &cell, HudRead
 /** An amount of money written as the bar's money readout writes the purse: GUI:ControlBarMoneyDisplay,
 	* "$ 10,000", grouped where the scheme groups it. */
 extern UnicodeString HudMoney_format( Int amount );
+
+/// a player's name, his seat's number behind it where another one in the match has the same ("Hard AI 2")
+extern UnicodeString HudSeat_name( Player *player );
 
 /* Space during a mission's scripted scene skips it: in a campaign or Challenge mission played alone, while
 	* a script holds the input and the letterbox is up, the scene plays out as fast as the machine goes, drawn

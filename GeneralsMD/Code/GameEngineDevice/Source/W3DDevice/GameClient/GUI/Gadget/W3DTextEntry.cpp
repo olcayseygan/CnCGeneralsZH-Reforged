@@ -260,8 +260,18 @@ static void drawTextEntryText( GameWindow *window, WinInstanceData *instData,
 		// draw the text
 		if( rightToLeft )
 		{
-			text->draw( x, y, textColor, textDropColor );
-			cursorPos = x - 2;
+			// Latin typed after the Arabic stands at the left reading left to right, so its end takes the caret
+			const Int length = typed.getLength();
+			Int latinStart = length;
+			if( length > 0 && ArabicText::isLeftToRight( typed.getCharAt( length - 1 ) ) )
+				while( !ArabicText::isRightToLeft( typed.getCharAt( latinStart - 1 ) ) )
+					--latinStart;
+			while( latinStart < length && !ArabicText::isLeftToRight( typed.getCharAt( latinStart ) ) )
+				++latinStart;
+			const Int latinWidth = latinStart < length ? text->getWidth( length ) - text->getWidth( latinStart ) : 0;
+			const Int scrolled = max( 0, latinWidth - width );
+			text->draw( x - scrolled, y, textColor, textDropColor );
+			cursorPos = x - 2 + latinWidth - scrolled;
 		}
 		else if(textWidth < width)
 		{

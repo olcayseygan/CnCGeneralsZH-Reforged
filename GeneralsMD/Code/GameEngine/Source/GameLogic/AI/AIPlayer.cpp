@@ -56,6 +56,7 @@
 #include "GameClient/ControlBar.h"
 #include "GameClient/GameText.h"			// a personality's lines of chat
 #include "GameClient/InGameUI.h"			// ... and where they are shown
+#include "GameClient/MatchMessages.h"
 #include "GameClient/TerrainVisual.h"
 #include "Common/JobSystem.h"
 #include "GameLogic/GameLogic.h"
@@ -105,6 +106,8 @@
 #include "GameLogic/Module/SlowDeathBehavior.h"	// a planted charge's blast is its last death weapon ...
 #include "GameLogic/Module/LifetimeUpdate.h"		// ... and its fuse the life it is given
 #include "GameLogic/Module/NeutronBlastBehavior.h"	// a neutron shell kills by its blast's kind, not its damage
+#include "GameLogic/Module/FireWeaponWhenDeadBehavior.h"	// ... and a missile by the weapon its death sets off ...
+#include "GameLogic/Module/InstantDeathBehavior.h"	// ... either way the data writes that
 #include <map>
 #include <string>
 #include "Platform/MsvcFloatCasts.h"
@@ -415,10 +418,11 @@ struct AITemplatePairHash
 };
 static std::unordered_map<AITemplatePair, Real, AITemplatePairHash> theFramesToKillCache;
 static std::unordered_map<AITemplatePair, Real, AITemplatePairHash> theAutoFramesToKillCache;	///< ... with the button-only weapons left out
-// the two questions under it that walk a template's module list by name, kept the same way: the first
-// team choice of a match fills all three at once, and that one choice was the 90ms frame
+// the questions under it that walk a template's module list by name, kept the same way: the first
+// team choice of a match fills them all at once, and that one choice was the 90ms frame
 static std::map<const ThingTemplate *, Real> theMaxHealthCache;
 static std::map<const ThingTemplate *, Bool> theDetectsStealthCache;
+static std::map<const ThingTemplate *, Bool> theCanFightCache;
 
 /// AIAbilityKind (AIPlayer.h) by name, for the log
 static const char *const theAIAbilityKindName[ AIABILITY_KIND_COUNT ] = { "laser", "shot", "area", "walk-up", "toggle", "suicide", "detonate", "hack" };
@@ -4128,6 +4132,18 @@ static Real templateMaxHealth( const ThingTemplate *tmpl )
 	return health;
 }
 
+/** The unit a button's template puts on the field.  One with BuildVariations is only the name, the price and the
+	* picture on the button: the factory draws a variation (ThingFactory::newObject), and the guns and the armour are
+	* the variation's.  Read off the button, the GLA's Technical had no gun, and neither did 64 of ShockWave's units
+	* or Reborn's Ranger, so the best fighter its barracks seemed to train was a 1,500 officer with a pistol: 61 of
+	* them in one match.  The first variation answers for them all, as calcMaxHealth's does. */
+static const ThingTemplate *fieldedUnit( const ThingTemplate *tmpl )
+{
+	const std::vector<AsciiString> &variations = tmpl->getBuildVariations();
+	const ThingTemplate *drawn = variations.empty() ? NULL : TheThingFactory->findTemplate( variations.front(), FALSE );
+	return drawn ? drawn : tmpl;
+}
+
 /** "Can it see stealth" is not a KindOf - it is a module the data hangs on the unit, so ask the
 	* template's module list by name, once per template. */
 static Bool templateDetectsStealth( const ThingTemplate *tmpl )
@@ -4152,6 +4168,74 @@ static Bool templateDetectsStealth( const ThingTemplate *tmpl )
 // ponytail: an aircraft that empties its clip flies home to rearm; a flat twenty seconds stands in
 // for the trip, until a measured sortie replaces it
 #define AI_SORTIE_FRAMES ((Real)(20.0f * LOGICFRAMES_PER_GAME_SECOND))
+
+/** A damage type that takes no health off anybody: the ones that disable or set a status, and the jobs the data
+	* writes as weapons.  A Troop Crawler unloads by one, a dozer clears a mine by one, an Ambulance heals and washes
+	* the ground by two. */
+static Bool isHarmlessDamage( DamageType type )
+{
+	return type == DAMAGE_HEALING || type == DAMAGE_DEPLOY || type == DAMAGE_DISARM || type == DAMAGE_HAZARD_CLEANUP ||
+		!IsHealthDamagingDamage( type );
+}
+
+/** What a shot has to take off before the weapon is a gun and not a placeholder (shotPatternAgainst). */
+static const Real LEAST_GUN_DAMAGE = 1.0f;
+
+/** Whether the weapon's own figures hurt: a Jarmen Kell empties a vehicle, which its damage does not say.
+	* Contra and Rise of the Reds give a Radar Van, a Listening Outpost or an empty bus a pointer of one hit point that
+	* throws nothing and leaves enemies out of what it affects.  A Battle Drone's one-point gun names them, and a
+	* Topol's one-point launch throws the missile that does the damage. */
+static Bool weaponHurts( const WeaponTemplate *weapon )
+{
+	if( weapon->getDamageType() == DAMAGE_KILLPILOT )
+		return TRUE;
+	if( isHarmlessDamage( weapon->getDamageType() ) )
+		return FALSE;
+
+	const Real damage = weapon->getPrimaryDamage( WeaponBonus() );
+	const Bool isPointer = damage <= LEAST_GUN_DAMAGE && weapon->getProjectileTemplate() == NULL &&
+		( weapon->getAffectsMask() & WEAPON_AFFECTS_ENEMIES ) == 0;
+	return damage >= LEAST_GUN_DAMAGE && !isPointer;
+}
+
+/** The harder hitting of two warheads.  A NULL is none so far, "None" in the data, or a name the data misspells. */
+static const WeaponTemplate *strongerWarhead( const WeaponTemplate *best, const WeaponTemplate *warhead )
+{
+	const WeaponBonus none;
+	if( warhead == NULL || !weaponHurts( warhead ) )
+		return best;
+	return best == NULL || warhead->getPrimaryDamage( none ) > best->getPrimaryDamage( none ) ? warhead : best;
+}
+
+/** The weapon a shot does its damage by: the weapon itself, or the warhead of the missile it throws.  The End of
+	* Days' Scud Launcher and Tank Hunter fire at 0.01 and 0.1 damage and Rise of the Reds' Javelin at 1 that only
+	* disables, and the missile's death sets off the real one.  The largest that is on from the start answers. */
+// ponytail: damage that comes from an object the missile leaves (Contra's drone carrier) is not read
+static const WeaponTemplate *strikingWeapon( const WeaponTemplate *weapon )
+{
+	const ThingTemplate *missile = weapon->getProjectileTemplate();
+	if( missile == NULL || weaponHurts( weapon ) )
+		return weapon;
+
+	const WeaponTemplate *best = NULL;
+	const ModuleInfo &modules = missile->getBehaviorModuleInfo();
+	for( Int m = 0; m < modules.getCount(); ++m )
+	{
+		if( modules.getNthName( m ).compareNoCase( "FireWeaponWhenDeadBehavior" ) == 0 )
+		{
+			const FireWeaponWhenDeadBehaviorModuleData *data = static_cast<const FireWeaponWhenDeadBehaviorModuleData *>( modules.getNthData( m ) );
+			if( data->m_initiallyActive )
+				best = strongerWarhead( best, data->m_deathWeapon );
+		}
+		else if( modules.getNthName( m ).compareNoCase( "InstantDeathBehavior" ) == 0 )
+		{
+			const WeaponTemplateVec &blasts = static_cast<const InstantDeathBehaviorModuleData *>( modules.getNthData( m ) )->m_weapons;
+			for( size_t b = 0; b < blasts.size(); ++b )
+				best = strongerWarhead( best, blasts[ b ] );
+		}
+	}
+	return best ? best : weapon;
+}
 
 //-------------------------------------------------------------------------------------------------
 /** How one weapon works on one target, as the numbers aiFramesToKill needs.  FALSE when the weapon
@@ -4181,20 +4265,21 @@ static Bool shotPatternAgainst( const WeaponTemplate *weapon, const ThingTemplat
 
 	const ArmorTemplateSet *armorSet = target->findArmorTemplateSet( ArmorSetFlags() );
 	const Armor armor = TheArmorStore->makeArmor( armorSet ? armorSet->getArmorTemplate() : NULL );
-	const DamageType type = weapon->getDamageType();
+	const WeaponTemplate *striking = strikingWeapon( weapon );
+	const DamageType type = striking->getDamageType();
 
 	if( type == DAMAGE_KILLPILOT )
 		out->m_damagePerShot = target->isKindOf( KINDOF_VEHICLE ) ? armor.adjustDamage( type, targetHealth ) : 0.0f;	// the vehicle leaves the fight in one hit
-	else if( type == DAMAGE_HEALING || !IsHealthDamagingDamage( type ) )
+	else if( isHarmlessDamage( type ) )
 		out->m_damagePerShot = 0.0f;
 	// A placeholder under one hit point a shot (the Battle Bus's 0.0001, the Humvee's and the Avenger's air
 	// dummies, the Troop Crawler's) only lets its carrier aim; what fires is the riders.  Read as a gun, an empty
 	// Battle Bus "killed" any aircraft that could not shoot back, scored as well as a Quad Cannon and won the
 	// tie as the dearer: a Demo GLA bought 34 of them against a cargo plane.
-	else if( weapon->getPrimaryDamage( bonus ) < 1.0f )
+	else if( striking->getPrimaryDamage( bonus ) < LEAST_GUN_DAMAGE )
 		out->m_damagePerShot = 0.0f;
 	else
-		out->m_damagePerShot = armor.adjustDamage( type, weapon->getPrimaryDamage( bonus ) );
+		out->m_damagePerShot = armor.adjustDamage( type, striking->getPrimaryDamage( bonus ) );
 
 	aiShotTiming( weapon, bonus, out );
 	return TRUE;
@@ -4240,13 +4325,19 @@ static Bool isManualSlot( const WeaponTemplateSet *set, Int slot )
 	return set != NULL && (set->getNthCommandSourceMask( (WeaponSlotType)slot ) & (1 << CMD_FROM_AI)) == 0;
 }
 
+/** The weapon set a template leaves the factory with, NULL for a dozer or a supply truck: the data gives those
+	* nothing to shoot with. */
+static const WeaponTemplateSet *factoryWeaponSet( const ThingTemplate *tmpl )
+{
+	return tmpl->getWeaponTemplateSets().empty() ? NULL : tmpl->findWeaponTemplateSet( WeaponSetFlags() );
+}
+
 /** A gun a vehicle is born carrying and never lets go of fights for it: the Avenger's laser turret, whose air
 	* weapon on the hull is a placeholder (OverlordContain's PayloadTemplateName).  Riders who climb out are units of
 	* their own, counted where they stand: credited to the Troop Crawler as well, they made the China AI send 230
 	* lone hunters at a turtle where it had sent 16. */
-static Real bornGunFramesToKill( const ThingTemplate *carrier, const ThingTemplate *target, Real health, Bool manual )
+static void collectBornGuns( const ThingTemplate *carrier, std::vector<const WeaponTemplateSet *> *guns )
 {
-	Real best = AI_CANNOT_KILL;
 	const ModuleInfo &modules = carrier->getBehaviorModuleInfo();
 	for( Int m = 0; m < modules.getCount(); ++m )
 	{
@@ -4256,23 +4347,66 @@ static Real bornGunFramesToKill( const ThingTemplate *carrier, const ThingTempla
 		for( size_t r = 0; r < payload.size(); ++r )
 		{
 			const ThingTemplate *gun = TheThingFactory->findTemplate( payload[ r ] );
-			if( gun == NULL || gun->getWeaponTemplateSets().empty() )
-				continue;
-			const Real frames = computeSetFramesToKill( gun->findWeaponTemplateSet( WeaponSetFlags() ), target, health, manual );
-			if( frames >= 0.0f && (best < 0.0f || frames < best) )
-				best = frames;
+			if( gun != NULL && factoryWeaponSet( gun ) != NULL )
+				guns->push_back( factoryWeaponSet( gun ) );
 		}
 	}
-	return best;
 }
 
 static Real computeTemplateFramesToKill( const ThingTemplate *attacker, const ThingTemplate *target, Real health, Bool manual )
 {
-	const Real born = bornGunFramesToKill( attacker, target, health, manual );
-	if( attacker->getWeaponTemplateSets().empty() )
-		return born;			// a dozer, a supply truck: the data gives it nothing to shoot with
-	const Real own = computeSetFramesToKill( attacker->findWeaponTemplateSet( WeaponSetFlags() ), target, health, manual );
-	return born >= 0.0f && (own < 0.0f || born < own) ? born : own;
+	const ThingTemplate *shooter = fieldedUnit( attacker );
+	std::vector<const WeaponTemplateSet *> guns( 1, factoryWeaponSet( shooter ) );
+	collectBornGuns( shooter, &guns );
+	Real best = AI_CANNOT_KILL;
+	for( size_t g = 0; g < guns.size(); ++g )
+	{
+		const Real frames = computeSetFramesToKill( guns[ g ], fieldedUnit( target ), health, manual );
+		if( frames >= 0.0f && (best < 0.0f || frames < best) )
+			best = frames;
+	}
+	return best;
+}
+
+/** Whether a unit has something to fight with when it leaves the factory: a gun of its own, one it is born
+	* carrying, or the spawns that are its guns.  "Can have a weapon" is also true of what only disables, heals, washes
+	* the ground or aims for its riders, and a factory with nothing better on its buttons trained those out of every
+	* surplus: 57 Listening Outposts in one match off Rise of the Reds' Command Center, 45 jammer troopers off
+	* Contra's Infantry barracks. */
+static Bool computeCanFight( const ThingTemplate *unit )
+{
+	if( unit->isKindOf( KINDOF_SPAWNS_ARE_THE_WEAPONS ) )
+		return unit->canPossiblyHaveAnyWeapon();
+	std::vector<const WeaponTemplateSet *> guns( 1, factoryWeaponSet( unit ) );
+	collectBornGuns( unit, &guns );
+	for( size_t g = 0; g < guns.size(); ++g )
+	{
+		for( Int slot = 0; guns[ g ] && slot < WEAPONSLOT_COUNT; ++slot )
+		{
+			const WeaponTemplate *weapon = guns[ g ]->getNth( (WeaponSlotType)slot );
+			if( weapon && weaponHurts( strikingWeapon( weapon ) ) )
+				return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+Bool AIMatchup_canFight( const ThingTemplate *tmpl )
+{
+	std::map<const ThingTemplate *, Bool>::const_iterator known = theCanFightCache.find( tmpl );
+	if( known != theCanFightCache.end() )
+		return known->second;
+	const Bool fights = computeCanFight( fieldedUnit( tmpl ) );
+	theCanFightCache[ tmpl ] = fights;
+	return fights;
+}
+
+/** A button that trains a unit for the army: one that can fight, and no builder, gatherer or hacker. */
+static Bool trainsFighter( const ThingTemplate *tmpl )
+{
+	const ThingTemplate *unit = fieldedUnit( tmpl );
+	return !unit->isKindOf( KINDOF_DOZER ) && !unit->isKindOf( KINDOF_HARVESTER ) && !unit->isKindOf( KINDOF_MONEY_HACKER ) &&
+		AIMatchup_canFight( tmpl );
 }
 
 /** ... with one of its weapon sets, the one an upgrade or a veterancy switched it to.  manual FALSE leaves out
@@ -4322,9 +4456,7 @@ static Bool aiCreditsManual( const Player *owner )
 	* Terrorist.  Not a gun that only deals its damage at its own feet, the Microwave Tank's. */
 static Bool fightsBySuicide( const ThingTemplate *tmpl )
 {
-	if( tmpl->getWeaponTemplateSets().empty() )
-		return FALSE;
-	const WeaponTemplateSet *set = tmpl->findWeaponTemplateSet( WeaponSetFlags() );
+	const WeaponTemplateSet *set = factoryWeaponSet( fieldedUnit( tmpl ) );
 	Bool suicide = FALSE;
 	for( Int slot = 0; set && slot < WEAPONSLOT_COUNT; ++slot )
 	{
@@ -4569,6 +4701,19 @@ static void prepareClassRates( const std::vector<const ThingTemplate *> &units, 
 		(Int)units.size(), setCount, (Int)targets[ AITHREAT_VEHICLE ].size(), (Int)targets[ AITHREAT_INFANTRY ].size(), (Int)targets[ AITHREAT_AIR ].size() ));
 }
 
+static Int playerArmyMod( const Player *player )
+{
+	const PlayerTemplate *faction = player->getPlayerTemplate();
+	return faction != NULL ? faction->getModIndex() : -1;
+}
+
+/** A mod's America carries retail's side name, so a scan of every template by side or by kind walks
+ * into the other army: a retail Ranger's job went to a mod's cheaper rifleman nobody can train here. */
+static Bool isOwnArmy( const Player *player, const ThingTemplate *tmpl )
+{
+	return tmpl->getModIndex() == playerArmyMod( player );
+}
+
 /*static*/ void AIPlayer::prepareMatchupTables( void )
 {
 	theFramesToKillCache.clear();
@@ -4576,18 +4721,20 @@ static void prepareClassRates( const std::vector<const ThingTemplate *> &units, 
 	theAbilityClasses.clear();
 	theMaxHealthCache.clear();
 	theDetectsStealthCache.clear();
+	theCanFightCache.clear();
 	// the next match's templates are another set, and a table left from this one would answer for them
 	theClassRates.clear();
 
 	Bool skirmishAI = FALSE;
-	std::vector<AsciiString> sides;
+	typedef std::pair<AsciiString, Int> SideInMod;
+	std::vector<SideInMod> sides;
 	std::vector<const ThingTemplate *> starts;		// what each player starts with, for the class rates' trainable units
 	for( Int i = 0; i < ThePlayerList->getPlayerCount(); ++i )
 	{
 		Player *player = ThePlayerList->getNthPlayer( i );
 		if( player->isSkirmishAIPlayer() )
 			skirmishAI = TRUE;
-		const AsciiString side = player->getSide();
+		const SideInMod side( player->getSide(), playerArmyMod( player ) );
 		if( std::find( sides.begin(), sides.end(), side ) == sides.end() )
 			sides.push_back( side );
 		const PlayerTemplate *faction = player->getPlayerTemplate();
@@ -4620,7 +4767,7 @@ static void prepareClassRates( const std::vector<const ThingTemplate *> &units, 
 	{
 		if( tmpl->friend_getBuildCost() <= 0 || tmpl->isKindOf( KINDOF_STRUCTURE ) || tmpl->getBuildable() == BSTATUS_NO )
 			continue;
-		if( std::find( sides.begin(), sides.end(), tmpl->getDefaultOwningSide() ) != sides.end() )
+		if( std::find( sides.begin(), sides.end(), SideInMod( tmpl->getDefaultOwningSide(), tmpl->getModIndex() ) ) != sides.end() )
 			units.push_back( tmpl );
 	}
 	for( size_t a = 0; a < units.size(); ++a )
@@ -5090,8 +5237,8 @@ static AITeamCapability teamCapability( const TeamPrototype *proto, const Player
 		if( tmpl == NULL )
 			continue;			// a map's team naming a unit this game does not have
 
-		// the same question the game itself answers when it builds the object, so a new detector in
-		// the data counts without a table here
+		// the same question the game itself answers when it builds the object, one INI edit away from
+		// being right for a mod's own detector
 		if( templateDetectsStealth( tmpl ) )
 			cap.m_detectsStealth = TRUE;
 
@@ -5130,7 +5277,7 @@ static Bool unlocksStealthUnit( const Player *player, ScienceType science )
 {
 	for( const ThingTemplate *tmpl = TheThingFactory->firstTemplate(); tmpl; tmpl = tmpl->friend_getNextTemplate() )
 	{
-		if( !templateCanStealth( tmpl ) )
+		if( !templateCanStealth( tmpl ) || !isOwnArmy( player, tmpl ) )
 			continue;
 		for( Int p = 0; p < tmpl->getPrereqCount(); ++p )
 		{
@@ -8281,7 +8428,8 @@ const ThingTemplate *AIPlayer::nextBaseDefense( Object *dozer )
 		if( canMake != CANMAKE_OK && canMake != CANMAKE_NO_MONEY )
 			continue;
 		candidates[ count ] = tmpl;
-		armed[ count ] = tmpl->canPossiblyHaveAnyWeapon() || tmpl->isKindOf( KINDOF_SPAWNS_ARE_THE_WEAPONS );
+		const ThingTemplate *gun = fieldedUnit( tmpl );
+		armed[ count ] = gun->canPossiblyHaveAnyWeapon() || gun->isKindOf( KINDOF_SPAWNS_ARE_THE_WEAPONS );
 		++count;
 	}
 	if( count == 0 )
@@ -8309,7 +8457,7 @@ static const Real DEFENSE_REACH_UNARMED = 250.0f;
 static Real defenseReach( const ThingTemplate *tmpl )
 {
 	Real reach = 0.0f;
-	const WeaponTemplateSet *set = tmpl->getWeaponTemplateSets().empty() ? NULL : tmpl->findWeaponTemplateSet( WeaponSetFlags() );
+	const WeaponTemplateSet *set = factoryWeaponSet( fieldedUnit( tmpl ) );
 	for( Int slot = 0; set && slot < WEAPONSLOT_COUNT; ++slot )
 	{
 		const WeaponTemplate *weapon = set->getNth( (WeaponSlotType)slot );
@@ -9360,7 +9508,7 @@ static const Int AIR_AA_DEFENSE_SCORE = 60;
 
 static Bool shootsUp( const ThingTemplate *tmpl )
 {
-	const WeaponTemplateSet *set = tmpl->getWeaponTemplateSets().empty() ? NULL : tmpl->findWeaponTemplateSet( WeaponSetFlags() );
+	const WeaponTemplateSet *set = factoryWeaponSet( fieldedUnit( tmpl ) );
 	for( Int slot = 0; set && slot < WEAPONSLOT_COUNT; ++slot )
 	{
 		const WeaponTemplate *weapon = set->getNth( (WeaponSlotType)slot );
@@ -12744,7 +12892,7 @@ static Real primaryGroundRange( const Object *obj )
 /** ... and a unit template's, off its default weapon set. */
 static Real templateGroundReach( const ThingTemplate *tmpl )
 {
-	const WeaponTemplateSet *set = tmpl->getWeaponTemplateSets().empty() ? NULL : tmpl->findWeaponTemplateSet( WeaponSetFlags() );
+	const WeaponTemplateSet *set = factoryWeaponSet( fieldedUnit( tmpl ) );
 	const WeaponTemplate *weapon = set ? set->getNth( PRIMARY_WEAPON ) : NULL;
 	return weapon && (weapon->getAntiMask() & WEAPON_ANTI_GROUND) != 0 ? weapon->getUnmodifiedAttackRange() : 0.0f;
 }
@@ -13210,8 +13358,7 @@ static const ThingTemplate *bestDefender( Object *factory, const Player *owner, 
 		const ThingTemplate *tmpl = button->getThingTemplate();
 		// a helicopter fights where the army is and stays there, which a jet does not
 		const Bool aircraftAllowed = allowHelicopters && tmpl && tmpl->isKindOf( KINDOF_PRODUCED_AT_HELIPAD );
-		if( tmpl == NULL || !tmpl->canPossiblyHaveAnyWeapon() || tmpl->isKindOf( KINDOF_DOZER ) || tmpl->isKindOf( KINDOF_HARVESTER ) ||
-				tmpl->isKindOf( KINDOF_MONEY_HACKER ) || (tmpl->isKindOf( KINDOF_AIRCRAFT ) && !aircraftAllowed) ||
+		if( tmpl == NULL || !trainsFighter( tmpl ) || (tmpl->isKindOf( KINDOF_AIRCRAFT ) && !aircraftAllowed) ||
 				TheBuildAssistant->canMakeUnit( factory, tmpl ) != CANMAKE_OK )
 			continue;
 
@@ -13254,7 +13401,7 @@ void AIPlayer::noteTradedPick( const ThingTemplate *unit, const ThingTemplate *p
 /** Count a unit of ours, standing or on order, against the kind of intruder it answers best. */
 static void creditAnswer( const ThingTemplate *tmpl, const Player *owner, const std::vector<AIVisibleEnemy> &army, std::vector<Real> *answered )
 {
-	if( tmpl == NULL || army.empty() || !tmpl->canPossiblyHaveAnyWeapon() )
+	if( tmpl == NULL || army.empty() || !fieldedUnit( tmpl )->canPossiblyHaveAnyWeapon() )
 		return;
 	const Real cost = INT_TO_REAL( tmpl->calcCostToBuild( owner ) );
 	size_t best = 0;
@@ -13930,7 +14077,7 @@ static const Int ANSWER_RESERVE = 1000;
 static void creditWhereNeeded( const ThingTemplate *tmpl, const Player *owner, const std::vector<AIVisibleEnemy> &army,
 															 const std::vector<Real> &reach, std::vector<Real> *answered )
 {
-	if( tmpl == NULL || !tmpl->canPossiblyHaveAnyWeapon() )
+	if( tmpl == NULL || !fieldedUnit( tmpl )->canPossiblyHaveAnyWeapon() )
 		return;
 	const Real cost = INT_TO_REAL( tmpl->calcCostToBuild( owner ) );
 	Int best = -1;
@@ -14177,7 +14324,7 @@ static Bool isAirAnalogue( const ThingTemplate *tmpl )
 {
 	if( !tmpl->isKindOf( KINDOF_VEHICLE ) || tmpl->isKindOf( KINDOF_AIRCRAFT ) )
 		return FALSE;
-	const WeaponTemplateSet *set = tmpl->getWeaponTemplateSets().empty() ? NULL : tmpl->findWeaponTemplateSet( WeaponSetFlags() );
+	const WeaponTemplateSet *set = factoryWeaponSet( tmpl );
 	for( Int slot = 0; set && slot < WEAPONSLOT_COUNT; ++slot )
 	{
 		const WeaponTemplate *weapon = set->getNth( (WeaponSlotType)slot );
@@ -14234,8 +14381,7 @@ static const ThingTemplate *surplusUnit( Object *factory, const Player *owner, c
 		// a signature jet is the army too
 		const Real favoured = doctrine ? doctrineFactor( *doctrine, tmpl, owner, army, airFloor ) : 1.0f;
 		const Bool jets = tasteJets || favoured > 1.0f;
-		if( !tmpl->canPossiblyHaveAnyWeapon() || tmpl->isKindOf( KINDOF_DOZER ) || tmpl->isKindOf( KINDOF_HARVESTER ) ||
-				tmpl->isKindOf( KINDOF_MONEY_HACKER ) || (tmpl->isKindOf( KINDOF_AIRCRAFT ) && !tmpl->isKindOf( KINDOF_PRODUCED_AT_HELIPAD ) && !jets) ||
+		if( !trainsFighter( tmpl ) || (tmpl->isKindOf( KINDOF_AIRCRAFT ) && !tmpl->isKindOf( KINDOF_PRODUCED_AT_HELIPAD ) && !jets) ||
 				TheBuildAssistant->canMakeUnit( factory, tmpl ) != CANMAKE_OK )
 			continue;
 		const Int cost = tmpl->calcCostToBuild( owner );
@@ -14765,7 +14911,7 @@ static Bool hasPrimaryWeapon( const ThingTemplate *tmpl )
 {
 	// a Demo radar van carries only its suicide charge, in the tertiary slot: "can have a weapon" let it
 	// be the Raider's raider, and parties of radar vans killed nothing
-	const WeaponTemplateSet *set = tmpl->getWeaponTemplateSets().empty() ? NULL : tmpl->findWeaponTemplateSet( WeaponSetFlags() );
+	const WeaponTemplateSet *set = factoryWeaponSet( fieldedUnit( tmpl ) );
 	return set && set->getNth( PRIMARY_WEAPON ) != NULL;
 }
 
@@ -14780,8 +14926,7 @@ static const ThingTemplate *cheapestArmed( Object *factory, const Player *owner,
 		if( button == NULL || button->getCommandType() != GUI_COMMAND_UNIT_BUILD )
 			continue;
 		const ThingTemplate *tmpl = button->getThingTemplate();
-		if( tmpl == NULL || !hasPrimaryWeapon( tmpl ) || !tmpl->isKindOf( kind ) || tmpl->isKindOf( KINDOF_AIRCRAFT ) ||
-				tmpl->isKindOf( KINDOF_DOZER ) || tmpl->isKindOf( KINDOF_HARVESTER ) || tmpl->isKindOf( KINDOF_MONEY_HACKER ) ||
+		if( tmpl == NULL || !hasPrimaryWeapon( tmpl ) || !trainsFighter( tmpl ) || !tmpl->isKindOf( kind ) || tmpl->isKindOf( KINDOF_AIRCRAFT ) ||
 				TheBuildAssistant->canMakeUnit( factory, tmpl ) != CANMAKE_OK )
 			continue;
 		const Int cost = tmpl->calcCostToBuild( owner );
@@ -14809,7 +14954,8 @@ static const ThingTemplate *favouredUnitOf( Object *factory, const Player *owner
 		if( button == NULL || button->getCommandType() != GUI_COMMAND_UNIT_BUILD )
 			continue;
 		const ThingTemplate *tmpl = button->getThingTemplate();
-		if( tmpl == NULL || ( armedOnly && !hasPrimaryWeapon( tmpl ) ) || !accept( tmpl ) || TheBuildAssistant->canMakeUnit( factory, tmpl ) != CANMAKE_OK )
+		if( tmpl == NULL || ( armedOnly && !( hasPrimaryWeapon( tmpl ) && AIMatchup_canFight( tmpl ) ) ) || !accept( fieldedUnit( tmpl ) ) ||
+				TheBuildAssistant->canMakeUnit( factory, tmpl ) != CANMAKE_OK )
 			continue;
 		const Int cost = tmpl->calcCostToBuild( owner );
 		if( best == NULL || ( dearest ? cost > bestCost : cost < bestCost ) )
@@ -14918,7 +15064,7 @@ void AIPlayer::trainFavoured( void )
 /** The doctrine: what a side fields that the other generals of its side do not.  The skirmish scripts'
 	* teams are written per side, and an Air Force General built 2 jets' worth of aircraft in 983 units
 	* off them, a Tank General as many soldiers as tanks.  So each side's signature units are worked out
-	* from the data, which gives a new side one as well:
+	* from the data, which gives a mod's new side one as well:
 	*
 	*   - the roster: every fighting unit a building of the side offers on its buttons;
 	*   - each unit against the same unit at every other general of the same BaseSide, the name behind a
@@ -14965,11 +15111,11 @@ static AsciiString doctrineKey( const ThingTemplate *tmpl )
 }
 
 /** Every fighting unit a side's buildings offer, in template order. */
-static void doctrineRoster( const AsciiString &side, std::vector<const ThingTemplate *> *out )
+static void doctrineRoster( const AsciiString &side, Int mod, std::vector<const ThingTemplate *> *out )
 {
 	for( const ThingTemplate *building = TheThingFactory->firstTemplate(); building; building = building->friend_getNextTemplate() )
 	{
-		if( !building->isKindOf( KINDOF_STRUCTURE ) || building->getDefaultOwningSide() != side )
+		if( !building->isKindOf( KINDOF_STRUCTURE ) || building->getModIndex() != mod || building->getDefaultOwningSide() != side )
 			continue;
 		const CommandSet *commandSet = TheCommandStore->findCommandSet( building->friend_getCommandSetString() );
 		for( Int i = 0; commandSet && i < MAX_COMMANDS_PER_SET; ++i )
@@ -15052,6 +15198,7 @@ void AIPlayer::ensureDoctrine( void )
 	if( faction == NULL || !runsOwnAI() )
 		return;
 
+	const Int mod = faction->getModIndex();
 	const std::vector<AsciiString> &named = faction->getAIDoctrine();
 	for( size_t n = 0; n < named.size(); ++n )
 	{
@@ -15065,16 +15212,16 @@ void AIPlayer::ensureDoctrine( void )
 	if( named.empty() )
 	{
 		std::vector<const ThingTemplate *> mine;
-		doctrineRoster( faction->getSide(), &mine );
+		doctrineRoster( faction->getSide(), mod, &mine );
 		std::vector< std::vector<const ThingTemplate *> > siblings;
 		for( Int i = 0; i < ThePlayerTemplateStore->getPlayerTemplateCount(); ++i )
 		{
 			const PlayerTemplate *other = ThePlayerTemplateStore->getNthPlayerTemplate( i );
-			if( other == faction || !other->isPlayableSide() || other->isObserver() ||
+			if( other == faction || !other->isPlayableSide() || other->isObserver() || other->getModIndex() != mod ||
 					other->getBaseSide() != faction->getBaseSide() || other->getSide() == faction->getSide() )
 				continue;
 			std::vector<const ThingTemplate *> roster;
-			doctrineRoster( other->getSide(), &roster );
+			doctrineRoster( other->getSide(), mod, &roster );
 			if( !roster.empty() )
 				siblings.push_back( roster );
 		}
@@ -15087,7 +15234,8 @@ void AIPlayer::ensureDoctrine( void )
 				sum += theirs ? min( 2.0f, max( 0.5f, doctrineEdge( mine[ u ], theirs ) ) ) : DOCTRINE_UNIQUE_EDGE;
 			}
 			const Real weight = sum / INT_TO_REAL( (Int)siblings.size() );
-			if( weight < DOCTRINE_SIGNATURE_EDGE )
+			// one with no gun stays in the roster, as the copy another general's unit is measured against
+			if( weight < DOCTRINE_SIGNATURE_EDGE || !AIMatchup_canFight( mine[ u ] ) )
 				continue;
 			const AIDoctrineUnit unit = { mine[ u ], weight, 1.0f };
 			m_doctrine.push_back( unit );
@@ -15390,8 +15538,7 @@ const ThingTemplate *AIPlayer::pickMassUnit( const std::vector<AIVisibleEnemy> &
 			if( button == NULL || button->getCommandType() != GUI_COMMAND_UNIT_BUILD )
 				continue;
 			const ThingTemplate *tmpl = button->getThingTemplate();
-			if( tmpl == NULL || !tmpl->canPossiblyHaveAnyWeapon() || tmpl->isKindOf( KINDOF_DOZER ) || tmpl->isKindOf( KINDOF_HARVESTER ) ||
-					tmpl->isKindOf( KINDOF_MONEY_HACKER ) || tmpl->isKindOf( KINDOF_HERO ) ||
+			if( tmpl == NULL || !trainsFighter( tmpl ) || tmpl->isKindOf( KINDOF_HERO ) ||
 					(tmpl->isKindOf( KINDOF_AIRCRAFT ) && !tmpl->isKindOf( KINDOF_PRODUCED_AT_HELIPAD )) ||
 					TheBuildAssistant->canMakeUnit( *f, tmpl ) != CANMAKE_OK )
 				continue;
@@ -17181,8 +17328,7 @@ static const ThingTemplate *gunshipRiderTemplate( Object *factory, const ThingTe
 		if( button == NULL || button->getCommandType() != GUI_COMMAND_UNIT_BUILD )
 			continue;
 		const ThingTemplate *tmpl = button->getThingTemplate();
-		if( tmpl == NULL || !tmpl->isKindOf( KINDOF_INFANTRY ) || !tmpl->canPossiblyHaveAnyWeapon() || tmpl->isKindOf( KINDOF_DOZER ) ||
-				tmpl->isKindOf( KINDOF_MONEY_HACKER ) || tmpl->isKindOf( KINDOF_HERO ) ||
+		if( tmpl == NULL || !tmpl->isKindOf( KINDOF_INFANTRY ) || !trainsFighter( tmpl ) || tmpl->isKindOf( KINDOF_HERO ) ||
 				tmpl->isKindOf( KINDOF_MOB_NEXUS ) ||		// an Angry Mob boards nothing
 				tmpl->calcCostToBuild( factory->getControllingPlayer() ) <= 0 ||
 				TheBuildAssistant->canMakeUnit( factory, tmpl ) != CANMAKE_OK )
@@ -19610,9 +19756,9 @@ static const UpgradeTemplate *helixUpgradeOn( const ThingTemplate *tmpl, Int kin
 	return NULL;
 }
 
-/** A Helix of this kind flies the napalm bomb flyRaid drops.  A Helix can carry a "Bomb" upgrade on
-	* its buttons and drop something else, or nothing the AI knows, and the raid then read a null
-	* power. */
+/** A Helix of this kind flies the napalm bomb flyRaid drops.  A mod's Helix can carry a "Bomb" upgrade
+	* on its buttons and drop something else, or nothing the AI knows: ShockWave's under -modfactions
+	* came out as a raider with no such power and the raid read a null one. */
 static Bool helixCarriesNapalmBomb( const ThingTemplate *tmpl )
 {
 	const ModuleInfo &modules = tmpl->getBehaviorModuleInfo();
@@ -26638,7 +26784,7 @@ void AIPlayer::answerFire( const std::vector<Object *> *turn )
 //----------------------------------------------------------------------------------------------------------
 /** The cheapest thing this player could build that can walk somewhere and is not needed elsewhere.
 	* Faction-agnostic on purpose - it lands on the Ranger, the Red Guard, the Rebel and the
-	* Technical without a per-side table to keep. */
+	* Technical without a per-side table to keep, and on whatever a mod's cheapest unit is. */
 static const ThingTemplate *cheapestScoutTemplate( Player *player )
 {
 	const ThingTemplate *best = NULL;
@@ -26652,7 +26798,7 @@ static const ThingTemplate *cheapestScoutTemplate( Player *player )
 			continue;		// those have a job
 		if( t->isKindOf( KINDOF_AIRCRAFT ) || t->isKindOf( KINDOF_IMMOBILE ) )
 			continue;
-		if( !player->canBuild( t ) )
+		if( !isOwnArmy( player, t ) || !player->canBuild( t ) )
 			continue;
 
 		Int cost = t->calcCostToBuild( player );
@@ -27236,7 +27382,7 @@ Bool AIPlayer::extraScoutTarget( Int slot, const Coord3D *from, UnsignedInt fres
 //----------------------------------------------------------------------------------------------------------
 /** The cheapest infantry this player can build that can walk into a building and own it.  Read off
 	* the command set rather than a per-faction table, so it lands on the Ranger, the Rebel and the
-	* Red Guard - and on whatever else the data gives the ability to. */
+	* Red Guard - and on whatever a mod gave the ability to. */
 static const ThingTemplate *cheapestCapturerTemplate( Player *player )
 {
 	const ThingTemplate *best = NULL;
@@ -27246,7 +27392,7 @@ static const ThingTemplate *cheapestCapturerTemplate( Player *player )
 	{
 		if( !t->isKindOf( KINDOF_INFANTRY ) || t->isKindOf( KINDOF_DOZER ) )
 			continue;
-		if( !player->canBuild( t ) )
+		if( !isOwnArmy( player, t ) || !player->canBuild( t ) )
 			continue;
 
 		const Int cost = t->calcCostToBuild( player );
@@ -27781,7 +27927,7 @@ static Bool couldBuildUnit( Player *player, const ThingTemplate *tmpl )
 
 //----------------------------------------------------------------------------------------------------------
 /** This one takes a vehicle by walking into it.  Asked of the object rather than of a faction table,
-	* so it lands on the GLA Hijacker and on anything else the data gives the same collide to. */
+	* so it lands on the GLA Hijacker and on anything a mod gave the same collide to. */
 static Bool carriesHijackModule( const Object *obj )
 {
 	for( BehaviorModule **m = obj->getBehaviorModules(); *m; ++m )
@@ -27803,7 +27949,7 @@ static const ThingTemplate *cheapestHijackerTemplate( Player *player )
 
 	for( const ThingTemplate *t = TheThingFactory->firstTemplate(); t; t = t->friend_getNextTemplate() )
 	{
-		if( !t->isKindOf( KINDOF_INFANTRY ) || !couldBuildUnit( player, t ) )
+		if( !t->isKindOf( KINDOF_INFANTRY ) || !isOwnArmy( player, t ) || !couldBuildUnit( player, t ) )
 			continue;
 
 		const Int cost = t->calcCostToBuild( player );
@@ -28779,7 +28925,12 @@ Int AIPlayer::foreignTechRung( void ) const
 }
 
 /** The template's side, as the player templates name its base side ("AmericaAirForceGeneral" is America),
-	* is not this player's.  A side no player template names (the civilians) is its own base side. */
+	* is not this player's.  A mod's army may build under a side no player template names: Contra's
+	* Cybernetic general plays as America but its buildings say AmericaCyberneticGeneral, Rise of the Reds'
+	* ECA has BaseSide ECA and buildings that say Europe.  Read as foreign, the seat's own dozer was never
+	* used and it never put up a supply center.  Such a side takes the base side of the army whose starting
+	* building carries it, else of the longest playable template side it starts with (Contra's Flame
+	* buildings for a Nuke seat); a side neither finds (the civilians) is its own base. */
 Bool AIPlayer::isForeignTemplate( const ThingTemplate *tmpl ) const
 {
 	if( tmpl == NULL || m_player == NULL || m_player->getBaseSide().isEmpty() )
@@ -28788,15 +28939,31 @@ Bool AIPlayer::isForeignTemplate( const ThingTemplate *tmpl ) const
 	if( side.isEmpty() )
 		return FALSE;
 	AsciiString base = side;
+	AsciiString startedBase;
+	Int matched = 0;
 	for( Int i = 0; i < ThePlayerTemplateStore->getPlayerTemplateCount(); ++i )
 	{
 		const PlayerTemplate *pt = ThePlayerTemplateStore->getNthPlayerTemplate( i );
-		if( pt && pt->getSide() == side )
+		if( pt == NULL || pt->getSide().isEmpty() )
+			continue;
+		if( pt->getSide() == side )
+			return pt->getBaseSide().compareNoCase( m_player->getBaseSide() ) != 0 && pt->getBaseSide().isNotEmpty();
+		if( !pt->isPlayableSide() )
+			continue;
+		if( startedBase.isEmpty() && pt->getStartingBuilding().isNotEmpty() )
+		{
+			const ThingTemplate *start = TheThingFactory->findTemplate( pt->getStartingBuilding(), FALSE );
+			if( start != NULL && start->getDefaultOwningSide() == side )
+				startedBase = pt->getBaseSide();
+		}
+		if( pt->getSide().getLength() > matched && side.startsWith( pt->getSide().str() ) )
 		{
 			base = pt->getBaseSide();
-			break;
+			matched = pt->getSide().getLength();
 		}
 	}
+	if( startedBase.isNotEmpty() )
+		base = startedBase;
 	return !base.isEmpty() && base.compareNoCase( m_player->getBaseSide() ) != 0;
 }
 
@@ -29570,7 +29737,8 @@ void AIPlayer::coopChat( const char *trigger )
 	label.format( "GUI:AICoop%s", trigger );
 	m_chatFrame = now;
 	DEBUG_LOG(("AI CHAT frame %d player %d %s\n", now, m_player->getPlayerIndex(), label.str()));
-	TheInGameUI->chatMessage( m_player, TheGameText->fetch( label ) );
+	if( MatchMessages_isOnSideOf( m_player ) )		// drawing alone: every machine has passed the clock above
+		TheInGameUI->chatMessage( m_player, TheGameText->fetch( label ), TRUE );
 }
 
 /** A computer player's own requests: the armed enemy nearest the middle of its base while it is hit,

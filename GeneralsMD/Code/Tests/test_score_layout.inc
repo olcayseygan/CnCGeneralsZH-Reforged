@@ -274,6 +274,68 @@ TEST(end_screen_build_pictures_keep_their_true_time)
 	CHECK_EQ( EndScreen::buildLane( lanes, 400, 40, 3 ), 0 );
 }
 
+TEST(end_screen_event_pictures_keep_their_true_time)
+{
+	// a crowd steps a level at a time and past the last joins the picture there; the next clear one is on level 0
+	const std::vector< Int > lefts = { 100, 110, 120, 125, 130, 200, 141 + 100 };
+	const std::vector< EndScreen::EventPlace > places = EndScreen::placeEvents( lefts, 41, 3 );
+	const Int levels[] = { 0, 1, 2, 2, 2, 0, 0 };
+	const Int holders[] = { 0, 1, 2, 2, 2, 5, 6 };
+	for( size_t each = 0; each < lefts.size(); each++ )
+	{
+		CHECK_EQ( places[ each ].level, levels[ each ] );
+		CHECK_EQ( places[ each ].holder, holders[ each ] );
+	}
+	CHECK( EndScreen::placeEvents( std::vector< Int >(), 41, 3 ).empty() );
+	// two pictures of one level never touch, however the times fall
+	for( Int spread = 1; spread < 60; spread += 7 )
+	{
+		std::vector< Int > crowd;
+		for( Int each = 0; each < 40; each++ )
+			crowd.push_back( each * spread );
+		const std::vector< EndScreen::EventPlace > stands = EndScreen::placeEvents( crowd, 41, 3 );
+		std::vector< Int > last( 3, -1000 );
+		for( Int each = 0; each < 40; each++ )
+		{
+			if( stands[ each ].holder != each )
+				continue;
+			CHECK( crowd[ each ] >= last[ stands[ each ].level ] + 41 );
+			last[ stands[ each ].level ] = crowd[ each ];
+		}
+	}
+	// both sides at their most levels leave the plot over half its height
+	const Int side = EndScreen::EVENT_LEVELS * ( EndScreen::EVENT_HEIGHT + EndScreen::EVENT_GAP );
+	const Int top = EndScreen::PLOT_TOP + EndScreen::EVENTS_DROP + side + EndScreen::EVENTS_OVER_PLOT;
+	const Int bottom = EndScreen::PLOT_BOTTOM - EndScreen::EVENTS_RISE - side - EndScreen::EVENTS_UNDER_PLOT;
+	CHECK( bottom - top > ( EndScreen::PLOT_BOTTOM - EndScreen::PLOT_TOP ) / 2 );
+}
+
+TEST(end_screen_lead_scales_share_one_grid)
+{
+	CHECK_EQ( EndScreen::niceStep( 0 ), 1 );
+	CHECK_EQ( EndScreen::niceStep( 2 ), 2 );
+	CHECK_EQ( EndScreen::niceStep( 3 ), 5 );
+	CHECK_EQ( EndScreen::niceStep( 6 ), 10 );
+	CHECK_EQ( EndScreen::niceStep( 20001 ), 50000 );
+	// the drawing's match: 81,000 ahead at the end after 33,000 behind
+	const EndScreen::LeadScale drawn = EndScreen::leadScale( 81000, 33000, 9600, 1100, 8 );
+	CHECK_EQ( drawn.armyStep, 20000 );
+	CHECK_EQ( drawn.above, 5 );
+	CHECK_EQ( drawn.below, 2 );
+	CHECK_EQ( drawn.incomeStep, 2000 );
+	const Int leads[] = { 0, 1, 90, 1999, 40000, 1250000 };
+	for( Int armyAbove : leads )
+		for( Int armyBelow : leads )
+			for( Int incomeAbove : leads )
+				for( Int incomeBelow : leads )
+				{
+					const EndScreen::LeadScale scale = EndScreen::leadScale( armyAbove, armyBelow, incomeAbove, incomeBelow, 8 );
+					CHECK( scale.above >= 1 && scale.below >= 1 && scale.above + scale.below <= 8 );
+					CHECK( scale.armyStep * scale.above >= armyAbove && scale.armyStep * scale.below >= armyBelow );
+					CHECK( scale.incomeStep * scale.above >= incomeAbove && scale.incomeStep * scale.below >= incomeBelow );
+				}
+}
+
 TEST(end_screen_direct_strike_rows_fit_over_the_timeline)
 {
 	CHECK_EQ( EndScreen::directStrikeRowHeight( 1 ), 128 );

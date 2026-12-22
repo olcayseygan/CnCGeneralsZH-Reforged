@@ -264,6 +264,8 @@ public:
 	std::string stagingServerPingString;
 	std::string stagingServerLadderIP;
 	std::string stagingRoomMapName;
+	std::string stagingRoomMods;			///< -online: the room's mod set string, empty for a stock room
+	std::string stagingRoomModNames;	///< -online: its display form, UTF-8
 
 	// game opts sent with PEERRESPONSE_STAGINGROOMPLAYERINFO
 	std::string stagingRoomPlayerNames[MAX_SLOTS];

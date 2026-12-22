@@ -253,6 +253,7 @@ ControlBarSchemeImage::ControlBarSchemeImage( void )
 	m_size.x = m_size.y = 0;
 	m_image = NULL;
 	m_imageNoTabs = NULL;
+	m_imageWide = NULL;
 	m_layer = 0;
 }
 
@@ -260,6 +261,7 @@ ControlBarSchemeImage::~ControlBarSchemeImage( void )
 {
 	m_image = NULL;
 	m_imageNoTabs = NULL;
+	m_imageWide = NULL;
 }
 
 ControlBarSchemeAnimation::ControlBarSchemeAnimation( void )
@@ -564,9 +566,15 @@ void ControlBarScheme::validate(void) const
 //
 // Put one of the windows the scheme owns at its UL/LR, in the .wnd loader's own stretched space.
 //
-static void placeSchemeWindow( GameWindow *win, const ICoord2D& ul, const ICoord2D& lr,
+/// the scheme's design width while ControlBarScheme::init lays out on the wide plate, 0 on the narrow one
+static Int s_wideDesignWidth = 0;
+
+static void placeSchemeWindow( GameWindow *win, const ICoord2D& authoredUL, const ICoord2D& authoredLR,
 															 const Coord2D& resMultiplier )
 {
+	ICoord2D ul = authoredUL, lr = authoredLR;
+	if( s_wideDesignWidth > 0 )
+		ControlBar_widenSchemeRect( s_wideDesignWidth, &ul, &lr );
 	Int parX = 0, parY = 0;
 	GameWindow *parent = win->winGetParent();
 	if( parent )
@@ -576,6 +584,18 @@ static void placeSchemeWindow( GameWindow *win, const ICoord2D& ul, const ICoord
 	win->winSetPosition( x, y );
 	win->winSetSize( ( lr.x - ul.x ) * resMultiplier.x + COMMAND_BAR_SIZE_OFFSET,
 									 ( lr.y - ul.y ) * resMultiplier.y + COMMAND_BAR_SIZE_OFFSET );
+}
+
+/// TRUE when this scheme draws its painting's NoTabsWide copy now (ControlBar::isCommandGridWide)
+static Bool schemeDrawsWide( const ControlBarScheme::ControlBarSchemeImageList *layers, Int layerCount )
+{
+	if( TheControlBar == NULL || !TheControlBar->isCommandGridWide() )
+		return FALSE;
+	for( Int layer = 0; layer < layerCount; layer++ )
+		for( ControlBarScheme::ControlBarSchemeImageList::const_iterator it = layers[ layer ].begin(); it != layers[ layer ].end(); ++it )
+			if( (*it)->m_imageWide != NULL )
+				return TRUE;
+	return FALSE;
 }
 
 /// <prefix><middle><suffix> for each suffix from the mapped images; every one NULL when the scheme names no prefix
@@ -679,6 +699,9 @@ void ControlBarScheme::init(void)
 	Coord2D resMultiplier;
 	resMultiplier.x = TheDisplay->getWidth()/INT_TO_REAL(m_ScreenCreationRes.x) ;
 	resMultiplier.y = TheDisplay->getHeight()/INT_TO_REAL(m_ScreenCreationRes.y);
+	// the wide plate's windows follow its two cuts (ControlBar_widenSchemeRect); a scheme without the
+	// wide painting, the observer's, keeps its own
+	s_wideDesignWidth = schemeDrawsWide( m_layer, MAX_CONTROL_BAR_SCHEME_IMAGE_LAYERS ) ? m_ScreenCreationRes.x : 0;
 
 	win= TheWindowManager->winGetWindowFromId( NULL, TheNameKeyGenerator->nameToKey( "ControlBar.wnd:PopupCommunicator" ) );
 	if(win)	
@@ -868,6 +891,7 @@ void ControlBarScheme::init(void)
 			continue;
 		placeSchemeWindow( win, ul, lr, resMultiplier );
 	}
+	s_wideDesignWidth = 0;
 
 	//
 	// Everything above put a window back where the loader would have stretched it to, which is
@@ -1086,6 +1110,8 @@ void ControlBarSchemeManager::parseImagePart(INI *ini, void *instance, void* /*s
 		AsciiString noTabs = schemeImage->m_image->getName();
 		noTabs.concat( "NoTabs" );
 		schemeImage->m_imageNoTabs = (Image *)TheMappedImageCollection->findImageByName( noTabs );
+		noTabs.concat( "Wide" );
+		schemeImage->m_imageWide = (Image *)TheMappedImageCollection->findImageByName( noTabs );
 	}
 	((ControlBarScheme*)instance)->addImage(schemeImage);
 
@@ -1817,6 +1843,7 @@ void ControlBarSchemeManager::drawPainting( ICoord2D offset, Bool foreground )
 	if( keyGrid && !foreground )
 		TheControlBar->drawKeyGridConsole();
 	const Bool noTabs = !keyGrid && !hudLayoutHasCommandTabs( TheGlobalData->m_hudLayout );
+	const Bool wide = TheControlBar != NULL && TheControlBar->isCommandGridWide();
 	Bool plainPainting = FALSE;
 	for( Int layer = first; layer < last && noTabs && !plainPainting; layer++ )
 		for( ControlBarScheme::ControlBarSchemeImageList::const_iterator it = m_currentScheme->m_layer[ layer ].begin();
@@ -1902,6 +1929,8 @@ void ControlBarSchemeManager::drawPainting( ICoord2D offset, Bool foreground )
 					design.hi.y = REAL_TO_INT_CEIL( ( schemeImage->m_position.y + schemeImage->m_size.y ) * toDesignY );
 					ControlBarPanelDesignToScreen( p, &design, width, height, &rect );
 					const Image *painting = noTabs && schemeImage->m_imageNoTabs != NULL ? schemeImage->m_imageNoTabs : schemeImage->m_image;
+					if( noTabs && wide && schemeImage->m_imageWide != NULL )
+						painting = schemeImage->m_imageWide;
 					TheDisplay->drawImage( painting, rect.lo.x + offset.x, rect.lo.y + offset.y,
 																 rect.hi.x + offset.x, rect.hi.y + offset.y );
 				}

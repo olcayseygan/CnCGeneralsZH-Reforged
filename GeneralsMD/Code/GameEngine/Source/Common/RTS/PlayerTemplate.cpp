@@ -214,6 +214,7 @@ AsciiString PlayerTemplate::getStartingUnit( Int i ) const
 //-----------------------------------------------------------------------------
 PlayerTemplate::PlayerTemplate() : 
 	m_nameKey(NAMEKEY_INVALID),
+	m_modIndex(-1),
 	m_observer(false),
 	m_playableSide(false),
   m_oldFaction(false),
@@ -356,7 +357,7 @@ Int PlayerTemplateStore::getTemplateNumByName(AsciiString name) const
 		if (m_playerTemplates[num].getName().compareNoCase(name.str()) == 0)
 			return num;
 	}
-	// a query: -side and the challenge menu ask with names the data may not have
+	// a query: -side and the challenge menu ask with names a mod's data may not have
 	return -1;
 }
 
@@ -413,7 +414,8 @@ const PlayerTemplate* PlayerTemplateStore::findPlayerTemplate(NameKeyType nameke
 		if ((*it).getNameKey() == namekey)
 			return &(*it);
 	}
-	return NULL;
+	NameKeyType retailKey;
+	return TheModNamespace.findRetailKey(namekey, MODNAME_PLAYERTEMPLATE, &retailKey) ? findPlayerTemplate(retailKey) : NULL;
 }
 
 //-----------------------------------------------------------------------------
@@ -481,6 +483,7 @@ void PlayerTemplateStore::getAllSideStrings(AsciiStringList *outStringList)
 		PlayerTemplate npt;
 		ini->initFromINI( &npt, npt.getFieldParse() );
 		npt.setNameKey(namekey);
+		npt.setModIndex(TheModNamespace.getActive());
 		ThePlayerTemplateStore->m_playerTemplates.push_back(npt);
 	}
 

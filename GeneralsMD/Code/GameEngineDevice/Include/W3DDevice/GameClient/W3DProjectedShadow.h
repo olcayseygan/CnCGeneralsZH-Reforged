@@ -59,6 +59,7 @@ class W3DProjectedShadowManager	: public ProjectedShadowManager
 		void reset(void);					///<free all existing shadows - ready for next map.
 		void shutdown(void);			///<free all assets prior to shutdown of entire game.
 		Int	 renderShadows(RenderInfoClass & rinfo);	///<iterate over each object and render its shadow onto affected objects.
+		Int	 renderDecals(Bool overFog);	///<draw the decals that follow no object: those under the fog's grey, or those over it.
 		void ReleaseResources(void);	///<release device dependent D3D resources.
 		Bool ReAcquireResources(void);	///<allocate device dependent D3D resources.
 		void invalidateCachedLightPositions(void);	///<forces shadows to update regardless of last lightposition
@@ -122,6 +123,7 @@ class W3DProjectedShadow	: public Shadow
 		Vector3		m_lastObjPosition;	///<position of  object at time of projection matrix update.		
 		W3DProjectedShadow *m_next;	/// for the shadow manager list
 		Bool	m_allowWorldAlign;	/// wrap shadow around world geometry - else align perpendicular to local z-axis.
+		Bool	m_overFog;			/// ShadowTypeInfo's overFog
 		Real	m_decalOffsetU;		/// texture coordinate offset so not centered at object origin.
 		Real	m_decalOffsetV;		/// texture coordinate offset so not centered at object origin.
 		Real	m_decalCenterU;		/// object-space X of the model's box centre, for a decal laid down the sun ray.

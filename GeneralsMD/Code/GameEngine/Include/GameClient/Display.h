@@ -166,6 +166,18 @@ public:
 	virtual void drawImageSector( const Image *image, Int startX, Int startY, Int endX, Int endY, Int apexX, Int apexY,
 																Real innerRadius, Real outerRadius, Real fromRadians, Real sweepRadians, Color color = 0xFFFFFFFF ) { }
 
+	struct RibbonRung
+	{
+		Coord2D middle;			///< in pixels
+		Real width;					///< of the ribbon's half width here
+		Real row;						///< the image's row it shows, 0 the top and 1 the foot
+	};
+	/** draw an image along a straight run of rungs, each square to the run and `halfWidth` times its own
+		* width to either side, for a picture that stands in the world and narrows with distance.  Alpha or
+		* additive; no clip region.  A display without it draws nothing. */
+	virtual void drawImageRibbon( const Image *image, const std::vector< RibbonRung > &rungs, Real halfWidth, Bool mirrored,
+																Color color = 0xFFFFFFFF, DrawImageMode mode = DRAW_IMAGE_ALPHA ) { }
+
 	/** The menu backdrop: what stands behind a menu's glass, blurred (UI-STYLE's radius 14 at 1080),
 		* drawn into the box from (startX, startY) to (endX, endY).  A display that can (Direct3D 11,
 		* while the interface goes to the screen over a finished world) draws it and returns TRUE; the

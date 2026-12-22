@@ -289,9 +289,10 @@ void W3DGameClient::splashInWater(const Coord3D *pos, Real radius)
 }
 
 //-------------------------------------------------------------------------------------------------
-/** The Collapse option, with the model the building had a frame before rubble: the copy that goes
-	* into the ground.  Runs among the drawable's own work after the tick, and the drawable may be gone
-	* by the next frame.  The animation stops where it stands, as a ghost object's does. */
+/** The Buildings Break option for what W3DFractureDraw has no fragments of, with the model the building
+	* had a frame before rubble: the copy that goes into the ground.  Runs among the drawable's own work
+	* after the tick, and the drawable may be gone by the next frame.  The animation stops where it stands,
+	* as a ghost object's does. */
 //-------------------------------------------------------------------------------------------------
 void W3DGameClient::structureCollapsing(Drawable *draw, Real height)
 {

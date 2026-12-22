@@ -448,6 +448,11 @@ public:
 
 	ParticleSystemInfo();												///< to set defaults.
 
+	/** EA's heat haze: a card that bends the picture behind it instead of being drawn, marked by a texture
+		* whose name starts with SMUD.  A mod's own copy of that texture carries the mod's prefix.  The
+		* "HeatHaze = Yes" flag is another thing (ParticleSystemTemplate::isHeatHaze). */
+	Bool usesHazeTexture( void ) const;
+
 	// snapshot methods
 	virtual void crc( Xfer *xfer );
 	virtual void xfer( Xfer *xfer );
@@ -720,6 +725,10 @@ public:
 		* (W3DParticleSys.cpp, FIRE_LOOK_SAMPLING in ffshader.h).  Drawing only. */
 	Bool isFireLook( void ) const { return m_fireLook; }
 
+	/** "MuzzleFlash = Yes": a gun's flash under FireLook.  The shot has a light of its own, so the
+		* flame gives none to the Firelight option and no heat to the haze. */
+	Bool isMuzzleFlash( void ) const { return m_muzzleFlash; }
+
 	/** "HeatHaze = Yes": the system's particles bend the air behind them under the Heat Haze option,
 		* summed like a missile's exhaust (W3DParticleSys.cpp, m_frameExhausts), whatever its shader or
 		* priority: an afterburner, a hot gun barrel.  An alpha system keyed fully transparent still
@@ -787,6 +796,7 @@ protected:
 	Bool											m_explosionDebrisTrail;						///< switched off with the DebrisTrails option (client only)
 	Bool											m_smokeOff;												///< makes no particles: the Smoke option is Off (client only)
 	Bool											m_fireLook;												///< drawn with the Direct3D 11 fire look (client only)
+	Bool											m_muzzleFlash;										///< a FireLook flame that casts no light or heat (client only)
 	Bool											m_heatHaze;												///< bends the air behind it under the Heat Haze option (client only)
 	AsciiString								m_classicLookName;								///< the EA system it draws as under Classic Graphics (client only)
 	Bool											m_emissive;												///< alpha blended but takes no light and casts no smoke shadow (client only)

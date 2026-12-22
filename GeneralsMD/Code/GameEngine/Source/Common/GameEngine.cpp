@@ -120,6 +120,7 @@
 #include "GameLogic/SidesList.h"
 
 #include "GameClient/CampaignManager.h"		// -campaign
+#include "GameClient/ChallengeGenerals.h"		// -campaign with a challenge
 #include "GameClient/ChromaKeyboard.h"
 #include "GameClient/CinemaDirector.h"
 #include "GameClient/Display.h"
@@ -246,6 +247,19 @@ void initSubsystem(SUBSYSTEM*& sysref, AsciiString name, SUBSYSTEM* sys, Xfer *p
 }
 
 //-------------------------------------------------------------------------------------------------
+/** A store a faction is made of.  With -modfactions the plain load sees retail's files only, and
+	* then each mod's load under that mod's names (INI::loadModPasses); a mod's Default\ file never
+	* loads.  With no full -mod this is initSubsystem. */
+//-------------------------------------------------------------------------------------------------
+template<class SUBSYSTEM>
+void initFactionSubsystem(SUBSYSTEM*& sysref, AsciiString name, SUBSYSTEM* sys, Xfer *pXfer, const char* path1,
+													const char* path2, const char* dirpath = NULL)
+{
+	initSubsystem(sysref, name, sys, pXfer, path1, path2, dirpath);
+	INI::loadModPasses(dirpath != NULL ? dirpath : path2, pXfer, dirpath != NULL);
+}
+
+//-------------------------------------------------------------------------------------------------
 #if defined(_WIN32)
 extern HINSTANCE ApplicationHInstance;  ///< our application instance
 extern CComModule _Module;		// ATL's module, for the embedded browser's COM; nothing off Windows uses COM
@@ -326,6 +340,47 @@ static void checksumFileContents( XferCRC &xferCRC, const char *path )
 	char *contents = file->readEntireAndClose();
 	xferCRC.xferUser( contents, fileSize );
 	delete [] contents;
+}
+
+/** A mod's own models place its units' fire points, turret pivots and docks as retail's do, so two
+	* machines with the same mod INIs and different mod models (an art-only update of the mod) would join and
+	* split on the first shot.  Each mod's models go in whole, under the M<n>~ name that reaches its copy. */
+static void checksumModModels( XferCRC &xferCRC )
+{
+	for (Int mod = 0; TheGlobalData->m_modFactions && mod < (Int)TheGlobalData->m_mods.size(); ++mod)
+	{
+		FilenameList models;
+		TheFileSystem->setFocus( mod );
+		TheFileSystem->getFileListInDirectory( AsciiString( "Art\\W3D\\" ), AsciiString( "*.w3d" ), models, TRUE );
+		TheFileSystem->setFocus( FILE_FOCUS_ALL );
+		// ponytail: whole files read at every start (ShockWave's 124 MB archive); the model cache of
+		// checksumModels if a mod's start gets slow
+		for (FilenameListIter it = models.begin(); it != models.end(); ++it)
+		{
+			const char *path = it->str();
+			const char *name = strrchr( path, '\\' ) ? strrchr( path, '\\' ) + 1 : path;
+			AsciiString prefixed( std::string( path, name - path ).c_str() );
+			AsciiString modName;
+			modName.format( "M%d~%s", mod + 1, name );
+			prefixed.concat( modName );
+			checksumFileContents( xferCRC, prefixed.str() );
+		}
+		DEBUG_LOG(("MODNS M%d~ models in the INI CRC: %d\n", mod + 1, (Int)models.size()));
+	}
+}
+
+/** The same for the command buttons and sets: with -modfactions each mod's copy after retail's, as
+	* ControlBar::init loads them. */
+static void checksumFactionFile( XferCRC &xferCRC, const char *path )
+{
+	checksumFileContents( xferCRC, path );
+	for (Int mod = 0; TheGlobalData->m_modFactions && mod < (Int)TheGlobalData->m_mods.size(); ++mod)
+	{
+		TheFileSystem->setFocus( mod );
+		if (TheFileSystem->doesFileExist( path ))
+			checksumFileContents( xferCRC, path );
+		TheFileSystem->setFocus( FILE_FOCUS_ALL );
+	}
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -498,6 +553,7 @@ static void checksumModels( XferCRC &xferCRC )
 		if( i < modelCount && strncmp( model.str(), SHOWCASE_SCENE_PREFIX, sizeof( SHOWCASE_SCENE_PREFIX ) - 1 ) == 0 )
 			continue;
 
+		// retail's and the fork's models only; a mod's own are checksumModModels'
 		const Bool loose = TheLocalFileSystem->doesFileExist( model.str() );
 		// a fork texture with no loose copy is drawn from nowhere the CRC could vouch for: left out
 		AsciiString source = loose ? model
@@ -1417,11 +1473,14 @@ void GameEngine::init( int argc, char *argv[] )
 	#endif/////////////////////////////////////////////////////////////////////////////////////////////
 
 
-		initSubsystem(TheScienceStore,"TheScienceStore", MSGNEW("GameEngineSubsystem") ScienceStore(), &xferCRC, "Data\\INI\\Default\\Science.ini", "Data\\INI\\Science.ini");
+		// -modfactions: which names each mod defines, read before any of its files load
+		if (TheGlobalData->m_modFactions)
+			TheModNamespace.scanMods();
+		initFactionSubsystem(TheScienceStore,"TheScienceStore", MSGNEW("GameEngineSubsystem") ScienceStore(), &xferCRC, "Data\\INI\\Default\\Science.ini", "Data\\INI\\Science.ini");
 		// A name EA already defined is edited in place and only the fields written here change; a new name is added
 		ini.load( AsciiString( "Data\\INI\\ScienceReforged.ini" ), INI_LOAD_MULTIFILE, &xferCRC );
 		initSubsystem(TheMultiplayerSettings,"TheMultiplayerSettings", MSGNEW("GameEngineSubsystem") MultiplayerSettings(), &xferCRC, "Data\\INI\\Default\\Multiplayer.ini", "Data\\INI\\Multiplayer.ini");
-		// The fork's player colours, after EA's eight
+		// The fork's player colours, after EA's eight (or a mod's own list)
 		ini.load( AsciiString( "Data\\INI\\MultiplayerReforged.ini" ), INI_LOAD_OVERWRITE, &xferCRC );
 		initSubsystem(TheTerrainTypes,"TheTerrainTypes", MSGNEW("GameEngineSubsystem") TerrainTypeCollection(), &xferCRC, "Data\\INI\\Default\\Terrain.ini", "Data\\INI\\Terrain.ini");
 		initSubsystem(TheTerrainRoads,"TheTerrainRoads", MSGNEW("GameEngineSubsystem") TerrainRoadCollection(), &xferCRC, "Data\\INI\\Default\\Roads.ini", "Data\\INI\\Roads.ini");
@@ -1446,7 +1505,7 @@ void GameEngine::init( int argc, char *argv[] )
 		//
 		// Missing music used to end the process here, with setQuitting and not one word anywhere: the
 		// game started, the window appeared for a moment and it closed again.  A player who deleted
-		// Music.big to save space got that and no way to find out
+		// Music.big to save space, or a mod that ships without music, got that and no way to find out
 		// why.  Music is not a thing the game needs to run - the audio manager already plays nothing
 		// when it has nothing - so say so in the log and carry on.
 		//
@@ -1466,10 +1525,11 @@ void GameEngine::init( int argc, char *argv[] )
 		initSubsystem(TheMessageStream,"TheMessageStream", createMessageStream(), NULL);
 		initSubsystem(TheSidesList,"TheSidesList", MSGNEW("GameEngineSubsystem") SidesList(), NULL);
 		initSubsystem(TheCaveSystem,"TheCaveSystem", MSGNEW("GameEngineSubsystem") CaveSystem(), NULL);
-		initSubsystem(TheRankInfoStore,"TheRankInfoStore", MSGNEW("GameEngineSubsystem") RankInfoStore(), &xferCRC, NULL, "Data\\INI\\Rank.ini");
+		// -modfactions: each mod's own Rank.ini, the table its factions climb (RankInfoStore::getRankInfo)
+		initFactionSubsystem(TheRankInfoStore,"TheRankInfoStore", MSGNEW("GameEngineSubsystem") RankInfoStore(), &xferCRC, NULL, "Data\\INI\\Rank.ini");
 		// Ranks 6 to 10, the talent ranks, appended after EA's five; an existing rank is edited in place
 		ini.load( AsciiString( "Data\\INI\\RankReforged.ini" ), INI_LOAD_MULTIFILE, &xferCRC );
-		initSubsystem(ThePlayerTemplateStore,"ThePlayerTemplateStore", MSGNEW("GameEngineSubsystem") PlayerTemplateStore(), &xferCRC, "Data\\INI\\Default\\PlayerTemplate.ini", "Data\\INI\\PlayerTemplate.ini");
+		initFactionSubsystem(ThePlayerTemplateStore,"ThePlayerTemplateStore", MSGNEW("GameEngineSubsystem") PlayerTemplateStore(), &xferCRC, "Data\\INI\\Default\\PlayerTemplate.ini", "Data\\INI\\PlayerTemplate.ini");
 		// The fork's own factions: a new name is added after EA's, an existing one is edited in place
 		ini.load( AsciiString( "Data\\INI\\PlayerTemplateReforged.ini" ), INI_LOAD_MULTIFILE, &xferCRC );
 		initSubsystem(TheParticleSystemManager,"TheParticleSystemManager", createParticleSystemManager(), NULL);
@@ -1482,7 +1542,7 @@ void GameEngine::init( int argc, char *argv[] )
 	#endif/////////////////////////////////////////////////////////////////////////////////////////////
     
     
-		initSubsystem(TheFXListStore,"TheFXListStore", MSGNEW("GameEngineSubsystem") FXListStore(), &xferCRC, "Data\\INI\\Default\\FXList.ini", "Data\\INI\\FXList.ini");
+		initFactionSubsystem(TheFXListStore,"TheFXListStore", MSGNEW("GameEngineSubsystem") FXListStore(), &xferCRC, "Data\\INI\\Default\\FXList.ini", "Data\\INI\\FXList.ini");
 		/* The fork's own detonation light, on top of EA's list.  It is a separate file rather than a
 			 loose copy of FXList.ini because a loose copy shadows the whole 190K shipped file: it goes
 			 stale against every patch, it cannot be reviewed, and - since it lands in the INI CRC below -
@@ -1490,22 +1550,22 @@ void GameEngine::init( int argc, char *argv[] )
 		TheFXListStore->setClassicDropsBlocks( TheGlobalData->m_classicGraphics );
 		ini.load( AsciiString( "Data\\INI\\FXListReforged.ini" ), INI_LOAD_OVERWRITE, &xferCRC );
 		TheFXListStore->setClassicDropsBlocks( FALSE );
-		initSubsystem(TheWeaponStore,"TheWeaponStore", MSGNEW("GameEngineSubsystem") WeaponStore(), &xferCRC, NULL, "Data\\INI\\Weapon.ini");
+		initFactionSubsystem(TheWeaponStore,"TheWeaponStore", MSGNEW("GameEngineSubsystem") WeaponStore(), &xferCRC, NULL, "Data\\INI\\Weapon.ini");
 		/* Weapons of the fork's own that BalanceReforged.ini hands out.  It cannot add one, and borrowing
-			 one of EA's that nothing fires broke whenever a Weapon.ini left it out (the Paladin found no
-			 infantry laser and crashed); a new name here exists whatever Weapon.ini loaded. */
+			 one of EA's that nothing fires broke under a mod whose Weapon.ini leaves it out (Contra's Paladin
+			 found no infantry laser and crashed); a new name here exists whatever Weapon.ini loaded. */
 		ini.load( AsciiString( "Data\\INI\\WeaponReforged.ini" ), INI_LOAD_OVERWRITE, &xferCRC );
-		initSubsystem(TheObjectCreationListStore,"TheObjectCreationListStore", MSGNEW("GameEngineSubsystem") ObjectCreationListStore(), &xferCRC, "Data\\INI\\Default\\ObjectCreationList.ini", "Data\\INI\\ObjectCreationList.ini");
+		initFactionSubsystem(TheObjectCreationListStore,"TheObjectCreationListStore", MSGNEW("GameEngineSubsystem") ObjectCreationListStore(), &xferCRC, "Data\\INI\\Default\\ObjectCreationList.ini", "Data\\INI\\ObjectCreationList.ini");
 		/* Lists EA left out or got wrong, before any object names one: a list parsed again is cleared
 			 and replaced whole, and a new name is simply added. */
 		ini.load( AsciiString( "Data\\INI\\ObjectCreationListReforged.ini" ), INI_LOAD_OVERWRITE, &xferCRC );
-		initSubsystem(TheLocomotorStore,"TheLocomotorStore", MSGNEW("GameEngineSubsystem") LocomotorStore(), &xferCRC, NULL, "Data\\INI\\Locomotor.ini");
-		initSubsystem(TheSpecialPowerStore,"TheSpecialPowerStore", MSGNEW("GameEngineSubsystem") SpecialPowerStore(), &xferCRC, "Data\\INI\\Default\\SpecialPower.ini", "Data\\INI\\SpecialPower.ini");
+		initFactionSubsystem(TheLocomotorStore,"TheLocomotorStore", MSGNEW("GameEngineSubsystem") LocomotorStore(), &xferCRC, NULL, "Data\\INI\\Locomotor.ini");
+		initFactionSubsystem(TheSpecialPowerStore,"TheSpecialPowerStore", MSGNEW("GameEngineSubsystem") SpecialPowerStore(), &xferCRC, "Data\\INI\\Default\\SpecialPower.ini", "Data\\INI\\SpecialPower.ini");
 		/* Powers edited in place (a scan Frenzy should not give) and the Demolitions General's own
 			 Rebel Ambush, before any object names one. */
 		ini.load( AsciiString( "Data\\INI\\SpecialPowerReforged.ini" ), INI_LOAD_MULTIFILE, &xferCRC );
-		initSubsystem(TheDamageFXStore,"TheDamageFXStore", MSGNEW("GameEngineSubsystem") DamageFXStore(), &xferCRC, NULL, "Data\\INI\\DamageFX.ini");
-		initSubsystem(TheArmorStore,"TheArmorStore", MSGNEW("GameEngineSubsystem") ArmorStore(), &xferCRC, NULL, "Data\\INI\\Armor.ini");
+		initFactionSubsystem(TheDamageFXStore,"TheDamageFXStore", MSGNEW("GameEngineSubsystem") DamageFXStore(), &xferCRC, NULL, "Data\\INI\\DamageFX.ini");
+		initFactionSubsystem(TheArmorStore,"TheArmorStore", MSGNEW("GameEngineSubsystem") ArmorStore(), &xferCRC, NULL, "Data\\INI\\Armor.ini");
 		initSubsystem(TheBuildAssistant,"TheBuildAssistant", MSGNEW("GameEngineSubsystem") BuildAssistant, NULL);
 
 
@@ -1518,7 +1578,7 @@ void GameEngine::init( int argc, char *argv[] )
 
 
 
-		initSubsystem(TheThingFactory,"TheThingFactory", createThingFactory(), &xferCRC, "Data\\INI\\Default\\Object.ini", NULL, "Data\\INI\\Object");
+		initFactionSubsystem(TheThingFactory,"TheThingFactory", createThingFactory(), &xferCRC, "Data\\INI\\Default\\Object.ini", NULL, "Data\\INI\\Object");
 		/* The fork's balance, written over EA's numbers after every object, weapon and armor exists.
 			 MULTIFILE edits a template in place and leaves every field the file does not name as EA
 			 wrote it, so the file holds the changes and nothing else; an Armor block still replaces
@@ -1546,7 +1606,7 @@ void GameEngine::init( int argc, char *argv[] )
 	#endif/////////////////////////////////////////////////////////////////////////////////////////////
     
     
-		initSubsystem(TheUpgradeCenter,"TheUpgradeCenter", MSGNEW("GameEngineSubsystem") UpgradeCenter, &xferCRC, "Data\\INI\\Default\\Upgrade.ini", "Data\\INI\\Upgrade.ini");
+		initFactionSubsystem(TheUpgradeCenter,"TheUpgradeCenter", MSGNEW("GameEngineSubsystem") UpgradeCenter, &xferCRC, "Data\\INI\\Default\\Upgrade.ini", "Data\\INI\\Upgrade.ini");
 		// An upgrade parsed again is edited in place, so this file names only what changes
 		ini.load( AsciiString( "Data\\INI\\UpgradeReforged.ini" ), INI_LOAD_MULTIFILE, &xferCRC );
 		/* Command buttons and sets, which the AI, the scripts and the build checks read: logic's, so
@@ -1567,11 +1627,16 @@ void GameEngine::init( int argc, char *argv[] )
 
 	
 		initSubsystem(TheAI,"TheAI", MSGNEW("GameEngineSubsystem") AI(), &xferCRC,  "Data\\INI\\Default\\AIData.ini", "Data\\INI\\AIData.ini");
+		/* -modfactions: each mod's sides' build lists and skill sets, under "M<n>~<side>".  Unlike the
+			 other faction files this one reads the mod's Default\ copy too: ShockWave and The End of Days
+			 keep their whole AIData there, as retail does, and End of Days' AIData.ini is an empty block. */
+		INI::loadModPasses( "Data\\INI\\Default\\AIData.ini", &xferCRC );
+		INI::loadModPasses( "Data\\INI\\AIData.ini", &xferCRC );
 		// SideInfo and SkirmishBuildList for the fork's factions: a side named again is edited, a new one added
 		ini.load( AsciiString( "Data\\INI\\AIDataReforged.ini" ), INI_LOAD_MULTIFILE, &xferCRC );
 		initSubsystem(TheGameLogic,"TheGameLogic", createGameLogic(), NULL);
 		initSubsystem(TheTeamFactory,"TheTeamFactory", MSGNEW("GameEngineSubsystem") TeamFactory(), NULL);
-		initSubsystem(TheCrateSystem,"TheCrateSystem", MSGNEW("GameEngineSubsystem") CrateSystem(), &xferCRC, "Data\\INI\\Default\\Crate.ini", "Data\\INI\\Crate.ini");
+		initFactionSubsystem(TheCrateSystem,"TheCrateSystem", MSGNEW("GameEngineSubsystem") CrateSystem(), &xferCRC, "Data\\INI\\Default\\Crate.ini", "Data\\INI\\Crate.ini");
 		initSubsystem(ThePlayerList,"ThePlayerList", MSGNEW("GameEngineSubsystem") PlayerList(), NULL);
 		initSubsystem(TheRecorder,"TheRecorder", createRecorder(), NULL);
 		initSubsystem(TheRadar,"TheRadar", createRadar(), NULL);
@@ -1629,13 +1694,14 @@ void GameEngine::init( int argc, char *argv[] )
 
 		// TheCommandStore parses these without the checksum, and the AI builds and hunts from them
 		checksumFileContents( xferCRC, "Data\\INI\\Default\\CommandButton.ini" );
-		checksumFileContents( xferCRC, "Data\\INI\\CommandButton.ini" );
-		checksumFileContents( xferCRC, "Data\\INI\\CommandSet.ini" );
+		checksumFactionFile( xferCRC, "Data\\INI\\CommandButton.ini" );
+		checksumFactionFile( xferCRC, "Data\\INI\\CommandSet.ini" );
 		checksumFileContents( xferCRC, "Data\\INI\\CommandSetReforged.ini" );
 		// TheChallengeGenerals loads it without the checksum, and its StartsEnabled decides the Random
 		// pool's candidates and whether a seat gets its starting buildings (GameLogic::startNewGame)
 		checksumFileContents( xferCRC, "Data\\INI\\ChallengeMode.ini" );
 		checksumModels( xferCRC );
+		checksumModModels( xferCRC );
 
 		xferCRC.close();
 		TheWritableGlobalData->m_iniCRC = xferCRC.getCRC();
@@ -1722,6 +1788,27 @@ void GameEngine::init( int argc, char *argv[] )
 			TheCampaignManager->setGameDifficulty( DIFFICULTY_NORMAL );
 			if (TheCampaignManager->getCurrentMission())
 				TheWritableGlobalData->m_initialFile = TheCampaignManager->getCurrentMap();
+			// a challenge plays its general's army in slot 0, as the challenge menu sets it (setGeneralCampaign)
+			const Campaign *campaign = TheCampaignManager->getCurrentCampaign();
+			const GeneralPersona *persona = campaign && campaign->m_isChallengeCampaign && TheChallengeGenerals
+				? TheChallengeGenerals->getPlayerGeneralByCampaignName( campaign->m_name ) : NULL;
+			const Int templateNum = persona ? ThePlayerTemplateStore->getTemplateNumByName( persona->getPlayerTemplateName() ) : -1;
+			if (templateNum >= 0)
+			{
+				TheChallengeGenerals->setCurrentPlayerTemplateNum( templateNum );
+				// the challenge menu's setup of its game (ChallengeMenuInit), which no menu ran here
+				if (TheChallengeGameInfo == NULL)
+					TheChallengeGameInfo = NEW SkirmishGameInfo;
+				TheChallengeGameInfo->init();
+				TheChallengeGameInfo->clearSlotList();
+				TheChallengeGameInfo->reset();
+				TheChallengeGameInfo->enterGame();
+				TheChallengeGameInfo->setMap( TheCampaignManager->getCurrentMap() );
+				GameSlot slot;
+				slot.setState( SLOT_PLAYER, ThePlayerTemplateStore->getNthPlayerTemplate( templateNum )->getDisplayName() );
+				slot.setPlayerTemplate( templateNum );
+				TheChallengeGameInfo->setSlot( 0, slot );
+			}
 			DEBUG_LOG(("-campaign: %s %s -> '%s'\n", TheGlobalData->m_initialCampaign.str(),
 				TheGlobalData->m_initialMission.str(), TheGlobalData->m_initialFile.str()));
 		}
@@ -1775,16 +1862,18 @@ void GameEngine::init( int argc, char *argv[] )
 		}
 
 		// 
-		if (TheMapCache && TheGlobalData->m_shellMapOn)
+		// the menus' map Options picked (MenuBackground): Zero Hour's, the base game's or a mod's
 		{
-			AsciiString lowerName = TheGlobalData->m_shellMapName;
-			lowerName.toLower();
-
-			MapCache::const_iterator it = TheMapCache->find(lowerName);
-			if (it == TheMapCache->end())
-			{
+			OptionPreferences pref;
+			OptionPreferences::const_iterator picked = pref.find( "MenuBackground" );
+			Shell_useMenuBackground( picked != pref.end() ? picked->second : AsciiString() );
+		}
+		if (TheMapCache && TheGlobalData->m_shellMapOn && TheMapCache->findMap( TheGlobalData->m_shellMapName ) == NULL)
+		{
+			// a picked map that does not load gives way to Zero Hour's before the menus go dark
+			Shell_useMenuBackground( AsciiString() );
+			if (TheMapCache->findMap( TheGlobalData->m_shellMapName ) == NULL)
 				TheWritableGlobalData->m_shellMapOn = FALSE;
-			}
 		}
 
 		if(!TheGlobalData->m_playIntro)
@@ -1828,7 +1917,7 @@ void GameEngine::init( int argc, char *argv[] )
 	{
 		// an unnamed enum, so the ErrorCode catch above does not take it
 		AsciiString why;
-		why.format("GameEngine::init failed with INI error 0x%08x: game data names something that is not there or cannot be used.", (UnsignedInt)code);
+		why.format("GameEngine::init failed with INI error 0x%08x: game data (a mod's INI?) names something that is not there or cannot be used.", (UnsignedInt)code);
 		RELEASE_CRASH((why.str()));
 
 	}
@@ -3097,6 +3186,46 @@ static void updateShellScreenShot( void )
 	}
 }
 
+/* What every army of an unattended run was made of, whoever made it: factory, special power or script.
+ * The score keeper's own list leaves out what scores nothing, and a mod's stray object (a cinematic
+ * extra, a dummy) is exactly that. */
+struct ArmyEntry
+{
+	std::set< ObjectID > seen;		///< every one of the template ever seen alive
+	AsciiString madeBy;						///< what made the first one, "-" when nothing alive did
+};
+typedef std::map< std::pair< Int, AsciiString >, ArmyEntry > ArmyCensus;
+static ArmyCensus s_armyCensus;
+
+static void countArmies( void )
+{
+	for (Object *obj = TheGameLogic->getFirstObject(); obj != NULL; obj = obj->getNextObject())
+	{
+		const Player *owner = obj->getControllingPlayer();
+		if (obj->isKindOf( KINDOF_PROJECTILE ) || !owner->isPlayableSide() || owner->isPlayerObserver())
+			continue;
+		ArmyEntry &entry = s_armyCensus[ std::make_pair( owner->getPlayerIndex(), obj->getTemplate()->getName() ) ];
+		if (entry.seen.empty())
+		{
+			const Object *producer = TheGameLogic->findObjectByID( obj->getProducerID() );
+			entry.madeBy = producer ? producer->getTemplate()->getName() : AsciiString( "-" );
+		}
+		entry.seen.insert( obj->getID() );
+	}
+}
+
+static void logArmies( void )
+{
+	for (ArmyCensus::const_iterator it = s_armyCensus.begin(); it != s_armyCensus.end(); ++it)
+	{
+		const ThingTemplate *thing = TheThingFactory->findTemplate( it->first.second );
+		AsciiString shown;
+		shown.translate( thing->getDisplayName() );
+		DEBUG_LOG(("HEADLESS ARMY %d %d %s from %s cost %d %s\n", it->first.first, (Int)it->second.seen.size(),
+							 it->first.second.str(), it->second.madeBy.str(), thing->friend_getBuildCost(), shown.str()));
+	}
+}
+
 static void updateHeadlessRun( void )
 {
 	/* -autoskirmish counts as unattended even when it draws.  THREADING-ROADMAP.md section 0 step 4
@@ -3233,6 +3362,33 @@ static void updateHeadlessRun( void )
 									p->countObjects( MAKE_KINDOF_MASK( KINDOF_AIRCRAFT ), nothing );
 			if (units > peakUnits[ i ])
 				peakUnits[ i ] = units;
+		}
+		countArmies();
+	}
+
+	// -modfactions: whose objects each side is made of, ten seconds in
+	if (TheGlobalData->m_modFactions && frame == 300)
+	{
+		Int total[ MAX_PLAYER_COUNT ] = { 0 }, namespaced[ MAX_PLAYER_COUNT ] = { 0 };
+		AsciiString example[ MAX_PLAYER_COUNT ];
+		for (Object *obj = TheGameLogic->getFirstObject(); obj != NULL; obj = obj->getNextObject())
+		{
+			const Int index = obj->getControllingPlayer()->getPlayerIndex();
+			++total[ index ];
+			if (strchr( obj->getTemplate()->getName().str(), '~' ) != NULL)
+			{
+				++namespaced[ index ];
+				if (example[ index ].isEmpty())
+					example[ index ] = obj->getTemplate()->getName();
+			}
+		}
+		for (Int i = 0; i < ThePlayerList->getPlayerCount() && i < MAX_PLAYER_COUNT; ++i)
+		{
+			Player *p = ThePlayerList->getNthPlayer( i );
+			if (!p->isPlayableSide() || p->isPlayerObserver())
+				continue;
+			DEBUG_LOG(("MODNS frame %d player %d plays %s: %d objects, %d of them a mod's, e.g. %s\n", frame, i,
+								 p->getPlayerTemplate()->getName().str(), total[ i ], namespaced[ i ], example[ i ].str()));
 		}
 	}
 
@@ -3386,6 +3542,7 @@ static void updateHeadlessRun( void )
 		if (p->isSkirmishAIPlayer())
 			p->logAIPersonaSummary();
 	}
+	logArmies();
 
 	/* The score screen's graphs as numbers, for whatever reads a match afterwards (the Bot Cup's
 		 overlays): every sample, every player's build order and every event, one line each, the
@@ -4208,7 +4365,7 @@ void GameEngine::execute( void )
 					{
 					}
 					/* A C++ throw carries no exception record, so the report's "Last error" stayed empty
-						 and named nothing (crash reports 1194 and 1198).  Say
+						 and named nothing (crash reports 1194 and 1198, both Shockwave Chaos matches).  Say
 						 what was thrown; a fault the SEH translator dumped keeps the old reason. */
 					char why[ 160 ];
 					try
@@ -4224,10 +4381,10 @@ void GameEngine::execute( void )
 						snprintf( why, sizeof(why), "Uncaught ErrorCode 0x%08x in GameEngine::update", (UnsignedInt)ec );
 					}
 					// The INI_* codes are an unnamed enum, so the ErrorCode catch does not take them: a
-					// module meeting data it cannot use threw one at a map load (reports 1893-1899).
+					// module meeting data it cannot use threw one at a mod's map load (reports 1893-1899).
 					catch (decltype(INI_INVALID_DATA) code)
 					{
-						snprintf( why, sizeof(why), "Uncaught INI error 0x%08x in GameEngine::update: game data names something that is not there or cannot be used", (UnsignedInt)code );
+						snprintf( why, sizeof(why), "Uncaught INI error 0x%08x in GameEngine::update: game data (a mod's INI?) names something that is not there or cannot be used", (UnsignedInt)code );
 					}
 					catch (XferStatus status)
 					{

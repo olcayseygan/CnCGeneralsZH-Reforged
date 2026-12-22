@@ -1299,6 +1299,8 @@ list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedHudTouchPc(America|China|Gl
 # The lobbies' platform marks (Tools/platform_icons.py): a name of the fork's own, drawn only before a player's name in
 # the menus, so a build without them still joins one with them.
 list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedPlatforms\\.tga$")
+# The options screen's icons (Tools/options_icons.py): the same, drawn only on that screen.
+list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedOptionsIcons\\.tga$")
 # The versus load screen's hillside (LSScene.w3d and its LSGround* textures): names of the fork's own, drawn only
 # while a match loads, so a build without them still joins one with them (checksumModels skips LSScene too).
 list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^[Ll][Ss][Gg][Rr][Oo][Uu][Nn][Dd].*\\.([tT][gG][aA]|[dD][dD][sS])$")
@@ -2218,13 +2220,16 @@ add_custom_command(TARGET generals POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_directory
           ${CMAKE_CURRENT_SOURCE_DIR}/Data/French
           ${CMAKE_CURRENT_SOURCE_DIR}/../Run/Data/French
+  COMMAND ${CMAKE_COMMAND} -E copy_directory
+          ${CMAKE_CURRENT_SOURCE_DIR}/Data/Arabic
+          ${CMAKE_CURRENT_SOURCE_DIR}/../Run/Data/Arabic
   # The startup splash.  WinMain loads it from a loose file next to the exe, so
   # the fork's own artwork is a tracked master here rather than a hand-made file
   # in gitignored Run/.
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
           ${CMAKE_CURRENT_SOURCE_DIR}/Data/Install_Final.bmp
           ${CMAKE_CURRENT_SOURCE_DIR}/../Run/
-  # The three command bar plates per side, the smoke signals' ground marks and the
+  # The three command bar plates per side, the pings' ground light and the
   # SupW uplink's pink laser strip (Tools/pink_laser.py).  A loose texture beats every .big,
   # so these land in Run/Art/Textures where the W3D file system looks first.
   COMMAND ${CMAKE_COMMAND} -E copy_directory
@@ -3480,7 +3485,7 @@ if(Python3_Interpreter_FOUND)
 
   # A translation is a .str of thousands of lines, and one printf directive lost or reordered in any
   # of them reads the wrong argument the moment that line is formatted.  The check parses the tracked
-  # Turkish, German, Ukrainian, Russian and French masters the way GameText.cpp does, and against
+  # Turkish, German, Ukrainian, Russian, French and Arabic masters the way GameText.cpp does, and against
   # Run/EnglishZH.big when it is there.
   add_test(NAME gametext_selfcheck
            COMMAND ${Python3_EXECUTABLE}

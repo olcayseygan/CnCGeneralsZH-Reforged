@@ -139,6 +139,75 @@ TEST(dense_grass_simplifies_across_the_whole_view_before_reducing_coverage)
 	CHECK(opening.blades>0);
 }
 
+TEST(a_pan_does_not_switch_blades_on_and_off_over_the_whole_view)
+{
+	using namespace GrassDetail;
+	const int cells = BladeShade::CELLS*BladeShade::CELLS;
+	const auto asked = [&](int patches) {
+		DenseLevel lod(300.f,true);
+		lod.limitDetail(patches*cells,patches);
+		return lod.blades;
+	};
+	// Ultra at the game's own height: the edge of the view goes back and forth between 140 and 146 patches
+	float shown = asked(143), jitter = 0, step = 0;
+	for (int picture=0; picture<120; ++picture) {
+		const int patches = picture%2 ? 140 : 146;
+		const float next = followed(shown,asked(patches),1.f);
+		step = std::max(step,fabsf(next-shown)/shown);
+		jitter = std::max(jitter,fabsf(asked(patches)-asked(286-patches))/asked(143));
+		shown = next;
+	}
+	CHECK(jitter > .1f);
+	CHECK(step < .01f);
+	for (int picture=0; picture<20*DENSITY_PICTURES; ++picture) shown = followed(shown,asked(140),1.f);
+	CHECK(fabsf(shown-asked(140)) < .0001f); // a camera at rest draws what it always drew
+	// a zoom out never draws a close-up's density
+	CHECK(followed(1.f,.1f,1.f) <= MOST_OVER_ASKED*.1f);
+	CHECK(followed(1.f,.1f,.1f) <= MOST_OVER_BUDGET*.1f);
+	CHECK_EQ(followed(.3f,0.f,1.f),0.f);
+}
+
+TEST(a_patch_uploads_more_blades_than_it_draws)
+{
+	using namespace GrassDetail;
+	for (float drawn=0; drawn<=1; drawn+=.01f)
+		CHECK(uploaded(drawn)>=drawn && uploaded(drawn)>=LEAST_UPLOADED && uploaded(drawn)<=1);
+	int trips = 0;
+	for (float has=uploaded(.19f), drawn=.19f; drawn<=1; drawn+=.01f) {
+		if (drawn<=has) continue;
+		has = uploaded(drawn);
+		++trips;
+	}
+	CHECK(trips<=2); // from the game's own height all the way in
+}
+
+TEST(after_a_jump_the_blades_wait_for_the_whole_view_and_then_fade_in_together)
+{
+	using namespace GrassDetail;
+	CHECK_EQ(bladesShown(0.f,true,0),1.f); // every patch made it into the jump's own picture
+	CHECK_EQ(bladesShown(1.f,true,164),0.f);
+	CHECK_EQ(bladesShown(0.f,false,1),0.f);
+	float shown = bladesShown(0.f,false,0);
+	CHECK(shown>0 && shown<.1f);
+	shown = bladesShown(shown,false,3); // a pan during the fade does not take them out again
+	CHECK(shown>.05f);
+	for (int picture=0; picture<BLADE_FADE_PICTURES; ++picture) shown = bladesShown(shown,false,0);
+	CHECK_EQ(shown,1.f);
+	CHECK_EQ(bladesShown(1.f,false,12),1.f);
+}
+
+TEST(a_jump_is_a_view_that_has_little_of_the_last_picture_left)
+{
+	using namespace GrassDetail;
+	CHECK(newView(0,0)); // the first picture
+	CHECK(newView(14,120)); // a minimap click
+	CHECK(newView(34,100)); // a cut from a wide shot to a close one of the same spot
+	CHECK(!newView(164,0) && !jumped(0,164,164,0)); // a camera at rest
+	CHECK(!newView(152,12) && !jumped(12,164,152,12)); // the strip a pan uncovers
+	CHECK(!newView(33,0) && jumped(102,135,33,0)); // the camera reset from close up: a cut outwards
+	CHECK(!newView(90,57) && jumped(57,147,90,57)); // a minimap click nearby
+}
+
 TEST(dense_grass_roots_and_clump_indices_are_stable_and_bounded)
 {
 	using namespace GrassDetail;

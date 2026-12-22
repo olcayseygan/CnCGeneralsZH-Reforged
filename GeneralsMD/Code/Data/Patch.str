@@ -142,6 +142,119 @@ GUI:SignalOnMyWayPlaced
 "%s: on my way here!"
 END
 
+GUI:SignalScoutPlaced
+"%s: this needs scouting."
+END
+
+GUI:SignalEnemyPlaced
+"%s: enemy here!"
+END
+
+// A signal put on a unit or a building: who, the wheel's word (GUI:Ping...) and the target's name.
+GUI:SignalOnTarget
+"%s: %s, %s"
+END
+
+// The chat box over the command bar: the mark on a line sent to allies alone, and the audience keys
+GUI:ChatAlliesChip
+"ALLIES"
+END
+
+GUI:ChatEveryone
+"Everyone"
+END
+
+GUI:ChatAllies
+"Allies"
+END
+
+GUI:ChatObservers
+"Observers"
+END
+
+// Alt and a click on a piece of the HUD, told to the allies in chat after the player's name
+GUI:CallCash
+"$%s in the bank"
+END
+
+GUI:CallEnergy
+"%d power to spare"
+END
+
+GUI:CallEnergyShort
+"%d power short"
+END
+
+GUI:CallReady
+"%s: ready"
+END
+
+GUI:CallShortOfCash
+"%s: $%d short"
+END
+
+GUI:CallBuyable
+"%s: can buy it"
+END
+
+GUI:CallNotYet
+"%s: not yet"
+END
+
+// The match's feed at the top left: a player's name stands before each word and what it is about as a picture
+GUI:FeedBuilt
+"BUILT"
+END
+
+GUI:FeedReady
+"READY"
+END
+
+GUI:FeedFired
+"FIRED"
+END
+
+GUI:FeedUsed
+"USED"
+END
+
+GUI:FeedRank
+"RANK %d"
+END
+
+GUI:FeedLost
+"LOST"
+END
+
+GUI:FeedCaptured
+"CAPTURED"
+END
+
+GUI:FeedBounty
+"BOUNTY"
+END
+
+GUI:FeedDefeated
+"DEFEATED"
+END
+
+GUI:FeedLeft
+"LEFT"
+END
+
+GUI:FeedNoDozer
+"NO DOZER LEFT"
+END
+
+GUI:FeedNoWorker
+"NO WORKER LEFT"
+END
+
+// The line over the command bar when an order is refused for want of money
+GUI:RefusedNoMoney
+"Not enough money"
+END
+
 // The ping wheel (Alt and the left button held on the ground): the aimed slice's word under the ring.
 GUI:PingAttack
 "Attack"
@@ -165,6 +278,14 @@ END
 
 GUI:PingOnMyWay
 "On my way"
+END
+
+GUI:PingScout
+"Scout"
+END
+
+GUI:PingEnemy
+"Enemy here"
 END
 
 // The money request's line in the allies' chat, in the asker's own language.
@@ -953,6 +1074,14 @@ GUI:AudioDeviceDefault
 "Default"
 END
 
+GUI:MenuBackground
+"Menu Map"
+END
+
+TOOLTIP:MenuBackground
+"The battle running behind the menus."
+END
+
 GUI:SpeakerType
 "Speaker Setup"
 END
@@ -1356,6 +1485,10 @@ GUI:Language5
 "Français"
 END
 
+GUI:Language6
+"العربية"
+END
+
 TOOLTIP:Language
 "The language of menus, orders, briefings and subtitles. Voices and videos stay as installed. Takes effect the next time the game starts."
 END
@@ -1384,16 +1517,20 @@ TOOLTIP:StatHealth
 "Health"
 END
 
-TOOLTIP:StatAttackSpeed
-"Attack speed"
-END
-
 TOOLTIP:StatPerSecond
 "/s"
 END
 
-TOOLTIP:StatDamagePerSecond
-"Damage per second"
+TOOLTIP:StatSpeed
+"Speed"
+END
+
+TOOLTIP:StatRadius
+"Radius"
+END
+
+TOOLTIP:StatReload
+"Reload"
 END
 
 TOOLTIP:StatArmor
@@ -1401,7 +1538,7 @@ TOOLTIP:StatArmor
 END
 
 TOOLTIP:StatArmorStronger
-"stronger, less of each hit gets through"
+"Stronger armor"
 END
 
 TOOLTIP:StatNewWeapon
@@ -1416,12 +1553,36 @@ TOOLTIP:StatNewWeaponAir
 "Anti-air weapon"
 END
 
-TOOLTIP:StatNewWeaponFigures
-"%d damage, %d range"
+// The chip under the card's name.
+
+TOOLTIP:KindUnit
+"UNIT"
 END
 
-// The card's armour cell: the class of the unconditioned ArmorSet's armour, TOOLTIP:Armor and the
-// Armor block's name with its first "Armor" taken out.  Short, a cell is about sixty pixels wide.
+TOOLTIP:KindBuilding
+"BUILDING"
+END
+
+TOOLTIP:KindUpgrade
+"UPGRADE"
+END
+
+TOOLTIP:KindPower
+"POWER"
+END
+
+// How a line of a unit's description starts, to the letter: the card writes these words in green and red.
+
+TOOLTIP:StrongVersus
+"Strong vs."
+END
+
+TOOLTIP:WeakVersus
+"Weak vs."
+END
+
+// The card's armour figure: the class of the unconditioned ArmorSet's armour, TOOLTIP:Armor and the
+// Armor block's name with its first "Armor" taken out.
 
 TOOLTIP:ArmorNo
 "None"
@@ -1619,23 +1780,7 @@ TOOLTIP:ArmorWall
 "Wall"
 END
 
-// Under the figures: a unit's upgrades, or on an upgrade's card the units it changes.
-
-TOOLTIP:Upgrades
-"UPGRADES"
-END
-
-TOOLTIP:UpgradeChanges
-"CHANGES"
-END
-
-TOOLTIP:UpgradesHint
-"(without it → with it)"
-END
-
-TOOLTIP:UpgradeChangesHint
-"(plain unit → with this)"
-END
+// Beside an upgrade the player has, in the rows under a unit's figures.
 
 TOOLTIP:UpgradeOwned
 "owned"
@@ -2662,11 +2807,11 @@ TOOLTIP:Ragdoll
 END
 
 GUI:StructureCollapse
-"Bldg. Collapse"
+"Buildings Break"
 END
 
 TOOLTIP:StructureCollapse
-"A destroyed building sinks into the ground under the blast instead of vanishing in one frame, or swapping to its rubble in one. Only your picture changes: it blocks nothing, nothing in the game reads it, and other players see their own setting. Direct3D 11 only, and off under Classic Graphics."
+"Shells knock pieces out of a building, and the shot that destroys it brings the rest down in a heap. Off, a building swaps to its damaged model and then to its rubble, and a map loads a little faster. Only your picture changes: nothing in the game reads it, and other players see their own setting."
 END
 
 GUI:KeepWrecks
@@ -2815,7 +2960,7 @@ TOOLTIP:MoveScrollAnchor
 END
 
 // The options menu's Hotkeys page (OptionsMenuHotkeys.cpp), the launcher's Hotkeys page in the game.
-// GUI:HotkeysClash takes the key and the buttons' names; the family lines take a number.
+// The family lines take a number.
 GUI:OptionsTabHotkeys
 "Hotkeys"
 END
@@ -2828,8 +2973,8 @@ GUI:HotkeysCommandBar
 "Command bar"
 END
 
-GUI:HotkeysChange
-"CHANGE"
+GUI:HotkeysReset
+"RESET"
 END
 
 GUI:HotkeysClear
@@ -2844,8 +2989,8 @@ GUI:FirewallRefresh
 "REFRESH NAT"
 END
 
-TOOLTIP:HotkeyChange
-"Wait for a new key for the selected command or button. A double click or Enter on it does the same."
+TOOLTIP:HotkeyReset
+"Put every command and button back on the game's own key. Keys are written when you press Accept."
 END
 
 TOOLTIP:HotkeyClear
@@ -2872,20 +3017,21 @@ GUI:HotkeysPressHold
 "Press a key, or Ctrl, Alt or Shift alone. Esc cancels."
 END
 
-GUI:HotkeysClash
-"%s: %s share this key. Only one of them gets it in the game: a fixed order keeps its own, and a letter you set beats the game's."
+// In the cell of the key being waited for.
+GUI:HotkeysWaiting
+"Press a key"
+END
+
+GUI:HotkeysWaiting_Short
+"Press"
 END
 
 GUI:HotkeysAlsoOn
 "Same key as %s."
 END
 
-GUI:HotkeysFixed
-"The same default on every bar: A attack move, S stop, G guard, Y rally point, V evacuate, C combat drop, N sell, H mines, camo netting and the fake switch. Change moves it."
-END
-
-GUI:HotkeysGameKey
-"The game's own key is %s."
+GUI:HotkeysEveryBar
+"The game puts this order on the same key on every bar. Click its key to move it."
 END
 
 GUI:HotkeysMoved
@@ -2897,12 +3043,16 @@ GUI:HotkeysButtonMoved
 END
 
 GUI:HotkeysPick
-"Drag a command or a button onto a key, or double-click it and press one."
+"Click a key in the lists and press the new one, or drag a row onto the keyboard."
 END
 
-// Over the drawn keyboard: the Windows layout's name follows the first, the key scheme's the second.
+GUI:HotkeysClickKey
+"Click its key and press the new one."
+END
+
+// The box over the drawn keyboard that keeps the commands on it, beside the bar's buttons.
 GUI:HotkeysShow
-"Show"
+"Show commands"
 END
 
 // The Windows layout's name, then the letter it has no key for.
@@ -3277,6 +3427,136 @@ END
 
 GUI:HotkeysCommandTOGGLE_KEY_GRID_TRAY
 "Squad tray"
+END
+
+// A command as a drawn key wears it, two lines about nine letters wide; one without a line here wears its
+// name.  The numbered ones take their number.
+GUI:HotkeysCapSAVE_VIEW
+"Save view %d"
+END
+
+GUI:HotkeysCapVIEW_VIEW
+"View %d"
+END
+
+GUI:HotkeysCapCREATE_TEAM
+"Make team %d"
+END
+
+GUI:HotkeysCapSELECT_TEAM
+"Team %d"
+END
+
+GUI:HotkeysCapADD_TEAM
+"Add to team %d"
+END
+
+GUI:HotkeysCapVIEW_TEAM
+"Go to team %d"
+END
+
+GUI:HotkeysCapSHORTCUT_SLOT
+"Power %d"
+END
+
+GUI:HotkeysCapCOMMAND_SLOT
+"Place %d"
+END
+
+GUI:HotkeysCapTOGGLE_CONTROL_BAR
+"Hide bar"
+END
+
+GUI:HotkeysCapTAKE_SCREENSHOT
+"Screen shot"
+END
+
+GUI:HotkeysCapSELECT_ALL
+"Select all"
+END
+
+GUI:HotkeysCapSELECT_ALL_MILITARY
+"All infantry"
+END
+
+GUI:HotkeysCapSELECT_ALL_VEHICLES
+"All vehicles"
+END
+
+GUI:HotkeysCapSELECT_ALL_AIRCRAFT
+"All aircraft"
+END
+
+GUI:HotkeysCapSELECT_NEXT_IDLE_WORKER
+"Idle worker"
+END
+
+GUI:HotkeysCapSELECT_NEXT_UNIT
+"Next unit"
+END
+
+GUI:HotkeysCapSELECT_PREV_UNIT
+"Last unit"
+END
+
+GUI:HotkeysCapVIEW_COMMAND_CENTER
+"Center base"
+END
+
+GUI:HotkeysCapTOGGLE_FAST_FORWARD_REPLAY
+"Fast replay"
+END
+
+GUI:HotkeysCapBEGIN_WAYPOINTS
+"Queue orders"
+END
+
+GUI:HotkeysCapPLACE_BEACON
+"Place beacon"
+END
+
+GUI:HotkeysCapDELETE_BEACON
+"Delete beacon"
+END
+
+GUI:HotkeysCapBEGIN_CAMERA_ROTATE_LEFT
+"Turn left"
+END
+
+GUI:HotkeysCapBEGIN_CAMERA_ROTATE_RIGHT
+"Turn right"
+END
+
+GUI:HotkeysCapBEGIN_CAMERA_ZOOM_IN
+"Zoom in"
+END
+
+GUI:HotkeysCapBEGIN_CAMERA_ZOOM_OUT
+"Zoom out"
+END
+
+GUI:HotkeysCapCAMERA_RESET
+"Reset view"
+END
+
+GUI:HotkeysCapTOGGLE_COMMAND_TAB_GROUND
+"Ground tab"
+END
+
+GUI:HotkeysCapTOGGLE_COMMAND_TAB_AIRCRAFT
+"Aircraft tab"
+END
+
+GUI:HotkeysCapSIGNAL_ATTACK
+"Attack here"
+END
+
+GUI:HotkeysCapSIGNAL_DEFEND
+"Defend here"
+END
+
+GUI:HotkeysCapSIGNAL_ATTENTION
+"Look here"
 END
 
 // The match load screen (LoadScreenBoard in LoadScreen.cpp)
@@ -3906,6 +4186,14 @@ END
 
 GUI:GraphShare
 "Share"
+END
+
+GUI:GraphLead
+"Lead"
+END
+
+GUI:GraphPerMinute
+"%ls/min"
 END
 
 GUI:GraphPeak
@@ -8548,6 +8836,100 @@ GUI:OptionsTabGeneral
 "General"
 END
 
+// The options page of what came since the last release, and the mark on a card of it
+GUI:OptionsTabNew
+"New"
+END
+
+GUI:OptionsNewsUpdated
+"Updated"
+END
+
+GUI:OptionsNewsCloseAll
+"CLOSE ALL"
+END
+
+OPTIONNEWS:FeedDefeated
+"Pick what the match feed and the pings tell you."
+END
+
+OPTIONNEWS:StructureCollapse
+"Every building comes apart now."
+END
+
+OPTIONNEWS:SnowCover
+"Snow lies on winter maps and keeps tracks."
+END
+
+OPTIONNEWS:KeepWrecks
+"Wrecks lie until something drives through."
+END
+
+OPTIONNEWS:UnitContrast
+"Units stand out from the ground."
+END
+
+OPTIONNEWS:ProductionBadge
+"What a factory makes, over its roof."
+END
+
+OPTIONNEWS:DepthOfField
+"A lens's soft focus in cutscenes."
+END
+
+OPTIONNEWS:FoliageQuality
+"One list now, with an Ultra."
+END
+
+// A day of the year, one line a month
+GUI:MonthDay1
+"Jan %d"
+END
+
+GUI:MonthDay2
+"Feb %d"
+END
+
+GUI:MonthDay3
+"Mar %d"
+END
+
+GUI:MonthDay4
+"Apr %d"
+END
+
+GUI:MonthDay5
+"May %d"
+END
+
+GUI:MonthDay6
+"Jun %d"
+END
+
+GUI:MonthDay7
+"Jul %d"
+END
+
+GUI:MonthDay8
+"Aug %d"
+END
+
+GUI:MonthDay9
+"Sep %d"
+END
+
+GUI:MonthDay10
+"Oct %d"
+END
+
+GUI:MonthDay11
+"Nov %d"
+END
+
+GUI:MonthDay12
+"Dec %d"
+END
+
 GUI:OptionsTabWorld
 "World"
 END
@@ -8562,6 +8944,10 @@ END
 
 GUI:OptionsSearchEmpty
 "No matching settings."
+END
+
+GUI:OptionsSearchAt
+"%d of %d"
 END
 
 GUI:OptionsAdvanced
@@ -8660,36 +9046,12 @@ GUI:OptionsLegendNextMap
 "from the next map"
 END
 
-GUI:OptionsNeeds
-"Needs"
-END
-
-GUI:OptionsNeededBy
-"These need it"
-END
-
-GUI:OptionsChoices
-"Choices"
-END
-
-GUI:OptionsGroupAsSet
-"%s · as set"
-END
-
-GUI:OptionsNot
-"not %s"
-END
-
 GUI:OptionsValueOn
 "On"
 END
 
 GUI:OptionsValueOff
 "Off"
-END
-
-GUI:OptionsNeedD3D11
-"Direct3D 11"
 END
 
 GUI:OptionsTestNotRun
@@ -8852,6 +9214,59 @@ GUI:OptionsHeadMarkers
 "Markers"
 END
 
+GUI:OptionsHeadNotifications
+"Notifications"
+END
+
+// The two columns under it, and the boxes with no word of their own elsewhere
+GUI:OptionsMatchFeed
+"Match feed"
+END
+
+GUI:OptionsPingSounds
+"Ping sounds"
+END
+
+GUI:NoticeDefeated
+"Player out"
+END
+
+GUI:NoticeBuilt
+"New superweapon"
+END
+
+GUI:NoticeReady
+"Weapon ready"
+END
+
+GUI:NoticeFired
+"Weapon fired"
+END
+
+GUI:NoticePower
+"General's power"
+END
+
+GUI:NoticeHero
+"Hero lost"
+END
+
+GUI:NoticeCaptured
+"Building taken"
+END
+
+GUI:NoticeBounty
+"Bounty"
+END
+
+GUI:NoticeMoney
+"Money received"
+END
+
+GUI:NoticeBuilders
+"No builder left"
+END
+
 GUI:OptionsHeadGame
 "Game"
 END
@@ -8910,14 +9325,6 @@ END
 
 GUI:OptionsCancel
 "Cancel"
-END
-
-GUI:HotkeysPicked
-"Picked"
-END
-
-GUI:HotkeysAlsoOnKey
-"Also on this key"
 END
 
 OPTIONTIP:Resolution
@@ -9225,7 +9632,7 @@ OPTIONTIP:GroundMarks
 END
 
 OPTIONTIP:StructureCollapse
-"A destroyed building sinks into the ground instead of vanishing at once."
+"Shells knock pieces out of buildings, and a destroyed one falls apart. Off, it swaps to its rubble at once."
 END
 
 OPTIONTIP:KeepWrecks
@@ -9266,6 +9673,10 @@ END
 
 OPTIONTIP:AnnouncerVolume
 "The voice that calls the moments of Apocalypse, Art of Defense and Direct Strike. All the way down silences it."
+END
+
+OPTIONTIP:MenuBackground
+"The battle that plays behind the menus: Zero Hour's, the original Generals one, or one a loaded mod brings."
 END
 
 OPTIONTIP:AudioDevice
@@ -9484,6 +9895,86 @@ OPTIONTIP:EmptyBuildingPips
 "Empty garrison slots show over buildings nobody is inside."
 END
 
+OPTIONTIP:Notifications
+"Eleven boxes pick what the feed at the top left tells you, and eight more turn a ping's sound off one kind at a time."
+END
+
+OPTIONTIP:FeedDefeated
+"The feed at the top left says when a player is beaten or leaves the match."
+END
+
+OPTIONTIP:FeedBuilt
+"The feed at the top left says when somebody finishes a superweapon."
+END
+
+OPTIONTIP:FeedReady
+"The feed at the top left says when a superweapon has charged."
+END
+
+OPTIONTIP:FeedFired
+"The feed at the top left says when a superweapon goes off."
+END
+
+OPTIONTIP:FeedPower
+"The feed at the top left says when an ally uses a general's power."
+END
+
+OPTIONTIP:FeedRank
+"The feed at the top left says when an ally is promoted."
+END
+
+OPTIONTIP:FeedHero
+"The feed at the top left says when you or an ally loses a hero."
+END
+
+OPTIONTIP:FeedCaptured
+"The feed at the top left says when your side takes a building or loses one."
+END
+
+OPTIONTIP:FeedBounty
+"The feed at the top left counts the cash an ally earns for kills."
+END
+
+OPTIONTIP:FeedMoney
+"The feed at the top left says when an ally sends you money."
+END
+
+OPTIONTIP:FeedBuilders
+"The feed at the top left says when you or an ally has no Dozer or Worker left."
+END
+
+OPTIONTIP:PingLook
+"The sound of a Look here ping. Off, its mark and its chat line still come."
+END
+
+OPTIONTIP:PingAttack
+"The sound of an Attack ping. Off, its mark and its chat line still come."
+END
+
+OPTIONTIP:PingHelp
+"The sound of a Help ping. Off, its mark and its chat line still come."
+END
+
+OPTIONTIP:PingDefend
+"The sound of a Defend ping. Off, its mark and its chat line still come."
+END
+
+OPTIONTIP:PingScout
+"The sound of a Scout ping. Off, its mark and its chat line still come."
+END
+
+OPTIONTIP:PingEnemy
+"The sound of an Enemy here ping. Off, its mark and its chat line still come."
+END
+
+OPTIONTIP:PingDanger
+"The sound of a Danger ping. Off, its mark and its chat line still come."
+END
+
+OPTIONTIP:PingOnMyWay
+"The sound of an On my way ping. Off, its mark and its chat line still come."
+END
+
 OPTIONTIP:Language
 "The language of menus, orders and subtitles. Voices stay as installed."
 END
@@ -9544,6 +10035,30 @@ END
 
 GUI:LobbyOtherBuild
 "Other build"
+END
+
+GUI:LobbyFilterAll
+"All"
+END
+
+GUI:LobbyFilterStock
+"Stock"
+END
+
+GUI:LobbyFilterModded
+"Modded"
+END
+
+GUI:LobbyRoomNeedsMods
+"This room needs %s. Install them in the launcher and start the game with them."
+END
+
+GUI:LobbyRoomNoMods
+"This room is played without mods. Start the game without them to join."
+END
+
+GUI:OnlineWithoutMods
+"Played without mods"
 END
 
 GUI:LobbyPassword
@@ -9728,6 +10243,10 @@ GUI:SPArmySuperweapon
 "Superweapon"
 END
 
+GUI:SPArmySuperweapon_Short
+"Super Wpn."
+END
+
 GUI:SPArmyTank
 "Tank"
 END
@@ -9746,6 +10265,22 @@ END
 
 GUI:SPArmyDemolition
 "Demolition"
+END
+
+GUI:SPArmySpecialWeapons
+"Special Weapons"
+END
+
+GUI:SPArmySpecialWeapons_Short
+"Spec. Wpn."
+END
+
+GUI:SPArmySalvage
+"Salvage"
+END
+
+GUI:SPArmyArmor
+"Armor"
 END
 
 GUI:SPReplays
@@ -10943,10 +11478,6 @@ END
 
 GUI:TouchPhaseDawn
 "Dawn"
-END
-
-GUI:OptionsAsSetMore
-"+%d more"
 END
 
 GUI:OptionsRowsBelow

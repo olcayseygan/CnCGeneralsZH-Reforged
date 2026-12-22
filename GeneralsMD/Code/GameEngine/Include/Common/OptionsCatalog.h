@@ -225,6 +225,10 @@ enum { HEALTH_BAR_COLORS_COUNT = 2 };
 // 2026-11-20 between v4.2.0 and v4.3.0, never in a release, so a dev machine that picked it that
 // afternoon is the only one that opens on Key Grid.  GUI:HudLayout3.
 enum { HUD_LAYOUT_CLASSIC = 0, HUD_LAYOUT_REMOVED_SIDEBAR = 1, HUD_LAYOUT_RETAIL = 2, HUD_LAYOUT_GRID = 3, HUD_LAYOUT_COUNT = 4 };
+/// A run with mods (GlobalData m_mods) plays HUD_LAYOUT_RETAIL, shown as Classic, whatever the row holds (the
+/// owner's, 2026-12-21); the row keeps the player's pick for a run without them.  parseCommandLine calls this
+/// once the mods are in, since Options.ini was read before them.
+void OptionsCatalog_holdHudLayoutForMods( void );
 /// the bottom bar's Buildings, Ground and Aircraft tabs and their painted socket: Reforged's alone
 inline Bool hudLayoutHasCommandTabs( Int layout ) { return layout != HUD_LAYOUT_RETAIL && layout != HUD_LAYOUT_GRID; }
 
@@ -340,8 +344,10 @@ struct OptionsFlowItem
 	Int		kind;			///< OptionsFlowKind
 	Int		height;		///< a fader's is ignored: the faders share what is left
 	Bool	shown;		///< a row on this machine; a head's is worked out
+	Bool	beside;		///< a second column's: it stands right of the item before it, as tall as that, and takes no room of its own
 	Int		top;			///< out: where it stands, or -1 when it is not drawn
 	Int		drawnHeight;	///< out: a fader's height; the item's own otherwise
+	Int		offset;		///< out: how far under the page's first item it stands, scrolled or not; scrolled by it, it leads the body
 };
 
 struct OptionsFlowMetrics
@@ -364,6 +370,21 @@ struct OptionsFlowResult
 };
 
 extern OptionsFlowResult optionsFlow( OptionsFlowItem *items, Int count, const OptionsFlowMetrics &m, Int scroll );
+
+//-----------------------------------------------------------------------------
+// A search's tree in the desktop's rail: pages, their sections, the sections' settings, a line each.
+// counts holds how many lines each depth adds.  The tree goes as deep as fits room at least lines tall,
+// a depth that does not fit left out whole, and its lines are never taller than most.  Pure, for the test.
+//-----------------------------------------------------------------------------
+enum OptionsTreeDepth { OPTIONS_TREE_PAGES, OPTIONS_TREE_SECTIONS, OPTIONS_TREE_SETTINGS, OPTIONS_TREE_DEPTHS };
+
+struct OptionsTreeFit
+{
+	Int depth;								///< OptionsTreeDepth, the deepest shown
+	Int pitch;								///< a line's height
+};
+
+extern OptionsTreeFit optionsTreeFit( const Int counts[ OPTIONS_TREE_DEPTHS ], Int room, Int least, Int most );
 
 //-----------------------------------------------------------------------------
 // The phone's options screen (OptionsMenuClassicTouch.wnd, authored on the 1920 board) across a screen

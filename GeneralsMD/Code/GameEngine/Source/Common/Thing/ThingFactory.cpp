@@ -293,6 +293,10 @@ ThingTemplate *ThingFactory::findTemplateInternal( const AsciiString& name, Bool
 		return tIt->second;
 	}
 
+	AsciiString retailName;
+	if (TheModNamespace.findRetailName(name, MODNAME_OBJECT, &retailName))
+		return findTemplateInternal(retailName, check);
+
 #ifdef LOAD_TEST_ASSETS
 	if (!strncmp(name.str(), TEST_STRING, strlen(TEST_STRING))) 
 	{
@@ -399,7 +403,7 @@ AsciiString TheThingTemplateBeingParsedName;
 	TheThingTemplateBeingParsedName = name;
 #endif
 
-	/* An ObjectReskin of an object that is not there - FixesReforged.ini's SupW_SDILasers over data that
+	/* An ObjectReskin of an object that is not there - FixesReforged.ini's SupW_SDILasers under a mod that
 		 has no SDILasers - is skipped the same way as a patch of a missing object below, before a template
 		 is made for it, instead of stopping the game at start. */
 	if( reskinFrom.isNotEmpty() )
@@ -419,9 +423,9 @@ AsciiString TheThingTemplateBeingParsedName;
 	if( !thingTemplate && ini->getLoadType() == INI_LOAD_MULTIFILE && reskinFrom.isEmpty() )
 	{
 		/* A patch names an object EA's files built, and a new template made from a name that finds
-			 nothing would change no unit.  The name is missing when other archives replaced EA's object
+			 nothing would change no unit.  The name is missing when a mod's archives replaced EA's object
 			 files, and BalanceReforged.ini's price for Nuke_ChinaGattlingCannon stopped the game at start
-			 on such an install.  The block is read into a
+			 on an install carrying AlternateINI's archives.  The block is read into a
 			 template that is thrown away, so the parse stays in step and the rest of the file still applies.
 			 An ObjectReskin is new by design and still names an original that has to exist. */
 		DEBUG_LOG(( "[LINE: %d in '%s'] %s patches an object that does not exist; the block is skipped.\n", ini->getLineNum(), ini->getFilename().str(), name.str() ));
@@ -676,6 +680,43 @@ static void checkReskins( ThingTemplate *first )
 	DEBUG_LOG(( "ReskinCheck: %d reskins, %d of them lacking a behaviour module their source has\n", reskins, lacking ));
 }
 
+/// Whether a template's modules hold one of this name.
+static Bool hasModule( const ModuleInfo &info, const char *name )
+{
+	for( Int i = 0; i < info.getCount(); ++i )
+		if( info.getNthName( i ).compareNoCase( name ) == 0 )
+			return TRUE;
+	return FALSE;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** A building whose INI names no fracture set breaks apart too: with no FractureFile, W3DFractureDraw
+	cuts its own model as the map loads.  Given here and in no INI, so a mod's buildings get it with none
+	of its files touched, and a save from before it loads as it did.  Left out are bridges, walls, what
+	cannot be shot at, a slab with nothing to come down (W3DGameClient::structureCollapsing's height), and
+	a tower that topples: it crushes what it falls on, so the picture has to fall the way the logic does. */
+//-------------------------------------------------------------------------------------------------
+static void breakBuildingsApart( ThingTemplate *first )
+{
+	const AsciiString name( "W3DFractureDraw" ), tag( "ModuleTag_FractureOwnModel" );
+	const Real MIN_HEIGHT = 8.0f;
+	const ModuleData *data = TheModuleFactory->newModuleDataFromINI( NULL, name, MODULETYPE_DRAW, tag );
+	const Int interfaceMask = TheModuleFactory->findModuleInterfaceMask( name, MODULETYPE_DRAW );
+	Int given = 0;
+	for( ThingTemplate *t = first; t; t = t->friend_getNextTemplate() )
+	{
+		if( !t->isKindOf( KINDOF_STRUCTURE ) || t->isKindOf( KINDOF_BRIDGE ) || t->isKindOf( KINDOF_LANDMARK_BRIDGE )
+			|| t->isKindOf( KINDOF_BRIDGE_TOWER ) || t->isKindOf( KINDOF_DEFENSIVE_WALL ) || t->isKindOf( KINDOF_WALK_ON_TOP_OF_WALL )
+			|| t->isKindOf( KINDOF_UNATTACKABLE ) || t->isKindOf( KINDOF_REBUILD_HOLE )
+			|| t->getTemplateGeometryInfo().getMaxHeightAbovePosition() < MIN_HEIGHT
+			|| hasModule( t->getBehaviorModuleInfo(), "StructureToppleUpdate" ) || hasModule( t->getDrawModuleInfo(), name.str() ) )
+			continue;
+		t->friend_addDrawModule( name, tag, data, interfaceMask );
+		++given;
+	}
+	DEBUG_LOG(( "FRACTURE: %d buildings no INI names a set for are cut from their own models\n", given ));
+}
+
 //-------------------------------------------------------------------------------------------------
 /** Post process phase after loading the database files */
 //-------------------------------------------------------------------------------------------------
@@ -713,6 +754,7 @@ void ThingFactory::postProcessLoad()
 
 	checkLocomotors( m_firstTemplate );
 	checkReskins( m_firstTemplate );
+	breakBuildingsApart( m_firstTemplate );
 
 #ifdef CHECK_THING_NAMES
 	dumpMissingStringNames();

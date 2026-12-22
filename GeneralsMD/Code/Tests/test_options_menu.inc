@@ -61,6 +61,7 @@ static void optionsTestItem( OptionsFlowItem &item, Int kind, Bool shown )
 	item.kind = kind;
 	item.height = 34;
 	item.shown = shown;
+	item.beside = FALSE;
 	item.top = -2;
 	item.drawnHeight = 0;
 }

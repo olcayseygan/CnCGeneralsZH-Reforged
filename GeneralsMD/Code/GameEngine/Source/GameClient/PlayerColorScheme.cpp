@@ -53,10 +53,13 @@ static const Color TheFamilyShades[ PLAYER_COLOR_FAMILY_COUNT ][ PLAYER_COLOR_SH
 	{ 0xFF8219, 0xBE5000, 0xFFB478, 0xD26E2D },		// orange
 	{ 0x2DD2D2, 0x0F7D7D, 0x96F0F0, 0x3CA5B4 },		// cyan
 	{ 0xE1E1E1, 0x969696, 0xFAFAFA, 0xBEBEBE },		// grey
+	{ 0xFF5AC8, 0xB4147D, 0xFFAADC, 0xE6329B },		// pink
 };
 
 // Blue is spoken for - it is the side the person holding the mouse is on - so the other alliances
-// are dealt from here, in an order that keeps two adjacent teams far apart on the wheel.
+// are dealt from here, in an order that keeps two adjacent teams far apart on the wheel.  Pink came
+// in for nine alliances, eight mods' armies and the stock game's in one match: with seven families
+// here the ninth team wore the second team's red.
 static const Int TheTeamFamilyOrder[] =
 {
 	PLAYER_COLOR_FAMILY_RED,
@@ -65,6 +68,7 @@ static const Int TheTeamFamilyOrder[] =
 	PLAYER_COLOR_FAMILY_PURPLE,
 	PLAYER_COLOR_FAMILY_ORANGE,
 	PLAYER_COLOR_FAMILY_CYAN,
+	PLAYER_COLOR_FAMILY_PINK,
 	PLAYER_COLOR_FAMILY_GREY,
 };
 

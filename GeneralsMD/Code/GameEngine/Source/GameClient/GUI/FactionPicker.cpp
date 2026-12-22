@@ -117,6 +117,8 @@ struct PickerCell
 struct PickerGroup
 {
 	AsciiString leadSide;
+	AsciiString baseSide;	///< a mod's groups only
+	Int mod;							///< the mod's index, -1 for retail's and the fork's armies
 	UnicodeString name;
 	IRegion2D tickBox;		///< Custom Selection's box for the whole side
 	IRegion2D keyBox;			///< RANDOM <SIDE>: that side alone in the draw
@@ -385,9 +387,32 @@ static Bool hasSideKey( const PickerGroup &g )
 	return drawable > 1;
 }
 
+/// "ShockWave - USA": EA's own word for a country where there is one, the mod's BaseSide as written otherwise
+static UnicodeString modGroupName( Int mod, const AsciiString &baseSide )
+{
+	WideChar modName[ 128 ];
+	WideCharFromUtf8( TheGlobalData->m_modNames[ mod ].str(), modName, ARRAY_SIZE( modName ) );
+	UnicodeString name( modName );
+	name.concat( u" - " );
+	AsciiString label;
+	label.format( "SIDE:%s", baseSide == "USA" ? "America" : baseSide.str() );
+	Bool exists = FALSE;
+	const UnicodeString country = TheGameText->fetch( label, &exists );
+	if( exists )
+	{
+		name.concat( country );
+		return name;
+	}
+	UnicodeString written;
+	written.translate( baseSide );
+	name.concat( written );
+	return name;
+}
+
 //-------------------------------------------------------------------------------------------------
 /** The armies in the box, each under the first army of its side: a general's Side begins with his
-	* side's ("AmericaLaserGeneral" under "America"). */
+	* side's ("AmericaLaserGeneral" under "America").  A mod's armies carry retail's side names and list
+	* their generals in any order, so they go by mod and BaseSide: one row a country of the mod. */
 static void buildCells( void )
 {
 	std::vector<Int> candidates;
@@ -409,6 +434,8 @@ static void buildCells( void )
 		cell.box.lo.x = cell.box.lo.y = cell.box.hi.x = cell.box.hi.y = 0;
 
 		AsciiString side = "Observer";
+		AsciiString baseSide;
+		Int mod = -1;
 		if( pick == PLAYERTEMPLATE_OBSERVER )
 		{
 			cell.icon = cell.portrait = TheMappedImageCollection->findImageByName( "GameinfoOBSRVR" );
@@ -418,6 +445,8 @@ static void buildCells( void )
 		{
 			const PlayerTemplate *pt = ThePlayerTemplateStore->getNthPlayerTemplate( pick );
 			side = pt->getSide();
+			baseSide = pt->getBaseSide();
+			mod = pt->getModIndex();
 			for( size_t n = 0; n < candidates.size() && n < RANDOM_POOL_BITS; n++ )
 			{
 				if( candidates[ n ] == pick )
@@ -438,14 +467,17 @@ static void buildCells( void )
 		size_t group = 0;
 		for( ; group < s_groups.size(); group++ )
 		{
-			if( side.startsWith( s_groups[ group ].leadSide ) )
+			const PickerGroup &g = s_groups[ group ];
+			if( g.mod == mod && ( mod >= 0 ? g.baseSide == baseSide : side.startsWith( g.leadSide ) ) )
 				break;
 		}
 		if( group == s_groups.size() )
 		{
 			PickerGroup lead;
 			lead.leadSide = side;
-			lead.name = cell.name;
+			lead.baseSide = baseSide;
+			lead.mod = mod;
+			lead.name = mod >= 0 ? modGroupName( mod, baseSide ) : cell.name;
 			lead.mask = 0;
 			lead.top = lead.bottom = 0;
 			lead.tickBox = lead.keyBox = cell.box;

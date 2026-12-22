@@ -8,6 +8,16 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Every house on the map breaks apart
+
+Faction buildings have come apart under fire for a while. The town around them did not: a house, a hospital or a high rise took shells without a mark until it swapped to its damaged model, and then it sank into the ground in one piece. Now a shell knocks a chunk out of the wall it lands on, the killing shot brings the rest down, and a stretch of broken wall is left standing around the heap. A high rise folds floor by floor. The pieces wear what the building wore, burnt walls and a snowy roof included. A garrison's flag and sandbags stay up for as long as the wall behind them does, so you still see whose house it is. A saved game brings back the holes.
+
+It works on 293 more buildings, the Turkiye ones among them, and on the ones a mod brings: 786 in ShockWave and 738 in Rise of the Reds, with nothing to install. Nobody modelled those pieces. The game cuts each building's own model while the map loads, on every processor core it has. Tournament City, where 66 kinds of building stand, loads a second or so longer for it, and a map with one village a fraction of that.
+
+Bridges, walls and the towers that topple onto what stands beside them fall the way they always did. Only the picture changed: the same match ends on the same checksum with and without it.
+
+Options > Graphics > Buildings Break turns all of it off, faction buildings included. They swap to their damaged model and then to rubble as in EA's game, and the second of loading is yours again. The box stands where Collapsing Buildings stood and is on by default, under Classic Graphics and on Direct3D 9 too.
+
 ## Snow that remembers who drove through it
 
 A winter map had a white floor. Now snow lies on it in drifts the wind has laid, a long climb to the crest and a short drop behind it, thin enough in the hollows for last year's grass to show. A tank presses two furrows through it with the snow thrown up along their edges, a truck leaves its wheels, a soldier a shallow trail, and where an army went through the furrows cross and run into each other. A road is no exception: the tracks go over it and on into the field behind. Falling snow fills them again in about a minute and a half. On a clear day the wind takes three.
@@ -28,6 +38,18 @@ Two old faults went with this, on every map and EA's own among them. Where the g
 
 Random maps built from an official map share all of this. Their roads are one network, a river that ends on the map ends in a pond, and no bridge stands where the water has already stopped. The biggest ones come up sooner: a Huge map for 32 players took 35 seconds to make and takes 11. The same number makes a different map in this version, so a replay or a save on a random map from an earlier one does not play in it.
 
+## Arabic
+
+Generals sent its players through half the Middle East and never spoke a word of its language on screen. Now it does. Options > System > Language offers العربية, and the launcher's language box has it too: 6312 lines, the campaign's briefings and subtitles among them, every unit and upgrade, and all the screens Reforged added. Voices stay as you installed them, and two players can read one match in two languages.
+
+A paragraph starts at the top right, as it should. The game used to turn a long Arabic text round first and break it into lines afterwards, so a chat message that wrapped had its opening words at the bottom. Numbers and Latin names keep their own direction inside a line, and a minus stays in front of its figure.
+
+The screens themselves are not mirrored: the minimap and the buttons stand where they do in English. No native speaker has gone over the translation yet. If a line reads badly, send it to us as it stands.
+
+## German, Russian, Ukrainian and French, with the gaps closed
+
+The new menus, the online rooms, the phone's buttons and most of the graphics options had been showing up in English inside a German, Russian, Ukrainian or French game. That was 1147 lines in each of the four. All of them are translated now, option tooltips included, and a mode, a key or a unit goes by the name it already had in your language. Nobody who grew up with these languages has read the new lines yet, so if one sounds wrong, tell us which.
+
 ## Eight crashes from 5.1.0, found in the reports you sent
 
 The Android app could close itself the moment a match with other players opened its player list. Every phone that did it was running Android's stricter memory check, and it was right: the list handed back memory it had never been given.
@@ -35,6 +57,16 @@ The Android app could close itself the moment a match with other players opened 
 Two took whole matches with them. A computer opponent strong enough to split its attack in two could end the game when the half going round the side called in everyone already standing at your door, main force included. And opening the diplomacy screen, or having it open while somebody left, crashed when one of the seats had no player behind it any more.
 
 The rest were smaller doors: coming back to the online lobby after a co-op mission, quitting the game on Linux and Mac, pressing Accept in a LAN room whose host had just closed it, going on to the next Generals Challenge mission from the score screen, and the score screen of an install that still carries the original Generals' layout file.
+
+## The grass is there when you get there
+
+Click the far side of the minimap and the ground used to arrive bare, with bushes and grass spreading out from the middle of the screen like a stain for a second or more. Now the bushes, the trees' undergrowth and the grass down to its finest blades are in the first picture you see. The game grows them on up to eight processor cores at once and takes a tenth of a second or two over it. Resetting the camera from close up gets the same treatment. Drag fast across the minimap and the fine blades wait until your hand stops, so the drag stays quick.
+
+Scrolling made the grass flicker. How many of those fine blades the game draws depends on how much meadow is in view, and every strip of it that slid in or out at the edge of the screen changed the answer for the whole picture. On Ultra that was one blade in thirty between two frames, one in seven at worst, on and off all over the ground as if it were still loading. Now the grass takes about half a second to follow the view, and a typical frame of the same scroll changes one blade in a hundred or fewer. The bare patches a fast scroll used to uncover at the edge are gone too.
+
+## Alt-Tab while a match loads
+
+Minimise the game while a LAN or online match loads and nobody got to play. The match waits for the load bar to fill and for each team's turn on the hill, and nothing on that screen moves while its window is minimised, so the others sat looking at their own loading screens until you came back. A loading screen nobody can see no longer holds a match up. Against the computer the game still pauses while it is minimised, as it always has.
 
 ## Units that stand off the ground
 
@@ -55,6 +87,12 @@ A badly damaged building stood under a fence of thin black poles, one straight u
 Everything else that smokes or kicks up dust followed: wheels and tracks, the dozer's exhaust, factory chimneys, the steam over a Scud Storm's grates, the dust of a building going up or coming down, toxin clouds rising from a wreck, and the great ring that rolls out under a nuclear blast. That is 317 effects, each keeping the colour, size and length of life EA gave it apart from a little whiter steam and sandier wheel dust. A crowded battle draws in the same time as before. Mist over water and the glow around a repairing or frenzied unit stay soft, as they should.
 
 A big rocket used to climb off its launcher over a few pale wisps. A nuclear missile now goes up out of a white cloud that rolls out over the whole silo and stands there for six seconds, and a Scud or a Tomahawk leaves one half as long-lived round its truck, with a solid column of smoke behind the rocket all the way up. With every big launcher on the map firing in the same second a picture takes a third of a millisecond longer at 1080p; an ordinary tank battle takes a tenth. Direct3D 9 gets the same smoke without the melting between pictures. Only the picture changed, so replays and online games are unaffected.
+
+## Fire that stays orange
+
+A Dragon Tank's flames are painted as dozens of see-through pictures, and each one added its light to the last. Where they piled up the orange ran out of room and turned lemon yellow, so the hottest part of every fire was a flat bright patch, and a thin flame over pale sand came out pink. Each flame now also hides part of what is behind it. A pile of them settles on orange-gold with the licks still showing inside, and you still see the ground through a thin one. The burst at a tank's or an artillery gun's muzzle was the pinkest of all: a soft salmon ball hanging in front of the barrel. It breaks up into tongues of orange now.
+
+Toxin and anthrax burned in pure neon, bright enough to dye the ground around them. A toxin blast throws burning pieces in a sickly yellow-green, an anthrax one in a dull blue, and black napalm is violet where it was a white glare. None of them lights the men and walls beside it orange any more, which every fire did whatever its own colour. This needs Direct3D 11, or a Mac or Linux build; Direct3D 9 and Classic Graphics get the calmer toxin colours and keep the old flames.
 
 ## A battlefield keeps its wrecks
 
@@ -116,6 +154,20 @@ Trees and ground cover now answer what is fired into them. A big explosion throw
 
 Flame weapons set grass and trees alight. A Dragon Tank's stream catches the grass, and the fire spreads on its own along a ragged front, each patch burning for its own few seconds with its own flame and smoke, and leaves bare scorched ground with the odd tuft. A tree catches low on one side, then its crown goes up in flames and smoke, and it chars black as it burns. It passes the fire to its neighbours, then falls or is left standing as a black snag. A fire runs a few trees deep from where it started, not across the whole map. Only the picture changes, so replays and online games are unaffected.
 
+## Mods come back, beside the stock armies
+
+Start the game with `-mod <folder>` and a mod's armies join the faction list instead of replacing the stock ones: ShockWave's USA, China and GLA and all its generals show up as "ShockWave - USA" and the like under the usual sides, and you can put ShockWave's China against a stock GLA in one skirmish. A mod's units, weapons, upgrades, sounds and text come in under its own names, so nothing of the stock game is overwritten, and the computer plays a mod's army with the mod's own skirmish scripts. A plain Random never deals you a mod's army; tick it in the random pool if you want one. Your interface, menus and maps stay ours: a mod's control bar, main menu and loading screens are left out. Tried on ShockWave 1.201: its China against our GLA and its GLA against our USA each played a 15 minute computer match to the time limit with no crash. Contra X Beta 2 plays too, and both mods load at once: sixteen ten-minute computer matches, ShockWave alone, Contra alone and the two together with both mods' armies and ours on one map, all played to the end with no crash, and their replays played back to the same result. Rise of the Reds 1.86 plays as well, Russia and the ECA beside the stock sides, alone and with ShockWave and Contra all loaded in one match. The computer playing Contra's Cybernetic, Flame or Assault general, or Rise of the Reds' ECA, used to stall at four or five buildings with no income, because those armies' buildings carry a different side name than the army itself and the computer took its own supply center for a foreign one; it builds its economy and its army now. The same mismatch kept the computer from ever building a barracks or a war factory with Operation Firestorm's armies and Reborn's USA, so it sat on its money behind a few towers: in a five-minute match Operation Firestorm's USA and China fielded 10 and 8 units, and now field 117 and 153. The End of Days' USA sat the same way for another reason: the lists of buildings its scripts count are written under the map's civilians, whom a mod's scripts never reached, so it saw no dozer and no supply center of its own and never asked for a factory. It gets those lists now and builds barracks, war factories and a Strategy Center, earning 39,800 in five minutes where it earned 17,800. Eight mods load at once as well, Contra, Operation Firestorm, Reborn, Red Alert Redux, Rise of the Reds, ShockWave, The End of Days and Tiberian Dawn Redux together: a 27-player match, three of each mod's armies and three of ours on one generated map, starts and plays. It used to stop before the first picture, first because the game read only 128 words of its command line and then because eight mods' upgrades overflowed a table of 1,024. Team Colors has a ninth colour, pink, so a ninth team no longer wears the second team's red.
+
+A computer playing a mod used to spend its spare money on units that cannot fight. Rise of the Reds' China fielded 57 Listening Outposts in one match and its GLA 68 Radar Vans in another, ShockWave's China fielded 51 Propaganda Trucks, and Contra's Infantry General 85 ECM Troopers, whose guns only mark a target. The computer took any unit with a weapon for a fighter, even when that weapon jams, heals or does nothing at all, and it could not see the gun of a unit the mod picks at random as it leaves the factory. It looks at what the gun does now, on the unit that really comes out. On the same maps China goes without the Outposts and the trucks, the Infantry General fields 4 ECM Troopers, and that GLA has no Radar Van and drives out 144 Quad Cannons where it had 3. Computers playing Reborn no longer drown in money either. A script of the mod that pays them once was paying on every tick, so one held 60 million by the eighth minute and the other three gave up; the most any of them holds now is 81,300, and the matches play on. Checked over 22 four-player computer matches across the eight mods, ten minutes each, with no crash. In Red Alert Redux and Tiberian Dawn Redux jets no longer trail black balls: that was the shimmer of their exhaust, drawn as a dark smudge. A stock GLA computer changes a little too, since it now counts the gun its Technical comes with; 39 of 48 test matches against the USA still play out exactly as before. Replays recorded before this change with a skirmish computer in them no longer play back.
+
+Options > General has a Menu Map row for the battle behind the menus: Zero Hour's beach landing, the original Generals one, or the one a loaded mod brings, ShockWave's jungle for one. Accept swaps it on the spot, and a mod that is no longer loaded falls back to Zero Hour's.
+
+Mods play online in custom rooms. A room hosted with mods shows them in the game list, "ShockWave 1.201" where the mode goes, and only players who loaded the same mods at the same versions can sit in it; anyone else is told which ones the room needs instead of a bare "other build", even when the list was a moment out of date. Above the game list, All, Stock and Modded show every room, only rooms without mods, or only rooms with them. Quick Match and Play vs AI stay stock and rated: with a mod loaded their buttons grey out and say "Played without mods".
+
+With a mod loaded the game plays the Classic bar, and the HUD Layout box in Options shows Classic and stays greyed; your own pick comes back the next time you start without mods. A mod whose armies have more than fourteen buttons a unit, Contra's among them, gets a bar two columns wider: nine columns of two, every button on screen, on a plate cut from each side's own steel. Every stock army keeps the seven-column bar.
+
+A mod that brings its own Generals Challenge gets a tab of its own on the challenge screen, ZERO HOUR beside SHOCKWAVE, and the stock challenge stays as it was. ShockWave's twelve challenge maps carry the same names as the stock ones and used to be thrown away so they could not overwrite ours; now they play under the mod's tab and the stock maps under ours. On a mod's map the enemy bases, their build lists and the map's scripts field the mod's own units: Granger's first ShockWave battle opens against the Scorpions, Marauders and Stinger Sites of ShockWave's own Toxin General, and the stock challenge with ShockWave loaded still fields the stock Toxin General. ShockWave's tab deals four cards a side where ours deals three, as tall as ours with the portraits cropped narrower, for the generals it adds: Ironside with his Armor army beside Granger, Alexander and Townes, Leang playable with Special Weapons under China, and Deathstrike's Salvage army under the GLA. On both tabs an army name too long for its card or its battle tile is shortened to fit (SUPER WPN.) instead of running past the edge, and a battle's ring on the map steps up out from under the LOCATION UNKNOWN box. Not there yet: a co-op challenge on a mod's tab; a saved game in a mod's challenge; a LAN join that fails over a different mod says only that the data differs.
+
 ## Shells and rockets keep their speed at any range
 
 An artillery shell used to land a fixed time after it left, near or far, so a Nuke Cannon's shell at 150 flew less than half as fast as one at 350, and in EA's game an Inferno shell fired at a target 50 away crawled at a quarter of its speed. Now every shell leaves the barrel at its gun's speed at any range and gravity brings it down. The range picks the angle, and the gun fires straight at a close target and 45 degrees up at a far one: a Fire Base shell reaches a target 50 away in 0.17 seconds and one 275 away in 1.3, a Nuke Cannon shell takes 0.8 seconds at 150 and 2.5 at 350. With one of your buildings or a hill on the line, the gun lobs the steep shot over it instead, at the same speed, and that one stays up longer, as it would. The barrel rises to whichever it fires. The Fire Base, the Inferno Cannon, the Nuke Cannon and the battleships all fly this way.
@@ -146,11 +198,59 @@ Press F9 in a match, a replay or while watching and the camera lifts off: the in
 
 ## A ping wheel on Alt and the left button
 
-Hold Alt and the left button on the ground for a fifth of a second and a wheel of six signals opens round the pointer, cut from your side's own HUD steel. Slide toward one and let go, and your allies get it on that spot. Attack, defend and look here are the three you had on Alt+Z, X and C. Three are new. Danger says pull back, under a warning triangle. Help calls them over, under a cross, and a computer ally answers it the way it answers a defend call, by sending its army or its aircraft. On my way says you are coming, under two arrows. Each has its own sign, its own small moving mark on the minimap and its own line in your allies' chat, in the sender's colour as before.
+Hold Alt and the left button on the ground for a fifth of a second and a wheel of eight signals opens round the pointer, cut from your side's own HUD steel, with a line from its middle to where you aim. Slide toward one and let go, and your allies get it on that spot. Attack, defend and look here are the three you had on Alt+Z, X and C. Danger says pull back. Help calls them over, and a computer ally answers it the way it answers a defend call, by sending its army or its aircraft. On my way says you are coming. Scout asks for eyes on a place, and enemy here says you have seen something there. Each has its own sign and its own line in your allies' chat.
 
-A signal now stands on its spot as a small badge in the same steel, its face in the sender's colour with the signal's sign on it and its point on the spot, over a small ring on the ground. It drops in when the signal comes and stays the same size at any zoom. The big moving marks on the ground are gone, and so are the three signal keys over the minimap: the wheel and Alt+Z, X and C do their work.
+A signal is hard to miss now. A shaft of light in the sender's colour drops onto the spot from above the top of your screen, a ring runs out over the ground, and the signal's sign stands on the light. After three seconds the light goes and the sign settles over the spot for the rest of its ten, so there is something to find when you get there late. Danger burns orange whoever calls it. Scout and enemy here stay quiet: a small plate over the place and no light, since both are notes more than alarms.
+
+The minimap shows the same signs, tinted with the sender's colour, each with one ring as it arrives. On my way draws a dashed line that marches from the sender's units to the spot. The three signal keys over the minimap are gone: the wheel and Alt+Z, X and C do their work.
+
+Open the wheel on a unit or a building and the signal goes on it. The mark walks with that tank for its ten seconds, on the ground and on the minimap, and the line in the chat says which one you mean. If the enemy tank you called out drives back into the fog, the mark waits where your side last saw it. A disguised Bomb Truck is called by what it pretends to be.
 
 A quick Alt click still lays a waypoint, an Alt drag still boxes only your armed units, and letting go in the middle of the wheel or pressing the right button sends nothing. A signal is a picture and a line of text, so replays and network games play the same.
+
+EA's own code could not put a coloured light on the ground: it added the red and the green into the blue, so every such light came out blue. The signals needed that fixed, and the scan grid of the Spy Satellite and the Spy Drone went with it. It is the dim slate blue its data always asked for, where it used to be a hard bright one.
+
+## Chat, news and refusals each in their own place
+
+Everything the match had to say used to land in the same six lines at the top left, where a chat message, a building placed in the wrong spot and an ally's superweapon pushed each other off the screen. They have a place each now.
+
+Enter opens a chat box over the money tab, in your side's steel. It keeps the last two hundred lines: the wheel, Page Up and Page Down or the three keys beside it go back through them, and the bottom key brings you to the newest and counts what came in while you were reading. Every line carries the general's face and the name in its colour, and one sent to allies alone says so. Two keys pick who hears you, and Tab swaps them while you type. Close the box and the fresh lines stay on the same rows for a few seconds. When somebody signals on a unit, its picture and name are in the line, and a click on the line takes the camera there.
+
+The top left is for the match's news, one plate for each thing that happened: who, a picture of what, and a word. A superweapon built, charged or fired, a general's power used, a promotion, a hero lost, a building captured, bounty, money given, a last dozer gone, a player beaten or gone. The same thing from the same player inside three seconds adds to the plate that is there. You read of an enemy only what the game already told you about him, and an observer reads everything.
+
+An order the game refuses says why in one red line above the command bar and is gone in two seconds.
+
+Hold Alt and click a piece of the interface to tell your allies what it shows: your money, your power, a superweapon's countdown, or whether you can pay for the button under the pointer. Each ally reads it in their own language.
+
+The Classic layout and the phone keep the lines they had.
+
+## Settings you can find
+
+Every options page stands in a column down the left now, with the number of settings it holds. Open one and its sections hang under it, and a click on a section takes you straight there. The setting under your pointer is explained on the right, with its pictures above the words where it has any.
+
+Type in the box over the column and the page turns into what you were looking for. Each setting with that word in its name or its description stands in its own section with the word marked, the ones kept behind Advanced included. The column lists the same finds, and the arrow keys or the two buttons beside the count walk through them. Every setting found can be changed where it stands, whichever page it came from; until now a click only reached the ones from the last page.
+
+A page called New heads the column after an update. It has a card for each setting that arrived or changed, with the day and a line on what it does. Click a card to go to the setting, or its cross to close it for good. The page goes away with its last card.
+
+Hotkeys lists every command the game has under its keyboard, in sections, with the key it answers to at the end of its line. Click that key and press the new one, or drag the line onto a key of the drawn keyboard. A key two commands share turns red in both places, and Reset gives every command the game's own key back. The box over the column finds commands too, so you can type "idle" and give the next idle worker a key right there.
+
+Interface has a Notifications section. Eleven boxes pick what the feed at the top left tells you, so a player who has no use for promotions stops reading them, and eight more silence a ping's sound one kind at a time while its mark and its chat line still arrive.
+
+## Graphs that show when the match turned
+
+The Graphs page after a match draws the same figures three ways. Lines is a line for each player. Share is how the whole was split at every minute, and Lead sets two teams against each other: over the middle line your side is ahead, under it theirs is, with the army's value as a filled line and income dashed beside it.
+
+What happened stands over the chart at its own minute. Superweapons built and fired, general's powers, promotions and beaten players each have a small picture, your side's along the top and the other side's along the bottom, so a lead that collapses at minute fourteen has the Particle Cannon standing right over it. Several at once join into one picture with a count.
+
+Move the pointer over the chart and a card reads out that minute, the player with the most first. Point at a name in the list on the right to pick its line out of the others, or click it to put the line away.
+
+## A card over the button you point at
+
+Point at a build button and its card opens right over it, with a point at its foot that touches the button. It used to sit over the minimap, a screen's width away from where you were looking. The picture and the name head it, and the price, the build time and the key close it.
+
+In between it says what you get for the money. "Strong vs." is green and "Weak vs." red. The figures stand in two columns under their names, and where an upgrade would raise one, the raised figure is beside it in green: a Stealth Fighter's damage reads 100, then 125. Each upgrade that changes the unit has a row that says by how much, or that you own it already. An upgrade's own card turns it round and lists the units it improves with what each gains.
+
+A general's power shows its reload and the size of the area it covers. The money, the power bar and the small buttons round the command bar open the same card with a line on what they do.
 
 ## A computer in a map corner builds its whole base
 

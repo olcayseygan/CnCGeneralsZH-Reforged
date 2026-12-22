@@ -105,6 +105,8 @@ Bool AIAbility_slotIsSuicide(const ThingTemplate *tmpl, WeaponSlotType slot);
 /** One template against another money for money, aiMatchupScore of the two frames to kill: 0.5 an even
 	* trade, towards 1 the more mine wins for its price, 0 when mine cannot hurt it (the Direct Strike bot's pick). */
 Real AIMatchup_templates(const ThingTemplate *mine, const ThingTemplate *theirs, Real myCost, Real theirCost);
+/// The unit a button trains leaves the factory with something that takes health off somebody.
+Bool AIMatchup_canFight(const ThingTemplate *tmpl);
 
 /// the skirmish scripts send this team at the enemy at some point, rather than keeping it home on guard
 Bool aiTeamAttacks(const TeamTemplateInfo *info);

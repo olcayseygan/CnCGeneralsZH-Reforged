@@ -79,10 +79,15 @@ namespace SinglePlayerLayout
 		const Int x0 = CARDS_LEFT + side * ( SIDE_WIDTH + SIDE_GAP );
 		return rect( x0, BODY_TOP, x0 + SIDE_WIDTH, BODY_TOP + 24 );
 	}
-	inline IRegion2D card( Int side, Int slot )
+	/// a mod's set may enable a fourth general a side (ShockWave's Ironside, Leang and Deathstrike): its
+	/// cards share the side's width at the full height, the narrower portrait cropped taller
+	const Int MOST_CARDS_PER_SIDE = 4;
+	const Int CARD_PORTRAIT_HEIGHT = CARD_WIDTH - 2 * CARD_PORTRAIT_INSET;	///< the three a side's square
+	inline IRegion2D card( Int side, Int slot, Int cardsPerSide = CARDS_PER_SIDE )
 	{
-		const Int x0 = sideHead( side ).lo.x + slot * ( CARD_WIDTH + CARD_GAP );
-		return rect( x0, CARDS_TOP, x0 + CARD_WIDTH, CARDS_TOP + CARD_HEIGHT );
+		const Int width = ( SIDE_WIDTH - ( cardsPerSide - 1 ) * CARD_GAP ) / cardsPerSide;
+		const Int x0 = sideHead( side ).lo.x + slot * ( width + CARD_GAP );
+		return rect( x0, CARDS_TOP, x0 + width, CARDS_TOP + CARD_HEIGHT );
 	}
 
 	const IRegion2D DOSSIER_NAME = { { 60, 424 }, { 612, 472 } };
@@ -129,9 +134,12 @@ namespace SinglePlayerLayout
 
 	/** Rings that would come closer than gap are pushed apart along the line between them, kept 16
 		* in from the box's edge; a ring that moved keeps a leader line to its station (the caller's).
-		* The design's spread, step for step: at most 120 rounds, stopping on the first quiet one. */
-	inline void spreadRings( std::vector< Real > &x, std::vector< Real > &y, const IRegion2D &box, Real gap = (Real)RING_GAP )
+		* The design's spread, step for step: at most 120 rounds, stopping on the first quiet one.  A ring
+		* under one of keepOut (the boxes drawn over the map's foot) goes up to clear its top. */
+	inline void spreadRings( std::vector< Real > &x, std::vector< Real > &y, const IRegion2D &box, Real gap = (Real)RING_GAP,
+		const std::vector< IRegion2D > &keepOut = std::vector< IRegion2D >() )
 	{
+		const Real clearance = (Real)( RING_RADIUS + 4 );
 		const size_t n = x.size();
 		for( Int round = 0; round < 120; round++ )
 		{
@@ -164,6 +172,15 @@ namespace SinglePlayerLayout
 				const Real ly = (Real)( box.lo.y + 16 ), hy = (Real)( box.hi.y - 16 );
 				x[ k ] = x[ k ] < lx ? lx : x[ k ] > hx ? hx : x[ k ];
 				y[ k ] = y[ k ] < ly ? ly : y[ k ] > hy ? hy : y[ k ];
+				for( size_t cover = 0; cover < keepOut.size(); cover++ )
+				{
+					const IRegion2D &r = keepOut[ cover ];
+					if( x[ k ] > r.lo.x - clearance && x[ k ] < r.hi.x + clearance && y[ k ] > r.lo.y - clearance && y[ k ] < r.hi.y + clearance )
+					{
+						y[ k ] = r.lo.y - clearance;
+						moved = TRUE;
+					}
+				}
 			}
 			if( !moved )
 				break;
@@ -187,12 +204,13 @@ namespace SinglePlayerLayout
 		return rect( (Int)floor( x + 0.5f ), LADDER_TOP, (Int)floor( x + w + 0.5f ), LADDER_BOTTOM );
 	}
 
-	/// ChallengeMode.ini's personas (0 to 9, Leang last): the cards' order under USA, CHINA and GLA
-	const Int CHALLENGE_PERSONAS = 10;
+	/// ChallengeMode.ini's personas (0 to 9, Leang last in retail; 10 and 11 a mod's): the cards' order
+	/// under USA, CHINA and GLA, the fourth only for a set that enables it
+	const Int CHALLENGE_PERSONAS = 12;
 	const Int LEANG = 9;
 	inline Int sidePersona( Int side, Int slot )
 	{
-		static const Int order[ SIDES ][ CARDS_PER_SIDE ] = { { 0, 3, 5 }, { 2, 4, 7 }, { 1, 6, 8 } };
+		static const Int order[ SIDES ][ MOST_CARDS_PER_SIDE ] = { { 0, 3, 5, 11 }, { 2, 4, 7, 9 }, { 1, 6, 8, 10 } };
 		return order[ side ][ slot ];
 	}
 
@@ -204,7 +222,8 @@ namespace SinglePlayerLayout
 		static const Real at[ CHALLENGE_PERSONAS ][ 3 ] =
 		{
 			{ -95.4f, 29.8f, 1 }, { 0, 0, 0 }, { 104.1f, 30.7f, 1 }, { -69.0f, 44.4f, 1 }, { 117.0f, 36.7f, 1 },
-			{ -122.2f, 37.5f, 1 }, { 13.2f, 32.9f, 1 }, { 116.4f, 39.9f, 1 }, { 0, 0, 0 }, { 103.8f, 36.1f, 1 }
+			{ -122.2f, 37.5f, 1 }, { 13.2f, 32.9f, 1 }, { 116.4f, 39.9f, 1 }, { 0, 0, 0 }, { 103.8f, 36.1f, 1 },
+			{ 0, 0, 0 }, { -79.0f, 35.1f, 1 }		// ShockWave's Deathstrike nowhere, Ironside at Fort Bragg
 		};
 		if( persona < 0 || persona >= CHALLENGE_PERSONAS || at[ persona ][ 2 ] == 0 )
 			return FALSE;
@@ -219,9 +238,15 @@ namespace SinglePlayerLayout
 		static const char *keys[ CHALLENGE_PERSONAS ] =
 		{
 			"GUI:SPArmyAirForce", "GUI:SPArmyToxin", "GUI:SPArmyNuke", "GUI:SPArmySuperweapon", "GUI:SPArmyTank",
-			"GUI:SPArmyLaser", "GUI:SPArmyStealth", "GUI:SPArmyInfantry", "GUI:SPArmyDemolition", "GUI:SPFinalBattle"
+			"GUI:SPArmyLaser", "GUI:SPArmyStealth", "GUI:SPArmyInfantry", "GUI:SPArmyDemolition", "GUI:SPFinalBattle",
+			"GUI:SPArmySalvage", "GUI:SPArmyArmor"
 		};
 		return persona >= 0 && persona < CHALLENGE_PERSONAS ? keys[ persona ] : "GUI:SPArmyAirForce";
+	}
+	/// on a card: a set that gives Leang a card plays her Special Weapons army, not the final battle
+	inline const char *cardArmyKey( Int persona )
+	{
+		return persona == LEANG ? "GUI:SPArmySpecialWeapons" : armyKey( persona );
 	}
 
 	const IRegion2D CHALLENGE_BACK = { { 60, KEYS_TOP }, { 270, KEYS_BOTTOM } };

@@ -18454,7 +18454,7 @@ GUI:OnlineHubVsAILead
 END
 
 GUI:OnlineHubVsAITitle
-"Gegen KI spielen"
+"Gegen KI"
 END
 
 GUI:OnlineHubYday
@@ -23967,6 +23967,22 @@ END
 
 GUI:OnlineHubLeaveParty
 "Verlassen"
+END
+
+GUI:OnlineHubPartyOf
+"Gruppe mit %d"
+END
+
+GUI:OnlineHubNextRank
+"%s ab %d · noch %d"
+END
+
+GUI:OnlineHubToday
+"Spiel des Tages"
+END
+
+GUI:OnlineHubTodayCounts
+"%d spielen · %d offen"
 END
 
 GUI:OnlineHubMissions

@@ -2079,7 +2079,7 @@ void menuKey( const IRegion2D &box, DisplayString *label, KeyState state, Bool p
 	drawCentred( fittedLabel( label, font, box.hi.x - box.lo.x - 2 * menuPx( 12.0f ) ), font, box, words );
 }
 
-static KeyState keyStateOf( GameWindow *window, WinInstanceData *instData )
+KeyState keyStateOf( GameWindow *window, WinInstanceData *instData )
 {
 	if( BitTest( window->winGetStatus(), WIN_STATUS_ENABLED ) == FALSE )
 		return KEY_DISABLED;

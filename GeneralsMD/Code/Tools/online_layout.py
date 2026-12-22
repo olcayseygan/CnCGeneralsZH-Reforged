@@ -19,10 +19,10 @@ PopupJoinGame a master of its own since; package 11 the ladder's and the skins p
 player card (README-online-self.md in screens/online-self). The ladder's rows, the skins page's units,
 looks and filters are buttons the code makes, as many as the data asks for.
 
-Nothing EA named goes. A window the design drops is kept HIDDEN, so every lookup the callbacks make
-still finds it; the windows this script adds are boxes the code draws in (Panel*, Card*), static
+A window the design drops is kept HIDDEN while the callbacks still look it up, and goes (`drop`) once
+nothing does; the windows this script adds are boxes the code draws in (Panel*, Card*), static
 texts the code writes into, and the buttons and lists the design names (ButtonPlayVsAI,
-ButtonSignOut, ListboxRecent, ButtonSelectAllMaps, ButtonSelectNoMaps, the player card's TabQuickMatch
+ButtonMissions, ButtonSelectAllMaps, ButtonSelectNoMaps, the player card's TabQuickMatch
 and TabAI, the two ComboBoxGameSpeed of Play vs AI and Quick Match). New gadgets are clones of a
 gadget in the same file (the hub's combo, on a screen with none, of Quick Match's ComboBoxSide); the
 code draws every line and frame (UIStyle's menu language), so the panels and the hub's and Quick
@@ -139,10 +139,6 @@ def button(name, template, rect, label, tooltip=None):
                 align=False, beside=True)
 
 
-def listbox(name, template, rect):
-    return dict(name=name, template=template, rect=rect, puts={}, drops=("TOOLTIPTEXT",), align=False, beside=True)
-
-
 def combo(name, rect, donor=None):
     """A shown combo box cloned from Quick Match's ComboBoxSide, last in home so its list drops over the
     gadgets under it. A screen without a combo of its own (the hub) takes the tracked Quick Match master's."""
@@ -150,15 +146,12 @@ def combo(name, rect, donor=None):
                 drops=("TOOLTIPTEXT",), align=False, beside=False)
 
 
-def inset(box, top=56, side=14):
-    """A list inside a box: the box's heading band over it, the box's padding round it."""
-    left, y, width, height = box
-    return (left + side, y + top, width - 2 * side, height - top - side)
-
-
 # Per screen, in the order build() applies them:
 #   names     an unnamed window EA left, named so it can be found again: (name, (how, what))
 #   reparent  a window moved under another, keeping its name: (name, new parent)
+#   drop      windows that go, with everything still in them
+#   tab_row   the tabs' (left, top, width, height), each that wide, where they are not under the header
+#   stage     a live scene stands behind the page: the root has no veil over it
 #   frame     the panel's rect, FRAME unless given (the login's dialog)
 #   panel     the window drawn as the panel (clear: the code draws frame A); home, where added windows
 #             go (None: the root)
@@ -182,11 +175,25 @@ LOGIN_SIGN_IN = (LOGIN_SIGN_X, LOGIN_TOP, LOGIN_SIGN_W, 400)
 LOGIN_FIELDS = LOGIN_TOP + 26          # under the section head and its rule
 LOGIN_HALF = (LOGIN_SIGN_W - 16) // 2
 
-# The hub: Play vs AI and Quick Match 660 wide, Custom games 432, 24 apart, 182 to 530; the recent
-# matches 1256 wide and the server box from 1340, 554 to 946; a card's key 52 high, 24 in, 24 over its foot
-HUB_CARDS = [(60, TOP, 660, 348), (744, TOP, 660, 348), (1428, TOP, 432, 348)]
-HUB_RECENT = (MAIN[0], 554, 1256, BOTTOM - 554)
-HUB_MOTD = (1340, 554, INSET_RIGHT - 1340, BOTTOM - 554)
+# The home (README-online.md, "Home"): two columns beside the unit's stage, panes the code draws in from 130 to
+# 1028. The left one 360 wide, my card over the party; the right one 400 wide, the cards over the keys and PLAY.
+# The tabs and MAIN MENU stand on the title row. OnlineHome.cpp moves it all to the live screen's own sides.
+HOME_RIGHT = 1460
+HOME_TAB_ROW = (440, 50, 184, 38)
+HOME_MAIN_MENU = (1690, 50, 170, 38)
+HOME_MY_CARD = (INSET, 130, 360, 192)
+HOME_PARTY = (INSET, 864, 360, 164)
+HOME_CARDS = (HOME_RIGHT, 130, 400, 698)
+HOME_PLAY = (HOME_RIGHT, 948, 400, 80)
+# what has no place in the design yet, plain keys between the cards and PLAY: Play vs AI with its team size
+# (shown only on a server that takes Team vs AI) and its speed, and the missions
+HOME_VS_AI = (HOME_RIGHT, 836, 188, 44)
+HOME_VS_AI_TEAM = (1660, 836, 92, 44)
+HOME_VS_AI_SPEED = (1764, 836, 96, 44)
+HOME_MISSIONS = (HOME_RIGHT, 892, 188, 44)
+# Rejoin, at the foot of the first card: that card is the match still running while the server offers one
+# (WOLWelcomeMenu.cpp), and the key shows only then
+HOME_REJOIN = (HOME_RIGHT + 16, 286, 368, 44)
 # Quick Match: the army box to 744, the colour box from 768, the picks box at the side, all to 946
 QM_ARMY = (MAIN[0], TOP, MAIN[1], 744 - TOP)
 QM_COLOUR = (MAIN[0], 768, MAIN[1], BOTTOM - 768)
@@ -214,25 +221,9 @@ LOBBY_PLAYERS_FOOT = 944
 LOBBY_PLAYER_LIST = (LOBBY_RIGHT_X, 618, LOBBY_RIGHT_W, LOBBY_PLAYERS_FOOT - 618)
 
 
-def card_button(box):
-    """A hub card's key across its foot: 24 in from its sides, its foot 24 over the card's."""
-    left, top, width, height = box
-    return (left + 24, top + height - 76, width - 48, ROW_HEIGHT)
-
-
-# The match speed picked before a server-made match, a combo in a fact's value: Play vs AI's third fact
-# (rows of 40 from 70 under the card's top, 236 wide ending 24 in), and the picks box's last row
-# (README-online-entry.md "Your picks": the portrait 300 from 246, six rows of 52 from 566)
-HUB_AI_SPEED = (HUB_CARDS[0][0] + HUB_CARDS[0][2] - 24 - 110, HUB_CARDS[0][1] + 70 + 2 * 40 + 2, 110, 32)
-# Team vs AI's size (1V1 to 4V4) in the fourth fact's value, the same kind of combo as the speed over it;
-# the code shows it only on a server that takes Team vs AI
-HUB_AI_TEAM = (HUB_AI_SPEED[0], HUB_AI_SPEED[1] + 40, 110, 32)
+# The match speed picked before a Quick Match, a combo in the picks box's last row (README-online-entry.md "Your
+# picks": the portrait 300 from 246, six rows of 52 from 566)
 QM_SPEED = (SIDE[0] + SIDE[1] - 24 - 120, 566 + 5 * 52 + 10, 120, 32)
-
-
-# Rejoin, at the recent matches' foot on the right: the card is the match still running while the server
-# offers one (WOLWelcomeMenu.cpp), and the key shows only then
-HUB_REJOIN = (HUB_RECENT[0] + HUB_RECENT[2] - 24 - KEY, HUB_RECENT[1] + HUB_RECENT[3] - 76, KEY, ROW_HEIGHT)
 
 
 # The player card's two tabs under its head, 164 to 198 down from its top and 28 in; the code sizes each to
@@ -304,28 +295,26 @@ SCREENS = {
 
     "WOLWelcomeMenu": dict(
         panel="GadgetParent", home="GadgetParent", title="StaticTextTitle", title_text="GUI:OnlineLabel",
-        rule="HeaderRule", tabs=True,
-        labels={"ButtonQuickMatch": "GUI:OnlineHubFindMatch", "ButtonCustomMatch": "GUI:OnlineHubBrowse",
-                "ButtonMyInfo": "GUI:OnlineHubMyCard"},
-        names=[("HeaderRule", ("thin", "GadgetParent")), ("ButtonHolder", ("parent", "ButtonQuickMatch"))],
-        reparent=[],
-        boxes=[("CardPlayVsAI", HUB_CARDS[0], False), ("CardQuickMatch", HUB_CARDS[1], False),
-               ("CardCustom", HUB_CARDS[2], False), ("CardRecent", HUB_RECENT, False),
-               ("CardMOTD", HUB_MOTD, False)],
-        framed=[("ButtonHolder", FRAME, CLEAR, CLEAR)],
-        adds=[button("ButtonPlayVsAI", "ButtonQuickMatch", card_button(HUB_CARDS[0]), "GUI:OnlineHubPlay"),
-              button("ButtonSignOut", "ButtonBack", RIGHT, "GUI:OnlineHubSignOut"),
-              listbox("ListboxRecent", "InfoListbox", inset(HUB_RECENT)),
-              button("ButtonRejoin", "ButtonQuickMatch", HUB_REJOIN, "GUI:OnlineRejoin"),
-              combo("ComboBoxTeamSize", HUB_AI_TEAM, donor="WOLQuickMatchMenu"),
-              combo("ComboBoxGameSpeed", HUB_AI_SPEED, donor="WOLQuickMatchMenu")],
-        # the message of the day in the server box, under its name and over its facts
-        place={"ButtonQuickMatch": card_button(HUB_CARDS[1]), "ButtonCustomMatch": card_button(HUB_CARDS[2]),
-               "InfoListbox": (HUB_MOTD[0] + 24, HUB_MOTD[1] + 62, HUB_MOTD[2] - 48, 172),
-               "ButtonBack": BACK, "ButtonMyInfo": SECOND_RIGHT},
+        rule="HeaderRule", tabs=True, tab_row=HOME_TAB_ROW, stage=True,
+        labels={"ButtonQuickMatch": "GUI:OnlineHubPlay"},
+        # my card is a push button the code draws whole
+        untext=["ButtonMyInfo"],
+        names=[("HeaderRule", ("thin", "GadgetParent")), ("ButtonHolder", ("parent", "ButtonOptions"))],
+        # every window straight on the panel: OnlineHome.cpp moves the panel's own children
+        reparent=[("ButtonBack", "GadgetParent"), ("ButtonMyInfo", "GadgetParent"), ("ButtonQuickMatch", "GadgetParent"),
+                  ("ButtonPlayVsAI", "GadgetParent"), ("ButtonRejoin", "GadgetParent")],
+        drop=["ButtonHolder", "PlayerInfoParent", "InfoListbox", "ListboxRecent", "CardPlayVsAI", "CardQuickMatch",
+              "CardCustom", "CardRecent", "CardMOTD"],
+        boxes=[("CardParty", HOME_PARTY, False), ("CardRight", HOME_CARDS, False)],
+        framed=[],
+        adds=[button("ButtonPlayVsAI", "ButtonQuickMatch", HOME_VS_AI, "GUI:OnlineHubVsAITitle"),
+              button("ButtonMissions", "ButtonQuickMatch", HOME_MISSIONS, "GUI:OnlineHubMissions"),
+              button("ButtonRejoin", "ButtonQuickMatch", HOME_REJOIN, "GUI:OnlineRejoin"),
+              combo("ComboBoxTeamSize", HOME_VS_AI_TEAM, donor="WOLQuickMatchMenu"),
+              combo("ComboBoxGameSpeed", HOME_VS_AI_SPEED, donor="WOLQuickMatchMenu")],
+        place={"ButtonQuickMatch": HOME_PLAY, "ButtonBack": HOME_MAIN_MENU, "ButtonMyInfo": HOME_MY_CARD},
         aligned=[],
-        keys=["ButtonBack", "ButtonMyInfo", "ButtonSignOut"],
-        hide=["ButtonOptions", "ButtonBuddies", "PlayerInfoParent", "ButtonRejoin", "ListboxRecent"]),
+        hide=["ButtonRejoin"]),
 
     "WOLQuickMatchMenu": dict(
         panel="SubParent", home="SubParent", title="StaticTextTitle", title_text="GUI:OnlineTabQuickMatch",
@@ -458,10 +447,8 @@ LOOKUPS = {
                             "ListboxTOS", "ParentESRB", "ParentTOS", "StaticTextESRBTop", "StaticTextEmail",
                             "StaticTextLoginName", "StaticTextPassword", "StaticTextTitle", "TextEntryDay",
                             "TextEntryMonth", "TextEntryPassword", "TextEntryYear", "WinAge"],
-    "WOLWelcomeMenu": ["WOLWelcomeMenuParent", "ButtonBack", "ButtonBuddies", "ButtonCustomMatch", "ButtonMyInfo",
-                       "ButtonOptions", "ButtonQuickMatch", "CommunityInfoParent", "InfoListbox", "StaticTextCommunity",
-                       "StaticTextRank", "StaticTextTitle", "ProgressBarRank", "WinRank", "FactionImage"]
-                      + ["Percent" + army for army in ARMIES],
+    "WOLWelcomeMenu": ["WOLWelcomeMenuParent", "GadgetParent", "ButtonBack", "ButtonMyInfo", "ButtonQuickMatch",
+                       "StaticTextTitle"],
     "WOLQuickMatchMenu": ["WOLQuickMatchMenuParent", "ButtonBack", "ButtonBuddies", "ButtonOptions", "ButtonStart",
                           "ButtonStop", "ButtonWiden", "ComboBoxColor", "ComboBoxLadder", "ComboBoxMaxDisconnects",
                           "ComboBoxMaxPing", "ComboBoxNumPlayers", "ComboBoxSide", "ListBoxMapSelect",
@@ -551,15 +538,16 @@ def scale_old(layout):
 # the build
 # ---------------------------------------------------------------------------
 
-def add_tabs(layout, menu, home):
+def add_tabs(layout, menu, home, row=None):
     template = room.need(layout, "ButtonBack")
-    left = INSET
+    left, top, fixed, height = row or (INSET, TAB_TOP, None, TAB_HEIGHT)
     for name, label, width in TABS:
+        width = fixed or width
         tab = layout.find(name)
         if tab is None:
             tab = clone(template, named(menu, name))
             home.children.append(tab)
-        tab.place(left, TAB_TOP, width, TAB_HEIGHT)
+        tab.place(left, top, width, height)
         tab.put_prop("TEXT", '"%s"' % label)
         drop_prop(tab, "TOOLTIPTEXT")
         tab.put_prop("FONT", BODY_FONT)
@@ -624,14 +612,20 @@ def build(layout, menu, kit):
     else:
         scale_old(layout)
 
+    dropped = spec.get("drop", [])
     for name, (how, what) in spec["names"]:
-        if layout.find(name) is None:
+        if layout.find(name) is None and (name not in dropped or layout.find(what) is not None):
             pick(layout, how, what).name = named(menu, name)
     for name, parent_name in spec.get("reparent", []):
-        window, parent = room.need(layout, name), room.need(layout, parent_name)
-        if window not in parent.children:
+        window, parent = layout.find(name), room.need(layout, parent_name)
+        # a gadget this script adds is not in the retail file yet
+        if window is not None and window not in parent.children:
             layout.root.parent_of(window).children.remove(window)
             parent.children.append(window)
+    for name in dropped:
+        window = layout.find(name)
+        if window is not None:
+            layout.root.parent_of(window).children.remove(window)
 
     home = room.need(layout, spec["home"]) if spec["home"] else layout.root
     if screen:
@@ -639,9 +633,11 @@ def build(layout, menu, kit):
         room.add_ruler(layout, menu, panel)
         panel.place(*frame_of(spec))
         paint(panel, CLEAR, CLEAR)		# glass and frame A are the code's (UIStyle::onlineHeader)
+        if spec.get("stage"):
+            paint(layout.root, CLEAR, CLEAR)		# no veil over the live scene; homeHead darkens where words stand
         add_header(layout, menu, spec, home, kit)
         if spec["tabs"]:
-            add_tabs(layout, menu, home)
+            add_tabs(layout, menu, home, spec.get("tab_row"))
         if menu == "WOLLadderScreen":
             # EA set this Back in Times New Roman; the room's buttons are the Generals face
             back, model = room.need(layout, "ButtonBack"), room.need(kit, "ButtonBack")
@@ -719,12 +715,6 @@ def tkey(kind, index=0):
     return (right - KEY, T_KEY_TOP, KEY, TARGET)
 
 
-def tcard_button(box):
-    """A hub card's key across its foot at 48 dp, 24 in, 24 over the card's foot."""
-    left, top, width, height = box
-    return (left + 24, top + height - 24 - TARGET, width - 48, TARGET)
-
-
 def tbox_key(box, index, width=300):
     """A popup's key at 48 dp: index 0 the rightmost, 32 in from the side and 20 over the foot."""
     left, top, box_width, height = box
@@ -742,10 +732,16 @@ T_LOGIN_FIELDS = 130 + 36
 T_LOGIN_BACK = (INSET, 130, KEY, TARGET)
 T_LOGIN_SERVER_TOP = 130 + TARGET + GAP                # 262
 T_LOGIN_SERVER_FIELDS = T_LOGIN_SERVER_TOP + 36
-# the hub's cards 418 high so a 48 dp key fits under the facts; the recent matches and the server under them
-T_HUB_CARDS = [(60, TOP, 660, 418), (744, TOP, 660, 418), (1428, TOP, 432, 418)]
-T_HUB_RECENT = (MAIN[0], 620, 1256, T_BOTTOM - 620)
-T_HUB_MOTD = (1340, 620, INSET_RIGHT - 1340, T_BOTTOM - 620)
+# the home without its live stage: my card 576 wide, OnlineHome.cpp's HOME_TOUCH_SCALE of the desktop's 360, the
+# party beside it, the right column 640 of 400, its keys under it at 48 dp, MAIN MENU and PLAY on the foot
+T_HOME_MY_CARD = (INSET, 130, 576, 307)
+T_HOME_PARTY = (656, 650, 544, 246)
+T_HOME_CARDS = (1220, 130, INSET_RIGHT - 1220, 490)
+T_HOME_VS_AI = (1220, 632, 300, TARGET)
+T_HOME_VS_AI_TEAM = (1536, 632, 150, TARGET)
+T_HOME_VS_AI_SPEED = (1702, 632, INSET_RIGHT - 1702, TARGET)
+T_HOME_MISSIONS = (1220, 756, 300, TARGET)
+T_HOME_REJOIN = (1246, 380, 589, TARGET)
 # Quick Match: the army box to 722 (Random and three rows of four cards, WOLQuickMatchMenu.cpp's touch
 # armyCardRect), the picks box at the side to 870 (its sixth row sits on the main key's top). The colour box
 # holds Random and the thirteen colours as two rows of seven 48 dp squares, 8 apart and 16 in, under its head
@@ -828,17 +824,11 @@ TOUCH = {
         secondary=["ButtonCreateAccount", "ButtonTOS"]),
 
     "WOLWelcomeMenu": dict(
-        place={"CardPlayVsAI": T_HUB_CARDS[0], "CardQuickMatch": T_HUB_CARDS[1], "CardCustom": T_HUB_CARDS[2],
-               "CardRecent": T_HUB_RECENT, "CardMOTD": T_HUB_MOTD, "ListboxRecent": inset(T_HUB_RECENT),
-               "ButtonPlayVsAI": tcard_button(T_HUB_CARDS[0]), "ButtonQuickMatch": tcard_button(T_HUB_CARDS[1]),
-               "ButtonCustomMatch": tcard_button(T_HUB_CARDS[2]),
-               "InfoListbox": (T_HUB_MOTD[0] + 24, T_HUB_MOTD[1] + 62, T_HUB_MOTD[2] - 48, T_HUB_MOTD[3] - 86),
-               "ButtonRejoin": (T_HUB_RECENT[0] + T_HUB_RECENT[2] - 24 - KEY,
-                                T_HUB_RECENT[1] + T_HUB_RECENT[3] - 24 - TARGET, KEY, TARGET)},
-        keys={"ButtonBack": ("left",), "ButtonMyInfo": ("right", 1), "ButtonSignOut": ("right", 0)},
-        # Play vs AI's speed and team size are values in the card's fact rows (WOLWelcomeMenu.cpp); the combo
-        # opens its sheet of 56 dp rows
-        small=["ComboBoxGameSpeed", "ComboBoxTeamSize"]),
+        place={"ButtonMyInfo": T_HOME_MY_CARD, "CardParty": T_HOME_PARTY, "CardRight": T_HOME_CARDS,
+               "ButtonPlayVsAI": T_HOME_VS_AI, "ComboBoxTeamSize": T_HOME_VS_AI_TEAM,
+               "ComboBoxGameSpeed": T_HOME_VS_AI_SPEED, "ButtonMissions": T_HOME_MISSIONS,
+               "ButtonRejoin": T_HOME_REJOIN},
+        keys={"ButtonBack": ("left",), "ButtonQuickMatch": ("primary",)}),
 
     "WOLQuickMatchMenu": dict(
         place={"PanelArmy": T_QM_ARMY, "PanelColor": T_QM_COLOUR, "PanelMaps": T_QM_PICKS,
@@ -982,7 +972,8 @@ def touch_selfcheck(menu, desktop_text, known):
 # ---------------------------------------------------------------------------
 
 def new_names(spec):
-    names = [name for name, _how in spec["names"]] + [name for name, _rect, _hidden in spec["boxes"]]
+    names = [name for name, _how in spec["names"] if name not in spec.get("drop", [])]
+    names += [name for name, _rect, _hidden in spec["boxes"]]
     names += [add["name"] for add in spec["adds"]]
     if spec["panel"] is not None:
         names += [room.RULER_WINDOW, spec["title"], spec["rule"]]

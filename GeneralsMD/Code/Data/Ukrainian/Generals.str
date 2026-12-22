@@ -25465,6 +25465,22 @@ GUI:OnlineHubLeaveParty
 "Вийти"
 END
 
+GUI:OnlineHubPartyOf
+"Група: %d"
+END
+
+GUI:OnlineHubNextRank
+"%s від %d · ще %d"
+END
+
+GUI:OnlineHubToday
+"Гра дня"
+END
+
+GUI:OnlineHubTodayCounts
+"%d грають · %d відкрито"
+END
+
 GUI:OnlineHubMissions
 "Місії"
 END

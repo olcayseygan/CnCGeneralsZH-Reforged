@@ -40,6 +40,7 @@ class DisplayString;
 class GameWindow;
 class Image;
 class PlayerTemplate;
+class WinInstanceData;
 struct OnlinePlayerInfo;
 
 namespace UIStyle
@@ -499,6 +500,8 @@ namespace UIStyle
 	/// MENU_TEXT_KEY bold, centred; this sets its font.
 	enum KeyState { KEY_NORMAL, KEY_HOVER, KEY_PRESSED, KEY_DISABLED };
 	void menuKey( const IRegion2D &box, DisplayString *label, KeyState state, Bool primary );
+	/// a push button's state as a key's, for a page that draws the key itself
+	KeyState keyStateOf( GameWindow *window, WinInstanceData *instData );
 	/** A push button drawn as menuKey from its own state (hilite, selected, enabled) and text.
 		* primary puts the lit key on it.  A debug build asserts when two primaries under one top
 		* level window are drawn in one frame. */

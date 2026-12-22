@@ -282,6 +282,22 @@ static void hostRoom( Int mode )
 	GameSpyOpenOverlay(GSOVERLAY_GAMEOPTIONS);
 }
 
+static Int s_hostOnEntry = -1;		///< WOLLobbyMenuHostOnEntry's mode, until the lobby stands in its room
+
+void WOLLobbyMenuHostOnEntry( Int mode )
+{
+	s_hostOnEntry = mode;
+}
+
+static void hostOnEntry( void )
+{
+	if (s_hostOnEntry < 0 || !TheGameSpyInfo->getCurrentGroupRoom())
+		return;
+	const Int mode = s_hostOnEntry;
+	s_hostOnEntry = -1;
+	hostRoom( mode );
+}
+
 /* -online scripting in the lobby, once per process each: -onlinesay says its line once somebody else is in
 	 the room to read it, -onlinehost asks for a staging room the way the host popup's createGame does (no
 	 password, no observers, unrated, no ladder) three seconds after that line so the answer still reaches
@@ -1384,6 +1400,7 @@ void WOLLobbyMenuShutdown( WindowLayout *layout, void *userData )
 	pref.write();
 
 	ReleaseWindowInfo();
+	s_hostOnEntry = -1;
 
 	TheGameSpyInfo->unregisterTextWindow(listboxLobbyChat);
 
@@ -1973,7 +1990,10 @@ void WOLLobbyMenuUpdate( WindowLayout * layout, void *userData)
 #endif
 		syncPicked();
 		if (!buttonPushed)
+		{
 			onlineLobbyScript();
+			hostOnEntry();
+		}
 	}
 }// WOLLobbyMenuUpdate
 

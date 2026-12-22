@@ -10884,6 +10884,22 @@ GUI:OnlineHubLeaveParty
 "Leave"
 END
 
+GUI:OnlineHubPartyOf
+"Party of %d"
+END
+
+GUI:OnlineHubNextRank
+"%s at %d · %d to go"
+END
+
+GUI:OnlineHubToday
+"Today's game"
+END
+
+GUI:OnlineHubTodayCounts
+"%d playing · %d open"
+END
+
 GUI:OnlineHubMissions
 "Missions"
 END

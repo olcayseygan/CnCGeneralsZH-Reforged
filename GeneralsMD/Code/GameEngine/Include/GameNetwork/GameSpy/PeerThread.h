@@ -266,6 +266,7 @@ public:
 	std::string stagingRoomMapName;
 	std::string stagingRoomMods;			///< -online: the room's mod set string, empty for a stock room
 	std::string stagingRoomModNames;	///< -online: its display form, UTF-8
+	std::string stagingRoomKind;			///< -online: what it plays (GameModeCard::kind); an older server names no One Flag or Nomad
 
 	// game opts sent with PEERRESPONSE_STAGINGROOMPLAYERINFO
 	std::string stagingRoomPlayerNames[MAX_SLOTS];

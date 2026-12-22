@@ -189,6 +189,12 @@ extern void WOLPlayVsAI( void );
 extern Bool WOLPlayVsAIUpdate( void );
 /// the score screen's Play again: the hub's next init starts a Play vs AI match as if Play were pressed
 extern void WOLWelcomeMenuStartPlayVsAIOnEntry( void );
+/// the hub is the screen on top, so the player's own card over it offers SIGN OUT; the press, taken on its next update
+extern Bool WOLWelcomeMenuShowing( void );
+extern void WOLWelcomeMenuSignOut( void );
+/// the custom lobby asks for a room of that mode (HostGameMode) once it stands in its chat room, as Host Game's
+/// question answered; -1 takes it back
+extern void WOLLobbyMenuHostOnEntry( Int mode );
 
 //  WOL Login Menu ---------------------------------------------------------------------------------
 extern void WOLLoginMenuInit( WindowLayout *layout, void *userData );

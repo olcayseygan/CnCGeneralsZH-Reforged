@@ -20150,7 +20150,7 @@ GUI:OnlineLoginBadBody
 END
 
 GUI:OnlineHubVsAITitle
-"اللعب ضد الكمبيوتر"
+"ضد الكمبيوتر"
 END
 
 GUI:OnlineHubVsAILead
@@ -24367,6 +24367,22 @@ END
 
 GUI:OnlineHubLeaveParty
 "مغادرة"
+END
+
+GUI:OnlineHubPartyOf
+"مجموعة من %d"
+END
+
+GUI:OnlineHubNextRank
+"%s عند %d · بقي %d"
+END
+
+GUI:OnlineHubToday
+"لعبة اليوم"
+END
+
+GUI:OnlineHubTodayCounts
+"%d يلعبون · %d مفتوحة"
 END
 
 GUI:OnlineHubMissions

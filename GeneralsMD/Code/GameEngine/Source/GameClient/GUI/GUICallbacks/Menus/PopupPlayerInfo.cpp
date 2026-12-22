@@ -46,6 +46,7 @@
 #include "GameClient/Mouse.h"
 #include "GameClient/GameText.h"
 #include "GameClient/WindowLayout.h"
+#include "GameClient/GUICallbacks.h"
 #include "GameClient/Gadget.h"
 #include "GameClient/KeyDefs.h"
 #include "GameClient/GameWindowManager.h"
@@ -1320,6 +1321,7 @@ static Int s_cardLaidWidth = 0;
 static Real s_cardScale = 1.0f;
 static Int s_cardFullTop = -1;			///< the card's top and height as the master loaded them, -1 before
 static Int s_cardFullHeight = 0;
+static GameWindow *s_signOut = NULL;		///< SIGN OUT left of Profile on the player's own card over the online home, made in code
 static GameWindow *s_addFriend = NULL;	///< ADD FRIEND left of Profile (package F4), made in code
 static Int s_addFriendState = -1;				///< what it shows: AddFriendState, -1 before
 enum AddFriendState { ADD_FRIEND_HIDDEN, ADD_FRIEND_OFFER, ADD_FRIEND_SENT };
@@ -1640,7 +1642,7 @@ static void fitCard( Bool compact )
 	parent->winSetPosition( x, s_cardFullTop + ( s_cardFullHeight - wanted ) / 2 );
 	parent->winSetSize( width, wanted );
 	card->winSetSize( width, wanted );
-	GameWindow *keys[] = { buttonClose, buttonBuddies, s_addFriend, s_inviteParty };
+	GameWindow *keys[] = { buttonClose, buttonBuddies, s_signOut, s_addFriend, s_inviteParty };
 	for( Int each = 0; each < (Int)ARRAY_SIZE( keys ); each++ )
 	{
 		if( keys[ each ] == NULL )
@@ -2069,7 +2071,7 @@ static void placeCardKeys( void )
 		buttonBuddies->winGetPosition( &profileX, &profileY );
 		right = profileX;
 	}
-	GameWindow *keys[] = { s_addFriend, s_inviteParty };
+	GameWindow *keys[] = { s_signOut, s_addFriend, s_inviteParty };
 	for( Int each = 0; each < (Int)ARRAY_SIZE( keys ); each++ )
 	{
 		if( keys[ each ] == NULL || keys[ each ]->winIsHidden() )
@@ -2081,12 +2083,22 @@ static void placeCardKeys( void )
 
 static void makeAddFriendKey( void )
 {
+	s_signOut = NULL;
 	s_addFriend = NULL;
 	s_addFriendState = -1;
 	s_inviteParty = NULL;
 	s_invitePartyState = -1;
-	if( buttonClose == NULL || buttonClose->winGetParent() == NULL || cardIsLocal() )
+	if( buttonClose == NULL || buttonClose->winGetParent() == NULL )
 		return;
+	if( cardIsLocal() )
+	{
+		if( OnlineIsEnabled() && WOLWelcomeMenuShowing() )
+		{
+			s_signOut = makeCardKey( "PopupPlayerInfo.wnd:ButtonSignOut", "GUI:OnlineHubSignOut" );
+			placeCardKeys();
+		}
+		return;
+	}
 	if( OnlineFriendsAvailable() )
 		s_addFriend = makeCardKey( "PopupPlayerInfo.wnd:ButtonAddFriend", "GUI:AddFriend" );
 	// Team vs AI: anyone signed in may be asked into the party, friend or not (the server takes a nick)
@@ -2340,7 +2352,8 @@ void GameSpyPlayerInfoOverlayShutdown( WindowLayout *layout, void *userData )
 	s_cardPlatformSize = 0;
 	for (Int tab = 0; tab < CARD_TAB_COUNT; ++tab)
 		s_cardTabs[tab] = NULL;
-	s_addFriend = NULL;		// children of the card, destroyed with it
+	s_signOut = NULL;		// children of the card, destroyed with it
+	s_addFriend = NULL;
 	s_addFriendState = -1;
 	s_inviteParty = NULL;
 	s_invitePartyState = -1;
@@ -2483,6 +2496,11 @@ WindowMsgHandledType GameSpyPlayerInfoOverlaySystem( GameWindow *window, Unsigne
 						RefreshGameListBoxes();
 						GameSpyOpenOverlay( GSOVERLAY_BUDDY );
 					}
+				}
+				else if (s_signOut != NULL && control == s_signOut)
+				{
+					GameSpyCloseOverlay( GSOVERLAY_PLAYERINFO );
+					WOLWelcomeMenuSignOut();
 				}
 				else if (s_inviteParty != NULL && control == s_inviteParty)
 				{

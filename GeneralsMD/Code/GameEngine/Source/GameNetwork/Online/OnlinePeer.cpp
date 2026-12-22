@@ -622,6 +622,7 @@ void OnlineSession::gameListEntry( const OnlineMessage &m )
 	r.stagingRoomPlayerNames[0] = m.getString( "host" );
 	r.stagingRoomMods = m.getString( "mods" );
 	r.stagingRoomModNames = m.getString( "modnames" );
+	r.stagingRoomKind = m.getString( "kind", m.getString( "mode" ).c_str() );
 	// a host sits in its staging room, out of the chat room, so the list's ping column reads its card from here
 	if (m.has( "hostPing" ) && !m.getString( "host" ).empty())
 	{

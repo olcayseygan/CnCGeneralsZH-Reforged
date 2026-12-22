@@ -20506,7 +20506,7 @@ END
 
 // merkez
 GUI:OnlineHubVsAITitle
-"Bilgisayara karşı"
+"Bota karşı"
 END
 
 GUI:OnlineHubVsAILead
@@ -25035,6 +25035,22 @@ END
 
 GUI:OnlineHubLeaveParty
 "Ayrıl"
+END
+
+GUI:OnlineHubPartyOf
+"%d kişilik grup"
+END
+
+GUI:OnlineHubNextRank
+"%s için %d · %d kaldı"
+END
+
+GUI:OnlineHubToday
+"Günün oyunu"
+END
+
+GUI:OnlineHubTodayCounts
+"%d oynuyor · %d açık"
 END
 
 GUI:OnlineHubMissions

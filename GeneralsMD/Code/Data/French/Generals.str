@@ -20474,7 +20474,7 @@ GUI:OnlineHubVsAILead
 END
 
 GUI:OnlineHubVsAITitle
-"Jouer contre l'IA"
+"Contre l'IA"
 END
 
 GUI:OnlineHubYday
@@ -25479,6 +25479,22 @@ END
 
 GUI:OnlineHubLeaveParty
 "Quitter"
+END
+
+GUI:OnlineHubPartyOf
+"Groupe de %d"
+END
+
+GUI:OnlineHubNextRank
+"%s à %d · encore %d"
+END
+
+GUI:OnlineHubToday
+"Jeu du jour"
+END
+
+GUI:OnlineHubTodayCounts
+"%d en jeu · %d ouverts"
 END
 
 GUI:OnlineHubMissions

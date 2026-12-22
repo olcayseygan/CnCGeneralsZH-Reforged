@@ -31580,6 +31580,24 @@ TEST(unsigned_text_parses_as_windows_32_bit_strtoul)
 	CHECK_EQ(strtoulAsWindows("-"), 0u);
 }
 
+// The home's game of the day: the server's kinds in turn, one a day, and never King of the Hill or Deathmatch
+// where the server has neither (nothing has said hello here).
+TEST(the_game_of_the_day_steps_through_the_kinds_the_server_hosts)
+{
+	const Int HOSTED = 6;
+	std::set<std::string> kinds;
+	for (Int day = 0; day < HOSTED; ++day)
+	{
+		const GameModeCard game = GameModeOfDay(day);
+		CHECK(game.mode != HOST_MODE_KOTH && game.mode != HOST_MODE_DEATHMATCH);
+		CHECK_EQ(GameModeOfDay(day + HOSTED).mode, game.mode);
+		CHECK_EQ(std::string(GameModeNameKey(game.kind)), std::string(game.nameKey));
+		kinds.insert(game.kind);
+	}
+	CHECK_EQ((Int)kinds.size(), HOSTED);
+	CHECK(GameModeNameKey("quick") == NULL);
+}
+
 // No -mod replaces what the fork ships.  The set is Code/Data as the build copies it into Run, less
 // the three trees that never ship, so a new master that FileSystem::isForkOwnedPath does not cover
 // fails here instead of letting a mod quietly win over it.  Retail's own loose files stay the mod's.

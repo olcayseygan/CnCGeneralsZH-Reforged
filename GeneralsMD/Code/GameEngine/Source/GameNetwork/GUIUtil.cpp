@@ -3201,21 +3201,27 @@ namespace
 	}
 	Bool thePickerModsOnly = TRUE;		///< the box up now is the Mods buttons' (no Classic card)
 	Bool thePickerSolo = FALSE;				///< Solo Play's words
-	/// `picture` is the card's painting (ReforgedModeArt.ini); the drawn emblem stands in when it is missing
-	struct PickerCard { const char *button, *nameKey, *lineKey, *seatsKey, *soloKey, *picture; Int mode; };
+	/// `picture` is the card's painting (ReforgedModeArt.ini); the drawn emblem stands in when it is missing.
+	/// `kind` is the game server's word for the mode (game.kind)
+	struct PickerCard { const char *button, *nameKey, *lineKey, *seatsKey, *soloKey, *picture, *kind; Int mode; };
 	const PickerCard thePickerCards[] =
 	{
-		{ "GameModeBox.wnd:ButtonClassic", "GUI:GameModeClassic", "GUI:GameModeClassicFact", "GUI:GameModeClassicSeats", "GUI:GameModeClassicSolo", "ReforgedModeClassic", HOST_MODE_CLASSIC },
-		{ "GameModeBox.wnd:ButtonDirectStrike", "GUI:GameModeDirectStrike", "GUI:GameModeDirectStrikeFact", "GUI:GameModeDirectStrikeSeats", "GUI:GameModeDirectStrikeSolo", "ReforgedModeDirectStrike", HOST_MODE_DIRECT_STRIKE },
-		{ "GameModeBox.wnd:ButtonApocalypse", "GUI:GameModeApocalypse", "GUI:GameModeApocalypseFact", "GUI:GameModeApocalypseSeats", "GUI:GameModeApocalypseSolo", "ReforgedModeApocalypse", HOST_MODE_APOCALYPSE },
-		{ "GameModeBox.wnd:ButtonAod", "GUI:GameModeAod", "GUI:GameModeAodFact", "GUI:GameModeAodSeats", "GUI:GameModeAodSolo", "ReforgedModeAod", HOST_MODE_AOD },
-		{ "GameModeBox.wnd:ButtonKoth", "GUI:GameModeKoth", "GUI:GameModeKothFact", "GUI:GameModeKothSeats", "GUI:GameModeKothSolo", "ReforgedModeKoth", HOST_MODE_KOTH },
-		{ "GameModeBox.wnd:ButtonDeathmatch", "GUI:GameModeDeathmatch", "GUI:GameModeDeathmatchFact", "GUI:GameModeKothSeats", "GUI:GameModeKothSolo", "ReforgedModeDeathmatch", HOST_MODE_DEATHMATCH },
+		{ "GameModeBox.wnd:ButtonClassic", "GUI:GameModeClassic", "GUI:GameModeClassicFact", "GUI:GameModeClassicSeats", "GUI:GameModeClassicSolo", "ReforgedModeClassic", "classic", HOST_MODE_CLASSIC },
+		{ "GameModeBox.wnd:ButtonDirectStrike", "GUI:GameModeDirectStrike", "GUI:GameModeDirectStrikeFact", "GUI:GameModeDirectStrikeSeats", "GUI:GameModeDirectStrikeSolo", "ReforgedModeDirectStrike", "directstrike", HOST_MODE_DIRECT_STRIKE },
+		{ "GameModeBox.wnd:ButtonApocalypse", "GUI:GameModeApocalypse", "GUI:GameModeApocalypseFact", "GUI:GameModeApocalypseSeats", "GUI:GameModeApocalypseSolo", "ReforgedModeApocalypse", "apocalypse", HOST_MODE_APOCALYPSE },
+		{ "GameModeBox.wnd:ButtonAod", "GUI:GameModeAod", "GUI:GameModeAodFact", "GUI:GameModeAodSeats", "GUI:GameModeAodSolo", "ReforgedModeAod", "aod", HOST_MODE_AOD },
+		{ "GameModeBox.wnd:ButtonKoth", "GUI:GameModeKoth", "GUI:GameModeKothFact", "GUI:GameModeKothSeats", "GUI:GameModeKothSolo", "ReforgedModeKoth", "koth", HOST_MODE_KOTH },
+		{ "GameModeBox.wnd:ButtonDeathmatch", "GUI:GameModeDeathmatch", "GUI:GameModeDeathmatchFact", "GUI:GameModeKothSeats", "GUI:GameModeKothSolo", "ReforgedModeDeathmatch", "deathmatch", HOST_MODE_DEATHMATCH },
 		// humans only, so never asked for Solo Play: its solo words are its seats'
-		{ "GameModeBox.wnd:ButtonOneFlag", "GUI:GameModeOneFlag", "GUI:GameModeOneFlagFact", "GUI:GameModeOneFlagSeats", "GUI:GameModeOneFlagSeats", "ReforgedModeOneFlag", HOST_MODE_ONE_FLAG },
+		{ "GameModeBox.wnd:ButtonOneFlag", "GUI:GameModeOneFlag", "GUI:GameModeOneFlagFact", "GUI:GameModeOneFlagSeats", "GUI:GameModeOneFlagSeats", "ReforgedModeOneFlag", "oneflag", HOST_MODE_ONE_FLAG },
 		// computers cannot start without a base, so humans only as well
-		{ "GameModeBox.wnd:ButtonNomad", "GUI:GameModeNomad", "GUI:GameModeNomadFact", "GUI:GameModeNomadSeats", "GUI:GameModeNomadSeats", "ReforgedModeNomad", HOST_MODE_NOMAD },
+		{ "GameModeBox.wnd:ButtonNomad", "GUI:GameModeNomad", "GUI:GameModeNomadFact", "GUI:GameModeNomadSeats", "GUI:GameModeNomadSeats", "ReforgedModeNomad", "nomad", HOST_MODE_NOMAD },
 	};
+	/// online, the hill and the kill count only on a server whose welcome said koth:1
+	Bool serverHosts(const PickerCard &card)
+	{
+		return OnlineKothAvailable() || (card.mode != HOST_MODE_KOTH && card.mode != HOST_MODE_DEATHMATCH);
+	}
 	enum { PICKER_CARD_COUNT = ARRAY_SIZE(thePickerCards) };
 	/// the card Enter picks: Classic, or Direct Strike when the box has no Classic card
 	Int pickerLitMode(void) { return thePickerModsOnly ? HOST_MODE_DIRECT_STRIKE : HOST_MODE_CLASSIC; }
@@ -3436,6 +3442,15 @@ namespace
 			box.lo.x + px(PICKER_PAD), box.hi.y - px(44), UIStyle::MUTED, TRUE);
 	}
 
+	void drawModePicture(const PickerCard &card, const DirectStrikeHudBox &picture)
+	{
+		const Bool allowArt = TheGlobalData == NULL || !TheGlobalData->m_disableAIContent;
+		if (const Image *painting = allowArt && TheMappedImageCollection ? TheMappedImageCollection->findImageByName(card.picture) : NULL)
+			UIStyle::coverImage(painting, picture.x, picture.y, picture.w, picture.h);
+		else
+			drawModeEmblem(card.mode, picture);
+	}
+
 	void drawPickerCard(GameWindow *window, WinInstanceData *instData)
 	{
 		const PickerCard *card = NULL;
@@ -3466,11 +3481,7 @@ namespace
 			TheDisplay->drawFillRect(box.lo.x, box.lo.y, w, h, GameMakeColor(255, 255, 255, 14));
 		const Int frame = cardPx(PICKER_INSET, h);
 		const DirectStrikeHudBox picture = { box.lo.x + frame, box.lo.y + frame, w - 2 * frame, cardPx(PICKER_PICTURE_H, h) };
-		const Bool allowArt = TheGlobalData == NULL || !TheGlobalData->m_disableAIContent;
-		if (const Image *painting = allowArt && TheMappedImageCollection ? TheMappedImageCollection->findImageByName(card->picture) : NULL)
-			UIStyle::coverImage(painting, picture.x, picture.y, picture.w, picture.h);
-		else
-			drawModeEmblem(card->mode, picture);
+		drawModePicture(*card, picture);
 		TheDisplay->drawOpenRect(picture.x, picture.y, picture.w, picture.h, 1.0f, UIStyle::withAlpha(UIStyle::EDGE, 160));
 		if (pressed)
 			fill(picture.x, picture.y, picture.w, picture.h, GameMakeColor(0, 0, 0, 90));
@@ -3522,6 +3533,34 @@ namespace
 	}
 }
 
+GameModeCard GameModeOfDay(Int day)
+{
+	const PickerCard *hosted[PICKER_CARD_COUNT];
+	Int count = 0;
+	for (Int i = 0; i < PICKER_CARD_COUNT; ++i)
+		if (serverHosts(thePickerCards[i]))
+			hosted[count++] = &thePickerCards[i];
+	const PickerCard &card = *hosted[day % count];
+	const GameModeCard out = { card.mode, card.kind, card.nameKey, card.lineKey };
+	return out;
+}
+
+const char *GameModeNameKey(const AsciiString &kind)
+{
+	for (Int i = 0; i < PICKER_CARD_COUNT; ++i)
+		if (kind == thePickerCards[i].kind)
+			return thePickerCards[i].nameKey;
+	return NULL;
+}
+
+void DrawGameModePicture(Int mode, const IRegion2D &box)
+{
+	const DirectStrikeHudBox picture = { box.lo.x, box.lo.y, box.hi.x - box.lo.x, box.hi.y - box.lo.y };
+	for (Int i = 0; i < PICKER_CARD_COUNT; ++i)
+		if (thePickerCards[i].mode == mode)
+			drawModePicture(thePickerCards[i], picture);
+}
+
 void AskGameMode(void (*answer)(Int mode), Bool modsOnly, Bool solo, Bool online)
 {
 	thePickerModsOnly = modsOnly;
@@ -3558,13 +3597,10 @@ void AskGameMode(void (*answer)(Int mode), Bool modsOnly, Bool solo, Bool online
 	panel->winSetInputFunc(pickerInput);
 
 	// the box centred on the board, the cards in a row (the Mods buttons' without Classic), Cancel at the foot's right
-	static const NameKeyType kothID = NAMEKEY("GameModeBox.wnd:ButtonKoth");
-	static const NameKeyType deathmatchID = NAMEKEY("GameModeBox.wnd:ButtonDeathmatch");
 	GameWindow *shown[ARRAY_SIZE(keys)];
 	Int n = 0;
 	for (Int i = modsOnly ? 1 : 0; i < cards; ++i)
-		// online, the hill and the kill count only on a server whose welcome said koth:1
-		if (!(online && !OnlineKothAvailable() && (buttons[i]->winGetWindowId() == kothID || buttons[i]->winGetWindowId() == deathmatchID)))
+		if (!online || serverHosts(thePickerCards[i]))		// keys[] is in the cards' order
 			shown[n++] = buttons[i];
 	GameWindow *cancel = buttons[cards];
 	if (TouchUI_enabled())

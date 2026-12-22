@@ -561,6 +561,18 @@ UnicodeString CoopMissionLabel( Int kind, const AsciiString &campaign, Int missi
 // for Solo Play (its facts count the computer seats).  `online` leaves out what the server cannot list
 // yet (King of the Hill).  The answer gets the HostGameMode picked
 void AskGameMode(void (*answer)(Int mode), Bool modsOnly = TRUE, Bool solo = FALSE, Bool online = FALSE);
+/// the online home's game of the day: that question's cards in turn, one a day since 1970, the server's own only
+struct GameModeCard
+{
+	Int mode;						///< HostGameMode
+	const char *kind;		///< the game server's word for it
+	const char *nameKey, *lineKey;
+};
+GameModeCard GameModeOfDay(Int day);
+/// the name of the mode a server's word names, NULL for one with no card
+const char *GameModeNameKey(const AsciiString &kind);
+/// a mode's painting over the box, or the emblem drawn for it without one
+void DrawGameModePicture(Int mode, const IRegion2D &box);
 /// a mode's name with its version tag after it ("Direct Strike v1.0"): the name's key, then the one key
 /// that holds the version for every place the mode is named; the bare name when that key is missing or empty
 UnicodeString ModeNameWithVersion(const char *nameKey, const char *versionKey);

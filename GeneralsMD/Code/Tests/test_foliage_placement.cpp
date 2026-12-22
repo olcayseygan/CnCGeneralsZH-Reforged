@@ -152,22 +152,39 @@ TEST(a_pan_does_not_switch_blades_on_and_off_over_the_whole_view)
 	float shown = asked(143), jitter = 0, step = 0;
 	for (int picture=0; picture<120; ++picture) {
 		const int patches = picture%2 ? 140 : 146;
-		const float next = followed(shown,asked(patches));
+		const float next = followed(shown,asked(patches),1.f);
 		step = std::max(step,fabsf(next-shown)/shown);
 		jitter = std::max(jitter,fabsf(asked(patches)-asked(286-patches))/asked(143));
 		shown = next;
 	}
 	CHECK(jitter > .1f);
 	CHECK(step < .01f);
-	for (int picture=0; picture<20*DENSITY_PICTURES; ++picture) shown = followed(shown,asked(140));
+	for (int picture=0; picture<20*DENSITY_PICTURES; ++picture) shown = followed(shown,asked(140),1.f);
 	CHECK(fabsf(shown-asked(140)) < .0001f); // a camera at rest draws what it always drew
-	CHECK(followed(1.f,.1f) <= MOST_OVER_ASKED*.1f); // a zoom out never draws a close-up's density
-	CHECK_EQ(followed(.3f,0.f),0.f);
+	// a zoom out never draws a close-up's density
+	CHECK(followed(1.f,.1f,1.f) <= MOST_OVER_ASKED*.1f);
+	CHECK(followed(1.f,.1f,.1f) <= MOST_OVER_BUDGET*.1f);
+	CHECK_EQ(followed(.3f,0.f,1.f),0.f);
+}
+
+TEST(a_patch_uploads_more_blades_than_it_draws)
+{
+	using namespace GrassDetail;
+	for (float drawn=0; drawn<=1; drawn+=.01f)
+		CHECK(uploaded(drawn)>=drawn && uploaded(drawn)>=LEAST_UPLOADED && uploaded(drawn)<=1);
+	int trips = 0;
+	for (float has=uploaded(.19f), drawn=.19f; drawn<=1; drawn+=.01f) {
+		if (drawn<=has) continue;
+		has = uploaded(drawn);
+		++trips;
+	}
+	CHECK(trips<=2); // from the game's own height all the way in
 }
 
 TEST(after_a_jump_the_blades_wait_for_the_whole_view_and_then_fade_in_together)
 {
 	using namespace GrassDetail;
+	CHECK_EQ(bladesShown(0.f,true,0),1.f); // every patch made it into the jump's own picture
 	CHECK_EQ(bladesShown(1.f,true,164),0.f);
 	CHECK_EQ(bladesShown(0.f,false,1),0.f);
 	float shown = bladesShown(0.f,false,0);
@@ -182,12 +199,13 @@ TEST(after_a_jump_the_blades_wait_for_the_whole_view_and_then_fade_in_together)
 TEST(a_jump_is_a_view_that_has_little_of_the_last_picture_left)
 {
 	using namespace GrassDetail;
-	CHECK(jumped(164,164,0,0)); // the first picture
-	CHECK(jumped(150,164,14,120)); // a minimap click
-	CHECK(!jumped(0,0,0,0) && !jumped(0,164,0,140)); // nothing to bake: back where the patches still are
-	CHECK(!jumped(12,164,152,12)); // the strip a pan uncovers
-	CHECK(!jumped(8,12,4,0)); // a pan from bare ground onto a lawn
-	CHECK(!jumped(14,20,6,0)); // a blast up close clears the patches it covers
+	CHECK(newView(0,0)); // the first picture
+	CHECK(newView(14,120)); // a minimap click
+	CHECK(newView(34,100)); // a cut from a wide shot to a close one of the same spot
+	CHECK(!newView(164,0)); // a camera at rest
+	CHECK(!newView(152,12)); // the strip a pan uncovers
+	CHECK(!newView(4,0)); // a pan from bare ground onto a lawn
+	CHECK(!newView(6,0)); // a blast up close clears the patches it covers
 }
 
 TEST(dense_grass_roots_and_clump_indices_are_stable_and_bounded)

@@ -121,34 +121,45 @@ struct DenseLevel
 
 // The density a picture draws, on its way to the one its view asks for. Every patch that comes in or
 // goes out at the edge moves what is asked by up to a tenth, and a pan crosses some in every picture:
-// blades went on and off over the whole screen, as if the grass were still loading. The cap is for a
-// fast zoom out, which must not draw a close-up's density over the whole map; at 1.5 a pan onto a
-// meadow still ran into it and flickered.
+// blades went on and off over the whole screen, as if the grass were still loading. Two caps are for a
+// fast zoom out, which must not draw a close-up's density over the whole map: a quarter more than the
+// view's budget (inBudget, the density that spends it), and a multiple of what is asked, which goes to
+// 0 where the blades end. At 1.5 a pan onto a meadow still ran into that one and flickered.
 // ponytail: counted in pictures drawn, half a second at 60; a clock if 144 still flickers
 constexpr int DENSITY_PICTURES = 30;
-constexpr float MOST_OVER_ASKED = 3;
-inline float followed(float shown, float asked)
+constexpr float MOST_OVER_ASKED = 3, MOST_OVER_BUDGET = 1.25f;
+inline float followed(float shown, float asked, float inBudget)
 {
 	const float next = shown + (asked-shown)/DENSITY_PICTURES;
-	return next < MOST_OVER_ASKED*asked ? next : MOST_OVER_ASKED*asked;
+	return (std::min)({next, MOST_OVER_ASKED*asked, MOST_OVER_BUDGET*inBudget});
 }
 
-// A minimap jump or a film's cut leaves most of the view without patches. Baked a few a picture from
-// the middle out, they were a circle of cover growing over the ground for more than a second. What
-// the last picture drew has to have left the view too: a pan onto a lawn or a blast up close also
-// wants many patches at once, beside ones the player is looking at.
-inline bool jumped(int missing, int visible, int stayed, int left)
+// The share of a patch's clumps worth uploading to draw this one: twice as many, so that a zoom in
+// goes back for the rest once or twice and a pan never does.
+constexpr float LEAST_UPLOADED = .25f;
+inline float uploaded(float drawn)
 {
-	return missing*2 > visible && left >= stayed;
+	return (std::min)(1.f,(std::max)(LEAST_UPLOADED,2*drawn));
 }
 
-// How far the curved blades are in. A jump takes them out until the view has every patch; then they
-// come up over the whole view at once, over the tufts that stood in for them.
+// A minimap jump or a film's cut: more of the last picture's patches have left the view than stayed in
+// it. Baked a few a picture from the middle out, the missing ones were a circle of cover growing over
+// the ground for more than a second. A pan onto a lawn or a blast up close also wants many patches at
+// once, but beside ones the player is looking at.
+inline bool newView(int stayed, int left)
+{
+	return left >= stayed;
+}
+
+// How far the curved blades are in. A jump's own picture has them when it could bake every patch. On a
+// machine too slow for that they stay out until the view has them all; then they come up over the
+// whole view at once, over the tufts that stood in for them.
 // ponytail: counted in pictures drawn, a third of a second at 60; a clock if 144 looks abrupt
 constexpr int BLADE_FADE_PICTURES = 20;
 inline float bladesShown(float shown, bool afterJump, int missing)
 {
-	if (afterJump || (shown <= 0 && missing > 0)) return 0;
+	if (missing > 0 && (afterJump || shown <= 0)) return 0;
+	if (afterJump) return 1;
 	const float next = shown + 1.f/BLADE_FADE_PICTURES;
 	return next < 1 ? next : 1;
 }

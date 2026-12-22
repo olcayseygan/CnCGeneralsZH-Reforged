@@ -117,8 +117,10 @@ private:
 		MAX_CHUNK_INDICES = 63488,
 		BUFFER_STEP = 2048,					///< a slot's buffers grow in these
 		BUILDS_PER_FRAME = 2,				///< bakes a frame, dirty slots included; missing chunks take more while BUILD_BUDGET_MS lasts
-		BUILD_BUDGET_MS = 3,				///< missing chunks only: a pan's leading strip, and the blades after a jump (GrassDetail::bladesShown)
-		JUMP_BUDGET_MS = 100,				///< the one picture after a jump, for the props and again for the field; about 50 is usual
+		BUILD_BUDGET_MS = 3,				///< missing chunks only: a pan's leading strip, and what blades a jump's picture had no time for
+		JUMP_BUDGET_MS = 200,				///< the one picture after a jump, for each layer; about 50 is usual for the props, 100 for the blades
+		MAX_BAKES = 8,							///< grass patches baked side by side; each keeps 2.5 MB of scratch
+		PAN_BAKES = 4,							///< and while the camera pans: about what two took one after the other
 		MAX_DRAWN_THIN = 25000			///< cards (tufts, twigs, pebbles) drawn in a frame at most
 	};
 
@@ -136,6 +138,7 @@ private:
 		Int drawnThin = 0;				///< upright cards the screen's last draw of it took, which the sun's map takes too
 		Int leafCount = 0, drawnLeaves = 0;  ///< shuffled leaf quads after the ordinary pieces
 		std::vector<UnsignedInt> ends;
+		Int clumps = 0;						///< grass slots only: pieces the whole patch has, of which ends is as many as were worth uploading
 		UnsignedInt lastUsed = 0;	///< m_drawFrame it was last drawn on
 		Bool dirty = FALSE;
 		TextureClass *contact = NULL;	///< blade slots only, rebuilt with the clumps
@@ -198,7 +201,10 @@ private:
 	std::vector<Slot> m_slots; ///< grow to the largest visible set, reuse on camera moves
 	Slot m_bladeSlots[BLADE_SLOTS];
 	Slot m_fieldSlots[FIELD_SLOTS];
-	Real m_bladesShown = 0.0f;	///< GrassDetail::bladesShown, 0 to 1
+	struct BladeBake;						///< a patch of grass on its way into a slot
+	std::vector<BladeBake> m_bakes;	///< one a thread, MAX_BAKES at most, kept for the next patches
+	Real m_bladesShown = 1.0f;	///< GrassDetail::bladesShown, 0 to 1; a match's first picture is a jump like any other
+	Bool m_bladesJumped = FALSE;	///< the last picture was a jump's
 	Real m_blades = 0.0f;				///< DenseLevel::blades and rounds as the last picture drew them (GrassDetail::followed)
 	Real m_rounds = FoliagePlacement::GrassDetail::ROUNDS;
 	Bool m_replacedTufts;
@@ -237,7 +243,11 @@ private:
 	enum Layer { PROPS, FIELD_GRASS, DETAIL_GRASS };
 	void drawChunks(CameraClass *camera, const Matrix3D &world, const Coord3D &focus, Layer layer, long long deadline,
 		FoliagePlacement::GrassDetail::DenseLevel &lod, Real leafDetail = 0.f);
-	void buildBlades(Slot &slot, Int key, Bool field);
+	/// A patch of grass in three steps: only the middle one, the slow one, runs on the job system's workers.
+	void readBlades(BladeBake &bake, Slot &slot, Int key, Bool field);
+	void growBlades(BladeBake &bake) const;
+	void uploadBlades(BladeBake &bake);
+	void finishBakes(Int queued);	///< grow and upload the first queued of m_bakes
 	Bool uploadContacts(Slot &slot, const FoliagePlacement::BladeShade &shade);
 	Coord3D drawFocus(CameraClass *camera) const;
 	AABoxClass chunkBox(Int key) const;
@@ -252,7 +262,8 @@ private:
 	void dirtyCells(Int loX, Int loY, Int hiX, Int hiY);
 	void dirtyAll(void);
 	void buildChunk(Slot &slot, Int key);
-	Bool uploadChunk(Slot &slot);
+	Bool uploadChunk(Slot &slot, const std::vector<VertexFormatXYZNDUV1> &chunkVertices,
+		const std::vector<UnsignedShort> &chunkIndices);
 	void clearRoadsAndMapStructures(void);
 	void clearStructuresFrom(ObjectID first);
 	void flagNeighbours(WorldHeightMap *map);

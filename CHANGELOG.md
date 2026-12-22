@@ -48,9 +48,9 @@ The rest were smaller doors: coming back to the online lobby after a co-op missi
 
 ## The grass is there when you get there
 
-Click the far side of the minimap and the ground used to arrive bare, with bushes and grass spreading out from the middle of the screen like a stain for a second or more. Now the bushes, the trees' undergrowth and the grass are in the first picture you see. The finest blades follow about a second later, over the whole view together.
+Click the far side of the minimap and the ground used to arrive bare, with bushes and grass spreading out from the middle of the screen like a stain for a second or more. Now the bushes, the trees' undergrowth and the grass down to its finest blades are in the first picture you see. The game grows them on up to eight processor cores at once and takes about a tenth of a second over it. Drag across the minimap and the fine blades wait until your hand stops, so the drag stays quick.
 
-Scrolling made it flicker. How many of those fine blades the game draws depends on how much grass is in view, and every strip of meadow that slid in or out at the edge of the screen changed the answer for the whole picture. On Ultra up to one blade in seven went on or off between two frames, all over the ground, as if it were still loading. Now the grass takes about half a second to follow the view, and the same scroll changes one blade in fifty at the worst moment.
+Scrolling made the grass flicker. How many of those fine blades the game draws depends on how much meadow is in view, and every strip of it that slid in or out at the edge of the screen changed the answer for the whole picture. On Ultra that was one blade in thirty between two frames, one in seven at worst, on and off all over the ground as if it were still loading. Now the grass takes about half a second to follow the view, and a frame of the same scroll changes one blade in a hundred or fewer. The bare patches a fast scroll used to uncover at the edge are gone too.
 
 ## Alt-Tab while a match loads
 

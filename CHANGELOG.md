@@ -22,6 +22,8 @@ The smoke over a burning tank, a wrecked building or a shell hit is one thick bo
 
 Explosions lose their black. A tank that blew up sent a straight pole of soot over the fight, a building left a taller one, and a Scud's fireball filled with black blots. Now the smoke is lit orange where it leaves the fire, turns grey-brown, spreads as it climbs, leans with the wind and thins out. Some of EA's soot hung in the air for up to ten seconds after a big blast; it is gone in three or four.
 
+A badly damaged building stood under a fence of thin black poles, one straight up from every scorched corner. Each corner now gives off a soft grey column that leans with the wind, the ones over a fire lit orange at the foot, and the dust that jumps off a building as it takes the hit is the same folded smoke. A base with eight burning buildings on screen draws in the same time as before.
+
 A big rocket used to climb off its launcher over a few pale wisps. A nuclear missile now goes up out of a white cloud that rolls out over the whole silo and stands there for six seconds, and a Scud or a Tomahawk leaves one half as long-lived round its truck, with a solid column of smoke behind the rocket all the way up. With every big launcher on the map firing in the same second a picture takes a third of a millisecond longer at 1080p; an ordinary tank battle takes a tenth. Direct3D 9 gets the same smoke without the melting between pictures. Only the picture changed, so replays and online games are unaffected.
 
 ## A battlefield keeps its wrecks

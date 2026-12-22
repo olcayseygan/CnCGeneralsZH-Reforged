@@ -157,7 +157,7 @@ OnlineSession::OnlineSession() :
 	connection( NULL ), capture( NULL ), status( ONLINE_OFF ), relayPort( 0 ), testMode( FALSE ), failRetry( 0 ),
 	noticeSerial( 0 ), maintenanceRefused( FALSE ), modsRefused( FALSE ), relayTicketFresh( FALSE ), rejoinSerial( 0 ), cardSerial( 0 ), ladderState( ONLINE_LADDER_FAILED ), armiesState( ONLINE_LADDER_FAILED ), historySerial( 0 ), revealing( FALSE ),
 	revealSerial( 0 ), aiSpeed( 100 ), aiVerdictSerial( 0 ), friendsOn( FALSE ), friendsSerial( 0 ), invitesSerial( 0 ), friendErrorSerial( 0 ),
-	teamOn( FALSE ), partyNickOn( FALSE ), aodModeOn( FALSE ), kothModeOn( FALSE ), partyLeader( 0 ), partySerial( 0 ), teamReady( FALSE ), teamQueueSize( 0 ), partyScriptInvited( FALSE ), partyScriptStarted( FALSE ), coopOn( FALSE ), missionsSerial( 0 ), missionLive( FALSE ), peer( NULL ), buddy( NULL ), ps( NULL )
+	teamOn( FALSE ), partyNickOn( FALSE ), aodModeOn( FALSE ), kothModeOn( FALSE ), partyLeader( 0 ), partySerial( 0 ), partyLinesSaid( 0 ), teamReady( FALSE ), teamQueueSize( 0 ), partyScriptInvited( FALSE ), partyScriptStarted( FALSE ), coopOn( FALSE ), missionsSerial( 0 ), missionLive( FALSE ), peer( NULL ), buddy( NULL ), ps( NULL )
 {
 	connectionGone();
 	forgetAccount();
@@ -1489,9 +1489,26 @@ void OnlineSession::dispatch( const OnlineMessage &m )
 			names += (i ? "," : "") + members[i].getString( "nick" );
 		}
 		if (party.empty())
+		{
 			partyLeader = 0;
+			partyLines.clear();
+		}
 		++partySerial;
 		DEBUG_LOG(("ONLINE PARTY leader=%lld members=%s\n", partyLeader, names.c_str()));
+	}
+	else if (t == "party.chat" && !party.empty())
+	{
+		static const size_t LINES_KEPT = 100;
+		OnlineMessage from;
+		m.getObject( "from", from );
+		OnlinePartyLine line;
+		line.from = (Int)from.getInt( "id" );
+		line.nick = from.getString( "nick" ).c_str();
+		line.text = MultiByteToWideCharSingleLine( m.getString( "text" ).c_str() ).c_str();
+		if (partyLines.size() == LINES_KEPT)
+			partyLines.erase( partyLines.begin() );
+		partyLines.push_back( line );
+		++partyLinesSaid;
 	}
 	else if (t == "ai.team.ask" && teamOn)
 	{
@@ -2805,6 +2822,24 @@ void OnlineLeaveParty( void )
 	OnlineMessage m;
 	m.setString( "t", "party.leave" );
 	s.send( m );
+}
+
+void OnlineSayToParty( const UnicodeString &text )
+{
+	OnlineSession &s = OnlineSession::get();
+	if (s.party.empty() || text.isEmpty())
+		return;
+	OnlineMessage m;
+	m.setString( "t", "party.chat" ).setString( "text", WideCharStringToMultiByte( text.str() ) );
+	s.send( m );
+}
+
+UnsignedInt OnlineGetPartyChat( UnsignedInt heard, std::vector<OnlinePartyLine> &out )
+{
+	const OnlineSession &s = OnlineSession::get();
+	const size_t fresh = min( (size_t)( s.partyLinesSaid - heard ), s.partyLines.size() );
+	out.assign( s.partyLines.end() - fresh, s.partyLines.end() );
+	return s.partyLinesSaid;
 }
 
 Bool OnlineTakeTeamAsk( AsciiString &match, AsciiString &fromNick )

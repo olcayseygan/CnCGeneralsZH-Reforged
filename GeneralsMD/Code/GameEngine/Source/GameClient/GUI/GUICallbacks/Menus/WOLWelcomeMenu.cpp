@@ -156,6 +156,9 @@ static GameWindow *hubWindow( const char *name, NameKeyType *id = NULL )
 
 static Bool s_controlsLive = FALSE;		///< PLAY and Custom games as the room list and joins allow
 static Bool s_joiningRoom = FALSE;		///< a chat room join is out (Custom games): the hub waits for its answer
+static Bool s_roomAsked = FALSE;			///< this visit's join of the chat room for the chat line went out
+static Bool s_quietJoin = FALSE;			///< ... and its answer is not in yet
+static Bool s_toLobby = FALSE;				///< the lobby goes on top, and takes over the hub's seat in the chat room
 static Bool s_cutOff = FALSE;					///< the server went while the hub stood: its key signs in again
 static Bool s_showing = FALSE;				///< the hub is the screen on top, as its last update saw it
 static Bool s_signOutAsked = FALSE;		///< SIGN OUT on the player's card, for the next update
@@ -216,13 +219,10 @@ static UnicodeString fromServer( const AsciiString &text )
 	return UnicodeString( MultiByteToWideCharSingleLine( text.str() ).c_str() );
 }
 
-/// the server's message of the day as words, without the colour a line may name ("\aarrggbbText")
-static UnicodeString motdWords( void )
+/// the server's message of the day into a chat log, without the colour a line may name ("\aarrggbbText")
+static void logMotd( GameWindow *log )
 {
 	enum { LINE_COLOUR = 9 };		// the backslash and its eight digits
-	UnicodeString words;
-	if (TheGameSpyInfo == NULL)
-		return words;
 	AsciiString motd = TheGameSpyInfo->getMOTD(), line;
 	while (motd.nextToken( &line, "\n" ))
 	{
@@ -231,13 +231,9 @@ static UnicodeString motdWords( void )
 			line = line.str() + 1;
 		else if (line.startsWith( "\\" ) && line.getLength() > LINE_COLOUR)
 			line = line.str() + LINE_COLOUR;
-		if (line.isEmpty())
-			continue;
-		if (!words.isEmpty())
-			words.concat( u'\n' );
-		words.concat( fromServer( line ) );
+		if (!line.isEmpty())
+			TheGameSpyInfo->addText( fromServer( line ), GameSpyColor[ GSCOLOR_MOTD ], log );
 	}
-	return words;
 }
 
 /// GameSpy's player count headed the message of the day; the home's head has the server's own
@@ -903,7 +899,7 @@ static void takeRoom( const PeerResponse &resp )
 	}
 }
 
-static void joinRoom( void );
+static Bool joinRoom( void );
 static void hubLeave( UIStyle::OnlineTab to );
 
 //-------------------------------------------------------------------------------------------------
@@ -956,10 +952,7 @@ static void pressInviteFriend( Int id )
 
 static void pressJoinGame( Int game )
 {
-	if (hubBusy())
-		return;
-	joinRoom();
-	if (s_joiningRoom)
+	if (!hubBusy() && joinRoom())
 		WOLLobbyMenuJoinOnEntry( game );
 }
 
@@ -1159,11 +1152,7 @@ static void drawFriends( GameWindow *window, WinInstanceData *instData )
 		top = foot;
 	}
 	if (last > 0)
-	{
-		const Real run = bottom - LIST_TOP, all = (Real)lines.size();
-		homeFill( homeIn( pane, right + 6, LIST_TOP, right + 9, bottom ), UIStyle::FRAME );
-		homeFill( homeIn( pane, right + 6, LIST_TOP + run * s_friendsFirst / all, right + 9, LIST_TOP + run * end / all ), UIStyle::EDGE_LIT );
-	}
+		homeScrollBar( homeIn( pane, right + 6, LIST_TOP, right + 9, bottom ), s_friendsFirst, (Int)end, (Int)lines.size() );
 	if (!s_cutOff)
 	{
 		UnicodeString add;
@@ -1316,10 +1305,13 @@ static UnitPanel unitPanel( void )
 	return panel;
 }
 
+static void closeChat( void );
+
 static void openUnitPanel( Int )
 {
 	if (s_panelUnit == NULL || s_entryUnitName == NULL || hubBusy())
 		return;
+	closeChat();
 	const OnlineUnits store;
 	for (Int side = 0; side < UNIT_SIDES; ++side)
 	{
@@ -1403,28 +1395,25 @@ static UnicodeString builtLost( Int built, Int lost )
 	return words;
 }
 
+/// what opens over the home stands on a darker card, for muted words over snow at noon, a phone's over the home's
+/// other panes; a click on it reaches nothing under it
+static void drawPanelGround( GameWindow *window, const IRegion2D &box )
+{
+	enum { DARKER = 90, OVER_PANES = 225 };
+	homeBox( box );
+	homeFill( box, GameMakeColor( 0, 0, 0, TouchUI_enabled() ? OVER_PANES : DARKER ) );
+	homeCell( window, box, NULL );
+}
+
 static void drawUnitPanel( GameWindow *window, WinInstanceData *instData )
 {
-	enum { DARKER = 90, OVER_PANES = 225 };		// muted words over snow at noon, and a phone's page over the whole home
 	const IRegion2D whole = homePaneBegin( window );
 	const UnitPanel panel = unitPanel();
 	homeCell( window, whole, pressBesideUnitPanel );
-	homeBox( panel.box );
-	homeFill( panel.box, GameMakeColor( 0, 0, 0, TouchUI_enabled() ? OVER_PANES : DARKER ) );
-	homeCell( window, panel.box, NULL );
-
-	GameFont *keyFont = homeFont( KEY_TEXT, TRUE );
+	drawPanelGround( window, panel.box );
 	for (Int side = 0; side < UNIT_SIDES; ++side)
-	{
-		const IRegion2D &tab = panel.tabs[ side ];
-		const Bool open = side == s_panelSide;
-		if (s_panelUnits[ side ].empty())
-			continue;
-		UIStyle::menuTab( tab, NULL, open, !open && homeHovered( window, tab ) );
-		homeWords( UIStyle::capitals( armyName( side ) ), keyFont, ( tab.lo.x + tab.hi.x ) / 2, ( tab.lo.y + tab.hi.y ) / 2,
-			open ? UIStyle::ACTIVE : UIStyle::INK, HOME_CENTRE, tab.hi.x - tab.lo.x - 2 * homePx( 8.0f ) );
-		homeCell( window, tab, pressUnitSide, side );
-	}
+		if (!s_panelUnits[ side ].empty())
+			homeTab( window, panel.tabs[ side ], armyName( side ), side == s_panelSide, pressUnitSide, side );
 	homeKey( window, panel.done, UIStyle::capitals( TheGameText->fetch( "GUI:OnlineHubUnitDone" ) ), pressUnitPanelDone, 0, TRUE, KEY_TEXT );
 
 	// the pointer left where it pressed CHANGE UNIT points at nothing until it moves
@@ -1632,10 +1621,7 @@ static GameModeCard gameOfTheDay( void )
 
 static void pressGameOfTheDay( Int mode )
 {
-	if (hubBusy())
-		return;
-	joinRoom();
-	if (s_joiningRoom)
+	if (!hubBusy() && joinRoom())
 		WOLLobbyMenuHostOnEntry( mode );
 }
 
@@ -1645,7 +1631,7 @@ static void pressLadder( Int )
 		hubLeave( UIStyle::ONLINE_TAB_LADDER );
 }
 
-/// the server's notice, or its message of the day while it has none
+/// the server's notice, its words empty while it has none
 struct HomeNotice
 {
 	UnicodeString words, until;
@@ -1658,10 +1644,7 @@ static HomeNotice homeNotice( void )
 	out.maintenance = FALSE;
 	OnlineNotice notice;
 	if (!OnlineGetNotice( notice ))
-	{
-		out.words = motdWords();
 		return out;
-	}
 	out.maintenance = notice.maintenance;
 	WideChar words[ 1024 ];
 	WideCharFromUtf8( OnlineNoticeWords( notice, TheGlobalData->m_textLanguage ).str(), words, ARRAY_SIZE( words ) );
@@ -1967,18 +1950,36 @@ static Bool joinSendsRequest( void )
 	return pick > 0;
 }
 
-/// Custom games joins a chat room first; the lobby goes up when the join answers (WOLWelcomeMenuUpdate), and until
-/// then only Main Menu answers a click.  Its tab waits for the room list, greyed.
-static void joinRoom( void )
+/// the lobby on top: the hub stays at the stack's foot
+static void openLobby( void )
+{
+	s_toLobby = TRUE;
+	buttonPushed = TRUE;
+	TheShell->push( AsciiString( UIStyle::onlineTabScreen( UIStyle::ONLINE_TAB_CUSTOM ) ) );
+}
+
+/// Custom games needs a chat room.  The hub has joined one for its chat line as a rule, and the lobby goes up at
+/// once; else it goes up when the join answers (WOLWelcomeMenuUpdate), and until then only Main Menu answers a
+/// click.  Its tab waits for the room list, greyed.  FALSE when no lobby comes
+static Bool joinRoom( void )
 {
 	if (!s_controlsLive)
-		return;
-	const Bool sends = joinSendsRequest();
-	TheGameSpyInfo->joinBestGroupRoom();
-	if (!sends)
-		return;
+		return FALSE;
+	if (TheGameSpyInfo->getCurrentGroupRoom() != 0)
+	{
+		openLobby();
+		return TRUE;
+	}
+	if (!s_quietJoin)
+	{
+		const Bool sends = joinSendsRequest();
+		TheGameSpyInfo->joinBestGroupRoom();
+		if (!sends)
+			return FALSE;
+	}
 	s_joiningRoom = TRUE;
 	s_controlsLive = FALSE;
+	return TRUE;
 }
 
 /** A tab's way off the hub, and PLAY's: the hub stays at the stack's foot and the page goes on top of it. */
@@ -2030,6 +2031,362 @@ static void leaveForLogin( Bool forget )
 	buttonPushed = TRUE;
 	nextScreen = "Menus/GameSpyLoginProfile.wnd";
 	TheShell->pop();
+}
+
+//-------------------------------------------------------------------------------------------------
+// The chat line at the foot, to the party while in one and else to the chat room the custom games meet in, which
+// the hub joins for it.  Typing, or a click on the channel, opens what was said upward from the line, beside the
+// people it reaches; on a phone it fills the page, the line at its foot.
+//-------------------------------------------------------------------------------------------------
+enum ChatChannel { CHAT_PARTY, CHAT_GENERAL, CHAT_CHANNELS };
+static const struct { const char *name, *log; } CHANNELS[ CHAT_CHANNELS ] =
+	{ { "GUI:OnlineHubParty", "ListboxParty" }, { "GUI:OnlineLobbyRoomGeneral", "ListboxGeneral" } };
+
+static GameWindow *s_paneChat = NULL;						///< the line
+static GameWindow *s_panelChat = NULL;					///< what opens over it
+static GameWindow *s_entryChat = NULL;
+static GameWindow *s_chatLog[ CHAT_CHANNELS ];
+static ChatChannel s_channel = CHAT_GENERAL;
+static Bool s_partyChannel = FALSE;							///< a party stands, and its channel with it
+static UnsignedInt s_partyHeard = 0;						///< the party's lines in its log (OnlineGetPartyChat)
+static UnicodeString s_unread;									///< the last line said while the log was closed, shown where he types
+static Int s_peopleFirst = 0;
+
+static Bool chatOpen( void )
+{
+	return s_panelChat && !s_panelChat->winIsHidden();
+}
+
+/// the open panel's parts on the screen; line is a phone's only
+struct ChatPanel
+{
+	IRegion2D box, head, log, people, line;
+};
+
+static ChatPanel chatPanel( void )
+{
+	enum { SIDE = 16, GAP = 8, KEY = 30, TOUCH_KEY = 70, PEOPLE = 240, PEOPLE_PERCENT = 30 };
+	const Bool touch = TouchUI_enabled();
+	ChatPanel panel;
+	panel.box = homeWindowBox( s_panelChat );
+	const Real right = homeUnits( panel.box.hi.x - panel.box.lo.x ) - SIDE, tall = homeUnits( panel.box.hi.y - panel.box.lo.y );
+	const Real key = touch ? (Real)TOUCH_KEY : (Real)KEY, top = key + 2 * GAP, foot = touch ? tall - key - 2 * GAP : tall - GAP;
+	const Real people = right - min( (Real)PEOPLE, ( right - SIDE ) * PEOPLE_PERCENT / 100 );
+	panel.head = homeIn( panel.box, SIDE, GAP, right, GAP + key );
+	panel.log = homeIn( panel.box, SIDE, top, people - SIDE, foot );
+	panel.people = homeIn( panel.box, people, top, right, foot );
+	panel.line = homeIn( panel.box, SIDE, tall - GAP - key, right, tall - GAP );
+	return panel;
+}
+
+static IRegion2D chatLine( void )
+{
+	return chatOpen() && TouchUI_enabled() ? chatPanel().line : homeWindowBox( s_paneChat );
+}
+
+/// the line's left end, which names the channel and opens the log
+static IRegion2D channelKey( const IRegion2D &line )
+{
+	static const Real ROUND_NAME = 54.0f;		// the margin, and the chevron between its gaps
+	IRegion2D key = line;
+	key.hi.x = line.lo.x + homePx( ROUND_NAME )
+		+ homeWidth( TheGameText->fetch( CHANNELS[ s_channel ].name ), homeFont( UIStyle::MENU_TEXT_BODY, TRUE ) );
+	return key;
+}
+
+static void showChannel( ChatChannel channel )
+{
+	enum { CHARACTERS = 200 };		// the server refuses a line over 255
+	s_channel = channel;
+	for (Int each = 0; each < CHAT_CHANNELS; ++each)
+		s_chatLog[ each ]->winHide( !chatOpen() || each != channel );
+	if (chatOpen())
+		s_chatLog[ channel ]->winBringToTop();
+
+	IRegion2D field = chatLine();
+	field.lo.x = channelKey( field ).hi.x + homePx( 8.0f );
+	homeEntry( s_entryChat, field, s_unread.isEmpty() ? TheGameText->fetch( "GUI:DirectStrikeTypeToChat" ) : s_unread, CHARACTERS );
+	const Color none = GameMakeColor( 0, 0, 0, 0 );		// the line is its box
+	GadgetTextEntrySetEnabledColor( s_entryChat, none );
+	GadgetTextEntrySetEnabledBorderColor( s_entryChat, none );
+	GadgetTextEntrySetHiliteColor( s_entryChat, none );
+	GadgetTextEntrySetHiliteBorderColor( s_entryChat, none );
+	GadgetTextEntrySetDisabledColor( s_entryChat, none );
+	GadgetTextEntrySetDisabledBorderColor( s_entryChat, none );
+	s_entryChat->winBringToTop();
+}
+
+static void pressChannel( Int channel )
+{
+	s_peopleFirst = 0;
+	showChannel( (ChatChannel)channel );
+}
+
+static void openChat( void )
+{
+	if (hubBusy())
+		return;
+	// on a phone the field alone brings the keyboard up
+	const Bool typing = !TouchUI_enabled() || TheWindowManager->winGetFocus() == s_entryChat;
+	closeUnitPanel( FALSE );
+	s_unread.clear();
+	s_panelChat->winHide( FALSE );
+	s_panelChat->winBringToTop();
+	pressChannel( s_channel );
+	TheWindowManager->winSetFocus( typing ? s_entryChat : parentWOLWelcome );
+}
+
+static void closeChat( void )
+{
+	if (!chatOpen())
+		return;
+	s_panelChat->winHide( TRUE );
+	showChannel( s_partyChannel ? CHAT_PARTY : CHAT_GENERAL );
+	TheWindowManager->winSetFocus( parentWOLWelcome );
+}
+
+static void pressChat( Int )
+{
+	if (chatOpen())
+		closeChat();
+	else
+		openChat();
+}
+
+/// a line said, into its channel's log; the closed line shows the party's, or the room's out of a party
+static void hearLine( ChatChannel channel, const PlayerInfo &who, const UnicodeString &text, Bool isPublic, Bool isAction )
+{
+	GameWindow *log = s_chatLog[ channel ];
+	const Int before = GadgetListBoxGetNumEntries( log );
+	TheGameSpyInfo->addChat( who, text, isPublic, isAction, log );
+	const Int lines = GadgetListBoxGetNumEntries( log );
+	if (chatOpen() || lines == before || ( s_partyChannel && channel != CHAT_PARTY ))		// no line: he ignores the speaker
+		return;
+	s_unread = GadgetListBoxGetText( log, lines - 1 );
+	s_unread.trim();		// the room addChat leaves for badges
+	showChannel( channel );
+}
+
+/// the chat room's people and what they say, as the lobby reads them; FALSE for any other answer
+static Bool takeChat( const PeerResponse &resp )
+{
+	switch (resp.peerResponseType)
+	{
+		case PeerResponse::PEERRESPONSE_PLAYERJOIN:
+		case PeerResponse::PEERRESPONSE_PLAYERINFO:
+		case PeerResponse::PEERRESPONSE_PLAYERCHANGEDFLAGS:
+		case PeerResponse::PEERRESPONSE_PLAYERCHANGEDNICK:
+			if (resp.peerResponseType != PeerResponse::PEERRESPONSE_PLAYERJOIN || resp.player.roomType == GroupRoom)
+			{
+				PlayerInfo who;
+				fillPlayerInfo( &resp, &who );
+				TheGameSpyInfo->updatePlayerInfo( who );
+			}
+			return TRUE;
+		case PeerResponse::PEERRESPONSE_PLAYERLEFT:
+			TheGameSpyInfo->playerLeftGroupRoom( resp.nick.c_str() );
+			return TRUE;
+		case PeerResponse::PEERRESPONSE_MESSAGE:
+		{
+			PlayerInfo who;
+			who.m_name = resp.nick.c_str();
+			who.m_profileID = resp.message.profileID;
+			DEBUG_LOG(("ONLINE CHAT where=home from=%s text=%s\n", resp.nick.c_str(), WideCharAsUtf8( resp.text.c_str() ).str()));
+			hearLine( CHAT_GENERAL, who, UnicodeString( resp.text.c_str() ), !resp.message.isPrivate, resp.message.isAction );
+			return TRUE;
+		}
+		default:
+			return FALSE;
+	}
+}
+
+static void sayLine( void )
+{
+	UnicodeString text = GadgetTextEntryGetText( s_entryChat );
+	text.trim();
+	GadgetTextEntrySetText( s_entryChat, UnicodeString::TheEmptyString );
+	if (text.isEmpty())
+		return;
+	if (s_channel == CHAT_PARTY)
+		OnlineSayToParty( text );
+	else
+		TheGameSpyInfo->sendChat( text, FALSE, NULL );
+}
+
+/// who hears the open channel
+static void chatPeople( std::vector<OnlinePartyMember> &people )
+{
+	if (s_channel == CHAT_PARTY)
+	{
+		OnlineGetParty( people );
+		return;
+	}
+	const PlayerInfoMap *room = TheGameSpyInfo->getPlayerInfoMap();
+	for (PlayerInfoMap::const_iterator it = room->begin(); it != room->end(); ++it)
+	{
+		OnlinePartyMember person;
+		person.id = it->second.m_profileID;
+		person.nick = it->second.m_name;
+		people.push_back( person );
+	}
+}
+
+static void pressPerson( Int id )
+{
+	std::vector<OnlinePartyMember> people;
+	chatPeople( people );
+	for (size_t i = 0; i < people.size(); ++i)
+		if (people[ i ].id == id)
+			lookAt( id, people[ i ].nick );
+}
+
+static void scrollPeople( Int lines )
+{
+	s_peopleFirst = max( 0, s_peopleFirst + lines );		// the draw knows the last one
+}
+
+static void drawLine( GameWindow *pane, const IRegion2D &line )
+{
+	homeBox( line );
+	if (TheWindowManager->winGetFocus() == s_entryChat)
+		homeEdge( line, UIStyle::EDGE_LIT );
+	const IRegion2D key = channelKey( line );
+	const Int middle = ( line.lo.y + line.hi.y ) / 2;
+	homeWords( TheGameText->fetch( CHANNELS[ s_channel ].name ), homeFont( UIStyle::MENU_TEXT_BODY, TRUE ), line.lo.x + homePx( 16.0f ), middle,
+		UIStyle::INK );
+	IRegion2D chevron = key;
+	chevron.lo.x = key.hi.x - homePx( 38.0f );
+	homeMark( chevron, HOME_MARK_OPEN, homeHovered( pane, key ) ? UIStyle::INK : UIStyle::MUTED );
+	IRegion2D rule = key;
+	rule.lo.x = key.hi.x - homePx( 1.0f );
+	rule.lo.y += homePx( 10.0f );
+	rule.hi.y -= homePx( 10.0f );
+	homeFill( rule, UIStyle::FRAME );
+	homeCell( pane, key, pressChat );
+}
+
+static void drawChat( GameWindow *window, WinInstanceData *instData )
+{
+	drawLine( window, homePaneBegin( window ) );
+}
+
+static void drawPeople( GameWindow *window, const IRegion2D &pane )
+{
+	enum { ROW = 28, TOUCH_ROW = 62, FACE = 22, TOUCH_FACE = 40, FACE_GAP = 10, BAR = 9 };
+	std::vector<OnlinePartyMember> people;
+	chatPeople( people );
+	const Real row = TouchUI_enabled() ? (Real)TOUCH_ROW : (Real)ROW, face = TouchUI_enabled() ? (Real)TOUCH_FACE : (Real)FACE;
+	const Real right = homeUnits( pane.hi.x - pane.lo.x ) - BAR;
+	const Int all = (Int)people.size(), fit = max( 1, (Int)( homeUnits( pane.hi.y - pane.lo.y ) / row ) );
+	s_peopleFirst = min( s_peopleFirst, max( 0, all - fit ) );
+	const Int end = min( all, s_peopleFirst + fit );
+	for (Int i = s_peopleFirst; i < end; ++i)
+	{
+		const OnlinePartyMember &person = people[ i ];
+		const Real top = ( i - s_peopleFirst ) * row, faceTop = top + ( row - face ) / 2;
+		const IRegion2D at = homeIn( pane, 0, top, right, top + row ), name = homeIn( pane, face + FACE_GAP, top, right, top + row );
+		const Bool local = person.id == TheGameSpyInfo->getLocalProfileID();
+		homePortrait( local ? tierPortrait( UIStyle::playerTier( s_myInfo ), s_mySide ) : playerPortrait( person.id, person.nick ),
+			homeIn( pane, 0, faceTop, face, faceTop + face ) );
+		homeWords( fromServer( person.nick ), homeFont( UIStyle::MENU_TEXT_HINT ), name.lo.x, ( at.lo.y + at.hi.y ) / 2,
+			local ? UIStyle::GOLD : homeHovered( window, at ) ? UIStyle::EDGE_LIT : UIStyle::INK, HOME_LEFT, name.hi.x - name.lo.x, TRUE );
+		homeCell( window, at, pressPerson, person.id );
+	}
+	if (all > fit)
+		homeScrollBar( homeIn( pane, right + 6, 0, right + BAR, fit * row ), s_peopleFirst, end, all );
+}
+
+static void drawChatPanel( GameWindow *window, WinInstanceData *instData )
+{
+	enum { TAB_WIDTH = 150, TAB_GAP = 8, CLOSE_WIDTH = 34, TOUCH_CLOSE_WIDTH = 70 };
+	homePaneBegin( window );
+	const ChatPanel panel = chatPanel();
+	drawPanelGround( window, panel.box );
+	const Int middle = ( panel.head.lo.y + panel.head.hi.y ) / 2;
+	const Real headTall = homeUnits( panel.head.hi.y - panel.head.lo.y );
+	if (s_partyChannel)
+		for (Int each = 0; each < CHAT_CHANNELS; ++each)
+		{
+			const Real left = (Real)( each * ( TAB_WIDTH + TAB_GAP ) );
+			homeTab( window, homeIn( panel.head, left, 0, left + TAB_WIDTH, headTall ), TheGameText->fetch( CHANNELS[ each ].name ),
+				each == s_channel, pressChannel, each );
+		}
+	else
+		homeCapitals( TheGameText->fetch( CHANNELS[ s_channel ].name ), panel.head.lo.x, middle, UIStyle::ACTIVE );
+
+	std::vector<OnlinePartyMember> people;
+	chatPeople( people );
+	UnicodeString online;
+	online.format( TheGameText->fetch( "GUI:FriendsOnline" ), (Int)people.size() );
+	homeWords( online, homeFont( UIStyle::MENU_TEXT_HINT ), panel.people.lo.x, middle, UIStyle::MUTED );
+	IRegion2D close = panel.head;
+	close.lo.x = close.hi.x - homePx( TouchUI_enabled() ? (Real)TOUCH_CLOSE_WIDTH : (Real)CLOSE_WIDTH );
+	homeMark( close, HOME_MARK_NO, homeHovered( window, close ) ? UIStyle::INK : UIStyle::MUTED );
+	homeCell( window, close, pressChat );
+
+	IRegion2D rule = panel.people;
+	rule.lo.x = ( panel.log.hi.x + panel.people.lo.x ) / 2;
+	rule.hi.x = rule.lo.x + homePx( 1.0f );
+	homeFill( rule, UIStyle::FRAME );
+	drawPeople( window, panel.people );
+	if (TouchUI_enabled())
+		drawLine( window, panel.line );
+}
+
+static void initChat( void )
+{
+	s_paneChat = hubWindow( "CardChat" );
+	s_panelChat = hubWindow( "PanelChat" );
+	s_entryChat = hubWindow( "EntryChat" );
+	homePane( s_paneChat, drawChat );
+	homePane( s_panelChat, drawChatPanel, scrollPeople );
+	for (Int each = 0; each < CHAT_CHANNELS; ++each)
+	{
+		GameWindow *log = s_chatLog[ each ] = hubWindow( CHANNELS[ each ].log );
+		LobbyMenuChat( log, UIStyle::MENU_TEXT_HINT );
+		GadgetListBoxSetFont( log, homeFont( UIStyle::MENU_TEXT_HINT ) );
+		GadgetListBoxSetMinRowHeight( log, 0 );		// lines of talk, not tap rows
+		LobbyPlaceOnScreen( log, chatPanel().log );
+		LobbyChatBadges( log );
+	}
+	// the hub's windows, and what was said in them, stay while a page is over it
+	if (GadgetListBoxGetNumEntries( s_chatLog[ CHAT_PARTY ] ) == 0)
+		s_partyHeard = 0;
+	if (GadgetListBoxGetNumEntries( s_chatLog[ CHAT_GENERAL ] ) == 0)
+		logMotd( s_chatLog[ CHAT_GENERAL ] );
+	s_roomAsked = s_quietJoin = s_toLobby = FALSE;
+	s_unread.clear();
+	s_partyChannel = inParty();
+	showChannel( s_partyChannel ? CHAT_PARTY : CHAT_GENERAL );
+}
+
+static void updateChat( void )
+{
+	if (!s_roomAsked && s_controlsLive && joinSendsRequest())
+	{
+		s_roomAsked = s_quietJoin = TRUE;
+		TheGameSpyInfo->joinBestGroupRoom();
+	}
+	if (inParty() != s_partyChannel)
+	{
+		s_partyChannel = inParty();
+		if (!s_partyChannel)
+			GadgetListBoxReset( s_chatLog[ CHAT_PARTY ] );
+		s_unread.clear();
+		pressChannel( s_partyChannel ? CHAT_PARTY : CHAT_GENERAL );
+	}
+	std::vector<OnlinePartyLine> lines;
+	s_partyHeard = OnlineGetPartyChat( s_partyHeard, lines );
+	for (size_t i = 0; i < lines.size(); ++i)
+	{
+		PlayerInfo who;
+		who.m_name = lines[ i ].nick;
+		who.m_profileID = lines[ i ].from;
+		hearLine( CHAT_PARTY, who, lines[ i ].text, TRUE, FALSE );
+	}
+	if (TheWindowManager->winGetFocus() == s_entryChat && !chatOpen())
+		openChat();
+	s_entryChat->winEnable( s_channel == CHAT_PARTY || TheGameSpyInfo->getCurrentGroupRoom() != 0 );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -2569,6 +2926,8 @@ static void takeCoopRoom( const PeerResponse &resp )
 			TheCoopContinue.until = 0;		// a mission not reached (the corner says so) or maintenance
 		else
 			TheGameSpyInfo->leaveStagingRoom();
+		TheGameSpyInfo->setCurrentGroupRoom( 0 );		// the asking left the chat room (OnlinePeer.cpp): into it again
+		s_roomAsked = FALSE;
 		OnlineShowMaintenanceRefusal();
 		return;
 	}
@@ -2803,7 +3162,9 @@ static void updateKeys( void )
 	if (s_paneParty)
 		s_paneParty->winHide( !online || !OnlineTeamAIAvailable() );
 	if (s_paneUnit)
-		s_paneUnit->winHide( !OnlineIsEnabled() || s_unit.isEmpty() || unitPanelOpen() );
+		s_paneUnit->winHide( !OnlineIsEnabled() || s_unit.isEmpty() || unitPanelOpen() || chatOpen() );
+	s_paneChat->winHide( !online );
+	s_entryChat->winHide( !online );
 
 	struct { const char *name; Bool live; } const tabs[] = { { "TabQuickMatch", !party && !s_cutOff }, { "TabCustom", s_controlsLive && !s_cutOff },
 		{ "TabLadder", !s_cutOff }, { "TabSkins", !s_cutOff }, { "ButtonMyInfo", !s_cutOff } };
@@ -2861,6 +3222,8 @@ void WOLWelcomeMenuInit( WindowLayout *layout, void *userData )
 	DEBUG_LOG(("ONLINE HUB open coopNext=%d host=%d\n", (Int)CoopContinueLive(), (Int)TheCoopContinue.host));
 
 	parentWOLWelcome = hubWindow( "WOLWelcomeMenuParent", &parentWOLWelcomeID );
+	if (parentWOLWelcome)
+		parentWOLWelcome->winClearStatus( WIN_STATUS_NO_FOCUS );		// EA's flag: with it no winSetFocus lands, and Esc is lost
 	buttonBack = hubWindow( "ButtonBack", &buttonBackID );
 	buttonQuickMatch = hubWindow( "ButtonQuickMatch", &buttonQuickMatchID );
 	buttonPlayAI = hubWindow( "ButtonPlayVsAI", &buttonPlayAIID );
@@ -2890,6 +3253,7 @@ void WOLWelcomeMenuInit( WindowLayout *layout, void *userData )
 	s_panelUnit = hubWindow( "PanelUnit" );
 	homePane( s_panelUnit, drawUnitPanel );
 	s_entryUnitName = hubWindow( "EntryUnitName" );
+	initChat();
 	s_lastMatchAt = s_lastMatchSerial = 0;
 	s_unit.clear();
 	s_stageUnit.clear();
@@ -3019,6 +3383,9 @@ void WOLWelcomeMenuShutdown( WindowLayout *layout, void *userData )
 	s_showing = FALSE;
 	closeMissionPicker();
 	closeUnitPanel( FALSE );
+	closeChat();
+	if (OnlineIsEnabled() && !s_toLobby && TheGameSpyInfo && TheGameSpyPeerMessageQueue)
+		TheGameSpyInfo->leaveGroupRoom();
 
 	if (TheFirewallHelper != NULL) {
 		delete TheFirewallHelper;
@@ -3130,21 +3497,19 @@ void WOLWelcomeMenuUpdate( WindowLayout * layout, void *userData)
 			case PeerResponse::PEERRESPONSE_JOINGROUPROOM:
 				{
 					sawImportantMessage = TRUE;
-					s_joiningRoom = FALSE;
-					s_controlsLive = TRUE;
+					const Bool forLobby = s_joiningRoom;		// not the chat line's alone
+					s_joiningRoom = s_quietJoin = FALSE;
+					if (forLobby)
+						s_controlsLive = TRUE;
 					if (resp.joinGroupRoom.ok)
 					{
-						//buttonPushed = TRUE;
 						TheGameSpyInfo->setCurrentGroupRoom(resp.joinGroupRoom.id);
 						if (OnlineIsEnabled())
 							DEBUG_LOG(("ONLINE LOBBY joined room=%d\n", resp.joinGroupRoom.id));
-						//GSMessageBoxOk( TheGameText->fetch("GUI:GSErrorTitle"), TheGameText->fetch("GUI:GSGroupRoomJoinOK") );
-
-						// the lobby goes on top: the hub stays at the stack's foot
-						buttonPushed = TRUE;
-						TheShell->push( AsciiString( UIStyle::onlineTabScreen( UIStyle::ONLINE_TAB_CUSTOM ) ) );
+						if (forLobby)
+							openLobby();
 					}
-					else
+					else if (forLobby)
 					{
 						WOLLobbyMenuHostOnEntry( -1 );
 						WOLLobbyMenuJoinOnEntry( 0 );
@@ -3163,6 +3528,7 @@ void WOLWelcomeMenuUpdate( WindowLayout * layout, void *userData)
 						s_controlsLive = s_joiningRoom = s_aiAsked = FALSE;
 						closeMissionPicker();
 						closeUnitPanel( FALSE );
+						closeChat();
 						break;
 					}
 					UnicodeString title, body;
@@ -3180,7 +3546,8 @@ void WOLWelcomeMenuUpdate( WindowLayout * layout, void *userData)
 				takeCoopRoom( resp );		// only a co-op room is hosted or joined from the hub
 				break;
 			default:
-				takeRoom( resp );		// games.watch's list, for the day's game
+				if (!takeChat( resp ))
+					takeRoom( resp );		// games.watch's list, for the day's game
 				break;
 			}
 		}
@@ -3189,7 +3556,10 @@ void WOLWelcomeMenuUpdate( WindowLayout * layout, void *userData)
 		if (OnlineIsEnabled() && !buttonPushed)
 		{
 			if (!s_cutOff)
+			{
 				WOLPlayVsAIUpdate();
+				updateChat();
+			}
 			refreshRejoin();
 			updateTeam();
 			updateUnit();
@@ -3248,10 +3618,13 @@ WindowMsgHandledType WOLWelcomeMenuInput( GameWindow *window, UnsignedInt msg,
 				// ----------------------------------------------------------------------------------------
 				case KEY_ESC:
 				{
-					if( unitPanelOpen() )
+					if( unitPanelOpen() || chatOpen() )
 					{
 						if( BitTest( state, KEY_STATE_UP ) )
+						{
 							closeUnitPanel( FALSE );
+							closeChat();
+						}
 						return MSG_HANDLED;
 					}
 
@@ -3378,6 +3751,8 @@ WindowMsgHandledType WOLWelcomeMenuSystem( GameWindow *window, UnsignedInt msg,
 			{
 				if ((GameWindow *)mData1 == s_entryUnitName)
 					closeUnitPanel( TRUE );
+				else if ((GameWindow *)mData1 == s_entryChat)
+					sayLine();
 				break;
 			}
 		default:

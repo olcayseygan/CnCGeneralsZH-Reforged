@@ -3210,19 +3210,6 @@ void WOLGameSetupMenuShutdown( WindowLayout *layout, void *userData )
 	TheTransitionHandler->reverse("GameSpyGameOptionsMenuFade");
 }  // void WOLGameSetupMenuShutdown( WindowLayout *layout, void *userData )
 
-static void fillPlayerInfo(const PeerResponse *resp, PlayerInfo *info)
-{
-	info->m_name			= resp->nick.c_str();
-	info->m_profileID	= resp->player.profileID;
-	info->m_flags			= resp->player.flags;
-	info->m_wins			= resp->player.wins;
-	info->m_losses		= resp->player.losses;
-	info->m_locale		= resp->locale.c_str();
-	info->m_rankPoints= resp->player.rankPoints;
-	info->m_side			= resp->player.side;
-	info->m_preorder	= resp->player.preorder;
-}
-
 //-------------------------------------------------------------------------------------------------
 /** Lan Game Options menu update method */
 //-------------------------------------------------------------------------------------------------

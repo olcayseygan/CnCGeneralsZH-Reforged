@@ -88,6 +88,10 @@ Bool homeHovered( GameWindow *pane, const IRegion2D &at );
 /// a key drawn in a pane, with its cell; a disabled one has none
 void homeKey( GameWindow *pane, const IRegion2D &at, const UnicodeString &words, HomePress press, Int index = 0,
 	Bool enabled = TRUE, Int text1080 = 14 );
+/// a tab drawn in a pane, with its cell
+void homeTab( GameWindow *pane, const IRegion2D &at, const UnicodeString &words, Bool open, HomePress press, Int index );
+/// beside a list, how much of its lines is in sight: first to end of all
+void homeScrollBar( const IRegion2D &track, Int first, Int end, Int all );
 /// a master's push button drawn at the home's sizes: the words, and a second line under them for PLAY
 void homeButton( GameWindow *button, Bool primary, Int text1080, const UnicodeString &line = UnicodeString::TheEmptyString );
 /// a master's text field stood at a rectangle of the screen, with a muted hint while nothing is typed; mostCharacters of text

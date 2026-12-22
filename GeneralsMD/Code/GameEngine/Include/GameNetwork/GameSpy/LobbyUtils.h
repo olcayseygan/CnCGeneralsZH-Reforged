@@ -37,6 +37,11 @@ class GameWindow;
 class DisplayString;
 class Image;
 class GameSpyStagingRoom;
+class PeerResponse;
+class PlayerInfo;
+
+/// the player an answer about one (a join, a change) names
+void fillPlayerInfo( const PeerResponse *resp, PlayerInfo *info );
 
 GameWindow *GetGameListBox( void );
 GameWindow *GetGameInfoListBox( void );

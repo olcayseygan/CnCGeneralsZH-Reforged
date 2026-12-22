@@ -347,6 +347,8 @@ struct OnlineSession
 	long long partyLeader;	///< 0 out of a party
 	std::vector< std::pair<long long, std::string> > party;	///< id and nick, the leader first
 	UnsignedInt partySerial;
+	std::vector<OnlinePartyLine> partyLines;	///< the last ones said in this party
+	UnsignedInt partyLinesSaid;		///< of every party, kept or not
 	std::string teamAsk;		///< ai.team.ask's matchId, until the hub answers it
 	std::string teamAskNick;
 	Bool teamReady;					///< the ai.ready of a team match waits for the hub, asked for or not

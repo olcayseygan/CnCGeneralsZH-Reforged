@@ -425,6 +425,26 @@ void homeKey( GameWindow *pane, const IRegion2D &at, const UnicodeString &words,
 		homeCell( pane, at, press, index );
 }
 
+enum { TAB_TEXT = 16 };		///< a tab's words, at 1080
+
+void homeTab( GameWindow *pane, const IRegion2D &at, const UnicodeString &words, Bool open, HomePress press, Int index )
+{
+	UIStyle::menuTab( at, NULL, open, !open && homeHovered( pane, at ) );
+	homeWords( UIStyle::capitals( words ), homeFont( TAB_TEXT, TRUE ), ( at.lo.x + at.hi.x ) / 2, ( at.lo.y + at.hi.y ) / 2,
+		open ? UIStyle::ACTIVE : UIStyle::INK, HOME_CENTRE, at.hi.x - at.lo.x - 2 * homePx( 8.0f ) );
+	homeCell( pane, at, press, index );
+}
+
+void homeScrollBar( const IRegion2D &track, Int first, Int end, Int all )
+{
+	const Int run = track.hi.y - track.lo.y;
+	IRegion2D shown = track;
+	shown.lo.y = track.lo.y + run * first / all;
+	shown.hi.y = track.lo.y + run * end / all;
+	homeFill( track, UIStyle::FRAME );
+	homeFill( shown, UIStyle::EDGE_LIT );
+}
+
 IRegion2D homeWindowBox( GameWindow *window )
 {
 	IRegion2D r;
@@ -486,10 +506,7 @@ static void drawHomeEntry( GameWindow *window, WinInstanceData *instData )
 
 void homeEntry( GameWindow *entry, const IRegion2D &at, const UnicodeString &hint, Int mostCharacters )
 {
-	Int parentX, parentY;
-	entry->winGetParent()->winGetScreenPosition( &parentX, &parentY );
-	entry->winSetPosition( at.lo.x - parentX, at.lo.y - parentY );
-	entry->winSetSize( at.hi.x - at.lo.x, at.hi.y - at.lo.y );
+	LobbyPlaceOnScreen( entry, at );
 	LobbyMenuEntry( entry, UIStyle::MENU_TEXT_BODY, UIStyle::INK );
 	entry->winSetFont( homeFont( UIStyle::MENU_TEXT_BODY ) );
 	( (EntryData *)entry->winGetUserData() )->maxTextLen = mostCharacters + 1;		// it counts the end of the text too
@@ -571,7 +588,7 @@ void homeFriendLines( const std::vector<OnlineFriend> &rows, Bool offlineOpen, s
 
 /// the tabs, on the title row between the title and the server's words, which end 20 before the MAIN MENU key (a
 /// phone has that key at its foot)
-enum { TABS_LEFT = 440, TAB_WIDEST = 184, TOUCH_TAB_WIDEST = 236, TAB_GAP = 8, TAB_TEXT = 16, TABS_TOP = 50, TABS_BOTTOM = 88, MAIN_MENU_LEFT = 1690 };
+enum { TABS_LEFT = 440, TAB_WIDEST = 184, TOUCH_TAB_WIDEST = 236, TAB_GAP = 8, TABS_TOP = 50, TABS_BOTTOM = 88, MAIN_MENU_LEFT = 1690 };
 static Int s_tabsRight = 0;
 
 static IRegion2D titleRow( void )

@@ -152,6 +152,12 @@ def entry(name, rect):
                 drops=("TEXT", "TOOLTIPTEXT"), align=False, beside=False)
 
 
+def chat_log(name, rect):
+    """A chat log cloned from the custom games'."""
+    return dict(name=name, template="ListboxChat", donor="WOLCustomLobby", rect=rect, puts={}, drops=(), align=False,
+                beside=False)
+
+
 # Per screen, in the order build() applies them:
 #   names     an unnamed window EA left, named so it can be found again: (name, (how, what))
 #   reparent  a window moved under another, keeping its name: (name, new parent)
@@ -197,6 +203,11 @@ HOME_CARDS = (HOME_RIGHT, 130, 400, 698)
 HOME_UNIT = (440, 690, 1000, 274)
 HOME_UNIT_PANEL = (440, 130, 1000, 838)
 HOME_UNIT_NAME = (456, 912, 360, 40)
+# the chat line at the foot, and what opens over it: a log for each channel beside the people it reaches
+HOME_CHAT = (440, 980, 1000, 48)
+HOME_CHAT_FIELD = (560, 980, 880, 48)
+HOME_CHAT_PANEL = (440, 610, 1000, 362)
+HOME_CHAT_LOG = (456, 662, 712, 298)
 HOME_PLAY = (HOME_RIGHT, 948, 400, 80)
 # what has no place in the design yet, plain keys between the cards and PLAY: Play vs AI with its team size
 # (shown only on a server that takes Team vs AI) and its speed, and the missions
@@ -319,17 +330,19 @@ SCREENS = {
         drop=["ButtonHolder", "PlayerInfoParent", "InfoListbox", "ListboxRecent", "CardPlayVsAI", "CardQuickMatch",
               "CardCustom", "CardRecent", "CardMOTD"],
         boxes=[("CardFriends", HOME_FRIENDS, False), ("CardParty", HOME_PARTY, False),
-               ("CardRight", HOME_CARDS, False), ("CardUnit", HOME_UNIT, False), ("PanelUnit", HOME_UNIT_PANEL, True)],
+               ("CardRight", HOME_CARDS, False), ("CardUnit", HOME_UNIT, False), ("PanelUnit", HOME_UNIT_PANEL, True),
+               ("CardChat", HOME_CHAT, False), ("PanelChat", HOME_CHAT_PANEL, True)],
         framed=[],
         adds=[button("ButtonPlayVsAI", "ButtonQuickMatch", HOME_VS_AI, "GUI:OnlineHubVsAITitle"),
               button("ButtonMissions", "ButtonQuickMatch", HOME_MISSIONS, "GUI:OnlineHubMissions"),
               button("ButtonRejoin", "ButtonQuickMatch", HOME_REJOIN, "GUI:OnlineRejoin"),
               combo("ComboBoxTeamSize", HOME_VS_AI_TEAM, donor="WOLQuickMatchMenu"),
               combo("ComboBoxGameSpeed", HOME_VS_AI_SPEED, donor="WOLQuickMatchMenu"),
-              entry("EntryUnitName", HOME_UNIT_NAME)],
+              entry("EntryUnitName", HOME_UNIT_NAME), entry("EntryChat", HOME_CHAT_FIELD),
+              chat_log("ListboxParty", HOME_CHAT_LOG), chat_log("ListboxGeneral", HOME_CHAT_LOG)],
         place={"ButtonQuickMatch": HOME_PLAY, "ButtonBack": HOME_MAIN_MENU, "ButtonMyInfo": HOME_MY_CARD},
         aligned=[],
-        hide=["ButtonRejoin", "EntryUnitName"]),
+        hide=["ButtonRejoin", "EntryUnitName", "ListboxParty", "ListboxGeneral"]),
 
     "WOLQuickMatchMenu": dict(
         panel="SubParent", home="SubParent", title="StaticTextTitle", title_text="GUI:OnlineTabQuickMatch",
@@ -749,11 +762,13 @@ T_LOGIN_SERVER_TOP = 130 + TARGET + GAP                # 262
 T_LOGIN_SERVER_FIELDS = T_LOGIN_SERVER_TOP + 36
 # the home without its live stage: my card 576 wide, OnlineHome.cpp's HOME_TOUCH_SCALE of the desktop's 360, over
 # the party and a card for the unit no stage shows; the friends in the middle, their rows a finger tall; the right
-# column 640 of 400, its keys under it at 48 dp; MAIN MENU and PLAY on the foot. The unit's panel takes the whole body
+# column 640 of 400, its keys under it at 48 dp; MAIN MENU, the chat line and PLAY on the foot. What opens takes the
+# whole body, over the glow of the cards' lit edges too
 T_HOME_MY_CARD = (INSET, 130, 576, 307)
 T_HOME_PARTY = (INSET, 449, 576, 262)
 T_HOME_UNIT = (INSET, 723, 576, 173)
-T_HOME_UNIT_PANEL = (INSET - 8, 122, INSET_RIGHT - INSET + 16, 914)      # over the glow of the cards' lit edges too
+T_HOME_PANEL = (INSET - 8, 122, INSET_RIGHT - INSET + 16, 914)
+T_HOME_CHAT = (INSET + KEY + GAP, T_KEY_TOP, 1200 - INSET - KEY - GAP, TARGET)
 T_HOME_PLAY = (1220, 880, INSET_RIGHT - 1220, 148)
 T_HOME_FRIENDS = (656, 130, 544, 766)
 T_HOME_CARDS = (1220, 130, INSET_RIGHT - 1220, 490)
@@ -848,7 +863,8 @@ TOUCH = {
                "CardRight": T_HOME_CARDS,
                "ButtonPlayVsAI": T_HOME_VS_AI, "ComboBoxTeamSize": T_HOME_VS_AI_TEAM,
                "ComboBoxGameSpeed": T_HOME_VS_AI_SPEED, "ButtonMissions": T_HOME_MISSIONS,
-               "ButtonRejoin": T_HOME_REJOIN, "CardUnit": T_HOME_UNIT, "PanelUnit": T_HOME_UNIT_PANEL,
+               "ButtonRejoin": T_HOME_REJOIN, "CardUnit": T_HOME_UNIT, "PanelUnit": T_HOME_PANEL,
+               "CardChat": T_HOME_CHAT, "EntryChat": T_HOME_CHAT, "PanelChat": T_HOME_PANEL,
                "ButtonQuickMatch": T_HOME_PLAY},
         keys={"ButtonBack": ("left",)}),
 

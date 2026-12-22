@@ -14,6 +14,8 @@ Friends used to sit behind a key in a box of their own, so you had to open it to
 
 On the right are the day's game mode with how many play it and how many rooms are open, the server's notice and the top of the ladder. A match you dropped out of and can still get back into comes before all of that. PLAY is one big key at the bottom right: Quick Match when you are alone, your team against the computer when you are in a party. Play vs AI, its team size and speed and the missions have their own keys just above it.
 
+There is a chat line along the foot. It talks to your party while you are in one, and otherwise to the General room, the same people you meet in Custom games, so you can ask who wants a match without leaving the page. The last line said shows where you type. Click it and the whole talk opens above it, next to the names of everyone who can hear you.
+
 If the connection goes while you stand there, the page says so and PLAY becomes the key that signs you back in.
 
 Play vs AI also has a fix. With the USA picked for Quick Match it sent you in with a random army; it now plays the USA, as it always did for China and the GLA.

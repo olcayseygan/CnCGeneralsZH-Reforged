@@ -561,6 +561,16 @@ Bool OnlineIsTeamAIMatch( void );
 void OnlineEndTeamAIMatch( void );
 UnsignedInt OnlineGetParty( std::vector<OnlinePartyMember> &out );
 void OnlineLeaveParty( void );
+/* The party's chat: a line said comes back to every member, its sender too.  OnlineGetPartyChat gives the lines
+	 past the first heard ones, 0 for all it keeps, and how many there have been; they go with the party. */
+struct OnlinePartyLine
+{
+	Int from;
+	AsciiString nick;
+	UnicodeString text;
+};
+void OnlineSayToParty( const UnicodeString &text );
+UnsignedInt OnlineGetPartyChat( UnsignedInt heard, std::vector<OnlinePartyLine> &out );
 Bool OnlineTakeTeamAsk( AsciiString &match, AsciiString &fromNick );
 void OnlineAnswerTeamAsk( const AsciiString &match, const AsciiString &army );
 Bool OnlineStartTeamAIMatch( const OnlineAIMatch &ai );

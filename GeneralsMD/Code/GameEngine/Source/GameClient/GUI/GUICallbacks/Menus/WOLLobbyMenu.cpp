@@ -1530,7 +1530,7 @@ void WOLLobbyMenuShutdown( WindowLayout *layout, void *userData )
 
 }  // WOLLobbyMenuShutdown
 
-static void fillPlayerInfo(const PeerResponse *resp, PlayerInfo *info)
+void fillPlayerInfo(const PeerResponse *resp, PlayerInfo *info)
 {
 	info->m_name			= resp->nick.c_str();
 	info->m_profileID	= resp->player.profileID;

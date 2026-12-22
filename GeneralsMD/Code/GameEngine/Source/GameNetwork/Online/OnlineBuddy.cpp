@@ -380,6 +380,7 @@ void OnlineSession::forgetFriends()
 		++partySerial;
 	partyLeader = 0;
 	party.clear();
+	partyLines.clear();
 	teamAsk.clear();
 	teamAskNick.clear();
 }

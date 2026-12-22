@@ -3895,6 +3895,22 @@ TEST(online_team_ai_party_ask_and_ready)
 	const UnsignedInt serial = OnlineGetParty( party );
 	CHECK( serial != 0 && party.size() == 2 && party[0].id == 8 && party[0].nick == "Amy" && party[1].id == 7 );
 
+	// the party's chat: our own line shows when it comes back, and a reader gets each line once
+	OnlineSayToParty( UnicodeString( u"ready?" ) );
+	CHECK( rig.sent.size() == 1 && rig.sentType( 0 ) == "party.chat" && rig.sent[0].getString( "text" ) == "ready?" );
+	rig.sent.clear();
+	std::vector<OnlinePartyLine> lines;
+	const UnsignedInt before = OnlineGetPartyChat( 0, lines );
+	CHECK( lines.empty() );
+	rig.feed( "{\"t\":\"party.chat\",\"from\":{\"id\":7,\"nick\":\"Tank\"},\"text\":\"ready?\",\"at\":1}" );
+	rig.feed( "{\"t\":\"party.chat\",\"from\":{\"id\":8,\"nick\":\"Amy\"},\"text\":\"haz\xC4\xB1r\",\"at\":2}" );
+	CHECK_EQ( OnlineGetPartyChat( before + 1, lines ), before + 2 );
+	CHECK( lines.size() == 1 && lines[0].from == 8 && lines[0].nick == "Amy" && lines[0].text.compare( UnicodeString( u"haz\x0131r" ) ) == 0 );
+	OnlineGetPartyChat( 0, lines );
+	CHECK_EQ( lines.size(), (size_t)2 );
+	OnlineGetPartyChat( before + 2, lines );
+	CHECK( lines.empty() );
+
 	// Amy pressed Play: the hub reads the ask once and answers it
 	rig.feed( "{\"t\":\"ai.team.ask\",\"matchId\":\"m1\",\"from\":8,\"nick\":\"Amy\"}" );
 	AsciiString match, from;
@@ -3936,6 +3952,11 @@ TEST(online_team_ai_party_ask_and_ready)
 	rig.feed( "{\"t\":\"party\",\"leader\":0,\"members\":[]}" );
 	OnlineGetParty( party );
 	CHECK( party.empty() );
+	OnlineGetPartyChat( 0, lines );
+	CHECK( lines.empty() );		// its chat went with it
+	rig.sent.clear();
+	OnlineSayToParty( UnicodeString( u"anybody?" ) );
+	CHECK( rig.sent.empty() );
 
 	// the queue: asked with size and army, its state off ai.team.queued, out again by a team's ai.ready
 	rig.sent.clear();

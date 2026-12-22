@@ -10932,6 +10932,10 @@ GUI:OnlineHubUnitFresh
 "Its figures start with your next match."
 END
 
+GUI:OnlineHubUnitDone
+"Done"
+END
+
 GUI:OnlineHubMissions
 "Missions"
 END

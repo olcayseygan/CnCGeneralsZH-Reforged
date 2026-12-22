@@ -146,6 +146,12 @@ def combo(name, rect, donor=None):
                 drops=("TOOLTIPTEXT",), align=False, beside=False)
 
 
+def entry(name, rect):
+    """A text field cloned from the custom games' chat line."""
+    return dict(name=name, template="TextEntryChat", donor="WOLCustomLobby", rect=rect, puts={"STATUS": "ENABLED"},
+                drops=("TEXT", "TOOLTIPTEXT"), align=False, beside=False)
+
+
 # Per screen, in the order build() applies them:
 #   names     an unnamed window EA left, named so it can be found again: (name, (how, what))
 #   reparent  a window moved under another, keeping its name: (name, new parent)
@@ -186,6 +192,11 @@ HOME_MY_CARD = (INSET, 130, 360, 192)
 HOME_FRIENDS = (INSET, 334, 360, 518)
 HOME_PARTY = (INSET, 864, 360, 164)
 HOME_CARDS = (HOME_RIGHT, 130, 400, 698)
+# the unit between them: its name and figures over the stage's foot, and the panel CHANGE UNIT opens over all of the
+# stage, its box as tall as the units need from the foot up (WOLWelcomeMenu.cpp, which stands the name's field in it)
+HOME_UNIT = (440, 690, 1000, 274)
+HOME_UNIT_PANEL = (440, 130, 1000, 838)
+HOME_UNIT_NAME = (456, 912, 360, 40)
 HOME_PLAY = (HOME_RIGHT, 948, 400, 80)
 # what has no place in the design yet, plain keys between the cards and PLAY: Play vs AI with its team size
 # (shown only on a server that takes Team vs AI) and its speed, and the missions
@@ -308,16 +319,17 @@ SCREENS = {
         drop=["ButtonHolder", "PlayerInfoParent", "InfoListbox", "ListboxRecent", "CardPlayVsAI", "CardQuickMatch",
               "CardCustom", "CardRecent", "CardMOTD"],
         boxes=[("CardFriends", HOME_FRIENDS, False), ("CardParty", HOME_PARTY, False),
-               ("CardRight", HOME_CARDS, False)],
+               ("CardRight", HOME_CARDS, False), ("CardUnit", HOME_UNIT, False), ("PanelUnit", HOME_UNIT_PANEL, True)],
         framed=[],
         adds=[button("ButtonPlayVsAI", "ButtonQuickMatch", HOME_VS_AI, "GUI:OnlineHubVsAITitle"),
               button("ButtonMissions", "ButtonQuickMatch", HOME_MISSIONS, "GUI:OnlineHubMissions"),
               button("ButtonRejoin", "ButtonQuickMatch", HOME_REJOIN, "GUI:OnlineRejoin"),
               combo("ComboBoxTeamSize", HOME_VS_AI_TEAM, donor="WOLQuickMatchMenu"),
-              combo("ComboBoxGameSpeed", HOME_VS_AI_SPEED, donor="WOLQuickMatchMenu")],
+              combo("ComboBoxGameSpeed", HOME_VS_AI_SPEED, donor="WOLQuickMatchMenu"),
+              entry("EntryUnitName", HOME_UNIT_NAME)],
         place={"ButtonQuickMatch": HOME_PLAY, "ButtonBack": HOME_MAIN_MENU, "ButtonMyInfo": HOME_MY_CARD},
         aligned=[],
-        hide=["ButtonRejoin"]),
+        hide=["ButtonRejoin", "EntryUnitName"]),
 
     "WOLQuickMatchMenu": dict(
         panel="SubParent", home="SubParent", title="StaticTextTitle", title_text="GUI:OnlineTabQuickMatch",
@@ -736,10 +748,13 @@ T_LOGIN_BACK = (INSET, 130, KEY, TARGET)
 T_LOGIN_SERVER_TOP = 130 + TARGET + GAP                # 262
 T_LOGIN_SERVER_FIELDS = T_LOGIN_SERVER_TOP + 36
 # the home without its live stage: my card 576 wide, OnlineHome.cpp's HOME_TOUCH_SCALE of the desktop's 360, over
-# the party; the friends in the middle, their rows a finger tall; the right column 640 of 400, its keys under it at
-# 48 dp, MAIN MENU and PLAY on the foot
+# the party and a card for the unit no stage shows; the friends in the middle, their rows a finger tall; the right
+# column 640 of 400, its keys under it at 48 dp; MAIN MENU and PLAY on the foot. The unit's panel takes the whole body
 T_HOME_MY_CARD = (INSET, 130, 576, 307)
 T_HOME_PARTY = (INSET, 449, 576, 262)
+T_HOME_UNIT = (INSET, 723, 576, 173)
+T_HOME_UNIT_PANEL = (INSET - 8, 122, INSET_RIGHT - INSET + 16, 914)      # over the glow of the cards' lit edges too
+T_HOME_PLAY = (1220, 880, INSET_RIGHT - 1220, 148)
 T_HOME_FRIENDS = (656, 130, 544, 766)
 T_HOME_CARDS = (1220, 130, INSET_RIGHT - 1220, 490)
 T_HOME_VS_AI = (1220, 632, 300, TARGET)
@@ -833,8 +848,9 @@ TOUCH = {
                "CardRight": T_HOME_CARDS,
                "ButtonPlayVsAI": T_HOME_VS_AI, "ComboBoxTeamSize": T_HOME_VS_AI_TEAM,
                "ComboBoxGameSpeed": T_HOME_VS_AI_SPEED, "ButtonMissions": T_HOME_MISSIONS,
-               "ButtonRejoin": T_HOME_REJOIN},
-        keys={"ButtonBack": ("left",), "ButtonQuickMatch": ("primary",)}),
+               "ButtonRejoin": T_HOME_REJOIN, "CardUnit": T_HOME_UNIT, "PanelUnit": T_HOME_UNIT_PANEL,
+               "ButtonQuickMatch": T_HOME_PLAY},
+        keys={"ButtonBack": ("left",)}),
 
     "WOLQuickMatchMenu": dict(
         place={"PanelArmy": T_QM_ARMY, "PanelColor": T_QM_COLOUR, "PanelMaps": T_QM_PICKS,

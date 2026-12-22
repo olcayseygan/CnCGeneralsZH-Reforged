@@ -50,6 +50,10 @@ Real homeUnits( Int pixels );
 /// past it from the right
 enum { HOME_LEFT_ANCHORED = 1300 };
 IRegion2D homeRect( Int left, Int top, Int right, Int bottom );
+/// a window's rectangle on the screen
+IRegion2D homeWindowBox( GameWindow *window );
+/// the stage is too narrow for the unit's figures beside its name (4:3): they stand under it
+Bool homeNarrow( void );
 GameFont *homeFont( Int px1080, Bool bold = FALSE );
 
 enum HomeAlign { HOME_LEFT, HOME_RIGHT, HOME_CENTRE };
@@ -86,6 +90,8 @@ void homeKey( GameWindow *pane, const IRegion2D &at, const UnicodeString &words,
 	Bool enabled = TRUE, Int text1080 = 14 );
 /// a master's push button drawn at the home's sizes: the words, and a second line under them for PLAY
 void homeButton( GameWindow *button, Bool primary, Int text1080, const UnicodeString &line = UnicodeString::TheEmptyString );
+/// a master's text field stood at a rectangle of the screen, with a muted hint while nothing is typed; mostCharacters of text
+void homeEntry( GameWindow *entry, const IRegion2D &at, const UnicodeString &hint, Int mostCharacters );
 
 /// the pane draws with draw, answers its cells, and hands the wheel, or a finger's drag, to wheel (+1 down)
 void homePane( GameWindow *pane, GameWinDrawFunc draw, HomePress wheel = NULL );

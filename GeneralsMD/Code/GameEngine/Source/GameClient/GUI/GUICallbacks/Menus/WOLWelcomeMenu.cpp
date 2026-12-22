@@ -50,6 +50,8 @@
 #include "Common/RandomValue.h"
 #include "Common/UserPreferences.h"
 #include "Common/PlayerTemplate.h"
+#include "Common/ThingFactory.h"
+#include "Common/ThingTemplate.h"
 #include "GameLogic/AI.h"
 #include "GameLogic/GameLogic.h"
 #include "GameNetwork/GameInfo.h"
@@ -81,6 +83,7 @@
 #include "GameClient/GUICallbacks.h"
 #include "GameClient/MapUtil.h"
 #include "GameClient/OnlineHome.h"
+#include "GameClient/ScoreScreenLayout.h"
 #include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
 
@@ -289,20 +292,32 @@ static Bool signedIn( void )
 }
 
 static Bool s_stageOpen = FALSE;		///< the unit stands live behind the home
+static AsciiString s_stageUnit;			///< the one asked for there last
+static AsciiString s_unit;					///< the account's own: the one it picked, or OnlineUnits' choice; empty in a mod without it
+static Bool s_unitPicked = FALSE;
+static UnicodeString s_unitName;		///< the name he gave it, empty without one
+static OnlineUnitRecord s_unitRecord;
 
-/// the account's own unit live behind the hub.  Not on a touch device, nor where it has no art: the backdrop
-/// stays as it was
-static void openStage( void )
+static void readUnit( void )
 {
-	s_stageOpen = FALSE;
-	if (!OnlineIsEnabled() || !signedIn() || TouchUI_enabled())
-		return;
 	const Int army = quickMatchArmy();
-	const AsciiString side = army == PLAYERTEMPLATE_RANDOM ? AsciiString::TheEmptyString
-		: ThePlayerTemplateStore->getNthPlayerTemplate( army )->getBaseSide();
-	s_stageOpen = TheDisplay->openUnitStage( OnlineUnits().getUnitToShow( side ) );
-	if (s_stageOpen)
-		TheShell->hideBackground( TRUE );
+	const OnlineUnits store;
+	s_unit = store.getUnitToShow( army == PLAYERTEMPLATE_RANDOM ? AsciiString::TheEmptyString
+		: ThePlayerTemplateStore->getNthPlayerTemplate( army )->getBaseSide() );
+	s_unitPicked = s_unit == store.getPicked();
+	s_unitName = s_unitPicked ? store.getPickedName() : UnicodeString::TheEmptyString;
+	s_unitRecord = store.getRecord( s_unit );
+	if (TheThingFactory->findTemplate( s_unit, FALSE ) == NULL)
+		s_unit.clear();
+}
+
+/// a unit live behind the hub.  FALSE where it has no art: the backdrop stays as it was
+static Bool showOnStage( const AsciiString &unit )
+{
+	s_stageUnit = unit;
+	s_stageOpen = TheDisplay->openUnitStage( unit );
+	TheShell->hideBackground( s_stageOpen );
+	return s_stageOpen;
 }
 
 /* The match: slot 0 the player in that army, slot 1 the computer at the bot's Elo (OnlineGetAIMatch), on the rung
@@ -1188,6 +1203,418 @@ static UnicodeString ageText( Int seconds )
 	else
 		text.format( TheGameText->fetch( "GUI:OnlineHubAgoDays" ), seconds / 86400 );
 	return text;
+}
+
+//-------------------------------------------------------------------------------------------------
+// The account's own unit: its name, figures and last match over the foot of its stage, and the panel CHANGE UNIT
+// opens there, the units of an army as their production cameos with a field for the name he gives his.
+//-------------------------------------------------------------------------------------------------
+enum { UNIT_SIDES = 3 };
+static const struct { const char *units, *base, *army; } SIDES[ UNIT_SIDES ] =
+{
+	{ "America", "USA", "FactionAmerica" }, { "China", "China", "FactionChina" }, { "GLA", "GLA", "FactionGLA" },
+};
+
+static GameWindow *s_paneUnit = NULL;
+static GameWindow *s_panelUnit = NULL;			///< over the stage while he picks
+static GameWindow *s_entryUnitName = NULL;
+
+static OnlineHistoryRow s_lastMatch;
+static UnsignedInt s_lastMatchAt = 0;				///< when it ended, in time()'s seconds; 0 before the first
+static UnsignedInt s_lastMatchSerial = 0;
+
+struct PanelUnit
+{
+	AsciiString unit;
+	const ThingTemplate *thing;
+	OnlineUnitRecord record;
+};
+static std::vector<PanelUnit> s_panelUnits[ UNIT_SIDES ];
+static Int s_panelSide = 0;
+static AsciiString s_newUnit;								///< picked in the panel, his once it closes
+static AsciiString s_pointedUnit;						///< under the pointer there
+static UnsignedInt s_pointedAt = 0;
+static ICoord2D s_openedUnder;							///< where the pointer was as the panel opened, until it moves
+
+/// the army whose units a side's tab shows: the one picked for Quick Match on its own side, the plain one on the others
+static const PlayerTemplate *armyOfSide( Int side )
+{
+	const Int pick = quickMatchArmy();
+	const PlayerTemplate *army = pick >= 0 ? ThePlayerTemplateStore->getNthPlayerTemplate( pick ) : NULL;
+	return army && army->getBaseSide() == SIDES[ side ].base ? army
+		: ThePlayerTemplateStore->findPlayerTemplate( NAMEKEY( SIDES[ side ].army ) );
+}
+
+static UnicodeString armyName( Int side )
+{
+	const PlayerTemplate *army = armyOfSide( side );
+	if (army == NULL)		// a mod without it
+		return UnicodeString::TheEmptyString;
+	const char *shortKey = ScoreScreen_armyShortKey( army->getName().str() );
+	return shortKey ? TheGameText->fetch( shortKey ) : army->getDisplayName();
+}
+
+static const ThingTemplate *unitTemplate( const AsciiString &unit )
+{
+	return TheThingFactory->findTemplate( unit, FALSE );
+}
+
+static Int unitSide( const AsciiString &unit )
+{
+	Int side = UNIT_SIDES - 1;
+	while (side > 0 && !unitTemplate( unit )->getDefaultOwningSide().startsWith( SIDES[ side ].units ))
+		--side;
+	return side;
+}
+
+static Bool unitPanelOpen( void )
+{
+	return s_panelUnit && !s_panelUnit->winIsHidden();
+}
+
+/// the panel's parts on the screen: the armies' tabs, the field and Done over the cameos.  As tall as the units of
+/// its longest army need, from the stage's foot up; a phone's fills the page
+struct UnitPanel
+{
+	IRegion2D box, tabs[ UNIT_SIDES ], field, done, words;
+	Int columns;
+	Real cameosTop, cameoWidth, cameoHeight;
+};
+enum { PANEL_SIDE = 16, CAMEO_WIDTH = 89, CAMEO_HEIGHT = 71, CAMEO_GAP = 8 };
+
+static UnitPanel unitPanel( void )
+{
+	enum { TAB_WIDTH = 160, GAP = 8, DONE_WIDTH = 140, WORDS = 32, ONE_ROW = 940, TOUCH_COLUMNS = 8 };
+	const IRegion2D whole = homeWindowBox( s_panelUnit );
+	const Bool touch = TouchUI_enabled();
+	const Real width = homeUnits( whole.hi.x - whole.lo.x ), right = width - PANEL_SIDE, key = touch ? 70.0f : 40.0f;
+	const Bool twoRows = width < ONE_ROW;
+	const Real tab = twoRows ? ( right - PANEL_SIDE - ( UNIT_SIDES - 1 ) * GAP ) / UNIT_SIDES : (Real)TAB_WIDTH;
+
+	UnitPanel panel;
+	const Real run = right - PANEL_SIDE + CAMEO_GAP;
+	panel.columns = touch ? (Int)TOUCH_COLUMNS : (Int)( run / ( CAMEO_WIDTH + CAMEO_GAP ) );
+	panel.cameoWidth = touch ? run / TOUCH_COLUMNS - CAMEO_GAP : (Real)CAMEO_WIDTH;
+	panel.cameoHeight = panel.cameoWidth * CAMEO_HEIGHT / CAMEO_WIDTH;
+	size_t most = 0;
+	for (Int side = 0; side < UNIT_SIDES; ++side)
+		most = max( most, s_panelUnits[ side ].size() );
+	const Int rows = ( (Int)most + panel.columns - 1 ) / panel.columns;
+	const Real tall = 2 * PANEL_SIDE + key + ( twoRows ? key + GAP : 0.0f ) + WORDS + rows * ( panel.cameoHeight + CAMEO_GAP ) - CAMEO_GAP;
+	panel.box = touch ? whole : homeIn( whole, 0, homeUnits( whole.hi.y - whole.lo.y ) - tall, width, homeUnits( whole.hi.y - whole.lo.y ) );
+
+	for (Int side = 0; side < UNIT_SIDES; ++side)
+	{
+		const Real left = PANEL_SIDE + side * ( tab + GAP );
+		panel.tabs[ side ] = homeIn( panel.box, left, PANEL_SIDE, left + tab, PANEL_SIDE + key );
+	}
+	const Real nameTop = PANEL_SIDE + ( twoRows ? key + GAP : 0.0f ), nameLeft = PANEL_SIDE + ( twoRows ? 0.0f : UNIT_SIDES * ( tab + GAP ) + GAP );
+	panel.field = homeIn( panel.box, nameLeft, nameTop, right - DONE_WIDTH - GAP, nameTop + key );
+	panel.done = homeIn( panel.box, right - DONE_WIDTH, nameTop, right, nameTop + key );
+	panel.words = homeIn( panel.box, PANEL_SIDE, nameTop + key, right, nameTop + key + WORDS );
+	panel.cameosTop = nameTop + key + WORDS;
+	return panel;
+}
+
+static void openUnitPanel( Int )
+{
+	if (s_panelUnit == NULL || s_entryUnitName == NULL || hubBusy())
+		return;
+	const OnlineUnits store;
+	for (Int side = 0; side < UNIT_SIDES; ++side)
+	{
+		std::vector<AsciiString> units;
+		if (const PlayerTemplate *army = armyOfSide( side ))
+			OnlineUnitsOfArmy( army, units );
+		s_panelUnits[ side ].clear();
+		for (size_t i = 0; i < units.size(); ++i)
+		{
+			PanelUnit row;
+			row.unit = units[ i ];
+			row.thing = unitTemplate( row.unit );
+			row.record = store.getRecord( row.unit );
+			s_panelUnits[ side ].push_back( row );
+		}
+	}
+	s_panelSide = unitSide( s_unit );
+	s_newUnit = s_unit;
+	s_pointedUnit.clear();
+	s_openedUnder = TheMouse->getMouseStatus()->pos;
+	s_panelUnit->winHide( FALSE );
+	s_panelUnit->winBringToTop();
+	homeEntry( s_entryUnitName, unitPanel().field, TheGameText->fetch( "GUI:SPName" ), ONLINE_UNIT_NAME_MOST );
+	GadgetTextEntrySetText( s_entryUnitName, s_unitName );
+	s_entryUnitName->winHide( FALSE );
+	s_entryUnitName->winBringToTop();
+	TheWindowManager->winSetFocus( parentWOLWelcome );		// Esc is the page's
+	DEBUG_LOG(("ONLINE UNIT panel unit=%s side=%s units=%d\n", s_unit.str(), SIDES[ s_panelSide ].units, (Int)s_panelUnits[ s_panelSide ].size()));
+}
+
+/// Done keeps what stands there; any other way out keeps it once something changed
+static void closeUnitPanel( Bool done )
+{
+	if (!unitPanelOpen())
+		return;
+	const UnicodeString name = GadgetTextEntryGetText( s_entryUnitName );
+	if (signedIn() && ( done || s_newUnit != s_unit || name.compare( s_unitName ) != 0 ))
+	{
+		OnlineUnits().setPicked( s_newUnit, name );
+		DEBUG_LOG(("ONLINE UNIT picked=%s\n", s_newUnit.str()));
+	}
+	s_panelUnit->winHide( TRUE );
+	s_entryUnitName->winHide( TRUE );
+	TheWindowManager->winSetFocus( parentWOLWelcome );
+	readUnit();
+}
+
+static void pressUnitPanelDone( Int )
+{
+	closeUnitPanel( TRUE );
+}
+
+static void pressBesideUnitPanel( Int )
+{
+	closeUnitPanel( FALSE );
+}
+
+static void pressUnitSide( Int side )
+{
+	s_panelSide = side;
+}
+
+/// the name belongs to the unit he gave it: another one starts without, unless he has just typed one for it
+static void pressUnit( Int index )
+{
+	if (index >= (Int)s_panelUnits[ s_panelSide ].size())
+		return;
+	const AsciiString unit = s_panelUnits[ s_panelSide ][ index ].unit;
+	const UnicodeString typed = GadgetTextEntryGetText( s_entryUnitName );
+	if (unit == s_unit && typed.isEmpty())
+		GadgetTextEntrySetText( s_entryUnitName, s_unitName );
+	else if (unit != s_unit && typed.compare( s_unitName ) == 0)
+		GadgetTextEntrySetText( s_entryUnitName, UnicodeString::TheEmptyString );
+	s_newUnit = unit;
+}
+
+static UnicodeString builtLost( Int built, Int lost )
+{
+	UnicodeString words;
+	words.format( TheGameText->fetch( "GUI:OnlineHubBuiltLost" ), built, lost );
+	return words;
+}
+
+static void drawUnitPanel( GameWindow *window, WinInstanceData *instData )
+{
+	enum { DARKER = 90, OVER_PANES = 225 };		// muted words over snow at noon, and a phone's page over the whole home
+	const IRegion2D whole = homePaneBegin( window );
+	const UnitPanel panel = unitPanel();
+	homeCell( window, whole, pressBesideUnitPanel );
+	homeBox( panel.box );
+	homeFill( panel.box, GameMakeColor( 0, 0, 0, TouchUI_enabled() ? OVER_PANES : DARKER ) );
+	homeCell( window, panel.box, NULL );
+
+	GameFont *keyFont = homeFont( KEY_TEXT, TRUE );
+	for (Int side = 0; side < UNIT_SIDES; ++side)
+	{
+		const IRegion2D &tab = panel.tabs[ side ];
+		const Bool open = side == s_panelSide;
+		if (s_panelUnits[ side ].empty())
+			continue;
+		UIStyle::menuTab( tab, NULL, open, !open && homeHovered( window, tab ) );
+		homeWords( UIStyle::capitals( armyName( side ) ), keyFont, ( tab.lo.x + tab.hi.x ) / 2, ( tab.lo.y + tab.hi.y ) / 2,
+			open ? UIStyle::ACTIVE : UIStyle::INK, HOME_CENTRE, tab.hi.x - tab.lo.x - 2 * homePx( 8.0f ) );
+		homeCell( window, tab, pressUnitSide, side );
+	}
+	homeKey( window, panel.done, UIStyle::capitals( TheGameText->fetch( "GUI:OnlineHubUnitDone" ) ), pressUnitPanelDone, 0, TRUE, KEY_TEXT );
+
+	// the pointer left where it pressed CHANGE UNIT points at nothing until it moves
+	const ICoord2D mouse = TheMouse->getMouseStatus()->pos;
+	const Bool moved = mouse.x != s_openedUnder.x || mouse.y != s_openedUnder.y;
+	if (moved)
+		s_openedUnder.x = s_openedUnder.y = -1;
+	const std::vector<PanelUnit> &units = s_panelUnits[ s_panelSide ];
+	const PanelUnit *shown = NULL;
+	AsciiString pointed;
+	for (size_t i = 0; i < units.size(); ++i)
+	{
+		const Real left = PANEL_SIDE + (Int)i % panel.columns * ( panel.cameoWidth + CAMEO_GAP );
+		const Real top = panel.cameosTop + (Int)i / panel.columns * ( panel.cameoHeight + CAMEO_GAP );
+		const Real right = left + panel.cameoWidth, foot = top + panel.cameoHeight;
+		const IRegion2D at = homeIn( panel.box, left, top, right, foot );
+		const Bool picked = units[ i ].unit == s_newUnit, hovered = moved && homeHovered( window, at );
+		homePortrait( units[ i ].thing->getButtonImage(), at );
+		homeEdge( at, picked ? UIStyle::ACTIVE : hovered ? UIStyle::EDGE_LIT : UIStyle::FRAME );
+		if (picked)
+			homeEdge( homeIn( panel.box, left + 1, top + 1, right - 1, foot - 1 ), UIStyle::ACTIVE );
+		homeCell( window, at, pressUnit, (Int)i );
+		if (hovered)
+			pointed = units[ i ].unit;
+		if (hovered || ( picked && shown == NULL ))
+			shown = &units[ i ];
+	}
+	if (pointed != s_pointedUnit)
+	{
+		s_pointedUnit = pointed;
+		s_pointedAt = Clock_Milliseconds();
+	}
+	if (shown == NULL)
+		return;
+	const Int middle = ( panel.words.lo.y + panel.words.hi.y ) / 2;
+	Int room = panel.words.hi.x - panel.words.lo.x;
+	if (shown->record.games > 0)
+		room -= homeWords( builtLost( shown->record.built, shown->record.lost ), homeFont( UIStyle::MENU_TEXT_HINT ), panel.words.hi.x, middle,
+			UIStyle::MUTED, HOME_RIGHT ) + homePx( 12.0f );
+	homeWords( shown->thing->getDisplayName(), homeFont( UIStyle::MENU_TEXT_BODY, TRUE ), panel.words.lo.x, middle, UIStyle::INK, HOME_LEFT,
+		room );
+}
+
+/// what the unit is under the name he gave it: its own name and its army, the army alone without one
+static UnicodeString unitLine( void )
+{
+	const UnicodeString army = armyName( unitSide( s_unit ) );
+	return s_unitName.isEmpty() ? army : joined( unitTemplate( s_unit )->getDisplayName(), army );
+}
+
+static UnicodeString unitTitle( void )
+{
+	return s_unitName.isEmpty() ? unitTemplate( s_unit )->getDisplayName() : s_unitName;
+}
+
+/// a phone shows no stage: the unit is a card, and all of it opens the panel
+static void drawUnitCard( GameWindow *window, const IRegion2D &pane )
+{
+	homeBox( pane );
+	homePortrait( unitTemplate( s_unit )->getButtonImage(), homeIn( pane, 16, 18, 16 + CAMEO_WIDTH, 18 + CAMEO_HEIGHT ) );
+	const IRegion2D text = homeIn( pane, 121, 31, 318, 77 );
+	const Int room = text.hi.x - text.lo.x;
+	homeWords( unitTitle(), homeFont( UIStyle::MENU_TEXT_ROW_FIGURE, TRUE ), text.lo.x, text.lo.y, UIStyle::INK, HOME_LEFT, room,
+		!s_unitName.isEmpty() );
+	GameFont *hint = homeFont( UIStyle::MENU_TEXT_HINT );
+	homeWords( unitLine(), hint, text.lo.x, ( text.lo.y + text.hi.y ) / 2, UIStyle::MUTED, HOME_LEFT, room );
+	homeWords( s_unitRecord.games > 0 ? builtLost( s_unitRecord.built, s_unitRecord.lost ) : TheGameText->fetch( "GUI:OnlineHubPickUnit" ), hint,
+		text.lo.x, text.hi.y, UIStyle::INK, HOME_LEFT, room );
+	homeMark( homeIn( pane, 326, 0, 344, 107 ), HOME_MARK_CLOSED, UIStyle::MUTED );
+	if (!s_cutOff)
+		homeCell( window, pane, openUnitPanel );
+}
+
+/// how the last match went: the result and what it moved, against whom and where, and what the unit did in it
+static void drawLastMatch( const IRegion2D &pane, Real left, Real right, Real headAt, Real resultAt )
+{
+	enum { SAME_MATCH_SECONDS = 300 };		// this computer's clock and the site's name the end of one match that far apart
+	if (s_lastMatchAt == 0)
+		return;
+	const IRegion2D row = homeIn( pane, left, headAt, right, resultAt );
+	GameFont *hint = homeFont( UIStyle::MENU_TEXT_HINT ), *result = homeFont( UIStyle::MENU_TEXT_BODY, TRUE );
+	homeCapitals( TheGameText->fetch( "GUI:OnlineHubLastMatch" ), row.lo.x, row.lo.y, UIStyle::MUTED );
+	homeWords( ageText( max( 0, (Int)( (UnsignedInt)time( NULL ) - s_lastMatchAt ) ) ), hint, row.hi.x, row.lo.y, UIStyle::MUTED, HOME_RIGHT );
+
+	Int x = row.lo.x, end = row.hi.x;
+	x += homeWords( TheGameText->fetch( s_lastMatch.won ? "GUI:Victory" : "GUI:Defeat" ), result, x, row.hi.y, UIStyle::INK ) + homePx( 10.0f );
+	if (s_lastMatch.hasElo && s_lastMatch.change != 0.0f)		// against the computer another rating moves, on another scale
+		x += homeWords( UIStyle::ladderText( s_lastMatch.change, TRUE, TRUE ), result, x, row.hi.y,
+			s_lastMatch.change > 0.0f ? UIStyle::EDGE_LIT : UIStyle::MUTED ) + homePx( 16.0f );
+	if (abs( (Int)( s_unitRecord.lastAt - s_lastMatchAt ) ) < SAME_MATCH_SECONDS)
+		end -= homeWords( builtLost( s_unitRecord.lastBuilt, s_unitRecord.lastLost ), hint, end, row.hi.y, UIStyle::INK, HOME_RIGHT ) + homePx( 12.0f );
+	const UnicodeString map = mapShownName( s_lastMatch.map );
+	const UnicodeString opponent = s_lastMatch.ai ? TheGameText->fetch( "GUI:OnlineHubVsAITitle" ) : fromServer( s_lastMatch.opponent );
+	homeWords( opponent.isEmpty() ? map : joined( opponent, map ), hint, x, row.hi.y, UIStyle::MUTED, HOME_LEFT, max( 1, end - x ) );
+}
+
+static void drawUnit( GameWindow *window, WinInstanceData *instData )
+{
+	enum { LEFT = 12, KEY_TOP = 212, KEY_RIGHT = 224, KEY_FOOT = 250, BESIDE = 340, FIGURES_WIDE = 504, FIGURE_PITCH = 132 };
+	static const struct Middles { Real name, line, heads, values, rule, lastHead, last; } BESIDE_NAME = { 142, 180, 134, 162, 189, 209, 238 },
+		UNDER_NAME = { 32, 67, 99, 125, 143, 160, 186 };
+	static const Int NAME_SIZES[] = { UIStyle::MENU_TEXT_TITLE, 32, UIStyle::MENU_TEXT_BOX_TITLE };		// a long name steps down before it is cut
+	const IRegion2D pane = homePaneBegin( window );
+	if (s_unit.isEmpty())
+		return;
+	if (TouchUI_enabled())
+	{
+		drawUnitCard( window, pane );
+		return;
+	}
+	const Bool narrow = homeNarrow();
+	const Middles &at = narrow ? UNDER_NAME : BESIDE_NAME;
+	const Real most = homeUnits( pane.hi.x - pane.lo.x ) - LEFT;
+	const Real left = narrow ? (Real)LEFT : (Real)BESIDE, right = min( most, left + FIGURES_WIDE );
+	const Int x = homeIn( pane, LEFT, 0, 0, 0 ).lo.x;
+	const Int room = homeIn( pane, narrow ? most : left - 2 * LEFT, 0, 0, 0 ).lo.x - x;
+
+	const UnicodeString title = unitTitle();
+	size_t size = 0;
+	while (size + 1 < ARRAY_SIZE( NAME_SIZES ) && homeWidth( title, homeFont( NAME_SIZES[ size ], TRUE ) ) > room)
+		++size;
+	homeWords( title, homeFont( NAME_SIZES[ size ], TRUE ), x, homeIn( pane, 0, at.name, 0, 0 ).lo.y, UIStyle::INK, HOME_LEFT, room,
+		!s_unitName.isEmpty() );
+	GameFont *body = homeFont( UIStyle::MENU_TEXT_BODY );
+	homeWords( unitLine(), body, x, homeIn( pane, 0, at.line, 0, 0 ).lo.y, UIStyle::MUTED, HOME_LEFT, room );
+	const IRegion2D key = homeIn( pane, LEFT, KEY_TOP, KEY_RIGHT, KEY_FOOT );
+	const Bool fresh = !s_unitPicked && s_unitRecord.games == 0;
+	homeKey( window, key, UIStyle::capitals( TheGameText->fetch( fresh ? "GUI:OnlineHubPickUnit" : "GUI:OnlineHubChangeUnit" ) ), openUnitPanel, 0,
+		!s_cutOff, KEY_TEXT );
+
+	if (s_unitRecord.games == 0)
+	{
+		const Int beside = narrow ? x : key.hi.x + homePx( 20.0f );
+		homeWords( TheGameText->fetch( "GUI:OnlineHubUnitFresh" ), body, beside, narrow ? homeIn( pane, 0, at.values, 0, 0 ).lo.y : ( key.lo.y + key.hi.y ) / 2,
+			UIStyle::MUTED, HOME_LEFT, homeIn( pane, most, 0, 0, 0 ).lo.x - beside );
+		return;
+	}
+	const char *const heads[] = { "GUI:SummaryUnitsBuilt", "GUI:SummaryLost", "GUI:OnlineGamesLabel", "GUI:OnlineWinRateLabel" };
+	const Int values[] = { s_unitRecord.built, s_unitRecord.lost, s_unitRecord.games, 100 * s_unitRecord.wins / s_unitRecord.games };
+	const Real pitch = FIGURE_PITCH * ( right - left ) / FIGURES_WIDE;
+	for (size_t i = 0; i < ARRAY_SIZE( heads ); ++i)
+	{
+		const IRegion2D figure = homeIn( pane, left + i * pitch, at.heads, left + ( i + 1 ) * pitch - CAMEO_GAP, at.values );
+		UnicodeString value;
+		value.format( i + 1 < ARRAY_SIZE( heads ) ? u"%d" : u"%d%%", values[ i ] );
+		homeCapitals( TheGameText->fetch( heads[ i ] ), figure.lo.x, figure.lo.y, UIStyle::MUTED, HOME_LEFT, figure.hi.x - figure.lo.x );
+		homeWords( value, homeFont( UIStyle::MENU_TEXT_ROW_FIGURE, TRUE ), figure.lo.x, figure.hi.y, UIStyle::INK );
+	}
+	if (s_lastMatchAt != 0)
+	{
+		IRegion2D rule = homeIn( pane, left, at.rule, right, at.rule );
+		rule.hi.y += homePx( 1.0f );
+		homeFill( rule, UIStyle::withAlpha( UIStyle::MUTED, 90 ) );
+		drawLastMatch( pane, left, right, at.lastHead, at.last );
+	}
+}
+
+/// a unit the stage has no art for leaves the panel
+static void dropPanelUnit( const AsciiString &unit )
+{
+	for (Int side = 0; side < UNIT_SIDES; ++side)
+		for (size_t i = s_panelUnits[ side ].size(); i-- > 0; )
+			if (s_panelUnits[ side ][ i ].unit == unit)
+				s_panelUnits[ side ].erase( s_panelUnits[ side ].begin() + i );
+	if (s_newUnit == unit)
+		s_newUnit = s_unit;
+	s_pointedUnit.clear();
+}
+
+/// the last match as its answer comes in, and on the stage the unit under the pointer once it rests there, else the
+/// picked one
+static void updateUnit( void )
+{
+	enum { REST_MS = 150 };
+	const UnsignedInt serial = OnlineGetHistorySerial( 0, ONLINE_HISTORY_ALL );
+	OnlineHistory history;
+	if (!s_cutOff && serial != s_lastMatchSerial && OnlineGetHistory( 0, ONLINE_HISTORY_ALL, history ) == ONLINE_LADDER_READY)
+	{
+		s_lastMatchSerial = serial;
+		if (!history.rows.empty())
+		{
+			s_lastMatch = history.rows[ 0 ];
+			s_lastMatchAt = (UnsignedInt)time( NULL ) - s_lastMatch.age;
+		}
+	}
+	if (TouchUI_enabled() || s_unit.isEmpty() || ( unitPanelOpen() && Clock_Milliseconds() - s_pointedAt < REST_MS ))
+		return;
+	const AsciiString unit = !unitPanelOpen() ? s_unit : s_pointedUnit.isNotEmpty() ? s_pointedUnit : s_newUnit;
+	if (unit != s_stageUnit && !showOnStage( unit ))
+		dropPanelUnit( unit );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -2375,6 +2802,8 @@ static void updateKeys( void )
 		s_paneFriends->winHide( !s_cutOff && !OnlineFriendsAvailable() );
 	if (s_paneParty)
 		s_paneParty->winHide( !online || !OnlineTeamAIAvailable() );
+	if (s_paneUnit)
+		s_paneUnit->winHide( !OnlineIsEnabled() || s_unit.isEmpty() || unitPanelOpen() );
 
 	struct { const char *name; Bool live; } const tabs[] = { { "TabQuickMatch", !party && !s_cutOff }, { "TabCustom", s_controlsLive && !s_cutOff },
 		{ "TabLadder", !s_cutOff }, { "TabSkins", !s_cutOff }, { "ButtonMyInfo", !s_cutOff } };
@@ -2456,6 +2885,15 @@ void WOLWelcomeMenuInit( WindowLayout *layout, void *userData )
 	homePane( s_paneFriends, drawFriends, scrollFriends );
 	s_paneParty = hubWindow( "CardParty" );
 	homePane( s_paneParty, drawParty );
+	s_paneUnit = hubWindow( "CardUnit" );
+	homePane( s_paneUnit, drawUnit );
+	s_panelUnit = hubWindow( "PanelUnit" );
+	homePane( s_panelUnit, drawUnitPanel );
+	s_entryUnitName = hubWindow( "EntryUnitName" );
+	s_lastMatchAt = s_lastMatchSerial = 0;
+	s_unit.clear();
+	s_stageUnit.clear();
+	s_stageOpen = FALSE;
 	s_friendsFirst = 0;
 	s_offlineOpen = FALSE;
 	s_portraitsAsked.clear();
@@ -2511,6 +2949,8 @@ void WOLWelcomeMenuInit( WindowLayout *layout, void *userData )
 		{
 			OnlineRequestStats(TheGameSpyInfo->getLocalName());
 			OnlineRequestHistory( 0, ONLINE_HISTORY_QM, FORM_RESULTS );
+			OnlineRequestHistory( 0, ONLINE_HISTORY_ALL, 1 );
+			readUnit();
 			OnlineRequestLadder( 0 );
 			OnlineRequestMissions();		// nothing on a server without co-op
 			// the custom games for the day's game's counts: games.watch, answered as the lobby's list (PEER_CLEAR
@@ -2547,7 +2987,7 @@ void WOLWelcomeMenuInit( WindowLayout *layout, void *userData )
 
 	s_controlsLive = TheGameSpyInfo->gotGroupRoomList();
 	TheShell->showShellMap(TRUE);
-	openStage();
+	updateUnit();
 	updateKeys();
 
 	// -online keeps no locale and shows none, so it does not ask for one
@@ -2578,6 +3018,7 @@ void WOLWelcomeMenuShutdown( WindowLayout *layout, void *userData )
 {
 	s_showing = FALSE;
 	closeMissionPicker();
+	closeUnitPanel( FALSE );
 
 	if (TheFirewallHelper != NULL) {
 		delete TheFirewallHelper;
@@ -2721,6 +3162,7 @@ void WOLWelcomeMenuUpdate( WindowLayout * layout, void *userData)
 						s_cutOff = TRUE;
 						s_controlsLive = s_joiningRoom = s_aiAsked = FALSE;
 						closeMissionPicker();
+						closeUnitPanel( FALSE );
 						break;
 					}
 					UnicodeString title, body;
@@ -2750,6 +3192,7 @@ void WOLWelcomeMenuUpdate( WindowLayout * layout, void *userData)
 				WOLPlayVsAIUpdate();
 			refreshRejoin();
 			updateTeam();
+			updateUnit();
 			if (s_coopHold && ( !CoopContinueLive() || Clock_Milliseconds() - s_coopHoldSince > COOP_HOLD_MS ))
 				holdForCoop( FALSE );
 			continueCoop();
@@ -2805,7 +3248,13 @@ WindowMsgHandledType WOLWelcomeMenuInput( GameWindow *window, UnsignedInt msg,
 				// ----------------------------------------------------------------------------------------
 				case KEY_ESC:
 				{
-					
+					if( unitPanelOpen() )
+					{
+						if( BitTest( state, KEY_STATE_UP ) )
+							closeUnitPanel( FALSE );
+						return MSG_HANDLED;
+					}
+
 					//
 					// send a simulated selected event to the parent window of the
 					// back/exit button
@@ -2927,6 +3376,8 @@ WindowMsgHandledType WOLWelcomeMenuSystem( GameWindow *window, UnsignedInt msg,
 	
 		case GEM_EDIT_DONE:
 			{
+				if ((GameWindow *)mData1 == s_entryUnitName)
+					closeUnitPanel( TRUE );
 				break;
 			}
 		default:

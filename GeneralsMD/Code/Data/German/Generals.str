@@ -24017,6 +24017,10 @@ GUI:OnlineHubUnitFresh
 "Die Zahlen beginnen mit deinem nächsten Spiel."
 END
 
+GUI:OnlineHubUnitDone
+"Fertig"
+END
+
 GUI:OnlineHubMissions
 "Missionen"
 END

@@ -25529,6 +25529,10 @@ GUI:OnlineHubUnitFresh
 "Ses chiffres débuteront à votre prochain match."
 END
 
+GUI:OnlineHubUnitDone
+"Terminé"
+END
+
 GUI:OnlineHubMissions
 "Missions"
 END

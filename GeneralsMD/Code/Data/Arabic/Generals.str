@@ -24417,6 +24417,10 @@ GUI:OnlineHubUnitFresh
 "تبدأ أرقامها مع مباراتك القادمة."
 END
 
+GUI:OnlineHubUnitDone
+"تم"
+END
+
 GUI:OnlineHubMissions
 "المهمات"
 END

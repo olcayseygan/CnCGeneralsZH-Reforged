@@ -83,7 +83,8 @@ void OnlineUnitsOfArmy( const PlayerTemplate *army, std::vector<AsciiString> &un
 		{
 			const CommandButton *button = set->getCommandButton( i );
 			const ThingTemplate *made = button ? (const ThingTemplate *)button->getThingTemplate() : NULL;
-			if( made == NULL || (button->getCommandType() != GUI_COMMAND_UNIT_BUILD && button->getCommandType() != GUI_COMMAND_DOZER_CONSTRUCT) )
+			if( made == NULL || (button->getCommandType() != GUI_COMMAND_UNIT_BUILD && button->getCommandType() != GUI_COMMAND_DOZER_CONSTRUCT)
+					|| made->getBuildable() == BSTATUS_NO || made->getBuildable() == BSTATUS_ONLY_BY_AI )		// one mission's own
 				continue;
 			if( std::find( makers.begin(), makers.end(), made ) == makers.end() )
 				makers.push_back( made );

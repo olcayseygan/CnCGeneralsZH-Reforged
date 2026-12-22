@@ -25513,6 +25513,10 @@ GUI:OnlineHubUnitFresh
 "Счёт начнётся со следующего матча."
 END
 
+GUI:OnlineHubUnitDone
+"Готово"
+END
+
 GUI:OnlineHubMissions
 "Миссии"
 END

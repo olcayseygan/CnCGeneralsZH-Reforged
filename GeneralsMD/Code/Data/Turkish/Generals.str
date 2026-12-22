@@ -25085,6 +25085,10 @@ GUI:OnlineHubUnitFresh
 "Sayılar bir sonraki maçınla başlar."
 END
 
+GUI:OnlineHubUnitDone
+"Tamam"
+END
+
 GUI:OnlineHubMissions
 "Görevler"
 END

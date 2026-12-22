@@ -38,12 +38,14 @@
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/Gadget.h"
 #include "GameClient/GadgetComboBox.h"
+#include "GameClient/GadgetTextEntry.h"
 #include "GameClient/GlobalLanguage.h"
 #include "GameClient/Image.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/OnlineHome.h"
 #include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
+#include "GameNetwork/GameSpy/LobbyUtils.h"
 #include "GameNetwork/Online/OnlineQueues.h"
 #include "Lib/WideCharFns.h"
 
@@ -127,6 +129,13 @@ IRegion2D homeRect( Int left, Int top, Int right, Int bottom )
 	r.hi.x = homeX( board, right );
 	r.hi.y = board.top + rounded( bottom * board.scale );
 	return r;
+}
+
+Bool homeNarrow( void )
+{
+	enum { STAGE_LEFT = 440, STAGE_RIGHT = 1440, FIGURES_ROOM = 780 };
+	const IRegion2D stage = homeRect( STAGE_LEFT, 0, STAGE_RIGHT, 0 );
+	return stage.hi.x - stage.lo.x < rounded( FIGURES_ROOM * homeBoard().scale );
 }
 
 /// Arial at that em, never under the least the screen may show
@@ -416,7 +425,7 @@ void homeKey( GameWindow *pane, const IRegion2D &at, const UnicodeString &words,
 		homeCell( pane, at, press, index );
 }
 
-static IRegion2D windowBox( GameWindow *window )
+IRegion2D homeWindowBox( GameWindow *window )
 {
 	IRegion2D r;
 	Int w, h;
@@ -438,7 +447,7 @@ static std::map< GameWindow *, HomeButton > s_buttons;
 static void drawHomeButton( GameWindow *window, WinInstanceData *instData )
 {
 	const HomeButton &look = s_buttons[ window ];
-	const IRegion2D box = windowBox( window );
+	const IRegion2D box = homeWindowBox( window );
 	const UIStyle::KeyState state = UIStyle::keyStateOf( window, instData );
 	UIStyle::menuKey( box, NULL, state, look.primary );
 	const Color color = state == UIStyle::KEY_DISABLED ? UIStyle::MUTED : UIStyle::INK;
@@ -460,6 +469,32 @@ void homeButton( GameWindow *button, Bool primary, Int text1080, const UnicodeSt
 	look.line = line;
 	s_buttons[ button ] = look;
 	button->winSetDrawFunc( drawHomeButton );
+}
+
+static std::map< GameWindow *, UnicodeString > s_hints;
+
+static void drawHomeEntry( GameWindow *window, WinInstanceData *instData )
+{
+	TheWindowManager->getTextEntryDrawFunc()( window, instData );
+	if (TheWindowManager->winGetFocus() == window || !GadgetTextEntryGetText( window ).isEmpty())
+		return;
+	enum { TEXT_AT = 7 };		// pixels, where W3DTextEntry.cpp starts the text at every size
+	const IRegion2D box = homeWindowBox( window );
+	homeWords( s_hints[ window ], homeFont( UIStyle::MENU_TEXT_BODY ), box.lo.x + TEXT_AT, ( box.lo.y + box.hi.y ) / 2, UIStyle::MUTED,
+		HOME_LEFT, box.hi.x - box.lo.x - 2 * TEXT_AT );
+}
+
+void homeEntry( GameWindow *entry, const IRegion2D &at, const UnicodeString &hint, Int mostCharacters )
+{
+	Int parentX, parentY;
+	entry->winGetParent()->winGetScreenPosition( &parentX, &parentY );
+	entry->winSetPosition( at.lo.x - parentX, at.lo.y - parentY );
+	entry->winSetSize( at.hi.x - at.lo.x, at.hi.y - at.lo.y );
+	LobbyMenuEntry( entry, UIStyle::MENU_TEXT_BODY, UIStyle::INK );
+	entry->winSetFont( homeFont( UIStyle::MENU_TEXT_BODY ) );
+	( (EntryData *)entry->winGetUserData() )->maxTextLen = mostCharacters + 1;		// it counts the end of the text too
+	s_hints[ entry ] = hint;
+	entry->winSetDrawFunc( drawHomeEntry );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -484,7 +519,7 @@ IRegion2D homePaneBegin( GameWindow *pane )
 		if (s_cells[ i ].pane != pane)
 			s_cells[ kept++ ] = s_cells[ i ];
 	s_cells.resize( kept );
-	return windowBox( pane );
+	return homeWindowBox( pane );
 }
 
 IRegion2D homeIn( const IRegion2D &pane, Real left, Real top, Real right, Real bottom )
@@ -548,7 +583,7 @@ static void drawHomeTab( GameWindow *window, WinInstanceData *instData )
 {
 	const Bool open = window->winGetWindowId() == NAMEKEY( "WOLWelcomeMenu.wnd:TabHome" );
 	const Bool hovered = !open && UIStyle::keyStateOf( window, instData ) == UIStyle::KEY_HOVER;
-	const IRegion2D box = windowBox( window );
+	const IRegion2D box = homeWindowBox( window );
 	UIStyle::menuTab( box, NULL, open, hovered );
 	homeWords( window->winGetText(), arial( boardPx( (Real)TAB_TEXT ), TRUE ), ( box.lo.x + box.hi.x ) / 2, ( box.lo.y + box.hi.y ) / 2,
 		open ? UIStyle::ACTIVE : BitTest( window->winGetStatus(), WIN_STATUS_ENABLED ) ? UIStyle::INK : UIStyle::MUTED, HOME_CENTRE,
@@ -609,7 +644,7 @@ void homePlace( GameWindow *panel )
 	if (panel == NULL)
 		return;
 	const UIStyle::BoardFit fit = UIStyle::boardFit( TheDisplay->getWidth(), TheDisplay->getHeight() );
-	const IRegion2D was = windowBox( panel );
+	const IRegion2D was = homeWindowBox( panel );
 	const IRegion2D now = homeRect( UIStyle::MENU_PANEL_LEFT, UIStyle::MENU_PANEL_TOP, UIStyle::MENU_PANEL_RIGHT, UIStyle::MENU_PANEL_BOTTOM );
 	// once a layout: the hub's init runs again on the same windows each time the page over it goes
 	if (panel->winGetUserData() == NULL)
@@ -617,7 +652,7 @@ void homePlace( GameWindow *panel )
 		panel->winSetUserData( panel );
 		for (GameWindow *child = panel->winGetChild(); child; child = child->winGetNext())
 		{
-			const IRegion2D box = windowBox( child );
+			const IRegion2D box = homeWindowBox( child );
 			const IRegion2D at = homeRect( REAL_TO_INT( ( box.lo.x - fit.x ) / fit.scale + 0.5f ), REAL_TO_INT( ( box.lo.y - fit.y ) / fit.scale + 0.5f ),
 				REAL_TO_INT( ( box.hi.x - fit.x ) / fit.scale + 0.5f ), REAL_TO_INT( ( box.hi.y - fit.y ) / fit.scale + 0.5f ) );
 			// a combo's button keeps the size it was made at: only its place follows the combo (GGM_RESIZED)
@@ -637,7 +672,7 @@ void homePlace( GameWindow *panel )
 		panel->winSetPosition( now.lo.x - parentX, now.lo.y - parentY );
 		panel->winSetSize( now.hi.x - now.lo.x, now.hi.y - now.lo.y );
 	}
-	standTabs( windowBox( panel ) );
+	standTabs( homeWindowBox( panel ) );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -705,12 +740,13 @@ void homeHead( Bool stage )
 	{
 		// the scene stays open in the middle: dark only where words stand, and enough of it for the muted ones over
 		// snow at noon (WORDS_GROUND leaves them 5 to 1 on white)
-		enum { HEAD_GROUND = 215, COLUMN_GROUND = 170, WORDS_GROUND = 200, WORDS_FADE_TOP = 720, WORDS_TOP = 820 };
+		enum { HEAD_GROUND = 215, COLUMN_GROUND = 170, WORDS_GROUND = 200, WORDS_FADE = 100, NARROW_LIFT = 120 };
+		const Int wordsTop = homeNarrow() ? 820 - NARROW_LIFT : 820;
 		homeFade( homeRect( UIStyle::MENU_PANEL_LEFT, UIStyle::MENU_PANEL_TOP, UIStyle::MENU_PANEL_RIGHT, 260 ), HEAD_GROUND, 0, FALSE );
 		homeFade( homeRect( UIStyle::MENU_PANEL_LEFT, UIStyle::MENU_HEADER_RULE + 2, 560, UIStyle::MENU_PANEL_BOTTOM ), COLUMN_GROUND, 0, TRUE );
 		homeFade( homeRect( 1380, UIStyle::MENU_HEADER_RULE + 2, UIStyle::MENU_PANEL_RIGHT, UIStyle::MENU_PANEL_BOTTOM ), 0, COLUMN_GROUND, TRUE );
-		homeFade( homeRect( UIStyle::MENU_PANEL_LEFT, WORDS_FADE_TOP, UIStyle::MENU_PANEL_RIGHT, WORDS_TOP ), 0, WORDS_GROUND, FALSE );
-		homeFill( homeRect( UIStyle::MENU_PANEL_LEFT, WORDS_TOP, UIStyle::MENU_PANEL_RIGHT, UIStyle::MENU_PANEL_BOTTOM ),
+		homeFade( homeRect( UIStyle::MENU_PANEL_LEFT, wordsTop - WORDS_FADE, UIStyle::MENU_PANEL_RIGHT, wordsTop ), 0, WORDS_GROUND, FALSE );
+		homeFill( homeRect( UIStyle::MENU_PANEL_LEFT, wordsTop, UIStyle::MENU_PANEL_RIGHT, UIStyle::MENU_PANEL_BOTTOM ),
 			GameMakeColor( 0, 0, 0, WORDS_GROUND ) );
 	}
 	else
@@ -761,5 +797,6 @@ void homeShutdown( void )
 	s_cells.clear();
 	s_wheels.clear();
 	s_buttons.clear();
+	s_hints.clear();
 	s_down.pane = NULL;
 }

@@ -25513,6 +25513,10 @@ GUI:OnlineHubUnitFresh
 "Лік почнеться з наступного матчу."
 END
 
+GUI:OnlineHubUnitDone
+"Готово"
+END
+
 GUI:OnlineHubMissions
 "Місії"
 END

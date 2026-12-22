@@ -8,9 +8,21 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## An online home with your friends on it
+
+Friends used to sit behind a key in a box of their own, so you had to open it to find out whether anybody was on. They now stand down the left side of the online home, sorted by what you can do about them: requests to answer first, then who is in a match and what it is, who waits in a room you can join with one click, who is free to be invited. Those who are offline fold away under their count. Below them is your party of up to four, with an empty seat to click when you want somebody in it.
+
+On the right are the day's game mode with how many play it and how many rooms are open, the server's notice and the top of the ladder. A match you dropped out of and can still get back into comes before all of that. PLAY is one big key at the bottom right: Quick Match when you are alone, your team against the computer when you are in a party. Play vs AI, its team size and speed and the missions have their own keys just above it.
+
+If the connection goes while you stand there, the page says so and PLAY becomes the key that signs you back in.
+
+Play vs AI also has a fix. With the USA picked for Quick Match it sent you in with a random army; it now plays the USA, as it always did for China and the GLA.
+
 ## Your own unit stands behind the online home
 
-The online home used to hang over the main menu's backdrop. Now the unit you have built most stands behind it, live, on worn ground at dusk with its side's base out of focus in the haze. An Overlord carries its gatling and looks about for targets. Anything that flies is up in the same evening sky instead, over a sea of clouds that slides away under it: a Raptor banks along with its burners lit and vapour coming off its wing tips, a Comanche goes nose down with its rotor turning. Before your first online match in this version it is the main tank of the army you last queued with. For now the home's cards still cover most of it.
+The online home used to hang over the main menu's backdrop. Now the unit you have built most stands behind it, live, on worn ground at dusk with its side's base out of focus in the haze. An Overlord carries its gatling and looks about for targets. Anything that flies is up in the same evening sky instead, over a sea of clouds that slides away under it: a Raptor banks along with its burners lit and vapour coming off its wing tips, a Comanche goes nose down with its rotor turning. Before your first online match in this version it is the main tank of the army you last queued with.
+
+Its name, what you built and lost of it and how your last match went stand under it. Change unit opens every unit of the three armies over the stage; point at one and it drives on. You can give yours a name of its own, Old Ironback say, and the figures it has earned stay with it.
 
 To know which unit is yours, the game counts what you build and lose in your online matches and keeps that in a file on your own PC, one for each account. Replays and matches you only watch leave it alone. Workers and dozers are never the favourite, or everyone's would be a dozer.
 

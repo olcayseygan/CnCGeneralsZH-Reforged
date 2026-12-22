@@ -47,6 +47,9 @@ struct FallLean
 
 	/// A helicopter on the ground, which tips onto its side.
 	void stepDown( Real side );
+
+	/// The leftWingDown stepDown ends at, level fore and aft.
+	static Real getRestingLean( Real side );
 };
 
 class CrashSlide

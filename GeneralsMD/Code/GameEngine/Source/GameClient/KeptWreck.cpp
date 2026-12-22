@@ -106,13 +106,14 @@ void KeptWreck::probe( const Coord3D &position, Real angle, const GeometryInfo &
 }
 
 //-------------------------------------------------------------------------------------------------
-Bool KeptWreck::isBuiltOn( const Coord3D &position, Real angle, const GeometryInfo &footprint )
+Bool KeptWreck::isBuiltOn( Int viewer, const Coord3D &position, Real angle, const GeometryInfo &footprint )
 {
 	ObjectIterator *iter = ThePartitionManager->iteratePotentialCollisions( &position, footprint, angle, TRUE );
 	MemoryPoolObjectHolder hold( iter );
 	for( Object *other = iter->first(); other; other = iter->next() )
 	{
-		if( mayBeKnownOf( other ) && standsOnTheGround( other ) )
+		// in the fog a building he never saw is not fogged but shrouded
+		if( mayBeKnownOf( other ) && standsOnTheGround( other ) && other->getShroudedStatus( viewer ) <= OBJECTSHROUD_FOGGED )
 			return TRUE;
 	}
 	return FALSE;

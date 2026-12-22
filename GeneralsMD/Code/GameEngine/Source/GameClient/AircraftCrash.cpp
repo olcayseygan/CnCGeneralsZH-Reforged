@@ -88,7 +88,13 @@ void FallLean::stepHelicopter( Real fallShare, Real side, UnsignedInt frame )
 void FallLean::stepDown( Real side )
 {
 	ease( noseDown, 0.0f, DOWN_EASE_FRAMES );
-	ease( leftWingDown, side * DOWN_ON_ITS_SIDE, DOWN_EASE_FRAMES );
+	ease( leftWingDown, getRestingLean( side ), DOWN_EASE_FRAMES );
+}
+
+//-------------------------------------------------------------------------------------------------
+Real FallLean::getRestingLean( Real side )
+{
+	return side * DOWN_ON_ITS_SIDE;
 }
 
 //-------------------------------------------------------------------------------------------------

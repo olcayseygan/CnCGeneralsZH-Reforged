@@ -4412,6 +4412,9 @@ void W3DModelDraw::setModelState(const ModelConditionInfo* newState)
 				}
    		}
 
+			if( obj == NULL && draw->isKeptWreck() )
+				m_renderObject->Set_Collision_Type( 0 );		// leaveObject's rule, for a model remade in new colours
+
 			// add render object to our scene
 			W3DDisplay::m_3DScene->Add_Render_Object(m_renderObject);
 

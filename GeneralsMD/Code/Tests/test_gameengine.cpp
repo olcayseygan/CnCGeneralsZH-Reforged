@@ -37580,6 +37580,7 @@ TEST(a_falling_aircraft_leans_with_its_fall)
 		hard.stepDown( 1.0f );
 	CHECK( fabs( hard.noseDown ) < 0.01f );
 	CHECK( hard.leftWingDown > 0.5f );
+	CHECK( fabs( hard.leftWingDown - FallLean::getRestingLean( 1.0f ) ) < 0.01f );		// the hull lies as it settled
 }
 
 /* Down, it ploughs on the way it flew, lies nearly flat when it stops and stops at once at a wall. */

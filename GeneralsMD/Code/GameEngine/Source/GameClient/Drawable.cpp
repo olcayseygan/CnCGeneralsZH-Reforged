@@ -191,8 +191,10 @@ static void tellModels( Drawable *wreck, void ( ObjectDrawInterface::*order )() 
 	}
 }
 
+/// For good: a model that was never in view yet would light its fires the first time it is drawn.
 static void stopFires( Drawable *wreck )
 {
+	wreck->setDrawableStatus( DRAWABLE_STATUS_NO_STATE_PARTICLES );
 	tellModels( wreck, &ObjectDrawInterface::stopClientParticleSystems );
 }
 
@@ -352,7 +354,9 @@ void Drawable::stepCrashSlide( CrashSlide &slide, Bool isSeen )
 	const GeometryInfo body( GEOMETRY_BOX, FALSE, BODY_HEIGHT, radius * BODY_LENGTH_SHARE, radius * BODY_WIDTH_SHARE );
 	Region3D extent;
 	TheTerrainLogic->getExtent( &extent );
-	for( Int ticks = slide.takeTicks( theDissolveFrame ); ticks > 0; --ticks )
+	const Int viewer = TheObserverCamera.getShroudPlayerIndex();
+	const Int ticks = slide.takeTicks( theDissolveFrame );
+	for( Int tick = 0; tick < ticks; ++tick )
 	{
 		const Coord3D &at = slide.getPosition();
 		Coord3D ahead = slide.getAhead();
@@ -360,13 +364,13 @@ void Drawable::stepCrashSlide( CrashSlide &slide, Bool isSeen )
 		const Bool isOffMap = ahead.x < extent.lo.x || ahead.x > extent.hi.x || ahead.y < extent.lo.y || ahead.y > extent.hi.y;
 		const Real away = WWMath::Sqrt( sqr( ahead.x - at.x ) + sqr( ahead.y - at.y ) );
 		const Bool isBlocked = isOffMap || ahead.z - at.z > away * STEEPEST_RISE
-			|| TheTerrainLogic->isUnderwater( ahead.x, ahead.y ) || KeptWreck::isBuiltOn( ahead, slide.getHeading(), body );
+			|| TheTerrainLogic->isUnderwater( ahead.x, ahead.y ) || KeptWreck::isBuiltOn( viewer, ahead, slide.getHeading(), body );
 		slide.step( ahead, isBlocked );
 	}
 	const Matrix3D transform = slide.getTransform();
 	setTransformMatrix( &transform );
 	m_dissolveZ = transform.Get_Z_Translation();
-	if( slide.isMoving() && isSeen )
+	if( ticks > 0 && slide.isMoving() && isSeen )		// by the tick: a paused game draws on
 		AircraftEffects_plough( slide.getPosition(), radius );
 }
 
@@ -2718,18 +2722,19 @@ void Drawable::calcPhysicsXformFalling( const Locomotor *locomotor, const Object
 }
 
 //-------------------------------------------------------------------------------------------------
-/** The hull a helicopter leaves is a new object with a new drawable, and lies as the helicopter lay
-	* when it blew up.  Asked once that one's object has gone, so read off what it was last drawn at. */
+/** The hull a helicopter leaves is a new object with a new drawable, and lies on the side the
+	* helicopter was coming down on.  At rest, not as it was last drawn: a Chinook blows up the moment it
+	* hits, with its nose still down.  Asked once that one's object has gone. */
 //-------------------------------------------------------------------------------------------------
 void Drawable::lieAs( const Drawable *fallen )
 {
 	const DrawableLocoInfo *lay = fallen->m_locoInfo;
 	if( lay == NULL || TheGlobalData->m_classicGraphics )
 		return;		// never drawn, or drawn level
+	const Real leftWingDown = FallLean::getRestingLean( lay->m_airRoll < 0.0f ? -1.0f : 1.0f );
 	Matrix3D lying( true );
-	lying.Translate( 0.0f, 0.0f, liftOnItsSide( fallen->getTemplate(), lay->m_airRoll ) );
-	lying.Rotate_Y( lay->m_airPitch );
-	lying.Rotate_X( -lay->m_airRoll );
+	lying.Translate( 0.0f, 0.0f, liftOnItsSide( fallen->getTemplate(), leftWingDown ) );
+	lying.Rotate_X( -leftWingDown );
 	setInstanceMatrix( &lying );
 }
 

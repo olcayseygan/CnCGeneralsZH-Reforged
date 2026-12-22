@@ -75,8 +75,9 @@ public:
 	void clearAway( void ) { m_taken = TRUE; m_cleared = TRUE; }
 	Bool isTaken( void ) const { return m_taken; }
 
-	/// Whether a building stands on that ground.  Main thread, outside the tick's window.
-	static Bool isBuiltOn( const Coord3D &position, Real angle, const GeometryInfo &footprint );
+	/** Whether a building this player has seen stands on that ground: a body stopping short in the fog
+		* would tell him of any other.  Main thread, outside the tick's window. */
+	static Bool isBuiltOn( Int viewer, const Coord3D &position, Real angle, const GeometryInfo &footprint );
 
 	/// TRUE the first time it is asked after its object went.
 	Bool leaveObject( void ) { const Bool first = !m_alone; m_alone = TRUE; return first; }

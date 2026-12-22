@@ -2431,6 +2431,28 @@ static void handleCommand( const AsciiString &command )
 		return;
 	}
 
+	/// chat <all|allies> <words>: a line of chat as if typed, ASCII only
+	if (strncmp( command.str(), "chat ", 5 ) == 0)
+	{
+		const char *const audience = command.str() + 5;
+		const Bool isToAllies = strncmp( audience, "allies ", 7 ) == 0;
+		if (!isToAllies && strncmp( audience, "all ", 4 ) != 0)
+		{
+			replyError( "chat <all|allies> <words>" );
+			return;
+		}
+		if (!IsInGameChatAvailable())
+		{
+			replyError( "no match with chat is running" );
+			return;
+		}
+		UnicodeString words;
+		words.translate( strchr( audience, ' ' ) + 1 );
+		InGameChat_sendLine( words, isToAllies ? INGAME_CHAT_ALLIES : INGAME_CHAT_EVERYONE, -1 );
+		replyOk( "\"sent\":true" );
+		return;
+	}
+
 	/* click <x> <y>, rclick <x> <y>
 		 A left (right) press and release at that screen pixel, carried the way Mouse.cpp carries a real
 		 one: the windows, the minimap among them, selection and orders all read the message's own

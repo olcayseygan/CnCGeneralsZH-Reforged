@@ -61,7 +61,7 @@
 #include "GameClient/Display.h"
 #include "GameClient/HudCall.h"
 #include "GameClient/InGameUI.h"
-#include "GameClient/Keyboard.h"
+#include "GameClient/KeyDefs.h"
 
 #ifdef _INTERNAL
 // for occasional debugging...
@@ -211,7 +211,8 @@ GameMessageDisposition WindowTranslator::translateGameMessage(const GameMessage 
 	// Alt and a press on a piece of the HUD tells the allies what it shows, and does nothing else
 	const Bool isLeftPress = msg->getType() == GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_DOWN
 		|| msg->getType() == GameMessage::MSG_RAW_MOUSE_LEFT_DOUBLE_CLICK;
-	if( isLeftPress && TheKeyboard->isAlt() && !TheKeyboard->isCtrl() && HudCall_press( msg->getArgument( 0 )->pixel ) )
+	const Int heldKeys = isLeftPress ? msg->getArgument( 1 )->integer : KEY_STATE_NONE;
+	if( BitTest( heldKeys, KEY_STATE_ALT ) && !BitTest( heldKeys, KEY_STATE_CONTROL ) && HudCall_press( msg->getArgument( 0 )->pixel ) )
 	{
 		m_pressTaken = TRUE;
 		return DESTROY_MESSAGE;

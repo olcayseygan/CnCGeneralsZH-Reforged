@@ -767,7 +767,7 @@ private:
 	void Bind_State_Objects();
 	void Release_Cached();
 
-	ID3D11BlendState * Blend_State(bool glow, bool coverage);
+	ID3D11BlendState * Blend_State(bool glow, bool coverage, bool fire_covers);
 	ID3D11DepthStencilState * Depth_Stencil_State();
 	ID3D11RasterizerState * Rasterizer_State();
 	ID3D11SamplerState * Sampler_State(unsigned sampler);
@@ -1433,6 +1433,7 @@ private:
 	ID3D11BlendState * LastBlendState;
 	bool LastBlendGlow;
 	bool LastBlendCoverage;
+	bool LastBlendFireCovers;
 	D3D11_DEPTH_STENCIL_DESC LastDepthStencilDescription;
 	ID3D11DepthStencilState * LastDepthStencilState;
 	D3D11_RASTERIZER_DESC LastRasterizerDescription;

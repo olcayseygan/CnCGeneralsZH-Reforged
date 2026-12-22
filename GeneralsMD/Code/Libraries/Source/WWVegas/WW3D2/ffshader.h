@@ -143,8 +143,10 @@ struct CombinerDescription
 	// D3D11 only: a sorted billboard of a fire or explosion system (FIRE_LOOK_*, FIRE_LOOK_SAMPLING).
 	// FIRE_LOOK_ALPHA wears the flame away through the alpha, for a SRCALPHA blend; FIRE_LOOK_COLOUR
 	// through the colour, for an additive one.  FIRE_LOOK_FLIPBOOK fades the card's flipbook frame
-	// into the next one instead (FIRE_LOOK_FLIPBOOK_STEP).  Initialised here for a caller that fills
-	// the rest field by field.
+	// into the next one instead (FIRE_LOOK_FLIPBOOK_STEP), FIRE_LOOK_FLIPBOOK_COLOUR the same for an
+	// additive card.  The two additive ones hide what is behind them (FIRE_LOOK_COVER), so the
+	// backend blends them ONE, INVSRCALPHA.  Initialised here for a caller that fills the rest field
+	// by field.
 	unsigned FireLook = 0;
 
 	// D3D11 only: a house colour mesh under the Team Glow option (DX11BackendClass::Set_Team_Glow).  After
@@ -195,8 +197,15 @@ enum
 	FIRE_LOOK_NONE = 0,
 	FIRE_LOOK_ALPHA = 1,
 	FIRE_LOOK_COLOUR = 2,
-	FIRE_LOOK_FLIPBOOK = 3	// no fire: a flipbook card that fades into its next frame
+	FIRE_LOOK_FLIPBOOK = 3,	// no ramp: a flipbook card that fades into its next frame
+	FIRE_LOOK_FLIPBOOK_COLOUR = 4
 };
+
+// Whether the program writes FIRE_LOOK_COVER into its alpha, so its draw blends ONE, INVSRCALPHA.
+inline bool Fire_Look_Covers(unsigned fire_look)
+{
+	return fire_look == FIRE_LOOK_COLOUR || fire_look == FIRE_LOOK_FLIPBOOK_COLOUR;
+}
 
 enum
 {
@@ -1165,10 +1174,12 @@ inline const char * Terrain_Ground_Sampling(bool relight, bool relief, bool snow
 // FIRE_LOOK_BEND, before the stages, pushes the card's texture coordinates through two scrolling
 // noise fields, more as the flame ages, so a static card flickers and licks.  After the stages the
 // flame's own shape in its texture (the alpha, or for an additive card its brightest channel) and
-// the age give a heat that runs a temperature ramp, white through yellow, orange and red to soot, and
+// the age give a heat that runs a temperature ramp, pale gold through gold, orange and red to soot, and
 // the ramp takes most of the colour the keyframes left while keeping their brightness, so the INI's
-// fade still times the flame.  Then the flame burns away from its thin edges in: a threshold that
-// rises with the age against the shape broken up by finer noise, instead of only the flat fade.
+// fade still times the flame.  A key whose red is under three quarters of its brightest channel is a
+// toxin, an anthrax or a black napalm flame and keeps its own colour.  Then the flame burns away from
+// its thin edges in: a threshold that rises with the age against the shape broken up by finer noise,
+// instead of only the flat fade.
 #define FIRE_LOOK_SAMPLING \
 	"float fire_hash(float2 p)\n" \
 	"{\n" \
@@ -1188,8 +1199,8 @@ inline const char * Terrain_Ground_Sampling(bool relight, bool relief, bool snow
 	"{\n" \
 	"    float3 c = lerp(float3(0.12, 0.08, 0.06), float3(0.80, 0.14, 0.03), saturate(heat * 4.0));\n" \
 	"    c = lerp(c, float3(1.00, 0.46, 0.08), saturate(heat * 4.0 - 1.0));\n" \
-	"    c = lerp(c, float3(1.00, 0.80, 0.32), saturate(heat * 4.0 - 2.0));\n" \
-	"    return lerp(c, float3(1.00, 0.97, 0.90), saturate(heat * 4.0 - 3.0));\n" \
+	"    c = lerp(c, float3(1.00, 0.66, 0.18), saturate(heat * 4.0 - 2.0));\n" \
+	"    return lerp(c, float3(1.00, 0.90, 0.60), saturate(heat * 4.0 - 3.0));\n" \
 	"}\n" \
 	"\n"
 
@@ -1217,9 +1228,26 @@ inline const char * Terrain_Ground_Sampling(bool relight, bool relief, bool snow
 	"    float fire_grain = fire_noise(fire_at * 2.3 + float2(fire_age * 3.0, -fire_age * 6.0));\n" \
 	"    float fire_heat = saturate((1.0 - fire_age) * 0.85 + fire_shape * 0.35 - 0.1);\n" \
 	"    float fire_level = max(current.r, max(current.g, current.b));\n" \
-	"    current.rgb = lerp(current.rgb, fire_ramp(fire_heat) * fire_level, 0.65);\n" \
+	"    float fire_key = max(input.Diffuse.r, max(input.Diffuse.g, max(input.Diffuse.b, 1.0 / 255.0)));\n" \
+	"    float fire_warm = saturate(input.Diffuse.r / fire_key * 4.0 - 3.0);\n" \
+	"    current.rgb = lerp(current.rgb, fire_ramp(fire_heat) * fire_level, 0.65 * fire_warm);\n" \
 	"    float fire_edge = fire_age * fire_age * 0.9 - 0.1;\n" \
 	"    float fire_keep = smoothstep(fire_edge, fire_edge + 0.2, fire_shape * (0.5 + 0.5 * fire_grain));\n"
+
+// The last eighth of a bent card fades, where the bend smears a texture that is not black at its edge
+// into a straight line.
+#define FIRE_LOOK_RIM \
+	"    float2 fire_rim = saturate(8.0 * min(fire_local, 1.0 - fire_local));\n" \
+	"    current *= fire_rim.x * fire_rim.y;\n"
+
+// An additive flame hides this share of its own brightness of what is behind it.  Added without end,
+// ten cards of orange clip red first and green after it, which is lemon yellow, and one faint card
+// over sand comes out pink.  A pile of covering cards settles on the flame's own colour instead.
+// AlphaReference.y is the Glow option's gain on what the card adds, 1 to 1.6: the share grows with it,
+// so the pile settles on one colour at every Glow level.  Picked at High (1.45), where 0.65 is the
+// share: near one the cards turned into opaque balls there, and at a half the lemon was back.
+#define FIRE_LOOK_COVER \
+	"    current.a = 0.45 * AlphaReference.y * saturate(max(current.r, max(current.g, current.b)));\n"
 
 // A flipbook billboard that is no fire (FIRE_LOOK_FLIPBOOK).  Sixteen frames over a smoke's five
 // seconds are three a second, and a card that swaps one for the next jerks.  The second coordinate

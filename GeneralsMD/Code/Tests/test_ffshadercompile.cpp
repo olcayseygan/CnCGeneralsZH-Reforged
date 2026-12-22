@@ -528,6 +528,9 @@ TEST(ffshadercompile_a_fire_billboard_burns_on_d3d11_and_sdl)
 	CHECK(burn != std::string::npos && fog != std::string::npos);
 	CHECK(bend < sample && sample < burn && burn < fog);
 	CHECK(flame.find("VolumeParameters") == std::string::npos);
+	// The cover its ONE, INVSRCALPHA blend reads, taken from what the burn left.
+	const size_t cover = flame.find("current.a = 0.45 *");
+	CHECK(burn < cover && cover < fog);
 
 	description.FireLook = FIRE_LOOK_ALPHA;
 	description.SoftParticle = SOFT_PARTICLE_ALPHA;
@@ -554,8 +557,19 @@ TEST(ffshadercompile_a_fire_billboard_burns_on_d3d11_and_sdl)
 	CHECK(turning.find("float2 flipbook_step =") < first_frame);
 	CHECK(first_frame < next_frame && next_frame != std::string::npos);
 	CHECK(turning.find("fire_") == std::string::npos);
+	CHECK(turning.find("current.a = 0.45 *") == std::string::npos);
 	CHECK(CombinerShader_Generate(description, COMBINER_SHADER_TARGET_D3D9, nine));
 	CHECK(nine.find("flipbook_") == std::string::npos);
+
+	// The same card added: it turns as well, and covers.
+	description.FireLook = FIRE_LOOK_FLIPBOOK_COLOUR;
+	description.SoftParticle = SOFT_PARTICLE_COLOUR;
+	std::string added;
+	CHECK(CombinerShader_Generate(description, COMBINER_SHADER_TARGET_D3D11, added));
+	CHECK(added.find("flipbook_step") != std::string::npos);
+	CHECK(added.find("current.a = 0.45 *") < added.find("current *= soft_particle_fade("));
+	CHECK(Fire_Look_Covers(FIRE_LOOK_COLOUR) && Fire_Look_Covers(FIRE_LOOK_FLIPBOOK_COLOUR));
+	CHECK(!Fire_Look_Covers(FIRE_LOOK_ALPHA) && !Fire_Look_Covers(FIRE_LOOK_FLIPBOOK));
 
 	D3DCompileFunction compile = load_compiler();
 	if (compile == NULL) {
@@ -565,4 +579,5 @@ TEST(ffshadercompile_a_fire_billboard_burns_on_d3d11_and_sdl)
 	CHECK(compiles(compile, flame, D3D11_PROFILE));
 	CHECK(compiles(compile, fireball, D3D11_PROFILE));
 	CHECK(compiles(compile, turning, D3D11_PROFILE));
+	CHECK(compiles(compile, added, D3D11_PROFILE));
 }

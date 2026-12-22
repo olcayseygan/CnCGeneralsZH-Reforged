@@ -3881,6 +3881,7 @@ const FieldParse ParticleSystemTemplate::m_fieldParseTable[] =
 	{ "PerParticleAttachedSystem",		INI::parseAsciiString,								NULL,		offsetof( ParticleSystemTemplate, m_attachedSystemName ) },
 	{ "ExplosionDebrisTrail",				INI::parseBool,												NULL,		offsetof( ParticleSystemTemplate, m_explosionDebrisTrail ) },
 	{ "FireLook",										INI::parseBool,												NULL,		offsetof( ParticleSystemTemplate, m_fireLook ) },
+	{ "MuzzleFlash",								INI::parseBool,												NULL,		offsetof( ParticleSystemTemplate, m_muzzleFlash ) },
 	{ "HeatHaze",										INI::parseBool,												NULL,		offsetof( ParticleSystemTemplate, m_heatHaze ) },
 	{ "ClassicLook",								INI::parseAsciiString,								NULL,		offsetof( ParticleSystemTemplate, m_classicLookName ) },
 	{ "Emissive",										INI::parseBool,												NULL,		offsetof( ParticleSystemTemplate, m_emissive ) },
@@ -4066,6 +4067,7 @@ ParticleSystemTemplate::ParticleSystemTemplate( const AsciiString &name ) :
 	m_explosionDebrisTrail = FALSE;
 	m_smokeOff = FALSE;
 	m_fireLook = FALSE;
+	m_muzzleFlash = FALSE;
 	m_heatHaze = FALSE;
 	m_emissive = FALSE;
 }

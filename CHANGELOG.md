@@ -64,6 +64,12 @@ Everything else that smokes or kicks up dust followed: wheels and tracks, the do
 
 A big rocket used to climb off its launcher over a few pale wisps. A nuclear missile now goes up out of a white cloud that rolls out over the whole silo and stands there for six seconds, and a Scud or a Tomahawk leaves one half as long-lived round its truck, with a solid column of smoke behind the rocket all the way up. With every big launcher on the map firing in the same second a picture takes a third of a millisecond longer at 1080p; an ordinary tank battle takes a tenth. Direct3D 9 gets the same smoke without the melting between pictures. Only the picture changed, so replays and online games are unaffected.
 
+## Fire that stays orange
+
+A Dragon Tank's flames are painted as dozens of see-through pictures, and each one added its light to the last. Where they piled up the orange ran out of room and turned lemon yellow, so the hottest part of every fire was a flat bright patch, and a thin flame over pale sand came out pink. Each flame now also hides part of what is behind it. A pile of them settles on orange-gold with the licks still showing inside, and you still see the ground through a thin one. The burst at a tank's or an artillery gun's muzzle was the pinkest of all: a soft salmon ball hanging in front of the barrel. It breaks up into tongues of orange now.
+
+Toxin and anthrax burned in pure neon, bright enough to dye the ground around them. A toxin blast throws burning pieces in a sickly yellow-green, an anthrax one in a dull blue, and black napalm is violet where it was a white glare. None of them lights the men and walls beside it orange any more, which every fire did whatever its own colour. This needs Direct3D 11, or a Mac or Linux build; Direct3D 9 and Classic Graphics get the calmer toxin colours and keep the old flames.
+
 ## A battlefield keeps its wrecks
 
 A tank that died burned away a few seconds later, and a building's ruin lay for twelve seconds before the ground was clean again. Both now lie where they fell for the rest of the match, so the pass where two armies met still looks like it an hour later. Drive a vehicle through a wreck and it burns away; put a building on top of one and it is gone. The pieces an explosion throws off still disappear as they did.

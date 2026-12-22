@@ -20189,3 +20189,4591 @@ END
 MAP:USA03xMapName
 "Letzte Runde"
 END
+
+GUI:SignalDangerPlaced
+"%s: Gefahr hier, zurückziehen!"
+END
+
+GUI:SignalHelpPlaced
+"%s: Helft mir hier!"
+END
+
+GUI:SignalOnMyWayPlaced
+"%s: Bin unterwegs hierher!"
+END
+
+GUI:PingAttack
+"Angriff"
+END
+
+GUI:PingDefend
+"Verteidigen"
+END
+
+GUI:PingLook
+"Hierher schauen"
+END
+
+GUI:PingDanger
+"Gefahr"
+END
+
+GUI:PingHelp
+"Hilfe"
+END
+
+GUI:PingOnMyWay
+"Bin unterwegs"
+END
+
+GUI:RenderScale
+"Renderskala"
+END
+
+GUI:Upscaler
+"Upscaler"
+END
+
+GUI:LowLatency
+"Geringe Latenz"
+END
+
+GUI:LowLatency0
+"Aus"
+END
+
+GUI:LowLatency1
+"An"
+END
+
+GUI:LowLatency2
+"An + Boost"
+END
+
+GUI:FrameGeneration
+"Frame-Gen."
+END
+
+GUI:Upscaler0
+"Bilinear"
+END
+
+GUI:Upscaler1
+"FSR 1"
+END
+
+GUI:Upscaler2
+"DLSS"
+END
+
+GUI:DepthOfField
+"Tiefenschärfe"
+END
+
+GUI:DepthOfField0
+"Aus"
+END
+
+GUI:DepthOfField1
+"Filmisch"
+END
+
+GUI:DepthOfField2
+"Tilt-Shift"
+END
+
+GUI:Sharpening
+"Schärfung"
+END
+
+GUI:SunSize
+"Sonnengröße"
+END
+
+GUI:TracedLightResolution
+"Strahlauflösung"
+END
+
+GUI:LightBounces
+"Lichtabpraller"
+END
+
+GUI:RayDenoiser
+"Entrauscher"
+END
+
+GUI:UnitContrast
+"Einh.-Kontrast"
+END
+
+GUI:GraphicsApi
+"Grafik-API"
+END
+
+GUI:GraphicsApi0
+"Direct3D 11"
+END
+
+GUI:GraphicsApi1
+"Direct3D 9"
+END
+
+GUI:GraphicsDeviceRemovedHint
+"Deine Grafikkarte kam mit den aktuellen Grafikeinstellungen nicht mit. Starte das Spiel neu, öffne Optionen > Grafik, stelle Grafikqualität auf Niedrig und schalte Ambient Occlusion aus. Passiert es erneut, aktualisiere den Grafiktreiber."
+END
+
+GUI:FrameRateLimit5
+"180 FPS"
+END
+
+GUI:FrameRateLimit6
+"165 FPS"
+END
+
+GUI:FrameRateLimit7
+"30 FPS"
+END
+
+GUI:Smoke3
+"Aus"
+END
+
+GUI:TouchDragSpeed
+"Ziehtempo"
+END
+
+TOOLTIP:TouchDragSpeed
+"Wie schnell die Kamera folgt, wenn du die Karte mit zwei Fingern ziehst. Gilt, sobald du Annehmen drückst."
+END
+
+GUI:TouchLayout
+"Steuerung"
+END
+
+GUI:TouchLayout0
+"Android"
+END
+
+GUI:TouchLayout1
+"PC"
+END
+
+GUI:TouchLayoutPick
+"Wähle deine Steuerung"
+END
+
+GUI:AnnouncerVolume
+"Ansager"
+END
+
+GUI:MasterVolume_Short
+"Gesamt"
+END
+
+GUI:MusicVolume_Short
+"Musik"
+END
+
+GUI:SFXVolume_Short
+"Effekte"
+END
+
+GUI:VoiceVolume_Short
+"Sprache"
+END
+
+GUI:AmbientVolume_Short
+"Umgebung"
+END
+
+GUI:MenuBackground
+"Menükarte"
+END
+
+TOOLTIP:MenuBackground
+"Die Schlacht, die hinter den Menüs läuft."
+END
+
+GUI:IncomeSound
+"Einkommenston"
+END
+
+GUI:SkipIntro
+"Ohne Intro"
+END
+
+TOOLTIP:SkipIntro
+"Öffnet das Spiel direkt im Hauptmenü, ohne Logo und Introfilm. Gilt ab dem nächsten Spielstart."
+END
+
+GUI:SkipCutscenes
+"Ohne Filme"
+END
+
+TOOLTIP:SkipCutscenes
+"Keine Filme in den Kampagnen und in der Herausforderung der Generäle: kein Film zur Einsatzbesprechung, kein Missionsfilm, kein Schlussfilm."
+END
+
+GUI:DisableAIContent
+"Kein KI-Inhalt"
+END
+
+TOOLTIP:DisableAIContent
+"Schaltet KI-erzeugte Ansager der Modi stumm und ersetzt KI-erzeugte Fraktionsporträts und Moduskarten durch klassische Bilder und gezeichnete Embleme. Hochskalierte Texturen bleiben an."
+END
+
+GUI:ScreenFlashes
+"Bildschirmblitz"
+END
+
+TOOLTIP:ScreenFlashes
+"Manche Karten lassen bei Gewitter den ganzen Bildschirm weiß aufblitzen, manche Missionen bei einer Explosion. Ausschalten hält das Bild ruhig. Gilt, sobald du Annehmen drückst."
+END
+
+GUI:AllyViews
+"Teamkameras"
+END
+
+TOOLTIP:AllyViews
+"Kameras und Mauszeiger der Verbündeten in ihren Farben auf dem Radar. Ausgeschaltet wird auch deine Kamera nicht gesendet."
+END
+
+GUI:IncomeReadout
+"Einkommen"
+END
+
+GUI:IncomeReadout0
+"Aus"
+END
+
+GUI:IncomeReadout1
+"Pro Sekunde"
+END
+
+GUI:IncomeReadout2
+"Pro Minute"
+END
+
+GUI:IncomeReadoutSecond
+"+%d/s"
+END
+
+GUI:IncomeReadoutMinute
+"+%d/min"
+END
+
+GUI:DamageNumbers
+"Schadenszahlen"
+END
+
+TOOLTIP:DamageNumbers
+"Der Schaden jedes Treffers steigt in Rot über der Einheit auf."
+END
+
+GUI:IdleWorkerCamera
+"Arbeiterkamera"
+END
+
+TOOLTIP:IdleWorkerCamera
+"Schaltfläche und Taste für untätige Arbeiter bewegen auch die Kamera zum Arbeiter."
+END
+
+GUI:GridKeys
+"Rastertasten"
+END
+
+GUI:GroupProduction
+"Bau in Trupps"
+END
+
+OPTIONTIP:GroupProduction
+"Wähle einen Trupp mit seiner Zahl, und eine Ablage mit seinen Einheiten öffnet sich; was du dort baust, kommt direkt in diesen Trupp. Ausgeschaltet wählt die Zahl den Trupp nur aus."
+END
+
+GUI:TargetMarkers
+"Zielmarkierung"
+END
+
+GUI:TargetMarkers0
+"Reforged"
+END
+
+GUI:TargetMarkers1
+"Klassisch"
+END
+
+GUI:ProductionBadge
+"Bauanzeige"
+END
+
+GUI:ProductionBadge0
+"Reforged"
+END
+
+GUI:ProductionBadge1
+"Immer"
+END
+
+GUI:ProductionBadge2
+"Aus"
+END
+
+GUI:SupplyRegrow
+"Haufenwachstum"
+END
+
+TOOLTIP:SupplyRegrow
+"Ein leerer Nachschubhaufen füllt sich mit der Zeit wieder auf, schneller mit einem Nachschubzentrum daneben. Ausgeschaltet bleibt ein leerer Haufen leer."
+END
+
+GUI:ExtremeAI
+"KI-Bonusgeld"
+END
+
+TOOLTIP:ExtremeAI
+"Computerspieler verdienen zusätzliches Einkommen."
+END
+
+GUI:AISurrender
+"KI gibt auf"
+END
+
+TOOLTIP:AISurrender
+"Computerspieler geben auf, wenn sie klar geschlagen sind. Schalte es aus, um bis zum letzten Gebäude zu kämpfen."
+END
+
+GUI:FearlessAI
+"Furchtlose KI"
+END
+
+TOOLTIP:FearlessAI
+"Computerspieler werfen dem Feind ohne Pause ihre ganze Armee entgegen und ziehen sich nie zurück."
+END
+
+GUI:Captain
+"Eine Flagge"
+END
+
+GUI:CaptainNoComputers
+"Eine Flagge: keine Computerspieler."
+END
+
+GUI:CaptainNeedsTeams
+"Eine Flagge: Jeder Spieler braucht ein Team."
+END
+
+GUI:CaptainTeamOfOne
+"Zum Starten braucht jedes Team mindestens 2 Spieler."
+END
+
+GUI:CaptainTwoTeams
+"Eine Flagge: mindestens zwei Teams."
+END
+
+GUI:SmallMap
+"Nomade"
+END
+
+GUI:SmallMapNoComputers
+"Nomade: keine Computerspieler."
+END
+
+OBJECT:SmallMapOilDerrick
+"Ölbohrturm"
+END
+
+CONTROLBAR:ConstructSmallMapOilDerrick
+"&Ölbohrturm"
+END
+
+CONTROLBAR:ToolTipBuildSmallMapOilDerrick
+"Fördert alle 12 Sekunden $200. Das einzige Einkommen in Nomade."
+END
+
+GUI:UnitLimitOff
+"Kein Limit"
+END
+
+GUI:UnitLimitAuto
+"Auto (840)"
+END
+
+GUI:UnitLimitFormat
+"%d / Spieler"
+END
+
+GUI:ObsConPlayers
+"SPIELER"
+END
+
+GUI:ObsConHighest
+"HÖCHSTWERT"
+END
+
+GUI:ObsConReady
+"BEREIT"
+END
+
+GUI:ObsConCamFree
+"FREI"
+END
+
+GUI:ObsConCamFollow
+"FOLGEN"
+END
+
+GUI:ObsConCamDirector
+"REGIE"
+END
+
+GUI:ObsConStatIncome_Short
+"EIN."
+END
+
+GUI:ObsConStatBuilds_Short
+"BAU"
+END
+
+GUI:ObsConStatSuper_Short
+"SUP."
+END
+
+GUI:ObsConTipStandings
+"Tabelle"
+END
+
+GUI:ObsConTipStandingsLine
+"Die Werte aller Spieler; klicke eine Spalte zum Sortieren"
+END
+
+GUI:ObsConTipVisionAll
+"Sicht: alle"
+END
+
+GUI:ObsConTipVisionAllLine
+"Karte und Radar zeigen, was alle Spieler sehen"
+END
+
+GUI:ObsConTipVisionTeam
+"Sicht: Team"
+END
+
+GUI:ObsConTipVisionTeamLine
+"Was das Team des beobachteten Spielers sieht"
+END
+
+GUI:ObsConTipVisionPlayer
+"Sicht: Spieler"
+END
+
+GUI:ObsConTipVisionPlayerLine
+"Was der beobachtete Spieler sieht"
+END
+
+GUI:ObsConTipChat
+"Chat"
+END
+
+GUI:ObsConTipChatLine
+"An alle in der Partie schreiben"
+END
+
+GUI:ObsConTipOptions
+"Optionen"
+END
+
+GUI:ObsConTipOptionsLine
+"Ton, Bild und Tasten"
+END
+
+GUI:ObsConTipQuit
+"Menü"
+END
+
+GUI:ObsConTipQuitLine
+"Partie verlassen"
+END
+
+GUI:ObsConMap
+"KARTE"
+END
+
+GUI:ObsConLength
+"DAUER"
+END
+
+GUI:ObsConSpeed
+"TEMPO"
+END
+
+GUI:ObsConObservers
+"BEOBACHTER"
+END
+
+GUI:ObsConCamera
+"KAMERA"
+END
+
+GUI:ObsConStandings
+"TABELLE"
+END
+
+GUI:ObsConWatching
+"Beobachtet"
+END
+
+GUI:ObsConFollowHint
+"Klicke auf eine Zeile, um dem Spieler zu folgen"
+END
+
+GUI:ObsConKillsLost
+"A / V"
+END
+
+GUI:ObsConKillsLostKey
+"Abschüsse / Verluste"
+END
+
+GUI:ObsConRank
+"Rang"
+END
+
+GUI:ObsConBuilding
+"in Produktion"
+END
+
+GUI:ObsConNextSuper
+"nächste Superwaffe"
+END
+
+GUI:ObsConUnits
+"EINHEITEN"
+END
+
+GUI:ObsConBuildings
+"GEBÄUDE"
+END
+
+GUI:ObsAiPlays
+"SPIELWEISE"
+END
+
+GUI:ObsAiTarget
+"ZIEL"
+END
+
+GUI:ObsAiSaving
+"SPART AUF"
+END
+
+GUI:ObsAiNoTarget
+"noch keins"
+END
+
+GUI:HotkeysCommandOBSERVER_TOGGLE_STANDINGS
+"Tabelle ein/aus"
+END
+
+GUI:HotkeysCommandOBSERVER_VISION_CYCLE
+"Nächste Sicht"
+END
+
+TOOLTIP:FoliageQuality
+"Wie viel auf dem Boden wächst. Niedrig: Grasbüschel, Büsche und Steine. Mittel: 3D-Gras statt der Büschel. Hoch: sonnige Baumkronen und Blätter, durch die das Licht scheint. Ultra: dichtes Gras und Büsche, blühende Flecken und Wald jenseits des Schlachtfelds und an den Klippen. Rein optisch: Einheiten laufen hindurch. Nur mit Direct3D 11, aus unter Klassik-Grafik. Gilt, sobald du Annehmen drückst."
+END
+
+GUI:TerrainRelief
+"Bodenrelief"
+END
+
+TOOLTIP:TerrainRelief
+"Steine, Risse und Grate am Boden fangen die Sonne ein und werfen eigene Schatten, und wo zwei Bodenarten aufeinandertreffen, setzt sich der Sand zwischen die Felsen, statt sie zu überblenden. Nur mit Direct3D 11, aus unter Klassik-Grafik. Gilt, sobald du Annehmen drückst."
+END
+
+GUI:SnowCover
+"Schneedecke"
+END
+
+TOOLTIP:SnowCover
+"Auf Winterkarten liegt Schnee in Verwehungen über dem weißen Boden. Panzer, Laster und Soldaten drücken ihre Spuren hinein; bei Schneefall füllen sie sich in etwa anderthalb Minuten wieder, sonst in drei. Rein optisch: Niemand wird langsamer, und im Kriegsnebel verraten Spuren nichts. Nur mit Direct3D 11, aus unter Klassik-Grafik."
+END
+
+GUI:Ragdoll
+"Ragdoll-Tode"
+END
+
+TOOLTIP:Ragdoll
+"Ein sterbender Soldat erschlafft und fällt in die Richtung, in die ihn Schuss oder Explosion gestoßen hat, statt seine Todesanimation abzuspielen. Rein optisch: Wo der Körper liegt und wann er verschwindet, bleibt gleich, und andere Spieler sehen ihre eigene Einstellung. Aus unter Klassik-Grafik. Gilt ab dem nächsten Tod, sobald du Annehmen drückst."
+END
+
+GUI:KeepWrecks
+"Wracks bleiben"
+END
+
+TOOLTIP:KeepWrecks
+"Das Wrack eines zerstörten Fahrzeugs und die Ruine eines eingestürzten Gebäudes bleiben liegen, statt nach ein paar Sekunden zu verglühen. Fährt ein Fahrzeug hindurch oder entsteht darauf ein neues Gebäude, verschwinden sie. Nur weggeschleuderte Teile vergehen weiterhin. Rein optisch: Ein Wrack versperrt nichts, und andere Spieler sehen ihre eigene Einstellung. Nur mit Direct3D 11, aus unter Klassik-Grafik."
+END
+
+GUI:HotkeysShow
+"Zeigen"
+END
+
+GUI:HotkeysOffLayout
+"Auf der Tastatur %s gibt es %s nicht."
+END
+
+GUI:HotkeysKeyboard
+"Tastatur"
+END
+
+GUI:HotkeysImport
+"Importieren"
+END
+
+GUI:HotkeysExport
+"EXPORTIEREN"
+END
+
+GUI:HotkeysFolder
+"ORDNER"
+END
+
+GUI:HotkeysExported
+"Gespeichert als %s."
+END
+
+GUI:HotkeysExportFailed
+"%s konnte nicht geschrieben werden."
+END
+
+GUI:HotkeysNoKeysIn
+"%s enthält keine Tasten."
+END
+
+GUI:HotkeysImported0
+"Klassische Tasten aus %s geladen. Annehmen speichert sie."
+END
+
+GUI:HotkeysImported1
+"Tasten für das Tastenraster aus %s geladen. Annehmen speichert sie."
+END
+
+GUI:HotkeysCommandBEGIN_FORCEATTACK
+"Angriff erzwingen (halten)"
+END
+
+GUI:HotkeysCommandBEGIN_PATH_BUILD
+"Mauerlinie (halten)"
+END
+
+GUI:HotkeysCommandFOLLOW
+"Folgen"
+END
+
+GUI:HotkeysCommandOPTIONS
+"Menü"
+END
+
+GUI:HotkeysCommandTOGGLE_KEY_GRID_TRAY
+"Truppablage"
+END
+
+GUI:ScoreMatch
+"Partie"
+END
+
+GUI:SuperweaponParticleUplinkCannon_Short
+"Partikel"
+END
+
+GUI:SupW_SuperweaponParticleUplinkCannon_Short
+"Partikel"
+END
+
+GUI:Lazr_SuperweaponParticleUplinkCannon_Short
+"Partikel"
+END
+
+GUI:SuperweaponNeutronMissile_Short
+"Atom"
+END
+
+GUI:Nuke_SuperweaponNeutronMissile_Short
+"Atom"
+END
+
+GUI:SuperweaponScudStorm_Short
+"Scud"
+END
+
+GUI:RandomMapSymmetric
+"Symmetrisch"
+END
+
+GUI:RandomMapThemeTemperate
+"Gemäßigt"
+END
+
+GUI:RandomMapThemeDesert
+"Wüste"
+END
+
+GUI:RandomMapThemeWinter
+"Winter"
+END
+
+GUI:RandomMapThemeSteppe
+"Steppe"
+END
+
+GUI:RandomMapThemeAlpine
+"Alpin"
+END
+
+GUI:RandomMapThemeBadlands
+"Ödland"
+END
+
+GUI:RandomMapTeamLayout
+"%d Teams zu %d"
+END
+
+GUI:AodLives
+"Leben"
+END
+
+GUI:AodWave
+"Welle"
+END
+
+GUI:AodNext
+"Nächste"
+END
+
+GUI:AodBoss
+"BOSS"
+END
+
+GUI:AodAir
+"LUFT"
+END
+
+GUI:AodDanger
+"GEFAHR"
+END
+
+GUI:AodBuffEmp
+"EMP"
+END
+
+GUI:AodBuffToxin
+"TOX"
+END
+
+GUI:AodBuffFlame
+"FEU"
+END
+
+GUI:AodBuffRocket
+"RAK"
+END
+
+GUI:AodBuffAP
+"PB"
+END
+
+GUI:AodBuffRadiation
+"STR"
+END
+
+GUI:AodSurvived
+"Überstandene Wellen: %d"
+END
+
+GUI:AodHeldOut
+"%s hielt durch, überstandene Wellen: %d"
+END
+
+GUI:OnlineLoginBannedReason
+"Dieses Konto ist gesperrt: %ls"
+END
+
+GUI:OnlineLoginBannedUntil
+"Dieses Konto ist bis %ls gesperrt."
+END
+
+GUI:OnlineLoginBannedUntilReason
+"Dieses Konto ist bis %ls gesperrt: %ls"
+END
+
+GUI:OnlineAIRefused_partner
+"Dein Gruppenpartner hat nicht geantwortet. Ihr müsst beide auf dem Online-Startbildschirm sein."
+END
+
+GUI:OnlineAIRefused_partnerbuild
+"Die Spieldateien deines Gruppenpartners weichen vom Release ab. Er muss das Spiel im Launcher aktualisieren."
+END
+
+GUI:OnlineAIRefused_partnerbusy
+"Dein Gruppenpartner ist in einer anderen Partie oder Suche."
+END
+
+SKIN:Nightfall
+"NIGHTFALL"
+END
+
+GUI:OnlineUnrated_teamai
+"Teampartien gegen die KI werden noch nicht gewertet."
+END
+
+GUI:HudLayout3
+"Tastenraster"
+END
+
+GUI:ApocalypseBossComing
+"Blutmond: %ls zieht mit den Toten."
+END
+
+GUI:ApocalypseSurvived
+"Überlebt: %s"
+END
+
+GUI:ApocalypseHudDay
+"TAG %d"
+END
+
+GUI:ApocalypseHudNight
+"NACHT %d"
+END
+
+GUI:ApocalypseHudGate
+"TOR %d"
+END
+
+GUI:ApocalypseHudWave
+"WELLE %d"
+END
+
+GUI:ApocalypseHudBosses
+"%d BOSSE"
+END
+
+GUI:ApocalypseHeldOut
+"%s hielt %s durch"
+END
+
+GUI:DirectStrikeSkirmish
+"Gefecht"
+END
+
+GUI:DirectStrikeLan
+"LAN"
+END
+
+GUI:DirectStrikeOnline
+"Online"
+END
+
+GUI:DirectStrikeTakeSeat
+"PLATZ NEHMEN"
+END
+
+GUI:DirectStrikeAddComputer
+"COMPUTER DAZU"
+END
+
+GUI:DirectStrikeMoveHere
+"HIERHER"
+END
+
+GUI:DirectStrikeTeamsLabel
+"TEAMS"
+END
+
+TOOLTIP:DirectStrikeTeams
+"Plätze pro Team. Eine kleinere Größe schließt die Plätze darüber; wer schon sitzt, fliegt nicht raus."
+END
+
+TOOLTIP:DirectStrikeMixed
+"Jeder Platz bekommt eine zufällige Mischung von Einheiten aus allen Armeen."
+END
+
+GUI:DirectStrikeSpeedLabel
+"TEMPO"
+END
+
+GUI:DirectStrikeHost
+"HOST"
+END
+
+GUI:DirectStrikeWaiting
+"WARTET"
+END
+
+GUI:DirectStrikeWaitingFor
+"WARTE AUF %d SPIELER"
+END
+
+GUI:DirectStrikeWaitingForOne
+"WARTE AUF 1 SPIELER"
+END
+
+GUI:DirectStrikeAllReady
+"ALLE BEREIT"
+END
+
+GUI:DirectStrikeFortress
+"Festung"
+END
+
+GUI:DirectStrikePlot
+"Bauplatz eines Spielers"
+END
+
+GUI:DirectStrikePlotOpen
+"Freier Bauplatz"
+END
+
+GUI:DirectStrikeYou
+"Du"
+END
+
+GUI:DirectStrikeTypeToChat
+"Tippen zum Chatten"
+END
+
+GUI:DirectStrikeSend
+"SENDEN"
+END
+
+GUI:DirectStrikePing
+"%d ms"
+END
+
+GUI:LaneReveal
+"Spionagesatellit-Scan  $%d"
+END
+
+GUI:LaneYourWave
+"Deine Welle in %s"
+END
+
+GUI:LaneReadyTip
+"Klicke, um die nächste Welle zu starten (%d/%d)"
+END
+
+GUI:LaneReadyWaiting
+"Bereit (%d/%d) - klicke zum Abbrechen"
+END
+
+GUI:LanePreFilledTip
+"Vorbelegt mit %d Mann Infanterie (nicht änderbar)"
+END
+
+GUI:LaneYou
+"DU"
+END
+
+GUI:LaneArmyTip
+"Armee auf den Bauplätzen"
+END
+
+GUI:LaneMiddleTip
+"Halte jenseits der Mitte für ein Viertel mehr Einkommen"
+END
+
+GUI:LaneFrontTip
+"Die Front: unser Vorstoß blau, ihrer rot"
+END
+
+TOOLTIP:MainMenuSolo
+"Kampagnen, Herausforderung der Generäle und Gefechte gegen den Computer."
+END
+
+TOOLTIP:MainMenuMulti
+"Im lokalen Netzwerk ein Spiel eröffnen oder mitspielen."
+END
+
+TOOLTIP:MainMenuMultiLocked
+"Für Mehrspieler das Spiel aktualisieren."
+END
+
+TOOLTIP:MainMenuOnline
+"Schnellspiel, eigene Räume und die Rangliste."
+END
+
+TOOLTIP:MainMenuLoad
+"Einen Spielstand fortsetzen oder ein Replay ansehen."
+END
+
+TOOLTIP:MainMenuOptions
+"Anzeige, Ton, Steuerung, Hotkeys und Sprache."
+END
+
+TOOLTIP:MainMenuCredits
+"Die Menschen hinter dem Spiel und dieser Edition."
+END
+
+TOOLTIP:MainMenuExit
+"Spiel schließen."
+END
+
+TOOLTIP:MainMenuUSA
+"Die USA-Kampagne, ab jeder Mission."
+END
+
+TOOLTIP:MainMenuGLA
+"Die GLA-Kampagne, ab jeder Mission."
+END
+
+TOOLTIP:MainMenuChina
+"Die China-Kampagne, ab jeder Mission."
+END
+
+TOOLTIP:MainMenuChallenge
+"Besiege die anderen Generäle, einen nach dem anderen."
+END
+
+TOOLTIP:MainMenuSkirmish
+"Eine Partie gegen den Computer auf jeder Karte, nach deinen Regeln."
+END
+
+TOOLTIP:MainMenuMods
+"Direct Strike oder Apocalypse gegen den Computer."
+END
+
+TOOLTIP:MainMenuLoadGame
+"Ein gespeichertes Spiel fortsetzen."
+END
+
+TOOLTIP:MainMenuReplay
+"Eine aufgezeichnete Partie ansehen."
+END
+
+TOOLTIP:MainMenuGenerals
+"Die Originalkampagne von 2003."
+END
+
+TOOLTIP:MainMenuZH
+"Die Kampagne von Zero Hour."
+END
+
+TOOLTIP:MainMenuMission
+"Starte die Kampagne bei dieser Mission."
+END
+
+TOOLTIP:MainMenuEasy
+"Ein sanfterer Feind, um die Mission kennenzulernen."
+END
+
+TOOLTIP:MainMenuMedium
+"Die Mission, wie sie gedacht war."
+END
+
+TOOLTIP:MainMenuHard
+"Ein härterer Feind mit mehr Einheiten."
+END
+
+TOOLTIP:MainMenuBack
+"Ein Menü zurück."
+END
+
+GUI:MainMenuMission
+"Mission"
+END
+
+GUI:MainMenuDifficulty
+"Schwierigkeit"
+END
+
+GUI:MainMenuExitTitle
+"Spiel beenden"
+END
+
+GUI:MainMenuExitMessage
+"Zum Desktop zurückkehren?"
+END
+
+GUI:CreditsReforged
+"Zero Hour Reforged"
+END
+
+GUI:CreditsLead
+"Projektleitung"
+END
+
+GUI:CreditsPort
+"Portierung für macOS und Linux"
+END
+
+GUI:HintEscBack
+"Esc: Zurück"
+END
+
+GUI:HintEscNoEnterYes
+"Esc: Nein  ·  Enter: Ja"
+END
+
+GUI:HintEscEnterNo
+"Esc und Enter: Nein"
+END
+
+GUI:HintEscCancelEnterYes
+"Esc: Abbrechen  ·  Enter: Ja"
+END
+
+GUI:HintEscCancelEnterNo
+"Esc: Abbrechen  ·  Enter: Nein"
+END
+
+GUI:HintEscCancelEnterOk
+"Esc: Abbrechen  ·  Enter: OK"
+END
+
+GUI:HintEscEnterOk
+"Esc und Enter: OK"
+END
+
+GUI:HintEscCancel
+"Esc: Abbrechen"
+END
+
+GUI:RoomTeam
+"TEAM %d"
+END
+
+GUI:RoomSeats
+"%d PLÄTZE"
+END
+
+GUI:RoomSeat
+"%d PLATZ"
+END
+
+GUI:RoomSeatNumber
+"Platz %d"
+END
+
+GUI:RoomNoTeam
+"KEIN TEAM, JEDER FÜR SICH"
+END
+
+GUI:RoomNoTeamYet
+"NOCH KEIN TEAM"
+END
+
+GUI:RoomAodTeam
+"EIN TEAM"
+END
+
+GUI:RoomSeatsAbove
+"%d PLÄTZE WEITER OBEN"
+END
+
+GUI:RoomSeatsBelow
+"%d PLÄTZE WEITER UNTEN"
+END
+
+GUI:RoomHost
+"HOST"
+END
+
+GUI:RoomReady
+"BEREIT"
+END
+
+GUI:RoomNotReady
+"NICHT BEREIT"
+END
+
+GUI:RoomPlayersReady
+"SPIELER BEREIT"
+END
+
+GUI:RoomPreset
+"VORLAGE"
+END
+
+GUI:RoomSeatsTaken
+"%d von %d Plätzen"
+END
+
+GUI:RoomHostPicksMap
+"Der Host wählt die Karte"
+END
+
+GUI:RoomMapPlayers
+"%d Spieler"
+END
+
+GUI:RoomRules
+"REGELN"
+END
+
+GUI:RoomRuleOff
+"Aus"
+END
+
+GUI:RoomRuleOn
+"An"
+END
+
+GUI:RoomRuleLimit
+"Limit"
+END
+
+GUI:RoomRuleOil
+"Öl"
+END
+
+GUI:RoomRuleAll
+"Alles"
+END
+
+GUI:RoomRuleMinutes
+"%d Min."
+END
+
+GUI:RoomChat
+"CHAT"
+END
+
+GUI:RoomMoreRules
+"MEHR REGELN"
+END
+
+GUI:RoomAllRules
+"ALLE REGELN"
+END
+
+GUI:RoomRulesCatEconomy
+"WIRTSCHAFT & KARTE"
+END
+
+GUI:RoomRulesCatCombat
+"KAMPF & EINHEITEN"
+END
+
+GUI:RoomRulesCatAI
+"KI"
+END
+
+GUI:RulePresetStandard
+"STANDARD"
+END
+
+GUI:RulePresetNoRush
+"10 MIN. FRIEDEN"
+END
+
+GUI:RulePresetPro
+"PROFI"
+END
+
+GUI:RulePresetChaos
+"50K CHAOS"
+END
+
+GUI:RuleBadgeSupply
+"Nachschub: %s"
+END
+
+GUI:RuleBadgeNoRegrow
+"Kein Haufenwachstum"
+END
+
+GUI:RuleBadgeTech
+"Tech: %s"
+END
+
+GUI:RuleBadgeIncome
+"Einkommen: %s"
+END
+
+GUI:RuleBadgeUnitLimit
+"Einheiten: %s"
+END
+
+GUI:RuleBadgeDayNight
+"Tag/Nacht"
+END
+
+GUI:RuleBadgeExtremeAI
+"KI-Bonusgeld"
+END
+
+GUI:RuleBadgeNoSurrender
+"KI gibt nie auf"
+END
+
+GUI:RuleBadgeFearlessAI
+"Furchtlose KI"
+END
+
+GUI:RuleBadgeProRules
+"Profiregeln"
+END
+
+GUI:RuleBadgeOrigArmies
+"Grundarmeen"
+END
+
+GUI:RoomPlayersTab
+"SPIELER"
+END
+
+GUI:RoomSend
+"SENDEN"
+END
+
+GUI:RoomPlayer
+"SPIELER"
+END
+
+GUI:RoomArmy
+"ARMEE"
+END
+
+GUI:RoomColour
+"FARBE"
+END
+
+GUI:RoomTeamHead
+"TEAM"
+END
+
+GUI:RoomHandicap
+"HANDICAP"
+END
+
+GUI:RoomMap
+"KARTE"
+END
+
+GUI:RoomVersus
+"gegen"
+END
+
+GUI:RoomLanGame
+"LAN-Spiel"
+END
+
+GUI:RoomWins
+"SIEGE"
+END
+
+GUI:RoomLosses
+"NIEDERLAGEN"
+END
+
+GUI:RoomStreak
+"SERIE"
+END
+
+GUI:RoomBestStreak
+"BESTE SERIE"
+END
+
+GUI:GameModeSoloTitle
+"Einzelspieler"
+END
+
+GUI:GameModeSoloQuestion
+"Welchen Modus willst du spielen?"
+END
+
+GUI:GameModeHint
+"Esc bricht ab, Enter wählt den leuchtenden Modus"
+END
+
+GUI:GameModeClassicSeats
+"BIS 32 SPIELER"
+END
+
+GUI:GameModeDirectStrikeSeats
+"BIS 6 SPIELER"
+END
+
+GUI:GameModeApocalypseSeats
+"BIS 4, KOOP"
+END
+
+GUI:GameModeClassicSolo
+"DU UND BIS ZU 31 KI-SPIELER"
+END
+
+GUI:GameModeDirectStrikeSolo
+"DU UND BIS ZU 5 KI-SPIELER"
+END
+
+GUI:GameModeApocalypseSolo
+"DU ALLEIN"
+END
+
+GUI:GameModeAod
+"ART OF DEFENSE"
+END
+
+GUI:GameModeAodFact
+"Geschütze am Rand, Wellen im Graben"
+END
+
+GUI:GameModeAodSeats
+"BIS 6, KOOP"
+END
+
+GUI:GameModeOneFlag
+"EINE FLAGGE"
+END
+
+GUI:GameModeOneFlagFact
+"Ein Team spielt ein Land"
+END
+
+GUI:GameModeOneFlagSeats
+"TEAMS AB 2 SPIELERN"
+END
+
+GUI:GameModeNomad
+"NOMADE"
+END
+
+GUI:GameModeNomadFact
+"Ein Bauarbeiter, Geld aus Öl"
+END
+
+GUI:GameModeNomadSeats
+"NUR MENSCHEN"
+END
+
+GUI:GameModeAodSolo
+"DU ALLEIN"
+END
+
+GUI:Paused
+"Pausiert"
+END
+
+GUI:InGameMenu
+"Menü"
+END
+
+GUI:EscReturns
+"Esc führt zurück ins Spiel"
+END
+
+GUI:WaitingForPlayers
+"Warte auf Spieler"
+END
+
+GUI:NotRespondingCount
+"%d ohne Antwort"
+END
+
+GUI:DisconnectPlayer
+"Spieler"
+END
+
+GUI:DisconnectState
+"Status"
+END
+
+GUI:DisconnectVotes
+"Stimmen"
+END
+
+GUI:DropsIn
+"Rauswurf in"
+END
+
+GUI:DropsIn_Short
+"Frist"
+END
+
+GUI:NotResponding
+"Antwortet nicht"
+END
+
+GUI:NotResponding_Short
+"Keine Antw."
+END
+
+GUI:Reconnecting
+"Verbindet neu"
+END
+
+GUI:Reconnecting_Short
+"Verbindet"
+END
+
+GUI:HostNotResponding
+"Host antwortet nicht"
+END
+
+GUI:ConnectedCaps
+"Verbunden"
+END
+
+Network:Vote_Short
+"Voten"
+END
+
+GUI:Voted
+"Abgestimmt"
+END
+
+GUI:Voted_Short
+"Gevotet"
+END
+
+GUI:Connecting
+"Verbindet"
+END
+
+GUI:ReadyCount
+"%d von %d bereit"
+END
+
+GUI:Downloading
+"Lädt herunter"
+END
+
+GUI:Friends
+"Freunde"
+END
+
+GUI:PlayerCard
+"Spielerkarte"
+END
+
+GUI:AddFriend
+"Freund anfragen"
+END
+
+GUI:RemoveFriend
+"Freund löschen"
+END
+
+GUI:OnlineServerHead
+"Server"
+END
+
+GUI:OnlineLauncherPicks
+"Der Launcher wählt den Server"
+END
+
+GUI:OnlineHubLast5
+"Letzte 5"
+END
+
+GUI:OnlineWinLetter
+"S"
+END
+
+GUI:OnlineLossLetter
+"N"
+END
+
+GUI:OnlineHeadResult
+"Ergebnis"
+END
+
+GUI:OnlineHeadMode
+"Modus"
+END
+
+GUI:OnlineHeadOpponent
+"Gegner"
+END
+
+GUI:OnlineHeadMap
+"Karte"
+END
+
+GUI:OnlineHeadChange
+"Änderung"
+END
+
+GUI:OnlineHeadWhen
+"Wann"
+END
+
+GUI:OnlineHeadPlayer
+"Spieler"
+END
+
+GUI:OnlineHubLadderTop
+"Rangliste · Top 5"
+END
+
+GUI:OnlineMapsLabel
+"Karten"
+END
+
+GUI:OnlineModeLabel
+"Modus"
+END
+
+GUI:OnlineServerLabel
+"Server"
+END
+
+GUI:QMArmyHead
+"Armee"
+END
+
+GUI:QMSearchingFor
+"Suche seit"
+END
+
+GUI:QMAlsoSearching
+"Suchen auch auf %ls"
+END
+
+GUI:QMChanceNow
+"Siegchance jetzt"
+END
+
+GUI:QMBeatLabel
+"Deine Siege in 100 Partien, je nach Gegner"
+END
+
+GUI:QMLegendNow
+"Aktuelle Suche"
+END
+
+GUI:QMLegendNext
+"Nächster Schritt"
+END
+
+GUI:QMLegendWidest
+"Maximal"
+END
+
+GUI:QMWidensTo
+"Erweitert auf %d–%d in %d:%02d"
+END
+
+GUI:QMStopsAt
+"Erweitert nur bis %d–%d"
+END
+
+GUI:QMLastMatches
+"Letzte Schnellspiele"
+END
+
+GUI:QMMatchHead
+"Partie"
+END
+
+GUI:ApocalypseSurvivors
+"ÜBERLEBENDE"
+END
+
+GUI:ApocalypseAllied
+"VERBÜNDET"
+END
+
+GUI:ApocalypseAlliedNote
+"alle, gegen die Toten"
+END
+
+GUI:ApocalypseWaves
+"WELLEN"
+END
+
+GUI:ApocalypseWavesNote
+"ausgelegt auf %d"
+END
+
+GUI:ApocalypseBossHealth
+"BOSS-LEBEN"
+END
+
+GUI:ApocalypseOpenSeat
+"Jeder weitere Spieler bringt %d mehr pro Welle"
+END
+
+GUI:ApocalypseNights
+"DIE NÄCHTE"
+END
+
+GUI:ApocalypseClockAt
+"Uhr läuft mit %ls, von Beginn an"
+END
+
+GUI:ApocalypseBloodMoon
+"BLUTMOND"
+END
+
+GUI:ApocalypseBloodMoonNote
+"jede dritte Nacht ein Boss"
+END
+
+GUI:ApocalypseOneDay
+"EIN TAG"
+END
+
+GUI:ApocalypseDay
+"TAG"
+END
+
+GUI:ApocalypseDusk
+"ABEND"
+END
+
+GUI:ApocalypseNight
+"NACHT"
+END
+
+GUI:ApocalypseDawn
+"MORGEN"
+END
+
+GUI:ApocalypseFirstWave
+"ERSTE WELLE"
+END
+
+GUI:ApocalypseFallsAt
+"BEGINNT"
+END
+
+GUI:ApocalypseNewDead
+"NEUE TOTE"
+END
+
+GUI:ApocalypseBoss
+"BOSS"
+END
+
+GUI:ApocalypseKinds
+"%d Arten"
+END
+
+GUI:ApocalypseKind
+"1 Art"
+END
+
+GUI:ApocalypseBossPair
+"2 der 3"
+END
+
+GUI:ApocalypseDayOne
+"TAG 1"
+END
+
+GUI:ApocalypseRandom
+"Zufall"
+END
+
+GUI:ApocalypseStarts
+"%d Startpunkte"
+END
+
+GUI:ApocalypseStart
+"1 Startpunkt"
+END
+
+GUI:ApocalypseNewEveryMatch
+"Jede Partie neu"
+END
+
+GUI:ApocalypseKeyStart
+"Start = Platznummer"
+END
+
+GUI:ApocalypseKeyBasin
+"Becken: eine Bucht pro Platz"
+END
+
+GUI:ApocalypseKeyWild
+"Wildnis: von hier kommen sie"
+END
+
+GUI:ApocalypseKeyFog
+"Roter Rand: tödlicher Nebel"
+END
+
+GUI:ApocalypseModeSet
+"VOM MODUS FESTGELEGT"
+END
+
+GUI:ApocalypseOff
+"Aus"
+END
+
+GUI:ApocalypseNone
+"Keine"
+END
+
+GUI:ApocalypseItsOwn
+"Eigener Takt"
+END
+
+GUI:ApocalypseTeams
+"Teams"
+END
+
+GUI:ApocalypseAllAllied
+"Alle verbündet"
+END
+
+GUI:ApocalypseDifficulty
+"Schwierigkeit"
+END
+
+GUI:ApocalypseAdapts
+"Passt sich an"
+END
+
+GUI:ApocalypseScore
+"Kein Sieg, keine Niederlage: Es zählt, wie lange du durchhältst"
+END
+
+GUI:RoomSeatAbove
+"%d PLATZ WEITER OBEN"
+END
+
+GUI:RoomSeatBelow
+"%d PLATZ WEITER UNTEN"
+END
+
+GUI:LoadReady
+"BEREIT"
+END
+
+GUI:LoadRules
+"REGELN"
+END
+
+GUI:LoadWaitingFor
+"WARTE AUF %s · %d%%"
+END
+
+GUI:LoadMissionOf
+"MISSION %d VON %d"
+END
+
+GUI:LoadSavedGame
+"Gespeichertes Spiel"
+END
+
+GUI:LoadMapTransfer
+"Kartenübertragung"
+END
+
+GUI:LoadPlayers
+"SPIELER"
+END
+
+GUI:LoadStatus
+"STATUS"
+END
+
+GUI:LoadSurvivors
+"ÜBERLEBENDE"
+END
+
+GUI:LoadNights
+"DIE NÄCHTE"
+END
+
+GUI:LoadDay
+"TAG"
+END
+
+GUI:LoadDusk
+"ABEND"
+END
+
+GUI:LoadNight
+"NACHT"
+END
+
+GUI:LoadDawn
+"MORGEN"
+END
+
+GUI:LoadFirstWave
+"ERSTE WELLE"
+END
+
+GUI:LoadGatesGlow
+"Vor einer Welle glühen die Tore"
+END
+
+GUI:LoadBloodMoon
+"BLUTMOND"
+END
+
+GUI:LoadEveryThirdNight
+"jede dritte Nacht ein Boss"
+END
+
+GUI:LoadRandomMap
+"Zufallskarte"
+END
+
+GUI:LoadHiddenMap
+"Verdeckte Karte"
+END
+
+GUI:LoadWaveEvery
+"Welle alle"
+END
+
+GUI:LoadIncomeWave
+"Einkommen pro Welle"
+END
+
+GUI:LoadWaveLife
+"Lebensdauer der Welle"
+END
+
+GUI:LoadTipDirectStrike1
+"Was auf deinem Bauplatz steht, marschiert alle %d Sekunden als Kopie die Lane hinunter."
+END
+
+GUI:LoadTipDirectStrike2
+"Eine Welle lebt %d Sekunden. Baue, was in dieser Zeit die feindliche Festung erreicht."
+END
+
+GUI:LoadTipDirectStrike3
+"Jede Einkommensstufe kostet $1.000 und bringt pro Welle $100 mehr, nach zehn Wellen hat sie sich bezahlt gemacht."
+END
+
+GUI:LoadTipApocalypse1
+"Jede dritte Nacht ist Blutmond, und mit den Toten zieht etwas Schlimmeres."
+END
+
+GUI:LoadTipApocalypse2
+"Die Tore einer Welle glühen %d Sekunden, bevor sie kommt."
+END
+
+GUI:LoadTipApocalypse3
+"Die erste Welle kommt nach %d Sekunden. Baue, bevor du kämpfst."
+END
+
+GUI:ScorePlace
+"Platz"
+END
+
+GUI:ScorePlaces
+"Plätze %d–%d"
+END
+
+GUI:ScoreObservers
+"Beobachter"
+END
+
+GUI:ScoreTotal
+"Gesamt"
+END
+
+GUI:ScoreBestInColumn
+"Bestwert der Spalte"
+END
+
+GUI:ScoreChat
+"Chat"
+END
+
+GUI:ScoreHighlightDestroyedValue
+"%ls zerstört"
+END
+
+GUI:ScoreHighlightEarnedValue
+"%ls verdient"
+END
+
+GUI:ScoreHighlightArmyValue
+"Spitzenwert der Armee: %ls"
+END
+
+GUI:BuildOrderUnit
+"Einheit"
+END
+
+GUI:BuildOrderStructure
+"Gebäude"
+END
+
+GUI:BuildOrderFolded
+"Hier nichts gebaut, eingeklappt"
+END
+
+GUI:BuildOrderAxis
+"Achse endet beim letzten Bau, %ls · die Partie dauerte %ls"
+END
+
+GUI:LaneEndTopUnit
+"Beste Einheit"
+END
+
+GUI:LaneEndTimelineMiddle
+"Mitte"
+END
+
+GUI:LaneEndTowerDown
+"Turm zerstört"
+END
+
+GUI:LaneEndWaveSent
+"Welle geschickt"
+END
+
+GUI:OptionsTabSystem
+"System"
+END
+
+GUI:OptionsTabGeneral
+"Allgemein"
+END
+
+GUI:OptionsTabWorld
+"Welt"
+END
+
+GUI:OptionsHeadWorldEffects
+"Welt & Effekte"
+END
+
+GUI:OptionsSearchPlaceholder
+"Einstellungen suchen..."
+END
+
+GUI:OptionsSearchEmpty
+"Keine passenden Einstellungen."
+END
+
+GUI:OptionsAdvanced
+"Erweitert"
+END
+
+GUI:OptionsParticleCap0
+"Niedrig"
+END
+
+GUI:OptionsParticleCap1
+"Mittel"
+END
+
+GUI:OptionsParticleCap2
+"Hoch"
+END
+
+GUI:OptionsParticleCap3
+"Ultra"
+END
+
+GUI:OptionsDiscardTitle
+"UNGESPEICHERTE ÄNDERUNGEN"
+END
+
+GUI:OptionsDiscardMsg
+"Ungespeicherte Änderungen an den Einstellungen verwerfen?"
+END
+
+GUI:OptionsRestartTitle
+"NEUSTART ERFORDERLICH"
+END
+
+GUI:OptionsRestartMsg
+"Einige Änderungen erfordern einen Neustart. Spiel jetzt neu starten?"
+END
+
+GUI:OptionsLook
+"Optik"
+END
+
+GUI:OptionsLookName
+"Optik"
+END
+
+GUI:OptionsLookClassic
+"Klassisch"
+END
+
+GUI:OptionsLookReforged
+"Reforged"
+END
+
+GUI:OptionsQuality
+"Qualität"
+END
+
+GUI:OptionsQualityName
+"Qualität"
+END
+
+GUI:OptionsQualityStep0
+"Niedrig"
+END
+
+GUI:OptionsQualityStep1
+"Mittel"
+END
+
+GUI:OptionsQualityStep2
+"Hoch"
+END
+
+GUI:OptionsQualityStep3
+"Ultra"
+END
+
+GUI:OptionsLocked
+"In der Partie gesperrt"
+END
+
+GUI:OptionsBadgeRestart
+"Neustart"
+END
+
+GUI:OptionsBadgeNextMap
+"Nächste Karte"
+END
+
+GUI:OptionsLegendRestart
+"nach einem Neustart"
+END
+
+GUI:OptionsLegendNextMap
+"ab der nächsten Karte"
+END
+
+GUI:OptionsNeeds
+"Benötigt"
+END
+
+GUI:OptionsNeededBy
+"Davon abhängig"
+END
+
+GUI:OptionsChoices
+"Auswahl"
+END
+
+GUI:OptionsGroupAsSet
+"%s · wie eingestellt"
+END
+
+GUI:OptionsNot
+"nicht %s"
+END
+
+GUI:OptionsValueOn
+"An"
+END
+
+GUI:OptionsValueOff
+"Aus"
+END
+
+GUI:OptionsNeedD3D11
+"Direct3D 11"
+END
+
+GUI:OptionsTestNotRun
+"Verbindungstest: seit dem Start nicht gelaufen"
+END
+
+GUI:OptionsTestDone
+"Verbindungstest: läuft bei deiner nächsten Online-Anmeldung"
+END
+
+GUI:OptionsReasonReforged
+"Nur mit Reforged-Optik"
+END
+
+GUI:OptionsReasonD3D11
+"Nur mit Direct3D 11"
+END
+
+GUI:OptionsReasonClassicWater
+"Nur mit klassischem Wasser"
+END
+
+GUI:OptionsReasonCastShadows
+"Benötigt Echte Schatten"
+END
+
+GUI:OptionsReasonLegacySound
+"Aus, solange Klassik-Sound an ist"
+END
+
+GUI:OptionsReasonFullscreen
+"Nur im Vollbild"
+END
+
+GUI:OptionsReasonRayTraced
+"Nur mit Raytracing-Schatten"
+END
+
+GUI:OptionsFiltering0
+"Bilinear"
+END
+
+GUI:OptionsFiltering1
+"Trilinear"
+END
+
+GUI:OptionsFiltering2
+"Anisotrop 4x"
+END
+
+GUI:OptionsFiltering3
+"Anisotrop 8x"
+END
+
+GUI:OptionsFiltering4
+"Anisotrop 16x"
+END
+
+GUI:OptionsReflections0
+"Aus"
+END
+
+GUI:OptionsReflections1
+"Klassisch"
+END
+
+GUI:OptionsReflections2
+"SSR"
+END
+
+GUI:OptionsReflections3
+"Hybrid"
+END
+
+GUI:OptionsHeadScreen
+"Bildschirm"
+END
+
+GUI:OptionsHeadFrameRate
+"Bildrate"
+END
+
+GUI:OptionsHeadFrameRate_Short
+"FPS"
+END
+
+GUI:OptionsHeadNetwork
+"Netzwerk"
+END
+
+GUI:OptionsHeadShadows
+"Schatten"
+END
+
+GUI:OptionsHeadDetail
+"Details"
+END
+
+GUI:OptionsHeadLight
+"Licht"
+END
+
+GUI:OptionsHeadSky
+"Himmel"
+END
+
+GUI:OptionsHeadGround
+"Boden"
+END
+
+GUI:OptionsHeadWater
+"Wasser"
+END
+
+GUI:OptionsHeadParticles
+"Partikel"
+END
+
+GUI:OptionsHeadFire
+"Feuer"
+END
+
+GUI:OptionsHeadDestruction
+"Zerstörung"
+END
+
+GUI:OptionsHeadVolume
+"Lautstärke"
+END
+
+GUI:OptionsHeadOutput
+"Ausgabe"
+END
+
+GUI:OptionsHeadMix
+"Mischung"
+END
+
+GUI:OptionsHeadCamera
+"Kamera"
+END
+
+GUI:OptionsHeadOrders
+"Befehle"
+END
+
+GUI:OptionsHeadBuilding
+"Bauen"
+END
+
+GUI:OptionsHeadDevices
+"Geräte"
+END
+
+GUI:OptionsHeadBar
+"Leiste"
+END
+
+GUI:OptionsHeadMarkers
+"Markierungen"
+END
+
+GUI:OptionsHeadGame
+"Spiel"
+END
+
+GUI:OptionsConnectionTest
+"Verbindungstest"
+END
+
+GUI:OptionsHDTextures
+"HD-Texturen"
+END
+
+GUI:OptionsTextureFiltering
+"Texturfilterung"
+END
+
+GUI:OptionsKeepDetail
+"Details halten"
+END
+
+GUI:OptionsAmbientOcclusion
+"Ambient Occl."
+END
+
+GUI:OptionsFireColors
+"Feuerfarben"
+END
+
+GUI:OptionsReflections
+"Spiegelungen"
+END
+
+GUI:OptionsExplosionDebris
+"Sprengtrümmer"
+END
+
+GUI:OptionsBouncingDebris
+"Trümmer hüpfen"
+END
+
+GUI:OptionsHeatHaze
+"Hitzeflimmern"
+END
+
+GUI:OptionsToxinClouds
+"Giftwolken"
+END
+
+GUI:OptionsDynamicMusic
+"Kampfmusik"
+END
+
+GUI:OptionsTest
+"Testen"
+END
+
+GUI:OptionsCancel
+"Abbrechen"
+END
+
+GUI:HotkeysPicked
+"Gewählt"
+END
+
+GUI:HotkeysAlsoOnKey
+"Auch auf dieser Taste"
+END
+
+OPTIONTIP:Resolution
+"Wie viele Pixel das Spiel zeichnet. Die Größe deines Monitors ist am schärfsten; eine kleinere wirkt weicher."
+END
+
+OPTIONTIP:WindowMode
+"Randlos wechselst du per Alt-Tab, ohne dass der Bildschirm schwarz wird. Vollbild kann eine kleinere Auflösung als die des Monitors nutzen."
+END
+
+OPTIONTIP:Monitor
+"Der Monitor, auf dem das Spiel läuft. Die Auflösungsliste richtet sich nach ihm."
+END
+
+OPTIONTIP:Gamma
+"Helleres oder dunkleres Bild. Erhöhe den Wert, wenn Nachtkarten zu dunkel sind, um etwas zu erkennen."
+END
+
+OPTIONTIP:FullscreenScaling
+"Wenn deine Auflösung nicht das Format des Monitors hat: auf den ganzen Bildschirm strecken oder das Format mit schwarzen Balken behalten."
+END
+
+OPTIONTIP:FrameRateLimit
+"Wie viele Bilder pro Sekunde das Spiel höchstens zeichnet; das Spiel selbst wird nie langsamer. Mit 60 oder 144 bleibt eine heiße Grafikkarte kühler und leiser."
+END
+
+OPTIONTIP:VSync
+"Verhindert, dass das Bild bei schnellen Schwenks reißt. Bindet die Bildrate an deinen Monitor und verzögert die Eingabe ein wenig."
+END
+
+OPTIONTIP:SmoothMotion
+"Einheiten bewegen sich auf einem schnellen Monitor flüssig statt in 30 Schritten pro Sekunde. Lass es an, solange dir Bewegungen nicht verschmiert vorkommen."
+END
+
+OPTIONTIP:LANIP
+"Die Netzwerkkarte für LAN-Spiele. Ändere sie nur, wenn LAN-Spieler dich nicht sehen."
+END
+
+OPTIONTIP:FirewallPortOverride
+"Ein Port, den dein Router an diesen Computer weiterleitet. Lass das Feld leer, solange das Beitreten klappt."
+END
+
+OPTIONTIP:OnlineIP
+"Die Adresse für den alten Online-Dienst. Die meisten Spieler brauchen sie nie."
+END
+
+OPTIONTIP:SendDelay
+"Verlangsamt das Senden etwas für manche strengen Firewalls. Lass es aus, solange Spiele nicht abbrechen."
+END
+
+OPTIONTIP:HTTPProxy
+"Ein Proxyserver für den alten Online-Dienst."
+END
+
+OPTIONTIP:ConnectionTest
+"Prüft deine Verbindung neu, wenn du Router oder Provider gewechselt hast."
+END
+
+OPTIONTIP:CastShadows
+"Einheiten, Gebäude und Bäume werfen Schatten auf den Boden und aufeinander."
+END
+
+OPTIONTIP:ShadowQuality
+"Wie scharf Schattenkanten sind. Niedrig zeichnet sie weich und grob; Raytracing hält sie bei jedem Zoom scharf."
+END
+
+OPTIONTIP:FlatShadows
+"Ein flacher dunkler Fleck unter Einheiten ohne echten Schatten."
+END
+
+OPTIONTIP:InfantryShadows
+"Soldaten werfen echte Schatten statt eines runden Flecks. Benötigt Echte Schatten."
+END
+
+OPTIONTIP:ProjectileShadows
+"Fliegende Raketen und Bomben bekommen einen Schatten auf dem Boden."
+END
+
+OPTIONTIP:PropShadows
+"Auch Zäune, Müll und Büsche werfen Schatten."
+END
+
+OPTIONTIP:ParticleShadows
+"Große Rauch- und Staubwolken werfen einen weichen Schatten auf den Boden."
+END
+
+OPTIONTIP:VolumetricSmoke
+"Rauch verdunkelt je nach Dichte den Boden, die Einheiten und den Rauch dahinter."
+END
+
+OPTIONTIP:CloudShadows
+"Schatten vorbeiziehender Wolken gleiten über den Boden."
+END
+
+OPTIONTIP:TextureResolution
+"Wie scharf Texturen aus der Nähe sind. Niedrig lässt Mauern, Fahrzeuge und Boden verschwimmen."
+END
+
+OPTIONTIP:MSAA
+"Glättet die Treppenstufen an Modellkanten. Über 4x ändern sich die Kanten kaum noch."
+END
+
+OPTIONTIP:HDTextures
+"Jede Textur und jede Bodenkachel in doppelter Auflösung."
+END
+
+OPTIONTIP:DetailedModels
+"Die neu gebauten, detaillierteren Einheiten und Gebäude. Andere Spieler sehen ihre eigene Wahl, du kannst also mit jedem spielen."
+END
+
+OPTIONTIP:TextureFiltering
+"Hält fernen Boden scharf, statt ihn verschwimmen und flimmern zu lassen. Anisotrop 16x ist am schärfsten."
+END
+
+OPTIONTIP:RenderScale
+"Zeichnet das Schlachtfeld mit einem Teil der Bildschirmauflösung und skaliert es auf den ganzen Bildschirm hoch. Unter voller Größe werden Einheiten und Boden weicher; Oberfläche und Text bleiben scharf."
+END
+
+OPTIONTIP:LowLatency
+"NVIDIA Reflex auf einer GeForce, AMD Anti-Lag 2 auf einer Radeon. Das Spiel wartet auf die Grafikkarte, bevor es deine Maus abfragt, so landet ein Klick im nächsten Bild, statt sich hinter den schon gezeichneten anzustellen. Boost hält eine GeForce auf vollem Takt; eine Radeon behandelt es wie An. Andere Karten und Direct3D 9 ignorieren es."
+END
+
+OPTIONTIP:FrameGeneration
+"Zeigt zwischen je zwei gezeichneten Bildern ein weiteres, das aus der Kamerabewegung berechnet wird, sodass Scrollen doppelt so flüssig wirkt. Deine Klicks erreichen das Spiel ein halbes Bild später, und Einheiten bewegen sich weiter in der gezeichneten Bildrate. Läuft auf jeder Karte. Es lohnt sich, wenn das Spiel weit unter der Bildwiederholrate deines Monitors zeichnet; hält es schon mit, kostet es echte Bilder. Direct3D 9 ignoriert es."
+END
+
+OPTIONTIP:Upscaler
+"Wie das Schlachtfeld auf Bildschirmgröße kommt, wenn die Renderskala unter 100 Prozent liegt. FSR 1 folgt den Kanten, so bleibt eine schräge Mauer eine Linie, statt über zwei oder drei Pixel zu verschmieren; das kostet etwa eine Zehntelmillisekunde. DLSS (NVIDIA-RTX-Karten) baut jedes Bild aus den vorigen auf und glättet Kanten auch bei 100 Prozent; Kantenglättung muss dafür aus sein, und wo es nicht läuft, springt FSR 1 ein. Bilinear und FSR 1 bewirken bei 100 Prozent nichts."
+END
+
+OPTIONTIP:Sharpening
+"Wie stark das Bild nach dem Zeichnen geschärft wird. 35 Prozent ist der Wert, den das Spiel immer genutzt hat; 0 Prozent lässt es, wie es gezeichnet wurde. Mit einer Renderskala werden nach dem Hochskalieren die Pixel des Bildschirms geschärft. Mit Multisampling glättet dieser Schritt stattdessen, und der Regler wirkt nicht darauf."
+END
+
+OPTIONTIP:LightBounces
+"Nur für Raytracing-Schatten: Sonnenlicht, das von einer Fläche auf eine andere fällt. Bei 1 wirft eine sonnige Mauer ihre Farbe auf den Boden daneben, und der Schatten unter einem Gebäude hellt sich etwas auf; mit jeder weiteren Stufe kommt das Licht um eine Ecke mehr. 0 ist aus. Jede Stufe belastet die Grafikkarte etwas mehr; über 3 ändert sich das Bild kaum noch."
+END
+
+OPTIONTIP:DepthOfField
+"Die weiche Unschärfe eines Kameraobjektivs. Filmisch lässt verschwimmen, was näher oder ferner liegt als die Bildmitte, solange die Oberfläche ausgeblendet ist: in Missionsfilmen, mit der freien Kamera und auf dem Schlachtfeld hinter dem Hauptmenü. Tilt-Shift tut das auch und zeichnet im Spiel den oberen und unteren Bildrand etwas weicher, sodass die Schlacht wie ein Modell aussieht; Einheiten an diesen Rändern verschwimmen mit. Kostet beim Zeichnen höchstens 0,3 ms auf der Grafikkarte."
+END
+
+OPTIONTIP:UnitContrast
+"Soldaten, Fahrzeuge und Flugzeuge bekommen kräftigere Farben, hellere Lichter und tiefere Schatten, damit sie sich vom Boden abheben. Boden, Gebäude und Wracks sehen aus wie immer."
+END
+
+OPTIONTIP:RayDenoiser
+"Nur für Lichtabpraller: Glättet das Rauschen des abprallenden Lichts auf jeder Fläche, ohne es auf die nächste zu verwischen, und hält es von den Kanten von Einheiten und Mauern fern. Belastet die Grafikkarte etwas mehr. Bei Lichtabpraller 0 ändert sich nichts."
+END
+
+OPTIONTIP:TracedLightResolution
+"Nur für Raytracing-Schatten: wie fein das Licht von Explosionen und Feuer und die Raytracing-Umgebungsschatten berechnet werden. Bei 1.00 bekommt jeder kleine Fleck des Bildschirms eigene Strahlen; bei 0.50 deckt ein Strahl die vierfache Fläche ab, und die Schatten erneuern sich über vier Bilder; bei 0.25 die sechzehnfache. Niedriger ist schneller, mit gröberen Lichtkanten und trägeren Schatten an bewegten Einheiten. Der Schatten der Sonne bleibt bei jedem Wert scharf."
+END
+
+OPTIONTIP:SunSize
+"Wie groß die Sonne am Himmel steht, nur für Raytracing-Schatten. Ein Schatten bleibt am Fuß dessen, was ihn wirft, hart und fächert zum fernen Ende hin um diesen Winkel auf: Eine größere Sonne gibt weichere, breitere Kanten. Die echte Sonne misst etwa ein halbes Grad."
+END
+
+OPTIONTIP:GraphicsApi
+"Die Grafikschnittstelle, mit der das Spiel zeichnet, ab dem nächsten Start. Direct3D 9 ist der alte Renderer: kein Leuchten, keine Raytracing-Schatten, keiner der mit Direct3D 11 markierten Effekte. Wähle ihn nur, wenn Direct3D 11 auf deinem Rechner Probleme macht."
+END
+
+OPTIONTIP:KeepDetail
+"Bremst ein großes Gefecht das Spiel, werden Effekte sonst ausgedünnt, um mitzuhalten. Mit Haken bleiben alle Effekte, und stattdessen sinkt die Bildrate."
+END
+
+OPTIONTIP:FullDetailAtDistance
+"Einheiten und Gebäude fern der Kamera behalten alle Details, statt zu einem leichteren Modell zu wechseln. Vor allem herausgezoomt zu sehen."
+END
+
+OPTIONTIP:LightingStyle
+"Reforged gibt jeder Karte bei gleicher Tageszeit eine stärkere Sonne, tieferen Schatten und dunklere Schlagschatten. Klassisch ist das flache Licht von 2003."
+END
+
+OPTIONTIP:Bloom
+"Wie hell Feuer, Explosionen und Laser brennen und ihr Licht verströmen. Stelle es niedriger, wenn Explosionen das Bild überstrahlen."
+END
+
+OPTIONTIP:MapLight
+"Eine tief stehende Nachmittagssonne mit längeren Schatten, bei klassischer Beleuchtung wärmer, und Dunst über tiefem Gelände."
+END
+
+OPTIONTIP:SunShafts
+"Sonnenlicht fällt in Bahnen durch den Staub zwischen Gebäuden und Bäumen, am stärksten morgens und abends. Hoch zeichnet weichere Bahnen als Niedrig."
+END
+
+OPTIONTIP:AmbientOcclusion
+"Ecken und der Boden unter Panzern und Gebäuden werden dunkler, damit nichts zu schweben scheint."
+END
+
+OPTIONTIP:HemiAmbient
+"Modelle bekommen Licht vom Himmel darüber und vom Boden darunter, sodass ein Panzer oben heller ist als am Bauch."
+END
+
+OPTIONTIP:InternalHdr
+"Feuer, Explosionen und Laser behalten bei voller Helligkeit ihre Farbe, statt flach weiß zu werden."
+END
+
+OPTIONTIP:TeamGlow
+"Die Farbflächen jeder Seite auf Einheiten und Gebäuden leuchten sanft in dieser Farbe."
+END
+
+OPTIONTIP:Atmosphere
+"Ferner Boden verblasst zur Farbe des Himmels, und jenseits des Kartenrands ist ein echter Himmel zu sehen. Der Kriegsnebel bleibt dunkel."
+END
+
+OPTIONTIP:Weather
+"Je nach Karte Regen, Flugsand oder Schnee, dazu Wind, der Bäume und Rauch beugt. Nur auf deinem Bildschirm: Was Einheiten sehen und treffen, bleibt gleich."
+END
+
+OPTIONTIP:ShowProps
+"Bäume und Büsche auf der Karte. In Gefechten und Netzwerkspielen sind sie immer zu sehen."
+END
+
+OPTIONTIP:FoliageQuality
+"Von kahlem Boden bis zu dichtem Gras, blühenden Büschen und Wald am Kartenrand. Rein optisch; Einheiten laufen hindurch."
+END
+
+OPTIONTIP:TerrainRelief
+"Steine und Grate am Boden fangen die Sonne ein. Wo zwei Bodenarten aufeinandertreffen, setzt sich Sand zwischen die Felsen."
+END
+
+OPTIONTIP:GroundLighting
+"Ein schwaches Hell-Dunkel-Muster auf dem Boden verbirgt die sich wiederholenden Kacheln."
+END
+
+OPTIONTIP:TreeSway
+"Bäume und Sträucher neigen sich im Wind."
+END
+
+OPTIONTIP:WaterStyle
+"Modern bringt Wellen, Details am Ufer und Schaum hinter Schiffen. Klassisch ist das flache Wasser des Originals."
+END
+
+OPTIONTIP:SmoothWater
+"Wasser läuft am Ufer sanft aus, statt an einer harten Linie zu enden."
+END
+
+OPTIONTIP:WaterFoam
+"Flüsse und Seen tragen Schaum und einen Schaumstreifen am Ufer. Nur mit klassischem Wasser."
+END
+
+OPTIONTIP:WaterSplashes
+"Granaten und fallende Körper lassen Wasser spritzen und Ringe ziehen. Nur mit klassischem Wasser."
+END
+
+OPTIONTIP:WaterFftResolution
+"Feine Kräusel auf den Wellen von modernem Wasser. Hoch zeichnet die feinsten."
+END
+
+OPTIONTIP:WaterRefractionQuality
+"Voll verzerrt den Blick unter die Oberfläche, Einfach hält ihn klar, Aus macht das Wasser undurchsichtig."
+END
+
+OPTIONTIP:MapAwareWaveHeading
+"Die Dünung dreht zur Küste und verebbt hinter Inseln."
+END
+
+OPTIONTIP:UnderwaterClarity
+"Flache Riffe und versunkene Ruinen scheinen durch das Meer."
+END
+
+OPTIONTIP:Reflections
+"Was das Wasser spiegelt. Aus lässt nur Himmel und Sonnenglitzern; Hybrid zeigt am meisten."
+END
+
+OPTIONTIP:WaterReflectionDetail
+"Wie scharf die Spiegelungen sind."
+END
+
+OPTIONTIP:ParticleCap
+"Wie viele Funken, Rauchwolken und Flammen es gleichzeitig geben kann. Niedrig dünnt große Explosionen aus."
+END
+
+OPTIONTIP:Smoke
+"Wie lange Rauch in der Luft hängt und wie dicht er aussieht. Sehr dick verdeckt mehr vom Schlachtfeld; Aus entfernt ihn, bis auf Signalfeuer und Giftwolken."
+END
+
+OPTIONTIP:DebrisTrails
+"Explosionen schleudern Splitter mit Rauchfahnen, und Wracks werfen brennende Schrapnelle ab."
+END
+
+OPTIONTIP:ParticleBounce
+"Funken und Trümmer landen auf dem Boden und springen ab, statt darin zu versinken."
+END
+
+OPTIONTIP:Firelight
+"Feuer und Explosionen werfen flackerndes orangefarbenes Licht auf Boden, Mauern und Einheiten, am stärksten bei Nacht."
+END
+
+OPTIONTIP:HeatHaze
+"Die Luft flimmert über Feuern, entlang von Laser- und Mikrowellenstrahlen und hinter Raketenabgasen."
+END
+
+OPTIONTIP:SmokeFireLighting
+"Rauch neben einem Feuer nimmt dessen orangefarbenes Licht an."
+END
+
+OPTIONTIP:CloudStyle
+"Volumetrisch lässt Gift- und Strahlungswolken wallen und ziehen. Die Gefahrenzone ist in beiden Fällen gleich."
+END
+
+OPTIONTIP:GroundMarks
+"Granaten hinterlassen Brandspuren, eingestürzte Gebäude Flecken, und Kettenspuren bleiben dunkel; alles verblasst in etwa vier Minuten."
+END
+
+OPTIONTIP:StructureCollapse
+"Granaten schlagen Stücke aus Gebäuden, und ein zerstörtes fällt in sich zusammen. Ausgeschaltet wird es sofort zu Trümmern."
+END
+
+OPTIONTIP:KeepWrecks
+"Zerstörte Panzer und eingestürzte Gebäude bleiben liegen, bis etwas hindurchfährt oder darauf gebaut wird. Rein optisch."
+END
+
+OPTIONTIP:SnowCover
+"Auf Winterkarten liegt Schnee in Verwehungen. Panzer und Soldaten hinterlassen Spuren, die sich bei Schneefall wieder füllen. Rein optisch."
+END
+
+OPTIONTIP:Ragdoll
+"Gefallene Soldaten erschlaffen und stürzen in die Richtung, in die der Treffer sie stößt. Rein optisch."
+END
+
+OPTIONTIP:ExtraAnimations
+"Gebäude wachsen beim Bau in einem Gerüst empor."
+END
+
+OPTIONTIP:MasterVolume
+"Das ganze Spiel lauter oder leiser. Die anderen Regler behalten darunter ihr Verhältnis."
+END
+
+OPTIONTIP:MusicVolume
+"Wie laut die Musik ist."
+END
+
+OPTIONTIP:SFXVolume
+"Schüsse, Explosionen und der Rest der Schlacht. Umgebungsgeräusche haben einen eigenen Regler."
+END
+
+OPTIONTIP:VoiceVolume
+"Antworten der Einheiten, Ansagen und Sprache in Filmen."
+END
+
+OPTIONTIP:AmbientVolume
+"Vögel, Wind, Wasser und Stadtgeräusche. Stelle sie leiser, damit die Schlacht laut und die Welt ruhig bleibt."
+END
+
+OPTIONTIP:AnnouncerVolume
+"Die Stimme, die in Apocalypse, Art of Defense und Direct Strike die großen Momente ansagt. Ganz unten verstummt sie."
+END
+
+OPTIONTIP:MenuBackground
+"Die Schlacht hinter den Menüs: die von Zero Hour, die des ursprünglichen Generals oder eine aus einer geladenen Mod."
+END
+
+OPTIONTIP:AudioDevice
+"Die Lautsprecher oder das Headset, über die das Spiel läuft. Standard folgt Windows, wenn du ein Headset ansteckst."
+END
+
+OPTIONTIP:SpeakerType
+"Kopfhörer legt Geräusche hinter und neben dich; wähle es immer, wenn du welche trägst."
+END
+
+OPTIONTIP:MuteInBackground
+"Das Spiel verstummt, wenn du zu einem anderen Fenster wechselst."
+END
+
+OPTIONTIP:IncomeSound
+"Das Klingeln der Kasse, wenn dir ein Nachschubabwurf, ein Ölbohrturm oder ein Hacker Geld bringt."
+END
+
+OPTIONTIP:SkipIntro
+"Das Spiel öffnet im Hauptmenü, ohne Logo und Introfilm. Ab dem nächsten Start."
+END
+
+OPTIONTIP:SkipCutscenes
+"Filme in Kampagne und Herausforderung werden übersprungen; die Stimme der Einsatzbesprechung bleibt."
+END
+
+OPTIONTIP:DisableAIContent
+"Die Ansager der Modi sind stumm, statt Fraktionsporträts erscheinen Kommandozentralen, und Moduskarten zeigen gezeichnete Embleme. Hochskalierte Texturen bleiben an."
+END
+
+OPTIONTIP:LegacySound
+"Die originale Tonmischung von 2003, ohne die neue Mischung für Entfernung, Echo und Schlacht."
+END
+
+OPTIONTIP:DynamicMusic
+"In Gefechten und online wird die Musik härter, wenn in deiner Nähe gekämpft wird, und danach wieder ruhiger. Klassik-Sound muss aus sein."
+END
+
+OPTIONTIP:ScrollSpeed
+"Wie schnell die Kamera am Bildschirmrand, mit den Pfeiltasten und beim Ziehen mit der rechten Maustaste schwenkt."
+END
+
+OPTIONTIP:ScrollSpeed_Touch
+"Wie schnell die Kamera mit dem Kamerastick und beim Ziehen mit dem Finger schwenkt."
+END
+
+OPTIONTIP:ZoomSpeed
+"Wie weit eine Raste des Mausrads zoomt. 100 ist das Originalspiel."
+END
+
+OPTIONTIP:TouchDragSpeed
+"Wie schnell die Kamera folgt, wenn du die Karte mit zwei Fingern ziehst. Bei 100 bleibt der Boden unter deinen Fingern."
+END
+
+OPTIONTIP:TouchLayout
+"Android legt dir einen Kamerastick und Befehlstasten unter die Daumen. PC bringt die Befehlsleiste vom Desktop: Tippen klickt, Halten ist der Rechtsklick, mit zwei Fingern ziehst du die Kamera."
+END
+
+OPTIONTIP:ZoomToCursor
+"Das Rad zoomt zum Cursor statt zur Bildschirmmitte."
+END
+
+OPTIONTIP:StartAtMaxZoom
+"Eine Partie beginnt mit ganz herausgezoomter Kamera."
+END
+
+OPTIONTIP:CameraShake
+"Atombomben und große Explosionen in der Nähe erschüttern die Kamera. Schalte es aus, wenn es dich stört."
+END
+
+OPTIONTIP:ScreenFlashes
+"Blitze auf Gewitterkarten und manche Explosionen in Missionen lassen den Bildschirm weiß aufblitzen. Schalte es aus, wenn es deinen Augen wehtut."
+END
+
+OPTIONTIP:IdleWorkerCamera
+"Die Schaltfläche für untätige Arbeiter bewegt auch die Kamera zum gewählten Arbeiter."
+END
+
+OPTIONTIP:EdgeScrollWindowed
+"Der Bildschirmrand scrollt die Kamera auch im Fenstermodus. Praktisch mit einem zweiten Monitor."
+END
+
+OPTIONTIP:IsometricCamera
+"Ein flacher Blick aus der Ferne: Einheiten sind oben und unten auf dem Bildschirm gleich groß."
+END
+
+OPTIONTIP:DrawAnchor
+"Markiert, wo das Scrollen mit der rechten Maustaste begann."
+END
+
+OPTIONTIP:MoveAnchor
+"Die Scroll-Markierung folgt dem Cursor, sodass langes Ziehen nicht immer schneller wird."
+END
+
+OPTIONTIP:Retaliation
+"Deine Einheiten schießen auf alles zurück, was sie angreift. Schalte es aus, damit sie niemanden auf eigene Faust verfolgen."
+END
+
+OPTIONTIP:FormationDrag
+"Ist ein Bewegungs- oder Angriffsmarsch-Befehl gewählt, ziehe eine Linie, und die Einheiten verteilen sich darauf."
+END
+
+OPTIONTIP:AlternateMouse
+"Rechtsklick gibt Befehle, Linksklick wählt nur aus. Ohne Haken gibst du Befehle mit Linksklick."
+END
+
+OPTIONTIP:DoubleClickAttackMove
+"Doppelklicke auf den Boden, und Einheiten gehen dorthin und bewachen das Gebiet."
+END
+
+OPTIONTIP:DragTolerance
+"Wie weit sich die Maus bewegen darf, bevor aus einem Klick ein Ziehen wird. Erhöhe den Wert, wenn sich Auswahlrahmen versehentlich öffnen."
+END
+
+OPTIONTIP:BuildWithoutWorker
+"Ist nichts ausgewählt, zeigt die Leiste die Gebäude deiner Arbeiter, und der nächste untätige Arbeiter geht bauen."
+END
+
+OPTIONTIP:GridBuild
+"Gebäude landen auf einem Raster, so bleibt zwischen zwei nach Augenmaß gesetzten keine Lücke, durch die Einheiten nicht passen."
+END
+
+OPTIONTIP:SnapBuildNeighbour
+"Ein Gebäude, das knapp vor einem anderen gesetzt wird, rastet bündig daran ein."
+END
+
+OPTIONTIP:NudgeBuild
+"Ein Gebäude auf einer blockierten Stelle rutscht zur nächsten freien, statt rot zu werden."
+END
+
+OPTIONTIP:ChromaLighting
+"Razer-Tastaturen und -Mäuse zeigen in einer Partie Befehlsleiste, Energie und Geld als Beleuchtung."
+END
+
+OPTIONTIP:HudLayout
+"Reforged ist die untere Leiste mit Reitern, Produktionsliste und Ablage für Generalsfähigkeiten. Klassisch ist die Leiste von 2003. Tastenraster ordnet die Befehle wie die Tastatur an, jeden auf seinem Buchstaben."
+END
+
+OPTIONTIP:MinimapSize
+"Zeichnet das Radar größer; es wächst von der linken unteren Ecke aus über das Schlachtfeld."
+END
+
+OPTIONTIP:MinimapSize_Touch
+"Zeichnet das Radar größer; es wächst von der linken oberen Ecke aus."
+END
+
+OPTIONTIP:NetBox
+"Ein Feld oben rechts mit Spieluhr und Bildrate. Ausgeschaltet rücken die Superwaffen-Timer in die Ecke."
+END
+
+OPTIONTIP:AllyViews
+"Die Kameras deiner Verbündeten erscheinen auf dem Radar als dünne Rahmen in ihren Farben, ihre Mauszeiger als Punkte. Ausgeschaltet wird auch deine nicht gesendet."
+END
+
+OPTIONTIP:IncomeReadout
+"Was du in der letzten halben Minute verdient hast, neben deinem Geld auf der Befehlsleiste. Pro Minute zeigt auch eine langsame Nachschublinie, die pro Sekunde weggerundet wird."
+END
+
+OPTIONTIP:HudWidth
+"Rückt die Oberfläche auf einem sehr breiten Bildschirm in die Mitte, damit die Leiste vor dir bleibt."
+END
+
+OPTIONTIP:MenuTransitionSpeed
+"Wie schnell Menüs gleiten und überblenden. Erhöhe den Wert, um schneller durch die Menüs zu kommen."
+END
+
+OPTIONTIP:HealthBars
+"Intelligent zeigt einen Balken über allem Beschädigten, der Auswahl und dem, was unter dem Cursor liegt. Nur Auswahl ist das Originalspiel."
+END
+
+OPTIONTIP:PlayerColors
+"Du, Team, Feind malt dich blau, Freunde grün und Feinde rot. Nur dein Bildschirm ändert sich."
+END
+
+OPTIONTIP:TargetMarkers
+"Der Ring dort, wo du mit einer Generalsfähigkeit zielst und wo sie einschlägt. Klassisch bringt die Kreise des Originalspiels zurück."
+END
+
+OPTIONTIP:ProductionBadge
+"Ein kleines Bild über jedem deiner Gebäude, das gerade etwas herstellt: was es baut, wie weit es ist und wie viele davon hintereinander eingereiht sind. Reforged zeigt es, außer mit Klassik-Grafik oder klassischer Anordnung."
+END
+
+OPTIONTIP:SelectionOutlines
+"Ein Ring in der Farbe des Besitzers unter jeder ausgewählten Einheit und eine Linie um ein ausgewähltes Gebäude."
+END
+
+OPTIONTIP:OrderLines
+"Eine Linie von jeder ausgewählten Einheit zu ihrem Ziel, durch jeden eingereihten Wegpunkt."
+END
+
+OPTIONTIP:HitFlash
+"Eine getroffene Einheit oder ein getroffenes Gebäude blinkt rot, damit du siehst, was unter Beschuss steht."
+END
+
+OPTIONTIP:DamageNumbers
+"Der Schaden jedes Treffers steigt in Rot über dem Ziel auf."
+END
+
+OPTIONTIP:BehindBuilding
+"Eine Einheit hinter einem Gebäude scheint als farbiger Umriss hindurch."
+END
+
+OPTIONTIP:HealthBarColors
+"Die Balken gehen je nach Gesundheit von Grün bis Rot oder nehmen die Farbe des Besitzers an."
+END
+
+OPTIONTIP:AircraftAltitudeLine
+"Eine dünne Linie von jedem fliegenden Flugzeug zum Boden zeigt, wo es wirklich ist und wie hoch es fliegt."
+END
+
+OPTIONTIP:EmptyBuildingPips
+"Über Gebäuden ohne Insassen erscheinen ihre leeren Plätze."
+END
+
+OPTIONTIP:Language
+"Die Sprache von Menüs, Befehlen und Untertiteln. Die Sprachausgabe bleibt wie installiert."
+END
+
+OPTIONTIP:GameSpeedMissions
+"Wie schnell Missionen in Kampagne und Herausforderung laufen. 1.0x ist das Originalspiel; das Gefecht wählt sein Tempo in der Lobby."
+END
+
+OPTIONTIP:SaveCamera
+"Deine Kamerabewegungen werden in deinen Replays von Einzelspieler- und Gefechtspartien gespeichert."
+END
+
+OPTIONTIP:UseCamera
+"Ein Replay folgt der Kamera, die sein Spieler aufgezeichnet hat, statt einer freien Kamera."
+END
+
+OPTIONTIP:Look
+"Klassisch ist das Spiel, wie es 2003 aussah. Reforged bringt schärfere Grafik, Sonnenschatten sowie das neue Licht und die neuen Effekte und schaltet die Felder darunter ein."
+END
+
+OPTIONTIP:Quality
+"Links läuft es am schnellsten, rechts sieht es am besten aus; die vier Vorgaben sind Punkte dazwischen. Stelle erst den Regler ein und ändere danach einzelne Felder, wenn du willst."
+END
+
+GUI:LocalNetwork
+"Lokales Netzwerk"
+END
+
+GUI:LobbyPlayerName
+"Spielername"
+END
+
+GUI:LobbyModeClassic
+"Klassisch"
+END
+
+GUI:LobbyModeCoop
+"Koop-Mission"
+END
+
+GUI:LobbyGeneratedIsland
+"Erzeugte Insel"
+END
+
+GUI:LobbyGeneratedBasin
+"Erzeugtes Becken"
+END
+
+GUI:LobbyGeneratedLanes
+"Erzeugte Lanes"
+END
+
+GUI:LobbyOtherBuild
+"Andere Version"
+END
+
+GUI:LobbyFilterAll
+"Alle"
+END
+
+GUI:LobbyFilterStock
+"Ohne Mods"
+END
+
+GUI:LobbyFilterModded
+"Mit Mods"
+END
+
+GUI:LobbyRoomNeedsMods
+"Dieser Raum braucht %s. Installiere die Mods im Launcher und starte das Spiel mit ihnen."
+END
+
+GUI:LobbyRoomNoMods
+"In diesem Raum wird ohne Mods gespielt. Starte das Spiel ohne sie, um beizutreten."
+END
+
+GUI:OnlineWithoutMods
+"Wird ohne Mods gespielt"
+END
+
+GUI:LobbyPassword
+"Passwort"
+END
+
+GUI:LobbyEmptyOnline
+"Keine offenen Spiele auf %ls. Eröffne eins."
+END
+
+GUI:LobbyEmptyLan
+"Noch keine Spiele in diesem Netzwerk. Erstelle eins."
+END
+
+GUI:LobbyHintJoin
+"Enter tritt dem gewählten Spiel bei"
+END
+
+GUI:LobbyHintHost
+"Noch kein Spiel zum Beitreten"
+END
+
+GUI:SkipScene
+"Leertaste: überspringen"
+END
+
+GUI:LobbyPickedGame
+"Gewähltes Spiel"
+END
+
+GUI:LobbyHostOf
+"Host %ls"
+END
+
+GUI:LobbyOpenSeats
+"Freie Plätze: %d"
+END
+
+GUI:LobbyWinsLosses
+"Siege-Niederlagen"
+END
+
+GUI:LobbyJoinGame
+"Beitreten"
+END
+
+GUI:LobbyFieldName
+"Spielname"
+END
+
+GUI:HostQuestion
+"Neuer Raum: %ls auf %ls"
+END
+
+GUI:PasswordHint
+"Leer heißt offenes Spiel"
+END
+
+GUI:LimitArmiesLine
+"Nur USA, China und GLA, keine Armeen der Generäle"
+END
+
+GUI:JoinPasswordLine
+"Dieses Spiel verlangt ein Passwort"
+END
+
+GUI:DirectConnectQuestion
+"Per Adresse mit einem Freund spielen"
+END
+
+GUI:YourName
+"Dein Name"
+END
+
+GUI:YourAddress
+"Deine Adresse"
+END
+
+GUI:TheirAddress
+"Adresse des Freundes"
+END
+
+GUI:AddressHint
+"Gib sie deinem Freund"
+END
+
+GUI:DirectConnectNoAddress
+"Gib erst die Adresse des Freundes ein"
+END
+
+GUI:SPChallengeTitle
+"Herausforderung der Generäle"
+END
+
+GUI:SPChooseGeneral
+"Wähle deinen General"
+END
+
+GUI:SPSideUSA
+"USA"
+END
+
+GUI:SPSideChina
+"China"
+END
+
+GUI:SPSideGLA
+"GLA"
+END
+
+GUI:SPTactics
+"Taktik"
+END
+
+GUI:SPStationed
+"Stationiert"
+END
+
+GUI:SPTheChallenge
+"Die Herausforderung"
+END
+
+GUI:SPBattles
+"%d Schlachten, zuletzt %s"
+END
+
+GUI:SPLocationUnknown
+"Ort unbekannt"
+END
+
+GUI:SPYourGeneral
+"Dein General"
+END
+
+GUI:SPThisGeneral
+"Dieser General"
+END
+
+GUI:SPBattleInOrder
+"Schlachten der Reihe nach"
+END
+
+GUI:SPDifficulty
+"Schwierigkeit"
+END
+
+GUI:SPPickedOnMenu
+"im Hauptmenü gewählt"
+END
+
+GUI:SPPickedOnMenu_Short
+"Hauptmenü"
+END
+
+GUI:SPFinalBattle
+"Letzte Schlacht"
+END
+
+GUI:SPFinalBattle_Short
+"Finale"
+END
+
+GUI:SPArmyAirForce
+"Luftwaffe"
+END
+
+GUI:SPArmyAirForce_Short
+"Luftw."
+END
+
+GUI:SPArmyToxin
+"Toxin"
+END
+
+GUI:SPArmyNuke
+"Atom"
+END
+
+GUI:SPArmySuperweapon
+"Superwaffe"
+END
+
+GUI:SPArmySuperweapon_Short
+"Superw."
+END
+
+GUI:SPArmyTank
+"Panzer"
+END
+
+GUI:SPArmyLaser
+"Laser"
+END
+
+GUI:SPArmyStealth
+"Tarnung"
+END
+
+GUI:SPArmyInfantry
+"Infanterie"
+END
+
+GUI:SPArmyDemolition
+"Sprengstoff"
+END
+
+GUI:SPArmySpecialWeapons
+"Spezialwaffen"
+END
+
+GUI:SPArmySpecialWeapons_Short
+"Spezialw."
+END
+
+GUI:SPArmySalvage
+"Schrott"
+END
+
+GUI:SPArmyArmor
+"Panzertruppe"
+END
+
+GUI:SPReplays
+"Replays"
+END
+
+GUI:SPReplayCount
+"Replays: %d"
+END
+
+GUI:SPName
+"Name"
+END
+
+GUI:SPRecorded
+"Aufgezeichnet"
+END
+
+GUI:SPMap
+"Karte"
+END
+
+GUI:SPPlayers
+"Spieler"
+END
+
+GUI:SPLength
+"Dauer"
+END
+
+GUI:SPVersion
+"Version"
+END
+
+GUI:SPOlder
+"Älter"
+END
+
+GUI:SPOlderLine
+"Älter: mit einer anderen Version aufgezeichnet, läuft vielleicht nicht richtig ab"
+END
+
+GUI:SPSpeed
+"Tempo"
+END
+
+GUI:SPGame
+"Spiel"
+END
+
+GUI:SPEnded
+"Ende"
+END
+
+GUI:SPThisBuild
+", diese Version"
+END
+
+GUI:SPOlderBuild
+", älter"
+END
+
+GUI:SPMultiplayer
+"Mehrspieler"
+END
+
+GUI:SPSinglePlayer
+"Einzelspieler"
+END
+
+GUI:SPPlayedOut
+"Zu Ende gespielt"
+END
+
+GUI:SPQuitEarly
+"Früh verlassen"
+END
+
+GUI:SPOutOfSync
+"Nicht synchron"
+END
+
+GUI:SPLeft
+"Gegangen"
+END
+
+GUI:SPTeam
+"Team %d"
+END
+
+GUI:SPCopyToDesktop
+"Auf den Desktop"
+END
+
+GUI:SPCopyToDesktop_Short
+"Kopieren"
+END
+
+GUI:SPDelete
+"Löschen"
+END
+
+GUI:SPWatchReplay
+"Replay ansehen"
+END
+
+GUI:SPWatchReplay_Short
+"Ansehen"
+END
+
+GUI:SPSaveCount
+"Spielstände: %d"
+END
+
+GUI:SPCampaign
+"Kampagne"
+END
+
+GUI:SPMission
+"Mission"
+END
+
+GUI:SPKind
+"Art"
+END
+
+GUI:SPSaved
+"Gespeichert"
+END
+
+GUI:SPKindSaved
+"Manuell"
+END
+
+GUI:SPKindMissionStart
+"Missionsstart"
+END
+
+GUI:SPLegendMissionStart
+"Missionsstart: der Spielstand, den das Spiel zu Beginn einer Mission anlegt"
+END
+
+GUI:SPLegendOlder
+"Älter: von einer Version geschrieben, die diese nicht lesen kann, lässt sich nicht laden"
+END
+
+GUI:SPDone
+"Geschafft"
+END
+
+GUI:SPThisSave
+"Dieser Spielstand"
+END
+
+GUI:SPAhead
+"Kommt noch"
+END
+
+GUI:SPMissionOf
+"Mission %d von %d"
+END
+
+GUI:SPSavedByYou
+"Von dir gespeichert"
+END
+
+GUI:SPLoads
+"Ladbar"
+END
+
+GUI:SPLoadsYes
+"Ja, diese Version"
+END
+
+GUI:SPLoadsNo
+"Nein, ältere Version"
+END
+
+GUI:SPPlayedFor
+"Spielzeit"
+END
+
+GUI:SPFile
+"Datei"
+END
+
+GUI:SPCampaignZH
+"Zero Hour %s"
+END
+
+GUI:SPCampaignGenerals
+"Generals %s"
+END
+
+GUI:SPCampaignChallenge
+"Herausforderung: %s"
+END
+
+GUI:SPSkirmish
+"Gefecht"
+END
+
+GUI:SPWontLoad
+"Von einer älteren Version geschrieben. Diese kann ihn nicht lesen."
+END
+
+GUI:SPNoPreview
+"Keine Vorschau"
+END
+
+GUI:SPNoSaves
+"Keine Spielstände"
+END
+
+GUI:SPNewSave
+"Neuer Spielstand"
+END
+
+GUI:SPSaveLoad
+"Speichern / Laden"
+END
+
+GUI:SPHintEscEnterSaves
+"Esc bricht ab, Enter speichert"
+END
+
+GUI:ReplayBadName
+"Dieser Name geht nicht als Dateiname. Entferne / \\ : * ? \" < > |"
+END
+
+GUI:OnlineLadderNextRank
+"NÄCHSTER RANG"
+END
+
+GUI:OnlineLadderNextRank_Short
+"NÄCHSTER"
+END
+
+GUI:OnlineLadderNextAt
+"%ls bei %ls"
+END
+
+GUI:OnlineLadderToGo
+"noch %ls"
+END
+
+GUI:OnlineLadderPlacement
+"EINSTUFUNG"
+END
+
+GUI:OnlineLadderGamesToGo
+"noch %d Spiele"
+END
+
+GUI:OnlineLadderWins_Short
+"S"
+END
+
+GUI:OnlineLadderLosses_Short
+"N"
+END
+
+GUI:OnlineCardByAI_Short
+"Nach KI-Armee"
+END
+
+GUI:OnlineCardColAI_Short
+"KI-ELO"
+END
+
+GUI:OnlineCardEsc
+"Esc schließt"
+END
+
+GUI:FriendsOnline
+"%d online"
+END
+
+GUI:FriendRequest
+"ANFRAGE"
+END
+
+GUI:FriendRequestSent
+"Gesendet"
+END
+
+GUI:InARoom
+"In einem Raum · %s"
+END
+
+GUI:InAMatch
+"In einer Partie"
+END
+
+GUI:InTheLobby
+"In der Lobby"
+END
+
+GUI:FriendInvite
+"Einladen"
+END
+
+GUI:FriendRequestSentTo
+"Freundschaftsanfrage an %s gesendet."
+END
+
+GUI:FriendInviteSentTo
+"Einladung an %s gesendet."
+END
+
+GUI:FriendInvites
+"%s lädt dich ein"
+END
+
+GUI:FriendJoin
+"Beitreten"
+END
+
+GUI:FriendDecline
+"Ablehnen"
+END
+
+GUI:FriendInviteTitle
+"Einladung"
+END
+
+GUI:FriendLeaveRoom
+"Diesen Raum verlassen und beitreten?"
+END
+
+GUI:FriendError
+"Das hat nicht geklappt."
+END
+
+GUI:FriendError_not_found
+"Kein Spieler mit diesem Namen."
+END
+
+GUI:FriendError_already
+"Schon auf deiner Liste."
+END
+
+GUI:FriendError_full
+"Deine Freundesliste ist voll."
+END
+
+GUI:FriendError_rate
+"Zu viele auf einmal. Versuch es in einer Minute noch einmal."
+END
+
+GUI:FriendError_offline
+"Dieser Spieler ist offline."
+END
+
+GUI:FriendError_inmatch
+"Dieser Spieler ist in einer Partie."
+END
+
+GUI:FriendError_nogame
+"Der Raum ist nicht mehr da."
+END
+
+GUI:FriendError_unavailable
+"Freunde sind gerade nicht verfügbar."
+END
+
+GUI:FriendErrorRoomFull
+"Dieser Raum ist voll."
+END
+
+GUI:FriendErrorBuild
+"Dieser Raum spielt eine andere Version des Spiels."
+END
+
+GUI:MapPlayersCount
+"%d Spieler"
+END
+
+GUI:MapPlayersChip
+"%d SPIELER"
+END
+
+GUI:MapSupplies
+"Nachschub: %d"
+END
+
+GUI:MapTech
+"Tech: %d"
+END
+
+GUI:MapMedalEasy
+"LEICHT"
+END
+
+GUI:MapMedalMedium
+"MITTEL"
+END
+
+GUI:MapMedalHard
+"SCHWER"
+END
+
+GUI:MapMedalHardMax
+"SCHWER x%d"
+END
+
+GUI:MapNotWon
+"NOCH KEIN SIEG"
+END
+
+GUI:MapNextEasy
+"Nächste: Leicht"
+END
+
+GUI:MapNextMedium
+"Nächste: Mittel"
+END
+
+GUI:MapNextHard
+"Nächste: Schwer"
+END
+
+GUI:MapNextHardMax
+"Nächste: Schwer x%d"
+END
+
+GUI:MapNextAll
+"Alle Medaillen gewonnen"
+END
+
+GUI:MapMedalLegend
+"Medaille: dein bester Sieg, gegen einen leichten, mittleren oder schweren Gegner oder Schwer auf jedem Platz (x7)"
+END
+
+GUI:MapMedalLegend_Short
+"Medaille: bester Sieg, Leicht, Mittel, Schwer oder Schwer auf jedem Platz (x7)"
+END
+
+GUI:MapHintAccept
+"Doppelklicke eine Karte, um sie anzunehmen"
+END
+
+GUI:MapHintAccept_Short
+"Doppelklick zum Annehmen"
+END
+
+GUI:MapHintAcceptType
+"Doppelklicke einen Kartentyp, um ihn anzunehmen"
+END
+
+GUI:MapHintAcceptType_Short
+"Doppelklick zum Annehmen"
+END
+
+GUI:MapStyleTag
+"STIL"
+END
+
+GUI:RandomMapName
+"Zufallskarte"
+END
+
+GUI:RandomMapStyleOf
+"Im Stil von %s"
+END
+
+GUI:RandomMapSpots
+"%d Startpunkte"
+END
+
+GUI:RandomMapSpotsLine
+"Die Startpunkte entstehen beim Bau der Karte, bei jedem Annehmen eine neue."
+END
+
+GUI:RandomTabStatsOff
+"aus bei gespeicherten Stats"
+END
+
+GUI:MapTenantRandom
+"ZUFALLSKARTE"
+END
+
+GUI:MapTenantRandomLine
+"Eine neue Karte für diesen Raum"
+END
+
+GUI:MapTenantCount
+"%d Karten"
+END
+
+GUI:MapTenantCountOne
+"%d Karte"
+END
+
+GUI:MapNoneOwn
+"KEINE EIGENEN KARTEN"
+END
+
+GUI:MapAddOwn
+"EIGENE HINZUFÜGEN"
+END
+
+GUI:MapFolderLine
+"Eigene Karten kommen in %s"
+END
+
+GUI:FactionPickInDraw
+"%d von %d im Lostopf"
+END
+
+GUI:FactionPickTheDraw
+"DER LOSTOPF"
+END
+
+GUI:FactionPickOfArmies
+"von %d Armeen"
+END
+
+GUI:FactionPickInTheDraw
+"IM LOSTOPF"
+END
+
+GUI:FactionPickCustomLine
+"Zufall spielt eine der angehakten Armeen."
+END
+
+GUI:FactionPickObserverHead
+"Nicht im Lostopf"
+END
+
+GUI:FactionPickObserverLine
+"Sieh der Partie zu, ohne mitzuspielen."
+END
+
+GUI:FactionPickObserverMore
+"Ein Beobachter sieht die ganze Karte und die Armee jedes Spielers."
+END
+
+GUI:FactionPickFeatures
+"MERKMALE"
+END
+
+GUI:FactionPickOthers
+"DIE ANDEREN %s-ARMEEN"
+END
+
+GUI:FactionPickHintPlay
+"Doppelklicke eine Armee, um sie zu spielen · Enter bestätigt · Esc geht zurück"
+END
+
+GUI:FactionPickHintPlay_Short
+"Doppelklick zum Spielen · Esc geht zurück"
+END
+
+GUI:FactionPickHintTick
+"Klicke eine Armee an, um sie anzuhaken · Enter bestätigt · Esc geht zurück"
+END
+
+GUI:FactionPickHintTick_Short
+"Klick zum Anhaken · Esc geht zurück"
+END
+
+GUI:OnlineHubTeamLabel
+"Team"
+END
+
+GUI:OnlineHubFindTeam
+"Team suchen"
+END
+
+GUI:OnlineHubCancelSearch
+"Abbrechen"
+END
+
+GUI:OnlineHubFindingTeam
+"Suche ein Team · %s · %d:%02d"
+END
+
+GUI:OnlineHubParty
+"Gruppe"
+END
+
+GUI:OnlineHubLeaveParty
+"Verlassen"
+END
+
+GUI:OnlineHubMissions
+"Missionen"
+END
+
+GUI:OnlineMissionSolo
+"Solo"
+END
+
+GUI:OnlineMissionCoop
+"Koop"
+END
+
+GUI:OnlineMissionNext
+"Nächste Mission"
+END
+
+GUI:FriendError_locked_mission
+"Gewinne zuerst die Missionen davor."
+END
+
+GUI:FriendError_declined
+"Dein Freund wollte nicht weiterspielen."
+END
+
+GUI:CoopContinueAsk
+"Dein Freund will weiterspielen. Weiter?"
+END
+
+GUI:GameModeTeamAI
+"TEAM GEGEN KI"
+END
+
+GUI:OnlineAIAsking
+"Partie wird gestartet..."
+END
+
+GUI:OnlineAIStillWaiting
+"Der Server hat noch nicht geantwortet. Warte weiterhin."
+END
+
+GUI:OnlineInviteToParty
+"In Gruppe einladen"
+END
+
+GUI:OnlineInParty
+"Du bist in einer Gruppe. Das Schnellspiel ist nur solo."
+END
+
+GUI:LobbyOptionOn
+"An"
+END
+
+GUI:LobbyOptionOff
+"Aus"
+END
+
+GUI:LobbyChangeMap
+"Karte geändert: %ls"
+END
+
+GUI:LobbyChangeSpeed
+"Spieltempo geändert: %ls"
+END
+
+GUI:LobbyChangeCash
+"Startgeld geändert: $%d"
+END
+
+GUI:LobbyChangeSuperweapons
+"Superwaffen geändert: %ls"
+END
+
+GUI:LobbyChangeUnitLimit
+"Einheitenlimit geändert: %ls"
+END
+
+GUI:LobbyChangePeaceTime
+"Friedenszeit geändert: %ls"
+END
+
+GUI:LobbyChangeIncomeSharing
+"Einkommen teilen geändert: %ls"
+END
+
+GUI:LobbyChangeTechRespawn
+"Tech-Neuaufbau geändert: %ls"
+END
+
+GUI:LobbyChangeSupplyPile
+"Haufenlimit geändert: %ls"
+END
+
+GUI:LobbyChangeAodLevel
+"Schwierigkeit geändert: %ls"
+END
+
+GUI:LobbyChangeSlot
+"Platz %d geändert: %ls"
+END
+
+GUI:LobbyChangeSeats
+"%d Plätze geändert"
+END
+
+GUI:LobbyChangeFaction
+"%ls hat gewählt: %ls"
+END
+
+GUI:LobbyChangeColor
+"%ls hat die Farbe geändert: %ls"
+END
+
+GUI:LobbyChangeTeam
+"%ls ist Team %d beigetreten"
+END
+
+GUI:LobbyChangeTeamNone
+"%ls hat das Team verlassen"
+END
+
+GUI:LobbyChangeHandicap
+"Handicap von %ls auf %d%% gesetzt"
+END
+
+GUI:LobbyChangeMinutes
+"%d Min."
+END
+
+GUI:LobbyStartTitle
+"PARTIE STARTET"
+END
+
+GUI:LobbyStartCancelled
+"%ls hat den Start der Partie abgebrochen."
+END
+
+GUI:LobbyStartCancelledGeneric
+"Start der Partie abgebrochen."
+END
+
+GUI:GGSurrenderCountdown
+"Aufgabe in %d..."
+END
+
+GUI:GGSurrenderCancelled
+"Aufgabe abgebrochen."
+END
+
+GUI:MatchPausedBanner
+"PAUSE durch %ls (%d/%d übrig) - tippe /resume"
+END
+
+GUI:MatchPausedBy
+"%ls hat das Spiel pausiert (%d/%d Pausen übrig)."
+END
+
+GUI:MatchResumedBy
+"%ls hat das Spiel fortgesetzt."
+END
+
+GUI:MatchAlreadyPaused
+"Das Spiel ist bereits pausiert."
+END
+
+GUI:MatchPauseNoRemaining
+"Du hast alle %d Pausen für diese Partie verbraucht."
+END
+
+GUI:MatchResume
+"Fortsetzen"
+END
+
+GUI:TouchAttack
+"ANGRIFF"
+END
+
+GUI:TouchSelect
+"AUSWÄHLEN"
+END
+
+GUI:TouchMove
+"BEWEGEN"
+END
+
+GUI:TouchStop
+"STOPP"
+END
+
+GUI:TouchRally
+"SAMMELPUNKT"
+END
+
+GUI:TouchRally_Short
+"SAMMELN"
+END
+
+GUI:TouchSelectArmy
+"ARMEE AUSWÄHLEN"
+END
+
+GUI:TouchPowers
+"KRÄFTE"
+END
+
+GUI:TouchSell
+"VERKAUFEN"
+END
+
+GUI:TouchRepair
+"REPARIEREN"
+END
+
+GUI:TouchNoneSelected
+"Nichts ausgewählt"
+END
+
+GUI:TouchSelected
+"%d ausgewählt"
+END
+
+GUI:TouchUnits
+"%d Einheiten"
+END
+
+GUI:TouchProduce
+"EINHEITEN"
+END
+
+GUI:TouchBuild
+"BAUEN"
+END
+
+GUI:TouchStrike_Short
+"ANGRIFF"
+END
+
+GUI:TouchStrikeSelected
+"Auswahl"
+END
+
+GUI:TouchCapture
+"EINNEHMEN"
+END
+
+GUI:TouchCapture_Short
+"NEHMEN"
+END
+
+GUI:TouchCaptureGoing
+"Unterwegs"
+END
+
+GUI:TouchMore
+"MEHR"
+END
+
+GUI:TouchPlace
+"PLATZIEREN"
+END
+
+GUI:TouchPlace_Short
+"SETZEN"
+END
+
+GUI:TouchTeam
+"TEAM"
+END
+
+GUI:TouchNewTeam
+"NEU"
+END
+
+GUI:TouchUnitList
+"EINHEITEN"
+END
+
+GUI:TouchUpgrades
+"UPGRADES"
+END
+
+GUI:TouchAbilities
+"FÄHIGKEITEN"
+END
+
+GUI:TouchGarrison
+"BESETZEN"
+END
+
+GUI:TouchGarrison_Short
+"REIN"
+END
+
+GUI:TouchEvacuate
+"EVAKUIEREN"
+END
+
+GUI:TouchFill
+"FÜLLEN"
+END
+
+GUI:TouchOne
+"EINER"
+END
+
+GUI:TouchAll
+"ALLE"
+END
+
+GUI:TouchBase
+"BASIS"
+END
+
+GUI:TouchProduction
+"PRODUKTION"
+END
+
+GUI:TouchProduction_Short
+"PROD."
+END
+
+GUI:TouchDefence
+"VERTEIDIGUNG"
+END
+
+GUI:TouchDefence_Short
+"VERT."
+END
+
+GUI:TouchSupport
+"SUPPORT"
+END
+
+GUI:TouchSupport_Short
+"SUPP."
+END
+
+GUI:TouchInfantry
+"INFANTERIE"
+END
+
+GUI:TouchInfantry_Short
+"INF."
+END
+
+GUI:TouchVehicles
+"FAHRZEUGE"
+END
+
+GUI:TouchVehicles_Short
+"FAHRZ."
+END
+
+GUI:TouchAircraft
+"FLUGZEUGE"
+END
+
+GUI:TouchAircraft_Short
+"LUFT"
+END
+
+GUI:TouchWorker
+"ARBEITER"
+END
+
+GUI:TouchArmy
+"ARMEE"
+END
+
+GUI:TouchBarracks
+"KASERNE"
+END
+
+GUI:TouchFactory
+"FABRIK"
+END
+
+GUI:TouchAirfield
+"FLUGFELD"
+END
+
+GUI:TouchOwnBuilding
+"GEBÄUDE"
+END
+
+GUI:TouchContext
+"KONTEXT"
+END
+
+GUI:TouchNone
+"NICHTS"
+END
+
+GUI:TouchNoRadar
+"KEIN RADAR"
+END
+
+GUI:TouchNoRadarLine
+"Tippe auf die Karte, um die Kamera zu bewegen"
+END
+
+GUI:TouchNorth
+"N"
+END
+
+GUI:TouchPromote
+"BEFÖRDERN"
+END
+
+GUI:TouchFire
+"FEUER"
+END
+
+GUI:TouchForce
+"ERZWINGEN"
+END
+
+GUI:TouchForce_Short
+"FEUER"
+END
+
+GUI:TouchRoute
+"ROUTE"
+END
+
+GUI:TouchRoute_Short
+"WEG"
+END
+
+GUI:TouchCharge
+"STURM"
+END
+
+GUI:TouchCancel
+"ABBRECHEN"
+END
+
+GUI:TouchPromotePoints
+"PUNKTE"
+END
+
+GUI:TouchPromoteBuy
+"KAUFEN"
+END
+
+GUI:TouchPromotePick
+"WÄHLEN"
+END
+
+GUI:TouchNoArmy
+"KEINE ARMEE"
+END
+
+GUI:TouchChatTab
+"CHAT"
+END
+
+GUI:TouchChatEveryone
+"ALLE"
+END
+
+GUI:TouchChatObservers
+"BEOBACHTER"
+END
+
+GUI:TouchChatAllies
+"VERBÜNDETE"
+END
+
+GUI:TouchChatSend
+"SENDEN"
+END
+
+GUI:TouchChatEmpty
+"Noch keine Nachrichten"
+END
+
+GUI:TouchQuickAttack
+"Angriff!"
+END
+
+GUI:TouchQuickHelp
+"Hilfe!"
+END
+
+GUI:TouchQuickMoney
+"Brauche Geld"
+END
+
+GUI:TouchQuickGG
+"Gutes Spiel"
+END
+
+GUI:TouchMute
+"STUMM"
+END
+
+GUI:TouchUnmute
+"TON AN"
+END
+
+GUI:TouchMessage
+"NACHRICHT"
+END
+
+GUI:TouchLaneShop
+"SHOP"
+END
+
+GUI:TouchLaneScan
+"Scan"
+END
+
+GUI:TouchLaneReady
+"Bereit"
+END
+
+GUI:TouchLaneRank
+"Rangaufstieg"
+END
+
+GUI:TouchWaves
+"WELLEN"
+END
+
+GUI:TouchSheetNextWave
+"Nächste Welle"
+END
+
+GUI:TouchSheetKillPay
+"Abschussprämie"
+END
+
+GUI:TouchSheetPerPoint
+"$%d pro Punkt"
+END
+
+GUI:TouchSheetYourLane
+"Deine Lane"
+END
+
+GUI:TouchSheetComing
+"Als Nächstes"
+END
+
+GUI:TouchSheetLanes
+"Lanes"
+END
+
+GUI:TouchSheetClear
+"Lane frei"
+END
+
+GUI:TouchSheetSurvived
+"Überlebt"
+END
+
+GUI:TouchSheetNoGate
+"Tor unbekannt"
+END
+
+GUI:TouchSheetBossLine
+"%s führt die nächste Welle an"
+END
+
+GUI:TouchSheetBloodLine
+"Blutmond: Die Nacht bringt einen Boss"
+END
+
+GUI:TouchSheetSeats
+"Plätze"
+END
+
+GUI:TouchPhaseDay
+"Tag"
+END
+
+GUI:TouchPhaseDusk
+"Abend"
+END
+
+GUI:TouchPhaseNight
+"Nacht"
+END
+
+GUI:TouchPhaseDawn
+"Morgen"
+END
+
+GUI:OptionsAsSetMore
+"+%d weitere"
+END
+
+GUI:OptionsRowsBelow
+"%d WEITERE UNTEN"
+END
+
+GUI:OptionsRowsAbove
+"%d WEITERE OBEN"
+END
+
+GUI:GameModeKothFact
+"Halte den Hügel, siege nach Punkten"
+END
+
+GUI:GameModeKothSeats
+"2 BIS 8, FREIE TEAMS"
+END
+
+GUI:GameModeKothSolo
+"DU UND DIE KI"
+END
+
+GUI:KothTargetLabel
+"Siegpunkte"
+END
+
+TOOLTIP:KothTarget
+"Punkte, die ein Team zum Sieg braucht. Wer das Gebäude auf dem Hügel hält, bekommt einen Punkt pro Sekunde."
+END
+
+GUI:KothTimeLabel
+"Zeitlimit"
+END
+
+TOOLTIP:KothTime
+"Läuft die Zeit ab, gewinnt das Team mit den meisten Punkten. Bei Gleichstand geht es weiter, bis der nächste Punkt entscheidet."
+END
+
+GUI:KothUnlimited
+"Ohne"
+END
+
+OBJECT:KothTower
+"Hügelturm"
+END
+
+GUI:KothMinutes
+"%d Min."
+END
+
+GUI:KothTaken
+"%ls hat den Hügel eingenommen."
+END
+
+GUI:KothHill
+"HÜGEL"
+END
+
+GUI:KothNobody
+"Niemand"
+END
+
+GUI:KothTimeLeft
+"ZEIT"
+END
+
+GUI:KothGoal
+"ZIEL"
+END
+
+GUI:GameModeDeathmatch
+"DEATHMATCH"
+END
+
+GUI:GameModeDeathmatchFact
+"Jeder Abschuss zählt"
+END
+
+GUI:GameModeDeathmatchSeats
+"2 BIS 8, FREIE TEAMS"
+END
+
+GUI:DeathmatchTargetLabel
+"Abschussziel"
+END
+
+TOOLTIP:DeathmatchTarget
+"Abschüsse, die ein Team zum Sieg braucht. Jede zerstörte feindliche Einheit zählt einen; Gebäude zählen nicht."
+END
+
+TOOLTIP:DeathmatchTime
+"Läuft die Zeit ab, gewinnt das Team mit den meisten Abschüssen. Bei Gleichstand geht es weiter, bis der nächste Abschuss entscheidet."
+END
+
+GUI:PhotoMode
+"FOTOMODUS"
+END
+
+GUI:PhotoModeArrows
+"Pfeile"
+END
+
+GUI:PhotoModeMouse
+"Maus"
+END
+
+GUI:PhotoModeWheel
+"Mausrad"
+END
+
+GUI:PhotoModeFly
+"Fliegen"
+END
+
+GUI:PhotoModeLook
+"Umsehen"
+END
+
+GUI:PhotoModeLens
+"Objektiv"
+END
+
+GUI:PhotoModeHeight
+"Höhe"
+END
+
+GUI:PhotoModeFaster
+"Schneller"
+END
+
+GUI:PhotoModePhoto
+"Foto"
+END
+
+GUI:PhotoModeBack
+"Zurück"
+END

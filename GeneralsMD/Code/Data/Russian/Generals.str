@@ -21685,3 +21685,4591 @@ END
 TOOLTIP:OnlineKeepSignedIn
 "Ваш пароль никогда не сохраняется"
 END
+
+GUI:SignalDangerPlaced
+"%s: здесь опасно, отходим!"
+END
+
+GUI:SignalHelpPlaced
+"%s: помогите мне здесь!"
+END
+
+GUI:SignalOnMyWayPlaced
+"%s: иду сюда!"
+END
+
+GUI:PingAttack
+"Атака"
+END
+
+GUI:PingDefend
+"Оборона"
+END
+
+GUI:PingLook
+"Смотрите сюда"
+END
+
+GUI:PingDanger
+"Опасность"
+END
+
+GUI:PingHelp
+"Помощь"
+END
+
+GUI:PingOnMyWay
+"Уже иду"
+END
+
+GUI:RenderScale
+"Масштаб рендера"
+END
+
+GUI:Upscaler
+"Апскейлер"
+END
+
+GUI:LowLatency
+"Низк. задержка"
+END
+
+GUI:LowLatency0
+"Выкл."
+END
+
+GUI:LowLatency1
+"Вкл."
+END
+
+GUI:LowLatency2
+"Вкл. + ускор."
+END
+
+GUI:FrameGeneration
+"Генер. кадров"
+END
+
+GUI:Upscaler0
+"Билинейный"
+END
+
+GUI:Upscaler1
+"FSR 1"
+END
+
+GUI:Upscaler2
+"DLSS"
+END
+
+GUI:DepthOfField
+"Глубина резк."
+END
+
+GUI:DepthOfField0
+"Выкл."
+END
+
+GUI:DepthOfField1
+"Как в кино"
+END
+
+GUI:DepthOfField2
+"Тилт-шифт"
+END
+
+GUI:Sharpening
+"Резкость"
+END
+
+GUI:SunSize
+"Размер солнца"
+END
+
+GUI:TracedLightResolution
+"Разреш. лучей"
+END
+
+GUI:LightBounces
+"Отскоки света"
+END
+
+GUI:RayDenoiser
+"Шумоподавление"
+END
+
+GUI:UnitContrast
+"Контраст юнитов"
+END
+
+GUI:GraphicsApi
+"Графич. API"
+END
+
+GUI:GraphicsApi0
+"Direct3D 11"
+END
+
+GUI:GraphicsApi1
+"Direct3D 9"
+END
+
+GUI:GraphicsDeviceRemovedHint
+"Видеокарта не справилась с текущими настройками графики. Запустите игру снова, откройте «Настройки» > «Графика», сдвиньте «Скорость/кач-во» на низкий уровень и выключите «Затенение AO». Если это повторится, обновите драйвер видеокарты."
+END
+
+GUI:FrameRateLimit5
+"180 FPS"
+END
+
+GUI:FrameRateLimit6
+"165 FPS"
+END
+
+GUI:FrameRateLimit7
+"30 FPS"
+END
+
+GUI:Smoke3
+"Выкл."
+END
+
+GUI:TouchDragSpeed
+"Скор. перетаск."
+END
+
+TOOLTIP:TouchDragSpeed
+"Как быстро камера следует за двумя пальцами, которые тянут карту. Применяется после нажатия «Принять»."
+END
+
+GUI:TouchLayout
+"Управление"
+END
+
+GUI:TouchLayout0
+"Android"
+END
+
+GUI:TouchLayout1
+"ПК"
+END
+
+GUI:TouchLayoutPick
+"Выберите управление"
+END
+
+GUI:AnnouncerVolume
+"Диктор"
+END
+
+GUI:MasterVolume_Short
+"Общая"
+END
+
+GUI:MusicVolume_Short
+"Музыка"
+END
+
+GUI:SFXVolume_Short
+"Эффекты"
+END
+
+GUI:VoiceVolume_Short
+"Голоса"
+END
+
+GUI:AmbientVolume_Short
+"Фон"
+END
+
+GUI:MenuBackground
+"Карта в меню"
+END
+
+TOOLTIP:MenuBackground
+"Бой, который идёт на фоне меню."
+END
+
+GUI:IncomeSound
+"Звук дохода"
+END
+
+GUI:SkipIntro
+"Без заставки"
+END
+
+TOOLTIP:SkipIntro
+"Игра открывается сразу в главном меню, без логотипа и вступительного ролика. Вступает в силу при следующем запуске игры."
+END
+
+GUI:SkipCutscenes
+"Без роликов"
+END
+
+TOOLTIP:SkipCutscenes
+"Никаких роликов в кампании и Испытании генералов: ни на брифинге, ни в миссии, ни в финале."
+END
+
+GUI:DisableAIContent
+"Без контента ИИ"
+END
+
+TOOLTIP:DisableAIContent
+"Отключает созданных нейросетью дикторов режимов, а созданные ею портреты сторон и карточки режимов заменяет классической графикой и рисованными эмблемами. Улучшенные текстуры остаются."
+END
+
+GUI:ScreenFlashes
+"Вспышки экрана"
+END
+
+TOOLTIP:ScreenFlashes
+"На некоторых картах весь экран вспыхивает белым от молнии, а в некоторых миссиях от взрыва. Снимите галочку, чтобы экран не мигал. Применяется после нажатия «Принять»."
+END
+
+GUI:AllyViews
+"Камеры союзн."
+END
+
+TOOLTIP:AllyViews
+"Камеры и курсоры союзников на миникарте, каждый своего цвета. Если выключить, ваши тоже не передаются."
+END
+
+GUI:IncomeReadout
+"Доход"
+END
+
+GUI:IncomeReadout0
+"Выкл."
+END
+
+GUI:IncomeReadout1
+"В секунду"
+END
+
+GUI:IncomeReadout2
+"В минуту"
+END
+
+GUI:IncomeReadoutSecond
+"+%d/с"
+END
+
+GUI:IncomeReadoutMinute
+"+%d/мин"
+END
+
+GUI:DamageNumbers
+"Цифры урона"
+END
+
+TOOLTIP:DamageNumbers
+"Урон от попадания всплывает над юнитом красным."
+END
+
+GUI:IdleWorkerCamera
+"Камера к рабоч."
+END
+
+TOOLTIP:IdleWorkerCamera
+"Кнопка и клавиша свободного рабочего переводят к нему камеру."
+END
+
+GUI:GridKeys
+"Клавиши сетки"
+END
+
+GUI:GroupProduction
+"Найм в отряд"
+END
+
+OPTIONTIP:GroupProduction
+"Выберите отряд по номеру, и откроется лоток с его юнитами; всё, что вы в нём закажете, войдёт в этот отряд. Если выключить, номер только выбирает отряд."
+END
+
+GUI:TargetMarkers
+"Метки цели"
+END
+
+GUI:TargetMarkers0
+"Reforged"
+END
+
+GUI:TargetMarkers1
+"Классические"
+END
+
+GUI:ProductionBadge
+"Значок завода"
+END
+
+GUI:ProductionBadge0
+"Reforged"
+END
+
+GUI:ProductionBadge1
+"Всегда"
+END
+
+GUI:ProductionBadge2
+"Выкл."
+END
+
+GUI:SupplyRegrow
+"Восполн. куч"
+END
+
+TOOLTIP:SupplyRegrow
+"Выработанная куча ресурсов со временем наполняется снова, а рядом с центром снабжения быстрее. Если выключить, пустая куча так и останется пустой."
+END
+
+GUI:ExtremeAI
+"Доп. доход ИИ"
+END
+
+TOOLTIP:ExtremeAI
+"Компьютерные игроки получают дополнительный доход."
+END
+
+GUI:AISurrender
+"Сдача ИИ"
+END
+
+TOOLTIP:AISurrender
+"Компьютерные игроки сдаются, когда явно разбиты. Выключите, чтобы сражаться до последнего здания."
+END
+
+GUI:FearlessAI
+"Бесстрашный ИИ"
+END
+
+TOOLTIP:FearlessAI
+"Компьютерные игроки без передышки бросают на врага всю армию и никогда не отступают."
+END
+
+GUI:Captain
+"Один флаг"
+END
+
+GUI:CaptainNoComputers
+"Один флаг: без компьютерных игроков."
+END
+
+GUI:CaptainNeedsTeams
+"Один флаг: каждому игроку нужна команда."
+END
+
+GUI:CaptainTeamOfOne
+"Для старта в каждой команде нужно не меньше 2 игроков."
+END
+
+GUI:CaptainTwoTeams
+"Один флаг: нужно не меньше двух команд."
+END
+
+GUI:SmallMap
+"Кочевник"
+END
+
+GUI:SmallMapNoComputers
+"Кочевник: без компьютерных игроков."
+END
+
+OBJECT:SmallMapOilDerrick
+"Нефтяная вышка"
+END
+
+CONTROLBAR:ConstructSmallMapOilDerrick
+"&Нефтяная вышка"
+END
+
+CONTROLBAR:ToolTipBuildSmallMapOilDerrick
+"Приносит $200 каждые 12 секунд. Единственный доход в режиме «Кочевник»."
+END
+
+GUI:UnitLimitOff
+"Без лимита"
+END
+
+GUI:UnitLimitAuto
+"Авто (840)"
+END
+
+GUI:UnitLimitFormat
+"%d на игрока"
+END
+
+GUI:ObsConPlayers
+"ИГРОКИ"
+END
+
+GUI:ObsConHighest
+"МАКСИМУМ"
+END
+
+GUI:ObsConReady
+"ГОТОВО"
+END
+
+GUI:ObsConCamFree
+"СВОБОДНАЯ"
+END
+
+GUI:ObsConCamFollow
+"ЗА ИГРОКОМ"
+END
+
+GUI:ObsConCamDirector
+"РЕЖИССЁР"
+END
+
+GUI:ObsConStatIncome_Short
+"ДОХ."
+END
+
+GUI:ObsConStatBuilds_Short
+"ПР-ВО"
+END
+
+GUI:ObsConStatSuper_Short
+"СУП."
+END
+
+GUI:ObsConTipStandings
+"Сводка"
+END
+
+GUI:ObsConTipStandingsLine
+"Показатели каждого игрока; щёлкните столбец, чтобы отсортировать"
+END
+
+GUI:ObsConTipVisionAll
+"Обзор: все"
+END
+
+GUI:ObsConTipVisionAllLine
+"Карта и радар показывают всё, что видят игроки"
+END
+
+GUI:ObsConTipVisionTeam
+"Обзор: команда"
+END
+
+GUI:ObsConTipVisionTeamLine
+"То, что видит команда выбранного игрока"
+END
+
+GUI:ObsConTipVisionPlayer
+"Обзор: игрок"
+END
+
+GUI:ObsConTipVisionPlayerLine
+"То, что видит выбранный игрок"
+END
+
+GUI:ObsConTipChat
+"Чат"
+END
+
+GUI:ObsConTipChatLine
+"Написать всем в матче"
+END
+
+GUI:ObsConTipOptions
+"Настройки"
+END
+
+GUI:ObsConTipOptionsLine
+"Звук, картинка и клавиши"
+END
+
+GUI:ObsConTipQuit
+"Меню"
+END
+
+GUI:ObsConTipQuitLine
+"Выйти из матча"
+END
+
+GUI:ObsConMap
+"КАРТА"
+END
+
+GUI:ObsConLength
+"ВРЕМЯ"
+END
+
+GUI:ObsConSpeed
+"СКОРОСТЬ"
+END
+
+GUI:ObsConObservers
+"НАБЛЮДАТЕЛИ"
+END
+
+GUI:ObsConCamera
+"КАМЕРА"
+END
+
+GUI:ObsConStandings
+"СВОДКА"
+END
+
+GUI:ObsConWatching
+"Наблюдение"
+END
+
+GUI:ObsConFollowHint
+"Щёлкните строку, чтобы следить за игроком"
+END
+
+GUI:ObsConKillsLost
+"У / П"
+END
+
+GUI:ObsConKillsLostKey
+"убито / потеряно"
+END
+
+GUI:ObsConRank
+"звание"
+END
+
+GUI:ObsConBuilding
+"в производстве"
+END
+
+GUI:ObsConNextSuper
+"следующее супероружие"
+END
+
+GUI:ObsConUnits
+"ЮНИТЫ"
+END
+
+GUI:ObsConBuildings
+"ЗДАНИЯ"
+END
+
+GUI:ObsAiPlays
+"СТИЛЬ"
+END
+
+GUI:ObsAiTarget
+"ЦЕЛЬ"
+END
+
+GUI:ObsAiSaving
+"КОПИТ НА"
+END
+
+GUI:ObsAiNoTarget
+"пока нет"
+END
+
+GUI:HotkeysCommandOBSERVER_TOGGLE_STANDINGS
+"Сводка вкл/выкл"
+END
+
+GUI:HotkeysCommandOBSERVER_VISION_CYCLE
+"Следующий обзор"
+END
+
+TOOLTIP:FoliageQuality
+"Сколько всего растёт на земле. Низкое: пучки травы, кусты и камни. Среднее: объёмная трава вместо пучков. Высокое: залитые солнцем кроны и листва, сквозь которую проходит свет. Ультра: густая трава и кусты, цветущие поляны, а за краем поля боя и на скалах лес. Только для вида: юниты проходят насквозь. Только Direct3D 11 и не в классической графике. Применяется после нажатия «Принять»."
+END
+
+GUI:TerrainRelief
+"Рельеф земли"
+END
+
+TOOLTIP:TerrainRelief
+"Камни, трещины и гребни на земле ловят солнце и отбрасывают свою тень, а на стыке двух видов земли песок ложится между камнями, а не расплывается поверх них. Только Direct3D 11 и не в классической графике. Применяется после нажатия «Принять»."
+END
+
+GUI:SnowCover
+"Снежный покров"
+END
+
+TOOLTIP:SnowCover
+"На зимних картах поверх белой земли лежат сугробы. Танки, грузовики и солдаты оставляют в снегу следы, которые заметает примерно за полторы минуты, если идёт снег, и за три, если нет. Только для вида: снег никого не замедляет, а следы в тумане войны ничего не выдают. Только Direct3D 11 и не в классической графике."
+END
+
+GUI:Ragdoll
+"Рэгдолл"
+END
+
+TOOLTIP:Ragdoll
+"Погибший солдат обмякает и падает туда, куда его толкнул выстрел или взрыв, вместо анимации смерти. Только для вида: где лежит тело и когда оно исчезнет, не меняется, а другие игроки видят по своей настройке. Не работает в классической графике. Действует со следующей смерти после нажатия «Принять»."
+END
+
+GUI:KeepWrecks
+"Обломки на поле"
+END
+
+TOOLTIP:KeepWrecks
+"Остов подбитой машины и руины здания остаются лежать там, где упали, а не догорают за несколько секунд. Их убирает проехавшая насквозь техника или новое здание на этом месте. Исчезают только отлетевшие куски. Только для вида: обломки ничему не мешают, а другие игроки видят по своей настройке. Только Direct3D 11 и не в классической графике."
+END
+
+GUI:HotkeysShow
+"Показать"
+END
+
+GUI:HotkeysOffLayout
+"В раскладке «%s» нет клавиши %s."
+END
+
+GUI:HotkeysKeyboard
+"Клавиатура"
+END
+
+GUI:HotkeysImport
+"Импорт"
+END
+
+GUI:HotkeysExport
+"ЭКСПОРТ"
+END
+
+GUI:HotkeysFolder
+"ПАПКА"
+END
+
+GUI:HotkeysExported
+"Сохранено как %s."
+END
+
+GUI:HotkeysExportFailed
+"Не удалось записать %s."
+END
+
+GUI:HotkeysNoKeysIn
+"В файле %s нет клавиш."
+END
+
+GUI:HotkeysImported0
+"Классические клавиши загружены из %s. «Принять» сохранит их."
+END
+
+GUI:HotkeysImported1
+"Клавиши для сетки загружены из %s. «Принять» сохранит их."
+END
+
+GUI:HotkeysCommandBEGIN_FORCEATTACK
+"Принудительная атака (удерживать)"
+END
+
+GUI:HotkeysCommandBEGIN_PATH_BUILD
+"Линия стены (удерживать)"
+END
+
+GUI:HotkeysCommandFOLLOW
+"Следовать"
+END
+
+GUI:HotkeysCommandOPTIONS
+"Меню"
+END
+
+GUI:HotkeysCommandTOGGLE_KEY_GRID_TRAY
+"Лоток отряда"
+END
+
+GUI:ScoreMatch
+"Матч"
+END
+
+GUI:SuperweaponParticleUplinkCannon_Short
+"Частичная"
+END
+
+GUI:SupW_SuperweaponParticleUplinkCannon_Short
+"Ионная"
+END
+
+GUI:Lazr_SuperweaponParticleUplinkCannon_Short
+"Частичная"
+END
+
+GUI:SuperweaponNeutronMissile_Short
+"Ядерная"
+END
+
+GUI:Nuke_SuperweaponNeutronMissile_Short
+"Ядерная"
+END
+
+GUI:SuperweaponScudStorm_Short
+"Scud"
+END
+
+GUI:RandomMapSymmetric
+"Симметричная"
+END
+
+GUI:RandomMapThemeTemperate
+"Умеренная зона"
+END
+
+GUI:RandomMapThemeDesert
+"Пустыня"
+END
+
+GUI:RandomMapThemeWinter
+"Зима"
+END
+
+GUI:RandomMapThemeSteppe
+"Степь"
+END
+
+GUI:RandomMapThemeAlpine
+"Альпы"
+END
+
+GUI:RandomMapThemeBadlands
+"Каньоны"
+END
+
+GUI:RandomMapTeamLayout
+"Команд: %d, в каждой по %d"
+END
+
+GUI:AodLives
+"Жизни"
+END
+
+GUI:AodWave
+"Волна"
+END
+
+GUI:AodNext
+"Далее"
+END
+
+GUI:AodBoss
+"БОСС"
+END
+
+GUI:AodAir
+"ВОЗДУХ"
+END
+
+GUI:AodDanger
+"ОПАСНО"
+END
+
+GUI:AodBuffEmp
+"ЭМИ"
+END
+
+GUI:AodBuffToxin
+"ТОКС"
+END
+
+GUI:AodBuffFlame
+"ОГОНЬ"
+END
+
+GUI:AodBuffRocket
+"РКТ"
+END
+
+GUI:AodBuffAP
+"ББ"
+END
+
+GUI:AodBuffRadiation
+"РАД"
+END
+
+GUI:AodSurvived
+"Выдержано волн: %d"
+END
+
+GUI:AodHeldOut
+"%s, выдержано волн: %d"
+END
+
+GUI:OnlineLoginBannedReason
+"Этот аккаунт заблокирован: %ls"
+END
+
+GUI:OnlineLoginBannedUntil
+"Этот аккаунт заблокирован до %ls."
+END
+
+GUI:OnlineLoginBannedUntilReason
+"Этот аккаунт заблокирован до %ls: %ls"
+END
+
+GUI:OnlineAIRefused_partner
+"Ваш напарник по группе не ответил. Вы оба должны быть на главной странице сетевой игры."
+END
+
+GUI:OnlineAIRefused_partnerbuild
+"Файлы игры вашего напарника отличаются от выпуска. Ему нужно обновить игру через лаунчер."
+END
+
+GUI:OnlineAIRefused_partnerbusy
+"Ваш напарник по группе в другом матче или в поиске."
+END
+
+SKIN:Nightfall
+"СУМРАК"
+END
+
+GUI:OnlineUnrated_teamai
+"Командные матчи против ИИ пока не идут в рейтинг."
+END
+
+GUI:HudLayout3
+"Сетка клавиш"
+END
+
+GUI:ApocalypseBossComing
+"Кровавая луна: %ls идёт вместе с мертвецами."
+END
+
+GUI:ApocalypseSurvived
+"Выдержано: %s"
+END
+
+GUI:ApocalypseHudDay
+"ДЕНЬ %d"
+END
+
+GUI:ApocalypseHudNight
+"НОЧЬ %d"
+END
+
+GUI:ApocalypseHudGate
+"ВОРОТА %d"
+END
+
+GUI:ApocalypseHudWave
+"ВОЛНА %d"
+END
+
+GUI:ApocalypseHudBosses
+"БОССОВ: %d"
+END
+
+GUI:ApocalypseHeldOut
+"%s, выдержано: %s"
+END
+
+GUI:DirectStrikeSkirmish
+"Схватка"
+END
+
+GUI:DirectStrikeLan
+"LAN"
+END
+
+GUI:DirectStrikeOnline
+"Онлайн"
+END
+
+GUI:DirectStrikeTakeSeat
+"ЗАНЯТЬ МЕСТО"
+END
+
+GUI:DirectStrikeAddComputer
+"ДОБАВИТЬ КОМПЬЮТЕР"
+END
+
+GUI:DirectStrikeMoveHere
+"ПЕРЕСЕСТЬ СЮДА"
+END
+
+GUI:DirectStrikeTeamsLabel
+"КОМАНДЫ"
+END
+
+TOOLTIP:DirectStrikeTeams
+"Мест в команде. Если уменьшить, лишние места закроются, но никого из сидящих не выгонят."
+END
+
+TOOLTIP:DirectStrikeMixed
+"Каждое место получает случайный набор юнитов из всех армий."
+END
+
+GUI:DirectStrikeSpeedLabel
+"СКОРОСТЬ"
+END
+
+GUI:DirectStrikeHost
+"ХОЗЯИН"
+END
+
+GUI:DirectStrikeWaiting
+"ОЖИДАНИЕ"
+END
+
+GUI:DirectStrikeWaitingFor
+"ЖДЁМ ИГРОКОВ: %d"
+END
+
+GUI:DirectStrikeWaitingForOne
+"ЖДЁМ 1 ИГРОКА"
+END
+
+GUI:DirectStrikeAllReady
+"ВСЕ ГОТОВЫ"
+END
+
+GUI:DirectStrikeFortress
+"Крепость"
+END
+
+GUI:DirectStrikePlot
+"Участок игрока"
+END
+
+GUI:DirectStrikePlotOpen
+"Свободный участок"
+END
+
+GUI:DirectStrikeYou
+"Вы"
+END
+
+GUI:DirectStrikeTypeToChat
+"Введите сообщение"
+END
+
+GUI:DirectStrikeSend
+"ОТПРАВИТЬ"
+END
+
+GUI:DirectStrikePing
+"%d мс"
+END
+
+GUI:LaneReveal
+"Скан шпионским спутником  $%d"
+END
+
+GUI:LaneYourWave
+"Ваша волна через %s"
+END
+
+GUI:LaneReadyTip
+"Щёлкните, чтобы начать следующую волну (%d/%d)"
+END
+
+GUI:LaneReadyWaiting
+"Готово (%d/%d) - щёлкните для отмены"
+END
+
+GUI:LanePreFilledTip
+"Внутри уже есть пехота: %d (изменить нельзя)"
+END
+
+GUI:LaneYou
+"ВЫ"
+END
+
+GUI:LaneArmyTip
+"Армия на участках"
+END
+
+GUI:LaneMiddleTip
+"Удерживайте рубеж за центром, и доход вырастет на четверть"
+END
+
+GUI:LaneFrontTip
+"Фронт: наш натиск синий, их красный"
+END
+
+TOOLTIP:MainMenuSolo
+"Кампании, Испытание генералов и схватка с компьютером."
+END
+
+TOOLTIP:MainMenuMulti
+"Создать игру в локальной сети или войти в неё."
+END
+
+TOOLTIP:MainMenuMultiLocked
+"Обновите игру, чтобы играть по сети."
+END
+
+TOOLTIP:MainMenuOnline
+"Быстрая игра, свои комнаты и рейтинг."
+END
+
+TOOLTIP:MainMenuLoad
+"Продолжить сохранённую игру или посмотреть повтор."
+END
+
+TOOLTIP:MainMenuOptions
+"Экран, звук, управление, клавиши и язык."
+END
+
+TOOLTIP:MainMenuCredits
+"Те, кто создал игру и это издание."
+END
+
+TOOLTIP:MainMenuExit
+"Закрыть игру."
+END
+
+TOOLTIP:MainMenuUSA
+"Кампания США с любой миссии."
+END
+
+TOOLTIP:MainMenuGLA
+"Кампания ГЛА с любой миссии."
+END
+
+TOOLTIP:MainMenuChina
+"Кампания Китая с любой миссии."
+END
+
+TOOLTIP:MainMenuChallenge
+"Победите остальных генералов одного за другим."
+END
+
+TOOLTIP:MainMenuSkirmish
+"Матч против компьютера на любой карте и по вашим правилам."
+END
+
+TOOLTIP:MainMenuMods
+"Direct Strike или Apocalypse против компьютера."
+END
+
+TOOLTIP:MainMenuLoadGame
+"Продолжить с сохранения."
+END
+
+TOOLTIP:MainMenuReplay
+"Посмотреть записанный матч."
+END
+
+TOOLTIP:MainMenuGenerals
+"Оригинальная кампания 2003 года."
+END
+
+TOOLTIP:MainMenuZH
+"Кампания Zero Hour."
+END
+
+TOOLTIP:MainMenuMission
+"Начать кампанию с этой миссии."
+END
+
+TOOLTIP:MainMenuEasy
+"Враг послабее, чтобы освоить миссию."
+END
+
+TOOLTIP:MainMenuMedium
+"Миссия такая, какой её задумали."
+END
+
+TOOLTIP:MainMenuHard
+"Враг сильнее, и юнитов у него больше."
+END
+
+TOOLTIP:MainMenuBack
+"На уровень выше."
+END
+
+GUI:MainMenuMission
+"Миссия"
+END
+
+GUI:MainMenuDifficulty
+"Сложность"
+END
+
+GUI:MainMenuExitTitle
+"Выход из игры"
+END
+
+GUI:MainMenuExitMessage
+"Выйти на рабочий стол?"
+END
+
+GUI:CreditsReforged
+"Zero Hour Reforged"
+END
+
+GUI:CreditsLead
+"Руководитель проекта"
+END
+
+GUI:CreditsPort
+"Порт для macOS и Linux"
+END
+
+GUI:HintEscBack
+"Esc: назад"
+END
+
+GUI:HintEscNoEnterYes
+"Esc: нет  ·  Enter: да"
+END
+
+GUI:HintEscEnterNo
+"Esc и Enter: нет"
+END
+
+GUI:HintEscCancelEnterYes
+"Esc: отмена  ·  Enter: да"
+END
+
+GUI:HintEscCancelEnterNo
+"Esc: отмена  ·  Enter: нет"
+END
+
+GUI:HintEscCancelEnterOk
+"Esc: отмена  ·  Enter: OK"
+END
+
+GUI:HintEscEnterOk
+"Esc и Enter: OK"
+END
+
+GUI:HintEscCancel
+"Esc: отмена"
+END
+
+GUI:RoomTeam
+"КОМАНДА %d"
+END
+
+GUI:RoomSeats
+"МЕСТ: %d"
+END
+
+GUI:RoomSeat
+"%d МЕСТО"
+END
+
+GUI:RoomSeatNumber
+"Место %d"
+END
+
+GUI:RoomNoTeam
+"БЕЗ КОМАНД, КАЖДЫЙ ЗА СЕБЯ"
+END
+
+GUI:RoomNoTeamYet
+"ПОКА БЕЗ КОМАНДЫ"
+END
+
+GUI:RoomAodTeam
+"ОДНА КОМАНДА"
+END
+
+GUI:RoomSeatsAbove
+"МЕСТ ВЫШЕ: %d"
+END
+
+GUI:RoomSeatsBelow
+"МЕСТ НИЖЕ: %d"
+END
+
+GUI:RoomHost
+"ХОЗЯИН"
+END
+
+GUI:RoomReady
+"ГОТОВ"
+END
+
+GUI:RoomNotReady
+"НЕ ГОТОВ"
+END
+
+GUI:RoomPlayersReady
+"ИГРОКОВ ГОТОВО"
+END
+
+GUI:RoomPreset
+"ШАБЛОН"
+END
+
+GUI:RoomSeatsTaken
+"Занято мест: %d из %d"
+END
+
+GUI:RoomHostPicksMap
+"Карту выбирает хозяин"
+END
+
+GUI:RoomMapPlayers
+"Игроков: %d"
+END
+
+GUI:RoomRules
+"ПРАВИЛА"
+END
+
+GUI:RoomRuleOff
+"Выкл."
+END
+
+GUI:RoomRuleOn
+"Вкл."
+END
+
+GUI:RoomRuleLimit
+"Лимит"
+END
+
+GUI:RoomRuleOil
+"Нефть"
+END
+
+GUI:RoomRuleAll
+"Весь"
+END
+
+GUI:RoomRuleMinutes
+"%d мин"
+END
+
+GUI:RoomChat
+"ЧАТ"
+END
+
+GUI:RoomMoreRules
+"ЕЩЁ ПРАВИЛА"
+END
+
+GUI:RoomAllRules
+"ВСЕ ПРАВИЛА"
+END
+
+GUI:RoomRulesCatEconomy
+"ЭКОНОМИКА И КАРТА"
+END
+
+GUI:RoomRulesCatCombat
+"БОЙ И ЮНИТЫ"
+END
+
+GUI:RoomRulesCatAI
+"ИИ"
+END
+
+GUI:RulePresetStandard
+"СТАНДАРТ"
+END
+
+GUI:RulePresetNoRush
+"МИР 10 МИН"
+END
+
+GUI:RulePresetPro
+"ПРО"
+END
+
+GUI:RulePresetChaos
+"ХАОС 50 ТЫС."
+END
+
+GUI:RuleBadgeSupply
+"Склады: %s"
+END
+
+GUI:RuleBadgeNoRegrow
+"Без восполн."
+END
+
+GUI:RuleBadgeTech
+"Техзд.: %s"
+END
+
+GUI:RuleBadgeIncome
+"Доход: %s"
+END
+
+GUI:RuleBadgeUnitLimit
+"Юниты: %s"
+END
+
+GUI:RuleBadgeDayNight
+"День/ночь"
+END
+
+GUI:RuleBadgeExtremeAI
+"Доп. доход ИИ"
+END
+
+GUI:RuleBadgeNoSurrender
+"Без сдачи"
+END
+
+GUI:RuleBadgeFearlessAI
+"Бесстрашный ИИ"
+END
+
+GUI:RuleBadgeProRules
+"Про-правила"
+END
+
+GUI:RuleBadgeOrigArmies
+"Базовые армии"
+END
+
+GUI:RoomPlayersTab
+"ИГРОКИ"
+END
+
+GUI:RoomSend
+"ОТПРАВИТЬ"
+END
+
+GUI:RoomPlayer
+"ИГРОК"
+END
+
+GUI:RoomArmy
+"АРМИЯ"
+END
+
+GUI:RoomColour
+"ЦВЕТ"
+END
+
+GUI:RoomTeamHead
+"КОМАНДА"
+END
+
+GUI:RoomHandicap
+"ГАНДИКАП"
+END
+
+GUI:RoomMap
+"КАРТА"
+END
+
+GUI:RoomVersus
+"на"
+END
+
+GUI:RoomLanGame
+"Игра по LAN"
+END
+
+GUI:RoomWins
+"ПОБЕДЫ"
+END
+
+GUI:RoomLosses
+"ПОРАЖЕНИЯ"
+END
+
+GUI:RoomStreak
+"СЕРИЯ"
+END
+
+GUI:RoomBestStreak
+"ЛУЧШАЯ СЕРИЯ"
+END
+
+GUI:GameModeSoloTitle
+"Одиночная игра"
+END
+
+GUI:GameModeSoloQuestion
+"В каком режиме сыграете?"
+END
+
+GUI:GameModeHint
+"Esc отменяет, Enter выбирает подсвеченный"
+END
+
+GUI:GameModeClassicSeats
+"ДО 32 ИГРОКОВ"
+END
+
+GUI:GameModeDirectStrikeSeats
+"ДО 6 ИГРОКОВ"
+END
+
+GUI:GameModeApocalypseSeats
+"ДО 4, КООП."
+END
+
+GUI:GameModeClassicSolo
+"ВЫ И ДО 31 ИИ"
+END
+
+GUI:GameModeDirectStrikeSolo
+"ВЫ И ДО 5 ИИ"
+END
+
+GUI:GameModeApocalypseSolo
+"ТОЛЬКО ВЫ"
+END
+
+GUI:GameModeAod
+"ART OF DEFENSE"
+END
+
+GUI:GameModeAodFact
+"Орудия по краям, волны внизу"
+END
+
+GUI:GameModeAodSeats
+"ДО 6, КООП."
+END
+
+GUI:GameModeOneFlag
+"ОДИН ФЛАГ"
+END
+
+GUI:GameModeOneFlagFact
+"Вся команда за одну страну"
+END
+
+GUI:GameModeOneFlagSeats
+"КОМАНДЫ ОТ 2 ИГРОКОВ"
+END
+
+GUI:GameModeNomad
+"КОЧЕВНИК"
+END
+
+GUI:GameModeNomadFact
+"Один строитель, деньги из нефти"
+END
+
+GUI:GameModeNomadSeats
+"ТОЛЬКО ЛЮДИ"
+END
+
+GUI:GameModeAodSolo
+"ТОЛЬКО ВЫ"
+END
+
+GUI:Paused
+"Пауза"
+END
+
+GUI:InGameMenu
+"Меню"
+END
+
+GUI:EscReturns
+"Esc возвращает в игру"
+END
+
+GUI:WaitingForPlayers
+"Ожидание игроков"
+END
+
+GUI:NotRespondingCount
+"Не отвечают: %d"
+END
+
+GUI:DisconnectPlayer
+"Игрок"
+END
+
+GUI:DisconnectState
+"Состояние"
+END
+
+GUI:DisconnectVotes
+"Голоса"
+END
+
+GUI:DropsIn
+"Отключение через"
+END
+
+GUI:DropsIn_Short
+"Откл. через"
+END
+
+GUI:NotResponding
+"Не отвечает"
+END
+
+GUI:NotResponding_Short
+"Нет ответа"
+END
+
+GUI:Reconnecting
+"Переподключение"
+END
+
+GUI:Reconnecting_Short
+"Возврат"
+END
+
+GUI:HostNotResponding
+"Хозяин не отвечает"
+END
+
+GUI:ConnectedCaps
+"На связи"
+END
+
+Network:Vote_Short
+"Голос"
+END
+
+GUI:Voted
+"Голос отдан"
+END
+
+GUI:Voted_Short
+"Отдан"
+END
+
+GUI:Connecting
+"Подключение"
+END
+
+GUI:ReadyCount
+"Готовы: %d из %d"
+END
+
+GUI:Downloading
+"Скачивание"
+END
+
+GUI:Friends
+"Друзья"
+END
+
+GUI:PlayerCard
+"Карточка игрока"
+END
+
+GUI:AddFriend
+"Добавить друга"
+END
+
+GUI:RemoveFriend
+"Удалить друга"
+END
+
+GUI:OnlineServerHead
+"Сервер"
+END
+
+GUI:OnlineLauncherPicks
+"Сервер выбирает лаунчер"
+END
+
+GUI:OnlineHubLast5
+"Последние 5"
+END
+
+GUI:OnlineWinLetter
+"В"
+END
+
+GUI:OnlineLossLetter
+"П"
+END
+
+GUI:OnlineHeadResult
+"Результат"
+END
+
+GUI:OnlineHeadMode
+"Режим"
+END
+
+GUI:OnlineHeadOpponent
+"Соперник"
+END
+
+GUI:OnlineHeadMap
+"Карта"
+END
+
+GUI:OnlineHeadChange
+"Изменение"
+END
+
+GUI:OnlineHeadWhen
+"Когда"
+END
+
+GUI:OnlineHeadPlayer
+"Игрок"
+END
+
+GUI:OnlineHubLadderTop
+"Рейтинг · первые 5"
+END
+
+GUI:OnlineMapsLabel
+"Карты"
+END
+
+GUI:OnlineModeLabel
+"Режим"
+END
+
+GUI:OnlineServerLabel
+"Сервер"
+END
+
+GUI:QMArmyHead
+"Армия"
+END
+
+GUI:QMSearchingFor
+"Поиск идёт"
+END
+
+GUI:QMAlsoSearching
+"Ещё ищут на %ls"
+END
+
+GUI:QMChanceNow
+"Шанс победы сейчас"
+END
+
+GUI:QMBeatLabel
+"Ваши победы над соперником, раз из 100"
+END
+
+GUI:QMLegendNow
+"Поиск сейчас"
+END
+
+GUI:QMLegendNext
+"Следующий шаг"
+END
+
+GUI:QMLegendWidest
+"Самый широкий"
+END
+
+GUI:QMWidensTo
+"Расширится до %d–%d через %d:%02d"
+END
+
+GUI:QMStopsAt
+"Предел расширения: %d–%d"
+END
+
+GUI:QMLastMatches
+"Последние быстрые игры"
+END
+
+GUI:QMMatchHead
+"Матч"
+END
+
+GUI:ApocalypseSurvivors
+"ВЫЖИВШИЕ"
+END
+
+GUI:ApocalypseAllied
+"СОЮЗНИКИ"
+END
+
+GUI:ApocalypseAlliedNote
+"все против мертвецов"
+END
+
+GUI:ApocalypseWaves
+"ВОЛНЫ"
+END
+
+GUI:ApocalypseWavesNote
+"на игроков: %d"
+END
+
+GUI:ApocalypseBossHealth
+"ЗДОРОВЬЕ БОССА"
+END
+
+GUI:ApocalypseOpenSeat
+"Каждый новый игрок добавляет %d к каждой волне"
+END
+
+GUI:ApocalypseNights
+"НОЧИ"
+END
+
+GUI:ApocalypseClockAt
+"часы идут на %ls, с самого начала"
+END
+
+GUI:ApocalypseBloodMoon
+"КРОВАВАЯ ЛУНА"
+END
+
+GUI:ApocalypseBloodMoonNote
+"каждую третью ночь босс"
+END
+
+GUI:ApocalypseOneDay
+"ОДНИ СУТКИ"
+END
+
+GUI:ApocalypseDay
+"ДЕНЬ"
+END
+
+GUI:ApocalypseDusk
+"СУМЕРКИ"
+END
+
+GUI:ApocalypseNight
+"НОЧЬ"
+END
+
+GUI:ApocalypseDawn
+"РАССВЕТ"
+END
+
+GUI:ApocalypseFirstWave
+"ПЕРВАЯ ВОЛНА"
+END
+
+GUI:ApocalypseFallsAt
+"НАСТУПАЕТ В"
+END
+
+GUI:ApocalypseNewDead
+"НОВЫЕ МЕРТВЕЦЫ"
+END
+
+GUI:ApocalypseBoss
+"БОСС"
+END
+
+GUI:ApocalypseKinds
+"видов: %d"
+END
+
+GUI:ApocalypseKind
+"1 вид"
+END
+
+GUI:ApocalypseBossPair
+"2 из 3"
+END
+
+GUI:ApocalypseDayOne
+"ДЕНЬ 1"
+END
+
+GUI:ApocalypseRandom
+"Случайная"
+END
+
+GUI:ApocalypseStarts
+"Стартов: %d"
+END
+
+GUI:ApocalypseStart
+"1 старт"
+END
+
+GUI:ApocalypseNewEveryMatch
+"Новая в каждом матче"
+END
+
+GUI:ApocalypseKeyStart
+"Старт = номер места"
+END
+
+GUI:ApocalypseKeyBasin
+"Котловина: по впадине на место"
+END
+
+GUI:ApocalypseKeyWild
+"Глушь: мертвецы идут оттуда"
+END
+
+GUI:ApocalypseKeyFog
+"Красный край: смертельный туман"
+END
+
+GUI:ApocalypseModeSet
+"ЗАДАНО РЕЖИМОМ"
+END
+
+GUI:ApocalypseOff
+"Выкл."
+END
+
+GUI:ApocalypseNone
+"Нет"
+END
+
+GUI:ApocalypseItsOwn
+"Свой цикл"
+END
+
+GUI:ApocalypseTeams
+"Команды"
+END
+
+GUI:ApocalypseAllAllied
+"Все союзники"
+END
+
+GUI:ApocalypseDifficulty
+"Сложность"
+END
+
+GUI:ApocalypseAdapts
+"Подстраивается"
+END
+
+GUI:ApocalypseScore
+"Ни победы, ни поражения: счёт идёт по тому, сколько вы продержитесь"
+END
+
+GUI:RoomSeatAbove
+"%d МЕСТО ВЫШЕ"
+END
+
+GUI:RoomSeatBelow
+"%d МЕСТО НИЖЕ"
+END
+
+GUI:LoadReady
+"ГОТОВ"
+END
+
+GUI:LoadRules
+"ПРАВИЛА"
+END
+
+GUI:LoadWaitingFor
+"ОЖИДАНИЕ: %s · %d%%"
+END
+
+GUI:LoadMissionOf
+"МИССИЯ %d ИЗ %d"
+END
+
+GUI:LoadSavedGame
+"Сохранённая игра"
+END
+
+GUI:LoadMapTransfer
+"Передача карты"
+END
+
+GUI:LoadPlayers
+"ИГРОКИ"
+END
+
+GUI:LoadStatus
+"СТАТУС"
+END
+
+GUI:LoadSurvivors
+"ВЫЖИВШИЕ"
+END
+
+GUI:LoadNights
+"НОЧИ"
+END
+
+GUI:LoadDay
+"ДЕНЬ"
+END
+
+GUI:LoadDusk
+"СУМЕРКИ"
+END
+
+GUI:LoadNight
+"НОЧЬ"
+END
+
+GUI:LoadDawn
+"РАССВЕТ"
+END
+
+GUI:LoadFirstWave
+"ПЕРВАЯ ВОЛНА"
+END
+
+GUI:LoadGatesGlow
+"Перед волной ворота светятся"
+END
+
+GUI:LoadBloodMoon
+"КРОВАВАЯ ЛУНА"
+END
+
+GUI:LoadEveryThirdNight
+"каждую третью ночь босс"
+END
+
+GUI:LoadRandomMap
+"Случайная карта"
+END
+
+GUI:LoadHiddenMap
+"Скрытая карта"
+END
+
+GUI:LoadWaveEvery
+"Волна каждые"
+END
+
+GUI:LoadIncomeWave
+"Доход за волну"
+END
+
+GUI:LoadWaveLife
+"Время жизни волны"
+END
+
+GUI:LoadTipDirectStrike1
+"Всё, что стоит на вашем участке, выходит копией на линию каждые %d с."
+END
+
+GUI:LoadTipDirectStrike2
+"Волна живёт %d с. Стройте то, что успеет дойти до вражеской крепости."
+END
+
+GUI:LoadTipDirectStrike3
+"Каждый уровень дохода стоит $1000 и даёт на $100 больше за волну. Окупается за десять волн."
+END
+
+GUI:LoadTipApocalypse1
+"Каждую третью ночь восходит Кровавая луна, и вместе с мертвецами идёт кое-что похуже."
+END
+
+GUI:LoadTipApocalypse2
+"Ворота светятся за %d с до прихода волны."
+END
+
+GUI:LoadTipApocalypse3
+"Первая волна придёт через %d с. Сначала стройте, потом сражайтесь."
+END
+
+GUI:ScorePlace
+"Место"
+END
+
+GUI:ScorePlaces
+"Места %d–%d"
+END
+
+GUI:ScoreObservers
+"Наблюдатели"
+END
+
+GUI:ScoreTotal
+"Итого"
+END
+
+GUI:ScoreBestInColumn
+"Лучший в столбце"
+END
+
+GUI:ScoreChat
+"Чат"
+END
+
+GUI:ScoreHighlightDestroyedValue
+"Уничтожено на %ls"
+END
+
+GUI:ScoreHighlightEarnedValue
+"Заработано %ls"
+END
+
+GUI:ScoreHighlightArmyValue
+"Пик армии: %ls"
+END
+
+GUI:BuildOrderUnit
+"Юнит"
+END
+
+GUI:BuildOrderStructure
+"Здание"
+END
+
+GUI:BuildOrderFolded
+"Здесь ничего не строили, свёрнуто"
+END
+
+GUI:BuildOrderAxis
+"Шкала до последней постройки, %ls · матч длился %ls"
+END
+
+GUI:LaneEndTopUnit
+"Лучший юнит"
+END
+
+GUI:LaneEndTimelineMiddle
+"Центр"
+END
+
+GUI:LaneEndTowerDown
+"Башня уничтожена"
+END
+
+GUI:LaneEndWaveSent
+"Волна отправлена"
+END
+
+GUI:OptionsTabSystem
+"Система"
+END
+
+GUI:OptionsTabGeneral
+"Общие"
+END
+
+GUI:OptionsTabWorld
+"Мир"
+END
+
+GUI:OptionsHeadWorldEffects
+"Мир и эффекты"
+END
+
+GUI:OptionsSearchPlaceholder
+"Поиск настроек..."
+END
+
+GUI:OptionsSearchEmpty
+"Таких настроек нет."
+END
+
+GUI:OptionsAdvanced
+"Расширенные"
+END
+
+GUI:OptionsParticleCap0
+"Низкий"
+END
+
+GUI:OptionsParticleCap1
+"Средний"
+END
+
+GUI:OptionsParticleCap2
+"Высокий"
+END
+
+GUI:OptionsParticleCap3
+"Ультра"
+END
+
+GUI:OptionsDiscardTitle
+"НЕСОХРАНЁННЫЕ ИЗМЕНЕНИЯ"
+END
+
+GUI:OptionsDiscardMsg
+"Отменить несохранённые изменения настроек?"
+END
+
+GUI:OptionsRestartTitle
+"НУЖЕН ПЕРЕЗАПУСК"
+END
+
+GUI:OptionsRestartMsg
+"Некоторые изменения требуют перезапуска. Перезапустить игру сейчас?"
+END
+
+GUI:OptionsLook
+"Облик"
+END
+
+GUI:OptionsLookName
+"Облик"
+END
+
+GUI:OptionsLookClassic
+"Классический"
+END
+
+GUI:OptionsLookReforged
+"Reforged"
+END
+
+GUI:OptionsQuality
+"Качество"
+END
+
+GUI:OptionsQualityName
+"Качество"
+END
+
+GUI:OptionsQualityStep0
+"Низкое"
+END
+
+GUI:OptionsQualityStep1
+"Среднее"
+END
+
+GUI:OptionsQualityStep2
+"Высокое"
+END
+
+GUI:OptionsQualityStep3
+"Ультра"
+END
+
+GUI:OptionsLocked
+"В матче не меняется"
+END
+
+GUI:OptionsBadgeRestart
+"Перезапуск"
+END
+
+GUI:OptionsBadgeNextMap
+"След. карта"
+END
+
+GUI:OptionsLegendRestart
+"после перезапуска"
+END
+
+GUI:OptionsLegendNextMap
+"со следующей карты"
+END
+
+GUI:OptionsNeeds
+"Требуется"
+END
+
+GUI:OptionsNeededBy
+"От этого зависят"
+END
+
+GUI:OptionsChoices
+"Варианты"
+END
+
+GUI:OptionsGroupAsSet
+"%s · как сейчас"
+END
+
+GUI:OptionsNot
+"не «%s»"
+END
+
+GUI:OptionsValueOn
+"Вкл."
+END
+
+GUI:OptionsValueOff
+"Выкл."
+END
+
+GUI:OptionsNeedD3D11
+"Direct3D 11"
+END
+
+GUI:OptionsTestNotRun
+"Тест соединения: с запуска не проводился"
+END
+
+GUI:OptionsTestDone
+"Тест соединения: пройдёт при следующем входе в сеть"
+END
+
+GUI:OptionsReasonReforged
+"Только для облика Reforged"
+END
+
+GUI:OptionsReasonD3D11
+"Только Direct3D 11"
+END
+
+GUI:OptionsReasonClassicWater
+"Только классическая вода"
+END
+
+GUI:OptionsReasonCastShadows
+"Нужны «Тени объектов»"
+END
+
+GUI:OptionsReasonLegacySound
+"Не работает при включённом «Класс. звук»"
+END
+
+GUI:OptionsReasonFullscreen
+"Только полный экран"
+END
+
+GUI:OptionsReasonRayTraced
+"Только для теней с трассировкой"
+END
+
+GUI:OptionsFiltering0
+"Билинейная"
+END
+
+GUI:OptionsFiltering1
+"Трилинейная"
+END
+
+GUI:OptionsFiltering2
+"Анизотропная 4x"
+END
+
+GUI:OptionsFiltering3
+"Анизотропная 8x"
+END
+
+GUI:OptionsFiltering4
+"Анизотропная 16x"
+END
+
+GUI:OptionsReflections0
+"Выкл."
+END
+
+GUI:OptionsReflections1
+"Классические"
+END
+
+GUI:OptionsReflections2
+"SSR"
+END
+
+GUI:OptionsReflections3
+"Гибридные"
+END
+
+GUI:OptionsHeadScreen
+"Экран"
+END
+
+GUI:OptionsHeadFrameRate
+"Частота кадров"
+END
+
+GUI:OptionsHeadFrameRate_Short
+"FPS"
+END
+
+GUI:OptionsHeadNetwork
+"Сеть"
+END
+
+GUI:OptionsHeadShadows
+"Тени"
+END
+
+GUI:OptionsHeadDetail
+"Детализация"
+END
+
+GUI:OptionsHeadLight
+"Свет"
+END
+
+GUI:OptionsHeadSky
+"Небо"
+END
+
+GUI:OptionsHeadGround
+"Земля"
+END
+
+GUI:OptionsHeadWater
+"Вода"
+END
+
+GUI:OptionsHeadParticles
+"Частицы"
+END
+
+GUI:OptionsHeadFire
+"Огонь"
+END
+
+GUI:OptionsHeadDestruction
+"Разрушения"
+END
+
+GUI:OptionsHeadVolume
+"Громкость"
+END
+
+GUI:OptionsHeadOutput
+"Вывод"
+END
+
+GUI:OptionsHeadMix
+"Сведение"
+END
+
+GUI:OptionsHeadCamera
+"Камера"
+END
+
+GUI:OptionsHeadOrders
+"Приказы"
+END
+
+GUI:OptionsHeadBuilding
+"Стройка"
+END
+
+GUI:OptionsHeadDevices
+"Устройства"
+END
+
+GUI:OptionsHeadBar
+"Панель"
+END
+
+GUI:OptionsHeadMarkers
+"Метки"
+END
+
+GUI:OptionsHeadGame
+"Игра"
+END
+
+GUI:OptionsConnectionTest
+"Тест соединения"
+END
+
+GUI:OptionsHDTextures
+"HD-текстуры"
+END
+
+GUI:OptionsTextureFiltering
+"Фильтр текстур"
+END
+
+GUI:OptionsKeepDetail
+"Не снижать дет."
+END
+
+GUI:OptionsAmbientOcclusion
+"Затенение AO"
+END
+
+GUI:OptionsFireColors
+"Цвета огня"
+END
+
+GUI:OptionsReflections
+"Отражения"
+END
+
+GUI:OptionsExplosionDebris
+"Осколки взрыва"
+END
+
+GUI:OptionsBouncingDebris
+"Отскок обломков"
+END
+
+GUI:OptionsHeatHaze
+"Марево"
+END
+
+GUI:OptionsToxinClouds
+"Облака токсинов"
+END
+
+GUI:OptionsDynamicMusic
+"Музыка боя"
+END
+
+GUI:OptionsTest
+"Тест"
+END
+
+GUI:OptionsCancel
+"Отмена"
+END
+
+GUI:HotkeysPicked
+"Выбрано"
+END
+
+GUI:HotkeysAlsoOnKey
+"Ещё на этой клавише"
+END
+
+OPTIONTIP:Resolution
+"Сколько пикселей рисует игра. Чётче всего собственное разрешение монитора, меньшее выглядит мягче."
+END
+
+OPTIONTIP:WindowMode
+"Без рамки можно переключаться по Alt-Tab, и экран не гаснет. Полный экран допускает разрешение меньше, чем у монитора."
+END
+
+OPTIONTIP:Monitor
+"Монитор, на котором идёт игра. От него зависит список разрешений."
+END
+
+OPTIONTIP:Gamma
+"Делает картинку светлее или темнее. Прибавьте, если на ночных картах ничего не разобрать."
+END
+
+OPTIONTIP:FullscreenScaling
+"Когда пропорции разрешения не совпадают с монитором: растянуть картинку на весь экран или сохранить пропорции с чёрными полосами."
+END
+
+OPTIONTIP:FrameRateLimit
+"Сколько кадров в секунду игра рисует, не больше; сама игра не замедляется. С 60 или 144 горячая видеокарта греется и шумит меньше."
+END
+
+OPTIONTIP:VSync
+"Убирает разрывы картинки при быстрой прокрутке. Привязывает частоту кадров к монитору и чуть задерживает управление."
+END
+
+OPTIONTIP:SmoothMotion
+"На быстром мониторе юниты движутся плавно, а не рывками 30 раз в секунду. Не выключайте, если движение не кажется вам смазанным."
+END
+
+OPTIONTIP:LANIP
+"Сетевая карта для игр по LAN. Меняйте, только если другие игроки в сети вас не видят."
+END
+
+OPTIONTIP:FirewallPortOverride
+"Порт, который роутер перенаправляет на этот компьютер. Оставьте пустым, если вход в игры работает."
+END
+
+OPTIONTIP:OnlineIP
+"Адрес для старого сетевого сервиса. Большинству игроков он не нужен."
+END
+
+OPTIONTIP:SendDelay
+"Немного замедляет отправку ради некоторых строгих брандмауэров. Не включайте, если игры не обрываются."
+END
+
+OPTIONTIP:HTTPProxy
+"Прокси-сервер для старого сетевого сервиса."
+END
+
+OPTIONTIP:ConnectionTest
+"Заново проверяет соединение после смены роутера или провайдера."
+END
+
+OPTIONTIP:CastShadows
+"Юниты, здания и деревья отбрасывают тени на землю и друг на друга."
+END
+
+OPTIONTIP:ShadowQuality
+"Насколько чёткие края у теней. «Низкое» рисует их мягкими и угловатыми, «Трассировка» держит чёткими при любом масштабе."
+END
+
+OPTIONTIP:FlatShadows
+"Плоское тёмное пятно под юнитами, у которых нет настоящей тени."
+END
+
+OPTIONTIP:InfantryShadows
+"Солдаты отбрасывают настоящие тени вместо круглого пятна. Нужны «Тени объектов»."
+END
+
+OPTIONTIP:ProjectileShadows
+"У летящих ракет и бомб появляется тень на земле."
+END
+
+OPTIONTIP:PropShadows
+"Заборы, мусор и кусты тоже отбрасывают тени."
+END
+
+OPTIONTIP:ParticleShadows
+"Большие облака дыма и пыли отбрасывают на землю мягкую тень."
+END
+
+OPTIONTIP:VolumetricSmoke
+"Дым затеняет землю, юниты и дым за собой тем сильнее, чем он плотнее."
+END
+
+OPTIONTIP:CloudShadows
+"По земле плывут тени проходящих облаков."
+END
+
+OPTIONTIP:TextureResolution
+"Насколько чёткие текстуры вблизи. На низком уровне стены, техника и земля размыты."
+END
+
+OPTIONTIP:MSAA
+"Сглаживает ступеньки на краях моделей. После 4x края почти не меняются."
+END
+
+OPTIONTIP:HDTextures
+"Все текстуры и плитки земли с удвоенной детализацией."
+END
+
+OPTIONTIP:DetailedModels
+"Пересобранные, более детальные юниты и здания. Другие игроки видят по своей настройке, так что играть можно с кем угодно."
+END
+
+OPTIONTIP:TextureFiltering
+"Далёкая земля остаётся чёткой, а не размытой и мерцающей. Чётче всего анизотропная 16x."
+END
+
+OPTIONTIP:RenderScale
+"Рисует поле боя в долю разрешения экрана и растягивает на весь экран. Ниже полного размера юниты и земля становятся мягче; интерфейс и текст остаются чёткими."
+END
+
+OPTIONTIP:LowLatency
+"NVIDIA Reflex на GeForce, AMD Anti-Lag 2 на Radeon. Игра дожидается видеокарты и только потом читает мышь, поэтому щелчок попадает в следующий же кадр, а не ждёт в очереди за уже нарисованными. «Ускор.» держит GeForce на полной частоте; для Radeon это то же, что «Вкл.». На других картах и в Direct3D 9 не действует."
+END
+
+OPTIONTIP:FrameGeneration
+"Между каждыми двумя кадрами игры показывает ещё один, построенный по движению камеры, и прокрутка выглядит вдвое плавнее. Щелчки доходят до игры на полкадра позже, а юниты по-прежнему движутся с частотой нарисованных кадров. Работает на любой карте. Полезно, когда игра рисует намного медленнее частоты монитора; если она и так успевает, отнимает настоящие кадры. В Direct3D 9 не действует."
+END
+
+OPTIONTIP:Upscaler
+"Как поле боя растягивается на экран, когда «Масштаб рендера» ниже 100 процентов. FSR 1 следует за краями, и наклонная стена остаётся одной линией, а не размазывается на два-три пикселя; стоит это около десятой доли миллисекунды. DLSS (карты NVIDIA RTX) строит каждый кадр из предыдущих и сглаживает края даже при 100 процентах; ему нужно выключенное «Сглаживание», а где он не работает, включается FSR 1. Билинейный и FSR 1 при 100 процентах ничего не делают."
+END
+
+OPTIONTIP:Sharpening
+"Насколько картинке добавляется резкости после отрисовки. 35 процентов игра использовала всегда; 0 оставляет картинку как есть. При уменьшенном масштабе рендера резкость получают уже пиксели экрана, после увеличения. С включённым сглаживанием этот проход, наоборот, смягчает, и ползунок на него не влияет."
+END
+
+OPTIONTIP:LightBounces
+"Только для теней с трассировкой: солнечный свет, который отразился от одной поверхности и упал на другую. При 1 освещённая стена бросает свой цвет на землю рядом, а тень под зданием немного светлеет; с каждым шагом свет огибает ещё один угол. 0 выключает. Каждый шаг чуть сильнее нагружает видеокарту; после 3 картинка почти не меняется."
+END
+
+OPTIONTIP:DepthOfField
+"Мягкий фокус объектива. «Как в кино» размывает всё, что ближе или дальше середины экрана, пока интерфейс скрыт: в роликах миссий, при свободной камере и на поле боя за главным меню. «Тилт-шифт» делает то же, а в игре ещё слегка размывает верх и низ экрана, и бой похож на макет; юниты у этих краёв тоже размываются. Стоит не больше 0,3 мс работы видеокарты."
+END
+
+OPTIONTIP:UnitContrast
+"Солдаты, техника и авиация рисуются более сочными цветами, с яркими светами и глубокими тенями, и потому выделяются на фоне земли. Земля, здания и обломки выглядят как прежде."
+END
+
+OPTIONTIP:RayDenoiser
+"Только для «Отскоков света»: сглаживает зернистость отражённого света на каждой поверхности, не перенося его на соседнюю и не задевая края юнитов и стен. Чуть сильнее нагружает видеокарту. Пока «Отскоки света» равны 0, ничего не меняется."
+END
+
+OPTIONTIP:TracedLightResolution
+"Только для теней с трассировкой: насколько точно считаются свет взрывов и огня и трассированное затенение. При 1.00 каждый кусочек экрана получает свои лучи; при 0.50 один луч покрывает вчетверо большую площадь, а затенение обновляется за четыре кадра; при 0.25 в шестнадцать раз большую. Чем меньше, тем быстрее, но края света грубее, а тень на движущихся юнитах запаздывает. Тень от солнца остаётся чёткой всегда."
+END
+
+OPTIONTIP:SunSize
+"Насколько велико солнце в небе, только для теней с трассировкой. У основания предмета тень резкая, а к дальнему концу расходится на этот угол: чем больше солнце, тем мягче и шире края. Настоящее солнце занимает около половины градуса."
+END
+
+OPTIONTIP:GraphicsApi
+"Графическая система, через которую рисует игра, со следующего запуска. Direct3D 9 это старый рендерер: без свечения, без теней с трассировкой и без всех эффектов с пометкой Direct3D 11. Выбирайте его, только если Direct3D 11 на вашем компьютере сбоит."
+END
+
+OPTIONTIP:KeepDetail
+"Когда большой бой тормозит игру, эффектов обычно становится меньше. С галочкой остаются все эффекты, а падает частота кадров."
+END
+
+OPTIONTIP:FullDetailAtDistance
+"Далёкие от камеры юниты и здания сохраняют полную детализацию, а не заменяются облегчённой моделью. Заметнее всего при отдалении."
+END
+
+OPTIONTIP:LightingStyle
+"Reforged даёт каждой карте более сильное солнце и более глубокие тени при том же времени суток. «Классическое» это плоский свет 2003 года."
+END
+
+OPTIONTIP:Bloom
+"Насколько ярко горят огонь, взрывы и лазеры и как далеко льётся их свет. Убавьте, если взрывы засвечивают экран."
+END
+
+OPTIONTIP:MapLight
+"Низкое послеполуденное солнце с длинными тенями, более тёплое при классическом освещении, и дымка над низинами."
+END
+
+OPTIONTIP:SunShafts
+"Солнце падает лучами сквозь пыль между зданиями и деревьями, сильнее всего на рассвете и в сумерках. «Высокие» рисует лучи плавнее, чем «Низкие»."
+END
+
+OPTIONTIP:AmbientOcclusion
+"Углы и земля под танками и зданиями темнеют, и кажется, что всё стоит на земле, а не висит в воздухе."
+END
+
+OPTIONTIP:HemiAmbient
+"Модели освещены небом сверху и землёй снизу, поэтому верх танка светлее его днища."
+END
+
+OPTIONTIP:InternalHdr
+"Огонь, взрывы и лазеры сохраняют цвет на полной яркости, а не превращаются в сплошной белый."
+END
+
+OPTIONTIP:TeamGlow
+"Пятна цвета стороны на юнитах и зданиях мягко светятся этим цветом."
+END
+
+OPTIONTIP:Atmosphere
+"Дальняя земля уходит в цвет неба, а за краем карты видно настоящее небо. Туман войны остаётся тёмным."
+END
+
+OPTIONTIP:Weather
+"Дождь, метущий песок или снег в зависимости от карты и ветер, который гнёт деревья и клонит дым. Только на вашем экране: юниты видят и стреляют как прежде."
+END
+
+OPTIONTIP:ShowProps
+"Деревья и кусты на карте. В схватках и сетевых играх они показываются всегда."
+END
+
+OPTIONTIP:FoliageQuality
+"От голой земли до густой травы, цветущих кустов и леса по краю карты. Только для вида: юниты проходят насквозь."
+END
+
+OPTIONTIP:TerrainRelief
+"Камни и гребни на земле ловят солнце. На стыке двух видов земли песок ложится между камнями."
+END
+
+OPTIONTIP:GroundLighting
+"Едва заметный узор света и тени скрывает повторяющиеся плитки земли."
+END
+
+OPTIONTIP:TreeSway
+"Деревья и кусты клонятся на ветру."
+END
+
+OPTIONTIP:WaterStyle
+"«Современный» добавляет волны, детали берега и пену за кораблями. «Классический» это плоская вода оригинала."
+END
+
+OPTIONTIP:SmoothWater
+"Вода плавно исчезает у берега, а не обрывается резкой линией."
+END
+
+OPTIONTIP:WaterFoam
+"На реках и озёрах есть пена и полоса пены вдоль берега. Только классическая вода."
+END
+
+OPTIONTIP:WaterSplashes
+"Снаряды и падающие тела поднимают всплески и пускают круги по воде. Только классическая вода."
+END
+
+OPTIONTIP:WaterFftResolution
+"Мелкая рябь на волнах современной воды. «Высокая» рисует самую мелкую."
+END
+
+OPTIONTIP:WaterRefractionQuality
+"«Полное» искажает вид под водой, «Простое» оставляет его чётким, «Выкл.» делает воду непрозрачной."
+END
+
+OPTIONTIP:MapAwareWaveHeading
+"Волны поворачивают к берегу и стихают за островами."
+END
+
+OPTIONTIP:UnderwaterClarity
+"Сквозь море видны мелкие рифы и затонувшие руины."
+END
+
+OPTIONTIP:Reflections
+"Что отражает вода. «Выкл.» оставляет только небо и солнечные блики, «Гибридные» показывают больше всего."
+END
+
+OPTIONTIP:WaterReflectionDetail
+"Насколько чёткие отражения."
+END
+
+OPTIONTIP:ParticleCap
+"Сколько искр, клубов дыма и языков пламени может быть одновременно. «Низкий» прореживает большие взрывы."
+END
+
+OPTIONTIP:Smoke
+"Как долго висит дым и насколько он плотный. «Очень густой» сильнее скрывает поле боя, «Выкл.» убирает весь дым, кроме маяков и облаков токсинов."
+END
+
+OPTIONTIP:DebrisTrails
+"Взрывы разбрасывают осколки с дымным шлейфом, а обломки техники сыплют горящей шрапнелью."
+END
+
+OPTIONTIP:ParticleBounce
+"Искры и обломки падают на землю и отскакивают, а не проваливаются в неё."
+END
+
+OPTIONTIP:Firelight
+"Пожары и взрывы бросают мерцающий оранжевый свет на землю, стены и юниты, сильнее всего ночью."
+END
+
+OPTIONTIP:HeatHaze
+"Воздух дрожит над огнём, вдоль лазеров и микроволновых лучей и за выхлопом ракет."
+END
+
+OPTIONTIP:SmokeFireLighting
+"Дым рядом с огнём принимает его оранжевый свет."
+END
+
+OPTIONTIP:CloudStyle
+"С «Объёмным» облака токсинов и радиации клубятся и плывут. Опасная зона в обоих случаях одна и та же."
+END
+
+OPTIONTIP:GroundMarks
+"Снаряды оставляют подпалины, рухнувшие здания пятна, а следы гусениц остаются тёмными. Всё выцветает примерно за четыре минуты."
+END
+
+OPTIONTIP:StructureCollapse
+"Снаряды выбивают из зданий куски, а уничтоженное здание рушится по частям. Если выключить, оно сразу сменяется руинами."
+END
+
+OPTIONTIP:KeepWrecks
+"Подбитые танки и рухнувшие здания лежат, где упали, пока по ним не проедут или на их месте не построят новое. Только для вида."
+END
+
+OPTIONTIP:SnowCover
+"На зимних картах лежат сугробы. Танки и солдаты оставляют в них следы, которые заметает снегом. Только для вида."
+END
+
+OPTIONTIP:Ragdoll
+"Убитые солдаты обмякают и падают туда, куда их толкнуло попадание. Только для вида."
+END
+
+OPTIONTIP:ExtraAnimations
+"Здания растут внутри лесов во время постройки."
+END
+
+OPTIONTIP:MasterVolume
+"Вся игра громче или тише. Баланс остальных ползунков при этом сохраняется."
+END
+
+OPTIONTIP:MusicVolume
+"Насколько громко играет музыка."
+END
+
+OPTIONTIP:SFXVolume
+"Стрельба, взрывы и остальные звуки боя. У фоновых звуков свой ползунок."
+END
+
+OPTIONTIP:VoiceVolume
+"Ответы юнитов, объявления и речь в роликах."
+END
+
+OPTIONTIP:AmbientVolume
+"Птицы, ветер, вода и гул города. Убавьте, чтобы бой был громким, а мир вокруг тихим."
+END
+
+OPTIONTIP:AnnouncerVolume
+"Голос, который объявляет события в Apocalypse, Art of Defense и Direct Strike. На нуле он молчит."
+END
+
+OPTIONTIP:MenuBackground
+"Бой, который идёт на фоне меню: из Zero Hour, из оригинальных Generals или из загруженного мода."
+END
+
+OPTIONTIP:AudioDevice
+"Колонки или гарнитура, через которые звучит игра. «По умолчанию» следует за Windows, когда вы подключаете гарнитуру."
+END
+
+OPTIONTIP:SpeakerType
+"«Наушники» располагают звуки позади и сбоку от вас; выбирайте их всегда, когда надеваете наушники."
+END
+
+OPTIONTIP:MuteInBackground
+"Игра замолкает, когда вы переключаетесь на другое окно."
+END
+
+OPTIONTIP:IncomeSound
+"Звон монет, когда деньги приносят снабжение, нефтяная вышка или хакер."
+END
+
+OPTIONTIP:SkipIntro
+"Игра открывается в главном меню, без логотипа и вступительного ролика. Со следующего запуска."
+END
+
+OPTIONTIP:SkipCutscenes
+"Ролики кампании и испытания пропускаются; голос на брифинге остаётся."
+END
+
+OPTIONTIP:DisableAIContent
+"Дикторы режимов молчат, вместо портретов сторон показаны командные центры, а на карточках режимов рисованные эмблемы. Улучшенные текстуры остаются."
+END
+
+OPTIONTIP:LegacySound
+"Оригинальный звук 2003 года, без новой обработки расстояния, эха и боя."
+END
+
+OPTIONTIP:DynamicMusic
+"В схватке и в сети музыка становится жёстче, когда рядом с вами начинается бой, и потом успокаивается. «Класс. звук» должен быть выключен."
+END
+
+OPTIONTIP:ScrollSpeed
+"Как быстро движется камера у края экрана, на клавишах со стрелками и при перетаскивании правой кнопкой."
+END
+
+OPTIONTIP:ScrollSpeed_Touch
+"Как быстро движется камера от стика и от перетаскивания пальцем."
+END
+
+OPTIONTIP:ZoomSpeed
+"Насколько приближает один щелчок колеса мыши. 100 это оригинальная игра."
+END
+
+OPTIONTIP:TouchDragSpeed
+"Как быстро камера следует за двумя пальцами, которые тянут карту. При 100 земля остаётся под пальцами."
+END
+
+OPTIONTIP:TouchLayout
+"Android кладёт под большие пальцы стик камеры и клавиши приказов. «ПК» даёт панель команд как на компьютере: касание это щелчок, удержание это правая кнопка, а два пальца двигают камеру."
+END
+
+OPTIONTIP:ZoomToCursor
+"Колесо приближает к курсору, а не к центру экрана."
+END
+
+OPTIONTIP:StartAtMaxZoom
+"Матч начинается с камерой, отдалённой до предела."
+END
+
+OPTIONTIP:CameraShake
+"Ядерные удары и большие взрывы рядом трясут камеру. Выключите, если это мешает."
+END
+
+OPTIONTIP:ScreenFlashes
+"Молнии на грозовых картах и взрывы в некоторых миссиях вспыхивают белым на весь экран. Выключите, если это режет глаза."
+END
+
+OPTIONTIP:IdleWorkerCamera
+"Кнопка свободного рабочего ещё и переводит камеру к выбранному рабочему."
+END
+
+OPTIONTIP:EdgeScrollWindowed
+"Край экрана прокручивает карту и в оконном режиме. Удобно со вторым монитором."
+END
+
+OPTIONTIP:IsometricCamera
+"Плоский вид издалека: юниты вверху и внизу экрана одного размера."
+END
+
+OPTIONTIP:DrawAnchor
+"Отмечает место, где началась прокрутка правой кнопкой."
+END
+
+OPTIONTIP:MoveAnchor
+"Маркер прокрутки следует за курсором, и долгое перетаскивание не разгоняется."
+END
+
+OPTIONTIP:Retaliation
+"Ваши юниты отвечают огнём тому, кто на них напал. Выключите, чтобы они не гонялись за врагом сами."
+END
+
+OPTIONTIP:FormationDrag
+"Выбрав приказ движения или атаки на ходу, протяните линию, и юниты выстроятся вдоль неё."
+END
+
+OPTIONTIP:AlternateMouse
+"Правая кнопка отдаёт приказы, левая только выбирает. Снимите галочку, чтобы приказывать левой."
+END
+
+OPTIONTIP:DoubleClickAttackMove
+"Дважды щёлкните по земле, и юниты пойдут туда и будут охранять это место."
+END
+
+OPTIONTIP:DragTolerance
+"Насколько можно сдвинуть мышь, прежде чем щелчок станет перетаскиванием. Увеличьте, если рамки выделения появляются случайно."
+END
+
+OPTIONTIP:BuildWithoutWorker
+"Когда ничего не выбрано, панель показывает постройки ваших рабочих, а строить идёт ближайший свободный."
+END
+
+OPTIONTIP:GridBuild
+"Здания встают по сетке, и между двумя поставленными на глаз не остаётся щели, где не пройти юнитам."
+END
+
+OPTIONTIP:SnapBuildNeighbour
+"Здание, поставленное чуть в стороне от другого, встаёт к нему вплотную."
+END
+
+OPTIONTIP:NudgeBuild
+"Если место занято, здание сдвигается на ближайшее свободное, а не краснеет."
+END
+
+OPTIONTIP:ChromaLighting
+"Во время матча клавиатуры и мыши Razer показывают подсветкой панель команд, энергию и деньги."
+END
+
+OPTIONTIP:HudLayout
+"Reforged это нижняя панель с вкладками, списком производства и лотком умений. «Классическое» это панель 2003 года. «Сетка клавиш» раскладывает команды как на клавиатуре, каждую на своей букве."
+END
+
+OPTIONTIP:MinimapSize
+"Увеличивает миникарту: она растёт из левого нижнего угла поверх поля боя."
+END
+
+OPTIONTIP:MinimapSize_Touch
+"Увеличивает миникарту: она растёт из левого верхнего угла."
+END
+
+OPTIONTIP:NetBox
+"Панель справа вверху с часами матча и частотой кадров. Если выключить, в угол поднимаются таймеры супероружия."
+END
+
+OPTIONTIP:AllyViews
+"Камеры союзников видны на миникарте тонкими рамками их цветов, а их курсоры точками. Если выключить, ваши тоже не передаются."
+END
+
+OPTIONTIP:IncomeReadout
+"Сколько вы заработали за последние полминуты, рядом с деньгами на панели команд. «В минуту» показывает и слабый поток снабжения, который в секундах округляется до нуля."
+END
+
+OPTIONTIP:HudWidth
+"На очень широком экране собирает интерфейс к середине, чтобы панель была перед глазами."
+END
+
+OPTIONTIP:MenuTransitionSpeed
+"Как быстро меню выезжают и угасают. Прибавьте, чтобы проходить меню быстрее."
+END
+
+OPTIONTIP:HealthBars
+"«Умные» показывают полосу над всем повреждённым, над выбранным и над тем, что под курсором. «У выбранных» это как в оригинале."
+END
+
+OPTIONTIP:PlayerColors
+"«Вы/союзн./враги» красит вас в синий, своих в зелёный, а врагов в красный. Меняется только ваш экран."
+END
+
+OPTIONTIP:TargetMarkers
+"Кольцо там, куда нацелено умение и куда оно попадёт. «Классические» возвращают круги оригинальной игры."
+END
+
+OPTIONTIP:ProductionBadge
+"Картинка над каждым вашим зданием, которое что-то производит: что именно, сколько уже готово и сколько таких стоит в очереди подряд. Reforged показывает её, если не включена классическая графика или классическое расположение."
+END
+
+OPTIONTIP:SelectionOutlines
+"Кольцо цвета владельца под каждым выбранным юнитом и линия вокруг выбранного здания."
+END
+
+OPTIONTIP:OrderLines
+"Линия от каждого выбранного юнита к его цели, через все точки маршрута в очереди."
+END
+
+OPTIONTIP:HitFlash
+"Юнит или здание под ударом мигает красным, и видно, по чему стреляют."
+END
+
+OPTIONTIP:DamageNumbers
+"Урон от каждого попадания всплывает над целью красным."
+END
+
+OPTIONTIP:BehindBuilding
+"Юнит, скрытый за зданием, виден сквозь него цветным контуром."
+END
+
+OPTIONTIP:HealthBarColors
+"Полосы меняют цвет от зелёного к красному по здоровью или берут цвет владельца."
+END
+
+OPTIONTIP:AircraftAltitudeLine
+"Тонкая линия от каждого летящего самолёта к земле показывает, где он на самом деле и как высоко летит."
+END
+
+OPTIONTIP:EmptyBuildingPips
+"Пустые слоты гарнизона видны над зданиями, в которых никого нет."
+END
+
+OPTIONTIP:Language
+"Язык меню, приказов и субтитров. Озвучка остаётся установленной."
+END
+
+OPTIONTIP:GameSpeedMissions
+"Скорость миссий кампании и испытания. 1.0x это оригинальная игра; скорость схватки выбирается в лобби."
+END
+
+OPTIONTIP:SaveCamera
+"Движения вашей камеры записываются в повторы одиночных игр и схваток."
+END
+
+OPTIONTIP:UseCamera
+"Повтор следует за камерой, которую записал игрок, а не даёт свободную камеру."
+END
+
+OPTIONTIP:Look
+"«Классический» это игра, какой она была в 2003 году. Reforged добавляет чёткую графику, тени от солнца, новый свет и эффекты и ставит галочки ниже."
+END
+
+OPTIONTIP:Quality
+"Слева быстрее всего, справа красивее всего; четыре шаблона это точки на ползунке. Сначала двигайте его, а потом, если нужно, меняйте отдельные галочки."
+END
+
+GUI:LocalNetwork
+"Локальная сеть"
+END
+
+GUI:LobbyPlayerName
+"Имя игрока"
+END
+
+GUI:LobbyModeClassic
+"Классика"
+END
+
+GUI:LobbyModeCoop
+"Кооп. миссия"
+END
+
+GUI:LobbyGeneratedIsland
+"Созданный остров"
+END
+
+GUI:LobbyGeneratedBasin
+"Созданная котловина"
+END
+
+GUI:LobbyGeneratedLanes
+"Созданные линии"
+END
+
+GUI:LobbyOtherBuild
+"Другая версия"
+END
+
+GUI:LobbyFilterAll
+"Все"
+END
+
+GUI:LobbyFilterStock
+"Без модов"
+END
+
+GUI:LobbyFilterModded
+"С модами"
+END
+
+GUI:LobbyRoomNeedsMods
+"Для этой комнаты нужны %s. Установите их в лаунчере и запустите игру с ними."
+END
+
+GUI:LobbyRoomNoMods
+"В этой комнате играют без модов. Чтобы войти, запустите игру без них."
+END
+
+GUI:OnlineWithoutMods
+"Игра без модов"
+END
+
+GUI:LobbyPassword
+"Пароль"
+END
+
+GUI:LobbyEmptyOnline
+"На %ls нет открытых игр. Создайте свою."
+END
+
+GUI:LobbyEmptyLan
+"В этой сети пока нет игр. Создайте свою."
+END
+
+GUI:LobbyHintJoin
+"Enter: войти в выбранную игру"
+END
+
+GUI:LobbyHintHost
+"Пока некуда войти"
+END
+
+GUI:SkipScene
+"Пробел: пропустить"
+END
+
+GUI:LobbyPickedGame
+"Выбранная игра"
+END
+
+GUI:LobbyHostOf
+"Хозяин: %ls"
+END
+
+GUI:LobbyOpenSeats
+"Свободных мест: %d"
+END
+
+GUI:LobbyWinsLosses
+"Победы-поражения"
+END
+
+GUI:LobbyJoinGame
+"Войти в игру"
+END
+
+GUI:LobbyFieldName
+"Название игры"
+END
+
+GUI:HostQuestion
+"Комната %ls на %ls"
+END
+
+GUI:PasswordHint
+"Без пароля игра открыта для всех"
+END
+
+GUI:LimitArmiesLine
+"Только США, Китай и ГЛА, без армий генералов"
+END
+
+GUI:JoinPasswordLine
+"Для входа в игру нужен пароль"
+END
+
+GUI:DirectConnectQuestion
+"Игра с другом по адресу"
+END
+
+GUI:YourName
+"Ваше имя"
+END
+
+GUI:YourAddress
+"Ваш адрес"
+END
+
+GUI:TheirAddress
+"Адрес друга"
+END
+
+GUI:AddressHint
+"Сообщите его другу"
+END
+
+GUI:DirectConnectNoAddress
+"Сначала введите адрес друга"
+END
+
+GUI:SPChallengeTitle
+"Испытание генералов"
+END
+
+GUI:SPChooseGeneral
+"Выберите генерала"
+END
+
+GUI:SPSideUSA
+"США"
+END
+
+GUI:SPSideChina
+"Китай"
+END
+
+GUI:SPSideGLA
+"ГЛА"
+END
+
+GUI:SPTactics
+"Тактика"
+END
+
+GUI:SPStationed
+"Место службы"
+END
+
+GUI:SPTheChallenge
+"Испытание"
+END
+
+GUI:SPBattles
+"Боёв: %d, последний: %s"
+END
+
+GUI:SPLocationUnknown
+"Место неизвестно"
+END
+
+GUI:SPYourGeneral
+"Ваш генерал"
+END
+
+GUI:SPThisGeneral
+"Этот генерал"
+END
+
+GUI:SPBattleInOrder
+"Бой, по порядку"
+END
+
+GUI:SPDifficulty
+"Сложность"
+END
+
+GUI:SPPickedOnMenu
+"выбрана в главном меню"
+END
+
+GUI:SPPickedOnMenu_Short
+"из меню"
+END
+
+GUI:SPFinalBattle
+"Последний бой"
+END
+
+GUI:SPFinalBattle_Short
+"Финал"
+END
+
+GUI:SPArmyAirForce
+"ВВС"
+END
+
+GUI:SPArmyAirForce_Short
+"ВВС"
+END
+
+GUI:SPArmyToxin
+"Токсинный"
+END
+
+GUI:SPArmyNuke
+"Ядерный"
+END
+
+GUI:SPArmySuperweapon
+"Супероружие"
+END
+
+GUI:SPArmySuperweapon_Short
+"Суперор."
+END
+
+GUI:SPArmyTank
+"Танковый"
+END
+
+GUI:SPArmyLaser
+"Лазерный"
+END
+
+GUI:SPArmyStealth
+"Скрытный"
+END
+
+GUI:SPArmyInfantry
+"Пехотный"
+END
+
+GUI:SPArmyDemolition
+"Подрывной"
+END
+
+GUI:SPArmySpecialWeapons
+"Спецоружие"
+END
+
+GUI:SPArmySpecialWeapons_Short
+"Спецор."
+END
+
+GUI:SPArmySalvage
+"Трофеи"
+END
+
+GUI:SPArmyArmor
+"Бронетехника"
+END
+
+GUI:SPReplays
+"Повторы"
+END
+
+GUI:SPReplayCount
+"Повторов: %d"
+END
+
+GUI:SPName
+"Название"
+END
+
+GUI:SPRecorded
+"Записан"
+END
+
+GUI:SPMap
+"Карта"
+END
+
+GUI:SPPlayers
+"Игроки"
+END
+
+GUI:SPLength
+"Длительность"
+END
+
+GUI:SPVersion
+"Версия"
+END
+
+GUI:SPOlder
+"Старая"
+END
+
+GUI:SPOlderLine
+"Старая: повтор записан в другой версии и может идти неправильно"
+END
+
+GUI:SPSpeed
+"Скорость"
+END
+
+GUI:SPGame
+"Игра"
+END
+
+GUI:SPEnded
+"Исход"
+END
+
+GUI:SPThisBuild
+", эта версия"
+END
+
+GUI:SPOlderBuild
+", старая"
+END
+
+GUI:SPMultiplayer
+"Сетевая игра"
+END
+
+GUI:SPSinglePlayer
+"Одиночная игра"
+END
+
+GUI:SPPlayedOut
+"Сыгран до конца"
+END
+
+GUI:SPQuitEarly
+"Выход до конца"
+END
+
+GUI:SPOutOfSync
+"Рассинхронизация"
+END
+
+GUI:SPLeft
+"Вышел"
+END
+
+GUI:SPTeam
+"Команда %d"
+END
+
+GUI:SPCopyToDesktop
+"На рабочий стол"
+END
+
+GUI:SPCopyToDesktop_Short
+"Копия"
+END
+
+GUI:SPDelete
+"Удалить"
+END
+
+GUI:SPWatchReplay
+"Смотреть повтор"
+END
+
+GUI:SPWatchReplay_Short
+"Смотреть"
+END
+
+GUI:SPSaveCount
+"Сохранений: %d"
+END
+
+GUI:SPCampaign
+"Кампания"
+END
+
+GUI:SPMission
+"Миссия"
+END
+
+GUI:SPKind
+"Тип"
+END
+
+GUI:SPSaved
+"Сохранено"
+END
+
+GUI:SPKindSaved
+"Ручное"
+END
+
+GUI:SPKindMissionStart
+"Начало миссии"
+END
+
+GUI:SPLegendMissionStart
+"Начало миссии: сохранение, которое игра делает при её запуске"
+END
+
+GUI:SPLegendOlder
+"Старая: сохранение из версии, которую эта не читает, не загрузится"
+END
+
+GUI:SPDone
+"Пройдено"
+END
+
+GUI:SPThisSave
+"Это сохранение"
+END
+
+GUI:SPAhead
+"Впереди"
+END
+
+GUI:SPMissionOf
+"Миссия %d из %d"
+END
+
+GUI:SPSavedByYou
+"Сохранено вами"
+END
+
+GUI:SPLoads
+"Загрузится"
+END
+
+GUI:SPLoadsYes
+"Да, эта версия"
+END
+
+GUI:SPLoadsNo
+"Нет, старая версия"
+END
+
+GUI:SPPlayedFor
+"Сыграно"
+END
+
+GUI:SPFile
+"Файл"
+END
+
+GUI:SPCampaignZH
+"Zero Hour: %s"
+END
+
+GUI:SPCampaignGenerals
+"Generals: %s"
+END
+
+GUI:SPCampaignChallenge
+"Испытание: %s"
+END
+
+GUI:SPSkirmish
+"Схватка"
+END
+
+GUI:SPWontLoad
+"Записано старой версией, в этой не откроется."
+END
+
+GUI:SPNoPreview
+"Нет превью"
+END
+
+GUI:SPNoSaves
+"Нет сохранённых игр"
+END
+
+GUI:SPNewSave
+"Новое сохранение"
+END
+
+GUI:SPSaveLoad
+"Сохранить / загрузить"
+END
+
+GUI:SPHintEscEnterSaves
+"Esc отменяет, Enter сохраняет"
+END
+
+GUI:ReplayBadName
+"Файл нельзя так назвать. Уберите / \\ : * ? \" < > |"
+END
+
+GUI:OnlineLadderNextRank
+"СЛЕДУЮЩИЙ РАНГ"
+END
+
+GUI:OnlineLadderNextRank_Short
+"СЛЕД."
+END
+
+GUI:OnlineLadderNextAt
+"%ls при %ls"
+END
+
+GUI:OnlineLadderToGo
+"осталось %ls"
+END
+
+GUI:OnlineLadderPlacement
+"КАЛИБРОВКА"
+END
+
+GUI:OnlineLadderGamesToGo
+"Осталось игр: %d"
+END
+
+GUI:OnlineLadderWins_Short
+"Поб."
+END
+
+GUI:OnlineLadderLosses_Short
+"Пор."
+END
+
+GUI:OnlineCardByAI_Short
+"По ИИ"
+END
+
+GUI:OnlineCardColAI_Short
+"ELO ИИ"
+END
+
+GUI:OnlineCardEsc
+"Esc закрывает"
+END
+
+GUI:FriendsOnline
+"В сети: %d"
+END
+
+GUI:FriendRequest
+"ЗАПРОС"
+END
+
+GUI:FriendRequestSent
+"Отправлен"
+END
+
+GUI:InARoom
+"В комнате · %s"
+END
+
+GUI:InAMatch
+"В матче"
+END
+
+GUI:InTheLobby
+"В лобби"
+END
+
+GUI:FriendInvite
+"Пригласить"
+END
+
+GUI:FriendRequestSentTo
+"Запрос в друзья для %s отправлен."
+END
+
+GUI:FriendInviteSentTo
+"Приглашение для %s отправлено."
+END
+
+GUI:FriendInvites
+"%s приглашает вас"
+END
+
+GUI:FriendJoin
+"Войти"
+END
+
+GUI:FriendDecline
+"Отклонить"
+END
+
+GUI:FriendInviteTitle
+"Приглашение"
+END
+
+GUI:FriendLeaveRoom
+"Выйти из этой комнаты, чтобы присоединиться?"
+END
+
+GUI:FriendError
+"Не получилось."
+END
+
+GUI:FriendError_not_found
+"Нет игрока с таким именем."
+END
+
+GUI:FriendError_already
+"Уже в вашем списке."
+END
+
+GUI:FriendError_full
+"Ваш список друзей заполнен."
+END
+
+GUI:FriendError_rate
+"Слишком много запросов. Попробуйте через минуту."
+END
+
+GUI:FriendError_offline
+"Этот игрок не в сети."
+END
+
+GUI:FriendError_inmatch
+"Этот игрок в матче."
+END
+
+GUI:FriendError_nogame
+"Этой комнаты уже нет."
+END
+
+GUI:FriendError_unavailable
+"Друзья сейчас недоступны."
+END
+
+GUI:FriendErrorRoomFull
+"Эта комната заполнена."
+END
+
+GUI:FriendErrorBuild
+"В этой комнате другая версия игры."
+END
+
+GUI:MapPlayersCount
+"Игроков: %d"
+END
+
+GUI:MapPlayersChip
+"ИГРОКОВ: %d"
+END
+
+GUI:MapSupplies
+"Складов: %d"
+END
+
+GUI:MapTech
+"Техзданий: %d"
+END
+
+GUI:MapMedalEasy
+"ЛЁГКИЙ"
+END
+
+GUI:MapMedalMedium
+"СРЕДНИЙ"
+END
+
+GUI:MapMedalHard
+"СЛОЖНЫЙ"
+END
+
+GUI:MapMedalHardMax
+"СЛОЖНЫЙ x%d"
+END
+
+GUI:MapNotWon
+"ПОБЕД ПОКА НЕТ"
+END
+
+GUI:MapNextEasy
+"Далее: лёгкий"
+END
+
+GUI:MapNextMedium
+"Далее: средний"
+END
+
+GUI:MapNextHard
+"Далее: сложный"
+END
+
+GUI:MapNextHardMax
+"Далее: сложный x%d"
+END
+
+GUI:MapNextAll
+"Все медали получены"
+END
+
+GUI:MapMedalLegend
+"Медаль: ваша лучшая победа над одним лёгким, средним или сложным соперником либо над сложными на всех местах (x7)"
+END
+
+GUI:MapMedalLegend_Short
+"Медаль: лучшая победа, лёгкий, средний, сложный или сложные на всех местах (x7)"
+END
+
+GUI:MapHintAccept
+"Дважды щёлкните по карте, чтобы принять её"
+END
+
+GUI:MapHintAccept_Short
+"Двойной щелчок: принять"
+END
+
+GUI:MapHintAcceptType
+"Дважды щёлкните по типу карты, чтобы принять его"
+END
+
+GUI:MapHintAcceptType_Short
+"Двойной щелчок: принять"
+END
+
+GUI:MapStyleTag
+"СТИЛЬ"
+END
+
+GUI:RandomMapName
+"Случайная карта"
+END
+
+GUI:RandomMapStyleOf
+"В стиле %s"
+END
+
+GUI:RandomMapSpots
+"Стартовых мест: %d"
+END
+
+GUI:RandomMapSpotsLine
+"Места расставляются при создании карты, а каждое «Принять» создаёт новую."
+END
+
+GUI:RandomTabStatsOff
+"недоступно при записи статистики"
+END
+
+GUI:MapTenantRandom
+"СЛУЧАЙНАЯ КАРТА"
+END
+
+GUI:MapTenantRandomLine
+"Новая карта для этой комнаты"
+END
+
+GUI:MapTenantCount
+"Карт: %d"
+END
+
+GUI:MapTenantCountOne
+"%d карта"
+END
+
+GUI:MapNoneOwn
+"СВОИХ КАРТ НЕТ"
+END
+
+GUI:MapAddOwn
+"ДОБАВЬТЕ СВОИ"
+END
+
+GUI:MapFolderLine
+"Свои карты кладите в %s"
+END
+
+GUI:FactionPickInDraw
+"В жребии: %d из %d"
+END
+
+GUI:FactionPickTheDraw
+"ЖРЕБИЙ"
+END
+
+GUI:FactionPickOfArmies
+"из %d армий"
+END
+
+GUI:FactionPickInTheDraw
+"В ЖРЕБИИ"
+END
+
+GUI:FactionPickCustomLine
+"«Случайно» сыграет одной из отмеченных армий."
+END
+
+GUI:FactionPickObserverHead
+"Вне жребия"
+END
+
+GUI:FactionPickObserverLine
+"Смотреть матч, не играя."
+END
+
+GUI:FactionPickObserverMore
+"Наблюдатель видит всю карту и армию каждого игрока."
+END
+
+GUI:FactionPickFeatures
+"ОСОБЕННОСТИ"
+END
+
+GUI:FactionPickOthers
+"ДРУГИЕ АРМИИ: %s"
+END
+
+GUI:FactionPickHintPlay
+"Двойной щелчок по армии: играть за неё · Enter: подтвердить · Esc: назад"
+END
+
+GUI:FactionPickHintPlay_Short
+"Двойной щелчок: играть · Esc: назад"
+END
+
+GUI:FactionPickHintTick
+"Щелчок по армии: отметить · Enter: подтвердить · Esc: назад"
+END
+
+GUI:FactionPickHintTick_Short
+"Щелчок: отметить · Esc: назад"
+END
+
+GUI:OnlineHubTeamLabel
+"Команда"
+END
+
+GUI:OnlineHubFindTeam
+"Найти команду"
+END
+
+GUI:OnlineHubCancelSearch
+"Отмена"
+END
+
+GUI:OnlineHubFindingTeam
+"Поиск команды · %s · %d:%02d"
+END
+
+GUI:OnlineHubParty
+"Группа"
+END
+
+GUI:OnlineHubLeaveParty
+"Выйти"
+END
+
+GUI:OnlineHubMissions
+"Миссии"
+END
+
+GUI:OnlineMissionSolo
+"Соло"
+END
+
+GUI:OnlineMissionCoop
+"Кооп."
+END
+
+GUI:OnlineMissionNext
+"След. миссия"
+END
+
+GUI:FriendError_locked_mission
+"Сначала пройдите предыдущие миссии."
+END
+
+GUI:FriendError_declined
+"Ваш друг не захотел продолжать."
+END
+
+GUI:CoopContinueAsk
+"Ваш друг хочет продолжить. Продолжаем?"
+END
+
+GUI:GameModeTeamAI
+"КОМАНДА ПРОТИВ ИИ"
+END
+
+GUI:OnlineAIAsking
+"Запуск матча..."
+END
+
+GUI:OnlineAIStillWaiting
+"Сервер ещё не ответил. Ожидаем."
+END
+
+GUI:OnlineInviteToParty
+"Пригласить в группу"
+END
+
+GUI:OnlineInParty
+"Вы в группе. Быстрая игра только для одного."
+END
+
+GUI:LobbyOptionOn
+"Вкл."
+END
+
+GUI:LobbyOptionOff
+"Выкл."
+END
+
+GUI:LobbyChangeMap
+"Новая карта: %ls"
+END
+
+GUI:LobbyChangeSpeed
+"Скорость игры изменена: %ls"
+END
+
+GUI:LobbyChangeCash
+"Стартовые деньги изменены: $%d"
+END
+
+GUI:LobbyChangeSuperweapons
+"Супероружие изменено: %ls"
+END
+
+GUI:LobbyChangeUnitLimit
+"Лимит войск изменён: %ls"
+END
+
+GUI:LobbyChangePeaceTime
+"Перемирие изменено: %ls"
+END
+
+GUI:LobbyChangeIncomeSharing
+"Делёж дохода изменён: %ls"
+END
+
+GUI:LobbyChangeTechRespawn
+"Возрождение техзданий изменено: %ls"
+END
+
+GUI:LobbyChangeSupplyPile
+"Лимит на кучу изменён: %ls"
+END
+
+GUI:LobbyChangeAodLevel
+"Сложность изменена: %ls"
+END
+
+GUI:LobbyChangeSlot
+"Место %d изменено: %ls"
+END
+
+GUI:LobbyChangeSeats
+"Изменено мест: %d"
+END
+
+GUI:LobbyChangeFaction
+"%ls выбирает армию: %ls"
+END
+
+GUI:LobbyChangeColor
+"%ls меняет цвет: %ls"
+END
+
+GUI:LobbyChangeTeam
+"%ls теперь в команде %d"
+END
+
+GUI:LobbyChangeTeamNone
+"%ls теперь без команды"
+END
+
+GUI:LobbyChangeHandicap
+"%ls: гандикап %d%%"
+END
+
+GUI:LobbyChangeMinutes
+"%d мин"
+END
+
+GUI:LobbyStartTitle
+"МАТЧ НАЧИНАЕТСЯ"
+END
+
+GUI:LobbyStartCancelled
+"%ls отменяет начало матча."
+END
+
+GUI:LobbyStartCancelledGeneric
+"Начало матча отменено."
+END
+
+GUI:GGSurrenderCountdown
+"Сдача через %d..."
+END
+
+GUI:GGSurrenderCancelled
+"Сдача отменена."
+END
+
+GUI:MatchPausedBanner
+"ПАУЗА: %ls (осталось %d/%d) - введите /resume"
+END
+
+GUI:MatchPausedBy
+"%ls ставит игру на паузу (осталось пауз: %d/%d)."
+END
+
+GUI:MatchResumedBy
+"%ls продолжает игру."
+END
+
+GUI:MatchAlreadyPaused
+"Игра уже на паузе."
+END
+
+GUI:MatchPauseNoRemaining
+"Вы использовали все паузы на этот матч: %d."
+END
+
+GUI:MatchResume
+"Продолжить"
+END
+
+GUI:TouchAttack
+"АТАКА"
+END
+
+GUI:TouchSelect
+"ВЫБОР"
+END
+
+GUI:TouchMove
+"ДВИЖЕНИЕ"
+END
+
+GUI:TouchStop
+"СТОП"
+END
+
+GUI:TouchRally
+"ТОЧКА СБОРА"
+END
+
+GUI:TouchRally_Short
+"СБОР"
+END
+
+GUI:TouchSelectArmy
+"ВСЯ АРМИЯ"
+END
+
+GUI:TouchPowers
+"УМЕНИЯ"
+END
+
+GUI:TouchSell
+"ПРОДАТЬ"
+END
+
+GUI:TouchRepair
+"РЕМОНТ"
+END
+
+GUI:TouchNoneSelected
+"Ничего не выбрано"
+END
+
+GUI:TouchSelected
+"Выбрано: %d"
+END
+
+GUI:TouchUnits
+"Юнитов: %d"
+END
+
+GUI:TouchProduce
+"НАЙМ"
+END
+
+GUI:TouchBuild
+"СТРОИТЬ"
+END
+
+GUI:TouchStrike_Short
+"УДАР"
+END
+
+GUI:TouchStrikeSelected
+"Выбранные"
+END
+
+GUI:TouchCapture
+"ЗАХВАТ"
+END
+
+GUI:TouchCapture_Short
+"ВЗЯТЬ"
+END
+
+GUI:TouchCaptureGoing
+"В пути"
+END
+
+GUI:TouchMore
+"ЕЩЁ"
+END
+
+GUI:TouchPlace
+"ПОСТАВИТЬ"
+END
+
+GUI:TouchPlace_Short
+"СТАВИТЬ"
+END
+
+GUI:TouchTeam
+"ГРУППА"
+END
+
+GUI:TouchNewTeam
+"НОВАЯ"
+END
+
+GUI:TouchUnitList
+"ЮНИТЫ"
+END
+
+GUI:TouchUpgrades
+"УЛУЧШЕНИЯ"
+END
+
+GUI:TouchAbilities
+"СПОСОБНОСТИ"
+END
+
+GUI:TouchGarrison
+"ЗАНЯТЬ"
+END
+
+GUI:TouchGarrison_Short
+"ВОЙТИ"
+END
+
+GUI:TouchEvacuate
+"ЭВАКУАЦИЯ"
+END
+
+GUI:TouchFill
+"ЗАПОЛНИТЬ"
+END
+
+GUI:TouchOne
+"ОДИН"
+END
+
+GUI:TouchAll
+"ВСЕ"
+END
+
+GUI:TouchBase
+"БАЗА"
+END
+
+GUI:TouchProduction
+"ПРОИЗВОДСТВО"
+END
+
+GUI:TouchProduction_Short
+"ПР-ВО"
+END
+
+GUI:TouchDefence
+"ОБОРОНА"
+END
+
+GUI:TouchDefence_Short
+"ОБОР."
+END
+
+GUI:TouchSupport
+"ПОДДЕРЖКА"
+END
+
+GUI:TouchSupport_Short
+"ПОДД."
+END
+
+GUI:TouchInfantry
+"ПЕХОТА"
+END
+
+GUI:TouchInfantry_Short
+"ПЕХ."
+END
+
+GUI:TouchVehicles
+"ТЕХНИКА"
+END
+
+GUI:TouchVehicles_Short
+"ТЕХН."
+END
+
+GUI:TouchAircraft
+"АВИАЦИЯ"
+END
+
+GUI:TouchAircraft_Short
+"АВИА"
+END
+
+GUI:TouchWorker
+"РАБОЧИЙ"
+END
+
+GUI:TouchArmy
+"АРМИЯ"
+END
+
+GUI:TouchBarracks
+"КАЗАРМЫ"
+END
+
+GUI:TouchFactory
+"ЗАВОД"
+END
+
+GUI:TouchAirfield
+"АЭРОДРОМ"
+END
+
+GUI:TouchOwnBuilding
+"ЗДАНИЕ"
+END
+
+GUI:TouchContext
+"ДЕЙСТВИЕ"
+END
+
+GUI:TouchNone
+"НЕТ"
+END
+
+GUI:TouchNoRadar
+"НЕТ РАДАРА"
+END
+
+GUI:TouchNoRadarLine
+"Коснитесь карты, чтобы сдвинуть камеру"
+END
+
+GUI:TouchNorth
+"С"
+END
+
+GUI:TouchPromote
+"ПОВЫШЕНИЕ"
+END
+
+GUI:TouchFire
+"ОГОНЬ"
+END
+
+GUI:TouchForce
+"ПРИНУД."
+END
+
+GUI:TouchForce_Short
+"ОГОНЬ"
+END
+
+GUI:TouchRoute
+"МАРШРУТ"
+END
+
+GUI:TouchRoute_Short
+"ПУТЬ"
+END
+
+GUI:TouchCharge
+"ШТУРМ"
+END
+
+GUI:TouchCancel
+"ОТМЕНА"
+END
+
+GUI:TouchPromotePoints
+"ОЧКИ"
+END
+
+GUI:TouchPromoteBuy
+"КУПИТЬ"
+END
+
+GUI:TouchPromotePick
+"ВЫБРАТЬ"
+END
+
+GUI:TouchNoArmy
+"НЕТ АРМИИ"
+END
+
+GUI:TouchChatTab
+"ЧАТ"
+END
+
+GUI:TouchChatEveryone
+"ВСЕ"
+END
+
+GUI:TouchChatObservers
+"НАБЛЮДАТЕЛИ"
+END
+
+GUI:TouchChatAllies
+"СОЮЗНИКИ"
+END
+
+GUI:TouchChatSend
+"ОТПРАВИТЬ"
+END
+
+GUI:TouchChatEmpty
+"Сообщений пока нет"
+END
+
+GUI:TouchQuickAttack
+"В атаку!"
+END
+
+GUI:TouchQuickHelp
+"Помогите!"
+END
+
+GUI:TouchQuickMoney
+"Нужны деньги"
+END
+
+GUI:TouchQuickGG
+"Хорошая игра"
+END
+
+GUI:TouchMute
+"БЕЗ ЗВУКА"
+END
+
+GUI:TouchUnmute
+"СО ЗВУКОМ"
+END
+
+GUI:TouchMessage
+"СООБЩЕНИЕ"
+END
+
+GUI:TouchLaneShop
+"МАГАЗИН"
+END
+
+GUI:TouchLaneScan
+"Скан"
+END
+
+GUI:TouchLaneReady
+"Готово"
+END
+
+GUI:TouchLaneRank
+"Повысить ранг"
+END
+
+GUI:TouchWaves
+"ВОЛНЫ"
+END
+
+GUI:TouchSheetNextWave
+"Следующая волна"
+END
+
+GUI:TouchSheetKillPay
+"Награда за убийство"
+END
+
+GUI:TouchSheetPerPoint
+"$%d за очко"
+END
+
+GUI:TouchSheetYourLane
+"Ваша линия"
+END
+
+GUI:TouchSheetComing
+"На подходе"
+END
+
+GUI:TouchSheetLanes
+"Линии"
+END
+
+GUI:TouchSheetClear
+"Линия чиста"
+END
+
+GUI:TouchSheetSurvived
+"Выдержано"
+END
+
+GUI:TouchSheetNoGate
+"Ворота неизвестны"
+END
+
+GUI:TouchSheetBossLine
+"%s ведёт следующую волну"
+END
+
+GUI:TouchSheetBloodLine
+"Кровавая луна: ночь приведёт босса"
+END
+
+GUI:TouchSheetSeats
+"Места"
+END
+
+GUI:TouchPhaseDay
+"День"
+END
+
+GUI:TouchPhaseDusk
+"Сумерки"
+END
+
+GUI:TouchPhaseNight
+"Ночь"
+END
+
+GUI:TouchPhaseDawn
+"Рассвет"
+END
+
+GUI:OptionsAsSetMore
+"ещё %d"
+END
+
+GUI:OptionsRowsBelow
+"НИЖЕ ЕЩЁ %d"
+END
+
+GUI:OptionsRowsAbove
+"ВЫШЕ ЕЩЁ %d"
+END
+
+GUI:GameModeKothFact
+"Держите холм, набирайте очки"
+END
+
+GUI:GameModeKothSeats
+"ОТ 2 ДО 8, ЛЮБЫЕ КОМАНДЫ"
+END
+
+GUI:GameModeKothSolo
+"ВЫ ПРОТИВ ИИ"
+END
+
+GUI:KothTargetLabel
+"Очки до победы"
+END
+
+TOOLTIP:KothTarget
+"Сколько очков нужно команде для победы. Тот, кто держит здание на холме, получает одно очко в секунду."
+END
+
+GUI:KothTimeLabel
+"Лимит времени"
+END
+
+TOOLTIP:KothTime
+"Когда время выйдет, победит команда с наибольшим числом очков. При ничьей игра идёт до следующего очка."
+END
+
+GUI:KothUnlimited
+"Нет"
+END
+
+OBJECT:KothTower
+"Башня на холме"
+END
+
+GUI:KothMinutes
+"%d мин"
+END
+
+GUI:KothTaken
+"%ls захватывает холм."
+END
+
+GUI:KothHill
+"ХОЛМ"
+END
+
+GUI:KothNobody
+"Никто"
+END
+
+GUI:KothTimeLeft
+"ВРЕМЯ"
+END
+
+GUI:KothGoal
+"ДО ПОБЕДЫ"
+END
+
+GUI:GameModeDeathmatch
+"ДЕЗМАТЧ"
+END
+
+GUI:GameModeDeathmatchFact
+"Очко за каждое убийство"
+END
+
+GUI:GameModeDeathmatchSeats
+"ОТ 2 ДО 8, ЛЮБЫЕ КОМАНДЫ"
+END
+
+GUI:DeathmatchTargetLabel
+"Убийств до победы"
+END
+
+TOOLTIP:DeathmatchTarget
+"Сколько убийств нужно команде для победы. Каждый уничтоженный вражеский юнит даёт одно; здания не считаются."
+END
+
+TOOLTIP:DeathmatchTime
+"Когда время выйдет, победит команда с наибольшим числом убийств. При ничьей игра идёт до следующего убийства."
+END
+
+GUI:PhotoMode
+"ФОТОРЕЖИМ"
+END
+
+GUI:PhotoModeArrows
+"Стрелки"
+END
+
+GUI:PhotoModeMouse
+"Мышь"
+END
+
+GUI:PhotoModeWheel
+"Колесо"
+END
+
+GUI:PhotoModeFly
+"Полёт"
+END
+
+GUI:PhotoModeLook
+"Обзор"
+END
+
+GUI:PhotoModeLens
+"Объектив"
+END
+
+GUI:PhotoModeHeight
+"Высота"
+END
+
+GUI:PhotoModeFaster
+"Быстрее"
+END
+
+GUI:PhotoModePhoto
+"Снимок"
+END
+
+GUI:PhotoModeBack
+"Назад"
+END

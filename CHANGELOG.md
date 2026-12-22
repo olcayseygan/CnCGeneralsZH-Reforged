@@ -38,6 +38,10 @@ Two old faults went with this, on every map and EA's own among them. Where the g
 
 Random maps built from an official map share all of this. Their roads are one network, a river that ends on the map ends in a pond, and no bridge stands where the water has already stopped. The biggest ones come up sooner: a Huge map for 32 players took 35 seconds to make and takes 11. The same number makes a different map in this version, so a replay or a save on a random map from an earlier one does not play in it.
 
+## German, Russian, Ukrainian and French, with the gaps closed
+
+The new menus, the online rooms, the phone's buttons and most of the graphics options had been showing up in English inside a German, Russian, Ukrainian or French game. That was 1147 lines in each of the four. All of them are translated now, option tooltips included, and a mode, a key or a unit goes by the name it already had in your language. Nobody who grew up with these languages has read the new lines yet, so if one sounds wrong, tell us which.
+
 ## Eight crashes from 5.1.0, found in the reports you sent
 
 The Android app could close itself the moment a match with other players opened its player list. Every phone that did it was running Android's stricter memory check, and it was right: the list handed back memory it had never been given.

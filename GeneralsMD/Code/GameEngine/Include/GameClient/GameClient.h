@@ -148,7 +148,7 @@ public:
 	virtual void structureFell(const Coord3D *pos, Real radius) {}							///< a building is down: what the client alone does about it
 	virtual void foliageHit(const Coord3D *pos, Real radius, Bool fire) {}	///< a blast throws the grass off and the trees down, a flame sets them alight; nothing logic reads
 	virtual void splashInWater(const Coord3D *pos, Real radius) {}							///< the Water Splashes option: a blast or a body came down here, nothing logic reads
-	virtual void structureCollapsing(Drawable *draw, Real height) {}	///< the Collapse option: this drawable's model as it stands is the building's last, nothing logic reads
+	virtual void structureCollapsing(Drawable *draw, Real height) {}	///< the Buildings Break option: this drawable's model as it stands is the building's last, nothing logic reads
 
 	virtual Bool loadMap( AsciiString mapName );  ///< load a map into our scene
 	virtual void unloadMap( AsciiString mapName );  ///< unload the specified map from our scene

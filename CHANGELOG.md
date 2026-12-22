@@ -8,6 +8,16 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Every house on the map breaks apart
+
+Faction buildings have come apart under fire for a while. The town around them did not: a house, a hospital or a high rise took shells without a mark until it swapped to its damaged model, and then it sank into the ground in one piece. Now a shell knocks a chunk out of the wall it lands on, the killing shot brings the rest down, and a stretch of broken wall is left standing around the heap. A high rise folds floor by floor. The pieces wear what the building wore, burnt walls and a snowy roof included. A garrison's flag and sandbags stay up for as long as the wall behind them does, so you still see whose house it is. A saved game brings back the holes.
+
+It works on 293 more buildings, the Turkiye ones among them, and on the ones a mod brings: 786 in ShockWave and 738 in Rise of the Reds, with nothing to install. Nobody modelled those pieces. The game cuts each building's own model while the map loads, on every processor core it has. Tournament City, where 66 kinds of building stand, loads a second or so longer for it, and a map with one village a fraction of that.
+
+Bridges, walls and the towers that topple onto what stands beside them fall the way they always did. Only the picture changed: the same match ends on the same checksum with and without it.
+
+Options > Graphics > Buildings Break turns all of it off, faction buildings included. They swap to their damaged model and then to rubble as in EA's game, and the second of loading is yours again. The box stands where Collapsing Buildings stood and is on by default, under Classic Graphics and on Direct3D 9 too.
+
 ## Snow that remembers who drove through it
 
 A winter map had a white floor. Now snow lies on it in drifts the wind has laid, a long climb to the crest and a short drop behind it, thin enough in the hollows for last year's grass to show. A tank presses two furrows through it with the snow thrown up along their edges, a truck leaves its wheels, a soldier a shallow trail, and where an army went through the furrows cross and run into each other. A road is no exception: the tracks go over it and on into the field behind. Falling snow fills them again in about a minute and a half. On a clear day the wind takes three.
@@ -63,6 +73,12 @@ A badly damaged building stood under a fence of thin black poles, one straight u
 Everything else that smokes or kicks up dust followed: wheels and tracks, the dozer's exhaust, factory chimneys, the steam over a Scud Storm's grates, the dust of a building going up or coming down, toxin clouds rising from a wreck, and the great ring that rolls out under a nuclear blast. That is 317 effects, each keeping the colour, size and length of life EA gave it apart from a little whiter steam and sandier wheel dust. A crowded battle draws in the same time as before. Mist over water and the glow around a repairing or frenzied unit stay soft, as they should.
 
 A big rocket used to climb off its launcher over a few pale wisps. A nuclear missile now goes up out of a white cloud that rolls out over the whole silo and stands there for six seconds, and a Scud or a Tomahawk leaves one half as long-lived round its truck, with a solid column of smoke behind the rocket all the way up. With every big launcher on the map firing in the same second a picture takes a third of a millisecond longer at 1080p; an ordinary tank battle takes a tenth. Direct3D 9 gets the same smoke without the melting between pictures. Only the picture changed, so replays and online games are unaffected.
+
+## Fire that stays orange
+
+A Dragon Tank's flames are painted as dozens of see-through pictures, and each one added its light to the last. Where they piled up the orange ran out of room and turned lemon yellow, so the hottest part of every fire was a flat bright patch, and a thin flame over pale sand came out pink. Each flame now also hides part of what is behind it. A pile of them settles on orange-gold with the licks still showing inside, and you still see the ground through a thin one. The burst at a tank's or an artillery gun's muzzle was the pinkest of all: a soft salmon ball hanging in front of the barrel. It breaks up into tongues of orange now.
+
+Toxin and anthrax burned in pure neon, bright enough to dye the ground around them. A toxin blast throws burning pieces in a sickly yellow-green, an anthrax one in a dull blue, and black napalm is violet where it was a white glare. None of them lights the men and walls beside it orange any more, which every fire did whatever its own colour. This needs Direct3D 11, or a Mac or Linux build; Direct3D 9 and Classic Graphics get the calmer toxin colours and keep the old flames.
 
 ## A battlefield keeps its wrecks
 

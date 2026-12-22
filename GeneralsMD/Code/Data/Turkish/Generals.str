@@ -17449,11 +17449,11 @@ TOOLTIP:Ragdoll
 END
 
 GUI:StructureCollapse
-"Yıkılan Binalar"
+"Kırılan Binalar"
 END
 
 TOOLTIP:StructureCollapse
-"Yok edilen bina bir karede kaybolmak ya da enkaza dönmek yerine patlamanın altında yere gömülür. Değişen sadece sizin görüntünüzdür: hiçbir şeyi engellemez, oyunda hiçbir şey bunu okumaz, diğer oyuncular kendi ayarını görür. Yalnızca Direct3D 11 ile, Klasik Grafikler açıkken kapalıdır."
+"Mermiler binadan parça koparır, binayı yok eden vuruş kalanını yıkıp yığın hâline getirir. Kapalıyken bina önce hasarlı modeline, sonra enkazına döner; haritalar da biraz daha hızlı yüklenir. Değişen sadece sizin görüntünüzdür: oyunda hiçbir şey bunu okumaz, diğer oyuncular kendi ayarını görür."
 END
 
 GUI:KeepWrecks
@@ -23548,7 +23548,7 @@ OPTIONTIP:GroundMarks
 END
 
 OPTIONTIP:StructureCollapse
-"Yıkılan bina bir anda kaybolmak yerine yere gömülür."
+"Mermiler binadan parça koparır, yok edilen bina parçalanarak yıkılır. Kapalıyken bir anda enkaza döner."
 END
 
 OPTIONTIP:KeepWrecks

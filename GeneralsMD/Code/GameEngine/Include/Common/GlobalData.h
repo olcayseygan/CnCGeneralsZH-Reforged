@@ -728,7 +728,7 @@ public:
 	Bool m_weatherEffects;					///< "Weather": rain, blowing sand or snow by the map's ground, and a wind on trees and smoke (Direct3D 11, client only)
 	Bool m_waterSplashes;						///< "WaterSplashes": a splash and rings where a blast or a falling body meets water (Direct3D 11, client only)
 	Bool m_atmosphere;							///< "Atmosphere": the far ground fades toward the horizon and an empty frame takes a sky (Direct3D 11, client only)
-	Bool m_structureCollapse;				///< "StructureCollapse": a building's last model goes into the ground (Direct3D 11, client only)
+	Bool m_structureCollapse;				///< "BuildingsBreakApart": a building breaks where it is hit and comes down in pieces (W3DFractureDraw); off, it swaps to its damaged and rubble models as in EA's game (client only)
 	Bool m_internalHdr;							///< "InternalHdr": what passes white in the half float scene keeps its colour on the way to eight bits; no HDR monitor output (Direct3D 11, client only)
 
 	Int m_maxParticleCount;						///< maximum number of particles that can exist

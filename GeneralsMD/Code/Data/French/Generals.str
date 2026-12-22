@@ -18502,7 +18502,7 @@ GUI:StructureCollapse
 END
 
 TOOLTIP:StructureCollapse
-"Un bâtiment détruit s'enfonce dans le sol sous l'explosion au lieu de disparaître d'une image à l'autre ou de passer d'un coup à ses décombres. Seule votre image change : il ne bloque rien, rien dans la partie n'en dépend, et les autres joueurs voient leur propre réglage. Direct3D 11 seulement, et désactivé avec le Rendu classique."
+"Les obus arrachent des morceaux aux bâtiments, et le tir qui en détruit un fait tomber le reste en tas. Désactivé, un bâtiment passe à son modèle endommagé puis à ses décombres, et une carte se charge un peu plus vite. Seule votre image change : rien dans la partie n'en dépend, et les autres joueurs voient leur propre réglage."
 END
 
 GUI:SunShafts

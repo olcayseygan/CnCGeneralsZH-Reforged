@@ -279,6 +279,7 @@ GROUP_LAYOUT = [
             check("Weather", "CheckWeather"),
             check("SnowCover", "CheckSnowCover"),
             check("Ragdoll", "CheckRagdoll"),
+            check("StructureCollapse", "CheckStructureCollapse"),
             check("KeepWrecks", "CheckKeepWrecks"),
             combo("FoliageQuality", "LabelFoliageQuality", "ComboBoxFoliageQuality"),
             combo("SunShafts", "LabelSunShafts", "ComboBoxSunShafts", MORE),
@@ -291,7 +292,6 @@ GROUP_LAYOUT = [
             check("Firelight", "CheckFirelight", MORE),
             check("HeatHaze", "CheckHeatHaze", MORE),
             check("GroundMarks", "CheckGroundMarks", MORE),
-            check("StructureCollapse", "CheckStructureCollapse", MORE),
             # Modern water's tiers, which only the Linux renderer draws: shown there, gone elsewhere
             combo("WaterFftResolution", "LabelWaterFftResolution", "ComboBoxWaterFftResolution", MORE),
             combo("WaterRefractionQuality", "LabelWaterRefractionQuality", "ComboBoxWaterRefractionQuality", MORE),

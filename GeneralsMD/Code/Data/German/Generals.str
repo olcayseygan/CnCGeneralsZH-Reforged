@@ -16818,7 +16818,7 @@ TOOLTIP:SmoothMotion
 END
 
 TOOLTIP:StructureCollapse
-"Einstürzende Gebäude: Ein zerstörtes Gebäude sinkt unter der Explosion in den Boden, statt in einem Bild zu verschwinden oder in einem Bild zu Trümmern zu werden. Nur dein Bild ändert sich: Es blockiert nichts, das Spiel liest nichts davon, und andere Spieler sehen ihre eigene Einstellung. Nur mit Direct3D 11, aus unter Klassik-Grafik."
+"Granaten schlagen Stücke aus einem Gebäude, und der Schuss, der es zerstört, lässt den Rest zu einem Haufen einstürzen. Aus: Das Gebäude wechselt zu seinem beschädigten Modell und dann zu seinen Trümmern, und eine Karte lädt etwas schneller. Nur dein Bild ändert sich: Das Spiel liest nichts davon, und andere Spieler sehen ihre eigene Einstellung."
 END
 
 TOOLTIP:SunShafts

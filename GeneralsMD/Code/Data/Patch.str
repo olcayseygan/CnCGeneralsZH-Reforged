@@ -2791,11 +2791,11 @@ TOOLTIP:Ragdoll
 END
 
 GUI:StructureCollapse
-"Bldg. Collapse"
+"Buildings Break"
 END
 
 TOOLTIP:StructureCollapse
-"A destroyed building sinks into the ground under the blast instead of vanishing in one frame, or swapping to its rubble in one. Only your picture changes: it blocks nothing, nothing in the game reads it, and other players see their own setting. Direct3D 11 only, and off under Classic Graphics."
+"Shells knock pieces out of a building, and the shot that destroys it brings the rest down in a heap. Off, a building swaps to its damaged model and then to its rubble, and a map loads a little faster. Only your picture changes: nothing in the game reads it, and other players see their own setting."
 END
 
 GUI:KeepWrecks
@@ -9375,7 +9375,7 @@ OPTIONTIP:GroundMarks
 END
 
 OPTIONTIP:StructureCollapse
-"A destroyed building sinks into the ground instead of vanishing at once."
+"Shells knock pieces out of buildings, and a destroyed one falls apart. Off, it swaps to its rubble at once."
 END
 
 OPTIONTIP:KeepWrecks

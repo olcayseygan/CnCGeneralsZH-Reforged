@@ -2111,10 +2111,11 @@ unsigned DX11BackendClass::Fire_Look() const
 	if (source == D3DBLEND_DESTCOLOR || source == D3DBLEND_ZERO || destination == D3DBLEND_SRCCOLOR) {
 		return FIRE_LOOK_NONE;
 	}
+	const bool added = source == D3DBLEND_ONE;
 	if (CardLook == RenderParticles::CARD_FLIPBOOK) {
-		return FIRE_LOOK_FLIPBOOK;
+		return added ? FIRE_LOOK_FLIPBOOK_COLOUR : FIRE_LOOK_FLIPBOOK;
 	}
-	return (source == D3DBLEND_ONE) ? FIRE_LOOK_COLOUR : FIRE_LOOK_ALPHA;
+	return added ? FIRE_LOOK_COLOUR : FIRE_LOOK_ALPHA;
 }
 
 void DX11BackendClass::Set_Additive_Gain(float gain)
@@ -2124,6 +2125,7 @@ void DX11BackendClass::Set_Additive_Gain(float gain)
 		// The factor goes with the blend state when it is bound, so the next draw binds again.
 		StateObjectsChanged = true;
 		Bound.Blend = NULL;
+		PixelConstantsChanged = true;		// a flame's cover reads it (FIRE_LOOK_COVER)
 		if (TeamGlow) {
 			PipelineChanged = true;		// Team_Glow reads it
 		}
@@ -4574,6 +4576,7 @@ void DX11BackendClass::Upload_Pixel_Constants()
 	// and comparing fractions instead moves every alpha tested edge by up to half a level.
 	pixel_block.AlphaReference[0] =
 		static_cast<float>(RenderStates.Get_Render_State(D3DRS_ALPHAREF) & 0xff);
+	pixel_block.AlphaReference[1] = AdditiveGain;
 
 	// A camera space draw's pixels go back to the world through the scene camera's view, not through
 	// the identity it was drawn with; see Set_Scene_View in the header.
@@ -4716,6 +4719,7 @@ void DX11BackendClass::Forget_Last_State_Objects()
 	LastBlendState = NULL;
 	LastBlendGlow = false;
 	LastBlendCoverage = false;
+	LastBlendFireCovers = false;
 	LastDepthStencilState = NULL;
 	LastRasterizerState = NULL;
 	memset(LastSamplerStates, 0, sizeof(LastSamplerStates));
@@ -4732,7 +4736,7 @@ bool DX11BackendClass::Alpha_To_Coverage() const
 		&& (function == D3DCMP_GREATER || function == D3DCMP_GREATEREQUAL);
 }
 
-ID3D11BlendState * DX11BackendClass::Blend_State(bool glow, bool coverage)
+ID3D11BlendState * DX11BackendClass::Blend_State(bool glow, bool coverage, bool fire_covers)
 {
 	D3D11_BLEND_DESC description;
 	RenderStates.Build_Blend_Description(description);
@@ -4742,6 +4746,10 @@ ID3D11BlendState * DX11BackendClass::Blend_State(bool glow, bool coverage)
 		// A float target takes a factor past one unclamped; that is the whole of the boost.
 		description.RenderTarget[0].SrcBlend = D3D11_BLEND_BLEND_FACTOR;
 		description.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_BLEND_FACTOR;
+	}
+	if (fire_covers) {
+		description.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
+		description.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
 	}
 	if (LastBlendState != NULL
 		&& memcmp(&LastBlendDescription, &description, sizeof(description)) == 0) {
@@ -4899,14 +4907,18 @@ void DX11BackendClass::Bind_State_Objects()
 	ID3D11DepthStencilState * depth_stencil = LastDepthStencilState;
 	ID3D11RasterizerState * rasterizer = LastRasterizerState;
 	// Whether the glow applies hangs on the target and the vertex format as well as the render
-	// states, and neither of those raises StateObjectsChanged, so it is asked every draw.
+	// states, and neither of those raises StateObjectsChanged, so it is asked every draw.  So does
+	// a flame's cover, which hangs on the card look.
 	const bool glow = Additive_Glow();
 	const bool coverage = Alpha_To_Coverage();
-	if (StateObjectsChanged || glow != LastBlendGlow || coverage != LastBlendCoverage || blend == NULL
+	const bool fire_covers = Fire_Look_Covers(Fire_Look());
+	if (StateObjectsChanged || glow != LastBlendGlow || coverage != LastBlendCoverage
+			|| fire_covers != LastBlendFireCovers || blend == NULL
 			|| depth_stencil == NULL || rasterizer == NULL) {
-		blend = Blend_State(glow, coverage);
+		blend = Blend_State(glow, coverage, fire_covers);
 		LastBlendGlow = glow;
 		LastBlendCoverage = coverage;
+		LastBlendFireCovers = fire_covers;
 		depth_stencil = Depth_Stencil_State();
 		rasterizer = Rasterizer_State();
 		StateObjectsChanged = blend == NULL || depth_stencil == NULL || rasterizer == NULL;

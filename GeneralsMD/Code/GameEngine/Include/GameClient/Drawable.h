@@ -1121,6 +1121,8 @@ private:
 	Bool hasIconModule( IconModule module );
 public:
 	Bool hasProductionModule( void ) { return hasIconModule( ICON_MODULE_PRODUCTION ); }	///< the object's; it has one
+	/// FALSE once its object is known to have no production module; looks for nothing, so a job may ask
+	Bool mayHaveProductionModule( void ) const { return m_iconModules == 0 || ( m_iconModules & ICON_MODULE_PRODUCTION ) != 0; }
 private:
 
 	static Bool							s_staticImagesInited;

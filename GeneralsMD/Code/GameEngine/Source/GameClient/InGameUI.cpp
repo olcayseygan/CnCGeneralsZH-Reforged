@@ -14466,6 +14466,13 @@ static Player *observerPickedPlayer( void )
 	return player;
 }
 
+/// GameClient::walkDrawablesInJobs' work: FALSE for what may have a queue or is going up itself
+static Bool hasNothingComing( Drawable *draw, void * )
+{
+	const Object *obj = draw->getObject();
+	return obj == NULL || ( !draw->mayHaveProductionModule() && !obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) );
+}
+
 static void gatherObserverQueues( const Player *picked )
 {
 	const UnsignedInt frame = TheGameLogic->getFrame();
@@ -14487,10 +14494,19 @@ static void gatherObserverQueues( const Player *picked )
 		queue.player = player;
 		queue.count = 0;
 		queue.total = 0;
-		ObjectID hero = INVALID_ID;
-		ProductionListGather gather = { queue.slot, &queue.count, &queue.total, &hero, OBS_QUEUE_CELLS };
-		player->iterateObjects( gatherProductionList, &gather );
 		theObserverQueues.push_back( queue );
+	}
+	for( const DrawableID id : TheGameClient->walkDrawablesInJobs( GameClient::WALK_OBJECTS, hasNothingComing, NULL ) )
+	{
+		Object *obj = TheGameClient->findDrawableByID( id )->getObject();
+		for( ObserverQueue &queue : theObserverQueues )
+		{
+			if( queue.player != obj->getControllingPlayer() )
+				continue;
+			ObjectID hero = INVALID_ID;
+			ProductionListGather gather = { queue.slot, &queue.count, &queue.total, &hero, OBS_QUEUE_CELLS };
+			gatherProductionList( obj, &gather );
+		}
 	}
 }
 

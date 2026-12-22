@@ -1519,22 +1519,53 @@ void beginCloudPass(unsigned now)
 	s_cloudDraws = 0;
 }
 
+constexpr float WidestCloudBody = 12.f;
+// Watched from this far outside a cloud, so a soldier's speed is known when he walks in.
+constexpr float CloudApproach = 10.f;
+struct CloudReach { float x, y, reachSquared; };
+std::vector<CloudReach> s_cloudReaches;
+
+bool standsByCloud(const Coord3D &pos)
+{
+	for (const CloudReach &cloud : s_cloudReaches) {
+		const float dx = pos.x - cloud.x, dy = pos.y - cloud.y;
+		if (dx * dx + dy * dy <= cloud.reachSquared) return true;
+	}
+	return false;
+}
+
+/// GameClient::walkDrawablesInJobs' work: FALSE for a soldier seen in a cloud or beside one, who may stir it
+Bool leavesCloudsAlone(Drawable *draw, void *)
+{
+	const Object *obj = draw->getObject();
+	if (!obj || !obj->isKindOf(KINDOF_INFANTRY) || !standsByCloud(*obj->getPosition())) return TRUE;
+	// Invisible infantry must not disclose themselves through a smoke wake.
+	return obj->isDestroyed() || obj->isEffectivelyDead() || draw->isDrawableEffectivelyHidden()
+		|| draw->getFullyObscuredByShroud() || draw->getStealthLook() != STEALTHLOOK_NONE || draw->getEffectiveOpacity() < .99f
+		|| ThePartitionManager->getShroudStatusForPlayer(TheObserverCamera.getShroudPlayerIndex(), obj->getPosition()) != CELLSHROUD_CLEAR;
+}
+
 void updateCloudBodies(unsigned now)
 {
 	if (s_cloudBodyFrame == now) return;
 	s_cloudBodies.clear();
-	for (Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject()) {
-		if (!obj->isKindOf(KINDOF_INFANTRY) || obj->isDestroyed() || obj->isEffectivelyDead()) continue;
-		Drawable *draw = obj->getDrawable();
+	s_cloudReaches.clear();
+	for (const auto &field : s_fieldStates) {
+		if (field.first.palette < 0) continue;
+		const FieldState &state = field.second;
+		const float reach = state.radius + HazardCloudPolicy::visualFringe(state.size) + WidestCloudBody + CloudApproach;
+		s_cloudReaches.push_back({state.centre.x, state.centre.y, reach * reach});
+	}
+	if (s_cloudReaches.empty()) {
+		s_cloudWalkers.clear();
+		return;
+	}
+	for (const DrawableID wader : TheGameClient->walkDrawablesInJobs(GameClient::WALK_OBJECTS, leavesCloudsAlone, NULL)) {
+		const Object *obj = TheGameClient->findDrawableByID(wader)->getObject();
 		const Coord3D &pos = *obj->getPosition();
-		// Invisible infantry must not disclose themselves through a smoke wake.
-		if (!draw || draw->isDrawableEffectivelyHidden() || draw->getFullyObscuredByShroud()
-			|| draw->getStealthLook() != STEALTHLOOK_NONE || draw->getEffectiveOpacity() < .99f
-			|| ThePartitionManager->getShroudStatusForPlayer(TheObserverCamera.getShroudPlayerIndex(), &pos) != CELLSHROUD_CLEAR)
-			continue;
 		HazardCloud::Body body = {};
 		body.x = pos.x; body.y = pos.y; body.z = pos.z;
-		body.radius = std::clamp(obj->getGeometryInfo().getBoundingCircleRadius(), 1.f, 12.f);
+		body.radius = std::clamp(obj->getGeometryInfo().getBoundingCircleRadius(), 1.f, WidestCloudBody);
 		body.height = std::clamp(obj->getGeometryInfo().getMaxHeightAbovePosition(), 4.f, 30.f);
 		auto old = s_cloudWalkers.find(obj->getID());
 		if (old != s_cloudWalkers.end() && now > old->second.frame && now - old->second.frame <= LOGICFRAMES_PER_SECOND / 2) {

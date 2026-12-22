@@ -4518,14 +4518,15 @@ StateReturnType AIAttackMoveToState::update()
 			// fights the approach for the locomotor and strobes the walk animation.)
 			m_attackMoveMachine->updateStateMachine();
 
-			// if the machine is now idling, then we need to attempt to get a new target
+			// If the machine is now idling, the next frame looks for a new target and drives on without one.
+			// Not this frame: its searches ran ahead together while we still fought (AIUpdate_takeMoodSearch),
+			// and in a big battle a hundred units a frame lost their victim and each searched on its own.
 			if (m_attackMoveMachine->isInIdleState()) {
 				stopEngaging();
-				shouldRepathThisFrame = true;
 				ai->friend_setLastCommandSource(m_commandSrc);
-			} else {
-				return STATE_CONTINUE;
+				m_frameToSleepUntil = std::max<UnsignedInt>( m_frameToSleepUntil, TheGameLogic->getFrame() + 1 );
 			}
+			return STATE_CONTINUE;
 		}
 	}
 

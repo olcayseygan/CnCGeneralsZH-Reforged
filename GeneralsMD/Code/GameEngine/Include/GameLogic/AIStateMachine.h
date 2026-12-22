@@ -478,6 +478,7 @@ public:
 		// through this state to allow a unit to attack incidental targets (if it is turreted)
 	}
 	virtual Bool isAttack() const { return TRUE; }
+	virtual Bool looksForTurretTarget() const { return m_isInitialApproach; }
 	virtual StateReturnType onEnter();
 	virtual void onExit( StateExitType status );
 	virtual StateReturnType update();
@@ -530,6 +531,7 @@ public:
 		// through this state to allow a unit to attack incidental targets (if it is turreted)
 	}
 	virtual Bool isAttack() const { return TRUE; }
+	virtual Bool looksForTurretTarget() const { return m_isInitialApproach; }
 	virtual StateReturnType onEnter();
 	virtual void onExit( StateExitType status );
 	virtual StateReturnType update();
@@ -602,6 +604,7 @@ public:
 	//virtual ~AIAttackMoveToState();
 
 	virtual Bool isAttack() const { return m_attackMoveMachine ? m_attackMoveMachine->isInAttackState() : FALSE; }
+	virtual Bool looksForTurretTarget() const { return m_attackMoveMachine->isLookingForTurretTarget(); }
 	// the clock first: it sits in this state, the sub-machine's state is two reads further on
 	Bool scansThisFrame( UnsignedInt now ) const { return now >= m_frameToScanOn && m_attackMoveMachine->isInIdleState(); }
 	Bool scansOnlyInReach( UnsignedInt now );
@@ -1051,6 +1054,7 @@ public:
 	//~AIAttackState();
 
 	virtual Bool isAttack() const { return TRUE; }
+	virtual Bool looksForTurretTarget() const { return m_attackMachine != NULL && m_attackMachine->isLookingForTurretTarget(); }
 	virtual StateReturnType onEnter();
 	virtual void onExit( StateExitType status );
 	virtual StateReturnType update();

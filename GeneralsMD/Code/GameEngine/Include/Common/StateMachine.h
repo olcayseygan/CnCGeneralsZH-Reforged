@@ -159,6 +159,8 @@ public:
 	virtual Bool isIdle() const { return false; }
 	virtual Bool isAttack() const { return false; }
 	virtual Bool isGuardIdle() const { return FALSE; }
+	/// does its update look for something the turret can shoot on the way to the real target?
+	virtual Bool looksForTurretTarget() const { return FALSE; }
 	//Definition of busy -- when explicitly in the busy state. Moving or attacking is not considered busy!
 	virtual Bool isBusy() const { return false; }
 
@@ -278,6 +280,7 @@ public:
 	Bool isInAttackState() const { return m_currentState ? m_currentState->isAttack() : true; }	// stateless things are considered 'idle'
 	Bool isInForceAttackState() const { return m_currentState ? m_currentState->isIdle() : true; }	// stateless things are considered 'idle'
 	Bool isInGuardIdleState() const { return m_currentState ? m_currentState->isGuardIdle() : FALSE; } // stateless things aren't guard idle.
+	Bool isLookingForTurretTarget() const { return m_currentState != NULL && m_currentState->looksForTurretTarget(); }
 
 	//Definition of busy -- when explicitly in the busy state. Moving or attacking is not considered busy!
 	Bool isInBusyState() const { return m_currentState ? m_currentState->isBusy() : false; }	// stateless things are not considered 'busy'

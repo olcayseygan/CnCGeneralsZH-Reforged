@@ -703,6 +703,8 @@ public:
 	AttackMoveScan getAttackMoveScan( UnsignedInt now );
 	/** Whether a turret with nothing to shoot looks for a target this frame, whatever the unit under it does. */
 	Bool turretLooksForTargets( UnsignedInt now ) const;
+	/** Whether the unit drives up to its target and lets its turret take what it passes (AIAttackApproachTargetState). */
+	Bool looksForTurretTargetOnTheWay() const;
 	/** findClosestEnemy for scan, with its arc filter; job is NULL on the logic thread. */
 	Object *runMoodScan( const MoodScan &scan, AI::ScanJob *job );
 	/** This frame's place in the mood searches run ahead, or a frame that is not now. */

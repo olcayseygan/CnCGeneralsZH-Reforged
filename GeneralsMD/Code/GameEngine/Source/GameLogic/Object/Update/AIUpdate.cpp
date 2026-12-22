@@ -7979,11 +7979,10 @@ Object* AIUpdateInterface::getNextMoodTarget( Bool calledByAI, Bool calledDuring
 	if (!describeMoodScan(calledByAI, allowOutOfWeaponRangeTargets, requireWithinWeaponRange, scan, &answer))
 		return answer;
 
-	// an idle check by the clock or an attack move scan may have been run ahead with the rest of the
+	// a look by the mood clock or an attack move scan may have been run ahead with the rest of the
 	// frame's (LOGIC-PARALLEL.md, P2)
 	Object *newVictim = NULL;
-	if (!(calledByAI && calledDuringIdle != allowOutOfWeaponRangeTargets
-				&& AIUpdate_takeMoodSearch(this, scan, allowOutOfWeaponRangeTargets, now, &newVictim)))
+	if (!(calledByAI && AIUpdate_takeMoodSearch(this, scan, allowOutOfWeaponRangeTargets, now, &newVictim)))
 		newVictim = runMoodScan(scan, NULL);
 
 	if (newVictim)
@@ -8057,6 +8056,12 @@ Bool AIUpdateInterface::turretLooksForTargets( UnsignedInt now ) const
 			return TRUE;
 	}
 	return FALSE;
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool AIUpdateInterface::looksForTurretTargetOnTheWay() const
+{
+	return m_stateMachine->isLookingForTurretTarget() && getWhichTurretForCurWeapon() != TURRET_INVALID;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -8210,9 +8215,10 @@ Bool AIUpdateInterface::describeMoodScan( Bool calledByAI, Bool allowOutOfWeapon
 	 attack move scans.
 
 	 The first unit of a frame whose mood check gets as far as its search gathers every other unit that
-	 will search this frame, an idle unit whose check by the clock is due or an attack move whose scan
-	 is, and their searches run on the logic thread's job pool against the world as it stands at that
-	 moment. Each search keeps its answer and the fog questions it peeked. When a unit's own update
+	 will search this frame, one that is idle, has an idle turret or drives up to its target with one when
+	 its check by the clock is due, or an attack move whose scan is, and their searches run on the logic
+	 thread's job pool against the world as it stands at that moment. Each search keeps its answer and the
+	 fog questions it peeked. When a unit's own update
 	 comes round, in the order the sleepy heap gives, it takes its answer only if its search is still
 	 the same one, the target is still alive and every fog question asked again for real, in the job's
 	 order, gives the job's answer; otherwise it searches itself as before. The answers see the world a
@@ -8317,13 +8323,15 @@ namespace
 		// were 6.4 ms of every frame (GitHub #216).
 		if( module->friend_getObject()->isAIHaltedByDisable() )
 			return FALSE;
-		// an attack move scans on its own clock (AIAttackMoveToState::update), an idle unit or turret on the mood clock
+		// an attack move scans on its own clock (AIAttackMoveToState::update), everybody else on the mood clock
 		const AttackMoveScan attackMoveScan = ai->getAttackMoveScan( now );
 		searcher.attackMove = attackMoveScan != ATTACK_MOVE_NO_SCAN;
-		if( !searcher.attackMove
-				&& ( ai->getNextMoodCheckTime() > now || !( ai->isIdle() || ai->turretLooksForTargets( now ) ) ) )
+		if( !searcher.attackMove && ai->getNextMoodCheckTime() > now )
 			return FALSE;
-		if( !ai->wouldSearchForMoodTarget( !searcher.attackMove ) )
+		const Bool idleLook = !searcher.attackMove && ( ai->isIdle() || ai->turretLooksForTargets( now ) );
+		if( !searcher.attackMove && !idleLook && !ai->looksForTurretTargetOnTheWay() )
+			return FALSE;
+		if( !ai->wouldSearchForMoodTarget( idleLook ) )
 			return FALSE;
 		Object *answer = NULL;
 		searcher.ai = ai;

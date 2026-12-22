@@ -1878,7 +1878,8 @@ private:
 	void searchStarts( const std::vector<RMGStartCandidate>& candidates );
 	Bool addDryStart( void );
 	Int rangeSideAt( Real cellX, Real cellY ) const;
-	Bool rangeSideFull( Real cellX, Real cellY ) const;
+	void countRangeSeats( Int (&seated)[2] ) const;
+	Bool rangeSideFull( const Int (&seated)[2], Real cellX, Real cellY ) const;
 	void sortStartsRoundCentre( void );
 	void ringStarts( const std::vector<RMGStartCandidate>& candidates, Real angle, Real ring, Real edgeRing );
 	void startWalks( const std::vector<Int>& cost, std::vector<Int>& walks ) const;
@@ -6367,11 +6368,13 @@ void RMGLayout::searchStarts( const std::vector<RMGStartCandidate>& candidates )
 		UnsignedInt bestCandidate = 0;
 		Bool foundClearOne = FALSE;
 		Bool foundAny = FALSE;
+		Int rangeSeats[2];
+		countRangeSeats( rangeSeats );
 
 		for( UnsignedInt i = 0; i < candidates.size(); i++ )
 		{
 			// a site already taken would stack two seats on one pad
-			if( used[i] || rangeSideFull( candidates[i].m_cellX, candidates[i].m_cellY ) )
+			if( used[i] || rangeSideFull( rangeSeats, candidates[i].m_cellX, candidates[i].m_cellY ) )
 				continue;
 			foundAny = TRUE;
 			Real distance = distanceToNearestStart( candidates[i].m_cellX, candidates[i].m_cellY );
@@ -6451,17 +6454,21 @@ Int RMGLayout::rangeSideAt( Real cellX, Real cellY ) const
 	return cross >= 0.0f ? 0 : 1;
 }
 
+/// How many seats each side of a range holds so far, for rangeSideFull to be asked of many points.
+void RMGLayout::countRangeSeats( Int (&seated)[2] ) const
+{
+	seated[0] = seated[1] = 0;
+	if( m_rangeLine.empty() )
+		return;
+	for( UnsignedInt s = 0; s < m_starts.size(); s++ )
+		seated[rangeSideAt( m_starts[s].m_cellX, m_starts[s].m_cellY )]++;
+}
+
 /** Whether a range's side a point is on already holds its half of the seats, the odd one rounded
 	up. A search that only asked for distance put both seats of a Tiny duel on one side. */
-Bool RMGLayout::rangeSideFull( Real cellX, Real cellY ) const
+Bool RMGLayout::rangeSideFull( const Int (&seated)[2], Real cellX, Real cellY ) const
 {
-	if( m_rangeLine.empty() )
-		return FALSE;
-	const Int side = rangeSideAt( cellX, cellY );
-	Int seated = 0;
-	for( UnsignedInt s = 0; s < m_starts.size(); s++ )
-		seated += rangeSideAt( m_starts[s].m_cellX, m_starts[s].m_cellY ) == side ? 1 : 0;
-	return seated >= ( m_settings.m_numPlayers + 1 ) / 2;
+	return !m_rangeLine.empty() && seated[rangeSideAt( cellX, cellY )] >= ( m_settings.m_numPlayers + 1 ) / 2;
 }
 
 /** One more seat when the candidates have run out: the cell of the playable area, the disc's own
@@ -6483,6 +6490,8 @@ Bool RMGLayout::addDryStart( void )
 	Real bestDistance = 0.0f;
 	RMGPoint best;
 	best.m_cellX = best.m_cellY = 0.0f;
+	Int rangeSeats[2];
+	countRangeSeats( rangeSeats );
 	for( Int y = margin; y < playable - margin; y += m_startSearchStride )
 	{
 		for( Int x = margin; x < playable - margin; x += m_startSearchStride )
@@ -6495,7 +6504,7 @@ Bool RMGLayout::addDryStart( void )
 				continue;
 			// a range's wall never under a base's flat, nor its side's seats over half
 			const Real toRange = m_rangeDist.empty() ? 1.0e9f : m_rangeDist[cellIndex( x + RMG_BORDER_CELLS, y + RMG_BORDER_CELLS )];
-			if( toRange < RMG_BASE_FLAT_FLOOR + RMG_BASE_FLAT_SWING + RMG_RIDGE_HALF + RMG_RIDGE_RIM || rangeSideFull( (Real)x, (Real)y ) )
+			if( toRange < RMG_BASE_FLAT_FLOOR + RMG_BASE_FLAT_SWING + RMG_RIDGE_HALF + RMG_RIDGE_RIM || rangeSideFull( rangeSeats, (Real)x, (Real)y ) )
 				continue;
 			Int tier = shore >= RMG_BLEND_RADIUS ? 2 : ( shore >= RMG_FLAT_RADIUS ? 1 : 0 );
 			if( toRange < RMG_BLEND_RADIUS + RMG_RANGE_BASE_KEEP )

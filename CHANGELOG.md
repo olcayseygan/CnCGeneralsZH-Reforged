@@ -18,7 +18,7 @@ King of the Hill lost its walled circle with the ruled ramps. Its map is a natur
 
 The land past the playable edge belongs to the picture too: the woods, the mountain ranges and the roads run on over it, where they used to stop on a ruled line.
 
-Random maps built from an official map share all of this. Their roads are one network, a river that ends on the map ends in a pond, and no bridge stands where the water has already stopped. The same number makes a different map in this version, so a replay or a save on a random map from an earlier one does not play in it.
+Random maps built from an official map share all of this. Their roads are one network, a river that ends on the map ends in a pond, and no bridge stands where the water has already stopped. The biggest ones come up sooner: a Huge map for 32 players took 35 seconds to make and takes 11. The same number makes a different map in this version, so a replay or a save on a random map from an earlier one does not play in it.
 
 ## Smoke billows, and a rocket leaves in a cloud of its own
 

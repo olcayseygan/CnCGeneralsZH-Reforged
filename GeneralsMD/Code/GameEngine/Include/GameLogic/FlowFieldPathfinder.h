@@ -96,6 +96,8 @@ public:
 	static constexpr uint32_t kQueueWorkPerFrame   = 64;
 	static constexpr uint32_t kRefreshWorkPerFrame = 64;
 	static constexpr uint32_t kSampleWorkPerFrame  = 64;
+	/// clusters a worker lays out in a tick with room to spare: a background refresh is due once for each this many
+	static constexpr uint32_t kBackgroundWorkPerFrame = 256;
 
 	FlowFieldEngine();
 	~FlowFieldEngine();
@@ -296,6 +298,36 @@ private:
 		std::vector<uint8_t>  direction;
 	};
 
+	/// what laying a field out works in, apart from the field
+	struct BuildScratch
+	{
+		std::array<std::vector<int32_t>, kBucketCount> buckets;
+		std::vector<uint64_t> seamSeeds;	///< a seam expansion's old edge cells, cost in the high half, node in the low
+		std::vector<uint8_t>  seamClusters;	///< per cluster: its directions are laid out again after a seam expansion
+		std::vector<uint32_t> smoothCells;
+		std::vector<uint8_t>  smoothOpen;	///< per ground cell: 1 while it is in this smoothing, else 0
+		std::vector<int32_t>  liftQueue;
+
+		void clear();
+		void reserve(int32_t groundCells);	///< room for a field of ordinary size, for a job, which may not allocate
+	};
+
+	/** The stale field being laid out again beside the tick (JobSystem::runInBackground), from the ground and
+		 the density as they were when it began. The old layout is steered by until dueFrame, which is settled at
+		 the start, so every machine changes over on the same tick however long the work took. */
+	struct BackgroundRefresh
+	{
+		Bool                 running = FALSE;
+		int32_t              slot = -1;
+		uint32_t             revision = 0;	///< the field's at the start: written since, the new layout is thrown away
+		UnsignedInt          dueFrame = 0;
+		CachedField          layout;
+		Bool                 wholeMap = FALSE;
+		std::vector<uint8_t> clusters;
+		std::vector<uint8_t> congestion;
+		BuildScratch         scratch;
+	};
+
 	int32_t  width_;
 	int32_t  height_;
 	int32_t  groundCellCount_;
@@ -337,13 +369,9 @@ private:
 	std::array<HpaLayer, FLOW_LOCO_CLASS_COUNT> hpaLayers_;
 	std::array<CachedField, kMaxCachedFields>   cache_;
 
-	std::array<std::vector<int32_t>, kBucketCount> scratchBuckets_;
+	BackgroundRefresh     refresh_;
+	BuildScratch          scratch_;
 	std::vector<uint8_t>  scratchAllowedClusters_;
-	std::vector<uint64_t> scratchSeamSeeds_;	///< a seam expansion's old edge cells, cost in the high half, node in the low
-	std::vector<uint8_t>  scratchSeamClusters_;	///< per cluster: its directions are laid out again after a seam expansion
-	std::vector<uint32_t> scratchSmoothCells_;
-	std::vector<uint8_t>  scratchSmoothOpen_;	///< per ground cell: 1 while it is in this smoothing, else 0
-	std::vector<int32_t>  scratchLiftQueue_;
 	std::vector<uint32_t> scratchAstarG_;
 	std::vector<uint32_t> scratchAstarStamp_;
 	std::vector<int32_t>  scratchAstarParent_;
@@ -361,7 +389,7 @@ private:
 
 	FlowGridRect clampRect(const FlowGridRect &r) const;
 	static uint8_t requiredClearance(uint8_t loco);
-	uint16_t computeStepCost(uint8_t loco, int32_t x, int32_t y, Bool diagonal, Bool withCongestion = TRUE) const;
+	uint16_t computeStepCost(uint8_t loco, int32_t x, int32_t y, Bool diagonal, const uint8_t *congestionRow) const;	///< congestionRow NULL: the ground alone
 	Bool isGroundPassable(uint8_t loco, int32_t x, int32_t y) const;
 	Bool isGroundLineClear(uint8_t loco, int32_t x0, int32_t y0, int32_t x1, int32_t y1) const;
 	int32_t toNodeIndex(int32_t x, int32_t y, PathfindLayerEnum layer) const;
@@ -442,11 +470,13 @@ private:
 	void invalidateIntersectingFields(const FlowGridRect &dirty);
 	void markIntersectingFieldsStale(const FlowGridRect &dirty);
 	Bool fieldTouches(const CachedField &cf, const FlowGridRect &dirty) const;
-	void rebuildFieldInPlace(CachedField &field);
+	void beginRefresh(int32_t slot, UnsignedInt currentFrame);
+	void takeRefresh();	///< the new layout into its field, unless that was written or given away meanwhile
+	static void refreshJob(Int index, void *context);	///< JobFunc over the engine
 	void invalidateAllFields();
 	/// the anchor a goal's path takes: its own, or that of a field already in use beside it once those run short
 	ICoord2D chooseAnchor(int32_t goalX, int32_t goalY, PathfindLayerEnum goalLayer, FlowLocoClass loco, UnsignedInt currentFrame) const;
-	void clearComputedClusters(CachedField &field);
+	void clearComputedClusters(CachedField &field) const;
 
 	void ensureStartCoveredInField(
 		CachedField &field,
@@ -462,17 +492,27 @@ private:
 		Bool unrestrictedFallback,
 		Bool growFromSeam = FALSE
 	);
+	/// runCorridorDijkstra's work, writing field and scratch alone; the clusters it laid out
+	uint32_t layOutCorridor(
+		CachedField &field,
+		const std::vector<uint8_t> &allowedClusters,
+		Bool unrestrictedFallback,
+		Bool growFromSeam,
+		const std::vector<uint8_t> &congestion,
+		BuildScratch &scratch
+	) const;
 	Bool clusterHasBridgePortal(int32_t cx, int32_t cy) const;
 	void buildDirectionsForClusters(
 		CachedField &field,
 		const std::vector<uint8_t> &clustersToUpdate,
 		Bool allClusters
-	);
+	) const;
 	void smoothPotentialField(
 		CachedField &field,
 		const std::vector<uint8_t> &clustersToUpdate,
-		Bool allClusters
-	);
+		Bool allClusters,
+		BuildScratch &scratch
+	) const;
 };
 
 #endif

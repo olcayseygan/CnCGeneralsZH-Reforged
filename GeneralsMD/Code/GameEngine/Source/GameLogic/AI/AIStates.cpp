@@ -4371,6 +4371,15 @@ Bool AIAttackMoveToState::mayEngageYet( void )
 
 
 //----------------------------------------------------------------------------------------------------------
+/** The next frame of this unit's own turn to scan.  Soldiers all look on the frame of their order, and
+	* counting on from that look had six thousand of them search together every sixth frame of the march. */
+static UnsignedInt nextAttackMoveScan( const Object *owner, UnsignedInt now )
+{
+	const UnsignedInt rate = ATTACK_MOVE_SCAN_RATE;
+	return now + rate - (now + (UnsignedInt)owner->getID()) % rate;
+}
+
+//----------------------------------------------------------------------------------------------------------
 StateReturnType AIAttackMoveToState::update()
 {
 
@@ -4428,7 +4437,7 @@ StateReturnType AIAttackMoveToState::update()
 				if (shooter)
 				{
 					stopEngaging();
-					m_frameToScanOn = now + ATTACK_MOVE_SCAN_RATE;
+					m_frameToScanOn = nextAttackMoveScan(owner, now);
 					startEngaging(shooter, TRUE);
 					return STATE_CONTINUE;
 				}
@@ -4466,7 +4475,7 @@ StateReturnType AIAttackMoveToState::update()
 		UnsignedInt now = TheGameLogic->getFrame();
 		if (now >= m_frameToScanOn)
 		{
-			m_frameToScanOn = now + ATTACK_MOVE_SCAN_RATE;
+			m_frameToScanOn = nextAttackMoveScan(owner, now);
 			// Scan on our own clock rather than the unit's idle mood clock (seconds apart, long
 			// enough to drive right past an enemy), and take anything in vision range, not just what
 			// is already within weapon range - we stop and close with whatever we find.

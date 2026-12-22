@@ -25209,6 +25209,43 @@ TEST(the_logic_thread_forks_on_its_own_pool_and_reads_live_state)
 	JobSystem::shutdown();
 }
 
+/* A flow field laid out beside the tick (FlowFieldEngine::refreshStaleFields): the job runs once whether a
+	 worker takes it or the thread that waits for it does, and the forks go on meanwhile. */
+static void jobTestBackground( Int, void *context )
+{
+	static_cast<std::atomic<Int> *>( context )->fetch_add( JobSystem::isInsideJob() ? 1 : 1000 );
+}
+
+TEST(a_background_job_runs_once_beside_the_forks)
+{
+	enum { ROUNDS = 200, FORK_ITEMS = 64 };
+	const Int workerCounts[] = { 0, 1, 4 };
+	for( Int workers : workerCounts )
+	{
+		JobSystem::shutdown();
+		JobSystem::init( workers );
+		JobSystem::finishBackground();		// nothing to wait for
+
+		std::atomic<Int> runs( 0 );
+		LogicThread::t_isLogicThread = TRUE;		// the forks go to the background job's own pool
+		for( Int round = 0; round < ROUNDS; ++round )
+		{
+			resetJobVisits();
+			JobSystem::runInBackground( jobTestBackground, &runs );
+			JobSystem::parallel_for( FORK_ITEMS, 1, jobTestCount, NULL );
+			for( Int i = 0; i < FORK_ITEMS; ++i )
+				CHECK_EQ( 1, s_jobVisits[ i ] );
+			JobSystem::finishBackground();
+			CHECK_EQ( round + 1, runs.load() );
+		}
+		LogicThread::t_isLogicThread = FALSE;
+
+		JobSystem::runInBackground( jobTestBackground, &runs );
+		JobSystem::shutdown();						// with the job still about
+		CHECK_EQ( ROUNDS + 1, runs.load() );
+	}
+}
+
 /* A jet 0.14 off on one seat: the draw stored a speed in the jet's physics while the tick ran beside it.
 	 Every lazy logic cache the client reaches (speed, facing, heights, armour, a weapon's status) stores
 	 only where Thing::isCachePeek says no; this pins who that is. */
@@ -36965,10 +37002,11 @@ TEST(flowfield_sample_ahead_is_taken_only_while_it_still_holds)
 	// the field was laid out again around a crowd
 	engine.sampleAhead(unitPos, LAYER_GROUND, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_VEHICLE, ahead);
 	engine.noteCongestion(unitPos);
-	engine.updateCongestion(FlowFieldEngine::kCongestionRefreshInterval);
-	engine.refreshStaleFields(FlowFieldEngine::kCongestionRefreshInterval);
+	engine.updateCongestion(11);		// phase 1: the stamp reaches the fields
+	engine.refreshStaleFields(11);	// laid out beside the tick...
 	CHECK_EQ(engine.getFieldRefreshes(), 1u);
-	CHECK(!engine.takeSampleAhead(ahead, unitPos, LAYER_GROUND, goalPos, 4, taken));
+	engine.refreshStaleFields(12);	// ...and steered by from here
+	CHECK(!engine.takeSampleAhead(ahead, unitPos, LAYER_GROUND, goalPos, 12, taken));
 
 	// a building went up
 	engine.sampleAhead(unitPos, LAYER_GROUND, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_VEHICLE, ahead);
@@ -37028,6 +37066,52 @@ TEST(flowfield_expansion_reaches_new_start_without_whole_map)
 	CHECK_EQ(engine.getFullMapBuilds(), 0u);
 	// the clusters grown from the seam leave no cell with no way down to the goal
 	CHECK_EQ(engine.countStrandedCellsForTest(anchor.x, anchor.y, FLOW_LOCO_VEHICLE), 0u);
+}
+
+TEST(flowfield_start_cut_off_from_goal_lays_out_no_whole_map)
+{
+	FlowFieldEngine engine;
+	engine.initBlankForTest(160, 160);
+	for (int32_t y = 0; y < 160; ++y)
+		engine.setTestCellCost(FLOW_LOCO_VEHICLE, 40, y, FlowFieldEngine::kBlockedCost, 0);
+	engine.finalizeTestMap();
+
+	ICoord2D anchor = { 0, 0 };
+	CHECK(!engine.ensureReachable(4, 80, LAYER_GROUND, 150, 80, LAYER_GROUND, FLOW_LOCO_VEHICLE, 0, &anchor));
+	CHECK_EQ(engine.getFullMapBuilds(), 0u);
+	// the field still serves the side the goal is on
+	CHECK(engine.ensureReachable(60, 80, LAYER_GROUND, 150, 80, LAYER_GROUND, FLOW_LOCO_VEHICLE, 1, &anchor));
+	CHECK_EQ(engine.getFullMapBuilds(), 0u);
+}
+
+TEST(flowfield_refresh_is_dropped_when_a_building_goes_up_under_it)
+{
+	FlowFieldEngine engine;
+	engine.initBlankForTest(64, 64);
+	engine.finalizeTestMap();
+
+	ICoord2D anchor = { 0, 0 };
+	CHECK(engine.ensureReachable(4, 10, LAYER_GROUND, 58, 10, LAYER_GROUND, FLOW_LOCO_VEHICLE, 0, &anchor));
+	const Coord3D crowd = { 305.0f, 105.0f, 0.0f };
+	engine.noteCongestion(crowd);
+	engine.updateCongestion(1);
+	engine.refreshStaleFields(1);
+	CHECK_EQ(engine.getFieldRefreshes(), 1u);
+
+	// a wall across the way, but for a gap at the far end
+	for (int32_t y = 0; y < 60; ++y)
+		engine.setTestCellCost(FLOW_LOCO_VEHICLE, 32, y, FlowFieldEngine::kBlockedCost, 0);
+	engine.onTestDirtyRegion({ 32, 0, 32, 59 });
+	CHECK(engine.ensureReachable(4, 10, LAYER_GROUND, 58, 10, LAYER_GROUND, FLOW_LOCO_VEHICLE, 2, &anchor));
+	engine.refreshStaleFields(2);
+
+	// the layout from before the wall led straight through it
+	const Coord3D unitPos = { 305.0f, 105.0f, 0.0f };
+	const Coord3D goalPos = { 585.0f, 105.0f, 0.0f };
+	const FlowSampleResult s = engine.sampleDirection(unitPos, LAYER_GROUND, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_VEHICLE, 3);
+	CHECK(s.valid);
+	CHECK(s.steerPos.x < 325.0f);
+	CHECK(s.steerPos.y > unitPos.y);
 }
 
 TEST(flowfield_expansion_reaches_a_pocket_of_a_laid_out_cluster)

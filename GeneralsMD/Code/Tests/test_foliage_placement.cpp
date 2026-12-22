@@ -139,6 +139,32 @@ TEST(dense_grass_simplifies_across_the_whole_view_before_reducing_coverage)
 	CHECK(opening.blades>0);
 }
 
+TEST(a_pan_does_not_switch_blades_on_and_off_over_the_whole_view)
+{
+	using namespace GrassDetail;
+	const int cells = BladeShade::CELLS*BladeShade::CELLS;
+	const auto asked = [&](int patches) {
+		DenseLevel lod(300.f,true);
+		lod.limitDetail(patches*cells,patches);
+		return lod.blades;
+	};
+	// Ultra at the game's own height: the edge of the view goes back and forth between 140 and 146 patches
+	float shown = asked(143), jitter = 0, step = 0;
+	for (int picture=0; picture<120; ++picture) {
+		const int patches = picture%2 ? 140 : 146;
+		const float next = followed(shown,asked(patches));
+		step = std::max(step,fabsf(next-shown)/shown);
+		jitter = std::max(jitter,fabsf(asked(patches)-asked(286-patches))/asked(143));
+		shown = next;
+	}
+	CHECK(jitter > .1f);
+	CHECK(step < .01f);
+	for (int picture=0; picture<20*DENSITY_PICTURES; ++picture) shown = followed(shown,asked(140));
+	CHECK(fabsf(shown-asked(140)) < .0001f); // a camera at rest draws what it always drew
+	CHECK(followed(1.f,.1f) <= MOST_OVER_ASKED*.1f); // a zoom out never draws a close-up's density
+	CHECK_EQ(followed(.3f,0.f),0.f);
+}
+
 TEST(after_a_jump_the_blades_wait_for_the_whole_view_and_then_fade_in_together)
 {
 	using namespace GrassDetail;

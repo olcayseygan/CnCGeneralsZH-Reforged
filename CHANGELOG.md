@@ -50,6 +50,8 @@ The rest were smaller doors: coming back to the online lobby after a co-op missi
 
 Click the far side of the minimap and the ground used to arrive bare, with bushes and grass spreading out from the middle of the screen like a stain for a second or more. Now the bushes, the trees' undergrowth and the grass are in the first picture you see. The finest blades follow about a second later, over the whole view together.
 
+Scrolling made it flicker. How many of those fine blades the game draws depends on how much grass is in view, and every strip of meadow that slid in or out at the edge of the screen changed the answer for the whole picture. On Ultra up to one blade in seven went on or off between two frames, all over the ground, as if it were still loading. Now the grass takes about half a second to follow the view, and the same scroll changes one blade in fifty at the worst moment.
+
 ## Alt-Tab while a match loads
 
 Minimise the game while a LAN or online match loads and nobody got to play. The match waits for the load bar to fill and for each team's turn on the hill, and nothing on that screen moves while its window is minimised, so the others sat looking at their own loading screens until you came back. A loading screen nobody can see no longer holds a match up. Against the computer the game still pauses while it is minimised, as it always has.

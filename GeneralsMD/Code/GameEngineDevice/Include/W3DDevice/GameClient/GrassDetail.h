@@ -119,6 +119,20 @@ struct DenseLevel
 	}
 };
 
+// The density a picture draws, on its way to the one its view asks for. Every patch that comes in or
+// goes out at the edge moves what is asked by up to a tenth, and a pan crosses some in every picture:
+// blades went on and off over the whole screen, as if the grass were still loading. The cap is for a
+// fast zoom out, which must not draw a close-up's density over the whole map; at 1.5 a pan onto a
+// meadow still ran into it and flickered.
+// ponytail: counted in pictures drawn, half a second at 60; a clock if 144 still flickers
+constexpr int DENSITY_PICTURES = 30;
+constexpr float MOST_OVER_ASKED = 3;
+inline float followed(float shown, float asked)
+{
+	const float next = shown + (asked-shown)/DENSITY_PICTURES;
+	return next < MOST_OVER_ASKED*asked ? next : MOST_OVER_ASKED*asked;
+}
+
 // A minimap jump or a film's cut leaves most of the view without patches. Baked a few a picture from
 // the middle out, they were a circle of cover growing over the ground for more than a second. What
 // the last picture drew has to have left the view too: a pan onto a lawn or a blast up close also

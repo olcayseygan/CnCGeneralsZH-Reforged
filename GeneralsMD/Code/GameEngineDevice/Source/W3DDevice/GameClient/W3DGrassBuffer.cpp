@@ -2575,10 +2575,14 @@ void W3DGrassBuffer::drawChunks(CameraClass *camera, const Matrix3D &world, cons
 		m_drawSlots[drawn++] = slot;
 	}
 	m_drawSlots.resize(drawn);
-	if (layer == DETAIL_GRASS) {
+	if (field) {
+		m_rounds = jumped ? lod.rounds : GrassDetail::followed(m_rounds, lod.rounds);
+		lod.rounds = m_rounds;
+	} else if (blades) {
 		// the field covers for blades that are out: lod.tufts() follows lod.blades
+		m_blades = bladesOut ? lod.blades : GrassDetail::followed(m_blades, lod.blades);
 		m_bladesShown = GrassDetail::bladesShown(m_bladesShown, jumped, missing);
-		lod.blades *= m_bladesShown;
+		lod.blades = m_blades * m_bladesShown;
 		if (lod.blades <= 0.f) return;
 	}
 	if (m_drawSlots.empty()) return;

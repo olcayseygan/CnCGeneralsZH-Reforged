@@ -199,6 +199,8 @@ private:
 	Slot m_bladeSlots[BLADE_SLOTS];
 	Slot m_fieldSlots[FIELD_SLOTS];
 	Real m_bladesShown = 0.0f;	///< GrassDetail::bladesShown, 0 to 1
+	Real m_blades = 0.0f;				///< DenseLevel::blades and rounds as the last picture drew them (GrassDetail::followed)
+	Real m_rounds = FoliagePlacement::GrassDetail::ROUNDS;
 	Bool m_replacedTufts;
 	Bool m_bladesWithProps;
 	Bool m_treeLighting = FALSE; ///< baked into the generated firs and dead trees

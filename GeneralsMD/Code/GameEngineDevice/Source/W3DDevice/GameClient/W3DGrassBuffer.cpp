@@ -2604,7 +2604,8 @@ void W3DGrassBuffer::drawChunks(CameraClass *camera, const Matrix3D &world, cons
 		jumped = moved && m_bladesShown > 0.0f;
 	}
 	if (jumped) {
-		deadline = Clock_Ticks() + Clock_Ticks_Per_Second() * JUMP_BUDGET_MS / 1000;
+		const Int jumpBudget = layer == DETAIL_GRASS ? BLADES_JUMP_BUDGET_MS : JUMP_BUDGET_MS;
+		deadline = Clock_Ticks() + Clock_Ticks_Per_Second() * jumpBudget / 1000;
 	}
 	if (field) {
 		m_rounds = moved ? lod.rounds

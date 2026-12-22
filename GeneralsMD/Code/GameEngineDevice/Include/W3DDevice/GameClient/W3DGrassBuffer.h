@@ -118,7 +118,8 @@ private:
 		BUFFER_STEP = 2048,					///< a slot's buffers grow in these
 		BUILDS_PER_FRAME = 2,				///< bakes a frame, dirty slots included; missing chunks take more while BUILD_BUDGET_MS lasts
 		BUILD_BUDGET_MS = 3,				///< missing chunks only: a pan's leading strip, and what blades a jump's picture had no time for
-		JUMP_BUDGET_MS = 200,				///< the one picture after a jump, for each layer; about 50 is usual for the props, 100 for the blades
+		JUMP_BUDGET_MS = 200,				///< the one picture after a jump, for each layer; about 50 is usual for the props
+		BLADES_JUMP_BUDGET_MS = 300,	///< and for the blades, usually 100: one patch short leaves them all out for a second
 		MAX_BAKES = 8,							///< grass patches baked side by side; each keeps 2.5 MB of scratch
 		PAN_BAKES = 4,							///< and while the camera pans: about what two took one after the other
 		MAX_DRAWN_THIN = 25000			///< cards (tufts, twigs, pebbles) drawn in a frame at most

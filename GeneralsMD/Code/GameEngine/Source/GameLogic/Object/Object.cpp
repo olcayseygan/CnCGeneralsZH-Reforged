@@ -1274,7 +1274,7 @@ void Object::setScriptStatus( ObjectScriptStatusBit bit, Bool set )
 }
 
 //=============================================================================
-Bool Object::canCrushOrSquish(Object *otherObj, CrushSquishTestType testType ) const
+Bool Object::canCrushOrSquish(const Object *otherObj, CrushSquishTestType testType ) const
 {
 	DEBUG_ASSERTCRASH(this, ("null this in canCrushOrSquish"));
 
@@ -2808,6 +2808,17 @@ void Object::onCollide( Object *other, const Coord3D *loc, const Coord3D *normal
 #endif
 		collide->onCollide(other, loc, normal);
 	}
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool Object::isIndifferentToTouching( Object *other ) const
+{
+	for (CollideModuleInterface** c = m_collides; *c; ++c)
+	{
+		if (!(*c)->isIndifferentToTouching(other))
+			return FALSE;
+	}
+	return TRUE;
 }
 
 //-------------------------------------------------------------------------------------------------

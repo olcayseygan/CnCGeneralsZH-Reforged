@@ -186,12 +186,12 @@ struct CollideLocAndNormal
 //=====================================
 /** 
 	PartitionContactList is a utility class used by the Partition Manager
-	to hold potential collisions as it updates objects in the partition.
-	It stores pairs of potentially-colliding objects (eliminating duplicates)
-	for processing after all partitions are updated.
+	to find the pairs of objects that touch, once every dirty one is back in
+	its cells, and to hand each pair to its collide actions.
 */
 //=====================================
 class PartitionContactList;
+
 
 
 //=====================================
@@ -439,6 +439,7 @@ class PartitionData : public MemoryPoolObject
 	MEMORY_POOL_GLUE_WITH_USERLOOKUP_CREATE(PartitionData, "PartitionDataPool" )
 
 	friend class PartitionManager;	// the center grid's links
+	friend class PartitionContactList;
 
 private:
 
@@ -450,6 +451,7 @@ private:
 	};
 
 	enum { CENTER_NONE = -1, CENTER_BIG = -2 };	///< m_centerCell when in no list, and in the wide Objects' list
+	enum { NOT_A_COLLIDER = 0x7FFFFFFF };	///< m_colliderPlace, sorting after every collider's
 
 	Object											*m_object;								///< Object this module is for
 	Int													m_doneFlag;								///< beside m_object: a range query reads both of every COI it walks
@@ -464,8 +466,10 @@ private:
 	Int													m_coiArrayCount;					///< number of COIs allocated (may be more than are in use)
 	CellAndObjectIntersection		*m_coiArray;							///< The array of COIs
 	Int													m_countedPlayer;					///< player index this module's COIs are counted under in their cells, -1 for none
+	Int													m_colliderPlace;					///< which of this tick's colliders it is (PartitionContactList), NOT_A_COLLIDER between ticks
 	Bool												m_sightBlocker;						///< its COIs count in their cells' m_sightBlockerCoiCount; fixed from attachToObject on
 	Bool												m_noCollide;							///< its Object is KINDOF_NO_COLLIDE, for collidesWith
+	Bool												m_immobile;								///< its Object is KINDOF_IMMOBILE: it is touched, it never goes looking
 	DirtyStatus									m_dirtyStatus;
 	PartitionData								*m_centerNext;						///< next in its center-grid list (PartitionManager::visitNearestFirst)
 	PartitionData								*m_centerPrev;
@@ -620,14 +624,6 @@ public:
 
 	Int getControllingPlayerIndex() const;
 
-	/**
-		enumerate the objects that share space with 'this' 
-		(ie, the objects in the same Partition Cells) and
-		add 'em to the given contact list. also, if self
-		is intersecting the ground, add it to the list as a possible
-		collide-with-ground.
-	*/
-	void addPossibleCollisions(PartitionContactList *ctList);
 
 	Object *getObject() { return m_object; }				///< return the Object that owns this module
 	const Object *getObject() const { return m_object; }				///< return the Object that owns this module
@@ -1405,6 +1401,7 @@ public:
 */
 class PartitionManager : public SubsystemInterface, public Snapshot
 {
+	friend class PartitionContactList;	// the module array and the jobs' stamps
 
 private:
 
@@ -1584,6 +1581,7 @@ public:
 		on its own thread. */
 	Bool gatherFromJob( const Object *obj, Real maxDist, DistanceCalculationType dc, PartitionFilter **filters,
 											PlayerMaskType onlyPlayers, JobGather &out );
+
 	void prepareJobGathers( void );
 
 	/** While one lives on a thread, a whole range query asked there (getClosestObjects and all that is

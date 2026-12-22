@@ -48,6 +48,9 @@ class CollideModuleInterface
 {
 public:
 	virtual void onCollide( Object *other, const Coord3D *loc, const Coord3D *normal ) = 0;
+	/** TRUE when onCollide would change nothing. It only reads, and answers FALSE where it does not know:
+		PartitionManager's jobs ask it, so a touch that means nothing never reaches the logic thread. */
+	virtual Bool isIndifferentToTouching( Object *other ) const { return FALSE; }
 	virtual Bool wouldLikeToCollideWith(const Object* other) const = 0;
 	virtual Bool isHijackedVehicleCrateCollide() const = 0;
 	virtual Bool isSabotageBuildingCrateCollide() const = 0;

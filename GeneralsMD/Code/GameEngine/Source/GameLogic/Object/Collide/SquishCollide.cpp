@@ -62,12 +62,21 @@ SquishCollide::~SquishCollide( void )
 }
 
 //-------------------------------------------------------------------------------------------------
+Bool SquishCollide::isIndifferentToTouching( Object *other ) const
+{
+	// order matters: we want to know if IT considers ME to be an ally (a reversal of the usual situation)
+	// This reads the crusher level itself rather than asking Object::canCrushOrSquish, so it needs the
+	// same word on dead crushers: a wreck sliding on (SlowDeathBehavior's momentum) squishes nobody.
+	return other->getCrusherLevel() == 0 || other->isEffectivelyDead() || other->getRelationship( getObject() ) == ALLIES;
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Do the collision */
 //-------------------------------------------------------------------------------------------------
 void SquishCollide::onCollide( Object *other, const Coord3D *loc, const Coord3D *normal )
 {
 	// Note that other == null means "collide with ground"
-	if (other == NULL)
+	if (other == NULL || isIndifferentToTouching( other ))
 		return;
 	
 	Object *self = getObject();
@@ -93,47 +102,39 @@ void SquishCollide::onCollide( Object *other, const Coord3D *loc, const Coord3D 
 		}
 	}
 
-	// order matters: we want to know if IT considers ME to be an ally (a reversal of the usual situation)
-	// This reads the crusher level itself rather than asking Object::canCrushOrSquish, so it needs the
-	// same word on dead crushers: a wreck sliding on (SlowDeathBehavior's momentum) squishes nobody.
-	if( other->getCrusherLevel() > 0 && !other->isEffectivelyDead() && other->getRelationship(getObject()) != ALLIES)
+	PhysicsBehavior *otherPhysics = other->getPhysics();
+	if (otherPhysics == NULL)
+		return;
+
+	// use a 1.0 crush radius so the tank has to actually hit the infantry.
+	GeometryInfo myGeom = self->getGeometryInfo();
+	myGeom.setMajorRadius(1.0f);
+	myGeom.setMinorRadius(1.0f);
+	if (!ThePartitionManager->geomCollidesWithGeom(other->getPosition(), other->getGeometryInfo(), other->getOrientation(), 
+		self->getPosition(), myGeom, self->getOrientation())) {
+		return;
+	}
+
+	// only squish if tank is moving toward victim
+	const Coord3D *vel = otherPhysics->getVelocity();
+	const Coord3D *pos = other->getPosition();
+	const Coord3D *myPos = getObject()->getPosition();
+	Coord3D to;
+
+	to.x = myPos->x - pos->x;
+	to.y = myPos->y - pos->y;
+	to.z = myPos->z - pos->z;
+
+	if (to.x * vel->x + to.y * vel->y > 0.0f)
 	{
-		PhysicsBehavior *otherPhysics = other->getPhysics();
-		if (otherPhysics == NULL)
-			return;
-
-		// use a 1.0 crush radius so the tank has to actually hit the infantry.
- 		GeometryInfo myGeom = self->getGeometryInfo();
-		myGeom.setMajorRadius(1.0f);
-		myGeom.setMinorRadius(1.0f);
-		if (!ThePartitionManager->geomCollidesWithGeom(other->getPosition(), other->getGeometryInfo(), other->getOrientation(), 
-			self->getPosition(), myGeom, self->getOrientation())) {
-			return;
-		}
-
-		// only squish if tank is moving toward victim
-		const Coord3D *vel = otherPhysics->getVelocity();
-		const Coord3D *pos = other->getPosition();
-		const Coord3D *myPos = getObject()->getPosition();
-		Coord3D to;
-
-		to.x = myPos->x - pos->x;
-		to.y = myPos->y - pos->y;
-		to.z = myPos->z - pos->z;
-
-		if (to.x * vel->x + to.y * vel->y > 0.0f)
-		{
-			DamageInfo damageInfo;
-			damageInfo.in.m_damageType = DAMAGE_CRUSH;
-			damageInfo.in.m_deathType = DEATH_CRUSHED;
-			damageInfo.in.m_sourceID = other->getID();
-			damageInfo.in.m_amount = HUGE_DAMAGE_AMOUNT;			// make sure they die
-			getObject()->attemptDamage( &damageInfo );
-			getObject()->friend_setUndetectedDefector( FALSE );// My secret is out
-		}
-
-
-  }
+		DamageInfo damageInfo;
+		damageInfo.in.m_damageType = DAMAGE_CRUSH;
+		damageInfo.in.m_deathType = DEATH_CRUSHED;
+		damageInfo.in.m_sourceID = other->getID();
+		damageInfo.in.m_amount = HUGE_DAMAGE_AMOUNT;			// make sure they die
+		getObject()->attemptDamage( &damageInfo );
+		getObject()->friend_setUndetectedDefector( FALSE );// My secret is out
+	}
 }
 
 // ------------------------------------------------------------------------------------------------

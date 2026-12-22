@@ -1068,58 +1068,67 @@ PartitionManager *ThePartitionManager = NULL;  ///< the object manager singleton
 
 /*
 	The pairs one PartitionManager::update finds, kept from frame to frame so that nothing is
-	allocated per pair.  EA's list took a pool block per pair through the pool's lock, and found
-	duplicates in a fixed 5381-socket chained hash; four hundred Raptors over one base make tens of
-	thousands of pairs a frame, so the chains grew long: the search was the costliest function of
-	that fight and the blocks were half of all the pool lock's work (issue 144, AOD Super V with
-	650 jets).  Here the pairs sit in an array in the order they
-	were found and the duplicate check is an open-addressed table that doubles with the pair count.
-	EA's list was walked newest first, so processContactList walks the array from the back: the
-	same pairs, compared by the same pointers, reach onCollide in the same order.
+	allocated per pair.  EA listed the pairs sharing a cell while the modules were still being put in
+	their cells, and tested their geometry one by one afterwards, all on one thread: 27 ms of a tick
+	with ten thousand units.  Now every dirty module takes its cells first, then the job pool walks
+	the cells, COLLIDERS_PER_CHUNK modules to a chunk, and each chunk writes the pairs that touch into
+	its own stretch of m_contacts, so the order is the order the modules were updated in at any thread
+	count.  EA's list was walked newest first, and so is this one.
+
+	Forty thousand pairs touch in that crowd every tick, and to most of them it is nothing: soldiers
+	walk through soldiers.  A pair whose collide actions would change nothing is not listed, only
+	remembered, so that both are looked at again next tick.
 */
 class PartitionContactList
 {
 private:
 
+	/// two Objects that touch, and where: the first one's module was updated before the second's
 	struct Contact
 	{
-		PartitionData*	m_obj;			///< one object that is possibly colliding
-		PartitionData*	m_other;		///< the other object
-		UnsignedInt			m_hash;			///< hashPartitionPair of the two
+		PartitionData				*m_obj;
+		PartitionData				*m_other;
+		CollideLocAndNormal	m_where;
 	};
 
-	struct Slot
+	enum
 	{
-		Int							m_contact;		///< index into m_contacts
-		UnsignedInt			m_generation;	///< the slot is empty unless this is m_generation
+		COLLIDERS_PER_CHUNK = 64,
+		FIRST_CONTACTS_PER_CHUNK = 512		///< doubled, for good, by the first chunk that finds more
 	};
 
-	enum { FIRST_SLOT_COUNT = 4096 };	// a power of two; 32KB, about the size of EA's table
+	std::vector<PartitionData *>	m_colliders;		///< the dirty modules that go looking, in the order they were updated
+	std::vector<Contact>					m_contacts;			///< m_contactsPerChunk to a chunk
+	std::vector<Int>							m_chunkCounts;	///< contacts each chunk found, -1 when it had no room for them
+	Int														m_contactsPerChunk;
 
-	std::vector<Contact>	m_contacts;
-	std::vector<Slot>			m_slots;
-	UnsignedInt						m_generation;
+	/** Nonzero for a module some job found touching with nothing to do about it: a row for each
+		JobSystem::threadSlot, a byte for each place in PartitionManager's module array. */
+	std::vector<UnsignedByte>			m_touchesAgain;
 
-	void growSlots();
+	static void findChunk( Int chunk, void *context );
+	static Int findContactsOf( PartitionData *collider, UnsignedByte *touchesAgain, Contact *out, Int capacity );
+	void lookAgainNextTick( Int moduleCount, Int rows );
+	void processContact( Contact &contact );
 
 public:
 
-	PartitionContactList() : m_slots(FIRST_SLOT_COUNT), m_generation(1)
+	PartitionContactList() : m_contactsPerChunk(FIRST_CONTACTS_PER_CHUNK)
 	{
 	}
 
 	/**
-		add a pair of objects to the contact list. If the pair is already
-		present (in either this order or reverse order), nothing is done.
-		Note that it is OK for other==null (this indicates a collisions with
-		the ground) but it is not OK for obj==null.
+		module looks for contacts this tick, unless its kind never does.
 	*/
-	void addToContactList(PartitionData *obj, PartitionData *other);
+	void addCollider(PartitionData *module);
 
 	/**
-		process all pairs in the contact list: first, determine if they
-		truly collide, based on their geometry. if so, call the collide
-		actions for each object in the pair.
+		fill the list with every pair that touches and has a collider in it, each pair once.
+	*/
+	void findContacts();
+
+	/**
+		call the collide actions for each object of every pair in the list.
 	*/
 	void processContactList();
 
@@ -1718,8 +1727,10 @@ PartitionData::PartitionData()
 	m_coiInUseCount = 0;
 	m_doneFlag = 0;
 	m_countedPlayer = -1;
+	m_colliderPlace = NOT_A_COLLIDER;
 	m_sightBlocker = FALSE;
 	m_noCollide = FALSE;
+	m_immobile = FALSE;
 	m_dirtyStatus = NOT_DIRTY;
 	m_centerNext = NULL;
 	m_centerPrev = NULL;
@@ -2228,47 +2239,6 @@ void PartitionData::doSmallFill(
 	#endif
 }
 
-//-----------------------------------------------------------------------------
-void PartitionData::addPossibleCollisions(PartitionContactList *ctList)
-{
-// actually, we do occasionally want to detect collisions of dead AIs.
-// e.g., dead technicals flying thru the air should check for collisions with
-// immobile structures, because otherwise they pass thru them, which looks dopey.
-// if preventing dead-ai-collisions is necessary to fix something else, please
-// ensure that the above case is cool before signing off. (srj)
-#ifdef NOPE_READ_THE_COMMENT
-	// dead objects never collide with things...
- 	AIUpdateInterface *ai = getObject()->getAIUpdateInterface();
- 	if (ai && ai->isAiInDeadState())
-	{
-		return;
-	}
-#endif
-
-	//DEBUG_LOG(("adding possible collision for %s\n",getObject()->getTemplate()->getName().str()));
-
-	// collidesWith turns down any pair with a NO_COLLIDE side before it looks at anything else, so
-	// such a pair is never listed: the rest keep their found order and their first orientation.
-	if (m_noCollide)
-		return;
-
-	CellAndObjectIntersection *myCoi = m_coiArray;
-	for (Int i = m_coiInUseCount; i > 0; --i, ++myCoi)
-	{
-		PartitionCell *cell = myCoi->getCell();
-		if (cell->getCoiCount() < 2)
-			continue;
-
-		for (CellAndObjectIntersection *coi = cell->getFirstCoiInCell(); coi; coi = coi->getNextCoi())
-		{
-			PartitionData *that = coi->getModule();
-			if (this != that && !that->m_noCollide)
-			{
-				ctList->addToContactList(this, that);
-			}
-		}
-	}
-}
 
 //-----------------------------------------------------------------------------
 Bool PartitionData::collidesWith(const PartitionData *that, CollideLocAndNormal *cinfo) const
@@ -2604,6 +2574,7 @@ void PartitionData::attachToObject(Object* object)
 	// what sightBlockingHeight looks for; an Object's template, and so its kinds, never changes
 	m_sightBlocker = object->isKindOf(KINDOF_STRUCTURE) || object->isKindOf(KINDOF_SHRUBBERY);
 	m_noCollide = object->isKindOf(KINDOF_NO_COLLIDE);
+	m_immobile = object->isKindOf(KINDOF_IMMOBILE);
 
 	// we only snapshot things that are immobile and have something to draw.  Don't need ghostobjects for others.
 	if (object->isKindOf(KINDOF_IMMOBILE))
@@ -2706,128 +2677,26 @@ void PartitionData::detachFromGhostObject(void)
 	m_ghostObject = NULL;
 }
 
+
+
 //-----------------------------------------------------------------------------
-/** [a,b] hashes to the same value as [b,a].  It hashes the addresses, which differ from machine to
-	machine, and that is safe here: the hash only says where in the table a pair is looked for, and
-	the order the pairs are handled in is the order they were found (PartitionContactList).  Hashing
-	the ObjectIDs instead read every candidate's Object, a cache miss per candidate. */
-inline UnsignedInt hashPartitionPair(const PartitionData *a, const PartitionData *b)
+//-----------------------------------------------------------------------------
+//-----------------------------------------------------------------------------
+
+//-----------------------------------------------------------------------------
+void PartitionContactList::addCollider( PartitionData *module )
 {
-	unsigned long long lo = (unsigned long long)(uintptr_t)(a < b ? a : b);
-	unsigned long long hi = (unsigned long long)(uintptr_t)(a < b ? b : a);
-	unsigned long long key = ((lo * 0x9E3779B97F4A7C15ull) ^ hi) * 0xBF58476D1CE4E5B9ull;
-	return (UnsignedInt)(key >> 32);
-}
-
-
-//-----------------------------------------------------------------------------
-//-----------------------------------------------------------------------------
-//-----------------------------------------------------------------------------
-
-//-----------------------------------------------------------------------------
-void PartitionContactList::addToContactList( PartitionData *obj, PartitionData *other )
-{
-	if (obj == other || obj == NULL || other == NULL)
+	if (module->m_object == NULL || module->m_noCollide || module->m_immobile)
 		return;
-	
-	if (obj->getObject() == NULL || other->getObject() == NULL)
-		return;
-
-	UnsignedInt hashValue = hashPartitionPair(obj, other);
-	UnsignedInt mask = (UnsignedInt)m_slots.size() - 1;
-
-	// make sure given hit has not already been recorded
-	for (UnsignedInt i = hashValue & mask; ; i = (i + 1) & mask)
-	{
-		Slot& slot = m_slots[i];
-		if (slot.m_generation != m_generation)
-		{
-			// new hit
-			slot.m_contact = (Int)m_contacts.size();
-			slot.m_generation = m_generation;
-			Contact ncd = { obj, other, hashValue };
-			m_contacts.push_back(ncd);
-			if (m_contacts.size() * 2 > m_slots.size())
-				growSlots();
-			return;
-		}
-
-		const Contact& cd = m_contacts[slot.m_contact];
-		if ((cd.m_obj == obj && cd.m_other == other) ||
-				(cd.m_obj == other && cd.m_other == obj))
-		{
-			// already noted
-			return;
-		}
-	}
+	module->m_colliderPlace = (Int)m_colliders.size();
+	m_colliders.push_back(module);
 }
 
 //-----------------------------------------------------------------------------
-void PartitionContactList::growSlots()
+/** A structure, or a unit whose AI is not moving and whose body has no velocity.  A wreck is not at
+	* rest: physics bounces it off what it meets. */
+static Bool isAtRest( const Object *obj )
 {
-	// every slot goes back to empty (generation 0, which m_generation never is) and each pair is
-	// put down again by its own hash
-	m_slots.assign(m_slots.size() * 2, Slot());
-
-	UnsignedInt mask = (UnsignedInt)m_slots.size() - 1;
-	for (Int c = 0; c < (Int)m_contacts.size(); ++c)
-	{
-		UnsignedInt i = m_contacts[c].m_hash & mask;
-		while (m_slots[i].m_generation == m_generation)
-			i = (i + 1) & mask;
-		m_slots[i].m_contact = c;
-		m_slots[i].m_generation = m_generation;
-	}
-}
-
-//-----------------------------------------------------------------------------
-void PartitionContactList::removeSpecificPartitionData(PartitionData* data)
-{
-	for (size_t i = 0; i < m_contacts.size(); ++i)
-	{
-		Contact& cd = m_contacts[i];
-		if (cd.m_obj == data || cd.m_other == data)
-		{
-			cd.m_obj = NULL;
-			cd.m_other = NULL;
-		}
-	}
-}
-
-//-----------------------------------------------------------------------------
-void PartitionContactList::resetContactList()
-{
-	// a table one air battle grew to megabytes would make every later frame's lookups miss the
-	// cache, so it goes back down once the frame before needed a sixteenth of it
-	size_t lastCount = m_contacts.size();
-	m_contacts.clear();
-	if (m_slots.size() > FIRST_SLOT_COUNT && lastCount * 16 < m_slots.size())
-	{
-		size_t size = FIRST_SLOT_COUNT;
-		while (size < lastCount * 4)
-			size *= 2;
-		std::vector<Slot>(size).swap(m_slots);
-		m_generation = 1;
-		return;
-	}
-
-	// a new generation empties every slot at once; only when the count wraps are they rewritten
-	if (++m_generation == 0)
-	{
-		m_slots.assign(m_slots.size(), Slot());
-		m_generation = 1;
-	}
-}
-
-//-----------------------------------------------------------------------------
-/** Standing still with nothing that answers a touch but physics: a structure with no collide module,
-	* or a unit whose AI is not moving and whose body has no velocity.  Physics hands such a pair to
-	* the AI, which pushes nobody who is not moving (AIUpdateInterface::processCollision), so touching
-	* again next frame does nothing at all.  A wreck is not at rest: physics bounces it off what it meets. */
-static Bool isRestingAgainstContact( Object *obj )
-{
-	if( !obj->isTouchedOnlyByPhysics() )
-		return FALSE;
 	if( obj->isKindOf( KINDOF_IMMOBILE ) )
 		return TRUE;
 	const AIUpdateInterface *ai = obj->getAI();
@@ -2849,78 +2718,245 @@ static Bool isStackedOn( const Object *obj, const Object *other )
 }
 
 //-----------------------------------------------------------------------------
+/** Two at rest against each other, of a pair nothing but physics answers for.  Physics hands it to the
+	* AI, which pushes nobody who is not moving (AIUpdateInterface::processCollision), so touching again
+	* next tick does nothing at all.  Re-dirtied, a parked pair came back every tick for the rest of the
+	* match to be told so, 0.7 ms of gxcompare's idle tick.  The pair is seen again the moment either is
+	* dirtied by anything else, and a unit that bumps into it is dirty because it moves, so a parked tank
+	* is still pushed when something hits it. */
+static Bool isSettledContact( const Object *obj, const Object *other )
+{
+	return isAtRest(obj) && isAtRest(other) && !isStackedOn(obj, other);
+}
+
+//-----------------------------------------------------------------------------
+/** No touch is reported between the two, however they stand. */
+static Bool passThroughEachOther( const Object *obj, const Object *other )
+{
+	return obj->testStatus( OBJECT_STATUS_NO_COLLISIONS ) || other->testStatus( OBJECT_STATUS_NO_COLLISIONS )
+		// an Art of Defense wave walks through its own: nothing pushed, nothing blocked
+		|| (TheAodDirector != NULL && TheAodDirector->passesThrough( obj, other ));
+}
+
+
+//-----------------------------------------------------------------------------
+/** For a job: what collider touches where everything stands now, in the order its cells list them,
+	* without the colliders placed before it, which list the pair themselves.  It reads the world and
+	* writes this thread's own stamps, as PartitionManager::gatherFromJob does.  Returns how many it wrote
+	* to out, or -1 when there were more than capacity.  A dead collider looks too: a dead technical
+	* flying through the air has to meet the structures it would otherwise pass through. */
+Int PartitionContactList::findContactsOf( PartitionData *collider, UnsignedByte *touchesAgain, Contact *out, Int capacity )
+{
+	const Int slot = JobSystem::threadSlot();
+	Int *stamps = &ThePartitionManager->m_jobStamps[slot][0];
+	const Int epoch = ++ThePartitionManager->m_jobEpoch[slot];
+	stamps[collider->m_moduleIndex] = epoch;
+
+	Int found = 0;
+	CellAndObjectIntersection *myCoi = collider->m_coiArray;
+	for (Int i = collider->m_coiInUseCount; i > 0; --i, ++myCoi)
+	{
+		PartitionCell *cell = myCoi->getCell();
+		if (cell->getCoiCount() < 2)
+			continue;
+
+		for (CellAndObjectIntersection *coi = cell->getFirstCoiInCell(); coi; coi = coi->getNextCoi())
+		{
+			PartitionData *that = coi->getModule();
+			if (stamps[that->m_moduleIndex] == epoch)
+				continue;
+			stamps[that->m_moduleIndex] = epoch;
+
+			if (that->m_object == NULL || that->m_colliderPlace < collider->m_colliderPlace)
+				continue;
+
+			CollideLocAndNormal where;
+			if (!collider->collidesWith(that, &where) || passThroughEachOther(collider->m_object, that->m_object))
+				continue;
+
+			if (collider->m_object->isIndifferentToTouching(that->m_object) && that->m_object->isIndifferentToTouching(collider->m_object))
+			{
+				if (!isSettledContact(collider->m_object, that->m_object))
+				{
+					touchesAgain[collider->m_moduleIndex] = TRUE;
+					touchesAgain[that->m_moduleIndex] = TRUE;
+				}
+				continue;
+			}
+
+			if (found == capacity)
+				return -1;
+			out[found].m_obj = collider;
+			out[found].m_other = that;
+			out[found].m_where = where;
+			++found;
+		}
+	}
+	return found;
+}
+
+//-----------------------------------------------------------------------------
+void PartitionContactList::findChunk( Int chunk, void *context )
+{
+	Thing::CachePeek cachePeek;
+	PartitionContactList &list = *(PartitionContactList *)context;
+	Contact *out = &list.m_contacts[chunk * list.m_contactsPerChunk];
+	UnsignedByte *touchesAgain = &list.m_touchesAgain[JobSystem::threadSlot() * ThePartitionManager->m_moduleArray.size()];
+	const Int end = minInt((chunk + 1) * COLLIDERS_PER_CHUNK, (Int)list.m_colliders.size());
+
+	Int count = 0;
+	for (Int i = chunk * COLLIDERS_PER_CHUNK; i < end; ++i)
+	{
+		if (list.m_colliders[i] == NULL)
+			continue;
+		const Int found = findContactsOf(list.m_colliders[i], touchesAgain, out + count, list.m_contactsPerChunk - count);
+		if (found < 0)
+		{
+			count = -1;
+			break;
+		}
+		count += found;
+	}
+	list.m_chunkCounts[chunk] = count;
+}
+
+//-----------------------------------------------------------------------------
+void PartitionContactList::findContacts()
+{
+	const Int chunks = ((Int)m_colliders.size() + COLLIDERS_PER_CHUNK - 1) / COLLIDERS_PER_CHUNK;
+	const Int moduleCount = (Int)ThePartitionManager->m_moduleArray.size();
+	const Int rows = JobSystem::workerCount() + 1;
+	m_chunkCounts.assign(chunks, 0);
+	m_touchesAgain.assign((size_t)rows * moduleCount, FALSE);
+	ThePartitionManager->prepareJobGathers();
+
+	Bool complete = FALSE;
+	while (!complete)
+	{
+		if (m_contacts.size() < (size_t)chunks * m_contactsPerChunk)
+			m_contacts.resize((size_t)chunks * m_contactsPerChunk);
+		JobSystem::parallel_for(chunks, 1, findChunk, this);
+		complete = std::find(m_chunkCounts.begin(), m_chunkCounts.end(), -1) == m_chunkCounts.end();
+		if (!complete)
+			m_contactsPerChunk *= 2;
+	}
+
+	for (size_t i = 0; i < m_colliders.size(); ++i)
+	{
+		if (m_colliders[i])
+			m_colliders[i]->m_colliderPlace = PartitionData::NOT_A_COLLIDER;
+	}
+	m_colliders.clear();
+	lookAgainNextTick(moduleCount, rows);
+}
+
+//-----------------------------------------------------------------------------
+/** Dirties, in the module array's order, every module any row of m_touchesAgain marks. */
+void PartitionContactList::lookAgainNextTick( Int moduleCount, Int rows )
+{
+	UnsignedByte *anyRow = m_touchesAgain.data();
+	for (Int row = 1; row < rows; ++row)
+	{
+		const UnsignedByte *marks = anyRow + (size_t)row * moduleCount;
+		for (Int i = 0; i < moduleCount; ++i)
+			anyRow[i] |= marks[i];
+	}
+	for (Int i = 0; i < moduleCount; ++i)
+	{
+		if (anyRow[i])
+			ThePartitionManager->m_moduleArray[i]->makeDirty(false);
+	}
+}
+
+//-----------------------------------------------------------------------------
+void PartitionContactList::removeSpecificPartitionData(PartitionData* data)
+{
+	std::replace(m_colliders.begin(), m_colliders.end(), data, (PartitionData *)NULL);
+	for (size_t chunk = 0; chunk < m_chunkCounts.size(); ++chunk)
+	{
+		Contact *contacts = &m_contacts[chunk * m_contactsPerChunk];
+		for (Int i = 0; i < m_chunkCounts[chunk]; ++i)
+		{
+			if (contacts[i].m_obj == data || contacts[i].m_other == data)
+			{
+				contacts[i].m_obj = NULL;
+				contacts[i].m_other = NULL;
+			}
+		}
+	}
+}
+
+//-----------------------------------------------------------------------------
+void PartitionContactList::resetContactList()
+{
+	m_colliders.clear();
+	m_chunkCounts.clear();
+}
+
+//-----------------------------------------------------------------------------
 void PartitionContactList::processContactList()
 {
 	// newest first, the order EA's linked list was walked in.  Nothing below adds a pair, so the
-	// array does not move under the pointer.
-	for (Int i = (Int)m_contacts.size() - 1; i >= 0; --i)
+	// array does not move under the reference.
+	for (Int chunk = (Int)m_chunkCounts.size() - 1; chunk >= 0; --chunk)
 	{
-		Contact* cd = &m_contacts[i];
-		if (cd->m_obj == NULL || cd->m_other == NULL)
-			continue;
-
-		// an Art of Defense wave walks through its own: no touch between two of them, nothing pushed, nothing blocked
-		if (TheAodDirector != NULL && TheAodDirector->passesThrough(cd->m_obj->getObject(), cd->m_other->getObject()))
-			continue;
-
-		// we know that their partitions overlap; determine if they REALLY collide
-		// before proceeding...
-		CollideLocAndNormal cinfo;
-		if (!cd->m_obj->friend_collidesWith(cd->m_other, &cinfo))
-			continue;
-
-		Object* obj = cd->m_obj->getObject();
-		Object* other = cd->m_other->getObject();
-
-		if( obj->getStatusBits().test( OBJECT_STATUS_NO_COLLISIONS ) ||
-				other->getStatusBits().test( OBJECT_STATUS_NO_COLLISIONS ) )
-			continue;
-
-		DEBUG_ASSERTCRASH(!(obj->isKindOf(KINDOF_IMMOBILE) && other->isKindOf(KINDOF_IMMOBILE)), 
-			("we should never have collisions between two immobile things reported"));
-
-		// the onCollide() calls can remove the object(s) from the partition mgr,
-		// thus destroying the partitiondata for 'em. go ahead and null these out here
-		// so we won't be tempted to use 'em (since they might be bogus).
-		cd->m_obj = NULL;
-		cd->m_other = NULL;
-
-		obj->onCollide(other, &cinfo.loc, &cinfo.normal);
-		flipCoord3D(&cinfo.normal);
-
- 		//Before checking the "other" case, make sure that the previous collision didn't
- 		//absorb him. This becomes a conflict for pilots giving veterancy to transports
- 		//and pilots entering transports. Both would occur if these isDestroyed checks 
- 		//were missing.
- 		if( !obj->isDestroyed() && !other->isDestroyed() )
- 		{
- 			other->onCollide(obj, &cinfo.loc, &cinfo.normal);
- 		}
-
-		//
-		// NOTE: it is VERY IMPORTANT (for performance reasons) to not re-dirty immobile things.
-		//
-		// NOTE also that we re-get partitiondata from the object, since it might have been
-		// removed from the partition system by the onCollide call...
-		//
-		/* Nor two things at rest against each other: re-dirtied, a parked pair came back every tick for
-			 the rest of the match to be told again that neither moves, 0.7 ms of gxcompare's idle tick.
-			 The pair is seen again the moment either is dirtied by anything else, and a unit that bumps
-			 into it is dirty because it moves, so a parked tank is still pushed when something hits it. */
-		if (!obj->isDestroyed() && !other->isDestroyed() && isRestingAgainstContact(obj) && isRestingAgainstContact(other)
-				&& !isStackedOn(obj, other))
-			continue;
-		if (!obj->isDestroyed() && obj->friend_getPartitionData() != NULL && !obj->isKindOf(KINDOF_IMMOBILE))
-		{
-//DEBUG_LOG(("%d: re-dirtying collision of %s %08lx with %s %08lx\n",TheGameLogic->getFrame(),obj->getTemplate()->getName().str(),obj,other->getTemplate()->getName().str(),other));
-			obj->friend_getPartitionData()->makeDirty(false);
-		}
-		if (!other->isDestroyed() && other->friend_getPartitionData() != NULL && !other->isKindOf(KINDOF_IMMOBILE))
-		{
-//DEBUG_LOG(("%d: re-dirtying collision of %s %08lx with %s %08lx [other]\n",TheGameLogic->getFrame(),other->getTemplate()->getName().str(),other,obj->getTemplate()->getName().str(),obj));
-			other->friend_getPartitionData()->makeDirty(false);
-		}
+		for (Int i = m_chunkCounts[chunk] - 1; i >= 0; --i)
+			processContact(m_contacts[chunk * m_contactsPerChunk + i]);
 	}
+}
+
+//-----------------------------------------------------------------------------
+void PartitionContactList::processContact( Contact &contact )
+{
+	// taken out of the partition by an earlier contact
+	if (contact.m_obj == NULL || contact.m_other == NULL)
+		return;
+
+	Object* obj = contact.m_obj->getObject();
+	Object* other = contact.m_other->getObject();
+
+	// an earlier contact moved one of the two since the jobs saw them touch
+	if ((contact.m_obj->isInNeedOfUpdatingCells() || contact.m_other->isInNeedOfUpdatingCells())
+			&& !contact.m_obj->friend_collidesWith(contact.m_other, &contact.m_where))
+		return;
+
+	if (passThroughEachOther(obj, other))
+		return;
+
+	DEBUG_ASSERTCRASH(!(obj->isKindOf(KINDOF_IMMOBILE) && other->isKindOf(KINDOF_IMMOBILE)), 
+		("we should never have collisions between two immobile things reported"));
+
+	// the onCollide() calls can remove the object(s) from the partition mgr,
+	// thus destroying the partitiondata for 'em. go ahead and null these out here
+	// so we won't be tempted to use 'em (since they might be bogus).
+	contact.m_obj = NULL;
+	contact.m_other = NULL;
+
+	obj->onCollide(other, &contact.m_where.loc, &contact.m_where.normal);
+	flipCoord3D(&contact.m_where.normal);
+
+	//Before checking the "other" case, make sure that the previous collision didn't
+	//absorb him. This becomes a conflict for pilots giving veterancy to transports
+	//and pilots entering transports. Both would occur if these isDestroyed checks 
+	//were missing.
+	if( !obj->isDestroyed() && !other->isDestroyed() )
+	{
+		other->onCollide(obj, &contact.m_where.loc, &contact.m_where.normal);
+	}
+
+	//
+	// NOTE: it is VERY IMPORTANT (for performance reasons) to not re-dirty immobile things.
+	//
+	// NOTE also that we re-get partitiondata from the object, since it might have been
+	// removed from the partition system by the onCollide call...
+	//
+	if (!obj->isDestroyed() && !other->isDestroyed()
+			&& obj->isTouchedOnlyByPhysics() && other->isTouchedOnlyByPhysics() && isSettledContact(obj, other))
+		return;
+	if (!obj->isDestroyed() && obj->friend_getPartitionData() != NULL && !obj->isKindOf(KINDOF_IMMOBILE))
+		obj->friend_getPartitionData()->makeDirty(false);
+	if (!other->isDestroyed() && other->friend_getPartitionData() != NULL && !other->isKindOf(KINDOF_IMMOBILE))
+		other->friend_getPartitionData()->makeDirty(false);
 }
 
 //-----------------------------------------------------------------------------
@@ -3156,7 +3192,7 @@ void PartitionManager::update()
 			// get this BEFORE removing from dirty list, since that clears the
 			// flag in question.
 			Bool updateEm = dirty->isInNeedOfUpdatingCells();
-			Bool collideEm = dirty->isInNeedOfCollisionCheck() && dirty->getObject();	//only update collisions if we have object
+			Bool collideEm = dirty->isInNeedOfCollisionCheck();
 			
 			// detach it from the dirty list.
 			removeFromDirtyModules(dirty);
@@ -3168,12 +3204,13 @@ void PartitionManager::update()
 
 			// the update a load ends with only puts every object back in its cells: the collisions
 			// and the queued unlooks were the saved frame's, and the next frame does its own
-			if (collideEm && !dirty->getObject()->isKindOf(KINDOF_IMMOBILE) && !m_cellsFromSave)
+			if (collideEm && !m_cellsFromSave)
 			{
-				dirty->addPossibleCollisions(&ctList);
+				ctList.addCollider(dirty);
 			}
 		}
 
+		ctList.findContacts();
 		ctList.processContactList();
 #ifdef INTENSE_DEBUG
 		DEBUG_ASSERTLOG(cc==0,("updated partition info for %d objects\n",cc));

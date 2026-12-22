@@ -101,6 +101,7 @@ public:
 
 	// CollideModuleInterface
 	virtual void onCollide( Object *other, const Coord3D *loc, const Coord3D *normal );
+	virtual Bool isIndifferentToTouching( Object *other ) const;
 	virtual Bool wouldLikeToCollideWith(const Object* other) const { return false; }
 	virtual Bool isCarBombCrateCollide() const { return false; }
 	virtual Bool isHijackedVehicleCrateCollide() const { return false; }

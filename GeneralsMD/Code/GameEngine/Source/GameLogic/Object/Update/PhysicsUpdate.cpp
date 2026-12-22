@@ -1304,6 +1304,33 @@ void PhysicsBehavior::doBounceSound(const Coord3D& prevPos)
 }
 
 //-------------------------------------------------------------------------------------------------
+Bool PhysicsBehavior::isIndifferentToTouching( Object *other ) const
+{
+	const Object *obj = getObject();
+	const AIUpdateInterface *ai = obj->getAI();
+	const AIUpdateInterface *aiOther = other->getAI();
+	const PhysicsBehavior *otherPhysics = other->getPhysics();
+	if (ai == NULL || m_pui != NULL
+			|| obj->isEffectivelyDead() || other->isEffectivelyDead() || getIsStunned()
+			|| obj->testStatus(OBJECT_STATUS_PARACHUTING)
+			|| obj->getContainedBy() != NULL || other->getContainedBy() != NULL
+			|| ai->getIgnoredObstacleID() == other->getID())
+		return FALSE;
+
+	if ((aiOther != NULL && aiOther->getIgnoredObstacleID() == obj->getID())
+			|| isIgnoringCollisionsWith(other->getID())
+			|| (otherPhysics != NULL && otherPhysics->isIgnoringCollisionsWith(obj->getID())))
+		return TRUE;
+
+	// driving over somebody, or being driven over (checkForOverlapCollision)
+	if (!isVerySmall3D(m_vel)
+			&& (obj->canCrushOrSquish(other, TEST_CRUSH_ONLY) || other->canCrushOrSquish(getObject(), TEST_CRUSH_ONLY)))
+		return FALSE;
+
+	return ai->isIndifferentToTouching(other);
+}
+
+//-------------------------------------------------------------------------------------------------
 /** 
  * Resolve the collision between getObject() and other by computing
  * the amount the objects have overlapd, and applying proportional forces to 

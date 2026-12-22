@@ -1809,8 +1809,18 @@ static const Real HEAD_ON_DOT = -0.5f;					///< facing more than 120 degrees apa
 Bool AIUpdateInterface::blockedBy(Object *other)
 /* Returns TRUE if we are blocked from moving by the other object.*/
 {
+	Bool meetsHeadOn = FALSE;
+	const Bool blocked = wouldBeBlockedBy(other, meetsHeadOn);
+	if (meetsHeadOn)
+		m_headOnSeen = TRUE;
+	return blocked;
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool AIUpdateInterface::wouldBeBlockedBy(Object *other, Bool &meetsHeadOn) const
+{
 	Coord3D goalPos = *getStateMachine()->getGoalPosition();
-	Object *obj = getObject();
+	const Object *obj = getObject();
 	Coord3D pos = *obj->getPosition();
 	ICoord2D goalCell = *getPathfindGoalCell();
 
@@ -1896,7 +1906,7 @@ Bool AIUpdateInterface::blockedBy(Object *other)
 		 counts on its own clock and lets the pair through each other after a quarter of a second. */
 	if (otherMoving && dotProduct <= HEAD_ON_DOT)
 	{
-		m_headOnSeen = TRUE;
+		meetsHeadOn = TRUE;
 		if (m_headOnFrames > HEAD_ON_PASS_FRAMES)
 			return FALSE;
 	}
@@ -2005,6 +2015,45 @@ static const Real STUCK_DITHER_RATIO	= 0.3f;	///< gained less than this much of 
 #define CROWD_TTC_FRAMES ((Int)(ConvertRetailFrames(21)))			///< closing this fast on somebody counts as being in our way, wherever it sits
 #define CROWD_REPATH_QUEUE ((Int)(ConvertRetailFrames(24)))		///< queued behind traffic this long: stop steering round it and ask for a new route
 #define CROWD_SCAN_FRAMES ((UnsignedInt)(ConvertRetailFrames(2)))		///< a vehicle asks who is round it once in this many frames (a fifteenth of a second), staggered by id
+
+//-------------------------------------------------------------------------------------------------
+/** Two idle vehicles standing closer than this are nudged apart. */
+static Real nudgeApartDistance(const Object *obj, const Object *other)
+{
+	return (obj->getGeometryInfo().getBoundingCircleRadius() + other->getGeometryInfo().getBoundingCircleRadius()) * 0.72f;
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool AIUpdateInterface::isIndifferentToTouching(Object *other) const
+{
+	if (isAiInDeadState())
+		return FALSE;
+	if (m_ignoreCollisionsUntil > TheGameLogic->getFrame() || m_canPathThroughUnits)
+		return TRUE;
+
+	const AIUpdateInterface *aiOther = other->getAI();
+	if (aiOther == NULL || !isDoingGroundMovement() || !aiOther->isDoingGroundMovement())
+		return TRUE;
+
+	const Object *obj = getObject();
+	const Bool betweenVehicles = obj->isKindOf(KINDOF_VEHICLE) && other->isKindOf(KINDOF_VEHICLE);
+	if (isMoving())
+	{
+		const Bool stepsAside = (obj->isKindOf(KINDOF_INFANTRY) && other->isKindOf(KINDOF_VEHICLE))
+			|| (betweenVehicles && getPath() && getPath()->isFlowFieldPath());
+		if (stepsAside)
+			return FALSE;
+		Bool meetsHeadOn = FALSE;
+		return !wouldBeBlockedBy(other, meetsHeadOn) && !meetsHeadOn;
+	}
+
+	if (aiOther->isMoving())
+		return TRUE;
+	const Real dx = obj->getPosition()->x - other->getPosition()->x;
+	const Real dy = obj->getPosition()->y - other->getPosition()->y;
+	const Real tooClose = betweenVehicles ? nudgeApartDistance(obj, other) : PATHFIND_CELL_SIZE_F*0.5f;
+	return dx*dx + dy*dy >= std::max(sqr(tooClose), sqr(PATHFIND_CELL_SIZE_F*0.5f));
+}
 
 //-------------------------------------------------------------------------------------------------
 /* Returns TRUE if the physics collide should apply the force.  Normally not.
@@ -2262,8 +2311,7 @@ Bool AIUpdateInterface::processCollision(PhysicsBehavior *physics, Object *other
 		if (!otherMoving && isIdle() && !getObject()->isKindOf(KINDOF_IMMOBILE) && !other->isKindOf(KINDOF_IMMOBILE) &&
 			getObject()->isKindOf(KINDOF_VEHICLE) && other->isKindOf(KINDOF_VEHICLE))
 		{
-			const Real minSep = (getObject()->getGeometryInfo().getBoundingCircleRadius() +
-				other->getGeometryInfo().getBoundingCircleRadius()) * 0.72f;
+			const Real minSep = nudgeApartDistance(getObject(), other);
 			if (curDSqr < minSep * minSep && getObject()->getID() > other->getID())
 			{
 				Real nx = 1.0f;

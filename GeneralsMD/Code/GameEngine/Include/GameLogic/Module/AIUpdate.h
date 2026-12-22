@@ -581,6 +581,9 @@ public:
 	void friend_setGoalObject(Object *obj);
 
 	virtual Bool processCollision(PhysicsBehavior *physics, Object *other); ///< Returns true if the physics collide should apply the force.  Normally not.  jba.
+	/** TRUE when processCollision would answer no and write nothing, for two living units. It only reads:
+		PartitionManager's jobs ask it, so a touch that changes nothing never reaches the logic thread. */
+	Bool isIndifferentToTouching(Object *other) const;
 	ObjectID getIgnoredObstacleID( void ) const;
 	/// a soldier last ordered in a group with no vehicle stops on one cell (Pathfinder::getRadiusAndCenter)
 	Bool isCompactGoal( void ) const { return m_compactGoal; }
@@ -743,6 +746,7 @@ protected:
 	AttitudeType getAttitude( void ) const;				///< get the current behavior modifier state.
 
 	Bool blockedBy(Object *other); ///< Returns true if we are blocked by "other"
+	Bool wouldBeBlockedBy(Object *other, Bool &meetsHeadOn) const; ///< blockedBy, writing nothing: meetsHeadOn turns TRUE when other drives straight at us
 	Bool needToRotate(void); ///< Returns true if we are not pointing in the right direction for movement.
 	Real calculateMaxBlockedSpeed(Object *other) const;
 

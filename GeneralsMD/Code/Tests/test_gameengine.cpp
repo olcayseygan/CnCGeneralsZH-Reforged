@@ -8856,6 +8856,30 @@ TEST(options_build_without_worker_row_defaults_off_and_round_trips)
 	TheWritableGlobalData = savedData;
 }
 
+/* Notifications' two columns of boxes: the second's stand right of the first's and add no height. */
+TEST(options_flow_two_columns_share_their_lines)
+{
+	const Int count = 4, height = 32;
+	const Bool besides[ count ] = { FALSE, TRUE, FALSE, FALSE };		// two side by side, then two under them
+	OptionsFlowItem items[ count ];
+	for( Int i = 0; i < count; ++i )
+	{
+		items[ i ].kind = OPTIONS_FLOW_ROW;
+		items[ i ].height = height;
+		items[ i ].shown = TRUE;
+		items[ i ].beside = besides[ i ];
+	}
+	OptionsFlowMetrics body;
+	body.top = 100;
+	body.bottom = body.top + 3 * height;
+	const OptionsFlowResult result = optionsFlow( items, count, body, 0 );
+	CHECK_EQ( result.contentHeight, 3 * height );
+	CHECK_EQ( result.maxScroll, 0 );
+	CHECK_EQ( items[ 1 ].top, items[ 0 ].top );
+	CHECK_EQ( items[ 2 ].top, body.top + height );
+	CHECK_EQ( items[ 3 ].top, body.top + 2 * height );
+}
+
 /* A click on the options rail scrolls the column by a section's offset, so the head it names leads the body
 	 and the offset stays what it was. */
 TEST(options_flow_scrolled_by_a_heads_offset_puts_it_first)
@@ -8868,6 +8892,7 @@ TEST(options_flow_scrolled_by_a_heads_offset_puts_it_first)
 		items[ i ].kind = kinds[ i ];
 		items[ i ].height = kinds[ i ] == OPTIONS_FLOW_HEAD ? 36 : 40;
 		items[ i ].shown = TRUE;
+		items[ i ].beside = FALSE;
 	}
 	OptionsFlowMetrics body;
 	body.top = 186;

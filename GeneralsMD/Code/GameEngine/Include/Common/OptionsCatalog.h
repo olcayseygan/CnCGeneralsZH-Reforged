@@ -344,6 +344,7 @@ struct OptionsFlowItem
 	Int		kind;			///< OptionsFlowKind
 	Int		height;		///< a fader's is ignored: the faders share what is left
 	Bool	shown;		///< a row on this machine; a head's is worked out
+	Bool	beside;		///< a second column's: it stands right of the item before it, as tall as that, and takes no room of its own
 	Int		top;			///< out: where it stands, or -1 when it is not drawn
 	Int		drawnHeight;	///< out: a fader's height; the item's own otherwise
 	Int		offset;		///< out: how far under the page's first item it stands, scrolled or not; scrolled by it, it leads the body

@@ -200,6 +200,8 @@ Every options page stands in a column down the left now, with the number of sett
 
 Type in the box over the column and the page turns into what you were looking for. Each setting with that word in its name or its description stands in its own section with the word marked, the ones kept behind Advanced included. The column lists the same finds, and the arrow keys or the two buttons beside the count walk through them.
 
+Interface has a Notifications section. Eleven boxes pick what the feed at the top left tells you, so a player who has no use for promotions stops reading them, and eight more silence a ping's sound one kind at a time while its mark and its chat line still arrive.
+
 ## A computer in a map corner builds its whole base
 
 A skirmish computer keeps three cells of open ground round every building it puts up, so it never walls itself in. In a corner of a small map that left no room at all: a GLA in the corner of a 128-cell map found no lot anywhere for its Palace, a second Barracks or a second Arms Dealer, and against a walled-in player it ended thirty minutes with two production buildings and 118,000 in the bank. It also kept looking for room behind its base past the edge of the map. Now, when a search of the whole map finds nothing at three cells, the computer searches again at one, and it no longer looks off the map. Your own building placement is unchanged.

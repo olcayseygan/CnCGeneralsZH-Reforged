@@ -2891,11 +2891,6 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 			TheRadar->createPlayerEvent( thisPlayer, &pos, RADAR_EVENT_INFORMATION, SIGNAL_SECONDS, RADAR_MARK_SIGNAL );
 
 			TheInGameUI->announceSignal( thisPlayer, (SignalKind)kind, target, pos );
-
-			static AudioEventRTS signalSound( "BeaconPlaced" );
-			signalSound.setPlayerIndex( thisPlayer->getPlayerIndex() );
-			signalSound.setPosition( &pos );
-			TheAudio->addAudioEvent( &signalSound );
 			break;
 		}
 

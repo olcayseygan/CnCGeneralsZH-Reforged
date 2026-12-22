@@ -3457,11 +3457,27 @@ static LookItem *lookItemOfWindow( GameWindow *window, Int *pageOut = NULL )
 	return NULL;
 }
 
+static Int lookShownLayout( void );
+
+/// the match feed stands on the Reforged bars alone (MatchMessages_on), so its boxes do as well
+static Bool lookFeedHere( void )
+{
+	return !TouchUI_enabled() && lookShownLayout() != HUD_LAYOUT_RETAIL;
+}
+
+/// a check box of the two columns in Notifications, its word right of it
+static Bool lookIsHalf( const LookItem &item )
+{
+	return item.kind == LOOK_ROW && item.right - item.left < LOOK_CONTROL_INSET;
+}
+
 /// a row that is on this machine at all: its control was not taken away (water the device lacks, one monitor)
 static Bool lookRowHere( const LookItem &item )
 {
 	if( item.kind == LOOK_FADER )
 		return TRUE;
+	if( item.stem.startsWith( "Feed" ) && !lookFeedHere() )
+		return FALSE;
 	return item.control != NULL && !item.control->winIsHidden();
 }
 
@@ -3801,10 +3817,13 @@ static void lookDropHiddenHover( void )
 static OptionsFlowResult lookLayoutColumn( const std::vector< LookRef > &column, Bool cued, Int *scroll )
 {
 	std::vector< OptionsFlowItem > flow;
+	const LookItem *before = NULL;
 	for( size_t i = 0; i < column.size(); ++i )
 	{
 		const LookItem &item = *lookItem( column[ i ].page, column[ i ].index );
 		OptionsFlowItem f;
+		f.beside = before != NULL && lookIsHalf( item ) && lookIsHalf( *before ) && before->top == item.top && before->left < item.left;
+		before = &item;
 		f.kind = item.kind == LOOK_HEAD ? OPTIONS_FLOW_HEAD : item.kind == LOOK_FADER ? OPTIONS_FLOW_FADER : OPTIONS_FLOW_ROW;
 		f.height = item.bottom - item.top;
 		f.shown = TRUE;
@@ -3826,12 +3845,17 @@ static OptionsFlowResult lookLayoutColumn( const std::vector< LookRef > &column,
 		result = optionsFlow( items, (Int)flow.size(), m, *scroll );
 	}
 	*scroll = max( 0, min( *scroll, result.maxScroll ) );
+	Int headLeft = LOOK_ROWS_LEFT;
 	for( size_t i = 0; i < column.size(); ++i )
 	{
 		LookItem &item = *lookItem( column[ i ].page, column[ i ].index );
 		item.offset = flow[ i ].offset;
+		if( item.kind == LOOK_HEAD )
+			headLeft = item.left;
+		// the second column's box takes the first's place where that has nothing on its line
+		const Int left = lookIsHalf( item ) && !flow[ i ].beside ? headLeft : item.left;
 		if( flow[ i ].top >= 0 )
-			lookPlace( item.window, item.left, flow[ i ].top, item.right, flow[ i ].top + flow[ i ].drawnHeight );
+			lookPlace( item.window, left, flow[ i ].top, left + item.right - item.left, flow[ i ].top + flow[ i ].drawnHeight );
 		item.window->winHide( flow[ i ].top < 0 );
 	}
 	lookDropHiddenHover();
@@ -4445,7 +4469,7 @@ static void lookCheckDraw( GameWindow *window, WinInstanceData *instData )
 	const Bool touch = TouchUI_enabled();
 	const Int side = touch ? min( r.hi.y - r.lo.y, TouchUI_dp( UIStyle::TOUCH_CHECK_BOX_DP ) ) : lookPx( 18.0f * lookMarkScale() );
 	IRegion2D box;
-	box.lo.x = item ? lookX( item->left + LOOK_CONTROL_INSET ) : r.lo.x;
+	box.lo.x = item == NULL ? r.lo.x : lookIsHalf( *item ) ? r.lo.x + lookPx( (Real)LOOK_LABEL_INSET ) : lookX( item->left + LOOK_CONTROL_INSET );
 	box.lo.y = ( r.lo.y + r.hi.y - side ) / 2;
 	box.hi.x = box.lo.x + side;
 	box.hi.y = box.lo.y + side;
@@ -4575,7 +4599,8 @@ static void lookHeadDraw( GameWindow *window, WinInstanceData *instData )
 	const Int middle = r.lo.y + lookPx( touch ? 28.0f : 17.0f );
 	Int x = r.lo.x + lookPx( 16.0f );
 	Int page = -1;
-	if( s_lookSearching && lookItemOfWindow( window, &page ) != NULL )
+	const LookItem *item = lookItemOfWindow( window, &page );
+	if( s_lookSearching && item != NULL )
 	{
 		UnicodeString before = lookPageName( page );
 		before.concat( u"  \u203A  " );
@@ -4584,6 +4609,20 @@ static void lookHeadDraw( GameWindow *window, WinInstanceData *instData )
 	// a head is a static text, whose words live in the gadget and not in the window's own text
 	lookCapsFound( GadgetStaticTextGetText( window ), x, middle, UIStyle::ACTIVE );
 	UIStyle::litLine( r.lo.x, r.lo.y + lookPx( touch ? 56.0f : 31.0f ), r.hi.x - r.lo.x, 1, UIStyle::FRAME );
+
+	// Notifications' head is taller by a line, which names the two columns under it
+	Int pingPage = -1;
+	const LookItem *feed = lookFindStem( "FeedDefeated" ), *ping = lookFindStem( "PingLook", &pingPage );
+	if( item == NULL || ping == NULL || page != pingPage || item->bottom != ping->top )
+		return;
+	const Int columnMiddle = r.hi.y - lookPx( touch ? 40.0f : 16.0f );
+	x = r.lo.x + lookPx( (Real)LOOK_LABEL_INSET );
+	if( lookFeedHere() )
+	{
+		lookCaps( TheGameText->fetch( "GUI:OptionsMatchFeed" ), x, columnMiddle, UIStyle::MUTED );
+		x += lookPx( (Real)( ping->left - feed->left ) );
+	}
+	lookCaps( TheGameText->fetch( "GUI:OptionsPingSounds" ), x, columnMiddle, UIStyle::MUTED );
 }
 
 static Bool lookIsHover( const LookItem *item )
@@ -4616,8 +4655,17 @@ static void lookRowDraw( GameWindow *window, WinInstanceData *instData )
 		lookDraw( UIStyle::fitText( result, body, r.hi.x - key.hi.x - lookPx( 32.0f ) ), body, key.hi.x + lookPx( 16.0f ), middle, UIStyle::MUTED );
 		return;
 	}
-	// the phone's control column stretches with the row across a wide screen, where its controls stand
 	const Bool touch = TouchUI_enabled();
+	if( lookIsHalf( *item ) )
+	{
+		// the box first (lookCheckDraw), then the word, which goes quiet with the box off
+		const Int wordX = labelX + ( touch ? TouchUI_dp( UIStyle::TOUCH_CHECK_BOX_DP + 12.0f ) : lookPx( 30.0f ) );
+		const Bool isOn = item->control != NULL && GadgetCheckBoxIsChecked( item->control );
+		const UnicodeString word = UIStyle::fitText( lookRowName( *item, body, r.hi.x - wordX ), body, r.hi.x - wordX );
+		lookDrawFound( word, body, wordX, middle, isOn ? UIStyle::INK : UIStyle::MUTED );
+		return;
+	}
+	// the phone's control column stretches with the row across a wide screen, where its controls stand
 	const Int controlX = touch ? lookX( item->left + LOOK_CONTROL_INSET ) : r.lo.x + lookPx( (Real)LOOK_CONTROL_INSET );
 	// the phone keeps 16 dp between a badge and the control, so a badge never reads into a greyed value;
 	// the name alone needs 12 dp, so a name that fits is never shortened ("Cmra Scroll Speed")

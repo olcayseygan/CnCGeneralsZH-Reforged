@@ -1346,7 +1346,7 @@ public:  // ********************************************************************
 	/// an ally signal's mark in the sender's colour, on the ground or its target and on the radar until logic frame dieFrame
 	void addSignalMark( SignalKind kind, const Coord3D &pos, const Coord3D &origin, ObjectID target, Color color, UnsignedInt dieFrame );
 	const std::vector< SignalMark > &getSignalMarks( void ) const { return m_signalMarks; }
-	/// the signal's line of text, naming its target as the local player knows it; a click on it looks at pos
+	/// the signal's sound and its line of text, naming its target as the local player knows it; a click on it looks at pos
 	void announceSignal( Player *sender, SignalKind kind, ObjectID target, const Coord3D &pos );
 	/// the unit or building under a pixel that a signal goes on, INVALID_ID over bare ground
 	static ObjectID pickSignalTarget( const ICoord2D &pixel );

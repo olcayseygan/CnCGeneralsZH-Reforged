@@ -11581,6 +11581,13 @@ void InGameUI::announceSignal( Player *sender, SignalKind kind, ObjectID target,
 		"GUI:SignalScoutPlaced",
 		"GUI:SignalEnemyPlaced",
 	};
+	if( ( TheGlobalData->m_mutedPings & ( 1u << kind ) ) == 0 )
+	{
+		static AudioEventRTS signalSound( "BeaconPlaced" );
+		signalSound.setPlayerIndex( sender->getPlayerIndex() );
+		signalSound.setPosition( &pos );
+		TheAudio->addAudioEvent( &signalSound );
+	}
 	const SignalTarget known = knownTarget( target );
 	Int slice = 0;
 	while( PING_WHEEL_SLICES[ slice ].kind != kind )

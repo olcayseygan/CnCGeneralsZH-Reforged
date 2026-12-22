@@ -98,6 +98,8 @@ DESKTOP = Geometry(
     CONTROL_LEFT=CONTROL_LEFT, CONTROL_RIGHT=CONTROL_RIGHT, SLIDER_LEFT=SLIDER_LEFT, SLIDER_RIGHT=SLIDER_RIGHT,
     READOUT_LEFT=READOUT_LEFT, READOUT_UNDER_LABEL=False, ROW_HEIGHT=ROW_HEIGHT, HEAD_HEIGHT=HEAD_HEIGHT, GROUP_GAP=GROUP_GAP,
     BUTTON_ROW_HEIGHT=BUTTON_ROW_HEIGHT, FADER_MIN=FADER_MIN, PANE=PANE,
+    # the two columns of check boxes in Notifications
+    HALF_LEFTS=(388, 864), HALF_WIDTH=468, HALF_HEIGHT=32,
     # a combo or an entry, a slider and the test's key inside their row; the test key's width
     CONTROL_INSET=4, SLIDER_INSET=8, BUTTON_INSET=4, BUTTON_WIDTH=160,
     # the air the last fader leaves before the column's right edge, where a long page's track runs
@@ -147,6 +149,7 @@ TOUCH = Geometry(
     CONTROL_LEFT=768, CONTROL_RIGHT=1086, SLIDER_LEFT=772, SLIDER_RIGHT=1086,
     READOUT_LEFT=1040, READOUT_UNDER_LABEL=True, ROW_HEIGHT=TOUCH_ROW, HEAD_HEIGHT=64, GROUP_GAP=TOUCH_GAP,
     BUTTON_ROW_HEIGHT=TOUCH_ROW, FADER_MIN=TOUCH_FADER_MIN, PANE=(1184, 152, TOUCH_RIGHT, 882),
+    HALF_LEFTS=(424, 764), HALF_WIDTH=332, HALF_HEIGHT=TOUCH_TARGET,
     CONTROL_INSET=9, SLIDER_INSET=9, BUTTON_INSET=9, BUTTON_WIDTH=240, FADER_END_AIR=24,
     DEFAULTS=(1520, 16, TOUCH_RIGHT, 128),
     BACK=(TOUCH_LEFT, 16, 376, 128),
@@ -173,6 +176,8 @@ TABS = [
 #   slider  (stem, "slider", label, slider, readout)
 #   button  (stem, "button", push button)                  the connection test
 #   fader   (stem, "fader", label, slider, readout)        Audio's volumes, drawn upright by the code
+#   half    (stem, "half", check box, column)              Notifications' two columns; the code slides the
+#                                                          second to the first's place where that is empty
 # with ("more",) appended for a row of the plan's second tier, which stood behind the More fold until
 # 2026-11-27 and now only marks the order: it stands after its group's first rows.
 def check(stem, name, *more):
@@ -191,7 +196,25 @@ def slider(stem, label, name, readout, *more):
     return (stem, "slider", label, name, readout) + more
 
 
+def pair(stem, column):
+    """A check box in one of its section's two columns, 0 or 1, its word beside it."""
+    return (stem, "half", "Check%s" % stem, column)
+
+
 MORE = "more"
+
+# The Notifications boxes, the catalog's Feed and Ping rows (2026-12-22), in the feed's order of weight and
+# the ping wheel's clockwise one.
+#   (stem, text key)
+FEED_BOXES = [
+    ("FeedDefeated", "GUI:NoticeDefeated"), ("FeedBuilt", "GUI:GraphSuperweaponBuilt"),
+    ("FeedReady", "GUI:NoticeReady"), ("FeedFired", "GUI:GraphSuperweaponFired"),
+    ("FeedPower", "GUI:GraphGeneralPower"), ("FeedRank", "GUI:GraphPromotion"), ("FeedHero", "GUI:NoticeHero"),
+    ("FeedCaptured", "GUI:NoticeCaptured"), ("FeedBounty", "GUI:NoticeBounty"), ("FeedMoney", "GUI:NoticeMoney"),
+    ("FeedBuilders", "GUI:NoticeBuilders"),
+]
+PING_BOXES = [(stem, "GUI:%s" % stem) for stem in (
+    "PingLook", "PingAttack", "PingHelp", "PingDefend", "PingScout", "PingEnemy", "PingDanger", "PingOnMyWay")]
 
 #   (page, [(head key, [rows])]) in the plan's order: SETTINGS-PLAN.md, "The new order", with the
 #   eight tabs and groups of settings.py's TABS
@@ -347,7 +370,9 @@ GROUP_LAYOUT = [
             check("BehindBuilding", "CheckBehindBuilding", MORE),
             combo("HealthBarColors", "LabelHealthBarColors", "ComboBoxHealthBarColors", MORE),
             check("AircraftAltitudeLine", "CheckAircraftAltitudeLine", MORE),
-            check("EmptyBuildingPips", "CheckEmptyBuildingPips", MORE)])]),
+            check("EmptyBuildingPips", "CheckEmptyBuildingPips", MORE)]),
+        ("GUI:OptionsHeadNotifications",
+            [pair(stem, 0) for stem, _text in FEED_BOXES] + [pair(stem, 1) for stem, _text in PING_BOXES])]),
 ]
 
 # the rail's two choices, not rows: their pane sentences are OPTIONTIP:Look and OPTIONTIP:Quality
@@ -508,7 +533,7 @@ NEW_VIEWS = [
     ("CHECK", "CheckKeepWrecks", "GUI:KeepWrecks"),
     # the catalog's SnowCover row, lying snow with tracks through it (2026-12-22)
     ("CHECK", "CheckSnowCover", "GUI:SnowCover"),
-]
+] + [("CHECK", "Check%s" % stem, text) for stem, text in FEED_BOXES + PING_BOXES]
 
 # Renamed captions (the plan's renames and the two Turkish words the writing rule forced), and the
 # keys under the panel.  A catalog row keeps its own label key; the screen shows these.
@@ -597,7 +622,7 @@ CODE_STRINGS = (
      "GUI:OptionsValueOn", "GUI:OptionsValueOff", "GUI:OptionsTestNotRun",
      "GUI:OptionsTestDone", "GUI:OptionsReasonReforged", "GUI:OptionsReasonD3D11",
      "GUI:OptionsReasonClassicWater", "GUI:OptionsReasonCastShadows", "GUI:OptionsReasonLegacySound",
-     "GUI:OptionsReasonFullscreen", "GUI:OptionsReasonRayTraced"]
+     "GUI:OptionsReasonFullscreen", "GUI:OptionsReasonRayTraced", "GUI:OptionsMatchFeed", "GUI:OptionsPingSounds"]
     + ["GUI:OptionsQualityStep%d" % step for step in range(4)]
     + ["GUI:OptionsFiltering%d" % entry for entry in range(5)]
     + ["GUI:OptionsReflections%d" % entry for entry in range(4)]
@@ -689,7 +714,7 @@ def make_list(template, spec, columns):
 def row_names(row):
     """The windows a row holds, label first."""
     kind = row[1]
-    if kind in ("check", "button"):
+    if kind in ("check", "button", "half"):
         return [row[2]]
     if kind in ("combo", "entry"):
         return [row[2], row[3]]
@@ -799,8 +824,12 @@ def build(layout, g=DESKTOP):
         for index, (head_key, rows) in enumerate(groups):
             if index:
                 y += g.GROUP_GAP
-            page.children.append(make_head(page_name, index, head_key, g.ROWS_LEFT, g.ROWS_RIGHT, y, g.HEAD_HEIGHT))
-            y += g.HEAD_HEIGHT
+            halves = any(row[1] == "half" for row in rows)
+            # the two columns' own names are drawn in a head that much taller
+            head_height = g.HEAD_HEIGHT + (g.HALF_HEIGHT if halves else 0)
+            page.children.append(make_head(page_name, index, head_key, g.ROWS_LEFT, g.ROWS_RIGHT, y, head_height))
+            y += head_height
+            half_y = [y, y]
             faders = [row for row in rows if row[1] == "fader"]
             if faders:
                 width = (g.ROWS_RIGHT - g.FADER_END_AIR - g.ROWS_LEFT) // len(faders)
@@ -821,8 +850,20 @@ def build(layout, g=DESKTOP):
                 continue
             for row in rows:
                 stem, kind = row[0], row[1]
-                height = g.BUTTON_ROW_HEIGHT if kind == "button" else g.ROW_HEIGHT
                 box = container(page_template, "Row%s" % stem)
+                if kind == "half":
+                    control, column = take(row[2]), row[3]
+                    rect = (g.HALF_LEFTS[column], half_y[column], g.HALF_LEFTS[column] + g.HALF_WIDTH,
+                            half_y[column] + g.HALF_HEIGHT)
+                    place(box, *rect)
+                    place(control, *rect)
+                    box.children.append(control)
+                    box.put_prop("TEXT", '"%s"' % text_key(control))
+                    page.children.append(box)
+                    half_y[column] = rect[3]
+                    y = max(half_y)
+                    continue
+                height = g.BUTTON_ROW_HEIGHT if kind == "button" else g.ROW_HEIGHT
                 place(box, g.ROWS_LEFT, y, g.ROWS_RIGHT, y + height)
                 names = row_names(row)
                 if kind == "check":
@@ -1138,9 +1179,10 @@ def selfcheck():
     # (2026-12-12), Squad Builds (2026-12-12), Toxin Clouds back on the page (2026-12-18), 3D Grass,
     # Tree Canopy Lighting and Leaf Lighting (2026-12-18), less the two 45 degree snap boxes that Ctrl
     # replaced (GitHub #292, #300), the four foliage boxes as one Foliage Quality (2026-12-19) and
-    # Render Scale, Upscaler, Sharpening, Sun Size and Graphics API (2026-12-20), Menu Map (2026-12-21)
-    if len(stems) != 127:
-        problems.append("%d settings on the screen, expected 127" % len(stems))
+    # Render Scale, Upscaler, Sharpening, Sun Size and Graphics API (2026-12-20), Menu Map (2026-12-21), and
+    # the nineteen Notifications boxes (2026-12-22)
+    if len(stems) != 146:
+        problems.append("%d settings on the screen, expected 146" % len(stems))
     for stem in stems:
         for table, language in ((keys, "Patch.str"), (turkish, "Turkish/Generals.str")):
             if "OPTIONTIP:%s" % stem not in table:

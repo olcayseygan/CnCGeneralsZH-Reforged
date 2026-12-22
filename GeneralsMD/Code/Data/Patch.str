@@ -8961,6 +8961,47 @@ GUI:OptionsHeadMarkers
 "Markers"
 END
 
+GUI:OptionsHeadNotifications
+"Notifications"
+END
+
+// The two columns under it, and the boxes with no word of their own elsewhere
+GUI:OptionsMatchFeed
+"Match feed"
+END
+
+GUI:OptionsPingSounds
+"Ping sounds"
+END
+
+GUI:NoticeDefeated
+"Player beaten or left"
+END
+
+GUI:NoticeReady
+"Superweapon ready"
+END
+
+GUI:NoticeHero
+"Hero lost"
+END
+
+GUI:NoticeCaptured
+"Building captured"
+END
+
+GUI:NoticeBounty
+"Bounty"
+END
+
+GUI:NoticeMoney
+"Money from allies"
+END
+
+GUI:NoticeBuilders
+"Last builder lost"
+END
+
 GUI:OptionsHeadGame
 "Game"
 END
@@ -9595,6 +9636,82 @@ END
 
 OPTIONTIP:EmptyBuildingPips
 "Empty garrison slots show over buildings nobody is inside."
+END
+
+OPTIONTIP:FeedDefeated
+"The feed at the top left says when a player is beaten or leaves the match."
+END
+
+OPTIONTIP:FeedBuilt
+"The feed at the top left says when somebody finishes a superweapon."
+END
+
+OPTIONTIP:FeedReady
+"The feed at the top left says when a superweapon has charged."
+END
+
+OPTIONTIP:FeedFired
+"The feed at the top left says when a superweapon goes off."
+END
+
+OPTIONTIP:FeedPower
+"The feed at the top left says when an ally uses a general's power."
+END
+
+OPTIONTIP:FeedRank
+"The feed at the top left says when an ally is promoted."
+END
+
+OPTIONTIP:FeedHero
+"The feed at the top left says when you or an ally loses a hero."
+END
+
+OPTIONTIP:FeedCaptured
+"The feed at the top left says when your side takes a building or loses one."
+END
+
+OPTIONTIP:FeedBounty
+"The feed at the top left counts the cash an ally earns for kills."
+END
+
+OPTIONTIP:FeedMoney
+"The feed at the top left says when an ally sends you money."
+END
+
+OPTIONTIP:FeedBuilders
+"The feed at the top left says when you or an ally has no Dozer or Worker left."
+END
+
+OPTIONTIP:PingLook
+"The sound of a Look here ping. Off, its mark and its chat line still come."
+END
+
+OPTIONTIP:PingAttack
+"The sound of an Attack ping. Off, its mark and its chat line still come."
+END
+
+OPTIONTIP:PingHelp
+"The sound of a Help ping. Off, its mark and its chat line still come."
+END
+
+OPTIONTIP:PingDefend
+"The sound of a Defend ping. Off, its mark and its chat line still come."
+END
+
+OPTIONTIP:PingScout
+"The sound of a Scout ping. Off, its mark and its chat line still come."
+END
+
+OPTIONTIP:PingEnemy
+"The sound of an Enemy here ping. Off, its mark and its chat line still come."
+END
+
+OPTIONTIP:PingDanger
+"The sound of a Danger ping. Off, its mark and its chat line still come."
+END
+
+OPTIONTIP:PingOnMyWay
+"The sound of an On my way ping. Off, its mark and its chat line still come."
 END
 
 OPTIONTIP:Language

@@ -631,6 +631,8 @@ namespace
 
 static Bool isReadHere( MatchNote event, const Player *who, const Player *about )
 {
+	if( TheGlobalData->m_mutedNotes & ( 1u << event ) )
+		return FALSE;
 	const EventRule &rule = EVENT_RULES[ event ];
 	const Player *local = ThePlayerList->getLocalPlayer();
 	if( who == local )

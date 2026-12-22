@@ -23135,6 +23135,46 @@ GUI:OptionsHeadMarkers
 "İşaretler"
 END
 
+GUI:OptionsHeadNotifications
+"Bildirimler"
+END
+
+GUI:OptionsMatchFeed
+"Maç akışı"
+END
+
+GUI:OptionsPingSounds
+"Ping sesleri"
+END
+
+GUI:NoticeDefeated
+"Oyuncu yenildi, ayrıldı"
+END
+
+GUI:NoticeReady
+"Süper silah hazır"
+END
+
+GUI:NoticeHero
+"Kahraman öldü"
+END
+
+GUI:NoticeCaptured
+"Bina ele geçti"
+END
+
+GUI:NoticeBounty
+"Nakit ödül"
+END
+
+GUI:NoticeMoney
+"Müttefikten para"
+END
+
+GUI:NoticeBuilders
+"Son işçi kaybedildi"
+END
+
 GUI:OptionsHeadGame
 "Oyun"
 END
@@ -23769,6 +23809,82 @@ END
 
 OPTIONTIP:EmptyBuildingPips
 "İçinde kimse olmayan binaların üstünde boş yuvalar görünür."
+END
+
+OPTIONTIP:FeedDefeated
+"Bir oyuncu yenilince ya da maçtan ayrılınca sol üstteki akışta yazar."
+END
+
+OPTIONTIP:FeedBuilt
+"Biri süper silahını bitirince sol üstteki akışta yazar."
+END
+
+OPTIONTIP:FeedReady
+"Bir süper silah dolunca sol üstteki akışta yazar."
+END
+
+OPTIONTIP:FeedFired
+"Bir süper silah ateşlenince sol üstteki akışta yazar."
+END
+
+OPTIONTIP:FeedPower
+"Bir müttefik general gücü kullanınca sol üstteki akışta yazar."
+END
+
+OPTIONTIP:FeedRank
+"Bir müttefik terfi edince sol üstteki akışta yazar."
+END
+
+OPTIONTIP:FeedHero
+"Senin ya da bir müttefikin kahramanı ölünce sol üstteki akışta yazar."
+END
+
+OPTIONTIP:FeedCaptured
+"Tarafın bir binayı ele geçirince ya da kaptırınca sol üstteki akışta yazar."
+END
+
+OPTIONTIP:FeedBounty
+"Müttefikin öldürdükçe kazandığı para sol üstteki akışta toplanır."
+END
+
+OPTIONTIP:FeedMoney
+"Bir müttefik sana para yollayınca sol üstteki akışta yazar."
+END
+
+OPTIONTIP:FeedBuilders
+"Senin ya da bir müttefikin hiç dozeri ya da işçisi kalmayınca sol üstteki akışta yazar."
+END
+
+OPTIONTIP:PingLook
+"Buraya bak pinginin sesi. Kapalıyken işareti ve sohbet satırı yine gelir."
+END
+
+OPTIONTIP:PingAttack
+"Saldır pinginin sesi. Kapalıyken işareti ve sohbet satırı yine gelir."
+END
+
+OPTIONTIP:PingHelp
+"Yardım pinginin sesi. Kapalıyken işareti ve sohbet satırı yine gelir."
+END
+
+OPTIONTIP:PingDefend
+"Savun pinginin sesi. Kapalıyken işareti ve sohbet satırı yine gelir."
+END
+
+OPTIONTIP:PingScout
+"Keşif pinginin sesi. Kapalıyken işareti ve sohbet satırı yine gelir."
+END
+
+OPTIONTIP:PingEnemy
+"Düşman burada pinginin sesi. Kapalıyken işareti ve sohbet satırı yine gelir."
+END
+
+OPTIONTIP:PingDanger
+"Tehlike pinginin sesi. Kapalıyken işareti ve sohbet satırı yine gelir."
+END
+
+OPTIONTIP:PingOnMyWay
+"Geliyorum pinginin sesi. Kapalıyken işareti ve sohbet satırı yine gelir."
 END
 
 OPTIONTIP:Language

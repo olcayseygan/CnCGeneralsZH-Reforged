@@ -31,6 +31,8 @@
 #include "Common/GameLOD.h"
 #include "Common/GlobalData.h"
 #include "Common/UserPreferences.h"
+#include "GameClient/InGameUI.h"
+#include "GameClient/MatchMessages.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/PlayerColorScheme.h"
 #include "GameClient/View.h"
@@ -200,6 +202,36 @@ OPTION_INT_ACCESSORS( m_incomeReadout )
 OPTION_INT_ACCESSORS( m_minimapSize )
 OPTION_BOOL_ACCESSORS( m_showEmptyBuildingPips )
 OPTION_BOOL_ACCESSORS( m_showAllyViews )
+
+// A box on Options > Interface > Notifications: ticked while none of its bits is in the muted mask.
+#define OPTION_UNMUTED_ACCESSORS( name, field, bits )																					\
+	static Int get_##name( void ) { return ( TheGlobalData->field & ( bits ) ) == 0 ? 1 : 0; }	\
+	static void set_##name( Int value )																													\
+	{																																														\
+		if( value != 0 )																																					\
+			TheWritableGlobalData->field &= ~( bits );																							\
+		else																																											\
+			TheWritableGlobalData->field |= ( bits );																								\
+	}
+OPTION_UNMUTED_ACCESSORS( FeedDefeated, m_mutedNotes, 1u << NOTE_DEFEATED | 1u << NOTE_LEFT )
+OPTION_UNMUTED_ACCESSORS( FeedBuilt, m_mutedNotes, 1u << NOTE_BUILT )
+OPTION_UNMUTED_ACCESSORS( FeedReady, m_mutedNotes, 1u << NOTE_READY )
+OPTION_UNMUTED_ACCESSORS( FeedFired, m_mutedNotes, 1u << NOTE_FIRED )
+OPTION_UNMUTED_ACCESSORS( FeedPower, m_mutedNotes, 1u << NOTE_USED )
+OPTION_UNMUTED_ACCESSORS( FeedRank, m_mutedNotes, 1u << NOTE_RANK )
+OPTION_UNMUTED_ACCESSORS( FeedHero, m_mutedNotes, 1u << NOTE_LOST )
+OPTION_UNMUTED_ACCESSORS( FeedCaptured, m_mutedNotes, 1u << NOTE_CAPTURED )
+OPTION_UNMUTED_ACCESSORS( FeedBounty, m_mutedNotes, 1u << NOTE_BOUNTY )
+OPTION_UNMUTED_ACCESSORS( FeedMoney, m_mutedNotes, 1u << NOTE_MONEY )
+OPTION_UNMUTED_ACCESSORS( FeedBuilders, m_mutedNotes, 1u << NOTE_NO_DOZER | 1u << NOTE_NO_WORKER )
+OPTION_UNMUTED_ACCESSORS( PingLook, m_mutedPings, 1u << SIGNAL_ATTENTION )
+OPTION_UNMUTED_ACCESSORS( PingAttack, m_mutedPings, 1u << SIGNAL_ATTACK )
+OPTION_UNMUTED_ACCESSORS( PingHelp, m_mutedPings, 1u << SIGNAL_HELP )
+OPTION_UNMUTED_ACCESSORS( PingDefend, m_mutedPings, 1u << SIGNAL_DEFEND )
+OPTION_UNMUTED_ACCESSORS( PingScout, m_mutedPings, 1u << SIGNAL_SCOUT )
+OPTION_UNMUTED_ACCESSORS( PingEnemy, m_mutedPings, 1u << SIGNAL_ENEMY )
+OPTION_UNMUTED_ACCESSORS( PingDanger, m_mutedPings, 1u << SIGNAL_DANGER )
+OPTION_UNMUTED_ACCESSORS( PingOnMyWay, m_mutedPings, 1u << SIGNAL_ON_MY_WAY )
 OPTION_BOOL_ACCESSORS( m_hitFlash )
 OPTION_BOOL_ACCESSORS( m_damageNumbers )
 OPTION_BOOL_ACCESSORS( m_classicTargetMarkers )
@@ -1037,6 +1069,67 @@ const OptionDef TheOptionCatalog[] =
 		OPTION_BOOL, APPLY_LIVE, 0, 1,
 		get_m_showAllyViews, set_m_showAllyViews },
 
+	// Options > Interface > Notifications.  A Feed row leaves its plate out of the match feed, a Ping row
+	// lets the ping arrive without its sound, mark and chat line staying.  All on, the game as it plays
+	// without them; client only, so two players in one match can differ.
+	{ "FeedDefeated",							OPT_WND( "CheckFeedDefeated" ), "GUI:NoticeDefeated",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_FeedDefeated, set_FeedDefeated },
+	{ "FeedBuilt",								OPT_WND( "CheckFeedBuilt" ), "GUI:GraphSuperweaponBuilt",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_FeedBuilt, set_FeedBuilt },
+	{ "FeedReady",								OPT_WND( "CheckFeedReady" ), "GUI:NoticeReady",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_FeedReady, set_FeedReady },
+	{ "FeedFired",								OPT_WND( "CheckFeedFired" ), "GUI:GraphSuperweaponFired",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_FeedFired, set_FeedFired },
+	{ "FeedPower",								OPT_WND( "CheckFeedPower" ), "GUI:GraphGeneralPower",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_FeedPower, set_FeedPower },
+	{ "FeedRank",									OPT_WND( "CheckFeedRank" ), "GUI:GraphPromotion",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_FeedRank, set_FeedRank },
+	{ "FeedHero",									OPT_WND( "CheckFeedHero" ), "GUI:NoticeHero",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_FeedHero, set_FeedHero },
+	{ "FeedCaptured",							OPT_WND( "CheckFeedCaptured" ), "GUI:NoticeCaptured",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_FeedCaptured, set_FeedCaptured },
+	{ "FeedBounty",								OPT_WND( "CheckFeedBounty" ), "GUI:NoticeBounty",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_FeedBounty, set_FeedBounty },
+	{ "FeedMoney",								OPT_WND( "CheckFeedMoney" ), "GUI:NoticeMoney",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_FeedMoney, set_FeedMoney },
+	{ "FeedBuilders",							OPT_WND( "CheckFeedBuilders" ), "GUI:NoticeBuilders",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_FeedBuilders, set_FeedBuilders },
+	{ "PingLook",									OPT_WND( "CheckPingLook" ), "GUI:PingLook",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_PingLook, set_PingLook },
+	{ "PingAttack",								OPT_WND( "CheckPingAttack" ), "GUI:PingAttack",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_PingAttack, set_PingAttack },
+	{ "PingHelp",									OPT_WND( "CheckPingHelp" ), "GUI:PingHelp",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_PingHelp, set_PingHelp },
+	{ "PingDefend",								OPT_WND( "CheckPingDefend" ), "GUI:PingDefend",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_PingDefend, set_PingDefend },
+	{ "PingScout",								OPT_WND( "CheckPingScout" ), "GUI:PingScout",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_PingScout, set_PingScout },
+	{ "PingEnemy",								OPT_WND( "CheckPingEnemy" ), "GUI:PingEnemy",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_PingEnemy, set_PingEnemy },
+	{ "PingDanger",								OPT_WND( "CheckPingDanger" ), "GUI:PingDanger",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_PingDanger, set_PingDanger },
+	{ "PingOnMyWay",							OPT_WND( "CheckPingOnMyWay" ), "GUI:PingOnMyWay",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_PingOnMyWay, set_PingOnMyWay },
+
 	// A unit or building that takes damage lights up red for a blink, through the selection flash's
 	// envelope (Drawable::updateDrawable watches the body's last damage frame).  Off by default, as
 	// every row the fork adds.  Client only: logic never reads it, so two players in one match can
@@ -1612,7 +1705,7 @@ OptionsFlowResult optionsFlow( OptionsFlowItem *items, Int count, const OptionsF
 		}
 		if( items[ i ].kind == OPTIONS_FLOW_FADER )
 			anyFader = TRUE;
-		else
+		else if( !items[ i ].beside )
 			fixed += items[ i ].height;
 	}
 	const Int body = m.bottom - m.top;
@@ -1654,6 +1747,8 @@ OptionsFlowResult optionsFlow( OptionsFlowItem *items, Int count, const OptionsF
 			}
 			at = faderTop;
 		}
+		else if( item.beside )
+			at = y - item.height;
 		else
 			y += item.height;
 		item.offset = at + scroll - m.top;

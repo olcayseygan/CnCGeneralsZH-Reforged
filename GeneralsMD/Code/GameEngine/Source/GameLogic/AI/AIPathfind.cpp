@@ -13930,13 +13930,16 @@ void Pathfinder::updatePos( Object *obj, const Coord3D *newPos)
 			for (j=curCell.y-radius; j<curCell.y+numCellsAbove; j++) {
 				cellNdx.x = i;
 				cellNdx.y = j;
-				PathfindCell	*cell = getCell(layer, i, j);
+				// a cell it stays on is only written below: left and entered again, it gave up its info and took another
+				const Bool staysOn = i>=newCell.x-radius && i<newCell.x+numCellsAbove
+					&& j>=newCell.y-radius && j<newCell.y+numCellsAbove;
+				PathfindCell	*cell = staysOn ? NULL : getCell(layer, i, j);
 				if (cell) {
 					if (cell->getPosUnit()==obj->getID()) {
 						cell->setPosUnit(INVALID_ID, cellNdx);
 					}
 				}
-				if (layer!=LAYER_GROUND) {
+				if (layer!=LAYER_GROUND && !(staysOn && doGround)) {
 					// Remove from the ground, if present.
 					cell = getCell(LAYER_GROUND, i, j);
 					if (cell) {

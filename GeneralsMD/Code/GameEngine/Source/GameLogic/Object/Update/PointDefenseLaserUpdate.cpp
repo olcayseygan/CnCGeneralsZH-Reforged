@@ -129,7 +129,6 @@ void PointDefenseLaserUpdate::onObjectCreated()
 //-------------------------------------------------------------------------------------------------
 UpdateSleepTime PointDefenseLaserUpdate::update()
 {	
-/// @todo srj use SLEEPY_UPDATE here
 	//*** HERE'S THE UPDATE PHILOSOPHY ***
 	//The point defense laser typically has short range, high rate of fire, and shoots at incoming projectiles 
 	//that move fast. This amounts to a potentially very expensive system. Instead of frantically scanning for
@@ -155,7 +154,7 @@ UpdateSleepTime PointDefenseLaserUpdate::update()
 	{
 		m_nextScanFrames--;
 		fireWhenReady(); //Only happens if something is tracked.
-		return UPDATE_SLEEP_NONE;
+		return sleepWhileNothingIsTracked();
 	}
 	m_nextScanFrames = data->m_scanFrames;
 
@@ -165,7 +164,21 @@ UpdateSleepTime PointDefenseLaserUpdate::update()
 		//1 frame can make a big difference so fire ASAP!
 		fireWhenReady();
 	}
-	return UPDATE_SLEEP_NONE;
+	return sleepWhileNothingIsTracked();
+}
+
+//-------------------------------------------------------------------------------------------------
+/** With nothing to track, the frames up to the next scan only count the two clocks down: counted here
+	* all at once. */
+UpdateSleepTime PointDefenseLaserUpdate::sleepWhileNothingIsTracked()
+{
+	if( m_bestTargetID != INVALID_ID )
+		return UPDATE_SLEEP_NONE;
+
+	const Int framesCounted = m_nextScanFrames;
+	m_nextScanFrames = 0;
+	m_nextShotAvailableInFrames = std::max( 0, m_nextShotAvailableInFrames - framesCounted );
+	return UPDATE_SLEEP( framesCounted + 1 );
 }
 
 //-------------------------------------------------------------------------------------------------

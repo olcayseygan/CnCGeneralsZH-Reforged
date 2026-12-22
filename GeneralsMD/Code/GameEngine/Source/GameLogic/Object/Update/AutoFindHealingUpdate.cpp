@@ -80,8 +80,7 @@ AutoFindHealingUpdateModuleData::AutoFindHealingUpdateModuleData()
 //-------------------------------------------------------------------------------------------------
 AutoFindHealingUpdate::AutoFindHealingUpdate( Thing *thing, const ModuleData* moduleData ) : UpdateModule( thing, moduleData )
 {
-	m_nextScanFrames						= 0;
-} 
+}
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
@@ -101,42 +100,28 @@ void AutoFindHealingUpdate::onObjectCreated()
 /** The update callback. */
 //-------------------------------------------------------------------------------------------------
 UpdateSleepTime AutoFindHealingUpdate::update()
-{	
-/// @todo srj use SLEEPY_UPDATE here
-	Object *obj = getObject();
-	if (obj->getControllingPlayer()->getPlayerType() == PLAYER_HUMAN) {
-		return UPDATE_SLEEP_NONE;
-	}
-	const AutoFindHealingUpdateModuleData *data = getAutoFindHealingUpdateModuleData();
+{
+	lookForHealing();
+	return UPDATE_SLEEP( getAutoFindHealingUpdateModuleData()->m_scanFrames + 1 );
+}
 
-	//Optimized firing at acquired target
-	if( m_nextScanFrames > 0 )
-	{
-		m_nextScanFrames--;
-		return UPDATE_SLEEP_NONE;
-	}
-	m_nextScanFrames = data->m_scanFrames;
+//-------------------------------------------------------------------------------------------------
+void AutoFindHealingUpdate::lookForHealing()
+{
+	Object *obj = getObject();
+	if (obj->getControllingPlayer()->getPlayerType() == PLAYER_HUMAN)
+		return;
 
 	AIUpdateInterface *ai = obj->getAI();
-	if (ai==NULL) return UPDATE_SLEEP_NONE;
-
-	// Check health.
 	BodyModuleInterface *body = obj->getBodyModule();
-	if (!body) return UPDATE_SLEEP_NONE;
+	if (ai == NULL || body == NULL)
+		return;
 	//	If we're real healthy, don't bother looking for healing.
-	if (body->getHealth() > body->getMaxHealth()*data->m_neverHeal) {
-		return UPDATE_SLEEP_NONE;
-	}
-
-	if(  !ai->isIdle() )
-	{
-		// For now, only heal if idle.  jba.
-		return UPDATE_SLEEP_NONE;
-		//	If we're > min health, and busy, keep at it.
-		if (body->getHealth() > body->getMaxHealth()*data->m_alwaysHeal) {
-			return UPDATE_SLEEP_NONE;
-		}
-	}
+	if (body->getHealth() > body->getMaxHealth()*getAutoFindHealingUpdateModuleData()->m_neverHeal)
+		return;
+	// For now, only heal if idle.  jba.
+	if (!ai->isIdle())
+		return;
 
 	//Periodic scanning (expensive)
 	Object *healUnit = scanClosestTarget();
@@ -144,7 +129,6 @@ UpdateSleepTime AutoFindHealingUpdate::update()
 	{
 		ai->aiGetHealed(healUnit, CMD_FROM_AI);
 	}
-	return UPDATE_SLEEP_NONE;
 }
 
 
@@ -212,8 +196,9 @@ void AutoFindHealingUpdate::xfer( Xfer *xfer )
 	// extend base class
 	UpdateModule::xfer( xfer );
 
-	// next scan frames
-	xfer->xferInt( &m_nextScanFrames );
+	// the countdown to the next scan, from before the module slept between them
+	Int unusedCountdown = 0;
+	xfer->xferInt( &unusedCountdown );
 
 }  // end xfer
 

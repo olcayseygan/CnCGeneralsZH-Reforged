@@ -2290,10 +2290,11 @@ WindowMsgHandledType LanGameOptionsMenuSystem( GameWindow *window, UnsignedInt m
 						//I'm the Client... send an accept message to the host.
 						TheLAN->RequestAccept();
 
-						// Disable the accept button
-						EnableAcceptControls(TRUE, TheLAN->GetMyGame(), comboBoxPlayer, comboBoxColor, comboBoxPlayerTemplate,
-							comboBoxTeam, buttonAccept, buttonStart, buttonMapStartPosition);
-						
+						// Disable the accept button.  The host may have closed the game with this screen still fading out
+						if (TheLAN->GetMyGame() != NULL)
+							EnableAcceptControls(TRUE, TheLAN->GetMyGame(), comboBoxPlayer, comboBoxColor, comboBoxPlayerTemplate,
+								comboBoxTeam, buttonAccept, buttonStart, buttonMapStartPosition);
+
 					}
 				}
 				else

@@ -1004,8 +1004,8 @@ Bool ProcessAnimateWindowSlideFromBottomTimed::reverseAnimateWindow( AnimateWind
 
 ProcessAnimateWindowSpiral::ProcessAnimateWindowSpiral( void )
 {
-	m_maxR = TheDisplay->getWidth() / 2;
-	m_deltaTheta = .33f;	
+	m_maxR = TheDisplay ? TheDisplay->getWidth() / 2 : 0;		// a shell in a unit test has no display
+	m_deltaTheta = .33f;
 }
 
 //-----------------------------------------------------------------------------

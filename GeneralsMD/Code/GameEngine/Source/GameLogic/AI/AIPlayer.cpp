@@ -16545,7 +16545,15 @@ void AIPlayer::doWaves( void )
 			wave->remove( obj );
 			flankGroup->add( obj );
 		}
+		// the flank takes along whatever stands idle at the enemy's door, which can be all of the main body,
+		// and that empties its group too
+		const UnsignedInt mainBody = wave->getID();
 		sendWave( flankGroup, flank, pathSuffix, teams, flankPower, heldFrames, cause );
+		if( TheAI->findGroup( mainBody ) == NULL )
+		{
+			DEBUG_LOG(("AI WAVE frame %d player %d has nobody left behind the flank\n", now, m_player->getPlayerIndex()));
+			return;
+		}
 		power -= flankPower;
 	}
 	sendWave( wave, approach, pathSuffix, teams, power, heldFrames, cause );

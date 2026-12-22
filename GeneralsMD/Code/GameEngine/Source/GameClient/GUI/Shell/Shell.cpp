@@ -88,6 +88,7 @@ Shell::Shell( void )
 	m_optionsLayout = NULL;
 	m_screenCount = 0;
 	//
+	m_isTearingDown = FALSE;
 
 }  // end Shell
 
@@ -150,6 +151,12 @@ Shell::~Shell( void )
 //-------------------------------------------------------------------------------------------------
 void Shell::destroyScreenStack( void )
 {
+	/* An online screen's shutdown pushes the screen it was on its way to.  That one landed on top of the
+		 screen being torn down, which unlinkScreen() then left in the stack, deleted, for this loop to
+		 delete again. */
+	m_isTearingDown = TRUE;
+	m_pendingPush = FALSE;
+
 	WindowLayout *screen = top();
 	while( screen )
 	{
@@ -227,6 +234,9 @@ void Shell::update( void )
 		for( Int i = m_screenCount - 1; i >= 0; i-- )
 		{
 
+			// an update can pop more than its own screen: the one uncovered may pop itself in its init
+			if( i >= m_screenCount )
+				continue;
 			DEBUG_ASSERTCRASH( m_screenStack[ i ], ("Top of shell stack is NULL!\n") );
 			m_screenStack[ i ]->runUpdate( NULL );
 
@@ -303,7 +313,7 @@ void Shell::push( AsciiString filename, Bool shutdownImmediate )
 {
 
 	// sanity
-	if( filename.isEmpty() )
+	if( filename.isEmpty() || m_isTearingDown )
 		return;
 
 	//

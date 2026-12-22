@@ -838,8 +838,10 @@ void startNextCampaignGame(void)
 	TheWritableGlobalData->m_pendingFile = TheCampaignManager->getCurrentMap();
 	if (TheCampaignManager->getCurrentCampaign() && TheCampaignManager->getCurrentCampaign()->isChallengeCampaign())
 	{
-		DEBUG_ASSERTCRASH( TheChallengeGameInfo, ("TheChallengeGameInfo doesn't exist.\n") );
-		TheChallengeGameInfo->init();  
+		// leaving the Challenge menu deletes it, and so does loading a save of the ordinary campaign
+		if( TheChallengeGameInfo == NULL )
+			TheChallengeGameInfo = NEW SkirmishGameInfo;
+		TheChallengeGameInfo->init();
 		TheChallengeGameInfo->clearSlotList();
 		TheChallengeGameInfo->reset();
 		TheChallengeGameInfo->enterGame();
@@ -956,7 +958,8 @@ void ScoreScreenInit( WindowLayout *layout, void *userData )
 		buttonSaveReplay->winEnable(FALSE);
 
 	s_needToFinishSinglePlayerInit = FALSE;
-	ScoreScreenGraphsInit( backdrop );
+	// the base game's ScoreScreen.wnd, which some repacks and mods carry loose, has no MainBackdrop
+	ScoreScreenGraphsInit( backdrop ? backdrop : parent );
 	if (TheGameLogic->isInReplayGame())
 	{
 		if (buttonSaveReplay)

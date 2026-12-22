@@ -8,6 +8,14 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Eight crashes from 5.1.0, found in the reports you sent
+
+The Android app could close itself the moment a match with other players opened its player list. Every phone that did it was running Android's stricter memory check, and it was right: the list handed back memory it had never been given.
+
+Two took whole matches with them. A computer opponent strong enough to split its attack in two could end the game when the half going round the side called in everyone already standing at your door, main force included. And opening the diplomacy screen, or having it open while somebody left, crashed when one of the seats had no player behind it any more.
+
+The rest were smaller doors: coming back to the online lobby after a co-op mission, quitting the game on Linux and Mac, pressing Accept in a LAN room whose host had just closed it, going on to the next Generals Challenge mission from the score screen, and the score screen of an install that still carries the original Generals' layout file.
+
 ## Smoke billows, and a rocket leaves in a cloud of its own
 
 The smoke over a burning tank, a wrecked building or a shell hit is one thick body now, bright on the side that faces the sun and dark on the other, where it was a stack of thin grey cards. It rolls as it rises: each picture of it melts into the next, so it no longer twitches from one shape to another three times a second. It is as short-lived as before and hides no unit for longer than it did.

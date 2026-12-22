@@ -8,6 +8,14 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Every house on the map breaks apart
+
+Faction buildings have come apart under fire for a while. The town around them did not: a house, a hospital or a high rise took shells without a mark until it swapped to its damaged model, and then it sank into the ground in one piece. Now a shell knocks a chunk out of the wall it lands on, the killing shot brings the rest down, and a stretch of broken wall is left standing around the heap. A high rise folds floor by floor. The pieces wear what the building wore, burnt walls and a snowy roof included. A garrison's flag and sandbags stay up for as long as the wall behind them does, so you still see whose house it is. A saved game brings back the holes.
+
+It works on 293 more buildings, the Turkiye ones among them, and on the ones a mod brings: 786 in ShockWave and 738 in Rise of the Reds, with nothing to install. Nobody modelled those pieces. The game cuts each building's own model while the map loads, on every processor core it has. Tournament City, where 66 kinds of building stand, loads a second or so longer for it, and a map with one village a fraction of that.
+
+Bridges, walls and the towers that topple onto what stands beside them fall the way they always did. Only the picture changed: the same match ends on the same checksum with and without it.
+
 ## Snow that remembers who drove through it
 
 A winter map had a white floor. Now snow lies on it in drifts the wind has laid, a long climb to the crest and a short drop behind it, thin enough in the hollows for last year's grass to show. A tank presses two furrows through it with the snow thrown up along their edges, a truck leaves its wheels, a soldier a shallow trail, and where an army went through the furrows cross and run into each other. A road is no exception: the tracks go over it and on into the field behind. Falling snow fills them again in about a minute and a half. On a clear day the wind takes three.

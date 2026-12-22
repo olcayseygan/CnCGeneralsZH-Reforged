@@ -2769,6 +2769,7 @@ GameEngineDevice/Include/W3DDevice/GameClient/FireLights.h
 GameEngineDevice/Include/W3DDevice/GameClient/FlatHeightMap.h
 GameEngineDevice/Include/W3DDevice/GameClient/FoliagePlacement.h
 GameEngineDevice/Include/W3DDevice/GameClient/FractureCore.h
+GameEngineDevice/Include/W3DDevice/GameClient/FractureCut.h
 GameEngineDevice/Include/W3DDevice/GameClient/GpuParticles.h
 GameEngineDevice/Include/W3DDevice/GameClient/GrassArt.h
 GameEngineDevice/Include/W3DDevice/GameClient/GrassDetail.h

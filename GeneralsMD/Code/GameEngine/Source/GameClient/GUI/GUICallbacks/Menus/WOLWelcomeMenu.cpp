@@ -266,8 +266,10 @@ static Bool s_playOnEntry = FALSE;					///< WOLWelcomeMenuStartPlayVsAIOnEntry: 
 
 /// the army picked on the Quick Match page, which Play vs AI plays too: a player template, or
 /// PLAYERTEMPLATE_RANDOM for -1 and for any army the page does not offer (it offers USA, China and GLA
-/// and their generals: no Boss)
-static Int quickMatchArmy( void )
+/// and their generals: no Boss).  Kept from the hub's init on: the preferences are a file
+static Int s_army = PLAYERTEMPLATE_RANDOM;
+
+static Int readQuickMatchArmy( void )
 {
 	if (TheGameSpyInfo == NULL)
 		return PLAYERTEMPLATE_RANDOM;
@@ -296,10 +298,9 @@ static OnlineUnitRecord s_unitRecord;
 
 static void readUnit( void )
 {
-	const Int army = quickMatchArmy();
 	const OnlineUnits store;
-	s_unit = store.getUnitToShow( army == PLAYERTEMPLATE_RANDOM ? AsciiString::TheEmptyString
-		: ThePlayerTemplateStore->getNthPlayerTemplate( army )->getBaseSide() );
+	s_unit = store.getUnitToShow( s_army == PLAYERTEMPLATE_RANDOM ? AsciiString::TheEmptyString
+		: ThePlayerTemplateStore->getNthPlayerTemplate( s_army )->getBaseSide() );
 	s_unitPicked = s_unit == store.getPicked();
 	s_unitName = s_unitPicked ? store.getPickedName() : UnicodeString::TheEmptyString;
 	s_unitRecord = store.getRecord( s_unit );
@@ -387,7 +388,7 @@ void WOLPlayVsAI( void )
 {
 	if (s_aiAsked)
 		return;
-	s_aiArmy = quickMatchArmy();
+	s_aiArmy = s_army;
 	const PlayerTemplate *army = s_aiArmy >= 0 ? ThePlayerTemplateStore->getNthPlayerTemplate( s_aiArmy ) : NULL;
 	OnlineRequestAIMatch( army ? army->getName() : AsciiString( "Random" ), aiGameSpeed() );
 	s_aiAsked = TRUE;
@@ -404,8 +405,7 @@ Bool WOLPlayVsAIUpdate( void )
 	AsciiString teamAsk, teamFrom;
 	if (OnlineTakeTeamAsk( teamAsk, teamFrom ))
 	{
-		const Int pick = quickMatchArmy();
-		const PlayerTemplate *mine = pick >= 0 ? ThePlayerTemplateStore->getNthPlayerTemplate( pick ) : NULL;
+		const PlayerTemplate *mine = s_army >= 0 ? ThePlayerTemplateStore->getNthPlayerTemplate( s_army ) : NULL;
 		OnlineAnswerTeamAsk( teamAsk, mine ? mine->getName() : AsciiString( "Random" ) );
 	}
 	if (!s_aiAsked && !OnlineIsTeamAIMatchReady())
@@ -586,7 +586,7 @@ static void pressPlay( void )
 		}
 		if (s_teamSize > max( 1, partySize() ))
 		{
-			s_aiArmy = quickMatchArmy();
+			s_aiArmy = s_army;
 			const PlayerTemplate *army = s_aiArmy >= 0 ? ThePlayerTemplateStore->getNthPlayerTemplate( s_aiArmy ) : NULL;
 			OnlineQueueTeamAI( s_teamSize, army ? army->getName() : AsciiString( "Random" ), aiGameSpeed() );
 			return;
@@ -928,22 +928,28 @@ static std::map<Int, UnsignedInt> s_partyAskedAt;		///< when each friend was las
 
 static void pressFriendsHead( Int )
 {
-	GameSpyToggleOverlay( GSOVERLAY_BUDDY );
+	if (!hubBusy())
+		GameSpyToggleOverlay( GSOVERLAY_BUDDY );
 }
 
-static void pressAddFriend( Int )
+/// the friends box, writing to that friend, 0 for none
+static void openFriendsBox( Int writeTo )
 {
-	FriendsOpenBox( 0 );
+	if (!hubBusy())
+		FriendsOpenBox( writeTo );
 }
 
 static void openFriendMenu( Int id )
 {
 	const ICoord2D mouse = TheMouse->getMouseStatus()->pos;
-	FriendsOpenMenu( id, mouse.x, mouse.y );
+	if (!hubBusy())
+		FriendsOpenMenu( id, mouse.x, mouse.y );
 }
 
 static void answerFriend( Int id, Bool accept )
 {
+	if (hubBusy())
+		return;
 	OnlineAnswerFriend( id, accept );
 	TheGameSpyInfo->getBuddyRequestMap()->erase( id );
 }
@@ -1015,7 +1021,7 @@ static void drawFriend( GameWindow *window, const IRegion2D &at, const OnlineFri
 	const Int middle = ( at.lo.y + at.hi.y ) / 2, gap = homePx( 8.0f );
 	if (homeHovered( window, at ))
 		homeFill( at, GameMakeColor( 255, 255, 255, 16 ) );
-	homeCell( window, at, FriendsOpenBox, row.id, openFriendMenu );
+	homeCell( window, at, openFriendsBox, row.id, openFriendMenu );
 	homePortrait( playerPortrait( row.id, row.nick ), homeIn( at, 0, ( height - face ) / 2, face, ( height + face ) / 2 ) );
 
 	const IRegion2D key = homeIn( at, width - wide, top, width, top + tall );
@@ -1173,7 +1179,7 @@ static void drawFriends( GameWindow *window, WinInstanceData *instData )
 	{
 		UnicodeString add;
 		add.format( u"+  %s", TheGameText->fetch( "GUI:AddFriend" ).str() );
-		homeKey( window, homeIn( pane, SIDE, keyTop, right, keyTop + keyTall ), add, pressAddFriend, 0, TRUE, KEY_TEXT );
+		homeKey( window, homeIn( pane, SIDE, keyTop, right, keyTop + keyTall ), add, openFriendsBox, 0, TRUE, KEY_TEXT );
 	}
 }
 
@@ -1244,8 +1250,7 @@ static ICoord2D s_openedUnder;							///< where the pointer was as the panel ope
 /// the army whose units a side's tab shows: the one picked for Quick Match on its own side, the plain one on the others
 static const PlayerTemplate *armyOfSide( Int side )
 {
-	const Int pick = quickMatchArmy();
-	const PlayerTemplate *army = pick >= 0 ? ThePlayerTemplateStore->getNthPlayerTemplate( pick ) : NULL;
+	const PlayerTemplate *army = s_army >= 0 ? ThePlayerTemplateStore->getNthPlayerTemplate( s_army ) : NULL;
 	return army && army->getBaseSide() == SIDES[ side ].base ? army
 		: ThePlayerTemplateStore->findPlayerTemplate( NAMEKEY( SIDES[ side ].army ) );
 }
@@ -1719,7 +1724,14 @@ static void drawRejoinCard( const IRegion2D &at )
 	const Int room = text.hi.x - text.lo.x;
 	homeCapitals( TheGameText->fetch( "GUI:OnlineRejoinTitle" ), homeIn( at, 16, 0, 0, 0 ).lo.x, homeIn( at, 0, 22, 0, 0 ).lo.y, UIStyle::ACTIVE,
 		HOME_LEFT, homePx( (Real)( CARD_WIDTH - 32 ) ) );
-	homePortrait( offer.map.isEmpty() ? NULL : getMapPreviewImage( offer.map ), homeIn( at, 16, 44, 112, 140 ) );
+	static const Image *preview = NULL;
+	static UnsignedInt previewOf = 0;		// the offer it was read for: a search of the files
+	if (offer.serial != previewOf)
+	{
+		previewOf = offer.serial;
+		preview = offer.map.isEmpty() ? NULL : getMapPreviewImage( offer.map );
+	}
+	homePortrait( preview, homeIn( at, 16, 44, 112, 140 ) );
 	homeWords( mapShownName( offer.map ), homeFont( UIStyle::MENU_TEXT_BODY, TRUE ), text.lo.x, homeIn( at, 0, 59, 0, 0 ).lo.y, UIStyle::INK,
 		HOME_LEFT, room );
 	GameFont *hint = homeFont( UIStyle::MENU_TEXT_HINT );
@@ -2016,6 +2028,7 @@ static void hubLeave( UIStyle::OnlineTab to )
 /// Main Menu's and Sign out's goodbye to the service
 static void logOut( void )
 {
+	closeUnitPanel( FALSE );		// while there is still an account to keep the pick for
 	if (TheGameSpyPeerMessageQueue)
 	{
 		PeerRequest req;
@@ -2173,12 +2186,11 @@ static void pressChat( Int )
 static void hearLine( ChatChannel channel, const PlayerInfo &who, const UnicodeString &text, Bool isPublic, Bool isAction )
 {
 	GameWindow *log = s_chatLog[ channel ];
-	const Int before = GadgetListBoxGetNumEntries( log );
 	TheGameSpyInfo->addChat( who, text, isPublic, isAction, log );
-	const Int lines = GadgetListBoxGetNumEntries( log );
-	if (chatOpen() || lines == before || ( s_partyChannel && channel != CHAT_PARTY ))		// no line: he ignores the speaker
+	PlayerInfo speaker = who;		// isIgnored is not const
+	if (chatOpen() || speaker.isIgnored() || ( s_partyChannel && channel != CHAT_PARTY ))
 		return;
-	s_unread = GadgetListBoxGetText( log, lines - 1 );
+	s_unread = GadgetListBoxGetText( log, GadgetListBoxGetNumEntries( log ) - 1 );
 	s_unread.trim();		// the room addChat leaves for badges
 	showChannel( channel );
 }
@@ -2376,18 +2388,26 @@ static void initChat( void )
 	showChannel( s_partyChannel ? CHAT_PARTY : CHAT_GENERAL );
 }
 
+/// the chat room for the line, asked for once a visit and before anything else the update may join: its join leaves
+/// the staging room a co-op invite has just been answered with
+static void joinChatRoom( void )
+{
+	if (s_roomAsked || !s_controlsLive || !joinSendsRequest())
+		return;
+	s_roomAsked = s_quietJoin = TRUE;
+	TheGameSpyInfo->joinBestGroupRoom();
+}
+
 static void updateChat( void )
 {
-	if (!s_roomAsked && s_controlsLive && joinSendsRequest())
-	{
-		s_roomAsked = s_quietJoin = TRUE;
-		TheGameSpyInfo->joinBestGroupRoom();
-	}
 	if (inParty() != s_partyChannel)
 	{
 		s_partyChannel = inParty();
 		if (!s_partyChannel)
+		{
 			GadgetListBoxReset( s_chatLog[ CHAT_PARTY ] );
+			GadgetTextEntrySetText( s_entryChat, UnicodeString::TheEmptyString );		// words meant for the party
+		}
 		s_unread.clear();
 		pressChannel( s_partyChannel ? CHAT_PARTY : CHAT_GENERAL );
 	}
@@ -3235,6 +3255,8 @@ void WOLWelcomeMenuInit( WindowLayout *layout, void *userData )
 	s_cutOff = FALSE;
 	s_signOutAsked = FALSE;
 	s_coopAwaited = FALSE;
+	WOLLobbyMenuHostOnEntry( -1 );		// a room asked for on the last visit whose lobby never came
+	WOLLobbyMenuJoinOnEntry( 0 );
 	DEBUG_LOG(("ONLINE HUB open coopNext=%d host=%d\n", (Int)CoopContinueLive(), (Int)TheCoopContinue.host));
 
 	parentWOLWelcome = hubWindow( "WOLWelcomeMenuParent", &parentWOLWelcomeID );
@@ -3301,8 +3323,8 @@ void WOLWelcomeMenuInit( WindowLayout *layout, void *userData )
 		UIStyle::setMenuComboField( comboBoxAISpeed );
 		GadgetComboBoxSetFont( comboBoxAISpeed, homeFont( UIStyle::MENU_TEXT_BODY ) );
 	}
-	const Int army = quickMatchArmy();
-	s_mySide = army >= 0 ? ThePlayerTemplateStore->getNthPlayerTemplate( army )->getBaseSide() : AsciiString( "Random" );
+	s_army = readQuickMatchArmy();
+	s_mySide = s_army >= 0 ? ThePlayerTemplateStore->getNthPlayerTemplate( s_army )->getBaseSide() : AsciiString( "Random" );
 	OnlineSetMissionLive( FALSE );		// a mission the hub started alone is over once it is back
 	s_aiRefusal.clear();
 	s_myInfo = OnlinePlayerInfo();		// another account may have signed in
@@ -3475,14 +3497,16 @@ void WOLWelcomeMenuUpdate( WindowLayout * layout, void *userData)
 		// -online: the login went under a page over the hub (that page reset the info and popped back
 		// here), or after a game: the login screen, not a hub of dead numbers.  Here and not from init,
 		// whose pop the shell's own pop in progress would swallow.
-		const Bool signOut = s_signOutAsked;
-		s_signOutAsked = FALSE;
+		const Bool signOut = s_signOutAsked && !s_aiAsked;		// leaving while ai.start is out would open a match nobody plays
 		if (OnlineIsEnabled() && !s_cutOff && (signOut || !signedIn()))
 		{
+			s_signOutAsked = FALSE;
 			leaveForLogin( signOut );
 			return;
 		}
 
+		if (OnlineIsEnabled() && !buttonPushed && !s_cutOff)
+			joinChatRoom();
 		HandleBuddyResponses();
 		HandlePersistentStorageResponses();
 
@@ -3542,6 +3566,7 @@ void WOLWelcomeMenuUpdate( WindowLayout * layout, void *userData)
 						// the home stays and says so; its key signs in again (updateKeys)
 						s_cutOff = TRUE;
 						s_controlsLive = s_joiningRoom = s_aiAsked = FALSE;
+						s_aiWaitLine.clear();
 						closeMissionPicker();
 						closeUnitPanel( FALSE );
 						closeChat();

@@ -145,6 +145,8 @@ public:
 	/////////////////////////////////////////////////////////////////////////////
 	virtual void					Render(RenderInfoClass & rinfo);
 	virtual void					Special_Render(SpecialRenderInfoClass & rinfo);
+	// Hands the visitor every model Render draws, in the same order, a model hidden for itself included.
+	void								Visit_Drawn_Models(void (*visit)(RenderObjClass * model, void * context), void * context);
 
 	/////////////////////////////////////////////////////////////////////////////
 	// Render Object Interface - "Scene Graph"

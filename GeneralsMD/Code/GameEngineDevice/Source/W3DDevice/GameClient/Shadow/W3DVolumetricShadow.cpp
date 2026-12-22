@@ -4229,6 +4229,7 @@ enum CasterVerdict
 	CASTER_LEFT_OUT,			///< switched off, or not in the sun's box
 	CASTER_OUT_OF_VIEW,		///< in the box, its shadow reaching nothing drawn
 	CASTER_DRAWN,
+	CASTER_TAKEN,					///< drawn, its parts already in its item's chunk (DX8MeshRendererClass::Collect_Shadow_Caster)
 	CASTER_ON_MAIN,				///< a part of another model: gathered on the main thread after the fork
 };
 static const Int CASTERS_PER_ITEM = 16;
@@ -4264,6 +4265,48 @@ static UnsignedByte gatherCaster( RenderObjClass *robj, const Matrix3D &sun, Rea
 	return CASTER_DRAWN;
 }
 
+/// The drawable behind a caster, NULL for a ghost or a prop, which casts in full.
+static const Drawable *drawableOfCaster( RenderObjClass *robj )
+{
+	const DrawableInfo *info = (const DrawableInfo *)robj->Get_User_Data();
+	return info ? info->m_drawable : NULL;
+}
+
+/** An own stealthed unit in the cloak's glass.  An enemy coming out of hiding wears the same look, so
+		its shadow comes in with it. */
+static Bool castsThroughCloak( const Drawable *caster )
+{
+	return (caster->getStealthDrawnLook() == STEALTHLOOK_VISIBLE_FRIENDLY
+			|| caster->getStealthDrawnLook() == STEALTHLOOK_VISIBLE_FRIENDLY_DETECTED)
+		&& !caster->isKindOf( KINDOF_MINE )
+		&& caster->getStealthFade() > 0.001f;
+}
+
+/// Whether a caster's shadow has gone with its body.
+static Bool shadowGoneWithBody( const Drawable *caster, Bool cloakHidesShadow )
+{
+	if (caster == NULL)
+		return FALSE;
+	// a unit the logic hid from this player casts nothing once half its body has gone (the cloak
+	// test below), and nothing at all in any other look on the way to hiding
+	if (caster->getStealthLook() == STEALTHLOOK_INVISIBLE
+		&& caster->getStealthDrawnLook() != STEALTHLOOK_VISIBLE_FRIENDLY
+		&& caster->getStealthDrawnLook() != STEALTHLOOK_VISIBLE_FRIENDLY_DETECTED)
+		return TRUE;
+	// a wreck burning away casts until half of it has gone, whole or nothing as the cloak does
+	if (caster->getDissolveForDraw() >= 0.5f)
+		return TRUE;
+#ifdef _WIN32
+	/* Whole or nothing, turning at the middle of the fade.  A share of the texels kept through
+		 the fade stood as lit bricks in the shadow at close zoom, where the filter reads a texel
+		 or two.  The SDL3 builds, which draw no glass, keep a share (effect_cloak_shadow in
+		 ffshader.h). */
+	if (cloakHidesShadow && castsThroughCloak( caster ) && caster->getStealthFade() >= 0.5f)
+		return TRUE;
+#endif
+	return FALSE;
+}
+
 /** One fork for the pass's CPU work, so the main thread works through it with the pool instead of
 		waiting on it: the smoke cull's chunks first, the heaviest items, then a few casters an item, so
 		no thread is left holding a long group at the end.  A caster's gather reads it, its HTree and
@@ -4273,7 +4316,8 @@ static UnsignedByte gatherCaster( RenderObjClass *robj, const Matrix3D &sun, Rea
 		never plays because nothing hands AnimatedSoundMgrClass a sound library, so Trigger_Sound
 		returns its frame untouched.  A part of another model is left to the main thread, since its
 		transform reaches up into a container a second caster may share.  Each verdict goes to the
-		caster's own slot, and Render then draws in list order as before, the pose current. */
+		caster's own slot.  Where the instanced casters draw, the job also puts the caster's parts in its
+		item's chunk; the rest Render draws in list order after, the pose current. */
 struct W3DVolumetricShadowManager::ShadowPassJob
 {
 	Int smokeChunks;
@@ -4282,6 +4326,8 @@ struct W3DVolumetricShadowManager::ShadowPassJob
 	const Matrix3D *sun;
 	Real halfWidth;
 	const SunShadowCasterCull *casterCull;
+	const RenderInfoClass *instancedInfo;	///< NULL where the instanced casters do not draw
+	Bool cloakHidesShadow;
 };
 
 void W3DVolumetricShadowManager::shadowPassItem( Int index, void *context )
@@ -4292,7 +4338,8 @@ void W3DVolumetricShadowManager::shadowPassItem( Int index, void *context )
 		cullSmokeChunk( index );
 		return;
 	}
-	const Int first = (index - job.smokeChunks) * CASTERS_PER_ITEM;
+	const Int chunk = index - job.smokeChunks;
+	const Int first = chunk * CASTERS_PER_ITEM;
 	const Int end = (std::min)( first + CASTERS_PER_ITEM, job.shadowCount );
 	for (Int c = first; c < end; ++c)
 	{
@@ -4305,6 +4352,12 @@ void W3DVolumetricShadowManager::shadowPassItem( Int index, void *context )
 			s_casterVerdicts[ c ] = CASTER_ON_MAIN;
 		else
 			s_casterVerdicts[ c ] = gatherCaster( robj, *job.sun, job.halfWidth, *job.casterCull );
+		if (job.instancedInfo && s_casterVerdicts[ c ] == CASTER_DRAWN
+			&& !shadowGoneWithBody( drawableOfCaster( robj ), job.cloakHidesShadow ))
+		{
+			DX8MeshRendererClass::Collect_Shadow_Caster( chunk, robj, *job.instancedInfo );
+			s_casterVerdicts[ c ] = CASTER_TAKEN;
+		}
 	}
 }
 
@@ -4940,15 +4993,20 @@ void W3DVolumetricShadowManager::renderShadowMap( CameraClass &sceneCamera )
 	s_casters.resize( shadowCount );
 	s_casterVerdicts.resize( shadowCount );
 
+	const Bool cloakHidesShadow = cloakBodiesDrawn && SunShadow::CasterEffects(DX8Wrapper::_Get_D3D_Device());
+	const Int casterChunks = (shadowCount + CASTERS_PER_ITEM - 1) / CASTERS_PER_ITEM;
+	DX8MeshRendererClass::Begin_Shadow_Caster_Chunks( MeshClass::Shadow_Lean_Casters ? casterChunks : 0 );
 	{
 		ShadowPassJob job;
+		job.instancedInfo = MeshClass::Shadow_Lean_Casters ? &sunInfo : NULL;
+		job.cloakHidesShadow = cloakHidesShadow;
 		job.smokeChunks = s_smoke.chunks;
 		job.shadows = m_shadows.data();
 		job.shadowCount = shadowCount;
 		job.sun = &transform;
 		job.halfWidth = halfWidth;
 		job.casterCull = &casterCull;
-		const Int items = job.smokeChunks + (shadowCount + CASTERS_PER_ITEM - 1) / CASTERS_PER_ITEM;
+		const Int items = job.smokeChunks + casterChunks;
 		if (items > 0)
 			JobSystem::parallel_for( items, 1, shadowPassItem, &job );
 	}
@@ -4960,53 +5018,32 @@ void W3DVolumetricShadowManager::renderShadowMap( CameraClass &sceneCamera )
 			s_casterVerdicts[ c ] = gatherCaster( s_casters[ c ], transform, halfWidth, casterCull );
 		if (s_casterVerdicts[ c ] == CASTER_OUT_OF_VIEW)
 			++castersOutOfView;
+		else if (s_casterVerdicts[ c ] == CASTER_TAKEN)
+			++castersCounted;
 	}
 	liveModels.unlock();
 
+	DX8MeshRendererClass::Join_Shadow_Caster_Chunks( sunInfo );
 	for (size_t c = 0; c < s_casters.size(); ++c)
 	{
 		if (s_casterVerdicts[ c ] != CASTER_DRAWN)
 			continue;
 		RenderObjClass *robj = s_casters[ c ];
-
-		/* An own stealthed unit in the cloak's glass casts no shadow once its fade is past the middle,
-			 and all of it before (the SDL3 builds, which draw no glass, keep a share through
-			 effect_cloak_shadow in ffshader.h).  An enemy coming out of hiding wears the same look, so
-			 its shadow comes in with it.  A render object with no drawable behind it, a ghost or a
-			 prop, casts in full. */
+		const Drawable *caster = drawableOfCaster( robj );
+		if (shadowGoneWithBody( caster, cloakHidesShadow ))
+			continue;
+#ifndef _WIN32
+		// the SDL3 builds draw no glass, so the body stays by its opacity and keeps half its shadow
 		sunInfo.drawEffect = DRAW_EFFECT_NONE;
-		const DrawableInfo *casterInfo = (const DrawableInfo *)robj->Get_User_Data();
-		const Drawable *caster = casterInfo ? casterInfo->m_drawable : NULL;
-		// a unit the logic hid from this player casts nothing once half its body has gone (the cloak
-		// test below), and nothing at all in any other look on the way to hiding
-		if (caster && caster->getStealthLook() == STEALTHLOOK_INVISIBLE
-			&& caster->getStealthDrawnLook() != STEALTHLOOK_VISIBLE_FRIENDLY
-			&& caster->getStealthDrawnLook() != STEALTHLOOK_VISIBLE_FRIENDLY_DETECTED)
-			continue;
-		// a wreck burning away casts until half of it has gone, whole or nothing as the cloak does
-		if (caster && caster->getDissolveForDraw() >= 0.5f)
-			continue;
-		if (caster && cloakBodiesDrawn && SunShadow::CasterEffects(DX8Wrapper::_Get_D3D_Device())
-			&& (caster->getStealthDrawnLook() == STEALTHLOOK_VISIBLE_FRIENDLY
-				|| caster->getStealthDrawnLook() == STEALTHLOOK_VISIBLE_FRIENDLY_DETECTED)
-			&& !caster->isKindOf( KINDOF_MINE )
-			&& caster->getStealthFade() > 0.001f)
+		if (caster && cloakHidesShadow && castsThroughCloak( caster ))
 		{
-#ifdef _WIN32
-			/* Whole or nothing, turning at the middle of the fade.  A share of the texels kept through
-				 the fade stood as lit bricks in the shadow at close zoom, where the filter reads a texel
-				 or two. */
-			if (caster->getStealthFade() >= 0.5f)
-				continue;
-#else
-			// the SDL3 builds draw no glass, so the body stays by its opacity and keeps half its shadow
 			const Real keptShare = 1.0f - 0.5f * caster->getStealthFade();
 			sunInfo.drawEffect = DRAW_EFFECT_CLOAK_SHADOW;
 			sunInfo.drawEffectParameters[0] = cornerTexelX;
 			sunInfo.drawEffectParameters[1] = cornerTexelY;
 			sunInfo.drawEffectParameters[3] = 2.0f * keptShare;
-#endif
 		}
+#endif
 
 		robj->Render( sunInfo );
 		++castersCounted;

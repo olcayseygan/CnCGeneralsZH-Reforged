@@ -71,6 +71,8 @@ class PolyRenderTaskClass;
 class TextureClass;
 class VertexMaterialClass;
 class CameraClass;
+class RenderObjClass;
+class RenderInfoClass;
 
 #define RECORD_RENDER(I,P) render_stats[I].count++; render_stats[I].polys+=P;
 
@@ -380,6 +382,13 @@ public:
 		SHADOW_OLD_REASON_COUNT
 	};
 	bool						Add_Shadow_Caster(MeshClass * mesh, bool has_material_passes);
+	/* The same on the job pool, for casters already posed, in a depth pass with no material pass of its
+		 own.  Begin_Shadow_Caster_Chunks makes room for so many chunks; a job fills one chunk, a caster a
+		 call, and writes nothing but the caster and the chunk; Join_Shadow_Caster_Chunks takes what they
+		 hold on the main thread, chunk after chunk, and renders what has to go the old way. */
+	static void				Begin_Shadow_Caster_Chunks(int count);
+	static void				Collect_Shadow_Caster(int chunk, RenderObjClass * caster, const RenderInfoClass & rinfo);
+	static void				Join_Shadow_Caster_Chunks(RenderInfoClass & rinfo);
 	void						Flush_Shadow_Casters();
 	static void				Reset_Shadow_Caster_Counts();
 	static const char *	Shadow_Old_Reason_Name(int reason);
@@ -392,6 +401,9 @@ public:
 protected:
 
 	void Render_Decal_Meshes(void);
+
+	// The model's group this pass, worked out for its first instance, or -1 - ShadowOldReason.
+	static int Shadow_Caster_Group_Of(MeshModelClass * model);
 
 	bool													enable_lighting;
 	CameraClass *										camera;

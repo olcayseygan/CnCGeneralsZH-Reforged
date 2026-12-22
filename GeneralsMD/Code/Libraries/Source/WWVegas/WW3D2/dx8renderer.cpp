@@ -69,6 +69,7 @@
 #include "meshgeometry.h"
 #include "sortingrenderer.h"
 #include "htree.h"
+#include "hlod.h"
 
 #include <algorithm>
 #include <tuple>
@@ -2732,6 +2733,26 @@ struct ShadowCasterInstance
 	unsigned FirstBone;
 };
 
+struct ShadowCasterBones
+{
+	std::vector<const float *> Rows;
+	// The skeleton whose bones went in last, which the next skin of the same model reuses.
+	const HTreeClass * LastTree;
+	unsigned LastFirstBone;
+};
+
+static const size_t SHADOW_CASTER_CACHE_LINE = 64;
+
+// What one job took.  An instance's group is unset until the join.
+struct ShadowCasterChunk
+{
+	std::vector<ShadowCasterInstance> Instances;
+	ShadowCasterBones Bones;
+	std::vector<RenderObjClass *> OldWay;
+	int LightMeshes;
+	unsigned char Apart[SHADOW_CASTER_CACHE_LINE];	// the next chunk belongs to another thread
+};
+
 struct ShadowCasterRunEntry
 {
 	TextureClass * Texture;
@@ -2746,13 +2767,12 @@ static std::vector<ShadowCasterInstance> _ShadowCasterInstances;
 static std::vector<MeshClass *> _ShadowCasterOrdered;
 static std::vector<const float *> _ShadowCasterWorlds;
 static std::vector<unsigned> _ShadowCasterFirstBones;
-static std::vector<const float *> _ShadowCasterBones;
+static ShadowCasterBones _ShadowCasterBones;
+static std::vector<ShadowCasterChunk> _ShadowCasterChunks;
+static int _ShadowCasterChunkCount = 0;
 static std::vector<DX11ShadowCasterRun> _ShadowCasterRuns;
 static std::vector<unsigned> _ShadowCasterRunPieces;
 static std::vector<ShadowCasterRunEntry> _ShadowCasterRunEntries;
-// The skeleton whose bones went in last, which the next skin of the same model reuses.
-static const HTreeClass * _ShadowCasterLastTree = NULL;
-static unsigned _ShadowCasterLastFirstBone = 0;
 static std::vector<DX11ShadowSkinVertex> _ShadowSkinVertices;
 
 static DX11BufferTwinClass * Shadow_Caster_Vertex_Twin(VertexBufferClass * buffer)
@@ -2900,44 +2920,86 @@ static void Clear_Shadow_Casters()
 	_ShadowCasterInstances.clear();
 	_ShadowCasterPieces.clear();
 	_ShadowCasterGroups.clear();
-	_ShadowCasterBones.clear();
-	_ShadowCasterLastTree = NULL;
+	_ShadowCasterBones.Rows.clear();
+	_ShadowCasterBones.LastTree = NULL;
 	++_ShadowCasterPass;
 }
 
-bool DX8MeshRendererClass::Add_Shadow_Caster(MeshClass * mesh, bool has_material_passes)
+/* What the texture category's walk would do differently for this mesh, each a reason to leave it
+	 there, or below nought: a look (the cloak's shadow), a fading opacity, a mesh the debugger hides, the
+	 forced multiply that blends opaque materials, a rigid model still waiting for room in a streaming
+	 buffer (a skin's offset is the last fill's and means nothing here), and a skin whose material passes
+	 need its vertices deformed into the container anyway.  A sorted or camera facing model is refused
+	 with its group.  A material override (a tread's scrolling coordinates) only moves the coordinates
+	 of a stage 0 linear offset mapper, and no piece taken reads those: an opaque piece writes depth
+	 alone and an alpha tested one is taken only without a mapper.  Fading swaps in a blending shader,
+	 which the pass turns into its own alpha test on the faded alpha, and stays the old way. */
+static int Shadow_Old_Way_Reason(MeshClass * mesh, bool has_material_passes)
 {
-	/* What the texture category's walk would do differently for this mesh, each a reason to leave
-		 it there: a sorted or camera facing model, a look (the cloak's shadow), a fading opacity, a
-		 mesh the debugger hides, the forced multiply that blends opaque
-		 materials, a rigid model still waiting for room in a streaming buffer (a skin's offset is the
-		 last fill's and means nothing here), and a skin whose material passes need its vertices
-		 deformed into the container anyway. */
-	MeshModelClass * model = mesh->Peek_Model();
-	const bool skin = model->Get_Flag(MeshGeometryClass::SKIN) != 0;
-	/* A material override (a tread's scrolling coordinates) only moves the coordinates of a stage 0
-		 linear offset mapper, and no piece taken reads those: an opaque piece writes depth alone and an
-		 alpha tested one is taken only without a mapper.  Fading swaps in a blending shader, which the
-		 pass turns into its own alpha test on the faded alpha, and stays the old way. */
-	int reason = -1;
+	const bool skin = mesh->Peek_Model()->Get_Flag(MeshGeometryClass::SKIN) != 0;
 	if (mesh->Get_Draw_Effect() != 0) {
-		reason = SHADOW_OLD_DRAW_EFFECT;
-	} else if (mesh->Get_Alpha_Override() != 1.0f) {
-		reason = SHADOW_OLD_FADING;
-	} else if (DX8RendererDebugger::Is_Enabled() || DX8TextureCategoryClass::Is_Force_Multiply()) {
-		reason = SHADOW_OLD_DEBUG;
-	} else if (!skin && mesh->Get_Base_Vertex_Offset() != 0) {
+		return DX8MeshRendererClass::SHADOW_OLD_DRAW_EFFECT;
+	}
+	if (mesh->Get_Alpha_Override() != 1.0f) {
+		return DX8MeshRendererClass::SHADOW_OLD_FADING;
+	}
+	if (DX8RendererDebugger::Is_Enabled() || DX8TextureCategoryClass::Is_Force_Multiply()) {
+		return DX8MeshRendererClass::SHADOW_OLD_DEBUG;
+	}
+	if (!skin && mesh->Get_Base_Vertex_Offset() != 0) {
 		// A rigid mesh's offset is nought (only a skin's fill sets one) unless it is waiting for room.
-		reason = SHADOW_OLD_STREAMING;
-	} else if (skin && has_material_passes) {
-		reason = SHADOW_OLD_SKIN_PASSES;
+		return DX8MeshRendererClass::SHADOW_OLD_STREAMING;
 	}
-	if (reason >= 0) {
-		++Shadow_Old_Meshes[reason];
-		return false;
+	if (skin && has_material_passes) {
+		return DX8MeshRendererClass::SHADOW_OLD_SKIN_PASSES;
 	}
+	return -1;
+}
 
+/* Each instance's world, as the rows of its Matrix3D, NULL where the texture category's walk sets
+	 an identity world (an identity transform, and every skin); each skeleton's bones in the pose
+	 the skin container's fill would read them in (MeshClass::Get_Deformed_Vertices), and each
+	 skin's first bone among them.  A model's skins are rendered one after another, so they share
+	 one copy of the skeleton; a skeleton met again later only costs a second copy. */
+static ShadowCasterInstance Take_Shadow_Caster_Instance(MeshClass * mesh, ShadowCasterBones & bones)
+{
+	mesh->Add_Ref();
+	ShadowCasterInstance instance;
+	instance.Mesh = mesh;
+	instance.Group = 0;
+	instance.World = NULL;
+	instance.FirstBone = 0;
+	if (!mesh->Peek_Model()->Get_Flag(MeshGeometryClass::SKIN)) {
+		if (!mesh->Is_Transform_Identity()) {
+			instance.World = reinterpret_cast<const float *>(&mesh->Get_Transform());
+		}
+		return instance;
+	}
+	const HTreeClass * tree = mesh->Get_Container()->Get_HTree();
+	if (tree != bones.LastTree) {
+		bones.LastTree = tree;
+		bones.LastFirstBone = (unsigned)bones.Rows.size();
+		const int pivots = tree->Num_Pivots();
+		for (int pivot = 0; pivot < pivots; ++pivot) {
+			bones.Rows.push_back(reinterpret_cast<const float *>(&tree->Get_Transform(pivot)));
+		}
+	}
+	instance.FirstBone = bones.LastFirstBone;
+	return instance;
+}
+
+static void Place_Shadow_Caster(ShadowCasterInstance instance, int group)
+{
+	instance.Group = (unsigned)group;
+	_ShadowCasterInstances.push_back(instance);
+	++_ShadowCasterGroups[group].InstanceCount;
+}
+
+int DX8MeshRendererClass::Shadow_Caster_Group_Of(MeshModelClass * model)
+{
 	if (model->ShadowCasterPass != _ShadowCasterPass) {
+		const bool skin = model->Get_Flag(MeshGeometryClass::SKIN) != 0;
+		int reason = -1;
 		/* The model's first instance this pass.  Every base pass piece has to be taken, or the model
 			 goes the old way whole.  Only pass 0 is drawn: a later pass is the same triangles again and
 			 adds no depth the first did not write. */
@@ -2979,41 +3041,105 @@ bool DX8MeshRendererClass::Add_Shadow_Caster(MeshClass * mesh, bool has_material
 			_ShadowCasterGroups.push_back(group);
 		}
 	}
-	if (model->ShadowCasterGroup < 0) {
-		++Shadow_Old_Meshes[-1 - model->ShadowCasterGroup];
+	return model->ShadowCasterGroup;
+}
+
+bool DX8MeshRendererClass::Add_Shadow_Caster(MeshClass * mesh, bool has_material_passes)
+{
+	const int reason = Shadow_Old_Way_Reason(mesh, has_material_passes);
+	if (reason >= 0) {
+		++Shadow_Old_Meshes[reason];
 		return false;
 	}
-
-	/* Each instance's world, as the rows of its Matrix3D, NULL where the texture category's walk sets
-		 an identity world (an identity transform, and every skin); each skeleton's bones in the pose
-		 the skin container's fill would read them in (MeshClass::Get_Deformed_Vertices), and each
-		 skin's first bone among them.  A model's skins are rendered one after another, so they share
-		 one copy of the skeleton; a skeleton met again later only costs a second copy. */
-	mesh->Add_Ref();
-	ShadowCasterInstance instance;
-	instance.Mesh = mesh;
-	instance.Group = (unsigned)model->ShadowCasterGroup;
-	instance.World = NULL;
-	instance.FirstBone = 0;
-	if (!skin) {
-		if (!mesh->Is_Transform_Identity()) {
-			instance.World = reinterpret_cast<const float *>(&mesh->Get_Transform());
-		}
-	} else {
-		const HTreeClass * tree = mesh->Get_Container()->Get_HTree();
-		if (tree != _ShadowCasterLastTree) {
-			_ShadowCasterLastTree = tree;
-			_ShadowCasterLastFirstBone = (unsigned)_ShadowCasterBones.size();
-			const int pivots = tree->Num_Pivots();
-			for (int pivot = 0; pivot < pivots; ++pivot) {
-				_ShadowCasterBones.push_back(reinterpret_cast<const float *>(&tree->Get_Transform(pivot)));
-			}
-		}
-		instance.FirstBone = _ShadowCasterLastFirstBone;
+	const int group = Shadow_Caster_Group_Of(mesh->Peek_Model());
+	if (group < 0) {
+		++Shadow_Old_Meshes[-1 - group];
+		return false;
 	}
-	_ShadowCasterInstances.push_back(instance);
-	++_ShadowCasterGroups[instance.Group].InstanceCount;
+	Place_Shadow_Caster(Take_Shadow_Caster_Instance(mesh, _ShadowCasterBones), group);
 	return true;
+}
+
+void DX8MeshRendererClass::Begin_Shadow_Caster_Chunks(int count)
+{
+	_ShadowCasterChunkCount = count;
+	if (_ShadowCasterChunks.size() < (size_t)count) {
+		_ShadowCasterChunks.resize(count);
+	}
+}
+
+struct ShadowCasterCollector
+{
+	ShadowCasterChunk & Chunk;
+	const RenderInfoClass & RenderInfo;
+};
+
+// MeshClass::Render as far as the sun's lean pass takes it, writing only the part and the chunk.
+static void Collect_Shadow_Caster_Part(RenderObjClass * part, void * context)
+{
+	const ShadowCasterCollector & collector = *static_cast<const ShadowCasterCollector *>(context);
+	ShadowCasterChunk & chunk = collector.Chunk;
+	if (!part->Is_Not_Hidden_At_All()) {
+		return;
+	}
+	if (part->Class_ID() != RenderObjClass::CLASSID_MESH) {
+		chunk.OldWay.push_back(part);
+		return;
+	}
+	MeshClass * mesh = static_cast<MeshClass *>(part);
+	if (mesh->Casts_No_Shadow()) {
+		++chunk.LightMeshes;
+		return;
+	}
+	MeshModelClass * model = mesh->Peek_Model();
+	mesh->Take_Submission(collector.RenderInfo);
+	if (model->Get_Sort_Level() != SORT_LEVEL_NONE || !model->Has_Polygon_Renderers() || mesh->Has_Decals()
+			|| Shadow_Old_Way_Reason(mesh, false) >= 0) {
+		chunk.OldWay.push_back(mesh);
+		return;
+	}
+	chunk.Instances.push_back(Take_Shadow_Caster_Instance(mesh, chunk.Bones));
+}
+
+void DX8MeshRendererClass::Collect_Shadow_Caster(int chunk, RenderObjClass * caster, const RenderInfoClass & rinfo)
+{
+	ShadowCasterCollector collector = { _ShadowCasterChunks[chunk], rinfo };
+	if (caster->Class_ID() != RenderObjClass::CLASSID_HLOD) {
+		Collect_Shadow_Caster_Part(caster, &collector);
+	} else if (caster->Is_Not_Hidden_At_All()) {
+		static_cast<HLodClass *>(caster)->Visit_Drawn_Models(Collect_Shadow_Caster_Part, &collector);
+	}
+}
+
+void DX8MeshRendererClass::Join_Shadow_Caster_Chunks(RenderInfoClass & rinfo)
+{
+	WWASSERT(rinfo.Additional_Pass_Count() == 0);
+	for (int index = 0; index < _ShadowCasterChunkCount; ++index) {
+		ShadowCasterChunk & chunk = _ShadowCasterChunks[index];
+		MeshClass::Shadow_Pass_Light_Meshes += chunk.LightMeshes;
+		const unsigned first_bone = (unsigned)_ShadowCasterBones.Rows.size();
+		_ShadowCasterBones.Rows.insert(_ShadowCasterBones.Rows.end(), chunk.Bones.Rows.begin(), chunk.Bones.Rows.end());
+		for (ShadowCasterInstance instance : chunk.Instances) {
+			const int group = Shadow_Caster_Group_Of(instance.Mesh->Peek_Model());
+			if (group < 0) {
+				instance.Mesh->Render(rinfo);
+				instance.Mesh->Release_Ref();
+				continue;
+			}
+			instance.FirstBone += first_bone;	// a rigid instance's is never read
+			Place_Shadow_Caster(instance, group);
+		}
+		for (RenderObjClass * part : chunk.OldWay) {
+			part->Render(rinfo);
+		}
+		// emptied here, where it is in this thread's cache, its storage kept for the next pass
+		chunk.Instances.clear();
+		chunk.Bones.Rows.clear();
+		chunk.Bones.LastTree = NULL;
+		chunk.OldWay.clear();
+		chunk.LightMeshes = 0;
+	}
+	_ShadowCasterChunkCount = 0;
 }
 
 void DX8MeshRendererClass::Flush_Shadow_Casters()
@@ -3126,7 +3252,7 @@ void DX8MeshRendererClass::Flush_Shadow_Casters()
 	}
 
 	if (uploaded && Direct3D11_Upload_Shadow_Casters(&_ShadowCasterWorlds[0], &_ShadowCasterFirstBones[0], count,
-			_ShadowCasterBones.empty() ? NULL : &_ShadowCasterBones[0], (unsigned)_ShadowCasterBones.size(),
+			_ShadowCasterBones.Rows.empty() ? NULL : &_ShadowCasterBones.Rows[0], (unsigned)_ShadowCasterBones.Rows.size(),
 			SortingRendererClass::Parallel_For)) {
 		// A texture's runs at a time, the opaque and skinned ones (no texture) first: an alpha tested
 		// run's texture goes on stage 0 through the wrapper, as the texture category's walk sets it,

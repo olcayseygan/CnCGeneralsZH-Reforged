@@ -6097,6 +6097,8 @@ void AIUpdateInterface::privateMoveAwayFromUnit( Object *unit, CommandSourceType
 			return;
 		}
 	}
+	if (!TheAI->pathfinder()->hasStepAsideBudget())
+		return;
 	m_moveOutOfWay2 = m_moveOutOfWay1;
 	m_moveOutOfWay1 = id;
 	Object *obj2 = TheGameLogic->findObjectByID(m_moveOutOfWay2);
@@ -6111,11 +6113,11 @@ void AIUpdateInterface::privateMoveAwayFromUnit( Object *unit, CommandSourceType
 	}
 	if (unitPath == NULL) return;
 	Path *newPath = TheAI->pathfinder()->getMoveAwayFromPath(getObject(), unit, unitPath, obj2, path2);
-	if (newPath==NULL && !canPathThroughUnits())	{
+	/* Walled in, so it lets others through instead.  EA searched a second time after setting this, but it
+		 only decides whether a route found is marked as needing allies moved: the same cells failed again. */
+	if (newPath == NULL && !canPathThroughUnits())
 		setCanPathThroughUnits(TRUE);
-		newPath = TheAI->pathfinder()->getMoveAwayFromPath(getObject(), unit, unitPath, obj2, path2);
-	}
-		
+
 	if (newPath) {
 		destroyPath();
 		m_path = newPath;

@@ -1229,6 +1229,8 @@ public:
 	void removeWallFromMyFootprint( Object *obj ){internal_classifyObjectFootprint(obj, false);}   // Undo createAWallFromMyFootprint.
 
 	Path *getMoveAwayFromPath(Object *obj, Object *otherObj, Path *pathToAvoid, Object *otherObj2, Path *pathToAvoid2);
+	/// may another unit still look for a way aside this frame?  One turned away is asked again while it is in the way
+	Bool hasStepAsideBudget( void ) const;
 
 	void changeBridgeState( PathfindLayerEnum layer, Bool repaired );
 
@@ -1384,7 +1386,8 @@ public:
 
 protected:
 	virtual Path *internalFindPath( Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from, const Coord3D *to);	///< Find a short, valid path between given locations
-	Path *continueFindPath( Object *obj, const LocomotorSet& locomotorSet, Bool mayStop );	///< internalFindPath's cell search, from wherever it last stopped
+	enum { MAX_INTERNAL_CELL_COUNT = 40000 };	///< cells one search may take in all, however many frames it runs
+	Path *continueFindPath( Object *obj, const LocomotorSet& locomotorSet, Bool mayStop, Int cellCap );	///< internalFindPath's cell search, from wherever it last stopped
 	void settleSuspendedSearch( void );	///< finish a stopped search before another search takes the lists
 	void dropSuspendedSearch( void );		///< throw a stopped search away
 	void closeSearch( void );						///< hand back the lists of the main search that just ended

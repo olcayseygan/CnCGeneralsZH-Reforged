@@ -7133,9 +7133,11 @@ void Pathfinder::dropSuspendedSearch( void )
 }
 
 /** Another search is about to use the open and closed lists while a stopped one still has its
-	* cells on them.  So the stopped one is finished now, past the frame's budget, and the answer is
-	* kept for its unit's next turn in the queue.  A unit that no longer wants that answer - gone,
-	* asking for somewhere else, or itself the one asking now - just loses the search. */
+	* cells on them.  So the stopped one is finished now, past the frame's budget by another frame's
+	* cells at most, and the answer, a part of the route when those did not do, is kept for its unit's
+	* next turn in the queue.  With ten thousand units fighting, finishing whatever was left of a long
+	* one cost 14 ms of a single tick.  A unit that no longer wants that answer - gone, asking for
+	* somewhere else, or itself the one asking now - just loses the search. */
 void Pathfinder::settleSuspendedSearch( void )
 {
 	if (m_search.owner == INVALID_ID || m_search.done)
@@ -7152,7 +7154,8 @@ void Pathfinder::settleSuspendedSearch( void )
 	const ObjectID ignoreID = m_ignoreObstacleID;
 	const Bool ignoreSites = m_ignoreUnderConstruction;
 	const Bool restricted = m_lastSearchRestricted;
-	Path *path = continueFindPath( obj, ai->getLocomotorSet(), FALSE );
+	const Int cellCap = std::min<Int>( MAX_INTERNAL_CELL_COUNT, m_search.cellCount + PATHFIND_CELLS_PER_FRAME );
+	Path *path = continueFindPath( obj, ai->getLocomotorSet(), FALSE, cellCap );
 	m_ignoreObstacleID = ignoreID;
 	m_ignoreUnderConstruction = ignoreSites;
 	m_lastSearchRestricted = restricted;
@@ -9469,13 +9472,14 @@ Int Pathfinder::examineNeighboringCells(PathfindCell *parentCell, PathfindCell *
 				//Note to self - only turn off tunneling after check for movement.jba. 
 				m_isTunneling = false;
 			}
-			if (!newCell->hasInfo()) {
-				if (!newCell->allocateInfo(newCellCoord)) {
-					// Out of cells for pathing...
- 					return cellCount;
-				}								
-				cellCount++;
+			if (!newCell->hasInfo() && !newCell->allocateInfo(newCellCoord)) {
+				// Out of cells for pathing...
+				return cellCount;
 			}
+			/* Every cell the search takes, not only one that needed its info allocated, as EA counted: a
+				 cell somebody stands on has its info already, so across a battlefield a search went by every
+				 limit its caller set.  Ten thousand units: attack searches of 11,844 cells against 2500. */
+			cellCount++;
 
 			newCostSoFar = newCell->costSoFar( parentCell );
 
@@ -9785,7 +9789,7 @@ Path *Pathfinder::findPath( Object *obj, const LocomotorSet& locomotorSet, const
 			m_search.owner = INVALID_ID;
 			return path;
 		}
-		return continueFindPath(obj, locomotorSet, TRUE);
+		return continueFindPath(obj, locomotorSet, TRUE, MAX_INTERNAL_CELL_COUNT);
 	}
 	/* One of the Apocalypse dead going where the director sent it: the route is a walk down its flow
 		 field and no search, so nothing held is touched (ApocalypseDirector::fieldPath).  NULL when the
@@ -10056,16 +10060,16 @@ Path *Pathfinder::internalFindPath( Object *obj, const LocomotorSet& locomotorSe
 	s.cellCount = 0;
 	s.credited = 0;
 	// only the request at the head of the queue has a budget to run out of
-	return continueFindPath(obj, locomotorSet, obj != NULL && obj->getID() == m_queueOwnerID);
+	return continueFindPath(obj, locomotorSet, obj != NULL && obj->getID() == m_queueOwnerID, MAX_INTERNAL_CELL_COUNT);
 }
 
 /**
  * The A* loop of internalFindPath, from wherever the search last stopped.  With mayStop it stops
  * again once the queue's cells for this frame are spent: the lists stay as they are, the answer is
  * NULL and isSearchSuspended() says why.  The budget is a count of cells, so every machine stops
- * on the same one.
+ * on the same one.  Past cellCap cells in all, the search ends with the part of the route it has.
  */
-Path *Pathfinder::continueFindPath( Object *obj, const LocomotorSet& locomotorSet, Bool mayStop )
+Path *Pathfinder::continueFindPath( Object *obj, const LocomotorSet& locomotorSet, Bool mayStop, Int cellCap )
 {
 	ResumableSearch &s = m_search;
 	if (s.owner != INVALID_ID) {
@@ -10134,8 +10138,8 @@ Path *Pathfinder::continueFindPath( Object *obj, const LocomotorSet& locomotorSe
 		 bounds a frame, so it is no longer the 20000 it was for that.  What is left for it to bound is
 		 how long one request holds the head of the queue - 40000 cells is 16 frames at 2500 a frame,
 		 four when the queue is deep (Pathfinder_queueCellBudget) -
-		 and the cell-info pool, so a goal that cannot be reached still ends. */
-	enum { MAX_INTERNAL_CELL_COUNT = 40000 };
+		 and the cell-info pool, so a goal that cannot be reached still ends.  The bound is
+		 MAX_INTERNAL_CELL_COUNT, except for a stopped search finished early (settleSuspendedSearch). */
 	Bool hitCellCap = false;
 
 	//
@@ -10144,7 +10148,7 @@ Path *Pathfinder::continueFindPath( Object *obj, const LocomotorSet& locomotorSe
 	//
 	while( m_openList != NULL )
 	{
-		if (cellCount > MAX_INTERNAL_CELL_COUNT) {
+		if (cellCount > cellCap) {
 			hitCellCap = true;
 			break;
 		}
@@ -14138,6 +14142,14 @@ if (g_UT_startTiming) return false;
 }
 
 
+//-----------------------------------------------------------------------------
+/** In a packed battle everybody asks everybody to step aside: up to 385 searches in one tick, 28 ms of it.
+	* So they share the cells of one more frame's queue, counted on from the queue's own. */
+Bool Pathfinder::hasStepAsideBudget( void ) const
+{
+	return m_cumulativeCellsAllocated < m_queueCellBudget + PATHFIND_CELLS_PER_FRAME;
+}
+
 /**
  * Moves an allied unit out of the path of another unit.
  * Uses A* algorithm.
@@ -14690,8 +14702,6 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 	// until goal is found.
 	//
 
-	PathfindCell *closestCell = NULL;
-	Real closestDistanceSqr = FLT_MAX;
 	Bool checkLOS = false;
 	if (!victim) {
 		checkLOS = true;
@@ -14831,18 +14841,6 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 				return path;
 			}
 		}	
-		if (checkDestination(obj, parentCell->getXIndex(), parentCell->getYIndex(), 
-																parentCell->getLayer(), radius, centerInCell)) {
-			if (validMovementPosition( isCrusher, locomotorSet.getValidSurfaces(), parentCell )) {
-				Real dx = IABS(victimCellNdx.x-parentCell->getXIndex());
-				Real dy = IABS(victimCellNdx.y-parentCell->getYIndex());
-				Real distSqr = dx*dx+dy*dy;
-				if (distSqr < closestDistanceSqr) {
-					closestCell = parentCell;
-					closestDistanceSqr = distSqr;
-				}
-			}
-		}
 
 		// put parent cell onto closed list - its evaluation is finished
 		m_closedList = parentCell->putOnClosedList( m_closedList );
@@ -14866,19 +14864,6 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 #endif
 	debugShowSearch(true);
 	TheScriptEngine->AppendDebugMessage("Overflowed attack path", false);
-#endif
-#if 0
-	if (closestCell) {
-		// construct and return path
-		Path *path = buildActualPath( obj, locomotorSet, obj->getPosition(), closestCell, centerInCell, false);
-		cleanOpenAndClosedLists();
-		return path;
-	}
-#if defined _DEBUG || defined _INTERNAL
-	DEBUG_LOG(("%d (%d cells)", TheGameLogic->getFrame(), cellCount));
-	DEBUG_LOG(("Attack Pathfind failed from (%f,%f) to (%f,%f) -- \n", from->x, from->y, victim->getPosition()->x, victim->getPosition()->y));
-	DEBUG_LOG(("Unit '%s', attacking '%s' time %f\n", obj->getTemplate()->getName().str(),  victim->getTemplate()->getName().str(), (Clock_Milliseconds_Coarse()-startTimeMS)/1000.0f));
-#endif
 #endif
 #ifdef DUMP_PERF_STATS
 	TheGameLogic->incrementOverallFailedPathfinds();

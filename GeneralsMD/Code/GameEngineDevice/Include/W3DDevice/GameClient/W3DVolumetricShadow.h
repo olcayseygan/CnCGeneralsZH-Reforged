@@ -32,6 +32,7 @@
 #include "matrix4.h"
 #include "W3DDevice/GameClient/W3DBufferManager.h"
 #include "GameClient/Shadow.h"
+#include <vector>
 
 ///@todo Make the 100 below a 'better' number. Was 32, increased because of overcomplex models.
 #define MAX_SHADOW_CASTER_MESHES	160	//number of meshes allowed in animated hierarchy (must be <256 since index is a byte).
@@ -93,10 +94,14 @@ public:
 
 protected:
 
+		/// the sun pass's CPU work, one item of its fork (renderShadowMap)
+		struct ShadowPassJob;
+		static void shadowPassItem( Int index, void *context );
+
 		// to render the stencil buffer polygon to the screen
 		void renderStencilShadows( void );
 
-		W3DVolumetricShadow *m_shadowList;
+		std::vector<W3DVolumetricShadow *> m_shadows;	///< every caster, each at its own m_slot
 		W3DVolumetricShadowRenderTask *m_dynamicShadowVolumesToRender;
 		W3DShadowGeometryManager *m_W3DShadowGeometryManager;
 };  // end class W3DVolumetricShadowManager
@@ -154,7 +159,7 @@ class W3DVolumetricShadow	: public Shadow
 		void RenderMeshVolumeBounds(Int meshIndex, Int lightIndex, const Matrix3D *meshXform);	///<render bounding volume around shadow volume - for debug use.
 
 		void setLightPosHistory(Int lightIndex, Int meshIndex, Vector3 &pos) {m_lightPosHistory[lightIndex][meshIndex]=pos;}	///<updates the last position of light
-		W3DVolumetricShadow *m_next;	/// for the shadow manager list
+		size_t m_slot;	///< its place among the manager's shadows
 
 		// silhouette tools
 		void buildSilhouette(Int meshIndex, Vector3 *lightPosWorld);

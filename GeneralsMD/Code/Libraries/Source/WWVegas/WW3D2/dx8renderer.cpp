@@ -3126,7 +3126,8 @@ void DX8MeshRendererClass::Flush_Shadow_Casters()
 	}
 
 	if (uploaded && Direct3D11_Upload_Shadow_Casters(&_ShadowCasterWorlds[0], &_ShadowCasterFirstBones[0], count,
-			_ShadowCasterBones.empty() ? NULL : &_ShadowCasterBones[0], (unsigned)_ShadowCasterBones.size())) {
+			_ShadowCasterBones.empty() ? NULL : &_ShadowCasterBones[0], (unsigned)_ShadowCasterBones.size(),
+			SortingRendererClass::Parallel_For)) {
 		// A texture's runs at a time, the opaque and skinned ones (no texture) first: an alpha tested
 		// run's texture goes on stage 0 through the wrapper, as the texture category's walk sets it,
 		// so the backend samples it with the filter and addressing that walk would have given it.

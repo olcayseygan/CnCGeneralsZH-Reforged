@@ -1855,6 +1855,14 @@ TEST(dx11backend_the_smoke_map_holds_each_casters_three_sums)
 	backend.Shutdown();
 }
 
+// The game's fork with no thread but this one, the last item first: no item may lean on another.
+static void run_backward(int count, int, void (*work)(int index, void * context), void * context)
+{
+	for (int index = count - 1; index >= 0; --index) {
+		work(index, context);
+	}
+}
+
 // The sun's depth map read back as its 24-bit depths, one a texel.
 static void read_shadow_depths(DX11DeviceClass & device, DX11BackendClass & backend,
 	std::vector<unsigned> & depths)
@@ -1998,7 +2006,7 @@ TEST(dx11backend_instanced_shadow_casters_write_the_depth_the_old_draws_write)
 	}
 	const float * const instance_rows[2] = { rows[0], rows[1] };
 	const unsigned first_bones[2] = { 0, 0 };
-	CHECK(backend.Upload_Shadow_Casters(instance_rows, first_bones, 2, NULL, 0));
+	CHECK(backend.Upload_Shadow_Casters(instance_rows, first_bones, 2, NULL, 0, run_backward));
 	CHECK(backend.Draw_Shadow_Casters(&run, 1));
 	backend.End_Shadow_Map();
 	std::vector<unsigned> lean_depths;
@@ -2351,7 +2359,7 @@ TEST(dx11backend_skinned_shadow_casters_write_the_depth_the_cpu_skinned_draws_wr
 	const float * const worlds[2] = { NULL, NULL };
 	const unsigned first_bones[2] = { 0, 2 };
 	const float * const bones[BONES] = { bone_rows[0], bone_rows[1], bone_rows[2], bone_rows[3] };
-	CHECK(backend.Upload_Shadow_Casters(worlds, first_bones, 2, bones, BONES));
+	CHECK(backend.Upload_Shadow_Casters(worlds, first_bones, 2, bones, BONES, run_backward));
 	CHECK(backend.Draw_Shadow_Casters(&run, 1));
 	backend.End_Shadow_Map();
 	std::vector<unsigned> lean_depths;
@@ -2536,7 +2544,7 @@ TEST(dx11backend_alpha_tested_shadow_casters_cut_the_texels_the_old_draws_cut)
 	backend.Set_Render_State(D3DRS_CULLMODE, D3DCULL_CW);
 	backend.Set_Render_State(D3DRS_ZFUNC, D3DCMP_ALWAYS);
 	CHECK(backend.Begin_Shadow_Map(64));
-	CHECK(backend.Upload_Shadow_Casters(instance_rows, first_bones, 2, NULL, 0));
+	CHECK(backend.Upload_Shadow_Casters(instance_rows, first_bones, 2, NULL, 0, run_backward));
 	CHECK(backend.Draw_Shadow_Casters(&run, 1));
 	backend.End_Shadow_Map();
 	std::vector<unsigned> lean_depths;
@@ -2546,7 +2554,7 @@ TEST(dx11backend_alpha_tested_shadow_casters_cut_the_texels_the_old_draws_cut)
 	run.Kind = DX11BackendClass::SHADOW_CASTER_RIGID;
 	run.TextureOffset = 0;
 	CHECK(backend.Begin_Shadow_Map(64));
-	CHECK(backend.Upload_Shadow_Casters(instance_rows, first_bones, 2, NULL, 0));
+	CHECK(backend.Upload_Shadow_Casters(instance_rows, first_bones, 2, NULL, 0, run_backward));
 	CHECK(backend.Draw_Shadow_Casters(&run, 1));
 	backend.End_Shadow_Map();
 	std::vector<unsigned> opaque_depths;

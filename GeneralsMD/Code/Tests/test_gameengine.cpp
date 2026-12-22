@@ -37930,3 +37930,81 @@ TEST(wrecks_stay_by_default_and_never_under_classic)
 	delete TheWritableGlobalData;
 	TheWritableGlobalData = saved;
 }
+
+#include "GameClient/Shell.h"
+#include "GameClient/WindowLayout.h"
+
+/* A shell whose screens have no windows, for what their callbacks do to the stack. */
+class BareShell : public Shell
+{
+public:
+	WindowLayout *addScreen( void )
+	{
+		WindowLayout *screen = newInstance(WindowLayout);
+		linkScreen( screen );
+		return screen;
+	}
+	Int getScreenCount( void ) const { return m_screenCount; }
+	void tearDown( void ) { destroyScreenStack(); }
+
+	static BareShell *current;
+	static Int updatesBelow;
+	static Int shutdowns;
+};
+BareShell *BareShell::current = NULL;
+Int BareShell::updatesBelow = 0;
+Int BareShell::shutdowns = 0;
+
+static void popTwoScreens( WindowLayout *, void * )
+{
+	BareShell::current->popImmediate();
+	BareShell::current->popImmediate();
+}
+
+static void countUpdate( WindowLayout *, void * ) { ++BareShell::updatesBelow; }
+
+static void pushOnTheWayOut( WindowLayout *, void * )
+{
+	++BareShell::shutdowns;
+	BareShell::current->push( AsciiString( "Menus/MainMenu.wnd" ) );
+}
+
+/* Shell.cpp: a screen whose update takes two screens down left the loop a NULL screen to update, which
+   is how three players of v5.1.0 fell out of the online hub (read of 0x30, crash reports 6302, 6358, 6459). */
+TEST(a_shell_update_outlives_a_screen_that_pops_two)
+{
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	BareShell shell;
+	BareShell::current = &shell;
+	BareShell::updatesBelow = 0;
+	shell.addScreen()->setUpdate( countUpdate );
+	shell.addScreen()->setUpdate( countUpdate );
+	shell.addScreen()->setUpdate( popTwoScreens );
+
+	const Int tenSeconds = 10000;
+	const Int started = Clock_Milliseconds();
+	while( shell.getScreenCount() == 3 && Clock_Milliseconds() - started < tenSeconds )
+		shell.update();
+	CHECK_EQ( shell.getScreenCount(), 1 );
+	CHECK_EQ( BareShell::updatesBelow, 1 );		// the one left, once; the popped one never
+
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
+}
+
+/* Shell.cpp: an online screen pushes the next one from its shutdown.  Quitting the game then deleted
+   the screen twice (pool 'WindowLayoutPool', crash reports 6266, 6419, 6456, 6457). */
+TEST(a_shell_going_away_deletes_each_screen_once_and_pushes_none)
+{
+	BareShell shell;
+	BareShell::current = &shell;
+	BareShell::shutdowns = 0;
+	shell.addScreen()->setShutdown( pushOnTheWayOut );
+	WindowLayout *top = shell.addScreen();
+	top->setShutdown( pushOnTheWayOut );
+	top->hide( TRUE );		// push() goes straight to shutdownComplete() over a hidden screen
+	shell.tearDown();
+	CHECK_EQ( shell.getScreenCount(), 0 );
+	CHECK_EQ( BareShell::shutdowns, 2 );
+}

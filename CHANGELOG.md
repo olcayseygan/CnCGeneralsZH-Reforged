@@ -22,11 +22,21 @@ Two old faults went with this, on every map and EA's own among them. Where the g
 
 Random maps built from an official map share all of this. Their roads are one network, a river that ends on the map ends in a pond, and no bridge stands where the water has already stopped. The biggest ones come up sooner: a Huge map for 32 players took 35 seconds to make and takes 11. The same number makes a different map in this version, so a replay or a save on a random map from an earlier one does not play in it.
 
+## Eight crashes from 5.1.0, found in the reports you sent
+
+The Android app could close itself the moment a match with other players opened its player list. Every phone that did it was running Android's stricter memory check, and it was right: the list handed back memory it had never been given.
+
+Two took whole matches with them. A computer opponent strong enough to split its attack in two could end the game when the half going round the side called in everyone already standing at your door, main force included. And opening the diplomacy screen, or having it open while somebody left, crashed when one of the seats had no player behind it any more.
+
+The rest were smaller doors: coming back to the online lobby after a co-op mission, quitting the game on Linux and Mac, pressing Accept in a LAN room whose host had just closed it, going on to the next Generals Challenge mission from the score screen, and the score screen of an install that still carries the original Generals' layout file.
+
 ## Smoke billows, and a rocket leaves in a cloud of its own
 
 The smoke over a burning tank, a wrecked building or a shell hit is one thick body now, bright on the side that faces the sun and dark on the other, where it was a stack of thin grey cards. It rolls as it rises: each picture of it melts into the next, so it no longer twitches from one shape to another three times a second. It is as short-lived as before and hides no unit for longer than it did.
 
 Explosions lose their black. A tank that blew up sent a straight pole of soot over the fight, a building left a taller one, and a Scud's fireball filled with black blots. Now the smoke is lit orange where it leaves the fire, turns grey-brown, spreads as it climbs, leans with the wind and thins out. Some of EA's soot hung in the air for up to ten seconds after a big blast; it is gone in three or four.
+
+A badly damaged building stood under a fence of thin black poles, one straight up from every scorched corner. Each corner now gives off a soft grey column that leans with the wind, the ones over a fire lit orange at the foot, and the dust that jumps off a building as it takes the hit is the same folded smoke. A base with eight burning buildings on screen draws in the same time as before.
 
 A big rocket used to climb off its launcher over a few pale wisps. A nuclear missile now goes up out of a white cloud that rolls out over the whole silo and stands there for six seconds, and a Scud or a Tomahawk leaves one half as long-lived round its truck, with a solid column of smoke behind the rocket all the way up. With every big launcher on the map firing in the same second a picture takes a third of a millisecond longer at 1080p; an ordinary tank battle takes a tenth. Direct3D 9 gets the same smoke without the melting between pictures. Only the picture changed, so replays and online games are unaffected.
 
@@ -39,6 +49,8 @@ A wreck is a picture and nothing else. Units walk and shoot through it as if the
 ## Aircraft fall like aircraft
 
 A cargo plane or a B-52 shot down over your base came out of the sky dead level, like a plank, and vanished in a flash where it touched. Now it rolls over on one wing with the nose going down after it, hits, and ploughs on through the dirt until it lies burnt out where it stopped, a scorched furrow behind it. It is a wreck like any other from then on: it stays until a vehicle drives through it or you build there. With Wrecks Stay off it burns for five seconds and goes. Direct3D 9 gets the fall and keeps the old ending.
+
+A Raptor, a MiG, an Aurora or a Stealth Fighter that was hit fell out of its own explosion: the fireball flew on by itself at a jet's speed, dragging a wall of smoke across the map, while the jet dropped away under it on a string of black beads. The blast now stays where the missile caught the jet, and the jet comes out of it on fire, trailing one unbroken line of smoke all the way down, with a few burning pieces arcing off beside it. Where it hits, the ring of dust has the colour of the ground, the swarm of black specks is gone, and the hulk skids on out of its own crater, where it used to stop dead. Small fires in burning grass and on hurt buildings glow orange; they had been burning pink-white.
 
 Helicopters used to spin faster, then slower, then faster again, sinking at one gentle speed with the rotor or without it. A hit one now winds up and never slows down, leaning and swinging as it goes. When the rotor flies off it drops at half of gravity, where it used to float down at about a tenth of it, and the hull stays on the side it landed on. A helicopter shot down from height reaches the ground sooner than it did, so replays from before this change in which one falls no longer play back.
 

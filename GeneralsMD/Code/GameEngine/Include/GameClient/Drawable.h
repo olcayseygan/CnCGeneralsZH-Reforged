@@ -488,6 +488,7 @@ public:
 	void takeWreck( void );						///< there are too many: it burns away, or is gone at once out of sight
 	void forgetWreck( void );					///< the map is going, and it with everything else
 	void lieAs( const Drawable *fallen );		///< a helicopter's hull, on the side the helicopter came to rest on
+	void slideAs( const Drawable *fallen, const Coord3D &velocity );		///< a fighter's hulk, on along the ground the way the fighter came down
 	StealthLookType getStealthLook() const { return LogicThread::isInsideWindow() ? m_lookForDraw.stealthLook : m_stealthLook; }
 	StealthLookType getStealthDrawnLook() const { return LogicThread::isInsideWindow() ? m_lookForDraw.stealthDrawnLook : m_stealthDrawnLook; }
 	Real getStealthFade() const { return LogicThread::isInsideWindow() ? m_lookForDraw.stealthFade : m_stealthFade; }
@@ -909,6 +910,7 @@ protected:
 	/** A plane that is down and leaves no hulk (the cargo planes and the bombers): its burnt body carries
 		* on along the ground to a stop.  FALSE where it cannot. */
 	Bool startCrashSlide( const Object *object );
+	Bool startCrashSlide( const Object *object, const Coord3D &velocity, Real noseDown, Real leftWingDown );
 	void stepCrashSlide( CrashSlide &slide, Bool isSeen );
 	void updateHiddenStatus();
 

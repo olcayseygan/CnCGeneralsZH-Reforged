@@ -34,6 +34,7 @@
 #include "Common/GlobalData.h"
 #include "Common/ThingTemplate.h"
 #include "Common/Xfer.h"
+#include "GameClient/Drawable.h"
 #include "GameClient/FXList.h"
 #include "GameClient/InGameUI.h"
 #include "GameLogic/GameLogic.h"
@@ -448,7 +449,21 @@ UpdateSleepTime JetSlowDeathBehavior::update( void )
 
 			// do some effects
 			FXList::doFXObj( modData->m_fxFinalBlowUp, us );
-			ObjectCreationList::create( modData->m_oclFinalBlowUp, us, NULL );
+			const Object *hulk = ObjectCreationList::create( modData->m_oclFinalBlowUp, us, NULL );
+
+			// drawn, the hulk ploughs on.  After the tick, on the client: the jet's drawable lasts until
+			// the tick's effects have run (HelicopterSlowDeathUpdate hands its hull over the same way)
+			const Drawable *fallen = us->getDrawable();
+			if( hulk != NULL && fallen != NULL && physics != NULL )
+			{
+				const ObjectID hulkID = hulk->getID();
+				const Coord3D velocity = *physics->getVelocity();
+				LogicThread::callAfterTick( [fallen, hulkID, velocity]() {
+					Object *lying = TheGameLogic->findObjectByID( hulkID );
+					if( lying != NULL && lying->getDrawable() != NULL )
+						lying->getDrawable()->slideAs( fallen, velocity );
+				} );
+			}
 
 			// we're all done now
 			TheGameLogic->destroyObject( us );

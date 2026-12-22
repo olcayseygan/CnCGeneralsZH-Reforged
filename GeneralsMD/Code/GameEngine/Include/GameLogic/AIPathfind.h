@@ -1584,6 +1584,24 @@ private:
 	Int						m_moveAlliesDepth;
 	ObjectID			m_moveAlliesObjects[MOVE_ALLIES_MAX_DEPTH];	///< unit of each active moveAllies call, by depth
 
+	/* A big group ordered to one point asked for the same few hundred cells round it once a member, and what is
+		 taken stays taken within the tick: adjustDestination asks once for each kind of unit in the group. */
+	struct TakenCells
+	{
+		const ThingTemplate *thing;
+		const Player	*player;
+		UnsignedInt		groupID;
+		UnsignedInt		frame;
+		PathfindLayerEnum layer;
+		Int						iRadius;
+		Bool					center;
+		std::vector<bool> isTaken;		///< by extent index
+	};
+	enum { TAKEN_CELLS_KEPT = 16 };		// the kinds of unit in one group
+	TakenCells		m_takenCells[TAKEN_CELLS_KEPT] = {};	///< this tick's, never saved
+	Int						m_oldestTakenCells = 0;
+	TakenCells *takenCellsFor(Object *obj, PathfindLayerEnum layer, Int iRadius, Bool center);
+
 	std::vector<Real>	m_floodBlockArrival;	///< floodMixedSoldiers, by extent index: soonest arrival of a vehicle whose goal (one cell round) covers the cell, FLT_MAX for none; empty outside it
 	Int								m_floodBlockCells;		///< how many cells it marks: the soldiers' flood looks that many further
 

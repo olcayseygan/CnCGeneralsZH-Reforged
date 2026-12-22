@@ -6008,6 +6008,9 @@ void Pathfinder::reset( void )
 	m_queueOwnerID = INVALID_ID;
 	m_unitCells.clear();
 	m_unitMapFromSave = FALSE;
+	for (TakenCells& kept : m_takenCells)
+		kept = TakenCells();
+	m_oldestTakenCells = 0;
 	m_probeBestDistSqr = 0x7FFFFFFF;
 	frameToShowObstacles = 0;
 	DEBUG_LOG(("Pathfind cell is %d bytes, PathfindCellInfo is %d bytes\n", sizeof(PathfindCell), sizeof(PathfindCellInfo)));
@@ -7613,6 +7616,9 @@ Bool Pathfinder::goalPosition(Object *obj, Coord3D *pos)
 	 group spiral that would pass without groupDest from one that would fail again cell for cell. */
 static Bool theAdjustRejectedForGroup = false;
 
+/// Set when checkForAdjust finds the cell free: what turns it down after that is this unit's way there, not the cell.
+static Bool theAdjustCellWasFree = false;
+
 Bool Pathfinder::checkForAdjust(Object *obj, const LocomotorSet& locomotorSet, Bool isHuman,
 																Int cellX, Int cellY, PathfindLayerEnum layer, 
 																Int iRadius, Bool center, Coord3D *dest, const Coord3D *groupDest) 
@@ -7655,6 +7661,7 @@ Bool Pathfinder::checkForAdjust(Object *obj, const LocomotorSet& locomotorSet, B
 		}
 	}
 	if (isFree) {
+		theAdjustCellWasFree = true;
 		adjustCoordToCell(cellX, cellY,  center, adjustDest, cellP->getLayer());
 		Bool adjustedPathExists;
 		if (obj->isKindOf(KINDOF_AIRCRAFT)) {
@@ -7790,6 +7797,37 @@ Bool Pathfinder::adjustToLandingDestination(Object *obj, Coord3D *dest)
 
 
 
+/** This tick's record of the cells a unit like this one, in its group, found taken; an empty one, in the oldest's
+	* place, for the first to ask. NULL for a unit alone or in a small group, which is quicker without. */
+Pathfinder::TakenCells *Pathfinder::takenCellsFor(Object *obj, PathfindLayerEnum layer, Int iRadius, Bool center)
+{
+	enum { SMALL_GROUP = 32 };
+	AIGroup *group = obj->getGroup();
+	if (group == NULL || group->getCount() <= SMALL_GROUP) {
+		return NULL;
+	}
+	const ThingTemplate *thing = obj->getTemplate();
+	const Player *player = obj->getControllingPlayer();
+	const UnsignedInt frame = TheGameLogic->getFrame();
+	for (TakenCells& kept : m_takenCells) {
+		if (kept.thing == thing && kept.player == player && kept.groupID == group->getID() && kept.frame == frame
+				&& kept.layer == layer && kept.iRadius == iRadius && kept.center == center) {
+			return &kept;
+		}
+	}
+	TakenCells& oldest = m_takenCells[m_oldestTakenCells];
+	m_oldestTakenCells = (m_oldestTakenCells + 1) % TAKEN_CELLS_KEPT;
+	oldest.thing = thing;
+	oldest.player = player;
+	oldest.groupID = group->getID();
+	oldest.frame = frame;
+	oldest.layer = layer;
+	oldest.iRadius = iRadius;
+	oldest.center = center;
+	oldest.isTaken.assign( (m_extent.hi.x - m_extent.lo.x + 1) * (m_extent.hi.y - m_extent.lo.y + 1), false );
+	return &oldest;
+}
+
 /**
  * Find an unoccupied spot for a unit to move to.
  * Returns false if there are no spots available within a reasonable radius.
@@ -7834,7 +7872,26 @@ Bool Pathfinder::adjustDestination(Object *obj, const LocomotorSet& locomotorSet
 	//
 	Coord3D adjustDest = *dest;
 	theAdjustRejectedForGroup = false;
-	if (checkForAdjust(obj, locomotorSet, isHuman, i,j, layer, iRadius, center, &adjustDest, groupDest)) {
+
+	TakenCells *taken = takenCellsFor(obj, layer, iRadius, center);
+	auto takesCell = [&]( Coord3D *cellDest ) -> Bool {
+		if (!taken) {
+			return checkForAdjust(obj, locomotorSet, isHuman, i,j, layer, iRadius, center, cellDest, groupDest);
+		}
+		if (i < m_extent.lo.x || i > m_extent.hi.x || j < m_extent.lo.y || j > m_extent.hi.y) {
+			return false;
+		}
+		const Int cellIndex = (i - m_extent.lo.x) + (j - m_extent.lo.y) * (m_extent.hi.x - m_extent.lo.x + 1);
+		if (taken->isTaken[cellIndex]) {
+			return false;
+		}
+		theAdjustCellWasFree = false;
+		const Bool takes = checkForAdjust(obj, locomotorSet, isHuman, i,j, layer, iRadius, center, cellDest, groupDest);
+		taken->isTaken[cellIndex] = !theAdjustCellWasFree;
+		return takes;
+	};
+
+	if (takesCell(&adjustDest)) {
 		const Bool singleUnit = obj->getGroup() && obj->getGroup()->getCount() == 1;
 		if (!(isHuman && singleUnit)) {
 			*dest = adjustDest;
@@ -7848,14 +7905,14 @@ Bool Pathfinder::adjustDestination(Object *obj, const LocomotorSet& locomotorSet
 		for (count = delta; count>0; count--) {
 			i++;
 			limit--;
-			if (checkForAdjust(obj, locomotorSet, isHuman, i,j, layer, iRadius, center, dest, groupDest)) {
+			if (takesCell(dest)) {
 				return true;
 			}
 		}
 		for (count = delta; count>0; count--) {
 			j++;
 			limit--;
-			if (checkForAdjust(obj, locomotorSet, isHuman, i,j, layer, iRadius, center, dest, groupDest)) {
+			if (takesCell(dest)) {
 				return true;
 			}
 		}
@@ -7863,14 +7920,14 @@ Bool Pathfinder::adjustDestination(Object *obj, const LocomotorSet& locomotorSet
 		for (count = delta; count>0; count--) {
 			i--;
 			limit--;
-			if (checkForAdjust(obj, locomotorSet, isHuman, i,j, layer, iRadius, center, dest, groupDest)) {
+			if (takesCell(dest)) {
 				return true;
 			}
 		}
 		for (count = delta; count>0; count--) {
 			j--;
 			limit--;
-			if (checkForAdjust(obj, locomotorSet, isHuman, i,j, layer, iRadius, center, dest, groupDest)) {
+			if (takesCell(dest)) {
 				return true;
 			}
 		}
@@ -7948,6 +8005,9 @@ Int Pathfinder::floodGroupGoalsFrom(const Coord3D *origin, PathfindLayerEnum lay
 	// ponytail: a cell is offered to the few soonest members only, so a mixed group whose soonest
 	// members all fail on one cell leaves it empty; offer it to everyone if that shows up as gaps.
 	enum { MAX_MEMBERS_TRIED_PER_CELL = 8 };
+	// A cell behind the vehicles' block turns away nearly every soldier, each after a walk back along his
+	// way in (floodSoldierBlocked): past this many the rest are not asked, and the flood goes on.
+	enum { MAX_MEMBERS_ASKED_PER_CELL = 32 };
 	const Real PAST_CLICK_ALLOWANCE = PATHFIND_CELL_SIZE_F;		// how far past the click a member may still stop
 	const Real MIN_MEMBER_SPEED = 1.0f;			// a member with no speed yet still queues, behind everybody
 
@@ -7966,6 +8026,9 @@ Int Pathfinder::floodGroupGoalsFrom(const Coord3D *origin, PathfindLayerEnum lay
 	const Bool isHuman = !(owner && owner->getPlayerType() == PLAYER_COMPUTER);
 
 	std::vector<FloodMember> arrivals( memberCount );
+	// the box round every approach vector: a cell past the click for all of it is past the click for everybody
+	Real minApproachX = 1.0f, maxApproachX = -1.0f, minApproachY = 1.0f, maxApproachY = -1.0f;
+	Bool allApproach = m_floodBlockArrival.empty();		// nobody may stand past the click, nor is on it already
 	for (Int k = 0; k < memberCount; k++)
 	{
 		FloodMember& arrival = arrivals[k];
@@ -7980,13 +8043,21 @@ Int Pathfinder::floodGroupGoalsFrom(const Coord3D *origin, PathfindLayerEnum lay
 		{
 			arrival.approachX /= arrival.approachLength;
 			arrival.approachY /= arrival.approachLength;
+			minApproachX = MIN( minApproachX, arrival.approachX );
+			maxApproachX = MAX( maxApproachX, arrival.approachX );
+			minApproachY = MIN( minApproachY, arrival.approachY );
+			maxApproachY = MAX( maxApproachY, arrival.approachY );
 		}
+		else
+			allApproach = false;
 	}
 	std::sort( arrivals.begin(), arrivals.end(), floodMemberArrivesFirst );
 
 	const Int extentWidth = m_extent.hi.x - m_extent.lo.x + 1;
 	const Int extentHeight = m_extent.hi.y - m_extent.lo.y + 1;
 	std::vector<bool> isOpened( extentWidth * extentHeight, false );
+	std::vector<bool> isTaken( extentWidth * extentHeight, false );		// under the goal of a member already placed
+	Int firstUnplaced = 0;		// into arrivals: everybody before it has a goal
 	std::vector<FloodMember> candidates;
 	std::vector<ICoord2D> wave;
 	wave.push_back( start );
@@ -8002,15 +8073,26 @@ Int Pathfinder::floodGroupGoalsFrom(const Coord3D *origin, PathfindLayerEnum lay
 		const PathfindCell::CellType type = getCell( layer, cell.x, cell.y )->getType();
 		const Bool isStandable = type == PathfindCell::CELL_CLEAR || type == PathfindCell::CELL_RUBBLE;
 
-		if (isStandable)
-		{
-			const Real cellX = ((Real)cell.x + 0.5f) * PATHFIND_CELL_SIZE_F;
-			const Real cellY = ((Real)cell.y + 0.5f) * PATHFIND_CELL_SIZE_F;
-			const Real offsetX = cellX - origin->x;
-			const Real offsetY = cellY - origin->y;
+		const Real cellX = ((Real)cell.x + 0.5f) * PATHFIND_CELL_SIZE_F;
+		const Real cellY = ((Real)cell.y + 0.5f) * PATHFIND_CELL_SIZE_F;
+		const Real offsetX = cellX - origin->x;
+		const Real offsetY = cellY - origin->y;
 
+		/* A cell that refuses everybody still opens its neighbours, but asks nobody: one under a goal handed out,
+			 one on the vehicles' block in the soldiers' own flood, one past the click for the whole approach. */
+		const Int cellIndex = (cell.x - m_extent.lo.x) + (cell.y - m_extent.lo.y) * extentWidth;
+		const Bool isOnBlock = !m_floodBlockArrival.empty() && m_floodBlockArrival[cellIndex] < FLT_MAX;
+		const Bool isPastClickForAll = allApproach
+			&& MAX( offsetX*minApproachX, offsetX*maxApproachX ) + MAX( offsetY*minApproachY, offsetY*maxApproachY ) < -PAST_CLICK_ALLOWANCE;
+
+		if (isStandable && !isTaken[cellIndex] && !isOnBlock && !isPastClickForAll)
+		{
 			candidates.clear();
-			for (Int a = 0; a < memberCount && (Int)candidates.size() < MAX_MEMBERS_TRIED_PER_CELL; a++)
+			while (isPlaced[arrivals[firstUnplaced].index])
+				firstUnplaced++;
+			Int askedCount = 0;
+			for (Int a = firstUnplaced; a < memberCount && (Int)candidates.size() < MAX_MEMBERS_TRIED_PER_CELL
+				&& askedCount < MAX_MEMBERS_ASKED_PER_CELL; a++)
 			{
 				if (isPlaced[arrivals[a].index])
 					continue;
@@ -8025,6 +8107,7 @@ Int Pathfinder::floodGroupGoalsFrom(const Coord3D *origin, PathfindLayerEnum lay
 				const Real dx = candidate.obj->getPosition()->x - cellX;
 				const Real dy = candidate.obj->getPosition()->y - cellY;
 				candidate.arrival = sqrt( dx*dx + dy*dy ) / candidate.speed;
+				askedCount++;
 				if (floodSoldierBlocked( candidate.obj, cell.x, cell.y ))
 					continue;		// a mixed group's soldier, on the vehicles' block or in their way
 				candidates.push_back( candidate );
@@ -8048,6 +8131,10 @@ Int Pathfinder::floodGroupGoalsFrom(const Coord3D *origin, PathfindLayerEnum lay
 				goals[candidates[c].index] = goal;
 				isPlaced[candidates[c].index] = true;
 				unplacedCount--;
+				const Int cellsAbove = center ? iRadius + 1 : iRadius;
+				for (Int y = cell.y - iRadius; y < cell.y + cellsAbove; y++)
+					for (Int x = cell.x - iRadius; x < cell.x + cellsAbove; x++)
+						isTaken[ (x - m_extent.lo.x) + (y - m_extent.lo.y) * extentWidth ] = true;
 				break;
 			}
 		}

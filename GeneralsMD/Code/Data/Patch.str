@@ -174,7 +174,7 @@ END
 
 // Alt and a click on a piece of the HUD, told to the allies in chat after the player's name
 GUI:CallCash
-"$%d in the bank"
+"$%s in the bank"
 END
 
 GUI:CallEnergy

@@ -15083,7 +15083,7 @@ GUI:ChatObservers
 END
 
 GUI:CallCash
-"Kasada $%d var"
+"Kasada $%s var"
 END
 
 GUI:CallEnergy

@@ -23,6 +23,7 @@
 #include "GameClient/GUICallbacks.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/TouchControls.h"
+#include "GameClient/UIStyle.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Module/SpecialPowerModule.h"
 #include "GameLogic/Object.h"
@@ -96,7 +97,7 @@ UnicodeString HudCall_words( const HudCall &call, const Player *sender )
 	UnicodeString words;
 	if( call.kind == HudCall::CALL_CASH )
 	{
-		words.format( TheGameText->fetch( "GUI:CallCash" ), call.number );
+		words.format( TheGameText->fetch( "GUI:CallCash" ), UIStyle::grouped( call.number ).str() );
 		return words;
 	}
 	if( call.kind == HudCall::CALL_ENERGY )
@@ -165,9 +166,11 @@ static Bool buttonCall( GameWindow *window, Player *local, HudCall *call )
 
 	const Bool isShortcut = command->getCommandType() == GUI_COMMAND_SPECIAL_POWER_FROM_SHORTCUT
 		|| command->getCommandType() == GUI_COMMAND_SPECIAL_POWER_CONSTRUCT_FROM_SHORTCUT;
-	Drawable *selected = TheInGameUI->getFirstSelectedDrawable();
+	// what the bar is drawn from: the selection, or the builder that stands in for an empty one
+	Drawable *shown = TheControlBar->getContextDrawable();
+	Object *const foreign = ControlBar_foreignBuilder( window );
 	Object *user = isShortcut && power != NULL ? local->findMostReadyShortcutSpecialPowerOfType( power->getSpecialPowerType() )
-		: selected != NULL ? selected->getObject() : NULL;
+		: foreign != NULL ? foreign : shown != NULL ? shown->getObject() : NULL;
 
 	call->kind = HudCall::CALL_BUTTON;
 	call->name = command->getName();

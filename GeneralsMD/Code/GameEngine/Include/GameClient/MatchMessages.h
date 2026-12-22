@@ -43,10 +43,12 @@ Bool MatchMessages_on( void );
 void MatchMessages_chat( Player *from, const UnicodeString &words, Bool toAllies, const Image *picture );
 
 /** An ally's signal as a line of chat: its sign, `word`, and the thing it was put on by picture and name.
-	* `thing` is what the local player takes it for and `owner` whose, both NULL for the ground.  A click on
-	* the line looks at `target` where it is, or at `place`. */
-void MatchMessages_signal( Player *from, SignalKind kind, const UnicodeString &word, const ThingTemplate *thing,
-	const Player *owner, ObjectID target, const Coord3D &place );
+	* A click on the line looks at `target` where it is, or at `place`. */
+void MatchMessages_signal( Player *from, SignalKind kind, const UnicodeString &word, const InGameUI::SignalTarget &target,
+	const Coord3D &place );
+
+/// is the local player on `player`'s side: himself or a mutual ally; a watcher is on everybody's
+Bool MatchMessages_isOnSideOf( const Player *player );
 
 /// a thing's button picture, else the portrait it shows when selected; NULL for one with neither
 const Image *MatchMessages_picture( const ThingTemplate *thing );

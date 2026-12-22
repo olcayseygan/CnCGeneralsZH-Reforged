@@ -1889,7 +1889,7 @@ void Player::onStructureConstructionComplete( Object *builder, Object *structure
 	if( TheControlBar )
 		TheControlBar->markUIDirty();
 
-	if( structure->isKindOf( KINDOF_FS_SUPERWEAPON ) )
+	if( IsSuperweaponInMatch( structure->getTemplate() ) )
 		MatchMessages_note( NOTE_BUILT, this, MatchMessages_picture( structure->getTemplate() ), 0, NULL, structure->getPosition() );
 
 	// This object may require us to play some EVA sounds.

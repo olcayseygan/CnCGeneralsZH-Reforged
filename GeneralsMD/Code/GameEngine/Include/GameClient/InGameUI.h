@@ -1321,6 +1321,14 @@ public:  // ********************************************************************
 		* money figure goes through here, which decides who sees it: the owner and his allies, and an
 		* observer or replay viewer, never an enemy.  Client only; logic may call it mid-tick. */
 	void addMoneyText( Int amount, const Coord3D *pos, const Player *owner );
+	/** What a signal was put on, as the local player knew it when it came: a truck that takes a disguise after
+		* that, or drops one, is no longer the thing the signal named, and nothing follows it. */
+	struct SignalTarget
+	{
+		ObjectID id;								///< INVALID_ID for the ground
+		const ThingTemplate *thing;	///< what he takes it for and whose, both NULL when he does not see it
+		const Player *owner;
+	};
 	enum SignalDecal { SIGNAL_POOL_BODY, SIGNAL_RING_BODY, SIGNAL_POOL_LIGHT, SIGNAL_RING_LIGHT, SIGNAL_DECAL_COUNT };
 	struct SignalMark
 	{
@@ -1329,7 +1337,7 @@ public:  // ********************************************************************
 		UnsignedInt dieFrame;				///< the logic frame it goes, the radar's event with it
 		Coord3D pos;
 		Coord3D origin;							///< where the sender's units stood, for on my way's line on the radar; pos without any
-		ObjectID target;						///< the unit or building it was put on, INVALID_ID for the ground: pos goes with it while the local player sees it
+		SignalTarget target;				///< pos goes with it while the local player sees it
 		Real targetHeight;					///< how far over pos the icon starts: the target's top, its altitude in it; 0 on the ground
 		Real targetRadius;					///< the target's, which the ring runs out past; 0 on the ground
 		Color color;								///< the sender's
@@ -1343,7 +1351,7 @@ public:  // ********************************************************************
 	/// the unit or building under a pixel that a signal goes on, INVALID_ID over bare ground
 	static ObjectID pickSignalTarget( const ICoord2D &pixel );
 	/// place to where a signal's target stands now, untouched while the local player does not see it
-	static void followSignalTarget( ObjectID target, Coord3D *place );
+	static void followSignalTarget( const SignalTarget &target, Coord3D *place );
 	/// the signal and, for attack, defend and help, the request to computer allies at the same spot
 	void sendSignal( SignalKind kind, const Coord3D &world, ObjectID target );
 	Bool canSendSignals( void ) const;			///< a live player in a skirmish or a network game, no replay

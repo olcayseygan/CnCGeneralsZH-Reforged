@@ -11313,6 +11313,20 @@ static const Player *knownOwner( const Object *object )
 	return disguise != NULL ? ThePlayerList->getNthPlayer( disguise->getDisguisedPlayerIndex() ) : object->getControllingPlayer();
 }
 
+static InGameUI::SignalTarget knownTarget( ObjectID id )
+{
+	const Object *seen = seenSignalTarget( id );
+	const InGameUI::SignalTarget target = { id, seen ? knownTemplate( seen ) : NULL, seen ? knownOwner( seen ) : NULL };
+	return target;
+}
+
+/// the target in sight and still what the local player knew it for, else NULL
+static Object *seenSignalTarget( const InGameUI::SignalTarget &target )
+{
+	Object *object = seenSignalTarget( target.id );
+	return object != NULL && knownTemplate( object ) == target.thing && knownOwner( object ) == target.owner ? object : NULL;
+}
+
 /// `spot`, on the water's face where water stands over it
 static Coord3D overWater( Coord3D spot )
 {
@@ -11326,11 +11340,13 @@ static Coord3D overWater( Coord3D spot )
 static Coord3D signalSpot( const Object *target, const Coord3D &at )
 {
 	Coord3D spot = at;
-	spot.z = TheTerrainLogic->getLayerHeight( at.x, at.y, target->getLayer() );
+	// an aircraft's own layer is the ground, whatever bridge it flies over
+	const PathfindLayerEnum layer = target->getLayer() == LAYER_GROUND ? TheTerrainLogic->getHighestLayerForDestination( &at ) : target->getLayer();
+	spot.z = TheTerrainLogic->getLayerHeight( at.x, at.y, layer );
 	return overWater( spot );
 }
 
-void InGameUI::followSignalTarget( ObjectID target, Coord3D *place )
+void InGameUI::followSignalTarget( const SignalTarget &target, Coord3D *place )
 {
 	if( const Object *seen = seenSignalTarget( target ) )
 		*place = signalSpot( seen, *seen->getPosition() );
@@ -11406,7 +11422,7 @@ void InGameUI::addSignalMark( SignalKind kind, const Coord3D &pos, const Coord3D
 	mark.dieFrame = dieFrame;
 	mark.pos = overWater( pos );
 	mark.origin = origin;
-	mark.target = target;
+	mark.target = knownTarget( target );
 	mark.targetHeight = 0.0f;
 	mark.targetRadius = 0.0f;
 	mark.color = color;
@@ -11565,17 +11581,17 @@ void InGameUI::announceSignal( Player *sender, SignalKind kind, ObjectID target,
 		"GUI:SignalScoutPlaced",
 		"GUI:SignalEnemyPlaced",
 	};
-	const Object *seen = seenSignalTarget( target );
+	const SignalTarget known = knownTarget( target );
 	Int slice = 0;
 	while( PING_WHEEL_SLICES[ slice ].kind != kind )
 		++slice;
 	const UnicodeString word = TheGameText->fetch( PING_WHEEL_SLICES[ slice ].label );
 	if( MatchMessages_on() )
 	{
-		MatchMessages_signal( sender, kind, word, seen ? knownTemplate( seen ) : NULL, seen ? knownOwner( seen ) : NULL, target, pos );
+		MatchMessages_signal( sender, kind, word, known, pos );
 		return;
 	}
-	const UnicodeString name = seen ? knownTemplate( seen )->getDisplayName() : UnicodeString::TheEmptyString;
+	const UnicodeString name = known.thing ? known.thing->getDisplayName() : UnicodeString::TheEmptyString;
 	const UnicodeString who = sender->getPlayerDisplayName();
 	UnicodeString line;
 	if( name.isEmpty() )

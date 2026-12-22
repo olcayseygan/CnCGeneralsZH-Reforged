@@ -68,7 +68,7 @@ namespace
 	const Int BAND_ALPHA = 165;
 
 	const Real FEED_TOP = 8.0f, FEED_PITCH = 38.0f, PLATE_HEIGHT = 34.0f;
-	const Real FEED_INSET = 8.0f, FEED_END = 2.0f, FEED_WIDEST = 600.0f;
+	const Real FEED_INSET = 8.0f, FEED_END = 12.0f, FEED_WIDEST = 600.0f;
 	const Real FEED_TAIL = 24.0f, END_PIECE = 48.0f, RUN_PIECE = 96.0f;	///< a plate's end starts TAIL before the plate does
 	const Real FEED_NAME = 15.0f, FEED_WORD = 14.0f;
 	const Int FEED_MOST = 6;
@@ -122,7 +122,7 @@ namespace
 	{
 		std::vector< Part > parts;
 		UnsignedInt born;
-		ObjectID target;																		///< what a click looks at, INVALID_ID for `place`
+		InGameUI::SignalTarget target;											///< what a click looks at, or `place` without one
 		Coord3D place;
 		Bool hasPlace;
 
@@ -148,7 +148,7 @@ namespace
 	struct Hit
 	{
 		IRegion2D box;
-		ObjectID target;
+		InGameUI::SignalTarget target;
 		Coord3D place;
 	};
 
@@ -185,6 +185,7 @@ namespace
 
 	std::vector< Line > s_chat, s_feed;										///< oldest first
 	size_t s_newer = 0;																		///< lines of chat under the open box's foot
+	Bool s_isLocalPlaying = TRUE;													///< read at the sync point, for the box is painted beside the tick
 	UnicodeString s_refusal;
 	UnsignedInt s_refusalMs = 0;
 	TextPool s_boxText = { {}, 0 }, s_screenText = { {}, 0 };
@@ -366,9 +367,10 @@ static void addFace( Line &line, const Player *player, Real width, Real height, 
 
 static Line newLine( void )
 {
+	const InGameUI::SignalTarget NOTHING = { INVALID_ID, NULL, NULL };
 	Line line;
 	line.born = TheGameLogic->getFrame();
-	line.target = INVALID_ID;
+	line.target = NOTHING;
 	line.place.zero();
 	line.hasPlace = FALSE;
 	line.event = NOTE_COUNT;
@@ -571,17 +573,17 @@ const Image *MatchMessages_picture( const ThingTemplate *thing )
 	return thing->getButtonImage() != NULL ? thing->getButtonImage() : thing->getSelectedPortraitImage();
 }
 
-void MatchMessages_signal( Player *from, SignalKind kind, const UnicodeString &word, const ThingTemplate *thing,
-	const Player *owner, ObjectID target, const Coord3D &place )
+void MatchMessages_signal( Player *from, SignalKind kind, const UnicodeString &word, const InGameUI::SignalTarget &target,
+	const Coord3D &place )
 {
 	const Real SIGN = 20.0f, SIGN_GAP = 5.0f, WORD_GAP = 7.0f;
 	Line line = chatLine( from, TRUE );
 	addPicture( line, Signal_image( "Small", kind ), SIGN, SIGN, SIGN_GAP, kind == SIGNAL_DANGER ? HARM : WHITE, Part::PICTURE );
 	addWords( line, word, CHAT_SIZE, WORD_GAP, WORDS );
-	if( thing != NULL )
+	if( target.thing != NULL )
 	{
-		addPicture( line, MatchMessages_picture( thing ), THING_WIDTH, THING_HEIGHT, THING_GAP );
-		addWords( line, thing->getDisplayName(), CHAT_SIZE, 0.0f, UIStyle::readable( clientPlayerColor( owner ) ), Part::WRAPPED );
+		addPicture( line, MatchMessages_picture( target.thing ), THING_WIDTH, THING_HEIGHT, THING_GAP );
+		addWords( line, target.thing->getDisplayName(), CHAT_SIZE, 0.0f, UIStyle::readable( clientPlayerColor( target.owner ) ), Part::WRAPPED );
 	}
 	line.target = target;
 	line.place = place;
@@ -589,8 +591,7 @@ void MatchMessages_signal( Player *from, SignalKind kind, const UnicodeString &w
 	addChat( line );
 }
 
-/// is the local player on `player`'s side: himself or a mutual ally; a watcher is on everybody's
-static Bool isOnSideOf( const Player *player )
+Bool MatchMessages_isOnSideOf( const Player *player )
 {
 	const Player *local = ThePlayerList->getLocalPlayer();
 	return !local->isPlayerActive() || player == local
@@ -634,13 +635,13 @@ static Bool isReadHere( MatchNote event, const Player *who, const Player *about 
 		return !rule.isOwnSkipped;
 	if( rule.readers == READ_BY_BOTH )
 		return about == local || !local->isPlayerActive();
-	return rule.readers == READ_BY_ALL || isOnSideOf( who ) || ( about != NULL && isOnSideOf( about ) );
+	return rule.readers == READ_BY_ALL || MatchMessages_isOnSideOf( who ) || ( about != NULL && MatchMessages_isOnSideOf( about ) );
 }
 
 static Color inkOf( MatchNote event, const Player *who )
 {
 	const EventInk ink = EVENT_RULES[ event ].ink;
-	if( ink == INK_HARM || ( ink != INK_PLAIN && !isOnSideOf( who ) ) )
+	if( ink == INK_HARM || ( ink != INK_PLAIN && !MatchMessages_isOnSideOf( who ) ) )
 		return HARM;
 	return ink == INK_GAIN ? GAIN : WORDS;
 }
@@ -649,18 +650,6 @@ static UnicodeString numbered( const WideChar *format, Int number )
 {
 	UnicodeString text;
 	text.format( format, number );
-	return text;
-}
-
-/// "12,500"
-static UnicodeString sumOf( Int number )
-{
-	const Int THOUSAND = 1000;
-	UnicodeString text;
-	if( number < THOUSAND )
-		text.format( u"%d", number );
-	else
-		text.format( u"%d,%03d", number / THOUSAND, number % THOUSAND );
 	return text;
 }
 
@@ -704,7 +693,7 @@ Bool MatchMessages_note( MatchNote event, Player *who, const Image *picture, Int
 		standing->number = event == NOTE_BOUNTY ? standing->number + number : number;
 		++standing->times;
 		if( event == NOTE_BOUNTY )
-			standing->parts[ standing->numberPart ].words = sumOf( standing->number );
+			standing->parts[ standing->numberPart ].words = UIStyle::grouped( standing->number );
 		if( event == NOTE_RANK )
 			standing->parts[ standing->numberPart ].words.format( TheGameText->fetch( EVENT_RULES[ event ].word ), number );
 		else if( standing->timesPart != 0 )
@@ -722,7 +711,7 @@ Bool MatchMessages_note( MatchNote event, Player *who, const Image *picture, Int
 	line.event = event;
 	line.who = who;
 	line.number = number;
-	line.hasPlace = place != NULL && isOnSideOf( who );
+	line.hasPlace = place != NULL && MatchMessages_isOnSideOf( who );
 	if( line.hasPlace )
 		line.place = *place;
 	addFace( line, who, FACE_WIDTH, FACE_HEIGHT, FACE_GAP );
@@ -737,7 +726,7 @@ Bool MatchMessages_note( MatchNote event, Player *who, const Image *picture, Int
 	{
 		addWords( line, UnicodeString( u"$" ), FEED_NAME, SIGN_GAP, MONEY );
 		line.numberPart = line.parts.size();
-		addWords( line, sumOf( number ), FEED_NAME, GAP, PAPER );
+		addWords( line, UIStyle::grouped( number ), FEED_NAME, GAP, PAPER );
 	}
 	if( EVENT_RULES[ event ].word != NULL )
 	{
@@ -898,6 +887,7 @@ void MatchMessages_draw( void )
 {
 	s_hits.clear();
 	s_screenText.used = 0;
+	s_isLocalPlaying = ThePlayerList->getLocalPlayer()->isPlayerActive();
 	drawFeed();
 	const Placement at = barPlacement();
 	if( !IsInGameChatActive() )
@@ -959,11 +949,6 @@ Bool MatchMessages_click( const ICoord2D *mouse, Bool cancel )
 }
 
 // The open box -----------------------------------------------------------------------------------
-static Bool isLocalPlaying( void )
-{
-	return ThePlayerList->getLocalPlayer()->isPlayerActive();
-}
-
 /// the furthest back the box goes: the oldest line on its top row
 static size_t mostNewer( void )
 {
@@ -986,7 +971,7 @@ void MatchMessages_scroll( Int lines )
 /// a beaten player and a watcher write to the watchers alone, so they have the one audience key
 static Bool isKeyShown( Int key )
 {
-	return key != BOX_ALLIES || isLocalPlaying();
+	return key != BOX_ALLIES || s_isLocalPlaying;
 }
 
 static Bool isKeyOn( Int key )
@@ -1031,7 +1016,7 @@ static void drawKey( const Placement &at, Int key, Int hovered )
 	name.format( "%s%s", BOX_KEY_ART[ key ], state );
 	const IRegion2D box = at.rect( BOX_KEYS[ key ] );
 	drawPiece( sidePiece( name.str() ), box );
-	const char *const label = key == BOX_CLEAR ? "GUI:Clear" : !isAudience ? NULL : !isLocalPlaying() ? "GUI:ChatObservers"
+	const char *const label = key == BOX_CLEAR ? "GUI:Clear" : !isAudience ? NULL : !s_isLocalPlaying ? "GUI:ChatObservers"
 		: key == BOX_ALLIES ? "GUI:ChatAllies" : "GUI:ChatEveryone";
 	if( label == NULL )
 		return;

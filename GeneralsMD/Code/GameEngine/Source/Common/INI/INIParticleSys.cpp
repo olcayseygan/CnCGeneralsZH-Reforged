@@ -60,11 +60,15 @@ void INI::parseParticleSystemDefinition( INI* ini )
 	}
 
 	// a map's rules file edits the template every system of that name is made from
-	if (ini->getLoadType() == INI_LOAD_CREATE_OVERRIDES)
+	const Bool fromMap = ini->getLoadType() == INI_LOAD_CREATE_OVERRIDES;
+	if (fromMap)
 		TheParticleSystemManager->rememberTemplateBeforeMapINI( sysTemplate );
 
 	// parse the ini definition
 	ini->initFromINI( sysTemplate, sysTemplate->getFieldParse() );
+
+	if (fromMap)
+		TheParticleSystemManager->finishTemplateAfterMapINI( sysTemplate );
 
 	// a system only the fork has stays a name a weapon or a saved game can hold, and emits nothing, unless
 	// it is a Superweapon General's copy of one of EA's: then it is that system, as he had it.  One that

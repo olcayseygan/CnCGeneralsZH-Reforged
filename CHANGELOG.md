@@ -24,6 +24,8 @@ Explosions lose their black. A tank that blew up sent a straight pole of soot ov
 
 A badly damaged building stood under a fence of thin black poles, one straight up from every scorched corner. Each corner now gives off a soft grey column that leans with the wind, the ones over a fire lit orange at the foot, and the dust that jumps off a building as it takes the hit is the same folded smoke. A base with eight burning buildings on screen draws in the same time as before.
 
+Everything else that smokes or kicks up dust followed: wheels and tracks, the dozer's exhaust, factory chimneys, the steam over a Scud Storm's grates, the dust of a building going up or coming down, toxin clouds rising from a wreck, and the great ring that rolls out under a nuclear blast. That is 317 effects, each keeping the colour, size and length of life EA gave it apart from a little whiter steam and sandier wheel dust. A crowded battle draws in the same time as before. Mist over water and the glow around a repairing or frenzied unit stay soft, as they should.
+
 A big rocket used to climb off its launcher over a few pale wisps. A nuclear missile now goes up out of a white cloud that rolls out over the whole silo and stands there for six seconds, and a Scud or a Tomahawk leaves one half as long-lived round its truck, with a solid column of smoke behind the rocket all the way up. With every big launcher on the map firing in the same second a picture takes a third of a millisecond longer at 1080p; an ordinary tank battle takes a tenth. Direct3D 9 gets the same smoke without the melting between pictures. Only the picture changed, so replays and online games are unaffected.
 
 ## A battlefield keeps its wrecks

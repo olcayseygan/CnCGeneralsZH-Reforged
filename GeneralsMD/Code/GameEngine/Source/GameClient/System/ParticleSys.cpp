@@ -657,6 +657,33 @@ Bool particleSmokeIsDecorative( const char *name )
 }
 
 // ------------------------------------------------------------------------------------------------
+/** Each card's mean brightness where it is solid, measured on the texture the Reforged look loads,
+ * over ReforgedSmokeBillow's 0.67.  The colour keys were picked for the card they tint: EA's black
+ * soot is a mid grey on a dark card. */
+// ------------------------------------------------------------------------------------------------
+Real particleSmokeCardBrightness( const char *textureName )
+{
+	static const struct { const char *name; Real brightness; } CARDS[] =
+	{
+		{ "EXCloud01.tga",					0.76f },
+		{ "EXCloud02.tga",					1.25f },
+		{ "EXSmokePuff.tga",				0.55f },
+		{ "EXSmokePuf01.tga",				0.34f },
+		{ "EXSmokePuf07.tga",				1.09f },
+		{ "EXSmokNew1.tga",					0.31f },
+		{ "EXSmokNew2.tga",					1.03f },
+		{ "EXAvalancheCloud1.tga",	1.24f },
+		{ "ReforgedSmokeLoop.tga",	0.61f },
+	};
+
+	for( Int i = 0; i < (Int)(sizeof(CARDS) / sizeof(CARDS[0])); ++i )
+		if (stricmp( textureName, CARDS[ i ].name ) == 0)
+			return CARDS[ i ].brightness;
+
+	return 0.0f;
+}
+
+// ------------------------------------------------------------------------------------------------
 /** The ceiling "-smoke" needs.  A cloud that lives N times as long has N times as much of itself
  * in the air at once, and the eviction that enforces the shipped ceiling takes the oldest particle
  * first - which is the smoke, every time. */
@@ -1171,6 +1198,14 @@ ParticleSystemInfo::ParticleSystemInfo()
 	m_windMotionEndAngle = m_windMotionEndAngleMin;
 	m_windMotionMovingToEndAngle = TRUE;
 	m_volumeParticleDepth = DEFAULT_VOLUME_PARTICLE_DEPTH;
+
+	m_flipbookGridLog2 = 0;
+	m_flipbookVariants = 1;
+	m_flipbookRate = 0.0f;
+	m_flipbookRandomStart = FALSE;
+	m_flipbookMirror = FALSE;
+	m_flipbookSunSide = FALSE;
+	m_softSmoke = FALSE;
 
 }
 
@@ -2286,6 +2321,10 @@ Particle *ParticleSystem::createParticle( const ParticleInfo *info,
 			// after the command line is parsed
 			Int shippedCap = TheGlobalData->getEffectiveParticleCap();
 			Int particleCap = particleSmokeParticleCap( shippedCap, TheGlobalData->m_smokeThickness );
+			// The GPU pool draws no flipbook, and the smoke that used to spill into it is one now: a
+			// quarter more room holds what a crowded battle had there, or it eats the fires instead.
+			if (TheParticleSystemManager->acceptsGpuParticles())
+				particleCap += particleCap / 4;
 			int numInExcess = TheParticleSystemManager->getParticleCount() - (UnsignedInt)particleCap;
 			if ( numInExcess > 0)
 			{
@@ -3592,6 +3631,24 @@ void ParticleSystem::xfer( Xfer *xfer )
 	// base class info
 	ParticleSystemInfo::xfer( xfer );
 
+	// The template says how the card is cut into frames, so a system from a save made on another card,
+	// by an older build or under Classic Graphics, takes the template's whole look.  Its own card would
+	// draw one 64th of a cloud, and its own colours were picked for a card half as bright.
+	if( xfer->getXferMode() == XFER_LOAD && m_particleTypeName.compareNoCase( m_template->m_particleTypeName ) != 0 )
+	{
+		m_particleType = m_template->m_particleType;
+		m_shaderType = m_template->m_shaderType;
+		m_particleTypeName = m_template->m_particleTypeName;
+		m_angleZ = m_template->m_angleZ;
+		m_angularRateZ = m_template->m_angularRateZ;
+		for( Int keyframe = 0; keyframe < MAX_KEYFRAMES; ++keyframe )
+		{
+			m_alphaKey[ keyframe ] = m_template->m_alphaKey[ keyframe ];
+			m_colorKey[ keyframe ] = m_template->m_colorKey[ keyframe ];
+		}
+		m_colorScale = m_template->m_colorScale;
+	}
+
 	// particle system ID
 	const ParticleSystemID idBeforeXfer = m_systemID;
 	xfer->xferUser( &m_systemID, sizeof( ParticleSystemID ) );
@@ -3826,6 +3883,7 @@ const FieldParse ParticleSystemTemplate::m_fieldParseTable[] =
 	{ "FlipbookVariants",						INI::parseUnsignedByte,								NULL,		offsetof( ParticleSystemTemplate, m_flipbookVariants ) },
 	{ "FlipbookMirror",							INI::parseBool,												NULL,		offsetof( ParticleSystemTemplate, m_flipbookMirror ) },
 	{ "FlipbookSunSide",						INI::parseBool,												NULL,		offsetof( ParticleSystemTemplate, m_flipbookSunSide ) },
+	{ "SoftSmoke",									INI::parseBool,												NULL,		offsetof( ParticleSystemTemplate, m_softSmoke ) },
 
 	{ "Lifetime",								SPEED_FIELD( ParticleSystemTemplate, m_lifetime ) },
 	{ "SystemLifetime",					SPEED_FIELD( ParticleSystemTemplate, m_systemLifetime ) },
@@ -4003,12 +4061,6 @@ ParticleSystemTemplate::ParticleSystemTemplate( const AsciiString &name ) :
 	m_fireLook = FALSE;
 	m_heatHaze = FALSE;
 	m_emissive = FALSE;
-	m_flipbookGridLog2 = 0;
-	m_flipbookRate = 0.0f;
-	m_flipbookRandomStart = FALSE;
-	m_flipbookVariants = 1;
-	m_flipbookMirror = FALSE;
-	m_flipbookSunSide = FALSE;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -4071,6 +4123,51 @@ void ParticleSystemTemplate::forceSmokeBoost( const SmokeBoost &boost )
 
 	if (m_priority < PRIORITY_FLOOR)
 		m_priority = PRIORITY_FLOOR;
+}
+
+// ------------------------------------------------------------------------------------------------
+Bool ParticleSystemTemplate::foldSmoke( void )
+{
+	// ReforgedSmokeBillow: four puffs of sixteen frames in one 8 by 8 atlas, painted with the sun on
+	// their left, so a card may lean but not turn its lit side away.
+	const char *const FOLDED_SMOKE_TEXTURE = "ReforgedSmokeBillow.tga";
+	const UnsignedByte FOLDED_SMOKE_GRID_LOG2 = 3;
+	const UnsignedByte FOLDED_SMOKE_VARIANTS = 4;
+	const Real FOLDED_SMOKE_LEAN = 0.3f;									// radians
+	const Real FOLDED_SMOKE_RETAIL_SPIN = 0.004f;					// radians a retail frame
+
+	// a card laid on the ground or turned toward its emitter has no sunny side
+	if (m_softSmoke || m_particleType != PARTICLE || m_shaderType != ALPHA || m_isGroundAligned || m_isParticleUpTowardsEmitter)
+		return FALSE;
+
+	const Real brightness = particleSmokeCardBrightness( m_particleTypeName.str() );
+	if (brightness == 0.0f)
+		return FALSE;
+
+	m_particleTypeName = FOLDED_SMOKE_TEXTURE;
+	m_flipbookGridLog2 = FOLDED_SMOKE_GRID_LOG2;
+	m_flipbookVariants = FOLDED_SMOKE_VARIANTS;
+	m_flipbookSunSide = TRUE;
+	m_flipbookMirror = FALSE;
+	m_flipbookRandomStart = FALSE;
+	m_flipbookRate = 0.0f;
+
+	m_angleZ.setRange( -FOLDED_SMOKE_LEAN, FOLDED_SMOKE_LEAN );
+	m_angularRateZ.raw().setRange( -FOLDED_SMOKE_RETAIL_SPIN, FOLDED_SMOKE_RETAIL_SPIN );
+
+	for( Int keyframe = 0; keyframe < MAX_KEYFRAMES; ++keyframe )
+	{
+		RGBColor &color = m_colorKey[ keyframe ].color;
+		color.red = min( color.red * brightness, 1.0f );
+		color.green = min( color.green * brightness, 1.0f );
+		color.blue = min( color.blue * brightness, 1.0f );
+	}
+
+	// added to the key every frame, so it counts at the same rate
+	GameClientRandomVariable &colorScale = m_colorScale.raw();
+	colorScale.setRange( colorScale.getMinimumValue() * brightness, colorScale.getMaximumValue() * brightness, colorScale.getDistributionType() );
+
+	return TRUE;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -4225,6 +4322,14 @@ void ParticleSystemManager::init( void )
 		DEBUG_LOG(("Smoke Off: %d of %d particle systems make no particles\n", hidden, (Int)m_templateMap.size()));
 	}
 
+	// Every smoke and dust still on an old soft card wears the folded sheet.  Last, so what foldSmokeOf
+	// keeps for a map.ini has the changes above in it.
+	Int folded = 0;
+	for( TemplateMap::iterator it = m_templateMap.begin(); it != m_templateMap.end(); ++it )
+		if( foldSmokeOf( it->second ) )
+			++folded;
+	DEBUG_LOG(("Folded smoke: %d of %d particle systems\n", folded, (Int)m_templateMap.size()));
+
 	// sanity, our lists must be empty!!
 	for( Int i = 0; i < NUM_PARTICLE_PRIORITIES; ++i )
 	{
@@ -4290,14 +4395,48 @@ void ParticleSystemManager::reset( void )
 		ParticleSystemTemplate *sysTemplate = m_beforeMapOverrides[ i ].first;
 		(ParticleSystemInfo &)*sysTemplate = m_beforeMapOverrides[ i ].second;
 		sysTemplate->m_slaveTemplate = NULL;
+		foldSmokeOf( sysTemplate );
 	}
 	m_beforeMapOverrides.clear();
 }
 
 // ------------------------------------------------------------------------------------------------
+Bool ParticleSystemManager::foldSmokeOf( ParticleSystemTemplate *sysTemplate )
+{
+	m_beforeFold.erase( sysTemplate );
+
+	// Classic Graphics keeps EA's cards; the destructor's reset may come after the global data has gone
+	const ParticleSystemInfo asWritten = *sysTemplate;
+	if( TheGlobalData == NULL || TheGlobalData->m_classicGraphics || !sysTemplate->foldSmoke() )
+		return FALSE;
+
+	m_beforeFold.insert( std::make_pair( sysTemplate, asWritten ) );
+	return TRUE;
+}
+
+// ------------------------------------------------------------------------------------------------
+/** A map's block names EA's card and EA's colours for it, so it edits the system as it read before
+	* the fold and starts from a card of one frame. */
+// ------------------------------------------------------------------------------------------------
 void ParticleSystemManager::rememberTemplateBeforeMapINI( ParticleSystemTemplate *sysTemplate )
 {
+	const std::map< ParticleSystemTemplate *, ParticleSystemInfo >::const_iterator beforeFold = m_beforeFold.find( sysTemplate );
+	if( beforeFold != m_beforeFold.end() )
+		(ParticleSystemInfo &)*sysTemplate = beforeFold->second;
+
 	m_beforeMapOverrides.push_back( std::make_pair( sysTemplate, (const ParticleSystemInfo &)*sysTemplate ) );
+	sysTemplate->m_flipbookGridLog2 = 0;
+}
+
+// ------------------------------------------------------------------------------------------------
+void ParticleSystemManager::finishTemplateAfterMapINI( ParticleSystemTemplate *sysTemplate )
+{
+	// a block that said nothing of the card or its frames leaves both as they were
+	const ParticleSystemInfo &before = m_beforeMapOverrides.back().second;
+	if( sysTemplate->m_flipbookGridLog2 == 0 && sysTemplate->m_particleTypeName.compareNoCase( before.m_particleTypeName ) == 0 )
+		sysTemplate->m_flipbookGridLog2 = before.m_flipbookGridLog2;
+
+	foldSmokeOf( sysTemplate );
 }
 
 // ------------------------------------------------------------------------------------------------

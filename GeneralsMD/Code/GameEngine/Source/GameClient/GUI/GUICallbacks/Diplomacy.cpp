@@ -1135,12 +1135,12 @@ static void makeTouchWindows( void )
 {
 	if (theTouchRows != NULL || theWindow == NULL)
 		return;
-	static Int oneColumn[ 1 ] = { 100 };
 	ListboxData listData;
 	memset( &listData, 0, sizeof( listData ) );
 	listData.listLength = 200;
+	// one column takes the whole width and needs no columnWidthPercentage.  The list box deletes that array
+	// with itself, so it may never be one of ours: a static one here aborted Android's free()
 	listData.columns = 1;
-	listData.columnWidthPercentage = oneColumn;
 	listData.autoScroll = TRUE;
 	listData.autoPurge = TRUE;
 	listData.scrollIfAtEnd = TRUE;
@@ -1871,6 +1871,13 @@ void PopulateInGameDiplomacyPopup( void )
 		{
 			const Bool isInGame = seatInGame(slot, slotNum);
 			Player *player = playerInSlot(slotNum);
+			// a seat the match made no Player for has no row, as on the touch sheet (drawTouchPlayers)
+			if (player == NULL)
+			{
+				DEBUG_LOG(("DIPLOMACY frame %d: seat %d has no player, state %d template %d team %d, game mode %d\n", TheGameLogic->getFrame(),
+					slotNum, (Int)slot->getState(), slot->getPlayerTemplate(), slot->getTeamNumber(), (Int)TheGameLogic->getGameMode()));
+				continue;
+			}
 
 			if (slot->isHuman() && TheGameInfo->getLocalSlotNum() != slotNum && isInGame)
 			{

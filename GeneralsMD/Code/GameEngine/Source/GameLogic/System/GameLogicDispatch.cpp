@@ -32,6 +32,8 @@
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
+#include <cmath>
+
 #include "Lib/WideCharFns.h"
 
 #include "Common/ActionManager.h"
@@ -2856,8 +2858,14 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 		// machine that does not stay in step.
 		case GameMessage::MSG_PLACE_SIGNAL:
 		{
-			Int kind = msg->getArgument( 1 )->integer;
-			if( kind < 0 || kind >= SIGNAL_KIND_COUNT )
+			if( msg->getArgumentCount() < 2 || msg->getArgumentDataType( 0 ) != ARGUMENTDATATYPE_LOCATION
+					|| msg->getArgumentDataType( 1 ) != ARGUMENTDATATYPE_INTEGER
+					|| ( msg->getArgumentCount() > 2 && msg->getArgumentDataType( 2 ) != ARGUMENTDATATYPE_OBJECTID ) )
+				break;
+			const Coord3D pos = msg->getArgument( 0 )->location;
+			const Int kind = msg->getArgument( 1 )->integer;
+			// a position that is no number passes every bounds test the mark's drawing makes with it
+			if( kind < 0 || kind >= SIGNAL_KIND_COUNT || !std::isfinite( pos.x + pos.y + pos.z ) )
 				break;
 
 			// one a second per player, held here rather than at the key so every machine applies it
@@ -2873,8 +2881,6 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 				localPlayer->getRelationship( thisPlayer->getDefaultTeam() ) == ALLIES;
 			if( thisPlayer != localPlayer && !mutualAllies && !localPlayer->isPlayerObserver() )
 				break;
-
-			Coord3D pos = msg->getArgument( 0 )->location;
 
 			// on my way is drawn on the radar from where the sender's selection stands
 			Coord3D origin = pos;

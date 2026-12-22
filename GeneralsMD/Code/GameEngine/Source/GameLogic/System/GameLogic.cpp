@@ -4352,6 +4352,7 @@ void GameLogic::prepareAwakeRun()
 {
 	const Int MODULES_PER_JOB = 64;
 	std::vector<SleepyEntry> &running = m_awakeRuns[m_awakeRunning];
+	ThePartitionManager->prepareJobGathers();
 	JobSystem::parallel_for((Int)running.size(), MODULES_PER_JOB, prepareAwakeModuleJob, running.data());
 }
 

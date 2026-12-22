@@ -117,6 +117,9 @@ enum AIStateType : Int
 extern Bool outOfWeaponRangeObject( State *thisState, void* userData );
 extern Bool outOfWeaponRangePosition( State *thisState, void* userData );
 extern Bool wantToSquishTarget( State *thisState, void* userData );
+
+/// what an attack move looks for in one frame's update: nothing, anything it may close with, or what its weapon reaches from here
+enum AttackMoveScan { ATTACK_MOVE_NO_SCAN, ATTACK_MOVE_SCANS_ROUND, ATTACK_MOVE_SCANS_IN_REACH };
 	
 //-----------------------------------------------------------------------------------------------------------
 /**
@@ -167,7 +170,7 @@ public:
 	StateReturnType setTemporaryState( StateID newStateID, Int frameLimitCoount );			///< change the temporary state of the machine, and number of frames limit.
 	StateID getTemporaryState(void) const {return m_temporaryState?m_temporaryState->getID():INVALID_STATE_ID;}
 
-	Bool attackMoveScansThisFrame( UnsignedInt now );		///< will AIAttackMoveToState look for a target in this frame's update?
+	AttackMoveScan getAttackMoveScan( UnsignedInt now );	///< how will AIAttackMoveToState look for a target in this frame's update?
 	Bool marchesOnThisFrame( UnsignedInt now );					///< will this frame's update find the unit on its way and leave it at that?
 
 public:	// overrides.
@@ -601,6 +604,7 @@ public:
 	virtual Bool isAttack() const { return m_attackMoveMachine ? m_attackMoveMachine->isInAttackState() : FALSE; }
 	// the clock first: it sits in this state, the sub-machine's state is two reads further on
 	Bool scansThisFrame( UnsignedInt now ) const { return now >= m_frameToScanOn && m_attackMoveMachine->isInIdleState(); }
+	Bool scansOnlyInReach( UnsignedInt now );
 	Bool onlyMovesThisFrame( UnsignedInt now ) const { return now < m_frameToScanOn && m_frameToSleepUntil < now && m_attackMoveMachine->isInIdleState(); }
 	virtual StateReturnType onEnter();
 	virtual void onExit( StateExitType status );
@@ -629,7 +633,8 @@ protected:
 	void clearUntouchables( void );
 	Object *findRetaliationTarget( void );			///< whoever is shooting us right now, if we can shoot back
 	Bool canHitFromHere( const Object *victim );	///< can we shoot it without moving an inch?
-	Bool mayEngageYet( void );									///< has the required progress toward the goal been made?
+	Object *findShooterToTurnOn( Bool owesProgress, UnsignedInt now );
+	Bool owesProgressTowardGoal( void ) const;	///< is the required progress toward the goal still to be made?
 	void requireProgressTowardGoal( void );			///< refuse to fight again until we are closer to the goal
 
 	CommandSourceType	m_commandSrc;		// Original command source.  We switch to CMD_FROM_AI when auto-acquiring.

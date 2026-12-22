@@ -392,6 +392,7 @@ AIUpdateInterface::AIUpdateInterface( Thing *thing, const ModuleData* moduleData
 	m_crowdAim = 0.0f;
 	m_crowdAimValid = FALSE;
 	m_crowdScan.valid = FALSE;
+	m_crowdScanFrame = FOREVER;
 	m_noProgress = 0;
 	m_headOnFrames = 0;
 	m_heldFrames = 0;
@@ -1330,6 +1331,7 @@ void AIUpdateInterface::prepareUpdate()
 {
 	if (m_path)
 		m_path->sampleFlowFieldAhead(getObject());
+	scanCrowdAhead();
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1804,9 +1806,9 @@ The way to have a higher priority is:
 3. If exactly tied (usually beacause both units got unfortunately snapped to the same location), ObjectID is used
 to break the tie. 
 */
-Bool AIUpdateInterface::hasHigherPathPriority(AIUpdateInterface *otherAI) const
+Bool AIUpdateInterface::hasHigherPathPriority(const AIUpdateInterface *otherAI) const
 {
-	Object *other = otherAI->getObject();
+	const Object *other = otherAI->getObject();
 
 	// Dozers have highest priority.
 	if (getObject()->isKindOf(KINDOF_DOZER) && !other->isKindOf(KINDOF_DOZER)) {
@@ -1900,7 +1902,7 @@ Bool AIUpdateInterface::blockedBy(Object *other)
 }
 
 //-------------------------------------------------------------------------------------------------
-Bool AIUpdateInterface::wouldBeBlockedBy(Object *other, Bool &meetsHeadOn) const
+Bool AIUpdateInterface::wouldBeBlockedBy(const Object *other, Bool &meetsHeadOn) const
 {
 	Coord3D goalPos = *getStateMachine()->getGoalPosition();
 	const Object *obj = getObject();
@@ -1910,7 +1912,7 @@ Bool AIUpdateInterface::wouldBeBlockedBy(Object *other, Bool &meetsHeadOn) const
 	Bool canCrush = obj->canCrushOrSquish(other, TEST_CRUSH_OR_SQUISH);
 	if (canCrush) return FALSE; // just run over them.
 
-	AIUpdateInterface* aiOther = other->getAI();
+	const AIUpdateInterface* aiOther = other->getAI();
 
 	if (!aiOther) return FALSE; // Ignore it.
 	if (!aiOther->isDoingGroundMovement()) {
@@ -2149,6 +2151,70 @@ void AIUpdateInterface::addSideStep(const Coord2D &away)
 }
 
 //-------------------------------------------------------------------------------------------------
+/** The cases processCollision answers with an order, to him or to us, or with the rescue ladder are left
+	 to it.  The clocks are asked before the rest of what each of those wants: they are near and rarely due. */
+Bool AIUpdateInterface::onlyWaitsBehind(Object *other) const
+{
+	if (!getObject()->isKindOf(KINDOF_VEHICLE) || !other->isKindOf(KINDOF_VEHICLE) || other->isAIHaltedByDisable()
+			|| getObject()->getID() == (ObjectID)TheGlobalData->m_traceMoveID)
+		return FALSE;
+
+	const AIUpdateInterface *aiOther = other->getAI();
+	if (!aiOther->isMoving())
+	{
+		const Bool flowRouteAsks = m_noProgress > STUCK_PRESS_FRAMES && (m_noProgress - 1) % STUCK_PRESS_FRAMES == 0;
+		const Bool queueAsks = m_crowdQueued > CROWD_FAN_FRAMES * 2 && !crowdOutranksMe(other);
+		return !flowRouteAsks && !queueAsks;
+	}
+
+	Bool meetsHeadOn = FALSE;
+	const Bool deadlocked = crowdOutranksMe(other) && aiOther->wouldBeBlockedBy(getObject(), meetsHeadOn);
+	return !aiOther->isWaitingForPath() && !deadlocked;
+}
+
+//-------------------------------------------------------------------------------------------------
+AIUpdateInterface::LightTouch AIUpdateInterface::describeLightTouch(TouchEffect effect, Object *other) const
+{
+	LightTouch touch;
+	touch.m_heldUp = effect == TOUCH_HOLDS_UP;
+	touch.m_stepsAside = !touch.m_heldUp || edgesAwayFrom(other);
+	touch.m_away = sideStepFrom(other);
+	touch.m_allowedSpeed = calculateMaxBlockedSpeed(other);
+	touch.m_byParked = !other->getAI()->isMoving();
+	return touch;
+}
+
+//-------------------------------------------------------------------------------------------------
+void AIUpdateInterface::takeLightTouch(const LightTouch &touch)
+{
+	if (touch.m_stepsAside)
+		addSideStep(touch.m_away);
+	if (touch.m_heldUp)
+		holdUp(touch.m_allowedSpeed, touch.m_byParked);
+}
+
+//-------------------------------------------------------------------------------------------------
+/** What processCollision does to a unit that onlyWaitsBehind.  Whether the unit still has to turn is
+	 asked at its first such touch of the tick: it stands where it stood at every one of them. */
+void AIUpdateInterface::holdUp(Real allowedSpeed, Bool byParked)
+{
+	const Bool heldAlready = m_isBlocked;
+	m_isBlocked = TRUE;
+	m_curMaxBlockedSpeed = std::min(m_curMaxBlockedSpeed, allowedSpeed);
+	if (m_blockedFrames == 0)
+		m_blockedFrames = 1;
+
+	// not on a flow route: see processCollision
+	const Bool mayBeStuck = byParked && !m_isBlockedAndStuck && (getPath() == NULL || !getPath()->isFlowFieldPath());
+	if (!mayBeStuck && (heldAlready || m_blockedFrames == 1))
+		return;
+	if (needToRotate())
+		m_blockedFrames = 1;
+	else if (mayBeStuck)
+		m_isBlockedAndStuck = TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
 TouchEffect AIUpdateInterface::getTouchEffect(Object *other) const
 {
 	if (isAiInDeadState())
@@ -2167,8 +2233,11 @@ TouchEffect AIUpdateInterface::getTouchEffect(Object *other) const
 		if (walksRound(other))
 			return TOUCH_STEPS_ASIDE;
 		Bool meetsHeadOn = FALSE;
-		if (wouldBeBlockedBy(other, meetsHeadOn) || meetsHeadOn)
+		const Bool blocked = wouldBeBlockedBy(other, meetsHeadOn);
+		if (meetsHeadOn)
 			return TOUCH_ACTS;
+		if (blocked)
+			return onlyWaitsBehind(other) ? TOUCH_HOLDS_UP : TOUCH_ACTS;
 		return edgesAwayFrom(other) ? TOUCH_STEPS_ASIDE : TOUCH_DOES_NOTHING;
 	}
 
@@ -3566,12 +3635,12 @@ void AIUpdateInterface::crowdAskBehindToBackOff( const Coord2D& tan )
 }
 
 //-------------------------------------------------------------------------------------------------
-void AIUpdateInterface::crowdSteer( Coord3D& goalPos, Real& speed )
+Int AIUpdateInterface::takeCrowdLane()
 {
 	Object *self = getObject();
 	Path *path = getPath();
 	if (path == NULL || m_curLocomotor == NULL)
-		return;
+		return -1;
 
 	/* Only units that were sent somewhere as a group.  A group order hands every member a lane
 		 before the paths exist, and that hand-out is the flag: no lane handed down, no band, and the
@@ -3579,22 +3648,7 @@ void AIUpdateInterface::crowdSteer( Coord3D& goalPos, Real& speed )
 		 road with, and the rules below then cost it real time - they are written to resolve traffic,
 		 and a single vehicle repositioning inside a firefight is not traffic. */
 	if (!m_hasPendingCrowdLat && !m_crowdLatValid)
-		return;
-
-	/* Foot soldiers get no band and no traffic rules, on either side of the question.  Infantry walks
-		 through infantry - the bodies interpenetrate, retail lets them, and a squad sent across a map
-		 is meant to arrive as a squad on one line rather than as a rank spread over sixty feet of
-		 road.  Every rule below is written for bodies that cannot share ground: give way, queue,
-		 brake, fan out.  Applied to a platoon they are a machine for pulling it apart, which is what a
-		 group of riflemen ordered across open ground was visibly doing.  A vehicle does not get the
-		 rules for them either (the scan below skips them): it drives over them, and braking for a man
-		 it is about to walk through is a stop for nothing.
-
-		 What a foot soldier keeps is the wedge rescue.  Returning out of this function for infantry
-		 was measured and it is not free: it takes the rescue away with everything else, and stuck
-		 units went from 1.3 a match to 16.0.  So the ladder below still runs for him and only the
-		 lane is held at nothing. */
-	const Bool foot = self->isKindOf( KINDOF_INFANTRY );
+		return -1;
 
 	/* The band is measured once per route.  m_crowdSample = -1 is the latch for a route too short
 		 to have one, without which a unit driving the last two cells of its path re-probes two
@@ -3602,13 +3656,13 @@ void AIUpdateInterface::crowdSteer( Coord3D& goalPos, Real& speed )
 	if (m_corridor == NULL)
 	{
 		if (m_crowdSample < 0)
-			return;
+			return -1;
 		CrowdCorridor *corr = new CrowdCorridor;
 		if (!corr->build( self, m_locomotorSet, path ))
 		{
 			delete corr;
 			m_crowdSample = -1;
-			return;
+			return -1;
 		}
 		m_corridor = corr;
 		m_crowdSample = 0;
@@ -3621,14 +3675,13 @@ void AIUpdateInterface::crowdSteer( Coord3D& goalPos, Real& speed )
 	m_crowdSample = i;
 
 	const CrowdCorridor::Sample& here = m_corridor->at( i );
-	const Real myR = self->getGeometryInfo().getBoundingCircleRadius();
 
 	/* The last cell of the route is arrival, and arrival is not a formation problem.  Only the last
 		 cell: standing the rules down over the last four instead - on the theory that a short hop
 		 inside a firefight is not a march - measures three times worse (298 blocked unit-frames per
 		 1000 against 108).  Short hops are exactly where units are packed tightest. */
 	if (m_corridor->length() - here.along < PATHFIND_CELL_SIZE_F)
-		return;
+		return -1;
 
 	if (!m_crowdLatValid)
 	{
@@ -3642,46 +3695,69 @@ void AIUpdateInterface::crowdSteer( Coord3D& goalPos, Real& speed )
 		m_crowdLatValid = TRUE;
 		m_crowdSide = (here.left >= here.right) ? 1 : -1;
 	}
+	return i;
+}
 
+//-------------------------------------------------------------------------------------------------
+/** Who is round us is asked every CROWD_SCAN_FRAMES frames, not every frame, offset by id so a
+	* group does not all ask on the same one.  The scan was half of what a driving vehicle cost in an
+	* 840-unit right click.  Everything the rules do with the answer still runs every frame, so
+	* every filter and rate keeps its timing, and the one neighbour that can stop us, the blocker, is
+	* re-read live each frame: only which unit it is may be a few frames old.  A new route or a new
+	* order always looks on its first frame, so no order waits for the stagger, and a unit that is
+	* getting nowhere looks every frame, because a jam is where a stale answer costs. */
+Bool AIUpdateInterface::isCrowdScanDue() const
+{
 	const UnsignedInt now = TheGameLogic->getFrame();
+	if (m_crowdScan.valid && m_crowdScanFrame == now)
+		return FALSE;			// taken before the turns began (scanCrowdAhead)
+	return m_noProgress > STUCK_PRESS_FRAMES || AIUpdate_crowdScanDue( m_crowdScan.valid, now, (UnsignedInt)getObject()->getID() );
+}
 
-	/* How long this unit has been asking to move and not moving is not counted here any more, and
-		 neither is the backing out that answers it.  Both live in updateProgress and stuckRescue,
-		 which run for every unit that is trying to drive somewhere rather than only for the ones a
-		 group order happened to hand a lane to.  All that is left of it here is the courtesy switch:
-		 a unit that has got nowhere for a third of a second has already given way, braked and queued,
-		 and every one of those is now costing it the speed it needs to push through. */
-	const Bool pressing = m_noProgress > STUCK_PRESS_FRAMES;
+//-------------------------------------------------------------------------------------------------
+/** The neighbours are read and nothing but this unit's own scan is written, so everybody due looks at
+	* once, on the job pool: one after another, the looks were a tenth of the tick of a battle of ten thousand. */
+void AIUpdateInterface::scanCrowdAhead()
+{
+	const Object *self = getObject();
+	if (m_corridor == NULL || !m_crowdLatValid || m_curLocomotor == NULL || m_locomotorGoalType != POSITION_ON_PATH
+		|| m_path == NULL || m_path->isFlowFieldPath() || self->isKindOf( KINDOF_INFANTRY ))
+		return;
+	if (isCrowdScanDue())
+		scanCrowd( m_corridor->nearest( *self->getPosition(), m_crowdSample ) );
+}
 
-	//--- one scan, every rule reads it -------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+/// what the neighbours ask of us, seen from sample i of the band; into m_crowdScan
+void AIUpdateInterface::scanCrowd( Int i )
+{
+	Object *self = getObject();
+	const Coord3D *myPos = self->getPosition();
+	const CrowdCorridor::Sample& here = m_corridor->at( i );
+	const Real myR = self->getGeometryInfo().getBoundingCircleRadius();
 	const Real scanRange = PATHFIND_CELL_SIZE_F * 4.0f + myR;
 	const Real lookAhead = PATHFIND_CELL_SIZE_F * (Real)CROWD_LOOKAHEAD_CELLS + myR;
-
-	/* Who is round us is asked every CROWD_SCAN_FRAMES frames, not every frame, offset by id so a
-		 group does not all ask on the same one.  The scan was half of what a driving vehicle cost in an
-		 840-unit right click.  Everything the rules below do with the answer still runs every frame, so
-		 every filter and rate keeps its timing, and the one neighbour that can stop us, the blocker, is
-		 re-read live each frame: only which unit it is may be a few frames old.  A new route or a new
-		 order always looks on its first frame, so no order waits for the stagger, and a unit that is
-		 getting nowhere looks every frame, because a jam is where a stale answer costs. */
-	const Bool scanNow = foot || pressing
-		|| AIUpdate_crowdScanDue( m_crowdScan.valid, now, (UnsignedInt)self->getID() );
 
 	PartitionFilterRelationship		fRel( self, PartitionFilterRelationship::ALLOW_ALLIES );
 	PartitionFilterAlive					fAlive;
 	PartitionFilterSameMapStatus	fMap( self );
-	PartitionFilter *filters[] = { &fRel, &fAlive, &fMap, NULL };
-	// a foot soldier reads nobody: he has no lane to hold and nothing on the road is his traffic
-	SimpleObjectIterator *iter = (foot || !scanNow) ? NULL
-		: ThePartitionManager->iterateObjectsInRange( self, scanRange, FROM_CENTER_2D, filters );
-	MemoryPoolObjectHolder hold( iter );
+	// infantry is nobody's traffic (see crowdSteer)
+	PartitionFilterRejectByKindOf	fFoot( MAKE_KINDOF_MASK( KINDOF_INFANTRY ), KINDOFMASK_NONE );
+	PartitionFilter *filters[] = { &fRel, &fAlive, &fMap, &fFoot, NULL };
+
+	// ponytail: past so many vehicles within four cells the farthest go unread; bodies that cannot share ground do not get there
+	enum { CROWD_SCAN_MAX = 128 };
+	Object *found[CROWD_SCAN_MAX];
+	Real foundDistSqr[CROWD_SCAN_MAX];
+	PartitionManager::JobGather gather;
+	gather.objects = found;
+	gather.distSqr = foundDistSqr;
+	gather.capacity = CROWD_SCAN_MAX;
+	ThePartitionManager->gatherFromJob( self, scanRange, FROM_CENTER_2D, filters, PLAYERMASK_ALL, gather );
 
 	Real sep = 0.0f;					// how far sideways the crowd is pushing us
 	Object *blocker = NULL;		// nearest thing directly in the way
 	Real blockerFwd = 0.0f;
-	Real blockerGap = 0.0f;
-	Real blockerSpeed = 0.0f;
-	Bool blockerMoving = FALSE;
 	Bool giveWay = FALSE;
 	Real giveWayLat = 0.0f;
 	Int rank = 0;							// how many held-up neighbours are ahead of us in the queue
@@ -3710,16 +3786,12 @@ void AIUpdateInterface::crowdSteer( Coord3D& goalPos, Real& speed )
 	if (myPhys != NULL)
 		myVel = *myPhys->getVelocity();
 
-	for (Object *o = (iter != NULL) ? iter->first() : NULL; o; o = iter->next())
+	// from the last found, the order an iterator hands them out in
+	for (Int k = gather.count - 1; k >= 0; --k)
 	{
-		if (o == self)
-			continue;
+		Object *o = found[k];
 		AIUpdateInterface *ai = o->getAI();
 		if (ai == NULL || !ai->isDoingGroundMovement())
-			continue;
-
-		// infantry is nobody's traffic: see the gate at the top of this function
-		if (o->isKindOf( KINDOF_INFANTRY ))
 			continue;
 
 		const Coord3D *hp = o->getPosition();
@@ -3878,63 +3950,105 @@ void AIUpdateInterface::crowdSteer( Coord3D& goalPos, Real& speed )
 			++rank;
 	}
 
-	if (scanNow)
+	m_crowdScanFrame = TheGameLogic->getFrame();
+	m_crowdScan.valid = TRUE;
+	m_crowdScan.sep = sep;
+	m_crowdScan.blocker = (blocker != NULL) ? blocker->getID() : INVALID_ID;
+	m_crowdScan.joiner = (joiner != NULL) ? joiner->getID() : INVALID_ID;
+	m_crowdScan.joinerSide = joinerSide;
+	m_crowdScan.joinerR = joinerR;
+	m_crowdScan.giveWay = giveWay;
+	m_crowdScan.giveWayLat = giveWayLat;
+	m_crowdScan.rank = rank;
+	m_crowdScan.touching = touching;
+	m_crowdScan.crossing = crossing;
+	m_crowdScan.nearCount = nearCount;
+	for (Int n = 0; n < nearCount; n++)
 	{
-		m_crowdScan.valid = TRUE;
-		m_crowdScan.sep = sep;
-		m_crowdScan.blocker = (blocker != NULL) ? blocker->getID() : INVALID_ID;
-		m_crowdScan.joiner = (joiner != NULL) ? joiner->getID() : INVALID_ID;
-		m_crowdScan.joinerSide = joinerSide;
-		m_crowdScan.joinerR = joinerR;
-		m_crowdScan.giveWay = giveWay;
-		m_crowdScan.giveWayLat = giveWayLat;
-		m_crowdScan.rank = rank;
-		m_crowdScan.touching = touching;
-		m_crowdScan.crossing = crossing;
-		m_crowdScan.nearCount = nearCount;
-		for (Int n = 0; n < nearCount; n++)
-		{
-			m_crowdScan.nearLat[n] = nearLat[n];
-			m_crowdScan.nearR[n] = nearR[n];
-		}
-		m_crowdScan.packAny = packAny;
-		m_crowdScan.packLo = packLo;
-		m_crowdScan.packHi = packHi;
+		m_crowdScan.nearLat[n] = nearLat[n];
+		m_crowdScan.nearR[n] = nearR[n];
 	}
-	else
-	{
-		sep = m_crowdScan.sep;
-		joinerSide = m_crowdScan.joinerSide;
-		joinerR = m_crowdScan.joinerR;
-		giveWay = m_crowdScan.giveWay;
-		giveWayLat = m_crowdScan.giveWayLat;
-		rank = m_crowdScan.rank;
-		touching = m_crowdScan.touching;
-		crossing = m_crowdScan.crossing;
-		nearCount = m_crowdScan.nearCount;
-		for (Int n = 0; n < nearCount; n++)
-		{
-			nearLat[n] = m_crowdScan.nearLat[n];
-			nearR[n] = m_crowdScan.nearR[n];
-		}
-		packAny = m_crowdScan.packAny;
-		packLo = m_crowdScan.packLo;
-		packHi = m_crowdScan.packHi;
+	m_crowdScan.packAny = packAny;
+	m_crowdScan.packLo = packLo;
+	m_crowdScan.packHi = packHi;
+}
 
-		// one that has died since the scan is nobody's traffic
-		if (m_crowdScan.blocker != INVALID_ID)
-		{
-			blocker = TheGameLogic->findObjectByID( m_crowdScan.blocker );
-			if (blocker != NULL && blocker->isEffectivelyDead())
-				blocker = NULL;
-		}
-		if (m_crowdScan.joiner != INVALID_ID)
-		{
-			joiner = TheGameLogic->findObjectByID( m_crowdScan.joiner );
-			if (joiner != NULL && joiner->isEffectivelyDead())
-				joiner = NULL;
-		}
+//-------------------------------------------------------------------------------------------------
+/// the unit id names if it is still alive: one that has died since the scan is nobody's traffic
+static Object *AIUpdate_livingObject( ObjectID id )
+{
+	Object *obj = (id != INVALID_ID) ? TheGameLogic->findObjectByID( id ) : NULL;
+	return (obj != NULL && !obj->isEffectivelyDead()) ? obj : NULL;
+}
+
+//-------------------------------------------------------------------------------------------------
+void AIUpdateInterface::crowdSteer( Coord3D& goalPos, Real& speed )
+{
+	const Int i = takeCrowdLane();
+	if (i < 0)
+		return;
+
+	Object *self = getObject();
+	const Coord3D *myPos = self->getPosition();
+	const CrowdCorridor::Sample& here = m_corridor->at( i );
+	const Real myR = self->getGeometryInfo().getBoundingCircleRadius();
+	const Real lookAhead = PATHFIND_CELL_SIZE_F * (Real)CROWD_LOOKAHEAD_CELLS + myR;
+	const UnsignedInt now = TheGameLogic->getFrame();
+
+	/* Foot soldiers get no band and no traffic rules, on either side of the question.  Infantry walks
+		 through infantry - the bodies interpenetrate, retail lets them, and a squad sent across a map
+		 is meant to arrive as a squad on one line rather than as a rank spread over sixty feet of
+		 road.  Every rule below is written for bodies that cannot share ground: give way, queue,
+		 brake, fan out.  Applied to a platoon they are a machine for pulling it apart, which is what a
+		 group of riflemen ordered across open ground was visibly doing.  A vehicle does not get the
+		 rules for them either (its scan skips them): it drives over them, and braking for a man
+		 it is about to walk through is a stop for nothing.
+
+		 What a foot soldier keeps is the wedge rescue.  Returning out of this function for infantry
+		 was measured and it is not free: it takes the rescue away with everything else, and stuck
+		 units went from 1.3 a match to 16.0.  So the ladder below still runs for him and only the
+		 lane is held at nothing. */
+	const Bool foot = self->isKindOf( KINDOF_INFANTRY );
+
+	/* How long this unit has been asking to move and not moving is not counted here any more, and
+		 neither is the backing out that answers it.  Both live in updateProgress and stuckRescue,
+		 which run for every unit that is trying to drive somewhere rather than only for the ones a
+		 group order happened to hand a lane to.  All that is left of it here is the courtesy switch:
+		 a unit that has got nowhere for a third of a second has already given way, braked and queued,
+		 and every one of those is now costing it the speed it needs to push through. */
+	const Bool pressing = m_noProgress > STUCK_PRESS_FRAMES;
+
+	//--- one scan, every rule reads it -------------------------------------------------------------
+	// a foot soldier reads nobody: he has no lane to hold and nothing on the road is his traffic
+	static const CrowdScan NOBODY = { TRUE };
+	if (foot)
+		m_crowdScan = NOBODY;
+	else if (isCrowdScanDue())
+	{
+		ThePartitionManager->prepareJobGathers();
+		scanCrowd( i );
 	}
+
+	Real sep = m_crowdScan.sep;
+	const Real joinerSide = m_crowdScan.joinerSide;
+	const Real joinerR = m_crowdScan.joinerR;
+	const Bool giveWay = m_crowdScan.giveWay;
+	const Real giveWayLat = m_crowdScan.giveWayLat;
+	const Int rank = m_crowdScan.rank;
+	const Bool touching = m_crowdScan.touching;
+	const Bool crossing = m_crowdScan.crossing;
+	const Int nearCount = m_crowdScan.nearCount;
+	const Real *nearLat = m_crowdScan.nearLat;
+	const Real *nearR = m_crowdScan.nearR;
+	const Bool packAny = m_crowdScan.packAny;
+	const Real packLo = m_crowdScan.packLo;
+	const Real packHi = m_crowdScan.packHi;
+	Object *blocker = AIUpdate_livingObject( m_crowdScan.blocker );
+	Object *joiner = AIUpdate_livingObject( m_crowdScan.joiner );
+	Real blockerFwd = 0.0f;
+	Real blockerGap = 0.0f;
+	Real blockerSpeed = 0.0f;
+	Bool blockerMoving = FALSE;
 
 	// the blocker as he is this frame, which is what the brake and the pass are priced against; one
 	// that has left our lane since the scan is not in the way any more
@@ -4379,7 +4493,7 @@ void AIUpdateInterface::crowdSteer( Coord3D& goalPos, Real& speed )
 		DEBUG_LOG(("SHOWLANES crowd: unit %d %s sample %d lat %.1f band %.1f/%.1f lane %d/%d of %d queued %d stuck %d rank %d speed %.2f cross %d vel %.2f\n",
 			self->getID(), mode, i, m_crowdLat, here.left, here.right, laneMine, laneFit, m_crowdLaneOf,
 			m_crowdQueued, m_noProgress, rank, speed, crossing ? 1 : 0,
-			myPhys != NULL ? myPhys->getVelocityMagnitude() : 0.0f));
+			self->getPhysics() != NULL ? self->getPhysics()->getVelocityMagnitude() : 0.0f));
 	}
 }
 
@@ -7868,7 +7982,7 @@ Object* AIUpdateInterface::getNextMoodTarget( Bool calledByAI, Bool calledDuring
 	// an idle check by the clock or an attack move scan may have been run ahead with the rest of the
 	// frame's (LOGIC-PARALLEL.md, P2)
 	Object *newVictim = NULL;
-	if (!(calledByAI && calledDuringIdle != allowOutOfWeaponRangeTargets && !requireWithinWeaponRange
+	if (!(calledByAI && calledDuringIdle != allowOutOfWeaponRangeTargets
 				&& AIUpdate_takeMoodSearch(this, scan, allowOutOfWeaponRangeTargets, now, &newVictim)))
 		newVictim = runMoodScan(scan, NULL);
 
@@ -7929,9 +8043,20 @@ Bool AIUpdateInterface::wouldSearchForMoodTarget( Bool calledDuringIdle )
 }
 
 //-------------------------------------------------------------------------------------------------
-Bool AIUpdateInterface::attackMoveScansThisFrame( UnsignedInt now )
+AttackMoveScan AIUpdateInterface::getAttackMoveScan( UnsignedInt now )
 {
-	return getStateMachine()->attackMoveScansThisFrame( now );
+	return getStateMachine()->getAttackMoveScan( now );
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool AIUpdateInterface::turretLooksForTargets( UnsignedInt now ) const
+{
+	for (Int i = 0; i < MAX_TURRETS; ++i)
+	{
+		if (m_turretAI[i] != NULL && m_turretAI[i]->looksForTargets( now ))
+			return TRUE;
+	}
+	return FALSE;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -8095,9 +8220,10 @@ Bool AIUpdateInterface::describeMoodScan( Bool calledByAI, Bool allowOutOfWeapon
 	 before, the same at any number of workers. The clocks and their random offset stay where they
 	 were, on the logic thread, in heap order.
 
-	 An attack move is searched ahead as the scan that may close with what it finds. One that turns out
-	 to want only what it can reach from where it stands asks a different search and leaves its answer
-	 unused; so does one whose fight ended in this frame's update, which was busy when the batch ran. */
+	 An attack move is searched ahead as the scan it would make at that moment: for anything it may close
+	 with, or, shot at or held to its way, for what it can reach from where it stands. One shot at for the
+	 first time in between asks the other search and leaves its answer unused; so does one whose fight ended
+	 in this frame's update, which was busy when the batch ran. */
 namespace
 {
 	/// a unit about to search, as the listing jobs note it
@@ -8191,15 +8317,18 @@ namespace
 		// were 6.4 ms of every frame (GitHub #216).
 		if( module->friend_getObject()->isAIHaltedByDisable() )
 			return FALSE;
-		// an attack move scans on its own clock (AIAttackMoveToState::update), an idle unit on the mood clock
-		searcher.attackMove = ai->attackMoveScansThisFrame( now );
-		if( !searcher.attackMove && ( ai->getNextMoodCheckTime() > now || !ai->isIdle() ) )
+		// an attack move scans on its own clock (AIAttackMoveToState::update), an idle unit or turret on the mood clock
+		const AttackMoveScan attackMoveScan = ai->getAttackMoveScan( now );
+		searcher.attackMove = attackMoveScan != ATTACK_MOVE_NO_SCAN;
+		if( !searcher.attackMove
+				&& ( ai->getNextMoodCheckTime() > now || !( ai->isIdle() || ai->turretLooksForTargets( now ) ) ) )
 			return FALSE;
 		if( !ai->wouldSearchForMoodTarget( !searcher.attackMove ) )
 			return FALSE;
 		Object *answer = NULL;
 		searcher.ai = ai;
-		return ai->describeMoodScan( TRUE, searcher.attackMove, FALSE, searcher.scan, &answer );
+		return ai->describeMoodScan( TRUE, searcher.attackMove, attackMoveScan == ATTACK_MOVE_SCANS_IN_REACH,
+																 searcher.scan, &answer );
 	}
 
 	void listMoodSearchersJob( Int listing, void *now )

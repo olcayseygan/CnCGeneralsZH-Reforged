@@ -41,6 +41,7 @@ enum TouchEffect : Int
 {
 	TOUCH_DOES_NOTHING,
 	TOUCH_STEPS_ASIDE,		///< it only notes which way is out (AIUpdateInterface::addSideStep)
+	TOUCH_HOLDS_UP,				///< it only waits behind him (AIUpdateInterface::holdUp), and may step aside as well
 	TOUCH_ACTS
 };
 

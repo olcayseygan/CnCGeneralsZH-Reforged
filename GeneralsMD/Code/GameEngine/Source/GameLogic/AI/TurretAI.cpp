@@ -954,6 +954,16 @@ UnsignedInt TurretAI::friend_getNextIdleMoodTargetFrame() const
 }
 
 //----------------------------------------------------------------------------------------------------------
+Bool TurretAI::looksForTargets( UnsignedInt now ) const
+{
+	if (!m_enabled || now < m_sleepUntil)
+		return FALSE;
+	const StateID state = m_turretStateMachine->getCurrentStateID();
+	return (state == TURRETAI_IDLE || state == TURRETAI_HOLD)
+		&& !(getOwner()->getAIUpdateInterface()->getMoodMatrixActionAdjustment(MM_Action_Idle) & MAA_Affect_Range_IgnoreAll);
+}
+
+//----------------------------------------------------------------------------------------------------------
 void TurretAI::friend_checkForIdleMoodTarget()
 {
 	Object* obj = getOwner();

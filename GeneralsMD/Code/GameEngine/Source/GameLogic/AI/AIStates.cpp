@@ -3794,11 +3794,14 @@ AIAttackMoveToState::~AIAttackMoveToState()
 //----------------------------------------------------------------------------------------------------------
 /** For the mood searches run ahead (LOGIC-PARALLEL.md, P2): a temporary state runs instead of the
 	* attack move, and an attack move busy with a fight does not scan. */
-Bool AIStateMachine::attackMoveScansThisFrame( UnsignedInt now )
+AttackMoveScan AIStateMachine::getAttackMoveScan( UnsignedInt now )
 {
 	if (m_temporaryState != NULL || getCurrentStateID() != AI_ATTACK_MOVE_TO)
-		return FALSE;
-	return static_cast<const AIAttackMoveToState *>(internalGetState( AI_ATTACK_MOVE_TO ))->scansThisFrame( now );
+		return ATTACK_MOVE_NO_SCAN;
+	AIAttackMoveToState *attackMove = static_cast<AIAttackMoveToState *>(internalGetState( AI_ATTACK_MOVE_TO ));
+	if (!attackMove->scansThisFrame( now ))
+		return ATTACK_MOVE_NO_SCAN;
+	return attackMove->scansOnlyInReach( now ) ? ATTACK_MOVE_SCANS_IN_REACH : ATTACK_MOVE_SCANS_ROUND;
 }
 
 //----------------------------------------------------------------------------------------------------------
@@ -4398,23 +4401,43 @@ void AIAttackMoveToState::requireProgressTowardGoal( void )
 
 //----------------------------------------------------------------------------------------------------------
 /**
- * True unless a broken leash left us owing the attack move some progress toward its goal.
+ * Did a broken leash leave us owing the attack move some progress toward its goal?
  */
-Bool AIAttackMoveToState::mayEngageYet( void )
+Bool AIAttackMoveToState::owesProgressTowardGoal( void ) const
 {
 	if (m_reengageGoalDistSqr <= 0.0f)
-		return TRUE;
-
-	Object *owner = getMachineOwner();
-	Real dx = owner->getPosition()->x - m_goalPosition.x;
-	Real dy = owner->getPosition()->y - m_goalPosition.y;
-	if ((dx*dx + dy*dy) > m_reengageGoalDistSqr)
 		return FALSE;
 
-	m_reengageGoalDistSqr = 0.0f;		// paid up
-	return TRUE;
+	const Object *owner = getMachineOwner();
+	Real dx = owner->getPosition()->x - m_goalPosition.x;
+	Real dy = owner->getPosition()->y - m_goalPosition.y;
+	return (dx*dx + dy*dy) > m_reengageGoalDistSqr;
 }
 
+//----------------------------------------------------------------------------------------------------------
+/**
+ * Whoever is shooting us, when this frame's scan may turn on them.
+ */
+Object *AIAttackMoveToState::findShooterToTurnOn( Bool owesProgress, UnsignedInt now )
+{
+	Object *shooter = findRetaliationTarget();
+	if (shooter == NULL || !AIAttackMove_mayTakeTarget( canHitFromHere(shooter), shooter->getID() == m_victimID,
+																											owesProgress, now, m_frameToApproachOn ))
+		return NULL;
+	return shooter;
+}
+
+//----------------------------------------------------------------------------------------------------------
+/**
+ * Will this frame's scan look no further than the weapon reaches (see update)?  For a job: it only reads.
+ */
+Bool AIAttackMoveToState::scansOnlyInReach( UnsignedInt now )
+{
+	Weapon::StatusPeek peek;
+	const Bool owesProgress = owesProgressTowardGoal();
+	return !AIAttackMove_mayTakeTarget( FALSE, FALSE, owesProgress, now, m_frameToApproachOn )
+		|| findShooterToTurnOn( owesProgress, now ) != NULL;
+}
 
 //----------------------------------------------------------------------------------------------------------
 /** The next frame of this unit's own turn to scan.  Soldiers all look on the frame of their order, and
@@ -4530,17 +4553,14 @@ StateReturnType AIAttackMoveToState::update()
 			// The scan itself never stops: what a dud fight or a broken leash suspends is the
 			// approach, so the unit still shoots anything it can already reach.  See
 			// AIAttackMove_mayTakeTarget.
-			Bool owesProgress = !mayEngageYet();
+			const Bool owesProgress = owesProgressTowardGoal();
+			if (!owesProgress)
+				m_reengageGoalDistSqr = 0.0f;		// paid up
 			// ...which is the same question asked of a target we would have to drive to.
 			Bool mayApproach = AIAttackMove_mayTakeTarget( FALSE, FALSE, owesProgress, now, m_frameToApproachOn );
 
 			// whoever is shooting us beats whatever the scan would have picked (usually the nearest)
-			Object* nextObjectToAttack = findRetaliationTarget();
-			if (nextObjectToAttack != NULL &&
-					!AIAttackMove_mayTakeTarget( canHitFromHere(nextObjectToAttack),
-																			 nextObjectToAttack->getID() == m_victimID,
-																			 owesProgress, now, m_frameToApproachOn ))
-				nextObjectToAttack = NULL;
+			Object* nextObjectToAttack = findShooterToTurnOn( owesProgress, now );
 
 			// While the approach is suspended the search is narrowed to what is already in range, so a
 			// distant high-threat target cannot crowd out the enemy standing next to us - and an empty

@@ -97,6 +97,7 @@
 #include "GameNetwork/GameSpy/LobbyUtils.h"
 #include "GameNetwork/GameSpy/GSConfig.h"
 #include "GameNetwork/Online/OnlineQueues.h"
+#include "GameNetwork/Online/OnlineUnits.h"
 #include "GameClient/GadgetPushButton.h"
 #include "GameClient/DisplayStringManager.h"
 #include "Common/QuickmatchPreferences.h"
@@ -202,6 +203,8 @@ static void shutdownComplete( WindowLayout *layout )
 	// made again by the next init: a push hides this layout and the pop that follows runs init again
 	UIStyle::onlinePageShutdown( parentWOLWelcome );
 	freeHubStrings();
+	TheDisplay->closeUnitStage();
+	TheShell->hideBackground( FALSE );
 
 	// hide the layout
 	layout->hide( TRUE );
@@ -346,6 +349,19 @@ static Int quickMatchArmy( void )
 static Bool signedIn( void )
 {
 	return TheGameSpyInfo && TheGameSpyInfo->getLocalProfileID() != 0 && !TheGameSpyInfo->isDisconnectedAfterGameStart( NULL );
+}
+
+/// the account's own unit live behind the hub.  Not on a touch device, nor where it has no art: the backdrop
+/// stays as it was
+static void openStage( void )
+{
+	if (!OnlineIsEnabled() || !signedIn() || TouchUI_enabled())
+		return;
+	const Int army = quickMatchArmy();
+	const AsciiString side = army == PLAYERTEMPLATE_RANDOM ? AsciiString::TheEmptyString
+		: ThePlayerTemplateStore->getNthPlayerTemplate( army )->getBaseSide();
+	if (TheDisplay->openUnitStage( OnlineUnits().getUnitToShow( side ) ))
+		TheShell->hideBackground( TRUE );
 }
 
 /* The match: slot 0 the player in that army, slot 1 the computer at the bot's Elo (OnlineGetAIMatch), on the rung
@@ -2696,6 +2712,7 @@ void WOLWelcomeMenuInit( WindowLayout *layout, void *userData )
 
 	enableControls( TheGameSpyInfo->gotGroupRoomList() );
 	TheShell->showShellMap(TRUE);
+	openStage();
 
 	fillMOTD();
 

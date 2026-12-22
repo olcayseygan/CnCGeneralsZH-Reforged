@@ -18,8 +18,9 @@
 // Modified 2026 by Olcay Seygan for Zero Hour Reforged; see the git history.
 
 // W3DModelPreview.cpp: Display::drawModelPreview on W3D, one unit model drawn live inside a
-// rectangle of a shell screen (the skins screen); and Display::drawShowcase, a team's units made the
-// same way and stood on the versus load screen's hillside (at the end of the file).
+// rectangle of a shell screen (the skins screen); Display::drawShowcase, a team's units made the
+// same way and stood on the versus load screen's hillside; and Display::openUnitStage, one unit made
+// the same way before its side's base, in the world's place (both at the end of the file).
 //
 // The 3D cursor is the precedent (W3DMouse::draw): a scene of its own and a camera of its own,
 // rendered after the interface with the depth cleared, which the interface does not use.  The
@@ -54,6 +55,9 @@
 #include "Common/ModuleFactory.h"
 #include "Common/NameKeyGenerator.h"
 #include "GameClient/LoadScreenLayout.h"
+#include "GameClient/UIStyle.h"
+#include "GameLogic/GameLogic.h"
+#include "Lib/Clock.h"
 #include "WW3D2/ww3d.h"
 #include "WW3D2/scene.h"
 #include "WW3D2/camera.h"
@@ -74,6 +78,7 @@
 
 #include <math.h>
 #include <string.h>
+#include <algorithm>
 #include <vector>
 
 namespace {
@@ -192,6 +197,16 @@ void hideLikeTheDrawModule(RenderObjClass *robj, const ModelConditionInfo *state
 		RenderObjClass *part = robj->Get_Sub_Object(i);
 		if (strstr(part->Get_Name(), "HEADLIGHT"))
 			part->Set_Hidden(true);
+		// where no bone has a flash's name its mesh does, on the gun's own bone: the infantry's (doSingleBoneName)
+		const char *dot = strchr(part->Get_Name(), '.');
+		const AsciiString mesh(dot ? dot + 1 : part->Get_Name());
+		for (Int slot = 0; slot < WEAPONSLOT_COUNT; ++slot)
+		{
+			const AsciiString &flash = state->m_weaponMuzzleFlashName[slot];
+			if (flash.isNotEmpty() && mesh.startsWithNoCase(flash)
+					&& strspn(mesh.str() + flash.getLength(), "0123456789") == (size_t)(mesh.getLength() - flash.getLength()))
+				part->Set_Hidden(true);
+		}
 		part->Release_Ref();
 	}
 }
@@ -838,10 +853,11 @@ const float SHOWCASE_SHADOW_FOOTROOM = 40.0f;
 class ShowcaseSceneClass : public SimpleSceneClass
 {
 public:
-	std::vector<RenderObjClass *> casters;	///< this stage's units and the scene, for this draw only
-	RenderObjClass *land;									///< LSGROUND, which takes the shadows and casts none
+	std::vector<RenderObjClass *> casters;	///< what throws the sun's shadows
+	RenderObjClass *land;									///< a caster's ground, which takes the shadows and casts none
+	Vector3 toSun;												///< toward the first light, whose shadows the map holds
 	Vector3 shadowLo, shadowHi;						///< the world box the sun's map covers
-	ShowcaseSceneClass( void ) : land( NULL ) {}
+	ShowcaseSceneClass( void ) : land( NULL ), toSun( 0, 0, 1 ) {}
 	virtual void Customized_Render( RenderInfoClass &rinfo );
 };
 
@@ -863,8 +879,6 @@ void ShowcaseSceneClass::Customized_Render( RenderInfoClass &rinfo )
 	// Classic graphics has no sun's map (m_shadowMap), and the Shadows box unticked draws none in a match
 	if( TheGlobalData->m_shadowMap && TheGlobalData->m_useShadowVolumes && !casters.empty() )
 	{
-		const Vector3 toSun( -SHOWCASE_LIGHTS[0].direction[0], -SHOWCASE_LIGHTS[0].direction[1],
-			-SHOWCASE_LIGHTS[0].direction[2] );
 		if( land )
 			land->Set_Hidden( true );
 		W3DVolumetricShadowManager::renderSceneShadowMap( rinfo.Camera, toSun, shadowLo, shadowHi, &casters[0],
@@ -889,10 +903,132 @@ void ShowcaseSceneClass::Customized_Render( RenderInfoClass &rinfo )
 	RenderPost::OpaqueScene( TheGlobalData->m_ambientOcclusion && !classic );
 }
 
-ShowcaseSceneClass *s_showScene = NULL;
-CameraClass *s_showCamera = NULL;
-LightClass *s_showLights[SHOWCASE_LIGHT_COUNT] = { NULL };
-RenderObjClass *s_showGround = NULL;
+/// what a scene over the whole screen is made of: its art, its light and its haze
+struct ShowcaseLook
+{
+	const char *art;							// an LSScene... model, whose prototypes go with the scene
+	const float *ambient;
+	const PreviewLight *lights;		// the first throws the shadows
+	Int lightCount;
+	const float *haze;
+	float hazeNear, hazeFar;
+};
+const ShowcaseLook SHOWCASE_LOOK = { SHOWCASE_SCENE, SHOWCASE_AMBIENT, SHOWCASE_LIGHTS, SHOWCASE_LIGHT_COUNT,
+	SHOWCASE_HAZE, SHOWCASE_HAZE_NEAR, SHOWCASE_HAZE_FAR };
+
+struct ShowcaseSet
+{
+	ShowcaseSceneClass *scene;
+	CameraClass *camera;
+	std::vector<LightClass *> lights;
+	RenderObjClass *ground;
+	ShowcaseSet() : scene(NULL), camera(NULL), ground(NULL) {}
+};
+
+/// the scene, its camera, lights, haze and art; FALSE, with nothing made, when the art is not there
+Bool openSet(ShowcaseSet &set, const ShowcaseLook &look)
+{
+	W3DAssetManager *assets = W3DDisplay::m_assetManager;
+	if (assets == NULL)
+		return FALSE;
+	// the game loads every mesh with fog off (meshmdlio.cpp's post_process_fog runs only on request), and
+	// without it the haze never reached the scene: the crest's trees stood full dark against the pale sky
+	const Bool fogWas = assets->Get_Activate_Fog_On_Load();
+	assets->Set_Activate_Fog_On_Load(true);
+	set.ground = assets->Create_Render_Obj(look.art);
+	assets->Set_Activate_Fog_On_Load(fogWas);
+	if (set.ground == NULL)
+		return FALSE;
+	if (set.ground->Class_ID() == RenderObjClass::CLASSID_HLOD)
+		((HLodClass *)set.ground)->Set_LOD_Level(((HLodClass *)set.ground)->Get_LOD_Count() - 1);
+	set.ground->Set_Ignore_LOD_Cost(true);
+	set.ground->Set_Force_Visible(true);
+	set.ground->Set_Transform(Matrix3D(true));
+	set.ground->Update_Sub_Object_Transforms();
+
+	set.scene = NEW_REF(ShowcaseSceneClass, ());
+	set.camera = NEW_REF(CameraClass, ());
+	set.scene->Set_Ambient_Light(Vector3(look.ambient[0], look.ambient[1], look.ambient[2]));
+	for (Int i = 0; i < look.lightCount; ++i)
+	{
+		const PreviewLight &l = look.lights[i];
+		LightClass *light = NEW_REF(LightClass, (LightClass::DIRECTIONAL));
+		light->Set_Ambient(Vector3(0, 0, 0));
+		light->Set_Diffuse(Vector3(l.diffuse[0], l.diffuse[1], l.diffuse[2]));
+		light->Set_Specular(Vector3(0, 0, 0));
+		Vector3 direction(l.direction[0], l.direction[1], l.direction[2]);
+		direction.Normalize();
+		if (i == 0)
+			set.scene->toSun = -direction;
+		Matrix3D mtx;
+		mtx.Set(Vector3(1, 0, 0), Vector3(0, 1, 0), direction, Vector3(0, 0, 0));
+		light->Set_Transform(mtx);
+		set.scene->Add_Render_Object(light);
+		set.lights.push_back(light);
+	}
+	set.scene->Set_Fog_Enable(true);
+	set.scene->Set_Fog_Color(Vector3(look.haze[0], look.haze[1], look.haze[2]));
+	set.scene->Set_Fog_Range(look.hazeNear, look.hazeFar);
+	set.scene->Add_Render_Object(set.ground);
+	return TRUE;
+}
+
+/// the camera where the fit put it plus the drift, its view the board's frustum widened to the whole
+/// screen by the same span a pixel, so the 2D board over the scene lines up at any shape of screen
+void aimSet(ShowcaseSet &set, const LoadShowcaseCamera &fit, const LoadShowcaseDrift &drift, const IRegion2D &board, float W, float H)
+{
+	const Vector3 eye(fit.eye[0] + drift.x, fit.eye[1] + drift.y, fit.eye[2] + drift.z);
+	const float pitch = fit.pitch + drift.pitch;
+	const Vector3 forward(sinf(drift.yaw) * cosf(pitch), cosf(drift.yaw) * cosf(pitch), -sinf(pitch));
+	Matrix3D look;
+	look.Look_At(eye, eye + 100.0f * forward, 0.0f);
+	set.camera->Set_Transform(look);
+	const float pixel = 2.0f * fit.tanHalfX / (float)(board.hi.x - board.lo.x);
+	set.camera->Set_View_Plane(
+		Vector2(-fit.tanHalfX - board.lo.x * pixel, fit.centreY - fit.tanHalfY - (H - board.hi.y) * pixel),
+		Vector2(fit.tanHalfX + (W - board.hi.x) * pixel, fit.centreY + fit.tanHalfY + board.lo.y * pixel));
+	set.camera->Set_Clip_Planes(SHOWCASE_NEAR, SHOWCASE_FAR);
+}
+
+/// the scene drawn and the post chain run over it; FALSE while a draw was left out for a program compiling
+Bool renderSet(ShowcaseSet &set)
+{
+	// on Direct3D 11 the world's shadow receiving stays on after it (the preview's note)
+	Direct3D11_Clear_Shadow_Parameters();
+	const unsigned long long waitedBefore = drawsWaited();
+	WW3D::Render(set.scene, set.camera, false, true);
+	// the plates and the rest of the board take no shadow
+	Direct3D11_Clear_Shadow_Parameters();
+	SunShadow::Clear(DX8Wrapper::_Get_D3D_Device());
+	return drawsWaited() == waitedBefore;
+}
+
+/// the post chain over the sky and the scene, as the match runs it over the world before its interface
+/// (W3DView::draw): the glow, the grade, the tone mapping and the resolve of the multisampled scene
+void finishSet()
+{
+	// a blast's ring left by the match's last view is no part of this picture (W3DView::updateScreenDistortions)
+#if defined(_WIN32)
+	DX11Post_Set_Warps(NULL, 0);
+#endif
+	RenderPost::FinishScene();
+}
+
+/// a model's turrets look about for targets, each on its own seed: rest radians round from the front,
+/// reach the share of the scan's swing it takes
+void turnTurrets(const PreviewModel &model, Int seed, Real seconds, float rest, float reach)
+{
+	for (size_t t = 0; t < model.turrets.size(); ++t)
+	{
+		const PreviewTurret &turret = model.turrets[t];
+		Matrix3D aim(true);
+		aim.Rotate_Z(turret.artAngle + rest + reach * LoadShowcase_turretScan(seconds, seed + (Int)t));
+		model.parts[turret.part]->Capture_Bone(turret.bone);
+		model.parts[turret.part]->Control_Bone(turret.bone, aim);
+	}
+}
+
+ShowcaseSet s_show;
 std::vector<Vector3> s_groundVertices;	// LSGROUND in the world, three a triangle
 std::vector<ShowcasePart> s_showParts;
 std::vector<ShowcaseStage> s_stages;
@@ -925,6 +1061,43 @@ Bool nameHas(const char *name, const char *upperWord)
 		upper[i] = (char)toupper((unsigned char)name[i]);
 	upper[i] = 0;
 	return strstr(upper, upperWord) != NULL;
+}
+
+/// everything openSet made, and the scenes' own prototypes (the HLOD and its meshes, all named LSScene...),
+/// nothing else's.  A load that got as far as the map's asset purge (doSmartAssetPurgeAndPreload) finds none
+/// left: that purge deleted all 83 while the instances held on, so nought here is no leak
+/// ponytail: the hill's LSGround textures stay cached until the match's reset releases unused assets
+void closeSet(ShowcaseSet &set)
+{
+	if (set.scene)
+	{
+		set.scene->Remove_All_Render_Objects();
+		set.scene->casters.clear();
+		REF_PTR_RELEASE(set.scene->land);
+	}
+	for (size_t i = 0; i < set.lights.size(); ++i)
+		REF_PTR_RELEASE(set.lights[i]);
+	set.lights.clear();
+	REF_PTR_RELEASE(set.camera);
+	REF_PTR_RELEASE(set.scene);
+	if (set.ground == NULL)
+		return;
+	REF_PTR_RELEASE(set.ground);
+
+	W3DAssetManager *assets = W3DDisplay::m_assetManager;
+	if (assets == NULL)
+		return;
+	std::vector<StringClass> names;
+	RenderObjIterator *it = assets->Create_Render_Obj_Iterator();
+	for (it->First(); !it->Is_Done(); it->Next())
+	{
+		if (nameHas(it->Current_Item_Name(), "LSSCENE"))
+			names.push_back(StringClass(it->Current_Item_Name()));
+	}
+	assets->Release_Render_Obj_Iterator(it);
+	for (size_t i = 0; i < names.size(); ++i)
+		assets->Remove_Prototype(names[i]);
+	DEBUG_LOG(("SHOWCASE: closed, %d prototypes let go (none left means the map's purge took them)\n", (Int)names.size()));
 }
 
 /// a team's units made, stood on the hill and the camera fitted to them, once a stage
@@ -1033,36 +1206,21 @@ ShowcaseStage &stageFor(Int stage, const std::vector<Display::ShowcaseUnit> &uni
 //=============================================================================
 Bool W3DDisplay::openShowcase( void )
 {
-	if( s_showScene )
+	if( s_show.scene )
 		return TRUE;
-	if( m_assetManager == NULL )
-		return FALSE;
-	// the game loads every mesh with fog off (meshmdlio.cpp's post_process_fog runs only on request), and
-	// without it the haze never reached the scene: the crest's trees stood full dark against the pale sky
-	const Bool fogWas = m_assetManager->Get_Activate_Fog_On_Load();
-	m_assetManager->Set_Activate_Fog_On_Load( true );
-	s_showGround = m_assetManager->Create_Render_Obj( SHOWCASE_SCENE );
-	m_assetManager->Set_Activate_Fog_On_Load( fogWas );
-	if( s_showGround == NULL )
+	if( !openSet( s_show, SHOWCASE_LOOK ) )
 	{
 		DEBUG_LOG(("SHOWCASE: no %s, the load screen keeps its board\n", SHOWCASE_SCENE));
 		return FALSE;
 	}
-	if( s_showGround->Class_ID() == RenderObjClass::CLASSID_HLOD )
-		((HLodClass *)s_showGround)->Set_LOD_Level( ((HLodClass *)s_showGround)->Get_LOD_Count() - 1 );
-	s_showGround->Set_Ignore_LOD_Cost( true );
-	s_showGround->Set_Force_Visible( true );
-	s_showGround->Set_Transform( Matrix3D( true ) );
-	s_showGround->Update_Sub_Object_Transforms();
 
 	// the ground's triangles in the world, for where each unit stands; the meshes some stages hide
 	s_groundVertices.clear();
 	s_showParts.clear();
 	Bool tooLarge = FALSE;
-	RenderObjClass *land = NULL;
-	for( Int i = 0; i < s_showGround->Get_Num_Sub_Objects(); ++i )
+	for( Int i = 0; i < s_show.ground->Get_Num_Sub_Objects(); ++i )
 	{
-		RenderObjClass *part = s_showGround->Get_Sub_Object( i );
+		RenderObjClass *part = s_show.ground->Get_Sub_Object( i );
 		const char *dot = strchr( part->Get_Name(), '.' );
 		const char *leaf = dot ? dot + 1 : part->Get_Name();
 		if( ( leaf[0] == 'L' || leaf[0] == 'F' ) && leaf[1] >= '1' && leaf[1] <= '4' && leaf[2] == '_' )
@@ -1082,10 +1240,10 @@ Bool W3DDisplay::openShowcase( void )
 			}
 			if( model && nameHas( part->Get_Name(), "LSGROUND" ) )
 			{
-				if( land == NULL )
+				if( s_show.scene->land == NULL )
 				{
-					land = part;
-					land->Add_Ref();
+					s_show.scene->land = part;
+					part->Add_Ref();
 				}
 				const Matrix3D &tm = part->Get_Transform();
 				Vector3 *vertices = model->Get_Vertex_Array();
@@ -1105,33 +1263,9 @@ Bool W3DDisplay::openShowcase( void )
 	// drawn, such a mesh would break the heap; the board stays instead
 	if( tooLarge )
 	{
-		REF_PTR_RELEASE( land );
 		closeShowcase();
 		return FALSE;
 	}
-
-	s_showScene = NEW_REF( ShowcaseSceneClass, () );
-	s_showScene->land = land;
-	s_showCamera = NEW_REF( CameraClass, () );
-	s_showScene->Set_Ambient_Light( Vector3( SHOWCASE_AMBIENT[0], SHOWCASE_AMBIENT[1], SHOWCASE_AMBIENT[2] ) );
-	for( Int i = 0; i < SHOWCASE_LIGHT_COUNT; ++i )
-	{
-		const PreviewLight &l = SHOWCASE_LIGHTS[i];
-		s_showLights[i] = NEW_REF( LightClass, ( LightClass::DIRECTIONAL ) );
-		s_showLights[i]->Set_Ambient( Vector3( 0, 0, 0 ) );
-		s_showLights[i]->Set_Diffuse( Vector3( l.diffuse[0], l.diffuse[1], l.diffuse[2] ) );
-		s_showLights[i]->Set_Specular( Vector3( 0, 0, 0 ) );
-		Vector3 direction( l.direction[0], l.direction[1], l.direction[2] );
-		direction.Normalize();
-		Matrix3D mtx;
-		mtx.Set( Vector3( 1, 0, 0 ), Vector3( 0, 1, 0 ), direction, Vector3( 0, 0, 0 ) );
-		s_showLights[i]->Set_Transform( mtx );
-		s_showScene->Add_Render_Object( s_showLights[i] );
-	}
-	s_showScene->Set_Fog_Enable( true );
-	s_showScene->Set_Fog_Color( Vector3( SHOWCASE_HAZE[0], SHOWCASE_HAZE[1], SHOWCASE_HAZE[2] ) );
-	s_showScene->Set_Fog_Range( SHOWCASE_HAZE_NEAR, SHOWCASE_HAZE_FAR );
-	s_showScene->Add_Render_Object( s_showGround );
 	DEBUG_LOG(("SHOWCASE: %s open, %d ground triangles\n", SHOWCASE_SCENE, (Int)s_groundVertices.size() / 3));
 	return TRUE;
 }
@@ -1143,7 +1277,7 @@ void W3DDisplay::drawShowcase( Int stage, std::vector< ShowcaseUnit > &units, co
 	for( size_t i = 0; i < units.size(); ++i )
 		units[i].shown = FALSE;
 	// the load screen is never drawn into a recording (those are the match's overlays)
-	if( isRecording() || s_showScene == NULL || units.empty() || board.hi.x <= board.lo.x )
+	if( isRecording() || s_show.scene == NULL || units.empty() || board.hi.x <= board.lo.x )
 		return;
 
 	ShowcaseStage &s = stageFor( stage, units );
@@ -1152,73 +1286,36 @@ void W3DDisplay::drawShowcase( Int stage, std::vector< ShowcaseUnit > &units, co
 	flush2D();
 
 	// the handheld drift: the eye sways, the aim turns a fraction of a degree
-	const LoadShowcaseDrift drift = LoadShowcase_drift( seconds );
-	const Vector3 eye( s.camera.eye[0] + drift.x, s.camera.eye[1] + drift.y, s.camera.eye[2] + drift.z );
-	const float pitch = s.camera.pitch + drift.pitch;
-	const Vector3 forward( sinf( drift.yaw ) * cosf( pitch ), cosf( drift.yaw ) * cosf( pitch ), -sinf( pitch ) );
-	Matrix3D look;
-	look.Look_At( eye, eye + 100.0f * forward, 0.0f );
-	s_showCamera->Set_Transform( look );
-
-	// the board's frustum, its window shifted for the horizon, widened by the same span a pixel to the screen
 	const float W = (float)getWidth();
 	const float H = (float)getHeight();
-	const float pixel = 2.0f * s.camera.tanHalfX / (float)( board.hi.x - board.lo.x );
-	s_showCamera->Set_View_Plane(
-		Vector2( -s.camera.tanHalfX - board.lo.x * pixel, s.camera.centreY - s.camera.tanHalfY - ( H - board.hi.y ) * pixel ),
-		Vector2( s.camera.tanHalfX + ( W - board.hi.x ) * pixel, s.camera.centreY + s.camera.tanHalfY + board.lo.y * pixel ) );
-	s_showCamera->Set_Clip_Planes( SHOWCASE_NEAR, SHOWCASE_FAR );
+	aimSet( s_show, s.camera, LoadShowcase_drift( seconds ), board, W, H );
 
-	// the turrets look about for targets, each on its own seed
 	for( size_t i = 0; i < s.units.size(); ++i )
-	{
-		const PreviewModel &model = s.units[i].model;
-		for( size_t t = 0; t < model.turrets.size(); ++t )
-		{
-			const PreviewTurret &turret = model.turrets[t];
-			const Int seed = ( stage * LOAD_SHOWCASE_MOST + (Int)i ) * MAX_TURRETS + (Int)t;
-			Matrix3D aim( true );
-			aim.Rotate_Z( turret.artAngle + LoadShowcase_turretScan( seconds, seed ) );
-			model.parts[ turret.part ]->Capture_Bone( turret.bone );
-			model.parts[ turret.part ]->Control_Bone( turret.bone, aim );
-		}
-	}
+		turnTurrets( s.units[i].model, ( stage * LOAD_SHOWCASE_MOST + (Int)i ) * MAX_TURRETS, seconds, 0.0f, 1.0f );
 
-	// on Direct3D 11 the world's shadow receiving stays on after it (the preview's note)
-	Direct3D11_Clear_Shadow_Parameters();
-	s_showScene->casters.push_back( s_showGround );
+	s_show.scene->casters.push_back( s_show.ground );
 	for( size_t i = 0; i < s.units.size(); ++i )
 		for( size_t p = 0; p < s.units[i].model.parts.size(); ++p )
 		{
-			s_showScene->Add_Render_Object( s.units[i].model.parts[p] );
-			s_showScene->casters.push_back( s.units[i].model.parts[p] );
+			s_show.scene->Add_Render_Object( s.units[i].model.parts[p] );
+			s_show.scene->casters.push_back( s.units[i].model.parts[p] );
 		}
-	s_showScene->shadowLo = s.shadowLo;
-	s_showScene->shadowHi = s.shadowHi;
-	const unsigned long long waitedBefore = drawsWaited();
-	WW3D::Render( s_showScene, s_showCamera, false, true );
+	s_show.scene->shadowLo = s.shadowLo;
+	s_show.scene->shadowHi = s.shadowHi;
+	const Bool whole = renderSet( s_show );
 	for( size_t i = 0; i < s.units.size(); ++i )
 		for( size_t p = 0; p < s.units[i].model.parts.size(); ++p )
-			s_showScene->Remove_Render_Object( s.units[i].model.parts[p] );
-	s_showScene->casters.clear();
-	// the plates and the rest of the board take no shadow
-	Direct3D11_Clear_Shadow_Parameters();
-	SunShadow::Clear( DX8Wrapper::_Get_D3D_Device() );
-	// the post chain over the sky and the hill, as the match runs it over the world before its interface
-	// (W3DView::draw): the glow, the grade, the tone mapping and the resolve of the multisampled scene
+			s_show.scene->Remove_Render_Object( s.units[i].model.parts[p] );
+	s_show.scene->casters.clear();
 	if( Direct3D11_Is_Active() )
 	{
 		W3DShaderManager::beginMainPostScene();
-		// a blast's ring left by the match's last view is no part of this picture (W3DView::updateScreenDistortions)
-#if defined(_WIN32)
-		DX11Post_Set_Warps( NULL, 0 );
-#endif
-		RenderPost::FinishScene();
+		finishSet();
 	}
 
 	// on Direct3D 11 a new program compiles off the frame and its draws are left out meanwhile: until the
 	// stage has drawn whole once nothing counts as shown, and the board covers the half picture
-	if( !s.drawn && drawsWaited() != waitedBefore )
+	if( !s.drawn && !whole )
 		return;
 	s.drawn = TRUE;
 
@@ -1229,14 +1326,14 @@ void W3DDisplay::drawShowcase( Int stage, std::vector< ShowcaseUnit > &units, co
 		ShowcaseUnit &out = units[i];
 		out.row = u.row;
 		Vector3 ndc;
-		if( s_showCamera->Project( ndc, u.feet ) != CameraClass::INSIDE_FRUSTUM )
+		if( s_show.camera->Project( ndc, u.feet ) != CameraClass::INSIDE_FRUSTUM )
 			continue;
 		ModelPreviewFrame::ndcToPixel( ndc.X, ndc.Y, W, H, &out.feetX, &out.feetY );
 		float lo[2] = { 1e9f, 1e9f }, hi[2] = { -1e9f, -1e9f };
 		for( Int k = 0; k < 8; ++k )
 		{
 			float x, y;
-			s_showCamera->Project( ndc, u.corners[k] );
+			s_show.camera->Project( ndc, u.corners[k] );
 			ModelPreviewFrame::ndcToPixel( ndc.X, ndc.Y, W, H, &x, &y );
 			lo[0] = WWMath::Min( lo[0], x );
 			lo[1] = WWMath::Min( lo[1], y );
@@ -1265,35 +1362,519 @@ void W3DDisplay::closeShowcase( void )
 	for( size_t i = 0; i < s_showParts.size(); ++i )
 		REF_PTR_RELEASE( s_showParts[i].part );
 	s_showParts.clear();
-	if( s_showScene )
-	{
-		s_showScene->Remove_All_Render_Objects();
-		s_showScene->casters.clear();
-		REF_PTR_RELEASE( s_showScene->land );
-	}
-	for( Int i = 0; i < SHOWCASE_LIGHT_COUNT; ++i )
-		REF_PTR_RELEASE( s_showLights[i] );
-	REF_PTR_RELEASE( s_showCamera );
-	REF_PTR_RELEASE( s_showScene );
-	if( s_showGround == NULL )
-		return;
-	REF_PTR_RELEASE( s_showGround );
+	closeSet( s_show );
+}
 
-	// the scene's own prototypes (the HLOD and its meshes, all named LSScene...), nothing else's.  A load
-	// that got as far as the map's asset purge (doSmartAssetPurgeAndPreload) finds none left: that purge
-	// deleted all 83 while the instances held on, so nought here is no leak
-	// ponytail: its LSGround textures stay cached until the match's reset releases unused assets
+// The online screens' stage ===================================================
+/* One unit on worn ground at dusk with its own side's base soft in the haze behind it, drawn in the world's
+	 place while an online screen has it open: LSSceneStage (a flat grid to the horizon under LSGroundStage,
+	 the game's dirt and concrete tiles baked into one sheet), the game's dusk sky and smoke as 2D under it,
+	 and the side's shipped buildings and vehicles as makeModel makes them.  The numbers are the approved
+	 picture's (Blender, 2026-12-22), its lamps in the game's terms.  The camera keeps that picture's aim at
+	 every unit and only dollies, and the base stands where the picture has it from the eye, so a Ranger and
+	 an Overlord fill the same part of the screen before the same background.  Wall clock only, no GameLogic. */
+namespace {
+
+const char *const STAGE_SCENE = "LSSceneStage";
+const float STAGE_AMBIENT[3] = { 0.42f, 0.44f, 0.50f };
+const PreviewLight STAGE_LIGHTS[] =
+{
+	{ { 1.90f, 1.15f, 0.45f },	{ -130.0f, -105.0f, -58.0f } },		// the low sun, behind and to the right
+	{ { 0.74f, 0.71f, 0.68f },	{ 50.0f, 120.0f, -95.0f } },			// the sky it lights, in front
+	{ { 0.16f, 0.22f, 0.40f },	{ 110.0f, 50.0f, -46.0f } },			// a cold edge from the left
+};
+const float STAGE_HAZE[3] = { 91.0f / 255.0f, 81.0f / 255.0f, 89.0f / 255.0f };
+const ShowcaseLook STAGE_LOOK = { STAGE_SCENE, STAGE_AMBIENT, STAGE_LIGHTS, sizeof(STAGE_LIGHTS) / sizeof(STAGE_LIGHTS[0]),
+	STAGE_HAZE, 120.0f, 900.0f };
+
+const float STAGE_PITCH = 2.907f;							// degrees down, which puts the horizon at y 398 of the board's 1080
+const float STAGE_TAN_HALF_X = 0.34432761f;		// tan 19 degrees
+const float STAGE_DISTANCE = 128.0f;					// the picture's eye from its Overlord, which the base is laid out by
+// where the unit stands on the board, in fractions from its left and its foot
+const float STAGE_MIDDLE = 940.0f / 1920.0f;
+const float STAGE_WIDE = 1000.0f / 1920.0f;
+const float STAGE_FEET = 1.0f - 790.0f / 1080.0f;
+const float STAGE_TALL = 585.0f / 1080.0f;
+
+const float STAGE_TURN = -117.0f * WWMATH_PI / 180.0f;				// the unit's front toward the camera's left
+const float STAGE_TURRET_REST = -6.0f * WWMATH_PI / 180.0f;		// its gun a little farther round
+const float STAGE_TURRET_SWING = 8.0f * WWMATH_PI / 180.0f;		// swinging this far each way, to the picture's 14 and back
+const float STAGE_BURIED = -200.0f;						// a part its animation parks this far down is out of sight (makeModel)
+const float STAGE_DRIFT = 0.5f;								// of the load screen's sway, whose units stand farther off
+const float STAGE_HOVER = 0.3f;								// an aircraft's height off the ground, in its own heights
+const float STAGE_BOB = 0.02f;								// how far it rises and sinks there, in the same
+const float STAGE_BOB_SECONDS = 5.0f;
+const UnsignedInt STAGE_FADE_MS = 300;				// out of black once it has drawn whole
+const UnsignedInt STAGE_WAIT_MOST_MS = 4000;	// black no longer than this, whatever is still compiling
+
+struct StageProp
+{
+	const char *templateName;
+	float x, y, turn;											// from the picture's unit, and degrees about Z
+};
+const Int STAGE_PROP_COUNT = 7;
+struct StageSide
+{
+	const char *side;											// the start of a template's owning side; the last row takes the rest
+	Color house;
+	StageProp props[STAGE_PROP_COUNT];
+};
+const StageSide STAGE_SIDES[] =
+{
+	{ "China", GameMakeColor(176, 24, 18, 255), {
+		{ "ChinaWarFactory", -78.0f, 205.0f, -70.0f },
+		{ "ChinaPowerPlant", 130.0f, 330.0f, -100.0f },
+		{ "ChinaSpeakerTower", 65.0f, 272.0f, -120.0f },
+		{ "ChinaCommandCenter", 190.0f, 420.0f, -120.0f },
+		{ "ChinaTankBattleMaster", -50.0f, 84.0f, -112.0f },
+		{ "ChinaTankBattleMaster", -20.0f, 128.0f, -112.0f },
+		{ "ChinaTankGattling", 62.0f, 150.0f, -108.0f } } },
+	{ "GLA", GameMakeColor(38, 120, 34, 255), {
+		{ "GLAArmsDealer", -78.0f, 205.0f, -70.0f },
+		{ "GLAPalace", 130.0f, 330.0f, -100.0f },
+		{ "GLABlackMarket", 65.0f, 272.0f, -120.0f },
+		{ "GLACommandCenter", 190.0f, 420.0f, -120.0f },
+		{ "GLATankScorpion", -50.0f, 84.0f, -112.0f },
+		{ "GLATankScorpion", -20.0f, 128.0f, -112.0f },
+		{ "GLAVehicleQuadCannon", 62.0f, 150.0f, -108.0f } } },
+	{ "", GameMakeColor(22, 58, 168, 255), {
+		{ "AmericaWarFactory", -78.0f, 205.0f, -70.0f },
+		{ "AmericaPowerPlant", 130.0f, 330.0f, -100.0f },
+		{ "AmericaPatriotBattery", 65.0f, 272.0f, -120.0f },
+		{ "AmericaCommandCenter", 190.0f, 420.0f, -120.0f },
+		{ "AmericaTankCrusader", -50.0f, 84.0f, -112.0f },
+		{ "AmericaTankCrusader", -20.0f, 128.0f, -112.0f },
+		{ "AmericaVehicleTomahawk", 62.0f, 150.0f, -108.0f } } },
+};
+
+/// a unit shown with what players buy for it standing on it
+struct StageRider
+{
+	const char *templateName, *rider, *bone;
+};
+const StageRider STAGE_RIDERS[] =
+{
+	{ "ChinaTankOverlord", "ChinaTankOverlordGattlingCannon", "FIREPOINT01" },
+};
+
+/// smoke over the base: the middle and the size in the world, laid out as the base is
+struct StageSmoke
+{
+	Vector3 at;
+	float wide, tall;
+	UnsignedInt tint;
+	float turn;														// its share of the slow swell's circle
+};
+const StageSmoke STAGE_SMOKE[] =
+{
+	{ Vector3(-96.0f, 700.0f, 92.0f), 70.0f, 80.0f, 0xBFAE8E86, 0.4f },
+	{ Vector3(-80.0f, 710.0f, 142.0f), 96.0f, 100.0f, 0x99B59791, 1.7f },
+	{ Vector3(-54.0f, 720.0f, 200.0f), 130.0f, 120.0f, 0x6BBCA09A, 2.9f },
+};
+
+struct UnitStage
+{
+	AsciiString templateName;
+	ShowcaseSet set;
+	PreviewModel unit;
+	PreviewModel rider;
+	size_t riderPart;											// the unit's part and bone the rider stands on
+	Int riderBone;
+	std::vector<PreviewModel> props;
+	std::vector<StringClass> prototypes;	// what the asset manager loaded for it, given back with it
+	float lift, height;									// an aircraft's hover, and what its bob is a share of
+	LoadShowcaseCamera camera;
+	float focus, sharp;										// the eye distance of the unit's middle, and half its depth
+	Vector3 back;													// what lays the base out from the eye rather than from the unit
+	TextureClass *sky, *smoke;
+	UnsignedInt openedAt, shownAt;				// wall clock; shownAt 0 until it has drawn whole
+	UnitStage() : riderPart(0), riderBone(0), lift(0), height(0), focus(0), sharp(0), back(0, 0, 0), sky(NULL), smoke(NULL), openedAt(0), shownAt(0) {}
+};
+UnitStage *s_unitStage = NULL;
+
+void placeModel(const PreviewModel &model, const Matrix3D &tm)
+{
+	for (size_t p = 0; p < model.parts.size(); ++p)
+		model.parts[p]->Set_Transform(tm);
+}
+
+Matrix3D stagePlace(float x, float y, float z, float turn)
+{
+	Matrix3D tm(true);
+	tm.Set_Translation(Vector3(x, y, z));
+	tm.Rotate_Z(turn);
+	return tm;
+}
+
+/// a model joins the stage for as long as it is open
+void addToStage(UnitStage &s, const PreviewModel &model)
+{
+	for (size_t p = 0; p < model.parts.size(); ++p)
+	{
+		s.set.scene->Add_Render_Object(model.parts[p]);
+		s.set.scene->casters.push_back(model.parts[p]);
+	}
+}
+
+/// the picture's camera dollied until the points fill the unit's part of the board, its feet on their line
+LoadShowcaseCamera fitStage(const std::vector<Vector3> &points)
+{
+	LoadShowcaseCamera camera = LoadShowcase_camera(STAGE_PITCH);
+	camera.tanHalfX = STAGE_TAN_HALF_X;
+	camera.tanHalfY = STAGE_TAN_HALF_X * LOAD_SHOWCASE_ASPECT;
+	camera.centreY = 0.0f;
+	// from far off, where the size on the screen goes as the distance, so each round lands closer
+	camera.eye[1] = -10.0f * STAGE_DISTANCE;
+	for (Int round = 0; round < 32; ++round)
+	{
+		Real left = 1e9f, right = -1e9f, low = 1e9f, high = -1e9f;
+		for (size_t i = 0; i < points.size(); ++i)
+		{
+			Real across, up;
+			if (!LoadShowcase_project(camera, &points[i].X, &across, &up))
+				continue;
+			left = min(left, across);
+			right = max(right, across);
+			low = min(low, up);
+			high = max(high, up);
+		}
+		const Real distance = -camera.eye[1];
+		camera.eye[0] += (0.5f * (left + right) - STAGE_MIDDLE) * 2.0f * camera.tanHalfX * distance;
+		camera.eye[2] += (low - STAGE_FEET) * 2.0f * camera.tanHalfY * distance;
+		camera.eye[1] = -distance * max((right - left) / STAGE_WIDE, (high - low) / STAGE_TALL);
+	}
+	return camera;
+}
+
+/// every vertex the model shows, in the world as it is posed now, one under the ground as if it lay on it: a
+/// box round a slanted wing or a soldier's rest pose is far wider than what is seen.  The rotors stay out, as
+/// the versus stage leaves them: their blurred discs reach past the hull and would shrink it
+void addPoints(std::vector<Vector3> &points, const PreviewModel &model)
+{
+	for (size_t p = 0; p < model.parts.size(); ++p)
+	{
+		RenderObjClass *whole = model.parts[p];
+		whole->Update_Sub_Object_Transforms();
+		const Bool single = whole->Class_ID() == RenderObjClass::CLASSID_MESH;
+		const Int count = single ? 1 : whole->Get_Num_Sub_Objects();
+		for (Int i = 0; i < count; ++i)
+		{
+			RenderObjClass *part = single ? whole : whole->Get_Sub_Object(i);
+			if (part->Class_ID() == RenderObjClass::CLASSID_MESH && part->Is_Not_Hidden_At_All()
+					&& std::find(model.rotors.begin(), model.rotors.end(), part) == model.rotors.end())
+			{
+				MeshClass *mesh = (MeshClass *)part;
+				MeshModelClass *shape = mesh->Peek_Model();
+				std::vector<Vector3> vertices(shape->Get_Vertex_Array(), shape->Get_Vertex_Array() + shape->Get_Vertex_Count());
+				const Bool skin = shape->Get_Flag(MeshGeometryClass::SKIN);
+				if (skin)
+					mesh->Get_Deformed_Vertices(&vertices[0]);
+				for (size_t v = 0; v < vertices.size(); ++v)
+				{
+					Vector3 world = vertices[v];
+					if (!skin)
+						Matrix3D::Transform_Vector(mesh->Get_Transform(), vertices[v], &world);
+					if (world.Z < STAGE_BURIED)
+						continue;
+					world.Z = WWMath::Max(world.Z, 0.0f);
+					points.push_back(world);
+				}
+			}
+			if (!single)
+				part->Release_Ref();
+		}
+	}
+}
+
+/// the unit, and what rides it, at seconds: its turrets aside of their rest, scanning reach of the load screen's scan
+void poseStageUnit(const UnitStage &s, float seconds, float aside, float reach)
+{
+	const float bob = s.lift > 0.0f ? STAGE_BOB * s.height * sinf(seconds * 2.0f * WWMATH_PI / STAGE_BOB_SECONDS) : 0.0f;
+	placeModel(s.unit, stagePlace(0.0f, 0.0f, s.lift + bob, STAGE_TURN));
+	turnTurrets(s.unit, 0, seconds, STAGE_TURRET_REST + aside, reach);
+	if (s.riderBone > 0)
+	{
+		placeModel(s.rider, s.unit.parts[s.riderPart]->Get_Bone_Transform(s.riderBone));
+		turnTurrets(s.rider, MAX_TURRETS, seconds, aside, reach);
+	}
+}
+
+/// the scene's haze on a base model: the meshes are loaded without it (openSet's note), and the shell map
+/// may hold them already, so each part takes a mesh model of its own first
+/// ponytail: a mesh with a shader a triangle shares that array with its prototype and stays unhazed
+void hazeModel(const PreviewModel &model)
+{
+	for (size_t p = 0; p < model.parts.size(); ++p)
+	{
+		RenderObjClass *whole = model.parts[p];
+		const Bool single = whole->Class_ID() == RenderObjClass::CLASSID_MESH;
+		const Int count = single ? 1 : whole->Get_Num_Sub_Objects();
+		for (Int i = 0; i < count; ++i)
+		{
+			RenderObjClass *part = single ? whole : whole->Get_Sub_Object(i);
+			if (part->Class_ID() == RenderObjClass::CLASSID_MESH)
+			{
+				((MeshClass *)part)->Make_Unique();
+				MeshModelClass *mesh = ((MeshClass *)part)->Peek_Model();
+				for (Int pass = 0; pass < mesh->Get_Pass_Count(); ++pass)
+				{
+					if (mesh->Has_Shader_Array(pass))
+						continue;
+					ShaderClass shader = mesh->Get_Single_Shader(pass);
+					shader.Enable_Fog(part->Get_Name());
+					mesh->Set_Single_Shader(shader, pass);
+				}
+			}
+			if (!single)
+				part->Release_Ref();
+		}
+	}
+}
+
+/// every prototype's name, in the order they were added
+std::vector<StringClass> prototypeNames()
+{
+	std::vector<StringClass> names;
+	RenderObjIterator *it = W3DDisplay::m_assetManager->Create_Render_Obj_Iterator();
+	for (it->First(); !it->Is_Done(); it->Next())
+		names.push_back(StringClass(it->Current_Item_Name()));
+	W3DDisplay::m_assetManager->Release_Render_Obj_Iterator(it);
+	return names;
+}
+
+Int textureCount()
+{
+	Int count = 0;
+	HashTemplateIterator<StringClass, TextureClass *> held(W3DDisplay::m_assetManager->Texture_Hash());
+	for (held.First(); !held.Is_Done(); held.Next())
+		++count;
+	return count;
+}
+
+}	// namespace
+
+// W3DDisplay::openUnitStage ===================================================
+//=============================================================================
+Bool W3DDisplay::openUnitStage( const AsciiString &templateName )
+{
+	if( s_unitStage && s_unitStage->templateName == templateName )
+		return TRUE;
+	closeUnitStage();
+	const ThingTemplate *tmpl = TheThingFactory ? TheThingFactory->findTemplate( templateName, FALSE ) : NULL;
+	if( tmpl == NULL || m_assetManager == NULL )
+		return FALSE;
+
+	const size_t prototypesBefore = prototypeNames().size();
+	const Int texturesBefore = textureCount();
+	const UnsignedInt began = Clock_Milliseconds();
+	s_unitStage = new UnitStage;
+	UnitStage &s = *s_unitStage;
+	s.templateName = templateName;
+	const StageSide *side = STAGE_SIDES;
+	while( !tmpl->getDefaultOwningSide().startsWith( side->side ) )
+		++side;
+	s.unit = makeModel( templateName, AsciiString::TheEmptyString, 0, side->house );
+	if( openSet( s.set, STAGE_LOOK ) && !s.unit.parts.empty() && !s.unit.corners.empty() )
+	{
+		for( Int i = 0; i < STAGE_PROP_COUNT; ++i )
+		{
+			s.props.push_back( makeModel( side->props[i].templateName, AsciiString::TheEmptyString, 0, side->house ) );
+			hazeModel( s.props.back() );
+		}
+		for( size_t i = 0; i < sizeof(STAGE_RIDERS) / sizeof(STAGE_RIDERS[0]); ++i )
+		{
+			if( templateName != STAGE_RIDERS[i].templateName )
+				continue;
+			for( size_t p = 0; p < s.unit.parts.size() && s.riderBone <= 0; ++p )
+			{
+				s.riderPart = p;
+				s.riderBone = s.unit.parts[p]->Get_Bone_Index( STAGE_RIDERS[i].bone );
+			}
+			if( s.riderBone > 0 )
+				s.rider = makeModel( STAGE_RIDERS[i].rider, AsciiString::TheEmptyString, 0, side->house );
+		}
+	}
+	s.prototypes = prototypeNames();
+	s.prototypes.erase( s.prototypes.begin(), s.prototypes.begin() + prototypesBefore );
+	if( s.props.empty() )
+	{
+		DEBUG_LOG(("UNITSTAGE: '%s' or %s has no art, the screen keeps its backdrop\n", templateName.str(), STAGE_SCENE));
+		closeUnitStage();
+		return FALSE;
+	}
+
+	// the unit first, an aircraft off the ground with its shadow under it, then the camera, then the base
+	s.height = s.unit.highZ - s.unit.lowZ;
+	s.lift = tmpl->isKindOf( KINDOF_AIRCRAFT ) ? STAGE_HOVER * s.height - s.unit.lowZ : 0.0f;
+	for( size_t i = 0; s.lift == 0.0f && i < s.unit.rotors.size(); ++i )
+		REF_PTR_RELEASE( s.unit.rotors[i] );
+	if( s.lift == 0.0f )
+		s.unit.rotors.clear();		// makeModel's shape rule takes a Humvee's roof for one
+	std::vector<Vector3> points;
+	for( Int end = -1; end <= 1; end += 2 )		// both ends of the gun's swing
+	{
+		poseStageUnit( s, 0.0f, end * STAGE_TURRET_SWING, 0.0f );
+		addPoints( points, s.unit );
+		addPoints( points, s.rider );
+	}
+	points.push_back( Vector3( 0.0f, 0.0f, 0.0f ) );
+	Vector3 lo = points[0], hi = points[0];
+	for( size_t i = 1; i < points.size(); ++i )
+	{
+		lo.Update_Min( points[i] );
+		hi.Update_Max( points[i] );
+	}
+	s.camera = fitStage( points );
+	s.focus = 0.5f * ( lo.Y + hi.Y ) - s.camera.eye[1];
+	s.sharp = 0.5f * ( hi.Y - lo.Y );
+	// a small unit is seen from close by and the base comes with the eye; a large one only pushes the eye back
+	s.back.Set( s.camera.eye[0], WWMath::Max( s.camera.eye[1] + STAGE_DISTANCE, 0.0f ), 0.0f );
+	addToStage( s, s.unit );
+	addToStage( s, s.rider );
+	for( Int i = 0; i < STAGE_PROP_COUNT; ++i )
+	{
+		const StageProp &prop = side->props[i];
+		placeModel( s.props[i], stagePlace( prop.x + s.back.X, prop.y + s.back.Y, 0.0f, prop.turn * WWMATH_PI / 180.0f ) );
+		addToStage( s, s.props[i] );
+	}
+	// the sun's map: the unit, the long shadow it throws to the lower left, and the vehicles right behind it
+	s.set.scene->shadowLo = lo - Vector3( 80.0f, 80.0f, 10.0f );
+	s.set.scene->shadowHi = hi + Vector3( 60.0f, 110.0f, 30.0f );
+	s.sky = m_assetManager->Get_Texture( "tsdusky_n.tga" );
+	s.smoke = m_assetManager->Get_Texture( "exsmokepuf01.tga" );
+	s.openedAt = Clock_Milliseconds();
+	DEBUG_LOG(("UNITSTAGE: '%s' open in %u ms, box (%.1f,%.1f,%.1f) to (%.1f,%.1f,%.1f), eye (%.1f,%.1f,%.1f), over %d prototypes and %d textures it loaded %d and %d\n",
+		templateName.str(), s.openedAt - began, lo.X, lo.Y, lo.Z, hi.X, hi.Y, hi.Z, s.camera.eye[0], s.camera.eye[1], s.camera.eye[2],
+		(Int)prototypesBefore, texturesBefore, (Int)s.prototypes.size(), textureCount() - texturesBefore));
+	return TRUE;
+}
+
+// W3DDisplay::closeUnitStage ==================================================
+//=============================================================================
+void W3DDisplay::closeUnitStage( void )
+{
+	if( s_unitStage == NULL )
+		return;
+	releaseModel( s_unitStage->unit );
+	releaseModel( s_unitStage->rider );
+	for( size_t i = 0; i < s_unitStage->props.size(); ++i )
+		releaseModel( s_unitStage->props[i] );
+	closeSet( s_unitStage->set );
+	REF_PTR_RELEASE( s_unitStage->sky );
+	REF_PTR_RELEASE( s_unitStage->smoke );
+	// a map loaded meanwhile may have purged some already, or stand on some, whose own instances keep them
+	for( size_t i = 0; m_assetManager && i < s_unitStage->prototypes.size(); ++i )
+		m_assetManager->Remove_Prototype( s_unitStage->prototypes[i] );
+	delete s_unitStage;
+	s_unitStage = NULL;
 	if( m_assetManager == NULL )
 		return;
-	std::vector<StringClass> names;
-	RenderObjIterator *it = m_assetManager->Create_Render_Obj_Iterator();
-	for( it->First(); !it->Is_Done(); it->Next() )
+	m_assetManager->Release_Unused_Assets();
+	DEBUG_LOG(("UNITSTAGE: closed, %d prototypes and %d textures held\n", (Int)prototypeNames().size(), textureCount()));
+}
+
+// W3DDisplay::isUnitStageOpen =================================================
+/** a match that starts under an open stage draws its own world */
+//=============================================================================
+Bool W3DDisplay::isUnitStageOpen( void ) const
+{
+	return s_unitStage != NULL && ( !TheGameLogic->isInGame() || TheGameLogic->isInShellGame() );
+}
+
+// W3DDisplay::drawUnitStage ===================================================
+//=============================================================================
+void W3DDisplay::drawUnitStage( void )
+{
+	UnitStage &s = *s_unitStage;
+	const UnsignedInt now = Clock_Milliseconds();
+	const float seconds = (float)( now - s.openedAt ) / 1000.0f;
+	const float W = (float)getWidth();
+	const float H = (float)getHeight();
+	const IRegion2D board = UIStyle::boardRect( 0, 0, 1920, 1080 );
+	const float scale = (float)( board.hi.x - board.lo.x ) / 1920.0f;
+
+	LoadShowcaseDrift drift = LoadShowcase_drift( seconds );
+	const float sway = STAGE_DRIFT * WWMath::Min( -s.camera.eye[1] / STAGE_DISTANCE, 1.0f );
+	drift.x *= sway;
+	drift.y *= sway;
+	drift.z *= sway * 0.5f;		// the eye is low: a whole sway would walk the horizon up and down the unit
+	drift.yaw *= STAGE_DRIFT;
+	drift.pitch *= STAGE_DRIFT;
+	aimSet( s.set, s.camera, drift, board, W, H );
+
+	// the sky: the dusk sheet's band over its horizon, seen as the picture's wall 1500 units off shows it
+	Vector3 ndc;
+	float middle, horizon;
+	s.set.camera->Project( ndc, Vector3( s.camera.eye[0], s.camera.eye[1] + 5000.0f, s.camera.eye[2] ) );
+	ModelPreviewFrame::ndcToPixel( ndc.X, ndc.Y, W, H, &middle, &horizon );
+	const float wall = 1062.0f * scale;				// the wall's height on the screen
+	const float foot = horizon + 0.0435f * wall;		// its foot, a little under the horizon
+	const float sheetAcross = 0.687f / ( 1920.0f * scale );
+	const float sheetUp = 0.36f / wall;
+	if( setup2D( NULL, FALSE ) )
+		m_2DRender->Enable_Texturing( TRUE );
+	m_2DRender->Set_Texture( s.sky );
+	m_2DRender->Add_Quad( RectClass( 0.0f, 0.0f, W, foot ), RectClass( 0.46f - middle * sheetAcross, 0.522f - foot * sheetUp,
+		0.46f + ( W - middle ) * sheetAcross, 0.522f ), 0xFFFFD6B3 );
+	finish2D();
+	// the last of the sun along it, gone a third of the way up
+	const Int STAGE_GLOW_BANDS = 8;
+	const float glow = 0.34f * wall;
+	if( setup2D( NULL, FALSE ) )
+		m_2DRender->Enable_Texturing( FALSE );
+	for( Int band = 0; band < STAGE_GLOW_BANDS; ++band )
 	{
-		if( nameHas( it->Current_Item_Name(), "LSSCENE" ) )
-			names.push_back( StringClass( it->Current_Item_Name() ) );
+		UnsignedInt tint[2];
+		for( Int end = 0; end < 2; ++end )
+		{
+			const float up = (float)( band + end ) / STAGE_GLOW_BANDS;
+			tint[end] = ( (UnsignedInt)( 255.0f * ( 1.0f - up * up * ( 3.0f - 2.0f * up ) ) ) << 24 ) | 0x00AD7752;
+		}
+		m_2DRender->Add_Quad_VGradient( RectClass( 0.0f, foot - glow * ( band + 1 ) / STAGE_GLOW_BANDS, W, foot - glow * band / STAGE_GLOW_BANDS ), tint[1], tint[0] );
 	}
-	m_assetManager->Release_Render_Obj_Iterator( it );
-	for( size_t i = 0; i < names.size(); ++i )
-		m_assetManager->Remove_Prototype( names[i] );
-	DEBUG_LOG(("SHOWCASE: closed, %d prototypes let go (none left means the map's purge took them)\n", (Int)names.size()));
+	finish2D();
+	if( setup2D( NULL, FALSE ) )
+		m_2DRender->Enable_Texturing( TRUE );
+	m_2DRender->Set_Texture( s.smoke );
+	for( size_t i = 0; i < sizeof(STAGE_SMOKE) / sizeof(STAGE_SMOKE[0]); ++i )
+	{
+		const StageSmoke &puff = STAGE_SMOKE[i];
+		const float swell = sinf( seconds * 0.35f + puff.turn );
+		Vector3 at = puff.at + s.back;
+		at.X += 5.0f * swell;
+		const float pixels = scale * 960.0f / ( STAGE_TAN_HALF_X * ( at.Y - s.camera.eye[1] ) );
+		const float wide = 0.5f * puff.wide * ( 1.0f + 0.06f * swell ) * pixels;
+		const float tall = 0.5f * puff.tall * ( 1.0f + 0.06f * swell ) * pixels;
+		float x, y;
+		s.set.camera->Project( ndc, at );
+		ModelPreviewFrame::ndcToPixel( ndc.X, ndc.Y, W, H, &x, &y );
+		m_2DRender->Add_Quad( RectClass( x - wide, y - tall, x + wide, y + tall ), RectClass( 0.0f, 0.0f, 1.0f, 1.0f ), puff.tint );
+	}
+	finish2D();
+
+	poseStageUnit( s, seconds, 0.0f, STAGE_TURRET_SWING / LOAD_SHOWCASE_SCAN_TURN );
+	const Bool whole = renderSet( s.set );
+	// the post chain's own occlusion now, not after the lens: there it drew every edge of the blurred base sharp
+	RenderPost::BeforeTransparent();
+	if( Direct3D11_Is_Active() )
+	{
+#if defined(_WIN32)
+		// the lens on the unit, sharp through its own depth.  Classic graphics keeps the plain haze, and so does a
+		// helicopter: its rotor blends over the base without a depth of its own and would blur away with it
+		const Bool lens = !TheGlobalData->m_classicGraphics && s.unit.rotors.empty();
+		DX11Post_Set_Depth_Of_Field( lens ? DX11_DEPTH_OF_FIELD_LENS : DX11_DEPTH_OF_FIELD_OFF, s.focus, s.sharp );
+#endif
+		finishSet();
+	}
+
+	// black until it has drawn whole once, then out of it
+	if( s.shownAt == 0 && ( whole || now - s.openedAt > STAGE_WAIT_MOST_MS ) )
+	{
+		s.shownAt = now;
+		DEBUG_LOG(("UNITSTAGE: '%s' whole after %u ms\n", s.templateName.str(), now - s.openedAt));
+	}
+	const UnsignedInt lit = s.shownAt == 0 ? 0 : now - s.shownAt;
+	if( lit < STAGE_FADE_MS )
+		drawFillRect( 0, 0, getWidth(), getHeight(), GameMakeColor( 0, 0, 0, 255 - 255 * lit / STAGE_FADE_MS ) );
+	flush2D();
 }

@@ -295,6 +295,14 @@ public:
 	virtual void drawShowcase( Int stage, std::vector< ShowcaseUnit > &units, const IRegion2D &board, Real seconds ) {}
 	virtual void closeShowcase( void ) {}
 
+	/** The online screens' stage: one object template's model on the ground at dusk before its own side's
+		* base, drawn over the whole screen in the place of every view until closeUnitStage, under the 2D of
+		* the screen that opened it.  The unit fills x 440 to 1440 of the 1920x1080 board at most, its feet at
+		* y 790.  Opening the unit that is open is free; another takes its place.  FALSE, with nothing drawn,
+		* when the unit or the scene has no art.  Wall clock only, no GameLogic. */
+	virtual Bool openUnitStage( const AsciiString &templateName ) { return FALSE; }
+	virtual void closeUnitStage( void ) {}
+
 	virtual void setCinematicText( AsciiString string ) { m_cinematicText = string; }
 	virtual void setCinematicFont( GameFont *font ) { m_cinematicFont = font; }
 	virtual void setCinematicTextFrames( Int frames ) { m_cinematicTextFrames = frames; }

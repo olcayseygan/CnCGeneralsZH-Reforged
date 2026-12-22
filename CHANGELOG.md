@@ -8,6 +8,14 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Your own unit stands behind the online home
+
+The online home used to hang over the main menu's backdrop. Now the unit you have built most stands behind it, live, on worn ground at dusk with its side's base out of focus in the haze. An Overlord carries its gatling and looks about for targets. A Comanche hangs over the sand with its rotor turning. Before your first online match in this version it is the main tank of the army you last queued with. For now the home's cards still cover most of it.
+
+To know which unit is yours, the game counts what you build and lose in your online matches and keeps that in a file on your own PC, one for each account. Replays and matches you only watch leave it alone. Workers and dozers are never the favourite, or everyone's would be a dozer.
+
+It costs about 0.4 ms a frame. Direct3D 9 and Classic Graphics show the same scene without the blur and the shadows, and phones keep the old backdrop.
+
 ## Every house on the map breaks apart
 
 Faction buildings have come apart under fire for a while. The town around them did not: a house, a hospital or a high rise took shells without a mark until it swapped to its damaged model, and then it sank into the ground in one piece. Now a shell knocks a chunk out of the wall it lands on, the killing shot brings the rest down, and a stretch of broken wall is left standing around the heap. A high rise folds floor by floor. The pieces wear what the building wore, burnt walls and a snowy roof included. A garrison's flag and sandbags stay up for as long as the wall behind them does, so you still see whose house it is. A saved game brings back the holes.

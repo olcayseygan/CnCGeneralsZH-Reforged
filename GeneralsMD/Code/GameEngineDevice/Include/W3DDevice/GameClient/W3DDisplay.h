@@ -155,6 +155,8 @@ public:
 	virtual Bool openShowcase( void );	///< W3DModelPreview.cpp
 	virtual void drawShowcase( Int stage, std::vector< ShowcaseUnit > &units, const IRegion2D &board, Real seconds );
 	virtual void closeShowcase( void );
+	virtual Bool openUnitStage( const AsciiString &templateName );	///< W3DModelPreview.cpp
+	virtual void closeUnitStage( void );
 
 	virtual void toggleLetterBox(void);	///<enabled letter-boxed display
 	virtual void enableLetterBox(Bool enable);	///<forces letter-boxed display on/off
@@ -191,6 +193,8 @@ protected:
 	void drawDebugStats( void );							///< display debug stats
 	void drawCurrentDebugDisplay( void );			///< draws current debug display
 	void calculateTerrainLOD(void);						///< Calculate terrain LOD.
+	Bool isUnitStageOpen( void ) const;				///< W3DModelPreview.cpp: the stage is drawn in the views' place
+	void drawUnitStage( void );
 	void renderLetterBox(UnsignedInt time);							///< draw letter box border
 	void updateAverageFPS(void);	///< figure out the average fps over the last 30 frames.
 

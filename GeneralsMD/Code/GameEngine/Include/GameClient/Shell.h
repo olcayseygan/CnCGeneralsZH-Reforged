@@ -130,6 +130,7 @@ public:
 	//===============================================================================================
 
 	void showShellMap(Bool useShellMap );										///< access function to turn on and off the shell map
+	void hideBackground( Bool hide );												///< the still that stands in for the shell map, when there is one, for a screen that has a backdrop of its own
 
 	void hide( Bool hide );																	///< show/hide all shell layouts
 

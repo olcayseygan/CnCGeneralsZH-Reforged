@@ -174,6 +174,8 @@ int DX11Post_Upscaler()
 // set by the runtime every finished scene.  The blur sizes are pixels at 1080 lines, grown with the
 // scene's height.
 static int DepthOfFieldMode = DX11_DEPTH_OF_FIELD_OFF;
+static float DepthOfFieldFocus = 0.0f;			///< the eye distance the lens holds; 0 finds the screen's centre's
+static float DepthOfFieldSharp = 0.0f;			///< how far either side of it stays sharp
 static float EyeFromDepth[2] = { 0.0f, 0.0f };
 static const float DEPTH_OF_FIELD_LINES = 1080.0f;
 static const float LENS_BLUR = 14.0f;			///< pixels for a pixel twice the focus's distance or at half of it
@@ -181,9 +183,11 @@ static const float LENS_BLUR_MOST = 10.0f;
 static const float TILT_BLUR_MOST = 5.0f;
 static const float TILT_BAND_FROM = 0.25f;		///< the share of the screen's height from its middle that stays sharp
 
-void DX11Post_Set_Depth_Of_Field(int mode)
+void DX11Post_Set_Depth_Of_Field(int mode, float focus, float sharp)
 {
 	DepthOfFieldMode = mode;
+	DepthOfFieldFocus = focus;
+	DepthOfFieldSharp = sharp;
 }
 
 int DX11Post_Depth_Of_Field()
@@ -480,7 +484,8 @@ static const char * const EASU_SHADER_BODY = PostShader_Pixel_Body(POST_SHADER_E
 // Depth of field (DX11Post_Set_Depth_Of_Field), one pass over the tone mapped frame with the depth at
 // t1.  Tuning: the depth's way back to eye distance (x scale, y offset), the lens's blur in pixels for
 // a pixel twice the focus's distance or at half of it (z), the most any pixel takes (w); BlurDirection.x
-// the mode, .y where the tilt's band starts from the screen's middle.  A pixel gathers 32 taps over a
+// the mode, .y where the tilt's band starts from the screen's middle, .z the focus when the game names
+// one, .w how far either side of the focus the lens leaves sharp.  A pixel gathers 32 taps over a
 // disc of its own blur, each counted only as far as the tap's own blur reaches back to the pixel, so a
 // sharp thing never smears into the blur behind it.  The focus is the mean eye distance of nine points
 // round the screen's centre, the sky left out.
@@ -489,7 +494,7 @@ static const char DEPTH_OF_FIELD_SHADER_BODY[] =
 	"float dof_radius(float2 at, float eye, float focus)\n"
 	"{\n"
 	"    if (BlurDirection.x > 1.5) return Tuning.w * smoothstep(BlurDirection.y, 0.5, abs(at.y - 0.5));\n"
-	"    return min(Tuning.z * abs(eye - focus) / max(min(eye, focus), 1.0), Tuning.w);\n"
+	"    return min(Tuning.z * max(abs(eye - focus) - BlurDirection.w, 0.0) / max(min(eye, focus), 1.0), Tuning.w);\n"
 	"}\n"
 	"float4 main(VertexOutput input) : SV_Target\n"
 	"{\n"
@@ -503,7 +508,7 @@ static const char DEPTH_OF_FIELD_SHADER_BODY[] =
 	"            if (raw < 0.99999) { focus += dof_eye(raw); counted += 1.0; }\n"
 	"        }\n"
 	"    }\n"
-	"    focus = (counted > 0.0) ? focus / counted : 1e6;\n"
+	"    focus = (BlurDirection.z > 0.0) ? BlurDirection.z : (counted > 0.0) ? focus / counted : 1e6;\n"
 	"    int2 pixel = int2(input.Texture * TexelSize.zw);\n"
 	"    float radius = dof_radius(input.Texture, dof_eye(Extra.Load(int3(pixel, 0)).r), focus);\n"
 	"    float4 here = Source.SampleLevel(Sampler, input.Texture, 0.0);\n"
@@ -2590,6 +2595,8 @@ void DX11PostProcessClass::Draw_Pass(const PassSetup & pass)
 		block.Tuning[3] = (tilt ? TILT_BLUR_MOST : LENS_BLUR_MOST) * lines;
 		block.BlurDirection[0] = static_cast<float>(DepthOfFieldMode);
 		block.BlurDirection[1] = TILT_BAND_FROM;
+		block.BlurDirection[2] = DepthOfFieldFocus;
+		block.BlurDirection[3] = DepthOfFieldSharp;
 	}
 	block.WarpInfo[0] = static_cast<float>(WarpCount);
 	block.WarpInfo[1] = static_cast<float>(pass.SourceWidth) / static_cast<float>(pass.SourceHeight);

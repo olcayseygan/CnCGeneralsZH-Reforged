@@ -827,6 +827,21 @@ void W3DShaderManager::pushProtoHaze(void)
 #endif
 }
 
+void W3DShaderManager::clearProtoHaze(void)
+{
+#if defined(_WIN32)
+	const float none[3] = { 0.0f, 0.0f, 0.0f };
+	DX11Post_Set_Haze(none, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, none, 0.0f);
+	DX11Post_Set_Atmosphere(none, none, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, NULL);
+	DX11PostSunShafts shafts;
+	memset(&shafts, 0, sizeof(shafts));
+	DX11Post_Set_Sun_Shafts(shafts);
+#elif defined(__linux__)
+	s_nativeEnvironment = {};
+	RenderPost::SetEnvironment(s_nativeEnvironment);
+#endif
+}
+
 #if defined(_WIN32)
 /** The Direct3D 11 chain's glow, grade, clarity and HDR choices from the options, pushed every frame
 	so a change on the options screen shows at once. */

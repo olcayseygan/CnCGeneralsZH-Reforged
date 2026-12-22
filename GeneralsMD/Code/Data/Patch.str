@@ -4184,6 +4184,14 @@ END
 
 GUI:GraphBuildings_Short
 "Bldgs."
+GUI:GraphLead
+"Lead"
+END
+
+GUI:GraphPerMinute
+"%ls/min"
+END
+
 END
 
 GUI:SummaryUnitsBuilt_Short

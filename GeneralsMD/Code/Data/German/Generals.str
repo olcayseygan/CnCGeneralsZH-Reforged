@@ -17782,6 +17782,14 @@ GUI:GraphShare
 "Anteil"
 END
 
+GUI:GraphLead
+"Vorsprung"
+END
+
+GUI:GraphPerMinute
+"%ls/min"
+END
+
 GUI:GraphSummary
 "Übersicht"
 END

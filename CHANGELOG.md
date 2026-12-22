@@ -222,6 +222,14 @@ Hotkeys lists every command the game has under its keyboard, in sections, with t
 
 Interface has a Notifications section. Eleven boxes pick what the feed at the top left tells you, so a player who has no use for promotions stops reading them, and eight more silence a ping's sound one kind at a time while its mark and its chat line still arrive.
 
+## Graphs that show when the match turned
+
+The Graphs page after a match draws the same figures three ways. Lines is a line for each player. Share is how the whole was split at every minute, and Lead sets two teams against each other: over the middle line your side is ahead, under it theirs is, with the army's value as a filled line and income dashed beside it.
+
+What happened stands over the chart at its own minute. Superweapons built and fired, general's powers, promotions and beaten players each have a small picture, your side's along the top and the other side's along the bottom, so a lead that collapses at minute fourteen has the Particle Cannon standing right over it. Several at once join into one picture with a count.
+
+Move the pointer over the chart and a card reads out that minute, the player with the most first. Point at a name in the list on the right to pick its line out of the others, or click it to put the line away.
+
 ## A computer in a map corner builds its whole base
 
 A skirmish computer keeps three cells of open ground round every building it puts up, so it never walls itself in. In a corner of a small map that left no room at all: a GLA in the corner of a 128-cell map found no lot anywhere for its Palace, a second Barracks or a second Arms Dealer, and against a walled-in player it ended thirty minutes with two production buildings and 118,000 in the bank. It also kept looking for room behind its base past the edge of the map. Now, when a search of the whole map finds nothing at three cells, the computer searches again at one, and it no longer looks off the map. Your own building placement is unchanged.

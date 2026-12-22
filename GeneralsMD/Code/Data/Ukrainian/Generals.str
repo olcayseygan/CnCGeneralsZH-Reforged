@@ -19642,6 +19642,14 @@ GUI:GraphValueDestroyed
 "Знищено на суму"
 END
 
+GUI:GraphLead
+"Перевага"
+END
+
+GUI:GraphPerMinute
+"%ls/хв"
+END
+
 GUI:GroupTrayTraining
 "+%d у виробництві"
 END

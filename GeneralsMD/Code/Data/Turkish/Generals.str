@@ -18795,6 +18795,14 @@ GUI:SummaryUnits_Short
 "Birlik"
 END
 
+GUI:GraphLead
+"Fark"
+END
+
+GUI:GraphPerMinute
+"%ls/dk"
+END
+
 GUI:GraphBuildings_Short
 "Bina"
 END

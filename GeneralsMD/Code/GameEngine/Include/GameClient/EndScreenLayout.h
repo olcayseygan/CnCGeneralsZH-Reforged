@@ -99,6 +99,29 @@ namespace EndScreen
 	const Int PLOT_BOTTOM = 924;
 	const Int PLOT_LEGEND_GAP = 36;
 
+	// the plot's event pictures: the hovered time's chip on the area's top edge, then up to EVENT_LEVELS
+	// levels of pictures down to the plot, and for the second of two teams as many up from the time axis
+	const Int TIME_CHIP_WIDTH = 76;
+	const Int TIME_CHIP_HEIGHT = 26;
+	const Int EVENTS_DROP = 34;				///< the first level under the area's top edge
+	const Int EVENT_WIDTH = 38;
+	const Int EVENT_HEIGHT = 29;
+	const Int EVENT_GAP = 3;
+	const Int EVENT_LEVELS = 3;
+	const Int EVENTS_OVER_PLOT = 8;
+	const Int EVENTS_RISE = 4;				///< the second team's first level over the time axis
+	const Int EVENTS_UNDER_PLOT = 10;
+	const Int AXIS_ROOM = 72;					///< the values left of the plot, wider where they need it
+
+	// the crosshair's card and the legend's rows
+	const Int CARD_ROW = 44;
+	const Int CARD_WIDTH = 316;
+	const Int LEAD_CARD_WIDTH = 380;
+	const Int CARD_OFF_LINE = 22;			///< the card's clear room from the crosshair
+	const Int LEGEND_ROW_MOST = 104;
+	const Int LEGEND_HEAD = 44;
+	const Int LEGEND_FIGURE = 36;			///< a team's army value and its income under its head, on LEAD
+
 	// the build order: the axis's labels over the tracks, the name block and the pictures
 	const Int TRACKS_TOP = 206;
 	const Int TRACKS_BOTTOM = 940;
@@ -319,6 +342,73 @@ namespace EndScreen
 	inline Int legendLeft( Int players )
 	{
 		return players > 16 ? 1240 : 1440;
+	}
+
+	/// where an event stands on its side of the plot
+	struct EventPlace
+	{
+		Int level;
+		Int holder;		///< the event whose picture it is on: itself, or the crowd's last picture, which counts it
+	};
+
+	/** The event pictures of one side of the plot, their left edges in time order.  A picture that would
+		* cover its neighbour (pitch: a picture and its gap) goes a level nearer the plot, so each stands at
+		* its true time; past the last level it joins the last picture there. */
+	inline std::vector< EventPlace > placeEvents( const std::vector< Int > &lefts, Int pitch, Int levels )
+	{
+		std::vector< Int > lastOn( levels, -1 );
+		std::vector< EventPlace > places( lefts.size() );
+		for( Int each = 0; each < (Int)lefts.size(); each++ )
+		{
+			Int level = 0;
+			while( level < levels && lastOn[ level ] >= 0 && lefts[ each ] < lefts[ lastOn[ level ] ] + pitch )
+				level++;
+			places[ each ].level = min( level, levels - 1 );
+			if( level < levels )
+				lastOn[ level ] = each;
+			places[ each ].holder = lastOn[ places[ each ].level ];
+		}
+		return places;
+	}
+
+	/// the LEAD chart's two scales on one zero and one grid: the lines over and under zero, and a line's worth on each
+	struct LeadScale
+	{
+		Int above;
+		Int below;
+		Int armyStep;
+		Int incomeStep;
+	};
+
+	/// the least of 1, 2, 5, 10, 20, 50 and so on that is no smaller than least
+	inline Int niceStep( Int least )
+	{
+		Int magnitude = 1;
+		while( magnitude * 10 <= least )
+			magnitude *= 10;
+		if( least <= magnitude )
+			return magnitude;
+		if( least <= 2 * magnitude )
+			return 2 * magnitude;
+		return least <= 5 * magnitude ? 5 * magnitude : 10 * magnitude;
+	}
+
+	/** The scales that hold each lead at its largest, the first side's over zero and the second's under it,
+		* none negative: the army's in at most linesMost lines and at least one a side, the income's in the same ones. */
+	inline LeadScale leadScale( Int armyAbove, Int armyBelow, Int incomeAbove, Int incomeBelow, Int linesMost )
+	{
+		LeadScale scale;
+		for( scale.armyStep = 100; ; scale.armyStep = niceStep( scale.armyStep + 1 ) )
+		{
+			scale.above = max( ( armyAbove + scale.armyStep - 1 ) / scale.armyStep, 1 );
+			scale.below = max( ( armyBelow + scale.armyStep - 1 ) / scale.armyStep, 1 );
+			if( scale.above + scale.below <= linesMost )
+				break;
+		}
+		scale.incomeStep = 10;
+		while( scale.incomeStep * scale.above < incomeAbove || scale.incomeStep * scale.below < incomeBelow )
+			scale.incomeStep = niceStep( scale.incomeStep + 1 );
+		return scale;
 	}
 
 	//-------------------------------------------------------------------------------------------------

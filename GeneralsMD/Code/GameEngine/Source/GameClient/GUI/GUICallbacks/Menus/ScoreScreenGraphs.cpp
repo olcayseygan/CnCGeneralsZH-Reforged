@@ -28,9 +28,11 @@
 // their lines; a free for all is a list of places.  The foot holds the map with every start, what
 // stood out of the match (or the chat after a network match, or the online rating card), and the
 // key row.  Graphs is one chart of a series picked from a row of chips, drawn as one line a player
-// or as each player's share of the whole, with the legend at its right: hover a row to pick its line
-// out, click it to hide it; hover the plot for every player's value at that minute.  Build order puts
-// each player's pictures on a time axis that folds the stretches where nobody built.
+// or as each player's share of the whole, or as LEAD, how far one of two teams is ahead in army value
+// and income.  The superweapons, powers, promotions and defeats stand over it as pictures at their
+// time, two teams' on two sides.  Hover the plot for the players at that minute, the most first; hover
+// a legend row to pick its line out, click it to hide it.  Build order puts each player's pictures on a
+// time axis that folds the stretches where nobody built.
 //
 // Gold is the local player and nothing else: his name, his row's light, his ring on the map, his line
 // on a chart, his frames on the build order.  A winner reads VICTORY in green; a column's best is cyan.
@@ -157,8 +159,22 @@ static const char *const theEventLabels[ MATCH_EVENT_TYPE_COUNT ] =
 	"GUI:GraphSuperweaponBuilt", "GUI:GraphSuperweaponFired", "GUI:GraphGeneralPower", "GUI:GraphPromotion", "GUI:SummaryDefeated"
 };
 
-/// which event's picture a group of markers shows, lowest first
-static const Int theEventRank[ MATCH_EVENT_TYPE_COUNT ] = { 1, 0, 2, 3, 4 };
+/// which event's picture a crowd of them shows, lowest first
+static const Int theEventRank[ MATCH_EVENT_TYPE_COUNT ] = { 2, 1, 3, 4, 0 };
+
+/// how the Graphs tab draws: the picked series as lines or shares, or one team's lead over the other
+enum ChartView
+{
+	VIEW_LINES,
+	VIEW_SHARE,
+	VIEW_LEAD,
+	VIEW_COUNT
+};
+
+static const char *const theViewLabels[ VIEW_COUNT ] = { "GUI:GraphLines", "GUI:GraphShare", "GUI:GraphLead" };
+
+/// the two series LEAD draws, on one zero
+static const Int theLeadCharts[] = { CHART_ARMY_VALUE, CHART_INCOME };
 
 /// the lobby's start spot against its map preview (SkirmishGameOptionsMenu.wnd), as the load screen keeps it
 static const Int LOBBY_START_SPOT = 28;
@@ -178,6 +194,20 @@ static const Color LOCAL_LINE = GameMakeColor( 255, 246, 214, 255 );
 static const Color KEYLINE = GameMakeColor( 0, 0, 0, 160 );
 static const Color LIGHT_KEY = GameMakeColor( 220, 224, 236, 255 );
 static const Color MARK_FILL = GameMakeColor( 6, 8, 12, 230 );
+/// the two teams of a match, the local player's in the menu's blue
+static const Color OURS = GameMakeColor( 128, 149, 234, 255 );
+static const Color THEIRS = GameMakeColor( 255, 104, 72, 255 );
+
+/// LEAD's gridlines, both sides of zero together
+static const Int LEAD_LINES_MOST = 8;
+/// the crosshair's card at 1080: its padding, its players' stripe, and the lead card's own
+static const Real CARD_INSET = 14.0f;
+static const Real CARD_STRIPE = 5.0f;
+static const Real LEAD_CARD_INSET = 18.0f;
+static const Real LEAD_CARD_GAP = 17.0f;
+/// a legend row this tall has the large name and value; a face smaller than LEGEND_FACE_LEAST is left out
+static const Real LEGEND_LARGE_FROM = 56.0f;
+static const Real LEGEND_FACE_LEAST = 24.0f;
 
 enum FootShows
 {
@@ -232,37 +262,29 @@ struct GraphText
 struct GraphTipLine
 {
 	UnicodeString text;
-	UnicodeString value;		///< a number right-aligned in its own column, or empty
 	Color color;
 };
 
-struct GraphDrop
-{
-	Int x;
-	Color color;
-};
-
-/** A box: a fill, a frame, a picture, a group of event markers on a chart or a build in the build
-	* order; the last two carry a tooltip. */
+/** A box: a fill, a frame, a picture, an event picture on a chart or a build in the build order; the
+	* last two carry a tooltip. */
 struct GraphMark
 {
 	IRegion2D box;
 	const Image *image;
+	Bool covers;					///< the picture keeps its shape and its overflow is cut (UIStyle::coverImage)
 	Color edge;
 	Real edgeWidth;
 	Color fill;
-	Int rank;							///< theEventRank of the event whose picture it shows
-	DisplayString *label;	///< the rank number on a promotion
-	DisplayString *count;	///< how many events share the marker, when more than one
 	std::vector< GraphTipLine > tip;
-	std::vector< GraphDrop > drops;	///< a chart marker's lines down to the plot, drawn on hover
-	Int dropBottom;
+	std::vector< Int > moments;		///< a chart event's true times on the plot
 };
 
 struct GraphLine
 {
-	Int owner;						///< the player's index
+	Int owner;						///< the player's index, -1 for a line of nobody's own
 	Color color;
+	Real width;
+	Bool dashed;
 	Bool cross;						///< he fell where the line stops
 	Bool local;						///< the local player's: white-gold inside a gold edge
 	std::vector< ICoord2D > points;
@@ -313,7 +335,7 @@ enum GraphHitKind
 {
 	HIT_TAB,
 	HIT_CHART,
-	HIT_SHARE,
+	HIT_VIEW,
 	HIT_EVERY,
 	HIT_LEGEND,
 	HIT_CHAT
@@ -329,14 +351,23 @@ struct GraphHit
 	DisplayString *label;		///< NULL for a legend row, which is drawn with the rows
 };
 
-/// the chart's plot, for the crosshair
+/// the chart's whole height, the event pictures included, for the crosshair; no samples while no chart is up
 struct GraphPlot
 {
-	Bool live;
 	IRegion2D box;
-	Int chart;
-	Bool share;
 	std::vector< Int > sampleX;
+};
+
+/// a row of the crosshair's card: a player's value, or on LEAD a team's lead in one series
+struct GraphCardRow
+{
+	const Image *portrait;
+	Color stripe;
+	Color tint;							///< the team's, 0 where no two teams met
+	Color ink;
+	DisplayString *name;
+	DisplayString *series;	///< LEAD's alone
+	DisplayString *value;
 };
 
 /// the Summary's columns on the board
@@ -356,7 +387,7 @@ static GameWindow *s_panel = NULL;
 static Int s_tab = TAB_SUMMARY;
 static Bool s_everyBuild = FALSE;
 static Int s_chart = CHART_ARMY_VALUE;
-static Bool s_share = FALSE;
+static Int s_view = VIEW_LINES;
 static Bool s_hidden[ MAX_PLAYER_COUNT ];
 static std::vector< GraphPlayer > s_players;
 static std::vector< ScoreTeam > s_order;		///< teams in standings order, members as indexes into s_players
@@ -372,6 +403,7 @@ static Bool s_watching = FALSE;			///< a replay, an observer or nobody at this m
 static std::vector< GraphText > s_texts;
 static std::vector< GraphBadges > s_badges;
 static std::vector< GraphMark > s_marks;
+static std::vector< IRegion2D > s_crosses;		///< defeats, struck over their pictures
 static std::vector< GraphLine > s_lines;
 static std::vector< GraphBand > s_bands;
 static std::vector< GraphBand > s_dividers;		///< the ink lines between teams, over the bands
@@ -391,8 +423,10 @@ static Bool s_mapShown = FALSE;
 static IRegion2D s_mapBox;
 static IRegion2D s_mapDrawn;
 static std::vector< DisplayString * > s_tipText;
-static std::vector< DisplayString * > s_tipValue;	///< NULL where a line has no number
-static Int s_tipKey = -1;
+static std::vector< GraphCardRow > s_cardRows;
+static DisplayString *s_cardClock = NULL;
+static Int s_tipKey = -1;									///< the mark whose tip is made, or CARD_KEY and the sample of the crosshair's card
+static const Int CARD_KEY = 1000000;
 static Int s_keys = 1;										///< the keys ScoreScreen.cpp stood on the key row
 static Bool s_chatAvailable = FALSE;			///< a network match's chat, which the foot can show
 static Bool s_cardAvailable = FALSE;			///< -online: the rating card, which the foot shows first
@@ -530,17 +564,6 @@ static UnicodeString clockText( UnsignedInt frame )
 		text.format( u"%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60 );
 	else
 		text.format( u"%d:%02d", seconds / 60, seconds % 60 );
-	return text;
-}
-
-/// an axis label: 12k past ten thousand
-static UnicodeString valueText( Int value )
-{
-	UnicodeString text;
-	if( value >= 10000 )
-		text.format( u"%dk", value / 1000 );
-	else
-		text.format( u"%d", value );
 	return text;
 }
 
@@ -695,11 +718,29 @@ static GraphMark newMark( Int x, Int y, Int width, Int height, Color fill, Color
 	mark.edge = edge;
 	mark.edgeWidth = 1.0f;
 	mark.fill = fill;
-	mark.rank = MATCH_EVENT_TYPE_COUNT;
-	mark.label = NULL;
-	mark.count = NULL;
-	mark.dropBottom = 0;
+	mark.covers = FALSE;
 	return mark;
+}
+
+/// a thin whole line; a chart changes what its own needs
+static GraphLine newLine( Int owner, Color color )
+{
+	GraphLine graph;
+	graph.owner = owner;
+	graph.color = color;
+	graph.width = 2.0f;
+	graph.dashed = FALSE;
+	graph.cross = FALSE;
+	graph.local = FALSE;
+	return graph;
+}
+
+static void addPoint( GraphLine &graph, Int x, Int y )
+{
+	ICoord2D point;
+	point.x = x;
+	point.y = y;
+	graph.points.push_back( point );
 }
 
 /// a filled rectangle in the panel's pixels
@@ -882,20 +923,6 @@ static UnicodeString withoutHotkey( UnicodeString text )
 	return plain;
 }
 
-static Int niceStep( Int raw )
-{
-	Int magnitude = 1;
-	while( magnitude * 10 <= raw )
-		magnitude *= 10;
-	if( raw <= magnitude )
-		return magnitude;
-	if( raw <= 2 * magnitude )
-		return 2 * magnitude;
-	if( raw <= 5 * magnitude )
-		return 5 * magnitude;
-	return 10 * magnitude;
-}
-
 static Int minuteStep( UnsignedInt frames, Int most )
 {
 	static const Int steps[] = { 1, 2, 5, 10, 15, 20, 30, 60 };
@@ -973,9 +1000,20 @@ static Color nameInk( const GraphPlayer &player )
 	return player.disconnected ? UIStyle::MUTED : UIStyle::INK;
 }
 
-/// the colour a team shows as a bar: its lobby colour, a player alone his own
+/// the colour a team shows: the menu's blue and red where two teams met, the local player's blue; else its
+/// lobby colour, a player alone his own
 static Color teamInk( Int t )
 {
+	if( s_banded && s_order.size() == 2 )
+	{
+		Int ours = 0;
+		for( size_t each = 0; each < s_order[ 1 ].members.size(); each++ )
+		{
+			if( s_players[ s_order[ 1 ].members[ each ] ].local )
+				ours = 1;
+		}
+		return t == ours ? OURS : THEIRS;
+	}
 	if( s_order[ t ].members.size() == 1 )
 		return s_players[ s_order[ t ].members[ 0 ] ].color;
 	return s_teamColor[ t ];
@@ -987,9 +1025,14 @@ static void clearTip( void )
 	for( size_t each = 0; each < s_tipText.size(); each++ )
 		TheDisplayStringManager->freeDisplayString( s_tipText[ each ] );
 	s_tipText.clear();
-	for( size_t each = 0; each < s_tipValue.size(); each++ )
-		freeText( s_tipValue[ each ] );
-	s_tipValue.clear();
+	for( size_t each = 0; each < s_cardRows.size(); each++ )
+	{
+		freeText( s_cardRows[ each ].name );
+		freeText( s_cardRows[ each ].series );
+		freeText( s_cardRows[ each ].value );
+	}
+	s_cardRows.clear();
+	freeText( s_cardClock );
 	s_tipKey = -1;
 }
 
@@ -999,12 +1042,8 @@ static void clearContent( void )
 		freeText( s_texts[ each ].text );
 	s_texts.clear();
 	s_badges.clear();
-	for( size_t each = 0; each < s_marks.size(); each++ )
-	{
-		freeText( s_marks[ each ].label );
-		freeText( s_marks[ each ].count );
-	}
 	s_marks.clear();
+	s_crosses.clear();
 	for( size_t each = 0; each < s_hits.size(); each++ )
 		freeText( s_hits[ each ].label );
 	s_hits.clear();
@@ -1017,7 +1056,6 @@ static void clearContent( void )
 	s_rules.clear();
 	s_lit.clear();
 	s_rows.clear();
-	s_plot.live = FALSE;
 	s_plot.sampleX.clear();
 	s_mapShown = FALSE;
 	clearTip();
@@ -1263,139 +1301,374 @@ static Int armyPeak( const GraphPlayer &player )
 	return peak;
 }
 
-/** Gives a marker the picture of event, which outranks whatever it showed before. */
-static void dressMark( GraphMark &mark, const MatchEvent &event, const GraphPlayer &player, const CommandButton *button )
+/// a player's team as an index into s_order
+static Int teamRow( const GraphPlayer &player )
 {
-	mark.rank = theEventRank[ event.type ];
-	mark.edge = player.local ? UIStyle::GOLD : player.nameColor;
-	mark.fill = MARK_FILL;
-	freeText( mark.label );
+	size_t t = 0;
+	while( t + 1 < s_order.size() && s_order[ t ].team != player.team )
+		t++;
+	return (Int)t;
+}
+
+/// what a team goes by on the chart: TEAM n, or its one player's name where no team has two
+static UnicodeString teamLabel( Int t )
+{
+	if( !s_banded )
+		return s_players[ s_order[ t ].members[ 0 ] ].name;
+	UnicodeString name;
+	name.format( fetchText( "GUI:LoadTeam" ), s_teamNumber[ t ] );
+	return UIStyle::capitals( name );
+}
+
+/// the teams with lines, in the legend's order; where they are two the chart sets them against each other
+static std::vector< Int > chartedTeams( void )
+{
+	std::vector< Int > teams;
+	const std::vector< const GraphPlayer * > players = chartedPlayers();
+	for( size_t each = 0; each < players.size(); each++ )
+	{
+		const Int t = teamRow( *players[ each ] );
+		if( teams.empty() || teams.back() != t )
+			teams.push_back( t );
+	}
+	return teams;
+}
+
+/// a team's members' values summed at every sample, those hidden in the legend left out
+static std::vector< Int > teamValues( Int chart, Int t )
+{
+	std::vector< Int > sums( s_history.getSampleCount(), 0 );
+	const std::vector< const GraphPlayer * > players = chartedPlayers();
+	for( size_t each = 0; each < players.size(); each++ )
+	{
+		if( teamRow( *players[ each ] ) != t || s_hidden[ players[ each ]->index ] )
+			continue;
+		const std::vector< Int > values = chartValues( chart, *players[ each ] );
+		for( size_t sample = 0; sample < sums.size(); sample++ )
+			sums[ sample ] += values[ sample ];
+	}
+	return sums;
+}
+
+/// how far the first of two teams leads the second at every sample, negative where the second does
+static std::vector< Int > leadValues( Int chart )
+{
+	const std::vector< Int > teams = chartedTeams();
+	std::vector< Int > lead = teamValues( chart, teams[ 0 ] );
+	const std::vector< Int > other = teamValues( chart, teams[ 1 ] );
+	for( size_t sample = 0; sample < lead.size(); sample++ )
+		lead[ sample ] -= other[ sample ];
+	return lead;
+}
+
+static void addPortrait( const GraphPlayer &player, Int x, Int y, Int width, Int height, Bool dimmed )
+{
+	GraphMark mark = newMark( x, y, width, height, 0, 0 );
+	mark.image = player.portrait ? player.portrait : player.icon;
+	mark.covers = TRUE;
+	s_marks.push_back( mark );
+	if( dimmed )
+		addFill( x, y, width, height, UIStyle::withAlpha( UIStyle::GROUND, 120 ) );
+}
+
+/// a promotion's star
+static void addStar( Int x, Int y, Int size )
+{
+	GraphMark mark = newMark( x, y, size, size, 0, 0 );
+	mark.image = TheMappedImageCollection->findImageByName( "ReforgedChatStar" );
+	s_marks.push_back( mark );
+}
+
+/// a defeat's cross
+static void addCross( Int x, Int y, Int width, Int height )
+{
+	IRegion2D cross;
+	cross.lo.x = x;
+	cross.lo.y = y;
+	cross.hi.x = x + width;
+	cross.hi.y = y + height;
+	s_crosses.push_back( cross );
+}
+
+/// an event as the lanes show it
+struct ShownEvent
+{
+	const MatchEvent *event;
+	const GraphPlayer *player;
+	Int moment;		///< its true time on the plot
+	Int left;			///< its picture, kept inside the plot
+};
+
+/// what happened, in words: "12:40  Kestrel  Superweapon fired: Particle Cannon"
+static UnicodeString eventText( const ShownEvent &shown, const CommandButton *button )
+{
+	const MatchEvent &event = *shown.event;
+	UnicodeString what;
 	switch( event.type )
 	{
 		case MATCH_EVENT_SUPERWEAPON_BUILT:
-			mark.image = event.thing->getButtonImage();
+			what = event.thing->getDisplayName();
 			break;
 		case MATCH_EVENT_SUPERWEAPON_FIRED:
-			mark.image = button ? button->getButtonImage() : event.thing->getButtonImage();
+			what = button ? withoutHotkey( TheGameText->fetch( button->getTextLabel() ) ) : event.thing->getDisplayName();
 			break;
 		case MATCH_EVENT_POWER:
-			mark.image = button ? button->getButtonImage() : NULL;
+			what = button ? withoutHotkey( TheGameText->fetch( button->getTextLabel() ) ) : UnicodeString( u"?" );
 			break;
-		default:
+		case MATCH_EVENT_RANK:
+			what.format( fetchText( "GUI:GraphRank" ).str(), event.rank );
+			break;
+	}
+	UnicodeString text;
+	text.format( u"%s  %s  %s", clockText( event.frame ).str(), shown.player->name.str(), fetchText( theEventLabels[ event.type ] ).str() );
+	if( !what.isEmpty() )
+	{
+		text.concat( u": " );
+		text.concat( what );
+	}
+	return text;
+}
+
+/** One picture in the lanes at x, y: the weightiest of the events it holds in its player's colour, a cameo, a
+	* star and the rank, or his general's face crossed out, and "+n" for the others; its hover names them all. */
+static void addEventPicture( const std::vector< const ShownEvent * > &held, Int x, Int y, Int width, Int height )
+{
+	const ShownEvent *top = held[ 0 ];
+	for( size_t each = 1; each < held.size(); each++ )
+	{
+		if( theEventRank[ held[ each ]->event->type ] < theEventRank[ top->event->type ] )
+			top = held[ each ];
+	}
+	GraphMark mark = newMark( x, y, width, height, MARK_FILL, top->player->local ? UIStyle::GOLD : top->player->nameColor );
+	mark.edgeWidth = 2.0f;
+	for( size_t each = 0; each < held.size(); each++ )
+	{
+		const CommandButton *button = held[ each ]->event->power ? powerButton( held[ each ]->event->power ) : NULL;
+		addTip( mark, eventText( *held[ each ], button ), nameInk( *held[ each ]->player ) );
+		mark.moments.push_back( held[ each ]->moment );
+		if( held[ each ] == top )
+			mark.image = button ? button->getButtonImage() : top->event->thing ? top->event->thing->getButtonImage() : NULL;
+	}
+	if( top->event->type == MATCH_EVENT_DEFEATED )
+	{
+		mark.image = top->player->portrait ? top->player->portrait : top->player->icon;
+		mark.covers = TRUE;
+		addCross( x + width / 4, y + height / 5, width / 2, height * 3 / 5 );
+	}
+	s_marks.push_back( mark );
+	if( top->event->type == MATCH_EVENT_RANK )
+	{
+		const Int star = height / 2 + 1;
+		addStar( x + width / 8, y + ( height - star ) / 2, star );
+		if( held.size() == 1 )		// the others' count stands where the rank does
 		{
-			mark.image = NULL;
 			UnicodeString rank;
-			rank.format( u"%d", event.rank );
-			mark.label = newText( rank, s_fCaps );
-			break;
+			rank.format( u"%d", top->event->rank );
+			addText( rank, tabFont(), x + width * 28 / EndScreen::EVENT_WIDTH, y + height / 2, UIStyle::INK, 1 );
 		}
 	}
+	if( held.size() > 1 )
+	{
+		UnicodeString others;
+		others.format( u"+%d", (Int)held.size() - 1 );
+		const Int othersWidth = measure( others, s_fCaps );
+		addFill( x + width - othersWidth - 4, y + height - s_fCaps->height, othersWidth + 3, s_fCaps->height - 1, UIStyle::withAlpha( UIStyle::GROUND, 220 ) );
+		addText( others, s_fCaps, x + width - 3, y + height - s_fCaps->height / 2 - 1, UIStyle::INK, 2 );
+	}
 }
 
-/// a chart's pieces over and under its plot: a marker lane's height with its gap, and the time axis
-static Int markerLaneHeight( void )
+/** The event pictures of team t (an index into s_order), or of everyone with t -1: levels down from edge, or
+	* up from it with rising, each at its true time.  Returns the height the levels in use take. */
+static Int layoutEvents( Int t, Int edge, Bool rising, Int plotLeft, Int plotRight )
 {
-	return s_fSmall->height + 6 + max( ll( 6.0f ), 4 );
+	using namespace EndScreen;
+	const Int width = ll( (Real)EVENT_WIDTH ), height = ll( (Real)EVENT_HEIGHT ), gap = max( ll( (Real)EVENT_GAP ), 2 );
+	const UnsignedInt end = historyEnd();
+	const std::vector< MatchEvent > &events = s_history.getEvents();
+	std::vector< ShownEvent > shown;
+	std::vector< Int > lefts;
+	for( size_t each = 0; each < events.size(); each++ )
+	{
+		ShownEvent entry;
+		entry.event = &events[ each ];
+		entry.player = playerFor( events[ each ].player );
+		if( entry.player == NULL || s_hidden[ entry.player->index ] || events[ each ].frame > end || ( t >= 0 && teamRow( *entry.player ) != t ) )
+			continue;
+		entry.moment = plotLeft + (Int)( (Real)events[ each ].frame / end * ( plotRight - plotLeft ) );
+		entry.left = max( min( entry.moment - width / 2, plotRight - width ), plotLeft );
+		shown.push_back( entry );
+		lefts.push_back( entry.left );
+	}
+	const std::vector< EventPlace > places = placeEvents( lefts, width + gap, EVENT_LEVELS );
+	Int levels = 1;
+	for( size_t each = 0; each < shown.size(); each++ )
+	{
+		levels = max( levels, places[ each ].level + 1 );
+		if( places[ each ].holder != (Int)each )
+			continue;
+		std::vector< const ShownEvent * > held;
+		for( size_t other = each; other < shown.size(); other++ )
+		{
+			if( places[ other ].holder == (Int)each )
+				held.push_back( &shown[ other ] );
+		}
+		const Int down = places[ each ].level * ( height + gap );
+		addEventPicture( held, shown[ each ].left, rising ? edge - down - height : edge + down, width, height );
+	}
+	if( t >= 0 && s_banded )
+		addText( fittedLabel( teamLabel( t ), s_fCaps, plotLeft - lx( (Real)INSET_LEFT ) - 4 ), s_fCaps, lx( (Real)INSET_LEFT ), rising ? edge - height / 2 : edge + height / 2,
+			UIStyle::readable( teamInk( t ) ) );
+	return levels * ( height + gap );
 }
 
-static Int chartFootHeight( void )
+/** The chart left of the legend: the event pictures over the plot, and under it for the second of two teams;
+	* between them a line a player, every player's share of the whole as bands ordered by team, or on LEAD one
+	* team's lead over the other; up to the frame the match was decided on. */
+static void layoutChart( Int legend )
 {
-	return s_fSmall->height + max( s_fBody->height / 2, 4 ) / 2;
-}
-
-/** The chart in x0,y0 to x1,y1 (the panel's pixels): lanes of event markers over a plot of one line a
-	* player, or of every player's share of the whole as bands ordered by team, up to the frame the match
-	* was decided on. */
-static void layoutChart( Int chart, Bool share, Int x0, Int y0, Int x1, Int y1, Int lanes = 2 )
-{
+	using namespace EndScreen;
 	const MatchHistory &history = s_history;
 	const Int count = shownSamples();
-	const Int pad = max( s_fBody->height / 2, 4 );
-	const Int icon = s_fSmall->height + 6;
-	const Int iconWidth = icon * 4 / 3;
-	const Int laneGap = max( ll( 6.0f ), 4 );
-	const Int plotTop = y0 + lanes * markerLaneHeight() + pad / 2;
-	const Int plotBottom = y1 - chartFootHeight();
-
-	if( count == 0 )
-	{
-		addText( fetchText( "GUI:GraphNoData" ), s_fBody, x0, plotTop + s_fBody->height, UIStyle::MUTED );
-		return;
-	}
-
 	const std::vector< const GraphPlayer * > players = chartedPlayers();
+	const std::vector< Int > teams = chartedTeams();
 	std::vector< std::vector< Int > > values( players.size() );
-	Int most = 0;
-	for( size_t each = 0; each < players.size(); each++ )
+	std::vector< Int > armyLead, incomeLead;
+
+	// the lines over and under zero and what one is worth: five of a series' own step, a fifth of the whole, or
+	// the two leads' steps on one grid
+	LeadScale grid;
+	grid.below = 0;
+	grid.incomeStep = 0;
+	if( s_view == VIEW_LEAD )
 	{
-		values[ each ] = chartValues( chart, *players[ each ] );
-		if( s_hidden[ players[ each ]->index ] || !history.wasSampled( players[ each ]->index ) )
+		armyLead = leadValues( CHART_ARMY_VALUE );
+		incomeLead = leadValues( CHART_INCOME );
+		const auto army = std::minmax_element( armyLead.begin(), armyLead.begin() + count );
+		const auto income = std::minmax_element( incomeLead.begin(), incomeLead.begin() + count );
+		grid = leadScale( max( *army.second, 0 ), max( -*army.first, 0 ), max( *income.second, 0 ), max( -*income.first, 0 ), LEAD_LINES_MOST );
+	}
+	else
+	{
+		Int most = 0;
+		for( size_t each = 0; each < players.size(); each++ )
+		{
+			values[ each ] = chartValues( s_chart, *players[ each ] );
+			if( !s_hidden[ players[ each ]->index ] )
+				most = max( most, *std::max_element( values[ each ].begin(), values[ each ].begin() + count ) );
+		}
+		grid.armyStep = s_view == VIEW_SHARE ? 20 : niceStep( max( most, 5 ) / 5 );
+		grid.above = s_view == VIEW_SHARE ? 5 : ( max( most, 1 ) + grid.armyStep - 1 ) / grid.armyStep;
+	}
+	const Int lines = grid.above + grid.below;
+	std::vector< UnicodeString > labels, rates;
+	Int labelWidth = 0, rateWidth = 0;
+	for( Int line = -grid.below; line <= grid.above; line++ )
+	{
+		labels.push_back( s_view == VIEW_SHARE ? UIStyle::percentText( line * grid.armyStep ) : UIStyle::grouped( abs( line ) * grid.armyStep ) );
+		labelWidth = max( labelWidth, measure( labels.back(), s_fSmall ) );
+		if( grid.incomeStep == 0 )
 			continue;
-		for( Int sample = 0; sample < count; sample++ )
-			most = max( most, values[ each ][ sample ] );
+		UnicodeString rate;
+		rate.format( fetchText( "GUI:GraphPerMinute" ), UIStyle::grouped( abs( line ) * grid.incomeStep ).str() );
+		rates.push_back( rate );
+		rateWidth = max( rateWidth, measure( rate, s_fSmall ) );
 	}
 
-	// five value gridlines; the labels' width is the wider of both ways of drawing this series, so
-	// switching between lines and share keeps the plot's left edge
-	const Int lineStep = niceStep( max( most, 5 ) / 5 );
-	const Int lineCeiling = lineStep * ( ( max( most, 1 ) + lineStep - 1 ) / lineStep );
-	const Int step = share ? 20 : lineStep;
-	const Int ceiling = share ? 100 : lineCeiling;
-	const Int labelWidth = max( measure( UnicodeString( u"100%" ), s_fSmall ), measure( valueText( lineCeiling ), s_fSmall ) );
-	const Int plotLeft = x0 + labelWidth + pad;
-	const Int plotRight = x1 - iconWidth / 2;
+	const Int labelGap = ll( 8.0f );
+	const Int areaTop = ly( (Real)PLOT_TOP ), axisY = ly( (Real)PLOT_BOTTOM );
+	const Int plotLeft = lx( (Real)INSET_LEFT ) + max( ll( (Real)AXIS_ROOM ), labelWidth + labelGap );
+	const Int plotRight = rates.empty() ? lx( (Real)( legend - PLOT_LEGEND_GAP ) ) : lx( (Real)legend ) - rateWidth - labelGap * 2;
 	const Int plotWidth = max( plotRight - plotLeft, 1 );
-	const Int plotHeight = max( plotBottom - plotTop, 1 );
-	const UnsignedInt end = historyEnd();
-
-	for( Int value = 0; value <= ceiling; value += step )
+	const Bool facing = teams.size() == 2;
+	const Int over = areaTop + ll( (Real)EVENTS_DROP );
+	const Int plotTop = over + layoutEvents( facing ? teams[ 0 ] : -1, over, FALSE, plotLeft, plotRight ) + ll( (Real)EVENTS_OVER_PLOT );
+	Int plotBottom = axisY;
+	if( facing )
 	{
-		const Int y = plotBottom - (Int)( (Real)value / ceiling * plotHeight );
-		addRule( plotLeft, y, plotRight, y, value == 0 ? UIStyle::FRAME : UIStyle::GRID );
-		UnicodeString label = share ? UIStyle::percentText( value ) : valueText( value );
-		addText( label, s_fSmall, plotLeft - pad / 2, y, UIStyle::MUTED, 2 );
+		const Int under = axisY - ll( (Real)EVENTS_RISE );
+		plotBottom = under - layoutEvents( teams[ 1 ], under, TRUE, plotLeft, plotRight ) - ll( (Real)EVENTS_UNDER_PLOT );
+	}
+	const Int plotHeight = max( plotBottom - plotTop, 1 );
+	const Real linePitch = (Real)plotHeight / lines;
+	const Int zero = plotBottom - REAL_TO_INT( linePitch * grid.below );
+
+	for( size_t each = 0; each < labels.size(); each++ )
+	{
+		const Int line = (Int)each - grid.below;
+		const Int y = zero - REAL_TO_INT( linePitch * line );
+		addRule( plotLeft, y, plotRight, y, line == 0 ? UIStyle::FRAME : UIStyle::GRID, line == 0 && grid.below > 0 ? 2.0f : 1.0f );
+		addText( labels[ each ], s_fSmall, plotLeft - labelGap, y, UIStyle::MUTED, 2 );
+		if( !rates.empty() )
+			addText( line == 0 ? labels[ each ] : rates[ each ], s_fSmall, plotRight + labelGap, y, UIStyle::MUTED );
 	}
 
+	const UnsignedInt end = historyEnd();
+	addRule( plotLeft, axisY, plotRight, axisY, UIStyle::FRAME );
 	const Int minutes = minuteStep( end, 10 );
 	for( UnsignedInt frame = 0; frame <= end; frame += minutes * 60 * LOGICFRAMES_PER_SECOND )
 	{
 		const Int x = plotLeft + (Int)( (Real)frame / end * plotWidth );
-		addRule( x, plotBottom, x, plotBottom + pad / 2, UIStyle::GRID );
-		addText( clockText( frame ), s_fSmall, x, plotBottom + pad / 2 + s_fSmall->height / 2, UIStyle::MUTED, frame == 0 ? 0 : 1 );
+		addRule( x, axisY, x, axisY + ll( 6.0f ), UIStyle::FRAME );
+		addText( clockText( frame ), s_fSmall, x, axisY + ll( 17.0f ), UIStyle::MUTED, frame == 0 ? 0 : 1 );
 	}
 
-	s_plot.live = TRUE;
 	s_plot.box.lo.x = plotLeft;
-	s_plot.box.lo.y = plotTop;
+	s_plot.box.lo.y = areaTop;
 	s_plot.box.hi.x = plotRight + 1;
-	s_plot.box.hi.y = plotBottom + 1;
-	s_plot.chart = chart;
-	s_plot.share = share;
+	s_plot.box.hi.y = axisY;
 	for( Int sample = 0; sample < count; sample++ )
 		s_plot.sampleX.push_back( plotLeft + (Int)( (Real)history.getSampleFrame( sample ) / end * plotWidth ) );
 
-	if( !share )
+	if( s_view == VIEW_LINES )
 	{
 		for( size_t each = 0; each < players.size(); each++ )
 		{
 			const GraphPlayer &player = *players[ each ];
 			if( s_hidden[ player.index ] || !history.wasSampled( player.index ) )
 				continue;
-			GraphLine graph;
-			graph.owner = player.index;
-			graph.color = player.nameColor;		// readable on the panel
+			GraphLine graph = newLine( player.index, player.nameColor );		// readable on the panel
 			graph.cross = player.fell != SCORE_STILL_STANDING;
 			graph.local = player.local;
 			const Int last = lastSampleOf( player );
 			for( Int sample = 0; sample <= last; sample++ )
-			{
-				ICoord2D point;
-				point.x = s_plot.sampleX[ sample ];
-				point.y = plotBottom - (Int)( (Real)values[ each ][ sample ] / ceiling * plotHeight );
-				graph.points.push_back( point );
-			}
+				addPoint( graph, s_plot.sampleX[ sample ], zero - REAL_TO_INT( linePitch * values[ each ][ sample ] / grid.armyStep ) );
 			s_lines.push_back( graph );
 		}
+	}
+	else if( s_view == VIEW_LEAD )
+	{
+		GraphLine army = newLine( -1, UIStyle::INK ), income = newLine( -1, UIStyle::INK );
+		army.width = 3.0f;
+		income.dashed = TRUE;
+		for( Int sample = 0; sample < count; sample++ )
+		{
+			addPoint( army, s_plot.sampleX[ sample ], zero - REAL_TO_INT( linePitch * armyLead[ sample ] / grid.armyStep ) );
+			addPoint( income, s_plot.sampleX[ sample ], zero - REAL_TO_INT( linePitch * incomeLead[ sample ] / grid.incomeStep ) );
+		}
+		// what lies between the army's line and zero in the colour of the side ahead, a rectangle every few
+		// pixels as the share's bands are
+		const Int column = max( ll( 2.0f ), 1 );
+		Int sample = 0;
+		for( Int x = plotLeft; x < plotRight; x += column )
+		{
+			while( sample + 2 < count && army.points[ sample + 1 ].x <= x )
+				sample++;
+			const ICoord2D &from = army.points[ sample ], &to = army.points[ min( sample + 1, count - 1 ) ];
+			if( x >= to.x && sample + 2 >= count )
+				break;
+			const Int y = from.y + ( to.y - from.y ) * ( x - from.x ) / max( to.x - from.x, 1 );
+			GraphBand band;
+			band.owner = -1;
+			band.color = UIStyle::withAlpha( UIStyle::readable( teamInk( teams[ y <= zero ? 0 : 1 ] ) ), 120 );
+			band.box.lo.x = x;
+			band.box.lo.y = min( y, zero );
+			band.box.hi.x = min( x + column, plotRight );
+			band.box.hi.y = max( y, zero );
+			if( band.box.hi.y > band.box.lo.y )
+				s_bands.push_back( band );
+		}
+		s_lines.push_back( income );
+		s_lines.push_back( army );
 	}
 	else
 	{
@@ -1470,115 +1743,6 @@ static void layoutChart( Int chart, Bool share, Int x0, Int y0, Int x1, Int y1, 
 					s_dividers.push_back( divider );
 				}
 			}
-		}
-	}
-
-	// the event markers in two lanes: an event that lands on one of its own seat's markers joins it,
-	// which then shows the weightiest of its events and counts them; any other goes into the first lane
-	// it clears, or else into the lane that ends soonest, pushed right until it clears.  Two seats never
-	// share a marker, and no two markers in a lane overlap; the drop line keeps the true moment.
-	std::vector< Int > laneRight( lanes, -1000000 );
-	std::vector< Int > laneMark( lanes, -1 );
-	std::vector< Int > laneOwner( lanes, -1 );
-	const std::vector< MatchEvent > &events = history.getEvents();
-	for( size_t each = 0; lanes > 0 && each < events.size(); each++ )
-	{
-		const MatchEvent &event = events[ each ];
-		if( event.type == MATCH_EVENT_DEFEATED )
-			continue;		// the line's cross says it
-		if( event.frame > end )
-			continue;		// after the match was decided
-		const GraphPlayer *player = playerFor( event.player );
-		if( player == NULL || s_hidden[ player->index ] )
-			continue;
-		const Int x = plotLeft + (Int)( (Real)event.frame / end * plotWidth );
-		const Int boxLeft = max( min( x - iconWidth / 2, plotRight - iconWidth ), plotLeft );
-		Int markIndex = -1;
-		for( Int l = 0; l < lanes && markIndex < 0; l++ )
-		{
-			if( laneMark[ l ] >= 0 && laneOwner[ l ] == player->index && boxLeft < laneRight[ l ] )
-				markIndex = laneMark[ l ];
-		}
-		if( markIndex < 0 )
-		{
-			// a crowd pushed to the plot's very end joins the last marker there rather than overlap it
-			// or run off the plot; its hover names every event
-			Bool clear = FALSE;
-			Int soonest = 0;
-			for( Int l = 0; l < lanes; l++ )
-			{
-				clear = clear || boxLeft >= laneRight[ l ];
-				if( laneRight[ l ] < laneRight[ soonest ] )
-					soonest = l;
-			}
-			if( !clear && laneRight[ soonest ] > plotRight - iconWidth )
-				markIndex = laneMark[ soonest ];
-		}
-		if( markIndex < 0 )
-		{
-			Int lane = 0;
-			Int left = boxLeft;
-			for( Int l = 0; l < lanes; l++ )
-			{
-				if( boxLeft >= laneRight[ l ] )
-				{
-					lane = l;
-					break;
-				}
-				if( l == 0 || laneRight[ l ] < laneRight[ lane ] )
-					lane = l;
-			}
-			if( boxLeft < laneRight[ lane ] )
-				left = laneRight[ lane ];
-			GraphMark mark = newMark( left, y0 + lane * ( icon + laneGap ), iconWidth, icon, MARK_FILL, player->nameColor );
-			mark.dropBottom = plotBottom;
-			s_marks.push_back( mark );
-			markIndex = (Int)s_marks.size() - 1;
-			laneRight[ lane ] = left + iconWidth + pad / 2;
-			laneMark[ lane ] = markIndex;
-			laneOwner[ lane ] = player->index;
-		}
-		GraphMark &mark = s_marks[ markIndex ];
-		const CommandButton *button = event.power ? powerButton( event.power ) : NULL;
-		if( theEventRank[ event.type ] < mark.rank )
-			dressMark( mark, event, *player, button );
-
-		UnicodeString what;
-		switch( event.type )
-		{
-			case MATCH_EVENT_SUPERWEAPON_BUILT:
-				what = event.thing->getDisplayName();
-				break;
-			case MATCH_EVENT_SUPERWEAPON_FIRED:
-				what = button ? withoutHotkey( TheGameText->fetch( button->getTextLabel() ) ) : event.thing->getDisplayName();
-				break;
-			case MATCH_EVENT_POWER:
-				what = button ? withoutHotkey( TheGameText->fetch( button->getTextLabel() ) ) : UnicodeString( u"?" );
-				break;
-			default:
-				what.format( fetchText( "GUI:GraphRank" ).str(), event.rank );
-				break;
-		}
-		UnicodeString tip;
-		tip.format( u"%s  %s  %s: %s", clockText( event.frame ).str(), player->name.str(),
-			fetchText( theEventLabels[ event.type ] ).str(), what.str() );
-		addTip( mark, tip, nameInk( *player ) );
-		GraphDrop drop;
-		drop.x = x;
-		drop.color = UIStyle::withAlpha( player->nameColor, 180 );
-		mark.drops.push_back( drop );
-	}
-	for( size_t each = 0; each < s_marks.size(); each++ )
-	{
-		if( s_marks[ each ].tip.size() > 1 && s_marks[ each ].count == NULL && !s_marks[ each ].drops.empty() )
-		{
-			// "×3", so a promotion's rank and the count beside it never read as one number
-			UnicodeString count;
-			count.format( u"%d", (Int)s_marks[ each ].tip.size() );
-			UnicodeString number;
-			number.concat( (WideChar)0x00D7 );
-			number.concat( count );
-			s_marks[ each ].count = newText( number, s_fCaps );
 		}
 	}
 }
@@ -1929,19 +2093,12 @@ static void cardChart( const GraphPlayer &player, Real x0, Real y0, Real x1, Rea
 	const UnsignedInt end = historyEnd();
 	const std::vector< Int > values = chartValues( CHART_ARMY_VALUE, player );
 	putRule( x0, plotBottom, x1, plotBottom, UIStyle::GRID );
-	GraphLine graph;
-	graph.owner = -1;
-	graph.color = color;
+	GraphLine graph = newLine( -1, color );
 	graph.cross = player.fell != SCORE_STILL_STANDING;
-	graph.local = FALSE;
 	const Int last = lastSampleOf( player );
 	for( Int sample = 0; sample <= last; sample++ )
-	{
-		ICoord2D point;
-		point.x = lx( x0 + ( x1 - x0 ) * (Real)s_history.getSampleFrame( sample ) / end );
-		point.y = ly( plotBottom - ( plotBottom - y0 ) * (Real)values[ sample ] / max( top, 1 ) );
-		graph.points.push_back( point );
-	}
+		addPoint( graph, lx( x0 + ( x1 - x0 ) * (Real)s_history.getSampleFrame( sample ) / end ),
+			ly( plotBottom - ( plotBottom - y0 ) * (Real)values[ sample ] / max( top, 1 ) ) );
 	s_lines.push_back( graph );
 	if( !axis )
 		return;
@@ -2429,18 +2586,107 @@ static void layoutSummary( void )
 //-------------------------------------------------------------------------------------------------
 // Graphs
 //-------------------------------------------------------------------------------------------------
-/** The legend right of the plot: a band a team, a row a player with his value at the end and his
-	* peak; hover a row to pick his line out, click it to hide it.  Two columns past sixteen players. */
-static void layoutLegend( Int chart, Real left, Real right, Real legendTop, Real legendBottom, Int columns, Real rowMost )
+/// a legend team's head: its bar, its name, and its members' sum at the end, or on LEAD both series' sums under it
+static void legendHead( Int chart, Int t, Int left, Int right, Int top, Int height )
+{
+	const Int pad = max( ll( 12.0f ), 4 );
+	const Int middle = top + height / 2;
+	GraphLit bar;
+	bar.box.lo.x = left;
+	bar.box.lo.y = top + height / 4;
+	bar.box.hi.x = left + max( ll( 4.0f ), 2 );
+	bar.box.hi.y = top + height * 3 / 4;
+	bar.color = teamInk( t );
+	s_lit.push_back( bar );
+	const Int textLeft = left + ll( 16.0f );
+	addText( fittedLabel( teamLabel( t ), s_fCaps, ( right - left ) / 2 ), s_fCaps, textLeft, middle, UIStyle::INK );
+	const Int last = shownSamples() - 1;
+	if( s_view != VIEW_LEAD )
+	{
+		addText( UIStyle::grouped( teamValues( chart, t )[ last ] ), s_fLead, right - pad, middle, UIStyle::MUTED, 2 );
+		return;
+	}
+	const Int pitch = ll( (Real)EndScreen::LEGEND_FIGURE );
+	for( Int each = 0; each < ARRAY_SIZE( theLeadCharts ); each++ )
+	{
+		const Int line = top + height + pitch * each + pitch / 2;
+		const Int width = addText( UIStyle::grouped( teamValues( theLeadCharts[ each ], t )[ last ] ), boardFont( UIStyle::MENU_TEXT_ROW_FIGURE, TRUE ), right - pad, line,
+			UIStyle::INK, 2 );
+		addText( fittedLabel( fetchText( theChartLabels[ theLeadCharts[ each ] ] ), s_fBody, right - pad * 2 - width - textLeft ), s_fBody, textLeft, line, UIStyle::MUTED );
+	}
+}
+
+/// a legend player's row: his general's face, his name, and his value at the end over his peak
+static void legendRow( Int chart, const GraphPlayer &player, Int left, Int right, Int top, Int height )
+{
+	const Bool hidden = s_hidden[ player.index ];
+	const Bool fallen = player.fell != SCORE_STILL_STANDING && !s_apocalypse;
+	GraphRow row;
+	row.box.lo.x = left;
+	row.box.lo.y = top;
+	row.box.hi.x = right;
+	row.box.hi.y = top + height;
+	row.local = player.local;
+	row.zebra = FALSE;
+	row.hovers = FALSE;		// the legend's hover is its picked look, drawn with the hits
+	s_rows.push_back( row );
+	GraphHit hit;
+	hit.kind = HIT_LEGEND;
+	hit.value = player.index;
+	hit.open = !hidden;
+	hit.label = NULL;
+	hit.box = row.box;
+	s_hits.push_back( hit );
+
+	const Int pad = max( ll( 12.0f ), 4 );
+	const Int inset = max( ll( 4.0f ), 2 );
+	const Int face = height - inset * 2;
+	const Int stripe = max( ll( 5.0f ), 2 );
+	Int x = left + ll( 8.0f );
+	addFill( x, top + inset, stripe, face, hidden ? UIStyle::withAlpha( player.nameColor, 70 ) : player.nameColor );
+	x += stripe;
+	if( face >= ll( LEGEND_FACE_LEAST ) )
+	{
+		addPortrait( player, x, top + inset, face, face, hidden || fallen );
+		x += face;
+	}
+	x += pad;
+
+	const Bool large = height >= ll( LEGEND_LARGE_FROM );
+	GameFont *nameFont = large ? boardFont( 20, TRUE ) : s_fBody;
+	const Bool twoLines = height >= nameFont->height + s_fSmall->height + ll( 8.0f );
+	const Int middle = top + height / 2;
+	const Int topLine = twoLines ? middle - s_fSmall->height / 2 - ll( 3.0f ) : middle;
+	const std::vector< Int > values = chartValues( chart, player );
+	const Int last = lastSampleOf( player );
+	const Int valueWidth = addText( UIStyle::grouped( values[ last ] ), large ? boardFont( UIStyle::MENU_TEXT_ROW_FIGURE, TRUE ) : s_fBodyBold, right - pad, topLine,
+		hidden ? UIStyle::MUTED : UIStyle::INK, 2 );
+	const Int nameRoom = right - pad * 2 - valueWidth - x;
+	const Int badges = badgeRoom( player, nameFont, nameRoom );
+	const Int nameWidth = addText( fittedText( player.name, nameFont, nameRoom - badges ), nameFont, x, topLine, hidden ? UIStyle::MUTED : nameInk( player ) );
+	if( badges > 0 )
+		addBadges( player, nameFont, x + nameWidth, topLine );
+	const UnicodeString defeated = UIStyle::capitals( fetchText( "GUI:SummaryDefeated" ) );
+	if( fallen && nameWidth + badges + pad + measure( defeated, s_fCaps ) <= nameRoom )
+		addText( defeated, s_fCaps, x + nameWidth + badges + pad, topLine, THEIRS );
+	if( !twoLines )
+		return;
+	UnicodeString peak;
+	peak.format( fetchText( "GUI:GraphPeak" ), UIStyle::grouped( *std::max_element( values.begin(), values.begin() + last + 1 ) ).str() );
+	const Int under = middle + nameFont->height / 2 + ll( 3.0f );
+	const Int peakWidth = addText( fittedLabel( peak, s_fSmall, ( right - x ) / 2 ), s_fSmall, right - pad, under, UIStyle::MUTED, 2 );
+	addText( sideLabel( player, s_fSmall, right - pad * 2 - peakWidth - x ), s_fSmall, x, under, UIStyle::MUTED );
+}
+
+/** The legend right of the plot, as tall as it: a band a team and a row a player; hover a row to pick his
+	* line out, click it to hide it.  Two columns past sixteen players. */
+static void layoutLegend( Int chart, Real left, Int columns )
 {
 	using namespace EndScreen;
-	const MatchHistory &history = s_history;
-	if( history.getSampleCount() == 0 )
-		return;
 	const std::vector< const GraphPlayer * > players = chartedPlayers();
-	const Real columnWidth = ( right - left - ( columns - 1 ) * 20.0f ) / columns;
+	const Real columnWidth = ( (Real)INSET_RIGHT - left - ( columns - 1 ) * 20.0f ) / columns;
 	const Int perColumn = ( (Int)players.size() + columns - 1 ) / columns;
-	const Int pad = max( ll( 8.0f ), 4 );
+	const Int figures = s_view == VIEW_LEAD ? ll( (Real)LEGEND_FIGURE ) * ARRAY_SIZE( theLeadCharts ) + ll( 8.0f ) : 0;
 	for( Int c = 0; c < columns; c++ )
 	{
 		const Int from = c * perColumn, to = min( (Int)players.size(), from + perColumn );
@@ -2451,109 +2697,71 @@ static void layoutLegend( Int chart, Real left, Real right, Real legendTop, Real
 				heads++;
 			lastTeam = players[ each ]->team;
 		}
-		const Int top = ly( legendTop ), bottom = ly( legendBottom );
-		const ScoreRowFit fit = ScoreScreen_fitRows( to - from, heads, bottom - top, ll( rowMost ), ll( 34.0f ), max( ll( 30.0f ), s_fBody->height + 4 ),
-			max( ll( 22.0f ), s_fCaps->height + 4 ) );
-		const Bool twoLines = fit.cardPitch >= ll( 52.0f ) && fit.cardPitch >= s_fBody->height + s_fSmall->height + ll( 10.0f );
+		const Int top = ly( (Real)PLOT_TOP );
+		const ScoreRowFit fit = ScoreScreen_fitRows( to - from, heads, ly( (Real)PLOT_BOTTOM ) - top - heads * figures, ll( (Real)LEGEND_ROW_MOST ), ll( (Real)LEGEND_HEAD ),
+			max( ll( 22.0f ), s_fBody->height + 2 ), max( ll( 22.0f ), s_fCaps->height + 4 ) );
 		const Int r0 = lx( left + c * ( columnWidth + 20.0f ) ), r1 = r0 + ll( columnWidth );
 		Int y = top;
 		lastTeam = -1;
 		for( Int each = from; each < to; each++ )
 		{
 			const GraphPlayer &player = *players[ each ];
-			size_t t = 0;
-			while( t < s_order.size() && s_order[ t ].team != player.team )
-				t++;
-			if( s_banded && player.team != lastTeam && t < s_order.size() )
+			if( s_banded && player.team != lastTeam )
 			{
-				const Int middle = y + fit.headPitch / 2;
-				GraphLit bar;
-				bar.box.lo.x = r0;
-				bar.box.lo.y = y + fit.headPitch / 4;
-				bar.box.hi.x = r0 + max( ll( 4.0f ), 2 );
-				bar.box.hi.y = y + fit.headPitch * 3 / 4;
-				bar.color = teamInk( (Int)t );
-				s_lit.push_back( bar );
-				UnicodeString name;
-				name.format( fetchText( "GUI:LoadTeam" ), s_teamNumber[ t ] );
-				addText( fittedLabel( UIStyle::capitals( name ), s_fCaps, ( r1 - r0 ) / 2 ), s_fCaps, r0 + pad * 2, middle, UIStyle::INK );
-				// the team's sum of its members' end values
-				Int sum = 0;
-				for( size_t m = 0; m < s_order[ t ].members.size(); m++ )
-				{
-					const GraphPlayer &member = s_players[ s_order[ t ].members[ m ] ];
-					if( member.index >= 0 && !s_hidden[ member.index ] )
-						sum += chartValues( chart, member )[ lastSampleOf( member ) ];
-				}
-				addText( UIStyle::grouped( sum ), s_fSub, r1 - pad, middle, UIStyle::MUTED, 2 );
-				y += fit.headPitch;
+				legendHead( chart, teamRow( player ), r0, r1, y, fit.headPitch );
+				y += fit.headPitch + figures;
 			}
 			lastTeam = player.team;
-
-			const std::vector< Int > values = chartValues( chart, player );
-			const Int last = lastSampleOf( player );
-			Int peak = 0;
-			for( Int sample = 0; sample <= last; sample++ )
-				peak = max( peak, values[ sample ] );
-			const Bool hidden = s_hidden[ player.index ];
-			const Int rowHeight = fit.cardPitch - 2;
-			GraphRow row;
-			row.box.lo.x = r0;
-			row.box.lo.y = y;
-			row.box.hi.x = r1;
-			row.box.hi.y = y + rowHeight;
-			row.local = player.local;
-			row.zebra = FALSE;
-			row.hovers = FALSE;		// the legend's hover is its picked look, drawn with the hits
-			s_rows.push_back( row );
-			const Int middle = y + rowHeight / 2;
-			addFill( r0 + pad, y + ll( 7.0f ), max( ll( 4.0f ), 2 ), rowHeight - 2 * ll( 7.0f ), hidden ? UIStyle::withAlpha( player.color, 70 ) : player.color );
-			const Int topLine = twoLines ? middle - s_fBody->height / 2 - 2 : middle;
-			const Int valueWidth = addText( UIStyle::grouped( values[ last ] ), s_fBody, r1 - pad, topLine, hidden ? UIStyle::MUTED : UIStyle::INK, 2 );
-			const Int textLeft = r0 + pad * 2 + ll( 4.0f );
-			const Int nameRoom = r1 - pad * 3 - valueWidth - textLeft;
-			const Int badges = badgeRoom( player, s_fBody, nameRoom );
-			const Int nameWidth = addText( fittedText( player.name, s_fBody, nameRoom - badges ), s_fBody, textLeft, topLine,
-				hidden ? UIStyle::MUTED : nameInk( player ) );
-			if( badges > 0 )
-				addBadges( player, s_fBody, textLeft + nameWidth, topLine );
-			if( twoLines )
-			{
-				UnicodeString peakText;
-				peakText.format( fetchText( "GUI:GraphPeak" ), UIStyle::grouped( peak ).str() );
-				const Int under = middle + s_fSmall->height / 2 + 2;
-				const Int peakWidth = addText( fittedLabel( peakText, s_fSmall, ( r1 - r0 ) / 2 ), s_fSmall, r1 - pad, under, UIStyle::MUTED, 2 );
-				addText( sideLabel( player, s_fSmall, r1 - pad * 3 - peakWidth - textLeft ), s_fSmall, textLeft, under, UIStyle::MUTED );
-			}
-			GraphHit hit;
-			hit.kind = HIT_LEGEND;
-			hit.value = player.index;
-			hit.open = !hidden;
-			hit.label = NULL;
-			hit.box = row.box;
-			s_hits.push_back( hit );
+			legendRow( chart, player, r0, r1, y, fit.cardPitch - max( ll( 4.0f ), 2 ) );
 			y += fit.cardPitch;
 		}
 	}
 }
 
+/// the foot's key: which of LEAD's lines is which, and the two pictures that are no cameo
+static void layoutGraphKey( void )
+{
+	const Int middle = ly( ( EndScreen::KEYS_TOP + EndScreen::KEYS_BOTTOM ) * 0.5f );
+	const Int gap = ll( 10.0f ), between = ll( 32.0f );
+	Int x = lx( (Real)EndScreen::INSET_LEFT );
+	if( s_view == VIEW_LEAD )
+	{
+		// the army value's line whole, the income's in dashes
+		const Int line = ll( 40.0f ), dash = ll( 9.0f ), thick = max( ll( 3.0f ), 2 );
+		addFill( x, middle - thick / 2, line, thick, UIStyle::INK );
+		x += line + gap;
+		x += addText( fetchText( theChartLabels[ CHART_ARMY_VALUE ] ), s_fBody, x, middle, UIStyle::INK ) + between;
+		for( Int each = 0; each < 3; each++ )
+			addFill( x + ( line - dash ) * each / 2, middle - thick / 2, dash, thick, UIStyle::INK );
+		x += line + gap;
+		x += addText( fetchText( theChartLabels[ CHART_INCOME ] ), s_fBody, x, middle, UIStyle::INK ) + between;
+	}
+	const Int mark = ll( 18.0f );
+	addStar( x, middle - mark / 2, mark );
+	x += mark + gap;
+	x += addText( fetchText( theEventLabels[ MATCH_EVENT_RANK ] ), s_fBody, x, middle, UIStyle::INK ) + between;
+	addCross( x, middle - mark / 2, mark, mark );
+	x += mark + gap;
+	addText( fetchText( theEventLabels[ MATCH_EVENT_DEFEATED ] ), s_fBody, x, middle, UIStyle::INK );
+}
+
 static void layoutGraphs( void )
 {
 	using namespace EndScreen;
-	// lines or share at the row's right end, the series as chips from its left
+	// how the chart is drawn at the row's right end, LEAD only where two teams met; the series as chips from its left
 	const Int chipPad = ll( 16.0f );
 	GameFont *font = tabFont();
-	const UnicodeString lines = UIStyle::capitals( fetchText( "GUI:GraphLines" ) );
-	const UnicodeString share = UIStyle::capitals( fetchText( "GUI:GraphShare" ) );
-	const Int shareWidth = measure( share, font ) + chipPad * 2;
-	const Int linesWidth = measure( lines, font ) + chipPad * 2;
 	const Int chipTop = ly( CONTENT_TOP ), chipHeight = ll( CHIP_HEIGHT );
-	const Int shareLeft = lx( INSET_RIGHT ) - shareWidth;
-	const Int linesLeft = shareLeft - ll( 8.0f ) - linesWidth;
-	addHit( HIT_SHARE, 0, !s_share, lines, font, linesLeft, chipTop, linesWidth, chipHeight );
-	addHit( HIT_SHARE, 1, s_share, share, font, shareLeft, chipTop, shareWidth, chipHeight );
+	Int viewsLeft = lx( INSET_RIGHT );
+	for( Int view = chartedTeams().size() == 2 ? VIEW_LEAD : VIEW_SHARE; view >= 0; view-- )
+	{
+		const UnicodeString label = UIStyle::capitals( fetchText( theViewLabels[ view ] ) );
+		const Int width = measure( label, font ) + chipPad * 2;
+		addHit( HIT_VIEW, view, view == s_view, label, font, viewsLeft - width, chipTop, width, chipHeight );
+		viewsLeft -= width + ll( 8.0f );
+	}
 
-	const Int room = linesLeft - ll( 24.0f ) - lx( INSET_LEFT );
+	const Int room = viewsLeft - ll( 16.0f ) - lx( INSET_LEFT );
 	Int whole = 0;
 	for( Int chart = 0; chart < CHART_COUNT; chart++ )
 		whole += measure( UIStyle::capitals( fetchText( theChartLabels[ chart ] ) ), font ) + chipPad * 2 + ll( 8.0f );
@@ -2563,14 +2771,20 @@ static void layoutGraphs( void )
 	for( Int chart = 0; chart < CHART_COUNT; chart++ )
 	{
 		const UnicodeString label = UIStyle::capitals( UIStyle::fitKey( theChartLabels[ chart ], font, widest ) );
-		x = addHit( HIT_CHART, chart, chart == s_chart, label, font, x, chipTop, measure( label, font ) + chipPad * 2, chipHeight ) + ll( 8.0f );
+		x = addHit( HIT_CHART, chart, chart == s_chart && s_view != VIEW_LEAD, label, font, x, chipTop, measure( label, font ) + chipPad * 2, chipHeight ) + ll( 8.0f );
 	}
+	putRule( INSET_LEFT, PAGE_FOOT_RULE, INSET_RIGHT, PAGE_FOOT_RULE, UIStyle::withAlpha( UIStyle::FRAME, 110 ) );
 
+	if( shownSamples() == 0 )
+	{
+		putText( fetchText( "GUI:GraphNoData" ), s_fBody, (Real)INSET_LEFT, (Real)( PLOT_TOP + EVENTS_DROP ), UIStyle::MUTED );
+		return;
+	}
 	const Int charted = (Int)chartedPlayers().size();
 	const Int legend = legendLeft( charted );
-	layoutChart( s_chart, s_share, lx( INSET_LEFT ), ly( PLOT_TOP ), lx( (Real)( legend - PLOT_LEGEND_GAP ) ), ly( PLOT_BOTTOM ) + chartFootHeight() );
-	layoutLegend( s_chart, (Real)legend, (Real)INSET_RIGHT, (Real)PLOT_TOP, (Real)PLOT_BOTTOM, charted > 16 ? 2 : 1, 52.0f );
-	putRule( INSET_LEFT, PAGE_FOOT_RULE, INSET_RIGHT, PAGE_FOOT_RULE, UIStyle::withAlpha( UIStyle::FRAME, 110 ) );
+	layoutChart( legend );
+	layoutLegend( s_view == VIEW_LEAD ? CHART_ARMY_VALUE : s_chart, (Real)legend, charted > 16 ? 2 : 1 );
+	layoutGraphKey();
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -3153,101 +3367,242 @@ static void drawTip( const std::vector< GraphTipLine > &lines, Int key, Int x, I
 	{
 		clearTip();
 		for( size_t line = 0; line < lines.size(); line++ )
-		{
 			s_tipText.push_back( newText( lines[ line ].text, s_fSub ) );
-			s_tipValue.push_back( lines[ line ].value.isEmpty() ? NULL : newText( lines[ line ].value, s_fSub ) );
-		}
 		s_tipKey = key;
 	}
-	// the words on the left, the numbers right-aligned on one edge, the same padding all round
 	const Int pad = max( ll( 10.0f ), 4 );
-	Int wordsWidth = 0, valueWidth = 0;
+	Int wordsWidth = 0;
 	const Int lineHeight = s_fSub->height + 4;
 	for( size_t line = 0; line < s_tipText.size(); line++ )
-	{
 		wordsWidth = max( wordsWidth, textWidth( s_tipText[ line ] ) );
-		if( s_tipValue[ line ] )
-			valueWidth = max( valueWidth, textWidth( s_tipValue[ line ] ) );
-	}
-	const Int w = max( wordsWidth + ( valueWidth > 0 ? pad * 2 + valueWidth : 0 ) + pad * 2, valueWidth > 0 ? ll( 280.0f ) : 0 );
+	const Int w = wordsWidth + pad * 2;
 	const Int h = (Int)s_tipText.size() * lineHeight + pad * 2;
 	const Int tx = max( min( x, ox + width - w - 4 ), ox + 4 );
 	const Int ty = bottom + 4 + h < oy + height ? bottom + 4 : max( top - h - 4, oy + 4 );
 	TheDisplay->drawFillRect( tx, ty, w, h, GameMakeColor( 0, 0, 0, 230 ) );
 	TheDisplay->drawOpenRect( tx, ty, w, h, 1.0f, UIStyle::EDGE );
 	for( size_t line = 0; line < s_tipText.size(); line++ )
+		s_tipText[ line ]->draw( tx + pad, ty + pad + (Int)line * lineHeight, lines[ line ].color, UIStyle::SHADOW );
+}
+
+/// the crosshair's card: a row's height, CARD_ROW or what the plot's area leaves that many rows
+static Int cardRowHeight( Int rows )
+{
+	return min( ll( (Real)EndScreen::CARD_ROW ), ( s_plot.box.hi.y - s_plot.box.lo.y ) / max( rows, 1 ) );
+}
+
+/// a card row's face is a little wider than the row is tall
+static Int cardPortraitWidth( Int rowHeight )
+{
+	return rowHeight + ll( 4.0f );
+}
+
+static Int cardNameLeft( Int rowHeight )
+{
+	return max( ll( CARD_STRIPE ), 2 ) + cardPortraitWidth( rowHeight ) + ll( 11.0f );
+}
+
+static Int cardWidth( void )
+{
+	return ll( (Real)( s_view == VIEW_LEAD ? EndScreen::LEAD_CARD_WIDTH : EndScreen::CARD_WIDTH ) );
+}
+
+/// LEAD's rows: how far the side ahead leads in each series at that sample
+static void fillLeadCard( Int sample )
+{
+	const std::vector< Int > teams = chartedTeams();
+	for( Int each = 0; each < ARRAY_SIZE( theLeadCharts ); each++ )
 	{
-		const Int y = ty + pad + (Int)line * lineHeight;
-		s_tipText[ line ]->draw( tx + pad, y, lines[ line ].color, UIStyle::SHADOW );
-		if( s_tipValue[ line ] )
-			s_tipValue[ line ]->draw( tx + w - pad - textWidth( s_tipValue[ line ] ), y, lines[ line ].color, UIStyle::SHADOW );
+		const Int lead = leadValues( theLeadCharts[ each ] )[ sample ];
+		const Int t = teams[ lead >= 0 ? 0 : 1 ];
+		UnicodeString value;
+		value.format( lead != 0 ? u"+%s" : u"%s", UIStyle::grouped( abs( lead ) ).str() );
+		GraphCardRow row;
+		row.portrait = NULL;
+		row.stripe = row.tint = UIStyle::readable( teamInk( t ) );
+		row.ink = UIStyle::INK;
+		row.value = newText( value, boardFont( 20, TRUE ) );
+		row.name = newText( fittedText( teamLabel( t ), s_fCaps, ll( 110.0f ) ), s_fCaps );
+		const Int room = cardWidth() - ll( LEAD_CARD_INSET * 2.0f + LEAD_CARD_GAP * 2.0f ) - textWidth( row.name ) - textWidth( row.value );
+		row.series = newText( fittedLabel( fetchText( theChartLabels[ theLeadCharts[ each ] ] ), s_fBody, room ), s_fBody );
+		s_cardRows.push_back( row );
 	}
 }
 
-/** Every player's value at one sample for the crosshair's tooltip, grouped by team. */
-static std::vector< GraphTipLine > plotTip( Int sample )
+/// the players' rows, the most first: the value, or on SHARE his part of the whole
+static void fillPlayerCard( Int sample )
 {
-	std::vector< GraphTipLine > lines;
-	GraphTipLine line;
-	line.text = clockText( s_history.getSampleFrame( sample ) );
-	line.color = UIStyle::EDGE_LIT;
-	lines.push_back( line );
-	const std::vector< const GraphPlayer * > players = chartedPlayers();
+	std::vector< std::pair< Int, const GraphPlayer * > > ranked;
 	Int total = 0;
-	std::vector< Int > values( players.size(), 0 );
+	const std::vector< const GraphPlayer * > players = chartedPlayers();
 	for( size_t each = 0; each < players.size(); each++ )
 	{
 		if( s_hidden[ players[ each ]->index ] )
 			continue;
-		values[ each ] = chartValues( s_plot.chart, *players[ each ] )[ sample ];
-		total += max( values[ each ], 0 );
+		ranked.push_back( std::make_pair( max( chartValues( s_chart, *players[ each ] )[ sample ], 0 ), players[ each ] ) );
+		total += ranked.back().first;
 	}
-	// a number as the plot reads it: the share of the whole, or the value itself
-	struct Shown
+	std::stable_sort( ranked.begin(), ranked.end(),
+		[]( const std::pair< Int, const GraphPlayer * > &a, const std::pair< Int, const GraphPlayer * > &b ) { return a.first > b.first; } );
+	const Bool facing = chartedTeams().size() == 2;
+	const Int nameLeft = cardNameLeft( cardRowHeight( (Int)ranked.size() ) );
+	for( size_t each = 0; each < ranked.size(); each++ )
 	{
-		static UnicodeString of( Int value, Int total, Bool share )
-		{
-			if( !share )
-				return UIStyle::grouped( value );
-			return UIStyle::percentText( total > 0 ? max( value, 0 ) * 100 / total : 0 );
-		}
-	};
-	Int lastTeam = -1;
-	for( size_t each = 0; each < players.size(); each++ )
-	{
-		const GraphPlayer &player = *players[ each ];
-		if( s_hidden[ player.index ] )
-			continue;
-		size_t t = 0;
-		while( t < s_order.size() && s_order[ t ].team != player.team )
-			t++;
-		if( player.team != lastTeam && t < s_order.size() && s_banded )
-		{
-			// the team's row carries its total, summed over its members shown
-			Int teamValue = 0;
-			for( size_t other = 0; other < players.size(); other++ )
-			{
-				if( players[ other ]->team == player.team && !s_hidden[ players[ other ]->index ] )
-					teamValue += values[ other ];
-			}
-			line.text.format( fetchText( "GUI:LoadTeam" ), s_teamNumber[ t ] );
-			line.value = Shown::of( teamValue, total, s_plot.share );
-			line.color = UIStyle::ACTIVE;
-			lines.push_back( line );
-		}
-		lastTeam = player.team;
-		line.text = player.name;
-		line.value = Shown::of( values[ each ], total, s_plot.share );
-		line.color = nameInk( player );
-		lines.push_back( line );
+		const Int value = ranked[ each ].first;
+		const GraphPlayer &player = *ranked[ each ].second;
+		GraphCardRow row;
+		row.portrait = player.portrait ? player.portrait : player.icon;
+		row.stripe = player.nameColor;
+		row.tint = facing ? UIStyle::readable( teamInk( teamRow( player ) ) ) : 0;
+		row.ink = player.local ? UIStyle::GOLD : sample > lastSampleOf( player ) ? UIStyle::MUTED : UIStyle::INK;
+		// 64 bits: a late match's earned money times 100 runs past an Int
+		row.value = newText( s_view == VIEW_SHARE ? UIStyle::percentText( total > 0 ? (Int)( (Int64)value * 100 / total ) : 0 ) : UIStyle::grouped( value ), boardFont( 20, TRUE ) );
+		GameFont *nameFont = player.local ? s_fBodyBold : s_fBody;
+		row.name = newText( fittedText( player.name, nameFont, cardWidth() - nameLeft - textWidth( row.value ) - ll( CARD_INSET * 2.0f ) ), nameFont );
+		row.series = NULL;
+		s_cardRows.push_back( row );
 	}
-	return lines;
+}
+
+/// a small filled diamond, a row at a time since the display draws no polygon
+static void drawDiamond( Int x, Int y, Int reach, Color color )
+{
+	for( Int row = -reach; row <= reach; row++ )
+	{
+		const Int half = reach - abs( row );
+		TheDisplay->drawFillRect( x - half, y + row, half * 2 + 1, 1, color );
+	}
+}
+
+static Int nearestSample( Int x )
+{
+	Int nearest = 0;
+	for( size_t each = 1; each < s_plot.sampleX.size(); each++ )
+	{
+		if( abs( s_plot.sampleX[ each ] - x ) < abs( s_plot.sampleX[ nearest ] - x ) )
+			nearest = (Int)each;
+	}
+	return nearest;
+}
+
+static void drawMiddle( DisplayString *string, Int x, Int middle, Color color )
+{
+	Int width, height;
+	string->getSize( &width, &height );
+	string->draw( x, middle - height / 2, color, UIStyle::SHADOW );
+}
+
+/// the card's rows in a box whose top left is at left, top
+static void drawCard( Int left, Int top )
+{
+	const Int pitch = cardRowHeight( (Int)s_cardRows.size() );
+	const Int width = cardWidth(), height = pitch * (Int)s_cardRows.size();
+	const Int stripe = max( ll( CARD_STRIPE ), 2 );
+	TheDisplay->drawFillRect( left, top, width, height, UIStyle::withAlpha( UIStyle::GROUND, 245 ) );
+	for( size_t each = 0; each < s_cardRows.size(); each++ )
+	{
+		const GraphCardRow &row = s_cardRows[ each ];
+		const Int y = top + (Int)each * pitch;
+		const Int middle = y + pitch / 2;
+		if( row.tint )
+			TheDisplay->drawFillRect( left, y, width, pitch - 1, UIStyle::withAlpha( row.tint, 70 ) );
+		TheDisplay->drawFillRect( left, y, stripe, pitch - 1, row.stripe );
+		if( row.series )
+		{
+			const Int nameLeft = left + ll( LEAD_CARD_INSET );
+			drawMiddle( row.name, nameLeft, middle, row.ink );
+			drawMiddle( row.series, nameLeft + textWidth( row.name ) + ll( LEAD_CARD_GAP ), middle, UIStyle::INK );
+		}
+		else
+		{
+			UIStyle::coverImage( row.portrait, left + stripe, y, cardPortraitWidth( pitch ), pitch - 1 );
+			drawMiddle( row.name, left + cardNameLeft( pitch ), middle, row.ink );
+		}
+		drawMiddle( row.value, left + width - ll( CARD_INSET ) - textWidth( row.value ), middle, UIStyle::INK );
+	}
+	TheDisplay->drawOpenRect( left, top, width, height, 1.0f, UIStyle::EDGE_LIT );
+}
+
+/** The line at the sample under the pointer: its time in a chip on the plot's top edge, a diamond on every
+	* line there, that moment's event pictures edged in white, and the card beside it. */
+static void drawCrosshair( Int sample, Int ox, Int oy )
+{
+	using namespace EndScreen;
+	if( s_tipKey != CARD_KEY + sample )
+	{
+		clearTip();
+		s_tipKey = CARD_KEY + sample;
+		s_cardClock = newText( clockText( s_history.getSampleFrame( sample ) ), tabFont() );
+		if( s_view == VIEW_LEAD )
+			fillLeadCard( sample );
+		else
+			fillPlayerCard( sample );
+	}
+	const Int at = s_plot.sampleX[ sample ];
+	const Int x = ox + at;
+	const Int top = oy + s_plot.box.lo.y, bottom = oy + s_plot.box.hi.y;
+	const Int chipWidth = ll( (Real)TIME_CHIP_WIDTH ), chipHeight = ll( (Real)TIME_CHIP_HEIGHT );
+	UIStyle::litLine( x, top + chipHeight, 1, bottom - top - chipHeight, UIStyle::EDGE_LIT );
+	for( size_t each = 0; each < s_marks.size(); each++ )
+	{
+		const GraphMark &mark = s_marks[ each ];
+		Bool isOfTheMoment = FALSE;
+		for( size_t moment = 0; moment < mark.moments.size(); moment++ )
+			isOfTheMoment = isOfTheMoment || abs( mark.moments[ moment ] - at ) <= ll( 8.0f );
+		if( isOfTheMoment )
+			TheDisplay->drawOpenRect( ox + mark.box.lo.x - 2, oy + mark.box.lo.y - 2, mark.box.hi.x - mark.box.lo.x + 4, mark.box.hi.y - mark.box.lo.y + 4, 2.0f, UIStyle::INK );
+	}
+	for( size_t each = 0; each < s_lines.size(); each++ )
+	{
+		if( sample < (Int)s_lines[ each ].points.size() )
+			drawDiamond( x, oy + s_lines[ each ].points[ sample ].y, max( ll( s_view == VIEW_LEAD ? 6.0f : 5.0f ), 3 ), UIStyle::INK );
+	}
+
+	const Int chipLeft = min( x - chipWidth / 2, ox + s_plot.box.hi.x - chipWidth );
+	TheDisplay->drawFillRect( chipLeft, top, chipWidth, chipHeight, UIStyle::withAlpha( UIStyle::GROUND, 240 ) );
+	TheDisplay->drawOpenRect( chipLeft, top, chipWidth, chipHeight, 1.0f, UIStyle::EDGE_LIT );
+	drawMiddle( s_cardClock, chipLeft + ( chipWidth - textWidth( s_cardClock ) ) / 2, top + chipHeight / 2, UIStyle::INK );
+
+	if( s_cardRows.empty() )
+		return;
+	// the players' card right of the line, the lead's left of it, each on the other side where the plot ends too soon
+	const Int width = cardWidth(), height = cardRowHeight( (Int)s_cardRows.size() ) * (Int)s_cardRows.size();
+	const Int off = ll( (Real)CARD_OFF_LINE );
+	const Bool fitsRight = x + off + width <= ox + s_plot.box.hi.x;
+	const Bool fitsLeft = x - off - width >= ox + s_plot.box.lo.x;
+	const Bool onRight = s_view == VIEW_LEAD ? !fitsLeft : fitsRight;
+	drawCard( onRight ? x + off : x - off - width, ( top + bottom - height ) / 2 );
+}
+
+/// a line in dashes of one length along it, whatever its slope
+static void drawDashes( const std::vector< ICoord2D > &points, Int ox, Int oy, Real width, Color color )
+{
+	const Real dash = (Real)max( ll( 12.0f ), 6 );
+	const Real pitch = dash + (Real)max( ll( 8.0f ), 4 );
+	Real walked = 0.0f;
+	for( size_t point = 1; point < points.size(); point++ )
+	{
+		const Real fromX = (Real)( ox + points[ point - 1 ].x ), fromY = (Real)( oy + points[ point - 1 ].y );
+		const Real runX = ox + points[ point ].x - fromX, runY = oy + points[ point ].y - fromY;
+		const Real length = sqrtf( runX * runX + runY * runY );
+		for( Real at = 0.0f; at < length; )
+		{
+			const Real phase = fmodf( walked + at, pitch );
+			// a step is a pixel at the least, so rounding never leaves the walk standing on a dash's end
+			const Real to = min( length, at + max( ( phase < dash ? dash : pitch ) - phase, 1.0f ) );
+			if( phase < dash )
+				TheDisplay->drawLine( REAL_TO_INT( fromX + runX * at / length ), REAL_TO_INT( fromY + runY * at / length ),
+					REAL_TO_INT( fromX + runX * to / length ), REAL_TO_INT( fromY + runY * to / length ), width, color );
+			at = to;
+		}
+		walked += length;
+	}
 }
 
 static void drawLine( const GraphLine &graph, Int ox, Int oy, Int focus )
 {
 	const std::vector< ICoord2D > &points = graph.points;
-	const Bool dim = focus >= 0 && graph.owner != focus;
+	const Bool dim = focus >= 0 && graph.owner >= 0 && graph.owner != focus;
 	const Bool picked = focus >= 0 && graph.owner == focus;
 	for( Int pass = 0; pass < 2; pass++ )
 	{
@@ -3268,10 +3623,12 @@ static void drawLine( const GraphLine &graph, Int ox, Int oy, Int focus )
 		}
 		else
 		{
-			width = pass == 0 ? ( picked ? 5.0f : 4.0f ) : ( picked ? 3.0f : 2.0f );
+			width = graph.width + ( pass == 0 ? 2.0f : 0.0f ) + ( picked ? 1.0f : 0.0f );
 			color = pass == 0 ? KEYLINE : graph.color;
 		}
-		for( size_t point = 1; point < points.size(); point++ )
+		if( graph.dashed )
+			drawDashes( points, ox, oy, width, color );
+		for( size_t point = 1; point < points.size() && !graph.dashed; point++ )
 			TheDisplay->drawLine( ox + points[ point - 1 ].x, oy + points[ point - 1 ].y, ox + points[ point ].x, oy + points[ point ].y, width, color );
 		if( pass == 1 && graph.cross && !points.empty() )
 		{
@@ -3334,7 +3691,7 @@ static void drawPanel( GameWindow *window, WinInstanceData *instData )
 			if( hovered )
 			{
 				focusRow = (Int)each;
-				if( hit.open )
+				if( hit.open && s_view != VIEW_LEAD )
 					focus = hit.value;
 			}
 			continue;
@@ -3382,9 +3739,11 @@ static void drawPanel( GameWindow *window, WinInstanceData *instData )
 	}
 	if( hovered >= 0 )
 	{
+		// a line through the plot at each moment the picture stands for
 		const GraphMark &mark = s_marks[ hovered ];
-		for( size_t each = 0; each < mark.drops.size(); each++ )
-			TheDisplay->drawLine( ox + mark.drops[ each ].x, oy + mark.box.hi.y, ox + mark.drops[ each ].x, oy + mark.dropBottom, 1.0f, mark.drops[ each ].color );
+		for( size_t each = 0; each < mark.moments.size(); each++ )
+			TheDisplay->drawLine( ox + mark.moments[ each ], oy + s_plot.box.lo.y + ll( (Real)EndScreen::TIME_CHIP_HEIGHT ), ox + mark.moments[ each ], oy + s_plot.box.hi.y,
+				1.0f, UIStyle::EDGE_LIT );
 	}
 
 	for( size_t each = 0; each < s_marks.size(); each++ )
@@ -3392,23 +3751,19 @@ static void drawPanel( GameWindow *window, WinInstanceData *instData )
 		const GraphMark &mark = s_marks[ each ];
 		drawBox( mark, ox, oy );
 		const Int inset = mark.edge ? 2 : 0;
-		if( mark.image )
-			TheDisplay->drawImage( mark.image, ox + mark.box.lo.x + inset, oy + mark.box.lo.y + inset, ox + mark.box.hi.x - inset, oy + mark.box.hi.y - inset );
-		if( mark.label )
-		{
-			Int w, h;
-			mark.label->getSize( &w, &h );
-			mark.label->draw( ox + ( mark.box.lo.x + mark.box.hi.x - w ) / 2, oy + ( mark.box.lo.y + mark.box.hi.y - h ) / 2, UIStyle::INK, UIStyle::SHADOW );
-		}
-		if( mark.count )
-		{
-			Int w, h;
-			mark.count->getSize( &w, &h );
-			const Int x = ox + mark.box.hi.x - w - 2;
-			const Int y = oy + mark.box.hi.y - h;
-			TheDisplay->drawFillRect( x - 2, y, w + 3, h - 1, GameMakeColor( 0, 0, 0, 200 ) );
-			mark.count->draw( x, y - 1, UIStyle::INK, UIStyle::SHADOW );
-		}
+		const Int left = ox + mark.box.lo.x + inset, top = oy + mark.box.lo.y + inset;
+		const Int right = ox + mark.box.hi.x - inset, bottom = oy + mark.box.hi.y - inset;
+		if( mark.image && mark.covers )
+			UIStyle::coverImage( mark.image, left, top, right - left, bottom - top );
+		else if( mark.image )
+			TheDisplay->drawImage( mark.image, left, top, right, bottom );
+	}
+	for( size_t each = 0; each < s_crosses.size(); each++ )
+	{
+		const IRegion2D box = onScreen( s_crosses[ each ], ox, oy );
+		const Real thick = (Real)max( ll( 4.0f ), 2 );
+		TheDisplay->drawLine( box.lo.x, box.lo.y, box.hi.x, box.hi.y, thick, THEIRS );
+		TheDisplay->drawLine( box.lo.x, box.hi.y, box.hi.x, box.lo.y, thick, THEIRS );
 	}
 
 	if( s_mapShown )
@@ -3472,19 +3827,8 @@ static void drawPanel( GameWindow *window, WinInstanceData *instData )
 		TheDisplay->drawOpenRect( ox + mark.box.lo.x, oy + mark.box.lo.y, mark.box.hi.x - mark.box.lo.x, mark.box.hi.y - mark.box.lo.y, 1.0f, UIStyle::EDGE_LIT );
 		drawTip( mark.tip, hovered, ox + mark.box.lo.x, oy + mark.box.lo.y, oy + mark.box.hi.y, ox, oy, width, height );
 	}
-	else if( s_plot.live && !s_plot.sampleX.empty() && isInside( s_plot.box, ox, oy, mouse.x, mouse.y ) )
-	{
-		// the pointer on the nearest sample, and every player's value there
-		Int sample = 0;
-		for( size_t each = 1; each < s_plot.sampleX.size(); each++ )
-		{
-			if( abs( ox + s_plot.sampleX[ each ] - mouse.x ) < abs( ox + s_plot.sampleX[ sample ] - mouse.x ) )
-				sample = (Int)each;
-		}
-		const Int x = ox + s_plot.sampleX[ sample ];
-		TheDisplay->drawLine( x, oy + s_plot.box.lo.y, x, oy + s_plot.box.hi.y, 1.0f, UIStyle::EDGE_LIT );
-		drawTip( plotTip( sample ), 1000000 + sample, x + ll( 12.0f ), mouse.y, mouse.y + ll( 12.0f ), ox, oy, width, height );
-	}
+	else if( !s_plot.sampleX.empty() && isInside( s_plot.box, ox, oy, mouse.x, mouse.y ) )
+		drawCrosshair( nearestSample( mouse.x - ox ), ox, oy );
 	else if( s_tipKey >= 0 )
 		clearTip();
 }
@@ -3565,8 +3909,12 @@ static WindowMsgHandledType panelInput( GameWindow *window, UnsignedInt msg, Win
 					s_tab = hit.value;
 					s_touchAt.x = s_touchAt.y = -1;		// a new page: nothing on it picked yet
 					break;
-				case HIT_CHART: s_chart = hit.value; break;
-				case HIT_SHARE: s_share = hit.value != 0; break;
+				case HIT_CHART:
+					s_chart = hit.value;
+					if( s_view == VIEW_LEAD )
+						s_view = VIEW_LINES;
+					break;
+				case HIT_VIEW: s_view = hit.value; break;
 				case HIT_EVERY: s_everyBuild = !s_everyBuild; break;
 				case HIT_LEGEND: s_hidden[ hit.value ] = !s_hidden[ hit.value ]; break;
 				case HIT_CHAT:
@@ -3599,13 +3947,13 @@ void ScoreScreenGraphsInit( GameWindow *backdrop )
 	s_tab = TAB_SUMMARY;
 	s_everyBuild = FALSE;
 	s_chart = CHART_ARMY_VALUE;
-	s_share = FALSE;
+	s_view = VIEW_LINES;
 	s_keys = 1;
 	s_chatAvailable = s_cardAvailable = FALSE;
 	s_foot = FOOT_HIGHLIGHTS;
 	for( Int each = 0; each < MAX_PLAYER_COUNT; each++ )
 		s_hidden[ each ] = FALSE;
-	s_plot.live = FALSE;
+	s_plot.sampleX.clear();
 	s_scroll = s_scrollMost = 0;
 	s_touchAt.x = s_touchAt.y = s_pressAt.x = s_pressAt.y = -1;
 	s_dragging = FALSE;

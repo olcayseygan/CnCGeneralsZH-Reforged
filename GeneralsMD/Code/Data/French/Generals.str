@@ -19929,6 +19929,14 @@ GUI:GraphUnitsLost
 "Unités perdues"
 END
 
+GUI:GraphLead
+"Avance"
+END
+
+GUI:GraphPerMinute
+"%ls/min"
+END
+
 GUI:GraphValueDestroyed
 "Valeur détruite"
 END

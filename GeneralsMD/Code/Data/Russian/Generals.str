@@ -19834,6 +19834,14 @@ GUI:GraphUnitsLost
 "Потеряно юнитов"
 END
 
+GUI:GraphLead
+"Перевес"
+END
+
+GUI:GraphPerMinute
+"%ls/мин"
+END
+
 GUI:GraphValueDestroyed
 "Уничтожено на сумму"
 END

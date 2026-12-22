@@ -45,6 +45,9 @@
 #include "W3DDevice/GameClient/W3DDisplay.h"
 #include "W3DDevice/GameClient/W3DAssetManager.h"
 #include "W3DDevice/GameClient/Module/W3DModelDraw.h"
+#include "W3DDevice/GameClient/Module/W3DTankDraw.h"
+#include "W3DDevice/GameClient/Module/W3DTankTruckDraw.h"
+#include "W3DDevice/GameClient/Module/W3DTruckDraw.h"
 #include "W3DDevice/GameClient/ModelPreviewFrame.h"
 #include "W3DDevice/GameClient/W3DScene.h"
 #include "W3DDevice/GameClient/W3DShaderManager.h"
@@ -62,6 +65,7 @@
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Locomotor.h"
 #include "GameLogic/Module/AIUpdate.h"
+#include "GameLogic/Module/RiderChangeContain.h"
 #include "Lib/Clock.h"
 #include "WW3D2/ww3d.h"
 #include "WW3D2/scene.h"
@@ -134,6 +138,8 @@ struct PreviewModel
 	Int skin;
 	Color house;
 	std::vector<RenderObjClass *> parts;	// one a draw module; empty when the template has no model
+	std::vector<Int> modules;					// each part's draw module, by its place in the template,
+	std::vector<Vector3> offsets;			// and where on the model it is: a Technical's gunner stands in its bed
 	Vector3 center;										// the middle of what it sweeps turning: on its up axis, its box's middle height
 	float radius;											// the sphere round that holding all of it at any turn
 	float footprint;									// how far from the axis it reaches sideways
@@ -230,13 +236,15 @@ RenderObjClass *makePart(const ThingTemplate *tmpl, const ModelConditionInfo *st
 
 	hideLikeTheDrawModule(robj, state);
 
-	// the state's first animation, looping: a soldier's stance, a Chinook's rotors
+	// the state's first animation, looping: a soldier's stance, a Chinook's rotors.  One that runs back to its
+	// start, as a Nuke Cannon's packing does, is seen once it is there
 	if (!state->m_animations.empty())
 	{
 		HAnimClass *anim = W3DDisplay::m_assetManager->Get_HAnim(state->m_animations.front().getName().str());
 		if (anim)
 		{
-			robj->Set_Animation(anim, 0, RenderObjClass::ANIM_MODE_LOOP);
+			const Bool packed = state->m_mode == RenderObjClass::ANIM_MODE_ONCE_BACKWARDS;
+			robj->Set_Animation(anim, 0, packed ? RenderObjClass::ANIM_MODE_MANUAL : RenderObjClass::ANIM_MODE_LOOP);
 			anim->Release_Ref();
 		}
 	}
@@ -247,6 +255,16 @@ RenderObjClass *makePart(const ThingTemplate *tmpl, const ModelConditionInfo *st
 	robj->Set_Ignore_LOD_Cost(true);
 	robj->Set_Force_Visible(true);
 	return robj;
+}
+
+void placeModel(const PreviewModel &model, const Matrix3D &tm)
+{
+	for (size_t p = 0; p < model.parts.size(); ++p)
+	{
+		Matrix3D placed = tm;
+		placed.Translate(model.offsets[p]);
+		model.parts[p]->Set_Transform(placed);
+	}
 }
 
 PreviewModel makeModel(const AsciiString &templateName, const AsciiString &stateName, Int skin, Color house)
@@ -308,7 +326,14 @@ PreviewModel makeModel(const AsciiString &templateName, const AsciiString &state
 		// posed at the origin
 		Vector3 partLo(0, 0, 0), partHi(0, 0, 0);
 		Bool any = FALSE;
-		robj->Set_Transform(Matrix3D(true));
+		Vector3 offset(0, 0, 0);
+		for (size_t p = 0; p < m.parts.size(); ++p)		// on another module's bone, as W3DModelDraw::adjustTransformMtx puts it
+		{
+			const Int bone = m.parts[p]->Get_Bone_Index(md->m_attachToDrawableBone.str());
+			if (bone > 0)
+				offset = m.parts[p]->Get_Bone_Transform(bone).Get_Translation();
+		}
+		robj->Set_Transform(Matrix3D(offset));
 		robj->Update_Sub_Object_Transforms();
 		Bool skinned = FALSE;
 		for (Int s = 0; s <= robj->Get_Num_Sub_Objects(); ++s)
@@ -416,6 +441,8 @@ PreviewModel makeModel(const AsciiString &templateName, const AsciiString &state
 			hi.Update_Max(partHi);
 		}
 		m.parts.push_back(robj);
+		m.modules.push_back(i);
+		m.offsets.push_back(offset);
 		for (Int t = 0; t < MAX_TURRETS; ++t)
 		{
 			const ModelConditionInfo::TurretInfo &info = state->m_turrets[t];
@@ -692,8 +719,7 @@ void W3DDisplay::drawModelPreview( const AsciiString &templateName, Int skin, Co
 		s_camera->Set_Clip_Planes( WWMath::Max( distance - nearest - 2.0f, 0.5f ), distance - farthest + 2.0f );
 		Matrix3D modelTransform( true );
 		modelTransform.Rotate_Z( angle );
-		for( size_t i = 0; i < model->parts.size(); ++i )
-			model->parts[ i ]->Set_Transform( modelTransform );
+		placeModel( *model, modelTransform );
 
 		// Until the model has drawn whole once, no plate and no dim: on Direct3D 11 a new program is
 		// compiled off the frame and its draws are left out meanwhile, and a plate standing empty for
@@ -1182,8 +1208,7 @@ ShowcaseStage &stageFor(Int stage, const std::vector<Display::ShowcaseUnit> &uni
 		tm.Rotate_Z(spot.yaw);
 		tm.Rotate_Y(-atan2f(front - back, 2.0f * hl));
 		tm.Rotate_X(atan2f(left - right, 2.0f * hw));
-		for (size_t p = 0; p < u.model.parts.size(); ++p)
-			u.model.parts[p]->Set_Transform(tm);
+		placeModel(u.model, tm);
 		const float lowZ = u.model.corners.empty() ? 0.0f : u.model.lowZ;
 		const float highZ = u.model.corners.empty() ? 10.0f : u.model.highZ;
 		for (Int k = 0; k < 8; ++k)
@@ -1410,6 +1435,8 @@ const float STAGE_TURRET_REST = -6.0f * WWMATH_PI / 180.0f;		// its gun a little
 const float STAGE_TURRET_SWING = 8.0f * WWMATH_PI / 180.0f;		// swinging this far each way, to the picture's 14 and back
 const float STAGE_BURIED = -200.0f;						// a part its animation parks this far down is out of sight (makeModel)
 const float STAGE_DRIFT = 0.5f;								// of the load screen's sway, whose units stand farther off
+const float STAGE_ROCK = 0.35f * WWMATH_PI / 180.0f;		// a hull rocks on its springs this far each way
+const float STAGE_SPARE = 0.9f;							// of the room for the unit: the rest is for the eye's sway
 const UnsignedInt STAGE_FADE_MS = 300;				// out of black once it has drawn whole
 const UnsignedInt STAGE_WAIT_MOST_MS = 4000;	// black no longer than this, whatever is still compiling
 
@@ -1437,12 +1464,19 @@ const float STAGE_SHADOW_BIAS = 0.8f;					// the match's six units would lift a 
 const float LAND_TILE = 124.0f;								// units one ground sheet covers
 const float LAND_ASKEW = 0.45f;								// radians its rows lie off the picture's, which hides that it repeats
 const float LAND_NEAREST = 2.5f;							// of the eye's height: from there on the land is in the picture
+const float LAND_SPARE = 5.0f;								// past the picture's edge, for the eye's sway
 const Int LAND_ROWS = 48, LAND_COLUMNS = 25;
 const char *const LAND_SHEETS[STAGE_CLIMATES] = { "LSGroundDesert.tga", "LSGroundGrass.tga", "LSGroundSnow.tga" };
 const Int RIDGE_STRIPS = 4;										// in LSSkyRidges, one under the other: desert, dunes, grass, snow
 const float RIDGE_ACROSS = 0.42f;							// of a strip, over the picture's width
 const float RIDGE_SLIDES = 0.0001f;						// of a strip a unit travelled: some 8 pixels a second behind a tank
 const float RIDGE_LIT = 1.25f;								// the strips are painted that much darker than their look's tint
+const float DUST_HALF_WIDE = 14.0f;						// the hull its sizes were drawn for, an Overlord's
+const float DUST_EVERY = 9.0f;								// units of way between two puffs of a track
+const Int DUST_PUFFS = 15;										// behind each
+const float SHADE_REACH = 1.5f;								// of the hull: its sheet is clear well before its edge
+const float SHADE_LIFTED = 0.25f;							// off the land it would else flicker with
+const UnsignedInt SHADE_COLOUR = 0xB0000000;
 
 /// a unit shown with what players buy for it standing on it
 struct StageRider
@@ -1558,6 +1592,17 @@ struct StageLie
 	}
 };
 
+/// what hangs in the stage's air, all of it out of one sheet: drawn after what is solid and hidden behind it
+class StageSprites : public DynamicMeshClass
+{
+public:
+	StageSprites(const char *sheet, Int most, Bool glows);
+	void begin();
+	/// one from middle to its right and its upper edge; past the most it holds it is left out
+	void add(const Vector3 &middle, const Vector3 &right, const Vector3 &up, const RectClass &cell, UnsignedInt colour);
+	void end();
+};
+
 /// the land itself: a net whose squares are even on the screen, laid over the way anew as that goes by under it
 class StageGround : public DynamicMeshClass
 {
@@ -1582,11 +1627,20 @@ struct StageRoad
 	double sinceLast;											// seconds since one came
 	std::vector<StageStanding> standing;
 	StageGround *ground;
+	StageSprites *dust, *shade;						// the shade right under the unit, which the low sun's shadow leaves out
 	double travelled, foregroundTravelled;
 	double daySeconds;
 	StageRoad(Int inClimate, Color inHouse, UnsignedInt seed) : climate(inClimate), weather(STAGE_CLEAR), house(inHouse), dice(seed),
 		land(inClimate, dice), way(inClimate, dice.state), ridge(inClimate == STAGE_DESERT ? dice.below(2) : inClimate + 1),
-		isComing(FALSE), sinceLast(0.0), ground(NULL), travelled(0.0), foregroundTravelled(0.0), daySeconds(0.0) {}
+		isComing(FALSE), sinceLast(0.0), ground(NULL), dust(NULL), shade(NULL), travelled(0.0), foregroundTravelled(0.0), daySeconds(0.0) {}
+};
+
+/// a wheel of the unit's on its bone
+struct StageWheel
+{
+	size_t part;
+	Int bone;
+	float turns;													// radians a unit of way
 };
 
 /// the one on the stage, which another may take the place of while all else stays
@@ -1600,14 +1654,21 @@ struct StageUnit
 	std::vector<StringClass> prototypes;	// what the asset manager loaded for the unit, given back with it
 	Bool flies;													// in the sky's set
 	std::vector<Vector3> wingtips, engines;	// in the unit's own space
+	std::vector<StageWheel> wheels;
+	Int belts;														// how many of its meshes are tracks,
+	float beltSlides;											// and how much of their sheet goes by a unit of way
+	float stride;													// units of way one loop of a soldier's run takes him
+	float halfLong, halfWide;							// its hull's, for what it throws up and how it lies on the land
 	LoadShowcaseCamera camera;
 	float focus, sharp;										// the eye distance of the unit's middle, and half its depth
 	float speed;													// units a second
-	StageUnit() : riderPart(0), riderBone(0), flies(FALSE), focus(0), sharp(0), speed(0) {}
+	StageUnit() : riderPart(0), riderBone(0), flies(FALSE), belts(0), beltSlides(0), stride(0), halfLong(0), halfWide(0), focus(0), sharp(0), speed(0) {}
+	Bool rolls() const { return belts > 0 || !wheels.empty(); }
 };
 
 struct UnitStage : public StageUnit
 {
+	RenderObjClass::Material_Override belt;	// where the tracks' sheet is, which their meshes point at
 	ShowcaseSet set;
 	StageRoad *road;
 	std::vector<std::pair<const char *, TextureClass *> > sheets;	// what its 2D has been drawn with, by name
@@ -1615,12 +1676,6 @@ struct UnitStage : public StageUnit
 	UnitStage() : road(NULL), openedAt(0), shownAt(0), drawnAt(0) {}
 };
 UnitStage *s_unitStage = NULL;
-
-void placeModel(const PreviewModel &model, const Matrix3D &tm)
-{
-	for (size_t p = 0; p < model.parts.size(); ++p)
-		model.parts[p]->Set_Transform(tm);
-}
 
 Matrix3D stagePlace(float x, float y, float z, float turn)
 {
@@ -1657,7 +1712,7 @@ LoadShowcaseCamera fitStage(const std::vector<Vector3> &points, Bool flies)
 	const Real screenWide = TheDisplay->getWidth(), screenTall = TheDisplay->getHeight();
 	const Real pictureWide = min(screenWide, screenTall / LOAD_SHOWCASE_ASPECT), pictureTall = pictureWide * LOAD_SHOWCASE_ASPECT;
 	const Real middle = 0.5f + 0.5f * (room.lo.x + room.hi.x - screenWide) / pictureWide;
-	const Real wide = min(STAGE_WIDE, (room.hi.x - room.lo.x) / pictureWide);
+	const Real wide = STAGE_SPARE * min(STAGE_WIDE, (room.hi.x - room.lo.x) / pictureWide);
 	const Real feet = 0.5f - (room.hi.y - 0.5f * screenTall) / pictureTall;
 	// from far off, where the size on the screen goes as the distance, so each round lands closer
 	camera.eye[1] = -10.0f * STAGE_DISTANCE;
@@ -1723,15 +1778,40 @@ void addPoints(std::vector<Vector3> &points, const PreviewModel &model, float gr
 	}
 }
 
-/// an aircraft on its way at seconds: it banks and noses about slowly and is never quite still
+/// an aircraft on its way, its nose and its roll that much off its rest, each a share of the most it sways
+Matrix3D flightSwayed(const UnitStage &s, float nose, float roll)
+{
+	Matrix3D tm = stagePlace(0.0f, 0.0f, 0.0f, SKY_TURN);
+	tm.Rotate_Y(-(s.unit.rotors.empty() ? SKY_CLIMB : SKY_LEAN) - SKY_SWAY / 3.0f * nose);
+	tm.Rotate_X(SKY_BANK + SKY_SWAY * roll);
+	return tm;
+}
+
+/// where it is at seconds: it banks and noses about slowly and is never quite still
 Matrix3D flightPlace(const UnitStage &s, float seconds)
 {
 	const float tremble = SKY_TREMBLE * (sinf(seconds * 41.0f) + sinf(seconds * 59.3f + 2.0f));
-	const float roll = SKY_SWAY * (0.7f * sinf(seconds * 0.61f) + 0.3f * sinf(seconds * 1.07f + 1.3f));
-	const float nose = SKY_SWAY / 3.0f * sinf(seconds * 0.43f + 0.8f);
-	Matrix3D tm = stagePlace(0.0f, 0.0f, 0.0f, SKY_TURN);
-	tm.Rotate_Y(-(s.unit.rotors.empty() ? SKY_CLIMB : SKY_LEAN) - nose + 0.5f * tremble);
-	tm.Rotate_X(SKY_BANK + roll + tremble);
+	Matrix3D tm = flightSwayed(s, sinf(seconds * 0.43f + 0.8f), 0.7f * sinf(seconds * 0.61f) + 0.3f * sinf(seconds * 1.07f + 1.3f));
+	tm.Rotate_Y(0.5f * tremble);
+	tm.Rotate_X(tremble);
+	return tm;
+}
+
+/// where a hull is on the land at seconds: level with it, nosed up and down with it, rocking on its springs.  A
+/// body on its legs stays upright
+Matrix3D drivePlace(const UnitStage &s, const StageLie &lie, float seconds)
+{
+	if (!s.rolls())
+		return stagePlace(0.0f, 0.0f, 0.0f, STAGE_TURN);
+	double along;
+	float across;
+	lie.toWay(0.0f, 0.0f, &along, &across);
+	const StageLand &land = s.road->land;
+	const float ahead = land.height(along + s.halfLong, across) - lie.level;
+	const float behind = land.height(along - s.halfLong, across) - lie.level;
+	Matrix3D tm = stagePlace(0.0f, 0.0f, 0.5f * (ahead + behind), STAGE_TURN);
+	tm.Rotate_Y(-atan2f(ahead - behind, 2.0f * s.halfLong) - STAGE_ROCK * (0.6f * sinf(seconds * 8.2f) + 0.4f * sinf(seconds * 3.5f + 1.0f)));
+	tm.Rotate_X(STAGE_ROCK * sinf(seconds * 5.1f + 2.0f));
 	return tm;
 }
 
@@ -1743,10 +1823,179 @@ Vector3 flightPoint(const UnitStage &s, float seconds, const Vector3 &own)
 	return at;
 }
 
-/// the unit, and what rides it, at seconds: its turrets aside of their rest, scanning reach of the load screen's scan
-void poseStageUnit(const UnitStage &s, float seconds, float aside, float reach)
+/// one more wheel that turns that far a unit of way, when the model has its bone
+void addWheel(UnitStage &s, size_t part, const char *name, float turns)
 {
-	placeModel(s.unit, s.flies ? flightPlace(s, seconds) : stagePlace(0.0f, 0.0f, 0.0f, STAGE_TURN));
+	RenderObjClass *whole = s.unit.parts[part];
+	const StageWheel wheel = { part, whole->Get_Bone_Index(name), turns };
+	if (wheel.bone <= 0)
+		return;
+	s.wheels.push_back(wheel);
+	for (Int i = 0; i < whole->Get_Num_Sub_Objects_On_Bone(wheel.bone); ++i)
+	{
+		RenderObjClass *mesh = whole->Get_Sub_Object_On_Bone(i, wheel.bone);
+		AABoxClass box;
+		mesh->Get_Obj_Space_Bounding_Box(box);
+		if (fabsf(box.Center.X) > box.Extent.X || fabsf(box.Center.Z) > box.Extent.Z)
+			mesh->Set_Hidden(true);		// not round the axle: an Avenger's lamp, which would circle the whole hull
+		mesh->Release_Ref();
+	}
+}
+
+/// a truck's tyres, whose bones its draw module names
+template <class Truck>
+void addTyres(UnitStage &s, size_t part, const Truck &truck)
+{
+	const AsciiString *const names[] = { &truck.m_frontLeftTireBoneName, &truck.m_frontRightTireBoneName, &truck.m_rearLeftTireBoneName,
+		&truck.m_rearRightTireBoneName, &truck.m_midFrontLeftTireBoneName, &truck.m_midFrontRightTireBoneName,
+		&truck.m_midRearLeftTireBoneName, &truck.m_midRearRightTireBoneName };
+	for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); ++i)
+		addWheel(s, part, names[i]->str(), truck.m_rotationSpeedMultiplier);
+}
+
+/// a tank's tracks and road wheels, found as W3DTankDraw finds them: slides is how much of a track's sheet goes by a unit of way
+void addBelts(UnitStage &s, size_t part, float slides)
+{
+	RenderObjClass *whole = s.unit.parts[part];
+	for (Int i = 0; i < whole->Get_Num_Sub_Objects(); ++i)
+	{
+		RenderObjClass *mesh = whole->Get_Sub_Object(i);
+		const char *dot = strchr(mesh->Get_Name(), '.');
+		MaterialInfoClass *materials = dot && strncasecmp(dot + 1, "TREADS", 6) == 0 ? mesh->Get_Material_Info() : NULL;
+		for (Int m = 0; materials && m < materials->Vertex_Material_Count(); ++m)
+		{
+			TextureMapperClass *mapper = materials->Peek_Vertex_Material(m)->Peek_Mapper();
+			if (mapper == NULL || mapper->Mapper_ID() != TextureMapperClass::MAPPER_ID_LINEAR_OFFSET)
+				continue;
+			((LinearOffsetTextureMapperClass *)mapper)->Set_UV_Offset_Delta(Vector2(0, 0));		// it would run by itself
+			mesh->Set_User_Data(&s.belt);
+			s.beltSlides = slides;
+			++s.belts;
+		}
+		REF_PTR_RELEASE(materials);
+		mesh->Release_Ref();
+	}
+
+	const Int WHEELS_A_SIDE = 8;
+	for (Int w = 0; w < 2 * WHEELS_A_SIDE; ++w)
+	{
+		AsciiString name;
+		name.format("WHEEL_%c%02d", w < WHEELS_A_SIDE ? 'L' : 'R', w % WHEELS_A_SIDE + 1);
+		const Int bone = whole->Get_Bone_Index(name.str());
+		float radius = 0.0f;
+		for (Int i = 0; bone > 0 && i < whole->Get_Num_Sub_Objects_On_Bone(bone); ++i)
+		{
+			RenderObjClass *mesh = whole->Get_Sub_Object_On_Bone(i, bone);
+			AABoxClass box;
+			mesh->Get_Obj_Space_Bounding_Box(box);
+			radius = WWMath::Max(radius, WWMath::Max(box.Extent.X, box.Extent.Z));
+			mesh->Release_Ref();
+		}
+		if (radius > 0.0f)
+			addWheel(s, part, name.str(), 1.0f / radius);
+	}
+}
+
+/// how far one loop of a soldier's run takes him: the foot on the ground stands still there, so its way back through
+/// the body is his way on.  The INI's own distance is off by up to half, which nobody sees from a match's height
+float strideOf(RenderObjClass &body)
+{
+	const float STEP_LIFTS = 0.35f;		// a foot this little over the lowest is on the ground
+	HAnimClass *steps = body.Peek_Animation();
+	std::vector<Int> feet;
+	for (Int b = 1; b < body.Get_Num_Bones(); ++b)
+	{
+		const AsciiString name(body.Get_Bone_Name(b));
+		if (name.endsWithNoCase("FOOT") || name.endsWithNoCase("TOE0"))
+			feet.push_back(b);
+	}
+	if (steps == NULL || feet.empty())
+		return 0.0f;
+	std::vector<Vector3> lowest, next;		// the lower foot at each frame, and where that one is a frame on
+	std::vector<Vector3> were;
+	for (Int frame = 0; frame < steps->Get_Num_Frames(); ++frame)
+	{
+		body.Set_Animation(steps, (float)frame, RenderObjClass::ANIM_MODE_MANUAL);
+		std::vector<Vector3> are;
+		for (size_t i = 0; i < feet.size(); ++i)
+			are.push_back(body.Get_Bone_Transform(feet[i]).Get_Translation());
+		if (!were.empty())
+		{
+			size_t low = 0;
+			for (size_t i = 1; i < feet.size(); ++i)
+				if (were[i].Z + are[i].Z < were[low].Z + are[low].Z)
+					low = i;
+			lowest.push_back(were[low]);
+			next.push_back(are[low]);
+		}
+		were.swap(are);
+	}
+	float ground = lowest.empty() ? 0.0f : lowest[0].Z;
+	for (size_t f = 1; f < lowest.size(); ++f)
+		ground = WWMath::Min(ground, lowest[f].Z);
+	std::vector<float> goes;
+	for (size_t f = 0; f < lowest.size(); ++f)
+		if (lowest[f].Z < ground + STEP_LIFTS)
+			goes.push_back(lowest[f].X - next[f].X);
+	if (goes.empty())
+		return 0.0f;
+	std::nth_element(goes.begin(), goes.begin() + goes.size() / 2, goes.end());
+	return goes[goes.size() / 2] * lowest.size();
+}
+
+/// finds what the unit goes on, as its draw modules do in a match; fastest is its speed there, a logic frame
+void addRunningGear(UnitStage &s, const ThingTemplate &made, float fastest)
+{
+	const ModuleInfo &modules = made.getDrawModuleInfo();
+	for (size_t p = 0; p < s.unit.parts.size(); ++p)
+	{
+		const AsciiString kind = modules.getNthName(s.unit.modules[p]);
+		const ModuleData *data = modules.getNthData(s.unit.modules[p]);
+		if (kind == "W3DTankDraw" || kind == "W3DOverlordTankDraw")
+			addBelts(s, p, static_cast<const W3DTankDrawModuleData *>(data)->m_treadAnimationRate / fastest);
+		else if (kind == "W3DTankTruckDraw")
+		{
+			const W3DTankTruckDrawModuleData &truck = *static_cast<const W3DTankTruckDrawModuleData *>(data);
+			addTyres(s, p, truck);
+			addBelts(s, p, truck.m_treadAnimationRate / fastest);
+		}
+		else if (kind == "W3DTruckDraw" || kind == "W3DOverlordTruckDraw")
+		{
+			const W3DTruckDrawModuleData &truck = *static_cast<const W3DTruckDrawModuleData *>(data);
+			addTyres(s, p, truck);
+			addWheel(s, p, truck.m_midMidLeftTireBoneName.str(), truck.m_rotationSpeedMultiplier);
+			addWheel(s, p, truck.m_midMidRightTireBoneName.str(), truck.m_rotationSpeedMultiplier);
+		}
+	}
+}
+
+/// all that goes by the way put where that much of it leaves it
+void runGear(UnitStage &s, double travelled)
+{
+	for (size_t i = 0; i < s.wheels.size(); ++i)
+	{
+		const StageWheel &wheel = s.wheels[i];
+		Matrix3D turned(true);
+		turned.Rotate_Y((float)fmod(travelled * wheel.turns, 2.0 * WWMATH_PI));
+		s.unit.parts[wheel.part]->Capture_Bone(wheel.bone);
+		s.unit.parts[wheel.part]->Control_Bone(wheel.bone, turned);
+	}
+	const double slid = travelled * s.beltSlides;
+	s.belt.customUVOffset.Set((float)(ceil(slid) - slid), 0.0f);
+	if (s.stride > 0.0f)
+	{
+		HAnimClass *steps = s.unit.parts[0]->Peek_Animation();
+		const double loops = travelled / s.stride;
+		s.unit.parts[0]->Set_Animation(steps, (float)(loops - floor(loops)) * (steps->Get_Num_Frames() - 1), RenderObjClass::ANIM_MODE_MANUAL);
+	}
+}
+
+/// the unit, and what rides it, in its place at seconds, that far on its way: its turrets aside of their rest,
+/// scanning reach of the load screen's scan
+void poseStageUnit(UnitStage &s, const Matrix3D &place, double travelled, float seconds, float aside, float reach)
+{
+	runGear(s, travelled);
+	placeModel(s.unit, place);
 	turnTurrets(s.unit, 0, seconds, STAGE_TURRET_REST + aside, reach);
 	if (s.riderBone > 0)
 	{
@@ -1980,7 +2229,10 @@ StageModel loadStageModel(const char *name, const AsciiString &states, Color hou
 	if (TheThingFactory->findTemplate(name, FALSE))
 		made = makeModel(name, states, 0, house);
 	else if (RenderObjClass *bare = W3DDisplay::m_assetManager->Create_Render_Obj(name))
+	{
 		made.parts.push_back(bare);
+		made.offsets.push_back(Vector3(0, 0, 0));
+	}
 	else
 		DEBUG_LOG(("UNITSTAGE: no template and no model '%s'\n", name));
 	placeModel(made, Matrix3D(true));
@@ -2029,6 +2281,59 @@ StageModel loadStageModel(const char *name, const AsciiString &states, Color hou
 	return model;
 }
 
+StageSprites::StageSprites(const char *sheet, Int most, Bool glows) : DynamicMeshClass(2 * most, 4 * most)
+{
+	ShaderClass shader = glows ? ShaderClass::_PresetAdditiveSpriteShader : ShaderClass::_PresetAlphaSpriteShader;
+	shader.Set_Primary_Gradient(ShaderClass::GRADIENT_MODULATE);
+	shader.Set_Cull_Mode(ShaderClass::CULL_MODE_DISABLE);
+	shader.Set_Fog_Func(glows ? ShaderClass::FOG_SCALE_FRAGMENT : ShaderClass::FOG_ENABLE);
+	Model->Set_Single_Shader(shader);
+	VertexMaterialClass *lit = VertexMaterialClass::Get_Preset(VertexMaterialClass::PRELIT_DIFFUSE);
+	Model->Set_Single_Material(lit);
+	REF_PTR_RELEASE(lit);
+	TextureClass *texture = W3DDisplay::m_assetManager->Get_Texture(sheet);
+	Model->Set_Single_Texture(texture);
+	REF_PTR_RELEASE(texture);
+	Set_Sort_Level(SORT_LEVEL_BIN3);
+	TriIndex *triangle = Model->Get_Non_Const_Polygon_Array();
+	for (Int i = 0; i < most; ++i)
+	{
+		const UnsignedShort corner = (UnsignedShort)(4 * i);
+		*triangle++ = TriIndex(corner, corner + 1, corner + 2);
+		*triangle++ = TriIndex(corner, corner + 2, corner + 3);
+	}
+}
+
+void StageSprites::begin()
+{
+	PolyCount = VertCount = 0;
+}
+
+void StageSprites::add(const Vector3 &middle, const Vector3 &right, const Vector3 &up, const RectClass &cell, UnsignedInt colour)
+{
+	if (VertCount == Model->Get_Vertex_Count())
+		return;
+	Vector3 *at = Model->Get_Vertex_Array() + VertCount;
+	Vector2 *uv = Model->Get_UV_Array(0) + VertCount;
+	at[0] = middle - right + up;
+	at[1] = middle - right - up;
+	at[2] = middle + right - up;
+	at[3] = middle + right + up;
+	uv[0].Set(cell.Left, cell.Top);
+	uv[1].Set(cell.Left, cell.Bottom);
+	uv[2].Set(cell.Right, cell.Bottom);
+	uv[3].Set(cell.Right, cell.Top);
+	std::fill_n(Model->Get_Color_Array(0) + VertCount, 4, colour);
+	VertCount += 4;
+	PolyCount += 2;
+}
+
+void StageSprites::end()
+{
+	Model->Set_Counts(PolyCount, VertCount);
+	Invalidate_Cached_Bounding_Volumes();
+}
+
 StageGround::StageGround(TextureClass *sheet) : DynamicMeshClass(2 * (LAND_ROWS - 1) * (LAND_COLUMNS - 1), LAND_ROWS * LAND_COLUMNS)
 {
 	PolyCount = Model->Get_Polygon_Count();
@@ -2072,7 +2377,7 @@ void StageGround::cover(const StageLand &land, const StageLie &lie, const StageL
 	{
 		for (Int column = 0; column < LAND_COLUMNS; ++column, ++v)
 		{
-			const float x = lie.eye.X + (2.0f * column / (LAND_COLUMNS - 1) - 1.0f) * lie.sight.edge * depth;
+			const float x = lie.eye.X + (2.0f * column / (LAND_COLUMNS - 1) - 1.0f) * (lie.sight.edge * depth + LAND_SPARE);
 			const float y = lie.eye.Y + depth;
 			double along;
 			float across;
@@ -2203,6 +2508,9 @@ void openRoad(UnitStage &s, Int base)
 	TextureClass *sheet = W3DDisplay::m_assetManager->Get_Texture(LAND_SHEETS[climate]);
 	road.ground = NEW_REF(StageGround, (sheet));
 	REF_PTR_RELEASE(sheet);
+	road.dust = NEW_REF(StageSprites, ("ReforgedSmokeBillow.tga", 2 * DUST_PUFFS, FALSE));
+	road.shade = NEW_REF(StageSprites, ("Shadow.tga", 1, FALSE));
+	road.shade->Set_Sort_Level(SORT_LEVEL_BIN1);		// under the dust
 }
 
 StageMoment stageMoment(const StageRoad &road)
@@ -2219,9 +2527,12 @@ void closeRoad(UnitStage &s)
 	for (size_t i = 0; i < s.road->stock.size(); ++i)
 		releaseStageModel(s.road->stock[i]);
 	releaseStageModel(s.road->coming);
-	if (s.road->ground)
-		s.set.scene->Remove_Render_Object(s.road->ground);
+	s.set.scene->Remove_Render_Object(s.road->ground);
+	s.set.scene->Remove_Render_Object(s.road->dust);
+	s.set.scene->Remove_Render_Object(s.road->shade);
 	REF_PTR_RELEASE(s.road->ground);
+	REF_PTR_RELEASE(s.road->dust);
+	REF_PTR_RELEASE(s.road->shade);
 	delete s.road;
 	s.road = NULL;
 }
@@ -2240,6 +2551,58 @@ StageLie lieOf(const UnitStage &s, float sideways)
 	lie.toWay(0.0f, 0.0f, &along, &across);
 	lie.level = road.land.height(along, across);
 	return lie;
+}
+
+/// a colour of the look's as a vertex holds it
+UnsignedInt vertexColour(const Real colour[3], float alpha)
+{
+	return DX8Wrapper::Convert_Color_Clamp(Vector4(colour[0], colour[1], colour[2], alpha));
+}
+
+/// the dust behind the unit's two tracks or tyres: a puff stays over the land it was thrown up from, spreads and thins
+void raiseDust(UnitStage &s, const StageLie &lie, const StageLook &look)
+{
+	StageSprites &dust = *s.road->dust;
+	dust.begin();
+	const float size = s.rolls() ? s.halfWide / DUST_HALF_WIDE : 0.0f;
+	const float every = DUST_EVERY * size;
+	const double last = size > 0.0f ? floor(lie.travelled / every) : 0.0;
+	for (Int n = size > 0.0f ? DUST_PUFFS - 1 : -1; n >= 0; --n)		// the far ones first
+	{
+		const float behind = (float)(lie.travelled - (last - n) * every);
+		const float age = behind / (every * DUST_PUFFS);
+		for (Int side = -1; side <= 1; side += 2)
+		{
+			StageDice dice((UnsignedInt)(2.0 * (last - n) + (side > 0 ? 1.0 : 0.0)));
+			dice.roll();
+			const float passed = s.halfLong * 0.8f + behind + dice.between(-3.0f, 3.0f) * size;
+			const float across = 0.9f * side * s.halfWide + dice.between(-3.0f, 3.0f) * size;
+			const float wide = size * (9.0f + 25.0f * age * look.dustHigh);
+			const float x = lie.sight.back[0] * passed + lie.sight.right[0] * across;
+			const float y = lie.sight.back[1] * passed + lie.sight.right[1] * across;
+			double along;
+			float over;
+			lie.toWay(x, y, &along, &over);
+			const Vector3 middle(x, y, s.road->land.height(along, over) - lie.level + 0.3f * wide);
+			const float lean = dice.between(-0.3f, 0.3f), column = (float)(2 + dice.below(6)), row = (float)(1 + 2 * dice.below(4));
+			const Vector3 right(0.75f * wide * cosf(lean), 0.0f, 0.75f * wide * sinf(lean)), up(-0.5f * wide * sinf(lean), 0.0f, 0.5f * wide * cosf(lean));
+			const float thick = look.dustCover * powf(1.0f - age, 0.8f) * WWMath::Min(behind / every, 1.0f);
+			dust.add(middle, right, up, RectClass(column / 8.0f, row / 8.0f, (column + 1.0f) / 8.0f, (row + 1.0f) / 8.0f), vertexColour(look.dust, thick));
+		}
+	}
+	dust.end();
+}
+
+/// the shade on the land right under the unit, which holds it to the ground in every light
+void layShade(UnitStage &s, const Matrix3D &place)
+{
+	StageSprites &shade = *s.road->shade;
+	shade.begin();
+	Vector3 middle = place.Get_Translation();
+	middle.Z += SHADE_LIFTED;
+	shade.add(middle, SHADE_REACH * s.halfLong * place.Get_X_Vector(), SHADE_REACH * s.halfWide * place.Get_Y_Vector(),
+		RectClass(0.0f, 0.0f, 1.0f, 1.0f), SHADE_COLOUR);
+	shade.end();
 }
 
 /// the way moved on under the unit: what has come up to the picture's edge stands by it, what is out of sight goes
@@ -2308,6 +2671,7 @@ void rollRoad(UnitStage &s, const StageLie &lie, const StageLook &look)
 	}
 	road.standing.resize(kept);
 	road.ground->cover(road.land, lie, look);
+	raiseDust(s, lie, look);
 }
 
 /// the look's three lights, the sun first
@@ -2430,16 +2794,32 @@ void paintSky(UnitStage &s, const StagePaint &paint, const StageBoard &board, co
 	});
 }
 
-/// how fast the unit goes by the land: its own speed in a match, held to what still reads as driving
-float stageSpeed(const ThingTemplate &tmpl)
+/// what it drives about in: on the move, and a bike with the man it is built with on it
+AsciiString drivenState(const ThingTemplate &made)
 {
-	if (tmpl.isKindOf(KINDOF_AIRCRAFT))
-		return SKY_SPEED;
-	const ThingTemplate *made = &tmpl;
-	if (!tmpl.getBuildVariations().empty())		// a Technical's own is a shell of what is built
-		made = TheThingFactory->findTemplate(tmpl.getBuildVariations().front(), FALSE);
+	AsciiString state("MOVING");
+	const ModuleInfo &modules = made.getBehaviorModuleInfo();
+	for (Int m = 0; m < modules.getCount(); ++m)
+	{
+		if (modules.getNthName(m) != "RiderChangeContain")
+			continue;
+		const RiderChangeContainModuleData &seat = *static_cast<const RiderChangeContainModuleData *>(modules.getNthData(m));
+		for (Int r = 0; r < MAX_RIDERS; ++r)
+		{
+			if (seat.m_riders[r].m_templateName != seat.m_initialPayload.name)
+				continue;
+			state.concat(" ");
+			state.concat(ModelConditionFlags::getNameFromSingleBit(seat.m_riders[r].m_modelConditionFlagType));
+		}
+	}
+	return state;
+}
+
+/// how fast the unit goes in a match at most, a logic frame
+float topSpeed(const ThingTemplate &made)
+{
 	Real fastest = 0.0f;
-	const ModuleInfo &modules = made->getBehaviorModuleInfo();
+	const ModuleInfo &modules = made.getBehaviorModuleInfo();
 	for (Int m = 0; m < modules.getCount(); ++m)
 	{
 		const ModuleData *data = modules.getNthData(m);
@@ -2449,7 +2829,7 @@ float stageSpeed(const ThingTemplate &tmpl)
 		for (size_t each = 0; set && each < set->size(); ++each)
 			fastest = WWMath::Max(fastest, (*set)[each]->getMaxSpeed());
 	}
-	return WWMath::Clamp(fastest * LOGICFRAMES_PER_SECOND, STAGE_SLOWEST, STAGE_FASTEST);
+	return fastest;
 }
 
 Int textureCount()
@@ -2493,9 +2873,13 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName )
 	std::vector<StringClass> prototypesOfLast = s.prototypes;
 	(StageUnit &)s = StageUnit();
 	s.templateName = templateName;
-	s.speed = stageSpeed( *tmpl );
 	s.flies = tmpl->isKindOf( KINDOF_AIRCRAFT );
-	s.unit = makeModel( templateName, s.flies ? "JETAFTERBURNER" : "", 0, house );
+	const ThingTemplate *made = tmpl;
+	if( !tmpl->getBuildVariations().empty() )		// a Technical's own is a shell of what is built
+		made = TheThingFactory->findTemplate( tmpl->getBuildVariations().front(), FALSE );
+	const float fastest = topSpeed( *made );
+	s.speed = s.flies ? SKY_SPEED : WWMath::Clamp( fastest * LOGICFRAMES_PER_SECOND, STAGE_SLOWEST, STAGE_FASTEST );
+	s.unit = makeModel( made->getName(), s.flies ? AsciiString( "JETAFTERBURNER" ) : drivenState( *made ), 0, house );
 	const Bool stands = !s.unit.parts.empty() && !s.unit.corners.empty();
 	if( stands && !s.flies )
 	{
@@ -2529,6 +2913,8 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName )
 		const ShowcaseLook set = { NULL, look.ambient, lights, 3, look.haze, look.hazeNear, look.hazeFar };
 		openSet( s.set, set );
 		s.set.scene->Add_Render_Object( s.road->ground );
+		s.set.scene->Add_Render_Object( s.road->dust );
+		s.set.scene->Add_Render_Object( s.road->shade );
 	}
 
 	// the unit, then the camera on it
@@ -2536,10 +2922,28 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName )
 		REF_PTR_RELEASE( s.unit.rotors[i] );
 	if( !s.flies )
 		s.unit.rotors.clear();		// makeModel's shape rule takes a Humvee's roof for one
-	std::vector<Vector3> points;
-	for( Int end = -1; end <= 1; end += 2 )		// both ends of the gun's swing
+	for( size_t i = 0; i < s.unit.corners.size(); ++i )
 	{
-		poseStageUnit( s, 0.0f, end * STAGE_TURRET_SWING, 0.0f );
+		s.halfLong = WWMath::Max( s.halfLong, -s.unit.corners[i].X );		// to its tail: a gun reaches far past its nose
+		s.halfWide = WWMath::Max( s.halfWide, fabsf( s.unit.corners[i].Y ) );
+	}
+	if( made->isKindOf( KINDOF_INFANTRY ) )
+		s.stride = strideOf( *s.unit.parts[0] );
+	else if( !s.flies && fastest > 0.0f )
+		addRunningGear( s, *made, fastest );
+	if( s.stride > 0.0f )
+	{
+		HAnimClass *steps = s.unit.parts[0]->Peek_Animation();
+		s.speed = s.stride * steps->Get_Frame_Rate() / ( steps->Get_Num_Frames() - 1 );		// at the pace he was animated in
+	}
+	// all it does on the stage: both ends of the gun's swing, of an aircraft's sway, and the strides of a loop
+	const Int looks = s.flies ? 4 : s.stride > 0.0f ? 8 : 2;
+	std::vector<Vector3> points;
+	for( Int look = 0; look < looks; ++look )
+	{
+		const float end = look & 1 ? 1.0f : -1.0f, other = look & 2 ? 1.0f : -1.0f;
+		poseStageUnit( s, s.flies ? flightSwayed( s, other, end ) : stagePlace( 0.0f, 0.0f, 0.0f, STAGE_TURN ),
+			s.stride * look / looks, 0.0f, end * STAGE_TURRET_SWING, 0.0f );
 		addPoints( points, s.unit, s.flies ? STAGE_BURIED : 0.0f );
 		addPoints( points, s.rider, 0.0f );
 	}
@@ -2583,9 +2987,9 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName )
 	const UnsignedInt now = Clock_Milliseconds();
 	if( opens )
 		s.openedAt = s.drawnAt = now;
-	DEBUG_LOG(("UNITSTAGE: '%s' %s in %u ms, box (%.1f,%.1f,%.1f) to (%.1f,%.1f,%.1f), eye (%.1f,%.1f,%.1f), %.0f units a second, over %d prototypes and %d textures it loaded %d and %d\n",
+	DEBUG_LOG(("UNITSTAGE: '%s' %s in %u ms, box (%.1f,%.1f,%.1f) to (%.1f,%.1f,%.1f), eye (%.1f,%.1f,%.1f), %.0f units a second on %d wheels, %d tracks and strides of %.1f, over %d prototypes and %d textures it loaded %d and %d\n",
 		templateName.str(), opens ? "open" : "swapped in", now - began, lo.X, lo.Y, lo.Z, hi.X, hi.Y, hi.Z, s.camera.eye[0], s.camera.eye[1], s.camera.eye[2],
-		s.speed, (Int)prototypesBefore, texturesBefore, (Int)s.prototypes.size(), textureCount() - texturesBefore));
+		s.speed, (Int)s.wheels.size(), s.belts, s.stride, (Int)prototypesBefore, texturesBefore, (Int)s.prototypes.size(), textureCount() - texturesBefore));
 	return TRUE;
 }
 
@@ -2671,6 +3075,7 @@ void W3DDisplay::drawUnitStage( void )
 	scene.casters = s.unit.parts;
 	scene.casters.insert( scene.casters.end(), s.rider.parts.begin(), s.rider.parts.end() );
 	std::vector<SkyCloud> clouds;
+	Matrix3D place = flightPlace( s, seconds );
 	road.ground->Set_Hidden( s.flies );
 	if( s.flies )
 	{
@@ -2699,11 +3104,13 @@ void W3DDisplay::drawUnitStage( void )
 	{
 		road.travelled += step * s.speed;
 		const StageLie lie = lieOf( s, sideways );
+		place = drivePlace( s, lie, seconds );
+		layShade( s, place );
 		road.foregroundTravelled += step * s.speed / lie.closer;
 		rollRoad( s, lie, moment.look );
 	}
 
-	poseStageUnit( s, seconds, 0.0f, STAGE_TURRET_SWING / LOAD_SHOWCASE_SCAN_TURN );
+	poseStageUnit( s, place, road.travelled, seconds, 0.0f, STAGE_TURRET_SWING / LOAD_SHOWCASE_SCAN_TURN );
 	const Bool whole = renderSet( s.set );
 	// the post chain's own occlusion now, not after the lens: there it drew every edge of the blurred base sharp
 	RenderPost::BeforeTransparent();

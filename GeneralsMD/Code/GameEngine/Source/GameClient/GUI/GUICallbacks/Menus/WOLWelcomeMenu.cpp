@@ -36,6 +36,7 @@
 #include "gamespy/peer/peer.h"
 
 #include <map>
+#include <set>
 #include <vector>
 
 #include "Lib/Clock.h"
@@ -588,8 +589,10 @@ static void pressPlay( void )
 // top left.
 //-------------------------------------------------------------------------------------------------
 enum { FORM_RESULTS = 5, LADDER_ROWS = 5 };
+enum { KEY_TEXT = 16, PLAY_TEXT = 26, REJOIN_TEXT = 20 };		///< the home's keys, at 1080
 
 static GameWindow *s_paneRight = NULL;
+static GameWindow *s_paneFriends = NULL;
 static GameWindow *s_paneParty = NULL;
 static AsciiString s_mySide;					///< the base side of the army picked for Quick Match, for my portrait
 
@@ -612,10 +615,34 @@ static UnicodeString joined( const UnicodeString &first, const UnicodeString &se
 	return text;
 }
 
-/// the local player's rank portrait, a new recruit's before he has one
-static const Image *myPortrait( UIStyle::RatingTier tier )
+/// a tier's rank portrait in that side's uniform, a recruit's before the first rank
+static const Image *tierPortrait( UIStyle::RatingTier tier, const AsciiString &side )
 {
-	return tier == UIStyle::TIER_UNRANKED ? UIStyle::rankImage( AsciiString::TheEmptyString, 0 ) : UIStyle::tierImage( tier, s_mySide );
+	return tier == UIStyle::TIER_UNRANKED ? UIStyle::rankImage( AsciiString::TheEmptyString, 0 ) : UIStyle::tierImage( tier, side );
+}
+
+static std::set<Int> s_portraitsAsked;				///< the players this visit asked the server about
+static UnsignedInt s_portraitAskedAt = 0;
+
+/// another player's rank portrait.  NULL, a "?" well, until the server said what he is: he is asked about once a
+/// visit, as he comes into sight, a few players a second
+static const Image *playerPortrait( Int id, const AsciiString &nick )
+{
+	enum { ASK_PACE_MS = 250 };
+	OnlinePlayerInfo info;
+	OnlineGetPlayerInfo( nick, info );
+	if (info.hasStats)
+		return tierPortrait( UIStyle::playerTier( info ), AsciiString( "Random" ) );
+	const UnsignedInt now = Clock_Milliseconds();
+	if (now - s_portraitAskedAt >= ASK_PACE_MS && s_portraitsAsked.insert( id ).second)
+	{
+		s_portraitAskedAt = now;
+		PSRequest req;
+		req.requestType = PSRequest::PSREQUEST_READPLAYERSTATS;		// by id: an offline player is found too
+		req.player.id = id;
+		TheGameSpyPSMessageQueue->addRequest( req );
+	}
+	return NULL;
 }
 
 static void drawDot( Int left, Int middle, Color color )
@@ -714,7 +741,7 @@ static void drawMyCard( GameWindow *window, WinInstanceData *instData )
 		s_myInfo = answer;
 	const OnlinePlayerInfo &info = s_myInfo;
 	const UIStyle::RatingTier tier = UIStyle::playerTier( info );
-	homePortrait( myPortrait( tier ), homeIn( pane, 16, 16, 112, 112 ) );
+	homePortrait( tierPortrait( tier, s_mySide ), homeIn( pane, 16, 16, 112, 112 ) );
 
 	const IRegion2D text = homeIn( pane, 128, 0, 344, 0 );
 	const Int room = text.hi.x - text.lo.x;
@@ -815,10 +842,7 @@ static void drawParty( GameWindow *window, WinInstanceData *instData )
 		{
 			const OnlinePartyMember &member = party[ seat ];
 			const Bool local = member.nick.compareNoCase( TheGameSpyInfo->getLocalName() ) == 0;
-			OnlinePlayerInfo info;
-			OnlineGetPlayerInfo( member.nick, info );
-			const UIStyle::RatingTier tier = UIStyle::playerTier( info );
-			homePortrait( local ? myPortrait( tier ) : UIStyle::tierImage( tier, AsciiString( "Random" ) ), at );
+			homePortrait( local ? tierPortrait( UIStyle::playerTier( s_myInfo ), s_mySide ) : playerPortrait( member.id, member.nick ), at );
 			homeEdge( at, hovered ? UIStyle::EDGE_LIT : local ? UIStyle::GOLD : UIStyle::FRAME );
 			homeWords( fromServer( member.nick ), hint, centre, nameMiddle, local ? UIStyle::GOLD : UIStyle::INK, HOME_CENTRE, room, TRUE );
 		}
@@ -864,6 +888,275 @@ static void takeRoom( const PeerResponse &resp )
 	}
 }
 
+static void joinRoom( void );
+static void hubLeave( UIStyle::OnlineTab to );
+
+//-------------------------------------------------------------------------------------------------
+// The friends, docked: what one can be answered or joined in first, the offline ones folded under their head.
+// The friends box, with the messages and the ignored players, opens from the pane's head.
+//-------------------------------------------------------------------------------------------------
+static Int s_friendsFirst = 0;				///< the first line in sight
+static Bool s_offlineOpen = FALSE;
+static std::map<Int, UnsignedInt> s_partyAskedAt;		///< when each friend was last asked into the party
+
+static void pressFriendsHead( Int )
+{
+	GameSpyToggleOverlay( GSOVERLAY_BUDDY );
+}
+
+static void pressAddFriend( Int )
+{
+	FriendsOpenBox( 0 );
+}
+
+static void openFriendMenu( Int id )
+{
+	const ICoord2D mouse = TheMouse->getMouseStatus()->pos;
+	FriendsOpenMenu( id, mouse.x, mouse.y );
+}
+
+static void answerFriend( Int id, Bool accept )
+{
+	OnlineAnswerFriend( id, accept );
+	TheGameSpyInfo->getBuddyRequestMap()->erase( id );
+}
+
+static void pressAccept( Int id )
+{
+	answerFriend( id, TRUE );
+}
+
+static void pressRefuse( Int id )
+{
+	answerFriend( id, FALSE );
+}
+
+static void pressInviteFriend( Int id )
+{
+	if (hubBusy())
+		return;
+	OnlineInviteFriend( id );
+	s_partyAskedAt[ id ] = Clock_Milliseconds();
+}
+
+static void pressJoinGame( Int game )
+{
+	if (hubBusy())
+		return;
+	joinRoom();
+	if (s_joiningRoom)
+		WOLLobbyMenuJoinOnEntry( game );
+}
+
+static void pressOffline( Int )
+{
+	s_offlineOpen = !s_offlineOpen;
+}
+
+static void scrollFriends( Int lines )
+{
+	s_friendsFirst = max( 0, s_friendsFirst + lines );		// the draw knows the last one
+}
+
+/// what a match plays, from the word the server sends with a friend in one
+static UnicodeString matchWords( const AsciiString &kind )
+{
+	static const struct { const char *kind, *key; } NAMES[] = { { "quick", "GUI:OnlineQuickMatchLabel" }, { "ai", "GUI:OnlineHubVsAITitle" },
+		{ "teamai", "GUI:OnlineHubVsAITitle" }, { "coop", "GUI:LobbyModeCoop" }, { "classic", "GUI:LobbyModeClassic" },
+		{ "directstrike", "GUI:DirectStrikeLower" }, { "apocalypse", "GUI:ApocalypseLower" }, { "aod", "GUI:RandomMapAod" },
+		{ "koth", "GUI:RandomMapKoth" }, { "deathmatch", "GUI:GameModeDeathmatch" }, { "oneflag", "GUI:Captain" }, { "nomad", "GUI:SmallMap" } };
+	for (size_t i = 0; i < ARRAY_SIZE( NAMES ); ++i)
+		if (kind == NAMES[ i ].kind)
+			return TheGameText->fetch( NAMES[ i ].key );
+	return UnicodeString::TheEmptyString;
+}
+
+static Bool inPartyWith( Int id )
+{
+	std::vector<OnlinePartyMember> party;
+	OnlineGetParty( party );
+	for (size_t i = 0; i < party.size(); ++i)
+		if (party[ i ].id == id)
+			return TRUE;
+	return FALSE;
+}
+
+/// a friend: portrait, name and room, and at the right the keys for what can be done or a word for what he is at
+static void drawFriend( GameWindow *window, const IRegion2D &at, const OnlineFriend &row )
+{
+	enum { NAME_GAP = 10, LOCK = 14, INVITE_REST_MS = 30000 };		// the server takes one invite a friend in that long
+	const Bool touch = TouchUI_enabled();
+	const Real face = touch ? 44.0f : 28.0f, tall = touch ? 52.0f : 26.0f, wide = touch ? 100.0f : 84.0f, square = touch ? 52.0f : 30.0f;
+	const Real width = homeUnits( at.hi.x - at.lo.x ), height = homeUnits( at.hi.y - at.lo.y ), top = ( height - tall ) / 2;
+	const Int middle = ( at.lo.y + at.hi.y ) / 2, gap = homePx( 8.0f );
+	if (homeHovered( window, at ))
+		homeFill( at, GameMakeColor( 255, 255, 255, 16 ) );
+	homeCell( window, at, FriendsOpenBox, row.id, openFriendMenu );
+	homePortrait( playerPortrait( row.id, row.nick ), homeIn( at, 0, ( height - face ) / 2, face, ( height + face ) / 2 ) );
+
+	const IRegion2D key = homeIn( at, width - wide, top, width, top + tall );
+	Int right = at.hi.x;
+	UnicodeString words;
+	if (row.status == ONLINE_FRIEND_PENDING_IN)
+	{
+		const IRegion2D yes = homeIn( at, width - 2 * square - 4, top, width - square - 4, top + tall );
+		const IRegion2D no = homeIn( at, width - square, top, width, top + tall );
+		homeKey( window, yes, UnicodeString::TheEmptyString, pressAccept, row.id );
+		homeMark( yes, HOME_MARK_YES, UIStyle::ACTIVE );
+		homeKey( window, no, UnicodeString::TheEmptyString, pressRefuse, row.id );
+		homeMark( no, HOME_MARK_NO, GameMakeColor( 240, 72, 60, 255 ) );
+		right = yes.lo.x - gap;
+	}
+	else if (row.status == ONLINE_FRIEND_PENDING_OUT)
+		words = TheGameText->fetch( "GUI:FriendRequestSent" );
+	else if (row.presence == ONLINE_PRESENCE_MATCH)
+		words = matchWords( row.kind );
+	else if (row.presence == ONLINE_PRESENCE_ROOM)
+	{
+		// a room out of the list, a co-op mission's, is joined by its invite alone
+		if (row.joinable && s_rooms.count( row.game ))
+		{
+			homeKey( window, key, TheGameText->fetch( "GUI:FriendJoin" ), pressJoinGame, row.game, s_controlsLive );
+			right = key.lo.x - gap;
+		}
+		const Image *lock = row.locked ? TheMappedImageCollection->findImageByName( "Password" ) : NULL;
+		if (lock)
+		{
+			const Int side = homePx( (Real)LOCK );
+			TheDisplay->drawImage( lock, right - side, middle - side / 2, right, middle - side / 2 + side );
+			right -= side + gap;
+		}
+	}
+	else if (inPartyWith( row.id ))
+		words = TheGameText->fetch( "GUI:OnlineHubParty" );
+	else if (row.presence != ONLINE_PRESENCE_OFFLINE && FriendsPartySeatFor( row.id ))
+	{
+		const std::map<Int, UnsignedInt>::const_iterator asked = s_partyAskedAt.find( row.id );
+		if (asked != s_partyAskedAt.end() && Clock_Milliseconds() - asked->second < INVITE_REST_MS)
+			words = TheGameText->fetch( "GUI:FriendRequestSent" );
+		else
+		{
+			homeKey( window, key, TheGameText->fetch( "GUI:FriendInvite" ), pressInviteFriend, row.id );
+			right = key.lo.x - gap;
+		}
+	}
+
+	GameFont *hint = homeFont( UIStyle::MENU_TEXT_HINT );
+	const Int left = at.lo.x + homePx( face + NAME_GAP );
+	if (!words.isEmpty())
+		right -= homeWords( words, hint, right, middle, UIStyle::MUTED, HOME_RIGHT, ( right - left ) / 2 ) + gap;
+	const Color ink = row.presence == ONLINE_PRESENCE_OFFLINE && row.status == ONLINE_FRIEND_ACCEPTED ? UIStyle::MUTED : UIStyle::INK;
+	const Int name = left + homeWords( fromServer( row.nick ), homeFont( UIStyle::MENU_TEXT_BODY ), left, middle, ink, HOME_LEFT, right - left, TRUE );
+	static const Real LEAST_ROOM_NAME = 40.0f;		// under it a name is all dots
+	if (row.presence == ONLINE_PRESENCE_ROOM && right - name - gap > homePx( LEAST_ROOM_NAME ))
+		homeWords( row.roomName, hint, name + gap, middle, UIStyle::MUTED, HOME_LEFT, right - name - gap, TRUE );
+}
+
+static void drawFriendsHead( GameWindow *window, const IRegion2D &at, const HomeFriendLine &line )
+{
+	static const char *const NAMES[ HOME_FRIEND_GROUPS ] = { "GUI:OnlineHubRequests", "GUI:InAMatch", "GUI:OnlineHubInRoom", "Buddy:Online",
+		"Buddy:Offline" };
+	const Int middle = ( at.lo.y + at.hi.y ) / 2;
+	const Bool folds = line.group == HOME_OFFLINE, hovered = folds && homeHovered( window, at );
+	UnicodeString count;
+	count.format( u"%d", line.count );
+	const Int width = homeCapitals( TheGameText->fetch( NAMES[ line.group ] ), at.lo.x, middle, hovered ? UIStyle::INK : UIStyle::MUTED );
+	homeWords( count, homeFont( UIStyle::MENU_TEXT_LABEL, TRUE ), at.lo.x + width + homePx( 10.0f ), middle, UIStyle::INK );
+	if (folds)
+	{
+		IRegion2D chevron = at;
+		chevron.lo.x = at.hi.x - homePx( 18.0f );
+		homeMark( chevron, s_offlineOpen ? HOME_MARK_OPEN : HOME_MARK_CLOSED, hovered ? UIStyle::INK : UIStyle::MUTED );
+		homeCell( window, at, pressOffline );
+	}
+}
+
+static Real friendLineHeight( const HomeFriendLine &line )
+{
+	const Bool touch = TouchUI_enabled();
+	if (line.count == 0)
+		return touch ? 62.0f : 34.0f;
+	return touch && line.group == HOME_OFFLINE ? 52.0f : 26.0f;		// a head that is pressed takes a finger
+}
+
+/// the pane as tall as its lines, up to its window, then the wheel or a finger moves them
+static void drawFriends( GameWindow *window, WinInstanceData *instData )
+{
+	enum { SIDE = 16, HEAD_TALL = 40, LIST_TOP = 43, FOOT = 12, LIST_GAP = 27, LEAST_GAP = 6, SENTENCE_TOP = 46, SENTENCE_LINE = 26,
+		SENTENCE_GAP = 14, SENTENCE_LINES = 4 };
+	const IRegion2D whole = homePaneBegin( window );
+	const Real right = homeUnits( whole.hi.x - whole.lo.x ) - SIDE, tallest = homeUnits( whole.hi.y - whole.lo.y );
+	const Real keyTall = s_cutOff ? 0.0f : TouchUI_enabled() ? 62.0f : 34.0f;
+
+	std::vector<OnlineFriend> rows;
+	std::vector<HomeFriendLine> lines;
+	if (!s_cutOff)
+		OnlineGetFriends( rows );
+	homeFriendLines( rows, s_offlineOpen, lines );
+	std::vector<UnicodeString> sentence;
+	if (lines.empty())
+		sentence = homeLines( TheGameText->fetch( s_cutOff ? "GUI:OnlineCannotReachServer" : "GUI:OnlineHubNoFriends" ),
+			homeFont( UIStyle::MENU_TEXT_BODY ), homePx( right - SIDE ), SENTENCE_LINES );
+
+	// the lines in sight: from the first the wheel left, as many as stand over the key
+	Real bottom = lines.empty() ? (Real)( SENTENCE_TOP + SENTENCE_LINE * (Int)sentence.size() ) : (Real)LIST_TOP;
+	const Real listFoot = tallest - FOOT - keyTall - LEAST_GAP;
+	Real below = 0.0f;
+	Int last = (Int)lines.size();		// the first line the list can start at and still end with its last one
+	while (last > 0 && LIST_TOP + below + friendLineHeight( lines[ last - 1 ] ) <= listFoot)
+		below += friendLineHeight( lines[ --last ] );
+	s_friendsFirst = min( s_friendsFirst, last );
+	size_t end = s_friendsFirst;
+	while (end < lines.size() && bottom + friendLineHeight( lines[ end ] ) <= listFoot)
+		bottom += friendLineHeight( lines[ end++ ] );
+
+	const Real keyTop = min( bottom + ( lines.empty() ? SENTENCE_GAP : LIST_GAP ), tallest - FOOT - keyTall );
+	const IRegion2D pane = homeIn( whole, 0, 0, right + SIDE, s_cutOff ? bottom + SENTENCE_GAP : keyTop + keyTall + FOOT );
+	homeBox( pane );
+
+	const IRegion2D head = homeIn( pane, 0, 0, right + SIDE, HEAD_TALL );
+	const Int left = homeIn( pane, SIDE, 0, 0, 0 ).lo.x, middle = homeIn( pane, 0, 22, 0, 0 ).lo.y;
+	const Bool hovered = !s_cutOff && homeHovered( window, head );
+	const Int width = homeCapitals( TheGameText->fetch( "GUI:Friends" ), left, middle, hovered ? UIStyle::INK : UIStyle::ACTIVE );
+	if (!s_cutOff)
+		homeCell( window, head, pressFriendsHead );
+	if (!lines.empty())
+	{
+		const Int edge = homeIn( pane, right, 0, 0, 0 ).lo.x;
+		UnicodeString online;
+		online.format( TheGameText->fetch( "GUI:FriendsOnline" ), OnlineCountFriendsOnline() );
+		homeWords( online, homeFont( UIStyle::MENU_TEXT_HINT ), edge, middle, hovered ? UIStyle::INK : UIStyle::MUTED, HOME_RIGHT,
+			edge - left - width - homePx( 12.0f ) );
+	}
+
+	for (size_t i = 0; i < sentence.size(); ++i)
+		homeWords( sentence[ i ], homeFont( UIStyle::MENU_TEXT_BODY ), left,
+			homeIn( pane, 0, SENTENCE_TOP + SENTENCE_LINE * ( i + 0.5f ), 0, 0 ).lo.y, UIStyle::MUTED );
+	Real top = LIST_TOP;
+	for (size_t i = s_friendsFirst; i < end; ++i)
+	{
+		const Real foot = top + friendLineHeight( lines[ i ] );
+		const IRegion2D at = homeIn( pane, SIDE, top, right, foot );
+		if (lines[ i ].count > 0)
+			drawFriendsHead( window, at, lines[ i ] );
+		else
+			drawFriend( window, at, lines[ i ].row );
+		top = foot;
+	}
+	if (last > 0)
+	{
+		const Real run = bottom - LIST_TOP, all = (Real)lines.size();
+		homeFill( homeIn( pane, right + 6, LIST_TOP, right + 9, bottom ), UIStyle::FRAME );
+		homeFill( homeIn( pane, right + 6, LIST_TOP + run * s_friendsFirst / all, right + 9, LIST_TOP + run * end / all ), UIStyle::EDGE_LIT );
+	}
+	if (!s_cutOff)
+	{
+		UnicodeString add;
+		add.format( u"+  %s", TheGameText->fetch( "GUI:AddFriend" ).str() );
+		homeKey( window, homeIn( pane, SIDE, keyTop, right, keyTop + keyTall ), add, pressAddFriend, 0, TRUE, KEY_TEXT );
+	}
+}
+
 /// a map's shown name: the map cache's, "Random" for a generated one, else its file's stem
 static UnicodeString mapShownName( const AsciiString &path )
 {
@@ -903,9 +1196,6 @@ static UnicodeString ageText( Int seconds )
 //-------------------------------------------------------------------------------------------------
 enum HomeCard { CARD_REJOIN, CARD_TODAY, CARD_NOTICE, CARD_LADDER, HOME_CARDS };		///< in the order they stand
 enum { NOTICE_LINES = 8, NOTICE_LINE = 24, LADDER_ROW = 32, CARD_WIDTH = 400, CARD_GAP = 12 };
-
-static void joinRoom( void );
-static void hubLeave( UIStyle::OnlineTab to );
 
 static GameModeCard gameOfTheDay( void )
 {
@@ -2037,8 +2327,6 @@ static void setKey( GameWindow *key, Bool shown, Bool live, const UnicodeString 
 		GadgetButtonSetText( key, words );
 }
 
-enum { KEY_TEXT = 16, PLAY_TEXT = 26, REJOIN_TEXT = 20 };		///< the home's keys, at 1080
-
 /** Every key and pane as the hub stands: PLAY's words and the line under it, which names what it starts, and what
 	* goes away in a party, out of the server's reach or on a server without co-op.  Quick Match waits out the
 	* server's lock on a player who left a ranked match, loaded mods and a match to go back to. */
@@ -2083,6 +2371,8 @@ static void updateKeys( void )
 		comboBoxAISpeed->winHide( !online );
 	if (s_paneRight)
 		s_paneRight->winHide( s_cutOff );
+	if (s_paneFriends)
+		s_paneFriends->winHide( !s_cutOff && !OnlineFriendsAvailable() );
 	if (s_paneParty)
 		s_paneParty->winHide( !online || !OnlineTeamAIAvailable() );
 
@@ -2162,8 +2452,13 @@ void WOLWelcomeMenuInit( WindowLayout *layout, void *userData )
 		myCard->winSetDrawFunc( drawMyCard );
 	s_paneRight = hubWindow( "CardRight" );
 	homePane( s_paneRight, drawRight );
+	s_paneFriends = hubWindow( "CardFriends" );
+	homePane( s_paneFriends, drawFriends, scrollFriends );
 	s_paneParty = hubWindow( "CardParty" );
 	homePane( s_paneParty, drawParty );
+	s_friendsFirst = 0;
+	s_offlineOpen = FALSE;
+	s_portraitsAsked.clear();
 	struct { GameWindow *key; Bool primary; Int text; } const keys[] = { { buttonBack, FALSE, KEY_TEXT }, { buttonPlayAI, FALSE, KEY_TEXT },
 		{ buttonMissions, FALSE, KEY_TEXT }, { buttonRejoin, TRUE, REJOIN_TEXT } };
 	for (size_t i = 0; i < ARRAY_SIZE( keys ); ++i)
@@ -2411,6 +2706,7 @@ void WOLWelcomeMenuUpdate( WindowLayout * layout, void *userData)
 					else
 					{
 						WOLLobbyMenuHostOnEntry( -1 );
+						WOLLobbyMenuJoinOnEntry( 0 );
 						GSMessageBoxOk( TheGameText->fetch("GUI:GSErrorTitle"), TheGameText->fetch("GUI:GSGroupRoomJoinFail") );
 					}
 				}

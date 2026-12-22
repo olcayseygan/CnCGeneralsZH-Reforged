@@ -45,4 +45,12 @@ void FriendsCornerUpdate(void);
 	 mission takes its host's.  A co-op room's JOIN goes to the hub, which joins it out of any list. */
 void FriendsCornerJoin(Int from, Int game);
 
+/* What the online home's docked list shares with the friends box. */
+/// Team vs AI: a party invite can go to this friend (the service takes them, he is not in our party, it is not full)
+Bool FriendsPartySeatFor(Int id);
+/// his right-click menu with its corner at x, y
+void FriendsOpenMenu(Int id, Int x, Int y);
+/// the friends box, that friend picked to write to, or with 0 the field that adds one
+void FriendsOpenBox(Int writeTo);
+
 #endif // __BUDDYDEFS_H__

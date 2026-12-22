@@ -298,6 +298,103 @@ static void hostOnEntry( void )
 	hostRoom( mode );
 }
 
+/// JOIN on a listed game: refused with the reason in a box, asked for its password, or joined
+static void joinListedGame( GameSpyStagingRoom *roomToJoin )
+{
+	if (roomToJoin->isGameInProgress())
+		return;	// a double click reaches here past the disabled button
+	// another set of mods says which, where the CRCs below could only say "other build"
+	const UnicodeString modsRefusal = LobbyRoomModsRefusal( roomToJoin );
+	if (!modsRefusal.isEmpty())
+	{
+		DEBUG_LOG(("ONLINE JOIN refused, mods: room '%s', ours '%s'\n", roomToJoin->getModSet().str(), CommandLine_modSet().str()));
+		GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"), modsRefusal);
+		return;
+	}
+	if (roomToJoin->getExeCRC() != TheGlobalData->m_exeCRC || roomToJoin->getIniCRC() != TheGlobalData->m_iniCRC)
+	{
+		// bad crc.  don't go.
+		DEBUG_LOG(("WOLLobbyMenuSystem - CRC mismatch with the game I'm trying to join. My CRC's - EXE:0x%08X INI:0x%08X  Their CRC's - EXE:0x%08x INI:0x%08x\n", TheGlobalData->m_exeCRC, TheGlobalData->m_iniCRC, roomToJoin->getExeCRC(), roomToJoin->getIniCRC()));
+#if defined(_DEBUG) || defined(_INTERNAL)
+		if (TheGlobalData->m_netMinPlayers)
+		{
+			GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"), TheGameText->fetch("GUI:JoinFailedCRCMismatch"));
+			return;
+		}
+		else if (g_fakeCRC)
+		{
+			TheWritableGlobalData->m_exeCRC = roomToJoin->getExeCRC();
+			TheWritableGlobalData->m_iniCRC = roomToJoin->getIniCRC();
+		}
+#else
+		GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"), TheGameText->fetch(joinRefusalLabel(roomToJoin)));
+		return;
+#endif
+	}
+	Bool unknownLadder = (roomToJoin->getLadderPort() && TheLadderList->findLadder(roomToJoin->getLadderIP(), roomToJoin->getLadderPort()) == NULL);
+	if (unknownLadder)
+	{
+		GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"), TheGameText->fetch("GUI:JoinFailedUnknownLadder"));
+		return;
+	}
+	if (LobbyGameFull(roomToJoin))		// the row's own Full, by the listing's numbers
+	{
+		GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"), TheGameText->fetch("GUI:JoinFailedRoomFull"));
+		return;
+	}
+	TheGameSpyInfo->markAsStagingRoomJoiner(roomToJoin->getID());
+	TheGameSpyGame->setGameName(roomToJoin->getGameName());
+	TheGameSpyGame->setLadderIP(roomToJoin->getLadderIP());
+	TheGameSpyGame->setLadderPort(roomToJoin->getLadderPort());
+	SetLobbyAttemptHostJoin( TRUE );
+	LobbySetJoiningGame( roomToJoin->getID() );
+	if (roomToJoin->getHasPassword())
+	{
+		GameSpyOpenOverlay(GSOVERLAY_GAMEPASSWORD);
+	}
+	else
+	{
+		// no password - just join it
+		PeerRequest req;
+		req.peerRequestType = PeerRequest::PEERREQUEST_JOINSTAGINGROOM;
+		req.text = roomToJoin->getGameName().str();
+		req.stagingRoom.id = roomToJoin->getID();
+		req.password = "";
+		TheGameSpyPeerMessageQueue->addRequest(req);
+	}
+}
+
+static Int s_joinOnEntry = 0;							///< WOLLobbyMenuJoinOnEntry's game, until it is listed and joined
+static UnsignedInt s_joinOnEntryAt = 0;		///< when the lobby stood in its room and began to wait for it
+
+void WOLLobbyMenuJoinOnEntry( Int game )
+{
+	s_joinOnEntry = game;
+	s_joinOnEntryAt = 0;
+}
+
+static void joinOnEntry( void )
+{
+	enum { LIST_WAIT_MS = 8000 };		// the list fills a moment after the lobby opens
+	if (s_joinOnEntry == 0 || !TheGameSpyInfo->getCurrentGroupRoom() || s_tryingToHostOrJoin)
+		return;
+	if (s_joinOnEntryAt == 0)
+		s_joinOnEntryAt = Clock_Milliseconds();
+	GameSpyStagingRoom *room = TheGameSpyInfo->findStagingRoomByID( s_joinOnEntry );
+	if (room == NULL && Clock_Milliseconds() - s_joinOnEntryAt < LIST_WAIT_MS)
+		return;
+	DEBUG_LOG(("ONLINE JOIN on entry game=%d listed=%d\n", s_joinOnEntry, (Int)( room != NULL )));
+	s_joinOnEntry = 0;
+	if (room == NULL)
+	{
+		GSMessageBoxOk( TheGameText->fetch( "GUI:JoinFailedDefault" ), TheGameText->fetch( "GUI:FriendError_nogame" ) );
+		return;
+	}
+	TheLobbyQueuedUTMs.clear();
+	groupRoomToJoin = TheGameSpyInfo->getCurrentGroupRoom();
+	joinListedGame( room );
+}
+
 /* -online scripting in the lobby, once per process each: -onlinesay says its line once somebody else is in
 	 the room to read it, -onlinehost asks for a staging room the way the host popup's createGame does (no
 	 password, no observers, unrated, no ladder) three seconds after that line so the answer still reaches
@@ -1401,6 +1498,7 @@ void WOLLobbyMenuShutdown( WindowLayout *layout, void *userData )
 
 	ReleaseWindowInfo();
 	s_hostOnEntry = -1;
+	s_joinOnEntry = 0;
 
 	TheGameSpyInfo->unregisterTextWindow(listboxLobbyChat);
 
@@ -1993,6 +2091,7 @@ void WOLLobbyMenuUpdate( WindowLayout * layout, void *userData)
 		{
 			onlineLobbyScript();
 			hostOnEntry();
+			joinOnEntry();
 		}
 	}
 }// WOLLobbyMenuUpdate
@@ -2257,73 +2356,8 @@ WindowMsgHandledType WOLLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 						Int selectedID = (Int)(intptr_t)GadgetListBoxGetItemData(GetGameListBox(), selected);
 						if (selectedID > 0)
 						{
-							StagingRoomMap *srm = TheGameSpyInfo->getStagingRoomList();
-							StagingRoomMap::iterator srmIt = srm->find(selectedID);
-							if (srmIt != srm->end())
-							{
-								GameSpyStagingRoom *roomToJoin = srmIt->second;
-								if (roomToJoin && roomToJoin->isGameInProgress())
-									break;	// a double click reaches here past the disabled button
-								// another set of mods says which, where the CRCs below could only say "other build"
-								const UnicodeString modsRefusal = LobbyRoomModsRefusal( roomToJoin );
-								if (!modsRefusal.isEmpty())
-								{
-									DEBUG_LOG(("ONLINE JOIN refused, mods: room '%s', ours '%s'\n", roomToJoin->getModSet().str(), CommandLine_modSet().str()));
-									GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"), modsRefusal);
-									break;
-								}
-								if (!roomToJoin || roomToJoin->getExeCRC() != TheGlobalData->m_exeCRC || roomToJoin->getIniCRC() != TheGlobalData->m_iniCRC)
-								{
-									// bad crc.  don't go.
-									DEBUG_LOG(("WOLLobbyMenuSystem - CRC mismatch with the game I'm trying to join. My CRC's - EXE:0x%08X INI:0x%08X  Their CRC's - EXE:0x%08x INI:0x%08x\n", TheGlobalData->m_exeCRC, TheGlobalData->m_iniCRC, roomToJoin->getExeCRC(), roomToJoin->getIniCRC()));
-#if defined(_DEBUG) || defined(_INTERNAL)
-									if (TheGlobalData->m_netMinPlayers)
-									{
-										GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"), TheGameText->fetch("GUI:JoinFailedCRCMismatch"));
-										break;
-									}
-									else if (g_fakeCRC)
-									{
-										TheWritableGlobalData->m_exeCRC = roomToJoin->getExeCRC();
-										TheWritableGlobalData->m_iniCRC = roomToJoin->getIniCRC();
-									}
-#else
-									GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"), TheGameText->fetch(joinRefusalLabel(roomToJoin)));
-									break;
-#endif
-								}
-								Bool unknownLadder = (roomToJoin->getLadderPort() && TheLadderList->findLadder(roomToJoin->getLadderIP(), roomToJoin->getLadderPort()) == NULL);
-								if (unknownLadder)
-								{
-									GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"), TheGameText->fetch("GUI:JoinFailedUnknownLadder"));
-									break;
-								}
-								if (LobbyGameFull(roomToJoin))		// the row's own Full, by the listing's numbers
-								{
-									GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"), TheGameText->fetch("GUI:JoinFailedRoomFull"));
-									break;
-								}
-								TheGameSpyInfo->markAsStagingRoomJoiner(selectedID);
-								TheGameSpyGame->setGameName(roomToJoin->getGameName());
-								TheGameSpyGame->setLadderIP(roomToJoin->getLadderIP());
-								TheGameSpyGame->setLadderPort(roomToJoin->getLadderPort());
-								SetLobbyAttemptHostJoin( TRUE );
-								LobbySetJoiningGame( selectedID );
-								if (roomToJoin->getHasPassword())
-								{
-									GameSpyOpenOverlay(GSOVERLAY_GAMEPASSWORD);
-								}
-								else
-								{
-									// no password - just join it
-									PeerRequest req;
-									req.peerRequestType = PeerRequest::PEERREQUEST_JOINSTAGINGROOM;
-									req.text = srmIt->second->getGameName().str();
-									req.stagingRoom.id = selectedID;
-									req.password = "";
-									TheGameSpyPeerMessageQueue->addRequest(req);
-								}
-							}
+							if (GameSpyStagingRoom *room = TheGameSpyInfo->findStagingRoomByID(selectedID))
+								joinListedGame(room);
 						}
 						else
 						{

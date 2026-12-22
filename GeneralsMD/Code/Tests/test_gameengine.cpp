@@ -39030,12 +39030,12 @@ TEST(online_units_pick_in_order_count_a_match_once_and_survive_a_broken_file)
 		units["ChinaTankOverlord"].built = 5;
 		units["ChinaTankOverlord"].lost = 2;
 		units["ChinaTankGattling"].built = 3;
-		CHECK( !store.countMatch( "", "China", TRUE, units ) );
-		CHECK( store.countMatch( "match1", "China", TRUE, units ) );
-		CHECK( !store.countMatch( "match1", "China", FALSE, units ) );
+		CHECK( !store.countMatch( "", "China", TRUE, units, 100 ) );
+		CHECK( store.countMatch( "match1", "China", TRUE, units, 100 ) );
+		CHECK( !store.countMatch( "match1", "China", FALSE, units, 200 ) );
 		OnlineUnitRecords second;
 		second["ChinaTankOverlord"].built = 1;
-		CHECK( store.countMatch( "match2", "China", FALSE, second ) );
+		CHECK( store.countMatch( "match2", "China", FALSE, second, 300 ) );
 	}
 	{
 		OnlineUnits store( FILENAME );		// what the file kept
@@ -39044,7 +39044,11 @@ TEST(online_units_pick_in_order_count_a_match_once_and_survive_a_broken_file)
 		CHECK_EQ( overlord.lost, 2 );
 		CHECK_EQ( overlord.games, 2 );
 		CHECK_EQ( overlord.wins, 1 );
+		CHECK_EQ( overlord.lastBuilt, 1 );
+		CHECK_EQ( overlord.lastLost, 0 );
+		CHECK_EQ( overlord.lastAt, 300u );
 		CHECK_EQ( store.getRecord( "ChinaTankGattling" ).games, 1 );
+		CHECK_EQ( store.getRecord( "ChinaTankGattling" ).lastAt, 100u );
 		CHECK_EQ( store.getRecord( "AmericaTankCrusader" ).games, 0 );
 		CHECK_STR( store.getUnitToShow( "America", unitKindForTest ).str(), "ChinaTankOverlord" );
 
@@ -39059,7 +39063,7 @@ TEST(online_units_pick_in_order_count_a_match_once_and_survive_a_broken_file)
 	CHECK( broken != NULL );
 	if( broken != NULL )
 	{
-		const char junk[] = "Built_ChinaTankOverlord\nBuilt_ChinaTankGattling = 4 x\n\x01\xff\0= = 7\nBuilt_GLATankScorpion = -1 0 0 0\nLastSide = China\nBuilt_Am";
+		const char junk[] = "Built_ChinaTankOverlord\nBuilt_ChinaTankGattling = 4 x\n\x01\xff\0= = 7\nBuilt_GLATankScorpion = -1 0 0 0\nBuilt_AmericaVehicleDozer = 4 3 2 1\nLastSide = China\nBuilt_Am";
 		fwrite( junk, 1, sizeof( junk ), broken );
 		fclose( broken );
 	}
@@ -39068,9 +39072,53 @@ TEST(online_units_pick_in_order_count_a_match_once_and_survive_a_broken_file)
 		CHECK_EQ( store.getRecord( "ChinaTankOverlord" ).built, 0 );
 		CHECK_EQ( store.getRecord( "ChinaTankGattling" ).built, 0 );
 		CHECK_EQ( store.getRecord( "GLATankScorpion" ).built, 0 );
+		CHECK_EQ( store.getRecord( "AmericaVehicleDozer" ).wins, 1 );		// a line from before the last match was kept
+		CHECK_EQ( store.getRecord( "AmericaVehicleDozer" ).lastAt, 0u );
 		CHECK_STR( store.getUnitToShow( "", unitKindForTest ).str(), "ChinaTankBattleMaster" );		// the side played last
 	}
 	remove( path.c_str() );
 	delete TheWritableGlobalData;
 	TheWritableGlobalData = saved;
+}
+
+#include "GameClient/OnlineHome.h"
+
+static OnlineFriend friendForTest( Int id, OnlineFriendStatus status, OnlinePresence presence )
+{
+	OnlineFriend row = OnlineFriend();
+	row.id = id;
+	row.status = status;
+	row.presence = presence;
+	return row;
+}
+
+/* OnlineHome.cpp: the docked list's groups in their order, an empty group left out, the offline ones counted but
+   folded, a blocked player nowhere. */
+TEST(online_home_groups_the_friends_and_folds_the_offline_ones)
+{
+	std::vector<OnlineFriend> rows;
+	std::vector<HomeFriendLine> lines;
+	homeFriendLines( rows, TRUE, lines );
+	CHECK( lines.empty() );
+
+	rows.push_back( friendForTest( 1, ONLINE_FRIEND_ACCEPTED, ONLINE_PRESENCE_OFFLINE ) );
+	rows.push_back( friendForTest( 2, ONLINE_FRIEND_ACCEPTED, ONLINE_PRESENCE_LOBBY ) );
+	rows.push_back( friendForTest( 3, ONLINE_FRIEND_ACCEPTED, ONLINE_PRESENCE_ONLINE ) );
+	rows.push_back( friendForTest( 4, ONLINE_FRIEND_ACCEPTED, ONLINE_PRESENCE_MATCH ) );
+	rows.push_back( friendForTest( 5, ONLINE_FRIEND_PENDING_IN, ONLINE_PRESENCE_OFFLINE ) );
+	rows.push_back( friendForTest( 6, ONLINE_FRIEND_PENDING_OUT, ONLINE_PRESENCE_OFFLINE ) );
+	rows.push_back( friendForTest( 7, ONLINE_FRIEND_BLOCKED, ONLINE_PRESENCE_OFFLINE ) );
+	homeFriendLines( rows, FALSE, lines );
+	const struct { HomeFriendGroup group; Int count, id; } folded[] = { { HOME_REQUESTS, 2, 0 }, { HOME_REQUESTS, 0, 5 }, { HOME_REQUESTS, 0, 6 },
+		{ HOME_IN_MATCH, 1, 0 }, { HOME_IN_MATCH, 0, 4 }, { HOME_ONLINE, 2, 0 }, { HOME_ONLINE, 0, 2 }, { HOME_ONLINE, 0, 3 }, { HOME_OFFLINE, 1, 0 } };
+	CHECK_EQ( lines.size(), ARRAY_SIZE( folded ) );
+	for (size_t i = 0; i < min( lines.size(), ARRAY_SIZE( folded ) ); ++i)
+	{
+		CHECK_EQ( (int)lines[ i ].group, (int)folded[ i ].group );
+		CHECK_EQ( lines[ i ].count, folded[ i ].count );
+		CHECK_EQ( lines[ i ].row.id, folded[ i ].id );
+	}
+	homeFriendLines( rows, TRUE, lines );
+	CHECK_EQ( lines.size(), ARRAY_SIZE( folded ) + 1 );
+	CHECK_EQ( lines.back().row.id, 1 );
 }

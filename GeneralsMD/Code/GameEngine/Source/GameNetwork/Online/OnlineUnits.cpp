@@ -25,10 +25,12 @@
 
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
+#include "Common/PlayerTemplate.h"
 #include "Common/QuotedPrintable.h"
 #include "Common/ScoreKeeper.h"
 #include "Common/ThingFactory.h"
 #include "Common/ThingTemplate.h"
+#include "GameClient/ControlBar.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/VictoryConditions.h"
 #include "GameNetwork/GameSpyOverlay.h"
@@ -40,7 +42,7 @@ static const char *const PICKED_KEY = "Unit";
 static const char *const PICKED_NAME_KEY = "UnitName";
 static const char *const LAST_MATCH_KEY = "LastMatch";
 static const char *const LAST_SIDE_KEY = "LastSide";
-static const char *const RECORD_PREFIX = "Built_";		///< and the template: "built lost games wins"
+static const char *const RECORD_PREFIX = "Built_";		///< and the template: "built lost games wins lastBuilt lastLost lastAt"
 
 static const struct { const char *side; const char *tank; } MAIN_TANKS[] =
 {
@@ -67,6 +69,31 @@ static AsciiString baseUnit( const AsciiString &unit )
 	return unit;
 }
 
+void OnlineUnitsOfArmy( const PlayerTemplate *army, std::vector<AsciiString> &units )
+{
+	units.clear();
+	std::vector<const ThingTemplate *> makers;		// what trains or builds, each once, in the order it is reached
+	makers.push_back( TheThingFactory->findTemplate( army->getStartingBuilding(), FALSE ) );
+	for( Int i = 0; i < MAX_MP_STARTING_UNITS; ++i )
+		makers.push_back( TheThingFactory->findTemplate( army->getStartingUnit( i ), FALSE ) );
+	for( size_t each = 0; each < makers.size(); ++each )
+	{
+		const CommandSet *set = makers[ each ] ? TheControlBar->findCommandSet( makers[ each ]->friend_getCommandSetString() ) : NULL;
+		for( Int i = 0; set && i < MAX_COMMANDS_PER_SET; ++i )
+		{
+			const CommandButton *button = set->getCommandButton( i );
+			const ThingTemplate *made = button ? (const ThingTemplate *)button->getThingTemplate() : NULL;
+			if( made == NULL || (button->getCommandType() != GUI_COMMAND_UNIT_BUILD && button->getCommandType() != GUI_COMMAND_DOZER_CONSTRUCT) )
+				continue;
+			if( std::find( makers.begin(), makers.end(), made ) == makers.end() )
+				makers.push_back( made );
+			const AsciiString unit = baseUnit( made->getName() );
+			if( button->getCommandType() == GUI_COMMAND_UNIT_BUILD && std::find( units.begin(), units.end(), unit ) == units.end() )
+				units.push_back( unit );
+		}
+	}
+}
+
 /// at most ONLINE_UNIT_NAME_MOST characters, no control characters, no space at either end, no half of a pair
 static UnicodeString cleanName( const UnicodeString &typed )
 {
@@ -89,8 +116,10 @@ static UnicodeString cleanName( const UnicodeString &typed )
 /// FALSE for a line of the file that is no record
 static Bool readRecord( const AsciiString &text, OnlineUnitRecord &record )
 {
-	return sscanf( text.str(), "%d %d %d %d", &record.built, &record.lost, &record.games, &record.wins ) == 4
-		&& record.built >= 0 && record.lost >= 0 && record.games >= 0 && record.wins >= 0;
+	enum { FIRST_FORM = 4 };		// the numbers a line had before it kept the last match
+	return sscanf( text.str(), "%d %d %d %d %d %d %u", &record.built, &record.lost, &record.games, &record.wins, &record.lastBuilt,
+			&record.lastLost, &record.lastAt ) >= FIRST_FORM
+		&& record.built >= 0 && record.lost >= 0 && record.games >= 0 && record.wins >= 0 && record.lastBuilt >= 0 && record.lastLost >= 0;
 }
 
 static AsciiString recordKey( const AsciiString &unit )
@@ -135,7 +164,7 @@ void OnlineUnits::setPicked( const AsciiString &unit, const UnicodeString &name 
 	write();
 }
 
-Bool OnlineUnits::countMatch( const AsciiString &matchId, const AsciiString &armySide, Bool won, const OnlineUnitRecords &units )
+Bool OnlineUnits::countMatch( const AsciiString &matchId, const AsciiString &armySide, Bool won, const OnlineUnitRecords &units, UnsignedInt now )
 {
 	if( matchId.isEmpty() || matchId == getAsciiString( LAST_MATCH_KEY, AsciiString::TheEmptyString ) )
 		return FALSE;
@@ -148,7 +177,7 @@ Bool OnlineUnits::countMatch( const AsciiString &matchId, const AsciiString &arm
 		if( won )
 			++record.wins;
 		AsciiString text;
-		text.format( "%d %d %d %d", record.built, record.lost, record.games, record.wins );
+		text.format( "%d %d %d %d %d %d %u", record.built, record.lost, record.games, record.wins, it->second.built, it->second.lost, now );
 		setAsciiString( recordKey( it->first ), text );
 	}
 	setAsciiString( LAST_MATCH_KEY, matchId );
@@ -214,6 +243,6 @@ void OnlineCountMatchUnits( void )
 
 	const Bool won = TheVictoryConditions->getEndFrame() > 0 && TheVictoryConditions->isLocalAlliedVictory();
 	OnlineUnits store;
-	if( store.countMatch( matchId, me->getBaseSide(), won, units ) )
+	if( store.countMatch( matchId, me->getBaseSide(), won, units, (UnsignedInt)time( NULL ) ) )
 		DEBUG_LOG(("ONLINE UNITS match=%s won=%d units=%d army=%s\n", matchId.str(), won, (Int)units.size(), me->getBaseSide().str()));
 }

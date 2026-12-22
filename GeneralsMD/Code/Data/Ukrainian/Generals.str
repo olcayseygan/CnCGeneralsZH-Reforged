@@ -25481,6 +25481,38 @@ GUI:OnlineHubTodayCounts
 "%d грають · %d відкрито"
 END
 
+GUI:OnlineHubRequests
+"Запити"
+END
+
+GUI:OnlineHubInRoom
+"У кімнаті"
+END
+
+GUI:OnlineHubNoFriends
+"Додайте друга, і звідси ви зможете входити до кімнат одне одного."
+END
+
+GUI:OnlineHubChangeUnit
+"Змінити юніт"
+END
+
+GUI:OnlineHubPickUnit
+"Обрати юніт"
+END
+
+GUI:OnlineHubLastMatch
+"Останній матч"
+END
+
+GUI:OnlineHubBuiltLost
+"%d збудовано · %d втрачено"
+END
+
+GUI:OnlineHubUnitFresh
+"Лік почнеться з наступного матчу."
+END
+
 GUI:OnlineHubMissions
 "Місії"
 END

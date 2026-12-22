@@ -10900,6 +10900,38 @@ GUI:OnlineHubTodayCounts
 "%d playing · %d open"
 END
 
+GUI:OnlineHubRequests
+"Requests"
+END
+
+GUI:OnlineHubInRoom
+"In a room"
+END
+
+GUI:OnlineHubNoFriends
+"Add a friend and you can join each other's rooms from here."
+END
+
+GUI:OnlineHubChangeUnit
+"Change unit"
+END
+
+GUI:OnlineHubPickUnit
+"Pick your unit"
+END
+
+GUI:OnlineHubLastMatch
+"Last match"
+END
+
+GUI:OnlineHubBuiltLost
+"%d built · %d lost"
+END
+
+GUI:OnlineHubUnitFresh
+"Its figures start with your next match."
+END
+
 GUI:OnlineHubMissions
 "Missions"
 END

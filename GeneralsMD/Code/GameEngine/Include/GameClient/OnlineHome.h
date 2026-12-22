@@ -38,6 +38,7 @@
 #include "GameClient/Color.h"
 #include "GameClient/GameWindow.h"
 #include "Common/UnicodeString.h"
+#include "GameNetwork/Online/OnlineQueues.h"
 
 class GameFont;
 class Image;
@@ -71,6 +72,9 @@ void homeBox( const IRegion2D &box );
 /// a "?" where a rank portrait would stand
 void homeWell( const IRegion2D &box );
 void homePortrait( const Image *portrait, const IRegion2D &box );
+/// a small line drawing in the middle of a rectangle
+enum HomeMark { HOME_MARK_YES, HOME_MARK_NO, HOME_MARK_CLOSED, HOME_MARK_OPEN };		///< a tick, a cross, a chevron right and down
+void homeMark( const IRegion2D &box, HomeMark mark, Color color );
 
 /// a pane's part that answers a click (press) and a right click or a long press (menu), with its index
 typedef void (*HomePress)( Int index );
@@ -83,12 +87,23 @@ void homeKey( GameWindow *pane, const IRegion2D &at, const UnicodeString &words,
 /// a master's push button drawn at the home's sizes: the words, and a second line under them for PLAY
 void homeButton( GameWindow *button, Bool primary, Int text1080, const UnicodeString &line = UnicodeString::TheEmptyString );
 
-/// the pane draws with draw, answers its cells, and hands the wheel to wheel (+1 down)
+/// the pane draws with draw, answers its cells, and hands the wheel, or a finger's drag, to wheel (+1 down)
 void homePane( GameWindow *pane, GameWinDrawFunc draw, HomePress wheel = NULL );
 /// a pane's own draw starts here: its rectangle on the screen, its cells gone
 IRegion2D homePaneBegin( GameWindow *pane );
 /// a rectangle inside a pane, at 1080 from its top left
 IRegion2D homeIn( const IRegion2D &pane, Real left, Real top, Real right, Real bottom );
+
+/// the docked friends list's lines: a head for every group that has somebody, over its friends
+enum HomeFriendGroup { HOME_REQUESTS, HOME_IN_MATCH, HOME_IN_ROOM, HOME_ONLINE, HOME_OFFLINE, HOME_FRIEND_GROUPS };
+struct HomeFriendLine
+{
+	HomeFriendGroup group;
+	Int count;						///< on a head, how many the group has; 0 on a friend
+	OnlineFriend row;
+};
+/// a request either way is one of the first group's, a blocked player nobody's; the offline ones' names only when open
+void homeFriendLines( const std::vector<OnlineFriend> &rows, Bool offlineOpen, std::vector<HomeFriendLine> &lines );
 
 /// every window of the panel from the menu board, where the master was fitted, to the home's
 void homePlace( GameWindow *panel );

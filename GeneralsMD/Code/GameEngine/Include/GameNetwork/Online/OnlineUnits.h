@@ -34,11 +34,13 @@ enum { ONLINE_UNIT_NAME_MOST = 18 };		///< characters in the name a player gives
 
 struct OnlineUnitRecord
 {
-	OnlineUnitRecord( void ) : built( 0 ), lost( 0 ), games( 0 ), wins( 0 ) {}
+	OnlineUnitRecord( void ) : built( 0 ), lost( 0 ), games( 0 ), wins( 0 ), lastBuilt( 0 ), lastLost( 0 ), lastAt( 0 ) {}
 	Int built;
 	Int lost;
 	Int games;		///< matches at least one was built in
 	Int wins;
+	Int lastBuilt, lastLost;		///< in the last of those matches
+	UnsignedInt lastAt;					///< when that one was counted, in time()'s seconds; 0 before any, or in an older file
 };
 typedef std::map< AsciiString, OnlineUnitRecord > OnlineUnitRecords;
 
@@ -51,6 +53,11 @@ enum OnlineUnitKind
 };
 OnlineUnitKind OnlineUnitKindOf( const AsciiString &unit );
 
+class PlayerTemplate;
+/** Every unit the army trains, from what it starts a match with through whatever that builds, in the order of its
+	* command bars and by the names the store keeps: a general's version of a unit is the unit. */
+void OnlineUnitsOfArmy( const PlayerTemplate *army, std::vector<AsciiString> &units );
+
 class OnlineUnits : public UserPreferences
 {
 public:
@@ -62,9 +69,9 @@ public:
 	UnicodeString getPickedName( void ) const;
 	void setPicked( const AsciiString &unit, const UnicodeString &name );		///< the name trimmed, cut and without control characters
 
-	/** One match's units (built and lost read, games and wins not) onto the record, a game each and a win if
+	/** One match's units (built and lost read, the rest not) onto the record at time now, a game each and a win if
 		* it was won.  FALSE, with nothing changed, for no match or the one counted last. */
-	Bool countMatch( const AsciiString &matchId, const AsciiString &armySide, Bool won, const OnlineUnitRecords &units );
+	Bool countMatch( const AsciiString &matchId, const AsciiString &armySide, Bool won, const OnlineUnitRecords &units, UnsignedInt now );
 
 	/** The unit to show: the picked one; else the fighter built most; else the main tank of armySide, a base
 		* side, where empty (a random army) is the side played last, or America's before the first match. */

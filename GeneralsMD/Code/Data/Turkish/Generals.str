@@ -25053,6 +25053,38 @@ GUI:OnlineHubTodayCounts
 "%d oynuyor · %d açık"
 END
 
+GUI:OnlineHubRequests
+"İstekler"
+END
+
+GUI:OnlineHubInRoom
+"Odada"
+END
+
+GUI:OnlineHubNoFriends
+"Arkadaş ekle, buradan birbirinizin odasına katılın."
+END
+
+GUI:OnlineHubChangeUnit
+"Birlik değiştir"
+END
+
+GUI:OnlineHubPickUnit
+"Birliğini seç"
+END
+
+GUI:OnlineHubLastMatch
+"Son maç"
+END
+
+GUI:OnlineHubBuiltLost
+"%d üretim · %d kayıp"
+END
+
+GUI:OnlineHubUnitFresh
+"Sayılar bir sonraki maçınla başlar."
+END
+
 GUI:OnlineHubMissions
 "Görevler"
 END

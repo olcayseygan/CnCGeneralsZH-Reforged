@@ -195,6 +195,8 @@ extern void WOLWelcomeMenuSignOut( void );
 /// the custom lobby asks for a room of that mode (HostGameMode) once it stands in its chat room, as Host Game's
 /// question answered; -1 takes it back
 extern void WOLLobbyMenuHostOnEntry( Int mode );
+/// it joins that game as its Join key does, asking for a password, once the game is in its list
+extern void WOLLobbyMenuJoinOnEntry( Int game );
 
 //  WOL Login Menu ---------------------------------------------------------------------------------
 extern void WOLLoginMenuInit( WindowLayout *layout, void *userData );

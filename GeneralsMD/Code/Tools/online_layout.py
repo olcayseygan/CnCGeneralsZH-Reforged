@@ -176,12 +176,14 @@ LOGIN_FIELDS = LOGIN_TOP + 26          # under the section head and its rule
 LOGIN_HALF = (LOGIN_SIGN_W - 16) // 2
 
 # The home (README-online.md, "Home"): two columns beside the unit's stage, panes the code draws in from 130 to
-# 1028. The left one 360 wide, my card over the party; the right one 400 wide, the cards over the keys and PLAY.
+# 1028. The left one 360 wide, my card, the friends and the party; the right one 400 wide, the cards over the keys
+# and PLAY.
 # The tabs and MAIN MENU stand on the title row. OnlineHome.cpp moves it all to the live screen's own sides.
 HOME_RIGHT = 1460
 HOME_TAB_ROW = (440, 50, 184, 38)
 HOME_MAIN_MENU = (1690, 50, 170, 38)
 HOME_MY_CARD = (INSET, 130, 360, 192)
+HOME_FRIENDS = (INSET, 334, 360, 518)
 HOME_PARTY = (INSET, 864, 360, 164)
 HOME_CARDS = (HOME_RIGHT, 130, 400, 698)
 HOME_PLAY = (HOME_RIGHT, 948, 400, 80)
@@ -305,7 +307,8 @@ SCREENS = {
                   ("ButtonPlayVsAI", "GadgetParent"), ("ButtonRejoin", "GadgetParent")],
         drop=["ButtonHolder", "PlayerInfoParent", "InfoListbox", "ListboxRecent", "CardPlayVsAI", "CardQuickMatch",
               "CardCustom", "CardRecent", "CardMOTD"],
-        boxes=[("CardParty", HOME_PARTY, False), ("CardRight", HOME_CARDS, False)],
+        boxes=[("CardFriends", HOME_FRIENDS, False), ("CardParty", HOME_PARTY, False),
+               ("CardRight", HOME_CARDS, False)],
         framed=[],
         adds=[button("ButtonPlayVsAI", "ButtonQuickMatch", HOME_VS_AI, "GUI:OnlineHubVsAITitle"),
               button("ButtonMissions", "ButtonQuickMatch", HOME_MISSIONS, "GUI:OnlineHubMissions"),
@@ -732,10 +735,12 @@ T_LOGIN_FIELDS = 130 + 36
 T_LOGIN_BACK = (INSET, 130, KEY, TARGET)
 T_LOGIN_SERVER_TOP = 130 + TARGET + GAP                # 262
 T_LOGIN_SERVER_FIELDS = T_LOGIN_SERVER_TOP + 36
-# the home without its live stage: my card 576 wide, OnlineHome.cpp's HOME_TOUCH_SCALE of the desktop's 360, the
-# party beside it, the right column 640 of 400, its keys under it at 48 dp, MAIN MENU and PLAY on the foot
+# the home without its live stage: my card 576 wide, OnlineHome.cpp's HOME_TOUCH_SCALE of the desktop's 360, over
+# the party; the friends in the middle, their rows a finger tall; the right column 640 of 400, its keys under it at
+# 48 dp, MAIN MENU and PLAY on the foot
 T_HOME_MY_CARD = (INSET, 130, 576, 307)
-T_HOME_PARTY = (656, 650, 544, 246)
+T_HOME_PARTY = (INSET, 449, 576, 262)
+T_HOME_FRIENDS = (656, 130, 544, 766)
 T_HOME_CARDS = (1220, 130, INSET_RIGHT - 1220, 490)
 T_HOME_VS_AI = (1220, 632, 300, TARGET)
 T_HOME_VS_AI_TEAM = (1536, 632, 150, TARGET)
@@ -824,7 +829,8 @@ TOUCH = {
         secondary=["ButtonCreateAccount", "ButtonTOS"]),
 
     "WOLWelcomeMenu": dict(
-        place={"ButtonMyInfo": T_HOME_MY_CARD, "CardParty": T_HOME_PARTY, "CardRight": T_HOME_CARDS,
+        place={"ButtonMyInfo": T_HOME_MY_CARD, "CardFriends": T_HOME_FRIENDS, "CardParty": T_HOME_PARTY,
+               "CardRight": T_HOME_CARDS,
                "ButtonPlayVsAI": T_HOME_VS_AI, "ComboBoxTeamSize": T_HOME_VS_AI_TEAM,
                "ComboBoxGameSpeed": T_HOME_VS_AI_SPEED, "ButtonMissions": T_HOME_MISSIONS,
                "ButtonRejoin": T_HOME_REJOIN},

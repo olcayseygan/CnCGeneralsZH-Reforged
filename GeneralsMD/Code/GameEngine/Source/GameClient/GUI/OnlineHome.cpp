@@ -276,6 +276,25 @@ void homePortrait( const Image *portrait, const IRegion2D &box )
 		homeWell( box );
 }
 
+void homeMark( const IRegion2D &box, HomeMark mark, Color color )
+{
+	enum { STROKES = 2 };
+	static const Real FROM_TO[][ STROKES ][ 4 ] = {		// from the middle, at 1080
+		{ { -6, 0, -2, 4 }, { -2, 4, 6, -5 } },
+		{ { -4, -4, 4, 4 }, { -4, 4, 4, -4 } },
+		{ { -2, -5, 3, 0 }, { 3, 0, -2, 5 } },
+		{ { -5, -2, 0, 3 }, { 0, 3, 5, -2 } },
+	};
+	const Int x = ( box.lo.x + box.hi.x ) / 2, y = ( box.lo.y + box.hi.y ) / 2;
+	const Real scale = paneScale();
+	for (Int i = 0; i < STROKES; ++i)
+	{
+		const Real *at = FROM_TO[ mark ][ i ];
+		TheDisplay->drawLine( x + REAL_TO_INT( at[ 0 ] * scale ), y + REAL_TO_INT( at[ 1 ] * scale ), x + REAL_TO_INT( at[ 2 ] * scale ),
+			y + REAL_TO_INT( at[ 3 ] * scale ), max( 1.0f, 1.6f * scale ), color );
+	}
+}
+
 struct HomeCell
 {
 	GameWindow *pane;
@@ -286,6 +305,7 @@ struct HomeCell
 static std::vector<HomeCell> s_cells;
 static std::map< GameWindow *, HomePress > s_wheels;
 static HomeCell s_down;			///< the cell the left button went down on, pane NULL for none
+static Int s_dragY = 0;			///< where the finger went down, then where the list last followed it to
 
 static Bool contains( const IRegion2D &r, Int x, Int y )
 {
@@ -331,6 +351,18 @@ static WindowMsgHandledType homePaneInput( GameWindow *pane, UnsignedInt msg, Wi
 			s_down.pane = cell && cell->press ? pane : NULL;
 			if (s_down.pane)
 				s_down = *cell;
+			s_dragY = y;
+			return MSG_HANDLED;
+		}
+		case GWM_LEFT_DRAG:
+		{
+			static const Real DRAG_STEP = 36.0f;		// a list's line, at 1080
+			const std::map< GameWindow *, HomePress >::const_iterator it = s_wheels.find( pane );
+			if (!TouchUI_enabled() || it == s_wheels.end() || abs( y - s_dragY ) < homePx( DRAG_STEP ))
+				return MSG_HANDLED;
+			it->second( y < s_dragY ? 1 : -1 );
+			s_dragY = y;
+			s_down.pane = NULL;		// a drag is no press
 			return MSG_HANDLED;
 		}
 		case GWM_LEFT_UP:
@@ -464,6 +496,42 @@ IRegion2D homeIn( const IRegion2D &pane, Real left, Real top, Real right, Real b
 	r.hi.x = pane.lo.x + rounded( right * scale );
 	r.hi.y = pane.lo.y + rounded( bottom * scale );
 	return r;
+}
+
+static HomeFriendGroup friendGroup( const OnlineFriend &row )
+{
+	if (row.status != ONLINE_FRIEND_ACCEPTED)
+		return HOME_REQUESTS;
+	switch (row.presence)
+	{
+		case ONLINE_PRESENCE_MATCH:		return HOME_IN_MATCH;
+		case ONLINE_PRESENCE_ROOM:		return HOME_IN_ROOM;
+		case ONLINE_PRESENCE_OFFLINE:	return HOME_OFFLINE;
+		default:											return HOME_ONLINE;
+	}
+}
+
+void homeFriendLines( const std::vector<OnlineFriend> &rows, Bool offlineOpen, std::vector<HomeFriendLine> &lines )
+{
+	lines.clear();
+	for (Int g = 0; g < HOME_FRIEND_GROUPS; ++g)
+	{
+		HomeFriendLine line = HomeFriendLine();
+		line.group = (HomeFriendGroup)g;
+		const size_t head = lines.size();
+		lines.push_back( line );
+		for (size_t i = 0; i < rows.size(); ++i)
+		{
+			if (rows[ i ].status == ONLINE_FRIEND_BLOCKED || friendGroup( rows[ i ] ) != line.group)
+				continue;
+			++lines[ head ].count;
+			line.row = rows[ i ];
+			if (line.group != HOME_OFFLINE || offlineOpen)
+				lines.push_back( line );
+		}
+		if (lines[ head ].count == 0)
+			lines.pop_back();
+	}
 }
 
 /// the tabs, on the title row between the title and the server's words, which end 20 before the MAIN MENU key (a

@@ -24385,6 +24385,38 @@ GUI:OnlineHubTodayCounts
 "%d يلعبون · %d مفتوحة"
 END
 
+GUI:OnlineHubRequests
+"الطلبات"
+END
+
+GUI:OnlineHubInRoom
+"في غرفة"
+END
+
+GUI:OnlineHubNoFriends
+"أضف صديقًا لينضم كل منكما إلى غرفة الآخر من هنا."
+END
+
+GUI:OnlineHubChangeUnit
+"تغيير الوحدة"
+END
+
+GUI:OnlineHubPickUnit
+"اختر وحدتك"
+END
+
+GUI:OnlineHubLastMatch
+"آخر مباراة"
+END
+
+GUI:OnlineHubBuiltLost
+"%d منتجة · %d مفقودة"
+END
+
+GUI:OnlineHubUnitFresh
+"تبدأ أرقامها مع مباراتك القادمة."
+END
+
 GUI:OnlineHubMissions
 "المهمات"
 END

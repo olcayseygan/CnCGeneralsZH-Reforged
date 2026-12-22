@@ -655,6 +655,7 @@ struct OnlineFriend
 	UnicodeString roomName;
 	Bool joinable;						///< the room has a free seat and has not started
 	Bool locked;							///< the room has a password (an invite waives it)
+	AsciiString kind;					///< in a match: quick, ai, teamai or a custom game's kind; empty from an older server
 	char platform;						///< a signed-in friend's platform letter (NetPlatform.h), 0 for none
 };
 /* Every row, accepted friends first, then requests to us, ours out, blocked; by nick inside each.  Returns

@@ -164,6 +164,7 @@ struct OnlineFriendRow
 	long long game;
 	std::string name;
 	Bool joinable, locked;
+	std::string kind;			///< in a match, what it plays; empty from an older server
 
 	OnlineFriendRow() : id( 0 ), hasBadges( FALSE ), game( 0 ), joinable( FALSE ), locked( FALSE ) {}
 };

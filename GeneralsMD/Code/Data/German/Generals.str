@@ -23985,6 +23985,38 @@ GUI:OnlineHubTodayCounts
 "%d spielen · %d offen"
 END
 
+GUI:OnlineHubRequests
+"Anfragen"
+END
+
+GUI:OnlineHubInRoom
+"In einem Raum"
+END
+
+GUI:OnlineHubNoFriends
+"Füge Freunde hinzu, dann könnt ihr einander von hier beitreten."
+END
+
+GUI:OnlineHubChangeUnit
+"Einheit ändern"
+END
+
+GUI:OnlineHubPickUnit
+"Einheit wählen"
+END
+
+GUI:OnlineHubLastMatch
+"Letztes Spiel"
+END
+
+GUI:OnlineHubBuiltLost
+"%d gebaut · %d verloren"
+END
+
+GUI:OnlineHubUnitFresh
+"Die Zahlen beginnen mit deinem nächsten Spiel."
+END
+
 GUI:OnlineHubMissions
 "Missionen"
 END

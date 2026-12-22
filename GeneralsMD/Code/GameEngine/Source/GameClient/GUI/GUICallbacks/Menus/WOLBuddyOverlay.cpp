@@ -121,8 +121,7 @@ static Bool onlineFriends( void );
 static const OnlineFriend *friendRow( Int id );
 static void addInviteEntry( GameWindow *menu );
 
-/// Team vs AI: a party invite can go to this friend (the service takes them, he is not in our party, it is not full)
-static Bool partyHasSeatFor( Int id )
+Bool FriendsPartySeatFor( Int id )
 {
 	if( !OnlineTeamAIAvailable() )
 		return FALSE;
@@ -238,7 +237,49 @@ void InitBuddyControls(Int type)
 		GadgetListBoxSetMinRowHeight( buddyControls.listboxChat, 0 );
 }
 
-WindowMsgHandledType BuddyControlSystem( GameWindow *window, UnsignedInt msg, 
+/// a buddy's right-click menu at the pointer
+static void openBuddyMenu( GPProfile profileID, const UnicodeString &nick, RCItemType itemType, Int mouseX, Int mouseY )
+{
+	WindowLayout *rcLayout;
+	if (itemType == ITEM_BUDDY)
+		rcLayout = TheWindowManager->winCreateLayout(AsciiString("Menus/RCBuddiesMenu.wnd"));
+	else if (itemType == ITEM_REQUEST)
+		rcLayout = TheWindowManager->winCreateLayout(AsciiString("Menus/RCBuddyRequestMenu.wnd"));
+	else
+		rcLayout = TheWindowManager->winCreateLayout(AsciiString("Menus/RCNonBuddiesMenu.wnd"));
+	rcMenu = rcLayout->getFirstWindow();
+	rcMenu->winGetLayout()->runInit();
+	rcMenu->winBringToTop();
+	rcMenu->winHide(FALSE);
+
+	// -online: a friend signed in and not in a match is invited from here, into the room we sit in,
+	// or outside one into our Team vs AI party while it has a seat for him
+	const OnlineFriend *row = onlineFriends() ? friendRow( (Int)profileID ) : NULL;
+	if (row && itemType == ITEM_BUDDY && row->status == ONLINE_FRIEND_ACCEPTED
+		&& row->presence != ONLINE_PRESENCE_OFFLINE && row->presence != ONLINE_PRESENCE_MATCH
+		&& (TheGameSpyInfo->getCurrentStagingRoomID() != 0 || FriendsPartySeatFor( row->id )))
+		addInviteEntry( rcMenu );
+
+	ICoord2D rcSize, rcPos;
+	rcMenu->winGetSize(&rcSize.x, &rcSize.y);
+	rcPos.x = min( mouseX, (Int)TheDisplay->getWidth() - rcSize.x );
+	rcPos.y = min( mouseY, (Int)TheDisplay->getHeight() - rcSize.y );
+	rcMenu->winSetPosition(rcPos.x, rcPos.y);
+
+	GameSpyRCMenuData *rcData = NEW GameSpyRCMenuData;
+	rcData->m_id = profileID;
+	if (row)
+		rcData->m_nick = row->nick;		// the shown name stands after the dot's spaces
+	else
+		rcData->m_nick.translate(nick);
+	rcData->m_itemType = itemType;
+	setUnignoreText(rcLayout, rcData->m_nick, rcData->m_id);
+	rcMenu->winSetUserData((void *)rcData);
+	WOLTouchRightClickSheet(rcMenu);
+	TheWindowManager->winSetLoneWindow(rcMenu);
+}
+
+WindowMsgHandledType BuddyControlSystem( GameWindow *window, UnsignedInt msg,
 														 WindowMsgData mData1, WindowMsgData mData2)
 {
 	if(!TheGameSpyInfo || TheGameSpyInfo->getLocalProfileID() == 0 || !buddyControls.isInit)
@@ -256,7 +297,6 @@ WindowMsgHandledType BuddyControlSystem( GameWindow *window, UnsignedInt msg,
 				if( controlID == buddyControls.listboxBuddiesID ) 
 				{
 					RightClickStruct *rc = (RightClickStruct *)mData2;
-					WindowLayout *rcLayout;
 					if(rc->pos < 0)
 						break;
 
@@ -265,47 +305,7 @@ WindowMsgHandledType BuddyControlSystem( GameWindow *window, UnsignedInt msg,
 					UnicodeString nick = GadgetListBoxGetText(control, rc->pos);
 
 					GadgetListBoxSetSelected(control, rc->pos);
-					if (itemType == ITEM_BUDDY)
-						rcLayout = TheWindowManager->winCreateLayout(AsciiString("Menus/RCBuddiesMenu.wnd"));
-					else if (itemType == ITEM_REQUEST)
-						rcLayout = TheWindowManager->winCreateLayout(AsciiString("Menus/RCBuddyRequestMenu.wnd"));
-					else
-						rcLayout = TheWindowManager->winCreateLayout(AsciiString("Menus/RCNonBuddiesMenu.wnd"));
-					rcMenu = rcLayout->getFirstWindow();
-					rcMenu->winGetLayout()->runInit();
-					rcMenu->winBringToTop();
-					rcMenu->winHide(FALSE);
-
-					// -online: a friend signed in and not in a match is invited from here, into the room we sit in,
-					// or outside one into our Team vs AI party while it has a seat for him
-					const OnlineFriend *row = onlineFriends() ? friendRow( (Int)profileID ) : NULL;
-					if (row && itemType == ITEM_BUDDY && row->status == ONLINE_FRIEND_ACCEPTED
-						&& row->presence != ONLINE_PRESENCE_OFFLINE && row->presence != ONLINE_PRESENCE_MATCH
-						&& (TheGameSpyInfo->getCurrentStagingRoomID() != 0 || partyHasSeatFor( row->id )))
-						addInviteEntry( rcMenu );
-
-					ICoord2D rcSize, rcPos;
-					rcMenu->winGetSize(&rcSize.x, &rcSize.y);
-					rcPos.x = rc->mouseX;
-					rcPos.y = rc->mouseY;
-					if(rc->mouseX + rcSize.x > TheDisplay->getWidth())
-						rcPos.x = TheDisplay->getWidth() - rcSize.x;
-					if(rc->mouseY + rcSize.y > TheDisplay->getHeight())
-						rcPos.y = TheDisplay->getHeight() - rcSize.y;
-					rcMenu->winSetPosition(rcPos.x, rcPos.y);
-
-
-					GameSpyRCMenuData *rcData = NEW GameSpyRCMenuData;
-					rcData->m_id = profileID;
-					if (row)
-						rcData->m_nick = row->nick;		// the shown name stands after the dot's spaces
-					else
-						rcData->m_nick.translate(nick);
-					rcData->m_itemType = itemType;
-					setUnignoreText(rcLayout, rcData->m_nick, rcData->m_id);
-					rcMenu->winSetUserData((void *)rcData);
-					WOLTouchRightClickSheet(rcMenu);
-					TheWindowManager->winSetLoneWindow(rcMenu);
+					openBuddyMenu( profileID, nick, itemType, rc->mouseX, rc->mouseY );
 				}
 				else
 					return MSG_IGNORED;
@@ -543,6 +543,30 @@ static void friendsLineFor( const char *key, const AsciiString &nick )
 	who.translate( nick );
 	words.format( TheGameText->fetch( key ), who.str() );
 	friendsLine( words );
+}
+
+void FriendsOpenMenu( Int id, Int x, Int y )
+{
+	OnlineGetFriends( s_friendRows );
+	const OnlineFriend *row = friendRow( id );
+	if( row )
+		openBuddyMenu( row->id, UnicodeString::TheEmptyString, row->status == ONLINE_FRIEND_PENDING_IN ? ITEM_REQUEST : ITEM_BUDDY, x, y );
+}
+
+void FriendsOpenBox( Int writeTo )
+{
+	GameSpyOpenOverlay( GSOVERLAY_BUDDY );
+	GameWindow *list = buddyControls.isInit ? buddyControls.listboxBuddies : NULL;
+	if( list == NULL )
+		return;
+	for( Int row = 0; row < GadgetListBoxGetNumEntries( list ); row++ )
+	{
+		if( writeTo != 0 && (Int)(intptr_t)GadgetListBoxGetItemData( list, row, 0 ) == writeTo )
+			GadgetListBoxSetSelected( list, row );
+	}
+	GameWindow *field = writeTo != 0 ? buddyControls.textEntryEdit : s_friendNameEntry;
+	if( field )
+		TheWindowManager->winSetFocus( field );
 }
 
 /// the last refused friend or invite request, said once: in the chat when the box is open, else on

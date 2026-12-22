@@ -3646,6 +3646,16 @@ TEST(online_friends_rows_presence_and_buddy_status)
 	rig.feed( "{\"t\":\"friend\",\"id\":9,\"nick\":\"Rex\",\"status\":\"accepted\",\"presence\":\"match\"}" );
 	CHECK( buddyResponses( rig ).empty() );
 	CHECK_EQ( OnlineGetFriends( f ), moved );
+	// what the match plays, from a server that says it; gone with the match
+	CHECK( f.size() > 1 && f[1].kind.isEmpty() );
+	rig.feed( "{\"t\":\"friend\",\"id\":9,\"nick\":\"Rex\",\"status\":\"accepted\",\"presence\":\"match\",\"kind\":\"oneflag\"}" );
+	CHECK( OnlineGetFriends( f ) != moved );
+	CHECK( f.size() > 1 && f[1].kind == "oneflag" );
+	rig.feed( "{\"t\":\"friend\",\"id\":9,\"nick\":\"Rex\",\"status\":\"accepted\",\"presence\":\"online\",\"kind\":\"oneflag\"}" );
+	OnlineGetFriends( f );
+	CHECK( f.size() > 1 && f[1].kind.isEmpty() );
+	rig.feed( "{\"t\":\"friend\",\"id\":9,\"nick\":\"Rex\",\"status\":\"accepted\",\"presence\":\"match\"}" );
+	buddyResponses( rig );
 	rig.feed( "{\"t\":\"friend\",\"id\":8,\"nick\":\"amy\",\"status\":\"accepted\",\"presence\":\"lobby\"}" );
 	b = buddyResponses( rig );
 	CHECK( b.size() == 1 && b[0].arg.status.status == GP_CHATTING && strcmp( b[0].arg.status.statusString, "Chatting" ) == 0 );

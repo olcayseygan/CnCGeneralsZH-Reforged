@@ -190,6 +190,7 @@ static int GetSystemMetrics( int which )
 #include "GameLogic/Module/SupplyTruckAIUpdate.h"
 #include "GameLogic/Module/SpecialAbilityUpdate.h"
 #include "GameClient/InGameUI.h"
+#include "GameClient/KeptWreck.h"
 #include "GameClient/GlobalLanguage.h"
 #include "GameClient/View.h"
 #include "GameLogic/AIPlayer.h"
@@ -37476,4 +37477,166 @@ TEST(cpu_clusters_count_the_fast_cores_of_a_phone)
 
 	// a desktop build is never a weak phone, whatever its cores
 	CHECK( !CpuClusters_isWeakPhone() );
+}
+
+// ---- KeptWreck: the Wrecks Stay option ----------------------------------------------------------
+
+/* A hulk lies until a vehicle drives through it or something is built on it.  The tank that was on
+	 it as it died, the one that crushed it, has to leave first. */
+TEST(a_kept_wreck_goes_when_driven_through_or_built_on)
+{
+	const Int viewer = 2;
+
+	KeptWreck left;
+	for( Int probe = 0; probe < 1000; ++probe )
+		left.touch( FALSE, FALSE );
+	CHECK_EQ( (Int)left.look( viewer, OBJECTSHROUD_CLEAR ), (Int)KeptWreck::STAYS );
+
+	KeptWreck crushed;
+	crushed.touch( TRUE, FALSE );
+	crushed.touch( TRUE, FALSE );
+	CHECK_EQ( (Int)crushed.look( viewer, OBJECTSHROUD_CLEAR ), (Int)KeptWreck::STAYS );
+	crushed.touch( FALSE, FALSE );
+	CHECK_EQ( (Int)crushed.look( viewer, OBJECTSHROUD_CLEAR ), (Int)KeptWreck::STAYS );
+	crushed.touch( TRUE, FALSE );
+	CHECK_EQ( (Int)crushed.look( viewer, OBJECTSHROUD_CLEAR ), (Int)KeptWreck::BURNS );
+
+	KeptWreck builtOn;
+	builtOn.touch( FALSE, TRUE );
+	CHECK_EQ( (Int)builtOn.look( viewer, OBJECTSHROUD_PARTIAL_CLEAR ), (Int)KeptWreck::BURNS );
+
+	// the partition is asked once a probe frame however many passes draw it, and not of a taken one
+	const UnsignedInt probeFrame = 10 * KeptWreck::PROBE_FRAMES;
+	CHECK( left.takeProbe( probeFrame, 0 ) );
+	CHECK( !left.takeProbe( probeFrame, 0 ) );
+	CHECK( !left.takeProbe( probeFrame + 1, 0 ) );
+	CHECK( left.takeProbe( probeFrame + KeptWreck::PROBE_FRAMES, 0 ) );
+	CHECK( !builtOn.takeProbe( probeFrame, 0 ) );
+}
+
+/* A wreck tells a player nothing about ground he cannot see: it stands in the fog as he last saw it,
+	 driven through or not, and one that fell out of his sight is not drawn at all. */
+TEST(a_kept_wreck_in_the_fog_is_what_the_player_last_saw)
+{
+	const Int viewer = 2;
+	const Int otherViewer = 3;
+
+	KeptWreck seen;
+	CHECK_EQ( (Int)seen.look( viewer, OBJECTSHROUD_CLEAR ), (Int)KeptWreck::STAYS );
+	seen.touch( FALSE, FALSE );
+	seen.touch( TRUE, FALSE );
+	CHECK_EQ( (Int)seen.look( viewer, OBJECTSHROUD_FOGGED ), (Int)KeptWreck::STAYS );
+	CHECK( seen.isShown( OBJECTSHROUD_FOGGED ) );
+	CHECK( !seen.isShown( OBJECTSHROUD_SHROUDED ) );
+	CHECK_EQ( (Int)seen.look( viewer, OBJECTSHROUD_CLEAR ), (Int)KeptWreck::GONE );		// and he finds it gone, not burning
+
+	KeptWreck unseen;
+	CHECK_EQ( (Int)unseen.look( viewer, OBJECTSHROUD_FOGGED ), (Int)KeptWreck::STAYS );
+	CHECK( !unseen.isShown( OBJECTSHROUD_FOGGED ) );
+	unseen.touch( FALSE, TRUE );
+	CHECK_EQ( (Int)unseen.look( viewer, OBJECTSHROUD_FOGGED ), (Int)KeptWreck::GONE );
+
+	// the oldest of too many leaves the fog at once: kept there it would no longer be counted
+	KeptWreck oldest;
+	oldest.noteSeen( viewer );
+	oldest.clearAway();
+	CHECK_EQ( (Int)oldest.look( viewer, OBJECTSHROUD_FOGGED ), (Int)KeptWreck::GONE );
+
+	// an observer turning to another player sees with that one's eyes
+	KeptWreck watched;
+	watched.noteSeen( viewer );
+	CHECK_EQ( (Int)watched.look( otherViewer, OBJECTSHROUD_FOGGED ), (Int)KeptWreck::STAYS );
+	CHECK( !watched.isShown( OBJECTSHROUD_FOGGED ) );
+}
+
+/* A cargo plane comes down nose first on one wing, its nose on the path, and a fighter the logic is
+	 already rolling is left to it.  A helicopter tips further the faster it falls and ends on its side. */
+TEST(a_falling_aircraft_leans_with_its_fall)
+{
+	const Real pathDown = 0.7f;
+	const Int twoSeconds = 60;		// retail frames
+	FallLean cargo = { 0.0f, 0.0f, 0.0f };
+	FallLean fighter = { 0.0f, 0.0f, 0.0f };
+	for( Int frame = 0; frame < twoSeconds; ++frame )
+	{
+		cargo.stepPlane( pathDown, -1.0f, FALSE );
+		fighter.stepPlane( pathDown, -1.0f, TRUE );
+	}
+	CHECK( fabs( cargo.noseDown - pathDown ) < 0.01f );
+	CHECK( cargo.leftWingDown < -1.0f && cargo.leftWingDown > -PI / 2.0f );
+	CHECK( fabs( fighter.noseDown - pathDown ) < 0.01f );
+	CHECK_EQ( fighter.leftWingDown, 0.0f );
+
+	FallLean gentle = { 0.0f, 0.0f, 0.0f };
+	FallLean hard = { 0.0f, 0.0f, 0.0f };
+	for( Int frame = 0; frame < twoSeconds; ++frame )
+	{
+		gentle.stepHelicopter( 0.1f, 1.0f, frame );
+		hard.stepHelicopter( 1.0f, 1.0f, frame );
+	}
+	CHECK( gentle.noseDown > 0.0f && hard.noseDown > gentle.noseDown );
+	CHECK( gentle.leftWingDown > 0.0f && hard.leftWingDown > gentle.leftWingDown );
+	for( Int frame = 0; frame < twoSeconds; ++frame )
+		hard.stepDown( 1.0f );
+	CHECK( fabs( hard.noseDown ) < 0.01f );
+	CHECK( hard.leftWingDown > 0.5f );
+	CHECK( fabs( hard.leftWingDown - FallLean::getRestingLean( 1.0f ) ) < 0.01f );		// the hull lies as it settled
+}
+
+/* Down, it ploughs on the way it flew, lies nearly flat when it stops and stops at once at a wall. */
+TEST(a_crashed_plane_ploughs_on_and_lies_flat)
+{
+	CrashSlide::Touchdown touchdown;
+	touchdown.position.set( 100.0f, 200.0f, 10.0f );
+	touchdown.velocity.set( 6.0f, 0.0f, -8.0f );
+	touchdown.heading = 0.0f;
+	touchdown.noseDown = 0.8f;
+	touchdown.leftWingDown = 1.0f;
+	touchdown.belly = 5.0f;
+
+	CrashSlide slide( touchdown );
+	CrashSlide stopped( touchdown );
+	const Matrix3D first = slide.getTransform();
+	CHECK_EQ( first.Get_Z_Translation(), touchdown.position.z );		// where it was drawn the tick before
+	const Int fiveSeconds = 5 * LOGICFRAMES_PER_GAME_SECOND;
+	for( Int tick = 0; tick < fiveSeconds; ++tick )
+	{
+		slide.step( slide.getAhead(), FALSE );
+		stopped.step( stopped.getAhead(), TRUE );
+	}
+	CHECK( !slide.isMoving() );
+	CHECK( slide.getPosition().x > 130.0f && slide.getPosition().x < 250.0f );
+	CHECK_EQ( slide.getPosition().y, touchdown.position.y );
+	const Matrix3D last = slide.getTransform();
+	CHECK( last.Get_Z_Vector().Z > 0.98f );
+	CHECK( fabs( last.Get_Z_Translation() - ( touchdown.position.z + touchdown.belly ) ) < 0.1f );
+	CHECK( slide.isBurntOut( 4.0f ) && !slide.isBurntOut( 6.0f ) );
+	CHECK( !stopped.isMoving() );
+	CHECK_EQ( stopped.getPosition().x, touchdown.position.x );
+
+	// a tick is walked once however many passes draw it, and a pause is not caught up on
+	const UnsignedInt frame = 500;
+	CHECK_EQ( slide.takeTicks( frame ), 1 );
+	CHECK_EQ( slide.takeTicks( frame ), 0 );
+	CHECK_EQ( slide.takeTicks( frame + 2 ), 2 );
+	CHECK( slide.takeTicks( frame + 1000 ) < 10 );
+}
+
+/* On without a line in Options.ini, and nothing under Classic, which is what a first run is. */
+TEST(wrecks_stay_by_default_and_never_under_classic)
+{
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+
+	const OptionDef *option = findOptionDef( "KeepWrecks" );
+	CHECK( option != NULL );
+	CHECK_EQ( option->get(), 1 );
+	CHECK( !KeptWreck::areKept() );
+	findOptionDef( "ClassicGraphics" )->set( 0 );
+	CHECK( KeptWreck::areKept() );
+	option->set( 0 );
+	CHECK( !KeptWreck::areKept() );
+
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
 }

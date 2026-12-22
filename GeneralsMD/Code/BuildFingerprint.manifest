@@ -1541,6 +1541,7 @@ GameEngine/Include/Common/simpleplayer.h
 GameEngine/Include/Common/string.h
 GameEngine/Include/Common/urllaunch.h
 GameEngine/Include/Common/version.h
+GameEngine/Include/GameClient/AircraftCrash.h
 GameEngine/Include/GameClient/AircraftEffects.h
 GameEngine/Include/GameClient/AllyViews.h
 GameEngine/Include/GameClient/Anim2D.h
@@ -1619,6 +1620,7 @@ GameEngine/Include/GameClient/IMEManager.h
 GameEngine/Include/GameClient/IMEManagerPosix.h
 GameEngine/Include/GameClient/Image.h
 GameEngine/Include/GameClient/InGameUI.h
+GameEngine/Include/GameClient/KeptWreck.h
 GameEngine/Include/GameClient/KeyDefs.h
 GameEngine/Include/GameClient/KeyDownInfo.h
 GameEngine/Include/GameClient/Keyboard.h
@@ -2203,6 +2205,7 @@ GameEngine/Source/Common/UserPreferences.cpp
 GameEngine/Source/Common/WellKnownKeys.cpp
 GameEngine/Source/Common/crc.cpp
 GameEngine/Source/Common/version.cpp
+GameEngine/Source/GameClient/AircraftCrash.cpp
 GameEngine/Source/GameClient/AircraftEffects.cpp
 GameEngine/Source/GameClient/AllyViews.cpp
 GameEngine/Source/GameClient/ChromaKeyboard.cpp
@@ -2335,6 +2338,7 @@ GameEngine/Source/GameClient/InGameUI.cpp
 GameEngine/Source/GameClient/Input/Keyboard.cpp
 GameEngine/Source/GameClient/Input/KeyboardMap.cpp
 GameEngine/Source/GameClient/Input/Mouse.cpp
+GameEngine/Source/GameClient/KeptWreck.cpp
 GameEngine/Source/GameClient/LanguageFilter.cpp
 GameEngine/Source/GameClient/Line2D.cpp
 GameEngine/Source/GameClient/MapUtil.cpp

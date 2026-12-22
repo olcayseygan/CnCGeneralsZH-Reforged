@@ -1116,7 +1116,11 @@ void RTS3DScene::renderOneObject(RenderInfoClass &rinfo, RenderObjClass *robj, I
 			//Unless another unrelated object controls the shroud status
 			//(Hack for prison camps which contain enemy prisoner drawables): we will assume that drawables
 			//without objects are 'particle' like and therefore don't need drawing if fogged/shrouded.
-			ss = draw->getShroudForDraw() >= OBJECTSHROUD_FOGGED ? OBJECTSHROUD_SHROUDED : OBJECTSHROUD_CLEAR;
+			//A wreck that stays has outlived its object and lies in the fog like a prop (Drawable::walkWreck).
+			if (draw->isKeptWreck())
+				ss = draw->getShroudForDraw();
+			else
+				ss = draw->getShroudForDraw() >= OBJECTSHROUD_FOGGED ? OBJECTSHROUD_SHROUDED : OBJECTSHROUD_CLEAR;
 		}
 
 		if (draw->isKindOf(KINDOF_INFANTRY))

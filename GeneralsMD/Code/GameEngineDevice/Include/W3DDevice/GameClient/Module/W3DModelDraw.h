@@ -481,6 +481,8 @@ public:
 	virtual void onDrawableBoundToObject();
 	virtual void setTerrainDecalSize(Real x, Real y);
 	virtual void setTerrainDecalOpacity(Real o);
+	virtual void leaveObject();
+	virtual void returnToScene();
 
 protected:
 
@@ -493,7 +495,7 @@ protected:
 	void handleClientTurretPositioning();
 	void handleClientRecoil();
 	void recalcBonesForClientParticleSystems();
-	void stopClientParticleSystems();
+	virtual void stopClientParticleSystems();
 	void doHideShowSubObjs(const std::vector<ModelConditionInfo::HideShowSubObjInfo>* vec);
 	virtual void adjustTransformMtx(Matrix3D& mtx) const;
 

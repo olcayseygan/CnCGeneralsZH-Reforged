@@ -215,6 +215,9 @@ public:
 	virtual void notifyDrawModuleDependencyCleared( ) = 0; ///< if you were waiting for something before you drew, it's ready now
 
 	virtual void setHidden(Bool h) = 0;
+	virtual void stopClientParticleSystems() = 0;		///< the fire and smoke of the model state it shows
+	virtual void leaveObject() = 0;									///< its object has gone and the model lies on as a wreck (Drawable::walkWreck)
+	virtual void returnToScene() = 0;								///< where the fog's ghost of a wreck's object had taken the model out of it
 	virtual void replaceModelConditionState(const ModelConditionFlags& a) = 0;
 	virtual void replaceIndicatorColor(Color color) = 0;
 	virtual Bool handleWeaponFireFX(WeaponSlotType wslot, Int specificBarrelToUse, const FXList* fxl, Real weaponSpeed, const Coord3D* victimPos, Real damageRadius) = 0;

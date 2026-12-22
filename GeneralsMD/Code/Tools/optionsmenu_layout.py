@@ -249,6 +249,7 @@ GROUP_LAYOUT = [
             combo("ParticleCap", "LabelParticleCap", "ComboBoxParticleCap"),
             check("Weather", "CheckWeather"),
             check("Ragdoll", "CheckRagdoll"),
+            check("KeepWrecks", "CheckKeepWrecks"),
             combo("FoliageQuality", "LabelFoliageQuality", "ComboBoxFoliageQuality"),
             combo("SunShafts", "LabelSunShafts", "ComboBoxSunShafts", MORE),
             check("AmbientOcclusion", "CheckAmbientOcclusion", MORE),
@@ -491,6 +492,8 @@ NEW_VIEWS = [
     ("LABEL", "LabelAnnouncerVolume", "GUI:AnnouncerVolume"),
     ("SLIDER", "SliderAnnouncerVolume", None),
     ("VALUE", "ValueAnnouncerVolume", None),
+    # the catalog's KeepWrecks row, hulks and ruins lie where they fell (2026-12-22)
+    ("CHECK", "CheckKeepWrecks", "GUI:KeepWrecks"),
 ]
 
 # Renamed captions (the plan's renames and the two Turkish words the writing rule forced), and the
@@ -1112,8 +1115,8 @@ def selfcheck():
     # Tree Canopy Lighting and Leaf Lighting (2026-12-18), less the two 45 degree snap boxes that Ctrl
     # replaced (GitHub #292, #300), the four foliage boxes as one Foliage Quality (2026-12-19) and
     # Render Scale, Upscaler, Sharpening, Sun Size and Graphics API (2026-12-20)
-    if len(stems) != 123:
-        problems.append("%d settings on the screen, expected 123" % len(stems))
+    if len(stems) != 124:
+        problems.append("%d settings on the screen, expected 124" % len(stems))
     for stem in stems:
         for table, language in ((keys, "Patch.str"), (turkish, "Turkish/Generals.str")):
             if "OPTIONTIP:%s" % stem not in table:

@@ -96,6 +96,8 @@ public:
 	virtual void onDie( const DamageInfo *damageInfo );
 	virtual void beginSlowDeath( const DamageInfo *damageInfo );
 	virtual UpdateSleepTime update( void );
+	virtual Bool isDownWithoutHulk( void ) const
+		{ return m_timerOnGroundFrame != 0 && getJetSlowDeathBehaviorModuleData()->m_oclFinalBlowUp == NULL; }
 
 protected:
 

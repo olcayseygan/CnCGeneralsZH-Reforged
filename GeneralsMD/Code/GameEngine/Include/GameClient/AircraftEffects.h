@@ -9,11 +9,17 @@
 #ifndef __AIRCRAFTEFFECTS_H_
 #define __AIRCRAFTEFFECTS_H_
 
+#include "Common/GameType.h"
+
 /// once a client pass, after the drawables' own update; does its work once a logic frame
 extern void AircraftEffects_update( void );
 
 /// forget every aircraft without touching a particle system, from GameClient::reset: a load or a new
 /// map restores the system and drawable ids, so the ids held here would name someone else's
 extern void AircraftEffects_reset( void );
+
+/// one pass of a crashed plane ploughing over the ground at a point: the dust and the pieces it throws
+/// up and the furrow behind it (Drawable::stepCrashSlide)
+extern void AircraftEffects_plough( const Coord3D &position, Real radius );
 
 #endif

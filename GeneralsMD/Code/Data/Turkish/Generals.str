@@ -17320,6 +17320,14 @@ TOOLTIP:StructureCollapse
 "Yok edilen bina bir karede kaybolmak ya da enkaza dönmek yerine patlamanın altında yere gömülür. Değişen sadece sizin görüntünüzdür: hiçbir şeyi engellemez, oyunda hiçbir şey bunu okumaz, diğer oyuncular kendi ayarını görür. Yalnızca Direct3D 11 ile, Klasik Grafikler açıkken kapalıdır."
 END
 
+GUI:KeepWrecks
+"Enkazlar Kalsın"
+END
+
+TOOLTIP:KeepWrecks
+"Yok edilen aracın gövdesi ve yıkılan binanın enkazı birkaç saniye sonra yanıp gitmek yerine düştüğü yerde kalır. İçinden bir araç geçince ya da üstüne yeni bina kurulunca kaybolur. Yalnızca etrafa savrulan parçalar gider. Sadece görüntüdür: enkaz hiçbir şeyi engellemez, diğer oyuncular kendi ayarını görür. Yalnızca Direct3D 11 ile, Klasik Grafikler açıkken kapalıdır."
+END
+
 GUI:FormationDrag
 "Sürükleyip Diz"
 END
@@ -23381,6 +23389,10 @@ END
 
 OPTIONTIP:StructureCollapse
 "Yıkılan bina bir anda kaybolmak yerine yere gömülür."
+END
+
+OPTIONTIP:KeepWrecks
+"Yok edilen araçlar ve yıkılan binalar, içlerinden bir araç geçene ya da üstlerine bina kurulana kadar düştükleri yerde kalır. Yalnızca görüntüdür."
 END
 
 OPTIONTIP:Ragdoll

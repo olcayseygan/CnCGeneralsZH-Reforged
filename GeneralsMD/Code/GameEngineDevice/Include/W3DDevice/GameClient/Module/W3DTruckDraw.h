@@ -94,6 +94,7 @@ public:
 	virtual void setHidden(Bool h);
 	virtual void doDrawModule(const Matrix3D* transformMtx);
 	virtual void setFullyObscuredByShroud(Bool fullyObscured);
+	virtual void leaveObject();
 	virtual void reactToGeometryChange() { }
 
 protected:

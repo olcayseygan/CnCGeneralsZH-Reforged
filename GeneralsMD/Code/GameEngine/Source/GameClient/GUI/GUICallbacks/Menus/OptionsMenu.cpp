@@ -2922,6 +2922,7 @@ namespace
 		{ "GroundMarks", ROW_REFORGED | ROW_D3D11 },
 		{ "StructureCollapse", ROW_REFORGED | ROW_D3D11 },
 		{ "Ragdoll", ROW_REFORGED },
+		{ "KeepWrecks", ROW_REFORGED | ROW_D3D11 },
 		{ "ExtraAnimations", ROW_NEXT_MAP },
 		{ "Language", ROW_RESTART },
 		{ "Look", ROW_RESTART },
@@ -2953,7 +2954,7 @@ namespace
 
 	// the rows -d3d9 greys (OptionsMenuInit); Heat Haze is not one, EA's half of its box still draws there
 	const char *const TheDirect3D11OnlyRows[] = { "MapLight", "TeamGlow", "WaterFoam", "GroundMarks", "Firelight", "HemiAmbient",
-		"AmbientOcclusion", "InternalHdr", "Weather", "WaterSplashes", "Atmosphere", "StructureCollapse", "FoliageQuality",
+		"AmbientOcclusion", "InternalHdr", "Weather", "WaterSplashes", "Atmosphere", "StructureCollapse", "KeepWrecks", "FoliageQuality",
 		"SunShafts", "TerrainRelief", "RenderScale", "Upscaler", "Sharpening", "SunSize",
 		"LowLatency", "TracedLightResolution", "FrameGeneration", "LightBounces", "RayDenoiser", "DepthOfField" };
 

@@ -2886,10 +2886,10 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 				for( temp; temp != NULL; temp = temp->getPrevDrawable() )
 				{
 					const Object *object = temp->getObject();
-					// if you've reached the end of the list, don't select anything
+					// a wreck that stays has no object (Drawable::walkWreck)
 					if( !object )
 					{
-						break;
+						continue;
 					}
 					else if( object && object->isMobile() && object->isLocallyControlled() && !object->isContained() && !object->isKindOf( KINDOF_NO_SELECT ) )
 					{
@@ -3195,10 +3195,10 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 				for( temp; temp != NULL; temp = temp->getPrevDrawable() )
 				{
 					const Object *object = temp->getObject();
-					// if you've reached the end of the list, don't select anything
+					// a wreck that stays has no object (Drawable::walkWreck)
 					if( !object )
 					{
-						break;
+						continue;
 					}
 					// make sure you select only workers
 					else if( object && object->isLocallyControlled() && !object->isContained() && object->isKindOf(KINDOF_DOZER) )

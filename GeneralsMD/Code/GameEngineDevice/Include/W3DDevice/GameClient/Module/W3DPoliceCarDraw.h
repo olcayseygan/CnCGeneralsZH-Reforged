@@ -56,8 +56,11 @@ public:
 
 	virtual void doDrawModule(const Matrix3D* transformMtx);
 	virtual void buildRenderObjects( Bool madeInTick );
+	virtual void leaveObject();
 
 protected:
+
+	void releaseLight( void );
 
 	/// create the dynamic light for the search light
 	W3DDynamicLight *createDynamicLight( void );

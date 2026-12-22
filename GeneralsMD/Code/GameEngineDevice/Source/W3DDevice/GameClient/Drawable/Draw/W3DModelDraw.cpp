@@ -2640,9 +2640,7 @@ void W3DModelDraw::doDrawModule(const Matrix3D* transformMtx)
 		&& DX8Wrapper::Supports_Per_Pixel_Lighting() && !TheGlobalData->m_classicGraphics)
 	{
 		const Drawable* draw = getDrawable();
-		const Object* obj = draw->getObject();
-		if (!draw->isKindOf(KINDOF_STRUCTURE) && !draw->isKindOf(KINDOF_AIRCRAFT)
-			&& (obj == NULL || !obj->isEffectivelyDead()))
+		if (!draw->isKindOf(KINDOF_STRUCTURE) && !draw->isKindOf(KINDOF_AIRCRAFT) && !draw->isObjectDeadForDraw())
 		{
 			m_headlightPass = s_headlightPass;
 			if (!m_headlightQueued)
@@ -3231,6 +3229,29 @@ void W3DModelDraw::stopClientParticleSystems()
 		}
 	}
 	m_particleSystemIDs.clear();
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Nothing picks it: an order given on a wreck is given on the ground.  And a plane that is down, still
+	* burning, draws no vapour off its wing tips. */
+void W3DModelDraw::leaveObject()
+{
+	const char *const VAPOUR = "Contrail";
+	if (m_renderObject)
+		m_renderObject->Set_Collision_Type(0);
+	for (const ParticleSysTrackerType &tracked : m_particleSystemIDs)
+	{
+		ParticleSystem *system = TheParticleSystemManager->findParticleSystem(tracked.id);
+		if (system && strstr(system->getTemplate()->getName().str(), VAPOUR))
+			system->destroy();
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+void W3DModelDraw::returnToScene()
+{
+	if (m_renderObject && m_renderObject->Peek_Scene() == NULL && W3DDisplay::m_3DScene)
+		W3DDisplay::m_3DScene->Add_Render_Object(m_renderObject);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -4390,6 +4411,9 @@ void W3DModelDraw::setModelState(const ModelConditionInfo* newState)
 					}
 				}
    		}
+
+			if( obj == NULL && draw->isKeptWreck() )
+				m_renderObject->Set_Collision_Type( 0 );		// leaveObject's rule, for a model remade in new colours
 
 			// add render object to our scene
 			W3DDisplay::m_3DScene->Add_Render_Object(m_renderObject);

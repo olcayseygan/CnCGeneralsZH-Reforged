@@ -16,6 +16,9 @@ One line per map goes to stdout:
     steep     cells of road whose ground spans more than ROAD_SPAN_MOST bytes across the roadway
     sunk      cells of road under water
     bare      bridges without a road at both ends
+    kinks     places a road turns by BEND_MOST degrees or more, the right angles of the squares left out
+    dry       bridges with water on one side of the deck only: the river stops beside them
+    ondeck    trees and rocks standing on a bridge's deck
     road      cells of road, the PAVEMENTS beside a town's houses left out of this and the rest
 """
 
@@ -41,6 +44,13 @@ ROAD_SPAN_MOST = 10
 PAVEMENTS = ("Sidewalk", "DryCracks")
 ROAD_HALF_WIDTH = 2
 BRIDGE_JOIN_CELLS = 3.0
+BEND_MOST = 75.0
+SQUARE_CORNER_SLACK = 0.6
+DECK_HALF_WIDTH = 4.0
+BESIDE_DECK = range(9, 21)
+ALONG_DECK = range(-14, 15, 2)
+WATER_BESIDE_LEAST = 8
+SCENERY = ("Tree", "Rock", "Shrub", "Bush")
 WATER_COLOUR = np.array([40.0, 80.0, 150.0])
 OFF_MAP_SHADE = 0.72
 
@@ -108,6 +118,37 @@ class Map:
         row, column = self.cell(x, y)
         return grid[max(row - reach, 0):row + reach + 1, max(column - reach, 0):column + reach + 1]
 
+    def kinks(self):
+        neighbours = defaultdict(list)
+        for _, start, end in self.roads:
+            neighbours[start].append(end)
+            neighbours[end].append(start)
+        count = 0
+        for (x, y), ends in neighbours.items():
+            if len(ends) != 2:
+                continue
+            into, out = (math.atan2(end_y - y, end_x - x) for end_x, end_y in ends)
+            turn = 180.0 - abs(math.degrees(math.remainder(into - out, math.tau)))
+            count += turn >= BEND_MOST and abs(turn - 90.0) > SQUARE_CORNER_SLACK
+        return count
+
+    def deck_faults(self):
+        """(bridges whose river stops on one side of them, scenery on a deck)."""
+        dry = ondeck = 0
+        for _, start, end in self.bridges:
+            length = math.dist(start, end)
+            along_x, along_y = (end[0] - start[0]) / length, (end[1] - start[1]) / length
+            middle_x, middle_y = (start[0] + end[0]) / 2, (start[1] + end[1]) / 2
+            water = [sum(bool(self.wet[self.cell(middle_x - along_y * side * out + along_x * along,
+                                                 middle_y + along_x * side * out + along_y * along)])
+                         for out in BESIDE_DECK for along in ALONG_DECK) for side in (-1, 1)]
+            dry += min(water) < WATER_BESIDE_LEAST <= max(water)
+            for template, x, y in self.style.objects:
+                along = (x - start[0]) * along_x + (y - start[1]) * along_y
+                across = (x - start[0]) * along_y - (y - start[1]) * along_x
+                ondeck += template.startswith(SCENERY) and 0 <= along <= length and abs(across) < DECK_HALF_WIDTH
+        return dry, ondeck
+
     def faults(self):
         civilians = mapfeatures.civilian_buildings()
         wet = 0
@@ -148,8 +189,10 @@ class Map:
                 sunk += bool(self.wet[row, column])
         far = sum(1 for start in self.style.starts
                   if not any(math.dist(start, point) <= PLAZA_REACH for point in points))
+        dry, ondeck = self.deck_faults()
         return {"wet": wet, "ends": ends, "nets": components(edges), "far": far, "steep": int(steep),
-                "sunk": sunk, "bare": bare, "road": length, "bridges": len(self.bridges)}
+                "sunk": sunk, "bare": bare, "kinks": self.kinks(), "dry": dry, "ondeck": ondeck,
+                "road": length, "bridges": len(self.bridges)}
 
     def picture(self, scale):
         style = self.style

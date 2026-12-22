@@ -103,6 +103,7 @@ const Int CROSS_WET = 100;				// water cells in a town's box that put the town o
 const Int CROSS_STEP = 8;				// cells between the places tried for a crossing along its river
 const Real CALM_EASE = 20.0f;			// cells over which a river's wander comes back past a crossing
 const Real BRIDGE_DECK = 4.0f;			// cells a bridge's deck takes along its river
+const Real BRIDGE_WATER = 8.0f;		// cells of river past a bridge before the bed fades out at the river's end
 const Real BRIDGE_END = 4.0f;			// cells round a river bridge's end raised to its bank
 const Int BRIDGE_DRY = 2;					// cells of dry ground before and beside an end
 const Int BRIDGE_STRETCH = 16;		// cells an end standing in water is drawn out looking for them
@@ -3498,6 +3499,21 @@ struct Composer
 			return room;
 		};
 
+		// the river runs on either side of a deck: a pad held its ground beside one and left the bridge at the water's end
+		auto runsOn = [&]( Real at ) -> Bool
+		{
+			for( Real off = -BRIDGE_DECK - BRIDGE_WATER; off <= BRIDGE_DECK + BRIDGE_WATER; off += 1.0f )
+			{
+				const YX p = Frame::point( line.angle, line.my, line.mx, at + off, wander( at + off ) );
+				if( !onPlay( p ) )
+					continue;
+				const Int c = clampi( roundi( p.y ), 0, H - 1 ) * W + clampi( roundi( p.x ), 0, W - 1 );
+				if( h[c] - ( 1.0f - f.guard[c] ) * std::max( h[c] - bed, 0.0f ) >= surface )
+					return FALSE;
+			}
+			return TRUE;
+		};
+
 		Real s0 = line.sLo, s1 = line.sHi;
 		Bool anyInside = FALSE;
 		for( Real v = line.sLo; v < line.sHi; v += 2.0f )
@@ -3517,8 +3533,12 @@ struct Composer
 		for( Int e = 0; e < 2; e++ )
 			ponds[e].there = ponds[e].there && line.sHi - line.sLo > 3.0f * pondIn
 				&& !( calm && fabsf( ponds[e].at - line.calmAt ) < line.calmReach + pondRadius );
+		// and an end with no room for its pond fades out: a bridge there stood where the river stops
+		const Real fadedOut = VALLEY_CELLS + BRIDGE_DECK + BRIDGE_WATER;
 		if( ponds[0].there ) s0 = std::max( s0, ponds[0].at + pondRadius + BRIDGE_DECK );
+		else if( line.pondLo ) s0 = std::max( s0, line.sLo + fadedOut );
 		if( ponds[1].there ) s1 = std::min( s1, ponds[1].at - pondRadius - BRIDGE_DECK );
+		else if( line.pondHi ) s1 = std::min( s1, line.sHi - fadedOut );
 		auto pastPond = [&]( Int e, Real at ) -> Bool { return e == 0 ? at < ponds[0].at : at > ponds[1].at; };
 
 		/* Evenly along it outside the crossing's calm stretch, which takes no bridge, each moved to the
@@ -3549,7 +3569,7 @@ struct Composer
 					YX a, z;
 					bridgeEnds( even + nudge, 0.5f * bridges[i]->length + BRIDGE_DECK, &a, &z );
 					Real span = hypotr( z.y - a.y, z.x - a.x );
-					Bool ok = TRUE;
+					Bool ok = even + nudge >= s0 && even + nudge <= s1 && runsOn( even + nudge );
 					for( Real t = 0.0f; t <= span && ok; t += 1.0f )
 					{
 						Int y = roundi( a.y + ( z.y - a.y ) * t / span ), x = roundi( a.x + ( z.x - a.x ) * t / span );
@@ -3580,6 +3600,8 @@ struct Composer
 			Real best = 1.0f, bestAt = 0.0f;
 			for( Real v = s0; v <= s1; v += 2.0f )
 			{
+				if( !runsOn( v ) )
+					continue;
 				YX a, z;
 				bridgeEnds( v, 0.5f * bridges[0]->length + BRIDGE_DECK, &a, &z );
 				Real span = hypotr( z.y - a.y, z.x - a.x ), worst = roadRoom( a, z ) ? 0.0f : NO_ROAD_ROOM;
@@ -6294,12 +6316,17 @@ Bool rmgSynthesise( const RandomMapSettings& clamped, const std::vector<char>& e
 	for( size_t k = 0; k < plan.bridges.size(); k++ )
 	{
 		PlannedBridge& bridge = plan.bridges[k];
-		const Int level = heights[clampi( (Int)bridge.a.y, 0, H - 1 ) * W + clampi( (Int)bridge.a.x, 0, W - 1 )];
-		const Int farLevel = heights[clampi( (Int)bridge.z.y, 0, H - 1 ) * W + clampi( (Int)bridge.z.x, 0, W - 1 )];
+		auto levelAt = [&]( const YX& end ) -> Int
+		{
+			return heights[clampi( (Int)end.y, 0, H - 1 ) * W + clampi( (Int)end.x, 0, W - 1 )];
+		};
+		const Int level = levelAt( bridge.a ), farLevel = levelAt( bridge.z );
 		bridge.a = dryBridgeEnd( bridge.a, bridge.z, levelWet, f.play, W, H );
 		bridge.z = dryBridgeEnd( bridge.z, bridge.a, levelWet, f.play, W, H );
-		seatBridgeEnd( heights, levelWet, W, H, bridge.a, level );
-		seatBridgeEnd( heights, levelWet, W, H, bridge.z, farLevel );
+		// an end drawn out of the water takes the bank's height, not the bed's it stood on
+		const Int drawnLevel = std::max( level, levelAt( bridge.a ) ), farDrawnLevel = std::max( farLevel, levelAt( bridge.z ) );
+		seatBridgeEnd( heights, levelWet, W, H, bridge.a, drawnLevel );
+		seatBridgeEnd( heights, levelWet, W, H, bridge.z, farDrawnLevel );
 		lineCells( bridge.a, bridge.z, W, H, lines );
 	}
 	cliffOf( heights, W, H, cliff );
@@ -6716,11 +6743,14 @@ Bool rmgSynthesise( const RandomMapSettings& clamped, const std::vector<char>& e
 		}
 		return FALSE;
 	};
-	// a house of the exemplar's dry ground that would stand in the water here
+	// a house of the exemplar's dry ground that would stand in the water here: it stays behind, and the report says how many
+	Int numDrowned = 0;
 	auto drowned = [&]( const MapThing& thing, const YX& at ) -> Bool
 	{
 		const Int from = clampi( roundi( thing.y + src.m.border ), 0, src.m.H - 1 ) * src.m.W + clampi( roundi( thing.x + src.m.border ), 0, src.m.W - 1 );
-		return levelWet[clampi( roundi( at.y ), 0, H - 1 ) * W + clampi( roundi( at.x ), 0, W - 1 )] && !( src.ground[from] & GROUND_WET );
+		const Bool isWet = levelWet[clampi( roundi( at.y ), 0, H - 1 ) * W + clampi( roundi( at.x ), 0, W - 1 )] && !( src.ground[from] & GROUND_WET );
+		numDrowned += isWet;
+		return isWet;
 	};
 	/* A street of a town whose ground came out of a box of the exemplar's cells (y0, x0, y1, x1). One that
 		ran on out of the town is cut at the box's edge, and the network takes it from there. */
@@ -6959,7 +6989,10 @@ Bool rmgSynthesise( const RandomMapSettings& clamped, const std::vector<char>& e
 			if( road.m_street < 0 )
 				lineCells( yx( road.m_y[0] + b, road.m_x[0] + b ), yx( road.m_y[1] + b, road.m_x[1] + b ), W, H, lines );
 		}
-		maskGrow( lines, W, H, ROAD_CLEAR, clear );
+		Mask decks( lines );
+		for( size_t k = 0; k < plan.bridges.size(); k++ )
+			lineCells( plan.bridges[k].a, plan.bridges[k].z, W, H, decks );
+		maskGrow( decks, W, H, ROAD_CLEAR, clear );
 		for( size_t k = kept.size(); k-- > 0; )
 		{
 			AsciiString name;
@@ -7085,6 +7118,8 @@ Bool rmgSynthesise( const RandomMapSettings& clamped, const std::vector<char>& e
 	for( size_t s = 0; s < skm.supplies.size(); s++ ) r.m_cutOffSites += cutOff( (Int)( skm.supplies[s].y + 0.5f ) + b, (Int)( skm.supplies[s].x + 0.5f ) + b );
 	for( size_t s = 0; s < skm.derricks.size(); s++ ) r.m_cutOffSites += cutOff( (Int)( skm.derricks[s].y + 0.5f ) + b, (Int)( skm.derricks[s].x + 0.5f ) + b );
 	for( size_t s = 0; s < plan.tech.size(); s++ ) r.m_cutOffTech += cutOff( (Real)plan.tech[s].y, (Real)plan.tech[s].x );
+	if( numDrowned > 0 )
+		plan.note( "%d copied buildings and props (they would stand in the water)", numDrowned );
 	r.m_bridges = (Int)plan.bridges.size();
 	r.m_rivers = (Int)plan.lines.size();
 	r.m_towns = (Int)plan.stamps.size();

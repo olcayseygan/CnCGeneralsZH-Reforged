@@ -178,7 +178,10 @@ static const Int K_SCRIPT_LIST_DATA_VERSION_1 = 1;
 #define RMG_RIVER_HALF_LEAST	2.5f	///< cells, the narrowest mean half-width a map type's river is given
 #define RMG_APOC_RIVER_HALF		5.5f	///< and the Apocalypse map's, whose river is sized for a bridge and not by the size of the map
 #define RMG_RIVER_LAKE_CLEAR	8.0f	///< cells past the river's widest a lake keeps off its line
-#define RMG_RIVER_SHELF			2.5f	///< cells in from its edge a river or a pool reaches its bed
+#define RMG_NO_SHORE			1.0e9f	///< the shore distance of a cell with no river near
+#define RMG_RIVER_RIM			0.5f	///< cells inside its polygon a river's bank comes out of the water, so the water never ends in the air
+#define RMG_RIVER_DROP			1.5f	///< cells in from there it reaches its bed: over more, a small river was a film on a sand flat
+#define RMG_RIVER_SHELF			2.5f	///< cells in from its edge a pool reaches its bed
 #define RMG_RIVER_BANK			7.0f	///< and out from it its bank climbs back into the land
 #define RMG_RIVER_ROW_STEPS		3		///< river steps between two rows of its WorldBuilder river polygon
 #define RMG_RIVER_TANGENT_STEPS	3		///< river steps either way a row's heading is read across
@@ -471,8 +474,10 @@ static const Int K_SCRIPT_LIST_DATA_VERSION_1 = 1;
 #define RMG_EXIT_START_CLEAR	24.0f	///< and from a start
 #define RMG_EXIT_APART			0.45f	///< of the playable size, from another road out
 #define RMG_EXIT_FAR			160.0f	///< past the heightmap the renderer draws a road and a river on (TerrainSkirt::CELLS)
+#define RMG_RIVER_PAST_EDGE		3.0f	///< of its half-width, how far past the heightmap's edge a river's polygon runs on
 #define RMG_RIVER_DRIFT_MOST	1.74f	///< cells sideways a river drifts out there for each one out (TerrainSkirt::TRAIL_LEAST_OUT)
 #define RMG_EXIT_COST_MOST		30.0f	///< price per playable cell the way to one may cost
+#define RMG_EXIT_TURN			600.0f	///< what a right angle into the straight out costs, in the search's prices
 #define RMG_EXIT_COST_SPREAD	5.0f	///< and how much of it the seed adds, so the nearest edge does not always win
 
 //-----------------------------------------------------------------------------
@@ -1865,6 +1870,7 @@ private:
 	void extractLakePolygons( void );
 	void buildShoreDistance( std::vector<Real> &dist, Bool straight ) const;
 	Bool waterAllowedAt( Int mapX, Int mapY ) const;
+	void buildRiverShore( std::vector<Real>& shore ) const;
 	void carveLakeBasins( void );
 	void liftLandOutOfWater( Real rimDepth );
 	void buildLakeMask( void );
@@ -3993,6 +3999,17 @@ void RMGLayout::addRiverStrip( Int from, Int to, const std::vector<Real>& narrow
 		return ( ( i < from ? capFrom : capTo ) + RMG_RIVER_ROW_PAD ) * sqrtf( 1.0f - round * round );
 	};
 	// a row every step round the ends, so the tip is the disc and not a blunt cut across it
+	/* A river that leaves the map at a slant left a wedge of its last cells out of a last row laid square to
+		it on the heightmap's edge, and the ground there stood across the water as a dam: a row more goes
+		down past the edge at such an end, far enough out that no slant brings it back onto the map. */
+	auto pastEdge = [&]( const RMGPoint& bank, Real outX, Real outY, Real half ) -> RMGPoint
+	{
+		const Real out = RMG_RIVER_PAST_EDGE * half;
+		RMGPoint past;
+		past.m_cellX = (Real)(Int)floorf( ( bank.m_cellX + outX * out ) * MAP_XY_FACTOR + 0.5f ) / MAP_XY_FACTOR;
+		past.m_cellY = (Real)(Int)floorf( ( bank.m_cellY + outY * out ) * MAP_XY_FACTOR + 0.5f ) / MAP_XY_FACTOR;
+		return past;
+	};
 	auto nextRow = [&]( Int i ) -> Int
 	{
 		const Int step = ( i < from || i >= to - 1 ) ? 1 : RMG_RIVER_ROW_STEPS;
@@ -4034,8 +4051,18 @@ void RMGLayout::addRiverStrip( Int from, Int to, const std::vector<Real>& narrow
 			left.pop_back();
 			right.pop_back();
 		}
+		if( i == 0 )
+		{
+			left.push_back( pastEdge( l, -tx, -ty, half ) );
+			right.push_back( pastEdge( r, -tx, -ty, half ) );
+		}
 		left.push_back( l );
 		right.push_back( r );
+		if( i == n - 1 )
+		{
+			left.push_back( pastEdge( l, tx, ty, half ) );
+			right.push_back( pastEdge( r, tx, ty, half ) );
+		}
 		if( i == last )
 			break;
 	}
@@ -5443,6 +5470,52 @@ void RMGLayout::paintSea( void )
 	m_lakes.push_back( sea );
 }
 
+/** Signed cells to the river's waterline, negative in the water, off its polygons themselves; RMG_NO_SHORE
+	where none is near. The mask's distances (buildShoreDistance) step a whole cell at a time, and a bank cut
+	by them met the water in teeth a cell long. */
+void RMGLayout::buildRiverShore( std::vector<Real>& shore ) const
+{
+	const Int cellCount = m_width * m_height;
+	// as far as the polygon's middle and the bank's top, whichever is further from its edge
+	const Int reach = (Int)( max( riverMeanHalf() * RMG_RIVER_WIDE, RMG_RIVER_BANK ) + RMG_RIVER_ROW_PAD ) + 1;
+	shore.assign( cellCount, RMG_NO_SHORE );
+	std::vector<Real> outline;
+	for( UnsignedInt lake = 0; lake < m_lakes.size(); lake++ )
+	{
+		if( !m_lakes[lake].m_river )
+			continue;
+		const std::vector<RMGPoint>& polygon = m_lakes[lake].m_polygon;
+		outline.assign( cellCount, RMG_NO_SHORE );
+		for( UnsignedInt i = 0; i < polygon.size(); i++ )
+		{
+			const RMGPoint& a = polygon[i];
+			const RMGPoint& b = polygon[( i + 1 ) % polygon.size()];
+			const Real spanX = b.m_cellX - a.m_cellX, spanY = b.m_cellY - a.m_cellY;
+			const Real spanSquared = max( spanX * spanX + spanY * spanY, 1.0e-6f );
+			const Int lowX = max( (Int)floorf( min( a.m_cellX, b.m_cellX ) ) + RMG_BORDER_CELLS - reach, 0 );
+			const Int lowY = max( (Int)floorf( min( a.m_cellY, b.m_cellY ) ) + RMG_BORDER_CELLS - reach, 0 );
+			const Int highX = min( (Int)floorf( max( a.m_cellX, b.m_cellX ) ) + RMG_BORDER_CELLS + reach, m_width - 1 );
+			const Int highY = min( (Int)floorf( max( a.m_cellY, b.m_cellY ) ) + RMG_BORDER_CELLS + reach, m_height - 1 );
+			for( Int y = lowY; y <= highY; y++ )
+				for( Int x = lowX; x <= highX; x++ )
+				{
+					const Real fromX = (Real)( x - RMG_BORDER_CELLS ) - a.m_cellX, fromY = (Real)( y - RMG_BORDER_CELLS ) - a.m_cellY;
+					const Real along = rmgUnit( ( fromX * spanX + fromY * spanY ) / spanSquared );
+					const Real offX = fromX - along * spanX, offY = fromY - along * spanY;
+					Real& nearest = outline[cellIndex( x, y )];
+					nearest = min( nearest, (Real)sqrtf( offX * offX + offY * offY ) );
+				}
+		}
+		for( Int c = 0; c < cellCount; c++ )
+		{
+			if( outline[c] >= (Real)reach )
+				continue;
+			const Bool inside = rmgPointInPolygon( (Real)( c % m_width - RMG_BORDER_CELLS ), (Real)( c / m_width - RMG_BORDER_CELLS ), polygon );
+			shore[c] = min( shore[c], ( inside ? -outline[c] : outline[c] ) + RMG_RIVER_RIM );
+		}
+	}
+}
+
 /** Cut the basin so that the water is shallow at the edge and deep in the middle, with a beach
 	rising out of it on the land side. The depth at the waterline is what the renderer's soft water
 	edge is drawn from - it looks for cells whose corners straddle the water plane and fades the
@@ -5456,8 +5529,9 @@ void RMGLayout::carveLakeBasins( void )
 	Real bed = m_waterHeight - RMG_LAKE_DEPTH;
 	Real atTheWaterline = m_waterHeight - 1.0f;
 
-	std::vector<Real> straightShore;
+	std::vector<Real> straightShore, riverShore;
 	buildShoreDistance( straightShore, TRUE );
+	buildRiverShore( riverShore );
 
 	/* A river or a wetland pool is a few cells across, and eased down over a lake's eighteen cells it
 		never got deeper than a byte or two: the water lay as a film on a wide sand flat, the ground
@@ -5504,10 +5578,18 @@ void RMGLayout::carveLakeBasins( void )
 				distanceToShore = m_seaCoast[cellIndex( x, y )];
 			if( distanceToShore >= RMG_LAKE_SHORE )
 				continue;
-			const Bool channel = channels && lakeShore[cellIndex( x, y )] > distanceToShore + 2.0f;
+			const Real riverEdge = riverShore[cellIndex( x, y )];
+			const Bool byRiver = channels && riverEdge < RMG_NO_SHORE && lakeShore[cellIndex( x, y )] > riverEdge;
+			if( byRiver )
+				distanceToShore = riverEdge;
+			const Bool channel = byRiver || ( channels && lakeShore[cellIndex( x, y )] > distanceToShore + 2.0f );
 
+			// the river's bank runs through the water at one slope, so its waterline is where the polygon says to a tenth of a cell
+			const Real slope = m_waterHeight + distanceToShore * RMG_LAKE_DEPTH / RMG_RIVER_DROP;
 			Real h;
-			if( distanceToShore < 0.0f )
+			if( byRiver && distanceToShore < 0.0f )
+				h = max( bed, slope );
+			else if( distanceToShore < 0.0f )
 			{
 				// Inside the water: just under the surface at the rim, on the bed by the middle.
 				Real t = -distanceToShore / ( channel ? RMG_RIVER_SHELF : RMG_LAKE_SHORE );
@@ -5529,6 +5611,8 @@ void RMGLayout::carveLakeBasins( void )
 					if( ford < h )
 						h = ford;
 				}
+				if( byRiver )
+					h = max( h, min( slope, m_waterHeight + RMG_LAKE_BANK ) );
 			}
 
 			if( h < 1.0f ) h = 1.0f;
@@ -5567,15 +5651,18 @@ void RMGLayout::liftLandOutOfWater( Real rimDepth )
 				continue;
 			Real px = (Real)(landX - RMG_BORDER_CELLS);
 			Real py = (Real)(landY - RMG_BORDER_CELLS);
-			Bool covered = FALSE;
-			for( UnsignedInt i = 0; i < m_lakes.size(); i++ )
+			Bool covered = FALSE, inRiver = FALSE;
+			for( UnsignedInt i = 0; i < m_lakes.size() && !inRiver; i++ )
 			{
 				if( rmgPointInPolygon( px, py, m_lakes[i].m_polygon ) )
 				{
 					covered = TRUE;
-					break;
+					inRiver = m_lakes[i].m_river;
 				}
 			}
+			// a river's own bank comes out of the water inside its polygon (carveLakeBasins)
+			if( inRiver )
+				continue;
 			Real distanceToShore;
 			insideLake( px, py, &distanceToShore );
 			// Deep interior of a polygon stays as the basin. The rim, and anything
@@ -10424,18 +10511,20 @@ void RMGLayout::closeRoadPort( Int node, const RMGPoint& out )
 }
 
 /** The road laid along a found way, from one door's node to the other's. The search's chain of straight
-	and 45 degree runs goes through a running mean, the straights at both doors held so a road leaves its
-	junction square, and comes out as links near RMG_ROAD_LINK long. A point the mean would carry onto
+	and 45 degree runs goes through a running mean, the half of the straight nearest each door
+	held, so a road leaves its junction square and rounds the bend at the straight's
+	end, and comes out as links near RMG_ROAD_LINK long. A point the mean would carry onto
 	closed ground stays where the search put it. */
 void RMGLayout::layRoad( Int fromNode, const RMGPoint& fromOut, const std::vector<Int>& way, const RMGPoint& toOut, Int toNode )
 {
 	std::vector<RMGPoint> points;
-	const Int held = theRoadMargins[m_roadMargin].m_stub;
+	const Int stub = theRoadMargins[m_roadMargin].m_stub;
+	const Int held = stub / 2 + 1;
 	auto addStraight = [&]( const RMGPoint& from, const RMGPoint& to )
 	{
-		for( Int s = 0; s <= held; s++ )
+		for( Int s = 0; s <= stub; s++ )
 		{
-			const Real t = (Real)s / (Real)held;
+			const Real t = (Real)s / (Real)stub;
 			RMGPoint point;
 			point.m_cellX = lerpReal( from.m_cellX, to.m_cellX, t );
 			point.m_cellY = lerpReal( from.m_cellY, to.m_cellY, t );
@@ -10481,7 +10570,7 @@ void RMGLayout::layRoad( Int fromNode, const RMGPoint& fromOut, const std::vecto
 	for( Int i = first + 1; i <= last; i++ )
 		travelled[i] = travelled[i - 1] + cellsBetween( points[i - 1], points[i] );
 	const Int links = max( (Int)( travelled[last] / RMG_ROAD_LINK + 0.5f ), 1 );
-	Int node = roadNodeAt( fromOut.m_cellX, fromOut.m_cellY );
+	Int node = roadNodeAt( points[first].m_cellX, points[first].m_cellY );
 	linkRoad( fromNode, node, RMG_ROAD_WAY );
 	Int at = first;
 	for( Int l = 1; l <= links; l++ )
@@ -10598,8 +10687,10 @@ Bool RMGLayout::layRoadOut( Int which, std::vector<RMGPoint>& exits, Real startC
 	searchRoad( sources, std::vector<char>(), cameFrom, cost );
 
 	const Real playable = (Real)m_settings.m_playableCells;
-	const Real lowSide = (Real)RMG_ROAD_EDGE_CLEAR + 1.0f, highSide = playable - 1.0f - lowSide;
-	const Int across = RMG_ROAD_EDGE_CLEAR + RMG_BORDER_CELLS;
+	// the straight starts a stub short of the edge's closed ground, so the bend into it has open ground to be rounded on
+	const Int stub = theRoadMargins[m_roadMargin].m_stub;
+	const Real lowSide = (Real)( RMG_ROAD_EDGE_CLEAR + 1 + stub ), highSide = playable - 1.0f - lowSide;
+	const Int across = RMG_ROAD_EDGE_CLEAR + stub + RMG_BORDER_CELLS;
 	auto opensOut = [&]( const RMGPoint& inner, Int side ) -> Bool
 	{
 		if( distanceToNearestStart( inner.m_cellX, inner.m_cellY ) < startClear )
@@ -10615,7 +10706,7 @@ Bool RMGLayout::layRoadOut( Int which, std::vector<RMGPoint>& exits, Real startC
 				const Real y = inner.m_cellY + (Real)( theOutY[side] * out + theOutX[side] * off );
 				const Int cell = roadCellAt( x, y );
 				if( !dryAt( x, y, RMG_ROAD_BANK_CLEAR ) || spanBytes( cell % m_width, cell / m_width ) >= RMG_CLIFF_BYTES
-					|| ( !m_wall.empty() && m_wall[cell] ) )
+					|| ( !m_wall.empty() && m_wall[cell] ) || ( off == 0 && out <= stub && m_roadGround[cell] != RMG_GROUND_OPEN ) )
 					return FALSE;
 			}
 		return TRUE;
@@ -10635,7 +10726,14 @@ Bool RMGLayout::layRoadOut( Int which, std::vector<RMGPoint>& exits, Real startC
 			// a door's own cell is no place to end: there would be no road up to the straight
 			if( cameFrom[cell] < 0 )
 				continue;
-			const Real price = (Real)cost[cell] + playable * RMG_EXIT_COST_SPREAD
+			// how far the way turns to leave: 0 for one that comes straight at the edge, 1 along it, 2 back from it
+			Int back = cell;
+			for( Int step = 0; step < stub && cameFrom[back] >= 0; step++ )
+				back = cameFrom[back];
+			const RMGPoint before = { (Real)( back % m_width - RMG_BORDER_CELLS ), (Real)( back / m_width - RMG_BORDER_CELLS ) };
+			const Real outward = ( inner.m_cellX - before.m_cellX ) * (Real)theOutX[side] + ( inner.m_cellY - before.m_cellY ) * (Real)theOutY[side];
+			const Real turn = 1.0f - outward / cellsBetween( before, inner );
+			const Real price = (Real)cost[cell] + turn * RMG_EXIT_TURN + playable * RMG_EXIT_COST_SPREAD
 				* hashUnit( (UnsignedInt)m_settings.m_seed + 4801U, which * 4 + side, (Int)along );
 			if( price >= bestPrice || !opensOut( inner, side ) || riverCrossesExit( theOutX[side], theOutY[side], along ) )
 				continue;
@@ -10654,8 +10752,11 @@ Bool RMGLayout::layRoadOut( Int which, std::vector<RMGPoint>& exits, Real startC
 	std::reverse( way.begin(), way.end() );
 	exits.push_back( bestInner );
 	const RMGRoadDoor& from = doors[doorAt[way.front()]];
+	const Int edge = roadNodeAt( bestInner.m_cellX + (Real)( theOutX[bestSide] * stub ), bestInner.m_cellY + (Real)( theOutY[bestSide] * stub ) );
 	const Int end = roadNodeAt( bestInner.m_cellX + (Real)( theOutX[bestSide] * across ), bestInner.m_cellY + (Real)( theOutY[bestSide] * across ) );
-	layRoad( from.m_node, from.m_out, way, bestInner, end );
+	layRoad( from.m_node, from.m_out, way, bestInner, edge );
+	linkRoad( edge, end, RMG_ROAD_WAY );
+	turnRoads( m_roadLinks.size() - 1, m_roadPorts.size() );
 	return TRUE;
 }
 
@@ -12235,8 +12336,11 @@ void RMGLayout::placeTowns( void )
 		{
 			const Real fromX = crossingX[fromAcross][fromDown], fromY = crossingY[fromAcross][fromDown];
 			const Real toX = crossingX[toAcross][toDown], toY = crossingY[toAcross][toDown];
-			if( streetFits( fromX, fromY, toX, toY ) )
-				linkRoad( roadNodeAt( fromX, fromY ), roadNodeAt( toX, toY ), RMG_ROAD_STREET );
+			if( !streetFits( fromX, fromY, toX, toY ) )
+				return;
+			// one at a time: each may add a node, and compilers differ on which argument they work out first
+			const Int from = roadNodeAt( fromX, fromY );
+			linkRoad( from, roadNodeAt( toX, toY ), RMG_ROAD_STREET );
 		};
 		for( across = 0; across < plan.m_streetsAcross; across++ )
 			for( down = 0; down + 1 < plan.m_streetsDown; down++ )
@@ -14458,7 +14562,11 @@ void RMGLayout::planApocalypseRiver( const std::vector<Real>& rimDistance )
 			const Real acrossX = -( ahead.m_cellY - back.m_cellY ) / length, acrossY = ( ahead.m_cellX - back.m_cellX ) / length;
 			Bool crossed = FALSE;
 			for( Real off = -m_riverHalf[i]; off <= m_riverHalf[i] && !crossed; off += 1.0f )
-				crossed = m_dryGround[roadCellAt( m_riverLine[i].m_cellX + acrossX * off, m_riverLine[i].m_cellY + acrossY * off )] == RMG_DRY_TRAIL;
+			{
+				// the far bank of a river leaving at a slant is off the map before its middle is
+				const Int cell = roadCellAt( m_riverLine[i].m_cellX + acrossX * off, m_riverLine[i].m_cellY + acrossY * off );
+				crossed = cell >= 0 && m_dryGround[cell] == RMG_DRY_TRAIL;
+			}
 			if( !crossed )
 				continue;
 			// one out in the fog is nobody's to see and no bridge's to stand by
@@ -17747,11 +17855,12 @@ void RMGLayout::placeRiverBridges( void )
 		{
 			const RMGObject& object = m_objects[o];
 			const Real ox = object.m_worldX / MAP_XY_FACTOR, oy = object.m_worldY / MAP_XY_FACTOR;
-			Bool clear = !object.m_uniqueID.startsWith( "Prop " );
-			for( Int e = 0; e < 2 && clear; e++ )
+			const Bool scenery = object.m_uniqueID.startsWith( "Prop " );
+			Bool clear = TRUE;
+			for( Int e = 0; e < 2 && scenery && clear; e++ )
 				clear = ( ox - site.m_pads[e].m_cellX ) * ( ox - site.m_pads[e].m_cellX )
 					+ ( oy - site.m_pads[e].m_cellY ) * ( oy - site.m_pads[e].m_cellY ) >= ( ramp + 1.0f ) * ( ramp + 1.0f );
-			if( clear )
+			if( scenery && clear )
 			{
 				const Real dx = site.m_ends[1].m_cellX - site.m_ends[0].m_cellX, dy = site.m_ends[1].m_cellY - site.m_ends[0].m_cellY;
 				const Real vx = ox - site.m_ends[0].m_cellX, vy = oy - site.m_ends[0].m_cellY;

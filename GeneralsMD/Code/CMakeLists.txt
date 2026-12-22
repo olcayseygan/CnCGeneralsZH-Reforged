@@ -2893,7 +2893,8 @@ set(ZH_RMG_SLOW_TESTS
   town_streets_meet_only_at_shared_ends_so_the_renderer_builds_junctions
   every_natural_map_has_a_river_a_wetland_and_a_ridge_with_passes
   a_seed_rolls_its_layout_and_each_layout_has_what_makes_it_one
-  start_positions_land_inside_the_map_with_room_between_them)
+  start_positions_land_inside_the_map_with_room_between_them
+  apocalypse_map_lets_the_dead_in_from_every_spawn_and_bridges_its_river)
 set(ZH_GAMEENGINE_SHARDS 4)
 set(_zh_gameengine_excludes --exclude=every_start_reaches_its_money_and_has_two_ways_out_)
 foreach(_zh_slow ${ZH_RMG_SLOW_TESTS})
@@ -3034,10 +3035,10 @@ target_compile_definitions(test_gameengine PRIVATE
   OPTIONS_MENU_WND="${CMAKE_CURRENT_SOURCE_DIR}/Data/Window/Menus/OptionsMenuClassic.wnd"
   PLATE_TEXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Data/Art/Textures")
 
-# W3: these three link the engine without its device and WinMain, whose Debug-only names it reads
+# W3: these link the engine without its device and WinMain, whose Debug-only names it reads
 # (Tests/debug_build_stubs.cpp; empty outside _DEBUG).
 if(MSVC)
-  foreach(name test_gameengine test_terrain_golden test_water_grid test_oom)
+  foreach(name test_gameengine test_terrain_golden test_water_grid test_oom rmg_dump)
     target_sources(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Tests/debug_build_stubs.cpp)
     target_compile_definitions(${name} PRIVATE ZH_DEBUG_STUBS_ENGINE)
   endforeach()

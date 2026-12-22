@@ -641,6 +641,7 @@ public:
 		Coord3D					position;
 	};
 	void takeLookForDraw( void );
+	Bool isLookItsOwn( void ) const;	///< takeLookForDraw only copies this drawable's fields, so a job may call it
 	void advanceStealthFades( void );	///< takeLookForDraw's: the stealth fades, once a rendered picture
 	static void takeStealthClock( void );	///< once a pass, before the drawables' takeLookForDraw
 	/** Where it stood at the sync point, for the draw's own walks of the drawables: the Thing's cache moves with the tick. */
@@ -671,6 +672,7 @@ public:
 
 	void draw( View *view );													///< render the drawable to the given view
 	void updateDrawable();														///< update the drawable
+	Bool isUpdateItsOwn( void ) const;								///< updateDrawable reaches nothing but this drawable, so a job may call it
 
 	void drawIconUI( void );													///< draw "icon"(s) needed on drawable (health bars, veterency, etc)
 

@@ -1074,6 +1074,15 @@ void Drawable::advanceStealthFades( void )
 }
 
 //-------------------------------------------------------------------------------------------------
+Bool Drawable::isLookItsOwn( void ) const
+{
+	return !m_isModelDirty
+		&& m_stealthProvisionChecked && m_stealthProvisionalFrame == 0
+		&& m_stealthLook == STEALTHLOOK_NONE && m_stealthDrawnLook == STEALTHLOOK_NONE
+		&& m_stealthFade == 0.0f && m_stealthAmber == 0.0f;
+}
+
+//-------------------------------------------------------------------------------------------------
 /** LOGIC-THREAD.md phase 3, step 3b: see LookForDraw.  Outside the window, so every getter reads the
 	* drawable's own fields. */
 //-------------------------------------------------------------------------------------------------
@@ -2254,6 +2263,21 @@ void Drawable::imitateStealthLook( Drawable& otherDraw )
 
 
 
+
+//-------------------------------------------------------------------------------------------------
+Bool Drawable::isUpdateItsOwn( void ) const
+{
+	ClientUpdateModule const **clientUpdates = getClientUpdateModules();
+	return ( clientUpdates == NULL || *clientUpdates == NULL )
+		&& m_ambientSound == NULL
+		&& m_fadeMode == FADING_NONE
+		&& m_terrainDecalType == TERRAIN_DECAL_NONE
+		&& m_expirationDate == 0
+		&& m_flashCount <= 0
+		&& m_prevTintStatus == m_tintStatus		// a change may make the envelope
+		// ponytail: both options are off by default; with either on, every drawable goes the slow way
+		&& !TheGlobalData->m_hitFlash && !TheGlobalData->m_damageNumbers;
+}
 
 //-------------------------------------------------------------------------------------------------
 /** update is called once per frame */

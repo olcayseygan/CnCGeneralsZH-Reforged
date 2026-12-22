@@ -130,6 +130,12 @@ public:
 		* names only the next one, so with ten thousand units a pass's ten walks were mostly waiting for memory. */
 	void prefetchDrawablesAfter( const Drawable *draw, WalkReads reads ) const;
 
+	/// does a walk's work for one drawable inside a job, or answers FALSE with nothing changed
+	typedef Bool (*DrawableJob)( Drawable *draw, void *context );
+	/** Runs `job` on the job pool for every drawable.  Returns the ones it answered FALSE for, in the list's order,
+		* for the caller to do itself: by id, since doing one may free another.  Good until the next call. */
+	const std::vector<DrawableID> &walkDrawablesInJobs( WalkReads reads, DrawableJob job, void *context );
+
 	virtual GameMessage::Type evaluateContextCommand( Drawable *draw, 
 																										const Coord3D *pos, 
 																										CommandTranslator::CommandEvaluateType cmdType );
@@ -214,6 +220,8 @@ protected:
 	Drawable *m_drawableList;																		///< All of the drawables in the world
 	DrawablePtrVector m_drawableSlots;													///< the same ones, the list's last first; NULL where one has left
 	size_t m_emptyDrawableSlots = 0;
+	std::vector<Byte> m_isSlotWalked;														///< walkDrawablesInJobs: by slot, whether the job did it
+	std::vector<DrawableID> m_leftByWalk;												///< and what it returns
 //	DrawablePtrHash m_drawableHash;															///< Used for DrawableID lookups
 	DrawablePtrVector m_drawableVector;
 	std::vector<Drawable*> m_destroyedInTick;										///< destroyed inside a tick: unlinked by linkDrawablesOfTick, deleted by flushDestroyedDrawables

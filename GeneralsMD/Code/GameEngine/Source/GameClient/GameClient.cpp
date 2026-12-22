@@ -46,6 +46,7 @@
 #include "Common/GameEngine.h"
 #include "Common/GameState.h"
 #include "Common/GlobalData.h"
+#include "Common/JobSystem.h"
 #include "Common/PerfTimer.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
@@ -709,6 +710,107 @@ void GameClient::prefetchDrawablesAfter( const Drawable *draw, WalkReads reads )
 		withPartition->getObject()->prefetchHotParts();
 }
 
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+const std::vector<DrawableID> &GameClient::walkDrawablesInJobs( WalkReads reads, DrawableJob job, void *context )
+{
+	enum { DRAWABLES_PER_JOB = 128 };
+	struct Walk
+	{
+		const GameClient *client;
+		Drawable *const *slots;
+		Byte *isWalked;
+		Int lastSlot;
+		WalkReads reads;
+		DrawableJob job;
+		void *context;
+	};
+	m_isSlotWalked.resize( m_drawableSlots.size() );
+	Walk walk = { this, m_drawableSlots.data(), m_isSlotWalked.data(), (Int)m_drawableSlots.size() - 1, reads, job, context };
+
+	JobSystem::parallel_for( (Int)m_drawableSlots.size(), DRAWABLES_PER_JOB, []( Int index, void *walkContext )
+	{
+		const Walk &walk = *static_cast<const Walk *>( walkContext );
+		const Int slot = walk.lastSlot - index;		// downwards, the way prefetchDrawablesAfter looks
+		Drawable *draw = walk.slots[ slot ];
+		if( draw == NULL )
+		{
+			walk.isWalked[ slot ] = TRUE;
+			return;
+		}
+		walk.client->prefetchDrawablesAfter( draw, walk.reads );
+		walk.isWalked[ slot ] = walk.job( draw, walk.context );
+	}, &walk );
+
+	m_leftByWalk.clear();
+	for( Int slot = walk.lastSlot; slot >= 0; --slot )
+		if( !m_isSlotWalked[ slot ] )
+			m_leftByWalk.push_back( m_drawableSlots[ slot ]->getID() );
+	return m_leftByWalk;
+}
+
+//-------------------------------------------------------------------------------------------------
+/// a living unit with no fog memory: what is asked of its shroud stays its own, so a job may ask
+//-------------------------------------------------------------------------------------------------
+static Bool standsForPlainUnit( const Drawable *draw )
+{
+	const Object *object = draw->getObject();
+	if( object == NULL || object->getDrawable() != draw || object->isEffectivelyDead() || draw->isKeptWreck() )
+		return FALSE;
+	const PartitionData *partition = object->friend_getPartitionData();
+	return partition == NULL || partition->getGhostObject() == NULL;
+}
+
+//-------------------------------------------------------------------------------------------------
+/// the drawable walk's work for a plain unit in sight, context the player drawn for; a fogged one's draw modules hear of it every pass
+//-------------------------------------------------------------------------------------------------
+static Bool updatePlainUnit( Drawable *draw, void *context )
+{
+	const Int localPlayerIndex = *static_cast<const Int *>( context );
+	if( !standsForPlainUnit( draw ) || !draw->isUpdateItsOwn() || draw->getFullyObscuredByShroud()
+			|| shroudForDrawing( draw->getObject(), localPlayerIndex ) >= OBJECTSHROUD_FOGGED )
+		return FALSE;
+	draw->updateDrawable();
+	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+/// what the scene asks of a drawable's object, taken where no tick runs
+//-------------------------------------------------------------------------------------------------
+static void takeObjectForDraw( Drawable *draw, Object *object )
+{
+	Drawable::ObjectForDraw forDraw = draw->getObjectForDraw();
+	forDraw.hasObject = TRUE;
+	forDraw.awaitingBuilder = Object_isAwaitingBuilder( object->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ),
+																											object->getConstructionPercent() );
+	forDraw.empDisabled = object->isDisabledByType( DISABLED_EMP );
+	forDraw.outage = object->isKindOf( KINDOF_STRUCTURE )
+		&& ( object->isDisabledByType( DISABLED_UNDERPOWERED ) || object->isDisabledByType( DISABLED_SCRIPT_UNDERPOWERED )
+			|| object->isDisabledByType( DISABLED_HACKED ) );
+	const Player *player = object->getControllingPlayer();
+	forDraw.playerIndex = player->getPlayerIndex();
+	forDraw.skinPlayerIndex = TankSkin_seenPlayerIndex( object );
+	forDraw.playerColor = clientPlayerColor( player );
+	forDraw.safeOcclusionFrame = object->getSafeOcclusionFrame();
+	forDraw.layer = object->getLayer();
+	if( forDraw.layer != LAYER_GROUND )
+		forDraw.layerHeight = TheTerrainLogic->getLayerHeight( draw->getPosition()->x, draw->getPosition()->y, forDraw.layer );
+	draw->setObjectForDraw( forDraw );
+}
+
+//-------------------------------------------------------------------------------------------------
+/// the shroud and object walk's work for a plain unit on the ground, context as updatePlainUnit's
+//-------------------------------------------------------------------------------------------------
+static Bool readPlainUnit( Drawable *draw, void *context )
+{
+	const Int localPlayerIndex = *static_cast<const Int *>( context );
+	if( !standsForPlainUnit( draw ) || draw->getObject()->getLayer() != LAYER_GROUND )
+		return FALSE;
+	draw->setShroudForDraw( shroudForDrawing( draw->getObject(), localPlayerIndex ), FALSE );
+	takeObjectForDraw( draw, draw->getObject() );
+	return TRUE;
+}
+
 /* A Play vs AI match as this pass sees it, for its ai.result: the armies after random was resolved, and
 	 the player's numbers as the score screen shows them.  The AI army is the first computer seat's, never a
 	 human's: a match with a second human seat (Team vs AI) has its partner before the bots. */
@@ -1071,11 +1173,12 @@ void GameClient::update( void )
 
 
 		// call the update for all client drawables
-		Drawable* draw = firstDrawable();
-		while (draw)
-		{	// update() could free the Drawable, so go ahead and grab 'next'
-			Drawable* next = draw->getNextDrawable();
-			prefetchDrawablesAfter( draw, WALK_OBJECTS );
+		const std::vector<DrawableID> &busyDrawables = walkDrawablesInJobs( WALK_OBJECTS, updatePlainUnit, &localPlayerIndex );
+		for( size_t busy = 0; busy < busyDrawables.size(); ++busy )
+		{
+			Drawable *draw = findDrawableByID( busyDrawables[ busy ] );
+			if( draw == NULL )
+				continue;		// freed by an earlier one's update
 #if defined(_DEBUG) || defined(_INTERNAL)
 			if (TheGlobalData->m_shroudOn)
 #else
@@ -1135,7 +1238,6 @@ void GameClient::update( void )
 				}
 			}
 			draw->updateDrawable();
-			draw = next;
 		}
 	}
 	GameEngine_notePark( PARK_DRAWABLES, parkStart );
@@ -1149,11 +1251,12 @@ void GameClient::update( void )
 	parkStart = Clock_Ticks();
 	Int wrecksLying = 0;
 	Drawable *oldestWreck = NULL;		// the list has the newest first
-	Drawable *nextDraw = NULL;
-	for( Drawable *draw = m_drawableList; draw; draw = nextDraw )
+	const std::vector<DrawableID> &unreadDrawables = walkDrawablesInJobs( WALK_OBJECTS, readPlainUnit, &localPlayerIndex );
+	for( size_t unread = 0; unread < unreadDrawables.size(); ++unread )
 	{
-		nextDraw = draw->getNextDrawable();		// a wreck that has gone is destroyed here
-		prefetchDrawablesAfter( draw, WALK_OBJECTS );
+		Drawable *draw = findDrawableByID( unreadDrawables[ unread ] );
+		if( draw == NULL )
+			continue;		// a wreck that has gone is destroyed here
 		Object *object = draw->getObject();
 		// An object that does not name this drawable back has been bound to another one, and destroying
 		// it destroyed that one only: this drawable's pointer outlived it.  The walk above only read the
@@ -1170,8 +1273,6 @@ void GameClient::update( void )
 			}
 			object = NULL;
 		}
-		Drawable::ObjectForDraw forDraw = draw->getObjectForDraw();
-		forDraw.hasObject = object != NULL;
 		if( object )
 		{
 			draw->setShroudForDraw( shroudForDrawing( object, localPlayerIndex ), object->isEffectivelyDead() );
@@ -1186,23 +1287,11 @@ void GameClient::update( void )
 				oldestWreck = draw;
 			}
 			// and the rest of what the scene asks of it
-			forDraw.awaitingBuilder = Object_isAwaitingBuilder( object->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ),
-																													object->getConstructionPercent() );
-			forDraw.empDisabled = object->isDisabledByType( DISABLED_EMP );
-			forDraw.outage = object->isKindOf( KINDOF_STRUCTURE )
-				&& ( object->isDisabledByType( DISABLED_UNDERPOWERED ) || object->isDisabledByType( DISABLED_SCRIPT_UNDERPOWERED )
-					|| object->isDisabledByType( DISABLED_HACKED ) );
-			const Player *player = object->getControllingPlayer();
-			forDraw.playerIndex = player->getPlayerIndex();
-			forDraw.skinPlayerIndex = TankSkin_seenPlayerIndex( object );
-			forDraw.playerColor = clientPlayerColor( player );
-			forDraw.safeOcclusionFrame = object->getSafeOcclusionFrame();
-			forDraw.layer = object->getLayer();
-			if( forDraw.layer != LAYER_GROUND )
-				forDraw.layerHeight = TheTerrainLogic->getLayerHeight( draw->getPosition()->x, draw->getPosition()->y, forDraw.layer );
-			draw->setObjectForDraw( forDraw );
+			takeObjectForDraw( draw, object );
 			continue;
 		}
+		Drawable::ObjectForDraw forDraw = draw->getObjectForDraw();
+		forDraw.hasObject = FALSE;
 		forDraw.awaitingBuilder = FALSE;
 		draw->setObjectForDraw( forDraw );
 		if( draw->isKeptWreck() )

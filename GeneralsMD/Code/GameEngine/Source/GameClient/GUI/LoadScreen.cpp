@@ -1714,6 +1714,8 @@ void LoadScreenBoard::fillBar( void )
 
 Bool LoadScreenBoard::settled( void ) const
 {
+	if( LoadBoard_unseen( m_barWall, Clock_Milliseconds() ) )
+		return TRUE;
 	if( m_barShown < (Real)min( max( m_localPercent, 0 ), 100 ) )
 		return FALSE;
 	// a scene that never stands a unit (a model missing) lights no team: two whole cycles end the wait

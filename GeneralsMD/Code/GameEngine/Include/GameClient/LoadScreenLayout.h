@@ -365,6 +365,15 @@ inline Real LoadBar_fill( Real shown, Int target, UnsignedInt ms )
 		return shown;
 	return min( goal, shown + LOAD_BAR_PERCENT_PER_SECOND * (Real)ms / 1000.0f );
 }
+
+/// a board not drawn for this long has nobody before it: a minimised window, an interface a film hides
+const UnsignedInt LOAD_UNSEEN_MS = 1000;
+
+/// nothing moves on a board that is not drawn, so a wait for it to finish would never end
+inline Bool LoadBoard_unseen( UnsignedInt lastDrawn, UnsignedInt now )
+{
+	return now - lastDrawn > LOAD_UNSEEN_MS;
+}
 /// name plates: kept between the header's glass and the foot's (board pixels)
 const Int LOAD_SHOWCASE_CLEAR_TOP = 140;
 const Int LOAD_SHOWCASE_CLEAR_BOTTOM = 878;

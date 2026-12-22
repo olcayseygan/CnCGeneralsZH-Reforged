@@ -97,7 +97,7 @@ void shell( void )
 {
 	const Int width = TheDisplay->getWidth();
 	const Int height = TheDisplay->getHeight();
-	// both are retail art an incomplete install may lack
+	// both are retail art a mod's archives may leave out
 	const Image *still = TheMappedImageCollection->findImageByName( "MainMenuBackdrop" );
 	if( still )
 		TheDisplay->drawImage( still, 0, 0, width, height );
@@ -2420,6 +2420,24 @@ Int trackedWidth( const UnicodeString &text, GameFont *font, Real tracking1080 )
 {
 	return trackedWidthOf( text, REAL_TO_INT( tracking1080 * boardFit( TheDisplay->getWidth(), TheDisplay->getHeight() ).scale + 0.5f ),
 		letterAdvance, font );
+}
+
+struct TrackedCapitals
+{
+	GameFont *font;
+	Real tracking1080;
+};
+
+static Int measureTrackedCapitals( const UnicodeString &text, void *context )
+{
+	const TrackedCapitals *style = static_cast< const TrackedCapitals * >( context );
+	return trackedWidth( capitals( text ), style->font, style->tracking1080 );
+}
+
+UnicodeString fitCapitals( const UnicodeString &text, GameFont *font, Int widest, Real tracking1080, const UnicodeString &shortForm )
+{
+	TrackedCapitals style = { font, tracking1080 };
+	return capitals( abbreviate( text, shortForm, widest, TheGlobalData->m_textLanguage, measureTrackedCapitals, &style ) );
 }
 
 Int drawTracked( const UnicodeString &text, GameFont *font, Int x, Int y, Color color, Real tracking1080 )

@@ -47,6 +47,7 @@ Data/Art/Textures/ReforgedGuardRing.tga
 Data/Art/Textures/ReforgedGuardShield.tga
 Data/Art/Textures/ReforgedHudAmericaCommandBar.dds
 Data/Art/Textures/ReforgedHudAmericaCommandBarNoTabs.dds
+Data/Art/Textures/ReforgedHudAmericaCommandBarNoTabsWide.dds
 Data/Art/Textures/ReforgedHudAmericaDirectStrike.dds
 Data/Art/Textures/ReforgedHudAmericaKeyGrid.dds
 Data/Art/Textures/ReforgedHudAmericaPingWheel.dds
@@ -60,6 +61,7 @@ Data/Art/Textures/ReforgedHudAmericaTalents.dds
 Data/Art/Textures/ReforgedHudBlankTexture.tga
 Data/Art/Textures/ReforgedHudChinaCommandBar.dds
 Data/Art/Textures/ReforgedHudChinaCommandBarNoTabs.dds
+Data/Art/Textures/ReforgedHudChinaCommandBarNoTabsWide.dds
 Data/Art/Textures/ReforgedHudChinaDirectStrike.dds
 Data/Art/Textures/ReforgedHudChinaKeyGrid.dds
 Data/Art/Textures/ReforgedHudChinaPingWheel.dds
@@ -75,6 +77,7 @@ Data/Art/Textures/ReforgedHudControlButtons.dds
 Data/Art/Textures/ReforgedHudDisconnectWindow.dds
 Data/Art/Textures/ReforgedHudGlaCommandBar.dds
 Data/Art/Textures/ReforgedHudGlaCommandBarNoTabs.dds
+Data/Art/Textures/ReforgedHudGlaCommandBarNoTabsWide.dds
 Data/Art/Textures/ReforgedHudGlaDirectStrike.dds
 Data/Art/Textures/ReforgedHudGlaKeyGrid.dds
 Data/Art/Textures/ReforgedHudGlaPingWheel.dds
@@ -5489,6 +5492,7 @@ Tools/versionUpdate/versionUpdate.dsp
 Tools/vfx_tune.py
 Tools/water_grid_oracle_extract.py
 Tools/water_preview.cpp
+Tools/wide_command_bar.py
 Tools/widechar_check.py
 Tools/widechar_check_allow.txt
 Tools/windows_view_diff.py

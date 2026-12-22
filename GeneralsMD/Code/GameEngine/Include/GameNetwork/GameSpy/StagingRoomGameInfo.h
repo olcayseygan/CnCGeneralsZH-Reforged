@@ -92,6 +92,8 @@ private:
 	AsciiString m_pingStr;
 	Int m_pingInt;
 	UnsignedShort m_ladderPort;
+	AsciiString m_modSet;
+	AsciiString m_modNames;
 
 	Int m_reportedNumPlayers;
 	Int m_reportedMaxPlayers;
@@ -133,6 +135,12 @@ public:
 	void setPingString( AsciiString pingStr );
 	inline AsciiString getPingString( void ) const { return m_pingStr; }
 	inline Int getPingAsInt( void ) const { return m_pingInt; }
+
+	/// the room's mods as the online server lists them (docs/plans/MOD-DISTRIBUTION.md): the set string the
+	/// join compares and its display form, both empty for a stock room
+	inline void setMods( const AsciiString &set, const AsciiString &names ) { m_modSet = set; m_modNames = names; }
+	inline const AsciiString &getModSet( void ) const { return m_modSet; }
+	inline const AsciiString &getModNames( void ) const { return m_modNames; }
 
 	virtual Bool amIHost( void ) const;															///< Convenience function - is the local player the game host?
 	

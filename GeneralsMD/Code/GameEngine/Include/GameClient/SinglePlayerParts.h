@@ -146,7 +146,7 @@ namespace SinglePlayerParts
 		GameFont *font = textFont( UIStyle::MENU_TEXT_LABEL, TRUE );
 		UnicodeString words = UIStyle::capitals( text );
 		if( widest > 0 && UIStyle::trackedWidth( words, font, UIStyle::MENU_LABEL_TRACKING ) > widest )
-			words = UIStyle::capitals( UIStyle::fitText( text, font, widest ) );
+			words = UIStyle::fitCapitals( text, font, widest, UIStyle::MENU_LABEL_TRACKING );
 		const Int w = UIStyle::trackedWidth( words, font, UIStyle::MENU_LABEL_TRACKING );
 		const Int left = align == MenuBox::LEFT ? x : align == MenuBox::CENTRE ? x - w / 2 : x - w;
 		UIStyle::drawTracked( words, font, left, middle - font->height / 2, color, UIStyle::MENU_LABEL_TRACKING );

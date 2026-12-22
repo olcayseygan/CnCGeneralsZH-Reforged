@@ -448,6 +448,11 @@ public:
 
 	ParticleSystemInfo();												///< to set defaults.
 
+	/** EA's heat haze: a card that bends the picture behind it instead of being drawn, marked by a texture
+		* whose name starts with SMUD.  A mod's own copy of that texture carries the mod's prefix.  The
+		* "HeatHaze = Yes" flag is another thing (ParticleSystemTemplate::isHeatHaze). */
+	Bool usesHazeTexture( void ) const;
+
 	// snapshot methods
 	virtual void crc( Xfer *xfer );
 	virtual void xfer( Xfer *xfer );

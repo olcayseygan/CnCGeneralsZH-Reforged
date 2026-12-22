@@ -1143,7 +1143,7 @@ static void setDefaults( void )
  		// Extra Animations (buildups) and Swaying Trees checkboxes
 		//
 		GadgetCheckBoxSetChecked( checkExtraAnimations, !TheGlobalData->m_useDrawModuleLOD);
-		// the fork's box: a stock OptionsMenu.wnd that wins over Run/Window has none
+		// the fork's box: a stock or modded OptionsMenu.wnd that wins over Run/Window has none
 		if( checkTreeSway )
 			GadgetCheckBoxSetChecked( checkTreeSway, TheGlobalData->m_useTreeSway);
 
@@ -1281,6 +1281,12 @@ static void fillCatalogWidgets( void )
 					GadgetComboBoxAddEntry( widget, TheGameText->fetch( key ), entryColor );
 				}
 				GadgetComboBoxSetSelectedPos( widget, optionEntryForValue( def, min( value, shownHi ) ) );
+				// a run with mods plays Classic alone (set_m_hudLayout): shown, greyed, and never read back
+				if( strcmp( def.iniKey, "HudLayout" ) == 0 && !TheGlobalData->m_mods.empty() )
+				{
+					GadgetComboBoxSetSelectedPos( widget, optionEntryForValue( def, HUD_LAYOUT_RETAIL ) );
+					widget->winEnable( FALSE );
+				}
 				break;
 			}
 
@@ -1367,6 +1373,9 @@ static void readCatalogWidgets( OptionPreferences &out )
 			continue;
 		}
 
+		// the Classic a run with mods shows is that run's, not the player's pick
+		if( strcmp( def.iniKey, "HudLayout" ) == 0 && !TheGlobalData->m_mods.empty() )
+			continue;
 		// A hidden, unfilled combo must not overwrite the player's opt-in.
 		if (strcmp(def.iniKey, "CloudStyle") == 0 && !HazardCloud::Supported())
 			continue;
@@ -1701,6 +1710,51 @@ static void saveAudioOutputOptions( OptionPreferences &out )
 	}
 }
 
+//-------------------------------------------------------------------------------------------------
+/** The menus' map, outside the catalog for the endpoint's reason: Options.ini keeps a name ("" for
+	* Zero Hour's, "Generals", a mod's folder), and the list is whatever this run can load. */
+//-------------------------------------------------------------------------------------------------
+static const char *const MENU_BACKGROUND_KEY = "MenuBackground";
+static std::vector< MenuBackground > menuBackgrounds;
+static Int menuBackgroundShown = 0;
+
+static void fillMenuBackgroundList( void )
+{
+	GameWindow *combo = audioOutputWidget( "OptionsMenu.wnd:ComboBoxMenuBackground" );
+	OptionPreferences::const_iterator saved = pref->find( MENU_BACKGROUND_KEY );
+	const AsciiString savedKey = saved != pref->end() ? saved->second : AsciiString();
+	Shell_menuBackgrounds( menuBackgrounds );
+	GadgetComboBoxReset( combo );
+	menuBackgroundShown = 0;
+	for( size_t entry = 0; entry < menuBackgrounds.size(); ++entry )
+	{
+		GadgetComboBoxAddEntry( combo, menuBackgrounds[ entry ].name, MENU_ENTRY_COLOR );
+		if( menuBackgrounds[ entry ].key.compareNoCase( savedKey.str() ) == 0 )
+			menuBackgroundShown = (Int)entry;
+	}
+	GadgetComboBoxSetSelectedPos( combo, menuBackgroundShown );
+}
+
+static void saveMenuBackground( OptionPreferences &out )
+{
+	Int index = -1;
+	GadgetComboBoxGetSelectedPos( audioOutputWidget( "OptionsMenu.wnd:ComboBoxMenuBackground" ), &index );
+	if( index < 0 || index >= (Int)menuBackgrounds.size() || index == menuBackgroundShown )
+		return;
+	out[ MENU_BACKGROUND_KEY ] = menuBackgrounds[ index ].key;
+	Shell_useMenuBackground( menuBackgrounds[ index ].key );
+	menuBackgroundShown = index;
+	// the map behind the menus changes now; a match's options leave it for the next menu
+	if( TheGameLogic->isInGame() && TheGameLogic->getGameMode() == GAME_SHELL )
+	{
+		TheMessageStream->appendMessage( GameMessage::MSG_CLEAR_GAME_DATA );
+		TheWritableGlobalData->m_pendingFile = TheGlobalData->m_shellMapName;
+		InitRandom( 0 );
+		GameMessage *newGame = TheMessageStream->appendMessage( GameMessage::MSG_NEW_GAME );
+		newGame->appendIntegerArgument( GAME_SHELL );
+	}
+}
+
 static void saveOptions( void )
 {
 	Int index;
@@ -1737,6 +1791,7 @@ static void saveOptions( void )
 	//-------------------------------------------------------------------------------------------------
 	// speaker setup and endpoint, in place of EA's surround check box
 	saveAudioOutputOptions( *pref );
+	saveMenuBackground( *pref );
 
 	//-------------------------------------------------------------------------------------------------
 	// language filter
@@ -6657,6 +6712,23 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 	UnicodeString releaseVersion;
 	releaseVersion.translate( TheVersion->getReleaseVersion() );
 	versionString.concat( releaseVersion );
+	if (TheGlobalData->m_modName.isNotEmpty())
+	{
+		// the label is one line under the menu; a long -mod list keeps its start, the replay keeps all of it
+		const Int MAX_MOD_CHARS = 48;
+		UnicodeString mods = TheVersion->getUnicodeModName();
+		if (mods.getLength() > MAX_MOD_CHARS)
+		{
+			UnicodeString cut;
+			for (Int i = 0; i < MAX_MOD_CHARS - 3; ++i)
+				cut.concat( mods.getCharAt( i ) );
+			cut.concat( u"..." );
+			mods = cut;
+		}
+		versionString.concat( u" [" );
+		versionString.concat( mods );
+		versionString.concat( u"]" );
+	}
 
 	if (TheVersion->showFullVersion())
 	{
@@ -6794,6 +6866,7 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 	fillMonitorList();
 	fillResolutionList( selectedMonitor(), TheDisplay->getWidth(), TheDisplay->getHeight() );
 	fillAudioOutputLists();
+	fillMenuBackgroundList();
 
 	// set the display detail
 	GadgetComboBoxReset(comboBoxDetail);

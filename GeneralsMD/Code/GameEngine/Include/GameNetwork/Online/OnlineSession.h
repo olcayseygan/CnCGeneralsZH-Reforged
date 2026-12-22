@@ -225,6 +225,9 @@ struct OnlineSession
 	// a new room, game or match refused with code maintenance, until a screen takes it: OnlineTakeMaintenanceRefusal
 	Bool maintenanceRefused;
 	std::string maintenanceUntil;
+	// a game.join refused with code mods, the room's set and names, until the lobby takes it: OnlineTakeModsRefusal
+	Bool modsRefused;
+	std::string modsRefusedSet, modsRefusedNames;
 
 	// the account
 	Bool authed;						///< auth.ok arrived

@@ -30,6 +30,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
 #include "GameClient/ChallengeGenerals.h"
+#include "Common/FileSystem.h"
 
 #ifdef _INTERNAL
 // for occasional debugging...
@@ -45,7 +46,7 @@ ChallengeGenerals *createChallengeGenerals( void )
 }
 
 
-ChallengeGenerals::ChallengeGenerals()
+ChallengeGenerals::ChallengeGenerals() : m_currentSet( 0 )
 {
 	//ctor
 }
@@ -61,6 +62,69 @@ void ChallengeGenerals::init( void )
 {
 	INI ini;
 	ini.load( AsciiString( "Data\\INI\\ChallengeMode.ini" ), INI_LOAD_OVERWRITE, NULL );
+	m_sets.assign( 1, std::vector< GeneralPersona >( m_position, m_position + NUM_GENERALS ) );
+	m_setMods.assign( 1, -1 );
+
+	// a mod's own generals are a set of their own, read with its names, beside retail's and never over them
+	for( Int mod = 0; TheGlobalData && TheGlobalData->m_modFactions && mod < (Int)TheGlobalData->m_mods.size(); ++mod )
+	{
+		AsciiString path;
+		path.format( "Data\\INI\\M%d~ChallengeMode.ini", mod + 1 );
+		if( !TheFileSystem->doesFileExist( path.str() ) )
+			continue;
+		for( Int i = 0; i < NUM_GENERALS; ++i )
+			m_position[ i ] = GeneralPersona();
+		TheModNamespace.setActive( mod );
+		INI modIni;
+		modIni.load( path, INI_LOAD_OVERWRITE, NULL );
+		TheModNamespace.setActive( -1 );
+		for( Int i = 0; i < NUM_GENERALS; ++i )
+		{
+			if( m_position[ i ].m_strCampaign.isEmpty() )
+				continue;
+			AsciiString campaign;
+			campaign.format( "M%d~%s", mod + 1, m_position[ i ].m_strCampaign.str() );
+			m_position[ i ].m_strCampaign = campaign;
+		}
+		m_sets.push_back( std::vector< GeneralPersona >( m_position, m_position + NUM_GENERALS ) );
+		m_setMods.push_back( mod );
+		DEBUG_LOG(( "MODNS M%d~ ChallengeMode.ini: a challenge set of its own\n", mod + 1 ));
+	}
+	m_currentSet = 0;
+	std::copy( m_sets[ 0 ].begin(), m_sets[ 0 ].end(), m_position );
+}
+
+Int ChallengeGenerals::getSetMod( Int set ) const
+{
+	return set >= 0 && set < (Int)m_setMods.size() ? m_setMods[ set ] : -1;
+}
+
+void ChallengeGenerals::selectSet( Int set )
+{
+	if( set < 0 || set >= (Int)m_sets.size() || set == m_currentSet )
+		return;
+	m_currentSet = set;
+	std::copy( m_sets[ set ].begin(), m_sets[ set ].end(), m_position );
+}
+
+/// with shownFirst the shown set first, so a persona found there is one of m_position as before; then the
+/// others.  Without it retail's first and the mods' in -mod order, the same on every machine whatever its menu shows
+const GeneralPersona* ChallengeGenerals::findPersona( PersonaField field, const AsciiString& name, Bool shownFirst ) const
+{
+	for( Int set = shownFirst ? -1 : 0; set < (Int)m_sets.size(); ++set )
+	{
+		if( shownFirst && set == m_currentSet )
+			continue;
+		const GeneralPersona *personas = set < 0 ? m_position : &m_sets[ set ][ 0 ];
+		for( Int i = 0; i < NUM_GENERALS; ++i )
+		{
+			const AsciiString &value = field == PERSONA_CAMPAIGN ? personas[ i ].getCampaign()
+				: field == PERSONA_GENERAL ? personas[ i ].getBioName() : personas[ i ].getPlayerTemplateName();
+			if( value.compareNoCase( name.str() ) == 0 )
+				return &personas[ i ];
+		}
+	}
+	return NULL;
 }
 
 
@@ -157,34 +221,18 @@ void INI::parseChallengeModeDefinition( INI* ini )
 
 const GeneralPersona* ChallengeGenerals::getPlayerGeneralByCampaignName( AsciiString name ) const 
 {
-	for (Int i = 0; i < NUM_GENERALS; i++)
-	{
-		AsciiString campaignName = m_position[i].getCampaign();
-		if (campaignName.compareNoCase( name.str() ) == 0)
-			return &m_position[i];
-	}
-	DEBUG_ASSERTCRASH(NULL, ("Can't find General by Campaign Name"));
-	return NULL;
+	const GeneralPersona *persona = findPersona( PERSONA_CAMPAIGN, name, TRUE );
+	DEBUG_ASSERTCRASH(persona, ("Can't find General by Campaign Name"));
+	return persona;
 }
 
 const GeneralPersona* ChallengeGenerals::getGeneralByGeneralName( AsciiString name ) const
 {
-	for (Int i = 0; i < NUM_GENERALS; i++)
-	{
-		AsciiString generalName = m_position[i].getBioName();
-		if (generalName.compareNoCase( name.str() ) == 0)
-			return &m_position[i];
-	}
-	return NULL;
+	return findPersona( PERSONA_GENERAL, name, TRUE );
 }
 
+/// logic's locked-general check and the lobbies read it, so never in the menu's order
 const GeneralPersona* ChallengeGenerals::getGeneralByTemplateName( AsciiString name ) const
 {
-	for (Int i = 0; i < NUM_GENERALS; i++)
-	{
-		AsciiString templateName = m_position[i].getPlayerTemplateName();
-		if (templateName.compareNoCase( name.str() ) == 0)
-			return &m_position[i];
-	}
-	return NULL;
+	return findPersona( PERSONA_TEMPLATE, name, FALSE );
 }

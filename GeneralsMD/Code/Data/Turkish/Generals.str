@@ -15727,6 +15727,14 @@ GUI:AudioDeviceDefault
 "Varsayılan"
 END
 
+GUI:MenuBackground
+"Menü Haritası"
+END
+
+TOOLTIP:MenuBackground
+"Menülerin arkasında dönen savaş."
+END
+
 GUI:SpeakerType
 "Hoparlör Düzeni"
 END
@@ -23447,6 +23455,10 @@ OPTIONTIP:AnnouncerVolume
 "Kıyamet, Art of Defense ve Direct Strike'ta anları duyuran ses. En alta çekince susar."
 END
 
+OPTIONTIP:MenuBackground
+"Menülerin arkasında oynayan savaş: Zero Hour'unki, ilk Generals'ınki ya da yüklü bir modun getirdiği."
+END
+
 OPTIONTIP:AudioDevice
 "Sesin çıktığı hoparlör ya da kulaklık. Varsayılan, kulaklık takınca Windows'u izler."
 END
@@ -23721,6 +23733,30 @@ GUI:LobbyOtherBuild
 "Başka sürüm"
 END
 
+GUI:LobbyFilterAll
+"Tümü"
+END
+
+GUI:LobbyFilterStock
+"Modsuz"
+END
+
+GUI:LobbyFilterModded
+"Modlu"
+END
+
+GUI:LobbyRoomNeedsMods
+"Bu oda %s istiyor. Launcher'dan kurup oyunu onlarla başlat."
+END
+
+GUI:LobbyRoomNoMods
+"Bu oda modsuz oynanıyor. Katılmak için oyunu modsuz başlat."
+END
+
+GUI:OnlineWithoutMods
+"Modsuz oynanır"
+END
+
 GUI:LobbyPassword
 "Şifre"
 END
@@ -23903,6 +23939,10 @@ GUI:SPArmySuperweapon
 "Süper Silah"
 END
 
+GUI:SPArmySuperweapon_Short
+"Süper S."
+END
+
 GUI:SPArmyTank
 "Tank"
 END
@@ -23921,6 +23961,22 @@ END
 
 GUI:SPArmyDemolition
 "Yıkım"
+END
+
+GUI:SPArmySpecialWeapons
+"Özel Silahlar"
+END
+
+GUI:SPArmySpecialWeapons_Short
+"Özel S."
+END
+
+GUI:SPArmySalvage
+"Hurda"
+END
+
+GUI:SPArmyArmor
+"Zırh"
 END
 
 GUI:SPReplays

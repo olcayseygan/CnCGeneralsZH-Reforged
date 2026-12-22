@@ -195,6 +195,7 @@ GROUP_LAYOUT = [
     ("PageSystem", [
         ("GUI:OptionsHeadGame", [
             combo("Language", "LabelLanguage", "ComboBoxLanguage"),
+            combo("MenuBackground", "LabelMenuBackground", "ComboBoxMenuBackground"),
             combo("GameSpeedMissions", "LabelGameSpeedMissions", "ComboGameSpeedMissions"),
             check("SkipIntro", "CheckSkipIntro"),
             check("SkipCutscenes", "CheckSkipCutscenes"),
@@ -484,6 +485,9 @@ NEW_VIEWS = [
     # the catalog's FrameGeneration row, a picture between every two drawn (2026-12-20)
     ("CHECK", "CheckFrameGeneration", "GUI:FrameGeneration"),
     # the catalog's TouchLayout row, the phone's PC or Android match controls (2026-12-11); shown under touch only
+    # the menus' map: Zero Hour's, the base game's or a mod's, filled by OptionsMenu.cpp (2026-12-21)
+    ("LABEL", "LabelMenuBackground", "GUI:MenuBackground"),
+    ("COMBO", "ComboBoxMenuBackground", None),
     ("LABEL", "LabelTouchLayout", "GUI:TouchLayout"),
     ("COMBO", "ComboBoxTouchLayout", None),
     # the catalog's TargetMarkers row, Reforged or Classic power markers (2026-12-07)
@@ -1120,9 +1124,9 @@ def selfcheck():
     # (2026-12-12), Squad Builds (2026-12-12), Toxin Clouds back on the page (2026-12-18), 3D Grass,
     # Tree Canopy Lighting and Leaf Lighting (2026-12-18), less the two 45 degree snap boxes that Ctrl
     # replaced (GitHub #292, #300), the four foliage boxes as one Foliage Quality (2026-12-19) and
-    # Render Scale, Upscaler, Sharpening, Sun Size and Graphics API (2026-12-20)
-    if len(stems) != 126:
-        problems.append("%d settings on the screen, expected 126" % len(stems))
+    # Render Scale, Upscaler, Sharpening, Sun Size and Graphics API (2026-12-20), Menu Map (2026-12-21)
+    if len(stems) != 127:
+        problems.append("%d settings on the screen, expected 127" % len(stems))
     for stem in stems:
         for table, language in ((keys, "Patch.str"), (turkish, "Turkish/Generals.str")):
             if "OPTIONTIP:%s" % stem not in table:

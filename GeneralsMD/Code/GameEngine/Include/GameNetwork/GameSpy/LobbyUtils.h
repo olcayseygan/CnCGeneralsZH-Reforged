@@ -89,6 +89,11 @@ void LobbySetJoiningGame( Int gameID );
 	 list's names and profile IDs were packed together (GameSpyInfo::setGameOptions) listed an open seat
 	 as a computer. */
 Bool LobbyGameFull( const GameSpyStagingRoom *game );
+/// the line a Join refused for mods shows: the room's mods when ours differ, "played without mods" for a stock
+/// room while we have some; empty when the two sets agree (docs/plans/MOD-DISTRIBUTION.md)
+UnicodeString LobbyRoomModsRefusal( const GameSpyStagingRoom *room );
+/// the same line for a set and its names, as the server's refusal (code mods) carries them
+UnicodeString LobbyModsRefusal( const AsciiString &set, const AsciiString &names );
 
 /* The game lists in the menu language (MENU-REDESIGN.md package 10, screens/game-lists/README-game-lists.md):
 	 the online Custom games page and the LAN lobby draw their lists, the picked game and the heads with these,
@@ -117,6 +122,7 @@ struct LobbyGameRow
 	UnicodeString name;
 	UnicodeString map;
 	Int mode;
+	UnicodeString mods;			///< a modded online room's mods, shown in the mode column; empty for a stock room
 	Int seated;
 	Int seats;
 	Int ping;					///< ms, -1 unknown
@@ -134,6 +140,8 @@ void LobbyDrawGameFoot( GameWindow *list, Bool lockShown, const UnicodeString &e
 Bool LobbySortByColumn( Int column );
 /// the column the online list is sorted by
 Int LobbySortedColumn( void );
+/// a click on the online list's head row at a board point: TRUE when it picked All, Stock or Modded
+Bool LobbyModsFilterClick( Int boardX, Int boardY );
 
 /** The platform letter (NetPlatform.h) a network seat's player plays on: in a LAN game what his last LAN
 	 message said, online what the server relayed on his card.  0 for a computer, an empty seat, an older

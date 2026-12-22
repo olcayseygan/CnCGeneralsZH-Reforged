@@ -571,6 +571,9 @@ namespace UIStyle
 		* after each letter at 1080, scaled with the board.  Returns the width drawn. */
 	Int drawTracked( const UnicodeString &text, GameFont *font, Int x, Int y, Color color, Real tracking1080 );
 	Int trackedWidth( const UnicodeString &text, GameFont *font, Real tracking1080 );
+	/// text in capitals, abbreviated as fitText does but measured as drawTracked draws it, letter spacing included
+	UnicodeString fitCapitals( const UnicodeString &text, GameFont *font, Int widest, Real tracking1080,
+		const UnicodeString &shortForm = UnicodeString::TheEmptyString );
 	/// the pure part: the letters' advances summed, trackingPx between each two
 	Int trackedWidthOf( const UnicodeString &text, Int trackingPx, TextMeasure measure, void *context );
 	const Real MENU_LABEL_TRACKING = 1.2f;		///< the 14 px capitals' spacing at 1080

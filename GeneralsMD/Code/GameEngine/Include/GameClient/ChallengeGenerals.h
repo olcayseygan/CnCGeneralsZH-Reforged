@@ -34,6 +34,7 @@
 
 
 // INCLUDES //////////////////////////////////////////////////////////////////////////////////
+#include <vector>
 #include "Common/GameType.h"
 #include "Common/Overridable.h"
 
@@ -124,7 +125,14 @@ class ChallengeGenerals
 {
 
 private:
-	/*const*/ GeneralPersona m_position[ NUM_GENERALS ];
+	/*const*/ GeneralPersona m_position[ NUM_GENERALS ];		///< the set the menu shows, a copy of one of m_sets
+	/// [0] retail's ChallengeMode.ini, [1 + n] the n-th -mod's own, when it ships one; its campaigns are "M<n+1>~..."
+	std::vector< std::vector< GeneralPersona > > m_sets;
+	std::vector< Int > m_setMods;		///< m_sets' -mod index, -1 for retail's
+	Int m_currentSet;
+
+	enum PersonaField { PERSONA_CAMPAIGN, PERSONA_GENERAL, PERSONA_TEMPLATE };
+	const GeneralPersona* findPersona( PersonaField field, const AsciiString& name, Bool shownFirst ) const;
 	Int m_PlayerTemplateNum;		// the template number as ThePlayerTemplateStore has it
 	GameDifficulty m_currentDifficulty; // the last selected game difficulty for the challenge generals
 
@@ -137,6 +145,12 @@ public:
 
 	void init( void );
 	const GeneralPersona* getChallengeGenerals() const { return m_position; }
+	const GeneralPersona* getRetailGenerals() const { return &m_sets[ 0 ][ 0 ]; }	///< what logic reads, whatever the menu shows
+	/// retail's set and each mod's that ships a ChallengeMode.ini; the menu switches between them
+	Int getSetCount( void ) const { return (Int)m_sets.size(); }
+	Int getCurrentSet( void ) const { return m_currentSet; }
+	Int getSetMod( Int set ) const;			///< -1 for retail's, else the -mod index
+	void selectSet( Int set );
 	const FieldParse* getFieldParse( void ) const { return s_fieldParseTable; }	// for INI file parsing
 	const GeneralPersona* getPlayerGeneralByCampaignName( AsciiString name ) const;
 	const GeneralPersona* getGeneralByGeneralName( AsciiString name ) const;

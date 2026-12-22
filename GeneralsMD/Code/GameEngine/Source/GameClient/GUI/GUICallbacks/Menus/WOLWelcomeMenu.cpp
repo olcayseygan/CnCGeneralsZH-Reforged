@@ -39,6 +39,7 @@
 #include <vector>
 
 #include "Lib/Clock.h"
+#include "Common/CommandLine.h"
 #include "Common/GameEngine.h"
 #include "Common/GameState.h"
 #include "Common/GameSpyMiscPreferences.h"
@@ -164,12 +165,18 @@ static Bool inParty( void )
 	return party.size() >= 2;
 }
 
-/// Find match also waits out the server's lock on a player who left a ranked match, and a party
+/// a run with mods loaded plays custom rooms only: Quick Match and Play vs AI are stock (docs/plans/MOD-DISTRIBUTION.md)
+static Bool modsLoaded( void )
+{
+	return CommandLine_modSet().isNotEmpty();
+}
+
+/// Find match also waits out the server's lock on a player who left a ranked match, a party and loaded mods
 static void applyControls( void )
 {
 	const Bool party = inParty();
 	if (buttonQuickMatch)
-		buttonQuickMatch->winEnable( s_controlsLive && OnlineGetQuickMatchLockSeconds() == 0 && !party );
+		buttonQuickMatch->winEnable( s_controlsLive && OnlineGetQuickMatchLockSeconds() == 0 && !party && !modsLoaded() );
 	if (GameWindow *tab = hubWindow( "TabQuickMatch" ))
 		tab->winEnable( !party );
 	if (buttonLobby)
@@ -1323,7 +1330,8 @@ static void refreshCards( void )
 	// clear of LEAVE at its right
 	ai.facts = OnlineTeamAIAvailable() ? 4 : 3;
 	const Bool leaveShown = buttonLeaveParty && !buttonLeaveParty->winIsHidden();
-	const UnicodeString &aiLine = !s_aiRefusal.isEmpty() ? s_aiRefusal : !s_aiWaitLine.isEmpty() ? s_aiWaitLine : s_teamLine;
+	const UnicodeString withoutMods = modsLoaded() ? TheGameText->fetch( "GUI:OnlineWithoutMods" ) : UnicodeString::TheEmptyString;
+	const UnicodeString &aiLine = !withoutMods.isEmpty() ? withoutMods : !s_aiRefusal.isEmpty() ? s_aiRefusal : !s_aiWaitLine.isEmpty() ? s_aiWaitLine : s_teamLine;
 	setCardStatus( ai, aiLine, leaveShown ? 126 : 0 );
 
 	HubCard &qm = s_cards[ CARD_QUICK_MATCH ];
@@ -1353,6 +1361,8 @@ static void refreshCards( void )
 		text.format( TheGameText->fetch( "GUI:OnlineHubQuickMatchLocked" ), lock / SECONDS_PER_MINUTE, lock % SECONDS_PER_MINUTE );
 	else if (inParty())
 		text = TheGameText->fetch( "GUI:OnlineInParty" );		// Find match greyed: Quick Match is one player's
+	else if (modsLoaded())
+		text = withoutMods;
 	setCardStatus( qm, text );
 
 	HubCard &custom = s_cards[ CARD_CUSTOM ];
@@ -2884,7 +2894,7 @@ void WOLWelcomeMenuUpdate( WindowLayout * layout, void *userData)
 			if (buttonPlayAI)
 			{
 				const Bool answerAwaited = WOLPlayVsAIUpdate();
-				buttonPlayAI->winEnable( !answerAwaited && !s_joiningRoom && !buttonPushed );		// pushed: a match loads
+				buttonPlayAI->winEnable( !answerAwaited && !s_joiningRoom && !buttonPushed && !modsLoaded() );		// pushed: a match loads
 			}
 			if (!buttonPushed)
 				updateTeam( s_cards[ CARD_AI ].window );

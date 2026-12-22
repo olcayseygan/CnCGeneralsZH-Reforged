@@ -2581,7 +2581,7 @@ static void walkSunMapCasters( Int index, void *context )
 }
 
 /** See W3DParticleSys.h.  A ground-aligned system is a decal already, fire is additive and casts
-	* nothing, and the heat haze's texture names start with SMUD, as doParticles tests.  The particles
+	* nothing, and heat haze only bends what is behind it.  The particles
 	* are walked on the job pool, each system into room reserved for it in list order, and the gaps
 	* the faint ones leave are closed in the same order, so the list is the one a serial walk makes. */
 const std::vector<W3DParticleSystemManager::SunMapCaster> &W3DParticleSystemManager::getSunMapCasters( void )
@@ -2598,7 +2598,7 @@ const std::vector<W3DParticleSystemManager::SunMapCaster> &W3DParticleSystemMana
 		if (sys->getShaderType() != ParticleSystemInfo::ALPHA || !sys->shouldBillboard()
 				|| sys->isUsingStreak() || sys->isUsingSmudge() || sys->getTemplate()->isEmissive())
 			continue;
-		if (*((UnsignedInt *)sys->getParticleTypeName().str()) == 0x44554D53)
+		if (sys->usesHazeTexture())
 			continue;
 
 		SunMapWalk walk;
@@ -2716,7 +2716,7 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 		if (replaceLegacyVesselFoam(sys, m_frameView[ v ].owner))
 			continue;
 #endif
-		if (*((UnsignedInt *)sys->getParticleTypeName().str()) == 0x44554D53)
+		if (sys->usesHazeTexture())
 			continue;
 
 		BillboardFill fill;
@@ -2851,8 +2851,7 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 			continue;
 #endif
 
-		//temporary hack that checks if texture name starts with "SMUD" - if so, we can assume it's a smudge type
-		if (/*sys->isUsingSmudge()*/ *((UnsignedInt *)sys->getParticleTypeName().str()) == 0x44554D53)
+		if (sys->usesHazeTexture())
 		{
 			if (TheSmudgeManager && ((W3DSmudgeManager*)TheSmudgeManager)->getHardwareSupport() && TheGlobalData->m_useHeatEffects)
 			{

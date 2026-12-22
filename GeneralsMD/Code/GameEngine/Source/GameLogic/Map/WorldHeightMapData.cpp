@@ -34,6 +34,7 @@
 #include "Common/Dict.h"
 #include "Common/Errors.h"
 #include "Common/GlobalData.h"
+#include "Common/INI.h"
 #include "Common/MapObject.h"
 #include "Common/MapReaderWriterInfo.h"
 #include "Common/ThingFactory.h"
@@ -307,8 +308,10 @@ Bool WorldHeightMapData::ParseObjectData(DataChunkInput &file, DataChunkInfo *in
 	}
 
 	Real angle = file.readReal();
-	Int flags = file.readInt(); 
+	Int flags = file.readInt();
 	AsciiString name = file.readAsciiString();
+	if (TheModNamespace.getMapMod() >= 0)
+		name = TheModNamespace.modName( TheModNamespace.getMapMod(), MODNAME_OBJECT, name );
 	Dict d;
 	if (readDict)
 	{

@@ -953,6 +953,14 @@ GUI:AudioDeviceDefault
 "Default"
 END
 
+GUI:MenuBackground
+"Menu Map"
+END
+
+TOOLTIP:MenuBackground
+"The battle running behind the menus."
+END
+
 GUI:SpeakerType
 "Speaker Setup"
 END
@@ -9268,6 +9276,10 @@ OPTIONTIP:AnnouncerVolume
 "The voice that calls the moments of Apocalypse, Art of Defense and Direct Strike. All the way down silences it."
 END
 
+OPTIONTIP:MenuBackground
+"The battle that plays behind the menus: Zero Hour's, the original Generals one, or one a loaded mod brings."
+END
+
 OPTIONTIP:AudioDevice
 "The speakers or headset the game plays through. Default follows Windows when you plug in a headset."
 END
@@ -9546,6 +9558,30 @@ GUI:LobbyOtherBuild
 "Other build"
 END
 
+GUI:LobbyFilterAll
+"All"
+END
+
+GUI:LobbyFilterStock
+"Stock"
+END
+
+GUI:LobbyFilterModded
+"Modded"
+END
+
+GUI:LobbyRoomNeedsMods
+"This room needs %s. Install them in the launcher and start the game with them."
+END
+
+GUI:LobbyRoomNoMods
+"This room is played without mods. Start the game without them to join."
+END
+
+GUI:OnlineWithoutMods
+"Played without mods"
+END
+
 GUI:LobbyPassword
 "Password"
 END
@@ -9728,6 +9764,10 @@ GUI:SPArmySuperweapon
 "Superweapon"
 END
 
+GUI:SPArmySuperweapon_Short
+"Super Wpn."
+END
+
 GUI:SPArmyTank
 "Tank"
 END
@@ -9746,6 +9786,22 @@ END
 
 GUI:SPArmyDemolition
 "Demolition"
+END
+
+GUI:SPArmySpecialWeapons
+"Special Weapons"
+END
+
+GUI:SPArmySpecialWeapons_Short
+"Spec. Wpn."
+END
+
+GUI:SPArmySalvage
+"Salvage"
+END
+
+GUI:SPArmyArmor
+"Armor"
 END
 
 GUI:SPReplays

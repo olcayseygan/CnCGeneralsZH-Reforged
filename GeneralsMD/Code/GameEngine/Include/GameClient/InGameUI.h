@@ -2036,6 +2036,9 @@ extern void HudReadout_draw( DisplayString *text, const IRegion2D &cell, HudRead
 	* "$ 10,000", grouped where the scheme groups it. */
 extern UnicodeString HudMoney_format( Int amount );
 
+/// a player's name, his seat's number behind it where another one in the match has the same ("Hard AI 2")
+extern UnicodeString HudSeat_name( Player *player );
+
 /* Space during a mission's scripted scene skips it: in a campaign or Challenge mission played alone, while
 	* a script holds the input and the letterbox is up, the scene plays out as fast as the machine goes, drawn
 	* ten times a second and without its sounds, until the script hands the controls back.  Only the pace

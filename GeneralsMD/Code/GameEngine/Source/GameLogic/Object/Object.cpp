@@ -5401,7 +5401,9 @@ void Object::onCapture( Player *oldOwner, Player *newOwner )
 
 	// this gets the new owner some points
 	newOwner->getScoreKeeper()->addObjectCaptured(this);
-	if( isKindOf( KINDOF_STRUCTURE ) && oldOwner != newOwner && newOwner->isPlayableSide() )
+	// a beaten player's buildings pass to an ally (Player::surrender), which is no capture to tell
+	if( isKindOf( KINDOF_STRUCTURE ) && oldOwner != newOwner && newOwner->isPlayableSide()
+			&& oldOwner->getRelationship( newOwner->getDefaultTeam() ) != ALLIES )
 		MatchMessages_note( NOTE_CAPTURED, newOwner, MatchMessages_picture( getTemplate() ), 0,
 			oldOwner->isPlayableSide() ? oldOwner : NULL, getPosition() );
 

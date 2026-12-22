@@ -214,7 +214,9 @@ static Bool callUnder( const ICoord2D &mouse, Player *local, HudCall *call )
 		call->other = isCash ? 0 : local->getEnergy()->getConsumption();
 		return TRUE;
 	}
-	return buttonCall( TheWindowManager->getWindowUnderCursor( mouse.x, mouse.y, TRUE ), local, call );
+	// a greyed button is never the window under the cursor, whatever is asked of the manager, but its holder is
+	GameWindow *under = TheWindowManager->getWindowUnderCursor( mouse.x, mouse.y );
+	return buttonCall( under != NULL ? under->winPointInChild( mouse.x, mouse.y, TRUE ) : NULL, local, call );
 }
 
 Bool HudCall_press( const ICoord2D &mouse )

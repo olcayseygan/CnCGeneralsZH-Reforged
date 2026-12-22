@@ -34,6 +34,7 @@
 #include "GameClient/GroupPanel.h"
 #include "GameClient/GUICallbacks.h"
 #include "GameClient/Image.h"
+#include "GameClient/InGameUI.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/PlayerColorScheme.h"
 #include "GameClient/TouchControls.h"
@@ -180,6 +181,7 @@ namespace
 		{ 722.0f, 758.0f, 136.0f, 40.0f },
 		{ 1232.0f, 758.0f, 138.0f, 40.0f },
 	};
+	const Place WATCHERS_KEY = { 580.0f, 758.0f, 278.0f, 40.0f };	///< the one audience of a watcher, over both audience keys' seats
 	const char *const BOX_KEY_ART[ BOX_KEY_COUNT ] = { "ProChatUp", "ProChatDown", "ProChatNewest", "ProChatKey", "ProChatKey", "ProChatClear" };
 	const Place BADGE = { 1349.0f, 692.0f, 24.0f, 18.0f };	///< the count of newer lines, on the newest key's corner
 
@@ -399,7 +401,7 @@ static Line chatLine( Player *from, Bool toAllies )
 		if( UIStyle::isAdminNick( nick ) )
 			addWords( line, UnicodeString( u"ADMIN" ), CHIP_SIZE, GAP, MONEY, Part::CHIP );
 	}
-	UnicodeString name = from->getPlayerDisplayName();
+	UnicodeString name = HudSeat_name( from );
 	name.concat( u':' );
 	addWords( line, name, CHAT_SIZE, NAME_GAP, UIStyle::readable( clientPlayerColor( from ) ) );
 	return line;
@@ -715,7 +717,7 @@ Bool MatchMessages_note( MatchNote event, Player *who, const Image *picture, Int
 	if( line.hasPlace )
 		line.place = *place;
 	addFace( line, who, FACE_WIDTH, FACE_HEIGHT, FACE_GAP );
-	addWords( line, who->getPlayerDisplayName(), FEED_NAME, GAP, UIStyle::readable( clientPlayerColor( who ) ) );
+	addWords( line, HudSeat_name( who ), FEED_NAME, GAP, UIStyle::readable( clientPlayerColor( who ) ) );
 	addPicture( line, picture, PICTURE_WIDTH, PICTURE_HEIGHT, PICTURE_GAP );
 	if( event == NOTE_RANK )
 	{
@@ -739,7 +741,7 @@ Bool MatchMessages_note( MatchNote event, Player *who, const Image *picture, Int
 	{
 		addPicture( line, mapped( "ReforgedChatArrow" ), ARROW_WIDTH, ARROW_HEIGHT, ARROW_GAP, LINK, Part::PICTURE );
 		addFace( line, about, FACE_WIDTH, FACE_HEIGHT, FACE_GAP );
-		addWords( line, about->getPlayerDisplayName(), FEED_NAME, GAP, UIStyle::readable( clientPlayerColor( about ) ) );
+		addWords( line, HudSeat_name( about ), FEED_NAME, GAP, UIStyle::readable( clientPlayerColor( about ) ) );
 	}
 	s_feed.push_back( line );
 	return TRUE;
@@ -974,6 +976,16 @@ static Bool isKeyShown( Int key )
 	return key != BOX_ALLIES || s_isLocalPlaying;
 }
 
+static Bool isWatchersKey( Int key )
+{
+	return key == BOX_EVERYONE && !s_isLocalPlaying;
+}
+
+static IRegion2D keyBox( const Placement &at, Int key )
+{
+	return at.rect( isWatchersKey( key ) ? WATCHERS_KEY : BOX_KEYS[ key ] );
+}
+
 static Bool isKeyOn( Int key )
 {
 	switch( key )
@@ -988,7 +1000,7 @@ static Bool isKeyOn( Int key )
 static Int keyUnder( const Placement &at, const ICoord2D &mouse )
 {
 	for( Int key = 0; key < BOX_KEY_COUNT; ++key )
-		if( isKeyShown( key ) && isInside( at.rect( BOX_KEYS[ key ] ), mouse ) )
+		if( isKeyShown( key ) && isInside( keyBox( at, key ), mouse ) )
 			return key;
 	return BOX_KEY_COUNT;
 }
@@ -1014,8 +1026,8 @@ static void drawKey( const Placement &at, Int key, Int hovered )
 	const char *state = !isKeyOn( key ) ? "D" : s_heldKey == key && hovered == key ? "P" : isLit ? "Lit" : hovered == key ? "H" : "";
 	AsciiString name;
 	name.format( "%s%s", BOX_KEY_ART[ key ], state );
-	const IRegion2D box = at.rect( BOX_KEYS[ key ] );
-	drawPiece( sidePiece( name.str() ), box );
+	const IRegion2D box = keyBox( at, key );
+	drawPiece( sidePiece( isWatchersKey( key ) ? "ProChatWatchersKey" : name.str() ), box );
 	const char *const label = key == BOX_CLEAR ? "GUI:Clear" : !isAudience ? NULL : !s_isLocalPlaying ? "GUI:ChatObservers"
 		: key == BOX_ALLIES ? "GUI:ChatAllies" : "GUI:ChatEveryone";
 	if( label == NULL )

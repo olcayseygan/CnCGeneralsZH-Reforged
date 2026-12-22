@@ -15602,6 +15602,22 @@ static Int obsSeatNumber( const Player *player )
 	return player->getPlayerIndex() + 1;
 }
 
+UnicodeString HudSeat_name( Player *player )
+{
+	UnicodeString name = player->getPlayerDisplayName();
+	for( Int each = 0; each < ThePlayerList->getPlayerCount(); each++ )
+	{
+		Player *other = ThePlayerList->getNthPlayer( each );
+		if( other == player || !other->isPlayableSide() || other->getPlayerDisplayName().compare( name ) != 0 )
+			continue;
+		UnicodeString number;
+		number.format( u" %d", obsSeatNumber( player ) );
+		name.concat( number );
+		break;
+	}
+	return name;
+}
+
 /// a human's lobby seat; NULL for a computer, outside a lobby and in a replay.  For his zerohour.gg badges and
 /// platform mark, drawn and never read by the logic
 static const GameSlot *obsHumanSlot( const Player *player )
@@ -15713,7 +15729,7 @@ static void gatherConsoleSeats( std::vector< ConsoleSeat > &seats, const Superwe
 		seat.value[ 5 ] = seat.queue != NULL ? seat.queue->total : 0;
 		seat.value[ 6 ] = seat.hasSuperweapon ? ( seat.superweaponReady ? 1000000 : seat.superweaponPercent ) : -1;
 		seat.seat = obsSeatNumber( seat.player );
-		seat.label = seat.player->getPlayerDisplayName();
+		seat.label = HudSeat_name( seat.player );
 		const GameSlot *human = obsHumanSlot( seat.player );
 		seat.nick.clear();
 		if( human != NULL )
@@ -15721,17 +15737,6 @@ static void gatherConsoleSeats( std::vector< ConsoleSeat > &seats, const Superwe
 		seat.platform = TheRecorder->isMultiplayer() ? LobbySlotPlatform( human ) : 0;
 		seats.push_back( seat );
 	}
-	// two seats with one name each carry their seat's number where a list sorts them away from the roster's #
-	for( size_t each = 0; each < seats.size(); each++ )
-		for( size_t other = 0; other < seats.size(); other++ )
-			if( other != each && seats[ other ].player->getPlayerDisplayName().compare( seats[ each ].player->getPlayerDisplayName() ) == 0 )
-			{
-				UnicodeString number;
-				number.format( u" %d", seats[ each ].seat );
-				seats[ each ].label = seats[ each ].player->getPlayerDisplayName();
-				seats[ each ].label.concat( number );
-				break;
-			}
 	std::stable_sort( seats.begin(), seats.end(), []( const ConsoleSeat &a, const ConsoleSeat &b )
 		{
 			return a.stats->team != b.stats->team ? a.stats->team < b.stats->team : a.seat < b.seat;

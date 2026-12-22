@@ -1,9 +1,10 @@
 """The match's chat box, the event feed's plates and the refusal bar, in the command bar's own metal, and the crops
 of the armies' pictures that stand for a player in a line.
 
-    ReforgedHud<Side>MatchChat.dds   <Side>Pro<Piece> for America, China and Gla, each in its bar's build:
+    ReforgedHud<Side>MatchChat.dds   <Side>Pro<Piece> for America, China, Gla and the Observer, each in its bar's build:
         ChatBox                      the open box, its wells and its keys' seats; no keys, no words
         ChatKey, H, P, Lit           an audience key: up, under the pointer, pushed, the audience in force
+        ChatWatchersKey              the Observer's alone: one lit audience key over both seats
         ChatClear, H, P
         ChatUp, ChatDown, ChatNewest, H, P, D    the scroll keys; ChatNewestLit when newer lines stand below
         ChatBadge                    the plate of the count on the newest key
@@ -12,7 +13,7 @@ of the armies' pictures that stand for a player in a line.
     ReforgedMatchChat.tga            ReforgedChatFade, Star, Clock and Arrow, white for the code to tint
     ReforgedFaces.ini                ReforgedFace_<image>, crops of pictures the game has; no texture
 
-    python Tools/hud_match_chat.py [--png DIR]      # writes Data/ and copies it into Run/
+    python Tools/hud_match_chat.py [--side SIDE] [--png DIR]      # writes Data/ and copies it into Run/
 
 Lengths are pixels at 1080, drawn K texels a pixel.  A plate of any length is L, then Run over and over, its last
 copy cut where End (or R) begins.  Whatever is coarse in a run's grain is even along it, so a cut copy meets the end
@@ -31,6 +32,10 @@ import hud_command_bar as H
 
 K = 2                                           # texels a pixel at 1080
 H.SS = 6                                        # the bar's painter in pixels, sampled finely enough to keep K of them
+# the watcher's grey in America's build, as on his pieces, without the wear: it would not meet itself along a run
+H.BAR_LOOKS["Observer"] = dict(H.sheet_look("Observer"), worn=False)
+H.COMMAND_TAB_OPEN["Observer"] = H.TAB_RADIO_OBS_OPEN
+SIDES = (*H.SIDES, "Observer")
 PAD = 24                                        # canvas round a piece: the shading's blurs reach 16
 MARGIN = 8                                      # round a box or a plate in its picture, for the shadow
 SHEET, SHARED = (2048, 1024), (256, 64)
@@ -395,6 +400,8 @@ def pieces(side):
     for kind in ("Up", "Down", "Newest"):
         for state in ("", "H", "P", "D") + (("Lit",) if kind == "Newest" else ()):
             made["Chat" + kind + state] = key(side, 40, 50, state, scroll_glyph(build, kind))
+    if side == "Observer":
+        made["ChatWatchersKey"] = key(side, KEYS["Allies"][2] - KEYS["Everyone"][0], 40, "Lit")
     made["ChatBadge"] = badge(side)
     made.update(feed(side))
     made.update(refusal(side))
@@ -494,13 +501,14 @@ def ship(name, note, images, img=None, dds=True):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--png", help="a folder for the sheets as PNG too")
+    ap.add_argument("--side", choices=SIDES, help="this side's sheet alone; a side takes most of a minute")
     args = ap.parse_args()
     check_faces()
     sheets = {"ReforgedMatchChat": pack(shared(), SHARED) + (False, """\
 ; The match chat's and the event feed's small pictures (Tools/hud_match_chat.py), white for the code to tint, two
 ; texels a pixel at 1080.
 """)}
-    for side in H.SIDES:
+    for side in (args.side,) if args.side else SIDES:
         made = pieces(side)
         img, boxes = pack(made, SHEET)
         check(side, made, boxes, img)

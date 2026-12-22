@@ -98,6 +98,7 @@ Data/Art/Textures/ReforgedHudObsPlayerWindow.dds
 Data/Art/Textures/ReforgedHudObsSpec.dds
 Data/Art/Textures/ReforgedHudObsTabComm.dds
 Data/Art/Textures/ReforgedHudObsTabPanel.dds
+Data/Art/Textures/ReforgedHudObserverMatchChat.dds
 Data/Art/Textures/ReforgedHudTouchAndroidAmerica1.dds
 Data/Art/Textures/ReforgedHudTouchAndroidAmerica2.dds
 Data/Art/Textures/ReforgedHudTouchAndroidAmerica3.dds
@@ -860,6 +861,7 @@ Data/INI/MappedImages/HandCreated/ReforgedHudObsPieces.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudObsPlayerWindow.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudObsSpec.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudObsTabPanel.ini
+Data/INI/MappedImages/HandCreated/ReforgedHudObserverMatchChat.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudTouchAndroidAmerica.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudTouchAndroidChina.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudTouchAndroidGla.ini

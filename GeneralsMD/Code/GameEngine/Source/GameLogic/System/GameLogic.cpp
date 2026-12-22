@@ -46,6 +46,7 @@
 #include "Common/GameLOD.h"
 #include "Common/GameState.h"
 #include "Common/INI.h"
+#include "Common/JobSystem.h"
 #include "Common/LatchRestore.h"
 #include "Common/MapObject.h"
 #include "Common/MatchHistory.h"
@@ -4350,6 +4351,24 @@ void GameLogic::beginAwakeRun(UnsignedInt now)
 }
 
 // ------------------------------------------------------------------------------------------------
+void GameLogic::prepareAwakeModuleJob(Int index, void *run)
+{
+	Thing::CachePeek cachePeek;
+	if (UpdateModulePtr u = static_cast<const SleepyEntry *>(run)[index].module)
+		u->prepareUpdate();
+}
+
+// ------------------------------------------------------------------------------------------------
+/** What is left of the run gets to look ahead, all at once: in a battle of ten thousand units, asking the
+	* flow fields where to steer was a tenth of the tick, one unit after another. */
+void GameLogic::prepareAwakeRun()
+{
+	const Int MODULES_PER_JOB = 64;
+	std::vector<SleepyEntry> &running = m_awakeRuns[m_awakeRunning];
+	JobSystem::parallel_for((Int)(running.size() - m_awakeCursor), MODULES_PER_JOB, prepareAwakeModuleJob, running.data() + m_awakeCursor);
+}
+
+// ------------------------------------------------------------------------------------------------
 void GameLogic::returnAwakeRunsToHeap()
 {
 	for (Int run = 0; run < 2; ++run)
@@ -6442,6 +6461,7 @@ void GameLogic::update( void )
 		beginAwakeRun( now );
 		m_sleepyCursorFrame = now;
 		m_sleepyCursor = 0;
+		Bool prepared = FALSE;
 		while (const SleepyEntry *entry = nextSleepyEntry())
 		{
 			UpdateModulePtr u = entry->module;
@@ -6456,6 +6476,13 @@ void GameLogic::update( void )
 			// pull the cursor back over turns already taken
 			if (entry->key > m_sleepyCursor)
 				m_sleepyCursor = entry->key;
+
+			// physics is over: everybody stands where he will be asked from
+			if (!prepared && u->friend_getNextCallPhase() >= PHASE_NORMAL)
+			{
+				prepared = TRUE;
+				prepareAwakeRun();
+			}
 
 			// the run says who is next, and its first read is its own fields; the update in between is
 			// long enough to have the line in

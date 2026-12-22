@@ -38,6 +38,7 @@
 #include "Common/Snapshot.h"
 //#include "GameLogic/Locomotor.h"	// no, do not include this, unless you like long recompiles
 #include "GameLogic/LocomotorSet.h"
+#include "GameLogic/FlowFieldPathfinder.h"
 #include "GameLogic/GameLogic.h"
 
 class Bridge;
@@ -45,7 +46,6 @@ class Object;
 class Weapon;
 class PathfindZoneManager;
 class PathfindCell;		// PathfindCellInfo names it before its definition; a friend declaration alone does not declare it
-class FlowFieldEngine;
 
 // How close is close enough when moving.
 
@@ -230,6 +230,10 @@ public:
 	/// Given a location, return nearest location on path, and along-path dist to end as function result
 	void computePointOnPath( const Object *obj, const LocomotorSet& locomotorSet, const Coord3D& pos, ClosestPointOnPathInfo& out);
 
+	/** For a job, once obj stands where this tick's physics left it: asks the flow field what
+			computePointOnPath is about to, and keeps the answer until it does. */
+	void sampleFlowFieldAhead( const Object *obj );
+
 	/// Given a location, return nearest location on path, and along-path dist to end as function result
 	void peekCachedPointOnPath( Coord3D& pos ) const {pos = m_cpopOut.posOnPath;}
 
@@ -291,6 +295,9 @@ protected:
 	enum {MAX_CPOP=20 * LOGICFRAMES_PER_RETAIL_FRAME};
 	MEMORY_POOL_GLUE_WITH_USERLOOKUP_CREATE( Path, "PathPool" );							///< @todo Set real numbers for mem alloc
 
+	/// whether a unit now at pos may steer by the point the flow field last gave, and how far it has driven since
+	Bool lastFlowPointStillDoes( const Coord3D &pos, Real &drivenSqr ) const;
+
 	PathNode*		m_path;															///< The list of PathNode objects that define the path
 	PathNode*		m_pathTail;
 	Bool				m_isOptimized;											///< True if the path has been optimized
@@ -305,6 +312,7 @@ protected:
 	ICoord2D								m_flowAnchorGoal;
 	PathfindLayerEnum				m_flowGoalLayer;
 	UnsignedByte						m_flowLocoClass;
+	FlowSampleAhead					m_flowAhead;						///< not saved: a sample nobody worked out ahead is worked out when asked for
 };
 
 //----------------------------------------------------------------------------------------------------------
@@ -1232,16 +1240,26 @@ public:
 		Coord3D *adjustedTo
 	);
 	Bool sampleFlowField(
-		const Object *obj,
 		const Coord3D &unitPos,
 		PathfindLayerEnum unitLayer,
 		const Coord3D &exactGoalPos,
 		const ICoord2D &anchorGoal,
 		PathfindLayerEnum goalLayer,
 		UnsignedByte locoClass,
+		FlowSampleAhead &ahead,		///< the answer, if a job worked it out and it still stands
 		ClosestPointOnPathInfo &out,
-		Bool *deferred = NULL		///< set when the unit's field waits for a later frame's build budget
+		Bool &deferred		///< set when the unit's field waits for a later frame's build budget
 	);
+	/// for a job: fills in ahead where the field is there to be asked
+	void sampleFlowFieldAhead(
+		const Coord3D &unitPos,
+		PathfindLayerEnum unitLayer,
+		const Coord3D &exactGoalPos,
+		const ICoord2D &anchorGoal,
+		PathfindLayerEnum goalLayer,
+		UnsignedByte locoClass,
+		FlowSampleAhead &ahead
+	) const;
 
 	Bool findBrokenBridge(const LocomotorSet &locomotorSet, const Coord3D *from, const Coord3D *to, ObjectID *bridgeID);
 

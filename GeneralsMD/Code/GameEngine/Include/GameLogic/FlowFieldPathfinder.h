@@ -42,6 +42,20 @@ struct FlowSampleResult
 	PathfindLayerEnum layer;
 };
 
+/** A sample worked out before it is asked for, with all it was worked out from but the goal's field, whose
+	anchor and locomotor class are its path's own. */
+struct FlowSampleAhead
+{
+	Bool              ready = FALSE;
+	Coord3D           unitPos;
+	PathfindLayerEnum unitLayer;
+	Coord3D           exactGoalPos;
+	uint32_t          topologyEpoch;
+	int32_t           fieldSlot;	///< -1 when the unit never got as far as asking a field
+	uint32_t          fieldRevision;
+	FlowSampleResult  result;
+};
+
 struct FlowBridgeDesc
 {
 	PathfindLayerEnum layer;
@@ -154,8 +168,28 @@ public:
 		int32_t anchorGoalY,
 		PathfindLayerEnum goalLayer,
 		FlowLocoClass locoClass,
+		UnsignedInt currentFrame
+	);
+
+	/// sampleDirection for a job, writing ahead alone: not ready when the field would have to be built or grown
+	void sampleAhead(
+		const Coord3D &unitPos,
+		PathfindLayerEnum unitLayer,
+		const Coord3D &exactGoalPos,
+		int32_t anchorGoalX,
+		int32_t anchorGoalY,
+		PathfindLayerEnum goalLayer,
+		FlowLocoClass locoClass,
+		FlowSampleAhead &ahead
+	) const;
+	/// TRUE with what sampleDirection would answer now, when nothing ahead was worked out from has changed; ahead is spent
+	Bool takeSampleAhead(
+		FlowSampleAhead &ahead,
+		const Coord3D &unitPos,
+		PathfindLayerEnum unitLayer,
+		const Coord3D &exactGoalPos,
 		UnsignedInt currentFrame,
-		Real laneFrac = 0.5f
+		FlowSampleResult &out
 	);
 
 	Bool isReady() const { return ready_; }
@@ -256,6 +290,7 @@ private:
 		Bool              fullMapComputed;
 		Bool              stale;	///< density or ground changed under it: still steered by, rebuilt in turn
 		uint32_t          clusterCount;	///< clusters its last build laid out, what rebuilding it costs
+		uint32_t          revision = 0;	///< counts every time its cells were written, over all the goals the slot has held
 		std::vector<uint8_t>  clusterComputed;
 		std::vector<uint16_t> integration;
 		std::vector<uint8_t>  direction;
@@ -370,6 +405,30 @@ private:
 		int32_t *outFirstNode = nullptr,
 		int32_t *outLastNode = nullptr
 	);
+
+	/// sampleDirection up to the field: TRUE when res needs none, else the cell the unit enters it by
+	Bool sampleWithoutField(
+		const Coord3D &unitPos,
+		PathfindLayerEnum unitLayer,
+		const Coord3D &exactGoalPos,
+		int32_t anchorGoalX,
+		int32_t anchorGoalY,
+		PathfindLayerEnum goalLayer,
+		FlowLocoClass locoClass,
+		FlowSampleResult &res,
+		ICoord2D &outStart,
+		PathfindLayerEnum &outStartLayer
+	) const;
+	/// and from there on, for a start the field has reached
+	void sampleField(
+		const CachedField *field,
+		const Coord3D &unitPos,
+		const Coord3D &exactGoalPos,
+		const ICoord2D &start,
+		PathfindLayerEnum effLayer,
+		FlowSampleResult &res
+	) const;
+	int32_t findField(int32_t goalX, int32_t goalY, PathfindLayerEnum goalLayer, FlowLocoClass loco) const;	///< its slot, or -1
 
 	ICoord2D quantizeGoalCell(int32_t goalX, int32_t goalY, PathfindLayerEnum goalLayer, FlowLocoClass loco) const;
 	CachedField *findOrAllocateField(

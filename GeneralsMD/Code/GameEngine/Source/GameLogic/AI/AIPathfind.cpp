@@ -1084,6 +1084,27 @@ Bool Path::closestPointAndDir( const Coord3D& pos, Coord3D *ptOut, Coord2D *dirO
 	return found;
 }
 
+Bool Path::lastFlowPointStillDoes(const Coord3D &pos, Real &drivenSqr) const
+{
+	const Real FLOW_REUSE_MIN_REMAINING = PATHFIND_CELL_SIZE_F * 3.0f;
+	const Real FLOW_REUSE_DRIVEN = PATHFIND_CELL_SIZE_F * 0.6f;
+	const Real dx = pos.x - m_cpopIn.x;
+	const Real dy = pos.y - m_cpopIn.y;
+	drivenSqr = dx * dx + dy * dy;
+	return m_cpopValid && m_cpopOut.distAlongPath > FLOW_REUSE_MIN_REMAINING && drivenSqr < sqr(FLOW_REUSE_DRIVEN);
+}
+
+void Path::sampleFlowFieldAhead(const Object *obj)
+{
+	const Int ASKS_A_TICK = 2;	// AIUpdateInterface::getLocomotorDistanceToGoal and doLocomotor
+	const Coord3D &pos = *obj->getPosition();
+	Real drivenSqr;
+	if (!m_isFlowFieldPath || m_pathTail == NULL
+		|| (m_cpopCountdown >= ASKS_A_TICK && lastFlowPointStillDoes(pos, drivenSqr)))
+		return;
+	TheAI->pathfinder()->sampleFlowFieldAhead(pos, obj->getLayer(), *m_pathTail->getPosition(), m_flowAnchorGoal, m_flowGoalLayer, m_flowLocoClass, m_flowAhead);
+}
+
 void Path::computePointOnPath(
 	const Object* obj,
 	const LocomotorSet& locomotorSet,
@@ -1106,34 +1127,28 @@ void Path::computePointOnPath(
 	}
 	if (m_isFlowFieldPath && m_pathTail != NULL && TheAI && TheAI->pathfinder())
 	{
-		if (m_cpopValid && m_cpopCountdown > 0 && m_cpopOut.distAlongPath > PATHFIND_CELL_SIZE_F * 3.0f)
+		Real drivenSqr;
+		if (m_cpopCountdown > 0 && lastFlowPointStillDoes(pos, drivenSqr))
 		{
-			const Real dx = pos.x - m_cpopIn.x;
-			const Real dy = pos.y - m_cpopIn.y;
-			const Real dSq = dx * dx + dy * dy;
-			const Real kFlowReuseDist = PATHFIND_CELL_SIZE_F * 0.6f;
-			if (dSq < kFlowReuseDist * kFlowReuseDist)
-			{
-				out = m_cpopOut;
-				out.distAlongPath -= sqrtf(dSq);
-				if (out.distAlongPath < 0.0f)
-					out.distAlongPath = 0.0f;
-				--m_cpopCountdown;
-				return;
-			}
+			out = m_cpopOut;
+			out.distAlongPath -= sqrtf(drivenSqr);
+			if (out.distAlongPath < 0.0f)
+				out.distAlongPath = 0.0f;
+			--m_cpopCountdown;
+			return;
 		}
 		const PathfindLayerEnum unitLayer = obj ? obj->getLayer() : m_path->getLayer();
-		Bool deferred = FALSE;
+		Bool deferred;
 		if (TheAI->pathfinder()->sampleFlowField(
-			obj,
 			pos,
 			unitLayer,
 			*m_pathTail->getPosition(),
 			m_flowAnchorGoal,
 			m_flowGoalLayer,
 			m_flowLocoClass,
+			m_flowAhead,
 			out,
-			&deferred))
+			deferred))
 		{
 			m_cpopIn = pos;
 			m_cpopOut = out;
@@ -9604,54 +9619,37 @@ Path *Pathfinder::createFlowFieldPath(
 }
 
 Bool Pathfinder::sampleFlowField(
-	const Object *obj,
 	const Coord3D &unitPos,
 	PathfindLayerEnum unitLayer,
 	const Coord3D &exactGoalPos,
 	const ICoord2D &anchorGoal,
 	PathfindLayerEnum goalLayer,
 	UnsignedByte locoClass,
+	FlowSampleAhead &ahead,
 	ClosestPointOnPathInfo &out,
-	Bool *deferred
+	Bool &deferred
 )
 {
-	(void)obj;
-	if (deferred)
-		*deferred = FALSE;
+	deferred = FALSE;
 	if (!m_flowField || !m_flowField->isReady())
 		return FALSE;
 
-	Real laneFrac = 0.5f;
-	if (obj && obj->getAI())
-	{
-		const AIUpdateInterface *ai = obj->getAI();
-		const Int crowdOf = ai->getCrowdLaneOf();
-		if (crowdOf > 1)
-		{
-			const Int crowdIdx = ai->getCrowdLaneIdx();
-			const Real t = static_cast<Real>(crowdIdx) / static_cast<Real>(crowdOf - 1);
-			laneFrac = 0.12f + 0.76f * t;
-		}
-		else if (ai->hasLaneFraction())
-		{
-			laneFrac = ai->getLaneFraction();
-		}
-	}
-
 	const UnsignedInt currentFrame = TheGameLogic ? TheGameLogic->getFrame() : 0;
-	const FlowSampleResult sample = m_flowField->sampleDirection(
-		unitPos,
-		unitLayer,
-		exactGoalPos,
-		anchorGoal.x,
-		anchorGoal.y,
-		goalLayer,
-		static_cast<FlowLocoClass>(locoClass),
-		currentFrame,
-		laneFrac
-	);
-	if (deferred)
-		*deferred = sample.deferred;
+	FlowSampleResult sample;
+	if (!m_flowField->takeSampleAhead(ahead, unitPos, unitLayer, exactGoalPos, currentFrame, sample))
+	{
+		sample = m_flowField->sampleDirection(
+			unitPos,
+			unitLayer,
+			exactGoalPos,
+			anchorGoal.x,
+			anchorGoal.y,
+			goalLayer,
+			static_cast<FlowLocoClass>(locoClass),
+			currentFrame
+		);
+	}
+	deferred = sample.deferred;
 	if (!sample.valid)
 		return FALSE;
 
@@ -9663,7 +9661,21 @@ Bool Pathfinder::sampleFlowField(
 	return TRUE;
 }
 
-Path *Pathfinder::findPath( Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from, 
+void Pathfinder::sampleFlowFieldAhead(
+	const Coord3D &unitPos,
+	PathfindLayerEnum unitLayer,
+	const Coord3D &exactGoalPos,
+	const ICoord2D &anchorGoal,
+	PathfindLayerEnum goalLayer,
+	UnsignedByte locoClass,
+	FlowSampleAhead &ahead
+) const
+{
+	if (m_flowField && m_flowField->isReady())
+		m_flowField->sampleAhead(unitPos, unitLayer, exactGoalPos, anchorGoal.x, anchorGoal.y, goalLayer, static_cast<FlowLocoClass>(locoClass), ahead);
+}
+
+Path *Pathfinder::findPath( Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from,
 													 const Coord3D *rawTo)
 {
 	PathProfile pfProfile( PF_FIND );

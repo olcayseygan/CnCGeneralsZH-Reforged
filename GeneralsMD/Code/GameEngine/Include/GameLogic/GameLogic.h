@@ -436,6 +436,8 @@ private:
 	const SleepyEntry *nextSleepyEntry();
 	void requeueSleepyUpdate(UpdateModulePtr u);
 	void beginAwakeRun(UnsignedInt now);
+	void prepareAwakeRun();
+	static void prepareAwakeModuleJob(Int index, void *run);
 	void returnAwakeRunsToHeap();
 	void rebalanceSleepyUpdate(Int i);
 	Int rebalanceParentSleepyUpdate(Int i);

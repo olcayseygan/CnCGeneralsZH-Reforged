@@ -1775,6 +1775,7 @@ ICoord2D FlowFieldEngine::chooseAnchor(
 
 void FlowFieldEngine::clearComputedClusters(CachedField &field)
 {
+	++field.revision;
 	if (static_cast<int32_t>(field.integration.size()) != totalNodeCount_)
 	{
 		field.integration.assign(totalNodeCount_, kUnreachableCost);
@@ -1944,6 +1945,7 @@ void FlowFieldEngine::runCorridorDijkstra(
 	Bool growFromSeam
 )
 {
+	++field.revision;
 	const uint8_t loco = static_cast<uint8_t>(field.locoClass);
 	for (auto &b : scratchBuckets_)
 		b.clear();
@@ -2726,7 +2728,7 @@ Bool FlowFieldEngine::findNearestPassableCell(
 	return FALSE;
 }
 
-FlowSampleResult FlowFieldEngine::sampleDirection(
+Bool FlowFieldEngine::sampleWithoutField(
 	const Coord3D &unitPos,
 	PathfindLayerEnum unitLayer,
 	const Coord3D &exactGoalPos,
@@ -2734,11 +2736,11 @@ FlowSampleResult FlowFieldEngine::sampleDirection(
 	int32_t anchorGoalY,
 	PathfindLayerEnum goalLayer,
 	FlowLocoClass locoClass,
-	UnsignedInt currentFrame,
-	Real laneFrac
-)
+	FlowSampleResult &res,
+	ICoord2D &outStart,
+	PathfindLayerEnum &outStartLayer
+) const
 {
-	FlowSampleResult res;
 	res.valid = FALSE;
 	res.deferred = FALSE;
 	res.atGoal = FALSE;
@@ -2749,7 +2751,7 @@ FlowSampleResult FlowFieldEngine::sampleDirection(
 	res.layer = unitLayer;
 
 	if (!ready_)
-		return res;
+		return TRUE;
 
 	const Real dxGoal = exactGoalPos.x - unitPos.x;
 	const Real dyGoal = exactGoalPos.y - unitPos.y;
@@ -2761,7 +2763,7 @@ FlowSampleResult FlowFieldEngine::sampleDirection(
 		res.steerPos = exactGoalPos;
 		res.distRemaining = sqrtf(distGoalSq);
 		res.layer = goalLayer;
-		return res;
+		return TRUE;
 	}
 
 	int32_t ux = REAL_TO_INT_FLOOR(unitPos.x / PATHFIND_CELL_SIZE_F);
@@ -2786,7 +2788,7 @@ FlowSampleResult FlowFieldEngine::sampleDirection(
 			res.steerPos = exactGoalPos;
 			res.distRemaining = sqrtf(distGoalSq);
 			res.layer = LAYER_GROUND;
-			return res;
+			return TRUE;
 		}
 	}
 
@@ -2808,9 +2810,108 @@ FlowSampleResult FlowFieldEngine::sampleDirection(
 		}
 		startNode = toNodeIndex(ux, uy, effLayer);
 	}
-	if (startNode < 0)
+	outStart.x = ux;
+	outStart.y = uy;
+	outStartLayer = effLayer;
+	return startNode < 0;
+}
+
+int32_t FlowFieldEngine::findField(int32_t goalX, int32_t goalY, PathfindLayerEnum goalLayer, FlowLocoClass loco) const
+{
+	for (int32_t i = 0; i < kMaxCachedFields; ++i)
+	{
+		const CachedField &cf = cache_[i];
+		if (cf.inUse &&
+			cf.goalX == goalX &&
+			cf.goalY == goalY &&
+			cf.goalLayer == goalLayer &&
+			cf.locoClass == loco &&
+			cf.topologyEpoch == topologyEpoch_)
+			return i;
+	}
+	return -1;
+}
+
+void FlowFieldEngine::sampleAhead(
+	const Coord3D &unitPos,
+	PathfindLayerEnum unitLayer,
+	const Coord3D &exactGoalPos,
+	int32_t anchorGoalX,
+	int32_t anchorGoalY,
+	PathfindLayerEnum goalLayer,
+	FlowLocoClass locoClass,
+	FlowSampleAhead &ahead
+) const
+{
+	ahead.ready = FALSE;
+	ahead.fieldSlot = -1;
+	ahead.fieldRevision = 0;
+
+	ICoord2D start;
+	PathfindLayerEnum startLayer;
+	if (!sampleWithoutField(unitPos, unitLayer, exactGoalPos, anchorGoalX, anchorGoalY, goalLayer, locoClass, ahead.result, start, startLayer))
+	{
+		ahead.fieldSlot = findField(anchorGoalX, anchorGoalY, goalLayer, locoClass);
+		if (ahead.fieldSlot < 0)
+			return;
+		const CachedField &field = cache_[ahead.fieldSlot];
+		if (field.integration[toNodeIndex(start.x, start.y, startLayer)] == kUnreachableCost)
+			return;
+		ahead.fieldRevision = field.revision;
+		sampleField(&field, unitPos, exactGoalPos, start, startLayer, ahead.result);
+	}
+	ahead.unitPos = unitPos;
+	ahead.unitLayer = unitLayer;
+	ahead.exactGoalPos = exactGoalPos;
+	ahead.topologyEpoch = topologyEpoch_;
+	ahead.ready = TRUE;
+}
+
+Bool FlowFieldEngine::takeSampleAhead(
+	FlowSampleAhead &ahead,
+	const Coord3D &unitPos,
+	PathfindLayerEnum unitLayer,
+	const Coord3D &exactGoalPos,
+	UnsignedInt currentFrame,
+	FlowSampleResult &out
+)
+{
+	if (!ahead.ready)
+		return FALSE;
+	ahead.ready = FALSE;
+	if (ahead.topologyEpoch != topologyEpoch_ || ahead.unitLayer != unitLayer
+		|| !ahead.unitPos.equals(unitPos) || !ahead.exactGoalPos.equals(exactGoalPos))
+		return FALSE;
+	if (ahead.fieldSlot >= 0)
+	{
+		CachedField &field = cache_[ahead.fieldSlot];
+		if (!field.inUse || field.revision != ahead.fieldRevision)
+			return FALSE;
+		field.lastUsedFrame = currentFrame;
+		++cacheHits_;
+	}
+	out = ahead.result;
+	return TRUE;
+}
+
+FlowSampleResult FlowFieldEngine::sampleDirection(
+	const Coord3D &unitPos,
+	PathfindLayerEnum unitLayer,
+	const Coord3D &exactGoalPos,
+	int32_t anchorGoalX,
+	int32_t anchorGoalY,
+	PathfindLayerEnum goalLayer,
+	FlowLocoClass locoClass,
+	UnsignedInt currentFrame
+)
+{
+	FlowSampleResult res;
+	ICoord2D start;
+	PathfindLayerEnum startLayer;
+	if (sampleWithoutField(unitPos, unitLayer, exactGoalPos, anchorGoalX, anchorGoalY, goalLayer, locoClass, res, start, startLayer))
 		return res;
 
+	int32_t startNode = toNodeIndex(start.x, start.y, startLayer);
 	Bool created = FALSE;
 	/* A field this unit steers by that is gone (dropped by a building, or never built) is laid out here,
 		 in the object walk, so the frame's walk shares kSampleWorkPerFrame clusters: the first build
@@ -2824,26 +2925,49 @@ FlowSampleResult FlowFieldEngine::sampleDirection(
 		return res;
 	}
 
-	ensureStartCoveredInField(*field, ux, uy, effLayer);
+	ensureStartCoveredInField(*field, start.x, start.y, startLayer);
 	if (field->integration[startNode] == kUnreachableCost)
 	{
 		ICoord2D nearCell;
-		if (findNearestPassableCell(ux, uy, LAYER_GROUND, locoClass, 2, nearCell))
+		if (findNearestPassableCell(start.x, start.y, LAYER_GROUND, locoClass, 2, nearCell))
 		{
-			ux = nearCell.x;
-			uy = nearCell.y;
-			effLayer = LAYER_GROUND;
-			startNode = cellIndex(ux, uy);
+			start = nearCell;
+			startLayer = LAYER_GROUND;
+			startNode = cellIndex(start.x, start.y);
 			if (field->integration[startNode] == kUnreachableCost && !field->fullMapComputed && frameWork_ >= kSampleWorkPerFrame)
 			{
 				res.deferred = TRUE;
 				return res;
 			}
-			ensureStartCoveredInField(*field, ux, uy, effLayer);
+			ensureStartCoveredInField(*field, start.x, start.y, startLayer);
 		}
 		if (field->integration[startNode] == kUnreachableCost)
 			return res;
 	}
+
+	sampleField(field, unitPos, exactGoalPos, start, startLayer, res);
+	return res;
+}
+
+void FlowFieldEngine::sampleField(
+	const CachedField *field,
+	const Coord3D &unitPos,
+	const Coord3D &exactGoalPos,
+	const ICoord2D &start,
+	PathfindLayerEnum effLayer,
+	FlowSampleResult &res
+) const
+{
+	const int32_t anchorGoalX = field->goalX;
+	const int32_t anchorGoalY = field->goalY;
+	const PathfindLayerEnum goalLayer = field->goalLayer;
+	const FlowLocoClass locoClass = field->locoClass;
+	const int32_t ux = start.x;
+	const int32_t uy = start.y;
+	const int32_t startNode = toNodeIndex(ux, uy, effLayer);
+	const Real dxGoal = exactGoalPos.x - unitPos.x;
+	const Real dyGoal = exactGoalPos.y - unitPos.y;
+	const Real distGoalSq = dxGoal * dxGoal + dyGoal * dyGoal;
 
 	int32_t curX = ux;
 	int32_t curY = uy;
@@ -2976,7 +3100,7 @@ FlowSampleResult FlowFieldEngine::sampleDirection(
 	{
 		res.steerPos = exactGoalPos;
 		res.distRemaining = sqrtf(distGoalSq);
-		return res;
+		return;
 	}
 
 	if (effLayer == LAYER_GROUND && !endedOnLayerSwap)
@@ -3123,7 +3247,6 @@ FlowSampleResult FlowFieldEngine::sampleDirection(
 
 			if (distRem > PATHFIND_CELL_SIZE_F * 5.0f)
 			{
-				(void)laneFrac;
 				const Real perpX = -dirY;
 				const Real perpY = dirX;
 				static constexpr int32_t kWallProbe = 3;
@@ -3181,7 +3304,7 @@ FlowSampleResult FlowFieldEngine::sampleDirection(
 				res.steerPos.y = candY;
 				res.steerPos.z = TheTerrainLogic ? TheTerrainLogic->getLayerHeight(candX, candY, LAYER_GROUND) : 0.0f;
 				res.distRemaining = distRem;
-				return res;
+				return;
 			}
 		}
 	}
@@ -3190,8 +3313,6 @@ FlowSampleResult FlowFieldEngine::sampleDirection(
 	res.steerPos.y = (static_cast<Real>(bestY) + kCellHalfOffset) * PATHFIND_CELL_SIZE_F;
 	res.steerPos.z = TheTerrainLogic ? TheTerrainLogic->getLayerHeight(res.steerPos.x, res.steerPos.y, bestLayer) : 0.0f;
 	res.distRemaining = static_cast<Real>(field->integration[startNode]) * (PATHFIND_CELL_SIZE_F / static_cast<Real>(kCardinalCost));
-
-	return res;
 }
 
 Bool FlowFieldEngine::collectDebugArrows(

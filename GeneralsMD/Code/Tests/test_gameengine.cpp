@@ -36929,6 +36929,54 @@ TEST(flowfield_dirty_region_invalidates_and_reroutes)
 	CHECK(s.steerPos.y > unitPos.y);
 }
 
+TEST(flowfield_sample_ahead_is_taken_only_while_it_still_holds)
+{
+	FlowFieldEngine engine;
+	engine.initBlankForTest(64, 64);
+	for (int32_t y = 0; y < 56; ++y)
+		engine.setTestCellCost(FLOW_LOCO_VEHICLE, 32, y, FlowFieldEngine::kBlockedCost, 0);
+	engine.finalizeTestMap();
+
+	Coord3D unitPos = { 45.0f, 105.0f, 0.0f };
+	Coord3D movedPos = { 46.0f, 105.0f, 0.0f };
+	Coord3D goalPos = { 585.0f, 105.0f, 0.0f };
+	FlowSampleAhead ahead;
+	FlowSampleResult taken;
+
+	// no field yet, and a job may not build one
+	engine.sampleAhead(unitPos, LAYER_GROUND, goalPos, 58, 10, LAYER_GROUND, FLOW_LOCO_VEHICLE, ahead);
+	CHECK(!ahead.ready);
+
+	ICoord2D anchor = { 0, 0 };
+	CHECK(engine.ensureReachable(4, 10, LAYER_GROUND, 58, 10, LAYER_GROUND, FLOW_LOCO_VEHICLE, 1, &anchor));
+	engine.sampleAhead(unitPos, LAYER_GROUND, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_VEHICLE, ahead);
+	CHECK(engine.takeSampleAhead(ahead, unitPos, LAYER_GROUND, goalPos, 2, taken));
+	const FlowSampleResult asked = engine.sampleDirection(unitPos, LAYER_GROUND, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_VEHICLE, 2);
+	CHECK(taken.valid);
+	CHECK_EQ(taken.steerPos.x, asked.steerPos.x);
+	CHECK_EQ(taken.steerPos.y, asked.steerPos.y);
+	CHECK_EQ(taken.distRemaining, asked.distRemaining);
+	CHECK(!engine.takeSampleAhead(ahead, unitPos, LAYER_GROUND, goalPos, 2, taken));
+
+	// the unit was moved after the job
+	engine.sampleAhead(unitPos, LAYER_GROUND, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_VEHICLE, ahead);
+	CHECK(!engine.takeSampleAhead(ahead, movedPos, LAYER_GROUND, goalPos, 3, taken));
+
+	// the field was laid out again around a crowd
+	engine.sampleAhead(unitPos, LAYER_GROUND, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_VEHICLE, ahead);
+	engine.noteCongestion(unitPos);
+	engine.updateCongestion(FlowFieldEngine::kCongestionRefreshInterval);
+	engine.refreshStaleFields(FlowFieldEngine::kCongestionRefreshInterval);
+	CHECK_EQ(engine.getFieldRefreshes(), 1u);
+	CHECK(!engine.takeSampleAhead(ahead, unitPos, LAYER_GROUND, goalPos, 4, taken));
+
+	// a building went up
+	engine.sampleAhead(unitPos, LAYER_GROUND, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_VEHICLE, ahead);
+	engine.setTestCellCost(FLOW_LOCO_VEHICLE, 20, 10, FlowFieldEngine::kBlockedCost, 0);
+	engine.onTestDirtyRegion({ 19, 9, 21, 11 });
+	CHECK(!engine.takeSampleAhead(ahead, unitPos, LAYER_GROUND, goalPos, 5, taken));
+}
+
 /* #984: a density refresh used to drop every field it touched, so the next frame rebuilt them all
 	 at once. Now the field stays cached and is rebuilt once, in its turn. */
 TEST(flowfield_density_refresh_keeps_field_and_rebuilds_in_turn)

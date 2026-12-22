@@ -1128,8 +1128,10 @@ Bool FileSystem::isForkOwnedPath(const AsciiString& filename)
 		|| starts("data\\ukrainian\\") || starts("data\\russian\\") || starts("data\\french\\")
 		|| starts("art\\textures\\reforged")
 		|| p == "data\\ini\\mouse.ini" || starts("cursors\\reforged")
-		// the mode voices
-		|| starts("audio\\sounds\\zao") || starts("audio\\sounds\\zap") || starts("audio\\sounds\\zds")
+		// the mode voices and the match taunts
+		|| starts("audio\\sounds\\zao") || starts("audio\\sounds\\zap") || starts("audio\\sounds\\zds") || starts("audio\\sounds\\ztnt")
+		// King of the Hill's flag
+		|| p == "art\\w3d\\kothflag.w3d" || starts("art\\textures\\kothflag")
 		// Apocalypse's zombies, Direct Strike's fort and towers, the loading scene.  Retail's own ZB civilian
 		// buildings share the prefix, but they are never loose, and only a loose copy is ever kept over a mod's
 		|| starts("art\\w3d\\zb") || starts("art\\textures\\zb")

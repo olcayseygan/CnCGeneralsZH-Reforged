@@ -142,7 +142,7 @@ public:
 	virtual void update( void );														///< update the world
 
 #if defined(_DEBUG) || defined(_INTERNAL)
-	Int getNumberSleepyUpdates() const {return m_sleepyUpdates.size();} //For profiling, so not in Release.
+	Int getNumberSleepyUpdates() const {return m_sleepySlotIndex.size() - m_sleepyFreeSlots.size();} //For profiling, so not in Release.
 #endif
 	void processCommandList( CommandList *list );		///< process the command list
 
@@ -427,9 +427,16 @@ protected:
 private:
 
 	void pushSleepyUpdate(UpdateModulePtr u);
-	UpdateModulePtr peekSleepyUpdate() const;
 	void popSleepyUpdate();
-	void eraseSleepyUpdate(Int i);
+	void eraseSleepyUpdate(Int place);
+	void removeFromSleepyHeap(Int i);
+	void addToSleepyHeap(const SleepyEntry &e);
+	const SleepyEntry &sleepyEntryAt(Int place) const;
+	SleepyEntry takeFromAwakeRun(Int place);
+	const SleepyEntry *nextSleepyEntry();
+	void requeueSleepyUpdate(UpdateModulePtr u);
+	void beginAwakeRun(UnsignedInt now);
+	void returnAwakeRunsToHeap();
 	void rebalanceSleepyUpdate(Int i);
 	Int rebalanceParentSleepyUpdate(Int i);
 	Int rebalanceChildSleepyUpdate(Int i);
@@ -529,6 +536,15 @@ private:
 	// cache.  The heap itself moves exactly as before.  Freed slots are reused.
 	std::vector<Int> m_sleepySlotIndex;
 	std::vector<Int> m_sleepyFreeSlots;
+
+	// The modules that run again next frame, most of a big battle's, stand in key order here instead of
+	// sinking through the whole heap every frame.  The loop walks m_awakeRuns[m_awakeRunning] from
+	// m_awakeCursor and takes whichever of its front and the heap's sorts first; the other run collects
+	// next frame's, and stays sorted by itself because modules run in key order.  An entry that left
+	// early keeps its key and has a NULL module.
+	std::vector<SleepyEntry> m_awakeRuns[2];
+	Int m_awakeRunning;
+	size_t m_awakeCursor;
 	
 #ifdef ALLOW_NONSLEEPY_UPDATES
 	// this is a plain old list, not a pq.

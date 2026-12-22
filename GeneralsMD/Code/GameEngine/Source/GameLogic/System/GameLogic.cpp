@@ -290,6 +290,8 @@ GameLogic::GameLogic( void )
 	m_curUpdateModule = NULL;
 	m_sleepyCursor = 0;
 	m_sleepyCursorFrame = 0;
+	m_awakeRunning = 0;
+	m_awakeCursor = 0;
 	m_nextObjID = INVALID_ID;
 	m_nextObjIDFromSave = INVALID_ID;
 	m_startNewGame = FALSE;
@@ -3378,7 +3380,7 @@ void GameLogic::processDestroyList( void )
 		{
 			// have to re-get idx each time since each call to erase might change others.
 			Int idx = sleepyIndexOf(sleepyUpdatesForThisObject[numSUO]);
-			DEBUG_ASSERTCRASH(m_sleepyUpdates[idx].module == sleepyUpdatesForThisObject[numSUO], ("Hmm, expected update mismatch here"));
+			DEBUG_ASSERTCRASH(sleepyEntryAt(idx).module == sleepyUpdatesForThisObject[numSUO], ("Hmm, expected update mismatch here"));
 			eraseSleepyUpdate(idx);
 			DEBUG_ASSERTCRASH(sleepyUpdatesForThisObject[numSUO]->friend_getSleepySlot() == -1, ("Hmm, expected index to be -1 here"));
 		}
@@ -4019,6 +4021,28 @@ static inline void rekeySleepyEntry( SleepyEntry &e, UpdateModulePtr u )
 	e.key = ( e.key & SLEEPY_KEY_TIE_MASK ) | sleepyKeyOfPriority( u->friend_getPriority() );
 }
 
+/* What m_sleepySlotIndex holds: an index into the heap from 0 up, -1 for nowhere, and from -2 down a
+	 place in one of the two awake runs. */
+static inline Int awakePlace( Int run, size_t i )
+{
+	return -2 - ( (Int)i * 2 + run );
+}
+
+static inline Bool isAwakePlace( Int place )
+{
+	return place < -1;
+}
+
+static inline Int awakeRunOfPlace( Int place )
+{
+	return ( -2 - place ) & 1;
+}
+
+static inline Int awakeIndexOfPlace( Int place )
+{
+	return ( -2 - place ) >> 1;
+}
+
 // ------------------------------------------------------------------------------------------------
 inline void GameLogic::validateSleepyUpdate() const
 {
@@ -4066,15 +4090,24 @@ inline void GameLogic::validateSleepyUpdate() const
 }
 
 // ------------------------------------------------------------------------------------------------
-void GameLogic::eraseSleepyUpdate(Int i)
+void GameLogic::eraseSleepyUpdate(Int place)
 {
 	USE_PERF_TIMER(SleepyMaintenance)
 
+	releaseSleepySlot(sleepyEntryAt(place));
+	if (isAwakePlace(place))
+		takeFromAwakeRun(place);
+	else
+		removeFromSleepyHeap(place);
+}
+
+// ------------------------------------------------------------------------------------------------
+/** The entry at i leaves the heap; whoever takes it out says where its slot points from now on. */
+void GameLogic::removeFromSleepyHeap(Int i)
+{
 	DEBUG_ASSERTCRASH(i >= 0 && i < m_sleepyUpdates.size(), ("bad sleepy idx"));
 
 	// swap with the final item, toss the final item, then rebalance
-	releaseSleepySlot(m_sleepyUpdates[i]);
-
 	Int final = m_sleepyUpdates.size() - 1;
 	if (i < final)
 	{
@@ -4257,12 +4290,22 @@ void GameLogic::clearSleepyUpdates()
 		it->module->friend_setSleepySlot(-1);
 	}
 	m_sleepyUpdates.clear();
+	for (Int run = 0; run < 2; ++run)
+	{
+		for (std::vector<SleepyEntry>::iterator it = m_awakeRuns[run].begin(); it != m_awakeRuns[run].end(); ++it)
+		{
+			if (it->module)
+				it->module->friend_setSleepySlot(-1);
+		}
+		m_awakeRuns[run].clear();
+	}
+	m_awakeCursor = 0;
 	m_sleepySlotIndex.clear();
 	m_sleepyFreeSlots.clear();
 }
 
 // ------------------------------------------------------------------------------------------------
-/** Where u sits in the heap, -1 when it is not on it. */
+/** Where u is queued: its index in the heap, a place in an awake run (see awakePlace), or -1. */
 inline Int GameLogic::sleepyIndexOf(UpdateModulePtr u) const
 {
 	const Int slot = u->friend_getSleepySlot();
@@ -4270,13 +4313,112 @@ inline Int GameLogic::sleepyIndexOf(UpdateModulePtr u) const
 }
 
 // ------------------------------------------------------------------------------------------------
-UpdateModulePtr GameLogic::peekSleepyUpdate() const
+inline const SleepyEntry &GameLogic::sleepyEntryAt(Int place) const
+{
+	return isAwakePlace(place) ? m_awakeRuns[awakeRunOfPlace(place)][awakeIndexOfPlace(place)] : m_sleepyUpdates[place];
+}
+
+// ------------------------------------------------------------------------------------------------
+/** The entry leaves its awake run, and the hole keeps its key so that the run stays sorted. */
+inline SleepyEntry GameLogic::takeFromAwakeRun(Int place)
+{
+	SleepyEntry &held = m_awakeRuns[awakeRunOfPlace(place)][awakeIndexOfPlace(place)];
+	const SleepyEntry taken = held;
+	held.module = NULL;
+	return taken;
+}
+
+// ------------------------------------------------------------------------------------------------
+void GameLogic::addToSleepyHeap(const SleepyEntry &e)
+{
+	const Int i = (Int)m_sleepyUpdates.size();
+	m_sleepyUpdates.push_back(e);
+	m_sleepySlotIndex[e.slot] = i;
+	rebalanceParentSleepyUpdate(i);
+}
+
+// ------------------------------------------------------------------------------------------------
+/** Last frame's collecting run becomes the one to walk.  It holds modules due at the frame after the
+	* last loop's, so any other frame gives everything back to the heap first. */
+void GameLogic::beginAwakeRun(UnsignedInt now)
+{
+	if (m_sleepyCursorFrame + 1 != now)
+		returnAwakeRunsToHeap();
+	m_awakeRunning = 1 - m_awakeRunning;
+	m_awakeRuns[1 - m_awakeRunning].clear();
+	m_awakeCursor = 0;
+}
+
+// ------------------------------------------------------------------------------------------------
+void GameLogic::returnAwakeRunsToHeap()
+{
+	for (Int run = 0; run < 2; ++run)
+	{
+		for (std::vector<SleepyEntry>::const_iterator it = m_awakeRuns[run].begin(); it != m_awakeRuns[run].end(); ++it)
+		{
+			if (it->module)
+				addToSleepyHeap(*it);
+		}
+		m_awakeRuns[run].clear();
+	}
+	m_awakeCursor = 0;
+}
+
+// ------------------------------------------------------------------------------------------------
+/** The entry that sorts first of all queued, from the run being walked or the heap; NULL when none is. */
+inline const SleepyEntry *GameLogic::nextSleepyEntry()
+{
+	const std::vector<SleepyEntry> &running = m_awakeRuns[m_awakeRunning];
+	while (m_awakeCursor < running.size() && running[m_awakeCursor].module == NULL)
+		++m_awakeCursor;
+
+	const SleepyEntry *awake = m_awakeCursor < running.size() ? &running[m_awakeCursor] : NULL;
+	const SleepyEntry *asleep = m_sleepyUpdates.empty() ? NULL : &m_sleepyUpdates.front();
+	if (awake == NULL || (asleep != NULL && asleep->key < awake->key))
+		return asleep;
+	return awake;
+}
+
+// ------------------------------------------------------------------------------------------------
+/** u has run and its next frame is set.  One due next frame joins the run collecting for it; a module
+	* that ran late, below one already collected, would break that run's order and goes to the heap. */
+void GameLogic::requeueSleepyUpdate(UpdateModulePtr u)
 {
 	USE_PERF_TIMER(SleepyMaintenance)
 
-	UpdateModulePtr u = m_sleepyUpdates.front().module;
-	DEBUG_ASSERTCRASH(sleepyIndexOf(u) == 0, ("index mismatch: expected %d, got %d\n",0,sleepyIndexOf(u)));
-	return u;
+	const Int place = sleepyIndexOf(u);
+	SleepyEntry e = sleepyEntryAt(place);
+	rekeySleepyEntry(e, u);
+
+	const Int collecting = 1 - m_awakeRunning;
+	std::vector<SleepyEntry> &collected = m_awakeRuns[collecting];
+	const Bool staysAwake = u->friend_getNextCallFrame() == m_sleepyCursorFrame + 1
+												&& (collected.empty() || collected.back().key < e.key);
+
+	if (isAwakePlace(place))
+	{
+		takeFromAwakeRun(place);
+	}
+	else if (staysAwake)
+	{
+		removeFromSleepyHeap(place);
+	}
+	else
+	{
+		m_sleepyUpdates[place] = e;
+		rebalanceSleepyUpdate(place);
+		return;
+	}
+
+	if (staysAwake)
+	{
+		m_sleepySlotIndex[e.slot] = awakePlace(collecting, collected.size());
+		collected.push_back(e);
+	}
+	else
+	{
+		addToSleepyHeap(e);
+	}
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -4317,7 +4459,7 @@ UnsignedInt GameLogic::friend_frameToWakeExactly(UpdateModulePtr u) const
 	if (m_sleepyCursorFrame != now)
 		return now;			// this frame's loop has not begun
 	const Int idx = sleepyIndexOf(u);
-	const UnsignedInt64 tie = idx >= 0 ? (m_sleepyUpdates[idx].key & SLEEPY_KEY_TIE_MASK) : sleepyKeyTie(u);
+	const UnsignedInt64 tie = idx != -1 ? (sleepyEntryAt(idx).key & SLEEPY_KEY_TIE_MASK) : sleepyKeyTie(u);
 	const UnsignedInt64 keyNow = sleepyKeyOfPriority((now << 2) | (u->friend_getPriority() & 3)) | tie;
 	return keyNow > m_sleepyCursor ? now : now + 1;
 }
@@ -4354,13 +4496,13 @@ void GameLogic::friend_awakenUpdateModule(Object* obj, UpdateModulePtr u, Unsign
 	Int idx = sleepyIndexOf(u);
 	if (obj->isInList(&m_objList))
 	{
-		if (idx < 0 || idx >= m_sleepyUpdates.size())
+		if (idx == -1 || idx >= (Int)m_sleepyUpdates.size())
 		{
 			RELEASE_CRASH("fatal error! sleepy update module illegal index.\n");
 			return;
 		}
 
-		if (m_sleepyUpdates[idx].module != u)
+		if (sleepyEntryAt(idx).module != u)
 		{
 			RELEASE_CRASH("fatal error! sleepy update module index mismatch.\n");
 			return;
@@ -4368,10 +4510,19 @@ void GameLogic::friend_awakenUpdateModule(Object* obj, UpdateModulePtr u, Unsign
 
 		// update the value.
 		u->friend_setNextCallFrame(whenToWakeUp);
-		rekeySleepyEntry(m_sleepyUpdates[idx], u);
+		if (isAwakePlace(idx))
+		{
+			SleepyEntry e = takeFromAwakeRun(idx);
+			rekeySleepyEntry(e, u);
+			addToSleepyHeap(e);
+		}
+		else
+		{
+			rekeySleepyEntry(m_sleepyUpdates[idx], u);
 
-		// rebalance.
-		rebalanceSleepyUpdate(idx);
+			// rebalance.
+			rebalanceSleepyUpdate(idx);
+		}
 		
 		// validate. (harmless except in debug mode)
 		validateSleepyUpdate();
@@ -6288,17 +6439,12 @@ void GameLogic::update( void )
 
 	tSleepyStart = Clock_Ticks();
 	{
+		beginAwakeRun( now );
 		m_sleepyCursorFrame = now;
 		m_sleepyCursor = 0;
-		while (!m_sleepyUpdates.empty())
+		while (const SleepyEntry *entry = nextSleepyEntry())
 		{
-			UpdateModulePtr u = peekSleepyUpdate();
-
-			if (!u)
-			{
-				DEBUG_CRASH(("Null update. should not happen."));
-				continue;
-			}
+			UpdateModulePtr u = entry->module;
 
 			// we're done, everyone else is sleeping.
 			// break from the loop BEFORE we pop this item off.
@@ -6308,15 +6454,16 @@ void GameLogic::update( void )
 			}
 			// the furthest the loop has come: a module pushed mid-frame below it runs late, and must not
 			// pull the cursor back over turns already taken
-			if (m_sleepyUpdates.front().key > m_sleepyCursor)
-				m_sleepyCursor = m_sleepyUpdates.front().key;
+			if (entry->key > m_sleepyCursor)
+				m_sleepyCursor = entry->key;
 
-			// unless this module sorts first again, one of the two below it is the next to run, and its
-			// first read is its own fields; the update in between is long enough to have the line in
-			if (m_sleepyUpdates.size() > 1)
-				GL_PREFETCH(m_sleepyUpdates[1].module);
-			if (m_sleepyUpdates.size() > 2)
-				GL_PREFETCH(m_sleepyUpdates[2].module);
+			// the run says who is next, and its first read is its own fields; the update in between is
+			// long enough to have the line in
+			const std::vector<SleepyEntry> &running = m_awakeRuns[m_awakeRunning];
+			if (m_awakeCursor + 1 < running.size())
+				GL_PREFETCH(running[m_awakeCursor + 1].module);
+			if (m_awakeCursor + 2 < running.size())
+				GL_PREFETCH(running[m_awakeCursor + 2].module);
 
 			UpdateSleepTime sleepLen = UPDATE_SLEEP_NONE;	// default, if it is disabled.
 
@@ -6399,12 +6546,7 @@ void GameLogic::update( void )
 
 			// else defer it till next frame and re-push it
 			u->friend_setNextCallFrame(now + sleepLen);
-			// u's own slot, which is not slot 0 when its update pushed or woke a module that sorts ahead
-			// of it.  The rebalance used to stay at 0 regardless, which left u, now later, above entries
-			// that sort before it: a heap that broke its own order there and ran them by layout.
-			const Int idx = sleepyIndexOf(u);
-			rekeySleepyEntry(m_sleepyUpdates[idx], u);
-			rebalanceSleepyUpdate(idx);
+			requeueSleepyUpdate(u);
 		}
 		m_sleepyCursor = ~(UnsignedInt64)0;	// this frame's turns are over
 	}
@@ -8040,6 +8182,8 @@ void GameLogic::xfer( Xfer *xfer )
     // The sleepy update heap as it stands.  Modules due on the same frame and phase run in the order
     // the heap gives them up, which depends on how it was built; a heap rebuilt from the object list
     // on load runs them in another order than the game that was saved.
+    if ( xfer->getXferMode() == XFER_SAVE )
+      returnAwakeRunsToHeap();
     UnsignedInt sleepyCount = (UnsignedInt)m_sleepyUpdates.size();
     xfer->xferUnsignedInt( &sleepyCount );
     if ( xfer->getXferMode() == XFER_SAVE )

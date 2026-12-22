@@ -655,6 +655,8 @@ TEST(key_grid_grid_keys_option_picks_the_scheme)
 	grid->set( 0 );
 	layout->set( HUD_LAYOUT_CLASSIC );
 	CHECK_EQ( HotKeyManager::buttonKeyIn( stop, 'S', GUI_COMMAND_STOP, none, 0, -1, HOTKEY_SCHEME_CLASSIC ), (WideChar)'S' );
+	// the options page asks for the box it shows, ticked before Accept puts it in force
+	CHECK_EQ( HotKeyManager::buttonKeyIn( stop, 'S', GUI_COMMAND_STOP, none, 0, -1, HOTKEY_SCHEME_CLASSIC, TRUE ), (WideChar)'Q' );
 	HotKeyManager::setCommandBarGrid( wasGrid );
 	HotKeyManager::setFixedOrderKeys( wasFixed );
 

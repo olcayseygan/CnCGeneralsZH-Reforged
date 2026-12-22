@@ -922,8 +922,9 @@ const OptionDef TheOptionCatalog[] =
 	// Grid Keys, Age of Empires IV's grid hotkeys (the owner's, 2026-11-27): every command button
 	// pressed by where it stands.  Under Key Grid that is its place's letter (HOTKEY_SCHEME_GRID); on the
 	// other layouts the bar's window slots, Q W E R T Y U over A S D F G H J (HotKeyManager's
-	// commandBarGridKey, what Hotkeys.ini's CommandBarGrid block turns on too).  Off by default; the menu
-	// ticks it when Key Grid is picked and clears it when another layout is (OptionsMenuHotkeys.cpp).
+	// commandBarGridKey, what Hotkeys.ini's CommandBarGrid block turns on too).  Off by default; the menu,
+	// where the box stands on the Hotkeys page since 2026-12-22, ticks it when Key Grid is picked and
+	// clears it when another layout is (OptionsMenuHotkeys.cpp).
 	// After HudLayout, so both lines are read before the scheme is used.  Client only.
 	{ "GridKeys",									OPT_WND( "CheckGridKeys" ), "GUI:GridKeys",
 		OPTION_BOOL, APPLY_LIVE, 0, 1,

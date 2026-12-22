@@ -17429,10 +17429,6 @@ GUI:HotkeysCommandHOLD_POSITION
 "Утримувати позицію"
 END
 
-GUI:HotkeyScheme0
-"Класична"
-END
-
 GUI:HotkeysCommandDEPLOY
 "Розгорнути"
 END

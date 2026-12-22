@@ -15609,10 +15609,6 @@ GUI:HotkeysCommandHOLD_POSITION
 "Position halten"
 END
 
-GUI:HotkeyScheme0
-"Klassisch"
-END
-
 GUI:HotkeysCommandDEPLOY
 "Entfalten"
 END

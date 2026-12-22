@@ -1261,14 +1261,6 @@ GUI:GridKeys
 "Grid Keys"
 END
 
-TOOLTIP:GridKeys
-"Every command button is pressed by where it stands, not by a letter of its own. Under Key Grid that is the letter on its key: Q W E R T Y, under it A S D F G H, then Z X C V B N. On the other layouts it is the bar's two rows, Q W E R T Y U over A S D F G H J. Picking Key Grid ticks it."
-END
-
-OPTIONTIP:GridKeys
-"Each command button is pressed by its place on the bar instead of its own letter. Picking Key Grid turns it on."
-END
-
 GUI:GroupProduction
 "Squad Builds"
 END
@@ -2910,10 +2902,6 @@ GUI:HotkeysKeyboard
 "Keyboard"
 END
 
-GUI:HotkeysScheme
-"Keys"
-END
-
 GUI:HotkeysImport
 "Import"
 END
@@ -3269,14 +3257,6 @@ END
 
 GUI:HotkeysCommandHOLD_POSITION
 "Hold position"
-END
-
-GUI:HotkeyScheme0
-"Classic"
-END
-
-GUI:HotkeyScheme1
-"Key Grid"
 END
 
 GUI:HotkeysCommandDEPLOY

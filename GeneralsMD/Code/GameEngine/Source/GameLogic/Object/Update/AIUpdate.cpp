@@ -55,6 +55,8 @@
 #include "Common/XferCRC.h"
 #include "Lib/Trig.h"
 
+#include <typeinfo>
+
 #include "GameClient/ControlBar.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/InGameUI.h"  // useful for printing quick debug strings when we need to
@@ -407,6 +409,8 @@ AIUpdateInterface::AIUpdateInterface( Thing *thing, const ModuleData* moduleData
 	m_rescueUntil = 0;
 	m_rescueCool = 0;
 	m_repathAsked = FALSE;
+	m_heldDrive.frame = FOREVER;
+	m_addsToCongestion = FALSE;
 	m_bumpSpeedLimit = FAST_AS_POSSIBLE;
 	m_ignoreCollisionsUntil = 0;
 	m_queueForPathFrame = 0;
@@ -1333,6 +1337,8 @@ void AIUpdateInterface::prefetchUpdate(Int step) const
 {
 	const Int STATE_BYTES = 192;	// of a move or attack-move state, the ones a crowd is in
 
+	if (hasRunAhead())
+		return;
 	UpdateModule::prefetchUpdate(step);
 	if (step == 0)
 	{
@@ -1369,14 +1375,46 @@ void AIUpdateInterface::prefetchGroundMovement() const
  * The "main loop" of the AI subsystem
  */
 DECLARE_PERF_TIMER(AIUpdateInterface_update)
-UpdateSleepTime AIUpdateInterface::update( void )	 
+UpdateSleepTime AIUpdateInterface::update( void )
 {
 	//DEBUG_LOG(("AIUpdateInterface frame %d: %08lx\n",TheGameLogic->getFrame(),getObject()));
 
 	USE_PERF_TIMER(AIUpdateInterface_update)
 
-	m_isInUpdate = TRUE;
+	const Bool ranAhead = hasRunAhead();
+	UpdateSleepTime sleep = UPDATE_SLEEP_NONE;		// what a march asks for
 
+	m_isInUpdate = TRUE;
+	if (!ranAhead)
+		sleep = decide();
+	sleep = min(sleep, updateTurrets());
+	if (!ranAhead)
+		sleep = min(sleep, act());
+	m_isInUpdate = FALSE;
+
+	if (m_addsToCongestion)
+	{
+		m_addsToCongestion = FALSE;
+		TheAI->pathfinder()->noteFlowCongestion(*getObject()->getPosition());
+	}
+
+	if (m_completedWaypoint != NULL)
+	{
+		// sleep NONE here so that it will get reset next frame.
+		// this happen infrequently, so it shouldn't be an issue.
+		return UPDATE_SLEEP_NONE;
+	}
+#ifdef SLEEPY_AI
+	return sleep;
+#else
+	return UPDATE_SLEEP_NONE;
+#endif
+}
+
+//-------------------------------------------------------------------------------------------------
+/// the state machine, and what the unit had waiting for the machine to come to rest
+UpdateSleepTime AIUpdateInterface::decide()
+{
 	m_completedWaypoint = NULL; // Reset so state machine update can set it if we just completed the path.
 
 	// assume we can sleep forever, unless the state machine (or turret, etc) demand otherwise
@@ -1637,6 +1675,13 @@ UpdateSleepTime AIUpdateInterface::update( void )
 		}
 	}
 
+	return subMachineSleep;
+}
+
+//-------------------------------------------------------------------------------------------------
+UpdateSleepTime AIUpdateInterface::updateTurrets()
+{
+	UpdateSleepTime subMachineSleep = UPDATE_SLEEP_FOREVER;
 	Object *obj = getObject();
 
 	if (! obj->isEffectivelyDead() &&
@@ -1657,6 +1702,15 @@ UpdateSleepTime AIUpdateInterface::update( void )
 			}
 		}
 	}
+
+	return subMachineSleep;
+}
+
+//-------------------------------------------------------------------------------------------------
+/// what the machine and the turrets decided, carried out: dying, or driving on
+UpdateSleepTime AIUpdateInterface::act()
+{
+	UpdateSleepTime subMachineSleep = UPDATE_SLEEP_FOREVER;
 
 	// must do death check outside of the state machine update, to avoid corruption
 	if (isAiInDeadState() && !(getStateMachine()->getCurrentStateID() == AI_DEAD) )
@@ -1689,23 +1743,8 @@ UpdateSleepTime AIUpdateInterface::update( void )
 	doSurrenderUpdateStuff();
 #endif
 
-	m_isInUpdate = FALSE;
-
-	if (m_completedWaypoint != NULL)
-	{
-		// sleep NONE here so that it will get reset next frame.
-		// this happen infrequently, so it shouldn't be an issue.
-		return UPDATE_SLEEP_NONE;
-	}
-	else
-	{
-#ifdef SLEEPY_AI
-		return subMachineSleep;
-#else
-		return UPDATE_SLEEP_NONE;
-#endif
-	}
-} 
+	return subMachineSleep;
+}
 
 
 
@@ -4707,7 +4746,7 @@ UpdateSleepTime AIUpdateInterface::doLocomotor( void )
 
 							const Bool onBridge = (getObject()->getLayer() > LAYER_GROUND);
 							if (!onBridge && TheGameLogic && (TheGameLogic->getFrame() % 10u) == 0u && onPathDistToGoal > PATHFIND_CELL_SIZE_F * 5.0f)
-								TheAI->pathfinder()->noteFlowCongestion(*getObject()->getPosition());
+								m_addsToCongestion = TRUE;
 							if (!onBridge && getObject()->isKindOf(KINDOF_VEHICLE) && onPathDistToGoal > PATHFIND_CELL_SIZE_F * 3.0f)
 							{
 								const Coord3D *here = getObject()->getPosition();
@@ -4881,10 +4920,16 @@ UpdateSleepTime AIUpdateInterface::doLocomotor( void )
 							}
 						}
 
-						m_curLocomotor->locoUpdate_moveTowardsPosition(getObject(), goalPos,
-							onPathDistToGoal+getPathExtraDistance(), speed, &blocked, faceTarget, fighting, bendDist, bendCos);
-
 						m_doFinalPosition = FALSE;
+						const Real distToGoal = onPathDistToGoal+getPathExtraDistance();
+						if (mayHoldDrive())
+						{
+							const HeldDrive drive = { TheGameLogic->getFrame(), goalPos, distToGoal, speed, blocked, traceWasBlocked, tracePos };
+							m_heldDrive = drive;
+							return UPDATE_SLEEP_NONE;
+						}
+						m_curLocomotor->locoUpdate_moveTowardsPosition(getObject(), goalPos,
+							distToGoal, speed, &blocked, faceTarget, fighting, bendDist, bendCos);
 					}
 					break;
 
@@ -4931,28 +4976,7 @@ UpdateSleepTime AIUpdateInterface::doLocomotor( void )
 			}
 		}
 		
-		// a repath asked for this frame is carried in m_blockedFrames; clamping it here threw it away
-		// before the move state could read it
-		if (!blocked && m_blockedFrames>1 && !m_repathAsked)
-		{
-			m_blockedFrames = 1;
-		}
-		m_repathAsked = FALSE;
-
-		// After our movement for the frame, update our AirborneTarget flag.
-		if(getObject()->getHeightAboveTerrain() > m_curLocomotor->getAirborneTargetingHeight() )
-			getObject()->setStatus( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_AIRBORNE_TARGET ) );
-		else
-			getObject()->clearStatus( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_AIRBORNE_TARGET ) );
-
-		// before the ceiling is thrown away for the frame - it is the value the trace is about
-		AIUpdate_traceMove( getObject(), tracePos, traceWasBlocked, m_blockedFrames,
-			m_desiredSpeed,
-			m_curLocomotor->getMaxSpeedForCondition(getObject()->getBodyModule()->getDamageState()),
-			m_curMaxBlockedSpeed, m_bumpSpeedLimit, isWaitingForPath(), getPath() != NULL,
-			m_isBlockedAndStuck );
-
-		m_curMaxBlockedSpeed = FAST_AS_POSSIBLE;
+		finishDrive(blocked, tracePos, traceWasBlocked);
 	}
 
 	if (m_curLocomotor != NULL
@@ -4968,6 +4992,116 @@ UpdateSleepTime AIUpdateInterface::doLocomotor( void )
 		return UPDATE_SLEEP_NONE;
 	}
 
+}
+
+//-------------------------------------------------------------------------------------------------
+/// what a drive leaves behind for the next frame, once the locomotor has said whether the unit is still blocked
+void AIUpdateInterface::finishDrive(Bool blocked, const Coord3D &posBefore, Bool wasBlocked)
+{
+	// a repath asked for this frame is carried in m_blockedFrames; clamping it here threw it away
+	// before the move state could read it
+	if (!blocked && m_blockedFrames>1 && !m_repathAsked)
+	{
+		m_blockedFrames = 1;
+	}
+	m_repathAsked = FALSE;
+
+	// After our movement for the frame, update our AirborneTarget flag.
+	if(getObject()->getHeightAboveTerrain() > m_curLocomotor->getAirborneTargetingHeight() )
+		getObject()->setStatus( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_AIRBORNE_TARGET ) );
+	else
+		getObject()->clearStatus( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_AIRBORNE_TARGET ) );
+
+	// before the ceiling is thrown away for the frame - it is the value the trace is about
+	AIUpdate_traceMove( getObject(), posBefore, wasBlocked, m_blockedFrames,
+		m_desiredSpeed,
+		m_curLocomotor->getMaxSpeedForCondition(getObject()->getBodyModule()->getDamageState()),
+		m_curMaxBlockedSpeed, m_bumpSpeedLimit, isWaitingForPath(), getPath() != NULL,
+		m_isBlockedAndStuck );
+
+	m_curMaxBlockedSpeed = FAST_AS_POSSIBLE;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The drive itself, the turn towards the goal and the push, asks nothing of the units around: a soldier or a
+	* vehicle on the ground leaves it to his physics, which has its turn later in the same frame and runs on the
+	* job pool (PhysicsBehavior::runAhead). Everybody has decided by then, so nobody sees half a crowd turned. */
+Bool AIUpdateInterface::mayHoldDrive() const
+{
+	const PhysicsBehavior *physics = getObject()->getPhysics();
+	return physics != NULL && !physics->isRailroad() && physics->isTurnToCome()
+		&& isDoingGroundMovement() && mayRunHeldDriveInJob();
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool AIUpdateInterface::mayRunHeldDriveInJob() const
+{
+	const Object *obj = getObject();
+	if (m_curLocomotor == NULL || obj->getLayer() != LAYER_GROUND || obj->getContainedBy() != NULL
+		|| obj->isKindOf(KINDOF_AIRCRAFT) || obj->isKindOf(KINDOF_PROJECTILE))
+		return FALSE;
+	return m_curLocomotor->getBehaviorZ() == Z_NO_Z_MOTIVE_FORCE
+		&& (m_curLocomotor->getAppearance() == LOCO_LEGS_TWO || m_curLocomotor->isGroundDrive());
+}
+
+//-------------------------------------------------------------------------------------------------
+/** A march on which nothing is about to happen: along a flow route with a good stretch of it still to go and
+	* the points to steer by at hand, no target looked for this frame, no order, crate or rescue waiting.  All its
+	* update touches is this unit, so a job may run it (runAhead). */
+Bool AIUpdateInterface::isMarchUneventful()
+{
+	const Real STRETCH_AHEAD = PATHFIND_CELL_SIZE_F * 10.0f;	// past every rule of arrival, the first of them six cells out
+	const Object *obj = getObject();
+	const Coord3D *pos = obj->getPosition();
+
+	// ponytail: a subclass's update does more than this one's, so its march takes its turn; Humvees and their like can join once their classes are read through
+	if (typeid(*this) != typeid(AIUpdateInterface))
+		return FALSE;
+	if (m_path == NULL || m_isAiDead || m_movementComplete || m_isBlockedAndStuck || m_queueForPathFrame != 0
+		|| m_crateCreated != INVALID_ID || m_withdrawTargetID != INVALID_ID || !m_ordersAfterExit.empty())
+		return FALSE;
+	if (m_rescueUntil != 0 || m_rescueStage != 0 || m_noProgress + 1 >= STUCK_REPATH_FRAMES)
+		return FALSE;
+	if (obj->isEffectivelyDead() || obj->getDisabledFlags().any() || obj->isKindOf(KINDOF_IMMOBILE))
+		return FALSE;
+
+	const Coord3D *goal = m_path->getLastNode()->getPosition();
+	if (sqr(goal->x - pos->x) + sqr(goal->y - pos->y) < sqr(STRETCH_AHEAD) || !m_path->hasFlowPointsAtHand(*pos, STRETCH_AHEAD))
+		return FALSE;
+	return mayHoldDrive()
+		&& TheAI->pathfinder()->chooseBestLocomotorForPosition(obj->getLayer(), &m_locomotorSet, pos) == m_curLocomotor
+		&& getStateMachine()->marchesOnThisFrame(TheGameLogic->getFrame());
+}
+
+//-------------------------------------------------------------------------------------------------
+void AIUpdateInterface::runAhead()
+{
+	if (!isMarchUneventful())
+		return;
+	m_isInUpdate = TRUE;
+	decide();
+	act();
+	m_isInUpdate = FALSE;
+	noteRunAhead();
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool AIUpdateInterface::hasHeldDrive() const
+{
+	return m_heldDrive.frame == TheGameLogic->getFrame();
+}
+
+//-------------------------------------------------------------------------------------------------
+/// a unit carried off since it decided stays as its carrier put it; one whose locomotor changed drives on the new one
+void AIUpdateInterface::runHeldDrive()
+{
+	m_heldDrive.frame = FOREVER;
+	if (m_curLocomotor == NULL)
+		return;
+	Bool blocked = m_heldDrive.blocked;
+	if (getObject()->getContainedBy() == NULL)
+		m_curLocomotor->locoUpdate_moveTowardsPosition(getObject(), m_heldDrive.goalPos, m_heldDrive.distToGoal, m_heldDrive.speed, &blocked);
+	finishDrive(blocked, m_heldDrive.posBefore, m_heldDrive.wasBlocked);
 }
 
 //-------------------------------------------------------------------------------------------------

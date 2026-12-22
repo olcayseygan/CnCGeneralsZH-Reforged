@@ -6,6 +6,7 @@
 #include "Common/GameType.h"
 #include "GameLogic/LocomotorSet.h"
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <vector>
 
@@ -287,7 +288,7 @@ private:
 		PathfindLayerEnum goalLayer;
 		FlowLocoClass     locoClass;
 		uint32_t          topologyEpoch;
-		UnsignedInt       lastUsedFrame;
+		std::atomic<UnsignedInt> lastUsedFrame;	///< takeSampleAhead stamps it from jobs
 		FlowGridRect      activeBounds;
 		Bool              fullMapComputed;
 		Bool              stale;	///< density or ground changed under it: still steered by, rebuilt in turn
@@ -342,7 +343,7 @@ private:
 	PathfindCell **dirtyBatchMap_;
 	const UnsignedByte *dirtyBatchClearance_;
 	uint32_t topologyEpoch_;
-	uint32_t cacheHits_;
+	uint32_t cacheHits_;	///< asks answered by a kept field, the samples taken ahead (takeSampleAhead) left out
 	uint32_t cacheMisses_;
 	uint32_t fieldExpansions_;
 	uint32_t fieldRefreshes_;

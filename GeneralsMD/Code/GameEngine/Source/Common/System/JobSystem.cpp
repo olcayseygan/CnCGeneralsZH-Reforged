@@ -137,6 +137,7 @@ namespace
 	Pool	s_mainPool;
 	Pool	s_logicPool;
 	Bool	s_running = FALSE;
+	Bool	s_backward = FALSE;		///< -joborder backward: an inline fork takes its last item first
 
 	/** The logic thread forks on its own pool, everything else on the main one.  A map's load or
 		* teardown tick runs on the main thread and forks there, which is safe because nothing else forks then. */
@@ -370,6 +371,9 @@ void JobSystem::init( Int workers )
 	if( workers < 0 )
 		workers = 0;
 
+	char order[ 16 ];
+	s_backward = findEarlyCommandLineValue( L"-joborder", order, sizeof(order) ) && strcmp( order, "backward" ) == 0;
+
 	// ponytail: two pools of n each oversubscribe the cores while a tick and the render both fork;
 	// share one set of workers between them if a measurement ever says the render's short forks hurt
 	startPool( s_mainPool, workers, FALSE );
@@ -449,7 +453,7 @@ void JobSystem::parallel_for( Int count, Int granularity, JobFunc fn, void *cont
 		const Bool wasInJob = s_inJob;
 		s_inJob = TRUE;
 		for( Int i = 0; i < count; ++i )
-			fn( i, context );
+			fn( s_backward ? count - 1 - i : i, context );
 		s_inJob = wasInJob;
 		return;
 	}

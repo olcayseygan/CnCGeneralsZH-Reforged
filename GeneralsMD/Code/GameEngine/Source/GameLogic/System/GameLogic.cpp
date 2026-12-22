@@ -4359,20 +4359,46 @@ void GameLogic::prepareAwakeRun()
 /** The run says who is next, and with ten thousand units nothing of the next one is in the cache any more:
 	* its update waited on memory two dozen times over.  So each turn asks for a little of the turns to come,
 	* what a module points at only once the module itself is in. */
-inline void GameLogic::prefetchAwakeRun() const
+inline void GameLogic::prefetchAwakeRun(size_t turnNow) const
 {
 	const size_t TURNS_TO_MODULE = 8;
 	const size_t TURNS_TO_STEP[UpdateModule::PREFETCH_STEPS] = { 6, 4, 2 };
 	const std::vector<SleepyEntry> &running = m_awakeRuns[m_awakeRunning];
 
-	if (m_awakeCursor + TURNS_TO_MODULE < running.size())
-		prefetchLine(running[m_awakeCursor + TURNS_TO_MODULE].module);
+	if (turnNow + TURNS_TO_MODULE < running.size())
+		prefetchLine(running[turnNow + TURNS_TO_MODULE].module);
 	for (Int step = 0; step < UpdateModule::PREFETCH_STEPS; ++step)
 	{
-		const size_t turn = m_awakeCursor + TURNS_TO_STEP[step];
+		const size_t turn = turnNow + TURNS_TO_STEP[step];
 		if (turn < running.size() && running[turn].module != NULL)
 			running[turn].module->prefetchUpdate(step);
 	}
+}
+
+// ------------------------------------------------------------------------------------------------
+void GameLogic::runAheadJob(Int index, void *logic)
+{
+	const GameLogic *self = static_cast<const GameLogic *>(logic);
+	const size_t turn = self->m_awakeCursor + index;
+	self->prefetchAwakeRun(turn);
+	if (UpdateModulePtr u = self->m_awakeRuns[self->m_awakeRunning][turn].module)
+		u->runAhead();
+}
+
+// ------------------------------------------------------------------------------------------------
+/** The phase is about to begin: every unit that would touch nothing but itself in it, one that marches on or a
+	* body on the ground, runs now, all at once, and tells the rest of the world of it when its own turn comes. */
+void GameLogic::runPhaseAhead(SleepyUpdatePhase phase)
+{
+	const Int MODULES_PER_JOB = 64;
+	const std::vector<SleepyEntry> &running = m_awakeRuns[m_awakeRunning];
+	const UnsignedInt64 phaseEnd = sleepyKeyOfPriority((m_frame << 2) | (phase + 1));
+	const std::vector<SleepyEntry>::const_iterator end = std::partition_point(running.begin() + m_awakeCursor, running.end(),
+		[phaseEnd](const SleepyEntry &entry) { return entry.key < phaseEnd; });
+	const Int count = (Int)(end - running.begin()) - (Int)m_awakeCursor;
+	// -tracemove latches onto the first blocked unit it meets, so it needs them one after another
+	const Bool tracing = TheGlobalData->m_traceMoveID != 0;
+	JobSystem::parallel_for(count, tracing ? count : MODULES_PER_JOB, runAheadJob, this);
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -6498,6 +6524,7 @@ void GameLogic::update( void )
 		prepareAwakeRun();
 		m_sleepyCursorFrame = now;
 		m_sleepyCursor = 0;
+		Int phaseToRunAhead = PHASE_INITIAL;
 		while (const SleepyEntry *entry = nextSleepyEntry())
 		{
 			UpdateModulePtr u = entry->module;
@@ -6513,7 +6540,11 @@ void GameLogic::update( void )
 			if (entry->key > m_sleepyCursor)
 				m_sleepyCursor = entry->key;
 
-			prefetchAwakeRun();
+			// by the key, not the module's phase: one left over from an earlier frame goes before everybody,
+			// and a phase begun with it would run each unit's march and its physics at the same time
+			for (; phaseToRunAhead <= PHASE_PHYSICS && entry->key >= sleepyKeyOfPriority((now << 2) | phaseToRunAhead); ++phaseToRunAhead)
+				runPhaseAhead((SleepyUpdatePhase)phaseToRunAhead);
+			prefetchAwakeRun(m_awakeCursor);
 
 			UpdateSleepTime sleepLen = UPDATE_SLEEP_NONE;	// default, if it is disabled.
 
@@ -6521,7 +6552,8 @@ void GameLogic::update( void )
 			// TheSuperHackers @bugfix The disabled-types-to-process mask is now exclusive. A module
 			// used to keep updating as long as the object carried any one of the types it whitelists,
 			// even while a second, unlisted disable was also in force. Every set bit must be listed.
-			if (!dis.any() || u->getDisabledTypesToProcess().testForAll(dis))
+			// One that ran ahead and was disabled since has moved already, and only its turn tells the world.
+			if (!dis.any() || u->getDisabledTypesToProcess().testForAll(dis) || u->hasRunAhead())
 			{
 				USE_PERF_TIMER(GameLogic_update_sleepy)
 

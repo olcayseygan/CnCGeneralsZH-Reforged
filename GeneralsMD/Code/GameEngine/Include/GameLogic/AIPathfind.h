@@ -234,6 +234,10 @@ public:
 			to, and keeps the answer until it does. */
 	void sampleFlowFieldAhead( const Object *obj );
 
+	/** Whether every computePointOnPath of this tick, from pos, finds its answer kept in the path: a point on the
+			ground with more than leastToGo of the route behind it. */
+	Bool hasFlowPointsAtHand( const Coord3D &pos, Real leastToGo ) const;
+
 	/// Given a location, return nearest location on path, and along-path dist to end as function result
 	void peekCachedPointOnPath( Coord3D& pos ) const {pos = m_cpopOut.posOnPath;}
 

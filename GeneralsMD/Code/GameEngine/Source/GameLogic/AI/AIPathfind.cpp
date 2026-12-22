@@ -75,7 +75,9 @@
 #include "Common/Xfer.h"
 #include "Common/XferCRC.h"
 
-//------------------------------------------------------------------------------ Performance Timers 
+#include <atomic>
+
+//------------------------------------------------------------------------------ Performance Timers
 #include "Common/PerfMetrics.h"
 #include "Common/PerfTimer.h"
 
@@ -165,19 +167,20 @@ static Int thePFMatchCalls[ PF_SLOTS ];
 static char thePFMatchReport[ 1024 ];
 static Int thePFOutOfCells = 0;			///< a search ran the shared cell-info pool dry and gave up
 static Int thePFNoPath = 0;					///< a unit asked for a path and got nothing back
-static Int thePFBlockedFrames = 0;	///< unit-frames spent standing behind another unit
-static Int thePFStuckFrames = 0;		///< of those, the ones where the blocker was not moving either
+// the atomic ones are counted from jobs too, by the units that march ahead (AIUpdateInterface::runAhead)
+static std::atomic<Int> thePFBlockedFrames = 0;	///< unit-frames spent standing behind another unit
+static std::atomic<Int> thePFStuckFrames = 0;		///< of those, the ones where the blocker was not moving either
 
 /* The three above only ever see a collision, and the thing a player complains about is a unit that
 	 has stopped without one: facing the wrong way, talked down to no speed by its own steering, or
 	 wedged between two allies and a wall it never quite touches. The crowd model is the only part of
 	 the game that measures that, and until these existed it measured it privately, one unit at a
 	 time, where no batch could read it. */
-static Int thePFWedgeFrames = 0;		///< unit-frames a unit wanted to move, was not moving, and had hit nothing
-static Int thePFWedgeWorst = 0;			///< and the longest one unit was left that way in a row
+static std::atomic<Int> thePFWedgeFrames = 0;		///< unit-frames a unit wanted to move, was not moving, and had hit nothing
+static std::atomic<Int> thePFWedgeWorst = 0;			///< and the longest one unit was left that way in a row
 static Int thePFEscapes = 0;				///< backing-out manoeuvres started
-static Int thePFCrowdRepaths = 0;		///< routes given up on because nothing on them could get past
-static Int thePFDithers = 0;					///< units caught driving a long way and gaining nothing
+static std::atomic<Int> thePFCrowdRepaths = 0;		///< routes given up on because nothing on them could get past
+static std::atomic<Int> thePFDithers = 0;					///< units caught driving a long way and gaining nothing
 /* The queue's budget is a count of cells, and the claim it makes is about the frame: these count the
 	 logic frames whose queue, the zone pass left out, ran past 3 and past 5 ms. The match's queue total
 	 hides the frames that blow the budget among the many that do not. */
@@ -1095,9 +1098,22 @@ Bool Path::lastFlowPointStillDoes(const Coord3D &pos, Real &drivenSqr) const
 	return m_cpopValid && m_cpopOut.distAlongPath > FLOW_REUSE_MIN_REMAINING && drivenSqr < sqr(FLOW_REUSE_DRIVEN);
 }
 
+static const Int ASKS_A_TICK = 2;	///< AIUpdateInterface::getLocomotorDistanceToGoal and doLocomotor call computePointOnPath once each
+
+/// asked after sampleFlowFieldAhead, which leaves a sample ready wherever the last point no longer does
+Bool Path::hasFlowPointsAtHand(const Coord3D &pos, Real leastToGo) const
+{
+	Real drivenSqr;
+	if (!m_isFlowFieldPath || m_pathTail == NULL)
+		return FALSE;
+	if (m_cpopCountdown >= ASKS_A_TICK && lastFlowPointStillDoes(pos, drivenSqr))
+		return m_cpopOut.layer == LAYER_GROUND && m_cpopOut.distAlongPath - sqrtf(drivenSqr) > leastToGo;
+	const FlowSampleResult &sample = m_flowAhead.result;
+	return m_flowAhead.ready && sample.valid && sample.layer == LAYER_GROUND && sample.distRemaining > leastToGo;
+}
+
 void Path::sampleFlowFieldAhead(const Object *obj)
 {
-	const Int ASKS_A_TICK = 2;	// AIUpdateInterface::getLocomotorDistanceToGoal and doLocomotor
 	const Coord3D &pos = *obj->getPosition();
 	Real drivenSqr;
 	if (!m_isFlowFieldPath || m_pathTail == NULL
@@ -5903,8 +5919,11 @@ void Pathfinder::bumpWedgeFrame( Int consecutive )
 	/* And the longest any one unit was left like that, which is the number the rescue ladder is
 		 promising something about: if nothing is ever ignored for longer than the ladder's own cycle,
 		 this stays inside it, and if it does not, the promise is broken and the run says so. */
-	if( consecutive > thePFWedgeWorst )
-		thePFWedgeWorst = consecutive;
+	Int worst = thePFWedgeWorst;
+	while( consecutive > worst && !thePFWedgeWorst.compare_exchange_weak( worst, consecutive ) )
+	{
+		// worst now holds what another job wrote meanwhile
+	}
 }
 
 void Pathfinder::bumpEscape( void )
@@ -5947,8 +5966,8 @@ const char *Pathfinder::getMatchProfileReport( void )
 	if( len < (Int)sizeof( thePFMatchReport ) - 192 )
 		sprintf( thePFMatchReport + len,
 						 "| nopath %d outofcells %d blocked %d stuck %d wedge %d worst %d escape %d repath %d dither %d queueover3ms %d queueover5ms %d",
-						 thePFNoPath, thePFOutOfCells, thePFBlockedFrames, thePFStuckFrames,
-						 thePFWedgeFrames, thePFWedgeWorst, thePFEscapes, thePFCrowdRepaths, thePFDithers,
+						 thePFNoPath, thePFOutOfCells, thePFBlockedFrames.load(), thePFStuckFrames.load(),
+						 thePFWedgeFrames.load(), thePFWedgeWorst.load(), thePFEscapes, thePFCrowdRepaths.load(), thePFDithers.load(),
 						 thePFQueueOver3, thePFQueueOver5 );
 	len = strlen( thePFMatchReport );
 	if( len < (Int)sizeof( thePFMatchReport ) - 160 )

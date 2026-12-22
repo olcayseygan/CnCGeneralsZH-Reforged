@@ -48,6 +48,18 @@ void UpdateModule::prefetchUpdate(Int step) const
 }
 
 // ------------------------------------------------------------------------------------------------
+Bool UpdateModule::hasRunAhead() const
+{
+	return m_ranAheadFrame == TheGameLogic->getFrame();
+}
+
+// ------------------------------------------------------------------------------------------------
+void UpdateModule::noteRunAhead()
+{
+	m_ranAheadFrame = TheGameLogic->getFrame();
+}
+
+// ------------------------------------------------------------------------------------------------
 // ------------------------------------------------------------------------------------------------
 UpdateSleepTime UpdateModule::frameToSleepTime(
 	UnsignedInt frame1, 

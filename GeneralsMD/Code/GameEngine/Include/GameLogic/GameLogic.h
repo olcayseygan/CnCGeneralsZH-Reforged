@@ -442,7 +442,9 @@ private:
 	void beginAwakeRun(UnsignedInt now);
 	void prepareAwakeRun();
 	static void prepareAwakeModuleJob(Int index, void *run);
-	void prefetchAwakeRun() const;
+	void prefetchAwakeRun(size_t turnNow) const;
+	void runPhaseAhead(SleepyUpdatePhase phase);
+	static void runAheadJob(Int index, void *logic);
 	void listSleepersToCome(size_t place, UnsignedInt64 lastKey, std::vector<UpdateModulePtr> &modules) const;
 	void returnAwakeRunsToHeap();
 	void rebalanceSleepyUpdate(Int i);

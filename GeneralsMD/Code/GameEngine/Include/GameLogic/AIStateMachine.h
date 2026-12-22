@@ -168,6 +168,7 @@ public:
 	StateID getTemporaryState(void) const {return m_temporaryState?m_temporaryState->getID():INVALID_STATE_ID;}
 
 	Bool attackMoveScansThisFrame( UnsignedInt now );		///< will AIAttackMoveToState look for a target in this frame's update?
+	Bool marchesOnThisFrame( UnsignedInt now );					///< will this frame's update find the unit on its way and leave it at that?
 
 public:	// overrides.
 	virtual StateReturnType updateStateMachine();				///< run one step of the machine
@@ -272,6 +273,7 @@ public:
 	virtual void onExit( StateExitType status );
 	virtual StateReturnType update();
 	virtual void xferIdle( Xfer *xfer, XferVersion version );	///< m_adjustDestinations, which onEnter reads before it sets it, and m_pathGoalPosition
+	Bool isRouteUnderway() const;			///< update() has a route to go on with, nothing to ask the pathfinder and nothing to change in how the unit is drawn
 
 protected:
 
@@ -599,6 +601,7 @@ public:
 	virtual Bool isAttack() const { return m_attackMoveMachine ? m_attackMoveMachine->isInAttackState() : FALSE; }
 	// the clock first: it sits in this state, the sub-machine's state is two reads further on
 	Bool scansThisFrame( UnsignedInt now ) const { return now >= m_frameToScanOn && m_attackMoveMachine->isInIdleState(); }
+	Bool onlyMovesThisFrame( UnsignedInt now ) const { return now < m_frameToScanOn && m_frameToSleepUntil < now && m_attackMoveMachine->isInIdleState(); }
 	virtual StateReturnType onEnter();
 	virtual void onExit( StateExitType status );
 	virtual StateReturnType update();

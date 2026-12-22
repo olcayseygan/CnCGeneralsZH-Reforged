@@ -497,6 +497,8 @@ public:
 	void prefetchHotFields() const;		///< asks for the lines nearly every update of this object reads
 	void prefetchHotParts() const;		///< and, once those are in, for the drawable and the partition data
 
+	void settleHeldMove();						///< tells the world of the moves a job made this object make
+
 	void onPartitionCellChange();///< We have moved a 'significant' amount, so do maintenence that can be considered 'cell-based'
 	void handlePartitionCellMaintenance();					///< Undo and redo all shroud actions.  Call when something has changed, like position or ownership or Death
 
@@ -776,6 +778,7 @@ protected:
 	void removeThreat();
 
 	virtual void reactToTransformChange(const Matrix3D* oldMtx, const Coord3D* oldPos, Real oldAngle);
+	void reactToMove(const Coord3D* oldPos);
 
 private:
 
@@ -799,6 +802,8 @@ private:
 	AsciiString		m_name;										///< internal name
 	Coord3D				m_notedPos;									///< position the partition and trigger areas last reacted to (reactToTransformChange)
 	Real					m_notedAngle;								///< orientation the partition last reacted to
+	Coord3D				m_heldMoveFrom;							///< where the move settleHeldMove still has to tell of began
+	Bool					m_holdsMove;								///< there is such a move; none outlives its frame, so neither is saved
 
 	Object *			m_next;
 	Object *			m_prev;

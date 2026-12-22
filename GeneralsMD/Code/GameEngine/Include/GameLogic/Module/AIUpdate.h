@@ -621,7 +621,11 @@ public:
 
 	virtual void prepareUpdate();						///< asks the flow field where the unit will steer for
 	virtual void prefetchUpdate(Int step) const;
+	virtual void runAhead();								///< the whole update but for the turrets, for a unit marching on undisturbed
 	void prefetchGroundMovement() const;		///< what Pathfinder::updatePos reads of a unit its physics moved
+	Bool hasHeldDrive() const;							///< this frame's drive waits for the physics (doLocomotor)
+	Bool mayRunHeldDriveInJob() const;			///< and touches nothing but this unit
+	void runHeldDrive();										///< for the physics to call before its own run
 	virtual UpdateSleepTime update( void );	///< update this object's AI
 
 	/// if we are attacking "fromID", stop that and attack "toID" instead
@@ -758,7 +762,15 @@ protected:
 	Bool needToRotate(void); ///< Returns true if we are not pointing in the right direction for movement.
 	Real calculateMaxBlockedSpeed(Object *other) const;
 
+	Bool isMarchUneventful();
+	// the three parts of update(), in its order
+	UpdateSleepTime decide();
+	UpdateSleepTime updateTurrets();
+	UpdateSleepTime act();
+
 	virtual UpdateSleepTime doLocomotor();	// virtual so subclasses can override
+	Bool mayHoldDrive() const;
+	void finishDrive(Bool blocked, const Coord3D &posBefore, Bool wasBlocked);
 	void chooseGoodLocomotorFromCurrentSet();
 
 	void setLastCommandSource( CommandSourceType source );
@@ -1017,6 +1029,19 @@ private:
 	UnsignedInt	m_rescueUntil;							///< frame that manoeuvre gives up (0 = not backing out).
 	UnsignedInt	m_rescueCool;								///< no second drastic thing before this frame.
 	Bool				m_repathAsked;							///< crowdRepath ran this doLocomotor; keep its blocked count for the move state.
+	/// a drive doLocomotor decided and left to the unit's physics, which runs it on the job pool; never outlives its frame, so never saved
+	struct HeldDrive
+	{
+		UnsignedInt	frame;								///< the frame it is for
+		Coord3D			goalPos;
+		Real				distToGoal;
+		Real				speed;
+		Bool				blocked;
+		Bool				wasBlocked;						///< -tracemove
+		Coord3D			posBefore;						///< -tracemove
+	};
+	HeldDrive		m_heldDrive;
+	Bool				m_addsToCongestion;					///< doLocomotor asks update() to tell the flow field; spent within the update, so never saved
 	Real				m_bumpSpeedLimit;						///< Max speed after bumping a unit.
 	UnsignedInt	m_ignoreCollisionsUntil;		///< Timer to cheat if we get stuck.
 	/**

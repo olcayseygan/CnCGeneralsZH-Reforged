@@ -48,6 +48,7 @@
 #include "Common/XferCRC.h"
 
 #include "GameClient/ControlBar.h"
+#include "GameClient/Drawable.h"
 #include "GameClient/FXList.h"
 #include "GameClient/InGameUI.h"
 
@@ -1848,6 +1849,33 @@ void AIInternalMoveToState::onExit( StateExitType status )
 			}
 		}
 	}
+}
+
+//----------------------------------------------------------------------------------------------------------
+Bool AIInternalMoveToState::isRouteUnderway() const
+{
+	const Object *obj = getMachineOwner();
+	const AIUpdateInterface *ai = obj->getAI();
+	const Coord3D *pos = obj->getPosition();
+	const Int framesBlocked = ai->getNumFramesBlocked();
+
+	if (m_waitingForPath || ai->isBlockedAndStuck() || framesBlocked > 2*LOGICFRAMES_PER_GAME_SECOND
+		|| !isSamePosition(pos, &m_pathGoalPosition, &m_goalPosition))
+		return FALSE;
+
+	// a cliff is climbed
+	const PathfindCell *cell = TheAI->pathfinder()->getCell(obj->getLayer(), REAL_TO_INT(pos->x / PATHFIND_CELL_SIZE), REAL_TO_INT(pos->y / PATHFIND_CELL_SIZE));
+	if (cell == NULL || cell->getType() != PathfindCell::CELL_CLEAR)
+		return FALSE;
+
+	// these flags are written by logic alone, so every machine reads the same ones
+	const Drawable *drawable = obj->getDrawable();
+	if (drawable == NULL)
+		return TRUE;
+	const ModelConditionFlags &shown = drawable->getModelConditionFlags();
+	if (framesBlocked > LOGICFRAMES_PER_GAME_SECOND/4)
+		return !shown.test(MODELCONDITION_MOVING);
+	return shown.test(MODELCONDITION_MOVING) && !shown.test(MODELCONDITION_CLIMBING) && !shown.test(MODELCONDITION_RAPPELLING);
 }
 
 /**
@@ -3771,6 +3799,24 @@ Bool AIStateMachine::attackMoveScansThisFrame( UnsignedInt now )
 	if (m_temporaryState != NULL || getCurrentStateID() != AI_ATTACK_MOVE_TO)
 		return FALSE;
 	return static_cast<const AIAttackMoveToState *>(internalGetState( AI_ATTACK_MOVE_TO ))->scansThisFrame( now );
+}
+
+//----------------------------------------------------------------------------------------------------------
+Bool AIStateMachine::marchesOnThisFrame( UnsignedInt now )
+{
+	if (m_temporaryState != NULL || getGoalObject() != NULL)
+		return FALSE;
+
+	const StateID current = getCurrentStateID();
+	if (current == AI_ATTACK_MOVE_TO)
+	{
+		const AIAttackMoveToState *attackMove = static_cast<const AIAttackMoveToState *>(internalGetState( AI_ATTACK_MOVE_TO ));
+		return attackMove->onlyMovesThisFrame( now ) && attackMove->isRouteUnderway();
+	}
+	// an aggressive mood turns a move into an attack move (AIMoveToState::update)
+	return current == AI_MOVE_TO
+		&& (getOwner()->getAI()->getMoodMatrixActionAdjustment( MM_Action_Move ) & MAA_Action_To_AttackMove) == 0
+		&& static_cast<const AIMoveToState *>(internalGetState( AI_MOVE_TO ))->isRouteUnderway();
 }
 
 // ------------------------------------------------------------------------------------------------

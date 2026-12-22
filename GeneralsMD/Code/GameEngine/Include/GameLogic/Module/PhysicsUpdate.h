@@ -110,6 +110,8 @@ public:
 	virtual Bool isSabotageBuildingCrateCollide() const { return FALSE; }
 
 	virtual void prefetchUpdate(Int step) const;
+	virtual void runAhead();
+	Bool isTurnToCome() const;			///< still due this frame, so what is left to it now is done now
 	// UpdateModuleInterface
 	virtual UpdateSleepTime update();
 	// Disabled conditions to process -- all
@@ -285,6 +287,10 @@ protected:
 	Bool mayGoDormant() const;
 
 private:
+
+	UpdateSleepTime moveBody();
+	Bool mayRunInJob() const;
+	void runHeldDrive();
 
 	enum PhysicsFlagsType
 	{

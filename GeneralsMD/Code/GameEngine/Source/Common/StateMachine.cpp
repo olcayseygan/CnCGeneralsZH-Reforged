@@ -119,10 +119,10 @@ std::vector<StateID> * State::getTransitions( void )
  */
 StateReturnType State::friend_checkForTransitions( StateReturnType status )
 {
-	static Int checkfortransitionsnum = 0;
-	
+	static thread_local Int checkfortransitionsnum = 0;	// a depth, and marches run on the job pool (AIUpdateInterface::runAhead)
+
 	StIncrementer inc(checkfortransitionsnum);
-	if (checkfortransitionsnum >= 20) 
+	if (checkfortransitionsnum >= 20)
 	{
 		DEBUG_CRASH(("checkfortransitionsnum is > 20"));
 		return STATE_FAILURE;

@@ -2981,8 +2981,9 @@ Bool FlowFieldEngine::takeSampleAhead(
 		CachedField &field = cache_[ahead.fieldSlot];
 		if (!field.inUse || field.revision != ahead.fieldRevision)
 			return FALSE;
-		field.lastUsedFrame = currentFrame;
-		++cacheHits_;
+		// from many jobs at once, all with the same frame: written by the first, only read by the rest
+		if (field.lastUsedFrame.load(std::memory_order_relaxed) != currentFrame)
+			field.lastUsedFrame.store(currentFrame, std::memory_order_relaxed);
 	}
 	out = ahead.result;
 	return TRUE;

@@ -73,6 +73,11 @@ namespace JobSystem
 		* against its own single-threaded baseline in the same binary, on the same machine, without
 		* a rebuild in between.
 		*
+		* `-joborder backward` makes every inline fork take its last item first. With `-jobthreads 0`
+		* it is the proof that no item depends on another: the HEADLESS CRC has to be the one of a
+		* forward run. A march and its own physics once shared a fork one tick in a few hundred; fifteen
+		* workers showed it in one run of four, this shows it in every one.
+		*
 		* Calling this twice without a shutdown() in between does nothing the second time. */
 	void init( Int workers = -1 );
 

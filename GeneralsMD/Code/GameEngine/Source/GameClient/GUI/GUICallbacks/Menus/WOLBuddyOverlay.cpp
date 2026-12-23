@@ -927,8 +927,6 @@ void HandleBuddyResponses( void )
 					(*m)[resp.profile] = info;
 
 					updateBuddyInfo();
-					PopulateLobbyPlayerListbox();
-					RefreshGameListBoxes();
 					if ( (newStatus == GP_OFFLINE && seenPreviously) ||
 						(newStatus == GP_ONLINE && (oldStatus == GP_OFFLINE || !seenPreviously)) )
 					//if (!info.m_statusString.compareNoCase(L"Offline") ||
@@ -2128,7 +2126,6 @@ static Bool rcFriendAction( Int controlID, Int id, const AsciiString &nick, Bool
 	else
 		return FALSE;
 	updateBuddyInfo();
-	PopulateLobbyPlayerListbox();
 	return TRUE;
 }
 
@@ -2245,7 +2242,6 @@ WindowMsgHandledType WOLBuddyOverlayRCMenuSystem( GameWindow *window, UnsignedIn
 					buddies->erase(profileID);
 					updateBuddyInfo();
 					DEBUG_LOG(("ButtonDelete was pushed\n"));
-					PopulateLobbyPlayerListbox();
 				}
 				else if( controlID == buttonPlayID )
 				{
@@ -2278,8 +2274,6 @@ WindowMsgHandledType WOLBuddyOverlayRCMenuSystem( GameWindow *window, UnsignedIn
 					}
 					updateBuddyInfo();
 					refreshIgnoreList();
-					// repopulate our player listboxes now
-					PopulateLobbyPlayerListbox();
 				}
 				else if( controlID == buttonStatsID )
 				{

@@ -384,6 +384,9 @@ namespace UIStyle
 	Bool onlineTabClicked( GameWindow *control, OnlineLeave leave );
 	/// the layout a tab opens, NULL for Home; Ladder and Skins share WOLLadderScreen.wnd
 	const char *onlineTabScreen( OnlineTab tab );
+	/// a tab's button on the page onlinePageInit was last called for, NULL without one, and the tab open there
+	GameWindow *onlineTabWindow( OnlineTab tab );
+	OnlineTab onlineTabOpen( void );
 	/// the tab the last click went to, so WOLLadderScreen.wnd opens as Skins; read it before
 	/// onlinePageInit, which clears it
 	OnlineTab onlineTabAsked( void );

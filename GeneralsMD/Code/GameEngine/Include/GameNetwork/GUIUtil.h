@@ -561,13 +561,16 @@ UnicodeString CoopMissionLabel( Int kind, const AsciiString &campaign, Int missi
 // for Solo Play (its facts count the computer seats).  `online` leaves out what the server cannot list
 // yet (King of the Hill).  The answer gets the HostGameMode picked
 void AskGameMode(void (*answer)(Int mode), Bool modsOnly = TRUE, Bool solo = FALSE, Bool online = FALSE);
-/// the online home's game of the day: that question's cards in turn, one a day since 1970, the server's own only
+/// one of that question's cards, for the online pages
 struct GameModeCard
 {
 	Int mode;						///< HostGameMode
 	const char *kind;		///< the game server's word for it
-	const char *nameKey, *lineKey;
+	const char *nameKey, *lineKey, *seatsKey;
 };
+/// the cards the server hosts, in the question's order
+std::vector<GameModeCard> GameModesHosted(void);
+/// the online pages' game of the day: those in turn, one a day since 1970
 GameModeCard GameModeOfDay(Int day);
 /// the name of the mode a server's word names, NULL for one with no card
 const char *GameModeNameKey(const AsciiString &kind);

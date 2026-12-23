@@ -24075,6 +24075,42 @@ GUI:LobbyEmptyOnline
 "%ls sunucusunda açık oyun yok. Bir tane kur."
 END
 
+GUI:LobbySort
+"Sırala"
+END
+
+GUI:LobbyPlayersNow
+"Şu an oynayan"
+END
+
+GUI:LobbyRooms
+"Oda"
+END
+
+GUI:LobbyNoRoomOpen
+"Açık oda yok"
+END
+
+GUI:LobbyOpenRooms
+"Açık odalar"
+END
+
+GUI:LobbySeats
+"Yer"
+END
+
+GUI:LobbyCreateRoom
+"Oda kur"
+END
+
+GUI:LobbyMissionSeats
+"Ortak · 2 oyuncu"
+END
+
+GUI:DeathmatchLower
+"Deathmatch"
+END
+
 GUI:LobbyEmptyLan
 "Bu ağda henüz oyun yok. Bir tane kur."
 END

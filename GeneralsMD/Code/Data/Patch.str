@@ -9921,6 +9921,42 @@ GUI:LobbyEmptyOnline
 "No open games on %ls. Host one."
 END
 
+GUI:LobbySort
+"Sort"
+END
+
+GUI:LobbyPlayersNow
+"Players now"
+END
+
+GUI:LobbyRooms
+"Rooms"
+END
+
+GUI:LobbyNoRoomOpen
+"No room open"
+END
+
+GUI:LobbyOpenRooms
+"Open rooms"
+END
+
+GUI:LobbySeats
+"Seats"
+END
+
+GUI:LobbyCreateRoom
+"Create room"
+END
+
+GUI:LobbyMissionSeats
+"Co-op · 2 players"
+END
+
+GUI:DeathmatchLower
+"Deathmatch"
+END
+
 GUI:LobbyEmptyLan
 "No games on this network yet. Create one."
 END

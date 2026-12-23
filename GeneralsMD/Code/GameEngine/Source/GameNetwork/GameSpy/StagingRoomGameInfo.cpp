@@ -1022,5 +1022,6 @@ void GameSpyStagingRoom::reset(void)
 	m_isQM = FALSE;
 	m_modSet.clear();
 	m_modNames.clear();
+	m_kind.clear();
 	GameInfo::reset();
 }

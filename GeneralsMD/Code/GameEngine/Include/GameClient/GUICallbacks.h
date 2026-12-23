@@ -186,6 +186,8 @@ extern GameWindow *WOLMakeButtonLike( GameWindow *parent, GameWindow *model, Int
 /// the hub is the screen on top, so the player's own card over it offers SIGN OUT; the press, taken on its next update
 extern Bool WOLWelcomeMenuShowing( void );
 extern void WOLWelcomeMenuSignOut( void );
+/// MAIN MENU on a page over the hub, which leaves for the hub after it: the hub's next update signs off as its own key does
+extern void WOLWelcomeMenuGoToMainMenu( void );
 /// the custom lobby asks for a room of that mode (HostGameMode) once it stands in its chat room, as Host Game's
 /// question answered; -1 takes it back
 extern void WOLLobbyMenuHostOnEntry( Int mode );

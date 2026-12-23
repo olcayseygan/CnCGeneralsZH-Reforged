@@ -94,6 +94,7 @@ private:
 	UnsignedShort m_ladderPort;
 	AsciiString m_modSet;
 	AsciiString m_modNames;
+	AsciiString m_kind;
 
 	Int m_reportedNumPlayers;
 	Int m_reportedMaxPlayers;
@@ -141,6 +142,10 @@ public:
 	inline void setMods( const AsciiString &set, const AsciiString &names ) { m_modSet = set; m_modNames = names; }
 	inline const AsciiString &getModSet( void ) const { return m_modSet; }
 	inline const AsciiString &getModNames( void ) const { return m_modNames; }
+
+	/// what a listed room plays, by the online server's word (GameModeCard::kind)
+	inline void setKind( const AsciiString &kind ) { m_kind = kind; }
+	inline const AsciiString &getKind( void ) const { return m_kind; }
 
 	virtual Bool amIHost( void ) const;															///< Convenience function - is the local player the game host?
 	

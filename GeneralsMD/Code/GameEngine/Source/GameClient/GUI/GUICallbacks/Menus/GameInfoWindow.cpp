@@ -95,7 +95,6 @@ static void drawPickedGame( GameWindow *window, WinInstanceData * )
 	game.mode = LobbyMapMode( map );
 	game.map = LobbyMapName( map );
 	game.line = LobbyModeName( game.mode );
-	game.password = FALSE;
 	if (map.compare( s_previewMap ) != 0)
 	{
 		// made once a map; a mode game's island or basin is generated at load and has none yet
@@ -136,7 +135,7 @@ static void drawPickedGame( GameWindow *window, WinInstanceData * )
 			seat.portrait = UIStyle::factionPortrait( fact );
 		}
 	}
-	LobbyDrawPicked( game, 1334, 130, 1860, 742, TRUE );
+	LobbyDrawPicked( game, 1334, 130, 1860, 742 );
 }
 // PUBLIC FUNCTIONS ///////////////////////////////////////////////////////////////////////////////
 

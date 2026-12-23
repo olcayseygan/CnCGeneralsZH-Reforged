@@ -24521,6 +24521,42 @@ GUI:LobbyEmptyOnline
 "На %ls немає відкритих ігор. Створіть свою."
 END
 
+GUI:LobbySort
+"Порядок"
+END
+
+GUI:LobbyPlayersNow
+"Грають"
+END
+
+GUI:LobbyRooms
+"Кімнати"
+END
+
+GUI:LobbyNoRoomOpen
+"Немає кімнат"
+END
+
+GUI:LobbyOpenRooms
+"Кімнати"
+END
+
+GUI:LobbySeats
+"Місця"
+END
+
+GUI:LobbyCreateRoom
+"Нова кімната"
+END
+
+GUI:LobbyMissionSeats
+"Кооп. · 2 гравці"
+END
+
+GUI:DeathmatchLower
+"Дезматч"
+END
+
 GUI:LobbyEmptyLan
 "У цій мережі ще немає ігор. Створіть свою."
 END

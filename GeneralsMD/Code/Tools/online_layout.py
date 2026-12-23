@@ -14,7 +14,7 @@ from its corner and no tabs. The popups are boxes centred on the board, clear he
 their glass and frame A.
 
 Package 9 authored the board, the login and the hub; package 10 the
-Custom games lobby (README-game-lists.md in screens/game-lists) and the Host Game and Join Game boxes,
+Custom games page (README-online.md, "Custom games") and the Host Game and Join Game boxes,
 PopupJoinGame a master of its own since; package 11 the ladder's and the skins page's keys and the
 player card (README-online-self.md in screens/online-self). The ladder's rows, the skins page's units,
 looks and filters are buttons the code makes, as many as the data asks for.
@@ -63,13 +63,11 @@ FRAME = (32, 28, 1856, 1024)
 INSET, INSET_RIGHT = 60, 1860
 TITLE_TOP, TITLE_HEIGHT = 46, 48       # the title row, from the panel's top 18 down
 RULE_TOP = 110                         # the header rule, 82 under the panel's top
-TOP, BOTTOM = 182, 946                 # content: 20 under the tabs, 16 over the foot rule
 
 # the foot: keys 300 wide and 16 apart, leaving keys from the left, the rest ending at 1860
 ROW_TOP, ROW_HEIGHT = 976, 52
 KEY, KEY_GAP = 300, 16
 BACK = (INSET, ROW_TOP, KEY, ROW_HEIGHT)
-THIRD_RIGHT = (INSET_RIGHT - 3 * KEY - 2 * KEY_GAP, ROW_TOP, KEY, ROW_HEIGHT)
 # a page with PLAY at the foot's right (OnlinePlay.cpp, from 1460) ends its own keys before it
 BESIDE_PLAY = 1460 - KEY_GAP
 PLAY_RIGHT = (BESIDE_PLAY - KEY, ROW_TOP, KEY, ROW_HEIGHT)
@@ -188,20 +186,14 @@ HOME_CARDS = (HOME_RIGHT, 130, 400, 806)
 HOME_UNIT = (440, 690, 1000, 274)
 HOME_UNIT_PANEL = (440, 130, 1000, 838)
 HOME_UNIT_NAME = (456, 912, 360, 40)
-# Custom games (README-game-lists.md, "Rects at 1920x1080"): the left column 60 to 1310 holds the games (the
-# head from 184, the column words at 220, rows of 40 from 250, fifteen of them, the list 4 px in from its top
-# as the listbox draws, its scroll bar ending 1310, the lock legend under it) over the code's chat line from 904;
-# the right column 1334 to 1860 the picked game over the players (the head, the column words at 599, rows of 34
-# from 618). LobbyUtils.cpp's GAME_COLUMN_EDGES are the columns inside the list.
-LOBBY_LEFT_W, LOBBY_RIGHT_X = 1310 - INSET, 1334
-LOBBY_RIGHT_W = INSET_RIGHT - LOBBY_RIGHT_X
-LOBBY_GAMES = (INSET, TOP, LOBBY_LEFT_W, 896 - TOP)
-LOBBY_LIST = (INSET, 246, LOBBY_LEFT_W, 15 * 40 + 8)
-# the players' rows end 32 over the foot's keys (WOLLobbyMenu.cpp placeSideColumn keeps the same foot)
-LOBBY_PICKED = (LOBBY_RIGHT_X, TOP, LOBBY_RIGHT_W, 548 - TOP)
-LOBBY_PLAYERS = (LOBBY_RIGHT_X, 558, LOBBY_RIGHT_W, BOTTOM - 558)
-LOBBY_PLAYERS_FOOT = 944
-LOBBY_PLAYER_LIST = (LOBBY_RIGHT_X, 618, LOBBY_RIGHT_W, LOBBY_PLAYERS_FOOT - 618)
+# Custom games (README-online.md, "Custom games"), on the menu board: the kinds of game 60 to 1100 over the chat line,
+# and 1124 to 1860 today's game, which the picked room covers, over the open rooms; CREATE ROOM left of PLAY. The
+# panes are the code's (WOLLobbyMenu.cpp), which ends the rooms higher while a line stands over PLAY.
+ROOMS_LEFT = 1124
+ROOMS_KINDS = (INSET, 130, 1100 - INSET, 834)
+ROOMS_CARD = (ROOMS_LEFT, 130, INSET_RIGHT - ROOMS_LEFT, 280)
+ROOMS_OPEN = (ROOMS_LEFT, 430, INSET_RIGHT - ROOMS_LEFT, 506)
+ROOMS_CREATE = (ROOMS_LEFT, 948, 320, 80)
 
 
 # The player card's two tabs under its head, 164 to 198 down from its top and 28 in; the code sizes each to
@@ -292,26 +284,23 @@ SCREENS = {
         hide=["EntryUnitName"]),
 
     "WOLCustomLobby": dict(
-        panel="GadgetParent", home="GadgetParent", title="StaticTextTitle", title_text="GUI:OnlineTabCustom",
-        rule="HeaderRule", tabs=True,
-        labels={"ButtonJoin": "GUI:OnlineLobbyJoin", "ButtonHost": "GUI:OnlineLobbyHost"},
+        panel="GadgetParent", home="GadgetParent", title="StaticTextTitle", title_text="GUI:OnlineLabel",
+        rule="HeaderRule", tabs=True, tab_row=HOME_TAB_ROW, stage=True,
+        labels={"ButtonBack": "GUI:GotoMainMenu", "ButtonHost": "GUI:LobbyCreateRoom"},
         names=[],
-        reparent=[],
-        # the chat is the code's line (OnlineChat.cpp)
+        # every window straight on the panel: OnlineHome.cpp moves the panel's own children
+        reparent=[("ButtonBack", "GadgetParent"), ("ButtonHost", "GadgetParent")],
+        # the lists are the code's panes, the players and the chat its line (OnlineChat.cpp)
         drop=["ComboBoxGroupRooms", "ListboxChat", "TextEntryChat", "ButtonEmote", "SliderChatAdjust",
-              "TabQuickMatch"],
-        boxes=[("PanelGames", LOBBY_GAMES, False), ("PanelPicked", LOBBY_PICKED, False),
-               ("PanelPlayers", LOBBY_PLAYERS, False)],
+              "TabQuickMatch", "PanelGames", "PanelPicked", "PanelPlayers", "ParentGameListLarge", "ListboxGamesLarge",
+              "ListboxPlayers", "ParentSortButtons", "ButtonGameListToggle", "ButtonBuddy", "ButtonMods", "ButtonRefresh",
+              "ButtonJoin"],
+        boxes=[("PaneKinds", ROOMS_KINDS, False), ("PaneCard", ROOMS_CARD, False), ("PaneRooms", ROOMS_OPEN, False)],
         framed=[],
-        # Host Game asks the three modes (AskGameMode); the Mods key an earlier layout added stays, hidden, for
-        # anything that still looks it up
-        adds=[button("ButtonMods", "ButtonHost", THIRD_RIGHT, "GUI:Mods", "TOOLTIP:Mods")],
-        # ListboxGamesLarge is the game list: ZH dropped the small one (LobbyUtils.cpp GrabWindowInfo)
-        place={"ParentGameListLarge": LOBBY_GAMES, "ListboxGamesLarge": LOBBY_LIST, "ListboxPlayers": LOBBY_PLAYER_LIST,
-               "ButtonBack": BACK, "ButtonJoin": PLAY_SECOND, "ButtonHost": PLAY_RIGHT},
+        adds=[],
+        place={"ButtonBack": HOME_MAIN_MENU, "ButtonHost": ROOMS_CREATE},
         aligned=[],
-        keys=["ButtonBack", "ButtonJoin", "ButtonHost"], keys_end=BESIDE_PLAY,
-        hide=["ButtonGameListToggle", "ButtonBuddy", "ButtonMods", "ParentSortButtons"]),
+        hide=[]),
 
     # the ladder and the skins page are drawn in code over this layout's panel (WOLLadderScreen.cpp)
     "WOLLadderScreen": dict(
@@ -397,10 +386,7 @@ LOOKUPS = {
                             "StaticTextLoginName", "StaticTextPassword", "StaticTextTitle", "TextEntryDay",
                             "TextEntryMonth", "TextEntryPassword", "TextEntryYear", "WinAge"],
     "WOLWelcomeMenu": ["WOLWelcomeMenuParent", "GadgetParent", "ButtonBack", "ButtonMyInfo", "StaticTextTitle"],
-    "WOLCustomLobby": ["WOLLobbyMenuParent", "GadgetParent", "ButtonBack", "ButtonBuddy", "ButtonGameListToggle",
-                       "ButtonHost", "ButtonMods", "ButtonJoin", "ButtonRefresh", "ListboxPlayers", "ParentGameListLarge",
-                       "ListboxGamesLarge", "ButtonSortAlpha", "ButtonSortPing", "ButtonSortBuddies",
-                       "WindowSortAlpha", "WindowSortPing", "WindowSortBuddies"],
+    "WOLCustomLobby": ["WOLLobbyMenuParent", "GadgetParent", "ButtonBack", "ButtonHost"],
     "WOLLadderScreen": ["LadderParent", "ButtonBack", "WindowLadder"],
     "PopupPlayerInfo": ["PopupParent", "ButtonClose", "ButtonCommunicator", "ListboxInfo", "ButtonSetLocale",
                         "ButtonDeleteAccount", "CheckBoxAsianText", "CheckBoxNonAsianText",
@@ -633,7 +619,7 @@ def build(layout, menu, kit):
 # master with what a finger presses re-sized, so every name, box and code-drawn part stays where the code
 # looks for it; still the board at 1920x1080, fitted at one scale, where a dp is 1080 / 460.8 = 2.34 units.
 # The foot's keys: 48 dp high, the screen's main key 64 dp by 200 dp at the right, 8 dp apart, their feet on
-# the desktop's 1028; content ends 8 dp over them (896, or 858 over the main key's column). Fields and the
+# the desktop's 1028; content ends 8 dp over them (896). Fields and the
 # keys inside a page are 48 dp high. The tabs are sized by the code (UIStyle::onlinePageInit) and hit at
 # 48 dp by the window system, and lists get their 56 dp rows and drag there too.
 DP = 1080.0 / 460.8
@@ -642,7 +628,7 @@ PRIMARY_H, PRIMARY_W = int(round(64 * DP)), 470        # 150 high, 200 dp (469) 
 GAP = 20                                               # 8 dp on the board's 4 px grid
 T_FOOT = ROW_TOP + ROW_HEIGHT                          # 1028, the desktop key row's foot
 T_KEY_TOP, T_PRIMARY_TOP = T_FOOT - TARGET, T_FOOT - PRIMARY_H      # 916, 878
-T_BOTTOM, T_SIDE_BOTTOM = T_KEY_TOP - GAP, T_PRIMARY_TOP - GAP      # 896, 858
+T_BOTTOM = T_KEY_TOP - GAP                             # 896
 # the code's PLAY on a phone, 1220,880 to 1860,1028 (OnlinePlay.cpp): what stands left of it ends 16 before
 T_PLAY_LEFT, T_PLAY_TOP, T_PLAY_GAP = 1220, 880, 16
 
@@ -685,10 +671,10 @@ T_HOME_UNIT = (INSET, 723, 576, 173)
 T_HOME_PANEL = (INSET - 8, 122, INSET_RIGHT - INSET + 16, 914)
 T_HOME_FRIENDS = (656, 130, 544, 766)
 T_HOME_CARDS = (T_PLAY_LEFT, 130, INSET_RIGHT - T_PLAY_LEFT, 738)
-# the custom lobby's games over the code's chat line, 48 dp high from 784; the players end over PLAY (WOLLobbyMenu.cpp)
-T_LOBBY_GAMES = (INSET, TOP, LOBBY_LEFT_W, 776 - TOP)
-T_LOBBY_LIST = (INSET, 246, LOBBY_LEFT_W, 744 - 246)
-T_LOBBY_PLAYERS = (LOBBY_RIGHT_X, 558, LOBBY_RIGHT_W, T_SIDE_BOTTOM - 558)
+# the kinds of custom game over the foot's keys and the rooms over PLAY; today's game has no place on a phone, and
+# the picked room covers the rooms (WOLLobbyMenu.cpp)
+T_ROOMS_KINDS = (INSET, 130, 1100 - INSET, T_BOTTOM - 130)
+T_ROOMS_OPEN = (ROOMS_LEFT, 130, INSET_RIGHT - ROOMS_LEFT, T_PLAY_TOP - 12 - 130)
 # Host Game and Join Game are full-screen sheets on a phone (TouchBox::sheetOn, the owner's 2026-12-04 decision):
 # the box takes the safe area, at 1920x1080 with its 36 dp sides 84 to 1836; BACK and the title in the 64 dp bar,
 # the body 24 dp in from 140 and from 169 under the bar, the main key 64 by 200 dp at the key row's right, 16 dp
@@ -751,12 +737,9 @@ TOUCH = {
         keys={"ButtonBack": ("left",)}),
 
     "WOLCustomLobby": dict(
-        place={"PanelGames": T_LOBBY_GAMES, "ParentGameListLarge": T_LOBBY_GAMES, "ListboxGamesLarge": T_LOBBY_LIST,
-               "PanelPlayers": T_LOBBY_PLAYERS,
-               "ListboxPlayers": (LOBBY_RIGHT_X, 618, LOBBY_RIGHT_W, T_SIDE_BOTTOM - 618)},
-        # a player's choices (card, friend, ignore) without a long press: "..." opens them for the picked player
-        adds=[button("ButtonPlayerMore", "ButtonBack", (INSET + KEY + GAP, T_KEY_TOP, TARGET, TARGET), "GUI:TouchMore")],
-        keys={"ButtonBack": ("left",), "ButtonHost": ("play", 0), "ButtonJoin": ("play", 1)}),
+        place={"PaneKinds": T_ROOMS_KINDS, "PaneRooms": T_ROOMS_OPEN},
+        keys={"ButtonBack": ("left",), "ButtonHost": ("play", 0)},
+        hide=["PaneCard"]),
 
     "WOLLadderScreen": dict(
         # the side column from PLAY's left; the platform's key moves with the search line (WOLLadderScreen.cpp layoutSkins)

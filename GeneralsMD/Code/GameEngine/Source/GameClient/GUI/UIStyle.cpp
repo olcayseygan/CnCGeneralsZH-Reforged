@@ -1501,6 +1501,7 @@ void onlinePageInit( GameWindow *parent, const char *layout, OnlineTab open )
 	s_masterTitle = NULL;
 	if( parent )
 	{
+		parent->winClearStatus( WIN_STATUS_NO_FOCUS );		// EA's flag: with it no winSetFocus lands, and Esc is lost
 		AsciiString name;
 		name.format( "%s:StaticTextTitle", layout );
 		s_masterTitle = TheWindowManager->winGetWindowFromId( parent, TheNameKeyGenerator->nameToKey( name ) );
@@ -1676,6 +1677,16 @@ Bool onlineTabClicked( GameWindow *control, OnlineLeave leave )
 const char *onlineTabScreen( OnlineTab tab )
 {
 	return tab >= 0 && tab < ONLINE_TAB_COUNT ? TAB_SCREEN[ tab ] : NULL;
+}
+
+GameWindow *onlineTabWindow( OnlineTab tab )
+{
+	return tab >= 0 && tab < ONLINE_TAB_COUNT ? s_tabs[ tab ] : NULL;
+}
+
+OnlineTab onlineTabOpen( void )
+{
+	return s_openTab;
 }
 
 OnlineTab onlineTabAsked( void )

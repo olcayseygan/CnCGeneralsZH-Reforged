@@ -2115,6 +2115,14 @@ Bool OnlineGetCounts( Int &players, Int &games, Int &queue )
 	return c.has( "players" );
 }
 
+Bool OnlineGetMissionCounts( Int &rooms, Int &players )
+{
+	const OnlineMessage &c = OnlineSession::get().counts;
+	rooms = (Int)c.getInt( "coopRooms" );
+	players = (Int)c.getInt( "coopPlayers" );
+	return c.has( "coopRooms" );
+}
+
 Bool OnlineGetServerInfo( AsciiString &name, AsciiString &city, Int &pingMs )
 {
 	const OnlineSession &s = OnlineSession::get();

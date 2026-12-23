@@ -2479,7 +2479,6 @@ WindowMsgHandledType GameSpyPlayerInfoOverlaySystem( GameWindow *window, Unsigne
 
 				if (controlID == buttonCloseID)
 				{
-					RefreshGameListBoxes();
 					GameSpyCloseOverlay( GSOVERLAY_PLAYERINFO );
 				}
 				else if (controlID == buttonBuddiesID)
@@ -2492,10 +2491,7 @@ WindowMsgHandledType GameSpyPlayerInfoOverlaySystem( GameWindow *window, Unsigne
 						DEBUG_LOG(( "ONLINE PROFILE url=%s opened=%d\n", url.str(), (Int)opened ));		// the browser, no window here
 					}
 					else
-					{
-						RefreshGameListBoxes();
 						GameSpyOpenOverlay( GSOVERLAY_BUDDY );
-					}
 				}
 				else if (s_signOut != NULL && control == s_signOut)
 				{
@@ -2532,15 +2528,8 @@ WindowMsgHandledType GameSpyPlayerInfoOverlaySystem( GameWindow *window, Unsigne
 				{
 					openCardTab( CARD_TAB_AI );
 				}
-//				else if (controlID == buttonOptionsID)
-//				{
-//					RefreshGameListBoxes();
-//					GameSpyCloseOverlay( GSOVERLAY_PLAYERINFO );
-//					GameSpyOpenOverlay( GSOVERLAY_OPTIONS );
-//				}
 				else if (controlID == buttonSetLocaleID)
 				{
-					RefreshGameListBoxes();
 					GameSpyCloseOverlay( GSOVERLAY_PLAYERINFO );
 					if (!GameSpyIsOverlayOpen(GSOVERLAY_LOCALESELECT))
 						GameSpyOpenOverlay( GSOVERLAY_LOCALESELECT );
@@ -2548,7 +2537,6 @@ WindowMsgHandledType GameSpyPlayerInfoOverlaySystem( GameWindow *window, Unsigne
 				}
 				else if (controlID == buttonDeleteAccountID)
 				{
-					RefreshGameListBoxes();
 					GameSpyCloseOverlay( GSOVERLAY_PLAYERINFO );
 					MessageBoxYesNo(TheGameText->fetch("GUI:DeleteAccount"), TheGameText->fetch("GUI:AreYouSureDeleteAccount"),messageBoxYes, NULL);
 				}

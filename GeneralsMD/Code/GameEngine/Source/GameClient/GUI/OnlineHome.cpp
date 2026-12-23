@@ -49,6 +49,7 @@
 #include "GameClient/OnlinePlay.h"
 #include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
+#include "GameNetwork/GUIUtil.h"
 #include "GameNetwork/GameSpy/LobbyUtils.h"
 #include "GameNetwork/GameSpy/PeerDefs.h"
 #include "GameNetwork/GameSpy/PersistentStorageThread.h"
@@ -372,6 +373,31 @@ void homeMark( const IRegion2D &box, HomeMark mark, Color color, Real larger )
 	}
 }
 
+void homePingBars( Int left, Int middle, Int ms )
+{
+	enum { BARS = 4, PITCH = 6, WIDE = 4, SHORTEST = 5, RISE = 4, FOOT = 9 };
+	enum { FAST_MS = 60, GOOD_MS = 100 };
+	const Int lit = ms < 0 ? 0 : ms < FAST_MS ? BARS : ms < GOOD_MS ? 3 : ms < LOBBY_PING_SLOW_MS ? 2 : 1;
+	const Color color = lit > 2 ? GameMakeColor( 62, 209, 46, 255 ) : lit == 2 ? GameMakeColor( 255, 214, 0, 255 ) : GameMakeColor( 255, 90, 60, 255 );
+	for (Int bar = 0; bar < BARS; ++bar)
+	{
+		IRegion2D at;
+		at.lo.x = left + homePx( (Real)( bar * PITCH ) );
+		at.hi.x = at.lo.x + homePx( (Real)WIDE );
+		at.hi.y = middle + homePx( (Real)FOOT );
+		at.lo.y = at.hi.y - homePx( (Real)( SHORTEST + bar * RISE ) );
+		homeFill( at, bar < lit ? color : UIStyle::withAlpha( UIStyle::FRAME, 200 ) );
+	}
+}
+
+void homeLock( Int left, Int middle )
+{
+	static const Real SIDE = 15.0f;
+	const Int side = homePx( SIDE );
+	if (const Image *lock = TheMappedImageCollection->findImageByName( "Password" ))
+		TheDisplay->drawImage( lock, left, middle - side / 2, left + side, middle - side / 2 + side );
+}
+
 struct HomeCell
 {
 	GameWindow *pane;
@@ -379,6 +405,15 @@ struct HomeCell
 	HomePress press, menu;
 	Int index;
 };
+/// a scroll bar that answers the mouse (homeScrollBar), one a pane
+struct HomeTrack
+{
+	IRegion2D at;
+	Int shown, all;
+	HomePress toLine;
+};
+static std::map< GameWindow *, HomeTrack > s_tracks;
+static GameWindow *s_slidPane = NULL;		///< the pane whose track the button went down on
 static std::vector<HomeCell> s_cells;
 static std::map< GameWindow *, HomePress > s_wheels;
 static HomeCell s_down;			///< the cell the left button went down on, pane NULL for none
@@ -417,6 +452,30 @@ Bool homeHovered( GameWindow *pane, const IRegion2D &at )
 	return contains( at, mouse.x, mouse.y ) && TheWindowManager->getWindowUnderCursor( mouse.x, mouse.y ) == pane;
 }
 
+/// the lines in sight stand round the pointer, while the button that went down on the pane's track is held
+static Bool slideTrack( GameWindow *pane, Int y )
+{
+	const std::map< GameWindow *, HomeTrack >::const_iterator it = s_tracks.find( pane );
+	if (s_slidPane != pane || it == s_tracks.end())
+		return FALSE;
+	const HomeTrack &track = it->second;
+	const Int first = track.all * ( y - track.at.lo.y ) / max( 1, track.at.hi.y - track.at.lo.y ) - track.shown / 2;
+	track.toLine( min( max( 0, first ), max( 0, track.all - track.shown ) ) );
+	return TRUE;
+}
+
+static Bool onTrack( GameWindow *pane, Int x, Int y )
+{
+	static const Real REACH = 10.0f;		// a line 4 wide is no target by itself
+	const std::map< GameWindow *, HomeTrack >::const_iterator it = s_tracks.find( pane );
+	if (it == s_tracks.end())
+		return FALSE;
+	IRegion2D target = it->second.at;
+	target.lo.x -= homePx( REACH );
+	target.hi.x += homePx( REACH );
+	return contains( target, x, y );
+}
+
 static WindowMsgHandledType homePaneInput( GameWindow *pane, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
 {
 	const Int x = (Int)( mData1 & 0xFFFF ), y = (Int)( ( mData1 >> 16 ) & 0xFFFF );
@@ -424,6 +483,10 @@ static WindowMsgHandledType homePaneInput( GameWindow *pane, UnsignedInt msg, Wi
 	{
 		case GWM_LEFT_DOWN:
 		{
+			s_down.pane = NULL;
+			s_slidPane = onTrack( pane, x, y ) ? pane : NULL;
+			if (slideTrack( pane, y ))
+				return MSG_HANDLED;
 			const HomeCell *cell = cellAt( pane, x, y );
 			s_down.pane = cell && cell->press ? pane : NULL;
 			if (s_down.pane)
@@ -433,6 +496,8 @@ static WindowMsgHandledType homePaneInput( GameWindow *pane, UnsignedInt msg, Wi
 		}
 		case GWM_LEFT_DRAG:
 		{
+			if (slideTrack( pane, y ))
+				return MSG_HANDLED;
 			static const Real DRAG_STEP = 36.0f;		// a list's line, at 1080
 			const std::map< GameWindow *, HomePress >::const_iterator it = s_wheels.find( pane );
 			if (!TouchUI_enabled() || it == s_wheels.end() || abs( y - s_dragY ) < homePx( DRAG_STEP ))
@@ -447,7 +512,7 @@ static WindowMsgHandledType homePaneInput( GameWindow *pane, UnsignedInt msg, Wi
 			// by the press and its index: a list that moved under the finger answers with the same row or not at all
 			const HomeCell *cell = cellAt( pane, x, y );
 			const Bool same = s_down.pane == pane && cell && cell->press == s_down.press && cell->index == s_down.index;
-			s_down.pane = NULL;
+			s_down.pane = s_slidPane = NULL;
 			if (same)
 			{
 				const HomeCell pressed = *cell;		// the press may draw the pane anew
@@ -530,7 +595,7 @@ void homeTab( GameWindow *pane, const IRegion2D &at, const UnicodeString &words,
 	homeCell( pane, at, press, index );
 }
 
-void homeScrollBar( const IRegion2D &track, Int first, Int end, Int all )
+void homeScrollBar( const IRegion2D &track, Int first, Int end, Int all, GameWindow *pane, HomePress toLine )
 {
 	const Int run = track.hi.y - track.lo.y;
 	IRegion2D shown = track;
@@ -538,6 +603,86 @@ void homeScrollBar( const IRegion2D &track, Int first, Int end, Int all )
 	shown.hi.y = track.lo.y + run * end / all;
 	homeFill( track, UIStyle::FRAME );
 	homeFill( shown, UIStyle::EDGE_LIT );
+	if (pane == NULL)
+		return;
+	HomeTrack &answers = s_tracks[ pane ];
+	answers.at = track;
+	answers.shown = end - first;
+	answers.all = all;
+	answers.toLine = toLine;
+}
+
+GameModeCard homeToday( void )
+{
+	enum { SECONDS_PER_DAY = 86400 };
+	return GameModeOfDay( (Int)( time( NULL ) / SECONDS_PER_DAY ) );
+}
+
+void homeTodayCard( GameWindow *pane, const IRegion2D &at, const LobbyKindCount &count, HomePress play, Bool enabled )
+{
+	enum { SIDE = 16, HEAD = 20, HEAD_SHADE = 48, WORDS_SHADE = 125, FOOT = 52, FACT_LINES = 2, FACT_LINE = 20, NAME_OVER_FACT = 28 };
+	const GameModeCard game = homeToday();
+	const Real width = homeUnits( at.hi.x - at.lo.x ), height = homeUnits( at.hi.y - at.lo.y ), picture = height - FOOT;
+	DrawGameModePicture( game.mode, homeIn( at, 0, 0, width, picture ) );
+	homeFade( homeIn( at, 0, 0, width, HEAD_SHADE ), 170, 0, FALSE );
+	homeFade( homeIn( at, 0, picture - WORDS_SHADE, width, picture ), 0, 220, FALSE );
+	homeEdge( at, UIStyle::FRAME );
+
+	const IRegion2D text = homeIn( at, SIDE, 0, width - SIDE, 0 );
+	const Int room = text.hi.x - text.lo.x;
+	homeCapitals( TheGameText->fetch( "GUI:OnlineHubToday" ), text.lo.x, homeIn( at, 0, HEAD, 0, 0 ).lo.y, UIStyle::INK, HOME_LEFT, room );
+	GameFont *hint = homeFont( UIStyle::MENU_TEXT_HINT );
+	const std::vector<UnicodeString> &fact = homeLines( TheGameText->fetch( game.lineKey ), hint, room, FACT_LINES );
+	const Real first = picture - FACT_LINE * (Int)fact.size();
+	for (size_t i = 0; i < fact.size(); ++i)
+		homeWords( fact[ i ], hint, text.lo.x, homeIn( at, 0, first + FACT_LINE * (Int)i, 0, 0 ).lo.y, UIStyle::INK );
+	homeWords( UIStyle::capitals( TheGameText->fetch( game.nameKey ) ), homeFont( UIStyle::MENU_TEXT_BOX_TITLE, TRUE ), text.lo.x,
+		homeIn( at, 0, first - NAME_OVER_FACT, 0, 0 ).lo.y, UIStyle::INK, HOME_LEFT, room );
+
+	UnicodeString counts;
+	counts.format( TheGameText->fetch( "GUI:OnlineHubTodayCounts" ), count.players, count.open );
+	const IRegion2D key = TouchUI_enabled() ? homeIn( at, width - 136, height - 48, width - 4, height - 4 )
+		: homeIn( at, width - 116, height - 42, width - 12, height - 10 );
+	homeWords( counts, hint, text.lo.x, ( key.lo.y + key.hi.y ) / 2, UIStyle::INK, HOME_LEFT, key.lo.x - text.lo.x - homePx( 12.0f ) );
+	homeKey( pane, key, UIStyle::capitals( TheGameText->fetch( "GUI:OnlineHubPlay" ) ), play, game.mode, enabled );
+}
+
+enum { NOTICE_SIDE = 16, NOTICE_HEAD = 22, NOTICE_WORDS = 56, NOTICE_FOOT = 8, NOTICE_LINES = 8, NOTICE_LINE = 24 };
+
+/// the server's notice broken to a card's width, empty while it has none
+static const std::vector<UnicodeString> &noticeLines( const OnlineNotice &notice, Int width )
+{
+	WideChar words[ 1024 ];
+	WideCharFromUtf8( OnlineNoticeWords( notice, TheGlobalData->m_textLanguage ).str(), words, ARRAY_SIZE( words ) );
+	return homeLines( words[ 0 ] ? UnicodeString( words ) : TheGameText->fetch( "GUI:OnlineNoticeMaintenanceWords" ),
+		homeFont( UIStyle::MENU_TEXT_BODY ), width - homePx( (Real)( 2 * NOTICE_SIDE ) ), NOTICE_LINES );
+}
+
+Int homeNoticeTall( Int width )
+{
+	OnlineNotice notice;
+	return OnlineGetNotice( notice ) ? NOTICE_WORDS + NOTICE_FOOT + NOTICE_LINE * (Int)noticeLines( notice, width ).size() : 0;
+}
+
+void homeNoticeCard( const IRegion2D &at )
+{
+	OnlineNotice notice;
+	if (!OnlineGetNotice( notice ))
+		return;
+	const Int width = at.hi.x - at.lo.x;
+	const IRegion2D text = homeIn( at, NOTICE_SIDE, NOTICE_HEAD, homeUnits( width ) - NOTICE_SIDE, NOTICE_HEAD );
+	const Int head = homeCapitals( TheGameText->fetch( notice.maintenance ? "GUI:OnlineNoticeMaintenance" : "GUI:OnlineNoticeInfo" ), text.lo.x,
+		text.lo.y, UIStyle::ACTIVE );
+	const UnicodeString when = OnlineUntilText( notice.until );
+	UnicodeString until;
+	if (!when.isEmpty())
+		until.format( TheGameText->fetch( notice.maintenance ? "GUI:OnlineNoticeBack" : "GUI:OnlineNoticeUntil" ), when.str() );
+	homeWords( until, homeFont( UIStyle::MENU_TEXT_HINT ), text.hi.x, text.lo.y, UIStyle::MUTED, HOME_RIGHT,
+		text.hi.x - text.lo.x - head - homePx( 12.0f ) );
+	const std::vector<UnicodeString> &lines = noticeLines( notice, width );
+	for (size_t i = 0; i < lines.size(); ++i)
+		homeWords( lines[ i ], homeFont( UIStyle::MENU_TEXT_BODY ), text.lo.x,
+			homeIn( at, 0, (Real)( NOTICE_WORDS + NOTICE_LINE * (Int)i ), 0, 0 ).lo.y, UIStyle::INK );
 }
 
 UnicodeString homeMapName( const AsciiString &path )
@@ -570,7 +715,7 @@ IRegion2D homeWindowBox( GameWindow *window )
 
 struct HomeButton
 {
-	Bool primary;
+	Bool primary, menuBoard;
 	Int text1080;
 	UnicodeString line;
 };
@@ -579,7 +724,9 @@ static std::map< GameWindow *, HomeButton > s_buttons;
 static void drawHomeButton( GameWindow *window, WinInstanceData *instData )
 {
 	const HomeButton &look = s_buttons[ window ];
+	homeStandOn( look.menuBoard );
 	drawKeyFace( homeWindowBox( window ), UIStyle::keyStateOf( window, instData ), look.primary, look.text1080, window->winGetText(), look.line );
+	homeStandOn( FALSE );
 }
 
 void homeButton( GameWindow *button, Bool primary, Int text1080, const UnicodeString &line )
@@ -588,6 +735,7 @@ void homeButton( GameWindow *button, Bool primary, Int text1080, const UnicodeSt
 		return;
 	HomeButton look;
 	look.primary = primary;
+	look.menuBoard = s_onMenuBoard;
 	look.text1080 = text1080;
 	look.line = line;
 	s_buttons[ button ] = look;
@@ -658,6 +806,7 @@ IRegion2D homePaneBegin( GameWindow *pane )
 		if (s_cells[ i ].pane != pane)
 			s_cells[ kept++ ] = s_cells[ i ];
 	s_cells.resize( kept );
+	s_tracks.erase( pane );
 	return homeWindowBox( pane );
 }
 
@@ -712,6 +861,7 @@ void homeFriendLines( const std::vector<OnlineFriend> &rows, Bool offlineOpen, s
 /// phone has that key at its foot)
 enum { TABS_LEFT = 440, TAB_WIDEST = 184, TOUCH_TAB_WIDEST = 236, TAB_GAP = 8, TABS_TOP = 50, TABS_BOTTOM = 88, MAIN_MENU_LEFT = 1690 };
 static Int s_tabsRight = 0;
+static Bool s_tabsOnMenuBoard = FALSE;		///< the board they were stood on, for their own draws
 
 static IRegion2D titleRow( void )
 {
@@ -720,13 +870,15 @@ static IRegion2D titleRow( void )
 
 static void drawHomeTab( GameWindow *window, WinInstanceData *instData )
 {
-	const Bool open = window->winGetWindowId() == NAMEKEY( "WOLWelcomeMenu.wnd:TabHome" );
+	const Bool open = window == UIStyle::onlineTabWindow( UIStyle::onlineTabOpen() );
 	const Bool hovered = !open && UIStyle::keyStateOf( window, instData ) == UIStyle::KEY_HOVER;
 	const IRegion2D box = homeWindowBox( window );
 	UIStyle::menuTab( box, NULL, open, hovered );
+	homeStandOn( s_tabsOnMenuBoard );
 	homeWords( window->winGetText(), arial( boardPx( (Real)TAB_TEXT ), TRUE ), ( box.lo.x + box.hi.x ) / 2, ( box.lo.y + box.hi.y ) / 2,
 		open ? UIStyle::ACTIVE : BitTest( window->winGetStatus(), WIN_STATUS_ENABLED ) ? UIStyle::INK : UIStyle::MUTED, HOME_CENTRE,
 		box.hi.x - box.lo.x - 2 * boardPx( 8.0f ) );
+	homeStandOn( FALSE );
 }
 
 static GameFont *titleFont( void )
@@ -743,17 +895,16 @@ static const Real TITLE_TRACKING = 4.8f;		///< 12 percent of its 40
 
 static void standTabs( const IRegion2D &panel )
 {
-	static const char *const names[] = { "WOLWelcomeMenu.wnd:TabHome", "WOLWelcomeMenu.wnd:TabCustom", "WOLWelcomeMenu.wnd:TabLadder",
-		"WOLWelcomeMenu.wnd:TabSkins" };
 	std::vector<GameWindow *> tabs;
-	for (size_t i = 0; i < ARRAY_SIZE( names ); ++i)
+	for (Int each = 0; each < UIStyle::ONLINE_TAB_COUNT; ++each)
 	{
-		GameWindow *tab = TheWindowManager->winGetWindowFromId( NULL, NAMEKEY( names[ i ] ) );
+		GameWindow *tab = UIStyle::onlineTabWindow( (UIStyle::OnlineTab)each );
 		if (tab && !tab->winIsHidden())
 			tabs.push_back( tab );
 	}
 	if (tabs.empty())
 		return;
+	s_tabsOnMenuBoard = s_onMenuBoard;
 	// 4:3 has no room for full tabs: they start nearer the title and end nearer the menu key, the server's
 	// words leaving first the city and then the count
 	static const Int SERVER_ROOM = 250, SERVER_LEAST = 100;
@@ -934,9 +1085,10 @@ void homeShutdown( void )
 	s_fits.clear();
 	s_paragraphs.clear();
 	s_cells.clear();
+	s_tracks.clear();
 	s_wheels.clear();
 	s_buttons.clear();
 	s_hints.clear();
 	s_portraitsAsked.clear();
-	s_down.pane = NULL;
+	s_down.pane = s_slidPane = NULL;
 }

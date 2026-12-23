@@ -766,8 +766,7 @@ Bool onlinePlayTake( const PeerResponse &resp )
 	return TRUE;
 }
 
-/// the connection's end on a page that has no words of its own for it
-static void takeDisconnect( const PeerResponse &resp )
+void onlinePlayTakeDisconnect( const PeerResponse &resp )
 {
 	AsciiString reason;
 	reason.format( "GUI:GSDisconReason%d", resp.discon.reason );
@@ -792,7 +791,7 @@ void onlinePlayPump( void )
 		if (resp.peerResponseType != PeerResponse::PEERRESPONSE_DISCONNECT)
 			continue;
 		important = TRUE;
-		takeDisconnect( resp );
+		onlinePlayTakeDisconnect( resp );
 	}
 }
 
@@ -1029,6 +1028,11 @@ static void pressMode( Int mode )
 	s_missionsAsked = mode == ONLINE_PLAY_MISSIONS;
 	if (s_page.tab != to)
 		s_page.leave( to );
+}
+
+void onlinePlayMissions( void )
+{
+	pressMode( ONLINE_PLAY_MISSIONS );
 }
 
 static void pressChoice( Int choice )
@@ -1882,12 +1886,25 @@ static void drawReconnect( GameWindow *pane, const IRegion2D &key )
 		RECONNECT_TEXT );
 }
 
+/// the page has a place for LEAVE MATCH beside RECONNECT, and a match is held
+static Bool leaveStandsBeside( void )
+{
+	return s_held && s_page.leaveKey.hi.x > s_page.leaveKey.lo.x;
+}
+
 /// what stands over PLAY in a box, at 1080, 0 for nothing
 static Int lineTall( void )
 {
+	if (leaveStandsBeside())
+		return 0;
 	if (s_held)
 		return TouchUI_enabled() ? LEAVE_TOUCH_TALL : LEAVE_TALL;
 	return searching() || !s_note.isEmpty() ? (Int)LINE_TALL : 0;
+}
+
+static IRegion2D leaveBox( void )
+{
+	return homeRect( s_page.leaveKey.lo.x, s_page.leaveKey.lo.y, s_page.leaveKey.hi.x, s_page.leaveKey.hi.y );
 }
 
 /// under the open bar PLAY stands where the bar does, on the home's board
@@ -1905,7 +1922,8 @@ static void drawFoot( GameWindow *window, WinInstanceData *instData )
 	if (s_held || s_rejoinAsked)
 	{
 		if (s_held)
-			drawRedKey( window, homeIn( pane, 0, 0, COLUMN, (Real)lineTall() ), UIStyle::capitals( TheGameText->fetch( "GUI:ReconnectLeave" ) ),
+			drawRedKey( window, leaveStandsBeside() ? leaveBox() : homeIn( pane, 0, 0, COLUMN, (Real)lineTall() ),
+				UIStyle::capitals( TheGameText->fetch( "GUI:ReconnectLeave" ) ),
 				TheGameText->fetch( s_seat.ranked ? "GUI:ReconnectLoss" : "GUI:ReconnectKept" ), pageBusy() ? NULL : pressLeaveMatch, 0 );
 		drawReconnect( window, key );
 	}
@@ -2410,6 +2428,12 @@ static void placePanes( void )
 	IRegion2D foot = playBox();
 	if (const Int tall = lineTall())
 		foot.lo.y -= homePx( (Real)( tall + FOOT_GAP ) );
+	if (leaveStandsBeside())
+	{
+		const IRegion2D leave = leaveBox();
+		foot.lo.x = min( foot.lo.x, leave.lo.x );
+		foot.lo.y = min( foot.lo.y, leave.lo.y );
+	}
 	homeStandOn( FALSE );
 	place( s_foot, foot );
 	IRegion2D bar;

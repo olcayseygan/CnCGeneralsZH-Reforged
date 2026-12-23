@@ -87,6 +87,9 @@ AsciiString OnlineGetAccountUrl( void );
 	 counts line the server sends a signed-in client every 30 s.  FALSE (all three 0) until a server that
 	 sends them did, and again once the connection is dropped. */
 Bool OnlineGetCounts( Int &players, Int &games, Int &queue );
+/* The co-op missions of the same line, whose rooms no list shows: rooms waiting for a partner and players in
+	 a mission.  FALSE (both 0) from a server that does not count them. */
+Bool OnlineGetMissionCounts( Int &rooms, Int &players );
 /* welcome.server{name, city}, UTF-8 (convert before showing), and the round trip to the server in ms,
 	 smoothed over our own ping{n} every 10 s from the welcome on; -1 until the first pong, and for good
 	 from a server that does not know ping.  FALSE when the welcome carried no server object (an older

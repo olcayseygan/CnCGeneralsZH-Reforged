@@ -581,26 +581,6 @@ void CustomMatchPreferences::setUsesSystemMapDir(Bool val)
 	(*this)["UseSystemMapDir"] = s;
 }
 
-Bool CustomMatchPreferences::usesLongGameList(void)
-{
-	return TRUE;
-	CustomMatchPreferences::const_iterator it = find("UseLongGameList");
-	if (it == end())
-		return FALSE;
-
-	if (strcasecmp(it->second.str(), "1") == 0) {
-		return TRUE;
-	}
-	return FALSE;
-}
-
-void CustomMatchPreferences::setUsesLongGameList(Bool val)
-{
-	AsciiString s;
-	s.format("%d", val);
-	(*this)["UseLongGameList"] = s;
-}
-
 Bool CustomMatchPreferences::allowsObservers(void)
 {
 	CustomMatchPreferences::const_iterator it = find("AllowObservers");

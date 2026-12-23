@@ -2524,6 +2524,12 @@ TEST(online_counts_and_account_url_from_the_welcome)
 	rig.feed( "{\"t\":\"counts\",\"players\":44,\"games\":7,\"queue\":0}" );
 	CHECK( OnlineGetCounts( players, games, queue ) );
 	CHECK( players == 44 && games == 7 && queue == 0 );
+	Int missionRooms = -1, missionPlayers = -1;
+	CHECK( !OnlineGetMissionCounts( missionRooms, missionPlayers ) );
+	CHECK( missionRooms == 0 && missionPlayers == 0 );
+	rig.feed( "{\"t\":\"counts\",\"players\":44,\"games\":7,\"queue\":0,\"coopRooms\":1,\"coopPlayers\":4}" );
+	CHECK( OnlineGetMissionCounts( missionRooms, missionPlayers ) );
+	CHECK( missionRooms == 1 && missionPlayers == 4 );
 	rig.feed( "{\"t\":\"counts\",\"counts\":{\"players\":45,\"games\":8,\"queue\":2}}" );
 	CHECK( OnlineGetCounts( players, games, queue ) );
 	CHECK( players == 45 && games == 8 && queue == 2 );

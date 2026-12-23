@@ -1,20 +1,18 @@
 // The game lists' columns and row states (docs/plans/MENU-REDESIGN.md, package 10; the design is
-// experiments/proofs/2026-11-24/screens/game-lists/README-game-lists.md in the wrapper).  The online
-// Custom games page and the LAN lobby draw every row at these board columns, and a click on a column
-// word or a tooltip finds its column by them.  LobbyUtils.cpp.  Included into test_gameengine.cpp.
+// experiments/proofs/2026-11-24/screens/game-lists/README-game-lists.md in the wrapper), which the LAN lobby
+// draws every row at, and what the online pages count and join of the listed rooms.  LobbyUtils.cpp.
+// Included into test_gameengine.cpp.
 
 #include "GameNetwork/GameSpy/LobbyUtils.h"
 
 TEST( game_lists_columns_are_the_designs )
 {
-	// README "Columns", 16:9: lock 60 to 86, GAME 94 to 440, MODE 452 to 620, MAP 632 to 850, PLAYERS 862 to
-	// 1012, PING 1024 to 1136, STATE 1160 to 1286
-	static const Int want[ LOBBY_COL_COUNT ][ 2 ] =
-		{ { 60, 86 }, { 94, 440 }, { 452, 620 }, { 632, 850 }, { 862, 1012 }, { 1024, 1136 }, { 1160, 1286 } };
+	// README "Columns", 16:9: GAME 94 to 440, MODE 452 to 620, MAP 632 to 850, PLAYERS 862 to 1012, STATE 1160 to 1286
+	static const Int want[ LOBBY_COL_COUNT ][ 2 ] = { { 94, 440 }, { 452, 620 }, { 632, 850 }, { 862, 1012 }, { 1160, 1286 } };
 	for( Int column = 0; column < LOBBY_COL_COUNT; ++column )
 	{
 		Int left, right;
-		CHECK( LobbyGameColumnSpan( column, FALSE, left, right ) );
+		LobbyGameColumnSpan( (LobbyGameColumn)column, left, right );
 		CHECK_EQ( left, want[ column ][ 0 ] );
 		CHECK_EQ( right, want[ column ][ 1 ] );
 	}
@@ -27,7 +25,7 @@ TEST( game_lists_columns_never_overlap_and_stay_left_of_the_scroll_bar )
 	for( Int column = 0; column < LOBBY_COL_COUNT; ++column )
 	{
 		Int left, right;
-		LobbyGameColumnSpan( column, FALSE, left, right );
+		LobbyGameColumnSpan( (LobbyGameColumn)column, left, right );
 		CHECK( left < right );
 		CHECK( left >= lastRight + 8 );
 		lastRight = right;
@@ -35,26 +33,61 @@ TEST( game_lists_columns_never_overlap_and_stay_left_of_the_scroll_bar )
 	CHECK( lastRight <= 1296 );
 }
 
-TEST( game_lists_lan_has_no_lock_and_no_ping )
+static LobbyRoom listedRoom( Int id, const char *kind, Int seated, Int ping )
 {
-	Int left, right;
-	CHECK( !LobbyGameColumnSpan( LOBBY_COL_LOCK, TRUE, left, right ) );
-	CHECK( !LobbyGameColumnSpan( LOBBY_COL_PING, TRUE, left, right ) );
-	CHECK( LobbyGameColumnSpan( LOBBY_COL_STATE, TRUE, left, right ) );
-	CHECK_EQ( LobbyGameColumnAt( 70, TRUE ), -1 );
-	CHECK_EQ( LobbyGameColumnAt( 1100, TRUE ), -1 );
-	CHECK_EQ( LobbyGameColumnAt( 1100, FALSE ), (Int)LOBBY_COL_PING );
+	LobbyRoom room;
+	room.id = id;
+	room.kind = kind;
+	room.seated = seated;
+	room.ping = ping;
+	room.waiting = room.ours = TRUE;
+	room.full = room.locked = FALSE;
+	return room;
 }
 
-TEST( game_lists_column_at_finds_the_word_under_the_pointer )
+TEST( listed_rooms_count_by_their_kind )
 {
-	CHECK_EQ( LobbyGameColumnAt( 94, FALSE ), (Int)LOBBY_COL_GAME );
-	CHECK_EQ( LobbyGameColumnAt( 439, FALSE ), (Int)LOBBY_COL_GAME );
-	CHECK_EQ( LobbyGameColumnAt( 445, FALSE ), -1 );		// the gap between two columns
-	CHECK_EQ( LobbyGameColumnAt( 900, FALSE ), (Int)LOBBY_COL_PLAYERS );
-	CHECK_EQ( LobbyGameColumnAt( 1200, FALSE ), (Int)LOBBY_COL_STATE );
-	CHECK_EQ( LobbyGameColumnAt( 1300, FALSE ), -1 );
-	CHECK_EQ( LobbyGameColumnAt( 10, FALSE ), -1 );
+	std::vector<LobbyRoom> rooms;
+	rooms.push_back( listedRoom( 1, "koth", 3, 90 ) );
+	rooms.push_back( listedRoom( 2, "koth", 1, 40 ) );
+	rooms.back().locked = TRUE;					// open to who has the password
+	rooms.push_back( listedRoom( 3, "koth", 4, 10 ) );
+	rooms.back().full = TRUE;
+	rooms.push_back( listedRoom( 4, "koth", 6, 20 ) );
+	rooms.back().waiting = FALSE;				// playing: its players count, its seats do not
+	rooms.push_back( listedRoom( 5, "koth", 2, 5 ) );
+	rooms.back().ours = FALSE;
+	rooms.push_back( listedRoom( 6, "classic", 5, -1 ) );
+	const LobbyKindCount hill = LobbyCountKind( rooms, "koth" );
+	CHECK_EQ( hill.open, 2 );
+	CHECK_EQ( hill.players, 16 );
+	CHECK_EQ( hill.ping, 40 );
+	CHECK_EQ( LobbyCountKind( rooms, "classic" ).ping, -1 );		// a host nobody heard of yet
+	const LobbyKindCount none = LobbyCountKind( rooms, "aod" );
+	CHECK( none.open == 0 && none.players == 0 && none.ping == -1 );
+}
+
+TEST( play_on_a_kind_joins_the_fullest_room_it_can )
+{
+	std::vector<LobbyRoom> rooms;
+	CHECK_EQ( LobbyRoomToJoin( rooms, "koth" ), 0 );
+	rooms.push_back( listedRoom( 1, "koth", 2, 90 ) );
+	rooms.push_back( listedRoom( 2, "koth", 2, 40 ) );
+	CHECK_EQ( LobbyRoomToJoin( rooms, "koth" ), 2 );		// as many players: the nearer host
+	rooms.push_back( listedRoom( 3, "koth", 3, LOBBY_PING_SLOW_MS - 1 ) );
+	CHECK_EQ( LobbyRoomToJoin( rooms, "koth" ), 3 );
+	rooms.push_back( listedRoom( 4, "koth", 5, LOBBY_PING_SLOW_MS ) );
+	rooms.push_back( listedRoom( 5, "koth", 5, 20 ) );
+	rooms.back().locked = TRUE;
+	rooms.push_back( listedRoom( 6, "koth", 5, 20 ) );
+	rooms.back().full = TRUE;
+	rooms.push_back( listedRoom( 7, "koth", 5, 20 ) );
+	rooms.back().waiting = FALSE;
+	rooms.push_back( listedRoom( 8, "koth", 5, 20 ) );
+	rooms.back().ours = FALSE;
+	rooms.push_back( listedRoom( 9, "classic", 5, 20 ) );
+	CHECK_EQ( LobbyRoomToJoin( rooms, "koth" ), 3 );
+	CHECK_EQ( LobbyRoomToJoin( rooms, "aod" ), 0 );
 }
 
 TEST( game_lists_row_state_reads_join_then_playing_then_build_then_full )

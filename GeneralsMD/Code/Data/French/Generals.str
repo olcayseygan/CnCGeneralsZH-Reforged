@@ -24537,6 +24537,42 @@ GUI:LobbyEmptyOnline
 "Aucune partie ouverte sur %ls. Créez-en une."
 END
 
+GUI:LobbySort
+"Trier"
+END
+
+GUI:LobbyPlayersNow
+"En jeu"
+END
+
+GUI:LobbyRooms
+"Salons"
+END
+
+GUI:LobbyNoRoomOpen
+"Aucun salon"
+END
+
+GUI:LobbyOpenRooms
+"Salons ouverts"
+END
+
+GUI:LobbySeats
+"Places"
+END
+
+GUI:LobbyCreateRoom
+"Créer un salon"
+END
+
+GUI:LobbyMissionSeats
+"Coop · 2 joueurs"
+END
+
+GUI:DeathmatchLower
+"Deathmatch"
+END
+
 GUI:LobbyEmptyLan
 "Aucune partie sur ce réseau pour l'instant. Créez-en une."
 END

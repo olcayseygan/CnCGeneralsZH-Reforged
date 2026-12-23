@@ -31,6 +31,9 @@
 #ifndef __LOBBYUTILS_H__
 #define __LOBBYUTILS_H__
 
+#include <vector>
+
+#include "Common/AsciiString.h"
 #include "GameClient/Color.h"
 
 class GameWindow;
@@ -43,32 +46,44 @@ class PlayerInfo;
 /// the player an answer about one (a join, a change) names
 void fillPlayerInfo( const PeerResponse *resp, PlayerInfo *info );
 
-GameWindow *GetGameListBox( void );
-GameWindow *GetGameInfoListBox( void );
-NameKeyType GetGameListBoxID( void );
-NameKeyType GetGameInfoListBoxID( void );
-void GrabWindowInfo( void );
-void ReleaseWindowInfo( void );
-void RefreshGameInfoListBox( GameWindow *mainWin, GameWindow *win );
-void RefreshGameListBoxes( void );
-void ToggleGameListType( void );
+/* The online service's custom games: games.watch sends the rooms (PEERRESPONSE_STAGINGROOM: a clear first, then
+	 a room a message and each change), and the home and the Custom games page count and list what
+	 TheGameSpyInfo then holds. */
+enum { LOBBY_PING_SLOW_MS = 160 };		///< a round trip from here on lags: Play joins no such room by itself
+void LobbyTakeRoom( const PeerResponse &resp );
+/* A listed room's round trip in ms, -1 unknown.  -online: every route runs through the relay, so the pinger's
+	 figure means nothing (it reads 1000 for everyone); the host's own round trip to the server, as the server
+	 last reported it, is the part of the lag a game list can tell, and a host whose card the lobby has not heard
+	 is unknown. */
+Int LobbyRoomPing( GameSpyStagingRoom *room );
+/// a listed room as the counts and a kind's Play read it
+struct LobbyRoom
+{
+	Int id;
+	AsciiString kind;			///< the server's word for what it plays (GameModeCard::kind)
+	Int seated;
+	Int ping;							///< LobbyRoomPing's
+	Bool waiting;					///< for players: the match has not started
+	Bool full;
+	Bool locked;
+	Bool ours;						///< our build, our data and our mods: a join can work
+};
+void LobbyListRooms( std::vector<LobbyRoom> &out );
+struct LobbyKindCount
+{
+	Int open;							///< rooms of our version with a free seat, the locked ones too
+	Int players;					///< in every room of the kind, a started one's too
+	Int ping;							///< the best among the open ones, -1 with none known
+};
+LobbyKindCount LobbyCountKind( const std::vector<LobbyRoom> &rooms, const AsciiString &kind );
+/// the room Play on a kind joins: open, unlocked, not slow, the most players in it and then the nearest host; 0 for
+/// none.  A host nobody has heard the round trip of counts as near
+Int LobbyRoomToJoin( const std::vector<LobbyRoom> &rooms, const AsciiString &kind );
 
 void playerTemplateComboBoxTooltip(GameWindow *wndComboBox, WinInstanceData *instData, UnsignedInt mouse);
 void playerTemplateListBoxTooltip(GameWindow *wndListBox, WinInstanceData *instData, UnsignedInt mouse);
 
-enum GameSortType
-{
-	GAMESORT_ALPHA_ASCENDING = 0,
-	GAMESORT_ALPHA_DESCENDING,
-	GAMESORT_PING_ASCENDING,
-	GAMESORT_PING_DESCENDING,
-	GAMESORT_MAX,
-};
-
-Bool HandleSortButton( NameKeyType sortButton );
-void PopulateLobbyPlayerListbox(void);
-
-/* The custom game lobby's lists in the online pages' look (ONLINE-UI-REDESIGN.md, "Custom games").  A
+/* The LAN lobby's lists in the online pages' look (ONLINE-UI-REDESIGN.md, "Custom games").  A
 	 page draws a list's rows itself from its cells: LobbyDrawRows walks the rows the listbox would show,
 	 draws the selection in the list's own hilite art and hands each row's screen rectangle to draw, with
 	 the display clipped to clip (the list's inside), so the listbox's clicks, scrolling and tooltips
@@ -89,6 +104,7 @@ void LobbySetColumns( GameWindow *list, Int columns, const Int *percent );
 UnicodeString LobbyServerLabel( void );
 /// the game a join is out for, whose row reads Joining; 0 for none
 void LobbySetJoiningGame( Int gameID );
+Int LobbyJoiningGame( void );
 /** Every seat the host offers is taken, by the numbers the listing reports (the host's np, no and mp, which
 	 the count column prints), not by counting the listed seats against the map: a build before the game
 	 list's names and profile IDs were packed together (GameSpyInfo::setGameOptions) listed an open seat
@@ -99,27 +115,25 @@ Bool LobbyGameFull( const GameSpyStagingRoom *game );
 UnicodeString LobbyRoomModsRefusal( const GameSpyStagingRoom *room );
 /// the same line for a set and its names, as the server's refusal (code mods) carries them
 UnicodeString LobbyModsRefusal( const AsciiString &set, const AsciiString &names );
+/// a modded online room's mods as its host's game names them, empty for a stock room
+UnicodeString LobbyRoomMods( const GameSpyStagingRoom *room );
 
-/* The game lists in the menu language (MENU-REDESIGN.md package 10, screens/game-lists/README-game-lists.md):
-	 the online Custom games page and the LAN lobby draw their lists, the picked game and the heads with these,
-	 every number at 1080 on the board.  The LAN list has no lock and no ping column. */
-enum LobbyGameColumn
-{
-	LOBBY_COL_LOCK, LOBBY_COL_GAME, LOBBY_COL_MODE, LOBBY_COL_MAP, LOBBY_COL_PLAYERS, LOBBY_COL_PING, LOBBY_COL_STATE,
-	LOBBY_COL_COUNT
-};
-/// a column's left and right edge at 1080; FALSE for a column the list does not have
-Bool LobbyGameColumnSpan( Int column, Bool lan, Int &left, Int &right );
-/// the column under a board x, -1 between columns or off the list
-Int LobbyGameColumnAt( Int x1080, Bool lan );
+/* The game list in the menu language (MENU-REDESIGN.md package 10, screens/game-lists/README-game-lists.md):
+	 the LAN lobby draws its list, the picked game and the heads with these, every number at 1080 on the board. */
+enum LobbyGameColumn { LOBBY_COL_GAME, LOBBY_COL_MODE, LOBBY_COL_MAP, LOBBY_COL_PLAYERS, LOBBY_COL_STATE, LOBBY_COL_COUNT };
+/// a column's left and right edge at 1080
+void LobbyGameColumnSpan( LobbyGameColumn column, Int &left, Int &right );
 enum LobbyGameState { LOBBY_STATE_OPEN, LOBBY_STATE_FULL, LOBBY_STATE_PLAYING, LOBBY_STATE_JOINING, LOBBY_STATE_OTHER_BUILD };
-/// how a row reads: a join under way first, then a started game, another build, a full one
+/// how a room reads: a join under way first, then a started game, another build, a full one; and that word's label
 LobbyGameState LobbyGameStateOf( Bool joining, Bool playing, Bool otherBuild, Bool full );
+const char *LobbyStateKey( LobbyGameState state );
 /// a HostGameMode from a listed map's path: Direct Strike's generated islands, Apocalypse's basins, else Classic
 Int LobbyMapMode( const AsciiString &map );
 /// a mode's name for a row ("Classic", "Direct Strike v1.0") and a mode game's map ("Generated island")
 UnicodeString LobbyModeName( Int mode );
 UnicodeString LobbyMapName( const AsciiString &map );
+/// what an online match or room plays, from the server's word for it, empty for one this build does not know
+UnicodeString LobbyKindName( const AsciiString &kind );
 
 /// a listed game as its row shows it
 struct LobbyGameRow
@@ -127,26 +141,16 @@ struct LobbyGameRow
 	UnicodeString name;
 	UnicodeString map;
 	Int mode;
-	UnicodeString mods;			///< a modded online room's mods, shown in the mode column; empty for a stock room
 	Int seated;
 	Int seats;
-	Int ping;					///< ms, -1 unknown
-	Bool password;
 	LobbyGameState state;
 };
 /// a row of the list on its screen rectangle (LobbyDrawRows' rect); row is its index, for the text cache
-void LobbyDrawGameRow( Int row, const LobbyGameRow &game, const IRegion2D &rect, Bool lan );
+void LobbyDrawGameRow( Int row, const LobbyGameRow &game, const IRegion2D &rect );
 /** The list's head over its window, top at the board y of the head: GAMES, the count at the column's right
-	 end, the column words with the sorted one green, the lit rule under them.  Under the window, the password
-	 legend when lockShown; in an empty list, empty's line centred in two rows. */
-void LobbyDrawGameHead( Int top1080, Bool lan, const UnicodeString &count, Int sortedColumn );
-void LobbyDrawGameFoot( GameWindow *list, Bool lockShown, const UnicodeString &empty );
-/// the sort a click on a column word asks: GAME by name, PING by round trip, again to turn it; TRUE when it was one
-Bool LobbySortByColumn( Int column );
-/// the column the online list is sorted by
-Int LobbySortedColumn( void );
-/// a click on the online list's head row at a board point: TRUE when it picked All, Stock or Modded
-Bool LobbyModsFilterClick( Int boardX, Int boardY );
+	 end, the column words, the lit rule under them.  In an empty list, empty's line centred in two rows. */
+void LobbyDrawGameHead( Int top1080, const UnicodeString &count );
+void LobbyDrawGameFoot( GameWindow *list, const UnicodeString &empty );
 
 /** The platform letter (NetPlatform.h) a network seat's player plays on: in a LAN game what his last LAN
 	 message said, online what the server relayed on his card.  0 for a computer, an empty seat, an older
@@ -170,8 +174,7 @@ struct LobbyPicked
 {
 	UnicodeString name;
 	UnicodeString map;
-	UnicodeString line;			///< "Classic · Host DesertFox"
-	Bool password;
+	UnicodeString line;			///< the mode's name
 	Int seated;
 	Int seats;
 	Int mode;
@@ -180,10 +183,8 @@ struct LobbyPicked
 	enum { SEATS = 32 };		///< MAX_SLOTS, which NetworkDefs.h holds
 	LobbySeat seat[ SEATS ];
 };
-/** The picked game between left and right from top (board): its head, the map, its words and the seats down
-	 to bottom.  lan stands the picture large over the words; online it is a thumbnail beside them, with the
-	 records' legend. */
-void LobbyDrawPicked( const LobbyPicked &game, Int left, Int top, Int right, Int bottom, Bool lan );
+/// the picked game between left and right from top (board): its head, the map, its words and the seats down to bottom
+void LobbyDrawPicked( const LobbyPicked &game, Int left, Int top, Int right, Int bottom );
 /// a section head at the board's left, top: words in 16 px bold tracked capitals, ACTIVE, and count at right in MUTED
 void LobbyDrawSection( const UnicodeString &words, const UnicodeString &count, Int left, Int top, Int right, Int slot );
 /// UIStyle::setMenuKey, the key's word in capitals as the designs letter them (EA's labels are not)

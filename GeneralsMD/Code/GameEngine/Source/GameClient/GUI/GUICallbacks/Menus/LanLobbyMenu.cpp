@@ -434,8 +434,6 @@ static Bool lanRow( LANGameInfo *game, LobbyGameRow &row )
 		if (slot->isOccupied())
 			++row.seated;
 	}
-	row.ping = -1;
-	row.password = FALSE;
 	// a LAN announcement carries no build: the host refuses another build's join, and says so
 	row.state = LobbyGameStateOf( FALSE, game->isGameInProgress(), FALSE, row.seated >= row.seats );
 	return TRUE;
@@ -446,13 +444,13 @@ static void drawLanGameRow( GameWindow *list, Int row, const IRegion2D &rect, co
 	(void)clip;
 	LobbyGameRow game;
 	if (TheLAN && lanRow( TheLAN->LookupGameByListOffset( row ), game ))
-		LobbyDrawGameRow( row, game, rect, TRUE );
+		LobbyDrawGameRow( row, game, rect );
 }
 
 static void drawLanGames( GameWindow *window, WinInstanceData * )
 {
 	LobbyDrawRows( window, drawLanGameRow );
-	LobbyDrawGameFoot( window, FALSE, TheGameText->fetch( "GUI:LobbyEmptyLan" ) );
+	LobbyDrawGameFoot( window, TheGameText->fetch( "GUI:LobbyEmptyLan" ) );
 }
 
 static void drawLanPlayerRow( GameWindow *list, Int row, const IRegion2D &rect, const IRegion2D &clip )
@@ -560,11 +558,11 @@ static void drawLanPlayers( GameWindow *window, WinInstanceData * )
 	 column words a line under them at 238, the rule at 260 over the list's 264.  LobbyDrawGameHead's 33 between
 	 its two lines holds desktop type, not the 13 dp floor's 30 px.
 	 ponytail: the LAN column words copied from LobbyUtils.cpp's HEAD_KEYS; LobbyDrawGameHead taking the touch
-	 spacing itself would retire this and fix the online list's head too */
+	 spacing itself would retire this */
 static void drawLanTouchGameHead( const UnicodeString &count )
 {
 	LobbyDrawSection( TheGameText->fetch( "GUI:Games" ), count, UIStyle::ONLINE_LEFT, 180, 1310, 0 );
-	static const struct { Int column; const char *key; } HEADS[] = {
+	static const struct { LobbyGameColumn column; const char *key; } HEADS[] = {
 		{ LOBBY_COL_GAME, "GUI:OnlineLobbyColGame" }, { LOBBY_COL_MODE, "GUI:OnlineHeadMode" },
 		{ LOBBY_COL_MAP, "GUI:OnlineMapLabel" }, { LOBBY_COL_PLAYERS, "GUI:OnlineLobbyColPlayers" },
 		{ LOBBY_COL_STATE, "GUI:DisconnectState" } };
@@ -573,9 +571,9 @@ static void drawLanTouchGameHead( const UnicodeString &count )
 	for (Int i = 0; i < (Int)ARRAY_SIZE( HEADS ); ++i)
 	{
 		Int left, right;
-		if (LobbyGameColumnSpan( HEADS[ i ].column, TRUE, left, right ))
-			UIStyle::drawTracked( UIStyle::capitals( TheGameText->fetch( HEADS[ i ].key ) ), font, LobbyBoardX( (Real)left ),
-				middle - font->height / 2, UIStyle::MUTED, UIStyle::MENU_LABEL_TRACKING );
+		LobbyGameColumnSpan( HEADS[ i ].column, left, right );
+		UIStyle::drawTracked( UIStyle::capitals( TheGameText->fetch( HEADS[ i ].key ) ), font, LobbyBoardX( (Real)left ),
+			middle - font->height / 2, UIStyle::MUTED, UIStyle::MENU_LABEL_TRACKING );
 	}
 	UIStyle::litLine( LobbyBoardX( (Real)UIStyle::ONLINE_LEFT ), LobbyBoardY( 260.0f ),
 		LobbyBoardX( 1286.0f ) - LobbyBoardX( (Real)UIStyle::ONLINE_LEFT ), 1, UIStyle::FRAME );
@@ -665,7 +663,7 @@ static void drawLanPanel( GameWindow *window, WinInstanceData *instData )
 	if (touch)
 		drawLanTouchGameHead( count );
 	else
-		LobbyDrawGameHead( 132, TRUE, count, -1 );
+		LobbyDrawGameHead( 132, count );
 	LobbyDrawSection( TheGameText->fetch( "GUI:RoomChat" ), UnicodeString::TheEmptyString, UIStyle::ONLINE_LEFT, touch ? 548 : 454, 1310, 14 );
 	count.format( u"%d", listboxPlayers ? GadgetListBoxGetNumEntries( listboxPlayers ) : 0 );
 	LobbyDrawSection( TheGameText->fetch( "GUI:Players" ), count, 1334, s_playersTop, 1860, 15 );

@@ -3533,16 +3533,23 @@ namespace
 	}
 }
 
+std::vector<GameModeCard> GameModesHosted(void)
+{
+	std::vector<GameModeCard> hosted;
+	for (Int i = 0; i < PICKER_CARD_COUNT; ++i)
+	{
+		const PickerCard &card = thePickerCards[i];
+		const GameModeCard mode = { card.mode, card.kind, card.nameKey, card.lineKey, card.seatsKey };
+		if (serverHosts(card))
+			hosted.push_back(mode);
+	}
+	return hosted;
+}
+
 GameModeCard GameModeOfDay(Int day)
 {
-	const PickerCard *hosted[PICKER_CARD_COUNT];
-	Int count = 0;
-	for (Int i = 0; i < PICKER_CARD_COUNT; ++i)
-		if (serverHosts(thePickerCards[i]))
-			hosted[count++] = &thePickerCards[i];
-	const PickerCard &card = *hosted[day % count];
-	const GameModeCard out = { card.mode, card.kind, card.nameKey, card.lineKey };
-	return out;
+	const std::vector<GameModeCard> hosted = GameModesHosted();
+	return hosted[day % hosted.size()];
 }
 
 const char *GameModeNameKey(const AsciiString &kind)

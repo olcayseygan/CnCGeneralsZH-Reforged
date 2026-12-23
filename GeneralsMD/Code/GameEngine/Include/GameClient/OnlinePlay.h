@@ -60,22 +60,36 @@ struct OnlinePlayPage
 	void (*leave)( UIStyle::OnlineTab to );		///< the page's way to another tab, as its own tabs take it
 	Bool (*busy)( void );											///< the page waits for an answer of its own: PLAY waits with it.  NULL for never
 	IRegion2D chat;														///< the chat line's place at 1080 (OnlineChat.h), empty for a page without it
+	IRegion2D leaveKey;												///< LEAVE MATCH's place at 1080 left of RECONNECT, empty for over it.  The page hides
+																						///< its own key there while OnlineGetRejoinable has a match
 
 	OnlinePlayPage() : parent( NULL ), tab( UIStyle::ONLINE_TAB_NONE ), menuBoard( FALSE ), leave( NULL ), busy( NULL )
 	{
 		chatAt( 0, 0, 0, 0 );
+		leaveKeyAt( 0, 0, 0, 0 );
 	}
 	void chatAt( Int left, Int top, Int right, Int bottom )
 	{
-		chat.lo.x = left;
-		chat.lo.y = top;
-		chat.hi.x = right;
-		chat.hi.y = bottom;
+		put( chat, left, top, right, bottom );
+	}
+	void leaveKeyAt( Int left, Int top, Int right, Int bottom )
+	{
+		put( leaveKey, left, top, right, bottom );
+	}
+
+private:
+	static void put( IRegion2D &place, Int left, Int top, Int right, Int bottom )
+	{
+		place.lo.x = left;
+		place.lo.y = top;
+		place.hi.x = right;
+		place.hi.y = bottom;
 	}
 };
 void onlinePlayAttach( const OnlinePlayPage &page );
 void onlinePlayTick( void );
 Bool onlinePlayTake( const PeerResponse &resp );		///< TRUE: it was the module's, and the page reads no more this pass
+void onlinePlayTakeDisconnect( const PeerResponse &resp );		///< the connection's end: its box, and off to the home
 void onlinePlayPump( void );
 Bool onlinePlayEscape( void );
 void onlinePlayDetach( void );
@@ -84,7 +98,8 @@ void onlinePlayDetach( void );
 enum OnlinePlayMode { ONLINE_PLAY_CUSTOM, ONLINE_PLAY_MISSIONS, ONLINE_PLAY_COMPUTER, ONLINE_PLAY_RANKED, ONLINE_PLAY_MODES };
 /// the bar opens on that game at the page's next pass, or the one after it; start presses PLAY as well
 void onlinePlayOpen( OnlinePlayMode mode, Bool start );
-/// the missions' row was pressed: the home, which has the picker, opens it.  Asking clears it
+/// the bar's missions' row, pressed from a page: the home, which has the picker, opens it.  Asking clears it
+void onlinePlayMissions( void );
 Bool onlinePlayMissionsAsked( void );
 
 /// a key of the page's in PLAY's place, with a second line under its words

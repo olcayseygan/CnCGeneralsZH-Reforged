@@ -145,6 +145,7 @@ static Bool s_toTab = FALSE;					///< a tab's page goes on top, and takes over t
 static Bool s_cutOff = FALSE;					///< the server went while the hub stood: its key signs in again
 static Bool s_showing = FALSE;				///< the hub is the screen on top, as its last update saw it
 static Bool s_signOutAsked = FALSE;		///< SIGN OUT on the player's card, for the next update
+static Bool s_mainMenuAsked = FALSE;	///< MAIN MENU on a page over the hub: outlives the hub's init, which its leaving runs
 
 static Int partySize( void )
 {
@@ -500,35 +501,6 @@ static void drawParty( GameWindow *window, WinInstanceData *instData )
 	}
 }
 
-/** The custom games games.watch sends (PEERRESPONSE_STAGINGROOM, as the lobby reads them), by the server's id: what
-	* each plays and its seats, for the counts of the day's game.  Anything else is not the hub's. */
-struct HubRoom
-{
-	AsciiString kind;
-	Int players, maxPlayers;
-	Bool staging;
-};
-static std::map<Int, HubRoom> s_rooms;
-
-static void takeRoom( const PeerResponse &resp )
-{
-	if (resp.peerResponseType != PeerResponse::PEERRESPONSE_STAGINGROOM)
-		return;
-	const Int id = resp.stagingRoom.id;
-	if (resp.stagingRoom.action == PEER_CLEAR)
-		s_rooms.clear();
-	else if (resp.stagingRoom.action == PEER_REMOVE)
-		s_rooms.erase( id );
-	else if (resp.stagingRoom.action == PEER_ADD || resp.stagingRoom.action == PEER_UPDATE)
-	{
-		HubRoom &room = s_rooms[ id ];
-		room.kind = resp.stagingRoomKind.c_str();
-		room.players = resp.stagingRoom.numPlayers;
-		room.maxPlayers = resp.stagingRoom.maxPlayers;
-		room.staging = resp.stagingRoom.isStaging;
-	}
-}
-
 static Bool joinRoom( void );
 static void hubLeave( UIStyle::OnlineTab to );
 
@@ -608,19 +580,6 @@ static void scrollFriends( Int lines )
 	s_friendsFirst = max( 0, s_friendsFirst + lines );		// the draw knows the last one
 }
 
-/// what a match plays, from the word the server sends with a friend in one
-static UnicodeString matchWords( const AsciiString &kind )
-{
-	static const struct { const char *kind, *key; } NAMES[] = { { "quick", "GUI:OnlineQuickMatchLabel" }, { "ai", "GUI:OnlineHubVsAITitle" },
-		{ "teamai", "GUI:OnlineHubVsAITitle" }, { "coop", "GUI:LobbyModeCoop" }, { "classic", "GUI:LobbyModeClassic" },
-		{ "directstrike", "GUI:DirectStrikeLower" }, { "apocalypse", "GUI:ApocalypseLower" }, { "aod", "GUI:RandomMapAod" },
-		{ "koth", "GUI:RandomMapKoth" }, { "deathmatch", "GUI:GameModeDeathmatch" }, { "oneflag", "GUI:Captain" }, { "nomad", "GUI:SmallMap" } };
-	for (size_t i = 0; i < ARRAY_SIZE( NAMES ); ++i)
-		if (kind == NAMES[ i ].kind)
-			return TheGameText->fetch( NAMES[ i ].key );
-	return UnicodeString::TheEmptyString;
-}
-
 static Bool inPartyWith( Int id )
 {
 	std::vector<OnlinePartyMember> party;
@@ -660,11 +619,11 @@ static void drawFriend( GameWindow *window, const IRegion2D &at, const OnlineFri
 	else if (row.status == ONLINE_FRIEND_PENDING_OUT)
 		words = TheGameText->fetch( "GUI:FriendRequestSent" );
 	else if (row.presence == ONLINE_PRESENCE_MATCH)
-		words = matchWords( row.kind );
+		words = LobbyKindName( row.kind );
 	else if (row.presence == ONLINE_PRESENCE_ROOM)
 	{
 		// a room out of the list, a co-op mission's, is joined by its invite alone
-		if (row.joinable && s_rooms.count( row.game ))
+		if (row.joinable && TheGameSpyInfo->findStagingRoomByID( row.game ))
 		{
 			homeKey( window, key, TheGameText->fetch( "GUI:FriendJoin" ), pressJoinGame, row.game, s_controlsLive );
 			right = key.lo.x - gap;
@@ -1222,61 +1181,29 @@ static void updateUnit( void )
 // ladder's first five.  A match to go back to stands at its foot, over the module's two keys for it.
 //-------------------------------------------------------------------------------------------------
 enum HomeCard { CARD_TODAY, CARD_NOTICE, CARD_LADDER, HOME_CARDS };		///< in the order they stand
-enum { NOTICE_LINES = 8, NOTICE_LINE = 24, LADDER_ROW = 32, CARD_WIDTH = 400, CARD_GAP = 12, MATCH_CARD_TALL = 233 };
+enum { LADDER_ROW = 32, CARD_WIDTH = 400, CARD_GAP = 12, MATCH_CARD_TALL = 233 };
 
-static GameModeCard gameOfTheDay( void )
+/// into the fullest open room of the kind, or one of my own
+static void playGameOfTheDay( Int mode )
 {
-	enum { SECONDS_PER_DAY = 86400 };
-	return GameModeOfDay( (Int)( time( NULL ) / SECONDS_PER_DAY ) );
-}
-
-static void hostGameOfTheDay( Int mode )
-{
-	if (joinRoom())
+	std::vector<LobbyRoom> rooms;
+	LobbyListRooms( rooms );
+	if (const Int room = LobbyRoomToJoin( rooms, homeToday().kind ))
+		joinGame( room );
+	else if (joinRoom())
 		WOLLobbyMenuHostOnEntry( mode );
 }
 
 static void pressGameOfTheDay( Int mode )
 {
 	if (!hubBusy())
-		onlinePlayStart( hostGameOfTheDay, mode );
+		onlinePlayStart( playGameOfTheDay, mode );
 }
 
 static void pressLadder( Int )
 {
 	if (!hubBusy())
 		hubLeave( UIStyle::ONLINE_TAB_LADDER );
-}
-
-/// the server's notice, its words empty while it has none
-struct HomeNotice
-{
-	UnicodeString words, until;
-	Bool maintenance;
-};
-
-static HomeNotice homeNotice( void )
-{
-	HomeNotice out;
-	out.maintenance = FALSE;
-	OnlineNotice notice;
-	if (!OnlineGetNotice( notice ))
-		return out;
-	out.maintenance = notice.maintenance;
-	WideChar words[ 1024 ];
-	WideCharFromUtf8( OnlineNoticeWords( notice, TheGlobalData->m_textLanguage ).str(), words, ARRAY_SIZE( words ) );
-	out.words = words;
-	if (out.words.isEmpty())
-		out.words = TheGameText->fetch( "GUI:OnlineNoticeMaintenanceWords" );
-	const UnicodeString when = OnlineUntilText( notice.until );
-	if (!when.isEmpty())
-		out.until.format( TheGameText->fetch( notice.maintenance ? "GUI:OnlineNoticeBack" : "GUI:OnlineNoticeUntil" ), when.str() );
-	return out;
-}
-
-static const std::vector<UnicodeString> &noticeLines( const UnicodeString &words )
-{
-	return homeLines( words, homeFont( UIStyle::MENU_TEXT_BODY ), homePx( (Real)( CARD_WIDTH - 32 ) ), NOTICE_LINES );
 }
 
 static Bool ladderTop( std::vector<OnlineLadderRow> &rows )
@@ -1295,10 +1222,7 @@ static Int cardHeight( HomeCard card )
 		case CARD_TODAY:
 			return 277;
 		case CARD_NOTICE:
-		{
-			const HomeNotice notice = homeNotice();
-			return notice.words.isEmpty() ? 0 : 64 + NOTICE_LINE * (Int)noticeLines( notice.words ).size();
-		}
+			return homeNoticeTall( homePx( (Real)CARD_WIDTH ) );
 		case CARD_LADDER:
 		{
 			std::vector<OnlineLadderRow> rows;
@@ -1373,54 +1297,9 @@ static void drawMatchCard( const IRegion2D &at, const OnlineRejoinable &seat )
 
 static void drawTodayCard( GameWindow *pane, const IRegion2D &at )
 {
-	enum { PICTURE = 225, FACT_LINES = 2, FACT_LINE = 20 };
-	const GameModeCard game = gameOfTheDay();
-	const IRegion2D picture = homeIn( at, 0, 0, CARD_WIDTH, PICTURE );
-	DrawGameModePicture( game.mode, picture );
-	homeFade( homeIn( at, 0, 0, CARD_WIDTH, 48 ), 170, 0, FALSE );
-	homeFade( homeIn( at, 0, 100, CARD_WIDTH, PICTURE ), 0, 220, FALSE );
-	homeEdge( at, UIStyle::FRAME );
-
-	const IRegion2D text = homeIn( at, 16, 0, CARD_WIDTH - 16, 0 );
-	const Int room = text.hi.x - text.lo.x;
-	homeCapitals( TheGameText->fetch( "GUI:OnlineHubToday" ), text.lo.x, homeIn( at, 0, 20, 0, 0 ).lo.y, UIStyle::INK, HOME_LEFT, room );
-	GameFont *hint = homeFont( UIStyle::MENU_TEXT_HINT );
-	const std::vector<UnicodeString> &fact = homeLines( TheGameText->fetch( game.lineKey ), hint, room, FACT_LINES );
-	const Int first = 205 - FACT_LINE * ( (Int)fact.size() - 1 );
-	for (size_t i = 0; i < fact.size(); ++i)
-		homeWords( fact[ i ], hint, text.lo.x, homeIn( at, 0, (Real)( first + FACT_LINE * (Int)i ), 0, 0 ).lo.y, UIStyle::INK );
-	homeWords( UIStyle::capitals( TheGameText->fetch( game.nameKey ) ), homeFont( UIStyle::MENU_TEXT_BOX_TITLE, TRUE ), text.lo.x,
-		homeIn( at, 0, (Real)( first - 28 ), 0, 0 ).lo.y, UIStyle::INK, HOME_LEFT, room );
-
-	Int players = 0, open = 0;
-	for (std::map<Int, HubRoom>::const_iterator it = s_rooms.begin(); it != s_rooms.end(); ++it)
-	{
-		if (it->second.kind != game.kind)
-			continue;
-		players += it->second.players;
-		if (it->second.staging && it->second.players < it->second.maxPlayers)
-			++open;
-	}
-	UnicodeString counts;
-	counts.format( TheGameText->fetch( "GUI:OnlineHubTodayCounts" ), players, open );
-	const IRegion2D key = TouchUI_enabled() ? homeIn( at, 264, 229, 396, 273 ) : homeIn( at, 284, 235, 388, 267 );
-	homeWords( counts, hint, text.lo.x, ( key.lo.y + key.hi.y ) / 2, UIStyle::INK, HOME_LEFT, key.lo.x - text.lo.x - homePx( 12.0f ) );
-	homeKey( pane, key, UIStyle::capitals( TheGameText->fetch( "GUI:OnlineHubPlay" ) ), pressGameOfTheDay, game.mode, s_controlsLive );
-}
-
-static void drawNoticeCard( const IRegion2D &at )
-{
-	const HomeNotice notice = homeNotice();
-	const IRegion2D text = homeIn( at, 16, 0, CARD_WIDTH - 16, 0 );
-	const Int middle = homeIn( at, 0, 22, 0, 0 ).lo.y;
-	const Int width = homeCapitals( TheGameText->fetch( notice.maintenance ? "GUI:OnlineNoticeMaintenance" : "GUI:OnlineNoticeInfo" ), text.lo.x,
-		middle, UIStyle::ACTIVE );
-	homeWords( notice.until, homeFont( UIStyle::MENU_TEXT_HINT ), text.hi.x, middle, UIStyle::MUTED, HOME_RIGHT,
-		text.hi.x - text.lo.x - width - homePx( 12.0f ) );
-	const std::vector<UnicodeString> &lines = noticeLines( notice.words );
-	for (size_t i = 0; i < lines.size(); ++i)
-		homeWords( lines[ i ], homeFont( UIStyle::MENU_TEXT_BODY ), text.lo.x, homeIn( at, 0, (Real)( 56 + NOTICE_LINE * (Int)i ), 0, 0 ).lo.y,
-			UIStyle::INK );
+	std::vector<LobbyRoom> rooms;
+	LobbyListRooms( rooms );
+	homeTodayCard( pane, at, LobbyCountKind( rooms, homeToday().kind ), pressGameOfTheDay, s_controlsLive );
 }
 
 /// place, rank portrait, name, ELO; the whole card is the way to the Ladder tab
@@ -1498,7 +1377,7 @@ static void drawRight( GameWindow *window, WinInstanceData *instData )
 		switch (card)
 		{
 			case CARD_TODAY:	drawTodayCard( window, at ); break;
-			case CARD_NOTICE:	drawNoticeCard( at ); break;
+			case CARD_NOTICE:	homeNoticeCard( at ); break;
 			case CARD_LADDER:	drawLadderCard( window, at ); break;
 		}
 		top += height + CARD_GAP;
@@ -2369,6 +2248,18 @@ void WOLWelcomeMenuSignOut( void )
 	s_signOutAsked = TRUE;
 }
 
+void WOLWelcomeMenuGoToMainMenu( void )
+{
+	s_mainMenuAsked = TRUE;
+}
+
+static void leaveForMainMenu( void )
+{
+	logOut();
+	buttonPushed = TRUE;
+	TheShell->pop();
+}
+
 static Bool raiseMessageBoxes = FALSE;
 //-------------------------------------------------------------------------------------------------
 /** Initialize the WOL Welcome Menu */
@@ -2387,8 +2278,6 @@ void WOLWelcomeMenuInit( WindowLayout *layout, void *userData )
 	DEBUG_LOG(("ONLINE HUB open coopNext=%d host=%d\n", (Int)CoopContinueLive(), (Int)TheCoopContinue.host));
 
 	parentWOLWelcome = hubWindow( "WOLWelcomeMenuParent", &parentWOLWelcomeID );
-	if (parentWOLWelcome)
-		parentWOLWelcome->winClearStatus( WIN_STATUS_NO_FOCUS );		// EA's flag: with it no winSetFocus lands, and Esc is lost
 	buttonBack = hubWindow( "ButtonBack", &buttonBackID );
 
 	// the master's frame: the tabs with Home open, the head on the panel before the panes, every key and combo in
@@ -2464,7 +2353,7 @@ void WOLWelcomeMenuInit( WindowLayout *layout, void *userData )
 			OnlineRequestMissions();		// nothing on a server without co-op
 			// the custom games for the day's game's counts: games.watch, answered as the lobby's list (PEER_CLEAR
 			// first, then a game a line, then each change); the lobby asks again over it
-			s_rooms.clear();
+			TheGameSpyInfo->clearStagingRoomList();
 			if (TheGameSpyPeerMessageQueue)
 			{
 				PeerRequest req;
@@ -2606,6 +2495,12 @@ void WOLWelcomeMenuUpdate( WindowLayout * layout, void *userData)
 			leaveForLogin( signOut );
 			return;
 		}
+		if (s_mainMenuAsked)
+		{
+			s_mainMenuAsked = FALSE;
+			leaveForMainMenu();
+			return;
+		}
 
 		if (OnlineIsEnabled() && !buttonPushed && !s_cutOff)
 			joinChatRoom();
@@ -2682,10 +2577,11 @@ void WOLWelcomeMenuUpdate( WindowLayout * layout, void *userData)
 				sawImportantMessage = TRUE;
 				takeCoopRoom( resp );		// only a co-op room is hosted or joined from the hub
 				break;
+			case PeerResponse::PEERRESPONSE_STAGINGROOM:
+				LobbyTakeRoom( resp );		// games.watch's list, for the day's game and a friend's room
+				break;
 			default:
 				sawImportantMessage = onlinePlayTake( resp );
-				if (!sawImportantMessage)
-					takeRoom( resp );		// games.watch's list, for the day's game
 				break;
 			}
 		}
@@ -2834,9 +2730,7 @@ WindowMsgHandledType WOLWelcomeMenuSystem( GameWindow *window, UnsignedInt msg,
 
 				if ( controlID == buttonBackID )
 				{
-					logOut();
-					buttonPushed = TRUE;
-					TheShell->pop();
+					leaveForMainMenu();
 				}
 				else if (controlID == buttonMyInfoID )
 				{

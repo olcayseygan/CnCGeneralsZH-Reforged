@@ -43,6 +43,8 @@
 
 class GameFont;
 class Image;
+struct GameModeCard;
+struct LobbyKindCount;
 
 /// a length at 1080 inside a pane, never under 1 (a phone's panes draw larger), and pixels back to that
 Int homePx( Real at1080 );
@@ -92,6 +94,10 @@ void homeDot( Int left, Int middle, Color color );
 /// a small line drawing in the middle of a rectangle
 enum HomeMark { HOME_MARK_YES, HOME_MARK_NO, HOME_MARK_CLOSED, HOME_MARK_OPEN };		///< a tick, a cross, a chevron right and down
 void homeMark( const IRegion2D &box, HomeMark mark, Color color, Real larger = 1.0f );
+/// a round trip as four bars, 22 wide from left, none lit for an unknown one (-1)
+void homePingBars( Int left, Int middle, Int ms );
+/// a room's lock, 15 square from left
+void homeLock( Int left, Int middle );
 
 /// a pane's part that answers a click (press) and a right click or a long press (menu), with its index
 typedef void (*HomePress)( Int index );
@@ -108,8 +114,17 @@ void homeMainKey( GameWindow *pane, const IRegion2D &at, const UnicodeString &wo
 void homeTab( GameWindow *pane, const IRegion2D &at, const UnicodeString &words, Bool open, HomePress press, Int index );
 /// a map's shown name: the map cache's, "Random" for a generated one, else its file's stem
 UnicodeString homeMapName( const AsciiString &path );
-/// beside a list, how much of its lines is in sight: first to end of all
-void homeScrollBar( const IRegion2D &track, Int first, Int end, Int all );
+/// beside a list, how much of its lines is in sight: first to end of all.  With a pane and toLine it answers a click
+/// and a drag there with the line that goes first
+void homeScrollBar( const IRegion2D &track, Int first, Int end, Int all, GameWindow *pane = NULL, HomePress toLine = NULL );
+/// today's game, one kind a day, and its card in a pane: the painting, its name and fact, who plays it and how many
+/// rooms are open, and PLAY, which hands play the kind's HostGameMode
+GameModeCard homeToday( void );
+void homeTodayCard( GameWindow *pane, const IRegion2D &at, const LobbyKindCount &count, HomePress play, Bool enabled );
+/// the server's notice on a card that wide in pixels: its height at 1080, 0 while the server has none, and the card's
+/// words, on the ground its page gave it
+Int homeNoticeTall( Int width );
+void homeNoticeCard( const IRegion2D &at );
 /// a master's push button drawn at the home's sizes: the words, and a second line under them for PLAY
 void homeButton( GameWindow *button, Bool primary, Int text1080, const UnicodeString &line = UnicodeString::TheEmptyString );
 /// a master's text field stood at a rectangle of the screen, with a muted hint while nothing is typed; mostCharacters of text

@@ -26,6 +26,16 @@ If the connection goes while you stand there, the page says so and PLAY becomes 
 
 Play vs AI also has a fix. With the USA picked for Quick Match it sent you in with a random army; it now plays the USA, as it always did for China and the GLA.
 
+## Custom games opens on the games
+
+The custom games page was a table of rooms with a chat box under it, and you had to read every row to find a mode you liked. Each kind of game now has a row and a picture of its own on the left, with how many rooms stand open for it, how many people play it right now and the best ping among those rooms. Press Play on a row and you go into the fullest room of that kind that still has a seat and a decent ping. When there is none, you host one. The co-op missions have their row there too.
+
+The open rooms are on the right with their map, host, seats and ping. Click one to see who sits in it and what they have won and lost, click it twice to join. A room with a password asks you for it. Click a kind on the left and only its rooms stay in the list; click it again and they all come back. The list sorts by name or by ping, and it holds still while your mouse is on it, so a room no longer slips away from under your click.
+
+CREATE ROOM asks which mode you want and opens the room. The people in the lobby and their chat have moved into the line at the foot, the same one as on every other page. MAIN MENU at the top right signs you off, and Esc takes you back to the online home.
+
+A Deathmatch room used to be called a Classic one when you named it. It says Deathmatch now.
+
 ## Your own unit stands behind the online home
 
 The online home used to hang over the main menu's backdrop. Now the unit you have built most is behind it, live and on the move. The land goes by out of focus: desert, meadow or snow, with its side's base, villages, woods and burnt out trucks along the way, drawn by lot on every visit. An Overlord carries its gatling, runs on turning tracks and looks about for targets, with dust hanging in the air behind it. A Ranger walks, and his feet stay where he sets them down.

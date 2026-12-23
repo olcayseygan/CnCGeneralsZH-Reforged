@@ -23425,6 +23425,42 @@ GUI:LobbyEmptyOnline
 "لا ألعاب مفتوحة على %ls. استضف واحدة."
 END
 
+GUI:LobbySort
+"ترتيب"
+END
+
+GUI:LobbyPlayersNow
+"يلعبون الآن"
+END
+
+GUI:LobbyRooms
+"الغرف"
+END
+
+GUI:LobbyNoRoomOpen
+"لا غرف مفتوحة"
+END
+
+GUI:LobbyOpenRooms
+"الغرف المفتوحة"
+END
+
+GUI:LobbySeats
+"المقاعد"
+END
+
+GUI:LobbyCreateRoom
+"إنشاء غرفة"
+END
+
+GUI:LobbyMissionSeats
+"تعاوني · لاعبان"
+END
+
+GUI:DeathmatchLower
+"Deathmatch"
+END
+
 GUI:LobbyEmptyLan
 "لا ألعاب على هذه الشبكة بعد. أنشئ واحدة."
 END

@@ -23025,6 +23025,42 @@ GUI:LobbyEmptyOnline
 "Keine offenen Spiele auf %ls. Eröffne eins."
 END
 
+GUI:LobbySort
+"Sortieren"
+END
+
+GUI:LobbyPlayersNow
+"Im Spiel"
+END
+
+GUI:LobbyRooms
+"Räume"
+END
+
+GUI:LobbyNoRoomOpen
+"Kein Raum"
+END
+
+GUI:LobbyOpenRooms
+"Offene Räume"
+END
+
+GUI:LobbySeats
+"Plätze"
+END
+
+GUI:LobbyCreateRoom
+"Raum erstellen"
+END
+
+GUI:LobbyMissionSeats
+"Koop · 2 Spieler"
+END
+
+GUI:DeathmatchLower
+"Deathmatch"
+END
+
 GUI:LobbyEmptyLan
 "Noch keine Spiele in diesem Netzwerk. Erstelle eins."
 END

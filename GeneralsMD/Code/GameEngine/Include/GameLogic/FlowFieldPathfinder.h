@@ -185,6 +185,8 @@ public:
 		FlowLocoClass locoClass,
 		FlowSampleAhead &ahead
 	) const;
+	/// the ground and the field ahead was worked out from are as they were
+	Bool sampleStands(const FlowSampleAhead &ahead) const;
 	/// TRUE with what sampleDirection would answer now, when nothing ahead was worked out from has changed; ahead is spent
 	Bool takeSampleAhead(
 		FlowSampleAhead &ahead,
@@ -263,6 +265,8 @@ private:
 		std::vector<Border>       hBorders;
 		std::vector<Border>       vBorders;
 		std::vector<uint8_t>      clusterDirty;
+		Bool                      waitsForRebuild = FALSE;
+		FlowGridRect              dirtyClusters;	///< round every dirty cluster, while it waits
 	};
 
 	struct BridgeData
@@ -291,12 +295,17 @@ private:
 		std::atomic<UnsignedInt> lastUsedFrame;	///< takeSampleAhead stamps it from jobs
 		FlowGridRect      activeBounds;
 		Bool              fullMapComputed;
-		Bool              stale;	///< density or ground changed under it: still steered by, rebuilt in turn
+		Bool              stale;	///< density changed under it: still steered by, rebuilt in turn
+		uint32_t          groundEpoch;	///< topologyEpoch_ when the ground it covers last changed
+		uint32_t          layoutEpoch;	///< topologyEpoch_ its cells were laid out at
 		uint32_t          clusterCount;	///< clusters its last build laid out, what rebuilding it costs
 		uint32_t          revision = 0;	///< counts every time its cells were written, over all the goals the slot has held
 		std::vector<uint8_t>  clusterComputed;
 		std::vector<uint16_t> integration;
 		std::vector<uint8_t>  direction;
+
+		/// a building went up or came down on it since: steered by until it is laid out again, before any stale one
+		Bool groundMoved() const { return groundEpoch > layoutEpoch; }
 	};
 
 	/// what laying a field out works in, apart from the field
@@ -352,6 +361,7 @@ private:
 	uint32_t frameWork_;		///< clusters built since updateCongestion opened the frame's queue
 	uint32_t refreshCredit_;	///< clusters refreshStaleFields may still spend
 	int32_t  refreshCursor_;
+	int32_t  groundCursor_;	///< the slot beginGroundRefresh looks at first
 
 	std::array<std::vector<uint8_t>, FLOW_LOCO_CLASS_COUNT> cost_;
 	std::array<std::vector<uint8_t>, FLOW_LOCO_CLASS_COUNT> clearance_;
@@ -406,8 +416,8 @@ private:
 	void rebuildBridgeLookup();
 	void rebuildMedial(const FlowGridRect &rect);
 	void buildFullHpaGraph();
-	void updateHpaInDirtyRect(const FlowGridRect &dirty);
-	void updateHpaLayerInRegion(uint8_t loco, int32_t minCx, int32_t minCy, int32_t maxCx, int32_t maxCy);
+	void markHpaDirty(const FlowGridRect &dirty);
+	void settleHpaLayer(uint8_t loco);	///< rebuild what markHpaDirty left waiting, before the layer is read
 	int32_t allocateHpaNode(HpaLayer &layer, int32_t x, int32_t y, uint16_t clusterId, uint8_t clr);
 	void releaseHpaNode(HpaLayer &layer, int32_t nodeId);
 	void rebuildBorderPortals(HpaLayer &layer, uint8_t loco, int32_t cx, int32_t cy, Bool horizontal);
@@ -432,7 +442,8 @@ private:
 		int32_t goalCy,
 		std::vector<uint8_t> &outAllowedClusters,
 		int32_t *outFirstNode = nullptr,
-		int32_t *outLastNode = nullptr
+		int32_t *outLastNode = nullptr,
+		Bool searchNearToo = FALSE	///< search the graph for a start by the goal as well, not only take the clusters about the two
 	);
 
 	/// sampleDirection up to the field: TRUE when res needs none, else the cell the unit enters it by
@@ -448,8 +459,9 @@ private:
 		ICoord2D &outStart,
 		PathfindLayerEnum &outStartLayer
 	) const;
-	/// and from there on, for a start the field has reached
-	void sampleField(
+	/// and from there on, for a start the field has reached.  FALSE when the ground just ahead has shut since the
+	/// field was laid out: it needs a new layout before this unit can go by it
+	Bool sampleField(
 		const CachedField *field,
 		const Coord3D &unitPos,
 		const Coord3D &exactGoalPos,
@@ -469,7 +481,9 @@ private:
 		Bool &outCreated
 	);
 	void invalidateIntersectingFields(const FlowGridRect &dirty);
+	void noteGroundMoved(const FlowGridRect &dirty);
 	void markIntersectingFieldsStale(const FlowGridRect &dirty);
+	Bool beginGroundRefresh(UnsignedInt currentFrame);	///< TRUE when a field in use whose ground moved is being laid out again
 	Bool fieldTouches(const CachedField &cf, const FlowGridRect &dirty) const;
 	void beginRefresh(int32_t slot, UnsignedInt currentFrame);
 	void takeRefresh();	///< the new layout into its field, unless that was written or given away meanwhile
@@ -483,7 +497,8 @@ private:
 		CachedField &field,
 		int32_t startX,
 		int32_t startY,
-		PathfindLayerEnum startLayer
+		PathfindLayerEnum startLayer,
+		Bool searchNearToo = FALSE	///< findClusterCorridor's
 	);
 	/** growFromSeam: allowedClusters are new to a laid out field, and only they are searched, from the old
 		 field's edge at its costs as they stand; nothing the field already holds is written. */

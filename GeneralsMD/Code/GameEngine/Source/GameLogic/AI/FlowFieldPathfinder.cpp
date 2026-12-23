@@ -128,6 +128,7 @@ FlowFieldEngine::FlowFieldEngine()
 	, frameWork_(0)
 	, refreshCredit_(0)
 	, refreshCursor_(0)
+	, groundCursor_(0)
 	, congestionDirty_(FALSE)
 	, congestionDirtyBounds_{ 0, 0, -1, -1 }
 	, lastCongestionDecayFrame_(0)
@@ -196,6 +197,7 @@ void FlowFieldEngine::reset()
 	frameWork_ = 0;
 	refreshCredit_ = 0;
 	refreshCursor_ = 0;
+	groundCursor_ = 0;
 	astarStamp_ = 1;
 
 	road_.clear();
@@ -209,6 +211,7 @@ void FlowFieldEngine::reset()
 		hpaLayers_[c].hBorders.clear();
 		hpaLayers_[c].vBorders.clear();
 		hpaLayers_[c].clusterDirty.clear();
+		hpaLayers_[c].waitsForRebuild = FALSE;
 	}
 
 	bridges_.clear();
@@ -789,12 +792,12 @@ void FlowFieldEngine::applyDirtyRegion(PathfindCell **map, const IRegion2D &dirt
 	// anyway, the ground's graph was a twentieth of a 32 Insane match's tick
 	if (!syncCellsFromMap(map, dirty, clearance))
 		return;
-	updateHpaInDirtyRect(dirty);
+	markHpaDirty(dirty);
 	++topologyEpoch_;
 	// the medial charge reads clearance kMedialRadius cells away, so a field that far out is stale too
 	const FlowGridRect reach = clampRect({ dirty.minX - kMedialRadius, dirty.minY - kMedialRadius, dirty.maxX + kMedialRadius, dirty.maxY + kMedialRadius });
 	rebuildMedial(reach);
-	invalidateIntersectingFields(reach);
+	noteGroundMoved(reach);
 }
 
 void FlowFieldEngine::onTestDirtyRegion(const FlowGridRect &dirtyBounds)
@@ -807,11 +810,11 @@ void FlowFieldEngine::onTestDirtyRegion(const FlowGridRect &dirtyBounds)
 		return;
 	JobSystem::finishBackground();
 
-	updateHpaInDirtyRect(dirty);
+	markHpaDirty(dirty);
 	++topologyEpoch_;
 	const FlowGridRect reach = clampRect({ dirty.minX - kMedialRadius, dirty.minY - kMedialRadius, dirty.maxX + kMedialRadius, dirty.maxY + kMedialRadius });
 	rebuildMedial(reach);
-	invalidateIntersectingFields(reach);
+	noteGroundMoved(reach);
 }
 
 void FlowFieldEngine::rebuildMedial(const FlowGridRect &rect)
@@ -970,7 +973,8 @@ void FlowFieldEngine::updateCongestion(UnsignedInt currentFrame)
 /* Stale fields in use are laid out again beside the tick, one at a time, in slot order from where the
 	 last one was. Every frame earns kRefreshWorkPerFrame clusters of credit and a field goes once the
 	 credit covers all of it, so the cost averages out to the credit whatever size the fields are. One
-	 that nobody has steered by for a while waits until someone does. */
+	 that nobody has steered by for a while waits until someone does. A field whose ground moved goes
+	 before them and on no credit, until the credit is full: the crowds keep a turn of their own. */
 void FlowFieldEngine::refreshStaleFields(UnsignedInt currentFrame)
 {
 	if (refresh_.running && currentFrame >= refresh_.dueFrame)
@@ -979,7 +983,8 @@ void FlowFieldEngine::refreshStaleFields(UnsignedInt currentFrame)
 	if (ready_ && currentFrame % kDensityPeriod != kDensityPeriod - 1u)
 	{
 		refreshCredit_ += kRefreshWorkPerFrame;
-		Bool busy = refresh_.running;
+		const Bool crowdsTurn = refreshCredit_ >= static_cast<uint32_t>(totalClusters_);
+		Bool busy = refresh_.running || (!crowdsTurn && beginGroundRefresh(currentFrame));
 		for (int32_t n = 0; n < kMaxCachedFields && !busy; ++n)
 		{
 			const int32_t slot = refreshCursor_;
@@ -994,11 +999,27 @@ void FlowFieldEngine::refreshStaleFields(UnsignedInt currentFrame)
 			}
 			refreshCursor_ = (refreshCursor_ + 1) % kMaxCachedFields;
 		}
+		busy = busy || beginGroundRefresh(currentFrame);
 		// nothing waiting: no credit is banked for a burst later; else never more than the largest field asks
 		refreshCredit_ = std::min(refreshCredit_, busy ? std::max(static_cast<uint32_t>(totalClusters_), kRefreshWorkPerFrame) : kRefreshWorkPerFrame);
 	}
 	// from here to the next queue the count is the object walk's, which sampleDirection budgets
 	frameWork_ = 0;
+}
+
+Bool FlowFieldEngine::beginGroundRefresh(UnsignedInt currentFrame)
+{
+	for (int32_t n = 0; n < kMaxCachedFields; ++n)
+	{
+		const int32_t slot = (groundCursor_ + n) % kMaxCachedFields;
+		const CachedField &cf = cache_[slot];
+		if (!cf.inUse || !cf.groundMoved() || currentFrame - cf.lastUsedFrame > kStaleIdleFrames)
+			continue;
+		groundCursor_ = (slot + 1) % kMaxCachedFields;
+		beginRefresh(slot, currentFrame);
+		return TRUE;
+	}
+	return FALSE;
 }
 
 void FlowFieldEngine::beginRefresh(int32_t slot, UnsignedInt currentFrame)
@@ -1026,6 +1047,7 @@ void FlowFieldEngine::beginRefresh(int32_t slot, UnsignedInt currentFrame)
 	layout.activeBounds = field.activeBounds;
 	layout.clusterCount = field.clusterCount;
 	layout.fullMapComputed = FALSE;
+	layout.layoutEpoch = topologyEpoch_;
 	JobSystem::runInBackground(refreshJob, this);
 }
 
@@ -1055,6 +1077,7 @@ void FlowFieldEngine::takeRefresh()
 	std::swap(field.fullMapComputed, layout.fullMapComputed);
 	field.activeBounds = layout.activeBounds;
 	field.clusterCount = layout.clusterCount;
+	field.layoutEpoch = layout.layoutEpoch;
 	++field.revision;
 }
 
@@ -1129,16 +1152,18 @@ void FlowFieldEngine::releaseHpaNode(HpaLayer &layer, int32_t nodeId)
 
 void FlowFieldEngine::buildFullHpaGraph()
 {
-	// updateHpaInDirtyRect over the whole grid, a locomotor class at a time with a load screen picture
-	// between them
+	// a locomotor class at a time with a load screen picture between them
+	markHpaDirty({ 0, 0, width_ - 1, height_ - 1 });
 	for (uint8_t loco = 0; loco < FLOW_LOCO_CLASS_COUNT; ++loco)
 	{
-		updateHpaLayerInRegion(loco, 0, 0, clustersX_ - 1, clustersY_ - 1);
+		settleHpaLayer(loco);
 		LoadScreen::pump();
 	}
 }
 
-void FlowFieldEngine::updateHpaInDirtyRect(const FlowGridRect &dirty)
+/* The graph's clusters under the rect wait for the next question to each class's layer (settleHpaLayer). All five
+	 classes rebuilt at every building of a 32 Insane match were a sixtieth of its tick, asked about or not. */
+void FlowFieldEngine::markHpaDirty(const FlowGridRect &dirty)
 {
 	if (dirty.minX > dirty.maxX || dirty.minY > dirty.maxY)
 		return;
@@ -1148,29 +1173,44 @@ void FlowFieldEngine::updateHpaInDirtyRect(const FlowGridRect &dirty)
 	const int32_t minCy = std::max<int32_t>(0, dirty.minY / kClusterSize);
 	const int32_t maxCy = std::min<int32_t>(clustersY_ - 1, dirty.maxY / kClusterSize);
 
-	for (uint8_t loco = 0; loco < FLOW_LOCO_CLASS_COUNT; ++loco)
-		updateHpaLayerInRegion(loco, minCx, minCy, maxCx, maxCy);
+	for (HpaLayer &layer : hpaLayers_)
+	{
+		for (int32_t cy = minCy; cy <= maxCy; ++cy)
+		{
+			for (int32_t cx = minCx; cx <= maxCx; ++cx)
+			{
+				layer.clusterDirty[clusterIndex(cx, cy)] = 1;
+				if (cy > 0)
+					layer.hBorders[hBorderIndex(cx, cy - 1)].dirty = 1;
+				if (cy < clustersY_ - 1)
+					layer.hBorders[hBorderIndex(cx, cy)].dirty = 1;
+				if (cx > 0)
+					layer.vBorders[vBorderIndex(cx - 1, cy)].dirty = 1;
+				if (cx < clustersX_ - 1)
+					layer.vBorders[vBorderIndex(cx, cy)].dirty = 1;
+			}
+		}
+		FlowGridRect &waiting = layer.dirtyClusters;
+		if (!layer.waitsForRebuild)
+			waiting = { minCx, minCy, maxCx, maxCy };
+		layer.waitsForRebuild = TRUE;
+		waiting.minX = std::min(waiting.minX, minCx);
+		waiting.minY = std::min(waiting.minY, minCy);
+		waiting.maxX = std::max(waiting.maxX, maxCx);
+		waiting.maxY = std::max(waiting.maxY, maxCy);
+	}
 }
 
-void FlowFieldEngine::updateHpaLayerInRegion(uint8_t loco, int32_t minCx, int32_t minCy, int32_t maxCx, int32_t maxCy)
+void FlowFieldEngine::settleHpaLayer(uint8_t loco)
 {
 	HpaLayer &layer = hpaLayers_[loco];
-
-	for (int32_t cy = minCy; cy <= maxCy; ++cy)
-	{
-		for (int32_t cx = minCx; cx <= maxCx; ++cx)
-		{
-			layer.clusterDirty[clusterIndex(cx, cy)] = 1;
-			if (cy > 0)
-				layer.hBorders[hBorderIndex(cx, cy - 1)].dirty = 1;
-			if (cy < clustersY_ - 1)
-				layer.hBorders[hBorderIndex(cx, cy)].dirty = 1;
-			if (cx > 0)
-				layer.vBorders[vBorderIndex(cx - 1, cy)].dirty = 1;
-			if (cx < clustersX_ - 1)
-				layer.vBorders[vBorderIndex(cx, cy)].dirty = 1;
-		}
-	}
+	if (!layer.waitsForRebuild)
+		return;
+	layer.waitsForRebuild = FALSE;
+	const int32_t minCx = layer.dirtyClusters.minX;
+	const int32_t minCy = layer.dirtyClusters.minY;
+	const int32_t maxCx = layer.dirtyClusters.maxX;
+	const int32_t maxCy = layer.dirtyClusters.maxY;
 
 	const int32_t hMinCy = std::max<int32_t>(0, minCy - 1);
 	const int32_t hMaxCy = std::min<int32_t>(clustersY_ - 2, maxCy);
@@ -1556,7 +1596,8 @@ Bool FlowFieldEngine::findClusterCorridor(
 	int32_t goalCy,
 	std::vector<uint8_t> &outAllowedClusters,
 	int32_t *outFirstNode,
-	int32_t *outLastNode
+	int32_t *outLastNode,
+	Bool searchNearToo
 )
 {
 	outAllowedClusters.assign(totalClusters_, 0);
@@ -1582,7 +1623,7 @@ Bool FlowFieldEngine::findClusterCorridor(
 		}
 	};
 
-	if (std::abs(startCx - goalCx) <= kShortRangeClusterDist && std::abs(startCy - goalCy) <= kShortRangeClusterDist)
+	if (!searchNearToo && std::abs(startCx - goalCx) <= kShortRangeClusterDist && std::abs(startCy - goalCy) <= kShortRangeClusterDist)
 	{
 		const int32_t loX = std::max<int32_t>(0, std::min(startCx, goalCx) - 2);
 		const int32_t hiX = std::min<int32_t>(clustersX_ - 1, std::max(startCx, goalCx) + 2);
@@ -1596,6 +1637,7 @@ Bool FlowFieldEngine::findClusterCorridor(
 		return TRUE;
 	}
 
+	settleHpaLayer(loco);
 	const HpaLayer &layer = hpaLayers_[loco];
 	const int32_t nodeCount = static_cast<int32_t>(layer.nodes.size());
 	if (nodeCount == 0)
@@ -1811,7 +1853,8 @@ static int32_t sharedAnchorReach(int32_t fieldsInUse)
 	 field ending near the goal, in sight of it, takes the unit all but the last stretch, which
 	 sampleDirection drives straight.
 	 ponytail: a load starts with no field and no congestion, as it always has, so a loaded battle this
-	 crowded picks other anchors than the one that was saved; the cache would have to go in the save. */
+	 crowded picks other anchors than the one that was saved, and lays afresh a field the saved one still
+	 steered by after a building went up on it; the cache would have to go in the save. */
 ICoord2D FlowFieldEngine::chooseAnchor(
 	int32_t goalX,
 	int32_t goalY,
@@ -1944,6 +1987,8 @@ FlowFieldEngine::CachedField *FlowFieldEngine::findOrAllocateField(
 	cf.goalLayer = goalLayer;
 	cf.locoClass = loco;
 	cf.topologyEpoch = topologyEpoch_;
+	cf.groundEpoch = topologyEpoch_;
+	cf.layoutEpoch = topologyEpoch_;
 	cf.lastUsedFrame = currentFrame;
 	cf.activeBounds = { goalX, goalY, goalX, goalY };
 	cf.fullMapComputed = FALSE;
@@ -1966,6 +2011,25 @@ void FlowFieldEngine::invalidateIntersectingFields(const FlowGridRect &dirty)
 			cf.inUse = FALSE;
 		else
 			cf.topologyEpoch = topologyEpoch_;
+	}
+}
+
+/* A building going up or coming down leaves the fields it touches to be steered by until each is laid out
+	 again beside the tick. Dropped instead, as they were, they came back in the object walk, one whole layout
+	 after another: with 32 Insane computers building all over the map, a twelfth of a late tick. A unit the
+	 change shuts the way of does not wait (sampleField). */
+void FlowFieldEngine::noteGroundMoved(const FlowGridRect &dirty)
+{
+	for (CachedField &cf : cache_)
+	{
+		if (!cf.inUse)
+			continue;
+		cf.topologyEpoch = topologyEpoch_;
+		if (!fieldTouches(cf, dirty))
+			continue;
+		cf.groundEpoch = topologyEpoch_;
+		// a whole-map field costs a whole map to lay out again, wanted or not
+		cf.inUse = !cf.fullMapComputed;
 	}
 }
 
@@ -2016,6 +2080,9 @@ void FlowFieldEngine::runCorridorDijkstra(
 	Bool growFromSeam
 )
 {
+	// grown from the seam it still holds cells as old as they were
+	if (!growFromSeam)
+		field.layoutEpoch = topologyEpoch_;
 	const uint32_t laidOut = layOutCorridor(field, allowedClusters, unrestrictedFallback, growFromSeam, congestion_, scratch_);
 	fullMapBuilds_ += unrestrictedFallback ? 1u : 0u;
 	frameWork_ += laidOut;
@@ -2652,7 +2719,8 @@ void FlowFieldEngine::ensureStartCoveredInField(
 	CachedField &field,
 	int32_t startX,
 	int32_t startY,
-	PathfindLayerEnum startLayer
+	PathfindLayerEnum startLayer,
+	Bool searchNearToo
 )
 {
 	const int32_t startNode = toNodeIndex(startX, startY, startLayer);
@@ -2679,13 +2747,14 @@ void FlowFieldEngine::ensureStartCoveredInField(
 		 field it left was dropped by the next building placed anywhere, so the same stuck unit paid for
 		 it again a few frames later. Such a unit follows its waypoint path instead, as it did after the
 		 whole-map search failed. */
-	if (findClusterCorridor(static_cast<uint8_t>(field.locoClass), startCx, startCy, goalCx, goalCy, scratchAllowedClusters_))
+	if (findClusterCorridor(static_cast<uint8_t>(field.locoClass), startCx, startCy, goalCx, goalCy, scratchAllowedClusters_, nullptr, nullptr, searchNearToo))
 	{
-		// nothing new to lay out: the field's own clusters already said the start is cut off
+		// nothing new to lay out: the field's own clusters already said the start is cut off, unless a building
+		// has come down on them since
 		Bool corridorAddsClusters = FALSE;
 		for (int32_t c = 0; c < totalClusters_ && !corridorAddsClusters; ++c)
 			corridorAddsClusters = scratchAllowedClusters_[c] && !field.clusterComputed[c];
-		if (!corridorAddsClusters)
+		if (!corridorAddsClusters && !field.groundMoved())
 			return;
 
 		++fieldExpansions_;
@@ -2954,13 +3023,22 @@ void FlowFieldEngine::sampleAhead(
 		if (field.integration[toNodeIndex(start.x, start.y, startLayer)] == kUnreachableCost)
 			return;
 		ahead.fieldRevision = field.revision;
-		sampleField(&field, unitPos, exactGoalPos, start, startLayer, ahead.result);
+		if (!sampleField(&field, unitPos, exactGoalPos, start, startLayer, ahead.result))
+			return;
 	}
 	ahead.unitPos = unitPos;
 	ahead.unitLayer = unitLayer;
 	ahead.exactGoalPos = exactGoalPos;
 	ahead.topologyEpoch = topologyEpoch_;
 	ahead.ready = TRUE;
+}
+
+Bool FlowFieldEngine::sampleStands(const FlowSampleAhead &ahead) const
+{
+	if (!ahead.ready || ahead.topologyEpoch != topologyEpoch_)
+		return FALSE;
+	return ahead.fieldSlot < 0
+		|| (cache_[ahead.fieldSlot].inUse && cache_[ahead.fieldSlot].revision == ahead.fieldRevision);
 }
 
 Bool FlowFieldEngine::takeSampleAhead(
@@ -2972,17 +3050,14 @@ Bool FlowFieldEngine::takeSampleAhead(
 	FlowSampleResult &out
 )
 {
-	if (!ahead.ready)
-		return FALSE;
+	const Bool stands = sampleStands(ahead);
 	ahead.ready = FALSE;
-	if (ahead.topologyEpoch != topologyEpoch_ || ahead.unitLayer != unitLayer
+	if (!stands || ahead.unitLayer != unitLayer
 		|| !ahead.unitPos.equals(unitPos) || !ahead.exactGoalPos.equals(exactGoalPos))
 		return FALSE;
 	if (ahead.fieldSlot >= 0)
 	{
 		CachedField &field = cache_[ahead.fieldSlot];
-		if (!field.inUse || field.revision != ahead.fieldRevision)
-			return FALSE;
 		// from many jobs at once, all with the same frame: written by the first, only read by the rest
 		if (field.lastUsedFrame.load(std::memory_order_relaxed) != currentFrame)
 			field.lastUsedFrame.store(currentFrame, std::memory_order_relaxed);
@@ -3042,11 +3117,24 @@ FlowSampleResult FlowFieldEngine::sampleDirection(
 			return res;
 	}
 
-	sampleField(field, unitPos, exactGoalPos, start, startLayer, res);
+	if (sampleField(field, unitPos, exactGoalPos, start, startLayer, res))
+		return res;
+	// a building shut the way just ahead: the whole field is laid out again now, and grown where the way round leaves it
+	if (frameWork_ >= kSampleWorkPerFrame)
+	{
+		res.deferred = TRUE;
+		return res;
+	}
+	scratchAllowedClusters_ = field->clusterComputed;
+	clearComputedClusters(*field);
+	runCorridorDijkstra(*field, scratchAllowedClusters_, FALSE);
+	ensureStartCoveredInField(*field, start.x, start.y, startLayer, TRUE);
+	if (field->integration[startNode] != kUnreachableCost)
+		sampleField(field, unitPos, exactGoalPos, start, startLayer, res);
 	return res;
 }
 
-void FlowFieldEngine::sampleField(
+Bool FlowFieldEngine::sampleField(
 	const CachedField *field,
 	const Coord3D &unitPos,
 	const Coord3D &exactGoalPos,
@@ -3076,6 +3164,7 @@ void FlowFieldEngine::sampleField(
 	int32_t chainLen = 0;
 	Bool hitGoal = FALSE;
 	Bool endedOnLayerSwap = FALSE;
+	const Bool groundMoved = field->groundMoved();
 
 	for (int32_t s = 0; s < kLookaheadSteps; ++s)
 	{
@@ -3131,6 +3220,8 @@ void FlowFieldEngine::sampleField(
 		const int32_t nextNode = toNodeIndex(nx, ny, nLayer);
 		if (nextNode < 0)
 			break;
+		if (groundMoved && nLayer == LAYER_GROUND && !isGroundPassable(static_cast<uint8_t>(locoClass), nx, ny))
+			return FALSE;
 
 		curX = nx;
 		curY = ny;
@@ -3197,7 +3288,7 @@ void FlowFieldEngine::sampleField(
 	{
 		res.steerPos = exactGoalPos;
 		res.distRemaining = sqrtf(distGoalSq);
-		return;
+		return TRUE;
 	}
 
 	if (effLayer == LAYER_GROUND && !endedOnLayerSwap)
@@ -3401,7 +3492,7 @@ void FlowFieldEngine::sampleField(
 				res.steerPos.y = candY;
 				res.steerPos.z = TheTerrainLogic ? TheTerrainLogic->getLayerHeight(candX, candY, LAYER_GROUND) : 0.0f;
 				res.distRemaining = distRem;
-				return;
+				return TRUE;
 			}
 		}
 	}
@@ -3410,6 +3501,7 @@ void FlowFieldEngine::sampleField(
 	res.steerPos.y = (static_cast<Real>(bestY) + kCellHalfOffset) * PATHFIND_CELL_SIZE_F;
 	res.steerPos.z = TheTerrainLogic ? TheTerrainLogic->getLayerHeight(res.steerPos.x, res.steerPos.y, bestLayer) : 0.0f;
 	res.distRemaining = static_cast<Real>(field->integration[startNode]) * (PATHFIND_CELL_SIZE_F / static_cast<Real>(kCardinalCost));
+	return TRUE;
 }
 
 Bool FlowFieldEngine::collectDebugArrows(

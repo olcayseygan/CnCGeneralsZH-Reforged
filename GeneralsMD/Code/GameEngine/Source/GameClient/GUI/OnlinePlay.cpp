@@ -50,6 +50,7 @@
 #include "GameClient/KeyDefs.h"
 #include "GameClient/MapUtil.h"
 #include "GameClient/Mouse.h"
+#include "GameClient/OnlineChat.h"
 #include "GameClient/OnlineHome.h"
 #include "GameClient/OnlinePlay.h"
 #include "GameClient/Shell.h"
@@ -175,6 +176,10 @@ static AsciiString armyServerName( void )
 	return army ? army->getName() : AsciiString( "Random" );
 }
 
+static Int s_partyWas = 0;									///< the party's size as the last pass saw it
+static Int s_aloneSize = 1;									///< the size and the game picked before a party took them
+static OnlinePlayMode s_aloneMode = ONLINE_PLAY_RANKED;
+
 static void loadPicks( void )
 {
 	std::vector<Int> offered;
@@ -194,7 +199,8 @@ static void loadPicks( void )
 	s_color = color >= 0 && color < min( QM_COLORS, TheMultiplayerSettings->getNumColors() ) ? color : -1;
 	s_rankedSpeed = OnlineMatchSpeed( pref.getInt( "GameSpeed", RETAIL_GAME_SPEED_PERCENT ) );
 	s_computerSpeed = OnlineMatchSpeed( pref.getInt( "AIGameSpeed", RETAIL_GAME_SPEED_PERCENT ) );
-	s_mode = pref.getInt( "PlayMode", ONLINE_PLAY_RANKED ) == ONLINE_PLAY_COMPUTER ? ONLINE_PLAY_COMPUTER : ONLINE_PLAY_RANKED;
+	if (s_partyWas < 2)
+		s_mode = pref.getInt( "PlayMode", ONLINE_PLAY_RANKED ) == ONLINE_PLAY_COMPUTER ? ONLINE_PLAY_COMPUTER : ONLINE_PLAY_RANKED;
 
 	s_pool.clear();
 	std::list<AsciiString> names = TheGameSpyConfig->getQMMaps();
@@ -219,7 +225,7 @@ static void savePicks( void )
 	pref.setColor( s_color + 1 );
 	pref.setInt( "GameSpeed", s_rankedSpeed );
 	pref.setInt( "AIGameSpeed", s_computerSpeed );
-	pref.setInt( "PlayMode", s_mode );
+	pref.setInt( "PlayMode", s_partyWas < 2 ? s_mode : s_aloneMode );
 	for (size_t i = 0; i < s_pool.size(); ++i)
 		pref.setMapSelected( s_pool[ i ].name, s_pool[ i ].ticked );
 	pref.write();
@@ -242,9 +248,6 @@ static Int countMaps( Bool tickedOnly )
 // The party, which decides what may be played: Quick Match is one player's.
 //-------------------------------------------------------------------------------------------------
 static Int s_teamSize = 1;									///< humans a side against the computer; 1 is the 1v1
-static Int s_partyWas = 0;									///< the party's size as the last pass saw it
-static Int s_aloneSize = 1;									///< the size and the game picked before a party took them
-static OnlinePlayMode s_aloneMode = ONLINE_PLAY_RANKED;
 static UnsignedInt s_teamQueuedAt = 0;			///< when the team's queue took us, for its clock
 
 static Int partySize( void )
@@ -722,7 +725,10 @@ Bool onlinePlayTake( const PeerResponse &resp )
 {
 	enum { OTHER_LEFT_MS = 6000 };
 	if (resp.peerResponseType != PeerResponse::PEERRESPONSE_QUICKMATCHSTATUS)
+	{
+		onlineChatTake( resp );
 		return FALSE;
+	}
 	switch (resp.qmStatus.status)
 	{
 		case QM_WORKING:
@@ -938,6 +944,7 @@ static void openBar( void )
 {
 	if (barOpen() || s_bar == NULL)
 		return;
+	onlineChatClose();
 	s_bar->winHide( FALSE );
 	s_barSince = Clock_Milliseconds();
 	s_colorsOpen = FALSE;
@@ -2336,17 +2343,6 @@ static WindowMsgHandledType playSystem( GameWindow *window, UnsignedInt msg, Win
 	}
 }
 
-static GameWindow *makePane( GameWindow *parent, const char *name, GameWinDrawFunc draw )
-{
-	WinInstanceData inst;
-	inst.init();
-	inst.m_decoratedNameString = name;
-	inst.m_id = (Int)TheNameKeyGenerator->nameToKey( inst.m_decoratedNameString );
-	GameWindow *pane = TheWindowManager->winCreate( parent, WIN_STATUS_ENABLED, 0, 0, 1, 1, playSystem, &inst );
-	homePane( pane, draw );
-	return pane;
-}
-
 static void place( GameWindow *window, const IRegion2D &at )
 {
 	Int x = 0, y = 0;
@@ -2375,7 +2371,7 @@ static void openOver( void )
 {
 	if (s_over)
 		return;
-	s_over = makePane( NULL, "OnlinePlay.wnd:Over", drawOver );
+	s_over = homeMakePane( NULL, "OnlinePlay.wnd:Over", playSystem, drawOver );
 	s_overPaneInput = s_over->winGetInputFunc();
 	s_over->winSetInputFunc( overInput );
 	IRegion2D screen;
@@ -2437,10 +2433,11 @@ void onlinePlayAttach( const OnlinePlayPage &page )
 		TheGameSpyGame->reset();
 	}
 	loadPicks();
-	s_foot = makePane( page.parent, "OnlinePlay.wnd:Foot", drawFoot );
-	s_bar = makePane( page.parent, "OnlinePlay.wnd:Bar", drawBar );
+	s_foot = homeMakePane( page.parent, "OnlinePlay.wnd:Foot", playSystem, drawFoot );
+	s_bar = homeMakePane( page.parent, "OnlinePlay.wnd:Bar", playSystem, drawBar );
 	s_bar->winHide( TRUE );
 	placePanes();
+	onlineChatAttach( page );
 }
 
 void onlinePlayDetach( void )
@@ -2449,6 +2446,10 @@ void onlinePlayDetach( void )
 		return;
 	if (TheGameEngine && !TheGameEngine->getQuitting())
 		closeSpeedAsk();		// nothing ticks its clock off a page; the server declines at its own timeout
+	// the chat room is kept from tab to tab, and not into a match
+	if (onlinePlayWaiting() && TheGameSpyInfo && TheGameSpyInfo->getCurrentGroupRoom() != 0)
+		TheGameSpyInfo->leaveGroupRoom();
+	onlineChatDetach();
 	s_page.parent = NULL;
 	s_held = s_questionShown = FALSE;
 	closeOver();
@@ -2470,6 +2471,7 @@ void onlinePlayTick( void )
 	if (s_noteUntil && (Int)( Clock_Milliseconds() - s_noteUntil ) >= 0)
 		note( UnicodeString::TheEmptyString );
 	followParty();
+	onlineChatTick();
 	if (TheShell->isAnimFinished())
 	{
 		updateHeld();
@@ -2498,9 +2500,10 @@ void onlinePlayTick( void )
 
 Bool onlinePlayEscape( void )
 {
-	if (!barOpen())
+	if (!barOpen() && !onlineChatOpen())
 		return FALSE;
 	closeBar();
+	onlineChatClose();
 	return TRUE;
 }
 
@@ -2535,5 +2538,6 @@ void onlinePlayCutOff( void )
 	s_teamQueuedAt = 0;
 	note( UnicodeString::TheEmptyString );
 	closeBar();
+	onlineChatCutOff();
 	placePanes();		// the page may tick no more
 }

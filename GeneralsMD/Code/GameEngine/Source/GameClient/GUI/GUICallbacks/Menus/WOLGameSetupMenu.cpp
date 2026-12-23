@@ -101,7 +101,7 @@ extern void MapSelectorTooltip(GameWindow *window, WinInstanceData *instData,	Un
 
 
 #if defined(_DEBUG) || defined(_INTERNAL)
-extern Bool g_debugSlots;
+static Bool g_debugSlots = FALSE;
 void slotListDebugLog(const char *fmt, ...)
 {
 	static char buf[1024];

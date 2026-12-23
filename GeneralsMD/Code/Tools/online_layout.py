@@ -150,15 +150,9 @@ def combo(name, rect):
 
 
 def entry(name, rect):
-    """A text field cloned from the custom games' chat line."""
-    return dict(name=name, template="TextEntryChat", donor="WOLCustomLobby", rect=rect, puts={"STATUS": "ENABLED"},
+    """A text field cloned from the LAN lobby's chat line."""
+    return dict(name=name, template="TextEntryChat", donor="LanLobbyMenu", rect=rect, puts={"STATUS": "ENABLED"},
                 drops=("TEXT", "TOOLTIPTEXT"), align=False, beside=False)
-
-
-def chat_log(name, rect):
-    """A chat log cloned from the custom games'."""
-    return dict(name=name, template="ListboxChat", donor="WOLCustomLobby", rect=rect, puts={}, drops=(), align=False,
-                beside=False)
 
 
 # Per screen, in the order build() applies them:
@@ -192,7 +186,8 @@ LOGIN_HALF = (LOGIN_SIGN_W - 16) // 2
 
 # The home (README-online.md, "Home"): two columns beside the unit's stage, panes the code draws in from 130 to
 # 1028. The left one 360 wide, my card, the friends and the party; the right one 400 wide, the cards over PLAY, which
-# is no window of a master's: the code stands it on every page (OnlinePlay.cpp) at 1460,948 to 1860,1028.
+# is no window of a master's: the code stands it on every page (OnlinePlay.cpp) at 1460,948 to 1860,1028, and the chat
+# line (OnlineChat.cpp) between the columns at 440,980 to 1440,1028.
 # The tabs and MAIN MENU stand on the title row. OnlineHome.cpp moves it all to the live screen's own sides.
 HOME_RIGHT = 1460
 HOME_TAB_ROW = (440, 50, 184, 38)
@@ -206,32 +201,21 @@ HOME_CARDS = (HOME_RIGHT, 130, 400, 806)
 HOME_UNIT = (440, 690, 1000, 274)
 HOME_UNIT_PANEL = (440, 130, 1000, 838)
 HOME_UNIT_NAME = (456, 912, 360, 40)
-# the chat line at the foot, and what opens over it: a log for each channel beside the people it reaches
-HOME_CHAT = (440, 980, 1000, 48)
-HOME_CHAT_FIELD = (560, 980, 880, 48)
-HOME_CHAT_PANEL = (440, 610, 1000, 362)
-HOME_CHAT_LOG = (456, 662, 712, 298)
 # Quick Match: the army box to 744, the colour box from 768, the picks box at the side, all to 946
 QM_ARMY = (MAIN[0], TOP, MAIN[1], 744 - TOP)
 QM_COLOUR = (MAIN[0], 768, MAIN[1], BOTTOM - 768)
 QM_PICKS = (SIDE[0], TOP, SIDE[1], BOTTOM - TOP)
 QM_SEARCH = (MAIN[0], TOP, MAIN[1], BOTTOM - TOP)
 # Custom games (README-game-lists.md, "Rects at 1920x1080"): the left column 60 to 1310 holds the games (the
-# head from 184, the column words at 220, rows of 40 from 250, eight of them, the list 4 px in from its top
-# as the listbox draws, its scroll bar ending 1310, the lock legend under it), the room tabs and the chat with
-# its entry and SEND; the right column 1334 to 1860 the picked game over the players (the head, the column
-# words at 599, rows of 34 from 618). LobbyUtils.cpp's GAME_COLUMN_EDGES are the columns inside the list.
+# head from 184, the column words at 220, rows of 40 from 250, fifteen of them, the list 4 px in from its top
+# as the listbox draws, its scroll bar ending 1310, the lock legend under it) over the code's chat line from 904;
+# the right column 1334 to 1860 the picked game over the players (the head, the column words at 599, rows of 34
+# from 618). LobbyUtils.cpp's GAME_COLUMN_EDGES are the columns inside the list.
 LOBBY_LEFT_W, LOBBY_RIGHT_X = 1310 - INSET, 1334
 LOBBY_RIGHT_W = INSET_RIGHT - LOBBY_RIGHT_X
-LOBBY_GAMES = (INSET, TOP, LOBBY_LEFT_W, 602 - TOP)
-LOBBY_LIST = (INSET, 246, LOBBY_LEFT_W, 8 * 40 + 8)
-LOBBY_TABS = (INSET, 606, LOBBY_LEFT_W, 30)
-# the 8 px grid, as the LAN lobby's: the chat log ends 8 over the entry, the entry 8 before SEND, the players'
-# rows 32 over the foot's keys (WOLLobbyMenu.cpp placeSideColumn keeps the same foot)
-LOBBY_CHAT = (INSET, 644, LOBBY_LEFT_W, 900 - 644)
-SEND_W = 120
-LOBBY_ENTRY = (INSET, 908, LOBBY_LEFT_W - SEND_W - 8, 44)
-LOBBY_SEND = (1310 - SEND_W, 908, SEND_W, 44)
+LOBBY_GAMES = (INSET, TOP, LOBBY_LEFT_W, 896 - TOP)
+LOBBY_LIST = (INSET, 246, LOBBY_LEFT_W, 15 * 40 + 8)
+# the players' rows end 32 over the foot's keys (WOLLobbyMenu.cpp placeSideColumn keeps the same foot)
 LOBBY_PICKED = (LOBBY_RIGHT_X, TOP, LOBBY_RIGHT_W, 548 - TOP)
 LOBBY_PLAYERS = (LOBBY_RIGHT_X, 558, LOBBY_RIGHT_W, BOTTOM - 558)
 LOBBY_PLAYERS_FOOT = 944
@@ -320,16 +304,15 @@ SCREENS = {
         reparent=[("ButtonBack", "GadgetParent"), ("ButtonMyInfo", "GadgetParent")],
         drop=["ButtonHolder", "PlayerInfoParent", "InfoListbox", "ListboxRecent", "CardPlayVsAI", "CardQuickMatch",
               "CardCustom", "CardRecent", "CardMOTD", "ButtonQuickMatch", "ButtonPlayVsAI", "ButtonMissions",
-              "ComboBoxTeamSize", "ComboBoxGameSpeed", "ButtonRejoin"],
+              "ComboBoxTeamSize", "ComboBoxGameSpeed", "ButtonRejoin", "CardChat", "PanelChat", "EntryChat",
+              "ListboxParty", "ListboxGeneral"],
         boxes=[("CardFriends", HOME_FRIENDS, False), ("CardParty", HOME_PARTY, False),
-               ("CardRight", HOME_CARDS, False), ("CardUnit", HOME_UNIT, False), ("PanelUnit", HOME_UNIT_PANEL, True),
-               ("CardChat", HOME_CHAT, False), ("PanelChat", HOME_CHAT_PANEL, True)],
+               ("CardRight", HOME_CARDS, False), ("CardUnit", HOME_UNIT, False), ("PanelUnit", HOME_UNIT_PANEL, True)],
         framed=[],
-        adds=[entry("EntryUnitName", HOME_UNIT_NAME), entry("EntryChat", HOME_CHAT_FIELD),
-              chat_log("ListboxParty", HOME_CHAT_LOG), chat_log("ListboxGeneral", HOME_CHAT_LOG)],
+        adds=[entry("EntryUnitName", HOME_UNIT_NAME)],
         place={"ButtonBack": HOME_MAIN_MENU, "ButtonMyInfo": HOME_MY_CARD},
         aligned=[],
-        hide=["EntryUnitName", "ListboxParty", "ListboxGeneral"]),
+        hide=["EntryUnitName"]),
 
     "WOLQuickMatchMenu": dict(
         panel="SubParent", home="SubParent", title="StaticTextTitle", title_text="GUI:OnlineTabQuickMatch",
@@ -358,25 +341,23 @@ SCREENS = {
     "WOLCustomLobby": dict(
         panel="GadgetParent", home="GadgetParent", title="StaticTextTitle", title_text="GUI:OnlineTabCustom",
         rule="HeaderRule", tabs=True,
-        labels={"ButtonJoin": "GUI:OnlineLobbyJoin", "ButtonHost": "GUI:OnlineLobbyHost", "ButtonEmote": "GUI:RoomSend"},
+        labels={"ButtonJoin": "GUI:OnlineLobbyJoin", "ButtonHost": "GUI:OnlineLobbyHost"},
         names=[],
         reparent=[],
+        # the chat is the code's line (OnlineChat.cpp)
+        drop=["ComboBoxGroupRooms", "ListboxChat", "TextEntryChat", "ButtonEmote", "SliderChatAdjust"],
         boxes=[("PanelGames", LOBBY_GAMES, False), ("PanelPicked", LOBBY_PICKED, False),
                ("PanelPlayers", LOBBY_PLAYERS, False)],
         framed=[],
         # Host Game asks the three modes (AskGameMode); the Mods key an earlier layout added stays, hidden, for
         # anything that still looks it up
         adds=[button("ButtonMods", "ButtonHost", THIRD_RIGHT, "GUI:Mods", "TOOLTIP:Mods")],
-        # ListboxGamesLarge is the game list: ZH dropped the small one (LobbyUtils.cpp GrabWindowInfo); the
-        # hidden room combo keeps the strip the room tabs are drawn in; ButtonEmote is SEND
-        place={"ParentGameListLarge": LOBBY_GAMES, "ListboxGamesLarge": LOBBY_LIST,
-               "ComboBoxGroupRooms": LOBBY_TABS, "ListboxChat": LOBBY_CHAT, "TextEntryChat": LOBBY_ENTRY,
-               "ButtonEmote": LOBBY_SEND, "ListboxPlayers": LOBBY_PLAYER_LIST,
+        # ListboxGamesLarge is the game list: ZH dropped the small one (LobbyUtils.cpp GrabWindowInfo)
+        place={"ParentGameListLarge": LOBBY_GAMES, "ListboxGamesLarge": LOBBY_LIST, "ListboxPlayers": LOBBY_PLAYER_LIST,
                "ButtonBack": BACK, "ButtonJoin": PLAY_SECOND, "ButtonHost": PLAY_RIGHT},
         aligned=[],
         keys=["ButtonBack", "ButtonJoin", "ButtonHost"], keys_end=BESIDE_PLAY,
-        hide=["ButtonGameListToggle", "SliderChatAdjust", "ButtonBuddy", "ButtonMods", "ParentSortButtons",
-              "ComboBoxGroupRooms"]),
+        hide=["ButtonGameListToggle", "ButtonBuddy", "ButtonMods", "ParentSortButtons"]),
 
     # the ladder and the skins page are drawn in code over this layout's panel (WOLLadderScreen.cpp)
     "WOLLadderScreen": dict(
@@ -469,9 +450,8 @@ LOOKUPS = {
                           "ListboxQuickMatch", "ParentOptions", "ParentStats", "StaticTextAllowableMaps",
                           "StaticTextLadder", "StaticTextMatchingProgress", "StaticTextMaxDisconnects",
                           "StaticTextMaxPing", "StaticTextNumPlayers", "StaticTextTitle"] + STATS,
-    "WOLCustomLobby": ["WOLLobbyMenuParent", "GadgetParent", "ButtonBack", "ButtonBuddy", "ButtonEmote",
-                       "ButtonGameListToggle", "ButtonHost", "ButtonMods", "ButtonJoin", "ButtonRefresh", "ComboBoxGroupRooms",
-                       "ListboxChat", "ListboxPlayers", "SliderChatAdjust", "TextEntryChat", "ParentGameListLarge",
+    "WOLCustomLobby": ["WOLLobbyMenuParent", "GadgetParent", "ButtonBack", "ButtonBuddy", "ButtonGameListToggle",
+                       "ButtonHost", "ButtonMods", "ButtonJoin", "ButtonRefresh", "ListboxPlayers", "ParentGameListLarge",
                        "ListboxGamesLarge", "ButtonSortAlpha", "ButtonSortPing", "ButtonSortBuddies",
                        "WindowSortAlpha", "WindowSortPing", "WindowSortBuddies"],
     "WOLLadderScreen": ["LadderParent", "ButtonBack", "WindowLadder"],
@@ -757,7 +737,6 @@ T_HOME_MY_CARD = (INSET, 130, 576, 307)
 T_HOME_PARTY = (INSET, 449, 576, 262)
 T_HOME_UNIT = (INSET, 723, 576, 173)
 T_HOME_PANEL = (INSET - 8, 122, INSET_RIGHT - INSET + 16, 914)
-T_HOME_CHAT = (INSET + KEY + GAP, T_KEY_TOP, 1200 - INSET - KEY - GAP, TARGET)
 T_HOME_FRIENDS = (656, 130, 544, 766)
 T_HOME_CARDS = (T_PLAY_LEFT, 130, INSET_RIGHT - T_PLAY_LEFT, 738)
 # Quick Match: the army box to 722 (Random and three rows of four cards, WOLQuickMatchMenu.cpp's touch
@@ -781,11 +760,9 @@ T_QM_MAP_LIST = (SIDE[0] + 24, 324, SIDE[1] - 48, 672 - 324)
 T_QM_MAPS_KEY_W = (SIDE[1] - 48 - 16) // 2
 T_QM_ALL = (SIDE[0] + 24, 870 - 16 - TARGET, T_QM_MAPS_KEY_W, TARGET)
 T_QM_NONE = (SIDE[0] + SIDE[1] - 24 - T_QM_MAPS_KEY_W, 870 - 16 - TARGET, T_QM_MAPS_KEY_W, TARGET)
-# the custom lobby's chat over a 48 dp entry and SEND, all left of PLAY and the search line that stands on it; the
-# players end over PLAY (WOLLobbyMenu.cpp)
-T_LOBBY_CHAT = (INSET, 644, T_PLAY_LEFT - T_PLAY_GAP - INSET, 776 - 644)
-T_LOBBY_ENTRY = (INSET, 784, T_LOBBY_CHAT[2] - SEND_W - 8, TARGET)
-T_LOBBY_SEND = (T_PLAY_LEFT - T_PLAY_GAP - SEND_W, 784, SEND_W, TARGET)
+# the custom lobby's games over the code's chat line, 48 dp high from 784; the players end over PLAY (WOLLobbyMenu.cpp)
+T_LOBBY_GAMES = (INSET, TOP, LOBBY_LEFT_W, 776 - TOP)
+T_LOBBY_LIST = (INSET, 246, LOBBY_LEFT_W, 744 - 246)
 T_LOBBY_PLAYERS = (LOBBY_RIGHT_X, 558, LOBBY_RIGHT_W, T_SIDE_BOTTOM - 558)
 # Host Game and Join Game are full-screen sheets on a phone (TouchBox::sheetOn, the owner's 2026-12-04 decision):
 # the box takes the safe area, at 1920x1080 with its 36 dp sides 84 to 1836; BACK and the title in the 64 dp bar,
@@ -845,8 +822,7 @@ TOUCH = {
     "WOLWelcomeMenu": dict(
         place={"ButtonMyInfo": T_HOME_MY_CARD, "CardFriends": T_HOME_FRIENDS, "CardParty": T_HOME_PARTY,
                "CardRight": T_HOME_CARDS,
-               "CardUnit": T_HOME_UNIT, "PanelUnit": T_HOME_PANEL,
-               "CardChat": T_HOME_CHAT, "EntryChat": T_HOME_CHAT, "PanelChat": T_HOME_PANEL},
+               "CardUnit": T_HOME_UNIT, "PanelUnit": T_HOME_PANEL},
         keys={"ButtonBack": ("left",)}),
 
     "WOLQuickMatchMenu": dict(
@@ -859,7 +835,7 @@ TOUCH = {
         small=["ComboBoxGameSpeed"]),
 
     "WOLCustomLobby": dict(
-        place={"ListboxChat": T_LOBBY_CHAT, "TextEntryChat": T_LOBBY_ENTRY, "ButtonEmote": T_LOBBY_SEND,
+        place={"PanelGames": T_LOBBY_GAMES, "ParentGameListLarge": T_LOBBY_GAMES, "ListboxGamesLarge": T_LOBBY_LIST,
                "PanelPlayers": T_LOBBY_PLAYERS,
                "ListboxPlayers": (LOBBY_RIGHT_X, 618, LOBBY_RIGHT_W, T_SIDE_BOTTOM - 618)},
         # a player's choices (card, friend, ignore) without a long press: "..." opens them for the picked player

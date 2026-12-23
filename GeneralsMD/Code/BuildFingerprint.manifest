@@ -1687,6 +1687,7 @@ GameEngine/Include/GameClient/Module/SwayClientUpdate.h
 GameEngine/Include/GameClient/Mouse.h
 GameEngine/Include/GameClient/ObserverCamera.h
 GameEngine/Include/GameClient/ObserverHudLayout.h
+GameEngine/Include/GameClient/OnlineChat.h
 GameEngine/Include/GameClient/OnlineHome.h
 GameEngine/Include/GameClient/OnlinePlay.h
 GameEngine/Include/GameClient/OnlineSelfLayout.h
@@ -2368,6 +2369,7 @@ GameEngine/Source/GameClient/GUI/IMEManager.cpp
 GameEngine/Source/GameClient/GUI/IMEManagerPosix.cpp
 GameEngine/Source/GameClient/GUI/LoadScreen.cpp
 GameEngine/Source/GameClient/GUI/MapPicker.cpp
+GameEngine/Source/GameClient/GUI/OnlineChat.cpp
 GameEngine/Source/GameClient/GUI/OnlineHome.cpp
 GameEngine/Source/GameClient/GUI/OnlinePlay.cpp
 GameEngine/Source/GameClient/GUI/ProcessAnimateWindow.cpp

@@ -31,7 +31,8 @@
 //   GWM_CHAR   Escape first goes to onlinePlayEscape(), which says whether it closed something
 //   shutdown   onlinePlayDetach(), before the page's windows go
 // The module makes its windows under the page's parent, so nothing of it is in a master (Tools/online_layout.py);
-// a page keeps the room of PLAY free, and its right column ends at onlinePlayColumnFoot().
+// a page keeps the room of PLAY free, and its right column ends at onlinePlayColumnFoot().  The chat line stands with
+// it, at the place the page gives (OnlinePlayPage::chatAt); OnlineChat.h says how it gets another channel.
 //
 // A page's own key in PLAY's place (SIGN IN, READY, START) is onlinePlaySetKey.  A key that starts or joins a game
 // does it through onlinePlayStart, which asks first where that gives up the held seat.  A page that loses something
@@ -58,8 +59,19 @@ struct OnlinePlayPage
 	Bool menuBoard;														///< the page still stands on the menu board, and PLAY's row with it (homeStandOn)
 	void (*leave)( UIStyle::OnlineTab to );		///< the page's way to another tab, as its own tabs take it
 	Bool (*busy)( void );											///< the page waits for an answer of its own: PLAY waits with it.  NULL for never
+	IRegion2D chat;														///< the chat line's place at 1080 (OnlineChat.h), empty for a page without it
 
-	OnlinePlayPage() : parent( NULL ), tab( UIStyle::ONLINE_TAB_NONE ), menuBoard( FALSE ), leave( NULL ), busy( NULL ) {}
+	OnlinePlayPage() : parent( NULL ), tab( UIStyle::ONLINE_TAB_NONE ), menuBoard( FALSE ), leave( NULL ), busy( NULL )
+	{
+		chatAt( 0, 0, 0, 0 );
+	}
+	void chatAt( Int left, Int top, Int right, Int bottom )
+	{
+		chat.lo.x = left;
+		chat.lo.y = top;
+		chat.hi.x = right;
+		chat.hi.y = bottom;
+	}
 };
 void onlinePlayAttach( const OnlinePlayPage &page );
 void onlinePlayTick( void );

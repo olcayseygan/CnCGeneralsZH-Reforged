@@ -117,6 +117,11 @@ void homeEntry( GameWindow *entry, const IRegion2D &at, const UnicodeString &hin
 
 /// the pane draws with draw, answers its cells, and hands the wheel, or a finger's drag, to wheel (+1 down)
 void homePane( GameWindow *pane, GameWinDrawFunc draw, HomePress wheel = NULL );
+/// a pane made in code, under a page's window or over everything (NULL); a pixel large until it is placed
+GameWindow *homeMakePane( GameWindow *parent, const char *name, GameWinSystemFunc system, GameWinDrawFunc draw, HomePress wheel = NULL );
+/// what opens over a page stands on a darker card, for muted words over snow at noon, a phone's over the page's other
+/// panes; a click on it reaches nothing under it
+void homePanelGround( GameWindow *pane, const IRegion2D &box );
 /// a pane's own draw starts here: its rectangle on the screen, its cells gone
 IRegion2D homePaneBegin( GameWindow *pane );
 /// a rectangle inside a pane, at 1080 from its top left

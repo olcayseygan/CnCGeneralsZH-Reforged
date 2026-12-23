@@ -1751,6 +1751,11 @@ void WOLLadderScreenInit( WindowLayout *layout, void *userData )
 	page.tab = s_skinsPage ? UIStyle::ONLINE_TAB_SKINS : UIStyle::ONLINE_TAB_LADDER;
 	page.menuBoard = TRUE;
 	page.leave = leaveTo;
+	// from BACK to the page's own keys: Prev and Next, or Save alone
+	if (TouchUI_enabled())
+		page.chatAt( 380, 916, s_skinsPage ? 884 : 564, 1028 );
+	else
+		page.chatAt( 376, 976, s_skinsPage ? 1128 : 812, 1028 );
 	onlinePlayAttach( page );
 
 	// show menu

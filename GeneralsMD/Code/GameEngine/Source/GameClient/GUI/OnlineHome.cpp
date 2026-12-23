@@ -604,7 +604,7 @@ static void drawHomeEntry( GameWindow *window, WinInstanceData *instData )
 	enum { TEXT_AT = 7 };		// pixels, where W3DTextEntry.cpp starts the text at every size
 	const IRegion2D box = homeWindowBox( window );
 	homeWords( s_hints[ window ], homeFont( UIStyle::MENU_TEXT_BODY ), box.lo.x + TEXT_AT, ( box.lo.y + box.hi.y ) / 2, UIStyle::MUTED,
-		HOME_LEFT, box.hi.x - box.lo.x - 2 * TEXT_AT );
+		HOME_LEFT, box.hi.x - box.lo.x - 2 * TEXT_AT, TRUE );		// what somebody said is cut, its words are not shortened
 }
 
 void homeEntry( GameWindow *entry, const IRegion2D &at, const UnicodeString &hint, Int mostCharacters )
@@ -630,6 +630,25 @@ void homePane( GameWindow *pane, GameWinDrawFunc draw, HomePress wheel )
 	pane->winSetInputFunc( homePaneInput );
 	if (wheel)
 		s_wheels[ pane ] = wheel;
+}
+
+GameWindow *homeMakePane( GameWindow *parent, const char *name, GameWinSystemFunc system, GameWinDrawFunc draw, HomePress wheel )
+{
+	WinInstanceData inst;
+	inst.init();
+	inst.m_decoratedNameString = name;
+	inst.m_id = (Int)TheNameKeyGenerator->nameToKey( inst.m_decoratedNameString );
+	GameWindow *pane = TheWindowManager->winCreate( parent, WIN_STATUS_ENABLED, 0, 0, 1, 1, system, &inst );
+	homePane( pane, draw, wheel );
+	return pane;
+}
+
+void homePanelGround( GameWindow *pane, const IRegion2D &box )
+{
+	enum { DARKER = 90, OVER_PANES = 225 };
+	homeBox( box );
+	homeFill( box, GameMakeColor( 0, 0, 0, TouchUI_enabled() ? OVER_PANES : DARKER ) );
+	homeCell( pane, box, NULL );
 }
 
 IRegion2D homePaneBegin( GameWindow *pane )

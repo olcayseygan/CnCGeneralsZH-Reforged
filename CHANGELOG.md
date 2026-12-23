@@ -328,6 +328,12 @@ The computer turns what each gun does to each kind of target into a price, so it
 
 Computer replays recorded before this change no longer play back.
 
+## Play a match against Claude
+
+The player across from you in a custom room can be an AI, and not the one that ships with the game. A site admin types `agent on` in the console and hands their seat to Claude, which reads the battlefield as text and answers with orders. It sees through that seat's fog, pays for what it builds and waits for the factory like anyone else.
+
+You are always told. "Claude (AI) is playing this seat." appears in the room's chat when you sit down and again when the match starts. It is for classic custom games alone: Quick Match, Play vs AI and the other modes refuse it, so no rating is ever won or lost to it. For now only site admins can open a seat this way.
+
 ## Every room lists all 32 seats, and Presets come to LAN and online rooms
 
 A room listed the seats its map had starts for, or the eight rows a LAN or online room was built with, so a seat closed at the end of the list dropped off it and nothing could open it again. Every room now lists all 32 seats, closed ones included, in skirmish, on a LAN and online, on a desktop and on a phone, and scrolls past what fits: open a closed seat from its own row. Apocalypse, Art of Defense, Direct Strike, co-op missions and Quick Match keep their own seat counts.

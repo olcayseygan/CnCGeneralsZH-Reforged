@@ -25440,3 +25440,259 @@ END
 SKIN:Dragon
 "Drache"
 END
+
+GUI:OnlineSectionProfile
+"Profil"
+END
+
+GUI:OnlineSectionStats
+"Statistik"
+END
+
+GUI:OnlineSectionMates
+"Mitspieler"
+END
+
+GUI:OnlineSectionTrophies
+"Trophäen"
+END
+
+GUI:OnlineTeammates
+"Mitspieler"
+END
+
+GUI:OnlineMatesTogether
+"Spiele zusammen"
+END
+
+GUI:OnlineProfileNoGames
+"Noch keine Spiele"
+END
+
+GUI:OnlineProfileMatches
+"Frühere Spiele"
+END
+
+GUI:OnlineProfileArmies
+"Erfolgreichste Armeen"
+END
+
+GUI:OnlineProfileGames
+"%d Spiele"
+END
+
+GUI:OnlineProfileStreak
+"Siegesserie %d"
+END
+
+GUI:OnlineProfileLastTwenty
+"Letzte 20 Spiele"
+END
+
+GUI:OnlineProfileTries
+"%d Versuche bisher"
+END
+
+GUI:OnlineProfileNotTried
+"Nicht versucht"
+END
+
+GUI:OnlineProfileEveryArmy
+"Sieg mit jeder Armee"
+END
+
+GUI:OnlineProfileNext
+"Als Nächstes"
+END
+
+GUI:OnlineProfileArmiesWon
+"%d von 12 Armeen"
+END
+
+GUI:OnlineProfileBadges
+"Abzeichen"
+END
+
+GUI:OnlineProfileWinStreak
+"Siegesserie"
+END
+
+GUI:OnlineProfileBest
+"Beste %d"
+END
+
+GUI:OnlineProfileMostBuilt
+"Meistgebaut"
+END
+
+GUI:OnlineProfileMessage
+"Nachricht"
+END
+
+GUI:OnlinePassNextSkin
+"Nächster Skin"
+END
+
+GUI:OnlinePassToGo
+"noch %d Stufen"
+END
+
+GUI:OnlinePassDaysLeft
+"noch %d Tage"
+END
+
+GUI:OnlinePassSkinsTaken
+"Erhaltene Skins"
+END
+
+GUI:OnlineArmiesLabel
+"Armeen"
+END
+
+GUI:OnlineCornerEconomy
+"Wirtschaft"
+END
+
+GUI:OnlineCornerEconomyOf
+"$%s / Min."
+END
+
+GUI:OnlineCornerArmy
+"Armee"
+END
+
+GUI:OnlineCornerArmyOf
+"%s Einheiten / Min."
+END
+
+GUI:OnlineCornerSiege
+"Belagerung"
+END
+
+GUI:OnlineCornerSiegeOf
+"%s zerstört / Spiel"
+END
+
+GUI:OnlineCornerDefence
+"Verteidigung"
+END
+
+GUI:OnlineCornerDefenceOf
+"%s gehalten"
+END
+
+GUI:OnlineCornerFighting
+"Kampf"
+END
+
+GUI:OnlineCornerFightingOf
+"%s Kills / Verlust"
+END
+
+GUI:OnlineCornersAgainst
+"gegen alle Spieler"
+END
+
+GUI:OnlineSupporterIron
+"Eisen-Unterstützer"
+END
+
+GUI:OnlineSupporterBronze
+"Bronze-Unterstützer"
+END
+
+GUI:OnlineSupporterSilver
+"Silber-Unterstützer"
+END
+
+GUI:OnlineSupporterGold
+"Gold-Unterstützer"
+END
+
+GUI:OnlineSupporterEmerald
+"Smaragd-Unterstützer"
+END
+
+GUI:OnlineSupporterReforged
+"Reforged-Unterstützer"
+END
+
+GUI:OnlineBadgeHunter
+"Bugjäger"
+END
+
+GUI:OnlineBadgeThanks
+"Besonderer Dank"
+END
+
+GUI:OnlineTrophyWins
+"%d Siege"
+END
+
+GUI:OnlineTrophyStreak
+"%d in Folge"
+END
+
+GUI:OnlineStatsAll
+"Alle"
+END
+
+GUI:OnlineStatsRanked
+"Gewertet"
+END
+
+GUI:OnlineStatsPlayedAs
+"Gespielt"
+END
+
+GUI:OnlineStatsAgainst
+"Gegner"
+END
+
+GUI:OnlineStatsWhen
+"Wann"
+END
+
+GUI:OnlineNameChange
+"Namen ändern"
+END
+
+GUI:OnlineNameTagStays
+"Deine Kennung bleibt %s."
+END
+
+GUI:OnlineNameBad
+"Ungültiger Name. 2 bis 16 Buchstaben oder Ziffern."
+END
+
+GUI:OnlineNameThrottled
+"Zu oft geändert. Versuche es später noch einmal."
+END
+
+GUI:OnlineNameLocked
+"Dieser Name ist gesperrt."
+END
+
+GUI:OnlineNameLater
+"Nicht in einem Raum, einer Suche oder einem Spiel."
+END
+
+GUI:OnlinePassToGoOne
+"noch 1 Stufe"
+END
+
+GUI:OnlinePassDaysLeftOne
+"noch 1 Tag"
+END
+
+GUI:OnlineTrophyWinsOne
+"1 Sieg"
+END
+
+GUI:OnlineProfileTriesOne
+"1 Versuch bisher"
+END
+
+GUI:OnlineNameUnavailable
+"Keine Antwort vom Server. Versuche es noch einmal."
+END

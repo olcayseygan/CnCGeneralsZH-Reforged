@@ -55,6 +55,7 @@
 #include "GameClient/DisplayString.h"
 #include "GameClient/DisplayStringManager.h"
 #include "GameClient/MenuBoxParts.h"
+#include "GameClient/OnlineHead.h"
 #include "GameClient/OnlinePlay.h"
 #include "GameClient/TouchUI.h"
 #include "GameClient/TouchBox.h"
@@ -2376,6 +2377,7 @@ static const char *const SCREEN_LOBBY = "Menus/WOLCustomLobby.wnd";
 static const char *const SCREEN_SCORE = "Menus/ScoreScreen.wnd";
 static const char *const SCREEN_HUB = "Menus/WOLWelcomeMenu.wnd";
 static const char *const SCREEN_LADDER = "Menus/WOLLadderScreen.wnd";
+static const char *const SCREEN_PROFILE = "Menus/WOLProfileScreen.wnd";
 
 static GameWindow *s_cornerParent = NULL;		///< the screen the windows below are children of
 static GameWindow *s_toast = NULL;
@@ -2710,6 +2712,12 @@ static void stepJoin( void )
 	}
 	if( top == s_join.pressedOn )
 		return;		// its way out is pressed; the next screen is on its way
+	if( topIs( SCREEN_PROFILE ) )
+	{
+		onlineHeadPress( coop ? UIStyle::ONLINE_TAB_HOME : UIStyle::ONLINE_TAB_CUSTOM );		// it has no tab windows of its own
+		s_join.pressedOn = top;
+		return;
+	}
 	const char *key = NULL;
 	if( topIs( SCREEN_SCORE ) )
 		key = "ScoreScreen.wnd:ButtonOk";

@@ -183,6 +183,15 @@ extern void WOLLadderScreenUpdate( WindowLayout *layout, void *userData );
 extern void WOLLadderScreenShutdown( WindowLayout *layout, void *userData );
 extern WindowMsgHandledType WOLLadderScreenSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
 extern WindowMsgHandledType WOLLadderScreenInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
+//  WOL Profile Screen --------------------------------------------------------------------------------
+extern void WOLProfileScreenInit( WindowLayout *layout, void *userData );
+extern void WOLProfileScreenUpdate( WindowLayout *layout, void *userData );
+extern void WOLProfileScreenShutdown( WindowLayout *layout, void *userData );
+extern WindowMsgHandledType WOLProfileScreenSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
+extern WindowMsgHandledType WOLProfileScreenInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
+/// that player's page, from whichever online page is up; an id under 1 is read from the nick's tag.  FALSE where his card
+/// opens instead: on a server without levels, or on no page
+extern Bool WOLProfileScreenOpen( Int id, const AsciiString &nick );
 /// -online: the same layout as the account's skins page, from the hub's SKINS button
 extern void WOLSkinsScreenOpen( void );
 /// a push button in model's look (a layout button's art, colours and font) on parent, labelled from the string table
@@ -194,6 +203,7 @@ extern Bool WOLWelcomeMenuShowing( void );
 extern void WOLWelcomeMenuSignOut( void );
 extern void WOLWelcomeMenuGoToMainMenu( Bool replays = FALSE );
 extern void WOLWelcomeMenuOpenTab( Int onlineTab );
+extern void WOLWelcomeMenuPickUnit( void );
 /// the custom lobby asks for a room of that mode (HostGameMode) once it stands in its chat room, as Host Game's
 /// question answered; -1 takes it back
 extern void WOLLobbyMenuHostOnEntry( Int mode );

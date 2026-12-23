@@ -345,8 +345,9 @@ namespace UIStyle
 		ONLINE_TAB_CUSTOM,
 		ONLINE_TAB_MISSIONS,		///< the home's picker
 		ONLINE_TAB_LADDER,
-		ONLINE_TAB_PASS,				///< the home's battle pass
+		ONLINE_TAB_PASS,
 		ONLINE_TAB_SKINS,
+		ONLINE_TAB_PROFILE,			///< in no row: a player's page, which his name or his card opens
 		ONLINE_TAB_COUNT
 	};
 	/** An online page's init: finds the tab buttons of layout ("WOLLadderScreen.wnd") under parent by

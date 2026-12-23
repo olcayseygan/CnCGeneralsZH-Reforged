@@ -26952,3 +26952,259 @@ END
 SKIN:Dragon
 "Dragon"
 END
+
+GUI:OnlineSectionProfile
+"Profil"
+END
+
+GUI:OnlineSectionStats
+"Statistiques"
+END
+
+GUI:OnlineSectionMates
+"Coéquipiers"
+END
+
+GUI:OnlineSectionTrophies
+"Trophées"
+END
+
+GUI:OnlineTeammates
+"Coéquipiers"
+END
+
+GUI:OnlineMatesTogether
+"Parties ensemble"
+END
+
+GUI:OnlineProfileNoGames
+"Aucune partie"
+END
+
+GUI:OnlineProfileMatches
+"Parties précédentes"
+END
+
+GUI:OnlineProfileArmies
+"Meilleures armées"
+END
+
+GUI:OnlineProfileGames
+"%d parties"
+END
+
+GUI:OnlineProfileStreak
+"Série de %d"
+END
+
+GUI:OnlineProfileLastTwenty
+"20 dernières parties"
+END
+
+GUI:OnlineProfileTries
+"%d essais"
+END
+
+GUI:OnlineProfileNotTried
+"Pas essayée"
+END
+
+GUI:OnlineProfileEveryArmy
+"Gagner avec chaque armée"
+END
+
+GUI:OnlineProfileNext
+"Suivante"
+END
+
+GUI:OnlineProfileArmiesWon
+"%d armées sur 12"
+END
+
+GUI:OnlineProfileBadges
+"Badges"
+END
+
+GUI:OnlineProfileWinStreak
+"Série de victoires"
+END
+
+GUI:OnlineProfileBest
+"Record %d"
+END
+
+GUI:OnlineProfileMostBuilt
+"Les plus produites"
+END
+
+GUI:OnlineProfileMessage
+"Message"
+END
+
+GUI:OnlinePassNextSkin
+"Prochain skin"
+END
+
+GUI:OnlinePassToGo
+"encore %d niveaux"
+END
+
+GUI:OnlinePassDaysLeft
+"encore %d jours"
+END
+
+GUI:OnlinePassSkinsTaken
+"Skins obtenus"
+END
+
+GUI:OnlineArmiesLabel
+"Armées"
+END
+
+GUI:OnlineCornerEconomy
+"Économie"
+END
+
+GUI:OnlineCornerEconomyOf
+"$%s / min"
+END
+
+GUI:OnlineCornerArmy
+"Armée"
+END
+
+GUI:OnlineCornerArmyOf
+"%s unités / min"
+END
+
+GUI:OnlineCornerSiege
+"Siège"
+END
+
+GUI:OnlineCornerSiegeOf
+"%s rasés / partie"
+END
+
+GUI:OnlineCornerDefence
+"Défense"
+END
+
+GUI:OnlineCornerDefenceOf
+"%s conservés"
+END
+
+GUI:OnlineCornerFighting
+"Combat"
+END
+
+GUI:OnlineCornerFightingOf
+"%s tués / perte"
+END
+
+GUI:OnlineCornersAgainst
+"face à tous"
+END
+
+GUI:OnlineSupporterIron
+"Soutien fer"
+END
+
+GUI:OnlineSupporterBronze
+"Soutien bronze"
+END
+
+GUI:OnlineSupporterSilver
+"Soutien argent"
+END
+
+GUI:OnlineSupporterGold
+"Soutien or"
+END
+
+GUI:OnlineSupporterEmerald
+"Soutien émeraude"
+END
+
+GUI:OnlineSupporterReforged
+"Soutien Reforged"
+END
+
+GUI:OnlineBadgeHunter
+"Chasseur de bugs"
+END
+
+GUI:OnlineBadgeThanks
+"Remerciements"
+END
+
+GUI:OnlineTrophyWins
+"%d victoires"
+END
+
+GUI:OnlineTrophyStreak
+"%d d'affilée"
+END
+
+GUI:OnlineStatsAll
+"Toutes"
+END
+
+GUI:OnlineStatsRanked
+"Classées"
+END
+
+GUI:OnlineStatsPlayedAs
+"Jouée"
+END
+
+GUI:OnlineStatsAgainst
+"Contre"
+END
+
+GUI:OnlineStatsWhen
+"Quand"
+END
+
+GUI:OnlineNameChange
+"Changer de nom"
+END
+
+GUI:OnlineNameTagStays
+"Votre identifiant reste %s."
+END
+
+GUI:OnlineNameBad
+"Nom non valide. 2 à 16 lettres ou chiffres."
+END
+
+GUI:OnlineNameThrottled
+"Trop de changements. Réessayez plus tard."
+END
+
+GUI:OnlineNameLocked
+"Ce nom est verrouillé."
+END
+
+GUI:OnlineNameLater
+"Pas dans un salon, une recherche ou une partie."
+END
+
+GUI:OnlinePassToGoOne
+"encore 1 niveau"
+END
+
+GUI:OnlinePassDaysLeftOne
+"encore 1 jour"
+END
+
+GUI:OnlineTrophyWinsOne
+"1 victoire"
+END
+
+GUI:OnlineProfileTriesOne
+"1 essai"
+END
+
+GUI:OnlineNameUnavailable
+"Le serveur n'a pas répondu. Réessayez."
+END

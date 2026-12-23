@@ -78,6 +78,15 @@ void onlinePassPicture( const IRegion2D &at, Int skin )
 	TheDisplay->drawImage( image, left, top, left + width, top + height );
 }
 
+void onlineLevelPlate( const IRegion2D &at, Int level, Int text1080 )
+{
+	homeFill( at, GameMakeColor( 0, 0, 0, 255 ) );
+	homeEdge( at, UIStyle::EDGE_LIT );
+	UnicodeString words;
+	words.format( u"%d", level );
+	homeWords( words, homeFont( text1080, TRUE ), ( at.lo.x + at.hi.x ) / 2, ( at.lo.y + at.hi.y ) / 2, UIStyle::INK, HOME_CENTRE, at.hi.x - at.lo.x );
+}
+
 void onlineDiamond( Int centre, Int middle, Int reach, Color fill, Color edge, Real stroke )
 {
 	for (Int row = -reach; row <= reach; ++row)

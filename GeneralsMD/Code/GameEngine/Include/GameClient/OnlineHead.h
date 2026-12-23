@@ -37,6 +37,9 @@ void onlineHeadAttach( const OnlinePlayPage &page );
 void onlineHeadTick( Bool isOverBar );
 void onlineHeadDetach( void );
 Bool onlineHeadEscape( void );									///< closes the power menu; FALSE when it was not open
+/// a tab pressed from a page's own part, one with no place in the row too: nothing while a match is asked for.  FALSE
+/// where no page is up
+Bool onlineHeadPress( UIStyle::OnlineTab tab );
 /// signed out: every tab but the home's asks for the sign-in, until the next page
 void onlineHeadSignIn( HomePress press );
 

@@ -54,13 +54,18 @@ Real homeUnits( Int pixels );
 enum { HOME_LEFT_ANCHORED = 1300 };
 IRegion2D homeRect( Int left, Int top, Int right, Int bottom );
 /// the calls that follow measure on the menu board (UIStyle::boardFit), for what stands among a page's own windows
-/// there; every call puts the home's board back with FALSE
-void homeStandOn( Bool menuBoard );
+/// there; every call puts the home's board back with FALSE.  A finger's rows and the 13 dp text floor need more room than
+/// a mouse's: a phone's panes draw everything in them that much larger
+const Real HOME_TOUCH_SCALE = 1.6f;
+void homeStandOn( Bool menuBoard, Real touchScale = HOME_TOUCH_SCALE );
 /// a window's rectangle on the screen
 IRegion2D homeWindowBox( GameWindow *window );
 /// the stage is too narrow for the unit's figures beside its name (4:3): they stand under it
 Bool homeNarrow( void );
-/// the room for the unit, from the header to the line its feet are on, between the two columns
+/// the room for the unit, from the header to the line its feet are on: between the home's two columns, right of a
+/// profile's blocks, or over a battle pass's track.  A page sets its place before it opens the stage
+enum HomeStagePlace { HOME_STAGE_HOME, HOME_STAGE_PROFILE, HOME_STAGE_PASS };
+void homeSetStage( HomeStagePlace place );
 IRegion2D homeStage( void );
 GameFont *homeFont( Int px1080, Bool bold = FALSE );
 
@@ -113,6 +118,15 @@ const Image *homeMyPortrait( UIStyle::RatingTier tier );
 const Image *homePlayerPortrait( Int id, const AsciiString &nick );
 /// an army's picture, NULL for Random and the observer
 const Image *homeArmyPortrait( Int playerTemplate );
+/// the same by the name the site keeps ("FactionChinaTankGeneral"), empty for Random, and what a card calls it
+const Image *homeArmyPicture( const AsciiString &army );
+UnicodeString homeArmyName( const AsciiString &army );
+/// "a · b", how long ago in the coarsest unit that says it, and a share of games won, "-" of none
+UnicodeString homeJoined( const UnicodeString &first, const UnicodeString &second );
+UnicodeString homeAge( Int seconds );
+UnicodeString homePercent( Int part, Int whole );
+/// a game's W or L on its colour
+void homeResultChip( const IRegion2D &at, Bool won );
 /// a seat's colour, grey and "Random" for none, and its square with a "?" for none
 Color homeSeatColor( Int color );
 UnicodeString homeColorName( Int color );
@@ -121,6 +135,9 @@ void homeSwatch( const IRegion2D &at, Int color );
 void homeDot( Int left, Int middle, Color color );
 void homeDisc( Int centre, Int middle, Int radius, Color color );
 void homeRing( Int centre, Int middle, Int radius, Color color );
+/// a line through points on the screen, stroke wide at 1080, and the shape they enclose
+void homeStroke( const std::vector<ICoord2D> &points, Real stroke, Color color );
+void homeArea( const std::vector<ICoord2D> &points, Color color );
 /// a small line drawing in the middle of a rectangle: a tick, a cross, the chevrons right, down and left, a plus
 enum HomeMark { HOME_MARK_YES, HOME_MARK_NO, HOME_MARK_CLOSED, HOME_MARK_OPEN, HOME_MARK_BACK, HOME_MARK_PLUS };
 void homeMark( const IRegion2D &box, HomeMark mark, Color color, Real larger = 1.0f );
@@ -155,6 +172,8 @@ const Image *homeMapPicture( const AsciiString &map );
 /// beside a list, how much of its lines is in sight: first to end of all.  With a pane and toLine it answers a click
 /// and a drag there with the line that goes first
 void homeScrollBar( const IRegion2D &track, Int first, Int end, Int all, GameWindow *pane = NULL, HomePress toLine = NULL );
+/// the answering part alone, for a bar its page draws itself; one wider than tall slides sideways
+void homeTrack( const IRegion2D &track, Int shown, Int all, GameWindow *pane, HomePress toLine );
 /// today's game, one kind a day, and its card in a pane: the painting, its name and fact, who plays it and how many
 /// rooms are open, and PLAY, which hands play the kind's HostGameMode
 GameModeCard homeToday( void );
@@ -212,6 +231,8 @@ void homePlace( GameWindow *panel );
 /// the page's own draw, before its panes: the dark under the columns and the figures, frame A, the title,
 /// the server
 void homeHead( Bool stage );
+/// the same without a ground, for a page that darkens its own scene
+void homeHeadFrame( void );
 /// the head's title and the server alone, for a head drawn again over a bar
 void homeHeadWords( void );
 /// what stands between those two, in pixels: the title ends before left, the server between right and keys

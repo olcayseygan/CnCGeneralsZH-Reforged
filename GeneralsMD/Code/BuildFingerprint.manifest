@@ -155,6 +155,7 @@ Data/Art/Textures/ReforgedLayoutCards.tga
 Data/Art/Textures/ReforgedLobbySpot.tga
 Data/Art/Textures/ReforgedMatchChat.tga
 Data/Art/Textures/ReforgedMatchClock.tga
+Data/Art/Textures/ReforgedMedals.dds
 Data/Art/Textures/ReforgedModeArt.tga
 Data/Art/Textures/ReforgedOptionsIcons.tga
 Data/Art/Textures/ReforgedPassSkins.dds
@@ -899,6 +900,7 @@ Data/INI/MappedImages/HandCreated/ReforgedLayoutCards.ini
 Data/INI/MappedImages/HandCreated/ReforgedLobbySpot.ini
 Data/INI/MappedImages/HandCreated/ReforgedMatchChat.ini
 Data/INI/MappedImages/HandCreated/ReforgedMatchClock.ini
+Data/INI/MappedImages/HandCreated/ReforgedMedals.ini
 Data/INI/MappedImages/HandCreated/ReforgedModeArt.ini
 Data/INI/MappedImages/HandCreated/ReforgedOptionsIcons.ini
 Data/INI/MappedImages/HandCreated/ReforgedPassSkins.ini
@@ -1407,6 +1409,7 @@ Data/Window/Menus/WOLCustomLobby.wnd
 Data/Window/Menus/WOLCustomLobbyTouch.wnd
 Data/Window/Menus/WOLLadderScreen.wnd
 Data/Window/Menus/WOLLadderScreenTouch.wnd
+Data/Window/Menus/WOLProfileScreen.wnd
 Data/Window/Menus/WOLWelcomeMenu.wnd
 Data/Window/Menus/WOLWelcomeMenuTouch.wnd
 Data/Window/ReplayControl.wnd
@@ -1690,6 +1693,7 @@ GameEngine/Include/GameClient/OnlineHead.h
 GameEngine/Include/GameClient/OnlineHome.h
 GameEngine/Include/GameClient/OnlinePass.h
 GameEngine/Include/GameClient/OnlinePlay.h
+GameEngine/Include/GameClient/OnlineProfilePage.h
 GameEngine/Include/GameClient/OnlineRoom.h
 GameEngine/Include/GameClient/OnlineSelfLayout.h
 GameEngine/Include/GameClient/OptionsHotkeys.h
@@ -2341,6 +2345,7 @@ GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/WOLLobbyMenu.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/WOLLocaleSelectPopup.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/WOLLoginMenu.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/WOLMessageWindow.cpp
+GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/WOLProfileScreen.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/WOLQMScoreScreen.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/WOLStatusMenu.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/WOLWelcomeMenu.cpp
@@ -2374,6 +2379,7 @@ GameEngine/Source/GameClient/GUI/OnlineHead.cpp
 GameEngine/Source/GameClient/GUI/OnlineHome.cpp
 GameEngine/Source/GameClient/GUI/OnlinePass.cpp
 GameEngine/Source/GameClient/GUI/OnlinePlay.cpp
+GameEngine/Source/GameClient/GUI/OnlineProfilePage.cpp
 GameEngine/Source/GameClient/GUI/OnlineRoom.cpp
 GameEngine/Source/GameClient/GUI/ProcessAnimateWindow.cpp
 GameEngine/Source/GameClient/GUI/RoomPanel.cpp
@@ -5505,6 +5511,7 @@ Tools/matchbot/wnet/tcp.cpp
 Tools/matchbot/wnet/tcp.h
 Tools/matchbot/wnet/udp.cpp
 Tools/matchbot/wnet/udp.h
+Tools/medals.py
 Tools/net-check.sh
 Tools/net_check.py
 Tools/online-libs.ps1

@@ -24,6 +24,8 @@ There is a chat line along the foot, and it is the same line on all four pages. 
 
 At the top right of every online page stand a gear and a power key. The gear opens the game's settings over the page you are on and leaves you there when you close them, still signed in, with your search still counting and your room still open. To change the resolution you used to have to sign off first. The power key holds the ways out: single player and LAN, your replays, another account, the desktop. Missions has a tab of its own beside the others.
 
+Click your own card, or the name of anyone you meet online, and you get that player's page. It opens on the last matches with your army and theirs, the armies that win most, and a figure of how you play next to everybody else: money, units, buildings razed, what you kept standing, kills for each loss. Behind it are your ratings over time, every match with the map and what it cost you, the people you play with most and the medals. The unit you build most stands beside it. On your own page there is a pencil next to your name. Changing it costs nothing, and your friends keep you, because the number after the name never changes.
+
 If the connection goes while you stand there, the page says so and PLAY becomes the key that signs you back in.
 
 Play vs AI also has a fix. With the USA picked for Quick Match it sent you in with a random army; it now plays the USA, as it always did for China and the GLA.

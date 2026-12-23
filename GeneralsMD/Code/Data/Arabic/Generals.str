@@ -25916,3 +25916,259 @@ END
 SKIN:Dragon
 "التنين"
 END
+
+GUI:OnlineSectionProfile
+"الملف"
+END
+
+GUI:OnlineSectionStats
+"الإحصاءات"
+END
+
+GUI:OnlineSectionMates
+"الزملاء"
+END
+
+GUI:OnlineSectionTrophies
+"الجوائز"
+END
+
+GUI:OnlineTeammates
+"زملاء الفريق"
+END
+
+GUI:OnlineMatesTogether
+"مباريات معًا"
+END
+
+GUI:OnlineProfileNoGames
+"لا مباريات بعد"
+END
+
+GUI:OnlineProfileMatches
+"المباريات السابقة"
+END
+
+GUI:OnlineProfileArmies
+"أنجح الجيوش"
+END
+
+GUI:OnlineProfileGames
+"المباريات: %d"
+END
+
+GUI:OnlineProfileStreak
+"سلسلة الفوز: %d"
+END
+
+GUI:OnlineProfileLastTwenty
+"آخر 20 مباراة"
+END
+
+GUI:OnlineProfileTries
+"المحاولات: %d"
+END
+
+GUI:OnlineProfileNotTried
+"لم يُجرَّب"
+END
+
+GUI:OnlineProfileEveryArmy
+"الفوز بكل جيش"
+END
+
+GUI:OnlineProfileNext
+"التالي"
+END
+
+GUI:OnlineProfileArmiesWon
+"%d من 12 جيشًا"
+END
+
+GUI:OnlineProfileBadges
+"الشارات"
+END
+
+GUI:OnlineProfileWinStreak
+"سلسلة الفوز"
+END
+
+GUI:OnlineProfileBest
+"الأفضل: %d"
+END
+
+GUI:OnlineProfileMostBuilt
+"الأكثر إنتاجًا"
+END
+
+GUI:OnlineProfileMessage
+"رسالة"
+END
+
+GUI:OnlinePassNextSkin
+"المظهر التالي"
+END
+
+GUI:OnlinePassToGo
+"مستويات باقية: %d"
+END
+
+GUI:OnlinePassDaysLeft
+"أيام باقية: %d"
+END
+
+GUI:OnlinePassSkinsTaken
+"المظاهر المكتسبة"
+END
+
+GUI:OnlineArmiesLabel
+"الجيوش"
+END
+
+GUI:OnlineCornerEconomy
+"الاقتصاد"
+END
+
+GUI:OnlineCornerEconomyOf
+"$%s / دقيقة"
+END
+
+GUI:OnlineCornerArmy
+"الجيش"
+END
+
+GUI:OnlineCornerArmyOf
+"%s وحدة / دقيقة"
+END
+
+GUI:OnlineCornerSiege
+"الحصار"
+END
+
+GUI:OnlineCornerSiegeOf
+"%s مبنى / مباراة"
+END
+
+GUI:OnlineCornerDefence
+"الدفاع"
+END
+
+GUI:OnlineCornerDefenceOf
+"بقي %s"
+END
+
+GUI:OnlineCornerFighting
+"القتال"
+END
+
+GUI:OnlineCornerFightingOf
+"%s قتل / خسارة"
+END
+
+GUI:OnlineCornersAgainst
+"مقابل الجميع"
+END
+
+GUI:OnlineSupporterIron
+"داعم حديدي"
+END
+
+GUI:OnlineSupporterBronze
+"داعم برونزي"
+END
+
+GUI:OnlineSupporterSilver
+"داعم فضي"
+END
+
+GUI:OnlineSupporterGold
+"داعم ذهبي"
+END
+
+GUI:OnlineSupporterEmerald
+"داعم زمردي"
+END
+
+GUI:OnlineSupporterReforged
+"داعم Reforged"
+END
+
+GUI:OnlineBadgeHunter
+"صائد الأخطاء"
+END
+
+GUI:OnlineBadgeThanks
+"شكر خاص"
+END
+
+GUI:OnlineTrophyWins
+"الفوز: %d"
+END
+
+GUI:OnlineTrophyStreak
+"%d على التوالي"
+END
+
+GUI:OnlineStatsAll
+"الكل"
+END
+
+GUI:OnlineStatsRanked
+"مصنّفة"
+END
+
+GUI:OnlineStatsPlayedAs
+"جيشك"
+END
+
+GUI:OnlineStatsAgainst
+"ضد"
+END
+
+GUI:OnlineStatsWhen
+"متى"
+END
+
+GUI:OnlineNameChange
+"تغيير الاسم"
+END
+
+GUI:OnlineNameTagStays
+"يبقى رمزك %s."
+END
+
+GUI:OnlineNameBad
+"اسم غير صالح. من 2 إلى 16 حرفًا أو رقمًا."
+END
+
+GUI:OnlineNameThrottled
+"تغييرات كثيرة. حاول لاحقًا."
+END
+
+GUI:OnlineNameLocked
+"هذا الاسم مقفل."
+END
+
+GUI:OnlineNameLater
+"ليس أثناء غرفة أو بحث أو مباراة."
+END
+
+GUI:OnlinePassToGoOne
+"بقي مستوى واحد"
+END
+
+GUI:OnlinePassDaysLeftOne
+"بقي يوم واحد"
+END
+
+GUI:OnlineTrophyWinsOne
+"الفوز: 1"
+END
+
+GUI:OnlineProfileTriesOne
+"المحاولات: 1"
+END
+
+GUI:OnlineNameUnavailable
+"لم يرد الخادم. حاول مرة أخرى."
+END

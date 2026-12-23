@@ -42,6 +42,7 @@ void HandlePersistentStorageResponses(void);
 void UpdateLocalPlayerStats(void);
 
 void SetLookAtPlayer( Int id, AsciiString nick );
+Bool OpenLookAtProfile( void );		///< his page in place of the card, where the server has one (WOLProfileScreenOpen)
 void PopulatePlayerInfoWindows( AsciiString parentWindowName );
 
 #endif // __PERSISTENTSTORAGEDEFS_H__

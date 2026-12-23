@@ -26936,3 +26936,259 @@ END
 SKIN:Dragon
 "Дракон"
 END
+
+GUI:OnlineSectionProfile
+"Профіль"
+END
+
+GUI:OnlineSectionStats
+"Статистика"
+END
+
+GUI:OnlineSectionMates
+"Напарники"
+END
+
+GUI:OnlineSectionTrophies
+"Трофеї"
+END
+
+GUI:OnlineTeammates
+"Напарники"
+END
+
+GUI:OnlineMatesTogether
+"Ігор разом"
+END
+
+GUI:OnlineProfileNoGames
+"Ігор ще немає"
+END
+
+GUI:OnlineProfileMatches
+"Попередні матчі"
+END
+
+GUI:OnlineProfileArmies
+"Найкращі армії"
+END
+
+GUI:OnlineProfileGames
+"Ігор: %d"
+END
+
+GUI:OnlineProfileStreak
+"Серія: %d"
+END
+
+GUI:OnlineProfileLastTwenty
+"Останні 20 ігор"
+END
+
+GUI:OnlineProfileTries
+"Спроб: %d"
+END
+
+GUI:OnlineProfileNotTried
+"Не пробував"
+END
+
+GUI:OnlineProfileEveryArmy
+"Перемога кожною армією"
+END
+
+GUI:OnlineProfileNext
+"Наступна"
+END
+
+GUI:OnlineProfileArmiesWon
+"Армій: %d з 12"
+END
+
+GUI:OnlineProfileBadges
+"Значки"
+END
+
+GUI:OnlineProfileWinStreak
+"Серія перемог"
+END
+
+GUI:OnlineProfileBest
+"Рекорд: %d"
+END
+
+GUI:OnlineProfileMostBuilt
+"Найчастіше"
+END
+
+GUI:OnlineProfileMessage
+"Написати"
+END
+
+GUI:OnlinePassNextSkin
+"Наступний скін"
+END
+
+GUI:OnlinePassToGo
+"Ще рівнів: %d"
+END
+
+GUI:OnlinePassDaysLeft
+"Лишилося днів: %d"
+END
+
+GUI:OnlinePassSkinsTaken
+"Отримані"
+END
+
+GUI:OnlineArmiesLabel
+"Армії"
+END
+
+GUI:OnlineCornerEconomy
+"Економіка"
+END
+
+GUI:OnlineCornerEconomyOf
+"$%s / хв"
+END
+
+GUI:OnlineCornerArmy
+"Армія"
+END
+
+GUI:OnlineCornerArmyOf
+"%s підрозділу / хв"
+END
+
+GUI:OnlineCornerSiege
+"Облога"
+END
+
+GUI:OnlineCornerSiegeOf
+"%s будівлі / гра"
+END
+
+GUI:OnlineCornerDefence
+"Оборона"
+END
+
+GUI:OnlineCornerDefenceOf
+"%s вціліло"
+END
+
+GUI:OnlineCornerFighting
+"Бій"
+END
+
+GUI:OnlineCornerFightingOf
+"%s вбито / втрата"
+END
+
+GUI:OnlineCornersAgainst
+"проти всіх"
+END
+
+GUI:OnlineSupporterIron
+"Залізний прихильник"
+END
+
+GUI:OnlineSupporterBronze
+"Бронзовий прихильник"
+END
+
+GUI:OnlineSupporterSilver
+"Срібний прихильник"
+END
+
+GUI:OnlineSupporterGold
+"Золотий прихильник"
+END
+
+GUI:OnlineSupporterEmerald
+"Смарагдовий прихильник"
+END
+
+GUI:OnlineSupporterReforged
+"Прихильник Reforged"
+END
+
+GUI:OnlineBadgeHunter
+"Ловець багів"
+END
+
+GUI:OnlineBadgeThanks
+"Особлива подяка"
+END
+
+GUI:OnlineTrophyWins
+"Перемог: %d"
+END
+
+GUI:OnlineTrophyStreak
+"%d поспіль"
+END
+
+GUI:OnlineStatsAll
+"Усі"
+END
+
+GUI:OnlineStatsRanked
+"Рейтинг"
+END
+
+GUI:OnlineStatsPlayedAs
+"Своя"
+END
+
+GUI:OnlineStatsAgainst
+"Проти"
+END
+
+GUI:OnlineStatsWhen
+"Коли"
+END
+
+GUI:OnlineNameChange
+"Змінити ім'я"
+END
+
+GUI:OnlineNameTagStays
+"Ваш тег залишиться %s."
+END
+
+GUI:OnlineNameBad
+"Ім'я не підходить. Від 2 до 16 літер або цифр."
+END
+
+GUI:OnlineNameThrottled
+"Надто часто. Спробуйте пізніше."
+END
+
+GUI:OnlineNameLocked
+"Це ім'я заблоковано."
+END
+
+GUI:OnlineNameLater
+"Не в кімнаті, не в пошуку і не в матчі."
+END
+
+GUI:OnlinePassToGoOne
+"Ще 1 рівень"
+END
+
+GUI:OnlinePassDaysLeftOne
+"Лишився 1 день"
+END
+
+GUI:OnlineTrophyWinsOne
+"Перемог: 1"
+END
+
+GUI:OnlineProfileTriesOne
+"Спроб: 1"
+END
+
+GUI:OnlineNameUnavailable
+"Сервер не відповів. Спробуйте ще раз."
+END

@@ -205,6 +205,14 @@ static void pressTab( Int tab )
 		UIStyle::onlineTabPress( (UIStyle::OnlineTab)tab, s_page.leave );
 }
 
+Bool onlineHeadPress( UIStyle::OnlineTab tab )
+{
+	if (s_page.parent == NULL)
+		return FALSE;
+	pressTab( tab );
+	return TRUE;
+}
+
 /// the game's settings over the page, which goes on under them: the connection, a search and his room with it
 static void pressGear( Int )
 {

@@ -26936,3 +26936,259 @@ END
 SKIN:Dragon
 "Дракон"
 END
+
+GUI:OnlineSectionProfile
+"Профиль"
+END
+
+GUI:OnlineSectionStats
+"Статистика"
+END
+
+GUI:OnlineSectionMates
+"Напарники"
+END
+
+GUI:OnlineSectionTrophies
+"Трофеи"
+END
+
+GUI:OnlineTeammates
+"Напарники"
+END
+
+GUI:OnlineMatesTogether
+"Игр вместе"
+END
+
+GUI:OnlineProfileNoGames
+"Игр пока нет"
+END
+
+GUI:OnlineProfileMatches
+"Прошлые матчи"
+END
+
+GUI:OnlineProfileArmies
+"Лучшие армии"
+END
+
+GUI:OnlineProfileGames
+"Игр: %d"
+END
+
+GUI:OnlineProfileStreak
+"Серия: %d"
+END
+
+GUI:OnlineProfileLastTwenty
+"Последние 20 игр"
+END
+
+GUI:OnlineProfileTries
+"Попыток: %d"
+END
+
+GUI:OnlineProfileNotTried
+"Не пробовал"
+END
+
+GUI:OnlineProfileEveryArmy
+"Победа каждой армией"
+END
+
+GUI:OnlineProfileNext
+"Следующая"
+END
+
+GUI:OnlineProfileArmiesWon
+"Армий: %d из 12"
+END
+
+GUI:OnlineProfileBadges
+"Значки"
+END
+
+GUI:OnlineProfileWinStreak
+"Серия побед"
+END
+
+GUI:OnlineProfileBest
+"Рекорд: %d"
+END
+
+GUI:OnlineProfileMostBuilt
+"Чаще всего"
+END
+
+GUI:OnlineProfileMessage
+"Написать"
+END
+
+GUI:OnlinePassNextSkin
+"Следующий скин"
+END
+
+GUI:OnlinePassToGo
+"Ещё уровней: %d"
+END
+
+GUI:OnlinePassDaysLeft
+"Осталось дней: %d"
+END
+
+GUI:OnlinePassSkinsTaken
+"Полученные"
+END
+
+GUI:OnlineArmiesLabel
+"Армии"
+END
+
+GUI:OnlineCornerEconomy
+"Экономика"
+END
+
+GUI:OnlineCornerEconomyOf
+"$%s / мин"
+END
+
+GUI:OnlineCornerArmy
+"Армия"
+END
+
+GUI:OnlineCornerArmyOf
+"%s юнита / мин"
+END
+
+GUI:OnlineCornerSiege
+"Осада"
+END
+
+GUI:OnlineCornerSiegeOf
+"%s здания / игра"
+END
+
+GUI:OnlineCornerDefence
+"Оборона"
+END
+
+GUI:OnlineCornerDefenceOf
+"%s уцелело"
+END
+
+GUI:OnlineCornerFighting
+"Бой"
+END
+
+GUI:OnlineCornerFightingOf
+"%s убито / потеря"
+END
+
+GUI:OnlineCornersAgainst
+"против всех"
+END
+
+GUI:OnlineSupporterIron
+"Железный спонсор"
+END
+
+GUI:OnlineSupporterBronze
+"Бронзовый спонсор"
+END
+
+GUI:OnlineSupporterSilver
+"Серебряный спонсор"
+END
+
+GUI:OnlineSupporterGold
+"Золотой спонсор"
+END
+
+GUI:OnlineSupporterEmerald
+"Изумрудный спонсор"
+END
+
+GUI:OnlineSupporterReforged
+"Спонсор Reforged"
+END
+
+GUI:OnlineBadgeHunter
+"Охотник за багами"
+END
+
+GUI:OnlineBadgeThanks
+"Благодарность"
+END
+
+GUI:OnlineTrophyWins
+"Побед: %d"
+END
+
+GUI:OnlineTrophyStreak
+"%d подряд"
+END
+
+GUI:OnlineStatsAll
+"Все"
+END
+
+GUI:OnlineStatsRanked
+"Рейтинг"
+END
+
+GUI:OnlineStatsPlayedAs
+"Своя"
+END
+
+GUI:OnlineStatsAgainst
+"Против"
+END
+
+GUI:OnlineStatsWhen
+"Когда"
+END
+
+GUI:OnlineNameChange
+"Сменить имя"
+END
+
+GUI:OnlineNameTagStays
+"Ваш тег останется %s."
+END
+
+GUI:OnlineNameBad
+"Имя не подходит. От 2 до 16 букв или цифр."
+END
+
+GUI:OnlineNameThrottled
+"Слишком часто. Попробуйте позже."
+END
+
+GUI:OnlineNameLocked
+"Это имя заблокировано."
+END
+
+GUI:OnlineNameLater
+"Не в комнате, не в поиске и не в матче."
+END
+
+GUI:OnlinePassToGoOne
+"Ещё 1 уровень"
+END
+
+GUI:OnlinePassDaysLeftOne
+"Остался 1 день"
+END
+
+GUI:OnlineTrophyWinsOne
+"Побед: 1"
+END
+
+GUI:OnlineProfileTriesOne
+"Попыток: 1"
+END
+
+GUI:OnlineNameUnavailable
+"Сервер не ответил. Попробуйте ещё раз."
+END

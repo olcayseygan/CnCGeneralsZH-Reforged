@@ -25977,3 +25977,259 @@ END
 SKIN:Dragon
 "Ejderha"
 END
+
+GUI:OnlineSectionProfile
+"Profil"
+END
+
+GUI:OnlineSectionStats
+"İstatistik"
+END
+
+GUI:OnlineSectionMates
+"Takım arkadaşı"
+END
+
+GUI:OnlineSectionTrophies
+"Madalyalar"
+END
+
+GUI:OnlineTeammates
+"Takım arkadaşları"
+END
+
+GUI:OnlineMatesTogether
+"Birlikte maç"
+END
+
+GUI:OnlineProfileNoGames
+"Henüz maç yok"
+END
+
+GUI:OnlineProfileMatches
+"Önceki maçlar"
+END
+
+GUI:OnlineProfileArmies
+"En başarılı ordular"
+END
+
+GUI:OnlineProfileGames
+"%d maç"
+END
+
+GUI:OnlineProfileStreak
+"%d maçlık seri"
+END
+
+GUI:OnlineProfileLastTwenty
+"Son 20 maç"
+END
+
+GUI:OnlineProfileTries
+"%d kez denendi"
+END
+
+GUI:OnlineProfileNotTried
+"Denenmedi"
+END
+
+GUI:OnlineProfileEveryArmy
+"Her orduyla kazan"
+END
+
+GUI:OnlineProfileNext
+"Sıradaki"
+END
+
+GUI:OnlineProfileArmiesWon
+"%d / 12 ordu"
+END
+
+GUI:OnlineProfileBadges
+"Rozetler"
+END
+
+GUI:OnlineProfileWinStreak
+"Galibiyet serisi"
+END
+
+GUI:OnlineProfileBest
+"En iyi %d"
+END
+
+GUI:OnlineProfileMostBuilt
+"En çok ürettiği"
+END
+
+GUI:OnlineProfileMessage
+"Mesaj"
+END
+
+GUI:OnlinePassNextSkin
+"Sıradaki skin"
+END
+
+GUI:OnlinePassToGo
+"%d seviye kaldı"
+END
+
+GUI:OnlinePassDaysLeft
+"%d gün kaldı"
+END
+
+GUI:OnlinePassSkinsTaken
+"Alınan skinler"
+END
+
+GUI:OnlineArmiesLabel
+"Ordular"
+END
+
+GUI:OnlineCornerEconomy
+"Ekonomi"
+END
+
+GUI:OnlineCornerEconomyOf
+"$%s / dk"
+END
+
+GUI:OnlineCornerArmy
+"Ordu"
+END
+
+GUI:OnlineCornerArmyOf
+"%s birlik / dk"
+END
+
+GUI:OnlineCornerSiege
+"Kuşatma"
+END
+
+GUI:OnlineCornerSiegeOf
+"%s bina / maç"
+END
+
+GUI:OnlineCornerDefence
+"Savunma"
+END
+
+GUI:OnlineCornerDefenceOf
+"%s ayakta"
+END
+
+GUI:OnlineCornerFighting
+"Çatışma"
+END
+
+GUI:OnlineCornerFightingOf
+"%s öldürme / kayıp"
+END
+
+GUI:OnlineCornersAgainst
+"tüm oyunculara göre"
+END
+
+GUI:OnlineSupporterIron
+"Demir destekçi"
+END
+
+GUI:OnlineSupporterBronze
+"Bronz destekçi"
+END
+
+GUI:OnlineSupporterSilver
+"Gümüş destekçi"
+END
+
+GUI:OnlineSupporterGold
+"Altın destekçi"
+END
+
+GUI:OnlineSupporterEmerald
+"Zümrüt destekçi"
+END
+
+GUI:OnlineSupporterReforged
+"Reforged destekçi"
+END
+
+GUI:OnlineBadgeHunter
+"Hata avcısı"
+END
+
+GUI:OnlineBadgeThanks
+"Özel teşekkür"
+END
+
+GUI:OnlineTrophyWins
+"%d galibiyet"
+END
+
+GUI:OnlineTrophyStreak
+"%d maçlık seri"
+END
+
+GUI:OnlineStatsAll
+"Hepsi"
+END
+
+GUI:OnlineStatsRanked
+"Lig"
+END
+
+GUI:OnlineStatsPlayedAs
+"Oynadığın"
+END
+
+GUI:OnlineStatsAgainst
+"Karşında"
+END
+
+GUI:OnlineStatsWhen
+"Zaman"
+END
+
+GUI:OnlineNameChange
+"İsmini değiştir"
+END
+
+GUI:OnlineNameTagStays
+"Etiketin %s olarak kalır."
+END
+
+GUI:OnlineNameBad
+"Geçersiz isim. 2 ile 16 arası harf ya da rakam."
+END
+
+GUI:OnlineNameThrottled
+"Çok sık değişti. Daha sonra tekrar dene."
+END
+
+GUI:OnlineNameLocked
+"Bu isim kilitli."
+END
+
+GUI:OnlineNameLater
+"Odada, aramada ya da maçta değişmez."
+END
+
+GUI:OnlinePassToGoOne
+"1 seviye kaldı"
+END
+
+GUI:OnlinePassDaysLeftOne
+"1 gün kaldı"
+END
+
+GUI:OnlineTrophyWinsOne
+"1 galibiyet"
+END
+
+GUI:OnlineProfileTriesOne
+"1 kez denendi"
+END
+
+GUI:OnlineNameUnavailable
+"Sunucu yanıt vermedi. Tekrar dene."
+END

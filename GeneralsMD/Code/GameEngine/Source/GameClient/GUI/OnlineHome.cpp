@@ -23,6 +23,8 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
+#include <algorithm>
+#include <limits.h>
 #include <map>
 #include <set>
 #include <string>
@@ -49,6 +51,7 @@
 #include "GameClient/Mouse.h"
 #include "GameClient/OnlineHome.h"
 #include "GameClient/OnlinePlay.h"
+#include "GameClient/ScoreScreenLayout.h"
 #include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
 #include "GameNetwork/GUIUtil.h"
@@ -74,9 +77,12 @@ struct HomeBoard
 
 static Bool s_onMenuBoard = FALSE;
 
-void homeStandOn( Bool menuBoard )
+static Real s_touchScale = HOME_TOUCH_SCALE;
+
+void homeStandOn( Bool menuBoard, Real touchScale )
 {
 	s_onMenuBoard = menuBoard;
+	s_touchScale = touchScale;
 }
 
 static HomeBoard homeBoard( void )
@@ -100,13 +106,9 @@ static HomeBoard homeBoard( void )
 	return board;
 }
 
-/// a finger's rows and the 13 dp text floor need more room than a mouse's: a phone's panes are that much wider on
-/// the board (Tools/online_layout.py) and draw everything in them larger by as much
-static const Real HOME_TOUCH_SCALE = 1.6f;
-
 static Real paneScale( void )
 {
-	return homeBoard().scale * ( TouchUI_enabled() ? HOME_TOUCH_SCALE : 1.0f );
+	return homeBoard().scale * ( TouchUI_enabled() ? s_touchScale : 1.0f );
 }
 
 static Int rounded( Real length )
@@ -157,9 +159,24 @@ Bool homeNarrow( void )
 	return stage.hi.x - stage.lo.x < rounded( FIGURES_ROOM * homeBoard().scale );
 }
 
+static HomeStagePlace s_stagePlace = HOME_STAGE_HOME;
+
+void homeSetStage( HomeStagePlace place )
+{
+	s_stagePlace = place;
+}
+
 IRegion2D homeStage( void )
 {
-	return homeRect( STAGE_LEFT, UIStyle::MENU_HEADER_RULE, STAGE_RIGHT, homeNarrow() ? STAGE_FEET - NARROW_LIFT : STAGE_FEET );
+	enum { PROFILE_STAGE_LEFT = 1254, PROFILE_STAGE_RIGHT = 1876, PROFILE_FEET = 655, PASS_STAGE_LEFT = 500, PASS_STAGE_RIGHT = 1370, PASS_FEET = 700 };
+	if (s_stagePlace == HOME_STAGE_HOME)
+		return homeRect( STAGE_LEFT, UIStyle::MENU_HEADER_RULE, STAGE_RIGHT, homeNarrow() ? STAGE_FEET - NARROW_LIFT : STAGE_FEET );
+	homeStandOn( TRUE );
+	const IRegion2D room = s_stagePlace == HOME_STAGE_PROFILE
+		? homeRect( PROFILE_STAGE_LEFT, UIStyle::MENU_HEADER_RULE, PROFILE_STAGE_RIGHT, PROFILE_FEET )
+		: homeRect( PASS_STAGE_LEFT, UIStyle::MENU_HEADER_RULE, PASS_STAGE_RIGHT, PASS_FEET );
+	homeStandOn( FALSE );
+	return room;
 }
 
 /// Arial at that em, never under the least the screen may show
@@ -455,6 +472,58 @@ const Image *homeArmyPortrait( Int playerTemplate )
 	return UIStyle::factionPortrait( playerTemplate >= 0 ? ThePlayerTemplateStore->getNthPlayerTemplate( playerTemplate ) : NULL );
 }
 
+static const PlayerTemplate *armyTemplate( const AsciiString &army )
+{
+	return army.isEmpty() ? NULL : ThePlayerTemplateStore->findPlayerTemplate( TheNameKeyGenerator->nameToKey( army ) );
+}
+
+const Image *homeArmyPicture( const AsciiString &army )
+{
+	return UIStyle::factionPortrait( armyTemplate( army ) );
+}
+
+UnicodeString homeArmyName( const AsciiString &army )
+{
+	if (const char *shortKey = ScoreScreen_armyShortKey( army.str() ))
+		return TheGameText->fetch( shortKey );
+	const PlayerTemplate *found = armyTemplate( army );
+	return found ? found->getDisplayName() : TheGameText->fetch( "GUI:Random" );
+}
+
+UnicodeString homeJoined( const UnicodeString &first, const UnicodeString &second )
+{
+	UnicodeString text;
+	text.format( u"%s \x00B7 %s", first.str(), second.str() );
+	return text;
+}
+
+UnicodeString homeAge( Int seconds )
+{
+	enum { MINUTE = 60, HOUR = 60 * MINUTE, DAY = 24 * HOUR };
+	UnicodeString text;
+	if (seconds < HOUR)
+		text.format( TheGameText->fetch( "GUI:OnlineHubAgoMinutes" ), max( 1, seconds / MINUTE ) );
+	else if (seconds < DAY)
+		text.format( TheGameText->fetch( "GUI:OnlineHubAgoHours" ), seconds / HOUR );
+	else if (seconds < 2 * DAY)
+		text = TheGameText->fetch( "GUI:OnlineHubYday" );
+	else
+		text.format( TheGameText->fetch( "GUI:OnlineHubAgoDays" ), seconds / DAY );
+	return text;
+}
+
+UnicodeString homePercent( Int part, Int whole )
+{
+	return whole > 0 ? UIStyle::percentText( UIStyle::percent( part, whole ) ) : UnicodeString( u"-" );
+}
+
+void homeResultChip( const IRegion2D &at, Bool won )
+{
+	homeFill( at, won ? GameMakeColor( 30, 92, 44, 255 ) : GameMakeColor( 120, 36, 30, 255 ) );
+	homeWords( UIStyle::capitals( TheGameText->fetch( won ? "GUI:OnlineWinLetter" : "GUI:OnlineLossLetter" ) ),
+		homeFont( UIStyle::MENU_TEXT_LABEL, TRUE ), ( at.lo.x + at.hi.x ) / 2, ( at.lo.y + at.hi.y ) / 2, UIStyle::INK, HOME_CENTRE );
+}
+
 UnicodeString homeColorName( Int color )
 {
 	MultiplayerColorDefinition *def = color >= 0 ? TheMultiplayerSettings->getColor( color ) : NULL;
@@ -489,6 +558,37 @@ void homeDot( Int left, Int middle, Color color )
 {
 	const Int radius = homePx( 5.0f );
 	homeDisc( left + radius, middle, radius, color );
+}
+
+void homeStroke( const std::vector<ICoord2D> &points, Real stroke, Color color )
+{
+	const Real wide = max( 1.0f, stroke * paneScale() );
+	for (size_t i = 1; i < points.size(); ++i)
+		TheDisplay->drawLine( points[ i - 1 ].x, points[ i - 1 ].y, points[ i ].x, points[ i ].y, wide, color );
+}
+
+void homeArea( const std::vector<ICoord2D> &points, Color color )
+{
+	const size_t count = points.size();
+	Int top = INT_MAX, foot = INT_MIN;
+	for (size_t i = 0; i < count; ++i)
+	{
+		top = min( top, points[ i ].y );
+		foot = max( foot, points[ i ].y );
+	}
+	for (Int row = top; row < foot; ++row)
+	{
+		std::vector<Int> crossed;		// where the outline passes the row; it is inside between each two
+		for (size_t i = 0; i < count; ++i)
+		{
+			const ICoord2D &from = points[ i ], &to = points[ ( i + 1 ) % count ];
+			if (( from.y <= row ) != ( to.y <= row ))
+				crossed.push_back( from.x + ( row - from.y ) * ( to.x - from.x ) / ( to.y - from.y ) );
+		}
+		std::sort( crossed.begin(), crossed.end() );
+		for (size_t i = 0; i + 1 < crossed.size(); i += 2)
+			TheDisplay->drawFillRect( crossed[ i ], row, crossed[ i + 1 ] - crossed[ i ], 1, color );
+	}
 }
 
 void homeRing( Int centre, Int middle, Int radius, Color color )
@@ -560,12 +660,13 @@ struct HomeCell
 	HomePress press, menu;
 	Int index;
 };
-/// a scroll bar that answers the mouse (homeScrollBar)
+/// a scroll bar that answers the mouse (homeTrack), lying down where it is wider than tall
 struct HomeTrack
 {
 	GameWindow *pane;
 	IRegion2D at;
 	Int shown, all;
+	Bool liesDown( void ) const { return at.hi.x - at.lo.x > at.hi.y - at.lo.y; }
 	HomePress toLine;		///< what tells a pane's tracks apart, from one draw to the next
 };
 static std::vector<HomeTrack> s_tracks;
@@ -573,7 +674,7 @@ static HomePress s_slidTrack = NULL;		///< the track the button went down on
 static std::vector<HomeCell> s_cells;
 static std::map< GameWindow *, HomePress > s_wheels;
 static HomeCell s_down;			///< the cell the left button went down on, pane NULL for none
-static Int s_dragY = 0;			///< where the finger went down, then where the list last followed it to
+static ICoord2D s_dragFrom;	///< where the finger went down, then where the list last followed it to
 
 static Bool contains( const IRegion2D &r, Int x, Int y )
 {
@@ -609,14 +710,16 @@ Bool homeHovered( GameWindow *pane, const IRegion2D &at )
 }
 
 /// the lines in sight stand round the pointer, while the button that went down on their track is held
-static Bool slideTrack( GameWindow *pane, Int y )
+static Bool slideTrack( GameWindow *pane, Int x, Int y )
 {
 	for (size_t i = 0; s_slidTrack != NULL && i < s_tracks.size(); ++i)
 	{
 		const HomeTrack track = s_tracks[ i ];
 		if (track.pane != pane || track.toLine != s_slidTrack)
 			continue;
-		const Int first = track.all * ( y - track.at.lo.y ) / max( 1, track.at.hi.y - track.at.lo.y ) - track.shown / 2;
+		const Int along = track.liesDown() ? x - track.at.lo.x : y - track.at.lo.y;
+		const Int run = track.liesDown() ? track.at.hi.x - track.at.lo.x : track.at.hi.y - track.at.lo.y;
+		const Int first = track.all * along / max( 1, run ) - track.shown / 2;
 		track.toLine( min( max( 0, first ), max( 0, track.all - track.shown ) ) );
 		return TRUE;
 	}
@@ -629,8 +732,9 @@ static HomePress trackAt( GameWindow *pane, Int x, Int y )
 	for (size_t i = 0; i < s_tracks.size(); ++i)
 	{
 		IRegion2D target = s_tracks[ i ].at;
-		target.lo.x -= homePx( REACH );
-		target.hi.x += homePx( REACH );
+		Int &before = s_tracks[ i ].liesDown() ? target.lo.y : target.lo.x, &after = s_tracks[ i ].liesDown() ? target.hi.y : target.hi.x;
+		before -= homePx( REACH );
+		after += homePx( REACH );
 		if (s_tracks[ i ].pane == pane && contains( target, x, y ))
 			return s_tracks[ i ].toLine;
 	}
@@ -646,25 +750,29 @@ static WindowMsgHandledType homePaneInput( GameWindow *pane, UnsignedInt msg, Wi
 		{
 			s_down.pane = NULL;
 			s_slidTrack = trackAt( pane, x, y );
-			if (slideTrack( pane, y ))
+			if (slideTrack( pane, x, y ))
 				return MSG_HANDLED;
 			const HomeCell *cell = cellAt( pane, x, y );
 			s_down.pane = cell && cell->press ? pane : NULL;
 			if (s_down.pane)
 				s_down = *cell;
-			s_dragY = y;
+			s_dragFrom.x = x;
+			s_dragFrom.y = y;
 			return MSG_HANDLED;
 		}
 		case GWM_LEFT_DRAG:
 		{
-			if (slideTrack( pane, y ))
+			if (slideTrack( pane, x, y ))
 				return MSG_HANDLED;
 			static const Real DRAG_STEP = 36.0f;		// a list's line, at 1080
 			const std::map< GameWindow *, HomePress >::const_iterator it = s_wheels.find( pane );
-			if (!TouchUI_enabled() || it == s_wheels.end() || abs( y - s_dragY ) < homePx( DRAG_STEP ))
+			const Int sideways = x - s_dragFrom.x, down = y - s_dragFrom.y;
+			const Int dragged = abs( sideways ) > abs( down ) ? sideways : down;
+			if (!TouchUI_enabled() || it == s_wheels.end() || abs( dragged ) < homePx( DRAG_STEP ))
 				return MSG_HANDLED;
-			it->second( y < s_dragY ? 1 : -1 );
-			s_dragY = y;
+			it->second( dragged < 0 ? 1 : -1 );
+			s_dragFrom.x = x;
+			s_dragFrom.y = y;
 			s_down.pane = NULL;		// a drag is no press
 			return MSG_HANDLED;
 		}
@@ -788,12 +896,16 @@ void homeScrollBar( const IRegion2D &track, Int first, Int end, Int all, GameWin
 	shown.hi.y = track.lo.y + run * end / all;
 	homeFill( track, UIStyle::FRAME );
 	homeFill( shown, UIStyle::EDGE_LIT );
-	if (pane == NULL)
-		return;
+	if (pane)
+		homeTrack( track, end - first, all, pane, toLine );
+}
+
+void homeTrack( const IRegion2D &track, Int shown, Int all, GameWindow *pane, HomePress toLine )
+{
 	HomeTrack answers;
 	answers.pane = pane;
 	answers.at = track;
-	answers.shown = end - first;
+	answers.shown = shown;
 	answers.all = all;
 	answers.toLine = toLine;
 	s_tracks.push_back( answers );
@@ -962,6 +1074,7 @@ void homeEntry( GameWindow *entry, const IRegion2D &at, const UnicodeString &hin
 {
 	LobbyPlaceOnScreen( entry, at );
 	LobbyMenuEntry( entry, UIStyle::MENU_TEXT_BODY, UIStyle::INK );
+	entry->winSetHiliteTextColors( UIStyle::INK, entry->winGetEnabledTextBorderColor() );		// the field he types in is lit
 	entry->winSetFont( homeFont( UIStyle::MENU_TEXT_BODY ) );
 	( (EntryData *)entry->winGetUserData() )->maxTextLen = mostCharacters + 1;		// it counts the end of the text too
 	s_hints[ entry ] = hint;
@@ -1381,6 +1494,12 @@ void homeHead( Bool stage )
 		static const Int GLASS_AND_VEIL = 210;
 		UIStyle::glass( panel, GLASS_AND_VEIL );
 	}
+	homeHeadFrame();
+}
+
+void homeHeadFrame( void )
+{
+	const IRegion2D panel = homeRect( UIStyle::MENU_PANEL_LEFT, UIStyle::MENU_PANEL_TOP, UIStyle::MENU_PANEL_RIGHT, UIStyle::MENU_PANEL_BOTTOM );
 	if (TouchUI_enabled())
 		UIStyle::frameTouch( panel, 120 );
 	else

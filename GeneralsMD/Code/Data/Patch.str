@@ -11846,3 +11846,259 @@ END
 SKIN:Dragon
 "Dragon"
 END
+
+GUI:OnlineSectionProfile
+"Profile"
+END
+
+GUI:OnlineSectionStats
+"Stats"
+END
+
+GUI:OnlineSectionMates
+"Teammates"
+END
+
+GUI:OnlineSectionTrophies
+"Trophies"
+END
+
+GUI:OnlineTeammates
+"Teammates"
+END
+
+GUI:OnlineMatesTogether
+"Games together"
+END
+
+GUI:OnlineProfileNoGames
+"No games yet"
+END
+
+GUI:OnlineProfileMatches
+"Previous matches"
+END
+
+GUI:OnlineProfileArmies
+"Most successful armies"
+END
+
+GUI:OnlineProfileGames
+"%d games"
+END
+
+GUI:OnlineProfileStreak
+"Win streak %d"
+END
+
+GUI:OnlineProfileLastTwenty
+"Last 20 games"
+END
+
+GUI:OnlineProfileTries
+"%d tries so far"
+END
+
+GUI:OnlineProfileNotTried
+"Not tried"
+END
+
+GUI:OnlineProfileEveryArmy
+"Win with every army"
+END
+
+GUI:OnlineProfileNext
+"Next"
+END
+
+GUI:OnlineProfileArmiesWon
+"%d of 12 armies"
+END
+
+GUI:OnlineProfileBadges
+"Badges"
+END
+
+GUI:OnlineProfileWinStreak
+"Win streak"
+END
+
+GUI:OnlineProfileBest
+"Best %d"
+END
+
+GUI:OnlineProfileMostBuilt
+"Most built"
+END
+
+GUI:OnlineProfileMessage
+"Message"
+END
+
+GUI:OnlinePassNextSkin
+"Next skin"
+END
+
+GUI:OnlinePassToGo
+"%d levels to go"
+END
+
+GUI:OnlinePassDaysLeft
+"%d days left"
+END
+
+GUI:OnlinePassSkinsTaken
+"Skins taken"
+END
+
+GUI:OnlineArmiesLabel
+"Armies"
+END
+
+GUI:OnlineCornerEconomy
+"Economy"
+END
+
+GUI:OnlineCornerEconomyOf
+"$%s / min"
+END
+
+GUI:OnlineCornerArmy
+"Army"
+END
+
+GUI:OnlineCornerArmyOf
+"%s units / min"
+END
+
+GUI:OnlineCornerSiege
+"Siege"
+END
+
+GUI:OnlineCornerSiegeOf
+"%s razed / game"
+END
+
+GUI:OnlineCornerDefence
+"Defence"
+END
+
+GUI:OnlineCornerDefenceOf
+"%s kept"
+END
+
+GUI:OnlineCornerFighting
+"Fighting"
+END
+
+GUI:OnlineCornerFightingOf
+"%s kills / loss"
+END
+
+GUI:OnlineCornersAgainst
+"vs all players"
+END
+
+GUI:OnlineSupporterIron
+"Iron supporter"
+END
+
+GUI:OnlineSupporterBronze
+"Bronze supporter"
+END
+
+GUI:OnlineSupporterSilver
+"Silver supporter"
+END
+
+GUI:OnlineSupporterGold
+"Gold supporter"
+END
+
+GUI:OnlineSupporterEmerald
+"Emerald supporter"
+END
+
+GUI:OnlineSupporterReforged
+"Reforged supporter"
+END
+
+GUI:OnlineBadgeHunter
+"Bug hunter"
+END
+
+GUI:OnlineBadgeThanks
+"Special thanks"
+END
+
+GUI:OnlineTrophyWins
+"%d wins"
+END
+
+GUI:OnlineTrophyStreak
+"%d in a row"
+END
+
+GUI:OnlineStatsAll
+"All"
+END
+
+GUI:OnlineStatsRanked
+"Ranked"
+END
+
+GUI:OnlineStatsPlayedAs
+"Played as"
+END
+
+GUI:OnlineStatsAgainst
+"Against"
+END
+
+GUI:OnlineStatsWhen
+"When"
+END
+
+GUI:OnlineNameChange
+"Change name"
+END
+
+GUI:OnlineNameTagStays
+"Your tag stays %s."
+END
+
+GUI:OnlineNameBad
+"Not a valid name. Use 2 to 16 letters or digits."
+END
+
+GUI:OnlineNameThrottled
+"Too many changes. Try again later."
+END
+
+GUI:OnlineNameLocked
+"This name is locked."
+END
+
+GUI:OnlineNameLater
+"Not while in a room, a search or a match."
+END
+
+GUI:OnlinePassToGoOne
+"1 level to go"
+END
+
+GUI:OnlinePassDaysLeftOne
+"1 day left"
+END
+
+GUI:OnlineTrophyWinsOne
+"1 win"
+END
+
+GUI:OnlineProfileTriesOne
+"1 try so far"
+END
+
+GUI:OnlineNameUnavailable
+"The server did not answer. Try again."
+END

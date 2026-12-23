@@ -246,6 +246,11 @@ void SetLookAtPlayer( Int id, AsciiString nick)
 	lookAtPlayerName = nick.str();
 }
 
+Bool OpenLookAtProfile( void )
+{
+	return WOLProfileScreenOpen( lookAtPlayerID, AsciiString( lookAtPlayerName.c_str() ) );
+}
+
 //	BATTLE_HONOR_LADDER_CHAMP		= 0x0000001,
 //	BATTLE_HONOR_STREAK					= 0x0000002,
 //	BATTLE_HONOR_STREAK_5				= 0x0000004,

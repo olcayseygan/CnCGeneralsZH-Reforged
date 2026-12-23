@@ -44,6 +44,8 @@ Int onlinePassNextSkin( const OnlinePass &pass );
 /// its picture on the blue ground all of them stand on, nothing but the ground for an unknown one
 void onlinePassPicture( const IRegion2D &at, Int skin );
 
+/// a player's level on the small plate over his picture's corner: never the pass's diamond
+void onlineLevelPlate( const IRegion2D &at, Int level, Int text1080 );
 void onlineDiamond( Int centre, Int middle, Int reach, Color fill, Color edge, Real stroke );
 /// XP toward the next level; full when none is left
 void onlineXpBar( const IRegion2D &at, Int into, Int need );

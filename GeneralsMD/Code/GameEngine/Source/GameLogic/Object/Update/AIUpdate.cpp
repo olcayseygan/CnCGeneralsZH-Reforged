@@ -4456,8 +4456,12 @@ void AIUpdateInterface::crowdSteer( Coord3D& goalPos, Real& speed )
 		if (ahead >= myR || wantAlong >= routeLen)
 			break;
 
-		wantAlong += PATHFIND_CELL_SIZE_F;
-		if (wantAlong > routeLen) wantAlong = routeLen;
+		/* A unit thrown fifty billion feet off the map got a route so long that a cell more was the same
+			 float, and the match hung here. */
+		const Real next = wantAlong + PATHFIND_CELL_SIZE_F;
+		if (!(next > wantAlong))
+			break;
+		wantAlong = (next > routeLen) ? routeLen : next;
 	}
 
 	/* ---- and the aim goes through a filter of its own ----

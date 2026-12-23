@@ -699,14 +699,7 @@ static void pressUnpick( Int )
 /// a room's row shows its players, and again puts them away; the second click of a double one joins it
 static void pressRoom( Int room )
 {
-	enum { DOUBLE_CLICK_MS = 400 };
-	static Int s_pressed = 0;
-	static UnsignedInt s_pressedAt = 0;
-	const UnsignedInt now = Clock_Milliseconds();
-	const Bool twice = room == s_pressed && now - s_pressedAt < DOUBLE_CLICK_MS;
-	s_pressed = twice ? 0 : room;
-	s_pressedAt = now;
-	if (twice)
+	if (homePressedTwice( room ))
 	{
 		s_roomPicked = room;
 		pressJoin( room );

@@ -1768,6 +1768,7 @@ GameEngine/Include/GameClient/SinglePlayerParts.h
 GameEngine/Include/GameClient/SkirmishRoom.h
 GameEngine/Include/GameClient/Smudge.h
 GameEngine/Include/GameClient/Snow.h
+GameEngine/Include/GameClient/SoloLan.h
 GameEngine/Include/GameClient/SoloShell.h
 GameEngine/Include/GameClient/Statistics.h
 GameEngine/Include/GameClient/TankSkin.h
@@ -2134,6 +2135,7 @@ GameEngine/Include/GameNetwork/LANAPI.h
 GameEngine/Include/GameNetwork/LANAPICallbacks.h
 GameEngine/Include/GameNetwork/LANGameInfo.h
 GameEngine/Include/GameNetwork/LANPlayer.h
+GameEngine/Include/GameNetwork/LanRoom.h
 GameEngine/Include/GameNetwork/LinkSimulation.h
 GameEngine/Include/GameNetwork/NAT.h
 GameEngine/Include/GameNetwork/NetCommandList.h
@@ -2444,6 +2446,7 @@ GameEngine/Source/GameClient/GUI/RoomPanel.cpp
 GameEngine/Source/GameClient/GUI/Shell/Shell.cpp
 GameEngine/Source/GameClient/GUI/Shell/ShellMenuScheme.cpp
 GameEngine/Source/GameClient/GUI/SoloHome.cpp
+GameEngine/Source/GameClient/GUI/SoloLan.cpp
 GameEngine/Source/GameClient/GUI/SoloMissions.cpp
 GameEngine/Source/GameClient/GUI/SoloShell.cpp
 GameEngine/Source/GameClient/GUI/SoloSkirmish.cpp
@@ -2840,6 +2843,7 @@ GameEngine/Source/GameNetwork/LANAPI.cpp
 GameEngine/Source/GameNetwork/LANAPICallbacks.cpp
 GameEngine/Source/GameNetwork/LANAPIhandlers.cpp
 GameEngine/Source/GameNetwork/LANGameInfo.cpp
+GameEngine/Source/GameNetwork/LanRoom.cpp
 GameEngine/Source/GameNetwork/NAT.cpp
 GameEngine/Source/GameNetwork/NetCommandList.cpp
 GameEngine/Source/GameNetwork/NetCommandMsg.cpp

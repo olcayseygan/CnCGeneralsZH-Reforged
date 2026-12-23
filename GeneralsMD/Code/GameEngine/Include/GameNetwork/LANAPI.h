@@ -252,6 +252,12 @@ public:
 	/// the platform letter (NetPlatform.h) of the player at ip, ours for our own; 0 while unheard or from an older build
 	char getPlatform( UnsignedInt ip ) const;
 
+	/// the first player seen in the lobby, us among them; the others by getNext
+	LANPlayer *getLobbyPlayers( void ) const { return m_lobbyPlayers; }
+	Bool isInLobby( void ) const { return m_inLobby; }
+	/// the host's match counts down
+	Bool isStarting( void ) const { return m_gameStartTime != 0; }
+
 	/// -netgame: build a game out of a slot list handed to us and start it, with no lobby traffic
 	Bool StartAutomatedGame( AsciiString mapName, Int seed, const UnsignedInt *slotIPs,
 													 Int numSlots, Int localSlot );

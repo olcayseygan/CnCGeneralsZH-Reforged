@@ -76,6 +76,8 @@ A skirmish is set up on one page. The six modes stand on the left, and Classic, 
 
 The campaigns of both games and the Generals Challenge stand on one page too. A click on a campaign lists its missions with their picture and place, and all of them are open from the start, so you can go back to one you liked or straight to the last. The game now remembers which missions you have won and the hardest difficulty you won each of them on, and shows it as a medal beside the mission. That record is kept on your computer and counts from this version on.
 
+The LAN is one page as well. Whoever is on your network stands on the left, the open games with their map and free seats in the middle, and the chat under them. Click a game and the bar on the right shows who sits in it before you go in. Making or joining one keeps you on that page and gives you the room the online game has, with its map picker, rules and presets. A game that does not show up can be joined by typing its host's address, and the addresses you used last are kept in a list there. A mission for two starts from the Missions page now, which has a key that opens it on the LAN.
+
 If you play with the menu battle turned off, Escape now works in the menus from the start.
 
 Phones keep their own menus for now.

@@ -30,6 +30,7 @@
 #define _ROOM_PICKS_H_
 
 #include "Lib/BaseType.h"
+#include "Common/UnicodeString.h"
 
 class GameInfo;
 
@@ -56,5 +57,14 @@ Int RoomLaneOf( const GameInfo *game, Int seat );
 /** The generated map made again for the seats taken, and those seats put under the mode's rules.  TRUE when that
 	* changed the room.  The host's alone. */
 Bool RoomFitMode( GameInfo *game );
+
+/// one who lacks the room's map gets it from the host as the match starts
+Bool RoomMapTravels( const GameInfo *game );
+
+/// a new room on its map: a seat open for each of its starts, under the mode's rules
+void RoomSettle( GameInfo *game );
+
+/// why a network room as it stands cannot start, empty when it can; sides: how many would play against each other
+UnicodeString RoomStartRefusal( const GameInfo *game, Int &sides );
 
 #endif // _ROOM_PICKS_H_

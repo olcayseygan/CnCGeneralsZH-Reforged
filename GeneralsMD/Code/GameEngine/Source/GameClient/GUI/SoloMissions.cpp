@@ -24,6 +24,7 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
+#include "Common/GlobalData.h"
 #include "Common/MissionRecord.h"
 #include "Common/SkirmishBattleHonors.h"
 #include "Common/SkirmishPreferences.h"
@@ -34,6 +35,7 @@
 #include "GameClient/MissionsPage.h"
 #include "GameClient/OnlineHome.h"
 #include "GameClient/OnlineProfilePage.h"
+#include "GameClient/SoloLan.h"
 #include "GameClient/SoloShell.h"
 #include "GameClient/WindowLayout.h"
 #include "GameNetwork/GameInfo.h"
@@ -78,8 +80,16 @@ static void lookAt( Int )
 	// the only seat taken is his own
 }
 
-static void drawUnderSeats( const OnlineBoard &, Real, Real, Real )
+/// the picked mission for two: a room of it on the LAN
+static void drawUnderSeats( const OnlineBoard &board, Real right, Real top, Real )
 {
+	enum { HEAD_AT = 22, WORDS_AT = 50, LINE = 23, LINES = 4, KEY_UNDER = 2, KEY_TALL = 42 };
+	board.head( 0, top + HEAD_AT, "GUI:SoloForTwo" );
+	const std::vector<UnicodeString> &words = homeLines( TheGameText->fetch( "GUI:SoloForTwoWords" ), homeFont( HOME_TAB_TEXT ), homePx( right ), LINES );
+	for (size_t i = 0; i < words.size(); ++i)
+		board.words( 0, top + WORDS_AT + i * LINE, words[ i ], HOME_TAB_TEXT, UIStyle::INK );
+	const Real key = top + WORDS_AT + words.size() * LINE + KEY_UNDER;
+	homeKey( board.pane, board.at( 0, key, right, key + KEY_TALL ), TheGameText->fetch( "GUI:SoloOpenOnLan" ), soloLanMission, 0, !TheGlobalData->m_noMultiplayer, HOME_TAB_TEXT );
 }
 
 static const MissionsActions ACTIONS = { won, openMissions, picked, lookAt, drawUnderSeats };

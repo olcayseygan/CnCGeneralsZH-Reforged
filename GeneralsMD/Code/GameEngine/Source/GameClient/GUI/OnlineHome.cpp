@@ -711,6 +711,18 @@ void homeCell( GameWindow *pane, const IRegion2D &at, HomePress press, Int index
 	s_cells.push_back( cell );
 }
 
+Bool homePressedTwice( Int index )
+{
+	enum { DOUBLE_CLICK_MS = 400 };
+	static Int s_pressed = 0;
+	static UnsignedInt s_pressedAt = 0;
+	const UnsignedInt now = Clock_Milliseconds();
+	const Bool twice = index == s_pressed && now - s_pressedAt < DOUBLE_CLICK_MS;
+	s_pressed = index;
+	s_pressedAt = twice ? 0 : now;		// a third click begins anew
+	return twice;
+}
+
 /// the topmost cell there: the last one drawn
 static const HomeCell *cellAt( GameWindow *pane, Int x, Int y )
 {
@@ -1134,6 +1146,42 @@ GameWindow *homeMakeEntry( GameWindow *parent, const char *name, GameWindow *own
 	return entry;
 }
 
+void homeSearchField( const IRegion2D &field, const GameWindow *entry )
+{
+	enum { LENS = 20, RADIUS = 5, HANDLE = 4, DARK = 200 };
+	homeFill( field, GameMakeColor( 0, 0, 0, DARK ) );
+	homeEdge( field, TheWindowManager->winGetFocus() == entry ? UIStyle::EDGE_LIT : UIStyle::EDGE );
+	const Int x = field.lo.x + homePx( (Real)LENS ) - 1, y = ( field.lo.y + field.hi.y ) / 2 - 1;
+	const Int radius = homePx( (Real)RADIUS ), reach = homePx( (Real)HANDLE );
+	const Int rim = REAL_TO_INT( radius * 0.7f );
+	homeRing( x, y, radius, UIStyle::MUTED );
+	TheDisplay->drawLine( x + rim, y + rim, x + rim + reach, y + rim + reach, max( 1.0f, homePx( 16.0f ) / 10.0f ), UIStyle::MUTED );
+}
+
+IRegion2D homeSearchWords( const IRegion2D &field )
+{
+	enum { PAST_LENS = 32 };
+	IRegion2D words = field;
+	words.lo.x += homePx( (Real)PAST_LENS );
+	return words;
+}
+
+void homeSearchEntry( GameWindow *entry, const IRegion2D &field, const UnicodeString &hint, Int mostCharacters )
+{
+	homeEntry( entry, homeSearchWords( field ), hint, mostCharacters );
+	// the field's ground and edge go round the lens as well
+	GadgetTextEntrySetEnabledColor( entry, WIN_COLOR_UNDEFINED );
+	GadgetTextEntrySetEnabledBorderColor( entry, WIN_COLOR_UNDEFINED );
+	GadgetTextEntrySetHiliteColor( entry, WIN_COLOR_UNDEFINED );
+	GadgetTextEntrySetHiliteBorderColor( entry, WIN_COLOR_UNDEFINED );
+}
+
+Bool homeSearchFinds( const UnicodeString &name, const UnicodeString &typed )
+{
+	const std::u16string whole( (const char16_t *)UIStyle::capitals( name ).str() );
+	return whole.find( (const char16_t *)UIStyle::capitals( typed ).str() ) != std::u16string::npos;
+}
+
 //-------------------------------------------------------------------------------------------------
 // Panes.
 //-------------------------------------------------------------------------------------------------
@@ -1491,6 +1539,14 @@ void homeStandingBar( GameWindow *pane, const IRegion2D &head, Int fadeTop, Int 
 	shade.hi.y = shade.lo.y + homePx( (Real)HEAD_FADE );
 	homeFade( shade, HEAD_DARK, 0, FALSE );
 	UIStyle::litLine( head.lo.x, head.lo.y, homePx( 2.0f ), ground.hi.y - head.lo.y, UIStyle::EDGE );
+}
+
+void homeStandingBar( GameWindow *pane, const Image *art, Int hostMode )
+{
+	enum { PICTURE = 290, FADE_FROM = 60, FADE_TO = 200 };
+	IRegion2D head = homeRect( HOME_BAR_LEFT, HOME_BAR_TOP, PLAY_RIGHT, HOME_BAR_TOP + PICTURE );
+	head.hi.x = homeWindowBox( pane ).hi.x;
+	homeStandingBar( pane, head, homeIn( head, 0, FADE_FROM, 0, 0 ).lo.y, homeIn( head, 0, FADE_TO, 0, 0 ).lo.y, art, hostMode );
 }
 
 void homeBarFold( GameWindow *pane, const IRegion2D &bar, HomePress close )

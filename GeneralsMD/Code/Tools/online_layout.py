@@ -136,7 +136,7 @@ def button(name, template, rect, label, tooltip=None):
 
 def entry(name, rect):
     """A text field cloned from the LAN lobby's chat line."""
-    return dict(name=name, template="TextEntryChat", donor="LanLobbyMenu", rect=rect, puts={"STATUS": "ENABLED"},
+    return dict(name=name, template="TextEntryChat", donor="LanLobbyMenuTouch", rect=rect, puts={"STATUS": "ENABLED"},
                 drops=("TEXT", "TOOLTIPTEXT"), align=False, beside=False)
 
 

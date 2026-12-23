@@ -66,6 +66,9 @@ extern void SoloSkirmishShutdown( WindowLayout *layout, void *userData );
 extern void SoloMissionsInit( WindowLayout *layout, void *userData );
 extern void SoloMissionsUpdate( WindowLayout *layout, void *userData );
 extern void SoloMissionsShutdown( WindowLayout *layout, void *userData );
+extern void SoloLanInit( WindowLayout *layout, void *userData );
+extern void SoloLanUpdate( WindowLayout *layout, void *userData );
+extern void SoloLanShutdown( WindowLayout *layout, void *userData );
 
 // Single Player Menu -----------------------------------------------------------------------------
 extern void SinglePlayerMenuInit( WindowLayout *layout, void *userData );

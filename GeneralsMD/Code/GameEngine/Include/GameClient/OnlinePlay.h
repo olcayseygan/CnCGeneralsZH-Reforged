@@ -62,11 +62,12 @@ struct OnlinePlayPage
 	void (*leave)( UIStyle::OnlineTab to );		///< the page's way to another tab, as its own tabs take it
 	Bool (*busy)( void );											///< the page waits for an answer of its own: PLAY waits with it.  NULL for never
 	Bool (*escape)( void );										///< an offline page's: closes the innermost thing open over it, FALSE when nothing was
+	void (*emptyLine)( void );								///< Enter on the chat line with nothing typed, or NULL
 	IRegion2D chat;														///< the chat line's place at 1080 (OnlineChat.h), empty for a page without it
 	IRegion2D leaveKey;												///< LEAVE MATCH's place at 1080 left of RECONNECT, empty for over it.  The page hides
 																						///< its own key there while OnlineGetRejoinable has a match
 
-	OnlinePlayPage() : parent( NULL ), tab( UIStyle::ONLINE_TAB_NONE ), menuBoard( FALSE ), leave( NULL ), busy( NULL ), escape( NULL )
+	OnlinePlayPage() : parent( NULL ), tab( UIStyle::ONLINE_TAB_NONE ), menuBoard( FALSE ), leave( NULL ), busy( NULL ), escape( NULL ), emptyLine( NULL )
 	{
 		chatAt( 0, 0, 0, 0 );
 		leaveKeyAt( 0, 0, 0, 0 );

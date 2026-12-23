@@ -64,10 +64,13 @@
 #include "GameNetwork/IPEnumeration.h"
 #include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/LANGameInfo.h"
+#include "GameNetwork/LanRoom.h"
 #include "GameNetwork/GameSpy/LobbyUtils.h"
 #include "GameClient/Display.h"
 #include "GameClient/DisplayStringManager.h"
 #include "GameClient/MenuBoxParts.h"
+#include "GameClient/SoloLan.h"
+#include "GameClient/SoloShell.h"
 #include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
 
@@ -1042,6 +1045,18 @@ void LanLobbyMenuShutdown( WindowLayout *layout, void *userData )
 }  // LanLobbyMenuShutdown
 
 
+void LanLobby_sayNoNetwork( void )
+{
+	LANSocketErrorDetected = FALSE;
+	DEBUG_LOG(("SOCKET ERROR!  BAILING!\n"));
+	UnicodeString text = TheGameText->fetch( "GUI:SocketError" );
+	// The socket opened, but the system put it on another adapter than the LAN IP chosen (issue 146).
+	const UnsignedInt redirectedIP = TheLAN->GetRedirectedIP();
+	if (redirectedIP)
+		text.format( TheGameText->fetch( "GUI:SocketRedirected" ).str(), LanAddressWords( TheLAN->GetLocalIP() ).str(), LanAddressWords( redirectedIP ).str() );
+	MessageBoxOk( TheGameText->fetch( "GUI:NetworkError" ), text, NULL );
+}
+
 //-------------------------------------------------------------------------------------------------
 /** Lan Lobby menu update method */
 //-------------------------------------------------------------------------------------------------
@@ -1073,21 +1088,7 @@ void LanLobbyMenuUpdate( WindowLayout * layout, void *userData)
 		syncLanPicked();
 
 	if (LANSocketErrorDetected == TRUE) {
-		LANSocketErrorDetected = FALSE;
-		DEBUG_LOG(("SOCKET ERROR!  BAILING!\n"));
-		// The socket opened, but the system put it on another adapter than the LAN IP chosen (issue 146).
-		const UnsignedInt redirectedIP = TheLAN->GetRedirectedIP();
-		if (redirectedIP)
-		{
-			const UnsignedInt askedIP = TheLAN->GetLocalIP();
-			UnicodeString asked, bound, text;
-			asked.format(u"%d.%d.%d.%d", askedIP >> 24, (askedIP >> 16) & 0xff, (askedIP >> 8) & 0xff, askedIP & 0xff);
-			bound.format(u"%d.%d.%d.%d", redirectedIP >> 24, (redirectedIP >> 16) & 0xff, (redirectedIP >> 8) & 0xff, redirectedIP & 0xff);
-			text.format(TheGameText->fetch("GUI:SocketRedirected").str(), asked.str(), bound.str());
-			MessageBoxOk(TheGameText->fetch("GUI:NetworkError"), text, NULL);
-		}
-		else
-			MessageBoxOk(TheGameText->fetch("GUI:NetworkError"), TheGameText->fetch("GUI:SocketError"), NULL);
+		LanLobby_sayNoNetwork();
 
 		// we have a socket problem, back out to the main menu.
 		TheWindowManager->winSendSystemMsg(buttonBack->winGetParent(), GBM_SELECTED,
@@ -1313,30 +1314,7 @@ WindowMsgHandledType LanLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 
 				if ( controlID == textEntryPlayerNameID )
 				{
-					// grab the user's name
-					txtInput.set(GadgetTextEntryGetText( textEntryPlayerName ));
-
-					// Clean up the text (remove leading/trailing chars, etc)
-					const WideChar *c = txtInput.str();
-					while (c && (WideCharIsSpace(*c)))
-						c++;
-
-					if (c)
-						txtInput = UnicodeString(c);
-					else
-						txtInput = UnicodeString::TheEmptyString;
-
-					while (txtInput.getLength() > g_lanPlayerNameLength)
-						txtInput.removeLastChar();
-					
-					if (!txtInput.isEmpty() && txtInput.getCharAt(txtInput.getLength()-1) == u',')
-						txtInput.removeLastChar(); // we use , for strtok's so we can't allow them in names.  :(
-
-					if (!txtInput.isEmpty() && txtInput.getCharAt(txtInput.getLength()-1) == u':')
-						txtInput.removeLastChar(); // we use : for strtok's so we can't allow them in names.  :(
-
-					if (!txtInput.isEmpty() && txtInput.getCharAt(txtInput.getLength()-1) == u';')
-						txtInput.removeLastChar(); // we use ; for strtok's so we can't allow them in names.  :(
+					txtInput = LanNameTyped(GadgetTextEntryGetText( textEntryPlayerName ));
 
 					// send it over the network
 					if (!txtInput.isEmpty())
@@ -1412,6 +1390,8 @@ WindowMsgHandledType LanLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 	 controls pressed the way a click presses them, so the lobby keeps every rule it has. */
 Bool LanLobby_isUp( void )
 {
+	if (!TouchUI_enabled())
+		return soloLanListUp();
 	WindowLayout *top = TheShell ? TheShell->top() : NULL;
 	if (top == NULL || TheLAN == NULL || LANbuttonPushed || LANisShuttingDown || parentLanLobby == NULL)
 		return FALSE;
@@ -1423,12 +1403,20 @@ Bool LanLobby_isUp( void )
 /// Create Game answered Classic: the mode question's answer goes straight to the call it makes
 void LanLobby_host( void )
 {
-	hostRoom( HOST_MODE_CLASSIC );
+	if (TouchUI_enabled())
+		hostRoom( HOST_MODE_CLASSIC );
+	else
+		soloLanHost( HOST_MODE_CLASSIC );
 }
 
 /// the name box typed into and left, which sends the cleaned name out (GEM_UPDATE_TEXT above)
 void LanLobby_setName( const UnicodeString &name )
 {
+	if (!TouchUI_enabled())
+	{
+		soloLanSetName( name );
+		return;
+	}
 	GadgetTextEntrySetText( textEntryPlayerName, name );
 	TheWindowManager->winSendSystemMsg( textEntryPlayerName->winGetOwner(), GEM_UPDATE_TEXT,
 																			(WindowMsgData)textEntryPlayerName, 0 );
@@ -1437,5 +1425,8 @@ void LanLobby_setName( const UnicodeString &name )
 /// Back: to the main menu
 void LanLobby_back( void )
 {
-	TheWindowManager->winSendSystemMsg( buttonBack->winGetOwner(), GBM_SELECTED, (WindowMsgData)buttonBack, buttonBackID );
+	if (TouchUI_enabled())
+		TheWindowManager->winSendSystemMsg( buttonBack->winGetOwner(), GBM_SELECTED, (WindowMsgData)buttonBack, buttonBackID );
+	else
+		soloGo( UIStyle::SOLO_TAB_HOME );
 }

@@ -36,26 +36,42 @@
 #ifndef _ONLINE_CHAT_H_
 #define _ONLINE_CHAT_H_
 
+#include <vector>
+
 #include "Common/UnicodeString.h"
 #include "GameClient/OnlinePlay.h"
 
 class PlayerInfo;
 
-enum OnlineChatChannel { ONLINE_CHAT_PARTY, ONLINE_CHAT_ROOM, ONLINE_CHAT_CLAN, ONLINE_CHAT_GENERAL, ONLINE_CHAT_CHANNELS };
+/// the LAN's two after the service's: a page has the ones or the others
+enum OnlineChatChannel
+{
+	ONLINE_CHAT_PARTY, ONLINE_CHAT_ROOM, ONLINE_CHAT_CLAN, ONLINE_CHAT_GENERAL, ONLINE_CHAT_LAN_ROOM, ONLINE_CHAT_LAN,
+	ONLINE_CHAT_CHANNELS
+};
 
 /// a line said on a channel, unless the player ignores who said it or filters it out
 void onlineChatSaid( OnlineChatChannel channel, const PlayerInfo &who, const UnicodeString &text );
 /// a grey line of nobody's: somebody joined, somebody left
 void onlineChatHappened( OnlineChatChannel channel, const UnicodeString &text );
+/// the channel TheLAN's player stands in, his room's or the network's; and a line said there by the machine at ip
+OnlineChatChannel onlineChatOnLan( void );
+void onlineChatSaidOnLan( UnsignedInt ip, const UnicodeString &name, const UnicodeString &text );
+/// every line a channel keeps, "name: words" where somebody said it
+void onlineChatLines( OnlineChatChannel channel, std::vector<UnicodeString> &lines );
 
 /// what else opens over the page closes the chat, and closes itself while the chat is open
 Bool onlineChatOpen( void );
 void onlineChatClose( void );
 /// opened on that channel
 void onlineChatShow( OnlineChatChannel channel );
-/// where the line stands: the page's place, left of the open room's bar and over its dark, or not at all
-enum OnlineChatPlace { ONLINE_CHAT_ON_PAGE, ONLINE_CHAT_BY_ROOM, ONLINE_CHAT_AWAY };
+/// where the line stands: the page's place, the same under a log the page draws for good, so that no panel opens,
+/// left of the open room's bar and over its dark, or not at all
+enum OnlineChatPlace { ONLINE_CHAT_ON_PAGE, ONLINE_CHAT_UNDER_LOG, ONLINE_CHAT_BY_ROOM, ONLINE_CHAT_AWAY };
 void onlineChatStand( OnlineChatPlace place );
+/// that log in the page's own draw, its last line at the box's foot, and the page's wheel over it
+void onlineChatLog( const IRegion2D &box );
+void onlineChatTurnLog( Int lines );
 
 /// no chat room is held and joinBestGroupRoom would ask for one: its answer comes.  Else none ever would
 Bool onlineChatRoomToJoin( void );

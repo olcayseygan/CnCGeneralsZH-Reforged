@@ -22,8 +22,13 @@
 
 #include "GameNetwork/RoomPicks.h"
 
+#include <set>
+
+#include "Common/GlobalData.h"
 #include "Common/PlayerTemplate.h"
 #include "GameClient/DirectStrikeLayout.h"
+#include "GameClient/GameText.h"
+#include "GameClient/MapUtil.h"
 #include "GameNetwork/GameInfo.h"
 #include "GameNetwork/GUIUtil.h"
 #include "GameNetwork/GameSpy/LobbyUtils.h"
@@ -201,4 +206,84 @@ Bool RoomFitMode( GameInfo *game )
 			changed = FitDeathmatchRoom( game ) || changed;
 			return FitRandomMapToRoom( game ) || changed;
 	}
+}
+
+Bool RoomMapTravels( const GameInfo *game )
+{
+	const MapMetaData *map = TheMapCache->findMap( game->getMap() );
+	return map ? !map->m_isOfficial : WouldMapTransfer( game->getMap() );
+}
+
+void RoomSettle( GameInfo *game )
+{
+	for (Int seat = 1; seat < MAX_SLOTS; ++seat)
+		game->getSlot( seat )->setState( SLOT_OPEN );
+	if (const MapMetaData *map = TheMapCache->findMap( game->getMap() ))
+	{
+		game->getSlot( 0 )->setMapAvailability( TRUE );
+		game->setMapCRC( map->m_CRC );
+		game->setMapSize( map->m_filesize );
+		game->adjustSlotsForMap();
+	}
+	switch (RoomModeOf( game ))
+	{
+		case HOST_MODE_DIRECT_STRIKE:
+			FitDirectStrikeRoom( game );
+			game->setGameSpeedPercent( RETAIL_GAME_SPEED_PERCENT );		// whatever the host's last Classic room played
+			break;
+		case HOST_MODE_APOCALYPSE:
+			FitApocalypseRoom( game );
+			break;
+		case HOST_MODE_AOD:
+			FitAodRoom( game );
+			break;
+		case HOST_MODE_KOTH:
+			FitKothRoom( game );
+			break;
+		case HOST_MODE_COOP:		// two seats, whatever the mission's map has
+			for (Int seat = 1; seat < MAX_SLOTS; ++seat)
+				game->getSlot( seat )->setState( seat < COOP_SEATS ? SLOT_OPEN : SLOT_CLOSED );
+			break;
+		default:
+			break;
+	}
+	FitDeathmatchRoom( game );
+}
+
+UnicodeString RoomStartRefusal( const GameInfo *game, Int &sides )
+{
+	Int players = 0, humans = 0, alone = 0;
+	std::set<Int> teams;
+	for (Int seat = 0; seat < MAX_SLOTS; ++seat)
+	{
+		const GameSlot *slot = game->getConstSlot( seat );
+		if (!slot->isOccupied() || slot->getPlayerTemplate() == PLAYERTEMPLATE_OBSERVER)
+			continue;
+		humans += slot->isHuman() ? 1 : 0;
+		players += game->getCaptain() && game->isCaptainMate( seat ) ? 0 : 1;		// one flag's team takes one start
+		if (slot->getTeamNumber() >= 0)
+			teams.insert( slot->getTeamNumber() );
+		else
+			++alone;
+	}
+	sides = alone + (Int)teams.size();
+
+	const char *refusal = game->getCaptain() ? game->captainStartRefusal() : NULL;
+	if (refusal == NULL && game->getSmallMap())
+		refusal = game->smallMapStartRefusal();
+	if (refusal)
+		return TheGameText->fetch( refusal );
+	UnicodeString words;
+	const MapMetaData *map = TheMapCache->findMap( game->getMap() );
+	const Int starts = map ? map->m_numPlayers : 0, least = TheGlobalData->m_netMinPlayers;
+	// a mission seats its two on its one country, however many starts its map has
+	if (game->getCoopKind() <= 0 && starts < players)
+		words.format( TheGameText->fetch( "LAN:TooManyPlayers" ), starts );
+	else if (least && !humans)
+		words = TheGameText->fetch( "GUI:NeedHumanPlayers" );
+	else if (players < least)
+		words.format( TheGameText->fetch( "LAN:NeedMorePlayers" ), players );
+	else if (sides < least)
+		words = TheGameText->fetch( "LAN:NeedMoreTeams" );
+	return words;
 }

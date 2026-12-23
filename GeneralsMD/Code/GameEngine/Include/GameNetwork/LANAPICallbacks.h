@@ -42,6 +42,10 @@
 // LAN API Singleton ----------------------------------------------------------------------
 extern LANAPI *TheLAN;
 
+// LANAPI::update sets it when the lobby's socket fails, and the page that sees it says so and goes
+extern Bool LANSocketErrorDetected;
+void LanLobby_sayNoNetwork( void );
+
 //external declarations of the Gadgets the callbacks can use
 // LanLobby
 extern NameKeyType listboxChatWindowID;

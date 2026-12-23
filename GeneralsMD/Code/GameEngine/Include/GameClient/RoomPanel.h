@@ -47,6 +47,7 @@ struct RoomPanelFacts
 {
 	GameInfo *game;
 	Bool isSkirmish;								///< nobody but the player: the bar that stands
+	Bool isListed;									///< somebody else's game, not joined: its seats without a mark or a key (roomPanelListed)
 	UnicodeString name;							///< the room's own, empty on a LAN; a skirmish's map or mode
 	UnicodeString mode;							///< the mode's name
 	Int hostMode;										///< and its HostGameMode, for the painting
@@ -72,7 +73,7 @@ struct RoomPanelActions
 	void (*kick)( Int seat );										///< the player there is about to lose it
 	void (*go)( void );													///< START or READY
 	void (*leave)( void );											///< LEAVE ROOM; a skirmish's PRESETS
-	void (*folded)( void );											///< the player folded the bar
+	void (*folded)( void );											///< the player folded the bar, NULL for one that stays open as long as its room
 	// NULL where nobody has an account
 	void (*invite)( void );
 	void (*profile)( Int seat );
@@ -93,6 +94,10 @@ Bool roomPanelEscape( void );
 Bool roomPanelBusy( void );
 /// that seat's card opens, as a press on the seat does
 void roomPanelShowSeat( Int seat );
+
+/// what a list's picked game is and who sits in it, in the page's own standing bar; and the wheel over its seats
+void roomPanelListed( GameWindow *pane, const RoomPanelFacts &facts );
+void roomPanelTurnListed( Int lines );
 
 /// for RoomPanelActions::page: the map card with its search field and list, the rules card in its groups, and rules
 /// one under another from left and top in a box

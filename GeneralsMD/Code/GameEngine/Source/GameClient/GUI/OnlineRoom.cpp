@@ -25,7 +25,6 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
 #include <iterator>
-#include <set>
 #include <vector>
 
 #include "Lib/Clock.h"
@@ -111,13 +110,6 @@ static Int accountOf( const GameSlot &slot )
 	return found != people->end() ? found->second.m_profileID : 0;
 }
 
-/// one who lacks the room's map gets it from the host as the match starts
-static Bool mapTravels( void )
-{
-	const MapMetaData *map = TheMapCache->findMap( room()->getMap() );
-	return map ? !map->m_isOfficial : WouldMapTransfer( room()->getMap() );
-}
-
 //-------------------------------------------------------------------------------------------------
 // What is said: the grey lines of the room's chat, and the messages between the seats.
 //-------------------------------------------------------------------------------------------------
@@ -144,7 +136,7 @@ static void tellMapMissing( const GameSlot *other )
 {
 	static const char *const HIS[] = { "GUI:PlayerMapDiffers", "GUI:PlayerNoMapWillTransfer", "GUI:PlayerNoMap" };
 	static const char *const MINE[] = { "GUI:LocalPlayerMapDiffers", "GUI:LocalPlayerNoMapWillTransfer", "GUI:LocalPlayerNoMap" };
-	const Int why = isGeneratedMapPath( room()->getMap() ) ? 0 : mapTravels() ? 1 : 2;
+	const Int why = isGeneratedMapPath( room()->getMap() ) ? 0 : RoomMapTravels( room() ) ? 1 : 2;
 	const UnicodeString map = homeMapName( room()->getMap() );
 	UnicodeString line;
 	if (other)
@@ -482,38 +474,7 @@ static void openHosted( GameSpyStagingRoom *game )
 	if (game->oldFactionsOnly() && army && !army->isOldFaction())
 		mine->setPlayerTemplate( PLAYERTEMPLATE_RANDOM );
 
-	for (Int seat = 1; seat < MAX_SLOTS; ++seat)
-		game->getSlot( seat )->setState( SLOT_OPEN );
-	if (const MapMetaData *map = TheMapCache->findMap( game->getMap() ))
-	{
-		mine->setMapAvailability( TRUE );
-		game->setMapCRC( map->m_CRC );
-		game->setMapSize( map->m_filesize );
-		game->adjustSlotsForMap();
-	}
-	switch (RoomModeOf( game ))
-	{
-		case HOST_MODE_DIRECT_STRIKE:
-			FitDirectStrikeRoom( game );
-			game->setGameSpeedPercent( RETAIL_GAME_SPEED_PERCENT );		// off the online default, so it goes out as SP=100
-			break;
-		case HOST_MODE_APOCALYPSE:
-			FitApocalypseRoom( game );
-			break;
-		case HOST_MODE_AOD:
-			FitAodRoom( game );
-			break;
-		case HOST_MODE_KOTH:
-			FitKothRoom( game );
-			break;
-		case HOST_MODE_COOP:		// two seats, whatever the mission's map has
-			for (Int seat = 1; seat < MAX_SLOTS; ++seat)
-				game->getSlot( seat )->setState( seat < COOP_SEATS ? SLOT_OPEN : SLOT_CLOSED );
-			break;
-		default:
-			break;
-	}
-	FitDeathmatchRoom( game );
+	RoomSettle( game );
 }
 
 /// a guest's first wishes, as he played last
@@ -636,46 +597,6 @@ static Bool fitRoom( void )
 // START and READY.
 //-------------------------------------------------------------------------------------------------
 
-/// why the room as it stands cannot start, empty when it can; sides: how many would play against each other
-static UnicodeString startRefusal( Int &sides )
-{
-	const GameSpyStagingRoom *game = room();
-	Int players = 0, humans = 0, alone = 0;
-	std::set<Int> teams;
-	for (Int seat = 0; seat < MAX_SLOTS; ++seat)
-	{
-		const GameSlot *slot = game->getConstSlot( seat );
-		if (!slot->isOccupied() || slot->getPlayerTemplate() == PLAYERTEMPLATE_OBSERVER)
-			continue;
-		humans += slot->isHuman() ? 1 : 0;
-		players += game->getCaptain() && game->isCaptainMate( seat ) ? 0 : 1;		// one flag's team takes one start
-		if (slot->getTeamNumber() >= 0)
-			teams.insert( slot->getTeamNumber() );
-		else
-			++alone;
-	}
-	sides = alone + (Int)teams.size();
-
-	const char *refusal = game->getCaptain() ? game->captainStartRefusal() : NULL;
-	if (refusal == NULL && game->getSmallMap())
-		refusal = game->smallMapStartRefusal();
-	if (refusal)
-		return TheGameText->fetch( refusal );
-	UnicodeString words;
-	const MapMetaData *map = TheMapCache->findMap( game->getMap() );
-	const Int starts = map ? map->m_numPlayers : 0, least = TheGlobalData->m_netMinPlayers;
-	// a mission seats its two on its one country, however many starts its map has
-	if (game->getCoopKind() <= 0 && starts < players)
-		words.format( TheGameText->fetch( "LAN:TooManyPlayers" ), starts );
-	else if (least && !humans)
-		words = TheGameText->fetch( "GUI:NeedHumanPlayers" );
-	else if (players < least)
-		words.format( TheGameText->fetch( "LAN:NeedMorePlayers" ), players );
-	else if (sides < least)
-		words = TheGameText->fetch( "LAN:NeedMoreTeams" );
-	return words;
-}
-
 static void pressStart( void )
 {
 	// a seat changed since the last pass: everybody gets the new map first
@@ -690,7 +611,7 @@ static void pressStart( void )
 		if (!slot->isHuman())
 			continue;
 		// a generated map that came out different on a seat splits the match at the first check, accepted or not
-		const Bool missing = !slot->hasMap() && ( generated || ( !slot->isAccepted() && !mapTravels() ) );
+		const Bool missing = !slot->hasMap() && ( generated || ( !slot->isAccepted() && !RoomMapTravels( game ) ) );
 		ready = ready && slot->isAccepted() && !( missing && generated );
 		if (!missing)
 			continue;
@@ -698,7 +619,7 @@ static void pressStart( void )
 		mapsHere = FALSE;
 	}
 	Int sides;
-	const UnicodeString refusal = startRefusal( sides );
+	const UnicodeString refusal = RoomStartRefusal( room(), sides );
 	if (!refusal.isEmpty())
 	{
 		tell( refusal );
@@ -768,7 +689,7 @@ static void takeStartRefusal( void )
 static Bool seatOpen( void )
 {
 	const GameSlot *slot = mySlot();
-	return hosting() || ( s_seated && slot && !slot->isAccepted() && ( slot->hasMap() || mapTravels() ) );
+	return hosting() || ( s_seated && slot && !slot->isAccepted() && ( slot->hasMap() || RoomMapTravels( room() ) ) );
 }
 
 static void pressGo( void )

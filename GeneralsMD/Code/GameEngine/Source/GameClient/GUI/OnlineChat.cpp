@@ -41,6 +41,7 @@
 #include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
 #include "GameNetwork/GameSpyOverlay.h"
+#include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/GameSpy/GSConfig.h"
 #include "GameNetwork/GameSpy/LobbyUtils.h"
 #include "GameNetwork/GameSpy/PeerDefs.h"
@@ -122,7 +123,63 @@ static void clanPeople( std::vector<OnlinePartyMember> &people )
 			people.push_back( personOf( s_clan.members[ i ] ) );
 }
 
-/// General is the last, and always his: what is in front falls back to it
+static OnlinePlayPage s_page;
+
+/// the offline shell's LAN page has the chat: TheLAN's two channels, and no service
+static Bool onLan( void )
+{
+	return s_page.tab == UIStyle::SOLO_TAB_LAN;
+}
+
+/// a LAN player is his machine's address, as an online one is his account
+static Int myId( void )
+{
+	return onLan() ? (Int)TheLAN->GetLocalIP() : TheGameSpyInfo->getLocalProfileID();
+}
+
+static LANGameInfo *lanRoom( void )
+{
+	return TheLAN ? TheLAN->GetMyGame() : NULL;
+}
+
+static Bool inLanRoom( void )
+{
+	return lanRoom() != NULL;
+}
+
+static Bool inLanLobby( void )
+{
+	return !inLanRoom();
+}
+
+static void sayOnLan( const UnicodeString &text )
+{
+	TheLAN->RequestChat( text, LANAPIInterface::LANCHAT_NORMAL );
+}
+
+static OnlinePartyMember personOnLan( UnsignedInt ip, const UnicodeString &name )
+{
+	OnlinePartyMember person;
+	person.id = (Int)ip;
+	person.nick = OnlineNickBytes( name );
+	return person;
+}
+
+static void lanRoomPeople( std::vector<OnlinePartyMember> &people )
+{
+	for (Int seat = 0; inLanRoom() && seat < MAX_SLOTS; ++seat)
+		if (const GameSlot *slot = lanRoom()->getConstSlot( seat ))
+			if (slot->isHuman())
+				people.push_back( personOnLan( slot->getIP(), slot->getName() ) );
+}
+
+static void lanLobbyPeople( std::vector<OnlinePartyMember> &people )
+{
+	for (LANPlayer *player = TheLAN->getLobbyPlayers(); player; player = player->getNext())
+		people.push_back( personOnLan( player->getIP(), player->getName() ) );
+}
+
+/// General and the LAN's own are always his: what is in front falls back to them
 static const struct
 {
 	const char *name;
@@ -134,7 +191,19 @@ static const struct
 	{ "GUI:OnlineHubParty", inParty, always, OnlineSayToParty, partyPeople },
 	{ "GUI:RoomWord", onlineRoomLive, always, sayToRoom, onlineRoomPeople },
 	{ "GUI:OnlineSectionClan", inClan, always, OnlineSayToClan, clanPeople },
-	{ "GUI:OnlineLobbyRoomGeneral", always, inChatRoom, sayToRoom, chatRoomPeople } };
+	{ "GUI:OnlineLobbyRoomGeneral", always, inChatRoom, sayToRoom, chatRoomPeople },
+	{ "GUI:RoomWord", inLanRoom, always, sayOnLan, lanRoomPeople },
+	{ "GUI:SoloTabLan", inLanLobby, always, sayOnLan, lanLobbyPeople } };
+
+static Bool isOfPage( Int channel )
+{
+	return ( channel >= ONLINE_CHAT_LAN_ROOM ) == onLan();
+}
+
+static OnlineChatChannel homeChannel( void )
+{
+	return onLan() ? ONLINE_CHAT_LAN : ONLINE_CHAT_GENERAL;
+}
 
 struct ChatLine
 {
@@ -147,7 +216,6 @@ struct ChatLine
 	ChatLine() : speaker( 0 ), room( 0 ), before( 0 ) {}
 };
 
-static OnlinePlayPage s_page;
 static OnlineChatPlace s_place = ONLINE_CHAT_ON_PAGE;
 static GameWindow *s_line = NULL;							///< the closed line, NULL while no page has the chat
 static GameWindow *s_panel = NULL;						///< what opens over it
@@ -156,7 +224,7 @@ static GameWindow *s_entry = NULL;
 // the player's, from page to page
 static Int s_account = 0;
 static std::vector<ChatLine> s_lines[ ONLINE_CHAT_CHANNELS ];
-static Bool s_had[ ONLINE_CHAT_CHANNELS ] = { FALSE, FALSE, FALSE, TRUE };
+static Bool s_had[ ONLINE_CHAT_CHANNELS ] = { FALSE, FALSE, FALSE, TRUE, FALSE, FALSE };
 static Bool s_unread[ ONLINE_CHAT_CHANNELS ];
 static OnlineChatChannel s_front = ONLINE_CHAT_GENERAL;
 static UnicodeString s_heard;									///< the last line of the front channel while the panel was closed, shown where he types
@@ -260,7 +328,7 @@ static void bringToFront( Int channel )
 
 static void openPanel( void )
 {
-	if (onlinePlayWaiting() || ( s_page.busy && s_page.busy() ))
+	if (s_place == ONLINE_CHAT_UNDER_LOG || onlinePlayWaiting() || ( s_page.busy && s_page.busy() ))
 		return;
 	// on a phone the field alone brings the keyboard up
 	const Bool typing = !TouchUI_enabled() || TheWindowManager->winGetFocus() == s_entry;
@@ -304,6 +372,8 @@ static void sayTyped( void )
 	GadgetTextEntrySetText( s_entry, UnicodeString::TheEmptyString );
 	if (!text.isEmpty())
 		CHANNELS[ s_front ].say( text );
+	else if (s_page.emptyLine)
+		s_page.emptyLine();
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -324,28 +394,58 @@ static void showHeard( OnlineChatChannel channel, const UnicodeString &words )
 {
 	if (channel != s_front)
 		s_unread[ channel ] = TRUE;
-	else if (!onlineChatOpen())
+	else if (!onlineChatOpen() && s_place != ONLINE_CHAT_UNDER_LOG)
 		s_heard = words;
 	showLine();
+}
+
+static UnicodeString wordsOf( const ChatLine &line )
+{
+	UnicodeString words = line.text;
+	if (line.speaker)
+		words.format( u"%s: %s", fromServer( line.nick ).str(), line.text.str() );
+	return words;
+}
+
+static void said( OnlineChatChannel channel, const OnlinePartyMember &who, const UnicodeString &text )
+{
+	ChatLine line;
+	line.speaker = who.id;
+	line.nick = who.nick;
+	for (const WideChar *c = text.str(); *c; ++c)		// one line, whatever a client sends
+		line.text.concat( *c < u' ' ? u' ' : *c );
+	TheLanguageFilter->filterLine( line.text );
+	keepLine( channel, line );
+	// what online_check.py reads to know a line reached the chat, not only the log
+	DEBUG_LOG(("ONLINE CHATBOX row=%d from=%s text=%s\n", (Int)s_lines[ channel ].size() - 1, who.nick.str(),
+		WideCharAsUtf8( line.text.str() ).str()));
+	showHeard( channel, wordsOf( line ) );
 }
 
 void onlineChatSaid( OnlineChatChannel channel, const PlayerInfo &who, const UnicodeString &text )
 {
 	if (TheGameSpyInfo->isChatRefused( who, text ))
 		return;
-	ChatLine line;
-	line.speaker = who.m_profileID;
-	line.nick = who.m_name;
-	for (const WideChar *c = text.str(); *c; ++c)		// one line, whatever a client sends
-		line.text.concat( *c < u' ' ? u' ' : *c );
-	TheLanguageFilter->filterLine( line.text );
-	keepLine( channel, line );
-	// what online_check.py reads to know a line reached the chat, not only the log
-	DEBUG_LOG(("ONLINE CHATBOX row=%d from=%s text=%s\n", (Int)s_lines[ channel ].size() - 1, who.m_name.str(),
-		WideCharAsUtf8( line.text.str() ).str()));
-	UnicodeString words;
-	words.format( u"%s: %s", fromServer( line.nick ).str(), line.text.str() );
-	showHeard( channel, words );
+	OnlinePartyMember speaker;
+	speaker.id = who.m_profileID;
+	speaker.nick = who.m_name;
+	said( channel, speaker, text );
+}
+
+OnlineChatChannel onlineChatOnLan( void )
+{
+	return inLanRoom() ? ONLINE_CHAT_LAN_ROOM : ONLINE_CHAT_LAN;
+}
+
+void onlineChatSaidOnLan( UnsignedInt ip, const UnicodeString &name, const UnicodeString &text )
+{
+	said( onlineChatOnLan(), personOnLan( ip, name ), text );
+}
+
+void onlineChatLines( OnlineChatChannel channel, std::vector<UnicodeString> &lines )
+{
+	for (size_t i = 0; i < s_lines[ channel ].size(); ++i)
+		lines.push_back( wordsOf( s_lines[ channel ][ i ] ) );
 }
 
 void onlineChatHappened( OnlineChatChannel channel, const UnicodeString &text )
@@ -379,11 +479,12 @@ static void loseChannel( Int channel )
 {
 	s_had[ channel ] = FALSE;
 	s_unread[ channel ] = FALSE;
-	s_lines[ channel ].clear();
+	if (channel != ONLINE_CHAT_LAN)		// the network's talk is there again after a game
+		s_lines[ channel ].clear();
 	if (s_front != channel)
 		return;
 	GadgetTextEntrySetText( s_entry, UnicodeString::TheEmptyString );		// words meant for that one
-	bringToFront( ONLINE_CHAT_GENERAL );
+	bringToFront( homeChannel() );
 }
 
 static Bool isAmong( const std::vector<OnlinePartyMember> &people, Int id )
@@ -538,7 +639,7 @@ static void frontPeople( std::vector<OnlinePartyMember> &people )
 {
 	CHANNELS[ s_front ].people( people );
 	for (size_t i = 0; i < people.size(); ++i)
-		if (people[ i ].id == TheGameSpyInfo->getLocalProfileID())
+		if (people[ i ].id == myId())
 		{
 			std::rotate( people.begin(), people.begin() + i, people.begin() + i + 1 );
 			return;
@@ -558,14 +659,19 @@ static void pressPerson( Int id )
 		}
 }
 
+void onlineChatTurnLog( Int lines )
+{
+	enum { WHEEL_ROWS = 3 };
+	s_back = max( 0, s_back - lines * ( TouchUI_enabled() ? 1 : WHEEL_ROWS ) );
+}
+
 /// the list under the pointer; each draw keeps its own in bounds
 static void scrollPanel( Int lines )
 {
-	enum { WHEEL_ROWS = 3 };
 	if (TheMouse->getMouseStatus()->pos.x >= chatPanel().people.lo.x)
 		s_peopleFirst = max( 0, s_peopleFirst + lines );
 	else
-		s_back = max( 0, s_back - lines * ( TouchUI_enabled() ? 1 : WHEEL_ROWS ) );
+		onlineChatTurnLog( lines );
 }
 
 static void drawLine( GameWindow *pane, const IRegion2D &line )
@@ -581,9 +687,13 @@ static void drawLine( GameWindow *pane, const IRegion2D &line )
 	const Int name = homeWords( TheGameText->fetch( CHANNELS[ s_front ].name ), homeFont( UIStyle::MENU_TEXT_BODY, TRUE ), left, middle, UIStyle::INK );
 	if (unreadElsewhere())
 		homeDot( left + name + homePx( 8.0f ), middle, UIStyle::EDGE_LIT );
-	IRegion2D chevron = key;
-	chevron.lo.x = key.hi.x - homePx( 38.0f );
-	homeMark( chevron, HOME_MARK_OPEN, homeHovered( pane, key ) ? UIStyle::INK : UIStyle::MUTED );
+	const Bool opens = s_place != ONLINE_CHAT_UNDER_LOG;
+	if (opens)
+	{
+		IRegion2D chevron = key;
+		chevron.lo.x = key.hi.x - homePx( 38.0f );
+		homeMark( chevron, HOME_MARK_OPEN, homeHovered( pane, key ) ? UIStyle::INK : UIStyle::MUTED );
+	}
 	if (key.hi.x < line.hi.x)
 	{
 		IRegion2D rule = key;
@@ -592,7 +702,8 @@ static void drawLine( GameWindow *pane, const IRegion2D &line )
 		rule.hi.y -= homePx( 10.0f );
 		homeFill( rule, UIStyle::FRAME );
 	}
-	homeCell( pane, key, pressChat );
+	if (opens)
+		homeCell( pane, key, pressChat );
 }
 
 static void drawClosedLine( GameWindow *window, WinInstanceData *instData )
@@ -662,14 +773,21 @@ static Int badgeSize( void )
 	return homePx( 18.0f );
 }
 
+/// anybody on a LAN may call himself what he likes, and has nobody's badges for it
+static AsciiString badgeNick( const ChatLine &line )
+{
+	return onLan() ? AsciiString::TheEmptyString : line.nick;
+}
+
 static Int badgesBefore( const ChatLine &line )
 {
 	enum { BADGE_GAP = 6 };
-	const Int wide = UIStyle::badgesWidth( line.nick, badgeSize() );
+	const Int wide = UIStyle::badgesWidth( badgeNick( line ), badgeSize() );
 	return wide > 0 ? wide + homePx( (Real)BADGE_GAP ) : 0;
 }
 
-static void drawLog( const IRegion2D &at )
+/// a few lines stand under the box's head, or over its foot
+static void drawLog( const IRegion2D &at, Bool overFoot )
 {
 	enum { NAME_GAP = 5 };		// and the space the text begins with
 	GameFont *font = homeFont( UIStyle::MENU_TEXT_BODY );
@@ -689,6 +807,7 @@ static void drawLog( const IRegion2D &at )
 	s_rowsBefore = all;
 	s_back = max( 0, min( s_back, all - fit ) );
 	const Int first = max( 0, all - fit - s_back ), end = min( all, first + fit );
+	const Real above = overFoot ? homeUnits( at.hi.y - at.lo.y ) - ( end - first ) * ROW_PITCH : 0.0f;
 
 	Int row = 0;
 	for (size_t i = 0; i < lines.size(); ++i)
@@ -698,13 +817,13 @@ static void drawLog( const IRegion2D &at )
 		{
 			if (row < first || row >= end)
 				continue;
-			const Int middle = homeIn( at, 0, ( row - first ) * ROW_PITCH + ROW_PITCH / 2.0f, 0, 0 ).lo.y;
+			const Int middle = homeIn( at, 0, above + ( row - first ) * ROW_PITCH + ROW_PITCH / 2.0f, 0, 0 ).lo.y;
 			const Bool named = part == 0 && line.speaker != 0;
 			if (named)
 			{
-				UIStyle::drawBadges( line.nick, at.lo.x, middle, badgeSize() );
+				UIStyle::drawBadges( badgeNick( line ), at.lo.x, middle, badgeSize() );
 				homeName( line.nick, UIStyle::MENU_TEXT_BODY, TRUE, at.lo.x + badgesBefore( line ), middle,
-					line.speaker == TheGameSpyInfo->getLocalProfileID() ? UIStyle::GOLD : UIStyle::EDGE_LIT, HOME_LEFT, 0 );
+					line.speaker == myId() ? UIStyle::GOLD : UIStyle::EDGE_LIT, HOME_LEFT, 0 );
 			}
 			homeWords( named ? UnicodeString( line.rows[ part ].str() + 1 ) : line.rows[ part ], font, at.lo.x + ( named ? line.before : 0 ), middle,
 				line.speaker ? UIStyle::INK : UIStyle::MUTED );
@@ -715,6 +834,25 @@ static void drawLog( const IRegion2D &at )
 		const Real wide = homeUnits( at.hi.x - at.lo.x );
 		homeScrollBar( homeIn( at, wide - 3, 0, wide, (Real)( fit * ROW_PITCH ) ), first, end, all );
 	}
+}
+
+void onlineChatLog( const IRegion2D &box )
+{
+	drawLog( box, TRUE );
+}
+
+/// an account's own picture; on a LAN the army of his seat
+static const Image *faceOf( const OnlinePartyMember &person )
+{
+	if (!onLan())
+		return homePlayerPortrait( person.id, person.nick );
+	for (Int seat = 0; inLanRoom() && seat < MAX_SLOTS; ++seat)
+	{
+		const GameSlot *slot = lanRoom()->getConstSlot( seat );
+		if (slot->isHuman() && (Int)slot->getIP() == person.id)
+			return homeArmyPortrait( slot->getPlayerTemplate() );
+	}
+	return NULL;
 }
 
 static void drawPeople( GameWindow *window, const IRegion2D &pane, const std::vector<OnlinePartyMember> &people )
@@ -730,11 +868,12 @@ static void drawPeople( GameWindow *window, const IRegion2D &pane, const std::ve
 		const OnlinePartyMember &person = people[ i ];
 		const Real top = ( i - s_peopleFirst ) * row, faceTop = top + ( row - face ) / 2;
 		const IRegion2D at = homeIn( pane, 0, top, right, top + row ), name = homeIn( pane, face + FACE_GAP, top, right, top + row );
-		const Color color = person.id == TheGameSpyInfo->getLocalProfileID() ? UIStyle::GOLD
-			: homeHovered( window, at ) ? UIStyle::EDGE_LIT : UIStyle::INK;
-		homePortrait( homePlayerPortrait( person.id, person.nick ), homeIn( pane, 0, faceTop, face, faceTop + face ) );
+		const Bool hasProfile = !onLan();
+		const Color color = person.id == myId() ? UIStyle::GOLD : hasProfile && homeHovered( window, at ) ? UIStyle::EDGE_LIT : UIStyle::INK;
+		homePortrait( faceOf( person ), homeIn( pane, 0, faceTop, face, faceTop + face ) );
 		homeName( person.nick, UIStyle::MENU_TEXT_HINT, FALSE, name.lo.x, ( at.lo.y + at.hi.y ) / 2, color, HOME_LEFT, name.hi.x - name.lo.x );
-		homeCell( window, at, pressPerson, person.id );
+		if (hasProfile)
+			homeCell( window, at, pressPerson, person.id );
 	}
 	if (all > fit)
 		homeScrollBar( homeIn( pane, right + 6, 0, right + SCROLL_BAR, fit * row ), s_peopleFirst, end, all );
@@ -775,8 +914,9 @@ static void drawPanel( GameWindow *window, WinInstanceData *instData )
 	std::vector<OnlinePartyMember> people;
 	frontPeople( people );
 	UnicodeString online;
-	online.format( TheGameText->fetch( s_front == ONLINE_CHAT_ROOM ? "GUI:RoomMapPlayers" : "GUI:FriendsOnline" ), (Int)people.size() );
-	if (s_front != ONLINE_CHAT_ROOM || people.size() > 1)		// "1 players" over a host still alone
+	const Bool isRoom = s_front == ONLINE_CHAT_ROOM || s_front == ONLINE_CHAT_LAN_ROOM;
+	online.format( TheGameText->fetch( isRoom ? "GUI:RoomMapPlayers" : "GUI:FriendsOnline" ), (Int)people.size() );
+	if (!isRoom || people.size() > 1)		// "1 players" over a host still alone
 		homeWords( online, homeFont( UIStyle::MENU_TEXT_HINT ), panel.people.lo.x, ( panel.head.lo.y + panel.head.hi.y ) / 2, UIStyle::MUTED );
 	IRegion2D close = panel.head;
 	close.lo.x = close.hi.x - homePx( TouchUI_enabled() ? (Real)TOUCH_CLOSE_WIDTH : (Real)CLOSE_WIDTH );
@@ -787,7 +927,7 @@ static void drawPanel( GameWindow *window, WinInstanceData *instData )
 	rule.lo.x = ( panel.log.hi.x + panel.people.lo.x ) / 2;
 	rule.hi.x = rule.lo.x + homePx( 1.0f );
 	homeFill( rule, UIStyle::FRAME );
-	drawLog( panel.log );
+	drawLog( panel.log, FALSE );
 	drawPeople( window, panel.people, people );
 	if (TouchUI_enabled())
 		drawLine( window, panel.line );
@@ -858,6 +998,8 @@ void onlineChatStand( OnlineChatPlace place )
 	s_line->winBringToTop();
 	s_panel->winBringToTop();
 	stand();
+	if (place == ONLINE_CHAT_UNDER_LOG)		// what was said is in sight, so he answers without a click
+		TheWindowManager->winSetFocus( s_entry );
 }
 
 void onlineChatAttach( const OnlinePlayPage &page )
@@ -867,23 +1009,23 @@ void onlineChatAttach( const OnlinePlayPage &page )
 	s_page = page;
 	s_place = ONLINE_CHAT_ON_PAGE;
 	s_roomAsked = FALSE;
-	if (s_account != TheGameSpyInfo->getLocalProfileID())
+	if (s_account != myId())
 	{
-		s_account = TheGameSpyInfo->getLocalProfileID();
+		s_account = myId();
 		for (Int each = 0; each < ONLINE_CHAT_CHANNELS; ++each)
 		{
 			s_lines[ each ].clear();
 			s_unread[ each ] = FALSE;
-			s_had[ each ] = each == ONLINE_CHAT_GENERAL;
+			s_had[ each ] = each == homeChannel();
 		}
-		s_front = ONLINE_CHAT_GENERAL;
+		s_front = homeChannel();
 		s_party.clear();
 		s_partyHeard = s_clanHeard = 0;
 		forgetClan();
 		s_heard.clear();
 		s_typed.clear();
 	}
-	if (s_lines[ ONLINE_CHAT_GENERAL ].empty())
+	if (!onLan() && s_lines[ ONLINE_CHAT_GENERAL ].empty())
 		keepMotd();
 
 	s_line = homeMakePane( page.parent, "OnlineChat.wnd:Line", chatSystem, drawClosedLine );
@@ -898,10 +1040,11 @@ void onlineChatTick( void )
 {
 	if (s_line == NULL)
 		return;
-	followClan();
+	if (!onLan())
+		followClan();
 	for (Int each = 0; each < ONLINE_CHAT_CHANNELS; ++each)
 	{
-		const Bool have = CHANNELS[ each ].have();
+		const Bool have = isOfPage( each ) && CHANNELS[ each ].have();
 		if (have && !s_had[ each ])
 		{
 			s_had[ each ] = TRUE;
@@ -911,9 +1054,10 @@ void onlineChatTick( void )
 		else if (!have && s_had[ each ])
 			loseChannel( each );
 	}
-	followParty();
+	if (!onLan())
+		followParty();
 	// the home and the custom games join the room among their own joins; a game being joined would be left for it
-	const Bool isAwaiting = s_page.busy && s_page.busy();
+	const Bool isAwaiting = onLan() || ( s_page.busy && s_page.busy() );
 	if (s_page.tab != UIStyle::ONLINE_TAB_HOME && s_page.tab != UIStyle::ONLINE_TAB_CUSTOM && !s_roomAsked && !isAwaiting && onlineChatRoomToJoin())
 	{
 		s_roomAsked = TRUE;

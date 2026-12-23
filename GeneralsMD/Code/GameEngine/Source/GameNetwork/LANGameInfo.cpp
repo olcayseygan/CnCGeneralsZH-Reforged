@@ -201,10 +201,8 @@ void LANGameInfo::resetAccepted( void )
 		if (TheLAN->GetMyGame() == this && TheLAN->AmIHost())
 			LANEnableStartButton(true);
 	}
-	for(int i = 0; i< MAX_SLOTS; i++)
-	{
-		m_LANSlot[i].unAccept();
-	}
+	// the host is ready by hosting, as in every other room
+	GameInfo::resetAccepted();
 }
 // Misc game-related functionality --------------------
 

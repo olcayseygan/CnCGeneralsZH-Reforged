@@ -48,6 +48,9 @@
 #include "GameClient/LanguageFilter.h"
 #include "GameClient/MapUtil.h"
 #include "GameClient/MessageBox.h"
+#include "GameClient/OnlineChat.h"
+#include "GameClient/SoloLan.h"
+#include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
 #include "GameLogic/GameLogic.h"
 #include "GameNetwork/FileTransfer.h"
@@ -775,12 +778,31 @@ void LANAPI::OnPlayerJoin( Int slot, UnicodeString playerName )
 /// the words of the last refused join, for -control's lan status (LanControl_command); emptied by its lan join
 UnicodeString TheLanJoinRefusal;
 
+/// the phone's room is a screen over its lobby; the offline shell's page opens its room itself, at its next pass
+static void openRoomScreen( void )
+{
+	if (!TouchUI_enabled())
+		return;
+	LANbuttonPushed = true;
+	TheShell->push( AsciiString("Menus/LanGameOptionsMenu.wnd") );
+}
+
+static void leaveRoomScreen( void )
+{
+	if (!TouchUI_enabled())
+	{
+		soloLanLeft();
+		return;
+	}
+	LANbuttonPushed = true;
+	TheShell->pop();
+}
+
 void LANAPI::OnGameJoin( ReturnType ret, LANGameInfo *theGame )
 {
 	if (ret == RET_OK)
 	{
-		LANbuttonPushed = true;
-		TheShell->push( AsciiString("Menus/LanGameOptionsMenu.wnd") );
+		openRoomScreen();
 		//lanUpdateSlotList();
 
 		LANPreferences pref;
@@ -820,9 +842,8 @@ void LANAPI::OnHostLeave( void )
 	DEBUG_ASSERTCRASH(!m_inLobby && m_currentGame, ("Game info is gone!"));
 	if (m_inLobby || !m_currentGame)
 		return;
-	LANbuttonPushed = true;
 	DEBUG_LOG(("Host left - popping to lobby\n"));
-	TheShell->pop();
+	leaveRoomScreen();
 }
 
 void LANAPI::OnPlayerLeave( UnicodeString player )
@@ -847,9 +868,8 @@ void LANAPI::OnPlayerLeave( UnicodeString player )
 				pref["Map"] = AsciiStringToQuotedPrintable(m_currentGame->getMap());
 			pref.write();
 		}
-		LANbuttonPushed = true;
 		DEBUG_LOG(("OnPlayerLeave says we're leaving!  pop away!\n"));
-		TheShell->pop();
+		leaveRoomScreen();
 	}
 	else
 	{
@@ -879,8 +899,7 @@ void LANAPI::OnGameCreate( ReturnType ret )
 	if (ret == RET_OK)
 	{
 
-		LANbuttonPushed = true;
-		TheShell->push( AsciiString("Menus/LanGameOptionsMenu.wnd") );
+		openRoomScreen();
 
 		RequestLobbyLeave( false );
 		//RequestGameAnnounce( ); // can't do this here, since we don't have a map set
@@ -889,17 +908,8 @@ void LANAPI::OnGameCreate( ReturnType ret )
 	{
 		if(m_inLobby)
 		{
-			switch( ret )
-			{
-			case RET_GAME_EXISTS:
-				GadgetListBoxAddEntryText(listboxChatWindow, TheGameText->fetch("LAN:ErrorGameExists"), chatSystemColor, -1, -1);
-				break;
-			case RET_BUSY:
-				GadgetListBoxAddEntryText(listboxChatWindow, TheGameText->fetch("LAN:ErrorBusy"), chatSystemColor, -1, -1);
-				break;
-			default:
-				GadgetListBoxAddEntryText(listboxChatWindow, TheGameText->fetch("LAN:ErrorUnknown"), chatSystemColor, -1, -1);
-			}
+			const char *why = ret == RET_GAME_EXISTS ? "LAN:ErrorGameExists" : ret == RET_BUSY ? "LAN:ErrorBusy" : "LAN:ErrorUnknown";
+			OnChat( UnicodeString( u"SYSTEM" ), m_localIP, TheGameText->fetch( why ), LANCHAT_SYSTEM );
 		}
 	}
 
@@ -907,7 +917,7 @@ void LANAPI::OnGameCreate( ReturnType ret )
 
 void LANAPI::OnPlayerList( LANPlayer *playerList )
 {
-	if (m_inLobby)
+	if (m_inLobby && listboxPlayers)
 	{
 		
 		UnsignedInt selectedIP = 0;
@@ -948,6 +958,21 @@ void LANAPI::OnInActive(UnsignedInt IP) {
 
 void LANAPI::OnChat( UnicodeString player, UnsignedInt ip, UnicodeString message, ChatType format )
 {
+	// the offline shell's page keeps its own chat; the score screen's is a list on both
+	if (!TouchUI_enabled() && ( m_currentGame == NULL || !m_currentGame->isGameInProgress() ))
+	{
+		if (format == LANAPIInterface::LANCHAT_NORMAL)
+			onlineChatSaidOnLan( ip, player, message );
+		else if (format == LANAPIInterface::LANCHAT_SYSTEM)
+			onlineChatHappened( onlineChatOnLan(), message );
+		else
+		{
+			UnicodeString deed;
+			deed.format( u"%s %s", player.str(), message.str() );
+			onlineChatHappened( onlineChatOnLan(), deed );
+		}
+		return;
+	}
 	GameWindow *chatWindow = NULL;
 
 	if (m_inLobby)

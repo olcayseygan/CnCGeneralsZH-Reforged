@@ -170,6 +170,7 @@ static int GetSystemMetrics( int which )
 #include "GameClient/AllyViews.h"
 #include "GameNetwork/GameInfo.h"
 #include "GameNetwork/GUIUtil.h"
+#include "GameNetwork/LanRoom.h"
 #include "GameNetwork/RoomPicks.h"
 #include "GameLogic/DeathmatchDirector.h"
 #include "GameClient/RoomPanel.h"
@@ -30198,6 +30199,28 @@ TEST(a_skirmish_has_no_rules_between_people_and_no_two_seats_share_a_colour)
 	TheSkirmishGameInfo = before;
 	delete TheWritableGlobalData;
 	TheWritableGlobalData = saved;
+}
+
+/// what is typed on the LAN page: a name the options string can carry, and an address with or without its host's name
+TEST(a_lan_name_and_a_lan_address_are_taken_as_typed_or_refused)
+{
+	const auto named = []( const WideChar *typed ) { return LanNameTyped( UnicodeString( typed ) ); };
+	CHECK( named( u"  Sergeant" ) == UnicodeString( u"Sergeant" ) );
+	CHECK( named( u"a,b:c;d" ) == UnicodeString( u"abcd" ) );
+	CHECK_EQ( named( u"twenty letters at most" ).getLength(), (Int)g_lanPlayerNameLength );
+	CHECK( named( u" ,;" ).isEmpty() );
+
+	UnsignedInt ip;
+	const auto addressed = [ &ip ]( const WideChar *typed ) { return LanAddressTyped( UnicodeString( typed ), ip ); };
+	CHECK( addressed( u"192.168.1.20" ) );
+	CHECK_EQ( ip, 0xC0A80114u );
+	CHECK( LanAddressWords( ip ) == UnicodeString( u"192.168.1.20" ) );
+	CHECK( addressed( u"10.0.0.7(Sergeant)" ) );
+	CHECK_EQ( ip, 0x0A000007u );
+	CHECK( !addressed( u"" ) );
+	CHECK( !addressed( u"192.168.1" ) );
+	CHECK( !addressed( u"192.168.1.256" ) );
+	CHECK( !addressed( u"0.0.0.0" ) );
 }
 
 /* The Players page's ways to divide so many players: each holds them all, no two are the same, the even ones come

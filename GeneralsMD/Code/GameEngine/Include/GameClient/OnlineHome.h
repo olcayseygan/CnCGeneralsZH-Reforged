@@ -151,6 +151,8 @@ void homeLock( Int left, Int middle );
 /// a pane's part that answers a click (press) and a right click or a long press (menu), with its index
 typedef void (*HomePress)( Int index );
 void homeCell( GameWindow *pane, const IRegion2D &at, HomePress press, Int index = 0, HomePress menu = NULL );
+/// a press on that index is the second click of a double one; told of every press on the list
+Bool homePressedTwice( Int index );
 /// the pointer over that part of the pane, with nothing on top of the pane there
 Bool homeHovered( GameWindow *pane, const IRegion2D &at );
 /// a key drawn in a pane, with its cell; a disabled one has none
@@ -193,6 +195,12 @@ void homeButton( GameWindow *button, Bool primary, Int text1080, const UnicodeSt
 void homeEntry( GameWindow *entry, const IRegion2D &at, const UnicodeString &hint, Int mostCharacters );
 /// one made in code, for homeEntry to stand; owner hears GEM_EDIT_DONE and GEM_UPDATE_TEXT
 GameWindow *homeMakeEntry( GameWindow *parent, const char *name, GameWindow *owner );
+/// a search field's ground with its lens, lit while its entry is typed in; the part of it the entry stands in; the
+/// entry stood there; and whether a name holds what was typed
+void homeSearchField( const IRegion2D &field, const GameWindow *entry );
+IRegion2D homeSearchWords( const IRegion2D &field );
+void homeSearchEntry( GameWindow *entry, const IRegion2D &field, const UnicodeString &hint, Int mostCharacters );
+Bool homeSearchFinds( const UnicodeString &name, const UnicodeString &typed );
 
 /// the pane draws with draw, answers its cells, and hands the wheel, or a finger's drag, to wheel (+1 down)
 void homePane( GameWindow *pane, GameWinDrawFunc draw, HomePress wheel = NULL );
@@ -221,6 +229,8 @@ IRegion2D homeBarGround( GameWindow *pane, Int hostMode, UnsignedInt since, Home
 /// a bar that belongs to its page and never slides, from its head down to the screen's foot: the picture, or a mode's
 /// painting without one, over that head, and gone between those two heights
 void homeStandingBar( GameWindow *pane, const IRegion2D &head, Int fadeTop, Int fadeFoot, const Image *art, Int hostMode );
+/// where the offline pages have it
+void homeStandingBar( GameWindow *pane, const Image *art, Int hostMode );
 /// the fold key, after everything the bar draws
 void homeBarFold( GameWindow *pane, const IRegion2D &bar, HomePress close );
 /// the docked friends list's lines: a head for every group that has somebody, over its friends

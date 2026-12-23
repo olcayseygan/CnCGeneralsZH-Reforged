@@ -51,6 +51,7 @@
 #include "GameNetwork/IPEnumeration.h"
 #include "GameNetwork/LANAPI.h"
 #include "GameNetwork/LANAPICallbacks.h"
+#include "GameNetwork/LanRoom.h"
 #include "GameNetwork/GUIUtil.h"
 #include "GameNetwork/GameSpy/LobbyUtils.h"
 #include "GameClient/GadgetListBox.h"
@@ -231,31 +232,15 @@ void JoinDirectConnectGame()
 		TheLAN = NEW LANAPI();
 	}
 
-	UnsignedInt ipaddress = 0;
-	UnicodeString ipunistring = GadgetComboBoxGetText(comboboxRemoteIP);
-	AsciiString asciientry;
-	asciientry.translate(ipunistring);
-
-	AsciiString ipstring;
-	asciientry.nextToken(&ipstring, "(");
-
-	/* EA scanned into four unset ints and copied the field into 16 bytes unchecked: an empty or mistyped
-		 address joined whatever the stack held and came back only as a timeout five seconds later, and a long
-		 one ran past the buffer.  A field that is not an address now says so at once. */
-	Int ip1 = -1, ip2 = -1, ip3 = -1, ip4 = -1;
-	const Bool isAddress = sscanf(ipstring.str(), "%d.%d.%d.%d", &ip1, &ip2, &ip3, &ip4) == 4
-		&& ip1 >= 0 && ip1 <= 255 && ip2 >= 0 && ip2 <= 255 && ip3 >= 0 && ip3 <= 255 && ip4 >= 0 && ip4 <= 255
-		&& (ip1 | ip2 | ip3 | ip4) != 0;
-	if (!isAddress)
+	/* EA joined whatever a mistyped address had left on the stack and said so only as a timeout five seconds
+		 later.  A field that is not an address now says so at once. */
+	UnsignedInt ipaddress;
+	if (!LanAddressTyped(GadgetComboBoxGetText(comboboxRemoteIP), ipaddress))
 	{
 		MessageBoxOk(TheGameText->fetch("LAN:JoinFailed"), TheGameText->fetch("GUI:DirectConnectNoAddress"), NULL);
 		return;
 	}
-
-	DEBUG_LOG(("JoinDirectConnectGame - joining at %d.%d.%d.%d\n", ip1, ip2, ip3, ip4));
-
-	ipaddress = ((UnsignedInt)ip1 << 24) | ((UnsignedInt)ip2 << 16) | ((UnsignedInt)ip3 << 8) | (UnsignedInt)ip4;
-//	ipaddress = htonl(ipaddress);
+	DEBUG_LOG(("JoinDirectConnectGame - joining at %08X\n", ipaddress));
 
 	UnicodeString name;
 	name = GadgetTextEntryGetText(editPlayerName);

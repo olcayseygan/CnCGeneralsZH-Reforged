@@ -27285,6 +27285,226 @@ GUI:OnlineXpNewSkin
 "Nouveau skin"
 END
 
+GUI:OnlineSectionClan
+"Clan"
+END
+
+GUI:OnlineClanLeader
+"Chef"
+END
+
+GUI:OnlineClanOfficer
+"Officier"
+END
+
+GUI:OnlineClanMember
+"Membre"
+END
+
+GUI:OnlineClanFounded
+"Fondé le %s"
+END
+
+GUI:OnlineClanMembers
+"Membres"
+END
+
+GUI:OnlineClanElo
+"ELO moyen"
+END
+
+GUI:OnlineClanInvite
+"Inviter au clan"
+END
+
+GUI:OnlineClanManage
+"Gérer le clan"
+END
+
+GUI:OnlineClanLeave
+"Quitter le clan"
+END
+
+GUI:OnlineClanRole
+"Rôle"
+END
+
+GUI:OnlineClanLevel
+"Niveau"
+END
+
+GUI:OnlineClanJoinedOn
+"Arrivée"
+END
+
+GUI:OnlineClanSeen
+"Vu"
+END
+
+GUI:OnlineClanStatus
+"Statut"
+END
+
+GUI:OnlineClanPromote
+"Nommer officier"
+END
+
+GUI:OnlineClanDemote
+"Nommer membre"
+END
+
+GUI:OnlineClanHandOver
+"Céder le clan"
+END
+
+GUI:OnlineClanRemove
+"Exclure"
+END
+
+GUI:OnlineClanToParty
+"Dans le groupe"
+END
+
+GUI:OnlineClanDisband
+"Dissoudre"
+END
+
+GUI:OnlineClanFound
+"Fonder un clan"
+END
+
+GUI:OnlineClanFoundKey
+"Fonder"
+END
+
+GUI:OnlineClanName
+"Nom"
+END
+
+GUI:OnlineClanTag
+"Tag"
+END
+
+GUI:OnlineClanPreview
+"Aperçu"
+END
+
+GUI:OnlineClanTagFree
+"Libre"
+END
+
+GUI:OnlineClanTagTaken
+"Pris"
+END
+
+GUI:OnlineClanInvitations
+"Invitations"
+END
+
+GUI:OnlineClanNoInvitations
+"Aucune invitation"
+END
+
+GUI:OnlineClanInvitedBy
+"De"
+END
+
+GUI:OnlineClanSent
+"Invitations envoyées"
+END
+
+GUI:OnlineClanWithdraw
+"Retirer"
+END
+
+GUI:OnlineClanFriends
+"Amis sans clan"
+END
+
+GUI:OnlineClanHeir
+"Nouveau chef"
+END
+
+GUI:OnlineClanYouOfficer
+"Vous devenez officier"
+END
+
+GUI:OnlineClanLosing
+"%d membres perdent leur clan"
+END
+
+GUI:OnlineClanLosingOne
+"1 membre perd son clan"
+END
+
+GUI:OnlineClanTagHeld
+"Tag bloqué %d jours"
+END
+
+GUI:ChatClanJoined
+"%s a rejoint le clan"
+END
+
+GUI:ChatClanLeft
+"%s a quitté le clan"
+END
+
+GUI:OnlineClanHello
+"salut"
+END
+
+GUI:OnlineClanNone
+"Sans clan"
+END
+
+GUI:OnlineClanFull
+"Le clan est complet."
+END
+
+GUI:OnlineClanNameBad
+"Nom non valide. 3 à 24 lettres ou chiffres."
+END
+
+GUI:OnlineClanNameTaken
+"Un autre clan porte ce nom."
+END
+
+GUI:OnlineClanTagBad
+"Ce tag ne peut pas être utilisé."
+END
+
+GUI:OnlineClanTagHeldBy
+"Ce tag est pris."
+END
+
+GUI:OnlineClanInOne
+"Déjà dans un clan."
+END
+
+GUI:OnlineClanInvited
+"Déjà invité."
+END
+
+GUI:OnlineClanTooMany
+"Trop d'invitations en attente."
+END
+
+GUI:OnlineClanAmbiguous
+"Plusieurs joueurs portent ce nom. Ajoutez le tag."
+END
+
+GUI:OnlineClanTooSoon
+"De nouveau possible dans %d jours."
+END
+
+GUI:OnlineClanTooSoonOne
+"De nouveau possible dans 1 jour."
+END
+
+GUI:OnlineMonths
+"janv. févr. mars avr. mai juin juil. août sept. oct. nov. déc."
+END
+
 GUI:OnlineNameUnavailable
 "Le serveur n'a pas répondu. Réessayez."
 END

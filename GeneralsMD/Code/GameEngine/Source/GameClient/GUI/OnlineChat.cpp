@@ -47,7 +47,7 @@
 #include "GameNetwork/GameSpy/PeerThread.h"
 #include "GameNetwork/GameSpy/PersistentStorageDefs.h"
 #include "GameNetwork/GameSpy/ThreadUtils.h"
-#include "GameNetwork/Online/OnlineQueues.h"
+#include "GameNetwork/Online/OnlineProfile.h"
 
 static UnicodeString fromServer( const AsciiString &text )
 {
@@ -99,6 +99,29 @@ static void chatRoomPeople( std::vector<OnlinePartyMember> &people )
 	}
 }
 
+static OnlineClan s_clan;											///< as the server last told it, for its joins and leaves
+static UnsignedInt s_clanSerial = 0;
+
+static Bool inClan( void )
+{
+	return s_clan.id != 0;
+}
+
+static OnlinePartyMember personOf( const OnlineClanMember &member )
+{
+	OnlinePartyMember person;
+	person.id = member.id;
+	person.nick = member.nick;
+	return person;
+}
+
+static void clanPeople( std::vector<OnlinePartyMember> &people )
+{
+	for (size_t i = 0; i < s_clan.members.size(); ++i)
+		if (s_clan.members[ i ].presence != ONLINE_PRESENCE_OFFLINE)
+			people.push_back( personOf( s_clan.members[ i ] ) );
+}
+
 /// General is the last, and always his: what is in front falls back to it
 static const struct
 {
@@ -110,6 +133,7 @@ static const struct
 } CHANNELS[ ONLINE_CHAT_CHANNELS ] = {
 	{ "GUI:OnlineHubParty", inParty, always, OnlineSayToParty, partyPeople },
 	{ "GUI:RoomWord", onlineRoomLive, always, sayToRoom, onlineRoomPeople },
+	{ "GUI:OnlineSectionClan", inClan, always, OnlineSayToClan, clanPeople },
 	{ "GUI:OnlineLobbyRoomGeneral", always, inChatRoom, sayToRoom, chatRoomPeople } };
 
 struct ChatLine
@@ -132,13 +156,14 @@ static GameWindow *s_entry = NULL;
 // the player's, from page to page
 static Int s_account = 0;
 static std::vector<ChatLine> s_lines[ ONLINE_CHAT_CHANNELS ];
-static Bool s_had[ ONLINE_CHAT_CHANNELS ] = { FALSE, FALSE, TRUE };
+static Bool s_had[ ONLINE_CHAT_CHANNELS ] = { FALSE, FALSE, FALSE, TRUE };
 static Bool s_unread[ ONLINE_CHAT_CHANNELS ];
 static OnlineChatChannel s_front = ONLINE_CHAT_GENERAL;
 static UnicodeString s_heard;									///< the last line of the front channel while the panel was closed, shown where he types
 static UnicodeString s_typed;									///< words not sent yet, while no page has the chat
 static std::vector<OnlinePartyMember> s_party;
 static UnsignedInt s_partyHeard = 0;					///< the party's lines taken so far (OnlineGetPartyChat)
+static UnsignedInt s_clanHeard = 0;						///< and the clan's
 
 static Int s_back = 0;												///< the rows under the panel's last one in sight
 static Int s_rowsBefore = 0;
@@ -369,11 +394,55 @@ static Bool isAmong( const std::vector<OnlinePartyMember> &people, Int id )
 	return FALSE;
 }
 
-static void tellOfMember( const char *words, const OnlinePartyMember &member )
+static void tellOfMember( OnlineChatChannel channel, const char *words, const OnlinePartyMember &member )
 {
 	UnicodeString text;
 	text.format( TheGameText->fetch( words ), fromServer( member.nick ).str() );
-	onlineChatHappened( ONLINE_CHAT_PARTY, text );
+	onlineChatHappened( channel, text );
+}
+
+static void hearLines( OnlineChatChannel channel, const std::vector<OnlinePartyLine> &lines )
+{
+	for (size_t i = 0; i < lines.size(); ++i)
+	{
+		PlayerInfo who;
+		who.m_name = lines[ i ].nick;
+		who.m_profileID = lines[ i ].from;
+		onlineChatSaid( channel, who, lines[ i ].text );
+	}
+}
+
+static void forgetClan( void )
+{
+	s_clan = OnlineClan();
+	s_clanSerial = 0;
+}
+
+/// what the clan heard, and who came into it and left it since the last pass; nobody came with the server's first word
+static void followClan( void )
+{
+	if (OnlineGetClanSerial() != s_clanSerial)
+	{
+		const OnlineClan before = s_clan;
+		const Bool isFirstWord = s_clanSerial == 0;
+		s_clanSerial = OnlineGetClan( s_clan );
+		const Bool isSame = before.id == s_clan.id;
+		std::vector<OnlinePartyMember> was, are;
+		for (size_t i = 0; i < before.members.size(); ++i)
+			was.push_back( personOf( before.members[ i ] ) );
+		for (size_t i = 0; i < s_clan.members.size(); ++i)
+			are.push_back( personOf( s_clan.members[ i ] ) );
+		for (size_t i = 0; i < are.size() && !isFirstWord; ++i)
+			if (isSame ? !isAmong( was, are[ i ].id ) : are[ i ].id == TheGameSpyInfo->getLocalProfileID())
+				tellOfMember( ONLINE_CHAT_CLAN, "GUI:ChatClanJoined", are[ i ] );
+		for (size_t i = 0; i < was.size() && isSame; ++i)
+			if (!isAmong( are, was[ i ].id ))
+				tellOfMember( ONLINE_CHAT_CLAN, "GUI:ChatClanLeft", was[ i ] );
+	}
+	std::vector<OnlinePartyLine> lines;
+	s_clanHeard = OnlineGetClanChat( s_clanHeard, lines );
+	if (inClan())
+		hearLines( ONLINE_CHAT_CLAN, lines );
 }
 
 /// who came into the party and who left it since the last pass
@@ -387,21 +456,16 @@ static void followParty( void )
 	for (size_t i = 0; i < party.size(); ++i)
 		// as it forms, its leader reads who came, and who came reads himself
 		if (!isAmong( s_party, party[ i ].id ) && ( !forming || ( party[ i ].id == me ) != mine ))
-			tellOfMember( "GUI:ChatPartyJoined", party[ i ] );
+			tellOfMember( ONLINE_CHAT_PARTY, "GUI:ChatPartyJoined", party[ i ] );
 	for (size_t i = 0; i < s_party.size() && !party.empty(); ++i)
 		if (!isAmong( party, s_party[ i ].id ))
-			tellOfMember( "GUI:ChatPartyLeft", s_party[ i ] );
+			tellOfMember( ONLINE_CHAT_PARTY, "GUI:ChatPartyLeft", s_party[ i ] );
 	s_party = party;
 
 	std::vector<OnlinePartyLine> lines;
 	s_partyHeard = OnlineGetPartyChat( s_partyHeard, lines );
-	for (size_t i = 0; i < lines.size() && s_had[ ONLINE_CHAT_PARTY ]; ++i)
-	{
-		PlayerInfo who;
-		who.m_name = lines[ i ].nick;
-		who.m_profileID = lines[ i ].from;
-		onlineChatSaid( ONLINE_CHAT_PARTY, who, lines[ i ].text );
-	}
+	if (s_had[ ONLINE_CHAT_PARTY ])
+		hearLines( ONLINE_CHAT_PARTY, lines );
 }
 
 void onlineChatTake( const PeerResponse &resp )
@@ -814,7 +878,8 @@ void onlineChatAttach( const OnlinePlayPage &page )
 		}
 		s_front = ONLINE_CHAT_GENERAL;
 		s_party.clear();
-		s_partyHeard = 0;
+		s_partyHeard = s_clanHeard = 0;
+		forgetClan();
 		s_heard.clear();
 		s_typed.clear();
 	}
@@ -833,13 +898,15 @@ void onlineChatTick( void )
 {
 	if (s_line == NULL)
 		return;
+	followClan();
 	for (Int each = 0; each < ONLINE_CHAT_CHANNELS; ++each)
 	{
 		const Bool have = CHANNELS[ each ].have();
 		if (have && !s_had[ each ])
 		{
 			s_had[ each ] = TRUE;
-			bringToFront( each );
+			if (each != ONLINE_CHAT_CLAN)
+				bringToFront( each );
 		}
 		else if (!have && s_had[ each ])
 			loseChannel( each );
@@ -862,6 +929,7 @@ void onlineChatCutOff( void )
 		return;
 	onlineChatClose();
 	s_party.clear();
+	forgetClan();
 	for (Int each = 0; each < ONLINE_CHAT_GENERAL; ++each)
 		loseChannel( each );
 	s_line->winHide( TRUE );

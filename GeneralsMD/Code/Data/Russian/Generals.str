@@ -27269,6 +27269,226 @@ GUI:OnlineXpNewSkin
 "Новый скин"
 END
 
+GUI:OnlineSectionClan
+"Клан"
+END
+
+GUI:OnlineClanLeader
+"Лидер"
+END
+
+GUI:OnlineClanOfficer
+"Офицер"
+END
+
+GUI:OnlineClanMember
+"Участник"
+END
+
+GUI:OnlineClanFounded
+"Основан %s"
+END
+
+GUI:OnlineClanMembers
+"Участники"
+END
+
+GUI:OnlineClanElo
+"Средний ELO"
+END
+
+GUI:OnlineClanInvite
+"Звать в клан"
+END
+
+GUI:OnlineClanManage
+"Управление"
+END
+
+GUI:OnlineClanLeave
+"Выйти из клана"
+END
+
+GUI:OnlineClanRole
+"Роль"
+END
+
+GUI:OnlineClanLevel
+"Уровень"
+END
+
+GUI:OnlineClanJoinedOn
+"Вступил"
+END
+
+GUI:OnlineClanSeen
+"Был в сети"
+END
+
+GUI:OnlineClanStatus
+"Статус"
+END
+
+GUI:OnlineClanPromote
+"В офицеры"
+END
+
+GUI:OnlineClanDemote
+"В участники"
+END
+
+GUI:OnlineClanHandOver
+"Передать клан"
+END
+
+GUI:OnlineClanRemove
+"Исключить"
+END
+
+GUI:OnlineClanToParty
+"В группу"
+END
+
+GUI:OnlineClanDisband
+"Распустить клан"
+END
+
+GUI:OnlineClanFound
+"Создать клан"
+END
+
+GUI:OnlineClanFoundKey
+"Создать"
+END
+
+GUI:OnlineClanName
+"Название"
+END
+
+GUI:OnlineClanTag
+"Тег"
+END
+
+GUI:OnlineClanPreview
+"Как это выглядит"
+END
+
+GUI:OnlineClanTagFree
+"Свободен"
+END
+
+GUI:OnlineClanTagTaken
+"Занят"
+END
+
+GUI:OnlineClanInvitations
+"Приглашения"
+END
+
+GUI:OnlineClanNoInvitations
+"Приглашений нет"
+END
+
+GUI:OnlineClanInvitedBy
+"От"
+END
+
+GUI:OnlineClanSent
+"Отправленные приглашения"
+END
+
+GUI:OnlineClanWithdraw
+"Отозвать"
+END
+
+GUI:OnlineClanFriends
+"Друзья без клана"
+END
+
+GUI:OnlineClanHeir
+"Новый лидер"
+END
+
+GUI:OnlineClanYouOfficer
+"Вы станете офицером"
+END
+
+GUI:OnlineClanLosing
+"Без клана останется: %d"
+END
+
+GUI:OnlineClanLosingOne
+"Без клана останется: 1"
+END
+
+GUI:OnlineClanTagHeld
+"Тег закрыт на %d дней"
+END
+
+GUI:ChatClanJoined
+"%s теперь в клане"
+END
+
+GUI:ChatClanLeft
+"%s больше не в клане"
+END
+
+GUI:OnlineClanHello
+"привет"
+END
+
+GUI:OnlineClanNone
+"Без клана"
+END
+
+GUI:OnlineClanFull
+"Клан заполнен."
+END
+
+GUI:OnlineClanNameBad
+"Название не подходит. От 3 до 24 букв или цифр."
+END
+
+GUI:OnlineClanNameTaken
+"Клан с таким названием уже есть."
+END
+
+GUI:OnlineClanTagBad
+"Этот тег использовать нельзя."
+END
+
+GUI:OnlineClanTagHeldBy
+"Этот тег занят."
+END
+
+GUI:OnlineClanInOne
+"Уже состоит в клане."
+END
+
+GUI:OnlineClanInvited
+"Уже приглашён."
+END
+
+GUI:OnlineClanTooMany
+"Слишком много приглашений."
+END
+
+GUI:OnlineClanAmbiguous
+"Игроков с таким именем несколько. Добавьте тег."
+END
+
+GUI:OnlineClanTooSoon
+"Пока нельзя. Осталось дней: %d."
+END
+
+GUI:OnlineClanTooSoonOne
+"Пока нельзя. Остался 1 день."
+END
+
+GUI:OnlineMonths
+"янв фев мар апр мая июн июл авг сен окт ноя дек"
+END
+
 GUI:OnlineNameUnavailable
 "Сервер не ответил. Попробуйте ещё раз."
 END

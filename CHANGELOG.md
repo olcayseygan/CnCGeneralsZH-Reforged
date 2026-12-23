@@ -28,6 +28,8 @@ Click your own card, or the name of anyone you meet online, and you get that pla
 
 Playing online now fills a battle pass of a hundred levels, and a skin waits at every tenth: a desert Humvee at 10, a dragon on the Overlord at 100. A minute against other players is worth 10 XP and one against the computer 6, half as much again if you win, with 100 on top for the first win of the day. The pass has its own tab, where the skin you are working toward turns on the stage and the row under it shows what each level gives. A strip over PLAY tells you how far you are, and after a match the end screen counts what it brought you: minutes, win, both levels, and the skin if one came with it. There is nothing to buy and nothing to collect by hand.
 
+You can found a clan. It gets a name and a tag of four letters or digits, and the tag stands in front of every member's name wherever that name is written, so your opponent reads [IRON] before he reads you. Up to fifty players fit in one. The clan has a section on your own page that lists everybody, those here now first, and shows when the others were last seen. Officers invite and remove, and the leader can hand the whole thing over. The chat has a clan tab for as long as you are in one. An invitation waits a week among your friend requests on the home. The page of any player you look up shows his clan as well, with everyone in it.
+
 If the connection goes while you stand there, the page says so and PLAY becomes the key that signs you back in.
 
 Play vs AI also has a fix. With the USA picked for Quick Match it sent you in with a random army; it now plays the USA, as it always did for China and the GLA.

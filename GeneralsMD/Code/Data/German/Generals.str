@@ -25773,6 +25773,226 @@ GUI:OnlineXpNewSkin
 "Neuer Skin"
 END
 
+GUI:OnlineSectionClan
+"Clan"
+END
+
+GUI:OnlineClanLeader
+"Anführer"
+END
+
+GUI:OnlineClanOfficer
+"Offizier"
+END
+
+GUI:OnlineClanMember
+"Mitglied"
+END
+
+GUI:OnlineClanFounded
+"Gegründet %s"
+END
+
+GUI:OnlineClanMembers
+"Mitglieder"
+END
+
+GUI:OnlineClanElo
+"ELO-Schnitt"
+END
+
+GUI:OnlineClanInvite
+"In Clan laden"
+END
+
+GUI:OnlineClanManage
+"Clan verwalten"
+END
+
+GUI:OnlineClanLeave
+"Clan verlassen"
+END
+
+GUI:OnlineClanRole
+"Rolle"
+END
+
+GUI:OnlineClanLevel
+"Stufe"
+END
+
+GUI:OnlineClanJoinedOn
+"Beitritt"
+END
+
+GUI:OnlineClanSeen
+"Zuletzt da"
+END
+
+GUI:OnlineClanStatus
+"Status"
+END
+
+GUI:OnlineClanPromote
+"Zum Offizier"
+END
+
+GUI:OnlineClanDemote
+"Zum Mitglied"
+END
+
+GUI:OnlineClanHandOver
+"Clan übergeben"
+END
+
+GUI:OnlineClanRemove
+"Entfernen"
+END
+
+GUI:OnlineClanToParty
+"In die Gruppe"
+END
+
+GUI:OnlineClanDisband
+"Clan auflösen"
+END
+
+GUI:OnlineClanFound
+"Clan gründen"
+END
+
+GUI:OnlineClanFoundKey
+"Clan gründen"
+END
+
+GUI:OnlineClanName
+"Name"
+END
+
+GUI:OnlineClanTag
+"Kürzel"
+END
+
+GUI:OnlineClanPreview
+"So sieht es aus"
+END
+
+GUI:OnlineClanTagFree
+"Frei"
+END
+
+GUI:OnlineClanTagTaken
+"Vergeben"
+END
+
+GUI:OnlineClanInvitations
+"Einladungen"
+END
+
+GUI:OnlineClanNoInvitations
+"Keine Einladungen"
+END
+
+GUI:OnlineClanInvitedBy
+"Von"
+END
+
+GUI:OnlineClanSent
+"Gesendete Einladungen"
+END
+
+GUI:OnlineClanWithdraw
+"Zurückziehen"
+END
+
+GUI:OnlineClanFriends
+"Freunde ohne Clan"
+END
+
+GUI:OnlineClanHeir
+"Neuer Anführer"
+END
+
+GUI:OnlineClanYouOfficer
+"Du wirst Offizier"
+END
+
+GUI:OnlineClanLosing
+"%d Mitglieder verlieren ihren Clan"
+END
+
+GUI:OnlineClanLosingOne
+"1 Mitglied verliert seinen Clan"
+END
+
+GUI:OnlineClanTagHeld
+"Kürzel %d Tage gesperrt"
+END
+
+GUI:ChatClanJoined
+"%s ist dem Clan beigetreten"
+END
+
+GUI:ChatClanLeft
+"%s hat den Clan verlassen"
+END
+
+GUI:OnlineClanHello
+"hallo"
+END
+
+GUI:OnlineClanNone
+"Kein Clan"
+END
+
+GUI:OnlineClanFull
+"Der Clan ist voll."
+END
+
+GUI:OnlineClanNameBad
+"Ungültiger Name. 3 bis 24 Buchstaben oder Ziffern."
+END
+
+GUI:OnlineClanNameTaken
+"Ein anderer Clan heißt schon so."
+END
+
+GUI:OnlineClanTagBad
+"Dieses Kürzel geht nicht."
+END
+
+GUI:OnlineClanTagHeldBy
+"Dieses Kürzel ist vergeben."
+END
+
+GUI:OnlineClanInOne
+"Schon in einem Clan."
+END
+
+GUI:OnlineClanInvited
+"Schon eingeladen."
+END
+
+GUI:OnlineClanTooMany
+"Zu viele offene Einladungen."
+END
+
+GUI:OnlineClanAmbiguous
+"Mehrere Spieler heißen so. Gib das Kürzel mit an."
+END
+
+GUI:OnlineClanTooSoon
+"Wieder möglich in %d Tagen."
+END
+
+GUI:OnlineClanTooSoonOne
+"Wieder möglich in 1 Tag."
+END
+
+GUI:OnlineMonths
+"Jan. Feb. März Apr. Mai Juni Juli Aug. Sep. Okt. Nov. Dez."
+END
+
 GUI:OnlineNameUnavailable
 "Keine Antwort vom Server. Versuche es noch einmal."
 END

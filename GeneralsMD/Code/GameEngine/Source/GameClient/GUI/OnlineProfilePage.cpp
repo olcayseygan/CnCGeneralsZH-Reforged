@@ -37,6 +37,7 @@
 #include "GameClient/MapPicker.h"
 #include "GameClient/MapUtil.h"
 #include "GameClient/Mouse.h"
+#include "GameClient/OnlineClanPage.h"
 #include "GameClient/OnlineHead.h"
 #include "GameClient/OnlinePass.h"
 #include "GameClient/OnlinePlay.h"
@@ -132,6 +133,17 @@ Real OnlineBoard::name( Real x, Real middle, const AsciiString &nick, Int size, 
 	if (lostTag)
 		*lostTag = drawn.lostTag;
 	return homeUnits( drawn.width );
+}
+
+void OnlineBoard::title( Real x, Real middle, const UnicodeString &text, Real room, Int largest ) const
+{
+	static const Int SIZES[] = { TEXT_TITLE, 32, TEXT_NAME, TEXT_FIGURE, 18 };
+	const Int most = homePx( room );
+	size_t size = 0;
+	while (size + 1 < ARRAY_SIZE( SIZES ) && ( SIZES[ size ] > largest || homeWidth( text, homeFont( SIZES[ size ], TRUE ) ) > most ))
+		++size;
+	const ICoord2D from = at( x, middle, x, middle ).lo;
+	homeWords( text, homeFont( SIZES[ size ], TRUE ), from.x, from.y, UIStyle::INK, HOME_LEFT, most, TRUE );
 }
 
 Real OnlineBoard::capitals( Real x, Real middle, const UnicodeString &text, Color color, HomeAlign align, Real room ) const
@@ -1297,7 +1309,6 @@ static void drawPageKeys( const OnlineProfileView &view )
 void onlineProfileUnit( OnlineProfileView &view )
 {
 	enum { LEFT = 1272, RIGHT = 1860, FIGURES = 1580, CAMEO_PITCH = 96, CAMEO_WIDE = 88, CAMEO_TALL = 70 };
-	static const Int NAME_SIZES[] = { TEXT_TITLE, 32, TEXT_NAME };		// a long name steps down before it is cut
 	const OnlineBoard &board = view.board;
 	s_view = &view;
 	if (!board.shows( LEFT, 690, RIGHT, 876 ))
@@ -1310,11 +1321,7 @@ void onlineProfileUnit( OnlineProfileView &view )
 	if (thing == NULL)
 		return;
 	const UnicodeString own = view.isMine ? onlineProfileUnitName( shown.unit ) : UnicodeString::TheEmptyString;
-	const UnicodeString title = own.isEmpty() ? thing->getDisplayName() : own;
-	size_t size = 0;
-	while (size + 1 < ARRAY_SIZE( NAME_SIZES ) && homeWidth( title, homeFont( NAME_SIZES[ size ], TRUE ) ) > homePx( RIGHT - LEFT ))
-		++size;
-	board.words( LEFT, 712, title, NAME_SIZES[ size ], UIStyle::INK, TRUE, HOME_LEFT, RIGHT - LEFT );
+	board.title( LEFT, 712, own.isEmpty() ? thing->getDisplayName() : own, RIGHT - LEFT );
 	const UnicodeString army = onlineUnitArmyName( thing );
 	board.words( LEFT, 748, own.isEmpty() ? army : homeJoined( thing->getDisplayName(), army ), TEXT_BODY, UIStyle::INK, FALSE, HOME_LEFT, RIGHT - LEFT );
 
@@ -1356,6 +1363,9 @@ void onlineProfileDraw( OnlineProfileView &view, OnlineProfileSection section )
 		case PROFILE_SECTION_TROPHIES:
 			drawTrophySection( view );
 			break;
+		case PROFILE_SECTION_CLAN:
+			onlineClanPageDraw( view );
+			break;
 		default:
 			drawWho( view );
 			drawGames( view );
@@ -1372,6 +1382,8 @@ Int onlineProfileMostTurned( const OnlineProfileView &view, OnlineProfileSection
 {
 	if (section == PROFILE_SECTION_MATES)
 		return max( 0, (Int)view.page.mates.size() - rowsFit( MATES_TOP, view.foot, MATE_ROW ) );
+	if (section == PROFILE_SECTION_CLAN)
+		return onlineClanPageMostTurned( view );
 	if (section != PROFILE_SECTION_STATS)
 		return 0;
 	OnlineHistory history;

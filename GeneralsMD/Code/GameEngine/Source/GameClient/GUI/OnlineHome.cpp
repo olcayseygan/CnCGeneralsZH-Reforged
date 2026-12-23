@@ -431,6 +431,22 @@ void homePortrait( const Image *portrait, const IRegion2D &box )
 		homeWell( box );
 }
 
+void homeClanPlate( const IRegion2D &at )
+{
+	static const Real ARM = 0.16f, SMALL = 60.0f;
+	const Int tall = at.hi.y - at.lo.y, stroke = homePx( tall > homePx( SMALL ) ? 3.0f : 2.0f );
+	const Int arm = max( REAL_TO_INT( tall * ARM ), 3 * stroke );
+	homeFill( at, GameMakeColor( 0, 0, 0, 150 ) );
+	TheDisplay->drawFillRect( at.lo.x, at.lo.y, stroke, tall, UIStyle::EDGE_LIT );
+	TheDisplay->drawFillRect( at.hi.x - stroke, at.lo.y, stroke, tall, UIStyle::EDGE_LIT );
+	const Int rows[] = { at.lo.y, at.hi.y - stroke };
+	for (size_t i = 0; i < ARRAY_SIZE( rows ); ++i)
+	{
+		TheDisplay->drawFillRect( at.lo.x, rows[ i ], arm, stroke, UIStyle::EDGE_LIT );
+		TheDisplay->drawFillRect( at.hi.x - arm, rows[ i ], arm, stroke, UIStyle::EDGE_LIT );
+	}
+}
+
 /// a tier's rank portrait in that side's uniform, a recruit's before the first rank
 static const Image *tierPortrait( UIStyle::RatingTier tier, const AsciiString &side )
 {
@@ -858,16 +874,17 @@ void homeKey( GameWindow *pane, const IRegion2D &at, const UnicodeString &words,
 const Color HOME_RED = GameMakeColor( 255, 104, 72, 255 );
 
 void homeRedKey( GameWindow *pane, const IRegion2D &at, const UnicodeString &words, const UnicodeString &line, Bool crossed, HomePress press,
-	Int index )
+	Int index, Int text1080 )
 {
-	enum { TEXT = 16, WORDS_UP = 9, LINE_DOWN = 12, CROSS = 13 };
+	enum { WORDS_UP = 9, LINE_DOWN = 12, CROSS = 13, SIDE = 24, WORDS_SIDE = 8 };
 	const Bool hovered = homeHovered( pane, at );
 	homeFill( at, hovered ? GameMakeColor( 92, 24, 20, 240 ) : GameMakeColor( 58, 14, 12, 240 ) );
 	homeEdge( at, hovered ? HOME_RED : GameMakeColor( 150, 50, 40, 255 ) );
 	homeCell( pane, at, press, index );
-	const Int centre = ( at.lo.x + at.hi.x ) / 2, middle = ( at.lo.y + at.hi.y ) / 2, room = at.hi.x - at.lo.x - 2 * homePx( 24.0f );
+	const Real side = crossed || !line.isEmpty() ? (Real)SIDE : (Real)WORDS_SIDE;
+	const Int centre = ( at.lo.x + at.hi.x ) / 2, middle = ( at.lo.y + at.hi.y ) / 2, room = at.hi.x - at.lo.x - 2 * homePx( side );
 	const Int cross = crossed ? homePx( (Real)CROSS ) : 0, wordsMiddle = line.isEmpty() ? middle : middle - homePx( (Real)WORDS_UP );
-	const Int wide = homeWords( words, homeFont( TEXT, TRUE ), centre - cross, wordsMiddle, UIStyle::INK, HOME_CENTRE, room - 2 * cross );
+	const Int wide = homeWords( words, homeFont( text1080, TRUE ), centre - cross, wordsMiddle, UIStyle::INK, HOME_CENTRE, room - 2 * cross );
 	if (crossed)
 	{
 		IRegion2D mark;
@@ -878,6 +895,24 @@ void homeRedKey( GameWindow *pane, const IRegion2D &at, const UnicodeString &wor
 		homeMark( mark, HOME_MARK_NO, HOME_RED );
 	}
 	homeWords( line, homeFont( UIStyle::MENU_TEXT_HINT ), centre, middle + homePx( (Real)LINE_DOWN ), UIStyle::INK, HOME_CENTRE, room );
+}
+
+void homeBoxGround( GameWindow *pane, const IRegion2D &box, const UnicodeString &title, Real keysTall, HomePress close )
+{
+	enum { DARK = 168, TITLE_MIDDLE = 41, HEAD = 82, SIDE = 32 };
+	const IRegion2D screen = homeWindowBox( pane );
+	TheDisplay->staleBackdrop();		// frost the page with its panels, not the stage they were frosted from
+	TheDisplay->drawBackdropBlur( screen.lo.x, screen.lo.y, screen.hi.x, screen.hi.y );
+	homeFill( screen, GameMakeColor( 0, 0, 0, DARK ) );
+	homeCell( pane, screen, close );
+	homeCell( pane, box, NULL );
+	homeFill( box, GameMakeColor( 8, 12, 18, 236 ) );
+	UIStyle::litEdge( box, UIStyle::EDGE );
+	const Int wide = box.hi.x - box.lo.x;
+	homeWords( UIStyle::capitals( title ), homeFont( UIStyle::MENU_TEXT_BOX_TITLE, TRUE ), ( box.lo.x + box.hi.x ) / 2,
+		homeIn( box, 0, TITLE_MIDDLE, 0, 0 ).lo.y, UIStyle::INK, HOME_CENTRE, wide - 2 * homePx( (Real)SIDE ) );
+	UIStyle::litLine( box.lo.x, homeIn( box, 0, HEAD, 0, 0 ).lo.y, wide, 1, UIStyle::FRAME );
+	UIStyle::litLine( box.lo.x, box.hi.y - homePx( keysTall ), wide, 1, UIStyle::FRAME );
 }
 
 void homeTab( GameWindow *pane, const IRegion2D &at, const UnicodeString &words, Bool open, HomePress press, Int index, Int text1080 )
@@ -1170,7 +1205,8 @@ static HomeFriendGroup friendGroup( const OnlineFriend &row )
 	}
 }
 
-void homeFriendLines( const std::vector<OnlineFriend> &rows, Bool offlineOpen, std::vector<HomeFriendLine> &lines )
+void homeFriendLines( const std::vector<OnlineFriend> &rows, const std::vector<OnlineClanInvitation> &clans, Bool offlineOpen,
+	std::vector<HomeFriendLine> &lines )
 {
 	lines.clear();
 	for (Int g = 0; g < HOME_FRIEND_GROUPS; ++g)
@@ -1187,6 +1223,14 @@ void homeFriendLines( const std::vector<OnlineFriend> &rows, Bool offlineOpen, s
 			line.row = rows[ i ];
 			if (line.group != HOME_OFFLINE || offlineOpen)
 				lines.push_back( line );
+		}
+		for (size_t i = 0; i < clans.size() && g == HOME_REQUESTS; ++i)
+		{
+			HomeFriendLine clan = HomeFriendLine();
+			clan.group = HOME_REQUESTS;
+			clan.asked = clans[ i ];
+			++lines[ head ].count;
+			lines.push_back( clan );
 		}
 		if (lines[ head ].count == 0)
 			lines.pop_back();

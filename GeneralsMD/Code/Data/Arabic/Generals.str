@@ -26249,6 +26249,226 @@ GUI:OnlineXpNewSkin
 "مظهر جديد"
 END
 
+GUI:OnlineSectionClan
+"العشيرة"
+END
+
+GUI:OnlineClanLeader
+"القائد"
+END
+
+GUI:OnlineClanOfficer
+"ضابط"
+END
+
+GUI:OnlineClanMember
+"عضو"
+END
+
+GUI:OnlineClanFounded
+"تأسست في %s"
+END
+
+GUI:OnlineClanMembers
+"الأعضاء"
+END
+
+GUI:OnlineClanElo
+"متوسط ELO"
+END
+
+GUI:OnlineClanInvite
+"ادعُ للعشيرة"
+END
+
+GUI:OnlineClanManage
+"إدارة العشيرة"
+END
+
+GUI:OnlineClanLeave
+"مغادرة العشيرة"
+END
+
+GUI:OnlineClanRole
+"الدور"
+END
+
+GUI:OnlineClanLevel
+"المستوى"
+END
+
+GUI:OnlineClanJoinedOn
+"الانضمام"
+END
+
+GUI:OnlineClanSeen
+"آخر ظهور"
+END
+
+GUI:OnlineClanStatus
+"الحالة"
+END
+
+GUI:OnlineClanPromote
+"اجعله ضابطًا"
+END
+
+GUI:OnlineClanDemote
+"اجعله عضوًا"
+END
+
+GUI:OnlineClanHandOver
+"سلّم القيادة"
+END
+
+GUI:OnlineClanRemove
+"إزالة"
+END
+
+GUI:OnlineClanToParty
+"إلى المجموعة"
+END
+
+GUI:OnlineClanDisband
+"حل العشيرة"
+END
+
+GUI:OnlineClanFound
+"أسّس عشيرة"
+END
+
+GUI:OnlineClanFoundKey
+"تأسيس"
+END
+
+GUI:OnlineClanName
+"الاسم"
+END
+
+GUI:OnlineClanTag
+"الوسم"
+END
+
+GUI:OnlineClanPreview
+"هكذا سيظهر"
+END
+
+GUI:OnlineClanTagFree
+"متاح"
+END
+
+GUI:OnlineClanTagTaken
+"محجوز"
+END
+
+GUI:OnlineClanInvitations
+"الدعوات"
+END
+
+GUI:OnlineClanNoInvitations
+"لا توجد دعوات"
+END
+
+GUI:OnlineClanInvitedBy
+"من"
+END
+
+GUI:OnlineClanSent
+"الدعوات المرسلة"
+END
+
+GUI:OnlineClanWithdraw
+"سحب"
+END
+
+GUI:OnlineClanFriends
+"أصدقاء بلا عشيرة"
+END
+
+GUI:OnlineClanHeir
+"القائد الجديد"
+END
+
+GUI:OnlineClanYouOfficer
+"ستصبح ضابطًا"
+END
+
+GUI:OnlineClanLosing
+"أعضاء بلا عشيرة: %d"
+END
+
+GUI:OnlineClanLosingOne
+"عضو واحد يبقى بلا عشيرة"
+END
+
+GUI:OnlineClanTagHeld
+"الوسم مقفل لمدة %d يومًا"
+END
+
+GUI:ChatClanJoined
+"انضم %s إلى العشيرة"
+END
+
+GUI:ChatClanLeft
+"غادر %s العشيرة"
+END
+
+GUI:OnlineClanHello
+"مرحبًا"
+END
+
+GUI:OnlineClanNone
+"بلا عشيرة"
+END
+
+GUI:OnlineClanFull
+"العشيرة ممتلئة."
+END
+
+GUI:OnlineClanNameBad
+"اسم غير صالح. من 3 إلى 24 حرفًا أو رقمًا."
+END
+
+GUI:OnlineClanNameTaken
+"هذا الاسم لعشيرة أخرى."
+END
+
+GUI:OnlineClanTagBad
+"لا يمكن استخدام هذا الوسم."
+END
+
+GUI:OnlineClanTagHeldBy
+"هذا الوسم محجوز."
+END
+
+GUI:OnlineClanInOne
+"عضو في عشيرة بالفعل."
+END
+
+GUI:OnlineClanInvited
+"تمت دعوته بالفعل."
+END
+
+GUI:OnlineClanTooMany
+"الدعوات المرسلة كثيرة جدًا."
+END
+
+GUI:OnlineClanAmbiguous
+"عدة لاعبين بهذا الاسم. أضف الوسم."
+END
+
+GUI:OnlineClanTooSoon
+"غير ممكن الآن. أيام باقية: %d."
+END
+
+GUI:OnlineClanTooSoonOne
+"غير ممكن الآن. بقي يوم واحد."
+END
+
+GUI:OnlineMonths
+"يناير فبراير مارس أبريل مايو يونيو يوليو أغسطس سبتمبر أكتوبر نوفمبر ديسمبر"
+END
+
 GUI:OnlineNameUnavailable
 "لم يرد الخادم. حاول مرة أخرى."
 END

@@ -1689,6 +1689,7 @@ GameEngine/Include/GameClient/Mouse.h
 GameEngine/Include/GameClient/ObserverCamera.h
 GameEngine/Include/GameClient/ObserverHudLayout.h
 GameEngine/Include/GameClient/OnlineChat.h
+GameEngine/Include/GameClient/OnlineClanPage.h
 GameEngine/Include/GameClient/OnlineHead.h
 GameEngine/Include/GameClient/OnlineHome.h
 GameEngine/Include/GameClient/OnlinePass.h
@@ -2376,6 +2377,7 @@ GameEngine/Source/GameClient/GUI/IMEManagerPosix.cpp
 GameEngine/Source/GameClient/GUI/LoadScreen.cpp
 GameEngine/Source/GameClient/GUI/MapPicker.cpp
 GameEngine/Source/GameClient/GUI/OnlineChat.cpp
+GameEngine/Source/GameClient/GUI/OnlineClanPage.cpp
 GameEngine/Source/GameClient/GUI/OnlineHead.cpp
 GameEngine/Source/GameClient/GUI/OnlineHome.cpp
 GameEngine/Source/GameClient/GUI/OnlinePass.cpp

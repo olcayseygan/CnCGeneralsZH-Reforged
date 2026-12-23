@@ -39,7 +39,7 @@
 #include "GameClient/GameWindow.h"
 #include "GameClient/UIStyle.h"
 #include "Common/UnicodeString.h"
-#include "GameNetwork/Online/OnlineQueues.h"
+#include "GameNetwork/Online/OnlineProfile.h"
 
 class GameFont;
 class Image;
@@ -116,6 +116,8 @@ const Image *homeMyPortrait( UIStyle::RatingTier tier );
 /// a player's, the local one's too.  NULL, a "?" well, until the server said what he is: he is asked about once a
 /// visit, as he comes into sight, a few players a second
 const Image *homePlayerPortrait( Int id, const AsciiString &nick );
+/// a clan's plate: the brackets of its tag, which goes between them where there is room for the words
+void homeClanPlate( const IRegion2D &at );
 /// an army's picture, NULL for Random and the observer
 const Image *homeArmyPortrait( Int playerTemplate );
 /// the same by the name the site keeps ("FactionChinaTankGeneral"), empty for Random, and what a card calls it
@@ -160,7 +162,10 @@ void homeMainKey( GameWindow *pane, const IRegion2D &at, const UnicodeString &wo
 /// a key that gives something up: red, with a second line or none, and a cross beside its words where it is asked for
 extern const Color HOME_RED;
 void homeRedKey( GameWindow *pane, const IRegion2D &at, const UnicodeString &words, const UnicodeString &line, Bool crossed, HomePress press,
-	Int index = 0 );
+	Int index = 0, Int text1080 = 16 );
+/// a box over the page, which it blurs and darkens: its title over a rule, another rule keysTall over its foot, and a
+/// click beside it is close's
+void homeBoxGround( GameWindow *pane, const IRegion2D &box, const UnicodeString &title, Real keysTall, HomePress close );
 /// a tab drawn in a pane, with its cell
 enum { HOME_TAB_TEXT = 16 };		///< a tab's words, at 1080
 void homeTab( GameWindow *pane, const IRegion2D &at, const UnicodeString &words, Bool open, HomePress press, Int index,
@@ -222,9 +227,12 @@ struct HomeFriendLine
 	HomeFriendGroup group;
 	Int count;						///< on a head, how many the group has; 0 on a friend
 	OnlineFriend row;
+	OnlineClanInvitation asked;		///< a clan's request, its id 0 on a friend
 };
-/// a request either way is one of the first group's, a blocked player nobody's; the offline ones' names only when open
-void homeFriendLines( const std::vector<OnlineFriend> &rows, Bool offlineOpen, std::vector<HomeFriendLine> &lines );
+/// a request either way is one of the first group's, and a clan's with them; a blocked player nobody's; the offline
+/// ones' names only when open
+void homeFriendLines( const std::vector<OnlineFriend> &rows, const std::vector<OnlineClanInvitation> &clans, Bool offlineOpen,
+	std::vector<HomeFriendLine> &lines );
 
 /// every window of the panel from the menu board, where the master was fitted, to the home's
 void homePlace( GameWindow *panel );

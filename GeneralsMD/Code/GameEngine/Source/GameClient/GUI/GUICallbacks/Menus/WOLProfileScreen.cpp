@@ -37,6 +37,7 @@
 #include "GameClient/GameWindow.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/KeyDefs.h"
+#include "GameClient/OnlineClanPage.h"
 #include "GameClient/OnlineHead.h"
 #include "GameClient/OnlinePassPage.h"
 #include "GameClient/OnlinePlay.h"
@@ -137,6 +138,7 @@ static void showStage( void )
 
 static void showPlayer( void )
 {
+	onlineClanPageClose();
 	s_view = OnlineProfileView();
 	s_view.id = s_wantedId;
 	s_view.nick = s_wantedNick;
@@ -242,11 +244,11 @@ static const ICoord2D TOUCH_TROPHIES[] = { { 0, 0 }, { 0, 464 } };
 
 static Int mostTurned( void )
 {
-	if (!TouchUI_enabled())
-		return 0;
-	if (s_section == PROFILE_SECTION_PROFILE)
+	if (TouchUI_enabled() && s_section == PROFILE_SECTION_PROFILE)
 		return ARRAY_SIZE( TOUCH_PROFILE ) - 1;
-	return s_section == PROFILE_SECTION_TROPHIES ? ARRAY_SIZE( TOUCH_TROPHIES ) - 1 : onlineProfileMostTurned( s_view, s_section );
+	if (TouchUI_enabled() && s_section == PROFILE_SECTION_TROPHIES)
+		return ARRAY_SIZE( TOUCH_TROPHIES ) - 1;
+	return onlineProfileMostTurned( s_view, s_section );
 }
 
 static void turnTo( Int first )
@@ -266,9 +268,10 @@ static void drawSectionTabs( GameWindow *pane )
 {
 	enum { PITCH = 192, WIDE = 184, TOP = 128, FOOT = 164, TOUCH_PITCH = 228, TOUCH_WIDE = 220, TOUCH_TOP = 916, TOUCH_FOOT = 1028 };
 	static const char *const LABELS[ PROFILE_SECTIONS ] = { "GUI:OnlineSectionProfile", "GUI:OnlineSectionStats", "GUI:OnlineSectionMates",
-		"GUI:OnlineSectionTrophies" };
+		"GUI:OnlineSectionTrophies", "GUI:OnlineSectionClan" };
 	const Bool touch = TouchUI_enabled();
-	for (Int i = 0; i < PROFILE_SECTIONS; ++i)
+	const Int sections = OnlineClansAvailable() ? PROFILE_SECTIONS : PROFILE_SECTION_CLAN;
+	for (Int i = 0; i < sections; ++i)
 	{
 		const Int left = CONTENT_LEFT + i * ( touch ? TOUCH_PITCH : PITCH );
 		const IRegion2D at = homeRect( left, touch ? TOUCH_TOP : TOP, left + ( touch ? TOUCH_WIDE : WIDE ), touch ? TOUCH_FOOT : FOOT );
@@ -439,20 +442,11 @@ static IRegion2D renameField( const IRegion2D &box, const OnlineNickParts &nick 
 
 static void drawRename( GameWindow *pane, WinInstanceData *instData )
 {
-	enum { DARK = 168, HEAD = 82, FOOT_RULE = 216, KEY_TOP = 234, KEY_FOOT = 282, KEY_MIDDLE = 280, KEY_GAP = 12, UNDER_FIELD = 182, INSET = 16 };
-	const IRegion2D screen = homePaneBegin( pane );
+	enum { KEYS = 84, KEY_TOP = 234, KEY_FOOT = 282, KEY_MIDDLE = 280, KEY_GAP = 12, UNDER_FIELD = 182, INSET = 16 };
+	homePaneBegin( pane );
 	homeStandOn( TRUE );
-	TheDisplay->drawBackdropBlur( screen.lo.x, screen.lo.y, screen.hi.x, screen.hi.y );
-	homeFill( screen, GameMakeColor( 0, 0, 0, DARK ) );
-	homeCell( pane, screen, closeRename );
 	const IRegion2D box = renameBox();
-	homeCell( pane, box, NULL );
-	homeFill( box, GameMakeColor( 8, 12, 18, 236 ) );
-	UIStyle::litEdge( box, UIStyle::EDGE );
-	homeWords( UIStyle::capitals( TheGameText->fetch( "GUI:OnlineNameChange" ) ), homeFont( UIStyle::MENU_TEXT_BOX_TITLE, TRUE ),
-		( box.lo.x + box.hi.x ) / 2, homeIn( box, 0, 41, 0, 0 ).lo.y, UIStyle::INK, HOME_CENTRE, homePx( RENAME_WIDE - 2 * RENAME_PAD ) );
-	UIStyle::litLine( box.lo.x, homeIn( box, 0, HEAD, 0, 0 ).lo.y, box.hi.x - box.lo.x, 1, UIStyle::FRAME );
-	UIStyle::litLine( box.lo.x, homeIn( box, 0, FOOT_RULE, 0, 0 ).lo.y, box.hi.x - box.lo.x, 1, UIStyle::FRAME );
+	homeBoxGround( pane, box, TheGameText->fetch( "GUI:OnlineNameChange" ), KEYS, closeRename );
 
 	const OnlineNickParts nick = OnlineSplitNick( TheGameSpyInfo->getLocalName() );
 	const IRegion2D field = homeIn( box, RENAME_PAD, FIELD_TOP, RENAME_WIDE - RENAME_PAD, FIELD_FOOT );
@@ -581,6 +575,7 @@ void WOLProfileScreenInit( WindowLayout *layout, void *userData )
 void WOLProfileScreenShutdown( WindowLayout *layout, void *userData )
 {
 	closeRename( 0 );
+	onlineClanPageClose();
 	onlinePlayDetach();
 	UIStyle::onlinePageShutdown( s_parent );
 	TheDisplay->closeUnitStage();
@@ -612,6 +607,8 @@ void WOLProfileScreenUpdate( WindowLayout *layout, void *userData )
 	{
 		readPlayer();
 		takeNameAnswer();
+		if (OnlineClansAvailable())
+			onlineClanPageTick( s_view, s_section == PROFILE_SECTION_CLAN );
 	}
 	FriendsCornerUpdate();
 }

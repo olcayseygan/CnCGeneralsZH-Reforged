@@ -26310,6 +26310,226 @@ GUI:OnlineXpNewSkin
 "Yeni skin"
 END
 
+GUI:OnlineSectionClan
+"Klan"
+END
+
+GUI:OnlineClanLeader
+"Lider"
+END
+
+GUI:OnlineClanOfficer
+"Subay"
+END
+
+GUI:OnlineClanMember
+"Üye"
+END
+
+GUI:OnlineClanFounded
+"Kuruluş %s"
+END
+
+GUI:OnlineClanMembers
+"Üye"
+END
+
+GUI:OnlineClanElo
+"Ortalama ELO"
+END
+
+GUI:OnlineClanInvite
+"Klana davet et"
+END
+
+GUI:OnlineClanManage
+"Klanı yönet"
+END
+
+GUI:OnlineClanLeave
+"Klandan ayrıl"
+END
+
+GUI:OnlineClanRole
+"Rol"
+END
+
+GUI:OnlineClanLevel
+"Seviye"
+END
+
+GUI:OnlineClanJoinedOn
+"Katılım"
+END
+
+GUI:OnlineClanSeen
+"Son görülme"
+END
+
+GUI:OnlineClanStatus
+"Durum"
+END
+
+GUI:OnlineClanPromote
+"Subay yap"
+END
+
+GUI:OnlineClanDemote
+"Üye yap"
+END
+
+GUI:OnlineClanHandOver
+"Liderliği ver"
+END
+
+GUI:OnlineClanRemove
+"Çıkar"
+END
+
+GUI:OnlineClanToParty
+"Gruba al"
+END
+
+GUI:OnlineClanDisband
+"Klanı dağıt"
+END
+
+GUI:OnlineClanFound
+"Klan kur"
+END
+
+GUI:OnlineClanFoundKey
+"Klanı kur"
+END
+
+GUI:OnlineClanName
+"Ad"
+END
+
+GUI:OnlineClanTag
+"Etiket"
+END
+
+GUI:OnlineClanPreview
+"Böyle görünür"
+END
+
+GUI:OnlineClanTagFree
+"Alınabilir"
+END
+
+GUI:OnlineClanTagTaken
+"Alınmış"
+END
+
+GUI:OnlineClanInvitations
+"Davetler"
+END
+
+GUI:OnlineClanNoInvitations
+"Davet yok"
+END
+
+GUI:OnlineClanInvitedBy
+"Davet eden"
+END
+
+GUI:OnlineClanSent
+"Gönderilen davetler"
+END
+
+GUI:OnlineClanWithdraw
+"Geri çek"
+END
+
+GUI:OnlineClanFriends
+"Klansız arkadaşlar"
+END
+
+GUI:OnlineClanHeir
+"Yeni lider"
+END
+
+GUI:OnlineClanYouOfficer
+"Sen subay olursun"
+END
+
+GUI:OnlineClanLosing
+"%d üye klansız kalır"
+END
+
+GUI:OnlineClanLosingOne
+"1 üye klansız kalır"
+END
+
+GUI:OnlineClanTagHeld
+"Etiket %d gün kilitli"
+END
+
+GUI:ChatClanJoined
+"%s klana katıldı"
+END
+
+GUI:ChatClanLeft
+"%s klandan ayrıldı"
+END
+
+GUI:OnlineClanHello
+"selam"
+END
+
+GUI:OnlineClanNone
+"Klanı yok"
+END
+
+GUI:OnlineClanFull
+"Klan dolu."
+END
+
+GUI:OnlineClanNameBad
+"Geçersiz ad. 3 ile 24 arası harf ya da rakam."
+END
+
+GUI:OnlineClanNameTaken
+"Bu ad başka bir klanda."
+END
+
+GUI:OnlineClanTagBad
+"Bu etiket kullanılamaz."
+END
+
+GUI:OnlineClanTagHeldBy
+"Bu etiket alınmış."
+END
+
+GUI:OnlineClanInOne
+"Zaten bir klanda."
+END
+
+GUI:OnlineClanInvited
+"Zaten davet edildi."
+END
+
+GUI:OnlineClanTooMany
+"Bekleyen davet çok fazla."
+END
+
+GUI:OnlineClanAmbiguous
+"Bu adda birden çok oyuncu var. Etiketini de yaz."
+END
+
+GUI:OnlineClanTooSoon
+"%d gün sonra yeniden yapılabilir."
+END
+
+GUI:OnlineClanTooSoonOne
+"1 gün sonra yeniden yapılabilir."
+END
+
+GUI:OnlineMonths
+"Oca Şub Mar Nis May Haz Tem Ağu Eyl Eki Kas Ara"
+END
+
 GUI:OnlineNameUnavailable
 "Sunucu yanıt vermedi. Tekrar dene."
 END

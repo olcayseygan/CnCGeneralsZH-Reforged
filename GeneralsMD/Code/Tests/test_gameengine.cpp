@@ -39507,9 +39507,18 @@ static OnlineFriend friendForTest( Int id, OnlineFriendStatus status, OnlinePres
 TEST(online_home_groups_the_friends_and_folds_the_offline_ones)
 {
 	std::vector<OnlineFriend> rows;
+	std::vector<OnlineClanInvitation> clans;
 	std::vector<HomeFriendLine> lines;
-	homeFriendLines( rows, TRUE, lines );
+	homeFriendLines( rows, clans, TRUE, lines );
 	CHECK( lines.empty() );
+	OnlineClanInvitation asked = OnlineClanInvitation();
+	asked.clan = 9;
+	clans.push_back( asked );
+	homeFriendLines( rows, clans, TRUE, lines );
+	CHECK_EQ( lines.size(), 2u );
+	CHECK_EQ( lines[ 0 ].count, 1 );
+	CHECK_EQ( lines[ 1 ].asked.clan, 9 );
+	clans.clear();
 
 	rows.push_back( friendForTest( 1, ONLINE_FRIEND_ACCEPTED, ONLINE_PRESENCE_OFFLINE ) );
 	rows.push_back( friendForTest( 2, ONLINE_FRIEND_ACCEPTED, ONLINE_PRESENCE_LOBBY ) );
@@ -39518,7 +39527,7 @@ TEST(online_home_groups_the_friends_and_folds_the_offline_ones)
 	rows.push_back( friendForTest( 5, ONLINE_FRIEND_PENDING_IN, ONLINE_PRESENCE_OFFLINE ) );
 	rows.push_back( friendForTest( 6, ONLINE_FRIEND_PENDING_OUT, ONLINE_PRESENCE_OFFLINE ) );
 	rows.push_back( friendForTest( 7, ONLINE_FRIEND_BLOCKED, ONLINE_PRESENCE_OFFLINE ) );
-	homeFriendLines( rows, FALSE, lines );
+	homeFriendLines( rows, clans, FALSE, lines );
 	const struct { HomeFriendGroup group; Int count, id; } folded[] = { { HOME_REQUESTS, 2, 0 }, { HOME_REQUESTS, 0, 5 }, { HOME_REQUESTS, 0, 6 },
 		{ HOME_IN_MATCH, 1, 0 }, { HOME_IN_MATCH, 0, 4 }, { HOME_ONLINE, 2, 0 }, { HOME_ONLINE, 0, 2 }, { HOME_ONLINE, 0, 3 }, { HOME_OFFLINE, 1, 0 } };
 	CHECK_EQ( lines.size(), ARRAY_SIZE( folded ) );
@@ -39528,7 +39537,7 @@ TEST(online_home_groups_the_friends_and_folds_the_offline_ones)
 		CHECK_EQ( lines[ i ].count, folded[ i ].count );
 		CHECK_EQ( lines[ i ].row.id, folded[ i ].id );
 	}
-	homeFriendLines( rows, TRUE, lines );
+	homeFriendLines( rows, clans, TRUE, lines );
 	CHECK_EQ( lines.size(), ARRAY_SIZE( folded ) + 1 );
 	CHECK_EQ( lines.back().row.id, 1 );
 }

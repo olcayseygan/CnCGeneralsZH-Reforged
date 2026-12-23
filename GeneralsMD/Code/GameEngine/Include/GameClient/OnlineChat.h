@@ -26,8 +26,9 @@
 //
 // A channel is a value of OnlineChatChannel, in the tabs' order, and its row in CHANNELS (OnlineChat.cpp): its name,
 // whether the player has it, whether it takes words now, how they are said and who hears them.  It comes to the front
-// as he gets it, and its lines go as he loses it.  Whatever is heard goes through onlineChatSaid, and a join, a leave
-// or the like through onlineChatHappened; the module draws the lines and marks the tab of a channel not in front.
+// as he gets it, but for the clan's, which is his from one sign-in to the next, and its lines go as he loses it.
+// Whatever is heard goes through onlineChatSaid, and a join, a leave or the like through onlineChatHappened; the module
+// draws the lines and marks the tab of a channel not in front.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 #pragma once
@@ -40,7 +41,7 @@
 
 class PlayerInfo;
 
-enum OnlineChatChannel { ONLINE_CHAT_PARTY, ONLINE_CHAT_ROOM, ONLINE_CHAT_GENERAL, ONLINE_CHAT_CHANNELS };
+enum OnlineChatChannel { ONLINE_CHAT_PARTY, ONLINE_CHAT_ROOM, ONLINE_CHAT_CLAN, ONLINE_CHAT_GENERAL, ONLINE_CHAT_CHANNELS };
 
 /// a line said on a channel, unless the player ignores who said it or filters it out
 void onlineChatSaid( OnlineChatChannel channel, const PlayerInfo &who, const UnicodeString &text );

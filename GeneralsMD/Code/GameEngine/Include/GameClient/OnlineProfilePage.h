@@ -64,6 +64,8 @@ struct OnlineBoard
 		HomeAlign align = HOME_LEFT, Real room = 0.0f ) const;
 	Real name( Real x, Real middle, const AsciiString &nick, Int size, Bool bold, HomeAlign align, Real room, Int smallest = 0,
 		UnicodeString *lostTag = NULL ) const;
+	/// a name of one's own in the largest size it fits, cut with an ellipsis when none does
+	void title( Real x, Real middle, const UnicodeString &text, Real room, Int largest = UIStyle::MENU_TEXT_TITLE ) const;
 	Real capitals( Real x, Real middle, const UnicodeString &text, Color color = UIStyle::MUTED, HomeAlign align = HOME_LEFT, Real room = 0.0f ) const;
 	Real head( Real x, Real middle, const char *label, Real room = 0.0f ) const;		///< a block's name
 	void across( Real left, Real top, Real right, Color color = UIStyle::FRAME ) const;		///< a hairline
@@ -83,6 +85,7 @@ enum OnlineProfileSection
 	PROFILE_SECTION_STATS,
 	PROFILE_SECTION_MATES,
 	PROFILE_SECTION_TROPHIES,
+	PROFILE_SECTION_CLAN,					///< OnlineClanPage.h's, last: an older server has no clans
 	PROFILE_SECTIONS
 };
 

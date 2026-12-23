@@ -78,6 +78,7 @@
 #include "GameClient/GUICallbacks.h"
 #include "GameClient/MapUtil.h"
 #include "GameClient/OnlineChat.h"
+#include "GameClient/OnlineClanPage.h"
 #include "GameClient/OnlineHead.h"
 #include "GameClient/OnlineHome.h"
 #include "GameClient/OnlinePass.h"
@@ -626,12 +627,67 @@ static Bool inPartyWith( Int id )
 	return FALSE;
 }
 
+static void answerClan( Int clan, OnlineClanDeed answer )
+{
+	if (!hubBusy() && !OnlineIsClanAsked())
+		OnlineDoClan( answer, clan );
+}
+
+static void pressJoinClan( Int clan )
+{
+	answerClan( clan, ONLINE_CLAN_ACCEPT );
+}
+
+static void pressRefuseClan( Int clan )
+{
+	answerClan( clan, ONLINE_CLAN_DECLINE );
+}
+
+static void takeClanAnswer( void )
+{
+	AsciiString what, code;
+	if (OnlineTakeClanAnswer( what, code ) && !code.isEmpty())
+		GSMessageBoxOk( TheGameText->fetch( "GUI:OnlineSectionClan" ), onlineClanRefusal( code, 0 ) );
+}
+
+enum { FRIEND_NAME_GAP = 10 };
+
+/// a request's tick and cross at the right of its row; where the first begins
+static Int drawAnswerKeys( GameWindow *window, const IRegion2D &at, HomePress accept, HomePress refuse, Int index )
+{
+	const Real square = TouchUI_enabled() ? 52.0f : 30.0f, tall = TouchUI_enabled() ? 52.0f : 26.0f;
+	const Real width = homeUnits( at.hi.x - at.lo.x ), top = ( homeUnits( at.hi.y - at.lo.y ) - tall ) / 2;
+	const IRegion2D yes = homeIn( at, width - 2 * square - 4, top, width - square - 4, top + tall );
+	const IRegion2D no = homeIn( at, width - square, top, width, top + tall );
+	homeKey( window, yes, UnicodeString::TheEmptyString, accept, index );
+	homeMark( yes, HOME_MARK_YES, UIStyle::ACTIVE );
+	homeKey( window, no, UnicodeString::TheEmptyString, refuse, index );
+	homeMark( no, HOME_MARK_NO, GameMakeColor( 240, 72, 60, 255 ) );
+	return yes.lo.x;
+}
+
+/// a clan that asked him in, as a friend's request stands
+static void drawClanRequest( GameWindow *window, const IRegion2D &at, const OnlineClanInvitation &asked )
+{
+	const Real face = TouchUI_enabled() ? 44.0f : 28.0f, height = homeUnits( at.hi.y - at.lo.y );
+	const Real wide = TouchUI_enabled() ? 88.0f : 56.0f;
+	const Int middle = ( at.lo.y + at.hi.y ) / 2, gap = homePx( 8.0f );
+	if (homeHovered( window, at ))
+		homeFill( at, GameMakeColor( 255, 255, 255, 16 ) );
+	const IRegion2D plate = homeIn( at, 0, ( height - face ) / 2, wide, ( height + face ) / 2 );
+	homeClanPlate( plate );
+	homeWords( OnlineNickText( asked.tag ), homeFont( UIStyle::MENU_TEXT_LABEL, TRUE ), ( plate.lo.x + plate.hi.x ) / 2, middle, UIStyle::INK, HOME_CENTRE,
+		plate.hi.x - plate.lo.x - gap );
+	const Int right = drawAnswerKeys( window, at, pressJoinClan, pressRefuseClan, asked.clan ) - gap, left = plate.hi.x + homePx( (Real)FRIEND_NAME_GAP );
+	homeWords( OnlineNickText( asked.name ), homeFont( UIStyle::MENU_TEXT_BODY ), left, middle, UIStyle::INK, HOME_LEFT, right - left, TRUE );
+}
+
 /// a friend: portrait, name and room, and at the right the keys for what can be done or a word for what he is at
 static void drawFriend( GameWindow *window, const IRegion2D &at, const OnlineFriend &row )
 {
-	enum { NAME_GAP = 10, LOCK = 14, INVITE_REST_MS = 30000 };		// the server takes one invite a friend in that long
+	enum { LOCK = 14, INVITE_REST_MS = 30000 };		// the server takes one invite a friend in that long
 	const Bool touch = TouchUI_enabled();
-	const Real face = touch ? 44.0f : 28.0f, tall = touch ? 52.0f : 26.0f, wide = touch ? 100.0f : 84.0f, square = touch ? 52.0f : 30.0f;
+	const Real face = touch ? 44.0f : 28.0f, tall = touch ? 52.0f : 26.0f, wide = touch ? 100.0f : 84.0f;
 	const Real width = homeUnits( at.hi.x - at.lo.x ), height = homeUnits( at.hi.y - at.lo.y ), top = ( height - tall ) / 2;
 	const Int middle = ( at.lo.y + at.hi.y ) / 2, gap = homePx( 8.0f );
 	if (homeHovered( window, at ))
@@ -643,15 +699,7 @@ static void drawFriend( GameWindow *window, const IRegion2D &at, const OnlineFri
 	Int right = at.hi.x;
 	UnicodeString words;
 	if (row.status == ONLINE_FRIEND_PENDING_IN)
-	{
-		const IRegion2D yes = homeIn( at, width - 2 * square - 4, top, width - square - 4, top + tall );
-		const IRegion2D no = homeIn( at, width - square, top, width, top + tall );
-		homeKey( window, yes, UnicodeString::TheEmptyString, pressAccept, row.id );
-		homeMark( yes, HOME_MARK_YES, UIStyle::ACTIVE );
-		homeKey( window, no, UnicodeString::TheEmptyString, pressRefuse, row.id );
-		homeMark( no, HOME_MARK_NO, GameMakeColor( 240, 72, 60, 255 ) );
-		right = yes.lo.x - gap;
-	}
+		right = drawAnswerKeys( window, at, pressAccept, pressRefuse, row.id ) - gap;
 	else if (row.status == ONLINE_FRIEND_PENDING_OUT)
 		words = TheGameText->fetch( "GUI:FriendRequestSent" );
 	else if (row.presence == ONLINE_PRESENCE_MATCH)
@@ -687,7 +735,7 @@ static void drawFriend( GameWindow *window, const IRegion2D &at, const OnlineFri
 	}
 
 	GameFont *hint = homeFont( UIStyle::MENU_TEXT_HINT );
-	const Int left = at.lo.x + homePx( face + NAME_GAP );
+	const Int left = at.lo.x + homePx( face + FRIEND_NAME_GAP );
 	if (!words.isEmpty())
 		right -= homeWords( words, hint, right, middle, UIStyle::MUTED, HOME_RIGHT, ( right - left ) / 2 ) + gap;
 	const Color ink = row.presence == ONLINE_PRESENCE_OFFLINE && row.status == ONLINE_FRIEND_ACCEPTED ? UIStyle::MUTED : UIStyle::INK;
@@ -735,9 +783,13 @@ static void drawFriends( GameWindow *window, WinInstanceData *instData )
 
 	std::vector<OnlineFriend> rows;
 	std::vector<HomeFriendLine> lines;
+	OnlineClan clan;
 	if (!s_cutOff)
+	{
 		OnlineGetFriends( rows );
-	homeFriendLines( rows, s_offlineOpen, lines );
+		OnlineGetClan( clan );
+	}
+	homeFriendLines( rows, clan.invitations, s_offlineOpen, lines );
 	std::vector<UnicodeString> sentence;
 	if (lines.empty())
 		sentence = homeLines( TheGameText->fetch( s_cutOff ? "GUI:OnlineCannotReachServer" : "GUI:OnlineHubNoFriends" ),
@@ -784,6 +836,8 @@ static void drawFriends( GameWindow *window, WinInstanceData *instData )
 		const IRegion2D at = homeIn( pane, SIDE, top, right, foot );
 		if (lines[ i ].count > 0)
 			drawFriendsHead( window, at, lines[ i ] );
+		else if (lines[ i ].asked.clan != 0)
+			drawClanRequest( window, at, lines[ i ].asked );
 		else
 			drawFriend( window, at, lines[ i ].row );
 		top = foot;
@@ -2570,6 +2624,7 @@ void WOLWelcomeMenuUpdate( WindowLayout * layout, void *userData)
 		}
 		if (!s_cutOff)
 			openAskedTab();
+		takeClanAnswer();
 
 		if (OnlineIsEnabled() && !buttonPushed && !s_cutOff)
 			joinChatRoom();

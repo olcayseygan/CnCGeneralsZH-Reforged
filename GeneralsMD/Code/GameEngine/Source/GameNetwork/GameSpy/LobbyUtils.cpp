@@ -1277,6 +1277,8 @@ void LobbyTakeRoom( const PeerResponse &resp )
 void LobbyListRooms( std::vector<LobbyRoom> &out )
 {
 	out.clear();
+	if (TheGameSpyInfo == NULL)		// signed off, and the home still draws while it fades
+		return;
 	const StagingRoomMap &listed = *TheGameSpyInfo->getStagingRoomList();
 	for (StagingRoomMap::const_iterator it = listed.begin(); it != listed.end(); ++it)
 	{

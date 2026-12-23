@@ -623,7 +623,7 @@ static void drawFriend( GameWindow *window, const IRegion2D &at, const OnlineFri
 	else if (row.presence == ONLINE_PRESENCE_ROOM)
 	{
 		// a room out of the list, a co-op mission's, is joined by its invite alone
-		if (row.joinable && TheGameSpyInfo->findStagingRoomByID( row.game ))
+		if (row.joinable && TheGameSpyInfo && TheGameSpyInfo->findStagingRoomByID( row.game ))
 		{
 			homeKey( window, key, TheGameText->fetch( "GUI:FriendJoin" ), pressJoinGame, row.game, s_controlsLive );
 			right = key.lo.x - gap;

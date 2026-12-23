@@ -1607,6 +1607,19 @@ public:
 		~JobQueryGuard( void );
 		Bool refused( void ) const;
 	};
+
+	/** While one lives, the blocked reveals asked for gather, and its end works them all out on the job pool.
+		For a pass that makes many objects look again on one frame, each of them no more than once. */
+	class LookBatch
+	{
+	public:
+		LookBatch( void );
+		~LookBatch( void );
+		LookBatch( const LookBatch & ) = delete;
+		LookBatch &operator=( const LookBatch & ) = delete;
+	private:
+		const Bool m_insideAnother;
+	};
 	// ----------------------------------------------------------------
 
 	// --------------- inherited from Snapshot interface --------------

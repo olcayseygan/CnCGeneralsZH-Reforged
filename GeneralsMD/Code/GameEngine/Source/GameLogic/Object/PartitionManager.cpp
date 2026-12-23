@@ -3337,20 +3337,20 @@ void PartitionManager::update()
 		JobSystem::parallel_for((Int)m_takenOrder.size(), MODULES_PER_JOB, takeDirtyModuleJob, this);
 
 		TheContactList = &ctList;
-		m_queueingLooks = TRUE;
-		for (size_t i = 0; i < m_takenModules.size(); ++i)
 		{
-			const DirtyModule &taken = m_takenModules[i];
-			if (taken.m_changesCells)
-				taken.m_module->friend_updateCellsTouched();
+			LookBatch looks;
+			for (size_t i = 0; i < m_takenModules.size(); ++i)
+			{
+				const DirtyModule &taken = m_takenModules[i];
+				if (taken.m_changesCells)
+					taken.m_module->friend_updateCellsTouched();
 
-			// the update a load ends with only puts every object back in its cells: the collisions
-			// and the queued unlooks were the saved frame's, and the next frame does its own
-			if (taken.m_goesLooking && !m_cellsFromSave)
-				ctList.addCollider(taken.m_module);
+				// the update a load ends with only puts every object back in its cells: the collisions
+				// and the queued unlooks were the saved frame's, and the next frame does its own
+				if (taken.m_goesLooking && !m_cellsFromSave)
+					ctList.addCollider(taken.m_module);
+			}
 		}
-		m_queueingLooks = FALSE;
-		runQueuedLooks();
 
 		ctList.findContacts();
 		ctList.processContactList();
@@ -6085,6 +6085,21 @@ void PartitionManager::doBlockedShroudReveal( SightingInfo *sighting, const Obje
 	m_queuedLooks.push_back( look );
 	if( !m_queueingLooks )
 		runQueuedLooks();
+}
+
+//-----------------------------------------------------------------------------
+PartitionManager::LookBatch::LookBatch( void ) : m_insideAnother( ThePartitionManager->m_queueingLooks )
+{
+	ThePartitionManager->m_queueingLooks = TRUE;
+}
+
+//-----------------------------------------------------------------------------
+PartitionManager::LookBatch::~LookBatch( void )
+{
+	if( m_insideAnother )
+		return;
+	ThePartitionManager->m_queueingLooks = FALSE;
+	ThePartitionManager->runQueuedLooks();
 }
 
 //-----------------------------------------------------------------------------

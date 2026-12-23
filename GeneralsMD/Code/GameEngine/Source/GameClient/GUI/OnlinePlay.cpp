@@ -115,7 +115,7 @@ static Bool signedIn( void )
 }
 
 //-------------------------------------------------------------------------------------------------
-// The picks, kept in QuickMatch.ini as the Quick Match page kept them.
+// The picks, kept in QuickMatch.ini.
 //-------------------------------------------------------------------------------------------------
 
 /// the armies Quick Match offers, a side and its three generals in a row

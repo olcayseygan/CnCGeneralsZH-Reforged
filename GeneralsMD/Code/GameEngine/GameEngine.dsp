@@ -2140,10 +2140,6 @@ SOURCE=.\Source\GameClient\GUI\GUICallbacks\Menus\WOLQMScoreScreen.cpp
 # End Source File
 # Begin Source File
 
-SOURCE=.\Source\GameClient\GUI\GUICallbacks\Menus\WOLQuickMatchMenu.cpp
-# End Source File
-# Begin Source File
-
 SOURCE=.\Source\GameClient\GUI\GUICallbacks\Menus\WOLStatusMenu.cpp
 # End Source File
 # Begin Source File

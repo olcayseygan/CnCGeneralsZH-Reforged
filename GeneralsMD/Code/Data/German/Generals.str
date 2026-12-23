@@ -18389,10 +18389,6 @@ GUI:OnlineHubRankedGames
 "%d von %d Spielen"
 END
 
-GUI:OnlineHubRecord
-"S–N"
-END
-
 GUI:OnlineHubSignOut
 "ABMELDEN"
 END
@@ -18981,10 +18977,6 @@ GUI:PlayerMapDiffers
 "Das Spiel von %ls hat %ls anders aufgebaut als deins. Die Partie kann erst starten, wenn ihr beide dieselbe Version spielt."
 END
 
-GUI:QMAll
-"ALLE"
-END
-
 GUI:QMAnOpponent
 "unbekannter Spieler"
 END
@@ -19001,14 +18993,6 @@ GUI:QMLocked
 "Schnellspiel ist gesperrt für %d:%02d"
 END
 
-GUI:QMNoGeneral
-"Kein General"
-END
-
-GUI:QMNone
-"KEINE"
-END
-
 GUI:QMOpponentLeft
 "Dein Gegner ist vor dem Start der Partie gegangen. Du bist wieder in der Warteschlange."
 END
@@ -19023,14 +19007,6 @@ END
 
 GUI:QMRefused
 "Der Server wollte dich nicht in die Warteschlange setzen. Versuch es gleich noch einmal."
-END
-
-GUI:QMSearch
-"SUCHEN"
-END
-
-GUI:QMSearching
-"Suche einen Gegner"
 END
 
 GUI:QMSpeedAccepted
@@ -19057,10 +19033,6 @@ GUI:QMStartsBanner
 "PARTIE STARTET IN %d"
 END
 
-GUI:QMStop
-"STOPP"
-END
-
 GUI:QMVs
 "GEGEN"
 END
@@ -19075,10 +19047,6 @@ END
 
 GUI:QMYou
 "Du"
-END
-
-GUI:QMYourPicks
-"Deine Wahl"
 END
 
 GUI:RandomMapAnyTemplate
@@ -21697,48 +21665,8 @@ GUI:QMArmyHead
 "Armee"
 END
 
-GUI:QMSearchingFor
-"Suche seit"
-END
-
-GUI:QMAlsoSearching
-"Suchen auch auf %ls"
-END
-
-GUI:QMChanceNow
-"Siegchance jetzt"
-END
-
 GUI:QMBeatLabel
 "Deine Siege in 100 Partien, je nach Gegner"
-END
-
-GUI:QMLegendNow
-"Aktuelle Suche"
-END
-
-GUI:QMLegendNext
-"Nächster Schritt"
-END
-
-GUI:QMLegendWidest
-"Maximal"
-END
-
-GUI:QMWidensTo
-"Erweitert auf %d–%d in %d:%02d"
-END
-
-GUI:QMStopsAt
-"Erweitert nur bis %d–%d"
-END
-
-GUI:QMLastMatches
-"Letzte Schnellspiele"
-END
-
-GUI:QMMatchHead
-"Partie"
 END
 
 GUI:ApocalypseSurvivors

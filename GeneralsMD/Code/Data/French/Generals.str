@@ -20409,10 +20409,6 @@ GUI:OnlineHubRankedGames
 "%d parties sur %d"
 END
 
-GUI:OnlineHubRecord
-"V–D"
-END
-
 GUI:OnlineHubSignOut
 "DÉCONNEXION"
 END
@@ -21001,10 +20997,6 @@ GUI:PlayerMapDiffers
 "Le jeu de %ls a construit %ls autrement que le vôtre. La partie ne peut pas démarrer tant que vous n'avez pas tous deux la même version."
 END
 
-GUI:QMAll
-"TOUTES"
-END
-
 GUI:QMAnOpponent
 "joueur inconnu"
 END
@@ -21021,14 +21013,6 @@ GUI:QMLocked
 "Quickmatch bloqué pour %d:%02d"
 END
 
-GUI:QMNoGeneral
-"Aucun général"
-END
-
-GUI:QMNone
-"AUCUNE"
-END
-
 GUI:QMOpponentLeft
 "Votre adversaire est parti avant le début de la partie. Vous êtes de retour dans la file."
 END
@@ -21043,14 +21027,6 @@ END
 
 GUI:QMRefused
 "Le serveur n'a pas voulu vous mettre dans la file. Réessayez dans un instant."
-END
-
-GUI:QMSearch
-"CHERCHER"
-END
-
-GUI:QMSearching
-"Recherche d'un adversaire"
 END
 
 GUI:QMSpeedAccepted
@@ -21077,10 +21053,6 @@ GUI:QMStartsBanner
 "LA PARTIE COMMENCE DANS %d"
 END
 
-GUI:QMStop
-"ARRÊTER"
-END
-
 GUI:QMVs
 "VS"
 END
@@ -21095,10 +21067,6 @@ END
 
 GUI:QMYou
 "Vous"
-END
-
-GUI:QMYourPicks
-"Vos choix"
 END
 
 GUI:RequestMoneyChat
@@ -23209,48 +23177,8 @@ GUI:QMArmyHead
 "Armée"
 END
 
-GUI:QMSearchingFor
-"Recherche depuis"
-END
-
-GUI:QMAlsoSearching
-"Cherchent aussi sur %ls"
-END
-
-GUI:QMChanceNow
-"Chance de victoire actuelle"
-END
-
 GUI:QMBeatLabel
 "Adversaires que vous battriez, sur 100 parties"
-END
-
-GUI:QMLegendNow
-"Recherche actuelle"
-END
-
-GUI:QMLegendNext
-"Étape suivante"
-END
-
-GUI:QMLegendWidest
-"Maximum"
-END
-
-GUI:QMWidensTo
-"S'élargit à %d–%d dans %d:%02d"
-END
-
-GUI:QMStopsAt
-"Ne s'élargit plus après %d–%d"
-END
-
-GUI:QMLastMatches
-"Derniers Quickmatchs"
-END
-
-GUI:QMMatchHead
-"Partie"
 END
 
 GUI:ApocalypseSurvivors

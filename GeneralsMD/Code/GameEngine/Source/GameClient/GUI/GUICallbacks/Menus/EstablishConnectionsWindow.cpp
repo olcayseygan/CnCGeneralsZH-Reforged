@@ -109,33 +109,11 @@ static const char *perPlayerGadgetsToHide[] =
 	NULL // keep this last
 };
 
-static const char *qmlayoutFilename = "WOLQuickMatchMenu.wnd";
-static const char *qmparentName = "WOLQuickMatchMenuParent";
-static const char *qmgadgetsToHide[] =
-{
-	"StaticTextTitle",
-	"ButtonBack",
-	"ButtonOptions",
-	"ButtonBuddies",
-	"ButtonWiden",
-	"ButtonStop",
-	"ButtonStart",
-	NULL // keep this last
-};
-static const char *qmperPlayerGadgetsToHide[] =
-{
-	//"ButtonStartPosition",
-	NULL // keep this last
-};
-
+/// a Quick Match has no room under the box
 static void showGameSpyGameOptionsUnderlyingGUIElements( Bool show )
 {
-	ShowUnderlyingGUIElements( show, layoutFilename, parentName, gadgetsToHide, perPlayerGadgetsToHide );
-
-}
-static void showGameSpyQMUnderlyingGUIElements( Bool show )
-{
-	ShowUnderlyingGUIElements( show, qmlayoutFilename, qmparentName, qmgadgetsToHide, qmperPlayerGadgetsToHide );
+	if (!TheGameSpyGame->isQMGame())
+		ShowUnderlyingGUIElements( show, layoutFilename, parentName, gadgetsToHide, perPlayerGadgetsToHide );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -334,14 +312,7 @@ void ShowEstablishConnectionsWindow( void ) {
 	}
 	establishConnectionsLayout->hide(FALSE);
 	TheWindowManager->winSetFocus(establishConnectionsLayout->getFirstWindow());
-	if (!TheGameSpyGame->isQMGame())
-	{
-		showGameSpyGameOptionsUnderlyingGUIElements(FALSE);
-	}
-	else
-	{
-		showGameSpyQMUnderlyingGUIElements(FALSE);
-	}
+	showGameSpyGameOptionsUnderlyingGUIElements(FALSE);
 }
 
 void HideEstablishConnectionsWindow( void ) {
@@ -356,14 +327,7 @@ void HideEstablishConnectionsWindow( void ) {
 	establishConnectionsLayout->destroyWindows();
 	establishConnectionsLayout->deleteInstance();
 	establishConnectionsLayout = NULL;
-	if (!TheGameSpyGame->isQMGame())
-	{
-		showGameSpyGameOptionsUnderlyingGUIElements(TRUE);
-	}
-	else
-	{
-		showGameSpyQMUnderlyingGUIElements(TRUE);
-	}
+	showGameSpyGameOptionsUnderlyingGUIElements(TRUE);
 }
 
 WindowMsgHandledType EstablishConnectionsControlInput(GameWindow *window, UnsignedInt msg,

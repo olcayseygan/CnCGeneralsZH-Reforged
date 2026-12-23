@@ -2946,9 +2946,8 @@ void WOLGameSetupMenuInit( WindowLayout *layout, void *userData )
 		game->setUnitLimit( isUsingStats ? 0 : customPref.getInt( "UnitLimit", 0 ) );
 		// a recorded stats game is the ranked one, so it plays the tournament list
 		game->setProRules( isUsingStats || customPref.getInt( "ProRules", 1 ) != 0 );
-		/* No room offers Hidden Map since 2026-11-25.  The host forces it off here, where the room is built, because
-			 the game info may still hold the TRUE a ranked Quick Match set (WOLQuickMatchMenu), and an old preference's
-			 StartShrouded line stays unread; joiners take whatever the host's options string says. */
+		/* No room offers Hidden Map since 2026-11-25.  The host forces it off here, where the room is built, and an old
+			 preference's StartShrouded line stays unread; joiners take whatever the host's options string says. */
 		game->setStartShrouded( FALSE );
 		game->setDayNight( !isUsingStats && customPref.getInt( "DayNight", 0 ) != 0 );
 		game->setSupplyRegrow( isUsingStats || customPref.getInt( "SupplyRegrow", 1 ) != 0 );

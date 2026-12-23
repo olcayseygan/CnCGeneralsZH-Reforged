@@ -20313,10 +20313,6 @@ GUI:OnlineHubRankedGames
 "%d из %d игр"
 END
 
-GUI:OnlineHubRecord
-"П–П"
-END
-
 GUI:OnlineHubSignOut
 "ВЫЙТИ"
 END
@@ -20905,10 +20901,6 @@ GUI:PlayerMapDiffers
 "Игра %ls построила %ls не так, как ваша. Матч не начнётся, пока у вас обоих не будет одна версия."
 END
 
-GUI:QMAll
-"ВСЕ"
-END
-
 GUI:QMAnOpponent
 "неизвестный игрок"
 END
@@ -20925,14 +20917,6 @@ GUI:QMLocked
 "Быстрая игра закрыта на %d:%02d"
 END
 
-GUI:QMNoGeneral
-"Без генерала"
-END
-
-GUI:QMNone
-"НИ ОДНОЙ"
-END
-
 GUI:QMOpponentLeft
 "Соперник вышел до начала матча. Вы снова в очереди."
 END
@@ -20947,14 +20931,6 @@ END
 
 GUI:QMRefused
 "Сервер не поставил вас в очередь. Попробуйте через минуту."
-END
-
-GUI:QMSearch
-"ПОИСК"
-END
-
-GUI:QMSearching
-"Поиск соперника"
 END
 
 GUI:QMSpeedAccepted
@@ -20981,10 +20957,6 @@ GUI:QMStartsBanner
 "МАТЧ ЧЕРЕЗ %d"
 END
 
-GUI:QMStop
-"СТОП"
-END
-
 GUI:QMVs
 "VS"
 END
@@ -20999,10 +20971,6 @@ END
 
 GUI:QMYou
 "Вы"
-END
-
-GUI:QMYourPicks
-"Ваш выбор"
 END
 
 GUI:RandomMapAnyTemplate
@@ -23193,48 +23161,8 @@ GUI:QMArmyHead
 "Армия"
 END
 
-GUI:QMSearchingFor
-"Поиск идёт"
-END
-
-GUI:QMAlsoSearching
-"Ещё ищут на %ls"
-END
-
-GUI:QMChanceNow
-"Шанс победы сейчас"
-END
-
 GUI:QMBeatLabel
 "Ваши победы над соперником, раз из 100"
-END
-
-GUI:QMLegendNow
-"Поиск сейчас"
-END
-
-GUI:QMLegendNext
-"Следующий шаг"
-END
-
-GUI:QMLegendWidest
-"Самый широкий"
-END
-
-GUI:QMWidensTo
-"Расширится до %d–%d через %d:%02d"
-END
-
-GUI:QMStopsAt
-"Предел расширения: %d–%d"
-END
-
-GUI:QMLastMatches
-"Последние быстрые игры"
-END
-
-GUI:QMMatchHead
-"Матч"
 END
 
 GUI:ApocalypseSurvivors

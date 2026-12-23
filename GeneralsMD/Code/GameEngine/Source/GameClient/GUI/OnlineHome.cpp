@@ -743,8 +743,8 @@ static const Real TITLE_TRACKING = 4.8f;		///< 12 percent of its 40
 
 static void standTabs( const IRegion2D &panel )
 {
-	static const char *const names[] = { "WOLWelcomeMenu.wnd:TabHome", "WOLWelcomeMenu.wnd:TabQuickMatch", "WOLWelcomeMenu.wnd:TabCustom",
-		"WOLWelcomeMenu.wnd:TabLadder", "WOLWelcomeMenu.wnd:TabSkins" };
+	static const char *const names[] = { "WOLWelcomeMenu.wnd:TabHome", "WOLWelcomeMenu.wnd:TabCustom", "WOLWelcomeMenu.wnd:TabLadder",
+		"WOLWelcomeMenu.wnd:TabSkins" };
 	std::vector<GameWindow *> tabs;
 	for (size_t i = 0; i < ARRAY_SIZE( names ); ++i)
 	{
@@ -754,7 +754,7 @@ static void standTabs( const IRegion2D &panel )
 	}
 	if (tabs.empty())
 		return;
-	// 4:3 has no room for five full tabs: they start nearer the title and end nearer the menu key, the server's
+	// 4:3 has no room for full tabs: they start nearer the title and end nearer the menu key, the server's
 	// words leaving first the city and then the count
 	static const Int SERVER_ROOM = 250, SERVER_LEAST = 100;
 	const Int count = (Int)tabs.size(), gap = boardPx( (Real)TAB_GAP );

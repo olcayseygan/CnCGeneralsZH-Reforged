@@ -1087,7 +1087,7 @@ void PopulatePlayerInfoWindows( AsciiString parentWindowName )
 		populateBattleHonors(stats, stats.battleHonors,stats.gamesInRowWithLastGeneral,stats.lastGeneral,stats.challengeMedals, win);
 	}
 
-	// -online, on the hub and Quick Match: the site's numbers over EA's.  The rank line says tier and
+	// -online: the site's numbers over EA's.  The rank line says tier and
 	// rating instead of EA's rank-point title, and the record is the site's.
 	if (OnlineIsEnabled())
 	{

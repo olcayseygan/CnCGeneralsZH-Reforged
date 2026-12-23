@@ -271,9 +271,9 @@ namespace UIStyle
 
 	//-----------------------------------------------------------------------------------------------
 	// The online pages in the menu language (MENU-REDESIGN.md packages 9 to 11, the design in
-	// screens/online-entry/README-online-entry.md and header.py): the hub, Quick Match, Custom games,
-	// Ladder and Skins stand in frame A on the board with five tabs on its tab row; the login is a
-	// dialog with the same head.  Their masters (Tools/online_layout.py) are authored at 1920x1080 and
+	// screens/online-entry/README-online-entry.md and header.py): the hub, Custom games, Ladder and
+	// Skins stand in frame A on the board with their tabs on its tab row; the login is a dialog with
+	// the same head.  Their masters (Tools/online_layout.py) are authored at 1920x1080 and
 	// fitted at one scale, centred, the board's own fit.
 	//-----------------------------------------------------------------------------------------------
 	const Int ONLINE_LEFT = 60;										///< the content's edges, 28 in from the panel
@@ -336,13 +336,11 @@ namespace UIStyle
 	/// each part left out while unknown, empty with no server
 	UnicodeString onlineServerLine( void );
 
-	/// the five tabs, in the masters' order; their buttons are TabHome, TabQuickMatch, TabCustom,
-	/// TabLadder and TabSkins
+	/// the tabs, in the masters' order; their buttons are TabHome, TabCustom, TabLadder and TabSkins
 	enum OnlineTab
 	{
 		ONLINE_TAB_NONE = -1,
 		ONLINE_TAB_HOME,
-		ONLINE_TAB_QUICK_MATCH,
 		ONLINE_TAB_CUSTOM,
 		ONLINE_TAB_LADDER,
 		ONLINE_TAB_SKINS,

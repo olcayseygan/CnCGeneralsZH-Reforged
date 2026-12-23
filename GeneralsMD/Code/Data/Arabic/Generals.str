@@ -20153,10 +20153,6 @@ GUI:OnlineHubVsAITitle
 "ضد الكمبيوتر"
 END
 
-GUI:OnlineHubRecord
-"ف / خ"
-END
-
 GUI:OnlineHubPlay
 "لعب"
 END
@@ -20321,40 +20317,12 @@ GUI:QMRandomArmy
 "جيش عشوائي"
 END
 
-GUI:QMNoGeneral
-"بلا جنرال"
-END
-
-GUI:QMAll
-"الكل"
-END
-
-GUI:QMNone
-"لا شيء"
-END
-
-GUI:QMSearch
-"بحث"
-END
-
-GUI:QMSearching
-"جارٍ البحث عن خصم"
-END
-
 GUI:QMWindowValue
 "فرصة الفوز %d إلى %d%%"
 END
 
 GUI:QMWidens
 "يتسع بعد %d:%02d"
-END
-
-GUI:QMYourPicks
-"اختياراتك"
-END
-
-GUI:QMStop
-"إيقاف"
 END
 
 GUI:QMFound
@@ -22093,48 +22061,8 @@ GUI:QMArmyHead
 "الجيش"
 END
 
-GUI:QMSearchingFor
-"مدة البحث"
-END
-
-GUI:QMAlsoSearching
-"يبحث أيضًا على %ls"
-END
-
-GUI:QMChanceNow
-"فرصة الفوز الآن"
-END
-
 GUI:QMBeatLabel
 "الخصوم الذين تهزمهم، من كل 100 مباراة"
-END
-
-GUI:QMLegendNow
-"البحث الحالي"
-END
-
-GUI:QMLegendNext
-"الخطوة التالية"
-END
-
-GUI:QMLegendWidest
-"الأوسع"
-END
-
-GUI:QMWidensTo
-"يتسع إلى المدى من %d إلى %d بعد %d:%02d"
-END
-
-GUI:QMStopsAt
-"يتوقف الاتساع عند %d إلى %d"
-END
-
-GUI:QMLastMatches
-"آخر المباريات السريعة"
-END
-
-GUI:QMMatchHead
-"المباراة"
 END
 
 GUI:ApocalypseSurvivors

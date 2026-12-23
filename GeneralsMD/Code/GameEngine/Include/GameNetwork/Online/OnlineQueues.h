@@ -369,8 +369,8 @@ AsciiString OnlineTakeReadyEnd( void );
 Bool OnlineGetQuickMatchChanceWindow( Real &chanceLo, Real &chanceHi, Int &nextMs );
 
 /* The abandon lock's whole seconds left, counted down here, 0 when free: from auth.ok's and the player's
-	 own card's lockSeconds and qm.status{locked}'s seconds.  It is also how the Quick Match page tells a
-	 lock from its other refusals: qm.status locked arrives as QM_COULDNOTFINDBOT like busy and a server
+	 own card's lockSeconds and qm.status{locked}'s seconds.  It is also how PLAY tells a lock
+	 from the search's other refusals: qm.status locked arrives as QM_COULDNOTFINDBOT like busy and a server
 	 error, and only a lock leaves this above 0 (at least 1 when the status says locked).  An older server
 	 sends no seconds, and a lock from it reads as any other refusal. */
 Int OnlineGetQuickMatchLockSeconds( void );

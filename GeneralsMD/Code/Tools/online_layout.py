@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 """Lay the online screens out on frame A's board, authored at 1920x1080.
 
-EA's online screens (the login, the hub, Quick Match, the custom game lobby, the ladder and the two
-popups) were drawn at 800x600 and stretched to the screen. This script writes the masters the menu
-language stands on (docs/plans/MENU-REDESIGN.md, packages 9 to 11; the online family's design is
+EA's online screens (the login, the hub, the custom game lobby, the ladder and the popups) were
+drawn at 800x600 and stretched to the screen. This script writes the masters the menu language
+stands on (docs/plans/MENU-REDESIGN.md, packages 9 to 11; the online family's design is
 experiments/proofs/2026-11-24/screens/online-entry/README-online-entry.md and header.py in the
 wrapper): the panel on frame A at 32,28 to 1888,1052, content from x 60 to 1860, the title row 46 to
 94 and the header rule at 110 (both hidden here, UIStyle::onlineHeader draws them from the master's
-title), five tabs on the row 126 to 162 (TabHome, TabQuickMatch, TabCustom, TabLadder, TabSkins,
-which the code sizes to their words), content from 182, the foot rule at 962 and the keys at 976 to
+title), the tabs on the row 126 to 162 (TabHome, TabCustom, TabLadder, TabSkins, which the code
+sizes to their words), content from 182, the foot rule at 962 and the keys at 976 to
 1028, 300 wide and 16 apart. The login is a dialog on 340,241 to 1580,839 with the same head offset
 from its corner and no tabs. The popups are boxes centred on the board, clear here: the code draws
 their glass and frame A.
 
-Package 9 (login, hub, Quick Match) authored the board and its own three screens; package 10 the
+Package 9 authored the board, the login and the hub; package 10 the
 Custom games lobby (README-game-lists.md in screens/game-lists) and the Host Game and Join Game boxes,
 PopupJoinGame a master of its own since; package 11 the ladder's and the skins page's keys and the
 player card (README-online-self.md in screens/online-self). The ladder's rows, the skins page's units,
@@ -21,16 +21,15 @@ looks and filters are buttons the code makes, as many as the data asks for.
 
 A window the design drops is kept HIDDEN while the callbacks still look it up, and goes (`drop`) once
 nothing does; the windows this script adds are boxes the code draws in (Panel*, Card*), static
-texts the code writes into, and the buttons and lists the design names (ButtonSelectAllMaps,
-ButtonSelectNoMaps, the player card's TabQuickMatch and TabAI, Quick Match's ComboBoxGameSpeed). New
-gadgets are clones of a gadget in the same file; the code draws every line and frame (UIStyle's menu
-language), so the panels and the hub's and Quick Match's boxes are clear here. PLAY and what stands
+texts the code writes into, and the buttons the design names (the player card's TabQuickMatch and
+TabAI). New gadgets are clones of a gadget in the same file; the code draws every line and frame
+(UIStyle's menu language), so the panels and the hub's boxes are clear here. PLAY and what stands
 around it is no gadget: OnlinePlay.cpp makes its windows, and the pages keep its room free (PLAY_*).
 
     python online_layout.py <retail Menus dir> <Menus dir out>
 
-reads the seven layouts as WindowZH.big ships them (bigfile.py extract) and writes the masters
-under Code/Data/Window/Menus/. Running it on its own output changes nothing, and
+reads the layouts as WindowZH.big ships them (bigfile.py extract) and writes the masters under
+Code/Data/Window/Menus/. Running it on its own output changes nothing, and
 
     python online_layout.py rebuild
 
@@ -65,15 +64,11 @@ INSET, INSET_RIGHT = 60, 1860
 TITLE_TOP, TITLE_HEIGHT = 46, 48       # the title row, from the panel's top 18 down
 RULE_TOP = 110                         # the header rule, 82 under the panel's top
 TOP, BOTTOM = 182, 946                 # content: 20 under the tabs, 16 over the foot rule
-# the columns: main 1176 from 60, side 600 ending at 1860, 24 apart
-MAIN, SIDE = (INSET, 1176), (1260, 600)
 
 # the foot: keys 300 wide and 16 apart, leaving keys from the left, the rest ending at 1860
 ROW_TOP, ROW_HEIGHT = 976, 52
 KEY, KEY_GAP = 300, 16
 BACK = (INSET, ROW_TOP, KEY, ROW_HEIGHT)
-RIGHT = (INSET_RIGHT - KEY, ROW_TOP, KEY, ROW_HEIGHT)
-SECOND_RIGHT = (INSET_RIGHT - 2 * KEY - KEY_GAP, ROW_TOP, KEY, ROW_HEIGHT)
 THIRD_RIGHT = (INSET_RIGHT - 3 * KEY - 2 * KEY_GAP, ROW_TOP, KEY, ROW_HEIGHT)
 # a page with PLAY at the foot's right (OnlinePlay.cpp, from 1460) ends its own keys before it
 BESIDE_PLAY = 1460 - KEY_GAP
@@ -90,9 +85,8 @@ LOGIN_ROW_TOP = LOGIN[1] + LOGIN[3] - 90 + 14                      # 763
 # The page tabs, from x 60, 8 apart. The code sizes each to its words in 16 px bold capitals plus 28
 # a side (UIStyle::onlinePageInit); these widths only stand them roughly where they will be.
 TAB_TOP, TAB_HEIGHT, TAB_GAP = 126, 36, 8
-TABS = [("TabHome", "GUI:OnlineTabHome", 108), ("TabQuickMatch", "GUI:OnlineTabQuickMatch", 176),
-        ("TabCustom", "GUI:OnlineTabCustom", 196), ("TabLadder", "GUI:OnlineLadderButton", 124),
-        ("TabSkins", "GUI:OnlineSkinsButton", 112)]
+TABS = [("TabHome", "GUI:OnlineTabHome", 108), ("TabCustom", "GUI:OnlineTabCustom", 196),
+        ("TabLadder", "GUI:OnlineLadderButton", 124), ("TabSkins", "GUI:OnlineSkinsButton", 112)]
 
 # the open tab is the disabled button, its label ACTIVE as the options screen's (optionsmenu_layout.py)
 TAB_CAPTION_COLOR = ("ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255, "
@@ -140,13 +134,6 @@ def button(name, template, rect, label, tooltip=None):
         puts["TOOLTIPTEXT"] = '"%s"' % tooltip
     return dict(name=name, template=template, rect=rect, puts=puts, drops=() if tooltip else ("TOOLTIPTEXT",),
                 align=False, beside=True)
-
-
-def combo(name, rect):
-    """A shown combo box cloned from Quick Match's ComboBoxSide, last in home so its list drops over the
-    gadgets under it."""
-    return dict(name=name, template="ComboBoxSide", rect=rect, puts={"STATUS": "ENABLED+IMAGE"},
-                drops=("TOOLTIPTEXT",), align=False, beside=False)
 
 
 def entry(name, rect):
@@ -201,11 +188,6 @@ HOME_CARDS = (HOME_RIGHT, 130, 400, 806)
 HOME_UNIT = (440, 690, 1000, 274)
 HOME_UNIT_PANEL = (440, 130, 1000, 838)
 HOME_UNIT_NAME = (456, 912, 360, 40)
-# Quick Match: the army box to 744, the colour box from 768, the picks box at the side, all to 946
-QM_ARMY = (MAIN[0], TOP, MAIN[1], 744 - TOP)
-QM_COLOUR = (MAIN[0], 768, MAIN[1], BOTTOM - 768)
-QM_PICKS = (SIDE[0], TOP, SIDE[1], BOTTOM - TOP)
-QM_SEARCH = (MAIN[0], TOP, MAIN[1], BOTTOM - TOP)
 # Custom games (README-game-lists.md, "Rects at 1920x1080"): the left column 60 to 1310 holds the games (the
 # head from 184, the column words at 220, rows of 40 from 250, fifteen of them, the list 4 px in from its top
 # as the listbox draws, its scroll bar ending 1310, the lock legend under it) over the code's chat line from 904;
@@ -220,11 +202,6 @@ LOBBY_PICKED = (LOBBY_RIGHT_X, TOP, LOBBY_RIGHT_W, 548 - TOP)
 LOBBY_PLAYERS = (LOBBY_RIGHT_X, 558, LOBBY_RIGHT_W, BOTTOM - 558)
 LOBBY_PLAYERS_FOOT = 944
 LOBBY_PLAYER_LIST = (LOBBY_RIGHT_X, 618, LOBBY_RIGHT_W, LOBBY_PLAYERS_FOOT - 618)
-
-
-# The match speed picked before a Quick Match, a combo in the picks box's last row (README-online-entry.md "Your
-# picks": the portrait 300 from 246, six rows of 52 from 566)
-QM_SPEED = (SIDE[0] + SIDE[1] - 24 - 120, 566 + 5 * 52 + 10, 120, 32)
 
 
 # The player card's two tabs under its head, 164 to 198 down from its top and 28 in; the code sizes each to
@@ -305,7 +282,7 @@ SCREENS = {
         drop=["ButtonHolder", "PlayerInfoParent", "InfoListbox", "ListboxRecent", "CardPlayVsAI", "CardQuickMatch",
               "CardCustom", "CardRecent", "CardMOTD", "ButtonQuickMatch", "ButtonPlayVsAI", "ButtonMissions",
               "ComboBoxTeamSize", "ComboBoxGameSpeed", "ButtonRejoin", "CardChat", "PanelChat", "EntryChat",
-              "ListboxParty", "ListboxGeneral"],
+              "ListboxParty", "ListboxGeneral", "TabQuickMatch"],
         boxes=[("CardFriends", HOME_FRIENDS, False), ("CardParty", HOME_PARTY, False),
                ("CardRight", HOME_CARDS, False), ("CardUnit", HOME_UNIT, False), ("PanelUnit", HOME_UNIT_PANEL, True)],
         framed=[],
@@ -314,30 +291,6 @@ SCREENS = {
         aligned=[],
         hide=["EntryUnitName"]),
 
-    "WOLQuickMatchMenu": dict(
-        panel="SubParent", home="SubParent", title="StaticTextTitle", title_text="GUI:OnlineTabQuickMatch",
-        rule="Line", tabs=True,
-        labels={"ButtonStart": "GUI:QMSearch", "ButtonStop": "GUI:QMStop"},
-        names=[],
-        reparent=[("ListBoxMapSelect", "SubParent")],
-        boxes=[("PanelArmy", QM_ARMY, False), ("PanelColor", QM_COLOUR, False), ("PanelMaps", QM_PICKS, False),
-               ("PanelSearch", QM_SEARCH, True), ("PanelPicks", QM_PICKS, True)],
-        framed=[],
-        # EA's own tooltips for these two, which its ZH layout had dropped with the buttons; ranked maps are
-        # generated, so they and the map list stay hidden
-        adds=[button("ButtonSelectAllMaps", "ButtonBack", (1284, 880, 238, 40), "GUI:QMAll", "TOOLTIP:SelectAll"),
-              button("ButtonSelectNoMaps", "ButtonBack", (1534, 880, 238, 40), "GUI:QMNone", "TOOLTIP:SelectNone"),
-              combo("ComboBoxGameSpeed", QM_SPEED)],
-        place={"ListBoxMapSelect": (1284, 334, 552, 480), "ButtonBack": BACK, "ButtonWiden": SECOND_RIGHT,
-               "ButtonStart": RIGHT, "ButtonStop": RIGHT},
-        aligned=[],
-        keys=["ButtonBack", "ButtonWiden", "ButtonStart", "ButtonStop"],
-        # Stop shares Search's place and shows while a search runs
-        hide=["ButtonStop", "ListBoxMapSelect", "ButtonSelectAllMaps", "ButtonSelectNoMaps", "ButtonOptions",
-              "ButtonBuddies", "ListboxQuickMatch", "StaticTextMatchingProgress", "ParentOptions", "ParentStats",
-              "ComboBoxLadder", "ComboBoxMaxDisconnects", "ComboBoxMaxPing", "ComboBoxNumPlayers", "ComboBoxSide",
-              "ComboBoxColor"]),
-
     "WOLCustomLobby": dict(
         panel="GadgetParent", home="GadgetParent", title="StaticTextTitle", title_text="GUI:OnlineTabCustom",
         rule="HeaderRule", tabs=True,
@@ -345,7 +298,8 @@ SCREENS = {
         names=[],
         reparent=[],
         # the chat is the code's line (OnlineChat.cpp)
-        drop=["ComboBoxGroupRooms", "ListboxChat", "TextEntryChat", "ButtonEmote", "SliderChatAdjust"],
+        drop=["ComboBoxGroupRooms", "ListboxChat", "TextEntryChat", "ButtonEmote", "SliderChatAdjust",
+              "TabQuickMatch"],
         boxes=[("PanelGames", LOBBY_GAMES, False), ("PanelPicked", LOBBY_PICKED, False),
                ("PanelPlayers", LOBBY_PLAYERS, False)],
         framed=[],
@@ -362,7 +316,7 @@ SCREENS = {
     # the ladder and the skins page are drawn in code over this layout's panel (WOLLadderScreen.cpp)
     "WOLLadderScreen": dict(
         panel="WindowLadder", home=None, title="StaticTextTitle", title_text="GUI:OnlineLadderButton",
-        rule="HeaderRule", tabs=True,
+        rule="HeaderRule", tabs=True, drop=["TabQuickMatch"],
         names=[], boxes=[], framed=[],
         adds=[button("ButtonPrev", "ButtonBack", PLAY_SECOND, "GUI:OnlineLadderPrev"),
               button("ButtonNext", "ButtonBack", PLAY_RIGHT, "GUI:OnlineLadderNext"),
@@ -427,10 +381,9 @@ SCREENS = {
 }
 
 # Every window the callbacks look up that the retail layout has (WOLLoginMenu.cpp, WOLWelcomeMenu.cpp,
-# WOLQuickMatchMenu.cpp, WOLLobbyMenu.cpp, LobbyUtils.cpp, WOLLadderScreen.cpp, PopupPlayerInfo.cpp,
-# PopupHostGame.cpp, and PopulatePlayerInfoWindows over the hub and Quick Match). Names the code asks
-# for that EA's ZH layouts never had (TextEntryLoginName, ButtonLadder, ListboxGames and the rest)
-# stay absent, as they were.
+# WOLLobbyMenu.cpp, LobbyUtils.cpp, WOLLadderScreen.cpp, PopupPlayerInfo.cpp, PopupHostGame.cpp, and
+# PopulatePlayerInfoWindows over the player card). Names the code asks for that EA's ZH layouts never
+# had (TextEntryLoginName, ButtonLadder, ListboxGames and the rest) stay absent, as they were.
 STATS = ["StaticTextGamesPlayedValue", "StaticTextWinsValue", "StaticTextLossesValue", "StaticTextDisconnectsValue",
          "StaticTextBestStreakValue", "StaticTextStreak", "StaticTextStreakValue", "StaticTextWinPercentValue",
          "ProgressBarRank", "WinRank", "FactionImage", "StaticTextRank"]
@@ -444,12 +397,6 @@ LOOKUPS = {
                             "StaticTextLoginName", "StaticTextPassword", "StaticTextTitle", "TextEntryDay",
                             "TextEntryMonth", "TextEntryPassword", "TextEntryYear", "WinAge"],
     "WOLWelcomeMenu": ["WOLWelcomeMenuParent", "GadgetParent", "ButtonBack", "ButtonMyInfo", "StaticTextTitle"],
-    "WOLQuickMatchMenu": ["WOLQuickMatchMenuParent", "ButtonBack", "ButtonBuddies", "ButtonOptions", "ButtonStart",
-                          "ButtonStop", "ButtonWiden", "ComboBoxColor", "ComboBoxLadder", "ComboBoxMaxDisconnects",
-                          "ComboBoxMaxPing", "ComboBoxNumPlayers", "ComboBoxSide", "ListBoxMapSelect",
-                          "ListboxQuickMatch", "ParentOptions", "ParentStats", "StaticTextAllowableMaps",
-                          "StaticTextLadder", "StaticTextMatchingProgress", "StaticTextMaxDisconnects",
-                          "StaticTextMaxPing", "StaticTextNumPlayers", "StaticTextTitle"] + STATS,
     "WOLCustomLobby": ["WOLLobbyMenuParent", "GadgetParent", "ButtonBack", "ButtonBuddy", "ButtonGameListToggle",
                        "ButtonHost", "ButtonMods", "ButtonJoin", "ButtonRefresh", "ListboxPlayers", "ParentGameListLarge",
                        "ListboxGamesLarge", "ButtonSortAlpha", "ButtonSortPing", "ButtonSortBuddies",
@@ -701,14 +648,13 @@ T_PLAY_LEFT, T_PLAY_TOP, T_PLAY_GAP = 1220, 880, 16
 
 
 def tkey(kind, index=0):
-    """A key on the touch foot: "left" from 60, "right" from 1860, "beside" leftward from the main
-    key, "primary" the main key at the right, "play" leftward from the code's PLAY."""
+    """A key on the touch foot: "left" from 60, "primary" the main key at the right, "play" leftward from
+    the code's PLAY."""
     if kind == "primary":
         return (INSET_RIGHT - PRIMARY_W, T_PRIMARY_TOP, PRIMARY_W, PRIMARY_H)
     if kind == "left":
         return (INSET + index * (KEY + GAP), T_KEY_TOP, KEY, TARGET)
-    end = {"right": INSET_RIGHT, "beside": INSET_RIGHT - PRIMARY_W - GAP, "play": T_PLAY_LEFT - T_PLAY_GAP}[kind]
-    right = end - index * (KEY + GAP)
+    right = T_PLAY_LEFT - T_PLAY_GAP - index * (KEY + GAP)
     return (right - KEY, T_KEY_TOP, KEY, TARGET)
 
 
@@ -739,27 +685,6 @@ T_HOME_UNIT = (INSET, 723, 576, 173)
 T_HOME_PANEL = (INSET - 8, 122, INSET_RIGHT - INSET + 16, 914)
 T_HOME_FRIENDS = (656, 130, 544, 766)
 T_HOME_CARDS = (T_PLAY_LEFT, 130, INSET_RIGHT - T_PLAY_LEFT, 738)
-# Quick Match: the army box to 722 (Random and three rows of four cards, WOLQuickMatchMenu.cpp's touch
-# armyCardRect), the picks box at the side to 870 (its sixth row sits on the main key's top). The colour box
-# holds Random and the thirteen colours as two rows of seven 48 dp squares, 8 apart and 16 in, under its head
-# (colorBoxRect): too tall for the main column under the army, so while picking (BACK and Search alone on the
-# foot) it stands between them, from the army's foot down to the foot's; Widen takes that place only while
-# searching, when the box is hidden
-T_QM_ARMY = (MAIN[0], TOP, MAIN[1], 722 - TOP)
-QM_SWATCHES = 7
-# a swatch is 48 dp as the game rounds it (TouchUI_dp: 112.5 up to 113), not TARGET's 112 a half pixel short
-QM_SWATCH = int(48 * DP + 0.5)
-T_QM_COLOUR_W = QM_SWATCHES * QM_SWATCH + (QM_SWATCHES - 1) * 8 + 2 * 16      # 871
-T_QM_COLOUR = (MAIN[0] + MAIN[1] - T_QM_COLOUR_W, 730, T_QM_COLOUR_W, T_FOOT - 730)
-T_QM_PICKS = (SIDE[0], TOP, SIDE[1], 870 - TOP)
-T_QM_SEARCH = (MAIN[0], TOP, MAIN[1], T_BOTTOM - TOP)
-# the maps box while picking: the vetoes' list, the Speed row around its combo (drawMapsPanel follows the
-# combo), All and None at 48 dp on the box's foot, all over the main key
-T_QM_SPEED = (SIDE[0] + SIDE[1] - 24 - 120, 692, 120, 32)
-T_QM_MAP_LIST = (SIDE[0] + 24, 324, SIDE[1] - 48, 672 - 324)
-T_QM_MAPS_KEY_W = (SIDE[1] - 48 - 16) // 2
-T_QM_ALL = (SIDE[0] + 24, 870 - 16 - TARGET, T_QM_MAPS_KEY_W, TARGET)
-T_QM_NONE = (SIDE[0] + SIDE[1] - 24 - T_QM_MAPS_KEY_W, 870 - 16 - TARGET, T_QM_MAPS_KEY_W, TARGET)
 # the custom lobby's games over the code's chat line, 48 dp high from 784; the players end over PLAY (WOLLobbyMenu.cpp)
 T_LOBBY_GAMES = (INSET, TOP, LOBBY_LEFT_W, 776 - TOP)
 T_LOBBY_LIST = (INSET, 246, LOBBY_LEFT_W, 744 - 246)
@@ -824,15 +749,6 @@ TOUCH = {
                "CardRight": T_HOME_CARDS,
                "CardUnit": T_HOME_UNIT, "PanelUnit": T_HOME_PANEL},
         keys={"ButtonBack": ("left",)}),
-
-    "WOLQuickMatchMenu": dict(
-        place={"PanelArmy": T_QM_ARMY, "PanelColor": T_QM_COLOUR, "PanelMaps": T_QM_PICKS,
-               "PanelPicks": T_QM_PICKS, "PanelSearch": T_QM_SEARCH, "ComboBoxGameSpeed": T_QM_SPEED,
-               "ListBoxMapSelect": T_QM_MAP_LIST, "ButtonSelectAllMaps": T_QM_ALL, "ButtonSelectNoMaps": T_QM_NONE},
-        keys={"ButtonBack": ("left",), "ButtonWiden": ("beside", 0), "ButtonStart": ("primary",),
-              "ButtonStop": ("primary",)},
-        # the speed is the picks box's last row's value
-        small=["ComboBoxGameSpeed"]),
 
     "WOLCustomLobby": dict(
         place={"PanelGames": T_LOBBY_GAMES, "ParentGameListLarge": T_LOBBY_GAMES, "ListboxGamesLarge": T_LOBBY_LIST,

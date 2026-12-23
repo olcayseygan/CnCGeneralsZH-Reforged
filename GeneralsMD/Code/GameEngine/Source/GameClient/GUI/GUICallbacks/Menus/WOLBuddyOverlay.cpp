@@ -2392,7 +2392,6 @@ static const char *const SCREEN_LOBBY = "Menus/WOLCustomLobby.wnd";
 static const char *const SCREEN_ROOM = "Menus/GameSpyGameOptionsMenu.wnd";
 static const char *const SCREEN_SCORE = "Menus/ScoreScreen.wnd";
 static const char *const SCREEN_HUB = "Menus/WOLWelcomeMenu.wnd";
-static const char *const SCREEN_QUICK_MATCH = "Menus/WOLQuickMatchMenu.wnd";
 static const char *const SCREEN_LADDER = "Menus/WOLLadderScreen.wnd";
 
 static GameWindow *s_cornerParent = NULL;		///< the screen the windows below are children of
@@ -2810,8 +2809,6 @@ static void stepJoin( void )
 		key = "WOLWelcomeMenu.wnd:TabCustom";
 	else if( topIs( SCREEN_LOBBY ) )
 		key = "WOLCustomLobby.wnd:TabHome";
-	else if( topIs( SCREEN_QUICK_MATCH ) )
-		key = coop ? "WOLQuickMatchMenu.wnd:TabHome" : "WOLQuickMatchMenu.wnd:TabCustom";
 	else if( topIs( SCREEN_LADDER ) )
 		key = coop ? "WOLLadderScreen.wnd:TabHome" : "WOLLadderScreen.wnd:TabCustom";
 	if( key != NULL && pressKey( top->getFirstWindow(), key ) )

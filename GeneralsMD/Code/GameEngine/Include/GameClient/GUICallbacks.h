@@ -213,13 +213,6 @@ extern void WOLMessageWindowShutdown( WindowLayout *layout, void *userData );
 extern WindowMsgHandledType WOLMessageWindowSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
 extern WindowMsgHandledType WOLMessageWindowInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
 
-// WOL Quick Match Menu ----------------------------------------------------------------------------
-extern void WOLQuickMatchMenuInit( WindowLayout *layout, void *userData );
-extern void WOLQuickMatchMenuUpdate( WindowLayout *layout, void *userData );
-extern void WOLQuickMatchMenuShutdown( WindowLayout *layout, void *userData );
-extern WindowMsgHandledType WOLQuickMatchMenuSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
-extern WindowMsgHandledType WOLQuickMatchMenuInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
-
 // WOL Welcome Menu --------------------------------------------------------------------------------
 extern void WOLWelcomeMenuInit( WindowLayout *layout, void *userData );
 extern void WOLWelcomeMenuUpdate( WindowLayout *layout, void *userData );

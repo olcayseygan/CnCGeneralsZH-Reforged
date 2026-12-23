@@ -1408,8 +1408,6 @@ Data/Window/Menus/WOLLadderScreen.wnd
 Data/Window/Menus/WOLLadderScreenTouch.wnd
 Data/Window/Menus/WOLMapSelectMenu.wnd
 Data/Window/Menus/WOLMapSelectMenuTouch.wnd
-Data/Window/Menus/WOLQuickMatchMenu.wnd
-Data/Window/Menus/WOLQuickMatchMenuTouch.wnd
 Data/Window/Menus/WOLWelcomeMenu.wnd
 Data/Window/Menus/WOLWelcomeMenuTouch.wnd
 Data/Window/ReplayControl.wnd
@@ -2341,7 +2339,6 @@ GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/WOLLoginMenu.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/WOLMapSelectMenu.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/WOLMessageWindow.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/WOLQMScoreScreen.cpp
-GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/WOLQuickMatchMenu.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/WOLStatusMenu.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/WOLWelcomeMenu.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/MessageBox.cpp

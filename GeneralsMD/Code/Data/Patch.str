@@ -6307,10 +6307,6 @@ GUI:OnlineHubVsAITitle
 "Play vs AI"
 END
 
-GUI:OnlineHubRecord
-"W–L"
-END
-
 GUI:OnlineHubPlay
 "PLAY"
 END
@@ -6479,29 +6475,9 @@ GUI:OnlineLobbyHost
 "HOST GAME"
 END
 
-// Quick Match page
+// Quick Match
 GUI:QMRandomArmy
 "Random army"
-END
-
-GUI:QMNoGeneral
-"No general"
-END
-
-GUI:QMAll
-"ALL"
-END
-
-GUI:QMNone
-"NONE"
-END
-
-GUI:QMSearch
-"SEARCH"
-END
-
-GUI:QMSearching
-"Searching for an opponent"
 END
 
 // the search's chance window as a format: "%%" is the percent sign
@@ -6511,14 +6487,6 @@ END
 
 GUI:QMWidens
 "Widens in %d:%02d"
-END
-
-GUI:QMYourPicks
-"Your picks"
-END
-
-GUI:QMStop
-"STOP"
 END
 
 GUI:QMFound
@@ -8341,48 +8309,8 @@ GUI:QMArmyHead
 "Army"
 END
 
-GUI:QMSearchingFor
-"Searching for"
-END
-
-GUI:QMAlsoSearching
-"Also searching on %ls"
-END
-
-GUI:QMChanceNow
-"Win chance now"
-END
-
 GUI:QMBeatLabel
 "Opponents you would beat, times in 100"
-END
-
-GUI:QMLegendNow
-"Searching now"
-END
-
-GUI:QMLegendNext
-"Next step"
-END
-
-GUI:QMLegendWidest
-"Widest"
-END
-
-GUI:QMWidensTo
-"Widens to %d–%d in %d:%02d"
-END
-
-GUI:QMStopsAt
-"Stops widening at %d–%d"
-END
-
-GUI:QMLastMatches
-"Last Quick Matches"
-END
-
-GUI:QMMatchHead
-"Match"
 END
 
 // Menu redesign package 3b, the Apocalypse room: the survivors' head, THE NIGHTS band, the generated map's

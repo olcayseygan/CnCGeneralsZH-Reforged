@@ -153,7 +153,7 @@ static Int partySize( void )
 	return (Int)party.size();
 }
 
-/// a Team vs AI party of two or more: Quick Match is one player's, so its tab waits until it ends
+/// a Team vs AI party of two or more
 static Bool inParty( void )
 {
 	return OnlineTeamAIAvailable() && partySize() >= 2;
@@ -215,8 +215,7 @@ void HandleOverallStats( const char* szHTTPStats, unsigned len )
 {
 }
 
-/// GameSpy's own stats filled a player panel on the hub and on Quick Match; neither has one now (my card
-/// and Quick Match's header read OnlineGetPlayerInfo each frame)
+/// GameSpy's own stats filled a player panel the hub no longer has (my card reads OnlineGetPlayerInfo each frame)
 void UpdateLocalPlayerStats(void)
 {
 }
@@ -2308,11 +2307,11 @@ static void scriptedMission( const AsciiString &script )
 	closeMissionPicker();
 }
 
-/** Every pane and tab as the hub stands: what goes away in a party, out of the server's reach or on a server
-	* without friends. */
+/** Every pane and tab as the hub stands: what goes away out of the server's reach or on a server without
+	* friends. */
 static void updateKeys( void )
 {
-	const Bool party = inParty(), online = OnlineIsEnabled() && !s_cutOff;
+	const Bool online = OnlineIsEnabled() && !s_cutOff;
 	if (s_paneRight)
 		s_paneRight->winHide( s_cutOff );
 	if (s_paneFriends)
@@ -2322,8 +2321,8 @@ static void updateKeys( void )
 	if (s_paneUnit)
 		s_paneUnit->winHide( !OnlineIsEnabled() || s_unit.isEmpty() || unitPanelOpen() || onlineChatOpen() );
 
-	struct { const char *name; Bool live; } const tabs[] = { { "TabQuickMatch", !party && !s_cutOff }, { "TabCustom", s_controlsLive && !s_cutOff },
-		{ "TabLadder", !s_cutOff }, { "TabSkins", !s_cutOff }, { "ButtonMyInfo", !s_cutOff } };
+	struct { const char *name; Bool live; } const tabs[] = { { "TabCustom", s_controlsLive && !s_cutOff }, { "TabLadder", !s_cutOff },
+		{ "TabSkins", !s_cutOff }, { "ButtonMyInfo", !s_cutOff } };
 	for (size_t i = 0; i < ARRAY_SIZE( tabs ); ++i)
 		if (GameWindow *tab = hubWindow( tabs[ i ].name ))
 			tab->winEnable( tabs[ i ].live );
@@ -2445,7 +2444,7 @@ void WOLWelcomeMenuInit( WindowLayout *layout, void *userData )
 	if (serviceOnline)
 	{
 		// lobbies and custom games only, and the service's connections need no firewall detection
-		static const char *const theirs[] = { "TabQuickMatch", "TabLadder", "TabSkins" };
+		static const char *const theirs[] = { "TabLadder", "TabSkins" };
 		for (size_t i = 0; i < sizeof(theirs) / sizeof(theirs[0]); ++i)
 			if (GameWindow *win = hubWindow( theirs[i] ))
 				win->winHide(TRUE);
@@ -2585,7 +2584,7 @@ void WOLWelcomeMenuUpdate( WindowLayout * layout, void *userData)
 	}
 
 	// The shell updates every layout on its stack, hidden ones too.  Only the hub on top and showing reads
-	// the queues: covered (a page pushed over it, Quick Match pushed by a score screen over a hub that
+	// the queues: covered (a page pushed over it, the ladder pushed by a score screen over a hub that
 	// hideShell hid for a match and whose init never ran since) it would eat that page's messages.
 	const Bool showing = TheShell->top() == layout && !layout->isHidden();
 	s_showing = showing && !buttonPushed;

@@ -1174,10 +1174,10 @@ UnicodeString onlineServerLine( void )
 	return place;
 }
 
-static const char *const TAB_WINDOW[ ONLINE_TAB_COUNT ] = { "TabHome", "TabQuickMatch", "TabCustom", "TabLadder", "TabSkins" };
+static const char *const TAB_WINDOW[ ONLINE_TAB_COUNT ] = { "TabHome", "TabCustom", "TabLadder", "TabSkins" };
 // Home is the hub at the stack's foot, reached by popping
-static const char *const TAB_SCREEN[ ONLINE_TAB_COUNT ] = { NULL, "Menus/WOLQuickMatchMenu.wnd", "Menus/WOLCustomLobby.wnd",
-	"Menus/WOLLadderScreen.wnd", "Menus/WOLLadderScreen.wnd" };
+static const char *const TAB_SCREEN[ ONLINE_TAB_COUNT ] = { NULL, "Menus/WOLCustomLobby.wnd", "Menus/WOLLadderScreen.wnd",
+	"Menus/WOLLadderScreen.wnd" };
 
 /// the header's words, made by onlinePageInit and freed by onlinePageShutdown
 enum HeaderText
@@ -1310,8 +1310,8 @@ Int onlineChip( DisplayString *label, Int x, Int middle, Bool lit )
 	return r.hi.x - r.lo.x;
 }
 
-/// the side whose rank portrait the header shows: the army last picked on the Quick Match page, Random (the
-/// Elite portrait) for none
+/// the side whose rank portrait the header shows: the army last picked in PLAY's side bar, Random (the Elite
+/// portrait) for none
 static AsciiString quickMatchSide( void )
 {
 	QuickMatchPreferences pref;

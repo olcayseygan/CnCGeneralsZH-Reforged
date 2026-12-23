@@ -20509,10 +20509,6 @@ GUI:OnlineHubVsAITitle
 "Bota karşı"
 END
 
-GUI:OnlineHubRecord
-"G–M"
-END
-
 
 GUI:OnlineHubPlay
 "OYNA"
@@ -20690,41 +20686,12 @@ GUI:QMRandomArmy
 END
 
 
-GUI:QMNoGeneral
-"Generalsiz"
-END
-
-GUI:QMAll
-"TÜMÜ"
-END
-
-GUI:QMNone
-"HİÇBİRİ"
-END
-
-GUI:QMSearch
-"ARA"
-END
-
-GUI:QMSearching
-"Rakip aranıyor"
-END
-
 GUI:QMWindowValue
 "Kazanma şansı %d-%d%%"
 END
 
 GUI:QMWidens
 "%d:%02d sonra genişler"
-END
-
-GUI:QMYourPicks
-"Seçimlerin"
-END
-
-
-GUI:QMStop
-"DURDUR"
 END
 
 GUI:QMFound
@@ -22506,48 +22473,8 @@ GUI:QMArmyHead
 "Ordu"
 END
 
-GUI:QMSearchingFor
-"Arama süresi"
-END
-
-GUI:QMAlsoSearching
-"%ls sunucusunda arayan"
-END
-
-GUI:QMChanceNow
-"Şu anki kazanma şansı"
-END
-
 GUI:QMBeatLabel
 "Yeneceğin rakipler, 100 maçta"
-END
-
-GUI:QMLegendNow
-"Şu an aranan"
-END
-
-GUI:QMLegendNext
-"Sonraki adım"
-END
-
-GUI:QMLegendWidest
-"En geniş"
-END
-
-GUI:QMWidensTo
-"%d–%d aralığına %d:%02d sonra genişler"
-END
-
-GUI:QMStopsAt
-"Genişleme %d–%d'te durur"
-END
-
-GUI:QMLastMatches
-"Son hızlı maçlar"
-END
-
-GUI:QMMatchHead
-"Maç"
 END
 
 // Menu redesign package 3b, the Apocalypse room.

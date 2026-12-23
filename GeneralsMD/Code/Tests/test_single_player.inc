@@ -189,11 +189,14 @@ TEST( single_player_missions_say_their_place_title_and_goal )
 	missionOpening( UnicodeString( u"Al Habad, Syrien   'Operation: Eagle's Strike'" ), place, title );		// no line break
 	CHECK_EQ( place.compare( u"Al Habad, Syrien" ), 0 );
 	CHECK_EQ( title.compare( u"Operation: Eagle's Strike" ), 0 );
+	missionOpening( UnicodeString( u"Amisbad, en Iran \n 'Operation : or noir'." ), place, title );
+	CHECK_EQ( title.compare( u"Operation : or noir" ), 0 );
 	missionOpening( UnicodeString( u"Last Call" ), place, title );
 	CHECK( place.isEmpty() );
 	CHECK_EQ( title.compare( u"Last Call" ), 0 );
 	missionOpening( UnicodeString::TheEmptyString, place, title );
 	CHECK( place.isEmpty() && title.isEmpty() );
 	CHECK_EQ( missionGoal( UnicodeString( u"Objectives:\n- Hold the pass\n - Take the dam" ) ).compare( u"Hold the pass. Take the dam" ), 0 );
+	CHECK_EQ( missionGoal( UnicodeString( u"- Hold the pass.\n- Take the dam." ) ).compare( u"Hold the pass. Take the dam" ), 0 );
 	CHECK_EQ( missionGoal( UnicodeString( u"- Remove the threat" ) ).compare( u"Remove the threat" ), 0 );
 }

@@ -199,14 +199,14 @@ void missionOpening( const UnicodeString &opening, UnicodeString &place, Unicode
 		const Bool isQuote = i > 0 && opening.getCharAt( i ) == '\'' && opening.getCharAt( i - 1 ) == ' ';
 		parted.concat( isQuote ? (WideChar)'\n' : opening.getCharAt( i ) );
 	}
-	const std::vector<UnicodeString> lines = linesOf( parted, " '" );
+	const std::vector<UnicodeString> lines = linesOf( parted, " '." );
 	place = lines.size() > 1 ? lines.front() : UnicodeString::TheEmptyString;
 	title = lines.empty() ? UnicodeString::TheEmptyString : lines.back();
 }
 
 UnicodeString missionGoal( const UnicodeString &objective )
 {
-	const std::vector<UnicodeString> lines = linesOf( objective, " -" );
+	const std::vector<UnicodeString> lines = linesOf( objective, " -." );
 	UnicodeString goal;
 	for (size_t i = 0; i < lines.size(); ++i)
 	{
@@ -430,6 +430,12 @@ static void drawPips( const OnlineBoard &board, Real left, Real right, Real top,
 	const Real gap = 3.0f, pitch = ( right - left + gap ) / count;
 	for (Int i = 0; i < count; ++i)
 		homeFill( board.at( left + i * pitch, top, left + ( i + 1 ) * pitch - gap, top + tall ), i < won ? UIStyle::ACTIVE : UIStyle::FRAME );
+}
+
+/// a translation may leave the label in small letters
+static UnicodeString difficultyWord( Int difficulty )
+{
+	return UIStyle::capitals( TheGameText->fetch( DIFFICULTY_WORDS[ difficulty ] ) );
 }
 
 /// EA's medal for a win at the difficulty.  It lies on a black square, which adding it to a black disc leaves out
@@ -688,7 +694,7 @@ static void drawRow( const OnlineBoard &board, const MissionCard &card, const Mi
 	{
 		drawMedal( board, card.portrait != NULL, sideOf( TheCampaignManager->findCampaign( s_pick.campaign )->getSide() ), row.win, right - MEDAL_IN, middle, MEDAL );
 		if (places.saysDifficulty)
-			board.words( right - WORD_IN, middle, TheGameText->fetch( DIFFICULTY_WORDS[ row.win ] ), TEXT_HINT, UIStyle::INK, TRUE, HOME_RIGHT, WORD_ROOM );
+			board.words( right - WORD_IN, middle, difficultyWord( row.win ), TEXT_HINT, UIStyle::INK, TRUE, HOME_RIGHT, WORD_ROOM );
 	}
 	else if (row.isWon)
 		homeMark( board.at( right - 2 * TICK_IN, middle - TICK_IN, right, middle + TICK_IN ), HOME_MARK_YES, UIStyle::ACTIVE, 1.4f );
@@ -792,7 +798,7 @@ static void drawDifficulty( const OnlineBoard &board, const BarPlaces &places, R
 		board.head( 0, head, "GUI:MainMenuDifficulty" );
 	if (!s_facts.mayPick)
 	{
-		board.words( right, head, TheGameText->fetch( DIFFICULTY_WORDS[ s_pick.difficulty ] ), TEXT_KEY, UIStyle::INK, TRUE, HOME_RIGHT );
+		board.words( right, head, difficultyWord( s_pick.difficulty ), TEXT_KEY, UIStyle::INK, TRUE, HOME_RIGHT );
 		return;
 	}
 	const Real pitch = ( right + GAP ) / DIFFICULTIES, middle = ( places.tabs + places.tabsFoot ) / 2.0f;
@@ -802,7 +808,7 @@ static void drawDifficulty( const OnlineBoard &board, const BarPlaces &places, R
 		const Bool isPicked = i == s_pick.difficulty;
 		homeTab( board.pane, board.at( left, (Real)places.tabs, foot, (Real)places.tabsFoot ), UnicodeString::TheEmptyString, isPicked, isPicked ? NULL : pressDifficulty, i );
 		drawMedal( board, isDuel, side, i, left + medalRight, middle, medal );
-		board.words( ( left + medalRight + foot ) / 2, middle, TheGameText->fetch( DIFFICULTY_WORDS[ i ] ), TEXT_TAB, isPicked ? UIStyle::ACTIVE : UIStyle::INK, TRUE,
+		board.words( ( left + medalRight + foot ) / 2, middle, difficultyWord( i ), TEXT_TAB, isPicked ? UIStyle::ACTIVE : UIStyle::INK, TRUE,
 			HOME_CENTRE, foot - left - medalRight - 2 * WORD_SIDE );
 	}
 }

@@ -232,7 +232,7 @@ The box in the top right corner was one long line in one colour: two clocks, "30
 
 FPS 144 / 40 is your frame rate and beside it the slowest one picture in a hundred over the last five seconds, which is the stutter an average hides. TPS is the game itself, 30 ticks a second when all is well. After it comes the speed the match is played at. Online there is your ping, and when one machine holds the whole room back its player's name stands at the front of the line until it catches up.
 
-A number that slips turns yellow, a bad one red. Low FPS with TPS at 30 is your picture and nobody else's; a low TPS is the match slowing down for everyone. The renderer, the frame number, the second clock and the "ready" count are gone.
+A number that slips turns yellow, a bad one red. Low FPS with TPS at 30 is your picture and nobody else's; a low TPS is the match slowing down for everyone. The renderer, the frame number, the second clock and the "ready" count are gone. On a wide screen the box used to hang well short of the edge, 240 pixels at 1920x1080, and it sits in the corner now. When you watch a match it stands beside the standings instead of on top of them.
 
 ## A ping wheel on Alt and the left button
 

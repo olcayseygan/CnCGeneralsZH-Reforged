@@ -117,6 +117,7 @@
 #include "GameClient/ChallengeGenerals.h"
 #include "GameClient/UIStyle.h"
 #include "GameClient/TouchUI.h"
+#include "GameClient/OnlinePlay.h"
 #include "GameClient/EndScreenLayout.h"
 #include "GameClient/ScoreScreenLayout.h"
 
@@ -183,8 +184,6 @@ extern Bool ScoreScreenGraphsSummaryOpen( void );
 extern void ScoreScreenGraphsSubtitle( const char *key );
 extern void ScoreScreenGraphsPlain( const UnicodeString &mission );
 extern Bool ScoreScreenGraphsTouchBoard( EndScreen::TouchBoard &board );
-// WOLWelcomeMenu.cpp: the hub's next init starts a Play vs AI match as if Play were pressed
-extern void WOLWelcomeMenuStartPlayVsAIOnEntry( void );
 
 void initSinglePlayer( void );
 void finishSinglePlayerInit( void );
@@ -261,10 +260,9 @@ static GameWindow *s_aiFloor = NULL;					///< after an AI match, the chat's plac
 /// where the card's buttons send the player once this screen is gone
 enum ScoreLeave
 {
-	SCORE_LEAVE_STAY,					///< what the pop uncovers: Quick Match after a Quick Match, the hub after Play vs AI
+	SCORE_LEAVE_STAY,					///< what the pop uncovers, as every other match leaves
 	SCORE_LEAVE_HUB,					///< the hub at the online stack's foot
 	SCORE_LEAVE_LADDER,				///< Ladder over the hub
-	SCORE_LEAVE_QUICK_MATCH,	///< Quick Match over the hub, after Play vs AI
 };
 static ScoreLeave s_leave = SCORE_LEAVE_STAY;
 
@@ -715,41 +713,25 @@ static void freeRatingCard( void )
 	s_card = SCORE_CARD_NONE;
 }
 
+static Bool onTop( const char *screen )
+{
+	return AsciiString( screen ).compareNoCase( TheShell->top()->getFilename() ) == 0;
+}
+
 /* The card's buttons on the online stack, the hub at its foot.  This screen's pop left the page it
-	 uncovered asleep (Quick Match after a Quick Match, the hub after Play vs AI): every page's init starts
-	 the shell map, and two inits in one pass would start it twice.  So Quick Match goes without its init,
-	 the match it played closed here as its init would close it, and the hub wakes or a page opens over it
-	 as a tab would open it. */
+	 uncovered asleep, whichever the match began on: every page's init starts the shell map, and two inits in
+	 one pass would start it twice.  So the pages over the hub go without theirs, and the hub wakes or the
+	 Ladder opens over it as its tab would open it. */
 static void leaveToOnlinePage( ScoreLeave leave )
 {
-	WindowLayout *top = TheShell->top();
-	const AsciiString quickMatch( UIStyle::onlineTabScreen( UIStyle::ONLINE_TAB_QUICK_MATCH ) );
-	if( top && quickMatch.compareNoCase( top->getFilename() ) == 0 )
-	{
-		// as WOLQuickMatchMenuInit closes it: the match over, its negotiation gone, the room's slots cleared,
-		// so no card takes the finished game for the player's room
-		if( TheGameSpyGame && TheGameSpyGame->isGameInProgress() )
-			TheGameSpyGame->setGameInProgress( FALSE );
-		if( TheNAT != NULL )
-		{
-			delete TheNAT;
-			TheNAT = NULL;
-		}
-		if( TheGameSpyGame )
-			TheGameSpyGame->reset();
-		if( leave == SCORE_LEAVE_HUB )
-		{
-			TheShell->popImmediate();		// the hub's init runs
-			return;
-		}
+	static const char *const HUB = "Menus/WOLWelcomeMenu.wnd";
+	const char *const page = leave == SCORE_LEAVE_LADDER ? UIStyle::onlineTabScreen( UIStyle::ONLINE_TAB_LADDER ) : HUB;
+	while( TheShell->top() && !onTop( page ) && !onTop( HUB ) )
 		TheShell->popImmediateIntoGame();
-	}
-	else if( leave == SCORE_LEAVE_HUB )
-	{
-		TheShell->showShell();		// whatever stood under this screen, woken as a plain pop would wake it
-		return;
-	}
-	TheShell->push( UIStyle::onlineTabScreen( leave == SCORE_LEAVE_LADDER ? UIStyle::ONLINE_TAB_LADDER : UIStyle::ONLINE_TAB_QUICK_MATCH ) );
+	if( TheShell->top() == NULL || onTop( page ) )
+		TheShell->showShell();
+	else
+		TheShell->push( page );
 }
 
 /* NEXT MISSION after a co-op win: the next mission becomes the pick and both players go back to the hub,
@@ -775,18 +757,15 @@ static void coopNextMission( void )
 /** A click on Exit, the Ladder or Quick Match button, or the wide one while the card is up. */
 static void ratingCardLeave( Int controlID )
 {
-	// Quick Match again lands on Quick Match with its picks kept, Exit after Play vs AI on the hub: both
-	// are what the pop uncovers.  Play again: that hub starts the next match as it opens.
-	s_leave = SCORE_LEAVE_STAY;
-	if( controlID == buttonBuddiesID )
-		s_leave = s_card == SCORE_CARD_AI ? SCORE_LEAVE_QUICK_MATCH : SCORE_LEAVE_LADDER;
-	else if( controlID == buttonOkID && s_card == SCORE_CARD_LADDER )
-		s_leave = SCORE_LEAVE_HUB;
-	else if( controlID == buttonContinueID && s_card == SCORE_CARD_AI )
-		WOLWelcomeMenuStartPlayVsAIOnEntry();
-	// a connection lost after the start: Quick Match's own init says so and goes back to the hub
-	if( s_card == SCORE_CARD_LADDER && TheGameSpyInfo && TheGameSpyInfo->isDisconnectedAfterGameStart( NULL ) )
-		s_leave = SCORE_LEAVE_STAY;
+	// Quick Match, from either card, opens the hub's PLAY on it with the picks kept; Play again starts the next
+	// match as the hub opens.  A connection lost after the start takes the hub to the login
+	s_leave = SCORE_LEAVE_HUB;
+	if( controlID == buttonContinueID && s_card == SCORE_CARD_AI )
+		onlinePlayOpen( ONLINE_PLAY_COMPUTER, TRUE );
+	else if( controlID == buttonContinueID || ( controlID == buttonBuddiesID && s_card == SCORE_CARD_AI ) )
+		onlinePlayOpen( ONLINE_PLAY_RANKED, FALSE );
+	else if( controlID == buttonBuddiesID )
+		s_leave = SCORE_LEAVE_LADDER;
 	TheShell->pop();
 }
 

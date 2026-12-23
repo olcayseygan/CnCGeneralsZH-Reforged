@@ -39,8 +39,8 @@
 #include "Common/MessageStream.h"
 #include "Common/RandomValue.h"
 #include "Common/Recorder.h"
-#include "GameClient/GUICallbacks.h"
 #include "GameClient/MapUtil.h"
+#include "GameClient/OnlinePlay.h"
 #include "GameLogic/AI.h"
 #include "GameLogic/GameLogic.h"
 #include "GameNetwork/GameInfo.h"
@@ -1920,7 +1920,6 @@ void OnlinePeerQueue::addRequest( const PeerRequest& req )
 		{
 			s.quickMatch.clear();
 			leaveGame( s );
-			leaveChatRoom( s );
 			std::vector<long long> maps;
 			for (size_t i = 0; i < req.qmMaps.size(); ++i)
 				if (req.qmMaps[i])
@@ -1985,7 +1984,7 @@ void OnlineUpdate( void )
 
 /* -onlineparty and -onlinepartyjoin (CommandLine.cpp): a Team vs AI party's clicks, each once.  The leader
 	 invites that friend once the friend reads online and presses Play vs AI once the party has two; the other
-	 takes the invite from that nick.  The hub (WOLPlayVsAIUpdate) does the rest as for a player. */
+	 takes the invite from that nick.  The page on top (OnlinePlay.cpp) does the rest as for a player. */
 static void onlinePartyScript( OnlineSession &s )
 {
 	// with a co-op -onlinemap ("mission:coop:...") -onlineparty is the friend the co-op room invites once it stands
@@ -2021,7 +2020,7 @@ static void onlinePartyScript( OnlineSession &s )
 	{
 		s.partyScriptStarted = TRUE;
 		DEBUG_LOG(("ONLINE PARTY script presses Play vs AI\n"));
-		WOLPlayVsAI();
+		onlinePlayComputer();
 	}
 }
 

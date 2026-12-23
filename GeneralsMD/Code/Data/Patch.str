@@ -10799,6 +10799,145 @@ GUI:OnlineHubFindingTeam
 "Finding a team · %s · %d:%02d"
 END
 
+// PLAY on every online page: its bar and the search, the box both players accept a match in, the seat held in a
+// running match, and the party's lines in the chat
+
+GUI:PlayTeam
+"Team"
+END
+
+GUI:PlayTeamSeats
+"2-4 players"
+END
+
+GUI:PlayMapsTaken
+"%d of %d"
+END
+
+GUI:PlayFindMatch
+"Find match"
+END
+
+GUI:PlayFinding
+"Finding match"
+END
+
+GUI:PlayFindingTeam
+"Finding a team"
+END
+
+GUI:ReadyTitle
+"Your match is ready"
+END
+
+GUI:ReadyAccepted
+"%d of 2 accepted"
+END
+
+GUI:ReadyWaiting
+"Waiting for the other player"
+END
+
+GUI:ReadyDecline
+"Decline"
+END
+
+GUI:ReadyAgain
+"Queue again"
+END
+
+GUI:ReadyQuality
+"Match quality"
+END
+
+GUI:ReadyGood
+"Good"
+END
+
+GUI:ReadyFair
+"Fair"
+END
+
+GUI:ReadyPoor
+"Poor"
+END
+
+GUI:ReadyGap
+"ELO gap"
+END
+
+GUI:ReadyYourPing
+"Your ping"
+END
+
+GUI:ReadyTheirPing
+"Their ping"
+END
+
+GUI:ReadySpeed
+"Play at %s"
+END
+
+GUI:ReadyOtherLeft
+"The other player was not ready. Still searching."
+END
+
+GUI:ReadyMissed
+"You did not accept in time, so your search has ended."
+END
+
+GUI:Reconnect
+"Reconnect"
+END
+
+GUI:ReconnectLeave
+"Leave match"
+END
+
+GUI:ReconnectLoss
+"Counts as a loss"
+END
+
+GUI:ReconnectKept
+"Your rating stays"
+END
+
+GUI:ReconnectLeft
+"%s left to come back"
+END
+
+GUI:ReconnectTheirs
+"Then the match is theirs"
+END
+
+GUI:ReconnectAsk
+"Leave the match?"
+END
+
+GUI:ReconnectAskRanked
+"There is no way back in after this. The match counts as a loss."
+END
+
+GUI:ReconnectAskCustom
+"There is no way back in after this. Your rating stays."
+END
+
+GUI:ReconnectAskDay
+"Three matches left in a day close Quick Match for 10 minutes."
+END
+
+GUI:PartyEndsSearch
+"Joining the party ends your search. Join it?"
+END
+
+GUI:ChatPartyJoined
+"%s joined the party"
+END
+
+GUI:ChatPartyLeft
+"%s left the party"
+END
+
 GUI:OnlineHubParty
 "Party"
 END

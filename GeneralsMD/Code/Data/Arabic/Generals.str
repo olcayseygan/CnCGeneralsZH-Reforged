@@ -24285,6 +24285,142 @@ GUI:OnlineHubFindingTeam
 "جارٍ البحث عن فريق · %s · %d:%02d"
 END
 
+GUI:PlayTeam
+"فريق"
+END
+
+GUI:PlayTeamSeats
+"من 2 إلى 4 لاعبين"
+END
+
+GUI:PlayMapsTaken
+"%d من %d"
+END
+
+GUI:PlayFindMatch
+"بحث عن مباراة"
+END
+
+GUI:PlayFinding
+"جارٍ البحث"
+END
+
+GUI:PlayFindingTeam
+"جارٍ البحث"
+END
+
+GUI:ReadyTitle
+"مباراتك جاهزة"
+END
+
+GUI:ReadyAccepted
+"وافق %d من 2"
+END
+
+GUI:ReadyWaiting
+"في انتظار اللاعب الآخر"
+END
+
+GUI:ReadyDecline
+"رفض"
+END
+
+GUI:ReadyAgain
+"بحث من جديد"
+END
+
+GUI:ReadyQuality
+"جودة المباراة"
+END
+
+GUI:ReadyGood
+"جيدة"
+END
+
+GUI:ReadyFair
+"متوسطة"
+END
+
+GUI:ReadyPoor
+"ضعيفة"
+END
+
+GUI:ReadyGap
+"فارق ELO"
+END
+
+GUI:ReadyYourPing
+"اتصالك"
+END
+
+GUI:ReadyTheirPing
+"اتصال الخصم"
+END
+
+GUI:ReadySpeed
+"اللعب بسرعة %s"
+END
+
+GUI:ReadyOtherLeft
+"لم يكن اللاعب الآخر جاهزًا. البحث مستمر."
+END
+
+GUI:ReadyMissed
+"لم توافق في الوقت المحدد، انتهى بحثك."
+END
+
+GUI:Reconnect
+"عودة للمباراة"
+END
+
+GUI:ReconnectLeave
+"ترك المباراة"
+END
+
+GUI:ReconnectLoss
+"تُحتسب خسارة"
+END
+
+GUI:ReconnectKept
+"تصنيفك لا يتغير"
+END
+
+GUI:ReconnectLeft
+"بقي %s للعودة"
+END
+
+GUI:ReconnectTheirs
+"بعدها يفوز الخصم"
+END
+
+GUI:ReconnectAsk
+"هل تترك المباراة؟"
+END
+
+GUI:ReconnectAskRanked
+"لا عودة إلى المباراة بعد ذلك، وتُحتسب خسارة."
+END
+
+GUI:ReconnectAskCustom
+"لا عودة إلى المباراة بعد ذلك، وتصنيفك لا يتغير."
+END
+
+GUI:ReconnectAskDay
+"ترك ثلاث مباريات في يوم واحد يغلق المباراة السريعة لمدة 10 دقائق."
+END
+
+GUI:PartyEndsSearch
+"الانضمام إلى المجموعة ينهي بحثك. هل تنضم؟"
+END
+
+GUI:ChatPartyJoined
+"انضم %s إلى المجموعة"
+END
+
+GUI:ChatPartyLeft
+"غادر %s المجموعة"
+END
+
 GUI:OnlineHubParty
 "المجموعة"
 END

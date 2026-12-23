@@ -1688,6 +1688,7 @@ GameEngine/Include/GameClient/Mouse.h
 GameEngine/Include/GameClient/ObserverCamera.h
 GameEngine/Include/GameClient/ObserverHudLayout.h
 GameEngine/Include/GameClient/OnlineHome.h
+GameEngine/Include/GameClient/OnlinePlay.h
 GameEngine/Include/GameClient/OnlineSelfLayout.h
 GameEngine/Include/GameClient/OptionsHotkeys.h
 GameEngine/Include/GameClient/ParabolicEase.h
@@ -2368,6 +2369,7 @@ GameEngine/Source/GameClient/GUI/IMEManagerPosix.cpp
 GameEngine/Source/GameClient/GUI/LoadScreen.cpp
 GameEngine/Source/GameClient/GUI/MapPicker.cpp
 GameEngine/Source/GameClient/GUI/OnlineHome.cpp
+GameEngine/Source/GameClient/GUI/OnlinePlay.cpp
 GameEngine/Source/GameClient/GUI/ProcessAnimateWindow.cpp
 GameEngine/Source/GameClient/GUI/Shell/Shell.cpp
 GameEngine/Source/GameClient/GUI/Shell/ShellMenuScheme.cpp

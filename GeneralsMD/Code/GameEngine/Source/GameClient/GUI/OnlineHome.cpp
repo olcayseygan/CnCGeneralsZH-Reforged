@@ -62,11 +62,18 @@ struct HomeBoard
 	Int left, right, top;		///< on the screen: the board's two sides and its top
 };
 
+static Bool s_onMenuBoard = FALSE;
+
+void homeStandOn( Bool menuBoard )
+{
+	s_onMenuBoard = menuBoard;
+}
+
 static HomeBoard homeBoard( void )
 {
 	const Int w = TheDisplay->getWidth(), h = TheDisplay->getHeight();
 	HomeBoard board;
-	if (TouchUI_enabled())
+	if (TouchUI_enabled() || s_onMenuBoard)
 	{
 		// the phone's masters stand on the menu board, clear of the cutouts at its sides
 		const UIStyle::BoardFit fit = UIStyle::boardFit( w, h );
@@ -420,13 +427,40 @@ static WindowMsgHandledType homePaneInput( GameWindow *pane, UnsignedInt msg, Wi
 	return MSG_IGNORED;
 }
 
+static UIStyle::KeyState cellState( GameWindow *pane, const IRegion2D &at, HomePress press, Int index, Bool enabled )
+{
+	if (!enabled)
+		return UIStyle::KEY_DISABLED;
+	if (s_down.pane == pane && s_down.press == press && s_down.index == index && contains( at, TheMouse->getMouseStatus()->pos.x,
+		TheMouse->getMouseStatus()->pos.y ))
+		return UIStyle::KEY_PRESSED;
+	return homeHovered( pane, at ) ? UIStyle::KEY_HOVER : UIStyle::KEY_NORMAL;
+}
+
+/// a key's box, its words, and a second line under them for PLAY
+static void drawKeyFace( const IRegion2D &box, UIStyle::KeyState state, Bool primary, Int text1080, const UnicodeString &words,
+	const UnicodeString &line )
+{
+	UIStyle::menuKey( box, NULL, state, primary );
+	const Color color = state == UIStyle::KEY_DISABLED ? UIStyle::MUTED : UIStyle::INK;
+	const Int centre = ( box.lo.x + box.hi.x ) / 2, height = box.hi.y - box.lo.y, room = box.hi.x - box.lo.x - 2 * homePx( 10.0f );
+	const Bool twoLines = !line.isEmpty();
+	const Int middle = twoLines ? box.lo.y + height * 28 / 80 : ( box.lo.y + box.hi.y ) / 2;
+	homeWords( words, homeFont( text1080, TRUE ), centre, middle, color, HOME_CENTRE, room );
+	if (twoLines)
+		homeWords( line, homeFont( UIStyle::MENU_TEXT_HINT ), centre, box.lo.y + height * 59 / 80, color, HOME_CENTRE, room );
+}
+
+void homeMainKey( GameWindow *pane, const IRegion2D &at, const UnicodeString &words, const UnicodeString &line, HomePress press,
+	Bool enabled, Bool primary, Int text1080 )
+{
+	drawKeyFace( at, cellState( pane, at, press, 0, enabled ), primary, text1080, words, line );
+	homeCell( pane, at, enabled ? press : NULL );
+}
+
 void homeKey( GameWindow *pane, const IRegion2D &at, const UnicodeString &words, HomePress press, Int index, Bool enabled, Int text1080 )
 {
-	const Bool hovered = enabled && homeHovered( pane, at );
-	const Bool held = s_down.pane == pane && s_down.press == press && s_down.index == index && contains( at,
-		TheMouse->getMouseStatus()->pos.x, TheMouse->getMouseStatus()->pos.y );
-	UIStyle::menuKey( at, NULL, !enabled ? UIStyle::KEY_DISABLED : held ? UIStyle::KEY_PRESSED : hovered ? UIStyle::KEY_HOVER
-		: UIStyle::KEY_NORMAL, FALSE );
+	UIStyle::menuKey( at, NULL, cellState( pane, at, press, index, enabled ), FALSE );
 	homeWords( words, homeFont( text1080, TRUE ), ( at.lo.x + at.hi.x ) / 2, ( at.lo.y + at.hi.y ) / 2,
 		enabled ? UIStyle::INK : UIStyle::MUTED, HOME_CENTRE, at.hi.x - at.lo.x - 2 * homePx( 8.0f ) );
 	if (enabled)
@@ -438,7 +472,7 @@ enum { TAB_TEXT = 16 };		///< a tab's words, at 1080
 void homeTab( GameWindow *pane, const IRegion2D &at, const UnicodeString &words, Bool open, HomePress press, Int index )
 {
 	UIStyle::menuTab( at, NULL, open, !open && homeHovered( pane, at ) );
-	homeWords( UIStyle::capitals( words ), homeFont( TAB_TEXT, TRUE ), ( at.lo.x + at.hi.x ) / 2, ( at.lo.y + at.hi.y ) / 2,
+	homeWords( words, homeFont( TAB_TEXT, TRUE ), ( at.lo.x + at.hi.x ) / 2, ( at.lo.y + at.hi.y ) / 2,
 		open ? UIStyle::ACTIVE : UIStyle::INK, HOME_CENTRE, at.hi.x - at.lo.x - 2 * homePx( 8.0f ) );
 	homeCell( pane, at, press, index );
 }
@@ -475,16 +509,7 @@ static std::map< GameWindow *, HomeButton > s_buttons;
 static void drawHomeButton( GameWindow *window, WinInstanceData *instData )
 {
 	const HomeButton &look = s_buttons[ window ];
-	const IRegion2D box = homeWindowBox( window );
-	const UIStyle::KeyState state = UIStyle::keyStateOf( window, instData );
-	UIStyle::menuKey( box, NULL, state, look.primary );
-	const Color color = state == UIStyle::KEY_DISABLED ? UIStyle::MUTED : UIStyle::INK;
-	const Int centre = ( box.lo.x + box.hi.x ) / 2, height = box.hi.y - box.lo.y, room = box.hi.x - box.lo.x - 2 * homePx( 10.0f );
-	const Bool twoLines = !look.line.isEmpty();
-	const Int middle = twoLines ? box.lo.y + height * 28 / 80 : ( box.lo.y + box.hi.y ) / 2;
-	homeWords( window->winGetText(), homeFont( look.text1080, TRUE ), centre, middle, color, HOME_CENTRE, room );
-	if (twoLines)
-		homeWords( look.line, homeFont( UIStyle::MENU_TEXT_HINT ), centre, box.lo.y + height * 59 / 80, color, HOME_CENTRE, room );
+	drawKeyFace( homeWindowBox( window ), UIStyle::keyStateOf( window, instData ), look.primary, look.text1080, window->winGetText(), look.line );
 }
 
 void homeButton( GameWindow *button, Bool primary, Int text1080, const UnicodeString &line )
@@ -704,18 +729,18 @@ void homePlace( GameWindow *panel )
 // The head.
 //-------------------------------------------------------------------------------------------------
 
-void homeFade( const IRegion2D &r, Int first, Int last, Bool sideways )
+void homeFade( const IRegion2D &r, Int first, Int last, Bool sideways, Color color )
 {
 	enum { BANDS = 32 };
 	const Int size = sideways ? r.hi.x - r.lo.x : r.hi.y - r.lo.y;
 	for (Int i = 0; i < BANDS; ++i)
 	{
 		const Int from = size * i / BANDS, to = size * ( i + 1 ) / BANDS;
-		const Color black = GameMakeColor( 0, 0, 0, first + ( last - first ) * i / ( BANDS - 1 ) );
+		const Color band = UIStyle::withAlpha( color, first + ( last - first ) * i / ( BANDS - 1 ) );
 		if (sideways)
-			TheDisplay->drawFillRect( r.lo.x + from, r.lo.y, to - from, r.hi.y - r.lo.y, black );
+			TheDisplay->drawFillRect( r.lo.x + from, r.lo.y, to - from, r.hi.y - r.lo.y, band );
 		else
-			TheDisplay->drawFillRect( r.lo.x, r.lo.y + from, r.hi.x - r.lo.x, to - from, black );
+			TheDisplay->drawFillRect( r.lo.x, r.lo.y + from, r.hi.x - r.lo.x, to - from, band );
 	}
 }
 

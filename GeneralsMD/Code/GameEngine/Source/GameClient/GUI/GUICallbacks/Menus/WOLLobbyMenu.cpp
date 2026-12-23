@@ -62,6 +62,7 @@
 #include "GameClient/DisplayString.h"
 #include "GameClient/DisplayStringManager.h"
 #include "GameClient/MapUtil.h"
+#include "GameClient/OnlinePlay.h"
 #include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
 #include "GameNetwork/GameSpyOverlay.h"
@@ -971,6 +972,7 @@ static Int s_pickedID = -1;					///< the game the picked block and Join are for,
 static Bool s_joinLit = FALSE;				///< a game a join can take is picked
 static Int s_keysLit = -1;						///< which key is lit: 0 none, 1 Join, 2 Host
 static Int s_playersTop = 558;				///< the players' head on the board: under the picked game, or at the top
+static Int s_playersFoot = 0;				///< their last row there, over PLAY and what stands on it
 static AsciiString s_previewMap;
 static const Image *s_preview = NULL;
 /// a chat room's name; the online server's one room (OnlinePeer.cpp's "Lobby") is the design's General
@@ -1196,8 +1198,7 @@ static GameWindow *lobbyWindow( const char *name )
 /// the players under the picked game, or the whole column while nothing is picked
 static void placeSideColumn( Bool picked )
 {
-	// 32 over the keys, online_layout.py; on a phone 20 over the main key's 878 (WOLCustomLobbyTouch.wnd)
-	const Int foot = TouchUI_enabled() ? 858 : 944;
+	const Int foot = s_playersFoot = onlinePlayColumnFoot();
 	s_playersTop = picked ? 558 : UIStyle::MENU_CONTENT_TOP;
 	LobbyPlaceOnBoard( lobbyWindow( "PanelPlayers" ), 1334, s_playersTop, 1860, foot + 2 );
 	LobbyPlaceOnBoard( listboxLobbyPlayers, 1334, s_playersTop + 60, 1860, foot );
@@ -1222,10 +1223,12 @@ static void syncPicked( void )
 	}
 	const Int id = selected >= 0 ? (Int)(intptr_t)GadgetListBoxGetItemData( list, selected ) : 0;
 	GameSpyStagingRoom *room = id > 0 ? TheGameSpyInfo->findStagingRoomByID( id ) : NULL;
-	if (id != s_pickedID)
-	{
-		s_pickedID = id;
+	const Bool changed = id != s_pickedID;
+	s_pickedID = id;
+	if (changed || s_playersFoot != onlinePlayColumnFoot())
 		placeSideColumn( room != NULL );
+	if (changed)
+	{
 		if (room)
 		{
 			PeerRequest req;
@@ -1322,6 +1325,11 @@ static void leaveLobby( UIStyle::OnlineTab to )
 	TheShell->pop();
 }
 
+static Bool hostingOrJoining( void )
+{
+	return buttonPushed || s_tryingToHostOrJoin;
+}
+
 //-------------------------------------------------------------------------------------------------
 /** Initialize the WOL Lobby Menu */
 //-------------------------------------------------------------------------------------------------
@@ -1384,6 +1392,13 @@ void WOLLobbyMenuInit( WindowLayout *layout, void *userData )
 
 	populateGroupRoomListbox(comboLobbyGroupRooms);
 	initLobbyLook();
+	OnlinePlayPage page;
+	page.parent = parent;
+	page.tab = UIStyle::ONLINE_TAB_CUSTOM;
+	page.menuBoard = TRUE;
+	page.leave = leaveLobby;
+	page.busy = hostingOrJoining;
+	onlinePlayAttach( page );
 
 	// Show Menu
 	layout->hide( FALSE );
@@ -1460,6 +1475,7 @@ static void shutdownComplete( WindowLayout *layout )
 	layout->hide( TRUE );
 
 	// the frame drew through the fade; the next page's init, from the push below, makes its own
+	onlinePlayDetach();
 	UIStyle::onlinePageShutdown( parent );
 	freeLobbyText();
 
@@ -1661,7 +1677,11 @@ void WOLLobbyMenuUpdate( WindowLayout * layout, void *userData)
 		raiseMessageBoxes = false;
 	}
 
-	if (TheShell->isAnimFinished() && TheTransitionHandler->isFinished() && !buttonPushed && TheGameSpyPeerMessageQueue)
+	// the shell updates the page during a match that began on it too, and those lines are the match's
+	const Bool showing = TheShell->top() == layout && !layout->isHidden();
+	if (showing && !buttonPushed)
+		onlinePlayTick();
+	if (showing && TheShell->isAnimFinished() && TheTransitionHandler->isFinished() && !buttonPushed && TheGameSpyPeerMessageQueue)
 	{
 		HandleBuddyResponses();
 		HandlePersistentStorageResponses();
@@ -1779,6 +1799,7 @@ void WOLLobbyMenuUpdate( WindowLayout * layout, void *userData)
 					body = TheGameText->fetch( disconMunkee );
 					GameSpyCloseAllOverlays();
 					GSMessageBoxOk( title, body );
+					onlinePlayCutOff();
 					TheGameSpyInfo->reset();
 					TheShell->pop();
 				}
@@ -2042,6 +2063,9 @@ void WOLLobbyMenuUpdate( WindowLayout * layout, void *userData)
 					}
 				}
 				break;
+			default:
+				sawImportantMessage = onlinePlayTake( resp );
+				break;
 			}
 		}
 #if 0
@@ -2110,7 +2134,7 @@ WindowMsgHandledType WOLLobbyMenuInput( GameWindow *window, UnsignedInt msg,
 		{
 			UnsignedByte key = mData1;
 			UnsignedByte state = mData2;
-			if (buttonPushed)
+			if (buttonPushed || onlinePlayWaiting())
 				break;
 
 			switch( key )
@@ -2119,7 +2143,9 @@ WindowMsgHandledType WOLLobbyMenuInput( GameWindow *window, UnsignedInt msg,
 				// ----------------------------------------------------------------------------------------
 				case KEY_ESC:
 				{
-					
+					if( BitTest( state, KEY_STATE_UP ) && onlinePlayEscape() )
+						return MSG_HANDLED;
+
 					//
 					// send a simulated selected event to the parent window of the
 					// back/exit button
@@ -2308,7 +2334,7 @@ WindowMsgHandledType WOLLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 		//---------------------------------------------------------------------------------------------
 		case GBM_SELECTED:
 			{
-				if (buttonPushed)
+				if (buttonPushed || onlinePlayWaiting())
 					break;
 
 				GameWindow *control = (GameWindow *)mData1;

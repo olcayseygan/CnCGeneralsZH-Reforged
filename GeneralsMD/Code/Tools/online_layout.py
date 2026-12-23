@@ -21,12 +21,11 @@ looks and filters are buttons the code makes, as many as the data asks for.
 
 A window the design drops is kept HIDDEN while the callbacks still look it up, and goes (`drop`) once
 nothing does; the windows this script adds are boxes the code draws in (Panel*, Card*), static
-texts the code writes into, and the buttons and lists the design names (ButtonPlayVsAI,
-ButtonMissions, ButtonSelectAllMaps, ButtonSelectNoMaps, the player card's TabQuickMatch
-and TabAI, the two ComboBoxGameSpeed of Play vs AI and Quick Match). New gadgets are clones of a
-gadget in the same file (the hub's combo, on a screen with none, of Quick Match's ComboBoxSide); the
-code draws every line and frame (UIStyle's menu language), so the panels and the hub's and Quick
-Match's boxes are clear here.
+texts the code writes into, and the buttons and lists the design names (ButtonSelectAllMaps,
+ButtonSelectNoMaps, the player card's TabQuickMatch and TabAI, Quick Match's ComboBoxGameSpeed). New
+gadgets are clones of a gadget in the same file; the code draws every line and frame (UIStyle's menu
+language), so the panels and the hub's and Quick Match's boxes are clear here. PLAY and what stands
+around it is no gadget: OnlinePlay.cpp makes its windows, and the pages keep its room free (PLAY_*).
 
     python online_layout.py <retail Menus dir> <Menus dir out>
 
@@ -76,6 +75,10 @@ BACK = (INSET, ROW_TOP, KEY, ROW_HEIGHT)
 RIGHT = (INSET_RIGHT - KEY, ROW_TOP, KEY, ROW_HEIGHT)
 SECOND_RIGHT = (INSET_RIGHT - 2 * KEY - KEY_GAP, ROW_TOP, KEY, ROW_HEIGHT)
 THIRD_RIGHT = (INSET_RIGHT - 3 * KEY - 2 * KEY_GAP, ROW_TOP, KEY, ROW_HEIGHT)
+# a page with PLAY at the foot's right (OnlinePlay.cpp, from 1460) ends its own keys before it
+BESIDE_PLAY = 1460 - KEY_GAP
+PLAY_RIGHT = (BESIDE_PLAY - KEY, ROW_TOP, KEY, ROW_HEIGHT)
+PLAY_SECOND = (BESIDE_PLAY - 2 * KEY - KEY_GAP, ROW_TOP, KEY, ROW_HEIGHT)
 
 # The login's dialog (README-online-entry.md, "Login"): the head keeps its offsets from the corner,
 # content from 102 under its top (no tabs), the foot rule 90 over its foot
@@ -139,10 +142,10 @@ def button(name, template, rect, label, tooltip=None):
                 align=False, beside=True)
 
 
-def combo(name, rect, donor=None):
+def combo(name, rect):
     """A shown combo box cloned from Quick Match's ComboBoxSide, last in home so its list drops over the
-    gadgets under it. A screen without a combo of its own (the hub) takes the tracked Quick Match master's."""
-    return dict(name=name, template="ComboBoxSide", donor=donor, rect=rect, puts={"STATUS": "ENABLED+IMAGE"},
+    gadgets under it."""
+    return dict(name=name, template="ComboBoxSide", rect=rect, puts={"STATUS": "ENABLED+IMAGE"},
                 drops=("TOOLTIPTEXT",), align=False, beside=False)
 
 
@@ -188,8 +191,8 @@ LOGIN_FIELDS = LOGIN_TOP + 26          # under the section head and its rule
 LOGIN_HALF = (LOGIN_SIGN_W - 16) // 2
 
 # The home (README-online.md, "Home"): two columns beside the unit's stage, panes the code draws in from 130 to
-# 1028. The left one 360 wide, my card, the friends and the party; the right one 400 wide, the cards over the keys
-# and PLAY.
+# 1028. The left one 360 wide, my card, the friends and the party; the right one 400 wide, the cards over PLAY, which
+# is no window of a master's: the code stands it on every page (OnlinePlay.cpp) at 1460,948 to 1860,1028.
 # The tabs and MAIN MENU stand on the title row. OnlineHome.cpp moves it all to the live screen's own sides.
 HOME_RIGHT = 1460
 HOME_TAB_ROW = (440, 50, 184, 38)
@@ -197,7 +200,7 @@ HOME_MAIN_MENU = (1690, 50, 170, 38)
 HOME_MY_CARD = (INSET, 130, 360, 192)
 HOME_FRIENDS = (INSET, 334, 360, 518)
 HOME_PARTY = (INSET, 864, 360, 164)
-HOME_CARDS = (HOME_RIGHT, 130, 400, 698)
+HOME_CARDS = (HOME_RIGHT, 130, 400, 806)
 # the unit between them: its name and figures over the stage's foot, and the panel CHANGE UNIT opens over all of the
 # stage, its box as tall as the units need from the foot up (WOLWelcomeMenu.cpp, which stands the name's field in it)
 HOME_UNIT = (440, 690, 1000, 274)
@@ -208,13 +211,6 @@ HOME_CHAT = (440, 980, 1000, 48)
 HOME_CHAT_FIELD = (560, 980, 880, 48)
 HOME_CHAT_PANEL = (440, 610, 1000, 362)
 HOME_CHAT_LOG = (456, 662, 712, 298)
-HOME_PLAY = (HOME_RIGHT, 948, 400, 80)
-# what has no place in the design yet, plain keys between the cards and PLAY: Play vs AI with its team size
-# (shown only on a server that takes Team vs AI) and its speed, and the missions
-HOME_VS_AI = (HOME_RIGHT, 836, 188, 44)
-HOME_VS_AI_TEAM = (1660, 836, 92, 44)
-HOME_VS_AI_SPEED = (1764, 836, 96, 44)
-HOME_MISSIONS = (HOME_RIGHT, 892, 188, 44)
 # Rejoin, at the foot of the first card: that card is the match still running while the server offers one
 # (WOLWelcomeMenu.cpp), and the key shows only then
 HOME_REJOIN = (HOME_RIGHT + 16, 286, 368, 44)
@@ -320,27 +316,22 @@ SCREENS = {
     "WOLWelcomeMenu": dict(
         panel="GadgetParent", home="GadgetParent", title="StaticTextTitle", title_text="GUI:OnlineLabel",
         rule="HeaderRule", tabs=True, tab_row=HOME_TAB_ROW, stage=True,
-        labels={"ButtonQuickMatch": "GUI:OnlineHubPlay"},
         # my card is a push button the code draws whole
         untext=["ButtonMyInfo"],
         names=[("HeaderRule", ("thin", "GadgetParent")), ("ButtonHolder", ("parent", "ButtonOptions"))],
         # every window straight on the panel: OnlineHome.cpp moves the panel's own children
-        reparent=[("ButtonBack", "GadgetParent"), ("ButtonMyInfo", "GadgetParent"), ("ButtonQuickMatch", "GadgetParent"),
-                  ("ButtonPlayVsAI", "GadgetParent"), ("ButtonRejoin", "GadgetParent")],
+        reparent=[("ButtonBack", "GadgetParent"), ("ButtonMyInfo", "GadgetParent"), ("ButtonRejoin", "GadgetParent")],
         drop=["ButtonHolder", "PlayerInfoParent", "InfoListbox", "ListboxRecent", "CardPlayVsAI", "CardQuickMatch",
-              "CardCustom", "CardRecent", "CardMOTD"],
+              "CardCustom", "CardRecent", "CardMOTD", "ButtonQuickMatch", "ButtonPlayVsAI", "ButtonMissions",
+              "ComboBoxTeamSize", "ComboBoxGameSpeed"],
         boxes=[("CardFriends", HOME_FRIENDS, False), ("CardParty", HOME_PARTY, False),
                ("CardRight", HOME_CARDS, False), ("CardUnit", HOME_UNIT, False), ("PanelUnit", HOME_UNIT_PANEL, True),
                ("CardChat", HOME_CHAT, False), ("PanelChat", HOME_CHAT_PANEL, True)],
         framed=[],
-        adds=[button("ButtonPlayVsAI", "ButtonQuickMatch", HOME_VS_AI, "GUI:OnlineHubVsAITitle"),
-              button("ButtonMissions", "ButtonQuickMatch", HOME_MISSIONS, "GUI:OnlineHubMissions"),
-              button("ButtonRejoin", "ButtonQuickMatch", HOME_REJOIN, "GUI:OnlineRejoin"),
-              combo("ComboBoxTeamSize", HOME_VS_AI_TEAM, donor="WOLQuickMatchMenu"),
-              combo("ComboBoxGameSpeed", HOME_VS_AI_SPEED, donor="WOLQuickMatchMenu"),
+        adds=[button("ButtonRejoin", "ButtonBack", HOME_REJOIN, "GUI:OnlineRejoin"),
               entry("EntryUnitName", HOME_UNIT_NAME), entry("EntryChat", HOME_CHAT_FIELD),
               chat_log("ListboxParty", HOME_CHAT_LOG), chat_log("ListboxGeneral", HOME_CHAT_LOG)],
-        place={"ButtonQuickMatch": HOME_PLAY, "ButtonBack": HOME_MAIN_MENU, "ButtonMyInfo": HOME_MY_CARD},
+        place={"ButtonBack": HOME_MAIN_MENU, "ButtonMyInfo": HOME_MY_CARD},
         aligned=[],
         hide=["ButtonRejoin", "EntryUnitName", "ListboxParty", "ListboxGeneral"]),
 
@@ -385,9 +376,9 @@ SCREENS = {
         place={"ParentGameListLarge": LOBBY_GAMES, "ListboxGamesLarge": LOBBY_LIST,
                "ComboBoxGroupRooms": LOBBY_TABS, "ListboxChat": LOBBY_CHAT, "TextEntryChat": LOBBY_ENTRY,
                "ButtonEmote": LOBBY_SEND, "ListboxPlayers": LOBBY_PLAYER_LIST,
-               "ButtonBack": BACK, "ButtonJoin": SECOND_RIGHT, "ButtonHost": RIGHT},
+               "ButtonBack": BACK, "ButtonJoin": PLAY_SECOND, "ButtonHost": PLAY_RIGHT},
         aligned=[],
-        keys=["ButtonBack", "ButtonJoin", "ButtonHost"],
+        keys=["ButtonBack", "ButtonJoin", "ButtonHost"], keys_end=BESIDE_PLAY,
         hide=["ButtonGameListToggle", "SliderChatAdjust", "ButtonBuddy", "ButtonMods", "ParentSortButtons",
               "ComboBoxGroupRooms"]),
 
@@ -396,16 +387,16 @@ SCREENS = {
         panel="WindowLadder", home=None, title="StaticTextTitle", title_text="GUI:OnlineLadderButton",
         rule="HeaderRule", tabs=True,
         names=[], boxes=[], framed=[],
-        adds=[button("ButtonPrev", "ButtonBack", SECOND_RIGHT, "GUI:OnlineLadderPrev"),
-              button("ButtonNext", "ButtonBack", RIGHT, "GUI:OnlineLadderNext"),
-              button("ButtonSave", "ButtonBack", RIGHT, "GUI:OnlineSkinsSave"),
+        adds=[button("ButtonPrev", "ButtonBack", PLAY_SECOND, "GUI:OnlineLadderPrev"),
+              button("ButtonNext", "ButtonBack", PLAY_RIGHT, "GUI:OnlineLadderNext"),
+              button("ButtonSave", "ButtonBack", PLAY_RIGHT, "GUI:OnlineSkinsSave"),
               button("ButtonJump", "ButtonBack", LADDER_JUMP, "GUI:OnlineLadderJump"),
               button("ButtonAction", "ButtonBack", SKINS_ACTION, "GUI:OnlineSkinsWear")],
         # EA's Back came before the panel, which drew over it once it covered the screen
         above=[("ButtonBack", "WindowLadder")],
         place={"ButtonBack": BACK},
         aligned=[],
-        keys=["ButtonBack", "ButtonPrev", "ButtonNext", "ButtonSave"],
+        keys=["ButtonBack", "ButtonPrev", "ButtonNext", "ButtonSave"], keys_end=BESIDE_PLAY,
         # the master opens as the ladder; the skins page swaps the keys over (WOLLadderScreen.cpp)
         hide=["ButtonSave", "ButtonAction"]),
 
@@ -475,8 +466,7 @@ LOOKUPS = {
                             "ListboxTOS", "ParentESRB", "ParentTOS", "StaticTextESRBTop", "StaticTextEmail",
                             "StaticTextLoginName", "StaticTextPassword", "StaticTextTitle", "TextEntryDay",
                             "TextEntryMonth", "TextEntryPassword", "TextEntryYear", "WinAge"],
-    "WOLWelcomeMenu": ["WOLWelcomeMenuParent", "GadgetParent", "ButtonBack", "ButtonMyInfo", "ButtonQuickMatch",
-                       "StaticTextTitle"],
+    "WOLWelcomeMenu": ["WOLWelcomeMenuParent", "GadgetParent", "ButtonBack", "ButtonMyInfo", "StaticTextTitle"],
     "WOLQuickMatchMenu": ["WOLQuickMatchMenuParent", "ButtonBack", "ButtonBuddies", "ButtonOptions", "ButtonStart",
                           "ButtonStop", "ButtonWiden", "ComboBoxColor", "ComboBoxLadder", "ComboBoxMaxDisconnects",
                           "ComboBoxMaxPing", "ComboBoxNumPlayers", "ComboBoxSide", "ListBoxMapSelect",
@@ -730,16 +720,19 @@ GAP = 20                                               # 8 dp on the board's 4 p
 T_FOOT = ROW_TOP + ROW_HEIGHT                          # 1028, the desktop key row's foot
 T_KEY_TOP, T_PRIMARY_TOP = T_FOOT - TARGET, T_FOOT - PRIMARY_H      # 916, 878
 T_BOTTOM, T_SIDE_BOTTOM = T_KEY_TOP - GAP, T_PRIMARY_TOP - GAP      # 896, 858
+# the code's PLAY on a phone, 1220,880 to 1860,1028 (OnlinePlay.cpp): what stands left of it ends 16 before
+T_PLAY_LEFT, T_PLAY_TOP, T_PLAY_GAP = 1220, 880, 16
 
 
 def tkey(kind, index=0):
     """A key on the touch foot: "left" from 60, "right" from 1860, "beside" leftward from the main
-    key, "primary" the main key at the right."""
+    key, "primary" the main key at the right, "play" leftward from the code's PLAY."""
     if kind == "primary":
         return (INSET_RIGHT - PRIMARY_W, T_PRIMARY_TOP, PRIMARY_W, PRIMARY_H)
     if kind == "left":
         return (INSET + index * (KEY + GAP), T_KEY_TOP, KEY, TARGET)
-    right = INSET_RIGHT - index * (KEY + GAP) - (PRIMARY_W + GAP if kind == "beside" else 0)
+    end = {"right": INSET_RIGHT, "beside": INSET_RIGHT - PRIMARY_W - GAP, "play": T_PLAY_LEFT - T_PLAY_GAP}[kind]
+    right = end - index * (KEY + GAP)
     return (right - KEY, T_KEY_TOP, KEY, TARGET)
 
 
@@ -762,20 +755,15 @@ T_LOGIN_SERVER_TOP = 130 + TARGET + GAP                # 262
 T_LOGIN_SERVER_FIELDS = T_LOGIN_SERVER_TOP + 36
 # the home without its live stage: my card 576 wide, OnlineHome.cpp's HOME_TOUCH_SCALE of the desktop's 360, over
 # the party and a card for the unit no stage shows; the friends in the middle, their rows a finger tall; the right
-# column 640 of 400, its keys under it at 48 dp; MAIN MENU, the chat line and PLAY on the foot. What opens takes the
-# whole body, over the glow of the cards' lit edges too
+# column 640 of 400; MAIN MENU, the chat line and PLAY on the foot. What opens takes the whole body, over the glow of
+# the cards' lit edges too
 T_HOME_MY_CARD = (INSET, 130, 576, 307)
 T_HOME_PARTY = (INSET, 449, 576, 262)
 T_HOME_UNIT = (INSET, 723, 576, 173)
 T_HOME_PANEL = (INSET - 8, 122, INSET_RIGHT - INSET + 16, 914)
 T_HOME_CHAT = (INSET + KEY + GAP, T_KEY_TOP, 1200 - INSET - KEY - GAP, TARGET)
-T_HOME_PLAY = (1220, 880, INSET_RIGHT - 1220, 148)
 T_HOME_FRIENDS = (656, 130, 544, 766)
-T_HOME_CARDS = (1220, 130, INSET_RIGHT - 1220, 490)
-T_HOME_VS_AI = (1220, 632, 300, TARGET)
-T_HOME_VS_AI_TEAM = (1536, 632, 150, TARGET)
-T_HOME_VS_AI_SPEED = (1702, 632, INSET_RIGHT - 1702, TARGET)
-T_HOME_MISSIONS = (1220, 756, 300, TARGET)
+T_HOME_CARDS = (T_PLAY_LEFT, 130, INSET_RIGHT - T_PLAY_LEFT, 738)
 T_HOME_REJOIN = (1246, 380, 589, TARGET)
 # Quick Match: the army box to 722 (Random and three rows of four cards, WOLQuickMatchMenu.cpp's touch
 # armyCardRect), the picks box at the side to 870 (its sixth row sits on the main key's top). The colour box
@@ -798,10 +786,11 @@ T_QM_MAP_LIST = (SIDE[0] + 24, 324, SIDE[1] - 48, 672 - 324)
 T_QM_MAPS_KEY_W = (SIDE[1] - 48 - 16) // 2
 T_QM_ALL = (SIDE[0] + 24, 870 - 16 - TARGET, T_QM_MAPS_KEY_W, TARGET)
 T_QM_NONE = (SIDE[0] + SIDE[1] - 24 - T_QM_MAPS_KEY_W, 870 - 16 - TARGET, T_QM_MAPS_KEY_W, TARGET)
-# the custom lobby's chat over a 48 dp entry and SEND; the players end over the main key (WOLLobbyMenu.cpp)
-T_LOBBY_CHAT = (INSET, 644, LOBBY_LEFT_W, 776 - 644)
-T_LOBBY_ENTRY = (INSET, 784, LOBBY_LEFT_W - SEND_W - 8, TARGET)
-T_LOBBY_SEND = (1310 - SEND_W, 784, SEND_W, TARGET)
+# the custom lobby's chat over a 48 dp entry and SEND, all left of PLAY and the search line that stands on it; the
+# players end over PLAY (WOLLobbyMenu.cpp)
+T_LOBBY_CHAT = (INSET, 644, T_PLAY_LEFT - T_PLAY_GAP - INSET, 776 - 644)
+T_LOBBY_ENTRY = (INSET, 784, T_LOBBY_CHAT[2] - SEND_W - 8, TARGET)
+T_LOBBY_SEND = (T_PLAY_LEFT - T_PLAY_GAP - SEND_W, 784, SEND_W, TARGET)
 T_LOBBY_PLAYERS = (LOBBY_RIGHT_X, 558, LOBBY_RIGHT_W, T_SIDE_BOTTOM - 558)
 # Host Game and Join Game are full-screen sheets on a phone (TouchBox::sheetOn, the owner's 2026-12-04 decision):
 # the box takes the safe area, at 1920x1080 with its 36 dp sides 84 to 1836; BACK and the title in the 64 dp bar,
@@ -861,11 +850,8 @@ TOUCH = {
     "WOLWelcomeMenu": dict(
         place={"ButtonMyInfo": T_HOME_MY_CARD, "CardFriends": T_HOME_FRIENDS, "CardParty": T_HOME_PARTY,
                "CardRight": T_HOME_CARDS,
-               "ButtonPlayVsAI": T_HOME_VS_AI, "ComboBoxTeamSize": T_HOME_VS_AI_TEAM,
-               "ComboBoxGameSpeed": T_HOME_VS_AI_SPEED, "ButtonMissions": T_HOME_MISSIONS,
                "ButtonRejoin": T_HOME_REJOIN, "CardUnit": T_HOME_UNIT, "PanelUnit": T_HOME_PANEL,
-               "CardChat": T_HOME_CHAT, "EntryChat": T_HOME_CHAT, "PanelChat": T_HOME_PANEL,
-               "ButtonQuickMatch": T_HOME_PLAY},
+               "CardChat": T_HOME_CHAT, "EntryChat": T_HOME_CHAT, "PanelChat": T_HOME_PANEL},
         keys={"ButtonBack": ("left",)}),
 
     "WOLQuickMatchMenu": dict(
@@ -882,14 +868,15 @@ TOUCH = {
                "PanelPlayers": T_LOBBY_PLAYERS,
                "ListboxPlayers": (LOBBY_RIGHT_X, 618, LOBBY_RIGHT_W, T_SIDE_BOTTOM - 618)},
         # a player's choices (card, friend, ignore) without a long press: "..." opens them for the picked player
-        adds=[button("ButtonPlayerMore", "ButtonBack", tkey("left", 1), "GUI:TouchMore")],
-        keys={"ButtonBack": ("left",), "ButtonPlayerMore": ("left", 1), "ButtonHost": ("beside", 0),
-              "ButtonJoin": ("primary",)}),
+        adds=[button("ButtonPlayerMore", "ButtonBack", (INSET + KEY + GAP, T_KEY_TOP, TARGET, TARGET), "GUI:TouchMore")],
+        keys={"ButtonBack": ("left",), "ButtonHost": ("play", 0), "ButtonJoin": ("play", 1)}),
 
     "WOLLadderScreen": dict(
-        place={"ButtonAction": (1364, T_BOTTOM - TARGET, 472, TARGET)},
-        keys={"ButtonBack": ("left",), "ButtonPrev": ("right", 1), "ButtonNext": ("right", 0),
-              "ButtonSave": ("right", 0)},
+        # the side column from PLAY's left; the platform's key moves with the search line (WOLLadderScreen.cpp layoutSkins)
+        place={"ButtonAction": (T_PLAY_LEFT + 24, T_PLAY_TOP - 28 - TARGET, 592, TARGET),
+               "ButtonJump": (T_PLAY_LEFT + 24, LADDER_JUMP[1], 592, LADDER_JUMP[3])},
+        keys={"ButtonBack": ("left",), "ButtonPrev": ("play", 1), "ButtonNext": ("play", 0),
+              "ButtonSave": ("play", 0)},
         # Jump to my page stands in a 48 high row of the code's Your place box; the window system hits it at 48 dp
         small=["ButtonJump"]),
 
@@ -1120,7 +1107,7 @@ def key_row(layout, spec):
     """The foot's keys: 300 by 52 on the row 14 under the foot rule, inside the content edges, on the
     16 px pitch from the left or from the right edge."""
     left, top, width, height = frame_of(spec)
-    x0, x1, row = left + 28, left + width - 28, top + height - 90 + 14
+    x0, x1, row = left + 28, spec.get("keys_end", left + width - 28), top + height - 90 + 14
     found = []
     for name in spec.get("keys", []):
         l, t, r, b = room.need(layout, name).rect[:4]

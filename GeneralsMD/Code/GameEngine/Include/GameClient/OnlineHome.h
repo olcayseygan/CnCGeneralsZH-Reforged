@@ -50,6 +50,9 @@ Real homeUnits( Int pixels );
 /// past it from the right
 enum { HOME_LEFT_ANCHORED = 1300 };
 IRegion2D homeRect( Int left, Int top, Int right, Int bottom );
+/// the calls that follow measure on the menu board (UIStyle::boardFit), for what stands among a page's own windows
+/// there; every call puts the home's board back with FALSE
+void homeStandOn( Bool menuBoard );
 /// a window's rectangle on the screen
 IRegion2D homeWindowBox( GameWindow *window );
 /// the stage is too narrow for the unit's figures beside its name (4:3): they stand under it
@@ -69,8 +72,8 @@ Int homeCapitals( const UnicodeString &words, Int x, Int middle, Color color, Ho
 /// a paragraph broken to widest, at most mostLines; the lines, good until the next pass
 const std::vector<UnicodeString> &homeLines( const UnicodeString &words, GameFont *font, Int widest, Int mostLines );
 
-/// black over a rectangle in bands, its alpha going from first to last, sideways or down
-void homeFade( const IRegion2D &r, Int first, Int last, Bool sideways );
+/// black, or that color, over a rectangle in bands, its alpha going from first to last, sideways or down
+void homeFade( const IRegion2D &r, Int first, Int last, Bool sideways, Color color = GameMakeColor( 0, 0, 0, 255 ) );
 void homeFill( const IRegion2D &r, Color color );
 void homeEdge( const IRegion2D &r, Color color );
 /// a card: glass over the live scene in a 1 px edge
@@ -90,6 +93,9 @@ Bool homeHovered( GameWindow *pane, const IRegion2D &at );
 /// a key drawn in a pane, with its cell; a disabled one has none
 void homeKey( GameWindow *pane, const IRegion2D &at, const UnicodeString &words, HomePress press, Int index = 0,
 	Bool enabled = TRUE, Int text1080 = 14 );
+/// the same with a second line under the words, as PLAY has, and the lit look
+void homeMainKey( GameWindow *pane, const IRegion2D &at, const UnicodeString &words, const UnicodeString &line, HomePress press,
+	Bool enabled, Bool primary, Int text1080 );
 /// a tab drawn in a pane, with its cell
 void homeTab( GameWindow *pane, const IRegion2D &at, const UnicodeString &words, Bool open, HomePress press, Int index );
 /// beside a list, how much of its lines is in sight: first to end of all

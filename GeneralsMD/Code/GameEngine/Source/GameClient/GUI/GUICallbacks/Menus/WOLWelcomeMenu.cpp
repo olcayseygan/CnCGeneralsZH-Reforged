@@ -40,7 +40,6 @@
 #include <vector>
 
 #include "Lib/Clock.h"
-#include "Common/CommandLine.h"
 #include "Common/GameEngine.h"
 #include "Common/GameState.h"
 #include "Common/GameSpyMiscPreferences.h"
@@ -52,7 +51,6 @@
 #include "Common/PlayerTemplate.h"
 #include "Common/ThingFactory.h"
 #include "Common/ThingTemplate.h"
-#include "GameLogic/AI.h"
 #include "GameLogic/GameLogic.h"
 #include "GameNetwork/GameInfo.h"
 #include "GameNetwork/NetworkInterface.h"
@@ -77,12 +75,12 @@
 #include "GameClient/GadgetTextEntry.h"
 #include "GameClient/GadgetStaticText.h"
 #include "GameClient/GadgetCheckBox.h"
-#include "GameClient/GadgetComboBox.h"
 #include "GameClient/MessageBox.h"
 #include "GameClient/GameWindowTransitions.h"
 #include "GameClient/GUICallbacks.h"
 #include "GameClient/MapUtil.h"
 #include "GameClient/OnlineHome.h"
+#include "GameClient/OnlinePlay.h"
 #include "GameClient/ScoreScreenLayout.h"
 #include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
@@ -105,7 +103,6 @@
 #include "GameNetwork/Online/OnlineUnits.h"
 #include "GameClient/GadgetPushButton.h"
 #include "GameClient/DisplayStringManager.h"
-#include "Common/QuickmatchPreferences.h"
 #include "GameNetwork/GUIUtil.h"
 #include "GameNetwork/GeneralsOnline/OnlineBridge.h"
 #include "GameNetwork/WOLBrowser/WebBrowser.h"
@@ -123,24 +120,11 @@ static const char *nextScreen = NULL;		///< a screen pushed once the hub has pop
 // window ids ------------------------------------------------------------------------------
 static NameKeyType parentWOLWelcomeID = NAMEKEY_INVALID;
 static NameKeyType buttonBackID = NAMEKEY_INVALID;
-static NameKeyType buttonQuickMatchID = NAMEKEY_INVALID;
 static NameKeyType buttonMyInfoID = NAMEKEY_INVALID;
-static NameKeyType buttonPlayAIID = NAMEKEY_INVALID;
 // Window Pointers ------------------------------------------------------------------------
 static GameWindow *parentWOLWelcome = NULL;
 static GameWindow *s_coopHold = NULL;		///< NEXT MISSION's still over the hub (holdForCoop)
 static GameWindow *buttonBack = NULL;
-static GameWindow *buttonQuickMatch = NULL;		///< PLAY, the lit key: Quick Match alone, Team vs AI in a party (updatePlay)
-static GameWindow *buttonPlayAI = NULL;
-static GameWindow *comboBoxTeamSize = NULL;		///< Team vs AI's size, 1V1 to 4V4, the same kind of combo as the speed
-static GameWindow *comboBoxAISpeed = NULL;		///< the speed ai.start asks for
-
-/// the speed Play vs AI asks for, kept as Quick Match keeps its own
-static Int aiGameSpeed( void )
-{
-	QuickMatchPreferences pref;
-	return OnlineMatchSpeed( pref.getInt( "AIGameSpeed", RETAIL_GAME_SPEED_PERCENT ) );
-}
 
 /// the hub's own window by its name in the master, and its id
 static GameWindow *hubWindow( const char *name, NameKeyType *id = NULL )
@@ -154,7 +138,7 @@ static GameWindow *hubWindow( const char *name, NameKeyType *id = NULL )
 }
 
 
-static Bool s_controlsLive = FALSE;		///< PLAY and Custom games as the room list and joins allow
+static Bool s_controlsLive = FALSE;		///< Custom games as the room list and joins allow
 static Bool s_joiningRoom = FALSE;		///< a chat room join is out (Custom games): the hub waits for its answer
 static Bool s_roomAsked = FALSE;			///< this visit's join of the chat room for the chat line went out
 static Bool s_quietJoin = FALSE;			///< ... and its answer is not in yet
@@ -163,22 +147,24 @@ static Bool s_cutOff = FALSE;					///< the server went while the hub stood: its 
 static Bool s_showing = FALSE;				///< the hub is the screen on top, as its last update saw it
 static Bool s_signOutAsked = FALSE;		///< SIGN OUT on the player's card, for the next update
 
+static Int partySize( void )
+{
+	std::vector<OnlinePartyMember> party;
+	OnlineGetParty( party );
+	return (Int)party.size();
+}
+
 /// a Team vs AI party of two or more: Quick Match is one player's, so its tab waits until it ends
 static Bool inParty( void )
 {
-	if (!OnlineTeamAIAvailable())
-		return FALSE;
-	std::vector<OnlinePartyMember> party;
-	OnlineGetParty( party );
-	return party.size() >= 2;
+	return OnlineTeamAIAvailable() && partySize() >= 2;
 }
 
-/// a run with mods loaded plays custom rooms only: Quick Match and Play vs AI are stock (docs/plans/MOD-DISTRIBUTION.md)
-static Bool modsLoaded( void )
+/// an answer the hub waits for, or the way out of it: its panes answer no click
+static Bool hubBusy( void )
 {
-	return CommandLine_modSet().isNotEmpty();
+	return buttonPushed || s_joiningRoom || onlinePlayWaiting();
 }
-
 
 //-------------------------------------------------------------------------------------------------
 /** This is called when a shutdown is complete for this menu */
@@ -189,6 +175,7 @@ static void shutdownComplete( WindowLayout *layout )
 	isShuttingDown = FALSE;
 
 	// made again by the next init: a push hides this layout and the pop that follows runs init again
+	onlinePlayDetach();
 	UIStyle::onlinePageShutdown( parentWOLWelcome );
 	homeShutdown();
 	TheDisplay->closeUnitStage();
@@ -252,35 +239,10 @@ void UpdateLocalPlayerStats(void)
 {
 }
 
-//-------------------------------------------------------------------------------------------------
-// -online: Play vs AI.  The button asks the server (WOLPlayVsAI) and the screen's update hands its answer
-// on (WOLPlayVsAIUpdate): a 1v1 skirmish against one computer player as strong as the player's AI rating,
-// on the map and seed the server picked, or the server's reason not to.  OnlineQueues.h has the lines.
-//-------------------------------------------------------------------------------------------------
-static Bool s_aiAsked = FALSE;							///< ai.start is out
-static Int s_aiArmy = PLAYERTEMPLATE_RANDOM;	///< the army it named, which the player then plays
-static UnicodeString s_aiRefusal;					///< why the last Play did not start, shown over the keys
-static UnicodeString s_aiWaitLine;				///< while ai.start is out: "Starting the match...", later "still waiting"
-static UnsignedInt s_aiAskedAt = 0;				///< when it went out
-static Bool s_playOnEntry = FALSE;					///< WOLWelcomeMenuStartPlayVsAIOnEntry: the next init presses Play
-
-/// the army picked on the Quick Match page, which Play vs AI plays too: a player template, or
-/// PLAYERTEMPLATE_RANDOM for -1 and for any army the page does not offer (it offers USA, China and GLA
-/// and their generals: no Boss).  Kept from the hub's init on: the preferences are a file
-static Int s_army = PLAYERTEMPLATE_RANDOM;
-
-static Int readQuickMatchArmy( void )
+/// the army picked for Quick Match and the computer, NULL for Random
+static const PlayerTemplate *pickedArmy( void )
 {
-	if (TheGameSpyInfo == NULL)
-		return PLAYERTEMPLATE_RANDOM;
-	QuickMatchPreferences pref;
-	const Int pick = pref.getSide();
-	const PlayerTemplate *army = pick >= 0 && pick < ThePlayerTemplateStore->getPlayerTemplateCount()
-		? ThePlayerTemplateStore->getNthPlayerTemplate( pick ) : NULL;
-	if (army == NULL || !army->isPlayableSide() || army->getSide() == "Boss")
-		return PLAYERTEMPLATE_RANDOM;
-	const AsciiString base = army->getBaseSide();
-	return base == "USA" || base == "China" || base == "GLA" ? pick : PLAYERTEMPLATE_RANDOM;
+	return onlinePlayArmy() >= 0 ? ThePlayerTemplateStore->getNthPlayerTemplate( onlinePlayArmy() ) : NULL;
 }
 
 /// still signed in: a disconnect on a page over the hub resets TheGameSpyInfo (no profile) and pops back here
@@ -299,8 +261,7 @@ static OnlineUnitRecord s_unitRecord;
 static void readUnit( void )
 {
 	const OnlineUnits store;
-	s_unit = store.getUnitToShow( s_army == PLAYERTEMPLATE_RANDOM ? AsciiString::TheEmptyString
-		: ThePlayerTemplateStore->getNthPlayerTemplate( s_army )->getBaseSide() );
+	s_unit = store.getUnitToShow( pickedArmy() ? pickedArmy()->getBaseSide() : AsciiString::TheEmptyString );
 	s_unitPicked = s_unit == store.getPicked();
 	s_unitName = s_unitPicked ? store.getPickedName() : UnicodeString::TheEmptyString;
 	s_unitRecord = store.getRecord( s_unit );
@@ -317,295 +278,16 @@ static Bool showOnStage( const AsciiString &unit )
 	return s_stageOpen;
 }
 
-/* The match: slot 0 the player in that army, slot 1 the computer at the bot's Elo (OnlineGetAIMatch), on the rung
-	 nearest it as -airating seats it, its army, both colours and both start spots drawn from the seed.  The
-	 speed ai.ready echoed (the player's pick, retail's pace from an older server), and the native tick rate.  Built here rather than through -autoskirmish's door so no
-	 switch of that door reaches a match the server rates.  FALSE, with nothing started, when the map is not
-	 in this game. */
-static Bool startAIMatch( const OnlineAIMatch &ai )
-{
-	if (ai.humans > 1)
-		return OnlineStartTeamAIMatch( ai );		// Team vs AI: the party's network match on the relay
-	const MapMetaData *md = TheMapCache ? TheMapCache->findMap( ai.map ) : NULL;
-	if (md == NULL || !md->m_isMultiplayer || md->m_numPlayers < 2)
-		return FALSE;
-
-	if (TheGameLogic->isInGame())
-		TheGameLogic->clearGameData( FALSE );		// the shell map
-
-	if (TheSkirmishGameInfo == NULL)
-		TheSkirmishGameInfo = NEW SkirmishGameInfo;
-	TheSkirmishGameInfo->init();
-	TheSkirmishGameInfo->clearSlotList();
-	TheSkirmishGameInfo->reset();
-	TheSkirmishGameInfo->enterGame();
-
-	// the seat carries the signed-in nick: the skirmish name defaults to the PC's, which the score
-	// screen would then show
-	GameSlot player;
-	player.setState( SLOT_PLAYER, UnicodeString( MultiByteToWideCharSingleLine( TheGameSpyInfo->getLocalName().str() ).c_str() ) );
-	player.setPlayerTemplate( s_aiArmy );
-	player.setColor( -1 );
-	player.setStartPos( -1 );
-	// what the account wears, as the server last said: drawing only, the logic and its CRC never read it,
-	// and the server strips it from the replay it keeps of the match
-	player.setSkins( TankSkin_localLoadout() );
-
-	static const SlotState RUNG_STATES[ AISKILL_COUNT ] = { SLOT_EASY_AI, SLOT_MED_AI, SLOT_BRUTAL_AI };
-	const AISkillLevel rung = aiSkillOfRating( ai.aiRating );
-	Int rating = aiRatingToHundredths( ai.aiRating );
-	if (rating == aiRatingToHundredths( aiRatingOfSkill( rung ) ))
-		rating = AI_RATING_NONE;		// a rung's own anchor is written as the rung alone
-	GameSlot computer;
-	computer.setState( RUNG_STATES[ rung ] );
-	computer.setAIRating( rating );		// after setState, which drops a rating on a change of state
-	computer.setPlayerTemplate( PLAYERTEMPLATE_RANDOM );
-	computer.setColor( -1 );
-	computer.setStartPos( -1 );
-
-	TheSkirmishGameInfo->setSlot( 0, player );
-	TheSkirmishGameInfo->setSlot( 1, computer );
-	TheSkirmishGameInfo->setLocalIP( TheSkirmishGameInfo->getSlot( 0 )->getIP() );
-	TheSkirmishGameInfo->setMap( md->m_fileName );
-	TheSkirmishGameInfo->setGameSpeedPercent( ai.speed );
-	TheSkirmishGameInfo->setSeed( ai.seed );
-	TheWritableGlobalData->m_mapName = TheSkirmishGameInfo->getMap();
-	TheSkirmishGameInfo->startGame( 0 );
-
-	InitRandom( ai.seed );
-	GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_NEW_GAME );
-	msg->appendIntegerArgument( GAME_SKIRMISH );
-	msg->appendIntegerArgument( DIFFICULTY_NORMAL );
-	msg->appendIntegerArgument( 0 );
-	msg->appendIntegerArgument( LOGICFRAMES_PER_SECOND );			// the native tick, whatever -fps says
-	msg->appendIntegerArgument( ai.speed );
-	DEBUG_LOG(("ONLINE AI START match=%s map=%s seed=%d aiRating=%.2f rung=%d army=%d speed=%d\n", ai.match.str(),
-		md->m_fileName.str(), ai.seed, ai.aiRating, (Int)rung, s_aiArmy, ai.speed));
-	return TRUE;
-}
-
-void WOLPlayVsAI( void )
-{
-	if (s_aiAsked)
-		return;
-	s_aiArmy = s_army;
-	const PlayerTemplate *army = s_aiArmy >= 0 ? ThePlayerTemplateStore->getNthPlayerTemplate( s_aiArmy ) : NULL;
-	OnlineRequestAIMatch( army ? army->getName() : AsciiString( "Random" ), aiGameSpeed() );
-	s_aiAsked = TRUE;
-	// a line says the ask is out until the server answers it
-	s_aiAskedAt = Clock_Milliseconds();
-	s_aiWaitLine = TheGameText->fetch( "GUI:OnlineAIAsking" );
-}
-
-/// the answer to Play: the match starts, or the reason it did not stands over the keys
-Bool WOLPlayVsAIUpdate( void )
-{
-	// Team vs AI: a party member pressed Play, and this hub answers with the army it would play; the match's
-	// ai.ready then comes here unasked
-	AsciiString teamAsk, teamFrom;
-	if (OnlineTakeTeamAsk( teamAsk, teamFrom ))
-	{
-		const PlayerTemplate *mine = s_army >= 0 ? ThePlayerTemplateStore->getNthPlayerTemplate( s_army ) : NULL;
-		OnlineAnswerTeamAsk( teamAsk, mine ? mine->getName() : AsciiString( "Random" ) );
-	}
-	if (!s_aiAsked && !OnlineIsTeamAIMatchReady())
-		return FALSE;
-	OnlineAIMatch ai;
-	const OnlineAIMatchState state = OnlineGetAIMatch( ai );
-	if (state == ONLINE_AI_WAITING)
-	{
-		// a team start waits up to 15 s on the party's hubs; past AI_ASK_SLOW_MS the line says the server is slow.
-		// ponytail: no give-up, a late ai.ready still starts the match (giving up would leave it open, a loss)
-		static const UnsignedInt AI_ASK_SLOW_MS = 30000;
-		if (s_aiAsked && Clock_Milliseconds() - s_aiAskedAt > AI_ASK_SLOW_MS && s_aiWaitLine.compare( TheGameText->fetch( "GUI:OnlineAIStillWaiting" ) ) != 0)
-		{
-			s_aiWaitLine = TheGameText->fetch( "GUI:OnlineAIStillWaiting" );
-			DEBUG_LOG(("ONLINE AI WAITING over %u ms\n", AI_ASK_SLOW_MS));
-		}
-		return TRUE;
-	}
-	s_aiAsked = FALSE;
-	s_aiWaitLine.clear();
-	UnicodeString what;
-	if (state == ONLINE_AI_READY)
-	{
-		if (startAIMatch( ai ))
-		{
-			// the match is loading: no hub key (FIND TEAM, Back, Esc) answers until the next init clears
-			// buttonPushed; PLAY and Team greyed meanwhile, the next update after it wakes them
-			buttonPushed = TRUE;
-			if (buttonPlayAI)
-				buttonPlayAI->winEnable( FALSE );
-			if (comboBoxTeamSize)
-				comboBoxTeamSize->winEnable( FALSE );
-			return FALSE;
-		}
-		OnlineDropAIMatch();
-		DEBUG_LOG(("ONLINE AI START map=%s missing\n", ai.map.str()));
-		UnicodeString map;
-		map.translate( ai.map );
-		what.format( TheGameText->fetch( "GUI:OnlineAIMapMissing" ), map.str() );
-	}
-	else if (state == ONLINE_AI_REFUSED)
-	{
-		// a reason the strings name has its own sentence; any other is quoted in the general one
-		AsciiString label, until;
-		label.format( "GUI:OnlineAIRefused_%s", ai.reason.str() );
-		if (ai.reason == "maintenance")
-		{
-			OnlineTakeMaintenanceRefusal( until );		// the error names no time, the notice in force does
-			what = OnlineMaintenanceText( until );
-		}
-		else if (UIStyle::hasText( label.str() ))
-			what = TheGameText->fetch( label );
-		else
-		{
-			UnicodeString reason;
-			reason.translate( ai.reason );
-			what.format( TheGameText->fetch( "GUI:OnlineAIRefused" ), reason.str() );
-		}
-	}
-	if (!what.isEmpty())
-	{
-		DEBUG_LOG(("ONLINE AI REFUSED %s\n", WideCharAsUtf8( what.str() ).str()));
-		s_aiRefusal = what;
-	}
-	return FALSE;
-}
-
-/// the score screen's Play again: the hub's next init presses Play as the player would
-void WOLWelcomeMenuStartPlayVsAIOnEntry( void )
-{
-	s_playOnEntry = TRUE;
-}
-
-//-------------------------------------------------------------------------------------------------
-// Team vs AI (docs/plans/TEAM-VS-AI.md), on a server that takes it: a combo of 1V1, 2V2, 3V3, 4V4 (never
-// under the party's size) beside PLAY VS AI, and a key that plays the party, queues for a team the party
-// cannot fill (FIND TEAM) or leaves the queue (CANCEL): PLAY itself in a party, PLAY VS AI alone.
-//-------------------------------------------------------------------------------------------------
-static Int s_teamSize = 1;								///< humans a side; 1 is the 1v1
-static UnicodeString s_teamLine;					///< the search and its clock, empty out of the queue
-static UnsignedInt s_teamQueuedAt = 0;		///< when the queue took us, for the wait's clock
-static Int s_teamShownSize = -1;
-static Int s_teamListSmallest = -1;				///< the smallest size the Team combo lists (the party's, or 1)
-
-/// an answer the hub waits for, or the way out of it: its panes answer no click
-static Bool hubBusy( void )
-{
-	return buttonPushed || s_aiAsked || s_joiningRoom;
-}
-
-static Int partySize( void )
-{
-	std::vector<OnlinePartyMember> party;
-	OnlineGetParty( party );
-	return (Int)party.size();
-}
-
-/// the Team combo's rows: smallest (the party's size, or 1) to 4V4, each row's data its size
-static void fillTeamSizes( Int smallest )
-{
-	if (comboBoxTeamSize == NULL || smallest == s_teamListSmallest)
-		return;
-	s_teamListSmallest = smallest;
-	s_teamShownSize = -1;		// the selection is put back below
-	GadgetComboBoxReset( comboBoxTeamSize );
-	const Color color = comboBoxTeamSize->winGetEnabledTextColor();
-	for (Int size = smallest; size <= (Int)ONLINE_TEAM_SEATS; ++size)
-	{
-		UnicodeString words;
-		words.format( u"%dV%d", size, size );
-		const Int row = GadgetComboBoxAddEntry( comboBoxTeamSize, words, color );
-		GadgetComboBoxSetItemData( comboBoxTeamSize, row, (void *)(intptr_t)size );
-	}
-}
-
-static UnicodeString teamSizeText( Int size )
-{
-	UnicodeString text;
-	text.format( u"%dV%d", size, size );
-	return text;
-}
-
-/// each update: the size held at the party's, the combo's rows and state, the search's clock
-static void updateTeam( void )
-{
-	enum { MILLISECONDS = 1000, SECONDS_PER_MINUTE = 60 };
-	const Bool on = OnlineTeamAIAvailable() && !s_cutOff;
-	const Int members = on ? partySize() : 0;
-	if (!on)
-		s_teamSize = 1;
-	else if (members > s_teamSize)
-		s_teamSize = min( members, (Int)ONLINE_TEAM_SEATS );
-	const Int queued = on ? OnlineGetTeamAIQueue() : 0;
-	if (queued > 0 && s_teamQueuedAt == 0)
-		s_teamQueuedAt = Clock_Milliseconds();
-	else if (queued == 0)
-		s_teamQueuedAt = 0;
-
-	if (comboBoxTeamSize)
-	{
-		fillTeamSizes( members >= 2 ? members : 1 );
-		comboBoxTeamSize->winHide( !on );
-		comboBoxTeamSize->winEnable( queued == 0 );
-		if (s_teamSize != s_teamShownSize)
-			GadgetComboBoxSetSelectedPos( comboBoxTeamSize, s_teamSize - s_teamListSmallest );
-		s_teamShownSize = s_teamSize;
-	}
-	s_teamLine.clear();
-	if (queued > 0)
-	{
-		const Int second = (Int)( ( Clock_Milliseconds() - s_teamQueuedAt ) / MILLISECONDS );
-		s_teamLine.format( TheGameText->fetch( "GUI:OnlineHubFindingTeam" ), teamSizeText( queued ).str(), second / SECONDS_PER_MINUTE,
-			second % SECONDS_PER_MINUTE );
-	}
-}
-
-/// what the team's key says: CANCEL in the queue, FIND TEAM for a team bigger than the party, else its own words
-static UnicodeString teamKeyWords( const char *otherwise )
-{
-	const char *key = otherwise;
-	if (OnlineTeamAIAvailable() && OnlineGetTeamAIQueue() > 0)
-		key = "GUI:OnlineHubCancelSearch";
-	else if (s_teamSize > max( 1, partySize() ))
-		key = "GUI:OnlineHubFindTeam";
-	return UIStyle::capitals( TheGameText->fetch( key ) );
-}
-
-static void pressPlay( void )
-{
-	s_aiRefusal.clear();
-	// Team vs AI: CANCEL leaves the queue; a team bigger than the party (or than a lone player) is found by it
-	if (OnlineTeamAIAvailable())
-	{
-		if (OnlineGetTeamAIQueue() > 0)
-		{
-			OnlineLeaveTeamAIQueue();
-			return;
-		}
-		if (s_teamSize > max( 1, partySize() ))
-		{
-			s_aiArmy = s_army;
-			const PlayerTemplate *army = s_aiArmy >= 0 ? ThePlayerTemplateStore->getNthPlayerTemplate( s_aiArmy ) : NULL;
-			OnlineQueueTeamAI( s_teamSize, army ? army->getName() : AsciiString( "Random" ), aiGameSpeed() );
-			return;
-		}
-	}
-	WOLPlayVsAI();
-}
-
 //-------------------------------------------------------------------------------------------------
 // The home's panes (OnlineHome.h), each drawn whole every pass.  Lengths are at 1080, from the pane's own
 // top left.
 //-------------------------------------------------------------------------------------------------
 enum { FORM_RESULTS = 5, LADDER_ROWS = 5 };
-enum { KEY_TEXT = 16, PLAY_TEXT = 26, REJOIN_TEXT = 20 };		///< the home's keys, at 1080
+enum { KEY_TEXT = 16, REJOIN_TEXT = 20 };		///< the home's keys, at 1080
 
 static GameWindow *s_paneRight = NULL;
 static GameWindow *s_paneFriends = NULL;
 static GameWindow *s_paneParty = NULL;
-static AsciiString s_mySide;					///< the base side of the army picked for Quick Match, for my portrait
 
 /* A match the player dropped out of that the others still play (the sign-in's match.rejoinable): the first
 	 card of the right column, with REJOIN, the lit key while it is offered. */
@@ -630,6 +312,12 @@ static UnicodeString joined( const UnicodeString &first, const UnicodeString &se
 static const Image *tierPortrait( UIStyle::RatingTier tier, const AsciiString &side )
 {
 	return tier == UIStyle::TIER_UNRANKED ? UIStyle::rankImage( AsciiString::TheEmptyString, 0 ) : UIStyle::tierImage( tier, side );
+}
+
+/// the local player's, in the uniform of the side he picked
+static const Image *myPortrait( UIStyle::RatingTier tier )
+{
+	return tierPortrait( tier, pickedArmy() ? pickedArmy()->getBaseSide() : AsciiString( "Random" ) );
 }
 
 static std::set<Int> s_portraitsAsked;				///< the players this visit asked the server about
@@ -752,14 +440,14 @@ static void drawMyCard( GameWindow *window, WinInstanceData *instData )
 		s_myInfo = answer;
 	const OnlinePlayerInfo &info = s_myInfo;
 	const UIStyle::RatingTier tier = UIStyle::playerTier( info );
-	homePortrait( tierPortrait( tier, s_mySide ), homeIn( pane, 16, 16, 112, 112 ) );
+	homePortrait( myPortrait( tier ), homeIn( pane, 16, 16, 112, 112 ) );
 
 	const IRegion2D text = homeIn( pane, 128, 0, 344, 0 );
 	const Int room = text.hi.x - text.lo.x;
 	homeWords( fromServer( TheGameSpyInfo->getLocalName() ), homeFont( UIStyle::MENU_TEXT_ROW_FIGURE, TRUE ), text.lo.x,
 		homeIn( pane, 0, 30, 0, 0 ).lo.y, UIStyle::INK, HOME_LEFT, room, TRUE );
 
-	UnicodeString presence = s_teamLine;
+	UnicodeString presence = onlinePlaySearch();
 	if (s_cutOff)
 		presence = TheGameText->fetch( "Buddy:Offline" );
 	else if (presence.isEmpty() && inParty())
@@ -870,7 +558,7 @@ static void drawParty( GameWindow *window, WinInstanceData *instData )
 		{
 			const OnlinePartyMember &member = party[ seat ];
 			const Bool local = member.nick.compareNoCase( TheGameSpyInfo->getLocalName() ) == 0;
-			homePortrait( local ? tierPortrait( UIStyle::playerTier( s_myInfo ), s_mySide ) : playerPortrait( member.id, member.nick ), at );
+			homePortrait( local ? myPortrait( UIStyle::playerTier( s_myInfo ) ) : playerPortrait( member.id, member.nick ), at );
 			homeEdge( at, hovered ? UIStyle::EDGE_LIT : local ? UIStyle::GOLD : UIStyle::FRAME );
 			homeWords( fromServer( member.nick ), hint, centre, nameMiddle, local ? UIStyle::GOLD : UIStyle::INK, HOME_CENTRE, room, TRUE );
 		}
@@ -1250,7 +938,7 @@ static ICoord2D s_openedUnder;							///< where the pointer was as the panel ope
 /// the army whose units a side's tab shows: the one picked for Quick Match on its own side, the plain one on the others
 static const PlayerTemplate *armyOfSide( Int side )
 {
-	const PlayerTemplate *army = s_army >= 0 ? ThePlayerTemplateStore->getNthPlayerTemplate( s_army ) : NULL;
+	const PlayerTemplate *army = pickedArmy();
 	return army && army->getBaseSide() == SIDES[ side ].base ? army
 		: ThePlayerTemplateStore->findPlayerTemplate( NAMEKEY( SIDES[ side ].army ) );
 }
@@ -1434,7 +1122,7 @@ static void drawUnitPanel( GameWindow *window, WinInstanceData *instData )
 	drawPanelGround( window, panel.box );
 	for (Int side = 0; side < UNIT_SIDES; ++side)
 		if (!s_panelUnits[ side ].empty())
-			homeTab( window, panel.tabs[ side ], armyName( side ), side == s_panelSide, pressUnitSide, side );
+			homeTab( window, panel.tabs[ side ], UIStyle::capitals( armyName( side ) ), side == s_panelSide, pressUnitSide, side );
 	homeKey( window, panel.done, UIStyle::capitals( TheGameText->fetch( "GUI:OnlineHubUnitDone" ) ), pressUnitPanelDone, 0, TRUE, KEY_TEXT );
 
 	// the pointer left where it pressed CHANGE UNIT points at nothing until it moves
@@ -1845,17 +1533,9 @@ static void drawLadderCard( GameWindow *pane, const IRegion2D &at )
 
 static void drawRight( GameWindow *window, WinInstanceData *instData )
 {
-	enum { MOST_CARDS = 2, STATUS_LINES = 3, STATUS_LINE = 20 };
+	enum { MOST_CARDS = 2 };
 	const IRegion2D pane = homePaneBegin( window );
-	const Real foot = homeUnits( pane.hi.y - pane.lo.y );
-
-	// why the last PLAY did not start, or the wait for its answer, over the keys
-	const UnicodeString &status = !s_aiRefusal.isEmpty() ? s_aiRefusal : s_aiWaitLine;
-	GameFont *hint = homeFont( UIStyle::MENU_TEXT_HINT );
-	const std::vector<UnicodeString> &lines = homeLines( status, hint, pane.hi.x - pane.lo.x, STATUS_LINES );
-	const Real statusTop = foot - STATUS_LINE * (Real)lines.size();
-	for (size_t i = 0; i < lines.size(); ++i)
-		homeWords( lines[ i ], hint, pane.lo.x, homeIn( pane, 0, statusTop + STATUS_LINE * ( i + 0.5f ), 0, 0 ).lo.y, UIStyle::INK );
+	const Real foot = homeUnits( homeRect( 0, onlinePlayColumnFoot(), 0, 0 ).lo.y - pane.lo.y );
 
 	static const HomeCard byWeight[ HOME_CARDS ] = { CARD_REJOIN, CARD_NOTICE, CARD_TODAY, CARD_LADDER };
 	Bool shown[ HOME_CARDS ] = { FALSE };
@@ -1869,7 +1549,7 @@ static void drawRight( GameWindow *window, WinInstanceData *instData )
 	{
 		const HomeCard card = (HomeCard)i;
 		const Int height = shown[ card ] ? cardHeight( card ) : 0;
-		if (height == 0 || top + height > statusTop)
+		if (height == 0 || top + height > foot)
 			continue;
 		const IRegion2D at = homeIn( pane, 0, (Real)top, CARD_WIDTH, (Real)( top + height ) );
 		homeBox( at );
@@ -1926,7 +1606,7 @@ static void refreshRejoin( void )
 	if (buttonRejoin)
 	{
 		buttonRejoin->winHide( !offered );
-		buttonRejoin->winEnable( offered && !s_rejoinAsked && !s_joiningRoom && !s_aiAsked );
+		buttonRejoin->winEnable( offered && !s_rejoinAsked && !hubBusy() );
 	}
 
 	RejoinInfo info;
@@ -2314,7 +1994,7 @@ static void drawPeople( GameWindow *window, const IRegion2D &pane )
 		const Real top = ( i - s_peopleFirst ) * row, faceTop = top + ( row - face ) / 2;
 		const IRegion2D at = homeIn( pane, 0, top, right, top + row ), name = homeIn( pane, face + FACE_GAP, top, right, top + row );
 		const Bool local = person.id == TheGameSpyInfo->getLocalProfileID();
-		homePortrait( local ? tierPortrait( UIStyle::playerTier( s_myInfo ), s_mySide ) : playerPortrait( person.id, person.nick ),
+		homePortrait( local ? myPortrait( UIStyle::playerTier( s_myInfo ) ) : playerPortrait( person.id, person.nick ),
 			homeIn( pane, 0, faceTop, face, faceTop + face ) );
 		homeWords( fromServer( person.nick ), homeFont( UIStyle::MENU_TEXT_HINT ), name.lo.x, ( at.lo.y + at.hi.y ) / 2,
 			local ? UIStyle::GOLD : homeHovered( window, at ) ? UIStyle::EDGE_LIT : UIStyle::INK, HOME_LEFT, name.hi.x - name.lo.x, TRUE );
@@ -2336,7 +2016,7 @@ static void drawChatPanel( GameWindow *window, WinInstanceData *instData )
 		for (Int each = 0; each < CHAT_CHANNELS; ++each)
 		{
 			const Real left = (Real)( each * ( TAB_WIDTH + TAB_GAP ) );
-			homeTab( window, homeIn( panel.head, left, 0, left + TAB_WIDTH, headTall ), TheGameText->fetch( CHANNELS[ each ].name ),
+			homeTab( window, homeIn( panel.head, left, 0, left + TAB_WIDTH, headTall ), UIStyle::capitals( TheGameText->fetch( CHANNELS[ each ].name ) ),
 				each == s_channel, pressChannel, each );
 		}
 	else
@@ -2426,15 +2106,13 @@ static void updateChat( void )
 }
 
 //-------------------------------------------------------------------------------------------------
-// Missions (COOP-MISSIONS.md), on a server whose welcome said coop:1: MISSIONS over the hub's PLAY opens a box
+// Missions (COOP-MISSIONS.md), on a server whose welcome said coop:1: MISSIONS in PLAY's side bar opens a box
 // drawn in code over the hub, modal while it is up, in the main menu's campaign language.  The side as tabs
 // (USA, GLA, China, Generals' Challenge), Zero Hour or the original Generals campaign as the main menu's two
 // tabs where that one is installed, a Challenge's generals as portraits, the missions as numbered tiles
 // (won: a lit corner; the next: open; later: dimmed, no click), the difficulty as three tabs, and BACK,
 // SOLO and CO-OP in the foot.  The server's counts (missions{}) say which missions are open.
 //-------------------------------------------------------------------------------------------------
-static GameWindow *buttonMissions = NULL;
-static NameKeyType buttonMissionsID = NAMEKEY_INVALID;
 static GameWindow *s_mpWindow = NULL;
 static Bool s_mpSinking = FALSE;				///< closed: the window eats input, unseen, until the next frame
 static UnsignedInt s_mpSinkFrame = 0;
@@ -3138,59 +2816,11 @@ static void scriptedMission( const AsciiString &script )
 	closeMissionPicker();
 }
 
-/// one of the master's keys: hidden or shown, live or grey, its words set only when they change
-static void setKey( GameWindow *key, Bool shown, Bool live, const UnicodeString &words )
-{
-	if (key == NULL)
-		return;
-	key->winHide( !shown );
-	key->winEnable( live );
-	if (key->winGetText().compare( words ) != 0)
-		GadgetButtonSetText( key, words );
-}
-
-/** Every key and pane as the hub stands: PLAY's words and the line under it, which names what it starts, and what
-	* goes away in a party, out of the server's reach or on a server without co-op.  Quick Match waits out the
-	* server's lock on a player who left a ranked match, loaded mods and a match to go back to. */
+/** Every pane and tab as the hub stands: what goes away in a party, out of the server's reach or on a server
+	* without friends. */
 static void updateKeys( void )
 {
-	enum { SECONDS_PER_MINUTE = 60 };
-	const Bool party = inParty(), mods = modsLoaded(), awaited = hubBusy();
-	const Int lock = OnlineGetQuickMatchLockSeconds();
-	UnicodeString words = UIStyle::capitals( TheGameText->fetch( "GUI:OnlineHubPlay" ) ), line;
-	Bool live;
-	if (s_cutOff)
-	{
-		words = TheGameText->fetch( "GUI:OnlineSignIn" );
-		live = TRUE;
-	}
-	else if (party)
-	{
-		words = teamKeyWords( "GUI:OnlineHubPlay" );
-		line = s_teamLine.isEmpty() ? joined( TheGameText->fetch( "GUI:OnlineHubVsAITitle" ), teamSizeText( s_teamSize ) ) : s_teamLine;
-		live = !awaited;
-	}
-	else
-	{
-		line = TheGameText->fetch( "GUI:OnlineHubQuickMatchLead" );
-		if (lock > 0)
-			line.format( TheGameText->fetch( "GUI:OnlineHubQuickMatchLocked" ), lock / SECONDS_PER_MINUTE, lock % SECONDS_PER_MINUTE );
-		live = s_controlsLive && lock == 0;
-	}
-	if (mods && !s_cutOff)
-	{
-		line = TheGameText->fetch( "GUI:OnlineWithoutMods" );
-		live = FALSE;
-	}
-	setKey( buttonQuickMatch, TRUE, live && !s_rejoinOffered, words );
-	homeButton( buttonQuickMatch, !s_rejoinOffered, PLAY_TEXT, line );
-
-	const Bool online = OnlineIsEnabled() && !s_cutOff;
-	setKey( buttonPlayAI, online && !party, !awaited && !mods, teamKeyWords( "GUI:OnlineHubVsAITitle" ) );
-	setKey( buttonMissions, online && OnlineCoopAvailable() && signedIn(), TRUE,
-		UIStyle::capitals( TheGameText->fetch( "GUI:OnlineHubMissions" ) ) );
-	if (comboBoxAISpeed)
-		comboBoxAISpeed->winHide( !online );
+	const Bool party = inParty(), online = OnlineIsEnabled() && !s_cutOff;
 	if (s_paneRight)
 		s_paneRight->winHide( s_cutOff );
 	if (s_paneFriends)
@@ -3209,27 +2839,36 @@ static void updateKeys( void )
 			tab->winEnable( tabs[ i ].live );
 }
 
-static void pressPlayKey( void )
+static void pressSignIn( Int )
 {
-	if (s_cutOff)
-		leaveForLogin( FALSE );
-	else if (inParty())
-		pressPlay();
-	else
-		hubLeave( UIStyle::ONLINE_TAB_QUICK_MATCH );
+	leaveForLogin( FALSE );
 }
 
-/// the page's own draw, before its panes: the head, and in a party, whose PLAY is the lit key, what the two combos
-/// are for in PLAY VS AI's place
+/// the server went: what waited for it is over, and the key at the foot signs in again
+static void cutOff( void )
+{
+	s_cutOff = TRUE;
+	s_controlsLive = s_joiningRoom = FALSE;
+	closeMissionPicker();
+	closeUnitPanel( FALSE );
+	closeChat();
+	onlinePlayCutOff();
+	OnlinePlayKey key;
+	key.words = TheGameText->fetch( "GUI:OnlineSignIn" );
+	key.live = TRUE;
+	key.press = pressSignIn;
+	onlinePlaySetKey( &key );
+}
+
+/// the page's own draw, before its panes
 static void drawHome( GameWindow *window, WinInstanceData *instData )
 {
 	homeHead( s_stageOpen );
-	if (buttonPlayAI == NULL || !buttonPlayAI->winIsHidden() || comboBoxTeamSize == NULL || comboBoxTeamSize->winIsHidden())
-		return;
-	Int x, y, w, h;
-	buttonPlayAI->winGetScreenPosition( &x, &y );
-	buttonPlayAI->winGetSize( &w, &h );
-	homeWords( TheGameText->fetch( "GUI:OnlineHubVsAITitle" ), homeFont( UIStyle::MENU_TEXT_BODY ), x, y + h / 2, UIStyle::MUTED, HOME_LEFT, w );
+}
+
+static Bool ownAnswerAwaited( void )
+{
+	return buttonPushed || s_joiningRoom;
 }
 
 Bool WOLWelcomeMenuShowing( void )
@@ -3263,9 +2902,6 @@ void WOLWelcomeMenuInit( WindowLayout *layout, void *userData )
 	if (parentWOLWelcome)
 		parentWOLWelcome->winClearStatus( WIN_STATUS_NO_FOCUS );		// EA's flag: with it no winSetFocus lands, and Esc is lost
 	buttonBack = hubWindow( "ButtonBack", &buttonBackID );
-	buttonQuickMatch = hubWindow( "ButtonQuickMatch", &buttonQuickMatchID );
-	buttonPlayAI = hubWindow( "ButtonPlayVsAI", &buttonPlayAIID );
-	buttonMissions = hubWindow( "ButtonMissions", &buttonMissionsID );
 	// shown while the server offers a match still running (refreshRejoin)
 	buttonRejoin = hubWindow( "ButtonRejoin", &buttonRejoinID );
 	s_rejoinAsked = FALSE;
@@ -3299,8 +2935,7 @@ void WOLWelcomeMenuInit( WindowLayout *layout, void *userData )
 	s_friendsFirst = 0;
 	s_offlineOpen = FALSE;
 	s_portraitsAsked.clear();
-	struct { GameWindow *key; Bool primary; Int text; } const keys[] = { { buttonBack, FALSE, KEY_TEXT }, { buttonPlayAI, FALSE, KEY_TEXT },
-		{ buttonMissions, FALSE, KEY_TEXT }, { buttonRejoin, TRUE, REJOIN_TEXT } };
+	struct { GameWindow *key; Bool primary; Int text; } const keys[] = { { buttonBack, FALSE, KEY_TEXT }, { buttonRejoin, TRUE, REJOIN_TEXT } };
 	for (size_t i = 0; i < ARRAY_SIZE( keys ); ++i)
 	{
 		if (keys[ i ].key == NULL)
@@ -3308,25 +2943,13 @@ void WOLWelcomeMenuInit( WindowLayout *layout, void *userData )
 		homeButton( keys[ i ].key, keys[ i ].primary, keys[ i ].text );
 		GadgetButtonSetText( keys[ i ].key, UIStyle::capitals( keys[ i ].key->winGetText() ) );
 	}
-	// Team vs AI's size, on a server with it (updateTeam), and the speed it and Play vs AI ask for
-	comboBoxTeamSize = hubWindow( "ComboBoxTeamSize" );
-	UIStyle::setMenuComboBox( comboBoxTeamSize );
-	UIStyle::setMenuComboField( comboBoxTeamSize );
-	if (comboBoxTeamSize)
-		GadgetComboBoxSetFont( comboBoxTeamSize, homeFont( UIStyle::MENU_TEXT_BODY ) );
-	s_teamShownSize = s_teamListSmallest = -1;
-	comboBoxAISpeed = hubWindow( "ComboBoxGameSpeed" );
-	if (comboBoxAISpeed)
-	{
-		PopulatePlayerGameSpeedComboBox( comboBoxAISpeed, aiGameSpeed() );
-		UIStyle::setMenuComboBox( comboBoxAISpeed );
-		UIStyle::setMenuComboField( comboBoxAISpeed );
-		GadgetComboBoxSetFont( comboBoxAISpeed, homeFont( UIStyle::MENU_TEXT_BODY ) );
-	}
-	s_army = readQuickMatchArmy();
-	s_mySide = s_army >= 0 ? ThePlayerTemplateStore->getNthPlayerTemplate( s_army )->getBaseSide() : AsciiString( "Random" );
+	OnlinePlayPage page;
+	page.parent = parentWOLWelcome;
+	page.tab = UIStyle::ONLINE_TAB_HOME;
+	page.leave = hubLeave;
+	page.busy = ownAnswerAwaited;
+	onlinePlayAttach( page );
 	OnlineSetMissionLive( FALSE );		// a mission the hub started alone is over once it is back
-	s_aiRefusal.clear();
 	s_myInfo = OnlinePlayerInfo();		// another account may have signed in
 	s_myHistory = OnlineHistory();
 
@@ -3337,7 +2960,7 @@ void WOLWelcomeMenuInit( WindowLayout *layout, void *userData )
 	if (serviceOnline)
 	{
 		// lobbies and custom games only, and the service's connections need no firewall detection
-		static const char *const theirs[] = { "ButtonQuickMatch", "TabQuickMatch", "TabLadder", "TabSkins" };
+		static const char *const theirs[] = { "TabQuickMatch", "TabLadder", "TabSkins" };
 		for (size_t i = 0; i < sizeof(theirs) / sizeof(theirs[0]); ++i)
 			if (GameWindow *win = hubWindow( theirs[i] ))
 				win->winHide(TRUE);
@@ -3402,14 +3025,6 @@ void WOLWelcomeMenuInit( WindowLayout *layout, void *userData )
 	raiseMessageBoxes = TRUE;
 	if (s_coopHold == NULL)		// the fade draws the hub over every window, the hold's too
 		TheTransitionHandler->setGroup("WOLWelcomeMenuFade");
-
-	// the score screen's Play again lands here
-	if (s_playOnEntry)
-	{
-		s_playOnEntry = FALSE;
-		if (OnlineIsEnabled() && buttonPlayAI && signedIn())
-			pressPlay();
-	}
 
 } // WOLWelcomeMenuInit
 
@@ -3490,14 +3105,18 @@ void WOLWelcomeMenuUpdate( WindowLayout * layout, void *userData)
 	// hideShell hid for a match and whose init never ran since) it would eat that page's messages.
 	const Bool showing = TheShell->top() == layout && !layout->isHidden();
 	s_showing = showing && !buttonPushed;
-	if (s_showing)
+	if (!showing)
+		onlinePlayWatchMatch();
+	if (s_showing && !s_cutOff)
+		onlinePlayTick();
+	else if (s_showing)
 		homeTick();
 	if (s_showing && TheShell->isAnimFinished() && TheGameSpyPeerMessageQueue)
 	{
 		// -online: the login went under a page over the hub (that page reset the info and popped back
 		// here), or after a game: the login screen, not a hub of dead numbers.  Here and not from init,
 		// whose pop the shell's own pop in progress would swallow.
-		const Bool signOut = s_signOutAsked && !s_aiAsked;		// leaving while ai.start is out would open a match nobody plays
+		const Bool signOut = s_signOutAsked && !onlinePlayWaiting();		// leaving while ai.start is out would open a match nobody plays
 		if (OnlineIsEnabled() && !s_cutOff && (signOut || !signedIn()))
 		{
 			s_signOutAsked = FALSE;
@@ -3563,13 +3182,7 @@ void WOLWelcomeMenuUpdate( WindowLayout * layout, void *userData)
 					GameSpyCloseAllOverlays();
 					if (OnlineIsEnabled())
 					{
-						// the home stays and says so; its key signs in again (updateKeys)
-						s_cutOff = TRUE;
-						s_controlsLive = s_joiningRoom = s_aiAsked = FALSE;
-						s_aiWaitLine.clear();
-						closeMissionPicker();
-						closeUnitPanel( FALSE );
-						closeChat();
+						cutOff();		// the home stays and says so
 						break;
 					}
 					UnicodeString title, body;
@@ -3587,22 +3200,21 @@ void WOLWelcomeMenuUpdate( WindowLayout * layout, void *userData)
 				takeCoopRoom( resp );		// only a co-op room is hosted or joined from the hub
 				break;
 			default:
-				if (!takeChat( resp ))
+				sawImportantMessage = onlinePlayTake( resp );
+				if (!sawImportantMessage && !takeChat( resp ))
 					takeRoom( resp );		// games.watch's list, for the day's game
 				break;
 			}
 		}
 
-		// -online: Play vs AI's answer, then the match to go back to, the team's search and the keys as they stand
+		// -online: the chat, the match to go back to, the unit and the panes as they stand
 		if (OnlineIsEnabled() && !buttonPushed)
 		{
 			if (!s_cutOff)
-			{
-				WOLPlayVsAIUpdate();
 				updateChat();
-			}
 			refreshRejoin();
-			updateTeam();
+			if (onlinePlayMissionsAsked())
+				openMissionPicker();
 			updateUnit();
 			if (s_coopHold && ( !CoopContinueLive() || Clock_Milliseconds() - s_coopHoldSince > COOP_HOLD_MS ))
 				holdForCoop( FALSE );
@@ -3610,8 +3222,8 @@ void WOLWelcomeMenuUpdate( WindowLayout * layout, void *userData)
 		}
 		updateKeys();
 
-		// -online scripting: once per process, the click a player would make next.  -quickmatch opens Quick
-		// Match; -onlinehost, -onlinejoin and -onlinesay go to the lobby, which carries them on.
+		// -online scripting: once per process, the click a player would make next.  -quickmatch opens PLAY on Quick
+		// Match and starts the search; -onlinehost, -onlinejoin and -onlinesay go to the lobby, which carries them on.
 		static Bool s_onlineAutoDone = FALSE;
 		const Bool missionScript = TheGlobalData->m_onlineMap.startsWithNoCase( "mission:" );
 		if (OnlineIsEnabled() && !s_onlineAutoDone && !buttonPushed && TheGameSpyInfo->gotGroupRoomList()
@@ -3621,7 +3233,7 @@ void WOLWelcomeMenuUpdate( WindowLayout * layout, void *userData)
 			if (TheGlobalData->m_quickMatchOnStart)
 			{
 				DEBUG_LOG(("ONLINE WELCOME to=quickmatch\n"));
-				hubLeave( UIStyle::ONLINE_TAB_QUICK_MATCH );
+				onlinePlayOpen( ONLINE_PLAY_RANKED, TRUE );
 			}
 			else if (missionScript)
 				scriptedMission( TheGlobalData->m_onlineMap );
@@ -3650,7 +3262,7 @@ WindowMsgHandledType WOLWelcomeMenuInput( GameWindow *window, UnsignedInt msg,
 		{
 			UnsignedByte key = mData1;
 			UnsignedByte state = mData2;
-			if (buttonPushed || s_aiAsked)		// leaving while ai.start is out would open a match nobody plays
+			if (buttonPushed || onlinePlayWaiting())		// leaving while ai.start is out would open a match nobody plays
 				break;
 
 			switch( key )
@@ -3659,6 +3271,8 @@ WindowMsgHandledType WOLWelcomeMenuInput( GameWindow *window, UnsignedInt msg,
 				// ----------------------------------------------------------------------------------------
 				case KEY_ESC:
 				{
+					if( BitTest( state, KEY_STATE_UP ) && onlinePlayEscape() )
+						return MSG_HANDLED;
 					if( unitPanelOpen() || chatOpen() )
 					{
 						if( BitTest( state, KEY_STATE_UP ) )
@@ -3726,29 +3340,9 @@ WindowMsgHandledType WOLWelcomeMenuSystem( GameWindow *window, UnsignedInt msg,
 				return MSG_HANDLED;
 			}//case GWM_INPUT_FOCUS:
 
-		case GCM_SELECTED:
-			{
-				// Play vs AI's speed, kept for the next Play and the score screen's Play again
-				if ((GameWindow *)mData1 == comboBoxAISpeed)
-				{
-					QuickMatchPreferences pref;
-					pref.setInt( "AIGameSpeed", PlayerGameSpeedFromComboBox( comboBoxAISpeed, RETAIL_GAME_SPEED_PERCENT ) );
-					pref.write();
-				}
-				// Team vs AI's size: the row's data, never under the party's (the rows start there)
-				else if (comboBoxTeamSize != NULL && (GameWindow *)mData1 == comboBoxTeamSize)
-				{
-					Int row = -1;
-					GadgetComboBoxGetSelectedPos( comboBoxTeamSize, &row );
-					if (row >= 0)
-						s_teamSize = (Int)(intptr_t)GadgetComboBoxGetItemData( comboBoxTeamSize, row );
-				}
-				break;
-			}
-
 		case GBM_SELECTED:
 			{
-				if (buttonPushed || s_aiAsked)		// the server's answer to Play vs AI comes first
+				if (buttonPushed || onlinePlayWaiting())		// the server's answer to Play vs AI comes first
 					break;
 
 				GameWindow *control = (GameWindow *)mData1;
@@ -3765,21 +3359,9 @@ WindowMsgHandledType WOLWelcomeMenuSystem( GameWindow *window, UnsignedInt msg,
 					buttonPushed = TRUE;
 					TheShell->pop();
 				}
-				else if (controlID == buttonQuickMatchID)
-				{
-					pressPlayKey();
-				}
 				else if (controlID == buttonMyInfoID )
 				{
 					lookAt( TheGameSpyInfo->getLocalProfileID(), TheGameSpyInfo->getLocalName() );
-				}
-				else if (controlID == buttonPlayAIID)
-				{
-					pressPlay();
-				}
-				else if (controlID == buttonMissionsID)
-				{
-					openMissionPicker();
 				}
 				else if (controlID == buttonRejoinID)
 				{

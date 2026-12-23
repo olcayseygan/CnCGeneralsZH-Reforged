@@ -25397,6 +25397,142 @@ GUI:OnlineHubFindingTeam
 "Recherche d'une équipe · %s · %d:%02d"
 END
 
+GUI:PlayTeam
+"Équipe"
+END
+
+GUI:PlayTeamSeats
+"2 à 4 joueurs"
+END
+
+GUI:PlayMapsTaken
+"%d sur %d"
+END
+
+GUI:PlayFindMatch
+"Chercher"
+END
+
+GUI:PlayFinding
+"Recherche"
+END
+
+GUI:PlayFindingTeam
+"Recherche"
+END
+
+GUI:ReadyTitle
+"Votre partie est prête"
+END
+
+GUI:ReadyAccepted
+"%d joueur(s) sur 2 prêt(s)"
+END
+
+GUI:ReadyWaiting
+"En attente de l'autre joueur"
+END
+
+GUI:ReadyDecline
+"Refuser"
+END
+
+GUI:ReadyAgain
+"Chercher encore"
+END
+
+GUI:ReadyQuality
+"Qualité de la partie"
+END
+
+GUI:ReadyGood
+"Bonne"
+END
+
+GUI:ReadyFair
+"Moyenne"
+END
+
+GUI:ReadyPoor
+"Faible"
+END
+
+GUI:ReadyGap
+"Écart ELO"
+END
+
+GUI:ReadyYourPing
+"Votre ping"
+END
+
+GUI:ReadyTheirPing
+"Son ping"
+END
+
+GUI:ReadySpeed
+"Jouer à %s"
+END
+
+GUI:ReadyOtherLeft
+"L'autre joueur n'était pas prêt. La recherche continue."
+END
+
+GUI:ReadyMissed
+"Vous n'avez pas accepté à temps, votre recherche est terminée."
+END
+
+GUI:Reconnect
+"Reconnexion"
+END
+
+GUI:ReconnectLeave
+"Abandonner"
+END
+
+GUI:ReconnectLoss
+"Compte comme défaite"
+END
+
+GUI:ReconnectKept
+"Votre classement reste"
+END
+
+GUI:ReconnectLeft
+"%s pour revenir"
+END
+
+GUI:ReconnectTheirs
+"Ensuite l'adversaire gagne"
+END
+
+GUI:ReconnectAsk
+"Abandonner la partie ?"
+END
+
+GUI:ReconnectAskRanked
+"Vous ne pourrez plus revenir. La partie compte comme une défaite."
+END
+
+GUI:ReconnectAskCustom
+"Vous ne pourrez plus revenir. Votre classement ne change pas."
+END
+
+GUI:ReconnectAskDay
+"Trois parties abandonnées dans la journée ferment la partie rapide pendant 10 minutes."
+END
+
+GUI:PartyEndsSearch
+"Rejoindre le groupe arrête votre recherche. Le rejoindre ?"
+END
+
+GUI:ChatPartyJoined
+"%s a rejoint le groupe"
+END
+
+GUI:ChatPartyLeft
+"%s a quitté le groupe"
+END
+
 GUI:OnlineHubParty
 "Groupe"
 END

@@ -25381,6 +25381,142 @@ GUI:OnlineHubFindingTeam
 "Пошук команди · %s · %d:%02d"
 END
 
+GUI:PlayTeam
+"Команда"
+END
+
+GUI:PlayTeamSeats
+"2-4 гравці"
+END
+
+GUI:PlayMapsTaken
+"%d із %d"
+END
+
+GUI:PlayFindMatch
+"Знайти матч"
+END
+
+GUI:PlayFinding
+"Пошук матчу"
+END
+
+GUI:PlayFindingTeam
+"Пошук команди"
+END
+
+GUI:ReadyTitle
+"Ваш матч готовий"
+END
+
+GUI:ReadyAccepted
+"Прийняли: %d із 2"
+END
+
+GUI:ReadyWaiting
+"Чекаємо на іншого гравця"
+END
+
+GUI:ReadyDecline
+"Відхилити"
+END
+
+GUI:ReadyAgain
+"Шукати знову"
+END
+
+GUI:ReadyQuality
+"Якість матчу"
+END
+
+GUI:ReadyGood
+"Добра"
+END
+
+GUI:ReadyFair
+"Середня"
+END
+
+GUI:ReadyPoor
+"Слабка"
+END
+
+GUI:ReadyGap
+"Різниця ELO"
+END
+
+GUI:ReadyYourPing
+"Ваш пінг"
+END
+
+GUI:ReadyTheirPing
+"Його пінг"
+END
+
+GUI:ReadySpeed
+"Грати на %s"
+END
+
+GUI:ReadyOtherLeft
+"Інший гравець не був готовий. Пошук триває."
+END
+
+GUI:ReadyMissed
+"Ви не прийняли матч вчасно, пошук завершено."
+END
+
+GUI:Reconnect
+"Повернутися"
+END
+
+GUI:ReconnectLeave
+"Покинути матч"
+END
+
+GUI:ReconnectLoss
+"Зарахують поразку"
+END
+
+GUI:ReconnectKept
+"Рейтинг не зміниться"
+END
+
+GUI:ReconnectLeft
+"Лишилося %s на повернення"
+END
+
+GUI:ReconnectTheirs
+"Потім переможе суперник"
+END
+
+GUI:ReconnectAsk
+"Покинути матч?"
+END
+
+GUI:ReconnectAskRanked
+"Повернутися після цього не можна. Матч зарахують як поразку."
+END
+
+GUI:ReconnectAskCustom
+"Повернутися після цього не можна. Рейтинг не зміниться."
+END
+
+GUI:ReconnectAskDay
+"Три покинуті матчі за день закривають швидкий матч на 10 хвилин."
+END
+
+GUI:PartyEndsSearch
+"Якщо приєднатися до групи, пошук завершиться. Приєднатися?"
+END
+
+GUI:ChatPartyJoined
+"%s тепер у групі"
+END
+
+GUI:ChatPartyLeft
+"%s більше не в групі"
+END
+
 GUI:OnlineHubParty
 "Група"
 END

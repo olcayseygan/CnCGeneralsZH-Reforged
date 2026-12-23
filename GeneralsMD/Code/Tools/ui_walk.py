@@ -178,9 +178,8 @@ SCREENS = {
     "ladder": dict(args=["@online"], wait="WOLWelcomeMenu.wnd:TabLadder", nav=["WOLWelcomeMenu.wnd:TabLadder"]),
     "skins": dict(args=["@online"], wait="WOLWelcomeMenu.wnd:TabSkins", nav=["WOLWelcomeMenu.wnd:TabSkins"]),
     "card": dict(args=["@online"], wait="WOLWelcomeMenu.wnd:ButtonMyInfo", nav=["WOLWelcomeMenu.wnd:ButtonMyInfo"]),
-    # the hub itself with nothing open over it: Play vs AI, Quick Match, Custom, My Info, Back and the Team vs AI
-    # keys (team size, leave party, PLAY / FIND TEAM / CANCEL) of a client whose hello says teamai:1
-    "hub": dict(args=["@online"], wait="WOLWelcomeMenu.wnd:ButtonPlayVsAI", nav=[],
+    # the hub itself with nothing open over it: the tabs, my card and MAIN MENU
+    "hub": dict(args=["@online"], wait="WOLWelcomeMenu.wnd:ButtonMyInfo", nav=[],
                 nodescend=["WOLWelcomeMenu.wnd:ButtonMyInfo"]),
     # the online Custom games list and its Host and Join boxes
     "customgames": dict(args=["@online"], wait="WOLWelcomeMenu.wnd:TabCustom", nav=["WOLWelcomeMenu.wnd:TabCustom"]),

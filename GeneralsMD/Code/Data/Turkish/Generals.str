@@ -24951,6 +24951,142 @@ GUI:OnlineHubFindingTeam
 "Takım aranıyor · %s · %d:%02d"
 END
 
+GUI:PlayTeam
+"Takım"
+END
+
+GUI:PlayTeamSeats
+"2-4 oyuncu"
+END
+
+GUI:PlayMapsTaken
+"%d / %d"
+END
+
+GUI:PlayFindMatch
+"Maç bul"
+END
+
+GUI:PlayFinding
+"Maç aranıyor"
+END
+
+GUI:PlayFindingTeam
+"Takım aranıyor"
+END
+
+GUI:ReadyTitle
+"Maçın hazır"
+END
+
+GUI:ReadyAccepted
+"2 kişiden %d kabul etti"
+END
+
+GUI:ReadyWaiting
+"Diğer oyuncu bekleniyor"
+END
+
+GUI:ReadyDecline
+"Reddet"
+END
+
+GUI:ReadyAgain
+"Yeniden ara"
+END
+
+GUI:ReadyQuality
+"Maç kalitesi"
+END
+
+GUI:ReadyGood
+"İyi"
+END
+
+GUI:ReadyFair
+"Orta"
+END
+
+GUI:ReadyPoor
+"Zayıf"
+END
+
+GUI:ReadyGap
+"ELO farkı"
+END
+
+GUI:ReadyYourPing
+"Senin ping"
+END
+
+GUI:ReadyTheirPing
+"Rakip ping"
+END
+
+GUI:ReadySpeed
+"%s hızında oyna"
+END
+
+GUI:ReadyOtherLeft
+"Diğer oyuncu hazır değildi. Arama sürüyor."
+END
+
+GUI:ReadyMissed
+"Zamanında kabul etmedin, araman bitti."
+END
+
+GUI:Reconnect
+"Yeniden bağlan"
+END
+
+GUI:ReconnectLeave
+"Maçtan ayrıl"
+END
+
+GUI:ReconnectLoss
+"Yenilgi sayılır"
+END
+
+GUI:ReconnectKept
+"Puanın düşmez"
+END
+
+GUI:ReconnectLeft
+"Dönmek için %s"
+END
+
+GUI:ReconnectTheirs
+"Sonra maç rakibin"
+END
+
+GUI:ReconnectAsk
+"Maçtan ayrılıyor musun?"
+END
+
+GUI:ReconnectAskRanked
+"Bundan sonra bu maça dönemezsin. Maç yenilgi sayılır."
+END
+
+GUI:ReconnectAskCustom
+"Bundan sonra bu maça dönemezsin. Puanın düşmez."
+END
+
+GUI:ReconnectAskDay
+"Bir günde üç maçı bırakan 10 dakika hızlı maça giremez."
+END
+
+GUI:PartyEndsSearch
+"Gruba katılırsan araman biter. Katılıyor musun?"
+END
+
+GUI:ChatPartyJoined
+"%s gruba katıldı"
+END
+
+GUI:ChatPartyLeft
+"%s gruptan ayrıldı"
+END
+
 GUI:OnlineHubParty
 "Grup"
 END

@@ -25381,6 +25381,142 @@ GUI:OnlineHubFindingTeam
 "Поиск команды · %s · %d:%02d"
 END
 
+GUI:PlayTeam
+"Команда"
+END
+
+GUI:PlayTeamSeats
+"2-4 игрока"
+END
+
+GUI:PlayMapsTaken
+"%d из %d"
+END
+
+GUI:PlayFindMatch
+"Найти матч"
+END
+
+GUI:PlayFinding
+"Поиск матча"
+END
+
+GUI:PlayFindingTeam
+"Поиск команды"
+END
+
+GUI:ReadyTitle
+"Ваш матч готов"
+END
+
+GUI:ReadyAccepted
+"Приняли: %d из 2"
+END
+
+GUI:ReadyWaiting
+"Ждём другого игрока"
+END
+
+GUI:ReadyDecline
+"Отклонить"
+END
+
+GUI:ReadyAgain
+"Искать снова"
+END
+
+GUI:ReadyQuality
+"Качество матча"
+END
+
+GUI:ReadyGood
+"Хорошее"
+END
+
+GUI:ReadyFair
+"Среднее"
+END
+
+GUI:ReadyPoor
+"Слабое"
+END
+
+GUI:ReadyGap
+"Разница ELO"
+END
+
+GUI:ReadyYourPing
+"Ваш пинг"
+END
+
+GUI:ReadyTheirPing
+"Его пинг"
+END
+
+GUI:ReadySpeed
+"Играть на %s"
+END
+
+GUI:ReadyOtherLeft
+"Другой игрок не был готов. Поиск продолжается."
+END
+
+GUI:ReadyMissed
+"Вы не приняли матч вовремя, поиск окончен."
+END
+
+GUI:Reconnect
+"Вернуться"
+END
+
+GUI:ReconnectLeave
+"Покинуть матч"
+END
+
+GUI:ReconnectLoss
+"Засчитают поражение"
+END
+
+GUI:ReconnectKept
+"Рейтинг не изменится"
+END
+
+GUI:ReconnectLeft
+"Осталось %s на возврат"
+END
+
+GUI:ReconnectTheirs
+"Потом победит соперник"
+END
+
+GUI:ReconnectAsk
+"Покинуть матч?"
+END
+
+GUI:ReconnectAskRanked
+"Вернуться после этого нельзя. Матч засчитают как поражение."
+END
+
+GUI:ReconnectAskCustom
+"Вернуться после этого нельзя. Рейтинг не изменится."
+END
+
+GUI:ReconnectAskDay
+"Три покинутых матча за день закрывают быстрый матч на 10 минут."
+END
+
+GUI:PartyEndsSearch
+"Если вступить в группу, поиск закончится. Вступить?"
+END
+
+GUI:ChatPartyJoined
+"%s теперь в группе"
+END
+
+GUI:ChatPartyLeft
+"%s больше не в группе"
+END
+
 GUI:OnlineHubParty
 "Группа"
 END

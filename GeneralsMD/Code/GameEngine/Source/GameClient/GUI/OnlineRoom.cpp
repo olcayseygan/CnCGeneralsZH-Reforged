@@ -326,6 +326,7 @@ static void fold( void )
 	roomPanelClose();
 	onlineChatClose();
 	onlineChatStand( ONLINE_CHAT_ON_PAGE );
+	TheWindowManager->winSetFocus( s_parent );		// the map's search field may have gone with the keyboard
 }
 
 /// whoever ended it, the room is over for this player
@@ -1051,6 +1052,7 @@ void onlineRoomShow( void )
 		return;
 	roomPanelOpen( s_parent, &ACTIONS );
 	showBar();
+	TheWindowManager->winSetFocus( s_parent );		// a phone's chat stays shut, and Back is still the bar's
 	if (!TouchUI_enabled())
 		onlineChatShow( ONLINE_CHAT_ROOM );
 }

@@ -1547,6 +1547,7 @@ void fillPlayerInfo(const PeerResponse *resp, PlayerInfo *info)
 
 static void enterRoom( void )
 {
+	s_roomPicked = 0;		// the page is still there when he leaves, and the next click picks anew
 	onlineRoomEnter( FALSE );
 	std::list<PeerResponse> queued;
 	queued.swap( s_queuedUTMs );

@@ -666,7 +666,8 @@ static void ruleLines( UnicodeString &first, UnicodeString &second )
 		second = ruleWords( ROOM_RULE_AOD_LEVEL );
 	}
 	else if (IsKothMap( map ) || game->getDeathmatchTarget() > 0)
-		second = joined( ruleWords( ROOM_RULE_POINTS ), DOT, ruleWords( ROOM_RULE_MINUTES ) );
+		second = RoomRuleValue( game, ROOM_RULE_MINUTES ) > 0 ? joined( ruleWords( ROOM_RULE_POINTS ), DOT, ruleWords( ROOM_RULE_MINUTES ) )
+			: joined( TheGameText->fetch( RoomRuleLabel( game, ROOM_RULE_POINTS ) ), u" ", ruleWords( ROOM_RULE_POINTS ) );
 	else if (game->getPeaceTime() > 0)
 		second = counted( "GUI:PeaceTimeFormat", game->getPeaceTime() );
 	else if (game->getSuperweaponRestriction() != SUPERWEAPONS_ALLOW)

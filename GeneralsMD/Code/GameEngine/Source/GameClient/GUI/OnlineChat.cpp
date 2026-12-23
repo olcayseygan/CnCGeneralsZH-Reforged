@@ -736,18 +736,6 @@ static WindowMsgHandledType chatSystem( GameWindow *window, UnsignedInt msg, Win
 	}
 }
 
-static GameWindow *makeEntry( GameWindow *parent )
-{
-	WinInstanceData inst;
-	inst.init();
-	BitSet( inst.m_style, GWS_ENTRY_FIELD | GWS_MOUSE_TRACK );
-	inst.m_decoratedNameString = "OnlineChat.wnd:Entry";
-	inst.m_id = (Int)TheNameKeyGenerator->nameToKey( inst.m_decoratedNameString );
-	EntryData data;
-	memset( &data, 0, sizeof( data ) );
-	return TheWindowManager->gogoGadgetTextEntry( parent, WIN_STATUS_ENABLED, 0, 0, 1, 1, &inst, &data, homeFont( UIStyle::MENU_TEXT_BODY ), FALSE );
-}
-
 /// the panel over the line; a phone's fills the page, with the line at its foot
 static IRegion2D panelBox( void )
 {
@@ -785,8 +773,7 @@ void onlineChatAttach( const OnlinePlayPage &page )
 	s_line = homeMakePane( page.parent, "OnlineChat.wnd:Line", chatSystem, drawClosedLine );
 	s_panel = homeMakePane( page.parent, "OnlineChat.wnd:Panel", chatSystem, drawPanel, scrollPanel );
 	s_panel->winHide( TRUE );
-	s_entry = makeEntry( page.parent );
-	s_entry->winSetOwner( s_line );
+	s_entry = homeMakeEntry( page.parent, "OnlineChat.wnd:Entry", s_line );
 	GadgetTextEntrySetText( s_entry, s_typed );
 	homeStandOn( page.menuBoard );
 	const IRegion2D line = homeRect( page.chat.lo.x, page.chat.lo.y, page.chat.hi.x, page.chat.hi.y ), panel = panelBox();

@@ -89,10 +89,18 @@ const Image *homeMyPortrait( UIStyle::RatingTier tier );
 /// a player's, the local one's too.  NULL, a "?" well, until the server said what he is: he is asked about once a
 /// visit, as he comes into sight, a few players a second
 const Image *homePlayerPortrait( Int id, const AsciiString &nick );
+/// an army's picture, NULL for Random and the observer
+const Image *homeArmyPortrait( Int playerTemplate );
+/// a seat's colour, grey and "Random" for none, and its square with a "?" for none
+Color homeSeatColor( Int color );
+UnicodeString homeColorName( Int color );
+void homeSwatch( const IRegion2D &at, Int color );
 /// a presence or unread lamp
 void homeDot( Int left, Int middle, Color color );
-/// a small line drawing in the middle of a rectangle
-enum HomeMark { HOME_MARK_YES, HOME_MARK_NO, HOME_MARK_CLOSED, HOME_MARK_OPEN };		///< a tick, a cross, a chevron right and down
+void homeDisc( Int centre, Int middle, Int radius, Color color );
+void homeRing( Int centre, Int middle, Int radius, Color color );
+/// a small line drawing in the middle of a rectangle: a tick, a cross, the chevrons right, down and left, a plus
+enum HomeMark { HOME_MARK_YES, HOME_MARK_NO, HOME_MARK_CLOSED, HOME_MARK_OPEN, HOME_MARK_BACK, HOME_MARK_PLUS };
 void homeMark( const IRegion2D &box, HomeMark mark, Color color, Real larger = 1.0f );
 /// a round trip as four bars, 22 wide from left, none lit for an unknown one (-1)
 void homePingBars( Int left, Int middle, Int ms );
@@ -110,8 +118,14 @@ void homeKey( GameWindow *pane, const IRegion2D &at, const UnicodeString &words,
 /// the same with a second line under the words, as PLAY has, and the lit look
 void homeMainKey( GameWindow *pane, const IRegion2D &at, const UnicodeString &words, const UnicodeString &line, HomePress press,
 	Bool enabled, Bool primary, Int text1080 );
+/// a key that gives something up: red, with a second line or none, and a cross beside its words where it is asked for
+extern const Color HOME_RED;
+void homeRedKey( GameWindow *pane, const IRegion2D &at, const UnicodeString &words, const UnicodeString &line, Bool crossed, HomePress press,
+	Int index = 0 );
 /// a tab drawn in a pane, with its cell
-void homeTab( GameWindow *pane, const IRegion2D &at, const UnicodeString &words, Bool open, HomePress press, Int index );
+enum { HOME_TAB_TEXT = 16 };		///< a tab's words, at 1080
+void homeTab( GameWindow *pane, const IRegion2D &at, const UnicodeString &words, Bool open, HomePress press, Int index,
+	Int text1080 = HOME_TAB_TEXT );
 /// a map's shown name: the map cache's, "Random" for a generated one, else its file's stem
 UnicodeString homeMapName( const AsciiString &path );
 /// beside a list, how much of its lines is in sight: first to end of all.  With a pane and toLine it answers a click
@@ -127,8 +141,10 @@ Int homeNoticeTall( Int width );
 void homeNoticeCard( const IRegion2D &at );
 /// a master's push button drawn at the home's sizes: the words, and a second line under them for PLAY
 void homeButton( GameWindow *button, Bool primary, Int text1080, const UnicodeString &line = UnicodeString::TheEmptyString );
-/// a master's text field stood at a rectangle of the screen, with a muted hint while nothing is typed; mostCharacters of text
+/// a text field stood at a rectangle of the screen, with a muted hint while nothing is typed; mostCharacters of text
 void homeEntry( GameWindow *entry, const IRegion2D &at, const UnicodeString &hint, Int mostCharacters );
+/// one made in code, for homeEntry to stand; owner hears GEM_EDIT_DONE and GEM_UPDATE_TEXT
+GameWindow *homeMakeEntry( GameWindow *parent, const char *name, GameWindow *owner );
 
 /// the pane draws with draw, answers its cells, and hands the wheel, or a finger's drag, to wheel (+1 down)
 void homePane( GameWindow *pane, GameWinDrawFunc draw, HomePress wheel = NULL );
@@ -142,6 +158,20 @@ IRegion2D homePaneBegin( GameWindow *pane );
 /// a rectangle inside a pane, at 1080 from its top left
 IRegion2D homeIn( const IRegion2D &pane, Real left, Real top, Real right, Real bottom );
 
+/// The side bar that slides in over a page, PLAY's and a room's.  Its content stands in one column down the right
+/// side, PLAY's key at its foot; a phone's covers the screen, with a second column beside that one.
+enum { HOME_BAR_LEFT = 1430, HOME_BAR_TOP = 112, HOME_BAR_COLUMN = 400, PLAY_LEFT = 1460, PLAY_TOP = 948, PLAY_RIGHT = 1860, PLAY_BOTTOM = 1028 };
+/// TOUCH_KEY is 48 dp; Tools/online_layout.py has T_PLAY_LEFT and T_PLAY_TOP
+enum { TOUCH_PLAY_LEFT = 1220, TOUCH_PLAY_TOP = 880, TOUCH_ASIDE_LEFT = 540, TOUCH_BAR_TOP = 40, TOUCH_KEY = 112 };
+IRegion2D homePlayBox( void );
+/// the window's place on the screen: from the header down, or a phone's whole screen
+IRegion2D homeBarPane( void );
+/// the page behind it blurred and dark, then the bar's ground with a mode's painting at its head; a click beside it is
+/// close's, as its fold key's is.  slide is how far it still has to come in, in pixels, and the bar comes back at its
+/// place on the way
+IRegion2D homeBarGround( GameWindow *pane, Int hostMode, UnsignedInt since, HomePress close, Int &slide );
+/// the fold key, after everything the bar draws
+void homeBarFold( GameWindow *pane, const IRegion2D &bar, HomePress close );
 /// the docked friends list's lines: a head for every group that has somebody, over its friends
 enum HomeFriendGroup { HOME_REQUESTS, HOME_IN_MATCH, HOME_IN_ROOM, HOME_ONLINE, HOME_OFFLINE, HOME_FRIEND_GROUPS };
 struct HomeFriendLine

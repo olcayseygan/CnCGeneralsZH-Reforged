@@ -165,11 +165,6 @@ static UnicodeString armyName( Int playerTemplate )
 	return TheGameText->fetch( army >= 0 ? ARMY[ army ].name : "GUI:QMRandomArmy" );
 }
 
-static const Image *armyFace( Int playerTemplate )
-{
-	return playerTemplate >= 0 ? UIStyle::factionPortrait( ThePlayerTemplateStore->getNthPlayerTemplate( playerTemplate ) ) : NULL;
-}
-
 static AsciiString armyServerName( void )
 {
 	const PlayerTemplate *army = s_army >= 0 ? ThePlayerTemplateStore->getNthPlayerTemplate( s_army ) : NULL;
@@ -1085,17 +1080,7 @@ static void pressSize( Int size )
 // The side bar.  A pick opens under its own banner, so the choices are laid from a running height: on a desktop
 // under the row of their game, on a phone in a column of their own beside the rows, over the whole screen.
 //-------------------------------------------------------------------------------------------------
-enum { BAR_LEFT = 1430, BAR_TOP = 112, COLUMN_LEFT = 1460, COLUMN_RIGHT = 1860, COLUMN = 400, PLAY_TOP = 948, PLAY_BOTTOM = 1028 };
-/// Tools/online_layout.py has T_PLAY_LEFT and T_PLAY_TOP; TOUCH_KEY is 48 dp
-enum { TOUCH_PLAY_LEFT = 1220, TOUCH_PLAY_TOP = 880, TOUCH_CHOICES_LEFT = 540, TOUCH_COLUMN_TOP = 40, TOUCH_KEY = 112 };
-static const Color BAR_GROUND = GameMakeColor( 8, 12, 18, 255 );
-static const Color HELD_RED = GameMakeColor( 255, 104, 72, 255 );
-
-static IRegion2D playBox( void )
-{
-	return TouchUI_enabled() ? homeRect( TOUCH_PLAY_LEFT, TOUCH_PLAY_TOP, COLUMN_RIGHT, PLAY_BOTTOM )
-		: homeRect( COLUMN_LEFT, PLAY_TOP, COLUMN_RIGHT, PLAY_BOTTOM );
-}
+enum { COLUMN = HOME_BAR_COLUMN };
 
 /// a column of the bar's, its parts laid downward from y
 struct Column
@@ -1197,26 +1182,6 @@ static Color sideTint( Int playerTemplate )
 	return army >= 0 ? TINTS[ army / ARMIES_OF_A_SIDE ] : GameMakeColor( 24, 26, 36, 255 );
 }
 
-static UnicodeString colorName( Int color )
-{
-	MultiplayerColorDefinition *def = color >= 0 ? TheMultiplayerSettings->getColor( color ) : NULL;
-	return TheGameText->fetch( def ? def->getTooltipName() : AsciiString( "GUI:Random" ) );
-}
-
-static Color seatColor( Int color )
-{
-	MultiplayerColorDefinition *def = color >= 0 ? TheMultiplayerSettings->getColor( color ) : NULL;
-	return def ? def->getColor() : GameMakeColor( 128, 128, 128, 255 );
-}
-
-static void drawSwatch( const IRegion2D &at, Int color )
-{
-	homeFill( at, seatColor( color ) );
-	homeEdge( at, UIStyle::FRAME );
-	if (color < 0)
-		homeWords( UnicodeString( u"?" ), homeFont( UIStyle::MENU_TEXT_LABEL, TRUE ), ( at.lo.x + at.hi.x ) / 2, middleOf( at ), UIStyle::INK, HOME_CENTRE );
-}
-
 /// the twelve faces, Random and the colour
 static void drawArmies( Column &column )
 {
@@ -1232,7 +1197,7 @@ static void drawArmies( Column &column )
 		const Real left = STEP * ( i % ACROSS ), top = column.y + pitch * ( i / ACROSS );
 		const IRegion2D at = homeIn( column.at, left, top, left + WIDE, top + tall );
 		const Bool picked = s_template[ i ] == s_army, hovered = homeHovered( column.pane, at );
-		if (const Image *face = armyFace( s_template[ i ] ))
+		if (const Image *face = homeArmyPortrait( s_template[ i ] ))
 			UIStyle::coverImage( face, at.lo.x, at.lo.y, at.hi.x - at.lo.x, at.hi.y - at.lo.y );
 		if (!picked && !hovered)
 			homeFill( at, GameMakeColor( 0, 0, 0, 72 ) );
@@ -1261,8 +1226,8 @@ static void drawArmies( Column &column )
 	at.hi.x = at.lo.x + swatch;
 	at.lo.y = middle - swatch / 2;
 	at.hi.y = at.lo.y + swatch;
-	drawSwatch( at, s_color );
-	homeWords( colorName( s_color ), homeFont( UIStyle::MENU_TEXT_HINT ), at.hi.x + homePx( 10.0f ), middle, UIStyle::INK, HOME_LEFT, homePx( 114.0f ) );
+	homeSwatch( at, s_color );
+	homeWords( homeColorName( s_color ), homeFont( UIStyle::MENU_TEXT_HINT ), at.hi.x + homePx( 10.0f ), middle, UIStyle::INK, HOME_LEFT, homePx( 114.0f ) );
 	IRegion2D mark = color;
 	mark.lo.x = color.hi.x - homePx( 36.0f );
 	homeMark( mark, HOME_MARK_OPEN, UIStyle::INK );
@@ -1285,7 +1250,7 @@ static void drawColors( const Column &column )
 	{
 		const Real left = PAD + ( ( color + 1 ) % ACROSS ) * ( size + GAP ), top = column.y + PAD + ( ( color + 1 ) / ACROSS ) * ( size + GAP );
 		const IRegion2D at = homeIn( column.at, left, top, left + size, top + size );
-		drawSwatch( at, color );
+		homeSwatch( at, color );
 		if (color == s_color || homeHovered( column.pane, at ))
 			homeEdge( at, color == s_color ? UIStyle::ACTIVE : UIStyle::EDGE_LIT );
 		homeCell( column.pane, at, pressColor, color );
@@ -1337,7 +1302,7 @@ static void drawArmyBanner( Column &column, Real tall )
 	banner.open = s_choice[ s_mode ] == CHOICE_ARMY;
 	banner.box = banner.on = FALSE;
 	drawBannerGround( at, banner.tint );
-	if (const Image *face = armyFace( s_army ))
+	if (const Image *face = homeArmyPortrait( s_army ))
 		drawFace( face, bannerArt( at ), TRUE );
 	drawBannerWords( column.pane, at, banner, pressChoice, CHOICE_ARMY, TRUE );
 	column.y += tall;
@@ -1535,7 +1500,7 @@ static void drawRow( Column &column, OnlinePlayMode mode )
 static void drawBarFoot( const IRegion2D &bar )
 {
 	enum { LINE = 26, HELD_LINE = 58, HELD_FADE = 128, HELD_LINES = 2, HELD_PITCH = 22 };
-	const IRegion2D play = playBox();
+	const IRegion2D play = homePlayBox();
 	const Int left = play.lo.x, right = play.hi.x;
 	GameFont *hint = homeFont( UIStyle::MENU_TEXT_HINT );
 	const UnicodeString held = heldWords( s_mode );
@@ -1547,7 +1512,7 @@ static void drawBarFoot( const IRegion2D &bar )
 		GameFont *body = homeFont( UIStyle::MENU_TEXT_BODY, TRUE );
 		const std::vector<UnicodeString> &lines = homeLines( held, body, right - left, HELD_LINES );
 		for (size_t i = 0; i < lines.size(); ++i)
-			homeWords( lines[ i ], body, left, play.lo.y - homePx( (Real)( HELD_LINE + HELD_PITCH * (Int)( lines.size() - 1 - i ) ) ), HELD_RED );
+			homeWords( lines[ i ], body, left, play.lo.y - homePx( (Real)( HELD_LINE + HELD_PITCH * (Int)( lines.size() - 1 - i ) ) ), HOME_RED );
 	}
 	const Int middle = play.lo.y - homePx( (Real)LINE );
 	Int players, games, queue;
@@ -1580,56 +1545,19 @@ static void drawBarFoot( const IRegion2D &bar )
 
 static void drawBar( GameWindow *window, WinInstanceData *instData )
 {
-	enum { SLIDE_MS = 180, DARK = 150, EDGE_FADE = 60, PAINTING_BOTTOM = 402, PAINTING_FADE = 202, ROWS_TOP = 302, ROW_GAP = 6, TOUCH_ROW_GAP = 8,
-		OPEN_GAP = 12 };
+	enum { ROWS_TOP = 302, ROW_GAP = 6, TOUCH_ROW_GAP = 8, OPEN_GAP = 12 };
 	const Bool touch = TouchUI_enabled();
-	const IRegion2D pane = homePaneBegin( window );
-	TheDisplay->drawBackdropBlur( pane.lo.x, pane.lo.y, pane.hi.x, pane.hi.y );
-	homeFill( pane, GameMakeColor( 0, 0, 0, DARK ) );
-	homeCell( window, pane, pressClose );
-
-	IRegion2D bar = pane;
-	if (!touch)
-		bar.lo.x = homeRect( BAR_LEFT, 0, BAR_LEFT, 0 ).lo.x;
-	const Int width = bar.hi.x - bar.lo.x;
-	const Real gone = min( 1.0f, ( Clock_Milliseconds() - s_barSince ) / (Real)SLIDE_MS );
-	const Int slide = REAL_TO_INT( width * ( 1.0f - gone ) * ( 1.0f - gone ) );
-	bar.lo.x += slide;
-	bar.hi.x += slide;
-	homeFill( bar, BAR_GROUND );
-	homeCell( window, bar, NULL );
-
-	// the painting: over the rows' head, or down the side the phone has free
-	IRegion2D painting = bar;
-	if (touch)
-		painting.hi.x = homeRect( TOUCH_CHOICES_LEFT, 0, TOUCH_CHOICES_LEFT, 0 ).lo.x;
-	else
-		painting.hi.y = homeRect( 0, PAINTING_BOTTOM, 0, PAINTING_BOTTOM ).lo.y;
-	DrawGameModePicture( HOST_MODE_CLASSIC, painting );
-	IRegion2D fade = painting;
-	if (touch)
-		fade.lo.x = ( painting.lo.x + painting.hi.x ) / 2;
-	else
-		fade.lo.y = homeRect( 0, PAINTING_FADE, 0, PAINTING_FADE ).lo.y;
-	homeFade( fade, 0, 255, touch, BAR_GROUND );
-	if (!touch)
-	{
-		IRegion2D shade = bar;
-		shade.lo.x = bar.lo.x - homePx( (Real)EDGE_FADE );
-		shade.hi.x = bar.lo.x;
-		homeFade( shade, 0, DARK, TRUE );
-		UIStyle::litLine( bar.lo.x, bar.lo.y, homePx( 2.0f ), bar.hi.y - bar.lo.y, UIStyle::EDGE );
-	}
-
+	Int slide;
+	const IRegion2D bar = homeBarGround( window, HOST_MODE_CLASSIC, s_barSince, pressClose, slide );
 	drawBarFoot( bar );
 	Column rows;
 	rows.pane = window;
-	rows.at = playBox();
+	rows.at = homePlayBox();
 	rows.at.lo.x += slide;
-	rows.at.lo.y = touch ? homeRect( 0, TOUCH_COLUMN_TOP, 0, 0 ).lo.y : homeRect( 0, ROWS_TOP, 0, 0 ).lo.y;
+	rows.at.lo.y = homeRect( 0, touch ? (Int)TOUCH_BAR_TOP : (Int)ROWS_TOP, 0, 0 ).lo.y;
 	rows.y = 0;
 	Column choices = rows;
-	choices.at.lo.x = homeRect( TOUCH_CHOICES_LEFT, 0, TOUCH_CHOICES_LEFT, 0 ).lo.x + slide;
+	choices.at.lo.x = homeRect( TOUCH_ASIDE_LEFT, 0, TOUCH_ASIDE_LEFT, 0 ).lo.x + slide;
 	for (Int mode = 0; mode < ONLINE_PLAY_MODES; ++mode)
 	{
 		drawRow( rows, (OnlinePlayMode)mode );
@@ -1646,21 +1574,7 @@ static void drawBar( GameWindow *window, WinInstanceData *instData )
 		}
 	}
 
-	if (touch)
-	{
-		const IRegion2D close = homeRect( UIStyle::ONLINE_LEFT, TOUCH_COLUMN_TOP, UIStyle::ONLINE_LEFT + TOUCH_KEY, TOUCH_COLUMN_TOP + TOUCH_KEY );
-		homeKey( window, close, UnicodeString::TheEmptyString, pressClose );
-		homeMark( close, HOME_MARK_NO, UIStyle::INK );
-	}
-	else
-	{
-		IRegion2D close = bar;
-		close.lo.x = bar.hi.x - homePx( 44.0f );
-		close.lo.y = homeRect( 0, 560, 0, 0 ).lo.y;
-		close.hi.y = homeRect( 0, 0, 0, 620 ).hi.y;
-		homeMark( close, HOME_MARK_CLOSED, homeHovered( window, close ) ? UIStyle::INK : UIStyle::MUTED );
-		homeCell( window, close, pressClose );
-	}
+	homeBarFold( window, bar, pressClose );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1802,9 +1716,9 @@ static void drawSearchKey( GameWindow *pane, const IRegion2D &at )
 	homeCell( pane, key, NULL );
 	const Bool hovered = homeHovered( pane, stop );
 	homeFill( stop, GameMakeColor( 0, 0, 0, 190 ) );
-	homeFill( stop, UIStyle::withAlpha( HELD_RED, hovered ? 90 : 34 ) );
-	homeEdge( stop, HELD_RED );
-	homeMark( stop, HOME_MARK_NO, HELD_RED, STOP_CROSS_LARGER );
+	homeFill( stop, UIStyle::withAlpha( HOME_RED, hovered ? 90 : 34 ) );
+	homeEdge( stop, HOME_RED );
+	homeMark( stop, HOME_MARK_NO, HOME_RED, STOP_CROSS_LARGER );
 	homeCell( pane, stop, pressStop );
 }
 
@@ -1835,32 +1749,6 @@ static void drawPlayKey( GameWindow *pane, const IRegion2D &at )
 	// closed it opens the bar whatever holds the picked game back: the bar has the others
 	const Bool live = !pageBusy() && ( !barOpen() || held.isEmpty() );
 	homeMainKey( pane, at, UIStyle::capitals( TheGameText->fetch( words ) ), line, pressPlay, live, TRUE, PLAY_TEXT );
-}
-
-/// a key that gives something up: red, a cross beside its words when it has a line under them
-static void drawRedKey( GameWindow *pane, const IRegion2D &at, const UnicodeString &words, const UnicodeString &line, HomePress press, Int index )
-{
-	enum { TEXT = 16, WORDS_UP = 9, LINE_DOWN = 12, CROSS = 13 };
-	const Bool hovered = homeHovered( pane, at );
-	homeFill( at, hovered ? GameMakeColor( 92, 24, 20, 240 ) : GameMakeColor( 58, 14, 12, 240 ) );
-	homeEdge( at, hovered ? HELD_RED : GameMakeColor( 150, 50, 40, 255 ) );
-	homeCell( pane, at, press, index );
-	const Int centre = ( at.lo.x + at.hi.x ) / 2, room = at.hi.x - at.lo.x - 2 * homePx( 24.0f );
-	GameFont *bold = homeFont( TEXT, TRUE );
-	if (line.isEmpty())
-	{
-		homeWords( words, bold, centre, middleOf( at ), UIStyle::INK, HOME_CENTRE, room );
-		return;
-	}
-	const Int middle = middleOf( at ) - homePx( (Real)WORDS_UP ), cross = homePx( (Real)CROSS );
-	const Int wide = homeWords( words, bold, centre - cross, middle, UIStyle::INK, HOME_CENTRE, room - 2 * cross );
-	IRegion2D mark;
-	mark.lo.x = centre + wide / 2;
-	mark.lo.y = middle - cross / 2;
-	mark.hi.x = mark.lo.x + cross;
-	mark.hi.y = mark.lo.y + cross;
-	homeMark( mark, HOME_MARK_NO, HELD_RED );
-	homeWords( line, homeFont( UIStyle::MENU_TEXT_HINT ), centre, middleOf( at ) + homePx( (Real)LINE_DOWN ), UIStyle::INK, HOME_CENTRE, room );
 }
 
 static void drawReconnect( GameWindow *pane, const IRegion2D &key )
@@ -1917,14 +1805,14 @@ static void drawFoot( GameWindow *window, WinInstanceData *instData )
 {
 	homeStandOn( footOnMenuBoard() );
 	const IRegion2D pane = homePaneBegin( window );
-	IRegion2D key = playBox();
+	IRegion2D key = homePlayBox();
 	const IRegion2D line = homeIn( pane, 0, 0, COLUMN, LINE_TALL );
 	if (s_held || s_rejoinAsked)
 	{
 		if (s_held)
-			drawRedKey( window, leaveStandsBeside() ? leaveBox() : homeIn( pane, 0, 0, COLUMN, (Real)lineTall() ),
+			homeRedKey( window, leaveStandsBeside() ? leaveBox() : homeIn( pane, 0, 0, COLUMN, (Real)lineTall() ),
 				UIStyle::capitals( TheGameText->fetch( "GUI:ReconnectLeave" ) ),
-				TheGameText->fetch( s_seat.ranked ? "GUI:ReconnectLoss" : "GUI:ReconnectKept" ), pageBusy() ? NULL : pressLeaveMatch, 0 );
+				TheGameText->fetch( s_seat.ranked ? "GUI:ReconnectLoss" : "GUI:ReconnectKept" ), TRUE, pageBusy() ? NULL : pressLeaveMatch );
 		drawReconnect( window, key );
 	}
 	else if (searching())
@@ -1998,7 +1886,7 @@ static void drawSeat( const IRegion2D &at, const Seat &seat, Bool mine )
 {
 	enum { PAD = 20, FACE = 150, TEXT = 190, RANK = 36, SWATCH = 18, NICK = 24, FIGURE = 30 };
 	homeBox( at );
-	TheDisplay->drawFillRect( mine ? at.lo.x + 1 : at.hi.x - 1 - homePx( 5.0f ), at.lo.y + 1, homePx( 5.0f ), at.hi.y - at.lo.y - 2, seatColor( seat.color ) );
+	TheDisplay->drawFillRect( mine ? at.lo.x + 1 : at.hi.x - 1 - homePx( 5.0f ), at.lo.y + 1, homePx( 5.0f ), at.hi.y - at.lo.y - 2, homeSeatColor( seat.color ) );
 	OnlinePlayerInfo info;
 	if (seat.nick.isNotEmpty())
 		OnlineGetPlayerInfo( seat.nick, info );
@@ -2013,7 +1901,7 @@ static void drawSeat( const IRegion2D &at, const Seat &seat, Bool mine )
 		info.tier = seat.row->tier;
 
 	const IRegion2D face = homeIn( at, PAD, PAD, PAD + FACE, PAD + FACE );
-	if (const Image *picture = armyFace( seat.army ))
+	if (const Image *picture = homeArmyPortrait( seat.army ))
 	{
 		UIStyle::coverImage( picture, face.lo.x, face.lo.y, face.hi.x - face.lo.x, face.hi.y - face.lo.y );
 		homeEdge( face, UIStyle::FRAME );
@@ -2046,11 +1934,11 @@ static void drawSeat( const IRegion2D &at, const Seat &seat, Bool mine )
 	homeCapitals( TheGameText->fetch( "GUI:Color" ), right, head, UIStyle::MUTED, HOME_RIGHT, half );
 	const Int swatch = homePx( (Real)SWATCH );
 	IRegion2D dye;
-	dye.hi.x = right - homeWords( colorName( seat.color ), homeFont( UIStyle::MENU_TEXT_BODY ), right, foot, UIStyle::INK, HOME_RIGHT, half - swatch - gap ) - gap;
+	dye.hi.x = right - homeWords( homeColorName( seat.color ), homeFont( UIStyle::MENU_TEXT_BODY ), right, foot, UIStyle::INK, HOME_RIGHT, half - swatch - gap ) - gap;
 	dye.lo.x = dye.hi.x - swatch;
 	dye.lo.y = foot - swatch / 2;
 	dye.hi.y = dye.lo.y + swatch;
-	drawSwatch( dye, seat.color );
+	homeSwatch( dye, seat.color );
 }
 
 /// the map the server drew from the maps neither player vetoed, and the match's facts
@@ -2129,9 +2017,9 @@ static void drawFound( const IRegion2D &pane )
 		homeCapitals( TheGameText->fetch( "GUI:QMChance" ), centre, homeIn( box, 0, 136, 0, 0 ).lo.y, UIStyle::MUTED, HOME_CENTRE, room );
 		homeWords( UIStyle::percentText( own ), homeFont( FIGURE ), centre, homeIn( box, 0, 166, 0, 0 ).lo.y, UIStyle::INK, HOME_CENTRE );
 		IRegion2D share = homeIn( box, SEAT + 20, 196, WIDE - SEAT - 20, 201 );
-		homeFill( share, seatColor( he.color ) );
+		homeFill( share, homeSeatColor( he.color ) );
 		share.hi.x = share.lo.x + ( share.hi.x - share.lo.x ) * own / 100;
-		homeFill( share, seatColor( me.color ) );
+		homeFill( share, homeSeatColor( me.color ) );
 	}
 
 	const Int asked = s_reveal.speedAsk ? s_reveal.speedAsk : s_reveal.speedWait;
@@ -2321,7 +2209,7 @@ static void drawQuestion( GameWindow *window, const IRegion2D &pane )
 	}
 	const Real foot = (Real)( tall - KEY_FOOT ), half = ( WIDE - 2 * PAD - KEY_GAP ) / 2.0f;
 	UIStyle::litLine( ground.lo.x, homeIn( box, 0, foot - keyTall - KEY_FOOT, 0, 0 ).lo.y, ground.hi.x - ground.lo.x, 1, UIStyle::FRAME );
-	drawRedKey( window, homeIn( box, PAD, foot - keyTall, PAD + half, foot ), UIStyle::capitals( s_question.go ), UnicodeString::TheEmptyString,
+	homeRedKey( window, homeIn( box, PAD, foot - keyTall, PAD + half, foot ), UIStyle::capitals( s_question.go ), UnicodeString::TheEmptyString, FALSE,
 		answerQuestion, ANSWER_GO );
 	const IRegion2D stay = homeIn( box, WIDE - PAD - half, foot - keyTall, WIDE - PAD, foot );
 	UIStyle::menuKey( stay, NULL, homeHovered( window, stay ) ? UIStyle::KEY_HOVER : UIStyle::KEY_NORMAL, TRUE );
@@ -2425,7 +2313,7 @@ static void placePanes( void )
 	if (s_foot == NULL || s_bar == NULL)
 		return;
 	homeStandOn( footOnMenuBoard() );
-	IRegion2D foot = playBox();
+	IRegion2D foot = homePlayBox();
 	if (const Int tall = lineTall())
 		foot.lo.y -= homePx( (Real)( tall + FOOT_GAP ) );
 	if (leaveStandsBeside())
@@ -2436,12 +2324,7 @@ static void placePanes( void )
 	}
 	homeStandOn( FALSE );
 	place( s_foot, foot );
-	IRegion2D bar;
-	bar.lo.x = 0;
-	bar.lo.y = TouchUI_enabled() ? 0 : homeRect( 0, BAR_TOP, 0, 0 ).lo.y;
-	bar.hi.x = TheDisplay->getWidth();
-	bar.hi.y = TheDisplay->getHeight();
-	place( s_bar, bar );
+	place( s_bar, homeBarPane() );
 	if (barOpen())
 	{
 		s_bar->winBringToTop();

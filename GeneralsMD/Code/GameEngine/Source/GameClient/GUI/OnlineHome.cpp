@@ -30,6 +30,7 @@
 
 #include "Common/AudioEventRTS.h"
 #include "Common/GameAudio.h"
+#include "Common/MultiplayerSettings.h"
 #include "Common/NameKeyGenerator.h"
 #include "Common/PlayerTemplate.h"
 #include "GameClient/Display.h"
@@ -343,13 +344,59 @@ const Image *homePlayerPortrait( Int id, const AsciiString &nick )
 	return NULL;
 }
 
-void homeDot( Int left, Int middle, Color color )
+const Image *homeArmyPortrait( Int playerTemplate )
 {
-	const Int radius = homePx( 5.0f );
+	return UIStyle::factionPortrait( playerTemplate >= 0 ? ThePlayerTemplateStore->getNthPlayerTemplate( playerTemplate ) : NULL );
+}
+
+UnicodeString homeColorName( Int color )
+{
+	MultiplayerColorDefinition *def = color >= 0 ? TheMultiplayerSettings->getColor( color ) : NULL;
+	return TheGameText->fetch( def ? def->getTooltipName() : AsciiString( "GUI:Random" ) );
+}
+
+Color homeSeatColor( Int color )
+{
+	MultiplayerColorDefinition *def = color >= 0 ? TheMultiplayerSettings->getColor( color ) : NULL;
+	return def ? def->getColor() : GameMakeColor( 128, 128, 128, 255 );
+}
+
+void homeSwatch( const IRegion2D &at, Int color )
+{
+	homeFill( at, homeSeatColor( color ) );
+	homeEdge( at, UIStyle::FRAME );
+	if (color < 0)
+		homeWords( UnicodeString( u"?" ), homeFont( UIStyle::MENU_TEXT_LABEL, TRUE ), ( at.lo.x + at.hi.x ) / 2, ( at.lo.y + at.hi.y ) / 2,
+			UIStyle::INK, HOME_CENTRE );
+}
+
+void homeDisc( Int centre, Int middle, Int radius, Color color )
+{
 	for (Int row = -radius; row <= radius; ++row)
 	{
 		const Int half = REAL_TO_INT( sqrtf( (Real)( radius * radius - row * row ) ) );
-		TheDisplay->drawFillRect( left + radius - half, middle + row, 2 * half + 1, 1, color );
+		TheDisplay->drawFillRect( centre - half, middle + row, 2 * half + 1, 1, color );
+	}
+}
+
+void homeDot( Int left, Int middle, Color color )
+{
+	const Int radius = homePx( 5.0f );
+	homeDisc( left + radius, middle, radius, color );
+}
+
+void homeRing( Int centre, Int middle, Int radius, Color color )
+{
+	enum { SIDES = 24 };
+	const Real line = max( 1.0f, 1.6f * paneScale() );
+	Int fromX = centre + radius, fromY = middle;
+	for (Int side = 1; side <= SIDES; ++side)
+	{
+		const Real angle = 2.0f * PI * side / SIDES;
+		const Int toX = centre + rounded( radius * cosf( angle ) ), toY = middle + rounded( radius * sinf( angle ) );
+		TheDisplay->drawLine( fromX, fromY, toX, toY, line, color );
+		fromX = toX;
+		fromY = toY;
 	}
 }
 
@@ -361,6 +408,8 @@ void homeMark( const IRegion2D &box, HomeMark mark, Color color, Real larger )
 		{ { -4, -4, 4, 4 }, { -4, 4, 4, -4 } },
 		{ { -2, -5, 3, 0 }, { 3, 0, -2, 5 } },
 		{ { -5, -2, 0, 3 }, { 0, 3, 5, -2 } },
+		{ { 2, -5, -3, 0 }, { -3, 0, 2, 5 } },
+		{ { -5, 0, 5, 0 }, { 0, -5, 0, 5 } },
 	};
 	const Int x = ( box.lo.x + box.hi.x ) / 2, y = ( box.lo.y + box.hi.y ) / 2;
 	static const Real TOUCH_KEY_LARGER = 1.6f;		// a finger's keys outgrow the pane's own scale, and their marks with them
@@ -405,15 +454,16 @@ struct HomeCell
 	HomePress press, menu;
 	Int index;
 };
-/// a scroll bar that answers the mouse (homeScrollBar), one a pane
+/// a scroll bar that answers the mouse (homeScrollBar)
 struct HomeTrack
 {
+	GameWindow *pane;
 	IRegion2D at;
 	Int shown, all;
-	HomePress toLine;
+	HomePress toLine;		///< what tells a pane's tracks apart, from one draw to the next
 };
-static std::map< GameWindow *, HomeTrack > s_tracks;
-static GameWindow *s_slidPane = NULL;		///< the pane whose track the button went down on
+static std::vector<HomeTrack> s_tracks;
+static HomePress s_slidTrack = NULL;		///< the track the button went down on
 static std::vector<HomeCell> s_cells;
 static std::map< GameWindow *, HomePress > s_wheels;
 static HomeCell s_down;			///< the cell the left button went down on, pane NULL for none
@@ -452,28 +502,33 @@ Bool homeHovered( GameWindow *pane, const IRegion2D &at )
 	return contains( at, mouse.x, mouse.y ) && TheWindowManager->getWindowUnderCursor( mouse.x, mouse.y ) == pane;
 }
 
-/// the lines in sight stand round the pointer, while the button that went down on the pane's track is held
+/// the lines in sight stand round the pointer, while the button that went down on their track is held
 static Bool slideTrack( GameWindow *pane, Int y )
 {
-	const std::map< GameWindow *, HomeTrack >::const_iterator it = s_tracks.find( pane );
-	if (s_slidPane != pane || it == s_tracks.end())
-		return FALSE;
-	const HomeTrack &track = it->second;
-	const Int first = track.all * ( y - track.at.lo.y ) / max( 1, track.at.hi.y - track.at.lo.y ) - track.shown / 2;
-	track.toLine( min( max( 0, first ), max( 0, track.all - track.shown ) ) );
-	return TRUE;
+	for (size_t i = 0; s_slidTrack != NULL && i < s_tracks.size(); ++i)
+	{
+		const HomeTrack track = s_tracks[ i ];
+		if (track.pane != pane || track.toLine != s_slidTrack)
+			continue;
+		const Int first = track.all * ( y - track.at.lo.y ) / max( 1, track.at.hi.y - track.at.lo.y ) - track.shown / 2;
+		track.toLine( min( max( 0, first ), max( 0, track.all - track.shown ) ) );
+		return TRUE;
+	}
+	return FALSE;
 }
 
-static Bool onTrack( GameWindow *pane, Int x, Int y )
+static HomePress trackAt( GameWindow *pane, Int x, Int y )
 {
 	static const Real REACH = 10.0f;		// a line 4 wide is no target by itself
-	const std::map< GameWindow *, HomeTrack >::const_iterator it = s_tracks.find( pane );
-	if (it == s_tracks.end())
-		return FALSE;
-	IRegion2D target = it->second.at;
-	target.lo.x -= homePx( REACH );
-	target.hi.x += homePx( REACH );
-	return contains( target, x, y );
+	for (size_t i = 0; i < s_tracks.size(); ++i)
+	{
+		IRegion2D target = s_tracks[ i ].at;
+		target.lo.x -= homePx( REACH );
+		target.hi.x += homePx( REACH );
+		if (s_tracks[ i ].pane == pane && contains( target, x, y ))
+			return s_tracks[ i ].toLine;
+	}
+	return NULL;
 }
 
 static WindowMsgHandledType homePaneInput( GameWindow *pane, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
@@ -484,7 +539,7 @@ static WindowMsgHandledType homePaneInput( GameWindow *pane, UnsignedInt msg, Wi
 		case GWM_LEFT_DOWN:
 		{
 			s_down.pane = NULL;
-			s_slidPane = onTrack( pane, x, y ) ? pane : NULL;
+			s_slidTrack = trackAt( pane, x, y );
 			if (slideTrack( pane, y ))
 				return MSG_HANDLED;
 			const HomeCell *cell = cellAt( pane, x, y );
@@ -512,7 +567,8 @@ static WindowMsgHandledType homePaneInput( GameWindow *pane, UnsignedInt msg, Wi
 			// by the press and its index: a list that moved under the finger answers with the same row or not at all
 			const HomeCell *cell = cellAt( pane, x, y );
 			const Bool same = s_down.pane == pane && cell && cell->press == s_down.press && cell->index == s_down.index;
-			s_down.pane = s_slidPane = NULL;
+			s_down.pane = NULL;
+			s_slidTrack = NULL;
 			if (same)
 			{
 				const HomeCell pressed = *cell;		// the press may draw the pane anew
@@ -585,12 +641,35 @@ void homeKey( GameWindow *pane, const IRegion2D &at, const UnicodeString &words,
 		homeCell( pane, at, press, index );
 }
 
-enum { TAB_TEXT = 16 };		///< a tab's words, at 1080
+const Color HOME_RED = GameMakeColor( 255, 104, 72, 255 );
 
-void homeTab( GameWindow *pane, const IRegion2D &at, const UnicodeString &words, Bool open, HomePress press, Int index )
+void homeRedKey( GameWindow *pane, const IRegion2D &at, const UnicodeString &words, const UnicodeString &line, Bool crossed, HomePress press,
+	Int index )
+{
+	enum { TEXT = 16, WORDS_UP = 9, LINE_DOWN = 12, CROSS = 13 };
+	const Bool hovered = homeHovered( pane, at );
+	homeFill( at, hovered ? GameMakeColor( 92, 24, 20, 240 ) : GameMakeColor( 58, 14, 12, 240 ) );
+	homeEdge( at, hovered ? HOME_RED : GameMakeColor( 150, 50, 40, 255 ) );
+	homeCell( pane, at, press, index );
+	const Int centre = ( at.lo.x + at.hi.x ) / 2, middle = ( at.lo.y + at.hi.y ) / 2, room = at.hi.x - at.lo.x - 2 * homePx( 24.0f );
+	const Int cross = crossed ? homePx( (Real)CROSS ) : 0, wordsMiddle = line.isEmpty() ? middle : middle - homePx( (Real)WORDS_UP );
+	const Int wide = homeWords( words, homeFont( TEXT, TRUE ), centre - cross, wordsMiddle, UIStyle::INK, HOME_CENTRE, room - 2 * cross );
+	if (crossed)
+	{
+		IRegion2D mark;
+		mark.lo.x = centre + wide / 2;
+		mark.lo.y = wordsMiddle - cross / 2;
+		mark.hi.x = mark.lo.x + cross;
+		mark.hi.y = mark.lo.y + cross;
+		homeMark( mark, HOME_MARK_NO, HOME_RED );
+	}
+	homeWords( line, homeFont( UIStyle::MENU_TEXT_HINT ), centre, middle + homePx( (Real)LINE_DOWN ), UIStyle::INK, HOME_CENTRE, room );
+}
+
+void homeTab( GameWindow *pane, const IRegion2D &at, const UnicodeString &words, Bool open, HomePress press, Int index, Int text1080 )
 {
 	UIStyle::menuTab( at, NULL, open, !open && homeHovered( pane, at ) );
-	homeWords( words, homeFont( TAB_TEXT, TRUE ), ( at.lo.x + at.hi.x ) / 2, ( at.lo.y + at.hi.y ) / 2,
+	homeWords( words, homeFont( text1080, TRUE ), ( at.lo.x + at.hi.x ) / 2, ( at.lo.y + at.hi.y ) / 2,
 		open ? UIStyle::ACTIVE : UIStyle::INK, HOME_CENTRE, at.hi.x - at.lo.x - 2 * homePx( 8.0f ) );
 	homeCell( pane, at, press, index );
 }
@@ -605,11 +684,13 @@ void homeScrollBar( const IRegion2D &track, Int first, Int end, Int all, GameWin
 	homeFill( shown, UIStyle::EDGE_LIT );
 	if (pane == NULL)
 		return;
-	HomeTrack &answers = s_tracks[ pane ];
+	HomeTrack answers;
+	answers.pane = pane;
 	answers.at = track;
 	answers.shown = end - first;
 	answers.all = all;
 	answers.toLine = toLine;
+	s_tracks.push_back( answers );
 }
 
 GameModeCard homeToday( void )
@@ -765,6 +846,21 @@ void homeEntry( GameWindow *entry, const IRegion2D &at, const UnicodeString &hin
 	entry->winSetDrawFunc( drawHomeEntry );
 }
 
+GameWindow *homeMakeEntry( GameWindow *parent, const char *name, GameWindow *owner )
+{
+	WinInstanceData inst;
+	inst.init();
+	BitSet( inst.m_style, GWS_ENTRY_FIELD | GWS_MOUSE_TRACK );
+	inst.m_decoratedNameString = name;
+	inst.m_id = (Int)TheNameKeyGenerator->nameToKey( inst.m_decoratedNameString );
+	EntryData data;
+	memset( &data, 0, sizeof( data ) );
+	GameWindow *entry = TheWindowManager->gogoGadgetTextEntry( parent, WIN_STATUS_ENABLED, 0, 0, 1, 1, &inst, &data,
+		homeFont( UIStyle::MENU_TEXT_BODY ), FALSE );
+	entry->winSetOwner( owner );
+	return entry;
+}
+
 //-------------------------------------------------------------------------------------------------
 // Panes.
 //-------------------------------------------------------------------------------------------------
@@ -806,7 +902,11 @@ IRegion2D homePaneBegin( GameWindow *pane )
 		if (s_cells[ i ].pane != pane)
 			s_cells[ kept++ ] = s_cells[ i ];
 	s_cells.resize( kept );
-	s_tracks.erase( pane );
+	kept = 0;
+	for (size_t i = 0; i < s_tracks.size(); ++i)
+		if (s_tracks[ i ].pane != pane)
+			s_tracks[ kept++ ] = s_tracks[ i ];
+	s_tracks.resize( kept );
 	return homeWindowBox( pane );
 }
 
@@ -875,7 +975,7 @@ static void drawHomeTab( GameWindow *window, WinInstanceData *instData )
 	const IRegion2D box = homeWindowBox( window );
 	UIStyle::menuTab( box, NULL, open, hovered );
 	homeStandOn( s_tabsOnMenuBoard );
-	homeWords( window->winGetText(), arial( boardPx( (Real)TAB_TEXT ), TRUE ), ( box.lo.x + box.hi.x ) / 2, ( box.lo.y + box.hi.y ) / 2,
+	homeWords( window->winGetText(), arial( boardPx( (Real)HOME_TAB_TEXT ), TRUE ), ( box.lo.x + box.hi.x ) / 2, ( box.lo.y + box.hi.y ) / 2,
 		open ? UIStyle::ACTIVE : BitTest( window->winGetStatus(), WIN_STATUS_ENABLED ) ? UIStyle::INK : UIStyle::MUTED, HOME_CENTRE,
 		box.hi.x - box.lo.x - 2 * boardPx( 8.0f ) );
 	homeStandOn( FALSE );
@@ -984,6 +1084,87 @@ void homeFade( const IRegion2D &r, Int first, Int last, Bool sideways, Color col
 	}
 }
 
+//-------------------------------------------------------------------------------------------------
+// The side bar.
+//-------------------------------------------------------------------------------------------------
+static const Color BAR_GROUND = GameMakeColor( 8, 12, 18, 255 );
+
+IRegion2D homePlayBox( void )
+{
+	return TouchUI_enabled() ? homeRect( TOUCH_PLAY_LEFT, TOUCH_PLAY_TOP, PLAY_RIGHT, PLAY_BOTTOM )
+		: homeRect( PLAY_LEFT, PLAY_TOP, PLAY_RIGHT, PLAY_BOTTOM );
+}
+
+IRegion2D homeBarPane( void )
+{
+	IRegion2D bar;
+	bar.lo.x = 0;
+	bar.lo.y = TouchUI_enabled() ? 0 : homeRect( 0, HOME_BAR_TOP, 0, 0 ).lo.y;
+	bar.hi.x = TheDisplay->getWidth();
+	bar.hi.y = TheDisplay->getHeight();
+	return bar;
+}
+
+IRegion2D homeBarGround( GameWindow *pane, Int hostMode, UnsignedInt since, HomePress close, Int &slide )
+{
+	enum { SLIDE_MS = 180, DARK = 150, EDGE_FADE = 60, PAINTING_BOTTOM = 402, PAINTING_FADE = 202 };
+	const Bool touch = TouchUI_enabled();
+	const IRegion2D page = homePaneBegin( pane );
+	TheDisplay->drawBackdropBlur( page.lo.x, page.lo.y, page.hi.x, page.hi.y );
+	homeFill( page, GameMakeColor( 0, 0, 0, DARK ) );
+	homeCell( pane, page, close );
+
+	IRegion2D bar = page;
+	if (!touch)
+		bar.lo.x = homeRect( HOME_BAR_LEFT, 0, HOME_BAR_LEFT, 0 ).lo.x;
+	const Real gone = min( 1.0f, ( Clock_Milliseconds() - since ) / (Real)SLIDE_MS );
+	slide = REAL_TO_INT( ( bar.hi.x - bar.lo.x ) * ( 1.0f - gone ) * ( 1.0f - gone ) );
+	bar.lo.x += slide;
+	bar.hi.x += slide;
+	homeFill( bar, BAR_GROUND );
+	homeCell( pane, bar, NULL );
+
+	// the painting: over the column's head, or down the side the phone has free
+	IRegion2D painting = bar;
+	if (touch)
+		painting.hi.x = homeRect( TOUCH_ASIDE_LEFT, 0, TOUCH_ASIDE_LEFT, 0 ).lo.x;
+	else
+		painting.hi.y = homeRect( 0, PAINTING_BOTTOM, 0, PAINTING_BOTTOM ).lo.y;
+	DrawGameModePicture( hostMode, painting );
+	IRegion2D fade = painting;
+	if (touch)
+		fade.lo.x = ( painting.lo.x + painting.hi.x ) / 2;
+	else
+		fade.lo.y = homeRect( 0, PAINTING_FADE, 0, PAINTING_FADE ).lo.y;
+	homeFade( fade, 0, 255, touch, BAR_GROUND );
+	if (!touch)
+	{
+		IRegion2D shade = bar;
+		shade.lo.x = bar.lo.x - homePx( (Real)EDGE_FADE );
+		shade.hi.x = bar.lo.x;
+		homeFade( shade, 0, DARK, TRUE );
+		UIStyle::litLine( bar.lo.x, bar.lo.y, homePx( 2.0f ), bar.hi.y - bar.lo.y, UIStyle::EDGE );
+	}
+	return bar;
+}
+
+void homeBarFold( GameWindow *pane, const IRegion2D &bar, HomePress close )
+{
+	if (TouchUI_enabled())
+	{
+		const IRegion2D key = homeRect( UIStyle::ONLINE_LEFT, TOUCH_BAR_TOP, UIStyle::ONLINE_LEFT + TOUCH_KEY, TOUCH_BAR_TOP + TOUCH_KEY );
+		homeKey( pane, key, UnicodeString::TheEmptyString, close );
+		homeMark( key, HOME_MARK_NO, UIStyle::INK );
+		return;
+	}
+	IRegion2D key = bar;
+	key.lo.x = bar.hi.x - homePx( 44.0f );
+	key.lo.y = homeRect( 0, 560, 0, 0 ).lo.y;
+	key.hi.y = homeRect( 0, 0, 0, 620 ).hi.y;
+	homeMark( key, HOME_MARK_CLOSED, homeHovered( pane, key ) ? UIStyle::INK : UIStyle::MUTED );
+	homeCell( pane, key, close );
+}
+
 /// players online, the city, the round trip, ending before the MAIN MENU key; the city and then the count give
 /// way to the tabs
 static void drawServerWords( void )
@@ -1090,5 +1271,6 @@ void homeShutdown( void )
 	s_buttons.clear();
 	s_hints.clear();
 	s_portraitsAsked.clear();
-	s_down.pane = s_slidPane = NULL;
+	s_down.pane = NULL;
+	s_slidTrack = NULL;
 }

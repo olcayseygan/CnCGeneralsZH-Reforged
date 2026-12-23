@@ -58,6 +58,7 @@
 #include "GameNetwork/IPEnumeration.h"
 #include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/LanRoom.h"
+#include "GameNetwork/NetworkInterface.h"
 #include "GameNetwork/RoomPicks.h"
 #include "GameNetwork/GameSpy/LobbyUtils.h"
 #include "GameNetwork/Online/OnlineQueues.h"
@@ -102,8 +103,17 @@ static void enterLobby( void )
 	TheLAN->RequestLocations();
 }
 
+/* LANAPI::OnGameStart makes the network before it sends a map to whoever has none, and the shell is hidden, or shown again
+	 after a transfer that failed, in the middle of that: the room is still its own then. */
+static Bool isMatchStartingOrOn( void )
+{
+	return TheNetwork != NULL;
+}
+
 static void openLan( void )
 {
+	if (isMatchStartingOrOn())
+		return;
 	if (TheLAN == NULL)
 	{
 		TheLAN = NEW LANAPI();
@@ -127,10 +137,9 @@ static void openLan( void )
 
 static void closeLan( void )
 {
-	LANGameInfo *game = TheLAN->GetMyGame();
-	if (game && game->isGameInProgress())		// it goes on without the page
+	if (isMatchStartingOrOn())		// it goes on without the page
 		return;
-	if (game)
+	if (TheLAN->GetMyGame())
 		TheLAN->RequestGameLeave();
 	TheLAN->RequestLobbyLeave( TRUE );
 	TheWritableGlobalData->m_useFpsLimit = s_useFpsLimit;

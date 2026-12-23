@@ -66,6 +66,7 @@ public:
 
  	virtual void setHidden(Bool h);
 	virtual void doDrawModule(const Matrix3D* transformMtx);
+	virtual Bool canDrawInJob() const { return FALSE; }		///< draws its rider too
 
 protected:
 

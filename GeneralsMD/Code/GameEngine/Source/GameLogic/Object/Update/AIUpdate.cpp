@@ -55,6 +55,7 @@
 #include "Common/XferCRC.h"
 #include "Lib/Trig.h"
 
+#include <atomic>
 #include <typeinfo>
 
 #include "GameClient/ControlBar.h"
@@ -1330,8 +1331,13 @@ static Bool hasFightingWeapon( const Object *obj )
 void AIUpdateInterface::prepareUpdate()
 {
 	if (m_path)
+	{
 		m_path->sampleFlowFieldAhead(getObject());
+		if (m_locomotorGoalType == POSITION_ON_PATH && isDoingGroundMovement())
+			m_path->findPointOnRouteAhead(getObject(), m_locomotorSet);
+	}
 	scanCrowdAhead();
+	searchMoodAhead();
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -2102,10 +2108,16 @@ static const Real STUCK_DITHER_RATIO	= 0.3f;	///< gained less than this much of 
 #define CROWD_SCAN_FRAMES ((UnsignedInt)(ConvertRetailFrames(2)))		///< a vehicle asks who is round it once in this many frames (a fifteenth of a second), staggered by id
 
 //-------------------------------------------------------------------------------------------------
-/** Two idle vehicles standing closer than this are nudged apart. */
-static Real nudgeApartDistance(const Object *obj, const Object *other)
+static Real boundingRadii(const Object *obj, const Object *other)
 {
-	return (obj->getGeometryInfo().getBoundingCircleRadius() + other->getGeometryInfo().getBoundingCircleRadius()) * 0.72f;
+	return obj->getGeometryInfo().getBoundingCircleRadius() + other->getGeometryInfo().getBoundingCircleRadius();
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Two idle vehicles standing closer than this, for bounding circles this wide together, are nudged apart. */
+static Real nudgeApartDistance(Real radii)
+{
+	return radii * 0.72f;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -2245,9 +2257,30 @@ TouchEffect AIUpdateInterface::getTouchEffect(Object *other) const
 		return TOUCH_DOES_NOTHING;
 	const Real dx = obj->getPosition()->x - other->getPosition()->x;
 	const Real dy = obj->getPosition()->y - other->getPosition()->y;
-	const Real tooClose = betweenVehicles ? nudgeApartDistance(obj, other) : PATHFIND_CELL_SIZE_F*0.5f;
-	const Bool apart = dx*dx + dy*dy >= std::max(sqr(tooClose), sqr(PATHFIND_CELL_SIZE_F*0.5f));
-	return apart ? TOUCH_DOES_NOTHING : TOUCH_ACTS;
+	return standApart(dx, dy, betweenVehicles, boundingRadii(obj, other)) ? TOUCH_DOES_NOTHING : TOUCH_ACTS;
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool AIUpdateInterface::standApart(Real dx, Real dy, Bool betweenVehicles, Real radii)
+{
+	const Real tooClose = betweenVehicles ? nudgeApartDistance(radii) : PATHFIND_CELL_SIZE_F*0.5f;
+	return dx*dx + dy*dy >= std::max(sqr(tooClose), sqr(PATHFIND_CELL_SIZE_F*0.5f));
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool AIUpdateInterface::isOrdinaryInCrowd() const
+{
+	return !isAiInDeadState() && m_ignoreCollisionsUntil <= TheGameLogic->getFrame() && !m_canPathThroughUnits
+		&& getIgnoredObstacleID() == INVALID_ID && isDoingGroundMovement();
+}
+
+//-------------------------------------------------------------------------------------------------
+void AIUpdateInterface::prefetchCrowdFields() const
+{
+	prefetchLine(&m_ignoreObstacleID);
+	prefetchLine(&m_ignoreCollisionsUntil);
+	prefetchSpan(&m_locomotorSet, &m_locomotorGoalType);
+	prefetchSpan(&m_waitingForPath, &m_isAiDead);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -2479,7 +2512,7 @@ Bool AIUpdateInterface::processCollision(PhysicsBehavior *physics, Object *other
 		if (!otherMoving && isIdle() && !getObject()->isKindOf(KINDOF_IMMOBILE) && !other->isKindOf(KINDOF_IMMOBILE) &&
 			getObject()->isKindOf(KINDOF_VEHICLE) && other->isKindOf(KINDOF_VEHICLE))
 		{
-			const Real minSep = nudgeApartDistance(getObject(), other);
+			const Real minSep = nudgeApartDistance(boundingRadii(getObject(), other));
 			if (curDSqr < minSep * minSep && getObject()->getID() > other->getID())
 			{
 				Real nx = 1.0f;
@@ -2759,6 +2792,49 @@ Bool AIUpdateInterface::computePath( PathfindServicesInterface *pathServices, Co
 	return FALSE;
 }
 
+/** Airborne, and able to fly on: the attack path is a straight line. A truck that happens to pop into the
+	* air still needs to pathfind. */
+Bool AIUpdateInterface::attackPathFlies( void ) const
+{
+	return getObject()->isAboveTerrain() && (m_locomotorSet.getValidSurfaces() & LOCOMOTORSURFACE_AIR) != 0;
+}
+
+/// the point an attack path is searched towards: the victim, the nearer end of a bridge, or the ground at victimPos
+Coord3D AIUpdateInterface::attackPathTarget( const Object *victim, const Coord3D *victimPos ) const
+{
+	Coord3D target = victim ? *victim->getPosition() : *victimPos;
+	if (victim && victim->isKindOf(KINDOF_BRIDGE))
+	{
+		TBridgeAttackInfo info;
+		TheTerrainLogic->getBridgeAttackPoints(victim, &info);
+		const Real distSqr1 = ThePartitionManager->getDistanceSquared( getObject(), &info.attackPoint1, FROM_BOUNDINGSPHERE_3D );
+		const Real distSqr2 = ThePartitionManager->getDistanceSquared( getObject(), &info.attackPoint2, FROM_BOUNDINGSPHERE_3D );
+		target = distSqr2 < distSqr1 ? info.attackPoint2 : info.attackPoint1;
+	}
+	target.z = TheTerrainLogic->getLayerHeight( target.x, target.y, victim ? victim->getLayer() : LAYER_GROUND );
+	return target;
+}
+
+/** What computeAttackPath will ask the pathfinder for at this unit's turn in the queue, so the search can
+	* run ahead; FALSE when it will ask for something else.  A unit that comes to be in range by then answers
+	* without one and the search is thrown away. */
+Bool AIUpdateInterface::describeAttackPath( AttackPathRequest &request ) const
+{
+	if (!m_waitingForPath || !m_isAttackPath || m_isSafePath || m_isApproachPath)
+		return FALSE;
+	const Object *source = getObject();
+	const Weapon *weapon = source->getCurrentWeapon();
+	if (!weapon || weapon->isContactWeapon() || attackPathFlies())
+		return FALSE;
+	request.attacker = source;
+	request.locomotorSet = &m_locomotorSet;
+	request.victim = TheGameLogic->findObjectByID(m_requestedVictimID);
+	request.victimPos = attackPathTarget(request.victim, &m_requestedDestination);
+	request.weapon = weapon;
+	request.ignoredObstacle = getIgnoredObstacleID();
+	return TRUE;
+}
+
 //-------------------------------------------------------------------------------------------------
 /**
  * Invoke the pathfinder to compute a path to attack the current victim.
@@ -2780,24 +2856,11 @@ Bool AIUpdateInterface::computeAttackPath( PathfindServicesInterface *pathServic
 			return TRUE;
 		}
 	}
-	Bool landBound = FALSE;
-	// Note - if a truck happens to pop into the air and gets a move to command, it still
-	// needs to pathfind.  So only skip pathfinding for airborne things that can fly... jba.
-	if (!(m_locomotorSet.getValidSurfaces() & LOCOMOTORSURFACE_AIR))
-  {
-		landBound = TRUE;
-	}
-
 	Object* source = getObject();
 	if (!victim && !victimPos) 
 	{
 		//CRCDEBUG_LOG(("AIUpdateInterface::computeAttackPath() - victim is NULL\n"));
 		return FALSE;
-	}
-
-	PathfindLayerEnum victimLayer = LAYER_GROUND;
-	if (victim) {
-		victimLayer = victim->getLayer();
 	}
 
 	Weapon *weapon = source->getCurrentWeapon();
@@ -2878,34 +2941,9 @@ Bool AIUpdateInterface::computeAttackPath( PathfindServicesInterface *pathServic
 	}
 
 
-	Coord3D localVictimPos;
-	if (victim != NULL)
-	{
-		if (victim->isKindOf(KINDOF_BRIDGE)) 
-		{
-			TBridgeAttackInfo info;
-			TheTerrainLogic->getBridgeAttackPoints(victim, &info);
-			Real distSqr1 = ThePartitionManager->getDistanceSquared( source, &info.attackPoint1, FROM_BOUNDINGSPHERE_3D );
-			Real distSqr2 = ThePartitionManager->getDistanceSquared( source, &info.attackPoint2, FROM_BOUNDINGSPHERE_3D );
-			if (distSqr2<distSqr1) {
- 				localVictimPos = info.attackPoint2;
-			} else {
- 				localVictimPos = info.attackPoint1;
-			}
-		}
-		else
-		{
-			localVictimPos = *victim->getPosition();
-		}
-	}
-	else
-	{
-		localVictimPos = *victimPos;
-	}
+	Coord3D localVictimPos = attackPathTarget(victim, victimPos);
 
-	localVictimPos.z = TheTerrainLogic->getLayerHeight( localVictimPos.x, localVictimPos.y, victimLayer );
-
-	if (getObject()->isAboveTerrain() && !landBound)
+	if (attackPathFlies())
 	{
 		// for now, airborne objects don't pathfind
 		// build a trivial one-node path containing destination
@@ -7890,8 +7928,7 @@ public:
 #endif
 };
 
-Bool AIUpdate_takeMoodSearch( AIUpdateInterface *ai, const AIUpdateInterface::MoodScan &scan, Bool attackMove, UnsignedInt now,
-															Object **victim );
+Bool AIUpdate_takeMoodSearch( AIUpdateInterface *ai, const AIUpdateInterface::MoodScan &scan, UnsignedInt now, Object **victim );
 
 Object* AIUpdateInterface::getNextMoodTarget( Bool calledByAI, Bool calledDuringIdle, Bool allowOutOfWeaponRangeTargets, Bool requireWithinWeaponRange )
 {
@@ -7986,7 +8023,7 @@ Object* AIUpdateInterface::getNextMoodTarget( Bool calledByAI, Bool calledDuring
 	// a look by the mood clock or an attack move scan may have been run ahead with the rest of the
 	// frame's (LOGIC-PARALLEL.md, P2)
 	Object *newVictim = NULL;
-	if (!(calledByAI && AIUpdate_takeMoodSearch(this, scan, allowOutOfWeaponRangeTargets, now, &newVictim)))
+	if (!(calledByAI && AIUpdate_takeMoodSearch(this, scan, now, &newVictim)))
 		newVictim = runMoodScan(scan, NULL);
 
 	if (newVictim)
@@ -8218,51 +8255,37 @@ Bool AIUpdateInterface::describeMoodScan( Bool calledByAI, Bool allowOutOfWeapon
 /* LOGIC-PARALLEL.md, P2: the frame's mood searches run ahead together, idle checks by the clock and
 	 attack move scans.
 
-	 The first unit of a frame whose mood check gets as far as its search gathers every other unit that
-	 will search this frame, one that is idle, has an idle turret or drives up to its target with one when
-	 its check by the clock is due, or an attack move whose scan is, and their searches run on the logic
-	 thread's job pool against the world as it stands at that moment. Each search keeps its answer and the
-	 fog questions it peeked. When a unit's own update
-	 comes round, in the order the sleepy heap gives, it takes its answer only if its search is still
+	 Before the first update of a frame everybody awake looks ahead on the logic thread's job pool
+	 (GameLogic::prepareAwakeRun), and a unit that will search this frame does it there: one that is idle,
+	 has an idle turret or drives up to its target with one when its check by the clock is due, or an attack
+	 move whose scan is. Each search keeps its answer and the fog questions it peeked. When a unit's own
+	 update comes round, in the order the sleepy heap gives, it takes its answer only if its search is still
 	 the same one, the target is still alive and every fog question asked again for real, in the job's
-	 order, gives the job's answer; otherwise it searches itself as before. The answers see the world a
-	 little earlier in the frame than a search of its own would, so the game moves differently from
-	 before, the same at any number of workers. The clocks and their random offset stay where they
-	 were, on the logic thread, in heap order.
+	 order, gives the job's answer; otherwise it searches itself as before. The answers see the world as it
+	 stood before anybody's update, the same at any number of workers. The clocks and their random offset
+	 stay where they were, on the logic thread, in heap order.
 
 	 An attack move is searched ahead as the scan it would make at that moment: for anything it may close
 	 with, or, shot at or held to its way, for what it can reach from where it stands. One shot at for the
 	 first time in between asks the other search and leaves its answer unused; so does one whose fight ended
-	 in this frame's update, which was busy when the batch ran. */
+	 in this frame's update, which was busy when the searches ran. One that looked all round and met nobody
+	 has its scan behind it (takeNobodyAhead) and marches on with the rest, on the job pool. */
 namespace
 {
-	/// a unit about to search, as the listing jobs note it
-	struct MoodSearcher
-	{
-		AIUpdateInterface						*ai;
-		AIUpdateInterface::MoodScan	scan;
-		Bool												attackMove;
-	};
-
 	struct MoodSearch
 	{
 		AIUpdateInterface						*ai;
 		AIUpdateInterface::MoodScan	scan;
-		Bool												attackMove;
+		AttackMoveScan							attackMoveScan;
 		Object											*victim;
 		Bool												usable;
 		ShroudPeekRecord						peeks;
-		Int													gathers;
-		Int													looked;
-		Int													scans;
 	};
 
 	enum
 	{
 		MOOD_SEARCH_SLOTS = 32,				///< scratch for JobSystem::threadSlot 0 to 31
-		MOOD_SEARCH_CAPACITY = 16384,	///< candidates one search may gather before it gives up to the logic thread
-		MOOD_SEARCH_MINIMUM = 4,			///< fewer due searches than this search on their own, as before
-		MODULES_PER_LISTING = 64			///< modules one listing job goes through
+		MOOD_SEARCH_CAPACITY = 16384	///< candidates one search may gather before it gives up to the logic thread
 	};
 
 	struct MoodSearchScratch
@@ -8273,26 +8296,27 @@ namespace
 		Int										reserved = 0;		///< clumps the iterator holds blocks for, filled on the logic thread
 	};
 
-	std::vector<UpdateModulePtr>	s_modulesToCome;
-	std::vector<MoodSearcher>			s_moodSearchers;				///< MODULES_PER_LISTING places a listing job, filled from its first
-	std::vector<Int>							s_moodSearcherCounts;		///< a listing job's filled places
-	std::vector<MoodSearch>				s_moodSearches;
-	UnsignedInt							s_moodSearchFrame = 0xFFFFFFFF;
+	/// a place for everybody awake; whoever searches takes the next free one, so which search is where means nothing
+	std::vector<MoodSearch>	s_moodSearches;
+	std::atomic<Int>				s_moodSearchCount( 0 );
 	MoodSearchScratch				s_moodSearchScratch[ MOOD_SEARCH_SLOTS ];
+
+	// what the searches running ahead looked at, for the slow frame log
+	std::atomic<Int>				s_moodGathers( 0 );
+	std::atomic<Int>				s_moodObjectsLookedAt( 0 );
+	std::atomic<Int>				s_moodScans( 0 );
 
 	// since the process started, for HEADLESS JOBS: searches run ahead and how many their units took,
 	// all of them and the attack moves'
 	Int											s_moodSearchesRun = 0;
-	Int											s_moodSearchesTaken = 0;
-	Int											s_attackMoveSearchesRun = 0;
-	Int											s_attackMoveSearchesTaken = 0;
+	std::atomic<Int>				s_moodSearchesTaken( 0 );
+	std::atomic<Int>				s_attackMoveSearchesRun( 0 );
+	std::atomic<Int>				s_attackMoveSearchesTaken( 0 );
 
-	void moodSearchJob( Int index, void * )
+	void runMoodSearch( MoodSearch &s )
 	{
-		MoodSearch &s = s_moodSearches[ index ];
 		MoodSearchScratch &scratch = s_moodSearchScratch[ JobSystem::threadSlot() ];
 		PartitionManager::JobQueryGuard guard;
-		Thing::CachePeek cachePeek;
 
 		s.peeks.count = 0;
 		s.peeks.overflowed = FALSE;
@@ -8310,161 +8334,131 @@ namespace
 
 		s.victim = s.ai->runMoodScan( s.scan, &job );
 		s.usable = !job.aborted && !guard.refused() && !s.peeks.overflowed;
-		s.gathers = job.gathers;
-		s.looked = job.objectsLookedAt;
-		s.scans = job.scans;
+		s_moodGathers += job.gathers;
+		s_moodObjectsLookedAt += job.objectsLookedAt;
+		s_moodScans += job.scans;
 	}
 
-	/** For a job, which only reads: whether module is a unit's AI that will search in its update this frame. */
-	Bool willSearch( UpdateModulePtr module, UnsignedInt now, MoodSearcher &searcher )
+	/** For a job, which only reads: whether the unit will search in its update this frame, and for what. */
+	Bool willSearch( AIUpdateInterface *ai, UnsignedInt now, AIUpdateInterface::MoodScan &scan, AttackMoveScan &attackMoveScan )
 	{
-		AIUpdateInterface *ai = module->getAIUpdateInterface();
-		if( ai == NULL )
-			return FALSE;
 		// An AI a disable halts (a building out of power, anything EMPed or hacked) does not update, so it
 		// never takes an answer, and its mood clock stands where it stopped: every frame of a brownout
 		// searched for each dark Laser Defense turret all over again. 15 of them over a crowd of 600
 		// were 6.4 ms of every frame (GitHub #216).
-		if( module->friend_getObject()->isAIHaltedByDisable() )
+		if( ai->friend_getObject()->isAIHaltedByDisable() )
 			return FALSE;
 		// an attack move scans on its own clock (AIAttackMoveToState::update), everybody else on the mood clock
-		const AttackMoveScan attackMoveScan = ai->getAttackMoveScan( now );
-		searcher.attackMove = attackMoveScan != ATTACK_MOVE_NO_SCAN;
-		if( !searcher.attackMove && ai->getNextMoodCheckTime() > now )
+		attackMoveScan = ai->getAttackMoveScan( now );
+		const Bool attackMove = attackMoveScan != ATTACK_MOVE_NO_SCAN;
+		if( !attackMove && ai->getNextMoodCheckTime() > now )
 			return FALSE;
-		const Bool idleLook = !searcher.attackMove && ( ai->isIdle() || ai->turretLooksForTargets( now ) );
-		if( !searcher.attackMove && !idleLook && !ai->looksForTurretTargetOnTheWay() )
+		const Bool idleLook = !attackMove && ( ai->isIdle() || ai->turretLooksForTargets( now ) );
+		if( !attackMove && !idleLook && !ai->looksForTurretTargetOnTheWay() )
 			return FALSE;
 		if( !ai->wouldSearchForMoodTarget( idleLook ) )
 			return FALSE;
 		Object *answer = NULL;
-		searcher.ai = ai;
-		return ai->describeMoodScan( TRUE, searcher.attackMove, attackMoveScan == ATTACK_MOVE_SCANS_IN_REACH,
-																 searcher.scan, &answer );
-	}
-
-	void listMoodSearchersJob( Int listing, void *now )
-	{
-		Thing::CachePeek cachePeek;
-		const Int first = listing * MODULES_PER_LISTING;
-		const Int end = min( first + (Int)MODULES_PER_LISTING, (Int)s_modulesToCome.size() );
-		Int found = 0;
-		for( Int i = first; i < end; ++i )
-		{
-			// a unit whose question needs a whole range query is left to ask it in its own update
-			PartitionManager::JobQueryGuard guard;
-			if( willSearch( s_modulesToCome[ i ], *static_cast<const UnsignedInt *>( now ), s_moodSearchers[ first + found ] )
-					&& !guard.refused() )
-				++found;
-		}
-		s_moodSearcherCounts[ listing ] = found;
-	}
-
-	/** Every unit whose update is still to come this frame and will search, the trigger first. */
-	void listMoodSearches( const MoodSearcher &trigger, UnsignedInt now )
-	{
-		s_modulesToCome.clear();
-		TheGameLogic->listModulesToCome( s_modulesToCome );
-		const Int listings = ( (Int)s_modulesToCome.size() + MODULES_PER_LISTING - 1 ) / MODULES_PER_LISTING;
-		s_moodSearchers.resize( listings * MODULES_PER_LISTING );
-		s_moodSearcherCounts.resize( listings );
-		JobSystem::parallel_for( listings, 1, listMoodSearchersJob, &now );
-
-		Int most = 1;
-		for( Int listing = 0; listing < listings; ++listing )
-			most += s_moodSearcherCounts[ listing ];
-		s_moodSearches.resize( most );
-
-		Int count = 0;
-		const auto add = [ &count ]( const MoodSearcher &searcher )
-		{
-			MoodSearch &search = s_moodSearches[ count++ ];
-			search.ai = searcher.ai;
-			search.scan = searcher.scan;
-			search.attackMove = searcher.attackMove;
-		};
-		add( trigger );
-		for( Int listing = 0; listing < listings; ++listing )
-		{
-			for( Int i = 0; i < s_moodSearcherCounts[ listing ]; ++i )
-			{
-				const MoodSearcher &searcher = s_moodSearchers[ listing * MODULES_PER_LISTING + i ];
-				if( searcher.ai != trigger.ai )
-					add( searcher );
-			}
-		}
-		s_moodSearches.resize( count );
-	}
-
-	void runMoodSearches( const MoodSearcher &trigger, UnsignedInt now )
-	{
-		s_moodSearchFrame = now;
-		listMoodSearches( trigger, now );
-		if( (Int)s_moodSearches.size() < MOOD_SEARCH_MINIMUM )
-		{
-			s_moodSearches.clear();
-			return;
-		}
-		for( Int i = 0; i < (Int)s_moodSearches.size(); ++i )
-		{
-			s_moodSearches[ i ].ai->m_moodBatchFrame = now;
-			s_moodSearches[ i ].ai->m_moodBatchIndex = i;
-		}
-
-		ThePartitionManager->prepareJobGathers();
-		/* A gather holds each object once and gives up past MOOD_SEARCH_CAPACITY, so no job's iterator
-			 fills past the smaller of the two. Its pool blocks are taken here, on the logic thread, by one
-			 throwaway fill that recycle() keeps as spares: a job then takes nothing from the pool (the
-			 iterator's blocks were the last allocations from a job in HEADLESS JOBS, TODO 190). */
-		const Int fill = min( ThePartitionManager->getModuleCount(), (Int)MOOD_SEARCH_CAPACITY );
-		const Int slots = min( JobSystem::workerCount() + 1, (Int)MOOD_SEARCH_SLOTS );
-		for( Int s = 0; s < slots; ++s )
-		{
-			MoodSearchScratch &scratch = s_moodSearchScratch[ s ];
-			if( (Int)scratch.objects.size() < (Int)MOOD_SEARCH_CAPACITY )
-			{
-				scratch.objects.resize( MOOD_SEARCH_CAPACITY );
-				scratch.distSqr.resize( MOOD_SEARCH_CAPACITY );
-			}
-			if( scratch.iterator == NULL )
-			{
-				scratch.iterator = newInstance( SimpleObjectIterator );
-				scratch.reserved = 0;
-			}
-			if( scratch.reserved < fill )
-			{
-				// at least twice what it had: in a battle the count creeps up tick after tick, and each step
-				// filled every slot from the start again
-				const Int reserve = min( max( fill, 2 * scratch.reserved ), (Int)MOOD_SEARCH_CAPACITY );
-				Object *any = TheGameLogic->getFirstObject();
-				for( Int i = 0; i < reserve; ++i )
-					scratch.iterator->insert( any, 0.0f );
-				scratch.iterator->recycle();
-				scratch.reserved = reserve;
-			}
-		}
-
-		JobSystem::parallel_for( (Int)s_moodSearches.size(), 1, moodSearchJob, NULL );
-		s_moodSearchesRun += (Int)s_moodSearches.size();
-
-		Int gathers = 0, looked = 0, scans = 0;
-		for( Int i = 0; i < (Int)s_moodSearches.size(); ++i )
-		{
-			gathers += s_moodSearches[ i ].gathers;
-			looked += s_moodSearches[ i ].looked;
-			scans += s_moodSearches[ i ].scans;
-			if( s_moodSearches[ i ].attackMove )
-				++s_attackMoveSearchesRun;
-		}
-		PartitionManager::noteJobGathers( gathers, looked );
-		AI::noteJobEnemyScans( scans );
+		return ai->describeMoodScan( TRUE, attackMove, attackMoveScan == ATTACK_MOVE_SCANS_IN_REACH, scan, &answer );
 	}
 }
 
-/** AI::reset, before every match: a frame number of the last match is not this match's frame. */
+/** For GameLogic::prepareAwakeRun, before up to modulesAwake units look ahead on the job pool. */
+void AIUpdate_makeRoomForMoodSearches( Int modulesAwake )
+{
+	s_moodSearchCount = 0;
+	if( (Int)s_moodSearches.size() < modulesAwake )
+		s_moodSearches.resize( modulesAwake );
+
+	/* A gather holds each object once and gives up past MOOD_SEARCH_CAPACITY, so no job's iterator
+		 fills past the smaller of the two. Its pool blocks are taken here, on the logic thread, by one
+		 throwaway fill that recycle() keeps as spares: a job then takes nothing from the pool (the
+		 iterator's blocks were the last allocations from a job in HEADLESS JOBS, TODO 190). */
+	const Int fill = min( ThePartitionManager->getModuleCount(), (Int)MOOD_SEARCH_CAPACITY );
+	const Int slots = min( JobSystem::workerCount() + 1, (Int)MOOD_SEARCH_SLOTS );
+	for( Int s = 0; s < slots; ++s )
+	{
+		MoodSearchScratch &scratch = s_moodSearchScratch[ s ];
+		if( (Int)scratch.objects.size() < (Int)MOOD_SEARCH_CAPACITY )
+		{
+			scratch.objects.resize( MOOD_SEARCH_CAPACITY );
+			scratch.distSqr.resize( MOOD_SEARCH_CAPACITY );
+		}
+		if( scratch.iterator == NULL )
+		{
+			scratch.iterator = newInstance( SimpleObjectIterator );
+			scratch.reserved = 0;
+		}
+		if( scratch.reserved < fill )
+		{
+			// at least twice what it had: in a battle the count creeps up tick after tick, and each step
+			// filled every slot from the start again
+			const Int reserve = min( max( fill, 2 * scratch.reserved ), (Int)MOOD_SEARCH_CAPACITY );
+			Object *any = TheGameLogic->getFirstObject();
+			for( Int i = 0; i < reserve; ++i )
+				scratch.iterator->insert( any, 0.0f );
+			scratch.iterator->recycle();
+			scratch.reserved = reserve;
+		}
+	}
+}
+
+/// ... and after it
+void AIUpdate_countMoodSearches( void )
+{
+	s_moodSearchesRun += s_moodSearchCount;
+	PartitionManager::noteJobGathers( s_moodGathers.exchange( 0 ), s_moodObjectsLookedAt.exchange( 0 ) );
+	AI::noteJobEnemyScans( s_moodScans.exchange( 0 ) );
+}
+
+//-------------------------------------------------------------------------------------------------
+/** For a job. */
+void AIUpdateInterface::searchMoodAhead()
+{
+	const UnsignedInt now = TheGameLogic->getFrame();
+	MoodScan scan;
+	AttackMoveScan attackMoveScan;
+	{
+		// a unit whose question needs a whole range query is left to ask it in its own update
+		PartitionManager::JobQueryGuard guard;
+		if( !willSearch( this, now, scan, attackMoveScan ) || guard.refused() )
+			return;
+	}
+	m_moodBatchFrame = now;
+	m_moodBatchIndex = s_moodSearchCount++;
+	MoodSearch &search = s_moodSearches[ m_moodBatchIndex ];
+	search.ai = this;
+	search.scan = scan;
+	search.attackMoveScan = attackMoveScan;
+	if( attackMoveScan != ATTACK_MOVE_NO_SCAN )
+		++s_attackMoveSearchesRun;
+	runMoodSearch( search );
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool AIUpdateInterface::foundNobodyAhead() const
+{
+	if( m_moodBatchFrame != TheGameLogic->getFrame() )
+		return FALSE;
+	const MoodSearch &search = s_moodSearches[ m_moodBatchIndex ];
+	return search.attackMoveScan == ATTACK_MOVE_SCANS_ROUND && search.usable && search.victim == NULL && search.peeks.count == 0;
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool AIUpdateInterface::takeNobodyAhead()
+{
+	if( !foundNobodyAhead() )
+		return FALSE;
+	m_moodBatchFrame = 0xFFFFFFFF;		// one answer, one take
+	setNextMoodCheckTime( TheGameLogic->getFrame() + getAIUpdateModuleData()->m_moodAttackCheckRate );
+	++s_moodSearchesTaken;
+	++s_attackMoveSearchesTaken;
+	return TRUE;
+}
+
+/// AI::reset, before every match
 void AIUpdate_resetMoodSearches( void )
 {
-	s_moodSearchFrame = 0xFFFFFFFF;
 	s_moodSearches.clear();
 	for( Int s = 0; s < MOOD_SEARCH_SLOTS; ++s )
 	{
@@ -8479,12 +8473,8 @@ void AIUpdate_resetMoodSearches( void )
 
 /** getNextMoodTarget's idle check by the clock or attack move scan: TRUE with *victim when this
 	* unit's search was run ahead and still stands, FALSE to search as before. */
-Bool AIUpdate_takeMoodSearch( AIUpdateInterface *ai, const AIUpdateInterface::MoodScan &scan, Bool attackMove, UnsignedInt now,
-															Object **victim )
+Bool AIUpdate_takeMoodSearch( AIUpdateInterface *ai, const AIUpdateInterface::MoodScan &scan, UnsignedInt now, Object **victim )
 {
-	// a -scenario run plays the same: its TARGET PICK lines come from the jobs then, in search order
-	if( s_moodSearchFrame != now )
-		runMoodSearches( MoodSearcher{ ai, scan, attackMove }, now );
 	if( ai->m_moodBatchFrame != now )
 		return FALSE;
 	ai->m_moodBatchFrame = 0xFFFFFFFF;		// one answer, one take
@@ -8497,7 +8487,7 @@ Bool AIUpdate_takeMoodSearch( AIUpdateInterface *ai, const AIUpdateInterface::Mo
 		return FALSE;
 	*victim = s.victim;
 	++s_moodSearchesTaken;
-	if( s.attackMove )
+	if( s.attackMoveScan != ATTACK_MOVE_NO_SCAN )
 		++s_attackMoveSearchesTaken;
 	return TRUE;
 }

@@ -90,6 +90,7 @@
 #include "GameClient/ObserverCamera.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <float.h>
 
@@ -1067,6 +1068,10 @@ PartitionManager *ThePartitionManager = NULL;  ///< the object manager singleton
 	remembered, so that both are looked at again next tick.  Of the seven thousand left two in three
 	only make somebody step aside from a vehicle; the job works out which way, and the logic thread
 	adds it up.
+
+	Once the armies have closed the pairs are 145 thousand and nine in ten of them are still nothing.
+	Those are told by a CrowdBody each, without a look at either Object, and once both are down to be
+	looked at again it does not matter whether they touch.
 */
 class PartitionContactList
 {
@@ -1087,11 +1092,27 @@ private:
 		AIUpdateInterface::LightTouch		m_touch;
 	};
 
+	/// what a module's Object is doing this tick, as far as most touches need to know, half a cache line of it
+	struct CrowdBody
+	{
+		Real				m_x, m_y, m_radius;
+		Int					m_turn;						///< its place among the modules that go looking this tick, NO_TURN for the rest
+		const Team	*m_team;
+		Bool				m_isOrdinary;			///< Object::isOrdinaryInCrowd; FALSE leaves everything below it unset
+		Bool				m_isMoving;
+		Bool				m_isAtRest;
+		Bool				m_isVehicle;
+		Bool				m_isSoldier;			///< infantry and no vehicle
+		Bool				m_canCrush;				///< somebody or other
+	};
+
 	enum
 	{
 		COLLIDERS_PER_CHUNK = 64,
+		BODIES_PER_JOB = 128,
 		FIRST_CONTACTS_PER_CHUNK = 512,		///< doubled, for good, by the first chunk that finds more
-		NOTED_TOUCHES_PER_CONTACT = 2			///< one for each of a pair
+		NOTED_TOUCHES_PER_CONTACT = 2,		///< one for each of a pair
+		NO_TURN = INT_MAX
 	};
 
 	std::vector<PartitionData *>	m_colliders;		///< the dirty modules that go looking, in the order they were updated
@@ -1103,15 +1124,21 @@ private:
 	UnsignedInt64									m_firstTurn;		///< this tick's modules have PartitionData::m_colliderTurn from here up
 	UnsignedInt64									m_nextTurn;
 
-	/** Nonzero for a module some job found touching with nothing to do about it: a row for each
-		JobSystem::threadSlot, a byte for each place in PartitionManager's module array. */
-	std::vector<UnsignedByte>			m_touchesAgain;
+	std::vector<CrowdBody>				m_crowdBodies;	///< one for each place in PartitionManager's module array
+	/** TRUE for a module some job found touching with nothing to do about it, by its place in the same array.
+		Every job sets the same ones and skips a pair that has both already: a job that reads one too early
+		only looks at a pair again. */
+	std::vector< std::atomic<Bool> >	m_touchesAgain;
 
+	static void describeBodyJob( Int index, void *context );
+	static Bool wouldCrush( const CrowdBody &driver, const CrowdBody &other );
+	static Bool passUntouched( const CrowdBody &one, const CrowdBody &other );
 	static void findChunk( Int chunk, void *context );
-	Bool findContactsOf( PartitionData *collider, UnsignedByte *touchesAgain, Contact *contacts, Int &contactCount,
-		NotedTouch *notedTouches, Int &notedCount, Int capacity ) const;
+	Bool findContactsOf( PartitionData *collider, Contact *contacts, Int &contactCount,
+		NotedTouch *notedTouches, Int &notedCount, Int capacity );
+	void noteTouchesAgain( Int moduleIndex );
 	void takeNotedTouches();
-	void lookAgainNextTick( Int moduleCount, Int rows );
+	void lookAgainNextTick( Int moduleCount );
 	void prefetchContact( const Contact *chunkContacts, Int next ) const;
 	void processContact( Contact &contact );
 
@@ -1228,6 +1255,8 @@ CellAndObjectIntersection::CellAndObjectIntersection()
 	m_module = NULL;
 	m_prevCoi = NULL;
 	m_nextCoi = NULL;
+	m_bodyX = m_bodyY = m_bodyRadius = 0.0f;
+	m_moduleIndex = -1;
 }
 
 //-----------------------------------------------------------------------------
@@ -1302,6 +1331,7 @@ void CellAndObjectIntersection::addCoverage(PartitionCell *cell, PartitionData *
 
 	m_cell = cell;
 	m_module = module;
+	m_moduleIndex = module->friend_getModuleIndex();
 }
 
 //-----------------------------------------------------------------------------
@@ -2187,6 +2217,18 @@ Bool PartitionData::isInItsCells() const
 }
 
 //-----------------------------------------------------------------------------
+void PartitionData::noteBodyInCells()
+{
+	// a ghost touches nobody
+	if (m_object == NULL)
+		return;
+	const Coord3D *pos = m_object->getPosition();
+	const Real radius = m_object->getGeometryInfo().getBoundingCircleRadius();
+	for (Int i = 0; i < m_coiInUseCount; ++i)
+		m_coiArray[i].noteBody(pos->x, pos->y, radius);
+}
+
+//-----------------------------------------------------------------------------
 Bool PartitionData::collidesWith(const PartitionData *that, CollideLocAndNormal *cinfo) const
 {
 	const Object *thisObj = this->getObject();
@@ -2272,6 +2314,7 @@ void PartitionData::updateCellsTouched()
 		if (m_coiInUseCount < m_coiArrayCount)
 			m_coiArray[m_coiInUseCount++].addCoverage(cell, this);
 	});
+	noteBodyInCells();
 
 	const PartitionCell *currentCell = cellUnder( footprint.m_pos );
 	if(obj && currentCell != m_lastCell )
@@ -2643,20 +2686,100 @@ static Bool passThroughEachOther( const Object *obj, const Object *other )
 
 
 //-----------------------------------------------------------------------------
+/** For a job: fills in the CrowdBody of one place in the module array. */
+void PartitionContactList::describeBodyJob( Int index, void *context )
+{
+	const Int MODULES_AHEAD = 12;
+	const Int OBJECTS_AHEAD = 8;
+	const Int AI_AHEAD = 4;
+	const std::vector<PartitionData *> &modules = ThePartitionManager->m_moduleArray;
+	const auto objectAhead = [&modules, index](Int ahead)
+	{
+		const PartitionData *module = index + ahead < (Int)modules.size() ? modules[index + ahead] : NULL;
+		return module ? module->m_object : NULL;
+	};
+	if (index + MODULES_AHEAD < (Int)modules.size())
+		prefetchSpan(&modules[index + MODULES_AHEAD]->m_object, &modules[index + MODULES_AHEAD]->m_colliderTurn);
+	if (const Object *obj = objectAhead(OBJECTS_AHEAD))
+		obj->prefetchHotFields();
+	if (const Object *obj = objectAhead(AI_AHEAD); obj != NULL && obj->getAI() != NULL)
+		obj->getAI()->prefetchCrowdFields();
+
+	PartitionContactList &list = *static_cast<PartitionContactList *>(context);
+	CrowdBody &body = list.m_crowdBodies[index];
+	body.m_isOrdinary = FALSE;
+	body.m_turn = NO_TURN;
+	const PartitionData *module = modules[index];
+	if (module == NULL)
+		return;
+	if (module->m_colliderTurn >= list.m_firstTurn)
+		body.m_turn = (Int)(module->m_colliderTurn - list.m_firstTurn);
+	const Object *obj = module->m_object;
+	// an Art of Defense wave has rules of its own (passThroughEachOther)
+	if (obj == NULL || TheAodDirector->isActive() || !obj->isOrdinaryInCrowd())
+		return;
+
+	body.m_isOrdinary = TRUE;
+	body.m_x = obj->getPosition()->x;
+	body.m_y = obj->getPosition()->y;
+	body.m_radius = obj->getGeometryInfo().getBoundingCircleRadius();
+	body.m_team = obj->getTeam();
+	body.m_isMoving = obj->getAI()->isMoving();
+	body.m_isAtRest = isAtRest(obj);
+	body.m_isVehicle = obj->isKindOf(KINDOF_VEHICLE);
+	body.m_isSoldier = obj->isKindOf(KINDOF_INFANTRY) && !body.m_isVehicle;
+	body.m_canCrush = obj->getCrusherLevel() != 0;
+}
+
+//-----------------------------------------------------------------------------
+/** TRUE too where nothing but the other's armour stops it: such a pair is for Object::getTouchEffect. */
+Bool PartitionContactList::wouldCrush( const CrowdBody &driver, const CrowdBody &other )
+{
+	return driver.m_canCrush && driver.m_team->getRelationship(other.m_team) != ALLIES;
+}
+
+//-----------------------------------------------------------------------------
+/** TRUE when Object::getTouchEffect is TOUCH_DOES_NOTHING both ways, told without reading either Object.
+	* FALSE says nothing. */
+Bool PartitionContactList::passUntouched( const CrowdBody &one, const CrowdBody &other )
+{
+	if (!one.m_isOrdinary || !other.m_isOrdinary || wouldCrush(one, other) || wouldCrush(other, one))
+		return FALSE;
+	// soldiers walk through one another, whoever of them moves; a vehicle among them takes a closer look
+	if (one.m_isMoving || other.m_isMoving)
+		return one.m_isSoldier && other.m_isSoldier;
+	return AIUpdateInterface::standApart(one.m_x - other.m_x, one.m_y - other.m_y, one.m_isVehicle && other.m_isVehicle,
+		one.m_radius + other.m_radius);
+}
+
+//-----------------------------------------------------------------------------
+/** For a job. It reads the byte first, so that the jobs do not fight over a cache line whose bytes are all set. */
+void PartitionContactList::noteTouchesAgain( Int moduleIndex )
+{
+	if (!m_touchesAgain[moduleIndex].load(std::memory_order_relaxed))
+		m_touchesAgain[moduleIndex].store(TRUE, std::memory_order_relaxed);
+}
+
+//-----------------------------------------------------------------------------
 /** For a job: what collider touches where everything stands now, in the order its cells list them,
 	* without the colliders whose turn came before its own, which list the pair themselves.  It reads the
 	* world and writes this thread's own stamps, as PartitionManager::gatherFromJob does.  FALSE when there
 	* were more than capacity pairs of either sort.  A dead collider looks too: a dead technical flying
 	* through the air has to meet the structures it would otherwise pass through. */
-Bool PartitionContactList::findContactsOf( PartitionData *collider, UnsignedByte *touchesAgain, Contact *contacts, Int &contactCount,
-	NotedTouch *notedTouches, Int &notedCount, Int capacity ) const
+Bool PartitionContactList::findContactsOf( PartitionData *collider, Contact *contacts, Int &contactCount,
+	NotedTouch *notedTouches, Int &notedCount, Int capacity )
 {
 	const Int slot = JobSystem::threadSlot();
 	Int *stamps = &ThePartitionManager->m_jobStamps[slot][0];
-	const Int epoch = ++ThePartitionManager->m_jobEpoch[slot];
-	stamps[collider->m_moduleIndex] = epoch;
+	const Int epoch = ++ThePartitionManager->m_jobEpoch[slot].m_count;
+	const Int ownIndex = collider->m_moduleIndex;
+	const CrowdBody &ownBody = m_crowdBodies[ownIndex];
+	stamps[ownIndex] = epoch;
 
 	Object *obj = collider->m_object;
+	const Coord3D *pos = obj->getPosition();
+	const Real UNNOTED_MOVE = 0.5f;		// more than anybody creeps before Object::reactToMove dirties his module
+	const Real reach = obj->getGeometryInfo().getBoundingCircleRadius() + UNNOTED_MOVE;
 	CellAndObjectIntersection *myCoi = collider->m_coiArray;
 	for (Int i = collider->m_coiInUseCount; i > 0; --i, ++myCoi)
 	{
@@ -2666,18 +2789,39 @@ Bool PartitionContactList::findContactsOf( PartitionData *collider, UnsignedByte
 
 		for (CellAndObjectIntersection *coi = cell->getFirstCoiInCell(); coi; coi = coi->getNextCoi())
 		{
+			if (coi->isBodyBeyond(pos->x, pos->y, reach))
+				continue;
+			const Int thatIndex = coi->getModuleIndex();
+			if (stamps[thatIndex] == epoch)
+				continue;
+			stamps[thatIndex] = epoch;
+
+			const CrowdBody &thatBody = m_crowdBodies[thatIndex];
+			const Bool hadItsTurn = thatBody.m_turn < ownBody.m_turn;
+			if (hadItsTurn)
+				continue;
+			const Bool untouched = passUntouched(ownBody, thatBody);
+			if (untouched)
+			{
+				const Bool bothNoted = m_touchesAgain[ownIndex].load(std::memory_order_relaxed)
+					&& m_touchesAgain[thatIndex].load(std::memory_order_relaxed);
+				// two at rest that stand apart are a settled contact
+				if (bothNoted || (ownBody.m_isAtRest && thatBody.m_isAtRest))
+					continue;
+			}
+
 			PartitionData *that = coi->getModule();
-			if (stamps[that->m_moduleIndex] == epoch)
-				continue;
-			stamps[that->m_moduleIndex] = epoch;
-
-			const Bool hadItsTurn = that->m_colliderTurn >= m_firstTurn && that->m_colliderTurn < collider->m_colliderTurn;
-			if (that->m_object == NULL || hadItsTurn)
-				continue;
-
 			Object *other = that->m_object;
 			CollideLocAndNormal where;
-			if (!collider->collidesWith(that, &where) || passThroughEachOther(obj, other))
+			if (other == NULL || !collider->collidesWith(that, &where))
+				continue;
+			if (untouched)
+			{
+				noteTouchesAgain(ownIndex);
+				noteTouchesAgain(thatIndex);
+				continue;
+			}
+			if (passThroughEachOther(obj, other))
 				continue;
 			if (contactCount == capacity || notedCount + NOTED_TOUCHES_PER_CONTACT > capacity * NOTED_TOUCHES_PER_CONTACT)
 				return FALSE;
@@ -2705,8 +2849,8 @@ Bool PartitionContactList::findContactsOf( PartitionData *collider, UnsignedByte
 			}
 			if (!isSettledContact(obj, other))
 			{
-				touchesAgain[collider->m_moduleIndex] = TRUE;
-				touchesAgain[that->m_moduleIndex] = TRUE;
+				noteTouchesAgain(ownIndex);
+				noteTouchesAgain(thatIndex);
 			}
 		}
 	}
@@ -2720,7 +2864,6 @@ void PartitionContactList::findChunk( Int chunk, void *context )
 	PartitionContactList &list = *(PartitionContactList *)context;
 	Contact *contacts = &list.m_contacts[chunk * list.m_contactsPerChunk];
 	NotedTouch *notedTouches = &list.m_notedTouches[chunk * list.m_contactsPerChunk * NOTED_TOUCHES_PER_CONTACT];
-	UnsignedByte *touchesAgain = &list.m_touchesAgain[JobSystem::threadSlot() * ThePartitionManager->m_moduleArray.size()];
 	const Int end = minInt((chunk + 1) * COLLIDERS_PER_CHUNK, (Int)list.m_colliders.size());
 
 	Int contactCount = 0;
@@ -2729,7 +2872,7 @@ void PartitionContactList::findChunk( Int chunk, void *context )
 	for (Int i = chunk * COLLIDERS_PER_CHUNK; i < end && roomForAll; ++i)
 	{
 		if (list.m_colliders[i] != NULL)
-			roomForAll = list.findContactsOf(list.m_colliders[i], touchesAgain, contacts, contactCount, notedTouches, notedCount, list.m_contactsPerChunk);
+			roomForAll = list.findContactsOf(list.m_colliders[i], contacts, contactCount, notedTouches, notedCount, list.m_contactsPerChunk);
 	}
 	list.m_chunkCounts[chunk] = roomForAll ? contactCount : -1;
 	list.m_chunkNotedTouches[chunk] = notedCount;
@@ -2751,11 +2894,15 @@ void PartitionContactList::findContacts()
 {
 	const Int chunks = ((Int)m_colliders.size() + COLLIDERS_PER_CHUNK - 1) / COLLIDERS_PER_CHUNK;
 	const Int moduleCount = (Int)ThePartitionManager->m_moduleArray.size();
-	const Int rows = JobSystem::workerCount() + 1;
 	m_chunkCounts.assign(chunks, 0);
 	m_chunkNotedTouches.assign(chunks, 0);
-	m_touchesAgain.assign((size_t)rows * moduleCount, FALSE);
+	if (m_touchesAgain.size() < (size_t)moduleCount)
+		m_touchesAgain = std::vector< std::atomic<Bool> >(moduleCount * 2);
+	for (Int i = 0; i < moduleCount; ++i)
+		m_touchesAgain[i].store(FALSE, std::memory_order_relaxed);
 	ThePartitionManager->prepareJobGathers();
+	m_crowdBodies.resize(moduleCount);
+	JobSystem::parallel_for(moduleCount, BODIES_PER_JOB, describeBodyJob, this);
 
 	Bool complete = FALSE;
 	while (!complete)
@@ -2773,27 +2920,20 @@ void PartitionContactList::findContacts()
 
 	m_colliders.clear();
 	takeNotedTouches();
-	lookAgainNextTick(moduleCount, rows);
+	lookAgainNextTick(moduleCount);
 }
 
 //-----------------------------------------------------------------------------
-/** Dirties, in the module array's order, every module any row of m_touchesAgain marks. */
-void PartitionContactList::lookAgainNextTick( Int moduleCount, Int rows )
+/** Dirties, in the module array's order, every module m_touchesAgain marks. */
+void PartitionContactList::lookAgainNextTick( Int moduleCount )
 {
-	UnsignedByte *anyRow = m_touchesAgain.data();
-	for (Int row = 1; row < rows; ++row)
-	{
-		const UnsignedByte *marks = anyRow + (size_t)row * moduleCount;
-		for (Int i = 0; i < moduleCount; ++i)
-			anyRow[i] |= marks[i];
-	}
 	const Int MODULES_AHEAD = 8;
 	const std::vector<PartitionData *> &modules = ThePartitionManager->m_moduleArray;
 	for (Int i = 0; i < moduleCount; ++i)
 	{
-		if (i + MODULES_AHEAD < moduleCount && anyRow[i + MODULES_AHEAD])
+		if (i + MODULES_AHEAD < moduleCount && m_touchesAgain[i + MODULES_AHEAD].load(std::memory_order_relaxed))
 			prefetchSpan(&modules[i + MODULES_AHEAD]->m_dirtyPlace, &modules[i + MODULES_AHEAD]->m_dirtyStatus);
-		if (anyRow[i])
+		if (m_touchesAgain[i].load(std::memory_order_relaxed))
 			modules[i]->makeDirty(false);
 	}
 }
@@ -2922,8 +3062,6 @@ PartitionManager::PartitionManager()
 {
 	m_moduleList = NULL;
 	m_moduleArrayHoles = 0;
-	for (Int s = 0; s < JOB_GATHER_SLOTS; ++s)
-		m_jobEpoch[s] = 0;
 	m_cellSize = m_cellSizeInv = 0.0f;
 	m_cellCountX = 0;
 	m_cellCountY = 0;
@@ -3160,6 +3298,7 @@ void PartitionManager::takeDirtyModuleJob( Int index, void *manager )
 	}
 	else if (hasMoved)
 	{
+		module->noteBodyInCells();
 		const Bool isInTheAir = module->m_object->isAirborneTarget();
 		if (isInTheAir || module->m_wasInTheAir)
 			module->invalidateShroudedStatusForAllPlayers();
@@ -3198,20 +3337,20 @@ void PartitionManager::update()
 		JobSystem::parallel_for((Int)m_takenOrder.size(), MODULES_PER_JOB, takeDirtyModuleJob, this);
 
 		TheContactList = &ctList;
-		m_queueingLooks = TRUE;
-		for (size_t i = 0; i < m_takenModules.size(); ++i)
 		{
-			const DirtyModule &taken = m_takenModules[i];
-			if (taken.m_changesCells)
-				taken.m_module->friend_updateCellsTouched();
+			LookBatch looks;
+			for (size_t i = 0; i < m_takenModules.size(); ++i)
+			{
+				const DirtyModule &taken = m_takenModules[i];
+				if (taken.m_changesCells)
+					taken.m_module->friend_updateCellsTouched();
 
-			// the update a load ends with only puts every object back in its cells: the collisions
-			// and the queued unlooks were the saved frame's, and the next frame does its own
-			if (taken.m_goesLooking && !m_cellsFromSave)
-				ctList.addCollider(taken.m_module);
+				// the update a load ends with only puts every object back in its cells: the collisions
+				// and the queued unlooks were the saved frame's, and the next frame does its own
+				if (taken.m_goesLooking && !m_cellsFromSave)
+					ctList.addCollider(taken.m_module);
+			}
 		}
-		m_queueingLooks = FALSE;
-		runQueuedLooks();
 
 		ctList.findContacts();
 		ctList.processContactList();
@@ -4189,7 +4328,7 @@ Bool PartitionManager::gatherFromJob( const Object *obj, Real maxDist, DistanceC
 		return FALSE;
 	Int *stamps = m_moduleArray.empty() ? NULL : &m_jobStamps[slot][0];
 	// ponytail: an Int epoch a thread wraps after two billion gathers, days of play; clear the stamps there if it ever matters
-	const Int epoch = ++m_jobEpoch[slot];
+	const Int epoch = ++m_jobEpoch[slot].m_count;
 
 	DistCalcProc distProc = theDistCalcProcs[dc];
 	const Coord3D *objPos = obj->getPosition();
@@ -5946,6 +6085,21 @@ void PartitionManager::doBlockedShroudReveal( SightingInfo *sighting, const Obje
 	m_queuedLooks.push_back( look );
 	if( !m_queueingLooks )
 		runQueuedLooks();
+}
+
+//-----------------------------------------------------------------------------
+PartitionManager::LookBatch::LookBatch( void ) : m_insideAnother( ThePartitionManager->m_queueingLooks )
+{
+	ThePartitionManager->m_queueingLooks = TRUE;
+}
+
+//-----------------------------------------------------------------------------
+PartitionManager::LookBatch::~LookBatch( void )
+{
+	if( m_insideAnother )
+		return;
+	ThePartitionManager->m_queueingLooks = FALSE;
+	ThePartitionManager->runQueuedLooks();
 }
 
 //-----------------------------------------------------------------------------

@@ -2525,6 +2525,37 @@ void W3DModelDraw::adjustTransformMtx(Matrix3D& mtx) const
 }
 
 //-------------------------------------------------------------------------------------------------
+void W3DModelDraw::startDrawPass()
+{
+	s_headlightDrawn = TRUE;
+	s_nightDrawn = TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** FALSE when this draw starts an animation or a ragdoll, moves particle systems on its bones or puts
+	* up a light: those reach the asset manager, the random stream or a list all the models share. */
+//-------------------------------------------------------------------------------------------------
+Bool W3DModelDraw::canDrawInJob() const
+{
+	const W3DModelDrawModuleData* data = getW3DModelDrawModuleData();
+	const Drawable* draw = getDrawable();
+	if (m_renderObject == NULL || m_curState == NULL
+		|| data->m_attachToDrawableBone.isNotEmpty() || data->m_particlesAttachedToAnimatedBones || data->m_landingGearSubObject.isNotEmpty()
+		|| m_needRecalcBoneParticleSystems
+		|| m_pauseAnimation == draw->getShouldAnimate(data->m_animationsRequirePower)
+		|| (m_ragdollWanted && (m_ragdollDying || m_ragdoll != NULL)))
+		return FALSE;
+
+	const Bool isLit = (m_hasHeadlights && !m_hideHeadlights) || draw->getModelConditionFlags().test(MODELCONDITION_NIGHT);
+	if (isLit)
+		return FALSE;
+
+	const Bool startsNextAnim = m_nextState != NULL || (m_whichAnimInCurState != -1
+		&& (m_curState->m_animations[m_whichAnimInCurState].isIdleAnim() || testFlagBit(m_curState->m_flags, RESTART_ANIM_WHEN_COMPLETE)));
+	return !startsNextAnim || !isAnimationComplete(m_renderObject);
+}
+
+//-------------------------------------------------------------------------------------------------
 void W3DModelDraw::doDrawModule(const Matrix3D* transformMtx)
 {
 	// update whether or not we should be animating.
@@ -2637,7 +2668,6 @@ void W3DModelDraw::doDrawModule(const Matrix3D* transformMtx)
 	// A vehicle on a night map lights what is in front of it (lightHeadlights).  Drawable::draw has
 	// already returned for anything hidden, stealthed or under the shroud, so an enemy's lamps never
 	// show where the enemy does not.  Rooftop lamps on buildings and aircraft lights stay beams only.
-	s_headlightDrawn = TRUE;
 	if (m_hasHeadlights && !m_hideHeadlights && m_renderObject && !m_renderObject->Is_Hidden()
 		&& DX8Wrapper::Supports_Per_Pixel_Lighting() && !TheGlobalData->m_classicGraphics)
 	{
@@ -2656,7 +2686,6 @@ void W3DModelDraw::doDrawModule(const Matrix3D* transformMtx)
 	// What lights up at night throws light round it (pickNightLights), on the same terms: the NIGHT
 	// condition both a night map and the day and night cycle set, the Direct3D 11 frame, not Classic.
 	// A drawable's modules draw one after the other, so its second one finds its first's light last.
-	s_nightDrawn = TRUE;
 	// The cap keeps the list bounded should no frame pick it up.
 	if (m_renderObject && !m_renderObject->Is_Hidden() && getDrawable()->getModelConditionFlags().test(MODELCONDITION_NIGHT)
 		&& s_nightLit.size() < 4096 && RenderLighting::LightsPerPixel() && !TheGlobalData->m_classicGraphics)
@@ -2827,6 +2856,11 @@ static void setPosedCull(const RenderObjClass *robj, Bool posed)
 		s_posedCullModels.erase(it);
 }
 
+Bool W3DModelDraw::isCulledByPose(const RenderObjClass *robj)
+{
+	return std::find(s_posedCullModels.begin(), s_posedCullModels.end(), robj) != s_posedCullModels.end();
+}
+
 //-------------------------------------------------------------------------------------------------
 /** A culled model is not drawn, and drawing is what moves its animation on, so setting its transform
 	* again (which marks the hierarchy stale) and asking for a bone poses it at the current frame
@@ -2834,7 +2868,7 @@ static void setPosedCull(const RenderObjClass *robj, Bool posed)
 //-------------------------------------------------------------------------------------------------
 Bool W3DModelDraw::getPosedBoundingSphere(RenderObjClass *robj, SphereClass &sphere)
 {
-	if (std::find(s_posedCullModels.begin(), s_posedCullModels.end(), robj) == s_posedCullModels.end())
+	if (!isCulledByPose(robj))
 		return FALSE;
 
 	const Int parts = robj->Get_Num_Sub_Objects();

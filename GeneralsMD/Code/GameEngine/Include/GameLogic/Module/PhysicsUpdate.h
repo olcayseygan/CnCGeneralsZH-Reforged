@@ -268,6 +268,8 @@ public:
 
 	void setIgnoreCollisionsWith(const Object* obj);
 	Bool isIgnoringCollisionsWith(ObjectID id) const;
+	/// physics' part of Object::isOrdinaryInCrowd
+	Bool isOrdinaryInCrowd() const { return m_pui == NULL && !getIsStunned() && m_ignoreCollisionsWith == INVALID_ID; }
 
 	inline Bool getAllowCollideForce() const { return getFlag(ALLOW_COLLIDE_FORCE); }
 

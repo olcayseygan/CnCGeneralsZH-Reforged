@@ -526,10 +526,17 @@ Object::Object( const ThingTemplate *tt, const ObjectStatusMaskType &objectStatu
 	}
 	m_collides = MSGNEW("ModulePtrs") CollideModuleInterface*[collideCount + 1];
 	CollideModuleInterface** curC = m_collides;
+	m_isSalvageCrate = FALSE;
+	m_collidesLikeAUnit = TRUE;
+	static const NameKeyType key_SquishCollide = NAMEKEY("SquishCollide");
 	for (BehaviorModule** m = m_behaviors; *m; ++m)
 	{
-		if (CollideModuleInterface* collide = (*m)->getCollide())
-			*curC++ = collide;
+		CollideModuleInterface* collide = (*m)->getCollide();
+		if (collide == NULL)
+			continue;
+		*curC++ = collide;
+		m_isSalvageCrate = m_isSalvageCrate || collide->isSalvageCrateCollide();
+		m_collidesLikeAUnit = m_collidesLikeAUnit && (*m == m_physics || (*m)->getModuleNameKey() == key_SquishCollide);
 	}
 	*curC = NULL;
 
@@ -2150,8 +2157,10 @@ Bool Object::isUnknownTo( Int playerIndex ) const
 	if( getTemplate()->isKindOf( KINDOF_ALWAYS_VISIBLE ) )
 		return FALSE;
 
-	if( Object_isPlanHiddenFrom( testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ), getConstructionPercent(),
-															 ThePlayerList->getNthPlayer( playerIndex )->getRelationship( getTeam() ) ) )
+	// whose it is, a map lookup, matters to a building going up alone, and the AI asks this of every gun on the map
+	const Bool underConstruction = testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION );
+	if( underConstruction && Object_isPlanHiddenFrom( underConstruction, getConstructionPercent(),
+																										ThePlayerList->getNthPlayer( playerIndex )->getRelationship( getTeam() ) ) )
 		return TRUE;
 
 	// carried inside something, the same as getShroudedStatus answers
@@ -2846,17 +2855,12 @@ TouchEffect Object::getTouchEffect( Object *other ) const
 }
 
 //-------------------------------------------------------------------------------------------------
-Bool Object::isSalvageCrate() const
+Bool Object::isOrdinaryInCrowd() const
 {
-	for( BehaviorModule** m = m_behaviors; *m; ++m )
-	{
-		CollideModuleInterface* collide = (*m)->getCollide();
-		if( collide && collide->isSalvageCrateCollide() )
-		{
-			return true;
-		}
-	}
-	return false;
+	return m_ai != NULL && m_physics != NULL && m_collidesLikeAUnit && !isEffectivelyDead()
+		&& !isKindOf( KINDOF_IMMOBILE ) && getContainedBy() == NULL && getTeam() != NULL && !getIsUndetectedDefector()
+		&& !testStatus( OBJECT_STATUS_PARACHUTING ) && !testStatus( OBJECT_STATUS_NO_COLLISIONS )
+		&& m_physics->isOrdinaryInCrowd() && m_ai->isOrdinaryInCrowd();
 }
 
 //-------------------------------------------------------------------------------------------------

@@ -1374,6 +1374,28 @@ void AISkirmishPlayer::checkQueuedTeams( void )
 	AIPlayer::checkQueuedTeams();
 }
 
+/** From this many computers on, this many Insane seats have their team pass in a frame; with fewer all of them do. */
+static const Int CROWDED_COMPUTERS = 16;
+static const Int TEAM_PASSES_A_FRAME = 4;
+
+/** The m_teamDelay an Insane seat waits for its next team pass: none with a handful of computers in the match, every
+	* eighth frame with 32, the seats taking turns.  32 of them choosing a team every frame were an eighth of a late
+	* tick.  A unit or a building coming off the line still calls the next pass at once. */
+static Int crowdedTeamDelay( Int playerIndex )
+{
+	Int computers = 0;
+	for( Int p = 0; p < ThePlayerList->getPlayerCount(); ++p )
+	{
+		const Player *player = ThePlayerList->getNthPlayer( p );
+		if( player->getPlayerType() == PLAYER_COMPUTER && player->isPlayerActive() )
+			++computers;
+	}
+	if( computers < CROWDED_COMPUTERS )
+		return 0;
+	const Int turns = computers / TEAM_PASSES_A_FRAME;
+	return turns - (Int)( ( TheGameLogic->getFrame() + playerIndex ) % turns );
+}
+
 //----------------------------------------------------------------------------------------------------------
 /**
  * See if it is time to start another ai team building.
@@ -1423,7 +1445,7 @@ void AISkirmishPlayer::doTeamBuilding( void )
 			} else if (runsOwnAI() && m_rating < AI_RATING_INSANE) {
 				m_teamDelay = 1 * LOGICFRAMES_PER_GAME_SECOND;
 			} else {
-				m_teamDelay = 0;
+				m_teamDelay = crowdedTeamDelay( m_player->getPlayerIndex() );
 			}
 			// Note that this timer gets shortcut when a unit or building is completed.
 		}

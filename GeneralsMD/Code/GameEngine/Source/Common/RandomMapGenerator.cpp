@@ -6046,8 +6046,11 @@ void RMGLayout::nudgeStarts( const std::vector<RMGStartCandidate>& candidates, c
 
 	std::vector<Int> walks;
 	startWalks( cost, walks );
+	/* The spread on a line of its own: walkSpread fills in nearLow, and in one sum with it the compiler is
+		free to read nearLow first. A profile-guided link did, and put a base of seed 5 three cells away. */
 	Int nearLow;
-	Real bestScore = walkSpread( walks, &nearLow ) + RMG_START_CLOSE_COST * (1.0f - (Real)nearLow / (Real)farthest);
+	Real bestScore = walkSpread( walks, &nearLow );
+	bestScore += RMG_START_CLOSE_COST * (1.0f - (Real)nearLow / (Real)farthest);
 
 	std::vector<char> tried( players, 0 );
 	for( Int attempt = 0; attempt < RMG_START_NUDGES; attempt++ )
@@ -6133,7 +6136,8 @@ void RMGLayout::nudgeStarts( const std::vector<RMGStartCandidate>& candidates, c
 		m_starts[seat].m_cellY = candidates[pick].m_cellY;
 		std::vector<Int> moved;
 		startWalks( cost, moved );
-		Real score = walkSpread( moved, &nearLow ) + RMG_START_CLOSE_COST * (1.0f - (Real)nearLow / (Real)farthest);
+		Real score = walkSpread( moved, &nearLow );
+		score += RMG_START_CLOSE_COST * (1.0f - (Real)nearLow / (Real)farthest);
 		if( score < bestScore )
 		{
 			bestScore = score;

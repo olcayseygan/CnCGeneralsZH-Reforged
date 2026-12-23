@@ -75,6 +75,8 @@ class FlowFieldEngine
 public:
 	static constexpr int32_t  kClusterSize       = 16;
 	static constexpr int32_t  kMaxPortalSpan     = 6;
+	static constexpr int32_t  kMaxClusterNodes   = 64;
+	static constexpr int32_t  kClusterWaysBatch  = 64;	///< clusters searched in one fork (layClusterWays)
 	static constexpr uint16_t kUnreachableCost   = 0xFFFF;
 	static constexpr uint16_t kMaxValidCost      = 0xFFFE;
 	static constexpr uint16_t kCardinalCost      = 10;
@@ -185,6 +187,8 @@ public:
 		FlowLocoClass locoClass,
 		FlowSampleAhead &ahead
 	) const;
+	/// the ground and the field ahead was worked out from are as they were
+	Bool sampleStands(const FlowSampleAhead &ahead) const;
 	/// TRUE with what sampleDirection would answer now, when nothing ahead was worked out from has changed; ahead is spent
 	Bool takeSampleAhead(
 		FlowSampleAhead &ahead,
@@ -265,6 +269,27 @@ private:
 		std::vector<uint8_t>      clusterDirty;
 	};
 
+	/// the cheapest way between two border nodes of one cluster, which from and to index in ClusterWays::nodes
+	struct ClusterWay
+	{
+		uint8_t  from;
+		uint8_t  to;
+		uint8_t  minClearance;
+		uint16_t cost;
+	};
+
+	/// one cluster whose nodes are joined up again, searched beside the others of its batch
+	struct ClusterWays
+	{
+		uint8_t loco;
+		int32_t cx;
+		int32_t cy;
+		int32_t nodeCount;
+		int32_t wayCount;
+		std::array<int32_t, kMaxClusterNodes> nodes;
+		std::array<ClusterWay, kMaxClusterNodes * (kMaxClusterNodes - 1) / 2> ways;
+	};
+
 	struct BridgeData
 	{
 		PathfindLayerEnum layer;
@@ -291,12 +316,17 @@ private:
 		std::atomic<UnsignedInt> lastUsedFrame;	///< takeSampleAhead stamps it from jobs
 		FlowGridRect      activeBounds;
 		Bool              fullMapComputed;
-		Bool              stale;	///< density or ground changed under it: still steered by, rebuilt in turn
+		Bool              stale;	///< density changed under it: still steered by, rebuilt in turn
+		uint32_t          groundEpoch;	///< topologyEpoch_ when the ground it covers last changed
+		uint32_t          layoutEpoch;	///< topologyEpoch_ its cells were laid out at
 		uint32_t          clusterCount;	///< clusters its last build laid out, what rebuilding it costs
 		uint32_t          revision = 0;	///< counts every time its cells were written, over all the goals the slot has held
 		std::vector<uint8_t>  clusterComputed;
 		std::vector<uint16_t> integration;
 		std::vector<uint8_t>  direction;
+
+		/// a building went up or came down on it since: steered by until it is laid out again, before any stale one
+		Bool groundMoved() const { return groundEpoch > layoutEpoch; }
 	};
 
 	/// what laying a field out works in, apart from the field
@@ -352,6 +382,7 @@ private:
 	uint32_t frameWork_;		///< clusters built since updateCongestion opened the frame's queue
 	uint32_t refreshCredit_;	///< clusters refreshStaleFields may still spend
 	int32_t  refreshCursor_;
+	int32_t  groundCursor_;	///< the slot beginGroundRefresh looks at first
 
 	std::array<std::vector<uint8_t>, FLOW_LOCO_CLASS_COUNT> cost_;
 	std::array<std::vector<uint8_t>, FLOW_LOCO_CLASS_COUNT> clearance_;
@@ -368,6 +399,8 @@ private:
 	UnsignedInt             lastCongestionDecayFrame_;
 	UnsignedInt             lastCongestionRefreshFrame_;
 	std::array<HpaLayer, FLOW_LOCO_CLASS_COUNT> hpaLayers_;
+	std::vector<ClusterWays> clusterWays_;	///< the clusters queued for the next fork, the first clusterWaysCount_ of them
+	int32_t                  clusterWaysCount_ = 0;
 	std::array<CachedField, kMaxCachedFields>   cache_;
 
 	BackgroundRefresh     refresh_;
@@ -422,7 +455,10 @@ private:
 		int32_t spanEnd,
 		uint8_t loco
 	);
-	void rebuildIntraClusterEdges(HpaLayer &layer, uint8_t loco, int32_t cx, int32_t cy);
+	void queueClusterWays(uint8_t loco, int32_t cx, int32_t cy);
+	void layClusterWays();
+	void findClusterWays(ClusterWays &work) const;	///< a job: reads the ground and the nodes, writes work alone
+	static void findClusterWaysJob(Int index, void *engine);
 
 	Bool findClusterCorridor(
 		uint8_t loco,
@@ -432,7 +468,8 @@ private:
 		int32_t goalCy,
 		std::vector<uint8_t> &outAllowedClusters,
 		int32_t *outFirstNode = nullptr,
-		int32_t *outLastNode = nullptr
+		int32_t *outLastNode = nullptr,
+		Bool searchNearToo = FALSE	///< search the graph for a start by the goal as well, not only take the clusters about the two
 	);
 
 	/// sampleDirection up to the field: TRUE when res needs none, else the cell the unit enters it by
@@ -448,8 +485,9 @@ private:
 		ICoord2D &outStart,
 		PathfindLayerEnum &outStartLayer
 	) const;
-	/// and from there on, for a start the field has reached
-	void sampleField(
+	/// and from there on, for a start the field has reached.  FALSE when the ground just ahead has shut since the
+	/// field was laid out: it needs a new layout before this unit can go by it
+	Bool sampleField(
 		const CachedField *field,
 		const Coord3D &unitPos,
 		const Coord3D &exactGoalPos,
@@ -469,7 +507,9 @@ private:
 		Bool &outCreated
 	);
 	void invalidateIntersectingFields(const FlowGridRect &dirty);
+	void noteGroundMoved(const FlowGridRect &dirty);
 	void markIntersectingFieldsStale(const FlowGridRect &dirty);
+	Bool beginGroundRefresh(UnsignedInt currentFrame);	///< TRUE when a field in use whose ground moved is being laid out again
 	Bool fieldTouches(const CachedField &cf, const FlowGridRect &dirty) const;
 	void beginRefresh(int32_t slot, UnsignedInt currentFrame);
 	void takeRefresh();	///< the new layout into its field, unless that was written or given away meanwhile
@@ -483,7 +523,8 @@ private:
 		CachedField &field,
 		int32_t startX,
 		int32_t startY,
-		PathfindLayerEnum startLayer
+		PathfindLayerEnum startLayer,
+		Bool searchNearToo = FALSE	///< findClusterCorridor's
 	);
 	/** growFromSeam: allowedClusters are new to a laid out field, and only they are searched, from the old
 		 field's edge at its costs as they stand; nothing the field already holds is written. */

@@ -373,12 +373,16 @@ public:
 	inline const PhysicsBehavior* getPhysics() const { return m_physics; }
 	/// no collide module but the physics (which is one), or none at all: a touch does only what physics makes of it
 	Bool isTouchedOnlyByPhysics() const { return m_collides[0] == NULL || (m_physics != NULL && m_collides[1] == NULL); }
+	/** A living unit on its own feet or wheels that nothing exempts from touching or being touched. What a
+		touch does to two of these turns on who moves, who can crush whom and how near they stand, and on
+		nothing else of either (PartitionContactList::passUntouched). It only reads. */
+	Bool isOrdinaryInCrowd() const;
 	void topple( const Coord3D *toppleDirection, Real toppleSpeed, UnsignedInt options );
 
 	UpdateModule* findUpdateModule(NameKeyType key) const { return (UpdateModule*)findModule(key); }
 	DamageModule* findDamageModule(NameKeyType key) const { return (DamageModule*)findModule(key); }
 
-	Bool isSalvageCrate() const;
+	Bool isSalvageCrate() const { return m_isSalvageCrate; }
 
 	//
 	// Find us our production update interface if we have one.  This method exists simply
@@ -923,6 +927,8 @@ private:
 	Byte													m_numTriggerAreasActive;
 	Bool													m_singleUseCommandUsed;
 	Bool													m_isReceivingDifficultyBonus;
+	Bool													m_isSalvageCrate;				///< one of m_collides is a salvage crate's; fixed once the modules are made
+	Bool													m_collidesLikeAUnit;		///< m_collides holds nothing but the physics and a SquishCollide; fixed likewise
 
 };  // end class Object
 

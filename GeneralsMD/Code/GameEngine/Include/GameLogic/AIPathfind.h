@@ -191,10 +191,6 @@ private:
 
 };
 
-// this doesn't actually seem to be a particularly useful win, 
-// performance-wise, so I didn't enable it. (srj)
-#define NO_CPOP_STARTS_FROM_PREV_SEG
-
 struct ClosestPointOnPathInfo
 {
 	Real								distAlongPath;
@@ -233,6 +229,10 @@ public:
 	/** For a job, before the tick's first update: asks the flow field what computePointOnPath is about
 			to, and keeps the answer until it does. */
 	void sampleFlowFieldAhead( const Object *obj );
+
+	/** For a job, before the tick's first update: works out what computePointOnPath will be asked for on a route
+			of nodes, off the units as they stand then, and keeps the answer until it is. */
+	void findPointOnRouteAhead( const Object *obj, const LocomotorSet &locomotorSet );
 
 	/** Whether every computePointOnPath of this tick, from pos, finds its answer kept in the path: a point on the
 			ground with more than leastToGo of the route behind it. */
@@ -302,7 +302,13 @@ protected:
 	/// whether a unit now at pos may steer by the point the flow field last gave, and how far it has driven since
 	Bool lastFlowPointStillDoes( const Coord3D &pos, Real &drivenSqr ) const;
 
-	PathNode*		m_path;															///< The list of PathNode objects that define the path
+	/// the same of a route of nodes: into out, the last point as a unit now at pos sees it
+	Bool reuseLastRoutePoint( const Coord3D &pos, ClosestPointOnPathInfo &out ) const;
+
+	/// computePointOnPath with nothing remembered, for a route of nodes; it writes nothing but out, so a job may ask
+	void findPointOnRoute( const Object *obj, const LocomotorSet &locomotorSet, const Coord3D &pos, ClosestPointOnPathInfo &out ) const;
+
+	PathNode*		m_path;														///< The list of PathNode objects that define the path
 	PathNode*		m_pathTail;
 	Bool				m_isOptimized;											///< True if the path has been optimized
 	Bool				m_blockedByAlly;										///< An ally needs to move off of this path.
@@ -317,6 +323,15 @@ protected:
 	PathfindLayerEnum				m_flowGoalLayer;
 	UnsignedByte						m_flowLocoClass;
 	FlowSampleAhead					m_flowAhead;						///< not saved: a sample nobody worked out ahead is worked out when asked for
+
+	/// findPointOnRouteAhead's answer; not saved, since it is good for the frame it was worked out on alone
+	struct RoutePointAhead
+	{
+		UnsignedInt							frame = FOREVER;
+		Coord3D									pos;
+		ClosestPointOnPathInfo	point;
+	};
+	RoutePointAhead					m_routeAhead;
 };
 
 //----------------------------------------------------------------------------------------------------------
@@ -731,10 +746,40 @@ inline Int Pathfinder_queueCellBudget( Int perFrame, Int depth, Bool humanWaitsO
 	return budget;
 }
 
+/* The goals nothing gets into, and how near the last search of the open map got to each.  A computer builds
+	 round its own rally point, and every tank off that line then asked for the same cell and flooded the map
+	 again to stop where the one before it stopped: over a late match of 32 Insane computers six thousand such
+	 floods for a handful of goals, with the rest of the path queue waiting behind them. */
+class ShutInGoals
+{
+public:
+	ShutInGoals( void ) { clear(); }
+	void clear( void );
+	/// a search for the cell by a unit of this movement class ended at nearest, on this frame
+	void note( const ICoord2D &goal, Int locoClass, const Coord3D &nearest, UnsignedInt frame );
+	/// where the last search for it ended, NULL when none did in the last SECONDS_KEPT of game time
+	const Coord3D *find( const ICoord2D &goal, Int locoClass, UnsignedInt frame ) const;
+	void xfer( Xfer *xfer );
+
+	/// a wall that opens in the meantime is found by the flow field, which is always asked first
+	enum { SECONDS_KEPT = 30, GOALS_KEPT = 32 };
+
+private:
+	struct Entry
+	{
+		ICoord2D goal;
+		Int locoClass;
+		Coord3D nearest;
+		UnsignedInt until;		///< the first frame it no longer counts; 0 for an entry never used
+	};
+	Entry m_entries[ GOALS_KEPT ];
+	Int m_oldest;						///< the entry the next new goal takes
+};
+
 struct TCheckMovementInfo;
 
-/** 
- * This class is a helper class for zone manager.  It maintains information regarding the 
+/**
+ * This class is a helper class for zone manager.  It maintains information regarding the
  * LocomotorSurfaceTypeMask equivalencies within a ZONE_BLOCK_SIZE x ZONE_BLOCK_SIZE area of 
  * cells.  This is used in hierarchical pathfinding to find the best coarse path at the 
  * block level.
@@ -1095,6 +1140,24 @@ struct PathClaim
 	UnsignedShort	m_weight;		///< in halves
 };
 
+/// what a unit asks findAttackPath for: somewhere it can shoot its victim, or the ground at victimPos, from
+struct AttackPathRequest
+{
+	const Object				*attacker;
+	const LocomotorSet	*locomotorSet;
+	const Object				*victim;					///< NULL when the target is a point on the ground
+	Coord3D							victimPos;
+	const Weapon				*weapon;
+	ObjectID						ignoredObstacle;
+
+	Bool isSameAs( const AttackPathRequest &other ) const
+	{
+		return attacker == other.attacker && victim == other.victim && weapon == other.weapon &&
+			ignoredObstacle == other.ignoredObstacle &&
+			victimPos.x == other.victimPos.x && victimPos.y == other.victimPos.y && victimPos.z == other.victimPos.z;
+	}
+};
+
 /**
  * The pathfinding services interface provides access to the 3 expensive path find calls:
  * findPath, findClosestPath, and findAttackPath.
@@ -1266,6 +1329,7 @@ public:
 		UnsignedByte locoClass,
 		FlowSampleAhead &ahead
 	) const;
+	Bool flowSampleStands( const FlowSampleAhead &ahead ) const { return m_flowField && m_flowField->sampleStands( ahead ); }
 
 	Bool findBrokenBridge(const LocomotorSet &locomotorSet, const Coord3D *from, const Coord3D *to, ObjectID *bridgeID);
 
@@ -1393,6 +1457,13 @@ protected:
 	void closeSearch( void );						///< hand back the lists of the main search that just ended
 	struct QueueServer;									///< processPathfindQueue's side of Pathfinder_servePathQueues
 	Bool serveQueuedRequest( PathRequestRing &ring, UnsignedInt now );	///< answer ring.front(); FALSE when its search stopped
+	struct AttackSearch;								///< one search for a place to shoot from, on scratch of its own
+	static void attackSearchJob( Int index, void *pathfinder );
+	AttackSearch &attackSearchFor( const AttackPathRequest &request );	///< its search, run by now, with the batch behind it when nobody had
+	void runAttackSearches( const AttackPathRequest &first );	///< search for first and the attack paths queued behind it, side by side
+	void noteAttackSearches( const AttackSearch *searches, Int count );	///< the counters a job may not touch
+	Path *buildAttackPath( const AttackSearch &search );
+	PathfindCell *stripBlockedCells( const Object *obj, LocomotorSurfaceTypeMask surfaces, PathfindCell *goalCell, Int radius, Bool centerInCell );
 	Path *findHierarchicalPath( Bool isHuman, const LocomotorSet& locomotorSet, const Coord3D *from, const Coord3D *to, Bool crusher, Bool preferRoads = false);	
 	Path *findClosestHierarchicalPath( Bool isHuman, const LocomotorSet& locomotorSet, const Coord3D *from, const Coord3D *to, Bool crusher, Bool preferRoads = false);	
 	Path *internal_findHierarchicalPath( Bool isHuman, const LocomotorSurfaceTypeMask locomotorSurface, const Coord3D *from, const Coord3D *to, Bool crusher, Bool closestOK, Int cellCap = 0, Bool preferRoads = false);	///< cellCap 0 searches every block
@@ -1420,15 +1491,16 @@ protected:
 	void adjustCoordToCell(Int cellX, Int cellY, Bool centerInCell, Coord3D &pos, PathfindLayerEnum layer);
 	Bool checkDestination(const Object *obj, Int cellX, Int cellY, PathfindLayerEnum layer, Int iRadius, Bool centerInCell);
 	Bool checkForMovement(const Object *obj, TCheckMovementInfo &info);
+	Bool findMovementBlockers(const Object *obj, TCheckMovementInfo &info);	///< checkForMovement without the counter, so a job may ask it
+	static Bool isCellPassable( Bool isCrusher, LocomotorSurfaceTypeMask acceptableSurfaces, const PathfindCell *cell, ObjectID ignoredObstacle );
 	Bool segmentIntersectsTallBuilding(const PathNode *curNode, PathNode *nextNode,  
 		ObjectID ignoreBuilding, Coord3D *insertPos1, Coord3D *insertPos2, Coord3D *insertPos3);	///< Return true if the straight line between the given points intersects a tall building.
 	Bool circleClipsTallBuilding(const Coord3D *from, const Coord3D *to, Real radius, ObjectID ignoreBuilding, Coord3D *adjustTo);	///< Return true if the circle at the end of the line between the given points intersects a tall building.
 
-	enum {NO_ATTACK=0};
 	Int examineNeighboringCells(PathfindCell *parentCell, PathfindCell *goalCell,
-										const LocomotorSet& locomotorSet, Bool isHumanPlayer, 
+										const LocomotorSet& locomotorSet, Bool isHumanPlayer,
 										Bool centerInCell, Int radius, const ICoord2D &startCellNdx,
-										const Object *obj, Int attackDistance);
+										const Object *obj);
 
  	Bool pathDestination( Object *obj, const LocomotorSet& locomotorSet, Coord3D *dest, 
 		PathfindLayerEnum layer, const Coord3D *groupDest);	///< Checks cost between given locations
@@ -1473,11 +1545,6 @@ protected:
 	void classifyUnitFootprint( Object *obj, Bool insert, Bool remove, Bool update );	/** Classify the cells under the given object If 'insert' is true, object is being added */
 	/// Convert world coordinate to array index
 	void worldToGrid( const Coord3D *pos, ICoord2D *cellIndex );
-
-	Bool evaluateCell(PathfindCell* newCell, PathfindCell *parentCell,
-									const LocomotorSet& locomotorSet, 
-									 Bool centerInCell, Int radius, 
-									 const Object *obj, Int attackDistance);
 
 	Path *buildActualPath( const Object *obj, LocomotorSurfaceTypeMask acceptableSurfaces, 
 		const Coord3D *fromPos, PathfindCell *goalCell, Bool center, Bool blocked );	///< Work backwards from goal cell to construct final path
@@ -1621,6 +1688,15 @@ private:
 	std::vector<bool>	m_isQueuedForPath;
 	Int						m_cumulativeCellsAllocated;
 	Int						m_queueCellBudget;		///< this frame's cells for the queue (Pathfinder_queueCellBudget), set each frame from the queue
+	Int						m_queueRequestsLeft;	///< requests this frame's cap still lets start
+
+	/* Attack paths are nine in ten of the cells a big battle searches, and one search has nothing to do
+		 with the next, so the queue runs them a batch at a time on the job pool and hands each unit its
+		 answer at its turn (attackSearchFor).  A batch is served whole, however few cells the frame has
+		 left, and nothing of it outlives the frame: a save never has to know. */
+	std::vector<AttackSearch> m_attackSearches;		///< the batch's scratch, made with the first one
+	Int						m_attackSearchCount;		///< searches in the running batch
+	Int						m_attackSearchesUnserved;	///< of those, the units whose turn has not come
 
 	/* The main cell search's state, kept here rather than on the stack so a search that runs out of
 		 the queue's cells for the frame can stop and carry on from the same cell next frame.  At most
@@ -1650,6 +1726,9 @@ private:
 		Bool startDirValid;
 	};
 	ResumableSearch m_search;
+	ShutInGoals		m_shutInGoals;
+	void noteShutInGoal( const Object *obj, const LocomotorSet& locomotorSet );	///< m_search flooded the open map for its goal and gave up
+	Path *pathTowardShutInGoal( Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from, const Coord3D *rawTo );	///< by the flow field to where the last such flood ended, NULL when there is none
 	ObjectID			m_queueOwnerID;		///< the unit whose turn in the queue is running, INVALID_ID outside it
 
 	/* A stopped search as the save holds it (xfer, version 4).  The load keeps it here until

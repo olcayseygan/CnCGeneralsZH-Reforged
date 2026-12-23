@@ -1825,13 +1825,12 @@ unsigned DX8TextureCategoryClass::Add_Mesh(
 
 namespace {
 
-// One mesh a group may take, sorted by what one draw of a group shares: the model's polygons, the scale's
-// normalising and the light as Set_Light_Environment hands it over, carried here as a hash and compared
-// in full only between neighbours (point lights, which carry their object's centre, are never grouped).
+// One mesh a group may take, and what one draw of a group shares: the model's polygons, the scale's
+// normalising and the light as Set_Light_Environment hands it over (point lights, which carry their
+// object's centre, are never grouped).
 struct InstanceCandidate
 {
 	DX8PolygonRendererClass * Renderer;
-	unsigned long long LightHash;
 	int BaseVertexOffset;
 	int Scaled;
 	unsigned DrawEffect;	///< none, or a unit's contrast, which one draw of a group shares
@@ -1840,25 +1839,36 @@ struct InstanceCandidate
 	const float * World;
 };
 
-bool instance_candidate_less(const InstanceCandidate & left, const InstanceCandidate & right)
+// The candidates in the order they are grouped in: by a hash of all a group shares, which is compared in
+// full only between neighbours, then as they were queued.
+struct InstanceOrder
 {
-	if (left.Renderer != right.Renderer) return left.Renderer < right.Renderer;
-	if (left.LightHash != right.LightHash) return left.LightHash < right.LightHash;
-	if (left.BaseVertexOffset != right.BaseVertexOffset) return left.BaseVertexOffset < right.BaseVertexOffset;
-	if (left.Scaled != right.Scaled) return left.Scaled < right.Scaled;
-	if (left.DrawEffect != right.DrawEffect) return left.DrawEffect < right.DrawEffect;
-	return left.TaskIndex < right.TaskIndex;
+	unsigned long long GroupHash;
+	unsigned Candidate;
+};
+
+bool instance_order_less(const InstanceOrder & left, const InstanceOrder & right)
+{
+	return left.GroupHash != right.GroupHash ? left.GroupHash < right.GroupHash : left.Candidate < right.Candidate;
 }
 
 const unsigned long long FNV_OFFSET = 14695981039346656037ull;
 const unsigned long long FNV_PRIME = 1099511628211ull;
 
+// FNV-1a a word at a time rather than a byte: the light alone is some twenty words a mesh
+void hash_word(unsigned long long & hash, unsigned long long word)
+{
+	hash = (hash ^ word) * FNV_PRIME;
+}
+
 void hash_floats(unsigned long long & hash, const Vector3 & value)
 {
-	const unsigned char * bytes = reinterpret_cast<const unsigned char *>(&value);
-	for (unsigned index = 0; index < sizeof(Vector3); ++index) {
-		hash = (hash ^ bytes[index]) * FNV_PRIME;
-	}
+	unsigned words[3];
+	static_assert(sizeof(words) == sizeof(Vector3), "a Vector3 is three floats");
+	memcpy(words, &value, sizeof(words));
+	hash_word(hash, words[0]);
+	hash_word(hash, words[1]);
+	hash_word(hash, words[2]);
 }
 
 bool same_light(const LightEnvironmentClass & left, const LightEnvironmentClass & right)
@@ -1881,7 +1891,7 @@ bool same_light(const LightEnvironmentClass & left, const LightEnvironmentClass 
 
 bool same_group(const InstanceCandidate & left, const InstanceCandidate & right)
 {
-	return left.Renderer == right.Renderer && left.LightHash == right.LightHash
+	return left.Renderer == right.Renderer
 		&& left.BaseVertexOffset == right.BaseVertexOffset && left.Scaled == right.Scaled
 		&& left.DrawEffect == right.DrawEffect
 		&& same_light(*left.Light, *right.Light);
@@ -1889,7 +1899,8 @@ bool same_group(const InstanceCandidate & left, const InstanceCandidate & right)
 
 // A mesh this pass draws as nothing but its world and its light: no camera facing, no skin, no sorting,
 // no look but a unit's contrast, which carries no number of its own, no alpha or material override.
-bool fill_instance_candidate(MeshClass * mesh, DX8PolygonRendererClass * renderer, InstanceCandidate & candidate)
+bool fill_instance_candidate(MeshClass * mesh, DX8PolygonRendererClass * renderer, InstanceCandidate & candidate,
+	unsigned long long & group_hash)
 {
 	MeshModelClass * model = mesh->Peek_Model();
 	const unsigned draw_effect = mesh->Get_Draw_Effect();
@@ -1915,18 +1926,23 @@ bool fill_instance_candidate(MeshClass * mesh, DX8PolygonRendererClass * rendere
 		hash_floats(hash, light->Get_Light_Diffuse(index));
 	}
 	candidate.Renderer = renderer;
-	candidate.LightHash = hash;
 	candidate.BaseVertexOffset = mesh->Get_Base_Vertex_Offset();
 	candidate.Scaled = mesh->Get_ObjectScale() != 1.0f;
 	candidate.DrawEffect = draw_effect;
 	candidate.Light = light;
 	candidate.World = mesh->Is_Transform_Identity() ? NULL : reinterpret_cast<const float *>(&mesh->Get_Transform());
+	hash_word(hash, reinterpret_cast<size_t>(renderer));
+	hash_word(hash, (unsigned)candidate.BaseVertexOffset);
+	hash_word(hash, (unsigned)candidate.Scaled);
+	hash_word(hash, draw_effect);
+	group_hash = hash;
 	return true;
 }
 
 // The category's tasks as walked, a drawn one put to NULL; the list is laid again from it.
 std::vector<PolyRenderTaskClass *> _CategoryTasks;
 std::vector<InstanceCandidate> _InstanceCandidates;
+std::vector<InstanceOrder> _InstanceOrder;
 std::vector<const float *> _InstanceWorlds;
 
 }
@@ -1950,6 +1966,7 @@ void DX8TextureCategoryClass::Render_Instanced(void)
 
 	_CategoryTasks.clear();
 	_InstanceCandidates.clear();
+	_InstanceOrder.clear();
 	// Render's own walk drops or cuts at whatever is not plainly this frame's task; past a foreign one
 	// nothing is read, and it stays where the laid list ends.
 	PolyRenderTaskClass * past_walk = render_task_head;
@@ -1963,16 +1980,19 @@ void DX8TextureCategoryClass::Render_Instanced(void)
 			continue;
 		}
 		InstanceCandidate candidate;
-		if (!fill_instance_candidate(mesh, renderer, candidate)) {
+		InstanceOrder order;
+		if (!fill_instance_candidate(mesh, renderer, candidate, order.GroupHash)) {
 			continue;
 		}
 		candidate.TaskIndex = (unsigned)(_CategoryTasks.size() - 1);
+		order.Candidate = (unsigned)_InstanceCandidates.size();
 		_InstanceCandidates.push_back(candidate);
+		_InstanceOrder.push_back(order);
 	}
 	if (_InstanceCandidates.size() < 2) {
 		return;
 	}
-	std::sort(_InstanceCandidates.begin(), _InstanceCandidates.end(), instance_candidate_less);
+	std::sort(_InstanceOrder.begin(), _InstanceOrder.end(), instance_order_less);
 
 	// The view and the projection the instances are multiplied by are the backend's once applied.
 	DX8Wrapper::Apply_Render_State_Changes();
@@ -1982,17 +2002,18 @@ void DX8TextureCategoryClass::Render_Instanced(void)
 
 	bool any_drawn = false;
 	size_t begin = 0;
-	while (begin < _InstanceCandidates.size()) {
+	while (begin < _InstanceOrder.size()) {
+		const InstanceCandidate & key = _InstanceCandidates[_InstanceOrder[begin].Candidate];
 		size_t end = begin + 1;
-		while (end < _InstanceCandidates.size() && same_group(_InstanceCandidates[begin], _InstanceCandidates[end])) {
+		while (end < _InstanceOrder.size() && _InstanceOrder[end].GroupHash == _InstanceOrder[begin].GroupHash
+				&& same_group(key, _InstanceCandidates[_InstanceOrder[end].Candidate])) {
 			++end;
 		}
 		if (end - begin >= 2) {
 			_InstanceWorlds.clear();
 			for (size_t index = begin; index < end; ++index) {
-				_InstanceWorlds.push_back(_InstanceCandidates[index].World);
+				_InstanceWorlds.push_back(_InstanceCandidates[_InstanceOrder[index].Candidate].World);
 			}
-			const InstanceCandidate & key = _InstanceCandidates[begin];
 			MeshClass * mesh = _CategoryTasks[key.TaskIndex]->Peek_Mesh();
 			DX8Wrapper::Set_Light_Environment(mesh->Get_Lighting_Environment());
 			if (key.Scaled) {
@@ -2022,7 +2043,7 @@ void DX8TextureCategoryClass::Render_Instanced(void)
 			if (drawn) {
 				any_drawn = true;
 				for (size_t index = begin; index < end; ++index) {
-					PolyRenderTaskClass *& task = _CategoryTasks[_InstanceCandidates[index].TaskIndex];
+					PolyRenderTaskClass *& task = _CategoryTasks[_InstanceCandidates[_InstanceOrder[index].Candidate].TaskIndex];
 					delete task;
 					task = NULL;
 				}
@@ -2728,6 +2749,7 @@ struct ShadowCasterGroup
 struct ShadowCasterInstance
 {
 	MeshClass * Mesh;					// a reference each, as a render task holds
+	MeshModelClass * Model;			// the mesh's, so the join does not wait for ten thousand meshes to arrive
 	unsigned Group;
 	const float * World;				// the Matrix3D's rows, NULL for an identity world
 	unsigned FirstBone;
@@ -2966,10 +2988,11 @@ static ShadowCasterInstance Take_Shadow_Caster_Instance(MeshClass * mesh, Shadow
 	mesh->Add_Ref();
 	ShadowCasterInstance instance;
 	instance.Mesh = mesh;
+	instance.Model = mesh->Peek_Model();
 	instance.Group = 0;
 	instance.World = NULL;
 	instance.FirstBone = 0;
-	if (!mesh->Peek_Model()->Get_Flag(MeshGeometryClass::SKIN)) {
+	if (!instance.Model->Get_Flag(MeshGeometryClass::SKIN)) {
 		if (!mesh->Is_Transform_Identity()) {
 			instance.World = reinterpret_cast<const float *>(&mesh->Get_Transform());
 		}
@@ -3120,7 +3143,7 @@ void DX8MeshRendererClass::Join_Shadow_Caster_Chunks(RenderInfoClass & rinfo)
 		const unsigned first_bone = (unsigned)_ShadowCasterBones.Rows.size();
 		_ShadowCasterBones.Rows.insert(_ShadowCasterBones.Rows.end(), chunk.Bones.Rows.begin(), chunk.Bones.Rows.end());
 		for (ShadowCasterInstance instance : chunk.Instances) {
-			const int group = Shadow_Caster_Group_Of(instance.Mesh->Peek_Model());
+			const int group = Shadow_Caster_Group_Of(instance.Model);
 			if (group < 0) {
 				instance.Mesh->Render(rinfo);
 				instance.Mesh->Release_Ref();
@@ -3140,6 +3163,19 @@ void DX8MeshRendererClass::Join_Shadow_Caster_Chunks(RenderInfoClass & rinfo)
 		chunk.LightMeshes = 0;
 	}
 	_ShadowCasterChunkCount = 0;
+}
+
+static const int SHADOW_CASTERS_PER_CLAIM = 256;
+
+/* Gives a drawn caster's reference back unless it is the last one: destroying a mesh is not a job's
+	 to do, so that one keeps its place in the list. */
+static void Release_Shared_Shadow_Caster(int index, void *)
+{
+	ShadowCasterInstance & instance = _ShadowCasterInstances[index];
+	if (instance.Mesh->Num_Refs() > 1) {
+		instance.Mesh->Release_Ref();
+		instance.Mesh = NULL;
+	}
 }
 
 void DX8MeshRendererClass::Flush_Shadow_Casters()
@@ -3312,8 +3348,11 @@ void DX8MeshRendererClass::Flush_Shadow_Casters()
 		}
 	}
 
-	for (size_t index = 0; index < _ShadowCasterInstances.size(); ++index) {
-		_ShadowCasterInstances[index].Mesh->Release_Ref();
+	SortingRendererClass::Parallel_For((int)count, SHADOW_CASTERS_PER_CLAIM, Release_Shared_Shadow_Caster, NULL);
+	for (const ShadowCasterInstance & instance : _ShadowCasterInstances) {
+		if (instance.Mesh != NULL) {
+			instance.Mesh->Release_Ref();
+		}
 	}
 	Clear_Shadow_Casters();
 }

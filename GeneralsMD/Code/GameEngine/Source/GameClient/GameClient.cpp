@@ -1431,24 +1431,36 @@ void GameClient::update( void )
 	GameEngine_notePark( PARK_UI, parkStart );
 }  // end update
 
-/// a drawable iterateDrawablesInRegion passes over; no region takes in everything
-static Bool standsOutsideRegion( Drawable *draw, void *context )
+/// what iterateDrawablesInRegion's walk goes by; no region takes in everything
+struct RegionWalk
 {
-	const Region3D *region = static_cast<const Region3D *>( context );
+	const Region3D *region;
+	GameClient::DrawableJob tryInJob;
+	void *userData;
+};
+
+/// a drawable iterateDrawablesInRegion passes over: outside the region, or done here
+static Bool needsNoCall( Drawable *draw, void *context )
+{
+	const RegionWalk &walk = *static_cast<const RegionWalk *>( context );
+	const Region3D *region = walk.region;
 	const Coord3D pos = *draw->getPosition();
-	return region != NULL &&
+	if( region != NULL &&
 		!(pos.x >= region->lo.x && pos.x <= region->hi.x &&
 			pos.y >= region->lo.y && pos.y <= region->hi.y &&
-			pos.z >= region->lo.z && pos.z <= region->hi.z);
+			pos.z >= region->lo.z && pos.z <= region->hi.z) )
+		return TRUE;
+	return walk.tryInJob != NULL && walk.tryInJob( draw, walk.userData );
 }
 
 /** -----------------------------------------------------------------------------------------------
  * Call the given callback function for each object contained within the given region.
  */
-void GameClient::iterateDrawablesInRegion( Region3D *region, GameClientFuncPtr userFunc, void *userData )
+void GameClient::iterateDrawablesInRegion( Region3D *region, GameClientFuncPtr userFunc, void *userData, DrawableJob tryInJob )
 {
+	RegionWalk walk = { region, tryInJob, userData };
 	// a copy: the callback may walk the drawables itself, and the walk keeps one list
-	const std::vector<DrawableID> inside = walkDrawablesInJobs( WALK_PLACES, standsOutsideRegion, region );
+	const std::vector<DrawableID> inside = walkDrawablesInJobs( tryInJob ? WALK_OBJECTS : WALK_PLACES, needsNoCall, &walk );
 	for( const DrawableID id : inside )
 	{
 		Drawable *draw = findDrawableByID( id );

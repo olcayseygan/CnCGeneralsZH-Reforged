@@ -344,6 +344,13 @@ void W3DTankDraw::onRenderObjRecreated(void)
 }
 
 //-------------------------------------------------------------------------------------------------
+Bool W3DTankDraw::canDrawInJob() const
+{
+	// a new model has its treads looked up in the asset manager's meshes
+	return getRenderObject() == m_prevRenderObj && W3DModelDraw::canDrawInJob();
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Map behavior states into W3D animations. */
 //-------------------------------------------------------------------------------------------------
 void W3DTankDraw::doDrawModule(const Matrix3D* transformMtx)

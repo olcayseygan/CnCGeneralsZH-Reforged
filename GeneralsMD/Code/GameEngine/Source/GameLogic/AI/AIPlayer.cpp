@@ -659,10 +659,9 @@ m_role(AIROLE_AGGRESSIVE)
 	m_groundFromBaseBridges = 0;
 	m_groundThreatsBridges = 0;
 	m_factoryAnswers = NULL;
+	m_walkUpCount = NULL;
 	m_groundFromBaseWalk = 0;
-	m_groundFromBaseAsked = FALSE;
 	m_groundThreatsWalk = 0;
-	m_groundThreatsAsked = FALSE;
 	m_groundFloodKind = 0;		// GROUND_FLOOD_NONE
 	m_groundFloodColumn = -1;
 	m_groundFloodBridges = 0;
@@ -1056,30 +1055,21 @@ void AIPlayer::queueSupplyTruck( void )
 	if (truckInQueue) {
 		return; // already building a supply truck.
 	}
-	Int totalHarvesters = 0;
 
-	// See how many harvesters we have servicing this supply src.
-	// Scan my units.
-	Player::PlayerTeamList::const_iterator it;
-	for (it = m_player->getPlayerTeams()->begin(); it != m_player->getPlayerTeams()->end(); ++it) {
-		for (DLINK_ITERATOR<Team> iter = (*it)->iterate_TeamInstanceList(); !iter.done(); iter.advance()) {
-			Team *team = iter.cur();
-			if (!team) {
-				continue;
-			}			
-			for (DLINK_ITERATOR<Object> objIter = team->iterate_TeamMemberList(); !objIter.done(); objIter.advance()) {
-				Object *obj = objIter.cur();
-				if (!obj)  continue;
+	// Our gatherers, read once for the count and for every center below: dock orders move none of them to another
+	// team, and an Insane seat asked every unit it owns again for each of a dozen centers, every frame.
+	std::vector<Object *> gatherers;
+	for (Player::PlayerTeamList::const_iterator proto = m_player->getPlayerTeams()->begin(); proto != m_player->getPlayerTeams()->end(); ++proto) {
+		for (DLINK_ITERATOR<Team> team = (*proto)->iterate_TeamInstanceList(); !team.done(); team.advance()) {
+			for (DLINK_ITERATOR<Object> member = team.cur()->iterate_TeamMemberList(); !member.done(); member.advance()) {
+				Object *obj = member.cur();
 				if (!obj->isKindOf(KINDOF_HARVESTER) || isDutyChinook(obj) || obj->getID() == m_lentChinook) continue;
-				if (!obj->getAI()) continue;
-
-				SupplyTruckAIInterface* supplyTruckAI = obj->getAI()->getSupplyTruckAIInterface();
-				if( supplyTruckAI )	{
-					totalHarvesters++;
-				}
+				if (obj->getAI() && obj->getAI()->getSupplyTruckAIInterface())
+					gatherers.push_back(obj);
 			}
 		}
 	}
+	const Int totalHarvesters = (Int)gatherers.size();
 
 	enum { WORKING_UNCOUNTED = -1 };
 	enum { GUNS_UNASKED = -1 };	///< a center's supplyCenterUnderAirGuns not asked yet
@@ -1115,37 +1105,19 @@ void AIPlayer::queueSupplyTruck( void )
 				Int underAirGuns = GUNS_UNASKED;
 				Int curGatherers = 0;
 				// See how many harvesters we have servicing this supply src.
-				// Scan my units.
-				Player::PlayerTeamList::const_iterator it;
-				for (it = m_player->getPlayerTeams()->begin(); it != m_player->getPlayerTeams()->end(); ++it) {
-					for (DLINK_ITERATOR<Team> iter = (*it)->iterate_TeamInstanceList(); !iter.done(); iter.advance()) {
-						Team *team = iter.cur();
-						if (!team) {
-							continue;
-						}			
-						for (DLINK_ITERATOR<Object> objIter = team->iterate_TeamMemberList(); !objIter.done(); objIter.advance()) {
-							Object *obj = objIter.cur();
-							if (!obj)  continue;
-							if (!obj->isKindOf(KINDOF_HARVESTER) || isDutyChinook(obj) || obj->getID() == m_lentChinook) continue;
-							if (!obj->getAI()) continue;
-
-							SupplyTruckAIInterface* supplyTruckAI = obj->getAI()->getSupplyTruckAIInterface();
-							if( supplyTruckAI )	{
-								ObjectID dock = supplyTruckAI->getPreferredDockID();
-								if (dock == supplyCenter->getID()) {
-									curGatherers++;
-									if (!supplyTruckAI->isCurrentlyFerryingSupplies() && obj->isKindOf(KINDOF_AIRCRAFT) && underAirGuns == GUNS_UNASKED)
-										underAirGuns = supplyCenterUnderAirGuns( supplyCenter );
-									if (!supplyTruckAI->isCurrentlyFerryingSupplies() && !(underAirGuns == TRUE && obj->isKindOf(KINDOF_AIRCRAFT))) {
-										// Note - although this is the ai, we are sending in CMD_FROM_PLAYER.
-										// This causes the dock object to stick in the docking interface.
-										// The supply truck ai issues dock commands, and they become confused.
-										// Thus, player.  jba.  ;(
-										obj->getAI()->aiDock(supplyCenter, CMD_FROM_PLAYER);
-									}
-								}
-							}
-						}
+				for (size_t g = 0; g < gatherers.size(); ++g) {
+					Object *obj = gatherers[g];
+					SupplyTruckAIInterface* supplyTruckAI = obj->getAI()->getSupplyTruckAIInterface();
+					if (supplyTruckAI->getPreferredDockID() != supplyCenter->getID()) continue;
+					curGatherers++;
+					if (!supplyTruckAI->isCurrentlyFerryingSupplies() && obj->isKindOf(KINDOF_AIRCRAFT) && underAirGuns == GUNS_UNASKED)
+						underAirGuns = supplyCenterUnderAirGuns( supplyCenter );
+					if (!supplyTruckAI->isCurrentlyFerryingSupplies() && !(underAirGuns == TRUE && obj->isKindOf(KINDOF_AIRCRAFT))) {
+						// Note - although this is the ai, we are sending in CMD_FROM_PLAYER.
+						// This causes the dock object to stick in the docking interface.
+						// The supply truck ai issues dock commands, and they become confused.
+						// Thus, player.  jba.  ;(
+						obj->getAI()->aiDock(supplyCenter, CMD_FROM_PLAYER);
 					}
 				}
 				//DEBUG_LOG(("Expected %d harvesters, found %d, need %d\n", info->getDesiredGatherers(), 
@@ -1154,40 +1126,24 @@ void AIPlayer::queueSupplyTruck( void )
 			}
 		} else {
 			/* See if we have any "loose" harvesters (cause my supply center got nuked.) */
-			Player::PlayerTeamList::const_iterator it;
-			for (it = m_player->getPlayerTeams()->begin(); it != m_player->getPlayerTeams()->end(); ++it) {
-				for (DLINK_ITERATOR<Team> iter = (*it)->iterate_TeamInstanceList(); !iter.done(); iter.advance()) {
-					Team *team = iter.cur();
-					if (!team) continue;
-					for (DLINK_ITERATOR<Object> objIter = team->iterate_TeamMemberList(); !objIter.done(); objIter.advance()) {
-						Object *obj = objIter.cur();
-						if (!obj)  continue;
-						if (!obj->isKindOf(KINDOF_HARVESTER) || isDutyChinook(obj) || obj->getID() == m_lentChinook) continue;
-						if (!obj->getAI()) continue;
-
-						SupplyTruckAIInterface* supplyTruckAI = obj->getAI()->getSupplyTruckAIInterface();
-						if( supplyTruckAI )	{
-							ObjectID dock = supplyTruckAI->getPreferredDockID();
-							if (TheGameLogic->findObjectByID(dock)!=NULL) continue;
-							if (supplyTruckAI->isCurrentlyFerryingSupplies() || supplyTruckAI->isForcedIntoWantingState()) 
-							{
-								// This thinks he is a gatherer, but doesn't have a preferred dock id.
-								Object *center = TheGameLogic->findObjectByID(info->getObjectID());
-								// a GLA building that died leaves a rebuild hole in its build list slot, and a
-								// hole is no dock: the gatherer drove to it and stood there
-								if (center && !center->isKindOf(KINDOF_REBUILD_HOLE)) {
-									info->setCurrentGatherers(info->getCurrentGatherers()+1);
-									// Note - although this is the ai, we are sending in CMD_FROM_PLAYER.
-									// This causes the dock object to stick in the docking interface.
-									// The supply truck ai issues dock commands, and they become confused.
-									// Thus, player.  jba.  ;(
-									obj->getAI()->aiDock(center, CMD_FROM_PLAYER);
-									DEBUG_LOG(("Re-attaching supply truck to supply center.\n"));
-									return;
-								}
-							}
-						}
-					}
+			for (size_t g = 0; g < gatherers.size(); ++g) {
+				Object *obj = gatherers[g];
+				SupplyTruckAIInterface* supplyTruckAI = obj->getAI()->getSupplyTruckAIInterface();
+				if (TheGameLogic->findObjectByID(supplyTruckAI->getPreferredDockID()) != NULL) continue;
+				if (!supplyTruckAI->isCurrentlyFerryingSupplies() && !supplyTruckAI->isForcedIntoWantingState()) continue;
+				// This thinks he is a gatherer, but doesn't have a preferred dock id.
+				Object *center = TheGameLogic->findObjectByID(info->getObjectID());
+				// a GLA building that died leaves a rebuild hole in its build list slot, and a
+				// hole is no dock: the gatherer drove to it and stood there
+				if (center && !center->isKindOf(KINDOF_REBUILD_HOLE)) {
+					info->setCurrentGatherers(info->getCurrentGatherers()+1);
+					// Note - although this is the ai, we are sending in CMD_FROM_PLAYER.
+					// This causes the dock object to stick in the docking interface.
+					// The supply truck ai issues dock commands, and they become confused.
+					// Thus, player.  jba.  ;(
+					obj->getAI()->aiDock(center, CMD_FROM_PLAYER);
+					DEBUG_LOG(("Re-attaching supply truck to supply center.\n"));
+					return;
 				}
 			}
 			/* A truck whose pile ran dry regroups at the nearest supply center, which is its own dry one,
@@ -1803,14 +1759,11 @@ static const Int GROUND_FLOOD_CELLS_PER_FRAME = 100000;
 static UnsignedInt theGroundBudgetFrame = 0;		///< the frame the budget is for, plus one; 0 for none
 static Int theGroundBudget = 0;
 
-/** What groundFromBase holds may answer: the base center and bridges it was flooded for, and, until something
-	* has asked for it, the ground it read.  A field flooded on the ask held whatever came after, and one asked for
-	* holds the same way; one flooded ahead and not yet asked for is the ask's flood only if the ground is as it
-	* read it (m_groundFromBaseWalk), and is flooded again otherwise. */
+/** What groundFromBase holds may answer: flooded for this base center and these bridges, off the ground as it is. */
 Bool AIPlayer::groundBaseFresh( UnsignedInt bridges, UnsignedInt walk ) const
 {
 	return !m_groundFromBase.empty() && m_groundFromBaseAt.x == m_baseCenter.x && m_groundFromBaseAt.y == m_baseCenter.y &&
-		m_groundFromBaseBridges == bridges && (m_groundFromBaseAsked || m_groundFromBaseWalk == walk);
+		m_groundFromBaseBridges == bridges && m_groundFromBaseWalk == walk;
 }
 
 const std::vector<UnsignedShort> &AIPlayer::groundFromBase( void )
@@ -1839,7 +1792,6 @@ const std::vector<UnsignedShort> &AIPlayer::groundFromBase( void )
 			m_player->getPlayerIndex(), aiPlayerElapsedMS( floodStart, Clock_Ticks() )));
 #endif
 	}
-	m_groundFromBaseAsked = TRUE;
 	return m_groundFromBase;
 }
 
@@ -1848,7 +1800,7 @@ const std::vector<UnsignedShort> &AIPlayer::groundFromBase( void )
 Bool AIPlayer::groundThreatsFresh( const Coord3D *threats, Int count, UnsignedInt bridges, UnsignedInt walk ) const
 {
 	Bool same = !m_groundFromThreats.empty() && (Int)m_groundThreatsAt.size() == count && m_groundThreatsBridges == bridges &&
-		(m_groundThreatsAsked || m_groundThreatsWalk == walk);
+		m_groundThreatsWalk == walk;
 	for( Int i = 0; same && i < count; ++i )
 		same = m_groundThreatsAt[ i ].x == threats[ i ].x && m_groundThreatsAt[ i ].y == threats[ i ].y;
 	return same;
@@ -1883,7 +1835,6 @@ const std::vector<UnsignedShort> &AIPlayer::groundFromThreats( const Coord3D *th
 			m_player->getPlayerIndex(), count, aiPlayerElapsedMS( floodStart, Clock_Ticks() )));
 #endif
 	}
-	m_groundThreatsAsked = TRUE;
 	return m_groundFromThreats;
 }
 
@@ -2055,7 +2006,6 @@ Int AIPlayer::workGroundFlood( Int budget )
 		m_groundFromBaseAt = m_groundFloodFrom[ 0 ];
 		m_groundFromBaseBridges = m_groundFloodBridges;
 		m_groundFromBaseWalk = m_groundFloodWalk;
-		m_groundFromBaseAsked = FALSE;
 	}
 	else
 	{
@@ -2063,7 +2013,6 @@ Int AIPlayer::workGroundFlood( Int budget )
 		m_groundThreatsAt = m_groundFloodFrom;
 		m_groundThreatsBridges = m_groundFloodBridges;
 		m_groundThreatsWalk = m_groundFloodWalk;
-		m_groundThreatsAsked = FALSE;
 	}
 	m_groundFloodKind = GROUND_FLOOD_NONE;
 	return budget;
@@ -3617,6 +3566,92 @@ static Bool isStrategicTarget( const Object *obj )
 				 obj->isKindOf( KINDOF_FS_POWER ) || obj->isKindOf( KINDOF_FS_SUPERWEAPON );
 }
 
+/** The blast getPlayerSuperweaponValue scores at the least. */
+static const Real STRIKE_LEAST_RADIUS = 4 * PATHFIND_CELL_SIZE_F;
+
+/** What one of owner's objects adds to a strike of this radius on center, 0 outside it.  The weights are
+	* getPlayerSuperweaponValue's. */
+static Real strikeValueOf( const Object *pObj, const Player *owner, const Coord3D *center, Real radius, Bool includeMilitaryUnits,
+													 Int observerNdx, Real economyWeight, Real threatWeight, Real superweaponWeight )
+{
+	// the distance first: the scouting test on every object of every enemy made a beam steer 2.6 ms late in a
+	// match, against 0.9 after
+	const Real dx = center->x - pObj->getPosition()->x;
+	const Real dy = center->y - pObj->getPosition()->y;
+	if( dx*dx + dy*dy >= sqr( radius ) )
+		return 0.0f;
+	if( pObj->isEffectivelyDead() )
+		return 0.0f;			// a tank in its death throes stays on the team for seconds and held a steered beam on its wreck
+	if( !observerKnowsAbout( pObj, observerNdx ) )
+		return 0.0f;			// a superweapon is aimed at what has been scouted, not at the object list
+
+	Bool hostile = FALSE;
+	if( !includeMilitaryUnits )
+	{
+		const Bool isGun = pObj->isKindOf( KINDOF_FS_BASE_DEFENSE ) || pObj->isKindOf( KINDOF_TECH_BASE_DEFENSE );
+		const Bool isUnit = pObj->isKindOf( KINDOF_VEHICLE ) || pObj->isKindOf( KINDOF_INFANTRY );
+		hostile = isGun || ( isUnit && !pObj->isKindOf( KINDOF_DOZER ) && !pObj->isKindOf( KINDOF_HARVESTER ) );
+	}
+	else if( pObj->isKindOf( KINDOF_AIRCRAFT ) && pObj->isSignificantlyAboveTerrain() )
+		return 0.0f;			// Don't target flying aircraft.  OK if in the airstrip.
+
+	const Real dist = sqrt( dx*dx + dy*dy );
+	Real factor = 1.0f - (dist/(2*radius)); // 1.0 in center, 0.5 on edges.
+	Real value = pObj->getTemplate()->calcCostToBuild( owner );
+	if( pObj->isKindOf( KINDOF_COMMANDCENTER ) )
+	{
+		if( !includeMilitaryUnits )
+			value = value * 5.0f; //Command centers are prime targets for sneak attacks.
+		else
+			value = value / 10; // Command centers cannot be killed by any superweapon, so we don't want to target them as highly. jba.
+	}
+	if( pObj->isKindOf( KINDOF_FS_SUPERWEAPON ) )
+	{
+		if( !includeMilitaryUnits )
+			value = value * 5.0f; //Superweapons are prime targets for sneak attacks.
+		else if( superweaponWeight > 0.0f )
+		{
+			// A superweapon only dies to a direct hit near ground zero. Award the
+			// superweapon bonus only inside the inner kill radius so the grid never
+			// drifts 150-200 units away to graze it with outer splash.
+			const Real directRadius = min( radius * 0.4f, 65.0f );
+			if( dist <= directRadius )
+			{
+				Real finishBoost = 1.0f;
+				const BodyModuleInterface *body = pObj->getBodyModule();
+				if( body && body->getMaxHealth() > 0.0f && body->getHealth() < body->getMaxHealth() * 0.9f )
+					finishBoost = 1.5f;
+				value = value * superweaponWeight * finishBoost;
+				factor = 1.0f - (dist / (directRadius + 1.0f)) * 0.5f;
+			}
+			else
+				value = value / 10;
+		}
+		else
+			value = value / 10; // Superweapons cannot be killed by any superweapon, so we don't want to target them as highly. jba.
+	}
+	//
+	// The rung's threat weight: what can shoot is worth this many times its combat
+	// power on top of its price (aiCombatPower reads the ThreatValue where the data
+	// sets it and falls back on cost). At 2 on every rung it sent nearly every strike
+	// at the army, which the player rebuilds in a minute; Easy keeps that, Medium
+	// halves it and Hard drops it.
+	//
+	if( includeMilitaryUnits && threatWeight > 0.0f )
+		value += aiCombatPower( pObj ) * threatWeight;
+
+	// What builds and pays for the army, powers the base and opens the next tier is
+	// the hit felt all match. A superweapon counts at the floor rather than its price:
+	// EA's note above holds, a strike damages one and seldom kills it, and its power
+	// plants are what switch it off.
+	if( economyWeight > 0.0f && !hostile && isStrategicTarget( pObj ) )
+	{
+		const Real price = pObj->isKindOf( KINDOF_FS_SUPERWEAPON ) ? 0.0f : (Real)pObj->getTemplate()->calcCostToBuild( owner );
+		value += economyWeight * max( price, SUPERWEAPON_ECONOMY_FLOOR );
+	}
+	return hostile ? -( factor * value * 5.0f ) : factor * value;		// a hostile one is extremely undesired
+}
+
 //----------------------------------------------------------------------------------------------------------
 /**
  * Get the target value for structures in an area.  economyWeight is what a strategic target
@@ -3626,132 +3661,16 @@ static Bool isStrategicTarget( const Object *obj )
 Int AIPlayer::getPlayerSuperweaponValue(Coord3D *center, Int playerNdx, Real radius, Bool includeMilitaryUnits, Int observerNdx,
 																				Real economyWeight, Real threatWeight, Real superweaponWeight )
 {
-	if (radius < 4*PATHFIND_CELL_SIZE_F) 
-	{
-		radius = 4*PATHFIND_CELL_SIZE_F;
-	}
-	Player::PlayerTeamList::const_iterator it;
-	Real cash = 0;
-	Real radSqr = sqr(radius);
-
-	Player* pPlayer = ThePlayerList->getNthPlayer(playerNdx);
-	if (pPlayer == NULL) 
+	Player *owner = ThePlayerList->getNthPlayer( playerNdx );
+	if( owner == NULL )
 		return 0;
-	for (it = pPlayer->getPlayerTeams()->begin(); it != pPlayer->getPlayerTeams()->end(); ++it) 
-	{
-		for (DLINK_ITERATOR<Team> iter = (*it)->iterate_TeamInstanceList(); !iter.done(); iter.advance()) 
-		{
-			Team *team = iter.cur();
-			if (!team) continue;
-			for (DLINK_ITERATOR<Object> iter = team->iterate_TeamMemberList(); !iter.done(); iter.advance()) 
-			{
-				Object *pObj = iter.cur();
-				if (!pObj)
-					continue;
-				// the distance first: the beam steer asks this for 49 points around the beam, and the scouting
-				// test on every object of every enemy made a steer 2.6 ms late in a match, against 0.9 now
-				Coord3D pos = *pObj->getPosition();
-				Real dx = center->x - pos.x;
-				Real dy = center->y - pos.y;
-				if (dx*dx+dy*dy >= radSqr)
-					continue;
-				if (pObj->isEffectivelyDead())
-					continue;			// a tank in its death throes stays on the team for seconds and held a steered beam on its wreck
-				if (!observerKnowsAbout(pObj, observerNdx))
-					continue;			// a superweapon is aimed at what has been scouted, not at the object list
-
-				Bool applyNegValue = FALSE;
-				if( !includeMilitaryUnits )
-				{
-					if( pObj->isKindOf( KINDOF_FS_BASE_DEFENSE ) || pObj->isKindOf( KINDOF_TECH_BASE_DEFENSE ) )
-					{
-						//Hostile structure
-						applyNegValue = TRUE;
-					}
-					else if( pObj->isKindOf( KINDOF_VEHICLE ) || pObj->isKindOf( KINDOF_INFANTRY ) )
-					{
-						if( !pObj->isKindOf( KINDOF_DOZER ) && !pObj->isKindOf( KINDOF_HARVESTER ) )
-						{
-							//Hostile unit.
-							applyNegValue = TRUE;
-						}
-					}
-				}
-				else if (pObj->isKindOf(KINDOF_AIRCRAFT)) 
-				{
-					if (pObj->isSignificantlyAboveTerrain()) 
-					{
-						continue; // Don't target flying aircraft.  OK if in the airstrip.
-					}
-				}
-				{
-					Real dist = sqrt(dx*dx+dy*dy);
-					Real factor = 1.0f - (dist/(2*radius)); // 1.0 in center, 0.5 on edges.
-					Real value = pObj->getTemplate()->calcCostToBuild(pPlayer);
-					if (pObj->isKindOf(KINDOF_COMMANDCENTER)) 
-					{
-						if( !includeMilitaryUnits )
-							value = value * 5.0f; //Command centers are prime targets for sneak attacks.
-						else
-							value = value / 10; // Command centers cannot be killed by any superweapon, so we don't want to target them as highly. jba.
-					}
-					if (pObj->isKindOf( KINDOF_FS_SUPERWEAPON ) ) 
-					{
-						if( !includeMilitaryUnits )
-							value = value * 5.0f; //Superweapons are prime targets for sneak attacks.
-						else if( superweaponWeight > 0.0f )
-						{
-							// A superweapon only dies to a direct hit near ground zero. Award the
-							// superweapon bonus only inside the inner kill radius so the grid never
-							// drifts 150-200 units away to graze it with outer splash.
-							const Real directRadius = min( radius * 0.4f, 65.0f );
-							if( dist <= directRadius )
-							{
-								Real finishBoost = 1.0f;
-								const BodyModuleInterface *body = pObj->getBodyModule();
-								if( body && body->getMaxHealth() > 0.0f && body->getHealth() < body->getMaxHealth() * 0.9f )
-									finishBoost = 1.5f;
-								value = value * superweaponWeight * finishBoost;
-								factor = 1.0f - (dist / (directRadius + 1.0f)) * 0.5f;
-							}
-							else
-								value = value / 10;
-						}
-						else
-							value = value / 10; // Superweapons cannot be killed by any superweapon, so we don't want to target them as highly. jba.
-					}
-					//
-					// The rung's threat weight: what can shoot is worth this many times its combat
-					// power on top of its price (aiCombatPower reads the ThreatValue where the data
-					// sets it and falls back on cost). At 2 on every rung it sent nearly every strike
-					// at the army, which the player rebuilds in a minute; Easy keeps that, Medium
-					// halves it and Hard drops it.
-					//
-					if( includeMilitaryUnits && threatWeight > 0.0f )
-						value += aiCombatPower( pObj ) * threatWeight;
-
-					// What builds and pays for the army, powers the base and opens the next tier is
-					// the hit felt all match. A superweapon counts at the floor rather than its price:
-					// EA's note above holds, a strike damages one and seldom kills it, and its power
-					// plants are what switch it off.
-					if( economyWeight > 0.0f && !applyNegValue && isStrategicTarget( pObj ) )
-					{
-						const Real price = pObj->isKindOf( KINDOF_FS_SUPERWEAPON ) ? 0.0f : (Real)pObj->getTemplate()->calcCostToBuild( pPlayer );
-						value += economyWeight * max( price, SUPERWEAPON_ECONOMY_FLOOR );
-					}
-
-					if( applyNegValue )
-					{
-						cash -= factor * value * 5.0f; //Extremely undesired
-					}
-					else
-					{
-						cash += factor * value;
-					}
-				}
-			}
-		}
-	}
+	radius = max( radius, STRIKE_LEAST_RADIUS );
+	Real cash = 0.0f;
+	for( Player::PlayerTeamList::const_iterator proto = owner->getPlayerTeams()->begin(); proto != owner->getPlayerTeams()->end(); ++proto )
+		for( DLINK_ITERATOR<Team> team = (*proto)->iterate_TeamInstanceList(); !team.done(); team.advance() )
+			for( DLINK_ITERATOR<Object> member = team.cur()->iterate_TeamMemberList(); !member.done(); member.advance() )
+				cash += strikeValueOf( member.cur(), owner, center, radius, includeMilitaryUnits, observerNdx, economyWeight, threatWeight,
+															 superweaponWeight );
 	return cash;
 }
 // ------------------------------------------------------------------------------------------------
@@ -11421,11 +11340,46 @@ void AIPlayer::doParticleBeams( void )
 	}
 }
 
+/** A player's living objects within reach of the spot that the observer knows of, in its teams' order. */
+static void collectKnownWithin( Player *owner, const Coord3D *spot, Real reach, Int observerNdx, std::vector<Object *> *known )
+{
+	for( Player::PlayerTeamList::const_iterator proto = owner->getPlayerTeams()->begin(); proto != owner->getPlayerTeams()->end(); ++proto )
+	{
+		for( DLINK_ITERATOR<Team> team = (*proto)->iterate_TeamInstanceList(); !team.done(); team.advance() )
+		{
+			for( DLINK_ITERATOR<Object> member = team.cur()->iterate_TeamMemberList(); !member.done(); member.advance() )
+			{
+				Object *obj = member.cur();
+				const Coord3D *at = obj->getPosition();
+				if( sqr( at->x - spot->x ) + sqr( at->y - spot->y ) < sqr( reach ) && !obj->isEffectivelyDead() &&
+						observerKnowsAbout( obj, observerNdx ) )
+					known->push_back( obj );
+			}
+		}
+	}
+}
+
 //----------------------------------------------------------------------------------------------------------
 Bool AIPlayer::richestGroundNear( const Coord3D *spot, Real radius, Coord3D *aim )
 {
 	const Int me = m_player->getPlayerIndex();
 	const Real step = BEAM_STEER_REACH / BEAM_STEER_STEPS;
+	const Real blast = max( radius, STRIKE_LEAST_RADIUS );
+	// what any of the points can hit, read once: walking everything every enemy owns for each of the 49 was a
+	// fifteenth of a late 32 Insane match's tick
+	const Real reach = 2.0f * BEAM_STEER_REACH + blast;		// a corner of the square is 1.41 of the steer's reach off
+	std::vector< std::pair<Player *, std::vector<Object *> > > targets;
+	for( Int p = 0; p < ThePlayerList->getPlayerCount(); ++p )
+	{
+		Player *other = ThePlayerList->getNthPlayer( p );
+		if( other == m_player || m_player->getRelationship( other->getDefaultTeam() ) != ENEMIES )
+			continue;
+		std::vector<Object *> known;
+		collectKnownWithin( other, spot, reach, me, &known );
+		if( !known.empty() )
+			targets.push_back( std::make_pair( other, known ) );
+	}
+	const Int KNOWN_ALREADY = -1;
 	Real best = 0.0f;
 	for( Int x = -BEAM_STEER_STEPS; x <= BEAM_STEER_STEPS; ++x )
 	{
@@ -11436,11 +11390,13 @@ Bool AIPlayer::richestGroundNear( const Coord3D *spot, Real radius, Coord3D *aim
 			pos.y = spot->y + y * step;
 			pos.z = 0.0f;
 			Int value = 0;
-			for( Int p = 0; p < ThePlayerList->getPlayerCount(); ++p )
+			for( size_t t = 0; t < targets.size(); ++t )
 			{
-				Player *other = ThePlayerList->getNthPlayer( p );
-				if( other != m_player && m_player->getRelationship( other->getDefaultTeam() ) == ENEMIES )
-					value += getPlayerSuperweaponValue( &pos, p, radius, TRUE, me, strikeEconomyWeight(), strikeThreatWeight(), strikeSuperweaponWeight() );
+				Real cash = 0.0f;
+				for( size_t k = 0; k < targets[ t ].second.size(); ++k )
+					cash += strikeValueOf( targets[ t ].second[ k ], targets[ t ].first, &pos, blast, TRUE, KNOWN_ALREADY, strikeEconomyWeight(),
+																 strikeThreatWeight(), strikeSuperweaponWeight() );
+				value += (Int)cash;
 			}
 			const Real distance = sqrt( (Real)(x * x + y * y) ) * step;
 			const Real worth = value * (1.0f - 0.5f * distance / BEAM_STEER_REACH);
@@ -12122,17 +12078,51 @@ Bool AIPlayer::placeNear( const ThingTemplate *tmpl, const Coord3D *center, Real
 
 	Int width, height;
 	groundGridSize( &width, &height );
+	const std::vector<UnsignedShort> *fromBase = m_baseCenterSet ? &groundFromBase() : NULL;
+	ICoord2D baseCell;
+	TheAI->pathfinder()->worldToCell( &m_baseCenter, &baseCell );
+	// a search round the base itself reads its cells off the field the base already holds: flooding the same
+	// ground again was a twentieth of a late 32 Insane match's tick
+	const Bool aroundBase = fromBase != NULL && origin.x == baseCell.x && origin.y == baseCell.y;
+	std::vector<Int> cellsByGround;
+	size_t cellAt = 0;
 	// one flood kept for the grid and reset: built afresh, every call took and cleared two whole-map arrays, a
 	// sixth of this search in a 32 Insane match.  Nothing placeNear calls places again while this one walks
-	void *const fromBase = m_baseCenterSet ? (void *)&groundFromBase() : NULL;
 	static std::unique_ptr<AIGroundFlood> keptFlood;
-	if( keptFlood == NULL || !keptFlood->isGrid( width, height ) )
-		keptFlood.reset( new AIGroundFlood( width, height, groundFloodWalkable, fromBase ) );
+	if( aroundBase )
+	{
+		// no cell lies further off than its distance in side steps, nor a home spot past the reach
+		Int span = maxDistance / AI_GROUND_STEP;
+		if( home )
+			span = min( span, REAL_TO_INT_CEIL( (Real)sqrt( homeReachSqr ) / PATHFIND_CELL_SIZE_F ) + 1 );
+		IRegion2D window;
+		window.lo.x = max( 0, origin.x - span );
+		window.lo.y = max( 0, origin.y - span );
+		window.hi.x = min( width - 1, origin.x + span );
+		window.hi.y = min( height - 1, origin.y + span );
+		aiCellsByGround( *fromBase, width, origin, stride, window, startDistance, maxDistance, &cellsByGround );
+	}
 	else
-		keptFlood->reset( groundFloodWalkable, fromBase );
-	AIGroundFlood &flood = *keptFlood;
-	flood.setMaxDistance( maxDistance );
-	flood.addSource( origin.x, origin.y );
+	{
+		if( keptFlood == NULL || !keptFlood->isGrid( width, height ) )
+			keptFlood.reset( new AIGroundFlood( width, height, groundFloodWalkable, (void *)fromBase ) );
+		else
+			keptFlood->reset( groundFloodWalkable, (void *)fromBase );
+		keptFlood->setMaxDistance( maxDistance );
+		keptFlood->addSource( origin.x, origin.y );
+	}
+	auto nextCell = [&]( Int *cellX, Int *cellY, Int *cellDistance ) -> Bool
+	{
+		if( !aroundBase )
+			return keptFlood->next( cellX, cellY, cellDistance );
+		if( cellAt == cellsByGround.size() )
+			return FALSE;
+		const Int index = cellsByGround[ cellAt++ ];
+		*cellX = index % width;
+		*cellY = index / width;
+		*cellDistance = (*fromBase)[ index ];
+		return TRUE;
+	};
 
 	// what turned each spot away, for the superweapon's refusal line: a walled-in GLA at Elo 2800 had no room
 	// at 726 or at 1270 of its base and nothing said which test refused it
@@ -12142,7 +12132,7 @@ Bool AIPlayer::placeNear( const ThingTemplate *tmpl, const Coord3D *center, Real
 
 	Int tries = rings * PLACEMENT_ANGLES;
 	Int x, y, distance;
-	while( flood.next( &x, &y, &distance ) )
+	while( nextCell( &x, &y, &distance ) )
 	{
 		const Int dx = x - origin.x;
 		const Int dy = y - origin.y;
@@ -12856,6 +12846,126 @@ static Real groundAttackRange( const Object *obj );
 	* the 76 a Missile Defender kiting a Gatling Cannon keeps between the two reaches. */
 static const Real DEFENCE_FIGHT_SLACK = 30.0f;
 
+static Bool carriesWeapon( const Object *obj )
+{
+	for( Int slot = PRIMARY_WEAPON; slot < WEAPONSLOT_COUNT; ++slot )
+		if( obj->getWeaponInWeaponSlot( (WeaponSlotType)slot ) != NULL )
+			return TRUE;
+	return FALSE;
+}
+
+/** One object's guns, whoever owns it: how far they reach, and how far those that aim at the air do. */
+struct MapGun
+{
+	ObjectID m_id;
+	Real m_reach;
+	Real m_airReach;
+};
+
+/** One building's guns, its garrison's included (fixedGunPower). */
+struct MapDefence
+{
+	ObjectID m_id;
+	Real m_reach;
+	Real m_power;
+};
+
+/** Every gun on the map, in the order of the object list, read off the objects once a frame for all the seats:
+	* each seat, each Chinook weighing a dock and each truck used to walk every object for its own copy, and the
+	* weapons' bonuses were summed afresh for each, a twelfth of a late 32 Insane match's tick.  Whose guns they
+	* are, where they stand and whether a seat knows of them is asked by the reader, off the object. */
+struct MapGuns
+{
+	std::vector<MapGun> m_guns;				///< without the superweapons
+	std::vector<MapGun> m_airGuns;		///< the ones among them with an air reach
+	std::vector<MapDefence> m_defences;
+	std::vector<ObjectID> m_superweapons;
+	std::vector<ObjectID> m_techBuildings;	///< not guns, but found on the same walk
+	UnsignedInt m_frame;							///< the frame they were read on, plus one; 0 for none
+};
+static MapGuns theMapGuns;
+
+/*static*/ void AIPlayer::forgetMapGuns( void )
+{
+	theMapGuns.m_frame = 0;
+}
+
+static void readMapDefence( const Object *obj )
+{
+	if( !obj->isKindOf( KINDOF_STRUCTURE ) && !obj->isKindOf( KINDOF_IMMOBILE ) )
+		return;
+	MapDefence defence;
+	defence.m_id = obj->getID();
+	defence.m_power = fixedGunPower( obj, &defence.m_reach );
+	if( defence.m_power > 0.0f )
+		theMapGuns.m_defences.push_back( defence );
+}
+
+static void readMapGun( const Object *obj )
+{
+	if( obj->isKindOf( KINDOF_PROJECTILE ) || !carriesWeapon( obj ) )
+		return;
+	MapGun gun;
+	gun.m_id = obj->getID();
+	gun.m_reach = 0.0f;
+	gun.m_airReach = 0.0f;
+	for( Int slot = PRIMARY_WEAPON; slot < WEAPONSLOT_COUNT; ++slot )
+	{
+		const Weapon *weapon = obj->getWeaponInWeaponSlot( (WeaponSlotType)slot );
+		if( weapon == NULL )
+			continue;
+		const Real range = weapon->getAttackRange( obj );
+		gun.m_reach = max( gun.m_reach, range );
+		if( ( weapon->getTemplate()->getAntiMask() & WEAPON_ANTI_AIRBORNE_VEHICLE ) != 0 )
+			gun.m_airReach = max( gun.m_airReach, range );
+	}
+	if( gun.m_reach > 0.0f )
+		theMapGuns.m_guns.push_back( gun );
+	if( gun.m_airReach > 0.0f )
+		theMapGuns.m_airGuns.push_back( gun );
+}
+
+/** The first reader of a frame walks the objects, and that is never a job: lookAllSeats asks before its fork. */
+static const MapGuns &mapGuns( void )
+{
+	const UnsignedInt stamp = TheGameLogic->getFrame() + 1;
+	if( theMapGuns.m_frame == stamp )
+		return theMapGuns;
+	DEBUG_ASSERTCRASH( JobSystem::threadSlot() == 0, ("the map's guns are read on the logic thread, not on slot %d", JobSystem::threadSlot()) );
+	theMapGuns.m_frame = stamp;
+	theMapGuns.m_guns.clear();
+	theMapGuns.m_airGuns.clear();
+	theMapGuns.m_defences.clear();
+	theMapGuns.m_superweapons.clear();
+	theMapGuns.m_techBuildings.clear();
+	for( const Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject() )
+	{
+		if( obj->isEffectivelyDead() )
+			continue;
+		if( obj->isKindOf( KINDOF_TECH_BUILDING ) )
+			theMapGuns.m_techBuildings.push_back( obj->getID() );
+		// kept off the guns: a Scud Storm's weapon reaches 999999, and once one was known every healer saw
+		// the whole map in reach and hung over its own base center pulling back until it was shot down
+		if( obj->isKindOf( KINDOF_FS_SUPERWEAPON ) )
+		{
+			theMapGuns.m_superweapons.push_back( obj->getID() );
+			continue;
+		}
+		readMapGun( obj );
+		readMapDefence( obj );
+	}
+	return theMapGuns;
+}
+
+/** The object behind a mapGuns entry when it is an enemy's this seat knows of, NULL otherwise. */
+static Object *knownEnemyGun( const Player *player, ObjectID id )
+{
+	Object *obj = TheGameLogic->findObjectByID( id );
+	const Bool knownEnemy = obj && !obj->isEffectivelyDead() && player->getRelationship( obj->getTeam() ) == ENEMIES &&
+		observerKnowsAbout( obj, player->getPlayerIndex() );
+	return knownEnemy ? obj : NULL;
+}
+
 //----------------------------------------------------------------------------------------------------------
 /** Every enemy building this player knows of that shoots the ground, its garrison's guns included, in the
 	* order of the object list.  What a spot on the map scores is the guns among them that reach it.  A
@@ -12865,17 +12975,14 @@ static const Real DEFENCE_FIGHT_SLACK = 30.0f;
 //----------------------------------------------------------------------------------------------------------
 static void collectKnownDefences( const Player *player, std::vector<KnownDefence> *defences )
 {
-	const Int me = player->getPlayerIndex();
-	for( Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject() )
+	const std::vector<MapDefence> &onMap = mapGuns().m_defences;
+	for( size_t d = 0; d < onMap.size(); ++d )
 	{
-		if( obj->isEffectivelyDead() || !(obj->isKindOf( KINDOF_STRUCTURE ) || obj->isKindOf( KINDOF_IMMOBILE )) ||
-				obj->isKindOf( KINDOF_FS_SUPERWEAPON ) || player->getRelationship( obj->getTeam() ) != ENEMIES )
-			continue;
-		// the gun first: most buildings have none, and whether this player knows of one walks every cell it covers
 		KnownDefence defence;
-		defence.m_object = obj;
-		defence.m_power = fixedGunPower( obj, &defence.m_reach );
-		if( defence.m_power > 0.0f && observerKnowsAbout( obj, me ) )
+		defence.m_object = knownEnemyGun( player, onMap[ d ].m_id );
+		defence.m_reach = onMap[ d ].m_reach;
+		defence.m_power = onMap[ d ].m_power;
+		if( defence.m_object != NULL )
 			defences->push_back( defence );
 	}
 }
@@ -19966,25 +20073,14 @@ Real AIPlayer::gathererLineDistance( Object *gatherer, Object *pile )
 	return ahead * normalTopSpeed( gatherer->getTemplate() ) * 0.5f * truck->getActionDelayForDock( pile );
 }
 
-static Bool carriesWeapon( const Object *obj )
-{
-	for( Int slot = PRIMARY_WEAPON; slot < WEAPONSLOT_COUNT; ++slot )
-		if( obj->getWeaponInWeaponSlot( (WeaponSlotType)slot ) != NULL )
-			return TRUE;
-	return FALSE;
-}
-
 void AIPlayer::readKnownGuns( std::vector<AIKnownGun> *guns, Bool antiAirOnly ) const
 {
-	const Int me = m_player->getPlayerIndex();
 	const Bool layers = layersHere();
-	for( Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject() )
+	const std::vector<MapGun> &onMap = antiAirOnly ? mapGuns().m_airGuns : mapGuns().m_guns;
+	for( size_t g = 0; g < onMap.size(); ++g )
 	{
-		// not a superweapon: a Scud Storm's weapon reaches 999999, and once one was known every healer saw
-		// the whole map in reach and hung over its own base center pulling back until it was shot down.
-		// Unarmed reaches nothing and is left before whether it is known, which walks the cells it covers.
-		if( obj->isEffectivelyDead() || obj->isKindOf( KINDOF_PROJECTILE ) || obj->isKindOf( KINDOF_FS_SUPERWEAPON ) ||
-				m_player->getRelationship( obj->getTeam() ) != ENEMIES || !carriesWeapon( obj ) )
+		const Object *obj = knownEnemyGun( m_player, onMap[ g ].m_id );
+		if( obj == NULL )
 			continue;
 		// with the map layers a building's gun that is going up, sold, out of power, EMP'd or hacked is no gun, as
 		// on the map (shapeObject)
@@ -19994,29 +20090,10 @@ void AIPlayer::readKnownGuns( std::vector<AIKnownGun> *guns, Bool antiAirOnly ) 
 		AIKnownGun gun;
 		gun.m_x = obj->getPosition()->x;
 		gun.m_y = obj->getPosition()->y;
-		gun.m_reach = 0.0f;
-		gun.m_airReach = 0.0f;
-		gun.m_id = obj->getID();
-		for( Int slot = PRIMARY_WEAPON; slot < WEAPONSLOT_COUNT; ++slot )
-		{
-			const Weapon *weapon = obj->getWeaponInWeaponSlot( (WeaponSlotType)slot );
-			if( weapon == NULL )
-				continue;
-			const Bool shootsAir = (weapon->getTemplate()->getAntiMask() & WEAPON_ANTI_AIRBORNE_VEHICLE) != 0;
-			// the air readers look at m_airReach alone, and a ground gun's range is its owner's bonuses summed
-			// afresh, weapon by weapon, for every armed enemy on the map; m_reach in this list is the air guns' alone
-			if( antiAirOnly && !shootsAir )
-				continue;
-			const Real range = weapon->getAttackRange( obj );
-			if( range > gun.m_reach )
-				gun.m_reach = range;
-			if( shootsAir && range > gun.m_airReach )
-				gun.m_airReach = range;
-		}
-		// whether it is known walks the cells it covers, so it goes last: asked first for every armed enemy, it was a
-		// tenth of a 32 Insane match's tick, nearly all for the Chinooks, who only ever read the guns with an air reach
-		if( ( antiAirOnly ? gun.m_airReach : gun.m_reach ) > 0.0f && observerKnowsAbout( obj, me ) )
-			guns->push_back( gun );
+		gun.m_reach = onMap[ g ].m_reach;
+		gun.m_airReach = onMap[ g ].m_airReach;
+		gun.m_id = onMap[ g ].m_id;
+		guns->push_back( gun );
 	}
 }
 
@@ -20238,13 +20315,13 @@ static const Real SUPERWEAPON_GROUND_REACH = 700.0f;
 	* 60 round themselves to every player (ShroudRevealToAllRange), so the AI knows one from the frame it stands. */
 static Object *nearestKnownSuperweapon( const Player *player, const Coord3D *from )
 {
-	const Int me = player->getPlayerIndex();
 	Object *best = NULL;
 	Real bestSqr = 0.0f;
-	for( Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject() )
+	const std::vector<ObjectID> &superweapons = mapGuns().m_superweapons;
+	for( size_t s = 0; s < superweapons.size(); ++s )
 	{
-		if( !obj->isKindOf( KINDOF_FS_SUPERWEAPON ) || obj->isEffectivelyDead() ||
-				player->getRelationship( obj->getTeam() ) != ENEMIES || !observerKnowsAbout( obj, me ) )
+		Object *obj = knownEnemyGun( player, superweapons[ s ] );
+		if( obj == NULL )
 			continue;
 		const Real distSqr = sqr( obj->getPosition()->x - from->x ) + sqr( obj->getPosition()->y - from->y );
 		if( best == NULL || distSqr < bestSqr )
@@ -24760,6 +24837,11 @@ Bool AIPlayer::abilityUnitBusy( const Object *obj ) const
 //----------------------------------------------------------------------------------------------------------
 Int AIPlayer::walkUpsInFlight( std::vector<ObjectID> *taken ) const
 {
+	if( m_walkUpCount && m_walkUpCount->counted )
+	{
+		*taken = m_walkUpCount->taken;
+		return m_walkUpCount->count;
+	}
 	taken->clear();
 	std::vector<Object *> owned;
 	m_player->iterateObjects( collectOwned, &owned );
@@ -24770,8 +24852,7 @@ Int AIPlayer::walkUpsInFlight( std::vector<ObjectID> *taken ) const
 		if( obj->isEffectivelyDead() || obj->isKindOf( KINDOF_STRUCTURE ) )
 			continue;
 		// read in place, nothing below asks for another unit's buttons: a copy a unit was an allocation for each
-		// of 150 to 210 units on every walk-up weighed.  The walk itself stays per call, since an order given
-		// earlier in the same frame starts a special, and a count kept for the frame would miss it
+		// of 150 to 210 units on every walk-up weighed
 		const std::vector<AIAbilityButton> &buttons = AIAbility_buttonsOf( obj );
 		for( size_t b = 0; b < buttons.size(); ++b )
 		{
@@ -24800,6 +24881,12 @@ Int AIPlayer::walkUpsInFlight( std::vector<ObjectID> *taken ) const
 				break;
 			}
 		}
+	}
+	if( m_walkUpCount )
+	{
+		m_walkUpCount->counted = TRUE;
+		m_walkUpCount->count = count;
+		m_walkUpCount->taken = *taken;
 	}
 	return count;
 }
@@ -25292,9 +25379,11 @@ Object *AIPlayer::pickWalkUp( Object *obj, const AIAbilityButton &entry, Bool th
 	abilityEnemiesNear( m_player, obj->getPosition(), heroLeash, &targets, entry.power == SPECIAL_BLACKLOTUS_CAPTURE_BUILDING );
 	// one walk-up a target: a second Designate or charge on what one of ours is already doing it to is wasted.
 	// The cap on walk-ups at once is for the army's units; a hero's job is its own
+	if( targets.empty() )
+		return NULL;
 	std::vector<ObjectID> taken;
 	const Int inFlight = walkUpsInFlight( &taken );
-	if( targets.empty() || (!hero && inFlight >= ABILITY_WALKUPS_IN_FLIGHT) )
+	if( !hero && inFlight >= ABILITY_WALKUPS_IN_FLIGHT )
 		return NULL;
 	Real fuse = 0.0f;
 	const WeaponTemplate *blast = update ? walkUpBlast( update, &fuse ) : NULL;
@@ -25655,6 +25744,9 @@ void AIPlayer::doAbilities( void )
 		if( building == NULL || building->isEffectivelyDead() || now >= m_heroCharges[ c ].frame + memory )
 			m_heroCharges.erase( m_heroCharges.begin() + c );
 	}
+	WalkUpCount walkUps;
+	walkUps.counted = FALSE;
+	m_walkUpCount = &walkUps;
 	Int scans = 0;
 	for( size_t i = 0; i < turn->size() && scans < ABILITY_SCANS_PER_FRAME; ++i )
 	{
@@ -25707,7 +25799,10 @@ void AIPlayer::doAbilities( void )
 				DEBUG_LOG(( "AI ABILITY frame %d player %d '%s' %d pulls back to (%.0f,%.0f): the fight in front of it is lost\n",
 					TheGameLogic->getFrame(), m_player->getPlayerIndex(), obj->getTemplate()->getName().str(), obj->getID(), to.x, to.y ));
 				aiOrderMove( obj->getAI(), &to );
+				used = TRUE;
 			}
+			if( used )
+				walkUps.counted = FALSE;
 			continue;
 		}
 		// of the walks a remote charge goes first, since it blows when he says and a timed one twenty seconds later
@@ -25720,7 +25815,10 @@ void AIPlayer::doAbilities( void )
 				if( order == pass )
 					used = useAbility( obj, entry, rung, victim );
 			}
+		if( used )
+			walkUps.counted = FALSE;
 	}
+	m_walkUpCount = NULL;
 }
 
 //----------------------------------------------------------------------------------------------------------
@@ -25737,6 +25835,8 @@ void AIPlayer::prepareLook( void )
 	m_stampEdge.reserve( SHAPE_CELLS_PER_OBJECT );
 	if( !measuringWithoutTactics() )
 		prepareInfluence();
+	if( edgeTurnNow() )
+		mapGuns();		// the look reads the defences off them on a worker
 }
 
 /** ... and the look itself, beside the other seats: reads of the world, writes to this seat alone.  The same
@@ -25777,6 +25877,8 @@ void AIPlayer::look( void )
 #ifdef DEBUG_LOGGING
 	aiPhaseBegin();
 #endif
+	// the computers think over the guns as they stand now, not as the first gatherer of the frame found them
+	forgetMapGuns();
 	AIPlayer *seats[ MAX_PLAYER_COUNT ];
 	Int count = 0;
 	for( Int i = 0; i < ThePlayerList->getPlayerCount(); ++i )
@@ -27449,64 +27551,38 @@ Object *AIPlayer::findCapturer( void )
  * on (wantOurs TRUE).
  *
  * Fog-aware like everything else here - a derrick nobody has seen yet is not a plan.  Uncaptured
- * ones belong to the neutral player, captured ones to whoever took them, so both are found by
- * walking the player list, which is the same shape getPlayerStructureBounds uses.
+ * ones belong to the neutral player, captured ones to whoever took them, so the frame's list of them
+ * (mapGuns) is asked who owns each: walking every player's units for a dozen derricks was milliseconds
+ * a pass late in a 32 computer match.
  */
 Object *AIPlayer::nearestTechBuilding( const Coord3D *from, Bool wantOurs, const Object *except )
 {
-	if( ThePlayerList == NULL || from == NULL )
-		return NULL;
-
 	const Int myNdx = m_player->getPlayerIndex();
 	Object *best = NULL;
 	Real bestDistSqr = 0.0f;
 
-	const Int playerCount = ThePlayerList->getPlayerCount();
-	for( Int i = 0; i < playerCount; ++i )
+	const std::vector<ObjectID> &onMap = mapGuns().m_techBuildings;
+	for( size_t t = 0; t < onMap.size(); ++t )
 	{
-		Player *p = ThePlayerList->getNthPlayer( i );
-		if( p == NULL )
+		Object *obj = TheGameLogic->findObjectByID( onMap[ t ] );
+		if( obj == NULL || obj == except || obj->isEffectivelyDead() )
 			continue;
-		if( wantOurs != (p == m_player) )
+		const Player *owner = obj->getControllingPlayer();
+		if( owner == NULL || wantOurs != (owner == m_player) )
 			continue;
-		if( !wantOurs && p != m_player && m_player->getRelationship( p->getDefaultTeam() ) == ALLIES )
+		if( !wantOurs && m_player->getRelationship( owner->getDefaultTeam() ) == ALLIES )
 			continue;			// it is not polite to capture an ally's buildings
+		if( !wantOurs && obj->isKindOf( KINDOF_IMMUNE_TO_CAPTURE ) )
+			continue;
 
-		for( Player::PlayerTeamList::const_iterator it = p->getPlayerTeams()->begin();
-				 it != p->getPlayerTeams()->end(); ++it )
-		{
-			for( DLINK_ITERATOR<Team> teamIter = (*it)->iterate_TeamInstanceList(); !teamIter.done(); teamIter.advance() )
-			{
-				Team *team = teamIter.cur();
-				if( team == NULL )
-					continue;
-
-				for( DLINK_ITERATOR<Object> objIter = team->iterate_TeamMemberList(); !objIter.done(); objIter.advance() )
-				{
-					Object *obj = objIter.cur();
-					if( obj == NULL || obj == except || obj->isEffectivelyDead() )
-						continue;
-					if( !obj->isKindOf( KINDOF_TECH_BUILDING ) )
-						continue;
-					if( !wantOurs && obj->isKindOf( KINDOF_IMMUNE_TO_CAPTURE ) )
-						continue;
-					if( !observerKnowsAbout( obj, myNdx ) )
-						continue;			// not found yet, so not a plan
-
-					const Coord3D *at = obj->getPosition();
-					if( crossesKnownGuns( at ) )
-						continue;
-					const Real dx = at->x - from->x;
-					const Real dy = at->y - from->y;
-					const Real distSqr = dx*dx + dy*dy;
-					if( best == NULL || distSqr < bestDistSqr )
-					{
-						best = obj;
-						bestDistSqr = distSqr;
-					}
-				}
-			}
-		}
+		const Coord3D *at = obj->getPosition();
+		const Real distSqr = sqr( at->x - from->x ) + sqr( at->y - from->y );
+		if( best != NULL && distSqr >= bestDistSqr )
+			continue;
+		if( !observerKnowsAbout( obj, myNdx ) || crossesKnownGuns( at ) )
+			continue;			// not found yet, so not a plan, or under a gun
+		best = obj;
+		bestDistSqr = distSqr;
 	}
 	return best;
 }
@@ -28017,60 +28093,32 @@ Object *AIPlayer::findHijacker( void )
  */
 Object *AIPlayer::nearestStealableVehicle( const Coord3D *from, Real reach, Bool foreignDozersOnly )
 {
-	if( ThePlayerList == NULL || from == NULL )
-		return NULL;
-
 	const Int myNdx = m_player->getPlayerIndex();
-	const Real reachSqr = reach * reach;
 	Object *best = NULL;
 	Real bestDistSqr = 0.0f;
 
-	const Int playerCount = ThePlayerList->getPlayerCount();
-	for( Int i = 0; i < playerCount; ++i )
+	// neither a hijacker nor a hacker is allowed an aircraft or a drone
+	KindOfMaskType barred = MAKE_KINDOF_MASK( KINDOF_AIRCRAFT );
+	barred.set( KINDOF_DRONE );
+	PartitionFilterAcceptByKindOf vehicles( MAKE_KINDOF_MASK( KINDOF_VEHICLE ), barred );
+	PartitionFilterAlive alive;
+	PartitionFilter *filters[] = { &vehicles, &alive, NULL };
+	ObjectIterator *iter = ThePartitionManager->iterateObjectsInRange( from, reach, FROM_CENTER_2D, filters );
+	MemoryPoolObjectHolder hold( iter );
+	for( Object *obj = iter->first(); obj; obj = iter->next() )
 	{
-		Player *p = ThePlayerList->getNthPlayer( i );
-		if( p == NULL || p == m_player )
-			continue;
-		if( m_player->getRelationship( p->getDefaultTeam() ) != ENEMIES )
+		const Player *owner = obj->getControllingPlayer();
+		if( owner == NULL || m_player->getRelationship( owner->getDefaultTeam() ) != ENEMIES || obj->isContained() )
 			continue;			// a civilian's parked car is not a prize, and an ally's tank is not either
+		if( foreignDozersOnly && (!obj->isKindOf( KINDOF_DOZER ) || !isForeignTemplate( obj->getTemplate() )) )
+			continue;
 
-		for( Player::PlayerTeamList::const_iterator it = p->getPlayerTeams()->begin();
-				 it != p->getPlayerTeams()->end(); ++it )
-		{
-			for( DLINK_ITERATOR<Team> teamIter = (*it)->iterate_TeamInstanceList(); !teamIter.done(); teamIter.advance() )
-			{
-				Team *team = teamIter.cur();
-				if( team == NULL )
-					continue;
-
-				for( DLINK_ITERATOR<Object> objIter = team->iterate_TeamMemberList(); !objIter.done(); objIter.advance() )
-				{
-					Object *obj = objIter.cur();
-					if( obj == NULL || obj->isEffectivelyDead() || obj->isContained() )
-						continue;
-					if( !obj->isKindOf( KINDOF_VEHICLE ) )
-						continue;
-					if( obj->isKindOf( KINDOF_AIRCRAFT ) || obj->isKindOf( KINDOF_DRONE ) )
-						continue;			// neither a hijacker nor a hacker is allowed either of those
-					if( foreignDozersOnly && (!obj->isKindOf( KINDOF_DOZER ) || !isForeignTemplate( obj->getTemplate() )) )
-						continue;
-					if( !observerKnowsAbout( obj, myNdx ) )
-						continue;
-
-					const Coord3D *at = obj->getPosition();
-					const Real dx = at->x - from->x;
-					const Real dy = at->y - from->y;
-					const Real distSqr = dx*dx + dy*dy;
-					if( distSqr > reachSqr )
-						continue;
-					if( best == NULL || distSqr < bestDistSqr )
-					{
-						best = obj;
-						bestDistSqr = distSqr;
-					}
-				}
-			}
-		}
+		const Coord3D *at = obj->getPosition();
+		const Real distSqr = sqr( at->x - from->x ) + sqr( at->y - from->y );
+		if( (best != NULL && distSqr >= bestDistSqr) || !observerKnowsAbout( obj, myNdx ) )
+			continue;
+		best = obj;
+		bestDistSqr = distSqr;
 	}
 	return best;
 }

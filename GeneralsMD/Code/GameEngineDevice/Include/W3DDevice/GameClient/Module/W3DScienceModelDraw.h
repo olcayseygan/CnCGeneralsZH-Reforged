@@ -61,6 +61,7 @@ public:
 	W3DScienceModelDraw( Thing *thing, const ModuleData* moduleData );
 	// virtual destructor prototype provided by memory pool declaration
 	virtual void doDrawModule(const Matrix3D* transformMtx);///< checks a property on the local player before passing this up
+	virtual Bool canDrawInJob() const { return FALSE; }		///< hides itself from a player without the science
 
 protected:
 };

@@ -90,6 +90,7 @@ public:
 
 	virtual void setHidden(Bool h);
 	virtual void doDrawModule(const Matrix3D* transformMtx);
+	virtual Bool canDrawInJob() const { return FALSE; }		///< kicks up dust and plays the powerslide's sound
 	virtual void setFullyObscuredByShroud(Bool fullyObscured);
 	virtual void leaveObject();
 	virtual void reactToGeometryChange() { }

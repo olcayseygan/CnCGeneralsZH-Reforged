@@ -165,7 +165,9 @@ public:
 	virtual Bool loadMap( AsciiString mapName );  ///< load a map into our scene
 	virtual void unloadMap( AsciiString mapName );  ///< unload the specified map from our scene
 
-	virtual void iterateDrawablesInRegion( Region3D *region, GameClientFuncPtr userFunc, void *userData );		///< Calls userFunc for each drawable contained within the region
+	/** Calls userFunc for each drawable contained within the region.  With `tryInJob`, only for the ones that answered
+		* FALSE to it in a job. */
+	virtual void iterateDrawablesInRegion( Region3D *region, GameClientFuncPtr userFunc, void *userData, DrawableJob tryInJob = NULL );
 
 	virtual Drawable *friend_createDrawable( const ThingTemplate *thing, DrawableStatus statusBits = DRAWABLE_STATUS_NONE ) = 0;
 	virtual void destroyDrawable( Drawable *draw );											///< Destroy the given drawable

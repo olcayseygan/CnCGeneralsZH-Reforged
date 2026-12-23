@@ -1501,6 +1501,22 @@ static void drawDrawable( Drawable *draw, void *userData )
 
 }  // end drawDrawable
 
+/// GameClient::iterateDrawablesInRegion's job: drawDrawable for one whose draw is its own affair
+static Bool drawDrawableInJob( Drawable *draw, void *view )
+{
+	if (!draw->canDrawInJob())
+		return FALSE;
+	drawDrawable( draw, view );
+	return TRUE;
+}
+
+static void drawDrawablesInRegion( Region3D &region, View *view )
+{
+	Drawable::stepDrawClock();
+	W3DModelDraw::startDrawPass();
+	TheGameClient->iterateDrawablesInRegion( &region, drawDrawable, view, drawDrawableInJob );
+}
+
 // ------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 static void drawTerrainNormal( Drawable *draw, void *userData )
@@ -2098,7 +2114,7 @@ void W3DView::update(void)
 		Region3D wholeMap;
 		getWholeMapRegion( wholeMap );
 		if (drawsDrawables())
-			TheGameClient->iterateDrawablesInRegion( &wholeMap, drawDrawable, this );
+			drawDrawablesInRegion( wholeMap, this );
 		return;
 	}
 
@@ -2492,7 +2508,7 @@ void W3DView::update(void)
 	// render all of the visible Drawables
 	/// @todo this needs to use a real region partition or something
 	if (drawsDrawables())
-		TheGameClient->iterateDrawablesInRegion( &axisAlignedRegion, drawDrawable, this );
+		drawDrawablesInRegion( axisAlignedRegion, this );
 }
 
 //-------------------------------------------------------------------------------------------------

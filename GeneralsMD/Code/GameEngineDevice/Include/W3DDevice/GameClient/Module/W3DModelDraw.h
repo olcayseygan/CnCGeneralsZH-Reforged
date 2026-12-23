@@ -372,6 +372,8 @@ public:
 
 	/// the draw method
 	virtual void doDrawModule(const Matrix3D* transformMtx);
+	virtual Bool canDrawInJob() const;
+	static void startDrawPass();	///< before the drawables are drawn: what they find lit replaces the last pass's
 	virtual void buildRenderObjects( Bool madeInTick );
 
 	/// the name the render object was made from; under a mod it keeps the "M<n>~" its Get_Name drops
@@ -480,7 +482,7 @@ public:
 	virtual const ObjectDrawInterface* getObjectDrawInterface() const { return this; }
 
 	///@todo: I had to make this public because W3DDevice needs access for casting shadows -MW 
-	inline RenderObjClass *getRenderObject() { return m_renderObject; }
+	inline RenderObjClass *getRenderObject() const { return m_renderObject; }
 	virtual Bool updateBonesForClientParticleSystems( void );///< this will reposition particle systems on the fly ML
 
 	virtual void onDrawableBoundToObject();

@@ -639,7 +639,7 @@ public:
 	Bool hasHigherPathPriority(const AIUpdateInterface *otherAI) const;
 	void setFinalPosition(const Coord3D *pos) { m_finalPosition = *pos; m_doFinalPosition = false;}
 
-	virtual void prepareUpdate();						///< asks the flow field where the unit will steer for, and looks at the crowd round it
+	virtual void prepareUpdate();						///< asks the flow field where the unit will steer for, and looks at the crowd round it and for a target
 	virtual void prefetchUpdate(Int step) const;
 	virtual void runAhead();								///< the whole update but for the turrets, for a unit marching on undisturbed
 	void prefetchGroundMovement() const;		///< what Pathfinder::updatePos reads of a unit its physics moved
@@ -717,6 +717,11 @@ public:
 	Bool looksForTurretTargetOnTheWay() const;
 	/** findClosestEnemy for scan, with its arc filter; job is NULL on the logic thread. */
 	Object *runMoodScan( const MoodScan &scan, AI::ScanJob *job );
+	/** This frame's attack move scan ran ahead with nobody shooting at us, looked all round and met nobody, not
+		even one the fog might hide: that question is asked again on the logic thread. */
+	Bool foundNobodyAhead() const;
+	/// ... and if so it is the scan's answer, with the mood clock set on as getNextMoodTarget would have
+	Bool takeNobodyAhead();
 	/** This frame's place in the mood searches run ahead, or a frame that is not now. */
 	UnsignedInt		m_moodBatchFrame;
 	Int						m_moodBatchIndex;
@@ -912,6 +917,7 @@ private:
 	Int takeCrowdLane();
 	void scanCrowd( Int sample );
 	void scanCrowdAhead();
+	void searchMoodAhead();
 	Bool isCrowdScanDue() const;
 
 	/// throw the measured band away; the next frame that needs one measures the new route

@@ -608,7 +608,7 @@ public:
 	// the clock first: it sits in this state, the sub-machine's state is two reads further on
 	Bool scansThisFrame( UnsignedInt now ) const { return now >= m_frameToScanOn && m_attackMoveMachine->isInIdleState(); }
 	Bool scansOnlyInReach( UnsignedInt now );
-	Bool onlyMovesThisFrame( UnsignedInt now ) const { return now < m_frameToScanOn && m_frameToSleepUntil < now && m_attackMoveMachine->isInIdleState(); }
+	Bool onlyMovesThisFrame( UnsignedInt now ) const;
 	virtual StateReturnType onEnter();
 	virtual void onExit( StateExitType status );
 	virtual StateReturnType update();

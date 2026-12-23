@@ -4440,6 +4440,14 @@ Bool AIAttackMoveToState::scansOnlyInReach( UnsignedInt now )
 }
 
 //----------------------------------------------------------------------------------------------------------
+/** For a job: no fight is on, and this frame's scan is not due or has met nobody already. */
+Bool AIAttackMoveToState::onlyMovesThisFrame( UnsignedInt now ) const
+{
+	return m_frameToSleepUntil < now && m_attackMoveMachine->isInIdleState()
+		&& (now < m_frameToScanOn || getMachineOwner()->getAI()->foundNobodyAhead());
+}
+
+//----------------------------------------------------------------------------------------------------------
 /** The next frame of this unit's own turn to scan.  Soldiers all look on the frame of their order, and
 	* counting on from that look had six thousand of them search together every sixth frame of the march. */
 static UnsignedInt nextAttackMoveScan( const Object *owner, UnsignedInt now )
@@ -4543,7 +4551,12 @@ StateReturnType AIAttackMoveToState::update()
 		}
 
 		UnsignedInt now = TheGameLogic->getFrame();
-		if (now >= m_frameToScanOn)
+		if (now >= m_frameToScanOn && ai->takeNobodyAhead())
+		{
+			m_frameToScanOn = nextAttackMoveScan(owner, now);
+			m_reengageGoalDistSqr = 0.0f;		// only one who owes no progress looks all round
+		}
+		else if (now >= m_frameToScanOn)
 		{
 			m_frameToScanOn = nextAttackMoveScan(owner, now);
 			// Scan on our own clock rather than the unit's idle mood clock (seconds apart, long

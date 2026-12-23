@@ -2352,11 +2352,9 @@ void OnlineStartRejoin( const RejoinInfo &info )
 	s_rejoin = info;
 
 	TheGameSpyGame->enterGame();
-	if (info.opts.isNotEmpty())
-	{
-		ParseAsciiStringToGameInfo( TheGameSpyGame, info.opts );
-	}
-	else
+	// a Quick Match has no options, and for a custom game the server may send the line its game list shows in their
+	// place: the seats are the players' in their order then, and rejoinStartMatch refuses a match recorded with others
+	if (info.opts.isEmpty() || !ParseAsciiStringToGameInfo( TheGameSpyGame, info.opts ))
 	{
 		for (Int i = 0; i < MAX_SLOTS; ++i)
 		{

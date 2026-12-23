@@ -106,6 +106,12 @@ A Dragon Tank's flames are painted as dozens of see-through pictures, and each o
 
 Toxin and anthrax burned in pure neon, bright enough to dye the ground around them. A toxin blast throws burning pieces in a sickly yellow-green, an anthrax one in a dull blue, and black napalm is violet where it was a white glare. None of them lights the men and walls beside it orange any more, which every fire did whatever its own colour. This needs Direct3D 11, or a Mac or Linux build; Direct3D 9 and Classic Graphics get the calmer toxin colours and keep the old flames.
 
+## See how far a capture has got
+
+A building being taken used to blink in the captor's colour from top to bottom, faster and faster, and nothing in that told you whether he had two seconds left or ten. Now his colour spreads over it in small plates that flip over patch by patch, so a building about half covered is about half taken. When it changes hands the plates break off in the order they came and leave it standing in its new colours, and if you shoot the soldier in time they roll back in under a second.
+
+Rangers, Red Guards, Rebels and Black Lotus all take buildings this way, an oil derrick nobody owns as much as an enemy's barracks. Capturing takes exactly as long as it did. It needs Direct3D 11 on Windows; Classic Graphics, Direct3D 9 and the Mac and Linux builds keep the old blink.
+
 ## A battlefield keeps its wrecks
 
 A tank that died burned away a few seconds later, and a building's ruin lay for twelve seconds before the ground was clean again. Both now lie where they fell for the rest of the match, so the pass where two armies met still looks like it an hour later. Drive a vehicle through a wreck and it burns away; put a building on top of one and it is gone. The pieces an explosion throws off still disappear as they did.

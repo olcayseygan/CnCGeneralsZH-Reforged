@@ -1,0 +1,27 @@
+# A building being taken: a Red Guard takes a USA Barracks and a Ranger a derrick, side by side, for
+# the plates CaptureLook puts on their skin. The walk in front of each order is what makes the order
+# go out. The Red Guard goes in at logic frame 1071 and has the building at about 1600, the Ranger
+# 15 frames later at about 1670. Seed 28 paints the captor, slot 1, red and the owner steel blue.
+#
+#   generals.exe -win -xres 1920 -yres 1080 -turbo -quickstart -noshellmap -observer -multiInstance
+#     -noFPSLimit -map "Maps\Golden Oasis\Golden Oasis.map" -autoskirmish 2 -takeover
+#     -side 0 FactionAmerica -side 1 FactionChina -seed 28
+#     -scenario capturelook -cinema capturelook -maxframes 1760 -logPrefix capturelook_
+#
+# See mobstress.txt for the line grammar.
+
+30    spawn          1  ChinaPowerPlant           1  2000 3480
+30    spawn          1  ChinaBarracks             1  2000 3620
+31    shiftupgrade   1  ChinaBarracks             Upgrade_InfantryCaptureBuilding
+30    spawn          0  AmericaBarracks           1  2290 3330
+30    spawn          0  TechOilDerrick            1  2450 3330
+30    spawn          1  ChinaInfantryRedguard     1  2290 3560
+30    spawn          1  AmericaInfantryRanger     1  2450 3560
+
+1500  shiftmove      1  ChinaInfantryRedguard     2290 3480
+1501  shiftpower     1  ChinaInfantryRedguard     0 AmericaBarracks SpecialAbilityRedGuardCaptureBuilding
+1500  shiftmove      1  AmericaInfantryRanger     2450 3480
+1501  shiftpower     1  AmericaInfantryRanger     0 TechOilDerrick SpecialAbilityRangerCaptureBuilding
+
+2620  tally          1  AmericaBarracks 1
+2620  tally          1  TechOilDerrick 1

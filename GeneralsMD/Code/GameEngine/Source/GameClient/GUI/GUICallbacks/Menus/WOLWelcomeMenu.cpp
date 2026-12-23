@@ -244,7 +244,11 @@ static OnlineUnitRecord s_unitRecord;
 static void readUnit( void )
 {
 	const OnlineUnits store;
-	s_unit = store.getUnitToShow( pickedArmy() ? pickedArmy()->getBaseSide() : AsciiString::TheEmptyString );
+	const AsciiString side = pickedArmy() ? pickedArmy()->getBaseSide() : AsciiString::TheEmptyString;
+	s_unit = store.getUnitToShow( side );
+	std::vector<OnlineProfileUnit> told;
+	store.getUnitsToTell( side, told );
+	OnlineTellUnits( told, s_unit );
 	s_unitPicked = s_unit == store.getPicked();
 	s_unitName = s_unitPicked ? store.getPickedName() : UnicodeString::TheEmptyString;
 	s_unitRecord = store.getRecord( s_unit );

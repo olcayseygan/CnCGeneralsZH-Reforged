@@ -154,6 +154,7 @@ public:
 	AsciiString generateGameSpyGameResultsPacket( void );
 	AsciiString generateLadderGameResultsPacket( void );
 	void sendOnlineReport( const char *from );							///< -online: the ladder packet's fields to OnlineSendReport
+	Bool isLocalSideBeaten( void );												///< a custom game that goes on with nobody of our side in it
 	void markGameAsQM( void ) { m_isQM = TRUE; }
 	Bool isQMGame( void ) { return m_isQM; }
 	// a custom room plays the native speed unless its host picks another, a ranked Quick Match retail's

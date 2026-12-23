@@ -995,9 +995,13 @@ void ScoreScreenInit( WindowLayout *layout, void *userData )
 	// the server keeps the player in the match, refusing the partner's next-mission invite as inmatch
 	if (!TheGameLogic->isInReplayGame() && TheGameLogic->isCoopMission() && TheGameSpyGame && TheGameSpyGame->getCoopKind() > 0)
 		TheGameSpyGame->sendOnlineReport( "coop" );
+	// a beaten player who leaves while an ally plays on: populatePlayerInfo reports for no game with a computer seat
+	else if (TheGameLogic->isInInternetGame() && !TheGameLogic->isInReplayGame() && !OnlineIsTeamAIMatch() && TheGameSpyGame
+			&& TheVictoryConditions->isLocalDefeat())
+		TheGameSpyGame->sendOnlineReport( "beaten" );
 	if (!TheGameLogic->isInReplayGame() && TheGameLogic->isCoopMissionWon() && TheGameSpyGame && TheGameSpyGame->getCoopKind() > 0)
 	{
-		OnlineReportMissionWon( TheGameSpyGame->getCoopCampaign(), TheGameSpyGame->getCoopMission() );
+		OnlineReportMissionWon( TheGameSpyGame->getCoopCampaign(), TheGameSpyGame->getCoopMission(), TheGameSpyGame->getCoopDifficulty() );
 		Campaign *campaign = TheCampaignManager->findCampaign( TheGameSpyGame->getCoopCampaign() );
 		Mission *next = campaign ? campaign->getNextMission( NULL ) : NULL;
 		for (Int i = 0; next && i <= TheGameSpyGame->getCoopMission(); ++i)
@@ -1521,7 +1525,7 @@ void finishSinglePlayerInit( void )
 
 		// -online: a mission the hub started alone counts on the account's progress (COOP-MISSIONS.md)
 		if (OnlineIsMissionLive() && TheCampaignManager->getCurrentCampaign())
-			OnlineReportMissionWon( TheCampaignManager->getCurrentCampaign()->m_name, TheCampaignManager->getCurrentMissionNumber() );
+			OnlineReportMissionWon( TheCampaignManager->getCurrentCampaign()->m_name, TheCampaignManager->getCurrentMissionNumber(), TheCampaignManager->getGameDifficulty() );
 
 		TheCampaignManager->gotoNextMission();
 

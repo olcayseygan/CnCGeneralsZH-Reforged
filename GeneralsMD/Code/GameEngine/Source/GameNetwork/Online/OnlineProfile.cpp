@@ -291,6 +291,8 @@ void OnlineSession::noteXp( const OnlineMessage &m )
 		pass.reply.setInt( "level", m.getInt( "pass" ) ).setInt( "into", m.getInt( "passInto" ) ).setInt( "need", m.getInt( "passNeed" ) );
 		pass.serial = ++profileSerial;
 	}
+	if (!m.getInts( "skins" ).empty())
+		OnlineRequestSkins();
 	DEBUG_LOG(("ONLINE XP match=%s gained=%lld level=%lld pass=%lld skins=%d why=%s\n", m.getString( "match" ).c_str(), m.getInt( "gained" ),
 		m.getInt( "level" ), m.getInt( "pass" ), (Int)m.getInts( "skins" ).size(), m.getString( "why" ).c_str()));
 }
@@ -442,6 +444,35 @@ OnlineAsk OnlineGetProfile( Int id, OnlineProfile &out )
 	out.passNextSkinLevel = (Int)m.getInt( "passNextSkinLevel" );
 	out.stage = words( m, "stage" );
 	return askState( entry );
+}
+
+/// letters, digits and '_', 64 at most: the names of units the server takes, and refuses the whole line for another
+static Bool isUnitOnTheWire( const AsciiString &unit )
+{
+	enum { UNIT_NAME_MOST = 64 };
+	Bool plain = unit.getLength() > 0 && unit.getLength() <= UNIT_NAME_MOST;
+	for (Int i = 0; i < unit.getLength() && plain; ++i)
+		plain = isalnum( (unsigned char)unit.getCharAt( i ) ) || unit.getCharAt( i ) == '_';
+	return plain;
+}
+
+void OnlineTellUnits( const std::vector<OnlineProfileUnit> &units, const AsciiString &stage )
+{
+	OnlineSession &s = OnlineSession::get();
+	if (!OnlineLevelsAvailable())
+		return;
+	std::vector<OnlineMessage> rows;
+	for (size_t i = 0; i < units.size() && rows.size() < ONLINE_PROFILE_UNITS; ++i)
+		if (isUnitOnTheWire( units[ i ].unit ))
+			rows.push_back( OnlineMessage().setString( "unit", units[ i ].unit.str() ).setInt( "built", units[ i ].built )
+				.setInt( "lost", units[ i ].lost ).setInt( "games", units[ i ].games ).setInt( "wins", units[ i ].wins ) );
+	OnlineMessage m;
+	m.setString( "t", "units.set" ).setObjects( "units", rows ).setString( "stage", isUnitOnTheWire( stage ) ? stage.str() : "" );
+	std::string line;
+	if (rows.empty() || !m.toLine( line ) || line == s.unitsTold)
+		return;
+	s.unitsTold = line;
+	s.send( m );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -743,6 +774,8 @@ Bool OnlineSession::profileRefused( const OnlineMessage &m )
 		endAsk( pass, profileSerial, NULL );
 	else if (what == "profile.get")
 		endAsk( profiles[ m.getInt( "id", id ) ], profileSerial, NULL );
+	else if (what == "units.set")
+		unitsTold.clear();		// told again with the next match or the next look at the hub
 	else if (what == "clan.get")
 		endAsk( clansOf[ m.getInt( "id", id ) ], profileSerial, NULL );
 	else if (what == "clan.tag")
@@ -769,6 +802,7 @@ void OnlineSession::forgetProfile()
 	pass = OnlineHistoryEntry();
 	profiles.clear();
 	clansOf.clear();
+	unitsTold.clear();
 	clan.clear();
 	clanOut.clear();
 	clanAt.clear();

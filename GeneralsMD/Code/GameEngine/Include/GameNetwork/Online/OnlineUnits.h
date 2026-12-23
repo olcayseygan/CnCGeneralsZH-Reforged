@@ -19,7 +19,8 @@
 // FILE: OnlineUnits.h ////////////////////////////////////////////////////////////////////////////
 // Desc:   The signed-in account's own units: what it built and lost of each in its online matches,
 //         and the one it picked to stand on the online screens with the name it gave it.  Kept on
-//         this computer alone, a file an account; no server and no other player sees any of it.
+//         this computer, a file an account.  Its profile shows the counts of three of them to others
+//         (getUnitsToTell); no server and no other player learns the name.
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 
 #pragma once
@@ -29,6 +30,7 @@
 
 #include "Common/UserPreferences.h"
 #include "Common/UnicodeString.h"
+#include "GameNetwork/Online/OnlineProfile.h"
 
 enum { ONLINE_UNIT_NAME_MOST = 18 };		///< characters in the name a player gives his unit
 
@@ -76,6 +78,13 @@ public:
 	/** The unit to show: the picked one; else the fighter built most; else the main tank of armySide, a base
 		* side, where empty (a random army) is the side played last, or America's before the first match. */
 	AsciiString getUnitToShow( const AsciiString &armySide, OnlineUnitKind (*kindOf)( const AsciiString & ) = OnlineUnitKindOf ) const;
+
+	/** What other players see of him, the most built first: his most built fighters and the unit to show, which
+		* takes the last one's place where it is none of them.  The name he gave it stays here. */
+	void getUnitsToTell( const AsciiString &armySide, std::vector<OnlineProfileUnit> &units, OnlineUnitKind (*kindOf)( const AsciiString & ) = OnlineUnitKindOf ) const;
+
+private:
+	void getMostBuilt( size_t most, OnlineUnitKind (*kindOf)( const AsciiString & ), std::vector<OnlineProfileUnit> &units ) const;
 };
 
 /** The local player's online match onto his record, once a match: called where the match is decided and

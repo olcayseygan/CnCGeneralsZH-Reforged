@@ -39428,6 +39428,16 @@ TEST(online_units_pick_in_order_count_a_match_once_and_survive_a_broken_file)
 		CHECK_EQ( store.getRecord( "AmericaTankCrusader" ).games, 0 );
 		CHECK_STR( store.getUnitToShow( "America", unitKindForTest ).str(), "ChinaTankOverlord" );
 
+		std::vector<OnlineProfileUnit> told;
+		store.getUnitsToTell( "America", told, unitKindForTest );
+		CHECK( told.size() == 2 && told[0].unit == "ChinaTankOverlord" && told[0].built == 6 && told[1].unit == "ChinaTankGattling" );
+		OnlineUnitRecords third;
+		third["GLATankScorpion"].built = 1;
+		store.countMatch( "match3", "GLA", FALSE, third, 400 );
+		store.setPicked( "AmericaTankCrusader", UnicodeString::TheEmptyString );		// never built, on the stage: the last one's place
+		store.getUnitsToTell( "America", told, unitKindForTest );
+		CHECK( told.size() == ONLINE_PROFILE_UNITS && told[1].unit == "ChinaTankGattling" && told[2].unit == "AmericaTankCrusader" && told[2].built == 0 );
+
 		store.setPicked( "AmericaVehicleDozer", UnicodeString( u"  Old\tIron Sides of the 3rd  " ) );
 		CHECK_STR( store.getUnitToShow( "America", unitKindForTest ).str(), "AmericaVehicleDozer" );
 		CHECK( store.getPickedName() == UnicodeString( u"OldIron Sides of t" ) );

@@ -26,6 +26,7 @@
 
 #include "Common/MultiplayerSettings.h"
 #include "Common/PlayerTemplate.h"
+#include "Common/ScoreKeeper.h"
 #include "GameClient/GameText.h"
 #include "GameLogic/AI.h"
 #include "GameNetwork/GameSpyOverlay.h"
@@ -143,6 +144,22 @@ OnlineReport::OnlineReport() :
 	}
 }
 
+OnlineMatchFigures::OnlineMatchFigures( ScoreKeeper *score )
+	: unitsBuilt( score->getTotalUnitsBuilt() ), unitsLost( score->getTotalUnitsLost() ), unitsKilled( score->getTotalUnitsDestroyed() ),
+		structuresBuilt( score->getTotalBuildingsBuilt() ), structuresLost( score->getTotalBuildingsLost() ),
+		structuresKilled( score->getTotalBuildingsDestroyed() ), moneyEarned( score->getTotalMoneyEarned() )
+{
+}
+
+OnlineMessage OnlineFiguresMessage( const OnlineMatchFigures &figures )
+{
+	OnlineMessage stats;
+	stats.setInt( "unitsBuilt", figures.unitsBuilt ).setInt( "unitsLost", figures.unitsLost ).setInt( "unitsKilled", figures.unitsKilled );
+	stats.setInt( "structuresBuilt", figures.structuresBuilt ).setInt( "structuresLost", figures.structuresLost );
+	stats.setInt( "structuresKilled", figures.structuresKilled ).setInt( "moneyEarned", figures.moneyEarned );
+	return stats;
+}
+
 Bool OnlineSendReport( const OnlineReport &report )
 {
 	OnlineSession &s = OnlineSession::get();
@@ -172,6 +189,7 @@ Bool OnlineSendReport( const OnlineReport &report )
 		crcOdd.push_back( report.crcOdd[i] );
 	m.setInts( "discon", discon ).setStrings( "side", side );
 	m.setInts( "blind", blind ).setInts( "crcOdd", crcOdd );
+	m.setObject( "stats", OnlineFiguresMessage( report.figures ) );
 	// the map's folder and file, as the AI maps are named: a generated map lives under the user folder, whose
 	// path names the player's account on this machine and stays here.  A name toLine would refuse is left
 	// out, not the whole report with it.

@@ -187,27 +187,56 @@ Bool OnlineUnits::countMatch( const AsciiString &matchId, const AsciiString &arm
 	return TRUE;
 }
 
+static OnlineProfileUnit rowOf( const AsciiString &unit, const OnlineUnitRecord &record )
+{
+	const OnlineProfileUnit row = { unit, record.built, record.lost, record.games, record.wins };
+	return row;
+}
+
+static bool isBuiltMore( const OnlineProfileUnit &a, const OnlineProfileUnit &b )
+{
+	return a.built > b.built;
+}
+
+void OnlineUnits::getMostBuilt( size_t most, OnlineUnitKind (*kindOf)( const AsciiString & ), std::vector<OnlineProfileUnit> &units ) const
+{
+	units.clear();
+	for( const_iterator it = begin(); it != end(); ++it )
+	{
+		OnlineUnitRecord record;
+		if( !it->first.startsWith( RECORD_PREFIX ) || !readRecord( it->second, record ) || record.built == 0 )
+			continue;
+		const AsciiString unit( it->first.str() + strlen( RECORD_PREFIX ) );
+		if( kindOf( unit ) == ONLINE_UNIT_FIGHTER )
+			units.push_back( rowOf( unit, record ) );
+	}
+	std::stable_sort( units.begin(), units.end(), isBuiltMore );
+	if( units.size() > most )
+		units.resize( most );
+}
+
+void OnlineUnits::getUnitsToTell( const AsciiString &armySide, std::vector<OnlineProfileUnit> &units, OnlineUnitKind (*kindOf)( const AsciiString & ) ) const
+{
+	getMostBuilt( ONLINE_PROFILE_UNITS, kindOf, units );
+	const AsciiString shown = getUnitToShow( armySide, kindOf );
+	for( size_t i = 0; i < units.size(); ++i )
+		if( units[ i ].unit == shown )
+			return;
+	if( units.size() == ONLINE_PROFILE_UNITS )
+		units.pop_back();
+	units.push_back( rowOf( shown, getRecord( shown ) ) );
+}
+
 AsciiString OnlineUnits::getUnitToShow( const AsciiString &armySide, OnlineUnitKind (*kindOf)( const AsciiString & ) ) const
 {
 	const AsciiString picked = getPicked();
 	if( picked.isNotEmpty() && kindOf( picked ) != ONLINE_UNIT_NONE )
 		return picked;
 
-	AsciiString most;
-	Int mostBuilt = 0;
-	for( const_iterator it = begin(); it != end(); ++it )
-	{
-		OnlineUnitRecord record;
-		if( !it->first.startsWith( RECORD_PREFIX ) || !readRecord( it->second, record ) || record.built <= mostBuilt )
-			continue;
-		const AsciiString unit( it->first.str() + strlen( RECORD_PREFIX ) );
-		if( kindOf( unit ) != ONLINE_UNIT_FIGHTER )
-			continue;
-		most = unit;
-		mostBuilt = record.built;
-	}
-	if( most.isNotEmpty() )
-		return most;
+	std::vector<OnlineProfileUnit> built;
+	getMostBuilt( 1, kindOf, built );
+	if( !built.empty() )
+		return built[ 0 ].unit;
 
 	const AsciiString side = armySide.isNotEmpty() ? armySide : getAsciiString( LAST_SIDE_KEY, AsciiString::TheEmptyString );
 	for( size_t i = 0; i < sizeof(MAIN_TANKS) / sizeof(MAIN_TANKS[0]); ++i )
@@ -244,6 +273,10 @@ void OnlineCountMatchUnits( void )
 
 	const Bool won = TheVictoryConditions->getEndFrame() > 0 && TheVictoryConditions->isLocalAlliedVictory();
 	OnlineUnits store;
-	if( store.countMatch( matchId, me->getBaseSide(), won, units, (UnsignedInt)time( NULL ) ) )
-		DEBUG_LOG(("ONLINE UNITS match=%s won=%d units=%d army=%s\n", matchId.str(), won, (Int)units.size(), me->getBaseSide().str()));
+	if( !store.countMatch( matchId, me->getBaseSide(), won, units, (UnsignedInt)time( NULL ) ) )
+		return;
+	DEBUG_LOG(("ONLINE UNITS match=%s won=%d units=%d army=%s\n", matchId.str(), won, (Int)units.size(), me->getBaseSide().str()));
+	std::vector<OnlineProfileUnit> told;
+	store.getUnitsToTell( me->getBaseSide(), told );
+	OnlineTellUnits( told, store.getUnitToShow( me->getBaseSide() ) );
 }

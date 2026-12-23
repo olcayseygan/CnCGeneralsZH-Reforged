@@ -383,6 +383,7 @@ struct OnlineSession
 	OnlineHistoryEntry pass;
 	std::map<long long, OnlineHistoryEntry> profiles, clansOf;		///< by account id
 	UnsignedInt profileSerial;	///< moves on with every change to the pass, a profile or another player's clan; never reset
+	std::string unitsTold;			///< the last units.set, a line
 	OnlineMessage clan, clanOut;	///< the last clan{} and clan.out{}
 	std::map<long long, std::string> clanAt;	///< where a member went since that clan{}
 	UnsignedInt clanSerial;
@@ -442,6 +443,9 @@ private:
 /* The first line on a new connection: the exe and INI CRCs, the version and the protocol (proto 2), and
 	 notice:1, which asks the server for its notices. */
 OnlineMessage OnlineHelloLine( UnsignedInt exe, UnsignedInt ini, const char *ver );
+
+/* The "stats" of a report and of an ai.result, every figure of them. */
+OnlineMessage OnlineFiguresMessage( const OnlineMatchFigures &figures );
 
 /* Bytes a server line's number field holds, for vips and ids. */
 UnsignedInt OnlineHostToNet( UnsignedInt v );

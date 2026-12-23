@@ -233,10 +233,10 @@ TEST(online_json_reads_one_level_of_objects)
 	CHECK( m.getObject( "t", me ) );
 	CHECK_EQ( m.getObjects( "u" ).size(), (size_t)1 );
 
-	// an object goes out as it came in (an ai.result's stats); an array of objects never does
+	// an object goes out as it came in (an ai.result's stats), and an array of them (units.set)
 	std::string line;
-	CHECK( !m.toLine( line ) );
-	CHECK( line.empty() );
+	CHECK( m.toLine( line ) );
+	CHECK_STR( line.c_str(), "{\"t\":{},\"u\":[{}]}\n" );
 	OnlineMessage stats, out, back;
 	std::vector<long long> pair;
 	pair.push_back( 1 );
@@ -247,8 +247,11 @@ TEST(online_json_reads_one_level_of_objects)
 	CHECK( OnlineMessage::parse( line.data(), line.size() - 1, back ) );
 	CHECK( back.getObject( "stats", me ) );
 	CHECK_EQ( me.getInt( "unitsBuilt" ), 12LL );
+	CHECK( OnlineMessage().setObjects( "units", std::vector<OnlineMessage>( 2, OnlineMessage().setInt( "built", 3 ) ) ).toLine( line ) );
+	CHECK_STR( line.c_str(), "{\"units\":[{\"built\":3},{\"built\":3}]}\n" );
 	CHECK( !out.setObject( "stats", m ).toLine( line ) );		// an object in an object
 	CHECK( line.empty() );
+	CHECK( !OnlineMessage().setObjects( "units", std::vector<OnlineMessage>( 1, m ) ).toLine( line ) );		// and in an array's
 }
 
 TEST(online_json_line_limit)
@@ -1712,9 +1715,9 @@ TEST(online_adapter_play_vs_ai)
 	result.blind = 2;
 	result.playerArmy = "FactionAmerica";
 	result.aiArmy = "FactionGLAToxinGeneral";
-	result.unitsBuilt = 14;
-	result.structuresKilled = 3;
-	result.moneyEarned = 8200;
+	result.figures.unitsBuilt = 14;
+	result.figures.structuresKilled = 3;
+	result.figures.moneyEarned = 8200;
 	OnlineSendAIResult( result );
 	result.won = TRUE;
 	OnlineSendAIResult( result );
@@ -2104,6 +2107,7 @@ TEST(online_adapter_report_goes_once_a_match)
 	report.side[0] = "America";
 	report.side[1] = "China";
 	report.discon[1] = TRUE;
+	report.figures.unitsKilled = 31;
 
 	CHECK( !OnlineSendReport( report ) );
 	CHECK( rig.sent.empty() );		// no match yet
@@ -2126,6 +2130,8 @@ TEST(online_adapter_report_goes_once_a_match)
 		CHECK( !m.getBool( "sawDesync" ) );
 		CHECK( m.getInts( "discon" ).size() == 2 && m.getInts( "discon" )[1] == 1 );
 		CHECK( m.getStrings( "side" ).size() == 2 && m.getStrings( "side" )[1] == "China" );
+		OnlineMessage stats;
+		CHECK( m.getObject( "stats", stats ) && stats.size() == 7 && stats.getInt( "unitsKilled" ) == 31 );
 	}
 
 	// the next match reports again
@@ -4248,6 +4254,45 @@ TEST(online_level_pass_and_xp)
 	OnlineGetPass( pass );
 	CHECK( pass.level == 10 && pass.into == 250 );		// the page moves with the match, unasked
 	CHECK( OnlineGetPlayerInfo( "Tank", card ) && card.level == 3 && card.levelInto == 650 );
+	CHECK( rig.sent.size() == 2 && rig.sentType( 1 ) == "skins.get" );		// a skin was won: what he owns is asked for again
+}
+
+/* units.set: as the server takes it (three at most, plain names, the stage among them), once until it changes, and
+	 again after a refusal. */
+TEST(online_units_are_told_once_until_they_change)
+{
+	AdapterRig rig;
+	std::vector<OnlineProfileUnit> units;
+	const OnlineProfileUnit overlord = { "ChinaTankOverlord", 12, 3, 4, 2 }, odd = { "Mod Tank", 1, 0, 1, 0 };
+	units.push_back( overlord );
+	units.push_back( odd );
+	profileLogin( rig, "" );
+	OnlineTellUnits( units, "ChinaTankOverlord" );
+	CHECK( rig.sent.empty() );		// an older server takes none
+
+	profileLogin( rig, ALL_FEATURES );
+	OnlineTellUnits( units, "ChinaTankOverlord" );
+	OnlineTellUnits( units, "ChinaTankOverlord" );
+	CHECK( rig.sent.size() == 1 && rig.sentType( 0 ) == "units.set" && rig.sent[ 0 ].getString( "stage" ) == "ChinaTankOverlord" );
+	const std::vector<OnlineMessage> rows = rig.sent[ 0 ].getObjects( "units" );
+	CHECK( rows.size() == 1 && rows[ 0 ].getString( "unit" ) == "ChinaTankOverlord" && rows[ 0 ].getInt( "built" ) == 12
+		&& rows[ 0 ].getInt( "lost" ) == 3 && rows[ 0 ].getInt( "games" ) == 4 && rows[ 0 ].getInt( "wins" ) == 2 );
+	units[ 0 ].built = 13;
+	OnlineTellUnits( units, "ChinaTankOverlord" );
+	CHECK_EQ( rig.sent.size(), (size_t)2 );
+	rig.feed( "{\"t\":\"error\",\"for\":\"units.set\",\"code\":\"throttled\"}" );
+	OnlineTellUnits( units, "ChinaTankOverlord" );
+	CHECK_EQ( rig.sent.size(), (size_t)3 );
+}
+
+TEST(online_mission_won_says_its_difficulty)
+{
+	AdapterRig rig;
+	profileLogin( rig, ",\"coop\":1" );
+	rig.sent.clear();
+	OnlineReportMissionWon( "USA", 2, DIFFICULTY_HARD );
+	CHECK( rig.sent.size() == 1 && rig.sentType( 0 ) == "mission.done" && rig.sent[ 0 ].getString( "track" ) == "usa"
+		&& rig.sent[ 0 ].getInt( "done" ) == 3 && rig.sent[ 0 ].getInt( "difficulty" ) == 2 );
 }
 
 TEST(online_profile_page_answers_and_refusals)

@@ -2821,16 +2821,17 @@ UnsignedInt OnlineGetMissionsDone( const AsciiString &track, Int &done )
 	return s.missionsSerial;
 }
 
-void OnlineReportMissionWon( const AsciiString &campaign, Int index )
+void OnlineReportMissionWon( const AsciiString &campaign, Int index, Int difficulty )
 {
 	OnlineSession &s = OnlineSession::get();
 	AsciiString track = campaign;
 	track.toLower();
 	if (!OnlineCoopAvailable() || track.isEmpty() || index < 0)
 		return;
-	DEBUG_LOG(("ONLINE MISSION DONE track=%s done=%d\n", track.str(), index + 1));
+	DEBUG_LOG(("ONLINE MISSION DONE track=%s done=%d difficulty=%d\n", track.str(), index + 1, difficulty));
 	OnlineMessage m;
 	m.setString( "t", "mission.done" ).setString( "track", track.str() ).setInt( "done", index + 1 );
+	m.setInt( "difficulty", difficulty );		// the server counts as GameDifficulty does, 0 easy to 2 hard
 	s.send( m );
 	// the hub shows it at once; the server's mission{} answer says the same, or more
 	Int &done = s.missionsDone[ track.str() ];
@@ -3042,19 +3043,17 @@ void OnlineSendAIResult( const OnlineAIResult &r )
 	if (s.aiMatch.empty())
 		return;
 	const long long seconds = (OnlineNowMs() - s.aiReadyMs) / 1000;
-	OnlineMessage stats;
-	stats.setInt( "unitsBuilt", r.unitsBuilt ).setInt( "unitsLost", r.unitsLost ).setInt( "unitsKilled", r.unitsKilled );
-	stats.setInt( "structuresBuilt", r.structuresBuilt ).setInt( "structuresLost", r.structuresLost );
-	stats.setInt( "structuresKilled", r.structuresKilled ).setInt( "moneyEarned", r.moneyEarned );
+	const OnlineMatchFigures &figures = r.figures;
 	OnlineMessage m;
 	m.setString( "t", "ai.result" ).setString( "matchId", s.aiMatch ).setString( "result", r.won ? "win" : "loss" );
 	m.setInt( "seconds", seconds ).setInt( "endFrame", r.endFrame ).setInt( "blind", r.blind ).setInt( "speed", s.aiSpeed );
-	m.setString( "playerArmy", r.playerArmy.str() ).setString( "aiArmy", r.aiArmy.str() ).setObject( "stats", stats );
+	m.setString( "playerArmy", r.playerArmy.str() ).setString( "aiArmy", r.aiArmy.str() );
+	m.setObject( "stats", OnlineFiguresMessage( figures ) );
 	s.send( m );
 	DEBUG_LOG(("ONLINE AI RESULT match=%s result=%s seconds=%lld endFrame=%d blind=%d army=%s ai=%s units=%d/%d/%d"
 		" structures=%d/%d/%d earned=%d\n", s.aiMatch.c_str(), r.won ? "win" : "loss", seconds, r.endFrame, r.blind,
-		r.playerArmy.str(), r.aiArmy.str(), r.unitsBuilt, r.unitsLost, r.unitsKilled, r.structuresBuilt, r.structuresLost,
-		r.structuresKilled, r.moneyEarned));
+		r.playerArmy.str(), r.aiArmy.str(), figures.unitsBuilt, figures.unitsLost, figures.unitsKilled, figures.structuresBuilt,
+		figures.structuresLost, figures.structuresKilled, figures.moneyEarned));
 	if (r.won)
 		s.aiWonMatch = s.aiMatch;		// its recording goes up as it closes (OnlineSendReplay)
 	s.aiSentMatch = s.aiMatch;		// the score screen matches the verdict against it

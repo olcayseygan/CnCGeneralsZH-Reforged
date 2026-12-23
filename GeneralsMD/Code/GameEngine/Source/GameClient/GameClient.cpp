@@ -831,14 +831,7 @@ static void readAIMatch( Player *me, OnlineAIResult &out )
 			break;
 		}
 	}
-	ScoreKeeper *score = me->getScoreKeeper();
-	out.unitsBuilt = score->getTotalUnitsBuilt();
-	out.unitsLost = score->getTotalUnitsLost();
-	out.unitsKilled = score->getTotalUnitsDestroyed();
-	out.structuresBuilt = score->getTotalBuildingsBuilt();
-	out.structuresLost = score->getTotalBuildingsLost();
-	out.structuresKilled = score->getTotalBuildingsDestroyed();
-	out.moneyEarned = score->getTotalMoneyEarned();
+	out.figures = OnlineMatchFigures( me->getScoreKeeper() );
 }
 
 /** -----------------------------------------------------------------------------------------------
@@ -932,6 +925,12 @@ static void updateOnline( void )
 		s_reported = TRUE;
 		OnlineCountMatchUnits();
 		TheGameSpyGame->sendOnlineReport( "endframe" );
+	}
+	else if (!s_reported && !TheGameLogic->isLoadingMap() && TheGameSpyGame->isLocalSideBeaten())
+	{
+		s_reported = TRUE;
+		OnlineCountMatchUnits();
+		TheGameSpyGame->sendOnlineReport( "beaten" );
 	}
 }
 

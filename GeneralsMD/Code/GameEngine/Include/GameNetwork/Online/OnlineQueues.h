@@ -38,6 +38,7 @@ class GameSpyBuddyMessageQueueInterface;
 class GameSpyPSMessageQueueInterface;
 class PingerInterface;
 class GameResultsInterface;
+class ScoreKeeper;
 
 /* True when -online named a server.  Every other call here is harmless without it: the factories still
 	 make working (empty) queues, the getters answer FALSE or empty, the senders do nothing. */
@@ -187,6 +188,18 @@ AsciiString OnlineGetSavedToken( const AsciiString &login );
 void OnlineSaveToken( const AsciiString &login, const AsciiString &token );
 void OnlineResume( const AsciiString &token );
 
+/// the local player's numbers on the score screen, which a report and an ai.result send as "stats"
+struct OnlineMatchFigures
+{
+	Int unitsBuilt, unitsLost, unitsKilled;
+	Int structuresBuilt, structuresLost, structuresKilled;
+	Int moneyEarned;
+
+	OnlineMatchFigures() : unitsBuilt( 0 ), unitsLost( 0 ), unitsKilled( 0 ), structuresBuilt( 0 ), structuresLost( 0 ),
+		structuresKilled( 0 ), moneyEarned( 0 ) {}
+	explicit OnlineMatchFigures( ScoreKeeper *score );
+};
+
 /* The match result, EA's ladder packet (StagingRoomGameInfo.cpp's generateLadderGameResultsPacket) plus
 	 endFrame and surrendered.  Sent for the match the last game.start or qm.matched named, at most once per
 	 match however often it is called, so the end-of-match frame and the score screen can both call it. */
@@ -211,6 +224,7 @@ struct OnlineReport
 																///< only maps\<folder>\<file> goes up, for the match history, and nothing when that is
 																///< over 255 bytes or not UTF-8
 	Int speed;										///< the game speed the match played, percent of retail
+	OnlineMatchFigures figures;
 
 	OnlineReport();
 };
@@ -641,12 +655,9 @@ struct OnlineAIResult
 	Int blind;									///< the player's orders at objects he could not see, as a Quick Match report counts them
 	AsciiString playerArmy;			///< player template names, random already resolved
 	AsciiString aiArmy;
-	Int unitsBuilt, unitsLost, unitsKilled;		///< the player's numbers on the score screen
-	Int structuresBuilt, structuresLost, structuresKilled;
-	Int moneyEarned;
+	OnlineMatchFigures figures;
 
-	OnlineAIResult() : won( FALSE ), endFrame( 0 ), blind( 0 ), unitsBuilt( 0 ), unitsLost( 0 ), unitsKilled( 0 ),
-		structuresBuilt( 0 ), structuresLost( 0 ), structuresKilled( 0 ), moneyEarned( 0 ) {}
+	OnlineAIResult() : won( FALSE ), endFrame( 0 ), blind( 0 ) {}
 };
 void OnlineSendAIResult( const OnlineAIResult &result );
 AsciiString OnlineClaimAIMatch( void );
@@ -681,7 +692,7 @@ Bool OnlineCoopAvailable( void );
 Bool OnlineKothAvailable( void );
 void OnlineRequestMissions( void );
 UnsignedInt OnlineGetMissionsDone( const AsciiString &track, Int &done );
-void OnlineReportMissionWon( const AsciiString &campaign, Int index );
+void OnlineReportMissionWon( const AsciiString &campaign, Int index, Int difficulty );		///< difficulty a GameDifficulty
 /// the server's own answer (missions{} or mission{}) says the campaign's track has done or more stored: what its
 /// co-op gate will read, where OnlineGetMissionsDone already counts our report in flight
 Bool OnlineMissionStored( const AsciiString &campaign, Int done );

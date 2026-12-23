@@ -122,6 +122,9 @@ struct OnlineProfile
 void OnlineRequestProfile( Int id );
 OnlineAsk OnlineGetProfile( Int id, OnlineProfile &out );
 UnsignedInt OnlineGetProfileSerial( Int id );
+/* The units his own page shows to others, at most ONLINE_PROFILE_UNITS with the one on his stage among them
+	 (units.set).  Nothing goes out while they are what the server was told last. */
+void OnlineTellUnits( const std::vector<OnlineProfileUnit> &units, const AsciiString &stage );
 
 /* Clans, on a server whose welcome said clan:1.  OnlineGetClan is the player's own as the server last told it,
 	 or what he has without one (id 0: the invitations to him, and the wait before he may found one).  Its serial is

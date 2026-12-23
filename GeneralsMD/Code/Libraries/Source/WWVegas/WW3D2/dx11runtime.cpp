@@ -905,9 +905,10 @@ bool Direct3D11_Fill_Smoke_Map(const float * casters, unsigned count, float stre
 }
 
 bool Direct3D11_Upload_Shadow_Casters(const float * const * worlds, const unsigned * first_bones,
-	unsigned instance_count, const float * const * bones, unsigned bone_count)
+	unsigned instance_count, const float * const * bones, unsigned bone_count,
+	void (*parallel_for)(int count, int granularity, void (*work)(int index, void * context), void * context))
 {
-	return Active && Backend.Upload_Shadow_Casters(worlds, first_bones, instance_count, bones, bone_count);
+	return Active && Backend.Upload_Shadow_Casters(worlds, first_bones, instance_count, bones, bone_count, parallel_for);
 }
 
 bool Direct3D11_Upload_Shadow_Skin(const DX11ShadowSkinVertex * vertices, unsigned count,

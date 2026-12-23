@@ -187,7 +187,10 @@ protected:
 	WorldHeightMap *m_snowMap;
 	Bool m_snowLies;
 	TerrainSnow::Tracks m_snowTracks;
-	Bool prepareSnow(void);					///< the snow up for this frame, fallen and driven through; whether the ground takes it
+	/// waiting for prepareSnow: the tick's movers press all at once, at the sync point
+	std::vector<TerrainSnow::Tracks::Press> m_snowPresses;
+	void pressWaitingSnow(void);
+	Bool prepareSnow(void);				///< the snow up for this frame, fallen and driven through; whether the ground takes it
 public:
 	virtual Bool snowLies(void) const;
 	virtual void pressSnow(const Vector3 &from, const Vector3 &to, Real halfWidth, Real weight);

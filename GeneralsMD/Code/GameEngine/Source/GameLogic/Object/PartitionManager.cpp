@@ -62,6 +62,7 @@
 #include "Common/PerfTimer.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
+#include "Common/Prefetch.h"
 #include "Common/Radar.h"
 #include "Common/ThingFactory.h"	// for bullet type hack
 #include "Common/ThingTemplate.h"
@@ -91,20 +92,6 @@
 #include <algorithm>
 #include <chrono>
 #include <float.h>
-
-/* A hint that a cache line is about to be read. It reads nothing the program sees and decides
-	 nothing, so no result can depend on it; on a compiler without one it is no code at all. */
-#if defined(__GNUC__) || defined(__clang__)
-	#define PM_PREFETCH(addr) __builtin_prefetch(addr)
-#elif defined(_M_X64) || defined(_M_IX86)
-	#include <xmmintrin.h>
-	#define PM_PREFETCH(addr) _mm_prefetch((const char *)(addr), _MM_HINT_T0)
-#elif defined(_M_ARM64)
-	#include <intrin.h>
-	#define PM_PREFETCH(addr) __prefetch(addr)
-#else
-	#define PM_PREFETCH(addr) ((void)0)
-#endif
 
 #ifdef _DEBUG
 //#include "GameClient/InGameUI.h"	// for debugHints
@@ -1068,65 +1055,94 @@ PartitionManager *ThePartitionManager = NULL;  ///< the object manager singleton
 
 /*
 	The pairs one PartitionManager::update finds, kept from frame to frame so that nothing is
-	allocated per pair.  EA's list took a pool block per pair through the pool's lock, and found
-	duplicates in a fixed 5381-socket chained hash; four hundred Raptors over one base make tens of
-	thousands of pairs a frame, so the chains grew long: the search was the costliest function of
-	that fight and the blocks were half of all the pool lock's work (issue 144, AOD Super V with
-	650 jets).  Here the pairs sit in an array in the order they
-	were found and the duplicate check is an open-addressed table that doubles with the pair count.
-	EA's list was walked newest first, so processContactList walks the array from the back: the
-	same pairs, compared by the same pointers, reach onCollide in the same order.
+	allocated per pair.  EA listed the pairs sharing a cell while the modules were still being put in
+	their cells, and tested their geometry one by one afterwards, all on one thread: 27 ms of a tick
+	with ten thousand units.  Now every dirty module takes its cells first, then the job pool walks
+	the cells, COLLIDERS_PER_CHUNK modules to a chunk, and each chunk writes the pairs that touch into
+	its own stretch of m_contacts, so the order is the order the modules were updated in at any thread
+	count.  EA's list was walked newest first, and so is this one.
+
+	Forty thousand pairs touch in that crowd every tick, and to most of them it is nothing: soldiers
+	walk through soldiers.  A pair whose collide actions would change nothing is not listed, only
+	remembered, so that both are looked at again next tick.  Of the seven thousand left two in three
+	only make somebody step aside from a vehicle; the job works out which way, and the logic thread
+	adds it up.
 */
 class PartitionContactList
 {
 private:
 
+	/// two Objects that touch, and where: the first one's module was updated before the second's
 	struct Contact
 	{
-		PartitionData*	m_obj;			///< one object that is possibly colliding
-		PartitionData*	m_other;		///< the other object
-		UnsignedInt			m_hash;			///< hashPartitionPair of the two
+		PartitionData				*m_obj;
+		PartitionData				*m_other;
+		CollideLocAndNormal	m_where;
 	};
 
-	struct Slot
+	/// a touch that does no more to a unit than turn it aside or hold it up
+	struct NotedTouch
 	{
-		Int							m_contact;		///< index into m_contacts
-		UnsignedInt			m_generation;	///< the slot is empty unless this is m_generation
+		AIUpdateInterface								*m_ai;
+		AIUpdateInterface::LightTouch		m_touch;
 	};
 
-	enum { FIRST_SLOT_COUNT = 4096 };	// a power of two; 32KB, about the size of EA's table
+	enum
+	{
+		COLLIDERS_PER_CHUNK = 64,
+		FIRST_CONTACTS_PER_CHUNK = 512,		///< doubled, for good, by the first chunk that finds more
+		NOTED_TOUCHES_PER_CONTACT = 2			///< one for each of a pair
+	};
 
-	std::vector<Contact>	m_contacts;
-	std::vector<Slot>			m_slots;
-	UnsignedInt						m_generation;
+	std::vector<PartitionData *>	m_colliders;		///< the dirty modules that go looking, in the order they were updated
+	std::vector<Contact>					m_contacts;			///< m_contactsPerChunk to a chunk
+	std::vector<Int>							m_chunkCounts;	///< contacts each chunk found, -1 when it had no room for them
+	std::vector<NotedTouch>				m_notedTouches;	///< NOTED_TOUCHES_PER_CONTACT times m_contactsPerChunk to a chunk
+	std::vector<Int>							m_chunkNotedTouches;	///< touches each chunk noted
+	Int														m_contactsPerChunk;
+	UnsignedInt64									m_firstTurn;		///< this tick's modules have PartitionData::m_colliderTurn from here up
+	UnsignedInt64									m_nextTurn;
 
-	void growSlots();
+	/** Nonzero for a module some job found touching with nothing to do about it: a row for each
+		JobSystem::threadSlot, a byte for each place in PartitionManager's module array. */
+	std::vector<UnsignedByte>			m_touchesAgain;
+
+	static void findChunk( Int chunk, void *context );
+	Bool findContactsOf( PartitionData *collider, UnsignedByte *touchesAgain, Contact *contacts, Int &contactCount,
+		NotedTouch *notedTouches, Int &notedCount, Int capacity ) const;
+	void takeNotedTouches();
+	void lookAgainNextTick( Int moduleCount, Int rows );
+	void prefetchContact( const Contact *chunkContacts, Int next ) const;
+	void processContact( Contact &contact );
 
 public:
 
-	PartitionContactList() : m_slots(FIRST_SLOT_COUNT), m_generation(1)
+	PartitionContactList() : m_contactsPerChunk(FIRST_CONTACTS_PER_CHUNK), m_firstTurn(1), m_nextTurn(1)
 	{
 	}
 
 	/**
-		add a pair of objects to the contact list. If the pair is already
-		present (in either this order or reverse order), nothing is done.
-		Note that it is OK for other==null (this indicates a collisions with
-		the ground) but it is not OK for obj==null.
+		discard last tick's contacts and keep a turn free for each module this tick took.
 	*/
-	void addToContactList(PartitionData *obj, PartitionData *other);
+	void startTick(Int moduleCount);
+
+	/// the PartitionData::m_colliderTurn of the index-th module this tick took
+	UnsignedInt64 getTurn(Int index) const { return m_firstTurn + index; }
 
 	/**
-		process all pairs in the contact list: first, determine if they
-		truly collide, based on their geometry. if so, call the collide
-		actions for each object in the pair.
+		module looks for contacts this tick.
+	*/
+	void addCollider(PartitionData *module) { m_colliders.push_back(module); }
+
+	/**
+		fill the list with every pair that touches and has a collider in it, each pair once.
+	*/
+	void findContacts();
+
+	/**
+		call the collide actions for each object of every pair in the list.
 	*/
 	void processContactList();
-
-	/**
-		discard the contents of the contact list.
-	*/
-	void resetContactList();
 
 	/**
 		remove any contacts that refer to the given data.
@@ -1370,8 +1386,9 @@ void PartitionCell::invalidateShroudedStatusForAllCois(Int playerIndex)
 	* laid over a cell nobody was looking at never makes a player remember a building they did not
 	* see.  Shroud laid over all of it wipes the memory, as it wipes the ghost. */
 //-----------------------------------------------------------------------------
-void PartitionCell::updateSeenStructures(Int playerIndex, CellShroudStatus oldShroud, CellShroudStatus newShroud)
+void PartitionCell::updateSeenStructures(Int playerIndex, Bool wentOutOfSight)
 {
+	const Bool inSight = getShroudStatusForPlayer(playerIndex) == CELLSHROUD_CLEAR;
 	for (CellAndObjectIntersection* coi = m_firstCoiInCell; coi; coi = coi->getNextCoi())
 	{
 		PartitionData *module = coi->getModule();
@@ -1381,49 +1398,49 @@ void PartitionCell::updateSeenStructures(Int playerIndex, CellShroudStatus oldSh
 		if (object == NULL || !object->isKindOf(KINDOF_STRUCTURE) || object->isKindOf(KINDOF_ALWAYS_VISIBLE))
 			continue;
 
-		if (newShroud == CELLSHROUD_CLEAR || module->isFullyShroudedFor(playerIndex))
+		if (inSight || module->isFullyShroudedFor(playerIndex))
 			object->forgetAsSeenBy(playerIndex);
-		else if (oldShroud == CELLSHROUD_CLEAR && !module->isInSightOf(playerIndex))
+		else if (wentOutOfSight && !module->isInSightOf(playerIndex))
 			object->rememberAsSeenBy(playerIndex);
 	}
 }
 
 //-----------------------------------------------------------------------------
-void PartitionCell::addLooker(Int playerIndex)
+void PartitionCell::onShroudEdge(Int playerIndex, Bool wentOutOfSight)
 {
-	CellShroudStatus oldShroud = getShroudStatusForPlayer( playerIndex );
-	// The decreasing Algorithm: A 1 will go straight to -1, otherwise it just gets decremented
-	m_shroudLevel[playerIndex].m_currentShroud = min( m_shroudLevel[playerIndex].m_currentShroud - 1, -1 );
+	// On an edge trigger, tell all objects to think about their shroudedness
+	invalidateShroudedStatusForAllCois( playerIndex );
+	updateSeenStructures( playerIndex, wentOutOfSight );
 
-	CellShroudStatus newShroud = getShroudStatusForPlayer( playerIndex );
-
-//	DEBUG_LOG(( "ADD    %d, %d.  CS = %d, AS = %d for player %d.\n",
-//							m_cellX,
-//							m_cellY,
-//							m_shroudLevel[playerIndex].m_currentShroud,
-//							m_shroudLevel[playerIndex].m_activeShroudLevel,
-//							playerIndex
-//							));
-
-	if( oldShroud != newShroud )
+	if( playerIndex == TheObserverCamera.getShroudPlayerIndex() )
 	{
-		// On an edge trigger, tell all objects to think about their shroudedness
-		invalidateShroudedStatusForAllCois( playerIndex );
-		updateSeenStructures( playerIndex, oldShroud, newShroud );
-
-		if( playerIndex == TheObserverCamera.getShroudPlayerIndex() )
-		{
-			// and if this is the local player, do the Client update.
-			TheDisplay->setShroudLevel(m_cellX, m_cellY, newShroud);
-			TheRadar->setShroudLevel(m_cellX, m_cellY, newShroud);
-		}
+		// and if this is the local player, do the Client update.
+		const CellShroudStatus shroud = getShroudStatusForPlayer( playerIndex );
+		TheDisplay->setShroudLevel(m_cellX, m_cellY, shroud);
+		TheRadar->setShroudLevel(m_cellX, m_cellY, shroud);
 	}
 }
 
 //-----------------------------------------------------------------------------
-void PartitionCell::removeLooker(Int playerIndex)
+Bool PartitionCell::countLooker(Int playerIndex)
 {
-	CellShroudStatus oldShroud = getShroudStatusForPlayer( playerIndex );
+	const CellShroudStatus oldShroud = getShroudStatusForPlayer( playerIndex );
+	// The decreasing Algorithm: A 1 will go straight to -1, otherwise it just gets decremented
+	m_shroudLevel[playerIndex].m_currentShroud = min( m_shroudLevel[playerIndex].m_currentShroud - 1, -1 );
+	return oldShroud != getShroudStatusForPlayer( playerIndex );
+}
+
+//-----------------------------------------------------------------------------
+void PartitionCell::addLooker(Int playerIndex)
+{
+	if( countLooker( playerIndex ) )
+		onShroudEdge( playerIndex, FALSE );
+}
+
+//-----------------------------------------------------------------------------
+Bool PartitionCell::uncountLooker(Int playerIndex)
+{
+	const CellShroudStatus oldShroud = getShroudStatusForPlayer( playerIndex );
 	// the increasing Algorithm: a -1 goes up to min(1,activeLevel), otherwise it just gets incremented
 	if( m_shroudLevel[playerIndex].m_currentShroud == -1 )
 		m_shroudLevel[playerIndex].m_currentShroud = min( m_shroudLevel[playerIndex].m_activeShroudLevel, (Short)1 );
@@ -1432,35 +1449,20 @@ void PartitionCell::removeLooker(Int playerIndex)
 		DEBUG_ASSERTCRASH( m_shroudLevel[playerIndex].m_currentShroud < 0, ("Someone is RemoveLooker-ing on a cell that is not looked at.  This will make a permanent shroud blob.") );
 		m_shroudLevel[playerIndex].m_currentShroud++;
 	}
-	CellShroudStatus newShroud = getShroudStatusForPlayer( playerIndex );
+	return oldShroud != getShroudStatusForPlayer( playerIndex );
+}
 
-//	DEBUG_LOG(( "REMOVE %d, %d.  CS = %d, AS = %d for player %d.\n",
-//							m_cellX,
-//							m_cellY,
-//							m_shroudLevel[playerIndex].m_currentShroud,
-//							m_shroudLevel[playerIndex].m_activeShroudLevel,
-//							playerIndex
-//							));
-
-	if( oldShroud != newShroud )
-	{
-		// On an edge trigger, tell all objects to think about their shroudedness
-		invalidateShroudedStatusForAllCois( playerIndex );
-		updateSeenStructures( playerIndex, oldShroud, newShroud );
-
-		if( playerIndex == TheObserverCamera.getShroudPlayerIndex() )
-		{
-			// and if this is the local player, do the Client update.
-			TheDisplay->setShroudLevel(m_cellX, m_cellY, newShroud);
-			TheRadar->setShroudLevel(m_cellX, m_cellY, newShroud);
-		}
-	}
+//-----------------------------------------------------------------------------
+void PartitionCell::removeLooker(Int playerIndex)
+{
+	if( uncountLooker( playerIndex ) )
+		onShroudEdge( playerIndex, TRUE );
 }
 
 //-----------------------------------------------------------------------------
 void PartitionCell::addShrouder( Int playerIndex )
 {
-	CellShroudStatus oldShroud = getShroudStatusForPlayer( playerIndex );
+	const CellShroudStatus oldShroud = getShroudStatusForPlayer( playerIndex );
 	// Increasing active shroud: activeLevel gets incremented, and CS is set to 1 if at zero
 	// do the algorithm
 	m_shroudLevel[playerIndex].m_activeShroudLevel++;
@@ -1468,21 +1470,9 @@ void PartitionCell::addShrouder( Int playerIndex )
 	{
 		m_shroudLevel[playerIndex].m_currentShroud = 1;
 	}
-	CellShroudStatus newShroud = getShroudStatusForPlayer( playerIndex );
-
-	if( oldShroud != newShroud )
-	{
-		// On an edge trigger, tell all objects to think about their shroudedness
-		invalidateShroudedStatusForAllCois( playerIndex );
-		updateSeenStructures( playerIndex, oldShroud, newShroud );
-
-		// and update the client if we are on the local player
-		if( playerIndex == TheObserverCamera.getShroudPlayerIndex() )
-		{
-			TheDisplay->setShroudLevel(m_cellX, m_cellY, newShroud);
-			TheRadar->setShroudLevel(m_cellX, m_cellY, newShroud);
-		}
-	}
+	// a cell somebody looks at stays in sight, so this only ever turns fog to shroud
+	if( oldShroud != getShroudStatusForPlayer( playerIndex ) )
+		onShroudEdge( playerIndex, FALSE );
 }
 
 //-----------------------------------------------------------------------------
@@ -1497,18 +1487,16 @@ void PartitionCell::removeShrouder( Int playerIndex )
 //-----------------------------------------------------------------------------
 /** Only an aircraft reads the air count, and only where the ground is not in sight; the objects here
 	think again whenever the air over a cell comes into sight or goes out of it. */
-void PartitionCell::addAirLooker( Int playerIndex )
+Bool PartitionCell::countAirLooker( Int playerIndex )
 {
-	if( m_airLookers[playerIndex]++ == 0 )
-		invalidateShroudedStatusForAllCois( playerIndex );
+	return m_airLookers[playerIndex]++ == 0;
 }
 
 //-----------------------------------------------------------------------------
-void PartitionCell::removeAirLooker( Int playerIndex )
+Bool PartitionCell::uncountAirLooker( Int playerIndex )
 {
-	DEBUG_ASSERTCRASH( m_airLookers[playerIndex] > 0, ("removeAirLooker on a cell nobody looks over") );
-	if( --m_airLookers[playerIndex] == 0 )
-		invalidateShroudedStatusForAllCois( playerIndex );
+	DEBUG_ASSERTCRASH( m_airLookers[playerIndex] > 0, ("uncountAirLooker on a cell nobody looks over") );
+	return --m_airLookers[playerIndex] == 0;
 }
 
 //-----------------------------------------------------------------------------
@@ -1709,8 +1697,7 @@ PartitionData::PartitionData()
 	m_next = NULL;
 	m_prev = NULL;
 	m_moduleIndex = -1;
-	m_nextDirty = NULL;
-	m_prevDirty = NULL;
+	m_dirtyPlace = -1;
 	m_object = NULL;
 	m_ghostObject = NULL;
 	m_coiArrayCount = 0;
@@ -1718,8 +1705,11 @@ PartitionData::PartitionData()
 	m_coiInUseCount = 0;
 	m_doneFlag = 0;
 	m_countedPlayer = -1;
+	m_colliderTurn = 0;
 	m_sightBlocker = FALSE;
 	m_noCollide = FALSE;
+	m_immobile = FALSE;
+	m_wasInTheAir = FALSE;
 	m_dirtyStatus = NOT_DIRTY;
 	m_centerNext = NULL;
 	m_centerPrev = NULL;
@@ -1740,14 +1730,12 @@ PartitionData::~PartitionData()
 	removeAllTouchedCells();
 	freeCoiArray();
 	DEBUG_ASSERTCRASH(ThePartitionManager, ("ThePartitionManager is null"));
-	if (ThePartitionManager && ThePartitionManager->isInListDirtyModules(this))
-	{
-		//DEBUG_LOG(("remove pd %08lx from dirty list (%08lx %08lx)\n",this,m_prevDirty,m_nextDirty));
-		ThePartitionManager->removeFromDirtyModules(this);
-		//DEBUG_ASSERTCRASH(!ThePartitionManager->isInListDirtyModules(this), ("hmm\n"));
-	}
 	if (ThePartitionManager)
+	{
+		if (isDirty())
+			ThePartitionManager->removeFromDirtyModules(this);
 		ThePartitionManager->unlinkCenter(this);
+	}
 }
 
 //-----------------------------------------------------------------------------
@@ -2013,52 +2001,15 @@ void PartitionData::removeAllTouchedCells()
 }
 
 // -----------------------------------------------------------------------------
-void PartitionData::addSubPixToCoverage(PartitionCell *cell)
-{
-	DEBUG_ASSERTCRASH(m_coiInUseCount < m_coiArrayCount, ("not enough cois allocated for this object"));
-	if (cell)
-	{			
-		// see if we already have a coi for this cell.
-		CellAndObjectIntersection *coi = m_coiArray;
-		CellAndObjectIntersection *coiToUse = NULL;
-		for (Int i = __min(m_coiInUseCount,m_coiArrayCount); i; --i, ++coi)
-		{
-			if (coi->getCell() == cell)
-			{
-				coiToUse = coi;
-				break;
-			}
-		}
-		DEBUG_ASSERTCRASH(coiToUse != NULL || m_coiInUseCount < m_coiArrayCount, ("not enough cois allocated for this object"));
-		if (coiToUse == NULL && m_coiInUseCount < m_coiArrayCount)
-		{
-			// nope, no coi for this cell, allocate a new one
-			coiToUse = &m_coiArray[m_coiInUseCount++];
-		}
-		if (coiToUse)
-		{
-			coiToUse->addCoverage(cell, this);
-		}
-	}
-}
-
-// -----------------------------------------------------------------------------
-void PartitionData::doRectFill(
-	Real centerX,
-	Real centerY,
-	Real halfsizeX,
-	Real halfsizeY,
-	Real angle
-)
+template <class Visit>
+static void visitCellsOfRect(Real centerX, Real centerY, Real halfsizeX, Real halfsizeY, Real angle, Visit visit)
 {
 	// Every cell the turned rect overlaps, edges and corners included: a cell of the rect's bounding
 	// box is kept unless one of the rect's own two axes separates them (the bounding box settles the
 	// world axes).  EA sampled every half cell from one corner and stopped short of the far major
 	// and minor edges, so a strip up to half a cell wide on two sides shared no cell with what stood
-	// there and the pair was never tested.  Each cell comes up once, so no search for a duplicate;
-	// calcMaxCoiForShape's box count covers the bounding box, since it is never wider than the diagonal.
-	DEBUG_ASSERTCRASH(m_coiInUseCount == 0, ("expected no coi in use here"));
-
+	// there and the pair was never tested.  calcMaxCoiForShape's box count covers the bounding box,
+	// since it is never wider than the diagonal.
 	const Real c = (Real)Cos(angle);
 	const Real s = (Real)Sin(angle);
 	const Real absC = (Real)fabs(c);
@@ -2086,70 +2037,18 @@ void PartitionData::doRectFill(
 			const Real dy = cellCenterY - centerY;
 			if ((Real)fabs(dx*c + dy*s) > halfsizeX + cellReach || (Real)fabs(dy*c - dx*s) > halfsizeY + cellReach)
 				continue;
-
-			DEBUG_ASSERTCRASH(m_coiInUseCount < m_coiArrayCount, ("not enough cois allocated for this object"));
-			if (m_coiInUseCount < m_coiArrayCount)
-				m_coiArray[m_coiInUseCount++].addCoverage(cell, this);
+			visit(cell);
 		}
 	}
 }
 
 // -----------------------------------------------------------------------------
-void PartitionData::hLineCircle(Int x1, Int x2, Int y)
+// EA drew a midpoint-circle outline and filled its spans, in whole cells: it claimed cells the object
+// does not reach and missed cells it does, most visibly for radii of about 20 to 40 (one to two
+// cells).  This keeps a cell if the circle overlaps the cell's square at all.
+template <class Visit>
+static void visitCellsOfCircle(Real centerX, Real centerY, Real radius, Visit visit)
 {
-	for (Int x = x1; x <= x2; ++x)
-	{
-		PartitionCell* cell = ThePartitionManager->getCellAt(x, y);
-		if (cell)
-		{
-      addSubPixToCoverage(cell);
-		}
-	}
-}
-
-// -----------------------------------------------------------------------------
-void PartitionData::doCircleFill(
-	Real centerX,
-	Real centerY,
-	Real radius
-)
-{
-	DEBUG_ASSERTCRASH(m_coiInUseCount == 0, ("expected no coi in use here"));
-
-	Int cellCenterX, cellCenterY;
-	ThePartitionManager->worldToCell(centerX, centerY, &cellCenterX, &cellCenterY);
-
-	Int cellRadius = ThePartitionManager->worldToCellDist(radius);
-	if (cellRadius < 1) 
-		cellRadius = 1;
-
-	Int y = cellRadius - 1;
-	Int dec = 3 - 2*cellRadius;
-	for (Int x = 0; x < cellRadius; x++)
-	{
-		hLineCircle(cellCenterX - x, cellCenterX + x, cellCenterY + y);
-		hLineCircle(cellCenterX - x, cellCenterX + x, cellCenterY - y);
-		hLineCircle(cellCenterX - y, cellCenterX + y, cellCenterY + x);
-		hLineCircle(cellCenterX - y, cellCenterX + y, cellCenterY - x);
-
-		if (dec >= 0)
-		{
-			dec += (1 - y) << 2;
-			--y;
-		}
-		dec += (x << 2) + 6;
-	}
-}
-
-// -----------------------------------------------------------------------------
-// The scanline circle above is a midpoint-circle outline with its spans filled in, in whole cells:
-// it claims cells the object does not reach and misses cells it does, most visibly for radii of
-// about 20 to 40 (one to two cells).  This one keeps a cell if the circle overlaps the cell's
-// square at all.
-void PartitionData::doCircleFillPrecise(Real centerX, Real centerY, Real radius)
-{
-	DEBUG_ASSERTCRASH(m_coiInUseCount == 0, ("expected no coi in use here"));
-
 	Int minCellX, minCellY, maxCellX, maxCellY;
 	ThePartitionManager->worldToCell(centerX - radius, centerY - radius, &minCellX, &minCellY);
 	ThePartitionManager->worldToCell(centerX + radius, centerY + radius, &maxCellX, &maxCellY);
@@ -2177,20 +2076,16 @@ void PartitionData::doCircleFillPrecise(Real centerX, Real centerY, Real radius)
 
 			// touching counts, so a circle of radius 0 still keeps its own cell, as EA's fill did
 			if (sqr(dx) + sqr(dy) <= sqr(radius))
-				addSubPixToCoverage(cell);
+				visit(cell);
 		}
 	}
 }
 
 // -----------------------------------------------------------------------------
-void PartitionData::doSmallFill(
-	Real centerX,
-	Real centerY,
-	Real radius
-)
+/** At most four cells, so no question which of them the shape reaches. */
+template <class Visit>
+static void visitCellsOfSmall(Real centerX, Real centerY, Real radius, Visit visit)
 {
-	DEBUG_ASSERTCRASH(m_coiInUseCount == 0, ("expected no coi in use here"));
-
 	Real halfCellSize = ThePartitionManager->getCellSize() * 0.5f;
 	if (radius > halfCellSize)
 	{
@@ -2211,63 +2106,84 @@ void PartitionData::doSmallFill(
 		{
 			PartitionCell *cell = ThePartitionManager->getCellAt(x, y);
 			if (cell)
-			{
-				m_coiArray[m_coiInUseCount++].addCoverage(cell, this);
-			}
+				visit(cell);
 		}
 	}
-
-	#ifdef INTENSE_DEBUG
-	for (int i = 0; i < m_coiInUseCount; i++)
-	{
-		for (int j = 0; j < i; j++)
-		{
-			DEBUG_ASSERTCRASH(m_coiArray[i].getCell() != m_coiArray[j].getCell(), ("dup cells"));
-		}
-	}
-	#endif
 }
 
-//-----------------------------------------------------------------------------
-void PartitionData::addPossibleCollisions(PartitionContactList *ctList)
+// -----------------------------------------------------------------------------
+template <class Visit>
+void PartitionData::visitCells(const Footprint &footprint, Visit visit)
 {
-// actually, we do occasionally want to detect collisions of dead AIs.
-// e.g., dead technicals flying thru the air should check for collisions with
-// immobile structures, because otherwise they pass thru them, which looks dopey.
-// if preventing dead-ai-collisions is necessary to fix something else, please
-// ensure that the above case is cool before signing off. (srj)
-#ifdef NOPE_READ_THE_COMMENT
-	// dead objects never collide with things...
- 	AIUpdateInterface *ai = getObject()->getAIUpdateInterface();
- 	if (ai && ai->isAiInDeadState())
+	const Coord3D &pos = footprint.m_pos;
+	if (footprint.m_isSmall)
+		visitCellsOfSmall(pos.x, pos.y, footprint.m_majorRadius, visit);
+	else if (footprint.m_geom == GEOMETRY_BOX)
+		visitCellsOfRect(pos.x, pos.y, footprint.m_majorRadius, footprint.m_minorRadius, footprint.m_angle, visit);
+	else
+		visitCellsOfCircle(pos.x, pos.y, footprint.m_majorRadius, visit);
+}
+
+// -----------------------------------------------------------------------------
+PartitionData::Footprint PartitionData::getFootprint() const
+{
+	DEBUG_ASSERTCRASH(m_object != NULL || m_ghostObject != NULL, ("must be attached to an Object here 1"));
+
+	Footprint footprint;
+	if (m_object)
 	{
-		return;
+		const GeometryInfo &geometry = m_object->getGeometryInfo();
+		footprint.m_geom = geometry.getGeomType();
+		footprint.m_isSmall = geometry.getIsSmall();
+		footprint.m_pos = *m_object->getPosition();
+		footprint.m_angle = m_object->getOrientation();
+		footprint.m_majorRadius = geometry.getMajorRadius();
+		footprint.m_minorRadius = geometry.getMinorRadius();
 	}
-#endif
-
-	//DEBUG_LOG(("adding possible collision for %s\n",getObject()->getTemplate()->getName().str()));
-
-	// collidesWith turns down any pair with a NO_COLLIDE side before it looks at anything else, so
-	// such a pair is never listed: the rest keep their found order and their first orientation.
-	if (m_noCollide)
-		return;
-
-	CellAndObjectIntersection *myCoi = m_coiArray;
-	for (Int i = m_coiInUseCount; i > 0; --i, ++myCoi)
+	else
 	{
-		PartitionCell *cell = myCoi->getCell();
-		if (cell->getCoiCount() < 2)
-			continue;
-
-		for (CellAndObjectIntersection *coi = cell->getFirstCoiInCell(); coi; coi = coi->getNextCoi())
-		{
-			PartitionData *that = coi->getModule();
-			if (this != that && !that->m_noCollide)
-			{
-				ctList->addToContactList(this, that);
-			}
-		}
+		footprint.m_geom = m_ghostObject->getGeometryType();
+		footprint.m_isSmall = m_ghostObject->getGeometrySmall();
+		footprint.m_pos = *m_ghostObject->getParentPosition();
+		footprint.m_angle = m_ghostObject->getParentAngle();
+		footprint.m_majorRadius = m_ghostObject->getGeometryMajorRadius();
+		footprint.m_minorRadius = m_ghostObject->getGeometryMinorRadius();
 	}
+	return footprint;
+}
+
+// -----------------------------------------------------------------------------
+static const PartitionCell *cellUnder(const Coord3D &pos)
+{
+	Int cellX, cellY;
+	ThePartitionManager->worldToCell(pos.x, pos.y, &cellX, &cellY);
+	return ThePartitionManager->getCellAt(cellX, cellY);
+}
+
+// -----------------------------------------------------------------------------
+static Int controllingPlayerIndexOf(const Object *obj)
+{
+	const Player *player = obj ? obj->getControllingPlayer() : NULL;
+	return player ? player->getPlayerIndex() : -1;
+}
+
+// -----------------------------------------------------------------------------
+Bool PartitionData::isInItsCells() const
+{
+	if (m_object == NULL || controllingPlayerIndexOf(m_object) != m_countedPlayer)
+		return FALSE;
+	const Footprint footprint = getFootprint();
+	if (cellUnder(footprint.m_pos) != m_lastCell)
+		return FALSE;
+
+	Int met = 0;
+	Bool same = TRUE;
+	visitCells(footprint, [&](PartitionCell *cell)
+	{
+		same = same && met < m_coiInUseCount && m_coiArray[met].getCell() == cell;
+		++met;
+	});
+	return same && met == m_coiInUseCount;
 }
 
 //-----------------------------------------------------------------------------
@@ -2345,63 +2261,19 @@ Bool PartitionManager::geomCollidesWithGeom(const Coord3D* pos1,
 //-----------------------------------------------------------------------------
 void PartitionData::updateCellsTouched()
 {
-	GeometryType geom;
-	Bool isSmall;
-	Coord3D pos;
-	Real angle,majorRadius,minorRadius;
-
-
 	Object *obj = getObject();
-	DEBUG_ASSERTCRASH(obj != NULL || m_ghostObject != NULL, ("must be attached to an Object here 1"));
-
-	if (obj)
-	{	
-		//we have no object using this PartitionData but we still have a GhostObject so copy its data.
-		geom = obj->getGeometryInfo().getGeomType();
-		isSmall = obj->getGeometryInfo().getIsSmall();
-		pos = *(obj->getPosition());
-		angle = obj->getOrientation();
-		majorRadius = obj->getGeometryInfo().getMajorRadius();
-		minorRadius = obj->getGeometryInfo().getMinorRadius();
-	}
-	else if (m_ghostObject)
-	{
-		geom = m_ghostObject->getGeometryType();
-		isSmall = m_ghostObject->getGeometrySmall();
-		pos = *m_ghostObject->getParentPosition();
-		angle = m_ghostObject->getParentAngle();
-		majorRadius = m_ghostObject->getGeometryMajorRadius();
-		minorRadius = m_ghostObject->getGeometryMinorRadius();
-	}
+	const Footprint footprint = getFootprint();
 
 	removeAllTouchedCells();
 	refreshCountedPlayer();
-	if (isSmall)
+	visitCells(footprint, [this](PartitionCell *cell)
 	{
-		doSmallFill(pos.x, pos.y, majorRadius);
-	}
-	else
-	{
-		switch(geom)
-		{
-			case GEOMETRY_SPHERE:
-			case GEOMETRY_CYLINDER:
-			{
-				doCircleFillPrecise(pos.x, pos.y, majorRadius);
-				break;
-			}
+		DEBUG_ASSERTCRASH(m_coiInUseCount < m_coiArrayCount, ("not enough cois allocated for this object"));
+		if (m_coiInUseCount < m_coiArrayCount)
+			m_coiArray[m_coiInUseCount++].addCoverage(cell, this);
+	});
 
-			case GEOMETRY_BOX:
-			{
-				doRectFill(pos.x, pos.y, majorRadius, minorRadius, angle);
-				break;
-			}
-		};
-	}
-
-	Int currentCellIndexX, currentCellIndexY;
-	ThePartitionManager->worldToCell( pos.x, pos.y, &currentCellIndexX, &currentCellIndexY );
-	const PartitionCell *currentCell = ThePartitionManager->getCellAt( currentCellIndexX, currentCellIndexY );
+	const PartitionCell *currentCell = cellUnder( footprint.m_pos );
 	if(obj && currentCell != m_lastCell )
 	{
 		// To not expose PartitionCells, he will think in terms of points.  He will
@@ -2415,6 +2287,7 @@ void PartitionData::updateCellsTouched()
 	// if we have moved, our shroudedness status might be different for all players,
 	// so it must all be invalidated.
 	invalidateShroudedStatusForAllPlayers();
+	m_wasInTheAir = obj && obj->isAirborneTarget();
 
 #ifdef INTENSE_DEBUG
 	for (Int i = 0; i < m_coiInUseCount; i++)
@@ -2438,8 +2311,7 @@ void PartitionData::updateCellsTouched()
 	or a team handed to another player moves the counts here before anything can search. */
 void PartitionData::refreshCountedPlayer()
 {
-	const Player *player = m_object ? m_object->getControllingPlayer() : NULL;
-	const Int newPlayer = player ? player->getPlayerIndex() : -1;
+	const Int newPlayer = controllingPlayerIndexOf(m_object);
 	if (newPlayer == m_countedPlayer)
 		return;
 
@@ -2540,23 +2412,24 @@ theObjName = obj->getTemplate()->getName();
 }
 
 //-----------------------------------------------------------------------------
+void PartitionData::prefetchHotFields() const
+{
+	prefetchSpan(this, &m_centerCell);
+	prefetchLine(&m_lastCell);
+}
+
+//-----------------------------------------------------------------------------
 void PartitionData::makeDirty(Bool needToUpdateCells)
 {
 	//DEBUG_LOG(("makeDirty for pd %08lx obj %08lx\n",this,m_object));
-	if (!ThePartitionManager->isInListDirtyModules(this))
+	if (!isDirty())
 	{
-		if (needToUpdateCells)
-			m_dirtyStatus = NEED_CELL_UPDATE_AND_COLLISION_CHECK;
-		else if (m_dirtyStatus == NOT_DIRTY)
-			m_dirtyStatus = NEED_COLLISION_CHECK;
-		ThePartitionManager->prependToDirtyModules(this);
+		m_dirtyStatus = NEED_COLLISION_CHECK;
+		ThePartitionManager->addToDirtyModules(this);
 	}
-	else if (needToUpdateCells)
-	{
-		// If I am in the list already, I may be in there for a half update, so if my
-		// needs have increased I'll upgrade what I want.
+	// a module already in the list may be in there for a half update
+	if (needToUpdateCells)
 		m_dirtyStatus = NEED_CELL_UPDATE_AND_COLLISION_CHECK;
-	}
 }
 
 //-----------------------------------------------------------------------------
@@ -2604,6 +2477,7 @@ void PartitionData::attachToObject(Object* object)
 	// what sightBlockingHeight looks for; an Object's template, and so its kinds, never changes
 	m_sightBlocker = object->isKindOf(KINDOF_STRUCTURE) || object->isKindOf(KINDOF_SHRUBBERY);
 	m_noCollide = object->isKindOf(KINDOF_NO_COLLIDE);
+	m_immobile = object->isKindOf(KINDOF_IMMOBILE);
 
 	// we only snapshot things that are immobile and have something to draw.  Don't need ghostobjects for others.
 	if (object->isKindOf(KINDOF_IMMOBILE))
@@ -2706,128 +2580,26 @@ void PartitionData::detachFromGhostObject(void)
 	m_ghostObject = NULL;
 }
 
+
+
 //-----------------------------------------------------------------------------
-/** [a,b] hashes to the same value as [b,a].  It hashes the addresses, which differ from machine to
-	machine, and that is safe here: the hash only says where in the table a pair is looked for, and
-	the order the pairs are handled in is the order they were found (PartitionContactList).  Hashing
-	the ObjectIDs instead read every candidate's Object, a cache miss per candidate. */
-inline UnsignedInt hashPartitionPair(const PartitionData *a, const PartitionData *b)
+//-----------------------------------------------------------------------------
+//-----------------------------------------------------------------------------
+
+//-----------------------------------------------------------------------------
+void PartitionContactList::startTick( Int moduleCount )
 {
-	unsigned long long lo = (unsigned long long)(uintptr_t)(a < b ? a : b);
-	unsigned long long hi = (unsigned long long)(uintptr_t)(a < b ? b : a);
-	unsigned long long key = ((lo * 0x9E3779B97F4A7C15ull) ^ hi) * 0xBF58476D1CE4E5B9ull;
-	return (UnsignedInt)(key >> 32);
-}
-
-
-//-----------------------------------------------------------------------------
-//-----------------------------------------------------------------------------
-//-----------------------------------------------------------------------------
-
-//-----------------------------------------------------------------------------
-void PartitionContactList::addToContactList( PartitionData *obj, PartitionData *other )
-{
-	if (obj == other || obj == NULL || other == NULL)
-		return;
-	
-	if (obj->getObject() == NULL || other->getObject() == NULL)
-		return;
-
-	UnsignedInt hashValue = hashPartitionPair(obj, other);
-	UnsignedInt mask = (UnsignedInt)m_slots.size() - 1;
-
-	// make sure given hit has not already been recorded
-	for (UnsignedInt i = hashValue & mask; ; i = (i + 1) & mask)
-	{
-		Slot& slot = m_slots[i];
-		if (slot.m_generation != m_generation)
-		{
-			// new hit
-			slot.m_contact = (Int)m_contacts.size();
-			slot.m_generation = m_generation;
-			Contact ncd = { obj, other, hashValue };
-			m_contacts.push_back(ncd);
-			if (m_contacts.size() * 2 > m_slots.size())
-				growSlots();
-			return;
-		}
-
-		const Contact& cd = m_contacts[slot.m_contact];
-		if ((cd.m_obj == obj && cd.m_other == other) ||
-				(cd.m_obj == other && cd.m_other == obj))
-		{
-			// already noted
-			return;
-		}
-	}
+	m_colliders.clear();
+	m_chunkCounts.clear();
+	m_firstTurn = m_nextTurn;
+	m_nextTurn += moduleCount;
 }
 
 //-----------------------------------------------------------------------------
-void PartitionContactList::growSlots()
+/** A structure, or a unit whose AI is not moving and whose body has no velocity.  A wreck is not at
+	* rest: physics bounces it off what it meets. */
+static Bool isAtRest( const Object *obj )
 {
-	// every slot goes back to empty (generation 0, which m_generation never is) and each pair is
-	// put down again by its own hash
-	m_slots.assign(m_slots.size() * 2, Slot());
-
-	UnsignedInt mask = (UnsignedInt)m_slots.size() - 1;
-	for (Int c = 0; c < (Int)m_contacts.size(); ++c)
-	{
-		UnsignedInt i = m_contacts[c].m_hash & mask;
-		while (m_slots[i].m_generation == m_generation)
-			i = (i + 1) & mask;
-		m_slots[i].m_contact = c;
-		m_slots[i].m_generation = m_generation;
-	}
-}
-
-//-----------------------------------------------------------------------------
-void PartitionContactList::removeSpecificPartitionData(PartitionData* data)
-{
-	for (size_t i = 0; i < m_contacts.size(); ++i)
-	{
-		Contact& cd = m_contacts[i];
-		if (cd.m_obj == data || cd.m_other == data)
-		{
-			cd.m_obj = NULL;
-			cd.m_other = NULL;
-		}
-	}
-}
-
-//-----------------------------------------------------------------------------
-void PartitionContactList::resetContactList()
-{
-	// a table one air battle grew to megabytes would make every later frame's lookups miss the
-	// cache, so it goes back down once the frame before needed a sixteenth of it
-	size_t lastCount = m_contacts.size();
-	m_contacts.clear();
-	if (m_slots.size() > FIRST_SLOT_COUNT && lastCount * 16 < m_slots.size())
-	{
-		size_t size = FIRST_SLOT_COUNT;
-		while (size < lastCount * 4)
-			size *= 2;
-		std::vector<Slot>(size).swap(m_slots);
-		m_generation = 1;
-		return;
-	}
-
-	// a new generation empties every slot at once; only when the count wraps are they rewritten
-	if (++m_generation == 0)
-	{
-		m_slots.assign(m_slots.size(), Slot());
-		m_generation = 1;
-	}
-}
-
-//-----------------------------------------------------------------------------
-/** Standing still with nothing that answers a touch but physics: a structure with no collide module,
-	* or a unit whose AI is not moving and whose body has no velocity.  Physics hands such a pair to
-	* the AI, which pushes nobody who is not moving (AIUpdateInterface::processCollision), so touching
-	* again next frame does nothing at all.  A wreck is not at rest: physics bounces it off what it meets. */
-static Bool isRestingAgainstContact( Object *obj )
-{
-	if( !obj->isTouchedOnlyByPhysics() )
-		return FALSE;
 	if( obj->isKindOf( KINDOF_IMMOBILE ) )
 		return TRUE;
 	const AIUpdateInterface *ai = obj->getAI();
@@ -2849,78 +2621,296 @@ static Bool isStackedOn( const Object *obj, const Object *other )
 }
 
 //-----------------------------------------------------------------------------
+/** Two at rest against each other, of a pair nothing but physics answers for.  Physics hands it to the
+	* AI, which pushes nobody who is not moving (AIUpdateInterface::processCollision), so touching again
+	* next tick does nothing at all.  Re-dirtied, a parked pair came back every tick for the rest of the
+	* match to be told so, 0.7 ms of gxcompare's idle tick.  The pair is seen again the moment either is
+	* dirtied by anything else, and a unit that bumps into it is dirty because it moves, so a parked tank
+	* is still pushed when something hits it. */
+static Bool isSettledContact( const Object *obj, const Object *other )
+{
+	return isAtRest(obj) && isAtRest(other) && !isStackedOn(obj, other);
+}
+
+//-----------------------------------------------------------------------------
+/** No touch is reported between the two, however they stand. */
+static Bool passThroughEachOther( const Object *obj, const Object *other )
+{
+	return obj->testStatus( OBJECT_STATUS_NO_COLLISIONS ) || other->testStatus( OBJECT_STATUS_NO_COLLISIONS )
+		// an Art of Defense wave walks through its own: nothing pushed, nothing blocked
+		|| (TheAodDirector != NULL && TheAodDirector->passesThrough( obj, other ));
+}
+
+
+//-----------------------------------------------------------------------------
+/** For a job: what collider touches where everything stands now, in the order its cells list them,
+	* without the colliders whose turn came before its own, which list the pair themselves.  It reads the
+	* world and writes this thread's own stamps, as PartitionManager::gatherFromJob does.  FALSE when there
+	* were more than capacity pairs of either sort.  A dead collider looks too: a dead technical flying
+	* through the air has to meet the structures it would otherwise pass through. */
+Bool PartitionContactList::findContactsOf( PartitionData *collider, UnsignedByte *touchesAgain, Contact *contacts, Int &contactCount,
+	NotedTouch *notedTouches, Int &notedCount, Int capacity ) const
+{
+	const Int slot = JobSystem::threadSlot();
+	Int *stamps = &ThePartitionManager->m_jobStamps[slot][0];
+	const Int epoch = ++ThePartitionManager->m_jobEpoch[slot];
+	stamps[collider->m_moduleIndex] = epoch;
+
+	Object *obj = collider->m_object;
+	CellAndObjectIntersection *myCoi = collider->m_coiArray;
+	for (Int i = collider->m_coiInUseCount; i > 0; --i, ++myCoi)
+	{
+		PartitionCell *cell = myCoi->getCell();
+		if (cell->getCoiCount() < 2)
+			continue;
+
+		for (CellAndObjectIntersection *coi = cell->getFirstCoiInCell(); coi; coi = coi->getNextCoi())
+		{
+			PartitionData *that = coi->getModule();
+			if (stamps[that->m_moduleIndex] == epoch)
+				continue;
+			stamps[that->m_moduleIndex] = epoch;
+
+			const Bool hadItsTurn = that->m_colliderTurn >= m_firstTurn && that->m_colliderTurn < collider->m_colliderTurn;
+			if (that->m_object == NULL || hadItsTurn)
+				continue;
+
+			Object *other = that->m_object;
+			CollideLocAndNormal where;
+			if (!collider->collidesWith(that, &where) || passThroughEachOther(obj, other))
+				continue;
+			if (contactCount == capacity || notedCount + NOTED_TOUCHES_PER_CONTACT > capacity * NOTED_TOUCHES_PER_CONTACT)
+				return FALSE;
+
+			const TouchEffect effect = obj->getTouchEffect(other);
+			const TouchEffect otherEffect = effect == TOUCH_ACTS ? TOUCH_ACTS : other->getTouchEffect(obj);
+			if (otherEffect == TOUCH_ACTS)
+			{
+				Contact &contact = contacts[contactCount++];
+				contact.m_obj = collider;
+				contact.m_other = that;
+				contact.m_where = where;
+				continue;
+			}
+
+			if (effect != TOUCH_DOES_NOTHING)
+			{
+				const NotedTouch noted = { obj->getAI(), obj->getAI()->describeLightTouch(effect, other) };
+				notedTouches[notedCount++] = noted;
+			}
+			if (otherEffect != TOUCH_DOES_NOTHING)
+			{
+				const NotedTouch noted = { other->getAI(), other->getAI()->describeLightTouch(otherEffect, obj) };
+				notedTouches[notedCount++] = noted;
+			}
+			if (!isSettledContact(obj, other))
+			{
+				touchesAgain[collider->m_moduleIndex] = TRUE;
+				touchesAgain[that->m_moduleIndex] = TRUE;
+			}
+		}
+	}
+	return TRUE;
+}
+
+//-----------------------------------------------------------------------------
+void PartitionContactList::findChunk( Int chunk, void *context )
+{
+	Thing::CachePeek cachePeek;
+	PartitionContactList &list = *(PartitionContactList *)context;
+	Contact *contacts = &list.m_contacts[chunk * list.m_contactsPerChunk];
+	NotedTouch *notedTouches = &list.m_notedTouches[chunk * list.m_contactsPerChunk * NOTED_TOUCHES_PER_CONTACT];
+	UnsignedByte *touchesAgain = &list.m_touchesAgain[JobSystem::threadSlot() * ThePartitionManager->m_moduleArray.size()];
+	const Int end = minInt((chunk + 1) * COLLIDERS_PER_CHUNK, (Int)list.m_colliders.size());
+
+	Int contactCount = 0;
+	Int notedCount = 0;
+	Bool roomForAll = TRUE;
+	for (Int i = chunk * COLLIDERS_PER_CHUNK; i < end && roomForAll; ++i)
+	{
+		if (list.m_colliders[i] != NULL)
+			roomForAll = list.findContactsOf(list.m_colliders[i], touchesAgain, contacts, contactCount, notedTouches, notedCount, list.m_contactsPerChunk);
+	}
+	list.m_chunkCounts[chunk] = roomForAll ? contactCount : -1;
+	list.m_chunkNotedTouches[chunk] = notedCount;
+}
+
+//-----------------------------------------------------------------------------
+void PartitionContactList::takeNotedTouches()
+{
+	for (size_t chunk = 0; chunk < m_chunkNotedTouches.size(); ++chunk)
+	{
+		const NotedTouch *noted = &m_notedTouches[chunk * m_contactsPerChunk * NOTED_TOUCHES_PER_CONTACT];
+		for (Int i = 0; i < m_chunkNotedTouches[chunk]; ++i)
+			noted[i].m_ai->takeLightTouch(noted[i].m_touch);
+	}
+}
+
+//-----------------------------------------------------------------------------
+void PartitionContactList::findContacts()
+{
+	const Int chunks = ((Int)m_colliders.size() + COLLIDERS_PER_CHUNK - 1) / COLLIDERS_PER_CHUNK;
+	const Int moduleCount = (Int)ThePartitionManager->m_moduleArray.size();
+	const Int rows = JobSystem::workerCount() + 1;
+	m_chunkCounts.assign(chunks, 0);
+	m_chunkNotedTouches.assign(chunks, 0);
+	m_touchesAgain.assign((size_t)rows * moduleCount, FALSE);
+	ThePartitionManager->prepareJobGathers();
+
+	Bool complete = FALSE;
+	while (!complete)
+	{
+		if (m_contacts.size() < (size_t)chunks * m_contactsPerChunk)
+		{
+			m_contacts.resize((size_t)chunks * m_contactsPerChunk);
+			m_notedTouches.resize((size_t)chunks * m_contactsPerChunk * NOTED_TOUCHES_PER_CONTACT);
+		}
+		JobSystem::parallel_for(chunks, 1, findChunk, this);
+		complete = std::find(m_chunkCounts.begin(), m_chunkCounts.end(), -1) == m_chunkCounts.end();
+		if (!complete)
+			m_contactsPerChunk *= 2;
+	}
+
+	m_colliders.clear();
+	takeNotedTouches();
+	lookAgainNextTick(moduleCount, rows);
+}
+
+//-----------------------------------------------------------------------------
+/** Dirties, in the module array's order, every module any row of m_touchesAgain marks. */
+void PartitionContactList::lookAgainNextTick( Int moduleCount, Int rows )
+{
+	UnsignedByte *anyRow = m_touchesAgain.data();
+	for (Int row = 1; row < rows; ++row)
+	{
+		const UnsignedByte *marks = anyRow + (size_t)row * moduleCount;
+		for (Int i = 0; i < moduleCount; ++i)
+			anyRow[i] |= marks[i];
+	}
+	const Int MODULES_AHEAD = 8;
+	const std::vector<PartitionData *> &modules = ThePartitionManager->m_moduleArray;
+	for (Int i = 0; i < moduleCount; ++i)
+	{
+		if (i + MODULES_AHEAD < moduleCount && anyRow[i + MODULES_AHEAD])
+			prefetchSpan(&modules[i + MODULES_AHEAD]->m_dirtyPlace, &modules[i + MODULES_AHEAD]->m_dirtyStatus);
+		if (anyRow[i])
+			modules[i]->makeDirty(false);
+	}
+}
+
+//-----------------------------------------------------------------------------
+void PartitionContactList::removeSpecificPartitionData(PartitionData* data)
+{
+	std::replace(m_colliders.begin(), m_colliders.end(), data, (PartitionData *)NULL);
+	for (size_t chunk = 0; chunk < m_chunkCounts.size(); ++chunk)
+	{
+		Contact *contacts = &m_contacts[chunk * m_contactsPerChunk];
+		for (Int i = 0; i < m_chunkCounts[chunk]; ++i)
+		{
+			if (contacts[i].m_obj == data || contacts[i].m_other == data)
+			{
+				contacts[i].m_obj = NULL;
+				contacts[i].m_other = NULL;
+			}
+		}
+	}
+}
+
+//-----------------------------------------------------------------------------
+/** Asks for what the contacts after chunkContacts[next] will read, the pointers of the furthest first. */
+inline void PartitionContactList::prefetchContact( const Contact *chunkContacts, Int next ) const
+{
+	const Int CONTACTS_TO_MODULES = 6;
+	const Int CONTACTS_TO_OBJECTS = 4;
+	const Int CONTACTS_TO_AI = 2;
+
+	if (next >= CONTACTS_TO_MODULES)
+	{
+		prefetchLine(chunkContacts[next - CONTACTS_TO_MODULES].m_obj);
+		prefetchLine(chunkContacts[next - CONTACTS_TO_MODULES].m_other);
+	}
+	if (next >= CONTACTS_TO_OBJECTS && chunkContacts[next - CONTACTS_TO_OBJECTS].m_obj != NULL)
+	{
+		chunkContacts[next - CONTACTS_TO_OBJECTS].m_obj->m_object->prefetchHotFields();
+		chunkContacts[next - CONTACTS_TO_OBJECTS].m_other->m_object->prefetchHotFields();
+	}
+	if (next >= CONTACTS_TO_AI && chunkContacts[next - CONTACTS_TO_AI].m_obj != NULL)
+	{
+		if (const AIUpdateInterface *ai = chunkContacts[next - CONTACTS_TO_AI].m_obj->m_object->getAI())
+			ai->prefetchUpdate(0);
+		if (const AIUpdateInterface *ai = chunkContacts[next - CONTACTS_TO_AI].m_other->m_object->getAI())
+			ai->prefetchUpdate(0);
+	}
+}
+
+//-----------------------------------------------------------------------------
 void PartitionContactList::processContactList()
 {
 	// newest first, the order EA's linked list was walked in.  Nothing below adds a pair, so the
-	// array does not move under the pointer.
-	for (Int i = (Int)m_contacts.size() - 1; i >= 0; --i)
+	// array does not move under the reference.
+	for (Int chunk = (Int)m_chunkCounts.size() - 1; chunk >= 0; --chunk)
 	{
-		Contact* cd = &m_contacts[i];
-		if (cd->m_obj == NULL || cd->m_other == NULL)
-			continue;
-
-		// an Art of Defense wave walks through its own: no touch between two of them, nothing pushed, nothing blocked
-		if (TheAodDirector != NULL && TheAodDirector->passesThrough(cd->m_obj->getObject(), cd->m_other->getObject()))
-			continue;
-
-		// we know that their partitions overlap; determine if they REALLY collide
-		// before proceeding...
-		CollideLocAndNormal cinfo;
-		if (!cd->m_obj->friend_collidesWith(cd->m_other, &cinfo))
-			continue;
-
-		Object* obj = cd->m_obj->getObject();
-		Object* other = cd->m_other->getObject();
-
-		if( obj->getStatusBits().test( OBJECT_STATUS_NO_COLLISIONS ) ||
-				other->getStatusBits().test( OBJECT_STATUS_NO_COLLISIONS ) )
-			continue;
-
-		DEBUG_ASSERTCRASH(!(obj->isKindOf(KINDOF_IMMOBILE) && other->isKindOf(KINDOF_IMMOBILE)), 
-			("we should never have collisions between two immobile things reported"));
-
-		// the onCollide() calls can remove the object(s) from the partition mgr,
-		// thus destroying the partitiondata for 'em. go ahead and null these out here
-		// so we won't be tempted to use 'em (since they might be bogus).
-		cd->m_obj = NULL;
-		cd->m_other = NULL;
-
-		obj->onCollide(other, &cinfo.loc, &cinfo.normal);
-		flipCoord3D(&cinfo.normal);
-
- 		//Before checking the "other" case, make sure that the previous collision didn't
- 		//absorb him. This becomes a conflict for pilots giving veterancy to transports
- 		//and pilots entering transports. Both would occur if these isDestroyed checks 
- 		//were missing.
- 		if( !obj->isDestroyed() && !other->isDestroyed() )
- 		{
- 			other->onCollide(obj, &cinfo.loc, &cinfo.normal);
- 		}
-
-		//
-		// NOTE: it is VERY IMPORTANT (for performance reasons) to not re-dirty immobile things.
-		//
-		// NOTE also that we re-get partitiondata from the object, since it might have been
-		// removed from the partition system by the onCollide call...
-		//
-		/* Nor two things at rest against each other: re-dirtied, a parked pair came back every tick for
-			 the rest of the match to be told again that neither moves, 0.7 ms of gxcompare's idle tick.
-			 The pair is seen again the moment either is dirtied by anything else, and a unit that bumps
-			 into it is dirty because it moves, so a parked tank is still pushed when something hits it. */
-		if (!obj->isDestroyed() && !other->isDestroyed() && isRestingAgainstContact(obj) && isRestingAgainstContact(other)
-				&& !isStackedOn(obj, other))
-			continue;
-		if (!obj->isDestroyed() && obj->friend_getPartitionData() != NULL && !obj->isKindOf(KINDOF_IMMOBILE))
+		Contact *contacts = &m_contacts[chunk * m_contactsPerChunk];
+		for (Int i = m_chunkCounts[chunk] - 1; i >= 0; --i)
 		{
-//DEBUG_LOG(("%d: re-dirtying collision of %s %08lx with %s %08lx\n",TheGameLogic->getFrame(),obj->getTemplate()->getName().str(),obj,other->getTemplate()->getName().str(),other));
-			obj->friend_getPartitionData()->makeDirty(false);
-		}
-		if (!other->isDestroyed() && other->friend_getPartitionData() != NULL && !other->isKindOf(KINDOF_IMMOBILE))
-		{
-//DEBUG_LOG(("%d: re-dirtying collision of %s %08lx with %s %08lx [other]\n",TheGameLogic->getFrame(),other->getTemplate()->getName().str(),other,obj->getTemplate()->getName().str(),obj));
-			other->friend_getPartitionData()->makeDirty(false);
+			prefetchContact(contacts, i);
+			processContact(contacts[i]);
 		}
 	}
+}
+
+//-----------------------------------------------------------------------------
+void PartitionContactList::processContact( Contact &contact )
+{
+	// taken out of the partition by an earlier contact
+	if (contact.m_obj == NULL || contact.m_other == NULL)
+		return;
+
+	Object* obj = contact.m_obj->getObject();
+	Object* other = contact.m_other->getObject();
+
+	// an earlier contact moved one of the two since the jobs saw them touch
+	if ((contact.m_obj->isInNeedOfUpdatingCells() || contact.m_other->isInNeedOfUpdatingCells())
+			&& !contact.m_obj->friend_collidesWith(contact.m_other, &contact.m_where))
+		return;
+
+	if (passThroughEachOther(obj, other))
+		return;
+
+	DEBUG_ASSERTCRASH(!(obj->isKindOf(KINDOF_IMMOBILE) && other->isKindOf(KINDOF_IMMOBILE)), 
+		("we should never have collisions between two immobile things reported"));
+
+	// the onCollide() calls can remove the object(s) from the partition mgr,
+	// thus destroying the partitiondata for 'em. go ahead and null these out here
+	// so we won't be tempted to use 'em (since they might be bogus).
+	contact.m_obj = NULL;
+	contact.m_other = NULL;
+
+	obj->onCollide(other, &contact.m_where.loc, &contact.m_where.normal);
+	flipCoord3D(&contact.m_where.normal);
+
+	//Before checking the "other" case, make sure that the previous collision didn't
+	//absorb him. This becomes a conflict for pilots giving veterancy to transports
+	//and pilots entering transports. Both would occur if these isDestroyed checks 
+	//were missing.
+	if( !obj->isDestroyed() && !other->isDestroyed() )
+	{
+		other->onCollide(obj, &contact.m_where.loc, &contact.m_where.normal);
+	}
+
+	//
+	// NOTE: it is VERY IMPORTANT (for performance reasons) to not re-dirty immobile things.
+	//
+	// NOTE also that we re-get partitiondata from the object, since it might have been
+	// removed from the partition system by the onCollide call...
+	//
+	if (!obj->isDestroyed() && !other->isDestroyed()
+			&& obj->isTouchedOnlyByPhysics() && other->isTouchedOnlyByPhysics() && isSettledContact(obj, other))
+		return;
+	if (!obj->isDestroyed() && obj->friend_getPartitionData() != NULL && !obj->isKindOf(KINDOF_IMMOBILE))
+		obj->friend_getPartitionData()->makeDirty(false);
+	if (!other->isDestroyed() && other->friend_getPartitionData() != NULL && !other->isKindOf(KINDOF_IMMOBILE))
+		other->friend_getPartitionData()->makeDirty(false);
 }
 
 //-----------------------------------------------------------------------------
@@ -2941,9 +2931,9 @@ PartitionManager::PartitionManager()
 	m_cells = NULL;
 	m_worldExtents.lo.zero();
 	m_worldExtents.hi.zero();
-	m_dirtyModules = NULL;
 	m_updatedSinceLastReset = false;
 	m_cellsFromSave = FALSE;
+	m_queueingLooks = FALSE;
 	m_centerBig = NULL;
 	m_centerGridValid = FALSE;
 #ifdef FASTER_GCO
@@ -3082,6 +3072,7 @@ void PartitionManager::shutdown()
 	m_cellsFromSave = FALSE;
 	m_loadedDirty.clear();
 	m_loadedCellOrder.clear();
+	m_loadedModuleOrder.clear();
 	ThePartitionManager->removeAllDirtyModules();
 
 	// modules still alive keep stale links, which unlinkCenter never follows while the grid is down
@@ -3121,14 +3112,72 @@ void PartitionManager::shutdown()
 }
 
 //-----------------------------------------------------------------------------
+void PartitionManager::addToDirtyModules( PartitionData *module )
+{
+	module->m_dirtyPlace = (Int)m_dirtyModules.size();
+	m_dirtyModules.push_back(module);
+}
+
+//-----------------------------------------------------------------------------
+void PartitionManager::removeFromDirtyModules( PartitionData *module )
+{
+	m_dirtyModules[module->m_dirtyPlace] = NULL;
+	module->m_dirtyStatus = PartitionData::NOT_DIRTY;
+}
+
+//-----------------------------------------------------------------------------
+void PartitionManager::removeAllDirtyModules()
+{
+	for (size_t i = 0; i < m_dirtyModules.size(); ++i)
+	{
+		if (m_dirtyModules[i])
+			m_dirtyModules[i]->m_dirtyStatus = PartitionData::NOT_DIRTY;
+	}
+	m_dirtyModules.clear();
+}
+
+//-----------------------------------------------------------------------------
+/** For a job, which writes its own module alone.  Nearly every unit of a marching crowd is dirty and
+	* hardly one in twenty has left a cell or entered one since, so whoever still stands in the cells he is
+	* listed in stays listed, his place in their lists included. */
+void PartitionManager::takeDirtyModuleJob( Int index, void *manager )
+{
+	Thing::CachePeek cachePeek;
+	PartitionManager &partition = *static_cast<PartitionManager *>(manager);
+	PartitionData *module = partition.m_takenOrder[partition.m_takenOrder.size() - 1 - index];
+	DirtyModule &taken = partition.m_takenModules[index];
+	taken.m_module = module;
+	taken.m_changesCells = FALSE;
+	taken.m_goesLooking = FALSE;
+	if (module == NULL)
+		return;
+
+	const Bool hasMoved = module->isInNeedOfUpdatingCells();
+	module->m_dirtyStatus = PartitionData::NOT_DIRTY;
+	if (hasMoved && !module->isInItsCells())
+	{
+		taken.m_changesCells = TRUE;
+	}
+	else if (hasMoved)
+	{
+		const Bool isInTheAir = module->m_object->isAirborneTarget();
+		if (isInTheAir || module->m_wasInTheAir)
+			module->invalidateShroudedStatusForAllPlayers();
+		module->m_wasInTheAir = isInTheAir;
+	}
+	if (module->m_object != NULL && !module->m_noCollide && !module->m_immobile)
+	{
+		taken.m_goesLooking = TRUE;
+		module->m_colliderTurn = thePairStore->getTurn(index);
+	}
+}
+
+//-----------------------------------------------------------------------------
 //DECLARE_PERF_TIMER(PartitionManager_update)
 void PartitionManager::update()
 {
 	//USE_PERF_TIMER(PartitionManager_update)
 	{
-#ifdef INTENSE_DEBUG
-		Int cc = 0;
-#endif
 		if (!m_updatedSinceLastReset)
 		{
 			m_updatedSinceLastReset = true;
@@ -3140,44 +3189,32 @@ void PartitionManager::update()
 		if (thePairStore == NULL)
 			thePairStore = MSGNEW("PartitionContactList") PartitionContactList;
 		PartitionContactList& ctList = *thePairStore;
-		ctList.resetContactList();
+
+		const Int MODULES_PER_JOB = 64;
+		m_takenOrder.clear();
+		m_takenOrder.swap(m_dirtyModules);
+		m_takenModules.resize(m_takenOrder.size());
+		ctList.startTick((Int)m_takenOrder.size());
+		JobSystem::parallel_for((Int)m_takenOrder.size(), MODULES_PER_JOB, takeDirtyModuleJob, this);
+
 		TheContactList = &ctList;
-		while (m_dirtyModules)
+		m_queueingLooks = TRUE;
+		for (size_t i = 0; i < m_takenModules.size(); ++i)
 		{
-#ifdef INTENSE_DEBUG
-			++cc;
-#endif
-
-			// save it.
-			PartitionData *dirty = m_dirtyModules;
-			DEBUG_ASSERTCRASH(dirty->getObject() != NULL || dirty->getGhostObject() != NULL, 
-												("must be attached to an Object here %08lx",dirty));
-
-			// get this BEFORE removing from dirty list, since that clears the
-			// flag in question.
-			Bool updateEm = dirty->isInNeedOfUpdatingCells();
-			Bool collideEm = dirty->isInNeedOfCollisionCheck() && dirty->getObject();	//only update collisions if we have object
-			
-			// detach it from the dirty list.
-			removeFromDirtyModules(dirty);
-
-			if (updateEm)
-			{
-				dirty->friend_updateCellsTouched();
-			}
+			const DirtyModule &taken = m_takenModules[i];
+			if (taken.m_changesCells)
+				taken.m_module->friend_updateCellsTouched();
 
 			// the update a load ends with only puts every object back in its cells: the collisions
 			// and the queued unlooks were the saved frame's, and the next frame does its own
-			if (collideEm && !dirty->getObject()->isKindOf(KINDOF_IMMOBILE) && !m_cellsFromSave)
-			{
-				dirty->addPossibleCollisions(&ctList);
-			}
+			if (taken.m_goesLooking && !m_cellsFromSave)
+				ctList.addCollider(taken.m_module);
 		}
+		m_queueingLooks = FALSE;
+		runQueuedLooks();
 
+		ctList.findContacts();
 		ctList.processContactList();
-#ifdef INTENSE_DEBUG
-		DEBUG_ASSERTLOG(cc==0,("updated partition info for %d objects\n",cc));
-#endif
 		TheContactList = NULL;
 
 		if (!m_cellsFromSave)
@@ -3971,14 +4008,14 @@ namespace
 		{
 			// the serial walk's two cursors (getClosestObjects): the module further on, then its Object
 			if (i + 16 < end && gatherModuleAt( job, i + 16 ))
-				PM_PREFETCH( gatherModuleAt( job, i + 16 ) );
+				prefetchLine( gatherModuleAt( job, i + 16 ) );
 			if (i + 8 < end && gatherModuleAt( job, i + 8 ))
 			{
 				const Object *aheadObj = gatherModuleAt( job, i + 8 )->getObject();
 				if (aheadObj)
 				{
-					PM_PREFETCH( aheadObj->getPosition() );
-					PM_PREFETCH( &aheadObj->getGeometryInfo() );
+					prefetchLine( aheadObj->getPosition() );
+					prefetchLine( &aheadObj->getGeometryInfo() );
 				}
 			}
 
@@ -4395,14 +4432,14 @@ Object *PartitionManager::getClosestObjects(
 		for (Int i = (Int)m_moduleArray.size() - 1; i >= 0; --i)
 		{
 			if (i >= WALK_PREFETCH_MODULE && modules[i - WALK_PREFETCH_MODULE])
-				PM_PREFETCH(modules[i - WALK_PREFETCH_MODULE]);
+				prefetchLine(modules[i - WALK_PREFETCH_MODULE]);
 			if (i >= WALK_PREFETCH_OBJECT && modules[i - WALK_PREFETCH_OBJECT])
 			{
 				const Object *aheadObj = modules[i - WALK_PREFETCH_OBJECT]->getObject();
 				if (aheadObj)
 				{
-					PM_PREFETCH(aheadObj->getPosition());
-					PM_PREFETCH(&aheadObj->getGeometryInfo());
+					prefetchLine(aheadObj->getPosition());
+					prefetchLine(&aheadObj->getGeometryInfo());
 				}
 			}
 
@@ -4480,7 +4517,7 @@ Object *PartitionManager::getClosestObjects(
 				const ICoord2D& ahead = *(it + GCO_PREFETCH_AHEAD);
 				const PartitionCell *aheadCell = getCellAt(cellCenterX + ahead.x, cellCenterY + ahead.y);
 				if (aheadCell)
-					PM_PREFETCH(aheadCell->getHotFieldsAddress());
+					prefetchLine(aheadCell->getHotFieldsAddress());
 			}
 
 			PartitionCell* thisCell = getCellAt(cellCenterX + it->x, cellCenterY + it->y);
@@ -5412,18 +5449,23 @@ void PartitionManager::processPendingUndoShroudRevealQueue( Bool considerTimesta
 	else
 		compareTime = UINT_MAX;
 
-	while( !m_pendingUndoShroudReveals.empty() && (m_pendingUndoShroudReveals.front()->m_data < compareTime) )
+	static std::vector<const SightingInfo *> recorded;
+	recorded.clear();
+	std::deque<SightingInfo *>::iterator due = m_pendingUndoShroudReveals.begin();
+	for( ; due != m_pendingUndoShroudReveals.end() && (*due)->m_data < compareTime; ++due )
 	{
-		SightingInfo *thisInfo = m_pendingUndoShroudReveals.front();
-
-		if( !thisInfo->m_revealedCells.empty() )
-			applyRecordedReveal( thisInfo, FALSE );
+		const SightingInfo *info = *due;
+		if( !info->m_revealedCells.empty() )
+			recorded.push_back( info );
 		else
-			undoShroudReveal( thisInfo->m_where.x, thisInfo->m_where.y, thisInfo->m_howFar, thisInfo->m_forWhom );
-
-		thisInfo->deleteInstance();
-		m_pendingUndoShroudReveals.pop_front();
+			undoShroudReveal( info->m_where.x, info->m_where.y, info->m_howFar, info->m_forWhom );
 	}
+	if( !recorded.empty() )
+		applyRecordedReveals( &recorded[0], (Int)recorded.size(), FALSE );
+
+	for( std::deque<SightingInfo *>::iterator done = m_pendingUndoShroudReveals.begin(); done != due; ++done )
+		(*done)->deleteInstance();
+	m_pendingUndoShroudReveals.erase( m_pendingUndoShroudReveals.begin(), due );
 }
 
 //-----------------------------------------------------------------------------
@@ -5533,12 +5575,34 @@ static Int scaleOneRingIn( Int minor, Int major )
 	neighbour one step closer to the middle, together with that neighbour's own slope, so a ridge
 	keeps hiding everything behind it however far the circle reaches. The middle cell is where the
 	eye stands and hides nothing. */
+/** What working out one sighting writes on the way, an array a cell of its square. One set a thread, sized
+	on the logic thread before a fork so that no job allocates. */
+struct SightScratch
+{
+	std::vector<Real>					m_heights;
+	std::vector<Real>					m_margins;
+	std::vector<Real>					m_steepestOnTheWay;
+	std::vector<UnsignedByte>	m_before;
+
+	void reserve( Int cells )
+	{
+		m_heights.reserve( cells );
+		m_margins.reserve( cells );
+		m_steepestOnTheWay.reserve( cells );
+		m_before.reserve( cells );
+	}
+};
+
+static const Int SIGHT_SCRATCH_SLOTS = 32;		///< JobSystem::threadSlot 0 to 31
+static SightScratch s_sightScratch[ SIGHT_SCRATCH_SLOTS ];
+
+//-----------------------------------------------------------------------------
 void PartitionManager_findSightMargins( const Real *heights, Int cellRadius, Real cellSize, Real eyeZ,
 																				Real *sightMargin )
 {
 	const Int side = 2 * cellRadius + 1;
 	const Int middle = cellRadius * side + cellRadius;
-	static std::vector<Real> steepestOnTheWay;
+	std::vector<Real> &steepestOnTheWay = s_sightScratch[ JobSystem::threadSlot() ].m_steepestOnTheWay;
 	steepestOnTheWay.resize( side * side );
 
 	steepestOnTheWay[ middle ] = -FLT_MAX;
@@ -5584,50 +5648,77 @@ struct RecordedLookers
 	Int m_cornerY;
 	Int m_side;
 	const UnsignedByte *m_revealedCells;
-	Int m_playerIndices[ MAX_PLAYER_COUNT ];	///< highest index first, the order the players used to be drawn in
+	const Int *m_rowReach;	///< per row, how many cells either side of the middle are applied
+	Int m_playerIndices[ MAX_PLAYER_COUNT ];
 	Int m_playerCount;
-	Bool m_reveal;		///< add the looker, or take it away again
 };
 
 //-----------------------------------------------------------------------------
-/** Every player the sighting is for is applied cell by cell here, where the circle used to be drawn
-	once a player: a 16-seat team walked the same cells sixteen times. A cell's counts, its shroud edges
-	and what they remember or forget are each one player's alone, and each player still meets the cells
-	in the circle's order, so every player's cells end where they did and their edges fire on the same
-	cells against the same neighbours. */
-static void hLineRecordedLooker( Int x1, Int x2, Int y, void *lookersVoid )
+/** The players a cell came into sight of, or went out of sight of, under the reveals being applied. */
+struct SightEdges
 {
-	const RecordedLookers *lookers = (const RecordedLookers *)lookersVoid;
-	if( y < 0 || y >= ThePartitionManager->getCellCountY() )
-		return;
+	PlayerMaskType m_ground;
+	PlayerMaskType m_air;
+};
 
-	const UnsignedByte *revealed = lookers->m_revealedCells + ( y - lookers->m_cornerY ) * lookers->m_side - lookers->m_cornerX;
-	const Int lastX = min( x2, ThePartitionManager->getCellCountX() - 1 );
-	for( Int x = max( x1, 0 ); x <= lastX; ++x )
+//-----------------------------------------------------------------------------
+/** One fork of applyRecordedReveals: every sighting's lookers, applied a band of cell rows a job. */
+struct RevealBatch
+{
+	const RecordedLookers *m_lookers;
+	Int m_lookerCount;
+	Int m_firstRow;
+	Int m_lastRow;
+	SightEdges *m_edges;	///< by cell index
+	Bool m_reveal;				///< add the lookers, or take them away again
+};
+
+static const Int REVEAL_ROWS_PER_JOB = 4;
+static const Int REVEALS_WORTH_A_FORK = 16;
+static const Int LOOKS_PER_JOB = 4;
+
+static std::vector<SightEdges> s_sightEdges;		///< all clear between two uses
+
+//-----------------------------------------------------------------------------
+static void applyRevealRow( const RevealBatch &batch, const RecordedLookers &lookers, Int y )
+{
+	const Int cellRadius = lookers.m_side / 2;
+	const Int row = y - lookers.m_cornerY;
+	const Int reach = lookers.m_rowReach[ row ];
+	const Int cellCountX = ThePartitionManager->getCellCountX();
+	const UnsignedByte *revealed = lookers.m_revealedCells + row * lookers.m_side - lookers.m_cornerX;
+	const Int lastX = min( lookers.m_cornerX + cellRadius + reach, cellCountX - 1 );
+	for( Int x = max( lookers.m_cornerX + cellRadius - reach, 0 ); x <= lastX; ++x )
 	{
 		const UnsignedByte flags = revealed[ x ];
 		if( !flags )
 			continue;
 
 		PartitionCell *cell = ThePartitionManager->getCellAt( x, y );
-		for( Int player = 0; player < lookers->m_playerCount; ++player )
+		SightEdges &edges = batch.m_edges[ y * cellCountX + x ];
+		for( Int player = 0; player < lookers.m_playerCount; ++player )
 		{
-			const Int playerIndex = lookers->m_playerIndices[ player ];
-			if( flags & SIGHT_CELL_GROUND )
-			{
-				if( lookers->m_reveal )
-					cell->addLooker( playerIndex );
-				else
-					cell->removeLooker( playerIndex );
-			}
-			if( flags & SIGHT_CELL_AIR )
-			{
-				if( lookers->m_reveal )
-					cell->addAirLooker( playerIndex );
-				else
-					cell->removeAirLooker( playerIndex );
-			}
+			const Int playerIndex = lookers.m_playerIndices[ player ];
+			if( ( flags & SIGHT_CELL_GROUND ) && ( batch.m_reveal ? cell->countLooker( playerIndex ) : cell->uncountLooker( playerIndex ) ) )
+				edges.m_ground |= playerIndexToMask( playerIndex );
+			if( ( flags & SIGHT_CELL_AIR ) && ( batch.m_reveal ? cell->countAirLooker( playerIndex ) : cell->uncountAirLooker( playerIndex ) ) )
+				edges.m_air |= playerIndexToMask( playerIndex );
 		}
+	}
+}
+
+//-----------------------------------------------------------------------------
+static void applyRevealBand( Int band, void *batchVoid )
+{
+	const RevealBatch &batch = *(const RevealBatch *)batchVoid;
+	const Int firstRow = batch.m_firstRow + band * REVEAL_ROWS_PER_JOB;
+	const Int lastRow = min( firstRow + REVEAL_ROWS_PER_JOB - 1, batch.m_lastRow );
+	for( Int looker = 0; looker < batch.m_lookerCount; ++looker )
+	{
+		const RecordedLookers &lookers = batch.m_lookers[ looker ];
+		const Int lastLookerRow = min( lastRow, lookers.m_cornerY + lookers.m_side - 1 );
+		for( Int y = max( firstRow, lookers.m_cornerY ); y <= lastLookerRow; ++y )
+			applyRevealRow( batch, lookers, y );
 	}
 }
 
@@ -5644,7 +5735,7 @@ UnsignedByte PartitionManager_sightCellFlags( Bool groundRevealed, Int offsetX, 
 //-----------------------------------------------------------------------------
 void PartitionManager_closeSightGaps( UnsignedByte *revealedCells, Int side )
 {
-	static std::vector<UnsignedByte> before;
+	std::vector<UnsignedByte> &before = s_sightScratch[ JobSystem::threadSlot() ].m_before;
 	before.assign( revealedCells, revealedCells + side * side );
 
 	for( Int y = 1; y < side - 1; ++y )
@@ -5673,29 +5764,105 @@ static Int sightCellRadius( Real radius )
 }
 
 //-----------------------------------------------------------------------------
-void PartitionManager::applyRecordedReveal( const SightingInfo *sighting, Bool reveal )
+struct RowReach
 {
-	Int cellCenterX, cellCenterY;
-	worldToCell( sighting->m_where.x, sighting->m_where.y, &cellCenterX, &cellCenterY );
-	const Int cellRadius = sightCellRadius( sighting->m_howFar );
+	Int m_centerRow;
+	Int *m_reach;			///< per row, how many cells either side of the middle the circle takes in
+};
 
-	RecordedLookers lookers;
-	lookers.m_cornerX = cellCenterX - cellRadius;
-	lookers.m_cornerY = cellCenterY - cellRadius;
-	lookers.m_side = 2 * cellRadius + 1;
-	lookers.m_revealedCells = &sighting->m_revealedCells[0];
-	lookers.m_reveal = reveal;
-	lookers.m_playerCount = 0;
-	for( Int currentIndex = ThePlayerList->getPlayerCount() - 1; currentIndex >= 0; currentIndex-- )
+//-----------------------------------------------------------------------------
+static void hLineRowReach( Int /*x1*/, Int x2, Int y, void *rowsVoid )
+{
+	RowReach *rows = (RowReach *)rowsVoid;
+	Int &reach = rows->m_reach[ y + rows->m_centerRow ];
+	reach = max( reach, x2 );
+}
+
+//-----------------------------------------------------------------------------
+/** The rows of the circle a sighting is drawn with, by radius. Kept, since a crowd's sightings share a few
+	radii; a radius is filled in the first time the logic thread asks, so ask before forking jobs that read it. */
+static const Int *circleRowReach( Int cellRadius )
+{
+	static std::vector< std::vector<Int> > reachByRadius;
+	if( cellRadius >= (Int)reachByRadius.size() )
+		reachByRadius.resize( cellRadius + 1 );
+	std::vector<Int> &reach = reachByRadius[ cellRadius ];
+	if( reach.empty() )
 	{
-		if( BitTest( sighting->m_forWhom, ThePlayerList->getNthPlayer( currentIndex )->getPlayerMask() ) )
-			lookers.m_playerIndices[ lookers.m_playerCount++ ] = currentIndex;
+		reach.assign( 2 * cellRadius + 1, -1 );
+		RowReach rows = { cellRadius, &reach[0] };
+		DiscreteCircle circle( 0, 0, cellRadius );
+		circle.drawCircle( hLineRowReach, &rows );
 	}
-	if( lookers.m_playerCount == 0 )
+	return &reach[0];
+}
+
+//-----------------------------------------------------------------------------
+/** Adds the sightings' lookers to every cell they recorded as revealed, or takes them away again. A crowd on
+	the move hands over a few hundred sightings a tick, each some eighty cells for a team of players.
+
+	The counts are what the jobs work out, each its own rows of cells. A cell that is only added to, or only
+	taken from, crosses into or out of sight of a player once at most and ends on the same count in any order,
+	so the crossings are marked and acted on after the join, in cell order. */
+void PartitionManager::applyRecordedReveals( const SightingInfo *const *sightings, Int count, Bool reveal )
+{
+	static std::vector<RecordedLookers> lookers;
+	lookers.clear();
+	RevealBatch batch;
+	batch.m_firstRow = m_cellCountY;
+	batch.m_lastRow = -1;
+	for( Int i = 0; i < count; ++i )
+	{
+		const SightingInfo *sighting = sightings[ i ];
+		Int cellCenterX, cellCenterY;
+		worldToCell( sighting->m_where.x, sighting->m_where.y, &cellCenterX, &cellCenterY );
+		const Int cellRadius = sightCellRadius( sighting->m_howFar );
+
+		RecordedLookers looker;
+		looker.m_cornerX = cellCenterX - cellRadius;
+		looker.m_cornerY = cellCenterY - cellRadius;
+		looker.m_side = 2 * cellRadius + 1;
+		looker.m_revealedCells = &sighting->m_revealedCells[0];
+		looker.m_rowReach = circleRowReach( cellRadius );
+		looker.m_playerCount = 0;
+		for( Int playerIndex = 0; playerIndex < ThePlayerList->getPlayerCount(); ++playerIndex )
+		{
+			if( BitTest( sighting->m_forWhom, playerIndexToMask( playerIndex ) ) )
+				looker.m_playerIndices[ looker.m_playerCount++ ] = playerIndex;
+		}
+		if( looker.m_playerCount == 0 )
+			continue;
+		lookers.push_back( looker );
+		batch.m_firstRow = min( batch.m_firstRow, max( looker.m_cornerY, 0 ) );
+		batch.m_lastRow = max( batch.m_lastRow, min( looker.m_cornerY + looker.m_side, m_cellCountY ) - 1 );
+	}
+	if( batch.m_firstRow > batch.m_lastRow )
 		return;
 
-	DiscreteCircle circle( cellCenterX, cellCenterY, cellRadius );
-	circle.drawCircle( hLineRecordedLooker, &lookers );
+	if( (Int)s_sightEdges.size() != m_totalCellCount )
+		s_sightEdges.assign( m_totalCellCount, SightEdges() );
+	batch.m_lookers = &lookers[0];
+	batch.m_lookerCount = (Int)lookers.size();
+	batch.m_edges = &s_sightEdges[0];
+	batch.m_reveal = reveal;
+	const Int bands = ( batch.m_lastRow - batch.m_firstRow ) / REVEAL_ROWS_PER_JOB + 1;
+	JobSystem::parallel_for( bands, batch.m_lookerCount < REVEALS_WORTH_A_FORK ? bands : 1, applyRevealBand, &batch );
+
+	const Int lastCell = ( batch.m_lastRow + 1 ) * m_cellCountX;
+	for( Int cellIndex = batch.m_firstRow * m_cellCountX; cellIndex < lastCell; ++cellIndex )
+	{
+		SightEdges &edges = s_sightEdges[ cellIndex ];
+		if( ( edges.m_ground | edges.m_air ) == 0 )
+			continue;
+		for( Int playerIndex = 0; playerIndex < ThePlayerList->getPlayerCount(); ++playerIndex )
+		{
+			if( BitTest( edges.m_ground, playerIndexToMask( playerIndex ) ) )
+				m_cells[ cellIndex ].onShroudEdge( playerIndex, !reveal );
+			if( BitTest( edges.m_air, playerIndexToMask( playerIndex ) ) )
+				m_cells[ cellIndex ].invalidateShroudedStatusForAllCois( playerIndex );
+		}
+		edges = SightEdges();
+	}
 }
 
 //-----------------------------------------------------------------------------
@@ -5773,23 +5940,57 @@ static Real sightBlockingHeight( PartitionCell *cell, const Object *looker, cons
 }
 
 //-----------------------------------------------------------------------------
-struct RowReach
+void PartitionManager::doBlockedShroudReveal( SightingInfo *sighting, const Object *looker, Real flatRange )
 {
-	Int m_centerX;
-	Int m_cornerY;		///< cell row of m_reach[0]
-	Int *m_reach;			///< per row, how many cells either side of the middle the circle takes in
-};
-
-//-----------------------------------------------------------------------------
-static void hLineRowReach( Int /*x1*/, Int x2, Int y, void *rowsVoid )
-{
-	RowReach *rows = (RowReach *)rowsVoid;
-	Int &reach = rows->m_reach[ y - rows->m_cornerY ];
-	reach = max( reach, x2 - rows->m_centerX );
+	const QueuedLook look = { sighting, looker, flatRange };
+	m_queuedLooks.push_back( look );
+	if( !m_queueingLooks )
+		runQueuedLooks();
 }
 
 //-----------------------------------------------------------------------------
-void PartitionManager::doBlockedShroudReveal( SightingInfo *sighting, const Object *looker, Real flatRange )
+void PartitionManager::findRevealedCellsJob( Int index, void *managerVoid )
+{
+	Thing::CachePeek cachePeek;
+	PartitionManager *manager = (PartitionManager *)managerVoid;
+	const QueuedLook &look = manager->m_queuedLooks[ index ];
+	manager->findRevealedCells( look.m_sighting, look.m_looker, look.m_flatRange );
+}
+
+//-----------------------------------------------------------------------------
+/** Works out what every queued look reveals, on the job pool, and applies them all. */
+void PartitionManager::runQueuedLooks()
+{
+	const Int lookCount = (Int)m_queuedLooks.size();
+	if( lookCount == 0 )
+		return;
+
+	static std::vector<const SightingInfo *> sightings;
+	sightings.clear();
+	Int mostCells = 0;
+	for( Int i = 0; i < lookCount; ++i )
+	{
+		SightingInfo *sighting = m_queuedLooks[ i ].m_sighting;
+		const Int cellRadius = sightCellRadius( sighting->m_howFar );
+		const Int side = 2 * cellRadius + 1;
+		circleRowReach( cellRadius );
+		sighting->m_revealedCells.resize( side * side );
+		mostCells = max( mostCells, side * side );
+		sightings.push_back( sighting );
+	}
+	const Int slots = min( JobSystem::workerCount() + 1, SIGHT_SCRATCH_SLOTS );
+	for( Int slot = 0; slot < slots; ++slot )
+		s_sightScratch[ slot ].reserve( mostCells );
+
+	JobSystem::parallel_for( lookCount, LOOKS_PER_JOB, findRevealedCellsJob, this );
+	applyRecordedReveals( &sightings[0], lookCount, TRUE );
+	m_queuedLooks.clear();
+}
+
+//-----------------------------------------------------------------------------
+/** Fills in the sighting's m_revealedCells, sized by the caller. It reads the cells and the objects standing
+	in them and writes nothing else, so any number of looks can be worked out at once. */
+void PartitionManager::findRevealedCells( SightingInfo *sighting, const Object *looker, Real flatRange )
 {
 	Int cellCenterX, cellCenterY;
 	worldToCell( sighting->m_where.x, sighting->m_where.y, &cellCenterX, &cellCenterY );
@@ -5797,22 +5998,18 @@ void PartitionManager::doBlockedShroudReveal( SightingInfo *sighting, const Obje
 	const Object *lookerContainer = looker->getContainedBy();
 
 	const Int side = 2 * cellRadius + 1;
-	static std::vector<Real> heights;
-	static std::vector<Real> sightMargin;
+	std::vector<Real> &heights = s_sightScratch[ JobSystem::threadSlot() ].m_heights;
+	std::vector<Real> &sightMargin = s_sightScratch[ JobSystem::threadSlot() ].m_margins;
 	heights.resize( side * side );
 	sightMargin.resize( side * side );
 
-	/* Only the cells of the reveal's circle are ever applied: applyRecordedReveal draws this same circle
+	/* Only the cells of the reveal's circle are ever applied: applyRecordedReveals draws this same circle
 		 over the recording, now and again at the undo. Each of them takes its sight line only from cells
 		 nearer the middle that the circle holds too (its rows narrow outwards, and the inner neighbour
 		 findSightMargins reads is no further out on either axis), so the corners of the square outside it,
 		 a fifth of the square, need no height, and each would have been a walk over every Object standing
 		 there. They are recorded as revealing nothing. */
-	static std::vector<Int> rowReach;
-	rowReach.assign( side, -1 );
-	RowReach rows = { cellCenterX, cellCenterY - cellRadius, &rowReach[0] };
-	DiscreteCircle circle( cellCenterX, cellCenterY, cellRadius );
-	circle.drawCircle( hLineRowReach, &rows );
+	const Int *rowReach = circleRowReach( cellRadius );
 
 	for( Int offsetY = -cellRadius; offsetY <= cellRadius; ++offsetY )
 	{
@@ -5839,7 +6036,6 @@ void PartitionManager::doBlockedShroudReveal( SightingInfo *sighting, const Obje
 	const Int flatCellRadius = sightCellRadius( flatRange );
 	// as for a shot (isClearLineOfSightTerrain): on an Art of Defense map no rim hides a lane's floor
 	const Bool groundHides = TheAodDirector == NULL || !TheAodDirector->isActive();
-	sighting->m_revealedCells.resize( side * side );
 	for( Int cell = 0; cell < side * side; ++cell )
 	{
 		const Int offsetX = cell % side - cellRadius;
@@ -5861,8 +6057,6 @@ void PartitionManager::doBlockedShroudReveal( SightingInfo *sighting, const Obje
 
 	// the cells outside the circle are recorded hidden and never applied, so the circle's edge stays put
 	PartitionManager_closeSightGaps( &sighting->m_revealedCells[0], side );
-
-	applyRecordedReveal( sighting, TRUE );
 }
 	
 //-----------------------------------------------------------------------------
@@ -6422,13 +6616,14 @@ void PartitionManager::getShroudBandCRCs( Int playerCount, Int bandCount, Int ro
 	* 3: the cells are kept as saved through the update that ends the load
 	* 4: the dirty list, which carries collisions from one frame's update into the next
 	* 5: the order of each cell's objects (m_loadedCellOrder)
+	* 6: the order of the module array (m_loadedModuleOrder)
 	*/
 // ------------------------------------------------------------------------------------------------
 void PartitionManager::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 5;
+	XferVersion currentVersion = 6;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -6530,23 +6725,28 @@ void PartitionManager::xfer( Xfer *xfer )
 		// Version 1 save games will just not have any SightingInfos in the queue to be undone.
 	}
 
+	// no list of objects below can be longer than the objects this save holds
+	UnsignedInt objects = 0;
+	for( Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject() )
+		++objects;
+
 	if( version >= 4 )
 	{
 		// the dirty list, head first: the objects the next frame's update tests for collisions
 		m_loadedDirty.clear();
 		if( xfer->getXferMode() == XFER_SAVE )
 		{
-			for( PartitionData *d = m_dirtyModules; d; d = d->friend_getNextDirty() )
-				if( d->getObject() )
+			for( size_t i = m_dirtyModules.size(); i > 0; --i )
+			{
+				const PartitionData *d = m_dirtyModules[ i - 1 ];
+				if( d && d->getObject() )
 					m_loadedDirty.push_back( std::make_pair( d->getObject()->getID(), d->isInNeedOfUpdatingCells() ) );
+			}
 		}
 		UnsignedInt count = (UnsignedInt)m_loadedDirty.size();
 		xfer->xferUnsignedInt( &count );
 		if( xfer->getXferMode() == XFER_LOAD )
 		{
-			UnsignedInt objects = 0;
-			for( Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject() )
-				++objects;
 			if( count > objects )
 				throw SC_INVALID_DATA;
 			m_loadedDirty.resize( count );
@@ -6597,6 +6797,29 @@ void PartitionManager::xfer( Xfer *xfer )
 			m_loadedCellOrder.clear();
 	}
 
+	if( version >= 6 )
+	{
+		m_loadedModuleOrder.clear();
+		if( xfer->getXferMode() != XFER_LOAD )
+		{
+			for( size_t i = 0; i < m_moduleArray.size(); ++i )
+				if( m_moduleArray[ i ] && m_moduleArray[ i ]->getObject() )
+					m_loadedModuleOrder.push_back( m_moduleArray[ i ]->getObject()->getID() );
+		}
+		UnsignedInt count = (UnsignedInt)m_loadedModuleOrder.size();
+		xfer->xferUnsignedInt( &count );
+		if( xfer->getXferMode() == XFER_LOAD )
+		{
+			if( count > objects )
+				throw SC_INVALID_DATA;
+			m_loadedModuleOrder.resize( count );
+		}
+		for( UnsignedInt i = 0; i < count; ++i )
+			xfer->xferObjectID( &m_loadedModuleOrder[ i ] );
+		if( xfer->getXferMode() != XFER_LOAD )
+			m_loadedModuleOrder.clear();
+	}
+
 }  // end xfer
 
 // ------------------------------------------------------------------------------------------------
@@ -6642,6 +6865,25 @@ void PartitionManager::stopKeepingCellsFromSave( void )
 			cell.friend_addToCellList( listed[ k - 1 ] );
 	}
 	m_loadedCellOrder.clear();
+
+	// the module array in its saved order (xfer 6), and behind it whatever the save did not name
+	std::vector< PartitionData * > unnamed;
+	unnamed.swap( m_moduleArray );
+	m_moduleArrayHoles = 0;
+	for( size_t i = 0; i < m_loadedModuleOrder.size(); ++i )
+	{
+		Object *obj = TheGameLogic->findObjectByID( m_loadedModuleOrder[ i ] );
+		PartitionData *mod = obj ? obj->friend_getPartitionData() : NULL;
+		const Int held = mod ? mod->friend_getModuleIndex() : -1;
+		if( held < 0 || held >= (Int)unnamed.size() || unnamed[ held ] != mod )
+			continue;
+		unnamed[ held ] = NULL;
+		addToModuleArray( mod );
+	}
+	for( size_t i = 0; i < unnamed.size(); ++i )
+		if( unnamed[ i ] )
+			addToModuleArray( unnamed[ i ] );
+	m_loadedModuleOrder.clear();
 
 	// back to front, each in front, so the list comes out in the saved order
 	for( size_t i = m_loadedDirty.size(); i > 0; --i )

@@ -318,6 +318,17 @@ void TerrainTracksRenderObjClass::addCapEdgeToTrack(Real x, Real y)
 }
 
 //=============================================================================
+// TerrainTracksRenderObjClass::isShortOfNextEdge
+//=============================================================================
+Bool TerrainTracksRenderObjClass::isShortOfNextEdge(Real x, Real y) const
+{
+	// the main thread asks the bridges: only the ground is known to be a plain read
+	if (!m_haveAnchor || m_haveCap || m_ownerDrawable == NULL || m_ownerDrawable->getObject()->getLayer() != LAYER_GROUND)
+		return FALSE;
+	return (Vector3(x,y,TheTerrainLogic->getGroundHeight(x,y)) - m_lastAnchor).Length2() < sqr(m_length);
+}
+
+//=============================================================================
 // TerrainTracksRenderObjClass::addEdgeToTrack
 //=============================================================================
 /** Try to add an additional segment to track mark.  Will do nothing if distance

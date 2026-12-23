@@ -117,6 +117,62 @@ public:
 };
 
 //-------------------------------------------------------------------------------------------------
+/** Counts the hordesmen within the horde's Radius and allows the one that completes the count, so
+	* PartitionManager::getAnyObject stops there. In a crowd of thousands that is a handful of the few
+	* hundred units in reach. */
+class PartitionFilterCompletesHorde : public PartitionFilter
+{
+private:
+	Object* m_obj;
+	PartitionFilterHordeMember m_member;
+	Real m_closeDistSqr;
+	Int m_missing;
+
+public:
+
+	PartitionFilterCompletesHorde(Object* obj, const HordeUpdateModuleData* data) :
+		m_obj(obj), m_member(obj, data), m_closeDistSqr(sqr(data->m_minDist)), m_missing(data->m_minCount - 1) { }
+
+#if defined(_DEBUG) || defined(_INTERNAL)
+	virtual const char* debugGetName() { return "PartitionFilterCompletesHorde"; }
+#endif
+
+	virtual Bool allow(Object *objOther)
+	{
+		if (ThePartitionManager->getDistanceSquared(m_obj, objOther, FROM_BOUNDINGSPHERE_3D) > m_closeDistSqr || !m_member.allow(objOther))
+			return FALSE;
+		--m_missing;
+		return m_missing <= 0;
+	}
+};
+
+//-------------------------------------------------------------------------------------------------
+/** A true member of the horde near enough to rub its bonus off. */
+class PartitionFilterRubsOff : public PartitionFilter
+{
+private:
+	Object* m_obj;
+	PartitionFilterHordeMember m_member;
+	Real m_rubOffDistSqr;
+
+public:
+
+	PartitionFilterRubsOff(Object* obj, const HordeUpdateModuleData* data) :
+		m_obj(obj), m_member(obj, data), m_rubOffDistSqr(sqr(data->m_rubOffRadius)) { }
+
+#if defined(_DEBUG) || defined(_INTERNAL)
+	virtual const char* debugGetName() { return "PartitionFilterRubsOff"; }
+#endif
+
+	virtual Bool allow(Object *objOther)
+	{
+		if (ThePartitionManager->getDistanceSquared(m_obj, objOther, FROM_CENTER_2D) > m_rubOffDistSqr || !m_member.allow(objOther))
+			return FALSE;
+		return getHUI(objOther)->isTrueHordeMember();
+	}
+};
+
+//-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 
@@ -271,50 +327,19 @@ UpdateSleepTime HordeUpdate::update( void )
 	{
 		m_lastHordeRefreshFrame = TheGameLogic->getFrame();
 		
-		PartitionFilterHordeMember hmFilter(getObject(), md);
-		PartitionFilter *filters[] = { &hmFilter, NULL };
 		// RubOffRadius reaches further than Radius (150 against 75 on the Battlemaster), but the
 		// honorary-member test below only ever saw the units inside Radius, so a tank that close to a
 		// true member never got the horde. Walk the larger of the two, count only inside Radius.
 		const Real scanRadius = max( md->m_minDist, md->m_rubOffRadius );
-		SimpleObjectIterator *iter = ThePartitionManager->iterateObjectsInRange(getObject(), scanRadius, FROM_BOUNDINGSPHERE_3D, filters);
-		MemoryPoolObjectHolder hold(iter);
+		PartitionFilterCompletesHorde completesHorde(getObject(), md);
+		PartitionFilter *completesHordeFilters[] = { &completesHorde, NULL };
+		m_trueHordeMember = md->m_minCount <= 1 ||
+			ThePartitionManager->getAnyObject(getObject(), scanRadius, FROM_BOUNDINGSPHERE_3D, completesHordeFilters, PLAYERMASK_ALL, TRUE) != NULL;
 
-		const Real minDistSq = sqr( md->m_minDist );
-		Int nearby = 0;
-		for (Object* other = iter->first(); other; other = iter->next())
-		{
-			if (ThePartitionManager->getDistanceSquared(getObject(), other, FROM_BOUNDINGSPHERE_3D) <= minDistSq)
-				++nearby;
-		}
-
-		if ((nearby >= md->m_minCount - 1) )//we really are in the thick part of the horde
-		{
-			m_inHorde = TRUE;
-			m_trueHordeMember = TRUE;
-		}
-		else
-		{
-			m_inHorde = FALSE;
-			m_trueHordeMember = FALSE;/// unless...
-
-			Real rubOffRadiusSq = sqr(md->m_rubOffRadius);
-			for (Object* other = iter->first(); other; other = iter->next())
-			{
-				HordeUpdateInterface* hui = getHUI(other);
-				if ( hui != NULL && hui->isTrueHordeMember() )
-				{
-					Real dist = ThePartitionManager->getDistanceSquared(getObject(), other, FROM_CENTER_2D);
-
-					if (dist <= rubOffRadiusSq )
-					{
-						m_inHorde = TRUE;
-						break;
-					}
-
-				}
-			}
-		}
+		PartitionFilterRubsOff rubsOff(getObject(), md);
+		PartitionFilter *rubsOffFilters[] = { &rubsOff, NULL };
+		m_inHorde = m_trueHordeMember ||
+			ThePartitionManager->getAnyObject(getObject(), scanRadius, FROM_BOUNDINGSPHERE_3D, rubsOffFilters, PLAYERMASK_ALL, TRUE) != NULL;
 
 		AIUpdateInterface *ai = getObject()->getAIUpdateInterface();
 		if( ai )

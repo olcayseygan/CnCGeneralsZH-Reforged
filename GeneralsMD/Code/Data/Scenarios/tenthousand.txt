@@ -1,0 +1,66 @@
+# Ten thousand units at once: the top of the range the tick and the picture are measured at.
+#
+# Eight seats in two teams, 1250 units each (500 tanks, 750 infantry), on a generated map wide enough to
+# hold them. Three stretches with one build-to-build comparable crowd each:
+#
+#   frames   30-600   everybody stands: idle target searches, the partition, the draw of a still crowd
+#   frames  600-1500  everybody marches on the middle: pathfinding, the crowd model, locomotion
+#   frames 1500-3000  the fight, topped up to 10000 objects as units die
+#
+#   generals.exe -headless -quickstart -noshellmap -observer -multiInstance -noFPSLimit
+#     -randommap 5 8 huge -autoskirmish 8 -teams 2 -takeover -seed 7 -maxframes 3000
+#     -scenario tenthousand -slowframe 1 -logPrefix tenk_
+#
+# Drawn, swap -headless for -win -borderless -xres 1920 -yres 1080 and add -camera at the middle of the
+# map. Read the log's SLOW LOGIC FRAME lines per stretch, never the mean of the whole run.
+
+30 spawn 0 AmericaTankCrusader            250 start0:-600:0    45
+30 spawn 0 AmericaTankPaladin             250 start0:600:0     45
+30 spawn 0 AmericaInfantryRanger          500 start0:0:500     18
+30 spawn 0 AmericaInfantryMissileDefender 250 start0:0:-500    18
+30 spawn 1 ChinaTankBattleMaster          250 start1:-600:0    45
+30 spawn 1 ChinaTankDragon                250 start1:600:0     45
+30 spawn 1 ChinaInfantryRedguard          500 start1:0:500     18
+30 spawn 1 ChinaInfantryTankHunter        250 start1:0:-500    18
+30 spawn 2 GLATankScorpion                250 start2:-600:0    45
+30 spawn 2 GLATankMarauder                250 start2:600:0     45
+30 spawn 2 GLAInfantryRebel               500 start2:0:500     18
+30 spawn 2 GLAInfantryTunnelDefender      250 start2:0:-500    18
+30 spawn 3 AmericaTankCrusader            250 start3:-600:0    45
+30 spawn 3 AmericaTankPaladin             250 start3:600:0     45
+30 spawn 3 AmericaInfantryRanger          500 start3:0:500     18
+30 spawn 3 AmericaInfantryMissileDefender 250 start3:0:-500    18
+30 spawn 4 ChinaTankBattleMaster          250 start4:-600:0    45
+30 spawn 4 ChinaTankDragon                250 start4:600:0     45
+30 spawn 4 ChinaInfantryRedguard          500 start4:0:500     18
+30 spawn 4 ChinaInfantryTankHunter        250 start4:0:-500    18
+30 spawn 5 GLATankScorpion                250 start5:-600:0    45
+30 spawn 5 GLATankMarauder                250 start5:600:0     45
+30 spawn 5 GLAInfantryRebel               500 start5:0:500     18
+30 spawn 5 GLAInfantryTunnelDefender      250 start5:0:-500    18
+30 spawn 6 AmericaTankCrusader            250 start6:-600:0    45
+30 spawn 6 AmericaTankPaladin             250 start6:600:0     45
+30 spawn 6 AmericaInfantryRanger          500 start6:0:500     18
+30 spawn 6 AmericaInfantryMissileDefender 250 start6:0:-500    18
+30 spawn 7 ChinaTankBattleMaster          250 start7:-600:0    45
+30 spawn 7 ChinaTankDragon                250 start7:600:0     45
+30 spawn 7 ChinaInfantryRedguard          500 start7:0:500     18
+30 spawn 7 ChinaInfantryTankHunter        250 start7:0:-500    18
+
+60 topup 0 AmericaInfantryRanger   10000
+60 topup 1 ChinaTankBattleMaster   10000
+60 topup 2 GLAInfantryRebel        10000
+60 topup 3 AmericaTankCrusader     10000
+60 topup 4 ChinaInfantryRedguard   10000
+60 topup 5 GLATankScorpion         10000
+60 topup 6 AmericaInfantryRanger   10000
+60 topup 7 ChinaTankBattleMaster   10000
+
+600 attackmove 0 * start7
+600 attackmove 1 * start6
+600 attackmove 2 * start5
+600 attackmove 3 * start4
+600 attackmove 4 * start3
+600 attackmove 5 * start2
+600 attackmove 6 * start1
+600 attackmove 7 * start0

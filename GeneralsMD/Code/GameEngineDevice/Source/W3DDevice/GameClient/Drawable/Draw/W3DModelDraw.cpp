@@ -1880,6 +1880,7 @@ W3DModelDraw::W3DModelDraw(Thing *thing, const ModuleData* moduleData) : DrawMod
 	m_pauseAnimation = false;
 	m_curState = NULL;
 	forgetProjectileShown();
+	m_flashesHidden = FALSE;
 	m_hexColor = 0;
 	m_skin = 0;
 	m_renderObject = NULL;
@@ -3104,18 +3105,7 @@ void ModelConditionInfo::WeaponBarrelInfo::setMuzzleFlashHidden(RenderObjClass *
 			 retail one, is the same part as below. */
 		if (fullObject->Class_ID() == RenderObjClass::CLASSID_HLOD && ((HLodClass *)fullObject)->Get_LOD_Count() > 1)
 		{
-			HLodClass *hlod = (HLodClass *)fullObject;
-			for (Int lod = 0; lod < hlod->Get_LOD_Count(); ++lod)
-			{
-				for (Int i = 0; i < hlod->Get_Lod_Model_Count(lod); ++i)
-				{
-					if (hlod->Get_Lod_Model_Bone(lod, i) == m_muzzleFlashBone)
-					{
-						hlod->Peek_Lod_Model(lod, i)->Set_Hidden(hide);
-						break;
-					}
-				}
-			}
+			((HLodClass *)fullObject)->Set_First_Model_On_Bone_Hidden(m_muzzleFlashBone, hide != FALSE);
 			return;
 		}
 
@@ -3196,6 +3186,7 @@ void W3DModelDraw::applyHideShowSubObjs(const std::vector<ModelConditionInfo::Hi
 	if (!m_renderObject)
 		return;
 
+	m_flashesHidden = FALSE;	// a part shown by name shows what hangs on its bone, a flash included
 	if (!vec->empty())
 	{
 		for (std::vector<ModelConditionInfo::HideShowSubObjInfo>::const_iterator it = vec->begin(); it != vec->end(); ++it)
@@ -3372,6 +3363,7 @@ void W3DModelDraw::handleClientRecoil()
 	const W3DModelDrawModuleData* d = getW3DModelDrawModuleData();
 
 	// do recoil, if any
+	Bool flashesHidden = TRUE;
 	for (int wslot = 0; wslot < WEAPONSLOT_COUNT; ++wslot)
 	{
 		if (!m_curState->m_hasRecoilBonesOrMuzzleFlashes[wslot])
@@ -3389,7 +3381,9 @@ void W3DModelDraw::handleClientRecoil()
 			{
 				Bool hidden = recoils[i].m_state != WeaponRecoilInfo::RECOIL_START;
 				//DEBUG_LOG(("adjust muzzleflash %08lx for Draw %08lx state %s to %d at frame %d\n",subObjToHide,this,m_curState->m_description.str(),hidden?1:0,TheGameLogic->getFrame()));
-				barrels[i].setMuzzleFlashHidden(m_renderObject, hidden);
+				if (!hidden || !m_flashesHidden)
+					barrels[i].setMuzzleFlashHidden(m_renderObject, hidden);
+				flashesHidden = flashesHidden && hidden;
 			}
 
 			const Real TINY_RECOIL = ConvertRetailPerFrameRate(0.01f);
@@ -3455,6 +3449,7 @@ void W3DModelDraw::handleClientRecoil()
 			}
 		}
 	}
+	m_flashesHidden = flashesHidden;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -4952,18 +4947,57 @@ Int W3DModelDraw::getCurrentBonePositions(
 }
 
 //-------------------------------------------------------------------------------------------------
-void W3DModelDraw::reactToTransformChange( const Matrix3D* oldMtx, 
-																					 const Coord3D* oldPos, 
-																					 Real oldAngle )
-{
+static const Real SHORTEST_STRIDE = 4.0f;	///< a soldier's trail through snow is pressed a stride at a time: each press walks the same ridge again
 
-	// set the position of our render object
+/// a soldier leaves no track of his own but wades through lying snow
+static Bool wadesThroughSnow( const Drawable *draw )
+{
+	return TheTerrainRenderObject != NULL && TheTerrainRenderObject->snowLies() && draw->isKindOf(KINDOF_INFANTRY);
+}
+
+//-------------------------------------------------------------------------------------------------
+void W3DModelDraw::moveRenderObject()
+{
 	if( m_renderObject )
 	{
 		Matrix3D mtx = *getDrawable()->getTransformMatrix();
 		adjustTransformMtx(mtx);
 		m_renderObject->Set_Transform(mtx);
 	}
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool W3DModelDraw::leavesNothingBehind() const
+{
+	const Drawable *draw = getDrawable();
+	const Coord3D *pos = draw->getPosition();
+	if (m_trackRenderObject)
+	{
+		const Object *obj = draw->getObject();
+		if ( m_fullyObscuredByShroud || obj == NULL || obj->testStatus( OBJECT_STATUS_STEALTHED ) )
+			return m_trackRenderObject->isCapped();
+		Thing::CachePeek trackReadLeavesNoCache;
+		return !obj->isSignificantlyAboveTerrain() && m_trackRenderObject->isShortOfNextEdge(pos->x, pos->y);
+	}
+	return !wadesThroughSnow( draw ) || (Vector3(pos->x, pos->y, 0.0f) - m_wadedFrom).Length2() < sqr(SHORTEST_STRIDE);
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool W3DModelDraw::reactToTransformChangeInJob()
+{
+	// a bone to stand on is looked up once for all the drawables of a kind, on the first ask
+	if (getW3DModelDrawModuleData()->m_attachToDrawableBone.isNotEmpty() || !leavesNothingBehind())
+		return FALSE;
+	moveRenderObject();
+	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+void W3DModelDraw::reactToTransformChange( const Matrix3D* oldMtx,
+																					 const Coord3D* oldPos,
+																					 Real oldAngle )
+{
+	moveRenderObject();
 
 	if (m_trackRenderObject)
 	{
@@ -4988,24 +5022,29 @@ void W3DModelDraw::reactToTransformChange( const Matrix3D* oldMtx,
 			m_trackRenderObject->addEdgeToTrack(pos->x, pos->y);
 		}
 	}
-	else if (TheTerrainRenderObject != NULL && TheTerrainRenderObject->snowLies() && getDrawable()->isKindOf(KINDOF_INFANTRY))
+	else if (wadesThroughSnow( getDrawable() ))
 	{
-		// a soldier leaves no track of his own but wades through lying snow; seen by the tank's rules above
+		// seen by the tank's rules above
 		const Real BOOTS_HALF_WIDTH = 0.9f;	// narrower than a texel of the tracks it would break into dashes
 		const Real BOOTS_WEIGHT = 0.5f;			// half as deep as a tread, and snowed shut the sooner
 		const Real LONGEST_STRIDE = 10.0f;	// further is no walk: his first place on the map, or a jump
 		const Object *soldier = getDrawable()->getObject();
 		const Vector3 waded = m_wadedFrom;	// oldPos is the new place too (Drawable::flushPendingTransform)
 		const Coord3D* pos = getDrawable()->getPosition();
-		m_wadedFrom.Set(pos->x, pos->y, 0.0f);
-		// a rider goes along at his vehicle's own place, and in the fog he counts as seen; the dead are thrown about
-		if (!m_fullyObscuredByShroud && soldier != NULL && !soldier->isEffectivelyDead() && !soldier->testStatus( OBJECT_STATUS_STEALTHED )
-				&& soldier->getContainedBy() == NULL && soldier->getLayer() == LAYER_GROUND
-				&& (m_wadedFrom - waded).Length2() < sqr(LONGEST_STRIDE))
+		const Vector3 here(pos->x, pos->y, 0.0f);
+		const Real stride2 = (here - waded).Length2();
+		if (stride2 >= sqr(SHORTEST_STRIDE))
 		{
-			Thing::CachePeek wadeReadLeavesNoCache;
-			if (!soldier->isSignificantlyAboveTerrain())
-				TheTerrainRenderObject->pressSnow(waded, m_wadedFrom, BOOTS_HALF_WIDTH, BOOTS_WEIGHT);
+			m_wadedFrom = here;
+			// a rider goes along at his vehicle's own place, and in the fog he counts as seen; the dead are thrown about
+			if (!m_fullyObscuredByShroud && soldier != NULL && !soldier->isEffectivelyDead() && !soldier->testStatus( OBJECT_STATUS_STEALTHED )
+					&& soldier->getContainedBy() == NULL && soldier->getLayer() == LAYER_GROUND
+					&& stride2 < sqr(LONGEST_STRIDE))
+			{
+				Thing::CachePeek wadeReadLeavesNoCache;
+				if (!soldier->isSignificantlyAboveTerrain())
+					TheTerrainRenderObject->pressSnow(waded, m_wadedFrom, BOOTS_HALF_WIDTH, BOOTS_WEIGHT);
+			}
 		}
 	}
 }
@@ -5165,7 +5204,10 @@ Bool W3DModelDraw::handleWeaponFireFX(WeaponSlotType wslot, Int specificBarrelTo
 		recoil.m_state = WeaponRecoilInfo::RECOIL_START;
 		recoil.m_recoilRate = getW3DModelDrawModuleData()->m_initialRecoil;
 		if (info.m_muzzleFlashBone != 0)
+		{
 			info.setMuzzleFlashHidden(m_renderObject, false);
+			m_flashesHidden = FALSE;
+		}
 	}
 
 	return handled;
@@ -5420,6 +5462,7 @@ void W3DModelDraw::applySubObjectVec()
 	if (!m_renderObject)
 		return;
 
+	m_flashesHidden = FALSE;
 	if (!m_subObjectVec.empty())
 	{
 		for (std::vector<ModelConditionInfo::HideShowSubObjInfo>::const_iterator it = m_subObjectVec.begin(); it != m_subObjectVec.end(); ++it)

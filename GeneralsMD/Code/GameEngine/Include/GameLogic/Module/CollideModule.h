@@ -36,6 +36,16 @@
 #include "GameLogic/Module/BehaviorModule.h"
 
 //-------------------------------------------------------------------------------------------------
+/** What touching somebody does to one of the two, each worse than the one before. */
+enum TouchEffect : Int
+{
+	TOUCH_DOES_NOTHING,
+	TOUCH_STEPS_ASIDE,		///< it only notes which way is out (AIUpdateInterface::addSideStep)
+	TOUCH_HOLDS_UP,				///< it only waits behind him (AIUpdateInterface::holdUp), and may step aside as well
+	TOUCH_ACTS
+};
+
+//-------------------------------------------------------------------------------------------------
 /** OBJECT COLLIDE MODULE
 	- Called when two objects collide (or when object collides with ground)
 	- Note in the 'collide' method that 'other' can be NULL, this indicates a 
@@ -48,6 +58,9 @@ class CollideModuleInterface
 {
 public:
 	virtual void onCollide( Object *other, const Coord3D *loc, const Coord3D *normal ) = 0;
+	/** What onCollide would do. It only reads, and answers TOUCH_ACTS where it does not know: PartitionManager's
+		jobs ask it, so a touch that means nothing never reaches the logic thread. */
+	virtual TouchEffect getTouchEffect( Object *other ) const { return TOUCH_ACTS; }
 	virtual Bool wouldLikeToCollideWith(const Object* other) const = 0;
 	virtual Bool isHijackedVehicleCrateCollide() const = 0;
 	virtual Bool isSabotageBuildingCrateCollide() const = 0;

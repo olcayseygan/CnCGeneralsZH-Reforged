@@ -22,7 +22,7 @@
  * (WWDebug/wwdebug.h), and its NEW to the file-and-line operator new that GameMemory.cpp defines.
  * GameMemory.cpp's own Debug code reads the debug flags, the stack dumper and the client's random
  * values.  A Release build compiles none of those calls, and neither does this file: outside _DEBUG
- * its object is empty.
+ * its object holds the engine's instance handle and nothing else.
  *
  * The target picks what it lacks:
  *   ZH_DEBUG_STUBS_CRASH       DebugCrash and TheCurrentIgnoreCrashPtr, for the tests that compile engine
@@ -40,6 +40,12 @@
  * several tests reach an assertion on purpose (an unknown format, a missing file) and check what comes back,
  * which is what a Release build, with no assertions at all, does too.
  */
+#if defined(ZH_DEBUG_STUBS_ENGINE)
+// in Release too: a link that optimises across source files (ZH_LTCG) asks for it, though no test reads it
+struct HINSTANCE__;
+HINSTANCE__ *ApplicationHInstance = nullptr;
+#endif
+
 #if defined(_DEBUG)
 
 #include <stdarg.h>
@@ -111,8 +117,6 @@ int64_t Total_Create_Render_Obj_Time = 0;
 int64_t Total_Get_HAnim_Time = 0;
 int64_t Total_Get_Texture_Time = 0;
 int64_t Total_Load_3D_Assets = 0;
-struct HINSTANCE__;
-HINSTANCE__ *ApplicationHInstance = NULL;
 ICoord2D TheMousePos;
 void addIcon(const Coord3D *, Real, Int, RGBColor) {}
 class DebugDisplayInterface;

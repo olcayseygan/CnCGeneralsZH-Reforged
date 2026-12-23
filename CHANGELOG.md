@@ -3,7 +3,7 @@
 EA opened the source of Generals and Zero Hour, the game that is still on sale and still runs on
 Steam. This build is that source with the bugs the game shipped with fixed and everything below added.
 
-**138 changes. ~580 engine source files ported. 14 automated test suites. Around 60 original bugs
+**139 changes. ~580 engine source files ported. 14 automated test suites. Around 60 original bugs
 found and fixed, EA's own, not port damage.**
 
 ---
@@ -39,6 +39,18 @@ Its name, what you built and lost of it and how your last match went stand under
 To know which unit is yours, the game counts what you build and lose in your online matches and keeps that in a file on your own PC, one for each account. Replays and matches you only watch leave it alone. Workers and dozers are never the favourite, or everyone's would be a dozer.
 
 It takes about 0.9 ms of the processor's time a frame, and only while you stand on that page. Direct3D 9 and Classic Graphics show the same scene without the blur and the shadows, and phones keep the old backdrop.
+
+## Ten thousand units in one battle
+
+Eight armies of 1,250, every one of them marching at the others. We staged that battle to see where the game breaks, and the last version broke early: it kept 8 of the 30 steps a second a match needs, so a hundred seconds of war took over six minutes to watch. The same battle now keeps 27, on the same PC, on the same evening, with other games running beside it both times. The picture went from the low twenties to around fifty frames a second.
+
+The armies also leave when you tell them to. Finding a way for a thousand tanks used to be a queue, and a unit waited six seconds for its route. A minute in, three of the eight armies were still standing at home. The wait is a third of a second now and all eight are on the road. Tanks that drive in step share one route, and what a soldier sees and whom he shoots at are worked out on every core your processor has.
+
+You do not need ten thousand units to feel it. In a plain match of eight Hard computers a step of the game takes 8.4 milliseconds where it took 12.1, and the slowest step in a thousand went from 204 to 56.
+
+The picture is the one you know: on eight views over five maps no more than 0.22 percent of it differs. Because the frame rate holds, big fights keep the dust and smoke the game used to thin out when it fell behind.
+
+A unit on an attack move picks its next target a thirtieth of a second later than before, and big groups can take slightly different lines. Saves from the last version load. Replays recorded before this change no longer play back.
 
 ## Every house on the map breaks apart
 
@@ -4894,6 +4906,7 @@ The whole HUD is on the hardware. Four colours carry it, and they mean the same 
 ---
 
 ## Not there yet
+- Ten thousand units in one fight still fall a little short: 27 of the 30 steps a second on a Core i5-14400F that was running other games beside it. Nobody has measured it on an idle machine yet.
 - Internet play. LAN works: two separate PCs have played each other on one network. Matches over the internet wait on Reforged's own lobby server, which is still on paper.
 - A frame through Direct3D 11 still costs a little more than it does through the old renderer: 7.6ms against 6.3ms in a screen full of inferno cannon fire. `-d3d9` on the command line puts the old renderer back on its own.
 - Smoke past the particle limit is drawn by the graphics card without the sun's shadow: it does not receive one and casts none into the smoke map. Its see-through puffs are not sorted against each other, and a saved game forgets them. Very large puffs, 200,000 of them in a test, are limited by how many pixels the card fills: about 68 frames a second there, the worst at 26.6 milliseconds.

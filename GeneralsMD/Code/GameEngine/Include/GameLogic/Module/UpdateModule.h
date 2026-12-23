@@ -145,8 +145,11 @@ private:
 	// actually, it's not a real frame at all, it has phase info in the lower bits...
 	UnsignedInt m_nextCallFrameAndPhase;
 	Int m_sleepySlot;		///< GameLogic's slot for us while we are on its sleepy heap, -1 when not
+	UnsignedInt m_ranAheadFrame;		///< the frame runAhead did its part of, FOREVER for none; spent within the frame, so never saved
 
 protected:
+
+	void noteRunAhead();
 
 	// yes, protected: modules should only wake themselves up.
 	void setWakeFrame(Object* obj, UpdateSleepTime wakeDelay);
@@ -177,6 +180,23 @@ public:
 
 	// BehaviorModule
 	virtual UpdateModuleInterface* getUpdate() { return this; }
+
+	/** Called from a job for a module awake since last frame, before the tick's first update: a place to work
+		out ahead what update() will ask. It may read the world and write what belongs to this module alone;
+		update() has to do as well without it. */
+	virtual void prepareUpdate() { }
+
+	/** Called from a job for an AI or a physics module awake since last frame, right before the first of its
+		phase updates: update() may do its own object's part here and leave what the rest of the world has to
+		hear of it for its turn. It may write its object and that object's modules, and read of the others only
+		what no job writes. */
+	virtual void runAhead() { }
+	Bool hasRunAhead() const;		///< runAhead has done this frame's part
+
+	/** Asks for the memory update() is about to read, a few turns before this module's own: step 0 for its own
+		fields and its object's, each later step for what the one before points at. */
+	enum { PREFETCH_STEPS = 3 };
+	virtual void prefetchUpdate(Int step) const;
 
 	// UpdateModuleInterface
 	virtual UpdateSleepTime update() = 0;
@@ -236,6 +256,7 @@ public:
 inline UpdateModule::UpdateModule( Thing *thing, const ModuleData* moduleData ) : 
 	BehaviorModule( thing, moduleData ),
 	m_sleepySlot(-1),
+	m_ranAheadFrame(FOREVER),
 	m_nextCallFrameAndPhase(0)
 {
 	// nothing

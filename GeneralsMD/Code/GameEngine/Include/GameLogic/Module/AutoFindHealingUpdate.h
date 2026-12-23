@@ -78,7 +78,7 @@ public:
 	Object* scanClosestTarget();
 
 protected:
-	Int m_nextScanFrames;
+	void lookForHealing();
 };
 
 

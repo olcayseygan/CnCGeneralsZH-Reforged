@@ -117,6 +117,9 @@ enum AIStateType : Int
 extern Bool outOfWeaponRangeObject( State *thisState, void* userData );
 extern Bool outOfWeaponRangePosition( State *thisState, void* userData );
 extern Bool wantToSquishTarget( State *thisState, void* userData );
+
+/// what an attack move looks for in one frame's update: nothing, anything it may close with, or what its weapon reaches from here
+enum AttackMoveScan { ATTACK_MOVE_NO_SCAN, ATTACK_MOVE_SCANS_ROUND, ATTACK_MOVE_SCANS_IN_REACH };
 	
 //-----------------------------------------------------------------------------------------------------------
 /**
@@ -167,7 +170,8 @@ public:
 	StateReturnType setTemporaryState( StateID newStateID, Int frameLimitCoount );			///< change the temporary state of the machine, and number of frames limit.
 	StateID getTemporaryState(void) const {return m_temporaryState?m_temporaryState->getID():INVALID_STATE_ID;}
 
-	Bool attackMoveScansThisFrame( UnsignedInt now );		///< will AIAttackMoveToState look for a target in this frame's update?
+	AttackMoveScan getAttackMoveScan( UnsignedInt now );	///< how will AIAttackMoveToState look for a target in this frame's update?
+	Bool marchesOnThisFrame( UnsignedInt now );					///< will this frame's update find the unit on its way and leave it at that?
 
 public:	// overrides.
 	virtual StateReturnType updateStateMachine();				///< run one step of the machine
@@ -272,6 +276,7 @@ public:
 	virtual void onExit( StateExitType status );
 	virtual StateReturnType update();
 	virtual void xferIdle( Xfer *xfer, XferVersion version );	///< m_adjustDestinations, which onEnter reads before it sets it, and m_pathGoalPosition
+	Bool isRouteUnderway() const;			///< update() has a route to go on with, nothing to ask the pathfinder and nothing to change in how the unit is drawn
 
 protected:
 
@@ -473,6 +478,7 @@ public:
 		// through this state to allow a unit to attack incidental targets (if it is turreted)
 	}
 	virtual Bool isAttack() const { return TRUE; }
+	virtual Bool looksForTurretTarget() const { return m_isInitialApproach; }
 	virtual StateReturnType onEnter();
 	virtual void onExit( StateExitType status );
 	virtual StateReturnType update();
@@ -525,6 +531,7 @@ public:
 		// through this state to allow a unit to attack incidental targets (if it is turreted)
 	}
 	virtual Bool isAttack() const { return TRUE; }
+	virtual Bool looksForTurretTarget() const { return m_isInitialApproach; }
 	virtual StateReturnType onEnter();
 	virtual void onExit( StateExitType status );
 	virtual StateReturnType update();
@@ -597,8 +604,11 @@ public:
 	//virtual ~AIAttackMoveToState();
 
 	virtual Bool isAttack() const { return m_attackMoveMachine ? m_attackMoveMachine->isInAttackState() : FALSE; }
+	virtual Bool looksForTurretTarget() const { return m_attackMoveMachine->isLookingForTurretTarget(); }
 	// the clock first: it sits in this state, the sub-machine's state is two reads further on
 	Bool scansThisFrame( UnsignedInt now ) const { return now >= m_frameToScanOn && m_attackMoveMachine->isInIdleState(); }
+	Bool scansOnlyInReach( UnsignedInt now );
+	Bool onlyMovesThisFrame( UnsignedInt now ) const { return now < m_frameToScanOn && m_frameToSleepUntil < now && m_attackMoveMachine->isInIdleState(); }
 	virtual StateReturnType onEnter();
 	virtual void onExit( StateExitType status );
 	virtual StateReturnType update();
@@ -626,7 +636,8 @@ protected:
 	void clearUntouchables( void );
 	Object *findRetaliationTarget( void );			///< whoever is shooting us right now, if we can shoot back
 	Bool canHitFromHere( const Object *victim );	///< can we shoot it without moving an inch?
-	Bool mayEngageYet( void );									///< has the required progress toward the goal been made?
+	Object *findShooterToTurnOn( Bool owesProgress, UnsignedInt now );
+	Bool owesProgressTowardGoal( void ) const;	///< is the required progress toward the goal still to be made?
 	void requireProgressTowardGoal( void );			///< refuse to fight again until we are closer to the goal
 
 	CommandSourceType	m_commandSrc;		// Original command source.  We switch to CMD_FROM_AI when auto-acquiring.
@@ -1043,6 +1054,7 @@ public:
 	//~AIAttackState();
 
 	virtual Bool isAttack() const { return TRUE; }
+	virtual Bool looksForTurretTarget() const { return m_attackMachine != NULL && m_attackMachine->isLookingForTurretTarget(); }
 	virtual StateReturnType onEnter();
 	virtual void onExit( StateExitType status );
 	virtual StateReturnType update();

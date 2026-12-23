@@ -38,7 +38,7 @@
 #include "Common/BitFlags.h"
 #include "Common/STLTypedefs.h"
 
-#include <mutex>
+#include <atomic>
 
 #if defined(_DEBUG) || defined(_INTERNAL)
 	#define SPARSEMATCH_DEBUG
@@ -56,63 +56,27 @@ private:
 	// TYPEDEFS
 	//-------------------------------------------------------------------------------------------------
 
-	struct HashMapHelper
+	/** A remembered answer: written before it is linked in, never changed after, freed by clear(). */
+	struct Match
 	{
-		size_t operator()(const BITSET& p) const
-		{
-			/// @todo srj -- provide a better hash function for BITSET
-			size_t result = 0;
-
-			for (int i = 0; i < p.size(); ++i)
-				if (p.test(i))
-					result += (i + 1);
-
-			return result;
-		}
-
-		Bool operator()(const BITSET& a, const BITSET& b) const
-		{
-			return (a == b);
-		}
+		BITSET						bits;
+		const MATCHABLE*	info;
+		const Match*			next;
 	};
 
-	struct MapHelper
-	{
-		bool operator()(const BITSET& a, const BITSET& b) const
-		{
-			int i;
-			if (a.size() < b.size()) {
-				return true;
-			}
-			for (i = 0; i < a.size(); ++i) {
-				bool aVal = a.test(i);
-				bool bVal = b.test(i);
-				if (aVal && bVal) continue;
-				if (!aVal && !bVal) continue;
-				if (!aVal) return true;
-				return false;
-			}
-			return false; // all bits match.
-		}
-	};
-
-	//-------------------------------------------------------------------------------------------------
-	//typedef std::hash_map< BITSET, const MATCHABLE*, HashMapHelper, HashMapHelper > HashMatchMap;
-	typedef std::map< const BITSET, const MATCHABLE*, MapHelper> MatchMap;
+	enum { BUCKET_COUNT = 16 };
 
 	//-------------------------------------------------------------------------------------------------
 	// MEMBER VARS
 	//-------------------------------------------------------------------------------------------------
-	
-	mutable MatchMap m_bestMatches;
-	//mutable HashMatchMap m_bestHashMatches;
+
 	/** The cache is filled by const lookups from more than one thread: a model's finder lives in its
 		* template's module data and is asked by the tick (getProjectileLaunchOffset, getBarrelCount,
 		* getPristineBonePositions) while the render beside it, and the logic pool's workers, ask the same
-		* one. Two unlocked inserts left the map with a null child, and the next lookup on the main thread
-		* read through it (crash report 3999, after a tick, in Drawable::flushModelCondition). The answer
-		* is findBestInfoSlow's either way, so the lock changes no result. */
-	mutable std::mutex m_lock;
+		* one. Two unlocked inserts into a std::map left it with a null child (crash report 3999), and a
+		* lock had fifteen workers queue at one tank's armor in a big battle, so the buckets are lists that
+		* only grow at the head. Two threads that miss together both add the same answer, findBestInfoSlow's. */
+	mutable std::atomic<const Match*> m_buckets[BUCKET_COUNT];
 
 	//-------------------------------------------------------------------------------------------------
 	// METHODS
@@ -201,55 +165,55 @@ public:
 
 	//-------------------------------------------------------------------------------------------------
 	/**
-		m_bestMatches holds pointers *into the vector that was handed to findBestInfo*, so a copy of
+		m_buckets hold pointers *into the vector that was handed to findBestInfo*, so a copy of
 		this finder would point at the original owner's vector - which is exactly what happened to a
 		ThingTemplate override: the copy answered with weapon and armor sets belonging to another
-		template, and freeing the original left the copy pointing at dead memory.  The map is only a
-		cache, so a copy simply starts empty and refills itself.
+		template, and freeing the original left the copy pointing at dead memory.  The buckets are only
+		a cache, so a copy simply starts empty and refills itself.
 	*/
-	SparseMatchFinder() { }
-	SparseMatchFinder(const SparseMatchFinder& other) { }
+	SparseMatchFinder() : m_buckets() { }
+	SparseMatchFinder(const SparseMatchFinder& other) : m_buckets() { }
+	~SparseMatchFinder() { clear(); }
 	SparseMatchFinder& operator=(const SparseMatchFinder& other)
 	{
 		if (this != &other)
-		{
-			std::lock_guard<std::mutex> hold(m_lock);
-			m_bestMatches.clear();
-		}
+			clear();
 		return *this;
 	}
 
 	//-------------------------------------------------------------------------------------------------
+	/** Only while nobody looks anything up: as the data is parsed and as it is thrown away. */
 	void clear()
 	{
-		std::lock_guard<std::mutex> hold(m_lock);
-		m_bestMatches.clear();
+		for (std::atomic<const Match*>& bucket : m_buckets)
+		{
+			const Match* match = bucket.exchange(NULL);
+			while (match != NULL)
+			{
+				const Match* next = match->next;
+				delete match;
+				match = next;
+			}
+		}
 	}
 
 	//-------------------------------------------------------------------------------------------------
 	const MATCHABLE* findBestInfo(const std::vector<MATCHABLE>& v, const BITSET& bits) const
 	{
-		const MATCHABLE *first = NULL;
+		std::atomic<const Match*>& bucket = m_buckets[bits.hash() % BUCKET_COUNT];
+		for (const Match* match = bucket.load(std::memory_order_acquire); match != NULL; match = match->next)
 		{
-			std::lock_guard<std::mutex> hold(m_lock);
-			typename MatchMap::const_iterator it = m_bestMatches.find(bits);
-			if (it != m_bestMatches.end())
-			{
-				first = (*it).second;
-			}
-		}
-		if (first != NULL) {
-			return first;
+			if (match->bits == bits)
+				return match->info;
 		}
 
-		// unlocked: the scan is pure, so two threads computing the same entry store the same pointer, and a
-		// debug assert below that pumps messages cannot re-enter a held lock
 		const MATCHABLE* info = findBestInfoSlow(v, bits);
 
 		DEBUG_ASSERTCRASH(info != NULL, ("no suitable match for criteria was found!\n"));
 		if (info != NULL) {
-			std::lock_guard<std::mutex> hold(m_lock);
-			m_bestMatches[bits] = info;
+			Match* match = new Match{ bits, info, bucket.load(std::memory_order_relaxed) };
+			while (!bucket.compare_exchange_weak(match->next, match, std::memory_order_release, std::memory_order_relaxed))
+				;
 		}
 
 		return info;

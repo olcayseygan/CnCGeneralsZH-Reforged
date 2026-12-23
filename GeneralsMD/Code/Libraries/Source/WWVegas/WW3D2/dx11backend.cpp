@@ -1489,8 +1489,46 @@ static void multiply_rows(const float left[16], const float right[16], float res
 
 static const float IDENTITY_ROWS[12] ={ 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f };
 
+namespace {
+
+// The instances a thread claims at once: a few microseconds of products and write-combined stores.
+const int SHADOW_CASTERS_PER_CLAIM = 128;
+
+struct ShadowCasterFill
+{
+	const float * const * Worlds;
+	const unsigned * FirstBones;
+	const float * View;
+	const float * Projection;
+	float IdentityProduct[16];	///< every identity world's (the skins, and meshes at the origin)
+	float * Instances;
+};
+
+/* An instance's matrix as Upload_Vertex_Constants makes it, world times view, then times the
+	 projection, written straight into the mapped buffer.  The same two products in the same order
+	 are the same floats. */
+void Fill_Shadow_Caster(int instance, void * context)
+{
+	const ShadowCasterFill & fill = *static_cast<const ShadowCasterFill *>(context);
+	float * const target = fill.Instances + instance * SHADOW_CASTER_INSTANCE_FLOATS;
+	if (fill.Worlds[instance] == NULL) {
+		memcpy(target, fill.IdentityProduct, sizeof(fill.IdentityProduct));
+	} else {
+		float world[16];
+		float world_view[16];
+		world_from_rows(fill.Worlds[instance], world);
+		multiply_rows(world, fill.View, world_view);
+		multiply_rows(world_view, fill.Projection, target);
+	}
+	// The padding too: a write-combined buffer left with gaps goes out in pieces.
+	const unsigned tail[SHADOW_CASTER_INSTANCE_FLOATS - SHADOW_CASTER_MATRIX_FLOATS] = { fill.FirstBones[instance], 0, 0, 0 };
+	memcpy(target + SHADOW_CASTER_MATRIX_FLOATS, tail, sizeof(tail));
+}
+
+}
+
 bool DX11BackendClass::Upload_Shadow_Casters(const float * const * worlds, const unsigned * first_bones,
-	unsigned instance_count, const float * const * bones, unsigned bone_count)
+	unsigned instance_count, const float * const * bones, unsigned bone_count, ParallelForFunc parallel_for)
 {
 	if (Device == NULL || !ShadowMapBound || !Make_Shadow_Caster_Program()) {
 		return false;
@@ -1564,35 +1602,22 @@ bool DX11BackendClass::Upload_Shadow_Casters(const float * const * worlds, const
 		ShadowCasterBonesCapacity = capacity;
 	}
 
-	/* Each instance's matrix as Upload_Vertex_Constants makes it, world times view, then times the
-		 projection, written straight into the mapped buffer.  The same two products in the same order
-		 are the same floats.  Every identity world (the skins, and meshes at the origin) has the same
-		 product, made once. */
 	D3D11_MAPPED_SUBRESOURCE mapped;
 	if (FAILED(context->Map(ShadowCasterInstances, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
 		return false;
 	}
+	ShadowCasterFill fill;
+	fill.Worlds = worlds;
+	fill.FirstBones = first_bones;
+	fill.View = View;
+	fill.Projection = Projection;
+	fill.Instances = static_cast<float *>(mapped.pData);
 	float identity[16];
 	world_from_rows(IDENTITY_ROWS, identity);
 	float identity_view[16];
-	float identity_product[16];
 	multiply(identity, View, identity_view);
-	multiply(identity_view, Projection, identity_product);
-	float * target = static_cast<float *>(mapped.pData);
-	for (unsigned instance = 0; instance < instance_count; ++instance, target += SHADOW_CASTER_INSTANCE_FLOATS) {
-		if (worlds[instance] == NULL) {
-			memcpy(target, identity_product, sizeof(identity_product));
-		} else {
-			float world[16];
-			float world_view[16];
-			world_from_rows(worlds[instance], world);
-			multiply_rows(world, View, world_view);
-			multiply_rows(world_view, Projection, target);
-		}
-		// The padding too: a write-combined buffer left with gaps goes out in pieces.
-		const unsigned tail[SHADOW_CASTER_INSTANCE_FLOATS - SHADOW_CASTER_MATRIX_FLOATS] ={ first_bones[instance], 0, 0, 0 };
-		memcpy(target + SHADOW_CASTER_MATRIX_FLOATS, tail, sizeof(tail));
-	}
+	multiply(identity_view, Projection, fill.IdentityProduct);
+	parallel_for((int)instance_count, SHADOW_CASTERS_PER_CLAIM, Fill_Shadow_Caster, &fill);
 	context->Unmap(ShadowCasterInstances, 0);
 
 	if (row_count != 0) {

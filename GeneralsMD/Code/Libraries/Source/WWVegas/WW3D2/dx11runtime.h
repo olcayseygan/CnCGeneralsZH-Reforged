@@ -273,7 +273,8 @@ struct DX11ShadowCasterRun
 	unsigned InstanceCount;
 };
 bool Direct3D11_Upload_Shadow_Casters(const float * const * worlds, const unsigned * first_bones,
-	unsigned instance_count, const float * const * bones, unsigned bone_count);
+	unsigned instance_count, const float * const * bones, unsigned bone_count,
+	void (*parallel_for)(int count, int granularity, void (*work)(int index, void * context), void * context));
 bool Direct3D11_Draw_Shadow_Casters(const DX11ShadowCasterRun * runs, unsigned run_count);
 
 // A skin's bind pose for the depth pass to skin on the GPU (DX11BackendClass::Upload_Shadow_Skin):

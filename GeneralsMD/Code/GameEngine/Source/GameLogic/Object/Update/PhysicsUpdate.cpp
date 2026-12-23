@@ -34,6 +34,7 @@
 
 #include "Common/PerfTimer.h"
 #include "Common/Player.h"
+#include "Common/Prefetch.h"
 #include "Common/ThingTemplate.h"
 #include "Common/Xfer.h"
 #include "GameLogic/GameLogic.h"
@@ -48,6 +49,7 @@
 #include "GameLogic/TerrainLogic.h"
 #include "GameLogic/Weapon.h"
 #include "GameLogic/LogicRandomValue.h"
+#include "GameClient/Drawable.h"
 #include "GameClient/FXList.h"
 #include "GameClient/GameClient.h"
 #include "GameClient/Statistics.h"		// MuLaw/NormalizeToRange, for the bounce sound volume
@@ -457,6 +459,7 @@ void PhysicsBehavior::applyMotiveForce( const Coord3D *force )
 void PhysicsBehavior::resetDynamicPhysics()
 {
 	wakeIfDormant();	// first, so the setWakeFrame below finds the schedule an awake body would have
+	getObject()->settleHeldMove();	// it may take the turn away that was to do it
 	m_accel.zero();
 	m_prevAccel.zero();
 	m_vel.zero();
@@ -656,16 +659,101 @@ void PhysicsBehavior::setBounceSound(const AudioEventRTS* bounceSound)
 }
 
 //-------------------------------------------------------------------------------------------------
-/**
- * Basic rigid body physics using an Euler integrator.
- * @todo Currently, only translations are integrated. Rotations should also be integrated. (MSB)
- */
+void PhysicsBehavior::prefetchUpdate(Int step) const
+{
+	UpdateModule::prefetchUpdate(step);
+	if (step == 0)
+	{
+		prefetchSpan(this, &m_velMag);
+	}
+	else if (step == 1)
+	{
+		getObject()->prefetchHotParts();
+		if (const AIUpdateInterface *ai = getObject()->getAI())
+			ai->prefetchGroundMovement();
+	}
+	else if (const AIUpdateInterface *ai = getObject()->getAI())
+	{
+		prefetchLine(ai->getCurLocomotor());
+	}
+}
 
+//-------------------------------------------------------------------------------------------------
+Bool PhysicsBehavior::isTurnToCome() const
+{
+	return friend_getNextCallFrame() == TheGameLogic->getFrame() && !hasRunAhead();
+}
+
+//-------------------------------------------------------------------------------------------------
+/** A run of a body on the ground that lands from nothing, bounces off nothing and dies of nothing: all it
+	* touches is this body and its object, whose moves are held back while a job makes them
+	* (Object::reactToTransformChange). */
+Bool PhysicsBehavior::mayRunInJob() const
+{
+	const Int TOUCHES_OTHERS = ALLOW_BOUNCE | WAS_AIRBORNE_LAST_FRAME | IS_IN_FREEFALL | IS_STUNNED | IS_DORMANT;
+	const Object *obj = getObject();
+	return getFlag(UPDATE_EVER_RUN)
+		&& (m_flags & TOUCHES_OTHERS) == 0
+		&& m_pui == NULL
+		&& !obj->isKindOf(KINDOF_PROJECTILE)
+		&& obj->getLayer() == LAYER_GROUND
+		&& !obj->testStatus(OBJECT_STATUS_DECK_HEIGHT_OFFSET)
+		&& !obj->isDisabledByType(DISABLED_FREEFALL)
+		&& !(obj->getDrawable() && obj->getDrawable()->getModelConditionFlags().test(MODELCONDITION_FREEFALL))
+		&& !getPhysicsBehaviorModuleData()->m_killWhenRestingOnGround;
+}
+
+//-------------------------------------------------------------------------------------------------
+/// the drive the AI left for this turn; its pushes belong to this run, so they do not touch the wake frame
+void PhysicsBehavior::runHeldDrive()
+{
+	AIUpdateInterface *ai = getObject()->getAI();
+	if (ai == NULL || !ai->hasHeldDrive())
+		return;
+	setFlag(IS_IN_UPDATE, true);
+	ai->runHeldDrive();
+	setFlag(IS_IN_UPDATE, false);
+}
+
+//-------------------------------------------------------------------------------------------------
+void PhysicsBehavior::runAhead()
+{
+	const AIUpdateInterface *ai = getObject()->getAI();
+	if (!mayRunInJob() || (ai != NULL && ai->hasHeldDrive() && !ai->mayRunHeldDriveInJob()))
+		return;
+	runHeldDrive();
+	moveBody();
+	noteRunAhead();
+}
+
+//-------------------------------------------------------------------------------------------------
 DECLARE_PERF_TIMER(PhysicsBehavior)
 UpdateSleepTime PhysicsBehavior::update()
 {
 	USE_PERF_TIMER(PhysicsBehavior)
 
+	UpdateSleepTime sleep;
+	if (hasRunAhead())
+	{
+		// asked again, not remembered: something may have pushed the body since it moved
+		sleep = getFlag(IS_DORMANT) ? UPDATE_SLEEP_FOREVER : calcSleepTime();
+	}
+	else
+	{
+		runHeldDrive();
+		sleep = moveBody();
+	}
+	getObject()->settleHeldMove();
+	return sleep;
+}
+
+//-------------------------------------------------------------------------------------------------
+/**
+ * Basic rigid body physics using an Euler integrator.
+ * @todo Currently, only translations are integrated. Rotations should also be integrated. (MSB)
+ */
+UpdateSleepTime PhysicsBehavior::moveBody()
+{
 	Object*														obj = getObject();
 	const PhysicsBehaviorModuleData*	d = getPhysicsBehaviorModuleData();
 	Bool															airborneAtStart = obj->isAboveTerrain();
@@ -737,8 +825,8 @@ UpdateSleepTime PhysicsBehavior::update()
 
 		if (_isnan(mtx.Get_X_Translation()) || _isnan(mtx.Get_Y_Translation()) ||
 			_isnan(mtx.Get_Z_Translation())) {
+			// the move below destroys it (Object::reactToMove)
 			DEBUG_CRASH(("Object position is NAN, deleting."));
-			TheGameLogic->destroyObject(obj);
 			touchedOthers = TRUE;
 		}
 
@@ -1301,6 +1389,33 @@ void PhysicsBehavior::doBounceSound(const Coord3D& prevPos)
 	collisionSound.setVolume(volAdjust);
 	collisionSound.setObjectID(getObject()->getID());
 	TheAudio->addAudioEvent(&collisionSound);
+}
+
+//-------------------------------------------------------------------------------------------------
+TouchEffect PhysicsBehavior::getTouchEffect( Object *other ) const
+{
+	const Object *obj = getObject();
+	const AIUpdateInterface *ai = obj->getAI();
+	const AIUpdateInterface *aiOther = other->getAI();
+	const PhysicsBehavior *otherPhysics = other->getPhysics();
+	if (ai == NULL || m_pui != NULL
+			|| obj->isEffectivelyDead() || other->isEffectivelyDead() || getIsStunned()
+			|| obj->testStatus(OBJECT_STATUS_PARACHUTING)
+			|| obj->getContainedBy() != NULL || other->getContainedBy() != NULL
+			|| ai->getIgnoredObstacleID() == other->getID())
+		return TOUCH_ACTS;
+
+	if ((aiOther != NULL && aiOther->getIgnoredObstacleID() == obj->getID())
+			|| isIgnoringCollisionsWith(other->getID())
+			|| (otherPhysics != NULL && otherPhysics->isIgnoringCollisionsWith(obj->getID())))
+		return TOUCH_DOES_NOTHING;
+
+	// driving over somebody, or being driven over (checkForOverlapCollision)
+	if (!isVerySmall3D(m_vel)
+			&& (obj->canCrushOrSquish(other, TEST_CRUSH_ONLY) || other->canCrushOrSquish(getObject(), TEST_CRUSH_ONLY)))
+		return TOUCH_ACTS;
+
+	return ai->getTouchEffect(other);
 }
 
 //-------------------------------------------------------------------------------------------------

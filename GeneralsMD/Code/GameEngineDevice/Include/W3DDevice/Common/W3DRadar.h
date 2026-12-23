@@ -119,6 +119,7 @@ protected:
 	// a unit's dot) and the colour with the stealth blink already in its alpha.
 	struct Blip { Real x; Real y; Real halfLength; Real halfWidth; Real angle; Color color; };
 	std::vector<Blip> m_blips;
+	UnsignedInt m_blipFrame = 0;									///< the logic frame m_blips was collected on
 	Bool m_overlayDrawn;													///< draw showed the blips since update last collected them
 	Bool m_eventsDrawn;														///< draw showed the events since update last played their sounds
 

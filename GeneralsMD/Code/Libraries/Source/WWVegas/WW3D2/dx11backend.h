@@ -342,8 +342,10 @@ public:
 		float Position[3];		///< the bind pose, in its bone's space
 		unsigned Bone;
 	};
+	/// Splits work(0..count-1, context) over the game's threads and returns once all of it is done.
+	typedef void (*ParallelForFunc)(int count, int granularity, void (*work)(int index, void * context), void * context);
 	bool Upload_Shadow_Casters(const float * const * worlds, const unsigned * first_bones,
-		unsigned instance_count, const float * const * bones, unsigned bone_count);
+		unsigned instance_count, const float * const * bones, unsigned bone_count, ParallelForFunc parallel_for);
 	bool Draw_Shadow_Casters(const ShadowCasterRun * runs, unsigned run_count);
 
 	// The bind poses of the skins the depth pass skins on the GPU, appended a model at a time and

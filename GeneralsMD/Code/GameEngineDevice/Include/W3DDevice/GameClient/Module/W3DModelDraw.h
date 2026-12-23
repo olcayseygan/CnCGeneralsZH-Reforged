@@ -412,6 +412,7 @@ public:
 
 	virtual Bool isVisible() const;
 	virtual void reactToTransformChange(const Matrix3D* oldMtx, const Coord3D* oldPos, Real oldAngle);
+	virtual Bool reactToTransformChangeInJob();
 	virtual void reactToGeometryChange() { }
 	/// Ragdoll option: the last hit, which pushes the body when the soldier dies (W3DRagdoll.h)
 	virtual void reactToImpact( const Coord3D &pos, Real radius, const Coord3D *source, DamageType damageType );
@@ -503,6 +504,8 @@ protected:
 	virtual void stopClientParticleSystems();
 	void doHideShowSubObjs(const std::vector<ModelConditionInfo::HideShowSubObjInfo>* vec);
 	virtual void adjustTransformMtx(Matrix3D& mtx) const;
+	void moveRenderObject();		///< to where the drawable stands
+	Bool leavesNothingBehind() const;	///< this move adds no track, no cap on one and no step through snow
 
 	Real getCurAnimDistanceCovered() const;
 	Bool setCurAnimDurationInMsec(Real duration);
@@ -594,6 +597,7 @@ private:
 		UnsignedInt									askedFrame;					///< the logic frame of this slot's last ask
 	};
 	ProjectileShown								m_projectileShown[WEAPONSLOT_COUNT];	///< what doHideShowProjectileObjects last applied to each slot
+	Bool													m_flashesHidden;	///< handleClientRecoil left every muzzle flash hidden, and no part was shown or hidden by name since
 	void applyConditionStateSubObjects(const ModelConditionInfo& state);
 	void applyHideShowSubObjs(const std::vector<ModelConditionInfo::HideShowSubObjInfo>* vec);
 	void applySubObjectVec();

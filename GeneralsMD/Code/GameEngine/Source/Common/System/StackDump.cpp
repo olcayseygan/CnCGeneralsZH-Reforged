@@ -358,7 +358,8 @@ void GetFunctionDetails(void *pointer, char*name, size_t nameSize, char*filename
 //*****************************************************************************
 // Gets last x addresses from the stack
 //*****************************************************************************
-void FillStackAddresses(void**addresses, unsigned int count, unsigned int skip)
+// noinline: it counts its own frame below, and the linker (ZH_LTCG) would fold it into its callers
+__declspec(noinline) void FillStackAddresses(void**addresses, unsigned int count, unsigned int skip)
 {
 	InitSymbolInfo();
 

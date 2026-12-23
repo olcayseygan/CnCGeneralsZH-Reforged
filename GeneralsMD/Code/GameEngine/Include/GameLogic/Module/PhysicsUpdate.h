@@ -101,6 +101,7 @@ public:
 
 	// CollideModuleInterface
 	virtual void onCollide( Object *other, const Coord3D *loc, const Coord3D *normal );
+	virtual TouchEffect getTouchEffect( Object *other ) const;
 	virtual Bool wouldLikeToCollideWith(const Object* other) const { return false; }
 	virtual Bool isCarBombCrateCollide() const { return false; }
 	virtual Bool isHijackedVehicleCrateCollide() const { return false; }
@@ -108,6 +109,9 @@ public:
 	virtual Bool isSalvageCrateCollide() const { return false; }
 	virtual Bool isSabotageBuildingCrateCollide() const { return FALSE; }
 
+	virtual void prefetchUpdate(Int step) const;
+	virtual void runAhead();
+	Bool isTurnToCome() const;			///< still due this frame, so what is left to it now is done now
 	// UpdateModuleInterface
 	virtual UpdateSleepTime update();
 	// Disabled conditions to process -- all
@@ -283,6 +287,10 @@ protected:
 	Bool mayGoDormant() const;
 
 private:
+
+	UpdateSleepTime moveBody();
+	Bool mayRunInJob() const;
+	void runHeldDrive();
 
 	enum PhysicsFlagsType
 	{

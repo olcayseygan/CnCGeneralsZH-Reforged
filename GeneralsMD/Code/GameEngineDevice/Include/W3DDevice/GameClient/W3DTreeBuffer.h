@@ -117,7 +117,6 @@ typedef struct {
 	Real		cos;							///< Cosine of the rotation angle at location.
 	Int			treeType;					///< Type of tree.  
 	Bool		visible;					///< Visible flag, updated each frame.
-	Bool		foundNoRoom;			///< The sun's box wanted it and the last fill of the buffers left it out.
 	SphereClass bounds;				///< Bounding sphere for culling to set the visible flag.
 	Real		sortKey;					///< Sort key, essentially the distance along the look at vector.
 	DrawableID		drawableID;	///< Drawable this tree corresponds to.
@@ -324,6 +323,8 @@ private:
 	Real m_sunCullKey[SUN_CULL_KEY];
 	Int m_sunCullTrees = 0;
 	Bool m_sunCullValid = FALSE;
+	Bool m_lastFillLeftSomeOut = FALSE;	///< the sun's box or its margin wanted more trees than the buffers hold
+	Vector3 m_lastFillCameraPos = Vector3(0.0f, 0.0f, 0.0f);
 	Bool m_movedSinceCull = FALSE;	///< a tree moved since the last full cull (a sinking one's sort key moves)
 	std::vector<Int> m_movedTrees;	///< the trees with moved set, in the order stepTrees moved them
 	IDirect3DPixelShader9 *	m_dwTreePixelShader;	///<D3D pixel shader

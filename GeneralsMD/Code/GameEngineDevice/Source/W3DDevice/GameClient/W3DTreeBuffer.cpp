@@ -499,8 +499,14 @@ void W3DTreeBuffer::cull(const CameraClass * camera, const CameraClass *sunCamer
 		 unless the buffers hold far more than they do (the camera has come back down). */
 	const Real REFILL_MARGIN = 150.0f;
 	const Int MOST_SPARE_TREES = 500;
-	enum TreeNeed { NEED_NONE, NEED_NEAR, NEED_NEAR_KEPT, NEED_SUN, NEED_SCREEN };
+	enum TreeNeed { NEED_NONE, NEED_NEAR, NEED_SUN, NEED_SCREEN };
 	UnsignedByte need[MAX_TREES];
+	/* In dense woods the sun's box wants more trees than the buffers hold.  A tree that comes into the box
+		 then only takes the room of another, so it waits until the camera has gone somewhere: one shaken by
+		 explosions swung the box to and fro, and a battle filled the buffers again on every other picture. */
+	const Real CAMERA_HAS_MOVED = 50.0f;
+	const Bool sunMayAsk = !m_lastFillLeftSomeOut
+		|| (camera_matrix.Get_Translation() - m_lastFillCameraPos).Length2() > sqr(CAMERA_HAS_MOVED);
 	Int wanted = 0;
 	Int inBuffers = 0;
 	Bool refill = m_anythingChanged;
@@ -518,27 +524,24 @@ void W3DTreeBuffer::cull(const CameraClass * camera, const CameraClass *sunCamer
 		else {
 			bounds.Radius += REFILL_MARGIN;
 			if (!camera->Cull_Sphere(bounds) || (sunCamera && !sunCamera->Cull_Sphere(bounds)))
-				need[curTree] = tree.visible ? NEED_NEAR_KEPT : NEED_NEAR;
+				need[curTree] = NEED_NEAR;
 		}
 		wanted += need[curTree] != NEED_NONE;
 		inBuffers += tree.visible;
-		// the sun's tree that found no room last time finds none now either
-		refill = refill || (!tree.visible && (need[curTree] == NEED_SCREEN || (need[curTree] == NEED_SUN && !tree.foundNoRoom)));
+		refill = refill || (!tree.visible && (need[curTree] == NEED_SCREEN || (need[curTree] == NEED_SUN && sunMayAsk)));
 	}
 	refill = refill || inBuffers > 2 * wanted + MOST_SPARE_TREES;
 
 	/* The fill takes trees in index order and stops at MAX_BUFFERS, so a box over dense woodland (the
 		 freecam's is the whole map) would push trees in plain view out.  The screen's own trees go in
-		 first, then the box's, then the near ones, each while the room left over holds them.  A near one
-		 already in stays before one that is out: a camera shaken by explosions swings the box over a
-		 corner tree at each end in turn, and with no room left for both each fill put the other out.
+		 first, then the box's, then the near ones, each while the room left over holds them.
 		 ponytail: one whole buffer is kept spare for what each buffer's last break wastes; an exact
 		 packing would have to fill the screen's trees first, which the fill loop does not do. */
 	if (refill) {
 		Int roomVertices = (MAX_BUFFERS - 1) * MAX_TREE_VERTEX;
 		Int roomIndices = (MAX_BUFFERS - 1) * MAX_TREE_INDEX;
-		for (curTree=0; curTree<m_numTrees; curTree++)
-			m_trees[curTree].foundNoRoom = FALSE;
+		m_lastFillLeftSomeOut = FALSE;
+		m_lastFillCameraPos = camera_matrix.Get_Translation();
 		for (Int round=NEED_SCREEN; round>NEED_NONE; round--) {
 			for (curTree=0; curTree<m_numTrees; curTree++) {
 				if (need[curTree] != round)
@@ -548,7 +551,7 @@ void W3DTreeBuffer::cull(const CameraClass * camera, const CameraClass *sunCamer
 				const Int indices = 3 * model->Get_Polygon_Count();
 				if (round != NEED_SCREEN && (vertices > roomVertices || indices > roomIndices)) {
 					need[curTree] = NEED_NONE;
-					m_trees[curTree].foundNoRoom = round == NEED_SUN;
+					m_lastFillLeftSomeOut = TRUE;
 					continue;
 				}
 				roomVertices -= vertices;
@@ -1937,7 +1940,6 @@ Int W3DTreeBuffer::insertTree(DrawableID id, Coord3D location, Real scale, Real 
 	m_trees[m_numTrees].bounds.Center += m_trees[m_numTrees].location;
 	// Initially set it invisible.  cull will update it's visiblity flag.
 	m_trees[m_numTrees].visible = false;
-	m_trees[m_numTrees].foundNoRoom = false;
 	m_trees[m_numTrees].drawableID = id;
 
 	m_trees[m_numTrees].firstIndex = 0;

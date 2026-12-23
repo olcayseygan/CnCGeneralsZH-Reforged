@@ -477,7 +477,7 @@ private:
 };
 
 /** The big games in one pick, the skirmish room's and the network rooms' one list (SkirmishGameOptionsMenu,
-	LanGameOptionsMenu, WOLGameSetupMenu).  Seats a team in order; a free-for-all is one entry. */
+	LanGameOptionsMenu, RoomPanel's Players page).  Seats a team in order; a free-for-all is one entry. */
 enum { LOBBY_PRESET_MIXED = -1, LOBBY_PRESET_MAX_TEAMS = 8 };
 struct LobbyPreset
 {
@@ -498,6 +498,11 @@ void LobbyAddPresetRows( GameWindow *listBox, Int humans );
 /// army and colour; every seat left over closes.  FALSE, and nothing changed, when the room has more
 /// humans than the preset seats
 Bool LobbyApplyPreset( GameInfo *game, const LobbyPreset &preset );
+/// the ways a room of that many seats divides, the evenest first and everyone alone last: those presets' teams, a
+/// shape once, and for a room under eight its own
+std::vector<LobbyPreset> RoomShapes( Int seats );
+/// the seat onto a team.  An empty seat there takes the team it came from, so a room's teams keep their sizes
+void RoomSeatToTeam( GameInfo *game, Int seat, Int team );
 /// The room's map at its own shape in the right column: a wide map 542 wide and at most 278 tall
 /// with its name under it, a squarer one 324 tall at the left with its name beside it.  Only the
 /// room's own map window moves; a picker's passes through.  positionStartSpots calls it first.
@@ -595,9 +600,6 @@ enum { COOP_CONTINUE_MS = 60000 };
 Bool CoopContinueLive( void );		///< the deadline not passed; clears it once it has
 /// the partner's side: the host's next-mission invite, asked by the hub's centred box and never by the corner's toast
 Bool IsCoopContinueInvite( const AsciiString &mode, const AsciiString &nick );
-/// the hub hosted or joined a co-op room: the staging screen puts its co-op screen up before it ever draws,
-/// a joiner's too, whose room says it is co-op only once the host's options arrive
-extern Bool TheCoopRoomComing;
 /// what a co-op room says it plays: "USA 3, Hard", a Challenge's general by name
 UnicodeString CoopMissionLabel( Int kind, const AsciiString &campaign, Int mission, Int difficulty, Int general );
 // The mode question, a box in the menu language (GameModeBox.wnd's windows, drawn by code): three

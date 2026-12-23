@@ -58,6 +58,12 @@ Bool MapPickerFitPreview( GameWindow *window, const MapMetaData *map );
 /// map count after its name, the Random tab's reason while it is off
 void MapPickerDrawTab( GameWindow *window, WinInstanceData *instData );
 
+/// the medal's star, a room's host's too: ten strokes round its points and five from its middle to them, so it reads filled
+void MapPickerDrawStar( Int cx, Int cy, Int radius, Color color );
+
+/// "Alpine Assault (2)" without its " (2)", where something beside the name says how many play it
+UnicodeString MapPickerWithoutSeatCount( const UnicodeString &name );
+
 /// a grid's shape on the 1080 board: columns of tiles across left..right, rows of them on screen
 struct MapPickerShape
 {

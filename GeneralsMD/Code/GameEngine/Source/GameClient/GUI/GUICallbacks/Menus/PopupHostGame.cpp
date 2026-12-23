@@ -435,7 +435,7 @@ void PopupHostGameInit( WindowLayout *layout, void *userData )
 	Bool usingStats = customPref.getUseStats();
 	/* -online: a custom game is never rated (only Quick Match is), so there is no stats game to ask for.
 		 EA's box defaults to ticked, and a stats room locks every option for its host and forces Pro Rules
-		 (WOLGameSetupMenu's hostMayEdit and its game defaults), which is what an online host met. */
+		 (OnlineRoom.cpp), which is what an online host met. */
 	if (OnlineIsEnabled())
 	{
 		usingStats = FALSE;
@@ -707,6 +707,7 @@ void createGame( void )
 	AsciiString passwd;
 	passwd.translate(GadgetTextEntryGetText(textEntryGamePassword));
 	req.password = passwd.str();
+	TheGameSpyGame->setHasPassword(passwd.isNotEmpty());
 	CustomMatchPreferences customPref;
 	Bool aO = GadgetCheckBoxIsChecked(checkBoxAllowObservers);
   Bool limitArmies = GadgetCheckBoxIsChecked( checkBoxLimitArmies );

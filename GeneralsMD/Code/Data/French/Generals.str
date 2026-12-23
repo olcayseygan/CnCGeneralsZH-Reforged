@@ -21561,10 +21561,6 @@ TOOLTIP:OnlinePlayerInfo
 "\n %d victoires/%d défaites"
 END
 
-TOOLTIP:OnlineStagingPlayerInfo
-"\n Ping : %d ms \n %d victoires/%d défaites \n %d déconnexions \n Armée favorite : %ls"
-END
-
 GUI:SignalDangerPlaced
 "%s : danger ici, repliez-vous !"
 END
@@ -22887,10 +22883,6 @@ END
 
 GUI:RuleBadgeProRules
 "Règles pro"
-END
-
-GUI:RuleBadgeOrigArmies
-"Armées d'origine"
 END
 
 GUI:RoomPlayersTab
@@ -25109,8 +25101,8 @@ GUI:FriendInviteTitle
 "Invitation"
 END
 
-GUI:FriendLeaveRoom
-"Quitter ce salon pour rejoindre ?"
+GUI:RoomLeaveGuest
+"Laisser votre place dans ce salon ?"
 END
 
 GUI:FriendError
@@ -25495,6 +25487,70 @@ END
 
 GUI:ChatPartyLeft
 "%s a quitté le groupe"
+END
+
+GUI:RoomWord
+"Salon"
+END
+
+GUI:RoomLeave
+"Quitter"
+END
+
+GUI:RoomLeaveHost
+"Le salon ferme pour tous ceux qui y sont."
+END
+
+GUI:RoomStay
+"Rester"
+END
+
+GUI:RoomRemove
+"Exclure"
+END
+
+GUI:RoomProfile
+"Profil"
+END
+
+GUI:RoomMessage
+"Message"
+END
+
+GUI:RoomFindMap
+"Trouver une carte"
+END
+
+GUI:RoomHowMany
+"Combien"
+END
+
+GUI:RoomTeams
+"Équipes"
+END
+
+GUI:RoomAlone
+"Chacun pour soi"
+END
+
+GUI:RoomEmptySeats
+"Places libres"
+END
+
+GUI:RoomLeftOpen
+"Laisser libres"
+END
+
+GUI:RoomMixedAI
+"IA mélangées"
+END
+
+GUI:ChatRoomJoined
+"%s a rejoint le salon"
+END
+
+GUI:ChatRoomLeft
+"%s a quitté le salon"
 END
 
 GUI:OnlineHubParty

@@ -128,6 +128,8 @@ void homeTab( GameWindow *pane, const IRegion2D &at, const UnicodeString &words,
 	Int text1080 = HOME_TAB_TEXT );
 /// a map's shown name: the map cache's, "Random" for a generated one, else its file's stem
 UnicodeString homeMapName( const AsciiString &path );
+/// its preview, NULL for one without: a search of the files, so one a pass and never the same twice
+const Image *homeMapPicture( const AsciiString &map );
 /// beside a list, how much of its lines is in sight: first to end of all.  With a pane and toLine it answers a click
 /// and a drag there with the line that goes first
 void homeScrollBar( const IRegion2D &track, Int first, Int end, Int all, GameWindow *pane = NULL, HomePress toLine = NULL );

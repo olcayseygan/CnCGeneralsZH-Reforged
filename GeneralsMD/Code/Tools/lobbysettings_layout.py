@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Give the three lobby screens a Lobby Settings tab and put every host setting on it.
+"""Give the skirmish and LAN lobbies a Lobby Settings tab and put every host setting on it.
 
 The settings a host picks - starting money, peace time, the superweapon rule, and in the skirmish
 lobby the game speed - shipped as a single row of controls squeezed between the player list and the
@@ -30,10 +30,10 @@ client reading a 4 gets four, because that is what the field has always meant.
     python bigfile.py extract ../../Run/WindowZH.big "*options*" -o wnd
     python lobbysettings_layout.py wnd/Window/Menus ../Data/Window/Menus
 
-writes all three masters from the shipped files.  The two network layouts also want the peace time
+writes both masters from the shipped files.  The LAN layout also wants the peace time
 box, so this calls peacetime_layout.build for it rather than keeping a second copy of the knowledge
-of where that box comes from; run this one, not that one, when regenerating the lobbies.  The
-skirmish and LAN rooms then go through lobbyroom_layout.py, which puts them on their grid.
+of where that box comes from; run this one, not that one, when regenerating the lobbies.  Both rooms
+then go through lobbyroom_layout.py, which puts them on their grid.
 
     python lobbysettings_layout.py selfcheck
 
@@ -74,25 +74,6 @@ LOBBIES = {
             ("ComboBoxSuperweapons", 274, 440, 220, 24),
         ],
     ),
-    "GameSpyGameOptionsMenu": dict(
-        container="FadeParent",
-        page=(77, 344, 636, 124),
-        tabs=(77, 311, 150, 24),
-        other=("TabChat", "GUI:LobbyTabChat", "ListboxChatWindowGameSpyGameSetup"),
-        rename=[],
-        move=[
-            ("StartingCashLabel",     97, 356, 170, 24),
-            ("ComboBoxStartingCash", 273, 356, 180, 24),
-            ("LabelPeaceTime",        97, 388, 170, 24),
-            ("ComboBoxPeaceTime",    273, 388, 180, 24),
-            ("LabelSuperweapons",     97, 420, 170, 24),
-            ("ComboBoxSuperweapons", 273, 420, 220, 24),
-            # 28 apart rather than 32: the unit limit and Pro Rules boxes go under these two by
-            # hand, and four rows at 32 do not fit in a page 124 high
-            ("CheckBoxUseStats",     500, 352, 160, 24),
-            ("CheckBoxLimitArmies",  500, 380, 160, 24),
-        ],
-    ),
     "SkirmishGameOptionsMenu": dict(
         container="SubParent",
         page=(300, 380, 446, 119),
@@ -121,12 +102,12 @@ PAGE = "PageLobbySettings"
 # in the LAN layout than in the other two.
 SUPERWEAPON_CHECKBOX = ("CheckboxLimitSuperweapons", "CheckBoxLimitSuperweapons")
 
-# The unit limit and Pro Rules check boxes were put on all three pages by hand after the pages were
+# The unit limit and Pro Rules check boxes were put on both pages by hand after the pages were
 # generated, so build() does not make them; the selfcheck still wants them on every page, because the
 # menu code names them and a missing control is as silent as the rest.
 HAND_PLACED_CHECKBOXES = ("CheckBoxProRules",)
 
-# Income sharing, tech building respawn, supply pile limit and unit limit combos on all three pages.
+# Income sharing, tech building respawn, supply pile limit and unit limit combos on both pages.
 HAND_PLACED_COMBOS = ("LabelIncomeSharing", "ComboBoxIncomeSharing", "LabelTechRespawn", "ComboBoxTechRespawn",
                       "LabelSupplyPileLimit", "ComboBoxSupplyPileLimit", "LabelUnitLimit", "ComboBoxUnitLimit")
 

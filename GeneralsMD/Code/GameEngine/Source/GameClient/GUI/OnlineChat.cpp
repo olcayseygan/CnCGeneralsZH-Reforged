@@ -37,6 +37,7 @@
 #include "GameClient/Mouse.h"
 #include "GameClient/OnlineChat.h"
 #include "GameClient/OnlineHome.h"
+#include "GameClient/OnlineRoom.h"
 #include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
 #include "GameNetwork/GameSpyOverlay.h"
@@ -74,20 +75,22 @@ static Bool always( void )
 	return TRUE;
 }
 
-static Bool inRoom( void )
+/// the service's chat room, which a game's room takes its player out of
+static Bool inChatRoom( void )
 {
 	return TheGameSpyInfo->getCurrentGroupRoom() != 0;
 }
 
+/// to the room he is in, the game's or the chat's
 static void sayToRoom( const UnicodeString &text )
 {
 	TheGameSpyInfo->sendChat( text, FALSE, NULL );
 }
 
-static void roomPeople( std::vector<OnlinePartyMember> &people )
+static void chatRoomPeople( std::vector<OnlinePartyMember> &people )
 {
 	const PlayerInfoMap *room = TheGameSpyInfo->getPlayerInfoMap();
-	for (PlayerInfoMap::const_iterator it = room->begin(); it != room->end(); ++it)
+	for (PlayerInfoMap::const_iterator it = room->begin(); inChatRoom() && it != room->end(); ++it)
 	{
 		OnlinePartyMember person;
 		person.id = it->second.m_profileID;
@@ -106,7 +109,8 @@ static const struct
 	void (*people)( std::vector<OnlinePartyMember> &people );
 } CHANNELS[ ONLINE_CHAT_CHANNELS ] = {
 	{ "GUI:OnlineHubParty", inParty, always, OnlineSayToParty, partyPeople },
-	{ "GUI:OnlineLobbyRoomGeneral", always, inRoom, sayToRoom, roomPeople } };
+	{ "GUI:RoomWord", onlineRoomLive, always, sayToRoom, onlineRoomPeople },
+	{ "GUI:OnlineLobbyRoomGeneral", always, inChatRoom, sayToRoom, chatRoomPeople } };
 
 struct ChatLine
 {
@@ -120,6 +124,7 @@ struct ChatLine
 };
 
 static OnlinePlayPage s_page;
+static OnlineChatPlace s_place = ONLINE_CHAT_ON_PAGE;
 static GameWindow *s_line = NULL;							///< the closed line, NULL while no page has the chat
 static GameWindow *s_panel = NULL;						///< what opens over it
 static GameWindow *s_entry = NULL;
@@ -127,7 +132,7 @@ static GameWindow *s_entry = NULL;
 // the player's, from page to page
 static Int s_account = 0;
 static std::vector<ChatLine> s_lines[ ONLINE_CHAT_CHANNELS ];
-static Bool s_had[ ONLINE_CHAT_CHANNELS ] = { FALSE, TRUE };
+static Bool s_had[ ONLINE_CHAT_CHANNELS ] = { FALSE, FALSE, TRUE };
 static Bool s_unread[ ONLINE_CHAT_CHANNELS ];
 static OnlineChatChannel s_front = ONLINE_CHAT_GENERAL;
 static UnicodeString s_heard;									///< the last line of the front channel while the panel was closed, shown where he types
@@ -202,7 +207,7 @@ static IRegion2D channelKey( const IRegion2D &line )
 static void showLine( void )
 {
 	enum { CHARACTERS = 200 };		// the server refuses a line over 255
-	if (s_line == NULL)
+	if (s_line == NULL || s_place == ONLINE_CHAT_AWAY)
 		return;
 	IRegion2D field = lineBox();
 	const Int right = field.hi.x;
@@ -247,6 +252,16 @@ void onlineChatClose( void )
 	s_panel->winHide( TRUE );
 	showLine();
 	TheWindowManager->winSetFocus( s_page.parent );
+}
+
+void onlineChatShow( OnlineChatChannel channel )
+{
+	if (s_line == NULL)
+		return;
+	s_had[ channel ] = TRUE;
+	bringToFront( channel );
+	if (!onlineChatOpen())
+		openPanel();
 }
 
 static void pressChat( Int )
@@ -430,7 +445,7 @@ void onlineChatTake( const PeerResponse &resp )
 // ponytail: mirrors the pick in PeerDefs.cpp joinBestGroupRoom; a Bool return from it would retire this copy
 Bool onlineChatRoomToJoin( void )
 {
-	if (TheGameSpyInfo->getCurrentGroupRoom() != 0)
+	if (inChatRoom() || onlineRoomLive())		// the service takes a player out of his game to seat him in a chat room
 		return FALSE;
 	static const Int NO_ROOM_YET = 1000;		// EA's starting count, under which any room's waiting players fall
 	static const Int SETTLED = 25;					// EA stops looking once a room this quiet is picked
@@ -697,7 +712,7 @@ static void drawPanel( GameWindow *window, WinInstanceData *instData )
 	std::vector<OnlinePartyMember> people;
 	frontPeople( people );
 	UnicodeString online;
-	online.format( TheGameText->fetch( "GUI:FriendsOnline" ), (Int)people.size() );
+	online.format( TheGameText->fetch( s_front == ONLINE_CHAT_ROOM ? "GUI:RoomMapPlayers" : "GUI:FriendsOnline" ), (Int)people.size() );
 	homeWords( online, homeFont( UIStyle::MENU_TEXT_HINT ), panel.people.lo.x, ( panel.head.lo.y + panel.head.hi.y ) / 2, UIStyle::MUTED );
 	IRegion2D close = panel.head;
 	close.lo.x = close.hi.x - homePx( TouchUI_enabled() ? (Real)TOUCH_CLOSE_WIDTH : (Real)CLOSE_WIDTH );
@@ -736,14 +751,49 @@ static WindowMsgHandledType chatSystem( GameWindow *window, UnsignedInt msg, Win
 	}
 }
 
-/// the panel over the line; a phone's fills the page, with the line at its foot
-static IRegion2D panelBox( void )
+/// the line and the panel over it put where they stand now; a phone's panel fills the page, with the line at its foot
+static void stand( void )
 {
-	enum { GAP = 8, TALL = 362, LEAST_WIDTH = 1000 };
-	const IRegion2D &line = s_page.chat;
-	if (TouchUI_enabled())
-		return homeRect( 52, 44, 1868, 1036 );
-	return homeRect( line.lo.x, line.lo.y - GAP - TALL, max( line.hi.x, line.lo.x + LEAST_WIDTH ), line.lo.y - GAP );
+	enum { GAP = 8, TALL = 362, LEAST_WIDTH = 1000, BY_ROOM_WIDTH = 990, MARGIN = 60, LINE_TOP = 980, LINE_FOOT = 1028 };
+	const Bool byRoom = s_place == ONLINE_CHAT_BY_ROOM, touch = TouchUI_enabled();
+	homeStandOn( s_page.menuBoard && !byRoom );
+	const IRegion2D &at = s_page.chat;
+	IRegion2D line = homeRect( at.lo.x, at.lo.y, at.hi.x, at.hi.y );
+	IRegion2D panel = homeRect( at.lo.x, at.lo.y - GAP - TALL, max( at.hi.x, at.lo.x + LEAST_WIDTH ), at.lo.y - GAP );
+	if (byRoom && touch)
+		line = homeRect( MARGIN, TOUCH_PLAY_TOP + TOUCH_KEY / 4, TOUCH_ASIDE_LEFT - MARGIN / 2, LINE_FOOT );
+	else if (byRoom)
+	{
+		// to the bar's edge, as wide as the room's pages over it where the screen has room for that
+		line = homeRect( MARGIN, LINE_TOP, HOME_BAR_LEFT, LINE_FOOT );
+		line.lo.x = max( line.lo.x, line.hi.x - homePx( (Real)BY_ROOM_WIDTH ) );
+		panel = line;
+		panel.hi.y = line.lo.y - homePx( (Real)GAP );
+		panel.lo.y = panel.hi.y - homePx( (Real)TALL );
+	}
+	if (touch)
+		panel = homeRect( 52, 44, 1868, 1036 );
+	homeStandOn( FALSE );
+	LobbyPlaceOnScreen( s_line, line );
+	LobbyPlaceOnScreen( s_panel, panel );
+	showLine();
+}
+
+void onlineChatStand( OnlineChatPlace place )
+{
+	if (s_line == NULL || place == s_place)
+		return;
+	const Bool away = place == ONLINE_CHAT_AWAY;
+	if (away)
+		onlineChatClose();
+	s_place = place;
+	s_line->winHide( away );
+	s_entry->winHide( away );
+	if (away)
+		return;
+	s_line->winBringToTop();
+	s_panel->winBringToTop();
+	stand();
 }
 
 void onlineChatAttach( const OnlinePlayPage &page )
@@ -751,6 +801,7 @@ void onlineChatAttach( const OnlinePlayPage &page )
 	if (page.chat.hi.x <= page.chat.lo.x)
 		return;
 	s_page = page;
+	s_place = ONLINE_CHAT_ON_PAGE;
 	s_roomAsked = FALSE;
 	if (s_account != TheGameSpyInfo->getLocalProfileID())
 	{
@@ -775,12 +826,7 @@ void onlineChatAttach( const OnlinePlayPage &page )
 	s_panel->winHide( TRUE );
 	s_entry = homeMakeEntry( page.parent, "OnlineChat.wnd:Entry", s_line );
 	GadgetTextEntrySetText( s_entry, s_typed );
-	homeStandOn( page.menuBoard );
-	const IRegion2D line = homeRect( page.chat.lo.x, page.chat.lo.y, page.chat.hi.x, page.chat.hi.y ), panel = panelBox();
-	homeStandOn( FALSE );
-	LobbyPlaceOnScreen( s_line, line );
-	LobbyPlaceOnScreen( s_panel, panel );
-	showLine();
+	stand();
 }
 
 void onlineChatTick( void )

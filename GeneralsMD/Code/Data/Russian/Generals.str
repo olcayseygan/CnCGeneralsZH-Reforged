@@ -8909,10 +8909,6 @@ TOOLTIP:StagingPlayerInfo
 "\n Регион: %ls \n Пинг: %d мс \n %d побед/%d поражений \n %d разрывов связи \n Любимая армия: %ls"
 END
 
-TOOLTIP:OnlineStagingPlayerInfo
-"\n Пинг: %d мс \n %d побед/%d поражений \n %d разрывов связи \n Любимая армия: %ls"
-END
-
 TOOLTIP:OnlinePlayerInfo
 "\n Побед: %d / поражений: %d"
 END
@@ -22873,10 +22869,6 @@ GUI:RuleBadgeProRules
 "Про-правила"
 END
 
-GUI:RuleBadgeOrigArmies
-"Базовые армии"
-END
-
 GUI:RoomPlayersTab
 "ИГРОКИ"
 END
@@ -25093,10 +25085,6 @@ GUI:FriendInviteTitle
 "Приглашение"
 END
 
-GUI:FriendLeaveRoom
-"Выйти из этой комнаты, чтобы присоединиться?"
-END
-
 GUI:FriendError
 "Не получилось."
 END
@@ -25479,6 +25467,74 @@ END
 
 GUI:ChatPartyLeft
 "%s больше не в группе"
+END
+
+GUI:RoomWord
+"Комната"
+END
+
+GUI:RoomLeave
+"Выйти"
+END
+
+GUI:RoomLeaveHost
+"Комната закроется для всех, кто в ней."
+END
+
+GUI:RoomLeaveGuest
+"Вы освободите своё место в этой комнате."
+END
+
+GUI:RoomStay
+"Остаться"
+END
+
+GUI:RoomRemove
+"Убрать"
+END
+
+GUI:RoomProfile
+"Профиль"
+END
+
+GUI:RoomMessage
+"Сообщение"
+END
+
+GUI:RoomFindMap
+"Найти карту"
+END
+
+GUI:RoomHowMany
+"Сколько мест"
+END
+
+GUI:RoomTeams
+"Команды"
+END
+
+GUI:RoomAlone
+"Каждый за себя"
+END
+
+GUI:RoomEmptySeats
+"Пустые места"
+END
+
+GUI:RoomLeftOpen
+"Оставить пустым"
+END
+
+GUI:RoomMixedAI
+"Разный ИИ"
+END
+
+GUI:ChatRoomJoined
+"%s теперь в комнате"
+END
+
+GUI:ChatRoomLeft
+"%s больше не в комнате"
 END
 
 GUI:OnlineHubParty

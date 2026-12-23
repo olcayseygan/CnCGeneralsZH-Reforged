@@ -58,6 +58,7 @@
 #include "GameClient/MessageBox.h"
 #include "GameClient/OnlineHome.h"
 #include "GameClient/OnlinePlay.h"
+#include "GameClient/OnlineRoom.h"
 #include "GameClient/Shell.h"
 #include "GameClient/ShellHooks.h"
 #include "GameClient/TouchUI.h"
@@ -112,7 +113,7 @@ static Int groupRoomToJoin = 0;
 static Int	initialGadgetDelay = 2;
 static Bool justEntered = FALSE;
 
-std::list<PeerResponse> TheLobbyQueuedUTMs;
+static std::list<PeerResponse> s_queuedUTMs;		///< a room's words that came before the answer to its join
 
 static Bool s_tryingToHostOrJoin = FALSE;
 void SetLobbyAttemptHostJoin(Bool start)
@@ -151,14 +152,14 @@ static void joinChatRoom( void )
 //-------------------------------------------------------------------------------------------------
 
 /* The host popup for the mode CREATE ROOM's question answered (AskGameMode): a Classic room, or a Direct Strike or
-	 Apocalypse one, whose staging room stands on that mode's generated map from the start (TheHostGameMode). */
+	 Apocalypse one, which stands on that mode's generated map from the start (TheHostGameMode). */
 static void hostRoom( Int mode )
 {
 	if (!TheGameSpyInfo || s_tryingToHostOrJoin)
 		return;	// the lobby went, or a join started, while the question was up
 	TheHostGameMode = mode;
 	SetLobbyAttemptHostJoin( TRUE );
-	TheLobbyQueuedUTMs.clear();
+	s_queuedUTMs.clear();
 	groupRoomToJoin = TheGameSpyInfo->getCurrentGroupRoom();
 	GameSpyOpenOverlay(GSOVERLAY_GAMEOPTIONS);
 }
@@ -188,7 +189,7 @@ static void hostOnEntry( void )
 /// asks the server for the room, or the player for its password first
 static void requestJoin( GameSpyStagingRoom *room )
 {
-	TheLobbyQueuedUTMs.clear();
+	s_queuedUTMs.clear();
 	groupRoomToJoin = TheGameSpyInfo->getCurrentGroupRoom();
 	TheGameSpyInfo->markAsStagingRoomJoiner( room->getID() );
 	TheGameSpyGame->setGameName( room->getGameName() );
@@ -676,9 +677,18 @@ static void pressRefresh( Int )
 	TheGameSpyPeerMessageQueue->addRequest( req );
 }
 
+/// the listed room is the one he sits in
+static Bool isMyRoom( Int game )
+{
+	const GameSpyStagingRoom *listed = onlineRoomLive() ? TheGameSpyInfo->findStagingRoomByID( game ) : NULL;
+	return listed && listed->getConstSlot( 0 )->getName().compare( TheGameSpyInfo->getCurrentStagingRoom()->getConstSlot( 0 )->getName() ) == 0;
+}
+
 static void pressJoin( Int room )
 {
-	if (keysLive())
+	if (isMyRoom( room ))
+		onlineRoomShow();
+	else if (keysLive())
 		onlinePlayStart( joinGameByID, room );
 }
 
@@ -973,28 +983,11 @@ static void drawKinds( GameWindow *pane, WinInstanceData *instData )
 	homeStandOn( FALSE );
 }
 
-/// a map's preview, NULL for one without: a search of the files, so one a pass and never the same twice
-static const Image *mapPicture( const AsciiString &map )
-{
-	static std::map< AsciiString, const Image * > s_pictures;
-	static UnsignedInt s_readAt = 0;
-	enum { READ_PACE_MS = 15 };
-	const std::map< AsciiString, const Image * >::const_iterator known = s_pictures.find( map );
-	if (known != s_pictures.end())
-		return known->second;
-	const UnsignedInt now = Clock_Milliseconds();
-	if (now - s_readAt < READ_PACE_MS)
-		return NULL;
-	s_readAt = now;
-	const MapMetaData *data = TheMapCache ? TheMapCache->findMap( map ) : NULL;
-	return s_pictures[ map ] = data ? getMapPreviewImage( data->m_fileName ) : NULL;
-}
-
 /// the room's map, or its kind's painting where the map is generated or not here
 static void drawRoomPicture( const IRegion2D &box, const GameSpyStagingRoom &room )
 {
 	const AsciiString map = room.getMap();
-	const Image *preview = LobbyMapMode( map ) == HOST_MODE_CLASSIC ? mapPicture( map ) : NULL;
+	const Image *preview = LobbyMapMode( map ) == HOST_MODE_CLASSIC ? homeMapPicture( map ) : NULL;
 	Int mode = HOST_MODE_CLASSIC;
 	for (size_t i = 0; i < s_kinds.size(); ++i)
 		if (room.getKind() == s_kinds[ i ].card.kind)
@@ -1372,6 +1365,12 @@ static void leaveLobby( UIStyle::OnlineTab to )
 	TheShell->pop();
 }
 
+static void goToMainMenu( Int )
+{
+	WOLWelcomeMenuGoToMainMenu();
+	leaveLobby( UIStyle::ONLINE_TAB_HOME );
+}
+
 /// the page's windows, in the home's look on the menu board
 static void initLobbyLook( void )
 {
@@ -1462,7 +1461,7 @@ void WOLLobbyMenuInit( WindowLayout *layout, void *userData )
 	TheWindowManager->winSetFocus( parent );
 	raiseMessageBoxes = true;
 
-	TheLobbyQueuedUTMs.clear();
+	s_queuedUTMs.clear();
 	justEntered = TRUE;
 	initialGadgetDelay = 2;
 	lobbyWindow( "GadgetParent" )->winHide( TRUE );
@@ -1546,11 +1545,13 @@ void fillPlayerInfo(const PeerResponse *resp, PlayerInfo *info)
 // The server's answers.
 //-------------------------------------------------------------------------------------------------
 
-static void openStagingRoom( void )
+static void enterRoom( void )
 {
-	buttonPushed = true;
-	nextScreen = "Menus/GameSpyGameOptionsMenu.wnd";
-	TheShell->pop();
+	onlineRoomEnter( FALSE );
+	std::list<PeerResponse> queued;
+	queued.swap( s_queuedUTMs );
+	for (std::list<PeerResponse>::const_iterator it = queued.begin(); it != queued.end(); ++it)
+		onlineRoomTake( *it );
 }
 
 static void takeChatRoom( const PeerResponse &resp )
@@ -1576,9 +1577,8 @@ static void takeHosted( const PeerResponse &resp )
 		OnlineShowMaintenanceRefusal();		// the server takes no new game while it is under maintenance
 		return;
 	}
-	openStagingRoom();
 	TheGameSpyInfo->markAsStagingRoomHost();
-	TheGameSpyInfo->setGameOptions();
+	enterRoom();
 }
 
 /// the joined room's host is among the players the server says sit in it; one that is not is told why we go
@@ -1641,7 +1641,7 @@ static void takeJoined( const PeerResponse &resp )
 		DEBUG_LOG(("ONLINE JOINED ok=%d\n", (Int)resp.joinStagingRoom.ok));
 	if (resp.joinStagingRoom.ok == PEERTrue && hostIsPresent( resp ))
 	{
-		openStagingRoom();
+		enterRoom();
 		return;
 	}
 	GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"), joinRefusal( resp.joinStagingRoom.result ));
@@ -1660,7 +1660,7 @@ static Bool takeResponse( const PeerResponse &resp )
 	case PeerResponse::PEERRESPONSE_PLAYERUTM:
 	case PeerResponse::PEERRESPONSE_ROOMUTM:
 		DEBUG_LOG(("Putting off a UTM in the lobby\n"));
-		TheLobbyQueuedUTMs.push_back(resp);
+		s_queuedUTMs.push_back(resp);
 		return FALSE;
 	case PeerResponse::PEERRESPONSE_DISCONNECT:
 		SetLobbyAttemptHostJoin( FALSE );		// no answer comes any more
@@ -1731,7 +1731,7 @@ void WOLLobbyMenuUpdate( WindowLayout * layout, void *userData)
 
 	Int allowedMessages = TheGameSpyInfo->getMaxMessagesPerUpdate();
 	PeerResponse resp;
-	while (allowedMessages-- && TheGameSpyPeerMessageQueue->getResponse( resp ))
+	while (allowedMessages-- && onlinePlayNext( resp ))
 		if (takeResponse( resp ))
 			break;
 
@@ -1755,6 +1755,8 @@ WindowMsgHandledType WOLLobbyMenuInput( GameWindow *window, UnsignedInt msg,
 
 	const UnsignedByte key = mData1, state = mData2;
 	const Bool down = BitTest( state, KEY_STATE_DOWN );
+	if (key != KEY_ESC && onlineRoomOpen())
+		return MSG_HANDLED;		// the page is under the room's bar
 	switch( key )
 	{
 		// what stands open closes first, and then the page
@@ -1808,10 +1810,7 @@ WindowMsgHandledType WOLLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 			if (buttonPushed || onlinePlayWaiting() || UIStyle::onlineTabClicked( control, leaveLobby ) || s_tryingToHostOrJoin)
 				break;
 			if (control == buttonBack)
-			{
-				WOLWelcomeMenuGoToMainMenu();
-				leaveLobby( UIStyle::ONLINE_TAB_HOME );
-			}
+				onlinePlayLeaveRoom( goToMainMenu, 0 );
 			else if (control == buttonHost)
 				onlinePlayStart( askRoomMode, 0 );
 			break;

@@ -53,6 +53,7 @@
 #include "GameClient/OnlineChat.h"
 #include "GameClient/OnlineHome.h"
 #include "GameClient/OnlinePlay.h"
+#include "GameClient/OnlineRoom.h"
 #include "GameClient/Shell.h"
 #include "GameClient/TankSkin.h"
 #include "GameClient/TouchUI.h"
@@ -434,6 +435,8 @@ static UnicodeString refusalWords( OnlineAIMatchState state, const OnlineAIMatch
 /// the answer to Play vs AI as it comes, and a party member's own ask
 static void updateComputer( void )
 {
+	if (onlineRoomLive())
+		return;		// a party member's PLAY gets no answer from a player who sits in a room
 	// Team vs AI: a party member pressed PLAY, and this one answers with the army it would play; the match's
 	// ai.ready then comes here unasked
 	AsciiString teamAsk, teamFrom;
@@ -772,15 +775,23 @@ void onlinePlayTakeDisconnect( const PeerResponse &resp )
 	s_page.leave( UIStyle::ONLINE_TAB_HOME );
 }
 
+Bool onlinePlayNext( PeerResponse &resp )
+{
+	while (!s_launching && TheGameSpyPeerMessageQueue->getResponse( resp ))
+		if (!onlineRoomTake( resp ))
+			return TRUE;
+	return FALSE;
+}
+
 void onlinePlayPump( void )
 {
-	if (s_page.parent == NULL || s_launching || TheGameSpyPeerMessageQueue == NULL)
+	if (s_page.parent == NULL || TheGameSpyPeerMessageQueue == NULL)
 		return;
 	HandleBuddyResponses();
 	Int allowed = TheGameSpyInfo->getMaxMessagesPerUpdate();
 	Bool important = FALSE;
 	PeerResponse resp;
-	while (allowed-- > 0 && !important && TheGameSpyPeerMessageQueue->getResponse( resp ))
+	while (allowed-- > 0 && !important && onlinePlayNext( resp ))
 	{
 		important = onlinePlayTake( resp );
 		if (resp.peerResponseType != PeerResponse::PEERRESPONSE_DISCONNECT)
@@ -792,8 +803,8 @@ void onlinePlayPump( void )
 
 void onlinePlayWatchMatch( void )
 {
-	if (TheGameSpyGame == NULL || !TheGameSpyGame->isGameInProgress() || !TheGameSpyGame->isQMGame() || TheGameSpyInfo == NULL
-		|| TheGameSpyPeerMessageQueue == NULL || TheGameSpyInfo->isDisconnectedAfterGameStart( NULL ))
+	if (TheGameSpyGame == NULL || !TheGameSpyGame->isGameInProgress() || TheGameSpyInfo == NULL || TheGameSpyPeerMessageQueue == NULL
+		|| TheGameSpyInfo->isDisconnectedAfterGameStart( NULL ))
 		return;
 	Int allowed = TheGameSpyInfo->getMaxMessagesPerUpdate();
 	PeerResponse resp;
@@ -868,12 +879,35 @@ static void pressLeaveMatch( Int )
 	askLeaveSeat( NULL, 0 );
 }
 
+static void leaveRoom( Int )
+{
+	onlineRoomLeave();
+	s_startGo( s_startIndex );
+}
+
+void onlinePlayLeaveRoom( HomePress go, Int index )
+{
+	if (!onlineRoomLive())
+	{
+		go( index );
+		return;
+	}
+	s_startGo = go;
+	s_startIndex = index;
+	OnlinePlayQuestion question;
+	question.title = question.go = TheGameText->fetch( "GUI:RoomLeave" );
+	question.text = TheGameText->fetch( TheGameSpyInfo->amIHost() ? "GUI:RoomLeaveHost" : "GUI:RoomLeaveGuest" );
+	question.stay = TheGameText->fetch( "GUI:RoomStay" );
+	question.pressGo = leaveRoom;
+	onlinePlayAsk( question );
+}
+
 void onlinePlayStart( HomePress go, Int index )
 {
 	if (s_held)
 		askLeaveSeat( go, index );
 	else
-		go( index );
+		onlinePlayLeaveRoom( go, index );
 }
 
 /// the seat as the server offers it, and RECONNECT's answer as it comes
@@ -917,6 +951,11 @@ static void updateHeld( void )
 Bool onlinePlayWaiting( void )
 {
 	return s_computerAsked || s_launching || s_rejoinAsked;
+}
+
+void onlinePlayLaunching( Bool launching )
+{
+	s_launching = launching;
 }
 
 static Bool pageBusy( void )
@@ -970,6 +1009,11 @@ static void pressPlay( Int )
 		startSearch();
 	else
 		startComputer();
+}
+
+static void pressRoom( Int )
+{
+	onlineRoomShow();
 }
 
 static void pressStop( Int )
@@ -1725,6 +1769,11 @@ static void drawSearchKey( GameWindow *pane, const IRegion2D &at )
 static void drawPlayKey( GameWindow *pane, const IRegion2D &at )
 {
 	enum { PLAY_TEXT = 26 };
+	if (onlineRoomLive())
+	{
+		homeMainKey( pane, at, UIStyle::capitals( TheGameText->fetch( "GUI:RoomWord" ) ), onlineRoomLine(), pressRoom, TRUE, TRUE, PLAY_TEXT );
+		return;
+	}
 	if (s_pageKeyed)
 	{
 		homeMainKey( pane, at, s_pageKey.words, s_pageKey.line, s_pageKey.press, s_pageKey.live && !onlinePlayWaiting(), TRUE, PLAY_TEXT );
@@ -2335,6 +2384,11 @@ static void placePanes( void )
 static Int s_openAsked = -1;						///< onlinePlayOpen's game, for the next pass
 static Bool s_openStarts = FALSE;
 
+static void openNext( Int mode )
+{
+	s_openAsked = mode;
+}
+
 void onlinePlayAttach( const OnlinePlayPage &page )
 {
 	if (!OnlineIsEnabled() || page.parent == NULL)
@@ -2342,8 +2396,8 @@ void onlinePlayAttach( const OnlinePlayPage &page )
 	onlinePlayDetach();
 	s_page = page;
 	s_pageKeyed = s_launching = FALSE;
-	// the Quick Match that brought the player back here is over, so no card takes it for his room
-	if (TheGameSpyGame && TheGameSpyGame->isGameInProgress() && TheGameSpyGame->isQMGame())
+	// the match that brought the player back here is over, so no card takes it for his room
+	if (TheGameSpyGame && TheGameSpyGame->isGameInProgress())
 	{
 		TheGameSpyGame->setGameInProgress( FALSE );
 		TheGameSpyGame->reset();
@@ -2354,6 +2408,7 @@ void onlinePlayAttach( const OnlinePlayPage &page )
 	s_bar->winHide( TRUE );
 	placePanes();
 	onlineChatAttach( page );
+	onlineRoomAttach( page.parent );
 }
 
 void onlinePlayDetach( void )
@@ -2365,6 +2420,7 @@ void onlinePlayDetach( void )
 	// the chat room is kept from tab to tab, and not into a match
 	if (onlinePlayWaiting() && TheGameSpyInfo && TheGameSpyInfo->getCurrentGroupRoom() != 0)
 		TheGameSpyInfo->leaveGroupRoom();
+	onlineRoomDetach();
 	onlineChatDetach();
 	s_page.parent = NULL;
 	s_held = s_questionShown = FALSE;
@@ -2387,6 +2443,9 @@ void onlinePlayTick( void )
 	if (s_noteUntil && (Int)( Clock_Milliseconds() - s_noteUntil ) >= 0)
 		note( UnicodeString::TheEmptyString );
 	followParty();
+	onlineRoomTick();
+	if (s_launching)
+		return;
 	onlineChatTick();
 	if (TheShell->isAnimFinished())
 	{
@@ -2399,7 +2458,13 @@ void onlinePlayTick( void )
 		s_questionShown = FALSE;
 	else if (!s_questionShown)
 		closeOver();
-	if (s_openAsked >= 0 && !pageBusy() && TheShell->isAnimFinished())
+	if (s_openAsked >= 0 && onlineRoomLive())
+	{
+		const Int mode = s_openAsked;
+		s_openAsked = -1;
+		onlinePlayLeaveRoom( openNext, mode );
+	}
+	else if (s_openAsked >= 0 && !pageBusy() && TheShell->isAnimFinished())
 	{
 		if (s_openAsked == ONLINE_PLAY_RANKED || s_openAsked == ONLINE_PLAY_COMPUTER)
 			s_mode = (OnlinePlayMode)s_openAsked;
@@ -2416,6 +2481,8 @@ void onlinePlayTick( void )
 
 Bool onlinePlayEscape( void )
 {
+	if (onlineRoomEscape())
+		return TRUE;
 	if (!barOpen() && !onlineChatOpen())
 		return FALSE;
 	closeBar();
@@ -2454,6 +2521,7 @@ void onlinePlayCutOff( void )
 	s_teamQueuedAt = 0;
 	note( UnicodeString::TheEmptyString );
 	closeBar();
+	onlineRoomCutOff();
 	onlineChatCutOff();
 	placePanes();		// the page may tick no more
 }

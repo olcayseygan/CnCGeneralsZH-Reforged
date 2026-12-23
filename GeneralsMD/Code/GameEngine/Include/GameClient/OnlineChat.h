@@ -40,7 +40,7 @@
 
 class PlayerInfo;
 
-enum OnlineChatChannel { ONLINE_CHAT_PARTY, ONLINE_CHAT_GENERAL, ONLINE_CHAT_CHANNELS };
+enum OnlineChatChannel { ONLINE_CHAT_PARTY, ONLINE_CHAT_ROOM, ONLINE_CHAT_GENERAL, ONLINE_CHAT_CHANNELS };
 
 /// a line said on a channel, unless the player ignores who said it or filters it out
 void onlineChatSaid( OnlineChatChannel channel, const PlayerInfo &who, const UnicodeString &text );
@@ -50,6 +50,11 @@ void onlineChatHappened( OnlineChatChannel channel, const UnicodeString &text );
 /// what else opens over the page closes the chat, and closes itself while the chat is open
 Bool onlineChatOpen( void );
 void onlineChatClose( void );
+/// opened on that channel
+void onlineChatShow( OnlineChatChannel channel );
+/// where the line stands: the page's place, left of the open room's bar and over its dark, or not at all
+enum OnlineChatPlace { ONLINE_CHAT_ON_PAGE, ONLINE_CHAT_BY_ROOM, ONLINE_CHAT_AWAY };
+void onlineChatStand( OnlineChatPlace place );
 
 /// no chat room is held and joinBestGroupRoom would ask for one: its answer comes.  Else none ever would
 Bool onlineChatRoomToJoin( void );

@@ -4949,10 +4949,6 @@ TOOLTIP:OnlinePlayerInfo
 "\n %d wins/%d losses"
 END
 
-TOOLTIP:OnlineStagingPlayerInfo
-"\n Ping: %d ms \n %d wins/%d losses \n %d disconnects \n Favorite army: %ls"
-END
-
 // A vehicle transport's Evacuate asks for a spot, the transport goes there and empties; Alt empties it where it stands
 CONTROLBAR:ToolTipEvacuateAt
 "Go to the chosen spot and order all units to exit\nAlt or press again: unload here"
@@ -7984,10 +7980,6 @@ GUI:RuleBadgeProRules
 "Pro Rules"
 END
 
-GUI:RuleBadgeOrigArmies
-"Orig. Armies"
-END
-
 GUI:RoomPlayersTab
 "PLAYERS"
 END
@@ -10505,10 +10497,6 @@ GUI:FriendInviteTitle
 "Invite"
 END
 
-GUI:FriendLeaveRoom
-"Leave this room to join?"
-END
-
 GUI:FriendError
 "That did not go through."
 END
@@ -10900,6 +10888,75 @@ END
 
 GUI:ChatPartyLeft
 "%s left the party"
+END
+
+// The custom game's room, a side bar over the online pages (OnlineRoom.cpp, RoomPanel.cpp)
+GUI:RoomWord
+"Room"
+END
+
+GUI:RoomLeave
+"Leave room"
+END
+
+GUI:RoomLeaveHost
+"The room closes for everybody in it."
+END
+
+GUI:RoomLeaveGuest
+"You give up your seat in this room."
+END
+
+GUI:RoomStay
+"Stay"
+END
+
+GUI:RoomRemove
+"Remove from room"
+END
+
+GUI:RoomProfile
+"Profile"
+END
+
+GUI:RoomMessage
+"Message"
+END
+
+GUI:RoomFindMap
+"Find a map"
+END
+
+GUI:RoomHowMany
+"How many"
+END
+
+GUI:RoomTeams
+"Teams"
+END
+
+GUI:RoomAlone
+"Everyone alone"
+END
+
+GUI:RoomEmptySeats
+"Empty seats"
+END
+
+GUI:RoomLeftOpen
+"Left open"
+END
+
+GUI:RoomMixedAI
+"Mixed AI"
+END
+
+GUI:ChatRoomJoined
+"%s joined the room"
+END
+
+GUI:ChatRoomLeft
+"%s left the room"
 END
 
 GUI:OnlineHubParty

@@ -80,6 +80,7 @@
 #include "GameClient/OnlineChat.h"
 #include "GameClient/OnlineHome.h"
 #include "GameClient/OnlinePlay.h"
+#include "GameClient/OnlineRoom.h"
 #include "GameClient/ScoreScreenLayout.h"
 #include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
@@ -1392,14 +1393,14 @@ static void openTab( UIStyle::OnlineTab tab )
 	TheShell->push( AsciiString( UIStyle::onlineTabScreen( tab ) ) );
 }
 
-/// Custom games needs a chat room.  The hub has joined one for its chat line as a rule, and the lobby goes up at
-/// once; else it goes up when the join answers (WOLWelcomeMenuUpdate), and until then only Main Menu answers a
-/// click.  Its tab waits for the room list, greyed.  FALSE when no lobby comes
+/// Custom games needs a chat room, or the game's room he sits in.  The hub has joined one for its chat line as a rule,
+/// and the lobby goes up at once; else it goes up when the join answers (WOLWelcomeMenuUpdate), and until then only
+/// Main Menu answers a click.  Its tab waits for the room list, greyed.  FALSE when no lobby comes
 static Bool joinRoom( void )
 {
 	if (!s_controlsLive)
 		return FALSE;
-	if (TheGameSpyInfo->getCurrentGroupRoom() != 0)
+	if (TheGameSpyInfo->getCurrentGroupRoom() != 0 || onlineRoomLive())
 	{
 		openTab( UIStyle::ONLINE_TAB_CUSTOM );
 		return TRUE;
@@ -1432,6 +1433,7 @@ static void hubLeave( UIStyle::OnlineTab to )
 static void logOut( void )
 {
 	closeUnitPanel( FALSE );		// while there is still an account to keep the pick for
+	onlineRoomLeave();
 	if (TheGameSpyPeerMessageQueue)
 	{
 		PeerRequest req;
@@ -1967,7 +1969,7 @@ static void coopContinueNo( void )
 	 its room then asking the partner; the partner is asked about that host's co-op invite in a centred box. */
 static void continueCoop( void )
 {
-	if (!CoopContinueLive() || !s_controlsLive || s_coopAwaited || s_coopAskFrom != 0)
+	if (!CoopContinueLive() || !s_controlsLive || s_coopAwaited || s_coopAskFrom != 0 || onlineRoomLive())
 		return;
 	// the server's gate reads the site: wait for its mission{} on our win, or the room is refused as locked
 	if (!OnlineMissionStored( TheCoopPick.campaign, TheCoopPick.mission ))
@@ -1975,7 +1977,7 @@ static void continueCoop( void )
 	if (TheCoopContinue.host)
 	{
 		if (!TheCoopContinue.invited)
-			hostCoopRoom();		// the room's init asks the partner (WOLGameSetupMenu)
+			hostCoopRoom();		// the room asks the partner as it opens (OnlineRoom.cpp)
 		return;
 	}
 	std::vector<OnlineInvite> invites;
@@ -2016,13 +2018,9 @@ static void takeCoopRoom( const PeerResponse &resp )
 		return;
 	}
 	if (hosted)
-	{
 		TheGameSpyInfo->markAsStagingRoomHost();
-		TheGameSpyInfo->setGameOptions();
-	}
-	buttonPushed = TRUE;
-	TheCoopRoomComing = TRUE;
-	TheShell->push( "Menus/GameSpyGameOptionsMenu.wnd" );
+	onlineRoomEnter( TRUE );
+	holdForCoop( FALSE );
 }
 
 static void mpRelease( Int x, Int y )
@@ -2253,7 +2251,7 @@ void WOLWelcomeMenuGoToMainMenu( void )
 	s_mainMenuAsked = TRUE;
 }
 
-static void leaveForMainMenu( void )
+static void leaveForMainMenu( Int )
 {
 	logOut();
 	buttonPushed = TRUE;
@@ -2498,7 +2496,7 @@ void WOLWelcomeMenuUpdate( WindowLayout * layout, void *userData)
 		if (s_mainMenuAsked)
 		{
 			s_mainMenuAsked = FALSE;
-			leaveForMainMenu();
+			leaveForMainMenu( 0 );
 			return;
 		}
 
@@ -2510,7 +2508,7 @@ void WOLWelcomeMenuUpdate( WindowLayout * layout, void *userData)
 		Int allowedMessages = TheGameSpyInfo->getMaxMessagesPerUpdate();
 		Bool sawImportantMessage = FALSE;
 		PeerResponse resp;
-		while (allowedMessages-- && !sawImportantMessage && TheGameSpyPeerMessageQueue->getResponse( resp ))
+		while (allowedMessages-- && !sawImportantMessage && onlinePlayNext( resp ))
 		{
 			switch (resp.peerResponseType)
 			{
@@ -2730,7 +2728,7 @@ WindowMsgHandledType WOLWelcomeMenuSystem( GameWindow *window, UnsignedInt msg,
 
 				if ( controlID == buttonBackID )
 				{
-					leaveForMainMenu();
+					onlinePlayLeaveRoom( leaveForMainMenu, 0 );
 				}
 				else if (controlID == buttonMyInfoID )
 				{

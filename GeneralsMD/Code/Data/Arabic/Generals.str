@@ -18849,10 +18849,6 @@ TOOLTIP:OnlinePlayerInfo
 "\n فوز: %d / خسارة: %d"
 END
 
-TOOLTIP:OnlineStagingPlayerInfo
-"\n البنغ: %d ms \n فوز: %d / خسارة: %d \n انقطاعات الاتصال: %d \n الجيش المفضّل: %ls"
-END
-
 CONTROLBAR:ToolTipEvacuateAt
 "الذهاب إلى المكان المختار وإنزال كل الوحدات\nAlt أو ضغطة ثانية: الإنزال هنا"
 END
@@ -21773,10 +21769,6 @@ GUI:RuleBadgeProRules
 "قواعد المحترفين"
 END
 
-GUI:RuleBadgeOrigArmies
-"الجيوش الأصلية"
-END
-
 GUI:RoomPlayersTab
 "اللاعبون"
 END
@@ -23997,10 +23989,6 @@ GUI:FriendInviteTitle
 "دعوة"
 END
 
-GUI:FriendLeaveRoom
-"هل تريد مغادرة هذه الغرفة للانضمام؟"
-END
-
 GUI:FriendError
 "تعذّر تنفيذ ذلك."
 END
@@ -24383,6 +24371,74 @@ END
 
 GUI:ChatPartyLeft
 "غادر %s المجموعة"
+END
+
+GUI:RoomWord
+"الغرفة"
+END
+
+GUI:RoomLeave
+"مغادرة الغرفة"
+END
+
+GUI:RoomLeaveHost
+"ستُغلق الغرفة لكل من فيها."
+END
+
+GUI:RoomLeaveGuest
+"ستتخلى عن مقعدك في هذه الغرفة."
+END
+
+GUI:RoomStay
+"البقاء"
+END
+
+GUI:RoomRemove
+"إخراج"
+END
+
+GUI:RoomProfile
+"الملف الشخصي"
+END
+
+GUI:RoomMessage
+"رسالة"
+END
+
+GUI:RoomFindMap
+"ابحث عن خريطة"
+END
+
+GUI:RoomHowMany
+"كم لاعبًا"
+END
+
+GUI:RoomTeams
+"الفرق"
+END
+
+GUI:RoomAlone
+"كل لاعب وحده"
+END
+
+GUI:RoomEmptySeats
+"المقاعد الفارغة"
+END
+
+GUI:RoomLeftOpen
+"تبقى مفتوحة"
+END
+
+GUI:RoomMixedAI
+"ذكاء متنوع"
+END
+
+GUI:ChatRoomJoined
+"دخل %s الغرفة"
+END
+
+GUI:ChatRoomLeft
+"غادر %s الغرفة"
 END
 
 GUI:OnlineHubParty

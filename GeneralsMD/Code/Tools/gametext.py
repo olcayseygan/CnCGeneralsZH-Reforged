@@ -307,6 +307,8 @@ LAYOUT_DIRS = [os.path.join(RUN, "Window"), os.path.join(_CODE, "Data", "Window"
 RETIRED_LAYOUTS = {
     "menus/optionsmenu.wnd": "Shell::optionsLayoutFile() opens OptionsMenuClassic.wnd, the GameSpy overlay too",
     "menus/wolquickmatchmenu.wnd": "Quick Match is OnlinePlay.cpp's side bar",
+    "menus/gamespygameoptionsmenu.wnd": "an online room is RoomPanel.cpp's side bar",
+    "menus/wolmapselectmenu.wnd": "its map is picked on RoomPanel.cpp's map page",
 }
 LABEL_CONTROLS = ("PUSHBUTTON", "CHECKBOX", "RADIOBUTTON", "COMBOBOX")
 SETTINGS_LAYOUTS = ("menus/optionsmenuclassic.wnd",)

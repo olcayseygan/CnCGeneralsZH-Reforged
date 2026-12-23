@@ -36,6 +36,16 @@ CREATE ROOM asks which mode you want and opens the room. The people in the lobby
 
 A Deathmatch room used to be called a Classic one when you named it. It says Deathmatch now.
 
+## A room you can walk about with
+
+Hosting or joining a custom game used to take you off the online pages and into a screen of its own. The room is now a bar down the right side, over whatever page you were on. Fold it away with Esc or the arrow on its edge and it goes on without you looking: people come and take their seats, and PLAY reads ROOM with the room's name and how many are in it. So you can look somebody up on the ladder while you wait for the sixth player, and one click brings the bar back.
+
+Everyone in the room stands in one list under their team, with their army, ping and tick. The rows keep their size when there are 32 of them and the list scrolls. Click your own row, or a computer's if you host, and a card opens beside it with all twelve armies as portraits, the colours, the teams and the handicap. A click on another player's row gives you his profile, a message to him and a friend request, and the host can remove him there. An empty seat takes you with one click, or a computer or an invited friend with another.
+
+The host's map and rules open the same way, to the left of the bar, and guests can open them too to read what they are about to play. The map page shows the starts of the map and lets you click your own, and it has a search. The rules page has four sets to pick with one click: Standard, Pro, 10 minutes of peace and 50K chaos. On the players page the host says how many play and in what teams, and what fills the seats nobody took, which saves clicking through thirty of them.
+
+The room's talk is in the chat line at the foot with the party and General beside it.
+
 ## Your own unit stands behind the online home
 
 The online home used to hang over the main menu's backdrop. Now the unit you have built most is behind it, live and on the move. The land goes by out of focus: desert, meadow or snow, with its side's base, villages, woods and burnt out trucks along the way, drawn by lot on every visit. An Overlord carries its gatling, runs on turning tracks and looks about for targets, with dust hanging in the air behind it. A Ranger walks, and his feet stay where he sets them down.

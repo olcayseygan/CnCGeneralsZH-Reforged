@@ -1006,16 +1006,6 @@ void GameSpyStagingRoom::launchGame( void )
 
 void GameSpyStagingRoom::reset(void)
 {
-#ifdef DEBUG_LOGGING
-	if (this == TheGameSpyGame)
-	{
-		WindowLayout *theLayout = TheShell->findScreenByFilename("Menus/GameSpyGameOptionsMenu.wnd");
-		if (theLayout)
-		{
-			DEBUG_LOG(("Resetting TheGameSpyGame on the game options menu!\n"));
-		}
-	}
-#endif
 	/* A room is a custom game until the Quick Match marks it, after the enterGame that called this.
 		 Without it the flag outlived the match on TheGameSpyGame, and the next room hosted or joined on
 		 the same sign-in scored as ranked.  Before GameInfo::reset, which takes the game speed from it. */

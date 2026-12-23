@@ -170,6 +170,7 @@ static int GetSystemMetrics( int which )
 #include "GameClient/AllyViews.h"
 #include "GameNetwork/GameInfo.h"
 #include "GameNetwork/GUIUtil.h"
+#include "GameClient/RoomPanel.h"
 #include "GameNetwork/GameSpy/StagingRoomGameInfo.h"
 #include <float.h>
 #include "GameClient/Water.h"
@@ -30066,6 +30067,122 @@ TEST(room_rules_read_back_what_was_set_and_presets_know_themselves)
 	TheWritableGlobalData = saved;
 }
 
+/* The Players page's ways to divide so many players: each holds them all, no two are the same, the even ones come
+	 first and everyone alone last. */
+TEST(room_shapes_seat_everybody_once_and_end_on_everyone_alone)
+{
+	for( Int seats = 2; seats <= MAX_SLOTS; ++seats )
+	{
+		const std::vector<LobbyPreset> shapes = RoomShapes( seats );
+		for( size_t i = 0; i < shapes.size(); ++i )
+		{
+			CHECK_EQ( LobbyPresetSeats( shapes[ i ] ), seats );
+			CHECK( !shapes[ i ].freeForAll || i + 1 == shapes.size() );
+			for( size_t other = 0; other < i; ++other )
+				CHECK( !std::equal( std::begin( shapes[ i ].teams ), std::end( shapes[ i ].teams ), std::begin( shapes[ other ].teams ) ) );
+		}
+	}
+	const std::vector<LobbyPreset> six = RoomShapes( 6 );
+	CHECK_EQ( (Int)six.size(), 3 );
+	CHECK( six[ 0 ].teams[ 0 ] == six[ 0 ].teams[ 1 ] );
+	CHECK( six[ 2 ].freeForAll );
+}
+
+struct LabelsAsText : public GameTextInterface
+{
+	AsciiStringVec none;
+	void init( void ) override {}
+	void reset( void ) override {}
+	void update( void ) override {}
+	UnicodeString fetch( const Char *label, Bool * = NULL ) override
+	{
+		// two forms of the words, as a language that declines them lists
+		UnicodeString text( u"Another form|" ), name;
+		name.translate( AsciiString( label ) );
+		text.concat( name );
+		return text;
+	}
+	UnicodeString fetch( AsciiString label, Bool *exists = NULL ) override { return fetch( label.str(), exists ); }
+	AsciiStringVec& getStringsWithLabelPrefix( AsciiString ) override { return none; }
+	void initMapStringFile( const AsciiString& ) override {}
+};
+
+/// a seat that changes team trades with that team's open seat, so no team grows while one of its seats stands empty
+TEST(a_seat_moved_to_a_team_trades_with_its_open_seat)
+{
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	LabelsAsText labels;
+	GameTextInterface *const before = TheGameText;
+	TheGameText = &labels;		// an open seat is named
+	SkirmishGameInfo game;
+	game.init();
+	for( Int seat = 0; seat < 4; ++seat )
+	{
+		game.getSlot( seat )->setState( seat < 2 ? SLOT_BRUTAL_AI : SLOT_OPEN );
+		game.getSlot( seat )->setTeamNumber( seat % 2 );
+	}
+	RoomSeatToTeam( &game, 0, 1 );
+	CHECK_EQ( game.getConstSlot( 0 )->getTeamNumber(), 1 );
+	CHECK_EQ( game.getConstSlot( 1 )->getTeamNumber(), 1 );
+	CHECK_EQ( game.getConstSlot( 2 )->getTeamNumber(), 0 );
+	CHECK_EQ( game.getConstSlot( 3 )->getTeamNumber(), 0 );
+	RoomSeatToTeam( &game, 1, 2 );		// nobody's seat stands open there: he goes alone
+	CHECK_EQ( game.getConstSlot( 1 )->getTeamNumber(), 2 );
+	CHECK_EQ( game.getConstSlot( 2 )->getTeamNumber(), 0 );
+
+	TheGameText = before;
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
+}
+
+/** A click on a start: the host's goes to him, then to his computers in turn, and a click on one of his gives it
+	* up to the next without; nobody takes another player's.  A guest has his own seat alone. */
+TEST(a_start_spot_goes_round_the_seats_of_the_one_who_clicks)
+{
+	enum { HOST_IP = 1, GUEST_IP = 2 };
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+
+	SkirmishGameInfo game;
+	game.init();
+	game.enterGame();
+	game.setLocalIP( HOST_IP );
+	game.getSlot( 0 )->setState( SLOT_PLAYER, UnicodeString( u"Host" ), HOST_IP );
+	game.getSlot( 1 )->setState( SLOT_BRUTAL_AI );
+	game.getSlot( 2 )->setState( SLOT_PLAYER, UnicodeString( u"Guest" ), GUEST_IP );
+	const auto click = [ &game ]( Int spot )
+	{
+		const std::vector<RoomStartPick> picks = RoomStartPicks( &game, spot );
+		for( size_t i = 0; i < picks.size(); ++i )
+			game.getSlot( picks[ i ].seat )->setStartPos( picks[ i ].spot );
+	};
+
+	click( 0 );
+	CHECK_EQ( game.getConstSlot( 0 )->getStartPos(), 0 );
+	click( 1 );
+	CHECK_EQ( game.getConstSlot( 1 )->getStartPos(), 1 );
+	click( 1 );
+	CHECK_EQ( game.getConstSlot( 1 )->getStartPos(), -1 );
+	click( 0 );
+	CHECK_EQ( game.getConstSlot( 0 )->getStartPos(), -1 );
+	CHECK_EQ( game.getConstSlot( 1 )->getStartPos(), 0 );
+
+	game.getSlot( 2 )->setStartPos( 3 );
+	click( 3 );
+	CHECK_EQ( game.getConstSlot( 2 )->getStartPos(), 3 );
+
+	game.setLocalIP( GUEST_IP );
+	click( 0 );
+	CHECK_EQ( game.getConstSlot( 1 )->getStartPos(), 0 );
+	click( 2 );
+	CHECK_EQ( game.getConstSlot( 2 )->getStartPos(), 2 );
+	CHECK_EQ( game.getConstSlot( 0 )->getStartPos(), -1 );
+
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
+}
+
 #include "GameNetwork/LANAPI.h"
 
 /* The shortest name each human seat keeps in an options string built for the LAN budget. */
@@ -37924,24 +38041,7 @@ TEST(lobby_change_log_diffs_rules_and_slots)
 
 TEST(build_card_words_leave_out_what_the_figures_say)
 {
-	struct LabelsAsText : public GameTextInterface
-	{
-		AsciiStringVec none;
-		void init( void ) override {}
-		void reset( void ) override {}
-		void update( void ) override {}
-		UnicodeString fetch( const Char *label, Bool * = NULL ) override
-		{
-			// two forms of the words, as a language that declines them lists
-			UnicodeString text( u"Another form|" ), name;
-			name.translate( AsciiString( label ) );
-			text.concat( name );
-			return text;
-		}
-		UnicodeString fetch( AsciiString label, Bool *exists = NULL ) override { return fetch( label.str(), exists ); }
-		AsciiStringVec& getStringsWithLabelPrefix( AsciiString ) override { return none; }
-		void initMapStringFile( const AsciiString& ) override {}
-	} labels;
+	LabelsAsText labels;
 	GameTextInterface *const before = TheGameText;
 	TheGameText = &labels;
 

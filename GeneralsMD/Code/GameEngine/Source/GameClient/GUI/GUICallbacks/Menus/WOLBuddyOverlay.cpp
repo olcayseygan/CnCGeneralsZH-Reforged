@@ -2383,7 +2383,6 @@ static const Int TOAST_KEY_TOP = 270;
 static const Int TOAST_KEY_WIDTH = 150;
 
 static const char *const SCREEN_LOBBY = "Menus/WOLCustomLobby.wnd";
-static const char *const SCREEN_ROOM = "Menus/GameSpyGameOptionsMenu.wnd";
 static const char *const SCREEN_SCORE = "Menus/ScoreScreen.wnd";
 static const char *const SCREEN_HUB = "Menus/WOLWelcomeMenu.wnd";
 static const char *const SCREEN_LADDER = "Menus/WOLLadderScreen.wnd";
@@ -2405,10 +2404,9 @@ struct FriendsJoin
 	Int from;
 	Int game;
 	UnsignedInt until;
-	Bool asking;							///< the room's "Leave this room?" is up
 	WindowLayout *pressedOn;	///< the screen whose way out was pressed already
 };
-static FriendsJoin s_join = { 0, 0, 0, FALSE, NULL };
+static FriendsJoin s_join = { 0, 0, 0, NULL };
 
 static WindowLayout *topScreen( void )
 {
@@ -2629,18 +2627,6 @@ static void updateToast( GameWindow *parent )
 		keyRight - TOAST_KEY_WIDTH - UIStyle::BOX_KEY_GAP, TOAST_KEY_TOP + UIStyle::BOX_KEY_HEIGHT ) );
 }
 
-static void leaveRoomYes( void )
-{
-	s_join.asking = FALSE;
-	s_join.until = Clock_Milliseconds() + JOIN_WAIT_MS;
-}
-
-static void leaveRoomNo( void )
-{
-	s_join.asking = FALSE;
-	s_join.game = 0;		// the toast comes back while the invite lasts
-}
-
 static Int s_partyInviter = 0;		///< whose party JOIN was pressed for
 
 /// a party's invite is taken where it stands, the hub shows the party
@@ -2682,13 +2668,7 @@ static void startJoin( Int game )
 	s_join.game = game;
 	s_join.until = Clock_Milliseconds() + JOIN_WAIT_MS;
 	s_join.pressedOn = NULL;
-	s_join.asking = FALSE;
 	DEBUG_LOG(("ONLINE INVITE screen join from=%d game=%d\n", s_join.from, s_join.game));
-	if( topIs( SCREEN_ROOM ) && TheGameSpyInfo && TheGameSpyInfo->getCurrentStagingRoomID() != 0 )
-	{
-		s_join.asking = TRUE;
-		GSMessageBoxYesNo( TheGameText->fetch( "GUI:FriendInviteTitle" ), TheGameText->fetch( "GUI:FriendLeaveRoom" ), leaveRoomYes, leaveRoomNo );
-	}
 }
 
 static void declineInvite( void )
@@ -2755,11 +2735,11 @@ static void joinCoopFromHub( const OnlineInvite &invite )
 	DEBUG_LOG(("ONLINE INVITE coop join sent from=%d host=%s game=%d\n", invite.from, invite.nick.str(), invite.game));
 }
 
-/// a JOIN carried a screen nearer the lobby (the hub for a co-op room): the room left, the end screen
-/// closed, the Custom or Home tab taken
+/// a JOIN carried a screen nearer the lobby (the hub for a co-op room): the end screen closed, the Custom or Home
+/// tab taken
 static void stepJoin( void )
 {
-	if( s_join.game == 0 || s_join.asking )
+	if( s_join.game == 0 )
 		return;
 	if( Clock_Milliseconds() > s_join.until )
 	{
@@ -2795,9 +2775,7 @@ static void stepJoin( void )
 	if( top == s_join.pressedOn )
 		return;		// its way out is pressed; the next screen is on its way
 	const char *key = NULL;
-	if( topIs( SCREEN_ROOM ) )
-		key = "GameSpyGameOptionsMenu.wnd:ButtonBack";
-	else if( topIs( SCREEN_SCORE ) )
+	if( topIs( SCREEN_SCORE ) )
 		key = "ScoreScreen.wnd:ButtonOk";
 	else if( topIs( SCREEN_HUB ) )
 		key = "WOLWelcomeMenu.wnd:TabCustom";

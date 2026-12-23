@@ -8845,10 +8845,6 @@ TOOLTIP:StagingPlayerInfo
 "\n Регіон: %ls \n Пінг: %d мс \n %d перемог/%d поразок \n %d відключень \n Улюблена армія: %ls"
 END
 
-TOOLTIP:OnlineStagingPlayerInfo
-"\n Пінг: %d мс \n %d перемог/%d поразок \n %d відключень \n Улюблена армія: %ls"
-END
-
 TOOLTIP:OnlinePlayerInfo
 "\n перемог: %d / поразок: %d"
 END
@@ -22873,10 +22869,6 @@ GUI:RuleBadgeProRules
 "Про-правила"
 END
 
-GUI:RuleBadgeOrigArmies
-"Ориг. армії"
-END
-
 GUI:RoomPlayersTab
 "ГРАВЦІ"
 END
@@ -25093,10 +25085,6 @@ GUI:FriendInviteTitle
 "Запрошення"
 END
 
-GUI:FriendLeaveRoom
-"Вийти з цієї кімнати, щоб приєднатися?"
-END
-
 GUI:FriendError
 "Не вдалося це зробити."
 END
@@ -25479,6 +25467,74 @@ END
 
 GUI:ChatPartyLeft
 "%s більше не в групі"
+END
+
+GUI:RoomWord
+"Кімната"
+END
+
+GUI:RoomLeave
+"Вийти"
+END
+
+GUI:RoomLeaveHost
+"Кімната закриється для всіх, хто в ній."
+END
+
+GUI:RoomLeaveGuest
+"Ви звільните своє місце в цій кімнаті."
+END
+
+GUI:RoomStay
+"Залишитися"
+END
+
+GUI:RoomRemove
+"Прибрати"
+END
+
+GUI:RoomProfile
+"Профіль"
+END
+
+GUI:RoomMessage
+"Повідомлення"
+END
+
+GUI:RoomFindMap
+"Знайти карту"
+END
+
+GUI:RoomHowMany
+"Скільки місць"
+END
+
+GUI:RoomTeams
+"Команди"
+END
+
+GUI:RoomAlone
+"Кожен за себе"
+END
+
+GUI:RoomEmptySeats
+"Порожні місця"
+END
+
+GUI:RoomLeftOpen
+"Лишити порожнім"
+END
+
+GUI:RoomMixedAI
+"Різний ШІ"
+END
+
+GUI:ChatRoomJoined
+"%s тепер у кімнаті"
+END
+
+GUI:ChatRoomLeft
+"%s більше не в кімнаті"
 END
 
 GUI:OnlineHubParty

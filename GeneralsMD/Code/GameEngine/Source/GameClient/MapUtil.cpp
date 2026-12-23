@@ -1634,6 +1634,8 @@ Image *getMapPreviewImage( AsciiString mapName )
 			image->setUV(&uv);
 			image->setTextureHeight(128);
 			image->setTextureWidth(128);
+			ICoord2D size = { 128, 128 };
+			image->setImageSize(&size);		// UIStyle::coverImage draws nothing of an image without one
 			TheMappedImageCollection->addImage(image);
 		}
 		else

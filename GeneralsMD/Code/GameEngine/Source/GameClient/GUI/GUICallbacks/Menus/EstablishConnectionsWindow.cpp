@@ -73,49 +73,6 @@ static GameWindow *staticPlayer5Status = NULL;
 static GameWindow *staticPlayer6Status = NULL;
 static GameWindow *staticPlayer7Status = NULL;
 
-static const char *layoutFilename = "GameSpyGameOptionsMenu.wnd";
-static const char *parentName = "GameSpyGameOptionsMenuParent";
-static const char *gadgetsToHide[] =
-{
-	"MapWindow",
-	"StaticTextGameName",
-	"StaticTextTeam",
-	"StaticTextHandicap",
-	"StaticTextFaction",
-	"StaticTextColor",
-	"StaticTextPlayers",
-	"TextEntryMapDisplay",
-	"ButtonSelectMap",
-	"ButtonStart",
-	"StaticTextMapPreview",
-	NULL // keep this last
-};
-static const char *perPlayerGadgetsToHide[] =
-{
-	"ComboBoxTeam",
-	"ComboBoxHandicap",
-	"ComboBoxColor",
-	"ComboBoxPlayerTemplate",
-	"ComboBoxAIPersona",
-	"ComboBoxPlayer",
-	"ButtonAccept",
-	"GenericPing",
-	"StaticTextPlayer",
-	"SeatCard",
-	"SeatBar",
-	"SeatSwatch",
-	"SeatTeam",
-	//"ButtonStartPosition",
-	NULL // keep this last
-};
-
-/// a Quick Match has no room under the box
-static void showGameSpyGameOptionsUnderlyingGUIElements( Bool show )
-{
-	if (!TheGameSpyGame->isQMGame())
-		ShowUnderlyingGUIElements( show, layoutFilename, parentName, gadgetsToHide, perPlayerGadgetsToHide );
-}
-
 //-------------------------------------------------------------------------------------------------
 // Establish Connections in the menu language (docs/plans/MENU-REDESIGN.md, package 5; the boxes
 // README's boxes-6): a 720 status box over the room, CONNECTING and how many are ready, a row a
@@ -312,7 +269,6 @@ void ShowEstablishConnectionsWindow( void ) {
 	}
 	establishConnectionsLayout->hide(FALSE);
 	TheWindowManager->winSetFocus(establishConnectionsLayout->getFirstWindow());
-	showGameSpyGameOptionsUnderlyingGUIElements(FALSE);
 }
 
 void HideEstablishConnectionsWindow( void ) {
@@ -327,7 +283,6 @@ void HideEstablishConnectionsWindow( void ) {
 	establishConnectionsLayout->destroyWindows();
 	establishConnectionsLayout->deleteInstance();
 	establishConnectionsLayout = NULL;
-	showGameSpyGameOptionsUnderlyingGUIElements(TRUE);
 }
 
 WindowMsgHandledType EstablishConnectionsControlInput(GameWindow *window, UnsignedInt msg,

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lay the skirmish, LAN and online staging rooms out on one grid, authored at 1920x1080.
+"""Lay the skirmish and LAN rooms out on one grid, authored at 1920x1080.
 
 EA drew the three rooms at 800x600 and the shell stretched them to the screen, x and y apart, so on
 a 16:9 monitor every emblem, start spot and map preview came out a third wider than tall. These
@@ -96,8 +96,8 @@ CONTROL_HEIGHT = 40
 SEAT_ROWS = 16
 SEAT_ROW_PREFIXES = ("ComboBoxPlayer", "ComboBoxColor", "ComboBoxPlayerTemplate", "ComboBoxTeam",
                      "ComboBoxAIPersona", "ComboBoxHandicap")
-# a network room's row has its READY mark too, and the online room's its name and ping light
-NETWORK_ROW_PREFIXES = ("ButtonAccept", "StaticTextPlayer", "GenericPing")
+# the LAN room's row has its READY mark too
+NETWORK_ROW_PREFIXES = ("ButtonAccept",)
 SEAT_SCROLL_UP, SEAT_SCROLL_DOWN, SEAT_SCROLL_SLIDER = "ButtonSeatScrollUp", "ButtonSeatScrollDown", "SliderSeatScroll"
 SEAT_SCROLL = (SEAT_SCROLL_UP, SEAT_SCROLL_DOWN, SEAT_SCROLL_SLIDER)
 SEAT_SCROLL_ART = "ComboBoxTeam1"
@@ -107,14 +107,13 @@ TRACK = (1280, ROW_TOP, 14, SEATS_BOTTOM - ROW_TOP)
 
 # a seat row, seated, open or closed alike (GUIUtil.cpp's LOBBY_ROW_SEAT and placeRoomRow): 56 tall,
 # one line of 40 tall boxes from +8; a computer's level (152 to 292) beside its personality (300 to
-# 444); the online ping light 18 square in the portrait's top right corner (the portrait 96 to 140)
+# 444)
 ROW_PITCH = 56
 ROW_BOX_TOP, ROW_BOX_HEIGHT = 8, 40
 BOX_HEIGHT = 44
 LEVEL_RIGHT = 292
 CELLS = {"player": (152, 444), "army": (460, 780), "colour": (796, 976), "team": (992, 1104),
          "handicap": (1120, 1262)}
-PING, PING_RIGHT, PING_TOP = 18, 139, 7
 
 MAP_TOP = ROW_TOP
 MAP_WIDTH, MAP_HEIGHT = 542, 278
@@ -235,10 +234,6 @@ SEAT_COLUMNS = [
     ("StaticTextTeam", ("ComboBoxTeam",), "team"),
     (HANDICAP_HEADING, (HANDICAP_PREFIX,), "handicap"),
 ]
-# A seat's player name in the online room is a static text over its combo, as EA drew it; the code
-# parks it. The ping light stands on the name's second line.
-GAMESPY_COLUMNS = [(None, ("GenericPing",), "player"),
-                   ("StaticTextPlayers", ("ComboBoxPlayer", "StaticTextPlayer"), "player")] + SEAT_COLUMNS[1:]
 
 # The rules as keys, the owner's pick of 2026-11-28 (v3, "every choice on show"): a grid of cells, two
 # to a row or one across, each its label over its control. A cell is a (label, combo) pair or a check
@@ -277,9 +272,7 @@ RETIRED_CAPTAIN_BOX = "CheckBoxCaptain"
 # The Small Map box (SM, docs/plans/SMALL-MAP-MODE.md in the wrapper) sat after Extreme AI in the network
 # rooms until the owner made it the Nomad mode of the Create Game question the same day.
 RETIRED_SMALL_MAP_BOX = "CheckBoxSmallMap"
-# the skirmish room is the mockup's; the network rooms add peace time and Pro Rules, the online room
-# the two rules its host pins at creation (Record Stats, Original Armies Only) as a sixth row, Extreme AI
-# beside them; the LAN room's four boxes go two and two
+# the skirmish room is the mockup's; the LAN room adds peace time and Pro Rules
 # The Direct Strike room's own two rules, in every room and hidden: its team size (a label and a combo
 # cloned from the game speed row, filled by the code) and Mixed (a box cloned from the unit limit one).
 # The code shows them in a Direct Strike room in place of the rules the mode sets itself, and acts on
@@ -302,16 +295,12 @@ SKIRMISH_GRID = [[GAME_SPEED_DROPDOWN], [CASH, PILE], [TECH, SUPERWEAPONS], [INC
 NETWORK_GRID = [[GAME_SPEED_DROPDOWN, CASH], [PEACE, PILE], [TECH, SUPERWEAPONS], [INCOME, UNIT_LIMIT]]
 LAN_GRID = NETWORK_GRID + [[DAY_NIGHT[0], "CheckBoxProRules", SUPPLY_REGROW[0]],
                            [EXTREME_AI[0], AI_SURRENDER[0], FEARLESS_AI[0]]]
-GAMESPY_GRID = NETWORK_GRID + [[DAY_NIGHT[0], "CheckBoxProRules", SUPPLY_REGROW[0]],
-                               ["CheckBoxUseStats", "CheckBoxLimitArmies", EXTREME_AI[0], AI_SURRENDER[0]],
-                               [FEARLESS_AI[0]]]
 # desktop right column: 2 roomy rows of core rules; the rest live in the categorized RulesModal
 CORE_SKIRMISH_GRID = [[GAME_SPEED_DROPDOWN], [CASH, SUPERWEAPONS]]
 CORE_NETWORK_GRID = [[GAME_SPEED_DROPDOWN, CASH], [SUPERWEAPONS, PEACE]]
 MODAL_ECONOMY = [PILE, TECH, INCOME, SUPPLY_REGROW[0], DAY_NIGHT[0]]
 MODAL_COMBAT_SKIRMISH = [UNIT_LIMIT]
 MODAL_COMBAT_LAN = [UNIT_LIMIT, "CheckBoxProRules"]
-MODAL_COMBAT_ONLINE = [UNIT_LIMIT, "CheckBoxProRules", "CheckBoxLimitArmies", "CheckBoxUseStats"]
 MODAL_AI = [EXTREME_AI[0], AI_SURRENDER[0], FEARLESS_AI[0]]
 # the touch RULES page, four cells a row (GUIUtil.cpp's RULE_TOUCH_*); game speed's keys take two
 TOUCH_SKIRMISH_RULES = [[GAME_SPEED_DROPDOWN, CASH, PILE], [TECH, SUPERWEAPONS, INCOME, UNIT_LIMIT],
@@ -319,9 +308,6 @@ TOUCH_SKIRMISH_RULES = [[GAME_SPEED_DROPDOWN, CASH, PILE], [TECH, SUPERWEAPONS, 
 TOUCH_NETWORK_RULES = [[GAME_SPEED_DROPDOWN, CASH, PEACE], [PILE, TECH, SUPERWEAPONS, INCOME],
                        [UNIT_LIMIT, DAY_NIGHT[0], "CheckBoxProRules", SUPPLY_REGROW[0]]]
 TOUCH_LAN_RULES = TOUCH_NETWORK_RULES + [[EXTREME_AI[0], AI_SURRENDER[0], FEARLESS_AI[0]]]
-# sixteen cells hold the page and the online room has seventeen rules, so Record Stats, greyed and off in every
-# custom online room (the host popup hides it), stays in the hidden rules box and Fearless AI takes its cell
-TOUCH_GAMESPY_RULES = TOUCH_NETWORK_RULES + [["CheckBoxLimitArmies", EXTREME_AI[0], AI_SURRENDER[0], FEARLESS_AI[0]]]
 
 ROOMS = {
     "SkirmishGameOptionsMenu": dict(container="SubParent", rule="Line", title="StaticTextTitle",
@@ -332,11 +318,6 @@ ROOMS = {
                                columns=SEAT_COLUMNS, rules=LAN_GRID, core_rules=CORE_NETWORK_GRID,
                                modal_cols=(MODAL_ECONOMY, MODAL_COMBAT_LAN, MODAL_AI),
                                chat="ListboxChatWindowLanGame", touch_rules=TOUCH_LAN_RULES, seat_rows=SEAT_ROWS),
-    "GameSpyGameOptionsMenu": dict(container="FadeParent", rule="LINE", title="StaticTextGameName",
-                                   columns=GAMESPY_COLUMNS, rules=GAMESPY_GRID, core_rules=CORE_NETWORK_GRID,
-                                   modal_cols=(MODAL_ECONOMY, MODAL_COMBAT_ONLINE, MODAL_AI),
-                                   chat="ListboxChatWindowGameSpyGameSetup", touch_rules=TOUCH_GAMESPY_RULES,
-                                   seat_rows=SEAT_ROWS),
 }
 
 # every window the menu code looks up, besides the per-seat ones in the columns
@@ -598,11 +579,9 @@ def place_seats(layout, spec, seat_zero_player):
                     # in the skirmish room the local player's seat is a text entry, not a combo box
                     name = seat_zero_player
                 control = need(layout, name)
-                if prefix == "GenericPing":
-                    control.place(PING_RIGHT - PING, top + PING_TOP, PING, PING)
-                elif prefix == PERSONA_PREFIX:
+                if prefix == PERSONA_PREFIX:
                     control.place(LEVEL_RIGHT + GAP, top + ROW_BOX_TOP, right - LEVEL_RIGHT - GAP, ROW_BOX_HEIGHT)
-                elif prefix in ("ComboBoxPlayer", "StaticTextPlayer"):
+                elif prefix == "ComboBoxPlayer":
                     control.place(left, top + ROW_BOX_TOP, LEVEL_RIGHT - left, ROW_BOX_HEIGHT)
                 else:
                     control.place(left, top + ROW_BOX_TOP, right - left, ROW_BOX_HEIGHT)
@@ -1080,9 +1059,6 @@ def build(layout, menu):
         win = need(layout, top_win)
         container.children.remove(win)
         container.children.append(win)
-    if menu == "GameSpyGameOptionsMenu":
-        need(layout, "ButtonCommunicator").place(INNER_LEFT + KEY_PITCH, BUTTON_TOP, BUDDIES_WIDTH,
-                                                 BUTTON_HEIGHT)
     return layout
 
 
@@ -1330,7 +1306,7 @@ def touch_problems(menu, desktop_text, lens):
 # selfcheck
 # ---------------------------------------------------------------------------
 
-SEAT_CONTROLS = SEAT_ROW_PREFIXES + ("StaticTextPlayer", "GenericPing", "ButtonAccept", "TextEntryPlayerName")
+SEAT_CONTROLS = SEAT_ROW_PREFIXES + ("ButtonAccept", "TextEntryPlayerName")
 
 
 def placed_by_code(window):
@@ -1344,8 +1320,7 @@ def overlaps(container):
     their tabs."""
     visible = [(short(child), child.rect[:4]) for child in container.children
                if short(child) and "HIDDEN" not in (child.prop("STATUS") or "") and not placed_by_code(child)]
-    swapping = {"PageLobbySettings", "ListboxChatWindowLanGame", "ListboxChatWindowGameSpyGameSetup",
-                "TextEntryChat", "ButtonEmote"}
+    swapping = {"PageLobbySettings", "ListboxChatWindowLanGame", "TextEntryChat", "ButtonEmote"}
     found = []
     for index, (name, (left, top, right, bottom)) in enumerate(visible):
         for other, (other_left, other_top, other_right, other_bottom) in visible[index + 1:]:

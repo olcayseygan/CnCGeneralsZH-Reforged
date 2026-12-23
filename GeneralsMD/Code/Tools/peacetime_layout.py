@@ -1,16 +1,14 @@
 #!/usr/bin/env python3
-"""Put the peace time combo box into the two network lobby layouts.
+"""Put the peace time combo box into the LAN lobby's layout.
 
 Peace time is a host setting like starting cash and the superweapon limit, so it wants a control
-next to those two - in the LAN lobby and the GameSpy staging room, and only those.  The skirmish
+next to those two - in the LAN lobby, and only there.  The skirmish
 lobby has no such box on purpose: a skirmish is played against computer players, and a computer
 player has no peace time.  There was no room left on either option row, so the box is cloned from
 ComboBoxStartingCash (which is how it inherits EA's images, font and colours instead of looking like
 something a tool made) and dropped in the nearest gap:
 
     LanGameOptionsMenu        right of the superweapon checkbox, same row
-    GameSpyGameOptionsMenu    under the option row, which costs the chat listbox 22 pixels -
-                              the only free space on that screen
 
     python bigfile.py extract ../../Run/WindowZH.big "*options*" -o wnd
     python peacetime_layout.py wnd/Window/Menus ../Data/Window/Menus
@@ -41,11 +39,7 @@ PATCH_STR = os.path.join(HERE, "..", "Data", "Patch.str")
 # layout -> where the new box goes, in the layout's own 800x600 creation resolution
 PLACEMENT = {
     "LanGameOptionsMenu":      (616, 332, 134, 24),
-    "GameSpyGameOptionsMenu":  (77, 338, 140, 24),
 }
-
-# the GameSpy screen has no gap at all, so its chat listbox gives up its top edge
-LISTBOX_TOP = ("GameSpyGameOptionsMenu", "ListboxChatWindowGameSpyGameSetup", 366)
 
 # every string the peace time code asks TheGameText for
 STRINGS = [
@@ -71,12 +65,6 @@ def build(layout, menu):
     box.put_prop("TOOLTIPTEXT", '"TOOLTIP:PeaceTime"')
 
     layout.root.parent_of(template).children.append(box)
-
-    if menu == LISTBOX_TOP[0]:
-        listbox = layout.find(LISTBOX_TOP[1])
-        l, t, r, b, cw, ch = listbox.rect
-        listbox.rect = (l, LISTBOX_TOP[2], r, b, cw, ch)
-
     return layout
 
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lay the skirmish, LAN and online map pickers into their room, in place of the seat table.
+"""Lay the skirmish and LAN map pickers into their room, in place of the seat table.
 
 EA drew the three pickers at 800x600 as a see-through strip over the top of the room. On the rooms'
 1920x1080 grid (lobbyroom_layout.py) that strip landed over half the seat table and half the map
@@ -23,8 +23,7 @@ player count from the room, and no New Map button, since every Accept rolls a fr
 
     python mapselect_layout.py <retail Menus dir> <Menus dir out>
 
-reads SkirmishMapSelectMenu.wnd, LanMapSelectMenu.wnd and WOLMapSelectMenu.wnd as WindowZH.big
-ships them. Running it on its own output changes nothing.
+reads SkirmishMapSelectMenu.wnd and LanMapSelectMenu.wnd as WindowZH.big ships them. Running it on its own output changes nothing.
 
     python mapselect_layout.py selfcheck
 
@@ -55,7 +54,6 @@ MENUS = os.path.join(HERE, "..", "Data", "Window", "Menus")
 PICKERS = {
     "SkirmishMapSelectMenu": "SkirmishGameOptionsMenu",
     "LanMapSelectMenu": "LanGameOptionsMenu",
-    "WOLMapSelectMenu": "GameSpyGameOptionsMenu",
 }
 # The Random tab: a map type list and a size row, the row being radio buttons drawn as tabs (the menu
 # code gives them DrawMapListTab). RandomMapTab in GUIUtil.cpp reads these names.

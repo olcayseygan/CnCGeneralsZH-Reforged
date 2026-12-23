@@ -1361,8 +1361,6 @@ Data/Window/Menus/DisconnectScreen.wnd
 Data/Window/Menus/DownloadMenu.wnd
 Data/Window/Menus/EstablishConnectionsScreen.wnd
 Data/Window/Menus/GameModeBox.wnd
-Data/Window/Menus/GameSpyGameOptionsMenu.wnd
-Data/Window/Menus/GameSpyGameOptionsMenuTouch.wnd
 Data/Window/Menus/GameSpyLoginProfile.wnd
 Data/Window/Menus/GameSpyLoginProfileTouch.wnd
 Data/Window/Menus/LanGameOptionsMenu.wnd
@@ -1407,8 +1405,6 @@ Data/Window/Menus/WOLCustomLobby.wnd
 Data/Window/Menus/WOLCustomLobbyTouch.wnd
 Data/Window/Menus/WOLLadderScreen.wnd
 Data/Window/Menus/WOLLadderScreenTouch.wnd
-Data/Window/Menus/WOLMapSelectMenu.wnd
-Data/Window/Menus/WOLMapSelectMenuTouch.wnd
 Data/Window/Menus/WOLWelcomeMenu.wnd
 Data/Window/Menus/WOLWelcomeMenuTouch.wnd
 Data/Window/ReplayControl.wnd
@@ -1690,6 +1686,7 @@ GameEngine/Include/GameClient/ObserverHudLayout.h
 GameEngine/Include/GameClient/OnlineChat.h
 GameEngine/Include/GameClient/OnlineHome.h
 GameEngine/Include/GameClient/OnlinePlay.h
+GameEngine/Include/GameClient/OnlineRoom.h
 GameEngine/Include/GameClient/OnlineSelfLayout.h
 GameEngine/Include/GameClient/OptionsHotkeys.h
 GameEngine/Include/GameClient/ParabolicEase.h
@@ -1701,6 +1698,7 @@ GameEngine/Include/GameClient/ProcessAnimateWindow.h
 GameEngine/Include/GameClient/RadiusDecal.h
 GameEngine/Include/GameClient/RayEffect.h
 GameEngine/Include/GameClient/ReachOverlay.h
+GameEngine/Include/GameClient/RoomPanel.h
 GameEngine/Include/GameClient/ScoreScreenLayout.h
 GameEngine/Include/GameClient/SelectionInfo.h
 GameEngine/Include/GameClient/SelectionPriority.h
@@ -2333,12 +2331,10 @@ GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/SkirmishGameOptionsMenu.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/SkirmishMapSelectMenu.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/WOLBuddyOverlay.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/WOLCustomScoreScreen.cpp
-GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/WOLGameSetupMenu.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/WOLLadderScreen.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/WOLLobbyMenu.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/WOLLocaleSelectPopup.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/WOLLoginMenu.cpp
-GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/WOLMapSelectMenu.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/WOLMessageWindow.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/WOLQMScoreScreen.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/WOLStatusMenu.cpp
@@ -2371,7 +2367,9 @@ GameEngine/Source/GameClient/GUI/MapPicker.cpp
 GameEngine/Source/GameClient/GUI/OnlineChat.cpp
 GameEngine/Source/GameClient/GUI/OnlineHome.cpp
 GameEngine/Source/GameClient/GUI/OnlinePlay.cpp
+GameEngine/Source/GameClient/GUI/OnlineRoom.cpp
 GameEngine/Source/GameClient/GUI/ProcessAnimateWindow.cpp
+GameEngine/Source/GameClient/GUI/RoomPanel.cpp
 GameEngine/Source/GameClient/GUI/Shell/Shell.cpp
 GameEngine/Source/GameClient/GUI/Shell/ShellMenuScheme.cpp
 GameEngine/Source/GameClient/GUI/TouchUI.cpp

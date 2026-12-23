@@ -286,8 +286,6 @@ public:
 
 extern GameSpyInfoInterface *TheGameSpyInfo;
 
-void WOLDisplayGameOptions( void );
-void WOLDisplaySlotList( void );
 Bool GetLocalChatConnectionAddress(AsciiString serverName, UnsignedShort serverPort, UnsignedInt& localIP);
 void SetLobbyAttemptHostJoin(Bool start);
 void SendStatsToOtherPlayers(const GameInfo *game);

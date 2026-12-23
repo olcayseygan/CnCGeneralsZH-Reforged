@@ -243,26 +243,12 @@ extern void WOLLobbyMenuShutdown( WindowLayout *layout, void *userData );
 extern WindowMsgHandledType WOLLobbyMenuSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
 extern WindowMsgHandledType WOLLobbyMenuInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
 
-//  WOL Game Setup Menu ---------------------------------------------------------------------------------
-extern void WOLGameSetupMenuInit( WindowLayout *layout, void *userData );
-extern void WOLGameSetupMenuUpdate( WindowLayout *layout, void *userData );
-extern void WOLGameSetupMenuShutdown( WindowLayout *layout, void *userData );
-extern WindowMsgHandledType WOLGameSetupMenuSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
-extern WindowMsgHandledType WOLGameSetupMenuInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
-
 // WOL Custom Score Screen --------------------------------------------------------------------------------
 extern void WOLCustomScoreScreenInit( WindowLayout *layout, void *userData );
 extern void WOLCustomScoreScreenUpdate( WindowLayout *layout, void *userData );
 extern void WOLCustomScoreScreenShutdown( WindowLayout *layout, void *userData );
 extern WindowMsgHandledType WOLCustomScoreScreenSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
 extern WindowMsgHandledType WOLCustomScoreScreenInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
-
-//  WOL Map Select Overlay ---------------------------------------------------------------------------------
-extern void WOLMapSelectMenuInit( WindowLayout *layout, void *userData );
-extern void WOLMapSelectMenuUpdate( WindowLayout *layout, void *userData );
-extern void WOLMapSelectMenuShutdown( WindowLayout *layout, void *userData );
-extern WindowMsgHandledType WOLMapSelectMenuSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
-extern WindowMsgHandledType WOLMapSelectMenuInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
 
 //  WOL Buddy Overlay ---------------------------------------------------------------------------------
 extern void WOLBuddyOverlayInit( WindowLayout *layout, void *userData );

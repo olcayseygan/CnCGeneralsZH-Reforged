@@ -10834,10 +10834,6 @@ TOOLTIP:OnlinePlayerInfo
 END
 
 
-TOOLTIP:OnlineStagingPlayerInfo
-"\n Ping: %d ms \n %d galibiyet/%d mağlubiyet \n %d bağlantı kopması \n Favori ordu: %ls"
-END
-
 GUI:???
 "Rastgele"
 END
@@ -22177,10 +22173,6 @@ GUI:RuleBadgeProRules
 "Pro Kurallar"
 END
 
-GUI:RuleBadgeOrigArmies
-"Orijinal Ordu"
-END
-
 GUI:RoomPlayersTab
 "OYUNCULAR"
 END
@@ -24659,10 +24651,6 @@ GUI:FriendInviteTitle
 "Davet"
 END
 
-GUI:FriendLeaveRoom
-"Katılmak için bu odadan çıkılsın mı?"
-END
-
 GUI:FriendError
 "İşlem yapılamadı."
 END
@@ -25048,6 +25036,74 @@ END
 
 GUI:ChatPartyLeft
 "%s gruptan ayrıldı"
+END
+
+GUI:RoomWord
+"Oda"
+END
+
+GUI:RoomLeave
+"Odadan ayrıl"
+END
+
+GUI:RoomLeaveHost
+"Oda içindeki herkes için kapanır."
+END
+
+GUI:RoomLeaveGuest
+"Bu odadaki yerini bırakırsın."
+END
+
+GUI:RoomStay
+"Kal"
+END
+
+GUI:RoomRemove
+"Odadan çıkar"
+END
+
+GUI:RoomProfile
+"Profil"
+END
+
+GUI:RoomMessage
+"Mesaj"
+END
+
+GUI:RoomFindMap
+"Harita ara"
+END
+
+GUI:RoomHowMany
+"Kaç kişi"
+END
+
+GUI:RoomTeams
+"Takımlar"
+END
+
+GUI:RoomAlone
+"Herkes tek"
+END
+
+GUI:RoomEmptySeats
+"Boş yerler"
+END
+
+GUI:RoomLeftOpen
+"Açık kalsın"
+END
+
+GUI:RoomMixedAI
+"Karışık YZ"
+END
+
+GUI:ChatRoomJoined
+"%s odaya girdi"
+END
+
+GUI:ChatRoomLeft
+"%s odadan ayrıldı"
 END
 
 GUI:OnlineHubParty

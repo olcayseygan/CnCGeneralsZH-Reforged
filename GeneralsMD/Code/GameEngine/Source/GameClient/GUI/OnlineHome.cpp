@@ -44,6 +44,7 @@
 #include "GameClient/GadgetTextEntry.h"
 #include "GameClient/GlobalLanguage.h"
 #include "GameClient/Image.h"
+#include "GameClient/MapPicker.h"
 #include "GameClient/MapUtil.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/OnlineHome.h"
@@ -766,6 +767,22 @@ void homeNoticeCard( const IRegion2D &at )
 			homeIn( at, 0, (Real)( NOTICE_WORDS + NOTICE_LINE * (Int)i ), 0, 0 ).lo.y, UIStyle::INK );
 }
 
+const Image *homeMapPicture( const AsciiString &map )
+{
+	static std::map< AsciiString, const Image * > s_pictures;
+	static UnsignedInt s_readAt = 0;
+	enum { READ_PACE_MS = 15 };
+	const std::map< AsciiString, const Image * >::const_iterator known = s_pictures.find( map );
+	if (known != s_pictures.end())
+		return known->second;
+	const UnsignedInt now = Clock_Milliseconds();
+	if (now - s_readAt < READ_PACE_MS)
+		return NULL;
+	s_readAt = now;
+	const MapMetaData *data = TheMapCache ? TheMapCache->findMap( map ) : NULL;
+	return s_pictures[ map ] = data ? getMapPreviewImage( data->m_fileName ) : NULL;
+}
+
 UnicodeString homeMapName( const AsciiString &path )
 {
 	AsciiString stem = path;
@@ -774,7 +791,7 @@ UnicodeString homeMapName( const AsciiString &path )
 	if (stem.isEmpty() || stem.startsWithNoCase( "rmg_" ))
 		return TheGameText->fetch( "GUI:Random" );
 	if (const MapMetaData *md = TheMapCache ? TheMapCache->findMap( path ) : NULL)
-		return md->m_displayName;
+		return MapPickerWithoutSeatCount( md->m_displayName );
 	if (stem.endsWithNoCase( ".map" ))
 		for (Int i = 0; i < 4; ++i)
 			stem.removeLastChar();

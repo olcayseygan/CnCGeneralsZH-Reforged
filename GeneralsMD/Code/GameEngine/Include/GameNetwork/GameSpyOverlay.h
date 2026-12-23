@@ -49,7 +49,6 @@ void GSMessageBoxSetText( const UnicodeString &message );	///< new words in the 
 enum GSOverlayType
 {
 	GSOVERLAY_PLAYERINFO,
-	GSOVERLAY_MAPSELECT,
 	GSOVERLAY_BUDDY,
 	GSOVERLAY_PAGE,
 	GSOVERLAY_GAMEOPTIONS,

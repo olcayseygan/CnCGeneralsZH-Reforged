@@ -26,17 +26,19 @@
 // A page attaches to it with five calls:
 //   init       onlinePlayAttach( page ), last, once the page's own windows stand
 //   update     onlinePlayTick() on every pass the page is the shell's top and showing; and either the page reads
-//              the peer queue itself and hands onlinePlayTake every response it has no case of its own for, or it
-//              calls onlinePlayPump() and reads none of it
+//              the peer queue itself through onlinePlayNext, which keeps the room's own from it, and hands
+//              onlinePlayTake every response it has no case of its own for, or it calls onlinePlayPump() and reads
+//              none of it
 //   GWM_CHAR   Escape first goes to onlinePlayEscape(), which says whether it closed something
 //   shutdown   onlinePlayDetach(), before the page's windows go
 // The module makes its windows under the page's parent, so nothing of it is in a master (Tools/online_layout.py);
 // a page keeps the room of PLAY free, and its right column ends at onlinePlayColumnFoot().  The chat line stands with
 // it, at the place the page gives (OnlinePlayPage::chatAt); OnlineChat.h says how it gets another channel.
 //
-// A page's own key in PLAY's place (SIGN IN, READY, START) is onlinePlaySetKey.  A key that starts or joins a game
-// does it through onlinePlayStart, which asks first where that gives up the held seat.  A page that loses something
-// when it is left (a room, a setup not saved) asks with onlinePlayAsk before it goes.
+// A page's own key in PLAY's place (SIGN IN) is onlinePlaySetKey.  A key that starts or joins a game does it through
+// onlinePlayStart, which asks first where that gives up the held seat or the room he sits in (OnlineRoom.h: it goes
+// from tab to tab with him too, and PLAY reads ROOM meanwhile).  A page that loses something when it is left (a
+// setup not saved) asks with onlinePlayAsk before it goes.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 #pragma once
@@ -88,6 +90,7 @@ private:
 };
 void onlinePlayAttach( const OnlinePlayPage &page );
 void onlinePlayTick( void );
+Bool onlinePlayNext( PeerResponse &resp );		///< the next response that is not the room's.  FALSE: none, or a match loads
 Bool onlinePlayTake( const PeerResponse &resp );		///< TRUE: it was the module's, and the page reads no more this pass
 void onlinePlayTakeDisconnect( const PeerResponse &resp );		///< the connection's end: its box, and off to the home
 void onlinePlayPump( void );
@@ -123,8 +126,10 @@ struct OnlinePlayQuestion
 	OnlinePlayQuestion() : pressGo( NULL ), pressStay( NULL ), index( 0 ) {}
 };
 void onlinePlayAsk( const OnlinePlayQuestion &question );
-/// go at once, or when the player gave up the seat held for him
+/// go at once, or when the player gave up the seat held for him or his room
 void onlinePlayStart( HomePress go, Int index );
+/// the same for what only his room stands in the way of
+void onlinePlayLeaveRoom( HomePress go, Int index );
 /// the seconds he may still stay away before a ranked match is the opponent's (ConnectionManager's FORFEIT_FRAMES),
 /// -1 where nobody counts them
 enum { ONLINE_SEAT_HELD_SECONDS = 5 * 60 };
@@ -140,14 +145,16 @@ void onlinePlayEndSearch( void );
 
 /// a match is asked for or about to load: nothing else on the page may start
 Bool onlinePlayWaiting( void );
+/// the room's match loads, or did not after all
+void onlinePlayLaunching( Bool launching );
 /// the army picked for Quick Match and the computer: a player template, or PLAYERTEMPLATE_RANDOM
 Int onlinePlayArmy( void );
 /// Play vs AI asked for as its key asks, for the scripts
 void onlinePlayComputer( void );
 /// the connection went: whatever was asked for or searched is over
 void onlinePlayCutOff( void );
-/// while a Quick Match plays, the queue read for a lost connection alone.  The home's update calls it, which is
-/// under whatever page the match began on
+/// while a match plays, the queue read for a lost connection alone.  The home's update calls it, which is under
+/// whatever page the match began on
 void onlinePlayWatchMatch( void );
 
 #endif // _ONLINE_PLAY_H_

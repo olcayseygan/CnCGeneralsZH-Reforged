@@ -178,6 +178,22 @@ public:
 	}
 	Real getRetailForwardSpeed2D() const;											///< calcRetailForwardSpeed along the object's 2d direction vector
 
+	/**
+		vel after the nose swung from the unit direction before to after and took its own speed along.
+		What was sideways to the nose stays sideways, less what the swing turned across it, so a turn
+		never adds speed. A static for the same reason as calcForwardSpeed; z is left alone.
+	*/
+	static Coord3D calcTurnedVelocity( const Coord3D& vel, const Coord3D& before, const Coord3D& after )
+	{
+		Real forward = vel.x * before.x + vel.y * before.y;
+		Real sideways = (vel.y * before.x - vel.x * before.y) * (before.x * after.x + before.y * after.y);
+		Coord3D turned;
+		turned.x = forward * after.x - sideways * after.y;
+		turned.y = forward * after.y + sideways * after.x;
+		turned.z = vel.z;
+		return turned;
+	}
+
 	ObjectID getCurrentOverlap() const;					///< return object(s) being overlapped
 	ObjectID getPreviousOverlap() const;					///< return object(s) that were overlapped last frame
 	ObjectID getLastCollidee() const;					///< return object that was last collided with... can be quite old

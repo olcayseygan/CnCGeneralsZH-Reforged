@@ -1967,17 +1967,21 @@ void Locomotor::turnVehicle(Object* obj, PhysicsBehavior *physics, Real yaw)
 	/* Treads and tyres grip: the speed along the nose turns with it. Left alone, physics kept it on
 		 the old line and only the sideways friction wore it off, so a vehicle turning at speed skidded
 		 wide of where it was steering. A sideways push from a collision is not the vehicle's own speed
-		 and is left to the friction. */
-	Real forward = physics->getForwardSpeed2D();
+		 and is left to the friction.
+
+		 The velocity itself is turned. As a force the turn landed after the sideways friction had read the
+		 old velocity against the new nose and taken the same turn out again, which pushed the walk ahead
+		 of the nose, and the next turn counted that as speed. A soldier knocked to four times his pace
+		 and turning at full TurnRate gained up to a tenth of his speed every frame, ran in a widening
+		 circle and left the map for good. */
 	Coord3D before = *obj->getUnitDirectionVector2D();
 	turnObjAroundLocoPivot(obj, yaw);
-	const Coord3D *after = obj->getUnitDirectionVector2D();
-	Real carry = physics->getMass() * forward;
-	Coord3D force;
-	force.x = carry * (after->x - before.x);
-	force.y = carry * (after->y - before.y);
-	force.z = 0.0f;
-	physics->applyMotiveForce(&force);
+	Coord3D change = PhysicsBehavior::calcTurnedVelocity(*physics->getVelocity(), before, *obj->getUnitDirectionVector2D());
+	change.sub(physics->getVelocity());
+	physics->addVelocityTo(&change);
+	Coord3D stillDriven;
+	stillDriven.zero();
+	physics->applyMotiveForce(&stillDriven);
 	physics->setTurning(yaw > 0.0f ? TURN_POSITIVE : TURN_NEGATIVE);
 }
 

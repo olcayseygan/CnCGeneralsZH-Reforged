@@ -2468,6 +2468,37 @@ TEST(physics_retail_forward_speed_keeps_eas_per_axis_norm)
 	CHECK_NEAR( PhysicsBehavior::calcRetailForwardSpeed( velBack, diag ), -speed * d, 0.01f );
 }
 
+/* Locomotor::turnVehicle carries a soldier's speed round with his nose. One knocked to 6 a frame and
+   turning 25 degrees every frame gained 7 percent a frame out of the turn, and once he was fifty
+   billion feet off the map the route to him never ended and the match hung. */
+TEST(physics_a_turn_carries_the_speed_along_and_never_adds_any)
+{
+	Coord3D east; east.x = 1.0f; east.y = 0.0f; east.z = 0.0f;
+	Coord3D north; north.x = 0.0f; north.y = 1.0f; north.z = 0.0f;
+	Coord3D walk; walk.x = 2.0f; walk.y = 0.0f; walk.z = -1.0f;
+	Coord3D turned = PhysicsBehavior::calcTurnedVelocity( walk, east, north );
+	CHECK_NEAR( turned.x, 0.0f, 0.0001f );
+	CHECK_NEAR( turned.y, 2.0f, 0.0001f );
+	CHECK_NEAR( turned.z, -1.0f, 0.0001f );
+
+	const Real yaw = 0.4364f;
+	const Real knocked = 6.1f;
+	for (Int shove = 0; shove < 16; ++shove)
+	{
+		Real facing = 0.0f;
+		Real shoved = shove * PI / 8;
+		Coord3D vel; vel.x = knocked * Cos( shoved ); vel.y = knocked * Sin( shoved ); vel.z = 0.0f;
+		for (Int frame = 0; frame < 100; ++frame)
+		{
+			Coord3D before; before.x = Cos( facing ); before.y = Sin( facing ); before.z = 0.0f;
+			facing += yaw;
+			Coord3D after; after.x = Cos( facing ); after.y = Sin( facing ); after.z = 0.0f;
+			vel = PhysicsBehavior::calcTurnedVelocity( vel, before, after );
+			CHECK( vel.length() <= knocked + 0.001f );
+		}
+	}
+}
+
 /* CommandXlat.cpp: only the attack key arms force fire. Holding ctrl used to do it too, so a
    ctrl click on the ground shelled the dirt instead of moving. */
 extern Bool CommandXlat_isForceAttackTargeting( Bool forceAttackArmed, Bool attackMoveArmed );

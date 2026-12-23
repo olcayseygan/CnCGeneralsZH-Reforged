@@ -17597,6 +17597,10 @@ GUI:DiplomacyFps
 "FPS"
 END
 
+GUI:InfoStripTps
+"TPS"
+END
+
 GUI:DiplomacyPing
 "Ping"
 END

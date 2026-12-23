@@ -29,6 +29,7 @@
 
 #include "test_harness.h"
 
+#include "captureshader.h"
 #include "ffshader.h"
 
 #include <d3dcommon.h>
@@ -500,6 +501,40 @@ TEST(ffshadercompile_the_stealth_pack_round_trips_through_stealth_unpack)
 	// out of range parts are held in their fields rather than spilling into the next one
 	CHECK_EQ((int)floorf(CombinerShader_Pack_Stealth(0, 5, true, 3.0f) / 16.0f), 1);
 	CHECK_NEAR(CombinerShader_Pack_Stealth(2, -1, false, -1.0f), 32.0f, 0.0001f);
+}
+
+// The capture's four numbers come back out of effect_capture's own arithmetic, done here in float as the
+// GPU does it: the share before and after it is won, the foot, the height and the captor's three bytes.
+TEST(ffshadercompile_the_capture_pack_round_trips_through_effect_capture)
+{
+	const std::string program = CAPTURE_SAMPLING;
+	CHECK(program.find("float won = saturate(DrawEffectParameters.y - 1.0);") != std::string::npos);
+	CHECK(program.find("float height = floor(DrawEffectParameters.z / 1024.0);") != std::string::npos);
+	CHECK(program.find("float red = floor(DrawEffectParameters.w / 65536.0);") != std::string::npos);
+
+	static const int heights[] = { 1, 13, 60, 1000 };
+	static const float feet[] = { 0.0f, 0.0625f, 87.5f, 1023.0f };
+	for (int h = 0; h < (int)(sizeof(heights) / sizeof(heights[0])); ++h) {
+		for (int f = 0; f < (int)(sizeof(feet) / sizeof(feet[0])); ++f) {
+			float packed[4];
+			CaptureShader_Pack(5.0f, 0.25f, 0.0f, feet[f], heights[h], 0xff12c8ffu, packed);
+			const float height = floorf(packed[2] / 1024.0f);
+			CHECK_EQ((int)height, heights[h]);
+			CHECK_NEAR(packed[2] - 1024.0f * height, feet[f], 0.0001f);
+			CHECK_NEAR(packed[1], 0.25f, 0.0001f);
+			const float red = floorf(packed[3] / 65536.0f);
+			const float green = floorf((packed[3] - red * 65536.0f) / 256.0f);
+			CHECK_EQ((int)red, 0x12);
+			CHECK_EQ((int)green, 0xc8);
+			CHECK_EQ((int)(packed[3] - red * 65536.0f - green * 256.0f), 0xff);
+		}
+	}
+
+	// won outranks the share taken, and a foot or a height past its field stays inside it
+	float packed[4];
+	CaptureShader_Pack(5.0f, 1.0f, 0.5f, -20.0f, 5000, 0u, packed);
+	CHECK_NEAR(packed[1], 1.5f, 0.0001f);
+	CHECK_NEAR(packed[2], 1024.0f * 1000.0f, 0.0001f);
 }
 
 // A fire billboard bends its coordinates before the stages sample and burns after them, before the

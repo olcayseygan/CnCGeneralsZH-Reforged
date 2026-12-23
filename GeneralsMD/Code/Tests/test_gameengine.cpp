@@ -2618,6 +2618,37 @@ TEST(physics_retail_forward_speed_keeps_eas_per_axis_norm)
 	CHECK_NEAR( PhysicsBehavior::calcRetailForwardSpeed( velBack, diag ), -speed * d, 0.01f );
 }
 
+/* Locomotor::turnVehicle carries a soldier's speed round with his nose. One knocked to 6 a frame and
+   turning 25 degrees every frame gained 7 percent a frame out of the turn, and once he was fifty
+   billion feet off the map the route to him never ended and the match hung. */
+TEST(physics_a_turn_carries_the_speed_along_and_never_adds_any)
+{
+	Coord3D east; east.x = 1.0f; east.y = 0.0f; east.z = 0.0f;
+	Coord3D north; north.x = 0.0f; north.y = 1.0f; north.z = 0.0f;
+	Coord3D walk; walk.x = 2.0f; walk.y = 0.0f; walk.z = -1.0f;
+	Coord3D turned = PhysicsBehavior::calcTurnedVelocity( walk, east, north );
+	CHECK_NEAR( turned.x, 0.0f, 0.0001f );
+	CHECK_NEAR( turned.y, 2.0f, 0.0001f );
+	CHECK_NEAR( turned.z, -1.0f, 0.0001f );
+
+	const Real yaw = 0.4364f;
+	const Real knocked = 6.1f;
+	for (Int shove = 0; shove < 16; ++shove)
+	{
+		Real facing = 0.0f;
+		Real shoved = shove * PI / 8;
+		Coord3D vel; vel.x = knocked * Cos( shoved ); vel.y = knocked * Sin( shoved ); vel.z = 0.0f;
+		for (Int frame = 0; frame < 100; ++frame)
+		{
+			Coord3D before; before.x = Cos( facing ); before.y = Sin( facing ); before.z = 0.0f;
+			facing += yaw;
+			Coord3D after; after.x = Cos( facing ); after.y = Sin( facing ); after.z = 0.0f;
+			vel = PhysicsBehavior::calcTurnedVelocity( vel, before, after );
+			CHECK( vel.length() <= knocked + 0.001f );
+		}
+	}
+}
+
 /* CommandXlat.cpp: only the attack key arms force fire. Holding ctrl used to do it too, so a
    ctrl click on the ground shelled the dirt instead of moving. */
 extern Bool CommandXlat_isForceAttackTargeting( Bool forceAttackArmed, Bool attackMoveArmed );
@@ -7596,6 +7627,36 @@ TEST(rate_reading_holds_through_jitter_and_follows_a_real_drop)
 	CHECK_EQ( rate.shown, 60 );
 }
 
+TEST(one_percent_low_reads_the_slowest_hundredth_of_five_seconds)
+{
+	const auto play = []( Int pictures, Real ms )
+	{
+		for( Int picture = 0; picture < pictures; picture++ )
+			GameEngine_noteLowPicture( ms, TRUE );
+	};
+
+	/* nothing is shown before a whole window is in */
+	GameEngine_noteLowPicture( 10.0f, FALSE );
+	play( 499, 10.0f );
+	CHECK_EQ( GameEngine_lowFramesPerSecond(), 0 );
+
+	/* an even 100 fps has a low of its own rate, the histogram's quarter of a millisecond under it */
+	play( 1, 10.0f );
+	CHECK_EQ( GameEngine_lowFramesPerSecond(), 98 );
+
+	/* one picture in fifty at 50 ms: the average stays over 90 and the low says 20 */
+	for( Int stutter = 0; stutter < 10; stutter++ )
+	{
+		play( 49, 10.0f );
+		play( 1, 50.0f );
+	}
+	CHECK_EQ( GameEngine_lowFramesPerSecond(), 20 );
+
+	/* the next match does not open on the last one's low */
+	GameEngine_noteLowPicture( 10.0f, FALSE );
+	CHECK_EQ( GameEngine_lowFramesPerSecond(), 0 );
+}
+
 /* ---------------------------------------------------------------------------------------------
    Multiplayer pacing.
 
@@ -11535,6 +11596,41 @@ TEST(radar_shroud_cache_drops_points_off_the_texture)
 	cache.setAlpha( 127, 127, 255 );
 	CHECK( cache.isDirty() );
 	CHECK_EQ( (Int)cache.getAlpha( 127, 127 ), 255 );
+}
+
+TEST(radar_shroud_cache_floor_lays_the_whole_map_in_the_fog_and_lifts_again)
+{
+	RadarShroudCache cache;
+	cache.setSize( 4, 4 );
+	UnsignedInt surface[ 4 * 4 ];
+	cache.setAlpha( 1, 0, 127 );
+	cache.setAlpha( 2, 0, 255 );
+	cache.flushTo( surface, 4 * 4, 4 );
+
+	// the radar goes: ground in sight looks like ground in the fog, the unexplored stays black
+	cache.setFloor( 127 );
+	CHECK( cache.isDirty() );
+	CHECK_EQ( cache.getDirtyMaxX(), 3 );
+	CHECK_EQ( cache.getDirtyMaxY(), 3 );
+	CHECK_EQ( (Int)cache.getAlpha( 0, 0 ), 127 );
+	CHECK_EQ( (Int)cache.getAlpha( 1, 0 ), 127 );
+	CHECK_EQ( (Int)cache.getAlpha( 2, 0 ), 255 );
+	cache.flushTo( surface, 4 * 4, 4 );
+	CHECK_EQ( surface[ 0 ], 127u << 24 );
+	CHECK_EQ( surface[ 2 ], 255u << 24 );
+
+	// asked again every frame, it costs nothing
+	cache.setFloor( 127 );
+	CHECK( !cache.isDirty() );
+
+	// the radar comes back with what the player sees by then
+	cache.setAlpha( 3, 3, 255 );
+	cache.setAlpha( 3, 3, 0 );
+	cache.setFloor( 0 );
+	CHECK( cache.isDirty() );
+	CHECK_EQ( (Int)cache.getAlpha( 0, 0 ), 0 );
+	CHECK_EQ( (Int)cache.getAlpha( 1, 0 ), 127 );
+	CHECK_EQ( (Int)cache.getAlpha( 3, 3 ), 0 );
 }
 
 TEST(radar_shroud_cache_writes_only_the_dirty_rectangle_into_the_surface)

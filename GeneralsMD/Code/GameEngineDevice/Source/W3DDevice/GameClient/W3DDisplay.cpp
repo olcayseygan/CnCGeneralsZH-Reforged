@@ -88,9 +88,6 @@ static void drawFramerateBar(void);
 #include "GameLogic/Object.h"
 #include "GameClient/Keyboard.h"		// TheKeyboard; on Windows WinMain.h brought it too
 #include "Platform/SleepMilliseconds.h"
-#if !defined(_WIN32)
-#include "Platform/RendererName.h"
-#endif
 #include "GameClient/GameText.h"
 #include "GameClient/GameConsole.h"
 #include "GameClient/GraphDraw.h"
@@ -5677,26 +5674,6 @@ static void captureVideoFrame(void)
 void W3DDisplay::toggleMovieCapture(void)
 {
 	WW3D::Toggle_Movie_Capture("Movie",30);
-}
-
-/** Asks the device rather than the switch: a machine that cannot make a Direct3D 11 device carries
-	* on with Direct3D 9 whatever -d3d9 said, and the corner has to name what is actually drawing.
-	* A 64-bit exe names its architecture beside it. */
-const WideChar *W3DDisplay::getRendererName(void) const
-{
-#if defined(_WIN32)
-#if defined(_M_ARM64)
-	return Direct3D11_Is_Active() ? u"DX11 arm64" : u"DX9 arm64";
-#elif defined(_WIN64)
-	return Direct3D11_Is_Active() ? u"DX11 x64" : u"DX9 x64";
-#else
-	return Direct3D11_Is_Active() ? u"DX11" : u"DX9";
-#endif
-#else
-	// Off Windows the picture is drawn by the SDL3 GPU device: its backend, "Metal arm64" or "Vulkan x64",
-	// or "Headless" with no window (Platform/RendererName.h).
-	return PosixRenderer_Name();
-#endif
 }
 
 

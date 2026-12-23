@@ -174,6 +174,14 @@ void W3DLeftHUDDraw( GameWindow *window, WinInstanceData *instData )
 		TheRadar->draw( pos.x + 1, pos.y + 1, size.x - 2, size.y - 2 );
 
 	}  // end else if
+	else if( TheGlobalData->m_hudLayout != HUD_LAYOUT_RETAIL )
+	{
+		// Classic keeps the original's empty box
+		ICoord2D pos, size;
+		window->winGetScreenPosition( &pos.x, &pos.y );
+		window->winGetSize( &size.x, &size.y );
+		TheRadar->drawFogged( pos.x + 1, pos.y + 1, size.x - 2, size.y - 2 );
+	}
 
 }  // end W3DLeftHUDDraw
 

@@ -76,7 +76,6 @@ public:
 	virtual UnsignedInt getRunAhead(void) = 0;												///< Get the current RunAhead value
 	virtual UnsignedInt getFrameRate(void) = 0;												///< Get the current allowed frame rate.
 	virtual UnsignedInt getPacketArrivalCushion(void) = 0;						///< Get the smallest packet arrival cushion since this was last called.
-	virtual UnsignedInt getFramesReady(void) = 0;											///< Frames from the current one whose commands are all in, up to the run-ahead.  For the HUD.
 
 	// Chat functions
 	virtual void sendChat(UnicodeString text, SlotMask playerMask) = 0;		///< Send a chat line using the normal system; playerMask is slots (slotBit)

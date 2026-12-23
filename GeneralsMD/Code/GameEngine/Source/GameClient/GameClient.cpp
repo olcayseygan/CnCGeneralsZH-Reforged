@@ -58,6 +58,7 @@
 #include "GameClient/AircraftEffects.h"
 #include "GameClient/Anim2D.h"
 #include "GameClient/CampaignManager.h"
+#include "GameClient/CaptureLook.h"
 #include "GameClient/ChallengeGenerals.h"
 #include "GameClient/CommandXlat.h"
 #include "GameClient/ControlBar.h"
@@ -574,6 +575,7 @@ void GameClient::reset( void )
 
 	// and so do the aircraft effects' drawable and particle system ids
 	AircraftEffects_reset();
+	CaptureLook_reset();
 
 	// and so does the colour table: it is built out of a roster and a set of alliances that the
 	// next map will not have
@@ -1322,6 +1324,8 @@ void GameClient::update( void )
 	if( wrecksLying > KeptWreck::MOST_HULKS )
 		oldestWreck->takeWreck();
 	GameEngine_notePark( PARK_DRAWREADS, parkStart );
+
+	CaptureLook_update();
 
 	// update all particle systems
 	if( !freezeTime )

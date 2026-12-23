@@ -952,15 +952,21 @@ void onlineColumns( IRegion2D &main, IRegion2D &side )
 	main.hi.y = side.hi.y = boardY( ONLINE_CONTENT_BOTTOM );
 }
 
+PingGrade pingGrade( Int ms )
+{
+	// 300 and 600 are GSConfig's defaults, for a client that has no config yet
+	const Int good = TheGameSpyConfig ? TheGameSpyConfig->getPingCutoffGood() : 300;
+	const Int bad = TheGameSpyConfig ? TheGameSpyConfig->getPingCutoffBad() : 600;
+	return ms < good ? PING_GOOD : ( ms < bad ? PING_MIDDLING : PING_BAD );
+}
+
 const Image *pingImage( Int ms )
 {
 	if( ms < 0 )
 		return NULL;
-	// LobbyPingImage's rule; its images are found only by the lobby's own init.  300 and 600 are
-	// GSConfig's defaults, for a client that has no config yet
-	const Int good = TheGameSpyConfig ? TheGameSpyConfig->getPingCutoffGood() : 300;
-	const Int bad = TheGameSpyConfig ? TheGameSpyConfig->getPingCutoffBad() : 600;
-	return TheMappedImageCollection->findImageByName( ms < good ? "Ping03" : ( ms < bad ? "Ping02" : "Ping01" ) );
+	// LobbyPingImage's rule; its images are found only by the lobby's own init
+	static const char *const LIGHTS[] = { "Ping03", "Ping02", "Ping01" };		// in PingGrade's order
+	return TheMappedImageCollection->findImageByName( LIGHTS[ pingGrade( ms ) ] );
 }
 
 static DisplayString *cachedText( GameFont *font, const UnicodeString &text );

@@ -50,6 +50,7 @@
 #include "Common/ThingTemplate.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/GameLogic.h"
+#include "GameClient/CaptureLook.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/ObserverCamera.h"
 #include "GameClient/ParticleSys.h"
@@ -89,6 +90,7 @@
 #include "WW3D2/shdlib.h"
 #include "WW3D2/dx11runtime.h"
 #include "WW3D2/ffshader.h"
+#include "WW3D2/captureshader.h"
 #include "Platform/RenderTypes.h"
 #include "W3DDevice/GameClient/Module/W3DModelDraw.h"
 #include "W3DDevice/GameClient/Module/W3DLaserDraw.h"
@@ -977,6 +979,17 @@ static unsigned chooseDrawEffect( const Drawable *draw, Bool translucentPass, fl
 		return DRAW_EFFECT_DISSOLVE;
 	}
 
+	// A building changing hands says so over whatever else it wears.  Drawn plain for the frames a filter
+	// holds the scene, as the burn-away above.
+	CaptureLookForDraw capture;
+	if ( CaptureLook_getForDraw( draw, capture ) && RenderEffects::TakesDrawEffect( DRAW_EFFECT_CAPTURE ) )
+	{
+		const Real geometry = draw->getTemplate()->getTemplateGeometryInfo().getMaxHeightAbovePosition();
+		CaptureShader_Pack( (float)( WW3D::Get_Sync_Time() % 3600000u ) * 0.001f, (float)capture.held, (float)capture.won,
+			(float)draw->getPositionForDraw()->z, REAL_TO_INT_CEIL( geometry ), capture.captor, parameters );
+		return DRAW_EFFECT_CAPTURE;
+	}
+
 	unsigned effect = DRAW_EFFECT_NONE;
 	const StealthLookType look = draw->getStealthDrawnLook();
 	const Real pulse = draw->getSecondMaterialPassOpacity();
@@ -1461,6 +1474,9 @@ void RTS3DScene::Flush(RenderInfoClass & rinfo)
 		// every ghillie strand and cut-out edge of it.  The glass shows this scene, so it shows the
 		// occlusion and the haze of the ground behind it.
 		RenderPost::BeforeTransparent();
+		// a formation line's wall of light, past the fog's grey and the haze so it keeps its order's colour
+		if (TheInGameUI && !modernFullMirror)
+			TheInGameUI->drawOrderCurtain();
 		flushTranslucentObjects(rinfo);	//draw all translucent meshes which don't need per-poly sorting.
 	}
 

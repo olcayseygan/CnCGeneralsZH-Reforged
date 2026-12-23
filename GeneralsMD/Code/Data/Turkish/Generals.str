@@ -18635,6 +18635,10 @@ GUI:DiplomacyFps
 "FPS"
 END
 
+GUI:InfoStripTps
+"TPS"
+END
+
 TOOLTIP:DiplomacyNet
 "Ping, oyuncunun kurucuya gidip dönüş süresidir (milisaniye; kurucunun kendisi için boş). FPS, makinesinin saniyede yetiştirebildiği oyun karesidir. Sarı sayılar en yavaş oyuncuyu gösterir ve bütün maç onun hızında oynar."
 END

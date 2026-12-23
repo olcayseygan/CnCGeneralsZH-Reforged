@@ -26,6 +26,7 @@
 
 #include "GameClient/GameConsole.h"
 
+#include "Common/ControlServer.h"
 #include "Common/file.h"
 #include "Common/FileSystem.h"
 #include "Common/GameEngine.h"
@@ -158,6 +159,8 @@ static const ConsoleHelpLine CONSOLE_HELP[] =
 	{ FALSE,	"get [key]     a setting by its Options.ini key; no key lists them all" },
 	{ FALSE,	"set <key> <v> change a setting and save it, e.g. 'set ShowNetBox no' hides the" },
 	{ FALSE,	"              top right info strip" },
+	{ FALSE,	"agent on [n]  let an AI on this PC (127.0.0.1, port 8787 or n) see your online lobby and play" },
+	{ FALSE,	"              your seat in classic custom games; the room is told.  'agent off' ends it" },
 	{ TRUE,		"speed [n]     game speed in percent of retail, 100 125 150 200, 'reset' the native one" },
 	{ TRUE,		"freecam       photo mode: fly the camera anywhere, the whole map drawn, no interface." },
 	{ TRUE,		"              W/S forward and back, A/D left and right, R up, F down, mouse turns," },
@@ -302,6 +305,37 @@ static AsciiString runSpeed( AsciiString arguments )
 	}
 
 	result.format( "replay pace %d%% at game speed %d%%", TheGameEngine->getFramesPerSecondLimit() * 100 / recorded, (Int)GAME_SPEED_PERCENT );
+	return result;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** agent on [port] | off | nothing for how it stands: the player's leave for an AI on this machine to play
+	* the signed-in account's own seat over -control's socket (ControlServer.h). */
+//-------------------------------------------------------------------------------------------------
+static AsciiString runAgent( AsciiString arguments )
+{
+	AsciiString action;
+	arguments.nextToken( &action );
+	arguments.trim();
+	AsciiString result;
+	if( action.compareNoCase( "on" ) == 0 )
+	{
+		AsciiString refusal;
+		if( !ControlServer_openAgent( arguments.isEmpty() ? CONTROL_DEFAULT_PORT : atoi( arguments.str() ), &refusal ) )
+		{
+			result.format( "agent: %s", refusal.str() );
+			return result;
+		}
+	}
+	else if( action.compareNoCase( "off" ) == 0 )
+		ControlServer_closeAgent();
+	else if( !action.isEmpty() )
+		return AsciiString( "agent on [port] | off" );
+
+	if( ControlServer_agentPort() > 0 )
+		result.format( "agent: on, port %d", ControlServer_agentPort() );
+	else
+		result = "agent: off";
 	return result;
 }
 
@@ -891,6 +925,12 @@ void GameConsole::runCommand( AsciiString commandLine )
 		AsciiString line;
 		line.format( "Reforged %s, built %s", TheVersion->getReleaseVersion().str(), TheVersion->getAsciiBuildTime().str() );
 		printLine( line );
+		return;
+	}
+
+	if( command == "agent" )
+	{
+		printLine( runAgent( arguments ) );
 		return;
 	}
 

@@ -56,6 +56,7 @@
 #include "GameClient/ChallengeGenerals.h"
 #include "GameClient/FactionPicker.h"
 #include "GameClient/UIStyle.h"
+#include "GameNetwork/Online/OnlineControl.h"
 #include "GameNetwork/Online/OnlineQueues.h"
 #include <fstream>
 #include <sstream>
@@ -30900,6 +30901,49 @@ TEST(control_server_refuses_a_web_pages_origin)
 	CHECK( !ControlServer_originAllowed( request.c_str() ) );
 	request = "GET /?origin:null HTTP/1.1\r\nOrigin: https://evil.example\r\n\r\n";
 	CHECK( !ControlServer_originAllowed( request.c_str() ) );
+}
+
+/* A socket the console opened belongs to the player's own seat: what drives the interface, the world or
+ * the match's end stays with -control. */
+TEST(the_agents_socket_answers_the_seats_verbs_alone)
+{
+	const char *answered[] = { "ping", "format binary", "mapinfo", "observe 0", "buildspot 0 AmericaBarracks 1 2 300",
+		"cmd 0 stop 12", "chat all hello", "online", "online say hello" };
+	for( Int i = 0; i < (Int)ARRAY_SIZE( answered ); ++i )
+		CHECK( ControlServer_isAgentVerb( answered[ i ] ) );
+
+	const char *refused[] = { "", " ping", "status", "objects 1", "spawn 0 AmericaTankCrusader 1 2 3", "tally", "step 1", "leave", "quit",
+		"click 1 2", "key KEY_A", "screenshot", "lan host", "skirmish", "commands", "onlinehost", "cm" };
+	for( Int i = 0; i < (Int)ARRAY_SIZE( refused ); ++i )
+		CHECK( !ControlServer_isAgentVerb( refused[ i ] ) );
+}
+
+TEST(the_agent_plays_classic_unrated_games_alone)
+{
+	CHECK( bootOnce() );
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	GameSpyStagingRoom room;		// not entered: setMap of a room we host asks TheMapCache, and there is none here
+	room.setMap( "Maps\\Tournament Desert\\Tournament Desert.map" );
+	CHECK( OnlineAgent_roomRefusal( room, FALSE ) == NULL );
+	CHECK( OnlineAgent_roomRefusal( room, TRUE ) != NULL );
+
+	room.setCaptain( TRUE );
+	CHECK( OnlineAgent_roomRefusal( room, FALSE ) != NULL );
+	room.setCaptain( FALSE );
+	room.setSmallMap( TRUE );
+	CHECK( OnlineAgent_roomRefusal( room, FALSE ) != NULL );
+	room.setSmallMap( FALSE );
+	room.setDeathmatchTarget( 20 );
+	CHECK( OnlineAgent_roomRefusal( room, FALSE ) != NULL );
+	room.setDeathmatchTarget( 0 );
+	room.setCoop( 1, "USA", 1, 0, 0 );
+	CHECK( OnlineAgent_roomRefusal( room, FALSE ) != NULL );
+	room.setCoop( 0, "", 0, 0, 0 );
+	CHECK( OnlineAgent_roomRefusal( room, FALSE ) == NULL );
+
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
 }
 
 TEST(cinematic_font_descriptions_are_bounded_and_keep_multiword_names)

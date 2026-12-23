@@ -1308,6 +1308,8 @@ list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedOptionsIcons\\.tga$")
 list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedPassSkins\\.dds$")
 # A profile's medals (Tools/medals.py): the same.
 list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedMedals\\.dds$")
+# The missions page's shot of each campaign mission's ground: the same.
+list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedMission.*\\.dds$")
 # The versus load screen's hillside (LSScene.w3d and its LSGround* textures): names of the fork's own, drawn only
 # while a match loads, so a build without them still joins one with them (checksumModels skips LSScene too).
 list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^[Ll][Ss][Gg][Rr][Oo][Uu][Nn][Dd].*\\.([tT][gG][aA]|[dD][dD][sS])$")

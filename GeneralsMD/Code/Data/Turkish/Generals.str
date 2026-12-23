@@ -25170,8 +25170,20 @@ GUI:OnlineHubMissions
 "Görevler"
 END
 
-GUI:OnlineMissionSolo
-"Tek Başına"
+GUI:MissionAlone
+"Tek başına"
+END
+
+GUI:MissionCall
+"Arkadaş çağır"
+END
+
+GUI:MissionCalled
+"Davet edildi"
+END
+
+GUI:MissionReached
+"%d. görevde"
 END
 
 GUI:OnlineMissionCoop
@@ -25187,11 +25199,7 @@ GUI:FriendError_locked_mission
 END
 
 GUI:FriendError_declined
-"Arkadaşın devam etmek istemedi."
-END
-
-GUI:CoopContinueAsk
-"Arkadaşın devam etmek istiyor. Devam edelim mi?"
+"Arkadaşın daveti kabul etmedi."
 END
 
 GUI:GameModeTeamAI

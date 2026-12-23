@@ -183,6 +183,14 @@ extern void WOLLadderScreenUpdate( WindowLayout *layout, void *userData );
 extern void WOLLadderScreenShutdown( WindowLayout *layout, void *userData );
 extern WindowMsgHandledType WOLLadderScreenSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
 extern WindowMsgHandledType WOLLadderScreenInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
+//  WOL Missions Screen -------------------------------------------------------------------------------
+extern void WOLMissionsScreenInit( WindowLayout *layout, void *userData );
+extern void WOLMissionsScreenUpdate( WindowLayout *layout, void *userData );
+extern void WOLMissionsScreenShutdown( WindowLayout *layout, void *userData );
+extern WindowMsgHandledType WOLMissionsScreenSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
+extern WindowMsgHandledType WOLMissionsScreenInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
+/// a friend's mission room is being joined over the page, which waits for the answer
+extern void WOLMissionsScreenAwaitRoom( void );
 //  WOL Profile Screen --------------------------------------------------------------------------------
 extern void WOLProfileScreenInit( WindowLayout *layout, void *userData );
 extern void WOLProfileScreenUpdate( WindowLayout *layout, void *userData );

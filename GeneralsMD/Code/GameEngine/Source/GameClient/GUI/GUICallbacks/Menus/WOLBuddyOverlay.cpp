@@ -2375,9 +2375,7 @@ static const Int TOAST_KEY_WIDTH = 150;
 
 static const char *const SCREEN_LOBBY = "Menus/WOLCustomLobby.wnd";
 static const char *const SCREEN_SCORE = "Menus/ScoreScreen.wnd";
-static const char *const SCREEN_HUB = "Menus/WOLWelcomeMenu.wnd";
-static const char *const SCREEN_LADDER = "Menus/WOLLadderScreen.wnd";
-static const char *const SCREEN_PROFILE = "Menus/WOLProfileScreen.wnd";
+static const char *const SCREEN_MISSIONS = "Menus/WOLMissionsScreen.wnd";
 
 static GameWindow *s_cornerParent = NULL;		///< the screen the windows below are children of
 static GameWindow *s_toast = NULL;
@@ -2523,8 +2521,8 @@ static void updateToast( GameWindow *parent )
 	{
 		if( s_join.game != 0 && invites[ each ].from == s_join.from && invites[ each ].game == s_join.game )
 			continue;
-		if( IsCoopContinueInvite( invites[ each ].mode, invites[ each ].nick ) )
-			continue;		// NEXT MISSION's: the hub asks it in the middle of the screen
+		if( topIs( SCREEN_MISSIONS ) && IsCoopContinueInvite( invites[ each ].mode, invites[ each ].nick ) )
+			continue;		// NEXT MISSION's: the page takes it by itself
 		show = &invites[ each ];
 	}
 	if( show == NULL )
@@ -2619,12 +2617,11 @@ static void declineInvite( void )
 	s_toastInvite.from = 0;
 }
 
-/// a screen's own key pressed as a click on it presses it, if it takes clicks and shows; an online page's tab is always
-/// hidden, the head drawing it (OnlineHead.cpp)
-static Bool pressKey( GameWindow *screen, const char *name, Bool isTab )
+/// a screen's own key pressed as a click on it presses it, if it takes clicks and shows
+static Bool pressKey( GameWindow *screen, const char *name )
 {
 	GameWindow *key = TheWindowManager->winGetWindowFromId( screen, TheNameKeyGenerator->nameToKey( name ) );
-	if( key == NULL || ( !isTab && key->winIsHidden() ) || !key->winGetEnabled() )
+	if( key == NULL || key->winIsHidden() || !key->winGetEnabled() )
 		return FALSE;
 	GameWindow *owner = key->winGetOwner() ? key->winGetOwner() : screen;
 	TheWindowManager->winSendSystemMsg( owner, GBM_SELECTED, (WindowMsgData)key, key->winGetWindowId() );
@@ -2657,9 +2654,9 @@ static void joinFromLobby( void )
 	DEBUG_LOG(("ONLINE INVITE screen join sent from=%d game=%d\n", from, game));
 }
 
-/* A co-op room is in no list, so the hub joins it from the invite alone: the inviter, its host, in seat 0,
-	 which is whose slot list the room then takes.  The hub pushes the room on the answer. */
-static void joinCoopFromHub( const OnlineInvite &invite )
+/* A co-op room is in no list, so it is joined from the invite alone: the inviter, its host, in seat 0, which is
+	 whose slot list the room then takes.  The missions page takes the answer. */
+static void joinMission( const OnlineInvite &invite )
 {
 	s_join.game = 0;
 	if( TheGameSpyInfo == NULL || TheGameSpyGame == NULL )
@@ -2670,10 +2667,11 @@ static void joinCoopFromHub( const OnlineInvite &invite )
 	TheGameSpyGame->setIniCRC( TheGlobalData->m_iniCRC );
 	TheGameSpyGame->getSlot( 0 )->setState( SLOT_PLAYER, OnlineNickText( invite.nick ) );
 	OnlineAnswerInvite( invite.from, invite.game, TRUE );
+	WOLMissionsScreenAwaitRoom();
 	DEBUG_LOG(("ONLINE INVITE coop join sent from=%d host=%s game=%d\n", invite.from, invite.nick.str(), invite.game));
 }
 
-/// a JOIN carried a screen nearer the lobby (the hub for a co-op room): the end screen closed, the Custom or Home
+/// a JOIN carried a screen nearer the lobby (the missions page for a co-op room): the end screen closed, or that page's
 /// tab taken
 static void stepJoin( void )
 {
@@ -2700,9 +2698,9 @@ static void stepJoin( void )
 	if( top == NULL || !TheShell->isAnimFinished() )
 		return;
 	const Bool coop = alive->mode == "coop";
-	if( coop && topIs( SCREEN_HUB ) )
+	if( coop && topIs( SCREEN_MISSIONS ) )
 	{
-		joinCoopFromHub( *alive );
+		joinMission( *alive );
 		return;
 	}
 	if( !coop && topIs( SCREEN_LOBBY ) )
@@ -2712,22 +2710,9 @@ static void stepJoin( void )
 	}
 	if( top == s_join.pressedOn )
 		return;		// its way out is pressed; the next screen is on its way
-	if( topIs( SCREEN_PROFILE ) )
-	{
-		onlineHeadPress( coop ? UIStyle::ONLINE_TAB_HOME : UIStyle::ONLINE_TAB_CUSTOM );		// it has no tab windows of its own
-		s_join.pressedOn = top;
-		return;
-	}
-	const char *key = NULL;
-	if( topIs( SCREEN_SCORE ) )
-		key = "ScoreScreen.wnd:ButtonOk";
-	else if( topIs( SCREEN_HUB ) )
-		key = "WOLWelcomeMenu.wnd:TabCustom";
-	else if( topIs( SCREEN_LOBBY ) )
-		key = "WOLCustomLobby.wnd:TabHome";
-	else if( topIs( SCREEN_LADDER ) )
-		key = coop ? "WOLLadderScreen.wnd:TabHome" : "WOLLadderScreen.wnd:TabCustom";
-	if( key != NULL && pressKey( top->getFirstWindow(), key, !topIs( SCREEN_SCORE ) ) )
+	const Bool leaves = topIs( SCREEN_SCORE ) ? pressKey( top->getFirstWindow(), "ScoreScreen.wnd:ButtonOk" )
+		: onlineHeadPress( coop ? UIStyle::ONLINE_TAB_MISSIONS : UIStyle::ONLINE_TAB_CUSTOM );
+	if( leaves )
 		s_join.pressedOn = top;
 }
 

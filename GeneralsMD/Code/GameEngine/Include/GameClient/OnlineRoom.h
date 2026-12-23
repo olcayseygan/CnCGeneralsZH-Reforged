@@ -20,7 +20,7 @@
 //
 // The custom game's room the player hosts or sits in (OnlineRoom.cpp).  It is his and not a page's: it opens as a
 // side bar (RoomPanel.h) over whichever online page is up, folded it goes on while he walks the tabs, and PLAY's key
-// then reads ROOM.  A co-op mission's room has a screen of its own in the bar's place.
+// then reads ROOM.  A co-op mission's room has the missions page in the bar's place.
 //
 // The page that hosted or joined marks TheGameSpyInfo's staging room as before and calls onlineRoomEnter; it stays
 // where it is.  From there the room reads its own messages off the peer queue (onlinePlayNext) until it is left,
@@ -39,10 +39,12 @@
 
 class GameWindow;
 class PeerResponse;
+struct CoopPick;
+struct MissionsFacts;
 struct OnlinePartyMember;
 
 /// the staging room just marked is his: its rules and his wishes go out, and it opens.  coop: a mission's, which a
-/// joiner's own copy says only once the host's options are in
+/// joiner's own copy says only once the host's options are in, and which the missions page shows
 void onlineRoomEnter( Bool coop );
 /// he hosts or sits in a room that has not started
 Bool onlineRoomLive( void );
@@ -55,6 +57,14 @@ void onlineRoomLeave( void );
 UnicodeString onlineRoomLine( void );
 /// the people in it, for the chat
 void onlineRoomPeople( std::vector<OnlinePartyMember> &people );
+
+/// the missions page's part: a mission's room, its seats and its server, and START or a guest's READY
+Bool onlineRoomIsCoop( void );
+void onlineRoomMission( MissionsFacts &facts );
+/// the host's other mission or difficulty, for which his guest has to be ready anew.  Nothing without such a room of his
+void onlineRoomPickMission( const CoopPick &pick );
+Bool onlineRoomGoLive( void );
+void onlineRoomGo( void );
 
 /// the PLAY module's calls
 void onlineRoomAttach( GameWindow *parent );

@@ -1180,7 +1180,7 @@ UnicodeString onlineServerLine( void )
 
 static const char *const TAB_WINDOW[ ONLINE_TAB_COUNT ] = { "TabHome", "TabCustom", NULL, "TabLadder", NULL, "TabSkins", NULL };
 // Home is the hub at the stack's foot, reached by popping
-static const char *const TAB_SCREEN[ ONLINE_TAB_COUNT ] = { NULL, "Menus/WOLCustomLobby.wnd", NULL, "Menus/WOLLadderScreen.wnd",
+static const char *const TAB_SCREEN[ ONLINE_TAB_COUNT ] = { NULL, "Menus/WOLCustomLobby.wnd", "Menus/WOLMissionsScreen.wnd", "Menus/WOLLadderScreen.wnd",
 	"Menus/WOLProfileScreen.wnd", "Menus/WOLLadderScreen.wnd", "Menus/WOLProfileScreen.wnd" };
 
 /// the login header's words, made by onlinePageInit and freed by onlinePageShutdown

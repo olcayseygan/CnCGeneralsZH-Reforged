@@ -269,6 +269,7 @@ enum ScoreLeave
 	SCORE_LEAVE_STAY,					///< what the pop uncovers, as every other match leaves
 	SCORE_LEAVE_HUB,					///< the hub at the online stack's foot
 	SCORE_LEAVE_LADDER,				///< Ladder over the hub
+	SCORE_LEAVE_MISSIONS,			///< the missions page over the hub
 };
 static ScoreLeave s_leave = SCORE_LEAVE_STAY;
 
@@ -786,11 +787,12 @@ static Bool onTop( const char *screen )
 /* The card's buttons on the online stack, the hub at its foot.  This screen's pop left the page it
 	 uncovered asleep, whichever the match began on: every page's init starts the shell map, and two inits in
 	 one pass would start it twice.  So the pages over the hub go without theirs, and the hub wakes or the
-	 Ladder opens over it as its tab would open it. */
+	 asked page opens over it as its tab would open it. */
 static void leaveToOnlinePage( ScoreLeave leave )
 {
 	static const char *const HUB = "Menus/WOLWelcomeMenu.wnd";
-	const char *const page = leave == SCORE_LEAVE_LADDER ? UIStyle::onlineTabScreen( UIStyle::ONLINE_TAB_LADDER ) : HUB;
+	const char *const page = leave == SCORE_LEAVE_HUB ? HUB
+		: UIStyle::onlineTabScreen( leave == SCORE_LEAVE_LADDER ? UIStyle::ONLINE_TAB_LADDER : UIStyle::ONLINE_TAB_MISSIONS );
 	while( TheShell->top() && !onTop( page ) && !onTop( HUB ) )
 		TheShell->popImmediateIntoGame();
 	if( TheShell->top() == NULL || onTop( page ) )
@@ -799,7 +801,7 @@ static void leaveToOnlinePage( ScoreLeave leave )
 		TheShell->push( page );
 }
 
-/* NEXT MISSION after a co-op win: the next mission becomes the pick and both players go back to the hub,
+/* NEXT MISSION after a co-op win: the next mission becomes the pick and both players go to the missions page,
 	 which hosts it and asks the partner again (the host) or takes the host's invite (the partner). */
 static void coopNextMission( void )
 {
@@ -811,10 +813,10 @@ static void coopNextMission( void )
 	const GameSlot *hostSlot = TheGameSpyGame->getConstSlot( 0 );
 	TheCoopContinue.host = TheGameSpyGame->amIHost();
 	TheCoopContinue.hostNick = OnlineNickBytes( hostSlot ? hostSlot->getName() : UnicodeString::TheEmptyString );
-	TheCoopContinue.invited = FALSE;
 	TheCoopContinue.until = Clock_Milliseconds() + COOP_CONTINUE_MS;
 	DEBUG_LOG(("ONLINE COOP next: mission=%d host=%d hostNick=%s\n", TheCoopPick.mission, (Int)TheCoopContinue.host,
 		TheCoopContinue.hostNick.str()));
+	s_leave = SCORE_LEAVE_MISSIONS;
 	TheShell->pop();
 	TheCampaignManager->setCampaign( AsciiString::TheEmptyString );
 }

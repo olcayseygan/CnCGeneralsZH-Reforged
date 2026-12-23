@@ -11023,8 +11023,20 @@ GUI:OnlineHubMissions
 "Missions"
 END
 
-GUI:OnlineMissionSolo
-"Solo"
+GUI:MissionAlone
+"Alone"
+END
+
+GUI:MissionCall
+"Call a friend"
+END
+
+GUI:MissionCalled
+"Invited"
+END
+
+GUI:MissionReached
+"At mission %d"
 END
 
 GUI:OnlineMissionCoop
@@ -11040,11 +11052,7 @@ GUI:FriendError_locked_mission
 END
 
 GUI:FriendError_declined
-"Your friend declined to continue."
-END
-
-GUI:CoopContinueAsk
-"Your friend wants to continue. Continue?"
+"Your friend declined the invite."
 END
 
 GUI:GameModeTeamAI

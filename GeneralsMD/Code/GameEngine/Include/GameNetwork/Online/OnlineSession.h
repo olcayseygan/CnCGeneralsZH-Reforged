@@ -371,6 +371,8 @@ struct OnlineSession
 	std::map<std::string, Int> missionsDone;	///< track -> missions won in order, as missions{} and mission{} said
 	UnsignedInt missionsSerial;	///< moves on with every answer
 	std::map<std::string, Int> missionsStored;	///< track -> what the server said it stored, without our own report's guess
+	std::map<std::string, std::string> missionsBest;	///< track -> the hardest win of each mission, as the server writes it
+	std::map<std::string, std::map<long long, Int> > missionsOfFriends;	///< track -> account -> missions won, as missions.friends{} said
 	Bool missionLive;				///< a mission the hub started alone is on: its win goes up as mission.done
 
 	// names with tags, XP, the pass, the profile page and clans (OnlineProfile.cpp), each only once the welcome

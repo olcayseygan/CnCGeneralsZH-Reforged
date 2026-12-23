@@ -192,11 +192,6 @@ static IRegion2D pressedPart( const IRegion2D &pane, const IRegion2D &box )
 	return hit;
 }
 
-static void goMissions( Int )
-{
-	onlinePlayMissions();
-}
-
 static void pressTab( Int tab )
 {
 	if (isHeld())
@@ -205,8 +200,6 @@ static void pressTab( Int tab )
 		onlinePlayEscape();		// what lies open over the page he asks for
 	else if (s_signIn)
 		s_signIn( 0 );
-	else if (tab == UIStyle::ONLINE_TAB_MISSIONS)
-		onlinePlayStart( goMissions, 0 );
 	else
 		UIStyle::onlineTabPress( (UIStyle::OnlineTab)tab, s_page.leave );
 }

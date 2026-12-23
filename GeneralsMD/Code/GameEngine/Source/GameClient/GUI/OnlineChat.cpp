@@ -912,8 +912,9 @@ void onlineChatTick( void )
 			loseChannel( each );
 	}
 	followParty();
-	// the home and the custom games join the room among their own joins
-	if (s_page.tab != UIStyle::ONLINE_TAB_HOME && s_page.tab != UIStyle::ONLINE_TAB_CUSTOM && !s_roomAsked && onlineChatRoomToJoin())
+	// the home and the custom games join the room among their own joins; a game being joined would be left for it
+	const Bool isAwaiting = s_page.busy && s_page.busy();
+	if (s_page.tab != UIStyle::ONLINE_TAB_HOME && s_page.tab != UIStyle::ONLINE_TAB_CUSTOM && !s_roomAsked && !isAwaiting && onlineChatRoomToJoin())
 	{
 		s_roomAsked = TRUE;
 		TheGameSpyInfo->joinBestGroupRoom();

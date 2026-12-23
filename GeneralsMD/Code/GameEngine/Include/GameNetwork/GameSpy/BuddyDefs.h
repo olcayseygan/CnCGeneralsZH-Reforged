@@ -42,7 +42,7 @@ void PopulateOldBuddyMessages(void);
 	 friends. */
 void FriendsCornerUpdate(void);
 /* The toast's JOIN for an invite (from, game) without the toast: a co-op partner going on to the next
-	 mission takes its host's.  A co-op room's JOIN goes to the hub, which joins it out of any list. */
+	 mission takes its host's.  A co-op room's JOIN goes to the missions page, which joins it out of any list. */
 void FriendsCornerJoin(Int from, Int game);
 
 /* What the online home's docked list shares with the friends box. */

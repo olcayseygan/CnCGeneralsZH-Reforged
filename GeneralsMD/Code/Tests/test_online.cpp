@@ -4295,6 +4295,26 @@ TEST(online_mission_won_says_its_difficulty)
 		&& rig.sent[ 0 ].getInt( "done" ) == 3 && rig.sent[ 0 ].getInt( "difficulty" ) == 2 );
 }
 
+TEST(online_missions_keep_their_marks_and_the_friends_counts)
+{
+	AdapterRig rig;
+	profileLogin( rig, ",\"coop\":1" );
+	rig.feed( "{\"t\":\"missions\",\"rows\":[{\"track\":\"usa\",\"done\":2,\"best\":\"0-\"},{\"track\":\"gla\",\"done\":1}]}" );
+	CHECK( OnlineGetMissionsBest( "usa" ) == "0-" );
+	CHECK( OnlineGetMissionsBest( "gla" ).isEmpty() );		// a server from before the marks
+	rig.feed( "{\"t\":\"mission\",\"track\":\"usa\",\"done\":3,\"best\":\"0-2\"}" );
+	CHECK( OnlineGetMissionsBest( "usa" ) == "0-2" && OnlineMissionStored( "USA", 3 ) );
+
+	CHECK_EQ( OnlineGetMissionsOfFriend( "usa", 9 ), -1 );
+	rig.sent.clear();
+	OnlineRequestMissionsOfFriends( "usa" );
+	CHECK( rig.sent.size() == 1 && rig.sentType( 0 ) == "missions.friends" && rig.sent[ 0 ].getString( "track" ) == "usa" );
+	rig.feed( "{\"t\":\"missions.friends\",\"track\":\"usa\",\"rows\":[{\"id\":9,\"done\":1}]}" );
+	CHECK( OnlineGetMissionsOfFriend( "usa", 9 ) == 1 && OnlineGetMissionsOfFriend( "usa", 8 ) == -1 && OnlineGetMissionsOfFriend( "gla", 9 ) == -1 );
+	rig.feed( "{\"t\":\"error\",\"for\":\"missions.friends\",\"code\":\"unknown\"}" );
+	CHECK( OnlineFriendsAvailable() );		// a server from before it still has friends
+}
+
 TEST(online_profile_page_answers_and_refusals)
 {
 	AdapterRig rig;

@@ -24105,8 +24105,20 @@ GUI:OnlineHubMissions
 "Missionen"
 END
 
-GUI:OnlineMissionSolo
-"Solo"
+GUI:MissionAlone
+"Allein"
+END
+
+GUI:MissionCall
+"Freund einladen"
+END
+
+GUI:MissionCalled
+"Eingeladen"
+END
+
+GUI:MissionReached
+"Bei Mission %d"
 END
 
 GUI:OnlineMissionCoop
@@ -24122,11 +24134,7 @@ GUI:FriendError_locked_mission
 END
 
 GUI:FriendError_declined
-"Dein Freund wollte nicht weiterspielen."
-END
-
-GUI:CoopContinueAsk
-"Dein Freund will weiterspielen. Weiter?"
+"Dein Freund hat die Einladung abgelehnt."
 END
 
 GUI:GameModeTeamAI

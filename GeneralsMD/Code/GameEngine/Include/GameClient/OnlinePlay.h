@@ -93,7 +93,7 @@ void onlinePlayTick( void );
 Bool onlinePlayNext( PeerResponse &resp );		///< the next response that is not the room's.  FALSE: none, or a match loads
 Bool onlinePlayTake( const PeerResponse &resp );		///< TRUE: it was the module's, and the page reads no more this pass
 void onlinePlayTakeDisconnect( const PeerResponse &resp );		///< the connection's end: its box, and off to the home
-void onlinePlayPump( void );
+void onlinePlayPump( Bool (*pageTakes)( const PeerResponse &resp ) = NULL );		///< the page first gets what is not the room's, and says whether it was its own
 Bool onlinePlayEscape( void );
 void onlinePlayDetach( void );
 
@@ -101,9 +101,6 @@ void onlinePlayDetach( void );
 enum OnlinePlayMode { ONLINE_PLAY_CUSTOM, ONLINE_PLAY_MISSIONS, ONLINE_PLAY_COMPUTER, ONLINE_PLAY_RANKED, ONLINE_PLAY_MODES };
 /// the bar opens on that game at the page's next pass, or the one after it; start presses PLAY as well
 void onlinePlayOpen( OnlinePlayMode mode, Bool start );
-/// the bar's missions' row, pressed from a page: the home, which has the picker, opens it.  Asking clears it
-void onlinePlayMissions( void );
-Bool onlinePlayMissionsAsked( void );
 
 /// a key of the page's in PLAY's place, with a second line under its words
 struct OnlinePlayKey

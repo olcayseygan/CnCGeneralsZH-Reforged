@@ -24505,8 +24505,20 @@ GUI:OnlineHubMissions
 "المهمات"
 END
 
-GUI:OnlineMissionSolo
-"فردي"
+GUI:MissionAlone
+"منفرد"
+END
+
+GUI:MissionCall
+"ادعُ صديقًا"
+END
+
+GUI:MissionCalled
+"تمت الدعوة"
+END
+
+GUI:MissionReached
+"في المهمة %d"
 END
 
 GUI:OnlineMissionCoop
@@ -24522,11 +24534,7 @@ GUI:FriendError_locked_mission
 END
 
 GUI:FriendError_declined
-"رفض صديقك المتابعة."
-END
-
-GUI:CoopContinueAsk
-"يريد صديقك المتابعة. هل تتابع؟"
+"رفض صديقك الدعوة."
 END
 
 GUI:GameModeTeamAI

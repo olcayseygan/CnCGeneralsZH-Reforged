@@ -56,6 +56,7 @@
 #include "GameClient/KeyDefs.h"
 #include "GameClient/MapUtil.h"
 #include "GameClient/MessageBox.h"
+#include "GameClient/OnlineHead.h"
 #include "GameClient/OnlineHome.h"
 #include "GameClient/OnlinePlay.h"
 #include "GameClient/OnlineRoom.h"
@@ -257,12 +258,12 @@ static void joinGameByID( Int game )
 		joinListedGame( room );
 }
 
-/// Play on a kind: into its fullest open room, or one of my own; the missions are picked on the home
+/// Play on a kind: into its fullest open room, or one of my own; the missions have a page of their own
 static void playKind( Int mode )
 {
 	if (mode == HOST_MODE_COOP)
 	{
-		onlinePlayMissions();
+		onlineHeadPress( UIStyle::ONLINE_TAB_MISSIONS );
 		return;
 	}
 	const std::vector<GameModeCard> hosted = GameModesHosted();

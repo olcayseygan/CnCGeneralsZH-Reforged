@@ -261,6 +261,8 @@ void OnlineSession::forgetAccount()
 	forgetProfile();
 	missionsDone.clear();		// the next account's progress is its own
 	missionsStored.clear();
+	missionsBest.clear();
+	missionsOfFriends.clear();
 	++missionsSerial;
 	missionLive = FALSE;
 }
@@ -1100,9 +1102,19 @@ void OnlineSession::dispatch( const OnlineMessage &m )
 				missionsDone[track] = done;
 			if (!track.empty() && done > missionsStored[track])
 				missionsStored[track] = done;
+			if (!track.empty())
+				missionsBest[track] = rows[i].getString( "best" );
 		}
 		++missionsSerial;
 		DEBUG_LOG(("ONLINE MISSIONS %s rows=%d\n", t.c_str(), (Int)rows.size()));
+	}
+	else if (t == "missions.friends")
+	{
+		const std::vector<OnlineMessage> rows = m.getObjects( "rows" );
+		std::map<long long, Int> &won = missionsOfFriends[ m.getString( "track" ) ];
+		won.clear();
+		for (size_t i = 0; i < rows.size(); ++i)
+			won[ rows[i].getInt( "id" ) ] = (Int)rows[i].getInt( "done" );
 	}
 	else if (t == "room")
 	{
@@ -1731,6 +1743,14 @@ Bool OnlinePeerQueue::getResponse( PeerResponse& resp )
 	return TRUE;
 }
 
+/// a co-op room's mission, which the server holds its host and every joiner to having reached
+static void sayCoopMission( OnlineMessage &m, const AsciiString &campaign, Int mission )
+{
+	AsciiString track = campaign;
+	track.toLower();
+	m.setString( "track", track.str() ).setInt( "mission", mission );
+}
+
 static void leaveGame( OnlineSession &s )
 {
 	if (s.gameId || s.hosting || s.joiningGame)
@@ -1847,13 +1867,8 @@ void OnlinePeerQueue::addRequest( const PeerRequest& req )
 			: TheHostGameMode == HOST_MODE_KOTH && s.kothModeOn ? "koth"
 			: TheHostGameMode == HOST_MODE_DEATHMATCH && s.kothModeOn ? "deathmatch"
 			: TheHostGameMode == HOST_MODE_COOP && s.coopOn ? "coop" : "classic" );
-		// a co-op room's mission, which the server holds a host and every joiner to having reached
 		if (TheHostGameMode == HOST_MODE_COOP && s.coopOn)
-		{
-			AsciiString track = TheCoopPick.campaign;
-			track.toLower();
-			m.setString( "track", track.str() ).setInt( "mission", TheCoopPick.mission );
-		}
+			sayCoopMission( m, TheCoopPick.campaign, TheCoopPick.mission );
 		if (s.friendsOn && !req.password.empty())
 			m.setString( "pass", req.password );		// the host popup's password, which the list shows as locked
 		s.send( m );
@@ -1905,6 +1920,8 @@ void OnlinePeerQueue::addRequest( const PeerRequest& req )
 					: koth && s.kothModeOn ? "koth" : deathmatch ? "deathmatch" : "classic" );
 				if (seed >= 0)
 					m.setInt( "seed", seed );
+				if (coop && TheGameSpyGame && TheGameSpyGame->getCoopKind() > 0)
+					sayCoopMission( m, TheGameSpyGame->getCoopCampaign(), TheGameSpyGame->getCoopMission() );		// its host may have picked another
 				const Bool modeMapStaged = TheHostGameMode == HOST_MODE_DIRECT_STRIKE ? directStrike
 					: TheHostGameMode == HOST_MODE_APOCALYPSE ? apocalypse : TheHostGameMode == HOST_MODE_AOD ? aod
 					: TheHostGameMode == HOST_MODE_KOTH ? koth : TRUE;
@@ -2819,6 +2836,32 @@ UnsignedInt OnlineGetMissionsDone( const AsciiString &track, Int &done )
 	std::map<std::string, Int>::const_iterator it = s.missionsDone.find( track.str() );
 	done = it != s.missionsDone.end() ? it->second : 0;
 	return s.missionsSerial;
+}
+
+AsciiString OnlineGetMissionsBest( const AsciiString &track )
+{
+	const OnlineSession &s = OnlineSession::get();
+	std::map<std::string, std::string>::const_iterator it = s.missionsBest.find( track.str() );
+	return it != s.missionsBest.end() ? AsciiString( it->second.c_str() ) : AsciiString::TheEmptyString;
+}
+
+void OnlineRequestMissionsOfFriends( const AsciiString &track )
+{
+	if (!OnlineCoopAvailable() || !OnlineFriendsAvailable())
+		return;
+	OnlineMessage m;
+	m.setString( "t", "missions.friends" ).setString( "track", track.str() );
+	OnlineSession::get().send( m );
+}
+
+Int OnlineGetMissionsOfFriend( const AsciiString &track, Int id )
+{
+	const OnlineSession &s = OnlineSession::get();
+	std::map<std::string, std::map<long long, Int> >::const_iterator rows = s.missionsOfFriends.find( track.str() );
+	if (rows == s.missionsOfFriends.end())
+		return -1;
+	std::map<long long, Int>::const_iterator row = rows->second.find( id );
+	return row != rows->second.end() ? row->second : -1;
 }
 
 void OnlineReportMissionWon( const AsciiString &campaign, Int index, Int difficulty )

@@ -80,7 +80,6 @@ static GameWindow *s_bar = NULL;			///< the side bar and the darkened page besid
 static GameWindow *s_over = NULL;			///< over the whole screen, on top of every window: the opponent found
 static UnsignedInt s_barSince = 0;		///< when the bar opened, for its slide
 static Bool s_launching = FALSE;			///< a match is loading: no key answers until the next page
-static Bool s_missionsAsked = FALSE;
 static Bool s_pageKeyed = FALSE;			///< the page has a key of its own in PLAY's place
 static OnlinePlayKey s_pageKey;
 
@@ -783,7 +782,7 @@ Bool onlinePlayNext( PeerResponse &resp )
 	return FALSE;
 }
 
-void onlinePlayPump( void )
+void onlinePlayPump( Bool (*pageTakes)( const PeerResponse &resp ) )
 {
 	if (s_page.parent == NULL || TheGameSpyPeerMessageQueue == NULL)
 		return;
@@ -793,7 +792,7 @@ void onlinePlayPump( void )
 	PeerResponse resp;
 	while (allowed-- > 0 && !important && onlinePlayNext( resp ))
 	{
-		important = onlinePlayTake( resp );
+		important = ( pageTakes && pageTakes( resp ) ) || onlinePlayTake( resp );
 		if (resp.peerResponseType != PeerResponse::PEERRESPONSE_DISCONNECT)
 			continue;
 		important = TRUE;
@@ -1063,15 +1062,9 @@ static void pressMode( Int mode )
 		return;
 	}
 	closeBar();
-	const UIStyle::OnlineTab to = mode == ONLINE_PLAY_CUSTOM ? UIStyle::ONLINE_TAB_CUSTOM : UIStyle::ONLINE_TAB_HOME;
-	s_missionsAsked = mode == ONLINE_PLAY_MISSIONS;
+	const UIStyle::OnlineTab to = mode == ONLINE_PLAY_CUSTOM ? UIStyle::ONLINE_TAB_CUSTOM : UIStyle::ONLINE_TAB_MISSIONS;
 	if (s_page.tab != to)
 		s_page.leave( to );
-}
-
-void onlinePlayMissions( void )
-{
-	pressMode( ONLINE_PLAY_MISSIONS );
 }
 
 static void pressChoice( Int choice )
@@ -1769,7 +1762,8 @@ static void drawSearchKey( GameWindow *pane, const IRegion2D &at )
 static void drawPlayKey( GameWindow *pane, const IRegion2D &at )
 {
 	enum { PLAY_TEXT = 26 };
-	if (onlineRoomLive())
+	const Bool isPagesOwn = onlineRoomIsCoop() && s_page.tab == UIStyle::ONLINE_TAB_MISSIONS;
+	if (onlineRoomLive() && !isPagesOwn)
 	{
 		homeMainKey( pane, at, UIStyle::capitals( TheGameText->fetch( "GUI:RoomWord" ) ), onlineRoomLine(), pressRoom, TRUE, TRUE, PLAY_TEXT );
 		return;
@@ -2503,13 +2497,6 @@ void onlinePlayOpen( OnlinePlayMode mode, Bool start )
 {
 	s_openAsked = mode;
 	s_openStarts = start;
-}
-
-Bool onlinePlayMissionsAsked( void )
-{
-	const Bool asked = s_missionsAsked;
-	s_missionsAsked = FALSE;
-	return asked;
 }
 
 void onlinePlaySetKey( const OnlinePlayKey *key )

@@ -38,19 +38,14 @@
 #include "Common/PlayerTemplate.h"
 #include "Common/RandomMapGenerator.h"
 #include "Common/UserPreferences.h"
-#include "GameClient/CampaignManager.h"
 #include "GameClient/DirectStrikeLayout.h"
-#include "GameClient/Display.h"
-#include "GameClient/DisplayString.h"
-#include "GameClient/DisplayStringManager.h"
 #include "GameClient/GameText.h"
 #include "GameClient/GameWindow.h"
 #include "GameClient/GameWindowManager.h"
-#include "GameClient/Image.h"
-#include "GameClient/KeyDefs.h"
 #include "GameClient/MapUtil.h"
-#include "GameClient/Mouse.h"
+#include "GameClient/MissionsPage.h"
 #include "GameClient/OnlineChat.h"
+#include "GameClient/OnlineHead.h"
 #include "GameClient/OnlineHome.h"
 #include "GameClient/OnlinePlay.h"
 #include "GameClient/OnlineRoom.h"
@@ -78,7 +73,7 @@ enum { SECOND = 1000 };
 
 static GameWindow *s_parent = NULL;						///< the page the room opens over, NULL between two
 static Bool s_live = FALSE;
-static Bool s_coop = FALSE;										///< a mission's room: its own screen in the bar's place
+static Bool s_coop = FALSE;										///< a mission's room: the missions page in the bar's place
 static Bool s_seated = FALSE;									///< a guest: the host's list with him in it came
 static UnsignedInt s_enteredAt = 0;
 static Bool s_startHeld = FALSE;							///< START pressed under maintenance: waits on the server's word
@@ -281,9 +276,6 @@ static void showCountdown( void )
 // In and out.
 //-------------------------------------------------------------------------------------------------
 
-static void closeCoop( void );
-static void openCoop( void );
-
 /// what he plays with goes into his next room; a host's rules too, but a mode's own are not his next Classic room's
 static void savePicks( void )
 {
@@ -331,7 +323,6 @@ static void endRoom( void )
 {
 	s_live = s_coop = s_startHeld = FALSE;
 	stopCountdown();
-	closeCoop();
 	if (roomPanelIsOpen())
 		fold();
 	TheHostGameMode = HOST_MODE_CLASSIC;		// the next host is asked again
@@ -398,6 +389,16 @@ static AsciiString onlineScriptMap( const AsciiString &otherwise )
 	return name;
 }
 
+/// the room plays that mission, on the map it answers
+static AsciiString setMission( GameSpyStagingRoom *game, const CoopPick &pick )
+{
+	const AsciiString map = GameLogic_setUpCoopMission( pick.kind, pick.campaign, pick.mission, pick.difficulty, pick.general );
+	game->setCoop( pick.kind, pick.campaign, pick.mission, pick.difficulty, pick.general );
+	DEBUG_LOG(("ONLINE COOP host room map=%s campaign=%s mission=%d difficulty=%d general=%d\n", map.str(), pick.campaign.str(), pick.mission,
+		pick.difficulty, pick.general));
+	return map;
+}
+
 /// the map the room opens on: the mode's own, the mission's, or a Classic host's last
 static AsciiString firstMap( GameSpyStagingRoom *game, const AsciiString &preferred )
 {
@@ -421,15 +422,11 @@ static AsciiString firstMap( GameSpyStagingRoom *game, const AsciiString &prefer
 		{
 			if (TheCoopPick.kind <= 0)
 				break;
-			const AsciiString mission = GameLogic_setUpCoopMission( TheCoopPick.kind, TheCoopPick.campaign, TheCoopPick.mission,
-				TheCoopPick.difficulty, TheCoopPick.general );
-			game->setCoop( TheCoopPick.kind, TheCoopPick.campaign, TheCoopPick.mission, TheCoopPick.difficulty, TheCoopPick.general );
-			DEBUG_LOG(("ONLINE COOP host room map=%s campaign=%s mission=%d difficulty=%d general=%d\n", mission.str(),
-				TheCoopPick.campaign.str(), TheCoopPick.mission, TheCoopPick.difficulty, TheCoopPick.general));
+			const AsciiString mission = setMission( game, TheCoopPick );
 			// NEXT MISSION: the partner of the one just won asked in at once
-			if (CoopContinueLive() && TheCoopContinue.host && !TheCoopContinue.invited)
+			if (CoopContinueLive() && TheCoopContinue.host)
 			{
-				TheCoopContinue.invited = TRUE;
+				TheCoopContinue.until = 0;
 				OnlineInviteCoopMate();
 			}
 			if (mission.isNotEmpty())
@@ -571,9 +568,7 @@ void onlineRoomEnter( Bool coop )
 	startChanges();
 	TheGameSpyInfo->setGameOptions();
 	DEBUG_LOG(("ONLINE ROOM entered host=%d coop=%d map=%s\n", (Int)hosting(), (Int)coop, game->getMap().str()));
-	if (s_coop)
-		openCoop();
-	else
+	if (!s_coop)
 		onlineRoomShow();
 }
 
@@ -596,8 +591,12 @@ UnicodeString onlineRoomLine( void )
 		taken += slot->isOccupied() ? 1 : 0;
 		seats += slot->getState() != SLOT_CLOSED ? 1 : 0;
 	}
+	const GameSpyStagingRoom *game = room();
+	const UnicodeString name = game->getCoopKind() > 0		// the host may have picked another mission since he named it
+		? CoopMissionLabel( game->getCoopKind(), game->getCoopCampaign(), game->getCoopMission(), game->getCoopDifficulty(), game->getCoopGeneral() )
+		: game->getGameName();
 	UnicodeString line;
-	line.format( u"%s \x00B7 %d / %d", room()->getGameName().str(), taken, seats );
+	line.format( u"%s \x00B7 %d / %d", name.str(), taken, seats );
 	return line;
 }
 
@@ -1013,6 +1012,24 @@ static void befriendSeat( Int seat )
 static const RoomPanelActions ACTIONS = { sendChanged, pickArmy, pickColor, pickTeam, pickStart, pickHandicap, pickPersona, pickOccupant, sit,
 	pressGo, onlineRoomLeave, fold, pressInvite, lookAtSeat, writeToSeat, befriendSeat };
 
+/// where the server the match goes through stands, and my round trip to it
+static UnicodeString serverPlace( Int &ping )
+{
+	AsciiString name, city;
+	OnlineGetServerInfo( name, city, ping );
+	WideChar place[ 128 ];
+	WideCharFromUtf8( city.str(), place, ARRAY_SIZE( place ) );
+	return city.isNotEmpty() ? UnicodeString( place ) : LobbyServerLabel();
+}
+
+/// a seat's round trip to the server, from its player's card.  -1: not known
+static Int seatPing( Int seat )
+{
+	const GameSlot *slot = room()->getConstSlot( seat );
+	OnlinePlayerInfo card;
+	return slot->isHuman() && OnlineGetPlayerInfo( nickOf( *slot ), card ) ? card.ping : -1;
+}
+
 static void showBar( void )
 {
 	GameSpyStagingRoom *game = room();
@@ -1021,18 +1038,9 @@ static void showBar( void )
 	facts.name = game->getGameName();
 	facts.hostMode = modeOf( game );
 	facts.mode = LobbyModeName( facts.hostMode );
-	AsciiString name, city;
-	OnlineGetServerInfo( name, city, facts.serverPing );
-	WideChar place[ 128 ];
-	WideCharFromUtf8( city.str(), place, ARRAY_SIZE( place ) );
-	facts.server = city.isNotEmpty() ? UnicodeString( place ) : LobbyServerLabel();
-	// the seats' round trips to the server, from their cards: every match goes through it
+	facts.server = serverPlace( facts.serverPing );
 	for (Int seat = 0; seat < MAX_SLOTS; ++seat)
-	{
-		OnlinePlayerInfo card;
-		if (game->getConstSlot( seat )->isHuman() && OnlineGetPlayerInfo( nickOf( *game->getConstSlot( seat ) ), card ))
-			facts.seatPing[ seat ] = card.ping;
-	}
+		facts.seatPing[ seat ] = seatPing( seat );
 	facts.locked = game->getHasPassword();
 	facts.hosting = hosting();
 	facts.mayWatch = game->getAllowObservers();
@@ -1045,8 +1053,13 @@ static void showBar( void )
 
 void onlineRoomShow( void )
 {
-	if (!s_live || s_coop || s_parent == NULL || roomPanelIsOpen())
+	if (!s_live || s_parent == NULL || roomPanelIsOpen())
 		return;
+	if (s_coop)
+	{
+		onlineHeadPress( UIStyle::ONLINE_TAB_MISSIONS );
+		return;
+	}
 	roomPanelOpen( s_parent, &ACTIONS );
 	showBar();
 	TheWindowManager->winSetFocus( s_parent );		// a phone's chat stays shut, and Back is still the bar's
@@ -1064,223 +1077,56 @@ Bool onlineRoomEscape( void )
 }
 
 //-------------------------------------------------------------------------------------------------
-// A co-op mission's room (COOP-MISSIONS.md).  The owner, 2026-12-05: it does not use the custom game's.  A box over
-// everything draws the mission, the two seats and the keys START (the host's, live once the partner has accepted) or
-// ACCEPT, INVITE (the friends box, whose INVITE asks into this room) and BACK.
+// A co-op mission's room, for the missions page.
 //-------------------------------------------------------------------------------------------------
-enum CoopKey { COOP_KEY_GO, COOP_KEY_INVITE, COOP_KEY_LEAVE, COOP_KEY_COUNT };
-enum { COOP_TEXT_TITLE, COOP_TEXT_SEATS, COOP_TEXT_KEYS = COOP_TEXT_SEATS + COOP_SEATS, COOP_TEXT_COUNT = COOP_TEXT_KEYS + COOP_KEY_COUNT };
-enum { COOP_BOX_H = 520, COOP_MAP = 320, COOP_SEAT_H = 96, COOP_GAP = 16 };
-static GameWindow *s_coopWindow = NULL;
-static DisplayString *s_coopTexts[ COOP_TEXT_COUNT ];
-static Bool s_coopPressed = FALSE;
 
-static DisplayString *coopText( Int slot, const UnicodeString &words, GameFont *font )
+Bool onlineRoomIsCoop( void )
 {
-	DisplayString *&s = s_coopTexts[ slot ];
-	if (s == NULL)
-		s = TheDisplayStringManager->newDisplayString();
-	if (font && s->getFont() != font)
-		s->setFont( font );
-	if (s->getText().compare( words ) != 0)
-		s->setText( words );
-	return s;
+	return s_live && s_coop;
 }
 
-static IRegion2D coopBox1080( void )
+void onlineRoomMission( MissionsFacts &facts )
 {
-	return UIStyle::boxRect1080( UIStyle::BOX_LIST, COOP_BOX_H, FALSE );
+	const GameSpyStagingRoom *game = room();
+	facts.mayPick = hosting();
+	facts.server = serverPlace( facts.serverPing );
+	for (Int seat = 0; seat < COOP_SEATS; ++seat)
+	{
+		const GameSlot *slot = game->getConstSlot( seat );
+		MissionSeat &shown = facts.seats[ seat ];
+		shown.isMine = seat == ( hosting() ? 0 : 1 );
+		shown.isTaken = shown.isMine || slot->isHuman();		// a guest is in before the host's first list has him
+		shown.isReady = slot->isHuman() && slot->isAccepted();
+		shown.nick = slot->isHuman() ? nickOf( *slot ) : TheGameSpyInfo->getLocalName();
+		shown.id = slot->isHuman() ? accountOf( *slot ) : TheGameSpyInfo->getLocalProfileID();
+		shown.ping = seatPing( seat );
+	}
 }
 
-static IRegion2D coopMap1080( const IRegion2D &box )
+void onlineRoomPickMission( const CoopPick &pick )
 {
-	const Int left = box.lo.x + UIStyle::BOX_PAD, top = box.lo.y + UIStyle::BOX_HEAD + COOP_GAP;
-	return { { left, top }, { left + COOP_MAP, top + COOP_MAP } };
+	if (!onlineRoomIsCoop() || !hosting())
+		return;
+	GameSpyStagingRoom *game = room();
+	game->setMap( setMission( game, pick ) );
+	if (const MapMetaData *map = TheMapCache->findMap( game->getMap() ))
+	{
+		game->setMapCRC( map->m_CRC );
+		game->setMapSize( map->m_filesize );
+	}
+	sendChanged();
 }
 
-static IRegion2D coopSeat1080( const IRegion2D &box, Int seat )
+/// START waits for the partner's READY
+Bool onlineRoomGoLive( void )
 {
-	const IRegion2D map = coopMap1080( box );
-	const Int top = map.lo.y + seat * ( COOP_SEAT_H + COOP_GAP );
-	return { { map.hi.x + UIStyle::BOX_PAD, top }, { box.hi.x - UIStyle::BOX_PAD, top + COOP_SEAT_H } };
-}
-
-static IRegion2D coopScreen( const IRegion2D &at )
-{
-	return UIStyle::boardRect( at.lo.x, at.lo.y, at.hi.x, at.hi.y );
-}
-
-/// START waits for the partner's accept
-static Bool coopKeyEnabled( Int key )
-{
-	if (key != COOP_KEY_GO)
-		return TRUE;
 	const GameSlot *partner = room()->getConstSlot( 1 );
 	return hosting() ? !s_startHeld && partner->isHuman() && partner->isAccepted() : seatOpen();
 }
 
-static void coopPress( Int key )
+void onlineRoomGo( void )
 {
-	if (!coopKeyEnabled( key ))
-		return;
-	DEBUG_LOG(("ONLINE COOP room key=%d host=%d\n", key, (Int)hosting()));
-	if (key == COOP_KEY_INVITE)
-		pressInvite();
-	else if (key == COOP_KEY_GO)
-		pressGo();
-	else
-		onlineRoomLeave();
-}
-
-static void drawCoopSeat( const IRegion2D &at, Int seat )
-{
-	enum { INDENT = 20, BADGE_GAP = 8, MARK = 24 };
-	const GameSlot *slot = room()->getConstSlot( seat );
-	const Bool mine = seat == room()->getLocalSlotNum();
-	TheDisplay->drawFillRect( at.lo.x, at.lo.y, at.hi.x - at.lo.x, at.hi.y - at.lo.y, GameMakeColor( 0, 0, 0, slot->isHuman() ? 150 : 90 ) );
-	if (mine)
-		UIStyle::litEdge( at, UIStyle::GOLD );
-	else
-		TheDisplay->drawOpenRect( at.lo.x, at.lo.y, at.hi.x - at.lo.x, at.hi.y - at.lo.y, 1.0f, UIStyle::FRAME );
-	if (!slot->isHuman())
-		return;
-	const Int middle = ( at.lo.y + at.hi.y ) / 2, inset = UIStyle::px( (Real)INDENT );
-	DisplayString *name = coopText( COOP_TEXT_SEATS + seat, slot->getName(), UIStyle::menuFont( UIStyle::MENU_TEXT_KEY, TRUE ) );
-	Int wide, tall;
-	name->getSize( &wide, &tall );
-	name->draw( at.lo.x + inset, middle - tall / 2, mine ? UIStyle::GOLD : UIStyle::INK, UIStyle::SHADOW );
-	UIStyle::drawBadges( nickOf( *slot ), at.lo.x + inset + wide + UIStyle::px( (Real)BADGE_GAP ), middle, tall );
-	const Int mark = UIStyle::px( (Real)MARK );
-	const IRegion2D tick = { { at.hi.x - inset - mark, middle - mark / 2 }, { at.hi.x - inset, middle + mark / 2 } };
-	if (!slot->isAccepted())
-	{
-		TheDisplay->drawOpenRect( tick.lo.x, tick.lo.y, mark, mark, 1.0f, UIStyle::FRAME );
-		return;
-	}
-	TheDisplay->drawFillRect( tick.lo.x, tick.lo.y, mark, mark, UIStyle::withAlpha( UIStyle::ACTIVE, 60 ) );
-	UIStyle::litEdge( tick, UIStyle::ACTIVE );
-}
-
-static void drawCoop( GameWindow *window, WinInstanceData *instData )
-{
-	const GameSpyStagingRoom *game = room();
-	UIStyle::shell();
-	if (game->getCoopKind() <= 0)
-		return;		// a joiner before the host's options: the backdrop alone
-	const IRegion2D board = coopBox1080();
-	const IRegion2D box = coopScreen( board );
-	UIStyle::boxShell( box, coopText( COOP_TEXT_TITLE, CoopMissionLabel( game->getCoopKind(), game->getCoopCampaign(),
-		game->getCoopMission(), game->getCoopDifficulty(), game->getCoopGeneral() ), NULL ), FALSE );
-	UIStyle::boxFootRule( box );
-
-	// the side's mission picture, as its load screen shows: never the map, a mission is not picked by its map
-	const IRegion2D map = coopScreen( coopMap1080( board ) );
-	TheDisplay->drawFillRect( map.lo.x, map.lo.y, map.hi.x - map.lo.x, map.hi.y - map.lo.y, GameMakeColor( 0, 0, 0, 150 ) );
-	const Campaign *campaign = TheCampaignManager->findCampaign( game->getCoopCampaign() );
-	AsciiString picture;
-	picture.format( "MissionLoad_%s", campaign ? campaign->getSide().str() : "" );
-	UIStyle::coverImage( TheMappedImageCollection->findImageByName( picture ), map.lo.x, map.lo.y, map.hi.x - map.lo.x, map.hi.y - map.lo.y );
-	TheDisplay->drawOpenRect( map.lo.x, map.lo.y, map.hi.x - map.lo.x, map.hi.y - map.lo.y, 1.0f, UIStyle::FRAME );
-	for (Int seat = 0; seat < COOP_SEATS; ++seat)
-		drawCoopSeat( coopScreen( coopSeat1080( board, seat ) ), seat );
-
-	const ICoord2D mouse = TheMouse->getMouseStatus()->pos;
-	const char *const words[ COOP_KEY_COUNT ] = { hosting() ? "GUI:Start" : "GUI:Accept", "GUI:FriendInvite", "GUI:Back" };
-	for (Int key = 0; key < COOP_KEY_COUNT; ++key)
-	{
-		const IRegion2D at = coopScreen( UIStyle::boxKeyRect1080( board, key ) );
-		const Bool hovered = mouse.x >= at.lo.x && mouse.x < at.hi.x && mouse.y >= at.lo.y && mouse.y < at.hi.y;
-		const Bool pressed = hovered && TheMouse->getMouseStatus()->leftState == MBS_Down;
-		UIStyle::menuKey( at, coopText( COOP_TEXT_KEYS + key, UIStyle::capitals( TheGameText->fetch( words[ key ] ) ), NULL ),
-			!coopKeyEnabled( key ) ? UIStyle::KEY_DISABLED : pressed ? UIStyle::KEY_PRESSED : hovered ? UIStyle::KEY_HOVER
-			: UIStyle::KEY_NORMAL, key == COOP_KEY_GO );
-	}
-}
-
-/// nothing of the page under it sees the mouse or the keys
-static WindowMsgHandledType coopInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
-{
-	if (msg == GWM_CHAR && BitTest( mData2, KEY_STATE_UP ))
-	{
-		if (mData1 == KEY_ESC)
-			coopPress( COOP_KEY_LEAVE );
-		else if (mData1 == KEY_ENTER || mData1 == KEY_KPENTER)
-			coopPress( COOP_KEY_GO );
-	}
-	else if (msg == GWM_LEFT_DOWN)
-		s_coopPressed = TRUE;
-	else if (msg == GWM_LEFT_UP)
-	{
-		const Int x = (Int)( mData1 & 0xFFFF ), y = (Int)( ( mData1 >> 16 ) & 0xFFFF );
-		const Bool pressed = s_coopPressed;
-		s_coopPressed = FALSE;
-		for (Int key = 0; pressed && key < COOP_KEY_COUNT; ++key)
-		{
-			const IRegion2D at = coopScreen( UIStyle::boxKeyRect1080( coopBox1080(), key ) );
-			if (x < at.lo.x || x >= at.hi.x || y < at.lo.y || y >= at.hi.y)
-				continue;
-			coopPress( key );
-			break;
-		}
-	}
-	return MSG_HANDLED;
-}
-
-static WindowMsgHandledType coopSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
-{
-	if (msg != GWM_INPUT_FOCUS)
-		return GameWinDefaultSystem( window, msg, mData1, mData2 );
-	if (mData1 == TRUE)
-		*(Bool *)mData2 = TRUE;
-	return MSG_HANDLED;
-}
-
-static void openCoop( void )
-{
-	if (s_coopWindow || s_parent == NULL)
-		return;
-	s_coopPressed = FALSE;
-	fold();
-	s_coopWindow = TheWindowManager->winCreate( NULL, WIN_STATUS_ENABLED, 0, 0, TheDisplay->getWidth(), TheDisplay->getHeight(), coopSystem );
-	static const char *const NAME = "OnlineRoom.wnd:Coop";
-	s_coopWindow->winGetInstanceData()->m_decoratedNameString = NAME;
-	s_coopWindow->winSetWindowId( NAMEKEY( AsciiString( NAME ) ) );
-	s_coopWindow->winSetDrawFunc( drawCoop );
-	s_coopWindow->winSetInputFunc( coopInput );
-	TheWindowManager->winSetFocus( s_coopWindow );
-	DEBUG_LOG(("ONLINE COOP room screen open host=%d\n", (Int)hosting()));
-}
-
-static void closeCoop( void )
-{
-	if (s_coopWindow == NULL)
-		return;
-	TheWindowManager->winDestroy( s_coopWindow );
-	s_coopWindow = NULL;
-	for (Int i = 0; i < COOP_TEXT_COUNT; ++i)
-	{
-		if (s_coopTexts[ i ])
-			TheDisplayStringManager->freeDisplayString( s_coopTexts[ i ] );
-		s_coopTexts[ i ] = NULL;
-	}
-	if (s_parent)
-		TheWindowManager->winSetFocus( s_parent );
-}
-
-/** NEXT MISSION in the co-op room the hub made for it (TheCoopContinue): the partner accepts once seated, the host
-	* starts once the partner has, each once; then the sequel is over and the room is an ordinary one. */
-static void continueCoop( void )
-{
-	if (!CoopContinueLive())
-		return;
-	const GameSlot *partner = room()->getConstSlot( 1 );
-	if (hosting() ? !partner->isHuman() || !partner->isAccepted() : !seatOpen())
-		return;
-	if (hosting())
-		DEBUG_LOG(("ONLINE COOP next: host starts\n"));
-	else
-		DEBUG_LOG(("ONLINE COOP next: partner accepts slot=%d\n", room()->getLocalSlotNum()));
-	TheCoopContinue.until = 0;
+	DEBUG_LOG(("ONLINE COOP room go host=%d\n", (Int)hosting()));
 	pressGo();
 }
 
@@ -1792,13 +1638,7 @@ void onlineRoomTick( void )
 		return;
 	takeStartRefusal();
 	runScript();
-	s_coop = s_coop || room()->getCoopKind() > 0;
-	if (s_coop)
-	{
-		openCoop();
-		continueCoop();
-	}
-	else if (roomPanelIsOpen())
+	if (roomPanelIsOpen())
 		showBar();
 }
 
@@ -1812,5 +1652,4 @@ void onlineRoomDetach( void )
 {
 	s_parent = NULL;
 	roomPanelClose();
-	closeCoop();
 }

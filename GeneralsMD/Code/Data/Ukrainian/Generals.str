@@ -25601,8 +25601,20 @@ GUI:OnlineHubMissions
 "Місії"
 END
 
-GUI:OnlineMissionSolo
-"Соло"
+GUI:MissionAlone
+"Самостійно"
+END
+
+GUI:MissionCall
+"Покликати друга"
+END
+
+GUI:MissionCalled
+"Запрошено"
+END
+
+GUI:MissionReached
+"На місії %d"
 END
 
 GUI:OnlineMissionCoop
@@ -25618,11 +25630,7 @@ GUI:FriendError_locked_mission
 END
 
 GUI:FriendError_declined
-"Ваш друг не захотів продовжувати."
-END
-
-GUI:CoopContinueAsk
-"Ваш друг хоче продовжити. Граєте далі?"
+"Ваш друг відхилив запрошення."
 END
 
 GUI:GameModeTeamAI

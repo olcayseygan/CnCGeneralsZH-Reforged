@@ -692,6 +692,12 @@ Bool OnlineCoopAvailable( void );
 Bool OnlineKothAvailable( void );
 void OnlineRequestMissions( void );
 UnsignedInt OnlineGetMissionsDone( const AsciiString &track, Int &done );
+/// the hardest win of each of the track's missions, a letter each: 0 easy, 1 medium, 2 hard, - for one that is not known.
+/// Empty from a server that keeps none
+AsciiString OnlineGetMissionsBest( const AsciiString &track );
+/// how many of the track's missions each friend online has won, asked once and kept.  -1: not said
+void OnlineRequestMissionsOfFriends( const AsciiString &track );
+Int OnlineGetMissionsOfFriend( const AsciiString &track, Int id );
 void OnlineReportMissionWon( const AsciiString &campaign, Int index, Int difficulty );		///< difficulty a GameDifficulty
 /// the server's own answer (missions{} or mission{}) says the campaign's track has done or more stored: what its
 /// co-op gate will read, where OnlineGetMissionsDone already counts our report in flight

@@ -25477,10 +25477,6 @@ GUI:ReconnectAskDay
 "Trois parties abandonnées dans la journée ferment la partie rapide pendant 10 minutes."
 END
 
-GUI:PartyEndsSearch
-"Rejoindre le groupe arrête votre recherche. Le rejoindre ?"
-END
-
 GUI:ChatPartyJoined
 "%s a rejoint le groupe"
 END
@@ -25617,8 +25613,20 @@ GUI:OnlineHubMissions
 "Missions"
 END
 
-GUI:OnlineMissionSolo
-"Solo"
+GUI:MissionAlone
+"Seul"
+END
+
+GUI:MissionCall
+"Inviter un ami"
+END
+
+GUI:MissionCalled
+"Invité"
+END
+
+GUI:MissionReached
+"À la mission %d"
 END
 
 GUI:OnlineMissionCoop
@@ -25634,11 +25642,11 @@ GUI:FriendError_locked_mission
 END
 
 GUI:FriendError_declined
-"Votre ami a refusé de continuer."
+"Votre ami a refusé l'invitation."
 END
 
-GUI:CoopContinueAsk
-"Votre ami veut continuer. Continuer ?"
+GUI:PartyEndsSearch
+"Rejoindre le groupe arrête votre recherche. Le rejoindre ?"
 END
 
 GUI:GameModeTeamAI

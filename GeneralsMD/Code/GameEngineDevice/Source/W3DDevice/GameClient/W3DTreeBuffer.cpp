@@ -469,7 +469,8 @@ void W3DTreeBuffer::cull(const CameraClass * camera, const CameraClass *sunCamer
 	const Bool castsSilhouette = treeSilhouetteShadows(m_dwTreeVertexShader) && treeShadowStretch(stretchX, stretchY);
 	/* The sun pass culls every frame, and with the camera still the answer is the same flags, the same
 		 keys and the same count as last time: every input is in the key, and every change to a tree's
-		 bounds or type comes through m_anythingChanged or a new tree, which drop it. */
+		 bounds comes through m_anythingChanged or a new tree, which drop it.  A felled tree that has sunk
+		 is taken out of the buffer on its own and stays counted until the next cull. */
 	if (sunCamera) {
 		static_assert(sizeof(PlaneClass) == 4*sizeof(Real), "the key copies the frustum planes as floats");
 		Real key[SUN_CULL_KEY];
@@ -498,7 +499,7 @@ void W3DTreeBuffer::cull(const CameraClass * camera, const CameraClass *sunCamer
 		 unless the buffers hold far more than they do (the camera has come back down). */
 	const Real REFILL_MARGIN = 150.0f;
 	const Int MOST_SPARE_TREES = 500;
-	enum TreeNeed { NEED_NONE, NEED_NEAR, NEED_SUN, NEED_SCREEN };
+	enum TreeNeed { NEED_NONE, NEED_NEAR, NEED_NEAR_KEPT, NEED_SUN, NEED_SCREEN };
 	UnsignedByte need[MAX_TREES];
 	Int wanted = 0;
 	Int inBuffers = 0;
@@ -517,7 +518,7 @@ void W3DTreeBuffer::cull(const CameraClass * camera, const CameraClass *sunCamer
 		else {
 			bounds.Radius += REFILL_MARGIN;
 			if (!camera->Cull_Sphere(bounds) || (sunCamera && !sunCamera->Cull_Sphere(bounds)))
-				need[curTree] = NEED_NEAR;
+				need[curTree] = tree.visible ? NEED_NEAR_KEPT : NEED_NEAR;
 		}
 		wanted += need[curTree] != NEED_NONE;
 		inBuffers += tree.visible;
@@ -528,7 +529,9 @@ void W3DTreeBuffer::cull(const CameraClass * camera, const CameraClass *sunCamer
 
 	/* The fill takes trees in index order and stops at MAX_BUFFERS, so a box over dense woodland (the
 		 freecam's is the whole map) would push trees in plain view out.  The screen's own trees go in
-		 first, then the box's, then the near ones, each while the room left over holds them.
+		 first, then the box's, then the near ones, each while the room left over holds them.  A near one
+		 already in stays before one that is out: a camera shaken by explosions swings the box over a
+		 corner tree at each end in turn, and with no room left for both each fill put the other out.
 		 ponytail: one whole buffer is kept spare for what each buffer's last break wastes; an exact
 		 packing would have to fill the screen's trees first, which the fill loop does not do. */
 	if (refill) {
@@ -1130,6 +1133,7 @@ void W3DTreeBuffer::loadTreesInVertexAndIndexBuffers(RefRenderObjListIterator *p
 			}
 			m_trees[curTree].firstIndex = startVertex;
 			m_trees[curTree].bufferNdx = bNdx;
+			m_trees[curTree].vertexCount = numVertex;
 
 			const Int firstShadowIndex = m_curNumTreeIndices[bNdx];
 			TreeFill fill;
@@ -1313,13 +1317,12 @@ void W3DTreeBuffer::updateVertexBuffer(void)
 	Int n;
 	for (n=0; n<(Int)m_movedTrees.size(); n++) {
 		TTree &tree = m_trees[m_movedTrees[n]];
-		// Deleted, culled out or left out of the fill: the fill that next takes it in writes it as it
-		// stands then.
-		if (tree.treeType<0 || !tree.visible || tree.bufferNdx<0) {
+		// Culled out or left out of the fill: the fill that next takes it in writes it as it stands then.
+		if (!tree.visible || tree.bufferNdx<0) {
 			tree.moved = false;
 			continue;
 		}
-		const Int end = tree.firstIndex + m_treeTypes[tree.treeType].m_mesh->Peek_Model()->Get_Vertex_Count();
+		const Int end = tree.firstIndex + tree.vertexCount;
 		if (tree.firstIndex < lo[tree.bufferNdx]) lo[tree.bufferNdx] = tree.firstIndex;
 		if (end > hi[tree.bufferNdx]) hi[tree.bufferNdx] = end;
 		m_movedTrees[kept++] = m_movedTrees[n];
@@ -1344,9 +1347,17 @@ void W3DTreeBuffer::updateVertexBuffer(void)
 			}
 			tree.moved = false;
 			const Int type = tree.treeType;
-			const Int numVertex = m_treeTypes[type].m_mesh->Peek_Model()->Get_Vertex_Count();
-			const Vector3 *pVert = m_treeTypes[type].m_mesh->Peek_Model()->Get_Vertex_Array();
+			const Int numVertex = tree.vertexCount;
 			VertexFormatXYZNDUV1 *curVb = vb + (tree.firstIndex - lo[bNdx]);
+			if (type<0) {
+				// Sunk away.  Its triangles stay in the index buffer until the next fill, out where no view reaches.
+				const Real OUT_OF_EVERY_VIEW = -1.0e6f;
+				for (Int i=0; i<numVertex; i++) {
+					curVb[i].x = curVb[i].y = curVb[i].z = OUT_OF_EVERY_VIEW;
+				}
+				continue;
+			}
+			const Vector3 *pVert = m_treeTypes[type].m_mesh->Peek_Model()->Get_Vertex_Array();
 
 			const Real scale = tree.scale * varietyScale(tree);	// as the fill drew it
 			const Vector3 loc = tree.location;
@@ -2480,8 +2491,9 @@ void W3DTreeBuffer::stepTrees( void )
 			if (m_treeTypes[type].m_data->m_killWhenToppled) {
 				moved = true;
 				if (m_trees[curTree].m_sinkFramesLeft==0) {
-					m_trees[curTree].treeType = DELETED_TREE_TYPE; // delete it. [7/11/2003]
-					m_anythingChanged = true; // need to regenerate trees. [7/11/2003]
+					// delete it. [7/11/2003]  updateVertexBuffer takes it out of the picture: a fill of every
+					// tree on the map for each one that sank cost a crowded battle over a millisecond a picture.
+					m_trees[curTree].treeType = DELETED_TREE_TYPE;
 				}
 				m_trees[curTree].m_sinkFramesLeft--;
 				m_trees[curTree].location.Z -= m_treeTypes[type].m_data->m_sinkDistance/m_treeTypes[type].m_data->m_sinkFrames;

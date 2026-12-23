@@ -136,6 +136,7 @@ typedef struct {
 
 	Int			firstIndex;				///< First index in the vertex buffer for this tree.
 	Int     bufferNdx;				///< Which vertex buffer this is in, -1 when the last fill left it out.
+	Int			vertexCount;			///< Vertices the last fill gave it from firstIndex on.
 	Bool		moved;						///< Its vertices changed since updateVertexBuffer last wrote them.
 
 	// Topple parameters. [7/7/2003]

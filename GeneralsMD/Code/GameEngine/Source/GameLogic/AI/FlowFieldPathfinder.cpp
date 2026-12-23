@@ -1917,6 +1917,7 @@ void FlowFieldEngine::runCorridorDijkstra(
 		field.fullMapComputed = TRUE;
 		field.activeBounds = { 0, 0, width_ - 1, height_ - 1 };
 	}
+	scratchSettled_.clear();
 	/* A seam expansion's sources are the old field's ground cells beside the new clusters, at their own costs.
 		 They wait in cost order and each joins the buckets when the search reaches its cost, so the queue still
 		 never holds anything kBucketCount past the cost being settled. */
@@ -2057,6 +2058,8 @@ void FlowFieldEngine::runCorridorDijkstra(
 		const uint16_t currDist = field.integration[currNode];
 		if (currDist > curCost)
 			continue;
+		if (currDist == curCost)	// a node queued twice settles once, at its final cost
+			scratchSettled_.push_back(currNode);
 
 		int32_t cx, cy, bridgeSlot;
 		PathfindLayerEnum cLayer;
@@ -2215,7 +2218,6 @@ void FlowFieldEngine::smoothPotentialField(
 	const int32_t goalNode = toNodeIndex(field.goalX, field.goalY, field.goalLayer);
 	static constexpr int32_t kFluidPasses = 16;
 	static constexpr uint32_t kWallReflectPush = 28;
-	static constexpr size_t kLiftWorkPerCell = 32;	// queue entries a smoothed cell may cost the lift, at most
 	const uint8_t *costRow = cost_[loco].data();
 
 	/* Which cells a pass averages, and which of their four sides lead to a reachable passable cell,
@@ -2285,63 +2287,101 @@ void FlowFieldEngine::smoothPotentialField(
 		}
 	}
 
-	/* The average can dig a hollow: a cell at or under every open side has no direction and reads as
-		 a second goal, and a unit reaching it circles there for good. Tournament Urban's field had 11
-		 of them before roads and 20 with the road discount (PathLab flowfield.py, FLOW_SMOOTH_FLOOR).
-		 Every such cell is lifted to one over its lowest neighbour, first in first out from the sweep's
-		 order; a lift can sink a neighbour under its own lowest, so its neighbours are queued too.
-		 "Neighbour" is what buildDirectionsForClusters steps to, the eight with its corner rule: the
-		 four sides alone missed a pocket whose way down was a diagonal past cells the corridor never
-		 reached, and lifting that pocket one step at a time toward kMaxValidCost ran a replay-check
-		 match out of memory. With the same eight every lift is bounded by the Dijkstra chain down to
-		 the goal or a bridge portal, neither of which is smoothed. */
-	const int32_t neighbourStep[kDirCount] = {
-		kDx[0] + kDy[0] * width_, kDx[1] + kDy[1] * width_, kDx[2] + kDy[2] * width_, kDx[3] + kDy[3] * width_,
-		kDx[4] + kDy[4] * width_, kDx[5] + kDy[5] * width_, kDx[6] + kDy[6] * width_, kDx[7] + kDy[7] * width_ };
-	// all zero between builds: wiping the whole map's worth here was a memset of every ground cell per build
-	if (static_cast<int32_t>(scratchSmoothOpen_.size()) != groundCellCount_)
-		scratchSmoothOpen_.assign(groundCellCount_, 0);
-	scratchLiftQueue_.clear();
-	for (size_t i = 0; i < count; ++i)
+	enforceDescent(field, clustersToUpdate, allClusters);
+}
+
+/* Smoothing is not monotone: the average can dig a hollow, a cell at or under every neighbour, which has
+	 no direction and reads as a second goal. A unit that reaches one circles there for good (bridge exits,
+	 a runway, a pocket by a wall). Patching hollows one case at a time never ended, so the field is made
+	 to descend by construction instead. The flood settled the nodes in cost order and every node, the
+	 goal aside, was reached from a node settled before it, an edge of the same graph the directions use.
+	 Walking them in that order and raising each to one over the cheapest neighbour already final gives it
+	 a strictly lower neighbour that nothing later can change, so every chain of directions ends at the
+	 goal. A node the average left above that is untouched; ground, deck and the links between them are
+	 all one graph, so there is no case for portals or decks. One pass, no queue, no work budget.
+	 The links below are the ones buildDirectionsForClusters steps along and the flood relaxes; a change to
+	 one of them is a change to all three. */
+void FlowFieldEngine::enforceDescent(CachedField &field, const std::vector<uint8_t> &clustersToUpdate, Bool allClusters)
+{
+	const uint8_t loco = static_cast<uint8_t>(field.locoClass);
+	const uint8_t *costRow = cost_[loco].data();
+	uint16_t *integ = field.integration.data();
+	const size_t settledCount = scratchSettled_.size();
+	static constexpr uint32_t kNotSettled = 0xFFFFFFFFu;
+
+	scratchRank_.assign(totalNodeCount_, kNotSettled);
+	for (size_t i = 0; i < settledCount; ++i)
+		scratchRank_[scratchSettled_[i]] = static_cast<uint32_t>(i);
+	const uint32_t *rank = scratchRank_.data();
+
+	for (size_t i = 0; i < settledCount; ++i)	// the first settled has nothing before it
 	{
-		const int32_t idx = static_cast<int32_t>(scratchSmoothCells_[i] & 0x0FFFFFFFu);
-		scratchSmoothOpen_[idx] = 1;
-		scratchLiftQueue_.push_back(idx);
-	}
-	// ponytail: a hard cap on the work in case some other link down is missed; a field past it keeps
-	// its hollows (units circle there) instead of the process running out of memory.
-	const size_t liftBudget = count * kLiftWorkPerCell;
-	for (size_t head = 0; head < scratchLiftQueue_.size(); ++head)
-	{
-		const int32_t idx = scratchLiftQueue_[head];
-		const int32_t x = idx % width_;
-		const int32_t y = idx / width_;
-		uint8_t reachable = 0;
+		const int32_t node = scratchSettled_[i];
 		uint32_t lowest = kMaxValidCost;
-		for (int32_t dir = 0; dir < kDirCount; ++dir)
+		auto consider = [&](int32_t other)
 		{
-			const int32_t nx = x + kDx[dir];
-			const int32_t ny = y + kDy[dir];
-			if (nx < 0 || nx >= width_ || ny < 0 || ny >= height_)
-				continue;
-			if (dir >= kCardinalCount
-				&& (costRow[idx + kDx[dir]] == kBlockedCost || costRow[idx + kDy[dir] * width_] == kBlockedCost))
-				continue;
-			reachable |= static_cast<uint8_t>(1u << dir);
-			lowest = std::min<uint32_t>(lowest, integ[idx + neighbourStep[dir]]);
+			if (rank[other] < i)
+				lowest = std::min<uint32_t>(lowest, integ[other]);
+		};
+
+		int32_t cx, cy, bridgeSlot;
+		PathfindLayerEnum cLayer;
+		fromNodeIndex(node, cx, cy, cLayer, bridgeSlot);
+		if (cLayer == LAYER_GROUND)
+		{
+			for (int32_t dir = 0; dir < kDirCount; ++dir)
+			{
+				const int32_t nx = cx + kDx[dir];
+				const int32_t ny = cy + kDy[dir];
+				if (nx < 0 || nx >= width_ || ny < 0 || ny >= height_)
+					continue;
+				if (dir >= kCardinalCount
+					&& (costRow[node + kDx[dir]] == kBlockedCost || costRow[node + kDy[dir] * width_] == kBlockedCost))
+					continue;
+				consider(ny * width_ + nx);
+			}
+			if (!bridges_.empty() && groundBridgePortal_[node] >= 0 && !bridges_[groundBridgePortal_[node]].destroyed)
+			{
+				const BridgeData &b = bridges_[groundBridgePortal_[node]];
+				int32_t deck = toNodeIndex(cx, cy, b.layer);
+				if (deck >= 0)
+					consider(deck);
+				for (int32_t dir = 0; dir < kCardinalCount; ++dir)
+				{
+					deck = toNodeIndex(cx + kDx[dir], cy + kDy[dir], b.layer);
+					if (deck >= 0)
+						consider(deck);
+				}
+			}
 		}
-		if (integ[idx] > lowest || lowest >= kMaxValidCost)
+		else
+		{
+			const BridgeData &b = bridges_[bridgeSlot];
+			for (int32_t dir = 0; dir < kDirCount; ++dir)
+			{
+				const int32_t nx = cx + kDx[dir];
+				const int32_t ny = cy + kDy[dir];
+				const int32_t deck = toNodeIndex(nx, ny, b.layer);
+				if (deck >= 0)
+				{
+					if (dir >= kCardinalCount && (toNodeIndex(nx, cy, b.layer) < 0 || toNodeIndex(cx, ny, b.layer) < 0))
+						continue;
+					consider(deck);
+				}
+				else if (dir < kCardinalCount && inBounds(nx, ny) && groundBridgePortal_[cellIndex(nx, ny)] == bridgeSlot)
+					consider(cellIndex(nx, ny));
+			}
+			if (inBounds(cx, cy) && groundBridgePortal_[cellIndex(cx, cy)] == bridgeSlot)
+				consider(cellIndex(cx, cy));
+		}
+
+		/* the rim cells a seam expansion starts from belong to the old field, already descending: they only
+			 lend their cost */
+		if (cLayer == LAYER_GROUND && !allClusters && !clustersToUpdate[clusterIndex(cx / kClusterSize, cy / kClusterSize)])
 			continue;
-		integ[idx] = static_cast<uint16_t>(lowest + 1u);
-		for (int32_t dir = 0; dir < kDirCount; ++dir)
-		{
-			const int32_t next = idx + neighbourStep[dir];
-			if ((reachable & (1u << dir)) && scratchSmoothOpen_[next] && scratchLiftQueue_.size() < liftBudget)
-				scratchLiftQueue_.push_back(next);
-		}
+		if (lowest < kMaxValidCost && integ[node] <= lowest)
+			integ[node] = static_cast<uint16_t>(lowest + 1u);
 	}
-	for (size_t i = 0; i < count; ++i)
-		scratchSmoothOpen_[scratchSmoothCells_[i] & 0x0FFFFFFFu] = 0;
 }
 
 void FlowFieldEngine::buildDirectionsForClusters(
@@ -2481,7 +2521,11 @@ void FlowFieldEngine::buildDirectionsForClusters(
 							bestDir = static_cast<uint8_t>(dir);
 						}
 					}
-					else if (!isDiag && isGroundPassable(loco, nx, ny) && groundBridgePortal_[cellIndex(nx, ny)] == static_cast<int32_t>(bi))
+					/* A ground exit beside a deck cell is a way down even when that cell is also a deck cell (the
+						 ramp's mouth, where the deck's footprint and the ground portals overlap): the build hands
+						 the exit's cost to the deck cells round it, so a cell that only reads the deck neighbours
+						 can have none lower, took itself for the goal and a unit reaching it turned on the spot. */
+					if (!isDiag && isGroundPassable(loco, nx, ny) && groundBridgePortal_[cellIndex(nx, ny)] == static_cast<int32_t>(bi))
 					{
 						const int32_t gNode = cellIndex(nx, ny);
 						if (field.integration[gNode] < bestCost)
@@ -2912,7 +2956,12 @@ FlowSampleResult FlowFieldEngine::sampleDirection(
 		 steered-for cell lies up to six on, and a unit put on the ground that early dropped under the
 		 bridge over the river, or onto the shut ground under the deck short of the bank and rocked there
 		 for good (todo 1144).  Kept past the last cell it cannot leave the deck at all. */
-	const Bool offDeckFirstStep = chainLen == 0 || chainLayer[0] == LAYER_GROUND;
+	/* A first step down onto a ground cell that is itself a deck cell (a ramp's mouth, where the deck's footprint
+		 and the ground exits overlap) is not the deck's last cell: the unit is still over the deck, and the ground
+		 under the cells before the exit is shut or water.  It keeps the deck until it stands on that cell, where the
+		 layer changes in place. */
+	const Bool offDeckFirstStep = chainLen == 0
+		|| (chainLayer[0] == LAYER_GROUND && (effLayer == LAYER_GROUND || (chainX[0] == ux && chainY[0] == uy) || toNodeIndex(chainX[0], chainY[0], effLayer) < 0));
 	res.layer = (effLayer != LAYER_GROUND && bestLayer == LAYER_GROUND && !offDeckFirstStep) ? effLayer : bestLayer;
 	res.bendDist = 0.0f;
 	res.bendCos = 1.0f;

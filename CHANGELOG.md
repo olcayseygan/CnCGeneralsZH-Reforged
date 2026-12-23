@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Units no longer circle on the spot for good
+
+A unit ordered across a bridge could stop at its edge and turn in circles for good, and infantry dropped on a runway in the US campaign could do the same. The path field the units steer by had cells with no way forward, and a unit that reached one never left. Every cell now has a way forward toward the goal, so a unit that stops there walks on.
+
 ## Snow that remembers who drove through it
 
 A winter map had a white floor. Now snow lies on it in drifts the wind has laid, a long climb to the crest and a short drop behind it, thin enough in the hollows for last year's grass to show. A tank presses two furrows through it with the snow thrown up along their edges, a truck leaves its wheels, a soldier a shallow trail, and where an army went through the furrows cross and run into each other. A road is no exception: the tracks go over it and on into the field behind. Falling snow fills them again in about a minute and a half. On a clear day the wind takes three.

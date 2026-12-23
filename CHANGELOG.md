@@ -240,6 +240,14 @@ Press A or G, hold the left button and draw, and your units spread along the lin
 
 A tank in front of the wall hides it and one behind shows through. Let go and it fades in under a second. The orders are the ones you gave before, so replays and network games play the same. Classic Graphics keeps the thin line.
 
+## A Humvee that comes and gets you
+
+Select a Humvee, click one of your Rangers, and he used to walk to it, clear across the map if that was where he stood. Now the Humvee drives to him. A Chinook flies over and lands beside him. He goes on with whatever he was doing until his ride is there, then climbs in. Hold Shift and click more men, and the transport collects them one after another. With several transports selected the nearest one with a free seat goes. Bunkers and buildings cannot drive, so with one of those selected the man still walks.
+
+Evacuate has a setting under Options > Controls. Ask Where is what it does today: click a spot, and the transport goes there and unloads. On the Spot lets everyone out where the transport stands, with no second click. Alt with the button does the other one.
+
+Replays recorded before this change no longer play back.
+
 ## The info box says why the game feels slow
 
 The box in the top right corner was one long line in one colour: two clocks, "30hz(144fps)", the renderer, a frame number that ran into the tens of thousands, "ready 3/5". It has groups now, with quiet labels and bright numbers, and four things it never told you.

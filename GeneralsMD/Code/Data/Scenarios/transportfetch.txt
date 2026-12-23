@@ -1,0 +1,30 @@
+# A transport goes to the unit it is clicked on and takes it in (CommandXlat's boardIntoContainer).
+#
+# A Humvee is sent for a Ranger and, with shift, for a Missile Defender further on; a Chinook on the
+# ground for a Pathfinder and then for Colonel Burton.  Nobody on foot is given an order, so each man
+# stands where he was put until his ride is beside him.  The tallies count those inside a transport and
+# the arrive lines say when each transport reached the men it was sent for.
+# Measured 2026-12-23: the Humvee was beside the Ranger after 6.6 s and the Chinook beside the
+# Pathfinder after 3.8 s, and all four were inside at 2990.
+#
+#   generals.exe -headless -quickstart -noshellmap -observer -multiInstance -noFPSLimit
+#     -randommap 1 2 small -autoskirmish 2 -takeover -side 0 FactionAmerica -side 1 FactionGLA
+#     -seed 1 -maxframes 3000 -scenario transportfetch -logPrefix transportfetch_
+
+30    spawn        0  AmericaVehicleHumvee            1  start0:250:0
+30    spawn        0  AmericaInfantryRanger           1  start0:250:500
+30    spawn        0  AmericaInfantryMissileDefender  1  start0:550:500
+30    spawn        0  AmericaVehicleChinook           1  start0:-250:0
+30    spawn        0  AmericaInfantryPathfinder       1  start0:-250:500
+30    spawn        0  AmericaInfantryColonelBurton    1  start0:-50:700
+400   clickenter   0  AmericaVehicleHumvee   0  AmericaInfantryRanger           fetch
+401   clickenter   0  AmericaVehicleHumvee   0  AmericaInfantryMissileDefender  shiftfetch
+402   clickenter   0  AmericaVehicleChinook  0  AmericaInfantryPathfinder       fetch
+403   clickenter   0  AmericaVehicleChinook  0  AmericaInfantryColonelBurton    shiftfetch
+404   arrive       0  AmericaVehicleHumvee   start0:250:500   120
+404   arrive       0  AmericaVehicleChinook  start0:-250:500  120
+410   tallyinside  0  AmericaInfantryRanger           0
+2990  tallyinside  0  AmericaInfantryRanger           1
+2990  tallyinside  0  AmericaInfantryMissileDefender  1
+2990  tallyinside  0  AmericaInfantryPathfinder       1
+2990  tallyinside  0  AmericaInfantryColonelBurton    1

@@ -18105,6 +18105,26 @@ CONTROLBAR:ToolTipEvacuateAt
 "Se rend à l'endroit choisi et ordonne à toutes les unités de sortir.\nAlt : débarquer ici"
 END
 
+CONTROLBAR:ToolTipEvacuateHere
+"Ordonne à toutes les unités de sortir ici.\nAlt : choisir où débarquer"
+END
+
+GUI:EvacuateOrder
+"Évacuer"
+END
+
+GUI:EvacuateOrder0
+"Demander où"
+END
+
+GUI:EvacuateOrder1
+"Sur place"
+END
+
+OPTIONTIP:EvacuateOrder
+"Ce que fait Évacuer pour un transport : demander où aller et y débarquer, ou faire sortir tout le monde sur place. Avec Alt, il fait l'autre."
+END
+
 GUI:OptionsTabWater
 "Eau"
 END

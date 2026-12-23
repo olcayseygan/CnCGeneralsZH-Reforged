@@ -28300,7 +28300,7 @@ TEST(no_options_file_is_the_classic_game_with_every_added_row_off)
 		"CleanFftWater",
 		"CameraBoundaryMargin", "EdgeScrollInWindowedMode", "BuildGrid",
 		"BuildSnapToNeighbour", "BuildNudge", "WheelZoomToCursor", "IsometricCamera", "OpenAtMaxZoom",
-		"DynamicMusic", "FormationDrag", "BuildWithoutWorker", "ChromaLighting", "TextureFilter", "Bloom", "MSAA",
+		"DynamicMusic", "FormationDrag", "EvacuateOrder", "BuildWithoutWorker", "ChromaLighting", "TextureFilter", "Bloom", "MSAA",
 		"VSync", "WaterStyle", "CloudStyle", "LightingStyle", "OrderLines", "ShowNetBox", "UseShadowVolumesForSkins",
 		"ShadowsForProjectiles", "ShadowsForProps", "ShadowsForParticles", "VolumetricSmokeShadows", "SmokeFireLighting",
 		"DebrisTrails", "MapLight", "TeamGlow", "WaterFoam", "GroundMarks", "Firelight", "HemiAmbient", "AmbientOcclusion",
@@ -30622,6 +30622,14 @@ TEST(scenario_parses_the_order_lines)
 	CHECK_EQ( action.targetSlot, 0 );
 	CHECK_STR( action.targetSelector.str(), "AmericaVehicleHumvee" );
 	CHECK_EQ( (Int)ScenarioDrill_parseLine( "40 enter 0 * 0", &action ), (Int)SCENARIO_PARSE_MISSING_ARGS );
+
+	CHECK_EQ( (Int)ScenarioDrill_parseLine( "40 clickenter 0 AmericaVehicleHumvee 0 AmericaInfantryRanger shiftfetch", &action ),
+						(Int)SCENARIO_PARSE_OK );
+	CHECK_EQ( (Int)action.action, (Int)SCENARIO_ACTION_CLICKENTER );
+	CHECK_STR( action.name.str(), "shiftfetch" );
+	CHECK_EQ( (Int)ScenarioDrill_parseLine( "40 clickenter 0 * 0 AmericaBunker", &action ), (Int)SCENARIO_PARSE_OK );
+	CHECK_STR( action.name.str(), "" );
+	CHECK_EQ( (Int)ScenarioDrill_parseLine( "40 clickenter 0 * 0 AmericaBunker fetched", &action ), (Int)SCENARIO_PARSE_BAD_ACTION );
 
 	CHECK_EQ( (Int)ScenarioDrill_parseLine( "900 stop 2 *", &action ), (Int)SCENARIO_PARSE_OK );
 	CHECK_EQ( (Int)action.action, (Int)SCENARIO_ACTION_STOP );
@@ -35189,6 +35197,77 @@ TEST(script_countdown_timer_snapshot_preserves_phase_and_loads_older_saves)
 			restored.tick();
 			CHECK_EQ(restored.remaining(), before - 2);
 		}
+	}
+	remove(path);
+}
+
+/* A state added to a machine must not cost the player his saves: AI_FETCH_PASSENGER would have turned
+   away every save written before it.  The old machine here has no state 1, the new one has. */
+enum { REMEMBERING_STATES = 3, ADDED_STATE = 1 };
+// by state ID, and not in the state: a pool's blocks are the size of the class that made it first
+static Int s_remembered[REMEMBERING_STATES];
+
+class RememberingState : public State
+{
+	MEMORY_POOL_GLUE_WITH_USERLOOKUP_CREATE(RememberingState, "ContinueState")
+public:
+	RememberingState(StateMachine *machine) : State(machine, "RememberingState") {}
+	virtual StateReturnType update() { return STATE_CONTINUE; }
+	virtual void xferIdle(Xfer *xfer, XferVersion version) { xfer->xferInt(&s_remembered[getID()]); }
+protected:
+	virtual void crc(Xfer *xfer) {}
+	virtual void xfer(Xfer *xfer) {}
+	virtual void loadPostProcess() {}
+};
+EMPTY_DTOR(RememberingState)
+
+class RememberingStateMachine : public StateMachine
+{
+	MEMORY_POOL_GLUE_WITH_USERLOOKUP_CREATE(RememberingStateMachine, "StateMachinePool")
+public:
+	RememberingStateMachine(Bool hasAddedState) : StateMachine(NULL, "remembering")
+	{
+		for (Int id = 0; id < REMEMBERING_STATES; ++id)
+			if (id != ADDED_STATE || hasAddedState)
+				defineState(id, newInstance(RememberingState)(this), 0, 0);
+	}
+};
+EMPTY_DTOR(RememberingStateMachine)
+
+TEST(statemachine_loads_a_save_from_before_a_state_was_added)
+{
+	CHECK(bootOnce());
+	const char *path = "test_statemachine_added_state_tmp.bin";
+	for (Int isSavedByOldGame = 0; isSavedByOldGame <= 1; ++isSavedByOldGame)
+	{
+		RememberingStateMachine *saved = newInstance(RememberingStateMachine)(!isSavedByOldGame);
+		for (Int id = 0; id < REMEMBERING_STATES; ++id)
+			s_remembered[id] = 10 + id;
+		XferSave save;
+		save.open(AsciiString(path));
+		save.xferSnapshot(saved);
+		save.close();
+
+		memset(s_remembered, 0, sizeof(s_remembered));
+		RememberingStateMachine *loaded = newInstance(RememberingStateMachine)(isSavedByOldGame);
+		XferLoad load;
+		load.setOptions(XO_NO_POST_PROCESSING);
+		load.open(AsciiString(path));
+		Bool isRefused = FALSE;
+		try { load.xferSnapshot(loaded); }
+		catch (SaveCode error) { isRefused = (error == SC_INVALID_DATA); }
+		load.close();
+
+		// the other way round, a save that names a state this game has not got, is still turned away
+		CHECK_EQ(isRefused, !isSavedByOldGame);
+		if (isSavedByOldGame)
+		{
+			CHECK_EQ(s_remembered[0], 10);
+			CHECK_EQ(s_remembered[ADDED_STATE], 0);
+			CHECK_EQ(s_remembered[2], 12);
+		}
+		saved->deleteInstance();
+		loaded->deleteInstance();
 	}
 	remove(path);
 }

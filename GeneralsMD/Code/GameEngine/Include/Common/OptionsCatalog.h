@@ -264,6 +264,12 @@ enum { TARGET_MARKERS_REFORGED, TARGET_MARKERS_CLASSIC, TARGET_MARKERS_COUNT };
 // Strings: GUI:ProductionBadge, GUI:ProductionBadge0..2.
 enum { PRODUCTION_BADGE_REFORGED_BAR, PRODUCTION_BADGE_ALWAYS, PRODUCTION_BADGE_OFF, PRODUCTION_BADGE_COUNT };
 
+// A vehicle transport's Evacuate button and key ("EvacuateOrder", GlobalData m_evacuateOrder): 0 asks for a
+// spot and unloads there, the default, 1 unloads where the transport stands.  Alt does the other
+// (ControlBar::evacuateSelection).  Client only: it picks which order is sent.
+// Strings: GUI:EvacuateOrder, GUI:EvacuateOrder0..1.
+enum { EVACUATE_ASKS_WHERE, EVACUATE_ON_THE_SPOT, EVACUATE_ORDER_COUNT };
+
 // The keyboard scheme (GlobalData m_hotkeyScheme): 0 Classic, today's keys, the default.  The table is
 // GameClient/HotkeyScheme.h.  It has no Options.ini key or control of its own: the layout picks it, and
 // the Hotkeys page follows the HudLayout combo through it.  1 Key Grid, the Key Grid layout's with its

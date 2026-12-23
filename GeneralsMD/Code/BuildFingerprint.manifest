@@ -1309,6 +1309,7 @@ Data/Scenarios/trailer_clash.txt
 Data/Scenarios/trailer_corridor.txt
 Data/Scenarios/trailer_fourway.txt
 Data/Scenarios/trailer_intro.txt
+Data/Scenarios/transportfetch.txt
 Data/Scenarios/truckredirect.txt
 Data/Scenarios/tunnelattack.txt
 Data/Scenarios/tunnelcapture.txt

@@ -105,6 +105,10 @@ static const Real SCENARIO_DEFAULT_SPACING = 30.0f;
 /// "keep shooting until told otherwise" - the same count the mob's own self-tasking passes
 static const Int SCENARIO_ATTACK_SHOTS = 999;
 
+/// clickenter's last word when the click is the transport's, and with shift held
+static const char *SCENARIO_FETCH = "fetch";
+static const char *SCENARIO_SHIFTFETCH = "shiftfetch";
+
 /// how close to its target a unit has to get before arrive counts it, when the line does not say
 static const Real SCENARIO_DEFAULT_ARRIVE_RADIUS = 200.0f;
 
@@ -598,6 +602,12 @@ ScenarioParseResult ScenarioDrill_parseLine( const char *line, ScenarioAction *a
 				// a FIRE_WEAPON button clicked on that unit instead (Jarmen Kell's snipe is his secondary)
 				action->name = tokens[ 6 ];
 				if (action->name != "primary" && action->name != "secondary" && action->name != "tertiary")
+					return SCENARIO_PARSE_BAD_ACTION;
+			}
+			if (actionType == SCENARIO_ACTION_CLICKENTER && count > 6)
+			{
+				action->name = tokens[ 6 ];
+				if (action->name != SCENARIO_FETCH && action->name != SCENARIO_SHIFTFETCH)
 					return SCENARIO_PARSE_BAD_ACTION;
 			}
 			break;
@@ -2337,15 +2347,23 @@ static Bool executeClickEnter( const ScenarioAction &action, Player *player, AIG
 		return FALSE;
 	}
 
+	// fetch: the transport is the group and the unit it goes for the target (CommandXlat's boardIntoContainer)
+	const Bool isFetch = action.name.isNotEmpty();
 	GameMessage *msg = newInstance( GameMessage )( GameMessage::MSG_ENTER );
 	msg->friend_setPlayerIndex( player->getPlayerIndex() );
-	msg->appendObjectIDArgument( INVALID_ID );		// the selection, as the click sends it
-	msg->appendObjectIDArgument( target->getID() );
-	TheGameLogic->logicMessageDispatcher( msg, group );
+	msg->appendObjectIDArgument( isFetch ? target->getID() : INVALID_ID );		// the selection, as the click sends it
+	msg->appendObjectIDArgument( isFetch ? group->getAllIDs().front() : target->getID() );
+	if (isFetch)
+		msg->appendBooleanArgument( TRUE );
+	if (action.name == SCENARIO_SHIFTFETCH)
+		player->getOrderQueue()->setNextOrderMode( ORDER_QUEUE_APPEND, player->getActiveSeat() );
+	// a named group skips the dispatcher's own look at the shift queue, which a click gets
+	if (!player->getOrderQueue()->takeMessage( msg, group, player ))
+		TheGameLogic->logicMessageDispatcher( msg, group );
 	msg->deleteInstance();
 
-	DEBUG_LOG(("SCENARIO: frame %d clickenter slot %d '%s' x%d -> slot %d '%s' %d\n",
-						 action.frame, action.slot, action.selector.str(), taken, action.targetSlot,
+	DEBUG_LOG(("SCENARIO: frame %d clickenter %s slot %d '%s' x%d -> slot %d '%s' %d\n",
+						 action.frame, action.name.str(), action.slot, action.selector.str(), taken, action.targetSlot,
 						 action.targetSelector.str(), target->getID()));
 	return TRUE;
 }

@@ -5231,7 +5231,7 @@ static const char *const theAIStateNames[] =
 	"MOVE_AND_EVACUATE_AND_EXIT", "MOVE_AND_DELETE", "ATTACK_AREA", "HACK_INTERNET", "ATTACK_MOVE_TO",
 	"ATTACKFOLLOW_WAYPOINT_PATH_AS_INDIVIDUALS", "ATTACKFOLLOW_WAYPOINT_PATH_AS_TEAM", "FACE_OBJECT",
 	"FACE_POSITION", "RAPPEL_INTO", "COMBATDROP", "EXIT", "PICK_UP_CRATE", "MOVE_AWAY_FROM_REPULSORS",
-	"WANDER_IN_PLACE", "BUSY", "EXIT_INSTANTLY", "GUARD_RETALIATE", "(a subclass's own state)"
+	"WANDER_IN_PLACE", "BUSY", "EXIT_INSTANTLY", "GUARD_RETALIATE", "FETCH_PASSENGER", "(a subclass's own state)"
 };
 static_assert( ARRAY_SIZE( theAIStateNames ) == NUM_AI_STATES + 1, "one name per AIStateType, and one for the rest" );
 static ModuleTally	theStateTally[ NUM_AI_STATES + 1 ];

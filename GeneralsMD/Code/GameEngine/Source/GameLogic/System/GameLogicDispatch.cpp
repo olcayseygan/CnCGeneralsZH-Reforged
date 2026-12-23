@@ -1817,7 +1817,17 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 			if( currentlySelectedGroup )
 			{
 				currentlySelectedGroup->releaseWeaponLockForGroup(LOCKED_TEMPORARILY);	// release any temporary locks.
-				currentlySelectedGroup->groupEnter( enter, CMD_FROM_PLAYER );
+				if( OrderQueue::isFetch( msg ) )
+				{
+					Object *passenger = TheGameLogic->findObjectByID( msg->getArgument( 0 )->objectID );
+					// sanity, the player must actually control this object
+					if( passenger != NULL && passenger->getControllingPlayer() == thisPlayer && passenger->getAIUpdateInterface() != NULL )
+						currentlySelectedGroup->groupFetchPassenger( passenger, CMD_FROM_PLAYER );
+				}
+				else
+				{
+					currentlySelectedGroup->groupEnter( enter, CMD_FROM_PLAYER );
+				}
 			}
 
 			break;

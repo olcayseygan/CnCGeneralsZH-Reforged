@@ -3231,6 +3231,30 @@ void AIGroup::groupEnter( Object *obj, CommandSourceType cmdSource )
 }
 
 /**
+ * The members, transports that can move, go to passenger and take it in.  One already beside it stays put
+ * and calls it, or a Chinook on the ground would take off and land again to cover two steps.
+ */
+void AIGroup::groupFetchPassenger( Object *passenger, CommandSourceType cmdSource )
+{
+	std::list<Object *>::iterator i;
+	for( i = m_memberList.begin(); i != m_memberList.end(); ++i )
+	{
+		AIUpdateInterface *ai = (*i)->getAIUpdateInterface();
+		if( ai == NULL )
+			continue;
+		if( AIFetchPassengerState::isBeside( *i, passenger ) )
+		{
+			ai->aiIdle( cmdSource );
+			passenger->getAIUpdateInterface()->aiEnter( *i, cmdSource );
+		}
+		else
+		{
+			ai->aiFetchPassenger( passenger, cmdSource );
+		}
+	}
+}
+
+/**
  * Get near given object and wait for enter clearance
  */
 void AIGroup::groupDock( Object *obj, CommandSourceType cmdSource )

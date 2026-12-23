@@ -108,6 +108,7 @@ enum AIStateType : Int
 	AI_BUSY,																	///< This is a state that things will be in when they are busy doing random stuff that doesn't require AI interaction.
 	AI_EXIT_INSTANTLY,												///< exit this obj, without waiting -- do it in the onEnter! This frame!
 	AI_GUARD_RETALIATE,												///< attacks attacker but with restrictions (hybrid of attack and guard).
+	AI_FETCH_PASSENGER,												///< a transport goes to GoalObject and calls it in once beside it
 
 	NUM_AI_STATES
 };
@@ -1183,6 +1184,24 @@ public:
 	virtual void onExit( StateExitType status );
 };
 EMPTY_DTOR(AIEnterState)
+
+//-----------------------------------------------------------------------------------------------------------
+/**
+ * A transport drives or flies to GoalObject, a unit of its own player's, and tells it to get in once it
+ * is there.  The unit goes on with what it was doing until then.
+ */
+class AIFetchPassengerState : public AIInternalMoveToState
+{
+	MEMORY_POOL_GLUE_WITH_USERLOOKUP_CREATE(AIFetchPassengerState, "AIFetchPassengerState")
+public:
+	AIFetchPassengerState( StateMachine *machine ) : AIInternalMoveToState( machine, "AIFetchPassengerState" ) { }
+	virtual StateReturnType onEnter();
+	virtual StateReturnType update();
+
+	/// Near enough to step in.  Never for an aircraft in the air, which has to finish its flight and land.
+	static Bool isBeside( const Object *transport, const Object *passenger );
+};
+EMPTY_DTOR(AIFetchPassengerState)
 
 /** The attack state (and the enter state, for the states that have one) a guard state builds in its
 	* onEnter and runs inside its own update, saved whole: AIGuard, AIGuardRetaliate and AITNGuard, xfer

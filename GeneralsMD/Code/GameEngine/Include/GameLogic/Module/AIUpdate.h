@@ -589,6 +589,12 @@ public:
 	/** What processCollision would do, for two living units. It only reads: PartitionManager's jobs ask it,
 		so a touch that changes nothing never reaches the logic thread. */
 	TouchEffect getTouchEffect(Object *other) const;
+	/// the AI's part of Object::isOrdinaryInCrowd
+	Bool isOrdinaryInCrowd() const;
+	void prefetchCrowdFields() const;				///< what isOrdinaryInCrowd and isMoving read
+	/** Two units going nowhere, dx and dy apart, leave each other where they are. radii is both bounding
+		circles' together, which counts between two vehicles only. */
+	static Bool standApart(Real dx, Real dy, Bool betweenVehicles, Real radii);
 	/// a touch that does no more than turn the unit aside or hold it up, as a job worked it out
 	struct LightTouch
 	{

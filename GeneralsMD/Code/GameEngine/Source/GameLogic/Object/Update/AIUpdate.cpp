@@ -2106,10 +2106,16 @@ static const Real STUCK_DITHER_RATIO	= 0.3f;	///< gained less than this much of 
 #define CROWD_SCAN_FRAMES ((UnsignedInt)(ConvertRetailFrames(2)))		///< a vehicle asks who is round it once in this many frames (a fifteenth of a second), staggered by id
 
 //-------------------------------------------------------------------------------------------------
-/** Two idle vehicles standing closer than this are nudged apart. */
-static Real nudgeApartDistance(const Object *obj, const Object *other)
+static Real boundingRadii(const Object *obj, const Object *other)
 {
-	return (obj->getGeometryInfo().getBoundingCircleRadius() + other->getGeometryInfo().getBoundingCircleRadius()) * 0.72f;
+	return obj->getGeometryInfo().getBoundingCircleRadius() + other->getGeometryInfo().getBoundingCircleRadius();
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Two idle vehicles standing closer than this, for bounding circles this wide together, are nudged apart. */
+static Real nudgeApartDistance(Real radii)
+{
+	return radii * 0.72f;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -2249,9 +2255,30 @@ TouchEffect AIUpdateInterface::getTouchEffect(Object *other) const
 		return TOUCH_DOES_NOTHING;
 	const Real dx = obj->getPosition()->x - other->getPosition()->x;
 	const Real dy = obj->getPosition()->y - other->getPosition()->y;
-	const Real tooClose = betweenVehicles ? nudgeApartDistance(obj, other) : PATHFIND_CELL_SIZE_F*0.5f;
-	const Bool apart = dx*dx + dy*dy >= std::max(sqr(tooClose), sqr(PATHFIND_CELL_SIZE_F*0.5f));
-	return apart ? TOUCH_DOES_NOTHING : TOUCH_ACTS;
+	return standApart(dx, dy, betweenVehicles, boundingRadii(obj, other)) ? TOUCH_DOES_NOTHING : TOUCH_ACTS;
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool AIUpdateInterface::standApart(Real dx, Real dy, Bool betweenVehicles, Real radii)
+{
+	const Real tooClose = betweenVehicles ? nudgeApartDistance(radii) : PATHFIND_CELL_SIZE_F*0.5f;
+	return dx*dx + dy*dy >= std::max(sqr(tooClose), sqr(PATHFIND_CELL_SIZE_F*0.5f));
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool AIUpdateInterface::isOrdinaryInCrowd() const
+{
+	return !isAiInDeadState() && m_ignoreCollisionsUntil <= TheGameLogic->getFrame() && !m_canPathThroughUnits
+		&& getIgnoredObstacleID() == INVALID_ID && isDoingGroundMovement();
+}
+
+//-------------------------------------------------------------------------------------------------
+void AIUpdateInterface::prefetchCrowdFields() const
+{
+	prefetchLine(&m_ignoreObstacleID);
+	prefetchLine(&m_ignoreCollisionsUntil);
+	prefetchSpan(&m_locomotorSet, &m_locomotorGoalType);
+	prefetchSpan(&m_waitingForPath, &m_isAiDead);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -2483,7 +2510,7 @@ Bool AIUpdateInterface::processCollision(PhysicsBehavior *physics, Object *other
 		if (!otherMoving && isIdle() && !getObject()->isKindOf(KINDOF_IMMOBILE) && !other->isKindOf(KINDOF_IMMOBILE) &&
 			getObject()->isKindOf(KINDOF_VEHICLE) && other->isKindOf(KINDOF_VEHICLE))
 		{
-			const Real minSep = nudgeApartDistance(getObject(), other);
+			const Real minSep = nudgeApartDistance(boundingRadii(getObject(), other));
 			if (curDSqr < minSep * minSep && getObject()->getID() > other->getID())
 			{
 				Real nx = 1.0f;

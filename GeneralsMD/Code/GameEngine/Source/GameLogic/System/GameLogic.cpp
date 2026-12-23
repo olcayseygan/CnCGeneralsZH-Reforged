@@ -6111,8 +6111,12 @@ void GameLogic::disabledAndSecondTurns( void )
 	// very bucket, past the end the walk started from, as it lands ahead of the old walk's position.
 	Int inBucket = (Int)bucket.size() - 1;
 	size_t inDisabled = 0;
+	const Int TURNS_AHEAD = 8;		// five hundred objects of ten thousand, none of them in the cache
 	while( inBucket >= 0 || inDisabled < m_disabledScratch.size() )
 	{
+		const Object *coming = inBucket >= TURNS_AHEAD ? findObjectByID( bucket[ inBucket - TURNS_AHEAD ] ) : NULL;
+		if( coming != NULL )
+			coming->prefetchHotFields();
 		Object *turnObj = inBucket >= 0 ? findObjectByID( bucket[ inBucket ] ) : NULL;
 		if( inBucket >= 0 && turnObj == NULL )
 		{

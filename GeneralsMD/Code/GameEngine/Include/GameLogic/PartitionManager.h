@@ -210,6 +210,11 @@ private:
 	PartitionCell							*m_cell;									///< the cell being touched
 	PartitionData							*m_module;								///< the module (and thus, Object) touching
 	CellAndObjectIntersection *m_prevCoi, *m_nextCoi;		///< if in use, next/prev in this cell. if not in use, next/prev free in this module.
+	/* The circle round the module's Object, where it stood when the PartitionManager last looked at it: beside
+		 the links, so the search for contacts turns down most of a crowded cell without reading a module or an
+		 Object, each of them somewhere else in memory. */
+	Real											m_bodyX, m_bodyY, m_bodyRadius;
+	Int												m_moduleIndex;						///< m_module's slot in PartitionManager's m_moduleArray, likewise beside the links
 
 public:
 
@@ -249,6 +254,16 @@ public:
 		return the next COI in the Cell's list of COIs.
 	*/
 	inline CellAndObjectIntersection *getNextCoi() { return m_nextCoi; }
+
+	void noteBody(Real x, Real y, Real radius) { m_bodyX = x; m_bodyY = y; m_bodyRadius = radius; }
+	Int getModuleIndex() const { return m_moduleIndex; }
+	void friend_setModuleIndex(Int index) { m_moduleIndex = index; }		///< for PartitionData alone
+
+	/// TRUE when nothing within reach of x, y can touch the body, however it is turned
+	Bool isBodyBeyond(Real x, Real y, Real reach) const
+	{
+		return sqr(m_bodyX - x) + sqr(m_bodyY - y) > sqr(m_bodyRadius + reach);
+	}
 
 	// only for use by PartitionCell.
 	void friend_addToCellList(CellAndObjectIntersection **pListHead);
@@ -539,6 +554,8 @@ private:
 		the cells it is listed in, its center is in the same one and it has the same owner. */
 	Bool isInItsCells() const;
 
+	void noteBodyInCells();		///< tells its COIs where its Object stands now
+
 	/**
 		do a careful test of the geometries of 'this' and 'that', and return
 		true iff the geometries touch (or intersect). if true is returned,
@@ -623,7 +640,12 @@ public:
 
 	// these are only for use by PartitionManager's module array
 	Int friend_getModuleIndex() const { return m_moduleIndex; }
-	void friend_setModuleIndex(Int i) { m_moduleIndex = i; }
+	void friend_setModuleIndex(Int index)
+	{
+		m_moduleIndex = index;
+		for (Int i = 0; i < m_coiInUseCount; ++i)
+			m_coiArray[i].friend_setModuleIndex(index);
+	}
 
 };
 
@@ -1370,7 +1392,13 @@ private:
 		module is visited in this query when its stamp is the slot's current epoch. */
 	enum { JOB_GATHER_SLOTS = 32 };
 	std::vector<Int>	m_jobStamps[ JOB_GATHER_SLOTS ];
-	Int							m_jobEpoch[ JOB_GATHER_SLOTS ];
+	/// padded to a cache line, because every thread counts its own up for every query
+	struct JobEpoch
+	{
+		Int							m_count = 0;
+		Byte						m_padding[ 60 ];
+	};
+	JobEpoch				m_jobEpoch[ JOB_GATHER_SLOTS ];
 
 	void addToModuleArray( PartitionData *mod );
 	void removeFromModuleArray( PartitionData *mod );

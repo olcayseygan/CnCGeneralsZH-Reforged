@@ -286,6 +286,7 @@ protected:
 	virtual void privateGetHealed( Object *healDepot, CommandSourceType cmdSource );		///< get healed at heal depot
 	virtual void privateGetRepaired( Object *repairDepot, CommandSourceType cmdSource );///< get repaired at repair depot
 	virtual void privateEnter( Object *obj, CommandSourceType cmdSource );							///< enter the given object
+	virtual void privateFetchPassenger( Object *passenger, CommandSourceType cmdSource );	///< go to the given object and take it in
 	virtual void privateDock( Object *obj, CommandSourceType cmdSource );							///< get near given object and wait for enter clearance
 	virtual void privateExit( Object *objectToExit, CommandSourceType cmdSource );			///< get out of this Object
 	virtual void privateExitInstantly( Object *objectToExit, CommandSourceType cmdSource );			///< get out of this Object this frame
@@ -361,6 +362,7 @@ public:
 
 	// AI Interface implementation -----------------------------------------------------------------------
 	virtual Bool isIdle() const;
+	virtual Bool isHoldingOrder() const { return FALSE; }	///< an order waits for something the unit has to finish first, as a landing Chinook's does
 	virtual Bool isAttacking() const;
 	virtual Bool isClearingMines() const;
 	virtual Bool isTaxiingToParking() const { return FALSE; } //only applies to jets interacting with runways.

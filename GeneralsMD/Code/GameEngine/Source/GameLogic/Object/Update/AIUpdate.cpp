@@ -5757,6 +5757,9 @@ void AIUpdateInterface::aiDoCommand(const AICommandParms* parms)
 		case AICMD_ENTER://///////////////////////////////////////////////////////////////
 			privateEnter(parms->m_obj, parms->m_cmdSource);
 			break;
+		case AICMD_FETCH_PASSENGER:
+			privateFetchPassenger(parms->m_obj, parms->m_cmdSource);
+			break;
 		case AICMD_DOCK:
 			privateDock(parms->m_obj, parms->m_cmdSource);
 			break;
@@ -6979,6 +6982,24 @@ void AIUpdateInterface::privateEnter( Object *obj, CommandSourceType cmdSource )
 		setLastCommandSource( cmdSource );
 		getStateMachine()->setState( AI_ENTER );
 	}
+}
+
+//----------------------------------------------------------------------------------------
+/**
+ * Go to one of our own units and take it in
+ */
+void AIUpdateInterface::privateFetchPassenger( Object *passenger, CommandSourceType cmdSource )
+{
+	if( getObject()->isMobile() == FALSE )
+		return;
+
+	getStateMachine()->clear();
+	getStateMachine()->setGoalObject( passenger );
+	m_blockedFrames = 0;
+	m_isBlocked = FALSE;
+	m_isBlockedAndStuck = FALSE;
+	setLastCommandSource( cmdSource );
+	getStateMachine()->setState( AI_FETCH_PASSENGER );
 }
 
 //----------------------------------------------------------------------------------------

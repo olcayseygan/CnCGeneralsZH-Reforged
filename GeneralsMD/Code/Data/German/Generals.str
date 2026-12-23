@@ -16985,6 +16985,26 @@ CONTROLBAR:ToolTipEvacuateAt
 "Zur gewählten Stelle fahren und alle Einheiten aussteigen lassen\nAlt: hier ausladen"
 END
 
+CONTROLBAR:ToolTipEvacuateHere
+"Alle Einheiten hier aussteigen lassen\nAlt: Stelle zum Ausladen wählen"
+END
+
+GUI:EvacuateOrder
+"Evakuieren"
+END
+
+GUI:EvacuateOrder0
+"Ort wählen"
+END
+
+GUI:EvacuateOrder1
+"Auf der Stelle"
+END
+
+OPTIONTIP:EvacuateOrder
+"Was Evakuieren bei einem Transporter macht: nach der Stelle fragen und dort ausladen, oder alle dort aussteigen lassen, wo er gerade steht. Mit Alt geschieht das jeweils andere."
+END
+
 CONTROLBAR:ToolTipGLATalent10A
 "Die Raketen des Scud-Sturms schlagen ein Viertel weiter auseinander ein, und jede Explosion und jede Giftlache reicht ein Viertel weiter. Der Zielkreis wächst mit."
 END

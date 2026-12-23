@@ -157,6 +157,7 @@ public:
 	static Bool isOrder( GameMessage::Type type );			///< a hand-given order to the selected units
 	static Bool isQueueable( GameMessage::Type type );	///< an order that can wait its turn in a chain
 	static Bool isTerminal( GameMessage::Type type );		///< an order that never finishes: a post, and nothing can be queued behind it
+	static Bool isFetch( const GameMessage *msg );			///< an MSG_ENTER the container goes on: TRUE as its third argument, the passenger its first
 
 private:
 	void queueOrder( GameMessage *msg, const std::vector<ObjectID>& selected, Player *owner );

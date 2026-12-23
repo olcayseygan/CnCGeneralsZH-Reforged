@@ -34,6 +34,7 @@
 
 #include "Common/BuildAssistant.h"
 #include "Common/Money.h"
+#include "Common/OptionsCatalog.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
 #include "Common/Science.h"
@@ -267,6 +268,39 @@ void ControlBar::startStructurePlacement( const CommandButton *button, Object *b
 
 	// tell the UI that we want to build something so we get a building at the cursor
 	TheInGameUI->placeBuildAvailable( whatToBuild, source );
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The Evacuate button, or its key.  A vehicle transport asks where, Command_EvacuateAt's cursor takes
+	* the spot and the transport drives or flies there and unloads (AIGroup::groupEvacuate), or it empties
+	* where it stands, as a building always does.  Options > Controls > Evacuate says which and Alt does
+	* the other.  A second press while the spot is still being asked for empties it on the spot. */
+//-------------------------------------------------------------------------------------------------
+void ControlBar::evacuateSelection( Bool isAltHeld )
+{
+	const Bool asksWhere = ( TheGlobalData->m_evacuateOrder == EVACUATE_ASKS_WHERE ) != isAltHeld;
+	const CommandButton *evacuateAt = asksWhere ? findCommandButton( "Command_EvacuateAt" ) : NULL;
+	if( evacuateAt && TheInGameUI->getGUICommand() != evacuateAt )
+	{
+		const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
+		for( DrawableListCIt it = selected->begin(); it != selected->end(); ++it )
+		{
+			const Object *transport = (*it)->getObject();
+			if( transport && AIGroup::unloadsWhereSent( transport ) )
+			{
+				TheInGameUI->setGUICommand( evacuateAt );
+				return;
+			}
+		}
+	}
+
+	// Cancel GUI command mode.
+	TheInGameUI->setGUICommand( NULL );
+	pickAndPlayUnitVoiceResponse( TheInGameUI->getAllSelectedDrawables(), GameMessage::MSG_EVACUATE );
+	// shift: unload where its list ends, after the moves before it
+	if( TheInGameUI->isInWaypointMode() )
+		TheInGameUI->markNextOrderQueued( ORDER_QUEUE_APPEND );
+	TheMessageStream->appendMessage( GameMessage::MSG_EVACUATE );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1028,34 +1062,7 @@ CBCommandStatus ControlBar::processCommandUI( GameWindow *control,
 		//---------------------------------------------------------------------------------------------
 		case GUI_COMMAND_EVACUATE:
 		{
-			// A vehicle transport asks where: Command_EvacuateAt's cursor takes the spot, and the
-			// transport drives or flies there and unloads (AIGroup::groupEvacuate).  Alt held, here or
-			// with the button's key (HotKeyTranslator), empties it where it stands, as a building does.
-			// So does a second press while the spot is still being asked for
-			const CommandButton *evacuateAt = TheKeyboard->isAlt() ? NULL : findCommandButton( "Command_EvacuateAt" );
-			if( evacuateAt && TheInGameUI->getGUICommand() == evacuateAt )
-				evacuateAt = NULL;
-			if( evacuateAt )
-			{
-				const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
-				for( DrawableListCIt it = selected->begin(); it != selected->end(); ++it )
-				{
-					const Object *transport = (*it)->getObject();
-					if( transport && AIGroup::unloadsWhereSent( transport ) )
-					{
-						TheInGameUI->setGUICommand( evacuateAt );
-						return CBC_COMMAND_USED;
-					}
-				}
-			}
-
-			// Cancel GUI command mode.
-			TheInGameUI->setGUICommand( NULL );
-			pickAndPlayUnitVoiceResponse( TheInGameUI->getAllSelectedDrawables(), GameMessage::MSG_EVACUATE );
-			// shift: unload where its list ends, after the moves before it
-			if( TheInGameUI->isInWaypointMode() )
-				TheInGameUI->markNextOrderQueued( ORDER_QUEUE_APPEND );
-			TheMessageStream->appendMessage( GameMessage::MSG_EVACUATE );
+			evacuateSelection( TheKeyboard->isAlt() );
 			break;
 		}  // end evacuate
 

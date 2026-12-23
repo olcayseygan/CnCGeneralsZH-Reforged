@@ -127,6 +127,7 @@ static void set_missionGameSpeed( Int level )
 	TheWritableGlobalData->m_missionGameSpeedPercent = PLAYER_GAME_SPEED_PERCENTS[ level ];
 }
 OPTION_BOOL_ACCESSORS( m_formationDrag )
+OPTION_INT_ACCESSORS( m_evacuateOrder )
 OPTION_BOOL_ACCESSORS( m_buildWithoutWorker )
 OPTION_BOOL_ACCESSORS( m_chromaLighting )
 OPTION_INT_ACCESSORS( m_bloomIntensity )
@@ -683,6 +684,12 @@ const OptionDef TheOptionCatalog[] =
 	{ "FormationDrag",						OPT_WND( "CheckFormationDrag" ), "GUI:FormationDrag",
 		OPTION_BOOL, APPLY_LIVE, 0, 1,
 		get_m_formationDrag, set_m_formationDrag },
+
+	// Whether a vehicle transport's Evacuate asks for a spot to unload at or empties it where it stands
+	// (the owner, 2026-12-23).  Alt does the other.  On Options > Controls.
+	{ "EvacuateOrder",						OPT_WND( "ComboBoxEvacuateOrder" ), "GUI:EvacuateOrder",
+		OPTION_ENUM, APPLY_LIVE, 0, EVACUATE_ORDER_COUNT - 1,
+		get_m_evacuateOrder, set_m_evacuateOrder },
 
 	// With nothing selected the command bar shows one of your builders' buildings, and a structure put
 	// down from it goes to the idle builder nearest the site.  Client only: the logic already hands a

@@ -5955,6 +5955,7 @@ void InGameUI::collectOrderHints( void )
 				break;
 			}
 
+			case AI_FETCH_PASSENGER:
 			case AI_RAPPEL_INTO:
 			case AI_COMBATDROP:
 				hint.kind = ORDER_HINT_ENTER;

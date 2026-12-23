@@ -345,6 +345,7 @@ GROUP_LAYOUT = [
             check("AlternateMouse", "CheckAlternateMouse"),
             check("Retaliation", "Retaliation"),
             check("FormationDrag", "CheckFormationDrag"),
+            combo("EvacuateOrder", "LabelEvacuateOrder", "ComboBoxEvacuateOrder"),
             check("DoubleClickAttackMove", "CheckDoubleClickAttackMove", MORE),
             slider("DragTolerance", "LabelDragTolerance", "SliderDragTolerance", "ValueDragTolerance", MORE)]),
         ("GUI:OptionsHeadBuilding", [
@@ -543,6 +544,9 @@ NEW_VIEWS = [
     ("CHECK", "CheckKeepWrecks", "GUI:KeepWrecks"),
     # the catalog's SnowCover row, lying snow with tracks through it (2026-12-22)
     ("CHECK", "CheckSnowCover", "GUI:SnowCover"),
+    # the catalog's EvacuateOrder row, a transport's Evacuate asks where or unloads on the spot (2026-12-23)
+    ("LABEL", "LabelEvacuateOrder", "GUI:EvacuateOrder"),
+    ("COMBO", "ComboBoxEvacuateOrder", None),
 ] + [("CHECK", "Check%s" % stem, text) for stem, text in FEED_BOXES + PING_BOXES]
 
 # Renamed captions (the plan's renames and the two Turkish words the writing rule forced), and the
@@ -1217,9 +1221,9 @@ def selfcheck():
     # Tree Canopy Lighting and Leaf Lighting (2026-12-18), less the two 45 degree snap boxes that Ctrl
     # replaced (GitHub #292, #300), the four foliage boxes as one Foliage Quality (2026-12-19) and
     # Render Scale, Upscaler, Sharpening, Sun Size and Graphics API (2026-12-20), Menu Map (2026-12-21), and
-    # the nineteen Notifications boxes (2026-12-22)
-    if len(stems) != 146:
-        problems.append("%d settings on the screen, expected 146" % len(stems))
+    # the nineteen Notifications boxes (2026-12-22), Evacuate (2026-12-23)
+    if len(stems) != 147:
+        problems.append("%d settings on the screen, expected 147" % len(stems))
     for stem in stems:
         for table, language in ((keys, "Patch.str"), (turkish, "Turkish/Generals.str")):
             if "OPTIONTIP:%s" % stem not in table:

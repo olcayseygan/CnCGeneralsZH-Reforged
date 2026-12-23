@@ -1302,6 +1302,7 @@ GlobalData::GlobalData()
 	m_dragTolerance = 25;		// what Mouse.ini in INIZH.big says, so nothing moves until the slider does
 	// a left drag with the move, attack move or guard key armed draws a formation line
 	m_formationDrag = FALSE;
+	m_evacuateOrder = EVACUATE_ASKS_WHERE;
 	m_buildWithoutWorker = FALSE;
 	m_chromaLighting = FALSE;
 	m_menuTransitionSpeed = 100;

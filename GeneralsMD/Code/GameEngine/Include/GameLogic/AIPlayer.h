@@ -322,6 +322,7 @@ public:
 		* the world as the players' update finds it and writes only its own seat, so they run side by side on the
 		* logic's job pool; what the seats decide on them is still ordered seat by seat.  PlayerList::update. */
 	static void lookAllSeats( void );
+	static void forgetMapGuns( void );		///< the frame's shared list of every gun on the map is read afresh by the next to ask
 
 	/** Base building is the expensive job once the expansion convoy is out of the way, and it is a
 		* loop over the build list that calls several searches per entry. These name which one.
@@ -713,6 +714,15 @@ protected:
 	Bool abilityDetonate(Object *obj, const struct AIAbilityButton &entry);
 	Bool abilityHack(Object *obj, const struct AIAbilityButton &entry, Object *victim);
 	Int walkUpsInFlight(std::vector<ObjectID> *taken) const;	///< our units walking to, or busy with, a walk-up special right now; taken gets their targets
+	/** walkUpsInFlight's answer, kept while doAbilities weighs one button after another and dropped by every order
+		* it gives, since an order starts a special or ends one. */
+	struct WalkUpCount
+	{
+		Bool counted;
+		Int count;
+		std::vector<ObjectID> taken;
+	};
+	WalkUpCount *m_walkUpCount;		///< NULL outside doAbilities
 	Bool walkIsCovered(const Object *obj, const Coord3D *to) const;	///< no step of the straight walk to 'to' where its map has the enemy over us
 	void steerAircraft(void);	///< aircraft off strikes whose flight crosses known anti-air, onto clear ones or home
 	void huntSuperweapon(void);	///< the rung's share of the air force at a known enemy superweapon
@@ -1041,13 +1051,10 @@ protected:
 	std::vector<UnsignedShort> m_groundFromThreats;
 	std::vector<Coord3D> m_groundThreatsAt;
 	UnsignedInt m_groundThreatsBridges;
-	/* Each field's walk generation (PathfindCell::getWalkGeneration) when it was read, and whether anything has
-		 asked for it yet.  One flooded ahead answers only while the ground is the ground it read; once asked it
-		 holds as a field flooded on the ask always did, until the point or the bridges change. */
+	/* Each field's walk generation (PathfindCell::getWalkGeneration) when it was read.  A field answers only
+		 while the ground is the ground it read, as a loaded game's does, which floods again when asked. */
 	UnsignedInt m_groundFromBaseWalk;
-	Bool m_groundFromBaseAsked;
 	UnsignedInt m_groundThreatsWalk;
-	Bool m_groundThreatsAsked;
 	/* One of those two flooding over frames before anything asks for it (stepGroundFields), finished on the
 		 spot if something does.  Not xferred either: a load floods again when asked. */
 	AIGroundField m_groundFlood;

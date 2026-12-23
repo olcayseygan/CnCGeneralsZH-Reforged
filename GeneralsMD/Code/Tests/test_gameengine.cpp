@@ -24001,9 +24001,7 @@ static Bool fieldTestWalkable( Int x, Int y, void * )
 	return theFieldTestWalk[ y * FIELD_TEST_WIDTH + x ] != 0;
 }
 
-/** The whole-grid field worked in pieces ends with the ground flood's field on the same ground, whatever the
-	 pieces: a source on a wall, one off the grid and one given twice included. */
-TEST(ground_field_matches_the_ground_flood_in_any_pieces)
+static void scatterFieldTestWalls( void )
 {
 	UnsignedInt seed = 12345u;
 	for( Int i = 0; i < FIELD_TEST_WIDTH * FIELD_TEST_HEIGHT; ++i )
@@ -24011,6 +24009,50 @@ TEST(ground_field_matches_the_ground_flood_in_any_pieces)
 		seed = seed * 1103515245u + 12345u;
 		theFieldTestWalk[ i ] = ( ( seed >> 16 ) % 100 ) < 70 ? 1 : 0;
 	}
+}
+
+/** The cells read off a finished field are the ones the flood that made it hands out, on the strides and between
+	 the distances asked for, nearest first and in row order among cells as far. */
+TEST(cells_by_ground_are_the_floods_cells_nearest_first)
+{
+	scatterFieldTestWalls();
+	const ICoord2D origin = { 20, 17 };
+	const Int STRIDE = 3;
+	const Int NEAREST = 4;
+	const Int FURTHEST = 60;
+	AIGroundFlood flood( FIELD_TEST_WIDTH, FIELD_TEST_HEIGHT, fieldTestWalkable, NULL );
+	flood.addSource( origin.x, origin.y );
+	std::vector< std::pair<Int, Int> > handedOut;		// distance, cell
+	Int x, y, d;
+	while( flood.next( &x, &y, &d ) )
+		if( d >= NEAREST && d <= FURTHEST && ( x - origin.x ) % STRIDE == 0 && ( y - origin.y ) % STRIDE == 0 )
+			handedOut.push_back( std::make_pair( d, y * FIELD_TEST_WIDTH + x ) );
+	std::sort( handedOut.begin(), handedOut.end() );
+	CHECK( handedOut.size() > 20 );
+
+	IRegion2D wholeGrid;
+	wholeGrid.lo.x = 0;
+	wholeGrid.lo.y = 0;
+	wholeGrid.hi.x = FIELD_TEST_WIDTH - 1;
+	wholeGrid.hi.y = FIELD_TEST_HEIGHT - 1;
+	std::vector<Int> cells;
+	aiCellsByGround( flood.field(), FIELD_TEST_WIDTH, origin, STRIDE, wholeGrid, NEAREST, FURTHEST, &cells );
+	CHECK_EQ( cells.size(), handedOut.size() );
+	for( size_t i = 0; i < cells.size() && i < handedOut.size(); ++i )
+		CHECK_EQ( cells[ i ], handedOut[ i ].second );
+
+	// a window without a reachable cell on the strides gives none
+	IRegion2D corner = wholeGrid;
+	corner.hi = corner.lo;
+	aiCellsByGround( flood.field(), FIELD_TEST_WIDTH, origin, STRIDE, corner, NEAREST, FURTHEST, &cells );
+	CHECK( cells.empty() );
+}
+
+/** The whole-grid field worked in pieces ends with the ground flood's field on the same ground, whatever the
+	 pieces: a source on a wall, one off the grid and one given twice included. */
+TEST(ground_field_matches_the_ground_flood_in_any_pieces)
+{
+	scatterFieldTestWalls();
 	theFieldTestWalk[ 0 ] = 0;
 	const Int SOURCES = 5;
 	const Int sources[ SOURCES ][ 2 ] = { { 0, 0 }, { 40, 30 }, { 60, 46 }, { 40, 30 }, { 61, 3 } };
@@ -38111,6 +38153,51 @@ TEST(flowfield_refresh_is_dropped_when_a_building_goes_up_under_it)
 	CHECK(s.steerPos.y > unitPos.y);
 }
 
+/** A building leaves the field it goes up on in use: the units it does not stop go on by it for nothing, the one it
+	 stands in front of gets a new layout at once, and the rest of the field is laid out again beside the tick. */
+TEST(flowfield_building_on_a_field_costs_only_the_unit_it_stops)
+{
+	FlowFieldEngine engine;
+	engine.initBlankForTest(160, 64);
+	engine.finalizeTestMap();
+
+	ICoord2D anchor = { 0, 0 };
+	CHECK(engine.ensureReachable(4, 10, LAYER_GROUND, 150, 10, LAYER_GROUND, FLOW_LOCO_VEHICLE, 1, &anchor));
+	const Coord3D goalPos = { 1505.0f, 105.0f, 0.0f };
+	const Coord3D farFromIt = { 305.0f, 105.0f, 0.0f };
+	const Coord3D rightAtIt = { 975.0f, 105.0f, 0.0f };
+
+	// a wall across the way with its gap at the far end
+	for (int32_t y = 0; y < 40; ++y)
+		engine.setTestCellCost(FLOW_LOCO_VEHICLE, 100, y, FlowFieldEngine::kBlockedCost, 0);
+	engine.onTestDirtyRegion({ 100, 0, 100, 39 });
+
+	const uint32_t laidOut = engine.getTotalWork();
+	CHECK(engine.sampleDirection(farFromIt, LAYER_GROUND, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_VEHICLE, 2).valid);
+	CHECK_EQ(engine.getTotalWork(), laidOut);
+	FlowSampleAhead ahead;
+	engine.sampleAhead(rightAtIt, LAYER_GROUND, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_VEHICLE, ahead);
+	CHECK(!ahead.ready);
+	const FlowSampleResult round = engine.sampleDirection(rightAtIt, LAYER_GROUND, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_VEHICLE, 2);
+	CHECK(round.valid);
+	CHECK(round.steerPos.x < 1000.0f);
+	CHECK(engine.getTotalWork() > laidOut);
+	CHECK_EQ(engine.getCacheMisses(), 1u);
+
+	// the wall comes down: nobody waits for that either, and the refresh finds the straight way again
+	for (int32_t y = 0; y < 40; ++y)
+		engine.setTestCellCost(FLOW_LOCO_VEHICLE, 100, y, 1, 8);	// as the blank map has it
+	engine.onTestDirtyRegion({ 100, 0, 100, 39 });
+	engine.refreshStaleFields(3);
+	CHECK_EQ(engine.getFieldRefreshes(), 1u);
+	engine.refreshStaleFields(4);
+	CHECK_EQ(engine.getFieldRefreshes(), 1u);
+	const FlowSampleResult straight = engine.sampleDirection(rightAtIt, LAYER_GROUND, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_VEHICLE, 5);
+	CHECK(straight.valid);
+	CHECK(straight.steerPos.x > 1000.0f);
+	CHECK_EQ(engine.getCacheMisses(), 1u);
+}
+
 TEST(flowfield_expansion_reaches_a_pocket_of_a_laid_out_cluster)
 {
 	// the first field holds clusters 3..7 around the goal's (5,5); a pocket at the far edge of cluster
@@ -38270,6 +38357,40 @@ TEST(flowfield_goal_in_footprint_relaxes_toward_walker)
 	CHECK_EQ(out.y, 35);
 }
 
+/* A goal nothing gets into is searched for once in a while, not once a unit. */
+TEST(shut_in_goal_is_remembered_for_its_kind_of_unit_and_for_a_while)
+{
+	ShutInGoals goals;
+	const ICoord2D rally = { 158, 500 };
+	const Coord3D nearest = { 1505.0f, 5245.0f, 0.0f };
+	const UnsignedInt found = 1000;
+	CHECK(goals.find(rally, FLOW_LOCO_VEHICLE, found) == NULL);
+	goals.note(rally, FLOW_LOCO_VEHICLE, nearest, found);
+
+	const Coord3D *known = goals.find(rally, FLOW_LOCO_VEHICLE, found + 1);
+	CHECK(known != NULL && known->x == nearest.x && known->y == nearest.y);
+	CHECK(goals.find(rally, FLOW_LOCO_INFANTRY, found + 1) == NULL);
+	const ICoord2D beside = { 159, 500 };
+	CHECK(goals.find(beside, FLOW_LOCO_VEHICLE, found + 1) == NULL);
+	const UnsignedInt kept = (UnsignedInt)( ShutInGoals::SECONDS_KEPT * LOGICFRAMES_PER_GAME_SECOND );
+	CHECK(goals.find(rally, FLOW_LOCO_VEHICLE, found + kept - 1) != NULL);
+	CHECK(goals.find(rally, FLOW_LOCO_VEHICLE, found + kept) == NULL);
+
+	// the same goal searched for again keeps its one entry, and the newest goals push the oldest out
+	const Coord3D nearer = { 1515.0f, 5235.0f, 0.0f };
+	goals.note(rally, FLOW_LOCO_VEHICLE, nearer, found + 5);
+	for (Int i = 1; i < ShutInGoals::GOALS_KEPT; ++i)
+	{
+		const ICoord2D other = { i, 0 };
+		goals.note(other, FLOW_LOCO_VEHICLE, nearest, found + 5);
+	}
+	CHECK(goals.find(rally, FLOW_LOCO_VEHICLE, found + 6)->x == nearer.x);
+	const ICoord2D oneMore = { 0, 1 };
+	goals.note(oneMore, FLOW_LOCO_VEHICLE, nearest, found + 5);
+	CHECK(goals.find(rally, FLOW_LOCO_VEHICLE, found + 6) == NULL);
+	CHECK(goals.find(oneMore, FLOW_LOCO_VEHICLE, found + 6) != NULL);
+}
+
 /* The tunnel test's walk: a wall between start and goal makes it long, open ground does not. */
 TEST(flowfield_walk_estimate_counts_the_way_round)
 {
@@ -38288,6 +38409,13 @@ TEST(flowfield_walk_estimate_counts_the_way_round)
 	CHECK(openWalk >= 540.0f);
 	CHECK(walledWalk > openWalk + 500.0f);
 	CHECK(walledWalk == walled.estimateWalkDistance(FLOW_LOCO_VEHICLE, from, to));
+
+	// the same wall raised in two pieces nobody asked about in between
+	for (int32_t y = 0; y < 56; ++y)
+		open.setTestCellCost(FLOW_LOCO_VEHICLE, 32, y, FlowFieldEngine::kBlockedCost, 0);
+	open.onTestDirtyRegion({ 32, 40, 32, 55 });
+	open.onTestDirtyRegion({ 32, 0, 32, 39 });
+	CHECK(walledWalk == open.estimateWalkDistance(FLOW_LOCO_VEHICLE, from, to));
 }
 
 /* #1102: a field's line used to run along a wall at the edge of the wall cost (clearance 15) and

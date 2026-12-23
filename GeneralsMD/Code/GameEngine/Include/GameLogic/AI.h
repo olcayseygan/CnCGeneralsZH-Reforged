@@ -847,6 +847,13 @@ private:
 	Int m_max;
 };
 
+/** The cells of a finished ground field, width cells wide, that lie a whole number of strides from origin inside
+	* window (both ends included), between two ground distances: nearest by the ground first, in row order among
+	* cells as far.  They are the cells a flood over the same ground hands out, read off the field instead of
+	* walked again.  cells gets y * width + x. */
+void aiCellsByGround( const std::vector<UnsignedShort> &field, Int width, const ICoord2D &origin, Int stride,
+											const IRegion2D &window, Int minDistance, Int maxDistance, std::vector<Int> *cells );
+
 /** The narrowest place on an enemy's road in, for the Turtle's line.  fromBase and fromThreat are
 	* ground fields over a grid width cells wide and cells long; a cell is on the road when the drive
 	* from the threat through it to the base is at most AI_CHOKE_SLACK_PERCENT of routeLength, and on

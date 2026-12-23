@@ -432,6 +432,7 @@ void AI::reset( void )
 	m_loadedGroupMembers.clear();	// a load that threw after xferGroups left groups the loop above freed
 	theVariationParents.clear();
 	theArmourOfTemplate.clear();
+	AIPlayer::forgetMapGuns();
 	for( Int i = 0; i < AI_PREWARMED_SLOTS; ++i )
 		thePrewarmedTemplates[ i ] = NULL;
 
@@ -2771,6 +2772,49 @@ Bool AIGroundFlood::next( Int *x, Int *y, Int *distance )
 		return TRUE;
 	}
 	return FALSE;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The first coordinate from low on that lies a whole number of strides from origin. */
+static Int firstOnStride( Int low, Int origin, Int stride )
+{
+	return low + ( ( origin - low ) % stride + stride ) % stride;
+}
+
+void aiCellsByGround( const std::vector<UnsignedShort> &field, Int width, const ICoord2D &origin, Int stride,
+											const IRegion2D &window, Int minDistance, Int maxDistance, std::vector<Int> *cells )
+{
+	cells->clear();
+	const Int firstX = firstOnStride( window.lo.x, origin.x, stride );
+	const Int firstY = firstOnStride( window.lo.y, origin.y, stride );
+	std::vector<Int> found;
+	Int nearest = AI_GROUND_UNREACHED;
+	Int furthest = 0;
+	for( Int y = firstY; y <= window.hi.y; y += stride )
+	{
+		for( Int x = firstX; x <= window.hi.x; x += stride )
+		{
+			const Int index = y * width + x;
+			const Int distance = field[ index ];
+			if( distance == AI_GROUND_UNREACHED || distance < minDistance || distance > maxDistance )
+				continue;
+			found.push_back( index );
+			nearest = min( nearest, distance );
+			furthest = max( furthest, distance );
+		}
+	}
+	if( found.empty() )
+		return;
+
+	// a counting sort: start[ d ] is where the cells d past the nearest begin
+	std::vector<Int> start( furthest - nearest + 2, 0 );
+	for( size_t i = 0; i < found.size(); ++i )
+		++start[ field[ found[ i ] ] - nearest + 1 ];
+	for( size_t d = 1; d < start.size(); ++d )
+		start[ d ] += start[ d - 1 ];
+	cells->resize( found.size() );
+	for( size_t i = 0; i < found.size(); ++i )
+		(*cells)[ start[ field[ found[ i ] ] - nearest ]++ ] = found[ i ];
 }
 
 //-------------------------------------------------------------------------------------------------

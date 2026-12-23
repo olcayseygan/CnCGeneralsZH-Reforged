@@ -3199,9 +3199,9 @@ Int textureCount()
 
 // W3DDisplay::openUnitStage ===================================================
 //=============================================================================
-Bool W3DDisplay::openUnitStage( const AsciiString &templateName )
+Bool W3DDisplay::openUnitStage( const AsciiString &templateName, Int skin )
 {
-	if( s_unitStage && s_unitStage->templateName == templateName )
+	if( s_unitStage && s_unitStage->templateName == templateName && s_unitStage->unit.skin == skin )
 		return TRUE;
 	const ThingTemplate *tmpl = TheThingFactory ? TheThingFactory->findTemplate( templateName, FALSE ) : NULL;
 	if( tmpl == NULL || m_assetManager == NULL )
@@ -3232,7 +3232,7 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName )
 	if( !tmpl->getBuildVariations().empty() )		// a Technical's own is a shell of what is built
 		made = TheThingFactory->findTemplate( tmpl->getBuildVariations().front(), FALSE );
 	const float fastest = topSpeed( *made );
-	s.unit = makeModel( made->getName(), s.flies ? AsciiString( "JETAFTERBURNER" ) : drivenState( *made ), 0, house );
+	s.unit = makeModel( made->getName(), s.flies ? AsciiString( "JETAFTERBURNER" ) : drivenState( *made ), skin, house );
 	const float pace = fastest * LOGICFRAMES_PER_SECOND;
 	s.speed = !s.flies ? WWMath::Clamp( pace, STAGE_SLOWEST, STAGE_FASTEST ) : s.unit.rotors.empty() ? SKY_SPEED : WWMath::Clamp( SKY_ROTOR_FASTER * pace, STAGE_FASTEST, SKY_SPEED );
 	const Bool stands = !s.unit.parts.empty() && !s.unit.corners.empty();

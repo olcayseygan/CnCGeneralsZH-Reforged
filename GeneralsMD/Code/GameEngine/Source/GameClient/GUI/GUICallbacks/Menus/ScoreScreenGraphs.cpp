@@ -434,6 +434,8 @@ static Bool s_chatAvailable = FALSE;			///< a network match's chat, which the fo
 static Bool s_cardAvailable = FALSE;			///< -online: the rating card, which the foot shows first
 static Int s_foot = FOOT_HIGHLIGHTS;
 static Real s_footArea[ 4 ] = { 0.0f, 0.0f, 0.0f, 0.0f };
+static Bool s_hasXpStrip = FALSE;				///< -online: the match brought XP, and its strip stands in the foot
+static Real s_xpStripArea[ 4 ] = { 0.0f, 0.0f, 0.0f, 0.0f };
 
 // the faces, every one Arial at a size given at 1080 (UIStyle::menuFont)
 static GameFont *s_fTitle = NULL;			///< 40 bold: the verdict, a free for all's place
@@ -2468,7 +2470,11 @@ static void layoutFoot( Int foot )
 		putText( fittedLabel( fetchText( "GUI:ScoreBestInColumn" ), s_fSmall, room - ll( 28.0f ) ), s_fSmall, mx + 28.0f, y1 - 13.0f, UIStyle::MUTED );
 	}
 
-	const Real middleRight = (Real)footMiddleRight( s_keys + ( s_chatAvailable ? 1 : 0 ) );
+	const Real middleRight = (Real)footMiddleRight( s_keys + ( s_chatAvailable ? 1 : 0 ), s_hasXpStrip );
+	s_xpStripArea[ 0 ] = XP_STRIP_LEFT;
+	s_xpStripArea[ 1 ] = (Real)xpStripTop( foot );
+	s_xpStripArea[ 2 ] = INSET_RIGHT;
+	s_xpStripArea[ 3 ] = (Real)xpStripBottom( foot );
 	s_footArea[ 0 ] = middleLeft;
 	s_footArea[ 1 ] = y;
 	s_footArea[ 2 ] = middleRight;
@@ -3298,6 +3304,14 @@ static Real touchMatchMap( void )
 	s_footArea[ 1 ] = top;
 	s_footArea[ 2 ] = (Real)b.right;
 	s_footArea[ 3 ] = bottom;
+	if( s_hasXpStrip )
+	{
+		s_xpStripArea[ 0 ] = s_footArea[ 0 ];
+		s_xpStripArea[ 1 ] = bottom - EndScreen::TOUCH_XP_STRIP;
+		s_xpStripArea[ 2 ] = s_footArea[ 2 ];
+		s_xpStripArea[ 3 ] = bottom;
+		s_footArea[ 3 ] = s_xpStripArea[ 1 ] - EndScreen::TOUCH_GAP;
+	}
 	return map;
 }
 
@@ -3968,7 +3982,7 @@ void ScoreScreenGraphsInit( GameWindow *backdrop )
 	s_chart = CHART_ARMY_VALUE;
 	s_view = VIEW_LINES;
 	s_keys = 1;
-	s_chatAvailable = s_cardAvailable = FALSE;
+	s_chatAvailable = s_cardAvailable = s_hasXpStrip = FALSE;
 	s_foot = FOOT_HIGHLIGHTS;
 	for( Int each = 0; each < MAX_PLAYER_COUNT; each++ )
 		s_hidden[ each ] = FALSE;
@@ -4158,6 +4172,23 @@ void ScoreScreenGraphsFootArea( Real &x0, Real &y0, Real &x1, Real &y1 )
 	y0 = s_footArea[ 1 ];
 	x1 = s_footArea[ 2 ];
 	y1 = s_footArea[ 3 ];
+}
+
+/// -online: the server has said what the match brought, and the foot makes room for it
+void ScoreScreenGraphsShowXpStrip( void )
+{
+	s_hasXpStrip = TRUE;
+	layoutPanel();
+}
+
+/// where that strip stands on the board; FALSE while the open page has no foot
+Bool ScoreScreenGraphsXpStripArea( Real &x0, Real &y0, Real &x1, Real &y1 )
+{
+	x0 = s_xpStripArea[ 0 ];
+	y0 = s_xpStripArea[ 1 ];
+	x1 = s_xpStripArea[ 2 ];
+	y1 = s_xpStripArea[ 3 ];
+	return s_tab == footTab() && s_plainMission.isEmpty();
 }
 
 /// TRUE while the Summary is the open page

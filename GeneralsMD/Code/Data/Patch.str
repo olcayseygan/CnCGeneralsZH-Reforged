@@ -12099,6 +12099,86 @@ GUI:OnlineProfileTriesOne
 "1 try so far"
 END
 
+GUI:OnlinePassNextAt
+"%d XP to level %d"
+END
+
+GUI:OnlinePassHowXp
+"How you earn XP"
+END
+
+GUI:OnlinePassMinute
+"a minute with players"
+END
+
+GUI:OnlinePassMinuteIn
+"Quick Match, custom games"
+END
+
+GUI:OnlinePassBotMinute
+"a minute against the AI"
+END
+
+GUI:OnlinePassBotMinuteIn
+"Team vs AI, Play vs AI"
+END
+
+GUI:OnlinePassForWin
+"for a win"
+END
+
+GUI:OnlinePassForFirstWin
+"the day's first win"
+END
+
+GUI:OnlinePassLevels
+"Levels %d to %d"
+END
+
+GUI:OnlinePassTaken
+"Taken"
+END
+
+GUI:OnlinePassXpToGo
+"%d XP to go"
+END
+
+GUI:OnlinePassProfileXp
+"profile XP"
+END
+
+GUI:OnlinePassRare
+"Rare"
+END
+
+GUI:OnlineXpEarned
+"XP earned"
+END
+
+GUI:OnlineXpMinutes
+"%d minutes played"
+END
+
+GUI:OnlineXpWin
+"Win"
+END
+
+GUI:OnlineXpFirstWin
+"First win of the day"
+END
+
+GUI:OnlineProfileLevel
+"Profile level"
+END
+
+GUI:OnlineLevelUp
+"Level %d → %d"
+END
+
+GUI:OnlineXpNewSkin
+"New skin"
+END
+
 GUI:OnlineNameUnavailable
 "The server did not answer. Try again."
 END

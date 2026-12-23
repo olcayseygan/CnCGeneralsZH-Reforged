@@ -1692,6 +1692,7 @@ GameEngine/Include/GameClient/OnlineChat.h
 GameEngine/Include/GameClient/OnlineHead.h
 GameEngine/Include/GameClient/OnlineHome.h
 GameEngine/Include/GameClient/OnlinePass.h
+GameEngine/Include/GameClient/OnlinePassPage.h
 GameEngine/Include/GameClient/OnlinePlay.h
 GameEngine/Include/GameClient/OnlineProfilePage.h
 GameEngine/Include/GameClient/OnlineRoom.h
@@ -2378,6 +2379,7 @@ GameEngine/Source/GameClient/GUI/OnlineChat.cpp
 GameEngine/Source/GameClient/GUI/OnlineHead.cpp
 GameEngine/Source/GameClient/GUI/OnlineHome.cpp
 GameEngine/Source/GameClient/GUI/OnlinePass.cpp
+GameEngine/Source/GameClient/GUI/OnlinePassPage.cpp
 GameEngine/Source/GameClient/GUI/OnlinePlay.cpp
 GameEngine/Source/GameClient/GUI/OnlineProfilePage.cpp
 GameEngine/Source/GameClient/GUI/OnlineRoom.cpp

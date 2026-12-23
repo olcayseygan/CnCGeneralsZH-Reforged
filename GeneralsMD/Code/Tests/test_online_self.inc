@@ -2,7 +2,27 @@
 // experiments/proofs/2026-11-24/screens/online-self/README-online-self.md in the wrapper).
 // OnlineSelfLayout.h, which WOLLadderScreen.cpp places its windows by.  Included into test_gameengine.cpp.
 
+#include "GameClient/OnlinePass.h"
 #include "GameClient/OnlineSelfLayout.h"
+#include "GameNetwork/Online/OnlineProfile.h"
+
+TEST( online_pass_next_skin_is_the_first_one_over_the_level )
+{
+	OnlinePass pass;
+	CHECK_EQ( onlinePassNextSkin( pass ), -1 );
+	for( Int skin = 0; skin < 10; ++skin )
+	{
+		pass.skinLevels.push_back( ( skin + 1 ) * 10 );
+		pass.skinIds.push_back( 22 + skin );
+		CHECK( onlinePassSkin( 22 + skin ) != NULL );
+	}
+	const Int levels[] = { 0, 9, 10, 37, 99, 100 }, next[] = { 0, 0, 1, 3, 9, 9 };
+	for( Int each = 0; each < ARRAY_SIZE( levels ); ++each )
+	{
+		pass.level = levels[ each ];
+		CHECK_EQ( onlinePassNextSkin( pass ), next[ each ] );
+	}
+}
 
 TEST( online_self_ladder_rows_fit_the_table_pinned_or_not )
 {

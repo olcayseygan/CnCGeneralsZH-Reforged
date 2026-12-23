@@ -26,6 +26,8 @@ At the top right of every online page stand a gear and a power key. The gear ope
 
 Click your own card, or the name of anyone you meet online, and you get that player's page. It opens on the last matches with your army and theirs, the armies that win most, and a figure of how you play next to everybody else: money, units, buildings razed, what you kept standing, kills for each loss. Behind it are your ratings over time, every match with the map and what it cost you, the people you play with most and the medals. The unit you build most stands beside it. On your own page there is a pencil next to your name. Changing it costs nothing, and your friends keep you, because the number after the name never changes.
 
+Playing online now fills a battle pass of a hundred levels, and a skin waits at every tenth: a desert Humvee at 10, a dragon on the Overlord at 100. A minute against other players is worth 10 XP and one against the computer 6, half as much again if you win, with 100 on top for the first win of the day. The pass has its own tab, where the skin you are working toward turns on the stage and the row under it shows what each level gives. A strip over PLAY tells you how far you are, and after a match the end screen counts what it brought you: minutes, win, both levels, and the skin if one came with it. There is nothing to buy and nothing to collect by hand.
+
 If the connection goes while you stand there, the page says so and PLAY becomes the key that signs you back in.
 
 Play vs AI also has a fix. With the USA picked for Quick Match it sent you in with a random army; it now plays the USA, as it always did for China and the GLA.

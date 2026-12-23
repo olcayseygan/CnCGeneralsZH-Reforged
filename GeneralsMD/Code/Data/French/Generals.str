@@ -27205,6 +27205,86 @@ GUI:OnlineProfileTriesOne
 "1 essai"
 END
 
+GUI:OnlinePassNextAt
+"%d XP avant le niveau %d"
+END
+
+GUI:OnlinePassHowXp
+"Comment gagner des XP"
+END
+
+GUI:OnlinePassMinute
+"par minute avec des joueurs"
+END
+
+GUI:OnlinePassMinuteIn
+"Quickmatch, parties perso"
+END
+
+GUI:OnlinePassBotMinute
+"par minute contre l'IA"
+END
+
+GUI:OnlinePassBotMinuteIn
+"Équipe contre IA, contre l'IA"
+END
+
+GUI:OnlinePassForWin
+"pour une victoire"
+END
+
+GUI:OnlinePassForFirstWin
+"première victoire du jour"
+END
+
+GUI:OnlinePassLevels
+"Niveaux %d à %d"
+END
+
+GUI:OnlinePassTaken
+"Obtenu"
+END
+
+GUI:OnlinePassXpToGo
+"encore %d XP"
+END
+
+GUI:OnlinePassProfileXp
+"XP de profil"
+END
+
+GUI:OnlinePassRare
+"Rare"
+END
+
+GUI:OnlineXpEarned
+"XP gagnés"
+END
+
+GUI:OnlineXpMinutes
+"%d minutes jouées"
+END
+
+GUI:OnlineXpWin
+"Victoire"
+END
+
+GUI:OnlineXpFirstWin
+"Première victoire du jour"
+END
+
+GUI:OnlineProfileLevel
+"Niveau de profil"
+END
+
+GUI:OnlineLevelUp
+"Niveau %d → %d"
+END
+
+GUI:OnlineXpNewSkin
+"Nouveau skin"
+END
+
 GUI:OnlineNameUnavailable
 "Le serveur n'a pas répondu. Réessayez."
 END

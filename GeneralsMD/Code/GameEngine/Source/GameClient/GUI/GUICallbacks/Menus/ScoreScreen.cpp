@@ -107,6 +107,7 @@
 #include "GameNetwork/NAT.h"
 #include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/GameSpyOverlay.h"
+#include "GameNetwork/Online/OnlineProfile.h"
 #include "GameNetwork/Online/OnlineQueues.h"
 #include "GameNetwork/Online/OnlineUnits.h"
 #include "GameNetwork/GameSpy/BuddyDefs.h"
@@ -118,6 +119,7 @@
 #include "GameClient/UIStyle.h"
 #include "GameClient/TouchUI.h"
 #include "GameClient/OnlineHome.h"
+#include "GameClient/OnlinePass.h"
 #include "GameClient/OnlinePlay.h"
 #include "GameClient/EndScreenLayout.h"
 #include "GameClient/ScoreScreenLayout.h"
@@ -179,6 +181,8 @@ extern void ScoreScreenGraphsAddSide( const UnicodeString &name, Color color, In
 extern void ScoreScreenGraphsShow( Int keys, Bool chat, Bool card );
 extern Int ScoreScreenGraphsFootShows( void );
 extern void ScoreScreenGraphsFootArea( Real &x0, Real &y0, Real &x1, Real &y1 );
+extern void ScoreScreenGraphsShowXpStrip( void );
+extern Bool ScoreScreenGraphsXpStripArea( Real &x0, Real &y0, Real &x1, Real &y1 );
 extern void ScoreScreenGraphsSinglePlayer( void );
 extern void ScoreScreenGraphsShutdown( void );
 extern Bool ScoreScreenGraphsSummaryOpen( void );
@@ -257,6 +261,7 @@ static AsciiString s_cardAIMatch;							///< the Play vs AI match still live as 
 static UnsignedInt s_cardSince = 0;						///< when the screen opened: the line's no-answer clock
 static GameWindow *s_cardWindow = NULL;
 static GameWindow *s_aiFloor = NULL;					///< after an AI match, the chat's place left empty
+static GameWindow *s_xpStrip = NULL;					///< what the match brought, made when the server says it
 
 /// where the card's buttons send the player once this screen is gone
 enum ScoreLeave
@@ -312,6 +317,12 @@ static Color s_cardChangeColor = 0;
 static Real s_cardProgress = 0.0f;		///< toward the next tier, 0 to 1
 static Int s_cardTrackWidth = 0;
 static Bool s_cardSending = FALSE;		///< the line says the result is on its way, over a sliding track
+static Bool s_cardNarrow = FALSE;		///< the match's XP stands beside it: without the old rating, the next tier under the numbers
+
+static Real cardPad( void )
+{
+	return s_cardNarrow ? 16.0f : 24.0f;
+}
 
 static void setCardText( Int which, const UnicodeString &text, GameFont *font )
 {
@@ -362,9 +373,14 @@ static GameFont *cardFont( Int points, Bool bold, GameFont *desktop )
 /* The AI verdict on this match, by its id: the match still live as the screen opened (a quit, whose result
 	 goes on the next pass), else the one whose result went on the pass that decided it.  A late verdict on
 	 an earlier match names that match and is not shown. */
+static AsciiString thisAIMatch( void )
+{
+	return s_cardAIMatch.isNotEmpty() ? s_cardAIMatch : OnlineGetLastAIMatchId();
+}
+
 static Bool thisAIVerdict( OnlineAIVerdict &verdict )
 {
-	const AsciiString match = s_cardAIMatch.isNotEmpty() ? s_cardAIMatch : OnlineGetLastAIMatchId();
+	const AsciiString match = thisAIMatch();
 	return match.isNotEmpty() && OnlineGetAIVerdict( verdict ) && verdict.match == match;
 }
 
@@ -464,7 +480,9 @@ static void buildRatingCard( const RatingFacts &facts )
 		cardFont( UIStyle::TEXT_HEADING, TRUE, UIStyle::sectionFont() ) );
 	Int width = 0, height = 0;
 	s_cardWindow->winGetSize( &width, &height );
-	const Int pad = cardPx( 24.0f );
+	EndScreen::TouchBoard board;
+	s_cardNarrow = s_xpStrip != NULL && !ScoreScreenGraphsTouchBoard( board );
+	const Int pad = cardPx( cardPad() );
 	s_cardPortrait = NULL;
 	if( facts.shown )
 	{
@@ -473,28 +491,31 @@ static void buildRatingCard( const RatingFacts &facts )
 		s_cardPortrait = UIStyle::tierImage( tier, s_cardSide );
 		if( facts.moved )
 		{
-			setCardText( CARD_OLD, cardRatingText( facts, facts.before ), cardFont( UIStyle::TEXT_TITLE, TRUE, UIStyle::titleFont( UIStyle::TEXT_TITLE ) ) );
-			static const WideChar ARROW[] = { 0x2192, 0 };		// as a code unit: the sources build without /utf-8
-			setCardText( CARD_ARROW, UnicodeString( ARROW ), cardFont( UIStyle::TEXT_HEADING, FALSE, UIStyle::font( UIStyle::TEXT_HEADING ) ) );
+			if( !s_cardNarrow )
+			{
+				setCardText( CARD_OLD, cardRatingText( facts, facts.before ), cardFont( UIStyle::TEXT_TITLE, TRUE, UIStyle::titleFont( UIStyle::TEXT_TITLE ) ) );
+				static const WideChar ARROW[] = { 0x2192, 0 };		// as a code unit: the sources build without /utf-8
+				setCardText( CARD_ARROW, UnicodeString( ARROW ), cardFont( UIStyle::TEXT_HEADING, FALSE, UIStyle::font( UIStyle::TEXT_HEADING ) ) );
+			}
 			setCardText( CARD_CHANGE, cardRatingText( facts, facts.after - facts.before, TRUE ),
 				cardFont( UIStyle::TEXT_STRONG, TRUE, UIStyle::font( UIStyle::TEXT_STRONG, TRUE ) ) );
 			// a defeat's change is MUTED, as its verdict is
 			s_cardChangeColor = s_cardWon ? UIStyle::changeColor( facts.after - facts.before ) : UIStyle::MUTED;
 		}
-		setCardText( CARD_NEW, cardRatingText( facts, facts.after ), cardFont( UIStyle::TEXT_DISPLAY, TRUE, UIStyle::titleFont( UIStyle::TEXT_DISPLAY ) ) );
+		const Int newest = s_cardNarrow ? UIStyle::TEXT_TITLE : UIStyle::TEXT_DISPLAY;
+		setCardText( CARD_NEW, cardRatingText( facts, facts.after ), cardFont( newest, TRUE, UIStyle::titleFont( newest ) ) );
 		setCardText( CARD_TIER, OnlineTierName( AsciiString( UIStyle::tierKey( tier ) ) ), body );
 
-		// the next tier at the card's right, as far left as the numbers leave room; none past the last
-		// tier, and none for the unranked, whose next step is games played and not a rating
-		Int numbersRight = pad + ( s_cardPortrait ? cardPx( 126.0f ) : 0 );
-		for( Int each = CARD_OLD; each <= CARD_CHANGE; each++ )
+		// the next tier at the card's right, as far left as the numbers leave room, or under them on a narrow
+		// card; none past the last tier, and none for the unranked, whose next step is games played and not a rating
+		Int numbersRight = pad + ( s_cardPortrait && !s_cardNarrow ? cardPx( 126.0f ) : 0 );
+		for( Int each = CARD_OLD; each <= CARD_CHANGE && !s_cardNarrow; each++ )
 		{
 			Int w, h;
 			cardSize( each, w, h );
 			if( s_cardText[ each ] )
 				numbersRight += w + cardPx( 16.0f );
 		}
-		EndScreen::TouchBoard board;
 		const Int nextMost = ScoreScreenGraphsTouchBoard( board ) ? cardPx( 436.0f ) : UIStyle::tallPx( 436.0f );
 		const Int nextRoom = min( nextMost, width - pad - numbersRight );
 		if( tier != UIStyle::TIER_UNRANKED && tier + 1 < UIStyle::TIER_COUNT && nextRoom > 0 )
@@ -535,24 +556,24 @@ static void drawRatingCard( GameWindow *window, WinInstanceData *instData )
 	// the foot's middle in the menu language: dark glass inside a 1 px FRAME edge
 	TheDisplay->drawFillRect( x, y, width, height, GameMakeColor( 0, 0, 0, 120 ) );
 	TheDisplay->drawOpenRect( x, y, width, height, 1.0f, UIStyle::FRAME );
-	const Int pad = cardPx( 24.0f );
+	const Int pad = cardPx( cardPad() );
 	const Int right = x + width - pad;
-	UIStyle::heading( s_cardText[ CARD_HEADING ], x + pad, y + cardPx( 18.0f ) );
+	UIStyle::heading( s_cardText[ CARD_HEADING ], x + pad, y + cardPx( s_cardNarrow ? 12.0f : 18.0f ) );
 
 	Int left = x + pad;
 	if( s_cardPortrait )
 	{
-		const Int portrait = cardPx( 104.0f );
-		const Int top = y + cardPx( 58.0f );
+		const Int portrait = cardPx( s_cardNarrow ? 88.0f : 104.0f );
+		const Int top = y + cardPx( s_cardNarrow ? 46.0f : 58.0f );
 		TheDisplay->drawImage( s_cardPortrait, left, top, left + portrait, top + portrait );
-		left += cardPx( 126.0f );
+		left += portrait + cardPx( s_cardNarrow ? 16.0f : 22.0f );
 	}
 
 	Int lineTop = y + cardPx( 178.0f );
 	if( s_cardText[ CARD_NEW ] )
 	{
 		// the numbers on one baseline, which sits about four fifths down a face's line
-		const Int rowTop = y + cardPx( 62.0f );
+		const Int rowTop = y + cardPx( s_cardNarrow ? 46.0f : 62.0f );
 		Int w, h;
 		cardSize( CARD_NEW, w, h );
 		const Int newHeight = h;
@@ -567,11 +588,19 @@ static void drawRatingCard( GameWindow *window, WinInstanceData *instData )
 			s_cardText[ each ]->draw( at, baseline - h * 4 / 5, colors[ each - CARD_OLD ], UIStyle::SHADOW );
 			at += w + cardPx( 16.0f );
 		}
-		const Int tierTop = max( y + cardPx( 138.0f ), rowTop + newHeight + cardPx( 2.0f ) );
+		const Int tierTop = max( y + cardPx( s_cardNarrow ? 98.0f : 138.0f ), rowTop + newHeight + cardPx( 2.0f ) );
 		s_cardText[ CARD_TIER ]->draw( left, tierTop, UIStyle::INK, UIStyle::SHADOW );
 		cardSize( CARD_TIER, w, h );
 		lineTop = max( lineTop, tierTop + h + cardPx( 6.0f ) );
-		if( s_cardText[ CARD_NEXT ] )
+		if( s_cardText[ CARD_NEXT ] && s_cardNarrow )
+		{
+			const Int trackTop = max( y + cardPx( 150.0f ), tierTop + h + cardPx( 8.0f ) );
+			UIStyle::track( x + pad, trackTop, s_cardTrackWidth, max( cardPx( 6.0f ), 2 ), s_cardProgress );
+			s_cardText[ CARD_NEXT ]->draw( x + pad, trackTop + cardPx( 14.0f ), UIStyle::MUTED, UIStyle::SHADOW );
+			cardSize( CARD_LINE, w, h );
+			lineTop = y + height - h - cardPx( 12.0f );
+		}
+		else if( s_cardText[ CARD_NEXT ] )
 		{
 			cardSize( CARD_NEXT, w, h );
 			const Int nextTop = y + cardPx( 62.0f );
@@ -659,6 +688,35 @@ static void updateRatingCard( void )
 	buildRatingCard( facts );
 }
 
+static void drawXpStrip( GameWindow *window, WinInstanceData * )
+{
+	EndScreen::TouchBoard board;
+	ScoreScreenGraphsTouchBoard( board );
+	onlineXpStrip( window, board.unit );
+}
+
+/// the XP of this match, which the server sends once every report is in: nothing stands for it until then, nor for none
+static void updateXpStrip( void )
+{
+	const Bool isAI = isOnlineAIMatch();
+	if( !OnlineIsEnabled() || ( screenType != SCORESCREEN_INTERNET && !isAI ) )
+		return;
+	Real x0, y0, x1, y1;
+	const Bool hasRoom = ScoreScreenGraphsXpStripArea( x0, y0, x1, y1 );
+	if( s_xpStrip )
+	{
+		s_xpStrip->winHide( !hasRoom );
+		return;
+	}
+	OnlineXp xp;
+	const AsciiString match = isAI ? thisAIMatch() : OnlineCurrentMatchId();
+	if( !hasRoom || OnlineGetXp( xp ) == 0 || xp.gained <= 0 || match.isEmpty() || xp.match != match )
+		return;
+	s_xpStrip = homeMakePane( backdrop, "ScoreScreen.wnd:XpStrip", NULL, drawXpStrip );
+	ScoreScreenGraphsShowXpStrip();
+	placeFoot();
+}
+
 /** After the init of the screen's kind: the card for a Quick Match or a Play vs AI match, the row's
 	* buttons as the card's. */
 static void initRatingCard( void )
@@ -703,13 +761,13 @@ static void initRatingCard( void )
 static void freeRatingCard( void )
 {
 	freeCardText( 0, CARD_TEXT_COUNT );
-	GameWindow *made[] = { s_cardWindow, s_aiFloor };
+	GameWindow *made[] = { s_cardWindow, s_aiFloor, s_xpStrip };
 	for( Int each = 0; each < ARRAY_SIZE( made ); each++ )
 	{
 		if( made[ each ] && TheWindowManager )
 			TheWindowManager->winDestroy( made[ each ] );
 	}
-	s_cardWindow = s_aiFloor = NULL;
+	s_cardWindow = s_aiFloor = s_xpStrip = NULL;
 	s_cardPortrait = NULL;
 	s_card = SCORE_CARD_NONE;
 }
@@ -1130,6 +1188,7 @@ void ScoreScreenUpdate( WindowLayout * layout, void *userData)
 	updateSendingHold();
 	showFoot();
 	updateRatingCard();
+	updateXpStrip();
 	// -online: an invite that came in during the match, still alive, as the toast (package F4)
 	if( ( screenType == SCORESCREEN_INTERNET || screenType == SCORESCREEN_SKIRMISH ) && OnlineIsEnabled()
 		&& TheGameSpyInfo != NULL && TheShell->isAnimFinished() )
@@ -2901,6 +2960,12 @@ static void placeFoot( void )
 	{
 		placeOnBoard( s_cardWindow, x0, y0, x1, y1 );
 		s_cardBuilt = FALSE;		// built again at its new width
+	}
+	if( s_xpStrip )
+	{
+		Real left, top, right, bottom;
+		ScoreScreenGraphsXpStripArea( left, top, right, bottom );
+		placeOnBoard( s_xpStrip, left, top, right, bottom );
 	}
 	// a phone's line to type in and its emote key are a finger tall, the key a secondary key wide
 	EndScreen::TouchBoard board;

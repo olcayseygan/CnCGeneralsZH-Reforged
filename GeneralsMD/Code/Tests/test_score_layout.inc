@@ -202,6 +202,21 @@ TEST(end_screen_keys_sit_right_to_left_without_touching)
 		CHECK( left > EndScreen::WING_RIGHT_X0 );
 	}
 	CHECK_EQ( EndScreen::keySecondary( EndScreen::KEYS_ROOMY_MOST + 1 ), EndScreen::KEY_SECONDARY );
+	// the XP a match brought stands between the foot's rule and the keys, right of the middle whatever the keys
+	const Int feet[] = { EndScreen::FOOT_WIDE, EndScreen::FOOT_LINE };
+	for( Int each = 0; each < 2; each++ )
+	{
+		CHECK( EndScreen::xpStripTop( feet[ each ] ) > EndScreen::footTop( feet[ each ] ) );
+		CHECK( EndScreen::xpStripBottom( feet[ each ] ) < EndScreen::KEYS_TOP );
+	}
+	CHECK_EQ( EndScreen::xpStripTop( EndScreen::FOOT_WIDE ), 796 );
+	CHECK_EQ( EndScreen::xpStripBottom( EndScreen::FOOT_WIDE ), 962 );
+	CHECK_EQ( EndScreen::xpStripBottom( EndScreen::FOOT_LINE ) - EndScreen::xpStripTop( EndScreen::FOOT_LINE ), 48 );
+	for( Int keys = 1; keys <= EndScreen::KEYS_MOST; keys++ )
+	{
+		CHECK( EndScreen::footMiddleRight( keys, TRUE ) < EndScreen::XP_STRIP_LEFT );
+		CHECK( EndScreen::footMiddleRight( keys, TRUE ) - EndScreen::footMiddleLeft( EndScreen::FOOT_WIDE ) >= 300 );
+	}
 	// the Graphs page's plot and Build order's tracks stand over the page's foot rule
 	CHECK( EndScreen::PLOT_BOTTOM + 22 < EndScreen::PAGE_FOOT_RULE );
 	CHECK( EndScreen::TRACKS_BOTTOM < EndScreen::PAGE_FOOT_RULE );

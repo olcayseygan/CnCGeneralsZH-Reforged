@@ -26169,6 +26169,86 @@ GUI:OnlineProfileTriesOne
 "المحاولات: 1"
 END
 
+GUI:OnlinePassNextAt
+"%d XP حتى المستوى %d"
+END
+
+GUI:OnlinePassHowXp
+"كيف تكسب XP"
+END
+
+GUI:OnlinePassMinute
+"لكل دقيقة مع اللاعبين"
+END
+
+GUI:OnlinePassMinuteIn
+"مباراة سريعة وألعاب مخصصة"
+END
+
+GUI:OnlinePassBotMinute
+"لكل دقيقة ضد الكمبيوتر"
+END
+
+GUI:OnlinePassBotMinuteIn
+"مع فريق أو وحدك"
+END
+
+GUI:OnlinePassForWin
+"عند الفوز"
+END
+
+GUI:OnlinePassForFirstWin
+"أول فوز في اليوم"
+END
+
+GUI:OnlinePassLevels
+"المستويات %d - %d"
+END
+
+GUI:OnlinePassTaken
+"تم الحصول عليه"
+END
+
+GUI:OnlinePassXpToGo
+"باقي %d XP"
+END
+
+GUI:OnlinePassProfileXp
+"XP للملف"
+END
+
+GUI:OnlinePassRare
+"نادر"
+END
+
+GUI:OnlineXpEarned
+"XP المكتسبة"
+END
+
+GUI:OnlineXpMinutes
+"دقائق اللعب: %d"
+END
+
+GUI:OnlineXpWin
+"فوز"
+END
+
+GUI:OnlineXpFirstWin
+"أول فوز في اليوم"
+END
+
+GUI:OnlineProfileLevel
+"مستوى الملف"
+END
+
+GUI:OnlineLevelUp
+"المستوى %d ← %d"
+END
+
+GUI:OnlineXpNewSkin
+"مظهر جديد"
+END
+
 GUI:OnlineNameUnavailable
 "لم يرد الخادم. حاول مرة أخرى."
 END

@@ -20,7 +20,8 @@
 //
 // A player's page, his own or another's: the unit on its stage at the right, the sections' tabs over the sections
 // (OnlineProfilePage.h) at the left, and the box he changes his name in.  The master holds its parent alone; the page is
-// one pane over the screen.
+// one pane over the screen.  The battle pass's tab opens the same screen with its own page in that pane
+// (OnlinePassPage.h).
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
@@ -37,6 +38,7 @@
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/KeyDefs.h"
 #include "GameClient/OnlineHead.h"
+#include "GameClient/OnlinePassPage.h"
 #include "GameClient/OnlinePlay.h"
 #include "GameClient/OnlineProfilePage.h"
 #include "GameClient/OnlineRoom.h"
@@ -55,7 +57,8 @@ enum { CONTENT_LEFT = 60, CONTENT_TOP = 176, CONTENT_FOOT = 1028, TOUCH_HEAD = 4
 static const char *nextScreen = NULL;
 static GameWindow *s_parent = NULL;
 static GameWindow *s_page = NULL;
-static UIStyle::OnlineTab s_back = UIStyle::ONLINE_TAB_HOME;		///< where Escape goes
+static UIStyle::OnlineTab s_tab = UIStyle::ONLINE_TAB_PROFILE;		///< the battle pass's page is this screen too
+static UIStyle::OnlineTab s_back = UIStyle::ONLINE_TAB_HOME;			///< where Escape goes from a player's
 
 static Int s_wantedId = 0;
 static AsciiString s_wantedNick;
@@ -66,6 +69,11 @@ static UnsignedInt s_profileSerial = 0, s_xpSerial = 0;
 static GameWindow *s_rename = NULL;		///< over everything, while he types
 static GameWindow *s_entry = NULL;
 static AsciiString s_refusal;					///< the string for the last answer's code, empty for none
+
+static Bool isPass( void )
+{
+	return s_tab == UIStyle::ONLINE_TAB_PASS;
+}
 
 //-------------------------------------------------------------------------------------------------
 // Whose page it is.
@@ -248,7 +256,10 @@ static void turnTo( Int first )
 
 static void turnPage( Int lines )
 {
-	turnTo( s_view.first + lines );
+	if (isPass())
+		onlinePassPageTurn( lines );
+	else
+		turnTo( s_view.first + lines );
 }
 
 static void drawSectionTabs( GameWindow *pane )
@@ -268,9 +279,11 @@ static void drawSectionTabs( GameWindow *pane )
 /// dark where words stand on the live scene: the head, the ground between the cards, and under the unit
 static void drawGround( void )
 {
-	enum { HEAD_FOOT = 260, HEAD_DARK = 215, CARDS_RIGHT = 1400, CARDS_DARK = 170, WORDS_TOP = 700, WORDS_FADE = 110, WORDS_DARK = 200 };
+	enum { HEAD_FOOT = 260, HEAD_DARK = 215, CARDS_RIGHT = 1400, PASS_CARDS_RIGHT = 620, CARDS_DARK = 170, WORDS_TOP = 700, WORDS_FADE = 110,
+		WORDS_DARK = 200 };
 	homeFade( homeRect( UIStyle::MENU_PANEL_LEFT, UIStyle::MENU_PANEL_TOP, UIStyle::MENU_PANEL_RIGHT, HEAD_FOOT ), HEAD_DARK, 0, FALSE );
-	homeFade( homeRect( UIStyle::MENU_PANEL_LEFT, UIStyle::MENU_HEADER_RULE + 2, CARDS_RIGHT, UIStyle::MENU_PANEL_BOTTOM ), CARDS_DARK, 0, TRUE );
+	homeFade( homeRect( UIStyle::MENU_PANEL_LEFT, UIStyle::MENU_HEADER_RULE + 2, isPass() ? PASS_CARDS_RIGHT : CARDS_RIGHT, UIStyle::MENU_PANEL_BOTTOM ),
+		CARDS_DARK, 0, TRUE );
 	homeFade( homeRect( UIStyle::MENU_PANEL_LEFT, WORDS_TOP - WORDS_FADE, UIStyle::MENU_PANEL_RIGHT, WORDS_TOP ), 0, WORDS_DARK, FALSE );
 	homeFill( homeRect( UIStyle::MENU_PANEL_LEFT, WORDS_TOP, UIStyle::MENU_PANEL_RIGHT, UIStyle::MENU_PANEL_BOTTOM ), GameMakeColor( 0, 0, 0, WORDS_DARK ) );
 	homeHeadFrame();
@@ -313,6 +326,18 @@ static void drawPage( GameWindow *pane, WinInstanceData *instData )
 	const IRegion2D screen = homePaneBegin( pane );
 	homeStandOn( TRUE, TOUCH_SCALE );
 	s_view.board.pane = pane;
+	if (isPass())
+	{
+		s_view.board.zero = homeRect( 0, 0, 0, 0 );
+		s_view.board.sight = screen;
+		if (TouchUI_enabled())
+			homeHead( FALSE );
+		else
+			drawGround();
+		onlinePassPageDraw( s_view.board );
+		homeStandOn( FALSE );
+		return;
+	}
 	turnTo( s_view.first );
 	if (TouchUI_enabled())
 	{
@@ -525,7 +550,8 @@ void WOLProfileScreenInit( WindowLayout *layout, void *userData )
 	TheShell->showShellMap( TRUE );
 	nextScreen = NULL;
 	s_parent = TheWindowManager->winGetWindowFromId( NULL, NAMEKEY( "WOLProfileScreen.wnd:ProfileParent" ) );
-	UIStyle::onlinePageInit( s_parent, "WOLProfileScreen.wnd", UIStyle::ONLINE_TAB_PROFILE );
+	s_tab = UIStyle::onlineTabAsked() == UIStyle::ONLINE_TAB_PASS ? UIStyle::ONLINE_TAB_PASS : UIStyle::ONLINE_TAB_PROFILE;
+	UIStyle::onlinePageInit( s_parent, "WOLProfileScreen.wnd", s_tab );
 	if (s_wantedId <= 0)
 	{
 		s_wantedId = TheGameSpyInfo->getLocalProfileID();
@@ -533,14 +559,17 @@ void WOLProfileScreenInit( WindowLayout *layout, void *userData )
 	}
 	OnlineXp xp;
 	s_xpSerial = OnlineGetXp( xp );
-	showPlayer();
+	if (isPass())
+		onlinePassPageOpen();
+	else
+		showPlayer();
 
 	s_page = homeMakePane( s_parent, "WOLProfileScreen.wnd:Page", NULL, drawPage, turnPage );
 	s_page->winSetPosition( 0, 0 );
 	s_page->winSetSize( TheDisplay->getWidth(), TheDisplay->getHeight() );
 	OnlinePlayPage page;
 	page.parent = s_parent;
-	page.tab = UIStyle::ONLINE_TAB_PROFILE;
+	page.tab = s_tab;
 	page.menuBoard = TRUE;
 	page.leave = leaveTo;
 	onlinePlayAttach( page );
@@ -577,8 +606,13 @@ void WOLProfileScreenUpdate( WindowLayout *layout, void *userData )
 	onlinePlayPump();
 	if (TheShell->top() != layout || s_parent == NULL)
 		return;
-	readPlayer();
-	takeNameAnswer();
+	if (isPass())
+		onlinePassPageTick();
+	else
+	{
+		readPlayer();
+		takeNameAnswer();
+	}
 	FriendsCornerUpdate();
 }
 
@@ -587,7 +621,7 @@ WindowMsgHandledType WOLProfileScreenInput( GameWindow *window, UnsignedInt msg,
 	if (msg != GWM_CHAR || mData1 != KEY_ESC)
 		return MSG_IGNORED;
 	if (BitTest( mData2, KEY_STATE_UP ) && !onlinePlayEscape() && !onlinePlayWaiting())
-		onlineHeadPress( s_back );
+		onlineHeadPress( isPass() ? UIStyle::ONLINE_TAB_HOME : s_back );
 	return MSG_HANDLED;
 }
 

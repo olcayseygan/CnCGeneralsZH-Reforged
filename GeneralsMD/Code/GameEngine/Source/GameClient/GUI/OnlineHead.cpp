@@ -41,6 +41,7 @@
 #include "GameClient/UIStyle.h"
 #include "GameClient/WindowLayout.h"
 #include "GameLogic/GameLogic.h"
+#include "GameNetwork/Online/OnlineProfile.h"
 #include "GameNetwork/Online/OnlineQueues.h"
 
 struct HeadTab
@@ -58,7 +59,7 @@ static GameWindow *s_head = NULL;
 static GameWindow *s_menu = NULL;					///< the power menu, over the whole page while it is open
 static HomePress s_signIn = NULL;
 static Bool s_isOverBar = FALSE;
-static Bool s_hasMissions = FALSE;				///< as the server last said, for a page that was cut off
+static Bool s_hasMissions = FALSE, s_hasPass = FALSE;		///< as the server last said, for a page that was cut off
 static Bool s_optionsOpen = FALSE;
 
 static Bool menuOpen( void )
@@ -144,13 +145,18 @@ static void addTab( UIStyle::OnlineTab tab, const char *label )
 static void layHead( void )
 {
 	if (s_signIn == NULL)
+	{
 		s_hasMissions = OnlineCoopAvailable();
+		s_hasPass = OnlineLevelsAvailable();
+	}
 	s_tabs.clear();
 	addTab( UIStyle::ONLINE_TAB_HOME, "GUI:OnlineTabHome" );
 	addTab( UIStyle::ONLINE_TAB_CUSTOM, "GUI:OnlineTabCustom" );
 	if (s_hasMissions)
 		addTab( UIStyle::ONLINE_TAB_MISSIONS, "GUI:OnlineHubMissions" );
 	addTab( UIStyle::ONLINE_TAB_LADDER, "GUI:OnlineLadderButton" );
+	if (s_hasPass)
+		addTab( UIStyle::ONLINE_TAB_PASS, "GUI:OnlineTabPass" );
 	addTab( UIStyle::ONLINE_TAB_SKINS, "GUI:OnlineSkinsButton" );
 
 	homeStandOn( standsOnMenuBoard() );

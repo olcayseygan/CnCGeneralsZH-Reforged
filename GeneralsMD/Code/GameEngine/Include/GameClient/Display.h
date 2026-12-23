@@ -298,10 +298,10 @@ public:
 	/** The online screens' stage: one object template's model always on its way over land or through the sky,
 		* made up as it goes, drawn over the whole screen in the place of every view until closeUnitStage, under
 		* the 2D of the screen that opened it.  The unit fills x 440 to 1440 of the 1920x1080 board at most, its
-		* feet at y 790.  Opening the unit that is open is free; another takes its place and the land, the
-		* weather and the hour go on.  FALSE, with nothing drawn, when the unit has no art.  Wall clock only, no
-		* GameLogic. */
-	virtual Bool openUnitStage( const AsciiString &templateName ) { return FALSE; }
+		* feet at y 790.  It wears that skin of the account's, 0 or one this build lacks for none.  Opening the unit
+		* that is open is free; another takes its place and the land, the weather and the hour go on.  FALSE, with
+		* nothing drawn, when the unit has no art.  Wall clock only, no GameLogic. */
+	virtual Bool openUnitStage( const AsciiString &templateName, Int skin = 0 ) { return FALSE; }
 	virtual void closeUnitStage( void ) {}
 
 	virtual void setCinematicText( AsciiString string ) { m_cinematicText = string; }

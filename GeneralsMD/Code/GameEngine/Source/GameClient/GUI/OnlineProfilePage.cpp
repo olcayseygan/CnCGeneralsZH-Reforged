@@ -28,7 +28,6 @@
 #include <map>
 #include <vector>
 
-#include "Common/GlobalData.h"
 #include "Common/ThingFactory.h"
 #include "Common/ThingTemplate.h"
 #include "GameClient/Display.h"
@@ -38,6 +37,7 @@
 #include "GameClient/MapPicker.h"
 #include "GameClient/MapUtil.h"
 #include "GameClient/Mouse.h"
+#include "GameClient/OnlineHead.h"
 #include "GameClient/OnlinePass.h"
 #include "GameClient/OnlinePlay.h"
 #include "GameClient/OnlineProfilePage.h"
@@ -49,46 +49,51 @@
 #include "GameNetwork/GameSpy/PersistentStorageDefs.h"
 #include "GameNetwork/GameSpyOverlay.h"
 
-enum { TEXT_NAME = 26, TEXT_FIGURE = UIStyle::MENU_TEXT_ROW_FIGURE, TEXT_KEY = UIStyle::MENU_TEXT_KEY, TEXT_BODY = UIStyle::MENU_TEXT_BODY,
-	TEXT_HINT = UIStyle::MENU_TEXT_HINT, TEXT_LABEL = UIStyle::MENU_TEXT_LABEL, TEXT_TITLE = UIStyle::MENU_TEXT_TITLE };
+using namespace OnlineWords;
+
 static const Int BADGE_KINDS = 3;
-static const Color BLACK = GameMakeColor( 0, 0, 0, 255 );
 
 //-------------------------------------------------------------------------------------------------
 // The pieces.
 //-------------------------------------------------------------------------------------------------
 
-static UnicodeString say( const char *label )
+UnicodeString OnlineWords::say( const char *label )
 {
 	return TheGameText->fetch( label );
 }
 
-static UnicodeString sayNumber( const char *label, Int number )
+UnicodeString OnlineWords::sayNumber( const char *label, Int number )
 {
 	UnicodeString words;
 	words.format( TheGameText->fetch( label ), number );
 	return words;
 }
 
-/// a counted word that has a line of its own for one, "<label>One"
-static UnicodeString sayCount( const char *label, Int count )
+UnicodeString OnlineWords::sayCount( const char *label, Int count )
 {
 	AsciiString one( label );
 	one.concat( "One" );
 	return count == 1 ? TheGameText->fetch( one ) : sayNumber( label, count );
 }
 
-static UnicodeString sayPair( const char *label, Int first, Int second )
+UnicodeString OnlineWords::sayPair( const char *label, Int first, Int second )
 {
 	UnicodeString words;
 	words.format( TheGameText->fetch( label ), first, second );
 	return words;
 }
 
-static UnicodeString number( Int value )
+UnicodeString OnlineWords::number( Int value )
 {
 	UnicodeString words;
 	words.format( u"%d", value );
+	return words;
+}
+
+UnicodeString OnlineWords::gain( Int value )
+{
+	UnicodeString words;
+	words.format( u"+%d", value );
 	return words;
 }
 
@@ -543,6 +548,11 @@ static void drawNextSkin( const OnlineBoard &board, const OnlineProfile &page )
 	homeEdge( picture, UIStyle::FRAME );
 }
 
+static void openPass( Int )
+{
+	onlineHeadPress( UIStyle::ONLINE_TAB_PASS );
+}
+
 static void drawPass( const OnlineProfileView &view )
 {
 	enum { LEFT = 452, TOP = 408, RIGHT = 1240, FOOT = 600, TEXT = 616, END = 956, SKINS = 3, SKIN_PITCH = 64, SKIN_WIDE = 58 };
@@ -551,6 +561,11 @@ static void drawPass( const OnlineProfileView &view )
 	if (!board.block( LEFT, TOP, RIGHT, FOOT ))
 		return;
 	board.head( 468, 429, "GUI:OnlineTabPass" );
+	if (view.isMine)
+	{
+		board.chevron( RIGHT - 18, 429 );
+		homeCell( board.pane, board.at( LEFT, TOP, RIGHT, FOOT ), openPass );
+	}
 	if (page.passSeason <= 0)
 		return;
 	const ICoord2D centre = board.at( 532, 516, 0, 0 ).lo;
@@ -563,7 +578,7 @@ static void drawPass( const OnlineProfileView &view )
 	if (OnlineGetPass( pass ) == ONLINE_ASK_READY && pass.season == page.passSeason && pass.running)
 		left = at.words( END, 468, sayCount( "GUI:OnlinePassDaysLeft", pass.endsInSeconds / ( 24 * 60 * 60 ) ), TEXT_HINT, UIStyle::MUTED, FALSE, HOME_RIGHT ) + 14;
 	const UnicodeString season = sayNumber( page.passRunning ? "GUI:OnlinePassSeason" : "GUI:OnlinePassSeasonOver", page.passSeason );
-	const UnicodeString title = OnlineNickText( page.passName[ TheGlobalData->m_textLanguage == TEXT_LANGUAGE_TURKISH ? 1 : 0 ] );
+	const UnicodeString title = onlinePassSeasonName( page.passName );
 	const Real seasonWide = homeUnits( homeWidth( season, homeFont( TEXT_BODY ) ) );
 	const Real wide = at.words( TEXT, 466, title, TEXT_FIGURE, UIStyle::INK, TRUE, HOME_LEFT, max( 60.0f, END - TEXT - left - seasonWide - 14 ) );
 	at.words( TEXT + ( wide > 0.0f ? wide + 14 : 0.0f ), 468, season, TEXT_BODY, UIStyle::MUTED );
@@ -1220,7 +1235,7 @@ void onlineProfileWhose( const OnlineProfileView &view, const OnlineBoard &board
 	drawLevel( board, left + 50 + wide + 60, top + 31, view.card.level, 42, 26 );
 }
 
-static UnicodeString unitArmyName( const ThingTemplate *thing )
+UnicodeString onlineUnitArmyName( const ThingTemplate *thing )
 {
 	static const struct { const char *units, *army; } SIDES[] = { { "America", "FactionAmerica" }, { "China", "FactionChina" }, { "GLA", "FactionGLA" } };
 	for (size_t i = 0; i < ARRAY_SIZE( SIDES ); ++i)
@@ -1300,7 +1315,7 @@ void onlineProfileUnit( OnlineProfileView &view )
 	while (size + 1 < ARRAY_SIZE( NAME_SIZES ) && homeWidth( title, homeFont( NAME_SIZES[ size ], TRUE ) ) > homePx( RIGHT - LEFT ))
 		++size;
 	board.words( LEFT, 712, title, NAME_SIZES[ size ], UIStyle::INK, TRUE, HOME_LEFT, RIGHT - LEFT );
-	const UnicodeString army = unitArmyName( thing );
+	const UnicodeString army = onlineUnitArmyName( thing );
 	board.words( LEFT, 748, own.isEmpty() ? army : homeJoined( thing->getDisplayName(), army ), TEXT_BODY, UIStyle::INK, FALSE, HOME_LEFT, RIGHT - LEFT );
 
 	const struct { Int left, right; const char *label; UnicodeString value; } figures[] = {

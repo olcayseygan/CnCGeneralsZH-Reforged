@@ -25693,6 +25693,86 @@ GUI:OnlineProfileTriesOne
 "1 Versuch bisher"
 END
 
+GUI:OnlinePassNextAt
+"%d XP bis Stufe %d"
+END
+
+GUI:OnlinePassHowXp
+"So gibt es XP"
+END
+
+GUI:OnlinePassMinute
+"pro Minute mit Spielern"
+END
+
+GUI:OnlinePassMinuteIn
+"Schnellspiel, eigene Spiele"
+END
+
+GUI:OnlinePassBotMinute
+"pro Minute gegen die KI"
+END
+
+GUI:OnlinePassBotMinuteIn
+"Team gegen KI, gegen KI"
+END
+
+GUI:OnlinePassForWin
+"für einen Sieg"
+END
+
+GUI:OnlinePassForFirstWin
+"für den ersten Sieg des Tages"
+END
+
+GUI:OnlinePassLevels
+"Stufen %d bis %d"
+END
+
+GUI:OnlinePassTaken
+"Erhalten"
+END
+
+GUI:OnlinePassXpToGo
+"noch %d XP"
+END
+
+GUI:OnlinePassProfileXp
+"Profil-XP"
+END
+
+GUI:OnlinePassRare
+"Selten"
+END
+
+GUI:OnlineXpEarned
+"Erhaltene XP"
+END
+
+GUI:OnlineXpMinutes
+"%d Minuten gespielt"
+END
+
+GUI:OnlineXpWin
+"Sieg"
+END
+
+GUI:OnlineXpFirstWin
+"Erster Sieg des Tages"
+END
+
+GUI:OnlineProfileLevel
+"Profilstufe"
+END
+
+GUI:OnlineLevelUp
+"Stufe %d → %d"
+END
+
+GUI:OnlineXpNewSkin
+"Neuer Skin"
+END
+
 GUI:OnlineNameUnavailable
 "Keine Antwort vom Server. Versuche es noch einmal."
 END

@@ -31,6 +31,23 @@
 #include "GameClient/OnlineHome.h"
 #include "GameNetwork/Online/OnlineProfile.h"
 
+class ThingTemplate;
+
+/// the words with figures in them, and the sizes, of the pages drawn on an OnlineBoard
+namespace OnlineWords
+{
+	enum { TEXT_NAME = 26, TEXT_FIGURE = UIStyle::MENU_TEXT_ROW_FIGURE, TEXT_KEY = UIStyle::MENU_TEXT_KEY, TEXT_BODY = UIStyle::MENU_TEXT_BODY,
+		TEXT_HINT = UIStyle::MENU_TEXT_HINT, TEXT_LABEL = UIStyle::MENU_TEXT_LABEL, TEXT_TITLE = UIStyle::MENU_TEXT_TITLE };
+	const Color BLACK = GameMakeColor( 0, 0, 0, 255 );
+
+	UnicodeString say( const char *label );
+	UnicodeString sayNumber( const char *label, Int number );
+	UnicodeString sayCount( const char *label, Int count );		///< "<label>One" for one
+	UnicodeString sayPair( const char *label, Int first, Int second );
+	UnicodeString number( Int value );
+	UnicodeString gain( Int value );													///< "+10"
+}
+
 /// where a page's drawing goes on the screen, and the pieces its blocks are made of
 struct OnlineBoard
 {
@@ -99,6 +116,8 @@ void onlineProfileOpenSection( Int section );
 void onlineProfileRename( Int );
 void onlineProfileShowUnit( Int index );
 void onlineProfileChangeUnit( Int );
+/// "China", for a unit any of its armies builds
+UnicodeString onlineUnitArmyName( const ThingTemplate *thing );
 /// what he calls that one of his units, empty without a name: the server never hears it
 UnicodeString onlineProfileUnitName( const AsciiString &unit );
 /// the name may be changed now: in no room, search or match

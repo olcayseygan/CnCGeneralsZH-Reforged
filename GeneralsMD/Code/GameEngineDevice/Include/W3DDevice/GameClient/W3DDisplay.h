@@ -155,7 +155,7 @@ public:
 	virtual Bool openShowcase( void );	///< W3DModelPreview.cpp
 	virtual void drawShowcase( Int stage, std::vector< ShowcaseUnit > &units, const IRegion2D &board, Real seconds );
 	virtual void closeShowcase( void );
-	virtual Bool openUnitStage( const AsciiString &templateName );	///< W3DModelPreview.cpp
+	virtual Bool openUnitStage( const AsciiString &templateName, Int skin = 0 );	///< W3DModelPreview.cpp
 	virtual void closeUnitStage( void );
 
 	virtual void toggleLetterBox(void);	///<enabled letter-boxed display

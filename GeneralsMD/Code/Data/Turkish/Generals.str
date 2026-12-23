@@ -26230,6 +26230,86 @@ GUI:OnlineProfileTriesOne
 "1 kez denendi"
 END
 
+GUI:OnlinePassNextAt
+"%d XP sonra seviye %d"
+END
+
+GUI:OnlinePassHowXp
+"XP nasıl kazanılır"
+END
+
+GUI:OnlinePassMinute
+"oyuncularla her dakika"
+END
+
+GUI:OnlinePassMinuteIn
+"Hızlı maç, özel oyunlar"
+END
+
+GUI:OnlinePassBotMinute
+"bilgisayara karşı her dakika"
+END
+
+GUI:OnlinePassBotMinuteIn
+"Takım ya da tek başına"
+END
+
+GUI:OnlinePassForWin
+"galibiyette"
+END
+
+GUI:OnlinePassForFirstWin
+"günün ilk galibiyeti"
+END
+
+GUI:OnlinePassLevels
+"Seviye %d - %d"
+END
+
+GUI:OnlinePassTaken
+"Alındı"
+END
+
+GUI:OnlinePassXpToGo
+"%d XP kaldı"
+END
+
+GUI:OnlinePassProfileXp
+"profil XP"
+END
+
+GUI:OnlinePassRare
+"Nadir"
+END
+
+GUI:OnlineXpEarned
+"Kazanılan XP"
+END
+
+GUI:OnlineXpMinutes
+"%d dakika oynandı"
+END
+
+GUI:OnlineXpWin
+"Galibiyet"
+END
+
+GUI:OnlineXpFirstWin
+"Günün ilk galibiyeti"
+END
+
+GUI:OnlineProfileLevel
+"Profil seviyesi"
+END
+
+GUI:OnlineLevelUp
+"Seviye %d → %d"
+END
+
+GUI:OnlineXpNewSkin
+"Yeni skin"
+END
+
 GUI:OnlineNameUnavailable
 "Sunucu yanıt vermedi. Tekrar dene."
 END

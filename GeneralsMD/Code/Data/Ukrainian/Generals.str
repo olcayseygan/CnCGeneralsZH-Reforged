@@ -27189,6 +27189,86 @@ GUI:OnlineProfileTriesOne
 "Спроб: 1"
 END
 
+GUI:OnlinePassNextAt
+"Ще %d XP до рівня %d"
+END
+
+GUI:OnlinePassHowXp
+"За що дають XP"
+END
+
+GUI:OnlinePassMinute
+"за хвилину з гравцями"
+END
+
+GUI:OnlinePassMinuteIn
+"Швидка гра, свої ігри"
+END
+
+GUI:OnlinePassBotMinute
+"за хвилину проти ШІ"
+END
+
+GUI:OnlinePassBotMinuteIn
+"Командою або наодинці"
+END
+
+GUI:OnlinePassForWin
+"за перемогу"
+END
+
+GUI:OnlinePassForFirstWin
+"за першу перемогу дня"
+END
+
+GUI:OnlinePassLevels
+"Рівні %d - %d"
+END
+
+GUI:OnlinePassTaken
+"Отримано"
+END
+
+GUI:OnlinePassXpToGo
+"ще %d XP"
+END
+
+GUI:OnlinePassProfileXp
+"XP профілю"
+END
+
+GUI:OnlinePassRare
+"Рідкісний"
+END
+
+GUI:OnlineXpEarned
+"Отримано XP"
+END
+
+GUI:OnlineXpMinutes
+"Зіграно хвилин: %d"
+END
+
+GUI:OnlineXpWin
+"Перемога"
+END
+
+GUI:OnlineXpFirstWin
+"Перша перемога дня"
+END
+
+GUI:OnlineProfileLevel
+"Рівень профілю"
+END
+
+GUI:OnlineLevelUp
+"Рівень %d → %d"
+END
+
+GUI:OnlineXpNewSkin
+"Новий скін"
+END
+
 GUI:OnlineNameUnavailable
 "Сервер не відповів. Спробуйте ще раз."
 END

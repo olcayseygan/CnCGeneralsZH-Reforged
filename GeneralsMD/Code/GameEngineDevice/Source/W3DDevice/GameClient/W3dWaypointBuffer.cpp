@@ -504,7 +504,9 @@ void W3DWaypointBuffer::takeReadsForRender(void)
 		};
 		std::vector< std::pair<ObjectID, UnsignedInt> > ringedTargets;
 		const std::vector<InGameUI::OrderHint>& hints = TheInGameUI->getOrderHints();
-		for( std::vector<InGameUI::OrderHint>::const_iterator it = hints.begin(); it != hints.end(); ++it )
+		// while a line is dragged out its curtain has a post at each station (W3DInGameUI::drawOrderCurtain)
+		const Bool stationsOnCurtain = !classic && TheInGameUI->isFormationDragging();
+		for( std::vector<InGameUI::OrderHint>::const_iterator it = hints.begin(); it != hints.end() && !stationsOnCurtain; ++it )
 		{
 			if( it->mark == InGameUI::ORDER_MARK_NONE )
 				continue;		// an upgrade or ability bought where the step before ends: no line, no point
@@ -1442,7 +1444,7 @@ Real W3DWaypointBuffer::ringGroundZ( const SelectionCircle& c, Real x, Real y, R
 	return MAX( ground, c.waterZ ) + lift;
 }
 
-Real W3DWaypointBuffer::orderGroundZ( Real x, Real y ) const
+Real W3DWaypointBuffer::orderSurfaceZ( Real x, Real y )
 {
 	Real z = ( TheTerrainRenderObject && TheTerrainRenderObject->terrainSubdivided() )
 		? TheTerrainRenderObject->getDrawnHeight( x, y )
@@ -1455,7 +1457,12 @@ Real W3DWaypointBuffer::orderGroundZ( Real x, Real y ) const
 	Real waterZ = 0.0f;
 	if( InGameUI::isOrderMarkOnWater( x, y, &waterZ ) )
 		z = MAX( z, waterZ );
-	return z + MAX( RING_MIN_LIFT, RING_LIFT * m_ringWidthScale );
+	return z;
+}
+
+Real W3DWaypointBuffer::orderGroundZ( Real x, Real y ) const
+{
+	return orderSurfaceZ( x, y ) + MAX( RING_MIN_LIFT, RING_LIFT * m_ringWidthScale );
 }
 
 /** A circle round one selected unit, at the position it is drawn. A second circle on the same spot

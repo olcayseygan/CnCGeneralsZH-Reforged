@@ -4774,6 +4774,15 @@ void InGameUI::addFormationDragPoint( const ICoord2D& pt )
 }
 
 //-------------------------------------------------------------------------------------------------
+InGameUI::OrderHintKind InGameUI::getFormationDragKind( void ) const
+{
+	return isInAttackMoveToMode() ? ORDER_HINT_ATTACK_MOVE
+				: ( isForceAttackArmed() || isForceLineHeld() ) ? ORDER_HINT_ATTACK
+				: isGuardArmed() ? ORDER_HINT_GUARD
+				: ORDER_HINT_MOVE;
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Work out who is going where, from the curve as it stands.  This is the same arithmetic the logic
 	* runs when the button comes up - same curve, same filter, same total order - so what the player
 	* is shown is what the units will do. */
@@ -4784,10 +4793,11 @@ void InGameUI::updateFormationHints( void )
 	std::vector<OrderHint> previous;
 	previous.swap( m_orderHints );
 
+	std::vector<Coord3D>& path = m_formationDragGround;
+	path.clear();
 	if( m_formationDragPoints.size() < 2 )
 		return;
 
-	std::vector<Coord3D> path;
 	for( std::vector<ICoord2D>::const_iterator pt = m_formationDragPoints.begin();
 			 pt != m_formationDragPoints.end(); ++pt )
 	{
@@ -4831,10 +4841,7 @@ void InGameUI::updateFormationHints( void )
 	for( Int i = 0; i < count; i++ )
 	{
 		OrderHint hint;
-		hint.kind = isInAttackMoveToMode() ? ORDER_HINT_ATTACK_MOVE
-							: ( isForceAttackArmed() || isForceLineHeld() ) ? ORDER_HINT_ATTACK
-							: isGuardArmed() ? ORDER_HINT_GUARD
-							: ORDER_HINT_MOVE;
+		hint.kind = getFormationDragKind();
 		hint.owner = movers[ i ]->getID();
 		hint.from = *movers[ i ]->getPosition();
 		pointAlongPath( path, arc, span * ((count == 1) ? 1.0f : ((Real)i / (Real)(count - 1))),

@@ -30025,6 +30025,47 @@ TEST(lobby_preset_keeps_the_humans_seats_and_fills_the_rest_with_computers)
 	TheWritableGlobalData = saved;
 }
 
+/* The rules as the room's side bar reads and sets them: a value set reads back, a preset is on right after it
+	 is set and off after any of its rules moves, and only the rules fixed at hosting refuse the host. */
+TEST(room_rules_read_back_what_was_set_and_presets_know_themselves)
+{
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+
+	SkirmishGameInfo game;
+	game.init();
+	const std::vector<RoomRule> rules = RoomRulesOfMode( &game );
+	for( size_t i = 0; i < rules.size(); ++i )
+	{
+		const RoomRule rule = rules[ i ];
+		CHECK_EQ( RoomRuleMayChange( &game, rule ), rule != ROOM_RULE_ORIGINAL_ARMIES && rule != ROOM_RULE_STATS );
+		if( !RoomRuleMayChange( &game, rule ) || rule == ROOM_RULE_CASH )		// the cash list is the settings', which no test has
+			continue;
+		const std::vector<Int> choices = RoomRuleIsTick( rule ) ? std::vector<Int>{ 1, 0 } : RoomRuleChoices( &game, rule );
+		CHECK( choices.size() > 1 );
+		for( size_t j = 0; j < choices.size(); ++j )
+		{
+			RoomRuleSet( &game, rule, choices[ j ] );
+			CHECK_EQ( RoomRuleValue( &game, rule ), choices[ j ] );
+		}
+	}
+
+	for( Int preset = 0; preset < ROOM_PRESETS; ++preset )
+	{
+		RoomPresetSet( &game, (RoomPreset)preset );
+		for( Int other = 0; other < ROOM_PRESETS; ++other )
+			CHECK_EQ( RoomPresetIsOn( &game, (RoomPreset)other ), other == preset );
+		RoomRuleSet( &game, ROOM_RULE_FEARLESS, TRUE );
+		CHECK( !RoomPresetIsOn( &game, (RoomPreset)preset ) );
+	}
+
+	game.getSlot( 1 )->setState( SLOT_BRUTAL_AI );
+	CHECK( !RoomRuleMayChange( &game, ROOM_RULE_PEACE ) );		// computers keep no peace
+
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
+}
+
 #include "GameNetwork/LANAPI.h"
 
 /* The shortest name each human seat keeps in an options string built for the LAN budget. */

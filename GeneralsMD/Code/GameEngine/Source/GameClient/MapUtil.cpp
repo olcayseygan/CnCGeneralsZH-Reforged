@@ -1138,6 +1138,24 @@ Int countMapListMaps( Bool useSystemMaps, Bool isMultiplayer, Int minPlayers )
 	return count;
 }
 
+std::vector<AsciiString> mapsOffered( Bool useSystemMaps, Int minPlayers )
+{
+	const AsciiString mapDir = mapListDir(useSystemMaps);
+	std::vector<MapCache::const_iterator> offered;
+	for (MapCache::const_iterator it = TheMapCache->begin(); it != TheMapCache->end(); ++it)
+		if (mapListOffers(it->first, it->second, mapDir, TRUE, minPlayers))
+			offered.push_back(it);
+	std::sort(offered.begin(), offered.end(), []( MapCache::const_iterator a, MapCache::const_iterator b ) {
+		if (a->second.m_numPlayers != b->second.m_numPlayers)
+			return a->second.m_numPlayers < b->second.m_numPlayers;
+		return a->second.m_displayName.compareNoCase(b->second.m_displayName) < 0;
+	});
+	std::vector<AsciiString> maps;
+	for (size_t i = 0; i < offered.size(); ++i)
+		maps.push_back(offered[i]->first);
+	return maps;
+}
+
 //-------------------------------------------------------------------------------------------------
 /** Load the listbox with all the map files available to play */
 //-------------------------------------------------------------------------------------------------

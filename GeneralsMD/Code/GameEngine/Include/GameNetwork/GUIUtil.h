@@ -144,6 +144,36 @@ UnicodeString GameSpeedText(Int percent);	///< 1.0x, 1.25x, 1.5x, 2.0x
 void PopulatePlayerGameSpeedComboBox(GameWindow *comboBox, Int percent);
 Int PlayerGameSpeedFromComboBox(GameWindow *comboBox, Int fallback);
 
+/* The same rules as data, for the room's side bar (GameClient/RoomPanel.h), which draws them itself.  A rule is a
+	 tick or a pick from RoomRuleChoices; setting one changes the game alone, and the room sends its options after. */
+enum RoomRule
+{
+	ROOM_RULE_CASH, ROOM_RULE_INCOME, ROOM_RULE_PILE, ROOM_RULE_TECH, ROOM_RULE_REGROW, ROOM_RULE_DAY_NIGHT,
+	ROOM_RULE_SPEED, ROOM_RULE_SUPERWEAPONS, ROOM_RULE_PEACE, ROOM_RULE_UNITS, ROOM_RULE_PRO, ROOM_RULE_ORIGINAL_ARMIES, ROOM_RULE_STATS,
+	ROOM_RULE_EXTREME_AI, ROOM_RULE_SURRENDER, ROOM_RULE_FEARLESS,
+	ROOM_RULE_TEAM_SIZE, ROOM_RULE_MIXED, ROOM_RULE_AOD_LEVEL, ROOM_RULE_POINTS, ROOM_RULE_MINUTES,
+	ROOM_RULES
+};
+const char *RoomRuleLabel( const GameInfo *game, RoomRule rule );
+Bool RoomRuleIsTick( RoomRule rule );
+Int RoomRuleValue( const GameInfo *game, RoomRule rule );
+/// the host may change it now: the armies and the record are fixed when the room is made, and computers have no peace
+Bool RoomRuleMayChange( const GameInfo *game, RoomRule rule );
+void RoomRuleSet( GameInfo *game, RoomRule rule, Int value );
+std::vector<Int> RoomRuleChoices( const GameInfo *game, RoomRule rule );
+/// a value in the word or two a room has for it
+UnicodeString RoomRuleWords( RoomRule rule, Int value );
+/// the rules a room of this game's mode leaves to its host, in the order they are shown
+std::vector<RoomRule> RoomRulesOfMode( const GameInfo *game );
+enum RoomPreset { ROOM_PRESET_STANDARD, ROOM_PRESET_PRO, ROOM_PRESET_NO_RUSH, ROOM_PRESET_CHAOS, ROOM_PRESETS };
+Bool RoomPresetIsOn( const GameInfo *game, RoomPreset preset );
+void RoomPresetSet( GameInfo *game, RoomPreset preset );
+
+/// the armies a seat of this game may play, retail's first, as player templates; Random and the observer are not among them
+std::vector<Int> RoomArmies( const GameInfo *game );
+/// an army's name as a room's list has it: its side's, after its mod's
+UnicodeString RoomArmyName( Int playerTemplate );
+
 // The lobby's own tab strip: one page of host settings, and the window that page covers - the chat
 // log in the two network lobbies, the map info list in the skirmish one.  All three screens share
 // these because only one lobby is ever up, and because a tab strip written three times drifts.
@@ -236,6 +266,21 @@ void RandomMapTabShutdown(void);
 // size and start spots, so joiners rebuild it from the name.  TRUE when the map changed; the room
 // then repaints and sends its options.
 Bool FitRandomMapToRoom(GameInfo *game);
+/// a generated map as a room picks one: its RandomMapSize, and its kind, one of RoomRandomKinds (empty lets the
+/// generator choose).  The pickers' Random tab and the room's side bar remember one pick between them
+struct RoomRandomPick
+{
+	Int size;
+	AsciiString kind;
+};
+RoomRandomPick RoomRandomPickRemembered(void);
+void RememberRoomRandomPick(const RoomRandomPick &pick);
+std::vector<AsciiString> RoomRandomKinds(void);
+const char *RoomRandomKindLabel(const AsciiString &kind);
+/// a kind's sample map, for its preview; empty for a kind without one
+AsciiString RoomRandomKindSample(const AsciiString &kind);
+/// a new map of that size and kind for everybody seated, set as the room's; FALSE, the room as it was, when none could be made
+Bool SetRoomRandomMap(GameInfo *game, Int size, const AsciiString &kind);
 // Small Map's room (SM, SMALL-MAP-MODE.md): any map but a generated Tiny one gives way to a new Tiny map
 // for the seats.  TRUE when the map changed, the same as FitRandomMapToRoom.
 Bool FitSmallMapRoom(GameInfo *game);

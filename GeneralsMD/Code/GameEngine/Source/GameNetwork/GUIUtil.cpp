@@ -699,17 +699,10 @@ void PopulateColorComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myG
 
 // -----------------------------------------------------------------------------
 
-void PopulatePlayerTemplateComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myGame, Bool allowObservers)
+std::vector<Int> RoomArmies(const GameInfo *game)
 {
-	Int numPlayerTemplates = ThePlayerTemplateStore->getPlayerTemplateCount();
-	UnicodeString playerTemplateName;
-
-	GadgetComboBoxReset(comboArray[comboBox]);
-
-	MultiplayerColorDefinition *def = TheMultiplayerSettings->getColor(PLAYERTEMPLATE_RANDOM);
-	Int newIndex = GadgetComboBoxAddEntry(comboArray[comboBox], TheGameText->fetch("GUI:Random"), def->getColor());
-	GadgetComboBoxSetItemData(comboArray[comboBox], newIndex, (void *)PLAYERTEMPLATE_RANDOM);
-
+	const Int numPlayerTemplates = ThePlayerTemplateStore->getPlayerTemplateCount();
+	std::vector<Int> armies;
 	std::set<AsciiString> seenSides;
 
 	// retail's armies, then each mod's own block; the fork's own factions load after the mods' and still
@@ -731,12 +724,12 @@ void PopulatePlayerTemplateComboBox(Int comboBox, GameWindow *comboArray[], Game
 		if (fac->getStartingBuilding().isEmpty())
 			continue;
 
-		if ( myGame->oldFactionsOnly() && !fac->isOldFaction() )
+		if ( game->oldFactionsOnly() && !fac->isOldFaction() )
 		  continue;
 
 		// Prevent players from selecting disabled Generals in online/ranked play, while allowing
 		// General Leang (Boss) in offline Skirmish for fun.
-		const Bool allowBossInSkirmish = (myGame != NULL && myGame == TheSkirmishGameInfo && fac->getSide().compareNoCase("Boss") == 0);
+		const Bool allowBossInSkirmish = (game == TheSkirmishGameInfo && fac->getSide().compareNoCase("Boss") == 0);
 		Bool disallowLockedGenerals = !allowBossInSkirmish;
 		const GeneralPersona *general = TheChallengeGenerals->getGeneralByTemplateName(fac->getName());
 		Bool startsLocked = general ? !general->isStartingEnabled() : FALSE;
@@ -753,31 +746,51 @@ void PopulatePlayerTemplateComboBox(Int comboBox, GameWindow *comboArray[], Game
 			continue;
 
 		seenSides.insert(seenKey);
-
-		UnicodeString label = TheGameText->fetch(side);
-		if (fac->getModIndex() >= 0)
-		{
-			WideChar modName[128];
-			WideCharFromUtf8(TheGlobalData->m_modNames[fac->getModIndex()].str(), modName, ARRAY_SIZE(modName));
-			// the mod's own name for the faction: The End of Days' Russia sits on our China Nuke General's side
-			static const WideChar MissingLabel[] = u"MISSING";
-			const Int missingLength = ARRAY_SIZE(MissingLabel) - 1;
-			UnicodeString sideLabel = fac->getDisplayName();
-			if (sideLabel.isEmpty() || (sideLabel.getLength() >= missingLength
-				&& std::char_traits<WideChar>::compare(sideLabel.str(), MissingLabel, missingLength) == 0))
-			{
-				AsciiString modSide;
-				modSide.format("M%d~%s", fac->getModIndex() + 1, side.str());
-				sideLabel = TheGameText->fetch(modSide);
-			}
-			label = UnicodeString(modName);
-			label.concat(UnicodeString(u" - "));
-			label.concat(sideLabel);
-		}
-		newIndex = GadgetComboBoxAddEntry(comboArray[comboBox], label, def->getColor());
-		GadgetComboBoxSetItemData(comboArray[comboBox], newIndex, (void *)(intptr_t)c);
+		armies.push_back(c);
 	}
-	seenSides.clear();
+	return armies;
+}
+
+UnicodeString RoomArmyName(Int playerTemplate)
+{
+	const PlayerTemplate *fac = ThePlayerTemplateStore->getNthPlayerTemplate(playerTemplate);
+	AsciiString side;
+	side.format("SIDE:%s", fac->getSide().str());
+	if (fac->getModIndex() < 0)
+		return TheGameText->fetch(side);
+	WideChar modName[128];
+	WideCharFromUtf8(TheGlobalData->m_modNames[fac->getModIndex()].str(), modName, ARRAY_SIZE(modName));
+	// the mod's own name for the faction: The End of Days' Russia sits on our China Nuke General's side
+	static const WideChar MissingLabel[] = u"MISSING";
+	const Int missingLength = ARRAY_SIZE(MissingLabel) - 1;
+	UnicodeString sideLabel = fac->getDisplayName();
+	if (sideLabel.isEmpty() || (sideLabel.getLength() >= missingLength
+		&& std::char_traits<WideChar>::compare(sideLabel.str(), MissingLabel, missingLength) == 0))
+	{
+		AsciiString modSide;
+		modSide.format("M%d~%s", fac->getModIndex() + 1, side.str());
+		sideLabel = TheGameText->fetch(modSide);
+	}
+	UnicodeString label(modName);
+	label.concat(UnicodeString(u" - "));
+	label.concat(sideLabel);
+	return label;
+}
+
+void PopulatePlayerTemplateComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myGame, Bool allowObservers)
+{
+	GadgetComboBoxReset(comboArray[comboBox]);
+
+	MultiplayerColorDefinition *def = TheMultiplayerSettings->getColor(PLAYERTEMPLATE_RANDOM);
+	Int newIndex = GadgetComboBoxAddEntry(comboArray[comboBox], TheGameText->fetch("GUI:Random"), def->getColor());
+	GadgetComboBoxSetItemData(comboArray[comboBox], newIndex, (void *)PLAYERTEMPLATE_RANDOM);
+
+	const std::vector<Int> armies = RoomArmies(myGame);
+	for (size_t i = 0; i < armies.size(); ++i)
+	{
+		newIndex = GadgetComboBoxAddEntry(comboArray[comboBox], RoomArmyName(armies[i]), def->getColor());
+		GadgetComboBoxSetItemData(comboArray[comboBox], newIndex, (void *)(intptr_t)armies[i]);
+	}
 
 	// disabling observers for Multiplayer test
 	if (allowObservers)
@@ -1372,6 +1385,283 @@ Int GameSpeedFromComboBox(GameWindow *comboBox, GameInfo *myGame)
     return myGame->getDefaultGameSpeedPercent();
   const Int speed = (Int)(intptr_t)GadgetComboBoxGetItemData(comboBox, selIndex);
   return GameSpeed_isRoomSlow( speed ) ? speed : ClampPlayerGameSpeedPercent( speed );
+}
+
+// -----------------------------------------------------------------------------
+// The rules as data (RoomRule in GUIUtil.h): the room's side bar draws its own lists and ticks, off the
+// choices the boxes above are filled with.
+struct RoomRuleRow
+{
+	const char *label;
+	Bool isTick;
+	Int (*get)( const GameInfo *game );
+	void (*set)( GameInfo *game, Int value );
+};
+
+/// a Direct Strike team's seats that are not closed
+static Int directStrikeTeamSize( const GameInfo *game, Int team )
+{
+	Int seatOf[ DSLOBBY_SEATS ], slotAt[ DSLOBBY_SEATS ];
+	DirectStrikeSeats( game, seatOf, slotAt );
+	Int size = 0;
+	for (Int row = 0; row < DSLOBBY_ROWS; ++row)
+		size += game->getConstSlot( slotAt[ DirectStrikeLobby_seat( team, row ) ] )->getState() != SLOT_CLOSED ? 1 : 0;
+	return size;
+}
+
+/// `size` seats a team: an empty or a computer's seat past it closes, a closed one within it opens.  A human
+/// outside it stays, since closing his seat would be a kick
+static void setDirectStrikeTeamSize( GameInfo *game, Int size )
+{
+	Int seatOf[ DSLOBBY_SEATS ], slotAt[ DSLOBBY_SEATS ];
+	DirectStrikeSeats( game, seatOf, slotAt );
+	for (Int seat = 0; seat < DSLOBBY_SEATS; ++seat)
+	{
+		GameSlot *slot = game->getSlot( slotAt[ seat ] );
+		const Bool within = DirectStrikeLobby_row( seat ) < size;
+		if (!within && !slot->isHuman())
+			slot->setState( SLOT_CLOSED );
+		else if (within && slot->getState() == SLOT_CLOSED)
+			slot->setState( SLOT_OPEN );
+	}
+}
+
+static Bool isDeathmatchRoom( const GameInfo *game )
+{
+	return game->getDeathmatchTarget() > 0 && !IsKothMap( game->getMap() );
+}
+
+static const RoomRuleRow theRoomRules[ ROOM_RULES ] =
+{
+	{ "GUI:StartingMoney", FALSE, []( const GameInfo *game ) { return (Int)game->getStartingCash().countMoney(); },
+		[]( GameInfo *game, Int cash ) { game->setStartingCash( Money( (UnsignedInt)cash ) ); } },
+	{ "GUI:IncomeSharing", FALSE, []( const GameInfo *game ) { return game->getIncomeSharing(); },
+		[]( GameInfo *game, Int sharing ) { game->setIncomeSharing( sharing ); } },
+	{ "GUI:SupplyPileLimit", FALSE, []( const GameInfo *game ) { return game->getSupplyPileLimit(); },
+		[]( GameInfo *game, Int players ) { game->setSupplyPileLimit( players ); } },
+	{ "GUI:TechRespawn", FALSE, []( const GameInfo *game ) { return game->getTechRespawn(); },
+		[]( GameInfo *game, Int minutes ) { game->setTechRespawn( minutes ); } },
+	{ "GUI:SupplyRegrow", TRUE, []( const GameInfo *game ) { return (Int)game->getSupplyRegrow(); },
+		[]( GameInfo *game, Int on ) { game->setSupplyRegrow( on ); } },
+	{ "GUI:DayNight", TRUE, []( const GameInfo *game ) { return (Int)game->getDayNight(); },
+		[]( GameInfo *game, Int on ) { game->setDayNight( on ); } },
+	{ "GUI:GameSpeed", FALSE, []( const GameInfo *game ) { return game->getGameSpeedPercent(); },
+		[]( GameInfo *game, Int percent ) { game->setGameSpeedPercent( percent ); } },
+	{ "GUI:Superweapons", FALSE, []( const GameInfo *game ) { return (Int)game->getSuperweaponRestriction(); },
+		[]( GameInfo *game, Int restriction ) { game->setSuperweaponRestriction( restriction ); } },
+	{ "GUI:PeaceTimeLabel", FALSE, []( const GameInfo *game ) { return game->getPeaceTime(); },
+		[]( GameInfo *game, Int minutes ) { game->setPeaceTime( minutes ); } },
+	{ "GUI:UnitLimit", FALSE, []( const GameInfo *game ) { return game->getUnitLimit(); },
+		[]( GameInfo *game, Int limit ) { game->setUnitLimit( limit ); } },
+	{ "GUI:ProRules", TRUE, []( const GameInfo *game ) { return (Int)game->getProRules(); },
+		[]( GameInfo *game, Int on ) { game->setProRules( on ); } },
+	{ "GUI:LimitArmies", TRUE, []( const GameInfo *game ) { return (Int)game->oldFactionsOnly(); }, NULL },
+	{ "GUI:UseStats", TRUE, []( const GameInfo *game ) { return game->getUseStats(); }, NULL },
+	{ "GUI:ExtremeAI", TRUE, []( const GameInfo *game ) { return (Int)game->getExtremeAI(); },
+		[]( GameInfo *game, Int on ) { game->setExtremeAI( on ); } },
+	{ "GUI:AISurrender", TRUE, []( const GameInfo *game ) { return (Int)game->getAISurrender(); },
+		[]( GameInfo *game, Int on ) { game->setAISurrender( on ); } },
+	{ "GUI:FearlessAI", TRUE, []( const GameInfo *game ) { return (Int)game->getFearlessAI(); },
+		[]( GameInfo *game, Int on ) { game->setFearlessAI( on ); } },
+	{ "GUI:DirectStrikeTeamsLabel", FALSE,
+		[]( const GameInfo *game ) { return max( directStrikeTeamSize( game, 0 ), directStrikeTeamSize( game, 1 ) ); },
+		setDirectStrikeTeamSize },
+	{ "GUI:DirectStrikeMixed", TRUE, []( const GameInfo *game ) { return (Int)game->getDirectStrikeMixed(); },
+		[]( GameInfo *game, Int on ) { game->setDirectStrikeMixed( on ); } },
+	{ "GUI:AodLevelLabel", FALSE, []( const GameInfo *game ) { return Aod_clampLevel( game->getAodLevel() ); },
+		[]( GameInfo *game, Int level ) { game->setAodLevel( level ); } },
+	{ "GUI:KothTargetLabel", FALSE,
+		[]( const GameInfo *game ) { return isDeathmatchRoom( game ) ? game->getDeathmatchTarget() : game->getKothTarget(); },
+		[]( GameInfo *game, Int points )
+		{
+			if (isDeathmatchRoom( game ))
+				game->setDeathmatchTarget( points );
+			else
+				game->setKothTarget( points );
+		} },
+	{ "GUI:KothTimeLabel", FALSE,
+		[]( const GameInfo *game ) { return isDeathmatchRoom( game ) ? game->getDeathmatchMinutes() : game->getKothMinutes(); },
+		[]( GameInfo *game, Int minutes )
+		{
+			if (isDeathmatchRoom( game ))
+				game->setDeathmatchMinutes( minutes );
+			else
+				game->setKothMinutes( minutes );
+		} },
+};
+
+const char *RoomRuleLabel( const GameInfo *game, RoomRule rule )
+{
+	return rule == ROOM_RULE_POINTS && isDeathmatchRoom( game ) ? "GUI:DeathmatchTargetLabel" : theRoomRules[ rule ].label;
+}
+
+Bool RoomRuleIsTick( RoomRule rule )
+{
+	return theRoomRules[ rule ].isTick;
+}
+
+Int RoomRuleValue( const GameInfo *game, RoomRule rule )
+{
+	return theRoomRules[ rule ].get( game );
+}
+
+Bool RoomRuleMayChange( const GameInfo *game, RoomRule rule )
+{
+	return theRoomRules[ rule ].set != NULL && ( rule != ROOM_RULE_PEACE || !game->hasAIPlayers() );
+}
+
+void RoomRuleSet( GameInfo *game, RoomRule rule, Int value )
+{
+	theRoomRules[ rule ].set( game, value );
+}
+
+UnicodeString RoomRuleWords( RoomRule rule, Int value )
+{
+	UnicodeString words;
+	switch (rule)
+	{
+		case ROOM_RULE_CASH:
+			return formatMoneyForStartingCashComboBox( Money( (UnsignedInt)value ) );
+		case ROOM_RULE_INCOME:
+			return TheGameText->fetch( value == INCOME_SHARING_ALL ? "GUI:RoomRuleAll" : value == INCOME_SHARING_OFF ? "GUI:RoomRuleOff"
+				: "GUI:RoomRuleOil" );
+		case ROOM_RULE_SUPERWEAPONS:
+			return TheGameText->fetch( value == SUPERWEAPONS_NONE ? "GUI:RoomRuleOff" : value == SUPERWEAPONS_LIMIT ? "GUI:RoomRuleLimit"
+				: "GUI:RoomRuleAll" );
+		case ROOM_RULE_SPEED:
+			return GameSpeedText( value );
+		case ROOM_RULE_AOD_LEVEL:
+			return TheGameText->fetch( AodLevelNameKey( value ) );
+		case ROOM_RULE_TEAM_SIZE:
+			words.format( TheGameText->fetch( "GUI:DirectStrikeTeamSize" ).str(), value, value );
+			return words;
+		case ROOM_RULE_UNITS:
+			if (value == UNIT_LIMIT_AUTO)
+				return TheGameText->fetch( "GUI:UnitLimitAuto" );
+			break;
+		default:
+			break;
+	}
+	if (value == 0)
+		return TheGameText->fetch( rule == ROOM_RULE_MINUTES ? "GUI:KothUnlimited" : rule == ROOM_RULE_PILE ? "GUI:SupplyPileLimitOff"
+			: rule == ROOM_RULE_TECH ? "GUI:TechRespawnOff" : rule == ROOM_RULE_UNITS ? "GUI:UnitLimitOff" : "GUI:RoomRuleOff" );
+	const char *const counted = rule == ROOM_RULE_UNITS ? "GUI:UnitLimitFormat" : rule == ROOM_RULE_PILE ? "GUI:SupplyPileLimitFormat"
+		: rule == ROOM_RULE_POINTS ? "GUI:KothPoints" : "GUI:RoomRuleMinutes";
+	words.format( TheGameText->fetch( counted ).str(), value );
+	return words;
+}
+
+std::vector<Int> RoomRuleChoices( const GameInfo *game, RoomRule rule )
+{
+	std::vector<Int> choices;
+	const Bool deathmatch = isDeathmatchRoom( game );
+	switch (rule)
+	{
+		case ROOM_RULE_CASH:
+		{
+			const MultiplayerStartingMoneyList &cash = TheMultiplayerSettings->getStartingMoneyList();
+			for (MultiplayerStartingMoneyList::const_iterator it = cash.begin(); it != cash.end(); ++it)
+				choices.push_back( (Int)it->countMoney() );
+			break;
+		}
+		case ROOM_RULE_INCOME:
+			for (Int sharing = 0; sharing < INCOME_SHARING_COUNT; ++sharing)
+				choices.push_back( sharing );
+			break;
+		case ROOM_RULE_PILE:
+			choices.assign( std::begin( theSupplyPileLimitChoices ), std::end( theSupplyPileLimitChoices ) );
+			break;
+		case ROOM_RULE_TECH:
+			choices.assign( std::begin( theTechRespawnChoices ), std::end( theTechRespawnChoices ) );
+			break;
+		case ROOM_RULE_SPEED:
+			choices.assign( std::begin( ROOM_SLOW_GAME_SPEED_PERCENTS ), std::end( ROOM_SLOW_GAME_SPEED_PERCENTS ) );
+			choices.insert( choices.end(), std::begin( PLAYER_GAME_SPEED_PERCENTS ), std::end( PLAYER_GAME_SPEED_PERCENTS ) );
+			break;
+		case ROOM_RULE_SUPERWEAPONS:
+			choices.assign( std::begin( theSuperweaponChoices ), std::end( theSuperweaponChoices ) );
+			break;
+		case ROOM_RULE_PEACE:
+			choices.assign( std::begin( thePeaceTimeChoices ), std::end( thePeaceTimeChoices ) );
+			break;
+		case ROOM_RULE_UNITS:
+			choices.assign( std::begin( theUnitLimitChoices ), std::end( theUnitLimitChoices ) );
+			break;
+		case ROOM_RULE_TEAM_SIZE:
+			for (Int size = 1; size <= DSLOBBY_ROWS; ++size)
+				choices.push_back( size );
+			break;
+		case ROOM_RULE_AOD_LEVEL:
+			for (Int level = 0; level < AOD_LEVEL_COUNT; ++level)
+				choices.push_back( level );
+			break;
+		case ROOM_RULE_POINTS:
+			choices.assign( deathmatch ? Deathmatch_targets : Koth_targets, ( deathmatch ? Deathmatch_targets : Koth_targets ) + KOTH_CHOICES );
+			break;
+		case ROOM_RULE_MINUTES:
+			choices.assign( deathmatch ? Deathmatch_minutes : Koth_minutes, ( deathmatch ? Deathmatch_minutes : Koth_minutes ) + KOTH_CHOICES );
+			break;
+		default:
+			break;
+	}
+	return choices;
+}
+
+std::vector<RoomRule> RoomRulesOfMode( const GameInfo *game )
+{
+	if (IsDirectStrikeMap( game->getMap() ))
+		return { ROOM_RULE_SPEED, ROOM_RULE_TEAM_SIZE, ROOM_RULE_MIXED };
+	if (IsAodMap( game->getMap() ))
+		return { ROOM_RULE_SPEED, ROOM_RULE_AOD_LEVEL, ROOM_RULE_STATS, ROOM_RULE_ORIGINAL_ARMIES };
+	if (IsApocalypseMap( game->getMap() ))
+		return { ROOM_RULE_SPEED, ROOM_RULE_CASH, ROOM_RULE_SUPERWEAPONS, ROOM_RULE_INCOME, ROOM_RULE_STATS, ROOM_RULE_ORIGINAL_ARMIES };
+	// a Deathmatch pins the rules the hill pins (FitDeathmatchRoom), so it shows the same ones
+	if (IsKothMap( game->getMap() ) || game->getDeathmatchTarget() > 0)
+		return { ROOM_RULE_SPEED, ROOM_RULE_CASH, ROOM_RULE_POINTS, ROOM_RULE_MINUTES, ROOM_RULE_SUPERWEAPONS, ROOM_RULE_INCOME,
+			ROOM_RULE_UNITS, ROOM_RULE_EXTREME_AI };
+	return { ROOM_RULE_CASH, ROOM_RULE_INCOME, ROOM_RULE_PILE, ROOM_RULE_TECH, ROOM_RULE_REGROW, ROOM_RULE_DAY_NIGHT, ROOM_RULE_SPEED,
+		ROOM_RULE_SUPERWEAPONS, ROOM_RULE_PEACE, ROOM_RULE_UNITS, ROOM_RULE_PRO, ROOM_RULE_ORIGINAL_ARMIES, ROOM_RULE_STATS,
+		ROOM_RULE_EXTREME_AI, ROOM_RULE_SURRENDER, ROOM_RULE_FEARLESS };
+}
+
+/// what a preset sets apart from the plain rules every one of them shares
+struct RoomPresetRow
+{
+	Int cash, superweapons, peace;
+	Bool pro, dayNight;
+};
+static const RoomPresetRow theRoomPresetRows[ ROOM_PRESETS ] =
+{
+	{ 10000, SUPERWEAPONS_ALLOW, 0, FALSE, FALSE },
+	{ 10000, SUPERWEAPONS_LIMIT, 0, TRUE, FALSE },
+	{ 25000, SUPERWEAPONS_ALLOW, 10, FALSE, FALSE },
+	{ 50000, SUPERWEAPONS_ALLOW, 0, FALSE, TRUE },
+};
+
+/// every rule a preset sets and its value; the speed is set and never compared, as the rules box always did
+static std::vector< std::pair<RoomRule, Int> > roomPresetValues( RoomPreset preset )
+{
+	const RoomPresetRow &row = theRoomPresetRows[ preset ];
+	return { { ROOM_RULE_SPEED, RETAIL_GAME_SPEED_PERCENT }, { ROOM_RULE_CASH, row.cash }, { ROOM_RULE_SUPERWEAPONS, row.superweapons },
+		{ ROOM_RULE_PEACE, row.peace }, { ROOM_RULE_PRO, row.pro }, { ROOM_RULE_DAY_NIGHT, row.dayNight }, { ROOM_RULE_PILE, 0 },
+		{ ROOM_RULE_TECH, 0 }, { ROOM_RULE_INCOME, INCOME_SHARING_OFF }, { ROOM_RULE_UNITS, UNIT_LIMIT_OFF }, { ROOM_RULE_REGROW, TRUE },
+		{ ROOM_RULE_EXTREME_AI, FALSE }, { ROOM_RULE_SURRENDER, TRUE }, { ROOM_RULE_FEARLESS, FALSE } };
+}
+
+Bool RoomPresetIsOn( const GameInfo *game, RoomPreset preset )
+{
+	const std::vector< std::pair<RoomRule, Int> > values = roomPresetValues( preset );
+	for (size_t i = 0; i < values.size(); ++i)
+		if (values[ i ].first != ROOM_RULE_SPEED && RoomRuleValue( game, values[ i ].first ) != values[ i ].second)
+			return FALSE;
+	return TRUE;
+}
+
+void RoomPresetSet( GameInfo *game, RoomPreset preset )
+{
+	const std::vector< std::pair<RoomRule, Int> > values = roomPresetValues( preset );
+	for (size_t i = 0; i < values.size(); ++i)
+		RoomRuleSet( game, values[ i ].first, values[ i ].second );
 }
 
 // -----------------------------------------------------------------------------
@@ -2335,6 +2625,64 @@ static AsciiString stageRoomRandomMap(const GameInfo *game, Int size, const Asci
 	return map;
 }
 
+Bool SetRoomRandomMap(GameInfo *game, Int size, const AsciiString &kind)
+{
+	const AsciiString map = stageRoomRandomMap(game, size, kind);
+	const MapMetaData *md = map.isEmpty() ? NULL : TheMapCache->findMap(map);
+	if (md == NULL)
+		return FALSE;
+	game->setMap(map);
+	game->setMapCRC(md->m_CRC);
+	game->setMapSize(md->m_filesize);
+	game->getSlot(0)->setMapAvailability(TRUE);
+	game->resetStartSpots();
+	return TRUE;
+}
+
+RoomRandomPick RoomRandomPickRemembered(void)
+{
+	UserPreferences pref;
+	pref.load(theRandomMapPrefsFile);
+	const Int size = pref.getInt("Size", RANDOM_MAP_SIZE_NORMAL);
+	RoomRandomPick pick;
+	pick.size = size >= 0 && size < RANDOM_MAP_SIZE_COUNT ? size : (Int)RANDOM_MAP_SIZE_NORMAL;
+	pick.kind = pref.getAsciiString("Template", AsciiString::TheEmptyString);
+	return pick;
+}
+
+void RememberRoomRandomPick(const RoomRandomPick &pick)
+{
+	UserPreferences pref;
+	pref.load(theRandomMapPrefsFile);
+	pref.setInt("Size", pick.size);
+	pref.setAsciiString("Template", pick.kind);
+	pref.write();
+}
+
+std::vector<AsciiString> RoomRandomKinds(void)
+{
+	std::vector<AsciiString> kinds;
+	kinds.push_back(AsciiString::TheEmptyString);
+	kinds.push_back(AsciiString(theSymmetricRow));
+	for (Int theme = 1; theme <= RandomMapGenerator::themeCount(); ++theme)
+	{
+		AsciiString kind;
+		kind.format("%s%s", theThemePrefix, RandomMapGenerator::themeName(theme));
+		kinds.push_back(kind);
+	}
+	return kinds;
+}
+
+const char *RoomRandomKindLabel(const AsciiString &kind)
+{
+	return randomChoiceLabelKey(kind);
+}
+
+AsciiString RoomRandomKindSample(const AsciiString &kind)
+{
+	return randomThemeFromChoice(kind) > 0 ? randomChoicePreviewPath(kind) : AsciiString::TheEmptyString;
+}
+
 AsciiString RandomMapTabMap(void)
 {
 	if (!theRandomTabOpen)
@@ -2406,31 +2754,15 @@ Bool GenerateMapForCrowdedRoom(GameInfo *game, Bool whenTooSmall)
 	if (game->getMap().compareNoCase(theFailedMap) == 0)
 		return FALSE;
 
-	UserPreferences pref;
-	pref.load(theRandomMapPrefsFile);
-	Int size = pref.getInt("Size", RANDOM_MAP_SIZE_NORMAL);
-	if (size < 0 || size >= RANDOM_MAP_SIZE_COUNT)
-		size = RANDOM_MAP_SIZE_NORMAL;
-	AsciiString map = stageRoomRandomMap(game, size, pref.getAsciiString("Template", AsciiString::TheEmptyString));
-	const MapMetaData *md = TheMapCache->findMap(map);
+	const RoomRandomPick pick = RoomRandomPickRemembered();
 	// a template that builds nothing for this many leaves the plain generator, which always builds
-	if (md == NULL)
-	{
-		map = stageRoomRandomMap(game, size, AsciiString::TheEmptyString);
-		md = TheMapCache->findMap(map);
-	}
-	if (md == NULL)
+	if (!SetRoomRandomMap(game, pick.size, pick.kind) && !SetRoomRandomMap(game, pick.size, AsciiString::TheEmptyString))
 	{
 		theFailedMap = game->getMap();
 		return FALSE;
 	}
 	DEBUG_LOG(("random map: the room seats %d, more than its map holds; map now '%s'\n",
-		game->getNumNonObserverPlayers(), map.str()));
-	game->setMap(map);
-	game->setMapCRC(md->m_CRC);
-	game->setMapSize(md->m_filesize);
-	game->getSlot(0)->setMapAvailability(TRUE);
-	game->resetStartSpots();
+		game->getNumNonObserverPlayers(), game->getMap().str()));
 	return TRUE;
 }
 
@@ -2493,16 +2825,9 @@ Bool FitSmallMapRoom(GameInfo *game)
 	// Small Map (SMALL-MAP-MODE.md) plays close starts: a generated Tiny map for the seats, whatever map was picked
 	if (game == NULL || !game->getSmallMap() || isTinyGeneratedMapPath(game->getMap()))
 		return FALSE;
-	const AsciiString map = stageRoomRandomMap(game, RANDOM_MAP_SIZE_TINY, AsciiString::TheEmptyString);
-	const MapMetaData *md = map.isEmpty() ? NULL : TheMapCache->findMap(map);
-	if (md == NULL)
+	if (!SetRoomRandomMap(game, RANDOM_MAP_SIZE_TINY, AsciiString::TheEmptyString))
 		return FALSE;
-	game->setMap(map);
-	game->setMapCRC(md->m_CRC);
-	game->setMapSize(md->m_filesize);
-	game->getSlot(0)->setMapAvailability(TRUE);
-	game->resetStartSpots();
-	DEBUG_LOG(("Small Map: the room plays '%s'\n", map.str()));
+	DEBUG_LOG(("Small Map: the room plays '%s'\n", game->getMap().str()));
 	return TRUE;
 }
 

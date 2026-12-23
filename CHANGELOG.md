@@ -328,6 +328,12 @@ The computer turns what each gun does to each kind of target into a price, so it
 
 Computer replays recorded before this change no longer play back.
 
+## Play a match against Claude
+
+The player across from you in a custom room can be an AI, and not the one that ships with the game. A site admin types `agent on` in the console and hands their seat to Claude, which reads the battlefield as text and answers with orders. It sees through that seat's fog, pays for what it builds and waits for the factory like anyone else.
+
+You are always told. "Claude (AI) is playing this seat." appears in the room's chat when you sit down and again when the match starts. It is for classic custom games alone: Quick Match, Play vs AI and the other modes refuse it, so no rating is ever won or lost to it. For now only site admins can open a seat this way.
+
 ## Every room lists all 32 seats, and Presets come to LAN and online rooms
 
 A room listed the seats its map had starts for, or the eight rows a LAN or online room was built with, so a seat closed at the end of the list dropped off it and nothing could open it again. Every room now lists all 32 seats, closed ones included, in skirmish, on a LAN and online, on a desktop and on a phone, and scrolls past what fits: open a closed seat from its own row. Apocalypse, Art of Defense, Direct Strike, co-op missions and Quick Match keep their own seat counts.
@@ -1079,6 +1085,7 @@ Now every player gets the growing pay, and holding the middle adds a quarter to 
 - A Construction Dozer clears a whole cluster of revealed Demo Traps without blowing up the rest under itself. It stopped after the first trap it found on its own and stood idle beside the next one, which went off, and a trap it had just made safe could still go off in the moment it was taken away. It now goes on from barrel to barrel through the cluster. Replays in which a dozer clears mines on its own may not play back.
 - The camera scrolls far enough to bring the map's last rows up above the interface. It used to stop at the same distance from every edge, so the command bar hid a strip along the bottom of the map and the Red Alert style sidebar one along the right, and only hiding the interface showed them. Each edge now goes as far as the open part of the screen needs, and never less far than before; turning the camera, dropping the bar low or hiding it changes the limit with it.
 - In the console's `freecam` the mouse wheel narrows and widens the lens, from 10 to 120 degrees across, for a long shot of one tank or a wide one of a whole base up close. Landing puts the normal lens back, and `freecam x y z heading tilt fov` repeats a shot with its lens; leaving the freecam prints the lens with the rest of the pose.
+- What you type in the console stays in the console. With a chat box under it, in a lobby or a room, every letter was written there too, and Enter sent the command to everyone or joined the game picked in the list.
 - Under Ragdoll Deaths a soldier who had fallen lies where he fell after a save is loaded, instead of getting up into his death animation and dying again. Saves made by this version need it to load.
 - Under Ragdoll Deaths a hunched body, the homeless civilian's most of all, keeps the shape of its back when it lands instead of being pressed flat into the ground with its spine pulled out of joint, and the Missile Defender's brown hip bag stays on his hip instead of turning with his leg and sticking out through the body.
 - Under Ragdoll Deaths a Ranger dropped by parachute, or one sliding down a Chinook's rope, went limp while still alive and lay on the ground as a body once he landed: all five of one paradrop on Twilight Flame, nobody shooting. He now lands on his feet; only a soldier who dies goes limp.

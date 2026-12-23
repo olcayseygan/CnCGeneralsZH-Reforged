@@ -38,6 +38,7 @@
 
 class Campaign;
 class GameWindow;
+class Image;
 class Mission;
 struct OnlineBoard;
 
@@ -87,6 +88,10 @@ Int missionCount( Campaign *campaign );
 Bool missionsInstalled( const char *campaign );
 /// a Challenge general the data can play
 Bool missionsGeneralPlayable( Int general );
+
+/// the title and the picture the page gives a mission.  FALSE, with neither touched, for one whose title nobody knows: a
+/// mod's own campaign
+Bool missionFace( Campaign *campaign, Int index, UnicodeString &title, const Image *&art );
 
 /// the lines a map opens on: its place and then its title, or a title alone
 void missionOpening( const UnicodeString &opening, UnicodeString &place, UnicodeString &title );

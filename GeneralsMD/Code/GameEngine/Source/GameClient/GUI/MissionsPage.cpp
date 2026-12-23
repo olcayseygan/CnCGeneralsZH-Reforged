@@ -226,16 +226,18 @@ struct MissionCard
 	const Image *art;
 	const Image *portrait;		///< the opponent, unbeaten; NULL for a campaign's mission, whose art is its ground
 	Int side;
+	Bool isNamed;							///< the title is the mission's own, not the name of its map's file
+
+	MissionCard() : art( NULL ), portrait( NULL ), side( SIDE_USA ), isNamed( FALSE ) {}
 };
 
 static MissionCard duelCard( const Mission &mission, Bool isWon )
 {
 	MissionCard card;
-	card.art = card.portrait = NULL;
-	card.side = SIDE_USA;
 	const GeneralPersona *opponent = TheChallengeGenerals->getGeneralByGeneralName( mission.m_generalName );
 	if (opponent == NULL)
 		return card;
+	card.isNamed = TRUE;
 	card.title = TheGameText->fetch( opponent->getBioName() );
 	card.goal = TheGameText->fetch( opponent->getBioStrategy() );
 	card.portrait = opponent->getBioPortraitLarge();
@@ -267,7 +269,6 @@ static MissionCard missionCard( Campaign *campaign, Int index, Bool isWon )
 	if (campaign->isChallengeCampaign())
 		return duelCard( *mission, isWon );
 	MissionCard card;
-	card.portrait = NULL;
 	card.side = sideOf( campaign->getSide() );
 	card.title = homeMapName( mission->m_mapName );
 	const AsciiString map = mapStem( mission->m_mapName );
@@ -285,11 +286,22 @@ static MissionCard missionCard( Campaign *campaign, Int index, Bool isWon )
 	{
 		if (map.compareNoCase( LABELS[ i ].map ) != 0)
 			continue;
+		card.isNamed = TRUE;
 		missionOpening( TheGameText->fetch( LABELS[ i ].opening ), card.line, card.title );
 		if (LABELS[ i ].objective)
 			card.goal = missionGoal( TheGameText->fetch( LABELS[ i ].objective ) );
 	}
 	return card;
+}
+
+Bool missionFace( Campaign *campaign, Int index, UnicodeString &title, const Image *&art )
+{
+	const MissionCard card = missionAt( campaign, index ) ? missionCard( campaign, index, FALSE ) : MissionCard();
+	if (!card.isNamed)
+		return FALSE;
+	title = card.title;
+	art = card.art;
+	return TRUE;
 }
 
 //-------------------------------------------------------------------------------------------------

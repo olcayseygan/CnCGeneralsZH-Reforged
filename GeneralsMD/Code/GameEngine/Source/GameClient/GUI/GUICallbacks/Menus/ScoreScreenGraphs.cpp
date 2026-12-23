@@ -66,6 +66,7 @@
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/Image.h"
 #include "GameClient/MapUtil.h"
+#include "GameClient/MissionsPage.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/ObserverCamera.h"
 #include "GameClient/OnlineHome.h"
@@ -415,12 +416,13 @@ static std::vector< GraphRow > s_rows;
 static std::vector< GraphSpot > s_spots;
 static std::vector< GraphHit > s_hits;
 static GraphPlot s_plot;
-static UnicodeString s_mapName;						///< the match's map, or the mission's place
+static UnicodeString s_mapName;						///< the match's map, or the mission's title
 static UnicodeString s_format;						///< "4v4", "Free for all (5)", or empty
 static const char *s_subtitleKey = NULL;	///< -online: the words round the format and the length (ScoreScreenGraphsSubtitle)
 static UnicodeString s_plainMission;			///< a co-op mission's name: the page is its verdict and name alone (ScoreScreenGraphsPlain)
 static UnicodeString s_verdict;						///< VICTORY, DEFEAT, TEAM 2 WINS, NO WINNER, SURVIVED 24:10
 static const Image *s_mapImage = NULL;
+static Bool s_mapIsPainting = FALSE;			///< a mission's picture stands in the map's place, in its own shape
 static Bool s_mapShown = FALSE;
 static IRegion2D s_mapBox;
 static IRegion2D s_mapDrawn;
@@ -2392,9 +2394,11 @@ static void layoutMap( Real x, Real y, Real size )
 	const MapMetaData *map = TheMapCache->findMap( TheGlobalData->m_mapName );
 	s_mapShown = TRUE;
 	Int mapWidth = ll( size ), mapHeight = ll( size );
-	if( map && s_mapImage && map->m_extent.width() > 0.0f && map->m_extent.height() > 0.0f )
+	const Bool hasExtent = map && map->m_extent.width() > 0.0f && map->m_extent.height() > 0.0f;
+	if( s_mapImage && ( s_mapIsPainting || hasExtent ) )
 	{
-		const Real aspect = map->m_extent.width() / map->m_extent.height();
+		const Real aspect = s_mapIsPainting ? (Real)s_mapImage->getImageWidth() / s_mapImage->getImageHeight()
+			: map->m_extent.width() / map->m_extent.height();
 		if( aspect >= 1.0f )
 			mapHeight = max( REAL_TO_INT( mapWidth / aspect ), 1 );
 		else
@@ -2405,7 +2409,7 @@ static void layoutMap( Real x, Real y, Real size )
 	s_mapBox.hi.x = s_mapBox.lo.x + mapWidth;
 	s_mapBox.hi.y = s_mapBox.lo.y + mapHeight;
 	s_mapDrawn = s_mapBox;
-	if( map == NULL || s_mapImage == NULL || !map->m_isMultiplayer || TheGameInfo == NULL )
+	if( map == NULL || s_mapImage == NULL || s_mapIsPainting || !map->m_isMultiplayer || TheGameInfo == NULL )
 		return;
 	const Bool rings = (Int)s_players.size() <= MAP_RINGS_MOST;
 	for( Int start = 0; start < map->m_numPlayers; start++ )
@@ -4014,6 +4018,7 @@ void ScoreScreenGraphsInit( GameWindow *backdrop )
 	else
 		s_mapName.translate( TheGameState->getMapLeafName( TheGlobalData->m_mapName ) );
 	s_mapImage = getMapPreviewImage( TheGlobalData->m_mapName );
+	s_mapIsPainting = mission && missionFace( TheCampaignManager->getCurrentCampaign(), TheCampaignManager->getCurrentMissionNumber(), s_mapName, s_mapImage );
 
 	// frame A's panel; the last of the backdrop's children, so the chat after a network match draws over
 	// it and the hidden score table's windows give it the clicks

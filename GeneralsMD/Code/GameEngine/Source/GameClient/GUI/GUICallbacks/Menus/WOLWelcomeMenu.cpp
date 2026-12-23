@@ -353,7 +353,10 @@ static void drawMyLevel( const IRegion2D &pane, const OnlinePlayerInfo &info )
 	words.format( TheGameText->fetch( "GUI:OnlineXpOf" ), info.levelInto, info.levelNeed );
 	const Int xpWide = homeWords( words, homeFont( UIStyle::MENU_TEXT_LABEL ), line.hi.x, line.lo.y, UIStyle::INK, HOME_RIGHT );
 	words.format( TheGameText->fetch( "GUI:OnlineLevelValue" ), info.level );
-	homeCapitals( words, line.lo.x, line.lo.y, UIStyle::MUTED, HOME_LEFT, line.hi.x - line.lo.x - xpWide - homePx( 8.0f ) );
+	// cut short it would lose its number, and the plate has that
+	const Int room = line.hi.x - line.lo.x - xpWide - homePx( 8.0f );
+	if (UIStyle::trackedWidth( UIStyle::capitals( words ), homeFont( UIStyle::MENU_TEXT_LABEL, TRUE ), UIStyle::MENU_LABEL_TRACKING ) <= room)
+		homeCapitals( words, line.lo.x, line.lo.y, UIStyle::MUTED, HOME_LEFT );
 	onlineXpBar( homeIn( pane, (Real)CARD_LEVELLED.nameLeft, 85, 344, 91 ), info.levelInto, info.levelNeed );
 }
 

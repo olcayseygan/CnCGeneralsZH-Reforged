@@ -223,20 +223,21 @@ enum
 class ParkingPlaceBehaviorInterface
 {
 public:
+	/// zeroed: calcPPInfo writes nothing for a jet without a space, and an airfield has no landing strip to write
 	struct PPInfo
 	{
-		Coord3D		parkingSpace; 
-		Real			parkingOrientation;
-		Coord3D		runwayPrep; 
-		Coord3D		runwayStart;
-		Coord3D		runwayEnd;
-		Coord3D		runwayExit;
-		Coord3D	  runwayLandingStart;
-		Coord3D	  runwayLandingEnd;
-		Coord3D		runwayApproach;
-		Coord3D		hangarInternal;
-		Real			runwayTakeoffDist;
-		Real			hangarInternalOrient;
+		Coord3D		parkingSpace = {};
+		Real			parkingOrientation = 0.0f;
+		Coord3D		runwayPrep = {};
+		Coord3D		runwayStart = {};
+		Coord3D		runwayEnd = {};
+		Coord3D		runwayExit = {};
+		Coord3D	  runwayLandingStart = {};
+		Coord3D	  runwayLandingEnd = {};
+		Coord3D		runwayApproach = {};
+		Coord3D		hangarInternal = {};
+		Real			runwayTakeoffDist = 0.0f;
+		Real			hangarInternalOrient = 0.0f;
 	};
 	virtual Bool shouldReserveDoorWhenQueued(const ThingTemplate* thing) const = 0; 
 	virtual Bool hasAvailableSpaceFor(const ThingTemplate* thing) const = 0; 

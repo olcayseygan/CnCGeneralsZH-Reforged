@@ -954,16 +954,19 @@ void StateMachine::xfer( Xfer *xfer )
 	{
 		/* A state left keeps its members until it is entered again, and some are read before its
 			 onEnter sets them (AIFollowPathState's m_adjustDestinations, cleared mid-path and left so).
-			 A load used to give every state but the current one its constructor's values. */
+			 A load used to give every state but the current one its constructor's values.
+			 A state added since the save was written (AI_FETCH_PASSENGER, 2026-12-23) is not in it and keeps
+			 those, so a load goes by the IDs it reads; both sides are in ID order. */
 		Int count = (Int)m_stateMap.size();
 		xfer->xferInt(&count);
-		if (count != (Int)m_stateMap.size())
-			throw SC_INVALID_DATA;
-		for (StateList::iterator i = m_stateMap.begin(); i != m_stateMap.end(); ++i)
+		StateList::iterator i = m_stateMap.begin();
+		for (Int saved = 0; saved < count; ++saved, ++i)
 		{
-			StateID id = i->first;
+			StateID id = (i != m_stateMap.end()) ? i->first : INVALID_STATE_ID;
 			xfer->xferUnsignedInt(&id);
-			if (id != i->first)
+			while (i != m_stateMap.end() && i->first != id)
+				++i;
+			if (i == m_stateMap.end())
 				throw SC_INVALID_DATA;
 			if (i->second != NULL && i->second != m_currentState)
 				i->second->xferIdle(xfer, version);

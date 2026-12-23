@@ -1349,7 +1349,7 @@ void OpenContain::putObjAtNextFirePoint( Object *obj )
 	}  // end if
 
 	// get the position
-	Matrix3D matrix;
+	Matrix3D matrix = *getObject()->getTransformMatrix();	// stays for a turret without the fire bone
 	if( getOpenContainModuleData()->m_passengersInTurret )
 	{
 		// If our passengers are in our turret, we need to recompute the Matrix.

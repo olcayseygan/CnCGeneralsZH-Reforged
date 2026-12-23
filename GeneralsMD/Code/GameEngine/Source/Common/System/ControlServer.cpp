@@ -72,6 +72,7 @@
 #include "GameLogic/TerrainLogic.h"
 #include "GameLogic/VictoryConditions.h"
 #include "GameNetwork/GameInfo.h"		// MAX_SLOTS, for the skirmish command's player count
+#include "GameNetwork/Online/OnlineControl.h"
 #include "GameNetwork/Online/OnlineQueues.h"
 #include "Lib/Clock.h"
 
@@ -345,6 +346,8 @@ static const Int STEP_MAX_FRAMES = 300;
 static const Int OBJECTS_MAX = 100000;
 static UnsignedInt theSaveAtFrame = 0;		///< saveat: the first poll at or past this frame saves, 0 for none
 static AsciiString theSaveAtName;
+static Int theAgentPort = 0;							///< the console's agent on: the port it answers on, 0 while closed
+static AsciiString theAgentAccount;				///< whose sign-in opened it
 static Bool theNetAgainPending = FALSE;	///< netagain: clear this -netgame match, then start the next one
 static Bool theNetAgainCleared = FALSE;	///< and the clear has been posted
 
@@ -840,6 +843,12 @@ static Int revealedPercent( const Player *player )
 	return seen * 100 / (STATUS_SHROUD_SAMPLES_PER_SIDE * STATUS_SHROUD_SAMPLES_PER_SIDE);
 }
 
+/// the console opened the socket, not -control: the agent's verbs and the local player's seat alone
+static Bool isAgentSocket( void )
+{
+	return theAgentPort > 0 && TheGlobalData->m_controlPort <= 0;
+}
+
 /** frame number, whether a match is running, and what each player owns, with enough of each
 	player's state that every console cheat can be seen to have landed: tools/cheat_check.py. */
 /* A network match a lobby started, LAN or online.  This machine plays one seat of it, so a world command
@@ -852,6 +861,8 @@ static Bool isGuardedMatch( void )
 {
 	if (!TheGameLogic)
 		return FALSE;
+	if (isAgentSocket())
+		return TRUE;
 	if (TheGameLogic->isInSkirmishGame() && OnlineIsAIMatchLive())
 		return TRUE;
 	return TheGameLogic->isInMultiplayerGame() && !TheGlobalData->m_netGameStarted && !OnlineIsTestServer();
@@ -860,27 +871,32 @@ static Bool isGuardedMatch( void )
 /* The seat cmd and observe may speak for.  An offline skirmish is the socket's own, every seat of it.  A
 	 LAN match (the lobby's, a relayed one or -netgame's) is several machines, each one player's: only the
 	 local player's seat, which this machine drives anyway.  An online match, a Play vs AI match and a replay
-	 are nobody's to drive or read from here, though a replay's seats may be read.  NULL when the seat is
-	 allowed, else why not. */
+	 are nobody's to drive or read from here, though a replay's seats may be read.  The console's agent on
+	 lets the local player's seat of an online match in, when OnlineAgent_matchRefusal has nothing against
+	 it.  NULL when the seat is allowed, else why not. */
 static const char *seatRefusal( Int slot, Bool orders )
 {
 	if (TheGameLogic->isInReplayGame())
 		return orders ? "a replay plays its recording: no seat takes orders" : NULL;
-	if (TheGameLogic->isInInternetGame() || (TheGameLogic->isInSkirmishGame() && OnlineIsAIMatchLive()))
-		return "online matches are closed to the socket; a LAN match or an offline skirmish only";
-	if (TheGameLogic->isInLanGame() || TheNetwork != NULL)
+	const Bool isOnline = TheGameLogic->isInInternetGame() || (TheGameLogic->isInSkirmishGame() && OnlineIsAIMatchLive());
+	if (isOnline && theAgentPort <= 0)
+		return "online matches are closed to the socket until the console says agent on";
+	if (isOnline || isAgentSocket())
+	{
+		if (const char *refused = OnlineAgent_matchRefusal())
+			return refused;
+	}
+	if (isOnline || isAgentSocket() || TheGameLogic->isInLanGame() || TheNetwork != NULL)
 	{
 		const Player *local = ThePlayerList->getLocalPlayer();
 		// shared seats (co-op, Captain) share one Player, so this machine's seat is its own slot, not the Player's
 		const Int localSlot = TheGameLogic->isSharedSeatGame() && TheGameInfo ? TheGameInfo->getLocalSlotNum()
 			: (local ? ThePlayerList->getSlotIndex( local->getPlayerIndex() ) : -1);
 		if (local == NULL || local->isPlayerObserver() || localSlot != slot)
-			return "a LAN match answers only for the local player's own seat";
+			return "this match answers only for the local player's own seat";
 	}
 	return NULL;
 }
-
-static void appendJsonString( std::string &out, const UnicodeString &text );
 
 static void replyStatus( void )
 {
@@ -950,7 +966,7 @@ static void replyStatus( void )
 	fan += aimPiece;
 	// and the word CONTEXT's plate shows, so a drill can tell its short states were drawn
 	fan += ",\"contextPlate\":";
-	appendJsonString( fan, TouchControls_contextPlate() );
+	ControlServer_appendJson( fan, TouchControls_contextPlate() );
 	// the states the Android art drew: the act key's face, the crosshair's, the selection chip's +N, POWERS' charge
 	// and how many powers wait, and whether the wheel's callout named the category
 	{
@@ -1099,7 +1115,7 @@ static void appendJsonChar( std::string &out, UnsignedInt c )
 		out += (char)c;
 }
 
-static void appendJsonString( std::string &out, const char *text )
+void ControlServer_appendJson( std::string &out, const char *text )
 {
 	out += '"';
 	for( const unsigned char *at = (const unsigned char *)text; at && *at; ++at )
@@ -1107,7 +1123,7 @@ static void appendJsonString( std::string &out, const char *text )
 	out += '"';
 }
 
-static void appendJsonString( std::string &out, const UnicodeString &text )
+void ControlServer_appendJson( std::string &out, const UnicodeString &text )
 {
 	out += '"';
 	for( const WideChar *at = text.str(); at && *at; ++at )
@@ -1171,9 +1187,9 @@ static void appendUiState( std::string &out )
 						TheDisplay ? (Int)TheDisplay->getWidth() : 0, TheDisplay ? (Int)TheDisplay->getHeight() : 0,
 						TheShell && !TheShell->isAnimFinished() ? 1 : 0, TheShell ? TheShell->getScreenCount() : 0 );
 	out += piece;
-	appendJsonString( out, screen ? screen->getFilename().str() : "" );
+	ControlServer_appendJson( out, screen ? screen->getFilename().str() : "" );
 	out += ",\"modal\":";
-	appendJsonString( out, uiWindowName( TheWindowManager->winGetModalWindow() ) );
+	ControlServer_appendJson( out, uiWindowName( TheWindowManager->winGetModalWindow() ) );
 	/* the lone window outlives its list: a pick hides the list (HideListBox) and the pointer is let go only
 		 by the next release elsewhere, as in retail, so an open drop-down is a lone combo box whose list shows */
 	GameWindow *lone = TheWindowManager->winGetLoneWindow();
@@ -1184,13 +1200,13 @@ static void appendUiState( std::string &out )
 			lone = NULL;
 	}
 	out += ",\"lone\":";
-	appendJsonString( out, uiWindowName( lone ) );
+	ControlServer_appendJson( out, uiWindowName( lone ) );
 	out += ",\"captor\":";
-	appendJsonString( out, uiWindowName( TheWindowManager->winGetCapture() ) );
+	ControlServer_appendJson( out, uiWindowName( TheWindowManager->winGetCapture() ) );
 	out += ",\"grab\":";
-	appendJsonString( out, uiWindowName( TheWindowManager->winGetGrabWindow() ) );
+	ControlServer_appendJson( out, uiWindowName( TheWindowManager->winGetGrabWindow() ) );
 	out += ",\"focus\":";
-	appendJsonString( out, uiWindowName( TheWindowManager->winGetFocus() ) );
+	ControlServer_appendJson( out, uiWindowName( TheWindowManager->winGetFocus() ) );
 }
 
 /** One visible window and then its visible children, front first as the hit test asks them: index,
@@ -1214,7 +1230,7 @@ static void describeUiWindow( std::string &out, GameWindow *window, Int parent, 
 						BitTest( window->winGetStatus(), WIN_STATUS_NO_INPUT ) ? 1 : 0,
 						window->winGetInputFunc() != TheWindowManager->getDefaultInput() ? 1 : 0 );
 	out += piece;
-	appendJsonString( out, uiWindowName( window ) );
+	ControlServer_appendJson( out, uiWindowName( window ) );
 
 	// an entry keeps what was typed in its own string, not in the window's text
 	const UnicodeString text = BitTest( window->winGetStyle(), GWS_ENTRY_FIELD ) ? GadgetTextEntryGetText( window ) : window->winGetText();
@@ -1224,7 +1240,7 @@ static void describeUiWindow( std::string &out, GameWindow *window, Int parent, 
 		uiMeasureText( window, text, 0, &lineW, &lineH );
 		uiMeasureText( window, text, w, &wrapW, &wrapH );
 		out += ",\"tx\":";
-		appendJsonString( out, text );
+		ControlServer_appendJson( out, text );
 		snprintf( piece, sizeof( piece ), ",\"tw\":%d,\"th\":%d,\"wh\":%d", lineW, lineH, wrapH );
 		out += piece;
 	}
@@ -1328,13 +1344,13 @@ static void appendUiHit( std::string &out, Int x, Int y )
 	snprintf( piece, sizeof( piece ), "{\"x\":%d,\"y\":%d,\"hit\":", x, y );
 	out += piece;
 	GameWindow *window = uiInputTarget( x, y );
-	appendJsonString( out, uiWindowName( window ) );
+	ControlServer_appendJson( out, uiWindowName( window ) );
 	out += ",\"chain\":[";
 	for( GameWindow *at = window; at; at = at->winGetParent() )
 	{
 		if (at != window)
 			out += ',';
-		appendJsonString( out, uiWindowName( at ) );
+		ControlServer_appendJson( out, uiWindowName( at ) );
 	}
 	out += "]}";
 }
@@ -1580,7 +1596,7 @@ static Bool handleUiCommand( const AsciiString &command )
 		snprintf( piece, sizeof( piece ), "\"x\":%d,\"y\":%d,\"shown\":%s,\"tx\":", left + (firstColumn < w ? firstColumn : w) / 2, top + (rowTop + rowBottom) / 2,
 							rowTop >= 0 && rowBottom <= list->displayHeight ? "true" : "false" );
 		std::string members( piece );
-		appendJsonString( members, GadgetListBoxGetText( window, row, 0 ) );
+		ControlServer_appendJson( members, GadgetListBoxGetText( window, row, 0 ) );
 		replyMembers( TRUE, "uirow", members.c_str() );
 		return TRUE;
 	}
@@ -1608,7 +1624,7 @@ static Bool handleUiCommand( const AsciiString &command )
 			TheWindowManager->winSendInputMsg( focus, GWM_IME_CHAR, (WindowMsgData)( c > 0xFFFF ? 0xFFFD : c ), 0 );
 		}
 		std::string members( "\"to\":" );
-		appendJsonString( members, uiWindowName( focus ) );
+		ControlServer_appendJson( members, uiWindowName( focus ) );
 		char piece[ 32 ];
 		snprintf( piece, sizeof( piece ), ",\"typed\":%d", typed );
 		members += piece;
@@ -1810,6 +1826,12 @@ static void handleCommand( const AsciiString &command )
 {
 	if (command.isEmpty())
 		return;
+
+	if (isAgentSocket() && !ControlServer_isAgentVerb( command.str() ))
+	{
+		replyError( "the agent answers ping, format, mapinfo, observe, buildspot, cmd, chat and online; -control has the rest" );
+		return;
+	}
 
 	if (command == "ping")
 	{
@@ -2665,7 +2687,7 @@ static void handleCommand( const AsciiString &command )
 		if (const char *refused = seatRefusal( slot, FALSE ))
 		{
 			std::string members( "\"error\":" );
-			appendJsonString( members, refused );
+			ControlServer_appendJson( members, refused );
 			replyMembers( FALSE, "observe", members.c_str() );
 			return;
 		}
@@ -2759,6 +2781,15 @@ static void handleCommand( const AsciiString &command )
 		return;
 	}
 
+	/// online <verb> ...: the online lobby and room, read and spoken to (OnlineControl_command)
+	if (command == "online" || strncmp( command.str(), "online ", 7 ) == 0)
+	{
+		std::string members;
+		const Bool ok = OnlineControl_command( command.getLength() > 6 ? command.str() + 6 : "", &members );
+		replyMembers( ok, "online", members.c_str() );
+		return;
+	}
+
 	/* netagain [<speed percent>] [map]: a -netgame copy plays a second match in the same process, on its
 		 slot list and seed, at that speed (or -gamespeed's, or retail's) on that map (or the last one).
 		 The match under way is cleared locally (no surrender, the room is meant to follow suit or be a
@@ -2812,7 +2843,7 @@ static void handleCommand( const AsciiString &command )
 			if (const char *refused = seatRefusal( slot, TRUE ))
 			{
 				std::string members( "\"error\":" );
-				appendJsonString( members, refused );
+				ControlServer_appendJson( members, refused );
 				replyMembers( FALSE, "cmd", members.c_str() );
 				return;
 			}
@@ -2830,7 +2861,7 @@ static void handleCommand( const AsciiString &command )
 		if (!ScenarioDrill_playerCommand( command.str() + 4, &pending.messages, &queued, &why ))
 		{
 			std::string members( "\"error\":" );
-			appendJsonString( members, why.str() );
+			ControlServer_appendJson( members, why.str() );
 			replyMembers( FALSE, "cmd", members.c_str() );
 			return;
 		}
@@ -2918,12 +2949,67 @@ static void handleCommand( const AsciiString &command )
 }
 
 // ------------------------------------------------------------------------------------------------
+// the console's agent
+// ------------------------------------------------------------------------------------------------
+
+Bool ControlServer_openAgent( Int port, AsciiString *why )
+{
+	const AsciiString account = OnlineAgent_account( why );
+	if (account.isEmpty())
+		return FALSE;
+
+	const Int openPort = TheGlobalData->m_controlPort > 0 ? TheGlobalData->m_controlPort : port;
+	if (openPort != theAgentPort)
+		ControlServer_closeAgent();
+	if (theListenSocket == INVALID_SOCKET && (openPort <= 0 || openPort > 65535 || !openListenSocket( openPort )))
+	{
+		why->format( "port %d cannot be opened, try agent on <port>", openPort );
+		return FALSE;
+	}
+	theAgentPort = openPort;
+	theAgentAccount = account;
+	DEBUG_LOG(("CONTROL: agent on, port %d\n", theAgentPort));
+	return TRUE;
+}
+
+void ControlServer_closeAgent( void )
+{
+	if (theAgentPort <= 0)
+		return;
+	if (isAgentSocket())
+		ControlServer_shutdown();
+	theAgentPort = 0;
+	DEBUG_LOG(("CONTROL: agent off\n"));
+}
+
+Int ControlServer_agentPort( void )
+{
+	return theAgentPort;
+}
+
+Bool ControlServer_isAgentVerb( const char *command )
+{
+	static const char *const AGENT_VERBS[] = { "ping", "format", "mapinfo", "observe", "buildspot", "cmd", "chat", "online" };
+	const std::string verb( command, strcspn( command, " " ) );
+	for (Int i = 0; i < (Int)ARRAY_SIZE( AGENT_VERBS ); ++i)
+	{
+		if (verb == AGENT_VERBS[ i ])
+			return TRUE;
+	}
+	return FALSE;
+}
+
+// ------------------------------------------------------------------------------------------------
 // the two ticks
 // ------------------------------------------------------------------------------------------------
 
 void ControlServer_poll( void )
 {
-	if (TheGlobalData == NULL || TheGlobalData->m_controlPort <= 0)
+	if (TheGlobalData == NULL)
+		return;
+	if (theAgentPort > 0 && !OnlineAgent_isSignedIn( theAgentAccount ))
+		ControlServer_closeAgent();
+	if (theAgentPort <= 0 && TheGlobalData->m_controlPort <= 0)
 		return;
 
 	if (theSaveAtFrame != 0 && TheGameLogic != NULL && TheGameLogic->isInGame() && !TheGameLogic->isInShellGame()
@@ -3051,6 +3137,9 @@ void ControlServer_poll( void )
 
 		handleCommand( payload );
 	}
+
+	if (theAgentPort > 0)
+		OnlineAgent_announce();
 }
 
 void ControlServer_runCommands( void )

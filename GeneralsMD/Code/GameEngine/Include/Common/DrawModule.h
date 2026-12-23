@@ -76,6 +76,9 @@ public:
 	static Int getInterfaceMask() { return MODULEINTERFACE_DRAW; }
 	
 	virtual void doDrawModule(const Matrix3D* transformMtx) = 0;
+	/** TRUE while doDrawModule writes only this module and its own render object, so a job may call it.  A module that
+		overrides doDrawModule with more than that overrides this as well. */
+	virtual Bool canDrawInJob() const { return FALSE; }
 
 	/** LOGIC-THREAD.md phase 2, M4: what the constructor would do on the device, the asset manager or
 		the scene (render objects, textures, emitters).  The drawable calls it once, at the end of its

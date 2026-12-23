@@ -51,6 +51,7 @@
 // USER INCLUDES //////////////////////////////////////////////////////////////
 #include "Common/Language.h"
 #include "GameClient/DisplayStringManager.h"
+#include "GameClient/GameConsole.h"
 #include "GameClient/GameWindow.h"
 #include "GameClient/Gadget.h"
 #include "GameClient/GameWindowManager.h"
@@ -96,6 +97,11 @@ WindowMsgHandledType GadgetTextEntryInput( GameWindow *window, UnsignedInt msg,
 		// ignore input while IME has focus
 		return MSG_HANDLED;
 	}
+
+	// The open console takes every key (GameConsoleTranslator), and a key's character comes here by another road:
+	// a command typed over the lobby was written into the chat box too, and its Enter sent it or joined the picked game.
+	if( msg == GWM_IME_CHAR && TheGameConsole && TheGameConsole->isOpen() )
+		return MSG_HANDLED;
 
 	switch( msg ) 
 	{

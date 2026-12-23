@@ -4191,13 +4191,16 @@ void Drawable::setStealthLook(StealthLookType look)
 }
 
 
+// how much of a second material pass is left after this client frame (stepDrawClock)
+static Real theMaterialPassFade = MATERIAL_PASS_OPACITY_FADE_SCALAR;
+
 //-------------------------------------------------------------------------------------------------
-/** default draw is to just call the database defined draw */
+/** What the draws of one client frame share, worked out before the first of them. */
 //-------------------------------------------------------------------------------------------------
-void Drawable::draw( View *view )
+void Drawable::stepDrawClock()
 {
 	//
-	// The fade below is a fixed fraction per rendered frame, and the renderer is not capped any
+	// The fade in draw is a fixed fraction per rendered frame, and the renderer is not capped any
 	// more: at a few hundred fps the stealth shimmer is gone the instant it appears. The fade is
 	// exponential, so the frame-rate-independent form is the scalar raised to the number of 30fps
 	// steps that actually elapsed. Worked out once per client frame - draw() runs once per
@@ -4206,7 +4209,6 @@ void Drawable::draw( View *view )
 	static UnsignedInt fadeFrame = ~0;
 	static UnsignedInt fadeLastMs = 0;
 	static Bool fadeOnPicture = FALSE;
-	static Real fadeScalar = MATERIAL_PASS_OPACITY_FADE_SCALAR;
 
 	if ( fadeFrame != TheGameClient->getFrame() )
 	{
@@ -4226,15 +4228,60 @@ void Drawable::draw( View *view )
 		if ( steps > 4.0f )
 			steps = 4.0f;		// a level load must not fade everything out at once
 
-		fadeScalar = powf( MATERIAL_PASS_OPACITY_FADE_SCALAR, steps );
+		theMaterialPassFade = powf( MATERIAL_PASS_OPACITY_FADE_SCALAR, steps );
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/** TRUE for a drawable whose draw writes nothing but itself, its modules and their own render objects.
+	* What draws random numbers (a wheel's bounce, a tank riding over something), makes a new object or
+	* waits for the main thread's work answers FALSE. */
+//-------------------------------------------------------------------------------------------------
+Bool Drawable::canDrawInJob() const
+{
+	if( m_renderPending || m_isModelDirty || m_transformPending || !m_pendingSteps.empty() )
+		return FALSE;
+
+	const Object *object = getObject();
+	const AIUpdateInterface *ai = object ? object->getAIUpdateInterface() : NULL;
+	const Locomotor *locomotor = ai ? ai->getCurLocomotor() : NULL;
+	if( locomotor )
+	{
+		const PhysicsBehavior *physics = object->getPhysics();
+		switch( locomotor->getAppearance() )
+		{
+			case LOCO_TREADS:
+				if( m_locoInfo == NULL || ( physics && physics->getCurrentOverlap() != INVALID_ID ) )
+					return FALSE;
+				break;
+			case LOCO_WHEELS_FOUR:
+			case LOCO_MOTORCYCLE:
+			case LOCO_HOVER:
+			case LOCO_WINGS:
+			case LOCO_THRUST:
+				return FALSE;
+			default:
+				break;		// feet, which no physics tilts
+		}
 	}
 
+	for( DrawModule *const *module = (DrawModule *const *)getModuleList( MODULETYPE_DRAW ); *module; ++module )
+		if( !(*module)->canDrawInJob() )
+			return FALSE;
+	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** default draw is to just call the database defined draw */
+//-------------------------------------------------------------------------------------------------
+void Drawable::draw( View *view )
+{
   if ( testTintStatus( TINT_STATUS_FRENZY ) == FALSE )
   {
     if ( getObject() && getObject()->isEffectivelyDead() )
 		  m_secondMaterialPassOpacity = 0.0f;//dead folks don't stealth anyway
 	  else if ( m_secondMaterialPassOpacity > VERY_TRANSPARENT_MATERIAL_PASS_OPACITY )// keep fading any add'l material unless something has set it to zero
-		  m_secondMaterialPassOpacity *= fadeScalar;
+		  m_secondMaterialPassOpacity *= theMaterialPassFade;
 	  else
 		  m_secondMaterialPassOpacity = 0.0f;
   }

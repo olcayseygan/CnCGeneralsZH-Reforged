@@ -3388,7 +3388,12 @@ PhysicsTurningType Locomotor::rotateObjAroundLocoPivot(Object* obj, const Coord3
 		Real dx =goalPos.x - turnPos.x;
 		Real dy = goalPos.y - turnPos.y;
 		// If we are very close to the goal, we twitch due to rounding error.  So just return. jba.
-		if (fabs(dx)<0.1f && fabs(dy)<0.1f) return TURN_NONE; 
+		if (fabs(dx)<0.1f && fabs(dy)<0.1f) {
+			// EA left the angle unwritten here, and a tank picked its speed by whatever was on the stack:
+			// it drove on or braked by where Windows had loaded the exe, and two machines parted
+			if (relAngle) *relAngle = 0.0f;
+			return TURN_NONE;
+		}
 		Real desiredAngle = ATan2(dy, dx);
 		Real amount = stdAngleDiff(desiredAngle, angle);
 		if (relAngle) *relAngle = amount;

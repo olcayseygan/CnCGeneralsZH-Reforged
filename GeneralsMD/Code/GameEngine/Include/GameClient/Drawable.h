@@ -671,6 +671,8 @@ public:
 	const Matrix3D *getTransformMatrix( void ) const;	///< return the world transform
 
 	void draw( View *view );													///< render the drawable to the given view
+	static void stepDrawClock();											///< before the first draw of a client frame: how far the fades go in it
+	Bool canDrawInJob() const;												///< draw writes nothing but this drawable, so a job may call it
 	void updateDrawable();														///< update the drawable
 	Bool isUpdateItsOwn( void ) const;								///< updateDrawable reaches nothing but this drawable, so a job may call it
 

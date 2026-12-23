@@ -4383,13 +4383,19 @@ void GameLogic::prepareAwakeModuleJob(Int index, void *run)
 
 // ------------------------------------------------------------------------------------------------
 /** Everybody awake gets to look ahead, all at once: in a battle of ten thousand units, asking the flow
-	* fields where to steer was a tenth of the tick, one unit after another. */
+	* fields where to steer was a tenth of the tick, one unit after another.  A unit looks for its target here
+	* too, so batches are small: one search takes as long as hundreds of modules with nothing to do. */
 void GameLogic::prepareAwakeRun()
 {
-	const Int MODULES_PER_JOB = 64;
+	extern void AIUpdate_makeRoomForMoodSearches( Int modulesAwake );
+	extern void AIUpdate_countMoodSearches( void );
+
+	const Int MODULES_PER_JOB = 32;
 	std::vector<SleepyEntry> &running = m_awakeRuns[m_awakeRunning];
 	ThePartitionManager->prepareJobGathers();
+	AIUpdate_makeRoomForMoodSearches((Int)running.size());
 	JobSystem::parallel_for((Int)running.size(), MODULES_PER_JOB, prepareAwakeModuleJob, running.data());
+	AIUpdate_countMoodSearches();
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -4436,35 +4442,6 @@ void GameLogic::runPhaseAhead(SleepyUpdatePhase phase)
 	// -tracemove latches onto the first blocked unit it meets, so it needs them one after another
 	const Bool tracing = TheGlobalData->m_traceMoveID != 0;
 	JobSystem::parallel_for(count, tracing ? count : MODULES_PER_JOB, runAheadJob, this);
-}
-
-// ------------------------------------------------------------------------------------------------
-void GameLogic::listModulesToCome(std::vector<UpdateModulePtr> &modules) const
-{
-	for (Int run = 0; run < 2; ++run)
-	{
-		// the other run collects for the next frame once this frame's loop has begun
-		if (run != m_awakeRunning && m_sleepyCursorFrame == m_frame)
-			continue;
-		for (size_t i = run == m_awakeRunning ? m_awakeCursor : 0; i < m_awakeRuns[run].size(); ++i)
-		{
-			if (m_awakeRuns[run][i].module != NULL)
-				modules.push_back(m_awakeRuns[run][i].module);
-		}
-	}
-	const UnsignedInt LAST_PHASE = 3;
-	listSleepersToCome(0, sleepyKeyOfPriority((m_frame << 2) | LAST_PHASE) | SLEEPY_KEY_TIE_MASK, modules);
-}
-
-// ------------------------------------------------------------------------------------------------
-/** A heap: whoever stands below an entry wakes no earlier than it does. */
-void GameLogic::listSleepersToCome(size_t place, UnsignedInt64 lastKey, std::vector<UpdateModulePtr> &modules) const
-{
-	if (place >= m_sleepyUpdates.size() || m_sleepyUpdates[place].key > lastKey)
-		return;
-	modules.push_back(m_sleepyUpdates[place].module);
-	listSleepersToCome(2 * place + 1, lastKey, modules);
-	listSleepersToCome(2 * place + 2, lastKey, modules);
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -5254,7 +5231,7 @@ static const char *const theAIStateNames[] =
 	"MOVE_AND_EVACUATE_AND_EXIT", "MOVE_AND_DELETE", "ATTACK_AREA", "HACK_INTERNET", "ATTACK_MOVE_TO",
 	"ATTACKFOLLOW_WAYPOINT_PATH_AS_INDIVIDUALS", "ATTACKFOLLOW_WAYPOINT_PATH_AS_TEAM", "FACE_OBJECT",
 	"FACE_POSITION", "RAPPEL_INTO", "COMBATDROP", "EXIT", "PICK_UP_CRATE", "MOVE_AWAY_FROM_REPULSORS",
-	"WANDER_IN_PLACE", "BUSY", "EXIT_INSTANTLY", "GUARD_RETALIATE", "(a subclass's own state)"
+	"WANDER_IN_PLACE", "BUSY", "EXIT_INSTANTLY", "GUARD_RETALIATE", "FETCH_PASSENGER", "(a subclass's own state)"
 };
 static_assert( ARRAY_SIZE( theAIStateNames ) == NUM_AI_STATES + 1, "one name per AIStateType, and one for the rest" );
 static ModuleTally	theStateTally[ NUM_AI_STATES + 1 ];
@@ -6111,8 +6088,12 @@ void GameLogic::disabledAndSecondTurns( void )
 	// very bucket, past the end the walk started from, as it lands ahead of the old walk's position.
 	Int inBucket = (Int)bucket.size() - 1;
 	size_t inDisabled = 0;
+	const Int TURNS_AHEAD = 8;		// five hundred objects of ten thousand, none of them in the cache
 	while( inBucket >= 0 || inDisabled < m_disabledScratch.size() )
 	{
+		const Object *coming = inBucket >= TURNS_AHEAD ? findObjectByID( bucket[ inBucket - TURNS_AHEAD ] ) : NULL;
+		if( coming != NULL )
+			coming->prefetchHotFields();
 		Object *turnObj = inBucket >= 0 ? findObjectByID( bucket[ inBucket ] ) : NULL;
 		if( inBucket >= 0 && turnObj == NULL )
 		{

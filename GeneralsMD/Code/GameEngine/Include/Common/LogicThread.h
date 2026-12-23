@@ -141,6 +141,10 @@ namespace LogicThread
 			noteWindow( read );
 	}
 
+	/** TRUE when another picture as long as the last ends before a tick with tickLeftMS to go does, with a
+		* refresh to spare where the present waits for one. */
+	Bool pictureFitsTick( Real pictureMS, Real tickLeftMS, Bool presentWaitsForRefresh );
+
 	/** The window's span on the main thread, closed when it goes out of scope (a continue included).
 		* Step 3b: a window opened with mayOverlap on a pass prepareOverlap found a tick due
 		* for hands that tick to the logic thread before it marks itself open, and close waits for it. */

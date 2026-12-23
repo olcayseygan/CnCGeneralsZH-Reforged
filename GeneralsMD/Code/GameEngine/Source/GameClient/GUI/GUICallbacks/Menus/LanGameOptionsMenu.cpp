@@ -2494,12 +2494,9 @@ static Bool lanSetMap( const AsciiString &asked, AsciiString *why )
 	return TRUE;
 }
 
-static void lanRoomStatus( std::string &out )
+/// a room's map, options and seats, as lan status and online status (OnlineControl.cpp) both answer
+void LanControl_appendRoom( std::string &out, GameInfo *game )
 {
-	LANGameInfo *game = TheLAN->GetMyGame();
-	out += ",\"room\":{\"name\":";
-	lanJson( out, game->getName() );
-	lanMember( out, "host", game->amIHost(), TRUE );
 	lanMember( out, "localSlot", game->getLocalSlotNum() );
 	out += ",\"map\":";
 	lanJson( out, game->getMap().str() );
@@ -2515,8 +2512,6 @@ static void lanRoomStatus( std::string &out )
 	lanMember( out, "fearlessai", game->getFearlessAI(), TRUE );
 	lanMember( out, "captain", game->getCaptain(), TRUE );
 	lanMember( out, "smallmap", game->getSmallMap(), TRUE );
-	const GameSlot *mine = game->getConstSlot( max( 0, game->getLocalSlotNum() ) );
-	lanMember( out, "startEnabled", game->amIHost() ? !TheLAN->isStarting() : !mine->isAccepted(), TRUE );
 	out += ",\"options\":";
 	lanJson( out, GameInfoToAsciiString( game ).str() );
 	out += ",\"slots\":[";
@@ -2524,7 +2519,7 @@ static void lanRoomStatus( std::string &out )
 	for (Int i = 0; i < MAX_SLOTS; ++i)
 	{
 		// every seat of the 32, shown in the room's window or not
-		const LANGameSlot *slot = game->getConstLANSlot( i );
+		const GameSlot *slot = game->getConstSlot( i );
 		if (slot == NULL)
 			continue;
 		const char *state = "closed";
@@ -2553,7 +2548,19 @@ static void lanRoomStatus( std::string &out )
 		out += "}";
 		first = FALSE;
 	}
-	out += "],\"chat\":[";
+	out += "]";
+}
+
+static void lanRoomStatus( std::string &out )
+{
+	LANGameInfo *game = TheLAN->GetMyGame();
+	out += ",\"room\":{\"name\":";
+	lanJson( out, game->getName() );
+	lanMember( out, "host", game->amIHost(), TRUE );
+	LanControl_appendRoom( out, game );
+	const GameSlot *mine = game->getConstSlot( max( 0, game->getLocalSlotNum() ) );
+	lanMember( out, "startEnabled", game->amIHost() ? !TheLAN->isStarting() : !mine->isAccepted(), TRUE );
+	out += ",\"chat\":[";
 	std::vector<UnicodeString> lines;
 	if (listboxChatWindowLanGame)
 		for (Int row = 0; row < GadgetListBoxGetNumEntries( listboxChatWindowLanGame ); ++row)

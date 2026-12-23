@@ -33,6 +33,7 @@
 
 #include "Common/ArchiveFileSystem.h"
 #include "Common/CommandLine.h"
+#include "Common/ControlServer.h"
 #include "Common/CRCDebug.h"
 #include "Common/file.h"
 #include "Common/LocalFileSystem.h"
@@ -2303,7 +2304,6 @@ Int parseResDrillKeep(char *args[], int)
 	 run programs on this machine. */
 Int parseControlPort(char *args[], int num)
 {
-	const Int CONTROL_DEFAULT_PORT = 8787;
 	if (TheWritableGlobalData)
 	{
 		TheWritableGlobalData->m_controlPort = CONTROL_DEFAULT_PORT;

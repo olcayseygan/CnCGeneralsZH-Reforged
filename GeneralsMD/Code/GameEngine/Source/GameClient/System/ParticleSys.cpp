@@ -41,6 +41,7 @@
 #include "Common/GameState.h"
 #include "Common/INI.h"
 #include "Common/PerfTimer.h"
+#include "Common/Prefetch.h"
 #include "Common/JobSystem.h"
 #include "Common/ThingFactory.h"
 #include "Common/GameLOD.h"
@@ -1575,6 +1576,7 @@ ParticleSystem::ParticleSystem( const ParticleSystemTemplate *sysTemplate,
 	m_rodeObject = FALSE;
 	m_attachedObjectDrawableForDraw = INVALID_DRAWABLE_ID;
 	m_attachTakenFrame = 0xFFFFFFFFu;
+	m_restFrame = 0xFFFFFFFFu;
 	m_attachFound = FALSE;
 	m_attachShrouded = FALSE;
 	m_attachWindOffsetSet = FALSE;
@@ -1864,6 +1866,9 @@ void ParticleSystem::setSaveable(Bool b)
 // ------------------------------------------------------------------------------------------------
 void ParticleSystem::start( void )
 {
+	// one that rested has not followed what it rides on, so its first burst is not spread from where it was
+	if (isIdle())
+		m_isFirstPos = true;
 	m_isStopped = false;
 }
 
@@ -2590,11 +2595,28 @@ const ParticleInfo *ParticleSystem::generateParticleInfo( Int particleNum, Int p
 }
 
 // ------------------------------------------------------------------------------------------------
+Bool ParticleSystem::isIdle( void ) const
+{
+	return m_isStopped && m_particleCount == 0 && m_isForever && !m_isDestroyed && m_delayLeft == 0
+			&& m_groundShadow == NULL && getGpuLifetimeLeft() == 0
+			&& m_windMotion == ParticleSystemInfo::WIND_MOTION_NOT_USED && isUpdateIndependent();
+}
+
+// ------------------------------------------------------------------------------------------------
 /** Update this particle system, potentially generating new particles */
 // ------------------------------------------------------------------------------------------------
 void ParticleSystem::takeAttachForUpdate( Int localPlayerIndex )
 {
-	m_attachTakenFrame = TheGameLogic->getFrame();
+	// An idle one is updated every REST_FRAMES frames alone, to end once what it rides on is gone.  A
+	// battle of ten thousand units holds nine thousand systems, and most of them are idle.
+	const UnsignedInt REST_FRAMES = 8;
+	const UnsignedInt logicFrame = TheGameLogic->getFrame();
+	if (isIdle() && (logicFrame + (UnsignedInt)m_systemID) % REST_FRAMES != 0)
+	{
+		m_restFrame = logicFrame;
+		return;
+	}
+	m_attachTakenFrame = logicFrame;
 	m_attachFound = FALSE;
 	m_attachShrouded = FALSE;
 	m_attachWindOffsetSet = FALSE;
@@ -4367,11 +4389,13 @@ void ParticleSystemManager::reset( void )
 		m_shells[ i ]->deleteInstance();
 	m_shells.clear();
 
-	while (getParticleSystemCount()) {
-		if (m_allParticleSystemList.front()) {
-			m_allParticleSystemList.front()->deleteInstance();
-		}
+	for (size_t place = 0; place < m_allParticleSystemList.size(); ++place)
+	{
+		if (m_allParticleSystemList[ place ])
+			m_allParticleSystemList[ place ]->deleteInstance();
 	}
+	m_allParticleSystemList.clear();
+	m_listGaps = 0;
 
 	// sanity, our lists must be empty!!
 	for( Int i = 0; i < NUM_PARTICLE_PRIORITIES; ++i )
@@ -4484,12 +4508,29 @@ void ParticleSystemManager::takeReadsForUpdate( void )
 {
 	if (m_lastLogicFrameUpdate == TheGameLogic->getFrame())
 		return;
-	for (ParticleSystemListIt it = m_allParticleSystemList.begin(); it != m_allParticleSystemList.end(); ++it)
+	for (size_t place = 0; place < m_allParticleSystemList.size(); ++place)
 	{
-		ParticleSystem *sys = *it;
+		ParticleSystem *sys = m_allParticleSystemList[ place ];
 		if (sys && (sys->m_attachedToDrawableID || sys->m_attachedToObjectID))
 			sys->takeAttachForUpdate( m_localPlayerIndex );
 	}
+}
+
+void ParticleSystemManager::closeListGaps( void )
+{
+	if (m_listGaps * 4 < m_allParticleSystemList.size())
+		return;
+	size_t kept = 0;
+	for (size_t place = 0; place < m_allParticleSystemList.size(); ++place)
+	{
+		if (ParticleSystem *sys = m_allParticleSystemList[ place ])
+		{
+			sys->m_managerPlace = kept;
+			m_allParticleSystemList[ kept++ ] = sys;
+		}
+	}
+	m_allParticleSystemList.resize( kept );
+	m_listGaps = 0;
 }
 
 DECLARE_PERF_TIMER(ParticleSystemManager)
@@ -4524,11 +4565,14 @@ void ParticleSystemManager::update( void )
 	// the emissions rather than before the next one, which only matters at the particle cap.  With a
 	// hundred thousand particles the particles were most of the update.
 	m_independentUpdates.clear();
-	for(ParticleSystemListIt it = m_allParticleSystemList.begin(); it != m_allParticleSystemList.end();)
+	closeListGaps();
+	const size_t SYSTEMS_AHEAD = 8;
+	for (size_t place = 0; place < m_allParticleSystemList.size(); ++place)
 	{
-		sys = (*it);
-		++it;
-		if (!sys) {
+		if (place + SYSTEMS_AHEAD < m_allParticleSystemList.size() && m_allParticleSystemList[ place + SYSTEMS_AHEAD ])
+			prefetchLine( &m_allParticleSystemList[ place + SYSTEMS_AHEAD ]->m_restFrame );
+		sys = m_allParticleSystemList[ place ];
+		if (!sys || sys->isResting( m_lastLogicFrameUpdate )) {
 			continue;
 		}
 
@@ -4788,14 +4832,10 @@ void ParticleSystemManager::destroyAttachedSystems( Object *obj )
 		LOGIC_CENSUS( CENSUS_PARTICLES );
 
 		// iterate through all systems
-		ParticleSystem *system = NULL;
-
-		for( ParticleSystemListIt it = m_allParticleSystemList.begin();
-				 it != m_allParticleSystemList.end();
-				 ++it )
+		for( size_t place = 0; place < m_allParticleSystemList.size(); ++place )
 		{
 
-			system = *it;
+			ParticleSystem *system = m_allParticleSystemList[ place ];
 			if( system == NULL )
 				continue;
 
@@ -4880,8 +4920,8 @@ void ParticleSystemManager::friend_addParticleSystem( ParticleSystem *particleSy
 		m_windowSystems.push_back(particleSystemToAdd);
 		return;
 	}
+	particleSystemToAdd->m_managerPlace = m_allParticleSystemList.size();
 	m_allParticleSystemList.push_back(particleSystemToAdd);
-	particleSystemToAdd->m_managerListIt = --m_allParticleSystemList.end();
 	m_allParticleSystemMap[ particleSystemToAdd->getSystemID() ] = particleSystemToAdd;
 	++m_particleSystemCount;
 }
@@ -4900,7 +4940,7 @@ void ParticleSystemManager::friend_fileWindowSystems( void )
 // ------------------------------------------------------------------------------------------------
 void ParticleSystemManager::friend_removeParticleSystem( ParticleSystem *particleSystemToRemove )
 {
-	// The constructor filed it and only the destructor calls this, so the iterator is ours and
+	// The constructor filed it and only the destructor calls this, so the place is ours and
 	// still good; EA scanned the whole list for it on every single system that died.
 	std::vector<ParticleSystem *>::iterator unfiled = std::find( m_windowSystems.begin(), m_windowSystems.end(), particleSystemToRemove );
 	if (unfiled != m_windowSystems.end())
@@ -4908,7 +4948,8 @@ void ParticleSystemManager::friend_removeParticleSystem( ParticleSystem *particl
 		m_windowSystems.erase( unfiled );
 		return;
 	}
-	m_allParticleSystemList.erase( particleSystemToRemove->m_managerListIt );
+	m_allParticleSystemList[ particleSystemToRemove->m_managerPlace ] = NULL;
+	++m_listGaps;
 	m_allParticleSystemMap.erase( particleSystemToRemove->getSystemID() );
 	--m_particleSystemCount;
 }
@@ -5007,12 +5048,13 @@ void ParticleSystemManager::xfer( Xfer *xfer )
 	{
 
 		// iterate each particle system
-		ParticleSystemListIt it;
-		for( it = m_allParticleSystemList.begin(); it != m_allParticleSystemList.end(); ++it )
+		for( size_t place = 0; place < m_allParticleSystemList.size(); ++place )
 		{
-			systemCount--;
 			// get system
-			system = *it;
+			system = m_allParticleSystemList[ place ];
+			if( system == NULL )
+				continue;
+			systemCount--;
 
 			// ignore destroyed systems and non-saveable systems
 			if( system->isDestroyed() == TRUE || system->isSaveable() == FALSE )	{
@@ -5118,8 +5160,8 @@ void ParticleSystemDebugDisplay( DebugDisplayInterface *dd, void *, FILE *fp )
 	dd->printf( "Total Particles (On Screen): %d\n", TheParticleSystemManager->getOnScreenParticleCount());
 	dd->printf( "Total Particle Systems: %d\n", TheParticleSystemManager->getParticleSystemCount() );
 
-	ParticleSystemManager::ParticleSystemList list = TheParticleSystemManager->getAllParticleSystems();
-	ParticleSystemManager::ParticleSystemList::iterator it;
+	const ParticleSystemManager::ParticleSystemList &list = TheParticleSystemManager->getAllParticleSystems();
+	ParticleSystemManager::ParticleSystemList::const_iterator it;
 
 	std::map<AsciiString, Int> templateMap;
 	std::map<AsciiString, Int> templateMapParticleCount;
@@ -5129,6 +5171,8 @@ void ParticleSystemDebugDisplay( DebugDisplayInterface *dd, void *, FILE *fp )
 
 	for ( it = list.begin(); it != list.end(); ++it )
 	{
+		if (*it == NULL)
+			continue;
 		AsciiString templateName = (*it)->getTemplate()->getName();
 		templateMapIt = templateMap.find(templateName);
 		if (templateMapIt == templateMap.end())

@@ -745,6 +745,7 @@ AIStateMachine::AIStateMachine( Object *obj, AsciiString name ) : StateMachine( 
 	defineState( AI_DEAD,												newInstance(AIDeadState)( this ), AI_IDLE, AI_IDLE );
 	defineState( AI_DOCK,												newInstance(AIDockState)( this ), AI_IDLE, AI_IDLE );
 	defineState( AI_ENTER,											newInstance(AIEnterState)( this ), AI_IDLE, AI_IDLE );
+	defineState( AI_FETCH_PASSENGER,						newInstance(AIFetchPassengerState)( this ), AI_IDLE, AI_IDLE );
 	defineState( AI_EXIT,												newInstance(AIExitState)( this ), AI_IDLE, AI_IDLE );
 	defineState( AI_EXIT_INSTANTLY,							newInstance(AIExitInstantlyState)( this ), AI_IDLE, AI_IDLE );
 	defineState( AI_GUARD,											newInstance(AIGuardState)( this ), AI_IDLE, AI_IDLE );
@@ -4440,6 +4441,14 @@ Bool AIAttackMoveToState::scansOnlyInReach( UnsignedInt now )
 }
 
 //----------------------------------------------------------------------------------------------------------
+/** For a job: no fight is on, and this frame's scan is not due or has met nobody already. */
+Bool AIAttackMoveToState::onlyMovesThisFrame( UnsignedInt now ) const
+{
+	return m_frameToSleepUntil < now && m_attackMoveMachine->isInIdleState()
+		&& (now < m_frameToScanOn || getMachineOwner()->getAI()->foundNobodyAhead());
+}
+
+//----------------------------------------------------------------------------------------------------------
 /** The next frame of this unit's own turn to scan.  Soldiers all look on the frame of their order, and
 	* counting on from that look had six thousand of them search together every sixth frame of the march. */
 static UnsignedInt nextAttackMoveScan( const Object *owner, UnsignedInt now )
@@ -4543,7 +4552,12 @@ StateReturnType AIAttackMoveToState::update()
 		}
 
 		UnsignedInt now = TheGameLogic->getFrame();
-		if (now >= m_frameToScanOn)
+		if (now >= m_frameToScanOn && ai->takeNobodyAhead())
+		{
+			m_frameToScanOn = nextAttackMoveScan(owner, now);
+			m_reengageGoalDistSqr = 0.0f;		// only one who owes no progress looks all round
+		}
+		else if (now >= m_frameToScanOn)
 		{
 			m_frameToScanOn = nextAttackMoveScan(owner, now);
 			// Scan on our own clock rather than the unit's idle mood clock (seconds apart, long
@@ -7877,6 +7891,57 @@ StateReturnType AIEnterState::update()
 	}
 
 	return code;
+}
+
+//----------------------------------------------------------------------------------------------------------
+//----------------------------------------------------------------------------------------------------------
+//----------------------------------------------------------------------------------------------------------
+
+/** How much ground a fetched passenger may still have to cover between the two hulls: two cells, about what
+		the nearest free cell leaves between him and a transport that has driven right up to him. */
+static const Real FETCH_REACH = 2.0f * PATHFIND_CELL_SIZE_F;
+
+//----------------------------------------------------------------------------------------------------------
+Bool AIFetchPassengerState::isBeside( const Object *transport, const Object *passenger )
+{
+	if( transport->isKindOf( KINDOF_AIRCRAFT ) && transport->isAirborneTarget() )
+		return FALSE;
+	return ThePartitionManager->getDistanceSquared( transport, passenger, FROM_BOUNDINGSPHERE_2D ) <= sqr( FETCH_REACH );
+}
+
+//----------------------------------------------------------------------------------------------------------
+StateReturnType AIFetchPassengerState::onEnter()
+{
+	const Object *passenger = getMachineGoalObject();
+	if( passenger == NULL )
+		return STATE_FAILURE;
+
+	setAdjustsDestination( true );
+	m_goalPosition = *passenger->getPosition();
+	return AIInternalMoveToState::onEnter();
+}
+
+//----------------------------------------------------------------------------------------------------------
+StateReturnType AIFetchPassengerState::update()
+{
+	Object *transport = getMachineOwner();
+	Object *passenger = getMachineGoalObject();
+	const CommandSourceType cmdSource = transport->getAI()->getLastCommandSource();
+	// killed, captured, picked up by something else, or the last seat went to another on the way
+	if( passenger == NULL || passenger->isEffectivelyDead() || passenger->isContained()
+			|| passenger->getControllingPlayer() != transport->getControllingPlayer()
+			|| !TheActionManager->canEnterObject( passenger, transport, cmdSource, CHECK_CAPACITY ) )
+		return STATE_FAILURE;
+
+	// he may be walking somewhere
+	m_goalPosition = *passenger->getPosition();
+	const StateReturnType driven = AIInternalMoveToState::update();
+	if( driven == STATE_FAILURE || ( driven == STATE_CONTINUE && !isBeside( transport, passenger ) ) )
+		return driven;
+
+	// a helicopter lands for him from here on: ChinookAIUpdate::update
+	passenger->getAI()->aiEnter( transport, cmdSource );
+	return STATE_SUCCESS;
 }
 
 //----------------------------------------------------------------------------------------------------------

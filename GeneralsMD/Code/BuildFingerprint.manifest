@@ -1355,6 +1355,7 @@ Data/Scenarios/trailer_clash.txt
 Data/Scenarios/trailer_corridor.txt
 Data/Scenarios/trailer_fourway.txt
 Data/Scenarios/trailer_intro.txt
+Data/Scenarios/transportfetch.txt
 Data/Scenarios/truckredirect.txt
 Data/Scenarios/tunnelattack.txt
 Data/Scenarios/tunnelcapture.txt
@@ -2146,6 +2147,7 @@ GameEngine/Include/GameNetwork/NetworkDefs.h
 GameEngine/Include/GameNetwork/NetworkInterface.h
 GameEngine/Include/GameNetwork/NetworkUtil.h
 GameEngine/Include/GameNetwork/Online/OnlineConnection.h
+GameEngine/Include/GameNetwork/Online/OnlineControl.h
 GameEngine/Include/GameNetwork/Online/OnlineProfile.h
 GameEngine/Include/GameNetwork/Online/OnlineQueues.h
 GameEngine/Include/GameNetwork/Online/OnlineSession.h
@@ -2854,6 +2856,7 @@ GameEngine/Source/GameNetwork/Network.cpp
 GameEngine/Source/GameNetwork/NetworkUtil.cpp
 GameEngine/Source/GameNetwork/Online/OnlineBuddy.cpp
 GameEngine/Source/GameNetwork/Online/OnlineConnection.cpp
+GameEngine/Source/GameNetwork/Online/OnlineControl.cpp
 GameEngine/Source/GameNetwork/Online/OnlinePeer.cpp
 GameEngine/Source/GameNetwork/Online/OnlineProfile.cpp
 GameEngine/Source/GameNetwork/Online/OnlineStats.cpp

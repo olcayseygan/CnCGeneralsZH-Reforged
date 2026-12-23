@@ -3288,6 +3288,17 @@ void BaseHeightMapRenderObjClass::renderShoreLines(CameraClass *pCamera)
 	ShaderClass::Invalidate();
 }
 
+/** Whether any of a shore tile can be on the screen.  The drawn stretch of the map is far wider than the
+	* view, and laying a tile the camera does not see costs what laying one it does.  A tile over and
+	* above its corners leaves room for the subdivided ground's own shape between them. */
+static Bool isShoreTileInView(const Real *corners, const CameraClass &camera)
+{
+	const Real lowest = min(min(corners[2], corners[5]), min(corners[8], corners[11]));
+	const Real highest = max(max(corners[2], corners[5]), max(corners[8], corners[11]));
+	const Vector3 centre(corners[0] + 0.5f*MAP_XY_FACTOR, corners[1] + 0.5f*MAP_XY_FACTOR, 0.5f*(lowest + highest));
+	return !camera.Cull_Sphere(SphereClass(centre, 2.0f*MAP_XY_FACTOR + 0.5f*(highest - lowest)));
+}
+
 /**Render parts of terrain that are along the coast line and have vertices directly under the
 water plane.  Applying a custom render to these polygons allows for a smoother land->water
 transition.  This version is exactly like the one above but optimized for the case where tiles
@@ -3408,6 +3419,11 @@ void BaseHeightMapRenderObjClass::renderShoreLinesSorted(CameraClass *pCamera)
 						if (tileY >= edgeY)
 							break;	//since tiles are x-sorted, there will not be any visible ones after this one.
 
+						if (!isShoreTileInView(shoreInfo->verts, *pCamera))
+						{	shoreInfo++;
+							continue;
+						}
+
 						if (vertexCount >= (DEFAULT_MAX_BATCH_SHORELINE_TILES*tileVerts))
 						{	lastRenderedTile=k;
 							goto flushVertexBuffer0;
@@ -3455,6 +3471,11 @@ flushVertexBuffer0:
 
 						if (tileX >= edgeX)
 							break;	//since tiles are x-sorted, there will not be any visible ones after this one.
+
+						if (!isShoreTileInView(shoreInfo->verts, *pCamera))
+						{	shoreInfo++;
+							continue;
+						}
 
 						if (vertexCount >= (DEFAULT_MAX_BATCH_SHORELINE_TILES*tileVerts))
 						{	lastRenderedTile=k;

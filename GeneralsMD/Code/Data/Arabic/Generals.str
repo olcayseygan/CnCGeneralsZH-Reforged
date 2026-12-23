@@ -18857,6 +18857,26 @@ CONTROLBAR:ToolTipEvacuateAt
 "الذهاب إلى المكان المختار وإنزال كل الوحدات\nAlt أو ضغطة ثانية: الإنزال هنا"
 END
 
+CONTROLBAR:ToolTipEvacuateHere
+"إنزال كل الوحدات هنا\nAlt : اختيار مكان الإنزال"
+END
+
+GUI:EvacuateOrder
+"الإخلاء"
+END
+
+GUI:EvacuateOrder0
+"السؤال عن مكان"
+END
+
+GUI:EvacuateOrder1
+"في المكان نفسه"
+END
+
+OPTIONTIP:EvacuateOrder
+"ما يفعله زر الإخلاء في مركبة النقل: السؤال عن مكان والذهاب إليه لإنزال الركاب، أو إنزال الجميع حيث تقف المركبة. مع Alt يحدث العكس."
+END
+
 GUI:OptionsTabWater
 "الماء"
 END

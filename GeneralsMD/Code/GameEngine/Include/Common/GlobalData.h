@@ -560,6 +560,7 @@ public:
 	Bool m_screenFlashes;					///< "ScreenFlashes": a map script may flash the screen white, its lightning (client only)
 	Int m_dragTolerance;				///< pixels the pointer may travel with a button held before the press is a drag; replaces Mouse.ini's DragTolerance
 	Bool m_formationDrag;				///< with the move, attack move or guard key armed, a left drag spreads the selection along the line drawn
+	Int m_evacuateOrder;				///< "EvacuateOrder": EVACUATE_* (OptionsCatalog.h), whether a transport's Evacuate asks for a spot; client only
 	Bool m_buildWithoutWorker;			///< with nothing selected the command bar shows a builder's buildings; off, an empty bar as 1.04 had it
 	Bool m_chromaLighting;				///< put the state of the match on Razer hardware
 	Int m_menuTransitionSpeed;			///< percent of the authored speed the menus slide and fade at; 100 = as drawn

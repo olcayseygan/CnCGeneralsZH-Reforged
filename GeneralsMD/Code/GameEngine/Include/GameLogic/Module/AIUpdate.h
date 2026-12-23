@@ -42,6 +42,7 @@
 
 class AIGroup;
 class AIStateMachine;
+struct AttackPathRequest;
 class AttackPriorityInfo;
 class CrowdCorridor;
 class DamageInfo;
@@ -285,6 +286,7 @@ protected:
 	virtual void privateGetHealed( Object *healDepot, CommandSourceType cmdSource );		///< get healed at heal depot
 	virtual void privateGetRepaired( Object *repairDepot, CommandSourceType cmdSource );///< get repaired at repair depot
 	virtual void privateEnter( Object *obj, CommandSourceType cmdSource );							///< enter the given object
+	virtual void privateFetchPassenger( Object *passenger, CommandSourceType cmdSource );	///< go to the given object and take it in
 	virtual void privateDock( Object *obj, CommandSourceType cmdSource );							///< get near given object and wait for enter clearance
 	virtual void privateExit( Object *objectToExit, CommandSourceType cmdSource );			///< get out of this Object
 	virtual void privateExitInstantly( Object *objectToExit, CommandSourceType cmdSource );			///< get out of this Object this frame
@@ -360,6 +362,7 @@ public:
 
 	// AI Interface implementation -----------------------------------------------------------------------
 	virtual Bool isIdle() const;
+	virtual Bool isHoldingOrder() const { return FALSE; }	///< an order waits for something the unit has to finish first, as a landing Chinook's does
 	virtual Bool isAttacking() const;
 	virtual Bool isClearingMines() const;
 	virtual Bool isTaxiingToParking() const { return FALSE; } //only applies to jets interacting with runways.
@@ -487,11 +490,14 @@ public:
 private:
 	Bool computePath( PathfindServicesInterface *pathfinder, Coord3D *destination );	///< computes path to destination, returns false if no path
 	Bool computeAttackPath(PathfindServicesInterface *pathfinder,  const Object *victim, const Coord3D* victimPos );	///< computes path to attack the current target, returns false if no path
+	Bool attackPathFlies( void ) const;
+	Coord3D attackPathTarget( const Object *victim, const Coord3D *victimPos ) const;
 #ifdef ALLOW_SURRENDER
 	void doSurrenderUpdateStuff();
 #endif
 
 public:
+	Bool describeAttackPath( AttackPathRequest &request ) const;	///< the attack path its turn in the queue will ask for; FALSE for none
 	void doPathfind( PathfindServicesInterface *pathfinder ); 
 	void requestPath( Coord3D *destination, Bool isGoalDestination );	///< Queues a request to pathfind to destination.
 	void requestAttackPath( ObjectID victimID, const Coord3D* victimPos );	///< computes path to attack the current target, returns false if no path
@@ -585,6 +591,12 @@ public:
 	/** What processCollision would do, for two living units. It only reads: PartitionManager's jobs ask it,
 		so a touch that changes nothing never reaches the logic thread. */
 	TouchEffect getTouchEffect(Object *other) const;
+	/// the AI's part of Object::isOrdinaryInCrowd
+	Bool isOrdinaryInCrowd() const;
+	void prefetchCrowdFields() const;				///< what isOrdinaryInCrowd and isMoving read
+	/** Two units going nowhere, dx and dy apart, leave each other where they are. radii is both bounding
+		circles' together, which counts between two vehicles only. */
+	static Bool standApart(Real dx, Real dy, Bool betweenVehicles, Real radii);
 	/// a touch that does no more than turn the unit aside or hold it up, as a job worked it out
 	struct LightTouch
 	{
@@ -629,7 +641,7 @@ public:
 	Bool hasHigherPathPriority(const AIUpdateInterface *otherAI) const;
 	void setFinalPosition(const Coord3D *pos) { m_finalPosition = *pos; m_doFinalPosition = false;}
 
-	virtual void prepareUpdate();						///< asks the flow field where the unit will steer for, and looks at the crowd round it
+	virtual void prepareUpdate();						///< asks the flow field where the unit will steer for, and looks at the crowd round it and for a target
 	virtual void prefetchUpdate(Int step) const;
 	virtual void runAhead();								///< the whole update but for the turrets, for a unit marching on undisturbed
 	void prefetchGroundMovement() const;		///< what Pathfinder::updatePos reads of a unit its physics moved
@@ -707,6 +719,11 @@ public:
 	Bool looksForTurretTargetOnTheWay() const;
 	/** findClosestEnemy for scan, with its arc filter; job is NULL on the logic thread. */
 	Object *runMoodScan( const MoodScan &scan, AI::ScanJob *job );
+	/** This frame's attack move scan ran ahead with nobody shooting at us, looked all round and met nobody, not
+		even one the fog might hide: that question is asked again on the logic thread. */
+	Bool foundNobodyAhead() const;
+	/// ... and if so it is the scan's answer, with the mood clock set on as getNextMoodTarget would have
+	Bool takeNobodyAhead();
 	/** This frame's place in the mood searches run ahead, or a frame that is not now. */
 	UnsignedInt		m_moodBatchFrame;
 	Int						m_moodBatchIndex;
@@ -902,6 +919,7 @@ private:
 	Int takeCrowdLane();
 	void scanCrowd( Int sample );
 	void scanCrowdAhead();
+	void searchMoodAhead();
 	Bool isCrowdScanDue() const;
 
 	/// throw the measured band away; the next frame that needs one measures the new route

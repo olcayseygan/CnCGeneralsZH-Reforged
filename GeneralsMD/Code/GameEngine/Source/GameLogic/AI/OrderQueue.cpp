@@ -112,7 +112,8 @@ ObjectID QueuedOrder::getTargetID( void ) const
 	if( m_type == GameMessage::MSG_DO_SPECIAL_POWER_AT_LOCATION || m_type == GameMessage::MSG_DO_WEAPON_AT_LOCATION )
 		return INVALID_ID;
 
-	// MSG_ENTER names the selection first, as INVALID_ID, and what to climb into second
+	// MSG_ENTER names the selection first, as INVALID_ID, and what to climb into second.  A transport's
+	// (OrderQueue::isFetch) names the passenger it goes for first
 	for( size_t i = 0; i < m_args.size(); i++ )
 	{
 		if( m_argTypes[ i ] == ARGUMENTDATATYPE_OBJECTID && m_args[ i ].objectID != INVALID_ID )
@@ -281,6 +282,16 @@ static Bool OrderQueue_isUnloading( const Object *obj )
 }
 
 //-------------------------------------------------------------------------------------------------
+/** Is passenger on its way into transport?  A transport that went to fetch it stands idle, or lands,
+	* while it climbs in. */
+//-------------------------------------------------------------------------------------------------
+static Bool OrderQueue_isBoarding( Object *passenger, const Object *transport )
+{
+	AIUpdateInterface *ai = passenger->getAIUpdateInterface();
+	return ai != NULL && ai->getCurrentStateID() == AI_ENTER && ai->getGoalObject() == transport;
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Is this unit busy with an order the player gave?  A fight it picked for itself while standing
 	* about is not one: the group is done, and the next order takes it off that fight.  Nor is a
 	* guard, which never ends.  A fight an attack move stopped for is the order itself, though it
@@ -297,6 +308,11 @@ static Bool OrderQueue_isWorking( const Object *obj, const AIUpdateInterface *ai
 	// half-built structure.  The query only reads the task table, so the cast changes nothing.
 	const DozerAIInterface *dozer = ai->getDozerAIInterface();
 	if( dozer != NULL && const_cast<DozerAIInterface *>( dozer )->isAnyTaskPending() )
+		return TRUE;
+
+	// a Chinook takes off or lands on the AI's own order with the player's in its pocket, and a queued
+	// one handed over now would replace it
+	if( ai->isHoldingOrder() )
 		return TRUE;
 
 	if( ai->isIdle() )
@@ -583,6 +599,13 @@ Bool OrderQueue::isTerminal( GameMessage::Type type )
 }
 
 //-------------------------------------------------------------------------------------------------
+Bool OrderQueue::isFetch( const GameMessage *msg )
+{
+	return msg->getType() == GameMessage::MSG_ENTER && msg->getArgumentCount() > 2
+		&& msg->getArgumentDataType( 2 ) == ARGUMENTDATATYPE_BOOLEAN && msg->getArgument( 2 )->boolean;
+}
+
+//-------------------------------------------------------------------------------------------------
 const OrderChain *OrderQueue::findChain( ObjectID id ) const
 {
 	for( OrderChainList::const_iterator it = m_chains.begin(); it != m_chains.end(); ++it )
@@ -642,8 +665,9 @@ Bool OrderQueue::takeMessage( GameMessage *msg, AIGroup *selected, Player *owner
 		releaseUnits( ids );
 
 		// a guard, a hold or a shot at the ground given without shift is a post all the same, and a
-		// shift click behind it is turned away like one behind a queued guard
-		if( isTerminal( msg->getType() ) )
+		// shift click behind it is turned away like one behind a queued guard.  A fetch is a step from the
+		// start, so a shift click made while the passenger climbs in waits for him (isStepOver)
+		if( isTerminal( msg->getType() ) || isFetch( msg ) )
 			addChain( msg, ids );
 		return FALSE;
 	}
@@ -952,12 +976,9 @@ Bool OrderQueue::isStepOver( OrderChain& chain, Player *owner )
 		&& ( activeType == GameMessage::MSG_DO_ATTACK_OBJECT || activeType == GameMessage::MSG_DO_FORCE_ATTACK_OBJECT );
 
 	const ObjectID targetID = chain.m_active.getTargetID();
-	if( targetID != INVALID_ID )
-	{
-		const Object *target = TheGameLogic->findObjectByID( targetID );
-		if( target == NULL || target->isEffectivelyDead() )
-			return TRUE;
-	}
+	Object *target = targetID != INVALID_ID ? TheGameLogic->findObjectByID( targetID ) : NULL;
+	if( targetID != INVALID_ID && ( target == NULL || target->isEffectivelyDead() ) )
+		return TRUE;
 
 	// a post never ends by itself; the object it guards dying is the one way off it, above
 	if( isTerminal( chain.m_active.getType() ) )
@@ -999,7 +1020,8 @@ Bool OrderQueue::isStepOver( OrderChain& chain, Player *owner )
 			}
 		}
 
-		if( OrderQueue_isWorking( obj, ai ) || ai->hasTunnelTrip() )
+		const Bool isLoading = activeType == GameMessage::MSG_ENTER && target != NULL && OrderQueue_isBoarding( target, obj );
+		if( OrderQueue_isWorking( obj, ai ) || isLoading || ai->hasTunnelTrip() )
 			anyWorking = TRUE;
 		else if( jet != NULL )
 			anyReadyToGoAgain = TRUE;

@@ -38,6 +38,7 @@
 #include "Common/Xfer.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Module/SpyVisionUpdate.h"
+#include "GameLogic/PartitionManager.h"
 
 #ifdef _INTERNAL
 // for occasional debugging...
@@ -203,6 +204,8 @@ void SpyVisionUpdate::doActivationWork( Player *playerToSetFor, Bool setting )
 	if( setting == m_currentlyActive )
 		return;
 
+	// every unit of every enemy looks again: one at a time that was 40 to 135 ms with 32 players on the map
+	PartitionManager::LookBatch looks;
 	for (Int i=0; i < ThePlayerList->getPlayerCount(); ++i)
 	{
 		Player *player = ThePlayerList->getNthPlayer(i);

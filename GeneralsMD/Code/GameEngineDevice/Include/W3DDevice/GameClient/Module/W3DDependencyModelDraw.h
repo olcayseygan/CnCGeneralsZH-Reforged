@@ -63,6 +63,7 @@ public:
 	W3DDependencyModelDraw( Thing *thing, const ModuleData* moduleData );
 	// virtual destructor prototype provided by memory pool declaration
 	virtual void doDrawModule(const Matrix3D* transformMtx);
+	virtual Bool canDrawInJob() const { return FALSE; }		///< reads the bones and the look of what it rides on
 	virtual void notifyDrawModuleDependencyCleared( );///< if you were waiting for something before you drew, it's ready now
 	virtual void adjustTransformMtx(Matrix3D& mtx) const;
 	virtual Bool reactToTransformChangeInJob() { return FALSE; }	///< it stands on a bone of its container's model

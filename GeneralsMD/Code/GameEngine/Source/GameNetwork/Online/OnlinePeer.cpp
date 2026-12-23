@@ -49,6 +49,7 @@
 #include "GameNetwork/GUIUtil.h"
 #include "GameNetwork/GameSpy/ThreadUtils.h"
 #include "GameNetwork/NetworkInterface.h"
+#include "GameNetwork/Online/OnlineControl.h"
 #include "GameNetwork/Online/OnlineSession.h"
 #include "zhio.h"
 
@@ -1171,6 +1172,8 @@ void OnlineSession::dispatch( const OnlineMessage &m )
 			r.message.isPrivate = TRUE;
 		else if (!namesGame( m, gameId ) && !namesChatRoom( m, groupRoom ))
 			return;		// a room this player has left, said before the server took the room.leave
+		else
+			OnlineControl_heard( r.nick, m.getString( "text" ) );
 		peerResponse( r );
 	}
 	else if (t == "game")

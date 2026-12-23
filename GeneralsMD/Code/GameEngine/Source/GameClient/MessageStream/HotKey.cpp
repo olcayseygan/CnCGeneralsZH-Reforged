@@ -153,8 +153,8 @@ Bool HotKeyManager::strokePressesBar( Int key )
 	return !command;
 }
 
-// Alt and the Evacuate button's key empty a transport where it stands instead of asking where
-// (ControlBar::processCommandUI), so that chord is the bar's
+// Alt and the Evacuate button's key do the other of the button's two answers
+// (ControlBar::evacuateSelection), so that chord is the bar's
 static Bool isEvacuateButton( GameWindow *win )
 {
 	const CommandButton *command = win ? (const CommandButton *)GadgetButtonGetData( win ) : NULL;
@@ -229,8 +229,8 @@ GameMessageDisposition HotKeyTranslator::translateGameMessage(const GameMessage 
 		{
 			newModState |= ALT;
 		}
-		// Alt and the Evacuate button's key (barHoldsKey), whichever was let go first: the transport
-		// empties where it stands, as an Alt-click on the button does (ControlBar::processCommandUI)
+		// Alt and the Evacuate button's key (barHoldsKey), whichever was let go first: what an Alt-click
+		// on the button does (ControlBar::evacuateSelection)
 		if( barHeld && ( keyState & ( KEY_STATE_ALT | KEY_STATE_PRESSED_WITH_CTRL_ALT ) ) && !( keyState & KEY_STATE_CONTROL ) )
 		{
 			Bool pressable = FALSE;
@@ -238,9 +238,7 @@ GameMessageDisposition HotKeyTranslator::translateGameMessage(const GameMessage 
 				HotKeyManager::nameOf( HotKeyManager::typedLetter( (UnsignedByte)msg->getArgument(0)->integer ) ), &pressable ) : NULL;
 			if( pressable && isEvacuateButton( win ) )
 			{
-				TheInGameUI->setGUICommand( NULL );
-				pickAndPlayUnitVoiceResponse( TheInGameUI->getAllSelectedDrawables(), GameMessage::MSG_EVACUATE );
-				TheMessageStream->appendMessage( GameMessage::MSG_EVACUATE );
+				TheControlBar->evacuateSelection( TRUE );
 				AudioEventRTS buttonClick( "GUIClick" );
 				if( TheAudio )
 					TheAudio->addAudioEvent( &buttonClick );

@@ -152,6 +152,14 @@
 // side <faction|random|observer> | color <n|random> | team <n|none> | spot <n|random> | ready |
 // map <map> | option speed|cash|unitlimit|prorules|daynight|regrow <value> | start | leave.
 //
+// The console's `agent on [port]` opens this same socket in a game that was not started with -control, for
+// an agent (Claude, reinforcement_learning/claude_live.py) that plays the signed-in player's own seat.  It
+// then answers ping, format, mapinfo, observe, buildspot, cmd, chat and online alone, for the local seat
+// alone, and it is what lets cmd and observe into an online match: a classic custom game, never a rated one
+// (OnlineControl.h).  The others are told in the chat.  It closes with `agent off` or the sign-in.
+//
+// The online lobby and room: online status | list | say <words>, status in lan status's shape.
+//
 // format binary|json: how this connection gets observe and mapinfo, JSON until it asks.  Binary is one
 // WebSocket binary frame: a header naming its sections, a JSON section for the few things, and fixed-size
 // records for the many (a unit's record, a grid cell's byte); replyPacked in ControlServer.cpp and the
@@ -169,6 +177,11 @@
 #define __CONTROLSERVER_H_
 
 #include "Lib/BaseType.h"
+
+#include <string>
+
+class AsciiString;
+class UnicodeString;
 
 /** Accept connections, read commands, send replies.  Called once per engine pass. */
 extern void ControlServer_poll( void );
@@ -190,6 +203,25 @@ extern Bool ControlServer_drillMouseDown( void );
 
 /** Close the socket.  Called when the engine shuts down. */
 extern void ControlServer_shutdown( void );
+
+static const Int CONTROL_DEFAULT_PORT = 8787;
+
+/** The console's agent on: this socket for the signed-in player's own seat, on that port, or on -control's
+	  when it is up already.  FALSE, and why, when the account may not or the port is taken. */
+extern Bool ControlServer_openAgent( Int port, AsciiString *why );
+
+/** agent off.  A socket -control opened stays up, without the online matches. */
+extern void ControlServer_closeAgent( void );
+
+/** The port the agent answers on, 0 while it is closed. */
+extern Int ControlServer_agentPort( void );
+
+/** Whether a socket the console opened answers that command line. */
+extern Bool ControlServer_isAgentVerb( const char *command );
+
+/** A JSON string literal of text, for the replies other files build. */
+extern void ControlServer_appendJson( std::string &out, const char *text );
+extern void ControlServer_appendJson( std::string &out, const UnicodeString &text );
 
 /** The WebSocket handshake reply for a client key: SHA-1 of the key and the protocol's own GUID,
 	  base64'd.  Public because it is the one piece of this file that can be tested without a socket,

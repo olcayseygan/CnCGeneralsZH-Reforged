@@ -108,6 +108,7 @@ public:
 	virtual void setForceWantingState(Bool v);	///< a player's Combat Chinook is never pushed into gathering
 
 	virtual Bool isIdle() const;
+	virtual Bool isHoldingOrder() const { return m_hasPendingCommand; }
 
 	const ChinookAIUpdateModuleData* friend_getData() const { return getChinookAIUpdateModuleData(); }
 	void friend_setFlightStatus(ChinookFlightStatus a) { m_flightStatus = a; }

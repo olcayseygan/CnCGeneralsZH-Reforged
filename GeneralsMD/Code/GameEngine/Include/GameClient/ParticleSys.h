@@ -69,11 +69,6 @@ enum ParticleSystemID : Int
 	INVALID_PARTICLE_SYSTEM_ID = 0
 };
 
-// The manager's master list of live systems.  It lives out here so that a ParticleSystem can hold
-// its own position in it and unlink itself in constant time instead of making the manager scan.
-typedef std::list<ParticleSystem*> ParticleSystemPtrList;
-typedef ParticleSystemPtrList::iterator ParticleSystemPtrListIt;
-
 #define MAX_VOLUME_PARTICLE_DEPTH ( 16 )
 #define DEFAULT_VOLUME_PARTICLE_DEPTH ( 0 )//The Default is not to do the volume thing!
 #define OPTIMUM_VOLUME_PARTICLE_DEPTH ( 6 )
@@ -867,6 +862,11 @@ public:
 		* rides on, taken at the sync point: the update then runs inside the overlap window, beside a tick
 		* that moves the object and writes its drawable's transform. */
 	void takeAttachForUpdate( Int localPlayerIndex );
+	/** Stopped, with nothing in the air and nothing to count down: an update of it would only follow what
+		* it rides on.  Every tank holds two such systems for its treads' dust whether it drives or stands. */
+	Bool isIdle( void ) const;
+	/// takeAttachForUpdate left this logic frame's update out
+	Bool isResting( UnsignedInt logicFrame ) const { return m_restFrame == logicFrame; }
 	const Coord3D *getWindOriginOffset( void ) const { return m_attachWindOffsetSet ? &m_attachWindOffset : NULL; }
 	ObjectID getAttachedDrawableObjectForDraw( void ) const { return m_attachedDrawableObjectForDraw; }
 	void updateParticlesMark( void );			///< job-safe: integrate every particle and mark the ones that die
@@ -1074,7 +1074,7 @@ protected:
 
 	Shadow *					m_groundShadow;									///< client-only soft blob on the terrain, never xfered
 	friend class ParticleSystemManager;					///< it hands us our slot in its list and takes it back
-	ParticleSystemPtrListIt	m_managerListIt;					///< where we sit in the manager's master list, so it need not look
+	size_t						m_managerPlace;									///< where we sit in the manager's master list, so it need not look
 
 	UnsignedInt				m_particleCount;								///< current count of particles for this system
 	ParticleSystemID	m_systemID;											///< unique id given to this system from the particle system manager
@@ -1085,6 +1085,7 @@ protected:
 	DrawableID				m_attachedObjectDrawableForDraw;	///< that Object's drawable at the last update, for getStealthFade inside the overlap window
 	// takeAttachForUpdate's, client-only and never xfered
 	UnsignedInt				m_attachTakenFrame;							///< the logic frame it was taken on, 0xFFFFFFFF none
+	UnsignedInt				m_restFrame;										///< the logic frame it last rested through, 0xFFFFFFFF none
 	Bool							m_attachFound;									///< the drawable or object was there
 	Bool							m_attachShrouded;								///< and hidden from the local player
 	Bool							m_attachWindOffsetSet;
@@ -1155,8 +1156,9 @@ class ParticleSystemManager : public SubsystemInterface,
 
 public:
 
-	typedef ParticleSystemPtrList ParticleSystemList;
-	typedef ParticleSystemPtrListIt ParticleSystemListIt;
+	/// every system in the order it was made, NULL where one has gone since closeListGaps.  Walk it by
+	/// index: a system made during the walk joins its end.
+	typedef std::vector<ParticleSystem *> ParticleSystemList;
 	typedef std::hash_map< ParticleSystemID, ParticleSystem *, rts::hash<ParticleSystemID>, rts::equal_to<ParticleSystemID> > ParticleSystemIDMap;
 	typedef std::hash_map<AsciiString, ParticleSystemTemplate *, rts::hash<AsciiString>, rts::equal_to<AsciiString> > TemplateMap;
 
@@ -1280,7 +1282,11 @@ protected:
 
 	ParticleSystemID m_uniqueSystemID;					///< unique system ID to assign to each system created
 
+	/// the update's alone, before its walk: once a quarter of the places are empty, the systems move up in order
+	void closeListGaps( void );
+
 	ParticleSystemList m_allParticleSystemList;
+	size_t m_listGaps = 0;											///< the NULLs in it
 	ParticleSystemIDMap m_allParticleSystemMap;	///< the same systems, by id, so findParticleSystem() is not a scan
 
 	UnsignedInt m_particleCount;

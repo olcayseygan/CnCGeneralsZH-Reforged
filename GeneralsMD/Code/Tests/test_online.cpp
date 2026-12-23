@@ -20,9 +20,12 @@
 #include "Lib/WideCharFns.h"
 #include <map>
 #include "GameNetwork/Online/OnlineConnection.h"
+#include "GameNetwork/Online/OnlineControl.h"
 #include "GameNetwork/Online/OnlineProfile.h"
 #include "GameNetwork/Online/OnlineSession.h"
+#include "GameNetwork/GameSpy/PeerDefs.h"
 #include "GameNetwork/GameInfo.h"
+#include "Common/ControlServer.h"
 #include "GameNetwork/LANAPI.h"
 #include "GameNetwork/NetPlatform.h"
 #include "Common/InstallFiles.h"
@@ -46,8 +49,12 @@
 #else
 	#include <arpa/inet.h>
 	#include <netinet/in.h>
+	#include <sys/select.h>
 	#include <sys/socket.h>
+	#include <unistd.h>
 	typedef socklen_t TestSockLen;
+	typedef int SOCKET;
+	static int closesocket( SOCKET s ) { return close( s ); }
 #endif
 
 #include "mbedtls/ctr_drbg.h"
@@ -1866,6 +1873,95 @@ TEST(online_adapter_platform_on_hello_and_cards)
 	CHECK_EQ( OnlineBadgesOf( "Kim" ).supporter, 2 );
 	rig.feed( "{\"t\":\"stats\",\"id\":9,\"nick\":\"Kim\",\"wins\":5,\"losses\":2}" );
 	CHECK( OnlineBadgesOf( "Kim" ).admin );
+	rig.peerResponses();
+}
+
+/// what the agent's socket sends its client back, the server polled between tries; empty after two seconds
+static std::string agentAnswer( SOCKET client, const std::string &sent )
+{
+	send( client, sent.data(), (int)sent.size(), 0 );
+	for (int i = 0; i < 200; ++i)
+	{
+		ControlServer_poll();
+		fd_set readable;
+		FD_ZERO( &readable );
+		FD_SET( client, &readable );
+		timeval wait = { 0, 10000 };
+		char reply[ 4096 ];
+		if (select( (int)client + 1, &readable, NULL, NULL, &wait ) > 0)
+		{
+			const int received = (int)recv( client, reply, sizeof( reply ), 0 );
+			return std::string( reply, received > 0 ? received : 0 );
+		}
+	}
+	return std::string();
+}
+
+/// a client's text frame, masked with zeros
+static std::string agentFrame( const std::string &command )
+{
+	return std::string( "\x81" ) + (char)(0x80 | command.size()) + std::string( 4, '\0' ) + command;
+}
+
+/* The console's agent on, short of a match: nobody signed in and a plain account are turned away, an admin's
+	 opens the port, its client gets the agent's verbs and no other, the room's lines reach it, and the
+	 sign-out shuts the port. */
+TEST(the_agents_socket_is_an_admins_and_ends_with_the_sign_in)
+{
+	AdapterRig rig;
+	rig.login();
+	GlobalData *const globalData = NEW GlobalData;
+	GlobalData *const previousGlobalData = TheWritableGlobalData;
+	TheWritableGlobalData = globalData;
+	const Int FIRST_PORT = 18787, LAST_PORT = 18797;
+
+	AsciiString why;
+	CHECK( !ControlServer_openAgent( FIRST_PORT, &why ) );
+	CHECK( strstr( why.str(), "sign in" ) != NULL );
+
+	GameSpyInfoInterface *const previousInfo = TheGameSpyInfo;
+	TheGameSpyInfo = GameSpyInfoInterface::createNewGameSpyInfoInterface();
+	TheGameSpyInfo->setLocalName( "Tank" );
+	CHECK( !ControlServer_openAgent( FIRST_PORT, &why ) );
+	CHECK( strstr( why.str(), "admin" ) != NULL );
+	CHECK_EQ( ControlServer_agentPort(), 0 );
+
+	rig.feed( "{\"t\":\"stats\",\"id\":7,\"nick\":\"Tank\",\"wins\":5,\"losses\":2,\"badges\":\"a\"}" );
+	Int port = FIRST_PORT;
+	while (port < LAST_PORT && !ControlServer_openAgent( port, &why ))
+		++port;
+	CHECK_EQ( ControlServer_agentPort(), port );
+
+	const SOCKET client = socket( AF_INET, SOCK_STREAM, 0 );
+	sockaddr_in address;
+	memset( &address, 0, sizeof( address ) );
+	address.sin_family = AF_INET;
+	address.sin_port = htons( (unsigned short)port );
+	address.sin_addr.s_addr = htonl( INADDR_LOOPBACK );
+	CHECK_EQ( connect( client, (sockaddr *)&address, sizeof( address ) ), 0 );
+	CHECK( agentAnswer( client, "GET / HTTP/1.1\r\nUpgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n" ).find( "101" ) != std::string::npos );
+
+	CHECK( agentAnswer( client, agentFrame( "ping" ) ).find( "\"pong\":true" ) != std::string::npos );
+	CHECK( agentAnswer( client, agentFrame( "quit" ) ).find( "\"ok\":false" ) != std::string::npos );
+	CHECK( agentAnswer( client, agentFrame( "spawn 0 AmericaTankCrusader 1 9 9" ) ).find( "the agent answers" ) != std::string::npos );
+	CHECK( agentAnswer( client, agentFrame( "cmd 0 stop 1" ) ).find( "no match is running" ) != std::string::npos );
+
+	OnlineControl_heard( "Kim", "hi \"there\"" );
+	const std::string status = agentAnswer( client, agentFrame( "online status" ) );
+	CHECK( status.find( "\"screen\":\"shell\"" ) != std::string::npos );
+	CHECK( status.find( "\"name\":\"Tank\"" ) != std::string::npos );
+	CHECK( status.find( "\"[Kim] hi \\\"there\\\"\"]" ) != std::string::npos );	// last of the lines kept, other tests speak too
+	CHECK( agentAnswer( client, agentFrame( "online list" ) ).find( "not in the online lobby" ) != std::string::npos );
+
+	TheGameSpyInfo->setLocalName( "Kim" );
+	ControlServer_poll();
+	CHECK_EQ( ControlServer_agentPort(), 0 );
+	closesocket( client );
+
+	delete TheGameSpyInfo;
+	TheGameSpyInfo = previousInfo;
+	TheWritableGlobalData = previousGlobalData;
+	delete globalData;
 	rig.peerResponses();
 }
 

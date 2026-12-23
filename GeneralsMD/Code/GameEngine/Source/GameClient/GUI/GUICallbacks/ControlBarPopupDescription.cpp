@@ -73,6 +73,7 @@
 
 #include "Common/GlobalData.h"
 #include "Common/BuildAssistant.h"
+#include "Common/OptionsCatalog.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
 #include "Common/ProductionPrerequisite.h"
@@ -1084,10 +1085,11 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 			Object *selectedObject = draw ? draw->getObject() : NULL;
 			if( selectedObject )
 			{
-				// a vehicle transport's Evacuate asks where, and Alt empties it on the spot
-				// (ControlBar::processCommandUI); buildings keep EA's text
+				// a vehicle transport's Evacuate asks where or empties it on the spot, and Alt does the
+				// other (ControlBar::evacuateSelection); buildings keep EA's text
 				if( commandButton->getCommandType() == GUI_COMMAND_EVACUATE && AIGroup::unloadsWhereSent( selectedObject ) )
-					descrip = TheGameText->fetch( "CONTROLBAR:ToolTipEvacuateAt" );
+					descrip = TheGameText->fetch( TheGlobalData->m_evacuateOrder == EVACUATE_ON_THE_SPOT
+						? "CONTROLBAR:ToolTipEvacuateHere" : "CONTROLBAR:ToolTipEvacuateAt" );
 
 				//Special case: Append status of overcharge on China power plant.
 				if( commandButton->getCommandType() == GUI_COMMAND_TOGGLE_OVERCHARGE )

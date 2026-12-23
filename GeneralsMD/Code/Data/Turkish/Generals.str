@@ -19211,6 +19211,26 @@ CONTROLBAR:ToolTipEvacuateAt
 "Seçtiğiniz yere gidip tüm birliklere çıkma emri verin\nAlt veya tekrar basın: burada indir"
 END
 
+CONTROLBAR:ToolTipEvacuateHere
+"Tüm birliklere burada çıkma emri verin\nAlt: indirme yerini seçin"
+END
+
+GUI:EvacuateOrder
+"Tahliye"
+END
+
+GUI:EvacuateOrder0
+"Yeri Sor"
+END
+
+GUI:EvacuateOrder1
+"Olduğu Yerde"
+END
+
+OPTIONTIP:EvacuateOrder
+"Nakliye aracının Tahliye düğmesi ne yapsın: yeri sorup oraya gidip mi indirsin, yoksa herkesi durduğu yerde mi indirsin. Alt basılıyken diğerini yapar."
+END
+
 GUI:OptionsTabWater
 "Su"
 END

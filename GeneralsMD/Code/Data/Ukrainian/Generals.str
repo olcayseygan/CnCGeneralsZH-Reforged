@@ -17929,6 +17929,26 @@ CONTROLBAR:ToolTipEvacuateAt
 "Вирушити у вибрану точку й наказати всім підрозділам вийти\nAlt: висадити тут"
 END
 
+CONTROLBAR:ToolTipEvacuateHere
+"Наказати всім підрозділам вийти тут\nAlt: вибрати місце висадки"
+END
+
+GUI:EvacuateOrder
+"Евакуація"
+END
+
+GUI:EvacuateOrder0
+"Запитати де"
+END
+
+GUI:EvacuateOrder1
+"На місці"
+END
+
+OPTIONTIP:EvacuateOrder
+"Що робить евакуація в транспорту: запитати, куди їхати, і висадити там або висадити всіх просто на місці. З Alt він зробить навпаки."
+END
+
 GUI:OptionsTabWater
 "Вода"
 END

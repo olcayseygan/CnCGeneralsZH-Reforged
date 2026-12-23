@@ -1529,43 +1529,56 @@ GameMessage::Type CommandTranslator::createEnterMessage( Drawable *enter,
 /** Enter the other way round: with a transport, a bunker or anything else that holds units
 	* selected, a click on one of your own units that would fit in it puts that unit inside.  Every
 	* selected object has to be yours and hold others, the clicked unit yours, not selected and not
-	* inside something already, and the first selected container it has a seat in takes it. */
+	* inside something already, and the nearest selected container it has a seat in takes it. */
 //-------------------------------------------------------------------------------------------------
 static Drawable *boardingContainer( const Object *passenger )
 {
 	if( passenger == NULL || !passenger->isLocallyControlled() || passenger->isContained() )
 		return NULL;
 	Drawable *container = NULL;
+	Real nearestSquared = 0.0f;
 	const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
 	for( DrawableListCIt it = selected->begin(); it != selected->end(); ++it )
 	{
 		const Object *obj = (*it)->getObject();
 		if( obj == NULL || obj == passenger || !obj->isLocallyControlled() || obj->getContain() == NULL )
 			return NULL;
-		// ponytail: the first container with a seat, not the nearest; pick by distance if a mixed selection of transports wants it
-		if( container == NULL && TheActionManager->canEnterObject( passenger, obj, CMD_FROM_PLAYER, CHECK_CAPACITY ) )
+		if( !TheActionManager->canEnterObject( passenger, obj, CMD_FROM_PLAYER, CHECK_CAPACITY ) )
+			continue;
+		const Real dx = obj->getPosition()->x - passenger->getPosition()->x;
+		const Real dy = obj->getPosition()->y - passenger->getPosition()->y;
+		const Real distanceSquared = dx * dx + dy * dy;
+		if( container == NULL || distanceSquared < nearestSquared )
+		{
 			container = *it;
+			nearestSquared = distanceSquared;
+		}
 	}
 	return container;
 }
 
 //-------------------------------------------------------------------------------------------------
-/** MSG_ENTER orders the logic's selected group into its target (GameLogicDispatch), whatever its
-	* first argument says.  So the passenger is made the group for that one order and the selection
-	* the player is looking at goes straight back after it, all from this player and on the same
-	* frame, as any other selection change would. */
+/** A vehicle goes and picks the passenger up.  A building, a bunker, the railed ferry and a vehicle that
+	* cannot move now (a Battle Bus gone bunker, one under an EMP) has it walk over.
+	* MSG_ENTER orders the logic's selected group (GameLogicDispatch), so whichever of the two travels is
+	* made the group for that one order and the selection the player is looking at goes straight back
+	* after it, all from this player and on the same frame, as any other selection change would. */
 //-------------------------------------------------------------------------------------------------
 static void boardIntoContainer( Drawable *passenger, Drawable *container )
 {
-	DrawableList rider;
-	rider.push_back( passenger );
+	const Object *holder = container->getObject();
+	const Bool isFetched = holder->isKindOf( KINDOF_VEHICLE ) && holder->isMobile();
+	Drawable *traveller = isFetched ? container : passenger;
+
+	DrawableList speaker;
+	speaker.push_back( traveller );
 	PickAndPlayInfo info;
-	info.m_drawTarget = container;
-	pickAndPlayUnitVoiceResponse( &rider, GameMessage::MSG_ENTER, &info );
+	info.m_drawTarget = isFetched ? passenger : container;
+	pickAndPlayUnitVoiceResponse( &speaker, isFetched ? GameMessage::MSG_DO_MOVETO : GameMessage::MSG_ENTER, &info );
 
 	GameMessage *alone = TheMessageStream->appendMessage( GameMessage::MSG_CREATE_SELECTED_GROUP_NO_SOUND );
 	alone->appendBooleanArgument( TRUE );
-	alone->appendObjectIDArgument( passenger->getObject()->getID() );
+	alone->appendObjectIDArgument( traveller->getObject()->getID() );
 	// the shift mark evaluateContextCommand put down goes to the very next message the logic reads
 	// (OrderQueue::takeMessage), which is the group above; the enter needs its own
 	if( TheInGameUI->isInWaypointMode() )
@@ -1574,6 +1587,8 @@ static void boardIntoContainer( Drawable *passenger, Drawable *container )
 	GameMessage *enterMsg = TheMessageStream->appendMessage( GameMessage::MSG_ENTER );
 	enterMsg->appendObjectIDArgument( passenger->getObject()->getID() );
 	enterMsg->appendObjectIDArgument( container->getObject()->getID() );
+	if( isFetched )
+		enterMsg->appendBooleanArgument( TRUE );		// OrderQueue::isFetch
 
 	GameMessage *back = TheMessageStream->appendMessage( GameMessage::MSG_CREATE_SELECTED_GROUP_NO_SOUND );
 	back->appendBooleanArgument( TRUE );

@@ -847,6 +847,13 @@ private:
 	Int m_max;
 };
 
+/** The cells of a finished ground field, width cells wide, that lie a whole number of strides from origin inside
+	* window (both ends included), between two ground distances: nearest by the ground first, in row order among
+	* cells as far.  They are the cells a flood over the same ground hands out, read off the field instead of
+	* walked again.  cells gets y * width + x. */
+void aiCellsByGround( const std::vector<UnsignedShort> &field, Int width, const ICoord2D &origin, Int stride,
+											const IRegion2D &window, Int minDistance, Int maxDistance, std::vector<Int> *cells );
+
 /** The narrowest place on an enemy's road in, for the Turtle's line.  fromBase and fromThreat are
 	* ground fields over a grid width cells wide and cells long; a cell is on the road when the drive
 	* from the threat through it to the base is at most AI_CHOKE_SLACK_PERCENT of routeLength, and on
@@ -1571,6 +1578,7 @@ enum AICommandType	// Stored in save file, do not reorder/renumber.  jba.
 	AICMD_EVACUATE_INSTANTLY,
 	AICMD_EXIT_INSTANTLY,
 	AICMD_GUARD_RETALIATE,
+	AICMD_FETCH_PASSENGER,
 
 	AICMD_NUM_COMMANDS	// keep last
 };
@@ -1871,6 +1879,13 @@ public:
 		aiDoCommand(&parms);
 	}
 
+	inline void aiFetchPassenger( Object *passenger, CommandSourceType cmdSource )
+	{
+		AICommandParms parms(AICMD_FETCH_PASSENGER, cmdSource);
+		parms.m_obj = passenger;
+		aiDoCommand(&parms);
+	}
+
 	inline void aiDock( Object *obj, CommandSourceType cmdSource )
 	{
 		AICommandParms parms(AICMD_DOCK, cmdSource);
@@ -2092,6 +2107,7 @@ public:
 	void groupGetHealed( Object *healDepot, CommandSourceType cmdSource );		///< go get healed at the heal depot
 	void groupGetRepaired( Object *repairDepot, CommandSourceType cmdSource );///< go get repaired at the repair depot
 	void groupEnter( Object *obj, CommandSourceType cmdSource );							///< enter the given object
+	void groupFetchPassenger( Object *passenger, CommandSourceType cmdSource );	///< transports go to passenger and take it in
 	void groupDock( Object *obj, CommandSourceType cmdSource );							///< get near given object and wait for enter clearance
 	void groupExit( Object *objectToExit, CommandSourceType cmdSource );			///< get out of this Object
 	void groupEvacuate( CommandSourceType cmdSource, const Coord3D *at = NULL );			///< empty its contents; vehicle transports go to at first

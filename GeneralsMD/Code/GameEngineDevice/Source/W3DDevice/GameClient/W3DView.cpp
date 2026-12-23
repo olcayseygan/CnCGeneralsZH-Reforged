@@ -1501,6 +1501,24 @@ static void drawDrawable( Drawable *draw, void *userData )
 
 }  // end drawDrawable
 
+/// GameClient::iterateDrawablesInRegion's job: drawDrawable for one whose draw is its own affair
+static Bool drawDrawableInJob( Drawable *draw, void *view )
+{
+	if (!draw->canDrawInJob())
+		return FALSE;
+	// the frame's own guard is the main thread's alone, and which units are drawn differs by seat
+	Thing::CachePeek drawingLeavesNoCache;
+	drawDrawable( draw, view );
+	return TRUE;
+}
+
+static void drawDrawablesInRegion( Region3D &region, View *view )
+{
+	Drawable::stepDrawClock();
+	W3DModelDraw::startDrawPass();
+	TheGameClient->iterateDrawablesInRegion( &region, drawDrawable, view, drawDrawableInJob );
+}
+
 // ------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 static void drawTerrainNormal( Drawable *draw, void *userData )
@@ -2098,7 +2116,7 @@ void W3DView::update(void)
 		Region3D wholeMap;
 		getWholeMapRegion( wholeMap );
 		if (drawsDrawables())
-			TheGameClient->iterateDrawablesInRegion( &wholeMap, drawDrawable, this );
+			drawDrawablesInRegion( wholeMap, this );
 		return;
 	}
 
@@ -2492,7 +2510,7 @@ void W3DView::update(void)
 	// render all of the visible Drawables
 	/// @todo this needs to use a real region partition or something
 	if (drawsDrawables())
-		TheGameClient->iterateDrawablesInRegion( &axisAlignedRegion, drawDrawable, this );
+		drawDrawablesInRegion( axisAlignedRegion, this );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -2687,8 +2705,11 @@ void W3DView::recordPostDraw( void )
 	Int64 tIconStart = Clock_Ticks();
 #endif
 	TheDisplay->beginRecording( &m_postDraw );
+	// a crowd's health bars are three rectangles each, and one after another they are one draw
+	TheDisplay->beginBatch2D();
 	TheGameClient->iterateDrawablesInRegion( &axisAlignedRegion, drawablePostDraw, this );
 	TheGameClient->flushTextBearingDrawables();
+	TheDisplay->endBatch2D();
 	TheDisplay->endRecording();
 
 	// a picture drawn again beside the tick (phase 4) moves this list with its camera, by how far
@@ -3675,7 +3696,7 @@ Drawable *W3DView::pickDrawable( const ICoord2D *screen, Bool forceAttack, PickT
 	//Don't check against translucent or hidden objects
 	RayCollisionTestClass raytest(lineseg,&result,COLL_TYPE_ALL,false,false);
 
-	if( W3DDisplay::m_3DScene->castRay( raytest, false, (Int)pickType ) )
+	if( W3DDisplay::m_3DScene->castRay( raytest, (Int)pickType ) )
 		renderObj = raytest.CollidedRenderObj;
 
 	// for right now there is no drawable data in a render object which is			 	// if we've found a render object, return our drawable associated with it,

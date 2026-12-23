@@ -56,6 +56,7 @@
 #include "GameClient/ChallengeGenerals.h"
 #include "GameClient/FactionPicker.h"
 #include "GameClient/UIStyle.h"
+#include "GameNetwork/Online/OnlineControl.h"
 #include "GameNetwork/Online/OnlineQueues.h"
 #include <fstream>
 #include <sstream>
@@ -68,6 +69,7 @@
 #include "Common/Energy.h"
 #include "Common/RandomValue.h"
 #include "Common/GameCommon.h"
+#include "Common/LogicThread.h"
 #include "GameLogic/Damage.h"
 #include "GameLogic/Locomotor.h"
 #include "GameNetwork/RankPointValue.h"
@@ -2330,6 +2332,13 @@ TEST(logic_tick_is_wall_clock_paced_not_render_paced)
 	CHECK( GameEngine_catchupTickFitsPicture( 8.0f, 4.0f ) );
 	CHECK( !GameEngine_catchupTickFitsPicture( 10.0f, 7.0f ) );
 	CHECK( GameEngine_catchupTickFitsPicture( 25.0f, 7.0f ) );
+
+	/* A long tick leaves room for a dear picture, its last stretch does not, and a present that waits
+	   for the refresh needs one more to spare. */
+	CHECK( LogicThread::pictureFitsTick( 18.0f, 30.0f, FALSE ) );
+	CHECK( !LogicThread::pictureFitsTick( 18.0f, 12.0f, FALSE ) );
+	CHECK( !LogicThread::pictureFitsTick( 18.0f, 30.0f, TRUE ) );
+	CHECK( LogicThread::pictureFitsTick( 18.0f, 40.0f, TRUE ) );
 
 	/* A 300fps renderer (3.33ms/frame) at 30fps logic: 900 render frames span
 	   3 seconds, which must yield 90 logic frames, not 900. */
@@ -24101,9 +24110,7 @@ static Bool fieldTestWalkable( Int x, Int y, void * )
 	return theFieldTestWalk[ y * FIELD_TEST_WIDTH + x ] != 0;
 }
 
-/** The whole-grid field worked in pieces ends with the ground flood's field on the same ground, whatever the
-	 pieces: a source on a wall, one off the grid and one given twice included. */
-TEST(ground_field_matches_the_ground_flood_in_any_pieces)
+static void scatterFieldTestWalls( void )
 {
 	UnsignedInt seed = 12345u;
 	for( Int i = 0; i < FIELD_TEST_WIDTH * FIELD_TEST_HEIGHT; ++i )
@@ -24111,6 +24118,50 @@ TEST(ground_field_matches_the_ground_flood_in_any_pieces)
 		seed = seed * 1103515245u + 12345u;
 		theFieldTestWalk[ i ] = ( ( seed >> 16 ) % 100 ) < 70 ? 1 : 0;
 	}
+}
+
+/** The cells read off a finished field are the ones the flood that made it hands out, on the strides and between
+	 the distances asked for, nearest first and in row order among cells as far. */
+TEST(cells_by_ground_are_the_floods_cells_nearest_first)
+{
+	scatterFieldTestWalls();
+	const ICoord2D origin = { 20, 17 };
+	const Int STRIDE = 3;
+	const Int NEAREST = 4;
+	const Int FURTHEST = 60;
+	AIGroundFlood flood( FIELD_TEST_WIDTH, FIELD_TEST_HEIGHT, fieldTestWalkable, NULL );
+	flood.addSource( origin.x, origin.y );
+	std::vector< std::pair<Int, Int> > handedOut;		// distance, cell
+	Int x, y, d;
+	while( flood.next( &x, &y, &d ) )
+		if( d >= NEAREST && d <= FURTHEST && ( x - origin.x ) % STRIDE == 0 && ( y - origin.y ) % STRIDE == 0 )
+			handedOut.push_back( std::make_pair( d, y * FIELD_TEST_WIDTH + x ) );
+	std::sort( handedOut.begin(), handedOut.end() );
+	CHECK( handedOut.size() > 20 );
+
+	IRegion2D wholeGrid;
+	wholeGrid.lo.x = 0;
+	wholeGrid.lo.y = 0;
+	wholeGrid.hi.x = FIELD_TEST_WIDTH - 1;
+	wholeGrid.hi.y = FIELD_TEST_HEIGHT - 1;
+	std::vector<Int> cells;
+	aiCellsByGround( flood.field(), FIELD_TEST_WIDTH, origin, STRIDE, wholeGrid, NEAREST, FURTHEST, &cells );
+	CHECK_EQ( cells.size(), handedOut.size() );
+	for( size_t i = 0; i < cells.size() && i < handedOut.size(); ++i )
+		CHECK_EQ( cells[ i ], handedOut[ i ].second );
+
+	// a window without a reachable cell on the strides gives none
+	IRegion2D corner = wholeGrid;
+	corner.hi = corner.lo;
+	aiCellsByGround( flood.field(), FIELD_TEST_WIDTH, origin, STRIDE, corner, NEAREST, FURTHEST, &cells );
+	CHECK( cells.empty() );
+}
+
+/** The whole-grid field worked in pieces ends with the ground flood's field on the same ground, whatever the
+	 pieces: a source on a wall, one off the grid and one given twice included. */
+TEST(ground_field_matches_the_ground_flood_in_any_pieces)
+{
+	scatterFieldTestWalls();
 	theFieldTestWalk[ 0 ] = 0;
 	const Int SOURCES = 5;
 	const Int sources[ SOURCES ][ 2 ] = { { 0, 0 }, { 40, 30 }, { 60, 46 }, { 40, 30 }, { 61, 3 } };
@@ -28253,7 +28304,7 @@ TEST(no_options_file_is_the_classic_game_with_every_added_row_off)
 		"CleanFftWater",
 		"CameraBoundaryMargin", "EdgeScrollInWindowedMode", "BuildGrid",
 		"BuildSnapToNeighbour", "BuildNudge", "WheelZoomToCursor", "IsometricCamera", "OpenAtMaxZoom",
-		"DynamicMusic", "FormationDrag", "BuildWithoutWorker", "ChromaLighting", "TextureFilter", "Bloom", "MSAA",
+		"DynamicMusic", "FormationDrag", "EvacuateOrder", "BuildWithoutWorker", "ChromaLighting", "TextureFilter", "Bloom", "MSAA",
 		"VSync", "WaterStyle", "CloudStyle", "LightingStyle", "OrderLines", "ShowNetBox", "UseShadowVolumesForSkins",
 		"ShadowsForProjectiles", "ShadowsForProps", "ShadowsForParticles", "VolumetricSmokeShadows", "SmokeFireLighting",
 		"DebrisTrails", "MapLight", "TeamGlow", "WaterFoam", "GroundMarks", "Firelight", "HemiAmbient", "AmbientOcclusion",
@@ -30821,6 +30872,14 @@ TEST(scenario_parses_the_order_lines)
 	CHECK_STR( action.targetSelector.str(), "AmericaVehicleHumvee" );
 	CHECK_EQ( (Int)ScenarioDrill_parseLine( "40 enter 0 * 0", &action ), (Int)SCENARIO_PARSE_MISSING_ARGS );
 
+	CHECK_EQ( (Int)ScenarioDrill_parseLine( "40 clickenter 0 AmericaVehicleHumvee 0 AmericaInfantryRanger shiftfetch", &action ),
+						(Int)SCENARIO_PARSE_OK );
+	CHECK_EQ( (Int)action.action, (Int)SCENARIO_ACTION_CLICKENTER );
+	CHECK_STR( action.name.str(), "shiftfetch" );
+	CHECK_EQ( (Int)ScenarioDrill_parseLine( "40 clickenter 0 * 0 AmericaBunker", &action ), (Int)SCENARIO_PARSE_OK );
+	CHECK_STR( action.name.str(), "" );
+	CHECK_EQ( (Int)ScenarioDrill_parseLine( "40 clickenter 0 * 0 AmericaBunker fetched", &action ), (Int)SCENARIO_PARSE_BAD_ACTION );
+
 	CHECK_EQ( (Int)ScenarioDrill_parseLine( "900 stop 2 *", &action ), (Int)SCENARIO_PARSE_OK );
 	CHECK_EQ( (Int)action.action, (Int)SCENARIO_ACTION_STOP );
 
@@ -31099,6 +31158,49 @@ TEST(control_server_refuses_a_web_pages_origin)
 	CHECK( !ControlServer_originAllowed( request.c_str() ) );
 	request = "GET /?origin:null HTTP/1.1\r\nOrigin: https://evil.example\r\n\r\n";
 	CHECK( !ControlServer_originAllowed( request.c_str() ) );
+}
+
+/* A socket the console opened belongs to the player's own seat: what drives the interface, the world or
+ * the match's end stays with -control. */
+TEST(the_agents_socket_answers_the_seats_verbs_alone)
+{
+	const char *answered[] = { "ping", "format binary", "mapinfo", "observe 0", "buildspot 0 AmericaBarracks 1 2 300",
+		"cmd 0 stop 12", "chat all hello", "online", "online say hello" };
+	for( Int i = 0; i < (Int)ARRAY_SIZE( answered ); ++i )
+		CHECK( ControlServer_isAgentVerb( answered[ i ] ) );
+
+	const char *refused[] = { "", " ping", "status", "objects 1", "spawn 0 AmericaTankCrusader 1 2 3", "tally", "step 1", "leave", "quit",
+		"click 1 2", "key KEY_A", "screenshot", "lan host", "skirmish", "commands", "onlinehost", "cm" };
+	for( Int i = 0; i < (Int)ARRAY_SIZE( refused ); ++i )
+		CHECK( !ControlServer_isAgentVerb( refused[ i ] ) );
+}
+
+TEST(the_agent_plays_classic_unrated_games_alone)
+{
+	CHECK( bootOnce() );
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	GameSpyStagingRoom room;		// not entered: setMap of a room we host asks TheMapCache, and there is none here
+	room.setMap( "Maps\\Tournament Desert\\Tournament Desert.map" );
+	CHECK( OnlineAgent_roomRefusal( room, FALSE ) == NULL );
+	CHECK( OnlineAgent_roomRefusal( room, TRUE ) != NULL );
+
+	room.setCaptain( TRUE );
+	CHECK( OnlineAgent_roomRefusal( room, FALSE ) != NULL );
+	room.setCaptain( FALSE );
+	room.setSmallMap( TRUE );
+	CHECK( OnlineAgent_roomRefusal( room, FALSE ) != NULL );
+	room.setSmallMap( FALSE );
+	room.setDeathmatchTarget( 20 );
+	CHECK( OnlineAgent_roomRefusal( room, FALSE ) != NULL );
+	room.setDeathmatchTarget( 0 );
+	room.setCoop( 1, "USA", 1, 0, 0 );
+	CHECK( OnlineAgent_roomRefusal( room, FALSE ) != NULL );
+	room.setCoop( 0, "", 0, 0, 0 );
+	CHECK( OnlineAgent_roomRefusal( room, FALSE ) == NULL );
+
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
 }
 
 TEST(cinematic_font_descriptions_are_bounded_and_keep_multiword_names)
@@ -35406,6 +35508,77 @@ TEST(script_countdown_timer_snapshot_preserves_phase_and_loads_older_saves)
 	remove(path);
 }
 
+/* A state added to a machine must not cost the player his saves: AI_FETCH_PASSENGER would have turned
+   away every save written before it.  The old machine here has no state 1, the new one has. */
+enum { REMEMBERING_STATES = 3, ADDED_STATE = 1 };
+// by state ID, and not in the state: a pool's blocks are the size of the class that made it first
+static Int s_remembered[REMEMBERING_STATES];
+
+class RememberingState : public State
+{
+	MEMORY_POOL_GLUE_WITH_USERLOOKUP_CREATE(RememberingState, "ContinueState")
+public:
+	RememberingState(StateMachine *machine) : State(machine, "RememberingState") {}
+	virtual StateReturnType update() { return STATE_CONTINUE; }
+	virtual void xferIdle(Xfer *xfer, XferVersion version) { xfer->xferInt(&s_remembered[getID()]); }
+protected:
+	virtual void crc(Xfer *xfer) {}
+	virtual void xfer(Xfer *xfer) {}
+	virtual void loadPostProcess() {}
+};
+EMPTY_DTOR(RememberingState)
+
+class RememberingStateMachine : public StateMachine
+{
+	MEMORY_POOL_GLUE_WITH_USERLOOKUP_CREATE(RememberingStateMachine, "StateMachinePool")
+public:
+	RememberingStateMachine(Bool hasAddedState) : StateMachine(NULL, "remembering")
+	{
+		for (Int id = 0; id < REMEMBERING_STATES; ++id)
+			if (id != ADDED_STATE || hasAddedState)
+				defineState(id, newInstance(RememberingState)(this), 0, 0);
+	}
+};
+EMPTY_DTOR(RememberingStateMachine)
+
+TEST(statemachine_loads_a_save_from_before_a_state_was_added)
+{
+	CHECK(bootOnce());
+	const char *path = "test_statemachine_added_state_tmp.bin";
+	for (Int isSavedByOldGame = 0; isSavedByOldGame <= 1; ++isSavedByOldGame)
+	{
+		RememberingStateMachine *saved = newInstance(RememberingStateMachine)(!isSavedByOldGame);
+		for (Int id = 0; id < REMEMBERING_STATES; ++id)
+			s_remembered[id] = 10 + id;
+		XferSave save;
+		save.open(AsciiString(path));
+		save.xferSnapshot(saved);
+		save.close();
+
+		memset(s_remembered, 0, sizeof(s_remembered));
+		RememberingStateMachine *loaded = newInstance(RememberingStateMachine)(isSavedByOldGame);
+		XferLoad load;
+		load.setOptions(XO_NO_POST_PROCESSING);
+		load.open(AsciiString(path));
+		Bool isRefused = FALSE;
+		try { load.xferSnapshot(loaded); }
+		catch (SaveCode error) { isRefused = (error == SC_INVALID_DATA); }
+		load.close();
+
+		// the other way round, a save that names a state this game has not got, is still turned away
+		CHECK_EQ(isRefused, !isSavedByOldGame);
+		if (isSavedByOldGame)
+		{
+			CHECK_EQ(s_remembered[0], 10);
+			CHECK_EQ(s_remembered[ADDED_STATE], 0);
+			CHECK_EQ(s_remembered[2], 12);
+		}
+		saved->deleteInstance();
+		loaded->deleteInstance();
+	}
+	remove(path);
+}
+
 #include "GameClient/LoadScreen.h"
 
 class BriefingVoiceTestAudio : public NullAudioManager
@@ -38497,6 +38670,51 @@ TEST(flowfield_refresh_is_dropped_when_a_building_goes_up_under_it)
 	CHECK(s.steerPos.y > unitPos.y);
 }
 
+/** A building leaves the field it goes up on in use: the units it does not stop go on by it for nothing, the one it
+	 stands in front of gets a new layout at once, and the rest of the field is laid out again beside the tick. */
+TEST(flowfield_building_on_a_field_costs_only_the_unit_it_stops)
+{
+	FlowFieldEngine engine;
+	engine.initBlankForTest(160, 64);
+	engine.finalizeTestMap();
+
+	ICoord2D anchor = { 0, 0 };
+	CHECK(engine.ensureReachable(4, 10, LAYER_GROUND, 150, 10, LAYER_GROUND, FLOW_LOCO_VEHICLE, 1, &anchor));
+	const Coord3D goalPos = { 1505.0f, 105.0f, 0.0f };
+	const Coord3D farFromIt = { 305.0f, 105.0f, 0.0f };
+	const Coord3D rightAtIt = { 975.0f, 105.0f, 0.0f };
+
+	// a wall across the way with its gap at the far end
+	for (int32_t y = 0; y < 40; ++y)
+		engine.setTestCellCost(FLOW_LOCO_VEHICLE, 100, y, FlowFieldEngine::kBlockedCost, 0);
+	engine.onTestDirtyRegion({ 100, 0, 100, 39 });
+
+	const uint32_t laidOut = engine.getTotalWork();
+	CHECK(engine.sampleDirection(farFromIt, LAYER_GROUND, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_VEHICLE, 2).valid);
+	CHECK_EQ(engine.getTotalWork(), laidOut);
+	FlowSampleAhead ahead;
+	engine.sampleAhead(rightAtIt, LAYER_GROUND, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_VEHICLE, ahead);
+	CHECK(!ahead.ready);
+	const FlowSampleResult round = engine.sampleDirection(rightAtIt, LAYER_GROUND, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_VEHICLE, 2);
+	CHECK(round.valid);
+	CHECK(round.steerPos.x < 1000.0f);
+	CHECK(engine.getTotalWork() > laidOut);
+	CHECK_EQ(engine.getCacheMisses(), 1u);
+
+	// the wall comes down: nobody waits for that either, and the refresh finds the straight way again
+	for (int32_t y = 0; y < 40; ++y)
+		engine.setTestCellCost(FLOW_LOCO_VEHICLE, 100, y, 1, 8);	// as the blank map has it
+	engine.onTestDirtyRegion({ 100, 0, 100, 39 });
+	engine.refreshStaleFields(3);
+	CHECK_EQ(engine.getFieldRefreshes(), 1u);
+	engine.refreshStaleFields(4);
+	CHECK_EQ(engine.getFieldRefreshes(), 1u);
+	const FlowSampleResult straight = engine.sampleDirection(rightAtIt, LAYER_GROUND, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_VEHICLE, 5);
+	CHECK(straight.valid);
+	CHECK(straight.steerPos.x > 1000.0f);
+	CHECK_EQ(engine.getCacheMisses(), 1u);
+}
+
 TEST(flowfield_expansion_reaches_a_pocket_of_a_laid_out_cluster)
 {
 	// the first field holds clusters 3..7 around the goal's (5,5); a pocket at the far edge of cluster
@@ -38656,6 +38874,40 @@ TEST(flowfield_goal_in_footprint_relaxes_toward_walker)
 	CHECK_EQ(out.y, 35);
 }
 
+/* A goal nothing gets into is searched for once in a while, not once a unit. */
+TEST(shut_in_goal_is_remembered_for_its_kind_of_unit_and_for_a_while)
+{
+	ShutInGoals goals;
+	const ICoord2D rally = { 158, 500 };
+	const Coord3D nearest = { 1505.0f, 5245.0f, 0.0f };
+	const UnsignedInt found = 1000;
+	CHECK(goals.find(rally, FLOW_LOCO_VEHICLE, found) == NULL);
+	goals.note(rally, FLOW_LOCO_VEHICLE, nearest, found);
+
+	const Coord3D *known = goals.find(rally, FLOW_LOCO_VEHICLE, found + 1);
+	CHECK(known != NULL && known->x == nearest.x && known->y == nearest.y);
+	CHECK(goals.find(rally, FLOW_LOCO_INFANTRY, found + 1) == NULL);
+	const ICoord2D beside = { 159, 500 };
+	CHECK(goals.find(beside, FLOW_LOCO_VEHICLE, found + 1) == NULL);
+	const UnsignedInt kept = (UnsignedInt)( ShutInGoals::SECONDS_KEPT * LOGICFRAMES_PER_GAME_SECOND );
+	CHECK(goals.find(rally, FLOW_LOCO_VEHICLE, found + kept - 1) != NULL);
+	CHECK(goals.find(rally, FLOW_LOCO_VEHICLE, found + kept) == NULL);
+
+	// the same goal searched for again keeps its one entry, and the newest goals push the oldest out
+	const Coord3D nearer = { 1515.0f, 5235.0f, 0.0f };
+	goals.note(rally, FLOW_LOCO_VEHICLE, nearer, found + 5);
+	for (Int i = 1; i < ShutInGoals::GOALS_KEPT; ++i)
+	{
+		const ICoord2D other = { i, 0 };
+		goals.note(other, FLOW_LOCO_VEHICLE, nearest, found + 5);
+	}
+	CHECK(goals.find(rally, FLOW_LOCO_VEHICLE, found + 6)->x == nearer.x);
+	const ICoord2D oneMore = { 0, 1 };
+	goals.note(oneMore, FLOW_LOCO_VEHICLE, nearest, found + 5);
+	CHECK(goals.find(rally, FLOW_LOCO_VEHICLE, found + 6) == NULL);
+	CHECK(goals.find(oneMore, FLOW_LOCO_VEHICLE, found + 6) != NULL);
+}
+
 /* The tunnel test's walk: a wall between start and goal makes it long, open ground does not. */
 TEST(flowfield_walk_estimate_counts_the_way_round)
 {
@@ -38674,6 +38926,13 @@ TEST(flowfield_walk_estimate_counts_the_way_round)
 	CHECK(openWalk >= 540.0f);
 	CHECK(walledWalk > openWalk + 500.0f);
 	CHECK(walledWalk == walled.estimateWalkDistance(FLOW_LOCO_VEHICLE, from, to));
+
+	// the same wall raised in two pieces
+	for (int32_t y = 0; y < 56; ++y)
+		open.setTestCellCost(FLOW_LOCO_VEHICLE, 32, y, FlowFieldEngine::kBlockedCost, 0);
+	open.onTestDirtyRegion({ 32, 40, 32, 55 });
+	open.onTestDirtyRegion({ 32, 0, 32, 39 });
+	CHECK(walledWalk == open.estimateWalkDistance(FLOW_LOCO_VEHICLE, from, to));
 }
 
 /* #1102: a field's line used to run along a wall at the edge of the wall cost (clearance 15) and

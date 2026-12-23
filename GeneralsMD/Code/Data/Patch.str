@@ -4958,6 +4958,27 @@ CONTROLBAR:ToolTipEvacuateAt
 "Go to the chosen spot and order all units to exit\nAlt or press again: unload here"
 END
 
+// The same button with Options > Controls > Evacuate on "On the Spot"
+CONTROLBAR:ToolTipEvacuateHere
+"Order all units to exit here\nAlt: choose where to unload"
+END
+
+GUI:EvacuateOrder
+"Evacuate"
+END
+
+GUI:EvacuateOrder0
+"Ask Where"
+END
+
+GUI:EvacuateOrder1
+"On the Spot"
+END
+
+OPTIONTIP:EvacuateOrder
+"What a transport's Evacuate button does: ask where and go there to unload, or let everyone out where it stands. Holding Alt does the other."
+END
+
 GUI:OptionsTabWater
 "Water"
 END

@@ -1474,6 +1474,9 @@ void RTS3DScene::Flush(RenderInfoClass & rinfo)
 		// every ghillie strand and cut-out edge of it.  The glass shows this scene, so it shows the
 		// occlusion and the haze of the ground behind it.
 		RenderPost::BeforeTransparent();
+		// a formation line's wall of light, past the fog's grey and the haze so it keeps its order's colour
+		if (TheInGameUI && !modernFullMirror)
+			TheInGameUI->drawOrderCurtain();
 		flushTranslucentObjects(rinfo);	//draw all translucent meshes which don't need per-poly sorting.
 	}
 

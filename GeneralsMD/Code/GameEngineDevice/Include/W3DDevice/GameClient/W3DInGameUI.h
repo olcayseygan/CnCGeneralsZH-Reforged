@@ -109,7 +109,22 @@ protected:
 	Real m_orderMarkZoom = 1.0f;									///< the bounded zoom at the sync point, for the depth pull on both looks
 	std::vector< UnsignedInt > m_orderRingColors;	///< one a ring, the order's rgb; the fade is the draw's own clock
 	std::vector< UnsignedInt > m_orderRingBornMs;	///< one a ring, when it was placed
-	virtual void drawFormationLine( void );				///< the line an armed left drag is spreading the selection along
+	virtual void drawFormationLine( void );				///< the line an armed left drag is spreading the selection along, Classic's
+	virtual void drawOrderCurtain( void );				///< the Reforged look's: a wall of light standing on that line
+	void takeOrderCurtain( void );								///< its ground, stations and colour, read at the sync point (recordDraw)
+	enum { CURTAIN_GROUND_SAMPLES = 5 };
+	/// one cut across the curtain's line
+	struct CurtainSample
+	{
+		Vector2 at;
+		Vector2 side;							///< a unit across the line
+		Real ground[ CURTAIN_GROUND_SAMPLES ];	///< evenly from one edge of the glow to the other
+	};
+	std::vector< CurtainSample > m_curtainLine;	///< empty when there is no curtain
+	std::vector< Vector3 > m_curtainStations;		///< where each unit will stand
+	UnsignedInt m_curtainColor = 0;						///< InGameUI::orderKindColor
+	UnsignedInt m_curtainReleasedMs = 0;			///< when the button came up, 0 while it is held; the fade is the draw's own clock
+	Real m_curtainLineScale = 1.0f;						///< its thin lines follow the zoom, so they hold a pixel far out
 	virtual void drawAttackCircle( void );				///< the circle a left drag is sweeping targets out of
 	void drawGuardMarkers( void );								///< the shield over each of the local player's guarding units
 	std::vector< Coord3D > m_guardMarkerTops;			///< the guarding units' tops, taken once a logic frame

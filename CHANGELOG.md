@@ -220,6 +220,12 @@ Watching a match, pick a computer player (its button, its row in the standings o
 
 Press F9 in a match, a replay or while watching and the camera lifts off: the interface goes, the whole map is drawn, and you fly anywhere with the arrows or W, A, S and D, look with the mouse, climb and drop with Page Up and Page Down, zoom the lens with the wheel and hold Shift to go faster. A bar along the bottom shows those keys. F12 saves the picture without the bar on it, and F9 or Esc lands the camera where it was. The game runs on underneath: in a network game your army does not wait for you, so take your pictures in a replay or with the game paused when you can. It is only a camera, so replays and network games play the same.
 
+## The line you draw stands up
+
+Press A or G, hold the left button and draw, and your units spread along the line. That line was two pixels wide and lay flat on the screen, so it got lost in grass and said nothing about the hill it crossed, and a thin thread ran from every selected unit to its place on it. Now a low wall of light rises where you draw, orange for an attack move and yellow for guard. It follows the ground, crosses a bridge on its deck and lies on the water beside it. A post marks the place each unit will take.
+
+A tank in front of the wall hides it and one behind shows through. Let go and it fades in under a second. The orders are the ones you gave before, so replays and network games play the same. Classic Graphics keeps the thin line.
+
 ## A ping wheel on Alt and the left button
 
 Hold Alt and the left button on the ground for a fifth of a second and a wheel of eight signals opens round the pointer, cut from your side's own HUD steel, with a line from its middle to where you aim. Slide toward one and let go, and your allies get it on that spot. Attack, defend and look here are the three you had on Alt+Z, X and C. Danger says pull back. Help calls them over, and a computer ally answers it the way it answers a defend call, by sending its army or its aircraft. On my way says you are coming. Scout asks for eyes on a place, and enemy here says you have seen something there. Each has its own sign and its own line in your allies' chat.

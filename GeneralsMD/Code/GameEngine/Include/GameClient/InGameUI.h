@@ -537,6 +537,8 @@ public:  // ********************************************************************
 	/// the same against a given seat colour, 0x00RRGGBB: a kind within reach of the seat's hue takes
 	/// its alternate, so an order never wears the player's own ring colour
 	static UnsignedInt orderKindColor( OrderHintKind kind, UnsignedInt seat );
+	/// the order the formation line being dragged will give
+	OrderHintKind getFormationDragKind( void ) const;
 
 	struct OrderHint
 	{
@@ -1582,6 +1584,10 @@ public:
 		* was: the terrain draws them after whatever shroud it laid down. */
 	virtual void drawOrderRings( Bool shadeByShroud ) { }
 
+	/** The wall of light standing on a formation line while it is dragged out, and for a moment after.
+		* It stands in the world, so the scene draws it over every solid object, depth tested. */
+	virtual void drawOrderCurtain( void ) { }
+
 	/// the control socket's "spectator" verb: the camera, the followed player, the fog, and replay
 	/// pause, seek and speed
 	void runSpectatorAction( const std::string &action );
@@ -1632,6 +1638,7 @@ protected:
 	IRegion2D										m_dragSelectRegion;														///< if isDragSelecting is TRUE, this contains select region
 	Bool												m_isFormationDragging;												///< TRUE while a formation line is being drawn (fork)
 	std::vector<ICoord2D>				m_formationDragPoints;												///< the traced curve, in pixels, first point is where it started
+	std::vector<Coord3D>				m_formationDragGround;												///< the same curve on the ground, short of the points past the horizon (updateFormationHints)
 	Int													m_formationDragSpacing;												///< pixels a new point has to earn, doubled each time the curve fills up
 	std::vector<OrderHint>			m_orderHints;																	///< who is going where, one per unit and queued point
 	std::vector<OrderHint>			m_drawnOrderHints;														///< the same, units headed the same way bunched into one

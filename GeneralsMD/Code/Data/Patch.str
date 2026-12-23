@@ -11770,3 +11770,79 @@ END
 GUI:PhotoModeBack
 "Back"
 END
+
+GUI:OnlineTabPass
+"Battle pass"
+END
+
+GUI:OnlinePowerSingle
+"Single player and LAN"
+END
+
+GUI:OnlinePowerSignOut
+"Sign out"
+END
+
+GUI:OnlinePowerQuit
+"Quit game"
+END
+
+GUI:OnlineLevelValue
+"Level %d"
+END
+
+GUI:OnlineXpOf
+"%d / %d XP"
+END
+
+GUI:OnlineCardPlace
+"Ladder #%d"
+END
+
+GUI:OnlinePassSeason
+"Season %d"
+END
+
+GUI:OnlinePassSeasonOver
+"Season %d is over"
+END
+
+SKIN:DustDevil
+"Dust Devil"
+END
+
+SKIN:Tiger
+"Tiger"
+END
+
+SKIN:Scrapyard
+"Scrapyard"
+END
+
+SKIN:Aggressor
+"Aggressor"
+END
+
+SKIN:Ivory
+"Ivory"
+END
+
+SKIN:Viper
+"Viper"
+END
+
+SKIN:Shark
+"Shark"
+END
+
+SKIN:Ember
+"Ember"
+END
+
+SKIN:Warpaint
+"Warpaint"
+END
+
+SKIN:Dragon
+"Dragon"
+END

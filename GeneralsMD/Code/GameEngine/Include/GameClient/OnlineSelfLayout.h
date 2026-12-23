@@ -27,26 +27,29 @@
 #ifndef _ONLINESELFLAYOUT_H_
 #define _ONLINESELFLAYOUT_H_
 
-/// the ladder's table: 20 rows of 32 from 256, on the 8 px grid, and the player's own row pinned under
-/// them after an 8 high dotted gap, 32 high too; the table's box ends at 946
-const Real ONLINE_LADDER_ROWS_TOP = 256.0f;
-const Real ONLINE_LADDER_ROW_HEIGHT = 32.0f;
+/// both pages' boxes begin where every online page's do
+const Real ONLINE_BOXES_TOP = 130.0f;
+
+/// the ladder's table: 20 rows of 34 from 208 and the player's own row pinned under them after an 8 high
+/// dotted gap, 34 high too; the table's box ends at 946
+const Real ONLINE_LADDER_ROWS_TOP = 208.0f;
+const Real ONLINE_LADDER_ROW_HEIGHT = 34.0f;
 const Real ONLINE_LADDER_BOX_BOTTOM = 946.0f;
 const Real ONLINE_LADDER_PINNED_GAP = 8.0f;
-const Real ONLINE_LADDER_PINNED_HEIGHT = 32.0f;
+const Real ONLINE_LADDER_PINNED_HEIGHT = 34.0f;
 
-/// The skins page on the 8 px grid.  The unit list: its first row 64 under the tabs' foot (162), rows 8
-/// apart inside a side and 40 between sides (the side's head stands in that gap), each at most 70 high,
-/// the last ending more than 64 over the keys (976).  The cards: 16 apart in 460 to 1300 and 258 to 930,
-/// 48 right of the list's rows (412) and 32 under the filters' foot (226).
-const Real ONLINE_SKINS_UNITS_TOP = 226.0f;
+/// The skins page.  The unit list: its first row 44 into its box, rows 8 apart inside a side and 40 between
+/// sides (the side's head stands in that gap), each at most 70 high, the last ending more than 64 over the
+/// keys (976).  The cards: 16 apart in 460 to 1300 and 206 to 930, 48 right of the list's rows (412) and 32
+/// under the filters' foot (174).
+const Real ONLINE_SKINS_UNITS_TOP = 174.0f;
 const Real ONLINE_SKINS_UNITS_BOTTOM = 906.0f;
 const Real ONLINE_SKINS_UNIT_HEIGHT = 70.0f;
 const Real ONLINE_SKINS_UNIT_GAP = 8.0f;
 const Real ONLINE_SKINS_SIDE_GAP = 40.0f;
 const Real ONLINE_SKINS_CARDS_LEFT = 460.0f;
 const Real ONLINE_SKINS_CARDS_RIGHT = 1300.0f;
-const Real ONLINE_SKINS_CARDS_TOP = 258.0f;
+const Real ONLINE_SKINS_CARDS_TOP = 206.0f;
 const Real ONLINE_SKINS_CARDS_BOTTOM = 930.0f;
 const Real ONLINE_SKINS_CARD_GAP = 16.0f;
 

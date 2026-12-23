@@ -1160,7 +1160,7 @@ static void drawLoginPage( GameWindow *window, WinInstanceData *instData )
 		drawLoginWait();
 		return;
 	}
-	UIStyle::onlineHeader( UnicodeString::TheEmptyString );
+	UIStyle::onlineHeader();
 	if (s_loginWords[WORD_SERVER_HEAD] == NULL)
 		return;
 	const LoginColumns &columns = loginColumns();

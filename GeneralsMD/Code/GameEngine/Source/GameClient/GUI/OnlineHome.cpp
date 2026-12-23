@@ -1084,11 +1084,40 @@ void homeFriendLines( const std::vector<OnlineFriend> &rows, Bool offlineOpen, s
 /// phone has that key at its foot)
 enum { TABS_LEFT = 440, TAB_WIDEST = 184, TOUCH_TAB_WIDEST = 236, TAB_GAP = 8, TABS_TOP = 50, TABS_BOTTOM = 88, MAIN_MENU_LEFT = 1690 };
 static Int s_tabsRight = 0;
+static Int s_keysLeft = 0;								///< where OnlineHead.cpp's keys begin, 0 without them
 static Bool s_tabsOnMenuBoard = FALSE;		///< the board they were stood on, for their own draws
 
 static IRegion2D titleRow( void )
 {
-	return homeRect( TABS_LEFT, TABS_TOP, TouchUI_enabled() ? UIStyle::ONLINE_RIGHT : (Int)MAIN_MENU_LEFT, TABS_BOTTOM );
+	IRegion2D row = homeRect( TABS_LEFT, TABS_TOP, TouchUI_enabled() ? UIStyle::ONLINE_RIGHT : (Int)MAIN_MENU_LEFT, TABS_BOTTOM );
+	if (s_keysLeft)
+		row.hi.x = s_keysLeft;
+	return row;
+}
+
+void homeHeadRoom( Int tabsRight, Int keysLeft )
+{
+	s_tabsRight = tabsRight;
+	s_keysLeft = keysLeft;
+}
+
+Int homeHeadPx( Real at1080 )
+{
+	return boardPx( at1080 );
+}
+
+GameFont *homeHeadFont( Int px1080, Bool bold )
+{
+	return arial( boardPx( (Real)px1080 ), bold );
+}
+
+void homeIcon( const char *icon, Int centre, Int middle, Int size1080, Color color )
+{
+	AsciiString name;
+	name.format( "ReforgedOptionsIcon%s", icon );
+	const Int size = homePx( (Real)size1080 ), left = centre - size / 2, top = middle - size / 2;
+	if (const Image *image = TheMappedImageCollection->findImageByName( name ))
+		TheDisplay->drawImage( image, left, top, left + size, top + size, color );
 }
 
 static void drawHomeTab( GameWindow *window, WinInstanceData *instData )
@@ -1116,6 +1145,11 @@ static UnicodeString homeTitle( void )
 
 static const Real TITLE_TRACKING = 4.8f;		///< 12 percent of its 40
 
+Int homeTitleRight( void )
+{
+	return homeRect( UIStyle::ONLINE_LEFT, 0, UIStyle::ONLINE_LEFT, 0 ).lo.x + UIStyle::trackedWidth( homeTitle(), titleFont(), TITLE_TRACKING );
+}
+
 static void standTabs( const IRegion2D &panel )
 {
 	std::vector<GameWindow *> tabs;
@@ -1137,9 +1171,7 @@ static void standTabs( const IRegion2D &panel )
 	Int left = row.lo.x, right = row.hi.x - boardPx( (Real)SERVER_ROOM );
 	if (left + count * ( widest + gap ) > right)
 	{
-		left = homeRect( UIStyle::ONLINE_LEFT, 0, UIStyle::ONLINE_LEFT, 0 ).lo.x + boardPx( 32.0f )
-			+ UIStyle::trackedWidth( homeTitle(), titleFont(), TITLE_TRACKING );
-		left = min( left, row.lo.x );
+		left = min( homeTitleRight() + boardPx( 32.0f ), row.lo.x );
 		right = row.hi.x - boardPx( (Real)SERVER_LEAST );
 	}
 	const Int width = min( widest, ( right - left + gap ) / count - gap );
@@ -1295,7 +1327,7 @@ static void drawServerWords( void )
 	const IRegion2D row = titleRow();
 	const Int middle = ( row.lo.y + row.hi.y ) / 2, limit = s_tabsRight + boardPx( 20.0f );
 	GameFont *font = arial( boardPx( (Real)UIStyle::MENU_TEXT_HINT ), FALSE );
-	Int x = TouchUI_enabled() ? row.hi.x : row.hi.x - boardPx( 20.0f );
+	Int x = TouchUI_enabled() && s_keysLeft == 0 ? row.hi.x : row.hi.x - boardPx( 20.0f );
 
 	AsciiString name, city;
 	Int ms = -1;
@@ -1355,7 +1387,11 @@ void homeHead( Bool stage )
 		UIStyle::frameA( panel );
 	const IRegion2D rule = homeRect( UIStyle::MENU_PANEL_LEFT + 2, UIStyle::MENU_HEADER_RULE, UIStyle::MENU_PANEL_RIGHT - 2, UIStyle::MENU_HEADER_RULE + 2 );
 	UIStyle::litLine( rule.lo.x, rule.lo.y, rule.hi.x - rule.lo.x, max( 1, rule.hi.y - rule.lo.y ), UIStyle::FRAME );
+	homeHeadWords();
+}
 
+void homeHeadWords( void )
+{
 	const IRegion2D title = homeRect( UIStyle::ONLINE_LEFT, UIStyle::MENU_TITLE_TOP, UIStyle::ONLINE_LEFT, UIStyle::MENU_TITLE_BOTTOM );
 	GameFont *face = titleFont();
 	UIStyle::drawTracked( homeTitle(), face, title.lo.x, ( title.lo.y + title.hi.y - face->height ) / 2, UIStyle::INK, TITLE_TRACKING );

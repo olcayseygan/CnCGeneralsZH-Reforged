@@ -25901,3 +25901,79 @@ END
 GUI:PhotoModeBack
 "Geri"
 END
+
+GUI:OnlineTabPass
+"Savaş bileti"
+END
+
+GUI:OnlinePowerSingle
+"Tek oyuncu ve LAN"
+END
+
+GUI:OnlinePowerSignOut
+"Oturumu kapat"
+END
+
+GUI:OnlinePowerQuit
+"Oyundan çık"
+END
+
+GUI:OnlineLevelValue
+"Seviye %d"
+END
+
+GUI:OnlineXpOf
+"%d / %d XP"
+END
+
+GUI:OnlineCardPlace
+"Ligde %d."
+END
+
+GUI:OnlinePassSeason
+"%d. sezon"
+END
+
+GUI:OnlinePassSeasonOver
+"%d. sezon bitti"
+END
+
+SKIN:DustDevil
+"Kum Fırtınası"
+END
+
+SKIN:Tiger
+"Kaplan"
+END
+
+SKIN:Scrapyard
+"Hurdalık"
+END
+
+SKIN:Aggressor
+"Düşman Filosu"
+END
+
+SKIN:Ivory
+"Fildişi"
+END
+
+SKIN:Viper
+"Engerek"
+END
+
+SKIN:Shark
+"Köpekbalığı"
+END
+
+SKIN:Ember
+"Kor"
+END
+
+SKIN:Warpaint
+"Savaş Boyası"
+END
+
+SKIN:Dragon
+"Ejderha"
+END

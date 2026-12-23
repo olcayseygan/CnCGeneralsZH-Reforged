@@ -22,6 +22,8 @@ Dropped out of a match that is still running? PLAY turns into RECONNECT on every
 
 There is a chat line along the foot, and it is the same line on all four pages. A sentence you began on the home is still there when you open Custom games. It talks to your party while you are in one, and otherwise to the General room, so you can ask who wants a match from wherever you are. The last line said shows where you type. Click it and the whole talk opens above it, next to the names of everyone who can hear you, with a key to switch between the party and General. A dot tells you the other one has something new.
 
+At the top right of every online page stand a gear and a power key. The gear opens the game's settings over the page you are on and leaves you there when you close them, still signed in, with your search still counting and your room still open. To change the resolution you used to have to sign off first. The power key holds the ways out: single player and LAN, your replays, another account, the desktop. Missions has a tab of its own beside the others.
+
 If the connection goes while you stand there, the page says so and PLAY becomes the key that signs you back in.
 
 Play vs AI also has a fix. With the USA picked for Quick Match it sent you in with a random army; it now plays the USA, as it always did for China and the GLA.
@@ -32,7 +34,7 @@ The custom games page was a table of rooms with a chat box under it, and you had
 
 The open rooms are on the right with their map, host, seats and ping. Click one to see who sits in it and what they have won and lost, click it twice to join. A room with a password asks you for it. Click a kind on the left and only its rooms stay in the list; click it again and they all come back. The list sorts by name or by ping, and it holds still while your mouse is on it, so a room no longer slips away from under your click.
 
-CREATE ROOM asks which mode you want and opens the room. The people in the lobby and their chat have moved into the line at the foot, the same one as on every other page. MAIN MENU at the top right signs you off, and Esc takes you back to the online home.
+CREATE ROOM asks which mode you want and opens the room. The people in the lobby and their chat have moved into the line at the foot, the same one as on every other page. Esc takes you back to the online home.
 
 A Deathmatch room used to be called a Classic one when you named it. It says Deathmatch now.
 

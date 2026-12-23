@@ -38,7 +38,6 @@
 #include "GameClient/Gadget.h"
 #include "GameClient/GadgetPushButton.h"
 #include "GameClient/GameText.h"
-#include "GameClient/GadgetStaticText.h"
 #include "GameClient/Display.h"
 #include "GameClient/DisplayString.h"
 #include "GameClient/DisplayStringManager.h"
@@ -321,8 +320,9 @@ static void drawSkinsHero( void );
 
 static void drawPanel( GameWindow *window, WinInstanceData *instData )
 {
-	// glass, frame A, the title, the player line, the tabs, the server line and the foot rule; then the page
-	UIStyle::onlineHeader( UnicodeString::TheEmptyString );
+	homeStandOn( TRUE );
+	homeHead( FALSE );
+	homeStandOn( FALSE );
 	GameFont *label = labelFont();
 	for (size_t i = 0; i < s_pieces.size(); ++i)
 	{
@@ -380,9 +380,9 @@ static Bool s_hasMe = FALSE;
 
 /// the table's box and the side column's, at 1080
 static const Real TABLE_LEFT = 60.0f, TABLE_RIGHT = 1296.0f, SIDE_LEFT = 1320.0f, SIDE_RIGHT = 1860.0f;
-static const Real BOX_TOP = 182.0f, BOX_BOTTOM = 946.0f, PLACE_BOTTOM = 516.0f, RANKS_TOP = 532.0f;
-/// touch: the foot keys stand from 916, so the ladder's boxes end at 904 and its rows are 30 high
-static const Real TOUCH_BOX_BOTTOM = 904.0f, TOUCH_ROW_HEIGHT = 30.0f;
+static const Real BOX_TOP = ONLINE_BOXES_TOP, BOX_BOTTOM = 946.0f, PLACE_BOTTOM = 464.0f, RANKS_TOP = 480.0f;
+/// touch: the foot keys stand from 916, so the ladder's boxes end at 904 and its rows are 32 high
+static const Real TOUCH_BOX_BOTTOM = 904.0f, TOUCH_ROW_HEIGHT = 32.0f;
 
 static Real ladderBoxBottom()
 {
@@ -396,7 +396,7 @@ static Real ladderRowHeight()
 /// the columns at 1080 (README-online-self.md): right edges of the figures, the left of the words
 static const Real COL_RANK_RIGHT = 112.0f, COL_PLAYER = 128.0f, COL_PLAYER_END = 520.0f, COL_TIER = 540.0f,
 	COL_TIER_END = 760.0f, COL_ELO = 970.0f, COL_WINS = 1080.0f, COL_LOSSES = 1190.0f, COL_PCT = 1280.0f;
-static const Real HEAD_TOP = 226.0f, HEAD_RULE = 250.0f, ROWS_TOP = ONLINE_LADDER_ROWS_TOP;
+static const Real HEAD_TOP = 176.0f, HEAD_RULE = 200.0f, ROWS_TOP = ONLINE_LADDER_ROWS_TOP;
 
 /// on a phone the side column begins where PLAY does (OnlinePlay.cpp), and the table gives up that width, its columns
 /// with it
@@ -622,7 +622,7 @@ static void layoutLadderSide( OnlineLadderState state )
 	addBox( sideLeft, BOX_TOP, SIDE_RIGHT, PLACE_BOTTOM );
 	addSection( "GUI:OnlineLadderYourPlace", sideLeft + 8.0f, BOX_TOP, SIDE_RIGHT - 24.0f );
 	const Int portrait = bp( 104.0f );
-	addPicture( UIStyle::tierImage( tier, AsciiString::TheEmptyString ), bx( left ), by( 230.0f ), portrait, portrait );
+	addPicture( UIStyle::tierImage( tier, AsciiString::TheEmptyString ), bx( left ), by( 178.0f ), portrait, portrait );
 
 	// the place at 40, an unranked player's games toward his five in its stead; the ELO at 24, its label, the tier
 	const Real figureX = left + 104.0f + 22.0f;
@@ -632,16 +632,16 @@ static void layoutLadderSide( OnlineLadderState state )
 		UnicodeString place;
 		place.format( TheGameText->fetch( "GUI:OnlinePlaceValue" ), s_me.rank );
 		GameFont *big = UIStyle::menuFont( UIStyle::MENU_TEXT_TITLE, TRUE );
-		addWords( UIStyle::fitText( place, big, figureRoom ), big, bx( figureX ), by( 226.0f ), UIStyle::INK, ALIGN_LEFT, bp( 52.0f ) );
+		addWords( UIStyle::fitText( place, big, figureRoom ), big, bx( figureX ), by( 174.0f ), UIStyle::INK, ALIGN_LEFT, bp( 52.0f ) );
 	}
 	else
 	{
 		UnicodeString count;
 		count.format( TheGameText->fetch( "GUI:OnlineLadderGamesOf" ), min( games, (Int)UIStyle::RANKED_GAMES ), (Int)UIStyle::RANKED_GAMES );
 		GameFont *big = UIStyle::menuFont( UIStyle::MENU_TEXT_ROW_FIGURE + 4 );
-		addWords( UIStyle::fitText( count, big, figureRoom ), big, bx( figureX ), by( 234.0f ), UIStyle::INK, ALIGN_LEFT, bp( 38.0f ) );
+		addWords( UIStyle::fitText( count, big, figureRoom ), big, bx( figureX ), by( 182.0f ), UIStyle::INK, ALIGN_LEFT, bp( 38.0f ) );
 	}
-	const Int eloTop = by( 284.0f ), eloBand = bp( 32.0f );
+	const Int eloTop = by( 232.0f ), eloBand = bp( 32.0f );
 	Int x = bx( figureX );
 	x += addWords( ranked && s_me.hasRating ? UIStyle::ladderText( s_me.shown(), elo ) : none, figureFont(), x, eloTop, UIStyle::INK,
 		ALIGN_LEFT, eloBand ) + bp( 8.0f );
@@ -649,7 +649,7 @@ static void layoutLadderSide( OnlineLadderState state )
 	addWords( UIStyle::fitText( tierName( tier ), body(), bx( right ) - x ), body(), x, eloTop, UIStyle::MUTED, ALIGN_LEFT, eloBand );
 
 	// the next rank and how far, or the games still owed before the first; its track
-	const Int nextTop = by( 350.0f ), nextBand = bp( 26.0f );
+	const Int nextTop = by( 298.0f ), nextBand = bp( 26.0f );
 	Real progress = 1.0f;
 	if (!ranked || tier == UIStyle::TIER_UNRANKED)
 	{
@@ -676,11 +676,11 @@ static void layoutLadderSide( OnlineLadderState state )
 		// private's Elo track starts where sergeant does (the site's meter): empty, never a divide by nothing
 		progress = to > from ? ( s_me.shown() - from ) / ( to - from ) : 0.0f;
 	}
-	addTrack( bx( left ), by( 384.0f ), bx( right ) - bx( left ), bp( 6.0f ), progress );
+	addTrack( bx( left ), by( 332.0f ), bx( right ) - bx( left ), bp( 6.0f ), progress );
 
 	// the record: wins, losses and win rate, a figure and its label in each third
 	const Int cell = ( bx( right ) - bx( left ) ) / 3;
-	const Int recordTop = by( 404.0f ), recordBand = bp( 32.0f );
+	const Int recordTop = by( 352.0f ), recordBand = bp( 32.0f );
 	const Int wins = s_hasMe ? s_me.wins : 0, losses = s_hasMe ? s_me.losses : 0;
 	const UnicodeString figures[ 3 ] = { number( wins ), number( losses ),
 		wins + losses > 0 ? UIStyle::percentText( UIStyle::percent( wins, wins + losses ) ) : none };
@@ -1741,9 +1741,6 @@ void WOLLadderScreenInit( WindowLayout *layout, void *userData )
 		showKey( buttonBack, TRUE );
 		if (s_skinsPage)
 		{
-			GameWindow *title = findChild( "StaticTextTitle" );
-			if (title)
-				GadgetStaticTextSetText( title, TheGameText->fetch( "GUI:OnlineSkinsButton" ) );
 			createSkinsGadgets();
 			drawSkins();
 		}
@@ -1839,7 +1836,7 @@ void WOLLadderScreenUpdate( WindowLayout *layout, void *userData )
 			drawSkins();
 		else
 			drawLadder();
-		// the FRIENDS key and an invite's toast, as the pages that read the buddy queue have them
+		// an invite's toast, as the pages that read the buddy queue have it
 		if (TheShell->isAnimFinished())
 			FriendsCornerUpdate();
 	}

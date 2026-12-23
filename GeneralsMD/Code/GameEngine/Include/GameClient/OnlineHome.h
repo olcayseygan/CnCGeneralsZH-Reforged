@@ -212,6 +212,18 @@ void homePlace( GameWindow *panel );
 /// the page's own draw, before its panes: the dark under the columns and the figures, frame A, the title,
 /// the server
 void homeHead( Bool stage );
+/// the head's title and the server alone, for a head drawn again over a bar
+void homeHeadWords( void );
+/// what stands between those two, in pixels: the title ends before left, the server between right and keys
+/// (OnlineHead.cpp).  Every value 0 puts the masters' own tabs back
+void homeHeadRoom( Int tabsRight, Int keysLeft );
+/// where the title ends
+Int homeTitleRight( void );
+/// a length and a font of the head's, which a phone draws at the board's own size and not its panes'
+Int homeHeadPx( Real at1080 );
+GameFont *homeHeadFont( Int px1080, Bool bold = FALSE );
+/// a line icon of the kit (Tools/options_icons.py: "Gear") in a colour, size1080 across around a point
+void homeIcon( const char *icon, Int centre, Int middle, Int size1080, Color color );
 void homeTick( void );			///< once a pass of the home: strings not drawn lately go
 void homeShutdown( void );	///< every string and cell
 

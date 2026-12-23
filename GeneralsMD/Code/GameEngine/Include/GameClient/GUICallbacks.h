@@ -48,6 +48,8 @@ extern void MainMenuUpdate( WindowLayout *layout, void *userData );
 extern void MainMenuShutdown( WindowLayout *layout, void *userData );
 extern WindowMsgHandledType MainMenuSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
 extern WindowMsgHandledType MainMenuInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
+/// every menu made again after a resolution change, back to the online page that was up, with the session kept
+extern void MainMenuRebuildShell( void );
 
 // Single Player Menu -----------------------------------------------------------------------------
 extern void SinglePlayerMenuInit( WindowLayout *layout, void *userData );
@@ -62,6 +64,8 @@ extern void OptionsMenuUpdate( WindowLayout *layout, void *userData );
 extern void OptionsMenuShutdown( WindowLayout *layout, void *userData );
 extern WindowMsgHandledType OptionsMenuSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
 extern WindowMsgHandledType OptionsMenuInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
+/// the options closed with nothing kept, if they are up: the screen under them is going
+extern void OptionsMenuDiscard( void );
 /// -resdrill: the options menu's own in-match resolution change, driven from the update loop
 extern void ResolutionDrillApply( Int xres, Int yres );
 /// and the answer to the box it leaves behind, a few frames later, the way a player answers it
@@ -183,11 +187,13 @@ extern WindowMsgHandledType WOLLadderScreenInput( GameWindow *window, UnsignedIn
 extern void WOLSkinsScreenOpen( void );
 /// a push button in model's look (a layout button's art, colours and font) on parent, labelled from the string table
 extern GameWindow *WOLMakeButtonLike( GameWindow *parent, GameWindow *model, Int x, Int y, Int w, Int h, const char *label );
-/// the hub is the screen on top, so the player's own card over it offers SIGN OUT; the press, taken on its next update
+/// the hub is the screen on top, so the player's own card over it offers SIGN OUT
 extern Bool WOLWelcomeMenuShowing( void );
+/// what the hub's next update does, asked from any online page, which leaves for the hub after it: off to the login with
+/// the kept sign-in dropped, off the service to the main menu or on to the replays, or a tab's page over it
 extern void WOLWelcomeMenuSignOut( void );
-/// MAIN MENU on a page over the hub, which leaves for the hub after it: the hub's next update signs off as its own key does
-extern void WOLWelcomeMenuGoToMainMenu( void );
+extern void WOLWelcomeMenuGoToMainMenu( Bool replays = FALSE );
+extern void WOLWelcomeMenuOpenTab( Int onlineTab );
 /// the custom lobby asks for a room of that mode (HostGameMode) once it stands in its chat room, as Host Game's
 /// question answered; -1 takes it back
 extern void WOLLobbyMenuHostOnEntry( Int mode );

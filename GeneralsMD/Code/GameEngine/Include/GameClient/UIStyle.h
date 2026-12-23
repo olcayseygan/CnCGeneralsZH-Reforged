@@ -336,13 +336,16 @@ namespace UIStyle
 	/// each part left out while unknown, empty with no server
 	UnicodeString onlineServerLine( void );
 
-	/// the tabs, in the masters' order; their buttons are TabHome, TabCustom, TabLadder and TabSkins
+	/// the tabs from the left.  Four have a button in the masters: TabHome, TabCustom, TabLadder and TabSkins, which the
+	/// online home hides under OnlineHead.cpp's own and keeps for whether each is live
 	enum OnlineTab
 	{
 		ONLINE_TAB_NONE = -1,
 		ONLINE_TAB_HOME,
 		ONLINE_TAB_CUSTOM,
+		ONLINE_TAB_MISSIONS,		///< the home's picker
 		ONLINE_TAB_LADDER,
+		ONLINE_TAB_PASS,				///< the home's battle pass
 		ONLINE_TAB_SKINS,
 		ONLINE_TAB_COUNT
 	};
@@ -356,22 +359,11 @@ namespace UIStyle
 	void onlinePageShutdown( GameWindow *parent );
 	/// an online page with this head is up: it carries the server's notice itself (InGameUI's plate stands down)
 	Bool onlinePageShowing( void );
-	/** The head, from the draw callback of the page's panel window (before its children draw): the glass
-		* and frame A round onlinePanel, the title in 40 px bold capitals at the content's left (title, or
-		* with none the words of the master's hidden StaticTextTitle), a MUTED subtitle after it, the lit
-		* header rule at 110.  Signed in, the title row's right end is the player's line, right to left:
-		* the Bot ELO and the ELO as a label and a figure, the tier, the nick in gold, the tier's rank
-		* portrait (a "?" well while unranked); the server's notice stands between it and the title as
-		* a chip and its words; the tab row's right end is the server, its ping light (pingImage) and
-		* round trip.  The friends package's FRIENDS key goes left of that server line, its invite toast
-		* under the head's right end.  Signed out (the login) the wordmark takes the player's line's place. */
-	void onlineHeader( const UnicodeString &title, const UnicodeString &subtitle = UnicodeString::TheEmptyString );
-	/// the friends package's FRIENDS key: onlineHeader keeps width1080 (and 24 of air) clear at the
-	/// left of the server's words on the tab row, the name cut shorter for it; 0 for no key
-	void onlineReserveFriendsKey( Int width1080 );
-	/// where the last onlineHeader stood that key, on the screen, 36 high on the tab row's middle;
-	/// empty (lo.x == hi.x) when the header drew none (signed out, nothing reserved, no page)
-	IRegion2D onlineFriendsKeyRect( void );
+	/** The login's head, from the draw callback of its panel window (before its children draw): the glass
+		* and frame A round onlinePanel, the title in 40 px bold capitals at the content's left (the words of
+		* the master's hidden StaticTextTitle), the lit header rule at 110, the wordmark at the title row's
+		* right end.  The pages past it have homeHead (OnlineHome.h). */
+	void onlineHeader( void );
 	/// a page's way out to a tab: its Back with the tab as the argument (see onlineTabClicked)
 	typedef void (*OnlineLeave)( OnlineTab to );
 	/** For the page's GBM_SELECTED: TRUE when control is one of its tabs, and the page then returns
@@ -382,7 +374,9 @@ namespace UIStyle
 		* it as its next screen and pops, so its shutdown pushes it over the uncovered hub, and Home
 		* (NULL) only pops. */
 	Bool onlineTabClicked( GameWindow *control, OnlineLeave leave );
-	/// the layout a tab opens, NULL for Home; Ladder and Skins share WOLLadderScreen.wnd
+	/// the same for a tab that is no master's window
+	void onlineTabPress( OnlineTab tab, OnlineLeave leave );
+	/// the layout a tab opens, NULL for what the home has; Ladder and Skins share WOLLadderScreen.wnd
 	const char *onlineTabScreen( OnlineTab tab );
 	/// a tab's button on the page onlinePageInit was last called for, NULL without one, and the tab open there
 	GameWindow *onlineTabWindow( OnlineTab tab );

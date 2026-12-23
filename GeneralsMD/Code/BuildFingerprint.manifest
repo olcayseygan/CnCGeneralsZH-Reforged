@@ -157,6 +157,7 @@ Data/Art/Textures/ReforgedMatchChat.tga
 Data/Art/Textures/ReforgedMatchClock.tga
 Data/Art/Textures/ReforgedModeArt.tga
 Data/Art/Textures/ReforgedOptionsIcons.tga
+Data/Art/Textures/ReforgedPassSkins.dds
 Data/Art/Textures/ReforgedPingCircle.tga
 Data/Art/Textures/ReforgedPingIcons.dds
 Data/Art/Textures/ReforgedPingLight.tga
@@ -900,6 +901,7 @@ Data/INI/MappedImages/HandCreated/ReforgedMatchChat.ini
 Data/INI/MappedImages/HandCreated/ReforgedMatchClock.ini
 Data/INI/MappedImages/HandCreated/ReforgedModeArt.ini
 Data/INI/MappedImages/HandCreated/ReforgedOptionsIcons.ini
+Data/INI/MappedImages/HandCreated/ReforgedPassSkins.ini
 Data/INI/MappedImages/HandCreated/ReforgedPingIcons.ini
 Data/INI/MappedImages/HandCreated/ReforgedPingLight.ini
 Data/INI/MappedImages/HandCreated/ReforgedPlatforms.ini
@@ -1684,7 +1686,9 @@ GameEngine/Include/GameClient/Mouse.h
 GameEngine/Include/GameClient/ObserverCamera.h
 GameEngine/Include/GameClient/ObserverHudLayout.h
 GameEngine/Include/GameClient/OnlineChat.h
+GameEngine/Include/GameClient/OnlineHead.h
 GameEngine/Include/GameClient/OnlineHome.h
+GameEngine/Include/GameClient/OnlinePass.h
 GameEngine/Include/GameClient/OnlinePlay.h
 GameEngine/Include/GameClient/OnlineRoom.h
 GameEngine/Include/GameClient/OnlineSelfLayout.h
@@ -2366,7 +2370,9 @@ GameEngine/Source/GameClient/GUI/IMEManagerPosix.cpp
 GameEngine/Source/GameClient/GUI/LoadScreen.cpp
 GameEngine/Source/GameClient/GUI/MapPicker.cpp
 GameEngine/Source/GameClient/GUI/OnlineChat.cpp
+GameEngine/Source/GameClient/GUI/OnlineHead.cpp
 GameEngine/Source/GameClient/GUI/OnlineHome.cpp
+GameEngine/Source/GameClient/GUI/OnlinePass.cpp
 GameEngine/Source/GameClient/GUI/OnlinePlay.cpp
 GameEngine/Source/GameClient/GUI/OnlineRoom.cpp
 GameEngine/Source/GameClient/GUI/ProcessAnimateWindow.cpp
@@ -5508,6 +5514,7 @@ Tools/optionsmenu_layout.py
 Tools/overlay-crc-check.sh
 Tools/package-common.sh
 Tools/packaging-resolution-check.sh
+Tools/pass_skins.py
 Tools/peacetime_layout.py
 Tools/ping_light.py
 Tools/pink_laser.py

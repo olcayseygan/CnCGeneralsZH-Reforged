@@ -25364,3 +25364,79 @@ END
 OPTIONTIP:PingOnMyWay
 "Der Ton eines Pings „Bin unterwegs“. Ist er aus, kommen Markierung und Chatzeile trotzdem."
 END
+
+GUI:OnlineTabPass
+"Battle Pass"
+END
+
+GUI:OnlinePowerSingle
+"Einzelspieler und LAN"
+END
+
+GUI:OnlinePowerSignOut
+"Abmelden"
+END
+
+GUI:OnlinePowerQuit
+"Spiel beenden"
+END
+
+GUI:OnlineLevelValue
+"Stufe %d"
+END
+
+GUI:OnlineXpOf
+"%d / %d XP"
+END
+
+GUI:OnlineCardPlace
+"Rang %d"
+END
+
+GUI:OnlinePassSeason
+"Saison %d"
+END
+
+GUI:OnlinePassSeasonOver
+"Saison %d ist vorbei"
+END
+
+SKIN:DustDevil
+"Staubteufel"
+END
+
+SKIN:Tiger
+"Tiger"
+END
+
+SKIN:Scrapyard
+"Schrottplatz"
+END
+
+SKIN:Aggressor
+"Aggressor"
+END
+
+SKIN:Ivory
+"Elfenbein"
+END
+
+SKIN:Viper
+"Viper"
+END
+
+SKIN:Shark
+"Hai"
+END
+
+SKIN:Ember
+"Glut"
+END
+
+SKIN:Warpaint
+"Kriegsbemalung"
+END
+
+SKIN:Dragon
+"Drache"
+END

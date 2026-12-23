@@ -25840,3 +25840,79 @@ END
 OPTIONTIP:PingOnMyWay
 "صوت إشارة «في الطريق». عند إطفائه تبقى علامتها وسطرها في الدردشة."
 END
+
+GUI:OnlineTabPass
+"تذكرة المعركة"
+END
+
+GUI:OnlinePowerSingle
+"لاعب واحد وشبكة LAN"
+END
+
+GUI:OnlinePowerSignOut
+"تسجيل الخروج"
+END
+
+GUI:OnlinePowerQuit
+"الخروج من اللعبة"
+END
+
+GUI:OnlineLevelValue
+"المستوى %d"
+END
+
+GUI:OnlineXpOf
+"%d / %d XP"
+END
+
+GUI:OnlineCardPlace
+"الترتيب %d"
+END
+
+GUI:OnlinePassSeason
+"الموسم %d"
+END
+
+GUI:OnlinePassSeasonOver
+"انتهى الموسم %d"
+END
+
+SKIN:DustDevil
+"شيطان الغبار"
+END
+
+SKIN:Tiger
+"النمر"
+END
+
+SKIN:Scrapyard
+"الخردة"
+END
+
+SKIN:Aggressor
+"المعتدي"
+END
+
+SKIN:Ivory
+"العاج"
+END
+
+SKIN:Viper
+"الأفعى"
+END
+
+SKIN:Shark
+"القرش"
+END
+
+SKIN:Ember
+"الجمرة"
+END
+
+SKIN:Warpaint
+"طلاء الحرب"
+END
+
+SKIN:Dragon
+"التنين"
+END

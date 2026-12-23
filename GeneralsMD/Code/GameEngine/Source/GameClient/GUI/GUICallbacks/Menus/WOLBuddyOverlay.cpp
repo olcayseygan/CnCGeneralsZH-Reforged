@@ -2357,13 +2357,11 @@ void refreshIgnoreList( void )
 }
 
 //=================================================================================================
-// The friends corner (package F4): the FRIENDS key on an online page's tab row, the invite toast
-// under the head's right end, and a JOIN carried from wherever it was pressed to the custom lobby,
-// where the room is joined the way the lobby's own Join joins it.  Every window here is a child of
-// the shell's top screen, so it hides and goes with that screen; the holders' system function hears
-// the destroy and forgets them.
+// The friends corner (package F4): the invite toast under the head's right end, and a JOIN carried
+// from wherever it was pressed to the custom lobby, where the room is joined the way the lobby's own
+// Join joins it.  Every window here is a child of the shell's top screen, so it hides and goes with
+// that screen; the holder's system function hears the destroy and forgets it.
 //=================================================================================================
-static const Int FRIENDS_KEY_WIDTH = 200;				///< at 1080; the header keeps it clear of the server line
 static const Int INVITE_LIFE_MS = 120000;				///< the service's ONLINE_INVITE_MS, for the toast's bar
 static const UnsignedInt JOIN_WAIT_MS = 20000;	///< how long a JOIN may take to reach the lobby
 // the toast on the board, under the head's right end: two lines, the keys, the bar along its foot
@@ -2380,9 +2378,6 @@ static const char *const SCREEN_HUB = "Menus/WOLWelcomeMenu.wnd";
 static const char *const SCREEN_LADDER = "Menus/WOLLadderScreen.wnd";
 
 static GameWindow *s_cornerParent = NULL;		///< the screen the windows below are children of
-static GameWindow *s_keyHolder = NULL;
-static GameWindow *s_friendsKey = NULL;
-static Int s_friendsKeyCount = -1;
 static GameWindow *s_toast = NULL;
 static GameWindow *s_toastJoin = NULL;
 static GameWindow *s_toastDecline = NULL;
@@ -2413,14 +2408,10 @@ static Bool topIs( const char *file )
 
 static void destroyCorner( void )
 {
-	if( s_keyHolder )
-		TheWindowManager->winDestroy( s_keyHolder );
 	if( s_toast )
 		TheWindowManager->winDestroy( s_toast );
-	s_keyHolder = s_friendsKey = NULL;
 	s_toast = s_toastJoin = s_toastDecline = NULL;
 	s_toastInvite.from = 0;
-	s_friendsKeyCount = -1;
 }
 
 static void joinInvite( void );
@@ -2431,8 +2422,6 @@ static WindowMsgHandledType cornerSystem( GameWindow *window, UnsignedInt msg, W
 	switch( msg )
 	{
 		case GWM_DESTROY:
-			if( window == s_keyHolder )
-				s_keyHolder = s_friendsKey = NULL;
 			if( window == s_toast )
 				s_toast = s_toastJoin = s_toastDecline = NULL;
 			return MSG_HANDLED;
@@ -2441,9 +2430,7 @@ static WindowMsgHandledType cornerSystem( GameWindow *window, UnsignedInt msg, W
 			GameWindow *control = (GameWindow *)mData1;
 			if( control == NULL )
 				return MSG_HANDLED;
-			if( control == s_friendsKey )
-				GameSpyToggleOverlay( GSOVERLAY_BUDDY );
-			else if( control == s_toastJoin )
+			if( control == s_toastJoin )
 				joinInvite();
 			else if( control == s_toastDecline )
 				declineInvite();
@@ -2453,10 +2440,6 @@ static WindowMsgHandledType cornerSystem( GameWindow *window, UnsignedInt msg, W
 			break;
 	}
 	return MSG_IGNORED;
-}
-
-static void drawNothing( GameWindow *, WinInstanceData * )
-{
 }
 
 /// the toast: who, the room and its mode, JOIN lit and DECLINE, the invite's 120 s as a bar along the foot
@@ -2512,42 +2495,6 @@ static GameWindow *makeCornerKey( GameWindow *holder, const char *name, const Un
 	GadgetButtonSetText( key, label );
 	UIStyle::setMenuKey( key, primary );
 	return key;
-}
-
-/// FRIENDS and the friends signed in, where the online page's head stood room for it
-static void updateFriendsKey( GameWindow *parent )
-{
-	const IRegion2D r = UIStyle::onlineFriendsKeyRect();
-	if( !UIStyle::onlinePageShowing() || r.hi.x <= r.lo.x )
-	{
-		if( s_keyHolder )
-			s_keyHolder->winHide( TRUE );
-		return;
-	}
-	if( s_keyHolder == NULL )
-	{
-		s_keyHolder = makeHolder( parent, "FriendsCorner.wnd:KeyHolder", drawNothing );
-		s_friendsKey = makeCornerKey( s_keyHolder, "FriendsCorner.wnd:ButtonFriends", UIStyle::capitals( TheGameText->fetch( "GUI:Friends" ) ), FALSE );
-		s_friendsKeyCount = -1;
-		if( s_keyHolder == NULL )
-			return;
-	}
-	s_keyHolder->winHide( FALSE );
-	placeOnScreen( s_keyHolder, r );
-	placeOnScreen( s_friendsKey, r );
-	const Int count = OnlineCountFriendsOnline();
-	if( s_friendsKey && count != s_friendsKeyCount )
-	{
-		s_friendsKeyCount = count;
-		UnicodeString label = UIStyle::capitals( TheGameText->fetch( "GUI:Friends" ) );
-		if( count > 0 )
-		{
-			UnicodeString counted;
-			counted.format( u"%s  %d", label.str(), count );
-			label = counted;
-		}
-		GadgetButtonSetText( s_friendsKey, label );
-	}
 }
 
 /// the mode's word for the toast's second line, as the mode box names it
@@ -2670,11 +2617,12 @@ static void declineInvite( void )
 	s_toastInvite.from = 0;
 }
 
-/// a screen's own key pressed as a click on it presses it, if it shows and takes clicks
-static Bool pressKey( GameWindow *screen, const char *name )
+/// a screen's own key pressed as a click on it presses it, if it takes clicks and shows; an online page's tab is always
+/// hidden, the head drawing it (OnlineHead.cpp)
+static Bool pressKey( GameWindow *screen, const char *name, Bool isTab )
 {
 	GameWindow *key = TheWindowManager->winGetWindowFromId( screen, TheNameKeyGenerator->nameToKey( name ) );
-	if( key == NULL || key->winIsHidden() || !key->winGetEnabled() )
+	if( key == NULL || ( !isTab && key->winIsHidden() ) || !key->winGetEnabled() )
 		return FALSE;
 	GameWindow *owner = key->winGetOwner() ? key->winGetOwner() : screen;
 	TheWindowManager->winSendSystemMsg( owner, GBM_SELECTED, (WindowMsgData)key, key->winGetWindowId() );
@@ -2771,7 +2719,7 @@ static void stepJoin( void )
 		key = "WOLCustomLobby.wnd:TabHome";
 	else if( topIs( SCREEN_LADDER ) )
 		key = coop ? "WOLLadderScreen.wnd:TabHome" : "WOLLadderScreen.wnd:TabCustom";
-	if( key != NULL && pressKey( top->getFirstWindow(), key ) )
+	if( key != NULL && pressKey( top->getFirstWindow(), key, !topIs( SCREEN_SCORE ) ) )
 		s_join.pressedOn = top;
 }
 
@@ -2779,12 +2727,10 @@ void FriendsCornerUpdate( void )
 {
 	if( !onlineFriends() )
 	{
-		UIStyle::onlineReserveFriendsKey( 0 );
 		destroyCorner();
 		s_join.game = 0;
 		return;
 	}
-	UIStyle::onlineReserveFriendsKey( FRIENDS_KEY_WIDTH );
 	if( !buddyControls.isInit )
 		showFriendError();		// the box, while open, says it in its chat
 	WindowLayout *top = topScreen();
@@ -2796,7 +2742,6 @@ void FriendsCornerUpdate( void )
 	}
 	if( parent == NULL )
 		return;
-	updateFriendsKey( parent );
 	updateToast( parent );
 	stepJoin();
 }

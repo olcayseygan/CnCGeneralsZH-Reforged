@@ -51,6 +51,7 @@
 #include "GameClient/MapUtil.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/OnlineChat.h"
+#include "GameClient/OnlineHead.h"
 #include "GameClient/OnlineHome.h"
 #include "GameClient/OnlinePlay.h"
 #include "GameClient/OnlineRoom.h"
@@ -2409,6 +2410,7 @@ void onlinePlayAttach( const OnlinePlayPage &page )
 	placePanes();
 	onlineChatAttach( page );
 	onlineRoomAttach( page.parent );
+	onlineHeadAttach( page );
 }
 
 void onlinePlayDetach( void )
@@ -2420,6 +2422,7 @@ void onlinePlayDetach( void )
 	// the chat room is kept from tab to tab, and not into a match
 	if (onlinePlayWaiting() && TheGameSpyInfo && TheGameSpyInfo->getCurrentGroupRoom() != 0)
 		TheGameSpyInfo->leaveGroupRoom();
+	onlineHeadDetach();
 	onlineRoomDetach();
 	onlineChatDetach();
 	s_page.parent = NULL;
@@ -2433,11 +2436,8 @@ void onlinePlayDetach( void )
 	homeShutdown();
 }
 
-void onlinePlayTick( void )
+static void tickPlay( void )
 {
-	if (s_page.parent == NULL || s_launching)
-		return;
-	homeTick();
 	if (!signedIn())
 		return;
 	if (s_noteUntil && (Int)( Clock_Milliseconds() - s_noteUntil ) >= 0)
@@ -2479,9 +2479,18 @@ void onlinePlayTick( void )
 	placePanes();
 }
 
+void onlinePlayTick( void )
+{
+	if (s_page.parent == NULL || s_launching)
+		return;
+	homeTick();
+	tickPlay();
+	onlineHeadTick( barOpen() || onlineRoomOpen() );
+}
+
 Bool onlinePlayEscape( void )
 {
-	if (onlineRoomEscape())
+	if (onlineHeadEscape() || onlineRoomEscape())
 		return TRUE;
 	if (!barOpen() && !onlineChatOpen())
 		return FALSE;

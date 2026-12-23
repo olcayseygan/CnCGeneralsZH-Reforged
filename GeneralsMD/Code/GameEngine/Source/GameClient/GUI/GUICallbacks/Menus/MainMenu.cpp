@@ -2390,32 +2390,7 @@ void DeclineResolution()
 		optionPref["Resolution"] = prefString;
 		optionPref.write();
 
-		// delete the shell
-		delete TheShell;
-		TheShell = NULL;
-
-		// create the shell
-		TheShell = MSGNEW("GameClientSubsystem") Shell;
-		if( TheShell )
-			TheShell->init();
-
-		TheInGameUI->notifyResolutionChange();
-
-		//
-		// Same rule as accepting the change: in a match the thing on screen is the battlefield, and
-		// the command bar comes back hidden from its layouts.  Pushing the main menu here put the
-		// menu over a running game.
-		//
-		if( TheGameLogic->isInGame() && !TheGameLogic->isInShellGame() )
-		{
-			// A new Shell is born active, and an active shell makes WindowXlat mark every mouse and
-			// key message used before a game translator sees it.  See applyPendingShellRebuild.
-			TheShell->hideShell();
-
-			ShowControlBar( TRUE );
-		}
-		else
-			TheShell->push( AsciiString("Menus/MainMenu.wnd") );
+		MainMenuRebuildShell();
 	}
 }
 
@@ -2787,11 +2762,57 @@ static Bool startWorldBuilder( const char *exe )
 //-------------------------------------------------------------------------------------------------
 static GameWindow *mainMenuKeptOnline = NULL;
 
-void MainMenuKeepOnlineThroughRebuild( void )
+static void keepOnlineThroughRebuild( void )
 {
 	mainMenuKeptOnline = ( mainMenuID != NAMEKEY_INVALID )
 		? TheWindowManager->winGetWindowFromId( NULL, mainMenuID )
 		: NULL;
+}
+
+void MainMenuRebuildShell( void )
+{
+	const Bool inMatch = TheGameLogic->isInGame() && !TheGameLogic->isInShellGame();
+	const UIStyle::OnlineTab onlineTab = !inMatch && TheGameSpyInfo && UIStyle::onlinePageShowing() ? UIStyle::onlineTabOpen()
+		: UIStyle::ONLINE_TAB_NONE;
+	if( inMatch || onlineTab != UIStyle::ONLINE_TAB_NONE )
+		keepOnlineThroughRebuild();
+
+	delete TheShell;
+	TheShell = NULL;
+
+	TheShell = MSGNEW("GameClientSubsystem") Shell;
+	TheShell->init();
+
+	TheInGameUI->notifyResolutionChange();
+
+	//
+	// Out of a match the shell is what you are looking at, so it opens on the main menu, and on the
+	// online page over it when one was up.  In one, the menus were rebuilt for the next time you want
+	// them and the thing on screen is the battlefield: pushing the main menu over a running game is
+	// why the resolution list used to be greyed out in-game at all.  The command bar has just been
+	// built from its layouts and comes up hidden, so it is put back.
+	//
+	if( inMatch )
+	{
+		//
+		// A Shell is born active - the constructor says so, because a shell that is being built is
+		// normally a shell somebody is about to look at.  In a match nobody is, and an active shell
+		// is not a cosmetic detail: WindowXlat hands every mouse and key message to the window
+		// system and then marks it used whenever the shell is active, so nothing reaches the
+		// command translator, the selection translator or the camera.  The menus went on answering
+		// clicks while production, unit orders, the camera keys and the whole keyboard did nothing.
+		//
+		TheShell->hideShell();
+
+		ShowControlBar( TRUE );
+		return;
+	}
+	TheShell->push( AsciiString("Menus/MainMenu.wnd") );
+	if( onlineTab != UIStyle::ONLINE_TAB_NONE )
+	{
+		WOLWelcomeMenuOpenTab( onlineTab );
+		TheShell->push( AsciiString("Menus/WOLWelcomeMenu.wnd"), TRUE );
+	}
 }
 
 /// a main menu's destroy gives the menu state up only when it is the menu in use, or none is
@@ -2849,7 +2870,7 @@ WindowMsgHandledType MainMenuSystem( GameWindow *window, UnsignedInt msg,
 			if( window != NULL && window == mainMenuKeptOnline )
 			{
 				mainMenuKeptOnline = NULL;
-				DEBUG_LOG(("MainMenuSystem(GWM_DESTROY) - shell rebuilt in a match, GameSpy kept\n"));
+				DEBUG_LOG(("MainMenuSystem(GWM_DESTROY) - shell rebuilt while online, GameSpy kept\n"));
 				break;
 			}
 			ghttpCleanup();

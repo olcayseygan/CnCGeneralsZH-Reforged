@@ -32946,6 +32946,30 @@ TEST(handicap_rides_the_slot_entry_and_full_health_leaves_the_string_unchanged)
 		CHECK_EQ( OnlineNickBytes( guest.getSlot( 0 )->getName() ).getLength(), 60 );
 		CHECK( ParseAsciiStringToGameInfo( &guest, picked ) );
 	}
+	{
+		// an open seat says which team it is kept for, one of nobody's stays the letter alone
+		LabelsAsText labels;
+		GameTextInterface *const before = TheGameText;
+		TheGameText = &labels;
+		static const Int keptFor[] = { 0, 12, -1 };
+		for( Int i = 0; i < (Int)ARRAY_SIZE( keptFor ); ++i )
+		{
+			host.getSlot( 3 + i )->setState( SLOT_OPEN );
+			host.getSlot( 3 + i )->setTeamNumber( keptFor[ i ] );
+		}
+		const AsciiString open = GameInfoOptionsString( &host, mapPath, 0 );
+		CHECK( strstr( open.str(), ":O0:O12:O:" ) != NULL );
+		CHECK( ParseAsciiStringToGameInfo( &guest, open ) );
+		for( Int i = 0; i < (Int)ARRAY_SIZE( keptFor ); ++i )
+		{
+			CHECK( guest.getSlot( 3 + i )->isOpen() );
+			CHECK_EQ( guest.getSlot( 3 + i )->getTeamNumber(), keptFor[ i ] );
+			host.getSlot( 3 + i )->setState( SLOT_MED_AI );
+			host.getSlot( 3 + i )->setPlayerTemplate( PLAYERTEMPLATE_RANDOM );
+		}
+		TheGameText = before;
+		CHECK( ParseAsciiStringToGameInfo( &guest, picked ) );
+	}
 	CHECK_EQ( guest.getSlot( 1 )->getHandicap(), 30 );
 	CHECK_EQ( guest.getSlot( 1 )->getAIPersonality(), (Int)AIPERSONA_NORMAL );
 	CHECK_EQ( guest.getSlot( 2 )->getHandicap(), 70 );

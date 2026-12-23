@@ -100,10 +100,8 @@ static const char *nextScreen = NULL;
 static Bool raiseMessageBoxes = false;
 Bool DontShowMainMenu = FALSE;
 
-static NameKeyType buttonBackID = NAMEKEY_INVALID;
 static NameKeyType buttonHostID = NAMEKEY_INVALID;
 static GameWindow *parent = NULL;
-static GameWindow *buttonBack = NULL;
 static GameWindow *buttonHost = NULL;
 static GameWindow *s_paneKinds = NULL;		///< the kinds of game, on the left
 static GameWindow *s_paneCard = NULL;			///< today's game, or the picked room over it
@@ -1367,28 +1365,22 @@ static void leaveLobby( UIStyle::OnlineTab to )
 	TheShell->pop();
 }
 
-static void goToMainMenu( Int )
-{
-	WOLWelcomeMenuGoToMainMenu();
-	leaveLobby( UIStyle::ONLINE_TAB_HOME );
-}
-
 /// the page's windows, in the home's look on the menu board
 static void initLobbyLook( void )
 {
-	enum { MENU_TEXT = 16, CREATE_TEXT = 24, TOUCH_CREATE_TEXT = 18 };
+	enum { CREATE_TEXT = 24, TOUCH_CREATE_TEXT = 18 };
 	UIStyle::onlinePageInit( parent, "WOLCustomLobby.wnd", UIStyle::ONLINE_TAB_CUSTOM );
-	// the page's draw has the title; the layout's would stand under it twice
-	if (GameWindow *title = lobbyWindow( "StaticTextTitle" ))
-		title->winHide( TRUE );
+	// the page's draw has the title and the head's power menu the way to the main menu
+	static const char *const headHas[] = { "StaticTextTitle", "ButtonBack" };
+	for (size_t i = 0; i < ARRAY_SIZE( headHas ); ++i)
+		if (GameWindow *window = lobbyWindow( headHas[ i ] ))
+			window->winHide( TRUE );
 	GameWindow *panel = lobbyWindow( "GadgetParent" );
 	panel->winSetDrawFunc( drawPage );
 	homeStandOn( TRUE );
 	homePlace( panel );
-	homeButton( buttonBack, FALSE, MENU_TEXT );
 	homeButton( buttonHost, FALSE, TouchUI_enabled() ? TOUCH_CREATE_TEXT : CREATE_TEXT );
 	homeStandOn( FALSE );
-	GadgetButtonSetText( buttonBack, UIStyle::capitals( buttonBack->winGetText() ) );
 	GadgetButtonSetText( buttonHost, UIStyle::capitals( buttonHost->winGetText() ) );
 	s_paneKinds = lobbyWindow( "PaneKinds" );
 	homePane( s_paneKinds, drawKinds, scrollKinds );
@@ -1413,7 +1405,7 @@ static void attachPlay( void )
 	// CREATE ROOM's place is LEAVE MATCH's (Tools/online_layout.py)
 	if (TouchUI_enabled())
 	{
-		page.chatAt( 380, 916, 888, 1028 );
+		page.chatAt( 60, 916, 888, 1028 );
 		page.leaveKeyAt( 904, 916, 1204, 1028 );
 	}
 	else
@@ -1436,8 +1428,6 @@ void WOLLobbyMenuInit( WindowLayout *layout, void *userData )
 	SetLobbyAttemptHostJoin(FALSE); // not trying to host or join
 
 	parent = TheWindowManager->winGetWindowFromId(NULL, NAMEKEY("WOLCustomLobby.wnd:WOLLobbyMenuParent"));
-	buttonBackID = NAMEKEY("WOLCustomLobby.wnd:ButtonBack");
-	buttonBack = TheWindowManager->winGetWindowFromId(parent, buttonBackID);
 	buttonHostID = NAMEKEY("WOLCustomLobby.wnd:ButtonHost");
 	buttonHost = TheWindowManager->winGetWindowFromId(parent, buttonHostID);
 
@@ -1812,9 +1802,7 @@ WindowMsgHandledType WOLLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 			GameWindow *control = (GameWindow *)mData1;
 			if (buttonPushed || onlinePlayWaiting() || UIStyle::onlineTabClicked( control, leaveLobby ) || s_tryingToHostOrJoin)
 				break;
-			if (control == buttonBack)
-				onlinePlayLeaveRoom( goToMainMenu, 0 );
-			else if (control == buttonHost)
+			if (control == buttonHost)
 				onlinePlayStart( askRoomMode, 0 );
 			break;
 		}

@@ -910,7 +910,7 @@ static void drawSeats( const IRegion2D &column )
 		return;
 	const Int end = s_firstSeat + (Int)s_placed.size();
 	if (end < all)
-		homeCapitals( counted( "GUI:RoomSeatsBelow", all - end ), centreOf( column ), yIn( column, (Real)at.listFoot - BELOW_AT ), UIStyle::INK, HOME_CENTRE );
+		homeCapitals( counted( all - end == 1 ? "GUI:RoomSeatBelow" : "GUI:RoomSeatsBelow", all - end ), centreOf( column ), yIn( column, (Real)at.listFoot - BELOW_AT ), UIStyle::INK, HOME_CENTRE );
 	homeScrollBar( homeIn( column, BAR_LEFT, (Real)at.listTop + TEAM_HEAD, BAR_RIGHT, (Real)at.listFoot ), s_firstSeat, end, all, s_pane, scrollSeats );
 }
 
@@ -1457,16 +1457,20 @@ static void pressPreset( Int preset )
 
 static void drawRulesPage( void )
 {
-	enum { GAP = 28, HEAD_AT = 82, LINE_AT = 97, ROWS_AT = 112, PRESET_PITCH = 136, PRESET_GAP = 6, GROUPS = 3 };
+	enum { GAP = 28, HEAD_AT = 82, LINE_AT = 97, ROWS_AT = 112, PRESET_PITCH = 136, PRESET_GAP = 6, PRESET_AIR = 20, GROUPS = 3 };
 	static const char *const HEADS[ GROUPS ] = { "GUI:RoomRulesCatEconomy", "GUI:RoomRulesCatCombat", "GUI:RoomRulesCatAI" };
 	static const char *const PRESETS[ ROOM_PRESETS ] = { "GUI:RulePresetStandard", "GUI:RulePresetPro", "GUI:RulePresetNoRush", "GUI:RulePresetChaos" };
 	const IRegion2D box = openedPage();
 	const Real right = widthOf( box ) - PAD;
-	for (Int preset = 0; preset < ROOM_PRESETS && s_facts.hosting && !s_facts.rulesFixed; ++preset)
+	Real presetRight = right;
+	for (Int preset = ROOM_PRESETS; preset-- > 0 && s_facts.hosting && !s_facts.rulesFixed; )
 	{
-		const Real left = right - ( ROOM_PRESETS - preset ) * PRESET_PITCH + PRESET_GAP;
-		homeTab( s_pane, homeIn( box, left, TAB_TOP, left + PRESET_PITCH - PRESET_GAP, TAB_TOP + measures().control + 2 ), TheGameText->fetch( PRESETS[ preset ] ),
+		const UnicodeString words = TheGameText->fetch( PRESETS[ preset ] );
+		const Real wordsWide = homeUnits( homeWidth( words, homeFont( UIStyle::MENU_TEXT_LABEL, TRUE ) ) ) + PRESET_AIR;
+		const Real left = presetRight - max( (Real)( PRESET_PITCH - PRESET_GAP ), wordsWide );
+		homeTab( s_pane, homeIn( box, left, TAB_TOP, presetRight, TAB_TOP + measures().control + 2 ), words,
 			RoomPresetIsOn( s_facts.game, (RoomPreset)preset ), pressPreset, preset, UIStyle::MENU_TEXT_LABEL );
+		presetRight = left - PRESET_GAP;
 	}
 	std::vector<RoomRule> groups[ GROUPS ];
 	const std::vector<RoomRule> rules = RoomRulesOfMode( s_facts.game );

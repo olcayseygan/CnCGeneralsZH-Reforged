@@ -26876,3 +26876,79 @@ END
 OPTIONTIP:PingOnMyWay
 "Le son d'un ping « J'arrive ». Coupé, sa marque et sa ligne de discussion restent."
 END
+
+GUI:OnlineTabPass
+"Passe de combat"
+END
+
+GUI:OnlinePowerSingle
+"Solo et LAN"
+END
+
+GUI:OnlinePowerSignOut
+"Se déconnecter"
+END
+
+GUI:OnlinePowerQuit
+"Quitter le jeu"
+END
+
+GUI:OnlineLevelValue
+"Niveau %d"
+END
+
+GUI:OnlineXpOf
+"%d / %d XP"
+END
+
+GUI:OnlineCardPlace
+"%de place"
+END
+
+GUI:OnlinePassSeason
+"Saison %d"
+END
+
+GUI:OnlinePassSeasonOver
+"Saison %d terminée"
+END
+
+SKIN:DustDevil
+"Tourbillon"
+END
+
+SKIN:Tiger
+"Tigre"
+END
+
+SKIN:Scrapyard
+"Ferraille"
+END
+
+SKIN:Aggressor
+"Agresseur"
+END
+
+SKIN:Ivory
+"Ivoire"
+END
+
+SKIN:Viper
+"Vipère"
+END
+
+SKIN:Shark
+"Requin"
+END
+
+SKIN:Ember
+"Braise"
+END
+
+SKIN:Warpaint
+"Peinture de guerre"
+END
+
+SKIN:Dragon
+"Dragon"
+END

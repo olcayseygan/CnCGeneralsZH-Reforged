@@ -732,7 +732,7 @@ struct OnlineFriend
 /* Every row, accepted friends first, then requests to us, ours out, blocked; by nick inside each.  Returns
 	 a serial that moves on with every change (0 before any list this sign-in). */
 UnsignedInt OnlineGetFriends( std::vector<OnlineFriend> &out );
-Int OnlineCountFriendsOnline( void );						///< accepted friends not offline: the FRIENDS key's number
+Int OnlineCountFriendsOnline( void );						///< accepted friends not offline
 void OnlineRequestFriends( void );							///< friends.get (the sign-in already brings the list)
 void OnlineAddFriend( const AsciiString &nick );	///< friend.add; a request back to one waiting from them accepts it
 void OnlineAnswerFriend( Int id, Bool ok );			///< friend.answer to a request to us

@@ -26860,3 +26860,79 @@ END
 OPTIONTIP:PingOnMyWay
 "Звук сигнала «Уже иду». Если выключить, метка и строка в чате останутся."
 END
+
+GUI:OnlineTabPass
+"Боевой пропуск"
+END
+
+GUI:OnlinePowerSingle
+"Одиночная игра и LAN"
+END
+
+GUI:OnlinePowerSignOut
+"Выйти из аккаунта"
+END
+
+GUI:OnlinePowerQuit
+"Выйти из игры"
+END
+
+GUI:OnlineLevelValue
+"Уровень %d"
+END
+
+GUI:OnlineXpOf
+"%d / %d XP"
+END
+
+GUI:OnlineCardPlace
+"%d-е место"
+END
+
+GUI:OnlinePassSeason
+"Сезон %d"
+END
+
+GUI:OnlinePassSeasonOver
+"Сезон %d окончен"
+END
+
+SKIN:DustDevil
+"Пыльный дьявол"
+END
+
+SKIN:Tiger
+"Тигр"
+END
+
+SKIN:Scrapyard
+"Свалка"
+END
+
+SKIN:Aggressor
+"Агрессор"
+END
+
+SKIN:Ivory
+"Слоновая кость"
+END
+
+SKIN:Viper
+"Гадюка"
+END
+
+SKIN:Shark
+"Акула"
+END
+
+SKIN:Ember
+"Уголёк"
+END
+
+SKIN:Warpaint
+"Боевая раскраска"
+END
+
+SKIN:Dragon
+"Дракон"
+END

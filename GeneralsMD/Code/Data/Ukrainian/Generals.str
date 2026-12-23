@@ -26860,3 +26860,79 @@ END
 OPTIONTIP:PingOnMyWay
 "Звук сигналу «Уже йду». Якщо вимкнути, позначка й рядок у чаті залишаться."
 END
+
+GUI:OnlineTabPass
+"Бойовий пропуск"
+END
+
+GUI:OnlinePowerSingle
+"Одиночна гра та LAN"
+END
+
+GUI:OnlinePowerSignOut
+"Вийти з акаунта"
+END
+
+GUI:OnlinePowerQuit
+"Вийти з гри"
+END
+
+GUI:OnlineLevelValue
+"Рівень %d"
+END
+
+GUI:OnlineXpOf
+"%d / %d XP"
+END
+
+GUI:OnlineCardPlace
+"%d-е місце"
+END
+
+GUI:OnlinePassSeason
+"Сезон %d"
+END
+
+GUI:OnlinePassSeasonOver
+"Сезон %d завершено"
+END
+
+SKIN:DustDevil
+"Пиловий диявол"
+END
+
+SKIN:Tiger
+"Тигр"
+END
+
+SKIN:Scrapyard
+"Звалище"
+END
+
+SKIN:Aggressor
+"Агресор"
+END
+
+SKIN:Ivory
+"Слонова кістка"
+END
+
+SKIN:Viper
+"Гадюка"
+END
+
+SKIN:Shark
+"Акула"
+END
+
+SKIN:Ember
+"Жаринка"
+END
+
+SKIN:Warpaint
+"Бойовий розпис"
+END
+
+SKIN:Dragon
+"Дракон"
+END

@@ -78,7 +78,9 @@
 #include "GameClient/GUICallbacks.h"
 #include "GameClient/MapUtil.h"
 #include "GameClient/OnlineChat.h"
+#include "GameClient/OnlineHead.h"
 #include "GameClient/OnlineHome.h"
+#include "GameClient/OnlinePass.h"
 #include "GameClient/OnlinePlay.h"
 #include "GameClient/OnlineRoom.h"
 #include "GameClient/ScoreScreenLayout.h"
@@ -145,8 +147,12 @@ static Bool s_quietJoin = FALSE;			///< ... and its answer is not in yet
 static Bool s_toTab = FALSE;					///< a tab's page goes on top, and takes over the hub's seat in the chat room
 static Bool s_cutOff = FALSE;					///< the server went while the hub stood: its key signs in again
 static Bool s_showing = FALSE;				///< the hub is the screen on top, as its last update saw it
-static Bool s_signOutAsked = FALSE;		///< SIGN OUT on the player's card, for the next update
-static Bool s_mainMenuAsked = FALSE;	///< MAIN MENU on a page over the hub: outlives the hub's init, which its leaving runs
+/// asked on the player's card, in the head's power menu or by a shell made anew, for the next update: they outlive the
+/// hub's init, which leaving the page over it runs
+static Bool s_signOutAsked = FALSE;
+static Bool s_mainMenuAsked = FALSE;
+static Bool s_replaysAsked = FALSE;		///< with s_mainMenuAsked: the replays, over the main menu
+static UIStyle::OnlineTab s_tabAsked = UIStyle::ONLINE_TAB_NONE;
 
 static Int partySize( void )
 {
@@ -283,11 +289,11 @@ static UnicodeString joined( const UnicodeString &first, const UnicodeString &se
 
 /// the bar to the next rank and the two words under it: the tier and what the next one asks, or the ranked games
 /// a player is still short of
-static void drawRankTrack( const IRegion2D &pane, const OnlinePlayerInfo &info, UIStyle::RatingTier tier )
+static void drawRankTrack( const IRegion2D &pane, const OnlinePlayerInfo &info, UIStyle::RatingTier tier, Real top )
 {
 	GameFont *hint = homeFont( UIStyle::MENU_TEXT_HINT );
 	const Int middle = homeIn( pane, 0, 151, 0, 0 ).lo.y;
-	const IRegion2D track = homeIn( pane, 16, 130, 344, 134 );
+	const IRegion2D track = homeIn( pane, 16, top, 344, top + 4 );
 	Real share = 0.0f;
 	if (tier == UIStyle::TIER_UNRANKED)
 	{
@@ -320,9 +326,9 @@ static void drawRankTrack( const IRegion2D &pane, const OnlinePlayerInfo &info, 
 }
 
 /// the last five ranked results, newest first, empty boxes for the ones not played yet
-static void drawLastFive( const IRegion2D &pane )
+static void drawLastFive( const IRegion2D &pane, Real top )
 {
-	enum { CHIP_WIDTH = 24, CHIP_PITCH = 28, CHIPS_RIGHT = 344 };
+	enum { CHIP_WIDTH = 24, CHIP_TALL = 20, CHIP_PITCH = 28, CHIPS_RIGHT = 344 };
 	const Color won = GameMakeColor( 30, 92, 44, 255 ), lost = GameMakeColor( 120, 36, 30, 255 );
 	OnlineHistory history;
 	OnlineGetHistory( 0, ONLINE_HISTORY_QM, history );
@@ -335,7 +341,7 @@ static void drawLastFive( const IRegion2D &pane )
 	for (Int i = 0; i < FORM_RESULTS; ++i)
 	{
 		const Int x = first + i * CHIP_PITCH;
-		const IRegion2D chip = homeIn( pane, (Real)x, 165, (Real)( x + CHIP_WIDTH ), 185 );
+		const IRegion2D chip = homeIn( pane, (Real)x, top, (Real)( x + CHIP_WIDTH ), top + CHIP_TALL );
 		if (i >= results)
 		{
 			homeEdge( chip, UIStyle::FRAME );
@@ -345,13 +351,41 @@ static void drawLastFive( const IRegion2D &pane )
 		homeWords( UIStyle::capitals( TheGameText->fetch( rows[ i ].won ? "GUI:OnlineWinLetter" : "GUI:OnlineLossLetter" ) ),
 			homeFont( UIStyle::MENU_TEXT_LABEL, TRUE ), ( chip.lo.x + chip.hi.x ) / 2, ( chip.lo.y + chip.hi.y ) / 2, UIStyle::INK, HOME_CENTRE );
 	}
-	const IRegion2D label = homeIn( pane, 16, 165, (Real)( first - 8 ), 185 );
+	const IRegion2D label = homeIn( pane, 16, top, (Real)( first - 8 ), top + CHIP_TALL );
 	homeCapitals( TheGameText->fetch( "GUI:OnlineHubLast5" ), left, ( label.lo.y + label.hi.y ) / 2, UIStyle::MUTED, HOME_LEFT,
 		label.hi.x - label.lo.x );
 }
 
-/// the local player: portrait, name, what he is at, ELO and ladder place, the way to the next rank, the last five.
-/// A push button of the master, its press the player's card
+/// where the head of my card stands, from its top left at 1080: with a level under the name, or on a server without them
+struct MyCardPlaces
+{
+	IRegion2D portrait;
+	Int nameLeft, nameMiddle, statusMiddle, figureLeft, figureMiddle, rankTrack, lastFive;
+};
+static const MyCardPlaces CARD_PLAIN = { { { 16, 16 }, { 112, 112 } }, 128, 30, 57, 128, 94, 130, 165 };
+static const MyCardPlaces CARD_LEVELLED = { { { 16, 12 }, { 102, 98 } }, 124, 24, 49, 16, 121, 136, 163 };
+
+/// the level in the plate on the portrait's corner, and in words over the bar to the next one
+static void drawMyLevel( const IRegion2D &pane, const OnlinePlayerInfo &info )
+{
+	const IRegion2D plate = homeIn( pane, 68, 78, 110, 104 );
+	homeFill( plate, GameMakeColor( 0, 0, 0, 255 ) );
+	homeEdge( plate, UIStyle::EDGE_LIT );
+	UnicodeString words;
+	words.format( u"%d", info.level );
+	homeWords( words, homeFont( UIStyle::MENU_TEXT_KEY, TRUE ), ( plate.lo.x + plate.hi.x ) / 2, ( plate.lo.y + plate.hi.y ) / 2, UIStyle::INK,
+		HOME_CENTRE, plate.hi.x - plate.lo.x );
+
+	const IRegion2D line = homeIn( pane, (Real)CARD_LEVELLED.nameLeft, 72, 344, 72 );
+	words.format( TheGameText->fetch( "GUI:OnlineXpOf" ), info.levelInto, info.levelNeed );
+	const Int xpWide = homeWords( words, homeFont( UIStyle::MENU_TEXT_LABEL ), line.hi.x, line.lo.y, UIStyle::INK, HOME_RIGHT );
+	words.format( TheGameText->fetch( "GUI:OnlineLevelValue" ), info.level );
+	homeCapitals( words, line.lo.x, line.lo.y, UIStyle::MUTED, HOME_LEFT, line.hi.x - line.lo.x - xpWide - homePx( 8.0f ) );
+	onlineXpBar( homeIn( pane, (Real)CARD_LEVELLED.nameLeft, 85, 344, 91 ), info.levelInto, info.levelNeed );
+}
+
+/// the local player: portrait, name, what he is at, his level, ELO and ladder place, the way to the next rank, the last
+/// five.  A push button of the master, its press the player's card
 static void drawMyCard( GameWindow *window, WinInstanceData *instData )
 {
 	const IRegion2D pane = homePaneBegin( window );
@@ -367,12 +401,16 @@ static void drawMyCard( GameWindow *window, WinInstanceData *instData )
 		s_myInfo = answer;
 	const OnlinePlayerInfo &info = s_myInfo;
 	const UIStyle::RatingTier tier = UIStyle::playerTier( info );
-	homePortrait( homeMyPortrait( tier ), homeIn( pane, 16, 16, 112, 112 ) );
+	const MyCardPlaces &at = info.level > 0 ? CARD_LEVELLED : CARD_PLAIN;
+	homePortrait( homeMyPortrait( tier ), homeIn( pane, (Real)at.portrait.lo.x, (Real)at.portrait.lo.y, (Real)at.portrait.hi.x,
+		(Real)at.portrait.hi.y ) );
+	if (info.level > 0)
+		drawMyLevel( pane, info );
 
-	const IRegion2D text = homeIn( pane, 128, 0, 344, 0 );
+	const IRegion2D text = homeIn( pane, (Real)at.nameLeft, (Real)at.nameMiddle, 344, (Real)at.statusMiddle );
 	const Int room = text.hi.x - text.lo.x;
-	const HomeName name = homeName( TheGameSpyInfo->getLocalName(), UIStyle::MENU_TEXT_ROW_FIGURE, TRUE, text.lo.x,
-		homeIn( pane, 0, 30, 0, 0 ).lo.y, UIStyle::INK, HOME_LEFT, room, UIStyle::MENU_TEXT_BODY );
+	const HomeName name = homeName( TheGameSpyInfo->getLocalName(), UIStyle::MENU_TEXT_ROW_FIGURE, TRUE, text.lo.x, text.lo.y, UIStyle::INK,
+		HOME_LEFT, room, UIStyle::MENU_TEXT_BODY );
 
 	UnicodeString presence = onlinePlaySearch();
 	if (s_cutOff)
@@ -381,30 +419,33 @@ static void drawMyCard( GameWindow *window, WinInstanceData *instData )
 		presence.format( TheGameText->fetch( "GUI:OnlineHubPartyOf" ), partySize() );
 	else if (presence.isEmpty())
 		presence = TheGameText->fetch( "Buddy:Online" );
-	const Int presenceMiddle = homeIn( pane, 0, 57, 0, 0 ).lo.y;
+	const Int presenceMiddle = text.hi.y;
 	Int before = homePx( 18.0f );
 	homeDot( text.lo.x + homePx( 1.0f ), presenceMiddle, s_cutOff ? UIStyle::MUTED : UIStyle::ACTIVE );
 	if (!name.lostTag.isEmpty())
 		before += homeWords( name.lostTag, homeFont( UIStyle::MENU_TEXT_HINT ), text.lo.x + before, presenceMiddle, UIStyle::MUTED ) + homePx( 10.0f );
 	homeWords( presence, homeFont( UIStyle::MENU_TEXT_HINT ), text.lo.x + before, presenceMiddle, UIStyle::INK, HOME_LEFT, room - before );
 
-	const Int figureMiddle = homeIn( pane, 0, 94, 0, 0 ).lo.y;
+	const IRegion2D figures = homeIn( pane, (Real)at.figureLeft, (Real)at.figureMiddle, 344, 0 );
+	const Int figureMiddle = figures.lo.y;
 	GameFont *figure = homeFont( UIStyle::MENU_TEXT_ROW_FIGURE, TRUE );
 	if (tier == UIStyle::TIER_UNRANKED)
-		homeWords( OnlineTierName( UIStyle::tierKey( tier ) ), figure, text.lo.x, figureMiddle, UIStyle::INK, HOME_LEFT, room );
+		homeWords( OnlineTierName( UIStyle::tierKey( tier ) ), figure, figures.lo.x, figureMiddle, UIStyle::INK, HOME_LEFT,
+			figures.hi.x - figures.lo.x );
 	else
 	{
-		const Int width = homeWords( UIStyle::ladderText( info.shown(), info.hasElo ), figure, text.lo.x, figureMiddle, UIStyle::INK );
-		homeCapitals( TheGameText->fetch( "GUI:OnlineLadderShort" ), text.lo.x + width + homePx( 8.0f ), figureMiddle, UIStyle::MUTED );
+		const Int width = homeWords( UIStyle::ladderText( info.shown(), info.hasElo ), figure, figures.lo.x, figureMiddle, UIStyle::INK );
+		homeCapitals( TheGameText->fetch( "GUI:OnlineLadderShort" ), figures.lo.x + width + homePx( 8.0f ), figureMiddle, UIStyle::MUTED );
 		if (info.hasStats && info.rank > 0)
 		{
 			UnicodeString place;
-			place.format( TheGameText->fetch( "GUI:OnlinePlaceValue" ), info.rank );
-			homeWords( place, homeFont( UIStyle::MENU_TEXT_BODY ), text.hi.x, figureMiddle, UIStyle::INK, HOME_RIGHT );
+			place.format( TheGameText->fetch( info.level > 0 ? "GUI:OnlineCardPlace" : "GUI:OnlinePlaceValue" ), info.rank );
+			homeWords( place, homeFont( info.level > 0 ? (Int)UIStyle::MENU_TEXT_HINT : (Int)UIStyle::MENU_TEXT_BODY ), figures.hi.x, figureMiddle, UIStyle::INK,
+				HOME_RIGHT );
 		}
 	}
-	drawRankTrack( pane, info, tier );
-	drawLastFive( pane );
+	drawRankTrack( pane, info, tier, (Real)at.rankTrack );
+	drawLastFive( pane, (Real)at.lastFive );
 }
 
 static void lookAt( Int profile, const AsciiString &nick )
@@ -1363,6 +1404,9 @@ static void drawRight( GameWindow *window, WinInstanceData *instData )
 	const IRegion2D pane = homePaneBegin( window );
 	Real foot = homeUnits( homeRect( 0, onlinePlayColumnFoot(), 0, 0 ).lo.y - pane.lo.y );
 
+	if (onlinePassStrip( window, homeIn( pane, 0, foot - ONLINE_PASS_STRIP_TALL, CARD_WIDTH, foot ) ))
+		foot -= ONLINE_PASS_STRIP_TALL + CARD_GAP;
+
 	OnlineRejoinable seat;
 	if (!s_cutOff && OnlineGetRejoinable( seat ))
 	{
@@ -1473,6 +1517,7 @@ static void leaveForLogin( Bool forget )
 	DEBUG_LOG(("ONLINE HUB to=login forget=%d\n", (Int)forget));
 	if (forget && TheGameSpyInfo)
 		OnlineSaveToken( TheGameSpyInfo->getLocalEmail(), AsciiString::TheEmptyString );
+	s_tabAsked = UIStyle::ONLINE_TAB_NONE;
 	logOut();
 	SetUpGameSpy( OnlineGetMOTD().str(), OnlineGetConfig().str() );
 	buttonPushed = TRUE;
@@ -1832,6 +1877,7 @@ static void startSoloMission( void )
 	Mission *mission = mpMissionAt( campaign, s_mpMission );
 	if (mission == NULL)
 		return;
+	onlinePlayEndSearch();
 	const GameDifficulty diff = (GameDifficulty)s_mpDifficulty;
 	TheCampaignManager->setCampaignAndMission( campaign->m_name, mission->m_name );
 	TheCampaignManager->setGameDifficulty( diff );
@@ -2227,7 +2273,7 @@ static void pressSignIn( Int )
 static void cutOff( void )
 {
 	s_cutOff = TRUE;
-	s_controlsLive = s_joiningRoom = FALSE;
+	s_controlsLive = s_joiningRoom = s_signOutAsked = FALSE;
 	closeMissionPicker();
 	closeUnitPanel( FALSE );
 	onlinePlayCutOff();
@@ -2236,6 +2282,7 @@ static void cutOff( void )
 	key.live = TRUE;
 	key.press = pressSignIn;
 	onlinePlaySetKey( &key );
+	onlineHeadSignIn( pressSignIn );
 }
 
 /// the page's own draw, before its panes
@@ -2259,16 +2306,34 @@ void WOLWelcomeMenuSignOut( void )
 	s_signOutAsked = TRUE;
 }
 
-void WOLWelcomeMenuGoToMainMenu( void )
+void WOLWelcomeMenuGoToMainMenu( Bool replays )
 {
 	s_mainMenuAsked = TRUE;
+	s_replaysAsked = replays;
 }
 
-static void leaveForMainMenu( Int )
+void WOLWelcomeMenuOpenTab( Int onlineTab )
+{
+	s_tabAsked = (UIStyle::OnlineTab)onlineTab;
+}
+
+static void leaveForMainMenu( Int replays )
 {
 	logOut();
 	buttonPushed = TRUE;
+	if (replays)
+		nextScreen = "Menus/ReplayMenu.wnd";
 	TheShell->pop();
+}
+
+/// Custom games waits for its chat room
+static void openAskedTab( void )
+{
+	if (s_tabAsked == UIStyle::ONLINE_TAB_NONE || hubBusy() || ( s_tabAsked == UIStyle::ONLINE_TAB_CUSTOM && !s_controlsLive ))
+		return;
+	const UIStyle::OnlineTab tab = s_tabAsked;
+	s_tabAsked = UIStyle::ONLINE_TAB_NONE;
+	UIStyle::onlineTabPress( tab, hubLeave );
 }
 
 static Bool raiseMessageBoxes = FALSE;
@@ -2282,7 +2347,6 @@ void WOLWelcomeMenuInit( WindowLayout *layout, void *userData )
 	isShuttingDown = FALSE;
 	s_joiningRoom = FALSE;
 	s_cutOff = FALSE;
-	s_signOutAsked = FALSE;
 	s_coopAwaited = FALSE;
 	WOLLobbyMenuHostOnEntry( -1 );		// a room asked for on the last visit whose lobby never came
 	WOLLobbyMenuJoinOnEntry( 0 );
@@ -2322,6 +2386,7 @@ void WOLWelcomeMenuInit( WindowLayout *layout, void *userData )
 	{
 		homeButton( buttonBack, FALSE, KEY_TEXT );
 		GadgetButtonSetText( buttonBack, UIStyle::capitals( buttonBack->winGetText() ) );
+		buttonBack->winHide( OnlineIsEnabled() );		// the head's power menu; Escape still presses it
 	}
 	OnlinePlayPage page;
 	page.parent = parentWOLWelcome;
@@ -2329,7 +2394,7 @@ void WOLWelcomeMenuInit( WindowLayout *layout, void *userData )
 	page.leave = hubLeave;
 	page.busy = ownAnswerAwaited;
 	if (TouchUI_enabled())
-		page.chatAt( 380, 916, 1200, 1028 );
+		page.chatAt( 60, 916, 1200, 1028 );
 	else
 		page.chatAt( 440, 980, 1440, 1028 );
 	onlinePlayAttach( page );
@@ -2362,6 +2427,7 @@ void WOLWelcomeMenuInit( WindowLayout *layout, void *userData )
 			readUnit();
 			OnlineRequestLadder( 0 );
 			OnlineRequestMissions();		// nothing on a server without co-op
+			OnlineRequestPass();				// nor this on one without levels
 			// the custom games for the day's game's counts: games.watch, answered as the lobby's list (PEER_CLEAR
 			// first, then a game a line, then each change); the lobby asks again over it
 			TheGameSpyInfo->clearStagingRoomList();
@@ -2493,7 +2559,10 @@ void WOLWelcomeMenuUpdate( WindowLayout * layout, void *userData)
 	if (s_showing && !s_cutOff)
 		onlinePlayTick();
 	else if (s_showing)
+	{
 		homeTick();
+		onlineHeadTick( FALSE );
+	}
 	if (s_showing && TheShell->isAnimFinished() && TheGameSpyPeerMessageQueue)
 	{
 		// -online: the login went under a page over the hub (that page reset the info and popped back
@@ -2509,9 +2578,11 @@ void WOLWelcomeMenuUpdate( WindowLayout * layout, void *userData)
 		if (s_mainMenuAsked)
 		{
 			s_mainMenuAsked = FALSE;
-			leaveForMainMenu( 0 );
+			leaveForMainMenu( s_replaysAsked );
 			return;
 		}
+		if (!s_cutOff)
+			openAskedTab();
 
 		if (OnlineIsEnabled() && !buttonPushed && !s_cutOff)
 			joinChatRoom();

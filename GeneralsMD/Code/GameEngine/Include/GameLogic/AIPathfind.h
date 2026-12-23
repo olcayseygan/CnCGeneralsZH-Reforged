@@ -746,10 +746,40 @@ inline Int Pathfinder_queueCellBudget( Int perFrame, Int depth, Bool humanWaitsO
 	return budget;
 }
 
+/* The goals nothing gets into, and how near the last search of the open map got to each.  A computer builds
+	 round its own rally point, and every tank off that line then asked for the same cell and flooded the map
+	 again to stop where the one before it stopped: over a late match of 32 Insane computers six thousand such
+	 floods for a handful of goals, with the rest of the path queue waiting behind them. */
+class ShutInGoals
+{
+public:
+	ShutInGoals( void ) { clear(); }
+	void clear( void );
+	/// a search for the cell by a unit of this movement class ended at nearest, on this frame
+	void note( const ICoord2D &goal, Int locoClass, const Coord3D &nearest, UnsignedInt frame );
+	/// where the last search for it ended, NULL when none did in the last SECONDS_KEPT of game time
+	const Coord3D *find( const ICoord2D &goal, Int locoClass, UnsignedInt frame ) const;
+	void xfer( Xfer *xfer );
+
+	/// a wall that opens in the meantime is found by the flow field, which is always asked first
+	enum { SECONDS_KEPT = 30, GOALS_KEPT = 32 };
+
+private:
+	struct Entry
+	{
+		ICoord2D goal;
+		Int locoClass;
+		Coord3D nearest;
+		UnsignedInt until;		///< the first frame it no longer counts; 0 for an entry never used
+	};
+	Entry m_entries[ GOALS_KEPT ];
+	Int m_oldest;						///< the entry the next new goal takes
+};
+
 struct TCheckMovementInfo;
 
-/** 
- * This class is a helper class for zone manager.  It maintains information regarding the 
+/**
+ * This class is a helper class for zone manager.  It maintains information regarding the
  * LocomotorSurfaceTypeMask equivalencies within a ZONE_BLOCK_SIZE x ZONE_BLOCK_SIZE area of 
  * cells.  This is used in hierarchical pathfinding to find the best coarse path at the 
  * block level.
@@ -1299,6 +1329,7 @@ public:
 		UnsignedByte locoClass,
 		FlowSampleAhead &ahead
 	) const;
+	Bool flowSampleStands( const FlowSampleAhead &ahead ) const { return m_flowField && m_flowField->sampleStands( ahead ); }
 
 	Bool findBrokenBridge(const LocomotorSet &locomotorSet, const Coord3D *from, const Coord3D *to, ObjectID *bridgeID);
 
@@ -1695,6 +1726,9 @@ private:
 		Bool startDirValid;
 	};
 	ResumableSearch m_search;
+	ShutInGoals		m_shutInGoals;
+	void noteShutInGoal( const Object *obj, const LocomotorSet& locomotorSet );	///< m_search flooded the open map for its goal and gave up
+	Path *pathTowardShutInGoal( Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from, const Coord3D *rawTo );	///< by the flow field to where the last such flood ended, NULL when there is none
 	ObjectID			m_queueOwnerID;		///< the unit whose turn in the queue is running, INVALID_ID outside it
 
 	/* A stopped search as the save holds it (xfer, version 4).  The load keeps it here until

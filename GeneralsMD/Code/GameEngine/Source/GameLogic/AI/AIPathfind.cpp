@@ -1114,7 +1114,8 @@ Bool Path::hasFlowPointsAtHand(const Coord3D &pos, Real leastToGo) const
 	if (m_cpopCountdown >= ASKS_A_TICK && lastFlowPointStillDoes(pos, drivenSqr))
 		return m_cpopOut.layer == LAYER_GROUND && m_cpopOut.distAlongPath - sqrtf(drivenSqr) > leastToGo;
 	const FlowSampleResult &sample = m_flowAhead.result;
-	return m_flowAhead.ready && sample.valid && sample.layer == LAYER_GROUND && sample.distRemaining > leastToGo;
+	// a sample the ground has moved under is asked for afresh, which may lay a shared field out: not in a job
+	return TheAI->pathfinder()->flowSampleStands(m_flowAhead) && sample.valid && sample.layer == LAYER_GROUND && sample.distRemaining > leastToGo;
 }
 
 void Path::sampleFlowFieldAhead(const Object *obj)
@@ -6118,6 +6119,7 @@ const char *Pathfinder::getProfileReport( void )
 void Pathfinder::reset( void )
 {
 	dropSuspendedSearch();		// while its cells still exist
+	m_shutInGoals.clear();
 	clearLoadedSearch();
 	m_loadedQueueLine.clear();
 	m_loadedInfoCells.clear();
@@ -9689,6 +9691,87 @@ Int Pathfinder::examineNeighboringCells(PathfindCell *parentCell, PathfindCell *
 }
 
 
+void ShutInGoals::clear( void )
+{
+	for (Entry &entry : m_entries) {
+		entry.goal.x = entry.goal.y = 0;
+		entry.locoClass = 0;
+		entry.nearest.zero();
+		entry.until = 0;
+	}
+	m_oldest = 0;
+}
+
+void ShutInGoals::note( const ICoord2D &goal, Int locoClass, const Coord3D &nearest, UnsignedInt frame )
+{
+	Entry *kept = NULL;
+	for (Entry &entry : m_entries) {
+		if (entry.until != 0 && entry.goal.x == goal.x && entry.goal.y == goal.y && entry.locoClass == locoClass)
+			kept = &entry;
+	}
+	if (kept == NULL) {
+		kept = &m_entries[m_oldest];
+		m_oldest = (m_oldest + 1) % GOALS_KEPT;
+	}
+	kept->goal = goal;
+	kept->locoClass = locoClass;
+	kept->nearest = nearest;
+	kept->until = frame + (UnsignedInt)( SECONDS_KEPT * LOGICFRAMES_PER_GAME_SECOND );
+}
+
+const Coord3D *ShutInGoals::find( const ICoord2D &goal, Int locoClass, UnsignedInt frame ) const
+{
+	for (const Entry &entry : m_entries) {
+		if (frame < entry.until && entry.goal.x == goal.x && entry.goal.y == goal.y && entry.locoClass == locoClass)
+			return &entry.nearest;
+	}
+	return NULL;
+}
+
+void ShutInGoals::xfer( Xfer *xfer )
+{
+	for (Entry &entry : m_entries) {
+		xfer->xferICoord2D( &entry.goal );
+		xfer->xferInt( &entry.locoClass );
+		xfer->xferCoord3D( &entry.nearest );
+		xfer->xferUnsignedInt( &entry.until );
+	}
+	xfer->xferInt( &m_oldest );
+	if (m_oldest < 0 || m_oldest >= GOALS_KEPT)
+		throw SC_INVALID_DATA;
+}
+
+void Pathfinder::noteShutInGoal( const Object *obj, const LocomotorSet& locomotorSet )
+{
+	// into a building it is meant to enter is another question, and a goal on a bridge or a wall another ground
+	if (obj == NULL || m_flowField == NULL || m_ignoreObstacleID != INVALID_ID ||
+			m_search.goalCell->getLayer() != LAYER_GROUND || m_search.closestCell->getLayer() != LAYER_GROUND)
+		return;
+	ICoord2D goal;
+	worldToCell(&m_search.rawTo, &goal);
+	Coord3D nearest;
+	nearest.x = (m_search.closestCell->getXIndex() + 0.5f) * PATHFIND_CELL_SIZE_F;
+	nearest.y = (m_search.closestCell->getYIndex() + 0.5f) * PATHFIND_CELL_SIZE_F;
+	nearest.z = TheTerrainLogic->getGroundHeight(nearest.x, nearest.y);
+	m_shutInGoals.note(goal, FlowFieldEngine::classifyUnit(obj, locomotorSet), nearest, TheGameLogic->getFrame());
+}
+
+Path *Pathfinder::pathTowardShutInGoal( Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from, const Coord3D *rawTo )
+{
+	if (obj == NULL || m_flowField == NULL || m_ignoreObstacleID != INVALID_ID)
+		return NULL;
+	ICoord2D goal;
+	worldToCell(rawTo, &goal);
+	const Coord3D *known = m_shutInGoals.find(goal, FlowFieldEngine::classifyUnit(obj, locomotorSet), TheGameLogic->getFrame());
+	if (known == NULL)
+		return NULL;
+	// the ones before it stand there already
+	Coord3D nearest = *known;
+	if (!adjustDestination(obj, locomotorSet, &nearest))
+		return NULL;
+	return createFlowFieldPath(obj, locomotorSet, from, &nearest, FALSE, NULL);
+}
+
 /**
  * Find a short, valid path between given locations.
  * Uses A* algorithm.
@@ -9897,6 +9980,10 @@ Path *Pathfinder::findPath( Object *obj, const LocomotorSet& locomotorSet, const
 	}
 	if (!clientSafeQuickDoesPathExist(locomotorSet, from, rawTo)) {
 		return NULL;
+	}
+	Path *towardIt = pathTowardShutInGoal(obj, locomotorSet, from, rawTo);
+	if (towardIt != NULL) {
+		return towardIt;
 	}
 
 	/* the corridor the hierarchical search laid out used to get a second, unrestricted retry
@@ -10342,6 +10429,9 @@ Path *Pathfinder::continueFindPath( Object *obj, const LocomotorSet& locomotorSe
 		 same way a complete one is, so the caller cannot tell the difference and nothing downstream
 		 needs to learn about capped searches. */
 	if (hitCellCap && s.closestCell && s.closestCell != parentCell) {
+		// the block search found no way in either, or the cells would have kept to its corridor
+		if (!m_lastSearchRestricted)
+			noteShutInGoal(obj, locomotorSet);
 		Path *partial = buildActualPath( obj, locomotorSet.getValidSurfaces(), from, s.closestCell, centerInCell, false );
 		if (partial) {
 			if (fpFreq64 > 0) {
@@ -15324,12 +15414,14 @@ static Int64 loadedSearchKey( Int layer, const ICoord2D &cell )
 	*		 the bare map, and a GLA hole that went down while the building it replaces still stood had marked
 	*		 nothing in the game that was saved: the building's cells were taken, and its going cleared them.
 	* 6: The last frame's cells for the queue, which the units asked to step aside before the next queue
-	*		 runs are measured against (hasStepAsideBudget). */
+	*		 runs are measured against (hasStepAsideBudget).
+	* 7: The goals nothing gets into and how near the last search got to each (ShutInGoals): the loaded game
+	*		 would flood the map for them again where the saved one sends its units straight there. */
 void Pathfinder::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 6;
+	XferVersion currentVersion = 7;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 	if (version < 2)
@@ -15480,6 +15572,8 @@ void Pathfinder::xfer( Xfer *xfer )
 		xferCellGround( xfer );
 	if (version >= 6)
 		xfer->xferInt( &m_queueCellBudget );
+	if (version >= 7)
+		m_shutInGoals.xfer( xfer );
 	if (xfer->getXferMode() == XFER_LOAD)
 		m_loadedQueueLine.clear();
 

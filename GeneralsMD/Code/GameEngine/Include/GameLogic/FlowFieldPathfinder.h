@@ -307,8 +307,8 @@ private:
 	std::vector<uint64_t> scratchSeamSeeds_;	///< a seam expansion's old edge cells, cost in the high half, node in the low
 	std::vector<uint8_t>  scratchSeamClusters_;	///< per cluster: its directions are laid out again after a seam expansion
 	std::vector<uint32_t> scratchSmoothCells_;
-	std::vector<uint8_t>  scratchSmoothOpen_;	///< per ground cell: 1 while it is in this smoothing, else 0
-	std::vector<int32_t>  scratchLiftQueue_;
+	std::vector<int32_t>  scratchSettled_;	///< the nodes of the last flood in the order they settled
+	std::vector<uint32_t> scratchRank_;		///< per node: its place in scratchSettled_, or all ones
 	std::vector<uint32_t> scratchAstarG_;
 	std::vector<uint32_t> scratchAstarStamp_;
 	std::vector<int32_t>  scratchAstarParent_;
@@ -412,6 +412,7 @@ private:
 		const std::vector<uint8_t> &clustersToUpdate,
 		Bool allClusters
 	);
+	void enforceDescent(CachedField &field, const std::vector<uint8_t> &clustersToUpdate, Bool allClusters);
 };
 
 #endif

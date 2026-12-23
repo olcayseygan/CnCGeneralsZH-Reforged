@@ -876,6 +876,19 @@ static const OnlineHistoryArmy *armyRecord( const std::vector<OnlineHistoryArmy>
 	return NULL;
 }
 
+/// the army played most first; those as often played keep the order of the army pictures
+struct PlayedMore
+{
+	const std::vector<OnlineHistoryArmy> &armies;
+	explicit PlayedMore( const std::vector<OnlineHistoryArmy> &played ) : armies( played ) {}
+	Int games( const char *army ) const
+	{
+		const OnlineHistoryArmy *record = armyRecord( armies, army );
+		return record ? record->games : 0;
+	}
+	Bool operator()( const char *left, const char *right ) const { return games( left ) > games( right ); }
+};
+
 /// the answer for one table, asked for once as it comes into sight
 static void readHistory( OnlineProfileView &view, OnlineHistoryMode mode, OnlineHistory &history )
 {
@@ -965,10 +978,19 @@ static void drawStripe( const OnlineBoard &board, Real left, Real top, Real righ
 		homeFill( board.at( left, top, right, bottom ), GameMakeColor( 255, 255, 255, 9 ) );
 }
 
-/// a column's head; the one the rows go by is green
+/// a column's head; the one the rows go by is green and points down
 static void drawColumn( const OnlineBoard &board, Real x, Real middle, const char *label, HomeAlign align = HOME_LEFT, Bool isSorted = FALSE, Real room = 0.0f )
 {
-	board.capitals( x, middle, say( label ), isSorted ? UIStyle::ACTIVE : UIStyle::MUTED, align, room );
+	enum { MARK = 14, MARK_GAP = 4 };
+	if (!isSorted)
+	{
+		board.capitals( x, middle, say( label ), UIStyle::MUTED, align, room );
+		return;
+	}
+	const Real kept = MARK + MARK_GAP;
+	const Real wide = board.capitals( align == HOME_RIGHT ? x - kept : x, middle, say( label ), UIStyle::ACTIVE, align, max( room - kept, 0.0f ) );
+	const Real left = align == HOME_RIGHT ? x - MARK : x + wide + MARK_GAP;
+	homeMark( board.at( left, middle - MARK / 2, left + MARK, middle + MARK / 2 ), HOME_MARK_OPEN, UIStyle::ACTIVE, 0.7f );
 }
 
 struct Rating
@@ -1042,23 +1064,25 @@ static void drawByArmy( const OnlineProfileView &view, const OnlineHistory &hist
 	for (size_t i = 0; i < ARRAY_SIZE( pairs ); ++i)
 	{
 		board.capitals( pairs[ i ].rate, TABLES_TOP + 16, say( pairs[ i ].label ), UIStyle::INK, HOME_RIGHT, 130 );
-		drawColumn( board, pairs[ i ].games, TABLES_TOP + 38, "GUI:OnlineGamesLabel", HOME_RIGHT, FALSE, 70 );
+		drawColumn( board, pairs[ i ].games, TABLES_TOP + 38, "GUI:OnlineGamesLabel", HOME_RIGHT, i == 0, i == 0 ? 88.0f : 70.0f );
 		board.capitals( pairs[ i ].rate, TABLES_TOP + 38, UnicodeString( u"%" ), UIStyle::MUTED, HOME_RIGHT );
 	}
 	board.across( LEFT, TABLES_TOP + 54, RIGHT );
+	std::vector<const char *> armies( ARMIES, ARMIES + EVERY_ARMY );
+	std::stable_sort( armies.begin(), armies.end(), PlayedMore( history.byArmy ) );
 	const Int fit = rowsFit( TABLES_TOP + TABLES_HEAD, view.foot, ARMY_ROW ), first = min( view.first, max( 0, EVERY_ARMY - fit ) );
 	for (Int i = first; i < EVERY_ARMY && i < first + fit; ++i)
 	{
 		const Real top = (Real)( TABLES_TOP + TABLES_HEAD + ( i - first ) * ARMY_ROW ), middle = top + ARMY_ROW / 2;
-		const OnlineHistoryArmy *own = armyRecord( history.byArmy, ARMIES[ i ] );
+		const OnlineHistoryArmy *own = armyRecord( history.byArmy, armies[ i ] );
 		const Bool isPlayed = own != NULL && own->games > 0;
 		drawStripe( board, LEFT + 1, top, RIGHT - 1, top + ARMY_ROW, i );
-		board.picture( homeArmyPicture( ARMIES[ i ] ), 76, middle - 21, 118, middle + 21, isPlayed ? 1.0f : 0.5f );
-		board.words( NAME, middle - 8, homeArmyName( ARMIES[ i ] ), TEXT_HINT, isPlayed ? UIStyle::INK : UIStyle::MUTED, TRUE, HOME_LEFT, NAME_ROOM );
+		board.picture( homeArmyPicture( armies[ i ] ), 76, middle - 21, 118, middle + 21, isPlayed ? 1.0f : 0.5f );
+		board.words( NAME, middle - 8, homeArmyName( armies[ i ] ), TEXT_HINT, isPlayed ? UIStyle::INK : UIStyle::MUTED, TRUE, HOME_LEFT, NAME_ROOM );
 		board.bar( NAME, NAME + 130, middle + 10, isPlayed ? own->wins : 0, isPlayed ? own->games : 1, 4 );
 		for (size_t pair = 0; pair < ARRAY_SIZE( pairs ); ++pair)
 		{
-			const OnlineHistoryArmy *record = armyRecord( *pairs[ pair ].record, ARMIES[ i ] );
+			const OnlineHistoryArmy *record = armyRecord( *pairs[ pair ].record, armies[ i ] );
 			const Int games = record ? record->games : 0;
 			const Color ink = games > 0 ? UIStyle::INK : UIStyle::MUTED;
 			board.words( pairs[ pair ].games, middle - 2, number( games ), pair == 0 ? (Int)TEXT_KEY : (Int)TEXT_HINT, ink, pair == 0, HOME_RIGHT );
@@ -1162,9 +1186,9 @@ static void drawMateKey( const OnlineBoard &board, const std::vector<OnlineFrien
 	}
 	const IRegion2D key = board.at( LEFT, middle - REACH, RIGHT, middle + REACH );
 	if (known && known->status == ONLINE_FRIEND_ACCEPTED)
-		homeKey( board.pane, key, UIStyle::capitals( say( "GUI:FriendInvite" ) ), pressMateInvite, mate.id );
+		homeKey( board.pane, key, say( "GUI:FriendInvite" ), pressMateInvite, mate.id );
 	else
-		homeKey( board.pane, key, UIStyle::capitals( say( "GUI:AddFriend" ) ), pressMateAdd, index );
+		homeKey( board.pane, key, say( "GUI:AddFriend" ), pressMateAdd, index );
 }
 
 static void pressMate( Int index )

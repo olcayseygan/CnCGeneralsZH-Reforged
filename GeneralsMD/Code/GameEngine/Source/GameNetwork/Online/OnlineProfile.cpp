@@ -31,7 +31,7 @@
 #include "GameNetwork/Online/OnlineSession.h"
 
 //-------------------------------------------------------------------------------------------------
-// The shown name, "[IRON] Kestrel#0a0": a clan's tag, the name, and the account's id in hex.
+// The shown name, "[IRON] Kim Lee#0a0": a clan's tag, the name, and the account's id in hex.
 //-------------------------------------------------------------------------------------------------
 
 /// where the "#0a0" that ends a shown name starts, or npos for a plain username

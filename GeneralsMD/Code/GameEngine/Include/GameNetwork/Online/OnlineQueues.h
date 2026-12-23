@@ -53,7 +53,7 @@ GameSpyPSMessageQueueInterface *OnlineCreatePSQueue( void );
 PingerInterface *OnlineCreatePinger( void );					///< answers every ping at once, 1 ms: the relay is the only route
 GameResultsInterface *OnlineCreateGameResults( void );	///< drops EA's results: the server rates from OnlineSendReport
 
-/* A player's name on the service, "[IRON] Kestrel#0a0": his clan's tag, his name and his account's id in hex.  In
+/* A player's name on the service, "[IRON] Kim Lee#0a0": his clan's tag, his name and his account's id in hex.  In
 	 an AsciiString it is UTF-8, ONLINE_NICK_BYTES of it at most with its end; a screen, a slot and a replay hold it
 	 as text.  Never AsciiString::translate, which takes a name byte by byte.  An older server's is a plain
 	 username, which has a name and nothing else. */
@@ -63,7 +63,7 @@ AsciiString OnlineNickBytes( const UnicodeString &name );
 /* The same player, whatever he or his clan is called by now: by the tag where both have one, else by the whole
 	 name without regard to case. */
 Bool OnlineIsSameNick( const AsciiString &a, const AsciiString &b );
-struct OnlineNickParts { UnicodeString clan, name, tag; };		///< "[IRON]", "Kestrel", "#0a0"
+struct OnlineNickParts { UnicodeString clan, name, tag; };		///< "[IRON]", "Kim Lee", "#0a0"
 OnlineNickParts OnlineSplitNick( const AsciiString &nick );
 /* One of EA's strings that takes a nick byte by byte ("%hs is online"), taking an OnlineNickText instead. */
 UnicodeString OnlineNickFormat( const UnicodeString &format );

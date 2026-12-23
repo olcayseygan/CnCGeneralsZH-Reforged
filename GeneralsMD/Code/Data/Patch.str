@@ -4026,6 +4026,10 @@ GUI:DiplomacyFps
 "FPS"
 END
 
+GUI:InfoStripTps
+"TPS"
+END
+
 TOOLTIP:DiplomacyNet
 "Ping is the player's round trip to the host in milliseconds (the host has none), FPS how many game frames a second his machine keeps up with. Yellow numbers mark the slowest player, and the whole match runs at his speed."
 END

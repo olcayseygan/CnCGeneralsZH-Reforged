@@ -1724,6 +1724,16 @@ protected:
 	enum { HUD_OVERLAY_POINT_SIZE = 9 };	///< small: this sits over the battlefield, not in a panel
 	enum { HUD_CLOCK_POINT_SIZE = 7 };		///< smaller still, and bold: the clock/rate plate is a glance, not a read
 
+	/// words of the info strip in one colour; the first of a group has the divider on its left
+	struct InfoStripRun
+	{
+		UnicodeString text;
+		Color color;
+		Bool opensGroup;
+	};
+	void sampleInfoStripRates( void );		///< the picture and tick rates the strip shows, once a drawn frame
+	void gatherInfoStrip( std::vector< InfoStripRun > &runs ) const;	///< the player's readout, left to right
+	void drawInfoStrip( const std::vector< InfoStripRun > &runs );		///< its plate, dividers and words in the top right corner
 	void drawHudOverlay( void );					///< the top right info strip (ShowNetBox), peace time at its end
 	void drawOnlineNotice( void );				///< the online service's notice banner, on every screen, over everything
 	Int hudStripBottom( void ) const;			///< first screen row below that strip, 0 while it is not drawn
@@ -1787,8 +1797,6 @@ protected:
 	UnsignedInt									m_dozerCheckFrame;				///< the logic frame watchDozers last looked on
 	Bool												m_hadDozer[ MAX_PLAYER_COUNT ];	///< that player had a dozer or worker then
 
-	DisplayString *							m_hudDisplayString;			///< the info strip's readout (clock / rates)
-	DisplayString *							m_peaceTimeDisplayString;	///< the info strip's red peace time segment
 	/// the broadcast's string for what key names, in font at points, holding text: one string per
 	/// thing written, so a text is laid out again only when it changes
 	DisplayString *broadcastText( const std::string &key, const UnicodeString &text, const char *font, Int points, Bool bold );
@@ -1808,9 +1816,7 @@ protected:
 	UnsignedInt									m_hudLastSampleMs;			///< wall clock of that sample
 	RateReading									m_hudFps;								///< render rate
 	UnsignedInt									m_hudLastSampleLogicFrame;	///< logic frame at that same sample
-	RateReading									m_hudLogicHz;						///< logic frames actually simulated per real second
-	UnsignedInt									m_hudRealClockBaseMs;		///< wall clock the two elapsed-time readouts were aligned at
-	UnsignedInt									m_hudLastDrawMs;				///< wall clock of the previous overlay draw, so a pause can be taken back out of it
+	RateReading									m_hudTicks;							///< logic frames actually simulated per real second
 	// A script time freeze stops the logic clock, and the military subtitle's counters are
 	// logic frames, so they have to be stepped by hand while it lasts.  These two turn the
 	// wall clock into that step without drift: every update works out how many 30Hz frames

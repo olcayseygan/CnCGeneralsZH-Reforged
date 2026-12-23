@@ -311,8 +311,10 @@ namespace UIStyle
 	/// a chip: 14 px bold capitals in a 1 px box 22 high, centred on middle from x; lit is an EDGE
 	/// wash and edge with INK words (a win, Playing, the notice), else FRAME and MUTED.  Its width.
 	Int onlineChip( DisplayString *label, Int x, Int middle, Bool lit );
-	/// a ping light for a round trip in milliseconds, the lobby's rule (LobbyPingImage) on
-	/// TheGameSpyConfig's cut-offs: Ping03 good, Ping02 middling, Ping01 bad; NULL for an unknown (< 0)
+	/// how good a round trip in milliseconds is, the lobby's rule (LobbyPingImage) on TheGameSpyConfig's cut-offs
+	enum PingGrade { PING_GOOD, PING_MIDDLING, PING_BAD };
+	PingGrade pingGrade( Int ms );
+	/// pingGrade's light: Ping03 good, Ping02 middling, Ping01 bad; NULL for an unknown (< 0)
 	const Image *pingImage( Int ms );
 	/// a nick's zerohour.gg badges (OnlineBadgesOf): for an admin, the crimson-gold ADMIN pill followed by
 	/// the command shield, then supporter grade, Bug Hunter, Special Thanks, up to most icons.  The row's

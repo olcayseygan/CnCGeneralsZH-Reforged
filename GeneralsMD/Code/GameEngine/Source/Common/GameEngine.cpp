@@ -2403,6 +2403,7 @@ public:
 	Real worstMS( void ) const { return m_worstMS; }
 	UnsignedInt worstAtFrame( void ) const { return m_worstAtFrame; }
 	Real meanMS( void ) const { return m_count ? (Real)(m_sumMS / m_count) : 0.0f; }
+	double totalMS( void ) const { return m_sumMS; }
 
 	/** The bucket boundary at or below which `fraction` of the frames fall.  Reported as the top of
 		the bucket, so it never claims a frame was faster than it was. */
@@ -2448,6 +2449,32 @@ const Real FrameTimeHistogram::BUCKET_MS = 0.25f;
 static FrameTimeHistogram theFrameTimes;
 static FrameTimeHistogram theLogicTimes;
 static Bool theFrameTimesStarted = FALSE;
+
+static FrameTimeHistogram theLowWindow;		///< the pictures since the 1% low was last read off
+static Int theLowFramesPerSecond = 0;
+
+Int GameEngine_lowFramesPerSecond( void )
+{
+	return theLowFramesPerSecond;
+}
+
+void GameEngine_noteLowPicture( Real ms, Bool inMatch )
+{
+	const double WINDOW_MS = 5000.0;
+	const Real FASTER_SHARE = 0.99f;		// of the pictures, faster than the one the low is read off
+
+	if( !inMatch )
+	{
+		theLowWindow.reset();
+		theLowFramesPerSecond = 0;
+		return;
+	}
+	theLowWindow.note( ms, 0 );
+	if( theLowWindow.totalMS() < WINDOW_MS )
+		return;
+	theLowFramesPerSecond = REAL_TO_INT( 1000.0f / theLowWindow.percentileMS( FASTER_SHARE ) + 0.5f );
+	theLowWindow.reset();
+}
 
 /* The pass split the way a logic thread would split it (docs/plans/LOGIC-THREAD.md, phase 0).
 	 A pass that ran a tick and one that did not are two different frames, and the mixed tail hides
@@ -2515,7 +2542,9 @@ void GameEngine_noteFrameTime( Real ms, UnsignedInt logicFrame )
 		 own from the first frame onwards, whether or not the histogram has started.  Read it beside
 		 SLOW LOGIC FRAME: a long pass with no logic line under it was spent on the client side. */
 	const Real SLOW_PASS_MS = 25.0f;
-	if( ms > SLOW_PASS_MS && TheGameLogic && TheGameLogic->isInGame() && !TheGameLogic->isInShellGame() )
+	const Bool inMatch = TheGameLogic != NULL && TheGameLogic->isInGame() && !TheGameLogic->isInShellGame();
+	GameEngine_noteLowPicture( ms, inMatch && TheGameLogic->getFrame() > 0 );
+	if( ms > SLOW_PASS_MS && inMatch )
 	{
 		/* A crowd over the bar every pass used to write and fflush a line 30 times
 			 a second. Once a second is enough to see the pass is still slow. */

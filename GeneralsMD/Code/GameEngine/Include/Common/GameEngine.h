@@ -209,6 +209,12 @@ struct RateReading
 	void restart() { samples = 0; }		///< the next sample starts the average again; shown stays
 };
 
+/** The 1% low beside the average frame rate: the rate the slowest hundredth of a match's pictures ran at,
+	over the last whole five seconds, and 0 until a match has had five.  GameEngine_noteFrameTime hands every
+	picture to noteLowPicture; one outside a match empties the window. */
+Int GameEngine_lowFramesPerSecond( void );
+void GameEngine_noteLowPicture( Real ms, Bool inMatch );
+
 // forward declarations
 class AsciiString;
 class UnicodeString;

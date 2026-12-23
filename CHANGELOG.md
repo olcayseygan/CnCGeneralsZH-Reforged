@@ -74,6 +74,8 @@ The main menu was a rail of buttons that opened lists that opened panels, and it
 
 A skirmish is set up on one page. The six modes stand on the left, and Classic, King of the Hill and Deathmatch show the map, its list and every rule at once instead of hiding the rules on a second tab. The seats are in the bar on the right that the online rooms have: a click on a row opens that seat's army, colour, team and handicap, and the two cells over the list change the teams or the computers' level for everybody. The page opens on the mode you played last. Under the rules are the difficulties you have beaten on that map, and a click there opens your whole record. The match ends where it began, on the same page.
 
+The campaigns of both games and the Generals Challenge stand on one page too. A click on a campaign lists its missions with their picture and place, and all of them are open from the start, so you can go back to one you liked or straight to the last. The game now remembers which missions you have won and the hardest difficulty you won each of them on, and shows it as a medal beside the mission. That record is kept on your computer and counts from this version on.
+
 If you play with the menu battle turned off, Escape now works in the menus from the start.
 
 Phones keep their own menus for now.

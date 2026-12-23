@@ -46,10 +46,11 @@ struct MissionSeat
 {
 	Bool isTaken, isMine, isReady;
 	AsciiString nick;
+	const Image *face;			///< NULL for the picture of the account id
 	Int id;
 	Int ping;								///< to the server, -1 for unknown
 
-	MissionSeat() : isTaken( FALSE ), isMine( FALSE ), isReady( FALSE ), id( 0 ), ping( -1 ) {}
+	MissionSeat() : isTaken( FALSE ), isMine( FALSE ), isReady( FALSE ), face( NULL ), id( 0 ), ping( -1 ) {}
 };
 
 /// what the screen knows this pass
@@ -64,7 +65,8 @@ struct MissionsFacts
 
 struct MissionsActions
 {
-	/// the campaign's missions won in order, and the hardest win of each as OnlineGetMissionsBest writes them
+	/// the campaign's missions won in order, and the hardest win of each as OnlineGetMissionsBest writes them, where a
+	/// mission past that order may be won too
 	Int (*won)( const AsciiString &campaign, AsciiString &best );
 	/// how many of its missions may be picked, from the first on
 	Int (*open)( const AsciiString &campaign, Int count );
@@ -80,6 +82,8 @@ const CoopPick &missionsPagePick( void );
 /// the pick is another's: his host's, or the mission after the one the two have won
 void missionsPageFollow( const CoopPick &pick );
 void missionsPageDraw( GameWindow *pane, const MissionsFacts &facts );
+/// the picked mission, for one player
+void missionsPageStart( void );
 
 /// a mission the data names, NULL past the last, and how many there are
 Mission *missionAt( Campaign *campaign, Int index );

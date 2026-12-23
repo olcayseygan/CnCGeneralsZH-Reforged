@@ -466,6 +466,8 @@ static UnsignedInt s_portraitAskedAt = 0;
 const Image *homePlayerPortrait( Int id, const AsciiString &nick )
 {
 	enum { ASK_PACE_MS = 250 };
+	if (TheGameSpyInfo == NULL)		// the offline game knows no accounts
+		return NULL;
 	OnlinePlayerInfo info;
 	OnlineGetPlayerInfo( nick, info );
 	if (id == TheGameSpyInfo->getLocalProfileID())

@@ -1442,6 +1442,7 @@ Data/Window/Menus/SkirmishGameOptionsMenu.wnd
 Data/Window/Menus/SkirmishGameOptionsMenuTouch.wnd
 Data/Window/Menus/SkirmishMapSelectMenu.wnd
 Data/Window/Menus/SkirmishMapSelectMenuTouch.wnd
+Data/Window/Menus/SoloMissions.wnd
 Data/Window/Menus/Victorious.wnd
 Data/Window/Menus/WOLBuddyOverlay.wnd
 Data/Window/Menus/WOLBuddyOverlayTouch.wnd
@@ -2443,6 +2444,7 @@ GameEngine/Source/GameClient/GUI/RoomPanel.cpp
 GameEngine/Source/GameClient/GUI/Shell/Shell.cpp
 GameEngine/Source/GameClient/GUI/Shell/ShellMenuScheme.cpp
 GameEngine/Source/GameClient/GUI/SoloHome.cpp
+GameEngine/Source/GameClient/GUI/SoloMissions.cpp
 GameEngine/Source/GameClient/GUI/SoloShell.cpp
 GameEngine/Source/GameClient/GUI/SoloSkirmish.cpp
 GameEngine/Source/GameClient/GUI/TouchUI.cpp

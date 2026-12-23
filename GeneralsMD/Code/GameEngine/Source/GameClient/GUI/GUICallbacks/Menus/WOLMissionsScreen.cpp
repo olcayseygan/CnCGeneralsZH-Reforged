@@ -31,12 +31,8 @@
 #include <set>
 #include <vector>
 
-#include "Common/GameEngine.h"
 #include "Common/GlobalData.h"
-#include "Common/MessageStream.h"
 #include "Common/NameKeyGenerator.h"
-#include "Common/PlayerTemplate.h"
-#include "Common/RandomValue.h"
 #include "GameClient/CampaignManager.h"
 #include "GameClient/ChallengeGenerals.h"
 #include "GameClient/Display.h"
@@ -55,8 +51,6 @@
 #include "GameClient/Shell.h"
 #include "GameClient/TouchUI.h"
 #include "GameClient/WindowLayout.h"
-#include "GameLogic/GameLogic.h"
-#include "GameLogic/ScriptEngine.h"
 #include "GameNetwork/GameInfo.h"
 #include "GameNetwork/GameSpyOverlay.h"
 #include "GameNetwork/GUIUtil.h"
@@ -283,47 +277,14 @@ static void followHost( void )
 // START.
 //-------------------------------------------------------------------------------------------------
 
-/// a Challenge is played from a game of its own with the general in its first seat, as its screen sets one up
-static void setUpChallenge( const CoopPick &pick )
-{
-	if (TheChallengeGameInfo == NULL)
-		TheChallengeGameInfo = NEW SkirmishGameInfo;
-	const Int army = ThePlayerTemplateStore->getTemplateNumByName( TheChallengeGenerals->getChallengeGenerals()[ pick.general ].getPlayerTemplateName() );
-	TheChallengeGenerals->setCurrentPlayerTemplateNum( army );
-	TheChallengeGenerals->setCurrentDifficulty( (GameDifficulty)pick.difficulty );
-	TheChallengeGameInfo->init();
-	TheChallengeGameInfo->clearSlotList();
-	TheChallengeGameInfo->reset();
-	TheChallengeGameInfo->enterGame();
-	TheChallengeGameInfo->setMap( TheCampaignManager->getCurrentMap() );
-	GameSlot slot;
-	slot.setState( SLOT_PLAYER, ThePlayerTemplateStore->getNthPlayerTemplate( army )->getDisplayName() );
-	slot.setPlayerTemplate( army );
-	TheChallengeGameInfo->setSlot( 0, slot );
-}
-
 /// its win goes up as mission.done
 static void startAlone( void )
 {
 	const CoopPick &pick = missionsPagePick();
-	const GameDifficulty difficulty = (GameDifficulty)pick.difficulty;
 	s_started = TRUE;
 	onlinePlayEndSearch();
-	TheCampaignManager->setCampaignAndMission( pick.campaign, missionAt( TheCampaignManager->findCampaign( pick.campaign ), pick.mission )->m_name );
-	TheCampaignManager->setGameDifficulty( difficulty );
-	TheScriptEngine->setGlobalDifficulty( difficulty );
-	if (TheGameLogic->isInGame())
-		TheGameLogic->clearGameData( FALSE );		// the shell map
-	TheWritableGlobalData->m_pendingFile = TheCampaignManager->getCurrentMap();
-	if (pick.kind == GameInfo::COOP_KIND_CHALLENGE)
-		setUpChallenge( pick );
+	missionsPageStart();
 	OnlineSetMissionLive( TRUE );
-	GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_NEW_GAME );
-	msg->appendIntegerArgument( GAME_SINGLE_PLAYER );
-	msg->appendIntegerArgument( difficulty );
-	msg->appendIntegerArgument( TheCampaignManager->getRankPoints() );
-	GameEngine_appendNewGameRates( msg, TheGlobalData->m_missionGameSpeedPercent );
-	InitRandom( 0 );
 	DEBUG_LOG(("ONLINE MISSION SOLO campaign=%s mission=%d map=%s difficulty=%d\n", pick.campaign.str(), pick.mission,
 		TheCampaignManager->getCurrentMap().str(), pick.difficulty));
 }

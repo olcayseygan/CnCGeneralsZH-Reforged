@@ -28,7 +28,11 @@
 #include <vector>
 
 #include "Common/FileSystem.h"
+#include "Common/GameEngine.h"
+#include "Common/GlobalData.h"
+#include "Common/MessageStream.h"
 #include "Common/PlayerTemplate.h"
+#include "Common/RandomValue.h"
 #include "Common/UserPreferences.h"
 #include "GameClient/CampaignManager.h"
 #include "GameClient/ChallengeGenerals.h"
@@ -40,6 +44,8 @@
 #include "GameClient/OnlineHome.h"
 #include "GameClient/OnlineProfilePage.h"
 #include "GameClient/TouchUI.h"
+#include "GameLogic/GameLogic.h"
+#include "GameLogic/ScriptEngine.h"
 #include "GameNetwork/GameInfo.h"
 #include "GameNetwork/GUIUtil.h"
 
@@ -319,11 +325,58 @@ static Int groupOf( const CoopPick &pick )
 	return isChallenge( pick ) ? GROUP_CHALLENGE : pick.campaign.startsWithNoCase( "gen_" ) ? GROUP_GENERALS : GROUP_ZERO_HOUR;
 }
 
+/// how far a campaign is won.  The server counts from the first mission on, this computer's record knows them one by one
+class CampaignProgress
+{
+public:
+	Int count;
+
+	explicit CampaignProgress( const AsciiString &campaign )
+		: count( missionCount( TheCampaignManager->findCampaign( campaign ) ) ), m_wonInOrder( s_actions->won( campaign, m_best ) ) {}
+
+	/// a mission's hardest win, -1 for one nobody wrote down
+	Int winOf( Int mission ) const
+	{
+		const Int won = mission < m_best.getLength() ? m_best.getCharAt( mission ) - '0' : -1;
+		return won >= 0 && won < DIFFICULTIES ? won : -1;
+	}
+
+	Bool isWon( Int mission ) const { return mission < m_wonInOrder || winOf( mission ) >= 0; }
+
+	Int countWon( void ) const
+	{
+		Int won = 0;
+		for (Int mission = 0; mission < count; ++mission)
+			won += isWon( mission );
+		return won;
+	}
+
+	Int firstToWin( void ) const
+	{
+		Int mission = 0;
+		while (mission < count && isWon( mission ))
+			++mission;
+		return mission;
+	}
+
+	/// the easiest win of a campaign won to its end, -1 for one that is not, or with a win nobody wrote down
+	Int campaignWin( void ) const
+	{
+		Int easiest = DIFFICULTY_HARD;
+		for (Int mission = 0; mission < count; ++mission)
+			easiest = min( easiest, winOf( mission ) );
+		return easiest;
+	}
+
+private:
+	AsciiString m_best;
+	Int m_wonInOrder;
+};
+
 static Int nextMission( const AsciiString &campaign )
 {
-	AsciiString best;
-	const Int count = missionCount( TheCampaignManager->findCampaign( campaign ) );
-	return max( 0, min( s_actions->won( campaign, best ), s_actions->open( campaign, count ) - 1 ) );
+	const CampaignProgress progress( campaign );
+	return max( 0, min( progress.firstToWin(), s_actions->open( campaign, progress.count ) - 1 ) );
 }
 
 static void pickOther( const CoopPick &pick )
@@ -438,11 +491,11 @@ static void drawEdge( const IRegion2D &at, Color color, Bool isThick )
 	homeEdge( inner, color );
 }
 
-static void drawPips( const OnlineBoard &board, Real left, Real right, Real top, Real tall, Int won, Int count )
+static void drawPips( const OnlineBoard &board, Real left, Real right, Real top, Real tall, const CampaignProgress &progress )
 {
-	const Real gap = 3.0f, pitch = ( right - left + gap ) / count;
-	for (Int i = 0; i < count; ++i)
-		homeFill( board.at( left + i * pitch, top, left + ( i + 1 ) * pitch - gap, top + tall ), i < won ? UIStyle::ACTIVE : UIStyle::FRAME );
+	const Real gap = 3.0f, pitch = ( right - left + gap ) / progress.count;
+	for (Int i = 0; i < progress.count; ++i)
+		homeFill( board.at( left + i * pitch, top, left + ( i + 1 ) * pitch - gap, top + tall ), progress.isWon( i ) ? UIStyle::ACTIVE : UIStyle::FRAME );
 }
 
 /// a translation may leave the label in small letters
@@ -469,22 +522,6 @@ static void drawMedal( const OnlineBoard &board, Bool isDuel, Int side, Int diff
 	TheDisplay->drawImage( medal, at.lo.x, at.lo.y, at.hi.x, at.hi.y, 0xFFFFFFFF, Display::DRAW_IMAGE_ADDITIVE );
 }
 
-/// a mission's hardest win, -1 for one the server has none of
-static Int winOf( const AsciiString &best, Int mission )
-{
-	const Int won = mission < best.getLength() ? best.getCharAt( mission ) - '0' : -1;
-	return won >= 0 && won < DIFFICULTIES ? won : -1;
-}
-
-/// the easiest win of a campaign won to its end, -1 for one that is not, or with a win nobody wrote down
-static Int campaignWin( const AsciiString &best, Int won, Int count )
-{
-	Int easiest = won < count ? -1 : (Int)DIFFICULTY_HARD;
-	for (Int mission = 0; mission < count && easiest >= 0; ++mission)
-		easiest = min( easiest, winOf( best, mission ) );
-	return easiest;
-}
-
 //-------------------------------------------------------------------------------------------------
 // The campaigns and the generals at the left.
 //-------------------------------------------------------------------------------------------------
@@ -508,11 +545,10 @@ static void drawCampaign( const OnlineBoard &board, Int group, Int side, Real to
 		homeFill( at, UIStyle::withAlpha( UIStyle::EDGE, PICKED_LIGHT ) );
 	drawEdge( at, isPicked ? UIStyle::ACTIVE : answers && homeHovered( board.pane, at ) ? UIStyle::EDGE_LIT : UIStyle::FRAME, isPicked );
 
-	AsciiString best;
-	const Int won = s_actions->won( name, best ), count = missionCount( TheCampaignManager->findCampaign( name ) );
+	const CampaignProgress progress( name );
 	board.words( INDENT, middle - NAME_UP, TheGameText->fetch( SIDE_WORDS[ side ] ), TEXT_KEY, UIStyle::INK, TRUE, HOME_LEFT, NAME_ROOM );
-	drawPips( board, INDENT, (Real)( INDENT + count * PIP_PITCH ), middle + PIPS_DOWN, PIP_TALL, won, count );
-	const Int win = campaignWin( best, won, count );
+	drawPips( board, INDENT, (Real)( INDENT + progress.count * PIP_PITCH ), middle + PIPS_DOWN, PIP_TALL, progress );
+	const Int win = progress.campaignWin();
 	if (win >= 0)
 		drawMedal( board, FALSE, side, win, right - MEDAL_IN, middle, MEDAL );
 	if (answers)
@@ -538,10 +574,7 @@ static void drawGeneral( const OnlineBoard &board, Int general, Real left, Real 
 	homeFade( board.at( left, top + tall - FOOT_DARK, left + wide, top + tall ), 0, DARKEST, FALSE );
 	board.words( left + wide / 2, top + tall - NAME_IN, surnameOf( persona ), TEXT_HINT, isPicked ? UIStyle::ACTIVE : UIStyle::INK, TRUE, HOME_CENTRE,
 		wide - 2 * NAME_SIDE );
-	AsciiString best;
-	const Int won = s_actions->won( persona.getCampaign(), best );
-	drawPips( board, left + PIPS_SIDE, left + wide - PIPS_SIDE, top + tall - PIPS_IN, PIP_TALL, won,
-		missionCount( TheCampaignManager->findCampaign( persona.getCampaign() ) ) );
+	drawPips( board, left + PIPS_SIDE, left + wide - PIPS_SIDE, top + tall - PIPS_IN, PIP_TALL, CampaignProgress( persona.getCampaign() ) );
 	drawEdge( at, isPicked ? UIStyle::ACTIVE : answers && homeHovered( board.pane, at ) ? UIStyle::EDGE_LIT : UIStyle::FRAME, isPicked );
 	if (answers)
 		homeCell( board.pane, at, pressGeneral, general );
@@ -731,23 +764,23 @@ static void drawRows( GameWindow *pane )
 	const OnlineBoard board = boardOn( pane, area );
 	const Real right = homeUnits( area.hi.x - area.lo.x ), foot = homeUnits( area.hi.y - area.lo.y );
 	Campaign *campaign = TheCampaignManager->findCampaign( s_pick.campaign );
-	AsciiString best;
-	const Int count = missionCount( campaign ), won = s_actions->won( s_pick.campaign, best ), open = s_actions->open( s_pick.campaign, count );
+	const CampaignProgress progress( s_pick.campaign );
+	const Int open = s_actions->open( s_pick.campaign, progress.count );
 
 	const Real whose = board.head( 0, -HEAD_UP, GROUP_WORDS[ groupOf( s_pick ) ] ) + HEAD_GAP;
 	board.words( whose, -HEAD_UP, whoseMissions(), TEXT_HINT, UIStyle::INK, TRUE, HOME_LEFT, right - whose - COUNT_ROOM );
-	UnicodeString progress;
-	progress.format( u"%d / %d", won, count );
-	board.words( right, -HEAD_UP, progress, TEXT_HINT, UIStyle::INK, TRUE, HOME_RIGHT );
+	UnicodeString howFar;
+	howFar.format( u"%d / %d", progress.countWon(), progress.count );
+	board.words( right, -HEAD_UP, howFar, TEXT_HINT, UIStyle::INK, TRUE, HOME_RIGHT );
 
-	const Real pitch = ( foot + GAP ) / count;
-	for (Int i = 0; i < count; ++i)
+	const Real pitch = ( foot + GAP ) / progress.count;
+	for (Int i = 0; i < progress.count; ++i)
 	{
 		MissionRow row;
 		row.index = i;
-		row.isWon = i < won;
+		row.isWon = progress.isWon( i );
 		row.isLocked = i >= open;
-		row.win = row.isWon ? winOf( best, i ) : -1;
+		row.win = progress.winOf( i );
 		drawRow( board, missionCard( campaign, i, row.isWon ), row, i * pitch, right, ( i + 1 ) * pitch - GAP );
 	}
 }
@@ -833,7 +866,7 @@ static void drawSeat( const OnlineBoard &board, Int index, Real top, Real tall, 
 			homeEdge( at, UIStyle::EDGE_LIT );
 		homeCell( board.pane, at, pressSeat, index );
 	}
-	homePortrait( homePlayerPortrait( seat.id, seat.nick ), board.at( FACE_IN, top + FACE_IN, tall - FACE_IN, top + tall - FACE_IN ) );
+	homePortrait( seat.face ? seat.face : homePlayerPortrait( seat.id, seat.nick ), board.at( FACE_IN, top + FACE_IN, tall - FACE_IN, top + tall - FACE_IN ) );
 	Real left = NAME_AT;
 	if (index == 0)
 	{
@@ -910,4 +943,46 @@ void missionsPageDraw( GameWindow *pane, const MissionsFacts &facts )
 		drawTracks( pane );
 	drawRows( pane );
 	drawBar( pane );
+}
+
+//-------------------------------------------------------------------------------------------------
+// START alone.
+//-------------------------------------------------------------------------------------------------
+
+/// a Challenge is played from a game of its own with the general in its first seat, as its screen sets one up
+static void setUpChallenge( void )
+{
+	if (TheChallengeGameInfo == NULL)
+		TheChallengeGameInfo = NEW SkirmishGameInfo;
+	const Int army = ThePlayerTemplateStore->getTemplateNumByName( TheChallengeGenerals->getChallengeGenerals()[ s_pick.general ].getPlayerTemplateName() );
+	TheChallengeGenerals->setCurrentPlayerTemplateNum( army );
+	TheChallengeGenerals->setCurrentDifficulty( (GameDifficulty)s_pick.difficulty );
+	TheChallengeGameInfo->init();
+	TheChallengeGameInfo->clearSlotList();
+	TheChallengeGameInfo->reset();
+	TheChallengeGameInfo->enterGame();
+	TheChallengeGameInfo->setMap( TheCampaignManager->getCurrentMap() );
+	GameSlot slot;
+	slot.setState( SLOT_PLAYER, ThePlayerTemplateStore->getNthPlayerTemplate( army )->getDisplayName() );
+	slot.setPlayerTemplate( army );
+	TheChallengeGameInfo->setSlot( 0, slot );
+}
+
+void missionsPageStart( void )
+{
+	const GameDifficulty difficulty = (GameDifficulty)s_pick.difficulty;
+	TheCampaignManager->setCampaignAndMission( s_pick.campaign, missionAt( TheCampaignManager->findCampaign( s_pick.campaign ), s_pick.mission )->m_name );
+	TheCampaignManager->setGameDifficulty( difficulty );
+	TheScriptEngine->setGlobalDifficulty( difficulty );
+	if (TheGameLogic->isInGame())
+		TheGameLogic->clearGameData( FALSE );		// the shell map
+	TheWritableGlobalData->m_pendingFile = TheCampaignManager->getCurrentMap();
+	if (isChallenge( s_pick ))
+		setUpChallenge();
+	GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_NEW_GAME );
+	msg->appendIntegerArgument( GAME_SINGLE_PLAYER );
+	msg->appendIntegerArgument( difficulty );
+	msg->appendIntegerArgument( TheCampaignManager->getRankPoints() );
+	GameEngine_appendNewGameRates( msg, TheGlobalData->m_missionGameSpeedPercent );
+	InitRandom( 0 );
 }

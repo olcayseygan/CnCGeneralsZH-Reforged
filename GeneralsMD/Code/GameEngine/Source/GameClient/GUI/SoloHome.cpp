@@ -192,6 +192,16 @@ static void pressPencil( Int )
 // What the files say, read as the page opens.
 //-------------------------------------------------------------------------------------------------
 
+AsciiString soloLastArmy( void )
+{
+	// the honors keep a side, the army's name without its "Faction"
+	const AsciiString side = SkirmishBattleHonors().getLastGeneral();
+	AsciiString army;
+	if (!side.isEmpty())
+		army.format( "Faction%s", side.str() );
+	return army;
+}
+
 static void readRecord( void )
 {
 	const SkirmishBattleHonors honors;
@@ -199,11 +209,7 @@ static void readRecord( void )
 	s_record.losses = honors.getLosses();
 	s_record.streak = honors.getWinStreak();
 	s_record.bestStreak = honors.getBestWinStreak();
-	// they keep a side, the army's name without its "Faction"
-	const AsciiString side = honors.getLastGeneral();
-	s_record.army.clear();
-	if (!side.isEmpty())
-		s_record.army.format( "Faction%s", side.str() );
+	s_record.army = soloLastArmy();
 }
 
 static WayOn readSkirmish( void )

@@ -62,7 +62,9 @@ void soloGo( UIStyle::OnlineTab tab );
 /// the page's parent, for a box that gives the keyboard back; NULL without a page
 GameWindow *soloParent( void );
 
-// What more than one page says of a match (SoloHome.cpp).
+// What more than one page says of the player or a match (SoloHome.cpp).
+/// the army he played the computer with last, as homeArmyPicture takes it, and empty for none
+AsciiString soloLastArmy( void );
 /// "4 - 4", from each seat's team, -1 for a player alone
 UnicodeString soloTeams( const std::vector<Int> &teamOfSeat );
 UnicodeString soloTeamsOf( const GameInfo &game );

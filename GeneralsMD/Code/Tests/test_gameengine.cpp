@@ -68,6 +68,7 @@
 #include "Common/Energy.h"
 #include "Common/RandomValue.h"
 #include "Common/GameCommon.h"
+#include "Common/LogicThread.h"
 #include "GameLogic/Damage.h"
 #include "GameLogic/Locomotor.h"
 #include "GameNetwork/RankPointValue.h"
@@ -2326,6 +2327,13 @@ TEST(logic_tick_is_wall_clock_paced_not_render_paced)
 	CHECK( GameEngine_catchupTickFitsPicture( 8.0f, 4.0f ) );
 	CHECK( !GameEngine_catchupTickFitsPicture( 10.0f, 7.0f ) );
 	CHECK( GameEngine_catchupTickFitsPicture( 25.0f, 7.0f ) );
+
+	/* A long tick leaves room for a dear picture, its last stretch does not, and a present that waits
+	   for the refresh needs one more to spare. */
+	CHECK( LogicThread::pictureFitsTick( 18.0f, 30.0f, FALSE ) );
+	CHECK( !LogicThread::pictureFitsTick( 18.0f, 12.0f, FALSE ) );
+	CHECK( !LogicThread::pictureFitsTick( 18.0f, 30.0f, TRUE ) );
+	CHECK( LogicThread::pictureFitsTick( 18.0f, 40.0f, TRUE ) );
 
 	/* A 300fps renderer (3.33ms/frame) at 30fps logic: 900 render frames span
 	   3 seconds, which must yield 90 logic frames, not 900. */

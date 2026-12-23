@@ -12,9 +12,15 @@ found and fixed, EA's own, not port damage.**
 
 Friends used to sit behind a key in a box of their own, so you had to open it to find out whether anybody was on. They now stand down the left side of the online home, sorted by what you can do about them: requests to answer first, then who is in a match and what it is, who waits in a room you can join with one click, who is free to be invited. Those who are offline fold away under their count. Below them is your party of up to four, with an empty seat to click when you want somebody in it.
 
-On the right are the day's game mode with how many play it and how many rooms are open, the server's notice and the top of the ladder. A match you dropped out of and can still get back into comes before all of that. PLAY is one big key at the bottom right: Quick Match when you are alone, your team against the computer when you are in a party. Play vs AI, its team size and speed and the missions have their own keys just above it.
+On the right are the day's game mode with how many play it and how many rooms are open, the server's notice and the top of the ladder.
 
-There is a chat line along the foot. It talks to your party while you are in one, and otherwise to the General room, the same people you meet in Custom games, so you can ask who wants a match without leaving the page. The last line said shows where you type. Click it and the whole talk opens above it, next to the names of everyone who can hear you.
+PLAY is one big key at the bottom right of the home, Custom games, the ladder and the skins page. It opens a bar down the right side with everything a match needs: ranked, Play vs AI or your team against the computer, then your army and colour, the maps you will play and the speed. FIND MATCH at the foot of the bar starts it. The bar did away with the Quick Match page, and what you picked there last time is still picked.
+
+You can walk about while it searches. The key counts the seconds on whichever page you stand, and the search runs on while you read the ladder or change a skin. When somebody is found a box comes up for both of you, with the ELO between you and both pings in it, and you have twenty seconds to accept. Decline and you are out of the queue; QUEUE AGAIN turns this one down and keeps you searching. If the other player never answers you lose nothing, your search simply goes on. So a match no longer starts against an empty chair.
+
+Dropped out of a match that is still running? PLAY turns into RECONNECT on every one of those pages, with the time you have left to get back, and a card on the home shows who is in the match and how long it has run. LEAVE MATCH gives the seat up for good. It asks first, and says whether that costs you a loss.
+
+There is a chat line along the foot, and it is the same line on all four pages. A sentence you began on the home is still there when you open Custom games. It talks to your party while you are in one, and otherwise to the General room, so you can ask who wants a match from wherever you are. The last line said shows where you type. Click it and the whole talk opens above it, next to the names of everyone who can hear you, with a key to switch between the party and General. A dot tells you the other one has something new.
 
 If the connection goes while you stand there, the page says so and PLAY becomes the key that signs you back in.
 

@@ -306,6 +306,7 @@ LAYOUT_DIRS = [os.path.join(RUN, "Window"), os.path.join(_CODE, "Data", "Window"
 # would otherwise hold translations to boxes no player sees
 RETIRED_LAYOUTS = {
     "menus/optionsmenu.wnd": "Shell::optionsLayoutFile() opens OptionsMenuClassic.wnd, the GameSpy overlay too",
+    "menus/wolquickmatchmenu.wnd": "Quick Match is OnlinePlay.cpp's side bar",
 }
 LABEL_CONTROLS = ("PUSHBUTTON", "CHECKBOX", "RADIOBUTTON", "COMBOBOX")
 SETTINGS_LAYOUTS = ("menus/optionsmenuclassic.wnd",)

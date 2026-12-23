@@ -27297,6 +27297,134 @@ GUI:OnlineClanElo
 "Средний ELO"
 END
 
+GUI:OnlineClanElo_Phone
+"ELO"
+END
+
+GUI:OnlineClanInvite_Phone
+"Звать"
+END
+
+GUI:OnlineClanManage_Phone
+"Управлять"
+END
+
+GUI:OnlineClanLeave_Phone
+"Выйти"
+END
+
+GUI:OnlineClanMembers_Phone
+"Игроки"
+END
+
+GUI:OnlineClanWithdraw_Phone
+"Отозвать"
+END
+
+GUI:OnlineSectionMates_Phone
+"Команда"
+END
+
+GUI:OnlineSectionStats_Phone
+"Цифры"
+END
+
+GUI:OnlineSectionTrophies_Phone
+"Трофеи"
+END
+
+GUI:OnlineOpponentLabel_Phone
+"Враг"
+END
+
+GUI:OnlineLadderWins_Phone
+"Побед"
+END
+
+GUI:OnlineGamesLabel_Phone
+"Игры"
+END
+
+GUI:OnlineWinRateLabel_Phone
+"Доля"
+END
+
+GUI:ScoreLength_Phone
+"Время"
+END
+
+GUI:OnlineStatsWhen_Phone
+"Дата"
+END
+
+GUI:SummaryUnits_Phone
+"Юниты"
+END
+
+GUI:OnlineHubBuiltLost_Phone
+"+%d · -%d"
+END
+
+GUI:OnlineProfileStreak_Phone
+"Серия: %d"
+END
+
+GUI:OnlinePassToGo_Phone
+"Ещё %d"
+END
+
+GUI:OnlinePassNextAt_Phone
+"%d XP · уровень %d"
+END
+
+GUI:OnlinePassDaysLeft_Phone
+"Ещё %d дн."
+END
+
+GUI:OnlinePassSkinsTaken_Phone
+"Скины"
+END
+
+GUI:OnlinePassNextSkin_Phone
+"Дальше"
+END
+
+GUI:OnlinePassMinuteIn_Phone
+"Быстрая игра, свои игры"
+END
+
+GUI:OnlinePassForFirstWin_Phone
+"за первую победу дня"
+END
+
+GUI:FriendInvite_Phone
+"Звать"
+END
+
+GUI:AddFriend_Phone
+"Добавить"
+END
+
+GUI:OnlineHubInRoom_Phone
+"В комнате"
+END
+
+GUI:OnlineHubAgoMinutes_Phone
+"%d мин"
+END
+
+GUI:OnlineHubAgoHours_Phone
+"%d ч"
+END
+
+GUI:OnlineHubYday_Phone
+"Вчера"
+END
+
+GUI:OnlineHubAgoDays_Phone
+"%d дн."
+END
+
 GUI:OnlineClanInvite
 "Звать в клан"
 END

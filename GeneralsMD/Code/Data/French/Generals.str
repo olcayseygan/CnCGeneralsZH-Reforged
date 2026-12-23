@@ -27313,6 +27313,134 @@ GUI:OnlineClanElo
 "ELO moyen"
 END
 
+GUI:OnlineClanElo_Phone
+"ELO"
+END
+
+GUI:OnlineClanInvite_Phone
+"Inviter"
+END
+
+GUI:OnlineClanManage_Phone
+"Gérer"
+END
+
+GUI:OnlineClanLeave_Phone
+"Quitter"
+END
+
+GUI:OnlineClanMembers_Phone
+"Membres"
+END
+
+GUI:OnlineClanWithdraw_Phone
+"Retirer"
+END
+
+GUI:OnlineSectionMates_Phone
+"Équipe"
+END
+
+GUI:OnlineSectionStats_Phone
+"Stats"
+END
+
+GUI:OnlineSectionTrophies_Phone
+"Trophées"
+END
+
+GUI:OnlineOpponentLabel_Phone
+"Rival"
+END
+
+GUI:OnlineLadderWins_Phone
+"Gagnés"
+END
+
+GUI:OnlineGamesLabel_Phone
+"Joués"
+END
+
+GUI:OnlineWinRateLabel_Phone
+"Taux"
+END
+
+GUI:ScoreLength_Phone
+"Durée"
+END
+
+GUI:OnlineStatsWhen_Phone
+"Date"
+END
+
+GUI:SummaryUnits_Phone
+"Unités"
+END
+
+GUI:OnlineHubBuiltLost_Phone
+"+%d · -%d"
+END
+
+GUI:OnlineProfileStreak_Phone
+"Série de %d"
+END
+
+GUI:OnlinePassToGo_Phone
+"encore %d"
+END
+
+GUI:OnlinePassNextAt_Phone
+"%d XP · niveau %d"
+END
+
+GUI:OnlinePassDaysLeft_Phone
+"encore %d jours"
+END
+
+GUI:OnlinePassSkinsTaken_Phone
+"Skins"
+END
+
+GUI:OnlinePassNextSkin_Phone
+"À suivre"
+END
+
+GUI:OnlinePassMinuteIn_Phone
+"Quickmatch, parties perso"
+END
+
+GUI:OnlinePassForFirstWin_Phone
+"première victoire du jour"
+END
+
+GUI:FriendInvite_Phone
+"Inviter"
+END
+
+GUI:AddFriend_Phone
+"Ajouter"
+END
+
+GUI:OnlineHubInRoom_Phone
+"Dans un salon"
+END
+
+GUI:OnlineHubAgoMinutes_Phone
+"%d min"
+END
+
+GUI:OnlineHubAgoHours_Phone
+"%d h"
+END
+
+GUI:OnlineHubYday_Phone
+"Hier"
+END
+
+GUI:OnlineHubAgoDays_Phone
+"%d jours"
+END
+
 GUI:OnlineClanInvite
 "Inviter au clan"
 END

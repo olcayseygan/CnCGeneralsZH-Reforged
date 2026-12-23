@@ -40,7 +40,7 @@ namespace OnlineWords
 		TEXT_HINT = UIStyle::MENU_TEXT_HINT, TEXT_LABEL = UIStyle::MENU_TEXT_LABEL, TEXT_TITLE = UIStyle::MENU_TEXT_TITLE };
 	const Color BLACK = GameMakeColor( 0, 0, 0, 255 );
 
-	UnicodeString say( const char *label );
+	UnicodeString say( const char *label );											///< a literal's words; on a phone its "<label>_Phone", where one is written
 	UnicodeString sayNumber( const char *label, Int number );
 	UnicodeString sayCount( const char *label, Int count );		///< "<label>One" for one
 	UnicodeString sayPair( const char *label, Int first, Int second );

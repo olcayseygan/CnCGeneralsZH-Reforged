@@ -27297,6 +27297,134 @@ GUI:OnlineClanElo
 "Середній ELO"
 END
 
+GUI:OnlineClanElo_Phone
+"ELO"
+END
+
+GUI:OnlineClanInvite_Phone
+"Кликати"
+END
+
+GUI:OnlineClanManage_Phone
+"Керування"
+END
+
+GUI:OnlineClanLeave_Phone
+"Вийти"
+END
+
+GUI:OnlineClanMembers_Phone
+"Гравці"
+END
+
+GUI:OnlineClanWithdraw_Phone
+"Скасувати"
+END
+
+GUI:OnlineSectionMates_Phone
+"Команда"
+END
+
+GUI:OnlineSectionStats_Phone
+"Цифри"
+END
+
+GUI:OnlineSectionTrophies_Phone
+"Трофеї"
+END
+
+GUI:OnlineOpponentLabel_Phone
+"Ворог"
+END
+
+GUI:OnlineLadderWins_Phone
+"Виграш"
+END
+
+GUI:OnlineGamesLabel_Phone
+"Ігри"
+END
+
+GUI:OnlineWinRateLabel_Phone
+"Частка"
+END
+
+GUI:ScoreLength_Phone
+"Час"
+END
+
+GUI:OnlineStatsWhen_Phone
+"Дата"
+END
+
+GUI:SummaryUnits_Phone
+"Війська"
+END
+
+GUI:OnlineHubBuiltLost_Phone
+"+%d · -%d"
+END
+
+GUI:OnlineProfileStreak_Phone
+"Серія: %d"
+END
+
+GUI:OnlinePassToGo_Phone
+"Ще %d"
+END
+
+GUI:OnlinePassNextAt_Phone
+"%d XP · рівень %d"
+END
+
+GUI:OnlinePassDaysLeft_Phone
+"Ще %d дн."
+END
+
+GUI:OnlinePassSkinsTaken_Phone
+"Скіни"
+END
+
+GUI:OnlinePassNextSkin_Phone
+"Далі"
+END
+
+GUI:OnlinePassMinuteIn_Phone
+"Швидка гра, свої ігри"
+END
+
+GUI:OnlinePassForFirstWin_Phone
+"за першу перемогу дня"
+END
+
+GUI:FriendInvite_Phone
+"Клич"
+END
+
+GUI:AddFriend_Phone
+"Додати"
+END
+
+GUI:OnlineHubInRoom_Phone
+"У кімнаті"
+END
+
+GUI:OnlineHubAgoMinutes_Phone
+"%d хв"
+END
+
+GUI:OnlineHubAgoHours_Phone
+"%d год"
+END
+
+GUI:OnlineHubYday_Phone
+"Учора"
+END
+
+GUI:OnlineHubAgoDays_Phone
+"%d дн."
+END
+
 GUI:OnlineClanInvite
 "Кликати в клан"
 END

@@ -51,6 +51,7 @@
 #include "GameClient/Mouse.h"
 #include "GameClient/OnlineHome.h"
 #include "GameClient/OnlinePlay.h"
+#include "GameClient/OnlineProfilePage.h"
 #include "GameClient/ScoreScreenLayout.h"
 #include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
@@ -518,13 +519,13 @@ UnicodeString homeAge( Int seconds )
 	enum { MINUTE = 60, HOUR = 60 * MINUTE, DAY = 24 * HOUR };
 	UnicodeString text;
 	if (seconds < HOUR)
-		text.format( TheGameText->fetch( "GUI:OnlineHubAgoMinutes" ), max( 1, seconds / MINUTE ) );
+		text.format( OnlineWords::say( "GUI:OnlineHubAgoMinutes" ), max( 1, seconds / MINUTE ) );
 	else if (seconds < DAY)
-		text.format( TheGameText->fetch( "GUI:OnlineHubAgoHours" ), seconds / HOUR );
+		text.format( OnlineWords::say( "GUI:OnlineHubAgoHours" ), seconds / HOUR );
 	else if (seconds < 2 * DAY)
-		text = TheGameText->fetch( "GUI:OnlineHubYday" );
+		text = OnlineWords::say( "GUI:OnlineHubYday" );
 	else
-		text.format( TheGameText->fetch( "GUI:OnlineHubAgoDays" ), seconds / DAY );
+		text.format( OnlineWords::say( "GUI:OnlineHubAgoDays" ), seconds / DAY );
 	return text;
 }
 

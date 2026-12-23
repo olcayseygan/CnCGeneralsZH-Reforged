@@ -26277,6 +26277,134 @@ GUI:OnlineClanElo
 "متوسط ELO"
 END
 
+GUI:OnlineClanElo_Phone
+"ELO"
+END
+
+GUI:OnlineClanInvite_Phone
+"دعوة"
+END
+
+GUI:OnlineClanManage_Phone
+"إدارة"
+END
+
+GUI:OnlineClanLeave_Phone
+"مغادرة"
+END
+
+GUI:OnlineClanMembers_Phone
+"الأعضاء"
+END
+
+GUI:OnlineClanWithdraw_Phone
+"سحب"
+END
+
+GUI:OnlineSectionMates_Phone
+"الفريق"
+END
+
+GUI:OnlineSectionStats_Phone
+"الإحصاءات"
+END
+
+GUI:OnlineSectionTrophies_Phone
+"الأوسمة"
+END
+
+GUI:OnlineOpponentLabel_Phone
+"الخصم"
+END
+
+GUI:OnlineLadderWins_Phone
+"الفوز"
+END
+
+GUI:OnlineGamesLabel_Phone
+"المباريات"
+END
+
+GUI:OnlineWinRateLabel_Phone
+"نسبة الفوز"
+END
+
+GUI:ScoreLength_Phone
+"المدة"
+END
+
+GUI:OnlineStatsWhen_Phone
+"متى"
+END
+
+GUI:SummaryUnits_Phone
+"الوحدات"
+END
+
+GUI:OnlineHubBuiltLost_Phone
+"%d منتجة · %d مفقودة"
+END
+
+GUI:OnlineProfileStreak_Phone
+"سلسلة: %d"
+END
+
+GUI:OnlinePassToGo_Phone
+"باقي: %d"
+END
+
+GUI:OnlinePassNextAt_Phone
+"%d XP حتى المستوى %d"
+END
+
+GUI:OnlinePassDaysLeft_Phone
+"أيام باقية: %d"
+END
+
+GUI:OnlinePassSkinsTaken_Phone
+"المظاهر"
+END
+
+GUI:OnlinePassNextSkin_Phone
+"التالي"
+END
+
+GUI:OnlinePassMinuteIn_Phone
+"مباراة سريعة وألعاب مخصصة"
+END
+
+GUI:OnlinePassForFirstWin_Phone
+"أول فوز في اليوم"
+END
+
+GUI:FriendInvite_Phone
+"دعوة"
+END
+
+GUI:AddFriend_Phone
+"إضافة"
+END
+
+GUI:OnlineHubInRoom_Phone
+"في غرفة"
+END
+
+GUI:OnlineHubAgoMinutes_Phone
+"%d د"
+END
+
+GUI:OnlineHubAgoHours_Phone
+"%d س"
+END
+
+GUI:OnlineHubYday_Phone
+"أمس"
+END
+
+GUI:OnlineHubAgoDays_Phone
+"أيام: %d"
+END
+
 GUI:OnlineClanInvite
 "ادعُ للعشيرة"
 END

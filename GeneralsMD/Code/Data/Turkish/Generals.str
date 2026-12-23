@@ -26338,6 +26338,134 @@ GUI:OnlineClanElo
 "Ortalama ELO"
 END
 
+GUI:OnlineClanElo_Phone
+"ELO"
+END
+
+GUI:OnlineClanInvite_Phone
+"Davet et"
+END
+
+GUI:OnlineClanManage_Phone
+"Yönet"
+END
+
+GUI:OnlineClanLeave_Phone
+"Ayrıl"
+END
+
+GUI:OnlineClanMembers_Phone
+"Üye"
+END
+
+GUI:OnlineClanWithdraw_Phone
+"Geri çek"
+END
+
+GUI:OnlineSectionMates_Phone
+"Takım"
+END
+
+GUI:OnlineSectionStats_Phone
+"İstatistik"
+END
+
+GUI:OnlineSectionTrophies_Phone
+"Madalya"
+END
+
+GUI:OnlineOpponentLabel_Phone
+"Rakip"
+END
+
+GUI:OnlineLadderWins_Phone
+"Zafer"
+END
+
+GUI:OnlineGamesLabel_Phone
+"Maç"
+END
+
+GUI:OnlineWinRateLabel_Phone
+"Oran"
+END
+
+GUI:ScoreLength_Phone
+"Süre"
+END
+
+GUI:OnlineStatsWhen_Phone
+"Tarih"
+END
+
+GUI:SummaryUnits_Phone
+"Birlik"
+END
+
+GUI:OnlineHubBuiltLost_Phone
+"+%d · -%d"
+END
+
+GUI:OnlineProfileStreak_Phone
+"Seri: %d"
+END
+
+GUI:OnlinePassToGo_Phone
+"%d kaldı"
+END
+
+GUI:OnlinePassNextAt_Phone
+"%d XP · seviye %d"
+END
+
+GUI:OnlinePassDaysLeft_Phone
+"%d gün kaldı"
+END
+
+GUI:OnlinePassSkinsTaken_Phone
+"Skinler"
+END
+
+GUI:OnlinePassNextSkin_Phone
+"Sıradaki"
+END
+
+GUI:OnlinePassMinuteIn_Phone
+"Hızlı maç, özel oyunlar"
+END
+
+GUI:OnlinePassForFirstWin_Phone
+"günün ilk galibiyeti"
+END
+
+GUI:FriendInvite_Phone
+"Davet et"
+END
+
+GUI:AddFriend_Phone
+"Ekle"
+END
+
+GUI:OnlineHubInRoom_Phone
+"Odada"
+END
+
+GUI:OnlineHubAgoMinutes_Phone
+"%d dk"
+END
+
+GUI:OnlineHubAgoHours_Phone
+"%d saat"
+END
+
+GUI:OnlineHubYday_Phone
+"Dün"
+END
+
+GUI:OnlineHubAgoDays_Phone
+"%d gün"
+END
+
 GUI:OnlineClanInvite
 "Klana davet et"
 END

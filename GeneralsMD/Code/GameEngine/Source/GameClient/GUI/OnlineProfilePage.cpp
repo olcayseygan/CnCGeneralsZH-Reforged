@@ -60,13 +60,24 @@ static const Int BADGE_KINDS = 3;
 
 UnicodeString OnlineWords::say( const char *label )
 {
-	return TheGameText->fetch( label );
+	static std::map< const char *, AsciiString > s_labels;		// every pass asks, and hasText reads the whole table
+	if (!TouchUI_enabled())
+		return TheGameText->fetch( label );
+	AsciiString &known = s_labels[ label ];
+	if (known.isEmpty())
+	{
+		known = label;
+		known.concat( "_Phone" );
+		if (!UIStyle::hasText( known.str() ))
+			known = label;
+	}
+	return TheGameText->fetch( known );
 }
 
 UnicodeString OnlineWords::sayNumber( const char *label, Int number )
 {
 	UnicodeString words;
-	words.format( TheGameText->fetch( label ), number );
+	words.format( say( label ), number );
 	return words;
 }
 
@@ -80,7 +91,7 @@ UnicodeString OnlineWords::sayCount( const char *label, Int count )
 UnicodeString OnlineWords::sayPair( const char *label, Int first, Int second )
 {
 	UnicodeString words;
-	words.format( TheGameText->fetch( label ), first, second );
+	words.format( say( label ), first, second );
 	return words;
 }
 
@@ -394,7 +405,8 @@ static void drawWho( const OnlineProfileView &view )
 	if (card.level > 0)
 	{
 		const Real xpWide = board.words( END, 264, sayPair( "GUI:OnlineXpOf", card.levelInto, card.levelNeed ), TEXT_LABEL, UIStyle::INK, FALSE, HOME_RIGHT );
-		board.capitals( TEXT, 264, sayNumber( "GUI:OnlineLevelValue", card.level ), UIStyle::MUTED, HOME_LEFT, END - TEXT - xpWide - 8 );
+		if (!TouchUI_enabled())		// a phone's type leaves the word no room, and the plate on his face says the level
+			board.capitals( TEXT, 264, sayNumber( "GUI:OnlineLevelValue", card.level ), UIStyle::MUTED, HOME_LEFT, END - TEXT - xpWide - 8 );
 		board.bar( TEXT, END, 278, card.levelInto, card.levelNeed );
 	}
 	const UIStyle::RatingTier tier = UIStyle::playerTier( card );
@@ -408,9 +420,9 @@ static void drawWho( const OnlineProfileView &view )
 	const Bool isCounted = card.hasStats;
 	const struct { Real x; const char *label; UnicodeString value; } figures[] = {
 		{ 76, "GUI:OnlineLadderRatingLabel", isRanked ? UIStyle::ladderText( card.shown(), card.hasElo ) : UnicodeString( u"-" ) },
-		{ 160, "GUI:OnlineLadderWins", isCounted ? number( card.wins ) : UnicodeString( u"-" ) },
-		{ 256, "GUI:OnlineGamesLabel", isCounted ? number( card.games ) : UnicodeString( u"-" ) },
-		{ 334, "GUI:OnlineWinRateLabel", homePercent( card.wins, isCounted ? card.games : 0 ) },
+		{ 146, "GUI:OnlineLadderWins", isCounted ? number( card.wins ) : UnicodeString( u"-" ) },
+		{ 246, "GUI:OnlineGamesLabel", isCounted ? number( card.games ) : UnicodeString( u"-" ) },
+		{ 332, "GUI:OnlineWinRateLabel", homePercent( card.wins, isCounted ? card.games : 0 ) },
 	};
 	for (size_t i = 0; i < ARRAY_SIZE( figures ); ++i)
 	{
@@ -589,7 +601,8 @@ static void drawPass( const OnlineProfileView &view )
 	Real left = 0.0f;
 	if (OnlineGetPass( pass ) == ONLINE_ASK_READY && pass.season == page.passSeason && pass.running)
 		left = at.words( END, 468, sayCount( "GUI:OnlinePassDaysLeft", pass.endsInSeconds / ( 24 * 60 * 60 ) ), TEXT_HINT, UIStyle::MUTED, FALSE, HOME_RIGHT ) + 14;
-	const UnicodeString season = sayNumber( page.passRunning ? "GUI:OnlinePassSeason" : "GUI:OnlinePassSeasonOver", page.passSeason );
+	const UnicodeString season = TouchUI_enabled() && page.passRunning ? UnicodeString::TheEmptyString		// the name whole instead
+		: sayNumber( page.passRunning ? "GUI:OnlinePassSeason" : "GUI:OnlinePassSeasonOver", page.passSeason );
 	const UnicodeString title = onlinePassSeasonName( page.passName );
 	const Real seasonWide = homeUnits( homeWidth( season, homeFont( TEXT_BODY ) ) );
 	const Real wide = at.words( TEXT, 466, title, TEXT_FIGURE, UIStyle::INK, TRUE, HOME_LEFT, max( 60.0f, END - TEXT - left - seasonWide - 14 ) );
@@ -631,7 +644,7 @@ static UnicodeString cornerFigure( CornerKind kind, Real value )
 /// what the last twenty games say of him against everybody else, a corner a trade, clockwise from the top
 static void drawCorners( const OnlineProfileView &view )
 {
-	enum { LEFT = 60, TOP = 612, RIGHT = 440, FOOT = 1028, CENTRE = 250, MIDDLE = 848, REACH = 134, RINGS = 3 };
+	enum { LEFT = 60, TOP = 612, RIGHT = 440, FOOT = 1028, CENTRE = 250, MIDDLE = 873, REACH = 120, RINGS = 3 };		// clear of the words over and under it, whose type a small screen keeps
 	static const struct { Int index; CornerKind kind; const char *label, *value; Real x, y; HomeAlign align; } CORNERS[ ONLINE_CORNERS ] = {
 		{ 0, CORNER_MONEY, "GUI:OnlineCornerEconomy", "GUI:OnlineCornerEconomyOf", CENTRE, 670, HOME_CENTRE },
 		{ 1, CORNER_RATE, "GUI:OnlineCornerArmy", "GUI:OnlineCornerArmyOf", 424, 718, HOME_RIGHT },
@@ -935,7 +948,7 @@ static void drawTrophySection( OnlineProfileView &view )
 		{
 			const Real centre = (Real)( 138 + i * 142 );
 			board.medal( badges[ i ].medal, centre, 222, 104, TRUE );
-			board.words( centre, 347, say( badges[ i ].label ), TEXT_HINT, UIStyle::INK, FALSE, HOME_CENTRE, 136 );
+			board.words( centre, 347, say( badges[ i ].label ), TEXT_HINT, UIStyle::INK, FALSE, HOME_CENTRE, 146 );
 		}
 	}
 	if (board.block( 512, 176, 1240, 396 ))
@@ -1056,7 +1069,7 @@ static void drawByArmy( const OnlineProfileView &view, const OnlineHistory &hist
 {
 	enum { LEFT = 60, RIGHT = 560, NAME = 130, NAME_ROOM = 136 };
 	const struct { Real games, rate; const char *label; const std::vector<OnlineHistoryArmy> *record; } pairs[] = {
-		{ 324, 392, "GUI:OnlineStatsPlayedAs", &history.byArmy }, { 470, 544, "GUI:OnlineStatsAgainst", &history.byOpponentArmy } };
+		{ 324, 392, "GUI:OnlineStatsPlayedAs", &history.byArmy }, { 480, 544, "GUI:OnlineStatsAgainst", &history.byOpponentArmy } };
 	const OnlineBoard &board = view.board;
 	if (!board.block( LEFT, TABLES_TOP, RIGHT, view.foot ))
 		return;
@@ -1064,7 +1077,7 @@ static void drawByArmy( const OnlineProfileView &view, const OnlineHistory &hist
 	for (size_t i = 0; i < ARRAY_SIZE( pairs ); ++i)
 	{
 		board.capitals( pairs[ i ].rate, TABLES_TOP + 16, say( pairs[ i ].label ), UIStyle::INK, HOME_RIGHT, 130 );
-		drawColumn( board, pairs[ i ].games, TABLES_TOP + 38, "GUI:OnlineGamesLabel", HOME_RIGHT, i == 0, i == 0 ? 88.0f : 70.0f );
+		drawColumn( board, pairs[ i ].games, TABLES_TOP + 38, "GUI:OnlineGamesLabel", HOME_RIGHT, i == 0, i == 0 ? 110.0f : 82.0f );
 		board.capitals( pairs[ i ].rate, TABLES_TOP + 38, UnicodeString( u"%" ), UIStyle::MUTED, HOME_RIGHT );
 	}
 	board.across( LEFT, TABLES_TOP + 54, RIGHT );
@@ -1100,7 +1113,7 @@ static void drawOneByOne( const OnlineProfileView &view, const OnlineHistory &hi
 	board.head( 588, TABLES_TOP + 16, "GUI:OnlineProfileLastTwenty" );
 	drawColumn( board, 694, TABLES_TOP + 38, "GUI:OnlineMapLabel", HOME_LEFT, FALSE, 146 );
 	drawColumn( board, 846, TABLES_TOP + 38, "GUI:OnlineOpponentLabel", HOME_LEFT, FALSE, 150 );
-	drawColumn( board, 1080, TABLES_TOP + 38, "GUI:ScoreLength", HOME_RIGHT, FALSE, 70 );
+	drawColumn( board, 1080, TABLES_TOP + 38, "GUI:ScoreLength", HOME_RIGHT, FALSE, 84 );
 	drawColumn( board, 1130, TABLES_TOP + 38, "GUI:OnlineLadderRatingLabel", HOME_RIGHT );
 	drawColumn( board, 1224, TABLES_TOP + 38, "GUI:OnlineStatsWhen", HOME_RIGHT, TRUE, 88 );
 	board.across( LEFT, TABLES_TOP + 54, RIGHT );
@@ -1116,13 +1129,13 @@ static void drawOneByOne( const OnlineProfileView &view, const OnlineHistory &hi
 		drawArmy( board, game.playerArmy, 622, middle - 13, 648, middle + 13 );
 		drawArmy( board, game.opponentArmy, 654, middle - 13, 680, middle + 13 );
 		board.words( 694, middle, homeMapName( game.map ), TEXT_HINT, UIStyle::INK, FALSE, HOME_LEFT, 146 );
-		if (game.ai || game.opponent.isEmpty())
-			board.words( 846, middle, game.ai ? say( "GUI:OnlineComputerLabel" ) : UnicodeString( u"-" ), TEXT_HINT, UIStyle::INK, FALSE, HOME_LEFT, 186 );
-		else
-			board.name( 846, middle, game.opponent, TEXT_HINT, FALSE, HOME_LEFT, 186 );
 		UnicodeString length;
 		length.format( u"%d:%02d", game.seconds / 60, game.seconds % 60 );
-		board.words( 1080, middle, length, TEXT_HINT, UIStyle::INK, FALSE, HOME_RIGHT );
+		const Real nameRoom = 1080 - board.words( 1080, middle, length, TEXT_HINT, UIStyle::INK, FALSE, HOME_RIGHT ) - 8 - 846;
+		if (game.ai || game.opponent.isEmpty())
+			board.words( 846, middle, game.ai ? say( "GUI:OnlineComputerLabel" ) : UnicodeString( u"-" ), TEXT_HINT, UIStyle::INK, FALSE, HOME_LEFT, nameRoom );
+		else
+			board.name( 846, middle, game.opponent, TEXT_HINT, FALSE, HOME_LEFT, nameRoom );
 		if (game.hasElo || game.ai)
 			board.words( 1130, middle, signedElo( game.change ), TEXT_HINT, game.change < 0.0f ? HOME_RED : UIStyle::INK, TRUE, HOME_RIGHT );
 		board.words( 1224, middle, homeAge( game.age ), TEXT_HINT, UIStyle::MUTED, FALSE, HOME_RIGHT, 88 );
@@ -1210,8 +1223,8 @@ static void drawTeammates( const OnlineProfileView &view )
 	board.head( 76, 198, "GUI:OnlineTeammates", 380 );
 	drawColumn( board, 470, 198, "GUI:OnlineMatesTogether", HOME_LEFT, TRUE, 260 );
 	drawColumn( board, 750, 198, "GUI:OnlineLadderWins", HOME_LEFT, FALSE, 108 );
-	drawColumn( board, 866, 198, "GUI:OnlineWinRateLabel", HOME_LEFT, FALSE, 98 );
-	drawColumn( board, 972, 198, "GUI:OnlineHubLastMatch", HOME_LEFT, FALSE, 110 );
+	drawColumn( board, 866, 198, "GUI:OnlineWinRateLabel", HOME_LEFT, FALSE, 102 );
+	drawColumn( board, 972, 198, TouchUI_enabled() ? "GUI:OnlineStatsWhen" : "GUI:OnlineHubLastMatch", HOME_LEFT, FALSE, 110 );
 	board.across( LEFT, 218, RIGHT );
 	if (mates.empty())
 	{

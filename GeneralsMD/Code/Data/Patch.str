@@ -12207,6 +12207,135 @@ GUI:OnlineClanElo
 "Average ELO"
 END
 
+// A phone's words where these pages have no room for the label's own (OnlineWords::say)
+GUI:OnlineClanElo_Phone
+"ELO"
+END
+
+GUI:OnlineClanInvite_Phone
+"Invite"
+END
+
+GUI:OnlineClanManage_Phone
+"Manage"
+END
+
+GUI:OnlineClanLeave_Phone
+"Leave"
+END
+
+GUI:OnlineClanMembers_Phone
+"Members"
+END
+
+GUI:OnlineClanWithdraw_Phone
+"Withdraw"
+END
+
+GUI:OnlineSectionMates_Phone
+"Team"
+END
+
+GUI:OnlineSectionStats_Phone
+"Stats"
+END
+
+GUI:OnlineSectionTrophies_Phone
+"Trophies"
+END
+
+GUI:OnlineOpponentLabel_Phone
+"Rival"
+END
+
+GUI:OnlineLadderWins_Phone
+"Wins"
+END
+
+GUI:OnlineGamesLabel_Phone
+"Games"
+END
+
+GUI:OnlineWinRateLabel_Phone
+"Win %"
+END
+
+GUI:ScoreLength_Phone
+"Time"
+END
+
+GUI:OnlineStatsWhen_Phone
+"When"
+END
+
+GUI:SummaryUnits_Phone
+"Units"
+END
+
+GUI:OnlineHubBuiltLost_Phone
+"%d built · %d lost"
+END
+
+GUI:OnlineProfileStreak_Phone
+"Streak %d"
+END
+
+GUI:OnlinePassToGo_Phone
+"%d levels to go"
+END
+
+GUI:OnlinePassNextAt_Phone
+"%d XP to level %d"
+END
+
+GUI:OnlinePassDaysLeft_Phone
+"%d days left"
+END
+
+GUI:OnlinePassSkinsTaken_Phone
+"Skins"
+END
+
+GUI:OnlinePassNextSkin_Phone
+"Next skin"
+END
+
+GUI:OnlinePassMinuteIn_Phone
+"Quick and custom games"
+END
+
+GUI:OnlinePassForFirstWin_Phone
+"the day's first win"
+END
+
+GUI:FriendInvite_Phone
+"Invite"
+END
+
+GUI:AddFriend_Phone
+"Add friend"
+END
+
+GUI:OnlineHubInRoom_Phone
+"In a room"
+END
+
+GUI:OnlineHubAgoMinutes_Phone
+"%d min"
+END
+
+GUI:OnlineHubAgoHours_Phone
+"%d h"
+END
+
+GUI:OnlineHubYday_Phone
+"1 day"
+END
+
+GUI:OnlineHubAgoDays_Phone
+"%d days"
+END
+
 GUI:OnlineClanInvite
 "Invite to clan"
 END

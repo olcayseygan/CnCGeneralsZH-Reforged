@@ -317,7 +317,7 @@ static Color s_cardChangeColor = 0;
 static Real s_cardProgress = 0.0f;		///< toward the next tier, 0 to 1
 static Int s_cardTrackWidth = 0;
 static Bool s_cardSending = FALSE;		///< the line says the result is on its way, over a sliding track
-static Bool s_cardNarrow = FALSE;		///< the match's XP stands beside it: without the old rating, the next tier under the numbers
+static Bool s_cardNarrow = FALSE;		///< short of room: without the old rating, the next tier under the numbers
 
 static Real cardPad( void )
 {
@@ -472,7 +472,7 @@ static Real cardTierStart( const RatingFacts &facts, UIStyle::RatingTier tier )
 	return s_card == SCORE_CARD_AI ? UIStyle::aiTierStart( tier ) : UIStyle::tierStart( tier, facts.elo );
 }
 
-static void buildRatingCard( const RatingFacts &facts )
+static void buildRatingCard( const RatingFacts &facts, Bool narrow )
 {
 	freeCardText( CARD_HEADING, CARD_TEXT_COUNT );
 	GameFont *body = cardFont( UIStyle::TEXT_BODY, FALSE, UIStyle::font( UIStyle::TEXT_BODY ) );
@@ -481,7 +481,8 @@ static void buildRatingCard( const RatingFacts &facts )
 	Int width = 0, height = 0;
 	s_cardWindow->winGetSize( &width, &height );
 	EndScreen::TouchBoard board;
-	s_cardNarrow = s_xpStrip != NULL && !ScoreScreenGraphsTouchBoard( board );
+	const Bool touch = ScoreScreenGraphsTouchBoard( board );
+	s_cardNarrow = narrow && !touch;
 	const Int pad = cardPx( cardPad() );
 	s_cardPortrait = NULL;
 	if( facts.shown )
@@ -516,7 +517,12 @@ static void buildRatingCard( const RatingFacts &facts )
 			if( s_cardText[ each ] )
 				numbersRight += w + cardPx( 16.0f );
 		}
-		const Int nextMost = ScoreScreenGraphsTouchBoard( board ) ? cardPx( 436.0f ) : UIStyle::tallPx( 436.0f );
+		if( !narrow && !touch && numbersRight > width - pad )
+		{
+			buildRatingCard( facts, TRUE );		// five keys under it leave the wide numbers no room
+			return;
+		}
+		const Int nextMost = touch ? cardPx( 436.0f ) : UIStyle::tallPx( 436.0f );
 		const Int nextRoom = min( nextMost, width - pad - numbersRight );
 		if( tier != UIStyle::TIER_UNRANKED && tier + 1 < UIStyle::TIER_COUNT && nextRoom > 0 )
 		{
@@ -685,7 +691,7 @@ static void updateRatingCard( void )
 		return;
 	s_cardFacts = facts;
 	s_cardBuilt = TRUE;
-	buildRatingCard( facts );
+	buildRatingCard( facts, s_xpStrip != NULL );
 }
 
 static void drawXpStrip( GameWindow *window, WinInstanceData * )

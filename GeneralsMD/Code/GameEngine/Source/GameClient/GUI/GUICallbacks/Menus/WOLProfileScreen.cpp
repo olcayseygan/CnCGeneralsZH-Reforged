@@ -275,7 +275,7 @@ static void drawSectionTabs( GameWindow *pane )
 	{
 		const Int left = CONTENT_LEFT + i * ( touch ? TOUCH_PITCH : PITCH );
 		const IRegion2D at = homeRect( left, touch ? TOUCH_TOP : TOP, left + ( touch ? TOUCH_WIDE : WIDE ), touch ? TOUCH_FOOT : FOOT );
-		homeTab( pane, at, UIStyle::capitals( TheGameText->fetch( LABELS[ i ] ) ), i == s_section, onlineProfileOpenSection, i );
+		homeTab( pane, at, UIStyle::capitals( OnlineWords::say( LABELS[ i ] ) ), i == s_section, onlineProfileOpenSection, i );
 	}
 }
 

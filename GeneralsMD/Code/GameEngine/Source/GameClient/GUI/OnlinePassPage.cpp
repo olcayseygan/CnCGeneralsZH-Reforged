@@ -143,15 +143,18 @@ static void drawSeason( const OnlineBoard &board, Real x, Real y )
 	if (isFull())
 		return;
 	board.words( text, y + 133, sayPair( "GUI:OnlineXpOf", s_pass.into, s_pass.need ), TEXT_KEY, UIStyle::INK, TRUE, HOME_LEFT, room );
-	board.words( text, y + 176, sayPair( "GUI:OnlinePassNextAt", s_pass.need - s_pass.into, s_pass.level + 1 ), TEXT_HINT, UIStyle::MUTED, FALSE,
-		HOME_LEFT, room );
+	if (s_pass.running)
+		board.words( text, y + 176, sayPair( "GUI:OnlinePassNextAt", s_pass.need - s_pass.into, s_pass.level + 1 ), TEXT_HINT, UIStyle::MUTED, FALSE,
+			HOME_LEFT, room );
 }
 
-/// "Level 40 · 3 levels to go", or that he has it
+/// "Level 40 · 3 levels to go", or that he has it; the level alone once the season is over
 static UnicodeString skinStanding( Int skin )
 {
 	const Int level = s_pass.skinLevels[ skin ];
 	const UnicodeString at = sayNumber( "GUI:OnlineLevelValue", level );
+	if (level > s_pass.level && !s_pass.running)
+		return at;
 	return homeJoined( at, level > s_pass.level ? sayCount( "GUI:OnlinePassToGo", level - s_pass.level ) : say( "GUI:OnlinePassTaken" ) );
 }
 
@@ -232,7 +235,7 @@ static void drawReward( const OnlineBoard &board, Int level, Real left, Real top
 	enum { PAD = 12, NAME_FADE = 74, HEAD_FADE = 44, XP_REACH = 28, FIFTH = 5 };
 	static const Color XP_EDGE = GameMakeColor( 118, 124, 168, 255 );
 	const IRegion2D box = board.at( left, top, right, foot );
-	const Bool isTaken = level <= s_pass.level, isNext = level == s_pass.level + 1;
+	const Bool isTaken = level <= s_pass.level, isNext = s_pass.running && level == s_pass.level + 1;
 	const Color ink = isTaken ? UIStyle::MUTED : UIStyle::INK;
 	const Real centre = ( left + right ) / 2, room = right - left - 2 * PAD;
 	const Int skin = skinAt( level );

@@ -1374,11 +1374,12 @@ void AISkirmishPlayer::checkQueuedTeams( void )
 	AIPlayer::checkQueuedTeams();
 }
 
-/** An Insane seat's team pass comes up every frame while no more computers than this choose in one. */
-static const Int TEAM_PASSES_A_FRAME = 8;
+/** From this many computers on, this many Insane seats have their team pass in a frame; with fewer all of them do. */
+static const Int CROWDED_COMPUTERS = 16;
+static const Int TEAM_PASSES_A_FRAME = 4;
 
 /** The m_teamDelay an Insane seat waits for its next team pass: none with a handful of computers in the match, every
-	* fourth frame with 32, the seats taking turns.  32 of them choosing a team every frame were an eighth of a late
+	* eighth frame with 32, the seats taking turns.  32 of them choosing a team every frame were an eighth of a late
 	* tick.  A unit or a building coming off the line still calls the next pass at once. */
 static Int crowdedTeamDelay( Int playerIndex )
 {
@@ -1389,8 +1390,10 @@ static Int crowdedTeamDelay( Int playerIndex )
 		if( player->getPlayerType() == PLAYER_COMPUTER && player->isPlayerActive() )
 			++computers;
 	}
+	if( computers < CROWDED_COMPUTERS )
+		return 0;
 	const Int turns = computers / TEAM_PASSES_A_FRAME;
-	return turns > 1 ? turns - (Int)( ( TheGameLogic->getFrame() + playerIndex ) % turns ) : 0;
+	return turns - (Int)( ( TheGameLogic->getFrame() + playerIndex ) % turns );
 }
 
 //----------------------------------------------------------------------------------------------------------

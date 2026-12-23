@@ -20,6 +20,20 @@ The picture is the one you know: on eight views over five maps no more than 0.22
 
 A unit on an attack move picks its next target a thirtieth of a second later than before, and big groups can take slightly different lines. Saves from the last version load. Replays recorded before this change no longer play back.
 
+## 32 Insane computers, twice as fast late in the match
+
+Fill all 32 seats with Insane computers, tick AI Bonus Income, and the last version sank under them. Thirteen minutes into our test match one step of the game took 106 milliseconds, twice what the original speed allows and the worst of them 268. The same match now takes 55 there, the worst 121, and 37 over its whole length where it took 69. Other games were running on that PC both times, two processor threads' worth more of them during the old run, so a little of the gap is theirs.
+
+Most of it went on the same work done over and over. Every building that went up threw away the route maps near it, and late in a match somebody is always building: 31,125 of them were laid out in that match, now 4,518. The 32 computers also read the same map 32 times over, and share what they read.
+
+The picture no longer waits for the game either. When a step takes longer than drawing the screen does, the screen is drawn again in the meantime, which took the end of that match from 11 frames a second to 22.
+
+## The same match could end two ways
+
+EA's tanks had a coin toss in them. One that stood exactly on its goal never got an answer to how far it still had to turn, and picked its speed from whatever was left in memory. That can be different on every PC. In a network game your screen could show the tank braking while your opponent's showed it driving on, and from that second you were playing two different matches.
+
+We found it when one 32 player match kept ending in two different ways on one PC, and followed it back to a single Sentry Drone at step 15,156. The same lines are in the source EA wrote in 2003. Nine matches, Direct Strike and Apocalypse among them, now end the same way whatever is left in memory.
+
 ## Every house on the map breaks apart
 
 Faction buildings have come apart under fire for a while. The town around them did not: a house, a hospital or a high rise took shells without a mark until it swapped to its damaged model, and then it sank into the ground in one piece. Now a shell knocks a chunk out of the wall it lands on, the killing shot brings the rest down, and a stretch of broken wall is left standing around the heap. A high rise folds floor by floor. The pieces wear what the building wore, burnt walls and a snowy roof included. A garrison's flag and sandbags stay up for as long as the wall behind them does, so you still see whose house it is. A saved game brings back the holes.
@@ -4906,6 +4920,8 @@ The whole HUD is on the hardware. Four colours carry it, and they mean the same 
 
 ## Not there yet
 - Ten thousand units in one fight still fall a little short: 27 of the 30 steps a second on a Core i5-14400F that was running other games beside it. Nobody has measured it on an idle machine yet.
+- The end of a match of 32 Insane computers with AI Bonus Income is still slower than its clock. A step takes 55 milliseconds on that same busy PC, where the original speed gives it 50 and 1.5x gives it 33.
+- A skirmish you save and load goes on with the same armies and the same money, but not move for move: within a second or two the computers choose differently than they would have in the match you saved.
 - Internet play. LAN works: two separate PCs have played each other on one network. Matches over the internet wait on Reforged's own lobby server, which is still on paper.
 - A frame through Direct3D 11 still costs a little more than it does through the old renderer: 7.6ms against 6.3ms in a screen full of inferno cannon fire. `-d3d9` on the command line puts the old renderer back on its own.
 - Smoke past the particle limit is drawn by the graphics card without the sun's shadow: it does not receive one and casts none into the smoke map. Its see-through puffs are not sorted against each other, and a saved game forgets them. Very large puffs, 200,000 of them in a test, are limited by how many pixels the card fills: about 68 frames a second there, the worst at 26.6 milliseconds.

@@ -258,9 +258,14 @@ static void joinGameByID( Int game )
 		joinListedGame( room );
 }
 
-/// Play on a kind: into its fullest open room, or one of my own
+/// Play on a kind: into its fullest open room, or one of my own; the missions are picked on the home
 static void playKind( Int mode )
 {
+	if (mode == HOST_MODE_COOP)
+	{
+		onlinePlayMissions();
+		return;
+	}
 	const std::vector<GameModeCard> hosted = GameModesHosted();
 	Int room = 0;
 	for (size_t i = 0; i < hosted.size(); ++i)
@@ -637,11 +642,7 @@ static GameSpyStagingRoom *pickedRoom( void )
 
 static void pressPlay( Int mode )
 {
-	if (!keysLive())
-		return;
-	if (mode == HOST_MODE_COOP)
-		onlinePlayMissions();
-	else
+	if (keysLive())
 		onlinePlayStart( playKind, mode );
 }
 

@@ -573,8 +573,8 @@ enum HostGameMode { HOST_MODE_CLASSIC = 0, HOST_MODE_DIRECT_STRIKE, HOST_MODE_AP
 	HOST_MODE_ONE_FLAG, HOST_MODE_NOMAD, HOST_MODE_KOTH, HOST_MODE_DEATHMATCH };
 extern Int TheHostGameMode;
 
-// Co-op missions (COOP-MISSIONS.md): two humans share the mission's one country.  The missions page, or the LAN
-// lobby's picker, fills TheCoopPick and hosts a HOST_MODE_COOP room, out of the custom games and their list; that
+// Co-op missions (COOP-MISSIONS.md): two humans share the mission's one country.  The missions page, online or
+// offline, fills TheCoopPick and hosts a HOST_MODE_COOP room, out of the custom games and their list; that
 // room's init spends the pick into its game (GameInfo::setCoop) on the mission's map.
 // kind is GameInfo's: 1 a campaign mission, 2 a Challenge.
 enum { COOP_SEATS = 2 };
@@ -587,8 +587,6 @@ struct CoopPick
 	Int general;					///< a Challenge's general (ChallengeGenerals' index), else -1
 };
 extern CoopPick TheCoopPick;
-/// the LAN lobby's mission picker, every mission open: its key fills TheCoopPick and calls host
-void OpenLanMissionPicker( void (*host)( void ) );
 /* A co-op win's NEXT MISSION on the score screen: both players on the missions page, the host hosting TheCoopPick
 	 (already the next mission) and asking its partner again (invite{mate}), the partner taking that host's
 	 invite.  until 0: none; it lapses, so a partner who pressed Exit leaves the host waiting alone in its room,

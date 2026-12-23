@@ -21541,10 +21541,6 @@ GUI:Mods
 "Mods"
 END
 
-TOOLTIP:Mods
-"Direct Strike et Apocalypse."
-END
-
 TOOLTIP:Handicap
 "Affaiblit ce joueur en proportion. À 50 pour cent : moitié moins de santé et de dégâts pour ses unités et bâtiments, moitié moins de soins, et deux fois plus de temps pour construire, rechercher et recharger les pouvoirs spéciaux."
 END
@@ -22561,96 +22557,8 @@ GUI:LaneFrontTip
 "Le front : notre poussée en bleu, la leur en rouge"
 END
 
-TOOLTIP:MainMenuSolo
-"Campagnes, Défi Generals et escarmouche contre l'ordinateur."
-END
-
-TOOLTIP:MainMenuMulti
-"Créez ou rejoignez une partie sur votre réseau local."
-END
-
 TOOLTIP:MainMenuMultiLocked
 "Mettez à jour pour jouer en multijoueur."
-END
-
-TOOLTIP:MainMenuOnline
-"Quickmatch, parties perso et classement."
-END
-
-TOOLTIP:MainMenuLoad
-"Reprenez une partie sauvegardée ou regardez une rediffusion."
-END
-
-TOOLTIP:MainMenuOptions
-"Affichage, son, commandes, raccourcis et langue."
-END
-
-TOOLTIP:MainMenuCredits
-"Ceux qui ont fait le jeu et cette édition."
-END
-
-TOOLTIP:MainMenuExit
-"Fermer le jeu."
-END
-
-TOOLTIP:MainMenuUSA
-"La campagne USA, depuis la mission de votre choix."
-END
-
-TOOLTIP:MainMenuGLA
-"La campagne GLA, depuis la mission de votre choix."
-END
-
-TOOLTIP:MainMenuChina
-"La campagne Chine, depuis la mission de votre choix."
-END
-
-TOOLTIP:MainMenuChallenge
-"Battez les autres généraux un par un."
-END
-
-TOOLTIP:MainMenuSkirmish
-"Une partie contre l'ordinateur sur la carte de votre choix, avec vos règles."
-END
-
-TOOLTIP:MainMenuMods
-"Direct Strike ou Apocalypse contre l'ordinateur."
-END
-
-TOOLTIP:MainMenuLoadGame
-"Reprendre une partie sauvegardée."
-END
-
-TOOLTIP:MainMenuReplay
-"Regarder une partie enregistrée."
-END
-
-TOOLTIP:MainMenuGenerals
-"La campagne d'origine de 2003."
-END
-
-TOOLTIP:MainMenuZH
-"La campagne de Heure H."
-END
-
-TOOLTIP:MainMenuMission
-"Commencer la campagne à cette mission."
-END
-
-TOOLTIP:MainMenuEasy
-"Un ennemi plus clément, pour apprendre la mission."
-END
-
-TOOLTIP:MainMenuMedium
-"La mission telle qu'elle a été conçue."
-END
-
-TOOLTIP:MainMenuHard
-"Un ennemi plus coriace, avec plus d'unités."
-END
-
-TOOLTIP:MainMenuBack
-"Menu précédent."
 END
 
 GUI:MainMenuMission
@@ -26287,10 +26195,6 @@ END
 
 GUI:GameModeDeathmatchFact
 "Chaque victime compte"
-END
-
-GUI:GameModeDeathmatchSeats
-"2 À 8, ÉQUIPES LIBRES"
 END
 
 GUI:DeathmatchTargetLabel

@@ -91,9 +91,8 @@
 // room code draws or places goes through this lens on its way to the screen: a piecewise straight map
 // from the 1920x1080 design onto the 2400x1080 touch board, cell by cell across and band by band down.
 // The seat column's rows grow from 56 to 131 (a 56 dp row) and its foot keys to 64 dp; the right
-// column's map, name and Select Map grow to the touch sizes.  Tools/lobbyroom_layout.py maps the
-// desktop master through the same knots into the touch master, and its selfcheck reads these tables
-// back from this file, so the code and the file cannot drift apart.  With the flag off, or a touch
+// column's map, name and Select Map grow to the touch sizes.  The touch masters stand on the same
+// knots, so a knot changed here is changed in them by hand.  With the flag off, or a touch
 // master missing, the lens is off and everything is the desktop room to the pixel.
 // -----------------------------------------------------------------------------
 
@@ -118,7 +117,7 @@ static const RoomLensKnot theRoomLensSeatY[] = { { 0, 0 }, { 28, 8 }, { 112, 128
 static const RoomLensKnot theRoomLensColumnY[] = { { 0, 0 }, { 28, 8 }, { 112, 128 }, { 160, 166 }, { 438, 525 },
 	{ 448, 537 }, { 494, 649 }, { 506, 665 }, { 536, 680 }, { 952, 896 }, { 962, 904 }, { 976, 911 },
 	{ 1028, 1061 }, { 1052, 1070 }, { 1080, 1080 } };
-// The map picker over the seat column (MapPicker.cpp, mapselect_layout.py): its tabs 48 dp tall, then its
+// The map picker over the seat column (MapPicker.cpp): its tabs 48 dp tall, then its
 // grid across the touch seat column to its pages' edge (1772, where the tabs end) and the preview and its
 // words in the room's own right column from 1796, never over the tabs; the board stretches each axis apart,
 // so drawTile and drawTenant cut a picture, the tick and the arrow square on the screen; the grid's window
@@ -139,12 +138,11 @@ static const Int ROOM_TOUCH_COLUMN_WIDTH = 520;
 /* The column's map, top to bottom on the touch board: the preview from 166 to at most 716, as wide as Select Map,
 	 its name on a dark band across its foot (43 tall), then Select Map fixed at 728 (48 dp, 112) and a network
 	 room's ready count at 868 under it.  The header says the player count.  With the name and the count under it,
-	 a square map stood 442 tall, 52 pixels inside Select Map on each side at 2400.  The masters hold the same
-	 (lobbyroom_layout.py's TOUCH_PLACE). */
+	 a square map stood 442 tall, 52 pixels inside Select Map on each side at 2400.  The masters hold the same. */
 static const Int ROOM_TOUCH_MAP_TOP = 166, ROOM_TOUCH_MAP_BOTTOM = 716, ROOM_TOUCH_MAP_GAP = 12;
 static const Int ROOM_TOUCH_MAP_NAME_BAND_ALPHA = 170;
 static const Int ROOM_TOUCH_MAP_NAME_HEIGHT = 43;
-/// the foot's tabs and keys: the file's width on the touch board (lobbyroom_layout.py's TOUCH_TAB_WIDTH), the words' inset
+/// the foot's tabs and keys: the master's width on the touch board, the words' inset
 static const Int ROOM_TOUCH_FOOT_WIDTH = 300;
 static const Real ROOM_TOUCH_FOOT_PAD_DP = 16.0f;
 /* A foot tab's words are cut only where they do not fit this far in from its sides.  Cut at the pad the tab
@@ -2267,7 +2265,7 @@ void DrawMapListTab(GameWindow *window, WinInstanceData *instData)
 }
 
 // The Random tab ------------------------------------------------------------------------------
-// Tools/mapselect_layout.py clones its windows into all three pickers under the same names.  The
+// Both of the phone's pickers have its windows under the same names.  The
 // choice outlives the picker in RandomMap.ini; the windows go with it.  Nothing is generated until
 // Accept: the preview shows the shipped map a template row names.
 
@@ -3407,7 +3405,7 @@ UnicodeString CoopMissionLabel(Int kind, const AsciiString &campaign, Int missio
 
 void HideLobbySeatRowsFrom(GameWindow *parent, const char *layoutFilename, Int firstHiddenRow)
 {
-	// every window lobbyroom_layout.py gives a seat row, by the row's number
+	// every window the phone's master gives a seat row, by the row's number
 	static const char *const names[] = { "ComboBoxPlayer", "ComboBoxAIPersona", "ComboBoxPlayerTemplate",
 		"ComboBoxColor", "ComboBoxTeam", "ComboBoxHandicap", "SeatCard", "SeatBar", "SeatSwatch", "SeatTeam", "ButtonAccept" };
 	for (Int row = max(0, firstHiddenRow); row < MAX_SLOTS; ++row)
@@ -3419,7 +3417,7 @@ void HideLobbySeatRowsFrom(GameWindow *parent, const char *layoutFilename, Int f
 				if (!window->winIsHidden())
 					window->winHide(TRUE);
 	}
-	// the chat is a tab in the right column now (lobbyroom_layout.py), so nothing under the seats grows
+	// the chat is a tab in the right column now, so nothing under the seats grows
 }
 
 Bool IsApocalypseMap(const AsciiString &map)
@@ -4688,7 +4686,7 @@ namespace
 	GameWindow *theRuleSuperweapons = NULL, *theRuleIncome = NULL, *theRulePeace = NULL;
 	const Int RULE_ARROW = 40;		///< a stepper's arrow key, at 1080
 	const Int RULE_TOUCH_ARROW = 112;	///< and on the touch board, 48 dp
-	/* The touch room's RULES page over the seat column (lobbyroom_layout.py's TOUCH_RULES): four cells a
+	/* The touch room's RULES page over the seat column: four cells a
 		 row, 404 wide and 24 apart from x 84 (to the page's 1772), each its 30 tall label band over a 48 dp
 		 key, rows 24 apart from y 182.  Game speed's four keys take two cells. */
 	const Int RULE_TOUCH_LEFT = 84, RULE_TOUCH_TOP = 182, RULE_TOUCH_CELL = 404, RULE_TOUCH_GAP = 24;
@@ -4780,10 +4778,10 @@ namespace
 	}
 
 	/* The Direct Strike room is the classic one since 2026-11-28 (the owner: "like the classic rooms"), and its
-		 two rules of its own stand in the rules column as keys: the team size and Mixed (lobbyroom_layout.py's
-		 DS_TEAMS and DS_MIXED).  No menu handles either window, so they act here and draw what the game holds:
-		 the team size opens and closes seats through each seat's own box, as a click on it would, so a network
-		 room sends it as a seat change; Mixed sets the game's MX option and sends it as the rooms' own boxes do. */
+		 two rules of its own stand in the rules column as keys: the team size and Mixed.  No menu handles
+		 either window, so they act here and draw what the game holds: the team size opens and closes
+		 seats through each seat's own box, as a click on it would, so a network room sends it as a seat
+		 change; Mixed sets the game's MX option and sends it as the rooms' own boxes do. */
 	GameWindow *theDsTeams = NULL, *theDsTeamsLabel = NULL, *theDsMixed = NULL;
 
 	Bool roomDirectStrike(void)
@@ -4924,7 +4922,7 @@ namespace
 		roomRuleChanged();
 	}
 
-	/* The Art of Defense room's difficulty (lobbyroom_layout.py's AOD_LEVEL): a stepper over the skirmish AI's seven
+	/* The Art of Defense room's difficulty: a stepper over the skirmish AI's seven
 		 rungs in the rules column, the host's to pick and a joiner's to read.  No menu handles the window: it draws the
 		 game's AL and a pick sets it and sends the options, as Mixed does. */
 	GameWindow *theAodLevel = NULL, *theAodLevelLabel = NULL;
@@ -4944,7 +4942,7 @@ namespace
 		roomRuleChanged();
 	}
 
-	/* The King of the Hill room's two rules (lobbyroom_layout.py's KOTH_TARGET and KOTH_TIME): four keys each, the
+	/* The King of the Hill room's two rules: four keys each, the
 		 points to win and the time limit, the host's to pick and a joiner's to read.  As the AOD difficulty, the keys
 		 draw the game's KS and KM and a pick sets it and sends the options. */
 	GameWindow *theKothTarget = NULL, *theKothTargetLabel = NULL, *theKothTime = NULL, *theKothTimeLabel = NULL;

@@ -1693,7 +1693,7 @@ static void handleUnitLimitSelection()
 }
 
 // The seat table ------------------------------------------------------------------------------
-// The layout has sixteen rows (lobbyroom_layout.py) and the room seats MAX_SLOTS. The room look in
+// The phone's layout has sixteen rows and the room seats MAX_SLOTS. The room look in
 // GUIUtil.cpp orders the seats by team and says which seats its window shows (bindSkirmishSeats);
 // the first row is always the local player's, wherever it stands, and the others take the shown
 // seats in order. The seat arrays above stay indexed by seat, as every slot loop and the GUIUtil

@@ -19849,10 +19849,6 @@ GUI:Mods
 "MODS"
 END
 
-TOOLTIP:Mods
-"Direct Strike und Apocalypse."
-END
-
 TOOLTIP:Handicap
 "Schwächt diesen Spieler im Verhältnis. Bei 50 Prozent: halbe Lebenspunkte und halber Schaden für Einheiten und Gebäude, halbe Heilung, doppelte Bau-, Forschungs- und Spezialfähigkeitszeiten."
 END
@@ -21049,96 +21045,8 @@ GUI:LaneFrontTip
 "Die Front: unser Vorstoß blau, ihrer rot"
 END
 
-TOOLTIP:MainMenuSolo
-"Kampagnen, Herausforderung der Generäle und Gefechte gegen den Computer."
-END
-
-TOOLTIP:MainMenuMulti
-"Im lokalen Netzwerk ein Spiel eröffnen oder mitspielen."
-END
-
 TOOLTIP:MainMenuMultiLocked
 "Für Mehrspieler das Spiel aktualisieren."
-END
-
-TOOLTIP:MainMenuOnline
-"Schnellspiel, eigene Räume und die Rangliste."
-END
-
-TOOLTIP:MainMenuLoad
-"Einen Spielstand fortsetzen oder ein Replay ansehen."
-END
-
-TOOLTIP:MainMenuOptions
-"Anzeige, Ton, Steuerung, Hotkeys und Sprache."
-END
-
-TOOLTIP:MainMenuCredits
-"Die Menschen hinter dem Spiel und dieser Edition."
-END
-
-TOOLTIP:MainMenuExit
-"Spiel schließen."
-END
-
-TOOLTIP:MainMenuUSA
-"Die USA-Kampagne, ab jeder Mission."
-END
-
-TOOLTIP:MainMenuGLA
-"Die GLA-Kampagne, ab jeder Mission."
-END
-
-TOOLTIP:MainMenuChina
-"Die China-Kampagne, ab jeder Mission."
-END
-
-TOOLTIP:MainMenuChallenge
-"Besiege die anderen Generäle, einen nach dem anderen."
-END
-
-TOOLTIP:MainMenuSkirmish
-"Eine Partie gegen den Computer auf jeder Karte, nach deinen Regeln."
-END
-
-TOOLTIP:MainMenuMods
-"Direct Strike oder Apocalypse gegen den Computer."
-END
-
-TOOLTIP:MainMenuLoadGame
-"Ein gespeichertes Spiel fortsetzen."
-END
-
-TOOLTIP:MainMenuReplay
-"Eine aufgezeichnete Partie ansehen."
-END
-
-TOOLTIP:MainMenuGenerals
-"Die Originalkampagne von 2003."
-END
-
-TOOLTIP:MainMenuZH
-"Die Kampagne von Zero Hour."
-END
-
-TOOLTIP:MainMenuMission
-"Starte die Kampagne bei dieser Mission."
-END
-
-TOOLTIP:MainMenuEasy
-"Ein sanfterer Feind, um die Mission kennenzulernen."
-END
-
-TOOLTIP:MainMenuMedium
-"Die Mission, wie sie gedacht war."
-END
-
-TOOLTIP:MainMenuHard
-"Ein härterer Feind mit mehr Einheiten."
-END
-
-TOOLTIP:MainMenuBack
-"Ein Menü zurück."
 END
 
 GUI:MainMenuMission
@@ -24775,10 +24683,6 @@ END
 
 GUI:GameModeDeathmatchFact
 "Jeder Abschuss zählt"
-END
-
-GUI:GameModeDeathmatchSeats
-"2 BIS 8, FREIE TEAMS"
 END
 
 GUI:DeathmatchTargetLabel

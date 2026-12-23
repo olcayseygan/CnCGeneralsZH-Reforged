@@ -25,7 +25,7 @@
 // picture and the best win on its foot.  A click selects the row through the listbox, so the picker's
 // own GLM_SELECTED handler moves the preview as it always did; a second click within the double-click
 // time sends the listbox's GLM_DOUBLE_CLICKED, which accepts.  Everything is laid out on the 1080 board
-// (UIStyle::boardRect) by the rects of README-pickers.md, which Tools/mapselect_layout.py also uses.
+// (UIStyle::boardRect) by the rects of README-pickers.md, as the phone's masters are.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
@@ -68,8 +68,8 @@ static const Int PICK_GROOVE_LEFT = 1288;
 static const Int PICK_RIGHT = 1294;					///< the seat column's right edge
 static const Int PICK_TABS_BOTTOM = 166;
 static const Int PICK_MAPS_TOP = 182;
-static const Int PICK_TYPES_TOP = 306;			///< Tools/mapselect_layout.py's TYPE_TOP
-static const Int PICK_TOUCH_TYPES_TOP = 350;	///< under the touch lens its TOUCH_TYPE_TOP, 474: the size keys 48 dp over it
+static const Int PICK_TYPES_TOP = 306;			///< the map types, under the size row
+static const Int PICK_TOUCH_TYPES_TOP = 350;	///< under the touch lens the master's 474: the size keys 48 dp over it
 /// the grid's foot: 952, or 695 under a touch room's lens, where the touch board's seat column ends and the
 /// grid keeps one scale both ways (GUIUtil.cpp's picker lens)
 static Int pickBottom( void ) { return LobbyRoomTouch() ? 695 : 952; }

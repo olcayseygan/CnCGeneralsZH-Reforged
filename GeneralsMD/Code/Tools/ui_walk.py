@@ -1,17 +1,15 @@
 """Click every control on a shell screen in the running game and say what each one did.
 
-    python ui_walk.py main            the main menu
-    python ui_walk.py classic         the skirmish room (-skirmishlobby)
-    python ui_walk.py ds              the Direct Strike lobby (Solo Play, Mods, Direct Strike)
-    python ui_walk.py lan             the LAN lobby (-lanlobby)
-    python ui_walk.py directconnect   Direct Connect (the LAN lobby's DIRECT CONNECT)
+    python ui_walk.py main            the phone's main menu
+    python ui_walk.py classic         the phone's skirmish room (-skirmishlobby)
+    python ui_walk.py lan             the phone's LAN lobby (-lanlobby)
+    python ui_walk.py directconnect   Direct Connect (the phone's LAN lobby's DIRECT CONNECT)
     python ui_walk.py options         the options screen (-optionsmenu)
     python ui_walk.py online          the online login against a server nobody answers
     python ui_walk.py observer        a match watched as an observer, its HUD
     python ui_walk.py end             the end screen of an observed match left at once
-    python ui_walk.py apocalypse      the Apocalypse room (Solo Play, Mods, Apocalypse)
-    python ui_walk.py mappicker       the map picker over the skirmish room (Select Map)
-    python ui_walk.py factionpicker   the army screen over the skirmish room (seat 1's army box)
+    python ui_walk.py apocalypse      the phone's Apocalypse room (Solo Play, Mods, Apocalypse)
+    python ui_walk.py mappicker       the map picker over the phone's skirmish room (Select Map)
     python ui_walk.py ladder          the online ladder, signed in (ZHR_UI_WALK_ONLINE; also skins, card)
     python ui_walk.py hub             the online hub with nothing open over it (ZHR_UI_WALK_ONLINE)
     python ui_walk.py customgames     the online Custom games list and its Host and Join boxes (ZHR_UI_WALK_ONLINE)
@@ -94,42 +92,16 @@ NEVER = re.compile(r"ButtonCommunicator$")
 # buttons a restore may press to step back, in this order
 BACKS = ("Cancel", "No", "Back", "Close", "Ok", "OK")
 
-# Direct Strike's lobby is drawn over hidden boxes (DirectStrikeLobby.cpp); its parts are points in the
-# design's 1920x1080, worked out from GameClient/DirectStrikeLayout.h for the offline room (seat line,
-# army and colour lines beside each card's picture, a list under its chip at 40 a row, the Mixed box at the
-# caption's right end, the size and speed chips, START, BACK in the header).  A part is a list of clicks;
-# the probe is a click whose hidden box must change, to tell that the room still takes clicks afterwards.
-DS_PARTS = [
-    ("seat 1 line", [(457, 228)]),
-    ("seat 1 Open", [(457, 228), (457, 288)]),
-    ("seat 1 Closed", [(457, 228), (457, 328)]),
-    ("seat 1 Easy key", [(457, 228), (457, 288), (350, 398)]),
-    ("seat 2 line", [(1707, 228)]),
-    ("seat 2 Open", [(1707, 228), (1707, 288)]),
-    ("seat 3 line", [(457, 490)]),
-    ("seat 3 Open", [(457, 490), (457, 550)]),
-    ("army 1 chip", [(457, 313)]),
-    ("army 1 China", [(457, 313), (335, 484)]),
-    ("army 2 chip", [(1707, 313)]),
-    ("colour 1 chip", [(457, 398)]),
-    ("mixed armies", [(1160, 738)]),
-    ("team size", [(796, 798)]),
-    ("speed", [(1124, 798)]),
-    ("back", [(1782, 70)]),
-    ("start", [(960, 901)]),
-]
-DS_PROBE = (1160, 738)
-
+# A desktop's offline pages are drawn whole and have no controls to walk; the phone's menus (-touch) are windows.
 SCREENS = {
     # nodescend: a control whose new controls have a walk of their own (options)
-    "main": dict(args=[], nav=[], nodescend=["MainMenu.wnd:ButtonOptions"]),
-    "classic": dict(args=["-skirmishlobby"], nav=[]),
-    "ds": dict(args=[], nav=["MainMenu.wnd:ButtonSinglePlayer", "MainMenu.wnd:ButtonMods",
-                             "MainMenu.wnd:ButtonModeDirectStrike"], parts=DS_PARTS, probe=DS_PROBE),
-    "lan": dict(args=["-lanlobby"], nav=[]),
-    "directconnect": dict(args=["-lanlobby"], nav=["LanLobbyMenu.wnd:ButtonDirectConnect"]),
-    # persist: (page tab, control) pairs set, accepted, and read back once the screen is opened again
-    "options": dict(args=["-optionsmenu"], nav=[], reopen="MainMenu.wnd:ButtonOptions",
+    "main": dict(args=["-touch"], nav=[], nodescend=["MainMenu.wnd:ButtonOptions"]),
+    "classic": dict(args=["-touch", "-skirmishlobby"], nav=[]),
+    "lan": dict(args=["-touch", "-lanlobby"], nav=[]),
+    "directconnect": dict(args=["-touch", "-lanlobby"], nav=["LanLobbyMenu.wnd:ButtonDirectConnect"]),
+    # persist: (page tab, control) pairs set, accepted, and read back once the screen is opened again by
+    # the gear in the home's bar, a point in the design's 1920x1080
+    "options": dict(args=["-optionsmenu"], nav=[], reopen=(1795, 69),
                     accept="OptionsMenu.wnd:ButtonAccept",
                     persist=[("OptionsMenu.wnd:TabControls", "OptionsMenu.wnd:CheckCameraShake"),
                              ("OptionsMenu.wnd:TabControls", "OptionsMenu.wnd:CheckGridBuild"),
@@ -150,27 +122,12 @@ SCREENS = {
                 parts=[("tab summary", [(167, 174)]), ("tab graphs", [(290, 174)]), ("graphs line", [(290, 174), (1680, 174)]),
                        ("graphs share", [(290, 174), (1770, 174)]), ("tab build order", [(453, 174)]),
                        ("build order all", [(453, 174), (1770, 174)])]),
-    "apocalypse": dict(args=[], nav=["MainMenu.wnd:ButtonSinglePlayer", "MainMenu.wnd:ButtonMods",
-                                     "MainMenu.wnd:ButtonModeApocalypse"]),
-    # package 7's map picker from the skirmish room's Select Map: its tabs, sizes and keys are gadgets the
-    # walk clicks; the map grid and the random templates are drawn over their list boxes, so a tile is a
-    # point (map tile c, r at 132 + 153c, 275 + 194r; template tile t at 117 + 122t, 380, tile 0 Surprise me)
-    "mappicker": dict(args=["-skirmishlobby"], nav=["SkirmishGameOptionsMenu.wnd:ButtonSelectMap"],
+    "apocalypse": dict(args=["-touch"], nav=["MainMenu.wnd:ButtonSinglePlayer", "MainMenu.wnd:ButtonMods",
+                                             "MainMenu.wnd:ButtonModeApocalypse"]),
+    # the map picker from the skirmish room's Select Map: its tabs, sizes and keys are gadgets the walk clicks
+    "mappicker": dict(args=["-touch", "-skirmishlobby"], nav=["SkirmishGameOptionsMenu.wnd:ButtonSelectMap"],
                       nodescend=["SkirmishMapSelectMenu.wnd:ButtonBack", "SkirmishMapSelectMenu.wnd:ButtonOK"],
-                      prefix="SkirmishMapSelectMenu.wnd:",
-                      parts=[("map tile 0,0", [(132, 275)]), ("map tile 1,0", [(285, 275)]),
-                             ("map tile 0,1", [(132, 469)]),
-                             ("random template 0", [(1092, 146), (117, 380)]),
-                             ("random template 1", [(1092, 146), (239, 380)])]),
-    # the army screen from seat 1's army box, drawn whole: tabs, a side's RANDOM key and first tile, the tick
-    # box on Custom, BACK and CONFIRM; once it closes the room must take clicks again (room_check)
-    "factionpicker": dict(args=["-skirmishlobby"], nav=["SkirmishGameOptionsMenu.wnd:ComboBoxPlayerTemplate0"],
-                          picker="FactionPicker.wnd:FactionPicker", room_check=True, parts_only=True,
-                          parts=[("tab random all", [(258, 146)]), ("tab custom", [(662, 146)]),
-                                 ("side 1 random key", [(150, 259)]), ("side 1 tile 1", [(328, 275)]),
-                                 ("side 2 tile 1", [(328, 469)]),
-                                 ("custom tick side 1", [(662, 146), (72, 198)]),
-                                 ("back", [(165, 1002)]), ("confirm", [(328, 275), (1589, 1002)])]),
+                      prefix="SkirmishMapSelectMenu.wnd:"),
     # the signed-in online pages: "@online" is the switches in ZHR_UI_WALK_ONLINE (or the file it names)
     # that reach a server and sign in, -online host:port -onlineca ca.pem -onlineuser mail -onlinepass pass,
     # as online/online_check.py's Stack makes them for a local site and server; wait names the hub's window
@@ -641,9 +598,6 @@ class Walk(object):
         if self.root is None or tree.get("lone") or tree.get("screen") is None:
             return False
         modal = tree.get("modal") or ""
-        picker = self.game.spec.get("picker")
-        if picker and picker not in named(tree):		# a picker's screen is the picker, not the room under it
-            return False
         if target is None:
             return not modal or modal == (self.root.get("modal") or "")
         w = named(tree).get(target)
@@ -995,59 +949,29 @@ class Walk(object):
         if disabled and depth == 0 and not path:
             self.record("(disabled)", "-", short([w["n"] for w in disabled], 12), path)
 
-    def walk_parts(self):
-        """Direct Strike's drawn parts: clicks at points, judged by its hidden boxes and the picture."""
+    def click_point(self, point):
+        """A click at a point of the design's 1920x1080, wherever this resolution draws it."""
         k = min(self.opts.res[0] / 1920.0, self.opts.res[1] / 1080.0)
-        ox, oy = (self.opts.res[0] - 1920 * k) / 2, (self.opts.res[1] - 1080 * k) / 2
-        px = lambda p: (int(ox + p[0] * k), int(oy + p[1] * k))  # noqa: E731
+        left, top = (self.opts.res[0] - 1920 * k) / 2, (self.opts.res[1] - 1080 * k) / 2
+        self.game.send("uiclickat %d %d" % (int(left + point[0] * k), int(top + point[1] * k)))
+
+    def walk_parts(self):
+        """A screen's drawn parts: clicks at points, judged by its hidden boxes and the picture."""
         for label, clicks in self.game.spec["parts"]:
             if self.opts.only and self.opts.only.lower() not in label:
                 continue
             try:
                 tree = self.reach([])
                 hb = self.game.tree(hidden=True)
-                for p in clicks:
-                    self.game.send("uiclickat %d %d" % px(p))
+                for point in clicks:
+                    self.click_point(point)
                     settle(self.game, minimum=0.6)
                 after = settle(self.game)
                 ha = self.game.tree(hidden=True)
                 change = diff(tree, after) + hidden_diff(hb, ha)
-                # still takes clicks: the probe's hidden box must answer
-                probe_ok = None
-                if self.game.spec.get("probe") and after.get("screen") == tree.get("screen") and not after.get("modal"):
-                    self.game.send("uiclickat 960 40")
-                    settle(self.game, minimum=0.4)
-                    p0 = self.game.tree(hidden=True)
-                    self.game.send("uiclickat %d %d" % px(self.game.spec["probe"]))
-                    p1 = settle(self.game, minimum=0.6)
-                    p1 = self.game.tree(hidden=True)
-                    probe_ok = bool(hidden_diff(p0, p1))
-                    self.game.send("uiclickat %d %d" % px(self.game.spec["probe"]))
-                    settle(self.game, minimum=0.4)
-                picker = self.game.spec.get("picker")
-                if picker and self.game.spec.get("room_check") and picker not in named(after):
-                    # the picker closed: the room under it must take its clicks again
-                    bad = unreachable(self.game, after, self.area)
-                    change.append("picker closed")
-                    if bad:
-                        probe_ok = False
-                        change.append("%d room controls then miss their clicks, taken by %s" % (
-                            len(bad), short(sorted(set(bad.values())), 2)))
-                if probe_ok is False and picker:
-                    result = "locks input"
-                elif probe_ok is False and label != "mixed armies":
-                    result = "locks input"
-                    change.append("the Mixed armies box no longer answers")
-                elif change:
-                    result = "ok"
-                else:
-                    # a drawn part changes only the picture: a still after the build says whether it worked
-                    result = "dead" if self.game.spec.get("probe") else "drawn, unverified"
-                self.record(label, result, "; ".join(change), [])
-                # a picker that closed is a state the next part cannot start from: the room under it would take
-                # that part's clicks (CONFIRM's spot is the room's START)
-                if after.get("screen") != tree.get("screen") or after.get("modal") or (self.game.spec.get("match") and change) \
-                        or (picker and picker not in named(after)):
+                # a drawn part changes only the picture: a still after the build says whether it worked
+                self.record(label, "ok" if change else "drawn, unverified", "; ".join(change), [])
+                if after.get("screen") != tree.get("screen") or after.get("modal") or (self.game.spec.get("match") and change):
                     self.game.stop()
                     self.root = None
             except Crashed as e:
@@ -1101,7 +1025,8 @@ class Walk(object):
                     continue
                 self.game.send("uiclick " + spec["accept"])
                 settle(self.game, minimum=1.5)
-                self.game.click_until(spec["reopen"])
+                self.click_point(spec["reopen"])
+                settle(self.game, minimum=1.5)
                 self.game.send("uiclick " + tab)
                 back = settle(self.game)
                 read = named(back).get(name, {}).get("v")
@@ -1125,8 +1050,7 @@ class Walk(object):
                 self.walk_persist()
                 self.game.stop()
                 self.root = None
-            if not self.game.spec.get("parts_only"):		# a picker drawn whole has nothing else to walk
-                self.walk([], 0)
+            self.walk([], 0)
         except Crashed as e:
             self.record("(screen)", "crashes", str(e), [])
         finally:

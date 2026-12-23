@@ -34,6 +34,7 @@
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GUICallbacks.h"
 #include "GameClient/MessageBox.h"
+#include "GameClient/Mouse.h"
 #include "GameClient/OnlineHead.h"
 #include "GameClient/OnlineHome.h"
 #include "GameClient/OnlinePlay.h"
@@ -328,6 +329,8 @@ static void drawHead( GameWindow *window, WinInstanceData *instData )
 			open ? UIStyle::ACTIVE : live ? UIStyle::INK : UIStyle::MUTED, HOME_CENTRE, tab.box.hi.x - tab.box.lo.x - homeHeadPx( 8 ) );
 		if (live)
 			homeCell( window, hit, pressTab, tab.tab );
+		else if (isLocked( tab.tab ) && homeHovered( window, hit ))
+			TheMouse->setCursorTooltip( TheGameText->fetch( "TOOLTIP:MainMenuMultiLocked" ) );
 	}
 	if (isSolo() && OnlineIsEnabled())
 		homeKey( window, s_online, UIStyle::capitals( TheGameText->fetch( "GUI:OnlineLabel" ) ), pressOnline, 0, TRUE, HOME_TAB_TEXT );

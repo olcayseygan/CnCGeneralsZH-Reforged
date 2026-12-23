@@ -1406,11 +1406,9 @@ Data/Window/Menus/EstablishConnectionsScreen.wnd
 Data/Window/Menus/GameModeBox.wnd
 Data/Window/Menus/GameSpyLoginProfile.wnd
 Data/Window/Menus/GameSpyLoginProfileTouch.wnd
-Data/Window/Menus/LanGameOptionsMenu.wnd
 Data/Window/Menus/LanGameOptionsMenuTouch.wnd
 Data/Window/Menus/LanLobbyMenu.wnd
 Data/Window/Menus/LanLobbyMenuTouch.wnd
-Data/Window/Menus/LanMapSelectMenu.wnd
 Data/Window/Menus/LanMapSelectMenuTouch.wnd
 Data/Window/Menus/LocalDefeat.wnd
 Data/Window/Menus/MainMenu.wnd
@@ -1441,7 +1439,6 @@ Data/Window/Menus/SaveLoad.wnd
 Data/Window/Menus/SaveLoadTouch.wnd
 Data/Window/Menus/SkirmishGameOptionsMenu.wnd
 Data/Window/Menus/SkirmishGameOptionsMenuTouch.wnd
-Data/Window/Menus/SkirmishMapSelectMenu.wnd
 Data/Window/Menus/SkirmishMapSelectMenuTouch.wnd
 Data/Window/Menus/SoloMissions.wnd
 Data/Window/Menus/Victorious.wnd
@@ -5461,7 +5458,6 @@ Tools/linux-packages/io.github.olcayseygan.ZeroHourReforged.yml
 Tools/linux-portable.sh
 Tools/lobby_spot.py
 Tools/lobbyroom_layout.py
-Tools/lobbysettings_layout.py
 Tools/lod-first-run-check.sh
 Tools/macos-app-licenses.txt
 Tools/mainmenu_layout.py
@@ -5521,7 +5517,6 @@ Tools/mangler/wnet/tcp.cpp
 Tools/mangler/wnet/tcp.h
 Tools/mangler/wnet/udp.cpp
 Tools/mangler/wnet/udp.h
-Tools/mapselect_layout.py
 Tools/matchbot/debug.cpp
 Tools/matchbot/debug.h
 Tools/matchbot/encrypt.cpp
@@ -5591,7 +5586,6 @@ Tools/overlay-crc-check.sh
 Tools/package-common.sh
 Tools/packaging-resolution-check.sh
 Tools/pass_skins.py
-Tools/peacetime_layout.py
 Tools/ping_light.py
 Tools/pink_laser.py
 Tools/platform_icons.py

@@ -28,19 +28,17 @@
 // Author: Colin Day, October 2001
 // Description: Main menu window callbacks
 //
-// The menu is one rail on the right in the menu language (docs/plans/MENU-REDESIGN.md, package 4;
-// the design is experiments/proofs/2026-11-24/screens/main-menu/ in the wrapper): the game's name,
-// the open list's buttons, the leaving button set apart.  Solo Play and Load swap the rail's list;
-// a side, Generals' Challenge and Mods open a panel to the rail's left.  EA's drop-downs and their
-// window transitions are gone: every window comes from MainMenu.wnd (Tools/mainmenu_layout.py) and
-// is placed here at one scale from the screen's right edge (GameClient/MainMenuLayout.h) and drawn
-// here.  Multiplayer opens the LAN lobby; online play is entered from the launcher, which starts the
-// game with -online and -onlinelogin (Shell::showShell), and only such a game has an ONLINE key.
+// The phone's main menu; the desktop's is SoloHome.cpp.  One rail in the menu language: the game's
+// name, the open list's buttons, the leaving button set apart.  Solo Play and Load swap the rail's
+// list; a side, Generals' Challenge and Mods open a panel.  Every window comes from
+// MainMenuTouch.wnd (Tools/mainmenu_layout.py) and is placed here at one scale from the screen's
+// right edge (GameClient/MainMenuLayout.h) and drawn here.  Multiplayer opens the LAN lobby; online
+// play is entered from the launcher, which starts the game with -online and -onlinelogin
+// (Shell::showShell), and only such a game has an ONLINE key.
 //
-// On a touch phone (TouchUI_enabled) the same windows re-flow to the phone's sizes: the main rail at
-// the bottom right with its buttons two to a row and EXIT at the top left; Solo Play, Load and every
-// panel they open fill the safe area as a sheet (TouchBox.h), BACK in its bar; no hover card.  See
-// "The phone's menu" below.
+// The main rail stands at the bottom right with its buttons two to a row and EXIT at the top left;
+// Solo Play, Load and every panel they open fill the safe area as a sheet (TouchBox.h), BACK in its
+// bar.  See "The phone's menu" below.
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
@@ -410,20 +408,13 @@ static IRegion2D windowRegion( GameWindow *window )
 	return r;
 }
 
-/** Arial at a size given at 1080, on the menu's scale (the height's), never under the menu
-	* language's floor.  UIStyle::menuFont scales by the smaller axis, which at 4:3 would set the
-	* rail's words a quarter smaller than its boxes.  On a phone the desktop's sizes map onto the
-	* touch spec's: a label 13 dp, body 16, a key 18, a title 24, the wordmark 28. */
+/** Arial at a size of the menu language given at 1080, mapped onto the touch spec's: a label 13 dp,
+	* body 16, a key 18, a title 24, the wordmark 28. */
 static GameFont *railFont( Int px1080, Bool bold )
 {
-	if( TouchUI_enabled() )
-	{
-		const Real dp = px1080 >= 45 ? 28.0f : px1080 >= 25 ? TOUCH_TEXT_TITLE_DP : px1080 >= 20 ? 18.0f
-			: px1080 >= 16 ? TOUCH_TEXT_BODY_DP : TOUCH_TEXT_SMALL_DP;
-		return TouchUI_font( dp, bold );
-	}
-	const Int em = max( (Int)UIStyle::MENU_TEXT_FLOOR, len( (Real)px1080 ) );
-	return TheFontLibrary->getFont( AsciiString( "Arial" ), UIStyle::menuFontPoints( em ), bold );
+	const Real dp = px1080 >= 45 ? 28.0f : px1080 >= 25 ? TOUCH_TEXT_TITLE_DP : px1080 >= 20 ? 18.0f
+		: px1080 >= 16 ? TOUCH_TEXT_BODY_DP : TOUCH_TEXT_SMALL_DP;
+	return TouchUI_font( dp, bold );
 }
 
 /// put window on a 1080 rect, its parent already placed
@@ -483,30 +474,13 @@ static void freeText( DisplayString *&words )
 static DisplayString *textFamily = NULL;
 static DisplayString *textWordmark[ 2 ] = { NULL, NULL };
 static DisplayString *textCaption = NULL;
-static DisplayString *textPanelTitle = NULL;
 static DisplayString *textMissionLabel = NULL;
 static DisplayString *textDifficultyLabel = NULL;
-static DisplayString *textTip = NULL;
-/// a Mods card's words: on the desktop the name's two lines, the version, the fact's three; the phone's
-/// row uses the first four as name, version and the fact's two lines
-static const Int CARD_NAME_LINES = 2;
-static const Int CARD_FACT_LINES = 3;
-static const Int CARD_TEXT_NAME = 0;
-static const Int CARD_TEXT_VERSION = CARD_TEXT_NAME + CARD_NAME_LINES;
-static const Int CARD_TEXT_FACT = CARD_TEXT_VERSION + 1;
-static const Int CARD_TEXTS = CARD_TEXT_FACT + CARD_FACT_LINES;
+/// a Mods card's words: its name, its version and the fact's two lines
+enum { CARD_TEXT_NAME, CARD_TEXT_VERSION, CARD_TEXT_FACT, CARD_TEXT_FACT_MORE, CARD_TEXTS };
 static DisplayString *textCard[ MainMenuLayout::MODE_CARDS ][ CARD_TEXTS ] = { { NULL } };
-/// the Mods panel's painting: the shown card (the one Enter picks until a card is hovered) and its
-/// words, the players line, the version, the name and the fact's two lines
-static Int modsShown = 0;
-static const Int HERO_TEXT_SEATS = 0;
-static const Int HERO_TEXT_VERSION = 1;
-static const Int HERO_TEXT_NAME = 2;
-static const Int HERO_TEXT_FACT = 3;
-static const Int HERO_FACT_LINES = 2;
-static DisplayString *textHero[ HERO_TEXT_FACT + HERO_FACT_LINES ] = { NULL };
-/// on the phone a key's word shortened to the room before its chevron, by MENU_BUTTONS' index; NULL
-/// while the word fits whole
+/// a key's word shortened to the room before its chevron, by MENU_BUTTONS' index; NULL while the word
+/// fits whole
 static DisplayString *textRailFit[ 40 ] = { NULL };
 
 static void freeMenuTexts( void )
@@ -517,15 +491,11 @@ static void freeMenuTexts( void )
 	freeText( textWordmark[ 0 ] );
 	freeText( textWordmark[ 1 ] );
 	freeText( textCaption );
-	freeText( textPanelTitle );
 	freeText( textMissionLabel );
 	freeText( textDifficultyLabel );
-	freeText( textTip );
 	for( Int c = 0; c < MainMenuLayout::MODE_CARDS; ++c )
 		for( Int i = 0; i < CARD_TEXTS; ++i )
 			freeText( textCard[ c ][ i ] );
-	for( Int i = 0; i < (Int)ARRAY_SIZE( textHero ); ++i )
-		freeText( textHero[ i ] );
 }
 
 static Color shadowColor( void )
@@ -533,51 +503,48 @@ static Color shadowColor( void )
 	return GameMakeColor( 0, 0, 0, 160 );
 }
 
-/// every button the menu draws and the tooltip each carries (Tools/mainmenu_layout.py TOOLTIPS)
+/// every button the menu draws
 struct MenuButton
 {
 	GameWindow **window;
-	const char *tip;
-	Bool more;				///< opens a list or a panel: a chevron at its right
 	Bool onRail;			///< a rail button, else a panel's
 };
 static const MenuButton MENU_BUTTONS[] =
 {
-	{ &buttonSinglePlayer, "TOOLTIP:MainMenuSolo", TRUE, TRUE },
-	{ &buttonMultiPlayer, "TOOLTIP:MainMenuMulti", FALSE, TRUE },
-	{ &buttonOnline, "TOOLTIP:MainMenuOnline", FALSE, TRUE },
-	{ &buttonLoadReplay, "TOOLTIP:MainMenuLoad", TRUE, TRUE },
-	{ &buttonOptions, "TOOLTIP:MainMenuOptions", FALSE, TRUE },
-	{ &buttonCredits, "TOOLTIP:MainMenuCredits", FALSE, TRUE },
-	{ &buttonExit, "TOOLTIP:MainMenuExit", FALSE, TRUE },
-	{ &buttonUSA, "TOOLTIP:MainMenuUSA", TRUE, TRUE },
-	{ &buttonGLA, "TOOLTIP:MainMenuGLA", TRUE, TRUE },
-	{ &buttonChina, "TOOLTIP:MainMenuChina", TRUE, TRUE },
-	{ &buttonChallenge, "TOOLTIP:MainMenuChallenge", TRUE, TRUE },
-	{ &buttonSkirmish, "TOOLTIP:MainMenuSkirmish", FALSE, TRUE },
-	{ &buttonMods, "TOOLTIP:MainMenuMods", TRUE, TRUE },
-	{ &buttonSingleBack, "TOOLTIP:MainMenuBack", FALSE, TRUE },
-	{ &buttonLoad, "TOOLTIP:MainMenuLoadGame", FALSE, TRUE },
-	{ &buttonReplay, "TOOLTIP:MainMenuReplay", FALSE, TRUE },
-	{ &buttonLoadReplayBack, "TOOLTIP:MainMenuBack", FALSE, TRUE },
-	{ &buttonCampaignGenerals, "TOOLTIP:MainMenuGenerals", FALSE, FALSE },
-	{ &buttonCampaignZH, "TOOLTIP:MainMenuZH", FALSE, FALSE },
-	{ &buttonMission[ 0 ], "TOOLTIP:MainMenuMission", FALSE, FALSE },
-	{ &buttonMission[ 1 ], "TOOLTIP:MainMenuMission", FALSE, FALSE },
-	{ &buttonMission[ 2 ], "TOOLTIP:MainMenuMission", FALSE, FALSE },
-	{ &buttonMission[ 3 ], "TOOLTIP:MainMenuMission", FALSE, FALSE },
-	{ &buttonMission[ 4 ], "TOOLTIP:MainMenuMission", FALSE, FALSE },
-	{ &buttonMission[ 5 ], "TOOLTIP:MainMenuMission", FALSE, FALSE },
-	{ &buttonMission[ 6 ], "TOOLTIP:MainMenuMission", FALSE, FALSE },
-	{ &buttonEasy, "TOOLTIP:MainMenuEasy", FALSE, FALSE },
-	{ &buttonMedium, "TOOLTIP:MainMenuMedium", FALSE, FALSE },
-	{ &buttonHard, "TOOLTIP:MainMenuHard", FALSE, FALSE },
-	// a Mods card has no tooltip: the panel's painting names the hovered mode and says its fact
-	{ &buttonModeDirectStrike, NULL, FALSE, FALSE },
-	{ &buttonModeApocalypse, NULL, FALSE, FALSE },
-	{ &buttonModeAod, NULL, FALSE, FALSE },
-	{ &buttonModeKoth, NULL, FALSE, FALSE },
-	{ &buttonModeDeathmatch, NULL, FALSE, FALSE },
+	{ &buttonSinglePlayer, TRUE },
+	{ &buttonMultiPlayer, TRUE },
+	{ &buttonOnline, TRUE },
+	{ &buttonLoadReplay, TRUE },
+	{ &buttonOptions, TRUE },
+	{ &buttonCredits, TRUE },
+	{ &buttonExit, TRUE },
+	{ &buttonUSA, TRUE },
+	{ &buttonGLA, TRUE },
+	{ &buttonChina, TRUE },
+	{ &buttonChallenge, TRUE },
+	{ &buttonSkirmish, TRUE },
+	{ &buttonMods, TRUE },
+	{ &buttonSingleBack, TRUE },
+	{ &buttonLoad, TRUE },
+	{ &buttonReplay, TRUE },
+	{ &buttonLoadReplayBack, TRUE },
+	{ &buttonCampaignGenerals, FALSE },
+	{ &buttonCampaignZH, FALSE },
+	{ &buttonMission[ 0 ], FALSE },
+	{ &buttonMission[ 1 ], FALSE },
+	{ &buttonMission[ 2 ], FALSE },
+	{ &buttonMission[ 3 ], FALSE },
+	{ &buttonMission[ 4 ], FALSE },
+	{ &buttonMission[ 5 ], FALSE },
+	{ &buttonMission[ 6 ], FALSE },
+	{ &buttonEasy, FALSE },
+	{ &buttonMedium, FALSE },
+	{ &buttonHard, FALSE },
+	{ &buttonModeDirectStrike, FALSE },
+	{ &buttonModeApocalypse, FALSE },
+	{ &buttonModeAod, FALSE },
+	{ &buttonModeKoth, FALSE },
+	{ &buttonModeDeathmatch, FALSE },
 };
 static_assert( ARRAY_SIZE( MENU_BUTTONS ) <= ARRAY_SIZE( textRailFit ), "a rail key without its shortened word" );
 
@@ -589,8 +556,7 @@ static const MenuButton *menuButton( GameWindow *window )
 	return NULL;
 }
 
-/// -nomultiplayer, the launcher's Play past a waiting update: Multiplayer stands greyed with its own
-/// tooltip and answers nothing.  It stays enabled as a window so the pointer still lights the tooltip.
+/// -nomultiplayer, the launcher's Play past a waiting update: Multiplayer stands greyed and answers nothing
 static Bool multiplayerLocked( GameWindow *window )
 {
 	return window != NULL && window == buttonMultiPlayer && TheGlobalData && TheGlobalData->m_noMultiplayer;
@@ -627,21 +593,15 @@ static Int railButtons( GameWindow *list[ 8 ] )
 	return n;
 }
 
-static Bool railCaption( void )
-{
-	return railList != RAIL_MAIN;
-}
-
 //-------------------------------------------------------------------------------------------------
-// The phone's menu (docs/plans/ANDROID-TOUCH-MENUS.md in the wrapper).  Still the 1080 board on the
-// height's scale, so place, onScreen and the draw helpers serve both; only the numbers change, given
-// here in dp.  A dp is the height over 460.8 and a board unit the height over 1080, so a dp is
-// 2.34 units on every screen.  The main rail stands on the safe area's bottom right, its buttons
-// 56 dp rows two to a row (an odd last one across both), EXIT a 48 dp key at the top left inside the
-// safe area.  Solo Play and Load, and the side, Challenge and Mods panels Solo Play opens, are sheets
-// (the owner's 2026-12-04 decision, TouchBox::Sheet): the safe area whole, BACK and the title in the
-// bar, the list's buttons as tiles across the body, a panel's content in the body, the difficulty
-// keys in the key row.
+// The phone's menu (docs/plans/ANDROID-TOUCH-MENUS.md in the wrapper).  The 1080 board on the
+// height's scale, its numbers given here in dp.  A dp is the height over 460.8 and a board unit the
+// height over 1080, so a dp is 2.34 units on every screen.  The main rail stands on the safe area's
+// bottom right, its buttons 56 dp rows two to a row (an odd last one across both), EXIT a 48 dp key at
+// the top left inside the safe area.  Solo Play and Load, and the side, Challenge and Mods panels Solo
+// Play opens, are sheets (the owner's 2026-12-04 decision, TouchBox::Sheet): the safe area whole, BACK
+// and the title in the bar, the list's buttons as tiles across the body, a panel's content in the
+// body, the difficulty keys in the key row.
 //-------------------------------------------------------------------------------------------------
 namespace TouchMenu
 {
@@ -659,11 +619,6 @@ namespace TouchMenu
 	const Real SECTION = 12.0f;
 	const Real TILE_LEAST = 56.0f;			///< a mission tile's least width; tiles wrap to more rows under it
 	const Real SHEET_TILE = 96.0f;			///< a list's button on its sheet at least, three to a row (two for two)
-}
-
-static Bool touchMenu( void )
-{
-	return TouchUI_enabled();
 }
 
 /// a length in dp in board units
@@ -709,7 +664,7 @@ static Int touchBottom( void )
 /// the phone's Solo Play and Load, and every panel, stand on a sheet over the whole safe area
 static Bool menuSheet( void )
 {
-	return touchMenu() && ( railList != RAIL_MAIN || railPanel != PANEL_NONE );
+	return railList != RAIL_MAIN || railPanel != PANEL_NONE;
 }
 
 /// the open sheet: a side's panel has its difficulty keys in the key row, the rest (Generals'
@@ -741,9 +696,11 @@ static IRegion2D sheetTile( Int index, Int items )
 	return MenuBox::region( x0, y0, x0 + w, y0 + h );
 }
 
-static Rect touchRailRect( Int items )
+static Rect railRect( void )
 {
 	using namespace TouchMenu;
+	GameWindow *list[ 8 ];
+	const Int items = railButtons( list ) - 1;
 	const Int rows = max( 1, ( items + 1 ) / 2 );
 	const Int right = touchRight(), bottom = touchBottom();
 	const Int height = dpUnits( HEAD + rows * TOUCH_LIST_ROW_DP + ( rows - 1 ) * TOUCH_GAP_DP + PAD );
@@ -751,7 +708,7 @@ static Rect touchRailRect( Int items )
 }
 
 /// button index of items; index == items is the leaving key, at the top left
-static Rect touchRailButton( Int index, Int items )
+static Rect railButtonRect( Int index, Int items )
 {
 	using namespace TouchMenu;
 	if( index >= items )
@@ -759,7 +716,7 @@ static Rect touchRailButton( Int index, Int items )
 		const Int left = touchLeft(), top = touchTop();
 		return MainMenuLayout::rect( left, top, left + dpUnits( LEAVE_WIDTH ), top + dpUnits( TOUCH_TARGET_DP ) );
 	}
-	const Rect rail = touchRailRect( items );
+	const Rect rail = railRect();
 	const Int row = index / 2, column = index % 2;
 	const Int top = rail.top + dpUnits( HEAD + row * ( TOUCH_LIST_ROW_DP + TOUCH_GAP_DP ) );
 	Int left = rail.left + dpUnits( PAD + column * ( COLUMN + TOUCH_GAP_DP ) );
@@ -772,23 +729,7 @@ static Rect touchRailButton( Int index, Int items )
 	return MainMenuLayout::rect( left, top, right, top + dpUnits( TOUCH_LIST_ROW_DP ) );
 }
 
-static Rect railRect( void )
-{
-	GameWindow *list[ 8 ];
-	const Int items = railButtons( list ) - 1;
-	if( touchMenu() )
-		return touchRailRect( items );
-	return MainMenuLayout::railRect( railCaption(), items );
-}
-
-static Rect railButtonRect( Int index, Int items )
-{
-	if( touchMenu() )
-		return touchRailButton( index, items );
-	return MainMenuLayout::railButton( railCaption(), index, items );
-}
-
-/// mission tiles to a row on the phone: as many as stay TILE_LEAST wide, every one when they fit
+/// mission tiles to a row: as many as stay TILE_LEAST wide, every one when they fit
 static Int touchTilesPerRow( Int count, Int width )
 {
 	const Int gap = dpUnits( TOUCH_GAP_DP );
@@ -796,20 +737,22 @@ static Int touchTilesPerRow( Int count, Int width )
 	return max( 1, min( max( 1, count ), fit ) );
 }
 
-/// the panel's content inset: none on the phone's sheet, whose body is inset already
-static Int panelPad( void )
+/// a side's panel; the tops are -1 for the rows it does without
+struct CampaignPanel
 {
-	return touchMenu() ? 0 : MainMenuLayout::PANEL_PAD;
-}
+	Rect panel;
+	Int tabsTop, missionLabel, tilesTop, difficultyLabel, keysTop;
+};
 
-/** A side's panel on the phone's sheet: the panel is the body, the tabs at its top, MISSION and the
-	* tiles under them, the difficulty keys in the key row with no label (EASY, MEDIUM, HARD say it).
+/** A side's panel on the sheet: the panel is the body, the tabs at its top, MISSION and the tiles
+	* under them, the difficulty keys in the key row with no label (EASY, MEDIUM, HARD say it).
 	* Generals' Challenge has no missions: DIFFICULTY and its three keys as tiles across the body. */
-static MainMenuLayout::CampaignPanel touchCampaignPanel( Bool tabs, Bool tiles )
+static CampaignPanel campaignPanel( void )
 {
 	using namespace TouchMenu;
+	const Bool tiles = railSide != SIDE_CHALLENGE, tabs = campaignTabs && tiles;
 	const TouchBox::Sheet s = TouchBox::sheet( tiles );
-	MainMenuLayout::CampaignPanel p;
+	CampaignPanel p;
 	p.panel = boardOf( s.body );
 	p.tabsTop = p.missionLabel = p.tilesTop = p.difficultyLabel = -1;
 	Int y = p.panel.top;
@@ -863,41 +806,20 @@ static GameWindow *railOpen( void )
 	return sides[ railSide ];
 }
 
-static MainMenuLayout::CampaignPanel campaignPanel( void )
-{
-	const Bool challenge = railSide == SIDE_CHALLENGE;
-	if( touchMenu() )
-		return touchCampaignPanel( campaignTabs && !challenge, !challenge );
-	return MainMenuLayout::campaignPanel( campaignTabs && !challenge, !challenge );
-}
-
-/// the panel's content between its pads
-static void panelContent( const MainMenuLayout::CampaignPanel &p, Int &left, Int &right )
-{
-	left = p.panel.left + panelPad();
-	right = p.panel.right - panelPad();
-}
-
 /// the two tabs, Generals then Zero Hour
-static Rect campaignTabRect( const MainMenuLayout::CampaignPanel &p, Int index )
+static Rect campaignTabRect( const CampaignPanel &p, Int index )
 {
-	if( !touchMenu() )
-		return MainMenuLayout::campaignTab( index, p.tabsTop );
-	Int left, right;
-	panelContent( p, left, right );
+	const Int left = p.panel.left, right = p.panel.right;
 	const Int half = ( right - left - dpUnits( TOUCH_GAP_DP ) ) / 2;
 	const Int bottom = p.tabsTop + dpUnits( TOUCH_TARGET_DP );
 	return index == 0 ? MainMenuLayout::rect( left, p.tabsTop, left + half, bottom )
 		: MainMenuLayout::rect( right - half, p.tabsTop, right, bottom );
 }
 
-/// mission tile index of count: one row on the desktop, rows of touchTilesPerRow on the phone
-static Rect missionTileRect( const MainMenuLayout::CampaignPanel &p, Int index, Int count )
+/// mission tile index of count, in rows of touchTilesPerRow
+static Rect missionTileRect( const CampaignPanel &p, Int index, Int count )
 {
-	if( !touchMenu() )
-		return MainMenuLayout::missionTile( index, count, p.tilesTop );
-	Int left, right;
-	panelContent( p, left, right );
+	const Int left = p.panel.left, right = p.panel.right;
 	const Int gap = dpUnits( TOUCH_GAP_DP ), height = dpUnits( TOUCH_LIST_ROW_DP );
 	const Int perRow = touchTilesPerRow( count, right - left );
 	const Real width = ( right - left - gap * ( perRow - 1 ) ) / (Real)perRow;
@@ -908,73 +830,28 @@ static Rect missionTileRect( const MainMenuLayout::CampaignPanel &p, Int index, 
 	return MainMenuLayout::rect( x0, y0, x1, y0 + height );
 }
 
-/// Easy, Medium, Hard in one row; on the phone the sheet's key row, Hard rightmost and Medium lit, or
-/// for Generals' Challenge three tiles across the body
-static Rect difficultyKeyRect( const MainMenuLayout::CampaignPanel &p, Int index )
+/// Easy, Medium, Hard in the sheet's key row, Hard rightmost and Medium lit, or for Generals'
+/// Challenge three tiles across the body
+static Rect difficultyKeyRect( const CampaignPanel &p, Int index )
 {
-	if( !touchMenu() )
-		return MainMenuLayout::difficultyKey( index, p.keysTop );
 	if( p.tilesTop >= 0 )
 		return boardOf( TouchBox::sheetKey( TouchBox::sheet( TRUE ), 2 - index ) );
-	Int left, right;
-	panelContent( p, left, right );
+	const Int left = p.panel.left, right = p.panel.right;
 	const Int gap = dpUnits( TOUCH_GAP_DP ), w = ( right - left - 2 * gap ) / 3;
 	const Int x0 = left + index * ( w + gap );
 	return MainMenuLayout::rect( x0, p.keysTop, x0 + w, p.keysTop + dpUnits( TouchMenu::SHEET_TILE ) );
 }
 
-/// the Mods panel and its three cards; on the phone the sheet's body, the cards rows down it, a
-/// third of its width being too narrow for a name at the touch text floor
-static Int screenBoardLeft( void )
-{
-	return MainMenuLayout::boardLeft( TheDisplay->getWidth(), TheDisplay->getHeight() );
-}
-
-static Rect modsPanelRect( void )
-{
-	if( !touchMenu() )
-		return MainMenuLayout::modsPanel( railRect().bottom, screenBoardLeft() );
-	return boardOf( TouchBox::sheet( FALSE ).body );
-}
-
-/// the desktop panel's painting of the shown mode
-static Rect modsHeroRect( void )
-{
-	return MainMenuLayout::modsHero( railRect().bottom, screenBoardLeft() );
-}
-
+/// a card of the Mods panel, rows down the sheet's body: a third of its width is too narrow for a name
+/// at the touch text floor
 static Rect modeCardRect( Int index )
 {
-	if( !touchMenu() )
-		return MainMenuLayout::modeCard( index, railRect().bottom, screenBoardLeft() );
-	const Rect p = modsPanelRect();
+	const Rect p = boardOf( TouchBox::sheet( FALSE ).body );
 	// the cards share the body's height, as the sheet's tiles do
 	const Int gap = dpUnits( TOUCH_GAP_DP ), cards = MainMenuLayout::MODE_CARDS;
 	const Int row = ( p.bottom - p.top - ( cards - 1 ) * gap ) / cards;
 	const Int top = p.top + index * ( row + gap );
 	return MainMenuLayout::rect( p.left, top, p.right, top + row );
-}
-
-/// the open panel on the board, FALSE with none
-static Bool panelRect( Rect &r )
-{
-	if( railPanel == PANEL_CAMPAIGN )
-	{
-		r = campaignPanel().panel;
-		return TRUE;
-	}
-	if( railPanel == PANEL_MODS )
-	{
-		r = modsPanelRect();
-		return TRUE;
-	}
-	return FALSE;
-}
-
-/// the phone's sheet stands over the rail: the rail hides, head and all
-static Bool panelOverRail( void )
-{
-	return menuSheet();
 }
 
 /// a check-like button's pushed state, the open side's and the picked mission's
@@ -1011,20 +888,16 @@ static void layOutMenu( void )
 		showFrame( f, FALSE );
 	if( buttonOnline )
 		buttonOnline->winHide( TRUE );
-	// on the phone the leaving keys stand on the menu's parent, out of their frames (dressMenu)
-	if( touchMenu() )
-	{
-		GameWindow *leaving[] = { buttonExit, buttonSingleBack, buttonLoadReplayBack };
-		for( Int i = 0; i < (Int)ARRAY_SIZE( leaving ); ++i )
-			if( leaving[ i ] )
-				leaving[ i ]->winHide( TRUE );
-	}
+	// the leaving keys stand on the menu's parent, out of their frames (dressMenu)
+	GameWindow *leaving[] = { buttonExit, buttonSingleBack, buttonLoadReplayBack };
+	for( Int i = 0; i < (Int)ARRAY_SIZE( leaving ); ++i )
+		if( leaving[ i ] )
+			leaving[ i ]->winHide( TRUE );
 
-	// the rail
+	// the rail, hidden head and all while a sheet stands over it
 	const Int railFrame = railList == RAIL_SOLO ? FRAME_SOLO : railList == RAIL_LOAD ? FRAME_LOAD : FRAME_MAIN;
 	GameWindow *list[ 8 ];
 	const Int count = railButtons( list );
-	const Bool overRail = panelOverRail();
 	if( menuSheet() )
 	{
 		// the phone's sheet: the list's frame is the body (a window is hit only inside its parent), its
@@ -1053,33 +926,26 @@ static void layOutMenu( void )
 	else
 	{
 		placeFrame( railFrame, railRect() );
-		showFrame( railFrame, !overRail );
+		showFrame( railFrame, TRUE );
 		for( Int b = 0; b < count; ++b )
 		{
 			place( list[ b ], railButtonRect( b, count - 1 ) );
 			if( list[ b ] )
-				list[ b ]->winHide( overRail && b < count - 1 );
+				list[ b ]->winHide( FALSE );
 		}
 	}
 	if( labelVersion )
 	{
-		if( touchMenu() )
-		{
-			const Rect rail = railRect();
-			const Int right = rail.right - dpUnits( TouchMenu::PAD ), top = rail.top + dpUnits( TouchMenu::FAMILY_TOP );
-			place( labelVersion, MainMenuLayout::rect( right - dpUnits( 110.0f ), top, right, top + dpUnits( TouchMenu::FAMILY ) ) );
-		}
-		else
-			place( labelVersion, MainMenuLayout::rect( MainMenuLayout::CONTENT_RIGHT - 240, MainMenuLayout::FAMILY_TOP,
-				MainMenuLayout::CONTENT_RIGHT, MainMenuLayout::FAMILY_TOP + 18 ) );
-		labelVersion->winHide( overRail );
+		const Rect rail = railRect();
+		const Int right = rail.right - dpUnits( TouchMenu::PAD ), top = rail.top + dpUnits( TouchMenu::FAMILY_TOP );
+		place( labelVersion, MainMenuLayout::rect( right - dpUnits( 110.0f ), top, right, top + dpUnits( TouchMenu::FAMILY ) ) );
+		labelVersion->winHide( menuSheet() );
 	}
 
 	if( railPanel == PANEL_CAMPAIGN )
 	{
-		const MainMenuLayout::CampaignPanel p = campaignPanel();
-		Int left, right;
-		panelContent( p, left, right );
+		const CampaignPanel p = campaignPanel();
+		const Int left = p.panel.left, right = p.panel.right;
 		if( p.tabsTop >= 0 )
 		{
 			const Rect tab = campaignTabRect( p, 0 );
@@ -1102,7 +968,7 @@ static void layOutMenu( void )
 					place( buttonMission[ m ], missionTileRect( p, m, missionCount ) );
 			}
 		}
-		// the frame holds the keys: the phone's key row reaches past the body's sides
+		// the frame holds the keys: the sheet's key row reaches past the body's sides
 		const Rect easy = difficultyKeyRect( p, 0 ), hard = difficultyKeyRect( p, 2 );
 		placeFrame( FRAME_KEYS, MainMenuLayout::rect( min( left, easy.left ), easy.top, max( right, hard.right ), easy.bottom ) );
 		showFrame( FRAME_KEYS, TRUE );
@@ -1175,10 +1041,7 @@ static Real menuFadeShare( void )
 
 static IRegion2D menuFadeRegion( void )
 {
-	if( touchMenu() && menuSheet() )
-		return openSheet().whole;
-	Rect panel1080;
-	return onScreen( panelRect( panel1080 ) ? panel1080 : railRect() );
+	return menuSheet() ? openSheet().whole : onScreen( railRect() );
 }
 
 static void drawMenuFade( GameWindow *, WinInstanceData * )
@@ -1327,56 +1190,6 @@ static void dimNear( const IRegion2D &r )
 	}
 }
 
-/** Frame A's measured edge round the rail: UIStyle::frameA without its dim of the whole world
-	* (dimNear instead), on the rail's scale.  ponytail: a copy of frameA's ticks and corners; one
-	* call once UIStyle can draw frame A without the dim. */
-static void railFrame( const IRegion2D &panel )
-{
-	// the phone's frame keeps wholly inside the rail: no return or tick in the inset or past the edge
-	if( touchMenu() )
-	{
-		UIStyle::frameTouch( panel, 0 );
-		return;
-	}
-	const Int x0 = panel.lo.x, y0 = panel.lo.y, x1 = panel.hi.x, y1 = panel.hi.y;
-	UIStyle::litEdge( panel, UIStyle::EDGE );
-	for( Int pass = 0; pass < 2; ++pass )
-	{
-		for( Int i = 0; ; i++ )
-		{
-			const Int step = len( (Real)( UIStyle::FRAME_TICK_STEP * i ) );
-			const Int at = ( pass == 0 ? x0 : y0 ) + step;
-			if( i > 0 && at > ( pass == 0 ? x1 : y1 ) )
-				break;
-			const Int tick = UIStyle::frameTickLength( i );
-			const Int n = len( (Real)tick );
-			const Color color = tick == 14 ? UIStyle::withAlpha( UIStyle::EDGE, 230 )
-				: tick == 8 ? UIStyle::withAlpha( UIStyle::EDGE, 190 ) : UIStyle::withAlpha( UIStyle::FRAME, 200 );
-			if( pass == 0 )
-			{
-				TheDisplay->drawFillRect( at, y0 - n, 1, n, color );
-				TheDisplay->drawFillRect( at, y1, 1, n, color );
-			}
-			else
-			{
-				TheDisplay->drawFillRect( x0 - n, at, n, 1, color );
-				TheDisplay->drawFillRect( x1, at, n, 1, color );
-			}
-		}
-	}
-	const Int r = len( (Real)UIStyle::FRAME_RETURN );
-	const Int arm = 3 * r;
-	UIStyle::litLine( x0 - r, y0 - r, arm, 1, UIStyle::EDGE );
-	UIStyle::litLine( x0 - r, y0 - r, 1, arm, UIStyle::EDGE );
-	UIStyle::litLine( x1 + r - arm, y0 - r, arm, 1, UIStyle::EDGE );
-	UIStyle::litLine( x1 + r - 1, y0 - r, 1, arm, UIStyle::EDGE );
-	UIStyle::litLine( x0 - r, y1 + r - 1, arm, 1, UIStyle::EDGE );
-	UIStyle::litLine( x0 - r, y1 + r - arm, 1, arm, UIStyle::EDGE );
-	UIStyle::litLine( x1 + r - arm, y1 + r - 1, arm, 1, UIStyle::EDGE );
-	UIStyle::litLine( x1 + r - 1, y1 + r - arm, 1, arm, UIStyle::EDGE );
-	UIStyle::litLine( x0 + len( 32.0f ), y0 - len( 2.0f ), len( 200.0f ), len( 3.0f ), UIStyle::EDGE_LIT );
-}
-
 /// a lit rule two pixels at 1080, across a 1080 span
 static void rule( Int left, Int right, Int y, Color color )
 {
@@ -1393,190 +1206,69 @@ static void drawWords( DisplayString *words, Int x1080, Int top1080, Int height1
 	words->draw( r.lo.x, ( r.lo.y + r.hi.y - h ) / 2, color, shadowColor() );
 }
 
-/// a panel beside the rail: its glass, its lit edge (no ticks; the rail carries the scale), its
-/// title and the rule under it; the desktop's (the phone's panel is a sheet)
-static void drawPanel( const Rect &panel1080, const UnicodeString &title )
-{
-	const IRegion2D panel = onScreen( panel1080 );
-	UIStyle::glass( panel, 168 );
-	UIStyle::litEdge( panel, UIStyle::withAlpha( UIStyle::EDGE, 200 ) );
-	const Int left = panel1080.left + panelPad(), right = panel1080.right - panelPad();
-	drawWords( menuText( textPanelTitle, UIStyle::capitals( title ), railFont( UIStyle::MENU_TEXT_TITLE, TRUE ) ),
-		left, panel1080.top + panelPad(), 50, UIStyle::INK );
-	rule( left, right, panel1080.top + panelPad() + MainMenuLayout::PANEL_TITLE_STEP, UIStyle::FRAME );
-}
-
-/// the hovered button's one line: left of the rail (or of the panel it opened) for a rail button,
-/// under the panel for a panel's
-static void drawTooltip( void )
-{
-	const MenuButton *hovered = NULL;
-	GameWindow *window = NULL;
-	for( Int i = 0; i < (Int)ARRAY_SIZE( MENU_BUTTONS ) && hovered == NULL; ++i )
-	{
-		GameWindow *each = *MENU_BUTTONS[ i ].window;
-		if( each && BitTest( each->winGetInstanceData()->getState(), WIN_STATE_HILITED ) && isShown( each ) )
-		{
-			hovered = &MENU_BUTTONS[ i ];
-			window = each;
-		}
-	}
-	if( hovered == NULL || !UIStyle::hasText( hovered->tip ) )
-		return;
-	const char *tip = multiplayerLocked( window ) ? "TOOLTIP:MainMenuMultiLocked" : hovered->tip;
-	DisplayString *words = menuText( textTip, TheGameText->fetch( tip ), railFont( UIStyle::MENU_TEXT_BODY, FALSE ) );
-	Int tw, th;
-	words->getSize( &tw, &th );
-	const IRegion2D button = windowRegion( window );
-	const Int w = tw + len( 36.0f ), h = len( (Real)MainMenuLayout::TOOLTIP_HEIGHT );
-	Rect panel1080;
-	const Bool panelOpen = panelRect( panel1080 );
-	IRegion2D card;
-	if( hovered->onRail )
-	{
-		const Int anchor = panelOpen ? onScreen( panel1080 ).lo.x : onScreen( railRect() ).lo.x;
-		card.hi.x = anchor - len( (Real)MainMenuLayout::TOOLTIP_OFF );
-		card.lo.x = card.hi.x - w;
-		card.lo.y = ( button.lo.y + button.hi.y - h ) / 2;
-	}
-	else
-	{
-		const IRegion2D panel = onScreen( panel1080 );
-		card.lo.x = max( 0, min( button.lo.x, panel.hi.x - w ) );
-		card.lo.y = panel.hi.y + len( (Real)MainMenuLayout::TOOLTIP_UNDER );
-	}
-	card.hi.x = card.lo.x + w;
-	card.hi.y = card.lo.y + h;
-	UIStyle::glass( card, 200 );
-	outlineRegion( card, UIStyle::EDGE );
-	words->draw( card.lo.x + len( 18.0f ), ( card.lo.y + card.hi.y - th ) / 2, UIStyle::INK, shadowColor() );
-}
-
-static void drawModsHero( void );
-
 /// MainMenuParent's draw: everything that is not a button, behind the buttons
 static void drawMenu( GameWindow *, WinInstanceData * )
 {
-	using namespace MainMenuLayout;
-	const Rect rail1080 = railRect();
-	const IRegion2D rail = onScreen( rail1080 );
-	const Bool touch = touchMenu();
-	// the phone's panel over the rail hides it, head and all
-	if( !panelOverRail() )
+	// a sheet over the rail hides it, head and all
+	if( !menuSheet() )
 	{
+		const Rect rail1080 = railRect();
+		const IRegion2D rail = onScreen( rail1080 );
 		UIStyle::glass( rail, 168 );
 		dimNear( rail );
-		railFrame( rail );
+		UIStyle::frameTouch( rail, 0 );		// wholly inside the rail: nothing of it in the inset
 
-		// the rail's head, at the desktop's numbers or the phone's
-		const Int contentLeft = touch ? rail1080.left + dpUnits( TouchMenu::PAD ) : CONTENT_LEFT;
-		const Int contentRight = touch ? rail1080.right - dpUnits( TouchMenu::PAD ) : CONTENT_RIGHT;
-		const Int familyTop = touch ? rail1080.top + dpUnits( TouchMenu::FAMILY_TOP ) : FAMILY_TOP;
-		const Int familyHeight = touch ? dpUnits( TouchMenu::FAMILY ) : 18;
-		const Int wordmarkTop = touch ? rail1080.top + dpUnits( TouchMenu::WORDMARK_TOP ) : WORDMARK_TOP;
-		const Int wordmarkHeight = touch ? dpUnits( TouchMenu::WORDMARK ) : 60;
-		const Int headerRule = touch ? rail1080.top + dpUnits( TouchMenu::HEADER_RULE ) : HEADER_RULE;
+		const Int contentLeft = rail1080.left + dpUnits( TouchMenu::PAD ), contentRight = rail1080.right - dpUnits( TouchMenu::PAD );
+		const Int wordmarkTop = rail1080.top + dpUnits( TouchMenu::WORDMARK_TOP );
 
 		// the game's name: the family line (the version is LabelVersion at its right), the wordmark
 		drawWords( menuText( textFamily, UnicodeString( u"COMMAND & CONQUER GENERALS" ), railFont( UIStyle::MENU_TEXT_LABEL, TRUE ) ),
-			contentLeft, familyTop, familyHeight, UIStyle::MUTED );
+			contentLeft, rail1080.top + dpUnits( TouchMenu::FAMILY_TOP ), dpUnits( TouchMenu::FAMILY ), UIStyle::MUTED );
 		GameFont *wordmarkFont = railFont( 50, TRUE );
 		menuText( textWordmark[ 0 ], UnicodeString( u"Zero Hour" ), wordmarkFont );
 		menuText( textWordmark[ 1 ], UnicodeString( u" Reforged" ), wordmarkFont );
 		Int first, second, height;
 		textWordmark[ 0 ]->getSize( &first, &height );
 		textWordmark[ 1 ]->getSize( &second, &height );
-		const IRegion2D mark = onScreen( rect( contentLeft - 2, wordmarkTop, contentRight, wordmarkTop + wordmarkHeight ) );
+		const IRegion2D mark = onScreen( MainMenuLayout::rect( contentLeft - 2, wordmarkTop, contentRight, wordmarkTop + dpUnits( TouchMenu::WORDMARK ) ) );
 		UIStyle::wordmark( textWordmark, mark.lo.x + first + second, ( mark.lo.y + mark.hi.y - height ) / 2 );
-		rule( contentLeft, contentRight, headerRule, UIStyle::FRAME );
+		rule( contentLeft, contentRight, rail1080.top + dpUnits( TouchMenu::HEADER_RULE ), UIStyle::FRAME );
+		return;
 	}
 
+	// the sheet over the shell map: BACK drawn as its leaving window is pressed (that window draws
+	// nothing of its own), the title layOutMenu fitted
 	GameWindow *list[ 8 ];
 	const Int count = railButtons( list );
-	if( touch )
-	{
-		// the sheet over the shell map: BACK drawn as its leaving window is pressed (that window draws
-		// nothing of its own), the title layOutMenu fitted
-		if( menuSheet() )
-		{
-			GameWindow *leave = list[ count - 1 ];
-			const Bool pressed = leave && BitTest( leave->winGetInstanceData()->getState(), WIN_STATE_SELECTED );
-			TouchBox::drawSheet( openSheet(), textCaption, pressed ? UIStyle::KEY_PRESSED : UIStyle::KEY_NORMAL, FALSE );
-		}
-	}
-	else
-	{
-		if( railCaption() )
-		{
-			const char *key = railList == RAIL_SOLO ? "GUI:SinglePlayer" : "GUI:ReplayMenu";
-			drawWords( menuText( textCaption, UIStyle::capitals( TheGameText->fetch( key ) ), railFont( UIStyle::MENU_TEXT_LABEL, TRUE ) ),
-				CONTENT_LEFT, LIST_TOP, 20, UIStyle::ACTIVE );
-		}
-		// the faint rule over the leaving button
-		const Int split = railButton( railCaption(), count - 1, count - 1 ).top - SPLIT / 2;
-		const IRegion2D faint = onScreen( rect( CONTENT_LEFT, split, CONTENT_RIGHT, split ) );
-		TheDisplay->drawFillRect( faint.lo.x, faint.lo.y, faint.hi.x - faint.lo.x, 1, UIStyle::withAlpha( UIStyle::FRAME, 110 ) );
-	}
-
-	Rect panel1080;
-	if( panelRect( panel1080 ) )
-	{
-		if( railPanel == PANEL_CAMPAIGN )
-		{
-			// on the phone the sheet is the panel's frame and title
-			GameWindow *open = railOpen();
-			if( !touch )
-				drawPanel( panel1080, open ? open->winGetText() : UnicodeString::TheEmptyString );
-			const CampaignPanel p = campaignPanel();
-			const Int left = panel1080.left + panelPad();
-			const Int labelHeight = touch ? dpUnits( TouchMenu::LABEL ) : 20;
-			if( p.missionLabel >= 0 )
-				drawWords( menuText( textMissionLabel, UIStyle::capitals( TheGameText->fetch( "GUI:MainMenuMission" ) ),
-					railFont( UIStyle::MENU_TEXT_LABEL, TRUE ) ), left, p.missionLabel, labelHeight, UIStyle::MUTED );
-			if( p.difficultyLabel >= 0 )
-				drawWords( menuText( textDifficultyLabel, UIStyle::capitals( TheGameText->fetch( "GUI:MainMenuDifficulty" ) ),
-					railFont( UIStyle::MENU_TEXT_LABEL, TRUE ) ), left, p.difficultyLabel, labelHeight, UIStyle::MUTED );
-		}
-		else if( !touch )
-		{
-			drawPanel( panel1080, TheGameText->fetch( "GUI:Mods" ) );
-			drawModsHero();
-		}
-
-		// the open button's green line, run across to the panel it opened; on the phone the button's own
-		// green says it, a line from the right column would cross the left one
-		GameWindow *open = railOpen();
-		if( open && !touch )
-		{
-			const IRegion2D b = windowRegion( open );
-			const IRegion2D panel = onScreen( panel1080 );
-			const Int y = ( b.lo.y + b.hi.y ) / 2 - 1;
-			UIStyle::litLine( panel.hi.x, y, b.lo.x - panel.hi.x, max( 1, len( 2.0f ) ), UIStyle::ACTIVE );
-		}
-	}
-	// a finger has no hover: nothing waits on it on the phone
-	if( !touch )
-		drawTooltip();
+	GameWindow *leave = list[ count - 1 ];
+	const Bool pressed = leave && BitTest( leave->winGetInstanceData()->getState(), WIN_STATE_SELECTED );
+	TouchBox::drawSheet( openSheet(), textCaption, pressed ? UIStyle::KEY_PRESSED : UIStyle::KEY_NORMAL, FALSE );
+	if( railPanel != PANEL_CAMPAIGN )
+		return;
+	const CampaignPanel p = campaignPanel();
+	const Int labelHeight = dpUnits( TouchMenu::LABEL );
+	if( p.missionLabel >= 0 )
+		drawWords( menuText( textMissionLabel, UIStyle::capitals( TheGameText->fetch( "GUI:MainMenuMission" ) ),
+			railFont( UIStyle::MENU_TEXT_LABEL, TRUE ) ), p.panel.left, p.missionLabel, labelHeight, UIStyle::MUTED );
+	if( p.difficultyLabel >= 0 )
+		drawWords( menuText( textDifficultyLabel, UIStyle::capitals( TheGameText->fetch( "GUI:MainMenuDifficulty" ) ),
+			railFont( UIStyle::MENU_TEXT_LABEL, TRUE ) ), p.panel.left, p.difficultyLabel, labelHeight, UIStyle::MUTED );
 }
 
-/** A rail button, menu_button in the design: black over the glass and a FRAME edge; the lit one an
-	* EDGE wash in a cyan lit edge; the open one green with a green bar; under the pointer a white lift
-	* and a white bar.  Its word left aligned in 22 px bold capitals, a chevron when it opens more. */
+/** A rail button, menu_button in the design: black over the glass and a FRAME edge; the open one green
+	* with a green bar; a pressed one a white lift and a white bar.  No hover and no lit key for Enter: a
+	* finger has neither.  Its word left aligned in bold capitals, a chevron on every one but EXIT, since
+	* each opens a screen or a sheet. */
 static void drawRailButton( GameWindow *window, WinInstanceData *instData )
 {
-	// the phone's sheet draws BACK in its bar (drawMenu); its leaving window only takes the press
+	// the sheet draws BACK in its bar (drawMenu); its leaving window only takes the press
 	if( menuSheet() && ( window == buttonSingleBack || window == buttonLoadReplayBack ) )
 		return;
 	const IRegion2D r = windowRegion( window );
-	const MenuButton *entry = menuButton( window );
 	const Bool enabled = BitTest( window->winGetStatus(), WIN_STATUS_ENABLED ) && !multiplayerLocked( window );
-	// a finger has no hover: the pointer a tap leaves behind lit the key under it white
-	const Bool hover = !touchMenu() && BitTest( instData->getState(), WIN_STATE_HILITED );
 	const Bool pressed = BitTest( instData->getState(), WIN_STATE_SELECTED );
-	// Enter's key is a keyboard cue; a finger has no Enter, so on the phone it is a plain key
-	const Bool primary = window == railPrimary() && !touchMenu();
 	const Bool open = window == railOpen();
-	const Int w = r.hi.x - r.lo.x, h = r.hi.y - r.lo.y;
+	const Int h = r.hi.y - r.lo.y;
 	const Int bar = max( 2, len( 3.0f ) );
 	fillRegion( r, GameMakeColor( 0, 0, 0, 150 ) );
 	Color ink = UIStyle::INK;
@@ -1585,15 +1277,6 @@ static void drawRailButton( GameWindow *window, WinInstanceData *instData )
 		outlineRegion( r, UIStyle::FRAME );
 		ink = UIStyle::MUTED;
 	}
-	else if( primary )
-	{
-		fillRegion( r, UIStyle::withAlpha( UIStyle::EDGE, pressed ? 110 : 60 ) );
-		const Int line = max( 1, len( 2.0f ) );
-		UIStyle::litLine( r.lo.x, r.lo.y, w, line, UIStyle::EDGE_LIT );
-		UIStyle::litLine( r.lo.x, r.hi.y - line, w, line, UIStyle::EDGE_LIT );
-		UIStyle::litLine( r.lo.x, r.lo.y, line, h, UIStyle::EDGE_LIT );
-		UIStyle::litLine( r.hi.x - line, r.lo.y, line, h, UIStyle::EDGE_LIT );
-	}
 	else if( open )
 	{
 		fillRegion( r, UIStyle::withAlpha( UIStyle::ACTIVE, 14 ) );
@@ -1601,58 +1284,48 @@ static void drawRailButton( GameWindow *window, WinInstanceData *instData )
 		UIStyle::litLine( r.lo.x, r.lo.y, bar, h, UIStyle::ACTIVE );
 		ink = UIStyle::ACTIVE;
 	}
-	else if( hover || pressed )
+	else if( pressed )
 	{
-		fillRegion( r, GameMakeColor( 255, 255, 255, pressed ? 28 : 16 ) );
+		fillRegion( r, GameMakeColor( 255, 255, 255, 28 ) );
 		outlineRegion( r, UIStyle::EDGE );
 		UIStyle::litLine( r.lo.x, r.lo.y, bar, h, UIStyle::INK );
 	}
 	else
 		outlineRegion( r, UIStyle::FRAME );
 
-	// the phone's sheet tiles: every one leads on, so each carries the chevron, word and chevron at the
-	// title size (the tiles share the sheet's height and a rail word would sit lost in one)
-	const Bool tile = menuSheet() && entry && entry->onRail;
-	// the phone's main rail: every key but EXIT opens a screen or a sheet, so each carries the chevron,
-	// sized to the rail's word as the tiles' is to theirs
-	const Bool railLead = touchMenu() && !tile && entry && entry->onRail && window != buttonExit;
-	// the chevron's size and point: the tile's; the rail's tip as far in from the right as the word
-	// stands from the left; the desktop's
-	const Int c = tile ? TouchUI_dp( 14.0f ) : railLead ? TouchUI_dp( 10.0f ) : len( 7.0f );
-	const Int x = tile ? r.hi.x - TouchUI_dp( 28.0f ) : railLead ? r.hi.x - len( 28.0f ) - c * 2 / 5 : r.hi.x - len( 28.0f );
+	// a sheet's tiles carry word and chevron at the title size: they share the sheet's height and a
+	// rail word would sit lost in one
+	const Bool tile = menuSheet();
+	const Bool railExit = window == buttonExit;
+	// the chevron's size and point: the rail's tip as far in from the right as the word stands from the left
+	const Int c = TouchUI_dp( tile ? 14.0f : 10.0f );
+	const Int x = tile ? r.hi.x - TouchUI_dp( 28.0f ) : r.hi.x - len( 28.0f ) - c * 2 / 5;
 	DisplayString *words = instData->getTextDisplayString();
 	if( words )
 	{
+		// the word fitted to the room before its chevron, a chevron's height clear of it (EXIT has none,
+		// but its word still has to stay inside the key): the tile at the title size, else the rail's; the
+		// rail's a step down to the body size; and the step shortened (a language's long word) rather than
+		// run under the chevron
 		const Int left = r.lo.x + ( tile ? TouchUI_dp( 24.0f ) : len( 28.0f ) );
-		GameFont *font = railFont( 22, TRUE );
-		DisplayString *drawn = words;
-		// the phone's EXIT has no chevron, but its word ("OYUNDAN ÇIK") still has to stay inside the key
-		const Bool railExit = touchMenu() && !tile && entry && entry->onRail && window == buttonExit;
-		if( tile || railLead || railExit )
-		{
-			// the word fitted to the room before its chevron, a chevron's height clear of it: the tile at
-			// the title size, else the rail's; the rail's a step down to the body size; and the step
-			// shortened (a language's long word) rather than run under the chevron
-			const Int room = railExit ? r.hi.x - ( left - r.lo.x ) - left : x - c * 3 / 5 - c - left;
-			const UnicodeString text = words->getText();
-			GameFont *first = tile ? TouchUI_font( TOUCH_TEXT_TITLE_DP, TRUE ) : font;
-			GameFont *second = tile ? font : railFont( 16, TRUE );
-			font = UIStyle::fitText( text, first, room ).compare( text ) == 0 ? first : second;
-			const UnicodeString fitted = UIStyle::fitText( text, font, room );
-			if( fitted.compare( text ) != 0 )
-				drawn = menuText( textRailFit[ entry - MENU_BUTTONS ], fitted, font );
-		}
+		const Int room = railExit ? r.hi.x - ( left - r.lo.x ) - left : x - c * 3 / 5 - c - left;
+		const UnicodeString text = words->getText();
+		GameFont *first = tile ? TouchUI_font( TOUCH_TEXT_TITLE_DP, TRUE ) : railFont( 22, TRUE );
+		GameFont *second = railFont( tile ? 22 : 16, TRUE );
+		GameFont *font = UIStyle::fitText( text, first, room ).compare( text ) == 0 ? first : second;
+		const UnicodeString fitted = UIStyle::fitText( text, font, room );
+		DisplayString *drawn = fitted.compare( text ) == 0 ? words : menuText( textRailFit[ menuButton( window ) - MENU_BUTTONS ], fitted, font );
 		if( words->getFont() != font )
 			words->setFont( font );
 		Int tw, th;
 		drawn->getSize( &tw, &th );
 		drawn->draw( left, ( r.lo.y + r.hi.y - th ) / 2, ink, shadowColor() );
 	}
-	if( entry && ( entry->more || tile || railLead ) )
+	if( !railExit )
 	{
 		const Int cy = ( r.lo.y + r.hi.y ) / 2;
 		const Color color = open ? UIStyle::ACTIVE : UIStyle::MUTED;
-		const Real width = (Real)max( 1, ( tile || railLead ) ? TouchUI_dp( 2.0f ) : len( 2.0f ) );
+		const Real width = (Real)max( 1, TouchUI_dp( 2.0f ) );
 		TheDisplay->drawLine( x - c * 3 / 5, cy - c, x + c * 2 / 5, cy, width, color );
 		TheDisplay->drawLine( x + c * 2 / 5, cy, x - c * 3 / 5, cy + c, width, color );
 	}
@@ -1662,8 +1335,7 @@ static void drawRailButton( GameWindow *window, WinInstanceData *instData )
 static void drawCampaignTab( GameWindow *window, WinInstanceData *instData )
 {
 	const Bool open = ( window == buttonCampaignGenerals ) == generalsOpen;
-	UIStyle::menuTab( windowRegion( window ), instData->getTextDisplayString(), open,
-		!touchMenu() && BitTest( instData->getState(), WIN_STATE_HILITED ) );
+	UIStyle::menuTab( windowRegion( window ), instData->getTextDisplayString(), open, FALSE );
 }
 
 /// a mission tile: its number, the picked one green with a lit foot
@@ -1681,11 +1353,6 @@ static void drawMissionTile( GameWindow *window, WinInstanceData *instData )
 		outlineRegion( r, GameMakeColor( 90, 120, 40, 255 ) );
 		const Int bar = max( 2, len( 3.0f ) );
 		UIStyle::litLine( r.lo.x, r.hi.y - bar, r.hi.x - r.lo.x, bar, UIStyle::ACTIVE );
-	}
-	else if( !touchMenu() && BitTest( instData->getState(), WIN_STATE_HILITED ) )
-	{
-		fillRegion( r, GameMakeColor( 255, 255, 255, 16 ) );
-		outlineRegion( r, UIStyle::EDGE );
 	}
 	else
 		outlineRegion( r, UIStyle::FRAME );
@@ -1801,9 +1468,9 @@ static Int measureCardWords( const UnicodeString &text, void *font )
 	return UIStyle::trackedWidth( text, (GameFont *)font, 0.0f );
 }
 
-/// a Mods card on the phone, a row: the painting across two fifths of it (never narrower than the
-/// desktop card's 212 by 174 shape), beside it the name with its tag at the title size, then the fact
-/// in at most two lines, all fitted, so the row's width carries picture and words
+/// a Mods card, a row: the painting across two fifths of it (never narrower than a 212 by 174 shape),
+/// beside it the name with its tag at the title size, then the fact in at most two lines, all fitted,
+/// so the row's width carries picture and words
 static void drawModeRow( Int card, Int mode, const IRegion2D &r, const char *const keys[ 3 ] )
 {
 	const Int inset = TouchUI_dp( 4.0f ), pad = TouchUI_dp( 24.0f ), step = TouchUI_dp( 6.0f );
@@ -1823,7 +1490,7 @@ static void drawModeRow( Int card, Int mode, const IRegion2D &r, const char *con
 
 	Bool tagged = FALSE;
 	const UnicodeString tag = TheGameText->fetch( keys[ 1 ], &tagged );
-	DisplayString *version = menuText( textCard[ card ][ 1 ], tagged ? tag : UnicodeString::TheEmptyString, TouchUI_font( TOUCH_TEXT_BODY_DP, FALSE ) );
+	DisplayString *version = menuText( textCard[ card ][ CARD_TEXT_VERSION ], tagged ? tag : UnicodeString::TheEmptyString, TouchUI_font( TOUCH_TEXT_BODY_DP, FALSE ) );
 	Int vw = 0, vh = 0;
 	if( version->getTextLength() )
 		version->getSize( &vw, &vh );
@@ -1833,7 +1500,7 @@ static void drawModeRow( Int card, Int mode, const IRegion2D &r, const char *con
 	GameFont *nameFont = TouchUI_font( TOUCH_TEXT_TITLE_DP, TRUE );
 	if( UIStyle::trackedWidth( full, nameFont, 0.0f ) + gap + vw > widest )
 		nameFont = railFont( UIStyle::MENU_TEXT_KEY, TRUE );
-	DisplayString *name = menuText( textCard[ card ][ 0 ], UIStyle::fitText( full, nameFont, widest - gap - vw ), nameFont );
+	DisplayString *name = menuText( textCard[ card ][ CARD_TEXT_NAME ], UIStyle::fitText( full, nameFont, widest - gap - vw ), nameFont );
 	Int nw, nh;
 	name->getSize( &nw, &nh );
 
@@ -1848,9 +1515,9 @@ static void drawModeRow( Int card, Int mode, const IRegion2D &r, const char *con
 			rest.concat( u' ' );
 		rest.concat( lines[ each ] );
 	}
-	DisplayString *fact = menuText( textCard[ card ][ 2 ],
+	DisplayString *fact = menuText( textCard[ card ][ CARD_TEXT_FACT ],
 		lines.empty() ? UnicodeString::TheEmptyString : UIStyle::fitText( lines[ 0 ], factFont, widest ), factFont );
-	DisplayString *more = menuText( textCard[ card ][ 3 ], UIStyle::fitText( rest, factFont, widest ), factFont );
+	DisplayString *more = menuText( textCard[ card ][ CARD_TEXT_FACT_MORE ], UIStyle::fitText( rest, factFont, widest ), factFont );
 	Int fw = 0, fh = 0;
 	const Int factLines = fact->getTextLength() ? ( more->getTextLength() ? 2 : 1 ) : 0;
 	if( factLines )
@@ -1867,13 +1534,13 @@ static void drawModeRow( Int card, Int mode, const IRegion2D &r, const char *con
 		more->draw( left, y + fh, UIStyle::MUTED, shadowColor() );
 }
 
-/// a mode card's words: the name, its version tag, the fact line, the players line
-static const char *const MODE_KEYS[ MainMenuLayout::MODE_CARDS ][ 4 ] = {
-	{ "GUI:GameModeDirectStrike", "GUI:DirectStrikeVersion", "GUI:GameModeDirectStrikeFact", "GUI:GameModeDirectStrikeSeats" },
-	{ "GUI:GameModeApocalypse", "GUI:ApocalypseVersion", "GUI:GameModeApocalypseFact", "GUI:GameModeApocalypseSeats" },
-	{ "GUI:GameModeAod", "GUI:AodVersion", "GUI:GameModeAodFact", "GUI:GameModeAodSeats" },
-	{ "GUI:GameModeKoth", "GUI:KothVersion", "GUI:GameModeKothFact", "GUI:GameModeKothSeats" },
-	{ "GUI:GameModeDeathmatch", "GUI:DeathmatchVersion", "GUI:GameModeDeathmatchFact", "GUI:GameModeDeathmatchSeats" } };
+/// a mode card's words: the name, its version tag, the fact line
+static const char *const MODE_KEYS[ MainMenuLayout::MODE_CARDS ][ 3 ] = {
+	{ "GUI:GameModeDirectStrike", "GUI:DirectStrikeVersion", "GUI:GameModeDirectStrikeFact" },
+	{ "GUI:GameModeApocalypse", "GUI:ApocalypseVersion", "GUI:GameModeApocalypseFact" },
+	{ "GUI:GameModeAod", "GUI:AodVersion", "GUI:GameModeAodFact" },
+	{ "GUI:GameModeKoth", "GUI:KothVersion", "GUI:GameModeKothFact" },
+	{ "GUI:GameModeDeathmatch", "GUI:DeathmatchVersion", "GUI:GameModeDeathmatchFact" } };
 static const Int MODE_HOSTS[ MainMenuLayout::MODE_CARDS ] = { HOST_MODE_DIRECT_STRIKE, HOST_MODE_APOCALYPSE,
 	HOST_MODE_AOD, HOST_MODE_KOTH, HOST_MODE_DEATHMATCH };
 
@@ -1884,198 +1551,21 @@ static GameWindow *modeCardWindow( Int card )
 	return cards[ card ];
 }
 
-/// black rising over a box's lower share to peak at its foot, in bands, so words laid there read on
-/// any painting
-static void shadeFoot( const IRegion2D &r, Real share, Int peak )
-{
-	const Int bands = 16, top = r.hi.y - (Int)( ( r.hi.y - r.lo.y ) * share );
-	for( Int i = 0; i < bands; ++i )
-	{
-		const Int y0 = top + ( r.hi.y - top ) * i / bands, y1 = top + ( r.hi.y - top ) * ( i + 1 ) / bands;
-		const Real t = ( i + 1 ) / (Real)bands;
-		const Int alpha = (Int)( peak * powf( t, 1.3f ) );
-		if( y1 > y0 )
-			TheDisplay->drawFillRect( r.lo.x, y0, r.hi.x - r.lo.x, y1 - y0, GameMakeColor( 0, 0, 0, alpha ) );
-	}
-}
-
-/// a line of a Mods card or its painting out of its room: logged once a card, the shot script counts them
-static void noteCardOverflow( Int card, const char *what, Int width, Int room, Int y, Int top, Int bottom )
-{
-	static Bool told[ MainMenuLayout::MODE_CARDS ] = { FALSE };
-	if( width <= room && y >= top && y <= bottom )
-		return;
-	if( !told[ card ] )
-		DEBUG_LOG(( "MAINMENU CARD OVERFLOW: card %d %s is %d wide at y %d, the room %d wide from y %d to %d\n",
-			card, what, width, y, room, top, bottom ));
-	told[ card ] = TRUE;
-}
-
-/// the Mods panel's painting, B (Spotlight) of 2026-12-07: the hovered card's mode large, the one Enter
-/// picks before any is hovered, its players line, name and fact laid on its shaded foot
-static void drawModsHero( void )
-{
-	for( Int card = 0; card < MainMenuLayout::MODE_CARDS; ++card )
-	{
-		GameWindow *window = modeCardWindow( card );
-		if( window && BitTest( window->winGetInstanceData()->getState(), WIN_STATE_HILITED ) )
-			modsShown = card;
-	}
-	const IRegion2D r = onScreen( modsHeroRect() );
-	drawModePainting( modsShown, MODE_HOSTS[ modsShown ], r );
-	shadeFoot( r, 0.5f, 235 );
-	outlineRegion( r, UIStyle::FRAME );
-
-	const char *const *keys = MODE_KEYS[ modsShown ];
-	const Int pad = len( 28.0f ), room = r.hi.x - r.lo.x - 2 * pad, left = r.lo.x + pad;
-	GameFont *labelFont = railFont( UIStyle::MENU_TEXT_LABEL, TRUE );
-	GameFont *versionFont = railFont( UIStyle::MENU_TEXT_LABEL, FALSE );
-	GameFont *nameFont = railFont( UIStyle::MENU_TEXT_TITLE, TRUE );
-	GameFont *factFont = railFont( 24, FALSE );
-	const UnicodeString seatsText = UIStyle::hasText( keys[ 3 ] ) ? UIStyle::capitals( TheGameText->fetch( keys[ 3 ] ) ) : UnicodeString::TheEmptyString;
-	DisplayString *seats = menuText( textHero[ HERO_TEXT_SEATS ], UIStyle::fitText( seatsText, labelFont, room ), labelFont );
-	Int sw = 0, sh = 0;
-	seats->getSize( &sw, &sh );
-	Bool tagged = FALSE;
-	const UnicodeString tag = TheGameText->fetch( keys[ 1 ], &tagged );
-	const Int tagGap = len( 12.0f );
-	DisplayString *version = menuText( textHero[ HERO_TEXT_VERSION ],
-		tagged && sw + tagGap < room ? UIStyle::fitText( tag, versionFont, room - sw - tagGap ) : UnicodeString::TheEmptyString, versionFont );
-	DisplayString *name = menuText( textHero[ HERO_TEXT_NAME ],
-		UIStyle::fitText( UIStyle::capitals( TheGameText->fetch( keys[ 0 ] ) ), nameFont, room ), nameFont );
-	std::vector< UnicodeString > factLines;
-	UIStyle::wrapFitted( TheGameText->fetch( keys[ 2 ] ), room, HERO_FACT_LINES, TheGlobalData->m_textLanguage,
-		measureCardWords, factFont, factLines );
-	DisplayString *facts[ HERO_FACT_LINES ] = { NULL };
-	Int factHeight = 0;
-	for( size_t each = 0; each < factLines.size() && each < (size_t)HERO_FACT_LINES; ++each )
-	{
-		facts[ each ] = menuText( textHero[ HERO_TEXT_FACT + each ], factLines[ each ], factFont );
-		Int fw, fh;
-		facts[ each ]->getSize( &fw, &fh );
-		factHeight += fh;
-	}
-	Int nw, nh;
-	name->getSize( &nw, &nh );
-
-	// laid up from the foot: the fact, the name over it, the players line and the version over that
-	const Int step = len( 6.0f );
-	Int y = r.hi.y - pad - factHeight - step - nh - sh - step;
-	if( seats->getTextLength() )
-	{
-		seats->draw( left, y, UIStyle::ACTIVE, shadowColor() );
-		if( version->getTextLength() )
-		{
-			Int vw, vh;
-			version->getSize( &vw, &vh );
-			version->draw( left + sw + tagGap, y + sh - vh, UIStyle::MUTED, shadowColor() );
-			noteCardOverflow( modsShown, "the painting's version", sw + tagGap + vw, room, y, r.lo.y, r.hi.y );
-		}
-		noteCardOverflow( modsShown, "the painting's players line", sw, room, y, r.lo.y, r.hi.y );
-	}
-	y += sh + step;
-	name->draw( left, y, UIStyle::INK, shadowColor() );
-	noteCardOverflow( modsShown, "the painting's name", nw, room, y, r.lo.y, r.hi.y - nh );
-	y += nh + step;
-	for( Int each = 0; each < HERO_FACT_LINES; ++each )
-	{
-		if( facts[ each ] == NULL )
-			continue;
-		Int fw, fh;
-		facts[ each ]->getSize( &fw, &fh );
-		facts[ each ]->draw( left, y, GameMakeColor( 220, 224, 236, 255 ), shadowColor() );
-		noteCardOverflow( modsShown, "the painting's fact", fw, room, y, r.lo.y, r.hi.y - fh );
-		y += fh;
-	}
-}
-
-/// a Mods card: on the desktop a strip card, its painting edge to edge with the name on its foot, the
-/// shown one lit cyan with a tick up to the painting, Enter's card in the primary's three lines; on the
-/// phone a row
 static void drawModeCard( GameWindow *window, WinInstanceData *instData )
 {
 	Int card = 0;
 	while( card < MainMenuLayout::MODE_CARDS - 1 && modeCardWindow( card ) != window )
 		++card;
-	const Bool strike = card == 0;
-	const Int mode = MODE_HOSTS[ card ];
-	const char *const *keys = MODE_KEYS[ card ];
 	const IRegion2D r = windowRegion( window );
-	const Bool hover = !touchMenu() && BitTest( instData->getState(), WIN_STATE_HILITED );
-	const Bool pressed = BitTest( instData->getState(), WIN_STATE_SELECTED );
-	const Int w = r.hi.x - r.lo.x, h = r.hi.y - r.lo.y;
-	if( !touchMenu() )
-	{
-		drawModePainting( card, mode, r );
-		if( card != modsShown )
-			fillRegion( r, GameMakeColor( 0, 0, 0, 60 ) );
-		shadeFoot( r, 0.7f, 230 );
-		if( hover || pressed )
-			fillRegion( r, GameMakeColor( 255, 255, 255, pressed ? 28 : 18 ) );
-		const Int line = max( 1, len( 2.0f ) );
-		if( card == modsShown )
-		{
-			UIStyle::litLine( r.lo.x, r.lo.y, w, line, UIStyle::EDGE_LIT );
-			UIStyle::litLine( r.lo.x, r.hi.y - line, w, line, UIStyle::EDGE_LIT );
-			UIStyle::litLine( r.lo.x, r.lo.y, line, h, UIStyle::EDGE_LIT );
-			UIStyle::litLine( r.hi.x - line, r.lo.y, line, h, UIStyle::EDGE_LIT );
-			// the tick up to the painting it shows
-			const Int heroFoot = onScreen( modsHeroRect() ).hi.y, middle = ( r.lo.x + r.hi.x ) / 2;
-			if( r.lo.y > heroFoot )
-				UIStyle::litLine( middle - line / 2, heroFoot, line, r.lo.y - heroFoot, UIStyle::EDGE_LIT );
-		}
-		else if( strike )
-		{
-			// Enter's card: the primary's three-line edge, blue, cyan, blue
-			outlineRegion( r, UIStyle::EDGE );
-			IRegion2D inner = r;
-			inner.lo.x += 1; inner.lo.y += 1; inner.hi.x -= 1; inner.hi.y -= 1;
-			outlineRegion( inner, UIStyle::withAlpha( UIStyle::EDGE_LIT, 200 ) );
-			inner.lo.x += 1; inner.lo.y += 1; inner.hi.x -= 1; inner.hi.y -= 1;
-			outlineRegion( inner, UIStyle::EDGE );
-		}
-		else
-			outlineRegion( r, UIStyle::FRAME );
-
-		// the name in 14 px capitals, at most two lines, on the card's foot
-		const Int pad = len( 10.0f ), room = w - 2 * pad;
-		GameFont *nameFont = railFont( UIStyle::MENU_TEXT_LABEL, TRUE );
-		std::vector< UnicodeString > nameLines;
-		UIStyle::wrapFitted( UIStyle::capitals( TheGameText->fetch( keys[ 0 ] ) ), room, CARD_NAME_LINES,
-			TheGlobalData->m_textLanguage, measureCardWords, nameFont, nameLines );
-		DisplayString *lines[ CARD_NAME_LINES ] = { NULL };
-		Int total = 0;
-		for( size_t each = 0; each < nameLines.size() && each < (size_t)CARD_NAME_LINES; ++each )
-		{
-			lines[ each ] = menuText( textCard[ card ][ CARD_TEXT_NAME + each ], nameLines[ each ], nameFont );
-			Int lw, lh;
-			lines[ each ]->getSize( &lw, &lh );
-			total += lh;
-		}
-		Int y = r.hi.y - pad - total;
-		for( Int each = 0; each < CARD_NAME_LINES; ++each )
-		{
-			if( lines[ each ] == NULL )
-				continue;
-			Int lw, lh;
-			lines[ each ]->getSize( &lw, &lh );
-			lines[ each ]->draw( r.lo.x + pad, y, UIStyle::INK, shadowColor() );
-			noteCardOverflow( card, "a card's name", lw, room, y, r.lo.y, r.hi.y - lh );
-			y += lh;
-		}
-		return;
-	}
-
 	fillRegion( r, GameMakeColor( 0, 0, 0, 150 ) );
-	// on the phone a plain card like the others (drawRailButton's primary)
-	if( hover || pressed )
+	if( BitTest( instData->getState(), WIN_STATE_SELECTED ) )
 	{
-		fillRegion( r, GameMakeColor( 255, 255, 255, pressed ? 28 : 16 ) );
+		fillRegion( r, GameMakeColor( 255, 255, 255, 28 ) );
 		outlineRegion( r, UIStyle::EDGE_LIT );
 	}
 	else
 		outlineRegion( r, UIStyle::EDGE );
-	drawModeRow( card, mode, r, keys );
+	drawModeRow( card, MODE_HOSTS[ card ], r, MODE_KEYS[ card ] );
 }
 
 /// the version at the rail's top right, a 14 px MUTED word
@@ -2093,7 +1583,7 @@ static void drawVersion( GameWindow *window, WinInstanceData *instData )
 	words->draw( r.hi.x - tw, ( r.lo.y + r.hi.y - th ) / 2, UIStyle::MUTED, shadowColor() );
 }
 
-/// each window's look, its words in capitals, and no gadget tooltip (drawTooltip draws them)
+/// each window's look, its words in capitals, and no gadget tooltip
 static void dressMenu( void )
 {
 	parentMainMenu->winSetDrawFunc( drawMenu );
@@ -2115,15 +1605,12 @@ static void dressMenu( void )
 			GadgetButtonSetText( button, UIStyle::capitals( button->winGetText() ) );
 		}
 	}
-	// on the phone the leaving keys stand at the screen's top left, out of their frames: a window is
-	// hit only inside its parent, so each moves onto the menu's parent (layOutMenu shows the list's own)
-	if( touchMenu() )
-	{
-		GameWindow *leaving[] = { buttonExit, buttonSingleBack, buttonLoadReplayBack };
-		for( Int i = 0; i < (Int)ARRAY_SIZE( leaving ); ++i )
-			if( leaving[ i ] && leaving[ i ]->winGetParent() != parentMainMenu )
-				leaving[ i ]->winSetParent( parentMainMenu );
-	}
+	// the leaving keys stand at the screen's top left, out of their frames: a window is hit only inside
+	// its parent, so each moves onto the menu's parent (layOutMenu shows the list's own)
+	GameWindow *leaving[] = { buttonExit, buttonSingleBack, buttonLoadReplayBack };
+	for( Int i = 0; i < (Int)ARRAY_SIZE( leaving ); ++i )
+		if( leaving[ i ] && leaving[ i ]->winGetParent() != parentMainMenu )
+			leaving[ i ]->winSetParent( parentMainMenu );
 	// a side and a mission tile stay pushed while picked (showPicked); they answer on the press
 	GameWindow *picks[] = { buttonUSA, buttonGLA, buttonChina, buttonChallenge, buttonMods };
 	for( Int i = 0; i < (Int)ARRAY_SIZE( picks ); ++i )
@@ -2950,8 +2437,6 @@ WindowMsgHandledType MainMenuSystem( GameWindow *window, UnsignedInt msg,
 				showList( RAIL_LOAD );
 			else if( control == buttonSingleBack || control == buttonLoadReplayBack )
 				menuBack();
-			else if( control == buttonExit && panelOverRail() )
-				closePanel();		// the panel hides the rail: the leaving key goes up one first
 			else if( multiplayerLocked( control ) )
 				DEBUG_LOG(( "NOMULTIPLAYER: Multiplayer pressed, refused\n" ));
 			else if( control == buttonMultiPlayer )
@@ -2988,7 +2473,6 @@ WindowMsgHandledType MainMenuSystem( GameWindow *window, UnsignedInt msg,
 			{
 				TheCampaignManager->setCampaign( AsciiString::TheEmptyString );
 				railPanel = PANEL_MODS;
-				modsShown = 0;
 				layOutMenu();
 				startMenuFade();
 			}

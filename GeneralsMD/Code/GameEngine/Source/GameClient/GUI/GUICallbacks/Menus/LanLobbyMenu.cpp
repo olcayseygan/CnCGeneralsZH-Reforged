@@ -320,45 +320,6 @@ static void hostRoom( Int mode )
 	TheLAN->RequestGameCreate( UnicodeString(u""), FALSE );
 }
 
-/// the Missions picker's CO-OP: a room on TheCoopPick's mission (LanGameOptionsMenu spends the pick)
-static void hostCoopRoom( void )
-{
-	hostRoom( HOST_MODE_COOP );
-}
-
-/* MISSIONS, left of JOIN GAME as CREATE GAME stands right of it: the online hub's picker over the lobby.
-	 The master has no window for it, so it is made once on the panel the foot's keys sit on.
-	 ponytail: desktop only, a phone's foot row has no room left; a fourth key there when touch wants co-op */
-static GameWindow *buttonMissions = NULL;
-static const char *const MISSIONS_KEY = "LanLobbyMenu.wnd:ButtonMissions";
-
-static void makeMissionsKey( void )
-{
-	buttonMissions = NULL;
-	GameWindow *panel = TheWindowManager->winGetWindowFromId( NULL, NAMEKEY( "LanLobbyMenu.wnd:GadgetParent" ) );
-	if (panel == NULL || TouchUI_enabled())
-		return;
-	const NameKeyType id = NAMEKEY( MISSIONS_KEY );
-	buttonMissions = TheWindowManager->winGetWindowFromId( panel, id );		// the lobby's next init
-	if (buttonMissions == NULL)
-	{
-		WinInstanceData inst;
-		inst.init();
-		BitSet( inst.m_style, GWS_PUSH_BUTTON | GWS_MOUSE_TRACK );
-		inst.m_decoratedNameString = MISSIONS_KEY;
-		inst.m_id = (Int)id;
-		buttonMissions = TheWindowManager->gogoGadgetPushButton( panel, WIN_STATUS_ENABLED, 0, 0, 1, 1, &inst,
-			UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL, TRUE ), FALSE );
-		if (buttonMissions == NULL)
-			return;
-	}
-	GadgetButtonSetText( buttonMissions, TheGameText->fetch( "GUI:OnlineHubMissions" ) );
-	LobbyMenuKey( buttonMissions, FALSE );
-	LobbyPlaceOnBoard( buttonMissions, 928, 976, 1228, 1028 );
-	buttonMissions->winHide( FALSE );
-	buttonMissions->winBringToTop();
-}
-
 //external declarations of the Gadgets the callbacks can use
 NameKeyType listboxChatWindowID = NAMEKEY_INVALID;
 GameWindow *listboxChatWindow = NULL;
@@ -821,7 +782,6 @@ void LanLobbyMenuInit( WindowLayout *layout, void *userData )
 		placeLanTouchFoot();
 	}
 	initLanLook();
-	makeMissionsKey();
 
 	// Show Menu
 	layout->hide( FALSE );
@@ -1247,10 +1207,6 @@ WindowMsgHandledType LanLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 					AskGameMode( hostRoom, FALSE );
 
 				}//else if ( controlID == buttonHostID )
-				else if ( buttonMissions && controlID == buttonMissions->winGetWindowId() )
-				{
-					OpenLanMissionPicker( hostCoopRoom );
-				}
 				else if ( controlID == buttonClearID )
 				{
 					GadgetTextEntrySetText(textEntryPlayerName, UnicodeString::TheEmptyString);

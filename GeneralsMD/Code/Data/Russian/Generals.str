@@ -21529,10 +21529,6 @@ GUI:Mods
 "МОДЫ"
 END
 
-TOOLTIP:Mods
-"Direct Strike и Apocalypse."
-END
-
 TOOLTIP:Handicap
 "Пропорционально ослабляет этого игрока. При 50 процентах: половина здоровья и урона у юнитов и зданий, половина лечения, вдвое дольше постройка, исследования и перезарядка умений."
 END
@@ -22545,96 +22541,8 @@ GUI:LaneFrontTip
 "Фронт: наш натиск синий, их красный"
 END
 
-TOOLTIP:MainMenuSolo
-"Кампании, Испытание генералов и схватка с компьютером."
-END
-
-TOOLTIP:MainMenuMulti
-"Создать игру в локальной сети или войти в неё."
-END
-
 TOOLTIP:MainMenuMultiLocked
 "Обновите игру, чтобы играть по сети."
-END
-
-TOOLTIP:MainMenuOnline
-"Быстрая игра, свои комнаты и рейтинг."
-END
-
-TOOLTIP:MainMenuLoad
-"Продолжить сохранённую игру или посмотреть повтор."
-END
-
-TOOLTIP:MainMenuOptions
-"Экран, звук, управление, клавиши и язык."
-END
-
-TOOLTIP:MainMenuCredits
-"Те, кто создал игру и это издание."
-END
-
-TOOLTIP:MainMenuExit
-"Закрыть игру."
-END
-
-TOOLTIP:MainMenuUSA
-"Кампания США с любой миссии."
-END
-
-TOOLTIP:MainMenuGLA
-"Кампания ГЛА с любой миссии."
-END
-
-TOOLTIP:MainMenuChina
-"Кампания Китая с любой миссии."
-END
-
-TOOLTIP:MainMenuChallenge
-"Победите остальных генералов одного за другим."
-END
-
-TOOLTIP:MainMenuSkirmish
-"Матч против компьютера на любой карте и по вашим правилам."
-END
-
-TOOLTIP:MainMenuMods
-"Direct Strike или Apocalypse против компьютера."
-END
-
-TOOLTIP:MainMenuLoadGame
-"Продолжить с сохранения."
-END
-
-TOOLTIP:MainMenuReplay
-"Посмотреть записанный матч."
-END
-
-TOOLTIP:MainMenuGenerals
-"Оригинальная кампания 2003 года."
-END
-
-TOOLTIP:MainMenuZH
-"Кампания Zero Hour."
-END
-
-TOOLTIP:MainMenuMission
-"Начать кампанию с этой миссии."
-END
-
-TOOLTIP:MainMenuEasy
-"Враг послабее, чтобы освоить миссию."
-END
-
-TOOLTIP:MainMenuMedium
-"Миссия такая, какой её задумали."
-END
-
-TOOLTIP:MainMenuHard
-"Враг сильнее, и юнитов у него больше."
-END
-
-TOOLTIP:MainMenuBack
-"На уровень выше."
 END
 
 GUI:MainMenuMission
@@ -26271,10 +26179,6 @@ END
 
 GUI:GameModeDeathmatchFact
 "Очко за каждое убийство"
-END
-
-GUI:GameModeDeathmatchSeats
-"ОТ 2 ДО 8, ЛЮБЫЕ КОМАНДЫ"
 END
 
 GUI:DeathmatchTargetLabel

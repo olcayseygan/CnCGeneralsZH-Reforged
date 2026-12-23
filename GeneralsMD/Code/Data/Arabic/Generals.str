@@ -20989,10 +20989,6 @@ GUI:Mods
 "التعديلات"
 END
 
-TOOLTIP:Mods
-"وضعا Direct Strike و Apocalypse."
-END
-
 GUI:DirectStrikeMap
 "جزيرة عشوائية"
 END
@@ -21445,96 +21441,8 @@ OBJECT:ApocalypseZombiePlagueKing
 "ملك الطاعون"
 END
 
-TOOLTIP:MainMenuSolo
-"الحملات وتحدي الجنرالات والمناوشة ضد الكمبيوتر."
-END
-
-TOOLTIP:MainMenuMulti
-"استضف لعبة على شبكتك المحلية أو انضم إليها."
-END
-
 TOOLTIP:MainMenuMultiLocked
 "حدّث اللعبة للعب الجماعي."
-END
-
-TOOLTIP:MainMenuOnline
-"المباراة السريعة والغرف المخصصة والترتيب."
-END
-
-TOOLTIP:MainMenuLoad
-"تابع لعبة محفوظة أو شاهد إعادة."
-END
-
-TOOLTIP:MainMenuOptions
-"العرض والصوت والتحكم والاختصارات واللغة."
-END
-
-TOOLTIP:MainMenuCredits
-"من صنعوا اللعبة وهذا الإصدار."
-END
-
-TOOLTIP:MainMenuExit
-"إغلاق اللعبة."
-END
-
-TOOLTIP:MainMenuUSA
-"حملة الولايات المتحدة، من أي مهمة."
-END
-
-TOOLTIP:MainMenuGLA
-"حملة جيش التحرير، من أي مهمة."
-END
-
-TOOLTIP:MainMenuChina
-"حملة الصين، من أي مهمة."
-END
-
-TOOLTIP:MainMenuChallenge
-"اهزم الجنرالات الآخرين واحدًا تلو الآخر."
-END
-
-TOOLTIP:MainMenuSkirmish
-"مباراة ضد الكمبيوتر على أي خريطة وبقواعدك."
-END
-
-TOOLTIP:MainMenuMods
-"وضع Direct Strike أو Apocalypse ضد الكمبيوتر."
-END
-
-TOOLTIP:MainMenuLoadGame
-"تابع من لعبة محفوظة."
-END
-
-TOOLTIP:MainMenuReplay
-"شاهد مباراة مسجلة."
-END
-
-TOOLTIP:MainMenuGenerals
-"حملة 2003 الأصلية."
-END
-
-TOOLTIP:MainMenuZH
-"حملة Zero Hour."
-END
-
-TOOLTIP:MainMenuMission
-"ابدأ الحملة من هذه المهمة."
-END
-
-TOOLTIP:MainMenuEasy
-"عدو أضعف، لتعلم المهمة."
-END
-
-TOOLTIP:MainMenuMedium
-"المهمة بتصميمها الأصلي."
-END
-
-TOOLTIP:MainMenuHard
-"عدو أقوى بوحدات أكثر."
-END
-
-TOOLTIP:MainMenuBack
-"رجوع إلى القائمة السابقة."
 END
 
 GUI:MainMenuMission
@@ -25175,10 +25083,6 @@ END
 
 GUI:GameModeDeathmatchFact
 "كل قتل يمنح نقطة"
-END
-
-GUI:GameModeDeathmatchSeats
-"2 إلى 8، أي فرق"
 END
 
 GUI:DeathmatchTargetLabel

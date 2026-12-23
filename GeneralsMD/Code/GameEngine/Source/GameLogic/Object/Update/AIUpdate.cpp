@@ -2759,6 +2759,49 @@ Bool AIUpdateInterface::computePath( PathfindServicesInterface *pathServices, Co
 	return FALSE;
 }
 
+/** Airborne, and able to fly on: the attack path is a straight line. A truck that happens to pop into the
+	* air still needs to pathfind. */
+Bool AIUpdateInterface::attackPathFlies( void ) const
+{
+	return getObject()->isAboveTerrain() && (m_locomotorSet.getValidSurfaces() & LOCOMOTORSURFACE_AIR) != 0;
+}
+
+/// the point an attack path is searched towards: the victim, the nearer end of a bridge, or the ground at victimPos
+Coord3D AIUpdateInterface::attackPathTarget( const Object *victim, const Coord3D *victimPos ) const
+{
+	Coord3D target = victim ? *victim->getPosition() : *victimPos;
+	if (victim && victim->isKindOf(KINDOF_BRIDGE))
+	{
+		TBridgeAttackInfo info;
+		TheTerrainLogic->getBridgeAttackPoints(victim, &info);
+		const Real distSqr1 = ThePartitionManager->getDistanceSquared( getObject(), &info.attackPoint1, FROM_BOUNDINGSPHERE_3D );
+		const Real distSqr2 = ThePartitionManager->getDistanceSquared( getObject(), &info.attackPoint2, FROM_BOUNDINGSPHERE_3D );
+		target = distSqr2 < distSqr1 ? info.attackPoint2 : info.attackPoint1;
+	}
+	target.z = TheTerrainLogic->getLayerHeight( target.x, target.y, victim ? victim->getLayer() : LAYER_GROUND );
+	return target;
+}
+
+/** What computeAttackPath will ask the pathfinder for at this unit's turn in the queue, so the search can
+	* run ahead; FALSE when it will ask for something else.  A unit that comes to be in range by then answers
+	* without one and the search is thrown away. */
+Bool AIUpdateInterface::describeAttackPath( AttackPathRequest &request ) const
+{
+	if (!m_waitingForPath || !m_isAttackPath || m_isSafePath || m_isApproachPath)
+		return FALSE;
+	const Object *source = getObject();
+	const Weapon *weapon = source->getCurrentWeapon();
+	if (!weapon || weapon->isContactWeapon() || attackPathFlies())
+		return FALSE;
+	request.attacker = source;
+	request.locomotorSet = &m_locomotorSet;
+	request.victim = TheGameLogic->findObjectByID(m_requestedVictimID);
+	request.victimPos = attackPathTarget(request.victim, &m_requestedDestination);
+	request.weapon = weapon;
+	request.ignoredObstacle = getIgnoredObstacleID();
+	return TRUE;
+}
+
 //-------------------------------------------------------------------------------------------------
 /**
  * Invoke the pathfinder to compute a path to attack the current victim.
@@ -2780,24 +2823,11 @@ Bool AIUpdateInterface::computeAttackPath( PathfindServicesInterface *pathServic
 			return TRUE;
 		}
 	}
-	Bool landBound = FALSE;
-	// Note - if a truck happens to pop into the air and gets a move to command, it still
-	// needs to pathfind.  So only skip pathfinding for airborne things that can fly... jba.
-	if (!(m_locomotorSet.getValidSurfaces() & LOCOMOTORSURFACE_AIR))
-  {
-		landBound = TRUE;
-	}
-
 	Object* source = getObject();
 	if (!victim && !victimPos) 
 	{
 		//CRCDEBUG_LOG(("AIUpdateInterface::computeAttackPath() - victim is NULL\n"));
 		return FALSE;
-	}
-
-	PathfindLayerEnum victimLayer = LAYER_GROUND;
-	if (victim) {
-		victimLayer = victim->getLayer();
 	}
 
 	Weapon *weapon = source->getCurrentWeapon();
@@ -2878,34 +2908,9 @@ Bool AIUpdateInterface::computeAttackPath( PathfindServicesInterface *pathServic
 	}
 
 
-	Coord3D localVictimPos;
-	if (victim != NULL)
-	{
-		if (victim->isKindOf(KINDOF_BRIDGE)) 
-		{
-			TBridgeAttackInfo info;
-			TheTerrainLogic->getBridgeAttackPoints(victim, &info);
-			Real distSqr1 = ThePartitionManager->getDistanceSquared( source, &info.attackPoint1, FROM_BOUNDINGSPHERE_3D );
-			Real distSqr2 = ThePartitionManager->getDistanceSquared( source, &info.attackPoint2, FROM_BOUNDINGSPHERE_3D );
-			if (distSqr2<distSqr1) {
- 				localVictimPos = info.attackPoint2;
-			} else {
- 				localVictimPos = info.attackPoint1;
-			}
-		}
-		else
-		{
-			localVictimPos = *victim->getPosition();
-		}
-	}
-	else
-	{
-		localVictimPos = *victimPos;
-	}
+	Coord3D localVictimPos = attackPathTarget(victim, victimPos);
 
-	localVictimPos.z = TheTerrainLogic->getLayerHeight( localVictimPos.x, localVictimPos.y, victimLayer );
-
-	if (getObject()->isAboveTerrain() && !landBound)
+	if (attackPathFlies())
 	{
 		// for now, airborne objects don't pathfind
 		// build a trivial one-node path containing destination

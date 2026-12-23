@@ -1095,6 +1095,24 @@ struct PathClaim
 	UnsignedShort	m_weight;		///< in halves
 };
 
+/// what a unit asks findAttackPath for: somewhere it can shoot its victim, or the ground at victimPos, from
+struct AttackPathRequest
+{
+	const Object				*attacker;
+	const LocomotorSet	*locomotorSet;
+	const Object				*victim;					///< NULL when the target is a point on the ground
+	Coord3D							victimPos;
+	const Weapon				*weapon;
+	ObjectID						ignoredObstacle;
+
+	Bool isSameAs( const AttackPathRequest &other ) const
+	{
+		return attacker == other.attacker && victim == other.victim && weapon == other.weapon &&
+			ignoredObstacle == other.ignoredObstacle &&
+			victimPos.x == other.victimPos.x && victimPos.y == other.victimPos.y && victimPos.z == other.victimPos.z;
+	}
+};
+
 /**
  * The pathfinding services interface provides access to the 3 expensive path find calls:
  * findPath, findClosestPath, and findAttackPath.
@@ -1393,6 +1411,13 @@ protected:
 	void closeSearch( void );						///< hand back the lists of the main search that just ended
 	struct QueueServer;									///< processPathfindQueue's side of Pathfinder_servePathQueues
 	Bool serveQueuedRequest( PathRequestRing &ring, UnsignedInt now );	///< answer ring.front(); FALSE when its search stopped
+	struct AttackSearch;								///< one search for a place to shoot from, on scratch of its own
+	static void attackSearchJob( Int index, void *pathfinder );
+	AttackSearch &attackSearchFor( const AttackPathRequest &request );	///< its search, run by now, with the batch behind it when nobody had
+	void runAttackSearches( const AttackPathRequest &first );	///< search for first and the attack paths queued behind it, side by side
+	void noteAttackSearches( const AttackSearch *searches, Int count );	///< the counters a job may not touch
+	Path *buildAttackPath( const AttackSearch &search );
+	PathfindCell *stripBlockedCells( const Object *obj, LocomotorSurfaceTypeMask surfaces, PathfindCell *goalCell, Int radius, Bool centerInCell );
 	Path *findHierarchicalPath( Bool isHuman, const LocomotorSet& locomotorSet, const Coord3D *from, const Coord3D *to, Bool crusher, Bool preferRoads = false);	
 	Path *findClosestHierarchicalPath( Bool isHuman, const LocomotorSet& locomotorSet, const Coord3D *from, const Coord3D *to, Bool crusher, Bool preferRoads = false);	
 	Path *internal_findHierarchicalPath( Bool isHuman, const LocomotorSurfaceTypeMask locomotorSurface, const Coord3D *from, const Coord3D *to, Bool crusher, Bool closestOK, Int cellCap = 0, Bool preferRoads = false);	///< cellCap 0 searches every block
@@ -1420,15 +1445,16 @@ protected:
 	void adjustCoordToCell(Int cellX, Int cellY, Bool centerInCell, Coord3D &pos, PathfindLayerEnum layer);
 	Bool checkDestination(const Object *obj, Int cellX, Int cellY, PathfindLayerEnum layer, Int iRadius, Bool centerInCell);
 	Bool checkForMovement(const Object *obj, TCheckMovementInfo &info);
+	Bool findMovementBlockers(const Object *obj, TCheckMovementInfo &info);	///< checkForMovement without the counter, so a job may ask it
+	static Bool isCellPassable( Bool isCrusher, LocomotorSurfaceTypeMask acceptableSurfaces, const PathfindCell *cell, ObjectID ignoredObstacle );
 	Bool segmentIntersectsTallBuilding(const PathNode *curNode, PathNode *nextNode,  
 		ObjectID ignoreBuilding, Coord3D *insertPos1, Coord3D *insertPos2, Coord3D *insertPos3);	///< Return true if the straight line between the given points intersects a tall building.
 	Bool circleClipsTallBuilding(const Coord3D *from, const Coord3D *to, Real radius, ObjectID ignoreBuilding, Coord3D *adjustTo);	///< Return true if the circle at the end of the line between the given points intersects a tall building.
 
-	enum {NO_ATTACK=0};
 	Int examineNeighboringCells(PathfindCell *parentCell, PathfindCell *goalCell,
-										const LocomotorSet& locomotorSet, Bool isHumanPlayer, 
+										const LocomotorSet& locomotorSet, Bool isHumanPlayer,
 										Bool centerInCell, Int radius, const ICoord2D &startCellNdx,
-										const Object *obj, Int attackDistance);
+										const Object *obj);
 
  	Bool pathDestination( Object *obj, const LocomotorSet& locomotorSet, Coord3D *dest, 
 		PathfindLayerEnum layer, const Coord3D *groupDest);	///< Checks cost between given locations
@@ -1473,11 +1499,6 @@ protected:
 	void classifyUnitFootprint( Object *obj, Bool insert, Bool remove, Bool update );	/** Classify the cells under the given object If 'insert' is true, object is being added */
 	/// Convert world coordinate to array index
 	void worldToGrid( const Coord3D *pos, ICoord2D *cellIndex );
-
-	Bool evaluateCell(PathfindCell* newCell, PathfindCell *parentCell,
-									const LocomotorSet& locomotorSet, 
-									 Bool centerInCell, Int radius, 
-									 const Object *obj, Int attackDistance);
 
 	Path *buildActualPath( const Object *obj, LocomotorSurfaceTypeMask acceptableSurfaces, 
 		const Coord3D *fromPos, PathfindCell *goalCell, Bool center, Bool blocked );	///< Work backwards from goal cell to construct final path
@@ -1621,6 +1642,15 @@ private:
 	std::vector<bool>	m_isQueuedForPath;
 	Int						m_cumulativeCellsAllocated;
 	Int						m_queueCellBudget;		///< this frame's cells for the queue (Pathfinder_queueCellBudget), set each frame from the queue
+	Int						m_queueRequestsLeft;	///< requests this frame's cap still lets start
+
+	/* Attack paths are nine in ten of the cells a big battle searches, and one search has nothing to do
+		 with the next, so the queue runs them a batch at a time on the job pool and hands each unit its
+		 answer at its turn (attackSearchFor).  A batch is served whole, however few cells the frame has
+		 left, and nothing of it outlives the frame: a save never has to know. */
+	std::vector<AttackSearch> m_attackSearches;		///< the batch's scratch, made with the first one
+	Int						m_attackSearchCount;		///< searches in the running batch
+	Int						m_attackSearchesUnserved;	///< of those, the units whose turn has not come
 
 	/* The main cell search's state, kept here rather than on the stack so a search that runs out of
 		 the queue's cells for the frame can stop and carry on from the same cell next frame.  At most

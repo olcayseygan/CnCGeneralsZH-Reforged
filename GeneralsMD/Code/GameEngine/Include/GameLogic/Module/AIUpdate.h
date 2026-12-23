@@ -42,6 +42,7 @@
 
 class AIGroup;
 class AIStateMachine;
+struct AttackPathRequest;
 class AttackPriorityInfo;
 class CrowdCorridor;
 class DamageInfo;
@@ -487,11 +488,14 @@ public:
 private:
 	Bool computePath( PathfindServicesInterface *pathfinder, Coord3D *destination );	///< computes path to destination, returns false if no path
 	Bool computeAttackPath(PathfindServicesInterface *pathfinder,  const Object *victim, const Coord3D* victimPos );	///< computes path to attack the current target, returns false if no path
+	Bool attackPathFlies( void ) const;
+	Coord3D attackPathTarget( const Object *victim, const Coord3D *victimPos ) const;
 #ifdef ALLOW_SURRENDER
 	void doSurrenderUpdateStuff();
 #endif
 
 public:
+	Bool describeAttackPath( AttackPathRequest &request ) const;	///< the attack path its turn in the queue will ask for; FALSE for none
 	void doPathfind( PathfindServicesInterface *pathfinder ); 
 	void requestPath( Coord3D *destination, Bool isGoalDestination );	///< Queues a request to pathfind to destination.
 	void requestAttackPath( ObjectID victimID, const Coord3D* victimPos );	///< computes path to attack the current target, returns false if no path

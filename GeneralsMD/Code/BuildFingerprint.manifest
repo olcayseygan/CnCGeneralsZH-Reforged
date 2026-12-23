@@ -600,6 +600,7 @@ Data/Cinema/apoc_lookmap.txt
 Data/Cinema/aurorablast.txt
 Data/Cinema/aurorafog.txt
 Data/Cinema/blastcheck.txt
+Data/Cinema/capturelook.txt
 Data/Cinema/crowdfill.txt
 Data/Cinema/debristrails.txt
 Data/Cinema/debristrails3.txt
@@ -981,6 +982,7 @@ Data/Scenarios/c6atox.txt
 Data/Scenarios/c6atox2.txt
 Data/Scenarios/cambushdemo.txt
 Data/Scenarios/cambushtox.txt
+Data/Scenarios/capturelook.txt
 Data/Scenarios/cargocrash.txt
 Data/Scenarios/cdemotrap.txt
 Data/Scenarios/cgla6b.txt
@@ -1588,6 +1590,7 @@ GameEngine/Include/GameClient/CDCheck.h
 GameEngine/Include/GameClient/CameraBoundary.h
 GameEngine/Include/GameClient/CameraScrollClock.h
 GameEngine/Include/GameClient/CampaignManager.h
+GameEngine/Include/GameClient/CaptureLook.h
 GameEngine/Include/GameClient/ChallengeGenerals.h
 GameEngine/Include/GameClient/ChromaKeyboard.h
 GameEngine/Include/GameClient/CinemaDirector.h
@@ -2250,6 +2253,7 @@ GameEngine/Source/GameClient/AircraftCrash.cpp
 GameEngine/Source/GameClient/AircraftEffects.cpp
 GameEngine/Source/GameClient/AllyViews.cpp
 GameEngine/Source/GameClient/BuildCard.cpp
+GameEngine/Source/GameClient/CaptureLook.cpp
 GameEngine/Source/GameClient/ChromaKeyboard.cpp
 GameEngine/Source/GameClient/CinemaDirector.cpp
 GameEngine/Source/GameClient/Color.cpp
@@ -3346,6 +3350,7 @@ Libraries/Source/WWVegas/WW3D2/bwrender.cpp
 Libraries/Source/WWVegas/WW3D2/bwrender.h
 Libraries/Source/WWVegas/WW3D2/camera.cpp
 Libraries/Source/WWVegas/WW3D2/camera.h
+Libraries/Source/WWVegas/WW3D2/captureshader.h
 Libraries/Source/WWVegas/WW3D2/classid.h
 Libraries/Source/WWVegas/WW3D2/collect.cpp
 Libraries/Source/WWVegas/WW3D2/collect.h

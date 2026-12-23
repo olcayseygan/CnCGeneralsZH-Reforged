@@ -1,0 +1,12 @@
+# Scenarios/capturelook.txt on Golden Oasis: both buildings from a corner, barracks back right,
+# derrick front left. Seconds are logic frames over 30 (1170 1290 1440 1575 1600 1612 1640 1690).
+30.0    cut     2332 3275 0.79 150 0
+39.0    shot
+43.0    shot
+48.0    shot
+52.5    shot
+53.333  shot
+53.733  shot
+54.667  shot
+56.333  shot
+60.0    end

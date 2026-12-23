@@ -18,6 +18,7 @@
 // Modified 2026 by İlyas Akın for the macOS/Linux port; see NOTICE.md and the git history.
 
 #include "ffshader.h"
+#include "captureshader.h"
 #include "ffvertex.h"
 #include "sdl3target.h"
 
@@ -456,6 +457,9 @@ static bool generate_combiners(const CombinerDescription & description,
 			if (effect == DRAW_EFFECT_DISSOLVE || effect == DRAW_EFFECT_DISSOLVE_CLIP) {
 				hlsl += DISSOLVE_SAMPLING;
 			}
+			if (effect == DRAW_EFFECT_CAPTURE) {
+				hlsl += CAPTURE_SAMPLING;
+			}
 		}
 		if (fire != FIRE_LOOK_NONE) {
 			hlsl += FIRE_LOOK_SAMPLING;
@@ -605,7 +609,8 @@ static bool generate_combiners(const CombinerDescription & description,
 		"    current = effect_revealed(current, input.Position);\n",
 		"    current = effect_cloak_shadow(current, input.Position);\n",
 		"    current = effect_dissolve(current, input.Position, 1.0);\n",
-		"    current = effect_dissolve(current, input.Position, 0.0);\n"
+		"    current = effect_dissolve(current, input.Position, 0.0);\n",
+		"    current = effect_capture(current, input.Position);\n"
 	};
 	hlsl += effect_calls[effect];
 

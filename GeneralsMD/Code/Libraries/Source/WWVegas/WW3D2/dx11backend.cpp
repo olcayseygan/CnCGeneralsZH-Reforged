@@ -234,6 +234,7 @@ DX11BackendClass::DX11BackendClass()
 	, ProgramsCompiledOffFrame(0)
 	, LongestOffFrameMilliseconds(0.0)
 	, DrawsWaitedForProgram(0)
+	, DrawEffectHeldBack(false)
 	, ShaderCacheChanged(false)
 	, ShippedPrograms(0)
 	, LastShaderCacheSave(0)
@@ -2091,18 +2092,20 @@ void DX11BackendClass::Set_Hemi_Ambient(bool hemi)
 	}
 }
 
-/** An opaque fixed-function draw into the scene's own target, under no other look: blended, the
+/** An opaque fixed-function draw into the scene's own target, under no look but a capture's, whose
+		building keeps its own flag lit until the plates reach it: blended, the
 		stripe would add light behind a fading or cloaked body, and a mirror, a portrait or the sun's
 		map has no bloom to feed.  Like Additive_Glow it wants the half float scene (a gain off one)
 		and not Classic, whose picture is -d3d9's (SoftParticlesAllowed carries that setting). */
 bool DX11BackendClass::Team_Glow() const
 {
-	return TeamGlow && AdditiveGain != 1.0f && SoftParticlesAllowed
+	const unsigned effect = Draw_Effect();
+	return (effect == DRAW_EFFECT_NONE || effect == DRAW_EFFECT_CAPTURE)
+		&& TeamGlow && AdditiveGain != 1.0f && SoftParticlesAllowed
 		&& !ShadowMapBound && CurrentTarget == NULL
 		&& VertexProgram == ENGINE_SHADER_NONE && PixelProgram == ENGINE_SHADER_NONE
 		&& (VertexFormat & D3DFVF_XYZRHW) == 0
-		&& RenderStates.Get_Render_State(D3DRS_ALPHABLENDENABLE) == FALSE
-		&& Draw_Effect() == DRAW_EFFECT_NONE;
+		&& RenderStates.Get_Render_State(D3DRS_ALPHABLENDENABLE) == FALSE;
 }
 
 /** A unit's opaque fixed-function draw, a mirror and a filter's target included so a unit keeps one
@@ -2258,7 +2261,7 @@ unsigned DX11BackendClass::Draw_Effect() const
 {
 	// A map tree's canopy and leaves are vertex and combiner flags (Tree_Draw), not a look, and a
 	// unit's contrast is a combiner flag (Unit_Contrast).
-	if (Is_Tree_Draw(DrawEffect) || DrawEffect == DRAW_EFFECT_UNIT) {
+	if (DrawEffectHeldBack || Is_Tree_Draw(DrawEffect) || DrawEffect == DRAW_EFFECT_UNIT) {
 		return DRAW_EFFECT_NONE;
 	}
 	// The cloak's shadow is the one look the sun's map takes, and the only place it is drawn.
@@ -4108,6 +4111,22 @@ bool DX11BackendClass::Draws_Instanced() const
 		&& element_count + INSTANCE_ROWS <= VS_4_0_INPUTS;
 }
 
+/** An object drawn plain for the half second its look compiles is better than one gone from the picture.
+		A draw wearing no look has nothing to leave out, and waits as before. */
+bool DX11BackendClass::Resolve_Without_Effect(Pipeline & pipeline)
+{
+	if (Draw_Effect() == DRAW_EFFECT_NONE) {
+		++DrawsWaitedForProgram;
+		return false;
+	}
+	DrawEffectHeldBack = true;
+	PipelineChanged = true;
+	const bool resolved = Resolve(pipeline);
+	DrawEffectHeldBack = false;
+	PipelineChanged = true;		// the next draw asks for its look again
+	return resolved;
+}
+
 bool DX11BackendClass::Resolve(Pipeline & pipeline)
 {
 	// Nothing either description is built from has been set since the last draw resolved.  Alpha to
@@ -4217,8 +4236,7 @@ bool DX11BackendClass::Resolve(Pipeline & pipeline)
 		if (pending != PendingPipelines.end()) {
 			Take_Off_Frame_Programs();
 			if (!Program_Settled(pending->second.first) || !Program_Settled(pending->second.second)) {
-				++DrawsWaitedForProgram;
-				return false;
+				return Resolve_Without_Effect(pipeline);
 			}
 			PendingPipelines.erase(pending);
 		}
@@ -4285,8 +4303,7 @@ bool DX11BackendClass::Resolve(Pipeline & pipeline)
 			&& (!vertex_missing || Queue_Off_Frame(vertex_hash, vertex_hlsl, "ffvertex", VERTEX_PROFILE, 0))
 			&& (!pixel_missing || Queue_Off_Frame(pixel_hash, pixel_hlsl, "ffshader", pixel_profile, pixel_flags))) {
 			PendingPipelines[key] = std::make_pair(vertex_hash, pixel_hash);
-			++DrawsWaitedForProgram;
-			return false;
+			return Resolve_Without_Effect(pipeline);
 		}
 	}
 	if (!Compile_Program(vertex_hlsl, "ffvertex", VERTEX_PROFILE, vertex_code)

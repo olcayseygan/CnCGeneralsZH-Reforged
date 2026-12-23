@@ -26965,6 +26965,18 @@ GUI:SoloAodBoss
 "Un boss mène chaque cinquième vague."
 END
 
+GUI:SoloKothTake
+"Toute infanterie peut prendre le bâtiment de la colline, rien ne peut le détruire."
+END
+
+GUI:SoloKothScore
+"L'équipe qui le tient marque un point par seconde."
+END
+
+GUI:SoloKothWin
+"Gagne qui atteint l'objectif d'abord, ou mène à la fin du temps. À égalité, la partie continue."
+END
+
 GUI:SoloForTwo
 "À deux"
 END

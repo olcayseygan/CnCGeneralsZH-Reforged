@@ -1468,6 +1468,29 @@ IRegion2D homeBarGround( GameWindow *pane, Int hostMode, UnsignedInt since, Home
 	return bar;
 }
 
+void homeStandingBar( GameWindow *pane, const IRegion2D &head, Int fadeTop, Int fadeFoot, const Image *art, Int hostMode )
+{
+	enum { HEAD_DARK = 220, HEAD_FADE = 48 };
+	static const Color GROUND = GameMakeColor( 5, 7, 16, 255 );
+	IRegion2D ground = head, fade = head, shade = head;
+	ground.hi.y = TheDisplay->getHeight();
+	homeFill( ground, GROUND );
+	homeCell( pane, ground, NULL );
+	if (art)
+		UIStyle::coverImage( art, head.lo.x, head.lo.y, head.hi.x - head.lo.x, head.hi.y - head.lo.y );
+	else
+		DrawGameModePicture( hostMode, head );
+	fade.lo.y = fadeTop;
+	fade.hi.y = fadeFoot;
+	homeFade( fade, 0, 255, FALSE, GROUND );
+	fade.lo.y = fadeFoot;
+	fade.hi.y = head.hi.y;
+	homeFill( fade, GROUND );
+	shade.hi.y = shade.lo.y + homePx( (Real)HEAD_FADE );
+	homeFade( shade, HEAD_DARK, 0, FALSE );
+	UIStyle::litLine( head.lo.x, head.lo.y, homePx( 2.0f ), ground.hi.y - head.lo.y, UIStyle::EDGE );
+}
+
 void homeBarFold( GameWindow *pane, const IRegion2D &bar, HomePress close )
 {
 	if (TouchUI_enabled())

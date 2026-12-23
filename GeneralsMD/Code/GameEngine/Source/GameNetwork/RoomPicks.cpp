@@ -1,0 +1,204 @@
+/*
+**	Command & Conquer Generals Zero Hour(tm)
+**	Copyright 2025 Electronic Arts Inc.
+**
+**	This program is free software: you can redistribute it and/or modify
+**	it under the terms of the GNU General Public License as published by
+**	the Free Software Foundation, either version 3 of the License, or
+**	(at your option) any later version.
+**
+**	This program is distributed in the hope that it will be useful,
+**	but WITHOUT ANY WARRANTY; without even the implied warranty of
+**	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+**	GNU General Public License for more details.
+**
+**	You should have received a copy of the GNU General Public License
+**	along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+// FILE: RoomPicks.cpp ////////////////////////////////////////////////////////////////////////////
+
+#include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+
+#include "GameNetwork/RoomPicks.h"
+
+#include "Common/PlayerTemplate.h"
+#include "GameClient/DirectStrikeLayout.h"
+#include "GameNetwork/GameInfo.h"
+#include "GameNetwork/GUIUtil.h"
+#include "GameNetwork/GameSpy/LobbyUtils.h"
+
+/// a skirmish has nobody to send its options to, so no length to keep them under
+static Bool isSkirmish( const GameInfo *game )
+{
+	return game == TheSkirmishGameInfo;
+}
+
+Int RoomModeOf( const GameInfo *game )
+{
+	if (game->getCoopKind() > 0)
+		return HOST_MODE_COOP;
+	const Int made = LobbyMapMode( game->getMap() );
+	return made != HOST_MODE_CLASSIC ? made : game->getDeathmatchTarget() > 0 ? HOST_MODE_DEATHMATCH
+		: game->getCaptain() ? HOST_MODE_ONE_FLAG : game->getSmallMap() ? HOST_MODE_NOMAD : HOST_MODE_CLASSIC;
+}
+
+Bool RoomColorIsFree( const GameInfo *game, Int seat, Int color )
+{
+	for (Int other = 0; color >= 0 && other < MAX_SLOTS; ++other)
+		if (other != seat && game->getConstSlot( other )->getColor() == color)
+			return FALSE;
+	return TRUE;
+}
+
+Bool RoomSpotIsFree( const GameInfo *game, Int seat, Int spot )
+{
+	for (Int other = 0; spot >= 0 && other < MAX_SLOTS; ++other)
+		if (other != seat && game->getConstSlot( other )->getStartPos() == spot)
+			return FALSE;
+	return TRUE;
+}
+
+Bool RoomPickColor( GameInfo *game, Int seat, Int color )
+{
+	GameSlot *slot = game->getSlot( seat );
+	if (color == slot->getColor() || !RoomColorIsFree( game, seat, color ))
+		return FALSE;
+	slot->setColor( color );
+	if (game->amIHost())
+		CaptainSyncTeam( game, seat );
+	return TRUE;
+}
+
+Bool RoomPickTeam( GameInfo *game, Int seat, Int team )
+{
+	GameSlot *slot = game->getSlot( seat );
+	if (team == slot->getTeamNumber())
+		return FALSE;
+	if (!game->amIHost())
+	{
+		slot->setTeamNumber( team );
+		return TRUE;
+	}
+	RoomSeatToTeam( game, seat, team );
+	CaptainSyncAllTeams( game );
+	return TRUE;
+}
+
+Bool RoomPickArmy( GameInfo *game, Int seat, Int playerTemplate )
+{
+	GameSlot *slot = game->getSlot( seat );
+	const Int before = slot->getPlayerTemplate();
+	if (playerTemplate == before)
+		return FALSE;
+	slot->setPlayerTemplate( playerTemplate );
+	if (before == PLAYERTEMPLATE_OBSERVER || playerTemplate == PLAYERTEMPLATE_OBSERVER)
+	{
+		RoomPickColor( game, seat, -1 );
+		RoomPickTeam( game, seat, -1 );
+		slot->setStartPos( -1 );
+	}
+	if (game->amIHost())
+		CaptainSyncTeam( game, seat );
+	return TRUE;
+}
+
+Bool RoomPickStart( GameInfo *game, Int seat, Int spot )
+{
+	GameSlot *slot = game->getSlot( seat );
+	if (spot == slot->getStartPos())
+		return FALSE;
+	// a Direct Strike seat, open or a computer's: the host takes it, a guest only asks
+	const Bool lane = spot >= 0 && IsDirectStrikeMap( game->getMap() );
+	if (lane ? game->amIHost() && !DirectStrikeTakeSeat( game, seat, spot ) : !RoomSpotIsFree( game, seat, spot ))
+		return FALSE;
+	if (!lane)
+		slot->setStartPos( spot );
+	if (game->amIHost())
+		CaptainSyncTeam( game, seat );
+	return TRUE;
+}
+
+Bool RoomPickHandicap( GameInfo *game, Int seat, Int percent )
+{
+	GameSlot *slot = game->getSlot( seat );
+	if (percent == slot->getHandicap())
+		return FALSE;
+	if (!game->amIHost())
+		return TRUE;
+	if (isSkirmish( game ))
+	{
+		slot->setHandicap( percent );
+		return TRUE;
+	}
+	if (!ApplyHandicapRequest( game, slot, percent ))
+		return FALSE;
+	CaptainSyncTeam( game, seat );
+	return TRUE;
+}
+
+Bool RoomPickPersona( GameInfo *game, Int seat, Int persona )
+{
+	GameSlot *slot = game->getSlot( seat );
+	const Int before = slot->getAIPersonality();
+	if (persona == before)
+		return FALSE;
+	slot->setAIPersonality( persona );
+	// options past the budget come back empty and are never sent: nobody else would have the pick
+	if (isSkirmish( game ) || !GameInfoToAsciiString( game ).isEmpty())
+		return TRUE;
+	slot->setAIPersonality( before );
+	return FALSE;
+}
+
+Bool RoomPickOccupant( GameInfo *game, Int seat, Int pick )
+{
+	GameSlot *slot = game->getSlot( seat );
+	if (!slot->isHuman() && SlotPickOf( slot ) == pick)
+		return FALSE;
+	const Int team = slot->getTeamNumber();
+	SlotApplyPick( slot, pick );
+	slot->setTeamNumber( team );
+	return TRUE;
+}
+
+Int RoomLaneOf( const GameInfo *game, Int seat )
+{
+	Int seatOf[ DSLOBBY_SEATS ], slotAt[ DSLOBBY_SEATS ];
+	DirectStrikeSeats( game, seatOf, slotAt );
+	return seat < DSLOBBY_SEATS ? seatOf[ seat ] : -1;
+}
+
+Bool RoomFitMode( GameInfo *game )
+{
+	const Bool alone = isSkirmish( game );
+	Bool changed = FALSE;
+	switch (RoomModeOf( game ))
+	{
+		case HOST_MODE_DIRECT_STRIKE:
+			changed = FitDirectStrikeRoom( game );
+			return FitRandomMapToRoom( game ) || changed;
+		// a new map clears the start spots, which these two deal out again
+		case HOST_MODE_APOCALYPSE:
+		{
+			const Int seats = alone ? APOCALYPSE_SKIRMISH_SEATS : APOCALYPSE_SEATS;
+			changed = FitApocalypseRoom( game, seats );
+			changed = FitRandomMapToRoom( game ) || changed;
+			return FitApocalypseRoom( game, seats ) || changed;
+		}
+		case HOST_MODE_AOD:
+		{
+			const Int seats = alone ? AOD_SKIRMISH_SEATS : AOD_SEATS;
+			changed = FitAodRoom( game, seats );
+			changed = FitRandomMapToRoom( game ) || changed;
+			return FitAodRoom( game, seats ) || changed;
+		}
+		case HOST_MODE_KOTH:
+			changed = FitKothRoom( game );
+			return FitRandomMapToRoom( game ) || changed;
+		default:
+			changed = FitSmallMapRoom( game );
+			changed = FitDeathmatchRoom( game ) || changed;
+			return FitRandomMapToRoom( game ) || changed;
+	}
+}

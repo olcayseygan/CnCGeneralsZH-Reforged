@@ -1138,12 +1138,12 @@ Int countMapListMaps( Bool useSystemMaps, Bool isMultiplayer, Int minPlayers )
 	return count;
 }
 
-std::vector<AsciiString> mapsOffered( Bool useSystemMaps, Int minPlayers )
+std::vector<AsciiString> mapsOffered( Bool useSystemMaps, Int minPlayers, Bool isMultiplayer )
 {
 	const AsciiString mapDir = mapListDir(useSystemMaps);
 	std::vector<MapCache::const_iterator> offered;
 	for (MapCache::const_iterator it = TheMapCache->begin(); it != TheMapCache->end(); ++it)
-		if (mapListOffers(it->first, it->second, mapDir, TRUE, minPlayers))
+		if (mapListOffers(it->first, it->second, mapDir, isMultiplayer, minPlayers))
 			offered.push_back(it);
 	std::sort(offered.begin(), offered.end(), []( MapCache::const_iterator a, MapCache::const_iterator b ) {
 		if (a->second.m_numPlayers != b->second.m_numPlayers)

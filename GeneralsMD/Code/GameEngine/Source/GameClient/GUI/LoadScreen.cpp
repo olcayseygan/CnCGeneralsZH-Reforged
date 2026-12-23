@@ -733,35 +733,20 @@ void LoadScreenBoard::touchLines( Int &left, Int &right, Int &top, Int &bottom, 
 	lineHeight = max( 32, min( 56, ( bottom - top - gaps ) / count ) );		// eight alone with their gaps fit at 32
 }
 
-/** Tip n of the board's tips (GUI:LoadTip1, GUI:LoadTip2, ..., or a mode's own); exists says whether
-	* there is one.  A mode's tip that names a span takes it on the wall clock at the match's speed, so
-	* it says what the player will see at any speed. */
-UnicodeString LoadScreenBoard::tipText( Int number, Bool *exists ) const
+UnicodeString LoadScreenTip( const char *tips, Int number )
 {
-	if( m_tipKey == NULL )
-	{
-		if( exists )
-			*exists = FALSE;
-		return UnicodeString::TheEmptyString;
-	}
 	AsciiString label;
-	label.format( "%s%d", m_tipKey, number );
-	// probed first: the count runs one past the last tip, and fetching that one logs it as missing text
-	const Bool there = UIStyle::hasText( label.str() );
-	if( exists )
-		*exists = there;
-	if( !there )
-		return UnicodeString::TheEmptyString;
+	label.format( "%s%d", tips, number );
 	UnicodeString words = TheGameText->fetch( label );
 	Int seconds = -1;
-	if( strcmp( m_tipKey, "GUI:LoadTipDirectStrike" ) == 0 )
+	if( strcmp( tips, "GUI:LoadTipDirectStrike" ) == 0 )
 	{
 		if( number == 1 )
 			seconds = boardDirectStrikeSeconds( DIRECTSTRIKE_TICK_FRAMES );
 		else if( number == 2 )
 			seconds = boardDirectStrikeSeconds( DIRECTSTRIKE_LIFESPAN_FRAMES );
 	}
-	else if( strcmp( m_tipKey, "GUI:LoadTipApocalypse" ) == 0 )
+	else if( strcmp( tips, "GUI:LoadTipApocalypse" ) == 0 )
 	{
 		if( number == 2 )
 			seconds = LoadScreen_wallSeconds( APOCALYPSE_TELEGRAPH_SECONDS, GAME_SPEED_PERCENT );
@@ -775,6 +760,20 @@ UnicodeString LoadScreenBoard::tipText( Int number, Bool *exists ) const
 		words = formatted;
 	}
 	return words;
+}
+
+/** Tip n of the board's tips (GUI:LoadTip1, GUI:LoadTip2, ..., or a mode's own); exists says whether
+	* there is one. */
+UnicodeString LoadScreenBoard::tipText( Int number, Bool *exists ) const
+{
+	AsciiString label;
+	if( m_tipKey )
+		label.format( "%s%d", m_tipKey, number );
+	// probed first: the count runs one past the last tip, and fetching that one logs it as missing text
+	const Bool there = m_tipKey && UIStyle::hasText( label.str() );
+	if( exists )
+		*exists = there;
+	return there ? LoadScreenTip( m_tipKey, number ) : UnicodeString::TheEmptyString;
 }
 
 /** The starting money as the header and the rules say it. */

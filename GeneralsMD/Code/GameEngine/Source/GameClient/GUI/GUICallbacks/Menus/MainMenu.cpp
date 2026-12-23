@@ -75,6 +75,7 @@
 #include "GameClient/MapUtil.h"
 #include "GameClient/Shell.h"
 #include "GameClient/ShellHooks.h"
+#include "GameClient/SkirmishRoom.h"
 #include "GameClient/KeyDefs.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GadgetStaticText.h"
@@ -128,12 +129,6 @@ static GameWindow *buttonCompressTest = NULL;
 void DoCompressTest( void );
 #endif // TEST_COMPRESSION
 #endif
-
-extern Bool skirmishDirectStrike;
-extern Bool skirmishApocalypse;
-extern Bool skirmishAod;
-extern Bool skirmishKoth;
-extern Bool skirmishDeathmatch;
 
 // window pointers --------------------------------------------------------------------------------
 static GameWindow *parentMainMenu = NULL;
@@ -357,11 +352,7 @@ static void enterSkirmishRoom( Int mode )
 {
 	if( campaignSelected || buttonPushed )
 		return;
-	skirmishDirectStrike = mode == HOST_MODE_DIRECT_STRIKE;
-	skirmishApocalypse = mode == HOST_MODE_APOCALYPSE;
-	skirmishAod = mode == HOST_MODE_AOD;
-	skirmishKoth = mode == HOST_MODE_KOTH;
-	skirmishDeathmatch = mode == HOST_MODE_DEATHMATCH;
+	SkirmishRoomSetMode( mode );
 	buttonPushed = TRUE;
 	campaignSelected = TRUE;
 #ifdef _CAMPEA_DEMO

@@ -23,9 +23,12 @@
 // card, or the page with its tabs Players, Map and Rules.  One thing is open at a time; a click beside it or Escape
 // closes it, and the next one folds the bar.
 //
+// A skirmish's bar stands at its page's right for good, on the menu board, and the map and the rules stand beside it:
+// the page draws them into the panel's own pane, with the panel's pieces, so what opens covers them.
+//
 // The panel reads a GameInfo and RoomPanelFacts, what the GameInfo cannot say, and knows nothing of who runs the
-// room.  A pick for one seat goes out through RoomPanelActions; a rule, the map or a new division of the seats the
-// panel sets on the GameInfo itself and then calls changed.
+// room.  It sets every pick on the GameInfo itself (RoomPicks.h) and tells its owner afterwards: a host's change
+// through changed, a guest's wish through ask.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 #pragma once
@@ -36,13 +39,15 @@
 #include "Lib/BaseType.h"
 #include "Common/UnicodeString.h"
 #include "GameNetwork/GameInfo.h"
+#include "GameNetwork/GUIUtil.h"
 
 class GameWindow;
 
 struct RoomPanelFacts
 {
 	GameInfo *game;
-	UnicodeString name;							///< the room's own, empty on a LAN
+	Bool isSkirmish;								///< nobody but the player: the bar that stands
+	UnicodeString name;							///< the room's own, empty on a LAN; a skirmish's map or mode
 	UnicodeString mode;							///< the mode's name
 	Int hostMode;										///< and its HostGameMode, for the painting
 	UnicodeString server;						///< the server's city, empty without one
@@ -54,29 +59,26 @@ struct RoomPanelFacts
 	Bool rulesFixed;								///< it counts for the record: of the rules only the cash is the host's
 	Bool seatOpen;									///< the local seat may still be changed: not ready yet, and the map is here or comes
 	Bool keyLive;										///< START or READY answers
+	Bool hasPresets;								///< a skirmish of this mode has PRESETS where a room has LEAVE
+	UnicodeString goLine;						///< under a skirmish's START
 
 	RoomPanelFacts();
 };
 
 struct RoomPanelActions
 {
-	void (*changed)( void );
-	void (*army)( Int seat, Int playerTemplate );
-	void (*color)( Int seat, Int color );
-	void (*team)( Int seat, Int team );
-	void (*start)( Int seat, Int spot );
-	void (*handicap)( Int seat, Int percent );
-	void (*persona)( Int seat, Int persona );
-	void (*occupant)( Int seat, Int pick );			///< SlotApplyPick's: a computer, open or closed.  A human there is out
-	void (*sit)( Int seat );										///< the local player onto an empty seat
+	void (*changed)( Bool isAnew );							///< the host's game is another one; anew, everybody has to be ready again
+	void (*ask)( const char *field, Int value );		///< a guest's pick for his own seat, the host's to grant
+	void (*kick)( Int seat );										///< the player there is about to lose it
 	void (*go)( void );													///< START or READY
-	void (*leave)( void );
+	void (*leave)( void );											///< LEAVE ROOM; a skirmish's PRESETS
 	void (*folded)( void );											///< the player folded the bar
 	// NULL where nobody has an account
 	void (*invite)( void );
 	void (*profile)( Int seat );
 	void (*message)( Int seat );
 	void (*befriend)( Int seat );
+	void (*page)( GameWindow *pane );						///< a skirmish's: draws what stands beside the bar
 };
 
 /// the bar slides in under that window (NULL: over everything); actions live as long as it
@@ -89,6 +91,14 @@ void roomPanelTick( const RoomPanelFacts &facts );
 Bool roomPanelEscape( void );
 /// something is open beside the bar, for what stands under it
 Bool roomPanelBusy( void );
+/// that seat's card opens, as a press on the seat does
+void roomPanelShowSeat( Int seat );
+
+/// for RoomPanelActions::page: the map card with its search field and list, the rules card in its groups, and rules
+/// one under another from left and top in a box
+void roomPanelMaps( const IRegion2D &box );
+void roomPanelRules( const IRegion2D &box );
+void roomPanelRuleRows( const IRegion2D &box, const std::vector<RoomRule> &rules, Real left, Real wide, Real top );
 
 /// what a click on a map's start spot does for the seats a player has a say over (the local one, a host's computers):
 /// the seat there gives it up and the next takes it, or an empty one goes to the first who has none.  The picks to

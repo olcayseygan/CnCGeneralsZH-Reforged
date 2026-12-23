@@ -310,10 +310,6 @@ TOUCH_NETWORK_RULES = [[GAME_SPEED_DROPDOWN, CASH, PEACE], [PILE, TECH, SUPERWEA
 TOUCH_LAN_RULES = TOUCH_NETWORK_RULES + [[EXTREME_AI[0], AI_SURRENDER[0], FEARLESS_AI[0]]]
 
 ROOMS = {
-    "SkirmishGameOptionsMenu": dict(container="SubParent", rule="Line", title="StaticTextTitle",
-                                    columns=SEAT_COLUMNS, rules=SKIRMISH_GRID, core_rules=CORE_SKIRMISH_GRID,
-                                    modal_cols=(MODAL_ECONOMY, MODAL_COMBAT_SKIRMISH, MODAL_AI),
-                                    seat_rows=SEAT_ROWS, touch_rules=TOUCH_SKIRMISH_RULES),
     "LanGameOptionsMenu": dict(container="GadgetParent", rule="LINE", title="StaticTextTitle",
                                columns=SEAT_COLUMNS, rules=LAN_GRID, core_rules=CORE_NETWORK_GRID,
                                modal_cols=(MODAL_ECONOMY, MODAL_COMBAT_LAN, MODAL_AI),

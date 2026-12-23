@@ -38,6 +38,7 @@
 
 #include "Common/PlayerTemplate.h"
 #include "Common/BattleHonors.h"
+#include "Common/SkirmishBattleHonors.h"
 #include "Common/CustomMatchPreferences.h"
 #include "Common/GameSpyMiscPreferences.h"
 #include "Common/FileSystem.h"
@@ -302,6 +303,11 @@ void BattleHonorTooltip(GameWindow *window,
 		TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonors") );
 		return;
 	}
+	BattleHonorShowTooltip( battleHonor, extraValue );
+}
+
+void BattleHonorShowTooltip( Int battleHonor, Int extraValue )
+{
 	Real tooltipWidth = 1.5f;
 	if (BitTest(battleHonor, BATTLE_HONOR_NOT_GAINED))
 	{
@@ -453,7 +459,7 @@ void ResetBattleHonorInsertion(void)
 {
 	rowsToSkip = 0;
 }
-void InsertBattleHonor(GameWindow *list, const Image *image, Bool enabled, Int itemData, Int& row, Int& column, UnicodeString text = UnicodeString::TheEmptyString, Int extra = 0)
+void InsertBattleHonor(GameWindow *list, const Image *image, Bool enabled, Int itemData, Int& row, Int& column, UnicodeString text, Int extra)
 {
 	// one scale for both axes.  Taken per axis, a 5120x1440 screen stretched the honor badge 6.4
 	// wide and 2.4 tall and the medal came out an oval.

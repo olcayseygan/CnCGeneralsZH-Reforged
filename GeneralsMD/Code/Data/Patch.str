@@ -11860,6 +11860,18 @@ GUI:SoloAodBoss
 "Every fifth wave has a boss at its head."
 END
 
+GUI:SoloKothTake
+"Any infantry can take the building on the hill, and nothing can destroy it."
+END
+
+GUI:SoloKothScore
+"The team that holds it scores a point every second."
+END
+
+GUI:SoloKothWin
+"Reach the target first, or be ahead when the time runs out. A tie plays on."
+END
+
 GUI:SoloForTwo
 "For two"
 END

@@ -25453,6 +25453,18 @@ GUI:SoloAodBoss
 "Jede fünfte Welle führt ein Boss an."
 END
 
+GUI:SoloKothTake
+"Jede Infanterie kann das Gebäude auf dem Hügel einnehmen, zerstören kann es nichts."
+END
+
+GUI:SoloKothScore
+"Das Team, das es hält, bekommt jede Sekunde einen Punkt."
+END
+
+GUI:SoloKothWin
+"Es gewinnt, wer zuerst das Ziel erreicht oder bei Zeitende führt. Bei Gleichstand geht es weiter."
+END
+
 GUI:SoloForTwo
 "Zu zweit"
 END

@@ -1764,6 +1764,7 @@ GameEngine/Include/GameClient/ShellHooks.h
 GameEngine/Include/GameClient/ShellMenuScheme.h
 GameEngine/Include/GameClient/SinglePlayerLayout.h
 GameEngine/Include/GameClient/SinglePlayerParts.h
+GameEngine/Include/GameClient/SkirmishRoom.h
 GameEngine/Include/GameClient/Smudge.h
 GameEngine/Include/GameClient/Snow.h
 GameEngine/Include/GameClient/SoloShell.h
@@ -2149,6 +2150,7 @@ GameEngine/Include/GameNetwork/Online/OnlineQueues.h
 GameEngine/Include/GameNetwork/Online/OnlineSession.h
 GameEngine/Include/GameNetwork/Online/OnlineUnits.h
 GameEngine/Include/GameNetwork/RankPointValue.h
+GameEngine/Include/GameNetwork/RoomPicks.h
 GameEngine/Include/GameNetwork/StallJudgement.h
 GameEngine/Include/GameNetwork/Transport.h
 GameEngine/Include/GameNetwork/User.h
@@ -2442,6 +2444,7 @@ GameEngine/Source/GameClient/GUI/Shell/Shell.cpp
 GameEngine/Source/GameClient/GUI/Shell/ShellMenuScheme.cpp
 GameEngine/Source/GameClient/GUI/SoloHome.cpp
 GameEngine/Source/GameClient/GUI/SoloShell.cpp
+GameEngine/Source/GameClient/GUI/SoloSkirmish.cpp
 GameEngine/Source/GameClient/GUI/TouchUI.cpp
 GameEngine/Source/GameClient/GUI/UIStyle.cpp
 GameEngine/Source/GameClient/GUI/WinInstanceData.cpp
@@ -2850,6 +2853,7 @@ GameEngine/Source/GameNetwork/Online/OnlinePeer.cpp
 GameEngine/Source/GameNetwork/Online/OnlineProfile.cpp
 GameEngine/Source/GameNetwork/Online/OnlineStats.cpp
 GameEngine/Source/GameNetwork/Online/OnlineUnits.cpp
+GameEngine/Source/GameNetwork/RoomPicks.cpp
 GameEngine/Source/GameNetwork/StallJudgement.cpp
 GameEngine/Source/GameNetwork/Transport.cpp
 GameEngine/Source/GameNetwork/User.cpp

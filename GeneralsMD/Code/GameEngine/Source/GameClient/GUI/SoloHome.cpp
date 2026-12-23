@@ -79,8 +79,10 @@ static WayOn s_skirmish, s_missions;
 UnicodeString soloTeams( const std::vector<Int> &teamOfSeat )
 {
 	enum { A_DUEL = 2 };
-	const Int seats = (Int)teamOfSeat.size();
-	if (seats > A_DUEL && std::count( teamOfSeat.begin(), teamOfSeat.end(), -1 ) == seats)
+	std::vector<Int> teams = teamOfSeat;
+	teams.erase( std::remove( teams.begin(), teams.end(), -1 ), teams.end() );
+	std::sort( teams.begin(), teams.end() );
+	if (teamOfSeat.size() > A_DUEL && std::adjacent_find( teams.begin(), teams.end() ) == teams.end())		// no two share a team
 		return TheGameText->fetch( "GUI:RoomAlone" );
 	char text[ 64 ];
 	SinglePlayerLayout::teamsText( teamOfSeat, text, sizeof( text ) );

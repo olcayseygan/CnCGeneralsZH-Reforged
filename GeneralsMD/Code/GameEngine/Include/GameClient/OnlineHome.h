@@ -218,6 +218,9 @@ IRegion2D homeBarPane( void );
 /// close's, as its fold key's is.  slide is how far it still has to come in, in pixels, and the bar comes back at its
 /// place on the way
 IRegion2D homeBarGround( GameWindow *pane, Int hostMode, UnsignedInt since, HomePress close, Int &slide );
+/// a bar that belongs to its page and never slides, from its head down to the screen's foot: the picture, or a mode's
+/// painting without one, over that head, and gone between those two heights
+void homeStandingBar( GameWindow *pane, const IRegion2D &head, Int fadeTop, Int fadeFoot, const Image *art, Int hostMode );
 /// the fold key, after everything the bar draws
 void homeBarFold( GameWindow *pane, const IRegion2D &bar, HomePress close );
 /// the docked friends list's lines: a head for every group that has somebody, over its friends

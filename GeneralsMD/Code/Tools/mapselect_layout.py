@@ -52,7 +52,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 MENUS = os.path.join(HERE, "..", "Data", "Window", "Menus")
 
 PICKERS = {
-    "SkirmishMapSelectMenu": "SkirmishGameOptionsMenu",
     "LanMapSelectMenu": "LanGameOptionsMenu",
 }
 # The Random tab: a map type list and a size row, the row being radio buttons drawn as tabs (the menu

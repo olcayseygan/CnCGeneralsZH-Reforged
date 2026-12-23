@@ -1559,6 +1559,11 @@ UnicodeString RoomRuleWords( RoomRule rule, Int value )
 	return words;
 }
 
+static Bool isSkirmishRoom( const GameInfo *game )
+{
+	return game == TheSkirmishGameInfo;
+}
+
 std::vector<Int> RoomRuleChoices( const GameInfo *game, RoomRule rule )
 {
 	std::vector<Int> choices;
@@ -1583,7 +1588,8 @@ std::vector<Int> RoomRuleChoices( const GameInfo *game, RoomRule rule )
 			choices.assign( std::begin( theTechRespawnChoices ), std::end( theTechRespawnChoices ) );
 			break;
 		case ROOM_RULE_SPEED:
-			choices.assign( std::begin( ROOM_SLOW_GAME_SPEED_PERCENTS ), std::end( ROOM_SLOW_GAME_SPEED_PERCENTS ) );
+			if (!isSkirmishRoom( game ))		// the slow ones are a network room's
+				choices.assign( std::begin( ROOM_SLOW_GAME_SPEED_PERCENTS ), std::end( ROOM_SLOW_GAME_SPEED_PERCENTS ) );
 			choices.insert( choices.end(), std::begin( PLAYER_GAME_SPEED_PERCENTS ), std::end( PLAYER_GAME_SPEED_PERCENTS ) );
 			break;
 		case ROOM_RULE_SUPERWEAPONS:
@@ -1615,7 +1621,12 @@ std::vector<Int> RoomRuleChoices( const GameInfo *game, RoomRule rule )
 	return choices;
 }
 
-std::vector<RoomRule> RoomRulesOfMode( const GameInfo *game )
+static Bool isRuleForPeople( RoomRule rule )
+{
+	return rule == ROOM_RULE_PEACE || rule == ROOM_RULE_PRO || rule == ROOM_RULE_ORIGINAL_ARMIES || rule == ROOM_RULE_STATS;
+}
+
+static std::vector<RoomRule> networkRulesOfMode( const GameInfo *game )
 {
 	if (IsDirectStrikeMap( game->getMap() ))
 		return { ROOM_RULE_SPEED, ROOM_RULE_TEAM_SIZE, ROOM_RULE_MIXED };
@@ -1632,6 +1643,17 @@ std::vector<RoomRule> RoomRulesOfMode( const GameInfo *game )
 		ROOM_RULE_EXTREME_AI, ROOM_RULE_SURRENDER, ROOM_RULE_FEARLESS };
 }
 
+std::vector<RoomRule> RoomRulesOfMode( const GameInfo *game )
+{
+	std::vector<RoomRule> rules = networkRulesOfMode( game );
+	if (!isSkirmishRoom( game ))
+		return rules;
+	rules.erase( std::remove_if( rules.begin(), rules.end(), isRuleForPeople ), rules.end() );
+	if (IsApocalypseMap( game->getMap() ))		// he plays it alone: nobody shares an income
+		rules.erase( std::remove( rules.begin(), rules.end(), ROOM_RULE_INCOME ), rules.end() );
+	return rules;
+}
+
 /// what a preset sets apart from the plain rules every one of them shares
 struct RoomPresetRow
 {
@@ -1646,19 +1668,28 @@ static const RoomPresetRow theRoomPresetRows[ ROOM_PRESETS ] =
 	{ 50000, SUPERWEAPONS_ALLOW, 0, FALSE, TRUE },
 };
 
-/// every rule a preset sets and its value; the speed is set and never compared, as the rules box always did
-static std::vector< std::pair<RoomRule, Int> > roomPresetValues( RoomPreset preset )
+/// every rule a preset sets in that room and its value; the speed is set and never compared, as the rules box always did
+static std::vector< std::pair<RoomRule, Int> > roomPresetValues( const GameInfo *game, RoomPreset preset )
 {
 	const RoomPresetRow &row = theRoomPresetRows[ preset ];
-	return { { ROOM_RULE_SPEED, RETAIL_GAME_SPEED_PERCENT }, { ROOM_RULE_CASH, row.cash }, { ROOM_RULE_SUPERWEAPONS, row.superweapons },
+	std::vector< std::pair<RoomRule, Int> > values = { { ROOM_RULE_SPEED, RETAIL_GAME_SPEED_PERCENT }, { ROOM_RULE_CASH, row.cash }, { ROOM_RULE_SUPERWEAPONS, row.superweapons },
 		{ ROOM_RULE_PEACE, row.peace }, { ROOM_RULE_PRO, row.pro }, { ROOM_RULE_DAY_NIGHT, row.dayNight }, { ROOM_RULE_PILE, 0 },
 		{ ROOM_RULE_TECH, 0 }, { ROOM_RULE_INCOME, INCOME_SHARING_OFF }, { ROOM_RULE_UNITS, UNIT_LIMIT_OFF }, { ROOM_RULE_REGROW, TRUE },
 		{ ROOM_RULE_EXTREME_AI, FALSE }, { ROOM_RULE_SURRENDER, TRUE }, { ROOM_RULE_FEARLESS, FALSE } };
+	if (isSkirmishRoom( game ))
+		values.erase( std::remove_if( values.begin(), values.end(),
+			[]( const std::pair<RoomRule, Int> &value ) { return isRuleForPeople( value.first ); } ), values.end() );
+	return values;
+}
+
+Bool RoomPresetIsThere( const GameInfo *game, RoomPreset preset )
+{
+	return game->getDeathmatchTarget() <= 0 && ( theRoomPresetRows[ preset ].peace == 0 || !isSkirmishRoom( game ) );
 }
 
 Bool RoomPresetIsOn( const GameInfo *game, RoomPreset preset )
 {
-	const std::vector< std::pair<RoomRule, Int> > values = roomPresetValues( preset );
+	const std::vector< std::pair<RoomRule, Int> > values = roomPresetValues( game, preset );
 	for (size_t i = 0; i < values.size(); ++i)
 		if (values[ i ].first != ROOM_RULE_SPEED && RoomRuleValue( game, values[ i ].first ) != values[ i ].second)
 			return FALSE;
@@ -1667,7 +1698,7 @@ Bool RoomPresetIsOn( const GameInfo *game, RoomPreset preset )
 
 void RoomPresetSet( GameInfo *game, RoomPreset preset )
 {
-	const std::vector< std::pair<RoomRule, Int> > values = roomPresetValues( preset );
+	const std::vector< std::pair<RoomRule, Int> > values = roomPresetValues( game, preset );
 	for (size_t i = 0; i < values.size(); ++i)
 		RoomRuleSet( game, values[ i ].first, values[ i ].second );
 }

@@ -72,6 +72,10 @@ It takes about 0.9 ms of the processor's time a frame, and only while you stand 
 
 The main menu was a rail of buttons that opened lists that opened panels, and it was the last screen to look like that. It is a page now, laid out like the online home: tabs along the top for the skirmish, the missions, the LAN and your saved games, and the menu's battle playing sharp behind it with nothing over its middle. On the left stand your wins and losses against the computer, the army you played last and your last eight games, each with its map and length, and a click watches the replay. On the right are the ways on: the skirmish you had last, the next mission you have not won, and your newest save under CONTINUE. The power key at the top right holds the World Builder, the credits and the way out. The pencil beside your name changes what the computers call you.
 
+A skirmish is set up on one page. The six modes stand on the left, and Classic, King of the Hill and Deathmatch show the map, its list and every rule at once instead of hiding the rules on a second tab. The seats are in the bar on the right that the online rooms have: a click on a row opens that seat's army, colour, team and handicap, and the two cells over the list change the teams or the computers' level for everybody. The page opens on the mode you played last. Under the rules are the difficulties you have beaten on that map, and a click there opens your whole record. The match ends where it began, on the same page.
+
+If you play with the menu battle turned off, Escape now works in the menus from the start.
+
 Phones keep their own menus for now.
 
 ## Ten thousand units in one battle

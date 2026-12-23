@@ -45,6 +45,8 @@ void FactionPickerSyncRandom( GameWindow *combo, Int pick );
 /// pool, and a side's name (America, China, GLA) narrows the pool to that side as a click on
 /// its heading does
 void FactionPickerOpenOnStart( Bool custom, const char *side );
+/// TRUE once after that, for a page that has the armies on a seat's card instead
+Bool FactionPickerIsDue( void );
 
 /// a side's tick box is ticked while every army of the side (its bits) is in the pool
 Bool FactionPickerSideTicked( UnsignedInt pool, UnsignedInt side );

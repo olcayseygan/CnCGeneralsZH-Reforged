@@ -59,6 +59,7 @@
 #include "GameLogic/GameLogic.h"
 #include "GameNetwork/GameSpyOverlay.h"
 #include "GameNetwork/GUIUtil.h"
+#include "GameNetwork/RoomPicks.h"
 #include "GameNetwork/Transport.h"
 #include "GameNetwork/GameSpy/BuddyDefs.h"
 #include "GameNetwork/GameSpy/LobbyUtils.h"
@@ -108,15 +109,6 @@ static Int accountOf( const GameSlot &slot )
 	const PlayerInfoMap *people = TheGameSpyInfo->getPlayerInfoMap();
 	const PlayerInfoMap::const_iterator found = people->find( nickOf( slot ) );
 	return found != people->end() ? found->second.m_profileID : 0;
-}
-
-static Int modeOf( const GameInfo *game )
-{
-	if (game->getCoopKind() > 0)
-		return HOST_MODE_COOP;
-	const Int made = LobbyMapMode( game->getMap() );
-	return made != HOST_MODE_CLASSIC ? made : game->getDeathmatchTarget() > 0 ? HOST_MODE_DEATHMATCH
-		: game->getCaptain() ? HOST_MODE_ONE_FLAG : game->getSmallMap() ? HOST_MODE_NOMAD : HOST_MODE_CLASSIC;
 }
 
 /// one who lacks the room's map gets it from the host as the match starts
@@ -286,7 +278,7 @@ static void savePicks( void )
 	CustomMatchPreferences pref;
 	pref.setPreferredColor( slot->getColor() );
 	pref.setPreferredFaction( slot->getPlayerTemplate() );
-	if (hosting() && modeOf( game ) == HOST_MODE_CLASSIC)
+	if (hosting() && RoomModeOf( game ) == HOST_MODE_CLASSIC)
 	{
 		pref.setPreferredMap( game->getMap() );
 		pref.setSuperweaponRestriction( game->getSuperweaponRestriction() );
@@ -499,7 +491,7 @@ static void openHosted( GameSpyStagingRoom *game )
 		game->setMapSize( map->m_filesize );
 		game->adjustSlotsForMap();
 	}
-	switch (modeOf( game ))
+	switch (RoomModeOf( game ))
 	{
 		case HOST_MODE_DIRECT_STRIKE:
 			FitDirectStrikeRoom( game );
@@ -615,206 +607,29 @@ void onlineRoomPeople( std::vector<OnlinePartyMember> &people )
 }
 
 //-------------------------------------------------------------------------------------------------
-// The picks.  The host's go straight into the room; a guest's own show at once and wait for his word.
+// The host's word to the room.
 //-------------------------------------------------------------------------------------------------
 
-/// the host's change: everybody has the room as it is, and is ready for it anew
-static void sendChanged( void )
+/// the host's change: everybody has the room as it is, and anew, is ready for it again
+static void sendChanged( Bool isAnew = TRUE )
 {
-	room()->resetAccepted();
+	if (isAnew)
+		room()->resetAccepted();
 	TheGameSpyInfo->setGameOptions();
 }
 
-static Bool isColorFree( const GameInfo *game, Int seat, Int color )
+static void kick( Int seat )
 {
-	for (Int other = 0; color >= 0 && other < MAX_SLOTS; ++other)
-		if (other != seat && game->getConstSlot( other )->getColor() == color)
-			return FALSE;
-	return TRUE;
+	sendTo( nickOf( *room()->getSlot( seat ) ), "KICK/", "true" );
 }
 
-static Bool isSpotFree( const GameInfo *game, Int seat, Int spot )
-{
-	for (Int other = 0; spot >= 0 && other < MAX_SLOTS; ++other)
-		if (other != seat && game->getConstSlot( other )->getStartPos() == spot)
-			return FALSE;
-	return TRUE;
-}
-
-static void pickColor( Int seat, Int color )
-{
-	GameInfo *game = room();
-	GameSlot *slot = game->getSlot( seat );
-	if (color == slot->getColor() || !isColorFree( game, seat, color ))
-		return;
-	slot->setColor( color );
-	if (!hosting())
-	{
-		askHost( "Color", color );
-		return;
-	}
-	CaptainSyncTeam( game, seat );
-	TheGameSpyInfo->setGameOptions();		// nobody has to be ready again for a colour
-}
-
-static void pickTeam( Int seat, Int team )
-{
-	GameInfo *game = room();
-	if (team == game->getSlot( seat )->getTeamNumber())
-		return;
-	if (!hosting())
-	{
-		game->getSlot( seat )->setTeamNumber( team );
-		askHost( "Team", team );
-		return;
-	}
-	RoomSeatToTeam( game, seat, team );
-	CaptainSyncAllTeams( game );
-	sendChanged();
-}
-
-static void pickArmy( Int seat, Int playerTemplate )
-{
-	GameInfo *game = room();
-	GameSlot *slot = game->getSlot( seat );
-	const Int before = slot->getPlayerTemplate();
-	if (playerTemplate == before)
-		return;
-	slot->setPlayerTemplate( playerTemplate );
-	if (before == PLAYERTEMPLATE_OBSERVER || playerTemplate == PLAYERTEMPLATE_OBSERVER)
-	{
-		pickColor( seat, -1 );
-		pickTeam( seat, -1 );
-		slot->setStartPos( -1 );
-	}
-	if (!hosting())
-	{
-		askHost( "PlayerTemplate", playerTemplate );
-		return;
-	}
-	CaptainSyncTeam( game, seat );
-	sendChanged();
-}
-
-static void pickStart( Int seat, Int spot )
-{
-	GameInfo *game = room();
-	GameSlot *slot = game->getSlot( seat );
-	if (spot == slot->getStartPos())
-		return;
-	// a Direct Strike seat, open or a computer's: the host takes it, a guest only asks
-	const Bool lane = spot >= 0 && IsDirectStrikeMap( game->getMap() );
-	if (lane ? hosting() && !DirectStrikeTakeSeat( game, seat, spot ) : !isSpotFree( game, seat, spot ))
-		return;
-	if (!lane)
-		slot->setStartPos( spot );
-	if (!hosting())
-	{
-		askHost( "StartPos", spot );
-		return;
-	}
-	CaptainSyncTeam( game, seat );
-	sendChanged();
-}
-
-static void pickHandicap( Int seat, Int percent )
-{
-	GameInfo *game = room();
-	if (percent == game->getSlot( seat )->getHandicap())
-		return;
-	if (!hosting())
-	{
-		askHost( "Handicap", percent );
-		return;
-	}
-	if (!ApplyHandicapRequest( game, game->getSlot( seat ), percent ))
-		return;
-	CaptainSyncTeam( game, seat );
-	sendChanged();
-}
-
-static void pickPersona( Int seat, Int persona )
-{
-	GameSlot *slot = room()->getSlot( seat );
-	const Int before = slot->getAIPersonality();
-	if (persona == before)
-		return;
-	slot->setAIPersonality( persona );
-	// options past the budget come back empty and are never sent: nobody else would have the pick
-	if (GameInfoToAsciiString( room() ).isEmpty())
-	{
-		slot->setAIPersonality( before );
-		return;
-	}
-	sendChanged();
-}
-
-/// the seat as the host picks it.  An empty one stays in the team it was in, so a room's teams keep their sizes
-static void pickOccupant( Int seat, Int pick )
-{
-	GameSlot *slot = room()->getSlot( seat );
-	if (slot->isHuman())
-		sendTo( nickOf( *slot ), "KICK/", "true" );
-	else if (SlotPickOf( slot ) == pick)
-		return;
-	const Int team = slot->getTeamNumber();
-	SlotApplyPick( slot, pick );
-	slot->setTeamNumber( team );
-	sendChanged();
-}
-
-static void sit( Int seat )
-{
-	const GameInfo *game = room();
-	if (!IsDirectStrikeMap( game->getMap() ))
-	{
-		pickTeam( game->getLocalSlotNum(), game->getConstSlot( seat )->getTeamNumber() );
-		return;
-	}
-	Int seatOf[ DSLOBBY_SEATS ], slotAt[ DSLOBBY_SEATS ];
-	DirectStrikeSeats( game, seatOf, slotAt );
-	if (seat < DSLOBBY_SEATS)
-		pickStart( game->getLocalSlotNum(), seatOf[ seat ] );
-}
-
-/** The host's generated map made again for the seats taken, and those seats put under the mode's rules.  TRUE when
-	* that changed the room, which everybody then has. */
+/// the room under its mode's rules, which everybody then has.  TRUE when that changed it
 static Bool fitRoom( void )
 {
-	GameSpyStagingRoom *game = room();
-	if (!hosting())
+	if (!hosting() || !RoomFitMode( room() ))
 		return FALSE;
-	Bool changed = FALSE;
-	switch (modeOf( game ))
-	{
-		case HOST_MODE_DIRECT_STRIKE:
-			changed = FitDirectStrikeRoom( game );
-			changed = FitRandomMapToRoom( game ) || changed;
-			break;
-		// a new map clears the start spots, which these two deal out again
-		case HOST_MODE_APOCALYPSE:
-			changed = FitApocalypseRoom( game );
-			changed = FitRandomMapToRoom( game ) || changed;
-			changed = FitApocalypseRoom( game ) || changed;
-			break;
-		case HOST_MODE_AOD:
-			changed = FitAodRoom( game );
-			changed = FitRandomMapToRoom( game ) || changed;
-			changed = FitAodRoom( game ) || changed;
-			break;
-		case HOST_MODE_KOTH:
-			changed = FitKothRoom( game );
-			changed = FitRandomMapToRoom( game ) || changed;
-			break;
-		default:
-			changed = FitSmallMapRoom( game );
-			changed = FitDeathmatchRoom( game ) || changed;
-			changed = FitRandomMapToRoom( game ) || changed;
-			break;
-	}
-	if (changed)
-		sendChanged();
-	return changed;
+	sendChanged();
+	return TRUE;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1009,8 +824,7 @@ static void befriendSeat( Int seat )
 	OnlineAddFriend( nickOf( *room()->getConstSlot( seat ) ) );
 }
 
-static const RoomPanelActions ACTIONS = { sendChanged, pickArmy, pickColor, pickTeam, pickStart, pickHandicap, pickPersona, pickOccupant, sit,
-	pressGo, onlineRoomLeave, fold, pressInvite, lookAtSeat, writeToSeat, befriendSeat };
+static const RoomPanelActions ACTIONS = { sendChanged, askHost, kick, pressGo, onlineRoomLeave, fold, pressInvite, lookAtSeat, writeToSeat, befriendSeat };
 
 /// where the server the match goes through stands, and my round trip to it
 static UnicodeString serverPlace( Int &ping )
@@ -1036,7 +850,7 @@ static void showBar( void )
 	RoomPanelFacts facts;
 	facts.game = game;
 	facts.name = game->getGameName();
-	facts.hostMode = modeOf( game );
+	facts.hostMode = RoomModeOf( game );
 	facts.mode = LobbyModeName( facts.hostMode );
 	facts.server = serverPlace( facts.serverPing );
 	for (Int seat = 0; seat < MAX_SLOTS; ++seat)
@@ -1209,7 +1023,14 @@ static void runScript( void )
 	if (!s_teamPicked && team && seatOpen())
 	{
 		s_teamPicked = TRUE;
-		pickTeam( game->getLocalSlotNum(), atoi( team + strlen( "team" ) ) );
+		const Int wantedTeam = atoi( team + strlen( "team" ) );
+		if (RoomPickTeam( game, game->getLocalSlotNum(), wantedTeam ))
+		{
+			if (hosting())
+				sendChanged();
+			else
+				askHost( "Team", wantedTeam );
+		}
 		DEBUG_LOG(("ONLINE OPTION team slot=%d team=%d\n", game->getLocalSlotNum(), mySlot()->getTeamNumber()));
 	}
 	else if (!hosting())
@@ -1242,7 +1063,7 @@ static void runScript( void )
 /// a joiner learns the mode with the host's options, which can come after his room opened
 static void logMode( const GameSpyStagingRoom *game )
 {
-	const Int mode = modeOf( game );
+	const Int mode = RoomModeOf( game );
 	if (mode == s_modeHeard)
 		return;
 	s_modeHeard = mode;
@@ -1311,7 +1132,7 @@ static void takeWish( Int seat, const PeerResponse &resp )
 	{
 		anew = FALSE;
 		granted = value >= -1 && value < TheMultiplayerSettings->getNumColors() && value != slot->getColor() && plays;
-		if (granted && isColorFree( game, seat, value ))
+		if (granted && RoomColorIsFree( game, seat, value ))
 			slot->setColor( value );
 	}
 	else if (key == "PlayerTemplate")
@@ -1337,7 +1158,7 @@ static void takeWish( Int seat, const PeerResponse &resp )
 		else
 		{
 			granted = value >= -1 && value < MAX_SLOTS && value != slot->getStartPos() && plays;
-			if (granted && isSpotFree( game, seat, value ))
+			if (granted && RoomSpotIsFree( game, seat, value ))
 				slot->setStartPos( value );
 		}
 	}

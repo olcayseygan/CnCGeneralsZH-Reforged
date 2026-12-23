@@ -74,25 +74,6 @@ LOBBIES = {
             ("ComboBoxSuperweapons", 274, 440, 220, 24),
         ],
     ),
-    "SkirmishGameOptionsMenu": dict(
-        container="SubParent",
-        page=(300, 380, 446, 119),
-        tabs=(303, 336, 130, 24),
-        other=("TabInfo", "GUI:LobbyTabInfo", "ListboxInfo"),
-        # EA's name for the game speed label is StaticTextBattleHonors1, which it has never been;
-        # nothing in the code asks for it by that name
-        rename=[("GUI:StartingMoney", "StartingCashLabel"),
-                ("GUI:GameSpeed", "LabelGameSpeed")],
-        move=[
-            ("StartingCashLabel",    316, 392, 150, 24),
-            ("ComboBoxStartingCash", 472, 392, 150, 24),
-            ("LabelGameSpeed",       316, 424, 150, 24),
-            ("SliderGameSpeed",      472, 424, 140, 27),
-            ("StaticTextGameSpeed",  620, 424,  32, 21),
-            ("LabelSuperweapons",    316, 456, 150, 24),
-            ("ComboBoxSuperweapons", 472, 456, 180, 24),
-        ],
-    ),
 }
 
 TAB_SETTINGS = ("TabLobbySettings", "GUI:LobbyTabSettings")

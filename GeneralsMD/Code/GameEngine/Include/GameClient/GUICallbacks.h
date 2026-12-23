@@ -60,6 +60,9 @@ extern WindowMsgHandledType SoloPageInput( GameWindow *window, UnsignedInt msg, 
 extern void SoloHomeInit( WindowLayout *layout, void *userData );
 extern void SoloHomeUpdate( WindowLayout *layout, void *userData );
 extern void SoloHomeShutdown( WindowLayout *layout, void *userData );
+extern void SoloSkirmishInit( WindowLayout *layout, void *userData );
+extern void SoloSkirmishUpdate( WindowLayout *layout, void *userData );
+extern void SoloSkirmishShutdown( WindowLayout *layout, void *userData );
 
 // Single Player Menu -----------------------------------------------------------------------------
 extern void SinglePlayerMenuInit( WindowLayout *layout, void *userData );

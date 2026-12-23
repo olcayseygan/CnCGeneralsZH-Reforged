@@ -25990,6 +25990,18 @@ GUI:SoloAodBoss
 "Her beşinci dalganın başında bir boss yürür."
 END
 
+GUI:SoloKothTake
+"Tepedeki binayı her piyade ele geçirebilir, hiçbir şey yıkamaz."
+END
+
+GUI:SoloKothScore
+"Binayı tutan takım her saniye bir puan alır."
+END
+
+GUI:SoloKothWin
+"Hedefe ilk varan ya da süre bittiğinde önde olan kazanır. Beraberlikte maç sürer."
+END
+
 GUI:SoloForTwo
 "İki kişi"
 END

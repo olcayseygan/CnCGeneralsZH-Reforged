@@ -42,10 +42,12 @@
 #include "GameClient/Mouse.h"
 #include "GameClient/OnlineHome.h"
 #include "GameClient/RoomPanel.h"
+#include "GameClient/SoloShell.h"
 #include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
 #include "GameLogic/AI.h"
 #include "GameNetwork/GUIUtil.h"
+#include "GameNetwork/RoomPicks.h"
 #include "GameNetwork/GameSpy/LobbyUtils.h"
 #include "GameNetwork/Online/OnlineQueues.h"
 #include "Lib/Clock.h"
@@ -89,10 +91,12 @@ static Int s_folder = FOLDER_OFFICIAL;
 static Int s_firstTile = 0;											///< the first map in sight, the first of its row
 static std::vector<AsciiString> s_maps;					///< the folder's maps the room fits on and the search finds
 static AsciiString s_mapsFor;										///< what s_maps was made for
+static IRegion2D s_mapsBox;											///< where the maps were drawn last, empty while they are not
+static AsciiString s_mapSeen;										///< a skirmish's map a pass ago
 static Int s_filling = SLOT_OPEN;								///< who takes the empty seats, while no seat is empty to say it
 
-RoomPanelFacts::RoomPanelFacts() : game( NULL ), hostMode( HOST_MODE_CLASSIC ), serverPing( -1 ), locked( FALSE ), hosting( FALSE ),
-	mayWatch( FALSE ), rulesFixed( FALSE ), seatOpen( FALSE ), keyLive( FALSE )
+RoomPanelFacts::RoomPanelFacts() : game( NULL ), isSkirmish( FALSE ), hostMode( HOST_MODE_CLASSIC ), serverPing( -1 ), locked( FALSE ), hosting( FALSE ),
+	mayWatch( FALSE ), rulesFixed( FALSE ), seatOpen( FALSE ), keyLive( FALSE ), hasPresets( FALSE )
 {
 	std::fill( std::begin( seatPing ), std::end( seatPing ), -1 );
 }
@@ -113,12 +117,6 @@ static Bool rulesFillPage( void )
 	return !modeMakesMap() && s_facts.game->getDeathmatchTarget() <= 0;
 }
 
-/// the host divides the room anew: not where a mode or a rule fixes who plays
-static Bool playersMayChange( void )
-{
-	return s_facts.hosting && rulesFillPage() && !s_facts.game->getCaptain() && !s_facts.game->getSmallMap();
-}
-
 static Bool isDirectStrike( void )
 {
 	return IsDirectStrikeMap( s_facts.game->getMap() );
@@ -130,10 +128,25 @@ static Bool teamsAreFixed( void )
 	return isDirectStrike() || IsAodMap( map ) || IsApocalypseMap( map );
 }
 
+/// a skirmish may be played on a mission's map, by the player alone
+static Bool isMissionMap( void )
+{
+	const MapMetaData *map = TheMapCache->findMap( s_facts.game->getMap() );
+	return map != NULL && !map->m_isMultiplayer;
+}
+
+/// the host divides the room anew: not where a mode or a rule fixes who plays
+static Bool playersMayChange( void )
+{
+	if (s_facts.isSkirmish)
+		return !teamsAreFixed() && !isMissionMap();
+	return s_facts.hosting && rulesFillPage() && !s_facts.game->getCaptain() && !s_facts.game->getSmallMap();
+}
+
 static Bool takesComputers( void )
 {
 	const AsciiString map = s_facts.game->getMap();
-	return !IsAodMap( map ) && !IsApocalypseMap( map ) && !s_facts.game->getCaptain() && !s_facts.game->getSmallMap();
+	return !IsAodMap( map ) && !IsApocalypseMap( map ) && !isMissionMap() && !s_facts.game->getCaptain() && !s_facts.game->getSmallMap();
 }
 
 static const GameSlot &slotOf( Int seat )
@@ -273,6 +286,45 @@ std::vector<RoomStartPick> RoomStartPicks( const GameInfo *game, Int spot )
 }
 
 //-------------------------------------------------------------------------------------------------
+// The picks.
+//-------------------------------------------------------------------------------------------------
+
+/// a pick that stands: a host's is everybody's now, a guest's is his host's to grant
+static void tell( const char *field, Int value, Bool isAnew = TRUE )
+{
+	if (s_facts.hosting)
+		s_actions->changed( isAnew );
+	else
+		s_actions->ask( field, value );
+}
+
+static void pickArmy( Int seat, Int playerTemplate )
+{
+	if (RoomPickArmy( s_facts.game, seat, playerTemplate ))
+		tell( "PlayerTemplate", playerTemplate );
+}
+
+static void pickTeam( Int seat, Int team )
+{
+	if (RoomPickTeam( s_facts.game, seat, team ))
+		tell( "Team", team );
+}
+
+static void pickStart( Int seat, Int spot )
+{
+	if (RoomPickStart( s_facts.game, seat, spot ))
+		tell( "StartPos", spot );
+}
+
+static void pickOccupant( Int seat, Int pick )
+{
+	if (slotOf( seat ).isHuman())
+		s_actions->kick( seat );
+	if (RoomPickOccupant( s_facts.game, seat, pick ))
+		s_actions->changed( TRUE );
+}
+
+//-------------------------------------------------------------------------------------------------
 // Measures.  A desktop's bar is one column with what opens to its left; a phone's covers the screen in two, and
 // what opens covers both.
 //-------------------------------------------------------------------------------------------------
@@ -378,13 +430,20 @@ static void closeOpened( Int )
 	s_combo = COMBO_NONE;
 }
 
+static Int folderNow( void )
+{
+	const MapMetaData *map = TheMapCache->findMap( s_facts.game->getMap() );
+	return isGeneratedMapPath( s_facts.game->getMap() ) ? FOLDER_RANDOM : map && !map->m_isOfficial ? FOLDER_UNOFFICIAL : FOLDER_OFFICIAL;
+}
+
 static void open( RoomOpened opened )
 {
 	closeOpened( 0 );
 	s_opened = opened;
+	if (s_facts.isSkirmish)
+		return;		// its maps are always open
 	s_firstTile = 0;
-	const MapMetaData *map = TheMapCache->findMap( s_facts.game->getMap() );
-	s_folder = isGeneratedMapPath( s_facts.game->getMap() ) ? FOLDER_RANDOM : map && !map->m_isOfficial ? FOLDER_UNOFFICIAL : FOLDER_OFFICIAL;
+	s_folder = folderNow();
 	if (s_search)
 		GadgetTextEntrySetText( s_search, UnicodeString::TheEmptyString );
 }
@@ -454,13 +513,15 @@ static void pressChoice( Int index )
 	switch (combo)
 	{
 		case COMBO_LEVEL:
-			s_actions->occupant( s_openedSeat, value );
+			pickOccupant( s_openedSeat, value );
 			break;
 		case COMBO_PERSONA:
-			s_actions->persona( s_openedSeat, value );
+			if (RoomPickPersona( s_facts.game, s_openedSeat, value ))
+				s_actions->changed( TRUE );
 			break;
 		case COMBO_HANDICAP:
-			s_actions->handicap( s_openedSeat, value );
+			if (RoomPickHandicap( s_facts.game, s_openedSeat, value ))
+				tell( "Handicap", value );
 			break;
 		case COMBO_FOLDER:
 			s_folder = value;
@@ -470,7 +531,7 @@ static void pressChoice( Int index )
 			if (RoomRuleValue( s_facts.game, (RoomRule)( combo - COMBO_RULE ) ) == value)
 				break;
 			RoomRuleSet( s_facts.game, (RoomRule)( combo - COMBO_RULE ), value );
-			s_actions->changed();
+			s_actions->changed( TRUE );
 			break;
 	}
 }
@@ -508,6 +569,12 @@ static void scrollChoices( Int first )
 
 enum { OPENED_TOP = 18, OPENED_FOOT = 486 };		///< what opens beside the bar, from the bar's top, clear of the chat under it
 
+/// a skirmish has no chat: what opens there may reach down to START's foot
+static Int openedFoot( void )
+{
+	return s_facts.isSkirmish ? PLAY_BOTTOM - HOME_BAR_TOP : OPENED_FOOT;
+}
+
 /// the open box's list: under it, or over it where there is more room, as long as fits and then it scrolls.  The chat's
 /// window stands over this one and would take the clicks of what hangs down to it
 static void drawChoices( void )
@@ -516,7 +583,7 @@ static void drawChoices( void )
 	const std::vector<Choice> choices = choicesOf( s_combo );
 	const Int tall = homePx( (Real)measures().control ), all = (Int)choices.size();
 	const IRegion2D pane = homeWindowBox( s_pane );
-	const Int foot = TouchUI_enabled() ? pane.hi.y : yIn( pane, OPENED_FOOT );
+	const Int foot = TouchUI_enabled() ? pane.hi.y : yIn( pane, (Real)openedFoot() );
 	const Int under = ( foot - s_comboBox.hi.y ) / tall, over = ( s_comboBox.lo.y - pane.lo.y ) / tall;
 	const Int shown = min( all, max( under, over ) );
 	s_firstChoice = max( 0, min( s_firstChoice, all - shown ) );
@@ -560,9 +627,10 @@ static void drawChoices( void )
 
 static void drawHead( const IRegion2D &column )
 {
-	enum { HEAD_AT = 20, WIDEST_NAME = 360, LOCK = 15 };
+	enum { HEAD_AT = 20, WIDEST_NAME = 360, LOCK = 15, ALONE_LOWER = 30 };
+	const Int lower = s_facts.isSkirmish && !takesComputers() ? ALONE_LOWER : 0;		// no cells follow
 	const Bool lan = s_facts.server.isEmpty();
-	homeCapitals( TheGameText->fetch( lan ? "GUI:RoomLanGame" : "GUI:RoomWord" ), column.lo.x, yIn( column, HEAD_AT ), UIStyle::INK );
+	homeCapitals( TheGameText->fetch( s_facts.isSkirmish ? "GUI:Skirmish" : lan ? "GUI:RoomLanGame" : "GUI:RoomWord" ), column.lo.x, yIn( column, HEAD_AT ), UIStyle::INK );
 	Int right = column.hi.x;
 	GameFont *hint = homeFont( UIStyle::MENU_TEXT_HINT );
 	if (s_facts.serverPing >= 0)
@@ -575,11 +643,11 @@ static void drawHead( const IRegion2D &column )
 	}
 	homeWords( s_facts.server, hint, right, yIn( column, HEAD_AT ), UIStyle::INK, HOME_RIGHT );
 
-	const Int wide = homeWords( s_facts.name, homeFont( UIStyle::MENU_TEXT_BOX_TITLE, TRUE ), column.lo.x, yIn( column, (Real)measures().nameAt ),
+	const Int wide = homeWords( s_facts.name, homeFont( UIStyle::MENU_TEXT_BOX_TITLE, TRUE ), column.lo.x, yIn( column, (Real)measures().nameAt + lower ),
 		UIStyle::INK, HOME_LEFT, homePx( (Real)WIDEST_NAME ), TRUE );
 	if (s_facts.locked)
 		homeLock( column.lo.x + wide + homePx( 18.0f ) - homePx( LOCK / 2.0f ), yIn( column, (Real)measures().nameAt - 2 ) );
-	homeWords( s_facts.mode, homeFont( UIStyle::MENU_TEXT_BODY ), column.lo.x, yIn( column, (Real)measures().modeAt ), UIStyle::INK, HOME_LEFT,
+	homeWords( s_facts.mode, homeFont( UIStyle::MENU_TEXT_BODY ), column.lo.x, yIn( column, (Real)measures().modeAt + lower ), UIStyle::INK, HOME_LEFT,
 		column.hi.x - column.lo.x );
 }
 
@@ -677,10 +745,31 @@ static void ruleLines( UnicodeString &first, UnicodeString &second )
 		second = TheGameText->fetch( game->getProRules() ? "GUI:ProRules" : "GUI:SuperweaponsAllow" );
 }
 
+static void pressPlayers( Int )
+{
+	toggle( OPENED_PLAYERS );
+}
+
 static void drawCells( const IRegion2D &column )
 {
 	enum { GAP = 8 };
 	const Real top = (Real)measures().cellsTop, foot = (Real)measures().cellsFoot, half = ( COLUMN - GAP ) / 2.0f;
+	if (s_facts.isSkirmish)		// its map and rules stand beside the bar: who plays against whom, both on one page
+	{
+		RoomCell cell;
+		cell.tint = GameMakeColor( 12, 26, 44, 255 );
+		cell.words = soloTeamsOf( *s_facts.game );
+		cell.line = TheGameText->fetch( "GUI:RoomTeams" );
+		cell.opened = s_opened == OPENED_PLAYERS;
+		cell.press = playersMayChange() ? pressPlayers : NULL;
+		cell.pictured = FALSE;
+		drawCell( homeIn( column, 0, top, half, foot ), cell );
+		cell.tint = GameMakeColor( 14, 18, 34, 255 );
+		cell.words = soloOpponents( *s_facts.game );
+		cell.line = TheGameText->fetch( "GUI:SoloOpponents" );
+		drawCell( homeIn( column, COLUMN - half, top, COLUMN, foot ), cell );
+		return;
+	}
 	const Bool pick = !modeMakesMap();
 	RoomCell map;
 	map.tint = GameMakeColor( 12, 26, 44, 255 );
@@ -700,11 +789,6 @@ static void drawCells( const IRegion2D &column )
 	drawCell( homeIn( column, COLUMN - half, top, COLUMN, foot ), rules );
 }
 
-static void pressPlayers( Int )
-{
-	toggle( OPENED_PLAYERS );
-}
-
 static void pressSeat( Int seat )
 {
 	if (s_opened == OPENED_SEAT && s_openedSeat != seat)
@@ -713,9 +797,13 @@ static void pressSeat( Int seat )
 	s_openedSeat = seat;
 }
 
+/// the local player onto an empty seat, which off a lane is into its team
 static void pressSit( Int seat )
 {
-	s_actions->sit( seat );
+	if (isDirectStrike())
+		pickStart( mySeat(), RoomLaneOf( s_facts.game, seat ) );
+	else
+		pickTeam( mySeat(), slotOf( seat ).getTeamNumber() );
 }
 
 static void pressInvite( Int )
@@ -725,7 +813,7 @@ static void pressInvite( Int )
 
 static void pressComputer( Int seat )
 {
-	s_actions->occupant( seat, SLOT_MED_AI );
+	pickOccupant( seat, SLOT_MED_AI );
 }
 
 enum { TEAM_HEAD = 24, SEAT_TALL = 42, SEAT_PITCH = 46, TEAM_GAP = 8 };
@@ -783,9 +871,11 @@ static void drawSeat( const IRegion2D &row, Int seat )
 	UnicodeString army = armyWords( slot.getPlayerTemplate() );
 	if (slot.isHuman())
 	{
-		clears = NAME_CLEARS;
+		clears = s_facts.isSkirmish ? (Int)COMPUTER_CLEARS : (Int)NAME_CLEARS;
 		const Int mark = right - homePx( (Real)READY_IN );
-		if (slot.isAccepted())
+		if (s_facts.isSkirmish)
+			drawMark( mark, middle, HOME_MARK_BACK, UIStyle::MUTED );
+		else if (slot.isAccepted())
 			drawMark( mark, middle, HOME_MARK_YES, READY, 1.4f );
 		else
 			homeRing( mark, middle, homePx( 7.0f ), UIStyle::MUTED );
@@ -862,6 +952,8 @@ static void drawPlayersHead( const IRegion2D &column, Int seats )
 	}
 	left += homeCapitals( TheGameText->fetch( "GUI:Players" ), left, middle, lit ? UIStyle::INK : UIStyle::ACTIVE );
 	homeWords( joined( plainNumber( taken ), u" / ", plainNumber( seats ) ), homeFont( UIStyle::MENU_TEXT_HINT, TRUE ), left + homePx( (Real)COUNT_AFTER ), middle, UIStyle::INK );
+	if (s_facts.isSkirmish)
+		return;
 	UnicodeString words;
 	words.format( TheGameText->fetch( "GUI:ReadyCount" ).str(), ready, taken );
 	homeWords( words, homeFont( UIStyle::MENU_TEXT_HINT ), column.hi.x, middle, ready == taken ? READY : UIStyle::MUTED, HOME_RIGHT );
@@ -924,9 +1016,19 @@ static void pressGo( Int )
 	s_actions->go();
 }
 
+enum { GO_TEXT = 26 };
+
+/// a skirmish waits for nobody
+static void drawSkirmishFoot( const IRegion2D &column )
+{
+	if (s_facts.hasPresets)
+		homeKey( s_pane, homeIn( column, 0, (Real)measures().leaveTop, COLUMN, (Real)measures().leaveFoot ), TheGameText->fetch( "GUI:LobbyPresetsButton" ),
+			pressLeave, 0, TRUE, HOME_TAB_TEXT );
+	homeMainKey( s_pane, homePlayBox(), TheGameText->fetch( "GUI:DirectStrikeStart" ), s_facts.goLine, pressGo, s_facts.keyLive, s_facts.keyLive, GO_TEXT );
+}
+
 static void drawFoot( const IRegion2D &column, Int slide )
 {
-	enum { KEY_TEXT = 26 };
 	homeRedKey( s_pane, homeIn( column, 0, (Real)measures().leaveTop, COLUMN, (Real)measures().leaveFoot ),
 		UIStyle::capitals( TheGameText->fetch( "GUI:RoomLeave" ) ), UnicodeString::TheEmptyString, TRUE, pressLeave );
 	Int taken = 0, waited = 0;
@@ -944,7 +1046,7 @@ static void drawFoot( const IRegion2D &column, Int slide )
 	key.lo.x += slide;
 	key.hi.x += slide;
 	homeMainKey( s_pane, key, TheGameText->fetch( s_facts.hosting ? "GUI:DirectStrikeStart" : "GUI:RoomReady" ), line, pressGo, s_facts.keyLive,
-		s_facts.keyLive && ( !s_facts.hosting || waited == 0 ), KEY_TEXT );
+		s_facts.keyLive && ( !s_facts.hosting || waited == 0 ), GO_TEXT );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -967,7 +1069,7 @@ static IRegion2D openedCard( Real wide, Real tall, Int beside )
 		homeMark( key, HOME_MARK_NO, UIStyle::INK );
 		return s_openedBox = homeRect( TOUCH_LEFT, TOUCH_TOP, UIStyle::ONLINE_RIGHT, TOUCH_FOOT );
 	}
-	const Int top = yIn( pane, OPENED_TOP ), foot = yIn( pane, OPENED_FOOT ), high = homePx( tall );
+	const Int top = yIn( pane, OPENED_TOP ), foot = yIn( pane, (Real)openedFoot() ), high = homePx( tall );
 	IRegion2D box;
 	box.hi.x = homeRect( HOME_BAR_LEFT, 0, HOME_BAR_LEFT, 0 ).lo.x;
 	box.lo.x = max( pane.lo.x + homePx( 8.0f ), box.hi.x - homePx( wide ) );
@@ -982,7 +1084,7 @@ static IRegion2D openedCard( Real wide, Real tall, Int beside )
 
 static void pressArmy( Int playerTemplate )
 {
-	s_actions->army( s_openedSeat, playerTemplate );
+	pickArmy( s_openedSeat, playerTemplate );
 }
 
 static Int poolBit( Int playerTemplate )
@@ -1001,7 +1103,7 @@ static void pressPool( Int playerTemplate )
 		return;
 	const Int now = slotOf( s_openedSeat ).getPlayerTemplate();
 	const UnsignedInt pool = DecodeRandomPool( IsRandomPlayerTemplate( now ) ? now : (Int)PLAYERTEMPLATE_RANDOM );
-	s_actions->army( s_openedSeat, EncodeRandomPool( pool ^ ( 1u << bit ) ) );
+	pickArmy( s_openedSeat, EncodeRandomPool( pool ^ ( 1u << bit ) ) );
 }
 
 static void drawArmies( const IRegion2D &box, Real wide, Real &y )
@@ -1035,7 +1137,9 @@ static void drawArmies( const IRegion2D &box, Real wide, Real &y )
 
 static void pressColor( Int color )
 {
-	s_actions->color( s_openedSeat, color == slotOf( s_openedSeat ).getColor() ? -1 : color );
+	const Int picked = color == slotOf( s_openedSeat ).getColor() ? -1 : color;
+	if (RoomPickColor( s_facts.game, s_openedSeat, picked ))
+		tell( "Color", picked, FALSE );		// nobody has to be ready again for a colour
 }
 
 static void drawColors( const IRegion2D &box, Real wide, Real &y, Bool live )
@@ -1075,7 +1179,7 @@ static Int teamChoices( void )
 
 static void pressTeam( Int team )
 {
-	s_actions->team( s_openedSeat, team );
+	pickTeam( s_openedSeat, team );
 }
 
 static Real teamsAndHandicapTall( void )
@@ -1163,7 +1267,7 @@ static void pressBefriend( Int seat )
 static void pressRemove( Int seat )
 {
 	closeOpened( 0 );
-	s_actions->occupant( seat, SLOT_OPEN );
+	pickOccupant( seat, SLOT_OPEN );
 }
 
 /// another player's: who he is, what the host may set, and the way out of the room
@@ -1198,8 +1302,11 @@ static void drawPlayerCard( Int beside )
 enum { PAGE_CONTENT = 62, TAB_WIDE = 128, TAB_PITCH = 134, TAB_TOP = 12 };
 static const char *const PAGE_NAMES[ ROOM_PAGES ] = { "GUI:Players", "GUI:RoomMap", "GUI:RoomRules" };
 
+/// a skirmish's map and rules are on its page already
 static Bool pageIsThere( Int page )
 {
+	if (s_facts.isSkirmish && page != ROOM_PAGE_PLAYERS)
+		return FALSE;
 	return page == ROOM_PAGE_PLAYERS ? playersMayChange() : page == ROOM_PAGE_MAP ? !modeMakesMap() : rulesFillPage();
 }
 
@@ -1296,7 +1403,7 @@ static void divideRoom( LobbyPreset shape, Int filling )
 	const MapMetaData *map = TheMapCache->findMap( game->getMap() );
 	if (!isGeneratedMapPath( game->getMap() ) && ( map == NULL || map->m_numPlayers < LobbyPresetSeats( shape ) ))
 		SetRoomRandomMap( game, RANDOM_MAP_SIZE_NORMAL, AsciiString::TheEmptyString );
-	s_actions->changed();
+	s_actions->changed( TRUE );
 }
 
 static void pressCount( Int count )
@@ -1315,7 +1422,7 @@ static void pressFilling( Int index )
 {
 	s_filling = fillingAt( index );
 	LobbyFillSeats( s_facts.game, s_filling );
-	s_actions->changed();
+	s_actions->changed( TRUE );
 }
 
 static UnicodeString shapeWords( const LobbyPreset &shape )
@@ -1417,10 +1524,10 @@ static Bool mayChange( RoomRule rule )
 static void pressTick( Int rule )
 {
 	RoomRuleSet( s_facts.game, (RoomRule)rule, !RoomRuleValue( s_facts.game, (RoomRule)rule ) );
-	s_actions->changed();
+	s_actions->changed( TRUE );
 }
 
-static void drawRules( const IRegion2D &box, const std::vector<RoomRule> &rules, Real left, Real wide, Real top )
+void roomPanelRuleRows( const IRegion2D &box, const std::vector<RoomRule> &rules, Real left, Real wide, Real top )
 {
 	enum { TICK = 18, TICK_IN = 4, TICK_CLEARS = 30, COMBO_WIDE = 150, COMBO_CLEARS = 158 };
 	const Measures &at = measures();
@@ -1452,19 +1559,20 @@ static void drawRules( const IRegion2D &box, const std::vector<RoomRule> &rules,
 static void pressPreset( Int preset )
 {
 	RoomPresetSet( s_facts.game, (RoomPreset)preset );
-	s_actions->changed();
+	s_actions->changed( TRUE );
 }
 
-static void drawRulesPage( void )
+void roomPanelRules( const IRegion2D &box )
 {
 	enum { GAP = 28, HEAD_AT = 82, LINE_AT = 97, ROWS_AT = 112, PRESET_PITCH = 136, PRESET_GAP = 6, PRESET_AIR = 20, GROUPS = 3 };
 	static const char *const HEADS[ GROUPS ] = { "GUI:RoomRulesCatEconomy", "GUI:RoomRulesCatCombat", "GUI:RoomRulesCatAI" };
 	static const char *const PRESETS[ ROOM_PRESETS ] = { "GUI:RulePresetStandard", "GUI:RulePresetPro", "GUI:RulePresetNoRush", "GUI:RulePresetChaos" };
-	const IRegion2D box = openedPage();
 	const Real right = widthOf( box ) - PAD;
 	Real presetRight = right;
 	for (Int preset = ROOM_PRESETS; preset-- > 0 && s_facts.hosting && !s_facts.rulesFixed; )
 	{
+		if (!RoomPresetIsThere( s_facts.game, (RoomPreset)preset ))
+			continue;
 		const UnicodeString words = TheGameText->fetch( PRESETS[ preset ] );
 		const Real wordsWide = homeUnits( homeWidth( words, homeFont( UIStyle::MENU_TEXT_LABEL, TRUE ) ) ) + PRESET_AIR;
 		const Real left = presetRight - max( (Real)( PRESET_PITCH - PRESET_GAP ), wordsWide );
@@ -1475,14 +1583,17 @@ static void drawRulesPage( void )
 	std::vector<RoomRule> groups[ GROUPS ];
 	const std::vector<RoomRule> rules = RoomRulesOfMode( s_facts.game );
 	for (size_t i = 0; i < rules.size(); ++i)
-		groups[ rules[ i ] <= ROOM_RULE_DAY_NIGHT ? 0 : rules[ i ] <= ROOM_RULE_STATS ? 1 : 2 ].push_back( rules[ i ] );
+	{
+		const Bool isCombat = rules[ i ] <= ROOM_RULE_STATS || rules[ i ] == ROOM_RULE_POINTS || rules[ i ] == ROOM_RULE_MINUTES;
+		groups[ rules[ i ] <= ROOM_RULE_DAY_NIGHT ? 0 : isCombat ? 1 : 2 ].push_back( rules[ i ] );
+	}
 	const Real wide = ( right - PAD - ( GROUPS - 1 ) * GAP ) / GROUPS;
 	for (Int group = 0; group < GROUPS; ++group)
 	{
 		const Real left = PAD + group * ( wide + GAP );
 		homeCapitals( TheGameText->fetch( HEADS[ group ] ), xIn( box, left ), yIn( box, HEAD_AT ), UIStyle::ACTIVE );
 		drawRule( box, left, left + wide, LINE_AT );
-		drawRules( box, groups[ group ], left, wide, ROWS_AT );
+		roomPanelRuleRows( box, groups[ group ], left, wide, ROWS_AT );
 	}
 }
 
@@ -1495,7 +1606,7 @@ static void drawRulesCard( Int beside )
 	const Real wide = widthOf( box ) - 2 * PAD;
 	homeCapitals( TheGameText->fetch( "GUI:RoomRules" ), xIn( box, PAD ), yIn( box, HEAD_AT ), UIStyle::ACTIVE );
 	drawRule( box, PAD, PAD + wide, LINE_AT );
-	drawRules( box, rules, PAD, wide, ROWS_AT );
+	roomPanelRuleRows( box, rules, PAD, wide, ROWS_AT );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1512,7 +1623,10 @@ static void setMap( const AsciiString &path )
 	game->setMapCRC( map->m_CRC );
 	game->setMapSize( map->m_filesize );
 	game->resetStartSpots();
-	s_actions->changed();
+	for (Int seat = 0; !map->m_isMultiplayer && seat < MAX_SLOTS; ++seat)		// a mission's map has its own enemies
+		if (game->getSlot( seat )->isAI())
+			game->getSlot( seat )->setState( SLOT_OPEN );
+	s_actions->changed( TRUE );
 }
 
 static void pressTile( Int index )
@@ -1526,7 +1640,7 @@ static void pressTile( Int index )
 	if (!SetRoomRandomMap( s_facts.game, pick.size, pick.kind ))
 		return;
 	s_folder = FOLDER_RANDOM;
-	s_actions->changed();
+	s_actions->changed( TRUE );
 }
 
 static void pressRandom( const RoomRandomPick &pick )
@@ -1534,7 +1648,7 @@ static void pressRandom( const RoomRandomPick &pick )
 	if (!SetRoomRandomMap( s_facts.game, pick.size, pick.kind ))
 		return;
 	RememberRoomRandomPick( pick );
-	s_actions->changed();
+	s_actions->changed( TRUE );
 }
 
 static void pressKind( Int index )
@@ -1555,7 +1669,7 @@ static void pressSpot( Int spot )
 {
 	const std::vector<RoomStartPick> picks = RoomStartPicks( s_facts.game, spot );
 	for (size_t i = 0; i < picks.size(); ++i)
-		s_actions->start( picks[ i ].seat, picks[ i ].spot );
+		pickStart( picks[ i ].seat, picks[ i ].spot );
 }
 
 /// a right click: his seat gives the spot up and nobody takes it
@@ -1563,7 +1677,7 @@ static void pressSpotAway( Int spot )
 {
 	const std::vector<RoomStartPick> picks = RoomStartPicks( s_facts.game, spot );
 	if (!picks.empty() && picks[ 0 ].spot < 0)
-		s_actions->start( picks[ 0 ].seat, picks[ 0 ].spot );
+		pickStart( picks[ 0 ].seat, picks[ 0 ].spot );
 }
 
 /// the preview in the map's own shape; a start somebody took wears his colour
@@ -1679,7 +1793,12 @@ static void gatherMaps( void )
 		return;
 	s_mapsFor = made;
 	s_maps.clear();
-	const std::vector<AsciiString> offered = mapsOffered( s_folder == FOLDER_OFFICIAL, openSeatCount() );
+	std::vector<AsciiString> offered = mapsOffered( s_folder == FOLDER_OFFICIAL, openSeatCount() );
+	if (s_facts.isSkirmish && s_folder == FOLDER_UNOFFICIAL)
+	{
+		const std::vector<AsciiString> missions = mapsOffered( FALSE, 0, FALSE );
+		offered.insert( offered.end(), missions.begin(), missions.end() );
+	}
 	const std::u16string sought = searched( typed );
 	for (size_t i = 0; i < offered.size(); ++i)
 		if (searched( homeMapName( offered[ i ] ) ).find( sought ) != std::u16string::npos)
@@ -1716,14 +1835,18 @@ static void drawMapTiles( const IRegion2D &box, Real right )
 		homeScrollBar( homeIn( box, right - 4, PAGE_CONTENT, right, PAGE_CONTENT + (Real)shown * at.tilePitch - TILE_GAP ), firstRow, firstRow + shown, rows, s_pane, scrollTiles );
 }
 
+enum { SEARCH_WORDS_AT = 32 };		///< past the lens
+
 static IRegion2D searchBox( const IRegion2D &box )
 {
 	return homeIn( box, LIST_LEFT + FOLDER_WIDE + 10, TAB_TOP, widthOf( box ) - PAD, TAB_TOP + measures().control + 2 );
 }
 
+/// the field takes words: the maps are in sight and nothing lies over them
 static Bool searches( void )
 {
-	return s_opened == OPENED_MAP && s_facts.hosting && s_folder != FOLDER_RANDOM && s_combo == COMBO_NONE;
+	return s_mapsBox.hi.x > s_mapsBox.lo.x && s_opened == ( s_facts.isSkirmish ? OPENED_NOTHING : OPENED_MAP ) && s_facts.hosting
+		&& s_folder != FOLDER_RANDOM && s_combo == COMBO_NONE;
 }
 
 static void drawLens( Int x, Int y )
@@ -1736,9 +1859,9 @@ static void drawLens( Int x, Int y )
 }
 
 /// the map large with who starts where, and for the host every map with room for his seats
-static void drawMapPage( void )
+void roomPanelMaps( const IRegion2D &box )
 {
-	const IRegion2D box = openedPage();
+	s_mapsBox = box;
 	const Real right = widthOf( box ) - PAD, foot = homeUnits( box.hi.y - box.lo.y ) - PAD + 2;
 	const IRegion2D large = homeIn( box, PAD, PAGE_CONTENT, PAD + LARGE_MAP, foot );
 	const Bool made = isGeneratedMapPath( s_facts.game->getMap() );
@@ -1762,6 +1885,14 @@ static void drawMapPage( void )
 		homeFill( field, GameMakeColor( 0, 0, 0, 200 ) );
 		homeEdge( field, UIStyle::EDGE );
 		drawLens( xIn( field, 20 ), middleOf( field ) );
+		if (s_search->winIsHidden())		// or it would lie over what is open
+		{
+			enum { ENTRY_INSET = 7 };		// pixels, as OnlineHome.cpp's drawHomeEntry has them
+			const UnicodeString typed = GadgetTextEntryGetText( s_search );
+			const Int left = xIn( field, SEARCH_WORDS_AT ) + ENTRY_INSET;
+			homeWords( typed.isEmpty() ? TheGameText->fetch( "GUI:RoomFindMap" ) : typed, homeFont( UIStyle::MENU_TEXT_BODY ), left, middleOf( field ),
+				typed.isEmpty() ? UIStyle::MUTED : UIStyle::INK, HOME_LEFT, field.hi.x - ENTRY_INSET - left, TRUE );
+		}
 		drawMapTiles( box, right );
 		return;
 	}
@@ -1802,11 +1933,11 @@ static void drawOpened( const IRegion2D &column )
 			drawPlayersPage();
 			break;
 		case OPENED_MAP:
-			drawMapPage();
+			roomPanelMaps( openedPage() );
 			break;
 		case OPENED_RULES:
 			if (rulesFillPage())
-				drawRulesPage();
+				roomPanelRules( openedPage() );
 			else
 				drawRulesCard( yIn( column, cells ) );
 			break;
@@ -1815,10 +1946,76 @@ static void drawOpened( const IRegion2D &column )
 	}
 }
 
+static void pressLevel( Int level )
+{
+	RoomRuleSet( s_facts.game, ROOM_RULE_AOD_LEVEL, level );
+	s_actions->changed( TRUE );
+}
+
+/// a mode for one player has no seats to list: his own, and how hard an Art of Defense is, which matters most there
+static void drawAlone( const IRegion2D &column )
+{
+	enum { TOP = 220, TABS_AFTER = 18, TAB_TALL = 50, LEVEL_PITCH = 58, SEAT_AFTER = 20 };
+	Real y = TOP;
+	if (IsAodMap( s_facts.game->getMap() ))
+	{
+		homeCapitals( TheGameText->fetch( RoomRuleLabel( s_facts.game, ROOM_RULE_AOD_LEVEL ) ), column.lo.x, yIn( column, y ), UIStyle::ACTIVE );
+		y += TABS_AFTER;
+		const Int now = RoomRuleValue( s_facts.game, ROOM_RULE_AOD_LEVEL );
+		const std::vector<Int> levels = RoomRuleChoices( s_facts.game, ROOM_RULE_AOD_LEVEL );
+		for (size_t i = 0; i < levels.size(); ++i, y += LEVEL_PITCH)
+			homeTab( s_pane, homeIn( column, 0, y, COLUMN, y + TAB_TALL ), RoomRuleWords( ROOM_RULE_AOD_LEVEL, levels[ i ] ), levels[ i ] == now, pressLevel, levels[ i ],
+				UIStyle::MENU_TEXT_BODY );
+		y += SEAT_AFTER;
+	}
+	const PlacedSeat mine = { mySeat(), y, FALSE };
+	s_placed.assign( 1, mine );
+	drawSeat( homeIn( column, 0, y, COLUMN, y + SEAT_TALL ), mine.seat );
+}
+
+/// the page, the bar at its right, and what opens over the page
+static void drawSkirmish( GameWindow *window )
+{
+	enum { PICTURE = 290, FADE_FROM = 60, FADE_TO = 200 };
+	homeStandOn( TRUE );
+	const IRegion2D pane = homePaneBegin( window );
+	homeCell( window, pane, s_combo != COMBO_NONE ? closeOpened : NULL );		// under all the page draws: a click on nothing closes a list
+	s_actions->page( window );
+
+	IRegion2D head = homeRect( HOME_BAR_LEFT, HOME_BAR_TOP, PLAY_RIGHT, HOME_BAR_TOP + PICTURE );
+	head.hi.x = pane.hi.x;
+	const AsciiString map = s_facts.game->getMap();
+	homeStandingBar( window, head, yIn( head, FADE_FROM ), yIn( head, FADE_TO ), isGeneratedMapPath( map ) ? NULL : homeMapPicture( map ), s_facts.hostMode );
+	const IRegion2D column = columnBox( 0, FALSE );
+	drawHead( column );
+	if (takesComputers())
+	{
+		drawCells( column );
+		drawSeats( column );
+	}
+	else
+		drawAlone( column );
+	drawSkirmishFoot( column );
+	if (s_opened != OPENED_NOTHING)
+	{
+		homeCell( window, { pane.lo, { head.lo.x, pane.hi.y } }, closeOpened );
+		drawOpened( column );
+	}
+	if (s_combo != COMBO_NONE)
+		drawChoices();
+	homeStandOn( FALSE );
+}
+
 static void drawRoom( GameWindow *window, WinInstanceData *instData )
 {
 	if (s_facts.game == NULL)
 		return;
+	s_mapsBox.lo = s_mapsBox.hi = ICoord2D();
+	if (s_facts.isSkirmish)
+	{
+		drawSkirmish( window );
+		return;
+	}
 	enum { HEAD_FADE = 48 };
 	Int slide;
 	const IRegion2D bar = homeBarGround( window, s_facts.hostMode, s_since, pressBeside, slide );
@@ -1850,7 +2047,7 @@ static void scroll( Int lines )
 	};
 	if (s_combo != COMBO_NONE)
 		s_firstChoice += over( s_choicesBox ) ? lines : 0;
-	else if (s_opened != OPENED_NOTHING && ( TouchUI_enabled() || over( s_openedBox ) ))
+	else if (s_facts.isSkirmish ? s_opened == OPENED_NOTHING && over( s_mapsBox ) : s_opened != OPENED_NOTHING && ( TouchUI_enabled() || over( s_openedBox ) ))
 		s_firstTile = max( 0, s_firstTile + lines * TILES_ACROSS );
 	else
 		s_firstSeat = max( 0, s_firstSeat + lines );
@@ -1875,6 +2072,7 @@ void roomPanelOpen( GameWindow *parent, const RoomPanelActions *actions )
 	s_firstSeat = 0;
 	s_opened = OPENED_NOTHING;
 	s_combo = COMBO_NONE;
+	s_mapSeen.clear();
 	s_facts.game = NULL;		// nothing is drawn before the first tick
 	s_pane = homeMakePane( parent, "RoomPanel.wnd:Room", roomSystem, drawRoom, scroll );
 	s_search = homeMakeEntry( s_pane, "RoomPanel.wnd:Search", s_pane );
@@ -1899,14 +2097,26 @@ Bool roomPanelBusy( void )
 	return s_pane != NULL && s_opened != OPENED_NOTHING;
 }
 
+void roomPanelShowSeat( Int seat )
+{
+	s_opened = OPENED_SEAT;
+	s_openedSeat = seat;
+}
+
 void roomPanelTick( const RoomPanelFacts &facts )
 {
 	if (s_pane == NULL)
 		return;
 	s_facts = facts;
+	homeStandOn( s_facts.isSkirmish );
 	const IRegion2D pane = homeBarPane();
 	s_pane->winSetPosition( pane.lo.x, pane.lo.y );
 	s_pane->winSetSize( pane.hi.x - pane.lo.x, pane.hi.y - pane.lo.y );
+	if (s_facts.isSkirmish && s_facts.game->getMap() != s_mapSeen)		// a preset's or another mode's map brings its folder
+	{
+		s_mapSeen = s_facts.game->getMap();
+		s_folder = folderNow();
+	}
 
 	// what stood open for something the room no longer has
 	const Bool gone = s_opened == OPENED_SEAT ? !seatHasCard( s_openedSeat )
@@ -1914,16 +2124,17 @@ void roomPanelTick( const RoomPanelFacts &facts )
 	if (gone)
 		closeOpened( 0 );
 
-	enum { MOST_TYPED = 40, WORDS_AT = 32 };
-	const Bool shown = searches() && s_openedBox.hi.x > s_openedBox.lo.x;
+	enum { MOST_TYPED = 40 };
+	const Bool shown = searches();
 	if (s_search->winIsHidden() == shown)
 		s_search->winHide( !shown );
 	if (shown)
 	{
-		IRegion2D field = searchBox( s_openedBox );
-		field.lo.x += homePx( (Real)WORDS_AT );
+		IRegion2D field = searchBox( s_mapsBox );
+		field.lo.x += homePx( (Real)SEARCH_WORDS_AT );
 		homeEntry( s_search, field, TheGameText->fetch( "GUI:RoomFindMap" ), MOST_TYPED );
 	}
+	homeStandOn( FALSE );
 }
 
 Bool roomPanelEscape( void )

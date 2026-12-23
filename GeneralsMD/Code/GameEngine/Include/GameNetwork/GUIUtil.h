@@ -163,9 +163,12 @@ void RoomRuleSet( GameInfo *game, RoomRule rule, Int value );
 std::vector<Int> RoomRuleChoices( const GameInfo *game, RoomRule rule );
 /// a value in the word or two a room has for it
 UnicodeString RoomRuleWords( RoomRule rule, Int value );
-/// the rules a room of this game's mode leaves to its host, in the order they are shown
+/// the rules a room of this game's mode leaves to its host, in the order they are shown; a skirmish has none of those
+/// made for people playing each other, and no preset that is about one
 std::vector<RoomRule> RoomRulesOfMode( const GameInfo *game );
 enum RoomPreset { ROOM_PRESET_STANDARD, ROOM_PRESET_PRO, ROOM_PRESET_NO_RUSH, ROOM_PRESET_CHAOS, ROOM_PRESETS };
+/// none in a Deathmatch, whose rules are its own
+Bool RoomPresetIsThere( const GameInfo *game, RoomPreset preset );
 Bool RoomPresetIsOn( const GameInfo *game, RoomPreset preset );
 void RoomPresetSet( GameInfo *game, RoomPreset preset );
 

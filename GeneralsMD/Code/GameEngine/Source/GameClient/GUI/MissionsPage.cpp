@@ -41,6 +41,7 @@
 #include "GameClient/OnlineProfilePage.h"
 #include "GameClient/TouchUI.h"
 #include "GameNetwork/GameInfo.h"
+#include "GameNetwork/GUIUtil.h"
 
 using namespace OnlineWords;
 
@@ -765,25 +766,11 @@ static const BarPlaces TOUCH_BAR_PLACES = { -9, 104, 24, 104, 12, 62, 88, 0, 0, 
 
 static void drawGround( const OnlineBoard &board, const BarPlaces &places, const MissionCard &card )
 {
-	enum { SIDE = 30, HEAD_DARK = 220, HEAD_FADE = 48 };
-	static const Color GROUND = GameMakeColor( 5, 7, 16, 255 );
-	IRegion2D bar = board.at( -SIDE, places.picture, 0, places.pictureFoot );
-	bar.hi.x = TheDisplay->getWidth();
-	IRegion2D ground = bar, fade = bar, shade = bar;
-	ground.hi.y = TheDisplay->getHeight();
-	homeFill( ground, GROUND );
-	homeCell( board.pane, ground, NULL );
-	const Image *art = card.portrait ? card.portrait : card.art;
-	UIStyle::coverImage( art, bar.lo.x, bar.lo.y, bar.hi.x - bar.lo.x, bar.hi.y - bar.lo.y );
-	fade.lo.y = board.at( 0, places.fade, 0, 0 ).lo.y;
-	fade.hi.y = board.at( 0, places.fadeFoot, 0, 0 ).lo.y;
-	homeFade( fade, 0, 255, FALSE, GROUND );
-	fade.lo.y = fade.hi.y;
-	fade.hi.y = bar.hi.y;
-	homeFill( fade, GROUND );
-	shade.hi.y = shade.lo.y + homePx( (Real)HEAD_FADE );
-	homeFade( shade, HEAD_DARK, 0, FALSE );
-	UIStyle::litLine( bar.lo.x, bar.lo.y, homePx( 2.0f ), ground.hi.y - bar.lo.y, UIStyle::EDGE );
+	enum { SIDE = 30 };
+	IRegion2D head = board.at( -SIDE, places.picture, 0, places.pictureFoot );
+	head.hi.x = TheDisplay->getWidth();
+	homeStandingBar( board.pane, head, board.at( 0, places.fade, 0, 0 ).lo.y, board.at( 0, places.fadeFoot, 0, 0 ).lo.y,
+		card.portrait ? card.portrait : card.art, HOST_MODE_COOP );
 }
 
 static void drawServer( const OnlineBoard &board, Real right, Real middle )

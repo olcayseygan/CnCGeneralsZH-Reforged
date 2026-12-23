@@ -170,6 +170,8 @@ static int GetSystemMetrics( int which )
 #include "GameClient/AllyViews.h"
 #include "GameNetwork/GameInfo.h"
 #include "GameNetwork/GUIUtil.h"
+#include "GameNetwork/RoomPicks.h"
+#include "GameLogic/DeathmatchDirector.h"
 #include "GameClient/RoomPanel.h"
 #include "GameNetwork/GameSpy/StagingRoomGameInfo.h"
 #include <float.h>
@@ -30159,6 +30161,41 @@ TEST(room_rules_read_back_what_was_set_and_presets_know_themselves)
 	game.getSlot( 1 )->setState( SLOT_BRUTAL_AI );
 	CHECK( !RoomRuleMayChange( &game, ROOM_RULE_PEACE ) );		// computers keep no peace
 
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
+}
+
+/// a skirmish leaves out the rules made for people playing each other, and a pick for a seat is refused when another
+/// seat has it
+TEST(a_skirmish_has_no_rules_between_people_and_no_two_seats_share_a_colour)
+{
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	SkirmishGameInfo game;
+	game.init();
+	SkirmishGameInfo *const before = TheSkirmishGameInfo;
+	TheSkirmishGameInfo = &game;
+
+	const std::vector<RoomRule> rules = RoomRulesOfMode( &game );
+	const RoomRule between[] = { ROOM_RULE_PEACE, ROOM_RULE_PRO, ROOM_RULE_ORIGINAL_ARMIES, ROOM_RULE_STATS };
+	for( RoomRule rule : between )
+		CHECK( std::find( rules.begin(), rules.end(), rule ) == rules.end() );
+	CHECK( std::find( rules.begin(), rules.end(), ROOM_RULE_CASH ) != rules.end() );
+	CHECK( RoomPresetIsThere( &game, ROOM_PRESET_STANDARD ) );
+	CHECK( !RoomPresetIsThere( &game, ROOM_PRESET_NO_RUSH ) );
+	game.setDeathmatchTarget( DEATHMATCH_TARGET_ROOM );
+	CHECK( !RoomPresetIsThere( &game, ROOM_PRESET_STANDARD ) );
+
+	CHECK( RoomPickColor( &game, 0, 3 ) );
+	CHECK( !RoomPickColor( &game, 1, 3 ) );
+	CHECK_EQ( game.getConstSlot( 1 )->getColor(), -1 );
+	CHECK( RoomPickColor( &game, 1, 4 ) );
+	CHECK( RoomPickColor( &game, 0, -1 ) );		// any number of seats leave it to chance
+	CHECK( RoomPickColor( &game, 1, -1 ) );
+	CHECK( RoomPickStart( &game, 0, 1 ) );
+	CHECK( !RoomPickStart( &game, 1, 1 ) );
+
+	TheSkirmishGameInfo = before;
 	delete TheWritableGlobalData;
 	TheWritableGlobalData = saved;
 }

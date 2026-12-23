@@ -134,7 +134,7 @@ Bool onlinePassStrip( GameWindow *pane, const IRegion2D &at )
 	enum { DIAMOND_CENTRE = 42, DIAMOND_REACH = 32, TEXT_LEFT = 84, TEXT_RIGHT = 288 };
 	OnlinePass pass;
 	OnlineGetPass( pass );
-	if (!OnlineLevelsAvailable() || pass.levels == 0)
+	if (!OnlineLevelsAvailable() || pass.season <= 0)		// an older server, no answer yet, or no season so far
 		return FALSE;
 	homeBox( at );
 	homeCell( pane, at, openPage );
@@ -256,9 +256,17 @@ struct StripSkin
 	Int toGo;
 };
 
+/// between two seasons a match fills the profile's level alone, and the pass figures of its answer are all 0
+static Bool fedPass( const OnlineXp &xp )
+{
+	return xp.season > 0;
+}
+
 static StripSkin stripSkin( const OnlineXp &xp )
 {
 	StripSkin skin = { -1, !xp.skins.empty(), 0 };
+	if (!fedPass( xp ))
+		return skin;
 	if (skin.isNew)
 	{
 		skin.id = xp.skins.back();
@@ -301,7 +309,8 @@ static void drawWholeStrip( const OnlineBoard &board, const OnlineXp &xp, const 
 	Real right, Real foot )
 {
 	enum { PAD = 14, LEFT = 16, PARTS_END = 252, FIRST_RULE = 270, BADGE = 320, BAR_LEFT = 366, BAR_RIGHT = 640, SECOND_RULE = 658, SKIN_LEFT = 676,
-		HEAD = 20, TOTAL = 58, FIRST_PART = 98, PART = 23, TIGHT_FIRST_PART = 92, TIGHT_PART = 19, PARTS_ROOMY = 3 };
+		HEAD = 20, TOTAL = 58, FIRST_PART = 98, PART = 23, TIGHT_FIRST_PART = 92, TIGHT_PART = 19, PARTS_ROOMY = 3,
+		PROFILE_ROW = 26, PROFILE_ROW_ALONE = 65, BADGE_DOWN = 19 };
 	const struct { UnicodeString words; Int xp; } parts[] = { { sayNumber( "GUI:OnlineXpMinutes", xp.minutes ), xp.minutesXp },
 		{ say( "GUI:OnlineXpWin" ), xp.winXp }, { say( "GUI:OnlineXpFirstWin" ), xp.firstWinXp }, { say( "GUI:OnlineTabPass" ), xp.rewardXp } };
 	board.head( LEFT, HEAD, "GUI:OnlineXpEarned", PARTS_END - LEFT );
@@ -319,10 +328,14 @@ static void drawWholeStrip( const OnlineBoard &board, const OnlineXp &xp, const 
 		middle += shown > PARTS_ROOMY ? TIGHT_PART : PART;
 	}
 	board.down( FIRST_RULE, PAD, foot - PAD );
-	drawPlate( board, BADGE, 45, 56, 46, xp.level );
-	drawPassLevel( board, BADGE, 122, 32, xp.pass );
-	drawGain( board, profile, BAR_LEFT, BAR_RIGHT, 26, TRUE );
-	drawGain( board, pass, BAR_LEFT, BAR_RIGHT, 104, TRUE );
+	const Real profileRow = fedPass( xp ) ? PROFILE_ROW : PROFILE_ROW_ALONE;
+	drawPlate( board, BADGE, profileRow + BADGE_DOWN, 56, 46, xp.level );
+	drawGain( board, profile, BAR_LEFT, BAR_RIGHT, profileRow, TRUE );
+	if (fedPass( xp ))
+	{
+		drawPassLevel( board, BADGE, 122, 32, xp.pass );
+		drawGain( board, pass, BAR_LEFT, BAR_RIGHT, 104, TRUE );
+	}
 	if (skin.id < 0)
 		return;
 	board.down( SECOND_RULE, PAD, foot - PAD );
@@ -343,9 +356,11 @@ static void drawLowStrip( const OnlineBoard &board, const OnlineXp &xp, const Le
 		board.words( right - PAD, upper, homeJoined( say( known->unitLabel ), skin.isNew ? say( known->label ) : sayCount( "GUI:OnlinePassToGo", skin.toGo ) ),
 			TEXT_HINT, skin.isNew ? UIStyle::EDGE_LIT : UIStyle::MUTED, skin.isNew, HOME_RIGHT, isTwo ? right - 2 * PAD - TOTAL_WIDE : SKIN_WIDE );
 	const Real left = isTwo ? PAD : PAD + TOTAL_WIDE, end = isTwo ? right - PAD : right - PAD - SKIN_WIDE - GAP;
-	const Real each = ( end - left - GAP ) / 2, second = left + each + GAP;
+	const Real each = fedPass( xp ) ? ( end - left - GAP ) / 2 : end - left, second = left + each + GAP;
 	drawPlate( board, left + BADGE_HALF, lower, PLATE_WIDE, PLATE_TALL, xp.level );
 	drawGain( board, profile, left + BADGE_ROOM, left + each, lower - 9, FALSE );
+	if (!fedPass( xp ))
+		return;
 	drawPassLevel( board, second + BADGE_HALF, lower, BADGE_HALF, xp.pass );
 	drawGain( board, pass, second + BADGE_ROOM, end, lower - 9, FALSE );
 }

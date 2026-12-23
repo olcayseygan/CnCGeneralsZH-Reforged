@@ -32,7 +32,7 @@ The picture no longer waits for the game either. When a step takes longer than d
 
 EA's tanks had a coin toss in them. One that stood exactly on its goal never got an answer to how far it still had to turn, and picked its speed from whatever was left in memory. That can be different on every PC. In a network game your screen could show the tank braking while your opponent's showed it driving on, and from that second you were playing two different matches.
 
-We found it when one 32 player match kept ending in two different ways on one PC, and followed it back to a single Sentry Drone at step 15,156. The same lines are in the source EA wrote in 2003. Nine matches, Direct Strike and Apocalypse among them, now end the same way whatever is left in memory.
+We found it when one 32 player match kept ending in two different ways on one PC, and followed it back to a single Sentry Drone at step 15,156. The same lines are in the source EA wrote in 2003. Eight matches, Direct Strike and Apocalypse among them, now end the same way whatever is left in memory.
 
 ## Every house on the map breaks apart
 

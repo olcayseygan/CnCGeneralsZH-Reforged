@@ -13974,7 +13974,7 @@ Int InGameUI::hudStripBottom( void ) const
 		return 0;
 	const GameFont *font = TheFontLibrary->getFont( m_superweaponNormalFont,
 		TheGlobalLanguageData->adjustFontSize( HUD_CLOCK_POINT_SIZE ), TRUE );
-	return TheUIRect().y + stripPixels( 2 ) + font->height + 1 + stripPixels( 4 );
+	return hudPlay().lo.y + stripPixels( 2 ) + font->height + 1 + stripPixels( 4 );
 }
 
 /// what a thought is about, by the name the player knows it by: a unit or building's, an upgrade's, else the internal one
@@ -14214,6 +14214,8 @@ void InGameUI::gatherInfoStrip( std::vector< InfoStripRun > &runs ) const
 	}
 }
 
+static Int ledgerLeft( void );
+
 //-------------------------------------------------------------------------------------------------
 void InGameUI::drawInfoStrip( const std::vector< InfoStripRun > &runs )
 {
@@ -14241,12 +14243,10 @@ void InGameUI::drawInfoStrip( const std::vector< InfoStripRun > &runs )
 		stripHeight = max( stripHeight, height );
 	}
 
-	// top right, clear of the radar and the superweapon timers, and first in that corner: against the
-	// box's right edge, or hudPlay's where that is nearer
-	const UIRect box = TheUIRect();
-	const Int right = min( box.x + box.w, (Int)hudPlay().hi.x );
-	const Int x = right - stripWidth - pad - stripPixels( 4 );
-	const Int y = box.y + stripPixels( 2 );
+	// the screen's own top right corner, or HudWidth's area's, first in it: the superweapon timers
+	// start under hudStripBottom.  A watcher's ledger fills that corner, and the strip stands left of it
+	const Int x = ledgerLeft() - stripWidth - pad - stripPixels( 4 );
+	const Int y = hudPlay().lo.y + stripPixels( 2 );
 
 	// a plate behind it, so it stays legible over bright terrain
 	TheDisplay->drawFillRect( x - pad, y - 1, stripWidth + pad * 2, stripHeight + 2, STRIP_PLATE );
@@ -15376,6 +15376,13 @@ static void forgetConsole( void )
 	for( Int each = 0; each < CON_BLOCKS; each++ )
 		theConsoleBlock[ each ] = noHudTab();
 	theConsoleShown = FALSE;
+}
+
+/// where the ledger's eye tabs begin on this draw, or the right edge of the play area while it is not up
+static Int ledgerLeft( void )
+{
+	const IRegion2D &ledger = theConsoleBlock[ 1 ];
+	return ledger.hi.x > ledger.lo.x ? ledger.lo.x : hudPlay().hi.x;
 }
 
 static Bool consoleHot( const IRegion2D &r )

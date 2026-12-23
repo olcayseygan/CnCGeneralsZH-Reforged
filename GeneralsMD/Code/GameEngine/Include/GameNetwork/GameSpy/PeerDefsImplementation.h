@@ -96,6 +96,7 @@ public:
 	virtual Int addText( UnicodeString message, Color c, GameWindow *win );
 	virtual void addChat( PlayerInfo p, UnicodeString msg, Bool isPublic, Bool isAction, GameWindow *win );
 	virtual void addChat( AsciiString nick, Int profileID, UnicodeString msg, Bool isPublic, Bool isAction, GameWindow *win );
+	virtual Bool isChatRefused( PlayerInfo p, const UnicodeString &msg );
 	virtual Bool sendChat( UnicodeString message, Bool isAction, GameWindow *playerListbox );
 
 	virtual void setMOTD( const AsciiString& motd );

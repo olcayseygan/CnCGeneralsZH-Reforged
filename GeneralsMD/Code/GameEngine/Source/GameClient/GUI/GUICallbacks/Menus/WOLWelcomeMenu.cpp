@@ -36,7 +36,6 @@
 #include "gamespy/peer/peer.h"
 
 #include <map>
-#include <set>
 #include <vector>
 
 #include "Lib/Clock.h"
@@ -283,20 +282,11 @@ static Bool showOnStage( const AsciiString &unit )
 // top left.
 //-------------------------------------------------------------------------------------------------
 enum { FORM_RESULTS = 5, LADDER_ROWS = 5 };
-enum { KEY_TEXT = 16, REJOIN_TEXT = 20 };		///< the home's keys, at 1080
+enum { KEY_TEXT = 16 };		///< the home's keys, at 1080
 
 static GameWindow *s_paneRight = NULL;
 static GameWindow *s_paneFriends = NULL;
 static GameWindow *s_paneParty = NULL;
-
-/* A match the player dropped out of that the others still play (the sign-in's match.rejoinable): the first
-	 card of the right column, with REJOIN, the lit key while it is offered. */
-static GameWindow *buttonRejoin = NULL;
-static NameKeyType buttonRejoinID = NAMEKEY_INVALID;
-static Bool s_rejoinOffered = FALSE;
-static Bool s_rejoinAsked = FALSE;				///< match.rejoin is out
-static UnsignedInt s_rejoinSerial = 0;
-static UnicodeString s_rejoinNote;				///< a wait or a refusal, empty otherwise
 
 static OnlinePlayerInfo s_myInfo;				///< the last answers about the local player, which stand once the server is gone
 static OnlineHistory s_myHistory;
@@ -306,52 +296,6 @@ static UnicodeString joined( const UnicodeString &first, const UnicodeString &se
 	UnicodeString text;
 	text.format( u"%s \x00B7 %s", first.str(), second.str() );
 	return text;
-}
-
-/// a tier's rank portrait in that side's uniform, a recruit's before the first rank
-static const Image *tierPortrait( UIStyle::RatingTier tier, const AsciiString &side )
-{
-	return tier == UIStyle::TIER_UNRANKED ? UIStyle::rankImage( AsciiString::TheEmptyString, 0 ) : UIStyle::tierImage( tier, side );
-}
-
-/// the local player's, in the uniform of the side he picked
-static const Image *myPortrait( UIStyle::RatingTier tier )
-{
-	return tierPortrait( tier, pickedArmy() ? pickedArmy()->getBaseSide() : AsciiString( "Random" ) );
-}
-
-static std::set<Int> s_portraitsAsked;				///< the players this visit asked the server about
-static UnsignedInt s_portraitAskedAt = 0;
-
-/// another player's rank portrait.  NULL, a "?" well, until the server said what he is: he is asked about once a
-/// visit, as he comes into sight, a few players a second
-static const Image *playerPortrait( Int id, const AsciiString &nick )
-{
-	enum { ASK_PACE_MS = 250 };
-	OnlinePlayerInfo info;
-	OnlineGetPlayerInfo( nick, info );
-	if (info.hasStats)
-		return tierPortrait( UIStyle::playerTier( info ), AsciiString( "Random" ) );
-	const UnsignedInt now = Clock_Milliseconds();
-	if (now - s_portraitAskedAt >= ASK_PACE_MS && s_portraitsAsked.insert( id ).second)
-	{
-		s_portraitAskedAt = now;
-		PSRequest req;
-		req.requestType = PSRequest::PSREQUEST_READPLAYERSTATS;		// by id: an offline player is found too
-		req.player.id = id;
-		TheGameSpyPSMessageQueue->addRequest( req );
-	}
-	return NULL;
-}
-
-static void drawDot( Int left, Int middle, Color color )
-{
-	const Int radius = homePx( 5.0f );
-	for (Int row = -radius; row <= radius; ++row)
-	{
-		const Int half = REAL_TO_INT( sqrtf( (Real)( radius * radius - row * row ) ) );
-		TheDisplay->drawFillRect( left + radius - half, middle + row, 2 * half + 1, 1, color );
-	}
 }
 
 /// the bar to the next rank and the two words under it: the tier and what the next one asks, or the ranked games
@@ -440,7 +384,7 @@ static void drawMyCard( GameWindow *window, WinInstanceData *instData )
 		s_myInfo = answer;
 	const OnlinePlayerInfo &info = s_myInfo;
 	const UIStyle::RatingTier tier = UIStyle::playerTier( info );
-	homePortrait( myPortrait( tier ), homeIn( pane, 16, 16, 112, 112 ) );
+	homePortrait( homeMyPortrait( tier ), homeIn( pane, 16, 16, 112, 112 ) );
 
 	const IRegion2D text = homeIn( pane, 128, 0, 344, 0 );
 	const Int room = text.hi.x - text.lo.x;
@@ -455,7 +399,7 @@ static void drawMyCard( GameWindow *window, WinInstanceData *instData )
 	else if (presence.isEmpty())
 		presence = TheGameText->fetch( "Buddy:Online" );
 	const Int presenceMiddle = homeIn( pane, 0, 57, 0, 0 ).lo.y, dot = homePx( 18.0f );
-	drawDot( text.lo.x + homePx( 1.0f ), presenceMiddle, s_cutOff ? UIStyle::MUTED : UIStyle::ACTIVE );
+	homeDot( text.lo.x + homePx( 1.0f ), presenceMiddle, s_cutOff ? UIStyle::MUTED : UIStyle::ACTIVE );
 	homeWords( presence, homeFont( UIStyle::MENU_TEXT_HINT ), text.lo.x + dot, presenceMiddle, UIStyle::INK, HOME_LEFT, room - dot );
 
 	const Int figureMiddle = homeIn( pane, 0, 94, 0, 0 ).lo.y;
@@ -558,7 +502,7 @@ static void drawParty( GameWindow *window, WinInstanceData *instData )
 		{
 			const OnlinePartyMember &member = party[ seat ];
 			const Bool local = member.nick.compareNoCase( TheGameSpyInfo->getLocalName() ) == 0;
-			homePortrait( local ? myPortrait( UIStyle::playerTier( s_myInfo ) ) : playerPortrait( member.id, member.nick ), at );
+			homePortrait( homePlayerPortrait( member.id, member.nick ), at );
 			homeEdge( at, hovered ? UIStyle::EDGE_LIT : local ? UIStyle::GOLD : UIStyle::FRAME );
 			homeWords( fromServer( member.nick ), hint, centre, nameMiddle, local ? UIStyle::GOLD : UIStyle::INK, HOME_CENTRE, room, TRUE );
 		}
@@ -660,10 +604,16 @@ static void pressInviteFriend( Int id )
 	s_partyAskedAt[ id ] = Clock_Milliseconds();
 }
 
+static void joinGame( Int game )
+{
+	if (joinRoom())
+		WOLLobbyMenuJoinOnEntry( game );
+}
+
 static void pressJoinGame( Int game )
 {
-	if (!hubBusy() && joinRoom())
-		WOLLobbyMenuJoinOnEntry( game );
+	if (!hubBusy())
+		onlinePlayStart( joinGame, game );
 }
 
 static void pressOffline( Int )
@@ -710,7 +660,7 @@ static void drawFriend( GameWindow *window, const IRegion2D &at, const OnlineFri
 	if (homeHovered( window, at ))
 		homeFill( at, GameMakeColor( 255, 255, 255, 16 ) );
 	homeCell( window, at, openFriendsBox, row.id, openFriendMenu );
-	homePortrait( playerPortrait( row.id, row.nick ), homeIn( at, 0, ( height - face ) / 2, face, ( height + face ) / 2 ) );
+	homePortrait( homePlayerPortrait( row.id, row.nick ), homeIn( at, 0, ( height - face ) / 2, face, ( height + face ) / 2 ) );
 
 	const IRegion2D key = homeIn( at, width - wide, top, width, top + tall );
 	Int right = at.hi.x;
@@ -869,24 +819,6 @@ static void drawFriends( GameWindow *window, WinInstanceData *instData )
 		add.format( u"+  %s", TheGameText->fetch( "GUI:AddFriend" ).str() );
 		homeKey( window, homeIn( pane, SIDE, keyTop, right, keyTop + keyTall ), add, openFriendsBox, 0, TRUE, KEY_TEXT );
 	}
-}
-
-/// a map's shown name: the map cache's, "Random" for a generated one, else its file's stem
-static UnicodeString mapShownName( const AsciiString &path )
-{
-	AsciiString stem = path;
-	const char *slash = strrchr( stem.str(), '\\' );
-	stem = slash ? AsciiString( slash + 1 ) : stem;
-	if (stem.isEmpty() || stem.startsWithNoCase( "rmg_" ))
-		return TheGameText->fetch( "GUI:Random" );
-	if (const MapMetaData *md = TheMapCache ? TheMapCache->findMap( path ) : NULL)
-		return md->m_displayName;
-	if (stem.endsWithNoCase( ".map" ))
-		for (Int i = 0; i < 4; ++i)
-			stem.removeLastChar();
-	UnicodeString name;
-	name.translate( stem );
-	return name;
 }
 
 /// how long ago, in the coarsest unit that says it
@@ -1214,7 +1146,7 @@ static void drawLastMatch( const IRegion2D &pane, Real left, Real right, Real he
 			s_lastMatch.change > 0.0f ? UIStyle::EDGE_LIT : UIStyle::MUTED ) + homePx( 16.0f );
 	if (abs( (Int)( s_unitRecord.lastAt - s_lastMatchAt ) ) < SAME_MATCH_SECONDS)
 		end -= homeWords( builtLost( s_unitRecord.lastBuilt, s_unitRecord.lastLost ), hint, end, row.hi.y, UIStyle::INK, HOME_RIGHT ) + homePx( 12.0f );
-	const UnicodeString map = mapShownName( s_lastMatch.map );
+	const UnicodeString map = homeMapName( s_lastMatch.map );
 	const UnicodeString opponent = s_lastMatch.ai ? TheGameText->fetch( "GUI:OnlineHubVsAITitle" ) : fromServer( s_lastMatch.opponent );
 	homeWords( opponent.isEmpty() ? map : joined( opponent, map ), hint, x, row.hi.y, UIStyle::MUTED, HOME_LEFT, max( 1, end - x ) );
 }
@@ -1316,11 +1248,11 @@ static void updateUnit( void )
 }
 
 //-------------------------------------------------------------------------------------------------
-// The right column: two cards at most, a match to go back to before all others, then the server's notice, the
-// game of the day and the ladder's first five.
+// The right column: two cards at most, the server's notice before the others, then the game of the day and the
+// ladder's first five.  A match to go back to stands at its foot, over the module's two keys for it.
 //-------------------------------------------------------------------------------------------------
-enum HomeCard { CARD_REJOIN, CARD_TODAY, CARD_NOTICE, CARD_LADDER, HOME_CARDS };		///< in the order they stand
-enum { NOTICE_LINES = 8, NOTICE_LINE = 24, LADDER_ROW = 32, CARD_WIDTH = 400, CARD_GAP = 12 };
+enum HomeCard { CARD_TODAY, CARD_NOTICE, CARD_LADDER, HOME_CARDS };		///< in the order they stand
+enum { NOTICE_LINES = 8, NOTICE_LINE = 24, LADDER_ROW = 32, CARD_WIDTH = 400, CARD_GAP = 12, MATCH_CARD_TALL = 233 };
 
 static GameModeCard gameOfTheDay( void )
 {
@@ -1328,10 +1260,16 @@ static GameModeCard gameOfTheDay( void )
 	return GameModeOfDay( (Int)( time( NULL ) / SECONDS_PER_DAY ) );
 }
 
+static void hostGameOfTheDay( Int mode )
+{
+	if (joinRoom())
+		WOLLobbyMenuHostOnEntry( mode );
+}
+
 static void pressGameOfTheDay( Int mode )
 {
-	if (!hubBusy() && joinRoom())
-		WOLLobbyMenuHostOnEntry( mode );
+	if (!hubBusy())
+		onlinePlayStart( hostGameOfTheDay, mode );
 }
 
 static void pressLadder( Int )
@@ -1384,8 +1322,6 @@ static Int cardHeight( HomeCard card )
 {
 	switch (card)
 	{
-		case CARD_REJOIN:
-			return !s_rejoinOffered ? 0 : TouchUI_enabled() ? 240 : 214;
 		case CARD_TODAY:
 			return 277;
 		case CARD_NOTICE:
@@ -1402,40 +1338,67 @@ static Int cardHeight( HomeCard card )
 	return 0;
 }
 
-static void drawRejoinCard( const IRegion2D &at )
+/// the match the server holds his seat in: the map, who plays on, and in a ranked one the time that runs out
+static void drawMatchCard( const IRegion2D &at, const OnlineRejoinable &seat )
 {
-	enum { SECONDS_PER_MINUTE = 60, NOTE_LINES = 3, NOTE_LINE = 20 };
-	OnlineRejoinable offer;
-	if (!OnlineGetRejoinable( offer ))
-		return;
-	const IRegion2D text = homeIn( at, 128, 0, 384, 0 );
+	enum { SECONDS_PER_MINUTE = 60, SIDE = 16, NAME_TEXT = 20, COLUMNS = 2, LOOSE_ROWS = 3, ROW = 28, TIGHT_ROW = 22, FACE = 24, TIGHT_FACE = 20 };
+	const IRegion2D inside = homeIn( at, SIDE, 0, CARD_WIDTH - SIDE, 0 ), text = homeIn( at, 102, 0, CARD_WIDTH - SIDE, 0 );
 	const Int room = text.hi.x - text.lo.x;
-	homeCapitals( TheGameText->fetch( "GUI:OnlineRejoinTitle" ), homeIn( at, 16, 0, 0, 0 ).lo.x, homeIn( at, 0, 22, 0, 0 ).lo.y, UIStyle::ACTIVE,
-		HOME_LEFT, homePx( (Real)( CARD_WIDTH - 32 ) ) );
+	homeCapitals( TheGameText->fetch( "GUI:OnlineRejoinTitle" ), inside.lo.x, homeIn( at, 0, 22, 0, 0 ).lo.y, UIStyle::ACTIVE, HOME_LEFT,
+		inside.hi.x - inside.lo.x );
 	static const Image *preview = NULL;
 	static UnsignedInt previewOf = 0;		// the offer it was read for: a search of the files
-	if (offer.serial != previewOf)
+	if (seat.serial != previewOf)
 	{
-		previewOf = offer.serial;
-		preview = offer.map.isEmpty() ? NULL : getMapPreviewImage( offer.map );
+		previewOf = seat.serial;
+		preview = seat.map.isEmpty() ? NULL : getMapPreviewImage( seat.map );
 	}
-	homePortrait( preview, homeIn( at, 16, 44, 112, 140 ) );
-	homeWords( mapShownName( offer.map ), homeFont( UIStyle::MENU_TEXT_BODY, TRUE ), text.lo.x, homeIn( at, 0, 59, 0, 0 ).lo.y, UIStyle::INK,
-		HOME_LEFT, room );
+	homePortrait( preview, homeIn( at, SIDE, 42, SIDE + 72, 114 ) );
+	const UnicodeString mode = TheGameText->fetch( seat.ranked ? "GUI:OnlineHubQuickMatchLead" : "GUI:OnlineRejoinCustom" );
 	GameFont *hint = homeFont( UIStyle::MENU_TEXT_HINT );
-	if (!s_rejoinNote.isEmpty())
-	{
-		const std::vector<UnicodeString> &lines = homeLines( s_rejoinNote, hint, room, NOTE_LINES );
-		for (size_t i = 0; i < lines.size(); ++i)
-			homeWords( lines[ i ], hint, text.lo.x, homeIn( at, 0, (Real)( 84 + NOTE_LINE * (Int)i ), 0, 0 ).lo.y, UIStyle::INK );
-		return;
-	}
-	homeWords( TheGameText->fetch( offer.ranked ? "GUI:OnlineHubQuickMatchLead" : "GUI:OnlineRejoinCustom" ), hint, text.lo.x,
-		homeIn( at, 0, 90, 0, 0 ).lo.y, UIStyle::MUTED, HOME_LEFT, room );
+	const Bool named = seat.map.isNotEmpty();
+	homeWords( named ? homeMapName( seat.map ) : mode, homeFont( NAME_TEXT, TRUE ), text.lo.x, homeIn( at, 0, 53, 0, 0 ).lo.y, UIStyle::INK, HOME_LEFT,
+		room );
+	if (named)
+		homeWords( mode, hint, text.lo.x, homeIn( at, 0, 79, 0, 0 ).lo.y, UIStyle::MUTED, HOME_LEFT, room );
 	UnicodeString elapsed;
-	elapsed.format( TheGameText->fetch( "GUI:OnlineRejoinElapsed" ), offer.elapsedSeconds / SECONDS_PER_MINUTE,
-		offer.elapsedSeconds % SECONDS_PER_MINUTE );
-	homeWords( elapsed, hint, text.lo.x, homeIn( at, 0, 116, 0, 0 ).lo.y, UIStyle::INK, HOME_LEFT, room );
+	elapsed.format( TheGameText->fetch( "GUI:OnlineRejoinElapsed" ), seat.elapsedSeconds / SECONDS_PER_MINUTE, seat.elapsedSeconds % SECONDS_PER_MINUTE );
+	homeWords( elapsed, hint, text.lo.x, homeIn( at, 0, 103, 0, 0 ).lo.y, UIStyle::INK, HOME_LEFT, room );
+
+	const Bool loose = (Int)seat.players.size() <= COLUMNS * LOOSE_ROWS;
+	const Int row = loose ? ROW : TIGHT_ROW, face = loose ? FACE : TIGHT_FACE;
+	const Int rows = ( (Int)seat.players.size() + COLUMNS - 1 ) / COLUMNS;
+	const Real half = ( CARD_WIDTH - 2 * SIDE ) / (Real)COLUMNS;
+	for (Int i = 0; i < (Int)seat.players.size(); ++i)
+	{
+		const OnlineRejoinSeat &player = seat.players[ i ];
+		const Real left = SIDE + half * ( i / rows ), middle = 140.0f + row * ( i % rows );
+		const IRegion2D line = homeIn( at, left + FACE + 10, middle, left + half - 12, middle );
+		const Int widest = line.hi.x - line.lo.x;
+		homePortrait( homePlayerPortrait( player.id, player.nick ),
+			homeIn( at, left, middle - face / 2, left + face, middle + face / 2 ) );
+		const Int wide = homeWords( fromServer( player.nick ), homeFont( UIStyle::MENU_TEXT_HINT, player.present ), line.lo.x, line.lo.y,
+			player.present ? UIStyle::INK : UIStyle::MUTED, HOME_LEFT, widest, TRUE );
+		const UnicodeString away = TheGameText->fetch( "GUI:OnlineRejoinAway" );
+		GameFont *label = homeFont( UIStyle::MENU_TEXT_LABEL );
+		if (!player.present && wide + homePx( 6.0f ) + homeWidth( away, label ) <= widest)
+			homeWords( away, label, line.lo.x + wide + homePx( 6.0f ), line.lo.y, UIStyle::MUTED );
+	}
+
+	const Int secondsLeft = onlinePlaySeatLeft( seat );
+	if (secondsLeft < 0)
+		return;
+	const Int clockMiddle = homeIn( at, 0, 186, 0, 0 ).lo.y;
+	UnicodeString clock, words;
+	clock.format( u"%d:%02d", secondsLeft / SECONDS_PER_MINUTE, secondsLeft % SECONDS_PER_MINUTE );
+	words.format( TheGameText->fetch( "GUI:ReconnectLeft" ), clock.str() );
+	const Int wide = homeWords( words, homeFont( UIStyle::MENU_TEXT_BODY, TRUE ), inside.lo.x, clockMiddle, UIStyle::INK );
+	homeWords( TheGameText->fetch( "GUI:ReconnectTheirs" ), hint, inside.hi.x, clockMiddle, UIStyle::MUTED, HOME_RIGHT,
+		inside.hi.x - inside.lo.x - wide - homePx( 12.0f ) );
+	IRegion2D bar = homeIn( at, SIDE, 204, CARD_WIDTH - SIDE, 208 );
+	homeFill( bar, UIStyle::FRAME );
+	bar.hi.x = bar.lo.x + ( bar.hi.x - bar.lo.x ) * secondsLeft / ONLINE_SEAT_HELD_SECONDS;
+	homeFill( bar, UIStyle::EDGE_LIT );
 }
 
 static void drawTodayCard( GameWindow *pane, const IRegion2D &at )
@@ -1535,9 +1498,18 @@ static void drawRight( GameWindow *window, WinInstanceData *instData )
 {
 	enum { MOST_CARDS = 2 };
 	const IRegion2D pane = homePaneBegin( window );
-	const Real foot = homeUnits( homeRect( 0, onlinePlayColumnFoot(), 0, 0 ).lo.y - pane.lo.y );
+	Real foot = homeUnits( homeRect( 0, onlinePlayColumnFoot(), 0, 0 ).lo.y - pane.lo.y );
 
-	static const HomeCard byWeight[ HOME_CARDS ] = { CARD_REJOIN, CARD_NOTICE, CARD_TODAY, CARD_LADDER };
+	OnlineRejoinable seat;
+	if (!s_cutOff && OnlineGetRejoinable( seat ))
+	{
+		const IRegion2D at = homeIn( pane, 0, foot - MATCH_CARD_TALL, CARD_WIDTH, foot );
+		homeBox( at );
+		drawMatchCard( at, seat );
+		foot -= MATCH_CARD_TALL + CARD_GAP;
+	}
+
+	static const HomeCard byWeight[ HOME_CARDS ] = { CARD_NOTICE, CARD_TODAY, CARD_LADDER };
 	Bool shown[ HOME_CARDS ] = { FALSE };
 	for (Int i = 0, count = 0; i < HOME_CARDS && count < MOST_CARDS; ++i)
 	{
@@ -1555,82 +1527,11 @@ static void drawRight( GameWindow *window, WinInstanceData *instData )
 		homeBox( at );
 		switch (card)
 		{
-			case CARD_REJOIN:	drawRejoinCard( at ); break;
 			case CARD_TODAY:	drawTodayCard( window, at ); break;
 			case CARD_NOTICE:	drawNoticeCard( at ); break;
 			case CARD_LADDER:	drawLadderCard( window, at ); break;
 		}
 		top += height + CARD_GAP;
-	}
-}
-
-/// a match.refused code in words
-static UnicodeString rejoinRefusalText( const AsciiString &code )
-{
-	if (code == "crc")
-		return TheGameText->fetch( "GUI:OnlineRejoinRefusedCrc" );
-	if (code == "norelay")
-		return TheGameText->fetch( "GUI:OnlineRejoinRefusedRelay" );
-	return TheGameText->fetch( "GUI:OnlineRejoinRefused" );
-}
-
-static void pressRejoin( void )
-{
-	if (s_rejoinAsked)
-		return;
-	s_rejoinAsked = TRUE;
-	s_rejoinNote = TheGameText->fetch( "GUI:OnlineRejoinWaiting" );
-	OnlineRequestRejoin();
-}
-
-/// the match still running: its key, and Rejoin's answer as it comes (the match goes to OnlineStartRejoin, a
-/// refusal onto the card or into a box when the match went with it)
-static void refreshRejoin( void )
-{
-	OnlineRejoinable offer;
-	const Bool offered = !s_cutOff && OnlineGetRejoinable( offer );
-	// -onlinerejoin: Rejoin pressed for a script, once, the moment the card offers it
-	if (offered && TheGlobalData->m_onlineAutoRejoin && !s_rejoinAsked)
-	{
-		TheWritableGlobalData->m_onlineAutoRejoin = FALSE;
-		DEBUG_LOG(("ONLINE REJOIN PRESS match=%s\n", offer.match.str()));
-		pressRejoin();
-	}
-	if (offered && offer.serial != s_rejoinSerial)
-	{
-		s_rejoinSerial = offer.serial;
-		if (!s_rejoinAsked)
-			s_rejoinNote.clear();
-	}
-	s_rejoinOffered = offered;
-	if (buttonRejoin)
-	{
-		buttonRejoin->winHide( !offered );
-		buttonRejoin->winEnable( offered && !s_rejoinAsked && !hubBusy() );
-	}
-
-	RejoinInfo info;
-	AsciiString refusal;
-	const OnlineRejoinState state = OnlineGetRejoin( info, refusal );
-	if (state == ONLINE_REJOIN_READY)
-	{
-		s_rejoinAsked = FALSE;
-		DEBUG_LOG(("ONLINE WELCOME rejoin=%s\n", info.match.str()));
-		OnlineStartRejoin( info );
-		// the match starts from its log, which a seat in the room sends once the room stands for this one
-		if (TheNetwork && TheNetwork->isRejoining())
-		{
-			s_rejoinAsked = TRUE;
-			s_rejoinNote = TheGameText->fetch( "GUI:RejoinWaitingForLog" );
-		}
-	}
-	else if (state == ONLINE_REJOIN_REFUSED)
-	{
-		s_rejoinAsked = FALSE;
-		if (OnlineGetRejoinable( offer ))
-			s_rejoinNote = rejoinRefusalText( refusal );
-		else
-			GSMessageBoxOk( TheGameText->fetch( "GUI:GSErrorTitle" ), rejoinRefusalText( refusal ) );
 	}
 }
 
@@ -1994,7 +1895,7 @@ static void drawPeople( GameWindow *window, const IRegion2D &pane )
 		const Real top = ( i - s_peopleFirst ) * row, faceTop = top + ( row - face ) / 2;
 		const IRegion2D at = homeIn( pane, 0, top, right, top + row ), name = homeIn( pane, face + FACE_GAP, top, right, top + row );
 		const Bool local = person.id == TheGameSpyInfo->getLocalProfileID();
-		homePortrait( local ? myPortrait( UIStyle::playerTier( s_myInfo ) ) : playerPortrait( person.id, person.nick ),
+		homePortrait( homePlayerPortrait( person.id, person.nick ),
 			homeIn( pane, 0, faceTop, face, faceTop + face ) );
 		homeWords( fromServer( person.nick ), homeFont( UIStyle::MENU_TEXT_HINT ), name.lo.x, ( at.lo.y + at.hi.y ) / 2,
 			local ? UIStyle::GOLD : homeHovered( window, at ) ? UIStyle::EDGE_LIT : UIStyle::INK, HOME_LEFT, name.hi.x - name.lo.x, TRUE );
@@ -2902,10 +2803,6 @@ void WOLWelcomeMenuInit( WindowLayout *layout, void *userData )
 	if (parentWOLWelcome)
 		parentWOLWelcome->winClearStatus( WIN_STATUS_NO_FOCUS );		// EA's flag: with it no winSetFocus lands, and Esc is lost
 	buttonBack = hubWindow( "ButtonBack", &buttonBackID );
-	// shown while the server offers a match still running (refreshRejoin)
-	buttonRejoin = hubWindow( "ButtonRejoin", &buttonRejoinID );
-	s_rejoinAsked = FALSE;
-	s_rejoinNote.clear();
 
 	// the master's frame: the tabs with Home open, the head on the panel before the panes, every key and combo in
 	// the language
@@ -2934,14 +2831,10 @@ void WOLWelcomeMenuInit( WindowLayout *layout, void *userData )
 	s_stageOpen = FALSE;
 	s_friendsFirst = 0;
 	s_offlineOpen = FALSE;
-	s_portraitsAsked.clear();
-	struct { GameWindow *key; Bool primary; Int text; } const keys[] = { { buttonBack, FALSE, KEY_TEXT }, { buttonRejoin, TRUE, REJOIN_TEXT } };
-	for (size_t i = 0; i < ARRAY_SIZE( keys ); ++i)
+	if (buttonBack)
 	{
-		if (keys[ i ].key == NULL)
-			continue;
-		homeButton( keys[ i ].key, keys[ i ].primary, keys[ i ].text );
-		GadgetButtonSetText( keys[ i ].key, UIStyle::capitals( keys[ i ].key->winGetText() ) );
+		homeButton( buttonBack, FALSE, KEY_TEXT );
+		GadgetButtonSetText( buttonBack, UIStyle::capitals( buttonBack->winGetText() ) );
 	}
 	OnlinePlayPage page;
 	page.parent = parentWOLWelcome;
@@ -3207,12 +3100,11 @@ void WOLWelcomeMenuUpdate( WindowLayout * layout, void *userData)
 			}
 		}
 
-		// -online: the chat, the match to go back to, the unit and the panes as they stand
+		// -online: the chat, the unit and the panes as they stand
 		if (OnlineIsEnabled() && !buttonPushed)
 		{
 			if (!s_cutOff)
 				updateChat();
-			refreshRejoin();
 			if (onlinePlayMissionsAsked())
 				openMissionPicker();
 			updateUnit();
@@ -3362,10 +3254,6 @@ WindowMsgHandledType WOLWelcomeMenuSystem( GameWindow *window, UnsignedInt msg,
 				else if (controlID == buttonMyInfoID )
 				{
 					lookAt( TheGameSpyInfo->getLocalProfileID(), TheGameSpyInfo->getLocalName() );
-				}
-				else if (controlID == buttonRejoinID)
-				{
-					pressRejoin();
 				}
 				break;
 			}// case GBM_SELECTED:

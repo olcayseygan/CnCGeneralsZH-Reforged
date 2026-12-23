@@ -2155,8 +2155,9 @@ Bool OnlineGetRejoinable( OnlineRejoinable &out )
 	out.ranked = m.getBool( "ranked" );
 	out.map = m.getString( "map" ).c_str();
 	out.logPeer = m.getInt( "logPeer" );
-	const long long elapsed = m.getInt( "elapsed" ) + (OnlineNowMs() - s.rejoinableMs) / 1000;
-	out.elapsedSeconds = elapsed < 0 ? 0 : elapsed > INT_MAX ? INT_MAX : (Int)elapsed;
+	const long long since = (OnlineNowMs() - s.rejoinableMs) / 1000;
+	out.elapsedSeconds = (Int)max( 0ll, min( m.getInt( "elapsed" ) + since, (long long)INT_MAX ) );
+	out.awaySeconds = m.has( "away" ) ? (Int)max( 0ll, min( m.getInt( "away" ) + since, (long long)INT_MAX ) ) : -1;
 	const std::vector<OnlineMessage> players = m.getObjects( "players" );
 	for (size_t i = 0; i < players.size() && i < (size_t)MAX_SLOTS; ++i)
 	{
@@ -2168,6 +2169,21 @@ Bool OnlineGetRejoinable( OnlineRejoinable &out )
 		out.players.push_back( seat );
 	}
 	return TRUE;
+}
+
+void OnlineLeaveHeldMatch( void )
+{
+	OnlineSession &s = OnlineSession::get();
+	const std::string match = s.rejoinable.getString( "match" );
+	if (match.empty())
+		return;
+	OnlineMessage m;
+	m.setString( "t", s.rejoinable.has( "away" ) ? "match.leave" : "qm.abort" ).setString( "match", match );
+	s.send( m );
+	s.rejoinable.clear();
+	++s.rejoinSerial;
+	s.rejoinState = ONLINE_REJOIN_IDLE;
+	DEBUG_LOG(("ONLINE REJOIN LEFT match=%s by=%s\n", match.c_str(), m.type().c_str()));
 }
 
 void OnlineRequestRejoin( void )

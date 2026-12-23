@@ -3315,6 +3315,37 @@ TEST(online_rejoin_card_and_answer)
 	CHECK( !OnlineGetRejoinable( offer ) );
 }
 
+/* A held seat given up: match.leave on a server that says how long he was away, qm.abort on one that does not,
+	 and nothing is offered from then on. */
+TEST(online_held_seat_given_up)
+{
+	AdapterRig rig;
+	rig.login();
+	OnlineRejoinable offer;
+	rig.sent.clear();
+	OnlineLeaveHeldMatch();		// none held: nothing to say
+	CHECK( rig.sent.empty() );
+
+	const char *const offers[] = { "{\"t\":\"match.rejoinable\",\"match\":\"m1\",\"ranked\":true,\"elapsed\":720,\"away\":108,\"logPeer\":9}",
+		"{\"t\":\"match.rejoinable\",\"match\":\"m1\",\"ranked\":true,\"elapsed\":720,\"logPeer\":9}" };
+	const char *const says[] = { "match.leave", "qm.abort" };
+	for (int i = 0; i < 2; ++i)
+	{
+		rig.feed( offers[i] );
+		CHECK( OnlineGetRejoinable( offer ) );
+		CHECK( i == 0 ? offer.awaySeconds >= 108 && offer.awaySeconds <= 109 : offer.awaySeconds == -1 );
+		rig.sent.clear();
+		OnlineLeaveHeldMatch();
+		CHECK_EQ( rig.sent.size(), (size_t)1 );
+		if (rig.sent.size() == 1)
+		{
+			CHECK_STR( rig.sent[0].type().c_str(), says[i] );
+			CHECK_STR( rig.sent[0].getString( "match" ).c_str(), "m1" );
+		}
+		CHECK( !OnlineGetRejoinable( offer ) );
+	}
+}
+
 /* qm.matched's opponents carry their seat's side and colour, clamped as a seat clamps them. */
 TEST(online_reveal_opponents_carry_side_and_color)
 {

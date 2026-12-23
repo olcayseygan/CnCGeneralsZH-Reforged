@@ -15761,20 +15761,16 @@ GUI:OnlineRejoinElapsed
 "Läuft seit %d:%02d"
 END
 
-GUI:OnlineRejoin
-"Weiterspielen"
+GUI:OnlineRejoinAway
+"Abwesend"
 END
 
 GUI:OnlineRejoinWaiting
 "Frage beim Server an..."
 END
 
-GUI:OnlineRejoinRefusedCrc
-"Dieses Spiel lief mit einer anderen Version und kann mit dieser nicht fortgesetzt werden."
-END
-
 GUI:OnlineRejoinRefusedRelay
-"Die Verbindung zum Relay steht noch nicht. Versuch es gleich noch einmal."
+"Noch nicht verbunden. Versuch es gleich noch mal."
 END
 
 GUI:OnlineRejoinRefused
@@ -23986,11 +23982,11 @@ GUI:ReconnectKept
 END
 
 GUI:ReconnectLeft
-"Noch %s zum Zurückkehren"
+"Noch %s Zeit"
 END
 
 GUI:ReconnectTheirs
-"Danach gewinnt der Gegner"
+"Danach verloren"
 END
 
 GUI:ReconnectAsk
@@ -24003,6 +23999,10 @@ END
 
 GUI:ReconnectAskCustom
 "Danach kommst du nicht mehr zurück. Deine Wertung bleibt."
+END
+
+GUI:ReconnectOtherBuild
+"Die Partie läuft in einer anderen Version"
 END
 
 GUI:ReconnectAskDay

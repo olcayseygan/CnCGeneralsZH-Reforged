@@ -18081,20 +18081,16 @@ GUI:OnlineRejoinElapsed
 "Триває %d:%02d"
 END
 
-GUI:OnlineRejoin
-"Повернутися"
+GUI:OnlineRejoinAway
+"Не в мережі"
 END
 
 GUI:OnlineRejoinWaiting
 "Запит до сервера..."
 END
 
-GUI:OnlineRejoinRefusedCrc
-"Матч почато на іншій версії гри, з цієї до нього не повернутися."
-END
-
 GUI:OnlineRejoinRefusedRelay
-"З'єднання з ретранслятором ще не готове. Спробуй за мить."
+"З'єднання ще не готове. Спробуй за мить."
 END
 
 GUI:OnlineRejoinRefused
@@ -25482,11 +25478,11 @@ GUI:ReconnectKept
 END
 
 GUI:ReconnectLeft
-"Лишилося %s на повернення"
+"На повернення %s"
 END
 
 GUI:ReconnectTheirs
-"Потім переможе суперник"
+"Потім поразка"
 END
 
 GUI:ReconnectAsk
@@ -25499,6 +25495,10 @@ END
 
 GUI:ReconnectAskCustom
 "Повернутися після цього не можна. Рейтинг не зміниться."
+END
+
+GUI:ReconnectOtherBuild
+"Матч триває в іншій версії гри"
 END
 
 GUI:ReconnectAskDay

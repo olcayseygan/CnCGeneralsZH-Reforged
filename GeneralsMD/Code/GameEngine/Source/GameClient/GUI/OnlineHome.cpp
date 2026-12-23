@@ -24,12 +24,14 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
 #include "Common/AudioEventRTS.h"
 #include "Common/GameAudio.h"
 #include "Common/NameKeyGenerator.h"
+#include "Common/PlayerTemplate.h"
 #include "GameClient/Display.h"
 #include "GameClient/DisplayString.h"
 #include "GameClient/DisplayStringManager.h"
@@ -41,12 +43,17 @@
 #include "GameClient/GadgetTextEntry.h"
 #include "GameClient/GlobalLanguage.h"
 #include "GameClient/Image.h"
+#include "GameClient/MapUtil.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/OnlineHome.h"
+#include "GameClient/OnlinePlay.h"
 #include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
 #include "GameNetwork/GameSpy/LobbyUtils.h"
+#include "GameNetwork/GameSpy/PeerDefs.h"
+#include "GameNetwork/GameSpy/PersistentStorageThread.h"
 #include "GameNetwork/Online/OnlineQueues.h"
+#include "Lib/Clock.h"
 #include "Lib/WideCharFns.h"
 
 //-------------------------------------------------------------------------------------------------
@@ -299,6 +306,52 @@ void homePortrait( const Image *portrait, const IRegion2D &box )
 		homeWell( box );
 }
 
+/// a tier's rank portrait in that side's uniform, a recruit's before the first rank
+static const Image *tierPortrait( UIStyle::RatingTier tier, const AsciiString &side )
+{
+	return tier == UIStyle::TIER_UNRANKED ? UIStyle::rankImage( AsciiString::TheEmptyString, 0 ) : UIStyle::tierImage( tier, side );
+}
+
+const Image *homeMyPortrait( UIStyle::RatingTier tier )
+{
+	const PlayerTemplate *army = onlinePlayArmy() >= 0 ? ThePlayerTemplateStore->getNthPlayerTemplate( onlinePlayArmy() ) : NULL;
+	return tierPortrait( tier, army ? army->getBaseSide() : AsciiString( "Random" ) );
+}
+
+static std::set<Int> s_portraitsAsked;				///< the players this page asked the server about
+static UnsignedInt s_portraitAskedAt = 0;
+
+const Image *homePlayerPortrait( Int id, const AsciiString &nick )
+{
+	enum { ASK_PACE_MS = 250 };
+	OnlinePlayerInfo info;
+	OnlineGetPlayerInfo( nick, info );
+	if (id == TheGameSpyInfo->getLocalProfileID())
+		return homeMyPortrait( UIStyle::playerTier( info ) );
+	if (info.hasStats)
+		return tierPortrait( UIStyle::playerTier( info ), AsciiString( "Random" ) );
+	const UnsignedInt now = Clock_Milliseconds();
+	if (now - s_portraitAskedAt >= ASK_PACE_MS && s_portraitsAsked.insert( id ).second)
+	{
+		s_portraitAskedAt = now;
+		PSRequest req;
+		req.requestType = PSRequest::PSREQUEST_READPLAYERSTATS;		// by id: an offline player is found too
+		req.player.id = id;
+		TheGameSpyPSMessageQueue->addRequest( req );
+	}
+	return NULL;
+}
+
+void homeDot( Int left, Int middle, Color color )
+{
+	const Int radius = homePx( 5.0f );
+	for (Int row = -radius; row <= radius; ++row)
+	{
+		const Int half = REAL_TO_INT( sqrtf( (Real)( radius * radius - row * row ) ) );
+		TheDisplay->drawFillRect( left + radius - half, middle + row, 2 * half + 1, 1, color );
+	}
+}
+
 void homeMark( const IRegion2D &box, HomeMark mark, Color color )
 {
 	enum { STROKES = 2 };
@@ -485,6 +538,23 @@ void homeScrollBar( const IRegion2D &track, Int first, Int end, Int all )
 	shown.hi.y = track.lo.y + run * end / all;
 	homeFill( track, UIStyle::FRAME );
 	homeFill( shown, UIStyle::EDGE_LIT );
+}
+
+UnicodeString homeMapName( const AsciiString &path )
+{
+	AsciiString stem = path;
+	const char *slash = strrchr( stem.str(), '\\' );
+	stem = slash ? AsciiString( slash + 1 ) : stem;
+	if (stem.isEmpty() || stem.startsWithNoCase( "rmg_" ))
+		return TheGameText->fetch( "GUI:Random" );
+	if (const MapMetaData *md = TheMapCache ? TheMapCache->findMap( path ) : NULL)
+		return md->m_displayName;
+	if (stem.endsWithNoCase( ".map" ))
+		for (Int i = 0; i < 4; ++i)
+			stem.removeLastChar();
+	UnicodeString name;
+	name.translate( stem );
+	return name;
 }
 
 IRegion2D homeWindowBox( GameWindow *window )
@@ -848,5 +918,6 @@ void homeShutdown( void )
 	s_wheels.clear();
 	s_buttons.clear();
 	s_hints.clear();
+	s_portraitsAsked.clear();
 	s_down.pane = NULL;
 }

@@ -61,6 +61,7 @@
 #include "GameNetwork/GameInfo.h"
 #include "GameNetwork/GameSpyOverlay.h"
 #include "GameNetwork/GUIUtil.h"
+#include "GameNetwork/NetworkInterface.h"
 #include "GameNetwork/GameSpy/BuddyDefs.h"
 #include "GameNetwork/GameSpy/GSConfig.h"
 #include "GameNetwork/GameSpy/PeerDefs.h"
@@ -90,6 +91,14 @@ static UnicodeString joined( const UnicodeString &first, const UnicodeString &se
 static UnicodeString fromServer( const AsciiString &text )
 {
 	return UnicodeString( MultiByteToWideCharSingleLine( text.str() ).c_str() );
+}
+
+/// the words with the city of the server he is on after them
+static UnicodeString joinedCity( const UnicodeString &words )
+{
+	AsciiString name, city;
+	Int ms = -1;
+	return OnlineGetServerInfo( name, city, ms ) ? joined( words, fromServer( city.isNotEmpty() ? city : name ) ) : words;
 }
 
 static UnicodeString clockText( Int seconds )
@@ -619,6 +628,8 @@ static void updateReady( void )
 		return;
 	s_readyMatch = s_ready.match;
 	s_speedTaken = FALSE;
+	if (TheGlobalData->m_quickMatchOnStart)
+		OnlineAnswerMatchReady( TRUE, FALSE, FALSE );		// the script's next click
 	closeBar();
 	AudioEventRTS ready( "GUICommunicatorIncoming" );
 	TheAudio->addAudioEvent( &ready );
@@ -802,11 +813,110 @@ void onlinePlayWatchMatch( void )
 }
 
 //-------------------------------------------------------------------------------------------------
+// A match the player dropped out of that the others still play (the sign-in's match.rejoinable).  While the
+// server holds his seat RECONNECT stands in PLAY's place on every page, with LEAVE MATCH over it.
+//-------------------------------------------------------------------------------------------------
+static Bool s_held = FALSE;
+static OnlineRejoinable s_seat;
+static Bool s_rejoinAsked = FALSE;				///< match.rejoin is out, or the match so far is on its way
+static AsciiString s_rejoinRefused;				///< match.refused's code for a seat still held
+static Bool s_questionShown = FALSE;			///< onlinePlayAsk's box is up
+static OnlinePlayQuestion s_question;
+static HomePress s_startGo = NULL;				///< what the player pressed that would give the seat up, NULL for LEAVE MATCH
+static Int s_startIndex = 0;
+
+Int onlinePlaySeatLeft( const OnlineRejoinable &seat )
+{
+	return seat.ranked && seat.awaySeconds >= 0 ? max( 0, ONLINE_SEAT_HELD_SECONDS - seat.awaySeconds ) : -1;
+}
+
+static void pressReconnect( Int )
+{
+	if (s_rejoinAsked)
+		return;
+	s_rejoinAsked = TRUE;
+	s_rejoinRefused.clear();
+	OnlineRequestRejoin();
+}
+
+static void leaveSeat( Int )
+{
+	OnlineLeaveHeldMatch();
+	s_held = FALSE;
+	if (s_startGo)
+		s_startGo( s_startIndex );
+}
+
+static void askLeaveSeat( HomePress go, Int index )
+{
+	s_startGo = go;
+	s_startIndex = index;
+	OnlinePlayQuestion question;
+	question.title = TheGameText->fetch( "GUI:ReconnectAsk" );
+	question.text = TheGameText->fetch( s_seat.ranked ? "GUI:ReconnectAskRanked" : "GUI:ReconnectAskCustom" );
+	if (s_seat.ranked)
+		question.aside = TheGameText->fetch( "GUI:ReconnectAskDay" );
+	question.go = TheGameText->fetch( "GUI:ReconnectLeave" );
+	question.stay = TheGameText->fetch( "GUI:Reconnect" );
+	question.pressGo = leaveSeat;
+	question.pressStay = pressReconnect;
+	onlinePlayAsk( question );
+}
+
+static void pressLeaveMatch( Int )
+{
+	askLeaveSeat( NULL, 0 );
+}
+
+void onlinePlayStart( HomePress go, Int index )
+{
+	if (s_held)
+		askLeaveSeat( go, index );
+	else
+		go( index );
+}
+
+/// the seat as the server offers it, and RECONNECT's answer as it comes
+static void updateHeld( void )
+{
+	const UnsignedInt serial = s_seat.serial;
+	const Bool wasHeld = s_held;
+	s_held = OnlineGetRejoinable( s_seat );
+	if (s_held && !wasHeld)
+		closeBar();
+	if (s_seat.serial != serial)
+		s_rejoinRefused.clear();
+	if (!s_held && s_questionShown && s_question.pressGo == leaveSeat)
+		s_questionShown = FALSE;		// the match ended while he thought about it
+	// -onlinerejoin: RECONNECT pressed for a script, once, the moment it stands
+	if (s_held && TheGlobalData->m_onlineAutoRejoin && !s_rejoinAsked)
+	{
+		TheWritableGlobalData->m_onlineAutoRejoin = FALSE;
+		DEBUG_LOG(("ONLINE REJOIN PRESS match=%s\n", s_seat.match.str()));
+		pressReconnect( 0 );
+	}
+
+	RejoinInfo info;
+	AsciiString refusal;
+	const OnlineRejoinState state = OnlineGetRejoin( info, refusal );
+	if (state == ONLINE_REJOIN_READY)
+		OnlineStartRejoin( info );
+	// the match starts from its log, which a seat in the room sends once the room stands for this one
+	s_rejoinAsked = state == ONLINE_REJOIN_WAITING || ( TheNetwork && TheNetwork->isRejoining() );
+	if (state != ONLINE_REJOIN_REFUSED)
+		return;
+	if (s_held)
+		s_rejoinRefused = refusal;
+	else
+		GSMessageBoxOk( TheGameText->fetch( "GUI:GSErrorTitle" ), TheGameText->fetch( "GUI:OnlineRejoinRefused" ) );
+}
+
+//-------------------------------------------------------------------------------------------------
 // The keys.
 //-------------------------------------------------------------------------------------------------
 Bool onlinePlayWaiting( void )
 {
-	return s_computerAsked || s_launching;
+	return s_computerAsked || s_launching || s_rejoinAsked;
 }
 
 static Bool pageBusy( void )
@@ -867,6 +977,12 @@ static void pressStop( Int )
 		stopSearch();
 	else
 		OnlineLeaveTeamAIQueue();
+}
+
+void onlinePlayEndSearch( void )
+{
+	if (searching())
+		pressStop( 0 );
 }
 
 static void pressAccept( Int )
@@ -1539,7 +1655,7 @@ static void drawBar( GameWindow *window, WinInstanceData *instData )
 //-------------------------------------------------------------------------------------------------
 // PLAY, and the search line over it.
 //-------------------------------------------------------------------------------------------------
-enum { FOOT_GAP = 12, LINE_TALL = 100, NOTE_LINES = 3 };
+enum { FOOT_GAP = 12, LINE_TALL = 100, NOTE_LINES = 3, LEAVE_TALL = 48, LEAVE_TOUCH_TALL = 70 };
 
 static UnicodeString pickedLine( void )
 {
@@ -1623,12 +1739,8 @@ static void drawSearchLine( GameWindow *pane, const IRegion2D &at )
 			homeWords( lines[ i ], hint, text.lo.x, homeIn( at, 0, 54.0f + 22.0f * i, 0, 0 ).lo.y, UIStyle::GOLD );
 		return;
 	}
-	UnicodeString picks = joined( armyName( ranked ? s_searchArmy : s_army ), GameSpeedText( ranked ? s_rankedSpeed : s_computerSpeed ) );
-	AsciiString name, city;
-	Int ms = -1;
-	if (OnlineGetServerInfo( name, city, ms ))
-		picks = joined( picks, fromServer( city.isNotEmpty() ? city : name ) );
-	homeWords( picks, hint, text.lo.x, second, UIStyle::INK, HOME_LEFT, room );
+	const UnicodeString picks = joined( armyName( ranked ? s_searchArmy : s_army ), GameSpeedText( ranked ? s_rankedSpeed : s_computerSpeed ) );
+	homeWords( joinedCity( picks ), hint, text.lo.x, second, UIStyle::INK, HOME_LEFT, room );
 
 	Real chanceLo = 0.0f, chanceHi = 0.0f;
 	Int nextMs = -1;
@@ -1705,9 +1817,60 @@ static void drawPlayKey( GameWindow *pane, const IRegion2D &at )
 	homeMainKey( pane, at, UIStyle::capitals( TheGameText->fetch( words ) ), line, pressPlay, live, TRUE, PLAY_TEXT );
 }
 
+/// a key that gives something up: red, a cross beside its words when it has a line under them
+static void drawRedKey( GameWindow *pane, const IRegion2D &at, const UnicodeString &words, const UnicodeString &line, HomePress press, Int index )
+{
+	enum { TEXT = 16, WORDS_UP = 9, LINE_DOWN = 12, CROSS = 13 };
+	const Bool hovered = homeHovered( pane, at );
+	homeFill( at, hovered ? GameMakeColor( 92, 24, 20, 240 ) : GameMakeColor( 58, 14, 12, 240 ) );
+	homeEdge( at, hovered ? HELD_RED : GameMakeColor( 150, 50, 40, 255 ) );
+	homeCell( pane, at, press, index );
+	const Int centre = ( at.lo.x + at.hi.x ) / 2, room = at.hi.x - at.lo.x - 2 * homePx( 24.0f );
+	GameFont *bold = homeFont( TEXT, TRUE );
+	if (line.isEmpty())
+	{
+		homeWords( words, bold, centre, middleOf( at ), UIStyle::INK, HOME_CENTRE, room );
+		return;
+	}
+	const Int middle = middleOf( at ) - homePx( (Real)WORDS_UP ), cross = homePx( (Real)CROSS );
+	const Int wide = homeWords( words, bold, centre - cross, middle, UIStyle::INK, HOME_CENTRE, room - 2 * cross );
+	IRegion2D mark;
+	mark.lo.x = centre + wide / 2;
+	mark.lo.y = middle - cross / 2;
+	mark.hi.x = mark.lo.x + cross;
+	mark.hi.y = mark.lo.y + cross;
+	homeMark( mark, HOME_MARK_NO, HELD_RED );
+	homeWords( line, homeFont( UIStyle::MENU_TEXT_HINT ), centre, middleOf( at ) + homePx( (Real)LINE_DOWN ), UIStyle::INK, HOME_CENTRE, room );
+}
+
+static void drawReconnect( GameWindow *pane, const IRegion2D &key )
+{
+	enum { RECONNECT_TEXT = 26 };
+	const Bool otherBuild = s_rejoinRefused == "crc";
+	const Int left = onlinePlaySeatLeft( s_seat );
+	UnicodeString line = s_seat.map.isEmpty() ? TheGameText->fetch( "GUI:OnlineHubQuickMatchLead" )
+		: joined( homeMapName( s_seat.map ), TheGameText->fetch( "GUI:OnlineRejoinCustom" ) );
+	if (s_rejoinAsked)
+		line = TheGameText->fetch( s_held ? "GUI:OnlineRejoinWaiting" : "GUI:RejoinWaitingForLog" );
+	else if (otherBuild)
+		line = TheGameText->fetch( "GUI:ReconnectOtherBuild" );
+	else if (s_rejoinRefused.isNotEmpty())
+		line = TheGameText->fetch( "GUI:OnlineRejoinRefusedRelay" );
+	else if (left >= 0)
+	{
+		UnicodeString clock;
+		clock.format( TheGameText->fetch( "GUI:ReconnectLeft" ), clockText( left ).str() );
+		line = joined( line, clock );
+	}
+	homeMainKey( pane, key, UIStyle::capitals( TheGameText->fetch( "GUI:Reconnect" ) ), line, pressReconnect, !otherBuild && !pageBusy(), TRUE,
+		RECONNECT_TEXT );
+}
+
 /// what stands over PLAY in a box, at 1080, 0 for nothing
 static Int lineTall( void )
 {
+	if (s_held)
+		return TouchUI_enabled() ? LEAVE_TOUCH_TALL : LEAVE_TALL;
 	return searching() || !s_note.isEmpty() ? (Int)LINE_TALL : 0;
 }
 
@@ -1723,7 +1886,14 @@ static void drawFoot( GameWindow *window, WinInstanceData *instData )
 	const IRegion2D pane = homePaneBegin( window );
 	IRegion2D key = playBox();
 	const IRegion2D line = homeIn( pane, 0, 0, COLUMN, LINE_TALL );
-	if (searching())
+	if (s_held || s_rejoinAsked)
+	{
+		if (s_held)
+			drawRedKey( window, homeIn( pane, 0, 0, COLUMN, (Real)lineTall() ), UIStyle::capitals( TheGameText->fetch( "GUI:ReconnectLeave" ) ),
+				TheGameText->fetch( s_seat.ranked ? "GUI:ReconnectLoss" : "GUI:ReconnectKept" ), pageBusy() ? NULL : pressLeaveMatch, 0 );
+		drawReconnect( window, key );
+	}
+	else if (searching())
 	{
 		drawSearchLine( window, line );
 		drawSearchKey( window, key );
@@ -1999,7 +2169,7 @@ static void drawReady( GameWindow *window, const IRegion2D &pane )
 		homeIn( box, 0, 41, 0, 0 ).lo.y, UIStyle::INK, HOME_CENTRE, inner.hi.x - inner.lo.x );
 	UIStyle::litLine( ground.lo.x, homeIn( box, 0, HEAD, 0, 0 ).lo.y, ground.hi.x - ground.lo.x, 1, UIStyle::FRAME );
 	GameFont *body = homeFont( UIStyle::MENU_TEXT_BODY ), *strong = homeFont( UIStyle::MENU_TEXT_BODY, TRUE );
-	homeWords( joined( TheGameText->fetch( "GUI:OnlineHubQuickMatchLead" ), UIStyle::onlineServerLine() ), body, centre, homeIn( box, 0, 114, 0, 0 ).lo.y,
+	homeWords( joinedCity( TheGameText->fetch( "GUI:OnlineHubQuickMatchLead" ) ), body, centre, homeIn( box, 0, 114, 0, 0 ).lo.y,
 		UIStyle::MUTED, HOME_CENTRE, inner.hi.x - inner.lo.x );
 
 	const Bool open = !s_ready.answered;
@@ -2036,7 +2206,7 @@ static void drawReady( GameWindow *window, const IRegion2D &pane )
 		speed.format( u"%s / %s", GameSpeedText( s_ready.speed ).str(), GameSpeedText( s_ready.speedWait ).str() );
 	const struct { Int left; const char *head; UnicodeString value; } facts[] = { { PAD, "GUI:QMChance", UIStyle::percentText( chance ) },
 		{ 184, "GUI:ReadyGap", numberText( s_ready.gap ) }, { 310, "GUI:ReadyYourPing", pingText( s_ready.ping ) },
-		{ 440, "GUI:ReadyTheirPing", pingText( s_ready.theirPing ) }, { 584, "GUI:OnlineSpeedLabel", speed } };
+		{ 440, "GUI:ReadyTheirPing", pingText( s_ready.theirPing ) }, { 574, "GUI:OnlineSpeedLabel", speed } };
 	for (size_t i = 0; i < ARRAY_SIZE( facts ); ++i)
 	{
 		const Int next = i + 1 < ARRAY_SIZE( facts ) ? facts[ i + 1 ].left - 10 : WIDE - 8;
@@ -2068,16 +2238,76 @@ static void drawReady( GameWindow *window, const IRegion2D &pane )
 		open, KEY_TEXT );
 }
 
+enum QuestionAnswer { ANSWER_NONE, ANSWER_GO, ANSWER_STAY };
+
+static void closeOver( void );
+
+static void answerQuestion( Int answer )
+{
+	s_questionShown = FALSE;
+	closeOver();		// first, or a box the press puts up stands under it
+	const HomePress press = answer == ANSWER_GO ? s_question.pressGo : answer == ANSWER_STAY ? s_question.pressStay : NULL;
+	if (press)
+		press( s_question.index );
+}
+
+void onlinePlayAsk( const OnlinePlayQuestion &question )
+{
+	s_question = question;
+	s_questionShown = TRUE;
+	openOver();
+}
+
+static void drawQuestion( GameWindow *window, const IRegion2D &pane )
+{
+	enum { WIDE = 600, TALL = 320, PAD = 32, TEXT_PAD = 40, HEAD = 82, TEXT_LINE = 26, TEXT_LINES = 3, ASIDE_LINE = 20, ASIDE_LINES = 2, KEY_TEXT = 16,
+		KEY_TALL = 48, TOUCH_KEY_TALL = 70, KEY_FOOT = 18, KEY_GAP = 12 };
+	const Bool touch = TouchUI_enabled();
+	const Int keyTall = touch ? TOUCH_KEY_TALL : KEY_TALL, tall = TALL + keyTall - KEY_TALL;
+	const IRegion2D box = centred( pane, WIDE, tall ), ground = touch ? pane : box;
+	homeCell( window, box, NULL );
+	homeFill( ground, GameMakeColor( 8, 12, 18, 236 ) );
+	if (!touch)
+		UIStyle::litEdge( ground, UIStyle::EDGE );
+	const IRegion2D text = homeIn( box, TEXT_PAD, 0, WIDE - TEXT_PAD, 0 );
+	const Int room = text.hi.x - text.lo.x;
+	homeWords( UIStyle::capitals( s_question.title ), homeFont( UIStyle::MENU_TEXT_BOX_TITLE, TRUE ), ( box.lo.x + box.hi.x ) / 2, homeIn( box, 0, 41, 0, 0 ).lo.y,
+		UIStyle::INK, HOME_CENTRE, room );
+	UIStyle::litLine( ground.lo.x, homeIn( box, 0, HEAD, 0, 0 ).lo.y, ground.hi.x - ground.lo.x, 1, UIStyle::FRAME );
+	const struct { const UnicodeString &words; GameFont *font; Real top; Int pitch, most; Color color; } parts[] = {
+		{ s_question.text, homeFont( UIStyle::MENU_TEXT_BODY ), 104, TEXT_LINE, TEXT_LINES, UIStyle::INK },
+		{ s_question.aside, homeFont( UIStyle::MENU_TEXT_HINT ), 186, ASIDE_LINE, ASIDE_LINES, UIStyle::MUTED } };
+	for (size_t part = 0; part < ARRAY_SIZE( parts ); ++part)
+	{
+		if (parts[ part ].words.isEmpty())
+			continue;
+		const std::vector<UnicodeString> &lines = homeLines( parts[ part ].words, parts[ part ].font, room, parts[ part ].most );
+		for (size_t i = 0; i < lines.size(); ++i)
+			homeWords( lines[ i ], parts[ part ].font, text.lo.x, homeIn( box, 0, parts[ part ].top + parts[ part ].pitch * i, 0, 0 ).lo.y, parts[ part ].color );
+	}
+	const Real foot = (Real)( tall - KEY_FOOT ), half = ( WIDE - 2 * PAD - KEY_GAP ) / 2.0f;
+	UIStyle::litLine( ground.lo.x, homeIn( box, 0, foot - keyTall - KEY_FOOT, 0, 0 ).lo.y, ground.hi.x - ground.lo.x, 1, UIStyle::FRAME );
+	drawRedKey( window, homeIn( box, PAD, foot - keyTall, PAD + half, foot ), UIStyle::capitals( s_question.go ), UnicodeString::TheEmptyString,
+		answerQuestion, ANSWER_GO );
+	const IRegion2D stay = homeIn( box, WIDE - PAD - half, foot - keyTall, WIDE - PAD, foot );
+	UIStyle::menuKey( stay, NULL, homeHovered( window, stay ) ? UIStyle::KEY_HOVER : UIStyle::KEY_NORMAL, TRUE );
+	homeWords( UIStyle::capitals( s_question.stay ), homeFont( KEY_TEXT, TRUE ), ( stay.lo.x + stay.hi.x ) / 2, middleOf( stay ), UIStyle::INK, HOME_CENTRE,
+		stay.hi.x - stay.lo.x - 2 * homePx( 10.0f ) );
+	homeCell( window, stay, answerQuestion, ANSWER_STAY );
+}
+
 static void drawOver( GameWindow *window, WinInstanceData *instData )
 {
 	const IRegion2D pane = homePaneBegin( window );
 	TheDisplay->drawBackdropBlur( pane.lo.x, pane.lo.y, pane.hi.x, pane.hi.y );
 	homeFill( pane, GameMakeColor( 0, 0, 0, OVER_DARK ) );
-	homeCell( window, pane, NULL );
+	homeCell( window, pane, s_questionShown ? answerQuestion : NULL, ANSWER_NONE );
 	if (s_readyShown)
 		drawReady( window, pane );
-	else
+	else if (s_revealShown)
 		drawFound( pane );
+	else
+		drawQuestion( window, pane );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -2128,11 +2358,14 @@ static void place( GameWindow *window, const IRegion2D &at )
 
 static GameWinInputFunc s_overPaneInput = NULL;
 
-/// no key reaches the page under it.  Enter accepts a match, pressed anew: one held down from a chat line does not
+/// no key reaches the page under it.  Escape puts a question away, as it is let go: the page would take that for its
+/// own.  Enter accepts a match, pressed anew: one held down from a chat line does not
 static WindowMsgHandledType overInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
 {
 	if (msg != GWM_CHAR)
 		return s_overPaneInput( window, msg, mData1, mData2 );
+	if (s_questionShown && mData1 == KEY_ESC && BitTest( mData2, KEY_STATE_UP ))
+		answerQuestion( ANSWER_NONE );
 	if (s_readyShown && mData1 == KEY_ENTER && BitTest( mData2, KEY_STATE_DOWN ) && !BitTest( mData2, KEY_STATE_AUTOREPEAT ))
 		pressAccept( 0 );
 	return MSG_HANDLED;
@@ -2217,6 +2450,7 @@ void onlinePlayDetach( void )
 	if (TheGameEngine && !TheGameEngine->getQuitting())
 		closeSpeedAsk();		// nothing ticks its clock off a page; the server declines at its own timeout
 	s_page.parent = NULL;
+	s_held = s_questionShown = FALSE;
 	closeOver();
 	GameWindow *const made[] = { s_foot, s_bar };
 	for (size_t i = 0; i < ARRAY_SIZE( made ); ++i)
@@ -2238,18 +2472,21 @@ void onlinePlayTick( void )
 	followParty();
 	if (TheShell->isAnimFinished())
 	{
+		updateHeld();
 		updateComputer();
 		updateReady();
 		updateReveal();
 	}
-	if (!s_revealShown && !s_readyShown)
+	if (s_readyShown || s_revealShown)
+		s_questionShown = FALSE;
+	else if (!s_questionShown)
 		closeOver();
 	if (s_openAsked >= 0 && !pageBusy() && TheShell->isAnimFinished())
 	{
 		if (s_openAsked == ONLINE_PLAY_RANKED || s_openAsked == ONLINE_PLAY_COMPUTER)
 			s_mode = (OnlinePlayMode)s_openAsked;
 		s_openAsked = -1;
-		if (!searching())
+		if (!searching() && !s_held)
 		{
 			openBar();
 			if (s_openStarts && heldWords( s_mode ).isEmpty())
@@ -2294,7 +2531,7 @@ void onlinePlayCutOff( void )
 {
 	endSearch();
 	closeSpeedAsk();
-	s_computerAsked = FALSE;
+	s_computerAsked = s_held = s_rejoinAsked = s_questionShown = FALSE;
 	s_teamQueuedAt = 0;
 	note( UnicodeString::TheEmptyString );
 	closeBar();

@@ -60,6 +60,7 @@
 #include "GameClient/GadgetCheckBox.h"
 #include "GameClient/GadgetRadioButton.h"
 #include "GameClient/MapUtil.h"
+#include "GameClient/OnlinePlay.h"
 #include "GameClient/EstablishConnectionsMenu.h"
 #include "GameClient/GameWindowTransitions.h"
 #include "GameNetwork/GameSpy/LobbyUtils.h"
@@ -2832,6 +2833,7 @@ void WOLGameSetupMenuInit( WindowLayout *layout, void *userData )
 		return;
 	}
 	TheGameSpyInfo->setCurrentGroupRoom(0);
+	onlinePlayEndSearch();		// the service leaves a player who takes a room in its queue
 
 	if (TheNAT != NULL) {
 		delete TheNAT;

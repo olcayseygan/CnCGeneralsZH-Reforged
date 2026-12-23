@@ -55,6 +55,7 @@
 #include "GameClient/DisplayString.h"
 #include "GameClient/DisplayStringManager.h"
 #include "GameClient/MenuBoxParts.h"
+#include "GameClient/OnlinePlay.h"
 #include "GameClient/TouchUI.h"
 #include "GameClient/TouchBox.h"
 #include "GameNetwork/GameSpyOverlay.h"
@@ -994,6 +995,15 @@ void showNotificationBox( AsciiString nick, UnicodeString message)
 	if (nick.isNotEmpty())
 		message.format(message, nick.str());
 	GadgetButtonSetText(win, message);
+	// EA's corner holds PLAY on every online page; under the header each of them has room
+	if (OnlineIsEnabled() && TheShell->isShellActive())
+	{
+		homeStandOn( TRUE );
+		const IRegion2D at = homeRect( 860, 120, 1300, 168 );
+		homeStandOn( FALSE );
+		LobbyPlaceOnScreen( win->winGetParent(), at );
+		LobbyPlaceOnScreen( win, at );
+	}
 	//GadgetStaticTextSetText(win, message);
 	noticeExpires = Clock_Milliseconds() + NOTIFICATION_EXPIRES;
 	noticeLayout->bringForward();
@@ -2638,24 +2648,44 @@ static void leaveRoomNo( void )
 	s_join.game = 0;		// the toast comes back while the invite lasts
 }
 
+static Int s_partyInviter = 0;		///< whose party JOIN was pressed for
+
+/// a party's invite is taken where it stands, the hub shows the party
+static void joinParty( void )
+{
+	DEBUG_LOG(("ONLINE INVITE screen joins the party of %d\n", s_partyInviter));
+	onlinePlayEndSearch();
+	OnlineAnswerInvite( s_partyInviter, 0, TRUE );
+	s_toastInvite.from = 0;
+}
+
 static void joinInvite( void )
 {
 	if( s_toastInvite.from == 0 )
 		return;
-	if( s_toastInvite.game == 0 )
+	if( s_toastInvite.game != 0 )
 	{
-		// a Team vs AI party's invite: taken where it stands, the hub shows the party
-		DEBUG_LOG(("ONLINE INVITE screen joins the party of %d\n", s_toastInvite.from));
-		OnlineAnswerInvite( s_toastInvite.from, 0, TRUE );
-		s_toastInvite.from = 0;
+		FriendsCornerJoin( s_toastInvite.from, s_toastInvite.game );
 		return;
 	}
-	FriendsCornerJoin( s_toastInvite.from, s_toastInvite.game );
+	s_partyInviter = s_toastInvite.from;
+	if( onlinePlaySearch().isEmpty() )
+		joinParty();
+	else
+		GSMessageBoxYesNo( TheGameText->fetch( "GUI:FriendInviteTitle" ), TheGameText->fetch( "GUI:PartyEndsSearch" ), joinParty, NULL );
 }
+
+static void startJoin( Int game );
 
 void FriendsCornerJoin( Int from, Int game )
 {
 	s_join.from = from;
+	s_join.game = 0;
+	onlinePlayStart( startJoin, game );
+}
+
+static void startJoin( Int game )
+{
 	s_join.game = game;
 	s_join.until = Clock_Milliseconds() + JOIN_WAIT_MS;
 	s_join.pressedOn = NULL;

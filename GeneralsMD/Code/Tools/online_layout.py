@@ -211,9 +211,6 @@ HOME_CHAT = (440, 980, 1000, 48)
 HOME_CHAT_FIELD = (560, 980, 880, 48)
 HOME_CHAT_PANEL = (440, 610, 1000, 362)
 HOME_CHAT_LOG = (456, 662, 712, 298)
-# Rejoin, at the foot of the first card: that card is the match still running while the server offers one
-# (WOLWelcomeMenu.cpp), and the key shows only then
-HOME_REJOIN = (HOME_RIGHT + 16, 286, 368, 44)
 # Quick Match: the army box to 744, the colour box from 768, the picks box at the side, all to 946
 QM_ARMY = (MAIN[0], TOP, MAIN[1], 744 - TOP)
 QM_COLOUR = (MAIN[0], 768, MAIN[1], BOTTOM - 768)
@@ -320,20 +317,19 @@ SCREENS = {
         untext=["ButtonMyInfo"],
         names=[("HeaderRule", ("thin", "GadgetParent")), ("ButtonHolder", ("parent", "ButtonOptions"))],
         # every window straight on the panel: OnlineHome.cpp moves the panel's own children
-        reparent=[("ButtonBack", "GadgetParent"), ("ButtonMyInfo", "GadgetParent"), ("ButtonRejoin", "GadgetParent")],
+        reparent=[("ButtonBack", "GadgetParent"), ("ButtonMyInfo", "GadgetParent")],
         drop=["ButtonHolder", "PlayerInfoParent", "InfoListbox", "ListboxRecent", "CardPlayVsAI", "CardQuickMatch",
               "CardCustom", "CardRecent", "CardMOTD", "ButtonQuickMatch", "ButtonPlayVsAI", "ButtonMissions",
-              "ComboBoxTeamSize", "ComboBoxGameSpeed"],
+              "ComboBoxTeamSize", "ComboBoxGameSpeed", "ButtonRejoin"],
         boxes=[("CardFriends", HOME_FRIENDS, False), ("CardParty", HOME_PARTY, False),
                ("CardRight", HOME_CARDS, False), ("CardUnit", HOME_UNIT, False), ("PanelUnit", HOME_UNIT_PANEL, True),
                ("CardChat", HOME_CHAT, False), ("PanelChat", HOME_CHAT_PANEL, True)],
         framed=[],
-        adds=[button("ButtonRejoin", "ButtonBack", HOME_REJOIN, "GUI:OnlineRejoin"),
-              entry("EntryUnitName", HOME_UNIT_NAME), entry("EntryChat", HOME_CHAT_FIELD),
+        adds=[entry("EntryUnitName", HOME_UNIT_NAME), entry("EntryChat", HOME_CHAT_FIELD),
               chat_log("ListboxParty", HOME_CHAT_LOG), chat_log("ListboxGeneral", HOME_CHAT_LOG)],
         place={"ButtonBack": HOME_MAIN_MENU, "ButtonMyInfo": HOME_MY_CARD},
         aligned=[],
-        hide=["ButtonRejoin", "EntryUnitName", "ListboxParty", "ListboxGeneral"]),
+        hide=["EntryUnitName", "ListboxParty", "ListboxGeneral"]),
 
     "WOLQuickMatchMenu": dict(
         panel="SubParent", home="SubParent", title="StaticTextTitle", title_text="GUI:OnlineTabQuickMatch",
@@ -764,7 +760,6 @@ T_HOME_PANEL = (INSET - 8, 122, INSET_RIGHT - INSET + 16, 914)
 T_HOME_CHAT = (INSET + KEY + GAP, T_KEY_TOP, 1200 - INSET - KEY - GAP, TARGET)
 T_HOME_FRIENDS = (656, 130, 544, 766)
 T_HOME_CARDS = (T_PLAY_LEFT, 130, INSET_RIGHT - T_PLAY_LEFT, 738)
-T_HOME_REJOIN = (1246, 380, 589, TARGET)
 # Quick Match: the army box to 722 (Random and three rows of four cards, WOLQuickMatchMenu.cpp's touch
 # armyCardRect), the picks box at the side to 870 (its sixth row sits on the main key's top). The colour box
 # holds Random and the thirteen colours as two rows of seven 48 dp squares, 8 apart and 16 in, under its head
@@ -850,7 +845,7 @@ TOUCH = {
     "WOLWelcomeMenu": dict(
         place={"ButtonMyInfo": T_HOME_MY_CARD, "CardFriends": T_HOME_FRIENDS, "CardParty": T_HOME_PARTY,
                "CardRight": T_HOME_CARDS,
-               "ButtonRejoin": T_HOME_REJOIN, "CardUnit": T_HOME_UNIT, "PanelUnit": T_HOME_PANEL,
+               "CardUnit": T_HOME_UNIT, "PanelUnit": T_HOME_PANEL,
                "CardChat": T_HOME_CHAT, "EntryChat": T_HOME_CHAT, "PanelChat": T_HOME_PANEL},
         keys={"ButtonBack": ("left",)}),
 

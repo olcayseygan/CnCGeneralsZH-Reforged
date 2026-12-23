@@ -18253,20 +18253,16 @@ GUI:OnlineRejoinElapsed
 "En cours depuis %d:%02d"
 END
 
-GUI:OnlineRejoin
-"Rejoindre"
+GUI:OnlineRejoinAway
+"Absent"
 END
 
 GUI:OnlineRejoinWaiting
 "Demande au serveur..."
 END
 
-GUI:OnlineRejoinRefusedCrc
-"Cette partie a démarré sur une autre version du jeu et ne peut pas être rejointe avec celle-ci."
-END
-
 GUI:OnlineRejoinRefusedRelay
-"La connexion au relais n'est pas encore prête. Réessaie dans un instant."
+"Connexion en cours. Réessayez dans un instant."
 END
 
 GUI:OnlineRejoinRefused
@@ -25502,7 +25498,7 @@ GUI:ReconnectLeft
 END
 
 GUI:ReconnectTheirs
-"Ensuite l'adversaire gagne"
+"Ensuite c'est perdu"
 END
 
 GUI:ReconnectAsk
@@ -25515,6 +25511,10 @@ END
 
 GUI:ReconnectAskCustom
 "Vous ne pourrez plus revenir. Votre classement ne change pas."
+END
+
+GUI:ReconnectOtherBuild
+"La partie tourne sur une autre version"
 END
 
 GUI:ReconnectAskDay

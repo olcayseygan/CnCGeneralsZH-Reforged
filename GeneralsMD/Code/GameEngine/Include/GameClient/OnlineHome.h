@@ -37,6 +37,7 @@
 #include "Lib/BaseType.h"
 #include "GameClient/Color.h"
 #include "GameClient/GameWindow.h"
+#include "GameClient/UIStyle.h"
 #include "Common/UnicodeString.h"
 #include "GameNetwork/Online/OnlineQueues.h"
 
@@ -81,6 +82,13 @@ void homeBox( const IRegion2D &box );
 /// a "?" where a rank portrait would stand
 void homeWell( const IRegion2D &box );
 void homePortrait( const Image *portrait, const IRegion2D &box );
+/// the local player's rank portrait, in the uniform of the side he picked
+const Image *homeMyPortrait( UIStyle::RatingTier tier );
+/// a player's, the local one's too.  NULL, a "?" well, until the server said what he is: he is asked about once a
+/// visit, as he comes into sight, a few players a second
+const Image *homePlayerPortrait( Int id, const AsciiString &nick );
+/// a presence or unread lamp
+void homeDot( Int left, Int middle, Color color );
 /// a small line drawing in the middle of a rectangle
 enum HomeMark { HOME_MARK_YES, HOME_MARK_NO, HOME_MARK_CLOSED, HOME_MARK_OPEN };		///< a tick, a cross, a chevron right and down
 void homeMark( const IRegion2D &box, HomeMark mark, Color color );
@@ -98,6 +106,8 @@ void homeMainKey( GameWindow *pane, const IRegion2D &at, const UnicodeString &wo
 	Bool enabled, Bool primary, Int text1080 );
 /// a tab drawn in a pane, with its cell
 void homeTab( GameWindow *pane, const IRegion2D &at, const UnicodeString &words, Bool open, HomePress press, Int index );
+/// a map's shown name: the map cache's, "Random" for a generated one, else its file's stem
+UnicodeString homeMapName( const AsciiString &path );
 /// beside a list, how much of its lines is in sight: first to end of all
 void homeScrollBar( const IRegion2D &track, Int first, Int end, Int all );
 /// a master's push button drawn at the home's sizes: the words, and a second line under them for PLAY

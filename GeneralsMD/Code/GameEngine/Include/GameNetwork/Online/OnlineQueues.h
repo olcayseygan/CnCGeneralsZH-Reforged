@@ -454,10 +454,13 @@ Bool OnlineTakeRelayTicket( UnsignedByte out[16] );
 
 /* A match this account dropped out of that the others still play, kept bound to the account by the
 	 server until it settles.  OnlineGetRejoinable reads the sign-in's match.rejoinable{match, ranked, map,
-	 players[{id, nick, side, present}], elapsed, logPeer} for the hub's card; FALSE when none came, or once
-	 the match was rated, unrated or refused as settled.  map is a custom game's map path, empty for a Quick
-	 Match (made from the seed); side is the seat's Quick Match pick, -1 random or unknown; elapsedSeconds
-	 counts on from the line's arrival.  serial moves with every change.
+	 players[{id, nick, side, present}], elapsed, away, logPeer} for the hub's card; FALSE when none came, or
+	 once the match was rated, unrated or refused as settled.  map is a custom game's map path, empty for a
+	 Quick Match (made from the seed); side is the seat's Quick Match pick, -1 random or unknown;
+	 elapsedSeconds counts on from the line's arrival, as does awaySeconds, since we were last in it, -1 from
+	 a server that does not say.  serial moves with every change.
+	 OnlineLeaveHeldMatch gives the seat up for good, with match.leave{match}, or with qm.abort on a server
+	 without it (one that says no away): a ranked match counts as lost.  Nothing is offered from then on.
 	 OnlineRequestRejoin sends match.rejoin{match} for it; OnlineGetRejoin reads the answer, WAITING while it
 	 is out, then READY with match.rejoin.ok as a RejoinInfo, or REFUSED with match.refused's code (crc,
 	 settled, nomatch, norelay; signedout with no line, none with no match offered), each handed out once,
@@ -475,11 +478,12 @@ struct OnlineRejoinable
 	Bool ranked;
 	AsciiString map;
 	std::vector<OnlineRejoinSeat> players;
-	Int elapsedSeconds;
+	Int elapsedSeconds, awaySeconds;
 	long long logPeer;		///< a present player's account id, the one to fetch the match so far from
 	UnsignedInt serial;
 };
 Bool OnlineGetRejoinable( OnlineRejoinable &out );
+void OnlineLeaveHeldMatch( void );
 
 /* match.rejoin.ok as the game takes it: the seats in game.start's order, this one at me with its new relay
 	 vip, the build the match started on, and its setup (seed, sides, colors, skins for a Quick Match; map and

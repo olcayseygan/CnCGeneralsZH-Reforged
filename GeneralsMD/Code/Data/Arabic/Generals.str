@@ -20989,20 +20989,16 @@ GUI:OnlineRejoinElapsed
 "جارية منذ %d:%02d"
 END
 
-GUI:OnlineRejoin
-"العودة"
+GUI:OnlineRejoinAway
+"غير متصل"
 END
 
 GUI:OnlineRejoinWaiting
 "جارٍ سؤال الخادم..."
 END
 
-GUI:OnlineRejoinRefusedCrc
-"بدأت هذه المباراة بإصدار آخر من اللعبة، ولا يمكن العودة إليها بهذا الإصدار."
-END
-
 GUI:OnlineRejoinRefusedRelay
-"ما زال الاتصال بخادم الترحيل جاريًا. حاول مجددًا بعد قليل."
+"ما زال الاتصال جاريًا. حاول مجددًا بعد قليل."
 END
 
 GUI:OnlineRejoinRefused
@@ -24403,6 +24399,10 @@ END
 
 GUI:ReconnectAskCustom
 "لا عودة إلى المباراة بعد ذلك، وتصنيفك لا يتغير."
+END
+
+GUI:ReconnectOtherBuild
+"المباراة تجري على إصدار آخر"
 END
 
 GUI:ReconnectAskDay

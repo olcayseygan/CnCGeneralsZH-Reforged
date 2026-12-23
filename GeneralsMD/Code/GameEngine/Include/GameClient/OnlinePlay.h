@@ -19,8 +19,9 @@
 // FILE: OnlinePlay.h /////////////////////////////////////////////////////////////////////////////
 //
 // PLAY at the foot of every online page, with everything that stands around it (OnlinePlay.cpp): the side bar
-// that picks a game, the search line, the opponent found and the match he starts.  Its state is the player's and
-// not a page's, so a search goes on from tab to tab.
+// that picks a game, the search line, the opponent found and the match he starts, and RECONNECT while the server
+// holds a seat in a match he dropped out of.  Its state is the player's and not a page's, so a search goes on from
+// tab to tab.
 //
 // A page attaches to it with five calls:
 //   init       onlinePlayAttach( page ), last, once the page's own windows stand
@@ -32,7 +33,9 @@
 // The module makes its windows under the page's parent, so nothing of it is in a master (Tools/online_layout.py);
 // a page keeps the room of PLAY free, and its right column ends at onlinePlayColumnFoot().
 //
-// A page's own key in PLAY's place (SIGN IN, READY, START) is onlinePlaySetKey.
+// A page's own key in PLAY's place (SIGN IN, READY, START) is onlinePlaySetKey.  A key that starts or joins a game
+// does it through onlinePlayStart, which asks first where that gives up the held seat.  A page that loses something
+// when it is left (a room, a setup not saved) asks with onlinePlayAsk before it goes.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 #pragma once
@@ -81,11 +84,32 @@ struct OnlinePlayKey
 };
 void onlinePlaySetKey( const OnlinePlayKey *key );		///< NULL gives PLAY back; attaching does too
 
+/// a question in the middle of the screen over everything: the red key goes through with it, the lit one stays.
+/// Escape, or a click beside the box, is neither
+struct OnlinePlayQuestion
+{
+	UnicodeString title, text, aside;		///< the aside stands grey under the text, or is empty
+	UnicodeString go, stay;
+	HomePress pressGo, pressStay;				///< the box is down before either runs; NULL does nothing more
+	Int index;													///< what they are pressed with
+
+	OnlinePlayQuestion() : pressGo( NULL ), pressStay( NULL ), index( 0 ) {}
+};
+void onlinePlayAsk( const OnlinePlayQuestion &question );
+/// go at once, or when the player gave up the seat held for him
+void onlinePlayStart( HomePress go, Int index );
+/// the seconds he may still stay away before a ranked match is the opponent's (ConnectionManager's FORFEIT_FRAMES),
+/// -1 where nobody counts them
+enum { ONLINE_SEAT_HELD_SECONDS = 5 * 60 };
+Int onlinePlaySeatLeft( const OnlineRejoinable &seat );
+
 /// where a page's right column ends at 1080: over PLAY, or over the search line while one runs
 Int onlinePlayColumnFoot( void );
 
 /// the running search in one line, empty without one
 UnicodeString onlinePlaySearch( void );
+/// a room or a party takes the player: whatever he searched for is over
+void onlinePlayEndSearch( void );
 
 /// a match is asked for or about to load: nothing else on the page may start
 Bool onlinePlayWaiting( void );

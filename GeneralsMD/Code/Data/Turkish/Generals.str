@@ -21369,8 +21369,8 @@ GUI:OnlineRejoinElapsed
 "%d:%02d süredir oynanıyor"
 END
 
-GUI:OnlineRejoin
-"Maça dön"
+GUI:OnlineRejoinAway
+"Bağlı değil"
 END
 
 
@@ -21378,12 +21378,8 @@ GUI:OnlineRejoinWaiting
 "Sunucuya soruluyor..."
 END
 
-GUI:OnlineRejoinRefusedCrc
-"Bu maç oyunun başka bir sürümüyle başladı, bu sürümle maça dönülemez."
-END
-
 GUI:OnlineRejoinRefusedRelay
-"Aktarma sunucusuna hâlâ bağlanılıyor. Birazdan yeniden dene."
+"Hâlâ bağlanılıyor. Birazdan yeniden dene."
 END
 
 GUI:OnlineRejoinRefused
@@ -25069,6 +25065,10 @@ END
 
 GUI:ReconnectAskCustom
 "Bundan sonra bu maça dönemezsin. Puanın düşmez."
+END
+
+GUI:ReconnectOtherBuild
+"Maç başka bir sürümde oynanıyor"
 END
 
 GUI:ReconnectAskDay

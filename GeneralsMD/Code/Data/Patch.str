@@ -7161,20 +7161,16 @@ GUI:OnlineRejoinElapsed
 "Playing for %d:%02d"
 END
 
-GUI:OnlineRejoin
-"Rejoin"
+GUI:OnlineRejoinAway
+"Away"
 END
 
 GUI:OnlineRejoinWaiting
 "Asking the server..."
 END
 
-GUI:OnlineRejoinRefusedCrc
-"This match started on another build of the game and cannot be rejoined from this one."
-END
-
 GUI:OnlineRejoinRefusedRelay
-"Still connecting to the relay. Try again in a moment."
+"Still connecting. Try again in a moment."
 END
 
 GUI:OnlineRejoinRefused
@@ -10907,7 +10903,7 @@ GUI:ReconnectLeft
 END
 
 GUI:ReconnectTheirs
-"Then the match is theirs"
+"Then it's a loss"
 END
 
 GUI:ReconnectAsk
@@ -10920,6 +10916,10 @@ END
 
 GUI:ReconnectAskCustom
 "There is no way back in after this. Your rating stays."
+END
+
+GUI:ReconnectOtherBuild
+"The match runs on another build"
 END
 
 GUI:ReconnectAskDay

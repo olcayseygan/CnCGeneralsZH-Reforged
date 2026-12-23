@@ -283,6 +283,12 @@ static void hostRoom( Int mode )
 	GameSpyOpenOverlay(GSOVERLAY_GAMEOPTIONS);
 }
 
+/// which of the modes the room is for; the answer opens the host popup (hostRoom)
+static void askRoomMode( Int )
+{
+	AskGameMode( hostRoom, FALSE, FALSE, TRUE );
+}
+
 static Int s_hostOnEntry = -1;		///< WOLLobbyMenuHostOnEntry's mode, until the lobby stands in its room
 
 void WOLLobbyMenuHostOnEntry( Int mode )
@@ -363,6 +369,12 @@ static void joinListedGame( GameSpyStagingRoom *roomToJoin )
 		req.password = "";
 		TheGameSpyPeerMessageQueue->addRequest(req);
 	}
+}
+
+static void joinGameByID( Int game )
+{
+	if (GameSpyStagingRoom *room = TheGameSpyInfo->findStagingRoomByID( game ))
+		joinListedGame( room );
 }
 
 static Int s_joinOnEntry = 0;							///< WOLLobbyMenuJoinOnEntry's game, until it is listed and joined
@@ -2364,8 +2376,7 @@ WindowMsgHandledType WOLLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 				{
 					if (s_tryingToHostOrJoin)
 						break;
-					// which of the three modes the room is for; the answer opens the host popup (hostRoom)
-					AskGameMode( hostRoom, FALSE, FALSE, TRUE );
+					onlinePlayStart( askRoomMode, 0 );
 				}
 				else if ( controlID == buttonJoinID )
 				{
@@ -2382,8 +2393,7 @@ WindowMsgHandledType WOLLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 						Int selectedID = (Int)(intptr_t)GadgetListBoxGetItemData(GetGameListBox(), selected);
 						if (selectedID > 0)
 						{
-							if (GameSpyStagingRoom *room = TheGameSpyInfo->findStagingRoomByID(selectedID))
-								joinListedGame(room);
+							onlinePlayStart( joinGameByID, selectedID );
 						}
 						else
 						{

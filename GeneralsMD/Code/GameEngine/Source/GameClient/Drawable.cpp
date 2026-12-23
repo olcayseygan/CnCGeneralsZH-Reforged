@@ -4804,9 +4804,9 @@ void Drawable::drawAltitudeLine( void )
 	if( obj == NULL || obj->isEffectivelyDead() )
 		return;
 
-	// The shell map and a mission's cutscene have no interface up.  Asked of the script and not of
-	// getInputEnabled, which setGamePaused also turns off: a paused match keeps its lines.
-	if( TheGameLogic->isInShellGame() || TheScriptEngine->isInputHeldByScript() )
+	// A mission's cutscene has no interface up.  Asked of the script and not of getInputEnabled, which
+	// setGamePaused also turns off: a paused match keeps its lines.
+	if( TheScriptEngine->isInputHeldByScript() )
 		return;
 
 	// The height over terrain says nothing on a carrier's deck, which stands far above the sea bed.  The
@@ -4945,6 +4945,10 @@ void Drawable::drawIconUI( void )
 		 -directorrecord keeps the health bar alone: a cup film has to show who is losing a fight. */
 	const Bool barOnly = CinemaDirector_hidesHud();
 	if( barOnly && !TheGlobalData->m_directorRecord )
+		return;
+
+	// the battle behind the menu is a picture: no bars, pips or group numbers over it
+	if( TheGameLogic->isInShellGame() )
 		return;
 
 	// a Direct Strike plot unit is a piece on a board: the board shows nothing over it

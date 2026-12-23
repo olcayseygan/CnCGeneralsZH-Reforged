@@ -1589,10 +1589,10 @@ static Bool hostIsPresent( const PeerResponse &resp )
 	if (!room)
 		return FALSE;
 	AsciiString hostNick, names;
-	hostNick.translate(room->getConstSlot(0)->getName());
+	hostNick = OnlineNickBytes(room->getConstSlot(0)->getName());
 	for (Int i=0; i<MAX_SLOTS; ++i)
 	{
-		if (hostNick == resp.stagingRoomPlayerNames[i].c_str())
+		if (OnlineIsSameNick(hostNick, resp.stagingRoomPlayerNames[i].c_str()))
 			return TRUE;
 		if (resp.stagingRoomPlayerNames[i].empty())
 			continue;

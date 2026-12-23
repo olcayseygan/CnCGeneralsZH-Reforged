@@ -272,7 +272,7 @@ static void openBuddyMenu( GPProfile profileID, const UnicodeString &nick, RCIte
 	if (row)
 		rcData->m_nick = row->nick;		// the shown name stands after the dot's spaces
 	else
-		rcData->m_nick.translate(nick);
+		rcData->m_nick = OnlineNickBytes(nick);
 	rcData->m_itemType = itemType;
 	setUnignoreText(rcLayout, rcData->m_nick, rcData->m_id);
 	rcMenu->winSetUserData((void *)rcData);
@@ -412,7 +412,7 @@ static void insertChat( BuddyMessage msg )
 		UnicodeString timeStr;
 		if (localSender /*&& recipientIt != m->end()*/)
 		{
-			s.format(u"[%hs -> %hs] %s", TheGameSpyInfo->getLocalBaseName().str(), msg.m_recipientNick.str(), msg.m_message.str());
+			s.format(u"[%ls -> %ls] %ls", OnlineNickText(TheGameSpyInfo->getLocalBaseName()).str(), OnlineNickText(msg.m_recipientNick).str(), msg.m_message.str());
 			Int index = GadgetListBoxAddEntryText( buddyControls.listboxChat, s, GameSpyColor[GSCOLOR_PLAYER_SELF], -1, -1 );
 			GadgetListBoxAddEntryText( buddyControls.listboxChat, timeStr, GameSpyColor[GSCOLOR_PLAYER_SELF], index, 1);
 		}
@@ -426,7 +426,7 @@ static void insertChat( BuddyMessage msg )
 			}
 			else
 			{
-				s.format(u"[%hs] %s", msg.m_senderNick.str(), msg.m_message.str());
+				s.format(u"[%ls] %ls", OnlineNickText(msg.m_senderNick).str(), msg.m_message.str());
 				Int index = GadgetListBoxAddEntryText( buddyControls.listboxChat, s, GameSpyColor[GSCOLOR_PLAYER_BUDDY], -1, -1 );
 				GadgetListBoxAddEntryText( buddyControls.listboxChat, timeStr, GameSpyColor[GSCOLOR_PLAYER_BUDDY], index, 1);
 			}
@@ -540,9 +540,8 @@ static void friendsLine( const UnicodeString &words )
 /// a line naming nick from a string with one %s
 static void friendsLineFor( const char *key, const AsciiString &nick )
 {
-	UnicodeString who, words;
-	who.translate( nick );
-	words.format( TheGameText->fetch( key ), who.str() );
+	UnicodeString words;
+	words.format( TheGameText->fetch( key ), OnlineNickText( nick ).str() );
 	friendsLine( words );
 }
 
@@ -617,8 +616,8 @@ static void fillOnlineFriends( void )
 		const OnlineFriend &row = s_friendRows[ each ];
 		if( row.status == ONLINE_FRIEND_BLOCKED )
 			continue;
-		UnicodeString name( DOT_ROOM ), nick;
-		nick.translate( row.nick );
+		UnicodeString name( DOT_ROOM );
+		const UnicodeString nick = OnlineNickText( row.nick );
 		name.concat( UIStyle::platformSpaces( row.platform, friendMarkSize( list ), list->winGetFont() ) );
 		name.concat( nick );
 		const Bool on = row.status == ONLINE_FRIEND_ACCEPTED && row.presence != ONLINE_PRESENCE_OFFLINE;
@@ -730,8 +729,7 @@ void updateBuddyInfo( void )
 		GPProfile profileID = bIt->first;
 
 		// insert name into box
-		UnicodeString formatStr;
-		formatStr.translate(info.m_name.str());//, info.m_status, info.m_statusString.str(), info.m_locationString.str());
+		UnicodeString formatStr = OnlineNickText(info.m_name);
 		Color nameColor = (TheGameSpyInfo->isSavedIgnored(profileID)) ?
 			GameSpyColor[GSCOLOR_PLAYER_IGNORED] : GameSpyColor[GSCOLOR_PLAYER_BUDDY];
 		int index = GadgetListBoxAddEntryText(buddyControls.listboxBuddies, formatStr, nameColor, -1, -1);
@@ -783,8 +781,7 @@ void updateBuddyInfo( void )
 		GPProfile profileID = bIt->first;
 
 		// insert name into box
-		UnicodeString formatStr;
-		formatStr.translate(info.m_name.str());
+		UnicodeString formatStr = OnlineNickText(info.m_name);
 		int index = GadgetListBoxAddEntryText(buddyControls.listboxBuddies, formatStr, GameSpyColor[GSCOLOR_DEFAULT], -1, -1);
 		GadgetListBoxSetItemData(buddyControls.listboxBuddies, (void *)(intptr_t)(profileID), index, 0 );
 
@@ -877,7 +874,7 @@ void HandleBuddyResponses( void )
 						snippet.removeLastChar();
 					}
 					UnicodeString s;
-					s.format(TheGameText->fetch("Buddy:MessageNotification"), nick.str(), snippet.str());
+					s.format(OnlineNickFormat(TheGameText->fetch("Buddy:MessageNotification")), OnlineNickText(nick).str(), snippet.str());
 					lastNotificationWasStatus = FALSE;
 					numOnlineInNotification = 0;
 					showNotificationBox(AsciiString::TheEmptyString, s);
@@ -991,7 +988,7 @@ void showNotificationBox( AsciiString nick, UnicodeString message)
 	}
 
 	if (nick.isNotEmpty())
-		message.format(message, nick.str());
+		message.format(OnlineNickFormat(message), OnlineNickText(nick).str());
 	GadgetButtonSetText(win, message);
 	// EA's corner holds PLAY on every online page; under the header each of them has room
 	if (OnlineIsEnabled() && TheShell->isShellActive())
@@ -1192,9 +1189,8 @@ static void addFriendFromField( void )
 	GadgetTextEntrySetText( s_friendNameEntry, UnicodeString::TheEmptyString );
 	if( typed.isEmpty() )
 		return;
-	AsciiString nick;
-	nick.translate( typed );
-	if( TheGameSpyInfo && nick.compareNoCase( TheGameSpyInfo->getLocalBaseName() ) == 0 )
+	const AsciiString nick = OnlineNickBytes( typed );
+	if( TheGameSpyInfo && OnlineIsSameNick( nick, TheGameSpyInfo->getLocalBaseName() ) )
 		return;
 	OnlineAddFriend( nick );
 	friendsLineFor( "GUI:FriendRequestSentTo", nick );
@@ -1324,7 +1320,7 @@ void RightClickMenuDraw( GameWindow *window, WinInstanceData * )
 		const TouchBox::Sheet s = TouchBox::sheet( FALSE );
 		UnicodeString name;
 		if( (NameKeyType)window->winGetWindowId() != gameMenu && window->winGetUserData() )
-			name.translate( ( (const GameSpyRCMenuData *)window->winGetUserData() )->m_nick );
+			name = OnlineNickText( ( (const GameSpyRCMenuData *)window->winGetUserData() )->m_nick );
 		if( title == NULL )
 			title = TheDisplayStringManager->newDisplayString();
 		const Int widest = s.title.hi.x - s.title.lo.x;
@@ -1348,8 +1344,7 @@ void RightClickMenuDraw( GameWindow *window, WinInstanceData * )
 	if( (NameKeyType)window->winGetWindowId() != gameMenu && window->winGetUserData() )
 	{
 		const GameSpyRCMenuData *data = (const GameSpyRCMenuData *)window->winGetUserData();
-		UnicodeString name;
-		name.translate( data->m_nick );
+		const UnicodeString name = OnlineNickText( data->m_nick );
 		MenuBox::words( pool.get( UIStyle::nameCapitals( name ) ), UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL, TRUE ),
 			r.lo.x + UIStyle::px( 16.0f ), r.lo.y + nameMiddle, UIStyle::MUTED );
 	}
@@ -1708,7 +1703,7 @@ WindowMsgHandledType WOLBuddyOverlaySystem( GameWindow *window, UnsignedInt msg,
 					rcMenu->winSetPosition(rc->mouseX, rc->mouseY);
 					GameSpyRCMenuData *rcData = NEW GameSpyRCMenuData;
 					rcData->m_id = profileID;
-					rcData->m_nick.translate(nick);
+					rcData->m_nick = OnlineNickBytes(nick);
 					rcData->m_itemType = (isBuddy)?ITEM_BUDDY:((isRequest)?ITEM_REQUEST:ITEM_NONBUDDY);
 					setUnignoreText(rcLayout, rcData->m_nick, rcData->m_id);
 					rcMenu->winSetUserData((void *)rcData);
@@ -2322,8 +2317,7 @@ void refreshIgnoreList( void )
 	GadgetListBoxReset(listboxIgnore);
 	while(it != tempMap.end())
 	{
-		UnicodeString name;
-		name.translate(it->second);
+		const UnicodeString name = OnlineNickText(it->second);
 		Int pos = GadgetListBoxAddEntryText(listboxIgnore, name, GameMakeColor(255,100,100,255),-1);
 		GadgetListBoxSetItemData(listboxIgnore, (void *)(intptr_t)it->first,pos );
 		++it;
@@ -2334,8 +2328,7 @@ void refreshIgnoreList( void )
 	while( iListIt != tempList.end())
 	{
 		AsciiString aName = *iListIt;
-		UnicodeString name;
-		name.translate(aName);
+		const UnicodeString name = OnlineNickText(aName);
 		Int pos = GadgetListBoxAddEntryText(listboxIgnore, name, GameMakeColor(255,100,100,255),-1);
 		GadgetListBoxSetItemData(listboxIgnore, 0,pos );
 		++iListIt;
@@ -2349,8 +2342,7 @@ void refreshIgnoreList( void )
 			const OnlineFriend &row = s_friendRows[each];
 			if (row.status != ONLINE_FRIEND_BLOCKED || tempMap.find(row.id) != tempMap.end())
 				continue;
-			UnicodeString name;
-			name.translate(row.nick);
+			const UnicodeString name = OnlineNickText(row.nick);
 			Int pos = GadgetListBoxAddEntryText(listboxIgnore, name, GameMakeColor(255,100,100,255),-1);
 			GadgetListBoxSetItemData(listboxIgnore, (void *)(intptr_t)row.id, pos );
 		}
@@ -2606,9 +2598,7 @@ static void updateToast( GameWindow *parent )
 	}
 	if( show->from != s_toastInvite.from || show->game != s_toastInvite.game )
 	{
-		UnicodeString who;
-		who.translate( show->nick );
-		s_toastName.format( TheGameText->fetch( "GUI:FriendInvites" ), who.str() );
+		s_toastName.format( TheGameText->fetch( "GUI:FriendInvites" ), OnlineNickText( show->nick ).str() );
 		const UnicodeString mode = modeWords( show->mode );
 		if( show->roomName.isEmpty() )
 			s_toastRoom = mode;
@@ -2728,9 +2718,7 @@ static void joinCoopFromHub( const OnlineInvite &invite )
 	TheGameSpyGame->setGameName( invite.roomName );
 	TheGameSpyGame->setExeCRC( TheGlobalData->m_exeCRC );
 	TheGameSpyGame->setIniCRC( TheGlobalData->m_iniCRC );
-	UnicodeString host;
-	host.translate( invite.nick );
-	TheGameSpyGame->getSlot( 0 )->setState( SLOT_PLAYER, host );
+	TheGameSpyGame->getSlot( 0 )->setState( SLOT_PLAYER, OnlineNickText( invite.nick ) );
 	OnlineAnswerInvite( invite.from, invite.game, TRUE );
 	DEBUG_LOG(("ONLINE INVITE coop join sent from=%d host=%s game=%d\n", invite.from, invite.nick.str(), invite.game));
 }

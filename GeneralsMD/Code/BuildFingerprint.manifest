@@ -2088,6 +2088,7 @@ GameEngine/Include/GameNetwork/NetworkDefs.h
 GameEngine/Include/GameNetwork/NetworkInterface.h
 GameEngine/Include/GameNetwork/NetworkUtil.h
 GameEngine/Include/GameNetwork/Online/OnlineConnection.h
+GameEngine/Include/GameNetwork/Online/OnlineProfile.h
 GameEngine/Include/GameNetwork/Online/OnlineQueues.h
 GameEngine/Include/GameNetwork/Online/OnlineSession.h
 GameEngine/Include/GameNetwork/Online/OnlineUnits.h
@@ -2777,6 +2778,7 @@ GameEngine/Source/GameNetwork/NetworkUtil.cpp
 GameEngine/Source/GameNetwork/Online/OnlineBuddy.cpp
 GameEngine/Source/GameNetwork/Online/OnlineConnection.cpp
 GameEngine/Source/GameNetwork/Online/OnlinePeer.cpp
+GameEngine/Source/GameNetwork/Online/OnlineProfile.cpp
 GameEngine/Source/GameNetwork/Online/OnlineStats.cpp
 GameEngine/Source/GameNetwork/Online/OnlineUnits.cpp
 GameEngine/Source/GameNetwork/StallJudgement.cpp

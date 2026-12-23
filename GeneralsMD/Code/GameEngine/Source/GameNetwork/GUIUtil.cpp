@@ -3345,7 +3345,7 @@ Bool CoopContinueLive(void)
 Bool IsCoopContinueInvite(const AsciiString &mode, const AsciiString &nick)
 {
 	return !TheCoopContinue.host && mode == "coop" && !TheCoopContinue.hostNick.isEmpty()
-		&& nick.compareNoCase(TheCoopContinue.hostNick) == 0 && CoopContinueLive();
+		&& OnlineIsSameNick(nick, TheCoopContinue.hostNick) && CoopContinueLive();
 }
 
 UnicodeString CoopMissionLabel(Int kind, const AsciiString &campaign, Int mission, Int difficulty, Int general)

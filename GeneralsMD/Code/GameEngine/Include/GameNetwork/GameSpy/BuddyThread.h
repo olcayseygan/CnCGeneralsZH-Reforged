@@ -33,6 +33,7 @@
 #define __BUDDYTHREAD_H__
 
 #include "gamespy/gp/gp.h"
+#include "GameNetwork/Online/OnlineQueues.h"		// ONLINE_NICK_BYTES: GP_NICK_LEN's 31 cut a shown name
 
 #define MAX_BUDDY_CHAT_LEN 128
 
@@ -67,7 +68,7 @@ public:
 
 		struct
 		{
-			char nick[GP_NICK_LEN];
+			char nick[ONLINE_NICK_BYTES];
 			char email[GP_EMAIL_LEN];
 			char password[GP_PASSWORD_LEN];
 			Bool hasFirewall;
@@ -118,13 +119,13 @@ public:
 		struct
 		{
 			UnsignedInt date;
-			char nick[GP_NICK_LEN];
+			char nick[ONLINE_NICK_BYTES];
 			WideChar text[MAX_BUDDY_CHAT_LEN];
 		} message;
 
 		struct
 		{
-			char nick[GP_NICK_LEN];
+			char nick[ONLINE_NICK_BYTES];
 			char email[GP_EMAIL_LEN];
 			char countrycode[GP_COUNTRYCODE_LEN];
 			WideChar text[GP_REASON_LEN];
@@ -140,7 +141,7 @@ public:
 
 		struct
 		{
-			char nick[GP_NICK_LEN];
+			char nick[ONLINE_NICK_BYTES];
 			char email[GP_EMAIL_LEN];
 			char countrycode[GP_COUNTRYCODE_LEN];
 			char location[GP_LOCATION_STRING_LEN];

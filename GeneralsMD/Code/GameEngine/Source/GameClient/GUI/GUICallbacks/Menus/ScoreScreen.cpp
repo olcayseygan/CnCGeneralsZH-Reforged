@@ -745,7 +745,7 @@ static void coopNextMission( void )
 	TheCoopPick.general = TheCoopPick.kind == GameInfo::COOP_KIND_CHALLENGE ? TheGameSpyGame->getCoopGeneral() : -1;
 	const GameSlot *hostSlot = TheGameSpyGame->getConstSlot( 0 );
 	TheCoopContinue.host = TheGameSpyGame->amIHost();
-	TheCoopContinue.hostNick.translate( hostSlot ? hostSlot->getName() : UnicodeString::TheEmptyString );
+	TheCoopContinue.hostNick = OnlineNickBytes( hostSlot ? hostSlot->getName() : UnicodeString::TheEmptyString );
 	TheCoopContinue.invited = FALSE;
 	TheCoopContinue.until = Clock_Milliseconds() + COOP_CONTINUE_MS;
 	DEBUG_LOG(("ONLINE COOP next: mission=%d host=%d hostNick=%s\n", TheCoopPick.mission, (Int)TheCoopContinue.host,

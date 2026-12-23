@@ -485,7 +485,7 @@ static void drawParty( GameWindow *window, WinInstanceData *instData )
 		if (seat < members)
 		{
 			const OnlinePartyMember &member = party[ seat ];
-			const Bool local = member.nick.compareNoCase( TheGameSpyInfo->getLocalName() ) == 0;
+			const Bool local = member.id == TheGameSpyInfo->getLocalProfileID();
 			homePortrait( homePlayerPortrait( member.id, member.nick ), at );
 			homeEdge( at, hovered ? UIStyle::EDGE_LIT : local ? UIStyle::GOLD : UIStyle::FRAME );
 			homeWords( fromServer( member.nick ), hint, centre, nameMiddle, local ? UIStyle::GOLD : UIStyle::INK, HOME_CENTRE, room, TRUE );

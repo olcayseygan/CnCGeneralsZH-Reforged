@@ -397,9 +397,7 @@ void PopupHostGameInit( WindowLayout *layout, void *userData )
 
 	textEntryGameNameID = TheNameKeyGenerator->nameToKey(AsciiString("PopupHostGame.wnd:TextEntryGameName"));
 	textEntryGameName = TheWindowManager->winGetWindowFromId(parentPopup, textEntryGameNameID);
-	UnicodeString name;
-	name.translate(TheGameSpyInfo->getLocalName());
-	GadgetTextEntrySetText(textEntryGameName, name);
+	GadgetTextEntrySetText(textEntryGameName, OnlineSplitNick(TheGameSpyInfo->getLocalName()).name);
 
 	textEntryGameDescriptionID = TheNameKeyGenerator->nameToKey(AsciiString("PopupHostGame.wnd:TextEntryGameDescription"));
 	textEntryGameDescription = TheWindowManager->winGetWindowFromId(parentPopup, textEntryGameDescriptionID);
@@ -673,7 +671,7 @@ WindowMsgHandledType PopupHostGameSystem( GameWindow *window, UnsignedInt msg, W
 				name.trim();
 				if(name.getLength() <= 0)
 				{
-					name.translate(TheGameSpyInfo->getLocalName());
+					name = OnlineSplitNick(TheGameSpyInfo->getLocalName()).name;
 					GadgetTextEntrySetText(textEntryGameName, name);
 				}
 				createGame();

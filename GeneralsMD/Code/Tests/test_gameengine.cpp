@@ -32931,6 +32931,21 @@ TEST(handicap_rides_the_slot_entry_and_full_health_leaves_the_string_unchanged)
 	guest.init();
 	CHECK( ParseAsciiStringToGameInfo( &guest, picked ) );
 	CHECK_EQ( guest.getSlot( 0 )->getHandicap(), 50 );
+	{
+		// the longest name of the online service, 60 bytes of UTF-8, arrives whole
+		UnicodeString longest( u"[IRON] " );
+		for( Int letter = 0; letter < 16; ++letter )
+			longest.concat( (WideChar)0x1EA0 );
+		longest.concat( u"#10A0" );
+		const GameSlot kept = *slot;
+		slot->setState( SLOT_PLAYER, longest, 0xC0A80164u );
+		const AsciiString named = GameInfoOptionsString( &host, mapPath, 0 );
+		*slot = kept;
+		CHECK( ParseAsciiStringToGameInfo( &guest, named ) );
+		CHECK( guest.getSlot( 0 )->getName().compare( longest ) == 0 );
+		CHECK_EQ( OnlineNickBytes( guest.getSlot( 0 )->getName() ).getLength(), 60 );
+		CHECK( ParseAsciiStringToGameInfo( &guest, picked ) );
+	}
 	CHECK_EQ( guest.getSlot( 1 )->getHandicap(), 30 );
 	CHECK_EQ( guest.getSlot( 1 )->getAIPersonality(), (Int)AIPERSONA_NORMAL );
 	CHECK_EQ( guest.getSlot( 2 )->getHandicap(), 70 );

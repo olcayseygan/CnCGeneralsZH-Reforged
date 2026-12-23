@@ -157,7 +157,7 @@ OnlineSession::OnlineSession() :
 	connection( NULL ), capture( NULL ), status( ONLINE_OFF ), relayPort( 0 ), testMode( FALSE ), failRetry( 0 ),
 	noticeSerial( 0 ), maintenanceRefused( FALSE ), modsRefused( FALSE ), relayTicketFresh( FALSE ), rejoinSerial( 0 ), cardSerial( 0 ), ladderState( ONLINE_LADDER_FAILED ), armiesState( ONLINE_LADDER_FAILED ), historySerial( 0 ), revealing( FALSE ),
 	revealSerial( 0 ), aiSpeed( 100 ), aiVerdictSerial( 0 ), friendsOn( FALSE ), friendsSerial( 0 ), invitesSerial( 0 ), friendErrorSerial( 0 ),
-	teamOn( FALSE ), partyNickOn( FALSE ), aodModeOn( FALSE ), kothModeOn( FALSE ), partyLeader( 0 ), partySerial( 0 ), partyLinesSaid( 0 ), teamReady( FALSE ), teamQueueSize( 0 ), partyScriptInvited( FALSE ), partyScriptStarted( FALSE ), coopOn( FALSE ), missionsSerial( 0 ), missionLive( FALSE ), peer( NULL ), buddy( NULL ), ps( NULL )
+	teamOn( FALSE ), partyNickOn( FALSE ), aodModeOn( FALSE ), kothModeOn( FALSE ), partyLeader( 0 ), partySerial( 0 ), partyLinesSaid( 0 ), teamReady( FALSE ), teamQueueSize( 0 ), partyScriptInvited( FALSE ), partyScriptStarted( FALSE ), coopOn( FALSE ), missionsSerial( 0 ), missionLive( FALSE ), profileSerial( 0 ), clanLinesSaid( 0 ), peer( NULL ), buddy( NULL ), ps( NULL )
 {
 	connectionGone();
 	forgetAccount();
@@ -179,6 +179,7 @@ void OnlineSession::connectionGone()
 	aodModeOn = FALSE;
 	kothModeOn = FALSE;
 	coopOn = FALSE;
+	namesOn = xpOn = clanOn = FALSE;
 	if (!noticeKind.empty())
 		++noticeSerial;
 	noticeKind.clear();
@@ -257,6 +258,7 @@ void OnlineSession::forgetAccount()
 	rejoinOk.clear();
 	rejoinRefusal.clear();
 	forgetFriends();		// the next account's list comes with its sign-in
+	forgetProfile();
 	missionsDone.clear();		// the next account's progress is its own
 	missionsStored.clear();
 	++missionsSerial;
@@ -376,6 +378,9 @@ OnlineMessage OnlineHelloLine( UnsignedInt exe, UnsignedInt ini, const char *ver
 	hello.setInt( "accept", 1 );		// a Quick Match pairing is put to us first (qm.ready)
 	hello.setInt( "friends", 1 );		// friends, presence and invites; a server that has them echoes it in the welcome
 	hello.setInt( "teamai", 1 );		// Team vs AI: a party by invite, ai.team.ask and a team's ai.ready; echoed the same way
+	hello.setInt( "names", 1 );		// shown names with their tags, and name.ok; without it every nick is a username
+	hello.setInt( "xp", 1 );			// levels, the battle pass and the profile page
+	hello.setInt( "clan", 1 );
 	// the platform the lobbies mark before our nick; the server relays it as "plat" on our cards, an older one drops it
 	hello.setString( "plat", std::string( 1, NetLocalPlatform() ) );
 	return hello;
@@ -701,17 +706,6 @@ static void rememberVips( OnlineSession &s, const OnlineMessage &m )
 		s.vips[m.getInt( "id" )] = (UnsignedInt)m.getInt( "vip" );
 }
 
-/* A field the line carries replaces what the card had; null clears it; a field the line leaves out
-	 (an older server, a player the site has no record for) leaves it alone. */
-std::string OnlineNickKey( const std::string &nick )
-{
-	std::string key = nick;
-	for (size_t i = 0; i < key.size(); ++i)
-		if (key[i] >= 'A' && key[i] <= 'Z')
-			key[i] = (char)(key[i] - 'A' + 'a');
-	return key;
-}
-
 /** An AI figure as an Elo, the AI's own scale: the Elo field when the server sent one, else the field
 	* on the engine's old 0 to 30 scale (a server or site from before Bot ELO) mapped onto it.  FALSE, and
 	* 0, when neither is a number. */
@@ -733,14 +727,17 @@ static Bool onlineAIElo( const OnlineMessage &m, const char *elo, const char *le
 	return FALSE;
 }
 
+/* A field the line carries replaces what the card had; null clears it; a field the line leaves out
+	 (an older server, a player the site has no record for) leaves it alone. */
 void OnlineSession::noteCard( const OnlineMessage &m )
 {
 	const std::string who = m.getString( "nick" );
 	if (who.empty())
 		return;
+	const Bool isStats = m.type() == "stats" || m.type() == "profile";		// the site's record: a profile opens with the same fields
 	// the abandon lock rides on the player's own card (auth.ok, player, room.players), absent when free; a
 	// stats answer carries none, so it says nothing either way
-	if (authed && m.type() != "stats" && OnlineNickKey( who ) == OnlineNickKey( nick ))
+	if (authed && !isStats && OnlineNickKey( who ) == OnlineNickKey( nick ))
 		noteLock( m.getInt( "lockSeconds" ) );
 	OnlineCard &c = cards[OnlineNickKey( who )];
 	const OnlineCard before = c;
@@ -778,7 +775,13 @@ void OnlineSession::noteCard( const OnlineMessage &m )
 		c.aiGames = v->kind == OnlineValue::NUMBER ? m.getInt( "aiGames" ) : 0;
 	if ((v = m.find( "aiWins" )) != NULL)
 		c.aiWins = v->kind == OnlineValue::NUMBER ? m.getInt( "aiWins" ) : 0;
-	if (m.type() == "stats")
+	if (m.has( "level" ))
+	{
+		c.level = (Int)m.getInt( "level" );
+		c.levelInto = (Int)m.getInt( "xpInto" );
+		c.levelNeed = (Int)m.getInt( "xpNeed" );
+	}
+	if (isStats)
 	{
 		c.hasStats = TRUE;
 		c.notOnline = FALSE;
@@ -799,7 +802,8 @@ void OnlineSession::noteCard( const OnlineMessage &m )
 		|| c.hasElo != before.hasElo || c.elo != before.elo
 		|| c.notOnline != before.notOnline || c.hasStats != before.hasStats || c.tier != before.tier
 		|| c.hasAIRating != before.hasAIRating || c.aiRating != before.aiRating || c.aiGames != before.aiGames
-		|| c.aiWins != before.aiWins || c.badges != before.badges || c.platform != before.platform || !before.serial)
+		|| c.aiWins != before.aiWins || c.badges != before.badges || c.platform != before.platform || c.level != before.level
+		|| c.levelInto != before.levelInto || !before.serial)
 		c.serial = ++cardSerial;
 }
 
@@ -895,9 +899,15 @@ void OnlineSession::dispatch( const OnlineMessage &m )
 	// friends, invites and their refusals (OnlineBuddy.cpp)
 	if (friendLine( m ))
 		return;
+	// names, XP, the pass, profiles and clans (OnlineProfile.cpp)
+	if (profileLine( m ))
+		return;
 
 	if (t == "welcome")
 	{
+		namesOn = m.getInt( "names" ) == 1;		// older: usernames, and no change of name offered
+		xpOn = m.getInt( "xp" ) == 1;					// older: no levels, no pass, no profile page
+		clanOn = m.getInt( "clan" ) == 1;
 		motd = m.getString( "motd" );
 		config = m.getString( "config" );
 		relayPort = (UnsignedShort)m.getInt( "relayPort" );
@@ -989,6 +999,8 @@ void OnlineSession::dispatch( const OnlineMessage &m )
 	{
 		const std::string what = m.getString( "for" ), code = m.getString( "code" );
 		DEBUG_LOG(("online: %s refused: %s\n", what.c_str(), code.c_str()));
+		if (profileRefused( m ))
+			return;
 		// a lobby, a game or a match the service will not open while it is under maintenance: the screen that
 		// asked takes it with the answer below
 		if (code == "maintenance" && (what == "room.join" || what == "game.host" || what == "game.join"
@@ -1529,14 +1541,13 @@ void OnlineSession::dispatch( const OnlineMessage &m )
 	}
 	else if (t == "party.chat" && !party.empty())
 	{
-		static const size_t LINES_KEPT = 100;
 		OnlineMessage from;
 		m.getObject( "from", from );
 		OnlinePartyLine line;
 		line.from = (Int)from.getInt( "id" );
 		line.nick = from.getString( "nick" ).c_str();
 		line.text = MultiByteToWideCharSingleLine( m.getString( "text" ).c_str() ).c_str();
-		if (partyLines.size() == LINES_KEPT)
+		if (partyLines.size() == PARTY_LINES_KEPT)
 			partyLines.erase( partyLines.begin() );
 		partyLines.push_back( line );
 		++partyLinesSaid;
@@ -2292,11 +2303,10 @@ static void placeRejoinSeats( void )
 		GameSpyGameSlot *slot = TheGameSpyGame->getGameSpySlot( i );
 		if (slot == NULL || !slot->isHuman())
 			continue;
-		AsciiString nick;
-		nick.translate( slot->getName() );
+		const AsciiString nick = OnlineNickBytes( slot->getName() );
 		for (size_t j = 0; j < s_rejoin.nicks.size() && j < s_rejoin.vips.size(); ++j)
 		{
-			if (OnlineNickKey( s_rejoin.nicks[j].str() ) == OnlineNickKey( nick.str() ))
+			if (OnlineIsSameNick( s_rejoin.nicks[j], nick ))
 			{
 				slot->setIP( s_rejoin.vips[j] );
 				slot->setPort( 8888 );
@@ -2372,9 +2382,7 @@ void OnlineStartRejoin( const RejoinInfo &info )
 				slot->setState( SLOT_CLOSED );
 				continue;
 			}
-			UnicodeString name;
-			name.translate( info.nicks[i] );
-			slot->setState( SLOT_PLAYER, name, i < (Int)info.vips.size() ? info.vips[i] : 0 );
+			slot->setState( SLOT_PLAYER, OnlineNickText( info.nicks[i] ), i < (Int)info.vips.size() ? info.vips[i] : 0 );
 		}
 	}
 	placeRejoinSeats();
@@ -2389,9 +2397,7 @@ void OnlineStartRejoin( const RejoinInfo &info )
 		for (Int i = 0; i < MAX_SLOTS; ++i)
 		{
 			GameSpyGameSlot *slot = TheGameSpyGame->getGameSpySlot( i );
-			AsciiString nick;
-			nick.translate( slot->getName() );
-			if (slot->isHuman() && OnlineNickKey( nick.str() ) == OnlineNickKey( info.nicks[j].str() ))
+			if (slot->isHuman() && OnlineIsSameNick( OnlineNickBytes( slot->getName() ), info.nicks[j] ))
 				logSlot = i;
 		}
 	}
@@ -2986,16 +2992,14 @@ Bool OnlineStartTeamAIMatch( const OnlineAIMatch &ai )
 		GameSpyGameSlot *slot = TheGameSpyGame->getGameSpySlot( i );
 		if (i < ai.humans)
 		{
-			UnicodeString name;
-			name.translate( ai.nick[i] );
-			slot->setState( SLOT_PLAYER, name, ai.vip[i] );
+			slot->setState( SLOT_PLAYER, OnlineNickText( ai.nick[i] ), ai.vip[i] );
 			const Int army = ThePlayerTemplateStore ? ThePlayerTemplateStore->getTemplateNumByName( ai.army[i] ) : -1;
 			slot->setPlayerTemplate( army >= 0 ? army : PLAYERTEMPLATE_RANDOM );
 			slot->setNATBehavior( (FirewallHelperClass::FirewallBehaviorType)ONLINE_NAT_SIMPLE );
 			slot->setSkins( i == local ? TankSkin_localLoadout() : 0 );
 			slot->setLocale( "" );
 			if (i == 0)
-				TheGameSpyGame->setGameName( name );
+				TheGameSpyGame->setGameName( slot->getName() );
 		}
 		else if (i < seats)
 		{

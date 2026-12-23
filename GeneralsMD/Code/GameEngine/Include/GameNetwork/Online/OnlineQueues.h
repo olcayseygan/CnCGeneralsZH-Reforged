@@ -52,6 +52,23 @@ GameSpyPSMessageQueueInterface *OnlineCreatePSQueue( void );
 PingerInterface *OnlineCreatePinger( void );					///< answers every ping at once, 1 ms: the relay is the only route
 GameResultsInterface *OnlineCreateGameResults( void );	///< drops EA's results: the server rates from OnlineSendReport
 
+/* A player's name on the service, "[IRON] Kestrel#0a0": his clan's tag, his name and his account's id in hex.  In
+	 an AsciiString it is UTF-8, ONLINE_NICK_BYTES of it at most with its end; a screen, a slot and a replay hold it
+	 as text.  Never AsciiString::translate, which takes a name byte by byte.  An older server's is a plain
+	 username, which has a name and nothing else. */
+enum { ONLINE_NICK_BYTES = 64 };
+UnicodeString OnlineNickText( const AsciiString &nick );
+AsciiString OnlineNickBytes( const UnicodeString &name );
+/* The same player, whatever he or his clan is called by now: by the tag where both have one, else by the whole
+	 name without regard to case. */
+Bool OnlineIsSameNick( const AsciiString &a, const AsciiString &b );
+struct OnlineNickParts { UnicodeString clan, name, tag; };		///< "[IRON]", "Kestrel", "#0a0"
+OnlineNickParts OnlineSplitNick( const AsciiString &nick );
+/* One of EA's strings that takes a nick byte by byte ("%hs is online"), taking an OnlineNickText instead. */
+UnicodeString OnlineNickFormat( const UnicodeString &format );
+/* text into a buffer of size bytes, cut at a whole UTF-8 character. */
+void OnlineCopyText( char *out, size_t size, const char *text );
+
 /* The connection.  OnlineUpdate opens it on the first call (TLS to -online, then hello) and reads what
 	 arrived; call it once a frame from the main thread while anything online is up.  Not needed while a
 	 screen polls a queue (getResponse pumps too), but the welcome is waited for before any queue exists. */
@@ -246,6 +263,7 @@ struct OnlinePlayerInfo
 	Int aiWins;
 	AsciiString badges;				///< the zerohour.gg badges, "s3 h t" (OnlineParseBadges), empty for none
 	char platform;						///< the platform letter his client told the server (NetPlatform.h), 0 for none
+	Int level, levelInto, levelNeed;		///< his XP level, 0 for none said; the XP he has in it and what it takes
 	UnsignedInt serial;				///< moves on whenever this player's numbers change: redraw on it, not on everyone's
 
 	OnlinePlayerInfo();

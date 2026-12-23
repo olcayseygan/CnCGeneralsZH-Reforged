@@ -445,8 +445,7 @@ static void addLadderRow( const OnlineLadderRow &r, Int top, Int height, Bool mi
 	GameFont *plain = body();
 	const UnicodeString none( u"\x2013" );
 	addWords( r.rank > 0 ? number( r.rank ) : none, plain, tx( COL_RANK_RIGHT ), top, UIStyle::MUTED, ALIGN_RIGHT, height );
-	UnicodeString nick;
-	nick.translate( r.nick );
+	const UnicodeString nick = OnlineNickText( r.nick );
 	GameFont *nickFont = mine ? UIStyle::menuFont( UIStyle::MENU_TEXT_ROW_FIGURE - 2, TRUE ) : plain;
 	addWords( UIStyle::fitName( nick, nickFont, tx( COL_PLAYER_END ) - tx( COL_PLAYER ) ), nickFont, tx( COL_PLAYER ), top, UIStyle::INK,
 		ALIGN_LEFT, height );

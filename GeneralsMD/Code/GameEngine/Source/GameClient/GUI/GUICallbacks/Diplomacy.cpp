@@ -74,6 +74,7 @@
 #include "GameClient/DisplayString.h"
 #include "GameClient/DisplayStringManager.h"
 #include "GameNetwork/GameSpy/PeerDefs.h"
+#include "GameNetwork/Online/OnlineQueues.h"
 
 #ifdef _INTERNAL
 // for occasional debugging...
@@ -745,7 +746,7 @@ static void drawTouchRow( const IRegion2D &row, Int slotNum, Bool zebra, Bool ma
 	const UnicodeString name = slot->getName();
 	AsciiString nick;
 	if (slot->isHuman())
-		nick.translate( name );
+		nick = OnlineNickBytes( name );
 	// his site badges (the ADMIN pill first) after the name, which gives way to them
 	GameFont *nameFont = touchBody( TRUE ), *lineFont = touchLabel();
 	const Int badgeSize = nameFont ? TheWindowManager->winFontHeight( nameFont ) : 0;
@@ -1909,7 +1910,7 @@ void PopulateInGameDiplomacyPopup( void )
 				UnicodeString shown = slot->getName();
 				badgeNickInRow[rowNum].clear();
 				if (slot->isHuman())
-					badgeNickInRow[rowNum].translate( shown );		// no card unless online: no badges
+					badgeNickInRow[rowNum] = OnlineNickBytes( shown );		// no card unless online: no badges
 				// a network player's platform before his name, the room for it in spaces
 				platformInRow[rowNum] = TheRecorder->isMultiplayer() ? LobbySlotPlatform(slot) : 0;
 				if (platformInRow[rowNum])

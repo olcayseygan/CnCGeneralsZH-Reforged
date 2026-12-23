@@ -854,7 +854,7 @@ void PopulatePlayerInfoWindows( AsciiString parentWindowName )
 			localeID.format("WOL:Locale%2.2d", stats.locale);
 		// -online keeps no locale ("from Unknown" for everybody): the nick alone
 		if (OnlineIsEnabled())
-			uStr.format(u"%hs", TheGameSpyInfo->getLocalName().str());
+			uStr = OnlineNickText(TheGameSpyInfo->getLocalName());
 		else
 			uStr.format(TheGameText->fetch("GUI:PlayerStatistics"), lookAtPlayerName.c_str(), TheGameText->fetch(localeID).str());
 		GadgetStaticTextSetText(win, uStr);
@@ -1526,10 +1526,7 @@ static UnicodeString cardWhere( const AsciiString &nick, const OnlinePlayerInfo 
 		for( Int i = 0; i < MAX_SLOTS && room.isEmpty(); ++i )
 		{
 			GameSpyGameSlot *slot = TheGameSpyGame->getGameSpySlot( i );
-			AsciiString seated;
-			if( slot && slot->isHuman() )
-				seated.translate( slot->getName() );
-			if( seated.isNotEmpty() && seated.compareNoCase( nick ) == 0 )
+			if( slot && slot->isPlayer( nick ) )
 				room = TheGameSpyGame->getGameName();
 		}
 	}
@@ -1707,8 +1704,7 @@ static void layOutCard( Int width )
 	const Int aiLeft = ratingSummary( aiTier, side, "GUI:OnlineAIRatingLabel", card.hasAIRating ? UIStyle::eloText( card.aiRating ) : none, x1 );
 	const Int ratingsLeft = ratingSummary( ladderTier, side, "GUI:OnlineLadderRatingLabel",
 		card.hasRating ? UIStyle::ladderText( card.shown(), card.hasElo ) : none, aiLeft - at( 40 ) );
-	UnicodeString shown;
-	shown.translate( nick );
+	const UnicodeString shown = OnlineNickText( nick );
 	// his badges right after the nick, as tall as its letters; the nick gives way to them, never they to it
 	const Int badgeSize = strong ? TheWindowManager->winFontHeight( strong ) : at( 30 );
 	// his platform's mark before it, as tall
@@ -1902,8 +1898,7 @@ static void layOutCard( Int width )
 			// the opponent's nick, then his rating MUTED after it
 			const size_t ratingIndex = s_cardWords.size();
 			const Int ratingWidth = cardWords( UIStyle::ladderText( match.opponentRating, match.hasElo ), body, 0, top, height, UIStyle::MUTED );
-			UnicodeString opponent;
-			opponent.translate( match.opponent );
+			const UnicodeString opponent = OnlineNickText( match.opponent );
 			const Int nickWidth = cardWords( UIStyle::fitName( opponent, body, at( 270 ) - ratingWidth - at( 10 ) ), body, x0 + at( 590 ), top,
 				height, UIStyle::INK );
 			s_cardWords[ ratingIndex ].x = x0 + at( 590 ) + ( nickWidth > 0 ? nickWidth + at( 10 ) : 0 );
@@ -2030,7 +2025,7 @@ static Bool cardIsLocal( void )
 		return FALSE;
 	if( lookAtPlayerID > 0 && lookAtPlayerID == TheGameSpyInfo->getLocalProfileID() )
 		return TRUE;
-	return TheGameSpyInfo->getLocalBaseName().compareNoCase( lookAtPlayerName.c_str() ) == 0;
+	return OnlineIsSameNick( TheGameSpyInfo->getLocalBaseName(), lookAtPlayerName.c_str() );
 }
 
 /** ADD FRIEND on another player's card while the service has friends (package F4): Close's look, its

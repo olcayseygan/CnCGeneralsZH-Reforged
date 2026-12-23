@@ -698,8 +698,7 @@ static void launchMatched( const PeerResponse &resp )
 			slot->setState( SLOT_CLOSED );
 			continue;
 		}
-		UnicodeString name;
-		name.translate( AsciiString( resp.stagingRoomPlayerNames[ i ].c_str() ) );
+		const UnicodeString name = OnlineNickText( resp.stagingRoomPlayerNames[ i ].c_str() );
 		slot->setState( SLOT_PLAYER, name, resp.qmStatus.IP[ i ] );
 		slot->setColor( resp.qmStatus.color[ i ] );
 		slot->setPlayerTemplate( resp.qmStatus.side[ i ] );

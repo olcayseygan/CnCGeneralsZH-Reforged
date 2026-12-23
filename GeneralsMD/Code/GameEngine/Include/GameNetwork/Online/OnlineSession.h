@@ -122,15 +122,17 @@ struct OnlineCard
 	long long aiGames, aiWins;
 	std::string badges;		///< the site's badges as the server words them ("s3 h t"), empty for none
 	std::string platform;	///< his client's platform letter as the server relays it ("plat", NetPlatform.h), empty for none
+	Int level, levelInto, levelNeed;	///< his XP level and how far he is in it, 0 from a server without XP
 	UnsignedInt serial;		///< the session's cardSerial when this card last changed
 
 	OnlineCard() : ping( -1 ), games( -1 ), wins( -1 ), losses( -1 ), rank( 0 ), rating( 0 ),
 		hasRating( FALSE ), notOnline( FALSE ), hasStats( FALSE ), hasElo( FALSE ), elo( 0 ), hasAIRating( FALSE ), aiRating( 0 ), aiGames( 0 ), aiWins( 0 ),
-		serial( 0 ) {}
+		level( 0 ), levelInto( 0 ), levelNeed( 0 ), serial( 0 ) {}
 };
 
-/* The key cards are kept under: the nick in lower case.  The server finds a nick without regard to
-	 case and answers with the spelling it stored. */
+/* The key cards are kept under, in lower case: a shown name's tag ("#0a0", the account's id), which a new
+	 name or clan leaves alone, or a whole nick without one.  The server finds a nick without regard to case and
+	 answers with the spelling it stored. */
 std::string OnlineNickKey( const std::string &nick );
 
 /* Steady-clock milliseconds, which no time zone or clock change moves. */
@@ -371,6 +373,27 @@ struct OnlineSession
 	std::map<std::string, Int> missionsStored;	///< track -> what the server said it stored, without our own report's guess
 	Bool missionLive;				///< a mission the hub started alone is on: its win goes up as mission.done
 
+	// names with tags, XP, the pass, the profile page and clans (OnlineProfile.cpp), each only once the welcome
+	// said it: names:1, xp:1, clan:1
+	Bool namesOn, xpOn, clanOn;
+	Bool nameAsked, nameAnswered;		///< a name.set is out; its answer waits for OnlineTakeNameAnswer
+	std::string nameRefusal;
+	OnlineMessage xp;				///< the last match's xp{}
+	UnsignedInt xpSerial;
+	OnlineHistoryEntry pass;
+	std::map<long long, OnlineHistoryEntry> profiles, clansOf;		///< by account id
+	UnsignedInt profileSerial;	///< moves on with every change to the pass, a profile or another player's clan; never reset
+	OnlineMessage clan, clanOut;	///< the last clan{} and clan.out{}
+	std::map<long long, std::string> clanAt;	///< where a member went since that clan{}
+	UnsignedInt clanSerial;
+	std::string clanAsked, clanAnswered, clanRefusal;		///< the change that is out; the one answered and its code
+	long long clanAskedMs;
+	std::string tagAsked;		///< the last clan.tag's
+	Int tagState;						///< its OnlineAsk
+	enum { PARTY_LINES_KEPT = 100 };	///< of the party's chat and of the clan's
+	std::vector<OnlinePartyLine> clanLines;
+	UnsignedInt clanLinesSaid;
+
 	OnlinePeerQueue *peer;
 	OnlineBuddyQueue *buddy;
 	OnlinePSQueue *ps;
@@ -403,6 +426,14 @@ struct OnlineSession
 	void noteFriendRow( const OnlineFriendRow &row );	///< one row in, its buddy response out
 	void expireInvites();												///< invites older than ONLINE_INVITE_MS go
 	void sendFriend( const OnlineMessage &m );	///< m, when the server knows friends; nothing otherwise
+	// names, XP, the pass, profiles and clans (OnlineProfile.cpp)
+	Bool profileLine( const OnlineMessage &m );			///< TRUE when m was one of theirs, handled
+	Bool profileRefused( const OnlineMessage &m );	///< the same for an error{for}
+	void forgetProfile();
+	void renamed( const std::string &shown );				///< our own shown name is another from here
+	void nameAnswer( const std::string &code );
+	void clanAnswer( const std::string &code );
+	void noteXp( const OnlineMessage &m );
 
 private:
 	OnlineSession();

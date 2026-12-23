@@ -578,8 +578,7 @@ void GameSpyStagingRoom::startGame(Int gameID)
 		if (m_GameSpySlot[i].isHuman())
 		{
 			++numHumans;
-			AsciiString gsName;
-			gsName.translate( m_GameSpySlot[i].getName() );
+			const AsciiString gsName = OnlineNickBytes( m_GameSpySlot[i].getName() );
 			m_GameSpySlot[i].setLoginName( gsName );
 
 			if (m_isQM)

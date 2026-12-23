@@ -990,8 +990,7 @@ static AsciiString chatLineNick( GameWindow *list, Int row, const UnicodeString 
 		{
 			if (it->second.m_profileID != id)
 				continue;
-			UnicodeString name;
-			name.translate( it->second.m_name );
+			const UnicodeString name = OnlineNickText( it->second.m_name );
 			UnicodeString said;
 			if (bracket)
 				said.format( u"[%ls]", name.str() );
@@ -1007,6 +1006,9 @@ static AsciiString chatLineNick( GameWindow *list, Int row, const UnicodeString 
 	if (bracket)
 	{
 		Int end = start + 1;
+		if (end < length && text.getCharAt( end ) == (WideChar)'[')		// his clan's own bracket: the name ends at the next
+			while (end < length && text.getCharAt( end ) != (WideChar)' ')
+				++end;
 		while (end + 1 < length && !( text.getCharAt( end ) == (WideChar)']' && text.getCharAt( end + 1 ) == (WideChar)' ' ))
 			++end;
 		if (end + 1 < length)
@@ -1020,9 +1022,7 @@ static AsciiString chatLineNick( GameWindow *list, Int row, const UnicodeString 
 		for (Int i = start; i < length && text.getCharAt( i ) != (WideChar)' '; ++i)
 			nick.concat( text.getCharAt( i ) );
 	}
-	AsciiString ascii;
-	ascii.translate( nick );
-	return ascii;
+	return OnlineNickBytes( nick );
 }
 
 /* The list's own draw, then the badges.  Rows where W3DListBox's drawListBoxText puts them: four pixels under
@@ -1158,9 +1158,7 @@ char LobbySlotPlatform( const GameSlot *slot )
 		return 0;
 	if (TheLAN != NULL)
 		return TheLAN->getPlatform( slot->getIP() );
-	AsciiString nick;
-	nick.translate( slot->getName() );
-	return OnlinePlatformOf( nick );
+	return OnlinePlatformOf( OnlineNickBytes( slot->getName() ) );
 }
 
 void LobbyChatBadges( GameWindow *list )
@@ -1197,7 +1195,7 @@ Int LobbyRoomPing( GameSpyStagingRoom *room )
 	const GameSlot *host = room->getConstSlot( 0 );
 	AsciiString hostNick;
 	if (host && host->isHuman())
-		hostNick.translate( host->getName() );
+		hostNick = OnlineNickBytes( host->getName() );
 	OnlinePlayerInfo card;
 	return hostNick.isNotEmpty() && OnlineGetPlayerInfo( hostNick, card ) ? card.ping : -1;
 }
@@ -1219,11 +1217,7 @@ static void takeSeats( const PeerResponse &resp, GameSpyStagingRoom &room )
 		// recognise used to show up in the browser as an empty one.
 		const SlotState listed = ListedSeatState( resp.stagingRoomPlayerNames[ i ].c_str(), resp.stagingRoom.profileID[ i ] );
 		if (listed == SLOT_PLAYER)
-		{
-			UnicodeString nick;
-			nick.translate( resp.stagingRoomPlayerNames[ i ].c_str() );
-			slot->setState( SLOT_PLAYER, nick );
-		}
+			slot->setState( SLOT_PLAYER, OnlineNickText( resp.stagingRoomPlayerNames[ i ].c_str() ) );
 		else
 			slot->setState( IsAISlotState( listed ) ? listed : SLOT_OPEN );
 	}
@@ -1244,7 +1238,7 @@ void LobbyTakeRoom( const PeerResponse &resp )
 	GameSpyStagingRoom room;
 	room.setID( resp.stagingRoom.id );
 	// a room without a map has not said what it is yet, and one I host is a ghost of a room I left
-	const Bool mine = TheGameSpyInfo->getLocalName() == resp.stagingRoomPlayerNames[ 0 ].c_str();
+	const Bool mine = OnlineIsSameNick( TheGameSpyInfo->getLocalName(), resp.stagingRoomPlayerNames[ 0 ].c_str() );
 	if (gone || resp.stagingRoomMapName.empty() || mine)
 	{
 		TheGameSpyInfo->removeStagingRoom( room );

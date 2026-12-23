@@ -55,6 +55,7 @@
 #include "GameNetwork/GUIUtil.h"
 #include "GameNetwork/GameSpy/ThreadUtils.h"
 #include "GameNetwork/GameSpy/StagingRoomGameInfo.h"
+#include "GameNetwork/Online/OnlineQueues.h"
 #include "GameNetwork/LANAPI.h"						// for testing packet size
 #include "GameNetwork/LANAPICallbacks.h"	// for testing packet size
 #include "strtok_r.h"
@@ -607,9 +608,8 @@ Bool GameSlot::isAI( void ) const
 
 Bool GameSlot::isPlayer( AsciiString userName ) const
 {
-	UnicodeString uName;
-	uName.translate(userName);
-	return (m_state == SLOT_PLAYER && !m_name.compareNoCase(uName));
+	// a nick of the service: his tag still names him when his name or his clan changed since he sat down
+	return m_state == SLOT_PLAYER && OnlineIsSameNick( OnlineNickBytes( m_name ), userName );
 }
 
 Bool GameSlot::isPlayer( UnicodeString userName ) const
@@ -960,12 +960,10 @@ Int GameInfo::getSlotNum( AsciiString userName ) const
 	if (!m_inGame)
 		return -1;
 
-	UnicodeString uName;
-	uName.translate(userName);
 	for (Int i=0; i<MAX_SLOTS; ++i)
 	{
 		const GameSlot *slot = getConstSlot(i);
-		if (slot->isPlayer( uName ))
+		if (slot->isPlayer( userName ))
 			return i;
 	}
 	return -1;

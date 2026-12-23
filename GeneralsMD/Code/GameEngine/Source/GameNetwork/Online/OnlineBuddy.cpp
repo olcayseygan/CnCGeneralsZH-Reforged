@@ -142,7 +142,7 @@ void OnlineBuddyQueue::addRequest( const BuddyRequest& req )
 
 static void copyField( char *dst, size_t size, const std::string &src )
 {
-	snprintf( dst, size, "%s", src.c_str() );
+	OnlineCopyText( dst, size, src.c_str() );
 }
 
 Bool OnlineParseFriendRow( const OnlineMessage &m, OnlineFriendRow &out )

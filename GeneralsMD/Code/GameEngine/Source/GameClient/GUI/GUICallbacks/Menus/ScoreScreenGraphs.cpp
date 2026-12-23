@@ -79,6 +79,7 @@
 #include "GameLogic/VictoryConditions.h"
 #include "GameNetwork/GameInfo.h"
 #include "GameNetwork/GUIUtil.h"
+#include "GameNetwork/Online/OnlineQueues.h"
 
 #include <algorithm>
 #include <vector>
@@ -4043,7 +4044,7 @@ void ScoreScreenGraphsAddPlayer( Player *player, const UnicodeString &name, Colo
 	entry.disconnected = slot && slot->disconnected();
 	// the nick the room knew him by, which the online session's cards hold his badges under; a replay shows none
 	if( slot && slot->isHuman() && !TheGameLogic->isInReplayGame() )
-		entry.nick.translate( slot->getName() );
+		entry.nick = OnlineNickBytes( slot->getName() );
 	entry.local = player == local && !TheGameLogic->isInReplayGame() && !player->isPlayerObserver();
 	const UnsignedInt fell = s_history.getDefeatFrame( entry.index );
 	entry.fell = fell > 0 ? fell : SCORE_STILL_STANDING;

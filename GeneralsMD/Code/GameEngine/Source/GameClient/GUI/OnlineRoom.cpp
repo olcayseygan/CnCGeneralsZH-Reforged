@@ -105,9 +105,7 @@ static GameSlot *mySlot( void )
 
 static AsciiString nickOf( const GameSlot &slot )
 {
-	AsciiString nick;
-	nick.translate( slot.getName() );
-	return nick;
+	return OnlineNickBytes( slot.getName() );
 }
 
 static Int accountOf( const GameSlot &slot )
@@ -149,9 +147,8 @@ static void tell( const char *label )
 
 static void tellOf( const char *label, const AsciiString &nick )
 {
-	UnicodeString who, line;
-	who.translate( nick );
-	line.format( TheGameText->fetch( label ), who.str() );
+	UnicodeString line;
+	line.format( TheGameText->fetch( label ), OnlineNickText( nick ).str() );
 	tell( line );
 }
 
@@ -1603,7 +1600,7 @@ static void takeRoomMessage( const PeerResponse &resp )
 		if (label == NULL || !hosting())
 			return;
 		UnicodeString line;
-		line.format( TheGameText->fetch( label ), resp.nick.c_str(), detail.str() );
+		line.format( OnlineNickFormat( TheGameText->fetch( label ) ), OnlineNickText( resp.nick.c_str() ).str(), OnlineNickText( detail ).str() );
 		tell( line );
 	}
 	else if (command == "STC")
@@ -1614,7 +1611,7 @@ static void takeRoomMessage( const PeerResponse &resp )
 			if (fromHost && !hosting())
 				LobbyStartModalShow( seconds, cancelStart );
 		}
-		else if (TheGameSpyInfo->getLocalName().compareNoCase( resp.nick.c_str() ) != 0 && countingDown())
+		else if (!OnlineIsSameNick( TheGameSpyInfo->getLocalName(), resp.nick.c_str() ) && countingDown())
 		{
 			stopCountdown();
 			tellOf( "GUI:LobbyStartCancelled", resp.nick.c_str() );
@@ -1652,7 +1649,7 @@ static void takeJoin( const PeerResponse &resp )
 		req.player.id = who.m_profileID;
 		TheGameSpyPSMessageQueue->addRequest( req );
 	}
-	if (s_seated || ( hosting() && who.m_name.compareNoCase( TheGameSpyInfo->getLocalName() ) != 0 ))
+	if (s_seated || ( hosting() && !OnlineIsSameNick( who.m_name, TheGameSpyInfo->getLocalName() ) ))
 		tellOf( "GUI:ChatRoomJoined", who.m_name );
 	if (!hosting())
 		return;
@@ -1664,10 +1661,8 @@ static void takeJoin( const PeerResponse &resp )
 		sendTo( who.m_name, "KICK/", "GameFull" );
 	else
 	{
-		UnicodeString name;
-		name.translate( who.m_name );
 		GameSlot seat;
-		seat.setState( SLOT_PLAYER, name );
+		seat.setState( SLOT_PLAYER, OnlineNickText( who.m_name ) );
 		seat.setIP( ntohl( resp.player.IP ) );
 		seat.setTeamNumber( game->getConstSlot( open )->getTeamNumber() );
 		game->setSlot( open, seat );

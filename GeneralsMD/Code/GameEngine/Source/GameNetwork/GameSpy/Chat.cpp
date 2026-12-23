@@ -236,7 +236,7 @@ Bool GameSpyInfo::isChatRefused( PlayerInfo p, const UnicodeString &msg )
 {
 	if(isSavedIgnored(p.m_profileID) || isIgnored(p.m_name))
 		return TRUE;
-	if(p.m_name.compare(getLocalName()) == 0)
+	if(OnlineIsSameNick(p.m_name, getLocalName()))
 		return FALSE;
 
 	Bool hasUnicode = FALSE;
@@ -254,7 +254,7 @@ void GameSpyInfo::addChat( PlayerInfo p, UnicodeString msg, Bool isPublic, Bool 
 	Bool isOwner = p.m_flags & PEER_FLAG_OP;
 	Bool isBuddy = getBuddyMap()->find(p.m_profileID) != getBuddyMap()->end();
 
-	Bool isMe = p.m_name.compare(TheGameSpyInfo->getLocalName()) == 0;
+	Bool isMe = OnlineIsSameNick(p.m_name, TheGameSpyInfo->getLocalName());
 
 	if(!isMe)
 	{
@@ -291,8 +291,7 @@ void GameSpyInfo::addChat( PlayerInfo p, UnicodeString msg, Bool isPublic, Bool 
 		style = (isOwner)?GSCOLOR_CHAT_PRIVATE_OWNER:GSCOLOR_CHAT_PRIVATE;
 	}
 
-	UnicodeString name;
-	name.translate(p.m_name);
+	const UnicodeString name = OnlineNickText(p.m_name);
 
 	// filters language
 //  if( TheGlobalData->m_languageFilterPref )

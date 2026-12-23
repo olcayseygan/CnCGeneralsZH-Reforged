@@ -677,7 +677,7 @@ Real particleSmokeCardBrightness( const char *textureName )
 	};
 
 	for( Int i = 0; i < (Int)(sizeof(CARDS) / sizeof(CARDS[0])); ++i )
-		if (stricmp( textureName, CARDS[ i ].name ) == 0)
+		if (strcasecmp( textureName, CARDS[ i ].name ) == 0)
 			return CARDS[ i ].brightness;
 
 	return 0.0f;

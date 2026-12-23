@@ -1051,6 +1051,8 @@ const OptionDef TheOptionCatalog[] =
 	// bar's bottom left corner, the rest of the bar staying as it is, so a map wider than the room
 	// beside it is letterboxed as before.  ControlBar::update refits it when the value moves, so
 	// Accept in a match shows it at once.  100 is the bar as it always was.  On Options > Interface.
+	// Key Grid's deck stands beside its glass, so there the keys move right as the glass grows, and 200
+	// is as much of double as there is room for (KeyGrid_glassForSize).
 	{ "MinimapSize",							OPT_WND( "SliderMinimapSize" ), "GUI:MinimapSize",
 		OPTION_INT, APPLY_LIVE, 100, 200,
 		get_m_minimapSize, set_m_minimapSize },

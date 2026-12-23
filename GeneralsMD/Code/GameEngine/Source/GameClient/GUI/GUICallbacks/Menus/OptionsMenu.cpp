@@ -6067,9 +6067,9 @@ static void lookMiniHud( const LookMini &m, const HudLayoutRects &r, Int layout,
 	lookMiniWorld( m.map( r.screen ) );
 	if( layout == HUD_LAYOUT_GRID )
 	{
-		// Key Grid's console on today's glass (KeyGridLayoutForScreen) and the Reforged right box
+		// Key Grid's console on today's glass, grown by minimap (KeyGridLayoutForScreen), and the Reforged right box
 		KeyGridRects kg;
-		KeyGridLayoutForScreen( r.screen.width(), r.screen.height(), r.area, (Real)r.screen.height() / KEY_GRID_DESIGN_H, 0.0f, &kg );
+		KeyGridLayoutForScreen( r.screen.width(), r.screen.height(), r.area, (Real)r.screen.height() / KEY_GRID_DESIGN_H, 0.0f, minimap, &kg );
 		lookMiniPlate( m.map( kg.box ) );
 		lookMiniPlate( m.map( kg.shelf ) );
 		lookMiniPlate( m.map( kg.spine ) );

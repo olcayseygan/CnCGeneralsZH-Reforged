@@ -17,6 +17,12 @@
 //-------------------------------------------------------------------------------------------------
 void KeyGrid_glassForAspect( Real aspect, Int *width, Int *height );
 
+/** KeyGrid_glassForAspect grown by Minimap Size (`percent`, 100 to 200) in the map's own shape.  200 is twice
+	* that glass, or as much as there is room for: the deck rides on the glass's right side and must not meet the
+	* right console on an interface `areaWidth` wide, in 1080 pixels, and what stands over the box needs its
+	* height.  The slider's steps share that growth out, so each one shows. */
+void KeyGrid_glassForSize( Real aspect, Int percent, Real areaWidth, Int *width, Int *height );
+
 enum { KEY_GRID_SHELF_KEYS = 4 };			///< Options, Beacon, Worker, Chat, left to right on the shelf
 
 /// the reference screen the mockups are drawn at; every rectangle below is these pixels times `scale`
@@ -34,6 +40,7 @@ enum { KEY_GRID_SHELF_KEYS = 4 };			///< Options, Beacon, Worker, Chat, left to 
 struct KeyGridRects
 {
 	Real scale;															///< 1080 pixels to screen pixels: ControlBarUniformScale() / 1.8
+	Int glassWidth, glassHeight;						///< the glass at 1080 (KeyGrid_glassForSize), which every piece stands from
 	IRegion2D glass;												///< the radar's picture, the map's shape: 5,1064-h .. 5+w,1064
 	IRegion2D box;													///< the radar box round it, from the area's left edge to the foot
 	IRegion2D shelf;												///< the plate on the box: 0,top .. max(box, 345),box top + 2
@@ -49,10 +56,10 @@ struct KeyGridRects
 	IRegion2D cells[ COMMAND_PLACE_COUNT ];	///< 90x72, 100 apart, rows 88 apart from y 830, A in by 25 and Z by 75
 };
 
-/** Fill `out` for a screen, the HudWidth `area` on it, a scale and the map's aspect (0 or less is
-	* today's glass, 322x232).  Pure. */
+/** Fill `out` for a screen, the HudWidth `area` on it, a scale, the map's aspect (0 or less is
+	* today's glass, 322x232) and Minimap Size's percent.  Pure. */
 void KeyGridLayoutForScreen( Int screenWidth, Int screenHeight, const IRegion2D &area, Real scale, Real mapAspect,
-	KeyGridRects *out );
+	Int minimapSize, KeyGridRects *out );
 
 /** A place's letter, Q W E R T Y A S D F G H Z X C V B N in CommandPlace order; 0 off the grid. */
 inline WideChar ControlBar_commandPlaceKey( Int place )

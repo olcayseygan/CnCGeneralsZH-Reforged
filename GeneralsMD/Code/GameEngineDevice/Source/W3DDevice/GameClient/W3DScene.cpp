@@ -44,6 +44,7 @@
 // USER INCLUDES //////////////////////////////////////////////////////////////
 #include "Lib/BaseType.h"
 #include "Common/GlobalData.h"
+#include "Common/JobSystem.h"
 #include "Common/PerfTimer.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
@@ -406,36 +407,24 @@ void RTS3DScene::flagOccludedObjects(CameraClass * camera)
 }
 
 //=============================================================================
-/** One object of castRay's walk: a quick ray-sphere test (Graphics Gems I, p388), then the geometry.
-	* A hit shortens the ray to end on it, so a later object has to be nearer to count. */
-static Bool castRayAgainst(RenderObjClass *robj, RayCollisionTestClass &tempRayTest, RayCollisionTestClass &raytest)
+/** An object whose bounding sphere the ray meets, and how far along the ray the sphere begins. */
+struct RayCandidate
 {
-	const SphereClass *sphere = &robj->Get_Bounding_Sphere();
-	Vector3 sphere_vector(sphere->Center - tempRayTest.Ray.Get_P0());
-	Real Alpha = Vector3::Dot_Product(sphere_vector, tempRayTest.Ray.Get_Dir());
-	Real Beta = sphere->Radius * sphere->Radius - (Vector3::Dot_Product(sphere_vector, sphere_vector) - Alpha * Alpha);
-	if (Beta < 0.0f || !robj->Cast_Ray(tempRayTest))
-		return FALSE;
-
-	raytest.CollidedRenderObj = robj;
-	Vector3 newEndPoint;
-	tempRayTest.Ray.Compute_Point(tempRayTest.Result->Fraction,&newEndPoint);
-	tempRayTest.Ray.Set(raytest.Ray.Get_P0(),newEndPoint);
-	//intersection point is at the end of shortened ray, so adjust fraction to 1.0
-	tempRayTest.Result->Fraction=1.0f;
-	return TRUE;
-}
+	Real entry;
+	RenderObjClass *robj;
+};
 
 //=============================================================================
 // RTS3DScene::castRay
 //=============================================================================
-/** Does a ray intersection test against objects in our scene.
-	By default, it only tests objects determined to be visible to the user.
-	Setting testAll forces it to test all objects in the scene.
+/** Does a ray intersection test against the objects the last Visibility_Check left visible.
 	CollisionType is used as a mask to ignore certain types of objects.
+	The objects the ray may meet are tried nearest first and each hit shortens the ray to end on it,
+	so the walk stops at the first sphere that begins past the hit.  In the scene's own order a crowd
+	under the pointer had every triangle of some dozens of units tested, a millisecond a picture.
  */
 //=============================================================================
-Bool RTS3DScene::castRay(RayCollisionTestClass & raytest, Bool testAll, Int collisionType)
+Bool RTS3DScene::castRay(RayCollisionTestClass & raytest, Int collisionType)
 {
 // this shouldn't be necessary here, and would be an undesirable performance hit.
 // if you ever add or modify code here, it MIGHT become necessary... so do so with caution. (srj)
@@ -452,27 +441,36 @@ Bool RTS3DScene::castRay(RayCollisionTestClass & raytest, Bool testAll, Int coll
 	//check if a mesh is translucent before colliding with it. Skips headlights, etc.
 	tempRayTest.CheckTranslucent = true;
 
-	if (testAll)
+	static std::vector<RayCandidate> candidates;	// kept for its storage, picks are the main thread's alone
+	candidates.clear();
+	for (RenderObjClass *robj : m_visibleObjects)
 	{
-		RefRenderObjListIterator it(&RenderList);
-		for (it.First(); !it.Is_Done(); it.Next())
-		{
-			RenderObjClass *robj = it.Peek_Obj();
-			if ((robj->Get_Collision_Type() & collisionType) && castRayAgainst(robj, tempRayTest, raytest))
-				hit = TRUE;
-		}
+		if (robj == NULL || !(robj->Get_Collision_Type() & collisionType) || !robj->Is_Really_Visible())
+			continue;
+		// the quick ray-sphere test of Graphics Gems I, p388
+		const SphereClass &sphere = robj->Get_Bounding_Sphere();
+		const Vector3 toCenter(sphere.Center - raytest.Ray.Get_P0());
+		const Real alongRay = Vector3::Dot_Product(toCenter, raytest.Ray.Get_Dir());
+		const Real halfChordSquared = sphere.Radius * sphere.Radius - (Vector3::Dot_Product(toCenter, toCenter) - alongRay * alongRay);
+		if (halfChordSquared >= 0.0f)
+			candidates.push_back({ alongRay - WWMath::Sqrt(halfChordSquared), robj });
 	}
-	else
+	std::stable_sort(candidates.begin(), candidates.end(),
+		[](const RayCandidate &left, const RayCandidate &right) { return left.entry < right.entry; });
+
+	for (const RayCandidate &candidate : candidates)
 	{
-		// The visible ones only (m_visibleObjects, see Add_Render_Object): about 145 of 900 render
-		// objects late in a 4-player match.  The mouse-over pick runs once a client frame, undrawn
-		// frames included, and the walk past the other 750 was two thirds of its time.
-		for (size_t i = 0; i < m_visibleObjects.size(); ++i)
-		{
-			RenderObjClass *robj = m_visibleObjects[i];
-			if (robj && (robj->Get_Collision_Type() & collisionType) && robj->Is_Really_Visible() && castRayAgainst(robj, tempRayTest, raytest))
-				hit = TRUE;
-		}
+		if (candidate.entry > tempRayTest.Ray.Get_Length())
+			break;
+		if (!candidate.robj->Cast_Ray(tempRayTest))
+			continue;
+		hit = TRUE;
+		raytest.CollidedRenderObj = candidate.robj;
+		Vector3 newEndPoint;
+		tempRayTest.Ray.Compute_Point(result.Fraction,&newEndPoint);
+		tempRayTest.Ray.Set(raytest.Ray.Get_P0(),newEndPoint);
+		//intersection point is at the end of shortened ray, so adjust fraction to 1.0
+		result.Fraction=1.0f;
 	}
 
 	//Store results of ray intersection test including a clipped ray that ends on object.
@@ -655,6 +653,70 @@ static void keepLODWhole(RenderObjClass *robj)
 		hlod->Set_LOD_Level(lod);
 }
 
+/// keepLODWhole would leave it as it is; reads the model alone, and one not measured yet is a no
+static Bool holdsWholeLOD(HLodClass *hlod)
+{
+	const Int count = hlod->Get_LOD_Count();
+	if (count < 2)
+		return TRUE;
+	const Int lowest = TheGlobalData->m_fullDetailAtDistance ? count - 1 : hlod->Get_LOD_Floor();
+	const Int drawn = hlod->Get_LOD_Level();
+	return lowest != HLodClass::LOD_FLOOR_UNMEASURED
+		&& hlod->Get_LOD_With_Required_Bone(std::max(drawn, lowest)) == drawn;
+}
+
+struct OffScreenWalk
+{
+	const CameraClass *							camera;
+	std::vector<RenderObjClass *>		objects;		///< the scene's, in list order
+	std::vector<UnsignedByte>				offScreen;	///< written by the job: hidden or outside the view, and marked so
+};
+
+static OffScreenWalk s_offScreenWalk;	///< kept so the walk does not allocate
+
+/// models a pool thread claims at once; each is a few tests and the wait for it to arrive
+static const Int MODELS_PER_CLAIM = 64;
+
+/** One model's share of Visibility_Check that comes to nothing but a flag on the model itself.  Reads
+  * the model, writes its own bits: no allocation, nothing another job touches. */
+static void markOffScreen(Int index, void *context)
+{
+	OffScreenWalk *walk = (OffScreenWalk *)context;
+	RenderObjClass *robj = walk->objects[index];
+	const Bool offScreen = robj->Class_ID() == RenderObjClass::CLASSID_HLOD && !robj->Is_Force_Visible()
+		&& (robj->Is_Hidden() || walk->camera->Cull_Sphere(robj->Get_Bounding_Sphere()))
+		&& holdsWholeLOD((HLodClass *)robj);
+	if (offScreen)
+		robj->Set_Visible(false);
+	walk->offScreen[index] = offScreen;
+}
+
+/** The scene's objects a pass may see, in list order.  Most of a big map's are off the screen, and the
+  * wait for eleven thousand objects scattered over the heap was the whole cost of the walk, so the job
+  * pool settles those first.  One culled by its pose is left to the walk, which poses it. */
+static const std::vector<RenderObjClass *> &gatherOnScreen(RefRenderObjListClass &renderList, const CameraClass &camera)
+{
+	OffScreenWalk &walk = s_offScreenWalk;
+	walk.camera = &camera;
+	walk.objects.clear();
+	RefRenderObjListIterator it(&renderList);
+	for (it.First(); !it.Is_Done(); it.Next())
+		walk.objects.push_back(it.Peek_Obj());
+	walk.offScreen.resize(walk.objects.size());
+
+	camera.Get_Frustum();	// brought up to date here: it is built on the first ask
+	JobSystem::parallel_for((Int)walk.objects.size(), MODELS_PER_CLAIM, markOffScreen, &walk);
+
+	size_t kept = 0;
+	for (size_t i = 0; i < walk.objects.size(); ++i)
+	{
+		if (!walk.offScreen[i] || W3DModelDraw::isCulledByPose(walk.objects[i]))
+			walk.objects[kept++] = walk.objects[i];
+	}
+	walk.objects.resize(kept);
+	return walk.objects;
+}
+
 static void chooseLODByScreenSize(RenderObjClass *robj, CameraClass &camera)
 {
 	if (robj->Class_ID() != RenderObjClass::CLASSID_HLOD)
@@ -812,10 +874,10 @@ void RTS3DScene::Visibility_Check(CameraClass * camera)
 
 		// Loop over all top-level RenderObjects in this scene. If the bounding sphere is not in front
 		// of all the frustum planes, it is invisible.
-		for (it.First(); !it.Is_Done(); it.Next()) {
+		const std::vector<RenderObjClass *> &onScreen = gatherOnScreen(RenderList, *camera);
+		for (size_t i = 0; i < onScreen.size(); ++i) {
 
-			robj = it.Peek_Obj();
-			prefetchAhead(it);
+			robj = onScreen[i];
 			keepLODWhole(robj);
 
 			if (robj->Is_Force_Visible()) {

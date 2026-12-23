@@ -70,7 +70,7 @@ public:
 	~RTS3DScene();  ///< RTSScene desctructor
 
 	/// ray picking against objects in scene
-	Bool castRay(RayCollisionTestClass & raytest, Bool testAll, Int collisionType);
+	Bool castRay(RayCollisionTestClass & raytest, Int collisionType);
 
 	/// customizable renderer for the RTS3DScene
 	virtual void	Customized_Render( RenderInfoClass &rinfo );

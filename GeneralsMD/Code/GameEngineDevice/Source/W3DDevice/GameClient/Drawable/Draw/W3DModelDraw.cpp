@@ -2827,6 +2827,11 @@ static void setPosedCull(const RenderObjClass *robj, Bool posed)
 		s_posedCullModels.erase(it);
 }
 
+Bool W3DModelDraw::isCulledByPose(const RenderObjClass *robj)
+{
+	return std::find(s_posedCullModels.begin(), s_posedCullModels.end(), robj) != s_posedCullModels.end();
+}
+
 //-------------------------------------------------------------------------------------------------
 /** A culled model is not drawn, and drawing is what moves its animation on, so setting its transform
 	* again (which marks the hierarchy stale) and asking for a bone poses it at the current frame
@@ -2834,7 +2839,7 @@ static void setPosedCull(const RenderObjClass *robj, Bool posed)
 //-------------------------------------------------------------------------------------------------
 Bool W3DModelDraw::getPosedBoundingSphere(RenderObjClass *robj, SphereClass &sphere)
 {
-	if (std::find(s_posedCullModels.begin(), s_posedCullModels.end(), robj) == s_posedCullModels.end())
+	if (!isCulledByPose(robj))
 		return FALSE;
 
 	const Int parts = robj->Get_Num_Sub_Objects();

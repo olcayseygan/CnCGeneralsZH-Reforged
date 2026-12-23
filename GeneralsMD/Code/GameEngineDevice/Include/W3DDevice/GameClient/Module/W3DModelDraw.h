@@ -390,6 +390,8 @@ public:
 	/// culls by: the sphere round its parts posed at this frame.  FALSE, and the sphere untouched,
 	/// for every other render object.
 	static Bool getPosedBoundingSphere(RenderObjClass *robj, SphereClass &sphere);
+	/// one getPosedBoundingSphere has a sphere for
+	static Bool isCulledByPose(const RenderObjClass *robj);
 	virtual void setShadowsEnabled(Bool enable);
 	void holdShadowOff(void);			///< this model's own shadow off, not the contact patch (W3DFractureDraw's fragments cast instead); asked again each picture
 	virtual void releaseShadows(void);	///< frees all shadow resources used by this module - used by Options screen.

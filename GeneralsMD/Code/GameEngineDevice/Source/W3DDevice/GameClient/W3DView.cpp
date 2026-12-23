@@ -2687,8 +2687,11 @@ void W3DView::recordPostDraw( void )
 	Int64 tIconStart = Clock_Ticks();
 #endif
 	TheDisplay->beginRecording( &m_postDraw );
+	// a crowd's health bars are three rectangles each, and one after another they are one draw
+	TheDisplay->beginBatch2D();
 	TheGameClient->iterateDrawablesInRegion( &axisAlignedRegion, drawablePostDraw, this );
 	TheGameClient->flushTextBearingDrawables();
+	TheDisplay->endBatch2D();
 	TheDisplay->endRecording();
 
 	// a picture drawn again beside the tick (phase 4) moves this list with its camera, by how far
@@ -3675,7 +3678,7 @@ Drawable *W3DView::pickDrawable( const ICoord2D *screen, Bool forceAttack, PickT
 	//Don't check against translucent or hidden objects
 	RayCollisionTestClass raytest(lineseg,&result,COLL_TYPE_ALL,false,false);
 
-	if( W3DDisplay::m_3DScene->castRay( raytest, false, (Int)pickType ) )
+	if( W3DDisplay::m_3DScene->castRay( raytest, (Int)pickType ) )
 		renderObj = raytest.CollidedRenderObj;
 
 	// for right now there is no drawable data in a render object which is			 	// if we've found a render object, return our drawable associated with it,

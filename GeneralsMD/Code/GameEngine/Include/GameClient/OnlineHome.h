@@ -91,7 +91,7 @@ const Image *homePlayerPortrait( Int id, const AsciiString &nick );
 void homeDot( Int left, Int middle, Color color );
 /// a small line drawing in the middle of a rectangle
 enum HomeMark { HOME_MARK_YES, HOME_MARK_NO, HOME_MARK_CLOSED, HOME_MARK_OPEN };		///< a tick, a cross, a chevron right and down
-void homeMark( const IRegion2D &box, HomeMark mark, Color color );
+void homeMark( const IRegion2D &box, HomeMark mark, Color color, Real larger = 1.0f );
 
 /// a pane's part that answers a click (press) and a right click or a long press (menu), with its index
 typedef void (*HomePress)( Int index );

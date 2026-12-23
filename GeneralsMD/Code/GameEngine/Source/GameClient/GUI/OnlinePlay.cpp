@@ -1769,21 +1769,30 @@ static void drawSearchLine( GameWindow *pane, const IRegion2D &at )
 		drawChances( at, lo, hi );
 }
 
+/// one slope of the light on the key, cut where the key ends
+static void drawSlope( const IRegion2D &key, Int left, Int right, Int first, Int last )
+{
+	IRegion2D cut = key;
+	cut.lo.x = max( key.lo.x, left );
+	cut.hi.x = min( key.hi.x, right );
+	if (cut.hi.x > cut.lo.x)
+		homeFade( cut, first + ( last - first ) * ( cut.lo.x - left ) / ( right - left ), first + ( last - first ) * ( cut.hi.x - left ) / ( right - left ),
+			TRUE, UIStyle::EDGE_LIT );
+}
+
 /// FINDING MATCH with a light going over it, and the cross that ends the search
 static void drawSearchKey( GameWindow *pane, const IRegion2D &at )
 {
-	enum { STOP_WIDE = 80, GAP = 12, SWEEP_MS = 1800, SWEEP_WIDE = 90, SWEEP_ALPHA = 46 };
+	enum { STOP_WIDE = 80, GAP = 12, SWEEP_MS = 1800, SLOPE_WIDE = 70, SWEEP_ALPHA = 46 };
+	static const Real STOP_CROSS_LARGER = 2.4f;
 	IRegion2D key = at, stop = at;
 	stop.lo.x = at.hi.x - homePx( (Real)STOP_WIDE );
 	key.hi.x = stop.lo.x - homePx( (Real)GAP );
 	UIStyle::menuKey( key, NULL, UIStyle::KEY_NORMAL, TRUE );
-	const Int sweep = homePx( (Real)SWEEP_WIDE ), run = key.hi.x - key.lo.x + sweep;
-	IRegion2D light = key;
-	light.lo.x = key.lo.x - sweep + REAL_TO_INT( run * ( Clock_Milliseconds() % SWEEP_MS ) / (Real)SWEEP_MS );
-	light.hi.x = min( key.hi.x, light.lo.x + sweep );
-	light.lo.x = max( key.lo.x, light.lo.x );
-	if (light.hi.x > light.lo.x)
-		homeFade( light, 0, SWEEP_ALPHA, TRUE, UIStyle::EDGE_LIT );
+	const Int slope = homePx( (Real)SLOPE_WIDE ), run = key.hi.x - key.lo.x + 2 * slope;
+	const Int crest = key.lo.x - slope + REAL_TO_INT( run * ( Clock_Milliseconds() % SWEEP_MS ) / (Real)SWEEP_MS );
+	drawSlope( key, crest - slope, crest, 0, SWEEP_ALPHA );
+	drawSlope( key, crest, crest + slope, SWEEP_ALPHA, 0 );
 	homeWords( UIStyle::capitals( TheGameText->fetch( s_searchSince ? "GUI:PlayFinding" : "GUI:PlayFindingTeam" ) ), homeFont( UIStyle::MENU_TEXT_ROW_FIGURE, TRUE ),
 		( key.lo.x + key.hi.x ) / 2, middleOf( key ), UIStyle::INK, HOME_CENTRE, key.hi.x - key.lo.x - 2 * homePx( 10.0f ) );
 	homeCell( pane, key, NULL );
@@ -1791,7 +1800,7 @@ static void drawSearchKey( GameWindow *pane, const IRegion2D &at )
 	homeFill( stop, GameMakeColor( 0, 0, 0, 190 ) );
 	homeFill( stop, UIStyle::withAlpha( HELD_RED, hovered ? 90 : 34 ) );
 	homeEdge( stop, HELD_RED );
-	homeMark( stop, HOME_MARK_NO, UIStyle::INK );
+	homeMark( stop, HOME_MARK_NO, HELD_RED, STOP_CROSS_LARGER );
 	homeCell( pane, stop, pressStop );
 }
 

@@ -352,7 +352,7 @@ void homeDot( Int left, Int middle, Color color )
 	}
 }
 
-void homeMark( const IRegion2D &box, HomeMark mark, Color color )
+void homeMark( const IRegion2D &box, HomeMark mark, Color color, Real larger )
 {
 	enum { STROKES = 2 };
 	static const Real FROM_TO[][ STROKES ][ 4 ] = {		// from the middle, at 1080
@@ -363,12 +363,12 @@ void homeMark( const IRegion2D &box, HomeMark mark, Color color )
 	};
 	const Int x = ( box.lo.x + box.hi.x ) / 2, y = ( box.lo.y + box.hi.y ) / 2;
 	static const Real TOUCH_KEY_LARGER = 1.6f;		// a finger's keys outgrow the pane's own scale, and their marks with them
-	const Real scale = paneScale() * ( TouchUI_enabled() ? TOUCH_KEY_LARGER : 1.0f );
+	const Real scale = paneScale() * ( TouchUI_enabled() ? TOUCH_KEY_LARGER : 1.0f ), reach = scale * larger;
 	for (Int i = 0; i < STROKES; ++i)
 	{
 		const Real *at = FROM_TO[ mark ][ i ];
-		TheDisplay->drawLine( x + REAL_TO_INT( at[ 0 ] * scale ), y + REAL_TO_INT( at[ 1 ] * scale ), x + REAL_TO_INT( at[ 2 ] * scale ),
-			y + REAL_TO_INT( at[ 3 ] * scale ), max( 1.0f, 1.6f * scale ), color );
+		TheDisplay->drawLine( x + REAL_TO_INT( at[ 0 ] * reach ), y + REAL_TO_INT( at[ 1 ] * reach ), x + REAL_TO_INT( at[ 2 ] * reach ),
+			y + REAL_TO_INT( at[ 3 ] * reach ), max( 1.0f, 1.6f * scale ), color );
 	}
 }
 

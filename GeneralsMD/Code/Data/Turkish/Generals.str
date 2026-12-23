@@ -24887,7 +24887,7 @@ GUI:PlayMapsTaken
 END
 
 GUI:PlayFindMatch
-"Maç bul"
+"Maç ara"
 END
 
 GUI:PlayFinding

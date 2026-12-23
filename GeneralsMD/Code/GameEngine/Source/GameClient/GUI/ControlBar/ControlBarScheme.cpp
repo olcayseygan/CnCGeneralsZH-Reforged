@@ -546,7 +546,6 @@ ControlBarScheme::ControlBarScheme(void)
 	m_grownRadarGlass = NULL;
 	for( Int piece = 0; piece < KEY_GRID_PIECE_COUNT; piece++ )
 		m_keyGrid[ piece ] = NULL;
-	m_radarOff = NULL;
 	m_tooltip = ControlBarTooltipImages();
 	for( Int i = 0; i < TALENT_PIECE_COUNT; i++ )
 		m_talent[ i ] = NULL;
@@ -653,8 +652,6 @@ void ControlBarScheme::init(void)
 		"SwitchGroup", "SwitchGroupH", "SwitchGroupP", "SwitchGroupI", "SwitchBack", "SwitchBackH", "SwitchBackP", "SwitchBackI"
 	};
 	findPieces( m_tooltipName, "KeyGrid", keyGridSuffixes, KEY_GRID_PIECE_COUNT, m_keyGrid );
-	static const char *const radarOffSuffix[ 1 ] = { "RadarOff" };
-	findPieces( m_tooltipName, "", radarOffSuffix, 1, &m_radarOff );
 
 	// C taken at the point in its middle, which bilinear filtering answers with the average of the
 	// four texels round it wherever the quad is drawn: one flat colour however far it stretches

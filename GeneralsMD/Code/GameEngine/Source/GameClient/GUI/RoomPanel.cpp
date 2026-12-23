@@ -505,14 +505,18 @@ static void scrollChoices( Int first )
 	s_firstChoice = first;
 }
 
-/// the open box's list: under it, or over it where there is more room, as long as fits and then it scrolls
+enum { OPENED_TOP = 18, OPENED_FOOT = 486 };		///< what opens beside the bar, from the bar's top, clear of the chat under it
+
+/// the open box's list: under it, or over it where there is more room, as long as fits and then it scrolls.  The chat's
+/// window stands over this one and would take the clicks of what hangs down to it
 static void drawChoices( void )
 {
 	enum { INDENT = 12, BAR = 12 };
 	const std::vector<Choice> choices = choicesOf( s_combo );
 	const Int tall = homePx( (Real)measures().control ), all = (Int)choices.size();
 	const IRegion2D pane = homeWindowBox( s_pane );
-	const Int under = ( pane.hi.y - s_comboBox.hi.y ) / tall, over = ( s_comboBox.lo.y - pane.lo.y ) / tall;
+	const Int foot = TouchUI_enabled() ? pane.hi.y : yIn( pane, OPENED_FOOT );
+	const Int under = ( foot - s_comboBox.hi.y ) / tall, over = ( s_comboBox.lo.y - pane.lo.y ) / tall;
 	const Int shown = min( all, max( under, over ) );
 	s_firstChoice = max( 0, min( s_firstChoice, all - shown ) );
 	s_choicesBox = s_comboBox;
@@ -616,7 +620,7 @@ static void drawCell( const IRegion2D &at, const RoomCell &cell )
 		drawMark( xIn( at, MARK_AT ), middleOf( at ), HOME_MARK_BACK, cell.opened ? UIStyle::ACTIVE : UIStyle::INK );
 		homeCell( s_pane, at, cell.press );
 	}
-	homeWords( cell.words, homeFont( HOME_TAB_TEXT, TRUE ), left, yIn( at, WORDS_AT ), UIStyle::INK, HOME_LEFT, room );
+	homeWords( cell.words, homeFont( HOME_TAB_TEXT, TRUE ), left, cell.line.isEmpty() ? middleOf( at ) : yIn( at, WORDS_AT ), UIStyle::INK, HOME_LEFT, room );
 	homeWords( cell.line, homeFont( UIStyle::MENU_TEXT_LABEL ), left, yIn( at, LINE_AT ), UIStyle::INK, HOME_LEFT, room );
 }
 
@@ -724,13 +728,14 @@ static void pressComputer( Int seat )
 
 enum { TEAM_HEAD = 24, SEAT_TALL = 42, SEAT_PITCH = 46, TEAM_GAP = 8 };
 
-static void drawEmptySeat( const IRegion2D &row, Int seat, Bool onTeam )
+static void drawEmptySeat( const IRegion2D &row, Int seat )
 {
 	enum { PLUS_AT = 35, WORDS_AT = 68, KEY_IN = 7, INVITE_WIDE = 92, COMPUTER_WIDE = 94, KEY_GAP = 8 };
-	const Bool mine = homeHovered( s_pane, row ) && s_facts.seatOpen;
-	homeEdge( row, mine ? UIStyle::EDGE_LIT : UIStyle::FRAME );
+	// a seat of the team he is in already would be the same seat to the rules
+	const Bool takesMe = s_facts.seatOpen && ( isDirectStrike() || slotOf( seat ).getTeamNumber() != slotOf( mySeat() ).getTeamNumber() );
+	homeEdge( row, takesMe && homeHovered( s_pane, row ) ? UIStyle::EDGE_LIT : UIStyle::FRAME );
 	drawMark( xIn( row, PLUS_AT ), middleOf( row ), HOME_MARK_PLUS, UIStyle::MUTED, 1.3f );
-	if (s_facts.seatOpen)
+	if (takesMe)
 		homeCell( s_pane, row, pressSit, seat );
 	Real right = COLUMN - KEY_GAP;
 	if (s_actions->invite)
@@ -743,11 +748,11 @@ static void drawEmptySeat( const IRegion2D &row, Int seat, Bool onTeam )
 		homeKey( s_pane, homeIn( row, right - COMPUTER_WIDE, KEY_IN, right, SEAT_TALL - KEY_IN ), TheGameText->fetch( "GUI:OnlineComputerLabel" ), pressComputer, seat );
 		right -= COMPUTER_WIDE + KEY_GAP;
 	}
-	homeWords( TheGameText->fetch( onTeam ? "GUI:DirectStrikePlotOpen" : "GUI:Open" ), homeFont( UIStyle::MENU_TEXT_BODY ), xIn( row, WORDS_AT ), middleOf( row ),
+	homeWords( TheGameText->fetch( isDirectStrike() ? "GUI:DirectStrikePlotOpen" : "GUI:Open" ), homeFont( UIStyle::MENU_TEXT_BODY ), xIn( row, WORDS_AT ), middleOf( row ),
 		UIStyle::MUTED, HOME_LEFT, xIn( row, right ) - xIn( row, WORDS_AT ) );
 }
 
-static void drawSeat( const IRegion2D &row, Int seat, Bool onTeam )
+static void drawSeat( const IRegion2D &row, Int seat )
 {
 	enum { STRIPE = 5, FACE_LEFT = 8, FACE_RIGHT = 58, WORDS_AT = 68, NAME_AT = 14, ARMY_AT = 32, STAR_AT = 7, STAR_ROOM = 13, READY_IN = 18, BARS_IN = 62,
 		NAME_CLEARS = 72, ARMY_CLEARS = 82, COMPUTER_CLEARS = 42 };
@@ -757,7 +762,7 @@ static void drawSeat( const IRegion2D &row, Int seat, Bool onTeam )
 	homeFill( row, GameMakeColor( 0, 0, 0, 150 ) );
 	if (!slot.isOccupied())
 	{
-		drawEmptySeat( row, seat, onTeam );
+		drawEmptySeat( row, seat );
 		return;
 	}
 	const Bool opened = s_opened == OPENED_SEAT && s_openedSeat == seat, answers = seatHasCard( seat );
@@ -897,7 +902,7 @@ static void drawSeats( const IRegion2D &column )
 				column.lo.x, yIn( column, head ), UIStyle::MUTED );
 			drawRule( column, homeUnits( wide ) + LINE_AFTER, COLUMN, head );
 		}
-		drawSeat( homeIn( column, 0, seat.top, COLUMN, seat.top + SEAT_TALL ), seat.seat, team != NO_TEAM );
+		drawSeat( homeIn( column, 0, seat.top, COLUMN, seat.top + SEAT_TALL ), seat.seat );
 	}
 	if (!scrolls)
 		return;
@@ -944,7 +949,6 @@ static void drawFoot( const IRegion2D &column, Int slide )
 // What opens beside the bar.
 //-------------------------------------------------------------------------------------------------
 
-enum { OPENED_TOP = 18, OPENED_FOOT = 486 };		///< from the bar's top, clear of the chat under them
 enum { CARD_WIDE = 420, PAGE_WIDE = 990 };
 
 /// a card that hangs on the bar's edge, its middle as near beside as the header and the chat let it; a phone's covers
@@ -1307,9 +1311,9 @@ static void pressShape( Int index )
 
 static void pressFilling( Int index )
 {
-	const std::vector<LobbyPreset> shapes = RoomShapes( openSeatCount() );
-	if (!shapes.empty())
-		divideRoom( shapes[ max( 0, shapeNow( shapes ) ) ], fillingAt( index ) );
+	s_filling = fillingAt( index );
+	LobbyFillSeats( s_facts.game, s_filling );
+	s_actions->changed();
 }
 
 static UnicodeString shapeWords( const LobbyPreset &shape )

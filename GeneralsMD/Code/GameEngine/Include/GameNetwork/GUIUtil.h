@@ -498,6 +498,8 @@ void LobbyAddPresetRows( GameWindow *listBox, Int humans );
 /// army and colour; every seat left over closes.  FALSE, and nothing changed, when the room has more
 /// humans than the preset seats
 Bool LobbyApplyPreset( GameInfo *game, const LobbyPreset &preset );
+/// every seat without a player that is not closed takes the pick (SlotApplyPick, or LOBBY_PRESET_MIXED) and keeps its team
+void LobbyFillSeats( GameInfo *game, Int pick );
 /// the ways a room of that many seats divides, the evenest first and everyone alone last: those presets' teams, a
 /// shape once, and for a room under eight its own
 std::vector<LobbyPreset> RoomShapes( Int seats );

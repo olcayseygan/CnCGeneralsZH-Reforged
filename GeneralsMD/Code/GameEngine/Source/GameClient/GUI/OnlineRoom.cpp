@@ -297,7 +297,7 @@ static void savePicks( void )
 	CustomMatchPreferences pref;
 	pref.setPreferredColor( slot->getColor() );
 	pref.setPreferredFaction( slot->getPlayerTemplate() );
-	if (hosting() && LobbyMapMode( game->getMap() ) == HOST_MODE_CLASSIC)
+	if (hosting() && modeOf( game ) == HOST_MODE_CLASSIC)
 	{
 		pref.setPreferredMap( game->getMap() );
 		pref.setSuperweaponRestriction( game->getSuperweaponRestriction() );
@@ -321,19 +321,28 @@ static void savePicks( void )
 	pref.write();
 }
 
+static void fold( void )
+{
+	roomPanelClose();
+	onlineChatClose();
+	onlineChatStand( ONLINE_CHAT_ON_PAGE );
+}
+
 /// whoever ended it, the room is over for this player
 static void endRoom( void )
 {
 	s_live = s_coop = s_startHeld = FALSE;
 	stopCountdown();
 	closeCoop();
-	roomPanelClose();
+	if (roomPanelIsOpen())
+		fold();
 	TheHostGameMode = HOST_MODE_CLASSIC;		// the next host is asked again
 }
 
 /// out of the room, and back into the chat room that hosting or joining gave up
 static void leave( void )
 {
+	DEBUG_LOG(("ONLINE ROOM left host=%d\n", (Int)hosting()));
 	room()->reset();
 	TheGameSpyInfo->leaveStagingRoom();
 	endRoom();
@@ -351,7 +360,6 @@ void onlineRoomLeave( void )
 {
 	if (!s_live)
 		return;
-	DEBUG_LOG(("ONLINE ROOM left host=%d\n", (Int)hosting()));
 	savePicks();
 	leave();
 }
@@ -969,13 +977,6 @@ static void pressGo( void )
 //-------------------------------------------------------------------------------------------------
 // The bar.
 //-------------------------------------------------------------------------------------------------
-
-static void fold( void )
-{
-	roomPanelClose();
-	onlineChatClose();
-	onlineChatStand( ONLINE_CHAT_ON_PAGE );
-}
 
 static void pressInvite( void )
 {
@@ -1682,7 +1683,7 @@ static void takeLeave( const PeerResponse &resp )
 	const Int seat = game->getSlotNum( resp.nick.c_str() );
 	if (seat == 0 && !hosting())
 	{
-		leaveWith( "GUI:HostLeftTitle", "GUI:HostLeft" );
+		leaveWith( "GUI:HostLeftTitle", "GUI:RoomLeaveHost" );
 		return;
 	}
 	if (seat < 0)
@@ -1782,7 +1783,7 @@ void onlineRoomTick( void )
 	{
 		DEBUG_LOG(("Haven't seen ourselves in slotlist\n"));
 		SendStagingLeaveReason( "NOSLOTLIST", AsciiString::TheEmptyString );
-		leaveWith( "GUI:HostLeftTitle", "GUI:HostLeft" );
+		leaveWith( "GUI:HostLeftTitle", "GUI:RoomLeaveHost" );
 		return;
 	}
 	if (TheGameSpyInfo->getCurrentGroupRoom() != 0)		// a chat room's answer that crossed the room's: the join gave it up

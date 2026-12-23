@@ -1463,7 +1463,7 @@ static const RoomRuleRow theRoomRules[ ROOM_RULES ] =
 		[]( GameInfo *game, Int on ) { game->setAISurrender( on ); } },
 	{ "GUI:FearlessAI", TRUE, []( const GameInfo *game ) { return (Int)game->getFearlessAI(); },
 		[]( GameInfo *game, Int on ) { game->setFearlessAI( on ); } },
-	{ "GUI:DirectStrikeTeamsLabel", FALSE,
+	{ "GUI:PlayTeam", FALSE,
 		[]( const GameInfo *game ) { return max( directStrikeTeamSize( game, 0 ), directStrikeTeamSize( game, 1 ) ); },
 		setDirectStrikeTeamSize },
 	{ "GUI:DirectStrikeMixed", TRUE, []( const GameInfo *game ) { return (Int)game->getDirectStrikeMixed(); },
@@ -8336,6 +8336,24 @@ void LobbyAddPresetRows(GameWindow *listBox, Int humans)
 	}
 }
 
+/// a seat with nobody in it given the pick, or its share of the mix, in the team named
+static void fillSeat(GameInfo *game, Int seat, Int pick, Int team)
+{
+	GameSlot *slot = game->getSlot(seat);
+	SlotApplyPick(slot, pick == LOBBY_PRESET_MIXED ? PRESET_MIX[seat % ARRAY_SIZE(PRESET_MIX)] : pick);
+	slot->setTeamNumber(team);		// a new state takes the seat's team away
+}
+
+void LobbyFillSeats(GameInfo *game, Int pick)
+{
+	for (Int seat = 0; seat < MAX_SLOTS; ++seat)
+	{
+		const GameSlot *slot = game->getConstSlot(seat);
+		if (!slot->isHuman() && slot->getState() != SLOT_CLOSED)
+			fillSeat(game, seat, pick, slot->getTeamNumber());
+	}
+}
+
 Bool LobbyApplyPreset(GameInfo *game, const LobbyPreset &preset)
 {
 	if (game == NULL)
@@ -8371,11 +8389,7 @@ Bool LobbyApplyPreset(GameInfo *game, const LobbyPreset &preset)
 			continue;
 		}
 		const Int team = placeTeam[place++];
-		Int pick = team == 0 && !preset.freeForAll ? preset.allies : preset.enemies;
-		if (pick == LOBBY_PRESET_MIXED)
-			pick = PRESET_MIX[seat % ARRAY_SIZE(PRESET_MIX)];
-		SlotApplyPick(slot, pick);	// a new state takes the seat's team away, so the team goes in after
-		slot->setTeamNumber(team);
+		fillSeat(game, seat, team == 0 && !preset.freeForAll ? preset.allies : preset.enemies, team);
 		slot->setPlayerTemplate(PLAYERTEMPLATE_RANDOM);
 		slot->setColor(-1);
 		slot->setStartPos(-1);

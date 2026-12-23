@@ -30136,6 +30136,37 @@ TEST(a_seat_moved_to_a_team_trades_with_its_open_seat)
 	TheWritableGlobalData = saved;
 }
 
+/// computers for the empty seats leave every player in the team he picked, and a closed seat closed
+TEST(filling_the_empty_seats_moves_no_player)
+{
+	enum { PLAYER, COMPUTER, EMPTY, SHUT, SEATS };
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	LabelsAsText labels;
+	GameTextInterface *const before = TheGameText;
+	TheGameText = &labels;		// an empty and a closed seat are named
+	SkirmishGameInfo game;
+	game.init();
+	game.getSlot( PLAYER )->setState( SLOT_PLAYER, UnicodeString( u"Human" ) );
+	game.getSlot( COMPUTER )->setState( SLOT_BRUTAL_AI );
+	game.getSlot( EMPTY )->setState( SLOT_OPEN );
+	game.getSlot( SHUT )->setState( SLOT_CLOSED );
+	for( Int seat = 0; seat < SEATS; ++seat )
+		game.getSlot( seat )->setTeamNumber( SEATS - seat );
+
+	LobbyFillSeats( &game, SLOT_EASY_AI );
+	CHECK( game.getConstSlot( PLAYER )->isHuman() );
+	CHECK_EQ( (Int)game.getConstSlot( COMPUTER )->getState(), (Int)SLOT_EASY_AI );
+	CHECK_EQ( (Int)game.getConstSlot( EMPTY )->getState(), (Int)SLOT_EASY_AI );
+	CHECK_EQ( (Int)game.getConstSlot( SHUT )->getState(), (Int)SLOT_CLOSED );
+	for( Int seat = 0; seat < SEATS; ++seat )
+		CHECK_EQ( game.getConstSlot( seat )->getTeamNumber(), SEATS - seat );
+
+	TheGameText = before;
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
+}
+
 /** A click on a start: the host's goes to him, then to his computers in turn, and a click on one of his gives it
 	* up to the next without; nobody takes another player's.  A guest has his own seat alone. */
 TEST(a_start_spot_goes_round_the_seats_of_the_one_who_clicks)

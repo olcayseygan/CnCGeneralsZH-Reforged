@@ -713,7 +713,8 @@ static void drawPanel( GameWindow *window, WinInstanceData *instData )
 	frontPeople( people );
 	UnicodeString online;
 	online.format( TheGameText->fetch( s_front == ONLINE_CHAT_ROOM ? "GUI:RoomMapPlayers" : "GUI:FriendsOnline" ), (Int)people.size() );
-	homeWords( online, homeFont( UIStyle::MENU_TEXT_HINT ), panel.people.lo.x, ( panel.head.lo.y + panel.head.hi.y ) / 2, UIStyle::MUTED );
+	if (s_front != ONLINE_CHAT_ROOM || people.size() > 1)		// "1 players" over a host still alone
+		homeWords( online, homeFont( UIStyle::MENU_TEXT_HINT ), panel.people.lo.x, ( panel.head.lo.y + panel.head.hi.y ) / 2, UIStyle::MUTED );
 	IRegion2D close = panel.head;
 	close.lo.x = close.hi.x - homePx( TouchUI_enabled() ? (Real)TOUCH_CLOSE_WIDTH : (Real)CLOSE_WIDTH );
 	homeMark( close, HOME_MARK_NO, homeHovered( window, close ) ? UIStyle::INK : UIStyle::MUTED );

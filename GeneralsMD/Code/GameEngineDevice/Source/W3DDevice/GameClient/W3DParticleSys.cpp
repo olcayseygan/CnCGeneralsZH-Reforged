@@ -2460,6 +2460,66 @@ void W3DParticleSystemManager::releaseGpuResources()
 /** LOGIC-THREAD.md phase 3.  A system's stealth fade asks its object's drawable, and a field asks for
 	* its object, its life and the fog, so the frame view and the fields are taken here, before the
 	* render; the render's own refreshFrameView finds the view still valid. */
+/** The two walks over every system there is, a share of the job pool each: a battle of ten thousand units
+	* holds nine thousand of them, and touching each one's memory in turn was most of the walk. */
+static const Int SYSTEMS_PER_CLAIM = 128;
+static std::vector<UnsignedByte> s_systemVerdicts;		///< a job's answer for the system at its place, kept so no walk allocates
+static std::vector<Real> s_systemFades;
+
+enum SyncVerdict { SYNC_DONE, SYNC_FIELD, SYNC_RIDES_OBJECT };
+
+struct SyncWalk
+{
+	ParticleSystem *const *systems;
+	UnsignedByte *verdicts;
+	Int localPlayerIndex;
+};
+
+/** One system at the sync point: what its update will read of the drawable it rides, and whether it is a
+	* field.  Writes that system and its own verdict.  One that rides an object is left to the main thread,
+	* the object's shroud status being a cache that asking fills. */
+static void takeSystemReads( Int place, void *context )
+{
+	const SyncWalk &walk = *(const SyncWalk *)context;
+	ParticleSystem *sys = walk.systems[ place ];
+	walk.verdicts[ place ] = SYNC_DONE;
+	if (sys == NULL)
+		return;
+	if (sys->getAttachedDrawable() != INVALID_DRAWABLE_ID)
+		sys->takeAttachForUpdate( walk.localPlayerIndex );
+	else if (sys->getAttachedObject() != INVALID_ID)
+		walk.verdicts[ place ] = SYNC_RIDES_OBJECT;
+	else if (!sys->isUsingDrawables() && isGroundField( sys ))
+		walk.verdicts[ place ] = SYNC_FIELD;
+}
+
+enum ViewVerdict { VIEW_FIELD = 1, VIEW_SEEN = 2 };
+
+struct FrameViewWalk
+{
+	ParticleSystem *const *systems;
+	UnsignedByte *verdicts;
+	Real *fades;
+};
+
+/** One system for the frame view: a field, with particles or without (its system still says where the pool
+	* is), and one with particles the local player sees, with its fade. */
+static void viewSystem( Int place, void *context )
+{
+	const FrameViewWalk &walk = *(const FrameViewWalk *)context;
+	ParticleSystem *sys = walk.systems[ place ];
+	walk.verdicts[ place ] = 0;
+	if (sys == NULL || sys->isUsingDrawables())
+		return;
+	if (isGroundField( sys ))
+		walk.verdicts[ place ] |= VIEW_FIELD;
+	if (sys->getParticleCount() == 0)
+		return;
+	walk.fades[ place ] = sys->getStealthFade();
+	if (walk.fades[ place ] > 0.0f)
+		walk.verdicts[ place ] |= VIEW_SEEN;
+}
+
 void W3DParticleSystemManager::takeReadsForRender( void )
 {
 	s_fieldRenderFrame = (Int)TheGameLogic->getFrame();
@@ -2469,15 +2529,16 @@ void W3DParticleSystemManager::takeReadsForRender( void )
 	if (m_lastLogicFrameUpdate != TheGameLogic->getFrame())
 	{
 		m_fieldSystems.clear();
-		for (ParticleSystemListIt it = m_allParticleSystemList.begin(); it != m_allParticleSystemList.end(); ++it)
+		const size_t places = m_allParticleSystemList.size();
+		s_systemVerdicts.resize( places );
+		SyncWalk walk = { m_allParticleSystemList.data(), s_systemVerdicts.data(), m_localPlayerIndex };
+		JobSystem::parallel_for( (Int)places, SYSTEMS_PER_CLAIM, takeSystemReads, &walk );
+		for (size_t place = 0; place < places; ++place)
 		{
-			ParticleSystem *sys = *it;
-			if (sys == NULL)
-				continue;
-			if (sys->getAttachedDrawable() != INVALID_DRAWABLE_ID || sys->getAttachedObject() != INVALID_ID)
-				sys->takeAttachForUpdate( m_localPlayerIndex );
-			if (!sys->isUsingDrawables() && isGroundField( sys ))
-				m_fieldSystems.push_back( sys );
+			if (s_systemVerdicts[ place ] == SYNC_FIELD)
+				m_fieldSystems.push_back( m_allParticleSystemList[ place ] );
+			else if (s_systemVerdicts[ place ] == SYNC_RIDES_OBJECT)
+				m_allParticleSystemList[ place ]->takeAttachForUpdate( m_localPlayerIndex );
 		}
 		m_frameViewValid = FALSE;
 		// on the systems as the last update left them, so a field lags its particles by one update
@@ -2507,19 +2568,21 @@ void W3DParticleSystemManager::refreshFrameView( void )
 	m_frameExhausts.clear();
 	m_frameExhaustFades.clear();
 	m_fieldSystems.clear();
-	for (ParticleSystemListIt it = m_allParticleSystemList.begin(); it != m_allParticleSystemList.end(); ++it)
+	const size_t places = m_allParticleSystemList.size();
+	s_systemVerdicts.resize( places );
+	s_systemFades.resize( places );
+	FrameViewWalk walk = { m_allParticleSystemList.data(), s_systemVerdicts.data(), s_systemFades.data() };
+	JobSystem::parallel_for( (Int)places, SYSTEMS_PER_CLAIM, viewSystem, &walk );
+	for (size_t place = 0; place < places; ++place)
 	{
-		ParticleSystem *sys = *it;
-		if (sys == NULL || sys->isUsingDrawables())
+		if (s_systemVerdicts[ place ] == 0)
 			continue;
-		// a field is kept with no particles too: its system still says where the pool is
-		if (isGroundField( sys ))
+		ParticleSystem *sys = m_allParticleSystemList[ place ];
+		if (s_systemVerdicts[ place ] & VIEW_FIELD)
 			m_fieldSystems.push_back( sys );
-		if (sys->getParticleCount() == 0)
+		if ((s_systemVerdicts[ place ] & VIEW_SEEN) == 0)
 			continue;
-		const Real fade = sys->getStealthFade();
-		if (fade <= 0.0f)
-			continue;
+		const Real fade = s_systemFades[ place ];
 		SystemView view;
 		view.system = sys;
 		view.fade = fade;

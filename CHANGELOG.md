@@ -614,6 +614,8 @@ The tanks on the hill no longer stare straight ahead. Each turret holds a bearin
 
 Trees on that hill used to vanish while you watched and stand there again a moment later, and with sixteen players a side the tanks themselves could go missing over their own shadows, along with the far half of the ground. The camera there looks past the middle of the screen to leave room for the panels, and the game's check of what is in view had that offset upside down, so it left out things in plain sight. That check is EA's own from 2003. A match looks straight ahead and never showed the mistake, though a lake's mirror had the same one.
 
+The hill itself is planted anew. The old one read as a painted lawn with trees stuck in it; now real grass covers the slope up to the units' tracks, with bushes and wild flowers in it, and pines and broadleaf trees of the game's own thicken into a wood toward the skyline. Everybody gets the same hill, on Direct3D 9 and on Classic too.
+
 ## The Red Alert Style layout is gone
 
 Layout under Options, Interface now offers Reforged, Classic and Key Grid. The Red Alert Style sidebar is gone, and with it the Red Alert keys: Q W E R for its tabs, L to sell, K to repair and Z held for waypoints. If you played on it, the game opens on Reforged, and the Hotkeys page edits the Classic keys or Key Grid's. A Hotkeys file that still names the old sell or repair keys loads as before; those keys simply do nothing now.

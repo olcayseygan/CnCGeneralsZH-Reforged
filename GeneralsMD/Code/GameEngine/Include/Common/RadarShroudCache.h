@@ -66,6 +66,11 @@ public:
 
 	UnsignedByte getAlpha( Int x, Int y ) const;
 
+	/** The least alpha any pixel is read or written at, 0 to start with; the pixels keep their own
+			underneath.  At the fog's alpha the whole map lies in the fog, wherever it can be seen from:
+			the minimap of a player with no radar.  A change owes the whole texture a write. */
+	void setFloor( UnsignedByte alpha );
+
 	Bool isDirty( void ) const { return m_dirty; }
 
 	// the dirty rectangle, inclusive on both ends; only meaningful while isDirty()
@@ -86,8 +91,10 @@ public:
 private:
 
 	void markDirty( Int x, Int y );
+	void markAllDirty( void );
 
 	UnsignedByte *m_alpha;				///< one byte per texture pixel, row major, no padding
+	UnsignedByte m_floor;					///< setFloor
 	Int m_width;
 	Int m_height;
 

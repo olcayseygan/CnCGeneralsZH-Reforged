@@ -93,6 +93,9 @@ enum { RADAR_TERRAIN_TEXTURE_SIZE = 256 };
 enum { RADAR_SHROUD_MAX_SCALE = 2, RADAR_SHROUD_MAX_TEXTURE = 512, RADAR_SHROUD_RAMP_CELLS = 3,
 			 RADAR_SHROUD_FLOOR_EIGHTHS = 3 };
 
+// the black over ground in the fog, out of 255
+enum { RADAR_FOG_ALPHA = 127 };
+
 // The lobby map preview has marked the money with a dollar coin and the tech buildings with a star
 // since 2003 (SkirmishGameOptionsMenu.cpp, "Cash" and "TecBuilding"), so the minimap uses the same
 // two images.  Sized against the radar and clamped; landmarks of one kind closer than this many
@@ -2223,7 +2226,7 @@ void W3DRadar::setShroudLevel(Int shroudX, Int shroudY, CellShroudStatus setting
 	if( setting == CELLSHROUD_SHROUDED )
 		alpha = 255;
 	else if( setting == CELLSHROUD_FOGGED )
-		alpha = 127;///< @todo placeholder to get feedback on logic work while graphic side being decided
+		alpha = RADAR_FOG_ALPHA;
 	else
 		alpha = 0;
 
@@ -2374,13 +2377,6 @@ void W3DRadar::draw( Int pixelX, Int pixelY, Int width, Int height )
 {
 	// W3DLeftHUDDraw, the one caller, asked whether the local player has a radar, from the sync point's
 	// copy inside the overlap window
-	//
-	// given a upper left corner at pixelX|Y and a width and height to draw into, figure out
-	// where we should start and end the image so that the final drawn image has the
-	// same ratio as the map and isn't stretched or distorted
-	//
-	ICoord2D ul, lr;
-	findDrawPositions( pixelX, pixelY, width, height, &ul, &lr );
 
 	// Everything below is fills, lines and images, no text, so one 2D batch holds the whole radar:
 	// a run of untextured calls shares one draw and a change of image flushes first, order kept.
@@ -2388,55 +2384,10 @@ void W3DRadar::draw( Int pixelX, Int pixelY, Int width, Int height )
 	// (endBatch2D turns batching off), and W3DLeftHUDDraw, the one caller, draws outside one.
 	TheDisplay->beginBatch2D();
 
-	Int scaledWidth = lr.x - ul.x;
-	Int scaledHeight = lr.y - ul.y;
-
-	// draw black border areas where we need map
-	Color fillColor = GameMakeColor( 0, 0, 0, 255 );
-	Color lineColor = GameMakeColor( 50, 50, 50, 255 );
-	if( ul.x == pixelX && ul.y == pixelY )
-	{
-		// a window already cut to the map's shape (ControlBar::fitRadarToMap) has no bands to fill, and
-		// their edge lines would fall a pixel outside the map, on the frame
-	}
-	else if( m_mapExtent.width()/width >= m_mapExtent.height()/height )
-	{
-
-		// draw horizontal bars at top and bottom
-		TheDisplay->drawFillRect( pixelX, pixelY, width, ul.y - pixelY - 1, fillColor );
-		TheDisplay->drawFillRect( pixelX, lr.y + 1, width, pixelY + height - lr.y - 1, fillColor);
-		TheDisplay->drawLine(pixelX, ul.y, pixelX + width, ul.y, 1, lineColor);
-		TheDisplay->drawLine(pixelX, lr.y + 1, pixelX + width, lr.y + 1, 1, lineColor);
-
-	}  // end if
-	else
-	{
-
-		// draw vertical bars to the left and right
-		TheDisplay->drawFillRect( pixelX, pixelY, ul.x - pixelX - 1, height, fillColor );
-		TheDisplay->drawFillRect( lr.x + 1, pixelY, width - (lr.x - pixelX) - 1, height, fillColor );
-		TheDisplay->drawLine(ul.x, pixelY, ul.x, pixelY + height, 1, lineColor);
-		TheDisplay->drawLine(lr.x + 1, pixelY, lr.x + 1, pixelY + height, 1, lineColor);
-
-	}  // end else
-
-	// Everything below goes through the one transform input uses as well (Radar::localPixelToWorld),
-	// so a zoomed minimap draws and is clicked the same.  The images show the zoomed part of the map
-	// as shares of it: u from the left, v from the bottom, +y up as the terrain image is laid out.
-	m_drawTransform.set( m_zoomView, m_mapExtent.width(), m_mapExtent.height(), ul, lr );
-	const Real shownLeft = m_zoomView.x / m_mapExtent.width();
-	const Real shownRight = shownLeft + 1.0f / m_zoomView.zoom;
-	const Real shownBottom = m_zoomView.y / m_mapExtent.height();
-	const Real shownTop = shownBottom + 1.0f / m_zoomView.zoom;
-
-	// draw the terrain texture
-	Region2D terrainUV;
-	terrainUV.lo.x = shownLeft;
-	terrainUV.lo.y = shownTop;
-	terrainUV.hi.x = shownRight;
-	terrainUV.hi.y = shownBottom;
-	m_terrainImage->setUV( &terrainUV );
-	TheDisplay->drawImage( m_terrainImage, ul.x, ul.y, lr.x, lr.y );
+	ICoord2D ul, lr;
+	drawGround( m_zoomView, pixelX, pixelY, width, height, &ul, &lr );
+	const Int scaledWidth = lr.x - ul.x;
+	const Int scaledHeight = lr.y - ul.y;
 
 	// the money and the tech buildings are part of the ground: under every dot and footprint, and
 	// under the fog like the ground they stand on
@@ -2446,65 +2397,8 @@ void W3DRadar::draw( Int pixelX, Int pixelY, Int width, Int height )
 	m_overlayDrawn = TRUE;
 	drawBlips( ul.x, ul.y, scaledWidth, scaledHeight );
 
-	// draw the shroud image
-#if defined(_DEBUG) || defined(_INTERNAL)
-	if( TheGlobalData->m_shroudOn && m_shroudCellWidth > 0.0f )
-#else
-	if( m_shroudCellWidth > 0.0f )
-#endif
-	{
-		// Several texels a shroud cell, which uploadShroud fills from the cells softened over their
-		// neighbours, then sampled bilinearly: the fog's edge is a smooth ramp about two cells wide
-		// rather than the cell steps one bilinear texel a cell left on every diagonal.  The cache
-		// picks its size when a map's first cell arrives; a new texture starts out owing the cache's
-		// whole surface, which setSize marked dirty.
-		if( m_shroudTexture == NULL || m_shroudTextureWidth != m_shroudWidth || m_shroudTextureHeight != m_shroudHeight )
-		{
-			REF_PTR_RELEASE( m_shroudTexture );
-			m_shroudTextureWidth = 0;
-			m_shroudTextureHeight = 0;
-			m_shroudScale = RADAR_SHROUD_MAX_SCALE;
-			while( m_shroudScale > 1 && max( m_shroudWidth, m_shroudHeight ) * m_shroudScale > RADAR_SHROUD_MAX_TEXTURE )
-				m_shroudScale >>= 1;
-			m_shroudTexture = MSGNEW("TextureClass") TextureClass( m_shroudWidth * m_shroudScale, m_shroudHeight * m_shroudScale,
-																					 m_shroudTextureFormat, MIP_LEVELS_1 );
-		}
-		if( m_shroudTexture && (m_shroudTextureWidth != m_shroudWidth || m_shroudTextureHeight != m_shroudHeight) )
-		{
-			// plain bilinear on both devices, whatever the player's texture filter option says
-			m_shroudTexture->Get_Filter().Set_Min_Filter( TextureFilterClass::FILTER_TYPE_FAST );
-			m_shroudTexture->Get_Filter().Set_Mag_Filter( TextureFilterClass::FILTER_TYPE_FAST );
-			m_shroudTexture->Get_Filter().Set_Mip_Mapping( TextureFilterClass::FILTER_TYPE_NONE );
-			m_shroudTexture->Get_Filter().Set_U_Addr_Mode( TextureFilterClass::TEXTURE_ADDRESS_CLAMP );
-			m_shroudTexture->Get_Filter().Set_V_Addr_Mode( TextureFilterClass::TEXTURE_ADDRESS_CLAMP );
-			m_shroudTextureWidth = m_shroudWidth;
-			m_shroudTextureHeight = m_shroudHeight;
-
-			ICoord2D size;
-			size.x = m_shroudWidth * m_shroudScale;
-			size.y = m_shroudHeight * m_shroudScale;
-			m_shroudImage->setRawTextureData( m_shroudTexture );
-			m_shroudImage->setTextureWidth( size.x );
-			m_shroudImage->setTextureHeight( size.y );
-			m_shroudImage->setImageSize( &size );
-		}
-
-		// the map's part of the grid, and of that the part the zoom shows, +y up as on the terrain image
-		const Real gridU = m_mapExtent.width() / (m_shroudCellWidth * m_shroudWidth);
-		const Real gridV = m_mapExtent.height() / (m_shroudCellHeight * m_shroudHeight);
-		Region2D uv;
-		uv.lo.x = shownLeft * gridU;
-		uv.lo.y = shownTop * gridV;
-		uv.hi.x = shownRight * gridU;
-		uv.hi.y = shownBottom * gridV;
-		m_shroudImage->setUV( &uv );
-
-		// hand the frame's shroud changes to the texture, one lock for all of them
-		uploadShroud();
-
-		if( m_shroudTexture )
-			TheDisplay->drawImage( m_shroudImage, ul.x, ul.y, lr.x, lr.y );
-	}
+	m_shroudCache.setFloor( 0 );
+	drawShroud( m_zoomView, ul, lr );
 
 	// the dead massing in the Apocalypse fog: each heat block a red patch over the shroud, as strong as
 	// it is hot, from the count the director last handed over (Apocalypse_heatGrid; none outside the mode)
@@ -2561,6 +2455,157 @@ void W3DRadar::draw( Int pixelX, Int pixelY, Int width, Int height )
 	TheDisplay->endBatch2D();
 
 }  // end draw
+
+//-------------------------------------------------------------------------------------------------
+/** The whole map whatever zoom the radar was lost at: the wheel does nothing over the minimap then. */
+//-------------------------------------------------------------------------------------------------
+void W3DRadar::drawFogged( Int pixelX, Int pixelY, Int width, Int height )
+{
+	// the match's first look brings the fog's cells; before it the ground would lie bare
+	if( m_shroudCellWidth <= 0.0f )
+		return;
+
+	RadarZoomView whole;
+	whole.reset();
+	ICoord2D ul, lr;
+	TheDisplay->beginBatch2D();
+	drawGround( whole, pixelX, pixelY, width, height, &ul, &lr );
+	m_shroudCache.setFloor( RADAR_FOG_ALPHA );
+	drawShroud( whole, ul, lr );
+	TheDisplay->endBatch2D();
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The part of the map a view shows as shares of it, laid out as a UV: u from the left, v from the
+	* bottom with the top edge in lo, +y up as the terrain image is laid out. */
+//-------------------------------------------------------------------------------------------------
+static Region2D shownShare( const RadarZoomView &view, Real mapWidth, Real mapHeight )
+{
+	Region2D share;
+	share.lo.x = view.x / mapWidth;
+	share.hi.x = share.lo.x + 1.0f / view.zoom;
+	share.hi.y = view.y / mapHeight;
+	share.lo.y = share.hi.y + 1.0f / view.zoom;
+	return share;
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+void W3DRadar::drawGround( const RadarZoomView &view, Int pixelX, Int pixelY, Int width, Int height,
+													 ICoord2D *ulOut, ICoord2D *lrOut )
+{
+	//
+	// given a upper left corner at pixelX|Y and a width and height to draw into, figure out
+	// where we should start and end the image so that the final drawn image has the
+	// same ratio as the map and isn't stretched or distorted
+	//
+	ICoord2D ul, lr;
+	findDrawPositions( pixelX, pixelY, width, height, &ul, &lr );
+	*ulOut = ul;
+	*lrOut = lr;
+
+	// draw black border areas where we need map
+	Color fillColor = GameMakeColor( 0, 0, 0, 255 );
+	Color lineColor = GameMakeColor( 50, 50, 50, 255 );
+	if( ul.x == pixelX && ul.y == pixelY )
+	{
+		// a window already cut to the map's shape (ControlBar::fitRadarToMap) has no bands to fill, and
+		// their edge lines would fall a pixel outside the map, on the frame
+	}
+	else if( m_mapExtent.width()/width >= m_mapExtent.height()/height )
+	{
+
+		// draw horizontal bars at top and bottom
+		TheDisplay->drawFillRect( pixelX, pixelY, width, ul.y - pixelY - 1, fillColor );
+		TheDisplay->drawFillRect( pixelX, lr.y + 1, width, pixelY + height - lr.y - 1, fillColor);
+		TheDisplay->drawLine(pixelX, ul.y, pixelX + width, ul.y, 1, lineColor);
+		TheDisplay->drawLine(pixelX, lr.y + 1, pixelX + width, lr.y + 1, 1, lineColor);
+
+	}  // end if
+	else
+	{
+
+		// draw vertical bars to the left and right
+		TheDisplay->drawFillRect( pixelX, pixelY, ul.x - pixelX - 1, height, fillColor );
+		TheDisplay->drawFillRect( lr.x + 1, pixelY, width - (lr.x - pixelX) - 1, height, fillColor );
+		TheDisplay->drawLine(ul.x, pixelY, ul.x, pixelY + height, 1, lineColor);
+		TheDisplay->drawLine(lr.x + 1, pixelY, lr.x + 1, pixelY + height, 1, lineColor);
+
+	}  // end else
+
+	// Everything below goes through the one transform input uses as well (Radar::localPixelToWorld),
+	// so a zoomed minimap draws and is clicked the same.
+	m_drawTransform.set( view, m_mapExtent.width(), m_mapExtent.height(), ul, lr );
+
+	// draw the terrain texture
+	Region2D terrainUV = shownShare( view, m_mapExtent.width(), m_mapExtent.height() );
+	m_terrainImage->setUV( &terrainUV );
+	TheDisplay->drawImage( m_terrainImage, ul.x, ul.y, lr.x, lr.y );
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+void W3DRadar::drawShroud( const RadarZoomView &view, const ICoord2D &ul, const ICoord2D &lr )
+{
+#if defined(_DEBUG) || defined(_INTERNAL)
+	if( TheGlobalData->m_shroudOn && m_shroudCellWidth > 0.0f )
+#else
+	if( m_shroudCellWidth > 0.0f )
+#endif
+	{
+		// Several texels a shroud cell, which uploadShroud fills from the cells softened over their
+		// neighbours, then sampled bilinearly: the fog's edge is a smooth ramp about two cells wide
+		// rather than the cell steps one bilinear texel a cell left on every diagonal.  The cache
+		// picks its size when a map's first cell arrives; a new texture starts out owing the cache's
+		// whole surface, which setSize marked dirty.
+		if( m_shroudTexture == NULL || m_shroudTextureWidth != m_shroudWidth || m_shroudTextureHeight != m_shroudHeight )
+		{
+			REF_PTR_RELEASE( m_shroudTexture );
+			m_shroudTextureWidth = 0;
+			m_shroudTextureHeight = 0;
+			m_shroudScale = RADAR_SHROUD_MAX_SCALE;
+			while( m_shroudScale > 1 && max( m_shroudWidth, m_shroudHeight ) * m_shroudScale > RADAR_SHROUD_MAX_TEXTURE )
+				m_shroudScale >>= 1;
+			m_shroudTexture = MSGNEW("TextureClass") TextureClass( m_shroudWidth * m_shroudScale, m_shroudHeight * m_shroudScale,
+																					 m_shroudTextureFormat, MIP_LEVELS_1 );
+		}
+		if( m_shroudTexture && (m_shroudTextureWidth != m_shroudWidth || m_shroudTextureHeight != m_shroudHeight) )
+		{
+			// plain bilinear on both devices, whatever the player's texture filter option says
+			m_shroudTexture->Get_Filter().Set_Min_Filter( TextureFilterClass::FILTER_TYPE_FAST );
+			m_shroudTexture->Get_Filter().Set_Mag_Filter( TextureFilterClass::FILTER_TYPE_FAST );
+			m_shroudTexture->Get_Filter().Set_Mip_Mapping( TextureFilterClass::FILTER_TYPE_NONE );
+			m_shroudTexture->Get_Filter().Set_U_Addr_Mode( TextureFilterClass::TEXTURE_ADDRESS_CLAMP );
+			m_shroudTexture->Get_Filter().Set_V_Addr_Mode( TextureFilterClass::TEXTURE_ADDRESS_CLAMP );
+			m_shroudTextureWidth = m_shroudWidth;
+			m_shroudTextureHeight = m_shroudHeight;
+
+			ICoord2D size;
+			size.x = m_shroudWidth * m_shroudScale;
+			size.y = m_shroudHeight * m_shroudScale;
+			m_shroudImage->setRawTextureData( m_shroudTexture );
+			m_shroudImage->setTextureWidth( size.x );
+			m_shroudImage->setTextureHeight( size.y );
+			m_shroudImage->setImageSize( &size );
+		}
+
+		// the map's part of the grid, and of that the part the zoom shows, +y up as on the terrain image
+		const Real gridU = m_mapExtent.width() / (m_shroudCellWidth * m_shroudWidth);
+		const Real gridV = m_mapExtent.height() / (m_shroudCellHeight * m_shroudHeight);
+		Region2D uv = shownShare( view, m_mapExtent.width(), m_mapExtent.height() );
+		uv.lo.x *= gridU;
+		uv.lo.y *= gridV;
+		uv.hi.x *= gridU;
+		uv.hi.y *= gridV;
+		m_shroudImage->setUV( &uv );
+
+		// hand the frame's shroud changes to the texture, one lock for all of them
+		uploadShroud();
+
+		if( m_shroudTexture )
+			TheDisplay->drawImage( m_shroudImage, ul.x, ul.y, lr.x, lr.y );
+	}
+}
 
 // ------------------------------------------------------------------------------------------------
 /** The terrain image alone over the rectangle, the whole map unzoomed; turned, both texture axes run

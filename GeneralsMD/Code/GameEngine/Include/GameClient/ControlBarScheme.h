@@ -330,10 +330,6 @@ public:
 	};
 	const Image *m_keyGrid[ KEY_GRID_PIECE_COUNT ];
 
-	/// what the minimap's glass shows while the player has no radar, <TooltipImage prefix>RadarOff
-	/// (Tools/hud_radar_off.py); NULL leaves the glass as the painting has it
-	const Image *m_radarOff;
-
 	/// RadarFrameImage: the nine pieces the radar's frame is drawn from round the map's own shape,
 	/// <name>TL, T, TR, L, C, R, BL, B, BR.  The corners' sizes are the frame's thickness on each side.
 	enum { FRAME_TL, FRAME_T, FRAME_TR, FRAME_L, FRAME_C, FRAME_R, FRAME_BL, FRAME_B, FRAME_BR, FRAME_PIECE_COUNT };
@@ -445,7 +441,6 @@ public:
 	const Image *getGrownRadarGlass( void ) const;	///< m_grownRadarGlass, NULL without a scheme or a C piece
 	/// the scheme on screen's Key Grid pieces (ControlBarScheme::KEY_GRID_*), any of them NULL; NULL without a scheme
 	const Image *const *getKeyGridPieces( void ) const;
-	const Image *getRadarOffImage( void ) const { return m_currentScheme ? m_currentScheme->m_radarOff : NULL; }
 	/// the scheme's art pixels to the screen's: the display's height over its creation height
 	Real getArtScale( void ) const;
 	/// its ping wheel pieces' stem, empty for none

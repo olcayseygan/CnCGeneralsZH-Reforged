@@ -282,9 +282,9 @@ What happened stands over the chart at its own minute. Superweapons built and fi
 
 Move the pointer over the chart and a card reads out that minute, the player with the most first. Point at a name in the list on the right to pick its line out of the others, or click it to put the line away.
 
-## A radar that is off looks switched off
+## The map under fog until you have a radar
 
-Until you owned a radar, the minimap's box was an empty dark hole. Now your side's own scope sits in it, dead, with its arm parked: America's eight-sided dial in blue steel, China's round one in red lacquer and gold studs, the GLA's cracked glass behind a torn sheet of scrap. Lose the radar to a blackout and the scope comes back, so one glance tells you why the map is gone. It says nothing about the map itself. Reforged and Key Grid both have it, and Classic keeps the original's empty box.
+Until you owned a radar, the minimap's box was an empty dark hole. Now it shows the map itself with fog over all of it, so you can read the ground, the water and the cliffs from the first second. Nothing on it is marked, your own army included, and ground you have never seen stays black. A radar lifts the fog where you have eyes and brings the dots back, and a blackout takes them away again. Reforged and Key Grid both have it, and Classic keeps the original's empty box.
 
 ## A card over the button you point at
 

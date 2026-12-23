@@ -55,7 +55,6 @@ Data/Art/Textures/ReforgedHudAmericaKeyGrid.dds
 Data/Art/Textures/ReforgedHudAmericaMatchChat.dds
 Data/Art/Textures/ReforgedHudAmericaPingWheel.dds
 Data/Art/Textures/ReforgedHudAmericaPowers.dds
-Data/Art/Textures/ReforgedHudAmericaRadarOff.dds
 Data/Art/Textures/ReforgedHudAmericaSidebar.dds
 Data/Art/Textures/ReforgedHudAmericaSidebarStrip.dds
 Data/Art/Textures/ReforgedHudAmericaTabComm.dds
@@ -72,7 +71,6 @@ Data/Art/Textures/ReforgedHudChinaKeyGrid.dds
 Data/Art/Textures/ReforgedHudChinaMatchChat.dds
 Data/Art/Textures/ReforgedHudChinaPingWheel.dds
 Data/Art/Textures/ReforgedHudChinaPowers.dds
-Data/Art/Textures/ReforgedHudChinaRadarOff.dds
 Data/Art/Textures/ReforgedHudChinaSidebar.dds
 Data/Art/Textures/ReforgedHudChinaSidebarStrip.dds
 Data/Art/Textures/ReforgedHudChinaTabComm.dds
@@ -91,7 +89,6 @@ Data/Art/Textures/ReforgedHudGlaKeyGrid.dds
 Data/Art/Textures/ReforgedHudGlaMatchChat.dds
 Data/Art/Textures/ReforgedHudGlaPingWheel.dds
 Data/Art/Textures/ReforgedHudGlaPowers.dds
-Data/Art/Textures/ReforgedHudGlaRadarOff.dds
 Data/Art/Textures/ReforgedHudGlaSidebar.dds
 Data/Art/Textures/ReforgedHudGlaSidebarStrip.dds
 Data/Art/Textures/ReforgedHudGlaTabComm.dds
@@ -876,7 +873,6 @@ Data/INI/MappedImages/HandCreated/ReforgedHudObsSpec.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudObsTabPanel.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudObserverBuildCard.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudObserverMatchChat.ini
-Data/INI/MappedImages/HandCreated/ReforgedHudRadarOff.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudTouchAndroidAmerica.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudTouchAndroidChina.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudTouchAndroidGla.ini
@@ -5357,7 +5353,6 @@ Tools/hud_key_grid.py
 Tools/hud_match_chat.py
 Tools/hud_match_clock.py
 Tools/hud_production_badge.py
-Tools/hud_radar_off.py
 Tools/hud_sidebar.py
 Tools/hud_touch_android.py
 Tools/hud_touch_pc.py

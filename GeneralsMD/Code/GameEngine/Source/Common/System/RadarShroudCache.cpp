@@ -28,6 +28,7 @@
 RadarShroudCache::RadarShroudCache()
 {
 	m_alpha = NULL;
+	m_floor = 0;
 	m_width = 0;
 	m_height = 0;
 	m_dirty = FALSE;
@@ -76,12 +77,18 @@ void RadarShroudCache::clear( UnsignedByte alpha )
 		return;
 
 	memset( m_alpha, alpha, m_width * m_height );
+	markAllDirty();
+}
 
-	m_dirty = TRUE;
-	m_dirtyMinX = 0;
-	m_dirtyMinY = 0;
-	m_dirtyMaxX = m_width - 1;
-	m_dirtyMaxY = m_height - 1;
+// ------------------------------------------------------------------------------------------------
+void RadarShroudCache::setFloor( UnsignedByte alpha )
+{
+	if( alpha == m_floor )
+		return;
+
+	m_floor = alpha;
+	if( m_alpha != NULL )
+		markAllDirty();
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -104,7 +111,17 @@ UnsignedByte RadarShroudCache::getAlpha( Int x, Int y ) const
 	if( m_alpha == NULL || x < 0 || y < 0 || x >= m_width || y >= m_height )
 		return 0;
 
-	return m_alpha[ y * m_width + x ];
+	return max( m_alpha[ y * m_width + x ], m_floor );
+}
+
+// ------------------------------------------------------------------------------------------------
+void RadarShroudCache::markAllDirty( void )
+{
+	m_dirty = TRUE;
+	m_dirtyMinX = 0;
+	m_dirtyMinY = 0;
+	m_dirtyMaxX = m_width - 1;
+	m_dirtyMaxY = m_height - 1;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -143,16 +160,17 @@ void RadarShroudCache::flushTo( void *bits, Int pitch, Int bytesPerPixel )
 
 		for( Int x = m_dirtyMinX; x <= m_dirtyMaxX; x++, src++, row += bytesPerPixel )
 		{
+			const UnsignedByte alpha = max( *src, m_floor );
 			switch( bytesPerPixel )
 			{
 				case 1:
-					*row = *src;
+					*row = alpha;
 					break;
 				case 2:
-					*(UnsignedShort *)row = (UnsignedShort)((*src >> 4) << 12);
+					*(UnsignedShort *)row = (UnsignedShort)((alpha >> 4) << 12);
 					break;
 				case 4:
-					*(UnsignedInt *)row = ((UnsignedInt)*src) << 24;
+					*(UnsignedInt *)row = ((UnsignedInt)alpha) << 24;
 					break;
 			}
 		}

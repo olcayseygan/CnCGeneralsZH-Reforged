@@ -52,7 +52,7 @@ extern void OnlineAgent_announce( void );
 /** A public line said in the player's online room, nick and text in UTF-8, kept for online status. */
 extern void OnlineControl_heard( const std::string &nick, const std::string &text );
 
-/** online status | list | say <words>: TRUE with the reply's members in out, FALSE with "error" there. */
+/** online <verb> ..., ControlServer.h has the list: TRUE with the reply's members in out, FALSE with "error" there. */
 extern Bool OnlineControl_command( const char *args, std::string *out );
 
 #endif // __ONLINECONTROL_H_

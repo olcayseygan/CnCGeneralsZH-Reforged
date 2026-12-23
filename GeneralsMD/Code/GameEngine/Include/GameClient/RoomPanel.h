@@ -99,4 +99,8 @@ struct RoomStartPick
 };
 std::vector<RoomStartPick> RoomStartPicks( const GameInfo *game, Int spot );
 
+/// the host's map, as everybody in the room will have it, with the start spots cleared.  FALSE when it is the map
+/// already or none we have; TRUE leaves the sending to the caller
+Bool RoomSetMap( GameInfo *game, const AsciiString &path );
+
 #endif // _ROOM_PANEL_H_

@@ -38410,7 +38410,7 @@ TEST(flowfield_walk_estimate_counts_the_way_round)
 	CHECK(walledWalk > openWalk + 500.0f);
 	CHECK(walledWalk == walled.estimateWalkDistance(FLOW_LOCO_VEHICLE, from, to));
 
-	// the same wall raised in two pieces nobody asked about in between
+	// the same wall raised in two pieces
 	for (int32_t y = 0; y < 56; ++y)
 		open.setTestCellCost(FLOW_LOCO_VEHICLE, 32, y, FlowFieldEngine::kBlockedCost, 0);
 	open.onTestDirtyRegion({ 32, 40, 32, 55 });

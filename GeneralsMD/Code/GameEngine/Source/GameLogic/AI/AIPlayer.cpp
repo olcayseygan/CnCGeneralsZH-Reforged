@@ -12880,6 +12880,7 @@ struct MapGuns
 	std::vector<MapGun> m_airGuns;		///< the ones among them with an air reach
 	std::vector<MapDefence> m_defences;
 	std::vector<ObjectID> m_superweapons;
+	std::vector<ObjectID> m_techBuildings;	///< not guns, but found on the same walk
 	UnsignedInt m_frame;							///< the frame they were read on, plus one; 0 for none
 };
 static MapGuns theMapGuns;
@@ -12936,10 +12937,13 @@ static const MapGuns &mapGuns( void )
 	theMapGuns.m_airGuns.clear();
 	theMapGuns.m_defences.clear();
 	theMapGuns.m_superweapons.clear();
+	theMapGuns.m_techBuildings.clear();
 	for( const Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject() )
 	{
 		if( obj->isEffectivelyDead() )
 			continue;
+		if( obj->isKindOf( KINDOF_TECH_BUILDING ) )
+			theMapGuns.m_techBuildings.push_back( obj->getID() );
 		// kept off the guns: a Scud Storm's weapon reaches 999999, and once one was known every healer saw
 		// the whole map in reach and hung over its own base center pulling back until it was shot down
 		if( obj->isKindOf( KINDOF_FS_SUPERWEAPON ) )
@@ -27547,64 +27551,38 @@ Object *AIPlayer::findCapturer( void )
  * on (wantOurs TRUE).
  *
  * Fog-aware like everything else here - a derrick nobody has seen yet is not a plan.  Uncaptured
- * ones belong to the neutral player, captured ones to whoever took them, so both are found by
- * walking the player list, which is the same shape getPlayerStructureBounds uses.
+ * ones belong to the neutral player, captured ones to whoever took them, so the frame's list of them
+ * (mapGuns) is asked who owns each: walking every player's units for a dozen derricks was milliseconds
+ * a pass late in a 32 computer match.
  */
 Object *AIPlayer::nearestTechBuilding( const Coord3D *from, Bool wantOurs, const Object *except )
 {
-	if( ThePlayerList == NULL || from == NULL )
-		return NULL;
-
 	const Int myNdx = m_player->getPlayerIndex();
 	Object *best = NULL;
 	Real bestDistSqr = 0.0f;
 
-	const Int playerCount = ThePlayerList->getPlayerCount();
-	for( Int i = 0; i < playerCount; ++i )
+	const std::vector<ObjectID> &onMap = mapGuns().m_techBuildings;
+	for( size_t t = 0; t < onMap.size(); ++t )
 	{
-		Player *p = ThePlayerList->getNthPlayer( i );
-		if( p == NULL )
+		Object *obj = TheGameLogic->findObjectByID( onMap[ t ] );
+		if( obj == NULL || obj == except || obj->isEffectivelyDead() )
 			continue;
-		if( wantOurs != (p == m_player) )
+		const Player *owner = obj->getControllingPlayer();
+		if( owner == NULL || wantOurs != (owner == m_player) )
 			continue;
-		if( !wantOurs && p != m_player && m_player->getRelationship( p->getDefaultTeam() ) == ALLIES )
+		if( !wantOurs && m_player->getRelationship( owner->getDefaultTeam() ) == ALLIES )
 			continue;			// it is not polite to capture an ally's buildings
+		if( !wantOurs && obj->isKindOf( KINDOF_IMMUNE_TO_CAPTURE ) )
+			continue;
 
-		for( Player::PlayerTeamList::const_iterator it = p->getPlayerTeams()->begin();
-				 it != p->getPlayerTeams()->end(); ++it )
-		{
-			for( DLINK_ITERATOR<Team> teamIter = (*it)->iterate_TeamInstanceList(); !teamIter.done(); teamIter.advance() )
-			{
-				Team *team = teamIter.cur();
-				if( team == NULL )
-					continue;
-
-				for( DLINK_ITERATOR<Object> objIter = team->iterate_TeamMemberList(); !objIter.done(); objIter.advance() )
-				{
-					Object *obj = objIter.cur();
-					if( obj == NULL || obj == except || obj->isEffectivelyDead() )
-						continue;
-					if( !obj->isKindOf( KINDOF_TECH_BUILDING ) )
-						continue;
-					if( !wantOurs && obj->isKindOf( KINDOF_IMMUNE_TO_CAPTURE ) )
-						continue;
-					if( !observerKnowsAbout( obj, myNdx ) )
-						continue;			// not found yet, so not a plan
-
-					const Coord3D *at = obj->getPosition();
-					if( crossesKnownGuns( at ) )
-						continue;
-					const Real dx = at->x - from->x;
-					const Real dy = at->y - from->y;
-					const Real distSqr = dx*dx + dy*dy;
-					if( best == NULL || distSqr < bestDistSqr )
-					{
-						best = obj;
-						bestDistSqr = distSqr;
-					}
-				}
-			}
-		}
+		const Coord3D *at = obj->getPosition();
+		const Real distSqr = sqr( at->x - from->x ) + sqr( at->y - from->y );
+		if( best != NULL && distSqr >= bestDistSqr )
+			continue;
+		if( !observerKnowsAbout( obj, myNdx ) || crossesKnownGuns( at ) )
+			continue;			// not found yet, so not a plan, or under a gun
+		best = obj;
+		bestDistSqr = distSqr;
 	}
 	return best;
 }
@@ -28115,60 +28093,32 @@ Object *AIPlayer::findHijacker( void )
  */
 Object *AIPlayer::nearestStealableVehicle( const Coord3D *from, Real reach, Bool foreignDozersOnly )
 {
-	if( ThePlayerList == NULL || from == NULL )
-		return NULL;
-
 	const Int myNdx = m_player->getPlayerIndex();
-	const Real reachSqr = reach * reach;
 	Object *best = NULL;
 	Real bestDistSqr = 0.0f;
 
-	const Int playerCount = ThePlayerList->getPlayerCount();
-	for( Int i = 0; i < playerCount; ++i )
+	// neither a hijacker nor a hacker is allowed an aircraft or a drone
+	KindOfMaskType barred = MAKE_KINDOF_MASK( KINDOF_AIRCRAFT );
+	barred.set( KINDOF_DRONE );
+	PartitionFilterAcceptByKindOf vehicles( MAKE_KINDOF_MASK( KINDOF_VEHICLE ), barred );
+	PartitionFilterAlive alive;
+	PartitionFilter *filters[] = { &vehicles, &alive, NULL };
+	ObjectIterator *iter = ThePartitionManager->iterateObjectsInRange( from, reach, FROM_CENTER_2D, filters );
+	MemoryPoolObjectHolder hold( iter );
+	for( Object *obj = iter->first(); obj; obj = iter->next() )
 	{
-		Player *p = ThePlayerList->getNthPlayer( i );
-		if( p == NULL || p == m_player )
-			continue;
-		if( m_player->getRelationship( p->getDefaultTeam() ) != ENEMIES )
+		const Player *owner = obj->getControllingPlayer();
+		if( owner == NULL || m_player->getRelationship( owner->getDefaultTeam() ) != ENEMIES || obj->isContained() )
 			continue;			// a civilian's parked car is not a prize, and an ally's tank is not either
+		if( foreignDozersOnly && (!obj->isKindOf( KINDOF_DOZER ) || !isForeignTemplate( obj->getTemplate() )) )
+			continue;
 
-		for( Player::PlayerTeamList::const_iterator it = p->getPlayerTeams()->begin();
-				 it != p->getPlayerTeams()->end(); ++it )
-		{
-			for( DLINK_ITERATOR<Team> teamIter = (*it)->iterate_TeamInstanceList(); !teamIter.done(); teamIter.advance() )
-			{
-				Team *team = teamIter.cur();
-				if( team == NULL )
-					continue;
-
-				for( DLINK_ITERATOR<Object> objIter = team->iterate_TeamMemberList(); !objIter.done(); objIter.advance() )
-				{
-					Object *obj = objIter.cur();
-					if( obj == NULL || obj->isEffectivelyDead() || obj->isContained() )
-						continue;
-					if( !obj->isKindOf( KINDOF_VEHICLE ) )
-						continue;
-					if( obj->isKindOf( KINDOF_AIRCRAFT ) || obj->isKindOf( KINDOF_DRONE ) )
-						continue;			// neither a hijacker nor a hacker is allowed either of those
-					if( foreignDozersOnly && (!obj->isKindOf( KINDOF_DOZER ) || !isForeignTemplate( obj->getTemplate() )) )
-						continue;
-					if( !observerKnowsAbout( obj, myNdx ) )
-						continue;
-
-					const Coord3D *at = obj->getPosition();
-					const Real dx = at->x - from->x;
-					const Real dy = at->y - from->y;
-					const Real distSqr = dx*dx + dy*dy;
-					if( distSqr > reachSqr )
-						continue;
-					if( best == NULL || distSqr < bestDistSqr )
-					{
-						best = obj;
-						bestDistSqr = distSqr;
-					}
-				}
-			}
-		}
+		const Coord3D *at = obj->getPosition();
+		const Real distSqr = sqr( at->x - from->x ) + sqr( at->y - from->y );
+		if( (best != NULL && distSqr >= bestDistSqr) || !observerKnowsAbout( obj, myNdx ) )
+			continue;
+		best = obj;
+		bestDistSqr = distSqr;
 	}
 	return best;
 }

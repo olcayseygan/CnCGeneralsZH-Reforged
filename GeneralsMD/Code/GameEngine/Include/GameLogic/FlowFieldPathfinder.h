@@ -75,6 +75,8 @@ class FlowFieldEngine
 public:
 	static constexpr int32_t  kClusterSize       = 16;
 	static constexpr int32_t  kMaxPortalSpan     = 6;
+	static constexpr int32_t  kMaxClusterNodes   = 64;
+	static constexpr int32_t  kClusterWaysBatch  = 64;	///< clusters searched in one fork (layClusterWays)
 	static constexpr uint16_t kUnreachableCost   = 0xFFFF;
 	static constexpr uint16_t kMaxValidCost      = 0xFFFE;
 	static constexpr uint16_t kCardinalCost      = 10;
@@ -265,8 +267,27 @@ private:
 		std::vector<Border>       hBorders;
 		std::vector<Border>       vBorders;
 		std::vector<uint8_t>      clusterDirty;
-		Bool                      waitsForRebuild = FALSE;
-		FlowGridRect              dirtyClusters;	///< round every dirty cluster, while it waits
+	};
+
+	/// the cheapest way between two border nodes of one cluster, which from and to index in ClusterWays::nodes
+	struct ClusterWay
+	{
+		uint8_t  from;
+		uint8_t  to;
+		uint8_t  minClearance;
+		uint16_t cost;
+	};
+
+	/// one cluster whose nodes are joined up again, searched beside the others of its batch
+	struct ClusterWays
+	{
+		uint8_t loco;
+		int32_t cx;
+		int32_t cy;
+		int32_t nodeCount;
+		int32_t wayCount;
+		std::array<int32_t, kMaxClusterNodes> nodes;
+		std::array<ClusterWay, kMaxClusterNodes * (kMaxClusterNodes - 1) / 2> ways;
 	};
 
 	struct BridgeData
@@ -378,6 +399,8 @@ private:
 	UnsignedInt             lastCongestionDecayFrame_;
 	UnsignedInt             lastCongestionRefreshFrame_;
 	std::array<HpaLayer, FLOW_LOCO_CLASS_COUNT> hpaLayers_;
+	std::vector<ClusterWays> clusterWays_;	///< the clusters queued for the next fork, the first clusterWaysCount_ of them
+	int32_t                  clusterWaysCount_ = 0;
 	std::array<CachedField, kMaxCachedFields>   cache_;
 
 	BackgroundRefresh     refresh_;
@@ -416,8 +439,8 @@ private:
 	void rebuildBridgeLookup();
 	void rebuildMedial(const FlowGridRect &rect);
 	void buildFullHpaGraph();
-	void markHpaDirty(const FlowGridRect &dirty);
-	void settleHpaLayer(uint8_t loco);	///< rebuild what markHpaDirty left waiting, before the layer is read
+	void updateHpaInDirtyRect(const FlowGridRect &dirty);
+	void updateHpaLayerInRegion(uint8_t loco, int32_t minCx, int32_t minCy, int32_t maxCx, int32_t maxCy);
 	int32_t allocateHpaNode(HpaLayer &layer, int32_t x, int32_t y, uint16_t clusterId, uint8_t clr);
 	void releaseHpaNode(HpaLayer &layer, int32_t nodeId);
 	void rebuildBorderPortals(HpaLayer &layer, uint8_t loco, int32_t cx, int32_t cy, Bool horizontal);
@@ -432,7 +455,10 @@ private:
 		int32_t spanEnd,
 		uint8_t loco
 	);
-	void rebuildIntraClusterEdges(HpaLayer &layer, uint8_t loco, int32_t cx, int32_t cy);
+	void queueClusterWays(uint8_t loco, int32_t cx, int32_t cy);
+	void layClusterWays();
+	void findClusterWays(ClusterWays &work) const;	///< a job: reads the ground and the nodes, writes work alone
+	static void findClusterWaysJob(Int index, void *engine);
 
 	Bool findClusterCorridor(
 		uint8_t loco,

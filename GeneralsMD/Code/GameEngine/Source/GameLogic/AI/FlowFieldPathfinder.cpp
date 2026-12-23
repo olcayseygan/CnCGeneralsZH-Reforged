@@ -24,7 +24,6 @@ namespace
 	constexpr uint8_t kWaterCost = 2;
 	constexpr uint8_t kNormalCost = 1;
 	constexpr int32_t kClusterCellCount = FlowFieldEngine::kClusterSize * FlowFieldEngine::kClusterSize;
-	constexpr int32_t kMaxClusterNodes = 64;
 	constexpr int32_t kShortRangeClusterDist = 2;
 	constexpr Real kDirectGoalSnapDist = PATHFIND_CELL_SIZE_F * 1.5f;
 	constexpr Real kCellHalfOffset = 0.5f;
@@ -211,7 +210,6 @@ void FlowFieldEngine::reset()
 		hpaLayers_[c].hBorders.clear();
 		hpaLayers_[c].vBorders.clear();
 		hpaLayers_[c].clusterDirty.clear();
-		hpaLayers_[c].waitsForRebuild = FALSE;
 	}
 
 	bridges_.clear();
@@ -792,7 +790,7 @@ void FlowFieldEngine::applyDirtyRegion(PathfindCell **map, const IRegion2D &dirt
 	// anyway, the ground's graph was a twentieth of a 32 Insane match's tick
 	if (!syncCellsFromMap(map, dirty, clearance))
 		return;
-	markHpaDirty(dirty);
+	updateHpaInDirtyRect(dirty);
 	++topologyEpoch_;
 	// the medial charge reads clearance kMedialRadius cells away, so a field that far out is stale too
 	const FlowGridRect reach = clampRect({ dirty.minX - kMedialRadius, dirty.minY - kMedialRadius, dirty.maxX + kMedialRadius, dirty.maxY + kMedialRadius });
@@ -810,7 +808,7 @@ void FlowFieldEngine::onTestDirtyRegion(const FlowGridRect &dirtyBounds)
 		return;
 	JobSystem::finishBackground();
 
-	markHpaDirty(dirty);
+	updateHpaInDirtyRect(dirty);
 	++topologyEpoch_;
 	const FlowGridRect reach = clampRect({ dirty.minX - kMedialRadius, dirty.minY - kMedialRadius, dirty.maxX + kMedialRadius, dirty.maxY + kMedialRadius });
 	rebuildMedial(reach);
@@ -1152,18 +1150,19 @@ void FlowFieldEngine::releaseHpaNode(HpaLayer &layer, int32_t nodeId)
 
 void FlowFieldEngine::buildFullHpaGraph()
 {
-	// a locomotor class at a time with a load screen picture between them
-	markHpaDirty({ 0, 0, width_ - 1, height_ - 1 });
+	// updateHpaInDirtyRect over the whole grid, a locomotor class at a time with a load screen picture
+	// between them
 	for (uint8_t loco = 0; loco < FLOW_LOCO_CLASS_COUNT; ++loco)
 	{
-		settleHpaLayer(loco);
+		updateHpaLayerInRegion(loco, 0, 0, clustersX_ - 1, clustersY_ - 1);
+		layClusterWays();
 		LoadScreen::pump();
 	}
 }
 
-/* The graph's clusters under the rect wait for the next question to each class's layer (settleHpaLayer). All five
-	 classes rebuilt at every building of a 32 Insane match were a sixtieth of its tick, asked about or not. */
-void FlowFieldEngine::markHpaDirty(const FlowGridRect &dirty)
+/* Every class at once, asked about or not. Left until a class was asked about, the wait gathered every building
+	 since the start, and the first question stopped the game for a quarter of a second. */
+void FlowFieldEngine::updateHpaInDirtyRect(const FlowGridRect &dirty)
 {
 	if (dirty.minX > dirty.maxX || dirty.minY > dirty.maxY)
 		return;
@@ -1173,44 +1172,30 @@ void FlowFieldEngine::markHpaDirty(const FlowGridRect &dirty)
 	const int32_t minCy = std::max<int32_t>(0, dirty.minY / kClusterSize);
 	const int32_t maxCy = std::min<int32_t>(clustersY_ - 1, dirty.maxY / kClusterSize);
 
-	for (HpaLayer &layer : hpaLayers_)
-	{
-		for (int32_t cy = minCy; cy <= maxCy; ++cy)
-		{
-			for (int32_t cx = minCx; cx <= maxCx; ++cx)
-			{
-				layer.clusterDirty[clusterIndex(cx, cy)] = 1;
-				if (cy > 0)
-					layer.hBorders[hBorderIndex(cx, cy - 1)].dirty = 1;
-				if (cy < clustersY_ - 1)
-					layer.hBorders[hBorderIndex(cx, cy)].dirty = 1;
-				if (cx > 0)
-					layer.vBorders[vBorderIndex(cx - 1, cy)].dirty = 1;
-				if (cx < clustersX_ - 1)
-					layer.vBorders[vBorderIndex(cx, cy)].dirty = 1;
-			}
-		}
-		FlowGridRect &waiting = layer.dirtyClusters;
-		if (!layer.waitsForRebuild)
-			waiting = { minCx, minCy, maxCx, maxCy };
-		layer.waitsForRebuild = TRUE;
-		waiting.minX = std::min(waiting.minX, minCx);
-		waiting.minY = std::min(waiting.minY, minCy);
-		waiting.maxX = std::max(waiting.maxX, maxCx);
-		waiting.maxY = std::max(waiting.maxY, maxCy);
-	}
+	for (uint8_t loco = 0; loco < FLOW_LOCO_CLASS_COUNT; ++loco)
+		updateHpaLayerInRegion(loco, minCx, minCy, maxCx, maxCy);
+	layClusterWays();
 }
 
-void FlowFieldEngine::settleHpaLayer(uint8_t loco)
+void FlowFieldEngine::updateHpaLayerInRegion(uint8_t loco, int32_t minCx, int32_t minCy, int32_t maxCx, int32_t maxCy)
 {
 	HpaLayer &layer = hpaLayers_[loco];
-	if (!layer.waitsForRebuild)
-		return;
-	layer.waitsForRebuild = FALSE;
-	const int32_t minCx = layer.dirtyClusters.minX;
-	const int32_t minCy = layer.dirtyClusters.minY;
-	const int32_t maxCx = layer.dirtyClusters.maxX;
-	const int32_t maxCy = layer.dirtyClusters.maxY;
+
+	for (int32_t cy = minCy; cy <= maxCy; ++cy)
+	{
+		for (int32_t cx = minCx; cx <= maxCx; ++cx)
+		{
+			layer.clusterDirty[clusterIndex(cx, cy)] = 1;
+			if (cy > 0)
+				layer.hBorders[hBorderIndex(cx, cy - 1)].dirty = 1;
+			if (cy < clustersY_ - 1)
+				layer.hBorders[hBorderIndex(cx, cy)].dirty = 1;
+			if (cx > 0)
+				layer.vBorders[vBorderIndex(cx - 1, cy)].dirty = 1;
+			if (cx < clustersX_ - 1)
+				layer.vBorders[vBorderIndex(cx, cy)].dirty = 1;
+		}
+	}
 
 	const int32_t hMinCy = std::max<int32_t>(0, minCy - 1);
 	const int32_t hMaxCy = std::min<int32_t>(clustersY_ - 2, maxCy);
@@ -1258,7 +1243,7 @@ void FlowFieldEngine::settleHpaLayer(uint8_t loco)
 			if (!layer.clusterDirty[cIdx])
 				continue;
 			layer.clusterDirty[cIdx] = 0;
-			rebuildIntraClusterEdges(layer, loco, cx, cy);
+			queueClusterWays(loco, cx, cy);
 		}
 		// the whole grid at a map's load is a tenth of a second a class: a load screen picture a row
 		LoadScreen::pump();
@@ -1370,15 +1355,25 @@ void FlowFieldEngine::emitPortalsForSpan(
 	}
 }
 
-void FlowFieldEngine::rebuildIntraClusterEdges(HpaLayer &layer, uint8_t loco, int32_t cx, int32_t cy)
+/* The cluster's border nodes lose their old edges to each other, and the new ones wait for layClusterWays: a
+	 building going up is nine clusters in each of the four classes, and one after another they were a
+	 twenty-seventh of a late 32 Insane match's tick. */
+void FlowFieldEngine::queueClusterWays(uint8_t loco, int32_t cx, int32_t cy)
 {
-	std::array<int32_t, kMaxClusterNodes> clusterNodes;
-	int32_t nodeCount = 0;
+	if (clusterWays_.empty())
+		clusterWays_.resize(kClusterWaysBatch);
+	HpaLayer &layer = hpaLayers_[loco];
+	ClusterWays &work = clusterWays_[clusterWaysCount_];
+	work.loco = loco;
+	work.cx = cx;
+	work.cy = cy;
+	work.nodeCount = 0;
+	work.wayCount = 0;
 
 	auto collectNode = [&](int32_t nodeId)
 	{
-		if (nodeId >= 0 && layer.nodes[nodeId].active && nodeCount < kMaxClusterNodes)
-			clusterNodes[nodeCount++] = nodeId;
+		if (nodeId >= 0 && layer.nodes[nodeId].active && work.nodeCount < kMaxClusterNodes)
+			work.nodes[work.nodeCount++] = nodeId;
 	};
 
 	if (cy > 0)
@@ -1402,9 +1397,9 @@ void FlowFieldEngine::rebuildIntraClusterEdges(HpaLayer &layer, uint8_t loco, in
 			collectNode(p.nodeA);
 	}
 
-	for (int32_t i = 0; i < nodeCount; ++i)
+	for (int32_t i = 0; i < work.nodeCount; ++i)
 	{
-		auto &edges = layer.nodes[clusterNodes[i]].edges;
+		auto &edges = layer.nodes[work.nodes[i]].edges;
 		edges.erase(
 			std::remove_if(
 				edges.begin(),
@@ -1418,11 +1413,43 @@ void FlowFieldEngine::rebuildIntraClusterEdges(HpaLayer &layer, uint8_t loco, in
 		);
 	}
 
-	if (nodeCount < 2)
-		return;
+	if (work.nodeCount >= 2 && ++clusterWaysCount_ == kClusterWaysBatch)
+		layClusterWays();
+}
 
-	const int32_t x0 = cx * kClusterSize;
-	const int32_t y0 = cy * kClusterSize;
+void FlowFieldEngine::findClusterWaysJob(Int index, void *engine)
+{
+	FlowFieldEngine *self = static_cast<FlowFieldEngine *>(engine);
+	self->findClusterWays(self->clusterWays_[index]);
+}
+
+/// The queued clusters are searched side by side, then their edges go in one cluster after another.
+void FlowFieldEngine::layClusterWays()
+{
+	JobSystem::parallel_for(clusterWaysCount_, 1, findClusterWaysJob, this);
+	for (int32_t i = 0; i < clusterWaysCount_; ++i)
+	{
+		const ClusterWays &work = clusterWays_[i];
+		std::vector<AbstractNode> &nodes = hpaLayers_[work.loco].nodes;
+		for (int32_t w = 0; w < work.wayCount; ++w)
+		{
+			const ClusterWay &way = work.ways[w];
+			const int32_t from = work.nodes[way.from];
+			const int32_t to = work.nodes[way.to];
+			nodes[from].edges.push_back({ to, way.cost, way.minClearance, 0 });
+			nodes[to].edges.push_back({ from, way.cost, way.minClearance, 0 });
+		}
+	}
+	clusterWaysCount_ = 0;
+}
+
+void FlowFieldEngine::findClusterWays(ClusterWays &work) const
+{
+	const HpaLayer &layer = hpaLayers_[work.loco];
+	const uint8_t loco = work.loco;
+	const int32_t nodeCount = work.nodeCount;
+	const int32_t x0 = work.cx * kClusterSize;
+	const int32_t y0 = work.cy * kClusterSize;
 	const int32_t x1 = std::min<int32_t>(width_ - 1, x0 + kClusterSize - 1);
 	const int32_t y1 = std::min<int32_t>(height_ - 1, y0 + kClusterSize - 1);
 
@@ -1444,7 +1471,7 @@ void FlowFieldEngine::rebuildIntraClusterEdges(HpaLayer &layer, uint8_t loco, in
 		int32_t remainingTargets = 0;
 		for (int32_t dstIdx = srcIdx + 1; dstIdx < nodeCount; ++dstIdx)
 		{
-			const AbstractNode &dstNode = layer.nodes[clusterNodes[dstIdx]];
+			const AbstractNode &dstNode = layer.nodes[work.nodes[dstIdx]];
 			const int32_t lIdx = (dstNode.y - y0) * kClusterSize + (dstNode.x - x0);
 			if (targetSlot[lIdx] == -1)
 			{
@@ -1453,7 +1480,7 @@ void FlowFieldEngine::rebuildIntraClusterEdges(HpaLayer &layer, uint8_t loco, in
 			}
 		}
 
-		const AbstractNode &srcNode = layer.nodes[clusterNodes[srcIdx]];
+		const AbstractNode &srcNode = layer.nodes[work.nodes[srcIdx]];
 		const uint8_t startLocal = static_cast<uint8_t>((srcNode.y - y0) * kClusterSize + (srcNode.x - x0));
 		dist[startLocal] = 0;
 		minClr[startLocal] = srcNode.clearance;
@@ -1537,10 +1564,11 @@ void FlowFieldEngine::rebuildIntraClusterEdges(HpaLayer &layer, uint8_t loco, in
 
 			if (targetSlot[currLocal] != -1)
 			{
-				const int32_t dstNodeId = clusterNodes[targetSlot[currLocal]];
-				const int32_t srcNodeId = clusterNodes[srcIdx];
-				layer.nodes[srcNodeId].edges.push_back({ dstNodeId, dist[currLocal], minClr[currLocal], 0 });
-				layer.nodes[dstNodeId].edges.push_back({ srcNodeId, dist[currLocal], minClr[currLocal], 0 });
+				ClusterWay &way = work.ways[work.wayCount++];
+				way.from = static_cast<uint8_t>(srcIdx);
+				way.to = static_cast<uint8_t>(targetSlot[currLocal]);
+				way.minClearance = minClr[currLocal];
+				way.cost = dist[currLocal];
 				--remainingTargets;
 				if (remainingTargets == 0)
 					break;
@@ -1637,7 +1665,6 @@ Bool FlowFieldEngine::findClusterCorridor(
 		return TRUE;
 	}
 
-	settleHpaLayer(loco);
 	const HpaLayer &layer = hpaLayers_[loco];
 	const int32_t nodeCount = static_cast<int32_t>(layer.nodes.size());
 	if (nodeCount == 0)

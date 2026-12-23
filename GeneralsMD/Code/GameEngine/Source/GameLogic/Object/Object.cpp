@@ -2157,8 +2157,10 @@ Bool Object::isUnknownTo( Int playerIndex ) const
 	if( getTemplate()->isKindOf( KINDOF_ALWAYS_VISIBLE ) )
 		return FALSE;
 
-	if( Object_isPlanHiddenFrom( testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ), getConstructionPercent(),
-															 ThePlayerList->getNthPlayer( playerIndex )->getRelationship( getTeam() ) ) )
+	// whose it is, a map lookup, matters to a building going up alone, and the AI asks this of every gun on the map
+	const Bool underConstruction = testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION );
+	if( underConstruction && Object_isPlanHiddenFrom( underConstruction, getConstructionPercent(),
+																										ThePlayerList->getNthPlayer( playerIndex )->getRelationship( getTeam() ) ) )
 		return TRUE;
 
 	// carried inside something, the same as getShroudedStatus answers

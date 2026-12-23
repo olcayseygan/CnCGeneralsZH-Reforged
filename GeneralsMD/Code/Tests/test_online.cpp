@@ -1351,6 +1351,67 @@ TEST(online_adapter_quick_match_reveal_waits_for_game_start)
 	CHECK( kim.hasRating && kim.rating == 31 );
 }
 
+/* The accept step: qm.ready opens it with what it says about the match, qm.accept answers it once, and
+	 qm.ready.state counts.  A qm.status ends it with its reason, qm.matched with the reveal. */
+TEST(online_adapter_quick_match_is_accepted_by_both)
+{
+	AdapterRig rig;
+	rig.login();
+	CHECK_EQ( OnlineHelloLine( 1, 2, "4.1.0" ).getInt( "accept" ), 1ll );
+	OnlineMatchReady ready;
+	CHECK( !OnlineGetMatchReady( ready ) );
+	const char *readyLine = "{\"t\":\"qm.ready\",\"match\":\"r1\",\"acceptMs\":20000,\"chance\":0.52,\"gap\":14,\"ping\":31,\"speed\":100,\"speedAsk\":150}";
+
+	rig.feed( readyLine );
+	CHECK( rig.peerResponses().empty() );
+	CHECK( OnlineGetMatchReady( ready ) );
+	CHECK( ready.leftMs > 19000 && ready.leftMs <= 20000 && ready.lengthMs == 20000 );
+	CHECK( ready.chance > 0.51f && ready.chance < 0.53f );
+	CHECK( ready.gap == 14 && ready.ping == 31 && ready.theirPing == -1 );
+	CHECK( ready.speed == 100 && ready.speedAsk == 150 && ready.speedWait == 0 );
+	CHECK( ready.accepted == 0 && !ready.answered );
+
+	rig.sent.clear();
+	OnlineAnswerMatchReady( TRUE, FALSE, TRUE );
+	OnlineAnswerMatchReady( FALSE, FALSE, FALSE );		// the first one counts
+	CHECK_EQ( rig.sent.size(), (size_t)1 );
+	if (rig.sent.size() == 1)
+	{
+		CHECK_STR( rig.sentType( 0 ).c_str(), "qm.accept" );
+		CHECK_STR( rig.sent[0].getString( "match" ).c_str(), "r1" );
+		CHECK( rig.sent[0].getInt( "ok" ) == 1 && rig.sent[0].getInt( "again", -1 ) == 0 && rig.sent[0].getInt( "speedOk" ) == 1 );
+	}
+	rig.feed( "{\"t\":\"qm.ready.state\",\"match\":\"other\",\"accepted\":2}" );
+	CHECK( OnlineGetMatchReady( ready ) && ready.accepted == 0 && ready.answered );
+	rig.feed( "{\"t\":\"qm.ready.state\",\"match\":\"r1\",\"accepted\":1}" );
+	CHECK( OnlineGetMatchReady( ready ) && ready.accepted == 1 );
+	// sent again with the time left: the same box, our answer kept
+	rig.feed( "{\"t\":\"qm.ready\",\"match\":\"r1\",\"acceptMs\":9000,\"chance\":0.52,\"speed\":100}" );
+	CHECK( OnlineGetMatchReady( ready ) && ready.answered && ready.accepted == 1 && ready.lengthMs == 20000 && ready.leftMs <= 9000 );
+
+	// both in: the reveal takes over, with the settled speed and nothing left to ask
+	rig.feed( "{\"t\":\"qm.matched\",\"match\":\"r1\",\"seed\":1,\"mapIdx\":0,\"nicks\":[\"Tank\",\"Kim\"],\"ids\":[7,9],\"vips\":[1,2],"
+		"\"speed\":150,\"revealMs\":3000}" );
+	CHECK( !OnlineGetMatchReady( ready ) );
+	OnlineMatchReveal rev;
+	CHECK( OnlineGetMatchReveal( rev ) && rev.speed == 150 && rev.speedAsk == 0 && rev.speedWait == 0 );
+
+	// the other one did not take the next: the search goes on and says why, once
+	rig.feed( "{\"t\":\"qm.ready\",\"match\":\"r2\",\"acceptMs\":20000,\"chance\":0.5,\"speed\":100,\"speedWait\":150}" );
+	CHECK( OnlineGetMatchReady( ready ) && !ready.answered && ready.accepted == 0 && ready.speedWait == 150 );
+	rig.feed( "{\"t\":\"qm.status\",\"status\":\"searching\",\"pool\":1,\"ready\":\"declined\"}" );
+	CHECK( !OnlineGetMatchReady( ready ) );
+	CHECK_STR( OnlineTakeReadyEnd().str(), "declined" );
+	CHECK( OnlineTakeReadyEnd().isEmpty() );
+	std::vector<PeerResponse> r = rig.peerResponses();
+	CHECK( r.size() == 1 && r[0].qmStatus.status == QM_WORKING );
+	rig.feed( "{\"t\":\"qm.ready\",\"match\":\"r3\",\"acceptMs\":20000,\"chance\":0.5}" );
+	rig.feed( "{\"t\":\"qm.status\",\"status\":\"left\",\"pool\":0,\"ready\":\"timeout\"}" );
+	CHECK_STR( OnlineTakeReadyEnd().str(), "timeout" );
+	r = rig.peerResponses();
+	CHECK( r.size() == 1 && r[0].qmStatus.status == QM_STOPPED );
+}
+
 /* The match speed: qm.join carries the pick; an old server's qm.matched
 	 plays 100; the faster pick waits on the ask with no reveal, qm.speed settles it and game.start plays it;
 	 the asked one answers with qm.speedok; Play vs AI plays ai.ready's echo, 100 when there is none. */

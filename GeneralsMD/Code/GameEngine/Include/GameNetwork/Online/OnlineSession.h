@@ -310,6 +310,14 @@ struct OnlineSession
 	Int skinsState;				///< OnlineSkinsState of the last skins.get or skins.set
 	std::string skinsError;	///< the last skins.err's code
 
+	// a Quick Match both players are asked to accept: OnlineGetMatchReady
+	OnlineMessage ready;		///< the qm.ready, empty for none
+	long long readyMs;			///< when it arrived, OnlineNowMs
+	long long readyLengthMs;	///< the whole step, the acceptMs of its first qm.ready
+	Int readyAccepted;			///< how many took it, from qm.ready.state
+	Bool readyAnswered;			///< we did
+	std::string readyEnd;		///< why it ended without a match, not yet taken: OnlineTakeReadyEnd
+
 	// a Quick Match between qm.matched and its game.start
 	OnlineMessage reveal;
 	Bool revealing;

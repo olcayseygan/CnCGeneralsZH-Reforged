@@ -636,7 +636,52 @@ void OnlineAnswerSpeedAsk( Bool ok )
 	DEBUG_LOG(("ONLINE SPEED ANSWER match=%s ok=%d\n", s.reveal.getString( "match" ).c_str(), ok ? 1 : 0));
 }
 
-static const char *const HISTORY_MODES[] = { "all", "qm", "ai" };		// by OnlineHistoryMode
+Bool OnlineGetMatchReady( OnlineMatchReady &out )
+{
+	const OnlineSession &s = OnlineSession::get();
+	out.match = s.ready.getString( "match" ).c_str();
+	if (out.match.isEmpty())
+		return FALSE;
+	const long long left = s.ready.getInt( "acceptMs" ) - (OnlineNowMs() - s.readyMs);
+	out.leftMs = (Int)max( 0ll, min( left, s.readyLengthMs ) );
+	out.lengthMs = (Int)s.readyLengthMs;
+	out.chance = (Real)s.ready.getNumber( "chance" );
+	out.gap = (Int)s.ready.getInt( "gap", -1 );
+	out.ping = (Int)s.ready.getInt( "ping", -1 );
+	out.theirPing = (Int)s.ready.getInt( "theirPing", -1 );
+	out.speed = OnlineMatchSpeed( s.ready.getInt( "speed", RETAIL_GAME_SPEED_PERCENT ) );
+	out.speedAsk = s.ready.has( "speedAsk" ) ? OnlineMatchSpeed( s.ready.getInt( "speedAsk" ) ) : 0;
+	out.speedWait = s.ready.has( "speedWait" ) ? OnlineMatchSpeed( s.ready.getInt( "speedWait" ) ) : 0;
+	out.accepted = s.readyAccepted;
+	out.answered = s.readyAnswered;
+	return TRUE;
+}
+
+void OnlineAnswerMatchReady( Bool ok, Bool again, Bool speedOk )
+{
+	OnlineSession &s = OnlineSession::get();
+	const std::string match = s.ready.getString( "match" );
+	if (match.empty() || s.readyAnswered)
+		return;
+	OnlineMessage m;
+	m.setString( "t", "qm.accept" ).setString( "match", match ).setInt( "ok", ok ? 1 : 0 ).setInt( "again", again ? 1 : 0 );
+	m.setInt( "speedOk", speedOk ? 1 : 0 );
+	s.send( m );
+	s.readyAnswered = TRUE;
+	if (!ok && !again)
+		s.qmLeaveSent = TRUE;		// the left that answers is ours, as a qm.leave's
+	DEBUG_LOG(("ONLINE READY ANSWER match=%s ok=%d again=%d speedOk=%d\n", match.c_str(), ok ? 1 : 0, again ? 1 : 0, speedOk ? 1 : 0));
+}
+
+AsciiString OnlineTakeReadyEnd( void )
+{
+	OnlineSession &s = OnlineSession::get();
+	const AsciiString why = s.readyEnd.c_str();
+	s.readyEnd.clear();
+	return why;
+}
+
+static const char *const HISTORY_MODES[] ={ "all", "qm", "ai" };		// by OnlineHistoryMode
 
 // a mode's name as OnlineHistoryMode, -1 for one this build does not know
 static Int historyMode( const std::string &name )

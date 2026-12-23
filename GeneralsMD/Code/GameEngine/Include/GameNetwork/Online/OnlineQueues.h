@@ -336,6 +336,31 @@ void OnlineAnswerSpeedAsk( Bool ok );
 /// a speed off the wire: one of PLAYER_GAME_SPEED_PERCENTS, anything else (or none) retail's 100
 Int OnlineMatchSpeed( long long percent );
 
+/* The step before the reveal, from a server that has it: qm.ready puts the pairing to both players, says how
+	 good a match it is and names neither the opponent nor the map, and nothing starts until both took it.
+	 OnlineGetMatchReady reads the one open, FALSE with none.  Any qm.status ends it, as does qm.matched, which
+	 then carries the settled speed and asks no more.
+	 OnlineAnswerMatchReady is qm.accept, once a match: ok, with speedOk for the faster speed asked for; or a
+	 decline, which leaves the queue unless again starts a new search.  OnlineTakeReadyEnd gives the reason the
+	 step ended without a match, once: "declined" while the search goes on (the other player did not take it),
+	 "timeout" or "declined-self" when it is over for us, empty for none. */
+struct OnlineMatchReady
+{
+	AsciiString match;
+	Int leftMs;								///< until silence counts as a decline, never below 0
+	Int lengthMs;							///< the whole step
+	Real chance;							///< the local player's win chance, 0 to 1
+	Int gap;									///< Elo between the two, -1 unknown
+	Int ping, theirPing;			///< each one's to the server, -1 unknown
+	Int speed;								///< as qm.matched's three, before the answer
+	Int speedAsk, speedWait;
+	Int accepted;							///< how many of the two took it
+	Bool answered;						///< we did
+};
+Bool OnlineGetMatchReady( OnlineMatchReady &out );
+void OnlineAnswerMatchReady( Bool ok, Bool again, Bool speedOk );
+AsciiString OnlineTakeReadyEnd( void );
+
 /* The band of win chances the search accepts now, from the last qm.status's window: chanceLo and
 	 chanceHi in percentage points, 0 to 100 (45 to 55 at join, 30 to 70 at the widest), not ratings and
 	 not the reveal's 0-to-1 chance.  nextMs is the milliseconds left to the next widening, counted down

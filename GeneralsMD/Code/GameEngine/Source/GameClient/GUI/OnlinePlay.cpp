@@ -495,13 +495,17 @@ static UnsignedInt s_revealSerial = 0;
 static UnsignedInt s_revealStarted = 0;	///< when the reveal was shown
 static UnsignedInt s_revealEnds = 0;		///< when the server's game.start is due
 static OnlineMatchReveal s_reveal;
+static OnlineMatchReady s_ready;				///< the match both players are asked to accept, while s_readyShown
+static Bool s_readyShown = FALSE;
+static AsciiString s_readyMatch;				///< the match the box last opened for
+static Bool s_speedTaken = FALSE;				///< its check box: the faster speed the other one picked
 static const PoolMap *revealMap( void );
 
 static void endSearch( void )
 {
 	s_searchSince = 0;
 	s_stopPending = FALSE;
-	s_revealShown = FALSE;
+	s_revealShown = s_readyShown = FALSE;
 }
 
 static void startSearch( void )
@@ -602,6 +606,23 @@ static void speedAskTick( void )
 }
 
 static void openOver( void );
+static void closeBar( void );
+
+/// the match the server asks both players to take, before either hears who the other is
+static void updateReady( void )
+{
+	s_readyShown = OnlineGetMatchReady( s_ready );
+	if (!s_readyShown)
+		return;
+	openOver();
+	if (s_readyMatch == s_ready.match)
+		return;
+	s_readyMatch = s_ready.match;
+	s_speedTaken = FALSE;
+	closeBar();
+	AudioEventRTS ready( "GUICommunicatorIncoming" );
+	TheAudio->addAudioEvent( &ready );
+}
 
 /// the opponent as the server announces him: each reveal is shown once, one stopped or cancelled is not shown again
 static void updateReveal( void )
@@ -688,6 +709,7 @@ static void launchMatched( const PeerResponse &resp )
 
 Bool onlinePlayTake( const PeerResponse &resp )
 {
+	enum { OTHER_LEFT_MS = 6000 };
 	if (resp.peerResponseType != PeerResponse::PEERRESPONSE_QUICKMATCHSTATUS)
 		return FALSE;
 	switch (resp.qmStatus.status)
@@ -702,6 +724,8 @@ Bool onlinePlayTake( const PeerResponse &resp )
 			// a searching status still in flight when our stop went out does not bring the search back
 			if (!s_searchSince && !s_stopPending)
 				s_searchSince = max( 1u, Clock_Milliseconds() );
+			if (OnlineTakeReadyEnd() == "declined")
+				note( TheGameText->fetch( "GUI:ReadyOtherLeft" ), OTHER_LEFT_MS );
 			break;
 		case QM_COULDNOTFINDBOT:
 			// the server would not queue us.  The abandon lock counts down on PLAY, and maintenance has its own words: the
@@ -713,6 +737,8 @@ Bool onlinePlayTake( const PeerResponse &resp )
 		case QM_STOPPED:
 			OnlineShowMaintenanceRefusal();		// maintenance took us out of the queue, unasked
 			endSearch();
+			if (OnlineTakeReadyEnd() == "timeout")
+				GSMessageBoxOk( TheGameText->fetch( "GUI:ReadyTitle" ), TheGameText->fetch( "GUI:ReadyMissed" ) );
 			break;
 		case QM_MATCHED:
 			launchMatched( resp );
@@ -841,6 +867,29 @@ static void pressStop( Int )
 		stopSearch();
 	else
 		OnlineLeaveTeamAIQueue();
+}
+
+static void pressAccept( Int )
+{
+	OnlineAnswerMatchReady( TRUE, FALSE, s_speedTaken );
+}
+
+static void pressDecline( Int )
+{
+	OnlineAnswerMatchReady( FALSE, FALSE, FALSE );
+	endSearch();
+	s_stopPending = TRUE;
+}
+
+static void pressAgain( Int )
+{
+	OnlineAnswerMatchReady( FALSE, TRUE, FALSE );
+	s_searchSince = max( 1u, Clock_Milliseconds() );
+}
+
+static void pressSpeedTaken( Int )
+{
+	s_speedTaken = !s_speedTaken;
 }
 
 static void pressMode( Int mode )
@@ -1567,6 +1616,13 @@ static void drawSearchLine( GameWindow *pane, const IRegion2D &at )
 	homeWords( ranked ? TheGameText->fetch( "GUI:OnlineHubQuickMatchLead" ) : joined( TheGameText->fetch( "GUI:OnlineHubVsAITitle" ),
 		sizeText( OnlineGetTeamAIQueue() ) ), homeFont( UIStyle::MENU_TEXT_BODY, TRUE ), text.lo.x, first, UIStyle::INK, HOME_LEFT,
 		room - clock - homePx( 12.0f ) );
+	if (!s_note.isEmpty())
+	{
+		const std::vector<UnicodeString> &lines = homeLines( s_note, hint, room, 2 );
+		for (size_t i = 0; i < lines.size(); ++i)
+			homeWords( lines[ i ], hint, text.lo.x, homeIn( at, 0, 54.0f + 22.0f * i, 0, 0 ).lo.y, UIStyle::GOLD );
+		return;
+	}
 	UnicodeString picks = joined( armyName( ranked ? s_searchArmy : s_army ), GameSpeedText( ranked ? s_rankedSpeed : s_computerSpeed ) );
 	AsciiString name, city;
 	Int ms = -1;
@@ -1576,11 +1632,6 @@ static void drawSearchLine( GameWindow *pane, const IRegion2D &at )
 
 	Real chanceLo = 0.0f, chanceHi = 0.0f;
 	Int nextMs = -1;
-	if (!s_note.isEmpty())
-	{
-		homeWords( s_note, hint, text.lo.x, third, UIStyle::GOLD, HOME_LEFT, room );
-		return;
-	}
 	if (!ranked || !OnlineGetQuickMatchChanceWindow( chanceLo, chanceHi, nextMs ))
 		return;
 	const Int lo = REAL_TO_INT( chanceLo + 0.5f ), hi = REAL_TO_INT( chanceHi + 0.5f );
@@ -1865,7 +1916,8 @@ static void drawFound( const IRegion2D &pane )
 
 	const IRegion2D between = homeIn( box, SEAT + 10, 0, WIDE - SEAT - 10, SEAT_TALL );
 	const Int centre = ( between.lo.x + between.hi.x ) / 2, room = between.hi.x - between.lo.x;
-	homeCapitals( TheGameText->fetch( "GUI:QMFound" ), centre, homeIn( box, 0, 24, 0, 0 ).lo.y, UIStyle::ACTIVE, HOME_CENTRE, room );
+	homeWords( UIStyle::capitals( TheGameText->fetch( "GUI:QMFound" ) ), homeFont( UIStyle::MENU_TEXT_BOX_TITLE, TRUE ), centre,
+		homeIn( box, 0, -36, 0, 0 ).lo.y, UIStyle::INK, HOME_CENTRE );
 	homeWords( TheGameText->fetch( "GUI:QMVs" ), homeFont( VS_TEXT, TRUE ), centre, homeIn( box, 0, 78, 0, 0 ).lo.y, UIStyle::INK, HOME_CENTRE );
 	if (s_reveal.hasChance)
 	{
@@ -1906,13 +1958,126 @@ static void drawFound( const IRegion2D &pane )
 		clock.hi.x - clock.lo.x - 2 * homePx( 24.0f ) );
 }
 
+/// the word for a win chance in percent: the closer to even the better the match
+static const char *matchQuality( Int chance )
+{
+	enum { EVEN = 50, GOOD_OFF = 5, FAIR_OFF = 10 };
+	const Int off = abs( chance - EVEN );
+	return off <= GOOD_OFF ? "GUI:ReadyGood" : off <= FAIR_OFF ? "GUI:ReadyFair" : "GUI:ReadyPoor";
+}
+
+static UnicodeString pingText( Int ms )
+{
+	UnicodeString text( u"\x2013" );
+	if (ms >= 0)
+		text.format( u"%d ms", ms );
+	return text;
+}
+
+static UnicodeString numberText( Int number )
+{
+	UnicodeString text( u"\x2013" );
+	if (number >= 0)
+		text.format( u"%d", number );
+	return text;
+}
+
+/// how good the match is, and nothing of who or where: nobody declines a person or a map
+static void drawReady( GameWindow *window, const IRegion2D &pane )
+{
+	enum { WIDE = 720, TALL = 508, ASK_TALL = 46, PAD = 32, HEAD = 82, ACCEPT_TEXT = 40, WAIT_TEXT = 20, KEY_TEXT = 16, LAMP = 14, FIGURE = 24,
+		KEY_TALL = 48, TOUCH_KEY_TALL = 70, KEY_FOOT = 18, KEY_GAP = 12, CHECK = 24 };
+	const Bool touch = TouchUI_enabled();
+	const Int keyTall = touch ? TOUCH_KEY_TALL : KEY_TALL, tall = TALL + ( s_ready.speedAsk ? ASK_TALL : 0 ) + keyTall - KEY_TALL;
+	const IRegion2D box = centred( pane, WIDE, tall ), ground = touch ? pane : box;
+	homeFill( ground, GameMakeColor( 8, 12, 18, 236 ) );
+	if (!touch)
+		UIStyle::litEdge( ground, UIStyle::EDGE );
+	const Int centre = ( box.lo.x + box.hi.x ) / 2;
+	const IRegion2D inner = homeIn( box, PAD, 0, WIDE - PAD, 0 );
+	homeWords( UIStyle::capitals( TheGameText->fetch( "GUI:ReadyTitle" ) ), homeFont( UIStyle::MENU_TEXT_BOX_TITLE, TRUE ), centre,
+		homeIn( box, 0, 41, 0, 0 ).lo.y, UIStyle::INK, HOME_CENTRE, inner.hi.x - inner.lo.x );
+	UIStyle::litLine( ground.lo.x, homeIn( box, 0, HEAD, 0, 0 ).lo.y, ground.hi.x - ground.lo.x, 1, UIStyle::FRAME );
+	GameFont *body = homeFont( UIStyle::MENU_TEXT_BODY ), *strong = homeFont( UIStyle::MENU_TEXT_BODY, TRUE );
+	homeWords( joined( TheGameText->fetch( "GUI:OnlineHubQuickMatchLead" ), UIStyle::onlineServerLine() ), body, centre, homeIn( box, 0, 114, 0, 0 ).lo.y,
+		UIStyle::MUTED, HOME_CENTRE, inner.hi.x - inner.lo.x );
+
+	const Bool open = !s_ready.answered;
+	homeMainKey( window, homeIn( box, 140, 138, 580, 226 ), open ? UIStyle::capitals( TheGameText->fetch( "GUI:Accept" ) ) : TheGameText->fetch( "GUI:ReadyWaiting" ),
+		UnicodeString::TheEmptyString, pressAccept, open, open, open ? ACCEPT_TEXT : WAIT_TEXT );
+	IRegion2D time = homeIn( box, 140, 238, 580, 242 );
+	homeFill( time, UIStyle::FRAME );
+	time.hi.x = time.lo.x + REAL_TO_INT( ( time.hi.x - time.lo.x ) * ( s_ready.leftMs / (Real)max( 1, s_ready.lengthMs ) ) );
+	homeFill( time, UIStyle::EDGE_LIT );
+	const Int accepted = homeIn( box, 0, 264, 0, 0 ).lo.y;
+	Int x = homeIn( box, 140, 0, 0, 0 ).lo.x;
+	for (Int player = 0; player < 2; ++player)
+	{
+		IRegion2D lamp;
+		lamp.lo.x = x;
+		lamp.lo.y = accepted - homePx( (Real)LAMP ) / 2;
+		lamp.hi.x = x + homePx( (Real)LAMP );
+		lamp.hi.y = lamp.lo.y + homePx( (Real)LAMP );
+		homeFill( lamp, player < s_ready.accepted ? UIStyle::ACTIVE : GameMakeColor( 0, 0, 0, 170 ) );
+		homeEdge( lamp, player < s_ready.accepted ? UIStyle::ACTIVE : UIStyle::FRAME );
+		x = lamp.hi.x + homePx( 6.0f );
+	}
+	UnicodeString words;
+	words.format( TheGameText->fetch( "GUI:ReadyAccepted" ), s_ready.accepted );
+	homeWords( words, homeFont( UIStyle::MENU_TEXT_HINT ), x + homePx( 4.0f ), accepted, UIStyle::INK );
+	homeWords( clockText( ( s_ready.leftMs + MILLISECONDS - 1 ) / MILLISECONDS ), strong, homeIn( box, 580, 0, 0, 0 ).lo.x, accepted, UIStyle::INK, HOME_RIGHT );
+
+	const Int chance = REAL_TO_INT( s_ready.chance * 100.0f + 0.5f ), quality = homeIn( box, 0, 322, 0, 0 ).lo.y;
+	UIStyle::litLine( inner.lo.x, homeIn( box, 0, 296, 0, 0 ).lo.y, inner.hi.x - inner.lo.x, 1, UIStyle::FRAME );
+	x = inner.lo.x + homeCapitals( TheGameText->fetch( "GUI:ReadyQuality" ), inner.lo.x, quality, UIStyle::ACTIVE ) + homePx( 12.0f );
+	homeWords( TheGameText->fetch( matchQuality( chance ) ), strong, x, quality, UIStyle::INK );
+	UnicodeString speed = GameSpeedText( s_speedTaken ? s_ready.speedAsk : s_ready.speed );
+	if (s_ready.speedWait)
+		speed.format( u"%s / %s", GameSpeedText( s_ready.speed ).str(), GameSpeedText( s_ready.speedWait ).str() );
+	const struct { Int left; const char *head; UnicodeString value; } facts[] = { { PAD, "GUI:QMChance", UIStyle::percentText( chance ) },
+		{ 184, "GUI:ReadyGap", numberText( s_ready.gap ) }, { 310, "GUI:ReadyYourPing", pingText( s_ready.ping ) },
+		{ 440, "GUI:ReadyTheirPing", pingText( s_ready.theirPing ) }, { 584, "GUI:OnlineSpeedLabel", speed } };
+	for (size_t i = 0; i < ARRAY_SIZE( facts ); ++i)
+	{
+		const Int next = i + 1 < ARRAY_SIZE( facts ) ? facts[ i + 1 ].left - 10 : WIDE - 8;
+		const IRegion2D cell = homeIn( box, (Real)facts[ i ].left, 360, (Real)next, 390 );
+		homeCapitals( TheGameText->fetch( facts[ i ].head ), cell.lo.x, cell.lo.y, UIStyle::MUTED, HOME_LEFT, cell.hi.x - cell.lo.x );
+		homeWords( facts[ i ].value, homeFont( FIGURE, TRUE ), cell.lo.x, cell.hi.y, UIStyle::INK, HOME_LEFT, cell.hi.x - cell.lo.x );
+	}
+	if (s_ready.speedAsk)
+	{
+		const IRegion2D row = homeIn( box, PAD, touch ? 402.0f : 412.0f, WIDE - PAD, touch ? 474.0f : 448.0f );
+		IRegion2D tick = row;
+		tick.hi.x = tick.lo.x + homePx( (Real)CHECK );
+		tick.lo.y = middleOf( row ) - homePx( (Real)CHECK ) / 2;
+		tick.hi.y = tick.lo.y + homePx( (Real)CHECK );
+		homeFill( tick, GameMakeColor( 0, 0, 0, 170 ) );
+		homeEdge( tick, s_speedTaken ? UIStyle::ACTIVE : open && homeHovered( window, row ) ? UIStyle::EDGE_LIT : UIStyle::FRAME );
+		if (s_speedTaken)
+			homeMark( tick, HOME_MARK_YES, UIStyle::ACTIVE );
+		words.format( TheGameText->fetch( "GUI:ReadySpeed" ), GameSpeedText( s_ready.speedAsk ).str() );
+		homeWords( words, body, tick.hi.x + homePx( 12.0f ), middleOf( row ), UIStyle::INK, HOME_LEFT, row.hi.x - tick.hi.x - homePx( 12.0f ) );
+		if (open)
+			homeCell( window, row, pressSpeedTaken );
+	}
+	const Real foot = (Real)( tall - KEY_FOOT ), half = ( WIDE - 2 * PAD - KEY_GAP ) / 2.0f;
+	UIStyle::litLine( ground.lo.x, homeIn( box, 0, foot - keyTall - KEY_FOOT, 0, 0 ).lo.y, ground.hi.x - ground.lo.x, 1, UIStyle::FRAME );
+	homeKey( window, homeIn( box, PAD, foot - keyTall, PAD + half, foot ), UIStyle::capitals( TheGameText->fetch( "GUI:ReadyDecline" ) ), pressDecline, 0, open,
+		KEY_TEXT );
+	homeKey( window, homeIn( box, WIDE - PAD - half, foot - keyTall, WIDE - PAD, foot ), UIStyle::capitals( TheGameText->fetch( "GUI:ReadyAgain" ) ), pressAgain, 0,
+		open, KEY_TEXT );
+}
+
 static void drawOver( GameWindow *window, WinInstanceData *instData )
 {
 	const IRegion2D pane = homePaneBegin( window );
 	TheDisplay->drawBackdropBlur( pane.lo.x, pane.lo.y, pane.hi.x, pane.hi.y );
 	homeFill( pane, GameMakeColor( 0, 0, 0, OVER_DARK ) );
 	homeCell( window, pane, NULL );
-	drawFound( pane );
+	if (s_readyShown)
+		drawReady( window, pane );
+	else
+		drawFound( pane );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1963,10 +2128,14 @@ static void place( GameWindow *window, const IRegion2D &at )
 
 static GameWinInputFunc s_overPaneInput = NULL;
 
-/// no key reaches the page under it
+/// no key reaches the page under it.  Enter accepts a match, pressed anew: one held down from a chat line does not
 static WindowMsgHandledType overInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
 {
-	return msg == GWM_CHAR ? MSG_HANDLED : s_overPaneInput( window, msg, mData1, mData2 );
+	if (msg != GWM_CHAR)
+		return s_overPaneInput( window, msg, mData1, mData2 );
+	if (s_readyShown && mData1 == KEY_ENTER && BitTest( mData2, KEY_STATE_DOWN ) && !BitTest( mData2, KEY_STATE_AUTOREPEAT ))
+		pressAccept( 0 );
+	return MSG_HANDLED;
 }
 
 static void openOver( void )
@@ -2070,9 +2239,10 @@ void onlinePlayTick( void )
 	if (TheShell->isAnimFinished())
 	{
 		updateComputer();
+		updateReady();
 		updateReveal();
 	}
-	if (!s_revealShown)
+	if (!s_revealShown && !s_readyShown)
 		closeOver();
 	if (s_openAsked >= 0 && !pageBusy() && TheShell->isAnimFinished())
 	{

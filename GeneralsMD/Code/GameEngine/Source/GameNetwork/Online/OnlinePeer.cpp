@@ -235,6 +235,11 @@ void OnlineSession::forgetAccount()
 	qmWindow.clear();
 	qmWindowMs = 0;
 	qmLeaveSent = FALSE;
+	ready.clear();
+	readyMs = readyLengthMs = 0;
+	readyAccepted = 0;
+	readyAnswered = FALSE;
+	readyEnd.clear();
 	revealing = FALSE;
 	aiState = ONLINE_AI_IDLE;		// a match the server never hears the end of, it settles itself
 	aiReady.clear();
@@ -368,6 +373,7 @@ OnlineMessage OnlineHelloLine( UnsignedInt exe, UnsignedInt ini, const char *ver
 	hello.setInt( "files", 1 );		// the install files' hashes come before the login (OnlineSession::sendFiles)
 	hello.setInt( "notice", 1 );	// the server's notices and maintenance, after the welcome and on every change
 	hello.setInt( "speedask", 1 );	// a Quick Match's faster pick may be put to us (qm.matched speedAsk)
+	hello.setInt( "accept", 1 );		// a Quick Match pairing is put to us first (qm.ready)
 	hello.setInt( "friends", 1 );		// friends, presence and invites; a server that has them echoes it in the welcome
 	hello.setInt( "teamai", 1 );		// Team vs AI: a party by invite, ai.team.ask and a team's ai.ready; echoed the same way
 	// the platform the lobbies mark before our nick; the server relays it as "plat" on our cards, an older one drops it
@@ -1269,6 +1275,8 @@ void OnlineSession::dispatch( const OnlineMessage &m )
 		const Bool qmLeaving = qmLeaveSent;
 		if (st == "left")
 			qmLeaveSent = FALSE;
+		ready.clear();		// one of the two did not take the match, or its claim failed: no box is open past this
+		readyEnd = m.getString( "ready" );
 		if (revealing)
 		{
 			// the opponent dropped in the reveal (searching again), or we left: nothing starts
@@ -1304,8 +1312,31 @@ void OnlineSession::dispatch( const OnlineMessage &m )
 		}
 		peerResponse( r );
 	}
+	else if (t == "qm.ready")
+	{
+		// a pairing put to both players before either hears who the other is.  A box this client lost is sent
+		// again, with the time left in acceptMs
+		if (m.getString( "match" ) != ready.getString( "match" ))
+		{
+			readyLengthMs = m.getInt( "acceptMs" );
+			readyAccepted = 0;
+			readyAnswered = FALSE;
+		}
+		ready = m;
+		readyMs = OnlineNowMs();
+		readyEnd.clear();
+		DEBUG_LOG(("ONLINE READY match=%s acceptMs=%d speed=%d ask=%d wait=%d\n", m.getString( "match" ).c_str(),
+			(Int)m.getInt( "acceptMs" ), (Int)m.getInt( "speed", 100 ), (Int)m.getInt( "speedAsk" ), (Int)m.getInt( "speedWait" )));
+	}
+	else if (t == "qm.ready.state")
+	{
+		if (m.getString( "match" ) == ready.getString( "match" ))
+			readyAccepted = (Int)m.getInt( "accepted" );
+		DEBUG_LOG(("ONLINE READY STATE match=%s accepted=%d\n", m.getString( "match" ).c_str(), (Int)m.getInt( "accepted" )));
+	}
 	else if (t == "qm.matched")
 	{
+		ready.clear();
 		matchId = m.getString( "match" );
 		quickMatch = matchId;		// the one match whose replay may go up, claimed by the recording it starts
 		qmWindow.clear();				// the search is over
@@ -1944,6 +1975,7 @@ void OnlinePeerQueue::addRequest( const PeerRequest& req )
 	case PeerRequest::PEERREQUEST_STOPQUICKMATCH:
 		// a reveal ends with our leaving, whatever the server's qm.status says on its way back
 		s.revealing = FALSE;
+		s.ready.clear();
 		s.quickMatch.clear();
 		s.qmLeaveSent = TRUE;		// the qm.status{left} that answers is ours, not maintenance closing the queue
 		m.setString( "t", "qm.leave" );

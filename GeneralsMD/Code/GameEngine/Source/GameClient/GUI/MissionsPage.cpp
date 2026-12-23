@@ -56,6 +56,7 @@ enum { TEXT_TAB = HOME_TAB_TEXT };
 enum MissionSide { SIDE_USA, SIDE_CHINA, SIDE_GLA, MISSION_SIDES };
 static const char *const SIDES[ MISSION_SIDES ] = { "USA", "China", "GLA" };
 static const char *const SIDE_WORDS[ MISSION_SIDES ] = { "GUI:USA", "GUI:CHINA_Caps", "GUI:GLA" };
+static const char *const SIDE_ARMIES[ MISSION_SIDES ] = { "FactionAmerica", "FactionChina", "FactionGLA" };
 static const Color SIDE_TINTS[ MISSION_SIDES ] = { GameMakeColor( 10, 18, 46, 255 ), GameMakeColor( 48, 11, 9, 255 ), GameMakeColor( 10, 34, 14, 255 ) };
 
 enum MissionGroup { GROUP_ZERO_HOUR, GROUP_GENERALS, GROUP_CHALLENGE, MISSION_GROUPS };
@@ -168,6 +169,16 @@ static Int sideOf( const GeneralPersona &persona )
 {
 	const PlayerTemplate *army = armyOf( persona );
 	return army ? sideOf( army->getBaseSide() ) : SIDE_USA;
+}
+
+Int coopArmy( const GameInfo &game )
+{
+	if (game.getCoopKind() == GameInfo::COOP_KIND_CHALLENGE)		// retail's set, as the match itself reads it
+		return ThePlayerTemplateStore->getTemplateNumByName(
+			TheChallengeGenerals->getRetailGenerals()[ min( game.getCoopGeneral(), NUM_GENERALS - 1 ) ].getPlayerTemplateName() );
+	const AsciiString name = game.getCoopCampaign();
+	const Campaign *campaign = TheCampaignManager->findCampaign( name );
+	return ThePlayerTemplateStore->getTemplateNumByName( SIDE_ARMIES[ sideOf( campaign ? campaign->getSide() : name ) ] );
 }
 
 static Bool isOneOf( WideChar character, const char *characters )

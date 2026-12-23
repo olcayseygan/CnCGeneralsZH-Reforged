@@ -26989,6 +26989,10 @@ GUI:LanConnect
 "ПОДКЛЮЧИТЬСЯ"
 END
 
+GUI:LanHostByAddress
+"СОЗДАТЬ ПО IP"
+END
+
 GUI:SoloSavedGames
 "Сохранения"
 END

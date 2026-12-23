@@ -25969,6 +25969,10 @@ GUI:LanConnect
 "اتصال"
 END
 
+GUI:LanHostByAddress
+"استضافة عبر IP"
+END
+
 GUI:SoloSavedGames
 "الألعاب المحفوظة"
 END

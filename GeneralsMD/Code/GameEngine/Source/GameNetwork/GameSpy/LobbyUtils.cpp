@@ -62,6 +62,7 @@
 #include "GameClient/MapUtil.h"
 #include "GameClient/MessageBox.h"
 #include "GameClient/Mouse.h"
+#include "GameClient/OnlineHome.h"
 #include "GameNetwork/GameSpyOverlay.h"
 #include "GameNetwork/GameInfo.h"
 
@@ -672,31 +673,29 @@ static void drawPicture( const LobbyPicked &game, const IRegion2D &box )
 
 void LobbyDrawPicked( const LobbyPicked &game, Int left, Int top, Int right, Int bottom )
 {
+	// a phone's words stand 34 apart, so the seats that do not fit are the head's count alone
+	enum { PICTURE_TOP = 38, PICTURE_FOOT = 188, NAME_AT = 210, GROUND_AT = 244, SEATS_AT = 264, PITCH = 34 };
 	UnicodeString count;
 	count.format( u"%d / %d", game.seated, game.seats );
 	LobbyDrawSection( TheGameText->fetch( "GUI:LobbyPickedGame" ), count, left, top, right, 10 );
 	Int slot = LOBBY_TEXT_PICKED + 1;
 
-	drawPicture( game, LobbyBoardRect( left + 6, top + 38, right - 6, top + 302 ) );
-	const Int nameY = top + 327, seatsTop = top + 404, wordsWidth = bx( right ) - bx( left );
-	drawFitted( slot++, game.name, UIStyle::MENU_TEXT_ROW_FIGURE, FALSE, bx( left ), by( nameY ), wordsWidth, UIStyle::INK );
-	drawFitted( slot++, game.map, UIStyle::MENU_TEXT_BODY, FALSE, bx( left ), by( nameY + 28 ), wordsWidth, UIStyle::INK );
-	drawFitted( slot++, game.line, UIStyle::MENU_TEXT_HINT, FALSE, bx( left ), by( nameY + 52 ), wordsWidth, UIStyle::MUTED );
+	drawPicture( game, LobbyBoardRect( left + 6, top + PICTURE_TOP, right - 6, top + PICTURE_FOOT ) );
+	const Int seatsTop = top + SEATS_AT, wordsWidth = bx( right ) - bx( left );
+	drawFitted( slot++, game.name, UIStyle::MENU_TEXT_ROW_FIGURE, FALSE, bx( left ), by( top + NAME_AT ), wordsWidth, UIStyle::INK );
+	drawFitted( slot++, homeJoined( game.map, game.line ), UIStyle::MENU_TEXT_HINT, FALSE, bx( left ), by( top + GROUND_AT ), wordsWidth, UIStyle::MUTED );
 
-	// the seats down to bottom, 28 a row or tighter to fit, and the line under them
-	const Int lineHeight = 26;
-	const Int room = max( 0, bottom - seatsTop - lineHeight );
-	Int shown = min( game.seatCount, room / 18 );
-	const Int pitch = shown > 0 ? min( 28, room / shown ) : 28;
+	const Int open = game.seats - game.seated;
+	const Int shown = max( 0, min( game.seatCount, ( bottom - seatsTop ) / PITCH - ( open > 0 ? 1 : 0 ) ) );
 	for (Int i = 0; i < shown; ++i)
 	{
 		const LobbySeat &seat = game.seat[ i ];
-		const Int top1080 = seatsTop + i * pitch;
-		const IRegion2D r = LobbyBoardRect( left, top1080, right, top1080 + pitch );
+		const Int top1080 = seatsTop + i * PITCH;
+		const IRegion2D r = LobbyBoardRect( left, top1080, right, top1080 + PITCH );
 		const Int middle = ( r.lo.y + r.hi.y ) / 2;
 		if (i % 2)
 			TheDisplay->drawFillRect( r.lo.x, r.lo.y, r.hi.x - r.lo.x, r.hi.y - r.lo.y, GameMakeColor( 255, 255, 255, 7 ) );
-		const Int bar = UIStyle::px( pitch - 8.0f );
+		const Int bar = UIStyle::px( PITCH - 8.0f );
 		TheDisplay->drawFillRect( bx( left + 4 ), middle - bar / 2, max( 2, UIStyle::px( 3.0f ) ), bar,
 			seat.known ? seat.color : UIStyle::MUTED );
 		if (seat.portrait)
@@ -712,10 +711,9 @@ void LobbyDrawPicked( const LobbyPicked &game, Int left, Int top, Int right, Int
 			UIStyle::MUTED );
 		LobbyDrawWords( slot++, seat.record, UIStyle::MENU_TEXT_HINT, FALSE, bx( right - 8 ), middle, UIStyle::INK, TRUE );
 	}
-	const Int lineMiddle = by( seatsTop + shown * pitch + lineHeight / 2 );
-	const Int open = game.seats - game.seated;
 	if (open > 0)
 	{
+		const Int lineMiddle = by( seatsTop + shown * PITCH + PITCH / 2 );
 		UnicodeString words;
 		words.format( TheGameText->fetch( "GUI:LobbyOpenSeats" ), open );
 		LobbyDrawWords( LOBBY_TEXT_PICKED + 46, words, UIStyle::MENU_TEXT_HINT, FALSE, bx( left + 52 ), lineMiddle, UIStyle::ACTIVE );

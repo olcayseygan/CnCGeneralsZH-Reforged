@@ -37,6 +37,7 @@
 #include "GameNetwork/GUIUtil.h"
 
 class Campaign;
+class GameInfo;
 class GameWindow;
 class Image;
 class Mission;
@@ -92,6 +93,8 @@ Int missionCount( Campaign *campaign );
 Bool missionsInstalled( const char *campaign );
 /// a Challenge general the data can play
 Bool missionsGeneralPlayable( Int general );
+/// the player template both play in a co-op room: the general's, or the one of the campaign's side; -1 where the data has none
+Int coopArmy( const GameInfo &game );
 
 /// the title and the picture the page gives a mission.  FALSE, with neither touched, for one whose title nobody knows: a
 /// mod's own campaign

@@ -26989,6 +26989,10 @@ GUI:LanConnect
 "З'ЄДНАТИСЯ"
 END
 
+GUI:LanHostByAddress
+"СТВОРИТИ ЗА IP"
+END
+
 GUI:SoloSavedGames
 "Збереження"
 END

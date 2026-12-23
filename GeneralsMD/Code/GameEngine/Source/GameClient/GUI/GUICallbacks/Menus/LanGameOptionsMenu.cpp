@@ -230,7 +230,7 @@ NameKeyType listboxChatWindowLanGameID = NAMEKEY_INVALID;
 WindowLayout *mapSelectLayout = NULL;
 
 // The seat rows ------------------------------------------------------------------------------
-/* The layout has sixteen rows and the room seats MAX_SLOTS (lobbyroom_layout.py).  The room look orders the
+/* The phone's layout has sixteen rows and the room seats MAX_SLOTS.  The room look orders the
 	seats and says which its window shows; s_lanRows points the seat arrays above at the rows that show them
 	(LobbySeatRows), so every handler below still goes by seat.  A row that changes seat is filled for its new
 	one: its player list, colours, armies and teams, the boxes the player may not touch greyed. */
@@ -1787,8 +1787,8 @@ WindowMsgHandledType LanGameOptionsMenuSystem( GameWindow *window, UnsignedInt m
 		//-------------------------------------------------------------------------------------------------
 		case GCM_SELECTED:
 			{
-				// a row being filled for the seat it now shows selects its own entries; none of that is a pick
-				if (LANbuttonPushed || s_lanBinding)
+				// a room being built and a row being filled for the seat it now shows select their own entries; none of that is a pick
+				if (LANbuttonPushed || s_lanBinding || s_isIniting)
 					break;
 				GameWindow *control = (GameWindow *)mData1;
 				Int controlID = control->winGetWindowId();

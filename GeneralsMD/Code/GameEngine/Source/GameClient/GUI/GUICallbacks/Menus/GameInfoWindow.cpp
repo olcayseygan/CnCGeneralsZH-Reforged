@@ -135,7 +135,7 @@ static void drawPickedGame( GameWindow *window, WinInstanceData * )
 			seat.portrait = UIStyle::factionPortrait( fact );
 		}
 	}
-	LobbyDrawPicked( game, 1334, 130, 1860, 742 );
+	LobbyDrawPicked( game, 1334, 180, 1860, 596 );
 }
 // PUBLIC FUNCTIONS ///////////////////////////////////////////////////////////////////////////////
 

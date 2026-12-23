@@ -26030,6 +26030,10 @@ GUI:LanConnect
 "BAĞLAN"
 END
 
+GUI:LanHostByAddress
+"IP İLE KUR"
+END
+
 GUI:SoloSavedGames
 "Kayıtlı oyunlar"
 END

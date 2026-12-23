@@ -25493,6 +25493,10 @@ GUI:LanConnect
 "VERBINDEN"
 END
 
+GUI:LanHostByAddress
+"PER IP HOSTEN"
+END
+
 GUI:SoloSavedGames
 "Spielstände"
 END

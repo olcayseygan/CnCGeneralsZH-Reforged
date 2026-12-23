@@ -623,8 +623,7 @@ static void drawByAddress( const OnlineBoard &board )
 	if (hasSome)
 		homeCell( board.pane, open, pressAddresses );
 	homeKey( board.pane, board.at( INNER_LEFT, KEY_TOP, CONNECT_END, KEY_FOOT ), TheGameText->fetch( "GUI:LanConnect" ), pressConnect, 0, TRUE, HOME_TAB_TEXT );
-	homeKey( board.pane, board.at( HOST_LEFT, KEY_TOP, INNER_RIGHT, KEY_FOOT ), UIStyle::capitals( TheGameText->fetch( "GUI:Host" ) ), pressHostDirect, 0, TRUE,
-		HOME_TAB_TEXT );
+	homeKey( board.pane, board.at( HOST_LEFT, KEY_TOP, INNER_RIGHT, KEY_FOOT ), TheGameText->fetch( "GUI:LanHostByAddress" ), pressHostDirect, 0, TRUE, HOME_TAB_TEXT );
 }
 
 /// over the people, from the field up

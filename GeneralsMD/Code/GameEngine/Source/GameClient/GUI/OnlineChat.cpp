@@ -34,6 +34,7 @@
 #include "GameClient/GameWindow.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/LanguageFilter.h"
+#include "GameClient/MissionsPage.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/OnlineChat.h"
 #include "GameClient/OnlineHome.h"
@@ -850,7 +851,7 @@ static const Image *faceOf( const OnlinePartyMember &person )
 	{
 		const GameSlot *slot = lanRoom()->getConstSlot( seat );
 		if (slot->isHuman() && (Int)slot->getIP() == person.id)
-			return homeArmyPortrait( slot->getPlayerTemplate() );
+			return homeArmyPortrait( lanRoom()->getCoopKind() > 0 ? coopArmy( *lanRoom() ) : slot->getPlayerTemplate() );
 	}
 	return NULL;
 }

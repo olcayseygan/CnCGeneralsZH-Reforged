@@ -27005,6 +27005,10 @@ GUI:LanConnect
 "CONNEXION"
 END
 
+GUI:LanHostByAddress
+"HÉBERGER (IP)"
+END
+
 GUI:SoloSavedGames
 "Parties sauvées"
 END

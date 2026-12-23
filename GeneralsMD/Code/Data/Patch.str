@@ -11900,6 +11900,10 @@ GUI:LanConnect
 "CONNECT"
 END
 
+GUI:LanHostByAddress
+"HOST BY IP"
+END
+
 GUI:SoloSavedGames
 "Saved games"
 END

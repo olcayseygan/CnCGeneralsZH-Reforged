@@ -38,6 +38,7 @@
 #include "GameClient/Image.h"
 #include "GameClient/MapPicker.h"
 #include "GameClient/MapUtil.h"
+#include "GameClient/MissionsPage.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/OnlineHome.h"
 #include "GameClient/RoomPanel.h"
@@ -888,15 +889,15 @@ static void drawSeat( const IRegion2D &row, Int seat )
 	if (opened || ( answers && homeHovered( s_pane, row ) ))
 		homeEdge( row, opened ? UIStyle::ACTIVE : UIStyle::EDGE_LIT );
 	homeFill( { row.lo, { row.lo.x + homePx( (Real)STRIPE ), row.hi.y } }, homeSeatColor( slot.getColor() ) );
-	if (!isCoop())
-		drawArmy( slot.getPlayerTemplate(), homeIn( row, FACE_LEFT, 1, FACE_RIGHT, SEAT_TALL - 1 ) );
+	const Int playerTemplate = isCoop() ? coopArmy( *s_facts.game ) : slot.getPlayerTemplate();
+	drawArmy( playerTemplate, homeIn( row, FACE_LEFT, 1, FACE_RIGHT, SEAT_TALL - 1 ) );
 	if (answers)
 		homeCell( s_pane, row, pressSeat, seat );
 
 	const Int middle = middleOf( row ), right = row.hi.x;
 	Int left = xIn( row, WORDS_AT ), clears = COMPUTER_CLEARS;
 	GameFont *body = homeFont( UIStyle::MENU_TEXT_BODY, TRUE );
-	UnicodeString army = isCoop() ? UnicodeString::TheEmptyString : armyWords( slot.getPlayerTemplate() );
+	UnicodeString army = armyWords( playerTemplate );
 	if (slot.isHuman())
 	{
 		clears = s_facts.isSkirmish || s_facts.isListed ? (Int)COMPUTER_CLEARS : (Int)NAME_CLEARS;

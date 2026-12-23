@@ -122,7 +122,7 @@ static Bool standTabs( Int left, Int room, Int text, Bool isShortened )
 /// nearer the keys, the server's words leaving first the city and then the count
 static void fitTabs( void )
 {
-	enum { TABS_LEFT = 440, SERVER_ROOM = 250, TITLE_GAP = 32, SERVER_LEAST = 100, LEAST_TEXT = 14 };
+	enum { TABS_LEFT = 440, SERVER_ROOM = 250, TITLE_GAP = 32, SERVER_LEAST = 112, LEAST_TEXT = 14 };
 	const Int drawnLeft = homeRect( TABS_LEFT, 0, 0, 0 ).lo.x, nearLeft = min( drawnLeft, homeTitleRight() + homeHeadPx( TITLE_GAP ) );
 	const Int nearRoom = s_gear.lo.x - homeHeadPx( SERVER_LEAST ) - nearLeft;
 	for (Int text = HOME_TAB_TEXT; text >= LEAST_TEXT; --text)

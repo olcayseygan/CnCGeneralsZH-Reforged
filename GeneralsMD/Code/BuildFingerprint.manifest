@@ -1436,8 +1436,9 @@ Data/Window/Menus/RCGameDetailsMenu.wnd
 Data/Window/Menus/RCLocalPlayerMenu.wnd
 Data/Window/Menus/RCNoProfileMenu.wnd
 Data/Window/Menus/RCNonBuddiesMenu.wnd
-Data/Window/Menus/ReplayMenu.wnd
+Data/Window/Menus/ReplayMenuTouch.wnd
 Data/Window/Menus/SaveLoad.wnd
+Data/Window/Menus/SaveLoadTouch.wnd
 Data/Window/Menus/SkirmishGameOptionsMenu.wnd
 Data/Window/Menus/SkirmishGameOptionsMenuTouch.wnd
 Data/Window/Menus/SkirmishMapSelectMenu.wnd
@@ -2448,6 +2449,7 @@ GameEngine/Source/GameClient/GUI/Shell/ShellMenuScheme.cpp
 GameEngine/Source/GameClient/GUI/SoloHome.cpp
 GameEngine/Source/GameClient/GUI/SoloLan.cpp
 GameEngine/Source/GameClient/GUI/SoloMissions.cpp
+GameEngine/Source/GameClient/GUI/SoloSaved.cpp
 GameEngine/Source/GameClient/GUI/SoloShell.cpp
 GameEngine/Source/GameClient/GUI/SoloSkirmish.cpp
 GameEngine/Source/GameClient/GUI/TouchUI.cpp

@@ -471,8 +471,7 @@ KEYS = ["GUI:HintEscNoEnterYes", "GUI:HintEscEnterNo", "GUI:HintEscCancelEnterYe
 
 # laid out in dp by their code in touch mode (TouchBox.h, SinglePlayerParts.h): no Touch master for these
 TOUCH_BY_CODE = ["MessageBox", "QuitMessageBox", "QuitMenu", "QuitNoSave", "DisconnectScreen",
-                 "EstablishConnectionsScreen", "DownloadMenu", "PopupReplay", "PopupSaveLoad",
-                 "ChallengeMenu", "ReplayMenu", "SaveLoad"]
+                 "EstablishConnectionsScreen", "DownloadMenu", "PopupReplay", "PopupSaveLoad", "ChallengeMenu"]
 
 # the phone's masters this script writes beside the desktop one: name -> (builder, the box)
 TOUCH_FORMS = {"WOLBuddyOverlay": (lambda l: build_friends(l, True), FRIENDS_TOUCH_BOX)}

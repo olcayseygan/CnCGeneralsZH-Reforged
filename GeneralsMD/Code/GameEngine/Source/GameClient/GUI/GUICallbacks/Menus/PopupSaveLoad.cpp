@@ -1036,6 +1036,11 @@ Bool LoadSaveFromShell( const AvailableGameInfo &save )
 	return TRUE;
 }
 
+void DeleteSaveGame( const AsciiString &file )
+{
+	zh_remove( TheGameState->getFilePathInSaveDirectory( file ).str() );
+}
+
 // ------------------------------------------------------------------------------------------------
 /** Close the save/load menu */
 // ------------------------------------------------------------------------------------------------
@@ -1329,11 +1334,7 @@ WindowMsgHandledType SaveLoadMenuSystem( GameWindow *window, UnsignedInt msg,
 				if( takeConfirm( picked ) && controlID == buttonDeleteConfirm )
 				{
 
-					// construct path to filename
-					AsciiString filepath = TheGameState->getFilePathInSaveDirectory(picked.filename);
-
-					// delete the file
-					zh_remove( filepath.str() );
+					DeleteSaveGame( picked.filename );
 
 					// repopulate the listbox
 					TheGameState->populateSaveGameListbox( listboxGames, currentLayoutType );

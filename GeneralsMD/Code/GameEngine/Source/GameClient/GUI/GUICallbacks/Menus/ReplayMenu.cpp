@@ -375,7 +375,7 @@ UnicodeString GetReplayFilenameFromListbox(GameWindow *listbox, Int index)
 //-------------------------------------------------------------------------------------------------
 static void readReplaySeats( const GameInfo &info, const RecorderClass::ReplayHeader &header, ReplayRowInfo &row )
 {
-	Int recorder = header.localPlayerIndex;
+	Int recorder = header.localPlayerIndex, people = 0;
 	std::vector< Int > teams;
 	for (Int i = 0; i < MAX_SLOTS; ++i)
 	{
@@ -384,6 +384,7 @@ static void readReplaySeats( const GameInfo &info, const RecorderClass::ReplayHe
 			continue;
 		if (recorder < 0 && slot->isHuman())
 			recorder = i;
+		people += slot->isHuman();
 		ReplaySeatInfo seat;
 		seat.name = slot->isAI() ? SlotStateName( slot->getState(), slot->getAIRating() ) : slot->getName();
 		const MultiplayerColorDefinition *colour = slot->getColor() >= 0 ? TheMultiplayerSettings->getColor( slot->getColor() ) : NULL;
@@ -396,6 +397,7 @@ static void readReplaySeats( const GameInfo &info, const RecorderClass::ReplayHe
 		row.seats.push_back( seat );
 		teams.push_back( seat.team );
 	}
+	row.multiplayer = people > 1;		// the header has a local player for a skirmish too
 	// computer seats that share a level's name are numbered
 	for (size_t a = 0; a < row.seats.size(); ++a)
 	{
@@ -477,7 +479,6 @@ static Bool readReplay( const AsciiString &file, ReplayRowInfo &row )
 		header.exeCRC == TheGlobalData->m_exeCRC && header.iniCRC == TheGlobalData->m_iniCRC );
 	row.seconds = (Int)( header.endTime - header.startTime );
 	row.speedPercent = header.gameSpeedPercent > 0 ? header.gameSpeedPercent : RETAIL_GAME_SPEED_PERCENT;
-	row.multiplayer = header.localPlayerIndex >= 0;
 	row.quitEarly = header.quitEarly;
 	row.desync = header.desyncGame;
 	row.sortKey = ( ( ( ( (Int64)header.timeVal.wYear * 13 + header.timeVal.wMonth ) * 32 + header.timeVal.wDay ) * 24

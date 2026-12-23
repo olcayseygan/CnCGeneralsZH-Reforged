@@ -558,6 +558,7 @@ Int SaveGameAge( const SaveGameInfo &save );
 UnicodeString SaveGameCampaign( const SaveGameInfo &save );
 /// from a menu, in place of the shell; a save this build cannot load says so and FALSE
 Bool LoadSaveFromShell( const AvailableGameInfo &save );
+void DeleteSaveGame( const AsciiString &file );
 
 /// the details of a row of a list PopulateReplayFileListbox filled, NULL for none
 const ReplayRowInfo *GetReplayRowInfo( GameWindow *listbox, Int row );

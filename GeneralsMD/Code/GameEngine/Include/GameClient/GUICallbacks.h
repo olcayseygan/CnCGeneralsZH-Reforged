@@ -69,6 +69,9 @@ extern void SoloMissionsShutdown( WindowLayout *layout, void *userData );
 extern void SoloLanInit( WindowLayout *layout, void *userData );
 extern void SoloLanUpdate( WindowLayout *layout, void *userData );
 extern void SoloLanShutdown( WindowLayout *layout, void *userData );
+extern void SoloSavedInit( WindowLayout *layout, void *userData );
+extern void SoloSavedUpdate( WindowLayout *layout, void *userData );
+extern void SoloSavedShutdown( WindowLayout *layout, void *userData );
 
 // Single Player Menu -----------------------------------------------------------------------------
 extern void SinglePlayerMenuInit( WindowLayout *layout, void *userData );

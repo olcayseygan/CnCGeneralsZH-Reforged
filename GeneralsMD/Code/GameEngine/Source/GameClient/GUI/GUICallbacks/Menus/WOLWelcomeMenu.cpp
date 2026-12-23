@@ -80,6 +80,7 @@
 #include "GameClient/OnlinePass.h"
 #include "GameClient/OnlinePlay.h"
 #include "GameClient/OnlineRoom.h"
+#include "GameClient/SoloShell.h"
 #include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
 
@@ -2032,7 +2033,10 @@ static void leaveForMainMenu( Int replays )
 	logOut();
 	buttonPushed = TRUE;
 	if (replays)
-		nextScreen = "Menus/ReplayMenu.wnd";
+	{
+		soloShowReplays();
+		nextScreen = TouchUI_enabled() ? "Menus/ReplayMenu.wnd" : "Menus/SaveLoad.wnd";
+	}
 	TheShell->pop();
 }
 

@@ -78,6 +78,8 @@ The campaigns of both games and the Generals Challenge stand on one page too. A 
 
 The LAN is one page as well. Whoever is on your network stands on the left, the open games with their map and free seats in the middle, and the chat under them. Click a game and the bar on the right shows who sits in it before you go in. Making or joining one keeps you on that page and gives you the room the online game has, with its map picker, rules and presets. A game that does not show up can be joined by typing its host's address, and the addresses you used last are kept in a list there. A mission for two starts from the Missions page now, which has a key that opens it on the LAN.
 
+Saved games and replays share the last page. Pick one and the bar on the right shows its map, how long it ran and who played, so you no longer guess from a file name. You can search either list by name or map, and the main key loads the save or plays the replay. A replay from an older version is marked in the list and asks before it plays, since it may not end the way it did; a save from one cannot be loaded, and says so before you try. Delete asks first as well, and a replay can still be copied to your desktop.
+
 If you play with the menu battle turned off, Escape now works in the menus from the start.
 
 Phones keep their own menus for now.

@@ -74,5 +74,7 @@ UnicodeString soloOpponents( const GameInfo &game );
 const Image *soloSavePicture( const AvailableGameInfo &save );
 /// "Zero Hour USA · 3 / 5", or Skirmish
 UnicodeString soloSaveLine( const SaveGameInfo &save );
+/// the Saved page's next opening is on the replays (SoloSaved.cpp)
+void soloShowReplays( void );
 
 #endif // _SOLO_SHELL_H_

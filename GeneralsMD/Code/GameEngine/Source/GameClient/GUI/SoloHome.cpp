@@ -158,6 +158,7 @@ static void goMissions( Int )
 
 static void goReplays( Int )
 {
+	soloShowReplays();
 	soloGo( UIStyle::SOLO_TAB_SAVED );
 }
 

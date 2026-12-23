@@ -1506,6 +1506,8 @@ static Bool drawDrawableInJob( Drawable *draw, void *view )
 {
 	if (!draw->canDrawInJob())
 		return FALSE;
+	// the frame's own guard is the main thread's alone, and which units are drawn differs by seat
+	Thing::CachePeek drawingLeavesNoCache;
 	drawDrawable( draw, view );
 	return TRUE;
 }

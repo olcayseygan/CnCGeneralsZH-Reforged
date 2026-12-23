@@ -1301,11 +1301,13 @@ bool MeshClass::Cast_Ray(RayCollisionTestClass & raytest)
 	} else if (!Model->Get_Flag(MeshGeometryClass::SKIN)) {
 			// Most of a model's meshes lie off the ray, and one test of the sphere says so where every
 			// triangle would.  A skin's vertices sit in its bones' spaces and a turned mesh's sphere has
-			// turned with it, so neither is asked.
+			// turned with it, so neither is asked.  A drawable's Scale is in the transform alone, not in the
+			// sphere's radius.
 			const float SPHERE_SLACK = 1.001f;	// what the transforms round away
 			const SphereClass & sphere = Get_Bounding_Sphere();
 			const float reach = sphere.Radius * SPHERE_SLACK;
-			if ((raytest.Ray.Find_Point_Closest_To(sphere.Center) - sphere.Center).Length2() > reach * reach) {
+			const float reach2 = reach * reach * world.Get_X_Vector().Length2();
+			if ((raytest.Ray.Find_Point_Closest_To(sphere.Center) - sphere.Center).Length2() > reach2) {
 				return false;
 			}
 	}

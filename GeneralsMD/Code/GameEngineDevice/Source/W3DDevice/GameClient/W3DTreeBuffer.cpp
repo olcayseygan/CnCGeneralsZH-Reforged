@@ -503,10 +503,14 @@ void W3DTreeBuffer::cull(const CameraClass * camera, const CameraClass *sunCamer
 	UnsignedByte need[MAX_TREES];
 	/* In dense woods the sun's box wants more trees than the buffers hold.  A tree that comes into the box
 		 then only takes the room of another, so it waits until the camera has gone somewhere: one shaken by
-		 explosions swung the box to and fro, and a battle filled the buffers again on every other picture. */
+		 explosions swung the box to and fro, and a battle filled the buffers again on every other picture.
+		 A tree on the screen that found no room waits the same way. */
 	const Real CAMERA_HAS_MOVED = 50.0f;
-	const Bool sunMayAsk = !m_lastFillLeftSomeOut
-		|| (camera_matrix.Get_Translation() - m_lastFillCameraPos).Length2() > sqr(CAMERA_HAS_MOVED);
+	const Real COS_CAMERA_HAS_TURNED = 0.98f;	// 11 degrees, which swings the view as far at 250 units
+	const Bool cameraWentSomewhere =
+		(camera_matrix.Get_Translation() - m_lastFillCamera.Get_Translation()).Length2() > sqr(CAMERA_HAS_MOVED)
+		|| Vector3::Dot_Product(camera_matrix.Get_Z_Vector(), m_lastFillCamera.Get_Z_Vector()) < COS_CAMERA_HAS_TURNED;
+	const Bool sunMayAsk = !m_lastFillLeftSomeOut || cameraWentSomewhere;
 	Int wanted = 0;
 	Int inBuffers = 0;
 	Bool refill = m_anythingChanged;
@@ -528,7 +532,10 @@ void W3DTreeBuffer::cull(const CameraClass * camera, const CameraClass *sunCamer
 		}
 		wanted += need[curTree] != NEED_NONE;
 		inBuffers += tree.visible;
-		refill = refill || (!tree.visible && (need[curTree] == NEED_SCREEN || (need[curTree] == NEED_SUN && sunMayAsk)));
+		if (need[curTree] == NEED_SCREEN)
+			refill = refill || !tree.visible || (tree.bufferNdx < 0 && cameraWentSomewhere);
+		else if (need[curTree] == NEED_SUN)
+			refill = refill || (!tree.visible && sunMayAsk);
 	}
 	refill = refill || inBuffers > 2 * wanted + MOST_SPARE_TREES;
 
@@ -541,7 +548,7 @@ void W3DTreeBuffer::cull(const CameraClass * camera, const CameraClass *sunCamer
 		Int roomVertices = (MAX_BUFFERS - 1) * MAX_TREE_VERTEX;
 		Int roomIndices = (MAX_BUFFERS - 1) * MAX_TREE_INDEX;
 		m_lastFillLeftSomeOut = FALSE;
-		m_lastFillCameraPos = camera_matrix.Get_Translation();
+		m_lastFillCamera = camera_matrix;
 		for (Int round=NEED_SCREEN; round>NEED_NONE; round--) {
 			for (curTree=0; curTree<m_numTrees; curTree++) {
 				if (need[curTree] != round)

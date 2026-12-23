@@ -324,7 +324,7 @@ private:
 	Int m_sunCullTrees = 0;
 	Bool m_sunCullValid = FALSE;
 	Bool m_lastFillLeftSomeOut = FALSE;	///< the sun's box or its margin wanted more trees than the buffers hold
-	Vector3 m_lastFillCameraPos = Vector3(0.0f, 0.0f, 0.0f);
+	Matrix3D m_lastFillCamera = Matrix3D(true);
 	Bool m_movedSinceCull = FALSE;	///< a tree moved since the last full cull (a sinking one's sort key moves)
 	std::vector<Int> m_movedTrees;	///< the trees with moved set, in the order stepTrees moved them
 	IDirect3DPixelShader9 *	m_dwTreePixelShader;	///<D3D pixel shader

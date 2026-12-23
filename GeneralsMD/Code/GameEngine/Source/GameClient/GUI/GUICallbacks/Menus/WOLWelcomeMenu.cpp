@@ -202,11 +202,6 @@ static void shutdownComplete( WindowLayout *layout )
 
 }  // end if
 
-static UnicodeString fromServer( const AsciiString &text )
-{
-	return UnicodeString( MultiByteToWideCharSingleLine( text.str() ).c_str() );
-}
-
 /// GameSpy's player count headed the message of the day; the home's head has the server's own
 void HandleNumPlayersOnline( Int numPlayersOnline )
 {
@@ -376,8 +371,8 @@ static void drawMyCard( GameWindow *window, WinInstanceData *instData )
 
 	const IRegion2D text = homeIn( pane, 128, 0, 344, 0 );
 	const Int room = text.hi.x - text.lo.x;
-	homeWords( fromServer( TheGameSpyInfo->getLocalName() ), homeFont( UIStyle::MENU_TEXT_ROW_FIGURE, TRUE ), text.lo.x,
-		homeIn( pane, 0, 30, 0, 0 ).lo.y, UIStyle::INK, HOME_LEFT, room, TRUE );
+	const HomeName name = homeName( TheGameSpyInfo->getLocalName(), UIStyle::MENU_TEXT_ROW_FIGURE, TRUE, text.lo.x,
+		homeIn( pane, 0, 30, 0, 0 ).lo.y, UIStyle::INK, HOME_LEFT, room, UIStyle::MENU_TEXT_BODY );
 
 	UnicodeString presence = onlinePlaySearch();
 	if (s_cutOff)
@@ -386,9 +381,12 @@ static void drawMyCard( GameWindow *window, WinInstanceData *instData )
 		presence.format( TheGameText->fetch( "GUI:OnlineHubPartyOf" ), partySize() );
 	else if (presence.isEmpty())
 		presence = TheGameText->fetch( "Buddy:Online" );
-	const Int presenceMiddle = homeIn( pane, 0, 57, 0, 0 ).lo.y, dot = homePx( 18.0f );
+	const Int presenceMiddle = homeIn( pane, 0, 57, 0, 0 ).lo.y;
+	Int before = homePx( 18.0f );
 	homeDot( text.lo.x + homePx( 1.0f ), presenceMiddle, s_cutOff ? UIStyle::MUTED : UIStyle::ACTIVE );
-	homeWords( presence, homeFont( UIStyle::MENU_TEXT_HINT ), text.lo.x + dot, presenceMiddle, UIStyle::INK, HOME_LEFT, room - dot );
+	if (!name.lostTag.isEmpty())
+		before += homeWords( name.lostTag, homeFont( UIStyle::MENU_TEXT_HINT ), text.lo.x + before, presenceMiddle, UIStyle::MUTED ) + homePx( 10.0f );
+	homeWords( presence, homeFont( UIStyle::MENU_TEXT_HINT ), text.lo.x + before, presenceMiddle, UIStyle::INK, HOME_LEFT, room - before );
 
 	const Int figureMiddle = homeIn( pane, 0, 94, 0, 0 ).lo.y;
 	GameFont *figure = homeFont( UIStyle::MENU_TEXT_ROW_FIGURE, TRUE );
@@ -442,7 +440,7 @@ static void drawSeatBox( const IRegion2D &at, Bool hovered )
 /// the party of up to four Play vs AI takes, the local player gold, an empty seat a plus
 static void drawParty( GameWindow *window, WinInstanceData *instData )
 {
-	enum { SEAT_TOP = 44, SEAT_GAP = 8, NAME_BELOW = 20 };
+	enum { SEAT_TOP = 44, SEAT_GAP = 8, NAME_BELOW = 20, CLAN_SHADE = 34, CLAN_UP = 11 };
 	const IRegion2D pane = homePaneBegin( window );
 	homeBox( pane );
 	if (TheGameSpyInfo == NULL)
@@ -490,9 +488,18 @@ static void drawParty( GameWindow *window, WinInstanceData *instData )
 		{
 			const OnlinePartyMember &member = party[ seat ];
 			const Bool local = member.id == TheGameSpyInfo->getLocalProfileID();
+			const OnlineNickParts nick = OnlineSplitNick( member.nick );
 			homePortrait( homePlayerPortrait( member.id, member.nick ), at );
+			if (!nick.clan.isEmpty())		// a seat is too narrow for the whole name: the clan stands on the picture's foot
+			{
+				homeFade( homeIn( pane, left, SEAT_TOP + side - CLAN_SHADE, left + side, SEAT_TOP + side ), 0, 245, FALSE );
+				homeWords( nick.clan, homeFont( UIStyle::MENU_TEXT_LABEL ), centre, homeIn( pane, 0, SEAT_TOP + side - CLAN_UP, 0, 0 ).lo.y,
+					UIStyle::MUTED, HOME_CENTRE );
+			}
 			homeEdge( at, hovered ? UIStyle::EDGE_LIT : local ? UIStyle::GOLD : UIStyle::FRAME );
-			homeWords( fromServer( member.nick ), hint, centre, nameMiddle, local ? UIStyle::GOLD : UIStyle::INK, HOME_CENTRE, room, TRUE );
+			homeWords( nick.name, hint, centre, nameMiddle, local ? UIStyle::GOLD : UIStyle::INK, HOME_CENTRE, room, TRUE );
+			if (hovered)
+				TheMouse->setCursorTooltip( OnlineNickText( member.nick ) );
 		}
 		else
 		{
@@ -660,7 +667,7 @@ static void drawFriend( GameWindow *window, const IRegion2D &at, const OnlineFri
 	if (!words.isEmpty())
 		right -= homeWords( words, hint, right, middle, UIStyle::MUTED, HOME_RIGHT, ( right - left ) / 2 ) + gap;
 	const Color ink = row.presence == ONLINE_PRESENCE_OFFLINE && row.status == ONLINE_FRIEND_ACCEPTED ? UIStyle::MUTED : UIStyle::INK;
-	const Int name = left + homeWords( fromServer( row.nick ), homeFont( UIStyle::MENU_TEXT_BODY ), left, middle, ink, HOME_LEFT, right - left, TRUE );
+	const Int name = left + homeName( row.nick, UIStyle::MENU_TEXT_BODY, FALSE, left, middle, ink, HOME_LEFT, right - left ).width;
 	static const Real LEAST_ROOM_NAME = 60.0f;		// under it a name is a stub and dots
 	if (row.presence == ONLINE_PRESENCE_ROOM && right - name - gap > homePx( LEAST_ROOM_NAME ))
 		homeWords( row.roomName, hint, name + gap, middle, UIStyle::MUTED, HOME_LEFT, right - name - gap, TRUE );
@@ -1081,7 +1088,9 @@ static void drawLastMatch( const IRegion2D &pane, Real left, Real right, Real he
 	if (abs( (Int)( s_unitRecord.lastAt - s_lastMatchAt ) ) < SAME_MATCH_SECONDS)
 		end -= homeWords( builtLost( s_unitRecord.lastBuilt, s_unitRecord.lastLost ), hint, end, row.hi.y, UIStyle::INK, HOME_RIGHT ) + homePx( 12.0f );
 	const UnicodeString map = homeMapName( s_lastMatch.map );
-	const UnicodeString opponent = s_lastMatch.ai ? TheGameText->fetch( "GUI:OnlineHubVsAITitle" ) : fromServer( s_lastMatch.opponent );
+	UnicodeString opponent = s_lastMatch.ai ? TheGameText->fetch( "GUI:OnlineHubVsAITitle" ) : OnlineNickText( s_lastMatch.opponent );
+	if (!s_lastMatch.ai && homeWidth( joined( opponent, map ), hint ) > end - x)		// the tag goes before the map does
+		opponent = OnlineSplitNick( s_lastMatch.opponent ).name;
 	homeWords( opponent.isEmpty() ? map : joined( opponent, map ), hint, x, row.hi.y, UIStyle::MUTED, HOME_LEFT, max( 1, end - x ) );
 }
 
@@ -1276,8 +1285,8 @@ static void drawMatchCard( const IRegion2D &at, const OnlineRejoinable &seat )
 		const Int widest = line.hi.x - line.lo.x;
 		homePortrait( homePlayerPortrait( player.id, player.nick ),
 			homeIn( at, left, middle - face / 2, left + face, middle + face / 2 ) );
-		const Int wide = homeWords( fromServer( player.nick ), homeFont( UIStyle::MENU_TEXT_HINT, player.present ), line.lo.x, line.lo.y,
-			player.present ? UIStyle::INK : UIStyle::MUTED, HOME_LEFT, widest, TRUE );
+		const Int wide = homeName( player.nick, UIStyle::MENU_TEXT_HINT, player.present, line.lo.x, line.lo.y,
+			player.present ? UIStyle::INK : UIStyle::MUTED, HOME_LEFT, widest ).width;
 		const UnicodeString away = TheGameText->fetch( "GUI:OnlineRejoinAway" );
 		GameFont *label = homeFont( UIStyle::MENU_TEXT_LABEL );
 		if (!player.present && wide + homePx( 6.0f ) + homeWidth( away, label ) <= widest)
@@ -1344,7 +1353,7 @@ static void drawLadderCard( GameWindow *pane, const IRegion2D &at )
 		const Int elo = row.hasRating ? homeWords( UIStyle::ladderText( row.shown(), row.hasElo ), homeFont( UIStyle::MENU_TEXT_BODY, TRUE ),
 			text.hi.x, middle, UIStyle::INK, HOME_RIGHT ) : 0;
 		const Int name = portrait.hi.x + homePx( 12.0f );
-		homeWords( fromServer( row.nick ), body, name, middle, UIStyle::INK, HOME_LEFT, text.hi.x - elo - homePx( 12.0f ) - name, TRUE );
+		homeName( row.nick, UIStyle::MENU_TEXT_BODY, FALSE, name, middle, UIStyle::INK, HOME_LEFT, text.hi.x - elo - homePx( 12.0f ) - name );
 	}
 }
 

@@ -47,6 +47,7 @@
 #include "GameLogic/AI.h"
 #include "GameNetwork/GUIUtil.h"
 #include "GameNetwork/GameSpy/LobbyUtils.h"
+#include "GameNetwork/Online/OnlineQueues.h"
 #include "Lib/Clock.h"
 
 static const Int NO_TEAM = -1;
@@ -795,8 +796,8 @@ static void drawSeat( const IRegion2D &row, Int seat )
 			MapPickerDrawStar( left + homePx( (Real)STAR_AT ), yIn( row, NAME_AT - 1 ), homePx( 7.0f ), UIStyle::INK );
 			left += homePx( (Real)( STAR_AT + STAR_ROOM ) );
 		}
-		homeWords( slot.getName(), body, left, yIn( row, NAME_AT ), seat == mySeat() ? UIStyle::GOLD : UIStyle::INK, HOME_LEFT,
-			right - homePx( (Real)clears ) - left, TRUE );
+		homeName( OnlineNickBytes( slot.getName() ), UIStyle::MENU_TEXT_BODY, TRUE, left, yIn( row, NAME_AT ),
+			seat == mySeat() ? UIStyle::GOLD : UIStyle::INK, HOME_LEFT, right - homePx( (Real)clears ) - left, UIStyle::MENU_TEXT_HINT );
 	}
 	else
 	{

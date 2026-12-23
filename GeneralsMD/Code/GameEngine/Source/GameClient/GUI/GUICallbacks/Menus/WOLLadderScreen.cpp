@@ -44,6 +44,7 @@
 #include "GameClient/DisplayStringManager.h"
 #include "GameClient/GameFont.h"
 #include "GameClient/Image.h"
+#include "GameClient/OnlineHome.h"
 #include "GameClient/OnlinePlay.h"
 #include "GameClient/OnlineSelfLayout.h"
 #include "GameClient/TankSkin.h"
@@ -169,7 +170,7 @@ static UnicodeString capsFit( const char *key, Int room )
 // data changes and drawn every frame by drawPanel, the master's WindowLadder draw, after the head.
 // The keys, the ladder's rows and the skins page's units, looks and filters are buttons over it.
 //-------------------------------------------------------------------------------------------------
-enum PieceKind { PIECE_FILL, PIECE_LINE, PIECE_IMAGE, PIECE_WORDS, PIECE_CAPS, PIECE_BOX, PIECE_ROW, PIECE_LIT, PIECE_CARET };
+enum PieceKind { PIECE_FILL, PIECE_LINE, PIECE_IMAGE, PIECE_WORDS, PIECE_CAPS, PIECE_BOX, PIECE_ROW, PIECE_LIT, PIECE_CARET, PIECE_NICK };
 struct Piece
 {
 	PieceKind kind;
@@ -180,6 +181,7 @@ struct Piece
 	Int state;								///< PIECE_ROW: a UIStyle::RowState
 	Bool zebra;
 	UnicodeString text;				///< PIECE_CAPS
+	AsciiString nick;					///< PIECE_NICK, its state the size at 1080
 };
 static std::vector<Piece> s_pieces;
 
@@ -291,6 +293,24 @@ static Int addCaps( const UnicodeString &text, Int x, Int y, Int band, Color col
 	return width;
 }
 
+/// a player's shown name centred on the band
+static void addNick( const AsciiString &nick, Int text1080, Bool bold, Int x, Int y, Int widest, Int band )
+{
+	Piece &piece = addPiece( PIECE_NICK, x, y, widest, band, UIStyle::INK );
+	piece.nick = nick;
+	piece.state = text1080;
+	piece.zebra = bold;
+}
+
+/// drawn at the page's own text sizes, which on a phone are not the home's panes'
+static void drawNick( const Piece &piece )
+{
+	homeStandOn( TRUE );
+	const Int em = UIStyle::menuTextPixels( piece.state, TheDisplay->getWidth(), TheDisplay->getHeight() );
+	homeName( piece.nick, REAL_TO_INT( homeUnits( em ) + 0.5f ), piece.zebra, piece.x, piece.y + piece.height / 2, piece.color, HOME_LEFT, piece.width );
+	homeStandOn( FALSE );
+}
+
 /// a section head in a box: ACTIVE capitals 16 in and 16 down
 static void addSection( const char *key, Real left, Real top, Real right )
 {
@@ -321,6 +341,7 @@ static void drawPanel( GameWindow *window, WinInstanceData *instData )
 			case PIECE_BOX:		UIStyle::onlineBox( r ); break;
 			case PIECE_ROW:		UIStyle::menuRow( r, (UIStyle::RowState)p.state, p.zebra ); break;
 			case PIECE_LIT:		UIStyle::litLine( p.x, p.y, p.width, p.height, p.color ); break;
+			case PIECE_NICK:	drawNick( p ); break;
 			case PIECE_CARET:
 				for (Int row = 0; row < p.height; ++row)
 					TheDisplay->drawFillRect( p.x + row, p.y + row, p.width - 2 * row, 1, p.color );
@@ -445,10 +466,8 @@ static void addLadderRow( const OnlineLadderRow &r, Int top, Int height, Bool mi
 	GameFont *plain = body();
 	const UnicodeString none( u"\x2013" );
 	addWords( r.rank > 0 ? number( r.rank ) : none, plain, tx( COL_RANK_RIGHT ), top, UIStyle::MUTED, ALIGN_RIGHT, height );
-	const UnicodeString nick = OnlineNickText( r.nick );
-	GameFont *nickFont = mine ? UIStyle::menuFont( UIStyle::MENU_TEXT_ROW_FIGURE - 2, TRUE ) : plain;
-	addWords( UIStyle::fitName( nick, nickFont, tx( COL_PLAYER_END ) - tx( COL_PLAYER ) ), nickFont, tx( COL_PLAYER ), top, UIStyle::INK,
-		ALIGN_LEFT, height );
+	addNick( r.nick, mine ? UIStyle::MENU_TEXT_ROW_FIGURE - 2 : UIStyle::MENU_TEXT_BODY, mine, tx( COL_PLAYER ), top,
+		tx( COL_PLAYER_END ) - tx( COL_PLAYER ), height );
 	const Int picture = bp( 24.0f );
 	const UIStyle::RatingTier tier = rowTier( r );
 	addPicture( UIStyle::tierImage( tier, AsciiString::TheEmptyString ), tx( COL_TIER ), top + ( height - picture ) / 2, picture, picture, FALSE );
@@ -542,7 +561,7 @@ static void layoutLadderTable( OnlineLadderState state, Int offset, const std::v
 	const AsciiString self = localNick();
 	Bool meInPage = FALSE;
 	for (Int i = 0; i < shown; ++i)
-		meInPage = meInPage || ( self.isNotEmpty() && rows[ i ].nick.compareNoCase( self ) == 0 );
+		meInPage = meInPage || ( self.isNotEmpty() && OnlineIsSameNick( rows[ i ].nick, self ) );
 	const Bool pinned = shown > 0 && answerHasMe && !meInPage && s_me.rank > 0;
 	const Real rowHeight = ladderRowHeight();
 	Real best = 1001.0f;
@@ -557,7 +576,7 @@ static void layoutLadderTable( OnlineLadderState state, Int offset, const std::v
 	{
 		const Int top = by( ROWS_TOP + i * rowHeight );
 		const Int height = by( ROWS_TOP + ( i + 1 ) * rowHeight ) - top;
-		const Bool mine = i < shown && self.isNotEmpty() && rows[ i ].nick.compareNoCase( self ) == 0;
+		const Bool mine = i < shown && self.isNotEmpty() && OnlineIsSameNick( rows[ i ].nick, self );
 		addRow( rowLeft, top, rowWidth, height, mine ? UIStyle::ROW_LOCAL : UIStyle::ROW_PLAIN, i % 2 == 1 );
 		if (i < shown)
 			addLadderRow( rows[ i ], top, height, mine, best );

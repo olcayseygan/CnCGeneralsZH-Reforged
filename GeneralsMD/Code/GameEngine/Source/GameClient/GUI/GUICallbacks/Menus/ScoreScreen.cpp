@@ -117,6 +117,7 @@
 #include "GameClient/ChallengeGenerals.h"
 #include "GameClient/UIStyle.h"
 #include "GameClient/TouchUI.h"
+#include "GameClient/OnlineHome.h"
 #include "GameClient/OnlinePlay.h"
 #include "GameClient/EndScreenLayout.h"
 #include "GameClient/ScoreScreenLayout.h"
@@ -1124,6 +1125,7 @@ void ScoreScreenUpdate( WindowLayout * layout, void *userData)
 		s_needToFinishSinglePlayerInit = FALSE;
 	}
 
+	homeTick();
 	showOnlineVerdict();
 	updateSendingHold();
 	showFoot();

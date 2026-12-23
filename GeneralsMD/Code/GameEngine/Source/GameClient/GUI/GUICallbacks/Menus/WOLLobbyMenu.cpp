@@ -1193,9 +1193,11 @@ static void drawSeats( const IRegion2D &at, const GameSpyStagingRoom &room )
 			words.clear();
 		const Int record = homeWidth( words, font );
 		left += UIStyle::drawPlatform( LobbySlotPlatform( &seat ), left, middle, homePx( (Real)LINE_TEXT ), UIStyle::INK );
-		const UnicodeString name = seat.isHuman() ? seat.getName() : SlotStateName( seat.getState(), seat.getAIRating() );
-		left += homeWords( name, font, left, middle, seat.isHuman() ? UIStyle::INK : UIStyle::MUTED, HOME_LEFT, right - left - record - gap,
-			seat.isHuman() );
+		const Int widest = right - left - record - gap;
+		if (seat.isHuman())
+			left += homeName( OnlineNickBytes( seat.getName() ), LINE_TEXT, FALSE, left, middle, UIStyle::INK, HOME_LEFT, widest ).width;
+		else
+			left += homeWords( SlotStateName( seat.getState(), seat.getAIRating() ), font, left, middle, UIStyle::MUTED, HOME_LEFT, widest );
 		homeWords( words, font, left + gap, middle, UIStyle::MUTED );
 	}
 	if (shown == count)

@@ -70,6 +70,28 @@ enum HomeAlign { HOME_LEFT, HOME_RIGHT, HOME_CENTRE };
 Int homeWords( const UnicodeString &words, GameFont *font, Int x, Int middle, Color color, HomeAlign align = HOME_LEFT,
 	Int widest = 0, Bool name = FALSE );
 Int homeWidth( const UnicodeString &words, GameFont *font );
+/** A player's shown name, the one way every page draws it: his name in color, his clan before it and his tag after it
+	* smaller and grey, on one baseline.  Without room for all of it the tag goes first, then the size steps down as far
+	* as smallest, then the name's end goes; the clan stays, and a list where two names would then read alike keeps both
+	* tags.  In a pane that is drawing, a name without its tag has the whole of it as its tooltip. */
+struct HomeName
+{
+	Int width;
+	UnicodeString lostTag;		///< the tag there was no room for, which a card's head puts on its status line
+};
+HomeName homeName( const AsciiString &nick, Int text1080, Bool bold, Int x, Int middle, Color color, HomeAlign align, Int widest,
+	Int smallest = 0 );
+/// how wide the whole of it stands
+Int homeNameWidth( const AsciiString &nick, Int text1080, Bool bold = FALSE );
+/// the same name for a page that lays its own strings out, in one font: the clan, the name afterClan past it, the tag
+/// beforeTag past that, the two in quiet and drop lower than the name's middle
+struct HomeNamePieces
+{
+	GameFont *font, *quiet;
+	UnicodeString clan, name, tag;
+	Int afterClan, beforeTag, drop, width;
+};
+HomeNamePieces homeNamePieces( const UnicodeString &name, GameFont *font, Int widest );
 /// a section's name: 14 px bold capitals, letter spaced
 Int homeCapitals( const UnicodeString &words, Int x, Int middle, Color color, HomeAlign align = HOME_LEFT, Int widest = 0 );
 /// a paragraph broken to widest, at most mostLines; the lines, good until the next pass

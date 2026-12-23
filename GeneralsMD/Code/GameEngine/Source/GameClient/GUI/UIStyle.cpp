@@ -629,7 +629,12 @@ UnicodeString fitKey( const char *key, GameFont *font, Int widest )
 
 UnicodeString fitName( const UnicodeString &name, GameFont *font, Int widest )
 {
-	return abbreviate( name, UnicodeString::TheEmptyString, widest, TheGlobalData->m_textLanguage, measureInFont, font, FALSE );
+	UnicodeString shown = name;
+	const Int tag = OnlineSplitNick( OnlineNickBytes( name ) ).tag.getLength();
+	if( tag > 0 && measureInFont( name, font ) > widest )		// a player's tag goes before any letter of his name
+		for( Int each = 0; each < tag; each++ )
+			shown.removeLastChar();
+	return abbreviate( shown, UnicodeString::TheEmptyString, widest, TheGlobalData->m_textLanguage, measureInFont, font, FALSE );
 }
 
 //-------------------------------------------------------------------------------------------------

@@ -239,6 +239,111 @@ Int homeWords( const UnicodeString &words, GameFont *font, Int x, Int middle, Co
 	return w;
 }
 
+//-------------------------------------------------------------------------------------------------
+// A player's shown name.
+//-------------------------------------------------------------------------------------------------
+typedef std::basic_string< WideChar > HomeText;
+static std::map< HomeText, std::map< HomeText, UnsignedInt > > s_tagsSeen;		///< each name with its clan: its tags, and the pass that last drew each
+static GameWindow *s_drawnPane = NULL;		///< the pane homePaneBegin was last called for
+
+/// the clan's and the tag's size beside a name of that size
+static Int quietText( Int text1080 )
+{
+	return text1080 >= 28 ? text1080 * 5 / 7 : text1080 >= UIStyle::MENU_TEXT_ROW_FIGURE ? 18 : text1080 >= UIStyle::MENU_TEXT_BODY ? 15
+		: UIStyle::MENU_TEXT_LABEL;
+}
+
+/// the name in font, which is size at 1080 on a board of that scale; cut to widest, 0 for all of it
+static HomeNamePieces piecesOf( const OnlineNickParts &nick, Bool tagged, GameFont *font, Int size, Real scale, Int widest )
+{
+	static const Real CLAN_GAP = 0.26f, TAG_GAP = 2.0f, BASELINE = 0.3465f;		// shares of the size, but for the tag's pixels
+	const Int quiet = quietText( size );
+	HomeNamePieces shown;
+	shown.font = font;
+	shown.quiet = arial( rounded( quiet * scale ), FALSE );
+	shown.clan = nick.clan;
+	shown.name = nick.name;
+	shown.tag = tagged ? nick.tag : UnicodeString::TheEmptyString;
+	shown.afterClan = shown.clan.isEmpty() ? 0 : rounded( size * CLAN_GAP * scale );
+	shown.beforeTag = shown.tag.isEmpty() ? 0 : max( 1, rounded( TAG_GAP * scale ) );
+	shown.drop = rounded( BASELINE * ( size - quiet ) * scale );
+	const Int rest = homeWidth( shown.clan, shown.quiet ) + shown.afterClan + shown.beforeTag + homeWidth( shown.tag, shown.quiet );
+	if (widest > 0 && rest + homeWidth( shown.name, font ) > widest)
+		shown.name = homeFitted( nick.name, font, max( 1, widest - rest ), TRUE );
+	shown.width = rest + homeWidth( shown.name, font );
+	return shown;
+}
+
+static HomeNamePieces nameAtSize( const OnlineNickParts &nick, Bool tagged, Int text1080, Bool bold, Int widest )
+{
+	return piecesOf( nick, tagged, homeFont( text1080, bold ), text1080, paneScale(), widest );
+}
+
+HomeNamePieces homeNamePieces( const UnicodeString &name, GameFont *font, Int widest )
+{
+	const OnlineNickParts nick = OnlineSplitNick( OnlineNickBytes( name ) );
+	const Real scale = UIStyle::boardFit( TheDisplay->getWidth(), TheDisplay->getHeight() ).scale;
+	const Int size = rounded( font->pointSize * 4 / ( 3 * scale ) );		// menuFontPoints' em, back at 1080
+	const HomeNamePieces whole = piecesOf( nick, TRUE, font, size, scale, 0 );
+	return whole.width <= widest ? whole : piecesOf( nick, FALSE, font, size, scale, widest );
+}
+
+/// two players this name with this clan stands for on the screen: without their tags they would read alike
+static Bool isNameAmbiguous( const OnlineNickParts &nick )
+{
+	std::map< HomeText, UnsignedInt > &tags = s_tagsSeen[ HomeText( nick.clan.str() ) + nick.name.str() ];
+	tags[ nick.tag.str() ] = s_pass;
+	Int now = 0;
+	for (std::map< HomeText, UnsignedInt >::const_iterator it = tags.begin(); it != tags.end(); ++it)
+		now += s_pass - it->second <= 1;
+	return now > 1;
+}
+
+static HomeNamePieces fitShownName( const OnlineNickParts &nick, Int text1080, Bool bold, Int widest, Int smallest )
+{
+	static const Int STEPS[] = { UIStyle::MENU_TEXT_ROW_FIGURE, UIStyle::MENU_TEXT_KEY, UIStyle::MENU_TEXT_BODY, UIStyle::MENU_TEXT_HINT };
+	const Bool ambiguous = isNameAmbiguous( nick );
+	HomeNamePieces shown = nameAtSize( nick, TRUE, text1080, bold, 0 );
+	if (widest <= 0 || shown.width <= widest)
+		return shown;
+	Int size = text1080;
+	shown = nameAtSize( nick, ambiguous, size, bold, 0 );
+	for (Int i = 0; i < (Int)ARRAY_SIZE( STEPS ) && shown.width > widest; ++i)
+	{
+		if (STEPS[ i ] >= size || STEPS[ i ] < smallest || smallest == 0)
+			continue;
+		size = STEPS[ i ];
+		shown = nameAtSize( nick, ambiguous, size, bold, 0 );
+	}
+	return shown.width <= widest ? shown : nameAtSize( nick, ambiguous, size, bold, widest );
+}
+
+Int homeNameWidth( const AsciiString &nick, Int text1080, Bool bold )
+{
+	return nameAtSize( OnlineSplitNick( nick ), TRUE, text1080, bold, 0 ).width;
+}
+
+HomeName homeName( const AsciiString &nick, Int text1080, Bool bold, Int x, Int middle, Color color, HomeAlign align, Int widest,
+	Int smallest )
+{
+	const OnlineNickParts parts = OnlineSplitNick( nick );
+	const HomeNamePieces shown = fitShownName( parts, text1080, bold, widest, smallest );
+	const Int left = align == HOME_RIGHT ? x - shown.width : align == HOME_CENTRE ? x - shown.width / 2 : x;
+	Int at = left;
+	at += homeWords( shown.clan, shown.quiet, at, middle + shown.drop, UIStyle::MUTED ) + shown.afterClan;
+	at += homeWords( shown.name, shown.font, at, middle, color ) + shown.beforeTag;
+	homeWords( shown.tag, shown.quiet, at, middle + shown.drop, UIStyle::MUTED );
+
+	HomeName drawn;
+	drawn.width = shown.width;
+	if (shown.tag.isEmpty())
+		drawn.lostTag = parts.tag;
+	const IRegion2D box = { { left, middle - shown.font->height / 2 }, { left + shown.width, middle + shown.font->height / 2 } };
+	if (!drawn.lostTag.isEmpty() && homeHovered( s_drawnPane, box ))
+		TheMouse->setCursorTooltip( OnlineNickText( nick ) );
+	return drawn;
+}
+
 Int homeCapitals( const UnicodeString &words, Int x, Int middle, Color color, HomeAlign align, Int widest )
 {
 	GameFont *font = homeFont( UIStyle::MENU_TEXT_LABEL, TRUE );
@@ -924,6 +1029,7 @@ IRegion2D homePaneBegin( GameWindow *pane )
 		if (s_tracks[ i ].pane != pane)
 			s_tracks[ kept++ ] = s_tracks[ i ];
 	s_tracks.resize( kept );
+	s_drawnPane = pane;
 	return homeWindowBox( pane );
 }
 
@@ -1271,6 +1377,8 @@ void homeTick( void )
 	}
 	if (s_fits.size() > FITS_KEPT)
 		s_fits.clear();
+	if (s_tagsSeen.size() > FITS_KEPT)
+		s_tagsSeen.clear();
 	if (s_paragraphs.size() > PARAGRAPHS_KEPT)
 		s_paragraphs.clear();
 }

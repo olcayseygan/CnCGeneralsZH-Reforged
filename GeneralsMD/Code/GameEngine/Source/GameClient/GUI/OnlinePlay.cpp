@@ -1963,7 +1963,8 @@ static void drawSeat( const IRegion2D &at, const Seat &seat, Bool mine )
 	const Int nickAt = homeIn( at, 0, 62, 0, 0 ).lo.y, mark = homePx( 22.0f );
 	const Int before = UIStyle::drawPlatform( OnlinePlatformOf( seat.nick ), x, nickAt, mark, color );
 	const Int badges = UIStyle::badgesWidth( seat.nick, mark ), gap = homePx( 10.0f );
-	const Int name = homeWords( seat.name, homeFont( NICK, TRUE ), x + before, nickAt, color, HOME_LEFT, right - x - before - ( badges ? badges + gap : 0 ), TRUE );
+	const Int name = homeName( OnlineNickBytes( seat.name ), NICK, TRUE, x + before, nickAt, color, HOME_LEFT,
+		right - x - before - ( badges ? badges + gap : 0 ), UIStyle::MENU_TEXT_BODY ).width;
 	if (badges)
 		UIStyle::drawBadges( seat.nick, x + before + name + gap, nickAt, mark );
 	homeWords( armyName( seat.army ), homeFont( UIStyle::MENU_TEXT_BODY ), x, homeIn( at, 0, 94, 0, 0 ).lo.y, UIStyle::MUTED, HOME_LEFT, right - x );

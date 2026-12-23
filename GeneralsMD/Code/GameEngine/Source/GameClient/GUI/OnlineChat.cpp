@@ -608,7 +608,7 @@ static Int badgesBefore( const ChatLine &line )
 static void drawLog( const IRegion2D &at )
 {
 	enum { NAME_GAP = 5 };		// and the space the text begins with
-	GameFont *font = homeFont( UIStyle::MENU_TEXT_BODY ), *bold = homeFont( UIStyle::MENU_TEXT_BODY, TRUE );
+	GameFont *font = homeFont( UIStyle::MENU_TEXT_BODY );
 	std::vector<ChatLine> &lines = s_lines[ s_front ];
 	const Int right = at.hi.x - homePx( (Real)SCROLL_BAR );
 	Int all = 0;
@@ -616,7 +616,7 @@ static void drawLog( const IRegion2D &at )
 	{
 		ChatLine &line = lines[ i ];
 		breakLine( line, font, right - at.lo.x,
-			line.speaker ? badgesBefore( line ) + homeWidth( fromServer( line.nick ), bold ) + homePx( (Real)NAME_GAP ) : 0 );
+			line.speaker ? badgesBefore( line ) + homeNameWidth( line.nick, UIStyle::MENU_TEXT_BODY, TRUE ) + homePx( (Real)NAME_GAP ) : 0 );
 		all += (Int)line.rows.size();
 	}
 	const Int fit = max( 1, (Int)( homeUnits( at.hi.y - at.lo.y ) / ROW_PITCH ) );
@@ -639,8 +639,8 @@ static void drawLog( const IRegion2D &at )
 			if (named)
 			{
 				UIStyle::drawBadges( line.nick, at.lo.x, middle, badgeSize() );
-				homeWords( fromServer( line.nick ), bold, at.lo.x + badgesBefore( line ), middle,
-					line.speaker == TheGameSpyInfo->getLocalProfileID() ? UIStyle::GOLD : UIStyle::EDGE_LIT );
+				homeName( line.nick, UIStyle::MENU_TEXT_BODY, TRUE, at.lo.x + badgesBefore( line ), middle,
+					line.speaker == TheGameSpyInfo->getLocalProfileID() ? UIStyle::GOLD : UIStyle::EDGE_LIT, HOME_LEFT, 0 );
 			}
 			homeWords( named ? UnicodeString( line.rows[ part ].str() + 1 ) : line.rows[ part ], font, at.lo.x + ( named ? line.before : 0 ), middle,
 				line.speaker ? UIStyle::INK : UIStyle::MUTED );
@@ -669,8 +669,7 @@ static void drawPeople( GameWindow *window, const IRegion2D &pane, const std::ve
 		const Color color = person.id == TheGameSpyInfo->getLocalProfileID() ? UIStyle::GOLD
 			: homeHovered( window, at ) ? UIStyle::EDGE_LIT : UIStyle::INK;
 		homePortrait( homePlayerPortrait( person.id, person.nick ), homeIn( pane, 0, faceTop, face, faceTop + face ) );
-		homeWords( fromServer( person.nick ), homeFont( UIStyle::MENU_TEXT_HINT ), name.lo.x, ( at.lo.y + at.hi.y ) / 2, color, HOME_LEFT,
-			name.hi.x - name.lo.x, TRUE );
+		homeName( person.nick, UIStyle::MENU_TEXT_HINT, FALSE, name.lo.x, ( at.lo.y + at.hi.y ) / 2, color, HOME_LEFT, name.hi.x - name.lo.x );
 		homeCell( window, at, pressPerson, person.id );
 	}
 	if (all > fit)

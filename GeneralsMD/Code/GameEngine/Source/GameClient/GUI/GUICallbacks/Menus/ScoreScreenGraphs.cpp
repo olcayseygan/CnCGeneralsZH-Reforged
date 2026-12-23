@@ -68,6 +68,7 @@
 #include "GameClient/MapUtil.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/ObserverCamera.h"
+#include "GameClient/OnlineHome.h"
 #include "GameClient/ScoreScreenLayout.h"
 #include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
@@ -671,6 +672,23 @@ static Int addText( const UnicodeString &text, GameFont *font, Int x, Int middle
 static Int putText( const UnicodeString &text, GameFont *font, Real x, Real middle, Color color, Int align = 0 )
 {
 	return addText( text, font, lx( x ), ly( middle ), color, align );
+}
+
+/// a player's name in the panel's own pixels, his clan and tag smaller and grey (homeName); returns its width
+static Int addName( const UnicodeString &name, GameFont *font, Int x, Int middle, Color color, Int widest )
+{
+	const HomeNamePieces shown = homeNamePieces( name, font, max( widest, 1 ) );
+	Int at = x;
+	at += addText( shown.clan, shown.quiet, at, middle + shown.drop, UIStyle::MUTED ) + shown.afterClan;
+	at += addText( shown.name, font, at, middle, color ) + shown.beforeTag;
+	addText( shown.tag, shown.quiet, at, middle + shown.drop, UIStyle::MUTED );
+	return shown.width;
+}
+
+/// addName at a board point
+static Int putName( const UnicodeString &name, GameFont *font, Real x, Real middle, Color color, Int widest )
+{
+	return addName( name, font, lx( x ), ly( middle ), color, widest );
 }
 
 /// letter-spaced capitals at a board point (UIStyle::drawTracked), tracking at 1080
@@ -2141,7 +2159,7 @@ static void cardRow( const GraphPlayer &player, Int row, Real x0, Real y0, Real 
 	}
 	const Int nameRoom = ll( min( 320.0f, right - tx ) );
 	const Int badges = badgeRoom( player, nameFont, nameRoom );
-	const Int nameWidth = putText( fittedText( player.name, nameFont, nameRoom - badges ), nameFont, tx, ny + 17.0f, nameInk( player ) );
+	const Int nameWidth = putName( player.name, nameFont, tx, ny + 17.0f, nameInk( player ), nameRoom - badges );
 	if( badges > 0 )
 		addBadges( player, nameFont, lx( tx ) + nameWidth, ly( ny + 17.0f ) );
 	const Real sideLeft = tx + bw( nameWidth + badges ) + 12.0f;
@@ -2208,7 +2226,7 @@ static void lineRow( const GraphPlayer &player, Int row, Real x0, Real y0, Real 
 		const Real nameMiddle = middle - ( tall ? 14.0f : 10.0f ), sideMiddle = middle + ( tall ? 16.0f : 12.0f );
 		const Int room = ll( figuresLeft - 12.0f - nameLeft );
 		const Int badges = badgeRoom( player, nameFont, room );
-		const Int nameWidth = putText( fittedText( player.name, nameFont, room - badges ), nameFont, nameLeft, nameMiddle, nameInk( player ) );
+		const Int nameWidth = putName( player.name, nameFont, nameLeft, nameMiddle, nameInk( player ), room - badges );
 		if( badges > 0 )
 			addBadges( player, nameFont, lx( nameLeft ) + nameWidth, ly( nameMiddle ) );
 		if( player.disconnected )
@@ -2223,7 +2241,7 @@ static void lineRow( const GraphPlayer &player, Int row, Real x0, Real y0, Real 
 	const Real ax = x0 + 150.0f + lead * 0.5f;
 	const Int nameRoom = ll( ax - 8.0f - nameLeft );
 	const Int badges = badgeRoom( player, s_fBody, nameRoom );
-	const Int nameWidth = putText( fittedText( player.name, s_fBody, nameRoom - badges ), s_fBody, nameLeft, middle, nameInk( player ) );
+	const Int nameWidth = putName( player.name, s_fBody, nameLeft, middle, nameInk( player ), nameRoom - badges );
 	if( badges > 0 )
 		addBadges( player, s_fBody, lx( nameLeft ) + nameWidth, ly( middle ) );
 	const Real sideRoom = cols.left[ COL_SCORE ] - 6.0f - ax;
@@ -2348,7 +2366,7 @@ static void layoutHighlights( Bool wide, Real x0, Real x1, Real y0, Real y1 )
 				putRule( x0, cy, x1, cy, UIStyle::withAlpha( UIStyle::FRAME, 90 ) );
 			const Int room = ll( cw - 34.0f );
 			putText( fittedLabel( fetchText( labels[ kind ] ), s_fHighlight, room ), s_fHighlight, cx + 10.0f, cy + 24.0f, UIStyle::MUTED );
-			putText( fittedText( best[ kind ]->name, s_fHighlightBig, room ), s_fHighlightBig, cx + 10.0f, cy + 54.0f, nameInk( *best[ kind ] ) );
+			putName( best[ kind ]->name, s_fHighlightBig, cx + 10.0f, cy + 54.0f, nameInk( *best[ kind ] ), room );
 			putText( fittedLabel( value, s_fBody, room ), s_fBody, cx + 10.0f, cy + 86.0f, UIStyle::INK );
 		}
 		else
@@ -2357,7 +2375,7 @@ static void layoutHighlights( Bool wide, Real x0, Real x1, Real y0, Real y1 )
 			const Real cx = x0 + shown * cw;
 			const Int room = ll( cw - 16.0f );
 			putText( fittedLabel( fetchText( labels[ kind ] ), s_fHighlight, room ), s_fHighlight, cx, y0 + 22.0f, UIStyle::MUTED );
-			putText( fittedText( best[ kind ]->name, s_fFacts, room ), s_fFacts, cx, y0 + 52.0f, nameInk( *best[ kind ] ) );
+			putName( best[ kind ]->name, s_fFacts, cx, y0 + 52.0f, nameInk( *best[ kind ] ), room );
 			putText( fittedLabel( value, s_fSub, room ), s_fSub, cx, y0 + 82.0f, UIStyle::MUTED );
 		}
 		shown++;
@@ -2664,7 +2682,7 @@ static void legendRow( Int chart, const GraphPlayer &player, Int left, Int right
 		hidden ? UIStyle::MUTED : UIStyle::INK, 2 );
 	const Int nameRoom = right - pad * 2 - valueWidth - x;
 	const Int badges = badgeRoom( player, nameFont, nameRoom );
-	const Int nameWidth = addText( fittedText( player.name, nameFont, nameRoom - badges ), nameFont, x, topLine, hidden ? UIStyle::MUTED : nameInk( player ) );
+	const Int nameWidth = addName( player.name, nameFont, x, topLine, hidden ? UIStyle::MUTED : nameInk( player ), nameRoom - badges );
 	if( badges > 0 )
 		addBadges( player, nameFont, x + nameWidth, topLine );
 	const UnicodeString defeated = UIStyle::capitals( fetchText( "GUI:SummaryDefeated" ) );
@@ -2979,7 +2997,7 @@ static void layoutBuildWing( const std::vector< const GraphPlayer * > &players, 
 		const Bool twoLines = cardHeight >= s_fBody->height + s_fSmall->height + ll( 6.0f );
 		const Int nameMiddle = tall ? y + ll( 22.0f ) : twoLines ? middle - s_fSmall->height / 2 - 1 : middle;
 		const Int badges = badgeRoom( player, s_fBody, nameRoom );
-		const Int nameWidth = addText( fittedText( player.name, s_fBody, nameRoom - badges ), s_fBody, nameLeft, nameMiddle, nameInk( player ) );
+		const Int nameWidth = addName( player.name, s_fBody, nameLeft, nameMiddle, nameInk( player ), nameRoom - badges );
 		if( badges > 0 )
 			addBadges( player, s_fBody, nameLeft + nameWidth, nameMiddle );
 		if( twoLines )
@@ -3459,7 +3477,7 @@ static void fillPlayerCard( Int sample )
 		// 64 bits: a late match's earned money times 100 runs past an Int
 		row.value = newText( s_view == VIEW_SHARE ? UIStyle::percentText( total > 0 ? (Int)( (Int64)value * 100 / total ) : 0 ) : UIStyle::grouped( value ), boardFont( 20, TRUE ) );
 		GameFont *nameFont = player.local ? s_fBodyBold : s_fBody;
-		row.name = newText( fittedText( player.name, nameFont, cardWidth() - nameLeft - textWidth( row.value ) - ll( CARD_INSET * 2.0f ) ), nameFont );
+		row.name = newText( UIStyle::fitName( player.name, nameFont, cardWidth() - nameLeft - textWidth( row.value ) - ll( CARD_INSET * 2.0f ) ), nameFont );
 		row.series = NULL;
 		s_cardRows.push_back( row );
 	}

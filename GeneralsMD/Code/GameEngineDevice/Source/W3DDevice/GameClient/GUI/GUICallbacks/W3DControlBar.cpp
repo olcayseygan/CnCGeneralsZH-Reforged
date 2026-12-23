@@ -140,37 +140,6 @@ void W3DCameoMovieDraw( GameWindow *window, WinInstanceData *instData )
 
 
 //-------------------------------------------------------------------------------------------------
-/** The glass with no radar behind it: the side's dead scope (Tools/hud_radar_off.py), under the shadow
-	* of the frame round it.  The piece is square and its middle half is what the glass's short side
-	* shows, so it is laid at twice that side, centred, and cut to the glass: a wide or a tall map
-	* uncovers its wings and nothing stretches.  A glass past 2:1 takes it at its long side. */
-//-------------------------------------------------------------------------------------------------
-static void drawSwitchedOffRadar( Int x, Int y, Int width, Int height )
-{
-	static const Int RIM_SHADOW_ALPHA[] = { 150, 95, 50, 20 };	// from the frame inward, a pixel each
-
-	const Image *scope = TheControlBar->getControlBarSchemeManager()->getRadarOffImage();
-	if( scope == NULL || width <= 0 || height <= 0 )
-		return;
-
-	const Int side = MAX( 2 * MIN( width, height ), MAX( width, height ) );
-	const Int left = x + ( width - side ) / 2;
-	const Int top = y + ( height - side ) / 2;
-	IRegion2D glass;
-	glass.lo.x = x;
-	glass.lo.y = y;
-	glass.hi.x = x + width;
-	glass.hi.y = y + height;
-	TheDisplay->setClipRegion( &glass );
-	TheDisplay->drawImage( scope, left, top, left + side, top + side );
-	TheDisplay->enableClipping( FALSE );
-
-	for( Int inset = 0; inset < (Int)ARRAY_SIZE( RIM_SHADOW_ALPHA ); inset++ )
-		TheDisplay->drawOpenRect( x + inset, y + inset, width - 2 * inset, height - 2 * inset, 1.0f,
-			GameMakeColor( 0, 0, 0, RIM_SHADOW_ALPHA[ inset ] ) );
-}
-
-//-------------------------------------------------------------------------------------------------
 void W3DLeftHUDDraw( GameWindow *window, WinInstanceData *instData )
 {
 	// draw the default stuff
@@ -207,10 +176,11 @@ void W3DLeftHUDDraw( GameWindow *window, WinInstanceData *instData )
 	}  // end else if
 	else if( TheGlobalData->m_hudLayout != HUD_LAYOUT_RETAIL )
 	{
+		// Classic keeps the original's empty box
 		ICoord2D pos, size;
 		window->winGetScreenPosition( &pos.x, &pos.y );
 		window->winGetSize( &size.x, &size.y );
-		drawSwitchedOffRadar( pos.x + 1, pos.y + 1, size.x - 2, size.y - 2 );
+		TheRadar->drawFogged( pos.x + 1, pos.y + 1, size.x - 2, size.y - 2 );
 	}
 
 }  // end W3DLeftHUDDraw

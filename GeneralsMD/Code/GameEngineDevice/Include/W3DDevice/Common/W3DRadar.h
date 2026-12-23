@@ -68,6 +68,7 @@ public:
 	virtual void newMap( TerrainLogic *terrain );				///< reset radar for new map
 
 	void draw( Int pixelX, Int pixelY, Int width, Int height );		///< draw the radar
+	virtual void drawFogged( Int pixelX, Int pixelY, Int width, Int height );
 	virtual Bool drawTerrain( Int x0, Int y0, Int x1, Int y1, Bool turned );
 
 	virtual void clearShroud();
@@ -93,6 +94,9 @@ protected:
 	void collectOrderLines( void );								///< copy the selection's rally points and orders into m_cachedOrderLines
 	void collectLandmarks( void );								///< copy the scouted supply sources and tech buildings into m_cachedLandmarks
 	void uploadShroud( void );										///< the cache's changed cells into the shroud texture, smoothed
+	/// the part of the map `view` shows, in the window's rectangle at the map's shape, which comes back in ul and lr
+	void drawGround( const RadarZoomView &view, Int pixelX, Int pixelY, Int width, Int height, ICoord2D *ul, ICoord2D *lr );
+	void drawShroud( const RadarZoomView &view, const ICoord2D &ul, const ICoord2D &lr );	///< the fog over that ground
 	void drawViewBox( Int pixelX, Int pixelY, Int width, Int height );  ///< draw view box
 	void drawAllyViews( Int pixelX, Int pixelY, Int width, Int height );	///< each ally's camera box and cursor, in their colour (AllyViews.h)
 	void drawBoxLines( const ICoord2D *corners, const IRegion2D *picture );	///< a view box's lines through its four corners in pixels

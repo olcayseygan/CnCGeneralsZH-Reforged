@@ -11597,6 +11597,41 @@ TEST(radar_shroud_cache_drops_points_off_the_texture)
 	CHECK_EQ( (Int)cache.getAlpha( 127, 127 ), 255 );
 }
 
+TEST(radar_shroud_cache_floor_lays_the_whole_map_in_the_fog_and_lifts_again)
+{
+	RadarShroudCache cache;
+	cache.setSize( 4, 4 );
+	UnsignedInt surface[ 4 * 4 ];
+	cache.setAlpha( 1, 0, 127 );
+	cache.setAlpha( 2, 0, 255 );
+	cache.flushTo( surface, 4 * 4, 4 );
+
+	// the radar goes: ground in sight looks like ground in the fog, the unexplored stays black
+	cache.setFloor( 127 );
+	CHECK( cache.isDirty() );
+	CHECK_EQ( cache.getDirtyMaxX(), 3 );
+	CHECK_EQ( cache.getDirtyMaxY(), 3 );
+	CHECK_EQ( (Int)cache.getAlpha( 0, 0 ), 127 );
+	CHECK_EQ( (Int)cache.getAlpha( 1, 0 ), 127 );
+	CHECK_EQ( (Int)cache.getAlpha( 2, 0 ), 255 );
+	cache.flushTo( surface, 4 * 4, 4 );
+	CHECK_EQ( surface[ 0 ], 127u << 24 );
+	CHECK_EQ( surface[ 2 ], 255u << 24 );
+
+	// asked again every frame, it costs nothing
+	cache.setFloor( 127 );
+	CHECK( !cache.isDirty() );
+
+	// the radar comes back with what the player sees by then
+	cache.setAlpha( 3, 3, 255 );
+	cache.setAlpha( 3, 3, 0 );
+	cache.setFloor( 0 );
+	CHECK( cache.isDirty() );
+	CHECK_EQ( (Int)cache.getAlpha( 0, 0 ), 0 );
+	CHECK_EQ( (Int)cache.getAlpha( 1, 0 ), 127 );
+	CHECK_EQ( (Int)cache.getAlpha( 3, 3 ), 0 );
+}
+
 TEST(radar_shroud_cache_writes_only_the_dirty_rectangle_into_the_surface)
 {
 	enum { W = 16, H = 8, PITCH = 128 };			// a pitch wider than the rows, like a real lock

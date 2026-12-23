@@ -14839,11 +14839,10 @@ struct ObserverQueue
 	Int total;
 };
 
-/// the last sweep, once a logic frame, of everybody or of the picked player alone
+/// the last sweep, once a logic frame, of everybody
 static std::vector< ObserverQueue > theObserverQueues;
 static Bool theObserverQueuesValid = FALSE;
 static UnsignedInt theObserverQueuesFrame = 0;
-static const Player *theObserverQueuesOf = NULL;
 
 static void forgetConsole( void );
 
@@ -14871,14 +14870,26 @@ static Bool hasNothingComing( Drawable *draw, void * )
 	return obj == NULL || ( !draw->mayHaveProductionModule() && !obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) );
 }
 
-static void gatherObserverQueues( const Player *picked )
+/// what may have something coming, asked of every drawable twice a second alone: the tiles' clocks run every tick
+static const std::vector< DrawableID > &observerProducers( UnsignedInt frame )
+{
+	static std::vector< DrawableID > producers;
+	static UnsignedInt gatheredFrame = 0;
+	if( producers.empty() || frame < gatheredFrame || frame >= gatheredFrame + RACK_REFRESH_FRAMES )
+	{
+		producers = TheGameClient->walkDrawablesInJobs( GameClient::WALK_OBJECTS, hasNothingComing, NULL );
+		gatheredFrame = frame;
+	}
+	return producers;
+}
+
+static void gatherObserverQueues( void )
 {
 	const UnsignedInt frame = TheGameLogic->getFrame();
-	if( theObserverQueuesValid && theObserverQueuesFrame == frame && theObserverQueuesOf == picked )
+	if( theObserverQueuesValid && theObserverQueuesFrame == frame )
 		return;
 	theObserverQueuesValid = TRUE;
 	theObserverQueuesFrame = frame;
-	theObserverQueuesOf = picked;
 	theObserverQueues.clear();
 	const Player *local = ThePlayerList->getLocalPlayer();
 	for( Int index = 0; index < ThePlayerList->getPlayerCount(); index++ )
@@ -14886,17 +14897,18 @@ static void gatherObserverQueues( const Player *picked )
 		Player *player = ThePlayerList->getNthPlayer( index );
 		if( player == NULL || player == local || !player->isPlayerActive() || !isObserverSeat( player ) )
 			continue;
-		if( picked != NULL && player != picked )
-			continue;
 		ObserverQueue queue;
 		queue.player = player;
 		queue.count = 0;
 		queue.total = 0;
 		theObserverQueues.push_back( queue );
 	}
-	for( const DrawableID id : TheGameClient->walkDrawablesInJobs( GameClient::WALK_OBJECTS, hasNothingComing, NULL ) )
+	for( const DrawableID id : observerProducers( frame ) )
 	{
-		Object *obj = TheGameClient->findDrawableByID( id )->getObject();
+		Drawable *draw = TheGameClient->findDrawableByID( id );
+		Object *obj = draw != NULL ? draw->getObject() : NULL;
+		if( obj == NULL )
+			continue;
 		for( ObserverQueue &queue : theObserverQueues )
 		{
 			if( queue.player != obj->getControllingPlayer() )
@@ -15728,7 +15740,7 @@ static void gatherConsoleSeats( std::vector< ConsoleSeat > &seats, const Superwe
 		theRackStatsFrame = frame;
 		theRackStatsStat = 0;
 	}
-	gatherObserverQueues( NULL );
+	gatherObserverQueues();
 	seats.clear();
 	for( size_t row = 0; row < theRackStats.size() && seats.size() < (size_t)MAX_SLOTS; row++ )
 	{

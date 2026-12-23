@@ -620,6 +620,8 @@ struct GameModeCard
 std::vector<GameModeCard> GameModesHosted(void);
 /// the online pages' game of the day: those in turn, one a day since 1970
 GameModeCard GameModeOfDay(Int day);
+/// a HostGameMode's card with the seats it has offline, Classic's for a mode without one
+GameModeCard GameModeSolo(Int mode);
 /// the name of the mode a server's word names, NULL for one with no card
 const char *GameModeNameKey(const AsciiString &kind);
 /// a mode's painting over the box, or the emblem drawn for it without one

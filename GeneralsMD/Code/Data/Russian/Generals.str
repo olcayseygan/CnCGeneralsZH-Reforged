@@ -26889,6 +26889,102 @@ GUI:OnlinePowerQuit
 "Выйти из игры"
 END
 
+GUI:SoloTabSaved
+"СОХРАНЕНИЯ"
+END
+
+GUI:SoloTabLan
+"LAN"
+END
+
+GUI:SoloWorldBuilder
+"World Builder"
+END
+
+GUI:SoloCredits
+"Авторы"
+END
+
+GUI:SoloAgainstAI
+"Против компьютера"
+END
+
+GUI:SoloLastGames
+"Последние игры"
+END
+
+GUI:SoloAllReplays
+"ВСЕ ПОВТОРЫ"
+END
+
+GUI:SoloContinue
+"ПРОДОЛЖИТЬ"
+END
+
+GUI:SoloMixed
+"Разные"
+END
+
+GUI:SoloOpponents
+"Все противники"
+END
+
+GUI:SoloWonOnMap
+"Победы на этой карте"
+END
+
+GUI:SoloHowItGoes
+"Как играть"
+END
+
+GUI:SoloAodLives
+"Двадцать жизней. Каждый прорвавшийся враг отнимает одну, босс отнимает пять."
+END
+
+GUI:SoloAodPay
+"Деньги приходят за убитых на вашей дорожке."
+END
+
+GUI:SoloAodBoss
+"Каждую пятую волну ведёт босс."
+END
+
+GUI:SoloForTwo
+"Вдвоём"
+END
+
+GUI:SoloForTwoWords
+"Откройте миссию в LAN, и второе место займёт кто-нибудь из вашей сети."
+END
+
+GUI:SoloOpenOnLan
+"ОТКРЫТЬ В LAN"
+END
+
+GUI:LanOnNetwork
+"В этой сети"
+END
+
+GUI:LanInGameOf
+"В игре: %s"
+END
+
+GUI:LanByAddress
+"По адресу"
+END
+
+GUI:LanConnect
+"ПОДКЛЮЧИТЬСЯ"
+END
+
+GUI:SoloSavedGames
+"Сохранения"
+END
+
+GUI:SoloSearch
+"Поиск"
+END
+
 GUI:OnlineLevelValue
 "Уровень %d"
 END

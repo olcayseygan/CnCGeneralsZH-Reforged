@@ -3,6 +3,7 @@
 // experiments/proofs/2026-11-24/screens/single-player/rects.txt in the wrapper, at 1920x1080.
 // Included into test_gameengine.cpp.
 
+#include "Common/MissionRecord.h"
 #include "GameClient/MissionsPage.h"
 #include "GameClient/SinglePlayerLayout.h"
 
@@ -178,6 +179,22 @@ TEST( single_player_readouts_write_lengths_and_teams )
 	// a square map in the wide preview: as tall as the box, centred
 	singlePlayerCheckRect( fitShape( REPLAY_PREVIEW, 1.0f, 1.0f ), 1412, 192, 1716, 496 );
 	singlePlayerCheckRect( fitShape( REPLAY_PREVIEW, 0.0f, 0.0f ), 1268, 192, 1860, 496 );
+}
+
+TEST( single_player_missions_won_are_kept_in_any_order )
+{
+	AsciiString best = MissionRecord::bestAfter( AsciiString::TheEmptyString, 2, DIFFICULTY_HARD );
+	CHECK_STR( best.str(), "--2" );
+	CHECK( !MissionRecord::isWon( best, 0 ) && MissionRecord::isWon( best, 2 ) && !MissionRecord::isWon( best, 3 ) );
+	best = MissionRecord::bestAfter( best, 0, DIFFICULTY_NORMAL );
+	CHECK_STR( best.str(), "1-2" );
+	CHECK_STR( MissionRecord::bestAfter( best, 2, DIFFICULTY_EASY ).str(), "1-2" );		// the hardest win stays
+	CHECK_STR( MissionRecord::bestAfter( best, 0, DIFFICULTY_HARD ).str(), "2-2" );
+	CHECK_EQ( MissionRecord::countWon( best ), 2 );
+	CHECK_EQ( MissionRecord::firstToWin( best, 5 ), 1 );
+	CHECK_EQ( MissionRecord::firstToWin( "012", 3 ), 3 );
+	CHECK_EQ( MissionRecord::firstToWin( "012", 5 ), 3 );
+	CHECK_EQ( MissionRecord::countWon( "x9-" ), 0 );		// a file somebody wrote in
 }
 
 TEST( single_player_missions_say_their_place_title_and_goal )

@@ -519,10 +519,13 @@ struct ReplaySeatInfo
 	Bool recorder;							///< the player whose replay it is
 };
 
-/// a replay as the lists show it, read off its header by PopulateReplayFileListbox (ReplayMenu.cpp)
+/// a replay as the lists show it, read off its header by ReadReplays (ReplayMenu.cpp)
 struct ReplayRowInfo
 {
+	AsciiString file;						///< in the replay folder
+	Int age;										///< seconds from its match's end to the reading
 	UnicodeString label;				///< the file's name, "Last Replay" for the newest
+	UnicodeString title;				///< what the player named it, or its map
 	UnicodeString recorded;			///< date and time in the player's own format
 	UnicodeString map;
 	AsciiString mapName;
@@ -535,6 +538,26 @@ struct ReplayRowInfo
 	Int64 sortKey;
 	std::vector< ReplaySeatInfo > seats;
 };
+
+/// the replays newest first, the newest mostRows of them where it is given
+std::vector< ReplayRowInfo > ReadReplays( Int mostRows = 0 );
+/// asks first about one another build recorded; onPlay runs once it is about to play
+void PlayReplay( const AsciiString &file, void (*onPlay)( void ) );
+/// each says what went wrong in a box
+void DeleteReplay( const AsciiString &file );
+void CopyReplayToDesktop( const AsciiString &file );
+
+struct AvailableGameInfo;
+class Campaign;
+class SaveGameInfo;
+UnicodeString CampaignShownName( Campaign *campaign );
+/// what the lists call a save, when it was made, how many seconds ago, and its campaign (PopupSaveLoad.cpp)
+UnicodeString SaveGameName( const SaveGameInfo &save );
+UnicodeString SaveGameWhen( const SaveGameInfo &save );
+Int SaveGameAge( const SaveGameInfo &save );
+UnicodeString SaveGameCampaign( const SaveGameInfo &save );
+/// from a menu, in place of the shell; a save this build cannot load says so and FALSE
+Bool LoadSaveFromShell( const AvailableGameInfo &save );
 
 /// the details of a row of a list PopulateReplayFileListbox filled, NULL for none
 const ReplayRowInfo *GetReplayRowInfo( GameWindow *listbox, Int row );

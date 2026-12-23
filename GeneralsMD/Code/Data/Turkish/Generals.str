@@ -25930,6 +25930,102 @@ GUI:OnlinePowerQuit
 "Oyundan çık"
 END
 
+GUI:SoloTabSaved
+"KAYITLAR"
+END
+
+GUI:SoloTabLan
+"LAN"
+END
+
+GUI:SoloWorldBuilder
+"World Builder"
+END
+
+GUI:SoloCredits
+"Emeği geçenler"
+END
+
+GUI:SoloAgainstAI
+"Bilgisayara karşı"
+END
+
+GUI:SoloLastGames
+"Son maçlar"
+END
+
+GUI:SoloAllReplays
+"BÜTÜN TEKRARLAR"
+END
+
+GUI:SoloContinue
+"DEVAM ET"
+END
+
+GUI:SoloMixed
+"Karışık"
+END
+
+GUI:SoloOpponents
+"Bütün rakipler"
+END
+
+GUI:SoloWonOnMap
+"Bu haritada kazanılan"
+END
+
+GUI:SoloHowItGoes
+"Nasıl oynanır"
+END
+
+GUI:SoloAodLives
+"Yirmi canın var. Geçen her düşman birini götürür, boss beşini."
+END
+
+GUI:SoloAodPay
+"Para, kendi koridorunda öldürdüklerinden gelir."
+END
+
+GUI:SoloAodBoss
+"Her beşinci dalganın başında bir boss yürür."
+END
+
+GUI:SoloForTwo
+"İki kişi"
+END
+
+GUI:SoloForTwoWords
+"LAN'da aç, ağındaki biri ikinci yeri alsın."
+END
+
+GUI:SoloOpenOnLan
+"LAN'DA AÇ"
+END
+
+GUI:LanOnNetwork
+"Bu ağdakiler"
+END
+
+GUI:LanInGameOf
+"Oyunda: %s"
+END
+
+GUI:LanByAddress
+"Adresle bağlan"
+END
+
+GUI:LanConnect
+"BAĞLAN"
+END
+
+GUI:SoloSavedGames
+"Kayıtlı oyunlar"
+END
+
+GUI:SoloSearch
+"Ara"
+END
+
 GUI:OnlineLevelValue
 "Seviye %d"
 END

@@ -25393,6 +25393,102 @@ GUI:OnlinePowerQuit
 "Spiel beenden"
 END
 
+GUI:SoloTabSaved
+"GESPEICHERT"
+END
+
+GUI:SoloTabLan
+"LAN"
+END
+
+GUI:SoloWorldBuilder
+"World Builder"
+END
+
+GUI:SoloCredits
+"Mitwirkende"
+END
+
+GUI:SoloAgainstAI
+"Gegen den Computer"
+END
+
+GUI:SoloLastGames
+"Letzte Spiele"
+END
+
+GUI:SoloAllReplays
+"ALLE REPLAYS"
+END
+
+GUI:SoloContinue
+"FORTSETZEN"
+END
+
+GUI:SoloMixed
+"Gemischt"
+END
+
+GUI:SoloOpponents
+"Alle Gegner"
+END
+
+GUI:SoloWonOnMap
+"Siege auf dieser Karte"
+END
+
+GUI:SoloHowItGoes
+"So läuft es"
+END
+
+GUI:SoloAodLives
+"Zwanzig Leben. Jeder Gegner, der durchkommt, kostet eins, ein Boss fünf."
+END
+
+GUI:SoloAodPay
+"Das Geld kommt von den Abschüssen in deiner eigenen Bahn."
+END
+
+GUI:SoloAodBoss
+"Jede fünfte Welle führt ein Boss an."
+END
+
+GUI:SoloForTwo
+"Zu zweit"
+END
+
+GUI:SoloForTwoWords
+"Im LAN geöffnet, kann jemand aus deinem Netz den zweiten Platz nehmen."
+END
+
+GUI:SoloOpenOnLan
+"IM LAN ÖFFNEN"
+END
+
+GUI:LanOnNetwork
+"In diesem Netz"
+END
+
+GUI:LanInGameOf
+"Im Spiel: %s"
+END
+
+GUI:LanByAddress
+"Per Adresse"
+END
+
+GUI:LanConnect
+"VERBINDEN"
+END
+
+GUI:SoloSavedGames
+"Spielstände"
+END
+
+GUI:SoloSearch
+"Suchen"
+END
+
 GUI:OnlineLevelValue
 "Stufe %d"
 END

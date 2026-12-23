@@ -68,6 +68,12 @@ To know which unit is yours, the game counts what you build and lose in your onl
 
 It takes about 0.9 ms of the processor's time a frame, and only while you stand on that page. Direct3D 9 and Classic Graphics show the same scene without the blur and the shadows, and phones keep the old backdrop.
 
+## The game without an account has a home too
+
+The main menu was a rail of buttons that opened lists that opened panels, and it was the last screen to look like that. It is a page now, laid out like the online home: tabs along the top for the skirmish, the missions, the LAN and your saved games, and the menu's battle playing sharp behind it with nothing over its middle. On the left stand your wins and losses against the computer, the army you played last and your last eight games, each with its map and length, and a click watches the replay. On the right are the ways on: the skirmish you had last, the next mission you have not won, and your newest save under CONTINUE. The power key at the top right holds the World Builder, the credits and the way out. The pencil beside your name changes what the computers call you.
+
+Phones keep their own menus for now.
+
 ## Ten thousand units in one battle
 
 Eight armies of 1,250, every one of them marching at the others. We staged that battle to see where the game breaks, and the last version broke early: it kept 8 of the 30 steps a second a match needs, so a hundred seconds of war took over six minutes to watch. The same battle now keeps 27, on the same PC, on the same evening, with other games running beside it both times. The picture went from the low twenties to around fifty frames a second.

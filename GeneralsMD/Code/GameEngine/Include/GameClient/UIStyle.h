@@ -350,6 +350,11 @@ namespace UIStyle
 		ONLINE_TAB_PASS,
 		ONLINE_TAB_SKINS,
 		ONLINE_TAB_PROFILE,			///< in no row: a player's page, which his name or his card opens
+		SOLO_TAB_HOME,					///< from here on the offline game's (SoloShell.h), which have a row of their own
+		SOLO_TAB_SKIRMISH,
+		SOLO_TAB_MISSIONS,
+		SOLO_TAB_LAN,
+		SOLO_TAB_SAVED,
 		ONLINE_TAB_COUNT
 	};
 	/** An online page's init: finds the tab buttons of layout ("WOLLadderScreen.wnd") under parent by

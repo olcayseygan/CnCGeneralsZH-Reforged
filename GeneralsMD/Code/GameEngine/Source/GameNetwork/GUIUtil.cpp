@@ -3883,6 +3883,15 @@ GameModeCard GameModeOfDay(Int day)
 	return hosted[day % hosted.size()];
 }
 
+GameModeCard GameModeSolo(Int mode)
+{
+	const PickerCard *const found = std::find_if(std::begin(thePickerCards), std::end(thePickerCards),
+		[mode](const PickerCard &each) { return each.mode == mode; });
+	const PickerCard &card = found != std::end(thePickerCards) ? *found : thePickerCards[0];
+	const GameModeCard solo = { card.mode, card.kind, card.nameKey, card.lineKey, card.soloKey };
+	return solo;
+}
+
 const char *GameModeNameKey(const AsciiString &kind)
 {
 	for (Int i = 0; i < PICKER_CARD_COUNT; ++i)

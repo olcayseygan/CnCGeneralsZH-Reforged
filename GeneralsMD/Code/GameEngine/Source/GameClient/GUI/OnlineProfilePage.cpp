@@ -146,7 +146,7 @@ Real OnlineBoard::name( Real x, Real middle, const AsciiString &nick, Int size, 
 	return homeUnits( drawn.width );
 }
 
-void OnlineBoard::title( Real x, Real middle, const UnicodeString &text, Real room, Int largest, Color color ) const
+Real OnlineBoard::title( Real x, Real middle, const UnicodeString &text, Real room, Int largest, Color color ) const
 {
 	static const Int SIZES[] = { TEXT_TITLE, 32, TEXT_NAME, TEXT_FIGURE, 18 };
 	const Int most = homePx( room );
@@ -154,7 +154,7 @@ void OnlineBoard::title( Real x, Real middle, const UnicodeString &text, Real ro
 	while (size + 1 < ARRAY_SIZE( SIZES ) && ( SIZES[ size ] > largest || homeWidth( text, homeFont( SIZES[ size ], TRUE ) ) > most ))
 		++size;
 	const ICoord2D from = at( x, middle, x, middle ).lo;
-	homeWords( text, homeFont( SIZES[ size ], TRUE ), from.x, from.y, color, HOME_LEFT, most, TRUE );
+	return homeUnits( homeWords( text, homeFont( SIZES[ size ], TRUE ), from.x, from.y, color, HOME_LEFT, most, TRUE ) );
 }
 
 Real OnlineBoard::capitals( Real x, Real middle, const UnicodeString &text, Color color, HomeAlign align, Real room ) const

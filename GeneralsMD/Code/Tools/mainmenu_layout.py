@@ -57,7 +57,9 @@ single player menu's Back), which CreditsMenu.cpp places at the foot of the cred
     python mainmenu_layout.py wnd/Window/Menus ../Data/Window/Menus
 
 The outputs are tracked masters under Code/Data; the build copies them to Run/Window/Menus/, where a
-loose file beats WindowZH.big.
+loose file beats WindowZH.big.  The menu is a phone's alone: it is written as MainMenuTouch.wnd, its
+windows named MainMenu.wnd still, and a desktop's MainMenu.wnd is a blank page the code draws on
+(SoloHome.cpp).
 
     python mainmenu_layout.py selfcheck
 
@@ -81,6 +83,7 @@ TURKISH_STR = os.path.join(HERE, "..", "Data", "Turkish", "Generals.str")
 TRANSITIONS = os.path.join(HERE, "..", "Data", "INI", "WindowTransitionsReforged.ini")
 
 MENU = "MainMenu"
+MASTER = "MainMenuTouch.wnd"
 
 # the single player menu's windows -> their names in the clone, top button first
 MISSION_RENAME = [
@@ -297,10 +300,10 @@ def selfcheck():
         if key not in keys:
             problems.append("%s is not in Patch.str" % key)
 
-    path = os.path.join(MENUS, MENU + ".wnd")
+    path = os.path.join(MENUS, MASTER)
     names = set()
     if not os.path.exists(path):
-        problems.append("%s.wnd is not tracked under Data/Window/Menus" % MENU)
+        problems.append("%s is not tracked under Data/Window/Menus" % MASTER)
     else:
         layout = wndlayout.load(path)
         names = set((w.name or "").split(":")[-1] for w in layout.root.walk())
@@ -308,7 +311,7 @@ def selfcheck():
     wanted = set(mission_names()) | set(new for _, new, _ in PICK_RENAME) | transition_windows() | {name for name, _, _ in MODE_BUTTONS}
     wanted |= set(new for _, new, _ in MODS_PANEL_RENAME if new != "ButtonModeBack") | {"LabelVersion", "ButtonOnline"} | set(name for _, name, _ in MODS_EXTRA_CARDS)
     for name in sorted(wanted - names):
-        problems.append("%s.wnd has no %s" % (MENU, name))
+        problems.append("%s has no %s" % (MASTER, name))
     if os.path.exists(path):
         if layout.find("ButtonOnline") not in layout.find("EarthMap2").children:
             problems.append("ButtonOnline is not on the main rail (EarthMap2)")
@@ -349,7 +352,7 @@ def main(argv):
 
     indir, outdir = argv[1], argv[2]
     layout = build(wndlayout.load(os.path.join(indir, MENU + ".wnd")))
-    out = os.path.join(outdir, MENU + ".wnd")
+    out = os.path.join(outdir, MASTER)
     wndlayout.save(layout, out)
     print("%s: %d windows" % (out, sum(1 for _ in layout.root.walk())))
     credits = build_credits(wndlayout.load(os.path.join(indir, CREDITS + ".wnd")), layout)

@@ -93,8 +93,8 @@ static Bool justEntered = FALSE;
 static GameWindow *buttonAnalyzeReplay = NULL;
 #endif
 
-void deleteReplay( void );
-void copyReplay( void );
+static void deletePicked( void );
+static void copyPicked( void );
 static Bool callCopy = FALSE;
 static Bool callDelete = FALSE;
 void deleteReplayFlag( void ) { callDelete = TRUE;}
@@ -105,6 +105,7 @@ void copyReplayFlag( void ) { callCopy = TRUE;}
 // on screen and the list is rebuilt, so the row index the prompt was opened on now names a
 // different file, or none.
 static AsciiString thePendingReplayFilename;
+static void (*thePendingReplayPlays)( void ) = NULL;		///< told that it plays
 
 // The rows' details for every list PopulateReplayFileListbox fills (this screen's and the Save
 // Replay box's), in the order the rows stand; a row's item data is its index here plus one.
@@ -370,191 +371,170 @@ UnicodeString GetReplayFilenameFromListbox(GameWindow *listbox, Int index)
 
 
 //-------------------------------------------------------------------------------------------------
+/** Every seat of a replay's match with somebody in it */
+//-------------------------------------------------------------------------------------------------
+static void readReplaySeats( const GameInfo &info, const RecorderClass::ReplayHeader &header, ReplayRowInfo &row )
+{
+	Int recorder = header.localPlayerIndex;
+	std::vector< Int > teams;
+	for (Int i = 0; i < MAX_SLOTS; ++i)
+	{
+		const GameSlot *slot = info.getConstSlot(i);
+		if (slot == NULL || !slot->isOccupied())
+			continue;
+		if (recorder < 0 && slot->isHuman())
+			recorder = i;
+		ReplaySeatInfo seat;
+		seat.name = slot->isAI() ? SlotStateName( slot->getState(), slot->getAIRating() ) : slot->getName();
+		const MultiplayerColorDefinition *colour = slot->getColor() >= 0 ? TheMultiplayerSettings->getColor( slot->getColor() ) : NULL;
+		seat.colour = colour ? colour->getColor() : UIStyle::MUTED;
+		seat.army = slot->getPlayerTemplate() >= 0 ? ThePlayerTemplateStore->getNthPlayerTemplate( slot->getPlayerTemplate() ) : NULL;
+		seat.team = slot->getTeamNumber();
+		seat.startPos = slot->getStartPos();
+		seat.left = header.playerDiscons[i];
+		seat.recorder = i == recorder && slot->isHuman();
+		row.seats.push_back( seat );
+		teams.push_back( seat.team );
+	}
+	// computer seats that share a level's name are numbered
+	for (size_t a = 0; a < row.seats.size(); ++a)
+	{
+		Int same = 0, before = 0;
+		for (size_t b = 0; b < row.seats.size(); ++b)
+			if (row.seats[b].name == row.seats[a].name)
+			{
+				same++;
+				if (b < a)
+					before++;
+			}
+		if (same > 1)
+			row.seats[a].shown.format( u"%s %d", row.seats[a].name.str(), before + 1 );
+		else
+			row.seats[a].shown = row.seats[a].name;
+	}
+	char teamText[64];
+	SinglePlayerLayout::teamsText( teams, teamText, sizeof( teamText ) );
+	row.teams.translate( AsciiString( teamText ) );
+}
+
+/// a map's shown name; one this install lacks has its file's, not the folder it was played from
+static UnicodeString replayMapName( const AsciiString &map )
+{
+	const MapMetaData *md = TheMapCache->findMap( map );
+	if (md)
+		return md->m_displayName;
+	AsciiString leaf = map;
+	const char *slash = leaf.reverseFind('\\');
+	if (slash)
+		leaf.set(slash + 1);
+	if (leaf.getLength() > 4 && leaf.getCharAt(leaf.getLength() - 4) == '.')
+		for (Int cut = 0; cut < 4; ++cut)
+			leaf.removeLastChar();
+	UnicodeString name;
+	name.translate(leaf);
+	return name;
+}
+
+/// a replay file's row, read off its header; FALSE for a file that holds none
+static Bool readReplay( const AsciiString &file, ReplayRowInfo &row )
+{
+	RecorderClass::ReplayHeader header;
+	header.forPlayback = FALSE;
+	header.filename = file;
+	ReplayGameInfo info;
+	if (!TheRecorder->readReplayHeader( header ) || !ParseAsciiStringToGameInfo( &info, header.gameOptions ))
+		return FALSE;
+
+	AsciiString lastReplay = TheRecorder->getLastReplayFileName();
+	lastReplay.concat(TheRecorder->getReplayExtention());
+	row.map = replayMapName( info.getMap() );
+	if (lastReplay.compareNoCase(file) == 0)
+	{
+		row.label = TheGameText->fetch("GUI:LastReplay");
+		row.title = row.map;
+	}
+	else
+	{
+		row.label.translate(file);
+		for (Int tmp=0; tmp < TheRecorder->getReplayExtention().getLength(); ++tmp)
+			row.label.removeLastChar();
+		row.title = row.label;
+	}
+
+	// The column is headed "date" and only ever held the clock time, so a folder of
+	// replays recorded over months all read as the same handful of afternoons and there
+	// was no way to tell last night's game from one in April. Date first, then the time,
+	// both in whatever format the player's own Region settings ask for.
+	row.recorded = getUnicodeDateBuffer(header.timeVal);
+	row.recorded.concat( u" " );
+	row.recorded.concat( getUnicodeTimeBuffer(header.timeVal) );
+
+	row.file = file;
+	row.age = (Int)( time( NULL ) - max( header.startTime, header.endTime ) );		// no end in one a crash cut short
+	row.mapName = info.getMap();
+	row.version = header.versionString;
+	row.older = !( header.versionString == TheVersion->getUnicodeVersion() && header.versionNumber == TheVersion->getVersionNumber() &&
+		header.exeCRC == TheGlobalData->m_exeCRC && header.iniCRC == TheGlobalData->m_iniCRC );
+	row.seconds = (Int)( header.endTime - header.startTime );
+	row.speedPercent = header.gameSpeedPercent > 0 ? header.gameSpeedPercent : RETAIL_GAME_SPEED_PERCENT;
+	row.multiplayer = header.localPlayerIndex >= 0;
+	row.quitEarly = header.quitEarly;
+	row.desync = header.desyncGame;
+	row.sortKey = ( ( ( ( (Int64)header.timeVal.wYear * 13 + header.timeVal.wMonth ) * 32 + header.timeVal.wDay ) * 24
+		+ header.timeVal.wHour ) * 60 + header.timeVal.wMinute ) * 60 + header.timeVal.wSecond;
+	readReplaySeats( info, header, row );
+	return TRUE;
+}
+
+/// when a file was last written, 0 for one that is gone
+static Int64 writtenAt( const AsciiString &path )
+{
+	FileInfo info;
+	if (!TheFileSystem->getFileInfo( path, &info ))
+		return 0;
+	return ( (Int64)info.timestampHigh << 32 ) | (UnsignedInt)info.timestampLow;
+}
+
+std::vector< ReplayRowInfo > ReadReplays( Int mostRows )
+{
+	AsciiString pattern = "*";
+	pattern.concat(TheRecorder->getReplayExtention());
+	FilenameList found;
+	TheFileSystem->getFileListInDirectory(TheRecorder->getReplayDir(), pattern, found, TRUE);
+	std::vector< std::pair< Int64, AsciiString > > files;
+	for (FilenameListIter it = found.begin(); it != found.end(); ++it)
+		files.push_back( std::make_pair( mostRows > 0 ? writtenAt( *it ) : 0, AsciiString( it->reverseFind('\\') + 1 ) ) );
+	// a file's own time spares a page that shows a few the headers of a folder of hundreds
+	if (mostRows > 0)
+		std::stable_sort( files.begin(), files.end(), []( const std::pair< Int64, AsciiString > &a, const std::pair< Int64, AsciiString > &b )
+			{ return a.first > b.first; } );
+
+	TheMapCache->updateCache();
+	std::vector< ReplayRowInfo > rows;
+	for (size_t each = 0; each < files.size() && ( mostRows <= 0 || (Int)rows.size() < mostRows ); ++each)
+	{
+		ReplayRowInfo row;
+		if (readReplay( files[each].second, row ))
+			rows.push_back( row );
+	}
+	std::stable_sort( rows.begin(), rows.end(), replayNewerFirst );
+	return rows;
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Populate the listbox with the names of the available replay files */
 //-------------------------------------------------------------------------------------------------
 void PopulateReplayFileListbox(GameWindow *listbox)
 {
 	if (!TheMapCache)
 		return;
-	
+
 	GadgetListBoxReset(listbox);
 	std::vector< ReplayRowInfo > &rows = theReplayRows[ listbox ];
-	rows.clear();
-
-	AsciiString asciistr;
-	AsciiString asciisearch;
-	asciisearch = "*";
-	asciisearch.concat(TheRecorder->getReplayExtention());
-
-	FilenameList replayFilenames;
-	FilenameListIter it;
-
-	TheFileSystem->getFileListInDirectory(TheRecorder->getReplayDir(), asciisearch, replayFilenames, TRUE);
-
-	TheMapCache->updateCache();
-
-
-	for (it = replayFilenames.begin(); it != replayFilenames.end(); ++it)
-	{
-		// just want the filename
-		asciistr.set((*it).reverseFind('\\') + 1);
-
-		// lets get some info about the replay
-		RecorderClass::ReplayHeader header;
-		header.forPlayback = FALSE;
-		header.filename = asciistr;
-		Bool success = TheRecorder && TheMapCache && TheRecorder->readReplayHeader( header );
-		if (success)
-		{
-			ReplayGameInfo info;
-			if (ParseAsciiStringToGameInfo( &info, header.gameOptions ))
-			{
-
-				// columns are: name, date, version, map, extra
-
-				// name
-				header.replayName.translate(asciistr);
-				for (Int tmp=0; tmp < TheRecorder->getReplayExtention().getLength(); ++tmp)
-					header.replayName.removeLastChar();
-
-				UnicodeString replayNameToShow = header.replayName;
-
-				AsciiString lastReplayFName = TheRecorder->getLastReplayFileName();
-				lastReplayFName.concat(TheRecorder->getReplayExtention());
-				if (lastReplayFName.compareNoCase(asciistr) == 0)
-					replayNameToShow = TheGameText->fetch("GUI:LastReplay");
-
-				// The column is headed "date" and only ever held the clock time, so a folder of
-				// replays recorded over months all read as the same handful of afternoons and there
-				// was no way to tell last night's game from one in April. Date first, then the time,
-				// both in whatever format the player's own Region settings ask for.
-				UnicodeString displayTimeBuffer = getUnicodeDateBuffer(header.timeVal);
-				displayTimeBuffer.concat( u" " );
-				displayTimeBuffer.concat( getUnicodeTimeBuffer(header.timeVal) );
-
-				// map
-				UnicodeString mapStr;
-				const MapMetaData *md = TheMapCache->findMap(info.getMap());
-				if (!md)
-				{
-					// a map this install lacks: its file's name, not the folder it was played from
-					AsciiString leaf = info.getMap();
-					const char *slash = leaf.reverseFind('\\');
-					if (slash)
-						leaf.set(slash + 1);
-					if (leaf.getLength() > 4 && leaf.getCharAt(leaf.getLength() - 4) == '.')
-						for (Int cut = 0; cut < 4; ++cut)
-							leaf.removeLastChar();
-					mapStr.translate(leaf);
-				}
-				else
-				{
-					mapStr = md->m_displayName;
-				}
-
-				// the row and its details, read off the header the list already reads
-				ReplayRowInfo row;
-				row.label = replayNameToShow;
-				row.recorded = displayTimeBuffer;
-				row.map = mapStr;
-				row.mapName = info.getMap();
-				row.version = header.versionString;
-				row.older = !( header.versionString == TheVersion->getUnicodeVersion() && header.versionNumber == TheVersion->getVersionNumber() &&
-					header.exeCRC == TheGlobalData->m_exeCRC && header.iniCRC == TheGlobalData->m_iniCRC );
-				row.seconds = (Int)( header.endTime - header.startTime );
-				row.speedPercent = header.gameSpeedPercent > 0 ? header.gameSpeedPercent : RETAIL_GAME_SPEED_PERCENT;
-				row.multiplayer = header.localPlayerIndex >= 0;
-				row.quitEarly = header.quitEarly;
-				row.desync = header.desyncGame;
-				row.sortKey = ( ( ( ( (Int64)header.timeVal.wYear * 13 + header.timeVal.wMonth ) * 32 + header.timeVal.wDay ) * 24
-					+ header.timeVal.wHour ) * 60 + header.timeVal.wMinute ) * 60 + header.timeVal.wSecond;
-				Int recorder = header.localPlayerIndex;
-				std::vector< Int > teams;
-				for (Int i = 0; i < MAX_SLOTS; ++i)
-				{
-					const GameSlot *slot = info.getConstSlot(i);
-					if (slot == NULL || !slot->isOccupied())
-						continue;
-					if (recorder < 0 && slot->isHuman())
-						recorder = i;
-					ReplaySeatInfo seat;
-					seat.name = slot->isAI() ? SlotStateName( slot->getState(), slot->getAIRating() ) : slot->getName();
-					const MultiplayerColorDefinition *colour = slot->getColor() >= 0 ? TheMultiplayerSettings->getColor( slot->getColor() ) : NULL;
-					seat.colour = colour ? colour->getColor() : UIStyle::MUTED;
-					seat.army = slot->getPlayerTemplate() >= 0 ? ThePlayerTemplateStore->getNthPlayerTemplate( slot->getPlayerTemplate() ) : NULL;
-					seat.team = slot->getTeamNumber();
-					seat.startPos = slot->getStartPos();
-					seat.left = header.playerDiscons[i];
-					seat.recorder = i == recorder && slot->isHuman();
-					row.seats.push_back( seat );
-					teams.push_back( seat.team );
-				}
-				// computer seats that share a level's name are numbered
-				for (size_t a = 0; a < row.seats.size(); ++a)
-				{
-					Int same = 0, before = 0;
-					for (size_t b = 0; b < row.seats.size(); ++b)
-						if (row.seats[b].name == row.seats[a].name)
-						{
-							same++;
-							if (b < a)
-								before++;
-						}
-					if (same > 1)
-					{
-						UnicodeString numbered;
-						numbered.format( u"%s %d", row.seats[a].name.str(), before + 1 );
-						row.seats[a].shown = numbered;
-					}
-					else
-						row.seats[a].shown = row.seats[a].name;
-				}
-				char teamText[64];
-				SinglePlayerLayout::teamsText( teams, teamText, sizeof( teamText ) );
-				row.teams.translate( AsciiString( teamText ) );
-				rows.push_back( row );
-
-//				// extra
-//				UnicodeString extraStr;
-//				if (header.localPlayerIndex >= 0)
-//				{
-//					// MP game
-//					time_t totalSeconds = header.endTime - header.startTime;
-//					Int mins = totalSeconds/60;
-//					Int secs = totalSeconds%60;
-//					Real fps = header.frameDuration/totalSeconds;
-//					extraStr.format(L"%d:%d (%g fps) %hs", mins, secs, fps, header.desyncGame?"OOS ":"");
-//
-//					for (Int i=0; i<MAX_SLOTS; ++i)
-//					{
-//						const GameSlot *slot = info.getConstSlot(i);
-//						if (slot && slot->isHuman())
-//						{
-//							if (i)
-//								extraStr.concat(L", ");
-//							if (header.playerDiscons[i])
-//								extraStr.concat(L'*');
-//							extraStr.concat(info.getConstSlot(i)->getName());
-//						}
-//					}
-//				}
-//				else
-//				{
-//					// solo game
-//					time_t totalSeconds = header.endTime - header.startTime;
-//					Int mins = totalSeconds/60;
-//					Int secs = totalSeconds%60;
-//					Real fps = header.frameDuration/totalSeconds;
-//					extraStr.format(L"%d:%d (%g fps)", mins, secs, fps);
-//				}
-
-			}
-		}
-	}
+	rows = ReadReplays();
 
 	// newest first, the list sorted by RECORDED; the code draws the rows, the gadget keeps the name
 	// in column 0 (GetReplayFilenameFromListbox reads it) and a row height in column 1
-	std::stable_sort( rows.begin(), rows.end(), replayNewerFirst );
 	for (size_t each = 0; each < rows.size(); ++each)
 	{
 		Int index = GadgetListBoxAddEntryText(listbox, rows[each].label, UIStyle::INK, -1, 0);
@@ -695,9 +675,9 @@ void ReplayMenuUpdate( WindowLayout *layout, void *userData )
 	}
 
 	if(callCopy)
-		copyReplay();
+		copyPicked();
 	if(callDelete)
-		deleteReplay();
+		deletePicked();
 		// We'll only be successful if we've requested to 
 	if(isShuttingDown && TheShell->isAnimFinished()&& TheTransitionHandler->isFinished())
 		TheShell->shutdownComplete( layout );
@@ -754,25 +734,42 @@ WindowMsgHandledType ReplayMenuInput( GameWindow *window, UnsignedInt msg,
 
 }  // end ReplayMenuInput
 
-void reallyLoadReplay(void)
+static void playPendingReplay( void )
 {
 	// The name was taken when the prompt went up, not now: the list behind it can have been
 	// rebuilt since, and re-reading the selected row would play whatever moved into it.
-	AsciiString asciiFilename = thePendingReplayFilename;
+	const AsciiString file = thePendingReplayFilename;
 	thePendingReplayFilename.clear();
+	TheRecorder->playbackFile( file );
+	thePendingReplayPlays();
+}
 
-	if(asciiFilename.isEmpty())
-	{
-		MessageBoxOk(TheGameText->fetch("GUI:NoFileSelected"),TheGameText->fetch("GUI:PleaseSelectAFile"), NULL);
-		return;
-	}
+void PlayReplay( const AsciiString &file, void (*onPlay)( void ) )
+{
+	thePendingReplayFilename = file;
+	thePendingReplayPlays = onPlay;
+	if (TheRecorder->testVersionPlayback( file ))
+		MessageBoxOkCancel( TheGameText->fetch( "GUI:OlderReplayVersionTitle" ), TheGameText->fetch( "GUI:OlderReplayVersion" ), playPendingReplay, NULL );
+	else
+		playPendingReplay();
+}
 
-	TheRecorder->playbackFile(asciiFilename);
+static void hideReplayMenu( void )
+{
+	if (parentReplayMenu != NULL)
+		parentReplayMenu->winHide( TRUE );
+}
 
-	if(parentReplayMenu != NULL)
-	{
-		parentReplayMenu->winHide(TRUE);
-	}	
+/// the file of the list's row, empty after telling the player to pick one
+static AsciiString pickedReplay( void )
+{
+	Int selected;
+	GadgetListBoxGetSelected( listboxReplayFiles, &selected );
+	const ReplayRowInfo *row = GetReplayRowInfo( listboxReplayFiles, selected );
+	if (row)
+		return row->file;
+	MessageBoxOk( TheGameText->fetch( "GUI:NoFileSelected" ), TheGameText->fetch( "GUI:PleaseSelectAFile" ), NULL );
+	return AsciiString::TheEmptyString;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -818,25 +815,9 @@ WindowMsgHandledType ReplayMenuSystem( GameWindow *window, UnsignedInt msg,
 			{
 				GameWindow *control = (GameWindow *)mData1;
 				Int controlID = control->winGetWindowId();
-				if( controlID == listboxReplayFilesID ) 
-				{
-					int rowSelected = mData2;
-				
-					if (rowSelected >= 0)
-					{
-						UnicodeString filename;
-						filename = GetReplayFilenameFromListbox(listboxReplayFiles, rowSelected);
-
-						AsciiString asciiFilename;
-						asciiFilename.translate(filename);
-						TheRecorder->playbackFile(asciiFilename);
-
-						if(parentReplayMenu != NULL)
-						{
-							parentReplayMenu->winHide(TRUE);
-						}
-					}
-				}
+				const ReplayRowInfo *row = controlID == listboxReplayFilesID ? GetReplayRowInfo( listboxReplayFiles, (Int)mData2 ) : NULL;
+				if (row)
+					PlayReplay( row->file, hideReplayMenu );
 				break;
 			}
 		//---------------------------------------------------------------------------------------------
@@ -876,37 +857,9 @@ WindowMsgHandledType ReplayMenuSystem( GameWindow *window, UnsignedInt msg,
 #endif
 			if( controlID == buttonLoadID )
 			{
-				if(listboxReplayFiles)
-				{
-					Int selected;
-					GadgetListBoxGetSelected( listboxReplayFiles,  &selected );
-					if(selected < 0)
-					{
-						MessageBoxOk(TheGameText->fetch("GUI:NoFileSelected"),TheGameText->fetch("GUI:PleaseSelectAFile"), NULL);
-						break;
-					}
-
-					filename = GetReplayFilenameFromListbox(listboxReplayFiles, selected);
-
-					AsciiString asciiFilename;
-					asciiFilename.translate(filename);
-
-					if(TheRecorder->testVersionPlayback(asciiFilename))
-					{
-						thePendingReplayFilename = asciiFilename;
-						MessageBoxOkCancel(TheGameText->fetch("GUI:OlderReplayVersionTitle"), TheGameText->fetch("GUI:OlderReplayVersion"),reallyLoadReplay ,NULL);
-					}
-					else
-					{
-						TheRecorder->playbackFile(asciiFilename);
-
-						if(parentReplayMenu != NULL)
-						{
-							parentReplayMenu->winHide(TRUE);
-						}	
-					}
-					
-				}				
+				const AsciiString file = pickedReplay();
+				if (!file.isEmpty())
+					PlayReplay( file, hideReplayMenu );
 			}  // end else if
 			else if( controlID == buttonBackID )
 			{
@@ -917,27 +870,15 @@ WindowMsgHandledType ReplayMenuSystem( GameWindow *window, UnsignedInt msg,
 			}  // end else if
 			else if( controlID == buttonDeleteID )
 			{
-				Int selected;
-				GadgetListBoxGetSelected( listboxReplayFiles,  &selected );
-				if(selected < 0)
-				{
-					MessageBoxOk(TheGameText->fetch("GUI:NoFileSelected"),TheGameText->fetch("GUI:PleaseSelectAFile"), NULL);
+				if (pickedReplay().isEmpty())
 					break;
-				}
-				filename = GetReplayFilenameFromListbox(listboxReplayFiles, selected);
 				// a delete lights No, so Enter never deletes
 				MessageBoxYesNo(TheGameText->fetch("GUI:DeleteFile"), TheGameText->fetch("GUI:AreYouSureDelete"), deleteReplayFlag, NULL, MSG_BOX_NO);
 			}
 			else if( controlID == buttonCopyID )
 			{
-				Int selected;
-				GadgetListBoxGetSelected( listboxReplayFiles,  &selected );
-				if(selected < 0)
-				{
-					MessageBoxOk(TheGameText->fetch("GUI:NoFileSelected"),TheGameText->fetch("GUI:PleaseSelectAFile"), NULL);
+				if (pickedReplay().isEmpty())
 					break;
-				}
-				filename = GetReplayFilenameFromListbox(listboxReplayFiles, selected);
 				MessageBoxYesNo(TheGameText->fetch("GUI:CopyReplay"), TheGameText->fetch("GUI:AreYouSureCopy"), copyReplayFlag, NULL);
 			}
 			break;
@@ -950,22 +891,23 @@ WindowMsgHandledType ReplayMenuSystem( GameWindow *window, UnsignedInt msg,
 	return MSG_HANDLED;
 }  // end ReplayMenuSystem
 
-void deleteReplay( void )
+static void deletePicked( void )
 {
 	callDelete = FALSE;
-	Int selected;
-	GadgetListBoxGetSelected( listboxReplayFiles,  &selected );
-	if(selected < 0)
-	{
-		MessageBoxOk(TheGameText->fetch("GUI:NoFileSelected"),TheGameText->fetch("GUI:PleaseSelectAFile"), NULL);
+	const AsciiString file = pickedReplay();
+	if (file.isEmpty())
 		return;
-	}
-	AsciiString filename, translate;
-	filename = TheRecorder->getReplayDir();
-	translate.translate(GetReplayFilenameFromListbox(listboxReplayFiles, selected));
-	filename.concat(translate);
+	DeleteReplay( file );
+	PopulateReplayFileListbox(listboxReplayFiles);
+}
+
+void DeleteReplay( const AsciiString &file )
+{
+	AsciiString filename = TheRecorder->getReplayDir();
+	filename.concat(file);
 	if(!TheLocalFileSystem->deleteFile(filename.str()))
 	{
+		AsciiString translate;
 #if defined(_WIN32)
 		char buffer[1024];
 		FormatMessage ( FORMAT_MESSAGE_FROM_SYSTEM, NULL, GetLastError(), 0, buffer, sizeof(buffer), NULL);
@@ -977,26 +919,21 @@ void deleteReplay( void )
 		errorStr.translate(translate);
 		MessageBoxOk(TheGameText->fetch("GUI:Error"),errorStr, NULL);
 	}
-	//Load the listbox shiznit
-	GadgetListBoxReset(listboxReplayFiles);
-	PopulateReplayFileListbox(listboxReplayFiles);
 }
 
 
-void copyReplay( void )
+static void copyPicked( void )
 {
 	callCopy = FALSE;
-	Int selected;
-	GadgetListBoxGetSelected( listboxReplayFiles,  &selected );
-	if(selected < 0)
-	{
-		MessageBoxOk(TheGameText->fetch("GUI:NoFileSelected"),TheGameText->fetch("GUI:PleaseSelectAFile"), NULL);
-		return;
-	}
-	AsciiString filename, translate;
-	filename = TheRecorder->getReplayDir();
-	translate.translate(GetReplayFilenameFromListbox(listboxReplayFiles, selected));
-	filename.concat(translate);
+	const AsciiString file = pickedReplay();
+	if (!file.isEmpty())
+		CopyReplayToDesktop( file );
+}
+
+void CopyReplayToDesktop( const AsciiString &file )
+{
+	AsciiString filename = TheRecorder->getReplayDir();
+	filename.concat(file);
 	
 	// The "copy" button puts a copy of the selected replay on the player's Desktop.
 	char path[1024];
@@ -1017,7 +954,7 @@ void copyReplay( void )
 	AsciiString newFilename;
 	newFilename.set(path);
 	newFilename.concat("\\");
-	newFilename.concat(translate);
+	newFilename.concat(file);
 	if(!TheLocalFileSystem->copyFile(filename.str(),newFilename.str(), FALSE))
 	{
 #if defined(_WIN32)

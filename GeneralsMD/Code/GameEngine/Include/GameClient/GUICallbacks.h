@@ -48,8 +48,18 @@ extern void MainMenuUpdate( WindowLayout *layout, void *userData );
 extern void MainMenuShutdown( WindowLayout *layout, void *userData );
 extern WindowMsgHandledType MainMenuSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
 extern WindowMsgHandledType MainMenuInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
-/// every menu made again after a resolution change, back to the online page that was up, with the session kept
+/// every menu made again after a resolution change, back to the page that was up, an online one with its session kept
 extern void MainMenuRebuildShell( void );
+/// what either main menu owes the rest of the game when it opens: the menu battle, a dead session cleared, the map list, the focus
+extern void MainMenuOpened( WindowLayout *layout, GameWindow *parent );
+extern void MainMenuOpenWorldBuilder( void );
+
+// The offline game's pages (SoloShell.h), on a desktop -------------------------------------------
+extern WindowMsgHandledType SoloPageSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
+extern WindowMsgHandledType SoloPageInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
+extern void SoloHomeInit( WindowLayout *layout, void *userData );
+extern void SoloHomeUpdate( WindowLayout *layout, void *userData );
+extern void SoloHomeShutdown( WindowLayout *layout, void *userData );
 
 // Single Player Menu -----------------------------------------------------------------------------
 extern void SinglePlayerMenuInit( WindowLayout *layout, void *userData );

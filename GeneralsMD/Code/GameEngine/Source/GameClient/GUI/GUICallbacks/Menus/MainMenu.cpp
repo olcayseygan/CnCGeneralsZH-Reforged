@@ -136,7 +136,6 @@ extern Bool skirmishKoth;
 extern Bool skirmishDeathmatch;
 
 // window pointers --------------------------------------------------------------------------------
-static NameKeyType mainMenuID = NAMEKEY_INVALID;
 static GameWindow *parentMainMenu = NULL;
 
 // the main rail (MapBorder2)
@@ -2237,10 +2236,7 @@ static Bool findMenuWindows( void )
 static Bool menuComplete = FALSE;
 static void removeLayoutPick( void );	// the phone's first-run question, by MainMenuUpdate
 
-//-------------------------------------------------------------------------------------------------
-/** Initialize the main menu */
-//-------------------------------------------------------------------------------------------------
-void MainMenuInit( WindowLayout *layout, void *userData )
+void MainMenuOpened( WindowLayout *layout, GameWindow *parent )
 {
 	TheWritableGlobalData->m_breakTheMovie = FALSE;
 
@@ -2252,8 +2248,36 @@ void MainMenuInit( WindowLayout *layout, void *userData )
 	campaignSelected = FALSE;
 	launchChallengeMenu = FALSE;
 
-	mainMenuID = TheNameKeyGenerator->nameToKey( AsciiString( "MainMenu.wnd:MainMenuParent" ) );
-	parentMainMenu = TheWindowManager->winGetWindowFromId( NULL, mainMenuID );
+	layout->hide( FALSE );
+
+	if (TheGameSpyPeerMessageQueue && !TheGameSpyPeerMessageQueue->isConnected())
+	{
+		DEBUG_LOG(("Tearing down GameSpy from MainMenuOpened()\n"));
+		TearDownGameSpy();
+	}
+	if (TheMapCache)
+		TheMapCache->updateCache();
+
+	TheShell->loadScheme("MainMenu");
+	raiseMessageBoxes = TRUE;
+
+	if(FirstTimeRunningTheGame)
+	{
+		TheTransitionHandler->reverse("FadeWholeScreen");
+		FirstTimeRunningTheGame = FALSE;
+	}
+
+	layout->bringForward();
+	// set keyboard focus to main parent: Escape and Enter come here
+	TheWindowManager->winSetFocus( parent );
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Initialize the main menu */
+//-------------------------------------------------------------------------------------------------
+void MainMenuInit( WindowLayout *layout, void *userData )
+{
+	parentMainMenu = TheWindowManager->winGetWindowFromId( NULL, NAMEKEY( AsciiString( "MainMenu.wnd:MainMenuParent" ) ) );
 	menuComplete = findMenuWindows();
 	DEBUG_ASSERTCRASH( menuComplete, ("MainMenu.wnd is not the fork's: the rail's windows are missing\n") );
 
@@ -2293,28 +2317,7 @@ void MainMenuInit( WindowLayout *layout, void *userData )
 																									 &instData, NULL, TRUE );
 #endif
 
-	layout->hide( FALSE );
-
-	if (TheGameSpyPeerMessageQueue && !TheGameSpyPeerMessageQueue->isConnected())
-	{
-		DEBUG_LOG(("Tearing down GameSpy from MainMenuInit()\n"));
-		TearDownGameSpy();
-	}
-	if (TheMapCache)
-		TheMapCache->updateCache();
-
-	TheShell->loadScheme("MainMenu");
-	raiseMessageBoxes = TRUE;
-
-	if(FirstTimeRunningTheGame)
-	{
-		TheTransitionHandler->reverse("FadeWholeScreen");
-		FirstTimeRunningTheGame = FALSE;
-	}
-
-	layout->bringForward();
-	// set keyboard focus to main parent: Escape and Enter come here
-	TheWindowManager->winSetFocus( parentMainMenu );
+	MainMenuOpened( layout, parentMainMenu );
 
 }  // end MainMenuInit
 
@@ -2752,6 +2755,19 @@ static Bool startWorldBuilder( const char *exe )
 #endif
 }
 
+void MainMenuOpenWorldBuilder( void )
+{
+#if defined _DEBUG
+	const char *const exe = "WorldBuilderD.exe";
+#elif defined _INTERNAL
+	const char *const exe = "WorldBuilderI.exe";
+#else
+	const char *const exe = "WorldBuilder.exe";
+#endif
+	if( !startWorldBuilder( exe ) )
+		MessageBoxOk( TheGameText->fetch( "GUI:WorldBuilder" ), TheGameText->fetch( "GUI:WorldBuilderLoadFailed" ), NULL );
+}
+
 //-------------------------------------------------------------------------------------------------
 // The main menu's destroy tears GameSpy, ghttp and the DNS check down, which is right when the
 // shell goes for good. The options menu rebuilds the shell after a resolution change, and in an
@@ -2764,17 +2780,15 @@ static GameWindow *mainMenuKeptOnline = NULL;
 
 static void keepOnlineThroughRebuild( void )
 {
-	mainMenuKeptOnline = ( mainMenuID != NAMEKEY_INVALID )
-		? TheWindowManager->winGetWindowFromId( NULL, mainMenuID )
-		: NULL;
+	mainMenuKeptOnline = TheWindowManager->winGetWindowFromId( NULL, NAMEKEY( AsciiString( "MainMenu.wnd:MainMenuParent" ) ) );
 }
 
 void MainMenuRebuildShell( void )
 {
 	const Bool inMatch = TheGameLogic->isInGame() && !TheGameLogic->isInShellGame();
-	const UIStyle::OnlineTab onlineTab = !inMatch && TheGameSpyInfo && UIStyle::onlinePageShowing() ? UIStyle::onlineTabOpen()
-		: UIStyle::ONLINE_TAB_NONE;
-	if( inMatch || onlineTab != UIStyle::ONLINE_TAB_NONE )
+	const UIStyle::OnlineTab tab = !inMatch && UIStyle::onlinePageShowing() ? UIStyle::onlineTabOpen() : UIStyle::ONLINE_TAB_NONE;
+	const Bool isSolo = tab >= UIStyle::SOLO_TAB_HOME, isOnline = TheGameSpyInfo && !isSolo && tab != UIStyle::ONLINE_TAB_NONE;
+	if( inMatch || isOnline )
 		keepOnlineThroughRebuild();
 
 	delete TheShell;
@@ -2808,11 +2822,13 @@ void MainMenuRebuildShell( void )
 		return;
 	}
 	TheShell->push( AsciiString("Menus/MainMenu.wnd") );
-	if( onlineTab != UIStyle::ONLINE_TAB_NONE )
+	if( isOnline )
 	{
-		WOLWelcomeMenuOpenTab( onlineTab );
+		WOLWelcomeMenuOpenTab( tab );
 		TheShell->push( AsciiString("Menus/WOLWelcomeMenu.wnd"), TRUE );
 	}
+	else if( isSolo && UIStyle::onlineTabScreen( tab ) )
+		TheShell->push( UIStyle::onlineTabScreen( tab ), TRUE );
 }
 
 /// a main menu's destroy gives the menu state up only when it is the menu in use, or none is
@@ -3026,16 +3042,7 @@ WindowMsgHandledType MainMenuSystem( GameWindow *window, UnsignedInt msg,
 			}  // end else if
 			else if( control == buttonWorldBuilder && buttonWorldBuilder )
 			{
-#if defined _DEBUG
-				if(!startWorldBuilder("WorldBuilderD.exe"))
-					MessageBoxOk(TheGameText->fetch("GUI:WorldBuilder"), TheGameText->fetch("GUI:WorldBuilderLoadFailed"),NULL);
-#elif defined  _INTERNAL
-				if(!startWorldBuilder("WorldBuilderI.exe"))
-					MessageBoxOk(TheGameText->fetch("GUI:WorldBuilder"), TheGameText->fetch("GUI:WorldBuilderLoadFailed"),NULL);
-#else
-				if(!startWorldBuilder("WorldBuilder.exe"))
-					MessageBoxOk(TheGameText->fetch("GUI:WorldBuilder"), TheGameText->fetch("GUI:WorldBuilderLoadFailed"),NULL);
-#endif
+				MainMenuOpenWorldBuilder();
 			}
 			else if( control == getUpdate && getUpdate )
 			{

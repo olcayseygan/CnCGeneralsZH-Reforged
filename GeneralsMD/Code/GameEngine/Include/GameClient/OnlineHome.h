@@ -239,6 +239,8 @@ void homePlace( GameWindow *panel );
 /// the page's own draw, before its panes: the dark under the columns and the figures, frame A, the title,
 /// the server
 void homeHead( Bool stage );
+/// the offline game's head (SoloShell.h): its own title, no server, and nothing dark over the battle's middle
+void homeHeadOffline( Bool isOffline );
 /// the same without a ground, for a page that darkens its own scene
 void homeHeadFrame( void );
 /// the head's title and the server alone, for a head drawn again over a bar

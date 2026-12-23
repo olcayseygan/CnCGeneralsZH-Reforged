@@ -26905,6 +26905,102 @@ GUI:OnlinePowerQuit
 "Quitter le jeu"
 END
 
+GUI:SoloTabSaved
+"SAUVEGARDES"
+END
+
+GUI:SoloTabLan
+"LAN"
+END
+
+GUI:SoloWorldBuilder
+"World Builder"
+END
+
+GUI:SoloCredits
+"Générique"
+END
+
+GUI:SoloAgainstAI
+"Contre l'ordinateur"
+END
+
+GUI:SoloLastGames
+"Dernières parties"
+END
+
+GUI:SoloAllReplays
+"REDIFFUSIONS"
+END
+
+GUI:SoloContinue
+"CONTINUER"
+END
+
+GUI:SoloMixed
+"Mixte"
+END
+
+GUI:SoloOpponents
+"Adversaires"
+END
+
+GUI:SoloWonOnMap
+"Victoires sur cette carte"
+END
+
+GUI:SoloHowItGoes
+"Le déroulement"
+END
+
+GUI:SoloAodLives
+"Vingt vies. Chaque ennemi qui passe en prend une, un boss en prend cinq."
+END
+
+GUI:SoloAodPay
+"L'argent vient des ennemis abattus dans votre couloir."
+END
+
+GUI:SoloAodBoss
+"Un boss mène chaque cinquième vague."
+END
+
+GUI:SoloForTwo
+"À deux"
+END
+
+GUI:SoloForTwoWords
+"Ouverte en LAN, quelqu'un de votre réseau peut prendre la seconde place."
+END
+
+GUI:SoloOpenOnLan
+"OUVRIR EN LAN"
+END
+
+GUI:LanOnNetwork
+"Sur ce réseau"
+END
+
+GUI:LanInGameOf
+"Partie de %s"
+END
+
+GUI:LanByAddress
+"Par adresse"
+END
+
+GUI:LanConnect
+"CONNEXION"
+END
+
+GUI:SoloSavedGames
+"Parties sauvées"
+END
+
+GUI:SoloSearch
+"Rechercher"
+END
+
 GUI:OnlineLevelValue
 "Niveau %d"
 END

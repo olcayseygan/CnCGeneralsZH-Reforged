@@ -11799,6 +11799,103 @@ GUI:OnlinePowerQuit
 "Quit game"
 END
 
+// The offline game's pages (SoloShell.h): the tabs and the power menu, then Home, Skirmish, Missions, LAN and Saved
+GUI:SoloTabSaved
+"SAVED"
+END
+
+GUI:SoloTabLan
+"LAN"
+END
+
+GUI:SoloWorldBuilder
+"World Builder"
+END
+
+GUI:SoloCredits
+"Credits"
+END
+
+GUI:SoloAgainstAI
+"Against the computer"
+END
+
+GUI:SoloLastGames
+"Last games"
+END
+
+GUI:SoloAllReplays
+"ALL REPLAYS"
+END
+
+GUI:SoloContinue
+"CONTINUE"
+END
+
+GUI:SoloMixed
+"Mixed"
+END
+
+GUI:SoloOpponents
+"Every opponent"
+END
+
+GUI:SoloWonOnMap
+"Won on this map"
+END
+
+GUI:SoloHowItGoes
+"How it goes"
+END
+
+GUI:SoloAodLives
+"Twenty lives. Every enemy that gets through takes one, a boss takes five."
+END
+
+GUI:SoloAodPay
+"The money comes from the kills in your own lane."
+END
+
+GUI:SoloAodBoss
+"Every fifth wave has a boss at its head."
+END
+
+GUI:SoloForTwo
+"For two"
+END
+
+GUI:SoloForTwoWords
+"Open it on the LAN and somebody on your network can take the second seat."
+END
+
+GUI:SoloOpenOnLan
+"OPEN ON THE LAN"
+END
+
+GUI:LanOnNetwork
+"On this network"
+END
+
+GUI:LanInGameOf
+"In %s's game"
+END
+
+GUI:LanByAddress
+"Connect by address"
+END
+
+GUI:LanConnect
+"CONNECT"
+END
+
+GUI:SoloSavedGames
+"Saved games"
+END
+
+GUI:SoloSearch
+"Search"
+END
+
 GUI:OnlineLevelValue
 "Level %d"
 END

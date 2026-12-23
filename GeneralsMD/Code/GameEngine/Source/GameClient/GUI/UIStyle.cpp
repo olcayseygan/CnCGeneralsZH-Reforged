@@ -1184,10 +1184,11 @@ UnicodeString onlineServerLine( void )
 	return place;
 }
 
-static const char *const TAB_WINDOW[ ONLINE_TAB_COUNT ] = { "TabHome", "TabCustom", NULL, "TabLadder", NULL, "TabSkins", NULL };
-// Home is the hub at the stack's foot, reached by popping
+static const char *const TAB_WINDOW[ ONLINE_TAB_COUNT ] = { "TabHome", "TabCustom", NULL, "TabLadder", NULL, "TabSkins", NULL, NULL, NULL, NULL, NULL, NULL };
+// either Home is at the stack's foot, reached by popping
 static const char *const TAB_SCREEN[ ONLINE_TAB_COUNT ] = { NULL, "Menus/WOLCustomLobby.wnd", "Menus/WOLMissionsScreen.wnd", "Menus/WOLLadderScreen.wnd",
-	"Menus/WOLProfileScreen.wnd", "Menus/WOLLadderScreen.wnd", "Menus/WOLProfileScreen.wnd" };
+	"Menus/WOLProfileScreen.wnd", "Menus/WOLLadderScreen.wnd", "Menus/WOLProfileScreen.wnd",
+	NULL, "Menus/SkirmishGameOptionsMenu.wnd", "Menus/ChallengeMenu.wnd", "Menus/LanLobbyMenu.wnd", "Menus/SaveLoad.wnd" };
 
 /// the login header's words, made by onlinePageInit and freed by onlinePageShutdown
 enum HeaderText

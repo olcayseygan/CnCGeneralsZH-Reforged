@@ -66,6 +66,7 @@
 #include "Common/GameState.h"
 #include "Common/GameSpyMiscPreferences.h"
 #include "Common/GlobalData.h"
+#include "Common/MissionRecord.h"
 #include "Common/NameKeyGenerator.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
@@ -1592,9 +1593,14 @@ void finishSinglePlayerInit( void )
 			TheAudio->update();
 		}
 
-		// -online: a mission the hub started alone counts on the account's progress (COOP-MISSIONS.md)
-		if (OnlineIsMissionLive() && TheCampaignManager->getCurrentCampaign())
-			OnlineReportMissionWon( TheCampaignManager->getCurrentCampaign()->m_name, TheCampaignManager->getCurrentMissionNumber(), TheCampaignManager->getGameDifficulty() );
+		if (const Campaign *won = TheCampaignManager->getCurrentCampaign())
+		{
+			const Int mission = TheCampaignManager->getCurrentMissionNumber(), difficulty = TheCampaignManager->getGameDifficulty();
+			MissionRecord::noteWon( won->m_name, mission, difficulty );
+			// -online: a mission the hub started alone counts on the account's progress (COOP-MISSIONS.md)
+			if (OnlineIsMissionLive())
+				OnlineReportMissionWon( won->m_name, mission, difficulty );
+		}
 
 		TheCampaignManager->gotoNextMission();
 

@@ -26,6 +26,7 @@
 #include <vector>
 
 #include "Common/GameEngine.h"
+#include "Common/GlobalData.h"
 #include "Common/MessageStream.h"
 #include "GameClient/Display.h"
 #include "GameClient/GameText.h"
@@ -41,6 +42,7 @@
 #include "GameClient/UIStyle.h"
 #include "GameClient/WindowLayout.h"
 #include "GameLogic/GameLogic.h"
+#include "GameNetwork/GameSpy/MainMenuUtils.h"
 #include "GameNetwork/Online/OnlineProfile.h"
 #include "GameNetwork/Online/OnlineQueues.h"
 
@@ -53,6 +55,7 @@ struct HeadTab
 static std::vector<HeadTab> s_tabs;
 static Int s_tabText = HOME_TAB_TEXT;			///< the size they all fit at
 static IRegion2D s_gear, s_power;
+static IRegion2D s_online;						///< the offline game's key to the online one
 
 static OnlinePlayPage s_page;
 static GameWindow *s_head = NULL;
@@ -65,6 +68,18 @@ static Bool s_optionsOpen = FALSE;
 static Bool menuOpen( void )
 {
 	return s_menu && !s_menu->winIsHidden();
+}
+
+/// one of the offline game's pages (SoloShell.h)
+static Bool isSolo( void )
+{
+	return s_page.tab >= UIStyle::SOLO_TAB_HOME;
+}
+
+/// -nomultiplayer, the launcher's Play past a waiting update
+static Bool isLocked( UIStyle::OnlineTab tab )
+{
+	return tab == UIStyle::SOLO_TAB_LAN && TheGlobalData->m_noMultiplayer;
 }
 
 static Bool isHeld( void )
@@ -91,9 +106,9 @@ static Bool standsOnMenuBoard( void )
 /// FALSE when the words want more, unless they are to be shortened
 static Bool standTabs( Int left, Int room, Int text, Bool isShortened )
 {
-	enum { WIDEST = 162, TOUCH_WIDEST = 236, GAP = 8, PAD = 20, MOST_SHARE = 24 };
-	const Int count = (Int)s_tabs.size(), gap = homeHeadPx( GAP );
-	const Int equal = min( homeHeadPx( (Real)( TouchUI_enabled() ? TOUCH_WIDEST : WIDEST ) ), ( room + gap ) / count - gap );
+	enum { WIDEST = 162, SOLO_WIDEST = 188, TOUCH_WIDEST = 236, GAP = 8, PAD = 20, MOST_SHARE = 24 };
+	const Int count = (Int)s_tabs.size(), gap = homeHeadPx( GAP ), widestDrawn = TouchUI_enabled() ? TOUCH_WIDEST : isSolo() ? SOLO_WIDEST : WIDEST;
+	const Int equal = min( homeHeadPx( (Real)widestDrawn ), ( room + gap ) / count - gap );
 	GameFont *font = homeHeadFont( text, TRUE );
 	std::vector<Int> widths( count );
 	Int widest = 0, all = ( count - 1 ) * gap;
@@ -124,9 +139,11 @@ static void fitTabs( void )
 {
 	enum { TABS_LEFT = 440, SERVER_ROOM = 250, TITLE_GAP = 32, SERVER_LEAST = 150, LEAST_TEXT = 14 };		// a ping of three digits and its light
 	const Int drawnLeft = homeRect( TABS_LEFT, 0, 0, 0 ).lo.x, nearLeft = min( drawnLeft, homeTitleRight() + homeHeadPx( TITLE_GAP ) );
-	const Int nearRoom = s_gear.lo.x - homeHeadPx( SERVER_LEAST ) - nearLeft;
+	const Int soloEnd = ( OnlineIsEnabled() ? s_online.lo.x : s_gear.lo.x ) - homeHeadPx( TITLE_GAP );
+	const Int drawnEnd = isSolo() ? soloEnd : s_gear.lo.x - homeHeadPx( SERVER_ROOM );
+	const Int nearRoom = ( isSolo() ? soloEnd : s_gear.lo.x - homeHeadPx( SERVER_LEAST ) ) - nearLeft;
 	for (Int text = HOME_TAB_TEXT; text >= LEAST_TEXT; --text)
-		if (standTabs( drawnLeft, s_gear.lo.x - homeHeadPx( SERVER_ROOM ) - drawnLeft, text, FALSE ))
+		if (standTabs( drawnLeft, drawnEnd - drawnLeft, text, FALSE ))
 			return;
 	for (Int text = HOME_TAB_TEXT; text >= LEAST_TEXT; --text)
 		if (standTabs( nearLeft, nearRoom, text, FALSE ))
@@ -142,14 +159,13 @@ static void addTab( UIStyle::OnlineTab tab, const char *label )
 	s_tabs.push_back( added );
 }
 
-static void layHead( void )
+static void addOnlineTabs( void )
 {
 	if (s_signIn == NULL)
 	{
 		s_hasMissions = OnlineCoopAvailable();
 		s_hasPass = OnlineLevelsAvailable();
 	}
-	s_tabs.clear();
 	addTab( UIStyle::ONLINE_TAB_HOME, "GUI:OnlineTabHome" );
 	addTab( UIStyle::ONLINE_TAB_CUSTOM, "GUI:OnlineTabCustom" );
 	if (s_hasMissions)
@@ -158,6 +174,24 @@ static void layHead( void )
 	if (s_hasPass)
 		addTab( UIStyle::ONLINE_TAB_PASS, "GUI:OnlineTabPass" );
 	addTab( UIStyle::ONLINE_TAB_SKINS, "GUI:OnlineSkinsButton" );
+}
+
+static void addSoloTabs( void )
+{
+	addTab( UIStyle::SOLO_TAB_HOME, "GUI:OnlineTabHome" );
+	addTab( UIStyle::SOLO_TAB_SKIRMISH, "GUI:Skirmish" );
+	addTab( UIStyle::SOLO_TAB_MISSIONS, "GUI:OnlineHubMissions" );
+	addTab( UIStyle::SOLO_TAB_LAN, "GUI:SoloTabLan" );
+	addTab( UIStyle::SOLO_TAB_SAVED, "GUI:SoloTabSaved" );
+}
+
+static void layHead( void )
+{
+	s_tabs.clear();
+	if (isSolo())
+		addSoloTabs();
+	else
+		addOnlineTabs();
 
 	homeStandOn( standsOnMenuBoard() );
 	if (TouchUI_enabled())
@@ -169,6 +203,7 @@ static void layHead( void )
 	{
 		s_gear = homeRect( 1776, 50, 1814, 88 );
 		s_power = homeRect( 1822, 50, 1860, 88 );
+		s_online = homeRect( 1580, 50, 1764, 88 );
 	}
 	fitTabs();
 	for (size_t i = 0; i < s_tabs.size(); ++i)
@@ -194,10 +229,16 @@ static IRegion2D pressedPart( const IRegion2D &pane, const IRegion2D &box )
 
 static void pressTab( Int tab )
 {
-	if (isHeld())
+	if (isHeld() || isLocked( (UIStyle::OnlineTab)tab ))
 		return;
 	if (tab == s_page.tab)
-		onlinePlayEscape();		// what lies open over the page he asks for
+	{
+		// what lies open over the page he asks for
+		if (isSolo())
+			s_page.escape();
+		else
+			onlinePlayEscape();
+	}
 	else if (s_signIn)
 		s_signIn( 0 );
 	else
@@ -232,6 +273,13 @@ static void closeMenu( void )
 {
 	if (s_menu)
 		s_menu->winHide( TRUE );
+}
+
+/// to the online game's sign-in, as the launcher's own key opens it
+static void pressOnline( Int )
+{
+	if (!isHeld())
+		StartPatchCheck();
 }
 
 static void pressPower( Int )
@@ -273,7 +321,7 @@ static void drawHead( GameWindow *window, WinInstanceData *instData )
 	{
 		const HeadTab &tab = s_tabs[ i ];
 		GameWindow *master = UIStyle::onlineTabWindow( tab.tab );
-		const Bool open = tab.tab == s_page.tab, live = open || s_signIn || master == NULL || master->winGetEnabled();
+		const Bool open = tab.tab == s_page.tab, live = open || s_signIn || ( master ? master->winGetEnabled() : !isLocked( tab.tab ) );
 		const IRegion2D hit = pressedPart( pane, tab.box );
 		UIStyle::menuTab( tab.box, NULL, open, live && !open && homeHovered( window, hit ) );
 		homeWords( tab.words, homeHeadFont( s_tabText, TRUE ), ( tab.box.lo.x + tab.box.hi.x ) / 2, ( tab.box.lo.y + tab.box.hi.y ) / 2,
@@ -281,6 +329,8 @@ static void drawHead( GameWindow *window, WinInstanceData *instData )
 		if (live)
 			homeCell( window, hit, pressTab, tab.tab );
 	}
+	if (isSolo() && OnlineIsEnabled())
+		homeKey( window, s_online, UIStyle::capitals( TheGameText->fetch( "GUI:OnlineLabel" ) ), pressOnline, 0, TRUE, HOME_TAB_TEXT );
 	drawIconKey( window, pane, s_gear, "Gear", s_optionsOpen, pressGear );
 	drawIconKey( window, pane, s_power, "Power", menuOpen(), pressPower );
 	homeStandOn( FALSE );
@@ -289,9 +339,18 @@ static void drawHead( GameWindow *window, WinInstanceData *instData )
 //-------------------------------------------------------------------------------------------------
 // The power menu.
 //-------------------------------------------------------------------------------------------------
-enum PowerDeed { DEED_SINGLE, DEED_REPLAYS, DEED_SIGN_OUT, DEED_QUIT, POWER_DEEDS };
-static const struct { const char *label, *icon; } POWER_ROWS[ POWER_DEEDS ] = { { "GUI:OnlinePowerSingle", "Graphics" },
-	{ "GUI:SPReplays", "Replay" }, { "GUI:OnlinePowerSignOut", "Leave" }, { "GUI:OnlinePowerQuit", "Power" } };
+enum PowerDeed { DEED_EDITOR, DEED_CREDITS, DEED_SINGLE, DEED_REPLAYS, DEED_SIGN_OUT, DEED_QUIT, POWER_DEEDS };		// a rule stands over the last two
+static const struct { const char *label, *icon; } POWER_ROWS[ POWER_DEEDS ] = { { "GUI:SoloWorldBuilder", "Map" }, { "GUI:SoloCredits", "Leader" },
+	{ "GUI:OnlinePowerSingle", "Graphics" }, { "GUI:SPReplays", "Replay" }, { "GUI:OnlinePowerSignOut", "Leave" }, { "GUI:OnlinePowerQuit", "Power" } };
+
+static Bool hasDeed( Int deed )
+{
+	if (deed == DEED_QUIT)
+		return TRUE;
+	if (isSolo())
+		return deed <= DEED_CREDITS;
+	return deed > DEED_CREDITS && ( deed != DEED_SIGN_OUT || s_signIn == NULL );
+}
 
 static void quitGame( void )
 {
@@ -317,6 +376,10 @@ static void pressDeed( Int deed )
 		return;
 	if (deed == DEED_QUIT)
 		QuitMessageBoxYesNo( TheGameText->fetch( "GUI:MainMenuExitTitle" ), TheGameText->fetch( "GUI:MainMenuExitMessage" ), quitGame, NULL );
+	else if (deed == DEED_EDITOR)
+		MainMenuOpenWorldBuilder();
+	else if (deed == DEED_CREDITS)
+		TheShell->push( "Menus/CreditsMenu.wnd" );
 	else
 		onlinePlayLeaveRoom( leaveService, deed );
 }
@@ -327,7 +390,10 @@ static void drawMenu( GameWindow *window, WinInstanceData *instData )
 	const IRegion2D pane = homePaneBegin( window );
 	homeCell( window, pane, pressPower );
 	homeStandOn( standsOnMenuBoard() );
-	const Int row = TouchUI_enabled() ? TOUCH_ROW : ROW, rows = s_signIn ? POWER_DEEDS - 1 : POWER_DEEDS;
+	const Int row = TouchUI_enabled() ? TOUCH_ROW : ROW;
+	Int rows = 0;
+	for (Int deed = 0; deed < POWER_DEEDS; ++deed)
+		rows += hasDeed( deed );
 	IRegion2D box;
 	box.hi.x = s_power.hi.x;
 	box.lo.x = box.hi.x - homePx( WIDE );
@@ -344,9 +410,9 @@ static void drawMenu( GameWindow *window, WinInstanceData *instData )
 			const IRegion2D rule = homeIn( box, RULE_INSET, (Real)( top + RULE_BAND / 2 ), WIDE - RULE_INSET, 0 );
 			TheDisplay->drawFillRect( rule.lo.x, rule.lo.y, rule.hi.x - rule.lo.x, 1, UIStyle::FRAME );
 			top += RULE_BAND;
-			if (s_signIn)
-				continue;
 		}
+		if (!hasDeed( deed ))
+			continue;
 		const IRegion2D at = homeIn( box, 1, (Real)top, WIDE - 1, (Real)( top + row ) );
 		const Int middle = ( at.lo.y + at.hi.y ) / 2;
 		const Bool hovered = homeHovered( window, at );
@@ -408,6 +474,7 @@ void onlineHeadAttach( const OnlinePlayPage &page )
 	s_page = page;
 	s_signIn = NULL;
 	s_isOverBar = s_optionsOpen = FALSE;
+	homeHeadOffline( isSolo() );
 	for (Int each = 0; each < UIStyle::ONLINE_TAB_COUNT; ++each)
 		if (GameWindow *master = UIStyle::onlineTabWindow( (UIStyle::OnlineTab)each ))
 			master->winHide( TRUE );
@@ -455,6 +522,7 @@ void onlineHeadDetach( void )
 	s_head = s_menu = NULL;
 	s_page.parent = NULL;
 	homeHeadRoom( 0, 0 );
+	homeHeadOffline( FALSE );
 }
 
 Bool onlineHeadEscape( void )

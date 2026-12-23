@@ -26889,6 +26889,102 @@ GUI:OnlinePowerQuit
 "Вийти з гри"
 END
 
+GUI:SoloTabSaved
+"ЗБЕРЕЖЕННЯ"
+END
+
+GUI:SoloTabLan
+"LAN"
+END
+
+GUI:SoloWorldBuilder
+"World Builder"
+END
+
+GUI:SoloCredits
+"Автори"
+END
+
+GUI:SoloAgainstAI
+"Проти комп'ютера"
+END
+
+GUI:SoloLastGames
+"Останні ігри"
+END
+
+GUI:SoloAllReplays
+"УСІ ПОВТОРИ"
+END
+
+GUI:SoloContinue
+"ПРОДОВЖИТИ"
+END
+
+GUI:SoloMixed
+"Різні"
+END
+
+GUI:SoloOpponents
+"Усі суперники"
+END
+
+GUI:SoloWonOnMap
+"Перемоги на цій карті"
+END
+
+GUI:SoloHowItGoes
+"Як грати"
+END
+
+GUI:SoloAodLives
+"Двадцять життів. Кожен ворог, що прорвався, забирає одне, бос забирає п'ять."
+END
+
+GUI:SoloAodPay
+"Гроші приходять за вбитих на вашій доріжці."
+END
+
+GUI:SoloAodBoss
+"Кожну п'яту хвилю веде бос."
+END
+
+GUI:SoloForTwo
+"Удвох"
+END
+
+GUI:SoloForTwoWords
+"Відкрийте місію в LAN, і друге місце займе хтось із вашої мережі."
+END
+
+GUI:SoloOpenOnLan
+"ВІДКРИТИ В LAN"
+END
+
+GUI:LanOnNetwork
+"У цій мережі"
+END
+
+GUI:LanInGameOf
+"У грі: %s"
+END
+
+GUI:LanByAddress
+"За адресою"
+END
+
+GUI:LanConnect
+"З'ЄДНАТИСЯ"
+END
+
+GUI:SoloSavedGames
+"Збереження"
+END
+
+GUI:SoloSearch
+"Пошук"
+END
+
 GUI:OnlineLevelValue
 "Рівень %d"
 END

@@ -125,7 +125,7 @@ static AvailableGameInfo *saveRow( Int row )
 }
 
 /// the name the list gives a save: its description, else its map's label
-static UnicodeString saveName( const SaveGameInfo &save )
+UnicodeString SaveGameName( const SaveGameInfo &save )
 {
 	if( !save.description.isEmpty() )
 		return save.description;
@@ -136,7 +136,21 @@ static UnicodeString saveName( const SaveGameInfo &save )
 	return label;
 }
 
-static UnicodeString savedWhen( const SaveGameInfo &save )
+Int SaveGameAge( const SaveGameInfo &save )
+{
+	enum { TM_YEAR_BASE = 1900 };
+	struct tm when = {};
+	when.tm_year = save.date.year - TM_YEAR_BASE;
+	when.tm_mon = save.date.month - 1;
+	when.tm_mday = save.date.day;
+	when.tm_hour = save.date.hour;
+	when.tm_min = save.date.minute;
+	when.tm_sec = save.date.second;
+	when.tm_isdst = -1;		// the C library's own tables say
+	return (Int)( time( NULL ) - mktime( &when ) );
+}
+
+UnicodeString SaveGameWhen( const SaveGameInfo &save )
 {
 	WallClockTime when;
 	when.wYear = save.date.year;
@@ -158,10 +172,15 @@ static Campaign *saveCampaign( const SaveGameInfo &save )
 	return save.campaignSide.isEmpty() || TheCampaignManager == NULL ? NULL : TheCampaignManager->findCampaign( save.campaignSide );
 }
 
-/// the campaign a save is in: Zero Hour USA, Generals China, Challenge: Air Force, Skirmish
-static UnicodeString campaignWords( const SaveGameInfo &save )
+/// the campaign a save is in
+UnicodeString SaveGameCampaign( const SaveGameInfo &save )
 {
-	Campaign *campaign = saveCampaign( save );
+	return CampaignShownName( saveCampaign( save ) );
+}
+
+/// Zero Hour USA, Generals China, Challenge: Air Force, and Skirmish for none
+UnicodeString CampaignShownName( Campaign *campaign )
+{
 	if( campaign == NULL )
 		return TheGameText->fetch( "GUI:SPSkirmish" );
 	UnicodeString text;
@@ -251,10 +270,10 @@ static void saveListDraw( GameWindow *list, WinInstanceData * )
 			switch( c )
 			{
 				case SPL::SAVE_NAME:
-					SPP::words( saveText, saveName( save ), MENU_TEXT_BODY, FALSE, x, middle, ink, w, align, TRUE );
+					SPP::words( saveText, SaveGameName( save ), MENU_TEXT_BODY, FALSE, x, middle, ink, w, align, TRUE );
 					break;
 				case SPL::SAVE_CAMPAIGN:
-					SPP::words( saveText, campaignWords( save ), MENU_TEXT_BODY, FALSE, x, middle, ink, w, align, TRUE );
+					SPP::words( saveText, SaveGameCampaign( save ), MENU_TEXT_BODY, FALSE, x, middle, ink, w, align, TRUE );
 					break;
 				case SPL::SAVE_MISSION:
 					if( campaign )
@@ -270,7 +289,7 @@ static void saveListDraw( GameWindow *list, WinInstanceData * )
 						SPP::capitalsKey( "GUI:SPOlder", x, middle, MUTED, align, w );
 					break;
 				case SPL::SAVE_SAVED:
-					SPP::words( saveText, savedWhen( save ), MENU_TEXT_BODY, FALSE, x, middle, ink, w, align );
+					SPP::words( saveText, SaveGameWhen( save ), MENU_TEXT_BODY, FALSE, x, middle, ink, w, align );
 					break;
 			}
 		}
@@ -320,10 +339,10 @@ static void drawSaveDetails( const AvailableGameInfo *info )
 	const SaveGameInfo &save = info->saveGameInfo;
 	const Bool loads = save.isLoadable();
 	const IRegion2D name = SPP::on( SPL::SAVE_DETAILS_NAME );
-	SPP::words( saveText, saveName( save ), MENU_TEXT_ROW_FIGURE, FALSE, name.lo.x, ( name.lo.y + name.hi.y ) / 2, INK,
+	SPP::words( saveText, SaveGameName( save ), MENU_TEXT_ROW_FIGURE, FALSE, name.lo.x, ( name.lo.y + name.hi.y ) / 2, INK,
 		name.hi.x - name.lo.x, MenuBox::LEFT, TRUE );
 	const IRegion2D line = SPP::on( SPL::SAVE_DETAILS_CAMPAIGN );
-	SPP::words( saveText, campaignWords( save ), MENU_TEXT_BODY, FALSE, line.lo.x, ( line.lo.y + line.hi.y ) / 2, MUTED,
+	SPP::words( saveText, SaveGameCampaign( save ), MENU_TEXT_BODY, FALSE, line.lo.x, ( line.lo.y + line.hi.y ) / 2, MUTED,
 		line.hi.x - line.lo.x, MenuBox::LEFT, TRUE );
 
 	Campaign *campaign = saveCampaign( save );
@@ -393,7 +412,7 @@ static void drawSaveDetails( const AvailableGameInfo *info )
 	file.translate( info->filename );
 	const Int speed = save.gameSpeedPercent();
 	const Int pitch = 54;
-	saveFact( fx, top, SPL::RIGHT, "GUI:SPSaved", savedWhen( save ) );
+	saveFact( fx, top, SPL::RIGHT, "GUI:SPSaved", SaveGameWhen( save ) );
 	saveFact( fx, top + pitch, SPL::RIGHT, "GUI:SPKind", TheGameText->fetch( save.saveFileType == SAVE_FILE_TYPE_MISSION ? "GUI:SPKindMissionStart" : "GUI:SPSavedByYou" ) );
 	saveFact( fx, top + 2 * pitch, SPL::RIGHT, "GUI:SPSpeed", speed > 0 ? speedText( speed ) : UnicodeString( u"-" ) );
 	saveFact( fx, top + 3 * pitch, SPL::RIGHT, "GUI:SPLoads", TheGameText->fetch( loads ? "GUI:SPLoadsYes" : "GUI:SPLoadsNo" ), loads ? INK : MUTED );
@@ -1007,6 +1026,15 @@ static void doLoadGame( AvailableGameInfo selectedGameInfo )
 	}
 
 }  // end doLoadGame
+
+Bool LoadSaveFromShell( const AvailableGameInfo &save )
+{
+	if( TheGameState->refuseUnloadableSave( save.saveGameInfo ) )
+		return FALSE;
+	TheShell->hideShell();
+	doLoadGame( save );
+	return TRUE;
+}
 
 // ------------------------------------------------------------------------------------------------
 /** Close the save/load menu */

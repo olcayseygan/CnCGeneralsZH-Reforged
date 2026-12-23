@@ -1296,9 +1296,16 @@ static GameFont *titleFont( void )
 	return arial( boardPx( (Real)UIStyle::MENU_TEXT_TITLE ), TRUE );
 }
 
+static Bool s_isOffline = FALSE;
+
+void homeHeadOffline( Bool isOffline )
+{
+	s_isOffline = isOffline;
+}
+
 static UnicodeString homeTitle( void )
 {
-	return UIStyle::capitals( TheGameText->fetch( "GUI:OnlineLabel" ) );
+	return s_isOffline ? UnicodeString( u"ZERO HOUR" ) : UIStyle::capitals( TheGameText->fetch( "GUI:OnlineLabel" ) );
 }
 
 static const Real TITLE_TRACKING = 4.8f;		///< 12 percent of its 40
@@ -1529,9 +1536,12 @@ void homeHead( Bool stage )
 		homeFade( homeRect( UIStyle::MENU_PANEL_LEFT, UIStyle::MENU_PANEL_TOP, UIStyle::MENU_PANEL_RIGHT, 260 ), HEAD_GROUND, 0, FALSE );
 		homeFade( homeRect( UIStyle::MENU_PANEL_LEFT, UIStyle::MENU_HEADER_RULE + 2, 560, UIStyle::MENU_PANEL_BOTTOM ), COLUMN_GROUND, 0, TRUE );
 		homeFade( homeRect( 1380, UIStyle::MENU_HEADER_RULE + 2, UIStyle::MENU_PANEL_RIGHT, UIStyle::MENU_PANEL_BOTTOM ), 0, COLUMN_GROUND, TRUE );
-		homeFade( homeRect( UIStyle::MENU_PANEL_LEFT, wordsTop - WORDS_FADE, UIStyle::MENU_PANEL_RIGHT, wordsTop ), 0, WORDS_GROUND, FALSE );
-		homeFill( homeRect( UIStyle::MENU_PANEL_LEFT, wordsTop, UIStyle::MENU_PANEL_RIGHT, UIStyle::MENU_PANEL_BOTTOM ),
-			GameMakeColor( 0, 0, 0, WORDS_GROUND ) );
+		if (!s_isOffline)		// the offline home says nothing over the battle
+		{
+			homeFade( homeRect( UIStyle::MENU_PANEL_LEFT, wordsTop - WORDS_FADE, UIStyle::MENU_PANEL_RIGHT, wordsTop ), 0, WORDS_GROUND, FALSE );
+			homeFill( homeRect( UIStyle::MENU_PANEL_LEFT, wordsTop, UIStyle::MENU_PANEL_RIGHT, UIStyle::MENU_PANEL_BOTTOM ),
+				GameMakeColor( 0, 0, 0, WORDS_GROUND ) );
+		}
 	}
 	else
 	{
@@ -1559,7 +1569,8 @@ void homeHeadWords( void )
 	const IRegion2D title = homeRect( UIStyle::ONLINE_LEFT, UIStyle::MENU_TITLE_TOP, UIStyle::ONLINE_LEFT, UIStyle::MENU_TITLE_BOTTOM );
 	GameFont *face = titleFont();
 	UIStyle::drawTracked( homeTitle(), face, title.lo.x, ( title.lo.y + title.hi.y - face->height ) / 2, UIStyle::INK, TITLE_TRACKING );
-	drawServerWords();
+	if (!s_isOffline)
+		drawServerWords();
 }
 
 void homeTick( void )

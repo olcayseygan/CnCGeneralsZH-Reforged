@@ -532,6 +532,50 @@ SkirmishPreferences::~SkirmishPreferences()
 {
 }
 
+AsciiString SkirmishPreferences::slotListKey( Int hostMode )
+{
+	switch (hostMode)
+	{
+		case HOST_MODE_DIRECT_STRIKE:	return "DirectStrikeSlotList";
+		case HOST_MODE_APOCALYPSE:		return "ApocalypseSlotList";
+		case HOST_MODE_AOD:						return "AodSlotList";
+		case HOST_MODE_KOTH:					return "KothSlotList";
+		case HOST_MODE_DEATHMATCH:		return "DeathmatchSlotList";
+		default:											return "SlotList";
+	}
+}
+
+/// the room's mode, by the flags it was opened with
+static Int hostMode( void )
+{
+	return skirmishDirectStrike ? HOST_MODE_DIRECT_STRIKE : skirmishApocalypse ? HOST_MODE_APOCALYPSE : skirmishAod ? HOST_MODE_AOD
+		: skirmishKoth ? HOST_MODE_KOTH : skirmishDeathmatch ? HOST_MODE_DEATHMATCH : HOST_MODE_CLASSIC;
+}
+
+Int SkirmishPreferences::getLastMode( void ) const
+{
+	return getInt( "Mode", HOST_MODE_CLASSIC );
+}
+
+Int SkirmishPreferences::getLastPlayed( void ) const
+{
+	return getInt( "LastPlayed", 0 );
+}
+
+void SkirmishPreferences::notePlayed( void )
+{
+	SkirmishPreferences prefs;
+	prefs.setInt( "LastPlayed", (Int)time( NULL ) );
+	prefs.UserPreferences::write();
+}
+
+void SkirmishPreferences::noteUserName( const UnicodeString &name )
+{
+	SkirmishPreferences prefs;
+	prefs.setAsciiString( "UserName", UnicodeStringToQuotedPrintable( name ) );
+	prefs.UserPreferences::write();
+}
+
 AsciiString SkirmishPreferences::getSlotList(void)
 {
 	return getAsciiString("SlotList", AsciiString::TheEmptyString);
@@ -695,6 +739,7 @@ Bool SkirmishPreferences::write(void)
 
 	(*this)["PlayerTemplate"] = PlayerTemplatePreference(TheSkirmishGameInfo->getConstSlot(0)->getPlayerTemplate());
 	(*this)["UserName"] = UnicodeStringToQuotedPrintable(TheSkirmishGameInfo->getConstSlot(0)->getName());
+	setInt( "Mode", hostMode() );
 
 	// a Direct Strike room keeps its seats apart and leaves the classic room's map and rules alone
 	if (skirmishDirectStrike)
@@ -790,6 +835,7 @@ void reallyDoStart( void )
   // no room offers Hidden Map since 2026-11-25, whatever an old preference or slot list left on the game
   TheSkirmishGameInfo->setStartShrouded( FALSE );
   TheSkirmishGameInfo->startGame(0);
+	SkirmishPreferences::notePlayed();
 
 		Bool isSkirmish = TRUE;
 	const MapMetaData *md = TheMapCache->findMap(TheSkirmishGameInfo->getMap());
@@ -2138,12 +2184,7 @@ void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
 		gSlot.setState(SLOT_EASY_AI);
 	TheSkirmishGameInfo->setSlot(1, gSlot);
 
-	ParseAsciiStringToGameInfo(TheSkirmishGameInfo,
-		skirmishDirectStrike ? prefs.getAsciiString("DirectStrikeSlotList", AsciiString::TheEmptyString)
-		: skirmishApocalypse ? prefs.getAsciiString("ApocalypseSlotList", AsciiString::TheEmptyString)
-		: skirmishAod ? prefs.getAsciiString("AodSlotList", AsciiString::TheEmptyString)
-		: skirmishKoth ? prefs.getAsciiString("KothSlotList", AsciiString::TheEmptyString)
-		: skirmishDeathmatch ? prefs.getAsciiString("DeathmatchSlotList", AsciiString::TheEmptyString) : prefs.getSlotList());
+	ParseAsciiStringToGameInfo(TheSkirmishGameInfo, prefs.getAsciiString( SkirmishPreferences::slotListKey( hostMode() ), AsciiString::TheEmptyString ));
 	// -seed repeats a match set up here too, as it does -autoskirmish's (GameEngine.cpp): the same match from the
 	// same choices
 	TheSkirmishGameInfo->setSeed((TheGlobalData->m_fixedSeed >= 0) ? TheGlobalData->m_fixedSeed : Clock_Milliseconds_Coarse());

@@ -31,12 +31,11 @@
 #include "Common/ThingFactory.h"
 #include "GameClient/Display.h"
 #include "GameClient/GUICallbacks.h"
-#include "GameClient/Gadget.h"
-#include "GameClient/GadgetTextEntry.h"
 #include "GameClient/GameText.h"
 #include "GameClient/GameWindow.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/KeyDefs.h"
+#include "GameClient/NameBox.h"
 #include "GameClient/OnlineClanPage.h"
 #include "GameClient/OnlineHead.h"
 #include "GameClient/OnlinePassPage.h"
@@ -66,10 +65,6 @@ static AsciiString s_wantedNick;
 static OnlineProfileView s_view;
 static OnlineProfileSection s_section = PROFILE_SECTION_PROFILE;
 static UnsignedInt s_profileSerial = 0, s_xpSerial = 0;
-
-static GameWindow *s_rename = NULL;		///< over everything, while he types
-static GameWindow *s_entry = NULL;
-static AsciiString s_refusal;					///< the string for the last answer's code, empty for none
 
 static Bool isPass( void )
 {
@@ -366,47 +361,6 @@ static void drawPage( GameWindow *pane, WinInstanceData *instData )
 // The box he changes his name in: the clan before what he types and the tag after it stay as they are.
 //-------------------------------------------------------------------------------------------------
 enum { NAME_LEAST = 2, NAME_MOST = 16 };		///< the site's rule (PlayerName.php)
-enum { RENAME_WIDE = 560, RENAME_TALL = 300, RENAME_PAD = 32, FIELD_TOP = 112, FIELD_FOOT = 160, NAME_TEXT = 26 };
-
-static IRegion2D renameBox( void )
-{
-	enum { LEFT = 680, TOP = 390, TOUCH_TOP = 24 };
-	if (!TouchUI_enabled())
-		return homeRect( LEFT, TOP, LEFT + RENAME_WIDE, TOP + RENAME_TALL );
-	IRegion2D box = homeRect( 0, TOUCH_TOP, 0, 0 );		// over the keyboard
-	box.lo.x = ( TheDisplay->getWidth() - homePx( (Real)RENAME_WIDE ) ) / 2;
-	return homeIn( box, 0, 0, RENAME_WIDE, RENAME_TALL );
-}
-
-static UnicodeString typedName( void )
-{
-	UnicodeString name = GadgetTextEntryGetText( s_entry );
-	name.trim();
-	return name;
-}
-
-static void closeRename( Int )
-{
-	if (s_rename == NULL)
-		return;
-	TheWindowManager->winDestroy( s_rename );
-	s_rename = s_entry = NULL;
-	if (s_parent)
-		TheWindowManager->winSetFocus( s_parent );
-}
-
-static Bool canSaveName( void )
-{
-	return !OnlineIsNameAsked() && typedName().getLength() >= NAME_LEAST;
-}
-
-static void saveName( Int )
-{
-	if (!canSaveName())
-		return;
-	s_refusal.clear();
-	OnlineSetName( typedName() );
-}
 
 static void takeNameAnswer( void )
 {
@@ -418,121 +372,32 @@ static void takeNameAnswer( void )
 	DEBUG_LOG(( "ONLINE NAME answer %s\n", code.isEmpty() ? "ok" : code.str() ));
 	if (code.isEmpty())
 	{
-		closeRename( 0 );
+		nameBoxClose();
 		return;
 	}
-	s_refusal = "GUI:OnlineNameUnavailable";
+	const char *refusal = "GUI:OnlineNameUnavailable";
 	for (size_t i = 0; i < ARRAY_SIZE( REFUSALS ); ++i)
 		if (code == REFUSALS[ i ].code)
-			s_refusal = REFUSALS[ i ].words;
-}
-
-/// where the typed words go between the clan and the tag, both drawn in quiet
-static IRegion2D renameField( const IRegion2D &box, const OnlineNickParts &nick )
-{
-	enum { INSET = 16, GAP = 8, TEXT_AT = 7 };		// TEXT_AT: pixels, where W3DTextEntry.cpp starts the text at every size
-	GameFont *font = homeFont( NAME_TEXT );
-	IRegion2D field = homeIn( box, RENAME_PAD, FIELD_TOP, RENAME_WIDE - RENAME_PAD, FIELD_FOOT );
-	field.lo.x += homePx( INSET ) - TEXT_AT;
-	if (!nick.clan.isEmpty())
-		field.lo.x += homeWidth( nick.clan, font ) + homePx( GAP );
-	field.hi.x -= homePx( INSET + GAP ) + homeWidth( nick.tag, font );
-	return field;
-}
-
-static void drawRename( GameWindow *pane, WinInstanceData *instData )
-{
-	enum { KEYS = 84, KEY_TOP = 234, KEY_FOOT = 282, KEY_MIDDLE = 280, KEY_GAP = 12, UNDER_FIELD = 182, INSET = 16 };
-	homePaneBegin( pane );
-	homeStandOn( TRUE );
-	const IRegion2D box = renameBox();
-	homeBoxGround( pane, box, TheGameText->fetch( "GUI:OnlineNameChange" ), KEYS, closeRename );
-
-	const OnlineNickParts nick = OnlineSplitNick( TheGameSpyInfo->getLocalName() );
-	const IRegion2D field = homeIn( box, RENAME_PAD, FIELD_TOP, RENAME_WIDE - RENAME_PAD, FIELD_FOOT );
-	const Int middle = ( field.lo.y + field.hi.y ) / 2;
-	homeFill( field, GameMakeColor( 0, 0, 0, 200 ) );
-	homeEdge( field, UIStyle::EDGE_LIT );
-	homeWords( nick.clan, homeFont( NAME_TEXT ), field.lo.x + homePx( INSET ), middle, UIStyle::MUTED );
-	homeWords( nick.tag, homeFont( NAME_TEXT ), field.hi.x - homePx( INSET ), middle, UIStyle::MUTED, HOME_RIGHT );
-
-	const Int under = homeIn( box, 0, UNDER_FIELD, 0, 0 ).lo.y;
-	GameFont *hint = homeFont( UIStyle::MENU_TEXT_HINT );
-	UnicodeString words;
-	words.format( u"%d / %d", typedName().getLength(), (Int)NAME_MOST );
-	const Int countWide = homeWords( words, hint, field.hi.x, under, UIStyle::INK, HOME_RIGHT );
-	if (s_refusal.isNotEmpty())
-		words = TheGameText->fetch( s_refusal );
-	else
-		words.format( TheGameText->fetch( "GUI:OnlineNameTagStays" ), nick.tag.str() );
-	homeWords( words, hint, field.lo.x, under, s_refusal.isNotEmpty() ? HOME_RED : UIStyle::MUTED, HOME_LEFT,
-		field.hi.x - field.lo.x - countWide - homePx( INSET ) );
-
-	homeKey( pane, homeIn( box, RENAME_PAD, KEY_TOP, KEY_MIDDLE - KEY_GAP / 2, KEY_FOOT ), UIStyle::capitals( TheGameText->fetch( "GUI:Cancel" ) ), closeRename, 0,
-		TRUE, HOME_TAB_TEXT );
-	homeMainKey( pane, homeIn( box, KEY_MIDDLE + KEY_GAP / 2, KEY_TOP, RENAME_WIDE - RENAME_PAD, KEY_FOOT ),
-		UIStyle::capitals( TheGameText->fetch( "GUI:OnlineSkinsSave" ) ), UnicodeString::TheEmptyString, saveName, canSaveName(), TRUE, HOME_TAB_TEXT );
-	homeStandOn( FALSE );
-}
-
-static WindowMsgHandledType renameSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
-{
-	switch (msg)
-	{
-		case GEM_EDIT_DONE:
-			saveName( 0 );
-			return MSG_HANDLED;
-		case GEM_UPDATE_TEXT:
-			s_refusal.clear();
-			return MSG_HANDLED;
-		case GWM_INPUT_FOCUS:
-			return MSG_HANDLED;		// the field alone takes the keyboard
-		case GWM_DESTROY:
-			if (window == s_rename)
-				s_rename = s_entry = NULL;
-			return MSG_HANDLED;
-		default:
-			return MSG_IGNORED;
-	}
-}
-
-static GameWinInputFunc s_renamePaneInput = NULL;
-
-/// what the field makes nothing of ends here: Escape closes the box as it is let go
-static WindowMsgHandledType renameInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
-{
-	if (msg != GWM_CHAR)
-		return s_renamePaneInput( window, msg, mData1, mData2 );
-	if (mData1 == KEY_ESC && BitTest( mData2, KEY_STATE_UP ))
-		closeRename( 0 );
-	return MSG_HANDLED;
+			refusal = REFUSALS[ i ].words;
+	nameBoxRefuse( refusal );
 }
 
 void onlineProfileRename( Int )
 {
-	if (s_rename || !onlineProfileMayRename())
+	if (!onlineProfileMayRename())
 		return;
-	s_refusal.clear();
-	s_rename = homeMakePane( NULL, "WOLProfileScreen.wnd:Rename", renameSystem, drawRename );
-	s_renamePaneInput = s_rename->winGetInputFunc();
-	s_rename->winSetInputFunc( renameInput );
-	s_rename->winSetPosition( 0, 0 );
-	s_rename->winSetSize( TheDisplay->getWidth(), TheDisplay->getHeight() );
-
 	const OnlineNickParts nick = OnlineSplitNick( TheGameSpyInfo->getLocalName() );
-	s_entry = homeMakeEntry( s_rename, "WOLProfileScreen.wnd:EntryName", s_rename );
-	homeStandOn( TRUE );
-	homeEntry( s_entry, renameField( renameBox(), nick ), UnicodeString::TheEmptyString, NAME_MOST );
-	s_entry->winSetFont( homeFont( NAME_TEXT ) );
-	homeStandOn( FALSE );
-	// the box draws the field, with the clan and the tag in it
-	GadgetTextEntrySetEnabledColor( s_entry, WIN_COLOR_UNDEFINED );
-	GadgetTextEntrySetEnabledBorderColor( s_entry, WIN_COLOR_UNDEFINED );
-	GadgetTextEntrySetHiliteColor( s_entry, WIN_COLOR_UNDEFINED );
-	GadgetTextEntrySetHiliteBorderColor( s_entry, WIN_COLOR_UNDEFINED );
-	GadgetTextEntrySetText( s_entry, nick.name );
-	TheWindowManager->winSetModal( s_rename );
-	TheWindowManager->winSetFocus( s_entry );
+	NameBox box;
+	box.page = s_parent;
+	box.before = nick.clan;
+	box.after = nick.tag;
+	box.name = nick.name;
+	box.hint.format( TheGameText->fetch( "GUI:OnlineNameTagStays" ), nick.tag.str() );
+	box.least = NAME_LEAST;
+	box.most = NAME_MOST;
+	box.save = OnlineSetName;
+	box.isWaiting = OnlineIsNameAsked;
+	nameBoxOpen( box );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -574,7 +439,7 @@ void WOLProfileScreenInit( WindowLayout *layout, void *userData )
 
 void WOLProfileScreenShutdown( WindowLayout *layout, void *userData )
 {
-	closeRename( 0 );
+	nameBoxClose();
 	onlineClanPageClose();
 	onlinePlayDetach();
 	UIStyle::onlinePageShutdown( s_parent );

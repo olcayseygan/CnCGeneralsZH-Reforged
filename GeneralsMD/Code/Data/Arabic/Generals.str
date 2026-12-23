@@ -25869,6 +25869,102 @@ GUI:OnlinePowerQuit
 "الخروج من اللعبة"
 END
 
+GUI:SoloTabSaved
+"المحفوظات"
+END
+
+GUI:SoloTabLan
+"LAN"
+END
+
+GUI:SoloWorldBuilder
+"World Builder"
+END
+
+GUI:SoloCredits
+"فريق العمل"
+END
+
+GUI:SoloAgainstAI
+"ضد الكمبيوتر"
+END
+
+GUI:SoloLastGames
+"آخر المباريات"
+END
+
+GUI:SoloAllReplays
+"كل الإعادات"
+END
+
+GUI:SoloContinue
+"متابعة"
+END
+
+GUI:SoloMixed
+"متنوع"
+END
+
+GUI:SoloOpponents
+"كل الخصوم"
+END
+
+GUI:SoloWonOnMap
+"انتصارات هذه الخريطة"
+END
+
+GUI:SoloHowItGoes
+"طريقة اللعب"
+END
+
+GUI:SoloAodLives
+"عشرون حياة. كل عدو يعبر يأخذ واحدة، والزعيم يأخذ خمساً."
+END
+
+GUI:SoloAodPay
+"المال يأتي ممن تقتلهم في ممرك."
+END
+
+GUI:SoloAodBoss
+"كل خامس موجة يقودها زعيم."
+END
+
+GUI:SoloForTwo
+"للاعبين اثنين"
+END
+
+GUI:SoloForTwoWords
+"افتحها على LAN ليأخذ أحد من شبكتك المقعد الثاني."
+END
+
+GUI:SoloOpenOnLan
+"فتح على LAN"
+END
+
+GUI:LanOnNetwork
+"على هذه الشبكة"
+END
+
+GUI:LanInGameOf
+"في لعبة %s"
+END
+
+GUI:LanByAddress
+"الاتصال بعنوان"
+END
+
+GUI:LanConnect
+"اتصال"
+END
+
+GUI:SoloSavedGames
+"الألعاب المحفوظة"
+END
+
+GUI:SoloSearch
+"بحث"
+END
+
 GUI:OnlineLevelValue
 "المستوى %d"
 END

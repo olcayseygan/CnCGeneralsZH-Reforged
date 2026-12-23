@@ -191,10 +191,6 @@ private:
 
 };
 
-// this doesn't actually seem to be a particularly useful win, 
-// performance-wise, so I didn't enable it. (srj)
-#define NO_CPOP_STARTS_FROM_PREV_SEG
-
 struct ClosestPointOnPathInfo
 {
 	Real								distAlongPath;
@@ -233,6 +229,10 @@ public:
 	/** For a job, before the tick's first update: asks the flow field what computePointOnPath is about
 			to, and keeps the answer until it does. */
 	void sampleFlowFieldAhead( const Object *obj );
+
+	/** For a job, before the tick's first update: works out what computePointOnPath will be asked for on a route
+			of nodes, off the units as they stand then, and keeps the answer until it is. */
+	void findPointOnRouteAhead( const Object *obj, const LocomotorSet &locomotorSet );
 
 	/** Whether every computePointOnPath of this tick, from pos, finds its answer kept in the path: a point on the
 			ground with more than leastToGo of the route behind it. */
@@ -302,7 +302,13 @@ protected:
 	/// whether a unit now at pos may steer by the point the flow field last gave, and how far it has driven since
 	Bool lastFlowPointStillDoes( const Coord3D &pos, Real &drivenSqr ) const;
 
-	PathNode*		m_path;															///< The list of PathNode objects that define the path
+	/// the same of a route of nodes: into out, the last point as a unit now at pos sees it
+	Bool reuseLastRoutePoint( const Coord3D &pos, ClosestPointOnPathInfo &out ) const;
+
+	/// computePointOnPath with nothing remembered, for a route of nodes; it writes nothing but out, so a job may ask
+	void findPointOnRoute( const Object *obj, const LocomotorSet &locomotorSet, const Coord3D &pos, ClosestPointOnPathInfo &out ) const;
+
+	PathNode*		m_path;														///< The list of PathNode objects that define the path
 	PathNode*		m_pathTail;
 	Bool				m_isOptimized;											///< True if the path has been optimized
 	Bool				m_blockedByAlly;										///< An ally needs to move off of this path.
@@ -317,6 +323,15 @@ protected:
 	PathfindLayerEnum				m_flowGoalLayer;
 	UnsignedByte						m_flowLocoClass;
 	FlowSampleAhead					m_flowAhead;						///< not saved: a sample nobody worked out ahead is worked out when asked for
+
+	/// findPointOnRouteAhead's answer; not saved, since it is good for the frame it was worked out on alone
+	struct RoutePointAhead
+	{
+		UnsignedInt							frame = FOREVER;
+		Coord3D									pos;
+		ClosestPointOnPathInfo	point;
+	};
+	RoutePointAhead					m_routeAhead;
 };
 
 //----------------------------------------------------------------------------------------------------------

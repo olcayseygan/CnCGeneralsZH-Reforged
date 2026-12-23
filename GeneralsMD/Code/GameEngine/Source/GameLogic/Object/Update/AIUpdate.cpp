@@ -1330,7 +1330,11 @@ static Bool hasFightingWeapon( const Object *obj )
 void AIUpdateInterface::prepareUpdate()
 {
 	if (m_path)
+	{
 		m_path->sampleFlowFieldAhead(getObject());
+		if (m_locomotorGoalType == POSITION_ON_PATH && isDoingGroundMovement())
+			m_path->findPointOnRouteAhead(getObject(), m_locomotorSet);
+	}
 	scanCrowdAhead();
 }
 

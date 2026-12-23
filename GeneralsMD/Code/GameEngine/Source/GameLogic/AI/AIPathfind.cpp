@@ -205,7 +205,12 @@ static Int thePFQCellFrames = 0;			///< frames the cell budget stopped with requ
 static Int thePFAttackSearches = 0;		///< attack searches run on the job pool
 static Int thePFAttackRepeats = 0;		///< and how often one looked further because a unit served before took the spot
 
-inline void pfBump( Int slot ) { thePFCalls[ slot ]++; }
+/// what a job does is left out: the counters are one thread's
+inline void pfBump( Int slot )
+{
+	if( !JobSystem::isInsideJob() )
+		thePFCalls[ slot ]++;
+}
 
 class PathProfile
 {
@@ -627,10 +632,7 @@ void Path::prependNode( const Coord3D *pos, PathfindLayerEnum layer )
 		m_pathTail = node;
 
 	m_isOptimized = false;
-
-#ifdef CPOP_STARTS_FROM_PREV_SEG
-	m_cpopRecentStart = NULL;
-#endif
+	m_routeAhead.frame = FOREVER;
 }
 
 /**
@@ -664,10 +666,7 @@ void Path::appendNode( const Coord3D *pos, PathfindLayerEnum layer )
 	}
 
 	m_pathTail = node;
-
-#ifdef CPOP_STARTS_FROM_PREV_SEG
-	m_cpopRecentStart = NULL;
-#endif
+	m_routeAhead.frame = FOREVER;
 }
 /**
  * Create a new node at the tail of the path
@@ -675,6 +674,7 @@ void Path::appendNode( const Coord3D *pos, PathfindLayerEnum layer )
 void Path::updateLastNode( const Coord3D *pos )
 {
 	PathfindLayerEnum layer = TheTerrainLogic->getLayerForDestination(pos);
+	m_routeAhead.frame = FOREVER;
 	if (m_pathTail) {
 		m_pathTail->setPosition(pos);
 		m_pathTail->setLayer(layer);
@@ -1185,14 +1185,46 @@ void Path::computePointOnPath(
 			return;
 		}
 	}
-	out.layer = m_path->getLayer();
 
-	if (m_cpopValid && m_cpopCountdown>0 && isReallyClose(pos, m_cpopIn))
+	if (m_cpopCountdown > 0 && reuseLastRoutePoint(pos, out))
+	{
+		m_cpopCountdown--;
+		CRCDEBUG_LOG(("Path::computePointOnPath() end because the last point still does\n"));
+		return;
+	}
+	m_cpopCountdown = MAX_CPOP;
+
+	if (m_routeAhead.frame == TheGameLogic->getFrame() && m_routeAhead.pos == pos)
+		out = m_routeAhead.point;
+	else
+		findPointOnRoute(obj, locomotorSet, pos, out);
+
+	TheAI->pathfinder()->setDebugPathPosition( &out.posOnPath );
+	m_cpopIn = pos;
+	m_cpopOut = out;
+	m_cpopValid = true;
+	CRCDEBUG_LOG(("Path::computePointOnPath() end\n"));
+}
+
+void Path::findPointOnRouteAhead(const Object *obj, const LocomotorSet &locomotorSet)
+{
+	const Coord3D &pos = *obj->getPosition();
+	ClosestPointOnPathInfo reused;
+	if (m_isFlowFieldPath || m_path == NULL || (m_cpopCountdown >= ASKS_A_TICK && reuseLastRoutePoint(pos, reused)))
+		return;
+	findPointOnRoute(obj, locomotorSet, pos, m_routeAhead.point);
+	m_routeAhead.pos = pos;
+	m_routeAhead.frame = TheGameLogic->getFrame();
+}
+
+Bool Path::reuseLastRoutePoint(const Coord3D &pos, ClosestPointOnPathInfo &out) const
+{
+	if (!m_cpopValid)
+		return FALSE;
+	if (isReallyClose(pos, m_cpopIn))
 	{
 		out = m_cpopOut;
-		m_cpopCountdown--;
-		CRCDEBUG_LOG(("Path::computePointOnPath() end because we're really close\n"));
-		return;
+		return TRUE;
 	}
 
 	/* A unit that is driving, not standing, used to miss the cache above every frame and pay for the
@@ -1202,33 +1234,35 @@ void Path::computePointOnPath(
 		 cell of driving does not move it, so the answer is kept until the unit has covered that much
 		 ground. Near the end of the route, or once the point is close enough to be driven past, it is
 		 worked out every frame as before, so arrival and corners are exactly what they were. */
-	if (m_cpopValid && m_cpopCountdown>0)
-	{
-		const Real CPOP_REUSE_DRIVEN = PATHFIND_CELL_SIZE_F * 0.5f;
-		const Real CPOP_REUSE_MIN_AHEAD = PATHFIND_CELL_SIZE_F * 2.0f;
-		const Real CPOP_REUSE_MIN_REMAINING = PATHFIND_CELL_SIZE_F * 4.0f;
-		const Real drivenX = pos.x - m_cpopIn.x;
-		const Real drivenY = pos.y - m_cpopIn.y;
-		const Real drivenSqr = drivenX*drivenX + drivenY*drivenY;
-		const Real aheadX = m_cpopOut.posOnPath.x - pos.x;
-		const Real aheadY = m_cpopOut.posOnPath.y - pos.y;
-		if (drivenSqr < sqr(CPOP_REUSE_DRIVEN)
-			&& aheadX*aheadX + aheadY*aheadY > sqr(CPOP_REUSE_MIN_AHEAD)
-			&& m_cpopOut.distAlongPath > CPOP_REUSE_MIN_REMAINING)
-		{
-			out = m_cpopOut;
-			out.distAlongPath -= (Real)sqrt(drivenSqr);
-			out.bendDist -= (Real)sqrt(drivenSqr);
-			if (out.bendDist < 0.0f)
-				out.bendDist = 0.0f;
-			m_cpopCountdown--;
-			return;
-		}
-	}
-	m_cpopCountdown = MAX_CPOP;
+	const Real CPOP_REUSE_DRIVEN = PATHFIND_CELL_SIZE_F * 0.5f;
+	const Real CPOP_REUSE_MIN_AHEAD = PATHFIND_CELL_SIZE_F * 2.0f;
+	const Real CPOP_REUSE_MIN_REMAINING = PATHFIND_CELL_SIZE_F * 4.0f;
+	const Real drivenX = pos.x - m_cpopIn.x;
+	const Real drivenY = pos.y - m_cpopIn.y;
+	const Real drivenSqr = drivenX*drivenX + drivenY*drivenY;
+	const Real aheadX = m_cpopOut.posOnPath.x - pos.x;
+	const Real aheadY = m_cpopOut.posOnPath.y - pos.y;
+	if (drivenSqr >= sqr(CPOP_REUSE_DRIVEN)
+		|| aheadX*aheadX + aheadY*aheadY <= sqr(CPOP_REUSE_MIN_AHEAD)
+		|| m_cpopOut.distAlongPath <= CPOP_REUSE_MIN_REMAINING)
+		return FALSE;
+
+	out = m_cpopOut;
+	out.distAlongPath -= (Real)sqrt(drivenSqr);
+	out.bendDist -= (Real)sqrt(drivenSqr);
+	if (out.bendDist < 0.0f)
+		out.bendDist = 0.0f;
+	return TRUE;
+}
+
+void Path::findPointOnRoute(const Object *obj, const LocomotorSet &locomotorSet, const Coord3D &pos, ClosestPointOnPathInfo &out) const
+{
+	out.layer = m_path->getLayer();
+	out.bendDist = 0.0f;
+	out.bendCos = 1.0f;
 
 	// default pathPos to end of the path
-	out.posOnPath = *getLastNode()->getPosition();
+	out.posOnPath = *m_pathTail->getPosition();
 
 	const PathNode* closeNode = NULL;
 	Coord2D toPos;
@@ -1239,13 +1273,7 @@ void Path::computePointOnPath(
 	//
 	// Find the closest segment of the path
 	//
-#ifdef CPOP_STARTS_FROM_PREV_SEG
-	const PathNode* prevNode = m_cpopRecentStart;
-	if (prevNode == NULL)
-		prevNode = m_path;
-#else
 	const PathNode* prevNode = m_path;
-#endif
 	Coord2D segmentDirNorm;
 	Real segmentLength;
 
@@ -1316,12 +1344,7 @@ void Path::computePointOnPath(
 		/// @todo Precompute this and store in path
 		totalPathLength += segmentLength;
 		prevNode = node;
-		DUMPCOORD3D(&pointOnPath);
 	}
-
-#ifdef CPOP_STARTS_FROM_PREV_SEG
-	m_cpopRecentStart = closeNode;
-#endif
 
 	//
 	// Compute the goal movement position for this agent
@@ -1392,7 +1415,6 @@ void Path::computePointOnPath(
 			k = 1.0f;
 
 		Bool gotPos = false;
-		CRCDEBUG_LOG(("Path::computePointOnPath() calling isLinePassable() 1\n"));
 		if (TheAI->pathfinder()->isLinePassable( obj, locomotorSet.getValidSurfaces(), out.layer, pos,
 			steerCheckTarget( pos, *nextNodePos ), false, true ))
 		{
@@ -1426,7 +1448,6 @@ void Path::computePointOnPath(
 					tryPos.x = (nextNodePos->x + next->getPosition()->x) * 0.5;
 					tryPos.y = (nextNodePos->y + next->getPosition()->y) * 0.5;
 					tryPos.z = nextNodePos->z;
-					CRCDEBUG_LOG(("Path::computePointOnPath() calling isLinePassable() 2\n"));
 					if (veryClose || TheAI->pathfinder()->isLinePassable( obj, locomotorSet.getValidSurfaces(), closeNext->getLayer(), pos, steerCheckTarget( pos, tryPos ), false, true ))
 					{
 						gotPos = true;
@@ -1444,7 +1465,6 @@ void Path::computePointOnPath(
 			out.posOnPath.y = closeNodePos->y + tryDist * segmentDirNorm.y;
 			out.posOnPath.z = closeNodePos->z;
 
-			CRCDEBUG_LOG(("Path::computePointOnPath() calling isLinePassable() 3\n"));
 			if (TheAI->pathfinder()->isLinePassable( obj, locomotorSet.getValidSurfaces(), out.layer, pos, steerCheckTarget( pos, out.posOnPath ), false, true ))
 			{
 				k = 0.5f;
@@ -1575,8 +1595,6 @@ void Path::computePointOnPath(
 		}
 	}
 
-	TheAI->pathfinder()->setDebugPathPosition( &out.posOnPath );
-
 	out.distAlongPath = totalPathLength - lengthAlongPathToPos;
 
 	Coord3D delta;
@@ -1588,12 +1606,6 @@ void Path::computePointOnPath(
 	{
 		out.distAlongPath = lenDelta;
 	}
-
-	m_cpopIn = pos;
-	m_cpopOut = out;
-	m_cpopValid = true;
-	CRCDEBUG_LOG(("Path::computePointOnPath() end\n"));
-
 }
 
 

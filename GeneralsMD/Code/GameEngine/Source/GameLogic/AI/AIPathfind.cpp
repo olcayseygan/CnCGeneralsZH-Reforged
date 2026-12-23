@@ -11093,20 +11093,24 @@ Path *Pathfinder::findGroundPath( const Coord3D *from,
 					newCostSoFar += 0.6f*(delta*COST_ORTHOGONAL);
 				}
 				newCell->setBlockedByAlly(false);
+			} else {
+				// EA left the goal the cost of whichever neighbor was priced before it, and stack garbage
+				// when it was the first one looked at: the same match could route a group two ways
+				newCostSoFar = newCell->costSoFar( parentCell );
 			}
 			Int costRemaining = 0;
 			costRemaining = newCell->costToGoal( goalCell );
 
-			// check if this neighbor cell is already on the open (waiting to be tried) 
+			// check if this neighbor cell is already on the open (waiting to be tried)
 			// or closed (already tried) lists
 			if (onList)
 			{
-				// already on one of the lists - if existing costSoFar is less, 
+				// already on one of the lists - if existing costSoFar is less,
 				// the new cell is on a longer path, so skip it
 				if (newCell->getCostSoFar() <= newCostSoFar)
 					continue;
 			}
-			//DEBUG_LOG(("CELL(%d,%d)L%d CD%d CSF %d, CR%d // ",newCell->getXIndex(), newCell->getYIndex(), 
+			//DEBUG_LOG(("CELL(%d,%d)L%d CD%d CSF %d, CR%d // ",newCell->getXIndex(), newCell->getYIndex(),
 			//	newCell->getLayer(), clearDiameter, newCostSoFar, costRemaining));
 			//if ((cellCount&7)==0) DEBUG_LOG(("\n"));
 			newCell->setCostSoFar(newCostSoFar);

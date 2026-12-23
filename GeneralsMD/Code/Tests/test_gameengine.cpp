@@ -7634,6 +7634,36 @@ TEST(rate_reading_holds_through_jitter_and_follows_a_real_drop)
 	CHECK_EQ( rate.shown, 60 );
 }
 
+TEST(one_percent_low_reads_the_slowest_hundredth_of_five_seconds)
+{
+	const auto play = []( Int pictures, Real ms )
+	{
+		for( Int picture = 0; picture < pictures; picture++ )
+			GameEngine_noteLowPicture( ms, TRUE );
+	};
+
+	/* nothing is shown before a whole window is in */
+	GameEngine_noteLowPicture( 10.0f, FALSE );
+	play( 499, 10.0f );
+	CHECK_EQ( GameEngine_lowFramesPerSecond(), 0 );
+
+	/* an even 100 fps has a low of its own rate, the histogram's quarter of a millisecond under it */
+	play( 1, 10.0f );
+	CHECK_EQ( GameEngine_lowFramesPerSecond(), 98 );
+
+	/* one picture in fifty at 50 ms: the average stays over 90 and the low says 20 */
+	for( Int stutter = 0; stutter < 10; stutter++ )
+	{
+		play( 49, 10.0f );
+		play( 1, 50.0f );
+	}
+	CHECK_EQ( GameEngine_lowFramesPerSecond(), 20 );
+
+	/* the next match does not open on the last one's low */
+	GameEngine_noteLowPicture( 10.0f, FALSE );
+	CHECK_EQ( GameEngine_lowFramesPerSecond(), 0 );
+}
+
 /* ---------------------------------------------------------------------------------------------
    Multiplayer pacing.
 

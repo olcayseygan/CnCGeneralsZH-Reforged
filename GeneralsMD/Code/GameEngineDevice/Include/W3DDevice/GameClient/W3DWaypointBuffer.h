@@ -84,7 +84,7 @@ public:
 	void takeReadsForRender(void);	///< the order hints, rally lines and pucks, read at the render's sync point
 	void drawWaypoints(RenderInfoClass &rinfo);	///< draws what takeReadsForRender took
 	void freeWaypointBuffers();
-
+	static Real orderSurfaceZ( Real x, Real y );	///< the drawn ground, a standing bridge's deck or the water, whichever is on top; sync point only
 
 private:
 	enum DrawKind { DRAW_PUCK, DRAW_LINE, DRAW_OUTPOST_LINE, DRAW_OUTLINE_WHITE, DRAW_OUTLINE_RED, DRAW_RING, DRAW_RING_GLOW, DRAW_ORDER_LINE, DRAW_ORDER_MARK };

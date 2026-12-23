@@ -42,7 +42,7 @@ TEST(key_grid_console_stands_where_the_mockup_has_it)
 {
 	const IRegion2D area = { { 0, 0 }, { 1920, 1080 } };
 	KeyGridRects kg;
-	KeyGridLayoutForScreen( 1920, 1080, area, 1.0f, 322.0f / 232.0f, &kg );
+	KeyGridLayoutForScreen( 1920, 1080, area, 1.0f, 322.0f / 232.0f, 100, &kg );
 	CHECK_EQ( kg.glass.lo.x, 5 );
 	CHECK_EQ( kg.glass.hi.x, 327 );
 	CHECK_EQ( kg.glass.lo.y, 832 );
@@ -80,7 +80,7 @@ TEST(key_grid_console_stands_where_the_mockup_has_it)
 
 	// a tall map: a narrower, taller box, the keys left with it, the rows where they were in height
 	KeyGridRects tall;
-	KeyGridLayoutForScreen( 1920, 1080, area, 1.0f, 176.0f / 230.0f, &tall );
+	KeyGridLayoutForScreen( 1920, 1080, area, 1.0f, 176.0f / 230.0f, 100, &tall );
 	CHECK_EQ( tall.glass.hi.x - tall.glass.lo.x, 239 );
 	CHECK( tall.box.lo.y < kg.box.lo.y );
 	CHECK_EQ( tall.cells[ COMMAND_PLACE_Q ].lo.x, kg.cells[ COMMAND_PLACE_Q ].lo.x - 83 );
@@ -94,10 +94,63 @@ TEST(key_grid_console_stands_where_the_mockup_has_it)
 	const IRegion2D narrow = { { 100, 0 }, { 1180, 720 } };
 	// ("small" is a Windows macro for char, rpcndr.h)
 	KeyGridRects shrunk;
-	KeyGridLayoutForScreen( 1280, 720, narrow, 720.0f / 1080.0f, 322.0f / 232.0f, &shrunk );
+	KeyGridLayoutForScreen( 1280, 720, narrow, 720.0f / 1080.0f, 322.0f / 232.0f, 100, &shrunk );
 	CHECK_EQ( shrunk.glass.lo.x, 100 + 3 );
 	CHECK_EQ( shrunk.glass.hi.y, 720 - 11 );
 	CHECK_EQ( shrunk.cells[ COMMAND_PLACE_Q ].lo.x, 100 + 258 );
+}
+
+/* Minimap Size grows the glass up from its corner in the map's own shape and pushes the keys right with
+   it; every step of the slider grows it, no map at any size sends the deck under the right console or
+   takes the room of what stands over the box, and a screen with no room to its right keeps the glass it
+   has at 100 */
+TEST(key_grid_minimap_size_grows_the_glass_and_moves_the_keys)
+{
+	const Int RIGHT_CONSOLE = 370;
+	const IRegion2D area = { { 0, 0 }, { 1920, 1080 } };
+	KeyGridRects plain, half, twice;
+	KeyGridLayoutForScreen( 1920, 1080, area, 1.0f, 322.0f / 232.0f, 100, &plain );
+	KeyGridLayoutForScreen( 1920, 1080, area, 1.0f, 322.0f / 232.0f, 150, &half );
+	KeyGridLayoutForScreen( 1920, 1080, area, 1.0f, 322.0f / 232.0f, 200, &twice );
+	CHECK_EQ( half.glass.width(), 483 );
+	CHECK_EQ( half.glass.height(), 348 );
+	CHECK_EQ( twice.glass.width(), 644 );
+	CHECK_EQ( twice.glass.height(), 464 );
+	CHECK_EQ( twice.glassWidth, 644 );
+	CHECK_EQ( twice.glassHeight, 464 );
+	CHECK_EQ( twice.glass.lo.x, plain.glass.lo.x );
+	CHECK_EQ( twice.glass.hi.y, plain.glass.hi.y );
+	CHECK_EQ( twice.cells[ COMMAND_PLACE_Q ].lo.x, plain.cells[ COMMAND_PLACE_Q ].lo.x + 322 );
+	CHECK_EQ( twice.cells[ COMMAND_PLACE_Q ].lo.y, plain.cells[ COMMAND_PLACE_Q ].lo.y );
+
+	const Int TALLEST_GLASS = 464;
+	for( Real aspect = 0.25f; aspect <= 4.0f; aspect *= 1.25f )
+	{
+		Int lastWidth = 0;
+		for( Int size = 100; size <= 200; size += 10 )
+		{
+			KeyGridRects kg;
+			KeyGridLayoutForScreen( 1920, 1080, area, 1.0f, aspect, size, &kg );
+			CHECK( kg.deck.hi.x <= area.hi.x - RIGHT_CONSOLE );
+			CHECK( kg.glassHeight <= TALLEST_GLASS );
+			CHECK( kg.glassWidth > lastWidth );
+			lastWidth = kg.glassWidth;
+		}
+	}
+
+	// 4:3 has room for a sliver more than today's glass, the shape kept
+	const IRegion2D square = { { 0, 0 }, { 1440, 1080 } };
+	KeyGridRects tight;
+	KeyGridLayoutForScreen( 1440, 1080, square, 1.0f, 322.0f / 232.0f, 200, &tight );
+	CHECK( tight.deck.hi.x <= square.hi.x - RIGHT_CONSOLE );
+	CHECK( tight.deck.hi.x >= square.hi.x - RIGHT_CONSOLE - 1 );
+	CHECK_NEAR( (Real)tight.glassWidth / tight.glassHeight, 322.0f / 232.0f, 0.01f );
+	// a 2:1 map has none there and stays as it was
+	KeyGridRects wide, wideGrown;
+	KeyGridLayoutForScreen( 1440, 1080, square, 1.0f, 2.0f, 100, &wide );
+	KeyGridLayoutForScreen( 1440, 1080, square, 1.0f, 2.0f, 200, &wideGrown );
+	CHECK_EQ( wideGrown.glassWidth, wide.glassWidth );
+	CHECK_EQ( wideGrown.glassHeight, wide.glassHeight );
 }
 
 /* order.py's rule on the American Dozer: Power Q, Supply W, Barracks E, War Factory R, Airfield T;

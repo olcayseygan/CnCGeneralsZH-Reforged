@@ -732,6 +732,8 @@ private:
 	bool Shadow_Receiving() const;
 
 	bool Resolve(Pipeline & pipeline);
+	// The same draw without its look, while the look's program is still compiling off the frame.
+	bool Resolve_Without_Effect(Pipeline & pipeline);
 	bool Build_Vertex_Description(VertexPipelineDescription & description) const;
 	bool Build_Combiner_Description(CombinerDescription & description) const;
 	void Upload_Constants();
@@ -1018,6 +1020,7 @@ private:
 	// Set_Draw_Effect's look and numbers, and the look the current draw takes after the checks.
 	unsigned DrawEffect;
 	float DrawEffectNumbers[4];
+	bool DrawEffectHeldBack;	// only inside Resolve_Without_Effect
 	unsigned Draw_Effect() const;
 	// The scene as it stood when the first cloaked draw of the frame needed it, at t8: one copy a
 	// frame, taken at Set_Draw_Effect.  The scene asks for the cloak only in its translucent pass,

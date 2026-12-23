@@ -64,9 +64,28 @@ void KeyGrid_glassForAspect( Real aspect, Int *width, Int *height )
 	*height = MAX( 1, REAL_TO_INT( (Real)KEY_GRID_GLASS_AREA / *width + 0.5f ) );
 }
 
+/// from the glass's right side to the Z row's at 1080: the box's rim 23, the spine 34, a gap 8, the Z row's
+/// stagger 75, five key pitches 500, a key 90 and the row's lip 10
+static const Real KEY_GRID_PAST_GLASS = 740.0f;
+/// the right console's painting at 1080 (hud_key_grid.py's Right piece)
+static const Real KEY_GRID_RIGHT_CONSOLE = 370.0f;
+/// as tall as the Reforged bar's radar ever gets, 232 at 200 percent: the squads' cards and the production
+/// list stand over the box and shrink with the room it leaves them
+static const Real KEY_GRID_TALLEST_GLASS = 464.0f;
+
+void KeyGrid_glassForSize( Real aspect, Int percent, Real areaWidth, Int *width, Int *height )
+{
+	KeyGrid_glassForAspect( aspect, width, height );
+	const Real room = areaWidth - KEY_GRID_PAST_GLASS - KEY_GRID_RIGHT_CONSOLE;
+	const Real most = MAX( 1.0f, MIN( 2.0f, MIN( room / *width, KEY_GRID_TALLEST_GLASS / *height ) ) );
+	const Real grow = 1.0f + ( most - 1.0f ) * ( MAX( 100, MIN( percent, 200 ) ) - 100 ) / 100.0f;
+	*width = REAL_TO_INT( *width * grow );
+	*height = REAL_TO_INT( *height * grow );
+}
+
 //-------------------------------------------------------------------------------------------------
 void KeyGridLayoutForScreen( Int screenWidth, Int screenHeight, const IRegion2D &area, Real scale, Real mapAspect,
-	KeyGridRects *out )
+	Int minimapSize, KeyGridRects *out )
 {
 	if( out == NULL )
 		return;
@@ -87,7 +106,9 @@ void KeyGridLayoutForScreen( Int screenWidth, Int screenHeight, const IRegion2D 
 
 	// mock_v21.py's v21(), number for number
 	Int gw, gh;
-	KeyGrid_glassForAspect( mapAspect, &gw, &gh );
+	KeyGrid_glassForSize( mapAspect, minimapSize, area.width() / scale, &gw, &gh );
+	out->glassWidth = gw;
+	out->glassHeight = gh;
 	const Real glassTop = 1064.0f - gh;
 	const Real bw = gw + 23.0f, boxTop = glassTop - 20.0f;
 	const Real sw = MAX( bw, 345.0f ), shelfTop = boxTop - 48.0f;
@@ -581,7 +602,7 @@ void ControlBar::getKeyGridRects( KeyGridRects *out ) const
 	const IRegion2D area = HudAreaForScreen( w, h, TheGlobalData ? TheGlobalData->m_hudWidth : (Int)HUD_WIDTH_FULL );
 	const Real aspect = m_radarFitHeight > 0.0f ? m_radarFitWidth / m_radarFitHeight : 0.0f;
 	// ControlBarUniformScale is 1.8 at 1080 (800x600 design units); the mockups are 1080 pixels
-	KeyGridLayoutForScreen( w, h, area, ControlBarUniformScale() / 1.8f, aspect, out );
+	KeyGridLayoutForScreen( w, h, area, ControlBarUniformScale() / 1.8f, aspect, m_radarFitSize, out );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -861,9 +882,7 @@ void ControlBar::drawKeyGridConsole( void )
 	const Image *deck = art ? art[ ControlBarScheme::KEY_GRID_DECK ] : NULL;
 
 	// the glass and what compose() derives from it, at 1080
-	Int gw, gh;
-	KeyGrid_glassForAspect( m_radarFitHeight > 0.0f ? m_radarFitWidth / m_radarFitHeight : 0.0f, &gw, &gh );
-	const Real bw = gw + 23.0f, btop = 1064.0f - gh - 20.0f, stop = btop - 48.0f;
+	const Real bw = kg.glassWidth + 23.0f, btop = 1064.0f - kg.glassHeight - 20.0f, stop = btop - 48.0f;
 	const Real sw = MAX( bw, 345.0f ), sx0 = bw - 6.0f, sx1 = sx0 + 40.0f;
 	const Int screenW = TheDisplay->getWidth(), screenH = TheDisplay->getHeight();
 	const IRegion2D area = HudAreaForScreen( screenW, screenH, TheGlobalData->m_hudWidth );

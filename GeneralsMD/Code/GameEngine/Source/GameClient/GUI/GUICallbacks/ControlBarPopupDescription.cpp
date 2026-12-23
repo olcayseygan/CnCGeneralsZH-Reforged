@@ -96,6 +96,7 @@
 #include "GameClient/InGameUI.h"
 #include "GameClient/MetaEvent.h"
 #include "GameClient/ControlBar.h"
+#include "GameClient/ControlBarKeyGrid.h"
 #include "GameClient/ControlBarScheme.h"
 #include "GameClient/GroupPanel.h"
 #include "GameClient/MatchMessages.h"
@@ -1459,7 +1460,15 @@ void ControlBar::placeBuildTooltip( GameWindow *anchor, const ICoord2D &size )
 	else if( anchor && !isInPowersWindow && button.y >= BuildCard_footOverBar() + BuildCard_pointHeight() )
 	{
 		const Int middle = button.x + buttonSize.x / 2;
-		at.x = max( hud.screen.lo.x + gap, min( middle - size.x / 2, hud.screen.hi.x - gap - size.x ) );
+		Int leftmost = hud.screen.lo.x + gap;
+		if( m_keyGridLayout )
+		{
+			// clear of the map, whose box stands higher than the card's foot
+			KeyGridRects grid;
+			getKeyGridRects( &grid );
+			leftmost = grid.box.hi.x;
+		}
+		at.x = max( leftmost, min( middle - size.x / 2, hud.screen.hi.x - gap - size.x ) );
 		at.y = BuildCard_footOverBar() - size.y;
 		BuildCard_pointAt( middle - at.x );
 	}

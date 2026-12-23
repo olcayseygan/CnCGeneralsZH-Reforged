@@ -1796,8 +1796,6 @@ InGameUI::InGameUI()
 	m_messagesOn = TRUE;
 
 	forgetPendingPlacements();
-	m_hudDisplayString = NULL;
-	m_peaceTimeDisplayString = NULL;
 	m_lastMoneyDisplayed = -1;
 	m_moneyShownPlayer = NULL;
 	m_moneyShownMs = 0;
@@ -1810,8 +1808,6 @@ InGameUI::InGameUI()
 	m_subtitleFreezeStartMs = 0;
 	m_subtitleFreezeSteps = 0;
 	m_hudLastSampleLogicFrame = 0;
-	m_hudRealClockBaseMs = 0;
-	m_hudLastDrawMs = 0;
 	m_productionListCount = 0;
 	m_productionListTotal = 0;
 	for( Int text = 0; text < 2 * PRODUCTION_LIST_CELLS; text++ )
@@ -2643,6 +2639,20 @@ static std::string spectatorClock( UnsignedInt frame )
 		sprintf( text, "%u:%02u:%02u", seconds / SECONDS_PER_HOUR, seconds / SECONDS_IN_MINUTE % SECONDS_IN_MINUTE, seconds % SECONDS_IN_MINUTE );
 	else
 		sprintf( text, "%u:%02u", seconds / SECONDS_IN_MINUTE, seconds % SECONDS_IN_MINUTE );
+	return text;
+}
+
+/** The speed the match is played at as a share of retail's, "1.5x" or "1.25x": the game speed, and the ticks
+	* a second it is asked for, which a slow room and a replay's speed keys move. */
+static UnicodeString matchPaceText( void )
+{
+	const Real pace = (Real)TheGameEngine->getFramesPerSecondLimit() / LOGICFRAMES_PER_SECOND * GAME_SPEED_PERCENT / 100.0f;
+	const Int hundredths = REAL_TO_INT( pace * 100.0f + 0.5f );
+	UnicodeString text;
+	if( hundredths % 10 == 0 )
+		text.format( u"%d.%dx", hundredths / 100, hundredths / 10 % 10 );
+	else
+		text.format( u"%d.%02dx", hundredths / 100, hundredths % 100 );
 	return text;
 }
 
@@ -4774,6 +4784,15 @@ void InGameUI::addFormationDragPoint( const ICoord2D& pt )
 }
 
 //-------------------------------------------------------------------------------------------------
+InGameUI::OrderHintKind InGameUI::getFormationDragKind( void ) const
+{
+	return isInAttackMoveToMode() ? ORDER_HINT_ATTACK_MOVE
+				: ( isForceAttackArmed() || isForceLineHeld() ) ? ORDER_HINT_ATTACK
+				: isGuardArmed() ? ORDER_HINT_GUARD
+				: ORDER_HINT_MOVE;
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Work out who is going where, from the curve as it stands.  This is the same arithmetic the logic
 	* runs when the button comes up - same curve, same filter, same total order - so what the player
 	* is shown is what the units will do. */
@@ -4784,10 +4803,11 @@ void InGameUI::updateFormationHints( void )
 	std::vector<OrderHint> previous;
 	previous.swap( m_orderHints );
 
+	std::vector<Coord3D>& path = m_formationDragGround;
+	path.clear();
 	if( m_formationDragPoints.size() < 2 )
 		return;
 
-	std::vector<Coord3D> path;
 	for( std::vector<ICoord2D>::const_iterator pt = m_formationDragPoints.begin();
 			 pt != m_formationDragPoints.end(); ++pt )
 	{
@@ -4831,10 +4851,7 @@ void InGameUI::updateFormationHints( void )
 	for( Int i = 0; i < count; i++ )
 	{
 		OrderHint hint;
-		hint.kind = isInAttackMoveToMode() ? ORDER_HINT_ATTACK_MOVE
-							: ( isForceAttackArmed() || isForceLineHeld() ) ? ORDER_HINT_ATTACK
-							: isGuardArmed() ? ORDER_HINT_GUARD
-							: ORDER_HINT_MOVE;
+		hint.kind = getFormationDragKind();
 		hint.owner = movers[ i ]->getID();
 		hint.from = *movers[ i ]->getPosition();
 		pointAlongPath( path, arc, span * ((count == 1) ? 1.0f : ((Real)i / (Real)(count - 1))),
@@ -13957,7 +13974,7 @@ Int InGameUI::hudStripBottom( void ) const
 		return 0;
 	const GameFont *font = TheFontLibrary->getFont( m_superweaponNormalFont,
 		TheGlobalLanguageData->adjustFontSize( HUD_CLOCK_POINT_SIZE ), TRUE );
-	return TheUIRect().y + stripPixels( 2 ) + font->height + 1 + stripPixels( 4 );
+	return hudPlay().lo.y + stripPixels( 2 ) + font->height + 1 + stripPixels( 4 );
 }
 
 /// what a thought is about, by the name the player knows it by: a unit or building's, an upgrade's, else the internal one
@@ -14049,169 +14066,196 @@ void InGameUI::drawHudOverlay( void )
 	// strip stood bare under the left pod over the squads, and its Direct Strike and observer screens
 	const Bool showInfo = TheGlobalData->m_showNetBox && !touch && !TouchUI_enabled();
 	const Bool peace = TheGameLogic->isPeaceTime();
+	sampleInfoStripRates();
 	if( !showInfo && !peace )
 		return;
 	m_noticeTop = max( m_noticeTop, hudStripBottom() );
 
-	//
-	// Two rates, both sampled over half a second of wall clock so the numbers are readable, and
-	// they are not the same thing. Client frames are the render rate. Logic frames are the
-	// simulation, which is *supposed* to run at LOGICFRAMES_PER_SECOND and drops below it exactly
-	// when a frame overruns its budget - so a reading under the nominal rate is the stutter,
-	// measured, rather than something the render rate can be blamed for.
-	//
-	// NOT GameClient::getFrame() - that is the simulation frame number from the server, so the
-	// "fps" reading was a second copy of the logic rate and moved with it. postDraw runs once per
-	// rendered frame, so count the draws here instead.
-	++m_hudDrawCount;
-	const UnsignedInt clientFrame = m_hudDrawCount;
-	const UnsignedInt logicFrame = TheGameLogic->getFrame();
-	UnsignedInt nowMs = Clock_Milliseconds();
-	// a replay wound back runs the frame number backwards, and the unsigned difference read as tens
-	// of millions of logic frames a second; the reading starts over from there instead
-	if( m_hudLastSampleFrame == 0 || logicFrame < m_hudLastSampleLogicFrame )
-	{
-		m_hudLastSampleMs = nowMs;
-		m_hudLastSampleFrame = clientFrame;
-		m_hudLastSampleLogicFrame = logicFrame;
-	}
-	else if( nowMs - m_hudLastSampleMs >= 500 )
-	{
-		const Real elapsed = (Real)(nowMs - m_hudLastSampleMs);
-		m_hudFps.add( (clientFrame - m_hudLastSampleFrame) * 1000.0f / elapsed );
-		m_hudLogicHz.add( (logicFrame - m_hudLastSampleLogicFrame) * 1000.0f / elapsed );
-		m_hudLastSampleMs = nowMs;
-		m_hudLastSampleFrame = clientFrame;
-		m_hudLastSampleLogicFrame = logicFrame;
-	}
-
-	//
-	// Game time is logic frames; real time is the wall clock. They start together and drift apart
-	// by however much the simulation has fallen behind - which is the same stutter the two rates
-	// above show, totalled. The base is set the first time the overlay draws rather than at frame
-	// zero, so switching it on mid-game does not invent an hour of lag.
-	//
-	// A pause stops the logic clock and not the wall clock, and the gap between the two readings
-	// is meant to be simulation lag - time spent in the menu is not lag. So the base is walked
-	// forward by every paused frame's worth of wall clock and both readouts stand still.
-	//
-	UnsignedInt gameSecs = logicFrame / LOGICFRAMES_PER_SECOND;
-	if( m_hudRealClockBaseMs == 0 )
-		m_hudRealClockBaseMs = nowMs - gameSecs * 1000;
-	else if( TheGameLogic->isGamePaused() )
-		m_hudRealClockBaseMs += nowMs - m_hudLastDrawMs;
-	m_hudLastDrawMs = nowMs;
-	UnsignedInt realSecs = (nowMs - m_hudRealClockBaseMs) / 1000;
-
-	// the machine's own clock first, for a player who wants to know when to stop
-	WallClockTime wallClock;
-	getLocalWallClock( &wallClock );
-
-	// the logic ticks a wall second as measured, whatever game speed the match was started at
-	UnicodeString rateText;
-	rateText.format( u"%dhz(%dfps)", m_hudLogicHz.shown, m_hudFps.shown );
-
-	UnicodeString text;
-	text.format( u"%02d:%02d   %02d:%02d:%02d(%02d:%02d:%02d)   %s %s",
-							 wallClock.wHour, wallClock.wMinute,
-							 gameSecs / 3600, (gameSecs / 60) % 60, gameSecs % 60,
-							 realSecs / 3600, (realSecs / 60) % 60, realSecs % 60,
-							 rateText.str(), TheDisplay->getRendererName() );
-
-	UnicodeString frameText;
-	frameText.format( u"   frame %d", (Int)logicFrame );
-	text.concat( frameText );
-
-	// in a network game, how far ahead the room can play without waiting on anybody, out of the
-	// input delay it is running with, and the frame rate the slowest machine has set for everyone:
-	// ready falling to 0 is the stall, seen before it is felt
-	if( TheNetwork != NULL )
-	{
-		UnicodeString netText;
-		netText.format( u"   ready %d/%d   room %dfps", (Int)TheNetwork->getFramesReady(),
-										(Int)TheNetwork->getRunAhead(), (Int)TheNetwork->getFrameRate() );
-		text.concat( netText );
-	}
-
-	// the lobby's unit limit, as this player's own share and not the match total: what stands and
-	// what is queued, against the number the production queue refuses at
-	const UnsignedInt unitCap = TheGameLogic->getUnitCap();
-	const Player *localPlayer = ThePlayerList ? ThePlayerList->getLocalPlayer() : NULL;
-	if( unitCap > 0 && localPlayer && !localPlayer->isPlayerObserver() )
-	{
-		UnicodeString units;
-		units.format( u"   %d/%d units", localPlayer->countUnitsTowardCap(), unitCap );
-		text.concat( units );
-	}
-
-	if( m_hudDisplayString == NULL )
-	{
-		// bold at a small point size, because this plate is read at a glance rather than read
-		m_hudDisplayString = TheDisplayStringManager->newDisplayString();
-		m_hudDisplayString->setFont( TheFontLibrary->getFont( m_superweaponNormalFont,
-										TheGlobalLanguageData->adjustFontSize( HUD_CLOCK_POINT_SIZE ),
-										TRUE ) );
-	}
-	Int textWidth = 0, textHeight = 0;
+	std::vector< InfoStripRun > runs;
 	if( showInfo )
-	{
-		m_hudDisplayString->setText( text );
-		m_hudDisplayString->getSize( &textWidth, &textHeight );
-	}
+		gatherInfoStrip( runs );
 
 	// the truce goes last on the line, in red, so it sits in the same spot whether the readout to
 	// its left is there or not
-	Int peaceWidth = 0;
 	if( peace )
 	{
 		const UnsignedInt secs = ControlBar_secondsFromFrames(
-										(Real)(TheGameLogic->getPeaceTimeEndFrame() - logicFrame) );
+										(Real)(TheGameLogic->getPeaceTimeEndFrame() - TheGameLogic->getFrame()) );
 		UnicodeString clock;
 		clock.format( TheGameText->fetch( "GUI:PeaceTimeHud" ), secs / 60, secs % 60 );
 		UnicodeString peaceText = TheGameText->fetch( "GUI:PeaceTimeHudLabel" );
 		peaceText.concat( u' ' );
 		peaceText.concat( clock );
+		runs.push_back( { peaceText, peaceTimeColor( 255 ), TRUE } );
+	}
+	drawInfoStrip( runs );
+}
 
-		if( m_peaceTimeDisplayString == NULL )
-		{
-			m_peaceTimeDisplayString = TheDisplayStringManager->newDisplayString();
-			m_peaceTimeDisplayString->setFont( TheFontLibrary->getFont( m_superweaponNormalFont,
-											TheGlobalLanguageData->adjustFontSize( HUD_CLOCK_POINT_SIZE ),
-											TRUE ) );
-		}
-		m_peaceTimeDisplayString->setText( peaceText );
+//-------------------------------------------------------------------------------------------------
+/** Two rates, both sampled over half a second of wall clock so the numbers are readable, and they are
+	* not the same thing.  FPS is the pictures drawn.  TPS is the simulation's ticks, which are supposed to
+	* run at the match's own rate and fall below it exactly when a tick overruns its budget, so a low TPS is
+	* the match slowing down, which no picture rate can be blamed for.
+	*
+	* The pictures are counted here and not read off GameClient::getFrame(), which is the simulation's frame
+	* number: that made the "fps" a second copy of the tick rate. */
+//-------------------------------------------------------------------------------------------------
+void InGameUI::sampleInfoStripRates( void )
+{
+	const UnsignedInt SAMPLE_MS = 500;
+	++m_hudDrawCount;
+	const UnsignedInt logicFrame = TheGameLogic->getFrame();
+	const UnsignedInt nowMs = Clock_Milliseconds();
+	// a pause is no slow match, and a replay wound back runs the frame number backwards: both start the
+	// sample over and leave the numbers as they stand
+	const Bool startOver = m_hudLastSampleFrame == 0 || logicFrame < m_hudLastSampleLogicFrame || TheGameLogic->isGamePaused();
+	if( !startOver && nowMs - m_hudLastSampleMs < SAMPLE_MS )
+		return;
+	if( !startOver )
+	{
+		const Real samplesPerSecond = (Real)MSEC_PER_SECOND / (Real)( nowMs - m_hudLastSampleMs );
+		m_hudFps.add( ( m_hudDrawCount - m_hudLastSampleFrame ) * samplesPerSecond );
+		m_hudTicks.add( ( logicFrame - m_hudLastSampleLogicFrame ) * samplesPerSecond );
+	}
+	m_hudLastSampleMs = nowMs;
+	m_hudLastSampleFrame = m_hudDrawCount;
+	m_hudLastSampleLogicFrame = logicFrame;
+}
 
-		Int peaceHeight = 0;
-		m_peaceTimeDisplayString->getSize( &peaceWidth, &peaceHeight );
-		if( peaceHeight > textHeight )
-			textHeight = peaceHeight;
+static const Color STRIP_LABEL = GameMakeColor( 150, 150, 150, 255 );
+static const Color STRIP_VALUE = GameMakeColor( 235, 235, 235, 255 );
+static const Color STRIP_FAIR = GameMakeColor( 255, 210, 90, 255 );		///< worth a look
+static const Color STRIP_BAD = GameMakeColor( 255, 110, 80, 255 );
+static const Color STRIP_DIVIDER = GameMakeColor( 255, 255, 255, 70 );
+static const Color STRIP_PLATE = GameMakeColor( 0, 0, 0, 140 );
+static const Color STRIP_SHADOW = GameMakeColor( 0, 0, 0, 255 );
+
+/// a rate's colour on the strip, by the rates it turns fair and bad under
+static Color stripRateInk( Int rate, Int fairUnder, Int badUnder )
+{
+	return rate < badUnder ? STRIP_BAD : ( rate < fairUnder ? STRIP_FAIR : STRIP_VALUE );
+}
+
+static UnicodeString stripNumber( Int number )
+{
+	UnicodeString text;
+	text.format( u"%d", number );
+	return text;
+}
+
+//-------------------------------------------------------------------------------------------------
+void InGameUI::gatherInfoStrip( std::vector< InfoStripRun > &runs ) const
+{
+	// whoever holds the room under the match's speed comes and goes, so he stands first: the strip is set
+	// against the screen's right edge, and the numbers after him keep their places
+	const Int slowest = TheNetwork != NULL ? TheNetwork->getSlowestSlot() : -1;
+	if( slowest >= 0 )
+	{
+		const UnicodeString name = TheNetwork->getPlayerName( slowest );
+		if( !name.isEmpty() )		// a machine that has left the match has no name for its own seat
+			runs.push_back( { name, STRIP_FAIR, TRUE } );
 	}
 
-	const Int gap = (showInfo && peace) ? stripPixels( 6 ) : 0;
-	const Int stripWidth = textWidth + gap + peaceWidth;
+	// the machine's own clock, for a player who wants to know when to stop, in the labels' grey so it is
+	// not read as the match's
+	WallClockTime wallClock;
+	getLocalWallClock( &wallClock );
+	UnicodeString timeOfDay;
+	timeOfDay.format( u"%02d:%02d", wallClock.wHour, wallClock.wMinute );
+	runs.push_back( { timeOfDay, STRIP_LABEL, TRUE } );
 
-	// top right, clear of the radar and the superweapon timers, and first in that corner.
-	//
-	// The three gaps are 800x600 numbers put through the command bar's own scale, like everything
-	// else on this overlay.  Held at a flat pixel count the plate crept into the corner as the
-	// screen grew: the lettering inside it scales and the margin around it did not, so a 1440-tall
-	// shot and a 1080-tall one did not overlay however the text was sized.
-	const Int pad = stripPixels( 2 );
-	// the box's right edge, or hudPlay's where that is nearer
-	const UIRect box = TheUIRect();
-	const Int right = min( box.x + box.w, (Int)hudPlay().hi.x );
-	Int x = right - stripWidth - pad - stripPixels( 4 );
-	Int y = box.y + stripPixels( 2 );
+	UnicodeString matchTime;
+	matchTime.translate( AsciiString( spectatorClock( TheGameLogic->getFrame() ).c_str() ) );
+	runs.push_back( { matchTime, STRIP_VALUE, TRUE } );
+
+	// no rate has been measured in the first half second of the first match
+	if( m_hudFps.samples > 0 )
+	{
+		const Int FAIR_UNDER_FPS = 45, BAD_UNDER_FPS = 25;
+		runs.push_back( { TheGameText->fetch( "GUI:DiplomacyFps" ), STRIP_LABEL, TRUE } );
+		runs.push_back( { stripNumber( m_hudFps.shown ), stripRateInk( m_hudFps.shown, FAIR_UNDER_FPS, BAD_UNDER_FPS ), FALSE } );
+		// the average lags a rate that has just dropped, and a low above the average reads as a mistake
+		const Int low = min( GameEngine_lowFramesPerSecond(), m_hudFps.shown );
+		if( low > 0 )
+		{
+			runs.push_back( { UnicodeString( u"/" ), STRIP_LABEL, FALSE } );
+			runs.push_back( { stripNumber( low ), stripRateInk( low, FAIR_UNDER_FPS, BAD_UNDER_FPS ), FALSE } );
+		}
+
+		// a room its host set to 0.5x is asked for 15 ticks and is not slow at 15; a replay run ahead of its
+		// match is asked for more than the match ever was
+		const Int FAIR_UNDER_PERCENT = 90, BAD_UNDER_PERCENT = 60;		// 90 is getSlowestSlot's line too
+		const Int asked = min( TheGameEngine->getFramesPerSecondLimit(), (Int)LOGICFRAMES_PER_SECOND );
+		runs.push_back( { TheGameText->fetch( "GUI:InfoStripTps" ), STRIP_LABEL, TRUE } );
+		runs.push_back( { stripNumber( m_hudTicks.shown ),
+			stripRateInk( m_hudTicks.shown, asked * FAIR_UNDER_PERCENT / 100, asked * BAD_UNDER_PERCENT / 100 ), FALSE } );
+	}
+	runs.push_back( { matchPaceText(), STRIP_VALUE, TRUE } );
+
+	// 0 is a link nobody has measured yet
+	const Real roundTripSeconds = TheNetwork != NULL ? TheNetwork->getSlotAverageLatency( TheNetwork->getLocalPlayerID() ) : 0.0f;
+	if( roundTripSeconds > 0.0f )
+	{
+		const Color inks[] = { STRIP_VALUE, STRIP_FAIR, STRIP_BAD };		// in PingGrade's order
+		const Int ms = REAL_TO_INT( roundTripSeconds * MSEC_PER_SECOND );
+		runs.push_back( { UIStyle::nameCapitals( TheGameText->fetch( "GUI:DiplomacyPing" ) ), STRIP_LABEL, TRUE } );
+		runs.push_back( { stripNumber( ms ), inks[ UIStyle::pingGrade( ms ) ], FALSE } );
+	}
+
+	// the lobby's unit limit, as this player's own share and not the match total: what stands and
+	// what is queued, against the number the production queue refuses at
+	const UnsignedInt unitCap = TheGameLogic->getUnitCap();
+	const Player *localPlayer = ThePlayerList->getLocalPlayer();
+	if( unitCap > 0 && localPlayer != NULL && !localPlayer->isPlayerObserver() )
+	{
+		UnicodeString units;
+		units.format( u"%d/%d", localPlayer->countUnitsTowardCap(), unitCap );
+		runs.push_back( { units, STRIP_VALUE, TRUE } );
+	}
+}
+
+static Int ledgerLeft( void );
+
+//-------------------------------------------------------------------------------------------------
+void InGameUI::drawInfoStrip( const std::vector< InfoStripRun > &runs )
+{
+	// The gaps are 800x600 numbers put through the command bar's own scale, like everything else on this
+	// overlay.  Held at a flat pixel count the plate crept into the corner as the screen grew: the
+	// lettering inside it scales and the margin around it did not.
+	const Int pad = stripPixels( 2 ), wordGap = stripPixels( 2 ), dividerGap = stripPixels( 3 );
+	const Int points = TheGlobalLanguageData->adjustFontSize( HUD_CLOCK_POINT_SIZE );
+
+	std::vector< DisplayString * > words;
+	std::vector< Int > lefts;
+	Int stripWidth = 0, stripHeight = 0;
+	for( size_t each = 0; each < runs.size(); each++ )
+	{
+		// bold at a small point size, because this plate is read at a glance rather than read
+		DisplayString *text = broadcastText( "infostrip" + std::to_string( each ), runs[ each ].text,
+			m_superweaponNormalFont.str(), points, TRUE );
+		Int width = 0, height = 0;
+		text->getSize( &width, &height );
+		if( each > 0 )
+			stripWidth += runs[ each ].opensGroup ? 2 * dividerGap + 1 : wordGap;
+		words.push_back( text );
+		lefts.push_back( stripWidth );
+		stripWidth += width;
+		stripHeight = max( stripHeight, height );
+	}
+
+	// the screen's own top right corner, or HudWidth's area's, first in it: the superweapon timers
+	// start under hudStripBottom.  A watcher's ledger fills that corner, and the strip stands left of it
+	const Int x = ledgerLeft() - stripWidth - pad - stripPixels( 4 );
+	const Int y = hudPlay().lo.y + stripPixels( 2 );
 
 	// a plate behind it, so it stays legible over bright terrain
-	TheDisplay->drawFillRect( x - pad, y - 1, stripWidth + pad*2, textHeight + 2,
-														GameMakeColor( 0, 0, 0, 140 ) );
-
-	if( showInfo )
-		m_hudDisplayString->draw( x, y, GameMakeColor( 235, 235, 235, 255 ), GameMakeColor( 0, 0, 0, 255 ) );
-
-	if( peace )
-		m_peaceTimeDisplayString->draw( x + textWidth + gap, y, peaceTimeColor( 255 ), GameMakeColor( 0, 0, 0, 255 ) );
+	TheDisplay->drawFillRect( x - pad, y - 1, stripWidth + pad * 2, stripHeight + 2, STRIP_PLATE );
+	for( size_t each = 0; each < runs.size(); each++ )
+	{
+		if( each > 0 && runs[ each ].opensGroup )
+			TheDisplay->drawFillRect( x + lefts[ each ] - dividerGap - 1, y + 1, 1, stripHeight - 2, STRIP_DIVIDER );
+		words[ each ]->draw( x + lefts[ each ], y, runs[ each ].color, STRIP_SHADOW );
+	}
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -15344,6 +15388,13 @@ static void forgetConsole( void )
 	for( Int each = 0; each < CON_BLOCKS; each++ )
 		theConsoleBlock[ each ] = noHudTab();
 	theConsoleShown = FALSE;
+}
+
+/// where the ledger's eye tabs begin on this draw, or the right edge of the play area while it is not up
+static Int ledgerLeft( void )
+{
+	const IRegion2D &ledger = theConsoleBlock[ 1 ];
+	return ledger.hi.x > ledger.lo.x ? ledger.lo.x : hudPlay().hi.x;
 }
 
 static Bool consoleHot( const IRegion2D &r )
@@ -16508,12 +16559,7 @@ static void obsTabFacts( UnicodeString values[ 4 ] )
 		values[ 0 ].translate( AsciiString( slash != NULL ? slash + 1 : file.str() ) );
 	}
 	values[ 1 ].translate( AsciiString( spectatorClock( TheGameLogic->getFrame() ).c_str() ) );
-	const Real pace = (Real)TheGameEngine->getFramesPerSecondLimit() / LOGICFRAMES_PER_SECOND * GAME_SPEED_PERCENT / 100.0f;
-	const Int hundredths = REAL_TO_INT( pace * 100.0f + 0.5f );
-	if( hundredths % 10 == 0 )
-		values[ 2 ].format( u"%d.%dx", hundredths / 100, hundredths / 10 % 10 );
-	else
-		values[ 2 ].format( u"%d.%02dx", hundredths / 100, hundredths % 100 );
+	values[ 2 ] = matchPaceText();
 	// the watchers are read off the players: the start rewrites an observer seat's template to a side's, so the
 	// slots say nobody; the one watching here counts too when he has no seat (-observer)
 	Int watchers = 0;

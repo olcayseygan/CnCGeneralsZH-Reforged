@@ -17905,6 +17905,10 @@ GUI:DiplomacyFps
 "IPS"
 END
 
+GUI:InfoStripTps
+"TPS"
+END
+
 TOOLTIP:DiplomacyNet
 "Le ping est l'aller-retour du joueur jusqu'à l'hôte en millisecondes (l'hôte n'en a pas), les IPS le nombre d'images de jeu par seconde que sa machine arrive à suivre. Les chiffres jaunes signalent le joueur le plus lent, et toute la partie tourne à sa vitesse."
 END

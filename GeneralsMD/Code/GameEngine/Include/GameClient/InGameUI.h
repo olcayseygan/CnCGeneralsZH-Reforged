@@ -537,6 +537,8 @@ public:  // ********************************************************************
 	/// the same against a given seat colour, 0x00RRGGBB: a kind within reach of the seat's hue takes
 	/// its alternate, so an order never wears the player's own ring colour
 	static UnsignedInt orderKindColor( OrderHintKind kind, UnsignedInt seat );
+	/// the order the formation line being dragged will give
+	OrderHintKind getFormationDragKind( void ) const;
 
 	struct OrderHint
 	{
@@ -1582,6 +1584,10 @@ public:
 		* was: the terrain draws them after whatever shroud it laid down. */
 	virtual void drawOrderRings( Bool shadeByShroud ) { }
 
+	/** The wall of light standing on a formation line while it is dragged out, and for a moment after.
+		* It stands in the world, so the scene draws it over every solid object, depth tested. */
+	virtual void drawOrderCurtain( void ) { }
+
 	/// the control socket's "spectator" verb: the camera, the followed player, the fog, and replay
 	/// pause, seek and speed
 	void runSpectatorAction( const std::string &action );
@@ -1632,6 +1638,7 @@ protected:
 	IRegion2D										m_dragSelectRegion;														///< if isDragSelecting is TRUE, this contains select region
 	Bool												m_isFormationDragging;												///< TRUE while a formation line is being drawn (fork)
 	std::vector<ICoord2D>				m_formationDragPoints;												///< the traced curve, in pixels, first point is where it started
+	std::vector<Coord3D>				m_formationDragGround;												///< the same curve on the ground, short of the points past the horizon (updateFormationHints)
 	Int													m_formationDragSpacing;												///< pixels a new point has to earn, doubled each time the curve fills up
 	std::vector<OrderHint>			m_orderHints;																	///< who is going where, one per unit and queued point
 	std::vector<OrderHint>			m_drawnOrderHints;														///< the same, units headed the same way bunched into one
@@ -1717,6 +1724,16 @@ protected:
 	enum { HUD_OVERLAY_POINT_SIZE = 9 };	///< small: this sits over the battlefield, not in a panel
 	enum { HUD_CLOCK_POINT_SIZE = 7 };		///< smaller still, and bold: the clock/rate plate is a glance, not a read
 
+	/// words of the info strip in one colour; the first of a group has the divider on its left
+	struct InfoStripRun
+	{
+		UnicodeString text;
+		Color color;
+		Bool opensGroup;
+	};
+	void sampleInfoStripRates( void );		///< the picture and tick rates the strip shows, once a drawn frame
+	void gatherInfoStrip( std::vector< InfoStripRun > &runs ) const;	///< the player's readout, left to right
+	void drawInfoStrip( const std::vector< InfoStripRun > &runs );		///< its plate, dividers and words in the top right corner
 	void drawHudOverlay( void );					///< the top right info strip (ShowNetBox), peace time at its end
 	void drawOnlineNotice( void );				///< the online service's notice banner, on every screen, over everything
 	Int hudStripBottom( void ) const;			///< first screen row below that strip, 0 while it is not drawn
@@ -1780,8 +1797,6 @@ protected:
 	UnsignedInt									m_dozerCheckFrame;				///< the logic frame watchDozers last looked on
 	Bool												m_hadDozer[ MAX_PLAYER_COUNT ];	///< that player had a dozer or worker then
 
-	DisplayString *							m_hudDisplayString;			///< the info strip's readout (clock / rates)
-	DisplayString *							m_peaceTimeDisplayString;	///< the info strip's red peace time segment
 	/// the broadcast's string for what key names, in font at points, holding text: one string per
 	/// thing written, so a text is laid out again only when it changes
 	DisplayString *broadcastText( const std::string &key, const UnicodeString &text, const char *font, Int points, Bool bold );
@@ -1801,9 +1816,7 @@ protected:
 	UnsignedInt									m_hudLastSampleMs;			///< wall clock of that sample
 	RateReading									m_hudFps;								///< render rate
 	UnsignedInt									m_hudLastSampleLogicFrame;	///< logic frame at that same sample
-	RateReading									m_hudLogicHz;						///< logic frames actually simulated per real second
-	UnsignedInt									m_hudRealClockBaseMs;		///< wall clock the two elapsed-time readouts were aligned at
-	UnsignedInt									m_hudLastDrawMs;				///< wall clock of the previous overlay draw, so a pause can be taken back out of it
+	RateReading									m_hudTicks;							///< logic frames actually simulated per real second
 	// A script time freeze stops the logic clock, and the military subtitle's counters are
 	// logic frames, so they have to be stepped by hand while it lasts.  These two turn the
 	// wall clock into that step without drift: every update works out how many 30Hz frames

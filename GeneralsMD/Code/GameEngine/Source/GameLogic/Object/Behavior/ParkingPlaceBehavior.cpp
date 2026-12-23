@@ -387,14 +387,11 @@ Bool ParkingPlaceBehavior::reserveSpace(ObjectID id, Real parkingOffset, Parking
 	ppi->m_objectInSpace = id;
 	ppi->m_reservedForExit = false;
 	
-	if( d->m_landingDeckHeightOffset )
-	{
-		Object *obj = TheGameLogic->findObjectByID( id );
-		if( obj )
-		{
-			obj->setStatus( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_DECK_HEIGHT_OFFSET ) );
-		}
-	}
+	// a jet whose carrier sank in the air comes to an airfield still marked for the deck, and looked here
+	// for a landing strip only a carrier has
+	Object *obj = TheGameLogic->findObjectByID( id );
+	if( obj )
+		obj->setStatus( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_DECK_HEIGHT_OFFSET ), d->m_landingDeckHeightOffset != 0.0f );
 
 	if (info) 
 	{

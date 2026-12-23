@@ -181,7 +181,7 @@ UpdateSleepTime AssistedTargetingUpdate::update( void )
 	// killed by somebody else after one missile, left the battery shooting its own targets with the
 	// long-range assist weapon until it next emptied a clip.
 	Object *me = getObject();
-	WeaponSlotType currentSlot;
+	WeaponSlotType currentSlot = PRIMARY_WEAPON;
 	me->getCurrentWeapon( &currentSlot );
 	if( me->isCurWeaponLocked() && currentSlot == d->m_weaponSlot )
 	{

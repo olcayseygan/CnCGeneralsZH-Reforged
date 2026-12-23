@@ -19854,11 +19854,11 @@ GUI:GameModeClassicFact
 END
 
 GUI:GameModeDirectStrikeFact
-"6 joueurs max."
+"Formez une vague, elle avance"
 END
 
 GUI:GameModeApocalypseFact
-"Coop, 4 max."
+"Tenez les murs face aux morts"
 END
 
 GUI:GameSpeed_Short

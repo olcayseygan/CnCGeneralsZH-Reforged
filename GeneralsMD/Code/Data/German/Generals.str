@@ -16790,11 +16790,11 @@ GUI:GameModeClassicFact
 END
 
 GUI:GameModeDirectStrikeFact
-"Bis 6 Spieler"
+"Baue Wellen, sie rücken vor"
 END
 
 GUI:GameModeApocalypseFact
-"Bis 4, Koop"
+"Halte die Mauern gegen die Toten"
 END
 
 Color:Charcoal

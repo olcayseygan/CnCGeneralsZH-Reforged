@@ -19562,11 +19562,11 @@ GUI:GameModeClassicFact
 END
 
 GUI:GameModeDirectStrikeFact
-"До 6 гравців"
+"Зберіть хвилю, вона піде в бій"
 END
 
 GUI:GameModeApocalypseFact
-"До 4, кооп."
+"Тримайте стіни проти мерців"
 END
 
 GUI:GameModeTitle

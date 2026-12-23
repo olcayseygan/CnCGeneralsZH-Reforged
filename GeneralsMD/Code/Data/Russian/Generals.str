@@ -19758,11 +19758,11 @@ GUI:GameModeClassicFact
 END
 
 GUI:GameModeDirectStrikeFact
-"До 6 игроков"
+"Соберите волну, она пойдёт в бой"
 END
 
 GUI:GameModeApocalypseFact
-"До 4, кооп."
+"Держите стены против мертвецов"
 END
 
 GUI:GameSpeed_Short

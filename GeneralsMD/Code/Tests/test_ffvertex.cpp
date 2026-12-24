@@ -96,7 +96,7 @@ TEST(ffvertex_leaves_are_independent_of_canopy_lighting)
 		CHECK(contains(program, "treeTint") == canopy);
 		// many plants in one mesh bend by their pictures, where the vertices carry any
 		CHECK(contains(program, "planted ? 1.0-frac(input.TexCoord0.y*8.0) : crown*rim"));
-		tree.FVF &= ~D3DFVF_TEXCOUNT_MASK;
+		tree.FVF &= ~FF_FVF_TEXCOUNT_MASK;
 		CHECK(VertexShader_Generate(tree, VERTEX_SHADER_TARGET_SDL3_GPU, program));
 		CHECK(!contains(program, "input.TexCoord0"));
 	}

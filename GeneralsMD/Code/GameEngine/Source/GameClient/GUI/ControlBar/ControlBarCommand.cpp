@@ -945,6 +945,7 @@ void ControlBar::populateBuildQueue( Object *producer )
 			m_queueData[ windowIndex ].type = PRODUCTION_UNIT;
 			m_queueData[ windowIndex ].productionID = production->getProductionID();
 			GadgetButtonSetEnabledImage( control, production->getProductionObject()->getButtonImage() );
+			GadgetButtonSetCaption( control, production->getProductionObject()->getDisplayName() );
 			GadgetButtonDrawOverlayImage( control, calculateVeterancyOverlayForThing( production->getProductionObject() ) );
 		}
 		else
@@ -953,6 +954,7 @@ void ControlBar::populateBuildQueue( Object *producer )
 			m_queueData[ windowIndex ].type = PRODUCTION_UPGRADE;
 			m_queueData[ windowIndex ].upgradeToResearch = production->getProductionUpgrade();
 			GadgetButtonSetEnabledImage( control, production->getProductionUpgrade()->getButtonImage() );
+			GadgetButtonSetCaption( control, TheGameText->fetch( production->getProductionUpgrade()->getDisplayNameLabel() ) );
 		}
 		// after setControlCommand, which wipes a recycled button's badge
 		if( windowIndex == tailCell )

@@ -131,6 +131,7 @@ public:
 	virtual void update( void ) { };			///< update system
 
 	void load( Int textureSize );												 ///< load images
+	void dropModImagesWithoutTexture( void );						 ///< a mod's picture with no file becomes the game's own of that name, or goes
 		
 	const Image *findImageByName( const AsciiString& name );					 ///< find image based on name
 	

@@ -450,6 +450,7 @@ typedef struct _PushButtonData
 	void *userData;					///< random additional data we can set
 	const Image *overlayImage; ///< An overlay image (like a veterancy symbol)
 	AsciiString altSound;		///< use an alternitive sound if one is set
+	UnicodeString caption;	///< words drawn over the whole button while it has no picture, empty for none
 } PushButtonData;
 
 // TabControlData ------------------------------------------------------------

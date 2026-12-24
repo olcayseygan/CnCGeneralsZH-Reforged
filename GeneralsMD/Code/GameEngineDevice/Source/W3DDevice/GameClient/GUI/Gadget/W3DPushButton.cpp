@@ -62,6 +62,7 @@
 #include "Common/GlobalData.h"
 #include "Common/OptionsCatalog.h"		// HUD_LAYOUT_RETAIL: Classic's buttons carry no seconds
 #include "Common/Player.h"
+#include "GameClient/ControlBar.h"		// ControlBarHudScale, the scale its buttons are laid out at, and drawFittedLabel; needs Player.h
 #include "Lib/Clock.h"
 #include "W3DDevice/GameClient/W3DGameWindow.h"
 #include "W3DDevice/GameClient/W3DDisplay.h"
@@ -89,11 +90,6 @@ void W3DGadgetPushButtonImageDrawThree(GameWindow *window, WinInstanceData *inst
 void W3DGadgetPushButtonImageDrawOne(GameWindow *window, WinInstanceData *instData );
 
 // PRIVATE FUNCTIONS //////////////////////////////////////////////////////////
-
-/** The bottom HUD's own scale, the one its buttons are laid out at, from ControlBar.cpp.  Declared rather than included: ControlBar.h
-	* drags in the whole command-set machinery for one function that takes nothing and returns a
-	* float. */
-extern Real ControlBarHudScale( void );
 
 /** Point size a corner marking wears on a command button at 800x600, which is the resolution the
 	* command bar and its 50x44 buttons were drawn for.  Everything else is this times the scale the
@@ -671,7 +667,30 @@ void W3DGadgetPushButtonImageDraw( GameWindow *window,
 	}
 }
 
-void W3DGadgetPushButtonImageDrawOne( GameWindow *window, 
+// drawCaption ================================================================
+/** A button with no picture: a dark plate with the button's name on it, wrapped and shrunk to fit */
+//=============================================================================
+static void drawCaption( GameWindow *window, const UnicodeString &caption )
+{
+	static const Real CAPTION_DESIGN_POINTS = 8.0f;
+	static const Int CAPTION_INSET = 3;
+	// ponytail: one entry for every name ever shown and none freed; a mod has a few dozen
+	static std::map< UnicodeString, FittedLabel > labels;
+
+	ICoord2D start, size;
+	window->winGetScreenPosition( &start.x, &start.y );
+	window->winGetSize( &size.x, &size.y );
+	const Bool isLit = BitTest( window->winGetStatus(), WIN_STATUS_ENABLED )
+		&& !BitTest( window->winGetStatus(), WIN_STATUS_DRAW_DISABLED );
+	TheDisplay->drawFillRect( start.x, start.y, size.x, size.y, GameMakeColor( 34, 38, 44, 255 ) );
+	const IRegion2D well = { { start.x + CAPTION_INSET, start.y + CAPTION_INSET },
+		{ start.x + size.x - CAPTION_INSET, start.y + size.y - CAPTION_INSET } };
+	drawFittedLabel( labels[ caption ], caption, REAL_TO_INT( CAPTION_DESIGN_POINTS * ControlBarHudScale() + 0.5f ), well,
+		isLit ? GameMakeColor( 236, 236, 236, 255 ) : GameMakeColor( 128, 130, 134, 255 ), TRUE );
+
+}  // end drawCaption
+
+void W3DGadgetPushButtonImageDrawOne( GameWindow *window,
 																	 WinInstanceData *instData )
 {
 	const Image *image = NULL;
@@ -775,6 +794,9 @@ void W3DGadgetPushButtonImageDrawOne( GameWindow *window,
 
 	if( pData )
 	{
+		if( !pData->caption.isEmpty() && GadgetButtonGetEnabledImage( window ) == NULL )
+			drawCaption( window, pData->caption );
+
 		if( pData->overlayImage )
 		{
 			//Render the overlay image now.

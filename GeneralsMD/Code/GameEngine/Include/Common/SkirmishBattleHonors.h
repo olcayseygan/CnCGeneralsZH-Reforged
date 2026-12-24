@@ -36,6 +36,8 @@
 //-----------------------------------------------------------------------------
 // USER INCLUDES //////////////////////////////////////////////////////////////
 //-----------------------------------------------------------------------------
+#include <vector>
+
 #include "Common/UnicodeString.h"
 #include "Common/UserPreferences.h"
 
@@ -100,6 +102,18 @@ public:
 	void setChallengeCampaignComplete(Int challenge, GameDifficulty difficulty);
 	Bool getChallengeCampaignComplete(Int challenge, GameDifficulty difficulty) const;
 };
+
+/// an honour as a record shows it: grey while it is not held, extra how far a counted one got
+struct SkirmishHonor
+{
+	const Image *image;
+	Bool isHeld;
+	Int honor;					///< BATTLE_HONOR_*
+	Int extra;
+};
+std::vector<SkirmishHonor> SkirmishHonors( const SkirmishBattleHonors &stats );
+/// what an honour is for, at the pointer; honor with BATTLE_HONOR_NOT_GAINED for one not held
+void BattleHonorShowTooltip( Int honor, Int extra );
 
 void ResetBattleHonorInsertion(void);
 void InsertBattleHonor(GameWindow *list, const Image *image, Bool enabled, Int itemData, Int& row, Int& column, UnicodeString text = UnicodeString::TheEmptyString, Int extra = 0);

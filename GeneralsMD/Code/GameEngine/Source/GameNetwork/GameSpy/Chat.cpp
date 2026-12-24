@@ -231,46 +231,33 @@ static Bool isAsianChar( WideChar c )
 	return c >= 0x1100;
 }
 
+/// an ignored player's words, or another's in letters the player filters out
+Bool GameSpyInfo::isChatRefused( PlayerInfo p, const UnicodeString &msg )
+{
+	if(isSavedIgnored(p.m_profileID) || isIgnored(p.m_name))
+		return TRUE;
+	if(OnlineIsSameNick(p.m_name, getLocalName()))
+		return FALSE;
+
+	Bool hasUnicode = FALSE;
+	for(const WideChar *c = msg.str(); *c && !hasUnicode; ++c)
+		hasUnicode = isAsianChar(*c);
+	return m_disallowAsainText ? hasUnicode : m_disallowNonAsianText && !hasUnicode;
+}
+
 void GameSpyInfo::addChat( PlayerInfo p, UnicodeString msg, Bool isPublic, Bool isAction, GameWindow *win )
 {
 	Int style;
-	if(isSavedIgnored(p.m_profileID) || isIgnored(p.m_name))
+	if(isChatRefused(p, msg))
 		return;
-	
+
 	Bool isOwner = p.m_flags & PEER_FLAG_OP;
 	Bool isBuddy = getBuddyMap()->find(p.m_profileID) != getBuddyMap()->end();
 
-	Bool isMe = p.m_name.compare(TheGameSpyInfo->getLocalName()) == 0;
+	Bool isMe = OnlineIsSameNick(p.m_name, TheGameSpyInfo->getLocalName());
 
 	if(!isMe)
 	{
-		if(m_disallowAsainText)
-		{
-			const WideChar *buff = msg.str();
-			Int length =  msg.getLength();	
-			for(Int i = 0; i < length; ++i)
-			{
-				if(isAsianChar(buff[i]))
-					return;
-			}
-		}
-		else if(m_disallowNonAsianText)
-		{
-			const WideChar *buff = msg.str();
-			Int length =  msg.getLength();	
-			Bool hasUnicode = FALSE;
-			for(Int i = 0; i < length; ++i)
-			{
-				if(isAsianChar(buff[i]))
-				{
-					hasUnicode = TRUE;
-					break;
-				}
-			}
-			if(!hasUnicode)
-				return;
-		}
-
 		if (!isPublic)
 		{
 			AudioEventRTS privMsgAudio("GUIMessageReceived");
@@ -304,8 +291,7 @@ void GameSpyInfo::addChat( PlayerInfo p, UnicodeString msg, Bool isPublic, Bool 
 		style = (isOwner)?GSCOLOR_CHAT_PRIVATE_OWNER:GSCOLOR_CHAT_PRIVATE;
 	}
 
-	UnicodeString name;
-	name.translate(p.m_name);
+	const UnicodeString name = OnlineNickText(p.m_name);
 
 	// filters language
 //  if( TheGlobalData->m_languageFilterPref )

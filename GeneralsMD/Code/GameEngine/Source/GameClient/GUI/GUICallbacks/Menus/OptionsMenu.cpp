@@ -248,7 +248,6 @@ DisplaySettings oldDispSettings, newDispSettings;
 Bool dispChanged = FALSE;
 extern Int timer;
 extern void DoResolutionDialog();
-extern void MainMenuKeepOnlineThroughRebuild();
 
 //
 // Set by saveOptions when the resolution really changed, acted on by applyPendingShellRebuild once
@@ -2163,41 +2162,7 @@ static void applyPendingShellRebuild( void )
 		return;
 	pendingShellRebuild = FALSE;
 
-	const Bool inMatch = TheGameLogic->isInGame() && !TheGameLogic->isInShellGame();
-	if( inMatch )
-		MainMenuKeepOnlineThroughRebuild();	// the main menu's destroy would end an online match
-
-	delete TheShell;
-	TheShell = NULL;
-
-	TheShell = MSGNEW("GameClientSubsystem") Shell;
-	TheShell->init();
-
-	TheInGameUI->notifyResolutionChange();
-
-	//
-	// Out of a match the shell is what you are looking at, so it opens on the main menu.  In one,
-	// the menus were rebuilt for the next time you want them and the thing on screen is the
-	// battlefield: pushing the main menu over a running game is why the resolution list used to be
-	// greyed out in-game at all.  The command bar has just been built from its layouts and comes up
-	// hidden, so it is put back.
-	//
-	if( inMatch )
-	{
-		//
-		// A Shell is born active - the constructor says so, because a shell that is being built is
-		// normally a shell somebody is about to look at.  In a match nobody is, and an active shell
-		// is not a cosmetic detail: WindowXlat hands every mouse and key message to the window
-		// system and then marks it used whenever the shell is active, so nothing reaches the
-		// command translator, the selection translator or the camera.  The menus went on answering
-		// clicks while production, unit orders, the camera keys and the whole keyboard did nothing.
-		//
-		TheShell->hideShell();
-
-		ShowControlBar( TRUE );
-	}
-	else
-		TheShell->push( AsciiString("Menus/MainMenu.wnd") );
+	MainMenuRebuildShell();
 }
 
 //
@@ -7625,7 +7590,7 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 	fillCatalogWidgets();
 	hidePhoneRows();
 	OptionsHotkeysInit();
-	s_lookInMatch = ( TheGameLogic->isInGame() && TheGameLogic->getGameMode() != GAME_SHELL ) || TheGameSpyInfo;
+	s_lookInMatch = TheGameLogic->isInGame() && TheGameLogic->getGameMode() != GAME_SHELL;
 	lookStyle();
 	showOptionsPage( OPTIONS_PAGE_SYSTEM );
 
@@ -7648,15 +7613,18 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 	GameWindow *parent = TheWindowManager->winGetWindowFromId( NULL, parentID );
 	TheWindowManager->winSetFocus( parent );
 	
-	if( (TheGameLogic->isInGame() && TheGameLogic->getGameMode() != GAME_SHELL) || TheGameSpyInfo )
+	if( s_lookInMatch || TheGameSpyInfo )
 	{
-		// disable controls that you can't change the options for in game
+		// the connection stands on these
 		comboBoxLANIP->winEnable(FALSE);
 		if (comboBoxOnlineIP)
 			comboBoxOnlineIP->winEnable(FALSE);
 		checkSendDelay->winEnable(FALSE);
 		buttonFirewallRefresh->winEnable(FALSE);
-
+	}
+	if( s_lookInMatch )
+	{
+		// disable controls that you can't change the options for in game
 		if (comboBoxDetail)
 			comboBoxDetail->winEnable(FALSE);
 		graphicsQualitySlider()->winEnable(FALSE);
@@ -7855,6 +7823,12 @@ static void lookDiscardAndClose( void )
 		GameSpyCloseOverlay( GSOVERLAY_OPTIONS );
 	else
 		DestroyOptionsLayout();
+}
+
+void OptionsMenuDiscard( void )
+{
+	if( OptionsLayout )
+		lookDiscardAndClose();
 }
 
 static void lookRestartGameNow( void )

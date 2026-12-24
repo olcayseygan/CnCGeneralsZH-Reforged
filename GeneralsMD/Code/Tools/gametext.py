@@ -306,6 +306,13 @@ LAYOUT_DIRS = [os.path.join(RUN, "Window"), os.path.join(_CODE, "Data", "Window"
 # would otherwise hold translations to boxes no player sees
 RETIRED_LAYOUTS = {
     "menus/optionsmenu.wnd": "Shell::optionsLayoutFile() opens OptionsMenuClassic.wnd, the GameSpy overlay too",
+    "menus/wolquickmatchmenu.wnd": "Quick Match is OnlinePlay.cpp's side bar",
+    "menus/gamespygameoptionsmenu.wnd": "an online room is RoomPanel.cpp's side bar",
+    "menus/wolmapselectmenu.wnd": "its map is picked on RoomPanel.cpp's map page",
+    "menus/langameoptionsmenu.wnd": "a LAN room is RoomPanel.cpp's side bar, the phone's is LanGameOptionsMenuTouch.wnd",
+    "menus/lanmapselectmenu.wnd": "only the phone's room opens one, LanMapSelectMenuTouch.wnd",
+    "menus/skirmishmapselectmenu.wnd": "only the phone's room opens one, SkirmishMapSelectMenuTouch.wnd",
+    "menus/replaymenu.wnd": "replays are a shelf of SoloSaved.cpp's page, the phone's list is ReplayMenuTouch.wnd",
 }
 LABEL_CONTROLS = ("PUSHBUTTON", "CHECKBOX", "RADIOBUTTON", "COMBOBOX")
 SETTINGS_LAYOUTS = ("menus/optionsmenuclassic.wnd",)

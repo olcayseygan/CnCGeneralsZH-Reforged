@@ -118,6 +118,9 @@ public:
 	/// The Warm Light haze for this frame (levels, sun, shroud), once a frame from
 	/// W3DDisplay::draw before the views render, whatever screen filter is running.
 	static void pushProtoHaze(void);
+	/// No map's haze, atmosphere or sun shafts this frame: something other than a view draws the world's
+	/// place (the online screens' stage).
+	static void clearProtoHaze(void);
 #if defined(__linux__)
 	static void invalidateNativePostEnvironment(void);
 #endif

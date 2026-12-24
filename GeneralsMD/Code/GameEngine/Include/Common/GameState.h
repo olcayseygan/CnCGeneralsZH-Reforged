@@ -143,7 +143,7 @@ struct SaveGameExtras
 	UnsignedInt frames;						///< the logic frame the save was made on, 0 when the file holds none
 	AsciiString pristineMap;			///< the map the match was started on, as TheMapCache keys it; empty for none
 };
-/// the extras the last populateSaveGameListbox read for this save file (a leaf name), FALSE for none
+/// the extras the last populateSaveGameListbox or listSaveGames read for this save file (a leaf name), FALSE for none
 Bool GameState_saveExtras( const AsciiString &filename, SaveGameExtras &extras );
 
 // ------------------------------------------------------------------------------------------------
@@ -226,6 +226,7 @@ public:
 	// manipulating files
 	Bool doesSaveGameExist( AsciiString filename );							///< does the save file exist
 	void populateSaveGameListbox( GameWindow *listbox, SaveLoadLayoutType layoutType );	///< populate listbox with available save games
+	std::vector< AvailableGameInfo > listSaveGames( void );			///< the saves on the disk, newest first, with GameState_saveExtras for each
 	void getSaveGameInfoFromFile( AsciiString filename, SaveGameInfo *saveGameInfo );		///< get save game info from file
 
 	void friend_xferSaveDataForCRC( Xfer *xfer, SnapshotType which );		///< This should only be called to DeepCRC sanity checking
@@ -261,6 +262,7 @@ private:
 	void gameStatePostProcessLoad( void );											///< post process entry point after a game load
 
 	void clearAvailableGames( void );		///< clear any available games resources we got in our list
+	void readAvailableGames( void );
 
 	struct SnapshotBlock
 	{

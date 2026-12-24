@@ -122,21 +122,24 @@ struct OnlineCard
 	long long aiGames, aiWins;
 	std::string badges;		///< the site's badges as the server words them ("s3 h t"), empty for none
 	std::string platform;	///< his client's platform letter as the server relays it ("plat", NetPlatform.h), empty for none
+	Int level, levelInto, levelNeed;	///< his XP level and how far he is in it, 0 from a server without XP
 	UnsignedInt serial;		///< the session's cardSerial when this card last changed
 
 	OnlineCard() : ping( -1 ), games( -1 ), wins( -1 ), losses( -1 ), rank( 0 ), rating( 0 ),
 		hasRating( FALSE ), notOnline( FALSE ), hasStats( FALSE ), hasElo( FALSE ), elo( 0 ), hasAIRating( FALSE ), aiRating( 0 ), aiGames( 0 ), aiWins( 0 ),
-		serial( 0 ) {}
+		level( 0 ), levelInto( 0 ), levelNeed( 0 ), serial( 0 ) {}
 };
 
-/* The key cards are kept under: the nick in lower case.  The server finds a nick without regard to
-	 case and answers with the spelling it stored. */
+/* The key cards are kept under, in lower case: a shown name's tag ("#0a0", the account's id), which a new
+	 name or clan leaves alone, or a whole nick without one.  The server finds a nick without regard to case and
+	 answers with the spelling it stored. */
 std::string OnlineNickKey( const std::string &nick );
 
 /* Steady-clock milliseconds, which no time zone or clock change moves. */
 long long OnlineNowMs( void );
 
 enum { ONLINE_PING_MS = 10000 };		///< our own ping{n} to the server, after the welcome and this often
+enum { ONLINE_ROOM_LIST_AGAIN_MS = 1000 };		///< a slot list the server turned down goes again this long after
 
 /* One history{id, mode}: the last answer, kept while a new ask is out, and the state of the last ask. */
 typedef std::pair<long long, Int> OnlineHistoryKey;		///< account id, OnlineHistoryMode
@@ -164,6 +167,7 @@ struct OnlineFriendRow
 	long long game;
 	std::string name;
 	Bool joinable, locked;
+	std::string kind;			///< in a match, what it plays; empty from an older server
 
 	OnlineFriendRow() : id( 0 ), hasBadges( FALSE ), game( 0 ), joinable( FALSE ), locked( FALSE ) {}
 };
@@ -248,16 +252,21 @@ struct OnlineSession
 	long long gameId;				///< the staging room, 0 outside one
 	long long joiningGame;	///< game.join sent, game.joined not back yet
 	Bool hosting;
+	Bool startAwaited;			///< the host's game.start went and the server's is not back: he loads meanwhile, his room already left
 	Bool hostStartWaiting;	///< the host's game.start went under maintenance: it launches on the server's game.start
 	std::string startRefusal;			///< the code of an error{for:game.start} the host waited on: OnlineTakeStartRefusal
 	std::string startRefusalUntil;	///< its until, else the notice's
 	OnlineMessage hostInfo;	///< CREATESTAGINGROOM's CRCs and ladder, repeated in every game.opts
+	OnlineMessage roomList;	///< the slot list the host sent his room last
+	long long roomListAgainMs;	///< when it goes again, 0 for never: a guest without it starts another match (frame 0 desync)
 	std::string hostNick;
 	long long hostLeftGame;	///< a game removed under a guest: host left, unless game.start follows
 	Int hostLeftPumps;
 	std::map<long long, UnsignedInt> vips;		///< account id -> relay address, as the server tells them
+	std::map<long long, std::string> units;		///< account id -> the unit he stands as in the match at hand, only who has one: OnlineUnitOfSeat
 	std::string matchId;		///< the last game.start or qm.matched
 	std::string reportedMatch;
+	std::string agentMatch;	///< the match the console's agent was connected in (OnlineAgent_announce): its report says so
 	std::string replayedMatch;	///< the match whose replay last went up, or was given up (OnlineSendReplay)
 	std::string quickMatch;	///< qm.matched's id until a recording claims it (OnlineClaimQuickMatch) or it is dropped
 	std::string recordingMatch;	///< what the last recording claimed: its replay goes up when the recording closes
@@ -309,6 +318,14 @@ struct OnlineSession
 	Int skinsState;				///< OnlineSkinsState of the last skins.get or skins.set
 	std::string skinsError;	///< the last skins.err's code
 
+	// a Quick Match both players are asked to accept: OnlineGetMatchReady
+	OnlineMessage ready;		///< the qm.ready, empty for none
+	long long readyMs;			///< when it arrived, OnlineNowMs
+	long long readyLengthMs;	///< the whole step, the acceptMs of its first qm.ready
+	Int readyAccepted;			///< how many took it, from qm.ready.state
+	Bool readyAnswered;			///< we did
+	std::string readyEnd;		///< why it ended without a match, not yet taken: OnlineTakeReadyEnd
+
 	// a Quick Match between qm.matched and its game.start
 	OnlineMessage reveal;
 	Bool revealing;
@@ -346,6 +363,8 @@ struct OnlineSession
 	long long partyLeader;	///< 0 out of a party
 	std::vector< std::pair<long long, std::string> > party;	///< id and nick, the leader first
 	UnsignedInt partySerial;
+	std::vector<OnlinePartyLine> partyLines;	///< the last ones said in this party
+	UnsignedInt partyLinesSaid;		///< of every party, kept or not
 	std::string teamAsk;		///< ai.team.ask's matchId, until the hub answers it
 	std::string teamAskNick;
 	Bool teamReady;					///< the ai.ready of a team match waits for the hub, asked for or not
@@ -358,7 +377,31 @@ struct OnlineSession
 	std::map<std::string, Int> missionsDone;	///< track -> missions won in order, as missions{} and mission{} said
 	UnsignedInt missionsSerial;	///< moves on with every answer
 	std::map<std::string, Int> missionsStored;	///< track -> what the server said it stored, without our own report's guess
+	std::map<std::string, std::string> missionsBest;	///< track -> the hardest win of each mission, as the server writes it
+	std::map<std::string, std::map<long long, Int> > missionsOfFriends;	///< track -> account -> missions won, as missions.friends{} said
 	Bool missionLive;				///< a mission the hub started alone is on: its win goes up as mission.done
+
+	// names with tags, XP, the pass, the profile page and clans (OnlineProfile.cpp), each only once the welcome
+	// said it: names:1, xp:1, clan:1
+	Bool namesOn, xpOn, clanOn;
+	Bool nameAsked, nameAnswered;		///< a name.set is out; its answer waits for OnlineTakeNameAnswer
+	std::string nameRefusal;
+	OnlineMessage xp;				///< the last match's xp{}
+	UnsignedInt xpSerial;
+	OnlineHistoryEntry pass;
+	std::map<long long, OnlineHistoryEntry> profiles, clansOf;		///< by account id
+	UnsignedInt profileSerial;	///< moves on with every change to the pass, a profile or another player's clan; never reset
+	std::string unitsTold;			///< the last units.set, a line
+	OnlineMessage clan, clanOut;	///< the last clan{} and clan.out{}
+	std::map<long long, std::string> clanAt;	///< where a member went since that clan{}
+	UnsignedInt clanSerial;
+	std::string clanAsked, clanAnswered, clanRefusal;		///< the change that is out; the one answered and its code
+	long long clanAskedMs;
+	std::string tagAsked;		///< the last clan.tag's
+	Int tagState;						///< its OnlineAsk
+	enum { PARTY_LINES_KEPT = 100 };	///< of the party's chat and of the clan's
+	std::vector<OnlinePartyLine> clanLines;
+	UnsignedInt clanLinesSaid;
 
 	OnlinePeerQueue *peer;
 	OnlineBuddyQueue *buddy;
@@ -392,6 +435,14 @@ struct OnlineSession
 	void noteFriendRow( const OnlineFriendRow &row );	///< one row in, its buddy response out
 	void expireInvites();												///< invites older than ONLINE_INVITE_MS go
 	void sendFriend( const OnlineMessage &m );	///< m, when the server knows friends; nothing otherwise
+	// names, XP, the pass, profiles and clans (OnlineProfile.cpp)
+	Bool profileLine( const OnlineMessage &m );			///< TRUE when m was one of theirs, handled
+	Bool profileRefused( const OnlineMessage &m );	///< the same for an error{for}
+	void forgetProfile();
+	void renamed( const std::string &shown );				///< our own shown name is another from here
+	void nameAnswer( const std::string &code );
+	void clanAnswer( const std::string &code );
+	void noteXp( const OnlineMessage &m );
 
 private:
 	OnlineSession();
@@ -400,6 +451,9 @@ private:
 /* The first line on a new connection: the exe and INI CRCs, the version and the protocol (proto 2), and
 	 notice:1, which asks the server for its notices. */
 OnlineMessage OnlineHelloLine( UnsignedInt exe, UnsignedInt ini, const char *ver );
+
+/* The "stats" of a report and of an ai.result, every figure of them. */
+OnlineMessage OnlineFiguresMessage( const OnlineMatchFigures &figures );
 
 /* Bytes a server line's number field holds, for vips and ids. */
 UnsignedInt OnlineHostToNet( UnsignedInt v );

@@ -38,12 +38,14 @@
 #include "GameClient/Gadget.h"
 #include "GameClient/GadgetPushButton.h"
 #include "GameClient/GameText.h"
-#include "GameClient/GadgetStaticText.h"
 #include "GameClient/Display.h"
 #include "GameClient/DisplayString.h"
 #include "GameClient/DisplayStringManager.h"
 #include "GameClient/GameFont.h"
 #include "GameClient/Image.h"
+#include "GameClient/OnlineHead.h"
+#include "GameClient/OnlineHome.h"
+#include "GameClient/OnlinePlay.h"
 #include "GameClient/OnlineSelfLayout.h"
 #include "GameClient/TankSkin.h"
 #include "GameClient/TouchUI.h"
@@ -168,7 +170,7 @@ static UnicodeString capsFit( const char *key, Int room )
 // data changes and drawn every frame by drawPanel, the master's WindowLadder draw, after the head.
 // The keys, the ladder's rows and the skins page's units, looks and filters are buttons over it.
 //-------------------------------------------------------------------------------------------------
-enum PieceKind { PIECE_FILL, PIECE_LINE, PIECE_IMAGE, PIECE_WORDS, PIECE_CAPS, PIECE_BOX, PIECE_ROW, PIECE_LIT, PIECE_CARET };
+enum PieceKind { PIECE_FILL, PIECE_LINE, PIECE_IMAGE, PIECE_WORDS, PIECE_CAPS, PIECE_BOX, PIECE_ROW, PIECE_LIT, PIECE_CARET, PIECE_NICK };
 struct Piece
 {
 	PieceKind kind;
@@ -179,6 +181,7 @@ struct Piece
 	Int state;								///< PIECE_ROW: a UIStyle::RowState
 	Bool zebra;
 	UnicodeString text;				///< PIECE_CAPS
+	AsciiString nick;					///< PIECE_NICK, its state the size at 1080
 };
 static std::vector<Piece> s_pieces;
 
@@ -290,6 +293,24 @@ static Int addCaps( const UnicodeString &text, Int x, Int y, Int band, Color col
 	return width;
 }
 
+/// a player's shown name centred on the band
+static void addNick( const AsciiString &nick, Int text1080, Bool bold, Int x, Int y, Int widest, Int band )
+{
+	Piece &piece = addPiece( PIECE_NICK, x, y, widest, band, UIStyle::INK );
+	piece.nick = nick;
+	piece.state = text1080;
+	piece.zebra = bold;
+}
+
+/// drawn at the page's own text sizes, which on a phone are not the home's panes'
+static void drawNick( const Piece &piece )
+{
+	homeStandOn( TRUE );
+	const Int em = UIStyle::menuTextPixels( piece.state, TheDisplay->getWidth(), TheDisplay->getHeight() );
+	homeName( piece.nick, REAL_TO_INT( homeUnits( em ) + 0.5f ), piece.zebra, piece.x, piece.y + piece.height / 2, piece.color, HOME_LEFT, piece.width );
+	homeStandOn( FALSE );
+}
+
 /// a section head in a box: ACTIVE capitals 16 in and 16 down
 static void addSection( const char *key, Real left, Real top, Real right )
 {
@@ -300,8 +321,9 @@ static void drawSkinsHero( void );
 
 static void drawPanel( GameWindow *window, WinInstanceData *instData )
 {
-	// glass, frame A, the title, the player line, the tabs, the server line and the foot rule; then the page
-	UIStyle::onlineHeader( UnicodeString::TheEmptyString );
+	homeStandOn( TRUE );
+	homeHead( FALSE );
+	homeStandOn( FALSE );
 	GameFont *label = labelFont();
 	for (size_t i = 0; i < s_pieces.size(); ++i)
 	{
@@ -320,6 +342,7 @@ static void drawPanel( GameWindow *window, WinInstanceData *instData )
 			case PIECE_BOX:		UIStyle::onlineBox( r ); break;
 			case PIECE_ROW:		UIStyle::menuRow( r, (UIStyle::RowState)p.state, p.zebra ); break;
 			case PIECE_LIT:		UIStyle::litLine( p.x, p.y, p.width, p.height, p.color ); break;
+			case PIECE_NICK:	drawNick( p ); break;
 			case PIECE_CARET:
 				for (Int row = 0; row < p.height; ++row)
 					TheDisplay->drawFillRect( p.x + row, p.y + row, p.width - 2 * row, 1, p.color );
@@ -358,9 +381,9 @@ static Bool s_hasMe = FALSE;
 
 /// the table's box and the side column's, at 1080
 static const Real TABLE_LEFT = 60.0f, TABLE_RIGHT = 1296.0f, SIDE_LEFT = 1320.0f, SIDE_RIGHT = 1860.0f;
-static const Real BOX_TOP = 182.0f, BOX_BOTTOM = 946.0f, PLACE_BOTTOM = 516.0f, RANKS_TOP = 532.0f;
-/// touch: the foot keys stand from 916, so the ladder's boxes end at 904 and its rows are 30 high
-static const Real TOUCH_BOX_BOTTOM = 904.0f, TOUCH_ROW_HEIGHT = 30.0f;
+static const Real BOX_TOP = ONLINE_BOXES_TOP, BOX_BOTTOM = 946.0f, PLACE_BOTTOM = 464.0f, RANKS_TOP = 480.0f;
+/// touch: the foot keys stand from 916, so the ladder's boxes end at 904 and its rows are 32 high
+static const Real TOUCH_BOX_BOTTOM = 904.0f, TOUCH_ROW_HEIGHT = 32.0f;
 
 static Real ladderBoxBottom()
 {
@@ -374,7 +397,20 @@ static Real ladderRowHeight()
 /// the columns at 1080 (README-online-self.md): right edges of the figures, the left of the words
 static const Real COL_RANK_RIGHT = 112.0f, COL_PLAYER = 128.0f, COL_PLAYER_END = 520.0f, COL_TIER = 540.0f,
 	COL_TIER_END = 760.0f, COL_ELO = 970.0f, COL_WINS = 1080.0f, COL_LOSSES = 1190.0f, COL_PCT = 1280.0f;
-static const Real HEAD_TOP = 226.0f, HEAD_RULE = 250.0f, ROWS_TOP = ONLINE_LADDER_ROWS_TOP;
+static const Real HEAD_TOP = 176.0f, HEAD_RULE = 200.0f, ROWS_TOP = ONLINE_LADDER_ROWS_TOP;
+
+/// on a phone the side column begins where PLAY does (OnlinePlay.cpp), and the table gives up that width, its columns
+/// with it
+static Real tableX( Real at1080 )
+{
+	static const Real TOUCH_SIDE_LEFT = 1220.0f;
+	return TouchUI_enabled() ? TABLE_LEFT + ( at1080 - TABLE_LEFT ) * ( TOUCH_SIDE_LEFT - TABLE_LEFT ) / ( SIDE_LEFT - TABLE_LEFT ) : at1080;
+}
+
+static Int tx( Real at1080 )
+{
+	return bx( tableX( at1080 ) );
+}
 
 /// rated games: a ranked player has his five, whatever the record says
 static Int ladderGames( const OnlineLadderRow &r )
@@ -430,24 +466,21 @@ static void addLadderRow( const OnlineLadderRow &r, Int top, Int height, Bool mi
 {
 	GameFont *plain = body();
 	const UnicodeString none( u"\x2013" );
-	addWords( r.rank > 0 ? number( r.rank ) : none, plain, bx( COL_RANK_RIGHT ), top, UIStyle::MUTED, ALIGN_RIGHT, height );
-	UnicodeString nick;
-	nick.translate( r.nick );
-	GameFont *nickFont = mine ? UIStyle::menuFont( UIStyle::MENU_TEXT_ROW_FIGURE - 2, TRUE ) : plain;
-	addWords( UIStyle::fitName( nick, nickFont, bx( COL_PLAYER_END ) - bx( COL_PLAYER ) ), nickFont, bx( COL_PLAYER ), top, UIStyle::INK,
-		ALIGN_LEFT, height );
+	addWords( r.rank > 0 ? number( r.rank ) : none, plain, tx( COL_RANK_RIGHT ), top, UIStyle::MUTED, ALIGN_RIGHT, height );
+	addNick( r.nick, mine ? UIStyle::MENU_TEXT_ROW_FIGURE - 2 : UIStyle::MENU_TEXT_BODY, mine, tx( COL_PLAYER ), top,
+		tx( COL_PLAYER_END ) - tx( COL_PLAYER ), height );
 	const Int picture = bp( 24.0f );
 	const UIStyle::RatingTier tier = rowTier( r );
-	addPicture( UIStyle::tierImage( tier, AsciiString::TheEmptyString ), bx( COL_TIER ), top + ( height - picture ) / 2, picture, picture, FALSE );
-	const Int tierLeft = bx( COL_TIER + 34.0f );
-	addWords( UIStyle::fitText( tierName( tier ), plain, bx( COL_TIER_END ) - tierLeft ), plain, tierLeft, top, UIStyle::MUTED, ALIGN_LEFT, height );
-	const Int eloWidth = addWords( r.hasRating ? UIStyle::ladderText( r.shown(), r.hasElo ) : none, figureFont(), bx( COL_ELO ), top,
+	addPicture( UIStyle::tierImage( tier, AsciiString::TheEmptyString ), tx( COL_TIER ), top + ( height - picture ) / 2, picture, picture, FALSE );
+	const Int tierLeft = tx( COL_TIER + 34.0f );
+	addWords( UIStyle::fitText( tierName( tier ), plain, tx( COL_TIER_END ) - tierLeft ), plain, tierLeft, top, UIStyle::MUTED, ALIGN_LEFT, height );
+	const Int eloWidth = addWords( r.hasRating ? UIStyle::ladderText( r.shown(), r.hasElo ) : none, figureFont(), tx( COL_ELO ), top,
 		UIStyle::INK, ALIGN_RIGHT, height );
 	if (r.hasRating && r.hasElo && best > 1000.0f)
 	{
 		// the bar from the rank column's end to 14 short of the figure, filled from the figure's side
-		const Int left = bx( COL_TIER_END + 10.0f );
-		const Int right = bx( COL_ELO ) - eloWidth - bp( 14.0f );
+		const Int left = tx( COL_TIER_END + 10.0f );
+		const Int right = tx( COL_ELO ) - eloWidth - bp( 14.0f );
 		const Int middle = top + height / 2;
 		if (right > left)
 		{
@@ -459,10 +492,10 @@ static void addLadderRow( const OnlineLadderRow &r, Int top, Int height, Bool mi
 					UIStyle::withAlpha( mine ? UIStyle::GOLD : UIStyle::EDGE, 170 ) );
 		}
 	}
-	addWords( number( r.wins ), plain, bx( COL_WINS ), top, UIStyle::INK, ALIGN_RIGHT, height );
-	addWords( number( r.losses ), plain, bx( COL_LOSSES ), top, UIStyle::INK, ALIGN_RIGHT, height );
+	addWords( number( r.wins ), plain, tx( COL_WINS ), top, UIStyle::INK, ALIGN_RIGHT, height );
+	addWords( number( r.losses ), plain, tx( COL_LOSSES ), top, UIStyle::INK, ALIGN_RIGHT, height );
 	const Int games = r.wins + r.losses;
-	addWords( games > 0 ? UIStyle::percentText( UIStyle::percent( r.wins, games ) ) : none, plain, bx( COL_PCT ), top, UIStyle::MUTED,
+	addWords( games > 0 ? UIStyle::percentText( UIStyle::percent( r.wins, games ) ) : none, plain, tx( COL_PCT ), top, UIStyle::MUTED,
 		ALIGN_RIGHT, height );
 }
 
@@ -501,35 +534,35 @@ static void placeRow( Int index, Int x, Int y, Int width, Int height, const Asci
 /// and the player's row pinned under a dotted gap when the page does not hold him
 static void layoutLadderTable( OnlineLadderState state, Int offset, const std::vector<OnlineLadderRow> &rows, Bool answerHasMe )
 {
-	addBox( TABLE_LEFT, BOX_TOP, TABLE_RIGHT, ladderBoxBottom() );
+	addBox( TABLE_LEFT, BOX_TOP, tableX( TABLE_RIGHT ), ladderBoxBottom() );
 	addSection( "GUI:OnlineLadderButton", TABLE_LEFT, BOX_TOP, TABLE_LEFT + 300.0f );
 	const Int shown = state == ONLINE_LADDER_READY ? min( (Int)rows.size(), (Int)LADDER_PAGE ) : 0;
 	if (shown > 0)
 	{
 		UnicodeString page;
 		page.format( TheGameText->fetch( "GUI:OnlineLadderPage" ), offset + 1, offset + shown );
-		addWords( page, body(), bx( TABLE_RIGHT - 16.0f ), by( BOX_TOP + 13.0f ), UIStyle::MUTED, ALIGN_RIGHT, bp( 24.0f ) );
+		addWords( page, body(), tx( TABLE_RIGHT - 16.0f ), by( BOX_TOP + 13.0f ), UIStyle::MUTED, ALIGN_RIGHT, bp( 24.0f ) );
 	}
 
 	// the heads: words over their figures, ELO green with its caret, being the order the server pages by
 	const Int headTop = by( HEAD_TOP );
 	const Int headBand = bp( 18.0f );
-	addCaps( capsFit( "GUI:OnlineLadderRank", bp( 52.0f ) ), bx( COL_RANK_RIGHT ), headTop, headBand, UIStyle::MUTED, ALIGN_RIGHT );
-	addCaps( capsFit( "GUI:OnlineLadderPlayer", bp( 392.0f ) ), bx( COL_PLAYER ), headTop, headBand, UIStyle::MUTED );
-	addCaps( capsFit( "GUI:OnlineLadderTier", bp( 220.0f ) ), bx( COL_TIER ), headTop, headBand, UIStyle::MUTED );
-	const Int eloHead = addCaps( capsFit( "GUI:OnlineLadderRating", bp( 110.0f ) ), bx( COL_ELO ), headTop, headBand, UIStyle::ACTIVE, ALIGN_RIGHT );
+	addCaps( capsFit( "GUI:OnlineLadderRank", bp( 52.0f ) ), tx( COL_RANK_RIGHT ), headTop, headBand, UIStyle::MUTED, ALIGN_RIGHT );
+	addCaps( capsFit( "GUI:OnlineLadderPlayer", bp( 392.0f ) ), tx( COL_PLAYER ), headTop, headBand, UIStyle::MUTED );
+	addCaps( capsFit( "GUI:OnlineLadderTier", bp( 220.0f ) ), tx( COL_TIER ), headTop, headBand, UIStyle::MUTED );
+	const Int eloHead = addCaps( capsFit( "GUI:OnlineLadderRating", bp( 110.0f ) ), tx( COL_ELO ), headTop, headBand, UIStyle::ACTIVE, ALIGN_RIGHT );
 	const Int caret = bp( 8.0f );
-	addPiece( PIECE_CARET, bx( COL_ELO ) - eloHead - bp( 10.0f ) - caret, headTop + ( headBand - caret / 2 ) / 2, caret, caret / 2, UIStyle::ACTIVE );
-	addCaps( capsFit( "GUI:OnlineLadderWins", bp( 92.0f ) ), bx( COL_WINS ), headTop, headBand, UIStyle::MUTED, ALIGN_RIGHT );
-	addCaps( capsFit( "GUI:OnlineLadderLosses", bp( 102.0f ) ), bx( COL_LOSSES ), headTop, headBand, UIStyle::MUTED, ALIGN_RIGHT );
-	addCaps( capsFit( "GUI:OnlineLadderWinPct", bp( 82.0f ) ), bx( COL_PCT ), headTop, headBand, UIStyle::MUTED, ALIGN_RIGHT );
-	addPiece( PIECE_LIT, bx( TABLE_LEFT + 8.0f ), by( HEAD_RULE ), bx( TABLE_RIGHT - 8.0f ) - bx( TABLE_LEFT + 8.0f ), 1, UIStyle::FRAME );
+	addPiece( PIECE_CARET, tx( COL_ELO ) - eloHead - bp( 10.0f ) - caret, headTop + ( headBand - caret / 2 ) / 2, caret, caret / 2, UIStyle::ACTIVE );
+	addCaps( capsFit( "GUI:OnlineLadderWins", bp( 92.0f ) ), tx( COL_WINS ), headTop, headBand, UIStyle::MUTED, ALIGN_RIGHT );
+	addCaps( capsFit( "GUI:OnlineLadderLosses", bp( 102.0f ) ), tx( COL_LOSSES ), headTop, headBand, UIStyle::MUTED, ALIGN_RIGHT );
+	addCaps( capsFit( "GUI:OnlineLadderWinPct", bp( 82.0f ) ), tx( COL_PCT ), headTop, headBand, UIStyle::MUTED, ALIGN_RIGHT );
+	addPiece( PIECE_LIT, bx( TABLE_LEFT + 8.0f ), by( HEAD_RULE ), tx( TABLE_RIGHT - 8.0f ) - bx( TABLE_LEFT + 8.0f ), 1, UIStyle::FRAME );
 
 	// the rows: 20 of 32, his row pinned under them when the page lacks him; zebra on every second, no hairlines
 	const AsciiString self = localNick();
 	Bool meInPage = FALSE;
 	for (Int i = 0; i < shown; ++i)
-		meInPage = meInPage || ( self.isNotEmpty() && rows[ i ].nick.compareNoCase( self ) == 0 );
+		meInPage = meInPage || ( self.isNotEmpty() && OnlineIsSameNick( rows[ i ].nick, self ) );
 	const Bool pinned = shown > 0 && answerHasMe && !meInPage && s_me.rank > 0;
 	const Real rowHeight = ladderRowHeight();
 	Real best = 1001.0f;
@@ -539,12 +572,12 @@ static void layoutLadderTable( OnlineLadderState state, Int offset, const std::v
 	if (pinned && s_me.hasElo)
 		best = max( best, s_me.elo );
 	const Int rowLeft = bx( TABLE_LEFT + 8.0f );
-	const Int rowWidth = bx( TABLE_RIGHT - 8.0f ) - rowLeft;
+	const Int rowWidth = tx( TABLE_RIGHT - 8.0f ) - rowLeft;
 	for (Int i = 0; i < LADDER_PAGE; ++i)
 	{
 		const Int top = by( ROWS_TOP + i * rowHeight );
 		const Int height = by( ROWS_TOP + ( i + 1 ) * rowHeight ) - top;
-		const Bool mine = i < shown && self.isNotEmpty() && rows[ i ].nick.compareNoCase( self ) == 0;
+		const Bool mine = i < shown && self.isNotEmpty() && OnlineIsSameNick( rows[ i ].nick, self );
 		addRow( rowLeft, top, rowWidth, height, mine ? UIStyle::ROW_LOCAL : UIStyle::ROW_PLAIN, i % 2 == 1 );
 		if (i < shown)
 			addLadderRow( rows[ i ], top, height, mine, best );
@@ -558,14 +591,14 @@ static void layoutLadderTable( OnlineLadderState state, Int offset, const std::v
 	else if (shown == 0)
 		line = "GUI:OnlineLadderEmpty";
 	if (line)
-		addWords( UIStyle::fitText( TheGameText->fetch( line ), body(), bx( TABLE_RIGHT - 26.0f ) - bx( TABLE_LEFT + 26.0f ) ), body(),
+		addWords( UIStyle::fitText( TheGameText->fetch( line ), body(), tx( TABLE_RIGHT - 26.0f ) - bx( TABLE_LEFT + 26.0f ) ), body(),
 			bx( TABLE_LEFT + 26.0f ), by( ROWS_TOP ), UIStyle::MUTED, ALIGN_LEFT, bp( rowHeight ) );
 
 	if (pinned)
 	{
 		// the ranks skipped between the page and his row, a dotted rule in the 8 gap; then his row
 		const Real gap = ROWS_TOP + LADDER_PAGE * rowHeight;
-		for (Real x = TABLE_LEFT + 28.0f; x < TABLE_RIGHT - 28.0f; x += 12.0f)
+		for (Real x = TABLE_LEFT + 28.0f; x < tableX( TABLE_RIGHT ) - 28.0f; x += 12.0f)
 			addPiece( PIECE_FILL, bx( x ), by( gap + ONLINE_LADDER_PINNED_GAP / 2.0f ), bp( 4.0f ), 1, UIStyle::withAlpha( UIStyle::FRAME, 200 ) );
 		const Int top = by( gap + ONLINE_LADDER_PINNED_GAP );
 		const Int height = by( gap + ONLINE_LADDER_PINNED_GAP + ( TouchUI_enabled() ? rowHeight : ONLINE_LADDER_PINNED_HEIGHT ) ) - top;
@@ -585,12 +618,12 @@ static void layoutLadderSide( OnlineLadderState state )
 	const Int games = s_hasMe ? s_me.wins + s_me.losses : 0;
 	const Bool ranked = s_hasMe && s_me.rank > 0;
 	const Bool elo = ladderOnElo();
-	const Real left = SIDE_LEFT + 24.0f, right = SIDE_RIGHT - 24.0f;
+	const Real sideLeft = tableX( SIDE_LEFT ), left = sideLeft + 24.0f, right = SIDE_RIGHT - 24.0f;
 
-	addBox( SIDE_LEFT, BOX_TOP, SIDE_RIGHT, PLACE_BOTTOM );
-	addSection( "GUI:OnlineLadderYourPlace", SIDE_LEFT + 8.0f, BOX_TOP, SIDE_RIGHT - 24.0f );
+	addBox( sideLeft, BOX_TOP, SIDE_RIGHT, PLACE_BOTTOM );
+	addSection( "GUI:OnlineLadderYourPlace", sideLeft + 8.0f, BOX_TOP, SIDE_RIGHT - 24.0f );
 	const Int portrait = bp( 104.0f );
-	addPicture( UIStyle::tierImage( tier, AsciiString::TheEmptyString ), bx( left ), by( 230.0f ), portrait, portrait );
+	addPicture( UIStyle::tierImage( tier, AsciiString::TheEmptyString ), bx( left ), by( 178.0f ), portrait, portrait );
 
 	// the place at 40, an unranked player's games toward his five in its stead; the ELO at 24, its label, the tier
 	const Real figureX = left + 104.0f + 22.0f;
@@ -600,16 +633,16 @@ static void layoutLadderSide( OnlineLadderState state )
 		UnicodeString place;
 		place.format( TheGameText->fetch( "GUI:OnlinePlaceValue" ), s_me.rank );
 		GameFont *big = UIStyle::menuFont( UIStyle::MENU_TEXT_TITLE, TRUE );
-		addWords( UIStyle::fitText( place, big, figureRoom ), big, bx( figureX ), by( 226.0f ), UIStyle::INK, ALIGN_LEFT, bp( 52.0f ) );
+		addWords( UIStyle::fitText( place, big, figureRoom ), big, bx( figureX ), by( 174.0f ), UIStyle::INK, ALIGN_LEFT, bp( 52.0f ) );
 	}
 	else
 	{
 		UnicodeString count;
 		count.format( TheGameText->fetch( "GUI:OnlineLadderGamesOf" ), min( games, (Int)UIStyle::RANKED_GAMES ), (Int)UIStyle::RANKED_GAMES );
 		GameFont *big = UIStyle::menuFont( UIStyle::MENU_TEXT_ROW_FIGURE + 4 );
-		addWords( UIStyle::fitText( count, big, figureRoom ), big, bx( figureX ), by( 234.0f ), UIStyle::INK, ALIGN_LEFT, bp( 38.0f ) );
+		addWords( UIStyle::fitText( count, big, figureRoom ), big, bx( figureX ), by( 182.0f ), UIStyle::INK, ALIGN_LEFT, bp( 38.0f ) );
 	}
-	const Int eloTop = by( 284.0f ), eloBand = bp( 32.0f );
+	const Int eloTop = by( 232.0f ), eloBand = bp( 32.0f );
 	Int x = bx( figureX );
 	x += addWords( ranked && s_me.hasRating ? UIStyle::ladderText( s_me.shown(), elo ) : none, figureFont(), x, eloTop, UIStyle::INK,
 		ALIGN_LEFT, eloBand ) + bp( 8.0f );
@@ -617,7 +650,7 @@ static void layoutLadderSide( OnlineLadderState state )
 	addWords( UIStyle::fitText( tierName( tier ), body(), bx( right ) - x ), body(), x, eloTop, UIStyle::MUTED, ALIGN_LEFT, eloBand );
 
 	// the next rank and how far, or the games still owed before the first; its track
-	const Int nextTop = by( 350.0f ), nextBand = bp( 26.0f );
+	const Int nextTop = by( 298.0f ), nextBand = bp( 26.0f );
 	Real progress = 1.0f;
 	if (!ranked || tier == UIStyle::TIER_UNRANKED)
 	{
@@ -644,11 +677,11 @@ static void layoutLadderSide( OnlineLadderState state )
 		// private's Elo track starts where sergeant does (the site's meter): empty, never a divide by nothing
 		progress = to > from ? ( s_me.shown() - from ) / ( to - from ) : 0.0f;
 	}
-	addTrack( bx( left ), by( 384.0f ), bx( right ) - bx( left ), bp( 6.0f ), progress );
+	addTrack( bx( left ), by( 332.0f ), bx( right ) - bx( left ), bp( 6.0f ), progress );
 
 	// the record: wins, losses and win rate, a figure and its label in each third
 	const Int cell = ( bx( right ) - bx( left ) ) / 3;
-	const Int recordTop = by( 404.0f ), recordBand = bp( 32.0f );
+	const Int recordTop = by( 352.0f ), recordBand = bp( 32.0f );
 	const Int wins = s_hasMe ? s_me.wins : 0, losses = s_hasMe ? s_me.losses : 0;
 	const UnicodeString figures[ 3 ] = { number( wins ), number( losses ),
 		wins + losses > 0 ? UIStyle::percentText( UIStyle::percent( wins, wins + losses ) ) : none };
@@ -661,13 +694,17 @@ static void layoutLadderSide( OnlineLadderState state )
 		addCaps( capsFit( RECORD[ c ], cellLeft + cell - bp( 6.0f ) - labelLeft ), labelLeft, recordTop, recordBand, UIStyle::MUTED );
 	}
 
-	// the ranks with their portraits and ranges, his own on the gold edge
-	addBox( SIDE_LEFT, RANKS_TOP, SIDE_RIGHT, ladderBoxBottom() );
-	addSection( "GUI:OnlineLadderTiers", SIDE_LEFT + 8.0f, RANKS_TOP, SIDE_RIGHT - 220.0f );
+	// the ranks with their portraits and ranges, his own on the gold edge; closer together while the search line stands
+	// under them, and gone where a phone has no room left for them
+	static const Real BAND = 45.0f, LEAST_BAND = 26.0f;
+	const Real foot = (Real)onlinePlayColumnFoot(), ranksTop = RANKS_TOP + 44.0f;
+	const Real band = min( BAND, ( foot - ranksTop ) / UIStyle::TIER_COUNT );
+	if (band < LEAST_BAND)
+		return;
+	addBox( sideLeft, RANKS_TOP, SIDE_RIGHT, foot );
+	addSection( "GUI:OnlineLadderTiers", sideLeft + 8.0f, RANKS_TOP, SIDE_RIGHT - 220.0f );
 	addCaps( UIStyle::capitals( TheGameText->fetch( "GUI:OnlineLadderShort" ) ), bx( right ), by( RANKS_TOP + 16.0f ), bp( 18.0f ), UIStyle::MUTED,
 		ALIGN_RIGHT );
-	const Real ranksTop = RANKS_TOP + 44.0f;
-	const Real band = 45.0f;
 	Real rowTop = ranksTop;
 	for (Int t = UIStyle::TIER_GENERAL; t >= UIStyle::TIER_UNRANKED; --t, rowTop += band)
 	{
@@ -675,7 +712,7 @@ static void layoutLadderSide( OnlineLadderState state )
 		const Int top = by( rowTop );
 		const Int height = by( rowTop + band ) - top;
 		if (s_hasMe && each == tier)
-			addRow( bx( SIDE_LEFT + 10.0f ), top, bx( SIDE_RIGHT - 10.0f ) - bx( SIDE_LEFT + 10.0f ), height, UIStyle::ROW_LOCAL, FALSE );
+			addRow( bx( sideLeft + 10.0f ), top, bx( SIDE_RIGHT - 10.0f ) - bx( sideLeft + 10.0f ), height, UIStyle::ROW_LOCAL, FALSE );
 		const Int picture = bp( band - 12.0f );
 		addPicture( UIStyle::tierImage( each, AsciiString::TheEmptyString ), bx( left ), top + bp( 6.0f ), picture, picture, FALSE );
 		const Int middle = bx( right - 200.0f );
@@ -841,13 +878,14 @@ static Bool openRowCard( GameWindow *control )
 
 //-------------------------------------------------------------------------------------------------
 // The skins page, the Skins tab (README-online-self.md, "Skins"), three panels.  Left, the units
-// SkinsReforged.ini dresses by side, each with its cameo, how many of its looks the account owns and
-// that count as a bar.  Middle, the picked unit's looks as cards sized to their count, each its model
-// drawn live at one fixed angle and its name, a tick on the worn and the picked one and a padlock on a
-// locked one, under the owned bar and an All, Owned, Locked filter.  Right, the look in focus turning
-// on its plate, its name and one key: Wear, Worn (Picked until saved), or for a look the account lacks
-// what earns it, which opens zerohour.gg.  Save sends the whole loadout; once the site took it the next
-// room and Quick Match seat it (OnlineSaveSkins).
+// SkinsReforged.ini dresses, one side's under its tab, each with its cameo, how many of its looks the
+// account owns and that count as a bar.  Middle, the picked unit's looks as cards sized to their count,
+// each its model drawn live at one fixed angle and its name, a tick on the worn and the picked one and a
+// padlock on a locked one, under the owned bar and an All, Owned, Locked filter.  Right, the look in
+// focus turning on its plate, its name and one key: Wear, Worn (Picked until saved), or for a look the
+// account lacks what earns it, which opens zerohour.gg, or the pass's page for a look the pass gives.
+// Save sends the whole loadout; once the site took it the next room and Quick Match seat it
+// (OnlineSaveSkins).
 //-------------------------------------------------------------------------------------------------
 struct SkinChoice
 {
@@ -884,20 +922,33 @@ static IRegion2D s_hero;								///< where the look in focus turns; empty for no
 static Bool s_heroOwned = TRUE;
 
 enum { SKIN_SIDE_USA, SKIN_SIDE_CHINA, SKIN_SIDE_GLA, SKIN_SIDE_COUNT };
-static const char *const SKIN_SIDE_KEY[ SKIN_SIDE_COUNT ] = { "GUI:OnlineSkinsSideUsa", "GUI:OnlineSkinsSideChina", "GUI:OnlineSkinsSideGla" };
+static GameWindow *buttonSide[ SKIN_SIDE_COUNT ] = { NULL, NULL, NULL };
 /// each unit SkinsReforged.ini dresses, in the list's order: the object template whose model is drawn,
 /// its cameo and side, and the model condition it is shown in (NULL its default; the Worker hauls his
 /// crate, which his stance hides); a unit missing here goes last with its name alone and no model
 static const struct { const char *unit; const char *templateName; const char *cameo; Int side; const char *state; } SKIN_UNITS[] =
 {
 	{ "Crusader", "AmericaTankCrusader", "SACLeopard", SKIN_SIDE_USA, NULL },
+	{ "Paladin", "AmericaTankPaladin", "SAPaladin", SKIN_SIDE_USA, NULL },
+	{ "Humvee", "AmericaVehicleHumvee", "SAHummer", SKIN_SIDE_USA, NULL },
+	{ "Raptor", "AmericaJetRaptor", "SACRaptor", SKIN_SIDE_USA, NULL },
+	{ "Comanche", "AmericaVehicleComanche", "SACCommanche", SKIN_SIDE_USA, NULL },
 	{ "Chinook", "AmericaVehicleChinook", "SAChinook", SKIN_SIDE_USA, NULL },
 	{ "USADozer", "AmericaVehicleDozer", "SACDozer", SKIN_SIDE_USA, NULL },
+	{ "ColonelBurton", "AmericaInfantryColonelBurton", "SABurton", SKIN_SIDE_USA, NULL },
 	{ "Battlemaster", "ChinaTankBattleMaster", "SNBattlemaster", SKIN_SIDE_CHINA, NULL },
+	{ "GattlingTank", "ChinaTankGattling", "SNGatlingTank", SKIN_SIDE_CHINA, NULL },
+	{ "Overlord", "ChinaTankOverlord", "SNOverlord", SKIN_SIDE_CHINA, NULL },
+	{ "MiG", "ChinaJetMIG", "SNMig", SKIN_SIDE_CHINA, NULL },
 	{ "SupplyTruck", "ChinaVehicleSupplyTruck", "SNSupplyTruck", SKIN_SIDE_CHINA, NULL },
 	{ "ChinaDozer", "ChinaVehicleDozer", "SNDozer", SKIN_SIDE_CHINA, NULL },
+	{ "BlackLotus", "ChinaInfantryBlackLotus", "SNBLKLotus2", SKIN_SIDE_CHINA, NULL },
 	{ "Scorpion", "GLATankScorpion", "SUScorpion", SKIN_SIDE_GLA, NULL },
+	{ "QuadCannon", "GLAVehicleQuadCannon", "SUQuadCannon", SKIN_SIDE_GLA, NULL },
+	{ "RocketBuggy", "GLAVehicleRocketBuggy", "SURocketBuggy", SKIN_SIDE_GLA, NULL },
+	{ "ScudLauncher", "GLAVehicleScudLauncher", "SUScudLauncher", SKIN_SIDE_GLA, NULL },
 	{ "Worker", "GLAInfantryWorker", "SUWorker", SKIN_SIDE_GLA, "CARRYING" },
+	{ "JarmenKell", "GLAInfantryJarmenKell", "SUJermanKell1", SKIN_SIDE_GLA, NULL },
 };
 static const Int SKIN_UNKNOWN = (Int)ARRAY_SIZE( SKIN_UNITS );
 
@@ -913,8 +964,14 @@ static const Real LIST_LEFT = 60.0f, LIST_RIGHT = 420.0f, MID_LEFT = 444.0f, MID
 	PLATFORM_LEFT = 1340.0f, PLATFORM_RIGHT = 1860.0f;
 static const Real CARDS_TOP = ONLINE_SKINS_CARDS_TOP, CARDS_BOTTOM = ONLINE_SKINS_CARDS_BOTTOM;
 /// touch: the cards and the list end 16 over the boxes' 904, and the look's name moves up over the 112 high key
-static const Real TOUCH_SKINS_BOTTOM = 888.0f, TOUCH_HERO_BOTTOM = 662.0f, TOUCH_NAME_TOP = 672.0f;
-static const Real HERO_BOTTOM = 774.0f, NAME_TOP = 784.0f;
+static const Real TOUCH_SKINS_BOTTOM = 888.0f;
+
+/// a phone's PLAY stands from 1220, so the platform's panel begins there and the cards give up the width
+static Real skinsX( Real at1080 )
+{
+	static const Real TOUCH_PLATFORM_LEFT = 1220.0f;
+	return TouchUI_enabled() ? at1080 - ( PLATFORM_LEFT - TOUCH_PLATFORM_LEFT ) : at1080;
+}
 
 static Real cardsBottom()
 {
@@ -968,48 +1025,27 @@ static bool skinRowBefore( const SkinRow &a, const SkinRow &b )
 	return a.known < b.known;
 }
 
+/// the tab a row stands under; a unit SKIN_UNITS lacks goes last, so under the last one
 static Int rowSide( size_t r )
 {
-	return s_skinRows[ r ].known < SKIN_UNKNOWN ? SKIN_UNITS[ s_skinRows[ r ].known ].side : -1;
+	return s_skinRows[ r ].known < SKIN_UNKNOWN ? SKIN_UNITS[ s_skinRows[ r ].known ].side : SKIN_SIDE_COUNT - 1;
 }
 
-/// the side heads in the list, one over each side's first unit
-static Int sideHeads( void )
+/** Row r's place in its side's list at 1080 (OnlineSelfLayout.h): 8 apart, 70 high or less where more
+	* units must fit. */
+static void unitPlace( size_t r, Real &x, Real &y, Real &width, Real &height )
 {
-	Int heads = 0, side = -1;
-	for (size_t r = 0; r < s_skinRows.size(); ++r)
-	{
-		if (rowSide( r ) != side && rowSide( r ) >= 0)
-			++heads;
-		side = rowSide( r );
-	}
-	return heads;
-}
-
-/** Row r's place in the list at 1080 (OnlineSelfLayout.h): 8 apart inside a side, 40 between sides,
-	* 70 high or less where more units must fit; a side's head 30 over its first unit, its top in headTop
-	* when r is a side's first, else -1. */
-static void unitPlace( size_t r, Real &x, Real &y, Real &width, Real &height, Real &headTop )
-{
-	const Int heads = sideHeads();
-	const Int units = max( 1, (Int)s_skinRows.size() );
-	const Real gaps = ONLINE_SKINS_UNIT_GAP * max( 0, units - max( 1, heads ) ) + ONLINE_SKINS_SIDE_GAP * max( 0, heads - 1 );
+	Int units = 0, above = 0;
+	for (size_t i = 0; i < s_skinRows.size(); ++i)
+		if (rowSide( i ) == rowSide( r ))
+		{
+			++units;
+			above += i < r ? 1 : 0;
+		}
+	const Real gaps = ONLINE_SKINS_UNIT_GAP * ( units - 1 );
 	height = min( ONLINE_SKINS_UNIT_HEIGHT, (Real)(Int)( ( unitsBottom() - ONLINE_SKINS_UNITS_TOP - gaps ) / units ) );
-	Real top = ONLINE_SKINS_UNITS_TOP;
-	Int side = -1;
-	headTop = -1.0f;
-	for (size_t i = 0; i <= r && i < s_skinRows.size(); ++i)
-	{
-		const Int its = rowSide( i );
-		const Bool newSide = its != side && its >= 0;
-		if (i > 0)
-			top += height + ( newSide ? ONLINE_SKINS_SIDE_GAP : ONLINE_SKINS_UNIT_GAP );
-		if (i == r && newSide)
-			headTop = top - 30.0f;
-		side = its;
-	}
 	x = LIST_LEFT + 8.0f;
-	y = top;
+	y = ONLINE_SKINS_UNITS_TOP + above * ( height + ONLINE_SKINS_UNIT_GAP );
 	width = LIST_RIGHT - 8.0f - x;
 }
 
@@ -1201,17 +1237,22 @@ static void drawSkinChoice( GameWindow *window, WinInstanceData *instData )
 		UIStyle::SHADOW );
 }
 
-/// a filter, a tab: the one in force open and green
-static void drawSkinFilter( GameWindow *window, WinInstanceData *instData )
+/// the filters' and the sides' words, in the size the filters are measured by: a phone's own tab words are larger
+static GameFont *skinTabFont( void ) { return UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL + 2, TRUE ); }
+
+/// a filter or a side, a tab: the one in force open and green
+static void drawSkinTab( GameWindow *window, WinInstanceData *instData )
 {
-	Int filter = 0;
-	while (filter < FILTER_COUNT && buttonFilter[ filter ] != window)
-		++filter;
+	const Bool open = window == buttonFilter[ s_skinFilter ]
+		|| ( s_skinUnit < s_skinRows.size() && window == buttonSide[ rowSide( s_skinUnit ) ] );
 	Int x, y, width, height;
 	window->winGetScreenPosition( &x, &y );
 	window->winGetSize( &width, &height );
-	UIStyle::menuTab( region( x, y, width, height ), instData->getTextDisplayString(), filter == s_skinFilter,
-		filter != s_skinFilter && hovered( window, instData ) );
+	UIStyle::menuTab( region( x, y, width, height ), NULL, open, !open && hovered( window, instData ) );
+	DisplayString *label = buttonWords( instData, skinTabFont() );
+	Int labelWidth, labelHeight;
+	label->getSize( &labelWidth, &labelHeight );
+	label->draw( x + ( width - labelWidth ) / 2, y + ( height - labelHeight ) / 2, open ? UIStyle::ACTIVE : UIStyle::INK, UIStyle::SHADOW );
 }
 
 /* Each row's pick and what it wears, from what the account wears. */
@@ -1282,8 +1323,8 @@ static void createSkinsGadgets( void )
 	for (size_t r = 0; r < s_skinRows.size(); ++r)
 	{
 		SkinRow &row = s_skinRows[r];
-		Real x, y, width, height, headTop;
-		unitPlace( r, x, y, width, height, headTop );
+		Real x, y, width, height;
+		unitPlace( r, x, y, width, height );
 		char name[ 80 ];
 		sprintf( name, "WOLLadderScreen.wnd:SkinUnit%s", row.unit.str() );
 		row.tile = makeButton( parentWindow, NULL, bx( x ), by( y ), bx( x + width ) - bx( x ), by( y + height ) - by( y ),
@@ -1321,20 +1362,37 @@ static void createSkinsGadgets( void )
 	static const char *const FILTER_KEY[ FILTER_COUNT ] = { "GUI:OnlineSkinsAll", "GUI:OnlineSkinsOwned", "GUI:OnlineSkinsFilterLocked" };
 	static const char *const FILTER_NAME[ FILTER_COUNT ] = { "WOLLadderScreen.wnd:SkinFilterAll", "WOLLadderScreen.wnd:SkinFilterOwned",
 		"WOLLadderScreen.wnd:SkinFilterLocked" };
-	GameFont *tabFont = UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL + 2, TRUE );
-	Int right = bx( ONLINE_SKINS_CARDS_RIGHT );
+	const Real tabGrow = TouchUI_enabled() ? 8.0f : 0.0f;		// a phone's words are taller
+	const Int tabTop = by( BOX_TOP + 12.0f - tabGrow ), tabHeight = by( BOX_TOP + 44.0f + tabGrow ) - tabTop;
+	Int right = bx( skinsX( ONLINE_SKINS_CARDS_RIGHT ) );
 	for (Int i = FILTER_COUNT - 1; i >= 0; --i)
 	{
 		const UnicodeString label = UIStyle::capitals( TheGameText->fetch( FILTER_KEY[i] ) );
-		const Int width = measure( label, tabFont ) + bp( 32.0f );
-		buttonFilter[i] = makeButton( parentWindow, NULL, right - width, by( BOX_TOP + 12.0f ), width, by( BOX_TOP + 44.0f ) - by( BOX_TOP + 12.0f ),
-			FILTER_KEY[i], FILTER_NAME[i] );
+		const Int width = measure( label, skinTabFont() ) + bp( 32.0f );
+		buttonFilter[i] = makeButton( parentWindow, NULL, right - width, tabTop, width, tabHeight, FILTER_KEY[i], FILTER_NAME[i] );
 		if (buttonFilter[i])
 		{
 			GadgetButtonSetText( buttonFilter[i], label );
-			buttonFilter[i]->winSetDrawFunc( drawSkinFilter );
+			buttonFilter[i]->winSetDrawFunc( drawSkinTab );
 		}
 		right -= width + bp( 8.0f );
+	}
+
+	// the sides on the same line over the list, sharing its rows' width
+	static const char *const SIDE_KEY[ SKIN_SIDE_COUNT ] = { "GUI:OnlineSkinsSideUsa", "GUI:OnlineSkinsSideChina", "GUI:OnlineSkinsSideGla" };
+	static const char *const SIDE_NAME[ SKIN_SIDE_COUNT ] = { "WOLLadderScreen.wnd:SkinSideUsa", "WOLLadderScreen.wnd:SkinSideChina",
+		"WOLLadderScreen.wnd:SkinSideGla" };
+	const Real sideLeft = LIST_LEFT + 8.0f, sideStep = ( LIST_RIGHT - 8.0f - sideLeft + 8.0f ) / SKIN_SIDE_COUNT;
+	for (Int i = 0; i < SKIN_SIDE_COUNT; ++i)
+	{
+		const Int left = bx( sideLeft + i * sideStep );
+		buttonSide[i] = makeButton( parentWindow, NULL, left, tabTop, bx( sideLeft + ( i + 1 ) * sideStep - 8.0f ) - left, tabHeight,
+			SIDE_KEY[i], SIDE_NAME[i] );
+		if (buttonSide[i])
+		{
+			GadgetButtonSetText( buttonSide[i], UIStyle::capitals( TheGameText->fetch( SIDE_KEY[i] ) ) );
+			buttonSide[i]->winSetDrawFunc( drawSkinTab );
+		}
 	}
 
 	// the master's keys: Save where Next stands, the platform's one key; the ladder's go
@@ -1386,6 +1444,12 @@ static void destroySkinsGadgets( void )
 			TheWindowManager->winDestroy( buttonFilter[i] );
 		buttonFilter[i] = NULL;
 	}
+	for (Int i = 0; i < SKIN_SIDE_COUNT; ++i)
+	{
+		if (buttonSide[i])
+			TheWindowManager->winDestroy( buttonSide[i] );
+		buttonSide[i] = NULL;
+	}
 	buttonSave = buttonAction = NULL;		// the master's
 	s_hero.lo.x = s_hero.hi.x = s_hero.lo.y = s_hero.hi.y = 0;
 	if (hadRows && TheDisplay)
@@ -1403,10 +1467,11 @@ static void layoutSkins( OnlineSkinsState state, UnsignedInt64 owned, const Asci
 	s_hero.lo.x = s_hero.hi.x = s_hero.lo.y = s_hero.hi.y = 0;
 
 	addBox( LIST_LEFT, BOX_TOP, LIST_RIGHT, ladderBoxBottom() );
-	addBox( MID_LEFT, BOX_TOP, MID_RIGHT, ladderBoxBottom() );
-	addBox( PLATFORM_LEFT, BOX_TOP, PLATFORM_RIGHT, ladderBoxBottom() );
+	const Real platformLeft = skinsX( PLATFORM_LEFT ), platformBottom = (Real)onlinePlayColumnFoot();
+	addBox( MID_LEFT, BOX_TOP, skinsX( MID_RIGHT ), ladderBoxBottom() );
+	addBox( platformLeft, BOX_TOP, PLATFORM_RIGHT, platformBottom );
 
-	// every look's state, every unit's count; a side's head over its first unit
+	// every look's state, every unit's count; the open side's units show
 	for (size_t r = 0; r < s_skinRows.size(); ++r)
 	{
 		SkinRow &row = s_skinRows[r];
@@ -1422,14 +1487,8 @@ static void layoutSkins( OnlineSkinsState state, UnsignedInt64 owned, const Asci
 		count.concat( number( (Int)row.choices.size() ) );
 		freeWords( row.count );
 		row.count = newWords( count, body() );
-
-		Real x, y, width, height, headTop;
-		unitPlace( r, x, y, width, height, headTop );
-		if (headTop >= 0.0f)
-		{
-			const UnicodeString side = UIStyle::capitals( TheGameText->fetch( SKIN_SIDE_KEY[ rowSide( r ) ] ) );
-			addCaps( side, bx( LIST_LEFT + 16.0f ), by( headTop + 6.0f ), bp( 18.0f ), UIStyle::ACTIVE );
-		}
+		if (row.tile)
+			row.tile->winHide( rowSide( r ) != rowSide( s_skinUnit ) );
 	}
 
 	SkinRow *row = s_skinUnit < s_skinRows.size() ? &s_skinRows[ s_skinUnit ] : NULL;
@@ -1438,7 +1497,7 @@ static void layoutSkins( OnlineSkinsState state, UnsignedInt64 owned, const Asci
 		s_skinFocus = focus->id;
 
 	// the middle: the unit's name at 28 and its owned count left of the filter, the owned bar, the cards
-	const Real midLeft = ONLINE_SKINS_CARDS_LEFT, midRight = ONLINE_SKINS_CARDS_RIGHT;
+	const Real midLeft = ONLINE_SKINS_CARDS_LEFT, midRight = skinsX( ONLINE_SKINS_CARDS_RIGHT );
 	if (row)
 	{
 		const Int looks = (Int)row->choices.size();
@@ -1494,22 +1553,26 @@ static void layoutSkins( OnlineSkinsState state, UnsignedInt64 owned, const Asci
 			TankSkin_describe( focus->id, unit, unitLabel, label );
 		const UnicodeString name = TheGameText->fetch( label.isEmpty() ? "GUI:OnlineSkinsDefault" : label.str() );
 		GameFont *big = UIStyle::menuFont( UIStyle::MENU_TEXT_TITLE );
-		addWords( UIStyle::fitText( name, big, bx( PLATFORM_RIGHT - 24.0f ) - bx( PLATFORM_LEFT + 24.0f ) ), big, bx( PLATFORM_LEFT + 24.0f ),
-			by( TouchUI_enabled() ? TOUCH_NAME_TOP : NAME_TOP ), focus->owned ? UIStyle::INK : UIStyle::MUTED, ALIGN_LEFT, bp( 52.0f ) );
-		s_hero = UIStyle::boardRect( (Int)PLATFORM_LEFT + 8, (Int)BOX_TOP + 8, (Int)PLATFORM_RIGHT - 8,
-			(Int)( TouchUI_enabled() ? TOUCH_HERO_BOTTOM : HERO_BOTTOM ) );
+		// from the panel's foot up, which the search line raises: the key, the name, the model
+		enum { KEY_TALL = 52, TOUCH_KEY_TALL = 112, KEY_GAP = 16, NAME_OVER_KEY = 76, HERO_GAP = 10 };
+		const Real keyTop = platformBottom - KEY_GAP - ( TouchUI_enabled() ? TOUCH_KEY_TALL : KEY_TALL ), nameTop = keyTop - NAME_OVER_KEY;
+		addWords( UIStyle::fitText( name, big, bx( PLATFORM_RIGHT - 24.0f ) - bx( platformLeft + 24.0f ) ), big, bx( platformLeft + 24.0f ),
+			by( nameTop ), focus->owned ? UIStyle::INK : UIStyle::MUTED, ALIGN_LEFT, bp( 52.0f ) );
+		s_hero = UIStyle::boardRect( (Int)platformLeft + 8, (Int)BOX_TOP + 8, (Int)PLATFORM_RIGHT - 8, (Int)nameTop - HERO_GAP );
 		s_heroOwned = focus->owned;
 
 		if (buttonAction)
 		{
-			// a look the account lacks: what earns it, as the key's label; the key opens the site
+			buttonAction->winSetPosition( bx( platformLeft + 24.0f ), by( keyTop ) );
+			// a look the account lacks: what earns it, as the key's label; the key opens the site, or the pass
 			const AsciiString earned = TankSkin_earnedBy( focus->id );
+			const Int passLevel = focus->owned ? 0 : TankSkin_passLevel( focus->id );
 			const char *action;
 			Bool live;
 			if (!focus->owned)
 			{
 				action = earned.isEmpty() ? "GUI:OnlineSkinsOpenSite" : earned.str();
-				live = OnlineGetAccountUrl().isNotEmpty();
+				live = passLevel > 0 || OnlineGetAccountUrl().isNotEmpty();
 			}
 			else if (focus->id == row->pick)
 			{
@@ -1523,7 +1586,17 @@ static void layoutSkins( OnlineSkinsState state, UnsignedInt64 owned, const Asci
 			}
 			Int width, keyHeight;
 			buttonAction->winGetSize( &width, &keyHeight );
-			GadgetButtonSetText( buttonAction, UIStyle::fitKey( action, UIStyle::menuFont( UIStyle::MENU_TEXT_KEY, TRUE ), width - bp( 24.0f ) ) );
+			GameFont *keyFont = UIStyle::menuFont( UIStyle::MENU_TEXT_KEY, TRUE );
+			UnicodeString words = UIStyle::fitKey( action, keyFont, width - bp( 24.0f ) );
+			if (passLevel > 0)
+			{
+				words.format( TheGameText->fetch( "GUI:OnlineLevelValue" ), passLevel );
+				UnicodeString pass = TheGameText->fetch( "GUI:OnlineTabPass" );
+				pass.concat( UIStyle::HEADER_JOINER );
+				pass.concat( words );
+				words = UIStyle::fitText( UIStyle::capitals( pass ), keyFont, width - bp( 24.0f ), UIStyle::capitals( words ) );
+			}
+			GadgetButtonSetText( buttonAction, words );
 			buttonAction->winEnable( live );
 			// the lit key whenever Save has nothing to do
 			showKey( buttonAction, TRUE, live && !saveLive );
@@ -1558,9 +1631,11 @@ static void layoutSkins( OnlineSkinsState state, UnsignedInt64 owned, const Asci
 			line = TheGameText->fetch( key );
 		lineColor = state == ONLINE_SKINS_READY && s_skinsSaved ? UIStyle::ACTIVE : state == ONLINE_SKINS_WAITING ? UIStyle::MUTED : UIStyle::INK;
 	}
-	if (!line.isEmpty())
+	if (!line.isEmpty() && buttonSave)
 	{
-		const Int right = bx( (Real)( UIStyle::ONLINE_RIGHT - UIStyle::MENU_KEY_WIDTH - 24 ) );
+		Int right, top;
+		buttonSave->winGetScreenPosition( &right, &top );
+		right -= bp( 24.0f );
 		const Int left = bx( (Real)( UIStyle::ONLINE_LEFT + UIStyle::MENU_KEY_WIDTH + 24 ) );
 		addWords( UIStyle::fitText( line, body(), right - left ), body(), right, by( (Real)UIStyle::MENU_KEYS_TOP ), lineColor, ALIGN_RIGHT,
 			by( (Real)UIStyle::MENU_KEYS_BOTTOM ) - by( (Real)UIStyle::MENU_KEYS_TOP ) );
@@ -1592,11 +1667,28 @@ static void drawSkins( void )
 			s_skinFocus, s_skinFilter, s_skinRows[ s_skinUnit ].pick, s_skinRows[ s_skinUnit ].worn, unsavedCount() ));
 }
 
-/* A unit's row clicked: its looks show, the one it wears in focus.  A card clicked: that look in
-	 focus.  A filter: the cards it lets through.  The platform's key: Wear the look in focus, or
-	 for a look the account lacks the site's account page.  FALSE when the control is none of them. */
+/// row r's looks show, the one it wears in focus
+static void showUnit( size_t r )
+{
+	s_skinUnit = r;
+	s_skinFocus = s_skinRows[r].pick;
+	s_skinsDirty = TRUE;
+	drawSkins();
+}
+
+/* A side's tab clicked: its units, the first one's looks.  A unit's row clicked: its looks show.  A card
+	 clicked: that look in focus.  A filter: the cards it lets through.  The platform's key: Wear the look
+	 in focus, or for a look the account lacks the pass's page or the site's account page.  FALSE when the
+	 control is none of them. */
 static Bool pickSkin( GameWindow *control )
 {
+	for (size_t r = 0; r < s_skinRows.size(); ++r)
+		if (control == buttonSide[ rowSide( r ) ])
+		{
+			if (rowSide( r ) != rowSide( s_skinUnit ))
+				showUnit( r );
+			return TRUE;
+		}
 	for (Int i = 0; i < FILTER_COUNT; ++i)
 		if (control == buttonFilter[i])
 		{
@@ -1611,7 +1703,9 @@ static Bool pickSkin( GameWindow *control )
 		SkinChoice *focus = focusChoice( row );
 		if (focus && !focus->owned)
 		{
-			if (OnlineGetAccountUrl().isNotEmpty())
+			if (TankSkin_passLevel( focus->id ) > 0)
+				onlineHeadPress( UIStyle::ONLINE_TAB_PASS );
+			else if (OnlineGetAccountUrl().isNotEmpty())
 				OnlineOpenURL( OnlineGetAccountUrl().str() );
 		}
 		else if (focus)
@@ -1627,10 +1721,7 @@ static Bool pickSkin( GameWindow *control )
 	{
 		if (s_skinRows[r].tile == control)
 		{
-			s_skinUnit = r;
-			s_skinFocus = s_skinRows[r].pick;
-			s_skinsDirty = TRUE;
-			drawSkins();
+			showUnit( r );
 			return TRUE;
 		}
 		for (size_t c = 0; c < s_skinRows[r].choices.size(); ++c)
@@ -1693,9 +1784,6 @@ void WOLLadderScreenInit( WindowLayout *layout, void *userData )
 		showKey( buttonBack, TRUE );
 		if (s_skinsPage)
 		{
-			GameWindow *title = findChild( "StaticTextTitle" );
-			if (title)
-				GadgetStaticTextSetText( title, TheGameText->fetch( "GUI:OnlineSkinsButton" ) );
 			createSkinsGadgets();
 			drawSkins();
 		}
@@ -1716,6 +1804,18 @@ void WOLLadderScreenInit( WindowLayout *layout, void *userData )
 			TheWebBrowser->createBrowserWindow("MessageBoard", windowLadder);
 	}
 
+	OnlinePlayPage page;
+	page.parent = parentWindow;
+	page.tab = s_skinsPage ? UIStyle::ONLINE_TAB_SKINS : UIStyle::ONLINE_TAB_LADDER;
+	page.menuBoard = TRUE;
+	page.leave = leaveTo;
+	// from BACK to the page's own keys: Prev and Next, or Save alone
+	if (TouchUI_enabled())
+		page.chatAt( 380, 916, s_skinsPage ? 884 : 564, 1028 );
+	else
+		page.chatAt( 376, 976, s_skinsPage ? 1128 : 812, 1028 );
+	onlinePlayAttach( page );
+
 	// show menu
 	layout->hide( FALSE );
 
@@ -1735,6 +1835,7 @@ void WOLLadderScreenShutdown( WindowLayout *layout, void *userData )
 	destroyLadderGadgets();
 	destroySkinsGadgets();
 	clearPieces();
+	onlinePlayDetach();
 	UIStyle::onlinePageShutdown( parentWindow );
 	s_skinsPage = FALSE;		// the Ladder tab opens the ladder again
 	if (TheWebBrowser != NULL && !OnlineIsEnabled())
@@ -1759,13 +1860,26 @@ void WOLLadderScreenShutdown( WindowLayout *layout, void *userData )
 void WOLLadderScreenUpdate( WindowLayout *layout, void *userData )
 {
 	if (OnlineIsEnabled())
-	{
 		OnlineUpdate();		// the lines this screen waits on, whatever lies under it on the shell stack
+	// the shell updates the page during a match that began on it too
+	if (OnlineIsEnabled() && TheShell->top() == layout && !layout->isHidden())
+	{
+		onlinePlayTick();
+		if (TheShell->isAnimFinished())
+			onlinePlayPump();
+		// the side column ends higher while the search line stands under it
+		static Int foot = 0;
+		if (foot != onlinePlayColumnFoot())
+		{
+			foot = onlinePlayColumnFoot();
+			s_skinsDirty = TRUE;
+			s_ladderShown = -1;
+		}
 		if (s_skinsPage)
 			drawSkins();
 		else
 			drawLadder();
-		// the FRIENDS key and an invite's toast, as the pages that read the buddy queue have them
+		// an invite's toast, as the pages that read the buddy queue have it
 		if (TheShell->isAnimFinished())
 			FriendsCornerUpdate();
 	}
@@ -1798,7 +1912,7 @@ WindowMsgHandledType WOLLadderScreenInput( GameWindow *window, UnsignedInt msg,
 					// send a simulated selected event to the parent window of the
 					// back/exit button
 					//
-					if( BitTest( state, KEY_STATE_UP ) )
+					if( BitTest( state, KEY_STATE_UP ) && !onlinePlayEscape() && !onlinePlayWaiting() )
 					{
 
 						TheWindowManager->winSendSystemMsg( window, GBM_SELECTED,
@@ -1865,7 +1979,7 @@ WindowMsgHandledType WOLLadderScreenSystem( GameWindow *window, UnsignedInt msg,
 			GameWindow *control = (GameWindow *)mData1;
 			Int controlID = control->winGetWindowId();
 
-			if (UIStyle::onlineTabClicked( control, leaveTo ))
+			if (onlinePlayWaiting() || UIStyle::onlineTabClicked( control, leaveTo ))
 				break;
 
 			if( controlID == buttonBackID )

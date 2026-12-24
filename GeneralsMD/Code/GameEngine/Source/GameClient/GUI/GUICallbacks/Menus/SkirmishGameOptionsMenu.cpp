@@ -53,6 +53,7 @@
 #include "GameClient/Gadget.h"
 #include "GameClient/Shell.h"
 #include "GameClient/ShellHooks.h"
+#include "GameClient/SkirmishRoom.h"
 #include "GameClient/KeyDefs.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GadgetListBox.h"
@@ -89,19 +90,19 @@
 
 SkirmishGameInfo *TheSkirmishGameInfo = NULL;
 
-// The main menu's Direct Strike button opens this room in that mode, its Skirmish button in the
-// classic one (MainMenu.cpp).  The match is GAME_SKIRMISH either way; the lane map makes the mode.
-Bool skirmishDirectStrike = FALSE;
-// Its Apocalypse button opens the classic room on a generated Apocalypse map, which makes that mode
-// (ApocalypseDirector): no map choice, four seats at most, a fresh map for every match.
-Bool skirmishApocalypse = FALSE;
-// And its Art of Defense card the same way (AodDirector, the owner 2026-11-28): the player alone, no map
-// choice, a fresh generated map for every match.
-Bool skirmishAod = FALSE;
-// And its King of the Hill card (KothDirector): any seats, no map choice, a fresh generated map for every match.
-Bool skirmishKoth = FALSE;
-// And its Deathmatch card (DeathmatchDirector): a classic room, any map, with the kill target and time limit.
-Bool skirmishDeathmatch = FALSE;
+// The room's mode, all FALSE for the classic one (SkirmishRoomSetMode).  The match is GAME_SKIRMISH either way;
+// the lane map makes a Direct Strike.
+static Bool skirmishDirectStrike = FALSE;
+// The classic room on a generated Apocalypse map, which makes that mode (ApocalypseDirector): no map choice,
+// four seats at most, a fresh map for every match.
+static Bool skirmishApocalypse = FALSE;
+// Art of Defense the same way (AodDirector, the owner 2026-11-28): the player alone, no map choice, a fresh
+// generated map for every match.
+static Bool skirmishAod = FALSE;
+// King of the Hill (KothDirector): any seats, no map choice, a fresh generated map for every match.
+static Bool skirmishKoth = FALSE;
+// Deathmatch (DeathmatchDirector): a classic room, any map, with the kill target and time limit.
+static Bool skirmishDeathmatch = FALSE;
 
 // window ids ------------------------------------------------------------------------------
 static NameKeyType parentSkirmishGameOptionsID = NAMEKEY_INVALID;
@@ -233,7 +234,7 @@ static WindowMsgHandledType recordVeilInput( GameWindow *window, UnsignedInt msg
 	in the keys and forms Skirmish.ini uses for the same things. A click on an empty slot saves the
 	room into it; a click on a saved one picks it for Load, Save (over it) and Clear, and a double
 	click loads it. */
-enum { CUSTOM_PRESETS = 4, CUSTOM_PRESET_ROW = 1000 };
+enum { CUSTOM_PRESET_ROW = 1000 };
 static const char *const theCustomPresetFile = "SkirmishPresets.ini";
 static GameWindow *presetLoadButton = NULL;
 static GameWindow *presetSaveButton = NULL;
@@ -256,7 +257,6 @@ static AsciiString customKey( Int slot, const char *field )
 static const char *const theCustomFields[] = { "SlotList", "Map", "Players", "StartingCash", "Superweapons",
 	"UnitLimit", "StartShrouded", "DayNight", "SupplyRegrow", "ExtremeAI", "AISurrender", "FearlessAI", "IncomeSharing", "TechRespawn", "SupplyPileLimit", "GameSpeed" };
 
-/// seats in the slot, 0 when it is empty
 static Int customPresetPlayers( const UserPreferences &pref, Int slot )
 {
 	if ( pref.getAsciiString( customKey( slot, "SlotList" ), AsciiString::TheEmptyString ).isEmpty() )
@@ -264,7 +264,34 @@ static Int customPresetPlayers( const UserPreferences &pref, Int slot )
 	return max( 1, pref.getInt( customKey( slot, "Players" ), 1 ) );
 }
 
-static void saveCustomPreset( Int slot )
+Int SkirmishPresetPlayers( Int slot )
+{
+	UserPreferences pref;
+	pref.load( theCustomPresetFile );
+	return customPresetPlayers( pref, slot );
+}
+
+UnicodeString SkirmishPresetWords( Int slot )
+{
+	UserPreferences pref;
+	pref.load( theCustomPresetFile );
+	const Int players = customPresetPlayers( pref, slot );
+	UnicodeString words;
+	if ( players == 0 )
+	{
+		words.format( TheGameText->fetch( "GUI:SkirmishPresetCustomEmpty" ), slot + 1 );
+		return words;
+	}
+	words.format( TheGameText->fetch( "GUI:SkirmishPresetCustom" ), slot + 1, players );
+	AsciiString map = QuotedPrintableToAsciiString( pref.getAsciiString( customKey( slot, "Map" ), AsciiString::TheEmptyString ) );
+	map.trim();
+	const MapMetaData *md = isGeneratedMapPath( map ) ? NULL : TheMapCache->findMap( map );
+	words.concat( u", " );
+	words.concat( md ? md->m_displayName : TheGameText->fetch( "GUI:SkirmishPresetCustomGenerated" ) );
+	return words;
+}
+
+void SkirmishPresetSave( Int slot )
 {
 	UserPreferences pref;
 	pref.load( theCustomPresetFile );
@@ -287,7 +314,7 @@ static void saveCustomPreset( Int slot )
 	pref.write();
 }
 
-static void clearCustomPreset( Int slot )
+void SkirmishPresetClear( Int slot )
 {
 	UserPreferences pref;
 	pref.load( theCustomPresetFile );
@@ -296,8 +323,23 @@ static void clearCustomPreset( Int slot )
 	pref.write();
 }
 
-/// TRUE when the slot held a room; the local player keeps his name, the rest is the slot's
-static Bool loadCustomPreset( Int slot )
+/// a map that holds the new seats stays, one with too few start spots gives way to a generated one
+static void fitMapToPreset( void )
+{
+	if ( !GenerateMapForCrowdedRoom( TheSkirmishGameInfo, TRUE ) )
+		FitRandomMapToRoom( TheSkirmishGameInfo );
+}
+
+Bool SkirmishPresetApply( const LobbyPreset &preset )
+{
+	if ( !LobbyApplyPreset( TheSkirmishGameInfo, preset ) )
+		return FALSE;
+	fitMapToPreset();
+	return TRUE;
+}
+
+/// the local player keeps his name, the rest is the slot's
+Bool SkirmishPresetLoad( Int slot )
 {
 	UserPreferences pref;
 	pref.load( theCustomPresetFile );
@@ -348,14 +390,13 @@ static Bool loadCustomPreset( Int slot )
 	TheSkirmishGameInfo->setMapCRC( md ? md->m_CRC : 0 );
 	TheSkirmishGameInfo->setMapSize( md ? md->m_filesize : 0 );
 	TheSkirmishGameInfo->getSlot( 0 )->setMapAvailability( TRUE );
+	fitMapToPreset();
 	return TRUE;
 }
 
 static void showCustomButtons( void )
 {
-	UserPreferences pref;
-	pref.load( theCustomPresetFile );
-	const Bool saved = selectedCustomPreset >= 0 && customPresetPlayers( pref, selectedCustomPreset ) > 0;
+	const Bool saved = selectedCustomPreset >= 0 && SkirmishPresetPlayers( selectedCustomPreset ) > 0;
 	if ( presetLoadButton )
 		presetLoadButton->winEnable( saved );
 	if ( presetSaveButton )
@@ -369,34 +410,18 @@ static void fillPresetList( void )
 {
 	GadgetListBoxReset( presetList );
 	// a list box drops the rows past its length; every preset and a heading a group, and the custom slots
-	GadgetListBoxSetListLength( presetList, 2 * LobbyPresetCount() + 2 * CUSTOM_PRESETS );
+	GadgetListBoxSetListLength( presetList, 2 * LobbyPresetCount() + 2 * SKIRMISH_OWN_PRESETS );
 	const Color color = presetList->winGetEnabledTextColor();
 
 	// the player's own first
+	Int row = GadgetListBoxAddEntryText( presetList, TheGameText->fetch( "GUI:SkirmishPresetCustomGroup" ), UIStyle::ACTIVE, -1, 0 );
+	GadgetListBoxSetItemData( presetList, (void *)(intptr_t)-1, row );
+	for ( Int slot = 0; slot < SKIRMISH_OWN_PRESETS; ++slot )
 	{
-		UserPreferences pref;
-		pref.load( theCustomPresetFile );
-		Int row = GadgetListBoxAddEntryText( presetList, TheGameText->fetch( "GUI:SkirmishPresetCustomGroup" ), UIStyle::ACTIVE, -1, 0 );
-		GadgetListBoxSetItemData( presetList, (void *)(intptr_t)-1, row );
-		for ( Int slot = 0; slot < CUSTOM_PRESETS; ++slot )
-		{
-			const Int players = customPresetPlayers( pref, slot );
-			UnicodeString line( u"    " ), text;
-			if ( players > 0 )
-			{
-				text.format( TheGameText->fetch( "GUI:SkirmishPresetCustom" ), slot + 1, players );
-				AsciiString map = QuotedPrintableToAsciiString( pref.getAsciiString( customKey( slot, "Map" ), AsciiString::TheEmptyString ) );
-				map.trim();
-				const MapMetaData *md = isGeneratedMapPath( map ) ? NULL : TheMapCache->findMap( map );
-				text.concat( u", " );
-				text.concat( md ? md->m_displayName : TheGameText->fetch( "GUI:SkirmishPresetCustomGenerated" ) );
-			}
-			else
-				text.format( TheGameText->fetch( "GUI:SkirmishPresetCustomEmpty" ), slot + 1 );
-			line.concat( text );
-			row = GadgetListBoxAddEntryText( presetList, line, players > 0 ? color : UIStyle::MUTED, -1, 0 );
-			GadgetListBoxSetItemData( presetList, (void *)(intptr_t)( CUSTOM_PRESET_ROW + slot ), row );
-		}
+		UnicodeString line( u"    " );
+		line.concat( SkirmishPresetWords( slot ) );
+		row = GadgetListBoxAddEntryText( presetList, line, SkirmishPresetPlayers( slot ) > 0 ? color : UIStyle::MUTED, -1, 0 );
+		GadgetListBoxSetItemData( presetList, (void *)(intptr_t)( CUSTOM_PRESET_ROW + slot ), row );
 	}
 
 	// the one human here fits every preset
@@ -471,8 +496,11 @@ static GameWindow *gameSpeedComboBox( void )
 	return TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, comboBoxGameSpeedID );
 }
 
+/// the desktop's page has no box: its rule sets the speed on the game
 static Int chosenGameSpeedPercent( void )
 {
+	if ( parentSkirmishGameOptions == NULL )
+		return ClampPlayerGameSpeedPercent( TheSkirmishGameInfo->getGameSpeedPercent() );
 	GameWindow *combo = gameSpeedComboBox();
 	Int selected = -1;
 	if ( combo )
@@ -484,10 +512,11 @@ static Int chosenGameSpeedPercent( void )
 
 static void populateGameSpeedComboBox( Int percent )
 {
-	GameWindow *combo = gameSpeedComboBox();
+	percent = ClampPlayerGameSpeedPercent( percent );
+	TheSkirmishGameInfo->setGameSpeedPercent( percent );
+	GameWindow *combo = parentSkirmishGameOptions ? gameSpeedComboBox() : NULL;
 	if ( combo == NULL )
 		return;
-	percent = ClampPlayerGameSpeedPercent( percent );
 	GadgetComboBoxReset( combo );
 	const Color color = GameMakeColor( 255, 255, 255, 255 );
 	for ( Int i = 0; i < PLAYER_GAME_SPEED_COUNT; ++i )
@@ -530,6 +559,61 @@ SkirmishPreferences::SkirmishPreferences( void )
 
 SkirmishPreferences::~SkirmishPreferences()
 {
+}
+
+AsciiString SkirmishPreferences::slotListKey( Int hostMode )
+{
+	switch (hostMode)
+	{
+		case HOST_MODE_DIRECT_STRIKE:	return "DirectStrikeSlotList";
+		case HOST_MODE_APOCALYPSE:		return "ApocalypseSlotList";
+		case HOST_MODE_AOD:						return "AodSlotList";
+		case HOST_MODE_KOTH:					return "KothSlotList";
+		case HOST_MODE_DEATHMATCH:		return "DeathmatchSlotList";
+		default:											return "SlotList";
+	}
+}
+
+static Bool isModeNamed = FALSE;
+
+void SkirmishRoomSetMode( Int mode )
+{
+	isModeNamed = TRUE;
+	skirmishDirectStrike = mode == HOST_MODE_DIRECT_STRIKE;
+	skirmishApocalypse = mode == HOST_MODE_APOCALYPSE;
+	skirmishAod = mode == HOST_MODE_AOD;
+	skirmishKoth = mode == HOST_MODE_KOTH;
+	skirmishDeathmatch = mode == HOST_MODE_DEATHMATCH;
+}
+
+Int SkirmishRoomMode( void )
+{
+	return skirmishDirectStrike ? HOST_MODE_DIRECT_STRIKE : skirmishApocalypse ? HOST_MODE_APOCALYPSE : skirmishAod ? HOST_MODE_AOD
+		: skirmishKoth ? HOST_MODE_KOTH : skirmishDeathmatch ? HOST_MODE_DEATHMATCH : HOST_MODE_CLASSIC;
+}
+
+Int SkirmishPreferences::getLastMode( void ) const
+{
+	return getInt( "Mode", HOST_MODE_CLASSIC );
+}
+
+Int SkirmishPreferences::getLastPlayed( void ) const
+{
+	return getInt( "LastPlayed", 0 );
+}
+
+void SkirmishPreferences::notePlayed( void )
+{
+	SkirmishPreferences prefs;
+	prefs.setInt( "LastPlayed", (Int)time( NULL ) );
+	prefs.UserPreferences::write();
+}
+
+void SkirmishPreferences::noteUserName( const UnicodeString &name )
+{
+	SkirmishPreferences prefs;
+	prefs.setAsciiString( "UserName", UnicodeStringToQuotedPrintable( name ) );
+	prefs.UserPreferences::write();
 }
 
 AsciiString SkirmishPreferences::getSlotList(void)
@@ -695,6 +779,7 @@ Bool SkirmishPreferences::write(void)
 
 	(*this)["PlayerTemplate"] = PlayerTemplatePreference(TheSkirmishGameInfo->getConstSlot(0)->getPlayerTemplate());
 	(*this)["UserName"] = UnicodeStringToQuotedPrintable(TheSkirmishGameInfo->getConstSlot(0)->getName());
+	setInt( "Mode", SkirmishRoomMode() );
 
 	// a Direct Strike room keeps its seats apart and leaves the classic room's map and rules alone
 	if (skirmishDirectStrike)
@@ -790,6 +875,7 @@ void reallyDoStart( void )
   // no room offers Hidden Map since 2026-11-25, whatever an old preference or slot list left on the game
   TheSkirmishGameInfo->setStartShrouded( FALSE );
   TheSkirmishGameInfo->startGame(0);
+	SkirmishPreferences::notePlayed();
 
 		Bool isSkirmish = TRUE;
 	const MapMetaData *md = TheMapCache->findMap(TheSkirmishGameInfo->getMap());
@@ -948,6 +1034,15 @@ static void startPressed(void)
 	}
 
 }//void startPressed(void)
+
+void SkirmishRoomStart( void )
+{
+	if (buttonPushed)
+		return;
+	buttonPushed = TRUE;
+	SkirmishRoomKeep();
+	startPressed();
+}
 
 /////////////////////////////////////////////////////
 // MapSelectorTooltip - shows tooltips for the tech buildings 
@@ -1598,7 +1693,7 @@ static void handleUnitLimitSelection()
 }
 
 // The seat table ------------------------------------------------------------------------------
-// The layout has sixteen rows (lobbyroom_layout.py) and the room seats MAX_SLOTS. The room look in
+// The phone's layout has sixteen rows and the room seats MAX_SLOTS. The room look in
 // GUIUtil.cpp orders the seats by team and says which seats its window shows (bindSkirmishSeats);
 // the first row is always the local player's, wherever it stands, and the others take the shown
 // seats in order. The seat arrays above stay indexed by seat, as every slot loop and the GUIUtil
@@ -2081,20 +2176,11 @@ void updateSkirmishGameOptions( void )
     PopulateStartingCashComboBox( comboBoxStartingCash, TheSkirmishGameInfo );
 }
 
-//-------------------------------------------------------------------------------------------------
-/** Initialize the Skirmish Game Options Menu */
-//-------------------------------------------------------------------------------------------------
-void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
+/// an empty game, in the mode he played last where nobody named one
+static void openGame( void )
 {
-	if (TheGameEngine->getQuitting())
-		return;
-
-	stillNeedsToSetOptions = FALSE;
-
-	comboBoxGameSpeedID = TheNameKeyGenerator->nameToKey( AsciiString( "SkirmishGameOptionsMenu.wnd:ComboBoxGameSpeed" ) );
-	
-	sandboxOk = FALSE;
-  doUpdateSlotList = FALSE;
+	if ( !isModeNamed )
+		SkirmishRoomSetMode( SkirmishPreferences().getLastMode() );
   if( !TheSkirmishGameInfo )
 	{
     TheSkirmishGameInfo = NEW SkirmishGameInfo;
@@ -2115,12 +2201,11 @@ void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
 	TheSkirmishGameInfo->setLocalIP(localIP);
 
   TheSkirmishGameInfo->enterGame();
+}
 
-  EnableSlotListUpdates(FALSE);
-	//initialize the gadgets
-	InitSkirmishGameGadgets();
-  EnableSlotListUpdates(TRUE);
-
+/// that game as he left it in this mode
+static void readGame( void )
+{
   SkirmishPreferences prefs;
   GameSlot gSlot;
   gSlot.setName(prefs.getUserName());
@@ -2138,12 +2223,7 @@ void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
 		gSlot.setState(SLOT_EASY_AI);
 	TheSkirmishGameInfo->setSlot(1, gSlot);
 
-	ParseAsciiStringToGameInfo(TheSkirmishGameInfo,
-		skirmishDirectStrike ? prefs.getAsciiString("DirectStrikeSlotList", AsciiString::TheEmptyString)
-		: skirmishApocalypse ? prefs.getAsciiString("ApocalypseSlotList", AsciiString::TheEmptyString)
-		: skirmishAod ? prefs.getAsciiString("AodSlotList", AsciiString::TheEmptyString)
-		: skirmishKoth ? prefs.getAsciiString("KothSlotList", AsciiString::TheEmptyString)
-		: skirmishDeathmatch ? prefs.getAsciiString("DeathmatchSlotList", AsciiString::TheEmptyString) : prefs.getSlotList());
+	ParseAsciiStringToGameInfo(TheSkirmishGameInfo, prefs.getAsciiString( SkirmishPreferences::slotListKey( SkirmishRoomMode() ), AsciiString::TheEmptyString ));
 	// -seed repeats a match set up here too, as it does -autoskirmish's (GameEngine.cpp): the same match from the
 	// same choices
 	TheSkirmishGameInfo->setSeed((TheGlobalData->m_fixedSeed >= 0) ? TheGlobalData->m_fixedSeed : Clock_Milliseconds_Coarse());
@@ -2220,21 +2300,54 @@ void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
 		TheSkirmishGameInfo->setMapSize(md->m_filesize);
 	}
 
-	AsciiString lowerMap = prefs.getPreferredMap();
-	lowerMap.toLower();
-	std::map<AsciiString, MapMetaData>::iterator it = TheMapCache->find(lowerMap);
-	if (it != TheMapCache->end())
-	{
-    GadgetStaticTextSetText(textEntryMapDisplay, it->second.m_displayName);
-  }
-
-	skirmishPositionStartSpots();
-	//updateSkirmishGameOptions();
-	//initSkirmishGameOptions();
-
-	// the game speed combo, which a stock layout does not have (chosenGameSpeedPercent)
-	// a Direct Strike room opens at 1.0x and its lobby's speed chip picks on this hidden box
+	// a Direct Strike room opens at 1.0x and the phone's speed chip picks on its hidden box
 	populateGameSpeedComboBox( skirmishDirectStrike ? (Int)RETAIL_GAME_SPEED_PERCENT : prefs.getInt( "GameSpeed", PLAYER_GAME_SPEED_PERCENT_DEFAULT ) );
+	buttonPushed = FALSE;
+}
+
+void SkirmishRoomOpen( void )
+{
+	openGame();
+	readGame();
+}
+
+void SkirmishRoomKeep( void )
+{
+	SkirmishPreferences prefs;
+	prefs.write();
+}
+
+void SkirmishRoomLeave( void )
+{
+	if (TheGameInfo == TheSkirmishGameInfo)
+		TheGameInfo = NULL;	// or it is left pointing at freed memory
+	delete TheSkirmishGameInfo;
+	TheSkirmishGameInfo = NULL;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Initialize the Skirmish Game Options Menu */
+//-------------------------------------------------------------------------------------------------
+void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
+{
+	if (TheGameEngine->getQuitting())
+		return;
+
+	stillNeedsToSetOptions = FALSE;
+
+	comboBoxGameSpeedID = TheNameKeyGenerator->nameToKey( AsciiString( "SkirmishGameOptionsMenu.wnd:ComboBoxGameSpeed" ) );
+
+	sandboxOk = FALSE;
+  doUpdateSlotList = FALSE;
+	openGame();
+
+  EnableSlotListUpdates(FALSE);
+	//initialize the gadgets
+	InitSkirmishGameGadgets();
+  EnableSlotListUpdates(TRUE);
+
+	readGame();
+	skirmishPositionStartSpots();
 	buttonStart->winSetText(TheGameText->fetch("GUI:Start"));
 	/* hey, for now we're also going to disable the map select button until it doesn't crash */
 	//buttonSelectMap->winEnable( FALSE );
@@ -2266,7 +2379,6 @@ void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
 	GameWindow *win = TheWindowManager->winGetWindowFromId(NULL, TheNameKeyGenerator->nameToKey("SkirmishGameOptionsMenu.wnd:SubParent"));
 	if(win)
 		win->winHide(TRUE);
-	buttonPushed = FALSE;
 }// void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
 
 //-------------------------------------------------------------------------------------------------
@@ -2584,9 +2696,9 @@ WindowMsgHandledType SkirmishGameOptionsMenuSystem( GameWindow *window, Unsigned
 				if ( presetPopover && selectedCustomPreset >= 0 && ( controlID == presetSaveID || controlID == presetClearID ) )
 				{
 					if ( controlID == presetSaveID )
-						saveCustomPreset( selectedCustomPreset );
+						SkirmishPresetSave( selectedCustomPreset );
 					else
-						clearCustomPreset( selectedCustomPreset );
+						SkirmishPresetClear( selectedCustomPreset );
 					fillPresetList();
 					selectedCustomPreset = -1;
 					showCustomButtons();
@@ -2608,8 +2720,7 @@ WindowMsgHandledType SkirmishGameOptionsMenuSystem( GameWindow *window, Unsigned
 				if ( controlID == buttonExitID )
 				{
 					buttonPushed = TRUE;
-          SkirmishPreferences prefs;
-          prefs.write();
+					SkirmishRoomKeep();
 					if( skirmishMapSelectLayout )
 						{
 							skirmishMapSelectLayout->destroyWindows();
@@ -2617,10 +2728,7 @@ WindowMsgHandledType SkirmishGameOptionsMenuSystem( GameWindow *window, Unsigned
 							skirmishMapSelectLayout = NULL;
 						}
 					TheShell->pop();
-          if (TheGameInfo == TheSkirmishGameInfo)
-            TheGameInfo = NULL;	// or it is left pointing at freed memory
-          delete TheSkirmishGameInfo;
-          TheSkirmishGameInfo = NULL;
+					SkirmishRoomLeave();
 
 				} //if ( controlID == buttonBack )
 //				else if ( controlID == buttonResetFPSID )
@@ -2640,12 +2748,7 @@ WindowMsgHandledType SkirmishGameOptionsMenuSystem( GameWindow *window, Unsigned
 
 				}
 				else if ( controlID == buttonStartID )
-				{
-					buttonPushed = TRUE;
-          SkirmishPreferences prefs;
-          prefs.write();
-					startPressed();
-				}
+					SkirmishRoomStart();
 				else if ( controlID == buttonResetID )
 				{
 					SkirmishBattleHonors stats;
@@ -2748,35 +2851,29 @@ WindowMsgHandledType SkirmishGameOptionsMenuSystem( GameWindow *window, Unsigned
 				break;
 			const Int preset = (Int)(intptr_t)GadgetListBoxGetItemData( presetList, (Int)mData2 );
 			Bool loaded = FALSE;
-			if ( preset >= CUSTOM_PRESET_ROW && preset < CUSTOM_PRESET_ROW + CUSTOM_PRESETS )
+			if ( preset >= CUSTOM_PRESET_ROW && preset < CUSTOM_PRESET_ROW + SKIRMISH_OWN_PRESETS )
 			{
 				// an empty slot takes the room at once; a saved one is picked, and a double click loads it
 				const Int slot = preset - CUSTOM_PRESET_ROW;
-				UserPreferences pref;
-				pref.load( theCustomPresetFile );
 				selectedCustomPreset = slot;
-				if ( customPresetPlayers( pref, slot ) == 0 )
+				if ( SkirmishPresetPlayers( slot ) == 0 )
 				{
-					saveCustomPreset( slot );
+					SkirmishPresetSave( slot );
 					fillPresetList();
 					selectedCustomPreset = -1;
 				}
 				else if ( msg == GLM_DOUBLE_CLICKED )
-					loaded = loadCustomPreset( slot );
+					loaded = SkirmishPresetLoad( slot );
 				showCustomButtons();
 				if ( !loaded )
 					break;
 			}
 			else if ( preset >= 0 && preset < LobbyPresetCount() && msg == GLM_SELECTED )
-				loaded = LobbyApplyPreset( TheSkirmishGameInfo, LobbyPresetAt( preset ) );
+				loaded = SkirmishPresetApply( LobbyPresetAt( preset ) );
 			if ( !loaded )
 				break;
-			// the room repaints and fits its map to the new seats: a map that holds them stays, one with
-			// too few start spots takes a generated one
 			showPresets( FALSE );
 			sandboxOk = FALSE;
-			if ( !GenerateMapForCrowdedRoom( TheSkirmishGameInfo, TRUE ) )
-				FitRandomMapToRoom( TheSkirmishGameInfo );
 			skirmishPositionStartSpots();
 			scrollSeats( 0, TRUE );
 			break;
@@ -2802,6 +2899,87 @@ WindowMsgHandledType SkirmishGameOptionsMenuSystem( GameWindow *window, Unsigned
 	return MSG_HANDLED;
 }
 
+static void addHonor( std::vector<SkirmishHonor> &honors, const char *image, Bool isHeld, Int honor, Int extra = 0 )
+{
+	const SkirmishHonor entry = { TheMappedImageCollection->findImageByName( image ), isHeld, honor, extra };
+	honors.push_back( entry );
+}
+
+/// one of three metals by the hardest level it was won at, the lowest one grey without any
+static void addTieredHonor( std::vector<SkirmishHonor> &honors, const char *gold, const char *silver, const char *bronze, Bool onHard, Bool onNormal, Bool onEasy, Int honor )
+{
+	addHonor( honors, onHard ? gold : onNormal ? silver : bronze, onHard || onNormal || onEasy, honor );
+}
+
+struct HonorMark
+{
+	Int least;
+	const char *image;
+};
+
+/// the highest mark he reached, the lowest one grey under it.  The marks go downwards
+static void addCountedHonor( std::vector<SkirmishHonor> &honors, const std::vector<HonorMark> &marks, Int reached, Int honor )
+{
+	size_t mark = 0;
+	while ( mark + 1 < marks.size() && reached < marks[ mark ].least )
+		++mark;
+	addHonor( honors, marks[ mark ].image, reached >= marks[ mark ].least, honor, reached );
+}
+
+std::vector<SkirmishHonor> SkirmishHonors( const SkirmishBattleHonors &stats )
+{
+	std::vector<SkirmishHonor> honors;
+	const Int mask = stats.getHonors();
+	addTieredHonor( honors, "ChinaCampaign_G", "ChinaCampaign_S", "ChinaCampaign_B", stats.getCHINACampaignComplete( DIFFICULTY_HARD ),
+		stats.getCHINACampaignComplete( DIFFICULTY_NORMAL ), stats.getCHINACampaignComplete( DIFFICULTY_EASY ) || ( mask & BATTLE_HONOR_CAMPAIGN_CHINA ), BATTLE_HONOR_CAMPAIGN_CHINA );
+	addTieredHonor( honors, "GLACampaign_G", "GLACampaign_S", "GLACampaign_B", stats.getGLACampaignComplete( DIFFICULTY_HARD ),
+		stats.getGLACampaignComplete( DIFFICULTY_NORMAL ), stats.getGLACampaignComplete( DIFFICULTY_EASY ) || ( mask & BATTLE_HONOR_CAMPAIGN_GLA ), BATTLE_HONOR_CAMPAIGN_GLA );
+	addTieredHonor( honors, "USACampaign_G", "USACampaign_S", "USACampaign_B", stats.getUSACampaignComplete( DIFFICULTY_HARD ),
+		stats.getUSACampaignComplete( DIFFICULTY_NORMAL ), stats.getUSACampaignComplete( DIFFICULTY_EASY ) || ( mask & BATTLE_HONOR_CAMPAIGN_USA ), BATTLE_HONOR_CAMPAIGN_USA );
+
+	const auto wonAnyChallenge = [ &stats ]( GameDifficulty difficulty )
+	{
+		for ( Int general = 0; general < MAX_GLOBAL_GENERAL_TYPES; ++general )
+			if ( stats.getChallengeCampaignComplete( general, difficulty ) )
+				return true;
+		return false;
+	};
+	addTieredHonor( honors, "Challenge_Gold", "Challenge_Silver", "Challenge_Bronz", wonAnyChallenge( DIFFICULTY_HARD ), wonAnyChallenge( DIFFICULTY_NORMAL ),
+		wonAnyChallenge( DIFFICULTY_EASY ), BATTLE_HONOR_CHALLENGE_MODE );
+	addHonor( honors, "HonorAirWing", ( mask & BATTLE_HONOR_AIR_WING ) != 0, BATTLE_HONOR_AIR_WING );
+	addHonor( honors, "HonorBattleTank", ( mask & BATTLE_HONOR_BATTLE_TANK ) != 0, BATTLE_HONOR_BATTLE_TANK );
+
+	// every official map won, and against how many of the hardest
+	Bool onEasy = TRUE, onMedium = TRUE, onBrutal = TRUE, inFullRooms = TRUE;
+	for ( MapCache::const_iterator it = TheMapCache->begin(); it != TheMapCache->end(); ++it )
+	{
+		if ( !it->second.m_isOfficial || !it->second.m_isMultiplayer )
+			continue;
+		const Int beaten = stats.getEnduranceMedal( it->first, SLOT_BRUTAL_AI );
+		const Bool brutal = beaten != 0, medium = brutal || stats.getEnduranceMedal( it->first, SLOT_MED_AI ) != 0;
+		onBrutal = onBrutal && brutal;
+		onMedium = onMedium && medium;
+		onEasy = onEasy && ( medium || stats.getEnduranceMedal( it->first, SLOT_EASY_AI ) != 0 );
+		inFullRooms = inFullRooms && beaten >= it->second.m_numPlayers - 1;
+	}
+	addTieredHonor( honors, "Endurance_G", "Endurance_S", "Endurance_B", onBrutal, onMedium, onEasy, BATTLE_HONOR_ENDURANCE );
+	addHonor( honors, "Apocalypse", ( mask & BATTLE_HONOR_APOCALYPSE ) != 0, BATTLE_HONOR_APOCALYPSE );
+	if ( mask & BATTLE_HONOR_BLITZ5 )
+		addHonor( honors, "HonorBlitz5", TRUE, BATTLE_HONOR_BLITZ5 );
+	else
+		addHonor( honors, "HonorBlitz10", ( mask & BATTLE_HONOR_BLITZ10 ) != 0, BATTLE_HONOR_BLITZ10 );
+	addCountedHonor( honors, { { 1000, "HonorStreak_1000" }, { 500, "HonorStreak_500" }, { 100, "HonorStreak_100" }, { 25, "HonorStreak_G" }, { 10, "HonorStreak_S" }, { 3, "HonorStreak_B" } },
+		stats.getBestWinStreak(), BATTLE_HONOR_STREAK );
+	addCountedHonor( honors, { { 10000, "Domination_10000" }, { 1000, "Domination_1000" }, { 500, "Domination_500" }, { 100, "Domination_100" } }, stats.getWins(), BATTLE_HONOR_DOMINATION );
+	addHonor( honors, "Ultimate", inFullRooms, BATTLE_HONOR_ULTIMATE );
+
+	UnsignedInt isPreorder = 0;
+	GetUnsignedIntFromRegistry( "", "Preorder", isPreorder );
+	if ( isPreorder != 0 )
+		addHonor( honors, "OfficersClub", TRUE, BATTLE_HONOR_OFFICERSCLUB );
+	return honors;
+}
+
 void populateSkirmishBattleHonors(void)
 {
 	GameWindow *list = TheWindowManager->winGetWindowFromId(NULL, NAMEKEY("SkirmishGameOptionsMenu.wnd:ListboxInfo"));
@@ -2814,7 +2992,6 @@ void populateSkirmishBattleHonors(void)
 	GadgetListBoxReset( list );
 	Int column = 0;
 	Int row = 0;
-	Int honors = stats.getHonors();
 
 	UnicodeString uStr;
 	GameWindow *streakWindow = TheWindowManager->winGetWindowFromId( NULL, NAMEKEY("SkirmishGameOptionsMenu.wnd:StaticTextStreakValue") );
@@ -2842,343 +3019,20 @@ void populateSkirmishBattleHonors(void)
 		GadgetStaticTextSetText(lossesWindow, uStr);
 	}
 
+	// two rows of them, each under a narrow one of nothing
+	enum { FIRST_ROW_HONORS = 6 };
 	ResetBattleHonorInsertion();
 	GadgetListBoxAddEntryImage(list, NULL, 0, 0, 10, 10, TRUE, GameMakeColor(255,255,255,255));
-	
-	// FIRST ROW OF HONORS
-	row = 1; column = 0;
-
-	// TEST FOR CHINA CAMPAIGN HONOR (GOLD, SILVER, BRONZE or GREYED OUT)
-	if (stats.getCHINACampaignComplete(DIFFICULTY_HARD))
+	row = 1;
+	const std::vector<SkirmishHonor> honors = SkirmishHonors(stats);
+	for (size_t i = 0; i < honors.size(); ++i)
 	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("ChinaCampaign_G"), TRUE,
-			BATTLE_HONOR_CAMPAIGN_CHINA, row, column);
-	} 
-	else if (stats.getCHINACampaignComplete(DIFFICULTY_NORMAL))
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("ChinaCampaign_S"), TRUE,
-			BATTLE_HONOR_CAMPAIGN_CHINA, row, column);
-	}
-	else if (stats.getCHINACampaignComplete(DIFFICULTY_EASY))
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("ChinaCampaign_B"), TRUE,
-			BATTLE_HONOR_CAMPAIGN_CHINA, row, column);
-	}
-	else
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("ChinaCampaign_B"), (honors & BATTLE_HONOR_CAMPAIGN_CHINA),
-			BATTLE_HONOR_CAMPAIGN_CHINA, row, column);
-	}
-
-	// TEST FOR GLA CAMPAIGN HONOR (GOLD, SILVER, BRONZE or GREYED OUT)
-	if (stats.getGLACampaignComplete(DIFFICULTY_HARD))
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("GLACampaign_G"), TRUE,
-			BATTLE_HONOR_CAMPAIGN_GLA, row, column);
-	} 
-	else if (stats.getGLACampaignComplete(DIFFICULTY_NORMAL))
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("GLACampaign_S"), TRUE,
-			BATTLE_HONOR_CAMPAIGN_GLA, row, column);
-	}
-	else if (stats.getGLACampaignComplete(DIFFICULTY_EASY))
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("GLACampaign_B"), TRUE,
-			BATTLE_HONOR_CAMPAIGN_GLA, row, column);
-	}
-	else
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("GLACampaign_B"), (honors & BATTLE_HONOR_CAMPAIGN_GLA),
-			BATTLE_HONOR_CAMPAIGN_GLA, row, column);
-	}
-
-	// TEST FOR GLA CAMPAIGN HONOR (GOLD, SILVER, BRONZE or GREYED OUT)
-	if (stats.getUSACampaignComplete(DIFFICULTY_HARD))
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("USACampaign_G"), TRUE,
-			BATTLE_HONOR_CAMPAIGN_USA, row, column);
-	} 
-	else if (stats.getUSACampaignComplete(DIFFICULTY_NORMAL))
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("USACampaign_S"), TRUE,
-			BATTLE_HONOR_CAMPAIGN_USA, row, column);
-	}
-	else if (stats.getUSACampaignComplete(DIFFICULTY_EASY))
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("USACampaign_B"), TRUE,
-			BATTLE_HONOR_CAMPAIGN_USA, row, column);
-	}
-	else
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("USACampaign_B"), (honors & BATTLE_HONOR_CAMPAIGN_USA),
-			BATTLE_HONOR_CAMPAIGN_USA, row, column);
-	}
-
-	// TEST FOR GENERALS CHALLENGE HONOR (GOLD, SILVER, BRONZE or GREYED OUT)
-	Bool completedOnHard		= FALSE;
-	Bool completedOnNormal	= FALSE;
-	Bool completedOnEasy		= FALSE;
-	for (int i = 0; i < MAX_GLOBAL_GENERAL_TYPES; ++i)
-	{
-		if (stats.getChallengeCampaignComplete(i, DIFFICULTY_HARD))
-			completedOnHard = TRUE;
-
-		if (stats.getChallengeCampaignComplete(i, DIFFICULTY_NORMAL))
-			completedOnNormal = TRUE;
-
-		if (stats.getChallengeCampaignComplete(i, DIFFICULTY_EASY))
-			completedOnEasy = TRUE;
-	}
-
-	if (completedOnHard)
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("Challenge_Gold"), TRUE,
-			BATTLE_HONOR_CHALLENGE_MODE, row, column);
-	} 
-	else if (completedOnNormal)
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("Challenge_Silver"), TRUE,
-			BATTLE_HONOR_CHALLENGE_MODE, row, column);
-	}
-	else if (completedOnEasy)
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("Challenge_Bronz"), TRUE,
-			BATTLE_HONOR_CHALLENGE_MODE, row, column);
-	}
-	else
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("Challenge_Bronz"), FALSE,
-			BATTLE_HONOR_CHALLENGE_MODE, row, column);
-	}
-
-	// TEST FOR AIR WING HONOR
-	InsertBattleHonor(list, TheMappedImageCollection->findImageByName("HonorAirWing"), (honors & BATTLE_HONOR_AIR_WING),
-		BATTLE_HONOR_AIR_WING, row, column);
-
-	// TEST FOR BATTLE TANK HONOR
-	InsertBattleHonor(list, TheMappedImageCollection->findImageByName("HonorBattleTank"), (honors & BATTLE_HONOR_BATTLE_TANK),
-		BATTLE_HONOR_BATTLE_TANK, row, column);
-	GadgetListBoxAddEntryImage(list, NULL, 2, 0, 10, 10, TRUE, GameMakeColor(255,255,255,255));
-
-	// NEXT ROW OF HONORS
-	row = 3; column = 0;
-
-	// TEST FOR ENDURANCE HONOR (GOLD, SILVER, BRONZE or GREYED OUT)
-	MapCache::const_iterator it;
-	Bool missingEasy = FALSE;
-	Bool missingMedium = FALSE;
-	Bool missingBrutal = FALSE;
-	for (it = TheMapCache->begin(); it != TheMapCache->end(); ++it)
-	{
-		if (!it->second.m_isOfficial || !it->second.m_isMultiplayer)
-			continue;
-
-		Bool easy = TRUE;
-		Bool med = TRUE;
-		Bool hard = TRUE;
-		if (stats.getEnduranceMedal(it->first, SLOT_EASY_AI) == 0)
-			easy = FALSE;
-		if (stats.getEnduranceMedal(it->first, SLOT_MED_AI) == 0)
-			med = FALSE;
-		if (stats.getEnduranceMedal(it->first, SLOT_BRUTAL_AI) == 0)
-			hard = FALSE;
-
-		if (!easy && !med && !hard)
-			missingEasy = TRUE;
-
-		if (!med && !hard)
-			missingMedium = TRUE;
-
-		if (!hard)
-			missingBrutal = TRUE;
-	}
-	if (!missingBrutal)
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("Endurance_G"), TRUE,
-			BATTLE_HONOR_ENDURANCE, row, column);
-	}
-	else if (!missingMedium)
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("Endurance_S"), TRUE,
-			BATTLE_HONOR_ENDURANCE, row, column);
-	}
-	else if (!missingEasy)
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("Endurance_B"), TRUE,
-			BATTLE_HONOR_ENDURANCE, row, column);
-	}
-	else
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("Endurance_B"), FALSE,
-			BATTLE_HONOR_ENDURANCE, row, column);
-	}
-
-	// TEST FOR APOCALYPSE HONOR
-	InsertBattleHonor(list, TheMappedImageCollection->findImageByName("Apocalypse"), (honors & BATTLE_HONOR_APOCALYPSE),
-		BATTLE_HONOR_APOCALYPSE, row, column);
-
-	// TEST FOR BLITZ HONOR
-	if (honors & BATTLE_HONOR_BLITZ5)
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("HonorBlitz5"), TRUE,
-			BATTLE_HONOR_BLITZ5, row, column);
-	}
-	else if (honors & BATTLE_HONOR_BLITZ10)
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("HonorBlitz10"), TRUE,
-			BATTLE_HONOR_BLITZ10, row, column);
-	}
-	else
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("HonorBlitz10"), FALSE,
-			BATTLE_HONOR_BLITZ10, row, column);
-	}
-
-	// TEST FOR STREAK HONOR
-	Int streak = stats.getBestWinStreak();
-	uStr.format(u"%10d", streak);
-	if (streak >= 1000)
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("HonorStreak_1000"), TRUE,
-			BATTLE_HONOR_STREAK, row, column, uStr, streak);
-	}
-	else if (streak >= 500)
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("HonorStreak_500"), TRUE,
-			BATTLE_HONOR_STREAK, row, column, uStr, streak);
-	}
-	else if (streak >= 100)
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("HonorStreak_100"), TRUE,
-			BATTLE_HONOR_STREAK, row, column, uStr, streak);
-	}
-	else if (streak >= 25)
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("HonorStreak_G"), TRUE,
-			BATTLE_HONOR_STREAK, row, column, uStr, streak);
-	}
-	else if (streak >= 10)
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("HonorStreak_S"), TRUE,
-			BATTLE_HONOR_STREAK, row, column, uStr, streak);
-	}
-	else if (streak >= 3)
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("HonorStreak_B"), TRUE,
-			BATTLE_HONOR_STREAK, row, column, uStr, streak);
-	}
-	else
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("HonorStreak_B"), FALSE,
-			BATTLE_HONOR_STREAK, row, column, uStr, streak);
-	}
-
-	// TEST FOR DOMINATION HONOR
-	Int totalWins = stats.getWins();
-	uStr.format(u"%10d", totalWins);
-	if (totalWins >= 10000)
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("Domination_10000"), TRUE,
-			BATTLE_HONOR_DOMINATION, row, column, uStr, totalWins);
-	}
-	else if (totalWins >= 1000)
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("Domination_1000"), TRUE,
-			BATTLE_HONOR_DOMINATION, row, column, uStr, totalWins);
-	}
-	else if (totalWins >= 500)
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("Domination_500"), TRUE,
-			BATTLE_HONOR_DOMINATION, row, column, uStr, totalWins);
-	}
-	else if (totalWins >= 100)
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("Domination_100"), TRUE,
-			BATTLE_HONOR_DOMINATION, row, column, uStr, totalWins);
-	}
-	else
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("Domination_100"), FALSE,
-			BATTLE_HONOR_DOMINATION, row, column, uStr, totalWins);
-	}
-
-	// TEST FOR ULTIMATE HONOR
-	Bool perfect = TRUE;
-	for (it = TheMapCache->begin(); it != TheMapCache->end(); ++it)
-	{
-		if (!it->second.m_isOfficial || !it->second.m_isMultiplayer)
-			continue;
-	
-		Int totalOpponentSlots = it->second.m_numPlayers - 1;
-		Int numBrutalOpponentsBeaten = stats.getEnduranceMedal(it->first, SLOT_BRUTAL_AI);
-		if (numBrutalOpponentsBeaten < totalOpponentSlots)
+		if (i == FIRST_ROW_HONORS)
 		{
-			perfect = FALSE;
-			break;
+			GadgetListBoxAddEntryImage(list, NULL, 2, 0, 10, 10, TRUE, GameMakeColor(255,255,255,255));
+			row = 3;
+			column = 0;
 		}
-	}
-	InsertBattleHonor(list, TheMappedImageCollection->findImageByName("Ultimate"), perfect,
-		BATTLE_HONOR_ULTIMATE, row, column);
-
-	// TEST FOR CHALLENGE HONOR
-
-	/*
-	InsertBattleHonor(list, TheMappedImageCollection->findImageByName("Loyalty_USA"), (honors & BATTLE_HONOR_LOYALTY_USA),
-		BATTLE_HONOR_LOYALTY_USA, row, column);
-	InsertBattleHonor(list, TheMappedImageCollection->findImageByName("Loyalty_China"), (honors & BATTLE_HONOR_LOYALTY_CHINA),
-		BATTLE_HONOR_LOYALTY_CHINA, row, column);
-	InsertBattleHonor(list, TheMappedImageCollection->findImageByName("Loyalty_GLA"), (honors & BATTLE_HONOR_LOYALTY_GLA),
-		BATTLE_HONOR_LOYALTY_GLA, row, column);
-	*/
-
-	/*
-	if(BitTest(challenge, BH_CHALLENGE_MASK_7))
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("HonorChallenge7"), TRUE,
-			BATTLE_HONOR_CHALLENGE, row, column);
-	}
-	else if (BitTest(challenge, BH_CHALLENGE_MASK_6))
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("HonorChallenge6"), TRUE,
-			BATTLE_HONOR_CHALLENGE, row, column);
-	}
-	else if (BitTest(challenge, BH_CHALLENGE_MASK_5))
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("HonorChallenge5"), TRUE,
-			BATTLE_HONOR_CHALLENGE, row, column);
-	}
-	else if (BitTest(challenge, BH_CHALLENGE_MASK_4))
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("HonorChallenge4"), TRUE,
-			BATTLE_HONOR_CHALLENGE, row, column);
-	}
-	else if (BitTest(challenge, BH_CHALLENGE_MASK_3))
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("HonorChallenge3"), TRUE,
-			BATTLE_HONOR_CHALLENGE, row, column);
-	}
-	else if (BitTest(challenge, BH_CHALLENGE_MASK_2))
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("HonorChallenge2"), TRUE,
-			BATTLE_HONOR_CHALLENGE, row, column);
-	}
-	else if (BitTest(challenge, BH_CHALLENGE_MASK_1))
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("HonorChallenge1"), TRUE,
-			BATTLE_HONOR_CHALLENGE, row, column);
-	}
-	else
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("HonorChallenge1"), FALSE,
-			BATTLE_HONOR_CHALLENGE, row, column);
-	}
-	*/
-
-	UnsignedInt isPreorder = 0;
-	GetUnsignedIntFromRegistry("", "Preorder", isPreorder);
-	if (isPreorder != 0)
-	{
-		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("OfficersClub"), TRUE,
-			BATTLE_HONOR_OFFICERSCLUB, row, column);
+		InsertBattleHonor(list, honors[i].image, honors[i].isHeld, honors[i].honor, row, column, UnicodeString::TheEmptyString, honors[i].extra);
 	}
 }

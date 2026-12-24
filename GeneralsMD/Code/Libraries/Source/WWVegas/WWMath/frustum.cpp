@@ -47,8 +47,8 @@
  * camera - camera transform, note that the camera looks down the -Z axis                      *
  * vpmin - min corner of the z=-1.0 view plane (not necessarily the near clip plane)           *
  * vpmax - max corner of the z=-1.0 view plane (not necessarily the near clip plane)           *
- * znear - near clip plane (should be negative, negated if it is not)                          *
- * zfar - far clip plane (should be negative, negated if it is not)                            *
+ * znear - near clip plane, its distance with either sign                                      *
+ * zfar - far clip plane, its distance with either sign                                        *
  *                                                                                             *
  * OUTPUT:                                                                                     *
  *                                                                                             *
@@ -73,12 +73,11 @@ void FrustumClass::Init
 	// Store the camera transform
 	CameraTransform = camera;
 
-   // Forward is negative Z in our viewspace coordinate system.
-	// Just flip the sign if the user passed in positive values.
-   if ((znear > 0.0f) && (zfar > 0.0f)) {
-		znear = -znear;
-		zfar = -zfar;
-	}
+	// Forward is negative Z in our viewspace coordinate system, and callers hand the planes over with
+	// either sign.  The corners are scaled by the distance: scaled by a negative Z, x and y turned over
+	// with it, and a view plane off the centre was culled by its own mirror image.
+	znear = WWMath::Fabs(znear);
+	zfar = WWMath::Fabs(zfar);
 
 	// Calculate the corners of the camera frustum.
 	// Generate the camera-space frustum corners by linearly
@@ -95,46 +94,19 @@ void FrustumClass::Init
 	Vector3::Cross_Product(CameraTransform.Get_X_Vector(),CameraTransform.Get_Y_Vector(),&zv);
 
 	//compare correct z-vector with the one in the camera matrix.  If they point in
-	//opposite directions, we have a reflected camera matrix.
-	if (Vector3::Dot_Product(CameraTransform.Get_Z_Vector(),zv) < 0)
-	{	//flip the frustum corners horizontally for a reflected matrix
-	  Corners[1].Set(vpmin.X, vpmax.Y, 1.0);
-	  Corners[5] = Corners[1];
-		Corners[1] *= znear;
-		Corners[5] *= zfar;
-		Corners[0].Set(vpmax.X, vpmax.Y, 1.0);
-		Corners[4] = Corners[0];
-		Corners[0] *= znear;
-		Corners[4] *= zfar;
-		Corners[3].Set(vpmin.X, vpmin.Y, 1.0);
-		Corners[7] = Corners[3];
-		Corners[3] *= znear;
-		Corners[7] *= zfar;
-		Corners[2].Set(vpmax.X, vpmin.Y, 1.0);
-		Corners[6] = Corners[2];
-		Corners[2] *= znear;
-		Corners[6] *= zfar; 
+	//opposite directions, we have a reflected camera matrix and flip the corners horizontally.
+	const bool reflected = Vector3::Dot_Product(CameraTransform.Get_Z_Vector(),zv) < 0;
+	const float left = reflected ? vpmax.X : vpmin.X;
+	const float right = reflected ? vpmin.X : vpmax.X;
+	Corners[0].Set(left, vpmax.Y, -1.0f);
+	Corners[1].Set(right, vpmax.Y, -1.0f);
+	Corners[2].Set(left, vpmin.Y, -1.0f);
+	Corners[3].Set(right, vpmin.Y, -1.0f);
+	for (i = 0; i < 4; i++) {
+		Corners[i + 4] = Corners[i];
+		Corners[i] *= znear;
+		Corners[i + 4] *= zfar;
 	}
-	else
-	{	//normal camera
-		Corners[0].Set(vpmin.X, vpmax.Y, 1.0);
-		Corners[4] = Corners[0];
-		Corners[0] *= znear;
-		Corners[4] *= zfar;
-		Corners[1].Set(vpmax.X, vpmax.Y, 1.0);
-		Corners[5] = Corners[1];
-		Corners[1] *= znear;
-		Corners[5] *= zfar;
-		Corners[2].Set(vpmin.X, vpmin.Y, 1.0);
-		Corners[6] = Corners[2];
-		Corners[2] *= znear;
-		Corners[6] *= zfar;
-		Corners[3].Set(vpmax.X, vpmin.Y, 1.0);
-		Corners[7] = Corners[3];
-		Corners[3] *= znear;
-		Corners[7] *= zfar; 
-	}
-
 
 	// Transform the eight corners of the view frustum from camera space to world space.
 	for (i = 0; i < 8; i++) {
@@ -145,10 +117,10 @@ void FrustumClass::Init
 	// The bounding planes are oriented so that their normals point outward
 	PlaneClass frustum_planes[6];
 	Planes[0].Set(Corners[0], Corners[3], Corners[1]);	// near
-	Planes[1].Set(Corners[0], Corners[5], Corners[4]);	// bottom
-	Planes[2].Set(Corners[0], Corners[6], Corners[2]); // right
-	Planes[3].Set(Corners[2], Corners[7], Corners[3]); // top
-	Planes[4].Set(Corners[1], Corners[7], Corners[5]); // left
+	Planes[1].Set(Corners[0], Corners[5], Corners[4]);	// top
+	Planes[2].Set(Corners[0], Corners[6], Corners[2]); // left
+	Planes[3].Set(Corners[2], Corners[7], Corners[3]); // bottom
+	Planes[4].Set(Corners[1], Corners[7], Corners[5]); // right
 	Planes[5].Set(Corners[4], Corners[7], Corners[6]); // far
 
 	// find the bounding box of the entire frustum (may be used for sloppy quick rejection)

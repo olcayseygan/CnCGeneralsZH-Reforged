@@ -40,8 +40,6 @@ Bool GameSpySendChat(UnicodeString message, Bool isEmote, GameWindow *playerList
 void GameSpyAddText( UnicodeString message, GameSpyColors color = GSCOLOR_DEFAULT );
 
 extern GameWindow *progressTextWindow;				///< Text box on the progress screen
-extern GameWindow *quickmatchTextWindow;			///< Text box on the quickmatch screen
-extern GameWindow *quickmatchTextWindow;			///< Text box on the quickmatch screen
 extern GameWindow *listboxLobbyChat;					///< Chat box on the custom lobby screen
 extern GameWindow *listboxLobbyPlayers;				///< Player box on the custom lobby screen
 extern GameWindow *listboxLobbyGames;					///< Game box on the custom lobby screen

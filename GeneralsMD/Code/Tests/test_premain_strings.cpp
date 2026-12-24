@@ -20,7 +20,7 @@
 	 manager: the real AsciiString.cpp, UnicodeString.cpp and GameMemory.cpp.
 
 	 The engine has such constructors - LogClass objects at file scope (WOLLobbyMenu.cpp,
-	 WOLQuickMatchMenu.cpp, PeerThread.cpp) build an AsciiString - and on macOS the process died in
+	 PeerThread.cpp) build an AsciiString - and on macOS the process died in
 	 one with EXC_BAD_ACCESS: the strings allocate from TheDynamicMemoryAllocator directly, which is
 	 NULL until something starts the memory manager, and on Windows that something is whichever static
 	 constructor happens to call operator new first.  The strings now start it themselves, as operator

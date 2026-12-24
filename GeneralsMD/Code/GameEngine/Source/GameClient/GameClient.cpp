@@ -111,6 +111,7 @@
 #include "GameNetwork/GameSpy/StagingRoomGameInfo.h"
 #include "GameNetwork/NetworkInterface.h"
 #include "GameNetwork/Online/OnlineQueues.h"
+#include "GameNetwork/Online/OnlineUnits.h"
 #include "GameNetwork/Transport.h"
 #ifdef _INTERNAL
 // for occasional debugging...
@@ -832,14 +833,7 @@ static void readAIMatch( Player *me, OnlineAIResult &out )
 			break;
 		}
 	}
-	ScoreKeeper *score = me->getScoreKeeper();
-	out.unitsBuilt = score->getTotalUnitsBuilt();
-	out.unitsLost = score->getTotalUnitsLost();
-	out.unitsKilled = score->getTotalUnitsDestroyed();
-	out.structuresBuilt = score->getTotalBuildingsBuilt();
-	out.structuresLost = score->getTotalBuildingsLost();
-	out.structuresKilled = score->getTotalBuildingsDestroyed();
-	out.moneyEarned = score->getTotalMoneyEarned();
+	out.figures = OnlineMatchFigures( me->getScoreKeeper() );
 }
 
 /** -----------------------------------------------------------------------------------------------
@@ -873,6 +867,7 @@ static void updateOnline( void )
 			{
 				s_aiResult.won = TheVictoryConditions->isLocalAlliedVictory();
 				s_aiResult.endFrame = endFrame;
+				OnlineCountMatchUnits();		// before the result, which takes the match's id with it
 				OnlineSendAIResult( s_aiResult );
 			}
 			else
@@ -930,7 +925,14 @@ static void updateOnline( void )
 	if (!s_reported && TheVictoryConditions && TheVictoryConditions->getEndFrame() > 0)
 	{
 		s_reported = TRUE;
+		OnlineCountMatchUnits();
 		TheGameSpyGame->sendOnlineReport( "endframe" );
+	}
+	else if (!s_reported && !TheGameLogic->isLoadingMap() && TheGameSpyGame->isLocalSideBeaten())
+	{
+		s_reported = TRUE;
+		OnlineCountMatchUnits();
+		TheGameSpyGame->sendOnlineReport( "beaten" );
 	}
 }
 

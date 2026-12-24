@@ -38,6 +38,7 @@
 
 #include "Common/PlayerTemplate.h"
 #include "Common/BattleHonors.h"
+#include "Common/SkirmishBattleHonors.h"
 #include "Common/CustomMatchPreferences.h"
 #include "Common/GameSpyMiscPreferences.h"
 #include "Common/FileSystem.h"
@@ -46,6 +47,7 @@
 #include "GameClient/Mouse.h"
 #include "GameClient/GameText.h"
 #include "GameClient/WindowLayout.h"
+#include "GameClient/GUICallbacks.h"
 #include "GameClient/Gadget.h"
 #include "GameClient/KeyDefs.h"
 #include "GameClient/GameWindowManager.h"
@@ -245,6 +247,11 @@ void SetLookAtPlayer( Int id, AsciiString nick)
 	lookAtPlayerName = nick.str();
 }
 
+Bool OpenLookAtProfile( void )
+{
+	return WOLProfileScreenOpen( lookAtPlayerID, AsciiString( lookAtPlayerName.c_str() ) );
+}
+
 //	BATTLE_HONOR_LADDER_CHAMP		= 0x0000001,
 //	BATTLE_HONOR_STREAK					= 0x0000002,
 //	BATTLE_HONOR_STREAK_5				= 0x0000004,
@@ -296,6 +303,11 @@ void BattleHonorTooltip(GameWindow *window,
 		TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonors") );
 		return;
 	}
+	BattleHonorShowTooltip( battleHonor, extraValue );
+}
+
+void BattleHonorShowTooltip( Int battleHonor, Int extraValue )
+{
 	Real tooltipWidth = 1.5f;
 	if (BitTest(battleHonor, BATTLE_HONOR_NOT_GAINED))
 	{
@@ -447,7 +459,7 @@ void ResetBattleHonorInsertion(void)
 {
 	rowsToSkip = 0;
 }
-void InsertBattleHonor(GameWindow *list, const Image *image, Bool enabled, Int itemData, Int& row, Int& column, UnicodeString text = UnicodeString::TheEmptyString, Int extra = 0)
+void InsertBattleHonor(GameWindow *list, const Image *image, Bool enabled, Int itemData, Int& row, Int& column, UnicodeString text, Int extra)
 {
 	// one scale for both axes.  Taken per axis, a 5120x1440 screen stretched the honor badge 6.4
 	// wide and 2.4 tall and the medal came out an oval.
@@ -853,7 +865,7 @@ void PopulatePlayerInfoWindows( AsciiString parentWindowName )
 			localeID.format("WOL:Locale%2.2d", stats.locale);
 		// -online keeps no locale ("from Unknown" for everybody): the nick alone
 		if (OnlineIsEnabled())
-			uStr.format(u"%hs", TheGameSpyInfo->getLocalName().str());
+			uStr = OnlineNickText(TheGameSpyInfo->getLocalName());
 		else
 			uStr.format(TheGameText->fetch("GUI:PlayerStatistics"), lookAtPlayerName.c_str(), TheGameText->fetch(localeID).str());
 		GadgetStaticTextSetText(win, uStr);
@@ -1086,7 +1098,7 @@ void PopulatePlayerInfoWindows( AsciiString parentWindowName )
 		populateBattleHonors(stats, stats.battleHonors,stats.gamesInRowWithLastGeneral,stats.lastGeneral,stats.challengeMedals, win);
 	}
 
-	// -online, on the hub and Quick Match: the site's numbers over EA's.  The rank line says tier and
+	// -online: the site's numbers over EA's.  The rank line says tier and
 	// rating instead of EA's rank-point title, and the record is the site's.
 	if (OnlineIsEnabled())
 	{
@@ -1320,6 +1332,7 @@ static Int s_cardLaidWidth = 0;
 static Real s_cardScale = 1.0f;
 static Int s_cardFullTop = -1;			///< the card's top and height as the master loaded them, -1 before
 static Int s_cardFullHeight = 0;
+static GameWindow *s_signOut = NULL;		///< SIGN OUT left of Profile on the player's own card over the online home, made in code
 static GameWindow *s_addFriend = NULL;	///< ADD FRIEND left of Profile (package F4), made in code
 static Int s_addFriendState = -1;				///< what it shows: AddFriendState, -1 before
 enum AddFriendState { ADD_FRIEND_HIDDEN, ADD_FRIEND_OFFER, ADD_FRIEND_SENT };
@@ -1524,10 +1537,7 @@ static UnicodeString cardWhere( const AsciiString &nick, const OnlinePlayerInfo 
 		for( Int i = 0; i < MAX_SLOTS && room.isEmpty(); ++i )
 		{
 			GameSpyGameSlot *slot = TheGameSpyGame->getGameSpySlot( i );
-			AsciiString seated;
-			if( slot && slot->isHuman() )
-				seated.translate( slot->getName() );
-			if( seated.isNotEmpty() && seated.compareNoCase( nick ) == 0 )
+			if( slot && slot->isPlayer( nick ) )
 				room = TheGameSpyGame->getGameName();
 		}
 	}
@@ -1640,7 +1650,7 @@ static void fitCard( Bool compact )
 	parent->winSetPosition( x, s_cardFullTop + ( s_cardFullHeight - wanted ) / 2 );
 	parent->winSetSize( width, wanted );
 	card->winSetSize( width, wanted );
-	GameWindow *keys[] = { buttonClose, buttonBuddies, s_addFriend, s_inviteParty };
+	GameWindow *keys[] = { buttonClose, buttonBuddies, s_signOut, s_addFriend, s_inviteParty };
 	for( Int each = 0; each < (Int)ARRAY_SIZE( keys ); each++ )
 	{
 		if( keys[ each ] == NULL )
@@ -1705,8 +1715,7 @@ static void layOutCard( Int width )
 	const Int aiLeft = ratingSummary( aiTier, side, "GUI:OnlineAIRatingLabel", card.hasAIRating ? UIStyle::eloText( card.aiRating ) : none, x1 );
 	const Int ratingsLeft = ratingSummary( ladderTier, side, "GUI:OnlineLadderRatingLabel",
 		card.hasRating ? UIStyle::ladderText( card.shown(), card.hasElo ) : none, aiLeft - at( 40 ) );
-	UnicodeString shown;
-	shown.translate( nick );
+	const UnicodeString shown = OnlineNickText( nick );
 	// his badges right after the nick, as tall as its letters; the nick gives way to them, never they to it
 	const Int badgeSize = strong ? TheWindowManager->winFontHeight( strong ) : at( 30 );
 	// his platform's mark before it, as tall
@@ -1900,8 +1909,7 @@ static void layOutCard( Int width )
 			// the opponent's nick, then his rating MUTED after it
 			const size_t ratingIndex = s_cardWords.size();
 			const Int ratingWidth = cardWords( UIStyle::ladderText( match.opponentRating, match.hasElo ), body, 0, top, height, UIStyle::MUTED );
-			UnicodeString opponent;
-			opponent.translate( match.opponent );
+			const UnicodeString opponent = OnlineNickText( match.opponent );
 			const Int nickWidth = cardWords( UIStyle::fitName( opponent, body, at( 270 ) - ratingWidth - at( 10 ) ), body, x0 + at( 590 ), top,
 				height, UIStyle::INK );
 			s_cardWords[ ratingIndex ].x = x0 + at( 590 ) + ( nickWidth > 0 ? nickWidth + at( 10 ) : 0 );
@@ -2028,7 +2036,7 @@ static Bool cardIsLocal( void )
 		return FALSE;
 	if( lookAtPlayerID > 0 && lookAtPlayerID == TheGameSpyInfo->getLocalProfileID() )
 		return TRUE;
-	return TheGameSpyInfo->getLocalBaseName().compareNoCase( lookAtPlayerName.c_str() ) == 0;
+	return OnlineIsSameNick( TheGameSpyInfo->getLocalBaseName(), lookAtPlayerName.c_str() );
 }
 
 /** ADD FRIEND on another player's card while the service has friends (package F4): Close's look, its
@@ -2069,7 +2077,7 @@ static void placeCardKeys( void )
 		buttonBuddies->winGetPosition( &profileX, &profileY );
 		right = profileX;
 	}
-	GameWindow *keys[] = { s_addFriend, s_inviteParty };
+	GameWindow *keys[] = { s_signOut, s_addFriend, s_inviteParty };
 	for( Int each = 0; each < (Int)ARRAY_SIZE( keys ); each++ )
 	{
 		if( keys[ each ] == NULL || keys[ each ]->winIsHidden() )
@@ -2081,12 +2089,22 @@ static void placeCardKeys( void )
 
 static void makeAddFriendKey( void )
 {
+	s_signOut = NULL;
 	s_addFriend = NULL;
 	s_addFriendState = -1;
 	s_inviteParty = NULL;
 	s_invitePartyState = -1;
-	if( buttonClose == NULL || buttonClose->winGetParent() == NULL || cardIsLocal() )
+	if( buttonClose == NULL || buttonClose->winGetParent() == NULL )
 		return;
+	if( cardIsLocal() )
+	{
+		if( OnlineIsEnabled() && WOLWelcomeMenuShowing() )
+		{
+			s_signOut = makeCardKey( "PopupPlayerInfo.wnd:ButtonSignOut", "GUI:OnlineHubSignOut" );
+			placeCardKeys();
+		}
+		return;
+	}
 	if( OnlineFriendsAvailable() )
 		s_addFriend = makeCardKey( "PopupPlayerInfo.wnd:ButtonAddFriend", "GUI:AddFriend" );
 	// Team vs AI: anyone signed in may be asked into the party, friend or not (the server takes a nick)
@@ -2340,7 +2358,8 @@ void GameSpyPlayerInfoOverlayShutdown( WindowLayout *layout, void *userData )
 	s_cardPlatformSize = 0;
 	for (Int tab = 0; tab < CARD_TAB_COUNT; ++tab)
 		s_cardTabs[tab] = NULL;
-	s_addFriend = NULL;		// children of the card, destroyed with it
+	s_signOut = NULL;		// children of the card, destroyed with it
+	s_addFriend = NULL;
 	s_addFriendState = -1;
 	s_inviteParty = NULL;
 	s_invitePartyState = -1;
@@ -2466,7 +2485,6 @@ WindowMsgHandledType GameSpyPlayerInfoOverlaySystem( GameWindow *window, Unsigne
 
 				if (controlID == buttonCloseID)
 				{
-					RefreshGameListBoxes();
 					GameSpyCloseOverlay( GSOVERLAY_PLAYERINFO );
 				}
 				else if (controlID == buttonBuddiesID)
@@ -2479,10 +2497,12 @@ WindowMsgHandledType GameSpyPlayerInfoOverlaySystem( GameWindow *window, Unsigne
 						DEBUG_LOG(( "ONLINE PROFILE url=%s opened=%d\n", url.str(), (Int)opened ));		// the browser, no window here
 					}
 					else
-					{
-						RefreshGameListBoxes();
 						GameSpyOpenOverlay( GSOVERLAY_BUDDY );
-					}
+				}
+				else if (s_signOut != NULL && control == s_signOut)
+				{
+					GameSpyCloseOverlay( GSOVERLAY_PLAYERINFO );
+					WOLWelcomeMenuSignOut();
 				}
 				else if (s_inviteParty != NULL && control == s_inviteParty)
 				{
@@ -2514,15 +2534,8 @@ WindowMsgHandledType GameSpyPlayerInfoOverlaySystem( GameWindow *window, Unsigne
 				{
 					openCardTab( CARD_TAB_AI );
 				}
-//				else if (controlID == buttonOptionsID)
-//				{
-//					RefreshGameListBoxes();
-//					GameSpyCloseOverlay( GSOVERLAY_PLAYERINFO );
-//					GameSpyOpenOverlay( GSOVERLAY_OPTIONS );
-//				}
 				else if (controlID == buttonSetLocaleID)
 				{
-					RefreshGameListBoxes();
 					GameSpyCloseOverlay( GSOVERLAY_PLAYERINFO );
 					if (!GameSpyIsOverlayOpen(GSOVERLAY_LOCALESELECT))
 						GameSpyOpenOverlay( GSOVERLAY_LOCALESELECT );
@@ -2530,7 +2543,6 @@ WindowMsgHandledType GameSpyPlayerInfoOverlaySystem( GameWindow *window, Unsigne
 				}
 				else if (controlID == buttonDeleteAccountID)
 				{
-					RefreshGameListBoxes();
 					GameSpyCloseOverlay( GSOVERLAY_PLAYERINFO );
 					MessageBoxYesNo(TheGameText->fetch("GUI:DeleteAccount"), TheGameText->fetch("GUI:AreYouSureDeleteAccount"),messageBoxYes, NULL);
 				}

@@ -1834,10 +1834,8 @@ static void handBlastLights(RefRenderObjListClass &dynamicLights, const CameraCl
 	const RGBColor &ambient = TheGlobalData->m_terrainAmbient[0];
 	const RGBColor &diffuse = TheGlobalData->m_terrainDiffuse[0];
 	const Real map[3] = { ambient.red + diffuse.red, ambient.green + diffuse.green, ambient.blue + diffuse.blue };
-	const Real mean = (map[0] + map[1] + map[2]) / 3.0f;
 	Real base[3];
-	for (Int c = 0; c < 3; ++c)
-		base[c] = sqrtf((map[c] > 0.15f ? map[c] : 0.15f) * (mean > 0.15f ? mean : 0.15f));
+	NightLights::lampBase(map, base);
 
 	static float lights[BLAST_LIGHT_SLOTS][BLAST_LIGHT_FLOATS];
 	unsigned count = 0;
@@ -2621,9 +2619,9 @@ void RTS3DScene::parkSpentDynamicLights(void)
 //=============================================================================
 /** The lights' half of Customized_Render, in its order, for a pass whose draw is skipped: -headless,
 	* the undrawn stretch of -jumpToFrame, a minimised window, a lost device, a replay's fast forward and
-	* seek (29 passes in 30 skip the draw).  Only the render stepped a light's fade and parked it, so
-	* those runs kept every light pulse of the match switched on and getADynamicLight walked all of
-	* them for each new one: 28 to 37% of the main thread late in a
+	* seek (29 passes in 30 skip the draw), the shell map under the online home's unit.  Only the render
+	* stepped a light's fade and parked it, so those runs kept every light pulse of the match switched
+	* on and getADynamicLight walked all of them for each new one: 28 to 37% of the main thread late in a
 	* headless match, and a -jumpToFrame's first drawn frame lit by every muzzle flash of the jump.  The
 	* fade counts logic frames and is gated on the client frame, so a later render steps nothing twice,
 	* and a light the terrain still holds is not spent and waits for it. */

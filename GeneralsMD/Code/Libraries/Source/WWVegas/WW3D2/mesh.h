@@ -134,6 +134,7 @@ public:
 	void								Generate_Culling_Tree(void);
 	MeshModelClass *				Get_Model(void);
 	MeshModelClass *				Peek_Model(void);
+	void								Set_Model(MeshModelClass * model);
 	uint32							Get_W3D_Flags(void);
 	const char *					Get_User_Text(void) const;
 	int								Get_Draw_Call_Count(void) const;

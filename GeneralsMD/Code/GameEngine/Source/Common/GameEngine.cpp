@@ -1024,6 +1024,7 @@ static void startAutoSkirmish( Int numPlayersWanted )
 		slot.setHandicap( TheGlobalData->m_autoSkirmishHandicap[ i ] );
 		TheSkirmishGameInfo->setSlot( i, slot );
 	}
+	GameInfoSeatUnitsFromCommandLine( TheSkirmishGameInfo );
 	TheSkirmishGameInfo->setLocalIP( TheSkirmishGameInfo->getSlot(0)->getIP() );
 	TheSkirmishGameInfo->setMap( mapName );
 	// set on the game rather than on GameLogic, so the replay's header carries it like a lobby's would

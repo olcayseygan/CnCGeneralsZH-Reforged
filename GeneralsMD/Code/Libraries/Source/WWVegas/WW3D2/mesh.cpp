@@ -431,6 +431,13 @@ MeshModelClass * MeshClass::Get_Model(void)
 	return Model;
 }
 
+/// draws that model from now on, shared with whatever else does
+void MeshClass::Set_Model(MeshModelClass * model)
+{
+	REF_PTR_SET(Model,model);
+	Invalidate_Cached_Bounding_Volumes();
+}
+
 /***********************************************************************************************
  * MeshClass::Scale -- Scales the mesh                                                         *
  *                                                                                             *

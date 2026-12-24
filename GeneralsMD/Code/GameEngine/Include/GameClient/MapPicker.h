@@ -22,8 +22,8 @@
 // experiments/proofs/2026-11-24/screens/pickers/README-pickers.md): the map list and the Random
 // tab's map type list drawn as grids of map pictures over their own listboxes, which stay the model
 // (rows, item data, the selection), the picked map's words beside the preview, the tabs with their
-// counts and the foot's legend and hint.  The skirmish, LAN and online pickers share it; the layout is
-// Tools/mapselect_layout.py's.
+// counts and the foot's legend and hint.  The phone's skirmish and LAN pickers and every room's MAP page
+// share it.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 #pragma once
@@ -57,6 +57,12 @@ Bool MapPickerFitPreview( GameWindow *window, const MapMetaData *map );
 /// a tab of the picker (Official, Unofficial, Random) or a size box: the menu's tab, a list tab's
 /// map count after its name, the Random tab's reason while it is off
 void MapPickerDrawTab( GameWindow *window, WinInstanceData *instData );
+
+/// the medal's star, a room's host's too: ten strokes round its points and five from its middle to them, so it reads filled
+void MapPickerDrawStar( Int cx, Int cy, Int radius, Color color );
+
+/// "Alpine Assault (2)" without its " (2)", where something beside the name says how many play it
+UnicodeString MapPickerWithoutSeatCount( const UnicodeString &name );
 
 /// a grid's shape on the 1080 board: columns of tiles across left..right, rows of them on screen
 struct MapPickerShape

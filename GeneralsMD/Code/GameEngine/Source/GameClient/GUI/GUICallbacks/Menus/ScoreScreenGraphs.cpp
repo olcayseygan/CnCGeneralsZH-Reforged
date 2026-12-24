@@ -66,8 +66,10 @@
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/Image.h"
 #include "GameClient/MapUtil.h"
+#include "GameClient/MissionsPage.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/ObserverCamera.h"
+#include "GameClient/OnlineHome.h"
 #include "GameClient/ScoreScreenLayout.h"
 #include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
@@ -79,6 +81,7 @@
 #include "GameLogic/VictoryConditions.h"
 #include "GameNetwork/GameInfo.h"
 #include "GameNetwork/GUIUtil.h"
+#include "GameNetwork/Online/OnlineQueues.h"
 
 #include <algorithm>
 #include <vector>
@@ -413,12 +416,13 @@ static std::vector< GraphRow > s_rows;
 static std::vector< GraphSpot > s_spots;
 static std::vector< GraphHit > s_hits;
 static GraphPlot s_plot;
-static UnicodeString s_mapName;						///< the match's map, or the mission's place
+static UnicodeString s_mapName;						///< the match's map, or the mission's title
 static UnicodeString s_format;						///< "4v4", "Free for all (5)", or empty
 static const char *s_subtitleKey = NULL;	///< -online: the words round the format and the length (ScoreScreenGraphsSubtitle)
 static UnicodeString s_plainMission;			///< a co-op mission's name: the page is its verdict and name alone (ScoreScreenGraphsPlain)
 static UnicodeString s_verdict;						///< VICTORY, DEFEAT, TEAM 2 WINS, NO WINNER, SURVIVED 24:10
 static const Image *s_mapImage = NULL;
+static Bool s_mapIsPainting = FALSE;			///< a mission's picture stands in the map's place, in its own shape
 static Bool s_mapShown = FALSE;
 static IRegion2D s_mapBox;
 static IRegion2D s_mapDrawn;
@@ -432,6 +436,8 @@ static Bool s_chatAvailable = FALSE;			///< a network match's chat, which the fo
 static Bool s_cardAvailable = FALSE;			///< -online: the rating card, which the foot shows first
 static Int s_foot = FOOT_HIGHLIGHTS;
 static Real s_footArea[ 4 ] = { 0.0f, 0.0f, 0.0f, 0.0f };
+static Bool s_hasXpStrip = FALSE;				///< -online: the match brought XP, and its strip stands in the foot
+static Real s_xpStripArea[ 4 ] = { 0.0f, 0.0f, 0.0f, 0.0f };
 
 // the faces, every one Arial at a size given at 1080 (UIStyle::menuFont)
 static GameFont *s_fTitle = NULL;			///< 40 bold: the verdict, a free for all's place
@@ -670,6 +676,23 @@ static Int addText( const UnicodeString &text, GameFont *font, Int x, Int middle
 static Int putText( const UnicodeString &text, GameFont *font, Real x, Real middle, Color color, Int align = 0 )
 {
 	return addText( text, font, lx( x ), ly( middle ), color, align );
+}
+
+/// a player's name in the panel's own pixels, his clan and tag smaller and grey (homeName); returns its width
+static Int addName( const UnicodeString &name, GameFont *font, Int x, Int middle, Color color, Int widest )
+{
+	const HomeNamePieces shown = homeNamePieces( name, font, max( widest, 1 ) );
+	Int at = x;
+	at += addText( shown.clan, shown.quiet, at, middle + shown.drop, UIStyle::MUTED ) + shown.afterClan;
+	at += addText( shown.name, font, at, middle, color ) + shown.beforeTag;
+	addText( shown.tag, shown.quiet, at, middle + shown.drop, UIStyle::MUTED );
+	return shown.width;
+}
+
+/// addName at a board point
+static Int putName( const UnicodeString &name, GameFont *font, Real x, Real middle, Color color, Int widest )
+{
+	return addName( name, font, lx( x ), ly( middle ), color, widest );
 }
 
 /// letter-spaced capitals at a board point (UIStyle::drawTracked), tracking at 1080
@@ -2140,7 +2163,7 @@ static void cardRow( const GraphPlayer &player, Int row, Real x0, Real y0, Real 
 	}
 	const Int nameRoom = ll( min( 320.0f, right - tx ) );
 	const Int badges = badgeRoom( player, nameFont, nameRoom );
-	const Int nameWidth = putText( fittedText( player.name, nameFont, nameRoom - badges ), nameFont, tx, ny + 17.0f, nameInk( player ) );
+	const Int nameWidth = putName( player.name, nameFont, tx, ny + 17.0f, nameInk( player ), nameRoom - badges );
 	if( badges > 0 )
 		addBadges( player, nameFont, lx( tx ) + nameWidth, ly( ny + 17.0f ) );
 	const Real sideLeft = tx + bw( nameWidth + badges ) + 12.0f;
@@ -2207,7 +2230,7 @@ static void lineRow( const GraphPlayer &player, Int row, Real x0, Real y0, Real 
 		const Real nameMiddle = middle - ( tall ? 14.0f : 10.0f ), sideMiddle = middle + ( tall ? 16.0f : 12.0f );
 		const Int room = ll( figuresLeft - 12.0f - nameLeft );
 		const Int badges = badgeRoom( player, nameFont, room );
-		const Int nameWidth = putText( fittedText( player.name, nameFont, room - badges ), nameFont, nameLeft, nameMiddle, nameInk( player ) );
+		const Int nameWidth = putName( player.name, nameFont, nameLeft, nameMiddle, nameInk( player ), room - badges );
 		if( badges > 0 )
 			addBadges( player, nameFont, lx( nameLeft ) + nameWidth, ly( nameMiddle ) );
 		if( player.disconnected )
@@ -2222,7 +2245,7 @@ static void lineRow( const GraphPlayer &player, Int row, Real x0, Real y0, Real 
 	const Real ax = x0 + 150.0f + lead * 0.5f;
 	const Int nameRoom = ll( ax - 8.0f - nameLeft );
 	const Int badges = badgeRoom( player, s_fBody, nameRoom );
-	const Int nameWidth = putText( fittedText( player.name, s_fBody, nameRoom - badges ), s_fBody, nameLeft, middle, nameInk( player ) );
+	const Int nameWidth = putName( player.name, s_fBody, nameLeft, middle, nameInk( player ), nameRoom - badges );
 	if( badges > 0 )
 		addBadges( player, s_fBody, lx( nameLeft ) + nameWidth, ly( middle ) );
 	const Real sideRoom = cols.left[ COL_SCORE ] - 6.0f - ax;
@@ -2347,7 +2370,7 @@ static void layoutHighlights( Bool wide, Real x0, Real x1, Real y0, Real y1 )
 				putRule( x0, cy, x1, cy, UIStyle::withAlpha( UIStyle::FRAME, 90 ) );
 			const Int room = ll( cw - 34.0f );
 			putText( fittedLabel( fetchText( labels[ kind ] ), s_fHighlight, room ), s_fHighlight, cx + 10.0f, cy + 24.0f, UIStyle::MUTED );
-			putText( fittedText( best[ kind ]->name, s_fHighlightBig, room ), s_fHighlightBig, cx + 10.0f, cy + 54.0f, nameInk( *best[ kind ] ) );
+			putName( best[ kind ]->name, s_fHighlightBig, cx + 10.0f, cy + 54.0f, nameInk( *best[ kind ] ), room );
 			putText( fittedLabel( value, s_fBody, room ), s_fBody, cx + 10.0f, cy + 86.0f, UIStyle::INK );
 		}
 		else
@@ -2356,7 +2379,7 @@ static void layoutHighlights( Bool wide, Real x0, Real x1, Real y0, Real y1 )
 			const Real cx = x0 + shown * cw;
 			const Int room = ll( cw - 16.0f );
 			putText( fittedLabel( fetchText( labels[ kind ] ), s_fHighlight, room ), s_fHighlight, cx, y0 + 22.0f, UIStyle::MUTED );
-			putText( fittedText( best[ kind ]->name, s_fFacts, room ), s_fFacts, cx, y0 + 52.0f, nameInk( *best[ kind ] ) );
+			putName( best[ kind ]->name, s_fFacts, cx, y0 + 52.0f, nameInk( *best[ kind ] ), room );
 			putText( fittedLabel( value, s_fSub, room ), s_fSub, cx, y0 + 82.0f, UIStyle::MUTED );
 		}
 		shown++;
@@ -2371,9 +2394,11 @@ static void layoutMap( Real x, Real y, Real size )
 	const MapMetaData *map = TheMapCache->findMap( TheGlobalData->m_mapName );
 	s_mapShown = TRUE;
 	Int mapWidth = ll( size ), mapHeight = ll( size );
-	if( map && s_mapImage && map->m_extent.width() > 0.0f && map->m_extent.height() > 0.0f )
+	const Bool hasExtent = map && map->m_extent.width() > 0.0f && map->m_extent.height() > 0.0f;
+	if( s_mapImage && ( s_mapIsPainting || hasExtent ) )
 	{
-		const Real aspect = map->m_extent.width() / map->m_extent.height();
+		const Real aspect = s_mapIsPainting ? (Real)s_mapImage->getImageWidth() / s_mapImage->getImageHeight()
+			: map->m_extent.width() / map->m_extent.height();
 		if( aspect >= 1.0f )
 			mapHeight = max( REAL_TO_INT( mapWidth / aspect ), 1 );
 		else
@@ -2384,7 +2409,7 @@ static void layoutMap( Real x, Real y, Real size )
 	s_mapBox.hi.x = s_mapBox.lo.x + mapWidth;
 	s_mapBox.hi.y = s_mapBox.lo.y + mapHeight;
 	s_mapDrawn = s_mapBox;
-	if( map == NULL || s_mapImage == NULL || !map->m_isMultiplayer || TheGameInfo == NULL )
+	if( map == NULL || s_mapImage == NULL || s_mapIsPainting || !map->m_isMultiplayer || TheGameInfo == NULL )
 		return;
 	const Bool rings = (Int)s_players.size() <= MAP_RINGS_MOST;
 	for( Int start = 0; start < map->m_numPlayers; start++ )
@@ -2449,7 +2474,11 @@ static void layoutFoot( Int foot )
 		putText( fittedLabel( fetchText( "GUI:ScoreBestInColumn" ), s_fSmall, room - ll( 28.0f ) ), s_fSmall, mx + 28.0f, y1 - 13.0f, UIStyle::MUTED );
 	}
 
-	const Real middleRight = (Real)footMiddleRight( s_keys + ( s_chatAvailable ? 1 : 0 ) );
+	const Real middleRight = (Real)footMiddleRight( s_keys + ( s_chatAvailable ? 1 : 0 ), s_hasXpStrip );
+	s_xpStripArea[ 0 ] = XP_STRIP_LEFT;
+	s_xpStripArea[ 1 ] = (Real)xpStripTop( foot );
+	s_xpStripArea[ 2 ] = INSET_RIGHT;
+	s_xpStripArea[ 3 ] = (Real)xpStripBottom( foot );
 	s_footArea[ 0 ] = middleLeft;
 	s_footArea[ 1 ] = y;
 	s_footArea[ 2 ] = middleRight;
@@ -2663,7 +2692,7 @@ static void legendRow( Int chart, const GraphPlayer &player, Int left, Int right
 		hidden ? UIStyle::MUTED : UIStyle::INK, 2 );
 	const Int nameRoom = right - pad * 2 - valueWidth - x;
 	const Int badges = badgeRoom( player, nameFont, nameRoom );
-	const Int nameWidth = addText( fittedText( player.name, nameFont, nameRoom - badges ), nameFont, x, topLine, hidden ? UIStyle::MUTED : nameInk( player ) );
+	const Int nameWidth = addName( player.name, nameFont, x, topLine, hidden ? UIStyle::MUTED : nameInk( player ), nameRoom - badges );
 	if( badges > 0 )
 		addBadges( player, nameFont, x + nameWidth, topLine );
 	const UnicodeString defeated = UIStyle::capitals( fetchText( "GUI:SummaryDefeated" ) );
@@ -2978,7 +3007,7 @@ static void layoutBuildWing( const std::vector< const GraphPlayer * > &players, 
 		const Bool twoLines = cardHeight >= s_fBody->height + s_fSmall->height + ll( 6.0f );
 		const Int nameMiddle = tall ? y + ll( 22.0f ) : twoLines ? middle - s_fSmall->height / 2 - 1 : middle;
 		const Int badges = badgeRoom( player, s_fBody, nameRoom );
-		const Int nameWidth = addText( fittedText( player.name, s_fBody, nameRoom - badges ), s_fBody, nameLeft, nameMiddle, nameInk( player ) );
+		const Int nameWidth = addName( player.name, s_fBody, nameLeft, nameMiddle, nameInk( player ), nameRoom - badges );
 		if( badges > 0 )
 			addBadges( player, s_fBody, nameLeft + nameWidth, nameMiddle );
 		if( twoLines )
@@ -3279,6 +3308,14 @@ static Real touchMatchMap( void )
 	s_footArea[ 1 ] = top;
 	s_footArea[ 2 ] = (Real)b.right;
 	s_footArea[ 3 ] = bottom;
+	if( s_hasXpStrip )
+	{
+		s_xpStripArea[ 0 ] = s_footArea[ 0 ];
+		s_xpStripArea[ 1 ] = bottom - EndScreen::TOUCH_XP_STRIP;
+		s_xpStripArea[ 2 ] = s_footArea[ 2 ];
+		s_xpStripArea[ 3 ] = bottom;
+		s_footArea[ 3 ] = s_xpStripArea[ 1 ] - EndScreen::TOUCH_GAP;
+	}
 	return map;
 }
 
@@ -3458,7 +3495,7 @@ static void fillPlayerCard( Int sample )
 		// 64 bits: a late match's earned money times 100 runs past an Int
 		row.value = newText( s_view == VIEW_SHARE ? UIStyle::percentText( total > 0 ? (Int)( (Int64)value * 100 / total ) : 0 ) : UIStyle::grouped( value ), boardFont( 20, TRUE ) );
 		GameFont *nameFont = player.local ? s_fBodyBold : s_fBody;
-		row.name = newText( fittedText( player.name, nameFont, cardWidth() - nameLeft - textWidth( row.value ) - ll( CARD_INSET * 2.0f ) ), nameFont );
+		row.name = newText( UIStyle::fitName( player.name, nameFont, cardWidth() - nameLeft - textWidth( row.value ) - ll( CARD_INSET * 2.0f ) ), nameFont );
 		row.series = NULL;
 		s_cardRows.push_back( row );
 	}
@@ -3949,7 +3986,7 @@ void ScoreScreenGraphsInit( GameWindow *backdrop )
 	s_chart = CHART_ARMY_VALUE;
 	s_view = VIEW_LINES;
 	s_keys = 1;
-	s_chatAvailable = s_cardAvailable = FALSE;
+	s_chatAvailable = s_cardAvailable = s_hasXpStrip = FALSE;
 	s_foot = FOOT_HIGHLIGHTS;
 	for( Int each = 0; each < MAX_PLAYER_COUNT; each++ )
 		s_hidden[ each ] = FALSE;
@@ -3981,6 +4018,7 @@ void ScoreScreenGraphsInit( GameWindow *backdrop )
 	else
 		s_mapName.translate( TheGameState->getMapLeafName( TheGlobalData->m_mapName ) );
 	s_mapImage = getMapPreviewImage( TheGlobalData->m_mapName );
+	s_mapIsPainting = mission && missionFace( TheCampaignManager->getCurrentCampaign(), TheCampaignManager->getCurrentMissionNumber(), s_mapName, s_mapImage );
 
 	// frame A's panel; the last of the backdrop's children, so the chat after a network match draws over
 	// it and the hidden score table's windows give it the clicks
@@ -4043,7 +4081,7 @@ void ScoreScreenGraphsAddPlayer( Player *player, const UnicodeString &name, Colo
 	entry.disconnected = slot && slot->disconnected();
 	// the nick the room knew him by, which the online session's cards hold his badges under; a replay shows none
 	if( slot && slot->isHuman() && !TheGameLogic->isInReplayGame() )
-		entry.nick.translate( slot->getName() );
+		entry.nick = OnlineNickBytes( slot->getName() );
 	entry.local = player == local && !TheGameLogic->isInReplayGame() && !player->isPlayerObserver();
 	const UnsignedInt fell = s_history.getDefeatFrame( entry.index );
 	entry.fell = fell > 0 ? fell : SCORE_STILL_STANDING;
@@ -4139,6 +4177,23 @@ void ScoreScreenGraphsFootArea( Real &x0, Real &y0, Real &x1, Real &y1 )
 	y0 = s_footArea[ 1 ];
 	x1 = s_footArea[ 2 ];
 	y1 = s_footArea[ 3 ];
+}
+
+/// -online: the server has said what the match brought, and the foot makes room for it
+void ScoreScreenGraphsShowXpStrip( void )
+{
+	s_hasXpStrip = TRUE;
+	layoutPanel();
+}
+
+/// where that strip stands on the board; FALSE while the open page has no foot
+Bool ScoreScreenGraphsXpStripArea( Real &x0, Real &y0, Real &x1, Real &y1 )
+{
+	x0 = s_xpStripArea[ 0 ];
+	y0 = s_xpStripArea[ 1 ];
+	x1 = s_xpStripArea[ 2 ];
+	y1 = s_xpStripArea[ 3 ];
+	return s_tab == footTab() && s_plainMission.isEmpty();
 }
 
 /// TRUE while the Summary is the open page

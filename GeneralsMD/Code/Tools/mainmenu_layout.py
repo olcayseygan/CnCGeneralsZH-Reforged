@@ -46,8 +46,8 @@ windows; the transitions are no longer played.  For that the layout gains:
     LabelVersion                           a static text for the version at the rail's top right
 
 Multiplayer opens the LAN lobby straight, so the rest of the multiplayer menu (ButtonNetwork,
-ButtonMultiBack) stays only for the transitions that name it.  Every button's TOOLTIPTEXT goes: the
-mouse would draw it beside the card MainMenu.cpp draws, whose keys are TOOLTIPS below.
+ButtonMultiBack) stays only for the transitions that name it.  Every button's TOOLTIPTEXT goes: a
+finger has no hover.
 
 The credits screen comes out of the same run: EA's CreditsMenu.wnd with a Back key (a clone of the
 single player menu's Back), which CreditsMenu.cpp places at the foot of the credits column.
@@ -57,7 +57,9 @@ single player menu's Back), which CreditsMenu.cpp places at the foot of the cred
     python mainmenu_layout.py wnd/Window/Menus ../Data/Window/Menus
 
 The outputs are tracked masters under Code/Data; the build copies them to Run/Window/Menus/, where a
-loose file beats WindowZH.big.
+loose file beats WindowZH.big.  The menu is a phone's alone: it is written as MainMenuTouch.wnd, its
+windows named MainMenu.wnd still, and a desktop's MainMenu.wnd is a blank page the code draws on
+(SoloHome.cpp).
 
     python mainmenu_layout.py selfcheck
 
@@ -81,6 +83,7 @@ TURKISH_STR = os.path.join(HERE, "..", "Data", "Turkish", "Generals.str")
 TRANSITIONS = os.path.join(HERE, "..", "Data", "INI", "WindowTransitionsReforged.ini")
 
 MENU = "MainMenu"
+MASTER = "MainMenuTouch.wnd"
 
 # the single player menu's windows -> their names in the clone, top button first
 MISSION_RENAME = [
@@ -113,9 +116,8 @@ PICK_WIDEN = 32
 # Apocalypse and opens that mode's skirmish room (the owner, 2026-11-24, in place of a button a mode)
 MODS = "ButtonMods"
 MODS_LABEL = "GUI:Mods"
-MODS_TOOLTIP = "TOOLTIP:Mods"
 # the mode buttons under Skirmish, top first
-MODE_BUTTONS = [(MODS, MODS_LABEL, MODS_TOOLTIP)]
+MODE_BUTTONS = [(MODS, MODS_LABEL)]
 
 # the Mods panel: the multiplayer menu cloned, its two first buttons the cards, Back dropped
 MODS_PANEL_RENAME = [
@@ -134,19 +136,12 @@ MODS_EXTRA_CARDS = [("ButtonModeApocalypse", "ButtonModeKoth", ""),
 CREDITS = "CreditsMenu"
 CREDITS_BACK = "ButtonBack"
 
-# the card MainMenu.cpp draws beside a button (railTip there), one line each
-TOOLTIPS = ["TOOLTIP:MainMenu" + key for key in (
-    "Solo", "Multi", "Load", "Options", "Credits", "Exit", "Online", "USA", "GLA", "China", "Challenge",
-    "Skirmish", "Mods", "LoadGame", "Replay", "Generals", "ZH", "Mission", "Easy", "Medium", "Hard",
-    "Back")]
-
 # the main menu's own words (MainMenu.cpp, CreditsMenu.cpp); EA's exit question is QuitMenu's too
 MENU_STRINGS = ["GUI:MainMenuMission", "GUI:MainMenuDifficulty", "GUI:MainMenuExitTitle",
                 "GUI:MainMenuExitMessage", "GUI:CreditsReforged", "GUI:CreditsLead", "GUI:CreditsPort",
                 "GUI:HintEscBack"]
 
-STRINGS = ["GUI:CampaignMission", "GUI:CampaignZeroHour", "GUI:CampaignGenerals", MODS_LABEL, MODS_TOOLTIP] \
-    + TOOLTIPS + MENU_STRINGS
+STRINGS = ["GUI:CampaignMission", "GUI:CampaignZeroHour", "GUI:CampaignGenerals", MODS_LABEL] + MENU_STRINGS
 
 
 def drop_prop(window, key):
@@ -211,11 +206,10 @@ def add_mode_buttons(layout):
     earth = layout.find("EarthMap")
     skirmish = layout.find("ButtonSkirmish")
     step = skirmish.rect[1] - layout.find("ButtonChallenge").rect[1]
-    for n, (name, label, tooltip) in enumerate(MODE_BUTTONS, 1):
+    for n, (name, label) in enumerate(MODE_BUTTONS, 1):
         button = clone(skirmish, full(name))
         button.move_by(0, step * n)
         button.set_prop("TEXT", '"%s"' % label)
-        button.set_prop("TOOLTIPTEXT", '"%s"' % tooltip)
         earth.children.append(button)
     grow = step * len(MODE_BUTTONS)
     layout.find("ButtonSingleBack").move_by(0, grow)
@@ -243,7 +237,7 @@ def build(layout):
 
 def add_rail_windows(layout):
     """The menu redesign's windows: the Mods panel, ButtonOnline on the main rail, LabelVersion; and
-    no TOOLTIPTEXT anywhere, since the code draws the tooltips."""
+    no TOOLTIPTEXT anywhere: a finger has no hover."""
     mods = clone_panel(layout, MODS_PANEL_RENAME)
     earth = mods.find("EarthMap7")
     earth.children.remove(mods.find("ButtonModeBack"))
@@ -297,24 +291,24 @@ def selfcheck():
         if key not in keys:
             problems.append("%s is not in Patch.str" % key)
 
-    path = os.path.join(MENUS, MENU + ".wnd")
+    path = os.path.join(MENUS, MASTER)
     names = set()
     if not os.path.exists(path):
-        problems.append("%s.wnd is not tracked under Data/Window/Menus" % MENU)
+        problems.append("%s is not tracked under Data/Window/Menus" % MASTER)
     else:
         layout = wndlayout.load(path)
         names = set((w.name or "").split(":")[-1] for w in layout.root.walk())
 
-    wanted = set(mission_names()) | set(new for _, new, _ in PICK_RENAME) | transition_windows() | {name for name, _, _ in MODE_BUTTONS}
+    wanted = set(mission_names()) | set(new for _, new, _ in PICK_RENAME) | transition_windows() | {name for name, _ in MODE_BUTTONS}
     wanted |= set(new for _, new, _ in MODS_PANEL_RENAME if new != "ButtonModeBack") | {"LabelVersion", "ButtonOnline"} | set(name for _, name, _ in MODS_EXTRA_CARDS)
     for name in sorted(wanted - names):
-        problems.append("%s.wnd has no %s" % (MENU, name))
+        problems.append("%s has no %s" % (MASTER, name))
     if os.path.exists(path):
         if layout.find("ButtonOnline") not in layout.find("EarthMap2").children:
             problems.append("ButtonOnline is not on the main rail (EarthMap2)")
         tipped = [w.name for w in layout.root.walk() if w.prop("TOOLTIPTEXT")]
         if tipped:
-            problems.append("TOOLTIPTEXT left on %s: the code draws the main menu's tooltips" % tipped)
+            problems.append("TOOLTIPTEXT left on %s" % tipped)
 
     credits = os.path.join(MENUS, CREDITS + ".wnd")
     if not os.path.exists(credits):
@@ -325,7 +319,7 @@ def selfcheck():
                 problems.append("%s.wnd has no %s" % (CREDITS, name))
 
     turkish = read_strings(TURKISH_STR)
-    for key in TOOLTIPS + MENU_STRINGS:
+    for key in MENU_STRINGS:
         if key not in turkish:
             problems.append("%s is not in Data/Turkish/Generals.str" % key)
 
@@ -349,7 +343,7 @@ def main(argv):
 
     indir, outdir = argv[1], argv[2]
     layout = build(wndlayout.load(os.path.join(indir, MENU + ".wnd")))
-    out = os.path.join(outdir, MENU + ".wnd")
+    out = os.path.join(outdir, MASTER)
     wndlayout.save(layout, out)
     print("%s: %d windows" % (out, sum(1 for _ in layout.root.walk())))
     credits = build_credits(wndlayout.load(os.path.join(indir, CREDITS + ".wnd")), layout)

@@ -812,8 +812,8 @@ void watchReplay( void )
 
 /** The same seats, armies and colours on a fresh island, as the room's Start builds it (the skirmish
 	* menu's reallyDoStart).  A network game has no room to go back to: an online room is gone from the
-	* server at its game.start, and the LAN and online rooms pop to their lobby when the shell comes back
-	* (LanGameOptionsMenuInit, WOLGameSetupMenuInit).  So there Rematch clears the game exactly as Back does. */
+	* server at its game.start, and the LAN room pops to its lobby when the shell comes back
+	* (LanGameOptionsMenuInit).  So there Rematch clears the game exactly as Back does. */
 void rematch( void )
 {
 	if( TheGameLogic->isInMultiplayerGame() )

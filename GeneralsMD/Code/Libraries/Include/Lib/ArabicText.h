@@ -302,6 +302,20 @@ inline bool belongsToNumber( const WideChar *line, int length, int index )
 	return ch == '%' && digitBefore;
 }
 
+/// the "[" of a clan's tag before a Latin name, "[IRON] Name": its "]" stands inside the Latin run, so it opens it
+inline bool opensLatinRun( const WideChar *line, int length, int index )
+{
+	if( line[ index ] != '[' )
+		return false;
+	int i = index + 1;
+	for( ; i < length && line[ i ] != ']'; ++i )
+		if( isRightToLeft( line[ i ] ) )
+			return false;
+	while( i < length && !isStrong( line[ i ] ) )
+		++i;
+	return i < length && !isRightToLeft( line[ i ] );
+}
+
 /** One shaped line put into drawing order, left to right on the screen. A line that reads right to left
 	* (baseRightToLeft) is reversed whole and then every run of Latin or digits, with the spaces between its words,
 	* put back the right way round; a line that starts in Latin ("Player X has been defeated" with an
@@ -314,7 +328,7 @@ inline void reorderLine( WideChar *line, int length, bool baseRightToLeft )
 		return;
 	for( int i = 0; i < length; ++i )
 	{
-		if( isStrong( line[ i ] ) || belongsToNumber( line, length, i ) )
+		if( isStrong( line[ i ] ) || belongsToNumber( line, length, i ) || opensLatinRun( line, length, i ) )
 		{
 			leftToRight[ i ] = !isRightToLeft( line[ i ] );
 			continue;

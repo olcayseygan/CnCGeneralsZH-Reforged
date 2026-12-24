@@ -27,66 +27,59 @@
 ///////////////////////////////////////////////////////////////////////////////////////
 // FILE: WOLLobbyMenu.cpp
 // Author: Chris Huybregts, November 2001
-// Description: WOL Lobby Menu
+// Description: the Custom games page: the kinds of game on the left, today's game and the
+//              open rooms on the right.  Tools/online_layout.py has where they stand, and
+//              LobbyUtils.cpp the rooms the server listed.
 ///////////////////////////////////////////////////////////////////////////////////////
 
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 #include "Lib/Clock.h"
 
+#include <algorithm>
+#include <list>
+#include <map>
+#include <set>
+#include <vector>
+
 #include "Common/CommandLine.h"
-#include "Common/GameEngine.h"
-#include "Common/GameState.h"
-#include "Common/MiniLog.h"
-#include "Common/MultiplayerSettings.h"
-#include "Common/PlayerTemplate.h"
-#include "Common/CustomMatchPreferences.h"
-#include "Common/version.h"
-#include "GameClient/AnimateWindowManager.h"
-#include "GameClient/WindowLayout.h"
+#include "Common/NameKeyGenerator.h"
+#include "GameClient/Display.h"
 #include "GameClient/Gadget.h"
-#include "GameClient/GameClient.h"
-#include "GameClient/Shell.h"
-#include "GameClient/ShellHooks.h"
-#include "GameClient/KeyDefs.h"
-#include "GameClient/GameWindowManager.h"
-#include "GameClient/GadgetComboBox.h"
-#include "GameClient/GadgetListBox.h"
-#include "GameClient/GadgetSlider.h"
+#include "GameClient/GadgetPushButton.h"
 #include "GameClient/GadgetTextEntry.h"
 #include "GameClient/GameText.h"
+#include "GameClient/GameWindowManager.h"
+#include "GameClient/GameWindowTransitions.h"
 #include "GameClient/GUICallbacks.h"
-#include "GameClient/MessageBox.h"
-#include "GameClient/Mouse.h"
-#include "GameClient/Display.h"
-#include "GameClient/DisplayString.h"
-#include "GameClient/DisplayStringManager.h"
+#include "GameClient/Image.h"
+#include "GameClient/KeyDefs.h"
 #include "GameClient/MapUtil.h"
+#include "GameClient/MessageBox.h"
+#include "GameClient/OnlineHead.h"
+#include "GameClient/OnlineHome.h"
+#include "GameClient/OnlinePlay.h"
+#include "GameClient/OnlineRoom.h"
+#include "GameClient/Shell.h"
+#include "GameClient/ShellHooks.h"
 #include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
-#include "GameNetwork/GameSpyOverlay.h"
-#include "GameNetwork/Online/OnlineQueues.h"
-#include "GameNetwork/GUIUtil.h"
-#include "Lib/WideCharFns.h"
-#include "GameClient/GameWindowTransitions.h"
-
+#include "GameClient/WindowLayout.h"
 #include "GameLogic/GameLogic.h"
-
-#include "GameClient/LanguageFilter.h"
+#include "GameNetwork/GameDataMatch.h"
+#include "GameNetwork/GameSpyOverlay.h"
+#include "GameNetwork/GUIUtil.h"
 #include "GameNetwork/GameSpy/BuddyDefs.h"
 #include "GameNetwork/GameSpy/GSConfig.h"
 #include "GameNetwork/GameSpy/LadderDefs.h"
+#include "GameNetwork/GameSpy/LobbyUtils.h"
 #include "GameNetwork/GameSpy/PeerDefs.h"
 #include "GameNetwork/GameSpy/PeerThread.h"
-#include "GameNetwork/GameSpy/ThreadUtils.h"
 #include "GameNetwork/GameSpy/PersistentStorageDefs.h"
-#include "GameNetwork/GameSpy/PersistentStorageThread.h"
-#include "GameNetwork/GameSpy/LobbyUtils.h"
+#include "GameNetwork/GameSpy/ThreadUtils.h"
+#include "GameNetwork/Online/OnlineQueues.h"
 #include "GameNetwork/RankPointValue.h"
-#include "GameNetwork/GameDataMatch.h"
-
-#include <algorithm>
-#include <vector>
+#include "Lib/WideCharFns.h"
 
 // Which half of the room's pair differs from ours: a build the player updates, or data files he can put back
 static const char *joinRefusalLabel( const GameSpyStagingRoom *room )
@@ -101,165 +94,25 @@ static const char *joinRefusalLabel( const GameSpyStagingRoom *room )
 	}
 }
 
-#ifdef _INTERNAL
-// for occasional debugging...
-//#pragma optimize("", off)
-//#pragma MESSAGE("************************************** WARNING, optimization disabled for debugging purposes")
-#endif
-static void refreshGameList( Bool forceRefresh = FALSE );
-static void refreshPlayerList( Bool forceRefresh = FALSE );
-
-#ifdef DEBUG_LOGGING
-#define PERF_TEST
-static LogClass s_perfLog("Perf.txt");
-#define PERF_LOG(x) s_perfLog.log x
-#else // DEBUG_LOGGING
-#define PERF_LOG(x) {}
-#endif // DEBUG_LOGGING
-
 // PRIVATE DATA ///////////////////////////////////////////////////////////////////////////////////
 static Bool isShuttingDown = false;
 static Bool buttonPushed = false;
 static const char *nextScreen = NULL;
 static Bool raiseMessageBoxes = false;
-static time_t gameListRefreshTime = 0;
-static const time_t gameListRefreshInterval = 10000;
-static time_t playerListRefreshTime = 0;
-static const time_t playerListRefreshInterval = 5000;
-
-void setUnignoreText( WindowLayout *layout, AsciiString nick, GPProfile id);
-static void doSliderTrack(GameWindow *control, Int val);
 Bool DontShowMainMenu = FALSE;
-/* The player list's cells (drawPlayerRow draws them): the nick as shown, the tier, the ladder rating,
-	 the ping light, whose image is a row high, and the whole nick in a column of no width, which is what
-	 the right-click menu and the tooltip look a player up by. */
-enum { PLAYER_NICK, PLAYER_TIER, PLAYER_RATING, PLAYER_LIGHT, PLAYER_KEY, PLAYER_COLUMNS };
-// README-game-lists.md "The players": PLAYER from 1346, TIER from 1532, RATING ending 1774, the light at 1824,
-// of the 509 the list leaves its rows beside its scroll bar
-static const Int PLAYER_COLUMN_PERCENT[ PLAYER_COLUMNS ] = { 37, 22, 31, 10, 0 };
-static const Real PLAYER_ROW_HEIGHT = 34.0f;		///< at 1080
-static const Real LOBBY_PAD = 10.0f;
 
-// window ids ------------------------------------------------------------------------------
-static NameKeyType parentWOLLobbyID = NAMEKEY_INVALID;
-static NameKeyType buttonBackID = NAMEKEY_INVALID;
 static NameKeyType buttonHostID = NAMEKEY_INVALID;
-static NameKeyType buttonRefreshID = NAMEKEY_INVALID;
-static NameKeyType buttonJoinID = NAMEKEY_INVALID;
-static NameKeyType buttonBuddyID = NAMEKEY_INVALID;
-static NameKeyType buttonEmoteID = NAMEKEY_INVALID;
-static NameKeyType textEntryChatID = NAMEKEY_INVALID;
-static NameKeyType listboxLobbyPlayersID = NAMEKEY_INVALID;
-static NameKeyType listboxLobbyChatID = NAMEKEY_INVALID;
-static NameKeyType comboLobbyGroupRoomsID = NAMEKEY_INVALID;
-static NameKeyType buttonPlayerMoreID = NAMEKEY_INVALID;
-static GameWindow *buttonPlayerMore = NULL;
-//static NameKeyType // sliderChatAdjustID = NAMEKEY_INVALID;
-
-// Window Pointers ------------------------------------------------------------------------
-static GameWindow *parentWOLLobby = NULL;
-static GameWindow *buttonBack = NULL;
-static GameWindow *buttonHost = NULL;
-static GameWindow *buttonRefresh = NULL;
-static GameWindow *buttonJoin = NULL;
-static GameWindow *buttonBuddy = NULL;
-static GameWindow *buttonEmote = NULL;
-static GameWindow *textEntryChat = NULL;
-static GameWindow *listboxLobbyPlayers = NULL;
-static GameWindow *listboxLobbyChat = NULL;
-static GameWindow *comboLobbyGroupRooms = NULL;
 static GameWindow *parent = NULL;
+static GameWindow *buttonHost = NULL;
+static GameWindow *s_paneKinds = NULL;		///< the kinds of game, on the left
+static GameWindow *s_paneCard = NULL;			///< today's game, or the picked room over it
+static GameWindow *s_paneRooms = NULL;		///< the open rooms
 
 static Int groupRoomToJoin = 0;
 static Int	initialGadgetDelay = 2;
 static Bool justEntered = FALSE;
 
-#if defined(_INTERNAL) || defined(_DEBUG)
-Bool g_fakeCRC = FALSE;
-Bool g_debugSlots = FALSE;
-#endif
-
-std::list<PeerResponse> TheLobbyQueuedUTMs;
-
-// Slash commands -------------------------------------------------------------------------
-extern "C" {
-int getQR2HostingStatus(void);
-}
-extern int isThreadHosting;
-
-Bool handleLobbySlashCommands(UnicodeString uText)
-{
-	AsciiString message;
-	message.translate(uText);
-
-	if (message.getCharAt(0) != '/')
-	{
-		return FALSE; // not a slash command
-	}
-
-	AsciiString remainder = message.str() + 1;
-	AsciiString token;
-	remainder.nextToken(&token);
-	token.toLower();
-
-	if (token == "host")
-	{
-		UnicodeString s;
-		s.format(u"Hosting qr2:%d thread:%d", getQR2HostingStatus(), isThreadHosting);
-		TheGameSpyInfo->addText(s, GameSpyColor[GSCOLOR_DEFAULT], NULL);
-		return TRUE; // was a slash command
-	}
-	else if (token == "me" && uText.getLength()>4)
-	{
-		TheGameSpyInfo->sendChat(UnicodeString(uText.str()+4), TRUE, listboxLobbyPlayers);
-		return TRUE; // was a slash command
-	}
-	else if (token == "refresh")
-	{
-		// Added 2/19/03 added the game refresh
-		refreshGameList(TRUE);	
-		refreshPlayerList(TRUE);
-		return TRUE; // was a slash command
-	}
-	/*
-	if (token == "togglegamelist")
-	{
-		NameKeyType buttonID = NAMEKEY("WOLCustomLobby.wnd:ButtonGameListToggle");
-		GameWindow *button = TheWindowManager->winGetWindowFromId(parent, buttonID);
-		if (button)
-		{
-			button->winHide(!button->winIsHidden());
-		}
-		return TRUE; // was a slash command
-	}
-	else if (token == "adjustchat")
-	{
-		NameKeyType sliderID = NAMEKEY("WOLCustomLobby.wnd:SliderChatAdjust");
-		GameWindow *slider = TheWindowManager->winGetWindowFromId(parent, sliderID);
-		if (slider)
-		{
-			slider->winHide(!slider->winIsHidden());
-		}
-		return TRUE; // was a slash command
-	}
-	*/
-#if defined(_INTERNAL) || defined(_DEBUG)
-	else if (token == "fakecrc")
-	{
-		g_fakeCRC = !g_fakeCRC;
-		TheGameSpyInfo->addText(UnicodeString(u"Toggled CRC fakery"), GameSpyColor[GSCOLOR_DEFAULT], NULL);
-		return TRUE; // was a slash command
-	}
-	else if (token == "slots")
-	{
-		g_debugSlots = !g_debugSlots;
-		TheGameSpyInfo->addText(UnicodeString(u"Toggled SlotList debug"), GameSpyColor[GSCOLOR_DEFAULT], NULL);
-		return TRUE; // was a slash command
-	}
-#endif
-
-	return FALSE; // not a slash command
-}
+static std::list<PeerResponse> s_queuedUTMs;		///< a room's words that came before the answer to its join
 
 static Bool s_tryingToHostOrJoin = FALSE;
 void SetLobbyAttemptHostJoin(Bool start)
@@ -269,23 +122,200 @@ void SetLobbyAttemptHostJoin(Bool start)
 		LobbySetJoiningGame( 0 );		// the join came back, or the password box was cancelled
 }
 
-/* The host popup for the mode Host Game's question answered (AskGameMode): a Classic room, or a Direct Strike or
-	 Apocalypse one, whose staging room stands on that mode's generated map from the start (TheHostGameMode). */
+static Bool hostingOrJoining( void )
+{
+	return buttonPushed || s_tryingToHostOrJoin;
+}
+
+/// a key that starts or joins a game answers
+static Bool keysLive( void )
+{
+	return !hostingOrJoining() && !onlinePlayWaiting();
+}
+
+/** Into the server's chat room.  The server takes a player out of a staging room as he joins it, so while he sits in
+	* one the page stays out of it. */
+static void joinChatRoom( void )
+{
+	if (TheGameSpyInfo->getCurrentStagingRoom())
+		return;
+	if (groupRoomToJoin)
+		TheGameSpyInfo->joinGroupRoom( groupRoomToJoin );
+	else
+		TheGameSpyInfo->joinBestGroupRoom();
+	groupRoomToJoin = 0;
+}
+
+//-------------------------------------------------------------------------------------------------
+// Hosting and joining.
+//-------------------------------------------------------------------------------------------------
+
+/* The host popup for the mode CREATE ROOM's question answered (AskGameMode): a Classic room, or a Direct Strike or
+	 Apocalypse one, which stands on that mode's generated map from the start (TheHostGameMode). */
 static void hostRoom( Int mode )
 {
 	if (!TheGameSpyInfo || s_tryingToHostOrJoin)
 		return;	// the lobby went, or a join started, while the question was up
 	TheHostGameMode = mode;
 	SetLobbyAttemptHostJoin( TRUE );
-	TheLobbyQueuedUTMs.clear();
+	s_queuedUTMs.clear();
 	groupRoomToJoin = TheGameSpyInfo->getCurrentGroupRoom();
 	GameSpyOpenOverlay(GSOVERLAY_GAMEOPTIONS);
+}
+
+/// which of the modes the room is for; the answer opens the host popup (hostRoom)
+static void askRoomMode( Int )
+{
+	AskGameMode( hostRoom, FALSE, FALSE, TRUE );
+}
+
+static Int s_hostOnEntry = -1;		///< WOLLobbyMenuHostOnEntry's mode, until the lobby stands in its room
+
+void WOLLobbyMenuHostOnEntry( Int mode )
+{
+	s_hostOnEntry = mode;
+}
+
+static void hostOnEntry( void )
+{
+	if (s_hostOnEntry < 0 || !TheGameSpyInfo->getCurrentGroupRoom())
+		return;
+	const Int mode = s_hostOnEntry;
+	s_hostOnEntry = -1;
+	hostRoom( mode );
+}
+
+/// asks the server for the room, or the player for its password first
+static void requestJoin( GameSpyStagingRoom *room )
+{
+	s_queuedUTMs.clear();
+	groupRoomToJoin = TheGameSpyInfo->getCurrentGroupRoom();
+	TheGameSpyInfo->markAsStagingRoomJoiner( room->getID() );
+	TheGameSpyGame->setGameName( room->getGameName() );
+	TheGameSpyGame->setLadderIP( room->getLadderIP() );
+	TheGameSpyGame->setLadderPort( room->getLadderPort() );
+	SetLobbyAttemptHostJoin( TRUE );
+	LobbySetJoiningGame( room->getID() );
+	if (room->getHasPassword())
+	{
+		GameSpyOpenOverlay( GSOVERLAY_GAMEPASSWORD );
+		return;
+	}
+	PeerRequest req;
+	req.peerRequestType = PeerRequest::PEERREQUEST_JOINSTAGINGROOM;
+	req.text = room->getGameName().str();
+	req.stagingRoom.id = room->getID();
+	req.password = "";
+	TheGameSpyPeerMessageQueue->addRequest( req );
+}
+
+/// Join on a listed game: refused with the reason in a box, asked for its password, or joined
+static void joinListedGame( GameSpyStagingRoom *roomToJoin )
+{
+	if (roomToJoin->isGameInProgress())
+		return;	// it started while the row was pressed
+	// another set of mods says which, where the CRCs below could only say "other build"
+	const UnicodeString modsRefusal = LobbyRoomModsRefusal( roomToJoin );
+	if (!modsRefusal.isEmpty())
+	{
+		DEBUG_LOG(("ONLINE JOIN refused, mods: room '%s', ours '%s'\n", roomToJoin->getModSet().str(), CommandLine_modSet().str()));
+		GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"), modsRefusal);
+		return;
+	}
+	if (roomToJoin->getExeCRC() != TheGlobalData->m_exeCRC || roomToJoin->getIniCRC() != TheGlobalData->m_iniCRC)
+	{
+		// bad crc.  don't go.
+		DEBUG_LOG(("WOLLobbyMenuSystem - CRC mismatch with the game I'm trying to join. My CRC's - EXE:0x%08X INI:0x%08X  Their CRC's - EXE:0x%08x INI:0x%08x\n", TheGlobalData->m_exeCRC, TheGlobalData->m_iniCRC, roomToJoin->getExeCRC(), roomToJoin->getIniCRC()));
+#if defined(_DEBUG) || defined(_INTERNAL)
+		if (TheGlobalData->m_netMinPlayers)
+		{
+			GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"), TheGameText->fetch("GUI:JoinFailedCRCMismatch"));
+			return;
+		}
+#else
+		GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"), TheGameText->fetch(joinRefusalLabel(roomToJoin)));
+		return;
+#endif
+	}
+	Bool unknownLadder = (roomToJoin->getLadderPort() && TheLadderList->findLadder(roomToJoin->getLadderIP(), roomToJoin->getLadderPort()) == NULL);
+	if (unknownLadder)
+	{
+		GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"), TheGameText->fetch("GUI:JoinFailedUnknownLadder"));
+		return;
+	}
+	if (LobbyGameFull(roomToJoin))		// the row's own Full, by the listing's numbers
+	{
+		GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"), TheGameText->fetch("GUI:JoinFailedRoomFull"));
+		return;
+	}
+	requestJoin( roomToJoin );
+}
+
+static void joinGameByID( Int game )
+{
+	GameSpyStagingRoom *room = TheGameSpyInfo->findStagingRoomByID( game );
+	if (room && !s_tryingToHostOrJoin)
+		joinListedGame( room );
+}
+
+/// Play on a kind: into its fullest open room, or one of my own; the missions have a page of their own
+static void playKind( Int mode )
+{
+	if (mode == HOST_MODE_COOP)
+	{
+		onlineHeadPress( UIStyle::ONLINE_TAB_MISSIONS );
+		return;
+	}
+	const std::vector<GameModeCard> hosted = GameModesHosted();
+	Int room = 0;
+	for (size_t i = 0; i < hosted.size(); ++i)
+	{
+		if (hosted[ i ].mode != mode)
+			continue;
+		std::vector<LobbyRoom> rooms;
+		LobbyListRooms( rooms );
+		room = LobbyRoomToJoin( rooms, hosted[ i ].kind );
+	}
+	DEBUG_LOG(("ONLINE LOBBY play mode=%d room=%d\n", mode, room));
+	if (room)
+		joinGameByID( room );
+	else
+		hostRoom( mode );
+}
+
+static Int s_joinOnEntry = 0;							///< WOLLobbyMenuJoinOnEntry's game, until it is listed and joined
+static UnsignedInt s_joinOnEntryAt = 0;		///< when the lobby stood in its room and began to wait for it
+
+void WOLLobbyMenuJoinOnEntry( Int game )
+{
+	s_joinOnEntry = game;
+	s_joinOnEntryAt = 0;
+}
+
+static void joinOnEntry( void )
+{
+	enum { LIST_WAIT_MS = 8000 };		// the list fills a moment after the lobby opens
+	if (s_joinOnEntry == 0 || !TheGameSpyInfo->getCurrentGroupRoom() || s_tryingToHostOrJoin)
+		return;
+	if (s_joinOnEntryAt == 0)
+		s_joinOnEntryAt = Clock_Milliseconds();
+	GameSpyStagingRoom *room = TheGameSpyInfo->findStagingRoomByID( s_joinOnEntry );
+	if (room == NULL && Clock_Milliseconds() - s_joinOnEntryAt < LIST_WAIT_MS)
+		return;
+	DEBUG_LOG(("ONLINE JOIN on entry game=%d listed=%d\n", s_joinOnEntry, (Int)( room != NULL )));
+	s_joinOnEntry = 0;
+	if (room == NULL)
+	{
+		GSMessageBoxOk( TheGameText->fetch( "GUI:JoinFailedDefault" ), TheGameText->fetch( "GUI:FriendError_nogame" ) );
+		return;
+	}
+	joinListedGame( room );
 }
 
 /* -online scripting in the lobby, once per process each: -onlinesay says its line once somebody else is in
 	 the room to read it, -onlinehost asks for a staging room the way the host popup's createGame does (no
 	 password, no observers, unrated, no ladder) three seconds after that line so the answer still reaches
-	 the lobby, -onlinejoin joins the first listed game of that name the way the Join button does. */
+	 the lobby, -onlinejoin joins the first listed game of that name the way its Join key does. */
 static void onlineLobbyScript( void )
 {
 	static Bool s_said = FALSE, s_hosted = FALSE, s_joined = FALSE;
@@ -317,7 +347,7 @@ static void onlineLobbyScript( void )
 			 is made under the popup's own rules.  Building the request here once hid that the popup made
 			 every online room a stats room, with every option locked for its host. */
 		GameWindow *popupName = NULL, *popupCreate = NULL, *popup = NULL;
-		// "ask" presses Host Game and leaves its mode question up, for a picture of it
+		// "ask" presses CREATE ROOM and leaves its mode question up, for a picture of it
 		if (buttonHost && TheGlobalData->m_onlineMap.compareNoCase( "ask" ) == 0)
 		{
 			TheWindowManager->winSendSystemMsg( parent, GBM_SELECTED, (WindowMsgData)buttonHost, buttonHostID );
@@ -367,179 +397,11 @@ static void onlineLobbyScript( void )
 			if (!room || room->getGameName().compare( wanted ) != 0)
 				continue;
 			s_joined = TRUE;
-			TheLobbyQueuedUTMs.clear();
-			groupRoomToJoin = TheGameSpyInfo->getCurrentGroupRoom();
-			TheGameSpyInfo->markAsStagingRoomJoiner( it->first );
-			TheGameSpyGame->setGameName( room->getGameName() );
-			TheGameSpyGame->setLadderIP( room->getLadderIP() );
-			TheGameSpyGame->setLadderPort( room->getLadderPort() );
-			SetLobbyAttemptHostJoin( TRUE );
-			LobbySetJoiningGame( it->first );
-			PeerRequest req;
-			req.peerRequestType = PeerRequest::PEERREQUEST_JOINSTAGINGROOM;
-			req.text = room->getGameName().str();
-			req.stagingRoom.id = it->first;
-			req.password = "";
-			TheGameSpyPeerMessageQueue->addRequest( req );
+			requestJoin( room );
 			DEBUG_LOG(("ONLINE JOIN name=%s id=%d\n", TheGlobalData->m_onlineJoinGame.str(), it->first));
 			break;
 		}
 	}
-}
-
-// Tooltips -------------------------------------------------------------------------------
-
-/// the whole nick of a player-list row (the shown one may be cut with an ellipsis)
-static AsciiString nickInRow( GameWindow *listbox, Int row )
-{
-	AsciiString nick;
-	nick.translate( GadgetListBoxGetText( listbox, row, PLAYER_KEY ) );
-	return nick;
-}
-
-static void playerTooltip(GameWindow *window,
-													WinInstanceData *instData,
-													UnsignedInt mouse)
-{
-	Int x, y, row, col;
-	x = LOLONGTOSHORT(mouse);
-	y = HILONGTOSHORT(mouse);
-
-	GadgetListBoxGetEntryBasedOnXY(window, x, y, row, col);
-
-	if (row == -1 || col == -1)
-	{
-		TheMouse->setCursorTooltip( UnicodeString::TheEmptyString);//TheGameText->fetch("TOOLTIP:PlayersInLobby") );
-		return;
-	}
-
-	AsciiString aName = nickInRow(window, row);
-	UnicodeString uName;
-	uName.translate(aName);
-
-	PlayerInfoMap::iterator it = TheGameSpyInfo->getPlayerInfoMap()->find(aName);
-	if (it == TheGameSpyInfo->getPlayerInfoMap()->end())
-	{
-		TheMouse->setCursorTooltip( UnicodeString::TheEmptyString );
-		return;
-	}
-	PlayerInfo *info = &(it->second);
-	Bool isLocalPlayer = (TheGameSpyInfo->getLocalName().compareNoCase(info->m_name) == 0);
-
-	AsciiString	playerLocale = info->m_locale;
-	AsciiString localeIdentifier;
-	localeIdentifier.format("WOL:Locale%2.2d", atoi(playerLocale.str()));
-	Int					playerWins   = info->m_wins;
-	Int					playerLosses = info->m_losses;
-	UnicodeString	playerInfo;
-	if (OnlineIsEnabled())		// no locale on this service: EA's "Region: Unknown" goes
-		playerInfo.format(TheGameText->fetch("TOOLTIP:OnlinePlayerInfo"), playerWins, playerLosses);
-	else
-		playerInfo.format(TheGameText->fetch("TOOLTIP:PlayerInfo"), TheGameText->fetch(localeIdentifier).str(), playerWins, playerLosses);
-
-	UnicodeString tooltip = UnicodeString::TheEmptyString;//TheGameText->fetch("TOOLTIP:PlayersInLobby");
-	if (isLocalPlayer)
-	{
-		tooltip.format(TheGameText->fetch("TOOLTIP:LocalPlayer"), uName.str());
-	}
-	else
-	{
-		// not us
-		if (TheGameSpyInfo->getBuddyMap()->find(info->m_profileID) != TheGameSpyInfo->getBuddyMap()->end())
-		{
-			// buddy
-			tooltip.format(TheGameText->fetch("TOOLTIP:BuddyPlayer"), uName.str());
-		}
-		else
-		{
-			if (info->m_profileID)
-			{
-				// non-buddy profiled player
-				tooltip.format(TheGameText->fetch("TOOLTIP:ProfiledPlayer"), uName.str());
-			}
-			else
-			{
-				// non-profiled player
-				tooltip.format(TheGameText->fetch("TOOLTIP:GenericPlayer"), uName.str());
-			}
-		}
-	}
-
-	if (info->isIgnored())
-	{
-		tooltip.concat(TheGameText->fetch("TOOLTIP:IgnoredModifier"));
-	}
-
-	if (info->m_profileID)
-	{
-		tooltip.concat(playerInfo);
-	}
-
-	Int rank = rankForPoints( TheRankPointValues->m_ranks, info->m_rankPoints );
-	AsciiString sideName = "GUI:RandomSide";
-	if (info->m_side > 0)
-	{		
-		const PlayerTemplate *fac = ThePlayerTemplateStore->getNthPlayerTemplate(info->m_side);
-		if (fac)
-		{
-			sideName.format("SIDE:%s", fac->getSide().str());
-		}
-	}
-	AsciiString rankName;
-	rankName.format("GUI:GSRank%d", rank);
-	UnicodeString tmp;
-	tmp.format(u"\n%ls %ls", TheGameText->fetch(sideName).str(), TheGameText->fetch(rankName).str());
-	tooltip.concat(tmp);
-
-	OnlinePlayerInfo card;
-	if (OnlineIsEnabled() && OnlineGetPlayerInfo(aName, card))
-	{
-		tmp = OnlineRatingText(card);
-		if (!tmp.isEmpty())
-		{
-			tooltip.concat(u"\n");
-			tooltip.concat(tmp);
-		}
-	}
-
-	TheMouse->setCursorTooltip( tooltip, -1, NULL, 1.5f ); // the text and width are the only params used.  the others are the default values.
-}
-
-static void populateGroupRoomListbox(GameWindow *lb)
-{
-	if (!lb)
-		return;
-
-	GadgetComboBoxReset(lb);
-	Int indexToSelect = -1;
-	GroupRoomMap::iterator iter;
-
-	// now populate the combo box
-	for (iter = TheGameSpyInfo->getGroupRoomList()->begin(); iter != TheGameSpyInfo->getGroupRoomList()->end(); ++iter)
-	{
-		GameSpyGroupRoom room = iter->second;
-		if (room.m_groupID != TheGameSpyConfig->getQMChannel())
-		{
-			DEBUG_LOG(("populateGroupRoomListbox(): groupID %d\n", room.m_groupID));
-			if (room.m_groupID == TheGameSpyInfo->getCurrentGroupRoom())
-			{
-				Int selected = GadgetComboBoxAddEntry(lb, room.m_translatedName, GameSpyColor[GSCOLOR_CURRENTROOM]);
-				GadgetComboBoxSetItemData(lb, selected, (void *)(intptr_t)(room.m_groupID));
-				indexToSelect = selected;
-			}
-			else
-			{
-				Int selected = GadgetComboBoxAddEntry(lb, room.m_translatedName, GameSpyColor[GSCOLOR_ROOM]);
-				GadgetComboBoxSetItemData(lb, selected, (void *)(intptr_t)(room.m_groupID));
-			}
-		}
-		else
-		{
-			DEBUG_LOG(("populateGroupRoomListbox(): skipping QM groupID %d\n", room.m_groupID));
-		}
-	}
-
-	GadgetComboBoxSetSelectedPos(lb, indexToSelect);
 }
 
 static const char *rankNames[] = {
@@ -597,480 +459,860 @@ const Image* LookupSmallRankImage(Int side, Int rankPoints)
 	return img;
 }
 
-/// a player's zerohour.gg badges in his row: icons this square, this far after the nick
-static Int playerBadgeSize( void )
+//-------------------------------------------------------------------------------------------------
+// What the page lists, made anew when a room changed and once a second for the round trips.
+//-------------------------------------------------------------------------------------------------
+
+/// a kind of game on the left: the mode picker's cards, and the missions
+struct KindRow
 {
-	return UIStyle::tallPx( 18.0f );
-}
-static Int playerBadgeGap( void )
+	GameModeCard card;		///< the missions' has no lineKey
+	LobbyKindCount count;
+};
+enum KindSort { KINDS_BY_PLAYERS, KINDS_BY_ROOMS, KIND_SORTS };
+static const char *const KIND_SORT_KEYS[ KIND_SORTS ] = { "GUI:LobbyPlayersNow", "GUI:LobbyRooms" };
+static KindSort s_kindSort = KINDS_BY_PLAYERS;
+static Bool s_kindSortOpen = FALSE;
+static std::vector<KindRow> s_kinds;
+static Int s_kindsFirst = 0;					///< the row at the pane's top
+static AsciiString s_kindPicked;			///< the rooms are of this kind alone, empty for all
+
+/// a room on the right
+struct RoomRow
 {
-	return UIStyle::tallPx( 6.0f );
-}
-/// the badge icons a row draws: an admin's ADMIN pill alone, since the column is narrow and the pill plus
-/// icons left a 720p nick two letters; everyone else's every icon
-static Int playerBadgeMost( const AsciiString &nick )
+	LobbyRoom room;
+	UnicodeString name;
+	Bool friendly;		///< a friend sits in it
+	Int place;				///< where it stood while the list holds still, all the same otherwise
+};
+enum RoomSort { ROOMS_BY_NAME, ROOMS_BY_PING };
+static RoomSort s_roomSort = ROOMS_BY_NAME;
+static Bool s_roomSortTurned = FALSE;
+enum ModsFilter { MODS_ALL, MODS_STOCK, MODS_MODDED, MODS_FILTERS };
+static const char *const MODS_FILTER_KEYS[ MODS_FILTERS ] = { "GUI:LobbyFilterAll", "GUI:LobbyFilterStock", "GUI:LobbyFilterModded" };
+static Int s_modsFilter = MODS_ALL;
+static std::vector<LobbyRoom> s_listed;		///< every room the server listed, for the counts
+static std::vector<RoomRow> s_rooms;			///< those the pane shows, in its order
+static Int s_roomsFirst = 0, s_roomsFit = 1;
+static Int s_roomPicked = 0;							///< the room whose players the page shows, 0 for none
+static Bool s_listSeen = FALSE;						///< the server answered: an empty list is an empty town
+static UnsignedInt s_listedAt = 0;
+
+struct KindOrder
 {
-	return UIStyle::isAdminNick( nick ) ? 0 : 4;
-}
-/// the width the badges take after a nick, the gap included; 0 for none
-static Int playerBadgesRoom( const AsciiString &nick )
-{
-	const Int width = UIStyle::badgesWidth( nick, playerBadgeSize(), playerBadgeMost( nick ) );
-	return width > 0 ? width + playerBadgeGap() : 0;
-}
-
-static Int insertPlayerInListbox(const PlayerInfo& info, Color color)
-{
-	UnicodeString uStr;
-	uStr.translate(info.m_name);
-
-	/* The nick (cut with an ellipsis to its column), the tier and the ladder rating at two decimals from the
-		 server's card for the nick, and the light for its round trip to the server.  A player the server has
-		 sent no rating for is Unranked with a dash. */
-	GameWindow *list = listboxLobbyPlayers;
-	const Int pad = 2 * UIStyle::tallPx( LOBBY_PAD );
-	OnlinePlayerInfo card;
-	const Bool known = OnlineIsEnabled() && OnlineGetPlayerInfo(info.m_name, card);
-	// the nick leaves its column room for the badges drawPlayerRow puts after it
-	const Int badges = playerBadgesRoom( info.m_name ) + UIStyle::platformRoom( OnlinePlatformOf( info.m_name ), playerBadgeSize() );
-	Int index = GadgetListBoxAddEntryText(list, UIStyle::fitName(uStr, list->winGetFont(), max( 1, GadgetListBoxGetColumnWidth(list, PLAYER_NICK) - pad - badges )),
-		color, -1, PLAYER_NICK);
-	GadgetListBoxAddEntryText(list, uStr, color, index, PLAYER_KEY);
-
-	const Bool rated = known && card.hasRating;
-	const AsciiString tier( UIStyle::tierKey( known ? UIStyle::playerTier( card ) : UIStyle::TIER_UNRANKED ) );
-	GadgetListBoxAddEntryText(list, UIStyle::fitText(OnlineTierName(tier), list->winGetFont(), GadgetListBoxGetColumnWidth(list, PLAYER_TIER) - pad),
-		UIStyle::MUTED, index, PLAYER_TIER);
-	GadgetListBoxAddEntryText(list, rated ? UIStyle::ladderText(card.shown(), card.hasElo) : UnicodeString(u"\x2013"), color, index, PLAYER_RATING);
-
-	// the light's cell is a row high, which is what sets the row's height
-	const Image *light = known ? UIStyle::pingImage(card.ping) : NULL;
-	GadgetListBoxAddEntryImage(list, light, index, PLAYER_LIGHT, UIStyle::tallPx(PLAYER_ROW_HEIGHT) - 1,
-		light ? light->getImageWidth() : 1);
-	return index;
-}
-
-/** A row's badges right after its nick's words, inside the nick's column: the words start LOBBY_PAD in from
-	 the column's left edge, as LobbyDrawCell puts them, and insertPlayerInListbox cut them to leave the room. */
-static void drawPlayerBadges( GameWindow *list, Int row, const IRegion2D &rect, const IRegion2D &clip )
-{
-	ListboxData *data = list ? (ListboxData *)list->winGetUserData() : NULL;
-	if (!data || row < 0 || row >= data->endPos || !data->listData[row].cell)
-		return;
-	const ListEntryCell &cell = data->listData[row].cell[PLAYER_NICK];
-	if (cell.cellType != LISTBOX_TEXT || cell.data == NULL)
-		return;
-	const AsciiString nick = nickInRow( list, row );
-	if (UIStyle::badgesWidth( nick, playerBadgeSize() ) <= 0)
-		return;
-
-	Int left, width;
-	LobbyColumnSpan( list, rect.lo.x, PLAYER_NICK, left, width );
-	IRegion2D box;
-	box.lo.x = max( left, clip.lo.x );
-	box.hi.x = min( left + width, clip.hi.x );
-	box.lo.y = max( rect.lo.y, clip.lo.y );
-	box.hi.y = min( rect.hi.y, clip.hi.y );
-	if (box.hi.x <= box.lo.x || box.hi.y <= box.lo.y)
-		return;
-
-	DisplayString *words = (DisplayString *)cell.data;
-	if (words->getFont() != list->winGetFont())
-		words->setFont( list->winGetFont() );
-	const Int x = left + UIStyle::tallPx( LOBBY_PAD ) + words->getWidth() + playerBadgeGap();
-	TheDisplay->setClipRegion( &box );
-	UIStyle::drawBadges( nick, x, ( rect.lo.y + rect.hi.y ) / 2, playerBadgeSize(), playerBadgeMost( nick ) );
-	IRegion2D inside = clip;
-	TheDisplay->setClipRegion( &inside );
-}
-
-/// a player's row: nick, tier and rating, the light at the middle of its column
-static void drawPlayerRow( GameWindow *list, Int row, const IRegion2D &rect, const IRegion2D &clip )
-{
-	// his platform's mark where the nick starts, the nick and its badges after it (insertPlayerInListbox left the room)
-	IRegion2D named = rect;
-	const char platform = OnlinePlatformOf( nickInRow( list, row ) );
-	if (platform)
+	bool operator()( const KindRow &a, const KindRow &b ) const
 	{
-		Int left, width;
-		LobbyColumnSpan( list, rect.lo.x, PLAYER_NICK, left, width );
-		named.lo.x += UIStyle::drawPlatform( platform, left + UIStyle::tallPx( LOBBY_PAD ), ( rect.lo.y + rect.hi.y ) / 2,
-			playerBadgeSize(), UIStyle::INK );
-	}
-	LobbyDrawCell( list, row, PLAYER_NICK, named, clip, LOBBY_ALIGN_LEFT );
-	drawPlayerBadges( list, row, named, clip );
-	LobbyDrawCell( list, row, PLAYER_TIER, rect, clip, LOBBY_ALIGN_LEFT );
-	LobbyDrawCell( list, row, PLAYER_RATING, rect, clip, LOBBY_ALIGN_RIGHT );
-	LobbyDrawCell( list, row, PLAYER_LIGHT, rect, clip, LOBBY_ALIGN_CENTER );
-}
-
-/* The player's own row, lit in the selection's art but never selected: GameSpyInfo::sendChat reads the
-	 players list's selection as the whisper list, so a selected own row would send every line to him alone. */
-static Int s_ownPlayerRow = -1;
-
-static void drawPlayerList( GameWindow *window, WinInstanceData *instData )
-{
-	LobbyDrawRows( window, drawPlayerRow, s_ownPlayerRow );
-}
-
-/// highest ladder rating first, a player with none after everyone rated; the order before it otherwise
-struct PlayerByRating
-{
-	bool operator()( const std::pair<PlayerInfo, Color> &a, const std::pair<PlayerInfo, Color> &b ) const
-	{
-		OnlinePlayerInfo first, second;
-		const Bool firstRated = OnlineGetPlayerInfo( a.first.m_name, first ) && first.hasRating;
-		const Bool secondRated = OnlineGetPlayerInfo( b.first.m_name, second ) && second.hasRating;
-		if (firstRated != secondRated)
-			return firstRated;
-		// Elo cards over old-scale ones: two scales are never compared
-		if (firstRated && first.hasElo != second.hasElo)
-			return first.hasElo != FALSE;
-		return firstRated && first.shown() > second.shown();
+		return s_kindSort == KINDS_BY_ROOMS ? a.count.open > b.count.open : a.count.players > b.count.players;
 	}
 };
 
-
-void PopulateLobbyPlayerListbox(void)
+struct RoomOrder
 {
-
-	if (!listboxLobbyPlayers)
-		return;
-
-	// Display players
-	PlayerInfoMap *players = TheGameSpyInfo->getPlayerInfoMap();
-	PlayerInfoMap::iterator it;
-	BuddyInfoMap *buddies = TheGameSpyInfo->getBuddyMap();
-	if (listboxLobbyPlayers)
+	bool operator()( const RoomRow &a, const RoomRow &b ) const
 	{
-		// save off old selection
-		Int maxSelectedItems = GadgetListBoxGetNumEntries(listboxLobbyPlayers);
-		Int *selectedIndices;
-		GadgetListBoxGetSelected(listboxLobbyPlayers, (Int *)(&selectedIndices));
-		std::set<AsciiString> selectedNames;
-		std::set<AsciiString>::const_iterator selIt;
-		std::set<Int> indicesToSelect;
-		UnicodeString uStr;
-		Int numSelected = 0;
-		for (Int i=0; i<maxSelectedItems; ++i)
-		{
-			if (selectedIndices[i] < 0)
-			{
-				break;
-			}
-			++numSelected;
-			AsciiString selectedName = nickInRow(listboxLobbyPlayers, selectedIndices[i]);
-			selectedNames.insert(selectedName);
-			DEBUG_LOG(("Saving off old selection %d (%s)\n", selectedIndices[i], selectedName.str()));
-		}
-
-		// save off old top entry
-		Int previousTopIndex = GadgetListBoxGetTopVisibleEntry(listboxLobbyPlayers);
-
-		GadgetListBoxReset(listboxLobbyPlayers);
-
-		// EA's order, ops, then buddies, then everyone else; online, highest rating first over it
-		std::vector< std::pair<PlayerInfo, Color> > rows;
-		for (Int group = 0; group < 3; ++group)
-		{
-			for (it = players->begin(); it != players->end(); ++it)
-			{
-				PlayerInfo info = it->second;	// isIgnored is not const
-				const Bool op = (info.m_flags & PEER_FLAG_OP) || TheGameSpyConfig->isPlayerVIP(info.m_profileID);
-				const Bool buddy = !op && buddies->find(info.m_profileID) != buddies->end();
-				if (group != (op ? 0 : buddy ? 1 : 2))
-					continue;
-				Color color = GameSpyColor[op ? GSCOLOR_PLAYER_OWNER : buddy ? GSCOLOR_PLAYER_BUDDY : GSCOLOR_PLAYER_NORMAL];
-				if (OnlineIsEnabled())
-					color = UIStyle::INK;
-				if (info.isIgnored())
-					color = OnlineIsEnabled() ? UIStyle::MUTED : GameSpyColor[GSCOLOR_PLAYER_IGNORED];
-				rows.push_back(std::make_pair(info, color));
-			}
-		}
-		if (OnlineIsEnabled())
-			std::stable_sort(rows.begin(), rows.end(), PlayerByRating());
-
-		s_ownPlayerRow = -1;
-		for (size_t each = 0; each < rows.size(); ++each)
-		{
-			const PlayerInfo &info = rows[each].first;
-			Int index = insertPlayerInListbox(info, rows[each].second);
-			if (TheGameSpyInfo->getLocalName().compareNoCase(info.m_name) == 0)
-				s_ownPlayerRow = index;
-
-			selIt = selectedNames.find(info.m_name);
-			if (selIt != selectedNames.end())
-			{
-				DEBUG_LOG(("Marking index %d (%s) to re-select\n", index, info.m_name.str()));
-				indicesToSelect.insert(index);
-			}
-		}
-
-		// restore selection
-		if (indicesToSelect.size())
-		{
-			std::set<Int>::const_iterator indexIt;
-			Int *newIndices = NEW Int[indicesToSelect.size()];
-			Int i;	// used after the loop; VC6 for-scope let it escape
-			for (i=0, indexIt = indicesToSelect.begin(); indexIt != indicesToSelect.end(); ++i, ++indexIt)
-			{
-				newIndices[i] = *indexIt;
-				DEBUG_LOG(("Queueing up index %d to re-select\n", *indexIt));
-			}
-			GadgetListBoxSetSelected(listboxLobbyPlayers, newIndices, indicesToSelect.size());
-			delete[] newIndices;
-		}
-
-		if (indicesToSelect.size() != numSelected)
-		{
-			TheWindowManager->winSetLoneWindow(NULL);
-		}
-
-		// restore top visible entry
-		GadgetListBoxSetTopVisibleEntry(listboxLobbyPlayers, previousTopIndex);
+		if (a.place != b.place)
+			return a.place < b.place;
+		if (a.room.ours != b.room.ours)
+			return a.room.ours;
+		const Bool aTakes = a.room.waiting && !a.room.full, bTakes = b.room.waiting && !b.room.full;
+		if (aTakes != bTakes)
+			return aTakes;
+		if (a.friendly != b.friendly)
+			return a.friendly;
+		const Bool byPing = s_roomSort == ROOMS_BY_PING;
+		if (byPing && ( a.room.ping < 0 ) != ( b.room.ping < 0 ))
+			return b.room.ping < 0;
+		const Int order = byPing ? a.room.ping - b.room.ping : WideCharICmp( a.name.str(), b.name.str() );
+		return s_roomSortTurned ? order > 0 : order < 0;
 	}
-
-}
-
-//-------------------------------------------------------------------------------------------------
-// The page in the online pages' frame (ONLINE-UI-REDESIGN.md, "Custom games"): the header, the two
-// boxes' headings, the chat rooms as tabs over the chat
-//-------------------------------------------------------------------------------------------------
-enum LobbyText
-{
-	TEXT_PLAYER,				///< the players' column words
-	TEXT_TIER,
-	TEXT_RATING,
-	TEXT_PING,
-	TEXT_COUNT
 };
-enum { MAX_ROOM_TABS = 8 };
-static DisplayString *s_text[ TEXT_COUNT ];
-static DisplayString *s_roomTab[ MAX_ROOM_TABS ];
-static Int s_roomTabGroup[ MAX_ROOM_TABS ];
-static IRegion2D s_roomTabRect[ MAX_ROOM_TABS ];
-static Int s_roomTabsShown = 0;
-static GameWinDrawFunc s_gadgetParentDraw = NULL;
-static GameWinDrawFunc s_panelPlayersDraw = NULL;
-static GameWinDrawFunc s_panelPickedDraw = NULL;
-static Int s_pickedID = -1;					///< the game the picked block and Join are for, 0 for none
-static Bool s_joinLit = FALSE;				///< a game a join can take is picked
-static Int s_keysLit = -1;						///< which key is lit: 0 none, 1 Join, 2 Host
-static Int s_playersTop = 558;				///< the players' head on the board: under the picked game, or at the top
-static AsciiString s_previewMap;
-static const Image *s_preview = NULL;
-/// a chat room's name; the online server's one room (OnlinePeer.cpp's "Lobby") is the design's General
-static UnicodeString roomName( const GameSpyGroupRoom &room )
+
+static Bool modsFilterOffered( void )
 {
-	if (OnlineIsEnabled() && room.m_name.compareNoCase( "Lobby" ) == 0)
-		return TheGameText->fetch( "GUI:OnlineLobbyRoomGeneral" );
-	return room.m_translatedName;
+	if (CommandLine_modSet().isNotEmpty())
+		return TRUE;
+	const StagingRoomMap &listed = *TheGameSpyInfo->getStagingRoomList();
+	for (StagingRoomMap::const_iterator it = listed.begin(); it != listed.end(); ++it)
+		if (it->second->getModSet().isNotEmpty())
+			return TRUE;
+	return FALSE;
 }
 
-static const GameSpyGroupRoom *currentRoom( void )
+/// the player card's two boxes about names in Asian scripts
+static Bool nameShown( const UnicodeString &name )
 {
-	GroupRoomMap *rooms = TheGameSpyInfo->getGroupRoomList();
-	GroupRoomMap::const_iterator it = rooms->find( TheGameSpyInfo->getCurrentGroupRoom() );
-	return it != rooms->end() ? &it->second : NULL;
+	enum { FIRST_ASIAN = 256 };
+	Bool asian = FALSE;
+	for (const WideChar *letter = name.str(); *letter; ++letter)
+		asian = asian || *letter >= FIRST_ASIAN;
+	return asian ? !TheGameSpyInfo->getDisallowAsianText() : !TheGameSpyInfo->getDisallowNonAsianText();
 }
 
-/// who is in a room: the players heard in this one, the server's count for the others
-static Int roomCount( const GameSpyGroupRoom &room )
+static Bool roomShown( const GameSpyStagingRoom &room )
 {
-	if (room.m_groupID == TheGameSpyInfo->getCurrentGroupRoom())
-		return (Int)TheGameSpyInfo->getPlayerInfoMap()->size();
-	return room.m_numWaiting;
+	const Bool modded = room.getModSet().isNotEmpty();
+	return ( s_kindPicked.isEmpty() || room.getKind() == s_kindPicked ) && ( s_modsFilter == MODS_ALL || modded == ( s_modsFilter == MODS_MODDED ) )
+		&& nameShown( room.getGameName() );
 }
 
-/// the game on a row of the game list has started: it is listed as Playing, which no Join can take
-static Bool gameRowPlaying( GameWindow *list, Int row )
+/// the kinds with their counts; hold leaves every row where it is
+static void listKinds( Bool hold )
 {
-	StagingRoomMap *games = TheGameSpyInfo->getStagingRoomList();
-	StagingRoomMap::iterator it = games->find( (Int)(intptr_t)GadgetListBoxGetItemData( list, row ) );
-	return it != games->end() && it->second && it->second->isGameInProgress();
-}
-
-/// moves to another chat room, as EA's room combo box did
-static void joinRoom( Int groupID )
-{
-	if (!groupID || groupID == TheGameSpyInfo->getCurrentGroupRoom())
-		return;
-	TheGameSpyInfo->leaveGroupRoom();
-	TheGameSpyInfo->joinGroupRoom(groupID);
-
-	if (TheGameSpyConfig->restrictGamesToLobby())
+	std::vector<KindRow> rows;
+	const std::vector<GameModeCard> hosted = GameModesHosted();
+	for (size_t i = 0; i < hosted.size(); ++i)
 	{
-		TheGameSpyInfo->clearStagingRoomList();
-		RefreshGameListBoxes();
-		PeerRequest req;
-		req.peerRequestType = PeerRequest::PEERREQUEST_STARTGAMELIST;
-		req.gameList.restrictGameList = TRUE;
-		TheGameSpyPeerMessageQueue->addRequest(req);
+		const KindRow row = { hosted[ i ], LobbyCountKind( s_listed, hosted[ i ].kind ) };
+		rows.push_back( row );
 	}
+	if (OnlineCoopAvailable())
+	{
+		KindRow missions = { { HOST_MODE_COOP, "coop", "GUI:OnlineHubMissions", NULL, "GUI:LobbyMissionSeats" }, { 0, 0, -1 } };
+		OnlineGetMissionCounts( missions.count.open, missions.count.players );
+		rows.push_back( missions );
+	}
+	if (hold && rows.size() == s_kinds.size())
+	{
+		for (size_t i = 0; i < s_kinds.size(); ++i)
+			for (size_t j = 0; j < rows.size(); ++j)
+				if (rows[ j ].card.mode == s_kinds[ i ].card.mode)
+					s_kinds[ i ].count = rows[ j ].count;
+		return;
+	}
+	std::stable_sort( rows.begin(), rows.end(), KindOrder() );
+	s_kinds = rows;
 }
 
-/* The chat rooms the server listed, as tabs in the strip the hidden room combo box keeps: "GENERAL  41",
-	 the open one green, sized to their words.  A click lands in WOLLobbyMenuInput, which finds the tab by the
-	 rectangles drawn here. */
-static void drawRoomTabs( void )
+/// the rooms the pane shows; hold leaves every row where it is and puts a new one under them
+static void listRooms( Bool hold )
 {
-	s_roomTabsShown = 0;
-	if (!comboLobbyGroupRooms)
-		return;
-	Int x, y, width, height;
-	comboLobbyGroupRooms->winGetScreenPosition( &x, &y );
-	comboLobbyGroupRooms->winGetSize( &width, &height );
-	const Int right = x + width;
-	const Int pad = UIStyle::px( 16.0f );
-	const Int gap = UIStyle::px( 8.0f );
-	GameFont *font = UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL + 2, TRUE );
-	const MouseIO *mouse = TheMouse ? TheMouse->getMouseStatus() : NULL;
-	GroupRoomMap *rooms = TheGameSpyInfo->getGroupRoomList();
-	for (GroupRoomMap::const_iterator it = rooms->begin(); it != rooms->end() && s_roomTabsShown < MAX_ROOM_TABS; ++it)
+	std::map<Int, Int> places;
+	for (size_t i = 0; hold && i < s_rooms.size(); ++i)
+		places[ s_rooms[ i ].room.id ] = (Int)i;
+	const Int foot = (Int)places.size();
+	std::vector<OnlineFriend> friends;
+	OnlineGetFriends( friends );
+	std::set<Int> friendly;
+	for (size_t i = 0; i < friends.size(); ++i)
+		if (friends[ i ].presence == ONLINE_PRESENCE_ROOM)
+			friendly.insert( friends[ i ].game );
+
+	s_rooms.clear();
+	for (size_t i = 0; i < s_listed.size(); ++i)
 	{
-		const GameSpyGroupRoom &room = it->second;
-		if (room.m_groupID == TheGameSpyConfig->getQMChannel() || !s_roomTab[ s_roomTabsShown ])
+		const GameSpyStagingRoom &room = *TheGameSpyInfo->findStagingRoomByID( s_listed[ i ].id );
+		if (!roomShown( room ))
 			continue;
-		const Int tab = s_roomTabsShown;
-		UnicodeString words;
-		words.format( u"%ls  %d", UIStyle::capitals( roomName( room ) ).str(), roomCount( room ) );
-		if (s_roomTab[ tab ]->getFont() != font)
-			s_roomTab[ tab ]->setFont( font );
-		if (words.compare( s_roomTab[ tab ]->getText() ) != 0)
-			s_roomTab[ tab ]->setText( words );
-		Int w, h;
-		s_roomTab[ tab ]->getSize( &w, &h );
-		const Int tabWidth = w + 2 * pad;
-		if (x + tabWidth > right)
-			break;
-
-		IRegion2D &rect = s_roomTabRect[ tab ];
-		rect.lo.x = x;
-		rect.lo.y = y;
-		rect.hi.x = x + tabWidth;
-		rect.hi.y = y + height;
-		const Bool open = room.m_groupID == TheGameSpyInfo->getCurrentGroupRoom();
-		const Bool hovered = mouse && !open && !s_tryingToHostOrJoin && mouse->pos.x >= rect.lo.x && mouse->pos.x < rect.hi.x
-			&& mouse->pos.y >= rect.lo.y && mouse->pos.y < rect.hi.y;
-		UIStyle::menuTab( rect, s_roomTab[ tab ], open, hovered );
-		s_roomTabGroup[ tab ] = room.m_groupID;
-		++s_roomTabsShown;
-		x += tabWidth + gap;
+		const std::map<Int, Int>::const_iterator place = places.find( room.getID() );
+		RoomRow row;
+		row.room = s_listed[ i ];
+		row.name = room.getGameName();
+		row.friendly = friendly.count( room.getID() ) > 0;
+		row.place = place == places.end() ? foot : place->second;
+		s_rooms.push_back( row );
 	}
+	std::stable_sort( s_rooms.begin(), s_rooms.end(), RoomOrder() );
 }
 
-/// the room panel, then the header on it (the title, the server line, the player's line), the room tabs and
-/// the foot's hint after Back
-static void drawGadgetParent( GameWindow *window, WinInstanceData *instData )
+/// the pointer rests on the pane: nothing may move from under it
+static Bool pointedAt( GameWindow *pane )
 {
-	if (s_gadgetParentDraw)
-		s_gadgetParentDraw( window, instData );
-	UIStyle::onlineHeader( TheGameText->fetch( "GUI:OnlineTabCustom" ) );
-	drawRoomTabs();
-	// a phone's foot has "..." where the hint stood, and a tap on a game and JOIN need no hint
-	if (!s_tryingToHostOrJoin && !TouchUI_enabled())
-		LobbyDrawWords( 12, TheGameText->fetch( s_joinLit ? "GUI:LobbyHintJoin" : "GUI:LobbyHintHost" ), UIStyle::MENU_TEXT_HINT, FALSE,
-			UIStyle::boardX( 384.0f ), UIStyle::boardY( 1002.0f ), UIStyle::MUTED );
+	return homeHovered( pane, homeWindowBox( pane ) );
 }
 
-/// the players' box: "IN GENERAL" and how many, the column words over their lit rule
-static void drawPanelPlayers( GameWindow *window, WinInstanceData *instData )
+static void listGames( void )
 {
-	if (s_panelPlayersDraw)
-		s_panelPlayersDraw( window, instData );
-	const GameSpyGroupRoom *room = currentRoom();
-	UnicodeString words, count;
-	words.format( TheGameText->fetch( "GUI:OnlineLobbyInRoom" ), room ? roomName( *room ).str() : u"" );
-	count.format( u"%d", (Int)TheGameSpyInfo->getPlayerInfoMap()->size() );
-	LobbyDrawSection( words, count, 1334, s_playersTop, 1860, 11 );
-
-	if (!s_text[ TEXT_PLAYER ])
-		return;
-	const Int middle = UIStyle::boardY( (Real)s_playersTop + 41 );
-	GameFont *font = UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL, TRUE );
-	UIStyle::columnHeadAt( s_text[ TEXT_PLAYER ], UIStyle::boardX( 1346.0f ), middle );
-	UIStyle::columnHeadAt( s_text[ TEXT_TIER ], UIStyle::boardX( 1532.0f ), middle );
-	// the sorted figure's word ends over its figures, its caret before it; the light's word over the light
-	UIStyle::columnHeadAt( s_text[ TEXT_RATING ], UIStyle::boardX( 1774.0f )
-		- UIStyle::trackedWidth( s_text[ TEXT_RATING ]->getText(), font, UIStyle::MENU_LABEL_TRACKING ), middle, UIStyle::MUTED, OnlineIsEnabled() );
-	UIStyle::columnHeadAt( s_text[ TEXT_PING ], UIStyle::boardX( 1846.0f )
-		- UIStyle::trackedWidth( s_text[ TEXT_PING ]->getText(), font, UIStyle::MENU_LABEL_TRACKING ), middle );
-	UIStyle::litLine( UIStyle::boardX( 1334.0f ), UIStyle::boardY( (Real)s_playersTop + 56 ),
-		UIStyle::boardX( 1846.0f ) - UIStyle::boardX( 1334.0f ), 1, UIStyle::FRAME );
+	s_listedAt = Clock_Milliseconds();
+	LobbyListRooms( s_listed );
+	if (!modsFilterOffered())
+		s_modsFilter = MODS_ALL;
+	listKinds( pointedAt( s_paneKinds ) );
+	listRooms( pointedAt( s_paneRooms ) );
 }
 
-/// the picked game's room from the list's selection, NULL for none
+/// the picked room, NULL for none or one that went
 static GameSpyStagingRoom *pickedRoom( void )
 {
-	return s_pickedID > 0 ? TheGameSpyInfo->findStagingRoomByID( s_pickedID ) : NULL;
+	return s_roomPicked ? TheGameSpyInfo->findStagingRoomByID( s_roomPicked ) : NULL;
 }
 
-/// the picked game: the map, its words, its seats with their records, as the listing and the extended info say
-static void drawPanelPicked( GameWindow *window, WinInstanceData *instData )
-{
-	if (s_panelPickedDraw)
-		s_panelPickedDraw( window, instData );
-	GameSpyStagingRoom *room = pickedRoom();
-	if (room == NULL)
-		return;
-	room->cleanUpSlotPointers();
-	LobbyPicked game;
-	const AsciiString map = room->getMap();
-	game.name = room->getGameName();
-	game.mode = LobbyMapMode( map );
-	game.map = LobbyMapName( map );
-	game.password = room->getHasPassword();
-	game.seated = room->getReportedNumPlayers();
-	game.seats = room->getReportedMaxPlayers();
-	if (map.compare( s_previewMap ) != 0)
-	{
-		// the preview is made once a map; a mode game's map is generated at load and has none yet
-		s_previewMap = map;
-		const MapMetaData *md = TheMapCache ? TheMapCache->findMap( map ) : NULL;
-		s_preview = md && game.mode == HOST_MODE_CLASSIC ? getMapPreviewImage( md->m_fileName ) : NULL;
-	}
-	game.preview = s_preview;
+//-------------------------------------------------------------------------------------------------
+// The presses.
+//-------------------------------------------------------------------------------------------------
 
-	game.line = LobbyModeName( game.mode );
-	game.seatCount = 0;
-	for (Int i = 0; i < MAX_SLOTS && game.seatCount < LobbyPicked::SEATS; ++i)
+static void pressPlay( Int mode )
+{
+	if (keysLive())
+		onlinePlayStart( playKind, mode );
+}
+
+/// a kind's row leaves its rooms alone in the list, and again gives them all back
+static void pressKind( Int mode )
+{
+	for (size_t i = 0; i < s_kinds.size(); ++i)
+		if (s_kinds[ i ].card.mode == mode)
+			s_kindPicked = s_kindPicked == s_kinds[ i ].card.kind ? AsciiString::TheEmptyString : AsciiString( s_kinds[ i ].card.kind );
+	s_roomsFirst = 0;
+	listRooms( FALSE );
+}
+
+static void pressKindSortBox( Int )
+{
+	s_kindSortOpen = !s_kindSortOpen;
+}
+
+static void pressKindSort( Int sort )
+{
+	s_kindSort = (KindSort)sort;
+	s_kindSortOpen = FALSE;
+	listKinds( FALSE );
+}
+
+static void pressRefresh( Int )
+{
+	PeerRequest req;
+	req.peerRequestType = PeerRequest::PEERREQUEST_STARTGAMELIST;
+	req.gameList.restrictGameList = TheGameSpyConfig->restrictGamesToLobby();
+	TheGameSpyPeerMessageQueue->addRequest( req );
+}
+
+/// the listed room is the one he sits in
+static Bool isMyRoom( Int game )
+{
+	const GameSpyStagingRoom *listed = onlineRoomLive() ? TheGameSpyInfo->findStagingRoomByID( game ) : NULL;
+	return listed && listed->getConstSlot( 0 )->getName().compare( TheGameSpyInfo->getCurrentStagingRoom()->getConstSlot( 0 )->getName() ) == 0;
+}
+
+static void pressJoin( Int room )
+{
+	if (isMyRoom( room ))
+		onlineRoomShow();
+	else if (keysLive())
+		onlinePlayStart( joinGameByID, room );
+}
+
+static void pressUnpick( Int )
+{
+	s_roomPicked = 0;
+}
+
+/// a room's row shows its players, and again puts them away; the second click of a double one joins it
+static void pressRoom( Int room )
+{
+	if (homePressedTwice( room ))
 	{
-		GameSpyGameSlot *slot = room->getGameSpySlot( i );
-		if (slot == NULL || !slot->isOccupied())
-			continue;
-		LobbySeat &seat = game.seat[ game.seatCount++ ];
-		seat.portrait = NULL;
-		seat.platform = LobbySlotPlatform( slot );
-		seat.known = FALSE;
-		seat.color = UIStyle::MUTED;
-		if (slot->isHuman())
-		{
-			seat.name = slot->getName();
-			if (slot->getWins() + slot->getLosses() > 0)
-				seat.record.format( u"%d-%d", slot->getWins(), slot->getLosses() );
-			if (i == 0)
-			{
-				UnicodeString host;
-				host.format( TheGameText->fetch( "GUI:LobbyHostOf" ), slot->getName().str() );
-				game.line.concat( UIStyle::HEADER_JOINER );
-				game.line.concat( host );
-			}
-		}
+		s_roomPicked = room;
+		pressJoin( room );
+	}
+	else
+		s_roomPicked = s_roomPicked == room ? 0 : room;
+}
+
+static void pressRoomSort( Int sort )
+{
+	s_roomSortTurned = sort == s_roomSort && !s_roomSortTurned;
+	s_roomSort = (RoomSort)sort;
+	listRooms( FALSE );
+}
+
+static void pressMods( Int filter )
+{
+	s_modsFilter = filter;
+	s_roomsFirst = 0;
+	listRooms( FALSE );
+}
+
+// the draw knows the last row a list may start at
+
+static void scrollKinds( Int lines )
+{
+	s_kindsFirst = max( 0, s_kindsFirst + lines );
+}
+
+static void scrollRooms( Int lines )
+{
+	s_roomsFirst = max( 0, s_roomsFirst + lines );
+}
+
+static void scrollKindsTo( Int line )
+{
+	s_kindsFirst = line;
+}
+
+static void scrollRoomsTo( Int line )
+{
+	s_roomsFirst = line;
+}
+
+/// Up and Down: the pick moves along the rooms, and the list with it
+static void movePick( Int step )
+{
+	if (s_rooms.empty())
+		return;
+	Int at = -1;
+	for (size_t i = 0; i < s_rooms.size(); ++i)
+		if (s_rooms[ i ].room.id == s_roomPicked)
+			at = (Int)i;
+	at = at < 0 ? 0 : min( max( 0, at + step ), (Int)s_rooms.size() - 1 );
+	s_roomPicked = s_rooms[ at ].room.id;
+	s_roomsFirst = min( max( s_roomsFirst, at - s_roomsFit + 1 ), at );
+}
+
+//-------------------------------------------------------------------------------------------------
+// The panes.  Every number is at 1080 from the pane's corner; a phone's panes draw larger (homePx) and are so many
+// units narrower, so they have numbers of their own.
+//-------------------------------------------------------------------------------------------------
+static const Color ROW_GROUND = GameMakeColor( 0, 0, 0, 110 );
+static const Color BOX_GROUND = GameMakeColor( 0, 0, 0, 170 );
+enum { ROOM_TEXT = UIStyle::MENU_TEXT_BODY, LINE_TEXT = UIStyle::MENU_TEXT_HINT, TRACK = 4, TEXT_GAP = 12 };
+
+static Int middleOf( const IRegion2D &box )
+{
+	return ( box.lo.y + box.hi.y ) / 2;
+}
+
+/// a list's head ends in a lit line across the pane
+static void drawRule( const IRegion2D &pane, Real top )
+{
+	UIStyle::litLine( pane.lo.x, homeIn( pane, 0, top, 0, 0 ).lo.y, pane.hi.x - pane.lo.x, 1, UIStyle::FRAME );
+}
+
+/// a round trip as bars and in figures, a dash for one nobody has heard; a phone's lists have room for the bars
+static void drawPing( Int left, Int middle, Int ms, Color color, Bool figures )
+{
+	enum { BARS_WIDE = 33 };
+	homePingBars( left, middle - homePx( 1.0f ), ms );
+	if (!figures)
+		return;
+	UnicodeString words( u"\x2013" );
+	if (ms >= 0)
+		words.format( u"%d ms", ms );
+	homeWords( words, homeFont( LINE_TEXT ), left + homePx( (Real)BARS_WIDE ), middle, color );
+}
+
+static UnicodeString seatsText( const LobbyRoom &room, const GameSpyStagingRoom &listed )
+{
+	UnicodeString seats;
+	seats.format( u"%d / %d", room.seated, listed.getReportedMaxPlayers() );
+	return seats;
+}
+
+static void addPart( UnicodeString &line, const UnicodeString &part )
+{
+	if (part.isEmpty())
+		return;
+	if (!line.isEmpty())
+		line.concat( UIStyle::HEADER_JOINER );
+	line.concat( part );
+}
+
+struct KindsForm
+{
+	Real headMiddle, headTall, sortLeft, sortWide;
+	Real refreshRight;		///< 0 on a phone, which has no room for the key: the server sends each change by itself
+	Real top, pitch, tall;
+	Real pictureLeft, pictureTop, pictureRight, wordsLeft, wordsRight;
+	Real rooms, players, ping;		///< the middles of the two counts, and the left end of the ping's bars
+	Real keyLeft, keyRight, keyTall;
+	Int nameText;
+	const char *playersKey;
+};
+static const KindsForm KINDS_DESKTOP = { 18, 36, 156, 200, 524, 54, 87, 82, 8, 5, 136, 156, 554, 574, 684, 776, 908, 1028, 40,
+	UIStyle::MENU_TEXT_KEY, "GUI:LobbyPlayersNow" };
+static const KindsForm KINDS_TOUCH = { 22, 44, 96, 164, 0, 54, 70, 66, 6, 5, 92, 102, 340, 362, 444, 500, 540, 642, 44,
+	ROOM_TEXT, "GUI:Players" };
+
+static const KindsForm &kindsForm( void )
+{
+	return TouchUI_enabled() ? KINDS_TOUCH : KINDS_DESKTOP;
+}
+
+static IRegion2D sortBox( const IRegion2D &pane )
+{
+	const KindsForm &form = kindsForm();
+	const IRegion2D box = homeIn( pane, form.sortLeft, form.headMiddle - form.headTall / 2, form.sortLeft + form.sortWide,
+		form.headMiddle + form.headTall / 2 );
+	if (TouchUI_enabled())
+		return box;
+	// after its word, which a phone has no room for
+	IRegion2D moved = box;
+	moved.lo.x += homeWidth( TheGameText->fetch( "GUI:LobbySort" ), homeFont( ROOM_TEXT ) ) + homePx( (Real)TEXT_GAP );
+	moved.hi.x = moved.lo.x + box.hi.x - box.lo.x;
+	return moved;
+}
+
+static void drawKindsHead( GameWindow *pane, const IRegion2D &at )
+{
+	enum { CARET = 36, HEAD_ROOM = 100, HEAD_GAP = 8, REFRESH_TEXT = 16 };
+	const KindsForm &form = kindsForm();
+	const IRegion2D box = sortBox( at );
+	const Int middle = middleOf( box );
+	homeCapitals( TheGameText->fetch( "GUI:Games" ), at.lo.x, middle, UIStyle::ACTIVE, HOME_LEFT,
+		homePx( form.sortLeft ) - homePx( (Real)TEXT_GAP ) );
+	if (!TouchUI_enabled())
+		homeWords( TheGameText->fetch( "GUI:LobbySort" ), homeFont( ROOM_TEXT ), box.lo.x - homePx( (Real)TEXT_GAP ), middle, UIStyle::MUTED,
+			HOME_RIGHT );
+
+	homeFill( box, BOX_GROUND );
+	homeEdge( box, s_kindSortOpen || homeHovered( pane, box ) ? UIStyle::EDGE_LIT : UIStyle::FRAME );
+	IRegion2D caret = box;
+	caret.lo.x = box.hi.x - homePx( (Real)CARET );
+	homeMark( caret, HOME_MARK_OPEN, UIStyle::INK );
+	const Int words = box.lo.x + homePx( (Real)TEXT_GAP );
+	homeWords( TheGameText->fetch( KIND_SORT_KEYS[ s_kindSort ] ), homeFont( ROOM_TEXT ), words, middle, UIStyle::INK, HOME_LEFT,
+		caret.lo.x - words );
+	homeCell( pane, box, pressKindSortBox );
+
+	Int left = box.hi.x;
+	if (form.refreshRight > 0)
+	{
+		IRegion2D refresh = box;
+		refresh.lo.x = box.hi.x + homePx( (Real)TEXT_GAP );
+		refresh.hi.x = left = at.lo.x + homePx( form.refreshRight );
+		homeKey( pane, refresh, TheGameText->fetch( "GUI:Refresh" ), pressRefresh, 0, TRUE, REFRESH_TEXT );
+	}
+
+	// each head centred over its figures, and kept off the one before it and the bars
+	const Int gap = homePx( (Real)HEAD_GAP ), rooms = at.lo.x + homePx( form.rooms ), players = at.lo.x + homePx( form.players );
+	const Int ping = at.lo.x + homePx( form.ping );
+	left = rooms + homeCapitals( TheGameText->fetch( "GUI:LobbyRooms" ), rooms, middle, UIStyle::MUTED, HOME_CENTRE, 2 * ( rooms - left - gap ) ) / 2;
+	homeCapitals( TheGameText->fetch( form.playersKey ), players, middle, UIStyle::MUTED, HOME_CENTRE,
+		2 * ( min( players - left, ping - players ) - gap ) );
+	homeCapitals( TheGameText->fetch( "GUI:DiplomacyPing" ), ping, middle, UIStyle::MUTED, HOME_LEFT, homePx( (Real)HEAD_ROOM ) );
+	drawRule( at, form.top - 9 );
+}
+
+/// the sort's choices under its box, over the rows
+static void drawKindSorts( GameWindow *pane, const IRegion2D &at )
+{
+	const IRegion2D box = sortBox( at );
+	const Int tall = box.hi.y - box.lo.y;
+	homeCell( pane, at, pressKindSortBox );		// a click beside them closes them
+	for (Int sort = 0; sort < KIND_SORTS; ++sort)
+	{
+		IRegion2D line = box;
+		line.lo.y = box.hi.y + tall * sort;
+		line.hi.y = line.lo.y + tall;
+		homeFill( line, GameMakeColor( 0, 0, 0, 245 ) );
+		if (homeHovered( pane, line ))
+			UIStyle::menuRow( line, UIStyle::ROW_HOVER );
+		homeEdge( line, UIStyle::FRAME );
+		const Int words = line.lo.x + homePx( (Real)TEXT_GAP );
+		homeWords( TheGameText->fetch( KIND_SORT_KEYS[ sort ] ), homeFont( ROOM_TEXT ), words, middleOf( line ),
+			sort == s_kindSort ? UIStyle::ACTIVE : UIStyle::INK, HOME_LEFT, line.hi.x - words );
+		homeCell( pane, line, pressKindSort, sort );
+	}
+}
+
+static void drawKind( GameWindow *pane, const IRegion2D &at, const KindRow &row )
+{
+	enum { FIGURE_TEXT = UIStyle::MENU_TEXT_ROW_FIGURE, KEY_TEXT = 16 };
+	const KindsForm &form = kindsForm();
+	const GameModeCard &card = row.card;
+	const Bool missions = card.mode == HOST_MODE_COOP;
+	homeFill( at, ROW_GROUND );
+	if (homeHovered( pane, at ) || ( !missions && s_kindPicked == card.kind ))
+		UIStyle::menuRow( at, UIStyle::ROW_HOVER );
+	homeCell( pane, at, missions ? NULL : pressKind, card.mode );
+
+	const IRegion2D picture = homeIn( at, form.pictureLeft, form.pictureTop, form.pictureRight, form.tall - form.pictureTop );
+	if (missions)
+		homePortrait( TheMappedImageCollection->findImageByName( "MissionLoad_China" ), picture );
+	else
+		DrawGameModePicture( card.mode, picture );
+	homeEdge( picture, UIStyle::FRAME );
+
+	// a name, what it is and who it is for, about the middle; a phone has no width for what it is, and the seats close up
+	const Bool phone = TouchUI_enabled(), fact = card.lineKey != NULL && !phone;
+	const Int words = at.lo.x + homePx( form.wordsLeft ), widest = homePx( form.wordsRight - form.wordsLeft ), middle = middleOf( at );
+	const Real line = form.tall * 0.27f;
+	homeWords( UIStyle::capitals( TheGameText->fetch( card.nameKey ) ), homeFont( form.nameText, TRUE ), words,
+		middle - homePx( fact ? line - 3 : line * 0.6f ), UIStyle::INK, HOME_LEFT, widest );
+	if (fact)
+		homeWords( TheGameText->fetch( card.lineKey ), homeFont( LINE_TEXT ), words, middle + homePx( 3.0f ), UIStyle::INK, HOME_LEFT, widest );
+	homeCapitals( TheGameText->fetch( card.seatsKey ), words, middle + homePx( fact ? line + 3 : line * 0.7f ), UIStyle::MUTED, HOME_LEFT, widest );
+
+	UnicodeString figure;
+	figure.format( u"%d", row.count.open );
+	homeWords( figure, homeFont( ROOM_TEXT ), at.lo.x + homePx( form.rooms ), middle, row.count.open ? UIStyle::INK : UIStyle::MUTED, HOME_CENTRE );
+	figure.format( u"%d", row.count.players );
+	homeWords( figure, homeFont( FIGURE_TEXT, TRUE ), at.lo.x + homePx( form.players ), middle, UIStyle::INK, HOME_CENTRE );
+	const Int ping = at.lo.x + homePx( form.ping );
+	if (row.count.open)
+		drawPing( ping, middle, row.count.ping, UIStyle::INK, !phone );
+	else if (!phone)
+		homeWords( TheGameText->fetch( "GUI:LobbyNoRoomOpen" ), homeFont( LINE_TEXT ), ping, middle, UIStyle::MUTED, HOME_LEFT,
+			homePx( form.keyLeft - form.ping - 4 ) );
+	homeKey( pane, homeIn( at, form.keyLeft, ( form.tall - form.keyTall ) / 2, form.keyRight, ( form.tall + form.keyTall ) / 2 ),
+		UIStyle::capitals( TheGameText->fetch( "GUI:OnlineHubPlay" ) ), pressPlay, card.mode, keysLive(), KEY_TEXT );
+}
+
+/// how many rows of the pitch, each tall, stand from top to the pane's foot
+static Int rowsThatFit( const IRegion2D &pane, Real top, Real pitch, Real tall )
+{
+	return max( 1, REAL_TO_INT( ( homeUnits( pane.hi.y - pane.lo.y ) - top + pitch - tall ) / pitch ) );
+}
+
+static void drawKinds( GameWindow *pane, WinInstanceData *instData )
+{
+	homeStandOn( TRUE );
+	const IRegion2D at = homePaneBegin( pane );
+	const KindsForm &form = kindsForm();
+	drawKindsHead( pane, at );
+	const Int all = (Int)s_kinds.size(), fit = rowsThatFit( at, form.top, form.pitch, form.tall );
+	s_kindsFirst = min( s_kindsFirst, max( 0, all - fit ) );
+	const Int end = min( all, s_kindsFirst + fit );
+	const Real width = homeUnits( at.hi.x - at.lo.x );
+	for (Int i = s_kindsFirst; i < end; ++i)
+	{
+		const Real top = form.top + form.pitch * ( i - s_kindsFirst );
+		drawKind( pane, homeIn( at, 0, top, all > fit ? width - 2 * TRACK : width, top + form.tall ), s_kinds[ i ] );
+	}
+	if (all > fit)
+		homeScrollBar( homeIn( at, width - TRACK, form.top, width, form.top + form.pitch * fit ), s_kindsFirst, end, all, pane, scrollKindsTo );
+	if (s_kindSortOpen)
+		drawKindSorts( pane, at );
+	homeStandOn( FALSE );
+}
+
+/// the room's map, or its kind's painting where the map is generated or not here
+static void drawRoomPicture( const IRegion2D &box, const GameSpyStagingRoom &room )
+{
+	const AsciiString map = room.getMap();
+	const Image *preview = LobbyMapMode( map ) == HOST_MODE_CLASSIC ? homeMapPicture( map ) : NULL;
+	Int mode = HOST_MODE_CLASSIC;
+	for (size_t i = 0; i < s_kinds.size(); ++i)
+		if (room.getKind() == s_kinds[ i ].card.kind)
+			mode = s_kinds[ i ].card.mode;
+	homeFill( box, UIStyle::GRID );
+	if (preview)
+		TheDisplay->drawImage( preview, box.lo.x, box.lo.y, box.hi.x, box.hi.y );
+	else
+		DrawGameModePicture( mode, box );
+}
+
+static UnicodeString hostName( const GameSpyStagingRoom &room )
+{
+	const GameSlot *host = room.getConstSlot( 0 );
+	return host && host->isHuman() ? host->getName() : UnicodeString::TheEmptyString;
+}
+
+static LobbyGameState stateOf( const LobbyRoom &room )
+{
+	return LobbyGameStateOf( LobbyJoiningGame() == room.id, !room.waiting, !room.ours, room.full );
+}
+
+struct RoomsForm
+{
+	Real pitch, tall;
+	Real thumbLeft, thumbSide, wordsLeft, nameWide, lineWide;
+	Real seats, ping;		///< the seats' right end, and the left end of the ping's bars
+	Real keyLeft, keyRight, keyTall, right;
+};
+static const RoomsForm ROOMS_DESKTOP = { 59, 55, 6, 47, 68, 330, 380, 504, 522, 624, 716, 33, 724 };
+static const RoomsForm ROOMS_TOUCH = { 62, 58, 5, 48, 62, 190, 222, 330, 346, 384, 450, 44, 454 };
+enum { ROOMS_TOP = 36, ROOMS_HEAD = 12, ROOMS_RULE = 29 };
+
+static const RoomsForm &roomsForm( void )
+{
+	return TouchUI_enabled() ? ROOMS_TOUCH : ROOMS_DESKTOP;
+}
+
+static void drawRoom( GameWindow *pane, const IRegion2D &at, const RoomRow &row )
+{
+	enum { KEY_TEXT = 14, LOCK_GAP = 8, FULL_DARK = 102 };
+	static const Real NAME_UP = 9.5f, LINE_DOWN = 11.5f;
+	const GameSpyStagingRoom *listed = TheGameSpyInfo->findStagingRoomByID( row.room.id );
+	if (listed == NULL)
+		return;
+	const RoomsForm &form = roomsForm();
+	const LobbyGameState state = stateOf( row.room );
+	const Bool open = state == LOBBY_STATE_OPEN, phone = TouchUI_enabled();		// a phone's picked room names its host
+	const Color ink = open ? UIStyle::INK : UIStyle::MUTED;
+	const Int middle = middleOf( at );
+	homeFill( at, ROW_GROUND );
+	if (row.room.id == s_roomPicked || homeHovered( pane, at ))
+		UIStyle::menuRow( at, UIStyle::ROW_HOVER );
+	homeCell( pane, at, pressRoom, row.room.id );
+
+	const Real thumbTop = ( form.tall - form.thumbSide ) / 2;
+	const IRegion2D thumb = homeIn( at, form.thumbLeft, thumbTop, form.thumbLeft + form.thumbSide, thumbTop + form.thumbSide );
+	drawRoomPicture( thumb, *listed );
+	if (!open)
+		homeFill( thumb, GameMakeColor( 0, 0, 0, FULL_DARK ) );
+	homeEdge( thumb, UIStyle::FRAME );
+
+	const Int words = at.lo.x + homePx( form.wordsLeft );
+	const Int nameMiddle = middle - homePx( NAME_UP );
+	const Int name = homeWords( row.name, homeFont( ROOM_TEXT, TRUE ), words, nameMiddle, ink, HOME_LEFT, homePx( form.nameWide ), TRUE );
+	if (row.room.locked)
+		homeLock( words + name + homePx( (Real)LOCK_GAP ), nameMiddle );
+	UnicodeString line = LobbyKindName( row.room.kind );
+	const UnicodeString mods = LobbyRoomMods( listed );
+	const AsciiString map = listed->getMap();
+	if (!mods.isEmpty())
+		addPart( line, mods );
+	else if (LobbyMapMode( map ) == HOST_MODE_CLASSIC)
+		addPart( line, LobbyMapName( map ) );
+	if (!phone)
+		addPart( line, hostName( *listed ) );
+	homeWords( line, homeFont( LINE_TEXT ), words, middle + homePx( LINE_DOWN ), UIStyle::MUTED, HOME_LEFT, homePx( form.lineWide ), TRUE );
+
+	homeWords( seatsText( row.room, *listed ), homeFont( ROOM_TEXT, TRUE ), at.lo.x + homePx( form.seats ), middle, ink, HOME_RIGHT );
+	drawPing( at.lo.x + homePx( form.ping ), middle, row.room.ping, ink, !phone );
+	const IRegion2D key = homeIn( at, form.keyLeft, ( form.tall - form.keyTall ) / 2, form.keyRight, ( form.tall + form.keyTall ) / 2 );
+	if (open)
+		homeKey( pane, key, TheGameText->fetch( "GUI:FriendJoin" ), pressJoin, row.room.id, keysLive(), KEY_TEXT );
+	else
+		homeWords( TheGameText->fetch( LobbyStateKey( state ) ), homeFont( LINE_TEXT ), ( key.lo.x + key.hi.x ) / 2, middle, UIStyle::MUTED,
+			HOME_CENTRE, key.hi.x - key.lo.x );
+}
+
+/// a word of the rooms' head that is pressed, its cell a little larger than it; where it ends
+static Int drawHeadWord( GameWindow *pane, const char *key, Int left, Int middle, Bool lit, Int widest, HomePress press, Int index )
+{
+	enum { AROUND = 10 };
+	IRegion2D at;
+	at.lo.x = left - homePx( (Real)AROUND );
+	at.lo.y = middle - homePx( (Real)AROUND );
+	at.hi.y = middle + homePx( (Real)AROUND );
+	const Bool hovered = homeHovered( pane, at );
+	const Int end = left + homeCapitals( TheGameText->fetch( key ), left, middle, lit ? UIStyle::ACTIVE : hovered ? UIStyle::INK : UIStyle::MUTED,
+		HOME_LEFT, widest );
+	at.hi.x = end + homePx( (Real)AROUND );
+	homeCell( pane, at, press, index );
+	return end;
+}
+
+static void drawRoomsHead( GameWindow *pane, const IRegion2D &at )
+{
+	enum { SEATS_ROOM = 90, PING_ROOM = 90, WORD_GAP = 20 };
+	const RoomsForm &form = roomsForm();
+	const Int middle = homeIn( at, 0, ROOMS_HEAD, 0, 0 ).lo.y;
+	Int left = drawHeadWord( pane, "GUI:LobbyOpenRooms", at.lo.x, middle, TRUE, homePx( form.seats - SEATS_ROOM - 40 ), pressRoomSort, ROOMS_BY_NAME )
+		+ homePx( 10.0f );
+	Int open = 0;
+	for (size_t i = 0; i < s_rooms.size(); ++i)
+		open += stateOf( s_rooms[ i ].room ) == LOBBY_STATE_OPEN;
+	UnicodeString count;
+	count.format( u"%d", open );
+	left += homeWords( count, homeFont( LINE_TEXT, TRUE ), left, middle, UIStyle::INK );
+
+	const Int seats = at.lo.x + homePx( form.seats );
+	homeCapitals( TheGameText->fetch( "GUI:LobbySeats" ), seats, middle, UIStyle::MUTED, HOME_RIGHT, homePx( (Real)SEATS_ROOM ) );
+	drawHeadWord( pane, "GUI:DiplomacyPing", at.lo.x + homePx( form.ping ), middle, s_roomSort == ROOMS_BY_PING, homePx( (Real)PING_ROOM ),
+		pressRoomSort, ROOMS_BY_PING );
+	if (!TouchUI_enabled() && modsFilterOffered())		// a phone has no mods
+	{
+		const Int gap = homePx( (Real)WORD_GAP ), widest = ( seats - homePx( (Real)SEATS_ROOM ) - left ) / MODS_FILTERS - gap;
+		for (Int filter = 0; filter < MODS_FILTERS; ++filter)
+			left = drawHeadWord( pane, MODS_FILTER_KEYS[ filter ], left + gap, middle, filter == s_modsFilter, widest, pressMods, filter );
+	}
+	drawRule( at, ROOMS_RULE );
+}
+
+/// nothing to list: the town has no rooms, or none of the kind picked on the left
+static void drawNoRooms( const IRegion2D &at )
+{
+	enum { TOP = 62, LINE = 26, LINES = 3 };
+	UnicodeString words = TheGameText->fetch( "GUI:LobbyNoRoomOpen" );
+	if (s_listed.empty())
+	{
+		AsciiString name, city;
+		Int ms;
+		WideChar place[ 128 ] = { 0 };
+		if (OnlineGetServerInfo( name, city, ms ))
+			WideCharFromUtf8( city.str(), place, ARRAY_SIZE( place ) );
+		words.format( TheGameText->fetch( "GUI:LobbyEmptyOnline" ), place[ 0 ] ? place : LobbyServerLabel().str() );
+	}
+	GameFont *font = homeFont( ROOM_TEXT );
+	const std::vector<UnicodeString> &lines = homeLines( words, font, at.hi.x - at.lo.x, LINES );
+	for (size_t i = 0; i < lines.size(); ++i)
+		homeWords( lines[ i ], font, at.lo.x, homeIn( at, 0, (Real)( TOP + LINE * (Int)i ), 0, 0 ).lo.y, UIStyle::MUTED );
+}
+
+static void drawRoomList( GameWindow *pane, const IRegion2D &at )
+{
+	const RoomsForm &form = roomsForm();
+	drawRoomsHead( pane, at );
+	if (s_rooms.empty())
+	{
+		if (s_listSeen)
+			drawNoRooms( at );
+		return;
+	}
+	const Int all = (Int)s_rooms.size();
+	s_roomsFit = rowsThatFit( at, ROOMS_TOP, form.pitch, form.tall );
+	s_roomsFirst = min( s_roomsFirst, max( 0, all - s_roomsFit ) );
+	const Int end = min( all, s_roomsFirst + s_roomsFit );
+	for (Int i = s_roomsFirst; i < end; ++i)
+	{
+		const Real top = ROOMS_TOP + form.pitch * ( i - s_roomsFirst );
+		drawRoom( pane, homeIn( at, 0, top, form.right, top + form.tall ), s_rooms[ i ] );
+	}
+	const Real width = homeUnits( at.hi.x - at.lo.x );
+	if (all > s_roomsFit)
+		homeScrollBar( homeIn( at, width - TRACK, ROOMS_TOP, width, ROOMS_TOP + form.pitch * s_roomsFit - ( form.pitch - form.tall ) ),
+			s_roomsFirst, end, all, pane, scrollRoomsTo );
+}
+
+/// the picked room's seats: each player with his wins and losses, the computers by their level
+static void drawSeats( const IRegion2D &at, const GameSpyStagingRoom &room )
+{
+	enum { LINE = 24, FEW = 2, MANY = 3, GAP = 12, NAME_GAP = 8 };
+	std::vector<const GameSpyGameSlot *> seats;
+	for (Int i = 0; i < MAX_SLOTS; ++i)
+	{
+		const GameSpyGameSlot *slot = (const GameSpyGameSlot *)room.getConstSlot( i );
+		if (slot && slot->isOccupied())
+			seats.push_back( slot );
+	}
+	const Int count = (Int)seats.size(), lines = max( 1, REAL_TO_INT( homeUnits( at.hi.y - at.lo.y ) ) / LINE );
+	const Int columns = count > FEW * lines ? MANY : FEW, places = columns * lines;
+	const Int shown = count > places ? places - 1 : count;		// the last place counts the others
+	const Int wide = ( at.hi.x - at.lo.x ) / columns, gap = homePx( (Real)NAME_GAP );
+	GameFont *font = homeFont( LINE_TEXT );
+	UnicodeString words;
+	for (Int i = 0; i < shown; ++i)
+	{
+		const GameSpyGameSlot &seat = *seats[ i ];
+		const Int middle = homeIn( at, 0, LINE * ( i % lines ) + LINE / 2.0f, 0, 0 ).lo.y;
+		Int left = at.lo.x + wide * ( i / lines );
+		const Int right = left + wide - homePx( (Real)GAP );
+		if (seat.isHuman() && seat.getWins() + seat.getLosses() > 0)
+			words.format( u"%d-%d", seat.getWins(), seat.getLosses() );
 		else
-			seat.name = SlotStateName( slot->getState(), slot->getAIRating() );
+			words.clear();
+		const Int record = homeWidth( words, font );
+		left += UIStyle::drawPlatform( LobbySlotPlatform( &seat ), left, middle, homePx( (Real)LINE_TEXT ), UIStyle::INK );
+		const Int widest = right - left - record - gap;
+		if (seat.isHuman())
+			left += homeName( OnlineNickBytes( seat.getName() ), LINE_TEXT, FALSE, left, middle, UIStyle::INK, HOME_LEFT, widest ).width;
+		else
+			left += homeWords( SlotStateName( seat.getState(), seat.getAIRating() ), font, left, middle, UIStyle::MUTED, HOME_LEFT, widest );
+		homeWords( words, font, left + gap, middle, UIStyle::MUTED );
 	}
-	LobbyDrawPicked( game, 1334, UIStyle::MENU_CONTENT_TOP, 1860, 548, FALSE );
+	if (shown == count)
+		return;
+	words.format( u"+%d", count - shown );
+	homeWords( words, font, at.lo.x + wide * ( shown / lines ), homeIn( at, 0, LINE * ( shown % lines ) + LINE / 2.0f, 0, 0 ).lo.y, UIStyle::MUTED );
 }
 
-/// puts draw over a window's own; a second init on the same layout keeps the first capture, or the
-/// hook would call itself
-static void hookDraw( GameWindow *window, GameWinDrawFunc &saved, GameWinDrawFunc draw )
+/// the picked room: its map, what it plays and who sits in it
+static void drawPicked( GameWindow *pane, const IRegion2D &at, const GameSpyStagingRoom &listed )
 {
-	if (!window || window->winGetDrawFunc() == draw)
-		return;
-	saved = window->winGetDrawFunc();
-	window->winSetDrawFunc( draw );
+	enum { SIDE = 16, HEAD = 24, RULE = 46, CLOSE = 46, UNDER = 12, NAME_TEXT = 20, KEY_WIDE = 132, KEY_TALL = 40, TOUCH_KEY_TALL = 44, KEY_TEXT = 16,
+		LINE_FIRST = 10, LINE = 24, TOUCH_PICTURE = 150, LOCK_GAP = 8, LOCK_WIDE = 15, SEATS_WIDE = 70, PING_WIDE = 100 };
+	const Bool touch = TouchUI_enabled();
+	const Real width = homeUnits( at.hi.x - at.lo.x ), height = homeUnits( at.hi.y - at.lo.y );
+	homeFill( at, BOX_GROUND );
+	homeEdge( at, UIStyle::FRAME );
+
+	LobbyRoom room = LobbyRoom();
+	for (size_t i = 0; i < s_listed.size(); ++i)
+		if (s_listed[ i ].id == listed.getID())
+			room = s_listed[ i ];
+	const IRegion2D name = homeIn( at, SIDE, HEAD, width - CLOSE - LOCK_GAP - LOCK_WIDE, HEAD );
+	const Int nameWide = homeWords( listed.getGameName(), homeFont( NAME_TEXT, TRUE ), name.lo.x, name.lo.y, UIStyle::INK, HOME_LEFT,
+		name.hi.x - name.lo.x, TRUE );
+	if (room.locked)
+		homeLock( name.lo.x + nameWide + homePx( (Real)LOCK_GAP ), name.lo.y );
+	const IRegion2D close = homeIn( at, width - CLOSE, 0, width, RULE );
+	homeMark( close, HOME_MARK_NO, homeHovered( pane, close ) ? UIStyle::INK : UIStyle::MUTED );
+	homeCell( pane, close, pressUnpick );
+	drawRule( at, RULE );
+
+	const Real top = RULE + UNDER, side = touch ? (Real)TOUCH_PICTURE : height - top - SIDE;
+	const IRegion2D picture = homeIn( at, SIDE, top, SIDE + side, top + side );
+	drawRoomPicture( picture, listed );
+	homeEdge( picture, UIStyle::FRAME );
+
+	const Real words = SIDE + side + SIDE;
+	const AsciiString map = listed.getMap();
+	UnicodeString lines[ 3 ];
+	lines[ 0 ] = LobbyMapName( map );
+	lines[ 1 ] = LobbyKindName( listed.getKind() );
+	if (!hostName( listed ).isEmpty())
+	{
+		UnicodeString host;
+		host.format( TheGameText->fetch( "GUI:LobbyHostOf" ), hostName( listed ).str() );
+		addPart( lines[ 1 ], host );
+	}
+	lines[ 2 ] = LobbyRoomMods( &listed );
+	Real under = top + LINE_FIRST;
+	for (Int i = 0; i < ARRAY_SIZE( lines ); ++i)
+	{
+		if (lines[ i ].isEmpty())
+			continue;
+		const IRegion2D line = homeIn( at, words, under, width - SIDE, under );
+		homeWords( lines[ i ], homeFont( i == 0 ? ROOM_TEXT : LINE_TEXT ), line.lo.x, line.lo.y, i == 0 ? UIStyle::INK : UIStyle::MUTED, HOME_LEFT,
+			line.hi.x - line.lo.x, TRUE );
+		under += LINE;
+	}
+
+	const Real keyTop = height - SIDE - ( touch ? TOUCH_KEY_TALL : KEY_TALL );
+	const Real seatsLeft = touch ? (Real)SIDE : words, seatsTop = touch ? top + side + UNDER : under - LINE_FIRST + 4;
+	drawSeats( homeIn( at, seatsLeft, seatsTop, width - SIDE, keyTop - 4 ), listed );
+
+	const IRegion2D key = homeIn( at, width - SIDE - KEY_WIDE, keyTop, width - SIDE, height - SIDE );
+	const Int middle = middleOf( key );
+	Int left = at.lo.x + homePx( seatsLeft );
+	homeWords( seatsText( room, listed ), homeFont( ROOM_TEXT, TRUE ), left, middle, UIStyle::INK );
+	left += homePx( (Real)SEATS_WIDE );
+	drawPing( left, middle, room.ping, UIStyle::INK, TRUE );
+	left += homePx( (Real)PING_WIDE );
+	const LobbyGameState state = stateOf( room );
+	if (state != LOBBY_STATE_OPEN)
+		homeWords( TheGameText->fetch( LobbyStateKey( state ) ), homeFont( LINE_TEXT ), key.lo.x - homePx( (Real)TEXT_GAP ), middle, UIStyle::MUTED,
+			HOME_RIGHT, key.lo.x - homePx( (Real)TEXT_GAP ) - left );
+	// a room of another version keeps the key: its box says which half of ours differs
+	homeKey( pane, key, UIStyle::capitals( TheGameText->fetch( "GUI:FriendJoin" ) ), pressJoin, listed.getID(),
+		keysLive() && room.waiting && !room.full, KEY_TEXT );
+}
+
+/// today's game, or the picked room over it
+static void drawCard( GameWindow *pane, WinInstanceData *instData )
+{
+	homeStandOn( TRUE );
+	const IRegion2D at = homePaneBegin( pane );
+	if (const GameSpyStagingRoom *room = pickedRoom())
+		drawPicked( pane, at, *room );
+	else
+		homeTodayCard( pane, at, LobbyCountKind( s_listed, homeToday().kind ), pressPlay, keysLive() );
+	homeStandOn( FALSE );
+}
+
+/// the rooms, under the server's notice while it has one; a phone, which has no room for the card, shows the picked room here
+static void drawRooms( GameWindow *pane, WinInstanceData *instData )
+{
+	enum { UNDER_NOTICE = 16 };
+	homeStandOn( TRUE );
+	IRegion2D at = homePaneBegin( pane );
+	const GameSpyStagingRoom *picked = TouchUI_enabled() ? pickedRoom() : NULL;
+	if (picked)
+		drawPicked( pane, at, *picked );
+	else
+	{
+		if (const Int tall = homeNoticeTall( at.hi.x - at.lo.x ))
+		{
+			IRegion2D notice = at;
+			notice.hi.y = notice.lo.y + homePx( (Real)tall );
+			homeFill( notice, BOX_GROUND );
+			homeEdge( notice, UIStyle::FRAME );
+			homeNoticeCard( notice );
+			at.lo.y = notice.hi.y + homePx( (Real)UNDER_NOTICE );
+		}
+		drawRoomList( pane, at );
+	}
+	homeStandOn( FALSE );
+}
+
+/// the page's own draw, before its panes
+static void drawPage( GameWindow *window, WinInstanceData *instData )
+{
+	homeStandOn( TRUE );
+	homeHead( FALSE );
+	homeStandOn( FALSE );
 }
 
 static GameWindow *lobbyWindow( const char *name )
@@ -1080,133 +1322,92 @@ static GameWindow *lobbyWindow( const char *name )
 	return TheWindowManager->winGetWindowFromId( parent, NAMEKEY( full ) );
 }
 
-/// the players under the picked game, or the whole column while nothing is picked
-static void placeSideColumn( Bool picked )
-{
-	// 32 over the keys, online_layout.py; on a phone 20 over the main key's 878 (WOLCustomLobbyTouch.wnd)
-	const Int foot = TouchUI_enabled() ? 858 : 944;
-	s_playersTop = picked ? 558 : UIStyle::MENU_CONTENT_TOP;
-	LobbyPlaceOnBoard( lobbyWindow( "PanelPlayers" ), 1334, s_playersTop, 1860, foot + 2 );
-	LobbyPlaceOnBoard( listboxLobbyPlayers, 1334, s_playersTop + 60, 1860, foot );
-	if (GameWindow *box = lobbyWindow( "PanelPicked" ))
-		box->winHide( !picked );
-}
+static Int s_roomsFoot = 0;		///< where the rooms end at 1080: higher while a line stands over PLAY
 
-/* Each frame: the first game is picked while games exist and none is; the picked game's seats are asked for
-	 when it changes; Join takes any game not yet started and is lit for one it can take, else Host Game is
-	 the lit key, and while a host or a join is under way neither. */
-static void syncPicked( void )
+static void standRooms( void )
 {
-	GameWindow *list = GetGameListBox();
-	if (list == NULL || buttonJoin == NULL || buttonHost == NULL)
+	// Tools/online_layout.py has ROOMS_OPEN and T_ROOMS_OPEN
+	enum { LEFT = 1124, TOP = 430, TOUCH_TOP = 130, RIGHT = 1860, FOOT = 936 };
+	const Int foot = min( (Int)FOOT, onlinePlayColumnFoot() );
+	if (foot == s_roomsFoot)
 		return;
-	Int selected = -1;
-	GadgetListBoxGetSelected( list, &selected );
-	if (selected < 0 && GadgetListBoxGetNumEntries( list ) > 0)
-	{
-		GadgetListBoxSetSelected( list, 0 );
-		selected = 0;
-	}
-	const Int id = selected >= 0 ? (Int)(intptr_t)GadgetListBoxGetItemData( list, selected ) : 0;
-	GameSpyStagingRoom *room = id > 0 ? TheGameSpyInfo->findStagingRoomByID( id ) : NULL;
-	if (id != s_pickedID)
-	{
-		s_pickedID = id;
-		placeSideColumn( room != NULL );
-		if (room)
-		{
-			PeerRequest req;
-			req.peerRequestType = PeerRequest::PEERREQUEST_GETEXTENDEDSTAGINGROOMINFO;
-			req.stagingRoom.id = id;
-			TheGameSpyPeerMessageQueue->addRequest( req );
-		}
-	}
-	const Bool takes = room && !room->isGameInProgress();
-	s_joinLit = takes && !LobbyGameFull( room )
-		&& room->getExeCRC() == TheGlobalData->m_exeCRC && room->getIniCRC() == TheGlobalData->m_iniCRC;
-	buttonJoin->winEnable( takes && !s_tryingToHostOrJoin );
-	buttonHost->winEnable( !s_tryingToHostOrJoin );
-	const Int lit = s_tryingToHostOrJoin ? 0 : s_joinLit ? 1 : 2;
-	if (lit != s_keysLit)
-	{
-		s_keysLit = lit;
-		LobbyMenuKey( buttonJoin, lit == 1 );
-		LobbyMenuKey( buttonHost, lit == 2 );
-	}
+	s_roomsFoot = foot;
+	homeStandOn( TRUE );
+	LobbyPlaceOnScreen( s_paneRooms, homeRect( LEFT, TouchUI_enabled() ? TOUCH_TOP : TOP, RIGHT, foot ) );
+	homeStandOn( FALSE );
 }
 
-static void freeLobbyText( void )
+/// CREATE ROOM gives its place to LEAVE MATCH while the server holds a seat, and waits while a room is asked for
+static void standHostKey( void )
 {
-	for (Int each = 0; each < TEXT_COUNT; ++each)
-	{
-		if (s_text[ each ])
-			TheDisplayStringManager->freeDisplayString( s_text[ each ] );
-		s_text[ each ] = NULL;
-	}
-	for (Int tab = 0; tab < MAX_ROOM_TABS; ++tab)
-	{
-		if (s_roomTab[ tab ])
-			TheDisplayStringManager->freeDisplayString( s_roomTab[ tab ] );
-		s_roomTab[ tab ] = NULL;
-	}
-	s_roomTabsShown = 0;
-	s_previewMap.clear();
-	s_preview = NULL;
+	if (buttonHost == NULL)
+		return;
+	OnlineRejoinable seat;
+	buttonHost->winHide( OnlineGetRejoinable( seat ) );
+	buttonHost->winEnable( !hostingOrJoining() );
 }
 
-/// the page's frame on the layout's windows, from its init
-static void initLobbyLook( void )
-{
-	UIStyle::onlinePageInit( parent, "WOLCustomLobby.wnd", UIStyle::ONLINE_TAB_CUSTOM );
-	// the header draws the title with its subtitle; the layout's title would stand under it twice
-	GameWindow *title = lobbyWindow( "StaticTextTitle" );
-	if (title)
-		title->winHide( TRUE );
-
-	hookDraw( lobbyWindow( "GadgetParent" ), s_gadgetParentDraw, drawGadgetParent );
-	hookDraw( lobbyWindow( "PanelPlayers" ), s_panelPlayersDraw, drawPanelPlayers );
-	hookDraw( lobbyWindow( "PanelPicked" ), s_panelPickedDraw, drawPanelPicked );
-
-	// the player list: a line a row, the page's columns, the page's rows
-	if (listboxLobbyPlayers)
-	{
-		listboxLobbyPlayers->winSetStatus( WIN_STATUS_ONE_LINE );
-		LobbySetColumns( listboxLobbyPlayers, PLAYER_COLUMNS, PLAYER_COLUMN_PERCENT );
-		GadgetListBoxSetFont( listboxLobbyPlayers, UIStyle::menuFont( UIStyle::MENU_TEXT_BODY ) );
-		listboxLobbyPlayers->winSetDrawFunc( drawPlayerList );
-	}
-	LobbyMenuChat( listboxLobbyChat, UIStyle::MENU_TEXT_LABEL + 2 );
-	LobbyChatBadges( listboxLobbyChat );
-	LobbyMenuEntry( textEntryChat, UIStyle::MENU_TEXT_BODY, UIStyle::INK );
-	LobbyMenuKey( buttonBack, FALSE );
-	LobbyMenuKey( buttonEmote, FALSE );
-	s_keysLit = -1;
-	s_pickedID = -1;
-	s_joinLit = FALSE;
-
-	freeLobbyText();
-	static const char *const heads[ TEXT_COUNT ] = { "GUI:OnlineHeadPlayer", "GUI:OnlineLadderTier", "GUI:OnlineLadderRating", "GUI:DiplomacyPing" };
-	for (Int each = 0; each < TEXT_COUNT; ++each)
-	{
-		s_text[ each ] = TheDisplayStringManager->newDisplayString();
-		s_text[ each ]->setFont( UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL, TRUE ) );
-		s_text[ each ]->setText( UIStyle::capitals( TheGameText->fetch( heads[ each ] ) ) );
-	}
-	for (Int tab = 0; tab < MAX_ROOM_TABS; ++tab)
-		s_roomTab[ tab ] = TheDisplayStringManager->newDisplayString();
-}
-
-/// Back, or a tab: out of the chat room, Home by popping to the hub under this page, a tab by pushing its
-/// page over the hub; refused while a game is being hosted or joined, as Back always was
+/// Escape, or a tab: Home by popping to the hub under this page, a tab by pushing its page over the hub; refused
+/// while a game is being hosted or joined, as Back always was
 static void leaveLobby( UIStyle::OnlineTab to )
 {
 	if (s_tryingToHostOrJoin)
 		return;
-	TheGameSpyInfo->leaveGroupRoom();
 	SetLobbyAttemptHostJoin( TRUE ); // pretend, since we don't want to queue up another action
 	buttonPushed = true;
 	nextScreen = UIStyle::onlineTabScreen( to );
 	TheShell->pop();
+}
+
+/// the page's windows, in the home's look on the menu board
+static void initLobbyLook( void )
+{
+	enum { CREATE_TEXT = 24, TOUCH_CREATE_TEXT = 18 };
+	UIStyle::onlinePageInit( parent, "WOLCustomLobby.wnd", UIStyle::ONLINE_TAB_CUSTOM );
+	// the page's draw has the title and the head's power menu the way to the main menu
+	static const char *const headHas[] = { "StaticTextTitle", "ButtonBack" };
+	for (size_t i = 0; i < ARRAY_SIZE( headHas ); ++i)
+		if (GameWindow *window = lobbyWindow( headHas[ i ] ))
+			window->winHide( TRUE );
+	GameWindow *panel = lobbyWindow( "GadgetParent" );
+	panel->winSetDrawFunc( drawPage );
+	homeStandOn( TRUE );
+	homePlace( panel );
+	homeButton( buttonHost, FALSE, TouchUI_enabled() ? TOUCH_CREATE_TEXT : CREATE_TEXT );
+	homeStandOn( FALSE );
+	GadgetButtonSetText( buttonHost, UIStyle::capitals( buttonHost->winGetText() ) );
+	s_paneKinds = lobbyWindow( "PaneKinds" );
+	homePane( s_paneKinds, drawKinds, scrollKinds );
+	s_paneCard = lobbyWindow( "PaneCard" );
+	homePane( s_paneCard, drawCard );
+	s_paneRooms = lobbyWindow( "PaneRooms" );
+	homePane( s_paneRooms, drawRooms, scrollRooms );
+
+	s_kindSortOpen = s_listSeen = FALSE;
+	s_kindPicked.clear();
+	s_kindsFirst = s_roomsFirst = s_roomPicked = s_roomsFoot = 0;
+}
+
+static void attachPlay( void )
+{
+	OnlinePlayPage page;
+	page.parent = parent;
+	page.tab = UIStyle::ONLINE_TAB_CUSTOM;
+	page.menuBoard = TRUE;
+	page.leave = leaveLobby;
+	page.busy = hostingOrJoining;
+	// CREATE ROOM's place is LEAVE MATCH's (Tools/online_layout.py)
+	if (TouchUI_enabled())
+	{
+		page.chatAt( 60, 916, 888, 1028 );
+		page.leaveKeyAt( 904, 916, 1204, 1028 );
+	}
+	else
+	{
+		page.chatAt( 60, 980, 1100, 1028 );
+		page.leaveKeyAt( 1124, 948, 1444, 1028 );
+	}
+	onlinePlayAttach( page );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1220,117 +1421,36 @@ void WOLLobbyMenuInit( WindowLayout *layout, void *userData )
 
 	SetLobbyAttemptHostJoin(FALSE); // not trying to host or join
 
-	gameListRefreshTime = 0;
-	playerListRefreshTime = 0;
-
-	parentWOLLobbyID = TheNameKeyGenerator->nameToKey( AsciiString( "WOLCustomLobby.wnd:WOLLobbyMenuParent" ) );
-	parent = TheWindowManager->winGetWindowFromId(NULL, parentWOLLobbyID);
-
-	buttonBackID = TheNameKeyGenerator->nameToKey(AsciiString("WOLCustomLobby.wnd:ButtonBack"));
-	buttonBack = TheWindowManager->winGetWindowFromId(parent, buttonBackID);
-
-	buttonHostID = TheNameKeyGenerator->nameToKey(AsciiString("WOLCustomLobby.wnd:ButtonHost"));
+	parent = TheWindowManager->winGetWindowFromId(NULL, NAMEKEY("WOLCustomLobby.wnd:WOLLobbyMenuParent"));
+	buttonHostID = NAMEKEY("WOLCustomLobby.wnd:ButtonHost");
 	buttonHost = TheWindowManager->winGetWindowFromId(parent, buttonHostID);
 
-	buttonRefreshID = TheNameKeyGenerator->nameToKey(AsciiString("WOLCustomLobby.wnd:ButtonRefresh"));
-	buttonRefresh = TheWindowManager->winGetWindowFromId(parent, buttonRefreshID);
-
-	buttonJoinID = TheNameKeyGenerator->nameToKey(AsciiString("WOLCustomLobby.wnd:ButtonJoin"));
-	buttonJoin = TheWindowManager->winGetWindowFromId(parent, buttonJoinID);
-	buttonJoin->winEnable(FALSE);
-
-	buttonBuddyID = TheNameKeyGenerator->nameToKey(AsciiString("WOLCustomLobby.wnd:ButtonBuddy"));
-	buttonBuddy = TheWindowManager->winGetWindowFromId(parent, buttonBuddyID);
-
-	buttonEmoteID = TheNameKeyGenerator->nameToKey(AsciiString("WOLCustomLobby.wnd:ButtonEmote"));
-	buttonEmote = TheWindowManager->winGetWindowFromId(parent, buttonEmoteID);
-
-	textEntryChatID = TheNameKeyGenerator->nameToKey(AsciiString("WOLCustomLobby.wnd:TextEntryChat"));
-	textEntryChat = TheWindowManager->winGetWindowFromId(parent, textEntryChatID);
-
-	listboxLobbyPlayersID = TheNameKeyGenerator->nameToKey(AsciiString("WOLCustomLobby.wnd:ListboxPlayers"));
-	listboxLobbyPlayers = TheWindowManager->winGetWindowFromId(parent, listboxLobbyPlayersID);
-	listboxLobbyPlayers->winSetTooltipFunc(playerTooltip);
-
-	listboxLobbyChatID = TheNameKeyGenerator->nameToKey(AsciiString("WOLCustomLobby.wnd:ListboxChat"));
-	listboxLobbyChat = TheWindowManager->winGetWindowFromId(parent, listboxLobbyChatID);
-	TheGameSpyInfo->registerTextWindow(listboxLobbyChat);
-	// a phone: the chat's lines keep the font's height (not a list's 56 dp rows), and "..." (only in
-	// WOLCustomLobbyTouch.wnd) opens the picked player's choices as a long press does
-	buttonPlayerMoreID = TheNameKeyGenerator->nameToKey(AsciiString("WOLCustomLobby.wnd:ButtonPlayerMore"));
-	buttonPlayerMore = TheWindowManager->winGetWindowFromId(parent, buttonPlayerMoreID);
-	if (TouchUI_enabled() && listboxLobbyChat)
-		GadgetListBoxSetMinRowHeight(listboxLobbyChat, 0);
-	if (buttonPlayerMore)
-		LobbyMenuKey(buttonPlayerMore, FALSE);
-
-	comboLobbyGroupRoomsID = TheNameKeyGenerator->nameToKey(AsciiString("WOLCustomLobby.wnd:ComboBoxGroupRooms"));
-	comboLobbyGroupRooms = TheWindowManager->winGetWindowFromId(parent, comboLobbyGroupRoomsID);
-
-	GadgetTextEntrySetText(textEntryChat, UnicodeString::TheEmptyString);
-
-	populateGroupRoomListbox(comboLobbyGroupRooms);
 	initLobbyLook();
+	attachPlay();
 
 	// Show Menu
 	layout->hide( FALSE );
 
-	// if we're not in a room, this will join the best available one
 	if (!TheGameSpyInfo->getCurrentGroupRoom())
-	{
-		if (groupRoomToJoin)
-		{
-			DEBUG_LOG(("WOLLobbyMenuInit() - rejoining group room %d\n", groupRoomToJoin));
-			TheGameSpyInfo->joinGroupRoom(groupRoomToJoin);
-			groupRoomToJoin = 0;
-		}
-		else
-		{
-			DEBUG_LOG(("WOLLobbyMenuInit() - joining best group room\n"));
-			TheGameSpyInfo->joinBestGroupRoom();
-		}
-	}
-	else
-	{
-		DEBUG_LOG(("WOLLobbyMenuInit() - not joining group room because we're already in one\n"));
-	}
-
-	GrabWindowInfo();
+		joinChatRoom();
 
 	TheGameSpyInfo->clearStagingRoomList();
-	PeerRequest req;
-	req.peerRequestType = PeerRequest::PEERREQUEST_STARTGAMELIST;
-	req.gameList.restrictGameList = TheGameSpyConfig->restrictGamesToLobby();
-	TheGameSpyPeerMessageQueue->addRequest(req);
+	listGames();
+	pressRefresh( 0 );
 
 	// animate controls
-//	TheShell->registerWithAnimateManager(parent, WIN_ANIMATION_SLIDE_TOP, TRUE);
 	TheShell->showShellMap(TRUE);
-	TheGameSpyGame->reset();
-	
-	CustomMatchPreferences pref;
-//	GameWindow *slider = TheWindowManager->winGetWindowFromId(parent, sliderChatAdjustID);
-//	if (slider)
-//	{
-//		GadgetSliderSetPosition(slider, pref.getChatSizeSlider());
-//		doSliderTrack(slider, pref.getChatSizeSlider());
-//	}
-//
-	if (pref.usesLongGameList())
-	{
-		ToggleGameListType();
-	}
+	if (!TheGameSpyInfo->getCurrentStagingRoom())
+		TheGameSpyGame->reset();
 
-	// Set Keyboard to chat window
-	TheWindowManager->winSetFocus( textEntryChat );
+	// Enter and Escape are the page's
+	TheWindowManager->winSetFocus( parent );
 	raiseMessageBoxes = true;
 
-	TheLobbyQueuedUTMs.clear();
+	s_queuedUTMs.clear();
 	justEntered = TRUE;
 	initialGadgetDelay = 2;
-	GameWindow *win = TheWindowManager->winGetWindowFromId(NULL, TheNameKeyGenerator->nameToKey("WOLCustomLobby.wnd:GadgetParent"));
-	if(win)
-		win->winHide(TRUE);
+	lobbyWindow( "GadgetParent" )->winHide( TRUE );
 	DontShowMainMenu = TRUE;
 
 } // WOLLobbyMenuInit
@@ -1347,8 +1467,8 @@ static void shutdownComplete( WindowLayout *layout )
 	layout->hide( TRUE );
 
 	// the frame drew through the fade; the next page's init, from the push below, makes its own
+	onlinePlayDetach();
 	UIStyle::onlinePageShutdown( parent );
-	freeLobbyText();
 
 	// our shutdown is complete
 	TheShell->shutdownComplete( layout, (nextScreen != NULL) );
@@ -1367,33 +1487,12 @@ static void shutdownComplete( WindowLayout *layout )
 //-------------------------------------------------------------------------------------------------
 void WOLLobbyMenuShutdown( WindowLayout *layout, void *userData )
 {
-	CustomMatchPreferences pref;
-//	GameWindow *slider = TheWindowManager->winGetWindowFromId(parent, sliderChatAdjustID);
-//	if (slider)
-//	{
-//		pref.setChatSizeSlider(GadgetSliderGetPosition(slider));
-//	}
-	if (GetGameInfoListBox())
-	{
-		pref.setUsesLongGameList(FALSE);
-	}
-	else
-	{
-		pref.setUsesLongGameList(TRUE);
-	}
-	pref.write();
+	s_hostOnEntry = -1;
+	s_joinOnEntry = 0;
 
-	ReleaseWindowInfo();
-
-	TheGameSpyInfo->unregisterTextWindow(listboxLobbyChat);
-
-	//TheGameSpyChat->stopListingGames();
 	PeerRequest req;
 	req.peerRequestType = PeerRequest::PEERREQUEST_STOPGAMELIST;
 	TheGameSpyPeerMessageQueue->addRequest(req);
-
-	listboxLobbyChat = NULL;
-	listboxLobbyPlayers = NULL;
 
 	isShuttingDown = true;
 
@@ -1415,7 +1514,7 @@ void WOLLobbyMenuShutdown( WindowLayout *layout, void *userData )
 
 }  // WOLLobbyMenuShutdown
 
-static void fillPlayerInfo(const PeerResponse *resp, PlayerInfo *info)
+void fillPlayerInfo(const PeerResponse *resp, PlayerInfo *info)
 {
 	info->m_name			= resp->nick.c_str();
 	info->m_profileID	= resp->player.profileID;
@@ -1428,97 +1527,156 @@ static void fillPlayerInfo(const PeerResponse *resp, PlayerInfo *info)
 	info->m_preorder	= resp->player.preorder;
 }
 
-#ifdef PERF_TEST
-static const char* getMessageString(Int t)
+//-------------------------------------------------------------------------------------------------
+// The server's answers.
+//-------------------------------------------------------------------------------------------------
+
+static void enterRoom( void )
 {
-	switch(t)
+	s_roomPicked = 0;		// the page is still there when he leaves, and the next click picks anew
+	onlineRoomEnter( FALSE );
+	std::list<PeerResponse> queued;
+	queued.swap( s_queuedUTMs );
+	for (std::list<PeerResponse>::const_iterator it = queued.begin(); it != queued.end(); ++it)
+		onlineRoomTake( *it );
+}
+
+static void takeChatRoom( const PeerResponse &resp )
+{
+	if (resp.joinGroupRoom.ok)
 	{
-		case PeerResponse::PEERRESPONSE_LOGIN:
-			return "login";
-		case PeerResponse::PEERRESPONSE_DISCONNECT:
-			return "disconnect";
-		case PeerResponse::PEERRESPONSE_MESSAGE:
-			return "message";
-		case PeerResponse::PEERRESPONSE_GROUPROOM:
-			return "group room";
-		case PeerResponse::PEERRESPONSE_STAGINGROOM:
-			return "staging room";
-		case PeerResponse::PEERRESPONSE_STAGINGROOMPLAYERINFO:
-			return "staging room player info";
-		case PeerResponse::PEERRESPONSE_JOINGROUPROOM:
-			return "group room join";
-		case PeerResponse::PEERRESPONSE_CREATESTAGINGROOM:
-			return "staging room create";
-		case PeerResponse::PEERRESPONSE_JOINSTAGINGROOM:
-			return "staging room join";
-		case PeerResponse::PEERRESPONSE_PLAYERJOIN:
-			return "player join";
-		case PeerResponse::PEERRESPONSE_PLAYERLEFT:
-			return "player part";
-		case PeerResponse::PEERRESPONSE_PLAYERCHANGEDNICK:
-			return "player nick";
-		case PeerResponse::PEERRESPONSE_PLAYERINFO:
-			return "player info";
-		case PeerResponse::PEERRESPONSE_PLAYERCHANGEDFLAGS:
-			return "player flags";
-		case PeerResponse::PEERRESPONSE_ROOMUTM:
-			return "room UTM";
-		case PeerResponse::PEERRESPONSE_PLAYERUTM:
-			return "player UTM";
-		case PeerResponse::PEERRESPONSE_QUICKMATCHSTATUS:
-			return "QM status";
-		case PeerResponse::PEERRESPONSE_GAMESTART:
-			return "game start";
-		case PeerResponse::PEERRESPONSE_FAILEDTOHOST:
-			return "host failure";
+		TheGameSpyInfo->setCurrentGroupRoom(resp.joinGroupRoom.id);
+		TheGameSpyInfo->getPlayerInfoMap()->clear();
+		if (OnlineIsEnabled())
+			DEBUG_LOG(("ONLINE LOBBY joined room=%d\n", resp.joinGroupRoom.id));
 	}
-	return "unknown";
+	else if (!OnlineShowMaintenanceRefusal())		// maintenance keeps the lobby shut: no retry loop
+		joinChatRoom();
 }
-#endif // PERF_TEST
 
-//-------------------------------------------------------------------------------------------------
-/** refreshGameList 
-		The Bool is used to force refresh if the refresh button was hit.*/
-//-------------------------------------------------------------------------------------------------
-static void refreshGameList( Bool forceRefresh )
+static void takeHosted( const PeerResponse &resp )
 {
-	Int refreshInterval = gameListRefreshInterval;
-
-	if (forceRefresh || ((gameListRefreshTime == 0) || ((gameListRefreshTime + refreshInterval) <= Clock_Milliseconds())))
+	SetLobbyAttemptHostJoin(FALSE);
+	if (OnlineIsEnabled())
+		DEBUG_LOG(("ONLINE HOSTED result=%d\n", (Int)resp.createStagingRoom.result));
+	if (resp.createStagingRoom.result != PEERJoinSuccess)
 	{
-		if (TheGameSpyInfo->hasStagingRoomListChanged())
-		{
-			//DEBUG_LOG(("################### refreshing game list\n"));
-			//DEBUG_LOG(("gameRefreshTime=%d, refreshInterval=%d, now=%d\n", gameListRefreshTime, refreshInterval, timeGetTime()));
-			RefreshGameListBoxes();
-			gameListRefreshTime = Clock_Milliseconds();
-		} else {
-			//DEBUG_LOG(("-"));
-		}
-	} else {
-		//DEBUG_LOG(("gameListRefreshTime: %d refreshInterval: %d\n"));
+		OnlineShowMaintenanceRefusal();		// the server takes no new game while it is under maintenance
+		return;
 	}
+	TheGameSpyInfo->markAsStagingRoomHost();
+	enterRoom();
 }
-//-------------------------------------------------------------------------------------------------
-/** refreshPlayerList 
-		The Bool is used to force refresh if the refresh button was hit.*/
-//-------------------------------------------------------------------------------------------------
-static void refreshPlayerList( Bool forceRefresh )
-{
-		Int refreshInterval = playerListRefreshInterval;
 
-		if (forceRefresh ||((playerListRefreshTime == 0) || ((playerListRefreshTime + refreshInterval) <= Clock_Milliseconds())))
-		{
-				PopulateLobbyPlayerListbox();
-				playerListRefreshTime = Clock_Milliseconds();
-		}
+/// the joined room's host is among the players the server says sit in it; one that is not is told why we go
+static Bool hostIsPresent( const PeerResponse &resp )
+{
+	GameSpyStagingRoom *room = TheGameSpyInfo->getCurrentStagingRoom();
+	if (!room)
+		return FALSE;
+	AsciiString hostNick, names;
+	hostNick = OnlineNickBytes(room->getConstSlot(0)->getName());
+	for (Int i=0; i<MAX_SLOTS; ++i)
+	{
+		if (OnlineIsSameNick(hostNick, resp.stagingRoomPlayerNames[i].c_str()))
+			return TRUE;
+		if (resp.stagingRoomPlayerNames[i].empty())
+			continue;
+		if (!names.isEmpty())
+			names.concat(',');
+		names.concat(resp.stagingRoomPlayerNames[i].c_str());
+	}
+	DEBUG_LOG(("Join: host '%s' (seat 0 state %d) is not among the room's players [%s]; leaving\n",
+		hostNick.str(), (Int)room->getConstSlot(0)->getState(), names.str()));
+	SendStagingLeaveReason("NOHOST", hostNick);
+	return FALSE;
 }
+
+static UnicodeString joinRefusal( Int result )
+{
+	AsciiString until, modSet, modNames;
+	if (OnlineIsEnabled() && OnlineTakeMaintenanceRefusal(until))
+		return OnlineMaintenanceText(until);
+	if (OnlineIsEnabled() && OnlineTakeModsRefusal(modSet, modNames))
+	{
+		const UnicodeString mods = LobbyModsRefusal(modSet, modNames);
+		if (!mods.isEmpty())
+			return mods;
+	}
+	switch (result)
+	{
+	case PEERFullRoom:        // The room is full.
+		return TheGameText->fetch("GUI:JoinFailedRoomFull");
+	case PEERInviteOnlyRoom:  // The room is invite only.
+		return TheGameText->fetch("GUI:JoinFailedInviteOnly");
+	case PEERBannedFromRoom:  // The local user is banned from the room.
+		return TheGameText->fetch("GUI:JoinFailedBannedFromRoom");
+	case PEERBadPassword:     // An incorrect password (or none) was given for a passworded room.
+		return TheGameText->fetch("GUI:JoinFailedBadPassword");
+	case PEERAlreadyInRoom:   // The local user is already in or entering a room of the same type.
+		return TheGameText->fetch("GUI:JoinFailedAlreadyInRoom");
+	case PEERNoConnection:    // Can't join a room if there's no chat connection.
+		return TheGameText->fetch("GUI:JoinFailedNoConnection");
+	}
+	return TheGameText->fetch("GUI:JoinFailedDefault");
+}
+
+static void takeJoined( const PeerResponse &resp )
+{
+	SetLobbyAttemptHostJoin(FALSE);
+	if (OnlineIsEnabled())
+		DEBUG_LOG(("ONLINE JOINED ok=%d\n", (Int)resp.joinStagingRoom.ok));
+	if (resp.joinStagingRoom.ok == PEERTrue && hostIsPresent( resp ))
+	{
+		enterRoom();
+		return;
+	}
+	GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"), joinRefusal( resp.joinStagingRoom.result ));
+	TheGameSpyInfo->leaveStagingRoom();		// asked for, and marked as ours, before the server refused it
+	joinChatRoom();
+}
+
+/// TRUE when nothing after it may be read this pass
+static Bool takeResponse( const PeerResponse &resp )
+{
+	switch (resp.peerResponseType)
+	{
+	case PeerResponse::PEERRESPONSE_JOINGROUPROOM:
+		takeChatRoom( resp );
+		return TRUE;
+	case PeerResponse::PEERRESPONSE_PLAYERUTM:
+	case PeerResponse::PEERRESPONSE_ROOMUTM:
+		DEBUG_LOG(("Putting off a UTM in the lobby\n"));
+		s_queuedUTMs.push_back(resp);
+		return FALSE;
+	case PeerResponse::PEERRESPONSE_DISCONNECT:
+		SetLobbyAttemptHostJoin( FALSE );		// no answer comes any more
+		onlinePlayTakeDisconnect( resp );
+		return TRUE;
+	case PeerResponse::PEERRESPONSE_CREATESTAGINGROOM:
+		takeHosted( resp );
+		return TRUE;
+	case PeerResponse::PEERRESPONSE_JOINSTAGINGROOM:
+		takeJoined( resp );
+		return TRUE;
+	case PeerResponse::PEERRESPONSE_STAGINGROOMLISTCOMPLETE:
+		TheGameSpyInfo->sawFullGameList();
+		return FALSE;
+	case PeerResponse::PEERRESPONSE_STAGINGROOM:
+		LobbyTakeRoom( resp );
+		s_listSeen = TRUE;
+		return FALSE;
+	}
+	return onlinePlayTake( resp );
+}
+
 //-------------------------------------------------------------------------------------------------
 /** WOL Lobby Menu update method */
 //-------------------------------------------------------------------------------------------------
 void WOLLobbyMenuUpdate( WindowLayout * layout, void *userData)
 {
-		if(justEntered)
+	enum { LIST_PACE_MS = 1000 };
+	if(justEntered)
 	{
 		if(initialGadgetDelay == 1)
 		{
@@ -1534,9 +1692,8 @@ void WOLLobbyMenuUpdate( WindowLayout * layout, void *userData)
 	{
 		SignalUIInteraction(SHELL_SCRIPT_HOOK_GENERALS_ONLINE_ENTERED_FROM_GAME);
 	}
-	
 
-	// We'll only be successful if we've requested to 
+	// We'll only be successful if we've requested to
 	if(isShuttingDown && TheShell->isAnimFinished() && TheTransitionHandler->isFinished())
 		shutdownComplete(layout);
 
@@ -1546,435 +1703,32 @@ void WOLLobbyMenuUpdate( WindowLayout * layout, void *userData)
 		raiseMessageBoxes = false;
 	}
 
-	if (TheShell->isAnimFinished() && TheTransitionHandler->isFinished() && !buttonPushed && TheGameSpyPeerMessageQueue)
-	{
-		HandleBuddyResponses();
-		HandlePersistentStorageResponses();
+	// the shell updates the page during a match that began on it too, and those lines are the match's
+	const Bool showing = TheShell->top() == layout && !layout->isHidden();
+	if (!showing || buttonPushed)
+		return;
+	onlinePlayTick();
+	standRooms();
+	standHostKey();
+	if (!TheShell->isAnimFinished() || !TheTransitionHandler->isFinished() || !TheGameSpyPeerMessageQueue)
+		return;
 
-#ifdef PERF_TEST
-		UnsignedInt start = Clock_Milliseconds();
-		UnsignedInt end = Clock_Milliseconds();
-		std::list<Int> responses;
-		Int numMessages = 0;
-#endif // PERF_TEST
+	HandleBuddyResponses();
+	HandlePersistentStorageResponses();
 
-		Int allowedMessages = TheGameSpyInfo->getMaxMessagesPerUpdate();
-		Bool sawImportantMessage = FALSE;
-		Bool shouldRepopulatePlayers = FALSE;
-		PeerResponse resp;
-		while (allowedMessages-- && !sawImportantMessage && TheGameSpyPeerMessageQueue->getResponse( resp ))
-		{
-#ifdef PERF_TEST
-			++numMessages;
-			responses.push_back(resp.peerResponseType);
-#endif // PERF_TEST
-			switch (resp.peerResponseType)
-			{
-			case PeerResponse::PEERRESPONSE_JOINGROUPROOM:
-				sawImportantMessage = TRUE;
-				if (resp.joinGroupRoom.ok)
-				{
-					//buttonPushed = true;
-					TheGameSpyInfo->setCurrentGroupRoom(resp.joinGroupRoom.id);
-					TheGameSpyInfo->getPlayerInfoMap()->clear();
-					if (OnlineIsEnabled())
-						DEBUG_LOG(("ONLINE LOBBY joined room=%d\n", resp.joinGroupRoom.id));
-					GroupRoomMap::iterator iter = TheGameSpyInfo->getGroupRoomList()->find(resp.joinGroupRoom.id);
-					if (iter != TheGameSpyInfo->getGroupRoomList()->end())
-					{
-						GameSpyGroupRoom room = iter->second;
-						UnicodeString msg;
-						msg.format(TheGameText->fetch("GUI:LobbyJoined"), roomName(room).str());
-						TheGameSpyInfo->addText(msg, GameSpyColor[GSCOLOR_DEFAULT], NULL);
-					}
-				}
-				else if (!OnlineShowMaintenanceRefusal())		// maintenance keeps the lobby shut: no retry loop
-				{
-					DEBUG_LOG(("WOLLobbyMenuUpdate() - joining best group room\n"));
-					TheGameSpyInfo->joinBestGroupRoom();
-				}
-				populateGroupRoomListbox(comboLobbyGroupRooms);
-				shouldRepopulatePlayers = TRUE;
-				break;
-			case PeerResponse::PEERRESPONSE_PLAYERCHANGEDFLAGS:
-				{
-					PlayerInfo p;
-					fillPlayerInfo(&resp, &p);
-					TheGameSpyInfo->updatePlayerInfo(p);
-					shouldRepopulatePlayers = TRUE;
-				}
-				break;
-			case PeerResponse::PEERRESPONSE_PLAYERCHANGEDNICK:
-				{
-					PlayerInfo p;
-					fillPlayerInfo(&resp, &p);
-					TheGameSpyInfo->updatePlayerInfo(p);
-					shouldRepopulatePlayers = TRUE;
-				}
-				break;
-			case PeerResponse::PEERRESPONSE_PLAYERINFO:
-				{
-					PlayerInfo p;
-					fillPlayerInfo(&resp, &p);
-					TheGameSpyInfo->updatePlayerInfo(p);
-					shouldRepopulatePlayers = TRUE;
-				}
-				break;
-			case PeerResponse::PEERRESPONSE_PLAYERJOIN:
-				{
-					if (resp.player.roomType == GroupRoom)
-					{
-						PlayerInfo p;
-						fillPlayerInfo(&resp, &p);
-						TheGameSpyInfo->updatePlayerInfo(p);
-						shouldRepopulatePlayers = TRUE;
-					}
-				}
-				break;
-			case PeerResponse::PEERRESPONSE_PLAYERUTM:
-			case PeerResponse::PEERRESPONSE_ROOMUTM:
-				{
-					DEBUG_LOG(("Putting off a UTM in the lobby\n"));
-					TheLobbyQueuedUTMs.push_back(resp);
-				}
-				break;
-			case PeerResponse::PEERRESPONSE_PLAYERLEFT:
-				{
-					PlayerInfo p;
-					fillPlayerInfo(&resp, &p);
-					TheGameSpyInfo->playerLeftGroupRoom(resp.nick.c_str());
-					shouldRepopulatePlayers = TRUE;
-				}
-				break;
-			case PeerResponse::PEERRESPONSE_MESSAGE:
-				{
-					if (OnlineIsEnabled())
-						DEBUG_LOG(("ONLINE CHAT where=lobby from=%s text=%s\n", resp.nick.c_str(), WideCharAsUtf8( resp.text.c_str() ).str()));
-					TheGameSpyInfo->addChat(resp.nick.c_str(), resp.message.profileID,
-						UnicodeString(resp.text.c_str()), !resp.message.isPrivate, resp.message.isAction, listboxLobbyChat);
-				}
-				break;
-			case PeerResponse::PEERRESPONSE_DISCONNECT:
-				{
-					sawImportantMessage = TRUE;
-					UnicodeString title, body;
-					AsciiString disconMunkee;
-					disconMunkee.format("GUI:GSDisconReason%d", resp.discon.reason);
-					title = TheGameText->fetch( "GUI:GSErrorTitle" );
-					body = TheGameText->fetch( disconMunkee );
-					GameSpyCloseAllOverlays();
-					GSMessageBoxOk( title, body );
-					TheGameSpyInfo->reset();
-					TheShell->pop();
-				}
-			case PeerResponse::PEERRESPONSE_CREATESTAGINGROOM:
-				{
-					sawImportantMessage = TRUE;
-					SetLobbyAttemptHostJoin(FALSE);
-					if (OnlineIsEnabled())
-						DEBUG_LOG(("ONLINE HOSTED result=%d\n", (Int)resp.createStagingRoom.result));
-					if (resp.createStagingRoom.result == PEERJoinSuccess)
-					{
-						// Woohoo!  On to our next screen!
-						buttonPushed = true;
-						nextScreen = "Menus/GameSpyGameOptionsMenu.wnd";
-						TheShell->pop();
-						TheGameSpyInfo->markAsStagingRoomHost();
-						TheGameSpyInfo->setGameOptions();
-					}
-					else
-						OnlineShowMaintenanceRefusal();		// the server takes no new game while it is under maintenance
-				}
-				break;
-			case PeerResponse::PEERRESPONSE_JOINSTAGINGROOM:
-				{
-					sawImportantMessage = TRUE;
-					SetLobbyAttemptHostJoin(FALSE);
-					if (OnlineIsEnabled())
-						DEBUG_LOG(("ONLINE JOINED ok=%d\n", (Int)resp.joinStagingRoom.ok));
-					Bool isHostPresent = TRUE;
-					if (resp.joinStagingRoom.ok == PEERTrue)
-					{
-						GameSpyStagingRoom *room = TheGameSpyInfo->getCurrentStagingRoom();
-						if (!room)
-						{
-							isHostPresent = FALSE;
-						}
-						else
-						{
-							isHostPresent = FALSE;
-							for (Int i=0; i<MAX_SLOTS; ++i)
-							{
-								AsciiString hostName;
-								hostName.translate(room->getConstSlot(0)->getName());
-								const char *firstPlayer = resp.stagingRoomPlayerNames[i].c_str();
-								if (!strcmp(hostName.str(), firstPlayer))
-								{
-									DEBUG_LOG(("Saw host %s == %s in slot %d\n", hostName.str(), firstPlayer, i));
-									isHostPresent = TRUE;
-								}
-							}
-							if (!isHostPresent)
-							{
-								AsciiString hostName, names;
-								hostName.translate(room->getConstSlot(0)->getName());
-								for (Int i=0; i<MAX_SLOTS; ++i)
-								{
-									if (resp.stagingRoomPlayerNames[i].empty())
-										continue;
-									if (!names.isEmpty())
-										names.concat(',');
-									names.concat(resp.stagingRoomPlayerNames[i].c_str());
-								}
-								DEBUG_LOG(("Join: host '%s' (seat 0 state %d) is not among the room's players [%s]; leaving\n",
-									hostName.str(), (Int)room->getConstSlot(0)->getState(), names.str()));
-								SendStagingLeaveReason("NOHOST", hostName);
-							}
-						}
-					}
-					if (resp.joinStagingRoom.ok == PEERTrue && isHostPresent)
-					{
-						// Woohoo!  On to our next screen!
-						buttonPushed = true;
-						nextScreen = "Menus/GameSpyGameOptionsMenu.wnd";
-						TheShell->pop();
-					}
-					else
-					{
-						UnicodeString s;
+	Int allowedMessages = TheGameSpyInfo->getMaxMessagesPerUpdate();
+	PeerResponse resp;
+	while (allowedMessages-- && onlinePlayNext( resp ))
+		if (takeResponse( resp ))
+			break;
 
-						switch(resp.joinStagingRoom.result)
-						{
-						case PEERFullRoom:        // The room is full.
-							s = TheGameText->fetch("GUI:JoinFailedRoomFull");
-							break;
-						case PEERInviteOnlyRoom:  // The room is invite only.
-							s = TheGameText->fetch("GUI:JoinFailedInviteOnly");
-							break;
-						case PEERBannedFromRoom:  // The local user is banned from the room.
-							s = TheGameText->fetch("GUI:JoinFailedBannedFromRoom");
-							break;
-						case PEERBadPassword:     // An incorrect password (or none) was given for a passworded room.
-							s = TheGameText->fetch("GUI:JoinFailedBadPassword");
-							break;
-						case PEERAlreadyInRoom:   // The local user is already in or entering a room of the same type.
-							s = TheGameText->fetch("GUI:JoinFailedAlreadyInRoom");
-							break;
-						case PEERNoConnection:    // Can't join a room if there's no chat connection.
-							s = TheGameText->fetch("GUI:JoinFailedNoConnection");
-							break;
-						default:
-							s = TheGameText->fetch("GUI:JoinFailedDefault");
-							break;
-						}
-						AsciiString until, modSet, modNames;
-						if (OnlineIsEnabled() && OnlineTakeMaintenanceRefusal(until))
-							s = OnlineMaintenanceText(until);
-						else if (OnlineIsEnabled() && OnlineTakeModsRefusal(modSet, modNames))
-						{
-							const UnicodeString mods = LobbyModsRefusal(modSet, modNames);
-							if (!mods.isEmpty())
-								s = mods;
-						}
-						GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"), s);
-						if (groupRoomToJoin)
-						{
-							DEBUG_LOG(("WOLLobbyMenuUpdate() - rejoining group room %d\n", groupRoomToJoin));
-							TheGameSpyInfo->joinGroupRoom(groupRoomToJoin);
-							groupRoomToJoin = 0;
-						}
-						else
-						{
-							DEBUG_LOG(("WOLLobbyMenuUpdate() - joining best group room\n"));
-							TheGameSpyInfo->joinBestGroupRoom();
-						}
-					}
-				}
-				break;
-			case PeerResponse::PEERRESPONSE_STAGINGROOMLISTCOMPLETE:
-				TheGameSpyInfo->sawFullGameList();
-				break;
-			case PeerResponse::PEERRESPONSE_STAGINGROOM:
-				{
-					GameSpyStagingRoom room;
-					switch(resp.stagingRoom.action)
-					{
-					case PEER_CLEAR:
-						TheGameSpyInfo->clearStagingRoomList();
-						//TheGameSpyInfo->addText( UnicodeString(L"gameList: PEER_CLEAR"), GameSpyColor[GSCOLOR_DEFAULT], listboxLobbyChat );
-						break;
-					case PEER_ADD:
-					case PEER_UPDATE:
-					{
-						if (resp.stagingRoom.percentComplete == 100)
-						{
-							TheGameSpyInfo->sawFullGameList();
-						}
-
-						//if (ParseAsciiStringToGameInfo(&room, resp.stagingRoomMapName.c_str()))
-						//if (ParseAsciiStringToGameInfo(&room, resp.stagingServerGameOptions.c_str()))
-						Bool serverOk = TRUE;
-						if (!resp.stagingRoomMapName.length())
-						{
-							serverOk = FALSE;
-						}
-						// fix for ghost game problem - need to iterate over all resp.stagingRoomPlayerNames[i]
-						Bool sawSelf = FALSE;
-						//for (Int i=0; i<MAX_SLOTS; ++i)
-						//{
-							if (TheGameSpyInfo->getLocalName() == resp.stagingRoomPlayerNames[0].c_str())
-							{
-								sawSelf = TRUE; // don't show ghost games for myself
-							}
-						//}
-						if (sawSelf)
-							serverOk = FALSE;
-
-						if (serverOk)
-						{
-							room.setGameName(UnicodeString(resp.stagingServerName.c_str()));
-							room.setID(resp.stagingRoom.id);
-							room.setHasPassword(resp.stagingRoom.requiresPassword);
-							room.setVersion(resp.stagingRoom.version);
-							room.setExeCRC(resp.stagingRoom.exeCRC);
-							room.setIniCRC(resp.stagingRoom.iniCRC);
-							room.setAllowObservers(resp.stagingRoom.allowObservers);
-              room.setUseStats(resp.stagingRoom.useStats);
-							room.setPingString(resp.stagingServerPingString.c_str());
-							room.setMods(resp.stagingRoomMods.c_str(), resp.stagingRoomModNames.c_str());
-							room.setLadderIP(resp.stagingServerLadderIP.c_str());
-							room.setLadderPort(resp.stagingRoom.ladderPort);
-							room.setReportedNumPlayers(resp.stagingRoom.numPlayers);
-							room.setReportedMaxPlayers(resp.stagingRoom.maxPlayers);
-							room.setReportedNumObservers(resp.stagingRoom.numObservers);
-							// a started game stays listed, as Playing, which no Join can take
-							room.setGameInProgress(!resp.stagingRoom.isStaging);
-
-							Int i;
-							AsciiString gsMapName = resp.stagingRoomMapName.c_str();
-							AsciiString mapName = "";
-							for (i=0; i<gsMapName.getLength(); ++i)
-							{
-								char c = gsMapName.getCharAt(i);
-								if (c != '/')
-									mapName.concat(c);
-								else
-									mapName.concat('\\');
-							}
-							room.setMap(TheGameState->portableMapPathToRealMapPath(mapName));
-
-							Int numPlayers = 0;
-							for (i=0; i<MAX_SLOTS; ++i)
-							{
-								GameSpyGameSlot *slot = room.getGameSpySlot(i);
-								if (slot)
-								{
-									slot->setWins( resp.stagingRoom.wins[i] );
-									slot->setLosses( resp.stagingRoom.losses[i] );
-									slot->setProfileID( resp.stagingRoom.profileID[i] );
-									slot->setPlayerTemplate( resp.stagingRoom.faction[i] );
-									slot->setColor( resp.stagingRoom.color[i] );
-									// Every AI seat the ladder has, asked in one place: an advertised seat this list did not
-									// recognise used to show up in the browser as an empty one.
-									const SlotState listed = ListedSeatState(resp.stagingRoomPlayerNames[i].c_str(), resp.stagingRoom.profileID[i]);
-									if (IsAISlotState(listed))
-									{
-										slot->setState(listed);
-										++numPlayers;
-									}
-									else if (listed == SLOT_PLAYER)
-									{
-										UnicodeString nameUStr;
-										nameUStr.translate(resp.stagingRoomPlayerNames[i].c_str());
-										slot->setState(SLOT_PLAYER, nameUStr);
-										++numPlayers;
-									}
-									else
-									{
-										slot->setState(SLOT_OPEN);
-									}
-								}
-							}
-							DEBUG_ASSERTCRASH(numPlayers, ("Game had no players!\n"));
-							//DEBUG_LOG(("Saw room: hasPass=%d, allowsObservers=%d\n", room.getHasPassword(), room.getAllowObservers()));
-							if (resp.stagingRoom.action == PEER_ADD)
-							{
-								TheGameSpyInfo->addStagingRoom(room);
-								//TheGameSpyInfo->addText( UnicodeString(L"gameList: PEER_ADD"), GameSpyColor[GSCOLOR_DEFAULT], listboxLobbyChat );
-							}
-							else
-							{
-								TheGameSpyInfo->updateStagingRoom(room);
-								//TheGameSpyInfo->addText( UnicodeString(L"gameList: PEER_UPDATE"), GameSpyColor[GSCOLOR_DEFAULT], listboxLobbyChat );
-							}
-						}
-						else
-						{
-							room.setID(resp.stagingRoom.id);
-							TheGameSpyInfo->removeStagingRoom(room);
-							//TheGameSpyInfo->addText( UnicodeString(L"gameList: PEER_UPDATE FAILED"), GameSpyColor[GSCOLOR_DEFAULT], listboxLobbyChat );
-						}
-						break;
-					}
-					case PEER_REMOVE:
-						room.setID(resp.stagingRoom.id);
-						TheGameSpyInfo->removeStagingRoom(room);
-						//TheGameSpyInfo->addText( UnicodeString(L"gameList: PEER_REMOVE"), GameSpyColor[GSCOLOR_DEFAULT], listboxLobbyChat );
-						break;
-					default:
-						//TheGameSpyInfo->addText( UnicodeString(L"gameList: Unknown"), GameSpyColor[GSCOLOR_DEFAULT], listboxLobbyChat );
-						break;
-					}
-				}
-				break;
-			}
-		}
-#if 0
-		if (shouldRepopulatePlayers)
-		{
-			PopulateLobbyPlayerListbox();
-		}
-#else
-		refreshPlayerList();
-#endif
-
-#ifdef PERF_TEST
-		// check performance
-		end = Clock_Milliseconds();
-		PERF_LOG(("Frame time was %d ms\n", end-start));
-		std::list<Int>::const_iterator it;
-		for (it = responses.begin(); it != responses.end(); ++it)
-		{
-			PERF_LOG(("  %s\n", getMessageString(*it)));
-		}
-		PERF_LOG(("\n"));
-#endif // PERF_TEST
-
-#if 0
-// Removed 2-17-03 to pull out into a function so we can do the same checks 
-		Int refreshInterval = gameListRefreshInterval;
-
-		if ((gameListRefreshTime == 0) || ((gameListRefreshTime + refreshInterval) <= Clock_Milliseconds()))
-		{
-			if (TheGameSpyInfo->hasStagingRoomListChanged())
-			{
-				//DEBUG_LOG(("################### refreshing game list\n"));
-				//DEBUG_LOG(("gameRefreshTime=%d, refreshInterval=%d, now=%d\n", gameListRefreshTime, refreshInterval, timeGetTime()));
-				RefreshGameListBoxes();
-				gameListRefreshTime = Clock_Milliseconds();
-			} else {
-				//DEBUG_LOG(("-"));
-			}
-		} else {
-			//DEBUG_LOG(("gameListRefreshTime: %d refreshInterval: %d\n"));
-		}
-#else
-	refreshGameList();
-#endif
-		syncPicked();
-		if (!buttonPushed)
-			onlineLobbyScript();
-	}
+	if (buttonPushed)
+		return;
+	if (TheGameSpyInfo->hasStagingRoomListChanged() || Clock_Milliseconds() - s_listedAt >= LIST_PACE_MS)
+		listGames();
+	onlineLobbyScript();
+	hostOnEntry();
+	joinOnEntry();
 }// WOLLobbyMenuUpdate
 
 //-------------------------------------------------------------------------------------------------
@@ -1983,573 +1737,72 @@ void WOLLobbyMenuUpdate( WindowLayout * layout, void *userData)
 WindowMsgHandledType WOLLobbyMenuInput( GameWindow *window, UnsignedInt msg,
 																			 WindowMsgData mData1, WindowMsgData mData2 )
 {
-	switch( msg ) 
+	if (msg != GWM_CHAR || buttonPushed || onlinePlayWaiting())
+		return MSG_IGNORED;
+
+	const UnsignedByte key = mData1, state = mData2;
+	const Bool down = BitTest( state, KEY_STATE_DOWN );
+	if (key != KEY_ESC && onlineRoomOpen())
+		return MSG_HANDLED;		// the page is under the room's bar
+	switch( key )
 	{
+		// what stands open closes first, and then the page
+		case KEY_ESC:
+			if (!BitTest( state, KEY_STATE_UP ) || onlinePlayEscape())
+				return MSG_HANDLED;
+			if (s_kindSortOpen)
+				s_kindSortOpen = FALSE;
+			else if (pickedRoom())
+				s_roomPicked = 0;
+			else
+				leaveLobby( UIStyle::ONLINE_TAB_HOME );
+			return MSG_HANDLED;
 
-		// --------------------------------------------------------------------------------------------
-		case GWM_CHAR:
-		{
-			UnsignedByte key = mData1;
-			UnsignedByte state = mData2;
-			if (buttonPushed)
-				break;
+		case KEY_ENTER:
+		case KEY_KPENTER:
+			if (down && !BitTest( state, KEY_STATE_AUTOREPEAT ) && pickedRoom())
+				pressJoin( s_roomPicked );
+			return MSG_HANDLED;
 
-			switch( key )
-			{
-
-				// ----------------------------------------------------------------------------------------
-				case KEY_ESC:
-				{
-					
-					//
-					// send a simulated selected event to the parent window of the
-					// back/exit button
-					//
-					if( BitTest( state, KEY_STATE_UP ) )
-					{
-						TheWindowManager->winSendSystemMsg( window, GBM_SELECTED, 
-																							(WindowMsgData)buttonBack, buttonBackID );
-
-					}  // end if
-
-					// don't let key fall through anywhere else
-					return MSG_HANDLED;
-
-				}  // end escape
-
-			}  // end switch( key )
-
-			break;
-
-		}  // end char
-
-		// --------------------------------------------------------------------------------------------
-		// a click on a chat room's tab, which nothing under it took (drawRoomTabs drew it)
-		case GWM_LEFT_UP:
-		{
-			if (buttonPushed || s_tryingToHostOrJoin)
-				break;
-			const Int x = LOLONGTOSHORT( mData1 );
-			const Int y = HILONGTOSHORT( mData1 );
-			for (Int tab = 0; tab < s_roomTabsShown; ++tab)
-			{
-				const IRegion2D &rect = s_roomTabRect[ tab ];
-				if (x >= rect.lo.x && x < rect.hi.x && y >= rect.lo.y && y < rect.hi.y)
-				{
-					joinRoom( s_roomTabGroup[ tab ] );
-					return MSG_HANDLED;
-				}
-			}
-			// a column word over the games sorts by it: GAME by name, PING by round trip, again to turn it
-			const UIStyle::BoardFit fit = UIStyle::boardFit( TheDisplay->getWidth(), TheDisplay->getHeight() );
-			if (fit.scale > 0.0f)
-			{
-				const Int boardX = REAL_TO_INT( ( x - fit.x ) / fit.scale );
-				const Int boardY = REAL_TO_INT( ( y - fit.y ) / fit.scale );
-				if (boardY >= 216 && boardY < 244 && LobbySortByColumn( LobbyGameColumnAt( boardX, FALSE ) ))
-					return MSG_HANDLED;
-				if (LobbyModsFilterClick( boardX, boardY ))
-					return MSG_HANDLED;
-			}
-			break;
-		}
-
-	}  // end switch( msg )
-
+		case KEY_UP:
+		case KEY_DOWN:
+			if (down)
+				movePick( key == KEY_UP ? -1 : 1 );
+			return MSG_HANDLED;
+	}
 	return MSG_IGNORED;
 }// WOLLobbyMenuInput
-
-//static void doSliderTrack(GameWindow *control, Int val)
-//{
-//	Int sliderW, sliderH, sliderX, sliderY;
-//	control->winGetPosition(&sliderX, &sliderY);
-//	control->winGetSize(&sliderW, &sliderH);
-//	Real cursorY = sliderY + (100-val)*0.01f*sliderH;
-//
-//	extern GameWindow *listboxLobbyGamesSmall;
-//	extern GameWindow *listboxLobbyGamesLarge;
-//	extern GameWindow *listboxLobbyGameInfo;
-//
-//	static Int gwsX = 0, gwsY = 0, gwsW = 0, gwsH = 0;
-//	static Int gwlX = 0, gwlY = 0, gwlW = 0, gwlH = 0;
-//	static Int gwiX = 0, gwiY = 0, gwiW = 0, gwiH = 0;
-//	static Int pwX = 0, pwY = 0, pwW = 0, pwH = 0;
-//	static Int chatPosX = 0, chatPosY = 0, chatW = 0, chatH = 0;
-//	static Int spacing = 0;
-//	if (chatPosX == 0)
-//	{
-//		listboxLobbyChat->winGetPosition(&chatPosX, &chatPosY);
-//		listboxLobbyChat->winGetSize(&chatW, &chatH);
-//
-////		listboxLobbyGamesSmall->winGetPosition(&gwsX, &gwsY);
-////		listboxLobbyGamesSmall->winGetSize(&gwsW, &gwsH);
-//
-//		listboxLobbyGamesLarge->winGetPosition(&gwlX, &gwlY);
-//		listboxLobbyGamesLarge->winGetSize(&gwlW, &gwlH);
-//
-////		listboxLobbyGameInfo->winGetPosition(&gwiX, &gwiY);
-////		listboxLobbyGameInfo->winGetSize(&gwiW, &gwiH);
-////
-//		listboxLobbyPlayers->winGetPosition(&pwX, &pwY);
-//		listboxLobbyPlayers->winGetSize(&pwW, &pwH);
-//
-//		spacing = chatPosY - pwY - pwH;
-//	}
-//
-//	Int newChatY = cursorY;
-//	Int newChatH = chatH + chatPosY - newChatY;
-//	listboxLobbyChat->winSetPosition(chatPosX, newChatY);
-//	listboxLobbyChat->winSetSize(chatW, newChatH);
-//
-//	Int newH = cursorY - pwY - spacing;
-//	listboxLobbyPlayers->winSetSize(pwW, newH);
-////	listboxLobbyGamesSmall->winSetSize(gwsW, newH);
-//	listboxLobbyGamesLarge->winSetSize(gwlW, newH);
-////	listboxLobbyGameInfo->winSetSize(gwiW, newH);
-
 
 //-------------------------------------------------------------------------------------------------
 /** WOL Lobby Menu window system callback */
 //-------------------------------------------------------------------------------------------------
-WindowMsgHandledType WOLLobbyMenuSystem( GameWindow *window, UnsignedInt msg, 
+WindowMsgHandledType WOLLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 														 WindowMsgData mData1, WindowMsgData mData2 )
 {
-	UnicodeString txtInput;
-	static NameKeyType buttonGameListTypeToggleID = NAMEKEY_INVALID;
-
 	switch( msg )
 	{
-		
-		
-		//---------------------------------------------------------------------------------------------
 		case GWM_CREATE:
-			{
-				buttonGameListTypeToggleID = NAMEKEY("WOLCustomLobby.wnd:ButtonGameListToggle");
-//				sliderChatAdjustID = NAMEKEY("WOLCustomLobby.wnd:SliderChatAdjust");
-				
-				break;
-			} // case GWM_DESTROY:
-
-		//---------------------------------------------------------------------------------------------
 		case GWM_DESTROY:
-			{
-				break;
-			} // case GWM_DESTROY:
-
-		//---------------------------------------------------------------------------------------------
-		case GWM_INPUT_FOCUS:
-			{	
-				// if we're givin the opportunity to take the keyboard focus we must say we want it
-				if( mData1 == TRUE )
-					*(Bool *)mData2 = TRUE;
-
-				return MSG_HANDLED;
-			}//case GWM_INPUT_FOCUS:
-
-		//---------------------------------------------------------------------------------------------
-		case GLM_SELECTED:
-			{
-				GameWindow *control = (GameWindow *)mData1;
-				Int controlID = control->winGetWindowId();
-				if ( controlID == GetGameListBoxID() )
-				{
-					int rowSelected = mData2;
-					if( rowSelected >= 0 )
-					{
-						buttonJoin->winEnable(!gameRowPlaying(control, rowSelected));
-						static UnsignedInt lastFrame = 0;
-						static Int lastID = -1;
-						UnsignedInt now = TheGameClient->getFrame();
-
-						PeerRequest req;
-						req.peerRequestType = PeerRequest::PEERREQUEST_GETEXTENDEDSTAGINGROOMINFO;
-						req.stagingRoom.id = (Int)(intptr_t)GadgetListBoxGetItemData(control, rowSelected, 0);
-
-						if (lastID != req.stagingRoom.id || now > lastFrame + ConvertRetailFramesWall( 60U ))
-						{
-							TheGameSpyPeerMessageQueue->addRequest(req);
-						}
-
-						lastID = req.stagingRoom.id;
-						lastFrame = now;
-					}
-					else
-					{
-						buttonJoin->winEnable(FALSE);
-					}
-					if (GetGameInfoListBox())
-					{
-						RefreshGameInfoListBox(GetGameListBox(), GetGameInfoListBox());
-					}
-				} //if ( controlID == GetGameListBoxID() )
-
-				break;
-			}
-
-		//---------------------------------------------------------------------------------------------
-		case GBM_SELECTED:
-			{
-				if (buttonPushed)
-					break;
-
-				GameWindow *control = (GameWindow *)mData1;
-				Int controlID = control->winGetWindowId();
-
-				if (UIStyle::onlineTabClicked(control, leaveLobby))
-					break;
-				if (HandleSortButton((NameKeyType)controlID))
-					break;
-
-				// If we back out, just bail - we haven't gotten far enough to need to log out
-				if ( controlID == buttonBackID )
-				{
-					leaveLobby( UIStyle::ONLINE_TAB_HOME );
-				} //if ( controlID == buttonBack )
-				else if ( buttonPlayerMore != NULL && control == buttonPlayerMore )
-				{
-					WOLOpenRowMenu( listboxLobbyPlayers );
-				}
-				else if ( controlID == buttonRefreshID )
-				{
-					// Added 2/17/03 added the game refresh button
-					refreshGameList(TRUE);	
-					refreshPlayerList(TRUE);
-				}
-				else if ( controlID == buttonHostID )
-				{
-					if (s_tryingToHostOrJoin)
-						break;
-					// which of the three modes the room is for; the answer opens the host popup (hostRoom)
-					AskGameMode( hostRoom, FALSE, FALSE, TRUE );
-				}
-				else if ( controlID == buttonJoinID )
-				{
-					if (s_tryingToHostOrJoin)
-						break;
-
-					TheLobbyQueuedUTMs.clear();
-					// Look for a game to join
-					groupRoomToJoin = TheGameSpyInfo->getCurrentGroupRoom();
-					Int selected;
-					GadgetListBoxGetSelected(GetGameListBox(), &selected);
-					if (selected >= 0)
-					{
-						Int selectedID = (Int)(intptr_t)GadgetListBoxGetItemData(GetGameListBox(), selected);
-						if (selectedID > 0)
-						{
-							StagingRoomMap *srm = TheGameSpyInfo->getStagingRoomList();
-							StagingRoomMap::iterator srmIt = srm->find(selectedID);
-							if (srmIt != srm->end())
-							{
-								GameSpyStagingRoom *roomToJoin = srmIt->second;
-								if (roomToJoin && roomToJoin->isGameInProgress())
-									break;	// a double click reaches here past the disabled button
-								// another set of mods says which, where the CRCs below could only say "other build"
-								const UnicodeString modsRefusal = LobbyRoomModsRefusal( roomToJoin );
-								if (!modsRefusal.isEmpty())
-								{
-									DEBUG_LOG(("ONLINE JOIN refused, mods: room '%s', ours '%s'\n", roomToJoin->getModSet().str(), CommandLine_modSet().str()));
-									GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"), modsRefusal);
-									break;
-								}
-								if (!roomToJoin || roomToJoin->getExeCRC() != TheGlobalData->m_exeCRC || roomToJoin->getIniCRC() != TheGlobalData->m_iniCRC)
-								{
-									// bad crc.  don't go.
-									DEBUG_LOG(("WOLLobbyMenuSystem - CRC mismatch with the game I'm trying to join. My CRC's - EXE:0x%08X INI:0x%08X  Their CRC's - EXE:0x%08x INI:0x%08x\n", TheGlobalData->m_exeCRC, TheGlobalData->m_iniCRC, roomToJoin->getExeCRC(), roomToJoin->getIniCRC()));
-#if defined(_DEBUG) || defined(_INTERNAL)
-									if (TheGlobalData->m_netMinPlayers)
-									{
-										GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"), TheGameText->fetch("GUI:JoinFailedCRCMismatch"));
-										break;
-									}
-									else if (g_fakeCRC)
-									{
-										TheWritableGlobalData->m_exeCRC = roomToJoin->getExeCRC();
-										TheWritableGlobalData->m_iniCRC = roomToJoin->getIniCRC();
-									}
-#else
-									GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"), TheGameText->fetch(joinRefusalLabel(roomToJoin)));
-									break;
-#endif
-								}
-								Bool unknownLadder = (roomToJoin->getLadderPort() && TheLadderList->findLadder(roomToJoin->getLadderIP(), roomToJoin->getLadderPort()) == NULL);
-								if (unknownLadder)
-								{
-									GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"), TheGameText->fetch("GUI:JoinFailedUnknownLadder"));
-									break;
-								}
-								if (LobbyGameFull(roomToJoin))		// the row's own Full, by the listing's numbers
-								{
-									GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"), TheGameText->fetch("GUI:JoinFailedRoomFull"));
-									break;
-								}
-								TheGameSpyInfo->markAsStagingRoomJoiner(selectedID);
-								TheGameSpyGame->setGameName(roomToJoin->getGameName());
-								TheGameSpyGame->setLadderIP(roomToJoin->getLadderIP());
-								TheGameSpyGame->setLadderPort(roomToJoin->getLadderPort());
-								SetLobbyAttemptHostJoin( TRUE );
-								LobbySetJoiningGame( selectedID );
-								if (roomToJoin->getHasPassword())
-								{
-									GameSpyOpenOverlay(GSOVERLAY_GAMEPASSWORD);
-								}
-								else
-								{
-									// no password - just join it
-									PeerRequest req;
-									req.peerRequestType = PeerRequest::PEERREQUEST_JOINSTAGINGROOM;
-									req.text = srmIt->second->getGameName().str();
-									req.stagingRoom.id = selectedID;
-									req.password = "";
-									TheGameSpyPeerMessageQueue->addRequest(req);
-								}
-							}
-						}
-						else
-						{
-							GSMessageBoxOk(TheGameText->fetch("GUI:Error"), TheGameText->fetch("GUI:NoGameInfo"), NULL);
-						}
-					}
-					else
-					{
-						GSMessageBoxOk(TheGameText->fetch("GUI:Error"), TheGameText->fetch("GUI:NoGameSelected"), NULL);
-					}
-				}
-				else if ( controlID == buttonBuddyID )
-				{
-					GameSpyToggleOverlay( GSOVERLAY_BUDDY );
-				}
-				else if ( controlID == buttonGameListTypeToggleID )
-				{
-					ToggleGameListType();
-				}
-				else if ( controlID == buttonEmoteID )
-				{
-				// read the user's input and clear the entry box
-					UnicodeString txtInput;
-					txtInput.set(GadgetTextEntryGetText( textEntryChat ));
-					GadgetTextEntrySetText(textEntryChat, UnicodeString::TheEmptyString);
-					txtInput.trim();
-					if (!txtInput.isEmpty())
-					{
-						// Send the message
-						TheGameSpyInfo->sendChat( txtInput, FALSE, listboxLobbyPlayers ); // 'emote' button now just sends text
-					}
-				}
-				
-				break;
-			}// case GBM_SELECTED:
-
-		//---------------------------------------------------------------------------------------------
-		case GCM_SELECTED:
-			{
-				if (s_tryingToHostOrJoin)
-					break;
-				GameWindow *control = (GameWindow *)mData1;
-				Int controlID = control->winGetWindowId();
-				if( controlID == comboLobbyGroupRoomsID ) 
-				{
-					int rowSelected = -1;
-					GadgetComboBoxGetSelectedPos(control, &rowSelected);
-				
-					DEBUG_LOG(("Row selected = %d\n", rowSelected));
-					if (rowSelected >= 0)
-					{
-						Int groupID;
-						groupID = (Int)(intptr_t)GadgetComboBoxGetItemData(comboLobbyGroupRooms, rowSelected);
-						DEBUG_LOG(("ItemData was %d, current Group Room is %d\n", groupID, TheGameSpyInfo->getCurrentGroupRoom()));
-						joinRoom(groupID);
-					}
-				}
-			} // case GCM_SELECTED
 			break;
 
-		//---------------------------------------------------------------------------------------------
-		case GLM_DOUBLE_CLICKED:
-			{
-				if (buttonPushed)
-					break;
+		case GWM_INPUT_FOCUS:
+			// if we're givin the opportunity to take the keyboard focus we must say we want it
+			if( mData1 == TRUE )
+				*(Bool *)mData2 = TRUE;
+			break;
 
-				GameWindow *control = (GameWindow *)mData1;
-				Int controlID = control->winGetWindowId();
-				if (controlID == GetGameListBoxID())
-				{
-					int rowSelected = mData2;
-				
-					if (rowSelected >= 0)
-					{
-						GadgetListBoxSetSelected( control, rowSelected );
-						GameWindow *button = TheWindowManager->winGetWindowFromId( window, buttonJoinID );
-
-						TheWindowManager->winSendSystemMsg( window, GBM_SELECTED, 
-																								(WindowMsgData)button, buttonJoinID );
-					}
-				}
+		case GBM_SELECTED:
+		{
+			GameWindow *control = (GameWindow *)mData1;
+			if (buttonPushed || onlinePlayWaiting() || UIStyle::onlineTabClicked( control, leaveLobby ) || s_tryingToHostOrJoin)
 				break;
-			}// case GLM_DOUBLE_CLICKED:
+			if (control == buttonHost)
+				onlinePlayStart( askRoomMode, 0 );
+			break;
+		}
 
-		//---------------------------------------------------------------------------------------------
-		case GLM_RIGHT_CLICKED:
-			{
-				GameWindow *control = (GameWindow *)mData1;
-				Int controlID = control->winGetWindowId();
-
-				if( controlID == listboxLobbyPlayersID ) 
-				{
-					RightClickStruct *rc = (RightClickStruct *)mData2;
-					WindowLayout *rcLayout = NULL;
-					GameWindow *rcMenu;
-					if(rc->pos < 0)
-					{
-						GadgetListBoxSetSelected(control, -1);
-						break;
-					}
-
-					GPProfile profileID = 0;
-					AsciiString aName = nickInRow(control, rc->pos);
-					PlayerInfoMap::iterator it = TheGameSpyInfo->getPlayerInfoMap()->find(aName);
-					if (it != TheGameSpyInfo->getPlayerInfoMap()->end())
-						profileID = it->second.m_profileID;
-
-					Bool isBuddy = FALSE;
-					if (profileID <= 0)
-						rcLayout = TheWindowManager->winCreateLayout(AsciiString("Menus/RCNoProfileMenu.wnd"));	
-					else
-					{
-						if (profileID == TheGameSpyInfo->getLocalProfileID())
-						{
-							rcLayout = TheWindowManager->winCreateLayout(AsciiString("Menus/RCLocalPlayerMenu.wnd"));
-						}
-						else if(TheGameSpyInfo->isBuddy(profileID))
-						{
-							rcLayout = TheWindowManager->winCreateLayout(AsciiString("Menus/RCBuddiesMenu.wnd"));
-							isBuddy = TRUE;
-						}
-						else
-							rcLayout = TheWindowManager->winCreateLayout(AsciiString("Menus/RCNonBuddiesMenu.wnd"));
-					}
-					if(!rcLayout)
-						break;
-					
-					GadgetListBoxSetSelected(control, rc->pos);
-					
-					rcMenu = rcLayout->getFirstWindow();
-					rcMenu->winGetLayout()->runInit();
-					rcMenu->winBringToTop();
-					rcMenu->winHide(FALSE);
-					setUnignoreText( rcLayout, aName, profileID);
-					ICoord2D rcSize, rcPos;
-					rcMenu->winGetSize(&rcSize.x, &rcSize.y);
-					rcPos.x = rc->mouseX;
-					rcPos.y = rc->mouseY;
-					if(rc->mouseX + rcSize.x > TheDisplay->getWidth())
-						rcPos.x = TheDisplay->getWidth() - rcSize.x;
-					if(rc->mouseY + rcSize.y > TheDisplay->getHeight())
-						rcPos.y = TheDisplay->getHeight() - rcSize.y;
-					rcMenu->winSetPosition(rcPos.x, rcPos.y);
-					
-					GameSpyRCMenuData *rcData = NEW GameSpyRCMenuData;
-					rcData->m_id = profileID;
-					rcData->m_nick = aName;
-					rcData->m_itemType = (isBuddy)?ITEM_BUDDY:ITEM_NONBUDDY;
-					rcMenu->winSetUserData((void *)rcData);
-					WOLTouchRightClickSheet(rcMenu);
-					TheWindowManager->winSetLoneWindow(rcMenu);
-				}
-				else if( controlID == GetGameListBoxID() ) 
-				{
-					RightClickStruct *rc = (RightClickStruct *)mData2;
-					WindowLayout *rcLayout = NULL;
-					GameWindow *rcMenu;
-					if(rc->pos < 0)
-					{
-						GadgetListBoxSetSelected(control, -1);
-						break;
-					}
-
-					Int selectedID = (Int)(intptr_t)GadgetListBoxGetItemData(control, rc->pos);
-					if (selectedID > 0)
-					{
-						StagingRoomMap *srm = TheGameSpyInfo->getStagingRoomList();
-						StagingRoomMap::iterator srmIt = srm->find(selectedID);
-						if (srmIt != srm->end())
-						{
-							GameSpyStagingRoom *theRoom = srmIt->second;
-							if (!theRoom)
-								break;
-							const LadderInfo *linfo = TheLadderList->findLadder(theRoom->getLadderIP(), theRoom->getLadderPort());
-							if (linfo)
-							{
-								rcLayout = TheWindowManager->winCreateLayout(AsciiString("Menus/RCGameDetailsMenu.wnd"));	
-								if (!rcLayout)
-									break;
-
-								GadgetListBoxSetSelected(control, rc->pos);
-
-								rcMenu = rcLayout->getFirstWindow();
-								rcMenu->winGetLayout()->runInit();
-								rcMenu->winBringToTop();
-								rcMenu->winHide(FALSE);
-								rcMenu->winSetPosition(rc->mouseX, rc->mouseY);
-								
-								rcMenu->winSetUserData((void *)(intptr_t)selectedID);
-								WOLTouchRightClickSheet(rcMenu);
-								TheWindowManager->winSetLoneWindow(rcMenu);
-							}
-						}
-					}
-				}
-				break;
-			}
-
-//		//---------------------------------------------------------------------------------------------
-//		case GSM_SLIDER_TRACK:
-//		{
-//				if (buttonPushed)
-//					break;
-//
-//			GameWindow *control = (GameWindow *)mData1;
-//			Int val = (Int)mData2;
-//			Int controlID = control->winGetWindowId();
-//			if (controlID == sliderChatAdjustID)
-//			{
-//				doSliderTrack(control, val);
-//			}
-//			break;
-//		}
-
-		//---------------------------------------------------------------------------------------------
-		case GEM_EDIT_DONE:
-			{
-				if (buttonPushed)
-					break;
-
-				// read the user's input and clear the entry box
-				UnicodeString txtInput;
-				txtInput.set(GadgetTextEntryGetText( textEntryChat ));
-				GadgetTextEntrySetText(textEntryChat, UnicodeString::TheEmptyString);
-				txtInput.trim();
-				if (!txtInput.isEmpty())
-				{
-					// Send the message
-					if (!handleLobbySlashCommands(txtInput))
-					{
-						TheGameSpyInfo->sendChat( txtInput, false, listboxLobbyPlayers );
-					}
-				}
-				else if (s_joinLit && !s_tryingToHostOrJoin && buttonJoin)
-				{
-					// Enter on an empty line joins the picked game, as the foot's hint says
-					TheWindowManager->winSendSystemMsg( window, GBM_SELECTED, (WindowMsgData)buttonJoin, buttonJoinID );
-				}
-				break;
-			}
-
-		//---------------------------------------------------------------------------------------------
 		default:
 			return MSG_IGNORED;
-
-	}//Switch
-
+	}
 	return MSG_HANDLED;
 }// WOLLobbyMenuSystem

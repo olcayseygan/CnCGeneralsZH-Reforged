@@ -231,7 +231,7 @@ void GameSpyInfo::setGameOptions( void )
 			AsciiString playerName;
 			if (slot->isHuman())
 			{
-				playerName.translate(slot->getName());
+				playerName = OnlineNickBytes(slot->getName());
 				req.gameOptsPlayerNames[seated] = playerName.str();
 				PlayerInfoMap::iterator it = m_playerInfoMap.find(playerName);
 				if (it != m_playerInfoMap.end())
@@ -559,9 +559,7 @@ void GameSpyInfo::markAsStagingRoomHost( void )
   m_localStagingRoom.setOldFactionsOnly( oldFactionsOnly );
 
 	GameSlot newSlot;
-	UnicodeString uName;
-	uName.translate(m_localName);
-	newSlot.setState(SLOT_PLAYER, uName);
+	newSlot.setState(SLOT_PLAYER, OnlineNickText(m_localName));
 
 	m_localStagingRoom.setLocalIP(m_externalIP);
 	newSlot.setIP(m_externalIP);

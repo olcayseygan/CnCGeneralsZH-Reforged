@@ -44,7 +44,9 @@
 #include "GameClient/ChromaKeyboard.h"
 #include "GameClient/GameConsole.h" // for -freecam
 #include "GameClient/FactionPicker.h" // for -factionpicker
+#include "GameClient/SkirmishRoom.h" // for -skirmishlobby
 #include "GameNetwork/GameInfo.h" // for the SlotState -autoskirmish hands the AI slots
+#include "GameNetwork/GUIUtil.h" // for HostGameMode
 #include "GameLogic/AI.h" // for aiPersonalityFromName, which -aipersona reads its names with
 #include "GameNetwork/NetworkUtil.h" // for ResolveIP, which -lanip parses its address with
 #include "Common/FileSystem.h"
@@ -2960,9 +2962,7 @@ Int parseLanLobby(char *args[], int num)
    layout could be argued about but not photographed.  With -screenshot it can now be looked at from
    a script.  Same shell map handling as -lanlobby, and for the same reason - the room goes on top
    of the main menu, and the main menu is only pushed when there is no shell map.  "koth" after it
-   opens the room as the Mods panel's King of the Hill card does, "deathmatch" as its Deathmatch card. */
-extern Bool skirmishKoth;
-extern Bool skirmishDeathmatch;
+   opens the room in King of the Hill, "deathmatch" in Deathmatch, nothing in a classic match. */
 Int parseSkirmishLobby(char *args[], int num)
 {
 	if (TheWritableGlobalData)
@@ -2972,8 +2972,7 @@ Int parseSkirmishLobby(char *args[], int num)
 	}
 	const Bool koth = num > 1 && args[1] && strcasecmp(args[1], "koth") == 0;
 	const Bool deathmatch = num > 1 && args[1] && strcasecmp(args[1], "deathmatch") == 0;
-	skirmishKoth = skirmishKoth || koth;
-	skirmishDeathmatch = skirmishDeathmatch || deathmatch;
+	SkirmishRoomSetMode(koth ? HOST_MODE_KOTH : deathmatch ? HOST_MODE_DEATHMATCH : HOST_MODE_CLASSIC);
 	return koth || deathmatch ? 2 : 1;
 }
 

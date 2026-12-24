@@ -55,6 +55,8 @@
 #include "GameClient/DisplayString.h"
 #include "GameClient/DisplayStringManager.h"
 #include "GameClient/MenuBoxParts.h"
+#include "GameClient/OnlineHead.h"
+#include "GameClient/OnlinePlay.h"
 #include "GameClient/TouchUI.h"
 #include "GameClient/TouchBox.h"
 #include "GameNetwork/GameSpyOverlay.h"
@@ -121,8 +123,7 @@ static Bool onlineFriends( void );
 static const OnlineFriend *friendRow( Int id );
 static void addInviteEntry( GameWindow *menu );
 
-/// Team vs AI: a party invite can go to this friend (the service takes them, he is not in our party, it is not full)
-static Bool partyHasSeatFor( Int id )
+Bool FriendsPartySeatFor( Int id )
 {
 	if( !OnlineTeamAIAvailable() )
 		return FALSE;
@@ -238,7 +239,49 @@ void InitBuddyControls(Int type)
 		GadgetListBoxSetMinRowHeight( buddyControls.listboxChat, 0 );
 }
 
-WindowMsgHandledType BuddyControlSystem( GameWindow *window, UnsignedInt msg, 
+/// a buddy's right-click menu at the pointer
+static void openBuddyMenu( GPProfile profileID, const UnicodeString &nick, RCItemType itemType, Int mouseX, Int mouseY )
+{
+	WindowLayout *rcLayout;
+	if (itemType == ITEM_BUDDY)
+		rcLayout = TheWindowManager->winCreateLayout(AsciiString("Menus/RCBuddiesMenu.wnd"));
+	else if (itemType == ITEM_REQUEST)
+		rcLayout = TheWindowManager->winCreateLayout(AsciiString("Menus/RCBuddyRequestMenu.wnd"));
+	else
+		rcLayout = TheWindowManager->winCreateLayout(AsciiString("Menus/RCNonBuddiesMenu.wnd"));
+	rcMenu = rcLayout->getFirstWindow();
+	rcMenu->winGetLayout()->runInit();
+	rcMenu->winBringToTop();
+	rcMenu->winHide(FALSE);
+
+	// -online: a friend signed in and not in a match is invited from here, into the room we sit in,
+	// or outside one into our Team vs AI party while it has a seat for him
+	const OnlineFriend *row = onlineFriends() ? friendRow( (Int)profileID ) : NULL;
+	if (row && itemType == ITEM_BUDDY && row->status == ONLINE_FRIEND_ACCEPTED
+		&& row->presence != ONLINE_PRESENCE_OFFLINE && row->presence != ONLINE_PRESENCE_MATCH
+		&& (TheGameSpyInfo->getCurrentStagingRoomID() != 0 || FriendsPartySeatFor( row->id )))
+		addInviteEntry( rcMenu );
+
+	ICoord2D rcSize, rcPos;
+	rcMenu->winGetSize(&rcSize.x, &rcSize.y);
+	rcPos.x = min( mouseX, (Int)TheDisplay->getWidth() - rcSize.x );
+	rcPos.y = min( mouseY, (Int)TheDisplay->getHeight() - rcSize.y );
+	rcMenu->winSetPosition(rcPos.x, rcPos.y);
+
+	GameSpyRCMenuData *rcData = NEW GameSpyRCMenuData;
+	rcData->m_id = profileID;
+	if (row)
+		rcData->m_nick = row->nick;		// the shown name stands after the dot's spaces
+	else
+		rcData->m_nick = OnlineNickBytes(nick);
+	rcData->m_itemType = itemType;
+	setUnignoreText(rcLayout, rcData->m_nick, rcData->m_id);
+	rcMenu->winSetUserData((void *)rcData);
+	WOLTouchRightClickSheet(rcMenu);
+	TheWindowManager->winSetLoneWindow(rcMenu);
+}
+
+WindowMsgHandledType BuddyControlSystem( GameWindow *window, UnsignedInt msg,
 														 WindowMsgData mData1, WindowMsgData mData2)
 {
 	if(!TheGameSpyInfo || TheGameSpyInfo->getLocalProfileID() == 0 || !buddyControls.isInit)
@@ -256,7 +299,6 @@ WindowMsgHandledType BuddyControlSystem( GameWindow *window, UnsignedInt msg,
 				if( controlID == buddyControls.listboxBuddiesID ) 
 				{
 					RightClickStruct *rc = (RightClickStruct *)mData2;
-					WindowLayout *rcLayout;
 					if(rc->pos < 0)
 						break;
 
@@ -265,47 +307,7 @@ WindowMsgHandledType BuddyControlSystem( GameWindow *window, UnsignedInt msg,
 					UnicodeString nick = GadgetListBoxGetText(control, rc->pos);
 
 					GadgetListBoxSetSelected(control, rc->pos);
-					if (itemType == ITEM_BUDDY)
-						rcLayout = TheWindowManager->winCreateLayout(AsciiString("Menus/RCBuddiesMenu.wnd"));
-					else if (itemType == ITEM_REQUEST)
-						rcLayout = TheWindowManager->winCreateLayout(AsciiString("Menus/RCBuddyRequestMenu.wnd"));
-					else
-						rcLayout = TheWindowManager->winCreateLayout(AsciiString("Menus/RCNonBuddiesMenu.wnd"));
-					rcMenu = rcLayout->getFirstWindow();
-					rcMenu->winGetLayout()->runInit();
-					rcMenu->winBringToTop();
-					rcMenu->winHide(FALSE);
-
-					// -online: a friend signed in and not in a match is invited from here, into the room we sit in,
-					// or outside one into our Team vs AI party while it has a seat for him
-					const OnlineFriend *row = onlineFriends() ? friendRow( (Int)profileID ) : NULL;
-					if (row && itemType == ITEM_BUDDY && row->status == ONLINE_FRIEND_ACCEPTED
-						&& row->presence != ONLINE_PRESENCE_OFFLINE && row->presence != ONLINE_PRESENCE_MATCH
-						&& (TheGameSpyInfo->getCurrentStagingRoomID() != 0 || partyHasSeatFor( row->id )))
-						addInviteEntry( rcMenu );
-
-					ICoord2D rcSize, rcPos;
-					rcMenu->winGetSize(&rcSize.x, &rcSize.y);
-					rcPos.x = rc->mouseX;
-					rcPos.y = rc->mouseY;
-					if(rc->mouseX + rcSize.x > TheDisplay->getWidth())
-						rcPos.x = TheDisplay->getWidth() - rcSize.x;
-					if(rc->mouseY + rcSize.y > TheDisplay->getHeight())
-						rcPos.y = TheDisplay->getHeight() - rcSize.y;
-					rcMenu->winSetPosition(rcPos.x, rcPos.y);
-
-
-					GameSpyRCMenuData *rcData = NEW GameSpyRCMenuData;
-					rcData->m_id = profileID;
-					if (row)
-						rcData->m_nick = row->nick;		// the shown name stands after the dot's spaces
-					else
-						rcData->m_nick.translate(nick);
-					rcData->m_itemType = itemType;
-					setUnignoreText(rcLayout, rcData->m_nick, rcData->m_id);
-					rcMenu->winSetUserData((void *)rcData);
-					WOLTouchRightClickSheet(rcMenu);
-					TheWindowManager->winSetLoneWindow(rcMenu);
+					openBuddyMenu( profileID, nick, itemType, rc->mouseX, rc->mouseY );
 				}
 				else
 					return MSG_IGNORED;
@@ -411,7 +413,7 @@ static void insertChat( BuddyMessage msg )
 		UnicodeString timeStr;
 		if (localSender /*&& recipientIt != m->end()*/)
 		{
-			s.format(u"[%hs -> %hs] %s", TheGameSpyInfo->getLocalBaseName().str(), msg.m_recipientNick.str(), msg.m_message.str());
+			s.format(u"[%ls -> %ls] %ls", OnlineNickText(TheGameSpyInfo->getLocalBaseName()).str(), OnlineNickText(msg.m_recipientNick).str(), msg.m_message.str());
 			Int index = GadgetListBoxAddEntryText( buddyControls.listboxChat, s, GameSpyColor[GSCOLOR_PLAYER_SELF], -1, -1 );
 			GadgetListBoxAddEntryText( buddyControls.listboxChat, timeStr, GameSpyColor[GSCOLOR_PLAYER_SELF], index, 1);
 		}
@@ -425,7 +427,7 @@ static void insertChat( BuddyMessage msg )
 			}
 			else
 			{
-				s.format(u"[%hs] %s", msg.m_senderNick.str(), msg.m_message.str());
+				s.format(u"[%ls] %ls", OnlineNickText(msg.m_senderNick).str(), msg.m_message.str());
 				Int index = GadgetListBoxAddEntryText( buddyControls.listboxChat, s, GameSpyColor[GSCOLOR_PLAYER_BUDDY], -1, -1 );
 				GadgetListBoxAddEntryText( buddyControls.listboxChat, timeStr, GameSpyColor[GSCOLOR_PLAYER_BUDDY], index, 1);
 			}
@@ -539,10 +541,33 @@ static void friendsLine( const UnicodeString &words )
 /// a line naming nick from a string with one %s
 static void friendsLineFor( const char *key, const AsciiString &nick )
 {
-	UnicodeString who, words;
-	who.translate( nick );
-	words.format( TheGameText->fetch( key ), who.str() );
+	UnicodeString words;
+	words.format( TheGameText->fetch( key ), OnlineNickText( nick ).str() );
 	friendsLine( words );
+}
+
+void FriendsOpenMenu( Int id, Int x, Int y )
+{
+	OnlineGetFriends( s_friendRows );
+	const OnlineFriend *row = friendRow( id );
+	if( row )
+		openBuddyMenu( row->id, UnicodeString::TheEmptyString, row->status == ONLINE_FRIEND_PENDING_IN ? ITEM_REQUEST : ITEM_BUDDY, x, y );
+}
+
+void FriendsOpenBox( Int writeTo )
+{
+	GameSpyOpenOverlay( GSOVERLAY_BUDDY );
+	GameWindow *list = buddyControls.isInit ? buddyControls.listboxBuddies : NULL;
+	if( list == NULL )
+		return;
+	for( Int row = 0; row < GadgetListBoxGetNumEntries( list ); row++ )
+	{
+		if( writeTo != 0 && (Int)(intptr_t)GadgetListBoxGetItemData( list, row, 0 ) == writeTo )
+			GadgetListBoxSetSelected( list, row );
+	}
+	GameWindow *field = writeTo != 0 ? buddyControls.textEntryEdit : s_friendNameEntry;
+	if( field )
+		TheWindowManager->winSetFocus( field );
 }
 
 /// the last refused friend or invite request, said once: in the chat when the box is open, else on
@@ -592,8 +617,8 @@ static void fillOnlineFriends( void )
 		const OnlineFriend &row = s_friendRows[ each ];
 		if( row.status == ONLINE_FRIEND_BLOCKED )
 			continue;
-		UnicodeString name( DOT_ROOM ), nick;
-		nick.translate( row.nick );
+		UnicodeString name( DOT_ROOM );
+		const UnicodeString nick = OnlineNickText( row.nick );
 		name.concat( UIStyle::platformSpaces( row.platform, friendMarkSize( list ), list->winGetFont() ) );
 		name.concat( nick );
 		const Bool on = row.status == ONLINE_FRIEND_ACCEPTED && row.presence != ONLINE_PRESENCE_OFFLINE;
@@ -705,8 +730,7 @@ void updateBuddyInfo( void )
 		GPProfile profileID = bIt->first;
 
 		// insert name into box
-		UnicodeString formatStr;
-		formatStr.translate(info.m_name.str());//, info.m_status, info.m_statusString.str(), info.m_locationString.str());
+		UnicodeString formatStr = OnlineNickText(info.m_name);
 		Color nameColor = (TheGameSpyInfo->isSavedIgnored(profileID)) ?
 			GameSpyColor[GSCOLOR_PLAYER_IGNORED] : GameSpyColor[GSCOLOR_PLAYER_BUDDY];
 		int index = GadgetListBoxAddEntryText(buddyControls.listboxBuddies, formatStr, nameColor, -1, -1);
@@ -758,8 +782,7 @@ void updateBuddyInfo( void )
 		GPProfile profileID = bIt->first;
 
 		// insert name into box
-		UnicodeString formatStr;
-		formatStr.translate(info.m_name.str());
+		UnicodeString formatStr = OnlineNickText(info.m_name);
 		int index = GadgetListBoxAddEntryText(buddyControls.listboxBuddies, formatStr, GameSpyColor[GSCOLOR_DEFAULT], -1, -1);
 		GadgetListBoxSetItemData(buddyControls.listboxBuddies, (void *)(intptr_t)(profileID), index, 0 );
 
@@ -852,7 +875,7 @@ void HandleBuddyResponses( void )
 						snippet.removeLastChar();
 					}
 					UnicodeString s;
-					s.format(TheGameText->fetch("Buddy:MessageNotification"), nick.str(), snippet.str());
+					s.format(OnlineNickFormat(TheGameText->fetch("Buddy:MessageNotification")), OnlineNickText(nick).str(), snippet.str());
 					lastNotificationWasStatus = FALSE;
 					numOnlineInNotification = 0;
 					showNotificationBox(AsciiString::TheEmptyString, s);
@@ -902,8 +925,6 @@ void HandleBuddyResponses( void )
 					(*m)[resp.profile] = info;
 
 					updateBuddyInfo();
-					PopulateLobbyPlayerListbox();
-					RefreshGameListBoxes();
 					if ( (newStatus == GP_OFFLINE && seenPreviously) ||
 						(newStatus == GP_ONLINE && (oldStatus == GP_OFFLINE || !seenPreviously)) )
 					//if (!info.m_statusString.compareNoCase(L"Offline") ||
@@ -968,8 +989,17 @@ void showNotificationBox( AsciiString nick, UnicodeString message)
 	}
 
 	if (nick.isNotEmpty())
-		message.format(message, nick.str());
+		message.format(OnlineNickFormat(message), OnlineNickText(nick).str());
 	GadgetButtonSetText(win, message);
+	// EA's corner holds PLAY on every online page; under the header each of them has room
+	if (OnlineIsEnabled() && TheShell->isShellActive())
+	{
+		homeStandOn( TRUE );
+		const IRegion2D at = homeRect( 860, 120, 1300, 168 );
+		homeStandOn( FALSE );
+		LobbyPlaceOnScreen( win->winGetParent(), at );
+		LobbyPlaceOnScreen( win, at );
+	}
 	//GadgetStaticTextSetText(win, message);
 	noticeExpires = Clock_Milliseconds() + NOTIFICATION_EXPIRES;
 	noticeLayout->bringForward();
@@ -1160,9 +1190,8 @@ static void addFriendFromField( void )
 	GadgetTextEntrySetText( s_friendNameEntry, UnicodeString::TheEmptyString );
 	if( typed.isEmpty() )
 		return;
-	AsciiString nick;
-	nick.translate( typed );
-	if( TheGameSpyInfo && nick.compareNoCase( TheGameSpyInfo->getLocalBaseName() ) == 0 )
+	const AsciiString nick = OnlineNickBytes( typed );
+	if( TheGameSpyInfo && OnlineIsSameNick( nick, TheGameSpyInfo->getLocalBaseName() ) )
 		return;
 	OnlineAddFriend( nick );
 	friendsLineFor( "GUI:FriendRequestSentTo", nick );
@@ -1292,7 +1321,7 @@ void RightClickMenuDraw( GameWindow *window, WinInstanceData * )
 		const TouchBox::Sheet s = TouchBox::sheet( FALSE );
 		UnicodeString name;
 		if( (NameKeyType)window->winGetWindowId() != gameMenu && window->winGetUserData() )
-			name.translate( ( (const GameSpyRCMenuData *)window->winGetUserData() )->m_nick );
+			name = OnlineNickText( ( (const GameSpyRCMenuData *)window->winGetUserData() )->m_nick );
 		if( title == NULL )
 			title = TheDisplayStringManager->newDisplayString();
 		const Int widest = s.title.hi.x - s.title.lo.x;
@@ -1316,8 +1345,7 @@ void RightClickMenuDraw( GameWindow *window, WinInstanceData * )
 	if( (NameKeyType)window->winGetWindowId() != gameMenu && window->winGetUserData() )
 	{
 		const GameSpyRCMenuData *data = (const GameSpyRCMenuData *)window->winGetUserData();
-		UnicodeString name;
-		name.translate( data->m_nick );
+		const UnicodeString name = OnlineNickText( data->m_nick );
 		MenuBox::words( pool.get( UIStyle::nameCapitals( name ) ), UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL, TRUE ),
 			r.lo.x + UIStyle::px( 16.0f ), r.lo.y + nameMiddle, UIStyle::MUTED );
 	}
@@ -1676,7 +1704,7 @@ WindowMsgHandledType WOLBuddyOverlaySystem( GameWindow *window, UnsignedInt msg,
 					rcMenu->winSetPosition(rc->mouseX, rc->mouseY);
 					GameSpyRCMenuData *rcData = NEW GameSpyRCMenuData;
 					rcData->m_id = profileID;
-					rcData->m_nick.translate(nick);
+					rcData->m_nick = OnlineNickBytes(nick);
 					rcData->m_itemType = (isBuddy)?ITEM_BUDDY:((isRequest)?ITEM_REQUEST:ITEM_NONBUDDY);
 					setUnignoreText(rcLayout, rcData->m_nick, rcData->m_id);
 					rcMenu->winSetUserData((void *)rcData);
@@ -2094,7 +2122,6 @@ static Bool rcFriendAction( Int controlID, Int id, const AsciiString &nick, Bool
 	else
 		return FALSE;
 	updateBuddyInfo();
-	PopulateLobbyPlayerListbox();
 	return TRUE;
 }
 
@@ -2211,7 +2238,6 @@ WindowMsgHandledType WOLBuddyOverlayRCMenuSystem( GameWindow *window, UnsignedIn
 					buddies->erase(profileID);
 					updateBuddyInfo();
 					DEBUG_LOG(("ButtonDelete was pushed\n"));
-					PopulateLobbyPlayerListbox();
 				}
 				else if( controlID == buttonPlayID )
 				{
@@ -2244,8 +2270,6 @@ WindowMsgHandledType WOLBuddyOverlayRCMenuSystem( GameWindow *window, UnsignedIn
 					}
 					updateBuddyInfo();
 					refreshIgnoreList();
-					// repopulate our player listboxes now
-					PopulateLobbyPlayerListbox();
 				}
 				else if( controlID == buttonStatsID )
 				{
@@ -2294,8 +2318,7 @@ void refreshIgnoreList( void )
 	GadgetListBoxReset(listboxIgnore);
 	while(it != tempMap.end())
 	{
-		UnicodeString name;
-		name.translate(it->second);
+		const UnicodeString name = OnlineNickText(it->second);
 		Int pos = GadgetListBoxAddEntryText(listboxIgnore, name, GameMakeColor(255,100,100,255),-1);
 		GadgetListBoxSetItemData(listboxIgnore, (void *)(intptr_t)it->first,pos );
 		++it;
@@ -2306,8 +2329,7 @@ void refreshIgnoreList( void )
 	while( iListIt != tempList.end())
 	{
 		AsciiString aName = *iListIt;
-		UnicodeString name;
-		name.translate(aName);
+		const UnicodeString name = OnlineNickText(aName);
 		Int pos = GadgetListBoxAddEntryText(listboxIgnore, name, GameMakeColor(255,100,100,255),-1);
 		GadgetListBoxSetItemData(listboxIgnore, 0,pos );
 		++iListIt;
@@ -2321,8 +2343,7 @@ void refreshIgnoreList( void )
 			const OnlineFriend &row = s_friendRows[each];
 			if (row.status != ONLINE_FRIEND_BLOCKED || tempMap.find(row.id) != tempMap.end())
 				continue;
-			UnicodeString name;
-			name.translate(row.nick);
+			const UnicodeString name = OnlineNickText(row.nick);
 			Int pos = GadgetListBoxAddEntryText(listboxIgnore, name, GameMakeColor(255,100,100,255),-1);
 			GadgetListBoxSetItemData(listboxIgnore, (void *)(intptr_t)row.id, pos );
 		}
@@ -2337,13 +2358,11 @@ void refreshIgnoreList( void )
 }
 
 //=================================================================================================
-// The friends corner (package F4): the FRIENDS key on an online page's tab row, the invite toast
-// under the head's right end, and a JOIN carried from wherever it was pressed to the custom lobby,
-// where the room is joined the way the lobby's own Join joins it.  Every window here is a child of
-// the shell's top screen, so it hides and goes with that screen; the holders' system function hears
-// the destroy and forgets them.
+// The friends corner (package F4): the invite toast under the head's right end, and a JOIN carried
+// from wherever it was pressed to the custom lobby, where the room is joined the way the lobby's own
+// Join joins it.  Every window here is a child of the shell's top screen, so it hides and goes with
+// that screen; the holder's system function hears the destroy and forgets it.
 //=================================================================================================
-static const Int FRIENDS_KEY_WIDTH = 200;				///< at 1080; the header keeps it clear of the server line
 static const Int INVITE_LIFE_MS = 120000;				///< the service's ONLINE_INVITE_MS, for the toast's bar
 static const UnsignedInt JOIN_WAIT_MS = 20000;	///< how long a JOIN may take to reach the lobby
 // the toast on the board, under the head's right end: two lines, the keys, the bar along its foot
@@ -2355,16 +2374,10 @@ static const Int TOAST_KEY_TOP = 270;
 static const Int TOAST_KEY_WIDTH = 150;
 
 static const char *const SCREEN_LOBBY = "Menus/WOLCustomLobby.wnd";
-static const char *const SCREEN_ROOM = "Menus/GameSpyGameOptionsMenu.wnd";
 static const char *const SCREEN_SCORE = "Menus/ScoreScreen.wnd";
-static const char *const SCREEN_HUB = "Menus/WOLWelcomeMenu.wnd";
-static const char *const SCREEN_QUICK_MATCH = "Menus/WOLQuickMatchMenu.wnd";
-static const char *const SCREEN_LADDER = "Menus/WOLLadderScreen.wnd";
+static const char *const SCREEN_MISSIONS = "Menus/WOLMissionsScreen.wnd";
 
 static GameWindow *s_cornerParent = NULL;		///< the screen the windows below are children of
-static GameWindow *s_keyHolder = NULL;
-static GameWindow *s_friendsKey = NULL;
-static Int s_friendsKeyCount = -1;
 static GameWindow *s_toast = NULL;
 static GameWindow *s_toastJoin = NULL;
 static GameWindow *s_toastDecline = NULL;
@@ -2378,10 +2391,9 @@ struct FriendsJoin
 	Int from;
 	Int game;
 	UnsignedInt until;
-	Bool asking;							///< the room's "Leave this room?" is up
 	WindowLayout *pressedOn;	///< the screen whose way out was pressed already
 };
-static FriendsJoin s_join = { 0, 0, 0, FALSE, NULL };
+static FriendsJoin s_join = { 0, 0, 0, NULL };
 
 static WindowLayout *topScreen( void )
 {
@@ -2396,14 +2408,10 @@ static Bool topIs( const char *file )
 
 static void destroyCorner( void )
 {
-	if( s_keyHolder )
-		TheWindowManager->winDestroy( s_keyHolder );
 	if( s_toast )
 		TheWindowManager->winDestroy( s_toast );
-	s_keyHolder = s_friendsKey = NULL;
 	s_toast = s_toastJoin = s_toastDecline = NULL;
 	s_toastInvite.from = 0;
-	s_friendsKeyCount = -1;
 }
 
 static void joinInvite( void );
@@ -2414,8 +2422,6 @@ static WindowMsgHandledType cornerSystem( GameWindow *window, UnsignedInt msg, W
 	switch( msg )
 	{
 		case GWM_DESTROY:
-			if( window == s_keyHolder )
-				s_keyHolder = s_friendsKey = NULL;
 			if( window == s_toast )
 				s_toast = s_toastJoin = s_toastDecline = NULL;
 			return MSG_HANDLED;
@@ -2424,9 +2430,7 @@ static WindowMsgHandledType cornerSystem( GameWindow *window, UnsignedInt msg, W
 			GameWindow *control = (GameWindow *)mData1;
 			if( control == NULL )
 				return MSG_HANDLED;
-			if( control == s_friendsKey )
-				GameSpyToggleOverlay( GSOVERLAY_BUDDY );
-			else if( control == s_toastJoin )
+			if( control == s_toastJoin )
 				joinInvite();
 			else if( control == s_toastDecline )
 				declineInvite();
@@ -2436,10 +2440,6 @@ static WindowMsgHandledType cornerSystem( GameWindow *window, UnsignedInt msg, W
 			break;
 	}
 	return MSG_IGNORED;
-}
-
-static void drawNothing( GameWindow *, WinInstanceData * )
-{
 }
 
 /// the toast: who, the room and its mode, JOIN lit and DECLINE, the invite's 120 s as a bar along the foot
@@ -2497,42 +2497,6 @@ static GameWindow *makeCornerKey( GameWindow *holder, const char *name, const Un
 	return key;
 }
 
-/// FRIENDS and the friends signed in, where the online page's head stood room for it
-static void updateFriendsKey( GameWindow *parent )
-{
-	const IRegion2D r = UIStyle::onlineFriendsKeyRect();
-	if( !UIStyle::onlinePageShowing() || r.hi.x <= r.lo.x )
-	{
-		if( s_keyHolder )
-			s_keyHolder->winHide( TRUE );
-		return;
-	}
-	if( s_keyHolder == NULL )
-	{
-		s_keyHolder = makeHolder( parent, "FriendsCorner.wnd:KeyHolder", drawNothing );
-		s_friendsKey = makeCornerKey( s_keyHolder, "FriendsCorner.wnd:ButtonFriends", UIStyle::capitals( TheGameText->fetch( "GUI:Friends" ) ), FALSE );
-		s_friendsKeyCount = -1;
-		if( s_keyHolder == NULL )
-			return;
-	}
-	s_keyHolder->winHide( FALSE );
-	placeOnScreen( s_keyHolder, r );
-	placeOnScreen( s_friendsKey, r );
-	const Int count = OnlineCountFriendsOnline();
-	if( s_friendsKey && count != s_friendsKeyCount )
-	{
-		s_friendsKeyCount = count;
-		UnicodeString label = UIStyle::capitals( TheGameText->fetch( "GUI:Friends" ) );
-		if( count > 0 )
-		{
-			UnicodeString counted;
-			counted.format( u"%s  %d", label.str(), count );
-			label = counted;
-		}
-		GadgetButtonSetText( s_friendsKey, label );
-	}
-}
-
 /// the mode's word for the toast's second line, as the mode box names it
 static UnicodeString modeWords( const AsciiString &mode )
 {
@@ -2557,8 +2521,8 @@ static void updateToast( GameWindow *parent )
 	{
 		if( s_join.game != 0 && invites[ each ].from == s_join.from && invites[ each ].game == s_join.game )
 			continue;
-		if( IsCoopContinueInvite( invites[ each ].mode, invites[ each ].nick ) )
-			continue;		// NEXT MISSION's: the hub asks it in the middle of the screen
+		if( topIs( SCREEN_MISSIONS ) && IsCoopContinueInvite( invites[ each ].mode, invites[ each ].nick ) )
+			continue;		// NEXT MISSION's: the page takes it by itself
 		show = &invites[ each ];
 	}
 	if( show == NULL )
@@ -2581,9 +2545,7 @@ static void updateToast( GameWindow *parent )
 	}
 	if( show->from != s_toastInvite.from || show->game != s_toastInvite.game )
 	{
-		UnicodeString who;
-		who.translate( show->nick );
-		s_toastName.format( TheGameText->fetch( "GUI:FriendInvites" ), who.str() );
+		s_toastName.format( TheGameText->fetch( "GUI:FriendInvites" ), OnlineNickText( show->nick ).str() );
 		const UnicodeString mode = modeWords( show->mode );
 		if( show->roomName.isEmpty() )
 			s_toastRoom = mode;
@@ -2602,46 +2564,48 @@ static void updateToast( GameWindow *parent )
 		keyRight - TOAST_KEY_WIDTH - UIStyle::BOX_KEY_GAP, TOAST_KEY_TOP + UIStyle::BOX_KEY_HEIGHT ) );
 }
 
-static void leaveRoomYes( void )
-{
-	s_join.asking = FALSE;
-	s_join.until = Clock_Milliseconds() + JOIN_WAIT_MS;
-}
+static Int s_partyInviter = 0;		///< whose party JOIN was pressed for
 
-static void leaveRoomNo( void )
+/// a party's invite is taken where it stands, the hub shows the party
+static void joinParty( void )
 {
-	s_join.asking = FALSE;
-	s_join.game = 0;		// the toast comes back while the invite lasts
+	DEBUG_LOG(("ONLINE INVITE screen joins the party of %d\n", s_partyInviter));
+	onlinePlayEndSearch();
+	OnlineAnswerInvite( s_partyInviter, 0, TRUE );
+	s_toastInvite.from = 0;
 }
 
 static void joinInvite( void )
 {
 	if( s_toastInvite.from == 0 )
 		return;
-	if( s_toastInvite.game == 0 )
+	if( s_toastInvite.game != 0 )
 	{
-		// a Team vs AI party's invite: taken where it stands, the hub shows the party
-		DEBUG_LOG(("ONLINE INVITE screen joins the party of %d\n", s_toastInvite.from));
-		OnlineAnswerInvite( s_toastInvite.from, 0, TRUE );
-		s_toastInvite.from = 0;
+		FriendsCornerJoin( s_toastInvite.from, s_toastInvite.game );
 		return;
 	}
-	FriendsCornerJoin( s_toastInvite.from, s_toastInvite.game );
+	s_partyInviter = s_toastInvite.from;
+	if( onlinePlaySearch().isEmpty() )
+		joinParty();
+	else
+		GSMessageBoxYesNo( TheGameText->fetch( "GUI:FriendInviteTitle" ), TheGameText->fetch( "GUI:PartyEndsSearch" ), joinParty, NULL );
 }
+
+static void startJoin( Int game );
 
 void FriendsCornerJoin( Int from, Int game )
 {
 	s_join.from = from;
+	s_join.game = 0;
+	onlinePlayStart( startJoin, game );
+}
+
+static void startJoin( Int game )
+{
 	s_join.game = game;
 	s_join.until = Clock_Milliseconds() + JOIN_WAIT_MS;
 	s_join.pressedOn = NULL;
-	s_join.asking = FALSE;
 	DEBUG_LOG(("ONLINE INVITE screen join from=%d game=%d\n", s_join.from, s_join.game));
-	if( topIs( SCREEN_ROOM ) && TheGameSpyInfo && TheGameSpyInfo->getCurrentStagingRoomID() != 0 )
-	{
-		s_join.asking = TRUE;
-		GSMessageBoxYesNo( TheGameText->fetch( "GUI:FriendInviteTitle" ), TheGameText->fetch( "GUI:FriendLeaveRoom" ), leaveRoomYes, leaveRoomNo );
-	}
 }
 
 static void declineInvite( void )
@@ -2653,7 +2617,7 @@ static void declineInvite( void )
 	s_toastInvite.from = 0;
 }
 
-/// a screen's own key pressed as a click on it presses it, if it shows and takes clicks
+/// a screen's own key pressed as a click on it presses it, if it takes clicks and shows
 static Bool pressKey( GameWindow *screen, const char *name )
 {
 	GameWindow *key = TheWindowManager->winGetWindowFromId( screen, TheNameKeyGenerator->nameToKey( name ) );
@@ -2690,9 +2654,9 @@ static void joinFromLobby( void )
 	DEBUG_LOG(("ONLINE INVITE screen join sent from=%d game=%d\n", from, game));
 }
 
-/* A co-op room is in no list, so the hub joins it from the invite alone: the inviter, its host, in seat 0,
-	 which is whose slot list the room then takes.  The hub pushes the room on the answer. */
-static void joinCoopFromHub( const OnlineInvite &invite )
+/* A co-op room is in no list, so it is joined from the invite alone: the inviter, its host, in seat 0, which is
+	 whose slot list the room then takes.  The missions page takes the answer. */
+static void joinMission( const OnlineInvite &invite )
 {
 	s_join.game = 0;
 	if( TheGameSpyInfo == NULL || TheGameSpyGame == NULL )
@@ -2701,18 +2665,17 @@ static void joinCoopFromHub( const OnlineInvite &invite )
 	TheGameSpyGame->setGameName( invite.roomName );
 	TheGameSpyGame->setExeCRC( TheGlobalData->m_exeCRC );
 	TheGameSpyGame->setIniCRC( TheGlobalData->m_iniCRC );
-	UnicodeString host;
-	host.translate( invite.nick );
-	TheGameSpyGame->getSlot( 0 )->setState( SLOT_PLAYER, host );
+	TheGameSpyGame->getSlot( 0 )->setState( SLOT_PLAYER, OnlineNickText( invite.nick ) );
 	OnlineAnswerInvite( invite.from, invite.game, TRUE );
+	WOLMissionsScreenAwaitRoom();
 	DEBUG_LOG(("ONLINE INVITE coop join sent from=%d host=%s game=%d\n", invite.from, invite.nick.str(), invite.game));
 }
 
-/// a JOIN carried a screen nearer the lobby (the hub for a co-op room): the room left, the end screen
-/// closed, the Custom or Home tab taken
+/// a JOIN carried a screen nearer the lobby (the missions page for a co-op room): the end screen closed, or that page's
+/// tab taken
 static void stepJoin( void )
 {
-	if( s_join.game == 0 || s_join.asking )
+	if( s_join.game == 0 )
 		return;
 	if( Clock_Milliseconds() > s_join.until )
 	{
@@ -2735,9 +2698,9 @@ static void stepJoin( void )
 	if( top == NULL || !TheShell->isAnimFinished() )
 		return;
 	const Bool coop = alive->mode == "coop";
-	if( coop && topIs( SCREEN_HUB ) )
+	if( coop && topIs( SCREEN_MISSIONS ) )
 	{
-		joinCoopFromHub( *alive );
+		joinMission( *alive );
 		return;
 	}
 	if( !coop && topIs( SCREEN_LOBBY ) )
@@ -2747,20 +2710,9 @@ static void stepJoin( void )
 	}
 	if( top == s_join.pressedOn )
 		return;		// its way out is pressed; the next screen is on its way
-	const char *key = NULL;
-	if( topIs( SCREEN_ROOM ) )
-		key = "GameSpyGameOptionsMenu.wnd:ButtonBack";
-	else if( topIs( SCREEN_SCORE ) )
-		key = "ScoreScreen.wnd:ButtonOk";
-	else if( topIs( SCREEN_HUB ) )
-		key = "WOLWelcomeMenu.wnd:TabCustom";
-	else if( topIs( SCREEN_LOBBY ) )
-		key = "WOLCustomLobby.wnd:TabHome";
-	else if( topIs( SCREEN_QUICK_MATCH ) )
-		key = coop ? "WOLQuickMatchMenu.wnd:TabHome" : "WOLQuickMatchMenu.wnd:TabCustom";
-	else if( topIs( SCREEN_LADDER ) )
-		key = coop ? "WOLLadderScreen.wnd:TabHome" : "WOLLadderScreen.wnd:TabCustom";
-	if( key != NULL && pressKey( top->getFirstWindow(), key ) )
+	const Bool leaves = topIs( SCREEN_SCORE ) ? pressKey( top->getFirstWindow(), "ScoreScreen.wnd:ButtonOk" )
+		: onlineHeadPress( coop ? UIStyle::ONLINE_TAB_MISSIONS : UIStyle::ONLINE_TAB_CUSTOM );
+	if( leaves )
 		s_join.pressedOn = top;
 }
 
@@ -2768,12 +2720,10 @@ void FriendsCornerUpdate( void )
 {
 	if( !onlineFriends() )
 	{
-		UIStyle::onlineReserveFriendsKey( 0 );
 		destroyCorner();
 		s_join.game = 0;
 		return;
 	}
-	UIStyle::onlineReserveFriendsKey( FRIENDS_KEY_WIDTH );
 	if( !buddyControls.isInit )
 		showFriendError();		// the box, while open, says it in its chat
 	WindowLayout *top = topScreen();
@@ -2785,7 +2735,6 @@ void FriendsCornerUpdate( void )
 	}
 	if( parent == NULL )
 		return;
-	updateFriendsKey( parent );
 	updateToast( parent );
 	stepJoin();
 }

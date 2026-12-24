@@ -67,9 +67,6 @@ public:
 	Bool usesSystemMapDir(void);
 	void setUsesSystemMapDir(Bool val);
 
-	Bool usesLongGameList(void);
-	void setUsesLongGameList(Bool val);
-
 	Bool allowsObservers(void);
 	void setAllowsObserver(Bool val);
 

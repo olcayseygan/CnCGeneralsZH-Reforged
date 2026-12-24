@@ -142,7 +142,7 @@ void OnlineBuddyQueue::addRequest( const BuddyRequest& req )
 
 static void copyField( char *dst, size_t size, const std::string &src )
 {
-	snprintf( dst, size, "%s", src.c_str() );
+	OnlineCopyText( dst, size, src.c_str() );
 }
 
 Bool OnlineParseFriendRow( const OnlineMessage &m, OnlineFriendRow &out )
@@ -171,6 +171,8 @@ Bool OnlineParseFriendRow( const OnlineMessage &m, OnlineFriendRow &out )
 		out.joinable = m.getBool( "joinable" );
 		out.locked = m.getBool( "locked" );
 	}
+	if (out.presence == "match")
+		out.kind = m.getString( "kind" );
 	return TRUE;
 }
 
@@ -206,7 +208,7 @@ void OnlineSession::noteFriendRow( const OnlineFriendRow &row )
 		noteBadges( row.nick, row.badges );		// the friends list and his card draw them from the card
 	if (had && before.status == row.status && before.dir == row.dir && before.presence == row.presence
 		&& before.game == row.game && before.name == row.name && before.joinable == row.joinable
-		&& before.locked == row.locked && before.nick == row.nick && before.plat == row.plat)
+		&& before.locked == row.locked && before.kind == row.kind && before.nick == row.nick && before.plat == row.plat)
 		return;
 	friendRows[row.id] = row;
 	++friendsSerial;
@@ -378,6 +380,7 @@ void OnlineSession::forgetFriends()
 		++partySerial;
 	partyLeader = 0;
 	party.clear();
+	partyLines.clear();
 	teamAsk.clear();
 	teamAskNick.clear();
 }
@@ -433,6 +436,7 @@ UnsignedInt OnlineGetFriends( std::vector<OnlineFriend> &out )
 		f.roomName = UnicodeString( MultiByteToWideCharSingleLine( r.name.c_str() ).c_str() );
 		f.joinable = r.joinable;
 		f.locked = r.locked;
+		f.kind = r.kind.c_str();
 		f.platform = r.plat.size() == 1 ? NetPlatformValid( r.plat[0] ) : 0;
 		out.push_back( f );
 	}

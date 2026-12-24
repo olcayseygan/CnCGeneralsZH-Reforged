@@ -10834,10 +10834,6 @@ TOOLTIP:OnlinePlayerInfo
 END
 
 
-TOOLTIP:OnlineStagingPlayerInfo
-"\n Ping: %d ms \n %d galibiyet/%d mağlubiyet \n %d bağlantı kopması \n Favori ordu: %ls"
-END
-
 GUI:???
 "Rastgele"
 END
@@ -20530,15 +20526,7 @@ END
 
 // merkez
 GUI:OnlineHubVsAITitle
-"Bilgisayara karşı"
-END
-
-GUI:OnlineHubVsAILead
-"Lige sayılmaz"
-END
-
-GUI:OnlineHubRecord
-"G–M"
+"Bota karşı"
 END
 
 
@@ -20555,30 +20543,6 @@ GUI:OnlineHubInQueue
 END
 
 
-GUI:OnlineHubFindMatch
-"MAÇ ARA"
-END
-
-GUI:OnlineHubCustomTitle
-"Özel oyunlar"
-END
-
-GUI:OnlineHubCustomLead
-"Lige sayılmaz · 2-8"
-END
-
-GUI:OnlineHubBrowse
-"OYUNLARA BAK"
-END
-
-GUI:OnlineHubRecent
-"Son maçlar"
-END
-
-GUI:OnlineHubMatchAI
-"Bilgisayar"
-END
-
 GUI:OnlineHubAgoHours
 "%d sa önce"
 END
@@ -20589,15 +20553,6 @@ END
 
 GUI:OnlineHubAgoDays
 "%d gün önce"
-END
-
-GUI:OnlineHubFrom
-"%ls duyurusu"
-END
-
-
-GUI:OnlineHubMyCard
-"KARTIM"
 END
 
 GUI:OnlineHubSignOut
@@ -20751,41 +20706,12 @@ GUI:QMRandomArmy
 END
 
 
-GUI:QMNoGeneral
-"Generalsiz"
-END
-
-GUI:QMAll
-"TÜMÜ"
-END
-
-GUI:QMNone
-"HİÇBİRİ"
-END
-
-GUI:QMSearch
-"ARA"
-END
-
-GUI:QMSearching
-"Rakip aranıyor"
-END
-
 GUI:QMWindowValue
 "Kazanma şansı %d-%d%%"
 END
 
 GUI:QMWidens
 "%d:%02d sonra genişler"
-END
-
-GUI:QMYourPicks
-"Seçimlerin"
-END
-
-
-GUI:QMStop
-"DURDUR"
 END
 
 GUI:QMFound
@@ -20982,14 +20908,6 @@ END
 
 GUI:OnlineHubAgoMinutes
 "%d dk önce"
-END
-
-GUI:OnlineHubRecentNone
-"Henüz hızlı maç ya da bilgisayar maçı yok."
-END
-
-GUI:OnlineHubRecentNoAnswer
-"Sunucu maç geçmişi göndermedi."
 END
 
 GUI:OnlineCardArmyUsaSuper
@@ -21438,16 +21356,8 @@ GUI:OnlineRejoinElapsed
 "%d:%02d süredir oynanıyor"
 END
 
-GUI:OnlineRejoinPlaying
-"Oynuyor"
-END
-
 GUI:OnlineRejoinAway
 "Bağlı değil"
-END
-
-GUI:OnlineRejoin
-"Maça dön"
 END
 
 
@@ -21455,12 +21365,8 @@ GUI:OnlineRejoinWaiting
 "Sunucuya soruluyor..."
 END
 
-GUI:OnlineRejoinRefusedCrc
-"Bu maç oyunun başka bir sürümüyle başladı, bu sürümle maça dönülemez."
-END
-
 GUI:OnlineRejoinRefusedRelay
-"Aktarma sunucusuna hâlâ bağlanılıyor. Birazdan yeniden dene."
+"Hâlâ bağlanılıyor. Birazdan yeniden dene."
 END
 
 GUI:OnlineRejoinRefused
@@ -21492,10 +21398,6 @@ END
 
 GUI:Mods
 "MODLAR"
-END
-
-TOOLTIP:Mods
-"Direct Strike ve Apocalypse."
 END
 
 GUI:DirectStrikeMap
@@ -21959,98 +21861,10 @@ OBJECT:ApocalypseZombiePlagueKing
 "Veba Kralı"
 END
 
-// Menu redesign package 4, the main menu: the one line the menu draws beside each button, the campaign
+// Menu redesign package 4, the main menu: why the LAN tab is grey past a waiting update, the campaign
 // panel's labels, the exit question, the credits' own section and the credits foot's hint.
-TOOLTIP:MainMenuSolo
-"Kampanyalar, Generallerin Meydan Okuması ve bilgisayara karşı çatışma."
-END
-
-TOOLTIP:MainMenuMulti
-"Yerel ağda oyun kur ya da katıl."
-END
-
 TOOLTIP:MainMenuMultiLocked
 "Çok oyunculu için güncelleyin."
-END
-
-TOOLTIP:MainMenuOnline
-"Hızlı Maç, özel odalar ve sıralama."
-END
-
-TOOLTIP:MainMenuLoad
-"Kayıtlı oyuna devam et ya da tekrar izle."
-END
-
-TOOLTIP:MainMenuOptions
-"Görüntü, ses, kontroller, kısayollar ve dil."
-END
-
-TOOLTIP:MainMenuCredits
-"Oyunu ve bu sürümü yapanlar."
-END
-
-TOOLTIP:MainMenuExit
-"Oyunu kapat."
-END
-
-TOOLTIP:MainMenuUSA
-"ABD kampanyası, istediğin görevden."
-END
-
-TOOLTIP:MainMenuGLA
-"GLA kampanyası, istediğin görevden."
-END
-
-TOOLTIP:MainMenuChina
-"Çin kampanyası, istediğin görevden."
-END
-
-TOOLTIP:MainMenuChallenge
-"Diğer generalleri tek tek yen."
-END
-
-TOOLTIP:MainMenuSkirmish
-"Herhangi bir haritada, kendi kurallarınla bilgisayara karşı maç."
-END
-
-TOOLTIP:MainMenuMods
-"Bilgisayara karşı Direct Strike ya da Apocalypse."
-END
-
-TOOLTIP:MainMenuLoadGame
-"Kayıtlı oyundan devam et."
-END
-
-TOOLTIP:MainMenuReplay
-"Kaydedilmiş bir maçı izle."
-END
-
-TOOLTIP:MainMenuGenerals
-"2003'ün ilk kampanyası."
-END
-
-TOOLTIP:MainMenuZH
-"Zero Hour kampanyası."
-END
-
-TOOLTIP:MainMenuMission
-"Kampanyayı bu görevden başlat."
-END
-
-TOOLTIP:MainMenuEasy
-"Görevi öğrenmek için daha yumuşak bir düşman."
-END
-
-TOOLTIP:MainMenuMedium
-"Görev tasarlandığı gibi."
-END
-
-TOOLTIP:MainMenuHard
-"Daha çok birimi olan sert bir düşman."
-END
-
-TOOLTIP:MainMenuBack
-"Bir üst menü."
 END
 
 GUI:MainMenuMission
@@ -22289,10 +22103,6 @@ END
 
 GUI:RuleBadgeProRules
 "Pro Kurallar"
-END
-
-GUI:RuleBadgeOrigArmies
-"Orijinal Ordu"
 END
 
 GUI:RoomPlayersTab
@@ -22559,28 +22369,8 @@ GUI:OnlineLossLetter
 "M"
 END
 
-GUI:OnlineHeadResult
-"Sonuç"
-END
-
 GUI:OnlineHeadMode
 "Mod"
-END
-
-GUI:OnlineHeadOpponent
-"Rakip"
-END
-
-GUI:OnlineHeadMap
-"Harita"
-END
-
-GUI:OnlineHeadChange
-"Değişim"
-END
-
-GUI:OnlineHeadWhen
-"Ne zaman"
 END
 
 GUI:OnlineHeadPlayer
@@ -22607,48 +22397,8 @@ GUI:QMArmyHead
 "Ordu"
 END
 
-GUI:QMSearchingFor
-"Arama süresi"
-END
-
-GUI:QMAlsoSearching
-"%ls sunucusunda arayan"
-END
-
-GUI:QMChanceNow
-"Şu anki kazanma şansı"
-END
-
 GUI:QMBeatLabel
 "Yeneceğin rakipler, 100 maçta"
-END
-
-GUI:QMLegendNow
-"Şu an aranan"
-END
-
-GUI:QMLegendNext
-"Sonraki adım"
-END
-
-GUI:QMLegendWidest
-"En geniş"
-END
-
-GUI:QMWidensTo
-"%d–%d aralığına %d:%02d sonra genişler"
-END
-
-GUI:QMStopsAt
-"Genişleme %d–%d'te durur"
-END
-
-GUI:QMLastMatches
-"Son hızlı maçlar"
-END
-
-GUI:QMMatchHead
-"Maç"
 END
 
 // Menu redesign package 3b, the Apocalypse room.
@@ -24249,6 +23999,42 @@ GUI:LobbyEmptyOnline
 "%ls sunucusunda açık oyun yok. Bir tane kur."
 END
 
+GUI:LobbySort
+"Sırala"
+END
+
+GUI:LobbyPlayersNow
+"Şu an oynayan"
+END
+
+GUI:LobbyRooms
+"Oda"
+END
+
+GUI:LobbyNoRoomOpen
+"Açık oda yok"
+END
+
+GUI:LobbyOpenRooms
+"Açık odalar"
+END
+
+GUI:LobbySeats
+"Yer"
+END
+
+GUI:LobbyCreateRoom
+"Oda kur"
+END
+
+GUI:LobbyMissionSeats
+"Ortak · 2 oyuncu"
+END
+
+GUI:DeathmatchLower
+"Deathmatch"
+END
+
 GUI:LobbyEmptyLan
 "Bu ağda henüz oyun yok. Bir tane kur."
 END
@@ -24797,10 +24583,6 @@ GUI:FriendInviteTitle
 "Davet"
 END
 
-GUI:FriendLeaveRoom
-"Katılmak için bu odadan çıkılsın mı?"
-END
-
 GUI:FriendError
 "İşlem yapılamadı."
 END
@@ -25034,12 +24816,7 @@ GUI:FactionPickHintTick_Short
 "Tıkla işaretle · Esc geri"
 END
 
-// Team vs AI on the hub's Play vs AI card: the Team fact, the search, the party and its LEAVE, the mode's word on
-// a party invite's toast
-
-GUI:OnlineHubTeamLabel
-"Takım"
-END
+// Team vs AI on the hub: the search, the party and its LEAVE, the mode's word on a party invite's toast
 
 GUI:OnlineHubFindTeam
 "Takım bul"
@@ -25053,6 +24830,214 @@ GUI:OnlineHubFindingTeam
 "Takım aranıyor · %s · %d:%02d"
 END
 
+GUI:PlayTeam
+"Takım"
+END
+
+GUI:PlayTeamSeats
+"2-4 oyuncu"
+END
+
+GUI:PlayMapsTaken
+"%d / %d"
+END
+
+GUI:PlayFindMatch
+"Maç ara"
+END
+
+GUI:PlayFinding
+"Maç aranıyor"
+END
+
+GUI:PlayFindingTeam
+"Takım aranıyor"
+END
+
+GUI:ReadyTitle
+"Maçın hazır"
+END
+
+GUI:ReadyAccepted
+"2 kişiden %d kabul etti"
+END
+
+GUI:ReadyWaiting
+"Diğer oyuncu bekleniyor"
+END
+
+GUI:ReadyDecline
+"Reddet"
+END
+
+GUI:ReadyAgain
+"Yeniden ara"
+END
+
+GUI:ReadyQuality
+"Maç kalitesi"
+END
+
+GUI:ReadyGood
+"İyi"
+END
+
+GUI:ReadyFair
+"Orta"
+END
+
+GUI:ReadyPoor
+"Zayıf"
+END
+
+GUI:ReadyGap
+"ELO farkı"
+END
+
+GUI:ReadyYourPing
+"Senin ping"
+END
+
+GUI:ReadyTheirPing
+"Rakip ping"
+END
+
+GUI:ReadySpeed
+"%s hızında oyna"
+END
+
+GUI:ReadyOtherLeft
+"Diğer oyuncu hazır değildi. Arama sürüyor."
+END
+
+GUI:ReadyMissed
+"Zamanında kabul etmedin, araman bitti."
+END
+
+GUI:Reconnect
+"Yeniden bağlan"
+END
+
+GUI:ReconnectLeave
+"Maçtan ayrıl"
+END
+
+GUI:ReconnectLoss
+"Yenilgi sayılır"
+END
+
+GUI:ReconnectKept
+"Puanın düşmez"
+END
+
+GUI:ReconnectLeft
+"Dönmek için %s"
+END
+
+GUI:ReconnectTheirs
+"Sonra maç rakibin"
+END
+
+GUI:ReconnectAsk
+"Maçtan ayrılıyor musun?"
+END
+
+GUI:ReconnectAskRanked
+"Bundan sonra bu maça dönemezsin. Maç yenilgi sayılır."
+END
+
+GUI:ReconnectAskCustom
+"Bundan sonra bu maça dönemezsin. Puanın düşmez."
+END
+
+GUI:ReconnectOtherBuild
+"Maç başka bir sürümde oynanıyor"
+END
+
+GUI:ReconnectAskDay
+"Bir günde üç maçı bırakan 10 dakika hızlı maça giremez."
+END
+
+GUI:PartyEndsSearch
+"Gruba katılırsan araman biter. Katılıyor musun?"
+END
+
+GUI:ChatPartyJoined
+"%s gruba katıldı"
+END
+
+GUI:ChatPartyLeft
+"%s gruptan ayrıldı"
+END
+
+GUI:RoomWord
+"Oda"
+END
+
+GUI:RoomLeave
+"Odadan ayrıl"
+END
+
+GUI:RoomLeaveHost
+"Oda içindeki herkes için kapanır."
+END
+
+GUI:RoomLeaveGuest
+"Bu odadaki yerini bırakırsın."
+END
+
+GUI:RoomStay
+"Kal"
+END
+
+GUI:RoomRemove
+"Odadan çıkar"
+END
+
+GUI:RoomProfile
+"Profil"
+END
+
+GUI:RoomMessage
+"Mesaj"
+END
+
+GUI:RoomFindMap
+"Harita ara"
+END
+
+GUI:RoomHowMany
+"Kaç kişi"
+END
+
+GUI:RoomTeams
+"Takımlar"
+END
+
+GUI:RoomAlone
+"Herkes tek"
+END
+
+GUI:RoomEmptySeats
+"Boş yerler"
+END
+
+GUI:RoomLeftOpen
+"Açık kalsın"
+END
+
+GUI:RoomMixedAI
+"Karışık YZ"
+END
+
+GUI:ChatRoomJoined
+"%s odaya girdi"
+END
+
+GUI:ChatRoomLeft
+"%s odadan ayrıldı"
+END
+
 GUI:OnlineHubParty
 "Grup"
 END
@@ -25061,12 +25046,76 @@ GUI:OnlineHubLeaveParty
 "Ayrıl"
 END
 
+GUI:OnlineHubPartyOf
+"%d kişilik grup"
+END
+
+GUI:OnlineHubNextRank
+"%s için %d · %d kaldı"
+END
+
+GUI:OnlineHubToday
+"Günün oyunu"
+END
+
+GUI:OnlineHubTodayCounts
+"%d oynuyor · %d açık"
+END
+
+GUI:OnlineHubRequests
+"İstekler"
+END
+
+GUI:OnlineHubInRoom
+"Odada"
+END
+
+GUI:OnlineHubNoFriends
+"Arkadaş ekle, buradan birbirinizin odasına katılın."
+END
+
+GUI:OnlineHubChangeUnit
+"Birlik değiştir"
+END
+
+GUI:OnlineHubPickUnit
+"Birliğini seç"
+END
+
+GUI:OnlineHubLastMatch
+"Son maç"
+END
+
+GUI:OnlineHubBuiltLost
+"%d üretim · %d kayıp"
+END
+
+GUI:OnlineHubUnitFresh
+"Sayılar bir sonraki maçınla başlar."
+END
+
+GUI:OnlineHubUnitDone
+"Tamam"
+END
+
 GUI:OnlineHubMissions
 "Görevler"
 END
 
-GUI:OnlineMissionSolo
-"Tek Başına"
+GUI:MissionAlone
+"Tek başına"
+END
+
+GUI:MissionCall
+"Arkadaş çağır"
+END
+
+GUI:MissionCalled
+"Davet edildi"
+END
+
+GUI:MissionReached
+"%d. görevde"
 END
 
 GUI:OnlineMissionCoop
@@ -25082,11 +25131,7 @@ GUI:FriendError_locked_mission
 END
 
 GUI:FriendError_declined
-"Arkadaşın devam etmek istemedi."
-END
-
-GUI:CoopContinueAsk
-"Arkadaşın devam etmek istiyor. Devam edelim mi?"
+"Arkadaşın daveti kabul etmedi."
 END
 
 GUI:GameModeTeamAI
@@ -25737,10 +25782,6 @@ GUI:GameModeDeathmatchFact
 "Her öldürme puan"
 END
 
-GUI:GameModeDeathmatchSeats
-"2-8 KİŞİ, SERBEST TAKIM"
-END
-
 GUI:DeathmatchTargetLabel
 "Hedef Öldürme"
 END
@@ -25795,4 +25836,876 @@ END
 
 GUI:PhotoModeBack
 "Geri"
+END
+
+GUI:OnlineTabPass
+"Savaş bileti"
+END
+
+GUI:OnlinePowerSingle
+"Tek oyuncu ve LAN"
+END
+
+GUI:OnlinePowerSignOut
+"Oturumu kapat"
+END
+
+GUI:OnlinePowerQuit
+"Oyundan çık"
+END
+
+GUI:SoloTabSaved
+"KAYITLAR"
+END
+
+GUI:SoloTabLan
+"LAN"
+END
+
+GUI:SoloWorldBuilder
+"World Builder"
+END
+
+GUI:SoloCredits
+"Emeği geçenler"
+END
+
+GUI:SoloAgainstAI
+"Bilgisayara karşı"
+END
+
+GUI:SoloLastGames
+"Son maçlar"
+END
+
+GUI:SoloAllReplays
+"BÜTÜN TEKRARLAR"
+END
+
+GUI:SoloContinue
+"DEVAM ET"
+END
+
+GUI:SoloMixed
+"Karışık"
+END
+
+GUI:SoloOpponents
+"Bütün rakipler"
+END
+
+GUI:SoloWonOnMap
+"Bu haritada kazanılan"
+END
+
+GUI:SoloHowItGoes
+"Nasıl oynanır"
+END
+
+GUI:SoloAodLives
+"Yirmi canın var. Geçen her düşman birini götürür, boss beşini."
+END
+
+GUI:SoloAodPay
+"Para, kendi koridorunda öldürdüklerinden gelir."
+END
+
+GUI:SoloAodBoss
+"Her beşinci dalganın başında bir boss yürür."
+END
+
+GUI:SoloKothTake
+"Tepedeki binayı her piyade ele geçirebilir, hiçbir şey yıkamaz."
+END
+
+GUI:SoloKothScore
+"Binayı tutan takım her saniye bir puan alır."
+END
+
+GUI:SoloKothWin
+"Hedefe ilk varan ya da süre bittiğinde önde olan kazanır. Beraberlikte maç sürer."
+END
+
+GUI:SoloForTwo
+"İki kişi"
+END
+
+GUI:SoloForTwoWords
+"LAN'da aç, ağındaki biri ikinci yeri alsın."
+END
+
+GUI:SoloOpenOnLan
+"LAN'DA AÇ"
+END
+
+GUI:LanOnNetwork
+"Bu ağdakiler"
+END
+
+GUI:LanInGameOf
+"Oyunda: %s"
+END
+
+GUI:LanByAddress
+"Adresle bağlan"
+END
+
+GUI:LanConnect
+"BAĞLAN"
+END
+
+GUI:LanHostByAddress
+"IP İLE KUR"
+END
+
+GUI:SoloSavedGames
+"Kayıtlı oyunlar"
+END
+
+GUI:SoloSearch
+"Ara"
+END
+
+GUI:OnlineLevelValue
+"Seviye %d"
+END
+
+GUI:OnlineXpOf
+"%d / %d XP"
+END
+
+GUI:OnlineCardPlace
+"Ligde %d."
+END
+
+GUI:OnlinePassSeason
+"%d. sezon"
+END
+
+GUI:OnlinePassSeasonOver
+"%d. sezon bitti"
+END
+
+SKIN:DustDevil
+"Kum Fırtınası"
+END
+
+SKIN:Tiger
+"Kaplan"
+END
+
+SKIN:Scrapyard
+"Hurdalık"
+END
+
+SKIN:Aggressor
+"Düşman Filosu"
+END
+
+SKIN:Ivory
+"Fildişi"
+END
+
+SKIN:Viper
+"Engerek"
+END
+
+SKIN:Shark
+"Köpekbalığı"
+END
+
+SKIN:Ember
+"Kor"
+END
+
+SKIN:Warpaint
+"Savaş Boyası"
+END
+
+SKIN:Dragon
+"Ejderha"
+END
+
+GUI:OnlineSectionProfile
+"Profil"
+END
+
+GUI:OnlineSectionStats
+"İstatistik"
+END
+
+GUI:OnlineSectionMates
+"Takım arkadaşı"
+END
+
+GUI:OnlineSectionTrophies
+"Madalyalar"
+END
+
+GUI:OnlineTeammates
+"Takım arkadaşları"
+END
+
+GUI:OnlineMatesTogether
+"Birlikte maç"
+END
+
+GUI:OnlineProfileNoGames
+"Henüz maç yok"
+END
+
+GUI:OnlineProfileMatches
+"Önceki maçlar"
+END
+
+GUI:OnlineProfileArmies
+"En başarılı ordular"
+END
+
+GUI:OnlineProfileGames
+"%d maç"
+END
+
+GUI:OnlineProfileStreak
+"%d maçlık seri"
+END
+
+GUI:OnlineProfileLastTwenty
+"Son 20 maç"
+END
+
+GUI:OnlineProfileTries
+"%d kez denendi"
+END
+
+GUI:OnlineProfileNotTried
+"Denenmedi"
+END
+
+GUI:OnlineProfileEveryArmy
+"Her orduyla kazan"
+END
+
+GUI:OnlineProfileNext
+"Sıradaki"
+END
+
+GUI:OnlineProfileArmiesWon
+"%d / 12 ordu"
+END
+
+GUI:OnlineProfileBadges
+"Rozetler"
+END
+
+GUI:OnlineProfileWinStreak
+"Galibiyet serisi"
+END
+
+GUI:OnlineProfileBest
+"En iyi %d"
+END
+
+GUI:OnlineProfileMostBuilt
+"En çok ürettiği"
+END
+
+GUI:OnlineProfileMessage
+"Mesaj"
+END
+
+GUI:OnlinePassNextSkin
+"Sıradaki skin"
+END
+
+GUI:OnlinePassToGo
+"%d seviye kaldı"
+END
+
+GUI:OnlinePassDaysLeft
+"%d gün kaldı"
+END
+
+GUI:OnlinePassSkinsTaken
+"Alınan skinler"
+END
+
+GUI:OnlineArmiesLabel
+"Ordular"
+END
+
+GUI:OnlineCornerEconomy
+"Ekonomi"
+END
+
+GUI:OnlineCornerEconomyOf
+"$%s / dk"
+END
+
+GUI:OnlineCornerArmy
+"Ordu"
+END
+
+GUI:OnlineCornerArmyOf
+"%s birlik / dk"
+END
+
+GUI:OnlineCornerSiege
+"Kuşatma"
+END
+
+GUI:OnlineCornerSiegeOf
+"%s bina / maç"
+END
+
+GUI:OnlineCornerDefence
+"Savunma"
+END
+
+GUI:OnlineCornerDefenceOf
+"%s ayakta"
+END
+
+GUI:OnlineCornerFighting
+"Çatışma"
+END
+
+GUI:OnlineCornerFightingOf
+"%s öldürme / kayıp"
+END
+
+GUI:OnlineCornersAgainst
+"tüm oyunculara göre"
+END
+
+GUI:OnlineSupporterIron
+"Demir destekçi"
+END
+
+GUI:OnlineSupporterBronze
+"Bronz destekçi"
+END
+
+GUI:OnlineSupporterSilver
+"Gümüş destekçi"
+END
+
+GUI:OnlineSupporterGold
+"Altın destekçi"
+END
+
+GUI:OnlineSupporterEmerald
+"Zümrüt destekçi"
+END
+
+GUI:OnlineSupporterReforged
+"Reforged destekçi"
+END
+
+GUI:OnlineBadgeHunter
+"Hata avcısı"
+END
+
+GUI:OnlineBadgeThanks
+"Özel teşekkür"
+END
+
+GUI:OnlineTrophyWins
+"%d galibiyet"
+END
+
+GUI:OnlineTrophyStreak
+"%d maçlık seri"
+END
+
+GUI:OnlineStatsAll
+"Hepsi"
+END
+
+GUI:OnlineStatsRanked
+"Lig"
+END
+
+GUI:OnlineStatsPlayedAs
+"Oynadığın"
+END
+
+GUI:OnlineStatsAgainst
+"Karşında"
+END
+
+GUI:OnlineStatsWhen
+"Zaman"
+END
+
+GUI:OnlineNameChange
+"İsmini değiştir"
+END
+
+GUI:OnlineNameTagStays
+"Etiketin %s olarak kalır."
+END
+
+GUI:OnlineNameBad
+"Geçersiz isim. 2 ile 16 arası harf ya da rakam."
+END
+
+GUI:OnlineNameThrottled
+"Çok sık değişti. Daha sonra tekrar dene."
+END
+
+GUI:OnlineNameLocked
+"Bu isim kilitli."
+END
+
+GUI:OnlineNameLater
+"Odada, aramada ya da maçta değişmez."
+END
+
+GUI:OnlinePassToGoOne
+"1 seviye kaldı"
+END
+
+GUI:OnlinePassDaysLeftOne
+"1 gün kaldı"
+END
+
+GUI:OnlineTrophyWinsOne
+"1 galibiyet"
+END
+
+GUI:OnlineProfileTriesOne
+"1 kez denendi"
+END
+
+GUI:OnlinePassNextAt
+"%d XP sonra seviye %d"
+END
+
+GUI:OnlinePassHowXp
+"XP nasıl kazanılır"
+END
+
+GUI:OnlinePassMinute
+"oyuncularla her dakika"
+END
+
+GUI:OnlinePassMinuteIn
+"Hızlı maç, özel oyunlar"
+END
+
+GUI:OnlinePassBotMinute
+"bilgisayara karşı her dakika"
+END
+
+GUI:OnlinePassBotMinuteIn
+"Takım ya da tek başına"
+END
+
+GUI:OnlinePassForWin
+"galibiyette"
+END
+
+GUI:OnlinePassForFirstWin
+"günün ilk galibiyeti"
+END
+
+GUI:OnlinePassLevels
+"Seviye %d - %d"
+END
+
+GUI:OnlinePassTaken
+"Alındı"
+END
+
+GUI:OnlinePassXpToGo
+"%d XP kaldı"
+END
+
+GUI:OnlinePassProfileXp
+"profil XP"
+END
+
+GUI:OnlinePassRare
+"Nadir"
+END
+
+GUI:OnlineXpEarned
+"Kazanılan XP"
+END
+
+GUI:OnlineXpMinutes
+"%d dakika oynandı"
+END
+
+GUI:OnlineXpWin
+"Galibiyet"
+END
+
+GUI:OnlineXpFirstWin
+"Günün ilk galibiyeti"
+END
+
+GUI:OnlineProfileLevel
+"Profil seviyesi"
+END
+
+GUI:OnlineLevelUp
+"Seviye %d → %d"
+END
+
+GUI:OnlineXpNewSkin
+"Yeni skin"
+END
+
+GUI:OnlineSectionClan
+"Klan"
+END
+
+GUI:OnlineClanLeader
+"Lider"
+END
+
+GUI:OnlineClanOfficer
+"Subay"
+END
+
+GUI:OnlineClanMember
+"Üye"
+END
+
+GUI:OnlineClanFounded
+"Kuruluş %s"
+END
+
+GUI:OnlineClanMembers
+"Üye"
+END
+
+GUI:OnlineClanElo
+"Ortalama ELO"
+END
+
+GUI:OnlineClanElo_Phone
+"ELO"
+END
+
+GUI:OnlineClanInvite_Phone
+"Davet et"
+END
+
+GUI:OnlineClanManage_Phone
+"Yönet"
+END
+
+GUI:OnlineClanLeave_Phone
+"Ayrıl"
+END
+
+GUI:OnlineClanMembers_Phone
+"Üye"
+END
+
+GUI:OnlineClanWithdraw_Phone
+"Geri çek"
+END
+
+GUI:OnlineSectionMates_Phone
+"Takım"
+END
+
+GUI:OnlineSectionStats_Phone
+"İstatistik"
+END
+
+GUI:OnlineSectionTrophies_Phone
+"Madalya"
+END
+
+GUI:OnlineOpponentLabel_Phone
+"Rakip"
+END
+
+GUI:OnlineLadderWins_Phone
+"Zafer"
+END
+
+GUI:OnlineGamesLabel_Phone
+"Maç"
+END
+
+GUI:OnlineWinRateLabel_Phone
+"Oran"
+END
+
+GUI:ScoreLength_Phone
+"Süre"
+END
+
+GUI:OnlineStatsWhen_Phone
+"Tarih"
+END
+
+GUI:SummaryUnits_Phone
+"Birlik"
+END
+
+GUI:OnlineHubBuiltLost_Phone
+"+%d · -%d"
+END
+
+GUI:OnlineProfileStreak_Phone
+"Seri: %d"
+END
+
+GUI:OnlinePassToGo_Phone
+"%d kaldı"
+END
+
+GUI:OnlinePassNextAt_Phone
+"%d XP · seviye %d"
+END
+
+GUI:OnlinePassDaysLeft_Phone
+"%d gün kaldı"
+END
+
+GUI:OnlinePassSkinsTaken_Phone
+"Skinler"
+END
+
+GUI:OnlinePassNextSkin_Phone
+"Sıradaki"
+END
+
+GUI:OnlinePassMinuteIn_Phone
+"Hızlı maç, özel oyunlar"
+END
+
+GUI:OnlinePassForFirstWin_Phone
+"günün ilk galibiyeti"
+END
+
+GUI:FriendInvite_Phone
+"Davet et"
+END
+
+GUI:AddFriend_Phone
+"Ekle"
+END
+
+GUI:OnlineHubInRoom_Phone
+"Odada"
+END
+
+GUI:OnlineHubAgoMinutes_Phone
+"%d dk"
+END
+
+GUI:OnlineHubAgoHours_Phone
+"%d saat"
+END
+
+GUI:OnlineHubYday_Phone
+"Dün"
+END
+
+GUI:OnlineHubAgoDays_Phone
+"%d gün"
+END
+
+GUI:OnlineClanInvite
+"Klana davet et"
+END
+
+GUI:OnlineClanManage
+"Klanı yönet"
+END
+
+GUI:OnlineClanLeave
+"Klandan ayrıl"
+END
+
+GUI:OnlineClanRole
+"Rol"
+END
+
+GUI:OnlineClanLevel
+"Seviye"
+END
+
+GUI:OnlineClanJoinedOn
+"Katılım"
+END
+
+GUI:OnlineClanSeen
+"Son görülme"
+END
+
+GUI:OnlineClanStatus
+"Durum"
+END
+
+GUI:OnlineClanPromote
+"Subay yap"
+END
+
+GUI:OnlineClanDemote
+"Üye yap"
+END
+
+GUI:OnlineClanHandOver
+"Liderliği ver"
+END
+
+GUI:OnlineClanRemove
+"Çıkar"
+END
+
+GUI:OnlineClanToParty
+"Gruba al"
+END
+
+GUI:OnlineClanDisband
+"Klanı dağıt"
+END
+
+GUI:OnlineClanFound
+"Klan kur"
+END
+
+GUI:OnlineClanFoundKey
+"Klanı kur"
+END
+
+GUI:OnlineClanName
+"Ad"
+END
+
+GUI:OnlineClanTag
+"Etiket"
+END
+
+GUI:OnlineClanPreview
+"Böyle görünür"
+END
+
+GUI:OnlineClanTagFree
+"Alınabilir"
+END
+
+GUI:OnlineClanTagTaken
+"Alınmış"
+END
+
+GUI:OnlineClanInvitations
+"Davetler"
+END
+
+GUI:OnlineClanNoInvitations
+"Davet yok"
+END
+
+GUI:OnlineClanInvitedBy
+"Davet eden"
+END
+
+GUI:OnlineClanSent
+"Gönderilen davetler"
+END
+
+GUI:OnlineClanWithdraw
+"Geri çek"
+END
+
+GUI:OnlineClanFriends
+"Klansız arkadaşlar"
+END
+
+GUI:OnlineClanHeir
+"Yeni lider"
+END
+
+GUI:OnlineClanYouOfficer
+"Sen subay olursun"
+END
+
+GUI:OnlineClanLosing
+"%d üye klansız kalır"
+END
+
+GUI:OnlineClanLosingOne
+"1 üye klansız kalır"
+END
+
+GUI:OnlineClanTagHeld
+"Etiket %d gün kilitli"
+END
+
+GUI:ChatClanJoined
+"%s klana katıldı"
+END
+
+GUI:ChatClanLeft
+"%s klandan ayrıldı"
+END
+
+GUI:OnlineClanHello
+"selam"
+END
+
+GUI:OnlineClanNone
+"Klanı yok"
+END
+
+GUI:OnlineClanFull
+"Klan dolu."
+END
+
+GUI:OnlineClanNameBad
+"Geçersiz ad. 3 ile 24 arası harf ya da rakam."
+END
+
+GUI:OnlineClanNameTaken
+"Bu ad başka bir klanda."
+END
+
+GUI:OnlineClanTagBad
+"Bu etiket kullanılamaz."
+END
+
+GUI:OnlineClanTagHeldBy
+"Bu etiket alınmış."
+END
+
+GUI:OnlineClanInOne
+"Zaten bir klanda."
+END
+
+GUI:OnlineClanInvited
+"Zaten davet edildi."
+END
+
+GUI:OnlineClanTooMany
+"Bekleyen davet çok fazla."
+END
+
+GUI:OnlineClanAmbiguous
+"Bu adda birden çok oyuncu var. Etiketini de yaz."
+END
+
+GUI:OnlineClanTooSoon
+"%d gün sonra yeniden yapılabilir."
+END
+
+GUI:OnlineClanTooSoonOne
+"1 gün sonra yeniden yapılabilir."
+END
+
+GUI:OnlineMonths
+"Oca Şub Mar Nis May Haz Tem Ağu Eyl Eki Kas Ara"
+END
+
+GUI:OnlineNameUnavailable
+"Sunucu yanıt vermedi. Tekrar dene."
 END

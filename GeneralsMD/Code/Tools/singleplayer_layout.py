@@ -2,13 +2,14 @@
 """Lay the single player's screens out in the menu language, authored at 1920x1080.
 
 The design is experiments/proofs/2026-11-24/screens/single-player/README-single-player.md in the
-wrapper (docs/plans/MENU-REDESIGN.md, package 12).  Three screens stand in frame A on the board:
+wrapper (docs/plans/MENU-REDESIGN.md, package 12).  Three screens stand in frame A on the board, a phone's
+since a desktop has the offline pages of SoloShell.h instead:
 
-    ChallengeMenu   Generals' Challenge: nine general cards in three sides, the dossier, the places
-                    map, the ladder tiles, BACK, the DIFFICULTY readout and PLAY GAME
-    ReplayMenu      the replay list, its details column, BACK, COPY TO DESKTOP, DELETE, WATCH REPLAY
-    SaveLoad        Load Game: the save list, its details column, BACK, DELETE, LOAD GAME, and the
-                    save description's question box (unused while the screen only loads)
+    ChallengeMenu    Generals' Challenge: nine general cards in three sides, the dossier, the places
+                     map, the ladder tiles, BACK, the DIFFICULTY readout and PLAY GAME
+    ReplayMenuTouch  the replay list, its details column, BACK, COPY TO DESKTOP, DELETE, WATCH REPLAY
+    SaveLoadTouch    Load Game: the save list, its details column, BACK, DELETE, LOAD GAME, and the
+                     save description's question box (unused while the screen only loads)
 
 The two boxes these screens share their rows with, PopupReplay and PopupSaveLoad, are box masters
 and live in boxes_layout.py with the rest of the boxes.  The code draws every line, frame, row,
@@ -196,18 +197,18 @@ LAYOUTS = {
                                         "GeneralsBioParent", "BioPortrait", "BioNameEntry", "BioDOBEntry",
                                         "BioBirthplaceEntry", "BioStrategyEntry"]
                       + ["GeneralPosition%d" % i for i in range(12)]),
-    "ReplayMenu": (build_replays, ["ParentReplayMenu", "GadgetParent", "ListboxReplayFiles", "ButtonBack",
-                                   "ButtonCopyReplay", "ButtonDeleteReplay", "ButtonLoadReplay"]),
-    "SaveLoad": (build_saveload, ["SaveLoadParent"] + SAVELOAD_LOOKUPS),
+    "ReplayMenuTouch": (build_replays, ["ParentReplayMenu", "GadgetParent", "ListboxReplayFiles", "ButtonBack",
+                                        "ButtonCopyReplay", "ButtonDeleteReplay", "ButtonLoadReplay"]),
+    "SaveLoadTouch": (build_saveload, ["SaveLoadParent"] + SAVELOAD_LOOKUPS),
 }
 
 # where the selfcheck holds each master to the header: (layout, window, SinglePlayerLayout.h rect)
 HELD = [("ChallengeMenu", "ButtonBack", "CHALLENGE_BACK"), ("ChallengeMenu", "ButtonPlay", "CHALLENGE_PLAY"),
-        ("ReplayMenu", "ListboxReplayFiles", "REPLAY_LIST"), ("ReplayMenu", "ButtonBack", "REPLAY_BACK"),
-        ("ReplayMenu", "ButtonCopyReplay", "REPLAY_COPY"), ("ReplayMenu", "ButtonDeleteReplay", "REPLAY_DELETE"),
-        ("ReplayMenu", "ButtonLoadReplay", "REPLAY_WATCH"), ("SaveLoad", "ListboxGames", "SAVE_LIST"),
-        ("SaveLoad", "ButtonBack", "SAVE_BACK"), ("SaveLoad", "ButtonDelete", "SAVE_DELETE"),
-        ("SaveLoad", "ButtonLoad", "SAVE_LOAD")]
+        ("ReplayMenuTouch", "ListboxReplayFiles", "REPLAY_LIST"), ("ReplayMenuTouch", "ButtonBack", "REPLAY_BACK"),
+        ("ReplayMenuTouch", "ButtonCopyReplay", "REPLAY_COPY"), ("ReplayMenuTouch", "ButtonDeleteReplay", "REPLAY_DELETE"),
+        ("ReplayMenuTouch", "ButtonLoadReplay", "REPLAY_WATCH"), ("SaveLoadTouch", "ListboxGames", "SAVE_LIST"),
+        ("SaveLoadTouch", "ButtonBack", "SAVE_BACK"), ("SaveLoadTouch", "ButtonDelete", "SAVE_DELETE"),
+        ("SaveLoadTouch", "ButtonLoad", "SAVE_LOAD")]
 
 # keys the family's code fetches; Patch.str has to carry each
 KEYS = ["GUI:SPChallengeTitle", "GUI:SPChooseGeneral", "GUI:SPSideUSA", "GUI:SPSideChina", "GUI:SPSideGLA",
@@ -288,9 +289,9 @@ def selfcheck():
                 seen.append(r)
     # every key on the foot row, inside the content, and the one primary at the right edge
     for menu, keys, primary in (("ChallengeMenu", ["ButtonBack", "ButtonPlay"], "ButtonPlay"),
-                                ("ReplayMenu", ["ButtonBack", "ButtonCopyReplay", "ButtonDeleteReplay",
-                                                "ButtonLoadReplay"], "ButtonLoadReplay"),
-                                ("SaveLoad", ["ButtonBack", "ButtonDelete", "ButtonLoad"], "ButtonLoad")):
+                                ("ReplayMenuTouch", ["ButtonBack", "ButtonCopyReplay", "ButtonDeleteReplay",
+                                                     "ButtonLoadReplay"], "ButtonLoadReplay"),
+                                ("SaveLoadTouch", ["ButtonBack", "ButtonDelete", "ButtonLoad"], "ButtonLoad")):
         if menu not in masters:
             continue
         for name in keys:

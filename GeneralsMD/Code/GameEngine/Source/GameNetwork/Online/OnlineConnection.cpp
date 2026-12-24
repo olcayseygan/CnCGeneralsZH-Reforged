@@ -488,6 +488,30 @@ static bool appendMember( std::string &out, const std::string &key, bool first )
 	return true;
 }
 
+static bool appendObject( std::string &out, const OnlineValue &v )
+{
+	bool ok = true;
+	out += '{';
+	for (size_t k = 0; k < v.items.size() && ok; ++k)
+		ok = appendMember( out, v.keys[ k ], k == 0 ) && appendFlat( out, v.items[ k ] );
+	out += '}';
+	return ok;
+}
+
+static bool appendObjects( std::string &out, const OnlineValue &v )
+{
+	bool ok = true;
+	out += '[';
+	for (size_t k = 0; k < v.items.size() && ok; ++k)
+	{
+		if (k > 0)
+			out += ',';
+		ok = v.items[ k ].kind == OnlineValue::OBJECT && appendObject( out, v.items[ k ] );
+	}
+	out += ']';
+	return ok;
+}
+
 bool OnlineMessage::toLine( std::string &out ) const
 {
 	out = "{";
@@ -495,16 +519,9 @@ bool OnlineMessage::toLine( std::string &out ) const
 	for (size_t i = 0; i < m_fields.size() && ok; ++i)
 	{
 		const OnlineValue &v = m_fields[ i ].second;
-		ok = appendMember( out, m_fields[ i ].first, i == 0 );
-		if (ok && v.kind == OnlineValue::OBJECT)
-		{
-			out += '{';
-			for (size_t k = 0; k < v.items.size() && ok; ++k)
-				ok = appendMember( out, v.keys[ k ], k == 0 ) && appendFlat( out, v.items[ k ] );
-			out += '}';
-		}
-		else if (ok)
-			ok = appendFlat( out, v );
+		const bool ofObjects = v.kind == OnlineValue::ARRAY && !v.items.empty() && v.items[ 0 ].kind == OnlineValue::OBJECT;
+		ok = appendMember( out, m_fields[ i ].first, i == 0 )
+			&& (v.kind == OnlineValue::OBJECT ? appendObject( out, v ) : ofObjects ? appendObjects( out, v ) : appendFlat( out, v ));
 	}
 	out += '}';
 	if (!ok || out.size() > ONLINE_MAX_LINE)
@@ -631,15 +648,29 @@ OnlineMessage &OnlineMessage::set( const char *key, const OnlineValue &value )
 	return *this;
 }
 
-OnlineMessage &OnlineMessage::setObject( const char *key, const OnlineMessage &value )
+static OnlineValue objectValue( const OnlineMessage &message )
 {
 	OnlineValue v;
 	v.kind = OnlineValue::OBJECT;
-	for (size_t i = 0; i < value.m_fields.size(); ++i)
+	for (size_t i = 0; i < message.fields().size(); ++i)
 	{
-		v.keys.push_back( value.m_fields[ i ].first );
-		v.items.push_back( value.m_fields[ i ].second );
+		v.keys.push_back( message.fields()[ i ].first );
+		v.items.push_back( message.fields()[ i ].second );
 	}
+	return v;
+}
+
+OnlineMessage &OnlineMessage::setObject( const char *key, const OnlineMessage &value )
+{
+	return set( key, objectValue( value ) );
+}
+
+OnlineMessage &OnlineMessage::setObjects( const char *key, const std::vector<OnlineMessage> &values )
+{
+	OnlineValue v;
+	v.kind = OnlineValue::ARRAY;
+	for (size_t i = 0; i < values.size(); ++i)
+		v.items.push_back( objectValue( values[ i ] ) );
 	return set( key, v );
 }
 

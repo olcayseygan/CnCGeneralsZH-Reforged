@@ -86,9 +86,10 @@ public:
 	void renderShadowMap( CameraClass &sceneCamera );
 	/// The same sun pass for a scene that is no map (the load screen's hillside): the casters given, in a
 	/// box round the world box lo to hi, from the sun toward towardSun.  The scene's own camera is
-	/// applied again afterwards, and its draws take the shadow until the next pass clears it.
+	/// applied again afterwards, and its draws take the shadow until the next pass clears it.  The shadow takes
+	/// strength of the light, or the match's own share of it under nought.
 	static void renderSceneShadowMap( CameraClass &sceneCamera, const Vector3 &towardSun, const Vector3 &lo,
-		const Vector3 &hi, RenderObjClass *const *casters, Int casterCount );
+		const Vector3 &hi, RenderObjClass *const *casters, Int casterCount, Real strength = 0.0f, Real bias = 0.0f );
 	void ReleaseResources(void);
 	Bool ReAcquireResources(void);
 

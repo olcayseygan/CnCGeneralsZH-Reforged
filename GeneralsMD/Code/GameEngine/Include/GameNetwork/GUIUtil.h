@@ -144,6 +144,39 @@ UnicodeString GameSpeedText(Int percent);	///< 1.0x, 1.25x, 1.5x, 2.0x
 void PopulatePlayerGameSpeedComboBox(GameWindow *comboBox, Int percent);
 Int PlayerGameSpeedFromComboBox(GameWindow *comboBox, Int fallback);
 
+/* The same rules as data, for the room's side bar (GameClient/RoomPanel.h), which draws them itself.  A rule is a
+	 tick or a pick from RoomRuleChoices; setting one changes the game alone, and the room sends its options after. */
+enum RoomRule
+{
+	ROOM_RULE_CASH, ROOM_RULE_INCOME, ROOM_RULE_PILE, ROOM_RULE_TECH, ROOM_RULE_REGROW, ROOM_RULE_DAY_NIGHT,
+	ROOM_RULE_SPEED, ROOM_RULE_SUPERWEAPONS, ROOM_RULE_PEACE, ROOM_RULE_UNITS, ROOM_RULE_PRO, ROOM_RULE_ORIGINAL_ARMIES, ROOM_RULE_STATS,
+	ROOM_RULE_EXTREME_AI, ROOM_RULE_SURRENDER, ROOM_RULE_FEARLESS,
+	ROOM_RULE_TEAM_SIZE, ROOM_RULE_MIXED, ROOM_RULE_AOD_LEVEL, ROOM_RULE_POINTS, ROOM_RULE_MINUTES,
+	ROOM_RULES
+};
+const char *RoomRuleLabel( const GameInfo *game, RoomRule rule );
+Bool RoomRuleIsTick( RoomRule rule );
+Int RoomRuleValue( const GameInfo *game, RoomRule rule );
+/// the host may change it now: the armies and the record are fixed when the room is made, and computers have no peace
+Bool RoomRuleMayChange( const GameInfo *game, RoomRule rule );
+void RoomRuleSet( GameInfo *game, RoomRule rule, Int value );
+std::vector<Int> RoomRuleChoices( const GameInfo *game, RoomRule rule );
+/// a value in the word or two a room has for it
+UnicodeString RoomRuleWords( RoomRule rule, Int value );
+/// the rules a room of this game's mode leaves to its host, in the order they are shown; a skirmish has none of those
+/// made for people playing each other, and no preset that is about one
+std::vector<RoomRule> RoomRulesOfMode( const GameInfo *game );
+enum RoomPreset { ROOM_PRESET_STANDARD, ROOM_PRESET_PRO, ROOM_PRESET_NO_RUSH, ROOM_PRESET_CHAOS, ROOM_PRESETS };
+/// none in a Deathmatch, whose rules are its own
+Bool RoomPresetIsThere( const GameInfo *game, RoomPreset preset );
+Bool RoomPresetIsOn( const GameInfo *game, RoomPreset preset );
+void RoomPresetSet( GameInfo *game, RoomPreset preset );
+
+/// the armies a seat of this game may play, retail's first, as player templates; Random and the observer are not among them
+std::vector<Int> RoomArmies( const GameInfo *game );
+/// an army's name as a room's list has it: its side's, after its mod's
+UnicodeString RoomArmyName( Int playerTemplate );
+
 // The lobby's own tab strip: one page of host settings, and the window that page covers - the chat
 // log in the two network lobbies, the map info list in the skirmish one.  All three screens share
 // these because only one lobby is ever up, and because a tab strip written three times drifts.
@@ -236,6 +269,21 @@ void RandomMapTabShutdown(void);
 // size and start spots, so joiners rebuild it from the name.  TRUE when the map changed; the room
 // then repaints and sends its options.
 Bool FitRandomMapToRoom(GameInfo *game);
+/// a generated map as a room picks one: its RandomMapSize, and its kind, one of RoomRandomKinds (empty lets the
+/// generator choose).  The pickers' Random tab and the room's side bar remember one pick between them
+struct RoomRandomPick
+{
+	Int size;
+	AsciiString kind;
+};
+RoomRandomPick RoomRandomPickRemembered(void);
+void RememberRoomRandomPick(const RoomRandomPick &pick);
+std::vector<AsciiString> RoomRandomKinds(void);
+const char *RoomRandomKindLabel(const AsciiString &kind);
+/// a kind's sample map, for its preview; empty for a kind without one
+AsciiString RoomRandomKindSample(const AsciiString &kind);
+/// a new map of that size and kind for everybody seated, set as the room's; FALSE, the room as it was, when none could be made
+Bool SetRoomRandomMap(GameInfo *game, Int size, const AsciiString &kind);
 // Small Map's room (SM, SMALL-MAP-MODE.md): any map but a generated Tiny one gives way to a new Tiny map
 // for the seats.  TRUE when the map changed, the same as FitRandomMapToRoom.
 Bool FitSmallMapRoom(GameInfo *game);
@@ -432,7 +480,7 @@ private:
 };
 
 /** The big games in one pick, the skirmish room's and the network rooms' one list (SkirmishGameOptionsMenu,
-	LanGameOptionsMenu, WOLGameSetupMenu).  Seats a team in order; a free-for-all is one entry. */
+	LanGameOptionsMenu, RoomPanel's Players page).  Seats a team in order; a free-for-all is one entry. */
 enum { LOBBY_PRESET_MIXED = -1, LOBBY_PRESET_MAX_TEAMS = 8 };
 struct LobbyPreset
 {
@@ -453,6 +501,13 @@ void LobbyAddPresetRows( GameWindow *listBox, Int humans );
 /// army and colour; every seat left over closes.  FALSE, and nothing changed, when the room has more
 /// humans than the preset seats
 Bool LobbyApplyPreset( GameInfo *game, const LobbyPreset &preset );
+/// every seat without a player that is not closed takes the pick (SlotApplyPick, or LOBBY_PRESET_MIXED) and keeps its team
+void LobbyFillSeats( GameInfo *game, Int pick );
+/// the ways a room of that many seats divides, the evenest first and everyone alone last: those presets' teams, a
+/// shape once, and for a room under eight its own
+std::vector<LobbyPreset> RoomShapes( Int seats );
+/// the seat onto a team.  An empty seat there takes the team it came from, so a room's teams keep their sizes
+void RoomSeatToTeam( GameInfo *game, Int seat, Int team );
 /// The room's map at its own shape in the right column: a wide map 542 wide and at most 278 tall
 /// with its name under it, a squarer one 324 tall at the left with its name beside it.  Only the
 /// room's own map window moves; a picker's passes through.  positionStartSpots calls it first.
@@ -518,9 +573,9 @@ enum HostGameMode { HOST_MODE_CLASSIC = 0, HOST_MODE_DIRECT_STRIKE, HOST_MODE_AP
 	HOST_MODE_ONE_FLAG, HOST_MODE_NOMAD, HOST_MODE_KOTH, HOST_MODE_DEATHMATCH };
 extern Int TheHostGameMode;
 
-// Co-op missions (COOP-MISSIONS.md): two humans share the mission's one country.  The online hub's Missions
-// picker fills TheCoopPick and hosts a HOST_MODE_COOP room straight from the hub, out of the custom lobby
-// and its list; that room's init spends the pick into its game (GameInfo::setCoop) on the mission's map.
+// Co-op missions (COOP-MISSIONS.md): two humans share the mission's one country.  The missions page, online or
+// offline, fills TheCoopPick and hosts a HOST_MODE_COOP room, out of the custom games and their list; that
+// room's init spends the pick into its game (GameInfo::setCoop) on the mission's map.
 // kind is GameInfo's: 1 a campaign mission, 2 a Challenge.
 enum { COOP_SEATS = 2 };
 struct CoopPick
@@ -532,27 +587,21 @@ struct CoopPick
 	Int general;					///< a Challenge's general (ChallengeGenerals' index), else -1
 };
 extern CoopPick TheCoopPick;
-/// the online hub's Missions picker over the LAN lobby: every mission open, no SOLO; CO-OP fills TheCoopPick and calls host
-void OpenLanMissionPicker( void (*host)( void ) );
-/* A co-op win's NEXT MISSION on the score screen: both players back on the hub, the host hosting TheCoopPick
+/* A co-op win's NEXT MISSION on the score screen: both players on the missions page, the host hosting TheCoopPick
 	 (already the next mission) and asking its partner again (invite{mate}), the partner taking that host's
-	 invite; each room then accepts or starts by itself.  until 0: none; it lapses, so a partner who pressed
-	 Exit leaves the host waiting alone in its room, free to ask anyone. */
+	 invite.  until 0: none; it lapses, so a partner who pressed Exit leaves the host waiting alone in its room,
+	 free to ask anyone. */
 struct CoopContinue
 {
 	Bool host;
 	AsciiString hostNick;		///< whose invite the partner takes
 	UnsignedInt until;			///< Clock_Milliseconds deadline
-	Bool invited;						///< the host's room asked the partner
 };
 extern CoopContinue TheCoopContinue;
 enum { COOP_CONTINUE_MS = 60000 };
 Bool CoopContinueLive( void );		///< the deadline not passed; clears it once it has
-/// the partner's side: the host's next-mission invite, asked by the hub's centred box and never by the corner's toast
+/// the partner's side: the host's next-mission invite, which the missions page takes by itself
 Bool IsCoopContinueInvite( const AsciiString &mode, const AsciiString &nick );
-/// the hub hosted or joined a co-op room: the staging screen puts its co-op screen up before it ever draws,
-/// a joiner's too, whose room says it is co-op only once the host's options arrive
-extern Bool TheCoopRoomComing;
 /// what a co-op room says it plays: "USA 3, Hard", a Challenge's general by name
 UnicodeString CoopMissionLabel( Int kind, const AsciiString &campaign, Int mission, Int difficulty, Int general );
 // The mode question, a box in the menu language (GameModeBox.wnd's windows, drawn by code): three
@@ -561,6 +610,23 @@ UnicodeString CoopMissionLabel( Int kind, const AsciiString &campaign, Int missi
 // for Solo Play (its facts count the computer seats).  `online` leaves out what the server cannot list
 // yet (King of the Hill).  The answer gets the HostGameMode picked
 void AskGameMode(void (*answer)(Int mode), Bool modsOnly = TRUE, Bool solo = FALSE, Bool online = FALSE);
+/// one of that question's cards, for the online pages
+struct GameModeCard
+{
+	Int mode;						///< HostGameMode
+	const char *kind;		///< the game server's word for it
+	const char *nameKey, *lineKey, *seatsKey;
+};
+/// the cards the server hosts, in the question's order
+std::vector<GameModeCard> GameModesHosted(void);
+/// the online pages' game of the day: those in turn, one a day since 1970
+GameModeCard GameModeOfDay(Int day);
+/// a HostGameMode's card with the seats it has offline, Classic's for a mode without one
+GameModeCard GameModeSolo(Int mode);
+/// the name of the mode a server's word names, NULL for one with no card
+const char *GameModeNameKey(const AsciiString &kind);
+/// a mode's painting over the box, or the emblem drawn for it without one
+void DrawGameModePicture(Int mode, const IRegion2D &box);
 /// a mode's name with its version tag after it ("Direct Strike v1.0"): the name's key, then the one key
 /// that holds the version for every place the mode is named; the bare name when that key is missing or empty
 UnicodeString ModeNameWithVersion(const char *nameKey, const char *versionKey);

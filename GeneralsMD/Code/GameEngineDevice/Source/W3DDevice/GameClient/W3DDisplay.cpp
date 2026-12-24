@@ -498,6 +498,7 @@ W3DDisplay::~W3DDisplay()
 {
 	freeModelPreviews();
 	closeShowcase();
+	closeUnitStage();
 	W3DParticleSystemManager::releaseCloudResources();
 	W3DParticleSystemManager::releaseGpuResources();
 	// R1: how each captured model was treated per tick, for the snap rules' tuning.
@@ -1500,6 +1501,7 @@ void W3DDisplay::reset( void )
 	// a preview's models hold their prototypes; the next draw makes them again
 	freeModelPreviews();
 	closeShowcase();
+	closeUnitStage();		// the online home opens it again when it comes back
 
 	// release any unused assets from W3D
 	/// @todo really need that "scene abstraction", having this stuff in the display is icky
@@ -3108,15 +3110,20 @@ AGAIN:
 
 			// Once a frame and before any view draws, so a script's blur or black and white filter
 			// does not cost the haze its levels and shroud the way pushing it from the default filter did.
-			W3DShaderManager::pushProtoHaze();
+			if (isUnitStageOpen())
+				W3DShaderManager::clearProtoHaze();		// no view draws, so nothing for the shell map either
+			else
+			{
+				W3DShaderManager::pushProtoHaze();
 
-			if (TheWaterRenderObj)
-				TheWaterRenderObj->updateRenderTargetTextures(primaryW3DView->get3DCamera());	//do a render into each texture
+				if (TheWaterRenderObj)
+					TheWaterRenderObj->updateRenderTargetTextures(primaryW3DView->get3DCamera());	//do a render into each texture
 
-			//Can't render into textures while rendering to screen so these textures need to be updated
-			//before we enter main rendering loop.
-			if (TheW3DProjectedShadowManager)
-				TheW3DProjectedShadowManager->updateRenderTargetTextures();
+				//Can't render into textures while rendering to screen so these textures need to be updated
+				//before we enter main rendering loop.
+				if (TheW3DProjectedShadowManager)
+					TheW3DProjectedShadowManager->updateRenderTargetTextures();
+			}
 		}
 		else
 		{
@@ -3184,7 +3191,13 @@ AGAIN:
 				Int64 tSceneStart, tSceneEnd, tUIEnd;
 				tSceneStart = Clock_Ticks();
 #endif
-				drawViews();
+				if( isUnitStageOpen() )
+				{
+					drawUnitStage();
+					stepDynamicLights();		// the shell map fights on unseen and its scene's render is what fades its lights
+				}
+				else
+					drawViews();
 #ifdef DEBUG_LOGGING
 				tSceneEnd = Clock_Ticks();
 #endif

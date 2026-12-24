@@ -91,7 +91,7 @@ void positionStartSpots( AsciiString mapName, GameWindow *buttonMapStartPosition
 void skirmishPositionStartSpots( void );
 void skirmishUpdateSlotList( void );
 // The map list takes the seat table's place and its preview, Accept and Cancel take the map's, its
-// name's and Select Map's (Tools/mapselect_layout.py), so all of those go while it is open, the seat
+// name's and Select Map's, so all of those go while it is open, the seat
 // cards and swatches the stock list never knew included, and the record button with them.  The Map
 // Preview heading stays over the list's own preview.
 static const char *gadgetsToHide[] =

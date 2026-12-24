@@ -652,6 +652,12 @@ void Shell::showShellMap(Bool useShellMap )
 	}
 }
 
+void Shell::hideBackground( Bool hide )
+{
+	if( m_background )
+		m_background->hide( hide );
+}
+
 //-------------------------------------------------------------------------------------------------
 /** Run the shutdown() function for the top of the stack just like we're going to pop
 	* it off but DO NOT pop it off the stack.  We want this behavior when leaving the

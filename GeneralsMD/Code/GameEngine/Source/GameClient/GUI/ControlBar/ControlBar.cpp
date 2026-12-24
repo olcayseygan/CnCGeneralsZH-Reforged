@@ -5524,7 +5524,8 @@ void ControlBar::switchToContext( ControlBarContext context, Drawable *draw )
 	// save a pointer for the currently selected drawable
 	m_currentSelectedDrawable = draw;
 
-	if (IsInGameChatActive() == FALSE && TheGameLogic && !TheGameLogic->isInShellGame()) {
+	// with no match open the focus is a menu's, and Escape goes with it
+	if (IsInGameChatActive() == FALSE && TheGameLogic && TheGameLogic->isInGame() && !TheGameLogic->isInShellGame()) {
 		TheWindowManager->winSetFocus( NULL );
 	}
 

@@ -40,6 +40,7 @@ class DisplayString;
 class GameWindow;
 class Image;
 class PlayerTemplate;
+class WinInstanceData;
 struct OnlinePlayerInfo;
 
 namespace UIStyle
@@ -74,7 +75,7 @@ namespace UIStyle
 	/// a check box's square on the phone, inside its 48 dp row: 24 read small beside the 48 dp slider thumbs
 	const Real TOUCH_CHECK_BOX_DP = 32.0f;
 
-	/// the staging rooms' geometry on the 1920x1080 board (Tools/lobbyroom_layout.py): the panel on
+	/// the staging rooms' geometry on the 1920x1080 board: the panel on
 	/// the score screen's ruler frame's bright line, the title, the header line, the seat inset and
 	/// the button row; the load and score screens stand on it too
 	const Real ROOM_PANEL_LEFT = 96.0f;
@@ -270,9 +271,9 @@ namespace UIStyle
 
 	//-----------------------------------------------------------------------------------------------
 	// The online pages in the menu language (MENU-REDESIGN.md packages 9 to 11, the design in
-	// screens/online-entry/README-online-entry.md and header.py): the hub, Quick Match, Custom games,
-	// Ladder and Skins stand in frame A on the board with five tabs on its tab row; the login is a
-	// dialog with the same head.  Their masters (Tools/online_layout.py) are authored at 1920x1080 and
+	// screens/online-entry/README-online-entry.md and header.py): the hub, Custom games, Ladder and
+	// Skins stand in frame A on the board with their tabs on its tab row; the login is a dialog with
+	// the same head.  Their masters (Tools/online_layout.py) are authored at 1920x1080 and
 	// fitted at one scale, centred, the board's own fit.
 	//-----------------------------------------------------------------------------------------------
 	const Int ONLINE_LEFT = 60;										///< the content's edges, 28 in from the panel
@@ -337,16 +338,23 @@ namespace UIStyle
 	/// each part left out while unknown, empty with no server
 	UnicodeString onlineServerLine( void );
 
-	/// the five tabs, in the masters' order; their buttons are TabHome, TabQuickMatch, TabCustom,
-	/// TabLadder and TabSkins
+	/// the tabs from the left.  Four have a button in the masters: TabHome, TabCustom, TabLadder and TabSkins, which the
+	/// online home hides under OnlineHead.cpp's own and keeps for whether each is live
 	enum OnlineTab
 	{
 		ONLINE_TAB_NONE = -1,
 		ONLINE_TAB_HOME,
-		ONLINE_TAB_QUICK_MATCH,
 		ONLINE_TAB_CUSTOM,
+		ONLINE_TAB_MISSIONS,
 		ONLINE_TAB_LADDER,
+		ONLINE_TAB_PASS,
 		ONLINE_TAB_SKINS,
+		ONLINE_TAB_PROFILE,			///< in no row: a player's page, which his name or his card opens
+		SOLO_TAB_HOME,					///< from here on the offline game's (SoloShell.h), which have a row of their own
+		SOLO_TAB_SKIRMISH,
+		SOLO_TAB_MISSIONS,
+		SOLO_TAB_LAN,
+		SOLO_TAB_SAVED,
 		ONLINE_TAB_COUNT
 	};
 	/** An online page's init: finds the tab buttons of layout ("WOLLadderScreen.wnd") under parent by
@@ -359,22 +367,11 @@ namespace UIStyle
 	void onlinePageShutdown( GameWindow *parent );
 	/// an online page with this head is up: it carries the server's notice itself (InGameUI's plate stands down)
 	Bool onlinePageShowing( void );
-	/** The head, from the draw callback of the page's panel window (before its children draw): the glass
-		* and frame A round onlinePanel, the title in 40 px bold capitals at the content's left (title, or
-		* with none the words of the master's hidden StaticTextTitle), a MUTED subtitle after it, the lit
-		* header rule at 110.  Signed in, the title row's right end is the player's line, right to left:
-		* the Bot ELO and the ELO as a label and a figure, the tier, the nick in gold, the tier's rank
-		* portrait (a "?" well while unranked); the server's notice stands between it and the title as
-		* a chip and its words; the tab row's right end is the server, its ping light (pingImage) and
-		* round trip.  The friends package's FRIENDS key goes left of that server line, its invite toast
-		* under the head's right end.  Signed out (the login) the wordmark takes the player's line's place. */
-	void onlineHeader( const UnicodeString &title, const UnicodeString &subtitle = UnicodeString::TheEmptyString );
-	/// the friends package's FRIENDS key: onlineHeader keeps width1080 (and 24 of air) clear at the
-	/// left of the server's words on the tab row, the name cut shorter for it; 0 for no key
-	void onlineReserveFriendsKey( Int width1080 );
-	/// where the last onlineHeader stood that key, on the screen, 36 high on the tab row's middle;
-	/// empty (lo.x == hi.x) when the header drew none (signed out, nothing reserved, no page)
-	IRegion2D onlineFriendsKeyRect( void );
+	/** The login's head, from the draw callback of its panel window (before its children draw): the glass
+		* and frame A round onlinePanel, the title in 40 px bold capitals at the content's left (the words of
+		* the master's hidden StaticTextTitle), the lit header rule at 110, the wordmark at the title row's
+		* right end.  The pages past it have homeHead (OnlineHome.h). */
+	void onlineHeader( void );
 	/// a page's way out to a tab: its Back with the tab as the argument (see onlineTabClicked)
 	typedef void (*OnlineLeave)( OnlineTab to );
 	/** For the page's GBM_SELECTED: TRUE when control is one of its tabs, and the page then returns
@@ -385,8 +382,13 @@ namespace UIStyle
 		* it as its next screen and pops, so its shutdown pushes it over the uncovered hub, and Home
 		* (NULL) only pops. */
 	Bool onlineTabClicked( GameWindow *control, OnlineLeave leave );
-	/// the layout a tab opens, NULL for Home; Ladder and Skins share WOLLadderScreen.wnd
+	/// the same for a tab that is no master's window
+	void onlineTabPress( OnlineTab tab, OnlineLeave leave );
+	/// the layout a tab opens, NULL for what the home has; Ladder and Skins share WOLLadderScreen.wnd
 	const char *onlineTabScreen( OnlineTab tab );
+	/// a tab's button on the page onlinePageInit was last called for, NULL without one, and the tab open there
+	GameWindow *onlineTabWindow( OnlineTab tab );
+	OnlineTab onlineTabOpen( void );
 	/// the tab the last click went to, so WOLLadderScreen.wnd opens as Skins; read it before
 	/// onlinePageInit, which clears it
 	OnlineTab onlineTabAsked( void );
@@ -501,6 +503,8 @@ namespace UIStyle
 	/// MENU_TEXT_KEY bold, centred; this sets its font.
 	enum KeyState { KEY_NORMAL, KEY_HOVER, KEY_PRESSED, KEY_DISABLED };
 	void menuKey( const IRegion2D &box, DisplayString *label, KeyState state, Bool primary );
+	/// a push button's state as a key's, for a page that draws the key itself
+	KeyState keyStateOf( GameWindow *window, WinInstanceData *instData );
 	/** A push button drawn as menuKey from its own state (hilite, selected, enabled) and text.
 		* primary puts the lit key on it.  A debug build asserts when two primaries under one top
 		* level window are drawn in one frame. */

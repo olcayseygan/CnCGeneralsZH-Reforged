@@ -212,7 +212,7 @@ void LANAPI::handleRequestGameInfo( LANMessage *msg, UnsignedInt senderIP )
 			fillInLANMessage( &reply );
 			reply.LANMessageType = LANMessage::MSG_GAME_ANNOUNCE;
 
-			AsciiString gameOpts = GameInfoToAsciiString(m_currentGame);
+			AsciiString gameOpts = GameInfoToLANString(m_currentGame);
 			if (gameOpts.isEmpty())
 				return;
 			WideCharNCpy(reply.GameInfo.gameName, m_currentGame->getName().str(), g_lanGameNameLength);
@@ -438,7 +438,7 @@ void LANAPI::handleJoinAccept( LANMessage *msg, UnsignedInt senderIP )
 			else
 			{
 				m_inLobby = false;
-				AsciiString options = GameInfoToAsciiString(m_currentGame);
+				AsciiString options = GameInfoToLANString(m_currentGame);
 				m_currentGame->enterGame();
 				ParseAsciiStringToGameInfo(m_currentGame, options);
 

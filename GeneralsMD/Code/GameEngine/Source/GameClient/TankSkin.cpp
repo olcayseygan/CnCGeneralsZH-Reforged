@@ -18,6 +18,13 @@
 
 namespace
 {
+	struct SheetSwap
+	{
+		AsciiString from;									///< the model's sheet
+		AsciiString to;										///< the one drawn in its place
+		std::vector<AsciiString> models;	///< the models it is drawn on, empty for all of the skin's
+	};
+
 	struct SkinDef
 	{
 		Int id;
@@ -25,11 +32,31 @@ namespace
 		AsciiString unitLabel;						///< the unit's name in the string table, for the Skins screen
 		AsciiString label;								///< the skin's own name there
 		AsciiString earned;								///< how an account comes to own it, the line under a locked card
+		Int passLevel;										///< the battle pass level that gives it in place of that, 0 for none
 		Bool rare;												///< the one of a kind, drawn in gold on the Skins screen
 		std::vector<AsciiString> models;		///< the models it dresses, damaged states included
-		std::vector<AsciiString> sheets;		///< pairs: the model's sheet, the one drawn in its place
+		std::vector<SheetSwap> sheets;
 		std::vector<TankSkinGlow> glows;		///< what it lights at night
 	};
+
+	Bool namesModel( const std::vector<AsciiString> &models, const char *modelName )
+	{
+		for( size_t m = 0; m < models.size(); ++m )
+			if( models[m].compareNoCase( modelName ) == 0 )
+				return TRUE;
+		return FALSE;
+	}
+
+	/// Texture = <sheet> <drawn in its place> [model ...]
+	void parseSheetSwap( INI *ini, void * /*instance*/, void *store, const void * /*userData*/ )
+	{
+		SheetSwap swap;
+		swap.from = ini->getNextToken();
+		swap.to = ini->getNextToken();
+		while( const char *model = ini->getNextTokenOrNull() )
+			swap.models.push_back( AsciiString( model ) );
+		( (std::vector<SheetSwap> *)store )->push_back( swap );
+	}
 
 	const Int GLOW_HEX_DIGITS = 6;
 
@@ -75,9 +102,10 @@ namespace
 		{ "UnitLabel",	INI::parseAsciiString,						NULL, offsetof( SkinDef, unitLabel ) },
 		{ "Label",		INI::parseAsciiString,							NULL, offsetof( SkinDef, label ) },
 		{ "Earned",		INI::parseAsciiString,							NULL, offsetof( SkinDef, earned ) },
+		{ "PassLevel",	INI::parseInt,											NULL, offsetof( SkinDef, passLevel ) },
 		{ "Rare",			INI::parseBool,											NULL, offsetof( SkinDef, rare ) },
 		{ "Model",		INI::parseAsciiStringVectorAppend,	NULL, offsetof( SkinDef, models ) },
-		{ "Texture",	INI::parseAsciiStringVectorAppend,	NULL, offsetof( SkinDef, sheets ) },
+		{ "Texture",	parseSheetSwap,											NULL, offsetof( SkinDef, sheets ) },
 		{ "NightGlow",	parseNightGlow,											NULL, offsetof( SkinDef, glows ) },
 		{ NULL,				NULL,																NULL, 0 }
 	};
@@ -117,10 +145,11 @@ void INI::parseSkinDefinition( INI *ini )
 
 	SkinDef skin;
 	skin.id = id;
+	skin.passLevel = 0;
 	skin.rare = FALSE;
 	ini->initFromINI( &skin, theSkinFieldParse );
 	// a skin dresses its models in other sheets, lights them at night, or both
-	if( skin.unit.isEmpty() || skin.models.empty() || ( skin.sheets.empty() && skin.glows.empty() ) || ( skin.sheets.size() & 1 ) )
+	if( skin.unit.isEmpty() || skin.models.empty() || ( skin.sheets.empty() && skin.glows.empty() ) )
 		throw INI_INVALID_DATA;
 
 	for( size_t i = 0; i < theSkins.size(); ++i )
@@ -152,6 +181,12 @@ AsciiString TankSkin_earnedBy( Int id )
 {
 	const SkinDef *skin = findSkin( id );
 	return skin ? skin->earned : AsciiString::TheEmptyString;
+}
+
+Int TankSkin_passLevel( Int id )
+{
+	const SkinDef *skin = findSkin( id );
+	return skin ? skin->passLevel : 0;
 }
 
 Bool TankSkin_isRare( Int id )
@@ -200,22 +235,29 @@ Int TankSkin_forModel( SkinLoadout loadout, const char *modelName )
 		const SkinDef *skin = findSkin( id );
 		if( skin == NULL )
 			continue;		// a newer build's skin
-		for( size_t m = 0; m < skin->models.size(); ++m )
-			if( skin->models[m].compareNoCase( modelName ) == 0 )
-				return id;
+		if( namesModel( skin->models, modelName ) )
+			return id;
 	}
 	return 0;
 }
 
-const char *TankSkin_replacementSheet( Int id, const char *sheet )
+const char *TankSkin_replacementSheet( Int id, const char *sheet, const char *modelName )
 {
 	const SkinDef *skin = findSkin( id );
 	if( skin == NULL || sheet == NULL )
 		return NULL;
-	for( size_t i = 0; i + 1 < skin->sheets.size(); i += 2 )
-		if( sameSheet( skin->sheets[i].str(), sheet ) )
-			return skin->sheets[i + 1].str();
-	return NULL;
+	const char *onAnyModel = NULL;
+	for( size_t i = 0; i < skin->sheets.size(); ++i )
+	{
+		const SheetSwap &swap = skin->sheets[i];
+		if( !sameSheet( swap.from.str(), sheet ) )
+			continue;
+		if( swap.models.empty() )
+			onAnyModel = onAnyModel ? onAnyModel : swap.to.str();
+		else if( modelName && namesModel( swap.models, modelName ) )
+			return swap.to.str();
+	}
+	return onAnyModel;
 }
 
 AsciiString TankSkin_slotField( SkinLoadout loadout )

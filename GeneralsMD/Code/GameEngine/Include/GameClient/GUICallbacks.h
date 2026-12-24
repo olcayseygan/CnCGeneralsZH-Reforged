@@ -48,6 +48,30 @@ extern void MainMenuUpdate( WindowLayout *layout, void *userData );
 extern void MainMenuShutdown( WindowLayout *layout, void *userData );
 extern WindowMsgHandledType MainMenuSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
 extern WindowMsgHandledType MainMenuInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
+/// every menu made again after a resolution change, back to the page that was up, an online one with its session kept
+extern void MainMenuRebuildShell( void );
+/// what either main menu owes the rest of the game when it opens: the menu battle, a dead session cleared, the map list, the focus
+extern void MainMenuOpened( WindowLayout *layout, GameWindow *parent );
+extern void MainMenuOpenWorldBuilder( void );
+
+// The offline game's pages (SoloShell.h), on a desktop -------------------------------------------
+extern WindowMsgHandledType SoloPageSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
+extern WindowMsgHandledType SoloPageInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
+extern void SoloHomeInit( WindowLayout *layout, void *userData );
+extern void SoloHomeUpdate( WindowLayout *layout, void *userData );
+extern void SoloHomeShutdown( WindowLayout *layout, void *userData );
+extern void SoloSkirmishInit( WindowLayout *layout, void *userData );
+extern void SoloSkirmishUpdate( WindowLayout *layout, void *userData );
+extern void SoloSkirmishShutdown( WindowLayout *layout, void *userData );
+extern void SoloMissionsInit( WindowLayout *layout, void *userData );
+extern void SoloMissionsUpdate( WindowLayout *layout, void *userData );
+extern void SoloMissionsShutdown( WindowLayout *layout, void *userData );
+extern void SoloLanInit( WindowLayout *layout, void *userData );
+extern void SoloLanUpdate( WindowLayout *layout, void *userData );
+extern void SoloLanShutdown( WindowLayout *layout, void *userData );
+extern void SoloSavedInit( WindowLayout *layout, void *userData );
+extern void SoloSavedUpdate( WindowLayout *layout, void *userData );
+extern void SoloSavedShutdown( WindowLayout *layout, void *userData );
 
 // Single Player Menu -----------------------------------------------------------------------------
 extern void SinglePlayerMenuInit( WindowLayout *layout, void *userData );
@@ -62,6 +86,8 @@ extern void OptionsMenuUpdate( WindowLayout *layout, void *userData );
 extern void OptionsMenuShutdown( WindowLayout *layout, void *userData );
 extern WindowMsgHandledType OptionsMenuSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
 extern WindowMsgHandledType OptionsMenuInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
+/// the options closed with nothing kept, if they are up: the screen under them is going
+extern void OptionsMenuDiscard( void );
 /// -resdrill: the options menu's own in-match resolution change, driven from the update loop
 extern void ResolutionDrillApply( Int xres, Int yres );
 /// and the answer to the box it leaves behind, a few frames later, the way a player answers it
@@ -179,16 +205,40 @@ extern void WOLLadderScreenUpdate( WindowLayout *layout, void *userData );
 extern void WOLLadderScreenShutdown( WindowLayout *layout, void *userData );
 extern WindowMsgHandledType WOLLadderScreenSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
 extern WindowMsgHandledType WOLLadderScreenInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
+//  WOL Missions Screen -------------------------------------------------------------------------------
+extern void WOLMissionsScreenInit( WindowLayout *layout, void *userData );
+extern void WOLMissionsScreenUpdate( WindowLayout *layout, void *userData );
+extern void WOLMissionsScreenShutdown( WindowLayout *layout, void *userData );
+extern WindowMsgHandledType WOLMissionsScreenSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
+extern WindowMsgHandledType WOLMissionsScreenInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
+/// a friend's mission room is being joined over the page, which waits for the answer
+extern void WOLMissionsScreenAwaitRoom( void );
+//  WOL Profile Screen --------------------------------------------------------------------------------
+extern void WOLProfileScreenInit( WindowLayout *layout, void *userData );
+extern void WOLProfileScreenUpdate( WindowLayout *layout, void *userData );
+extern void WOLProfileScreenShutdown( WindowLayout *layout, void *userData );
+extern WindowMsgHandledType WOLProfileScreenSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
+extern WindowMsgHandledType WOLProfileScreenInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
+/// that player's page, from whichever online page is up; an id under 1 is read from the nick's tag.  FALSE where his card
+/// opens instead: on a server without levels, or on no page
+extern Bool WOLProfileScreenOpen( Int id, const AsciiString &nick );
 /// -online: the same layout as the account's skins page, from the hub's SKINS button
 extern void WOLSkinsScreenOpen( void );
 /// a push button in model's look (a layout button's art, colours and font) on parent, labelled from the string table
 extern GameWindow *WOLMakeButtonLike( GameWindow *parent, GameWindow *model, Int x, Int y, Int w, Int h, const char *label );
-/// -online, Play vs AI (WOLWelcomeMenu.cpp): the button asks the server; the update, once a pass while the
-/// screen is up, starts the match or shows the refusal, and is TRUE while the answer is awaited
-extern void WOLPlayVsAI( void );
-extern Bool WOLPlayVsAIUpdate( void );
-/// the score screen's Play again: the hub's next init starts a Play vs AI match as if Play were pressed
-extern void WOLWelcomeMenuStartPlayVsAIOnEntry( void );
+/// the hub is the screen on top, so the player's own card over it offers SIGN OUT
+extern Bool WOLWelcomeMenuShowing( void );
+/// what the hub's next update does, asked from any online page, which leaves for the hub after it: off to the login with
+/// the kept sign-in dropped, off the service to the main menu or on to the replays, or a tab's page over it
+extern void WOLWelcomeMenuSignOut( void );
+extern void WOLWelcomeMenuGoToMainMenu( Bool replays = FALSE );
+extern void WOLWelcomeMenuOpenTab( Int onlineTab );
+extern void WOLWelcomeMenuPickUnit( void );
+/// the custom lobby asks for a room of that mode (HostGameMode) once it stands in its chat room, as Host Game's
+/// question answered; -1 takes it back
+extern void WOLLobbyMenuHostOnEntry( Int mode );
+/// it joins that game as its Join key does, asking for a password, once the game is in its list
+extern void WOLLobbyMenuJoinOnEntry( Int game );
 
 //  WOL Login Menu ---------------------------------------------------------------------------------
 extern void WOLLoginMenuInit( WindowLayout *layout, void *userData );
@@ -210,13 +260,6 @@ extern void WOLMessageWindowUpdate( WindowLayout *layout, void *userData );
 extern void WOLMessageWindowShutdown( WindowLayout *layout, void *userData );
 extern WindowMsgHandledType WOLMessageWindowSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
 extern WindowMsgHandledType WOLMessageWindowInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
-
-// WOL Quick Match Menu ----------------------------------------------------------------------------
-extern void WOLQuickMatchMenuInit( WindowLayout *layout, void *userData );
-extern void WOLQuickMatchMenuUpdate( WindowLayout *layout, void *userData );
-extern void WOLQuickMatchMenuShutdown( WindowLayout *layout, void *userData );
-extern WindowMsgHandledType WOLQuickMatchMenuSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
-extern WindowMsgHandledType WOLQuickMatchMenuInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
 
 // WOL Welcome Menu --------------------------------------------------------------------------------
 extern void WOLWelcomeMenuInit( WindowLayout *layout, void *userData );
@@ -246,26 +289,12 @@ extern void WOLLobbyMenuShutdown( WindowLayout *layout, void *userData );
 extern WindowMsgHandledType WOLLobbyMenuSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
 extern WindowMsgHandledType WOLLobbyMenuInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
 
-//  WOL Game Setup Menu ---------------------------------------------------------------------------------
-extern void WOLGameSetupMenuInit( WindowLayout *layout, void *userData );
-extern void WOLGameSetupMenuUpdate( WindowLayout *layout, void *userData );
-extern void WOLGameSetupMenuShutdown( WindowLayout *layout, void *userData );
-extern WindowMsgHandledType WOLGameSetupMenuSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
-extern WindowMsgHandledType WOLGameSetupMenuInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
-
 // WOL Custom Score Screen --------------------------------------------------------------------------------
 extern void WOLCustomScoreScreenInit( WindowLayout *layout, void *userData );
 extern void WOLCustomScoreScreenUpdate( WindowLayout *layout, void *userData );
 extern void WOLCustomScoreScreenShutdown( WindowLayout *layout, void *userData );
 extern WindowMsgHandledType WOLCustomScoreScreenSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
 extern WindowMsgHandledType WOLCustomScoreScreenInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
-
-//  WOL Map Select Overlay ---------------------------------------------------------------------------------
-extern void WOLMapSelectMenuInit( WindowLayout *layout, void *userData );
-extern void WOLMapSelectMenuUpdate( WindowLayout *layout, void *userData );
-extern void WOLMapSelectMenuShutdown( WindowLayout *layout, void *userData );
-extern WindowMsgHandledType WOLMapSelectMenuSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
-extern WindowMsgHandledType WOLMapSelectMenuInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
 
 //  WOL Buddy Overlay ---------------------------------------------------------------------------------
 extern void WOLBuddyOverlayInit( WindowLayout *layout, void *userData );

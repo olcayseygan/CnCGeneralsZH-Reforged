@@ -25,7 +25,7 @@
 // picture and the best win on its foot.  A click selects the row through the listbox, so the picker's
 // own GLM_SELECTED handler moves the preview as it always did; a second click within the double-click
 // time sends the listbox's GLM_DOUBLE_CLICKED, which accepts.  Everything is laid out on the 1080 board
-// (UIStyle::boardRect) by the rects of README-pickers.md, which Tools/mapselect_layout.py also uses.
+// (UIStyle::boardRect) by the rects of README-pickers.md, as the phone's masters are.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
@@ -68,8 +68,8 @@ static const Int PICK_GROOVE_LEFT = 1288;
 static const Int PICK_RIGHT = 1294;					///< the seat column's right edge
 static const Int PICK_TABS_BOTTOM = 166;
 static const Int PICK_MAPS_TOP = 182;
-static const Int PICK_TYPES_TOP = 306;			///< Tools/mapselect_layout.py's TYPE_TOP
-static const Int PICK_TOUCH_TYPES_TOP = 350;	///< under the touch lens its TOUCH_TYPE_TOP, 474: the size keys 48 dp over it
+static const Int PICK_TYPES_TOP = 306;			///< the map types, under the size row
+static const Int PICK_TOUCH_TYPES_TOP = 350;	///< under the touch lens the master's 474: the size keys 48 dp over it
 /// the grid's foot: 952, or 695 under a touch room's lens, where the touch board's seat column ends and the
 /// grid keeps one scale both ways (GUIUtil.cpp's picker lens)
 static Int pickBottom( void ) { return LobbyRoomTouch() ? 695 : 952; }
@@ -261,8 +261,7 @@ static void click( void )
 	TheAudio->addAudioEvent( &sound );
 }
 
-/// the medal's star: ten strokes round its points and five from its middle to them, so it reads filled
-static void drawStar( Int cx, Int cy, Int radius, Color color )
+void MapPickerDrawStar( Int cx, Int cy, Int radius, Color color )
 {
 	Int xs[ 10 ], ys[ 10 ];
 	for( Int k = 0; k < 10; k++ )
@@ -708,7 +707,7 @@ static void drawChip( Int key, const UnicodeString &words, Int x, Int y, Bool st
 	const IRegion2D chip = { { x, y }, { x + lead + w + pickPx( 7 ), y + pickPx( 22 ) } };
 	fillBox( chip, GameMakeColor( 0, 0, 0, 200 ) );
 	if( star )
-		drawStar( x + pickPx( 11 ), y + pickPx( 11 ), pickPx( 7 ), UIStyle::INK );
+		MapPickerDrawStar( x + pickPx( 11 ), y + pickPx( 11 ), pickPx( 7 ), UIStyle::INK );
 	s->draw( x + lead, y + ( pickPx( 22 ) - h ) / 2, UIStyle::INK, PICK_SHADOW );
 }
 
@@ -749,9 +748,7 @@ static UnicodeString mapFacts( const MapMetaData *md )
 
 enum { MAP_PICKER_PREVIEWS_PER_FRAME = 3 };
 
-/// one tile: the picture square at its top (or a "?" well), its chips, its name under it, its state
-/// "Alpine Assault (2)" without its " (2)": the tile's chip says how many play it
-static UnicodeString withoutSeatCount( const UnicodeString &name )
+UnicodeString MapPickerWithoutSeatCount( const UnicodeString &name )
 {
 	const Int length = name.getLength();
 	if( length < 4 || name.getCharAt( length - 1 ) != u')' )
@@ -798,7 +795,7 @@ static void drawTouchTile( PickerGrid &g, const PickerCell &c, Int slot, const I
 	// the name's band: one line or two, as wide as the tile less a margin each side
 	const Int widest = boxW( r ) - pickPx( 16 );
 	if( row.width != widest )
-		breakName( withoutSeatCount( GadgetListBoxGetText( g.list, c.index, textColumn( g.list ) ) ), widest, row );
+		breakName( MapPickerWithoutSeatCount( GadgetListBoxGetText( g.list, c.index, textColumn( g.list ) ) ), widest, row );
 	GameFont *font = LobbyMenuFont( row.size );
 	const Int pitch = lineHeight( font );
 	const Int bandTop = r.hi.y - pitch * row.lines - pickPx( 10 );
@@ -1181,7 +1178,7 @@ static void drawPickedWords( const UnicodeString &name, const std::vector< Unico
 			const Int h = lineHeight( badgeFont );
 			const Int lead = star ? h : 0;
 			if( star )
-				drawStar( x + h / 2, y + h / 2, h * 2 / 5, UIStyle::INK );
+				MapPickerDrawStar( x + h / 2, y + h / 2, h * 2 / 5, UIStyle::INK );
 			const IRegion2D at = { { x + lead, y }, { column.hi.x, y + h } };
 			drawIn( TEXT_WORDS + 5, UIStyle::fitText( badge, badgeFont, widest - lead ), badgeFont, at, UIStyle::INK, FALSE );
 			y += h;
@@ -1223,7 +1220,7 @@ static void drawPickedWords( const UnicodeString &name, const std::vector< Unico
 			if( star )
 			{
 				const IRegion2D s = board( x + 8, y + 11, x + 8, y + 11 );
-				drawStar( s.lo.x, s.lo.y, pickPx( 8 ), UIStyle::INK );
+				MapPickerDrawStar( s.lo.x, s.lo.y, pickPx( 8 ), UIStyle::INK );
 			}
 			drawIn( TEXT_WORDS + 5, badge, badgeFont, star ? at : board( x, y, PICK_COLUMN_RIGHT, y + 22 ), UIStyle::INK, FALSE );
 			y += 24;
@@ -1257,7 +1254,7 @@ static void drawPickedWords( const UnicodeString &name, const std::vector< Unico
 		if( star )
 		{
 			const IRegion2D s = board( mx + 8, y + 13, mx + 8, y + 13 );
-			drawStar( s.lo.x, s.lo.y, pickPx( 8 ), UIStyle::INK );
+			MapPickerDrawStar( s.lo.x, s.lo.y, pickPx( 8 ), UIStyle::INK );
 		}
 		drawIn( TEXT_WORDS + 5, badge, badgeFont, board( star ? mx + 24 : mx, y + 2, PICK_COLUMN_RIGHT, y + 24 ), UIStyle::INK, FALSE );
 	}
@@ -1351,7 +1348,7 @@ static void drawFoot( const PickerGrid &g )
 	if( kindOf( g ) == GRID_MAPS && thePickerSkirmish )
 	{
 		const IRegion2D s = board( PICK_LEFT + 8, PICK_FOOT_MIDDLE, PICK_LEFT + 8, PICK_FOOT_MIDDLE );
-		drawStar( s.lo.x, s.lo.y, pickPx( 8 ), UIStyle::INK );
+		MapPickerDrawStar( s.lo.x, s.lo.y, pickPx( 8 ), UIStyle::INK );
 		x = board( PICK_LEFT + 24, 0, PICK_LEFT + 24, 0 ).lo.x;
 		const Int room = foot.hi.x - x - measureIn( hint, font ) - pickPx( 32 );
 		const UnicodeString legend = UIStyle::fitKey( "GUI:MapMedalLegend", font, room );

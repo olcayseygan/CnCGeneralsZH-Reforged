@@ -18853,10 +18853,6 @@ TOOLTIP:OnlinePlayerInfo
 "\n فوز: %d / خسارة: %d"
 END
 
-TOOLTIP:OnlineStagingPlayerInfo
-"\n البنغ: %d ms \n فوز: %d / خسارة: %d \n انقطاعات الاتصال: %d \n الجيش المفضّل: %ls"
-END
-
 CONTROLBAR:ToolTipEvacuateAt
 "الذهاب إلى المكان المختار وإنزال كل الوحدات\nAlt أو ضغطة ثانية: الإنزال هنا"
 END
@@ -20174,15 +20170,7 @@ GUI:OnlineLoginBadBody
 END
 
 GUI:OnlineHubVsAITitle
-"اللعب ضد الكمبيوتر"
-END
-
-GUI:OnlineHubVsAILead
-"غير مصنّفة"
-END
-
-GUI:OnlineHubRecord
-"ف / خ"
+"ضد الكمبيوتر"
 END
 
 GUI:OnlineHubPlay
@@ -20197,30 +20185,6 @@ GUI:OnlineHubInQueue
 "في الانتظار"
 END
 
-GUI:OnlineHubFindMatch
-"بحث عن مباراة"
-END
-
-GUI:OnlineHubCustomTitle
-"ألعاب مخصصة"
-END
-
-GUI:OnlineHubCustomLead
-"غير مصنّفة · 2 إلى 8"
-END
-
-GUI:OnlineHubBrowse
-"تصفح الألعاب"
-END
-
-GUI:OnlineHubRecent
-"المباريات الأخيرة"
-END
-
-GUI:OnlineHubMatchAI
-"ضد الكمبيوتر"
-END
-
 GUI:OnlineHubAgoHours
 "قبل %d س"
 END
@@ -20231,14 +20195,6 @@ END
 
 GUI:OnlineHubAgoDays
 "منذ أيام: %d"
-END
-
-GUI:OnlineHubFrom
-"من %ls"
-END
-
-GUI:OnlineHubMyCard
-"بطاقتي"
 END
 
 GUI:OnlineHubSignOut
@@ -20381,40 +20337,12 @@ GUI:QMRandomArmy
 "جيش عشوائي"
 END
 
-GUI:QMNoGeneral
-"بلا جنرال"
-END
-
-GUI:QMAll
-"الكل"
-END
-
-GUI:QMNone
-"لا شيء"
-END
-
-GUI:QMSearch
-"بحث"
-END
-
-GUI:QMSearching
-"جارٍ البحث عن خصم"
-END
-
 GUI:QMWindowValue
 "فرصة الفوز %d إلى %d%%"
 END
 
 GUI:QMWidens
 "يتسع بعد %d:%02d"
-END
-
-GUI:QMYourPicks
-"اختياراتك"
-END
-
-GUI:QMStop
-"إيقاف"
 END
 
 GUI:QMFound
@@ -20603,14 +20531,6 @@ END
 
 GUI:OnlineHubAgoMinutes
 "قبل %d د"
-END
-
-GUI:OnlineHubRecentNone
-"لا مباريات سريعة أو ضد الكمبيوتر بعد."
-END
-
-GUI:OnlineHubRecentNoAnswer
-"لم يرسل الخادم سجل المباريات."
 END
 
 GUI:OnlineCardArmyUsaSuper
@@ -21057,28 +20977,16 @@ GUI:OnlineRejoinElapsed
 "جارية منذ %d:%02d"
 END
 
-GUI:OnlineRejoinPlaying
-"يلعب"
-END
-
 GUI:OnlineRejoinAway
-"غائب"
-END
-
-GUI:OnlineRejoin
-"العودة"
+"غير متصل"
 END
 
 GUI:OnlineRejoinWaiting
 "جارٍ سؤال الخادم..."
 END
 
-GUI:OnlineRejoinRefusedCrc
-"بدأت هذه المباراة بإصدار آخر من اللعبة، ولا يمكن العودة إليها بهذا الإصدار."
-END
-
 GUI:OnlineRejoinRefusedRelay
-"ما زال الاتصال بخادم الترحيل جاريًا. حاول مجددًا بعد قليل."
+"ما زال الاتصال جاريًا. حاول مجددًا بعد قليل."
 END
 
 GUI:OnlineRejoinRefused
@@ -21099,10 +21007,6 @@ END
 
 GUI:Mods
 "التعديلات"
-END
-
-TOOLTIP:Mods
-"وضعا Direct Strike و Apocalypse."
 END
 
 GUI:DirectStrikeMap
@@ -21557,96 +21461,8 @@ OBJECT:ApocalypseZombiePlagueKing
 "ملك الطاعون"
 END
 
-TOOLTIP:MainMenuSolo
-"الحملات وتحدي الجنرالات والمناوشة ضد الكمبيوتر."
-END
-
-TOOLTIP:MainMenuMulti
-"استضف لعبة على شبكتك المحلية أو انضم إليها."
-END
-
 TOOLTIP:MainMenuMultiLocked
 "حدّث اللعبة للعب الجماعي."
-END
-
-TOOLTIP:MainMenuOnline
-"المباراة السريعة والغرف المخصصة والترتيب."
-END
-
-TOOLTIP:MainMenuLoad
-"تابع لعبة محفوظة أو شاهد إعادة."
-END
-
-TOOLTIP:MainMenuOptions
-"العرض والصوت والتحكم والاختصارات واللغة."
-END
-
-TOOLTIP:MainMenuCredits
-"من صنعوا اللعبة وهذا الإصدار."
-END
-
-TOOLTIP:MainMenuExit
-"إغلاق اللعبة."
-END
-
-TOOLTIP:MainMenuUSA
-"حملة الولايات المتحدة، من أي مهمة."
-END
-
-TOOLTIP:MainMenuGLA
-"حملة جيش التحرير، من أي مهمة."
-END
-
-TOOLTIP:MainMenuChina
-"حملة الصين، من أي مهمة."
-END
-
-TOOLTIP:MainMenuChallenge
-"اهزم الجنرالات الآخرين واحدًا تلو الآخر."
-END
-
-TOOLTIP:MainMenuSkirmish
-"مباراة ضد الكمبيوتر على أي خريطة وبقواعدك."
-END
-
-TOOLTIP:MainMenuMods
-"وضع Direct Strike أو Apocalypse ضد الكمبيوتر."
-END
-
-TOOLTIP:MainMenuLoadGame
-"تابع من لعبة محفوظة."
-END
-
-TOOLTIP:MainMenuReplay
-"شاهد مباراة مسجلة."
-END
-
-TOOLTIP:MainMenuGenerals
-"حملة 2003 الأصلية."
-END
-
-TOOLTIP:MainMenuZH
-"حملة Zero Hour."
-END
-
-TOOLTIP:MainMenuMission
-"ابدأ الحملة من هذه المهمة."
-END
-
-TOOLTIP:MainMenuEasy
-"عدو أضعف، لتعلم المهمة."
-END
-
-TOOLTIP:MainMenuMedium
-"المهمة بتصميمها الأصلي."
-END
-
-TOOLTIP:MainMenuHard
-"عدو أقوى بوحدات أكثر."
-END
-
-TOOLTIP:MainMenuBack
-"رجوع إلى القائمة السابقة."
 END
 
 GUI:MainMenuMission
@@ -21883,10 +21699,6 @@ END
 
 GUI:RuleBadgeProRules
 "قواعد المحترفين"
-END
-
-GUI:RuleBadgeOrigArmies
-"الجيوش الأصلية"
 END
 
 GUI:RoomPlayersTab
@@ -22145,28 +21957,8 @@ GUI:OnlineLossLetter
 "خ"
 END
 
-GUI:OnlineHeadResult
-"النتيجة"
-END
-
 GUI:OnlineHeadMode
 "الوضع"
-END
-
-GUI:OnlineHeadOpponent
-"الخصم"
-END
-
-GUI:OnlineHeadMap
-"الخريطة"
-END
-
-GUI:OnlineHeadChange
-"التغير"
-END
-
-GUI:OnlineHeadWhen
-"الوقت"
 END
 
 GUI:OnlineHeadPlayer
@@ -22193,48 +21985,8 @@ GUI:QMArmyHead
 "الجيش"
 END
 
-GUI:QMSearchingFor
-"مدة البحث"
-END
-
-GUI:QMAlsoSearching
-"يبحث أيضًا على %ls"
-END
-
-GUI:QMChanceNow
-"فرصة الفوز الآن"
-END
-
 GUI:QMBeatLabel
 "الخصوم الذين تهزمهم، من كل 100 مباراة"
-END
-
-GUI:QMLegendNow
-"البحث الحالي"
-END
-
-GUI:QMLegendNext
-"الخطوة التالية"
-END
-
-GUI:QMLegendWidest
-"الأوسع"
-END
-
-GUI:QMWidensTo
-"يتسع إلى المدى من %d إلى %d بعد %d:%02d"
-END
-
-GUI:QMStopsAt
-"يتوقف الاتساع عند %d إلى %d"
-END
-
-GUI:QMLastMatches
-"آخر المباريات السريعة"
-END
-
-GUI:QMMatchHead
-"المباراة"
 END
 
 GUI:ApocalypseSurvivors
@@ -23597,6 +23349,42 @@ GUI:LobbyEmptyOnline
 "لا ألعاب مفتوحة على %ls. استضف واحدة."
 END
 
+GUI:LobbySort
+"ترتيب"
+END
+
+GUI:LobbyPlayersNow
+"يلعبون الآن"
+END
+
+GUI:LobbyRooms
+"الغرف"
+END
+
+GUI:LobbyNoRoomOpen
+"لا غرف مفتوحة"
+END
+
+GUI:LobbyOpenRooms
+"الغرف المفتوحة"
+END
+
+GUI:LobbySeats
+"المقاعد"
+END
+
+GUI:LobbyCreateRoom
+"إنشاء غرفة"
+END
+
+GUI:LobbyMissionSeats
+"تعاوني · لاعبان"
+END
+
+GUI:DeathmatchLower
+"Deathmatch"
+END
+
 GUI:LobbyEmptyLan
 "لا ألعاب على هذه الشبكة بعد. أنشئ واحدة."
 END
@@ -24133,10 +23921,6 @@ GUI:FriendInviteTitle
 "دعوة"
 END
 
-GUI:FriendLeaveRoom
-"هل تريد مغادرة هذه الغرفة للانضمام؟"
-END
-
 GUI:FriendError
 "تعذّر تنفيذ ذلك."
 END
@@ -24369,10 +24153,6 @@ GUI:FactionPickHintTick_Short
 "انقر للتأشير · Esc للرجوع"
 END
 
-GUI:OnlineHubTeamLabel
-"الفريق"
-END
-
 GUI:OnlineHubFindTeam
 "بحث عن فريق"
 END
@@ -24385,6 +24165,214 @@ GUI:OnlineHubFindingTeam
 "جارٍ البحث عن فريق · %s · %d:%02d"
 END
 
+GUI:PlayTeam
+"فريق"
+END
+
+GUI:PlayTeamSeats
+"من 2 إلى 4 لاعبين"
+END
+
+GUI:PlayMapsTaken
+"%d من %d"
+END
+
+GUI:PlayFindMatch
+"بحث عن مباراة"
+END
+
+GUI:PlayFinding
+"جارٍ البحث"
+END
+
+GUI:PlayFindingTeam
+"جارٍ البحث"
+END
+
+GUI:ReadyTitle
+"مباراتك جاهزة"
+END
+
+GUI:ReadyAccepted
+"وافق %d من 2"
+END
+
+GUI:ReadyWaiting
+"في انتظار اللاعب الآخر"
+END
+
+GUI:ReadyDecline
+"رفض"
+END
+
+GUI:ReadyAgain
+"بحث من جديد"
+END
+
+GUI:ReadyQuality
+"جودة المباراة"
+END
+
+GUI:ReadyGood
+"جيدة"
+END
+
+GUI:ReadyFair
+"متوسطة"
+END
+
+GUI:ReadyPoor
+"ضعيفة"
+END
+
+GUI:ReadyGap
+"فارق ELO"
+END
+
+GUI:ReadyYourPing
+"اتصالك"
+END
+
+GUI:ReadyTheirPing
+"اتصال الخصم"
+END
+
+GUI:ReadySpeed
+"اللعب بسرعة %s"
+END
+
+GUI:ReadyOtherLeft
+"لم يكن اللاعب الآخر جاهزًا. البحث مستمر."
+END
+
+GUI:ReadyMissed
+"لم توافق في الوقت المحدد، انتهى بحثك."
+END
+
+GUI:Reconnect
+"عودة للمباراة"
+END
+
+GUI:ReconnectLeave
+"ترك المباراة"
+END
+
+GUI:ReconnectLoss
+"تُحتسب خسارة"
+END
+
+GUI:ReconnectKept
+"تصنيفك لا يتغير"
+END
+
+GUI:ReconnectLeft
+"بقي %s للعودة"
+END
+
+GUI:ReconnectTheirs
+"بعدها يفوز الخصم"
+END
+
+GUI:ReconnectAsk
+"هل تترك المباراة؟"
+END
+
+GUI:ReconnectAskRanked
+"لا عودة إلى المباراة بعد ذلك، وتُحتسب خسارة."
+END
+
+GUI:ReconnectAskCustom
+"لا عودة إلى المباراة بعد ذلك، وتصنيفك لا يتغير."
+END
+
+GUI:ReconnectOtherBuild
+"المباراة تجري على إصدار آخر"
+END
+
+GUI:ReconnectAskDay
+"ترك ثلاث مباريات في يوم واحد يغلق المباراة السريعة لمدة 10 دقائق."
+END
+
+GUI:PartyEndsSearch
+"الانضمام إلى المجموعة ينهي بحثك. هل تنضم؟"
+END
+
+GUI:ChatPartyJoined
+"انضم %s إلى المجموعة"
+END
+
+GUI:ChatPartyLeft
+"غادر %s المجموعة"
+END
+
+GUI:RoomWord
+"الغرفة"
+END
+
+GUI:RoomLeave
+"مغادرة الغرفة"
+END
+
+GUI:RoomLeaveHost
+"ستُغلق الغرفة لكل من فيها."
+END
+
+GUI:RoomLeaveGuest
+"ستتخلى عن مقعدك في هذه الغرفة."
+END
+
+GUI:RoomStay
+"البقاء"
+END
+
+GUI:RoomRemove
+"إخراج"
+END
+
+GUI:RoomProfile
+"الملف الشخصي"
+END
+
+GUI:RoomMessage
+"رسالة"
+END
+
+GUI:RoomFindMap
+"ابحث عن خريطة"
+END
+
+GUI:RoomHowMany
+"كم لاعبًا"
+END
+
+GUI:RoomTeams
+"الفرق"
+END
+
+GUI:RoomAlone
+"كل لاعب وحده"
+END
+
+GUI:RoomEmptySeats
+"المقاعد الفارغة"
+END
+
+GUI:RoomLeftOpen
+"تبقى مفتوحة"
+END
+
+GUI:RoomMixedAI
+"ذكاء متنوع"
+END
+
+GUI:ChatRoomJoined
+"دخل %s الغرفة"
+END
+
+GUI:ChatRoomLeft
+"غادر %s الغرفة"
+END
+
 GUI:OnlineHubParty
 "المجموعة"
 END
@@ -24393,12 +24381,76 @@ GUI:OnlineHubLeaveParty
 "مغادرة"
 END
 
+GUI:OnlineHubPartyOf
+"مجموعة من %d"
+END
+
+GUI:OnlineHubNextRank
+"%s عند %d · بقي %d"
+END
+
+GUI:OnlineHubToday
+"لعبة اليوم"
+END
+
+GUI:OnlineHubTodayCounts
+"%d يلعبون · %d مفتوحة"
+END
+
+GUI:OnlineHubRequests
+"الطلبات"
+END
+
+GUI:OnlineHubInRoom
+"في غرفة"
+END
+
+GUI:OnlineHubNoFriends
+"أضف صديقًا لينضم كل منكما إلى غرفة الآخر من هنا."
+END
+
+GUI:OnlineHubChangeUnit
+"تغيير الوحدة"
+END
+
+GUI:OnlineHubPickUnit
+"اختر وحدتك"
+END
+
+GUI:OnlineHubLastMatch
+"آخر مباراة"
+END
+
+GUI:OnlineHubBuiltLost
+"%d منتجة · %d مفقودة"
+END
+
+GUI:OnlineHubUnitFresh
+"تبدأ أرقامها مع مباراتك القادمة."
+END
+
+GUI:OnlineHubUnitDone
+"تم"
+END
+
 GUI:OnlineHubMissions
 "المهمات"
 END
 
-GUI:OnlineMissionSolo
-"فردي"
+GUI:MissionAlone
+"منفرد"
+END
+
+GUI:MissionCall
+"ادعُ صديقًا"
+END
+
+GUI:MissionCalled
+"تمت الدعوة"
+END
+
+GUI:MissionReached
+"في المهمة %d"
 END
 
 GUI:OnlineMissionCoop
@@ -24414,11 +24466,7 @@ GUI:FriendError_locked_mission
 END
 
 GUI:FriendError_declined
-"رفض صديقك المتابعة."
-END
-
-GUI:CoopContinueAsk
-"يريد صديقك المتابعة. هل تتابع؟"
+"رفض صديقك الدعوة."
 END
 
 GUI:GameModeTeamAI
@@ -25055,10 +25103,6 @@ END
 
 GUI:GameModeDeathmatchFact
 "كل قتل يمنح نقطة"
-END
-
-GUI:GameModeDeathmatchSeats
-"2 إلى 8، أي فرق"
 END
 
 GUI:DeathmatchTargetLabel
@@ -25731,4 +25775,876 @@ END
 
 OPTIONTIP:PingOnMyWay
 "صوت إشارة «في الطريق». عند إطفائه تبقى علامتها وسطرها في الدردشة."
+END
+
+GUI:OnlineTabPass
+"تذكرة المعركة"
+END
+
+GUI:OnlinePowerSingle
+"لاعب واحد وشبكة LAN"
+END
+
+GUI:OnlinePowerSignOut
+"تسجيل الخروج"
+END
+
+GUI:OnlinePowerQuit
+"الخروج من اللعبة"
+END
+
+GUI:SoloTabSaved
+"المحفوظات"
+END
+
+GUI:SoloTabLan
+"LAN"
+END
+
+GUI:SoloWorldBuilder
+"World Builder"
+END
+
+GUI:SoloCredits
+"فريق العمل"
+END
+
+GUI:SoloAgainstAI
+"ضد الكمبيوتر"
+END
+
+GUI:SoloLastGames
+"آخر المباريات"
+END
+
+GUI:SoloAllReplays
+"كل الإعادات"
+END
+
+GUI:SoloContinue
+"متابعة"
+END
+
+GUI:SoloMixed
+"متنوع"
+END
+
+GUI:SoloOpponents
+"كل الخصوم"
+END
+
+GUI:SoloWonOnMap
+"انتصارات هذه الخريطة"
+END
+
+GUI:SoloHowItGoes
+"طريقة اللعب"
+END
+
+GUI:SoloAodLives
+"عشرون حياة. كل عدو يعبر يأخذ واحدة، والزعيم يأخذ خمساً."
+END
+
+GUI:SoloAodPay
+"المال يأتي ممن تقتلهم في ممرك."
+END
+
+GUI:SoloAodBoss
+"كل خامس موجة يقودها زعيم."
+END
+
+GUI:SoloKothTake
+"يستطيع أي جندي مشاة الاستيلاء على مبنى التل، ولا شيء يدمره."
+END
+
+GUI:SoloKothScore
+"الفريق الذي يمسك به ينال نقطة كل ثانية."
+END
+
+GUI:SoloKothWin
+"يفوز من يبلغ الهدف أولاً أو يتقدم عند انتهاء الوقت. وعند التعادل يستمر اللعب."
+END
+
+GUI:SoloForTwo
+"للاعبين اثنين"
+END
+
+GUI:SoloForTwoWords
+"افتحها على LAN ليأخذ أحد من شبكتك المقعد الثاني."
+END
+
+GUI:SoloOpenOnLan
+"فتح على LAN"
+END
+
+GUI:LanOnNetwork
+"على هذه الشبكة"
+END
+
+GUI:LanInGameOf
+"في لعبة %s"
+END
+
+GUI:LanByAddress
+"الاتصال بعنوان"
+END
+
+GUI:LanConnect
+"اتصال"
+END
+
+GUI:LanHostByAddress
+"استضافة عبر IP"
+END
+
+GUI:SoloSavedGames
+"الألعاب المحفوظة"
+END
+
+GUI:SoloSearch
+"بحث"
+END
+
+GUI:OnlineLevelValue
+"المستوى %d"
+END
+
+GUI:OnlineXpOf
+"%d / %d XP"
+END
+
+GUI:OnlineCardPlace
+"الترتيب %d"
+END
+
+GUI:OnlinePassSeason
+"الموسم %d"
+END
+
+GUI:OnlinePassSeasonOver
+"انتهى الموسم %d"
+END
+
+SKIN:DustDevil
+"شيطان الغبار"
+END
+
+SKIN:Tiger
+"النمر"
+END
+
+SKIN:Scrapyard
+"الخردة"
+END
+
+SKIN:Aggressor
+"المعتدي"
+END
+
+SKIN:Ivory
+"العاج"
+END
+
+SKIN:Viper
+"الأفعى"
+END
+
+SKIN:Shark
+"القرش"
+END
+
+SKIN:Ember
+"الجمرة"
+END
+
+SKIN:Warpaint
+"طلاء الحرب"
+END
+
+SKIN:Dragon
+"التنين"
+END
+
+GUI:OnlineSectionProfile
+"الملف"
+END
+
+GUI:OnlineSectionStats
+"الإحصاءات"
+END
+
+GUI:OnlineSectionMates
+"الزملاء"
+END
+
+GUI:OnlineSectionTrophies
+"الجوائز"
+END
+
+GUI:OnlineTeammates
+"زملاء الفريق"
+END
+
+GUI:OnlineMatesTogether
+"مباريات معًا"
+END
+
+GUI:OnlineProfileNoGames
+"لا مباريات بعد"
+END
+
+GUI:OnlineProfileMatches
+"المباريات السابقة"
+END
+
+GUI:OnlineProfileArmies
+"أنجح الجيوش"
+END
+
+GUI:OnlineProfileGames
+"المباريات: %d"
+END
+
+GUI:OnlineProfileStreak
+"سلسلة الفوز: %d"
+END
+
+GUI:OnlineProfileLastTwenty
+"آخر 20 مباراة"
+END
+
+GUI:OnlineProfileTries
+"المحاولات: %d"
+END
+
+GUI:OnlineProfileNotTried
+"لم يُجرَّب"
+END
+
+GUI:OnlineProfileEveryArmy
+"الفوز بكل جيش"
+END
+
+GUI:OnlineProfileNext
+"التالي"
+END
+
+GUI:OnlineProfileArmiesWon
+"%d من 12 جيشًا"
+END
+
+GUI:OnlineProfileBadges
+"الشارات"
+END
+
+GUI:OnlineProfileWinStreak
+"سلسلة الفوز"
+END
+
+GUI:OnlineProfileBest
+"الأفضل: %d"
+END
+
+GUI:OnlineProfileMostBuilt
+"الأكثر إنتاجًا"
+END
+
+GUI:OnlineProfileMessage
+"رسالة"
+END
+
+GUI:OnlinePassNextSkin
+"المظهر التالي"
+END
+
+GUI:OnlinePassToGo
+"مستويات باقية: %d"
+END
+
+GUI:OnlinePassDaysLeft
+"أيام باقية: %d"
+END
+
+GUI:OnlinePassSkinsTaken
+"المظاهر المكتسبة"
+END
+
+GUI:OnlineArmiesLabel
+"الجيوش"
+END
+
+GUI:OnlineCornerEconomy
+"الاقتصاد"
+END
+
+GUI:OnlineCornerEconomyOf
+"$%s / دقيقة"
+END
+
+GUI:OnlineCornerArmy
+"الجيش"
+END
+
+GUI:OnlineCornerArmyOf
+"%s وحدة / دقيقة"
+END
+
+GUI:OnlineCornerSiege
+"الحصار"
+END
+
+GUI:OnlineCornerSiegeOf
+"%s مبنى / مباراة"
+END
+
+GUI:OnlineCornerDefence
+"الدفاع"
+END
+
+GUI:OnlineCornerDefenceOf
+"بقي %s"
+END
+
+GUI:OnlineCornerFighting
+"القتال"
+END
+
+GUI:OnlineCornerFightingOf
+"%s قتل / خسارة"
+END
+
+GUI:OnlineCornersAgainst
+"مقابل الجميع"
+END
+
+GUI:OnlineSupporterIron
+"داعم حديدي"
+END
+
+GUI:OnlineSupporterBronze
+"داعم برونزي"
+END
+
+GUI:OnlineSupporterSilver
+"داعم فضي"
+END
+
+GUI:OnlineSupporterGold
+"داعم ذهبي"
+END
+
+GUI:OnlineSupporterEmerald
+"داعم زمردي"
+END
+
+GUI:OnlineSupporterReforged
+"داعم Reforged"
+END
+
+GUI:OnlineBadgeHunter
+"صائد الأخطاء"
+END
+
+GUI:OnlineBadgeThanks
+"شكر خاص"
+END
+
+GUI:OnlineTrophyWins
+"الفوز: %d"
+END
+
+GUI:OnlineTrophyStreak
+"%d على التوالي"
+END
+
+GUI:OnlineStatsAll
+"الكل"
+END
+
+GUI:OnlineStatsRanked
+"مصنّفة"
+END
+
+GUI:OnlineStatsPlayedAs
+"جيشك"
+END
+
+GUI:OnlineStatsAgainst
+"ضد"
+END
+
+GUI:OnlineStatsWhen
+"متى"
+END
+
+GUI:OnlineNameChange
+"تغيير الاسم"
+END
+
+GUI:OnlineNameTagStays
+"يبقى رمزك %s."
+END
+
+GUI:OnlineNameBad
+"اسم غير صالح. من 2 إلى 16 حرفًا أو رقمًا."
+END
+
+GUI:OnlineNameThrottled
+"تغييرات كثيرة. حاول لاحقًا."
+END
+
+GUI:OnlineNameLocked
+"هذا الاسم مقفل."
+END
+
+GUI:OnlineNameLater
+"ليس أثناء غرفة أو بحث أو مباراة."
+END
+
+GUI:OnlinePassToGoOne
+"بقي مستوى واحد"
+END
+
+GUI:OnlinePassDaysLeftOne
+"بقي يوم واحد"
+END
+
+GUI:OnlineTrophyWinsOne
+"الفوز: 1"
+END
+
+GUI:OnlineProfileTriesOne
+"المحاولات: 1"
+END
+
+GUI:OnlinePassNextAt
+"%d XP حتى المستوى %d"
+END
+
+GUI:OnlinePassHowXp
+"كيف تكسب XP"
+END
+
+GUI:OnlinePassMinute
+"لكل دقيقة مع اللاعبين"
+END
+
+GUI:OnlinePassMinuteIn
+"مباراة سريعة وألعاب مخصصة"
+END
+
+GUI:OnlinePassBotMinute
+"لكل دقيقة ضد الكمبيوتر"
+END
+
+GUI:OnlinePassBotMinuteIn
+"مع فريق أو وحدك"
+END
+
+GUI:OnlinePassForWin
+"عند الفوز"
+END
+
+GUI:OnlinePassForFirstWin
+"أول فوز في اليوم"
+END
+
+GUI:OnlinePassLevels
+"المستويات %d - %d"
+END
+
+GUI:OnlinePassTaken
+"تم الحصول عليه"
+END
+
+GUI:OnlinePassXpToGo
+"باقي %d XP"
+END
+
+GUI:OnlinePassProfileXp
+"XP للملف"
+END
+
+GUI:OnlinePassRare
+"نادر"
+END
+
+GUI:OnlineXpEarned
+"XP المكتسبة"
+END
+
+GUI:OnlineXpMinutes
+"دقائق اللعب: %d"
+END
+
+GUI:OnlineXpWin
+"فوز"
+END
+
+GUI:OnlineXpFirstWin
+"أول فوز في اليوم"
+END
+
+GUI:OnlineProfileLevel
+"مستوى الملف"
+END
+
+GUI:OnlineLevelUp
+"المستوى %d ← %d"
+END
+
+GUI:OnlineXpNewSkin
+"مظهر جديد"
+END
+
+GUI:OnlineSectionClan
+"العشيرة"
+END
+
+GUI:OnlineClanLeader
+"القائد"
+END
+
+GUI:OnlineClanOfficer
+"ضابط"
+END
+
+GUI:OnlineClanMember
+"عضو"
+END
+
+GUI:OnlineClanFounded
+"تأسست في %s"
+END
+
+GUI:OnlineClanMembers
+"الأعضاء"
+END
+
+GUI:OnlineClanElo
+"متوسط ELO"
+END
+
+GUI:OnlineClanElo_Phone
+"ELO"
+END
+
+GUI:OnlineClanInvite_Phone
+"دعوة"
+END
+
+GUI:OnlineClanManage_Phone
+"إدارة"
+END
+
+GUI:OnlineClanLeave_Phone
+"مغادرة"
+END
+
+GUI:OnlineClanMembers_Phone
+"الأعضاء"
+END
+
+GUI:OnlineClanWithdraw_Phone
+"سحب"
+END
+
+GUI:OnlineSectionMates_Phone
+"الفريق"
+END
+
+GUI:OnlineSectionStats_Phone
+"الإحصاءات"
+END
+
+GUI:OnlineSectionTrophies_Phone
+"الأوسمة"
+END
+
+GUI:OnlineOpponentLabel_Phone
+"الخصم"
+END
+
+GUI:OnlineLadderWins_Phone
+"الفوز"
+END
+
+GUI:OnlineGamesLabel_Phone
+"المباريات"
+END
+
+GUI:OnlineWinRateLabel_Phone
+"نسبة الفوز"
+END
+
+GUI:ScoreLength_Phone
+"المدة"
+END
+
+GUI:OnlineStatsWhen_Phone
+"متى"
+END
+
+GUI:SummaryUnits_Phone
+"الوحدات"
+END
+
+GUI:OnlineHubBuiltLost_Phone
+"%d منتجة · %d مفقودة"
+END
+
+GUI:OnlineProfileStreak_Phone
+"سلسلة: %d"
+END
+
+GUI:OnlinePassToGo_Phone
+"باقي: %d"
+END
+
+GUI:OnlinePassNextAt_Phone
+"%d XP حتى المستوى %d"
+END
+
+GUI:OnlinePassDaysLeft_Phone
+"أيام باقية: %d"
+END
+
+GUI:OnlinePassSkinsTaken_Phone
+"المظاهر"
+END
+
+GUI:OnlinePassNextSkin_Phone
+"التالي"
+END
+
+GUI:OnlinePassMinuteIn_Phone
+"مباراة سريعة وألعاب مخصصة"
+END
+
+GUI:OnlinePassForFirstWin_Phone
+"أول فوز في اليوم"
+END
+
+GUI:FriendInvite_Phone
+"دعوة"
+END
+
+GUI:AddFriend_Phone
+"إضافة"
+END
+
+GUI:OnlineHubInRoom_Phone
+"في غرفة"
+END
+
+GUI:OnlineHubAgoMinutes_Phone
+"%d د"
+END
+
+GUI:OnlineHubAgoHours_Phone
+"%d س"
+END
+
+GUI:OnlineHubYday_Phone
+"أمس"
+END
+
+GUI:OnlineHubAgoDays_Phone
+"أيام: %d"
+END
+
+GUI:OnlineClanInvite
+"ادعُ للعشيرة"
+END
+
+GUI:OnlineClanManage
+"إدارة العشيرة"
+END
+
+GUI:OnlineClanLeave
+"مغادرة العشيرة"
+END
+
+GUI:OnlineClanRole
+"الدور"
+END
+
+GUI:OnlineClanLevel
+"المستوى"
+END
+
+GUI:OnlineClanJoinedOn
+"الانضمام"
+END
+
+GUI:OnlineClanSeen
+"آخر ظهور"
+END
+
+GUI:OnlineClanStatus
+"الحالة"
+END
+
+GUI:OnlineClanPromote
+"اجعله ضابطًا"
+END
+
+GUI:OnlineClanDemote
+"اجعله عضوًا"
+END
+
+GUI:OnlineClanHandOver
+"سلّم القيادة"
+END
+
+GUI:OnlineClanRemove
+"إزالة"
+END
+
+GUI:OnlineClanToParty
+"إلى المجموعة"
+END
+
+GUI:OnlineClanDisband
+"حل العشيرة"
+END
+
+GUI:OnlineClanFound
+"أسّس عشيرة"
+END
+
+GUI:OnlineClanFoundKey
+"تأسيس"
+END
+
+GUI:OnlineClanName
+"الاسم"
+END
+
+GUI:OnlineClanTag
+"الوسم"
+END
+
+GUI:OnlineClanPreview
+"هكذا سيظهر"
+END
+
+GUI:OnlineClanTagFree
+"متاح"
+END
+
+GUI:OnlineClanTagTaken
+"محجوز"
+END
+
+GUI:OnlineClanInvitations
+"الدعوات"
+END
+
+GUI:OnlineClanNoInvitations
+"لا توجد دعوات"
+END
+
+GUI:OnlineClanInvitedBy
+"من"
+END
+
+GUI:OnlineClanSent
+"الدعوات المرسلة"
+END
+
+GUI:OnlineClanWithdraw
+"سحب"
+END
+
+GUI:OnlineClanFriends
+"أصدقاء بلا عشيرة"
+END
+
+GUI:OnlineClanHeir
+"القائد الجديد"
+END
+
+GUI:OnlineClanYouOfficer
+"ستصبح ضابطًا"
+END
+
+GUI:OnlineClanLosing
+"أعضاء بلا عشيرة: %d"
+END
+
+GUI:OnlineClanLosingOne
+"عضو واحد يبقى بلا عشيرة"
+END
+
+GUI:OnlineClanTagHeld
+"الوسم مقفل لمدة %d يومًا"
+END
+
+GUI:ChatClanJoined
+"انضم %s إلى العشيرة"
+END
+
+GUI:ChatClanLeft
+"غادر %s العشيرة"
+END
+
+GUI:OnlineClanHello
+"مرحبًا"
+END
+
+GUI:OnlineClanNone
+"بلا عشيرة"
+END
+
+GUI:OnlineClanFull
+"العشيرة ممتلئة."
+END
+
+GUI:OnlineClanNameBad
+"اسم غير صالح. من 3 إلى 24 حرفًا أو رقمًا."
+END
+
+GUI:OnlineClanNameTaken
+"هذا الاسم لعشيرة أخرى."
+END
+
+GUI:OnlineClanTagBad
+"لا يمكن استخدام هذا الوسم."
+END
+
+GUI:OnlineClanTagHeldBy
+"هذا الوسم محجوز."
+END
+
+GUI:OnlineClanInOne
+"عضو في عشيرة بالفعل."
+END
+
+GUI:OnlineClanInvited
+"تمت دعوته بالفعل."
+END
+
+GUI:OnlineClanTooMany
+"الدعوات المرسلة كثيرة جدًا."
+END
+
+GUI:OnlineClanAmbiguous
+"عدة لاعبين بهذا الاسم. أضف الوسم."
+END
+
+GUI:OnlineClanTooSoon
+"غير ممكن الآن. أيام باقية: %d."
+END
+
+GUI:OnlineClanTooSoonOne
+"غير ممكن الآن. بقي يوم واحد."
+END
+
+GUI:OnlineMonths
+"يناير فبراير مارس أبريل مايو يونيو يوليو أغسطس سبتمبر أكتوبر نوفمبر ديسمبر"
+END
+
+GUI:OnlineNameUnavailable
+"لم يرد الخادم. حاول مرة أخرى."
 END

@@ -143,6 +143,8 @@ Bool UserPreferences::load(AsciiString fname)
 
 			AsciiString key, val;
 			line.nextToken(&key, "=");
+			if (line.isEmpty())
+				continue;		// no "=": nothing to step over
 			val = line.str() + 1;
 
 			key.trim();
@@ -577,26 +579,6 @@ void CustomMatchPreferences::setUsesSystemMapDir(Bool val)
 	AsciiString s;
 	s.format("%d", val);
 	(*this)["UseSystemMapDir"] = s;
-}
-
-Bool CustomMatchPreferences::usesLongGameList(void)
-{
-	return TRUE;
-	CustomMatchPreferences::const_iterator it = find("UseLongGameList");
-	if (it == end())
-		return FALSE;
-
-	if (strcasecmp(it->second.str(), "1") == 0) {
-		return TRUE;
-	}
-	return FALSE;
-}
-
-void CustomMatchPreferences::setUsesLongGameList(Bool val)
-{
-	AsciiString s;
-	s.format("%d", val);
-	(*this)["UseLongGameList"] = s;
 }
 
 Bool CustomMatchPreferences::allowsObservers(void)

@@ -35,10 +35,13 @@
 
 #include "Common/ArchiveFileSystem.h"
 #include "Common/CRCDebug.h"
+#include "Common/EarlyCommandLine.h"
 #include "Common/file.h"
 #include "Common/FileSystem.h"
 #include "Common/GameState.h"
 #include "Common/RandomMapGenerator.h"
+#include "Common/ThingFactory.h"
+#include "Common/ThingTemplate.h"
 #include "GameClient/ChallengeGenerals.h"
 #include "GameClient/GameText.h"
 #include "GameClient/MapUtil.h"
@@ -55,6 +58,7 @@
 #include "GameNetwork/GUIUtil.h"
 #include "GameNetwork/GameSpy/ThreadUtils.h"
 #include "GameNetwork/GameSpy/StagingRoomGameInfo.h"
+#include "GameNetwork/Online/OnlineQueues.h"
 #include "GameNetwork/LANAPI.h"						// for testing packet size
 #include "GameNetwork/LANAPICallbacks.h"	// for testing packet size
 #include "strtok_r.h"
@@ -238,6 +242,7 @@ void GameSlot::reset()
 	m_handicap = HANDICAP_FULL;
 	m_aiRating = AI_RATING_NONE;
 	m_skins = 0;
+	m_unit = 0;
 	m_NATBehavior = FirewallHelperClass::FIREWALL_TYPE_SIMPLE;
 	m_lastFrameInGame = 0;
 	m_disconnected = FALSE;
@@ -566,6 +571,7 @@ void GameSlot::setState( SlotState state, UnicodeString name, UnsignedInt IP )
 		m_aiPersonality = AIPERSONA_NORMAL;
 		m_handicap = HANDICAP_FULL;
 		m_skins = 0;
+		m_unit = 0;
 
 		if (state == SLOT_OPEN && TheGameSpyGame && TheGameSpyGame->getConstSlot(0) == this)
 		{
@@ -607,9 +613,8 @@ Bool GameSlot::isAI( void ) const
 
 Bool GameSlot::isPlayer( AsciiString userName ) const
 {
-	UnicodeString uName;
-	uName.translate(userName);
-	return (m_state == SLOT_PLAYER && !m_name.compareNoCase(uName));
+	// a nick of the service: his tag still names him when his name or his clan changed since he sat down
+	return m_state == SLOT_PLAYER && OnlineIsSameNick( OnlineNickBytes( m_name ), userName );
 }
 
 Bool GameSlot::isPlayer( UnicodeString userName ) const
@@ -960,12 +965,10 @@ Int GameInfo::getSlotNum( AsciiString userName ) const
 	if (!m_inGame)
 		return -1;
 
-	UnicodeString uName;
-	uName.translate(userName);
 	for (Int i=0; i<MAX_SLOTS; ++i)
 	{
 		const GameSlot *slot = getConstSlot(i);
-		if (slot->isPlayer( uName ))
+		if (slot->isPlayer( userName ))
 			return i;
 	}
 	return -1;
@@ -1511,7 +1514,7 @@ static Bool truncatePlayerNames( const GameInfo *game, AsciiString playerNames[M
 	return TRUE;
 }
 
-static AsciiString buildGameInfoAsciiString( const GameInfo *game, const AsciiString& mapField, const AsciiString playerNames[MAX_SLOTS] );
+static AsciiString buildGameInfoAsciiString( const GameInfo *game, const AsciiString& mapField, const AsciiString playerNames[MAX_SLOTS], Bool hasUnits = FALSE );
 
 // What a user map's folder is prefixed with in the portable path, as the map field writes it.
 static const char *const USER_MAPS_FIELD_PREFIX = "userdata/maps/";
@@ -1591,6 +1594,11 @@ AsciiString GameInfoToReplayString( const GameInfo *game )
 	return GameInfoOptionsString(game, TheGameState->realMapPathToPortableMapPath(game->getMap()), 0);
 }
 
+AsciiString GameInfoToLANString( const GameInfo *game )
+{
+	return GameInfoOptionsString(game, TheGameState->realMapPathToPortableMapPath(game->getMap()), m_lanMaxOptionsLength, TRUE);
+}
+
 //
 // The LAN packet has room for m_lanMaxOptionsLength bytes of this.  EA shortened each name while it
 // appended the slots, sharing what was left between the slots still to come; once the fixed fields
@@ -1598,7 +1606,7 @@ AsciiString GameInfoToReplayString( const GameInfo *game )
 // looped forever - the host of a room with long names hung.  The string is built with whole names
 // first and only rebuilt with shortened ones when it does not fit.
 //
-AsciiString GameInfoOptionsString( const GameInfo *game, const AsciiString& portableMapPath, Int maxLength )
+AsciiString GameInfoOptionsString( const GameInfo *game, const AsciiString& portableMapPath, Int maxLength, Bool hasUnits )
 {
 	// the lobby's short field only where the string has a length to fit; a replay, a log or an
 	// online room names the map in full, which is what the launcher reads back
@@ -1613,6 +1621,13 @@ AsciiString GameInfoOptionsString( const GameInfo *game, const AsciiString& port
 			playerNames[i] = WideCharStringToMultiByte(slot->getName().str()).c_str();
 			playerNamesLength += playerNames[i].getLength();
 		}
+	}
+
+	if (hasUnits)
+	{
+		const AsciiString withUnits = buildGameInfoAsciiString(game, mapField, playerNames, TRUE);
+		if (maxLength == 0 || withUnits.getLength() <= maxLength)
+			return withUnits;
 	}
 
 	AsciiString optionsString = buildGameInfoAsciiString(game, mapField, playerNames);
@@ -1648,7 +1663,7 @@ static void concatOptionUnlessZero( AsciiString& optionsString, const char *key,
 	optionsString.concat(field);
 }
 
-static AsciiString buildGameInfoAsciiString( const GameInfo *game, const AsciiString& mapField, const AsciiString playerNames[MAX_SLOTS] )
+static AsciiString buildGameInfoAsciiString( const GameInfo *game, const AsciiString& mapField, const AsciiString playerNames[MAX_SLOTS], Bool hasUnits )
 {
 	AsciiString optionsString;
 	optionsString.format("US=%d;M=%2.2x%s;MC=%X;MS=%d;SD=%d;C=%d;SR=%u;SC=%u;O=%c;", game->getUseStats(), game->getMapContentsMask(), mapField.str(),
@@ -1719,12 +1734,19 @@ static AsciiString buildGameInfoAsciiString( const GameInfo *game, const AsciiSt
 		AsciiString str;
 		if (slot && slot->isHuman())
 		{
-			// skins need the handicap before them, at full health too
+			// skins and the player's own unit need the handicap before them, at full health too
+			const Bool hasUnit = hasUnits && slot->getUnit() != 0;
 			AsciiString tail = HandicapSlotField(slot->getHandicap());
-			if (slot->getSkins() != 0)
+			if (slot->getSkins() != 0 || hasUnit)
 			{
 				tail.format(",%d", slot->getHandicap());
 				tail.concat(TankSkin_slotField(slot->getSkins()));
+			}
+			if (hasUnit)
+			{
+				AsciiString unit;
+				unit.format(",U%d", slot->getUnit());
+				tail.concat(unit);
 			}
 
 			AsciiString tmp;  //all this data goes after name
@@ -1758,7 +1780,11 @@ static AsciiString buildGameInfoAsciiString( const GameInfo *game, const AsciiSt
 		}
 		else if (slot && slot->getState() == SLOT_OPEN)
 		{
-			str = "O:";
+			// the team its host keeps it for; an older parser reads the letter alone
+			if (slot->getTeamNumber() >= 0)
+				str.format("O%d:", slot->getTeamNumber());
+			else
+				str = "O:";
 		}
 		else if (slot && slot->getState() == SLOT_CLOSED)
 		{
@@ -1850,6 +1876,26 @@ void GameInfoDropSkins( GameInfo *game )
 	for (Int i = 0; i < MAX_SLOTS; ++i)
 		if (GameSlot *slot = game->getSlot(i))
 			slot->setSkins(0);
+}
+
+UnsignedShort UnitFromSlotField( const char *field )
+{
+	const Int templateID = field && *field == 'U' ? atoi(field + 1) : 0;
+	return templateID > 0 && templateID <= USHRT_MAX ? (UnsignedShort)templateID : 0;
+}
+
+void GameInfoSeatUnitsFromCommandLine( GameInfo *game )
+{
+	enum { MOST_CHARACTERS = 2048 };
+	char names[ MOST_CHARACTERS ];
+	if (!findEarlyCommandLineValue( L"-seatunits", names, sizeof( names ) ))
+		return;
+	AsciiString left( names ), name;
+	for (Int i = 0; i < MAX_SLOTS && left.nextToken( &name, "," ); ++i)
+	{
+		const ThingTemplate *unit = TheThingFactory->findTemplate( name, FALSE );
+		game->getSlot( i )->setUnit( unit ? unit->getTemplateID() : 0 );
+	}
 }
 
 Bool ApplySkinRequest( GameInfo *game, GameSlot *slot, UnsignedInt64 skins )
@@ -2306,8 +2352,12 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
 							//Read the optional handicap
 							newSlot[i].setHandicap(HandicapFromSlotField(strtok_r(NULL,",",&slotPos)));
 
-							//Read the optional skin loadout; drawing only, the logic never reads it
-							newSlot[i].setSkins(TankSkin_fromSlotField(strtok_r(NULL,",",&slotPos)));
+							//Read the optional skin loadout, and a LAN player's own unit in its place or after it;
+							//drawing only, the logic never reads either
+							const char *const skins = strtok_r(NULL,",",&slotPos);
+							newSlot[i].setSkins(TankSkin_fromSlotField(skins));
+							const char *const afterSkins = strtok_r(NULL,",",&slotPos);
+							newSlot[i].setUnit(UnitFromSlotField(newSlot[i].getSkins() != 0 ? afterSkins : skins));
 						}// case 'H':
 						break;
 						case 'C':
@@ -2432,6 +2482,9 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
 						case 'O':
 						{
 							newSlot[i].setState( SLOT_OPEN );
+							const char *team = rawSlot.str() + 1;
+							if (isdigit( (UnsignedByte)*team ) && atoi( team ) < MAX_SLOTS/2)
+								newSlot[i].setTeamNumber( atoi( team ) );
 							//DEBUG_LOG(("ParseAsciiStringToGameInfo - Slot is open\n"));
 						}// case 'O':
 						break;

@@ -162,6 +162,9 @@ public:
 	void setSkins( UnsignedInt64 skins ) { m_skins = skins; }	///< the SkinLoadout this seat's units are drawn in; drawing only, the logic never reads it
 	UnsignedInt64 getSkins( void ) const { return m_skins; }
 
+	void setUnit( UnsignedShort templateID ) { m_unit = templateID; }	///< the ThingTemplate a LAN player stands as while the match loads, 0 for none; drawing only, the logic never reads it
+	UnsignedShort getUnit( void ) const { return m_unit; }
+
 	inline void setName( UnicodeString name ) { m_name = name; }
 	inline UnicodeString getName( void ) const { return m_name; }
 
@@ -217,6 +220,7 @@ protected:
 	Int m_handicap;																		///< percent of max health this seat's units have, HANDICAP_FULL for none
 	Int m_aiRating;																		///< AI rating off the rung's anchor in hundredths, AI_RATING_NONE for the anchor
 	UnsignedInt64 m_skins;														///< SkinLoadout of an online human seat, 0 for none (TankSkin.h)
+	UnsignedShort m_unit;															///< template id of a LAN human seat's own unit, 0 for none
 	Int m_origColor;																			///< color, or -1 for random
 	Int m_origStartPos;																		///< start position, or -1 for random
 	Int m_origPlayerTemplate;															///< PlayerTemplate
@@ -545,11 +549,15 @@ Bool ParseAsciiStringToGameInfo( GameInfo *game, AsciiString options );
 // The same with no length to fit and the map named in full, for the replay header the launcher reads.
 AsciiString GameInfoToReplayString( const GameInfo *game );
 
+// The same as a LAN host sends it, and nobody else: each human seat's own unit with it.
+AsciiString GameInfoToLANString( const GameInfo *game );
+
 // GameInfoToAsciiString with the map's portable path given and the length the string has to fit
 // (0: any, and the map field in full), shortening the human players' names to fit; empty when even
-// one letter a name is too long.  The tests build the string through this, with no TheGameState or
-// TheLAN.
-AsciiString GameInfoOptionsString( const GameInfo *game, const AsciiString& portableMapPath, Int maxLength );
+// one letter a name is too long.  hasUnits writes the seats' own units where the whole string fits
+// with every name in full: a name is worth more than a picture.  The tests build the string through
+// this, with no TheGameState or TheLAN.
+AsciiString GameInfoOptionsString( const GameInfo *game, const AsciiString& portableMapPath, Int maxLength, Bool hasUnits = FALSE );
 
 // The options string's map field and back.  The field is the portable path's folders,
 // "maps/twilight flame", "userdata/maps/rmg_v17_7_8p_672c".  The lobby's field, which has to leave
@@ -598,6 +606,14 @@ Bool ApplyHandicapRequest( GameInfo *game, GameSlot *slot, Int handicap );
 Bool ApplySkinRequest( GameInfo *game, GameSlot *slot, UnsignedInt64 skins );
 /// every seat without skins: a LAN string is parsed by the same parser, and skins are online only
 void GameInfoDropSkins( GameInfo *game );
+
+// The unit a LAN player stands as while the match loads is the last field of his slot entry, ",U1234",
+// the handicap written before it as for skins.  Only a LAN host's string has it (GameInfoToLANString),
+// and "Unit=1234" is the guest's request.  Anything else, or a value no template can have, is none.
+UnsignedShort UnitFromSlotField( const char *field );
+/// -seatunits <unit>,<unit>,... stands every seat of an -autoskirmish or -netgame match, computers too, as a unit by its
+/// template's name, in the order of the slots, "-" for none: any team on the loading screen without its players
+void GameInfoSeatUnitsFromCommandLine( GameInfo *game );
 
 //
 // Three things every lobby - skirmish, LAN and online - has to agree on about a slot state, kept

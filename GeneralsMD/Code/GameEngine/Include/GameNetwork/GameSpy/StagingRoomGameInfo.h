@@ -94,6 +94,7 @@ private:
 	UnsignedShort m_ladderPort;
 	AsciiString m_modSet;
 	AsciiString m_modNames;
+	AsciiString m_kind;
 
 	Int m_reportedNumPlayers;
 	Int m_reportedMaxPlayers;
@@ -142,6 +143,10 @@ public:
 	inline const AsciiString &getModSet( void ) const { return m_modSet; }
 	inline const AsciiString &getModNames( void ) const { return m_modNames; }
 
+	/// what a listed room plays, by the online server's word (GameModeCard::kind)
+	inline void setKind( const AsciiString &kind ) { m_kind = kind; }
+	inline const AsciiString &getKind( void ) const { return m_kind; }
+
 	virtual Bool amIHost( void ) const;															///< Convenience function - is the local player the game host?
 	
 	GameSpyGameSlot *getGameSpySlot( Int index );
@@ -149,6 +154,7 @@ public:
 	AsciiString generateGameSpyGameResultsPacket( void );
 	AsciiString generateLadderGameResultsPacket( void );
 	void sendOnlineReport( const char *from );							///< -online: the ladder packet's fields to OnlineSendReport
+	Bool isLocalSideBeaten( void );												///< a custom game that goes on with nobody of our side in it
 	void markGameAsQM( void ) { m_isQM = TRUE; }
 	Bool isQMGame( void ) { return m_isQM; }
 	// a custom room plays the native speed unless its host picks another, a ranked Quick Match retail's

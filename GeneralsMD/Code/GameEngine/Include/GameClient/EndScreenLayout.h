@@ -331,11 +331,25 @@ namespace EndScreen
 		return INSET_LEFT + footMap( foot ) + ( foot == FOOT_WIDE ? 250 : 200 );
 	}
 
-	inline Int footMiddleRight( Int keys )
+	/// the strip of the XP a match brought, over the keys: as tall as a wide foot leaves, a line in the low one
+	const Int XP_STRIP_LEFT = 896;
+	const Int MIDDLE_GAP = 24;
+
+	inline Int xpStripTop( Int foot )
+	{
+		return footTop( foot ) + ( foot == FOOT_WIDE ? FOOT_PAD : FOOT_GAP );
+	}
+
+	inline Int xpStripBottom( Int foot )
+	{
+		return KEYS_TOP - ( foot == FOOT_WIDE ? FOOT_PAD + 2 : FOOT_GAP );
+	}
+
+	inline Int footMiddleRight( Int keys, Bool hasXpStrip = FALSE )
 	{
 		Int x0, x1;
 		keyRect( max( keys, 1 ) - 1, x0, x1, keys );
-		return x0 - 24;
+		return ( hasXpStrip ? min( x0, XP_STRIP_LEFT ) : x0 ) - MIDDLE_GAP;
 	}
 
 	/// the Graphs page: the legend's left edge (two columns of sixteen at more than sixteen players)
@@ -575,6 +589,7 @@ namespace EndScreen
 	const Int TOUCH_KEY_HEIGHT = 72;			///< 64 dp, the key row
 	const Int TOUCH_KEY_PRIMARY = 224;		///< 200 dp and more, the primary key
 	const Int TOUCH_KEY_SECONDARY = 170;
+	const Int TOUCH_XP_STRIP = 76;				///< the XP's two lines at the foot of the Match page
 	const Int TOUCH_TAB_WIDTH = 150;
 	const Int TOUCH_TAB_LEAST = 96;
 	const Int TOUCH_TITLE_LEAST = 200;		///< the title's room left of the tabs

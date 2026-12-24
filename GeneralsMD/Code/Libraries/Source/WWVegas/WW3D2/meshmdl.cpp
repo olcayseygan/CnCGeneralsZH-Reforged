@@ -243,6 +243,129 @@ void MeshModelClass::Replace_Texture(TextureClass* texture,TextureClass* new_tex
 	}
 }
 
+bool MeshModelClass::Can_Join(const MeshModelClass & that) const
+{
+	const int DRAWN_BY = SORT | TWO_SIDED | ALIGNED | ORIENTED | PRELIT_MASK | ALLOW_NPATCHES | TEAM_GLOW;
+	if (((Flags ^ that.Flags) & DRAWN_BY) != 0 || SortLevel != that.SortLevel || Get_Pass_Count() != that.Get_Pass_Count()) {
+		return false;
+	}
+	for (int uvs=0;uvs<MeshMatDescClass::MAX_UV_ARRAYS;++uvs) {
+		if ((CurMatDesc->UV[uvs] != NULL) != (that.CurMatDesc->UV[uvs] != NULL)) return false;
+	}
+	for (int colors=0;colors<MeshMatDescClass::MAX_COLOR_ARRAYS;++colors) {
+		if ((CurMatDesc->ColorArray[colors] != NULL) != (that.CurMatDesc->ColorArray[colors] != NULL)) return false;
+	}
+	for (int pass=0;pass<Get_Pass_Count();++pass) {
+		if (CurMatDesc->DCGSource[pass] != that.CurMatDesc->DCGSource[pass] || CurMatDesc->DIGSource[pass] != that.CurMatDesc->DIGSource[pass]) return false;
+		for (int stage=0;stage<MeshMatDescClass::MAX_TEX_STAGES;++stage) {
+			if (CurMatDesc->UVSource[pass][stage] != that.CurMatDesc->UVSource[pass][stage]) return false;
+		}
+	}
+	return true;
+}
+
+/// one texture, shader or material for the whole mesh where all the joined ones have the same, else one each
+void MeshModelClass::join_materials(MeshClass * const * meshes,int count,int pass)
+{
+	const MeshModelClass & first = *meshes[0]->Peek_Model();
+	bool one_shader = true, one_material = true;
+	for (int i=0;i<count;++i) {
+		const MeshModelClass & part = *meshes[i]->Peek_Model();
+		one_shader = one_shader && !part.Has_Shader_Array(pass) && part.Get_Single_Shader(pass).Get_Bits() == first.Get_Single_Shader(pass).Get_Bits();
+		one_material = one_material && !part.Has_Material_Array(pass) && part.Peek_Single_Material(pass) == first.Peek_Single_Material(pass);
+	}
+	if (one_shader) Set_Single_Shader(first.Get_Single_Shader(pass),pass);
+	if (one_material) Set_Single_Material(first.Peek_Single_Material(pass),pass);
+	for (int i=0,poly=0,vert=0;i<count;++i) {
+		const MeshModelClass & part = *meshes[i]->Peek_Model();
+		for (int p=0;p<part.Get_Polygon_Count();++p,++poly) {
+			if (!one_shader) Set_Shader(poly,part.Get_Shader(p,pass),pass);
+		}
+		for (int v=0;v<part.Get_Vertex_Count();++v,++vert) {
+			if (!one_material) Set_Material(vert,part.Peek_Material(v,pass),pass);
+		}
+	}
+
+	for (int stage=0;stage<MeshMatDescClass::MAX_TEX_STAGES;++stage) {
+		bool one_texture = true;
+		for (int i=0;i<count;++i) {
+			const MeshModelClass & part = *meshes[i]->Peek_Model();
+			one_texture = one_texture && !part.Has_Texture_Array(pass,stage) && part.Peek_Single_Texture(pass,stage) == first.Peek_Single_Texture(pass,stage);
+		}
+		if (one_texture) {
+			Set_Single_Texture(first.Peek_Single_Texture(pass,stage),pass,stage);
+			continue;
+		}
+		for (int i=0,poly=0;i<count;++i) {
+			const MeshModelClass & part = *meshes[i]->Peek_Model();
+			for (int p=0;p<part.Get_Polygon_Count();++p,++poly) {
+				Set_Texture(poly,part.Peek_Texture(p,pass,stage),pass,stage);
+			}
+		}
+	}
+}
+
+void MeshModelClass::Join(MeshClass * const * meshes,int count)
+{
+	int polys = 0, verts = 0;
+	for (int i=0;i<count;++i) {
+		WWASSERT(meshes[0]->Peek_Model()->Can_Join(*meshes[i]->Peek_Model()));
+		polys += meshes[i]->Peek_Model()->Get_Polygon_Count();
+		verts += meshes[i]->Peek_Model()->Get_Vertex_Count();
+	}
+	const MeshModelClass & first = *meshes[0]->Peek_Model();
+	Reset(polys,verts,first.Get_Pass_Count());
+	Set_Name(first.Get_Name());
+	Flags = first.Flags & ~(SKIN | DIRTY_VNORMALS);
+	SortLevel = first.SortLevel;
+	W3dAttributes = first.W3dAttributes;
+	for (int pass=0;pass<Get_Pass_Count();++pass) {
+		join_materials(meshes,count,pass);
+		CurMatDesc->Set_DCG_Source(pass,first.CurMatDesc->DCGSource[pass]);
+		CurMatDesc->Set_DIG_Source(pass,first.CurMatDesc->DIGSource[pass]);
+		for (int stage=0;stage<MeshMatDescClass::MAX_TEX_STAGES;++stage) {
+			CurMatDesc->Set_UV_Source(pass,stage,first.CurMatDesc->UVSource[pass][stage]);
+		}
+	}
+
+	int poly = 0, vert = 0;
+	for (int i=0;i<count;++i) {
+		MeshModelClass & part = *meshes[i]->Peek_Model();
+		Vector3 * locations = Vertex->Get_Array() + vert;
+		Vector3 * normals = get_vert_normals() + vert;
+		const int part_verts = part.Get_Vertex_Count();
+		if (part.Get_Flag(SKIN)) {
+			meshes[i]->Get_Deformed_Vertices(locations,normals);
+		} else {
+			const Matrix3D & where = meshes[i]->Get_Transform();
+			const Vector3 * part_normals = part.Get_Vertex_Normal_Array();
+			for (int v=0;v<part_verts;++v) {
+				Matrix3D::Transform_Vector(where,part.Vertex->Get_Array()[v],&locations[v]);
+				Matrix3D::Rotate_Vector(where,part_normals[v],&normals[v]);
+			}
+		}
+		for (int uvs=0;uvs<MeshMatDescClass::MAX_UV_ARRAYS;++uvs) {
+			if (part.CurMatDesc->UV[uvs] != NULL) {
+				memcpy(CurMatDesc->Get_UV_Array_By_Index(uvs) + vert,part.CurMatDesc->UV[uvs]->Get_Array(),part_verts * sizeof(Vector2));
+			}
+		}
+		for (int colors=0;colors<MeshMatDescClass::MAX_COLOR_ARRAYS;++colors) {
+			if (part.CurMatDesc->ColorArray[colors] != NULL) {
+				memcpy(CurMatDesc->Get_Color_Array(colors) + vert,part.CurMatDesc->ColorArray[colors]->Get_Array(),part_verts * sizeof(unsigned));
+			}
+		}
+		const TriIndex * part_polys = part.Get_Polygon_Array();
+		for (int p=0;p<part.Get_Polygon_Count();++p) {
+			for (int corner=0;corner<3;++corner) {
+				Poly->Get_Array()[poly][corner] = (unsigned short)(part_polys[p][corner] + vert);
+			}
+			++poly;
+		}
+		vert += part_verts;
+	}
+	Compute_Bounds(Vertex->Get_Array());
+}
+
 void MeshModelClass::Replace_VertexMaterial(VertexMaterialClass* vmat,VertexMaterialClass* new_vmat)
 {
 	WWASSERT(vmat);

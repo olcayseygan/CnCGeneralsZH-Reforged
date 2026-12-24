@@ -1302,11 +1302,20 @@ list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedHudTouchPc(America|China|Gl
 # The lobbies' platform marks (Tools/platform_icons.py): a name of the fork's own, drawn only before a player's name in
 # the menus, so a build without them still joins one with them.
 list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedPlatforms\\.tga$")
-# The options screen's icons (Tools/options_icons.py): the same, drawn only on that screen.
+# The options screen's and the online pages' icons (Tools/options_icons.py): the same, drawn only there.
 list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedOptionsIcons\\.tga$")
+# The battle pass's skin pictures (Tools/pass_skins.py): a name of the fork's own, drawn only on the online pages.
+list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedPassSkins\\.dds$")
+# A profile's medals (Tools/medals.py): the same.
+list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedMedals\\.dds$")
+# The missions page's shot of each campaign mission's ground: the same.
+list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedMission.*\\.dds$")
 # The versus load screen's hillside (LSScene.w3d and its LSGround* textures): names of the fork's own, drawn only
 # while a match loads, so a build without them still joins one with them (checksumModels skips LSScene too).
 list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^[Ll][Ss][Gg][Rr][Oo][Uu][Nn][Dd].*\\.([tT][gG][aA]|[dD][dD][sS])$")
+# The online home's clouds and ridges (Tools/stage_clouds.py, stage_land.py): names of the fork's own, drawn only behind
+# that screen, as are the LSGround* sheets of its land above.
+list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^LSSky.*\\.dds$")
 # The touch first-run question's two match shots (Tools/layout_cards.py): a name of the fork's own, drawn only on that menu card.
 list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedLayoutCards\\.tga$")
 # The ground foliage atlas (Tools/foliage_atlas.py): a name of the fork's own, drawn only by the client's grass and
@@ -3419,13 +3428,6 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME optionsmenu_selfcheck
            COMMAND ${Python3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/Tools/optionsmenu_layout.py selfcheck)
-  # The peace time combo box is the same three-file agreement, in the two network lobby layouts:
-  # the menu code names ComboBoxPeaceTime, the layouts have to carry it, and Patch.str has to carry
-  # the entry captions, the tooltip, the corner countdown and the announcements.  A missing control
-  # is silent - the menu null checks it and the option just never appears - so it is checked here.
-  add_test(NAME peacetime_selfcheck
-           COMMAND ${Python3_EXECUTABLE}
-                   ${CMAKE_CURRENT_SOURCE_DIR}/Tools/peacetime_layout.py selfcheck)
   # The money column on the Tab screen, the same agreement: Diplomacy.cpp names the four controls of
   # each row, Data/Window/Diplomacy.wnd has to carry them, Patch.str their captions and messages.
   add_test(NAME diplomacy_selfcheck
@@ -3433,7 +3435,7 @@ if(Python3_Interpreter_FOUND)
                    ${CMAKE_CURRENT_SOURCE_DIR}/Tools/diplomacy_layout.py selfcheck)
 
   # The campaign mission panel is the same agreement across four files: MainMenu.cpp names the
-  # mission buttons, Data/Window/Menus/MainMenu.wnd has to carry them, the groups in
+  # mission buttons, Data/Window/Menus/MainMenuTouch.wnd has to carry them, the groups in
   # WindowTransitionsReforged.ini have to name windows that exist, and Patch.str has to carry the
   # label.  A transition naming a missing window just never animates it, so it is checked here.
   add_test(NAME mainmenu_selfcheck
@@ -3454,22 +3456,10 @@ if(Python3_Interpreter_FOUND)
            COMMAND ${Python3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/Tools/singleplayer_layout.py selfcheck)
 
-  # The lobby settings tab moves the host's settings onto a page of their own in all three lobbies,
-  # and takes EA's superweapon checkbox out.  Same three-file agreement, plus one more failure the
-  # null checks make silent: a control left behind on the old row would be drawn under the chat log.
-  add_test(NAME lobbysettings_selfcheck
-           COMMAND ${Python3_EXECUTABLE}
-                   ${CMAKE_CURRENT_SOURCE_DIR}/Tools/lobbysettings_layout.py selfcheck)
-
-  # The skirmish and LAN rooms are laid out on one grid by arithmetic, and the mistake arithmetic
-  # makes is silent: a control drawn over its neighbour, or a button a few pixels off the edge the
-  # rest of its column stands on.  Both are checked here, with every window the menu code names.
-  add_test(NAME lobbyroom_selfcheck
-           COMMAND ${Python3_EXECUTABLE}
-                   ${CMAKE_CURRENT_SOURCE_DIR}/Tools/lobbyroom_layout.py selfcheck)
-
-  # The online screens stand on the room's grid the same way, and keep every window their callbacks
-  # look up: a gadget the design drops stays as a hidden window, so a lookup never comes back empty.
+  # The online screens are laid out on one grid by arithmetic, and the mistake arithmetic makes is
+  # silent: a control drawn over its neighbour, or a button a few pixels off the edge the rest of its
+  # column stands on.  They keep every window their callbacks look up as well: a gadget the design
+  # drops stays as a hidden window, so a lookup never comes back empty.
   add_test(NAME online_layout_selfcheck
            COMMAND ${Python3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/Tools/online_layout.py selfcheck)
@@ -3479,12 +3469,6 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME lanlobby_layout_selfcheck
            COMMAND ${Python3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/Tools/lanlobby_layout.py selfcheck)
-
-  # The map pickers stand where the rooms' seat table and map preview stand, read from the rooms'
-  # own layouts, so a room laid out again without the pickers following is caught here.
-  add_test(NAME mapselect_selfcheck
-           COMMAND ${Python3_EXECUTABLE}
-                   ${CMAKE_CURRENT_SOURCE_DIR}/Tools/mapselect_layout.py selfcheck)
 
   # A translation is a .str of thousands of lines, and one printf directive lost or reordered in any
   # of them reads the wrong argument the moment that line is formatted.  The check parses the tracked

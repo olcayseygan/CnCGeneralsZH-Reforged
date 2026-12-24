@@ -138,6 +138,8 @@ Int populateMapListbox( GameWindow *listbox, Bool useSystemMaps, Bool isMultipla
 Int populateMapListboxNoReset( GameWindow *listbox, Bool useSystemMaps, Bool isMultiplayer, AsciiString mapToSelect = AsciiString::TheEmptyString, Int minPlayers = 0 );
 /// how many maps that listbox would hold, for a map picker's tab
 Int countMapListMaps( Bool useSystemMaps, Bool isMultiplayer, Int minPlayers = 0 );
+/// that folder's multiplayer or solo maps with at least that many starts, in that listbox's order, for a list drawn without one
+std::vector<AsciiString> mapsOffered( Bool useSystemMaps, Int minPlayers, Bool isMultiplayer = TRUE );
 Bool isValidMap( AsciiString mapName, Bool isMultiplayer );						/// Validate a map
 Image *getMapPreviewImage( AsciiString mapName );
 Image *findCachedMapPreviewImage( AsciiString mapName );

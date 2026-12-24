@@ -916,7 +916,7 @@ enum { ONLINE_COUNTS = 3 };
 static DisplayString *s_countLabel[ONLINE_COUNTS];
 static DisplayString *s_countFigure[ONLINE_COUNTS];
 static Int s_countShown[ONLINE_COUNTS];
-static const WideChar LOGIN_NO_COUNT[] = { 0x2013, 0 };	///< an en dash for a count nobody sent (WOLQuickMatchMenu's QM_NONE)
+static const WideChar LOGIN_NO_COUNT[] = { 0x2013, 0 };	///< an en dash for a count nobody sent
 static Bool s_countsShown = FALSE;
 /// the dialog's other words: the two heads, the server and its round trip, the notice, the launcher line
 enum LoginWord { WORD_SERVER_HEAD, WORD_SIGN_IN_HEAD, WORD_SERVER, WORD_PING, WORD_NOTICE_CHIP, WORD_NOTICE, WORD_LAUNCHER,
@@ -1160,7 +1160,7 @@ static void drawLoginPage( GameWindow *window, WinInstanceData *instData )
 		drawLoginWait();
 		return;
 	}
-	UIStyle::onlineHeader( UnicodeString::TheEmptyString );
+	UIStyle::onlineHeader();
 	if (s_loginWords[WORD_SERVER_HEAD] == NULL)
 		return;
 	const LoginColumns &columns = loginColumns();

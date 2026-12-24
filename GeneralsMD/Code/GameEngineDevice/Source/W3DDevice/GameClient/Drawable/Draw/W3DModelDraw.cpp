@@ -1856,7 +1856,7 @@ const ModelConditionInfo* W3DModelDrawModuleData::findBestInfo(const ModelCondit
 	unit's apparent owner's (TankSkin_seenPlayerIndex).  Inside the render's overlap window the object
 	may be changing or going away beside it, so the player comes from the copy taken at the sync point. */
 //-------------------------------------------------------------------------------------------------
-static Int ownerSkin( const Drawable *draw, const AsciiString &modelName )
+Int ownerSkin( const Drawable *draw, const AsciiString &modelName )
 {
 	if (TheGameInfo == NULL)
 		return 0;		// a mission: nobody wears a skin, so no owner to look up
@@ -3833,9 +3833,31 @@ static Bool beamOf(RenderObjClass* robj, const char* name, Vector3& origin, Vect
 	return TRUE;
 }
 
-Bool W3DModelDraw::headlightBeam(Vector3& origin, Vector3& direction, Real& reach) const
+// The light reaches two and a half beam meshes (the Humvee's is 39 units, so about 100), and its
+// cone opens 32 degrees either side of the beam, which takes in both lamps' spread.  The beam
+// meshes do not agree on their pitch (the Humvee's leans up), so the light keeps only their
+// heading and dips a fixed 11 degrees from it, onto the ground in front.
+Bool W3DModelDraw::headlightOf(RenderObjClass* model, float light[8])
 {
-	return beamOf(m_renderObject, "HEADLIGHT", origin, direction, reach);
+	const Real CONE_EDGE_COS = 0.85f;
+	const Real REACH_PER_BEAM = 2.5f;
+	const Real TILT_DOWN = 0.2f;
+
+	Vector3 origin, direction;
+	Real beam;
+	if (!beamOf(model, "HEADLIGHT", origin, direction, beam))
+		return FALSE;
+	direction.Z = 0.0f;
+	if (direction.Length2() < 1e-4f)
+		return FALSE;	// a beam pointing straight up or down has no heading
+	direction.Normalize();
+	direction.Z = -TILT_DOWN;
+	direction.Normalize();
+	light[0] = origin.X; light[1] = origin.Y; light[2] = origin.Z;
+	light[3] = WWMath::Clamp(beam * REACH_PER_BEAM, 60.0f, 200.0f);
+	light[4] = direction.X; light[5] = direction.Y; light[6] = direction.Z;
+	light[7] = CONE_EDGE_COS;
+	return TRUE;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -4109,51 +4131,21 @@ void W3DModelDraw::lightHeadlights(const Vector3& cameraPosition)
 	}
 	std::sort(nearest.begin(), nearest.end());
 
-	// The light reaches two and a half beam meshes (the Humvee's is 39 units, so about 100), and its
-	// cone opens 32 degrees either side of the beam, which takes in both lamps' spread.  The beam
-	// meshes do not agree on their pitch (the Humvee's leans up), so the light keeps only their
-	// heading and dips a fixed 11 degrees from it, onto the ground in front.
-	const Real CONE_EDGE_COS = 0.85f;
-	const Real REACH_PER_BEAM = 2.5f;
-	const Real TILT_DOWN = 0.2f;
-
 	float lights[HEADLIGHT_SLOTS][8];
 	unsigned count = 0;
 	// a model whose beams give no light does not take a slot from the next one out
 	for (size_t i = 0; i < nearest.size() && count < HEADLIGHT_SLOTS; ++i)
-	{
-		Vector3 origin, direction;
-		Real beam;
-		if (!nearest[i].second->headlightBeam(origin, direction, beam))
-			continue;
-		direction.Z = 0.0f;
-		if (direction.Length2() < 1e-4f)
-			continue;	// a beam pointing straight up or down has no heading
-		direction.Normalize();
-		direction.Z = -TILT_DOWN;
-		direction.Normalize();
-		float* light = lights[count++];
-		light[0] = origin.X; light[1] = origin.Y; light[2] = origin.Z;
-		light[3] = WWMath::Clamp(beam * REACH_PER_BEAM, 60.0f, 200.0f);
-		light[4] = direction.X; light[5] = direction.Y; light[6] = direction.Z;
-		light[7] = CONE_EDGE_COS;
-	}
-	// A warm white lamp over the light the map's terrain is lit by: what a pixel the moon lit gains
-	// per unit of the lamp's light, channel by channel.  Divided by each channel of the moon alone,
-	// Dark Night's blue one (0.29, 0.39, 0.87 summed) turned the lit ground orange, so each channel
-	// is taken halfway towards the moon's mean.  The floor keeps a near black map from turning a
-	// lamp into a floodlight.
-	const Real LAMP[3] = { 1.6f, 1.48f, 1.25f };
+		if (headlightOf(nearest[i].second->m_renderObject, lights[count]))
+			++count;
+	// what a pixel the moon lit gains per unit of the lamp's light, channel by channel
 	const RGBColor& ambient = TheGlobalData->m_terrainAmbient[0];
 	const RGBColor& diffuse = TheGlobalData->m_terrainDiffuse[0];
 	const Real map[3] = { ambient.red + diffuse.red, ambient.green + diffuse.green, ambient.blue + diffuse.blue };
-	const Real mean = (map[0] + map[1] + map[2]) / 3.0f;
+	Real moon[3];
+	NightLights::lampBase(map, moon);
 	float gain[3];
 	for (Int c = 0; c < 3; ++c)
-	{
-		const Real moon = sqrtf((map[c] > 0.15f ? map[c] : 0.15f) * (mean > 0.15f ? mean : 0.15f));
-		gain[c] = LAMP[c] / moon;
-	}
+		gain[c] = NightLights::HEADLIGHT[c] / moon[c];
 	RenderLighting::SetHeadlights(&lights[0][0], count, gain);
 }
 

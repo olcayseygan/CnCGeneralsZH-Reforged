@@ -8845,10 +8845,6 @@ TOOLTIP:StagingPlayerInfo
 "\n Регіон: %ls \n Пінг: %d мс \n %d перемог/%d поразок \n %d відключень \n Улюблена армія: %ls"
 END
 
-TOOLTIP:OnlineStagingPlayerInfo
-"\n Пінг: %d мс \n %d перемог/%d поразок \n %d відключень \n Улюблена армія: %ls"
-END
-
 TOOLTIP:OnlinePlayerInfo
 "\n перемог: %d / поразок: %d"
 END
@@ -18105,28 +18101,16 @@ GUI:OnlineRejoinElapsed
 "Триває %d:%02d"
 END
 
-GUI:OnlineRejoinPlaying
-"У грі"
-END
-
 GUI:OnlineRejoinAway
-"Від'єднано"
-END
-
-GUI:OnlineRejoin
-"Повернутися"
+"Не в мережі"
 END
 
 GUI:OnlineRejoinWaiting
 "Запит до сервера..."
 END
 
-GUI:OnlineRejoinRefusedCrc
-"Матч почато на іншій версії гри, з цієї до нього не повернутися."
-END
-
 GUI:OnlineRejoinRefusedRelay
-"З'єднання з ретранслятором ще не готове. Спробуй за мить."
+"З'єднання ще не готове. Спробуй за мить."
 END
 
 GUI:OnlineRejoinRefused
@@ -19598,11 +19582,11 @@ GUI:GameModeClassicFact
 END
 
 GUI:GameModeDirectStrikeFact
-"До 6 гравців"
+"Зберіть хвилю, вона піде в бій"
 END
 
 GUI:GameModeApocalypseFact
-"До 4, кооп."
+"Тримайте стіни проти мерців"
 END
 
 GUI:GameModeTitle
@@ -20137,36 +20121,8 @@ GUI:OnlineHubAgoMinutes
 "%d хв тому"
 END
 
-GUI:OnlineHubBrowse
-"ОГЛЯД ІГОР"
-END
-
-GUI:OnlineHubCustomLead
-"Без рейтингу · 2-8"
-END
-
-GUI:OnlineHubCustomTitle
-"Свої ігри"
-END
-
-GUI:OnlineHubFindMatch
-"ЗНАЙТИ МАТЧ"
-END
-
-GUI:OnlineHubFrom
-"Від %ls"
-END
-
 GUI:OnlineHubInQueue
 "У черзі"
-END
-
-GUI:OnlineHubMatchAI
-"проти ШІ"
-END
-
-GUI:OnlineHubMyCard
-"МОЯ КАРТКА"
 END
 
 GUI:OnlineHubPlay
@@ -20185,28 +20141,8 @@ GUI:OnlineHubRankedGames
 "%d з %d ігор"
 END
 
-GUI:OnlineHubRecent
-"Останні матчі"
-END
-
-GUI:OnlineHubRecentNoAnswer
-"Сервер не надіслав історію матчів."
-END
-
-GUI:OnlineHubRecentNone
-"Ще немає швидких ігор чи ігор проти ШІ."
-END
-
-GUI:OnlineHubRecord
-"В–П"
-END
-
 GUI:OnlineHubSignOut
 "ВИЙТИ"
-END
-
-GUI:OnlineHubVsAILead
-"Без рейтингу"
 END
 
 GUI:OnlineHubVsAITitle
@@ -20793,10 +20729,6 @@ GUI:PlayerMapDiffers
 "Гра гравця %ls побудувала %ls не так, як ваша. Матч не почнеться, доки у вас обох не буде однакової версії."
 END
 
-GUI:QMAll
-"УСІ"
-END
-
 GUI:QMAnOpponent
 "невідомий гравець"
 END
@@ -20813,14 +20745,6 @@ GUI:QMLocked
 "Швидка гра заблокована ще на %d:%02d"
 END
 
-GUI:QMNoGeneral
-"Без генерала"
-END
-
-GUI:QMNone
-"ЖОДНОЇ"
-END
-
 GUI:QMOpponentLeft
 "Суперник вийшов до початку матчу. Ви знову в черзі."
 END
@@ -20835,14 +20759,6 @@ END
 
 GUI:QMRefused
 "Сервер не поставив вас у чергу. Спробуйте знову за мить."
-END
-
-GUI:QMSearch
-"ПОШУК"
-END
-
-GUI:QMSearching
-"Шукаємо суперника"
 END
 
 GUI:QMSpeedAccepted
@@ -20869,10 +20785,6 @@ GUI:QMStartsBanner
 "МАТЧ ЗА %d"
 END
 
-GUI:QMStop
-"СТОП"
-END
-
 GUI:QMVs
 "ПРОТИ"
 END
@@ -20887,10 +20799,6 @@ END
 
 GUI:QMYou
 "Ви"
-END
-
-GUI:QMYourPicks
-"Ваш вибір"
 END
 
 GUI:RandomMapAnyTemplate
@@ -21639,10 +21547,6 @@ END
 
 GUI:Mods
 "МОДИ"
-END
-
-TOOLTIP:Mods
-"Direct Strike і Apocalypse."
 END
 
 TOOLTIP:Handicap
@@ -22657,96 +22561,8 @@ GUI:LaneFrontTip
 "Фронт: наш наступ синій, їхній червоний"
 END
 
-TOOLTIP:MainMenuSolo
-"Кампанії, «Виклик генералів» і сутички з комп'ютером."
-END
-
-TOOLTIP:MainMenuMulti
-"Створіть гру в локальній мережі або приєднайтеся до неї."
-END
-
 TOOLTIP:MainMenuMultiLocked
 "Щоб грати в мультиплеєр, оновіть гру."
-END
-
-TOOLTIP:MainMenuOnline
-"Швидка гра, свої кімнати та рейтинг."
-END
-
-TOOLTIP:MainMenuLoad
-"Продовжити збережену гру або переглянути повтор."
-END
-
-TOOLTIP:MainMenuOptions
-"Екран, звук, керування, гарячі клавіші та мова."
-END
-
-TOOLTIP:MainMenuCredits
-"Люди, які створили гру та це видання."
-END
-
-TOOLTIP:MainMenuExit
-"Закрити гру."
-END
-
-TOOLTIP:MainMenuUSA
-"Кампанія США, з будь-якої місії."
-END
-
-TOOLTIP:MainMenuGLA
-"Кампанія ГЛА, з будь-якої місії."
-END
-
-TOOLTIP:MainMenuChina
-"Кампанія Китаю, з будь-якої місії."
-END
-
-TOOLTIP:MainMenuChallenge
-"Здолайте решту генералів одного за одним."
-END
-
-TOOLTIP:MainMenuSkirmish
-"Матч проти комп'ютера на будь-якій карті за вашими правилами."
-END
-
-TOOLTIP:MainMenuMods
-"Direct Strike або Apocalypse проти комп'ютера."
-END
-
-TOOLTIP:MainMenuLoadGame
-"Продовжити зі збереженої гри."
-END
-
-TOOLTIP:MainMenuReplay
-"Переглянути записаний матч."
-END
-
-TOOLTIP:MainMenuGenerals
-"Оригінальна кампанія 2003 року."
-END
-
-TOOLTIP:MainMenuZH
-"Кампанія Zero Hour."
-END
-
-TOOLTIP:MainMenuMission
-"Почати кампанію з цієї місії."
-END
-
-TOOLTIP:MainMenuEasy
-"Слабший ворог, щоб вивчити місію."
-END
-
-TOOLTIP:MainMenuMedium
-"Місія такою, якою її задумали."
-END
-
-TOOLTIP:MainMenuHard
-"Сильніший ворог, у якого більше військ."
-END
-
-TOOLTIP:MainMenuBack
-"На одне меню вище."
 END
 
 GUI:MainMenuMission
@@ -22983,10 +22799,6 @@ END
 
 GUI:RuleBadgeProRules
 "Про-правила"
-END
-
-GUI:RuleBadgeOrigArmies
-"Ориг. армії"
 END
 
 GUI:RoomPlayersTab
@@ -23245,28 +23057,8 @@ GUI:OnlineLossLetter
 "П"
 END
 
-GUI:OnlineHeadResult
-"Результат"
-END
-
 GUI:OnlineHeadMode
 "Режим"
-END
-
-GUI:OnlineHeadOpponent
-"Суперник"
-END
-
-GUI:OnlineHeadMap
-"Карта"
-END
-
-GUI:OnlineHeadChange
-"Зміна"
-END
-
-GUI:OnlineHeadWhen
-"Коли"
 END
 
 GUI:OnlineHeadPlayer
@@ -23293,48 +23085,8 @@ GUI:QMArmyHead
 "Армія"
 END
 
-GUI:QMSearchingFor
-"Час пошуку"
-END
-
-GUI:QMAlsoSearching
-"Також шукають на %ls"
-END
-
-GUI:QMChanceNow
-"Шанс перемоги зараз"
-END
-
 GUI:QMBeatLabel
 "Суперники, яких ви здолали б, разів зі 100"
-END
-
-GUI:QMLegendNow
-"Шукаємо зараз"
-END
-
-GUI:QMLegendNext
-"Наступний крок"
-END
-
-GUI:QMLegendWidest
-"Найширше"
-END
-
-GUI:QMWidensTo
-"Розшириться до %d–%d за %d:%02d"
-END
-
-GUI:QMStopsAt
-"Межа розширення: %d–%d"
-END
-
-GUI:QMLastMatches
-"Останні швидкі ігри"
-END
-
-GUI:QMMatchHead
-"Матч"
 END
 
 GUI:ApocalypseSurvivors
@@ -24693,6 +24445,42 @@ GUI:LobbyEmptyOnline
 "На %ls немає відкритих ігор. Створіть свою."
 END
 
+GUI:LobbySort
+"Порядок"
+END
+
+GUI:LobbyPlayersNow
+"Грають"
+END
+
+GUI:LobbyRooms
+"Кімнати"
+END
+
+GUI:LobbyNoRoomOpen
+"Немає кімнат"
+END
+
+GUI:LobbyOpenRooms
+"Кімнати"
+END
+
+GUI:LobbySeats
+"Місця"
+END
+
+GUI:LobbyCreateRoom
+"Нова кімната"
+END
+
+GUI:LobbyMissionSeats
+"Кооп. · 2 гравці"
+END
+
+GUI:DeathmatchLower
+"Дезматч"
+END
+
 GUI:LobbyEmptyLan
 "У цій мережі ще немає ігор. Створіть свою."
 END
@@ -25229,10 +25017,6 @@ GUI:FriendInviteTitle
 "Запрошення"
 END
 
-GUI:FriendLeaveRoom
-"Вийти з цієї кімнати, щоб приєднатися?"
-END
-
 GUI:FriendError
 "Не вдалося це зробити."
 END
@@ -25465,10 +25249,6 @@ GUI:FactionPickHintTick_Short
 "Клацніть, щоб позначити · Esc: назад"
 END
 
-GUI:OnlineHubTeamLabel
-"Команда"
-END
-
 GUI:OnlineHubFindTeam
 "Знайти команду"
 END
@@ -25481,6 +25261,214 @@ GUI:OnlineHubFindingTeam
 "Пошук команди · %s · %d:%02d"
 END
 
+GUI:PlayTeam
+"Команда"
+END
+
+GUI:PlayTeamSeats
+"2-4 гравці"
+END
+
+GUI:PlayMapsTaken
+"%d із %d"
+END
+
+GUI:PlayFindMatch
+"Знайти матч"
+END
+
+GUI:PlayFinding
+"Пошук матчу"
+END
+
+GUI:PlayFindingTeam
+"Пошук команди"
+END
+
+GUI:ReadyTitle
+"Ваш матч готовий"
+END
+
+GUI:ReadyAccepted
+"Прийняли: %d із 2"
+END
+
+GUI:ReadyWaiting
+"Чекаємо на іншого гравця"
+END
+
+GUI:ReadyDecline
+"Відхилити"
+END
+
+GUI:ReadyAgain
+"Шукати знову"
+END
+
+GUI:ReadyQuality
+"Якість матчу"
+END
+
+GUI:ReadyGood
+"Добра"
+END
+
+GUI:ReadyFair
+"Середня"
+END
+
+GUI:ReadyPoor
+"Слабка"
+END
+
+GUI:ReadyGap
+"Різниця ELO"
+END
+
+GUI:ReadyYourPing
+"Ваш пінг"
+END
+
+GUI:ReadyTheirPing
+"Його пінг"
+END
+
+GUI:ReadySpeed
+"Грати на %s"
+END
+
+GUI:ReadyOtherLeft
+"Інший гравець не був готовий. Пошук триває."
+END
+
+GUI:ReadyMissed
+"Ви не прийняли матч вчасно, пошук завершено."
+END
+
+GUI:Reconnect
+"Повернутися"
+END
+
+GUI:ReconnectLeave
+"Покинути матч"
+END
+
+GUI:ReconnectLoss
+"Зарахують поразку"
+END
+
+GUI:ReconnectKept
+"Рейтинг не зміниться"
+END
+
+GUI:ReconnectLeft
+"На повернення %s"
+END
+
+GUI:ReconnectTheirs
+"Потім поразка"
+END
+
+GUI:ReconnectAsk
+"Покинути матч?"
+END
+
+GUI:ReconnectAskRanked
+"Повернутися після цього не можна. Матч зарахують як поразку."
+END
+
+GUI:ReconnectAskCustom
+"Повернутися після цього не можна. Рейтинг не зміниться."
+END
+
+GUI:ReconnectOtherBuild
+"Матч триває в іншій версії гри"
+END
+
+GUI:ReconnectAskDay
+"Три покинуті матчі за день закривають швидкий матч на 10 хвилин."
+END
+
+GUI:PartyEndsSearch
+"Якщо приєднатися до групи, пошук завершиться. Приєднатися?"
+END
+
+GUI:ChatPartyJoined
+"%s тепер у групі"
+END
+
+GUI:ChatPartyLeft
+"%s більше не в групі"
+END
+
+GUI:RoomWord
+"Кімната"
+END
+
+GUI:RoomLeave
+"Вийти"
+END
+
+GUI:RoomLeaveHost
+"Кімната закриється для всіх, хто в ній."
+END
+
+GUI:RoomLeaveGuest
+"Ви звільните своє місце в цій кімнаті."
+END
+
+GUI:RoomStay
+"Залишитися"
+END
+
+GUI:RoomRemove
+"Прибрати"
+END
+
+GUI:RoomProfile
+"Профіль"
+END
+
+GUI:RoomMessage
+"Повідомлення"
+END
+
+GUI:RoomFindMap
+"Знайти карту"
+END
+
+GUI:RoomHowMany
+"Скільки місць"
+END
+
+GUI:RoomTeams
+"Команди"
+END
+
+GUI:RoomAlone
+"Кожен за себе"
+END
+
+GUI:RoomEmptySeats
+"Порожні місця"
+END
+
+GUI:RoomLeftOpen
+"Лишити порожнім"
+END
+
+GUI:RoomMixedAI
+"Різний ШІ"
+END
+
+GUI:ChatRoomJoined
+"%s тепер у кімнаті"
+END
+
+GUI:ChatRoomLeft
+"%s більше не в кімнаті"
+END
+
 GUI:OnlineHubParty
 "Група"
 END
@@ -25489,12 +25477,76 @@ GUI:OnlineHubLeaveParty
 "Вийти"
 END
 
+GUI:OnlineHubPartyOf
+"Група: %d"
+END
+
+GUI:OnlineHubNextRank
+"%s від %d · ще %d"
+END
+
+GUI:OnlineHubToday
+"Гра дня"
+END
+
+GUI:OnlineHubTodayCounts
+"%d грають · %d відкрито"
+END
+
+GUI:OnlineHubRequests
+"Запити"
+END
+
+GUI:OnlineHubInRoom
+"У кімнаті"
+END
+
+GUI:OnlineHubNoFriends
+"Додайте друга, і звідси ви зможете входити до кімнат одне одного."
+END
+
+GUI:OnlineHubChangeUnit
+"Змінити юніт"
+END
+
+GUI:OnlineHubPickUnit
+"Обрати юніт"
+END
+
+GUI:OnlineHubLastMatch
+"Останній матч"
+END
+
+GUI:OnlineHubBuiltLost
+"%d збудовано · %d втрачено"
+END
+
+GUI:OnlineHubUnitFresh
+"Лік почнеться з наступного матчу."
+END
+
+GUI:OnlineHubUnitDone
+"Готово"
+END
+
 GUI:OnlineHubMissions
 "Місії"
 END
 
-GUI:OnlineMissionSolo
-"Соло"
+GUI:MissionAlone
+"Самостійно"
+END
+
+GUI:MissionCall
+"Покликати друга"
+END
+
+GUI:MissionCalled
+"Запрошено"
+END
+
+GUI:MissionReached
+"На місії %d"
 END
 
 GUI:OnlineMissionCoop
@@ -25510,11 +25562,7 @@ GUI:FriendError_locked_mission
 END
 
 GUI:FriendError_declined
-"Ваш друг не захотів продовжувати."
-END
-
-GUI:CoopContinueAsk
-"Ваш друг хоче продовжити. Граєте далі?"
+"Ваш друг відхилив запрошення."
 END
 
 GUI:GameModeTeamAI
@@ -26153,10 +26201,6 @@ GUI:GameModeDeathmatchFact
 "Очко за кожне вбивство"
 END
 
-GUI:GameModeDeathmatchSeats
-"2-8, БУДЬ-ЯКІ КОМАНДИ"
-END
-
 GUI:DeathmatchTargetLabel
 "Потрібно вбивств"
 END
@@ -26751,4 +26795,876 @@ END
 
 OPTIONTIP:PingOnMyWay
 "Звук сигналу «Уже йду». Якщо вимкнути, позначка й рядок у чаті залишаться."
+END
+
+GUI:OnlineTabPass
+"Бойовий пропуск"
+END
+
+GUI:OnlinePowerSingle
+"Одиночна гра та LAN"
+END
+
+GUI:OnlinePowerSignOut
+"Вийти з акаунта"
+END
+
+GUI:OnlinePowerQuit
+"Вийти з гри"
+END
+
+GUI:SoloTabSaved
+"ЗБЕРЕЖЕННЯ"
+END
+
+GUI:SoloTabLan
+"LAN"
+END
+
+GUI:SoloWorldBuilder
+"World Builder"
+END
+
+GUI:SoloCredits
+"Автори"
+END
+
+GUI:SoloAgainstAI
+"Проти комп'ютера"
+END
+
+GUI:SoloLastGames
+"Останні ігри"
+END
+
+GUI:SoloAllReplays
+"УСІ ПОВТОРИ"
+END
+
+GUI:SoloContinue
+"ПРОДОВЖИТИ"
+END
+
+GUI:SoloMixed
+"Різні"
+END
+
+GUI:SoloOpponents
+"Усі суперники"
+END
+
+GUI:SoloWonOnMap
+"Перемоги на цій карті"
+END
+
+GUI:SoloHowItGoes
+"Як грати"
+END
+
+GUI:SoloAodLives
+"Двадцять життів. Кожен ворог, що прорвався, забирає одне, бос забирає п'ять."
+END
+
+GUI:SoloAodPay
+"Гроші приходять за вбитих на вашій доріжці."
+END
+
+GUI:SoloAodBoss
+"Кожну п'яту хвилю веде бос."
+END
+
+GUI:SoloKothTake
+"Будівлю на пагорбі захопить будь-яка піхота, а знищити її неможливо."
+END
+
+GUI:SoloKothScore
+"Команда, яка її тримає, отримує очко щосекунди."
+END
+
+GUI:SoloKothWin
+"Перемагає той, хто першим набрав потрібний рахунок або веде, коли час вийшов. За нічиєї гра триває."
+END
+
+GUI:SoloForTwo
+"Удвох"
+END
+
+GUI:SoloForTwoWords
+"Відкрийте місію в LAN, і друге місце займе хтось із вашої мережі."
+END
+
+GUI:SoloOpenOnLan
+"ВІДКРИТИ В LAN"
+END
+
+GUI:LanOnNetwork
+"У цій мережі"
+END
+
+GUI:LanInGameOf
+"У грі: %s"
+END
+
+GUI:LanByAddress
+"За адресою"
+END
+
+GUI:LanConnect
+"З'ЄДНАТИСЯ"
+END
+
+GUI:LanHostByAddress
+"СТВОРИТИ ЗА IP"
+END
+
+GUI:SoloSavedGames
+"Збереження"
+END
+
+GUI:SoloSearch
+"Пошук"
+END
+
+GUI:OnlineLevelValue
+"Рівень %d"
+END
+
+GUI:OnlineXpOf
+"%d / %d XP"
+END
+
+GUI:OnlineCardPlace
+"%d-е місце"
+END
+
+GUI:OnlinePassSeason
+"Сезон %d"
+END
+
+GUI:OnlinePassSeasonOver
+"Сезон %d завершено"
+END
+
+SKIN:DustDevil
+"Пиловий диявол"
+END
+
+SKIN:Tiger
+"Тигр"
+END
+
+SKIN:Scrapyard
+"Звалище"
+END
+
+SKIN:Aggressor
+"Агресор"
+END
+
+SKIN:Ivory
+"Слонова кістка"
+END
+
+SKIN:Viper
+"Гадюка"
+END
+
+SKIN:Shark
+"Акула"
+END
+
+SKIN:Ember
+"Жаринка"
+END
+
+SKIN:Warpaint
+"Бойовий розпис"
+END
+
+SKIN:Dragon
+"Дракон"
+END
+
+GUI:OnlineSectionProfile
+"Профіль"
+END
+
+GUI:OnlineSectionStats
+"Статистика"
+END
+
+GUI:OnlineSectionMates
+"Напарники"
+END
+
+GUI:OnlineSectionTrophies
+"Трофеї"
+END
+
+GUI:OnlineTeammates
+"Напарники"
+END
+
+GUI:OnlineMatesTogether
+"Ігор разом"
+END
+
+GUI:OnlineProfileNoGames
+"Ігор ще немає"
+END
+
+GUI:OnlineProfileMatches
+"Попередні матчі"
+END
+
+GUI:OnlineProfileArmies
+"Найкращі армії"
+END
+
+GUI:OnlineProfileGames
+"Ігор: %d"
+END
+
+GUI:OnlineProfileStreak
+"Серія: %d"
+END
+
+GUI:OnlineProfileLastTwenty
+"Останні 20 ігор"
+END
+
+GUI:OnlineProfileTries
+"Спроб: %d"
+END
+
+GUI:OnlineProfileNotTried
+"Не пробував"
+END
+
+GUI:OnlineProfileEveryArmy
+"Перемога кожною армією"
+END
+
+GUI:OnlineProfileNext
+"Наступна"
+END
+
+GUI:OnlineProfileArmiesWon
+"Армій: %d з 12"
+END
+
+GUI:OnlineProfileBadges
+"Значки"
+END
+
+GUI:OnlineProfileWinStreak
+"Серія перемог"
+END
+
+GUI:OnlineProfileBest
+"Рекорд: %d"
+END
+
+GUI:OnlineProfileMostBuilt
+"Найчастіше"
+END
+
+GUI:OnlineProfileMessage
+"Написати"
+END
+
+GUI:OnlinePassNextSkin
+"Наступний скін"
+END
+
+GUI:OnlinePassToGo
+"Ще рівнів: %d"
+END
+
+GUI:OnlinePassDaysLeft
+"Лишилося днів: %d"
+END
+
+GUI:OnlinePassSkinsTaken
+"Отримані"
+END
+
+GUI:OnlineArmiesLabel
+"Армії"
+END
+
+GUI:OnlineCornerEconomy
+"Економіка"
+END
+
+GUI:OnlineCornerEconomyOf
+"$%s / хв"
+END
+
+GUI:OnlineCornerArmy
+"Армія"
+END
+
+GUI:OnlineCornerArmyOf
+"%s підрозділу / хв"
+END
+
+GUI:OnlineCornerSiege
+"Облога"
+END
+
+GUI:OnlineCornerSiegeOf
+"%s будівлі / гра"
+END
+
+GUI:OnlineCornerDefence
+"Оборона"
+END
+
+GUI:OnlineCornerDefenceOf
+"%s вціліло"
+END
+
+GUI:OnlineCornerFighting
+"Бій"
+END
+
+GUI:OnlineCornerFightingOf
+"%s вбито / втрата"
+END
+
+GUI:OnlineCornersAgainst
+"проти всіх"
+END
+
+GUI:OnlineSupporterIron
+"Залізний прихильник"
+END
+
+GUI:OnlineSupporterBronze
+"Бронзовий прихильник"
+END
+
+GUI:OnlineSupporterSilver
+"Срібний прихильник"
+END
+
+GUI:OnlineSupporterGold
+"Золотий прихильник"
+END
+
+GUI:OnlineSupporterEmerald
+"Смарагдовий прихильник"
+END
+
+GUI:OnlineSupporterReforged
+"Прихильник Reforged"
+END
+
+GUI:OnlineBadgeHunter
+"Ловець багів"
+END
+
+GUI:OnlineBadgeThanks
+"Особлива подяка"
+END
+
+GUI:OnlineTrophyWins
+"Перемог: %d"
+END
+
+GUI:OnlineTrophyStreak
+"%d поспіль"
+END
+
+GUI:OnlineStatsAll
+"Усі"
+END
+
+GUI:OnlineStatsRanked
+"Рейтинг"
+END
+
+GUI:OnlineStatsPlayedAs
+"Своя"
+END
+
+GUI:OnlineStatsAgainst
+"Проти"
+END
+
+GUI:OnlineStatsWhen
+"Коли"
+END
+
+GUI:OnlineNameChange
+"Змінити ім'я"
+END
+
+GUI:OnlineNameTagStays
+"Ваш тег залишиться %s."
+END
+
+GUI:OnlineNameBad
+"Ім'я не підходить. Від 2 до 16 літер або цифр."
+END
+
+GUI:OnlineNameThrottled
+"Надто часто. Спробуйте пізніше."
+END
+
+GUI:OnlineNameLocked
+"Це ім'я заблоковано."
+END
+
+GUI:OnlineNameLater
+"Не в кімнаті, не в пошуку і не в матчі."
+END
+
+GUI:OnlinePassToGoOne
+"Ще 1 рівень"
+END
+
+GUI:OnlinePassDaysLeftOne
+"Лишився 1 день"
+END
+
+GUI:OnlineTrophyWinsOne
+"Перемог: 1"
+END
+
+GUI:OnlineProfileTriesOne
+"Спроб: 1"
+END
+
+GUI:OnlinePassNextAt
+"Ще %d XP до рівня %d"
+END
+
+GUI:OnlinePassHowXp
+"За що дають XP"
+END
+
+GUI:OnlinePassMinute
+"за хвилину з гравцями"
+END
+
+GUI:OnlinePassMinuteIn
+"Швидка гра, свої ігри"
+END
+
+GUI:OnlinePassBotMinute
+"за хвилину проти ШІ"
+END
+
+GUI:OnlinePassBotMinuteIn
+"Командою або наодинці"
+END
+
+GUI:OnlinePassForWin
+"за перемогу"
+END
+
+GUI:OnlinePassForFirstWin
+"за першу перемогу дня"
+END
+
+GUI:OnlinePassLevels
+"Рівні %d - %d"
+END
+
+GUI:OnlinePassTaken
+"Отримано"
+END
+
+GUI:OnlinePassXpToGo
+"ще %d XP"
+END
+
+GUI:OnlinePassProfileXp
+"XP профілю"
+END
+
+GUI:OnlinePassRare
+"Рідкісний"
+END
+
+GUI:OnlineXpEarned
+"Отримано XP"
+END
+
+GUI:OnlineXpMinutes
+"Зіграно хвилин: %d"
+END
+
+GUI:OnlineXpWin
+"Перемога"
+END
+
+GUI:OnlineXpFirstWin
+"Перша перемога дня"
+END
+
+GUI:OnlineProfileLevel
+"Рівень профілю"
+END
+
+GUI:OnlineLevelUp
+"Рівень %d → %d"
+END
+
+GUI:OnlineXpNewSkin
+"Новий скін"
+END
+
+GUI:OnlineSectionClan
+"Клан"
+END
+
+GUI:OnlineClanLeader
+"Лідер"
+END
+
+GUI:OnlineClanOfficer
+"Офіцер"
+END
+
+GUI:OnlineClanMember
+"Учасник"
+END
+
+GUI:OnlineClanFounded
+"Засновано %s"
+END
+
+GUI:OnlineClanMembers
+"Учасники"
+END
+
+GUI:OnlineClanElo
+"Середній ELO"
+END
+
+GUI:OnlineClanElo_Phone
+"ELO"
+END
+
+GUI:OnlineClanInvite_Phone
+"Кликати"
+END
+
+GUI:OnlineClanManage_Phone
+"Керування"
+END
+
+GUI:OnlineClanLeave_Phone
+"Вийти"
+END
+
+GUI:OnlineClanMembers_Phone
+"Гравці"
+END
+
+GUI:OnlineClanWithdraw_Phone
+"Скасувати"
+END
+
+GUI:OnlineSectionMates_Phone
+"Команда"
+END
+
+GUI:OnlineSectionStats_Phone
+"Цифри"
+END
+
+GUI:OnlineSectionTrophies_Phone
+"Трофеї"
+END
+
+GUI:OnlineOpponentLabel_Phone
+"Ворог"
+END
+
+GUI:OnlineLadderWins_Phone
+"Виграш"
+END
+
+GUI:OnlineGamesLabel_Phone
+"Ігри"
+END
+
+GUI:OnlineWinRateLabel_Phone
+"Частка"
+END
+
+GUI:ScoreLength_Phone
+"Час"
+END
+
+GUI:OnlineStatsWhen_Phone
+"Дата"
+END
+
+GUI:SummaryUnits_Phone
+"Війська"
+END
+
+GUI:OnlineHubBuiltLost_Phone
+"+%d · -%d"
+END
+
+GUI:OnlineProfileStreak_Phone
+"Серія: %d"
+END
+
+GUI:OnlinePassToGo_Phone
+"Ще %d"
+END
+
+GUI:OnlinePassNextAt_Phone
+"%d XP · рівень %d"
+END
+
+GUI:OnlinePassDaysLeft_Phone
+"Ще %d дн."
+END
+
+GUI:OnlinePassSkinsTaken_Phone
+"Скіни"
+END
+
+GUI:OnlinePassNextSkin_Phone
+"Далі"
+END
+
+GUI:OnlinePassMinuteIn_Phone
+"Швидка гра, свої ігри"
+END
+
+GUI:OnlinePassForFirstWin_Phone
+"за першу перемогу дня"
+END
+
+GUI:FriendInvite_Phone
+"Клич"
+END
+
+GUI:AddFriend_Phone
+"Додати"
+END
+
+GUI:OnlineHubInRoom_Phone
+"У кімнаті"
+END
+
+GUI:OnlineHubAgoMinutes_Phone
+"%d хв"
+END
+
+GUI:OnlineHubAgoHours_Phone
+"%d год"
+END
+
+GUI:OnlineHubYday_Phone
+"Учора"
+END
+
+GUI:OnlineHubAgoDays_Phone
+"%d дн."
+END
+
+GUI:OnlineClanInvite
+"Кликати в клан"
+END
+
+GUI:OnlineClanManage
+"Керування"
+END
+
+GUI:OnlineClanLeave
+"Вийти з клану"
+END
+
+GUI:OnlineClanRole
+"Роль"
+END
+
+GUI:OnlineClanLevel
+"Рівень"
+END
+
+GUI:OnlineClanJoinedOn
+"Вступ"
+END
+
+GUI:OnlineClanSeen
+"Був у мережі"
+END
+
+GUI:OnlineClanStatus
+"Статус"
+END
+
+GUI:OnlineClanPromote
+"В офіцери"
+END
+
+GUI:OnlineClanDemote
+"В учасники"
+END
+
+GUI:OnlineClanHandOver
+"Передати клан"
+END
+
+GUI:OnlineClanRemove
+"Вилучити"
+END
+
+GUI:OnlineClanToParty
+"До групи"
+END
+
+GUI:OnlineClanDisband
+"Розпустити клан"
+END
+
+GUI:OnlineClanFound
+"Створити клан"
+END
+
+GUI:OnlineClanFoundKey
+"Створити"
+END
+
+GUI:OnlineClanName
+"Назва"
+END
+
+GUI:OnlineClanTag
+"Тег"
+END
+
+GUI:OnlineClanPreview
+"Який вигляд"
+END
+
+GUI:OnlineClanTagFree
+"Вільний"
+END
+
+GUI:OnlineClanTagTaken
+"Зайнятий"
+END
+
+GUI:OnlineClanInvitations
+"Запрошення"
+END
+
+GUI:OnlineClanNoInvitations
+"Запрошень немає"
+END
+
+GUI:OnlineClanInvitedBy
+"Від"
+END
+
+GUI:OnlineClanSent
+"Надіслані запрошення"
+END
+
+GUI:OnlineClanWithdraw
+"Відкликати"
+END
+
+GUI:OnlineClanFriends
+"Друзі без клану"
+END
+
+GUI:OnlineClanHeir
+"Новий лідер"
+END
+
+GUI:OnlineClanYouOfficer
+"Ви станете офіцером"
+END
+
+GUI:OnlineClanLosing
+"Без клану залишиться: %d"
+END
+
+GUI:OnlineClanLosingOne
+"Без клану залишиться: 1"
+END
+
+GUI:OnlineClanTagHeld
+"Тег закрито на %d днів"
+END
+
+GUI:ChatClanJoined
+"%s тепер у клані"
+END
+
+GUI:ChatClanLeft
+"%s більше не в клані"
+END
+
+GUI:OnlineClanHello
+"привіт"
+END
+
+GUI:OnlineClanNone
+"Без клану"
+END
+
+GUI:OnlineClanFull
+"Клан заповнений."
+END
+
+GUI:OnlineClanNameBad
+"Назва не підходить. Від 3 до 24 літер або цифр."
+END
+
+GUI:OnlineClanNameTaken
+"Клан із такою назвою вже є."
+END
+
+GUI:OnlineClanTagBad
+"Цей тег використати не можна."
+END
+
+GUI:OnlineClanTagHeldBy
+"Цей тег зайнятий."
+END
+
+GUI:OnlineClanInOne
+"Уже в клані."
+END
+
+GUI:OnlineClanInvited
+"Уже запрошено."
+END
+
+GUI:OnlineClanTooMany
+"Забагато запрошень."
+END
+
+GUI:OnlineClanAmbiguous
+"Гравців із таким іменем кілька. Додайте тег."
+END
+
+GUI:OnlineClanTooSoon
+"Поки що не можна. Лишилося днів: %d."
+END
+
+GUI:OnlineClanTooSoonOne
+"Поки що не можна. Лишився 1 день."
+END
+
+GUI:OnlineMonths
+"січ лют бер кві тра чер лип сер вер жов лис гру"
+END
+
+GUI:OnlineNameUnavailable
+"Сервер не відповів. Спробуйте ще раз."
 END

@@ -8909,10 +8909,6 @@ TOOLTIP:StagingPlayerInfo
 "\n Регион: %ls \n Пинг: %d мс \n %d побед/%d поражений \n %d разрывов связи \n Любимая армия: %ls"
 END
 
-TOOLTIP:OnlineStagingPlayerInfo
-"\n Пинг: %d мс \n %d побед/%d поражений \n %d разрывов связи \n Любимая армия: %ls"
-END
-
 TOOLTIP:OnlinePlayerInfo
 "\n Побед: %d / поражений: %d"
 END
@@ -12698,7 +12694,7 @@ OBJECT:TrainLoading
 END
 
 MAP:MD_USA01Title
-"Космодром Байконур, южный Казахстан \n «Операция «Глобальная безопасность»»"
+"Космодром Байконур, южный Казахстан \n 'Операция «Глобальная безопасность»'"
 END
 
 MAP:MD_USA01CINELocation02
@@ -12718,7 +12714,7 @@ MAP:USAX02MissionINtro
 END
 
 MAP:USAX02MissionStart
-"Бербера, Сомали \n «Операция «Рука помощи»»"
+"Бербера, Сомали \n 'Операция «Рука помощи»'"
 END
 
 MAP:USAX02NavyHint
@@ -12814,11 +12810,11 @@ MAP:USA03xMapName
 END
 
 MAP:USA03xOpen
-"Гора Эльбрус, Грузия \n «Операция «Снегопад»»"
+"Гора Эльбрус, Грузия \n 'Операция «Снегопад»'"
 END
 
 MAP:USA03xOpenAlt
-"Гора Эльбрус, Россия \n «Операция «Снегопад»»"
+"Гора Эльбрус, Россия \n 'Операция «Снегопад»'"
 END
 
 MAP:USA03xObjective02
@@ -18169,28 +18165,16 @@ GUI:OnlineRejoinElapsed
 "Идёт %d:%02d"
 END
 
-GUI:OnlineRejoinPlaying
-"В игре"
-END
-
 GUI:OnlineRejoinAway
-"Отключён"
-END
-
-GUI:OnlineRejoin
-"Вернуться"
+"Не в сети"
 END
 
 GUI:OnlineRejoinWaiting
 "Запрос к серверу..."
 END
 
-GUI:OnlineRejoinRefusedCrc
-"Матч начат на другой версии игры, с этой в него не вернуться."
-END
-
 GUI:OnlineRejoinRefusedRelay
-"Соединение с ретранслятором ещё не готово. Попробуй через пару секунд."
+"Соединение ещё не готово. Попробуй через пару секунд."
 END
 
 GUI:OnlineRejoinRefused
@@ -19794,11 +19778,11 @@ GUI:GameModeClassicFact
 END
 
 GUI:GameModeDirectStrikeFact
-"До 6 игроков"
+"Соберите волну, она пойдёт в бой"
 END
 
 GUI:GameModeApocalypseFact
-"До 4, кооп."
+"Держите стены против мертвецов"
 END
 
 GUI:GameSpeed_Short
@@ -20329,36 +20313,8 @@ GUI:OnlineHubAgoMinutes
 "%d мин назад"
 END
 
-GUI:OnlineHubBrowse
-"СПИСОК ИГР"
-END
-
-GUI:OnlineHubCustomLead
-"Без рейтинга · 2-8"
-END
-
-GUI:OnlineHubCustomTitle
-"Свои игры"
-END
-
-GUI:OnlineHubFindMatch
-"НАЙТИ МАТЧ"
-END
-
-GUI:OnlineHubFrom
-"С %ls"
-END
-
 GUI:OnlineHubInQueue
 "В очереди"
-END
-
-GUI:OnlineHubMatchAI
-"против ИИ"
-END
-
-GUI:OnlineHubMyCard
-"МОЯ КАРТОЧКА"
 END
 
 GUI:OnlineHubPlay
@@ -20377,28 +20333,8 @@ GUI:OnlineHubRankedGames
 "%d из %d игр"
 END
 
-GUI:OnlineHubRecent
-"Последние матчи"
-END
-
-GUI:OnlineHubRecentNoAnswer
-"Сервер не прислал историю матчей."
-END
-
-GUI:OnlineHubRecentNone
-"Пока нет ни быстрых игр, ни игр против ИИ."
-END
-
-GUI:OnlineHubRecord
-"П–П"
-END
-
 GUI:OnlineHubSignOut
 "ВЫЙТИ"
-END
-
-GUI:OnlineHubVsAILead
-"Без рейтинга"
 END
 
 GUI:OnlineHubVsAITitle
@@ -20985,10 +20921,6 @@ GUI:PlayerMapDiffers
 "Игра %ls построила %ls не так, как ваша. Матч не начнётся, пока у вас обоих не будет одна версия."
 END
 
-GUI:QMAll
-"ВСЕ"
-END
-
 GUI:QMAnOpponent
 "неизвестный игрок"
 END
@@ -21005,14 +20937,6 @@ GUI:QMLocked
 "Быстрая игра закрыта на %d:%02d"
 END
 
-GUI:QMNoGeneral
-"Без генерала"
-END
-
-GUI:QMNone
-"НИ ОДНОЙ"
-END
-
 GUI:QMOpponentLeft
 "Соперник вышел до начала матча. Вы снова в очереди."
 END
@@ -21027,14 +20951,6 @@ END
 
 GUI:QMRefused
 "Сервер не поставил вас в очередь. Попробуйте через минуту."
-END
-
-GUI:QMSearch
-"ПОИСК"
-END
-
-GUI:QMSearching
-"Поиск соперника"
 END
 
 GUI:QMSpeedAccepted
@@ -21061,10 +20977,6 @@ GUI:QMStartsBanner
 "МАТЧ ЧЕРЕЗ %d"
 END
 
-GUI:QMStop
-"СТОП"
-END
-
 GUI:QMVs
 "VS"
 END
@@ -21079,10 +20991,6 @@ END
 
 GUI:QMYou
 "Вы"
-END
-
-GUI:QMYourPicks
-"Ваш выбор"
 END
 
 GUI:RandomMapAnyTemplate
@@ -21639,10 +21547,6 @@ END
 
 GUI:Mods
 "МОДЫ"
-END
-
-TOOLTIP:Mods
-"Direct Strike и Apocalypse."
 END
 
 TOOLTIP:Handicap
@@ -22657,96 +22561,8 @@ GUI:LaneFrontTip
 "Фронт: наш натиск синий, их красный"
 END
 
-TOOLTIP:MainMenuSolo
-"Кампании, Испытание генералов и схватка с компьютером."
-END
-
-TOOLTIP:MainMenuMulti
-"Создать игру в локальной сети или войти в неё."
-END
-
 TOOLTIP:MainMenuMultiLocked
 "Обновите игру, чтобы играть по сети."
-END
-
-TOOLTIP:MainMenuOnline
-"Быстрая игра, свои комнаты и рейтинг."
-END
-
-TOOLTIP:MainMenuLoad
-"Продолжить сохранённую игру или посмотреть повтор."
-END
-
-TOOLTIP:MainMenuOptions
-"Экран, звук, управление, клавиши и язык."
-END
-
-TOOLTIP:MainMenuCredits
-"Те, кто создал игру и это издание."
-END
-
-TOOLTIP:MainMenuExit
-"Закрыть игру."
-END
-
-TOOLTIP:MainMenuUSA
-"Кампания США с любой миссии."
-END
-
-TOOLTIP:MainMenuGLA
-"Кампания ГЛА с любой миссии."
-END
-
-TOOLTIP:MainMenuChina
-"Кампания Китая с любой миссии."
-END
-
-TOOLTIP:MainMenuChallenge
-"Победите остальных генералов одного за другим."
-END
-
-TOOLTIP:MainMenuSkirmish
-"Матч против компьютера на любой карте и по вашим правилам."
-END
-
-TOOLTIP:MainMenuMods
-"Direct Strike или Apocalypse против компьютера."
-END
-
-TOOLTIP:MainMenuLoadGame
-"Продолжить с сохранения."
-END
-
-TOOLTIP:MainMenuReplay
-"Посмотреть записанный матч."
-END
-
-TOOLTIP:MainMenuGenerals
-"Оригинальная кампания 2003 года."
-END
-
-TOOLTIP:MainMenuZH
-"Кампания Zero Hour."
-END
-
-TOOLTIP:MainMenuMission
-"Начать кампанию с этой миссии."
-END
-
-TOOLTIP:MainMenuEasy
-"Враг послабее, чтобы освоить миссию."
-END
-
-TOOLTIP:MainMenuMedium
-"Миссия такая, какой её задумали."
-END
-
-TOOLTIP:MainMenuHard
-"Враг сильнее, и юнитов у него больше."
-END
-
-TOOLTIP:MainMenuBack
-"На уровень выше."
 END
 
 GUI:MainMenuMission
@@ -22983,10 +22799,6 @@ END
 
 GUI:RuleBadgeProRules
 "Про-правила"
-END
-
-GUI:RuleBadgeOrigArmies
-"Базовые армии"
 END
 
 GUI:RoomPlayersTab
@@ -23245,28 +23057,8 @@ GUI:OnlineLossLetter
 "П"
 END
 
-GUI:OnlineHeadResult
-"Результат"
-END
-
 GUI:OnlineHeadMode
 "Режим"
-END
-
-GUI:OnlineHeadOpponent
-"Соперник"
-END
-
-GUI:OnlineHeadMap
-"Карта"
-END
-
-GUI:OnlineHeadChange
-"Изменение"
-END
-
-GUI:OnlineHeadWhen
-"Когда"
 END
 
 GUI:OnlineHeadPlayer
@@ -23293,48 +23085,8 @@ GUI:QMArmyHead
 "Армия"
 END
 
-GUI:QMSearchingFor
-"Поиск идёт"
-END
-
-GUI:QMAlsoSearching
-"Ещё ищут на %ls"
-END
-
-GUI:QMChanceNow
-"Шанс победы сейчас"
-END
-
 GUI:QMBeatLabel
 "Ваши победы над соперником, раз из 100"
-END
-
-GUI:QMLegendNow
-"Поиск сейчас"
-END
-
-GUI:QMLegendNext
-"Следующий шаг"
-END
-
-GUI:QMLegendWidest
-"Самый широкий"
-END
-
-GUI:QMWidensTo
-"Расширится до %d–%d через %d:%02d"
-END
-
-GUI:QMStopsAt
-"Предел расширения: %d–%d"
-END
-
-GUI:QMLastMatches
-"Последние быстрые игры"
-END
-
-GUI:QMMatchHead
-"Матч"
 END
 
 GUI:ApocalypseSurvivors
@@ -24693,6 +24445,42 @@ GUI:LobbyEmptyOnline
 "На %ls нет открытых игр. Создайте свою."
 END
 
+GUI:LobbySort
+"Порядок"
+END
+
+GUI:LobbyPlayersNow
+"Играют"
+END
+
+GUI:LobbyRooms
+"Комнаты"
+END
+
+GUI:LobbyNoRoomOpen
+"Нет комнат"
+END
+
+GUI:LobbyOpenRooms
+"Комнаты"
+END
+
+GUI:LobbySeats
+"Места"
+END
+
+GUI:LobbyCreateRoom
+"Создать комнату"
+END
+
+GUI:LobbyMissionSeats
+"Кооп. · 2 игрока"
+END
+
+GUI:DeathmatchLower
+"Дезматч"
+END
+
 GUI:LobbyEmptyLan
 "В этой сети пока нет игр. Создайте свою."
 END
@@ -25229,10 +25017,6 @@ GUI:FriendInviteTitle
 "Приглашение"
 END
 
-GUI:FriendLeaveRoom
-"Выйти из этой комнаты, чтобы присоединиться?"
-END
-
 GUI:FriendError
 "Не получилось."
 END
@@ -25465,10 +25249,6 @@ GUI:FactionPickHintTick_Short
 "Щелчок: отметить · Esc: назад"
 END
 
-GUI:OnlineHubTeamLabel
-"Команда"
-END
-
 GUI:OnlineHubFindTeam
 "Найти команду"
 END
@@ -25481,6 +25261,214 @@ GUI:OnlineHubFindingTeam
 "Поиск команды · %s · %d:%02d"
 END
 
+GUI:PlayTeam
+"Команда"
+END
+
+GUI:PlayTeamSeats
+"2-4 игрока"
+END
+
+GUI:PlayMapsTaken
+"%d из %d"
+END
+
+GUI:PlayFindMatch
+"Найти матч"
+END
+
+GUI:PlayFinding
+"Поиск матча"
+END
+
+GUI:PlayFindingTeam
+"Поиск команды"
+END
+
+GUI:ReadyTitle
+"Ваш матч готов"
+END
+
+GUI:ReadyAccepted
+"Приняли: %d из 2"
+END
+
+GUI:ReadyWaiting
+"Ждём другого игрока"
+END
+
+GUI:ReadyDecline
+"Отклонить"
+END
+
+GUI:ReadyAgain
+"Искать снова"
+END
+
+GUI:ReadyQuality
+"Качество матча"
+END
+
+GUI:ReadyGood
+"Хорошее"
+END
+
+GUI:ReadyFair
+"Среднее"
+END
+
+GUI:ReadyPoor
+"Слабое"
+END
+
+GUI:ReadyGap
+"Разница ELO"
+END
+
+GUI:ReadyYourPing
+"Ваш пинг"
+END
+
+GUI:ReadyTheirPing
+"Его пинг"
+END
+
+GUI:ReadySpeed
+"Играть на %s"
+END
+
+GUI:ReadyOtherLeft
+"Другой игрок не был готов. Поиск продолжается."
+END
+
+GUI:ReadyMissed
+"Вы не приняли матч вовремя, поиск окончен."
+END
+
+GUI:Reconnect
+"Вернуться"
+END
+
+GUI:ReconnectLeave
+"Покинуть матч"
+END
+
+GUI:ReconnectLoss
+"Засчитают поражение"
+END
+
+GUI:ReconnectKept
+"Рейтинг не изменится"
+END
+
+GUI:ReconnectLeft
+"На возврат %s"
+END
+
+GUI:ReconnectTheirs
+"Потом поражение"
+END
+
+GUI:ReconnectAsk
+"Покинуть матч?"
+END
+
+GUI:ReconnectAskRanked
+"Вернуться после этого нельзя. Матч засчитают как поражение."
+END
+
+GUI:ReconnectAskCustom
+"Вернуться после этого нельзя. Рейтинг не изменится."
+END
+
+GUI:ReconnectOtherBuild
+"Матч идёт в другой версии игры"
+END
+
+GUI:ReconnectAskDay
+"Три покинутых матча за день закрывают быстрый матч на 10 минут."
+END
+
+GUI:PartyEndsSearch
+"Если вступить в группу, поиск закончится. Вступить?"
+END
+
+GUI:ChatPartyJoined
+"%s теперь в группе"
+END
+
+GUI:ChatPartyLeft
+"%s больше не в группе"
+END
+
+GUI:RoomWord
+"Комната"
+END
+
+GUI:RoomLeave
+"Выйти"
+END
+
+GUI:RoomLeaveHost
+"Комната закроется для всех, кто в ней."
+END
+
+GUI:RoomLeaveGuest
+"Вы освободите своё место в этой комнате."
+END
+
+GUI:RoomStay
+"Остаться"
+END
+
+GUI:RoomRemove
+"Убрать"
+END
+
+GUI:RoomProfile
+"Профиль"
+END
+
+GUI:RoomMessage
+"Сообщение"
+END
+
+GUI:RoomFindMap
+"Найти карту"
+END
+
+GUI:RoomHowMany
+"Сколько мест"
+END
+
+GUI:RoomTeams
+"Команды"
+END
+
+GUI:RoomAlone
+"Каждый за себя"
+END
+
+GUI:RoomEmptySeats
+"Пустые места"
+END
+
+GUI:RoomLeftOpen
+"Оставить пустым"
+END
+
+GUI:RoomMixedAI
+"Разный ИИ"
+END
+
+GUI:ChatRoomJoined
+"%s теперь в комнате"
+END
+
+GUI:ChatRoomLeft
+"%s больше не в комнате"
+END
+
 GUI:OnlineHubParty
 "Группа"
 END
@@ -25489,12 +25477,76 @@ GUI:OnlineHubLeaveParty
 "Выйти"
 END
 
+GUI:OnlineHubPartyOf
+"Группа: %d"
+END
+
+GUI:OnlineHubNextRank
+"%s с %d · ещё %d"
+END
+
+GUI:OnlineHubToday
+"Игра дня"
+END
+
+GUI:OnlineHubTodayCounts
+"%d играют · %d открыто"
+END
+
+GUI:OnlineHubRequests
+"Заявки"
+END
+
+GUI:OnlineHubInRoom
+"В комнате"
+END
+
+GUI:OnlineHubNoFriends
+"Добавьте друга, и отсюда вы сможете входить в комнаты друг друга."
+END
+
+GUI:OnlineHubChangeUnit
+"Сменить юнит"
+END
+
+GUI:OnlineHubPickUnit
+"Выбрать юнит"
+END
+
+GUI:OnlineHubLastMatch
+"Последний матч"
+END
+
+GUI:OnlineHubBuiltLost
+"%d построено · %d потеряно"
+END
+
+GUI:OnlineHubUnitFresh
+"Счёт начнётся со следующего матча."
+END
+
+GUI:OnlineHubUnitDone
+"Готово"
+END
+
 GUI:OnlineHubMissions
 "Миссии"
 END
 
-GUI:OnlineMissionSolo
-"Соло"
+GUI:MissionAlone
+"В одиночку"
+END
+
+GUI:MissionCall
+"Позвать друга"
+END
+
+GUI:MissionCalled
+"Приглашён"
+END
+
+GUI:MissionReached
+"На миссии %d"
 END
 
 GUI:OnlineMissionCoop
@@ -25510,11 +25562,7 @@ GUI:FriendError_locked_mission
 END
 
 GUI:FriendError_declined
-"Ваш друг не захотел продолжать."
-END
-
-GUI:CoopContinueAsk
-"Ваш друг хочет продолжить. Продолжаем?"
+"Ваш друг отклонил приглашение."
 END
 
 GUI:GameModeTeamAI
@@ -26153,10 +26201,6 @@ GUI:GameModeDeathmatchFact
 "Очко за каждое убийство"
 END
 
-GUI:GameModeDeathmatchSeats
-"ОТ 2 ДО 8, ЛЮБЫЕ КОМАНДЫ"
-END
-
 GUI:DeathmatchTargetLabel
 "Убийств до победы"
 END
@@ -26751,4 +26795,876 @@ END
 
 OPTIONTIP:PingOnMyWay
 "Звук сигнала «Уже иду». Если выключить, метка и строка в чате останутся."
+END
+
+GUI:OnlineTabPass
+"Боевой пропуск"
+END
+
+GUI:OnlinePowerSingle
+"Одиночная игра и LAN"
+END
+
+GUI:OnlinePowerSignOut
+"Выйти из аккаунта"
+END
+
+GUI:OnlinePowerQuit
+"Выйти из игры"
+END
+
+GUI:SoloTabSaved
+"СОХРАНЕНИЯ"
+END
+
+GUI:SoloTabLan
+"LAN"
+END
+
+GUI:SoloWorldBuilder
+"World Builder"
+END
+
+GUI:SoloCredits
+"Авторы"
+END
+
+GUI:SoloAgainstAI
+"Против компьютера"
+END
+
+GUI:SoloLastGames
+"Последние игры"
+END
+
+GUI:SoloAllReplays
+"ВСЕ ПОВТОРЫ"
+END
+
+GUI:SoloContinue
+"ПРОДОЛЖИТЬ"
+END
+
+GUI:SoloMixed
+"Разные"
+END
+
+GUI:SoloOpponents
+"Все противники"
+END
+
+GUI:SoloWonOnMap
+"Победы на этой карте"
+END
+
+GUI:SoloHowItGoes
+"Как играть"
+END
+
+GUI:SoloAodLives
+"Двадцать жизней. Каждый прорвавшийся враг отнимает одну, босс отнимает пять."
+END
+
+GUI:SoloAodPay
+"Деньги приходят за убитых на вашей дорожке."
+END
+
+GUI:SoloAodBoss
+"Каждую пятую волну ведёт босс."
+END
+
+GUI:SoloKothTake
+"Здание на холме захватит любая пехота, а уничтожить его нельзя."
+END
+
+GUI:SoloKothScore
+"Команда, которая его держит, получает очко каждую секунду."
+END
+
+GUI:SoloKothWin
+"Побеждает тот, кто первым набрал нужный счёт или ведёт, когда время вышло. При ничьей игра идёт дальше."
+END
+
+GUI:SoloForTwo
+"Вдвоём"
+END
+
+GUI:SoloForTwoWords
+"Откройте миссию в LAN, и второе место займёт кто-нибудь из вашей сети."
+END
+
+GUI:SoloOpenOnLan
+"ОТКРЫТЬ В LAN"
+END
+
+GUI:LanOnNetwork
+"В этой сети"
+END
+
+GUI:LanInGameOf
+"В игре: %s"
+END
+
+GUI:LanByAddress
+"По адресу"
+END
+
+GUI:LanConnect
+"ПОДКЛЮЧИТЬСЯ"
+END
+
+GUI:LanHostByAddress
+"СОЗДАТЬ ПО IP"
+END
+
+GUI:SoloSavedGames
+"Сохранения"
+END
+
+GUI:SoloSearch
+"Поиск"
+END
+
+GUI:OnlineLevelValue
+"Уровень %d"
+END
+
+GUI:OnlineXpOf
+"%d / %d XP"
+END
+
+GUI:OnlineCardPlace
+"%d-е место"
+END
+
+GUI:OnlinePassSeason
+"Сезон %d"
+END
+
+GUI:OnlinePassSeasonOver
+"Сезон %d окончен"
+END
+
+SKIN:DustDevil
+"Пыльный дьявол"
+END
+
+SKIN:Tiger
+"Тигр"
+END
+
+SKIN:Scrapyard
+"Свалка"
+END
+
+SKIN:Aggressor
+"Агрессор"
+END
+
+SKIN:Ivory
+"Слоновая кость"
+END
+
+SKIN:Viper
+"Гадюка"
+END
+
+SKIN:Shark
+"Акула"
+END
+
+SKIN:Ember
+"Уголёк"
+END
+
+SKIN:Warpaint
+"Боевая раскраска"
+END
+
+SKIN:Dragon
+"Дракон"
+END
+
+GUI:OnlineSectionProfile
+"Профиль"
+END
+
+GUI:OnlineSectionStats
+"Статистика"
+END
+
+GUI:OnlineSectionMates
+"Напарники"
+END
+
+GUI:OnlineSectionTrophies
+"Трофеи"
+END
+
+GUI:OnlineTeammates
+"Напарники"
+END
+
+GUI:OnlineMatesTogether
+"Игр вместе"
+END
+
+GUI:OnlineProfileNoGames
+"Игр пока нет"
+END
+
+GUI:OnlineProfileMatches
+"Прошлые матчи"
+END
+
+GUI:OnlineProfileArmies
+"Лучшие армии"
+END
+
+GUI:OnlineProfileGames
+"Игр: %d"
+END
+
+GUI:OnlineProfileStreak
+"Серия: %d"
+END
+
+GUI:OnlineProfileLastTwenty
+"Последние 20 игр"
+END
+
+GUI:OnlineProfileTries
+"Попыток: %d"
+END
+
+GUI:OnlineProfileNotTried
+"Не пробовал"
+END
+
+GUI:OnlineProfileEveryArmy
+"Победа каждой армией"
+END
+
+GUI:OnlineProfileNext
+"Следующая"
+END
+
+GUI:OnlineProfileArmiesWon
+"Армий: %d из 12"
+END
+
+GUI:OnlineProfileBadges
+"Значки"
+END
+
+GUI:OnlineProfileWinStreak
+"Серия побед"
+END
+
+GUI:OnlineProfileBest
+"Рекорд: %d"
+END
+
+GUI:OnlineProfileMostBuilt
+"Чаще всего"
+END
+
+GUI:OnlineProfileMessage
+"Написать"
+END
+
+GUI:OnlinePassNextSkin
+"Следующий скин"
+END
+
+GUI:OnlinePassToGo
+"Ещё уровней: %d"
+END
+
+GUI:OnlinePassDaysLeft
+"Осталось дней: %d"
+END
+
+GUI:OnlinePassSkinsTaken
+"Полученные"
+END
+
+GUI:OnlineArmiesLabel
+"Армии"
+END
+
+GUI:OnlineCornerEconomy
+"Экономика"
+END
+
+GUI:OnlineCornerEconomyOf
+"$%s / мин"
+END
+
+GUI:OnlineCornerArmy
+"Армия"
+END
+
+GUI:OnlineCornerArmyOf
+"%s юнита / мин"
+END
+
+GUI:OnlineCornerSiege
+"Осада"
+END
+
+GUI:OnlineCornerSiegeOf
+"%s здания / игра"
+END
+
+GUI:OnlineCornerDefence
+"Оборона"
+END
+
+GUI:OnlineCornerDefenceOf
+"%s уцелело"
+END
+
+GUI:OnlineCornerFighting
+"Бой"
+END
+
+GUI:OnlineCornerFightingOf
+"%s убито / потеря"
+END
+
+GUI:OnlineCornersAgainst
+"против всех"
+END
+
+GUI:OnlineSupporterIron
+"Железный спонсор"
+END
+
+GUI:OnlineSupporterBronze
+"Бронзовый спонсор"
+END
+
+GUI:OnlineSupporterSilver
+"Серебряный спонсор"
+END
+
+GUI:OnlineSupporterGold
+"Золотой спонсор"
+END
+
+GUI:OnlineSupporterEmerald
+"Изумрудный спонсор"
+END
+
+GUI:OnlineSupporterReforged
+"Спонсор Reforged"
+END
+
+GUI:OnlineBadgeHunter
+"Охотник за багами"
+END
+
+GUI:OnlineBadgeThanks
+"Благодарность"
+END
+
+GUI:OnlineTrophyWins
+"Побед: %d"
+END
+
+GUI:OnlineTrophyStreak
+"%d подряд"
+END
+
+GUI:OnlineStatsAll
+"Все"
+END
+
+GUI:OnlineStatsRanked
+"Рейтинг"
+END
+
+GUI:OnlineStatsPlayedAs
+"Своя"
+END
+
+GUI:OnlineStatsAgainst
+"Против"
+END
+
+GUI:OnlineStatsWhen
+"Когда"
+END
+
+GUI:OnlineNameChange
+"Сменить имя"
+END
+
+GUI:OnlineNameTagStays
+"Ваш тег останется %s."
+END
+
+GUI:OnlineNameBad
+"Имя не подходит. От 2 до 16 букв или цифр."
+END
+
+GUI:OnlineNameThrottled
+"Слишком часто. Попробуйте позже."
+END
+
+GUI:OnlineNameLocked
+"Это имя заблокировано."
+END
+
+GUI:OnlineNameLater
+"Не в комнате, не в поиске и не в матче."
+END
+
+GUI:OnlinePassToGoOne
+"Ещё 1 уровень"
+END
+
+GUI:OnlinePassDaysLeftOne
+"Остался 1 день"
+END
+
+GUI:OnlineTrophyWinsOne
+"Побед: 1"
+END
+
+GUI:OnlineProfileTriesOne
+"Попыток: 1"
+END
+
+GUI:OnlinePassNextAt
+"Ещё %d XP до уровня %d"
+END
+
+GUI:OnlinePassHowXp
+"За что дают XP"
+END
+
+GUI:OnlinePassMinute
+"за минуту с игроками"
+END
+
+GUI:OnlinePassMinuteIn
+"Быстрая игра, свои игры"
+END
+
+GUI:OnlinePassBotMinute
+"за минуту против ИИ"
+END
+
+GUI:OnlinePassBotMinuteIn
+"Командой или в одиночку"
+END
+
+GUI:OnlinePassForWin
+"за победу"
+END
+
+GUI:OnlinePassForFirstWin
+"за первую победу дня"
+END
+
+GUI:OnlinePassLevels
+"Уровни %d - %d"
+END
+
+GUI:OnlinePassTaken
+"Получено"
+END
+
+GUI:OnlinePassXpToGo
+"ещё %d XP"
+END
+
+GUI:OnlinePassProfileXp
+"XP профиля"
+END
+
+GUI:OnlinePassRare
+"Редкий"
+END
+
+GUI:OnlineXpEarned
+"Получено XP"
+END
+
+GUI:OnlineXpMinutes
+"Сыграно минут: %d"
+END
+
+GUI:OnlineXpWin
+"Победа"
+END
+
+GUI:OnlineXpFirstWin
+"Первая победа дня"
+END
+
+GUI:OnlineProfileLevel
+"Уровень профиля"
+END
+
+GUI:OnlineLevelUp
+"Уровень %d → %d"
+END
+
+GUI:OnlineXpNewSkin
+"Новый скин"
+END
+
+GUI:OnlineSectionClan
+"Клан"
+END
+
+GUI:OnlineClanLeader
+"Лидер"
+END
+
+GUI:OnlineClanOfficer
+"Офицер"
+END
+
+GUI:OnlineClanMember
+"Участник"
+END
+
+GUI:OnlineClanFounded
+"Основан %s"
+END
+
+GUI:OnlineClanMembers
+"Участники"
+END
+
+GUI:OnlineClanElo
+"Средний ELO"
+END
+
+GUI:OnlineClanElo_Phone
+"ELO"
+END
+
+GUI:OnlineClanInvite_Phone
+"Звать"
+END
+
+GUI:OnlineClanManage_Phone
+"Управлять"
+END
+
+GUI:OnlineClanLeave_Phone
+"Выйти"
+END
+
+GUI:OnlineClanMembers_Phone
+"Игроки"
+END
+
+GUI:OnlineClanWithdraw_Phone
+"Отозвать"
+END
+
+GUI:OnlineSectionMates_Phone
+"Команда"
+END
+
+GUI:OnlineSectionStats_Phone
+"Цифры"
+END
+
+GUI:OnlineSectionTrophies_Phone
+"Трофеи"
+END
+
+GUI:OnlineOpponentLabel_Phone
+"Враг"
+END
+
+GUI:OnlineLadderWins_Phone
+"Побед"
+END
+
+GUI:OnlineGamesLabel_Phone
+"Игры"
+END
+
+GUI:OnlineWinRateLabel_Phone
+"Доля"
+END
+
+GUI:ScoreLength_Phone
+"Время"
+END
+
+GUI:OnlineStatsWhen_Phone
+"Дата"
+END
+
+GUI:SummaryUnits_Phone
+"Юниты"
+END
+
+GUI:OnlineHubBuiltLost_Phone
+"+%d · -%d"
+END
+
+GUI:OnlineProfileStreak_Phone
+"Серия: %d"
+END
+
+GUI:OnlinePassToGo_Phone
+"Ещё %d"
+END
+
+GUI:OnlinePassNextAt_Phone
+"%d XP · уровень %d"
+END
+
+GUI:OnlinePassDaysLeft_Phone
+"Ещё %d дн."
+END
+
+GUI:OnlinePassSkinsTaken_Phone
+"Скины"
+END
+
+GUI:OnlinePassNextSkin_Phone
+"Дальше"
+END
+
+GUI:OnlinePassMinuteIn_Phone
+"Быстрая игра, свои игры"
+END
+
+GUI:OnlinePassForFirstWin_Phone
+"за первую победу дня"
+END
+
+GUI:FriendInvite_Phone
+"Звать"
+END
+
+GUI:AddFriend_Phone
+"Добавить"
+END
+
+GUI:OnlineHubInRoom_Phone
+"В комнате"
+END
+
+GUI:OnlineHubAgoMinutes_Phone
+"%d мин"
+END
+
+GUI:OnlineHubAgoHours_Phone
+"%d ч"
+END
+
+GUI:OnlineHubYday_Phone
+"Вчера"
+END
+
+GUI:OnlineHubAgoDays_Phone
+"%d дн."
+END
+
+GUI:OnlineClanInvite
+"Звать в клан"
+END
+
+GUI:OnlineClanManage
+"Управление"
+END
+
+GUI:OnlineClanLeave
+"Выйти из клана"
+END
+
+GUI:OnlineClanRole
+"Роль"
+END
+
+GUI:OnlineClanLevel
+"Уровень"
+END
+
+GUI:OnlineClanJoinedOn
+"Вступил"
+END
+
+GUI:OnlineClanSeen
+"Был в сети"
+END
+
+GUI:OnlineClanStatus
+"Статус"
+END
+
+GUI:OnlineClanPromote
+"В офицеры"
+END
+
+GUI:OnlineClanDemote
+"В участники"
+END
+
+GUI:OnlineClanHandOver
+"Передать клан"
+END
+
+GUI:OnlineClanRemove
+"Исключить"
+END
+
+GUI:OnlineClanToParty
+"В группу"
+END
+
+GUI:OnlineClanDisband
+"Распустить клан"
+END
+
+GUI:OnlineClanFound
+"Создать клан"
+END
+
+GUI:OnlineClanFoundKey
+"Создать"
+END
+
+GUI:OnlineClanName
+"Название"
+END
+
+GUI:OnlineClanTag
+"Тег"
+END
+
+GUI:OnlineClanPreview
+"Как это выглядит"
+END
+
+GUI:OnlineClanTagFree
+"Свободен"
+END
+
+GUI:OnlineClanTagTaken
+"Занят"
+END
+
+GUI:OnlineClanInvitations
+"Приглашения"
+END
+
+GUI:OnlineClanNoInvitations
+"Приглашений нет"
+END
+
+GUI:OnlineClanInvitedBy
+"От"
+END
+
+GUI:OnlineClanSent
+"Отправленные приглашения"
+END
+
+GUI:OnlineClanWithdraw
+"Отозвать"
+END
+
+GUI:OnlineClanFriends
+"Друзья без клана"
+END
+
+GUI:OnlineClanHeir
+"Новый лидер"
+END
+
+GUI:OnlineClanYouOfficer
+"Вы станете офицером"
+END
+
+GUI:OnlineClanLosing
+"Без клана останется: %d"
+END
+
+GUI:OnlineClanLosingOne
+"Без клана останется: 1"
+END
+
+GUI:OnlineClanTagHeld
+"Тег закрыт на %d дней"
+END
+
+GUI:ChatClanJoined
+"%s теперь в клане"
+END
+
+GUI:ChatClanLeft
+"%s больше не в клане"
+END
+
+GUI:OnlineClanHello
+"привет"
+END
+
+GUI:OnlineClanNone
+"Без клана"
+END
+
+GUI:OnlineClanFull
+"Клан заполнен."
+END
+
+GUI:OnlineClanNameBad
+"Название не подходит. От 3 до 24 букв или цифр."
+END
+
+GUI:OnlineClanNameTaken
+"Клан с таким названием уже есть."
+END
+
+GUI:OnlineClanTagBad
+"Этот тег использовать нельзя."
+END
+
+GUI:OnlineClanTagHeldBy
+"Этот тег занят."
+END
+
+GUI:OnlineClanInOne
+"Уже состоит в клане."
+END
+
+GUI:OnlineClanInvited
+"Уже приглашён."
+END
+
+GUI:OnlineClanTooMany
+"Слишком много приглашений."
+END
+
+GUI:OnlineClanAmbiguous
+"Игроков с таким именем несколько. Добавьте тег."
+END
+
+GUI:OnlineClanTooSoon
+"Пока нельзя. Осталось дней: %d."
+END
+
+GUI:OnlineClanTooSoonOne
+"Пока нельзя. Остался 1 день."
+END
+
+GUI:OnlineMonths
+"янв фев мар апр мая июн июл авг сен окт ноя дек"
+END
+
+GUI:OnlineNameUnavailable
+"Сервер не ответил. Попробуйте ещё раз."
 END

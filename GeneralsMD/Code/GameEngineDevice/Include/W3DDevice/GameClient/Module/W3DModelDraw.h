@@ -381,6 +381,9 @@ public:
 	/// Hands the frame's lit headlights to the Direct3D 11 frame, nearest the camera first.  Once a
 	/// frame, after the smooth motion has placed every model and before anything is drawn.
 	static void lightHeadlights(const Vector3& cameraPosition);
+	/// What a model's showing HEADLIGHT beams light in front of it, as one of RenderLighting::SetHeadlights';
+	/// FALSE when none shows.
+	static Bool headlightOf(RenderObjClass *model, float light[8]);
 	/// The night lights for the frame's per pixel slots (FireLights.h's NightLights): of the lit
 	/// structures, lamps and searchlights last drawn and the lamp props, the NightLights::MAX_LIGHTS in
 	/// view nearest the camera into out; returns how many.  Keeps every lamp card in view for drawNightGlows,
@@ -615,7 +618,6 @@ private:
 	void adjustAnimSpeedToMovementSpeed();
 	static void hideAllMuzzleFlashes(const ModelConditionInfo* state, RenderObjClass* renderObject);
 	void hideAllHeadlights(Bool hide);
-	Bool headlightBeam(Vector3& origin, Vector3& direction, Real& reach) const;
 #if defined(_DEBUG) || defined(_INTERNAL)	//art wants to see buildings without flags as a test.
 	void hideGarrisonFlags(Bool hide);
 #endif
@@ -629,6 +631,9 @@ private:
 	Bool													m_ragdollDying;			///< the condition flags this module last applied hold DYING
 	W3DRagdoll::SavedPose*				m_ragdollSaved;			///< a loaded save's body, put on the ragdoll that is made for it, or NULL
 };
+
+/// the skin this machine sees on draw's object when it shows this model, 0 for none; the debris asks too
+Int ownerSkin( const Drawable *draw, const AsciiString &modelName );
 
 #endif // __W3DModelDraw_H_
 

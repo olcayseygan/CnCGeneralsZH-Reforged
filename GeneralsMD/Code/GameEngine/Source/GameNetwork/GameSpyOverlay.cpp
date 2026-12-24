@@ -41,6 +41,7 @@
 #include "GameNetwork/GameSpyOverlay.h"
 //#include "GameNetwork/GameSpy/PeerDefs.h"
 #include "GameNetwork/GameSpy/BuddyThread.h"
+#include "GameNetwork/GameSpy/PersistentStorageDefs.h"
 #include "GameNetwork/Online/OnlineQueues.h"
 
 void deleteNotificationBox( void );
@@ -177,7 +178,6 @@ void GSMessageBoxSetText( const UnicodeString &message )
 static const char * gsOverlays[GSOVERLAY_MAX] =
 {
 	"Menus/PopupPlayerInfo.wnd",	// Player info (right-click)
-	"Menus/WOLMapSelectMenu.wnd",	// Map select
 	"Menus/WOLBuddyOverlay.wnd",	// Buddy list
 	"Menus/WOLPageOverlay.wnd",		// Find/page
 	"Menus/PopupHostGame.wnd",		// Hosting options (game name, password, etc)
@@ -189,7 +189,6 @@ static const char * gsOverlays[GSOVERLAY_MAX] =
 
 static WindowLayout *overlayLayouts[GSOVERLAY_MAX] =
 {
-	NULL,
 	NULL,
 	NULL,
 	NULL,
@@ -211,6 +210,8 @@ void GameSpyOpenOverlay( GSOverlayType overlay )
 {
 	// -online: the launcher picked the server, and the service keeps no locale; EA's country list never opens
 	if (overlay == GSOVERLAY_LOCALESELECT && OnlineIsEnabled())
+		return;
+	if (overlay == GSOVERLAY_PLAYERINFO && OpenLookAtProfile())
 		return;
 	if (overlay == GSOVERLAY_BUDDY)
 	{
@@ -257,9 +258,6 @@ void GameSpyCloseOverlay( GSOverlayType overlay )
 	{
 		case GSOVERLAY_PLAYERINFO:
 			DEBUG_LOG(("Closing overlay GSOVERLAY_PLAYERINFO\n"));
-			break;
-		case GSOVERLAY_MAPSELECT:
-			DEBUG_LOG(("Closing overlay GSOVERLAY_MAPSELECT\n"));
 			break;
 		case GSOVERLAY_BUDDY:
 			DEBUG_LOG(("Closing overlay GSOVERLAY_BUDDY\n"));

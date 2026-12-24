@@ -48,6 +48,11 @@ public:
 	SkirmishPreferences();
 	virtual ~SkirmishPreferences();
 	virtual Bool write(void);
+	static AsciiString slotListKey( Int hostMode );		///< each HostGameMode keeps its own room
+	Int getLastMode( void ) const;				///< the HostGameMode he last had open
+	Int getLastPlayed( void ) const;			///< time() at the last START, 0 for never
+	static void notePlayed( void );				///< a match starts: into the file, which keeps the room as it was opened
+	static void noteUserName( const UnicodeString &name );
 	AsciiString getSlotList(void);
 	void setSlotList(void);
 	UnicodeString getUserName(void);		// convenience function

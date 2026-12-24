@@ -1710,6 +1710,13 @@ void FactionPickerOpenOnStart( Bool custom, const char *side )
 	s_openOnStartSide = side;
 }
 
+Bool FactionPickerIsDue( void )
+{
+	const Bool isDue = s_openOnStart;
+	s_openOnStart = FALSE;
+	return isDue;
+}
+
 Bool FactionPickerSideTicked( UnsignedInt pool, UnsignedInt side )
 {
 	return side != 0 && ( pool & side ) == side;

@@ -922,7 +922,7 @@ void LANAPI::RequestGameAnnounce( void )
 			fillInLANMessage( &reply );
 			reply.LANMessageType = LANMessage::MSG_GAME_ANNOUNCE;
 
-			AsciiString gameOpts = GameInfoToAsciiString(m_currentGame);
+			AsciiString gameOpts = GameInfoToLANString(m_currentGame);
 			if (gameOpts.isEmpty())
 				return;
 			WideCharNCpy(reply.GameInfo.gameName, m_currentGame->getName().str(), g_lanGameNameLength);

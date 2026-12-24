@@ -51,6 +51,10 @@ class WindowVideoManager;
 class LoadScreenBoard;
 class AudioManager;
 
+/// tip number of a set ("GUI:LoadTipApocalypse").  A mode's tip that names a span takes it on the wall clock at the
+/// match's speed, so it says what the player will see at any speed
+UnicodeString LoadScreenTip( const char *tips, Int number );
+
 /// Separate original-Generals narration, cued once without restoring legacy window animation.
 class CampaignBriefingVoice
 {

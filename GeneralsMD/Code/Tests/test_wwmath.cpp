@@ -1147,6 +1147,57 @@ TEST(colmath_box_tri_intersection)
 	          AABoxClass(Vector3(9.0f, 9.0f, 0.0f), Vector3(1.0f, 1.0f, 1.0f)), tri));
 }
 
+TEST(frustum_of_an_off_centre_view_holds_what_the_picture_shows)
+{
+	/* A view plane from -0.2 to 0.6 across and from 0.1 to 0.5 up, the kind a panel off the middle of
+	   the screen is drawn through.  A point just inside each edge is in, one just past it is out, at
+	   both clip planes' ends; the mirror image of the view would answer the other way round. */
+	const Vector2 lo(-0.2f, 0.1f), hi(0.6f, 0.5f);
+	Matrix3D camera(1);
+	camera.Set_Translation(Vector3(100.0f, -40.0f, 7.0f));
+	camera.Rotate_X(0.9f);
+	camera.Rotate_Z(0.4f);
+	Matrix3D flipped = camera;					/* a mirrored camera: its x axis turned over */
+	flipped[0][0] = -flipped[0][0];
+	flipped[1][0] = -flipped[1][0];
+	flipped[2][0] = -flipped[2][0];
+	const Matrix3D *const cameras[] = { &camera, &flipped };
+	const float mx = 0.5f * (lo.X + hi.X), my = 0.5f * (lo.Y + hi.Y), in = 0.01f;
+	const Vector2 inside[] = { Vector2(lo.X + in, my), Vector2(hi.X - in, my), Vector2(mx, lo.Y + in), Vector2(mx, hi.Y - in) };
+	const Vector2 outside[] = { Vector2(lo.X - in, my), Vector2(hi.X + in, my), Vector2(mx, lo.Y - in), Vector2(mx, hi.Y + in) };
+
+	for (int c = 0; c < 2; ++c)
+	{
+		/* the clip distances are taken with either sign */
+		for (int sign = -1; sign <= 1; sign += 2)
+		{
+			FrustumClass view;
+			view.Init(*cameras[c], lo, hi, sign * 5.0f, sign * 500.0f);
+			for (int edge = 0; edge < 4; ++edge)
+			{
+				for (float depth = 6.0f; depth < 500.0f; depth += 490.0f)
+				{
+					const Vector3 seen(inside[edge].X * depth, inside[edge].Y * depth, -depth);
+					const Vector3 past(outside[edge].X * depth, outside[edge].Y * depth, -depth);
+					CHECK(CollisionMath::Overlap_Test(view, xform(*cameras[c], seen)) == CollisionMath::INSIDE);
+					CHECK(CollisionMath::Overlap_Test(view, xform(*cameras[c], past)) == CollisionMath::OUTSIDE);
+				}
+			}
+			/* behind the camera and past the far plane */
+			CHECK(CollisionMath::Overlap_Test(view, xform(*cameras[c], Vector3(-mx * 50.0f, -my * 50.0f, 50.0f))) == CollisionMath::OUTSIDE);
+			CHECK(CollisionMath::Overlap_Test(view, xform(*cameras[c], Vector3(mx * 510.0f, my * 510.0f, -510.0f))) == CollisionMath::OUTSIDE);
+		}
+	}
+
+	/* the corners stand as Init numbers them: near before far, across before down, the top row first */
+	FrustumClass view;
+	view.Init(camera, lo, hi, 5.0f, 500.0f);
+	const Vector3 upperLeft = xform(camera, Vector3(lo.X * 5.0f, hi.Y * 5.0f, -5.0f));
+	const Vector3 farLowerRight = xform(camera, Vector3(hi.X * 500.0f, lo.Y * 500.0f, -500.0f));
+	CHECK_NEAR((view.Corners[0] - upperLeft).Length(), 0.0f, 1e-3f);
+	CHECK_NEAR((view.Corners[7] - farLowerRight).Length(), 0.0f, 1e-2f);
+}
+
 //////////////////////////////////////////////////////////////////////////////
 // VectorProcessorClass - the SIMD/asm batch paths
 //////////////////////////////////////////////////////////////////////////////

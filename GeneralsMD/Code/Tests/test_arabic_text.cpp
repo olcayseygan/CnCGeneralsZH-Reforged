@@ -76,6 +76,10 @@ TEST(arabic_name_inside_a_latin_sentence_keeps_the_sentence_in_order)
 	const WideChar arabicChat[] = { '[', 'a', 'b', ']', ' ', 0x0633, 0x0644, 0x0627, 0x0645, 0 };
 	const WideChar arabicChatDrawn[] = { 0xFEE1, 0xFEFC, 0xFEB3, ' ', '[', 'a', 'b', ']' };
 	CHECK( equals( prepared( arabicChat ), arabicChatDrawn, 8 ) );
+	// "salam [AB] cd#1 salam": a clan's tag stays whole before its member's name
+	const WideChar clan[] = { 0x0633, 0x0644, 0x0627, 0x0645, ' ', '[', 'A', 'B', ']', ' ', 'c', 'd', '#', '1', ' ', 0x0633, 0x0644, 0x0627, 0x0645, 0 };
+	const WideChar clanDrawn[] = { 0xFEE1, 0xFEFC, 0xFEB3, ' ', '[', 'A', 'B', ']', ' ', 'c', 'd', '#', '1', ' ', 0xFEE1, 0xFEFC, 0xFEB3 };
+	CHECK( equals( prepared( clan ), clanDrawn, 17 ) );
 }
 
 TEST(arabic_persian_digits_read_left_to_right)

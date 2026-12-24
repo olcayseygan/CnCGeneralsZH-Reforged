@@ -33,8 +33,11 @@
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
+#include <algorithm>
+
 #include "Common/CommandLine.h"
 #include "Common/GameEngine.h"
+#include "Common/GameState.h"
 #include "Common/MultiplayerSettings.h"
 #include "Lib/WideCharFns.h"
 #include "Common/PlayerTemplate.h"
@@ -59,12 +62,12 @@
 #include "GameClient/MapUtil.h"
 #include "GameClient/MessageBox.h"
 #include "GameClient/Mouse.h"
+#include "GameClient/OnlineHome.h"
 #include "GameNetwork/GameSpyOverlay.h"
 #include "GameNetwork/GameInfo.h"
 
 #include "GameClient/LanguageFilter.h"
 #include "GameNetwork/GameSpy/BuddyDefs.h"
-#include "GameNetwork/GameSpy/LadderDefs.h"
 #include "GameNetwork/GameSpy/LobbyUtils.h"
 #include "GameNetwork/GameSpy/PeerDefs.h"
 #include "GameNetwork/GameSpy/PeerThread.h"
@@ -84,137 +87,7 @@
 #endif
 
 // PRIVATE DATA ///////////////////////////////////////////////////////////////////////////////////
-/* The game list's eight cells, the count the layout gives it.  The page draws them (drawGameList): name,
-	 map, seats, a lock for a password, the host's ping light and milliseconds, and the row's chip.  The
-	 light's image is as tall as a row, which is what makes a row as tall as the mockup's. */
-enum {
-	COLUMN_NAME = 0,
-	COLUMN_MAP,
-	COLUMN_NUMPLAYERS,
-	COLUMN_PASSWORD,
-	COLUMN_LIGHT,
-	COLUMN_PING,
-	COLUMN_STATE,
-	COLUMN_UNUSED,
-	GAME_COLUMNS
-};
-// at 1080, of the list's width less its scroll bar: the mockup's 390, 270, 120, 120 and 156
-static const Int GAME_COLUMN_PERCENT[ GAME_COLUMNS ] = { 36, 25, 11, 3, 3, 8, 14, 0 };
-static const Real GAME_ROW_HEIGHT = 40.0f;		///< the design's, at 1080
 static const Real CELL_PAD = 10.0f;
-
-static NameKeyType buttonSortAlphaID = NAMEKEY_INVALID;
-static NameKeyType buttonSortPingID = NAMEKEY_INVALID;
-static NameKeyType buttonSortBuddiesID = NAMEKEY_INVALID;
-static NameKeyType windowSortAlphaID = NAMEKEY_INVALID;
-static NameKeyType windowSortPingID = NAMEKEY_INVALID;
-static NameKeyType windowSortBuddiesID = NAMEKEY_INVALID;
-
-static GameWindow *buttonSortAlpha = NULL;
-static GameWindow *buttonSortPing = NULL;
-static GameWindow *buttonSortBuddies = NULL;
-static GameWindow *windowSortAlpha = NULL;
-static GameWindow *windowSortPing = NULL;
-static GameWindow *windowSortBuddies = NULL;
-
-static GameSortType theGameSortType = GAMESORT_ALPHA_ASCENDING;
-static Bool sortBuddies = TRUE;
-static void showSortIcons(void)
-{
-	if (windowSortAlpha && windowSortPing)
-	{
-		switch(theGameSortType)
-		{
-			case GAMESORT_ALPHA_ASCENDING:
-				windowSortAlpha->winHide(FALSE);
-				windowSortAlpha->winEnable(TRUE);
-				windowSortPing->winHide(TRUE);
-				break;
-			case GAMESORT_ALPHA_DESCENDING:
-				windowSortAlpha->winHide(FALSE);
-				windowSortAlpha->winEnable(FALSE);
-				windowSortPing->winHide(TRUE);
-				break;
-			case GAMESORT_PING_ASCENDING:
-				windowSortPing->winHide(FALSE);
-				windowSortPing->winEnable(TRUE);
-				windowSortAlpha->winHide(TRUE);
-				break;
-			case GAMESORT_PING_DESCENDING:
-				windowSortPing->winHide(FALSE);
-				windowSortPing->winEnable(FALSE);
-				windowSortAlpha->winHide(TRUE);
-				break;
-		}
-	}
-
-	if (sortBuddies)
-	{
-		if (windowSortBuddies)
-		{
-			windowSortBuddies->winHide(FALSE);
-		}
-	}
-	else
-	{
-		if (windowSortBuddies)
-		{
-			windowSortBuddies->winHide(TRUE);
-		}
-	}
-}
-void setSortMode( GameSortType sortType ) { theGameSortType = sortType; showSortIcons(); RefreshGameListBoxes(); }
-void sortByBuddies( Bool doSort ) { sortBuddies = doSort; showSortIcons(); RefreshGameListBoxes(); }
-
-Bool HandleSortButton( NameKeyType sortButton )
-{
-	if (sortButton == buttonSortBuddiesID)
-	{
-		sortByBuddies( !sortBuddies );
-		return TRUE;
-	}
-	else if (sortButton == buttonSortAlphaID)
-	{
-		if (theGameSortType == GAMESORT_ALPHA_ASCENDING)
-		{
-			setSortMode(GAMESORT_ALPHA_DESCENDING);
-		}
-		else
-		{
-			setSortMode(GAMESORT_ALPHA_ASCENDING);
-		}
-		return TRUE;
-	}
-	else if (sortButton == buttonSortPingID)
-	{
-		if (theGameSortType == GAMESORT_PING_ASCENDING)
-		{
-			setSortMode(GAMESORT_PING_DESCENDING);
-		}
-		else
-		{
-			setSortMode(GAMESORT_PING_ASCENDING);
-		}
-		return TRUE;
-	}
-	return FALSE;
-}
-
-// window ids ------------------------------------------------------------------------------
-static NameKeyType parentID = NAMEKEY_INVALID;
-//static NameKeyType parentGameListSmallID = NAMEKEY_INVALID;
-static NameKeyType parentGameListLargeID = NAMEKEY_INVALID;
-static NameKeyType listboxLobbyGamesSmallID = NAMEKEY_INVALID;
-static NameKeyType listboxLobbyGamesLargeID = NAMEKEY_INVALID;
-//static NameKeyType listboxLobbyGameInfoID = NAMEKEY_INVALID;
-
-// Window Pointers ------------------------------------------------------------------------
-static GameWindow *parent = NULL;
-//static GameWindow *parentGameListSmall = NULL;
-static GameWindow *parentGameListLarge = NULL;
-       //GameWindow *listboxLobbyGamesSmall = NULL;
-       GameWindow *listboxLobbyGamesLarge = NULL;
-       //GameWindow *listboxLobbyGameInfo = NULL;
 
 /// A modded online room's mods as its host's game names them ("Rise of the Reds 1.86, ShockWave 1.201"), empty for a stock room
 static UnicodeString modNamesText( const AsciiString &set, const AsciiString &names )
@@ -226,7 +99,7 @@ static UnicodeString modNamesText( const AsciiString &set, const AsciiString &na
 	return UnicodeString( wide );
 }
 
-static UnicodeString roomModNames( const GameSpyStagingRoom *room )
+UnicodeString LobbyRoomMods( const GameSpyStagingRoom *room )
 {
 	return modNamesText( room->getModSet(), room->getModNames() );
 }
@@ -270,120 +143,13 @@ static UnicodeString roomMapName( const AsciiString &map )
 	else
 	{
 		const char *start = map.reverseFind('\\');
-		mapName.translate( start ? start + 1 : map.str() );
+		const AsciiString file( start ? start + 1 : map.str() );
+		if (file.startsWithNoCase( "rmg_" ))
+			mapName = TheGameText->fetch( "GUI:Random" );		// generated, and this machine has not built it
+		else
+			mapName.translate( file );
 	}
 	return mapName;
-}
-
-static void gameTooltip(GameWindow *window,
-													WinInstanceData *instData,
-													UnsignedInt mouse)
-{
-	Int x, y, row, col;
-	x = LOLONGTOSHORT(mouse);
-	y = HILONGTOSHORT(mouse);
-
-	GadgetListBoxGetEntryBasedOnXY(window, x, y, row, col);
-
-	if (row == -1 || col == -1)
-	{
-		TheMouse->setCursorTooltip( UnicodeString::TheEmptyString);//TheGameText->fetch("TOOLTIP:GamesBeingFormed") );
-		return;
-	}
-
-	Int gameID = (Int)(intptr_t)GadgetListBoxGetItemData(window, row, 0);
-	GameSpyStagingRoom *room = TheGameSpyInfo->findStagingRoomByID(gameID);
-	if (!room)
-	{
-		TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:UnknownGame") );
-		return;
-	}
-
-	// the row is drawn at the board's columns, not the listbox's: the column under the pointer by those
-	const UIStyle::BoardFit fit = UIStyle::boardFit( TheDisplay->getWidth(), TheDisplay->getHeight() );
-	const Int boardX = fit.scale > 0.0f ? REAL_TO_INT( ( x - fit.x ) / fit.scale ) : x;
-	const Int column = LobbyGameColumnAt( boardX, FALSE );
-	if (column == LOBBY_COL_PING)
-	{
-#if 0 //def DEBUG_LOGGING
-		UnicodeString s;
-		s.format(u"Ping is %d ms (cutoffs are %d ms and %d ms\n%hs local pings\n%hs remote pings",
-			room->getPingAsInt(), TheGameSpyConfig->getPingCutoffGood(), TheGameSpyConfig->getPingCutoffBad(),
-			TheGameSpyInfo->getPingString().str(), room->getPingString().str()
-		);
-		TheMouse->setCursorTooltip( s, 10, NULL, 2.0f ); // the text and width are the only params used.  the others are the default values.
-#else
-		TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:PingInfo"), 10, NULL, 2.0f ); // the text and width are the only params used.  the others are the default values.
-#endif
-		return;
-	}
-	if (column == LOBBY_COL_PLAYERS)
-	{
-		TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:NumberOfPlayers"), 10, NULL, 2.0f ); // the text and width are the only params used.  the others are the default values.
-		return;
-	}
-	if (column == LOBBY_COL_LOCK)
-	{
-		if (room->getHasPassword())
-		{
-			UnicodeString checkTooltip =TheGameText->fetch("TOOTIP:Password");
-			if(!checkTooltip.compare(u"Password required to joing game"))
-				checkTooltip.set(u"Password required to join game");
-			TheMouse->setCursorTooltip( checkTooltip, 10, NULL, 2.0f ); // the text and width are the only params used.  the others are the default values.
-		}
-		else
-			TheMouse->setCursorTooltip( UnicodeString::TheEmptyString );
-		return;
-	}
-
-	UnicodeString tooltip;
-
-	const UnicodeString mapName = roomMapName(room->getMap());
-	UnicodeString tmp;
-	tooltip.format(TheGameText->fetch("TOOLTIP:GameInfoGameName"), room->getGameName().str());
-	if (room->getLadderPort() != 0)
-	{
-		const LadderInfo *linfo = TheLadderList->findLadder(room->getLadderIP(), room->getLadderPort());
-		if (linfo)
-		{
-			tmp.format(TheGameText->fetch("TOOLTIP:GameInfoLadderName"), linfo->name.str());
-			tooltip.concat(tmp);
-		}
-	}
-	if (room->getExeCRC() != TheGlobalData->m_exeCRC || room->getIniCRC() != TheGlobalData->m_iniCRC)
-	{
-		tmp.format(TheGameText->fetch("TOOLTIP:InvalidGameVersion"), mapName.str());
-		tooltip.concat(tmp);
-	}
-	tmp.format(TheGameText->fetch("TOOLTIP:GameInfoMap"), mapName.str());
-	tooltip.concat(tmp);
-
-	AsciiString aPlayer;
-	UnicodeString player;
-	Int numPlayers = 0;
-	for (Int i=0; i<MAX_SLOTS; ++i)
-	{
-		GameSpyGameSlot *slot = room->getGameSpySlot(i);
-		if (i == 0 && (!slot || !slot->isHuman()))
-		{
-			DEBUG_CRASH(("About to tooltip a non-hosted game!\n"));
-		}
-		if (slot && slot->isHuman())
-		{
-			tmp.format(TheGameText->fetch("TOOLTIP:GameInfoPlayer"), slot->getName().str(), slot->getWins(), slot->getLosses());
-			tooltip.concat(tmp);
-			++numPlayers;
-		}
-		else if (slot && slot->isAI())
-		{
-			++numPlayers;
-			tooltip.concat(u'\n');
-			tooltip.concat(SlotStateName(slot->getState(), slot->getAIRating()));
-		}
-	}
-	DEBUG_ASSERTCRASH(numPlayers, ("Tooltipping a 0-player game!\n"));
-
-	TheMouse->setCursorTooltip( tooltip, 10, NULL, 2.0f ); // the text and width are the only params used.  the others are the default values.
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -467,6 +233,11 @@ void LobbyFreeText( void )
 void LobbySetJoiningGame( Int gameID )
 {
 	s_joiningGame = gameID;
+}
+
+Int LobbyJoiningGame( void )
+{
+	return s_joiningGame;
 }
 
 Bool LobbyGameFull( const GameSpyStagingRoom *game )
@@ -704,19 +475,13 @@ void LobbySetColumns( GameWindow *list, Int columns, const Int *percent )
 //-------------------------------------------------------------------------------------------------
 namespace
 {
-	/// README-game-lists.md "Columns": lock, GAME, MODE, MAP, PLAYERS, PING, STATE, from the list's 60
+	/// README-game-lists.md "Columns": GAME, MODE, MAP, PLAYERS, STATE
 	const Int GAME_COLUMN_EDGES[ LOBBY_COL_COUNT ][ 2 ] =
 	{
-		{ 60, 86 }, { 94, 440 }, { 452, 620 }, { 632, 850 }, { 862, 1012 }, { 1024, 1136 }, { 1160, 1286 }
+		{ 94, 440 }, { 452, 620 }, { 632, 850 }, { 862, 1012 }, { 1160, 1286 }
 	};
 	Int bx( Int x1080 ) { return LobbyBoardX( (Real)x1080 ); }
 	Int by( Int y1080 ) { return LobbyBoardY( (Real)y1080 ); }
-	/// the board x of a screen x, for a click
-	Int boardOfX( Int x )
-	{
-		const Real scale = UIStyle::boardFit( TheDisplay->getWidth(), TheDisplay->getHeight() ).scale;
-		return REAL_TO_INT( ( x - UIStyle::boardX( 0.0f ) ) / ( scale > 0.0f ? scale : 1.0f ) );
-	}
 	/// words centred on a screen point
 	void drawCentredWords( Int slot, const UnicodeString &text, Int px1080, Bool bold, Int x, Int middle, Color color )
 	{
@@ -727,44 +492,14 @@ namespace
 		s->getSize( &w, &h );
 		s->draw( x - w / 2, middle - h / 2, color, GameMakeColor( 0, 0, 0, 160 ) );
 	}
-	/* A listed game's round trip.  -online: every route runs through the relay, so the pinger's figure means
-		 nothing (it reads 1000 for everyone); the host's own round trip to the server, as the server last
-		 reported it, is the part of the lag a game list can tell, and a host whose card the lobby has not heard
-		 is unknown. */
-	Int rowPing( GameSpyStagingRoom *game )
-	{
-		if (!OnlineIsEnabled())
-			return game->getPingAsInt();
-		GameSlot *host = game->getSlot( 0 );
-		OnlinePlayerInfo card;
-		AsciiString hostNick;
-		if (host && host->isHuman())
-			hostNick.translate( host->getName() );
-		return hostNick.isNotEmpty() && OnlineGetPlayerInfo( hostNick, card ) ? card.ping : -1;
-	}
-	const char *const HEAD_KEYS[ LOBBY_COL_COUNT ] = { NULL, "GUI:OnlineLobbyColGame", "GUI:OnlineHeadMode", "GUI:OnlineMapLabel",
-		"GUI:OnlineLobbyColPlayers", "GUI:DiplomacyPing", "GUI:DisconnectState" };
+	const char *const HEAD_KEYS[ LOBBY_COL_COUNT ] = { "GUI:OnlineLobbyColGame", "GUI:OnlineHeadMode", "GUI:OnlineMapLabel",
+		"GUI:OnlineLobbyColPlayers", "GUI:DisconnectState" };
 }
 
-Bool LobbyGameColumnSpan( Int column, Bool lan, Int &left, Int &right )
+void LobbyGameColumnSpan( LobbyGameColumn column, Int &left, Int &right )
 {
-	left = right = -1;
-	if (column < 0 || column >= LOBBY_COL_COUNT || ( lan && ( column == LOBBY_COL_LOCK || column == LOBBY_COL_PING ) ))
-		return FALSE;
 	left = GAME_COLUMN_EDGES[ column ][ 0 ];
 	right = GAME_COLUMN_EDGES[ column ][ 1 ];
-	return TRUE;
-}
-
-Int LobbyGameColumnAt( Int x1080, Bool lan )
-{
-	for (Int column = 0; column < LOBBY_COL_COUNT; ++column)
-	{
-		Int left, right;
-		if (LobbyGameColumnSpan( column, lan, left, right ) && x1080 >= left && x1080 < right)
-			return column;
-	}
-	return -1;
 }
 
 LobbyGameState LobbyGameStateOf( Bool joining, Bool playing, Bool otherBuild, Bool full )
@@ -776,6 +511,18 @@ LobbyGameState LobbyGameStateOf( Bool joining, Bool playing, Bool otherBuild, Bo
 	if (otherBuild)
 		return LOBBY_STATE_OTHER_BUILD;
 	return full ? LOBBY_STATE_FULL : LOBBY_STATE_OPEN;
+}
+
+const char *LobbyStateKey( LobbyGameState state )
+{
+	switch (state)
+	{
+		case LOBBY_STATE_FULL:				return "GUI:OnlineLobbyFull";
+		case LOBBY_STATE_PLAYING:			return "GUI:OnlineLobbyPlaying";
+		case LOBBY_STATE_JOINING:			return "GUI:OnlineLobbyJoining";
+		case LOBBY_STATE_OTHER_BUILD:	return "GUI:LobbyOtherBuild";
+		default:											return "GUI:Open";
+	}
 }
 
 Int LobbyMapMode( const AsciiString &map )
@@ -803,6 +550,8 @@ UnicodeString LobbyModeName( Int mode )
 		return ModeNameWithVersion( "GUI:RandomMapAod", "GUI:AodVersion" );
 	if (mode == HOST_MODE_KOTH)
 		return ModeNameWithVersion( "GUI:RandomMapKoth", "GUI:KothVersion" );
+	if (mode == HOST_MODE_DEATHMATCH)
+		return ModeNameWithVersion( "GUI:DeathmatchLower", "GUI:DeathmatchVersion" );
 	if (mode == HOST_MODE_COOP)
 		return TheGameText->fetch( "GUI:LobbyModeCoop" );
 	if (mode == HOST_MODE_ONE_FLAG)
@@ -810,6 +559,18 @@ UnicodeString LobbyModeName( Int mode )
 	if (mode == HOST_MODE_NOMAD)
 		return TheGameText->fetch( "GUI:SmallMap" );
 	return TheGameText->fetch( "GUI:LobbyModeClassic" );
+}
+
+UnicodeString LobbyKindName( const AsciiString &kind )
+{
+	static const struct { const char *kind, *key; } NAMES[] = { { "quick", "GUI:OnlineQuickMatchLabel" }, { "ai", "GUI:OnlineHubVsAITitle" },
+		{ "teamai", "GUI:OnlineHubVsAITitle" }, { "coop", "GUI:LobbyModeCoop" }, { "classic", "GUI:LobbyModeClassic" },
+		{ "directstrike", "GUI:DirectStrikeLower" }, { "apocalypse", "GUI:ApocalypseLower" }, { "aod", "GUI:RandomMapAod" },
+		{ "koth", "GUI:RandomMapKoth" }, { "deathmatch", "GUI:DeathmatchLower" }, { "oneflag", "GUI:Captain" }, { "nomad", "GUI:SmallMap" } };
+	for (size_t i = 0; i < ARRAY_SIZE( NAMES ); ++i)
+		if (kind == NAMES[ i ].kind)
+			return TheGameText->fetch( NAMES[ i ].key );
+	return UnicodeString::TheEmptyString;
 }
 
 UnicodeString LobbyMapName( const AsciiString &map )
@@ -824,7 +585,7 @@ UnicodeString LobbyMapName( const AsciiString &map )
 	return roomMapName( map );
 }
 
-void LobbyDrawGameRow( Int row, const LobbyGameRow &game, const IRegion2D &rect, Bool lan )
+void LobbyDrawGameRow( Int row, const LobbyGameRow &game, const IRegion2D &rect )
 {
 	const Int slot = LOBBY_TEXT_ROWS + ( row % ( ( LOBBY_TEXT_BOX - LOBBY_TEXT_ROWS ) / LOBBY_ROW_TEXTS ) ) * LOBBY_ROW_TEXTS;
 	const Int mid = ( rect.lo.y + rect.hi.y ) / 2;
@@ -832,33 +593,12 @@ void LobbyDrawGameRow( Int row, const LobbyGameRow &game, const IRegion2D &rect,
 	const Color ink = dim ? UIStyle::MUTED : UIStyle::INK;
 	Int left, right;
 
-	if (!lan && game.password)
-	{
-		const Image *lock = TheMappedImageCollection->findImageByName( "Password" );
-		LobbyGameColumnSpan( LOBBY_COL_LOCK, lan, left, right );
-		const Int side = UIStyle::px( 16.0f );
-		const Int x = ( bx( left ) + bx( right ) - side ) / 2;
-		if (lock)
-			TheWindowManager->winDrawImage( lock, x, mid - side / 2, x + side, mid - side / 2 + side );
-	}
-	LobbyGameColumnSpan( LOBBY_COL_GAME, lan, left, right );
+	LobbyGameColumnSpan( LOBBY_COL_GAME, left, right );
 	drawFitted( slot, game.name, UIStyle::MENU_TEXT_BODY, FALSE, bx( left ), mid, bx( right ) - bx( left ), ink );
-	LobbyGameColumnSpan( LOBBY_COL_MODE, lan, left, right );
-	// a modded room names its mods where the mode goes, ahead of a mode of its own
-	UnicodeString mode = LobbyModeName( game.mode );
-	if (!game.mods.isEmpty())
-	{
-		UnicodeString mods = game.mods;
-		if (game.mode != HOST_MODE_CLASSIC)
-		{
-			mods.concat( u" \x00B7 " );
-			mods.concat( mode );
-		}
-		mode = mods;
-	}
-	drawFitted( slot + 1, mode, UIStyle::MENU_TEXT_HINT, FALSE, bx( left ), mid, bx( right ) - bx( left ),
-		(game.mode != HOST_MODE_CLASSIC || !game.mods.isEmpty()) && !dim ? UIStyle::INK : UIStyle::MUTED );
-	LobbyGameColumnSpan( LOBBY_COL_MAP, lan, left, right );
+	LobbyGameColumnSpan( LOBBY_COL_MODE, left, right );
+	drawFitted( slot + 1, LobbyModeName( game.mode ), UIStyle::MENU_TEXT_HINT, FALSE, bx( left ), mid, bx( right ) - bx( left ),
+		game.mode != HOST_MODE_CLASSIC && !dim ? UIStyle::INK : UIStyle::MUTED );
+	LobbyGameColumnSpan( LOBBY_COL_MAP, left, right );
 	drawFitted( slot + 2, game.map, UIStyle::MENU_TEXT_HINT, FALSE, bx( left ), mid, bx( right ) - bx( left ), UIStyle::MUTED );
 
 	// the seats: the taken figure, the row's key figure, then "/ m" and a quiet bar
@@ -870,33 +610,10 @@ void LobbyDrawGameRow( Int row, const LobbyGameRow &game, const IRegion2D &rect,
 	UIStyle::track( bx( 942 ), mid, bx( 1008 ) - bx( 942 ), max( 1, UIStyle::px( 2.0f ) ),
 		game.seats > 0 ? (Real)game.seated / game.seats : 0.0f, game.state == LOBBY_STATE_OPEN ? UIStyle::ACTIVE : UIStyle::MUTED );
 
-	if (!lan)
-	{
-		if (game.ping >= 0)
-			figure.format( u"%d", game.ping );
-		else
-			figure = UnicodeString( u"\x2013" );
-		LobbyDrawWords( slot + 5, figure, UIStyle::MENU_TEXT_BODY, FALSE, bx( 1114 ), mid, ink, TRUE );
-		if (const Image *light = UIStyle::pingImage( game.ping ))
-		{
-			const Int side = UIStyle::px( 16.0f );
-			TheWindowManager->winDrawImage( light, bx( 1129 ) - side / 2, mid - side / 2, bx( 1129 ) - side / 2 + side, mid - side / 2 + side );
-		}
-	}
-
-	const char *stateKey = "GUI:Open";
-	Color stateColor = UIStyle::ACTIVE;
-	Bool bold = TRUE;
-	switch (game.state)
-	{
-		case LOBBY_STATE_FULL:				stateKey = "GUI:OnlineLobbyFull"; stateColor = UIStyle::MUTED; bold = FALSE; break;
-		case LOBBY_STATE_PLAYING:			stateKey = "GUI:OnlineLobbyPlaying"; stateColor = UIStyle::MUTED; bold = FALSE; break;
-		case LOBBY_STATE_JOINING:			stateKey = "GUI:OnlineLobbyJoining"; stateColor = UIStyle::EDGE_LIT; break;
-		case LOBBY_STATE_OTHER_BUILD:	stateKey = "GUI:LobbyOtherBuild"; stateColor = UIStyle::MUTED; bold = FALSE; break;
-		default: break;
-	}
-	LobbyGameColumnSpan( LOBBY_COL_STATE, lan, left, right );
-	drawFitted( slot + 6, TheGameText->fetch( stateKey ), UIStyle::MENU_TEXT_HINT, bold, bx( left ), mid, bx( right ) - bx( left ), stateColor );
+	const Bool open = game.state == LOBBY_STATE_OPEN;
+	LobbyGameColumnSpan( LOBBY_COL_STATE, left, right );
+	drawFitted( slot + 5, TheGameText->fetch( LobbyStateKey( game.state ) ), UIStyle::MENU_TEXT_HINT, open, bx( left ), mid, bx( right ) - bx( left ),
+		open ? UIStyle::ACTIVE : UIStyle::MUTED );
 }
 
 void LobbyDrawSection( const UnicodeString &words, const UnicodeString &count, Int left, Int top, Int right, Int slot )
@@ -908,27 +625,23 @@ void LobbyDrawSection( const UnicodeString &words, const UnicodeString &count, I
 	LobbyDrawWords( slot, count, UIStyle::MENU_TEXT_BODY, FALSE, bx( right ), middle, UIStyle::MUTED, TRUE );
 }
 
-void LobbyDrawGameHead( Int top1080, Bool lan, const UnicodeString &count, Int sortedColumn )
+void LobbyDrawGameHead( Int top1080, const UnicodeString &count )
 {
 	LobbyDrawSection( TheGameText->fetch( "GUI:Games" ), count, UIStyle::ONLINE_LEFT, top1080, 1310, 0 );
 	const Int middle = by( top1080 + 46 );
 	GameFont *font = UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL, TRUE );
-	for (Int column = LOBBY_COL_GAME; column < LOBBY_COL_COUNT; ++column)
+	enum { FIRST_SLOT = 1 };		// after the section's count
+	for (Int column = 0; column < LOBBY_COL_COUNT; ++column)
 	{
 		Int left, right;
-		if (!LobbyGameColumnSpan( column, lan, left, right ))
-			continue;
-		DisplayString *words = lobbyWords( column, UIStyle::capitals( TheGameText->fetch( HEAD_KEYS[ column ] ) ), font );
-		Int x = bx( left );
-		// the ping's figure ends at the light: its word stands right over it
-		if (column == LOBBY_COL_PING)
-			x = bx( right ) - UIStyle::trackedWidth( words->getText(), font, UIStyle::MENU_LABEL_TRACKING );
-		UIStyle::columnHeadAt( words, x, middle, UIStyle::MUTED, column == sortedColumn );
+		LobbyGameColumnSpan( (LobbyGameColumn)column, left, right );
+		DisplayString *words = lobbyWords( FIRST_SLOT + column, UIStyle::capitals( TheGameText->fetch( HEAD_KEYS[ column ] ) ), font );
+		UIStyle::columnHeadAt( words, bx( left ), middle, UIStyle::MUTED );
 	}
 	UIStyle::litLine( bx( UIStyle::ONLINE_LEFT ), by( top1080 + 61 ), bx( 1286 ) - bx( UIStyle::ONLINE_LEFT ), 1, UIStyle::FRAME );
 }
 
-void LobbyDrawGameFoot( GameWindow *list, Bool lockShown, const UnicodeString &empty )
+void LobbyDrawGameFoot( GameWindow *list, const UnicodeString &empty )
 {
 	if (list == NULL)
 		return;
@@ -937,109 +650,6 @@ void LobbyDrawGameFoot( GameWindow *list, Bool lockShown, const UnicodeString &e
 	list->winGetSize( &width, &height );
 	if (GadgetListBoxGetNumEntries( list ) == 0 && !empty.isEmpty())
 		drawCentredWords( 8, empty, UIStyle::MENU_TEXT_BODY, FALSE, x + width / 2, y + UIStyle::px( 40.0f ), UIStyle::MUTED );
-	if (lockShown)
-	{
-		const Int middle = y + height + UIStyle::px( 14.0f );
-		const Int side = UIStyle::px( 16.0f );
-		if (const Image *lock = TheMappedImageCollection->findImageByName( "Password" ))
-			TheWindowManager->winDrawImage( lock, bx( 65 ), middle - side / 2, bx( 65 ) + side, middle - side / 2 + side );
-		LobbyDrawWords( 9, TheGameText->fetch( "GUI:LobbyPassword" ), UIStyle::MENU_TEXT_HINT, FALSE, bx( 90 ), middle, UIStyle::MUTED );
-	}
-}
-
-Int LobbySortedColumn( void )
-{
-	return theGameSortType == GAMESORT_PING_ASCENDING || theGameSortType == GAMESORT_PING_DESCENDING ? LOBBY_COL_PING : LOBBY_COL_GAME;
-}
-
-Bool LobbySortByColumn( Int column )
-{
-	if (column == LOBBY_COL_GAME)
-		setSortMode( theGameSortType == GAMESORT_ALPHA_ASCENDING ? GAMESORT_ALPHA_DESCENDING : GAMESORT_ALPHA_ASCENDING );
-	else if (column == LOBBY_COL_PING)
-		setSortMode( theGameSortType == GAMESORT_PING_ASCENDING ? GAMESORT_PING_DESCENDING : GAMESORT_PING_ASCENDING );
-	else
-		return FALSE;
-	return TRUE;
-}
-
-/* The online list's mods filter (docs/plans/MOD-DISTRIBUTION.md section 5): three words after GAMES on its
-	 head row, the picked one lit.  It is there only while something can be filtered, a listed room with mods
-	 or mods of our own, and a list without it shows every room. */
-enum LobbyModsFilter { LOBBY_MODS_ALL, LOBBY_MODS_STOCK, LOBBY_MODS_MODDED, LOBBY_MODS_FILTERS };
-static const char *const MODS_FILTER_KEYS[ LOBBY_MODS_FILTERS ] = { "GUI:LobbyFilterAll", "GUI:LobbyFilterStock", "GUI:LobbyFilterModded" };
-static const Int MODS_FILTER_GAP = 24;				///< board px after GAMES and between the words
-static const Int MODS_FILTER_TOP = 184;				///< the head row's board top, as drawGameList draws it
-static const Int MODS_FILTER_HEIGHT = 28;
-static Int s_modsFilter = LOBBY_MODS_ALL;
-static Int s_modsFilterEdge[ LOBBY_MODS_FILTERS ][ 2 ];	///< each word's board left and right as last drawn
-static Bool s_modsFilterDrawn = FALSE;
-
-static Bool modsFilterOffered( void )
-{
-	if (CommandLine_modSet().isNotEmpty())
-		return TRUE;
-	StagingRoomMap *rooms = TheGameSpyInfo->getStagingRoomList();
-	for (StagingRoomMap::iterator it = rooms->begin(); it != rooms->end(); ++it)
-		if (it->second && it->second->getModSet().isNotEmpty())
-			return TRUE;
-	return FALSE;
-}
-
-/// a room the list shows under the filter picked
-static Bool roomListed( const GameSpyStagingRoom *room )
-{
-	switch (s_modsFilter)
-	{
-		case LOBBY_MODS_STOCK:	return room->getModSet().isEmpty();
-		case LOBBY_MODS_MODDED:	return room->getModSet().isNotEmpty();
-		default:								return TRUE;
-	}
-}
-
-static void drawModsFilter( void )
-{
-	s_modsFilterDrawn = modsFilterOffered();
-	if (!s_modsFilterDrawn)
-	{
-		s_modsFilter = LOBBY_MODS_ALL;
-		return;
-	}
-	GameFont *headFont = UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL + 2, TRUE );
-	GameFont *font = UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL, TRUE );
-	const Real scale = UIStyle::boardFit( TheDisplay->getWidth(), TheDisplay->getHeight() ).scale;
-	const Real perPixel = scale > 0.0f ? 1.0f / scale : 1.0f;
-	const Int middle = by( MODS_FILTER_TOP + 13 );
-	Int left = UIStyle::ONLINE_LEFT + REAL_TO_INT( UIStyle::trackedWidth( UIStyle::capitals( TheGameText->fetch( "GUI:Games" ) ),
-		headFont, UIStyle::MENU_LABEL_TRACKING ) * perPixel ) + MODS_FILTER_GAP * 2;
-	for (Int filter = 0; filter < LOBBY_MODS_FILTERS; ++filter)
-	{
-		const UnicodeString words = UIStyle::capitals( TheGameText->fetch( MODS_FILTER_KEYS[ filter ] ) );
-		const Int width = REAL_TO_INT( UIStyle::trackedWidth( words, font, UIStyle::MENU_LABEL_TRACKING ) * perPixel );
-		const Bool picked = filter == s_modsFilter;
-		UIStyle::drawTracked( words, font, bx( left ), middle - font->height / 2, picked ? UIStyle::ACTIVE : UIStyle::MUTED,
-			UIStyle::MENU_LABEL_TRACKING );
-		if (picked)
-			UIStyle::litLine( bx( left ), by( MODS_FILTER_TOP + 24 ), bx( left + width ) - bx( left ), 1, UIStyle::ACTIVE );
-		s_modsFilterEdge[ filter ][ 0 ] = left;
-		s_modsFilterEdge[ filter ][ 1 ] = left + width;
-		left += width + MODS_FILTER_GAP;
-	}
-}
-
-Bool LobbyModsFilterClick( Int boardX, Int boardY )
-{
-	if (!s_modsFilterDrawn || boardY < MODS_FILTER_TOP || boardY >= MODS_FILTER_TOP + MODS_FILTER_HEIGHT)
-		return FALSE;
-	for (Int filter = 0; filter < LOBBY_MODS_FILTERS; ++filter)
-	{
-		if (boardX < s_modsFilterEdge[ filter ][ 0 ] - MODS_FILTER_GAP / 2 || boardX >= s_modsFilterEdge[ filter ][ 1 ] + MODS_FILTER_GAP / 2)
-			continue;
-		s_modsFilter = filter;
-		RefreshGameListBoxes();
-		return TRUE;
-	}
-	return FALSE;
 }
 
 /// the map's preview fitted in its box keeping its shape, edged; a mode game's mode in words on dark glass
@@ -1061,57 +671,31 @@ static void drawPicture( const LobbyPicked &game, const IRegion2D &box )
 	TheDisplay->drawOpenRect( box.lo.x, box.lo.y, w, h, 1.0f, UIStyle::FRAME );
 }
 
-void LobbyDrawPicked( const LobbyPicked &game, Int left, Int top, Int right, Int bottom, Bool lan )
+void LobbyDrawPicked( const LobbyPicked &game, Int left, Int top, Int right, Int bottom )
 {
+	// a phone's words stand 34 apart, so the seats that do not fit are the head's count alone
+	enum { PICTURE_TOP = 38, PICTURE_FOOT = 188, NAME_AT = 210, GROUND_AT = 244, SEATS_AT = 264, PITCH = 34 };
 	UnicodeString count;
 	count.format( u"%d / %d", game.seated, game.seats );
 	LobbyDrawSection( TheGameText->fetch( "GUI:LobbyPickedGame" ), count, left, top, right, 10 );
 	Int slot = LOBBY_TEXT_PICKED + 1;
 
-	Int wordsLeft, nameY, seatsTop;
-	if (lan)
-	{
-		drawPicture( game, LobbyBoardRect( left + 6, top + 38, right - 6, top + 302 ) );
-		wordsLeft = left;
-		nameY = top + 327;
-		seatsTop = top + 404;
-	}
-	else
-	{
-		drawPicture( game, LobbyBoardRect( left, top + 38, left + 220, top + 151 ) );
-		wordsLeft = left + 236;
-		nameY = top + 54;
-		seatsTop = top + 162;
-	}
-	const Int wordsWidth = bx( right ) - bx( wordsLeft );
-	drawFitted( slot++, game.name, UIStyle::MENU_TEXT_ROW_FIGURE, FALSE, bx( wordsLeft ), by( nameY ), wordsWidth, UIStyle::INK );
-	drawFitted( slot++, game.map, UIStyle::MENU_TEXT_BODY, FALSE, bx( wordsLeft ), by( nameY + 28 ), wordsWidth, UIStyle::INK );
-	drawFitted( slot++, game.line, UIStyle::MENU_TEXT_HINT, FALSE, bx( wordsLeft ), by( nameY + 52 ), wordsWidth, UIStyle::MUTED );
-	if (game.password && !lan)
-	{
-		const Int side = UIStyle::px( 16.0f );
-		const Int middle = by( nameY + 80 );
-		if (const Image *lock = TheMappedImageCollection->findImageByName( "Password" ))
-			TheWindowManager->winDrawImage( lock, bx( wordsLeft ), middle - side / 2, bx( wordsLeft ) + side, middle - side / 2 + side );
-		LobbyDrawWords( slot, TheGameText->fetch( "GUI:LobbyPassword" ), UIStyle::MENU_TEXT_HINT, FALSE, bx( wordsLeft + 24 ),
-			middle, UIStyle::MUTED );
-	}
-	++slot;
+	drawPicture( game, LobbyBoardRect( left + 6, top + PICTURE_TOP, right - 6, top + PICTURE_FOOT ) );
+	const Int seatsTop = top + SEATS_AT, wordsWidth = bx( right ) - bx( left );
+	drawFitted( slot++, game.name, UIStyle::MENU_TEXT_ROW_FIGURE, FALSE, bx( left ), by( top + NAME_AT ), wordsWidth, UIStyle::INK );
+	drawFitted( slot++, homeJoined( game.map, game.line ), UIStyle::MENU_TEXT_HINT, FALSE, bx( left ), by( top + GROUND_AT ), wordsWidth, UIStyle::MUTED );
 
-	// the seats down to bottom, 28 a row or tighter to fit, and the line under them
-	const Int lineHeight = 26;
-	const Int room = max( 0, bottom - seatsTop - lineHeight );
-	Int shown = min( game.seatCount, room / 18 );
-	const Int pitch = shown > 0 ? min( 28, room / shown ) : 28;
+	const Int open = game.seats - game.seated;
+	const Int shown = max( 0, min( game.seatCount, ( bottom - seatsTop ) / PITCH - ( open > 0 ? 1 : 0 ) ) );
 	for (Int i = 0; i < shown; ++i)
 	{
 		const LobbySeat &seat = game.seat[ i ];
-		const Int top1080 = seatsTop + i * pitch;
-		const IRegion2D r = LobbyBoardRect( left, top1080, right, top1080 + pitch );
+		const Int top1080 = seatsTop + i * PITCH;
+		const IRegion2D r = LobbyBoardRect( left, top1080, right, top1080 + PITCH );
 		const Int middle = ( r.lo.y + r.hi.y ) / 2;
 		if (i % 2)
 			TheDisplay->drawFillRect( r.lo.x, r.lo.y, r.hi.x - r.lo.x, r.hi.y - r.lo.y, GameMakeColor( 255, 255, 255, 7 ) );
-		const Int bar = UIStyle::px( pitch - 8.0f );
+		const Int bar = UIStyle::px( PITCH - 8.0f );
 		TheDisplay->drawFillRect( bx( left + 4 ), middle - bar / 2, max( 2, UIStyle::px( 3.0f ) ), bar,
 			seat.known ? seat.color : UIStyle::MUTED );
 		if (seat.portrait)
@@ -1127,21 +711,12 @@ void LobbyDrawPicked( const LobbyPicked &game, Int left, Int top, Int right, Int
 			UIStyle::MUTED );
 		LobbyDrawWords( slot++, seat.record, UIStyle::MENU_TEXT_HINT, FALSE, bx( right - 8 ), middle, UIStyle::INK, TRUE );
 	}
-	const Int lineMiddle = by( seatsTop + shown * pitch + lineHeight / 2 );
-	const Int open = game.seats - game.seated;
 	if (open > 0)
 	{
+		const Int lineMiddle = by( seatsTop + shown * PITCH + PITCH / 2 );
 		UnicodeString words;
 		words.format( TheGameText->fetch( "GUI:LobbyOpenSeats" ), open );
 		LobbyDrawWords( LOBBY_TEXT_PICKED + 46, words, UIStyle::MENU_TEXT_HINT, FALSE, bx( left + 52 ), lineMiddle, UIStyle::ACTIVE );
-	}
-	if (!lan)
-	{
-		// the records' legend, for a figure nobody reads unaided
-		GameFont *font = UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL, TRUE );
-		const UnicodeString legend = UIStyle::capitals( TheGameText->fetch( "GUI:LobbyWinsLosses" ) );
-		UIStyle::drawTracked( legend, font, bx( right - 8 ) - UIStyle::trackedWidth( legend, font, UIStyle::MENU_LABEL_TRACKING ),
-			lineMiddle - font->height / 2, UIStyle::MUTED, UIStyle::MENU_LABEL_TRACKING );
 	}
 }
 
@@ -1413,8 +988,7 @@ static AsciiString chatLineNick( GameWindow *list, Int row, const UnicodeString 
 		{
 			if (it->second.m_profileID != id)
 				continue;
-			UnicodeString name;
-			name.translate( it->second.m_name );
+			const UnicodeString name = OnlineNickText( it->second.m_name );
 			UnicodeString said;
 			if (bracket)
 				said.format( u"[%ls]", name.str() );
@@ -1430,6 +1004,9 @@ static AsciiString chatLineNick( GameWindow *list, Int row, const UnicodeString 
 	if (bracket)
 	{
 		Int end = start + 1;
+		if (end < length && text.getCharAt( end ) == (WideChar)'[')		// his clan's own bracket: the name ends at the next
+			while (end < length && text.getCharAt( end ) != (WideChar)' ')
+				++end;
 		while (end + 1 < length && !( text.getCharAt( end ) == (WideChar)']' && text.getCharAt( end + 1 ) == (WideChar)' ' ))
 			++end;
 		if (end + 1 < length)
@@ -1443,9 +1020,7 @@ static AsciiString chatLineNick( GameWindow *list, Int row, const UnicodeString 
 		for (Int i = start; i < length && text.getCharAt( i ) != (WideChar)' '; ++i)
 			nick.concat( text.getCharAt( i ) );
 	}
-	AsciiString ascii;
-	ascii.translate( nick );
-	return ascii;
+	return OnlineNickBytes( nick );
 }
 
 /* The list's own draw, then the badges.  Rows where W3DListBox's drawListBoxText puts them: four pixels under
@@ -1581,9 +1156,7 @@ char LobbySlotPlatform( const GameSlot *slot )
 		return 0;
 	if (TheLAN != NULL)
 		return TheLAN->getPlatform( slot->getIP() );
-	AsciiString nick;
-	nick.translate( slot->getName() );
-	return OnlinePlatformOf( nick );
+	return OnlinePlatformOf( OnlineNickBytes( slot->getName() ) );
 }
 
 void LobbyChatBadges( GameWindow *list )
@@ -1609,501 +1182,143 @@ void LobbyChatBadges( GameWindow *list )
 	list->winSetDrawFunc( drawChatBadges );
 }
 
-/// an online row: the staging room behind it as LobbyDrawGameRow wants it
-static void drawGameRow( GameWindow *list, Int row, const IRegion2D &rect, const IRegion2D &clip )
+//-------------------------------------------------------------------------------------------------
+// The online service's listed rooms
+//-------------------------------------------------------------------------------------------------
+
+Int LobbyRoomPing( GameSpyStagingRoom *room )
 {
-	(void)clip;
-	const Int id = (Int)(intptr_t)GadgetListBoxGetItemData( list, row );
-	GameSpyStagingRoom *room = TheGameSpyInfo->findStagingRoomByID( id );
-	if (room == NULL)
-		return;
-	LobbyGameRow game;
-	game.name = room->getGameName();
-	game.map = LobbyMapName( room->getMap() );
-	game.mode = LobbyMapMode( room->getMap() );
-	game.mods = roomModNames( room );
-	game.seated = room->getReportedNumPlayers();
-	game.seats = room->getReportedMaxPlayers();
-	game.ping = rowPing( room );
-	game.password = room->getHasPassword();
-	game.state = LobbyGameStateOf( s_joiningGame && id == s_joiningGame, room->isGameInProgress(),
-		room->getExeCRC() != TheGlobalData->m_exeCRC || room->getIniCRC() != TheGlobalData->m_iniCRC, LobbyGameFull( room ) );
-	LobbyDrawGameRow( row, game, rect, FALSE );
+	if (!OnlineIsEnabled())
+		return room->getPingAsInt();
+	const GameSlot *host = room->getConstSlot( 0 );
+	AsciiString hostNick;
+	if (host && host->isHuman())
+		hostNick = OnlineNickBytes( host->getName() );
+	OnlinePlayerInfo card;
+	return hostNick.isNotEmpty() && OnlineGetPlayerInfo( hostNick, card ) ? card.ping : -1;
 }
 
-/// the online list: its head over it, its rows, the legend and the empty line under them
-static void drawGameList( GameWindow *window, WinInstanceData *instData )
+/// a room's seats as the message lists them, a computer's seat by its name
+static void takeSeats( const PeerResponse &resp, GameSpyStagingRoom &room )
 {
-	(void)instData;
-	Int open = 0, playing = 0;
-	Bool locks = FALSE;
-	StagingRoomMap *games = TheGameSpyInfo->getStagingRoomList();
-	for (StagingRoomMap::iterator it = games->begin(); it != games->end(); ++it)
+	for (Int i = 0; i < MAX_SLOTS; ++i)
 	{
-		GameSpyStagingRoom *game = it->second;
-		if (!game || !roomListed( game ))
+		GameSpyGameSlot *slot = room.getGameSpySlot( i );
+		if (slot == NULL)
 			continue;
-		locks = locks || game->getHasPassword();
-		if (game->isGameInProgress())
-			++playing;
-		else if (!LobbyGameFull( game ) && game->getExeCRC() == TheGlobalData->m_exeCRC && game->getIniCRC() == TheGlobalData->m_iniCRC)
-			++open;
+		slot->setWins( resp.stagingRoom.wins[ i ] );
+		slot->setLosses( resp.stagingRoom.losses[ i ] );
+		slot->setProfileID( resp.stagingRoom.profileID[ i ] );
+		slot->setPlayerTemplate( resp.stagingRoom.faction[ i ] );
+		slot->setColor( resp.stagingRoom.color[ i ] );
+		// Every AI seat the ladder has, asked in one place: an advertised seat this list did not
+		// recognise used to show up in the browser as an empty one.
+		const SlotState listed = ListedSeatState( resp.stagingRoomPlayerNames[ i ].c_str(), resp.stagingRoom.profileID[ i ] );
+		if (listed == SLOT_PLAYER)
+			slot->setState( SLOT_PLAYER, OnlineNickText( resp.stagingRoomPlayerNames[ i ].c_str() ) );
+		else
+			slot->setState( IsAISlotState( listed ) ? listed : SLOT_OPEN );
 	}
-	UnicodeString count;
-	if (playing > 0)
-		count.format( TheGameText->fetch( "GUI:OnlineLobbyCount" ), open, playing );
-	else
-		count.format( TheGameText->fetch( "GUI:OnlineLobbyCountOpen" ), open );
-	LobbyDrawGameHead( MODS_FILTER_TOP, FALSE, count, LobbySortedColumn() );
-	drawModsFilter();
-	LobbyDrawRows( window, drawGameRow );
-
-	UnicodeString empty;
-	if (OnlineIsEnabled())
-		empty.format( TheGameText->fetch( "GUI:LobbyEmptyOnline" ), LobbyServerLabel().str() );
-	LobbyDrawGameFoot( window, locks, empty );
 }
 
-/// the list's rows 40 high at the board's scale, drawn by drawGameList
-static void freeGameListText( void );
-static void placeGameList( void )
+void LobbyTakeRoom( const PeerResponse &resp )
 {
-	freeGameListText();
-	if (!listboxLobbyGamesLarge)
-		return;
-	LobbySetColumns( listboxLobbyGamesLarge, GAME_COLUMNS, GAME_COLUMN_PERCENT );
-	listboxLobbyGamesLarge->winSetDrawFunc( drawGameList );
-}
-
-static void freeGameListText( void )
-{
-	LobbyFreeText();
-	s_joiningGame = 0;
-}
-
-static Bool isSmall = TRUE;
-
-GameWindow *GetGameListBox( void )
-{
-	return listboxLobbyGamesLarge;
-}
-
-GameWindow *GetGameInfoListBox( void )
-{
-	return NULL;
-}
-
-NameKeyType GetGameListBoxID( void )
-{
-	return listboxLobbyGamesLargeID;
-}
-
-NameKeyType GetGameInfoListBoxID( void )
-{
-	return NAMEKEY_INVALID;
-}
-
-void GrabWindowInfo( void )
-{
-	isSmall = TRUE;
-	parentID = NAMEKEY( "WOLCustomLobby.wnd:WOLLobbyMenuParent" );
-	parent = TheWindowManager->winGetWindowFromId(NULL, parentID);
-
-//	parentGameListSmallID = NAMEKEY( "WOLCustomLobby.wnd:ParentGameListSmall" );
-//	parentGameListSmall = TheWindowManager->winGetWindowFromId(NULL, parentGameListSmallID);
-
-	parentGameListLargeID = NAMEKEY( "WOLCustomLobby.wnd:ParentGameListLarge" );
-	parentGameListLarge = TheWindowManager->winGetWindowFromId(NULL, parentGameListLargeID);
-
-	listboxLobbyGamesSmallID = NAMEKEY( "WOLCustomLobby.wnd:ListboxGames" );
-//	listboxLobbyGamesSmall = TheWindowManager->winGetWindowFromId(NULL, listboxLobbyGamesSmallID);
-//	listboxLobbyGamesSmall->winSetTooltipFunc(gameTooltip);
-
-	listboxLobbyGamesLargeID = NAMEKEY( "WOLCustomLobby.wnd:ListboxGamesLarge" );
-	listboxLobbyGamesLarge = TheWindowManager->winGetWindowFromId(NULL, listboxLobbyGamesLargeID);
-	listboxLobbyGamesLarge->winSetTooltipFunc(gameTooltip);
-	placeGameList();
-//
-//	listboxLobbyGameInfoID = NAMEKEY( "WOLCustomLobby.wnd:ListboxGameInfo" );
-//	listboxLobbyGameInfo = TheWindowManager->winGetWindowFromId(NULL, listboxLobbyGameInfoID);
-
-	buttonSortAlphaID = NAMEKEY("WOLCustomLobby.wnd:ButtonSortAlpha");
-	buttonSortPingID = NAMEKEY("WOLCustomLobby.wnd:ButtonSortPing");
-	buttonSortBuddiesID = NAMEKEY("WOLCustomLobby.wnd:ButtonSortBuddies");
-	windowSortAlphaID = NAMEKEY("WOLCustomLobby.wnd:WindowSortAlpha");
-	windowSortPingID = NAMEKEY("WOLCustomLobby.wnd:WindowSortPing");
-	windowSortBuddiesID = NAMEKEY("WOLCustomLobby.wnd:WindowSortBuddies");
-
-	buttonSortAlpha = TheWindowManager->winGetWindowFromId(parent, buttonSortAlphaID);
-	buttonSortPing = TheWindowManager->winGetWindowFromId(parent, buttonSortPingID);
-	buttonSortBuddies = TheWindowManager->winGetWindowFromId(parent, buttonSortBuddiesID);
-	windowSortAlpha = TheWindowManager->winGetWindowFromId(parent, windowSortAlphaID);
-	windowSortPing = TheWindowManager->winGetWindowFromId(parent, windowSortPingID);
-	windowSortBuddies = TheWindowManager->winGetWindowFromId(parent, windowSortBuddiesID);
-
-	showSortIcons();
-}
-
-void ReleaseWindowInfo( void )
-{
-	freeGameListText();
-	isSmall = TRUE;
-	parent = NULL;
-//	parentGameListSmall = NULL;
-	parentGameListLarge = NULL;
-//	listboxLobbyGamesSmall = NULL;
-	listboxLobbyGamesLarge = NULL;
-//	listboxLobbyGameInfo = NULL;
-
-	buttonSortAlpha = NULL;
-	buttonSortPing = NULL;
-	buttonSortBuddies = NULL;
-	windowSortAlpha = NULL;
-	windowSortPing = NULL;
-	windowSortBuddies = NULL;
-}
-
-typedef std::set<GameSpyStagingRoom *> BuddyGameSet;
-static BuddyGameSet *theBuddyGames = NULL;
-static void populateBuddyGames(void)
-{
-	BuddyInfoMap *m = TheGameSpyInfo->getBuddyMap();
-	theBuddyGames = NEW BuddyGameSet;
-	if (!m)
+	if (resp.stagingRoom.action == PEER_CLEAR)
 	{
+		TheGameSpyInfo->clearStagingRoomList();
 		return;
 	}
-	for (BuddyInfoMap::const_iterator bit = m->begin(); bit != m->end(); ++bit)
-	{
-		BuddyInfo info = bit->second;
-		if (info.m_status == GP_STAGING)
-		{
-			StagingRoomMap *srm = TheGameSpyInfo->getStagingRoomList();
-			for (StagingRoomMap::iterator srmIt = srm->begin(); srmIt != srm->end(); ++srmIt)
-			{
-				GameSpyStagingRoom *game = srmIt->second;
-				game->cleanUpSlotPointers();
-				const GameSpyGameSlot *slot = game->getGameSpySlot(0);
-				if (slot && slot->getName() == info.m_locationString)
-				{
-					theBuddyGames->insert(game);
-					break;
-				}
-			}
-		}
-	}
-}
-
-static void clearBuddyGames(void)
-{
-	if (theBuddyGames)
-		delete theBuddyGames;
-	theBuddyGames = NULL;
-}
-
-struct GameSortStruct
-{
-	// multiset calls its comparator through a const reference.
-	bool operator()(GameSpyStagingRoom *g1, GameSpyStagingRoom *g2) const
-	{
-		// sort CRC mismatches to the bottom.  Both lines were wrong: each said "good" while testing
-		// for a mismatch, and the second read g1 twice, so the two were always equal, the xor below
-		// was always false and this branch never sorted anything at all.
-		Bool g1Good = (g1->getExeCRC() == TheGlobalData->m_exeCRC && g1->getIniCRC() == TheGlobalData->m_iniCRC);
-		Bool g2Good = (g2->getExeCRC() == TheGlobalData->m_exeCRC && g2->getIniCRC() == TheGlobalData->m_iniCRC);
-		if ( g1Good ^ g2Good )
-		{
-			return g1Good;
-		}
-
-		// sort games with private ladders to the bottom
-		Bool g1UnknownLadder = (g1->getLadderPort() && TheLadderList->findLadder(g1->getLadderIP(), g1->getLadderPort()) == NULL);
-		Bool g2UnknownLadder = (g2->getLadderPort() && TheLadderList->findLadder(g2->getLadderIP(), g2->getLadderPort()) == NULL);
-		if ( g1UnknownLadder ^ g2UnknownLadder )
-		{
-			return g2UnknownLadder;
-		}
-
-		// sort full games to the bottom
-		Bool g1Full = LobbyGameFull(g1);
-		Bool g2Full = LobbyGameFull(g2);
-		if ( g1Full ^ g2Full )
-		{
-			return g2Full;
-		}
-
-		if (sortBuddies)
-		{
-			Bool g1HasBuddies = (theBuddyGames->find(g1) != theBuddyGames->end());
-			Bool g2HasBuddies = (theBuddyGames->find(g2) != theBuddyGames->end());
-			if ( g1HasBuddies ^ g2HasBuddies )
-			{
-				return g1HasBuddies;
-			}
-		}
-
-		switch(theGameSortType)
-		{
-		case GAMESORT_ALPHA_ASCENDING:
-			return WideCharICmp(g1->getGameName().str(), g2->getGameName().str()) < 0;
-			break;
-		case GAMESORT_ALPHA_DESCENDING:
-			return WideCharICmp(g1->getGameName().str(),g2->getGameName().str()) > 0;
-			break;
-		case GAMESORT_PING_ASCENDING:
-			return g1->getPingAsInt() < g2->getPingAsInt();
-			break;
-		case GAMESORT_PING_DESCENDING:
-			return g1->getPingAsInt() > g2->getPingAsInt();
-			break;
-		}
-		return false;
-	}
-};
-
-/* A game's row (drawGameRow draws it, LobbyDrawGameRow's states: Open, Full, Playing, Joining, Other build). */
-static Int insertGame( GameWindow *win, GameSpyStagingRoom *game )
-{
-	game->cleanUpSlotPointers();
-	const Bool full = LobbyGameFull(game);
-	const Bool playing = game->isGameInProgress();
-	const Bool otherBuild = game->getExeCRC() != TheGlobalData->m_exeCRC || game->getIniCRC() != TheGlobalData->m_iniCRC;
-	const Color gameColor = (full || playing || otherBuild) ? UIStyle::MUTED : UIStyle::INK;
-	UnicodeString gameName = game->getGameName();
-	
-	if(TheGameSpyInfo->getDisallowAsianText())
-	{
-		const WideChar *buff = gameName.str();
-		Int length =  gameName.getLength();	
-		for(Int i = 0; i < length; ++i)
-		{
-			if(buff[i] >= 256)
-				return -1;
-		}
-	}
-	else if(TheGameSpyInfo->getDisallowNonAsianText())
-	{
-		const WideChar *buff = gameName.str();
-		Int length =  gameName.getLength();	
-		Bool hasUnicode = FALSE;
-		for(Int i = 0; i < length; ++i)
-		{
-			if(buff[i] >= 256)
-			{
-				hasUnicode = TRUE;
-				break;
-			}
-		}
-		if(!hasUnicode)
-			return -1;
-	}
-
-
-
-	// the row is drawn from the room (drawGameRow); the cells keep its name for the listbox and, with a
-	// blank image a row high, its height of 40 at the board's scale
-	Int index = GadgetListBoxAddEntryText(win, gameName, gameColor, -1, COLUMN_NAME);
-	GadgetListBoxSetItemData(win, (void *)(intptr_t)game->getID(), index);
-	GadgetListBoxAddEntryImage(win, NULL, index, COLUMN_LIGHT, UIStyle::px(GAME_ROW_HEIGHT) - 1, UIStyle::px(LIGHT_SIZE));
-	return index;
-}
-
-void RefreshGameListBox( GameWindow *win, Bool showMap )
-{
-	if (!win)
+	if (resp.stagingRoom.action != PEER_ADD && resp.stagingRoom.action != PEER_UPDATE && resp.stagingRoom.action != PEER_REMOVE)
 		return;
-
-	// save off selection
-	Int selectedIndex = -1;
-	Int indexToSelect = -1;
-	Int selectedID = 0;
-	GadgetListBoxGetSelected(win, &selectedIndex);
-	if (selectedIndex != -1 )
+	const Bool gone = resp.stagingRoom.action == PEER_REMOVE;
+	if (!gone && resp.stagingRoom.percentComplete == 100)
+		TheGameSpyInfo->sawFullGameList();
+	GameSpyStagingRoom room;
+	room.setID( resp.stagingRoom.id );
+	// a room without a map has not said what it is yet, and one I host is a ghost of a room I left
+	const Bool mine = OnlineIsSameNick( TheGameSpyInfo->getLocalName(), resp.stagingRoomPlayerNames[ 0 ].c_str() );
+	if (gone || resp.stagingRoomMapName.empty() || mine)
 	{
-		selectedID = (Int)(intptr_t)GadgetListBoxGetItemData(win, selectedIndex);
+		TheGameSpyInfo->removeStagingRoom( room );
+		return;
 	}
-	int prevPos = GadgetListBoxGetTopVisibleEntry( win );
+	room.setGameName( UnicodeString( resp.stagingServerName.c_str() ) );
+	room.setHasPassword( resp.stagingRoom.requiresPassword );
+	room.setVersion( resp.stagingRoom.version );
+	room.setExeCRC( resp.stagingRoom.exeCRC );
+	room.setIniCRC( resp.stagingRoom.iniCRC );
+	room.setAllowObservers( resp.stagingRoom.allowObservers );
+	room.setUseStats( resp.stagingRoom.useStats );
+	room.setPingString( resp.stagingServerPingString.c_str() );
+	room.setMods( resp.stagingRoomMods.c_str(), resp.stagingRoomModNames.c_str() );
+	room.setKind( resp.stagingRoomKind.c_str() );
+	room.setLadderIP( resp.stagingServerLadderIP.c_str() );
+	room.setLadderPort( resp.stagingRoom.ladderPort );
+	room.setReportedNumPlayers( resp.stagingRoom.numPlayers );
+	room.setReportedMaxPlayers( resp.stagingRoom.maxPlayers );
+	room.setReportedNumObservers( resp.stagingRoom.numObservers );
+	// a started game stays listed, as Playing, which no Join can take
+	room.setGameInProgress( !resp.stagingRoom.isStaging );
+	std::string map = resp.stagingRoomMapName;
+	std::replace( map.begin(), map.end(), '/', '\\' );
+	room.setMap( TheGameState->portableMapPathToRealMapPath( map.c_str() ) );
+	takeSeats( resp, room );
+	TheGameSpyInfo->updateStagingRoom( room );
+}
 
-	// empty listbox
-	GadgetListBoxReset(win);
-
-	// sort our games
-	typedef std::multiset<GameSpyStagingRoom *, GameSortStruct> SortedGameList;
-	SortedGameList sgl;
-	StagingRoomMap *srm = TheGameSpyInfo->getStagingRoomList();
-	populateBuddyGames();
-	for (StagingRoomMap::iterator srmIt = srm->begin(); srmIt != srm->end(); ++srmIt)
+void LobbyListRooms( std::vector<LobbyRoom> &out )
+{
+	out.clear();
+	if (TheGameSpyInfo == NULL)		// signed off, and the home still draws while it fades
+		return;
+	const StagingRoomMap &listed = *TheGameSpyInfo->getStagingRoomList();
+	for (StagingRoomMap::const_iterator it = listed.begin(); it != listed.end(); ++it)
 	{
-		if (srmIt->second && roomListed( srmIt->second ))
-			sgl.insert(srmIt->second);
-	}
-
-	// populate listbox
-	for (SortedGameList::iterator sglIt = sgl.begin(); sglIt != sgl.end(); ++sglIt)
-	{
-		GameSpyStagingRoom *game = *sglIt;
-		if (game)
-		{
-			Int index = insertGame(win, game);
-			if (game->getID() == selectedID)
-			{
-				indexToSelect = index;
-			}
-		}
-	}
-
-	clearBuddyGames();
-
-	// restore selection
-	GadgetListBoxSetSelected(win, indexToSelect); // even for -1, so we can disable the 'Join Game' button
-//	if(prevPos > 10)
-		GadgetListBoxSetTopVisibleEntry( win, prevPos  );//+ 1
-
-	if (indexToSelect < 0 && selectedID)
-	{
-		TheWindowManager->winSetLoneWindow(NULL);
+		GameSpyStagingRoom &room = *it->second;
+		LobbyRoom row;
+		row.id = room.getID();
+		row.kind = room.getKind();
+		row.seated = room.getReportedNumPlayers();
+		row.ping = LobbyRoomPing( &room );
+		row.waiting = !room.isGameInProgress();
+		row.full = LobbyGameFull( &room );
+		row.locked = room.getHasPassword();
+		row.ours = room.getExeCRC() == TheGlobalData->m_exeCRC && room.getIniCRC() == TheGlobalData->m_iniCRC
+			&& LobbyRoomModsRefusal( &room ).isEmpty();
+		out.push_back( row );
 	}
 }
 
-void RefreshGameInfoListBox( GameWindow *mainWin, GameWindow *win )
+LobbyKindCount LobbyCountKind( const std::vector<LobbyRoom> &rooms, const AsciiString &kind )
 {
-//	if (!mainWin || !win)
-//		return;
-//
-//	GadgetListBoxReset(win);
-//
-//	Int selected = -1;
-//	GadgetListBoxGetSelected(mainWin, &selected);
-//	if (selected < 0)
-//	{
-//		return;
-//	}
-//
-//	Int selectedID = (Int)GadgetListBoxGetItemData(mainWin, selected);
-//	if (selectedID < 0)
-//	{
-//		return;
-//	}
-//
-//	StagingRoomMap *srm = TheGameSpyInfo->getStagingRoomList();
-//	StagingRoomMap::iterator srmIt = srm->find(selectedID);
-//	if (srmIt != srm->end())
-//	{
-//		GameSpyStagingRoom *theRoom = srmIt->second;
-//		theRoom->cleanUpSlotPointers();
-//
-//		// game name
-////		GadgetListBoxAddEntryText(listboxLobbyGameInfo, theRoom->getGameName(), GameSpyColor[GSCOLOR_DEFAULT], -1);
-//
-//		const LadderInfo * li = TheLadderList->findLadder(theRoom->getLadderIP(), theRoom->getLadderPort());
-//		if (li)
-//		{
-//			UnicodeString tmp;
-//			tmp.format(TheGameText->fetch("TOOLTIP:LadderName"), li->name.str());
-//			GadgetListBoxAddEntryText(listboxLobbyGameInfo, tmp, GameSpyColor[GSCOLOR_DEFAULT], -1);
-//		}
-//		else if (theRoom->getLadderPort())
-//		{
-//			GadgetListBoxAddEntryText(listboxLobbyGameInfo, TheGameText->fetch("TOOLTIP:UnknownLadder"), GameSpyColor[GSCOLOR_DEFAULT], -1);
-//		}
-//		else
-//		{
-//			GadgetListBoxAddEntryText(listboxLobbyGameInfo, TheGameText->fetch("TOOLTIP:NoLadder"), GameSpyColor[GSCOLOR_DEFAULT], -1);
-//		}
-//
-//		if (theRoom->getExeCRC() != TheGlobalData->m_exeCRC || theRoom->getIniCRC() != TheGlobalData->m_iniCRC)
-//		{
-//			GadgetListBoxAddEntryText(listboxLobbyGameInfo, TheGameText->fetch("TOOLTIP:InvalidGameVersionSingleLine"), GameSpyColor[GSCOLOR_DEFAULT], -1);
-//		}
-//
-//		// map name
-//		UnicodeString mapName;
-//		const MapMetaData *md = TheMapCache->findMap(theRoom->getMap());
-//		if (md)
-//		{
-//			mapName = md->m_displayName;
-//		}
-//		else
-//		{
-//			const char *start = theRoom->getMap().reverseFind('\\');
-//			if (start)
-//			{
-//				++start;
-//			}
-//			else
-//			{
-//				start = theRoom->getMap().str();
-//			}
-//			mapName.translate( start );
-//		}
-//
-//		GadgetListBoxAddEntryText(listboxLobbyGameInfo, mapName, GameSpyColor[GSCOLOR_DEFAULT], -1);
-//
-//		// player list (rank, win/loss, side)
-//		for (Int i=0; i<MAX_SLOTS; ++i)
-//		{
-//			const GameSpyGameSlot *slot = theRoom->getGameSpySlot(i);
-//			if (slot && slot->isHuman())
-//			{
-//				UnicodeString theName, theRating, thePlayerTemplate;
-//				Int colorIdx = slot->getColor();
-//				theName = slot->getName();
-//				theRating.format(L" (%d-%d)", slot->getWins(), slot->getLosses());
-//				const PlayerTemplate * pt = ThePlayerTemplateStore->getNthPlayerTemplate(slot->getPlayerTemplate());
-//				if (pt)
-//				{
-//					thePlayerTemplate = pt->getDisplayName();
-//				}
-//				else
-//				{
-//					thePlayerTemplate = TheGameText->fetch("GUI:Random");
-//				}
-//
-//				UnicodeString theText;
-//				theText.format(L"%ls - %ls - %ls", theName.str(), thePlayerTemplate.str(), theRating.str());
-//
-//				Int theColor = GameSpyColor[GSCOLOR_DEFAULT];
-//				const MultiplayerColorDefinition *mcd = TheMultiplayerSettings->getColor(colorIdx);
-//				if (mcd)
-//				{
-//					theColor = mcd->getColor();
-//				}
-//
-//				GadgetListBoxAddEntryText(listboxLobbyGameInfo, theText, theColor, -1);
-//			}
-//		}
-//	}
-
+	LobbyKindCount count = { 0, 0, -1 };
+	for (size_t i = 0; i < rooms.size(); ++i)
+	{
+		const LobbyRoom &room = rooms[ i ];
+		if (room.kind != kind)
+			continue;
+		count.players += room.seated;
+		if (!room.waiting || room.full || !room.ours)
+			continue;
+		++count.open;
+		if (room.ping >= 0 && ( count.ping < 0 || room.ping < count.ping ))
+			count.ping = room.ping;
+	}
+	return count;
 }
 
-void RefreshGameListBoxes( void )
+Int LobbyRoomToJoin( const std::vector<LobbyRoom> &rooms, const AsciiString &kind )
 {
-	GameWindow *main = GetGameListBox();
-	GameWindow *info = GetGameInfoListBox();
-
-	RefreshGameListBox( main, (info == NULL) );
-
-	if (info)
+	const LobbyRoom *best = NULL;
+	for (size_t i = 0; i < rooms.size(); ++i)
 	{
-		RefreshGameInfoListBox( main, info );
+		const LobbyRoom &room = rooms[ i ];
+		if (room.kind != kind || !room.waiting || room.full || room.locked || !room.ours || room.ping >= LOBBY_PING_SLOW_MS)
+			continue;
+		if (best == NULL || room.seated > best->seated || ( room.seated == best->seated && room.ping < best->ping ))
+			best = &room;
 	}
-}
-
-void ToggleGameListType( void )
-{
-	isSmall = !isSmall;
-	if(isSmall)
-	{
-		parentGameListLarge->winHide(TRUE);
-//		parentGameListSmall->winHide(FALSE);
-	}
-	else
-	{
-		parentGameListLarge->winHide(FALSE);
-//		parentGameListSmall->winHide(TRUE);
-	}
-
-	RefreshGameListBoxes();
+	return best ? best->id : 0;
 }
 
 // for use by GameWindow::winSetTooltipFunc

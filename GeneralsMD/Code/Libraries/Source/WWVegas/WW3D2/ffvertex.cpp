@@ -670,9 +670,16 @@ bool VertexShader_Generate(const VertexPipelineDescription & description,
 		if (description.LeafLighting) {
 			// Model trees use separate frond meshes or a cutout crown over a
 			// long trunk. Fade from the lower trunk and anchor fronds at the stem.
-			body += "    float crown = smoothstep(.38,.80,treeHeight);\n"
-				"    float rim = smoothstep(.6,8.0,length(input.Position.xy));\n"
-				"    float flex = ViewportInverse.w < 0.0 ? 0.0 : crown*rim;\n"
+			// A mesh of many plants on a slope (the loading hill's) has no crown height and is told by its zero:
+			// its cards bend by their picture, each of which stands on the foot of an eighth of its sheet, and
+			// keep the light they have.
+			const bool cards = texture_coordinate_set_count(description.FVF) > 0;
+			body += "    bool planted = ViewportInverse.y == 0.0;\n"
+				"    float crown = planted ? 0.0 : smoothstep(.38,.80,treeHeight);\n"
+				"    float rim = smoothstep(.6,8.0,length(input.Position.xy));\n";
+			body += cards ? "    float bend = planted ? 1.0-frac(input.TexCoord0.y*8.0) : crown*rim;\n"
+				: "    float bend = crown*rim;\n";
+			body += "    float flex = ViewportInverse.w < 0.0 ? 0.0 : bend;\n"
 				"    float4 cluster = leaf_cluster(input.Position+warmth*310.0, ViewportInverse.w, abs(view_position.z), flex, .85);\n"
 				"    model_position.xyz += cluster.xyz;\n"
 				"    output.Diffuse.rgb *= 1.0 + float3(.21,.108,-.065)*cluster.w*crown;\n";

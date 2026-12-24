@@ -2157,6 +2157,11 @@ void Direct3D11_Program_Statistics(unsigned & shipped, unsigned & held, unsigned
 	Backend.Compile_Statistics(off_frame, longest_milliseconds, draws_waited);
 }
 
+void Direct3D11_Compile_Off_Frame(bool enabled)
+{
+	Backend.Set_Compile_Off_Frame(enabled);
+}
+
 void Direct3D11_Take_Frame_Cost(double & pipeline_milliseconds, unsigned & pipelines,
 	double & texture_milliseconds, unsigned & textures, unsigned & depth_copies,
 	unsigned & constant_writes, unsigned & constant_renames)

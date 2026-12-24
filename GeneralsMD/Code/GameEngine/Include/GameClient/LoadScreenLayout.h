@@ -337,7 +337,9 @@ const Real LOAD_SHOWCASE_PITCH[ LOAD_SHOWCASE_ROWS ] = { 11.0f, 13.0f, 19.0f, 22
 const Real LOAD_SHOWCASE_HORIZON = 0.80f;				///< where the horizon sits in the board, 0 its foot
 const Real LOAD_SHOWCASE_TAN_HALF_X = 0.46630766f;	///< tan 25 degrees: the game's 50 degree field across the board
 const Real LOAD_SHOWCASE_ASPECT = 1080.0f / 1920.0f;
-const Real LOAD_SHOWCASE_HEAD = 36.0f;					///< every unit framed as if as tall as an Emperor
+const Real LOAD_SHOWCASE_HEAD = 36.0f;					///< every unit framed as if as tall as an Emperor,
+const Real LOAD_SHOWCASE_HEADS = 2.0f;					///< but no more than this many times the team's tallest,
+const Real LOAD_SHOWCASE_HEAD_LEAST = 26.0f;		///< nor less than this: from nearer the ground is all there is to see
 /// the band the units are fitted into, fractions of the board from its left and its foot: over the foot's
 /// glass (y 884 on) with room for the hero's plate, kept LOAD_SHOWCASE_DRIFT_MARGIN in from the proof's
 /// 0.06, 0.94, 0.25, 0.70 so the camera's drift never pushes a unit out of it
@@ -349,8 +351,14 @@ const Real LOAD_SHOWCASE_BAND_TOP = 0.70f - LOAD_SHOWCASE_DRIFT_MARGIN;
 /// the team cycle on the showcase's clock: each team held, then black and back
 const UnsignedInt LOAD_SHOWCASE_HOLD_MS = 5000;
 const UnsignedInt LOAD_SHOWCASE_FADE_MS = 400;
+/// a team with units on the ground and in the air instead: the hill, the way up through a cloud, the sky
+const UnsignedInt LOAD_SHOWCASE_GROUND_MS = 2600;
+const UnsignedInt LOAD_SHOWCASE_RISE_MS = 1400;
+const UnsignedInt LOAD_SHOWCASE_AIR_MS = 3000;
+const UnsignedInt LOAD_SHOWCASE_PLATE_FADE_MS = 200;		///< its plates go with the hill and come with the sky
 /// the match starts only once every team has stood this long in the light (the owner, 2026-12-14)
 const UnsignedInt LOAD_SHOWCASE_LEAST_MS = 3000;
+const UnsignedInt LOAD_SHOWCASE_AIR_LEAST_MS = 2000;		///< and a team in both halves this long in the second
 /// the showcase's clock moves at most this much a picture, so a picture the load held back resumes the
 /// drift and the fades where they stopped instead of jumping past what was not drawn
 const UnsignedInt LOAD_SHOWCASE_STEP_MOST_MS = 50;
@@ -660,23 +668,110 @@ inline Real LoadShowcase_turretScan( Real seconds, Int seed )
 	return from + ( LoadShowcase_scanBearing( seed, look ) - from ) * eased;
 }
 
-/** Which stage shows at elapsed milliseconds of a cycle through stages teams, and how black it is (0 none,
-	* 1 all): each held LOAD_SHOWCASE_HOLD_MS, half the fade going out at its end and half coming in at the
-	* next one's start; the very first comes in with no fade.  A late draw lands on the right state. */
-inline Int LoadShowcase_stage( UnsignedInt elapsed, Int stages, Real *black )
+/// where a stage's units are: on the hill, over the clouds, or some on each
+struct LoadShowcaseHalves
+{
+	Bool ground, air;
+
+	Bool isMixed( void ) const { return ground && air; }
+	UnsignedInt hold( void ) const
+	{
+		return isMixed() ? LOAD_SHOWCASE_GROUND_MS + LOAD_SHOWCASE_RISE_MS + LOAD_SHOWCASE_AIR_MS : LOAD_SHOWCASE_HOLD_MS;
+	}
+	/// in the light before the match may start
+	UnsignedInt least( void ) const
+	{
+		return isMixed() ? LOAD_SHOWCASE_GROUND_MS + LOAD_SHOWCASE_RISE_MS + LOAD_SHOWCASE_AIR_LEAST_MS : LOAD_SHOWCASE_LEAST_MS;
+	}
+	/// how far up the camera is that long into it: 0 on the hill, 1 over the clouds
+	Real up( UnsignedInt into ) const
+	{
+		if( !isMixed() )
+			return air ? 1.0f : 0.0f;
+		return into <= LOAD_SHOWCASE_GROUND_MS ? 0.0f : min( (Real)( into - LOAD_SHOWCASE_GROUND_MS ) / LOAD_SHOWCASE_RISE_MS, 1.0f );
+	}
+	/// how much of the name plates shows then: none on the way up
+	Real plates( UnsignedInt into ) const
+	{
+		const UnsignedInt airFrom = LOAD_SHOWCASE_GROUND_MS + LOAD_SHOWCASE_RISE_MS;
+		if( !isMixed() || into <= LOAD_SHOWCASE_GROUND_MS )
+			return 1.0f;
+		if( into < airFrom )
+			return max( 1.0f - (Real)( into - LOAD_SHOWCASE_GROUND_MS ) / LOAD_SHOWCASE_PLATE_FADE_MS, 0.0f );
+		return min( (Real)( into - airFrom ) / LOAD_SHOWCASE_PLATE_FADE_MS, 1.0f );
+	}
+};
+
+/// from up past this the sky is drawn instead of the hill, in the thick of the cloud between them
+const Real LOAD_SHOWCASE_IN_CLOUD = 0.5f;
+
+/// one round through every stage
+inline UnsignedInt LoadShowcase_cycle( const std::vector< LoadShowcaseHalves > &stages )
+{
+	UnsignedInt cycle = 0;
+	for( size_t each = 0; each < stages.size(); each++ )
+		cycle += stages[ each ].hold() + LOAD_SHOWCASE_FADE_MS;
+	return cycle;
+}
+
+/** Which stage shows at elapsed milliseconds of a cycle through the teams, how far into it that is, and how
+	* black it is (0 none, 1 all): each held as long as its halves need, half the fade going out at its end and
+	* half coming in at the next one's start; the very first comes in with no fade.  A single team stands still,
+	* but for one in both halves, which goes back to the ground through black.  A late draw lands on the right
+	* state. */
+inline Int LoadShowcase_stage( UnsignedInt elapsed, const std::vector< LoadShowcaseHalves > &stages, Real *black, UnsignedInt *into )
 {
 	*black = 0.0f;
-	if( stages <= 1 )
+	*into = elapsed;
+	if( stages.empty() || ( stages.size() == 1 && !stages[ 0 ].isMixed() ) )
 		return 0;
-	const UnsignedInt period = LOAD_SHOWCASE_HOLD_MS + LOAD_SHOWCASE_FADE_MS;
-	const Int stage = (Int)( ( elapsed / period ) % (UnsignedInt)stages );
-	const UnsignedInt into = elapsed % period;
+	UnsignedInt left = elapsed % LoadShowcase_cycle( stages );
+	const Bool isFirst = left == elapsed;
+	size_t stage = 0;
+	while( left >= stages[ stage ].hold() + LOAD_SHOWCASE_FADE_MS )
+		left -= stages[ stage++ ].hold() + LOAD_SHOWCASE_FADE_MS;
+	const UnsignedInt period = stages[ stage ].hold() + LOAD_SHOWCASE_FADE_MS;
 	const UnsignedInt half = LOAD_SHOWCASE_FADE_MS / 2;
-	if( into < half && elapsed >= period )
-		*black = 1.0f - (Real)into / (Real)half;
-	else if( into >= period - half )
-		*black = (Real)( into - ( period - half ) ) / (Real)half;
-	return stage;
+	if( left < half && !( isFirst && stage == 0 ) )
+		*black = 1.0f - (Real)left / (Real)half;
+	else if( left >= period - half )
+		*black = (Real)( left - ( period - half ) ) / (Real)half;
+	*into = left > half ? left - half : 0;
+	return (Int)stage;
+}
+
+const Real LOAD_FORMATION_ROW_BEHIND = 60.0f;		///< each row of aircraft farther off than the one before it,
+const Real LOAD_FORMATION_ROW_OVER = 30.0f;			///< and higher, so that its own show over them
+const Real LOAD_FORMATION_ROOM = 1.15f;					///< of its width each has beside the others
+const Real LOAD_FORMATION_LOOSE = 7.0f;					///< and strays this far from its place, along and up
+
+/** A team's aircraft in their loose formation, a middle for each: the hill's rows, the first seat's in front
+	* alone, the rest behind and over it, right and left of it by turns.  widths are theirs across the picture. */
+inline std::vector< LoadShowcaseSpot > LoadShowcase_fly( const std::vector< Real > &widths )
+{
+	std::vector< LoadShowcaseSpot > out;
+	Int rows[ LOAD_SHOWCASE_ROWS ];
+	LoadShowcase_rowsFor( (Int)widths.size(), rows );
+	for( Int row = 0; row < LOAD_SHOWCASE_ROWS && rows[ row ] > 0; row++ )
+	{
+		std::vector< Real > room, offsets( rows[ row ] );
+		for( Int each = 0; each < rows[ row ]; each++ )
+			room.push_back( widths[ out.size() + each ] * LOAD_FORMATION_ROOM );
+		LoadShowcase_rowLayout( row, &room[ 0 ], rows[ row ], &offsets[ 0 ] );
+		for( Int each = 0; each < rows[ row ]; each++ )
+		{
+			const Real stray = row == 0 ? 0.0f : LOAD_FORMATION_LOOSE;
+			const UnsignedInt seat = (UnsignedInt)out.size();
+			LoadShowcaseSpot spot;
+			spot.row = row;
+			spot.x = offsets[ each ];
+			spot.y = row * LOAD_FORMATION_ROW_BEHIND + stray * ( 2.0f * LoadShowcase_scanUnit( 2 * seat ) - 1.0f );
+			spot.z = row * LOAD_FORMATION_ROW_OVER + stray * ( 2.0f * LoadShowcase_scanUnit( 2 * seat + 1 ) - 1.0f );
+			spot.yaw = 0.0f;
+			out.push_back( spot );
+		}
+	}
+	return out;
 }
 
 /// a box on the board: left, top, right, bottom in 1080 pixels

@@ -1563,6 +1563,46 @@ Bool GameState_saveExtras( const AsciiString &filename, SaveGameExtras &extras )
 }
 
 // ------------------------------------------------------------------------------------------------
+/** Read the saves on the disk again, with their extras */
+// ------------------------------------------------------------------------------------------------
+void GameState::readAvailableGames( void )
+{
+	clearAvailableGames();
+	iterateSaveFiles( addGameToAvailableList, &m_availableGames );
+
+	// the extras the Load Game details show, dropped whole when the folder reads slower than the budget
+	theSaveExtras.clear();
+	Int saves = 0;
+	for( AvailableGameInfo *each = m_availableGames; each; each = each->next )
+		saves++;
+	const UnsignedInt started = Clock_Milliseconds();
+	for( AvailableGameInfo *each = m_availableGames; each; each = each->next )
+	{
+		SaveGameExtras extras;
+		if( readSaveExtras( getFilePathInSaveDirectory( each->filename ), extras ) )
+			theSaveExtras[ each->filename ] = extras;
+		if( (Int)( Clock_Milliseconds() - started ) > SinglePlayerLayout::saveExtrasBudgetMs( saves ) )
+		{
+			DEBUG_LOG(( "GameState: %d saves read slower than the list's budget, their details go without the extras\n", saves ));
+			theSaveExtras.clear();
+			break;
+		}
+	}
+}
+
+std::vector< AvailableGameInfo > GameState::listSaveGames( void )
+{
+	readAvailableGames();
+	std::vector< AvailableGameInfo > saves;
+	for( AvailableGameInfo *each = m_availableGames; each; each = each->next )
+	{
+		saves.push_back( *each );
+		saves.back().next = saves.back().prev = NULL;
+	}
+	return saves;
+}
+
+// ------------------------------------------------------------------------------------------------
 /** Populate the listbox passed in with a list of the save games present on the hard drive */
 // ------------------------------------------------------------------------------------------------
 void GameState::populateSaveGameListbox( GameWindow *listbox, SaveLoadLayoutType layoutType )
@@ -1587,30 +1627,7 @@ void GameState::populateSaveGameListbox( GameWindow *listbox, SaveLoadLayoutType
 	
 	}  // end if
 
-	// clear the available games
-	clearAvailableGames();
-
-	// iterate all the save files in the directory and populate the listbox
-	iterateSaveFiles( addGameToAvailableList, &m_availableGames );
-
-	// the extras the Load Game details show, dropped whole when the folder reads slower than the budget
-	theSaveExtras.clear();
-	Int saves = 0;
-	for( AvailableGameInfo *each = m_availableGames; each; each = each->next )
-		saves++;
-	const UnsignedInt started = Clock_Milliseconds();
-	for( AvailableGameInfo *each = m_availableGames; each; each = each->next )
-	{
-		SaveGameExtras extras;
-		if( readSaveExtras( getFilePathInSaveDirectory( each->filename ), extras ) )
-			theSaveExtras[ each->filename ] = extras;
-		if( (Int)( Clock_Milliseconds() - started ) > SinglePlayerLayout::saveExtrasBudgetMs( saves ) )
-		{
-			DEBUG_LOG(( "GameState: %d saves read slower than the list's budget, their details go without the extras\n", saves ));
-			theSaveExtras.clear();
-			break;
-		}
-	}
+	readAvailableGames();
 
 	// add all games found to the list box
 	AvailableGameInfo *info;

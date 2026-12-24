@@ -4620,7 +4620,7 @@ static void sunFilterWidths( Real texelWidth, Real *narrowest, Real *widest )
 		during the pass and the frame's as it holds them now: both are already there, in one convention,
 		and a matrix assembled on this side would have to agree with a layout it cannot see.
 		SHADOW-MAP-PLAN.md phase 2. */
-static void sayShadowParameters( Real texelWidth, Real farClip, Real narrowest, Real widest )
+static void sayShadowParameters( Real texelWidth, Real farClip, Real narrowest, Real widest, Real sceneStrength = 0.0f, Real sceneBias = 0.0f )
 {
 	/* The two conversions the filter needs, both of them the box's own arithmetic.  A texel is this
 		 many world units across, and a unit of depth is the whole of the near to far range, because
@@ -4630,7 +4630,8 @@ static void sayShadowParameters( Real texelWidth, Real farClip, Real narrowest, 
 	/* The bias is a share of that range, picked for the usual 3990 units.  The freecam's deeper box,
 		 or the usual one deepened for a low sun, would stretch it to tens of units and lift every
 		 shadow off its caster, so it is held at the same distance in the world: six units. */
-	const Real depthBias = SHADOW_MAP_DEPTH_BIAS * (SHADOW_MAP_FAR_CLIP - SHADOW_MAP_NEAR_CLIP) / unitsPerUnitOfDepth;
+	const Real unitsOfBias = sceneBias > 0.0f ? sceneBias : SHADOW_MAP_DEPTH_BIAS * (SHADOW_MAP_FAR_CLIP - SHADOW_MAP_NEAR_CLIP);
+	const Real depthBias = unitsOfBias / unitsPerUnitOfDepth;
 
 	// -shadowtune overrules any of the four that it was given; a zero leaves the build's own.
 	const Real penumbra = (TheGlobalData->m_shadowMapPenumbra > 0.0f)
@@ -4641,6 +4642,8 @@ static void sayShadowParameters( Real texelWidth, Real farClip, Real narrowest, 
 		? TheGlobalData->m_shadowMapStrength : SHADOW_MAP_STRENGTH;
 	if (TheGlobalData->m_lightingStyle == LIGHTING_STYLE_REFORGED && TheGlobalData->m_shadowMapStrength <= 0.0f)
 		strength = SHADOW_MAP_REFORGED_STRENGTH;
+	if (sceneStrength > 0.0f)
+		strength = sceneStrength;
 
 	SunShadow::Parameters(DX8Wrapper::_Get_D3D_Device(), depthBias, strength, widest,
 		narrowest, penumbra / worldPerTexel, unitsPerUnitOfDepth, skyFill);
@@ -4651,7 +4654,7 @@ static void sayShadowParameters( Real texelWidth, Real farClip, Real narrowest, 
 		stands still round the given extent, so it needs no snapping to its texels.  The Ray Traced level
 		draws High's map here, since the trace marches the map's ground, which this scene does not have. */
 void W3DVolumetricShadowManager::renderSceneShadowMap( CameraClass &sceneCamera, const Vector3 &towardSun,
-	const Vector3 &lo, const Vector3 &hi, RenderObjClass *const *casters, Int casterCount )
+	const Vector3 &lo, const Vector3 &hi, RenderObjClass *const *casters, Int casterCount, Real strength, Real bias )
 {
 	IDirect3DDevice9 *device = DX8Wrapper::_Get_D3D_Device();
 	SunShadow::Clear( device );
@@ -4738,7 +4741,7 @@ void W3DVolumetricShadowManager::renderSceneShadowMap( CameraClass &sceneCamera,
 	DX8Wrapper::Flush_Deferred_D3D9_State();
 #endif
 	if (captured)
-		sayShadowParameters( texelWidth, farClip, narrowest, widest );
+		sayShadowParameters( texelWidth, farClip, narrowest, widest, strength, bias );
 }
 
 /** The sun's depth pass.  The casters are the ones that cast a volume today, drawn again from the

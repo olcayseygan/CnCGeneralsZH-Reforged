@@ -8261,10 +8261,6 @@ TOOLTIP:StagingPlayerInfo
 "\n Region: %ls \n Ping: %d ms \n %d Siege/%d Niederlagen \n %d Verbindungsabbrüche \n Lieblingsarmee: %ls"
 END
 
-TOOLTIP:OnlineStagingPlayerInfo
-"\n Ping: %d ms \n %d Siege/%d Niederlagen \n %d Verbindungsabbrüche \n Lieblingsarmee: %ls"
-END
-
 TOOLTIP:OnlinePlayerInfo
 "\n %d Siege/%d Niederlagen"
 END
@@ -15761,28 +15757,16 @@ GUI:OnlineRejoinElapsed
 "Läuft seit %d:%02d"
 END
 
-GUI:OnlineRejoinPlaying
-"Spielt"
-END
-
 GUI:OnlineRejoinAway
-"Getrennt"
-END
-
-GUI:OnlineRejoin
-"Weiterspielen"
+"Abwesend"
 END
 
 GUI:OnlineRejoinWaiting
 "Frage beim Server an..."
 END
 
-GUI:OnlineRejoinRefusedCrc
-"Dieses Spiel lief mit einer anderen Version und kann mit dieser nicht fortgesetzt werden."
-END
-
 GUI:OnlineRejoinRefusedRelay
-"Die Verbindung zum Relay steht noch nicht. Versuch es gleich noch einmal."
+"Noch nicht verbunden. Versuch es gleich noch mal."
 END
 
 GUI:OnlineRejoinRefused
@@ -16802,11 +16786,11 @@ GUI:GameModeClassicFact
 END
 
 GUI:GameModeDirectStrikeFact
-"Bis 6 Spieler"
+"Baue Wellen, sie rücken vor"
 END
 
 GUI:GameModeApocalypseFact
-"Bis 4, Koop"
+"Halte die Mauern gegen die Toten"
 END
 
 Color:Charcoal
@@ -18405,36 +18389,8 @@ GUI:OnlineHubAgoMinutes
 "vor %d Min."
 END
 
-GUI:OnlineHubBrowse
-"SPIELE ANSEHEN"
-END
-
-GUI:OnlineHubCustomLead
-"Ungewertet · 2-8"
-END
-
-GUI:OnlineHubCustomTitle
-"Eigene Spiele"
-END
-
-GUI:OnlineHubFindMatch
-"GEGNER SUCHEN"
-END
-
-GUI:OnlineHubFrom
-"Aus %ls"
-END
-
 GUI:OnlineHubInQueue
 "In der Warteschlange"
-END
-
-GUI:OnlineHubMatchAI
-"gegen KI"
-END
-
-GUI:OnlineHubMyCard
-"MEINE KARTE"
 END
 
 GUI:OnlineHubPlay
@@ -18453,32 +18409,12 @@ GUI:OnlineHubRankedGames
 "%d von %d Spielen"
 END
 
-GUI:OnlineHubRecent
-"Letzte Partien"
-END
-
-GUI:OnlineHubRecentNoAnswer
-"Der Server hat keinen Spielverlauf geschickt."
-END
-
-GUI:OnlineHubRecentNone
-"Noch keine Schnellspiele oder KI-Partien."
-END
-
-GUI:OnlineHubRecord
-"S–N"
-END
-
 GUI:OnlineHubSignOut
 "ABMELDEN"
 END
 
-GUI:OnlineHubVsAILead
-"Ungewertet"
-END
-
 GUI:OnlineHubVsAITitle
-"Gegen KI spielen"
+"Gegen KI"
 END
 
 GUI:OnlineHubYday
@@ -19061,10 +18997,6 @@ GUI:PlayerMapDiffers
 "Das Spiel von %ls hat %ls anders aufgebaut als deins. Die Partie kann erst starten, wenn ihr beide dieselbe Version spielt."
 END
 
-GUI:QMAll
-"ALLE"
-END
-
 GUI:QMAnOpponent
 "unbekannter Spieler"
 END
@@ -19081,14 +19013,6 @@ GUI:QMLocked
 "Schnellspiel ist gesperrt für %d:%02d"
 END
 
-GUI:QMNoGeneral
-"Kein General"
-END
-
-GUI:QMNone
-"KEINE"
-END
-
 GUI:QMOpponentLeft
 "Dein Gegner ist vor dem Start der Partie gegangen. Du bist wieder in der Warteschlange."
 END
@@ -19103,14 +19027,6 @@ END
 
 GUI:QMRefused
 "Der Server wollte dich nicht in die Warteschlange setzen. Versuch es gleich noch einmal."
-END
-
-GUI:QMSearch
-"SUCHEN"
-END
-
-GUI:QMSearching
-"Suche einen Gegner"
 END
 
 GUI:QMSpeedAccepted
@@ -19137,10 +19053,6 @@ GUI:QMStartsBanner
 "PARTIE STARTET IN %d"
 END
 
-GUI:QMStop
-"STOPP"
-END
-
 GUI:QMVs
 "GEGEN"
 END
@@ -19155,10 +19067,6 @@ END
 
 GUI:QMYou
 "Du"
-END
-
-GUI:QMYourPicks
-"Deine Wahl"
 END
 
 GUI:RandomMapAnyTemplate
@@ -19959,10 +19867,6 @@ END
 
 GUI:Mods
 "MODS"
-END
-
-TOOLTIP:Mods
-"Direct Strike und Apocalypse."
 END
 
 TOOLTIP:Handicap
@@ -21161,96 +21065,8 @@ GUI:LaneFrontTip
 "Die Front: unser Vorstoß blau, ihrer rot"
 END
 
-TOOLTIP:MainMenuSolo
-"Kampagnen, Herausforderung der Generäle und Gefechte gegen den Computer."
-END
-
-TOOLTIP:MainMenuMulti
-"Im lokalen Netzwerk ein Spiel eröffnen oder mitspielen."
-END
-
 TOOLTIP:MainMenuMultiLocked
 "Für Mehrspieler das Spiel aktualisieren."
-END
-
-TOOLTIP:MainMenuOnline
-"Schnellspiel, eigene Räume und die Rangliste."
-END
-
-TOOLTIP:MainMenuLoad
-"Einen Spielstand fortsetzen oder ein Replay ansehen."
-END
-
-TOOLTIP:MainMenuOptions
-"Anzeige, Ton, Steuerung, Hotkeys und Sprache."
-END
-
-TOOLTIP:MainMenuCredits
-"Die Menschen hinter dem Spiel und dieser Edition."
-END
-
-TOOLTIP:MainMenuExit
-"Spiel schließen."
-END
-
-TOOLTIP:MainMenuUSA
-"Die USA-Kampagne, ab jeder Mission."
-END
-
-TOOLTIP:MainMenuGLA
-"Die GLA-Kampagne, ab jeder Mission."
-END
-
-TOOLTIP:MainMenuChina
-"Die China-Kampagne, ab jeder Mission."
-END
-
-TOOLTIP:MainMenuChallenge
-"Besiege die anderen Generäle, einen nach dem anderen."
-END
-
-TOOLTIP:MainMenuSkirmish
-"Eine Partie gegen den Computer auf jeder Karte, nach deinen Regeln."
-END
-
-TOOLTIP:MainMenuMods
-"Direct Strike oder Apocalypse gegen den Computer."
-END
-
-TOOLTIP:MainMenuLoadGame
-"Ein gespeichertes Spiel fortsetzen."
-END
-
-TOOLTIP:MainMenuReplay
-"Eine aufgezeichnete Partie ansehen."
-END
-
-TOOLTIP:MainMenuGenerals
-"Die Originalkampagne von 2003."
-END
-
-TOOLTIP:MainMenuZH
-"Die Kampagne von Zero Hour."
-END
-
-TOOLTIP:MainMenuMission
-"Starte die Kampagne bei dieser Mission."
-END
-
-TOOLTIP:MainMenuEasy
-"Ein sanfterer Feind, um die Mission kennenzulernen."
-END
-
-TOOLTIP:MainMenuMedium
-"Die Mission, wie sie gedacht war."
-END
-
-TOOLTIP:MainMenuHard
-"Ein härterer Feind mit mehr Einheiten."
-END
-
-TOOLTIP:MainMenuBack
-"Ein Menü zurück."
 END
 
 GUI:MainMenuMission
@@ -21487,10 +21303,6 @@ END
 
 GUI:RuleBadgeProRules
 "Profiregeln"
-END
-
-GUI:RuleBadgeOrigArmies
-"Grundarmeen"
 END
 
 GUI:RoomPlayersTab
@@ -21749,28 +21561,8 @@ GUI:OnlineLossLetter
 "N"
 END
 
-GUI:OnlineHeadResult
-"Ergebnis"
-END
-
 GUI:OnlineHeadMode
 "Modus"
-END
-
-GUI:OnlineHeadOpponent
-"Gegner"
-END
-
-GUI:OnlineHeadMap
-"Karte"
-END
-
-GUI:OnlineHeadChange
-"Änderung"
-END
-
-GUI:OnlineHeadWhen
-"Wann"
 END
 
 GUI:OnlineHeadPlayer
@@ -21797,48 +21589,8 @@ GUI:QMArmyHead
 "Armee"
 END
 
-GUI:QMSearchingFor
-"Suche seit"
-END
-
-GUI:QMAlsoSearching
-"Suchen auch auf %ls"
-END
-
-GUI:QMChanceNow
-"Siegchance jetzt"
-END
-
 GUI:QMBeatLabel
 "Deine Siege in 100 Partien, je nach Gegner"
-END
-
-GUI:QMLegendNow
-"Aktuelle Suche"
-END
-
-GUI:QMLegendNext
-"Nächster Schritt"
-END
-
-GUI:QMLegendWidest
-"Maximal"
-END
-
-GUI:QMWidensTo
-"Erweitert auf %d–%d in %d:%02d"
-END
-
-GUI:QMStopsAt
-"Erweitert nur bis %d–%d"
-END
-
-GUI:QMLastMatches
-"Letzte Schnellspiele"
-END
-
-GUI:QMMatchHead
-"Partie"
 END
 
 GUI:ApocalypseSurvivors
@@ -23197,6 +22949,42 @@ GUI:LobbyEmptyOnline
 "Keine offenen Spiele auf %ls. Eröffne eins."
 END
 
+GUI:LobbySort
+"Sortieren"
+END
+
+GUI:LobbyPlayersNow
+"Im Spiel"
+END
+
+GUI:LobbyRooms
+"Räume"
+END
+
+GUI:LobbyNoRoomOpen
+"Kein Raum"
+END
+
+GUI:LobbyOpenRooms
+"Offene Räume"
+END
+
+GUI:LobbySeats
+"Plätze"
+END
+
+GUI:LobbyCreateRoom
+"Raum erstellen"
+END
+
+GUI:LobbyMissionSeats
+"Koop · 2 Spieler"
+END
+
+GUI:DeathmatchLower
+"Deathmatch"
+END
+
 GUI:LobbyEmptyLan
 "Noch keine Spiele in diesem Netzwerk. Erstelle eins."
 END
@@ -23733,10 +23521,6 @@ GUI:FriendInviteTitle
 "Einladung"
 END
 
-GUI:FriendLeaveRoom
-"Diesen Raum verlassen und beitreten?"
-END
-
 GUI:FriendError
 "Das hat nicht geklappt."
 END
@@ -23969,10 +23753,6 @@ GUI:FactionPickHintTick_Short
 "Klick zum Anhaken · Esc geht zurück"
 END
 
-GUI:OnlineHubTeamLabel
-"Team"
-END
-
 GUI:OnlineHubFindTeam
 "Team suchen"
 END
@@ -23985,6 +23765,214 @@ GUI:OnlineHubFindingTeam
 "Suche ein Team · %s · %d:%02d"
 END
 
+GUI:PlayTeam
+"Team"
+END
+
+GUI:PlayTeamSeats
+"2-4 Spieler"
+END
+
+GUI:PlayMapsTaken
+"%d von %d"
+END
+
+GUI:PlayFindMatch
+"Partie suchen"
+END
+
+GUI:PlayFinding
+"Suche Partie"
+END
+
+GUI:PlayFindingTeam
+"Suche Team"
+END
+
+GUI:ReadyTitle
+"Deine Partie ist bereit"
+END
+
+GUI:ReadyAccepted
+"%d von 2 angenommen"
+END
+
+GUI:ReadyWaiting
+"Warten auf den anderen Spieler"
+END
+
+GUI:ReadyDecline
+"Ablehnen"
+END
+
+GUI:ReadyAgain
+"Erneut suchen"
+END
+
+GUI:ReadyQuality
+"Qualität der Partie"
+END
+
+GUI:ReadyGood
+"Gut"
+END
+
+GUI:ReadyFair
+"Mittel"
+END
+
+GUI:ReadyPoor
+"Schwach"
+END
+
+GUI:ReadyGap
+"ELO-Abstand"
+END
+
+GUI:ReadyYourPing
+"Dein Ping"
+END
+
+GUI:ReadyTheirPing
+"Ihr Ping"
+END
+
+GUI:ReadySpeed
+"Mit %s spielen"
+END
+
+GUI:ReadyOtherLeft
+"Der andere Spieler war nicht bereit. Die Suche läuft weiter."
+END
+
+GUI:ReadyMissed
+"Du hast nicht rechtzeitig angenommen, deine Suche ist beendet."
+END
+
+GUI:Reconnect
+"Weiterspielen"
+END
+
+GUI:ReconnectLeave
+"Aufgeben"
+END
+
+GUI:ReconnectLoss
+"Zählt als Niederlage"
+END
+
+GUI:ReconnectKept
+"Deine Wertung bleibt"
+END
+
+GUI:ReconnectLeft
+"Noch %s Zeit"
+END
+
+GUI:ReconnectTheirs
+"Danach verloren"
+END
+
+GUI:ReconnectAsk
+"Partie aufgeben?"
+END
+
+GUI:ReconnectAskRanked
+"Danach kommst du nicht mehr zurück. Die Partie zählt als Niederlage."
+END
+
+GUI:ReconnectAskCustom
+"Danach kommst du nicht mehr zurück. Deine Wertung bleibt."
+END
+
+GUI:ReconnectOtherBuild
+"Die Partie läuft in einer anderen Version"
+END
+
+GUI:ReconnectAskDay
+"Drei verlassene Partien an einem Tag sperren das Schnellspiel für 10 Minuten."
+END
+
+GUI:PartyEndsSearch
+"Wenn du der Gruppe beitrittst, endet deine Suche. Beitreten?"
+END
+
+GUI:ChatPartyJoined
+"%s ist der Gruppe beigetreten"
+END
+
+GUI:ChatPartyLeft
+"%s hat die Gruppe verlassen"
+END
+
+GUI:RoomWord
+"Raum"
+END
+
+GUI:RoomLeave
+"Raum verlassen"
+END
+
+GUI:RoomLeaveHost
+"Der Raum schließt für alle, die darin sind."
+END
+
+GUI:RoomLeaveGuest
+"Du gibst deinen Platz in diesem Raum auf."
+END
+
+GUI:RoomStay
+"Bleiben"
+END
+
+GUI:RoomRemove
+"Entfernen"
+END
+
+GUI:RoomProfile
+"Profil"
+END
+
+GUI:RoomMessage
+"Nachricht"
+END
+
+GUI:RoomFindMap
+"Karte suchen"
+END
+
+GUI:RoomHowMany
+"Wie viele"
+END
+
+GUI:RoomTeams
+"Teams"
+END
+
+GUI:RoomAlone
+"Jeder für sich"
+END
+
+GUI:RoomEmptySeats
+"Leere Plätze"
+END
+
+GUI:RoomLeftOpen
+"Offen lassen"
+END
+
+GUI:RoomMixedAI
+"Gemischte KI"
+END
+
+GUI:ChatRoomJoined
+"%s ist jetzt im Raum"
+END
+
+GUI:ChatRoomLeft
+"%s hat den Raum verlassen"
+END
+
 GUI:OnlineHubParty
 "Gruppe"
 END
@@ -23993,12 +23981,76 @@ GUI:OnlineHubLeaveParty
 "Verlassen"
 END
 
+GUI:OnlineHubPartyOf
+"Gruppe mit %d"
+END
+
+GUI:OnlineHubNextRank
+"%s ab %d · noch %d"
+END
+
+GUI:OnlineHubToday
+"Spiel des Tages"
+END
+
+GUI:OnlineHubTodayCounts
+"%d spielen · %d offen"
+END
+
+GUI:OnlineHubRequests
+"Anfragen"
+END
+
+GUI:OnlineHubInRoom
+"In einem Raum"
+END
+
+GUI:OnlineHubNoFriends
+"Füge Freunde hinzu, dann könnt ihr einander von hier beitreten."
+END
+
+GUI:OnlineHubChangeUnit
+"Einheit ändern"
+END
+
+GUI:OnlineHubPickUnit
+"Einheit wählen"
+END
+
+GUI:OnlineHubLastMatch
+"Letztes Spiel"
+END
+
+GUI:OnlineHubBuiltLost
+"%d gebaut · %d verloren"
+END
+
+GUI:OnlineHubUnitFresh
+"Die Zahlen beginnen mit deinem nächsten Spiel."
+END
+
+GUI:OnlineHubUnitDone
+"Fertig"
+END
+
 GUI:OnlineHubMissions
 "Missionen"
 END
 
-GUI:OnlineMissionSolo
-"Solo"
+GUI:MissionAlone
+"Allein"
+END
+
+GUI:MissionCall
+"Freund einladen"
+END
+
+GUI:MissionCalled
+"Eingeladen"
+END
+
+GUI:MissionReached
+"Bei Mission %d"
 END
 
 GUI:OnlineMissionCoop
@@ -24014,11 +24066,7 @@ GUI:FriendError_locked_mission
 END
 
 GUI:FriendError_declined
-"Dein Freund wollte nicht weiterspielen."
-END
-
-GUI:CoopContinueAsk
-"Dein Freund will weiterspielen. Weiter?"
+"Dein Freund hat die Einladung abgelehnt."
 END
 
 GUI:GameModeTeamAI
@@ -24657,10 +24705,6 @@ GUI:GameModeDeathmatchFact
 "Jeder Abschuss zählt"
 END
 
-GUI:GameModeDeathmatchSeats
-"2 BIS 8, FREIE TEAMS"
-END
-
 GUI:DeathmatchTargetLabel
 "Abschussziel"
 END
@@ -25255,4 +25299,876 @@ END
 
 OPTIONTIP:PingOnMyWay
 "Der Ton eines Pings „Bin unterwegs“. Ist er aus, kommen Markierung und Chatzeile trotzdem."
+END
+
+GUI:OnlineTabPass
+"Battle Pass"
+END
+
+GUI:OnlinePowerSingle
+"Einzelspieler und LAN"
+END
+
+GUI:OnlinePowerSignOut
+"Abmelden"
+END
+
+GUI:OnlinePowerQuit
+"Spiel beenden"
+END
+
+GUI:SoloTabSaved
+"GESPEICHERT"
+END
+
+GUI:SoloTabLan
+"LAN"
+END
+
+GUI:SoloWorldBuilder
+"World Builder"
+END
+
+GUI:SoloCredits
+"Mitwirkende"
+END
+
+GUI:SoloAgainstAI
+"Gegen den Computer"
+END
+
+GUI:SoloLastGames
+"Letzte Spiele"
+END
+
+GUI:SoloAllReplays
+"ALLE REPLAYS"
+END
+
+GUI:SoloContinue
+"FORTSETZEN"
+END
+
+GUI:SoloMixed
+"Gemischt"
+END
+
+GUI:SoloOpponents
+"Alle Gegner"
+END
+
+GUI:SoloWonOnMap
+"Siege auf dieser Karte"
+END
+
+GUI:SoloHowItGoes
+"So läuft es"
+END
+
+GUI:SoloAodLives
+"Zwanzig Leben. Jeder Gegner, der durchkommt, kostet eins, ein Boss fünf."
+END
+
+GUI:SoloAodPay
+"Das Geld kommt von den Abschüssen in deiner eigenen Bahn."
+END
+
+GUI:SoloAodBoss
+"Jede fünfte Welle führt ein Boss an."
+END
+
+GUI:SoloKothTake
+"Jede Infanterie kann das Gebäude auf dem Hügel einnehmen, zerstören kann es nichts."
+END
+
+GUI:SoloKothScore
+"Das Team, das es hält, bekommt jede Sekunde einen Punkt."
+END
+
+GUI:SoloKothWin
+"Es gewinnt, wer zuerst das Ziel erreicht oder bei Zeitende führt. Bei Gleichstand geht es weiter."
+END
+
+GUI:SoloForTwo
+"Zu zweit"
+END
+
+GUI:SoloForTwoWords
+"Im LAN geöffnet, kann jemand aus deinem Netz den zweiten Platz nehmen."
+END
+
+GUI:SoloOpenOnLan
+"IM LAN ÖFFNEN"
+END
+
+GUI:LanOnNetwork
+"In diesem Netz"
+END
+
+GUI:LanInGameOf
+"Im Spiel: %s"
+END
+
+GUI:LanByAddress
+"Per Adresse"
+END
+
+GUI:LanConnect
+"VERBINDEN"
+END
+
+GUI:LanHostByAddress
+"PER IP HOSTEN"
+END
+
+GUI:SoloSavedGames
+"Spielstände"
+END
+
+GUI:SoloSearch
+"Suchen"
+END
+
+GUI:OnlineLevelValue
+"Stufe %d"
+END
+
+GUI:OnlineXpOf
+"%d / %d XP"
+END
+
+GUI:OnlineCardPlace
+"Rang %d"
+END
+
+GUI:OnlinePassSeason
+"Saison %d"
+END
+
+GUI:OnlinePassSeasonOver
+"Saison %d ist vorbei"
+END
+
+SKIN:DustDevil
+"Staubteufel"
+END
+
+SKIN:Tiger
+"Tiger"
+END
+
+SKIN:Scrapyard
+"Schrottplatz"
+END
+
+SKIN:Aggressor
+"Aggressor"
+END
+
+SKIN:Ivory
+"Elfenbein"
+END
+
+SKIN:Viper
+"Viper"
+END
+
+SKIN:Shark
+"Hai"
+END
+
+SKIN:Ember
+"Glut"
+END
+
+SKIN:Warpaint
+"Kriegsbemalung"
+END
+
+SKIN:Dragon
+"Drache"
+END
+
+GUI:OnlineSectionProfile
+"Profil"
+END
+
+GUI:OnlineSectionStats
+"Statistik"
+END
+
+GUI:OnlineSectionMates
+"Mitspieler"
+END
+
+GUI:OnlineSectionTrophies
+"Trophäen"
+END
+
+GUI:OnlineTeammates
+"Mitspieler"
+END
+
+GUI:OnlineMatesTogether
+"Spiele zusammen"
+END
+
+GUI:OnlineProfileNoGames
+"Noch keine Spiele"
+END
+
+GUI:OnlineProfileMatches
+"Frühere Spiele"
+END
+
+GUI:OnlineProfileArmies
+"Erfolgreichste Armeen"
+END
+
+GUI:OnlineProfileGames
+"%d Spiele"
+END
+
+GUI:OnlineProfileStreak
+"Siegesserie %d"
+END
+
+GUI:OnlineProfileLastTwenty
+"Letzte 20 Spiele"
+END
+
+GUI:OnlineProfileTries
+"%d Versuche bisher"
+END
+
+GUI:OnlineProfileNotTried
+"Nicht versucht"
+END
+
+GUI:OnlineProfileEveryArmy
+"Sieg mit jeder Armee"
+END
+
+GUI:OnlineProfileNext
+"Als Nächstes"
+END
+
+GUI:OnlineProfileArmiesWon
+"%d von 12 Armeen"
+END
+
+GUI:OnlineProfileBadges
+"Abzeichen"
+END
+
+GUI:OnlineProfileWinStreak
+"Siegesserie"
+END
+
+GUI:OnlineProfileBest
+"Beste %d"
+END
+
+GUI:OnlineProfileMostBuilt
+"Meistgebaut"
+END
+
+GUI:OnlineProfileMessage
+"Nachricht"
+END
+
+GUI:OnlinePassNextSkin
+"Nächster Skin"
+END
+
+GUI:OnlinePassToGo
+"noch %d Stufen"
+END
+
+GUI:OnlinePassDaysLeft
+"noch %d Tage"
+END
+
+GUI:OnlinePassSkinsTaken
+"Erhaltene Skins"
+END
+
+GUI:OnlineArmiesLabel
+"Armeen"
+END
+
+GUI:OnlineCornerEconomy
+"Wirtschaft"
+END
+
+GUI:OnlineCornerEconomyOf
+"$%s / Min."
+END
+
+GUI:OnlineCornerArmy
+"Armee"
+END
+
+GUI:OnlineCornerArmyOf
+"%s Einheiten / Min."
+END
+
+GUI:OnlineCornerSiege
+"Belagerung"
+END
+
+GUI:OnlineCornerSiegeOf
+"%s zerstört / Spiel"
+END
+
+GUI:OnlineCornerDefence
+"Verteidigung"
+END
+
+GUI:OnlineCornerDefenceOf
+"%s gehalten"
+END
+
+GUI:OnlineCornerFighting
+"Kampf"
+END
+
+GUI:OnlineCornerFightingOf
+"%s Kills / Verlust"
+END
+
+GUI:OnlineCornersAgainst
+"gegen alle Spieler"
+END
+
+GUI:OnlineSupporterIron
+"Eisen-Unterstützer"
+END
+
+GUI:OnlineSupporterBronze
+"Bronze-Unterstützer"
+END
+
+GUI:OnlineSupporterSilver
+"Silber-Unterstützer"
+END
+
+GUI:OnlineSupporterGold
+"Gold-Unterstützer"
+END
+
+GUI:OnlineSupporterEmerald
+"Smaragd-Unterstützer"
+END
+
+GUI:OnlineSupporterReforged
+"Reforged-Unterstützer"
+END
+
+GUI:OnlineBadgeHunter
+"Bugjäger"
+END
+
+GUI:OnlineBadgeThanks
+"Besonderer Dank"
+END
+
+GUI:OnlineTrophyWins
+"%d Siege"
+END
+
+GUI:OnlineTrophyStreak
+"%d in Folge"
+END
+
+GUI:OnlineStatsAll
+"Alle"
+END
+
+GUI:OnlineStatsRanked
+"Gewertet"
+END
+
+GUI:OnlineStatsPlayedAs
+"Gespielt"
+END
+
+GUI:OnlineStatsAgainst
+"Gegner"
+END
+
+GUI:OnlineStatsWhen
+"Wann"
+END
+
+GUI:OnlineNameChange
+"Namen ändern"
+END
+
+GUI:OnlineNameTagStays
+"Deine Kennung bleibt %s."
+END
+
+GUI:OnlineNameBad
+"Ungültiger Name. 2 bis 16 Buchstaben oder Ziffern."
+END
+
+GUI:OnlineNameThrottled
+"Zu oft geändert. Versuche es später noch einmal."
+END
+
+GUI:OnlineNameLocked
+"Dieser Name ist gesperrt."
+END
+
+GUI:OnlineNameLater
+"Nicht in einem Raum, einer Suche oder einem Spiel."
+END
+
+GUI:OnlinePassToGoOne
+"noch 1 Stufe"
+END
+
+GUI:OnlinePassDaysLeftOne
+"noch 1 Tag"
+END
+
+GUI:OnlineTrophyWinsOne
+"1 Sieg"
+END
+
+GUI:OnlineProfileTriesOne
+"1 Versuch bisher"
+END
+
+GUI:OnlinePassNextAt
+"%d XP bis Stufe %d"
+END
+
+GUI:OnlinePassHowXp
+"So gibt es XP"
+END
+
+GUI:OnlinePassMinute
+"pro Minute mit Spielern"
+END
+
+GUI:OnlinePassMinuteIn
+"Schnellspiel, eigene Spiele"
+END
+
+GUI:OnlinePassBotMinute
+"pro Minute gegen die KI"
+END
+
+GUI:OnlinePassBotMinuteIn
+"Team gegen KI, gegen KI"
+END
+
+GUI:OnlinePassForWin
+"für einen Sieg"
+END
+
+GUI:OnlinePassForFirstWin
+"für den ersten Sieg des Tages"
+END
+
+GUI:OnlinePassLevels
+"Stufen %d bis %d"
+END
+
+GUI:OnlinePassTaken
+"Erhalten"
+END
+
+GUI:OnlinePassXpToGo
+"noch %d XP"
+END
+
+GUI:OnlinePassProfileXp
+"Profil-XP"
+END
+
+GUI:OnlinePassRare
+"Selten"
+END
+
+GUI:OnlineXpEarned
+"Erhaltene XP"
+END
+
+GUI:OnlineXpMinutes
+"%d Minuten gespielt"
+END
+
+GUI:OnlineXpWin
+"Sieg"
+END
+
+GUI:OnlineXpFirstWin
+"Erster Sieg des Tages"
+END
+
+GUI:OnlineProfileLevel
+"Profilstufe"
+END
+
+GUI:OnlineLevelUp
+"Stufe %d → %d"
+END
+
+GUI:OnlineXpNewSkin
+"Neuer Skin"
+END
+
+GUI:OnlineSectionClan
+"Clan"
+END
+
+GUI:OnlineClanLeader
+"Anführer"
+END
+
+GUI:OnlineClanOfficer
+"Offizier"
+END
+
+GUI:OnlineClanMember
+"Mitglied"
+END
+
+GUI:OnlineClanFounded
+"Gegründet %s"
+END
+
+GUI:OnlineClanMembers
+"Mitglieder"
+END
+
+GUI:OnlineClanElo
+"ELO-Schnitt"
+END
+
+GUI:OnlineClanElo_Phone
+"ELO"
+END
+
+GUI:OnlineClanInvite_Phone
+"Einladen"
+END
+
+GUI:OnlineClanManage_Phone
+"Verwalten"
+END
+
+GUI:OnlineClanLeave_Phone
+"Verlassen"
+END
+
+GUI:OnlineClanMembers_Phone
+"Spieler"
+END
+
+GUI:OnlineClanWithdraw_Phone
+"Absagen"
+END
+
+GUI:OnlineSectionMates_Phone
+"Team"
+END
+
+GUI:OnlineSectionStats_Phone
+"Statistik"
+END
+
+GUI:OnlineSectionTrophies_Phone
+"Trophäen"
+END
+
+GUI:OnlineOpponentLabel_Phone
+"Gegner"
+END
+
+GUI:OnlineLadderWins_Phone
+"Siege"
+END
+
+GUI:OnlineGamesLabel_Phone
+"Spiele"
+END
+
+GUI:OnlineWinRateLabel_Phone
+"Quote"
+END
+
+GUI:ScoreLength_Phone
+"Zeit"
+END
+
+GUI:OnlineStatsWhen_Phone
+"Wann"
+END
+
+GUI:SummaryUnits_Phone
+"Truppen"
+END
+
+GUI:OnlineHubBuiltLost_Phone
+"+%d · -%d"
+END
+
+GUI:OnlineProfileStreak_Phone
+"Serie %d"
+END
+
+GUI:OnlinePassToGo_Phone
+"noch %d"
+END
+
+GUI:OnlinePassNextAt_Phone
+"%d XP bis Stufe %d"
+END
+
+GUI:OnlinePassDaysLeft_Phone
+"noch %d Tage"
+END
+
+GUI:OnlinePassSkinsTaken_Phone
+"Skins"
+END
+
+GUI:OnlinePassNextSkin_Phone
+"Nächster"
+END
+
+GUI:OnlinePassMinuteIn_Phone
+"Schnellspiel, eigene Spiele"
+END
+
+GUI:OnlinePassForFirstWin_Phone
+"für den ersten Tagessieg"
+END
+
+GUI:FriendInvite_Phone
+"Einladen"
+END
+
+GUI:AddFriend_Phone
+"Anfragen"
+END
+
+GUI:OnlineHubInRoom_Phone
+"Im Raum"
+END
+
+GUI:OnlineHubAgoMinutes_Phone
+"%d Min."
+END
+
+GUI:OnlineHubAgoHours_Phone
+"%d Std."
+END
+
+GUI:OnlineHubYday_Phone
+"Gestern"
+END
+
+GUI:OnlineHubAgoDays_Phone
+"%d Tage"
+END
+
+GUI:OnlineClanInvite
+"In Clan laden"
+END
+
+GUI:OnlineClanManage
+"Clan verwalten"
+END
+
+GUI:OnlineClanLeave
+"Clan verlassen"
+END
+
+GUI:OnlineClanRole
+"Rolle"
+END
+
+GUI:OnlineClanLevel
+"Stufe"
+END
+
+GUI:OnlineClanJoinedOn
+"Beitritt"
+END
+
+GUI:OnlineClanSeen
+"Zuletzt da"
+END
+
+GUI:OnlineClanStatus
+"Status"
+END
+
+GUI:OnlineClanPromote
+"Zum Offizier"
+END
+
+GUI:OnlineClanDemote
+"Zum Mitglied"
+END
+
+GUI:OnlineClanHandOver
+"Clan übergeben"
+END
+
+GUI:OnlineClanRemove
+"Entfernen"
+END
+
+GUI:OnlineClanToParty
+"In die Gruppe"
+END
+
+GUI:OnlineClanDisband
+"Clan auflösen"
+END
+
+GUI:OnlineClanFound
+"Clan gründen"
+END
+
+GUI:OnlineClanFoundKey
+"Clan gründen"
+END
+
+GUI:OnlineClanName
+"Name"
+END
+
+GUI:OnlineClanTag
+"Kürzel"
+END
+
+GUI:OnlineClanPreview
+"So sieht es aus"
+END
+
+GUI:OnlineClanTagFree
+"Frei"
+END
+
+GUI:OnlineClanTagTaken
+"Vergeben"
+END
+
+GUI:OnlineClanInvitations
+"Einladungen"
+END
+
+GUI:OnlineClanNoInvitations
+"Keine Einladungen"
+END
+
+GUI:OnlineClanInvitedBy
+"Von"
+END
+
+GUI:OnlineClanSent
+"Gesendete Einladungen"
+END
+
+GUI:OnlineClanWithdraw
+"Zurückziehen"
+END
+
+GUI:OnlineClanFriends
+"Freunde ohne Clan"
+END
+
+GUI:OnlineClanHeir
+"Neuer Anführer"
+END
+
+GUI:OnlineClanYouOfficer
+"Du wirst Offizier"
+END
+
+GUI:OnlineClanLosing
+"%d Mitglieder verlieren ihren Clan"
+END
+
+GUI:OnlineClanLosingOne
+"1 Mitglied verliert seinen Clan"
+END
+
+GUI:OnlineClanTagHeld
+"Kürzel %d Tage gesperrt"
+END
+
+GUI:ChatClanJoined
+"%s ist dem Clan beigetreten"
+END
+
+GUI:ChatClanLeft
+"%s hat den Clan verlassen"
+END
+
+GUI:OnlineClanHello
+"hallo"
+END
+
+GUI:OnlineClanNone
+"Kein Clan"
+END
+
+GUI:OnlineClanFull
+"Der Clan ist voll."
+END
+
+GUI:OnlineClanNameBad
+"Ungültiger Name. 3 bis 24 Buchstaben oder Ziffern."
+END
+
+GUI:OnlineClanNameTaken
+"Ein anderer Clan heißt schon so."
+END
+
+GUI:OnlineClanTagBad
+"Dieses Kürzel geht nicht."
+END
+
+GUI:OnlineClanTagHeldBy
+"Dieses Kürzel ist vergeben."
+END
+
+GUI:OnlineClanInOne
+"Schon in einem Clan."
+END
+
+GUI:OnlineClanInvited
+"Schon eingeladen."
+END
+
+GUI:OnlineClanTooMany
+"Zu viele offene Einladungen."
+END
+
+GUI:OnlineClanAmbiguous
+"Mehrere Spieler heißen so. Gib das Kürzel mit an."
+END
+
+GUI:OnlineClanTooSoon
+"Wieder möglich in %d Tagen."
+END
+
+GUI:OnlineClanTooSoonOne
+"Wieder möglich in 1 Tag."
+END
+
+GUI:OnlineMonths
+"Jan. Feb. März Apr. Mai Juni Juli Aug. Sep. Okt. Nov. Dez."
+END
+
+GUI:OnlineNameUnavailable
+"Keine Antwort vom Server. Versuche es noch einmal."
 END

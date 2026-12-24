@@ -109,28 +109,14 @@ static GameWindow *badPasswordParent = NULL;
 
 static void updateLadderDetails( Int ladderID, GameWindow *staticTextLadderName, GameWindow *listboxLadderDetails );
 
-void PopulateQMLadderComboBox( void );
 void PopulateCustomLadderComboBox( void );
-
-void PopulateQMLadderListBox( GameWindow *win );
 void PopulateCustomLadderListBox( GameWindow *win );
-
-void HandleQMLadderSelection(Int ladderID);
 void HandleCustomLadderSelection(Int ladderID);
 
 void CustomMatchHideHostPopup(Bool hide);
 
-static void populateLadderComboBox( void )
-{
-	// only one of these will do any work...
-	PopulateQMLadderComboBox();
-	PopulateCustomLadderComboBox();
-}
-
 static void populateLadderListBox( void )
 {
-	// only one of these will do any work...
-	PopulateQMLadderListBox(listboxLadderSelect);
 	PopulateCustomLadderListBox(listboxLadderSelect);
 
 	Int selIndex, selID;
@@ -142,14 +128,6 @@ static void populateLadderListBox( void )
 		return;
 	updateLadderDetails(selID, staticTextLadderName, listboxLadderDetails);
 }
-
-static void handleLadderSelection( Int ladderID )
-{
-	// only one of these will do any work...
-	HandleQMLadderSelection(ladderID);
-	HandleCustomLadderSelection(ladderID);
-}
-
 
 enum PasswordMode
 {
@@ -262,7 +240,6 @@ void PopupLadderSelectInit( WindowLayout *layout, void *userData )
 
 	CustomMatchHideHostPopup(TRUE);
 
-	// populate list box (based on whether we're in custom or quickmatch)
 	populateLadderListBox();
 }
 
@@ -299,7 +276,7 @@ WindowMsgHandledType PopupLadderSelectInput( GameWindow *window, UnsignedInt msg
 						{
 						case PASS_NONE:
 							// re-select whatever was chosen before
-							populateLadderComboBox();
+							PopulateCustomLadderComboBox();
 							GameSpyCloseOverlay(GSOVERLAY_LADDERSELECT);
 							break;
 						case PASS_ENTRY:
@@ -328,10 +305,10 @@ WindowMsgHandledType PopupLadderSelectInput( GameWindow *window, UnsignedInt msg
 static Int ladderIndex = 0;
 void ladderSelectedCallback(void)
 {
-	handleLadderSelection( ladderIndex );
+	HandleCustomLadderSelection( ladderIndex );
 
 	// update combo box
-	populateLadderComboBox();
+	PopulateCustomLadderComboBox();
 
 	// tear down overlay
 	GameSpyCloseOverlay( GSOVERLAY_LADDERSELECT );
@@ -395,7 +372,7 @@ WindowMsgHandledType PopupLadderSelectSystem( GameWindow *window, UnsignedInt ms
 			else if (controlID == buttonCancelID)
 			{
 				// reset what had been
-				populateLadderComboBox();
+				PopulateCustomLadderComboBox();
 
 				// tear down overlay
 				GameSpyCloseOverlay( GSOVERLAY_LADDERSELECT );

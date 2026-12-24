@@ -578,8 +578,7 @@ void GameSpyStagingRoom::startGame(Int gameID)
 		if (m_GameSpySlot[i].isHuman())
 		{
 			++numHumans;
-			AsciiString gsName;
-			gsName.translate( m_GameSpySlot[i].getName() );
+			const AsciiString gsName = OnlineNickBytes( m_GameSpySlot[i].getName() );
 			m_GameSpySlot[i].setLoginName( gsName );
 
 			if (m_isQM)
@@ -855,6 +854,7 @@ void GameSpyStagingRoom::sendOnlineReport( const char *from )
 	report.surrendered = FALSE;		// a surrender is a defeat here, and the winner already says so
 	report.map = getMap();				// a Quick Match's generated map: the server never learns its name otherwise
 	report.speed = GameSpeed_ofRoomPick( getGameSpeedPercent() );	// the game speed played: a slow room pick is retail's on a slower clock
+	report.figures = OnlineMatchFigures( ThePlayerList->getLocalPlayer()->getScoreKeeper() );
 	report.winningTeam = -1;
 	report.numPlayers = 0;
 	Int teamsLeft = 0;
@@ -899,6 +899,26 @@ void GameSpyStagingRoom::sendOnlineReport( const char *from )
 			report.endFrame, report.winningTeam, (Int)report.sawDesync, report.numCrcOdd));
 	else
 		DEBUG_LOG(("ONLINE REPORT not sent from=%s: no match, or its report already went\n", from));
+}
+
+/* A beaten player's report is due at once, for he may leave long before the end, but only once no ally is left either:
+	 it says it saw no end, which the service counts as a loss, and an ally may still win the game for both.  With one
+	 left it goes from the end, or from his score screen if he leaves first. */
+Bool GameSpyStagingRoom::isLocalSideBeaten( void )
+{
+	if (m_isQM || getCoopKind() > 0 || OnlineIsTeamAIMatch() || !TheVictoryConditions || !TheVictoryConditions->isLocalDefeat())
+		return FALSE;
+	const Int mine = ThePlayerList->getSlotIndex( ThePlayerList->getLocalPlayer()->getPlayerIndex() );
+	const Int team = mine >= 0 && mine < MAX_SLOTS ? m_GameSpySlot[mine].getTeamNumber() : -1;
+	for (Int i = 0; i < MAX_SLOTS && team >= 0; ++i)
+	{
+		AsciiString playerName;
+		playerName.format( "player%d", i );
+		Player *ally = i != mine && m_GameSpySlot[i].getTeamNumber() == team ? ThePlayerList->findPlayerWithNameKey( NAMEKEY( playerName ) ) : NULL;
+		if (ally && !ally->isPlayerObserver() && !TheVictoryConditions->hasSinglePlayerBeenDefeated( ally ))
+			return FALSE;
+	}
+	return TRUE;
 }
 
 void GameSpyStagingRoom::launchGame( void )
@@ -1006,21 +1026,12 @@ void GameSpyStagingRoom::launchGame( void )
 
 void GameSpyStagingRoom::reset(void)
 {
-#ifdef DEBUG_LOGGING
-	if (this == TheGameSpyGame)
-	{
-		WindowLayout *theLayout = TheShell->findScreenByFilename("Menus/GameSpyGameOptionsMenu.wnd");
-		if (theLayout)
-		{
-			DEBUG_LOG(("Resetting TheGameSpyGame on the game options menu!\n"));
-		}
-	}
-#endif
 	/* A room is a custom game until the Quick Match marks it, after the enterGame that called this.
 		 Without it the flag outlived the match on TheGameSpyGame, and the next room hosted or joined on
 		 the same sign-in scored as ranked.  Before GameInfo::reset, which takes the game speed from it. */
 	m_isQM = FALSE;
 	m_modSet.clear();
 	m_modNames.clear();
+	m_kind.clear();
 	GameInfo::reset();
 }

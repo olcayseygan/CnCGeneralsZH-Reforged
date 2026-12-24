@@ -115,14 +115,15 @@ int DX11Post_Upscaler();
 // lies from the eye distance at the screen's centre (cutscenes, the freecam, the menu's map), TILT
 // the top and bottom of the screen alone, a little (play).  The game sets the mode every frame;
 // Direct3D11_Finish_Scene hands the depth's way back to eye distance, 1 / (raw * scale + offset), or
-// zeros on a frame with no world, which draws none.
+// zeros on a frame with no world, which draws none.  A caller that knows what it looks at hands LENS the
+// eye distance it holds and how far before and behind it stays sharp; nought finds the centre's.
 enum DX11DepthOfField
 {
 	DX11_DEPTH_OF_FIELD_OFF = 0,
 	DX11_DEPTH_OF_FIELD_LENS = 1,
 	DX11_DEPTH_OF_FIELD_TILT = 2,
 };
-void DX11Post_Set_Depth_Of_Field(int mode);
+void DX11Post_Set_Depth_Of_Field(int mode, float focus = 0.0f, float sharp = 0.0f);
 int DX11Post_Depth_Of_Field();
 void DX11Post_Set_Eye_From_Depth(float scale, float offset);
 
@@ -457,8 +458,9 @@ private:
 		bool World;
 		// The Atmosphere option's: its own constants in the haze's slots, the sky at t3 and s1.
 		bool Atmosphere;
-		// The depth of field's: its eye distance and blur sizes in Tuning, its mode in BlurDirection.
-		bool DepthOfField;
+		// The depth of field's: its eye distance and blur sizes in Tuning, its mode in BlurDirection.  The
+		// share of the lens's blur this pass takes, zero for every other pass.
+		float LensBlur;
 		// The bright pass's saturation (DX11Post_Set_Bloom), zero for every other pass.
 		float Saturation;
 		// The composite's clarity strength, or in a blur pass one when it carries the clarity's

@@ -172,6 +172,10 @@ static int GetSystemMetrics( int which )
 #include "GameClient/AllyViews.h"
 #include "GameNetwork/GameInfo.h"
 #include "GameNetwork/GUIUtil.h"
+#include "GameNetwork/LanRoom.h"
+#include "GameNetwork/RoomPicks.h"
+#include "GameLogic/DeathmatchDirector.h"
+#include "GameClient/RoomPanel.h"
 #include "GameNetwork/GameSpy/StagingRoomGameInfo.h"
 #include <float.h>
 #include "GameClient/Water.h"
@@ -30188,6 +30192,251 @@ TEST(lobby_preset_keeps_the_humans_seats_and_fills_the_rest_with_computers)
 	TheWritableGlobalData = saved;
 }
 
+/* The rules as the room's side bar reads and sets them: a value set reads back, a preset is on right after it
+	 is set and off after any of its rules moves, and only the rules fixed at hosting refuse the host. */
+TEST(room_rules_read_back_what_was_set_and_presets_know_themselves)
+{
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+
+	SkirmishGameInfo game;
+	game.init();
+	const std::vector<RoomRule> rules = RoomRulesOfMode( &game );
+	for( size_t i = 0; i < rules.size(); ++i )
+	{
+		const RoomRule rule = rules[ i ];
+		CHECK_EQ( RoomRuleMayChange( &game, rule ), rule != ROOM_RULE_ORIGINAL_ARMIES && rule != ROOM_RULE_STATS );
+		if( !RoomRuleMayChange( &game, rule ) || rule == ROOM_RULE_CASH )		// the cash list is the settings', which no test has
+			continue;
+		const std::vector<Int> choices = RoomRuleIsTick( rule ) ? std::vector<Int>{ 1, 0 } : RoomRuleChoices( &game, rule );
+		CHECK( choices.size() > 1 );
+		for( size_t j = 0; j < choices.size(); ++j )
+		{
+			RoomRuleSet( &game, rule, choices[ j ] );
+			CHECK_EQ( RoomRuleValue( &game, rule ), choices[ j ] );
+		}
+	}
+
+	for( Int preset = 0; preset < ROOM_PRESETS; ++preset )
+	{
+		RoomPresetSet( &game, (RoomPreset)preset );
+		for( Int other = 0; other < ROOM_PRESETS; ++other )
+			CHECK_EQ( RoomPresetIsOn( &game, (RoomPreset)other ), other == preset );
+		RoomRuleSet( &game, ROOM_RULE_FEARLESS, TRUE );
+		CHECK( !RoomPresetIsOn( &game, (RoomPreset)preset ) );
+	}
+
+	game.getSlot( 1 )->setState( SLOT_BRUTAL_AI );
+	CHECK( !RoomRuleMayChange( &game, ROOM_RULE_PEACE ) );		// computers keep no peace
+
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
+}
+
+/// a skirmish leaves out the rules made for people playing each other, and a pick for a seat is refused when another
+/// seat has it
+TEST(a_skirmish_has_no_rules_between_people_and_no_two_seats_share_a_colour)
+{
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	SkirmishGameInfo game;
+	game.init();
+	SkirmishGameInfo *const before = TheSkirmishGameInfo;
+	TheSkirmishGameInfo = &game;
+
+	const std::vector<RoomRule> rules = RoomRulesOfMode( &game );
+	const RoomRule between[] = { ROOM_RULE_PEACE, ROOM_RULE_PRO, ROOM_RULE_ORIGINAL_ARMIES, ROOM_RULE_STATS };
+	for( RoomRule rule : between )
+		CHECK( std::find( rules.begin(), rules.end(), rule ) == rules.end() );
+	CHECK( std::find( rules.begin(), rules.end(), ROOM_RULE_CASH ) != rules.end() );
+	CHECK( RoomPresetIsThere( &game, ROOM_PRESET_STANDARD ) );
+	CHECK( !RoomPresetIsThere( &game, ROOM_PRESET_NO_RUSH ) );
+	game.setDeathmatchTarget( DEATHMATCH_TARGET_ROOM );
+	CHECK( !RoomPresetIsThere( &game, ROOM_PRESET_STANDARD ) );
+
+	CHECK( RoomPickColor( &game, 0, 3 ) );
+	CHECK( !RoomPickColor( &game, 1, 3 ) );
+	CHECK_EQ( game.getConstSlot( 1 )->getColor(), -1 );
+	CHECK( RoomPickColor( &game, 1, 4 ) );
+	CHECK( RoomPickColor( &game, 0, -1 ) );		// any number of seats leave it to chance
+	CHECK( RoomPickColor( &game, 1, -1 ) );
+	CHECK( RoomPickStart( &game, 0, 1 ) );
+	CHECK( !RoomPickStart( &game, 1, 1 ) );
+
+	TheSkirmishGameInfo = before;
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
+}
+
+/// what is typed on the LAN page: a name the options string can carry, and an address with or without its host's name
+TEST(a_lan_name_and_a_lan_address_are_taken_as_typed_or_refused)
+{
+	const auto named = []( const WideChar *typed ) { return LanNameTyped( UnicodeString( typed ) ); };
+	CHECK( named( u"  Sergeant" ) == UnicodeString( u"Sergeant" ) );
+	CHECK( named( u"a,b:c;d" ) == UnicodeString( u"abcd" ) );
+	CHECK_EQ( named( u"twenty letters at most" ).getLength(), (Int)g_lanPlayerNameLength );
+	CHECK( named( u" ,;" ).isEmpty() );
+
+	UnsignedInt ip;
+	const auto addressed = [ &ip ]( const WideChar *typed ) { return LanAddressTyped( UnicodeString( typed ), ip ); };
+	CHECK( addressed( u"192.168.1.20" ) );
+	CHECK_EQ( ip, 0xC0A80114u );
+	CHECK( LanAddressWords( ip ) == UnicodeString( u"192.168.1.20" ) );
+	CHECK( addressed( u"10.0.0.7(Sergeant)" ) );
+	CHECK_EQ( ip, 0x0A000007u );
+	CHECK( !addressed( u"" ) );
+	CHECK( !addressed( u"192.168.1" ) );
+	CHECK( !addressed( u"192.168.1.256" ) );
+	CHECK( !addressed( u"0.0.0.0" ) );
+}
+
+/* The Players page's ways to divide so many players: each holds them all, no two are the same, the even ones come
+	 first and everyone alone last. */
+TEST(room_shapes_seat_everybody_once_and_end_on_everyone_alone)
+{
+	for( Int seats = 2; seats <= MAX_SLOTS; ++seats )
+	{
+		const std::vector<LobbyPreset> shapes = RoomShapes( seats );
+		for( size_t i = 0; i < shapes.size(); ++i )
+		{
+			CHECK_EQ( LobbyPresetSeats( shapes[ i ] ), seats );
+			CHECK( !shapes[ i ].freeForAll || i + 1 == shapes.size() );
+			for( size_t other = 0; other < i; ++other )
+				CHECK( !std::equal( std::begin( shapes[ i ].teams ), std::end( shapes[ i ].teams ), std::begin( shapes[ other ].teams ) ) );
+		}
+	}
+	const std::vector<LobbyPreset> six = RoomShapes( 6 );
+	CHECK_EQ( (Int)six.size(), 3 );
+	CHECK( six[ 0 ].teams[ 0 ] == six[ 0 ].teams[ 1 ] );
+	CHECK( six[ 2 ].freeForAll );
+}
+
+struct LabelsAsText : public GameTextInterface
+{
+	AsciiStringVec none;
+	void init( void ) override {}
+	void reset( void ) override {}
+	void update( void ) override {}
+	UnicodeString fetch( const Char *label, Bool * = NULL ) override
+	{
+		// two forms of the words, as a language that declines them lists
+		UnicodeString text( u"Another form|" ), name;
+		name.translate( AsciiString( label ) );
+		text.concat( name );
+		return text;
+	}
+	UnicodeString fetch( AsciiString label, Bool *exists = NULL ) override { return fetch( label.str(), exists ); }
+	AsciiStringVec& getStringsWithLabelPrefix( AsciiString ) override { return none; }
+	void initMapStringFile( const AsciiString& ) override {}
+};
+
+/// a seat that changes team trades with that team's open seat, so no team grows while one of its seats stands empty
+TEST(a_seat_moved_to_a_team_trades_with_its_open_seat)
+{
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	LabelsAsText labels;
+	GameTextInterface *const before = TheGameText;
+	TheGameText = &labels;		// an open seat is named
+	SkirmishGameInfo game;
+	game.init();
+	for( Int seat = 0; seat < 4; ++seat )
+	{
+		game.getSlot( seat )->setState( seat < 2 ? SLOT_BRUTAL_AI : SLOT_OPEN );
+		game.getSlot( seat )->setTeamNumber( seat % 2 );
+	}
+	RoomSeatToTeam( &game, 0, 1 );
+	CHECK_EQ( game.getConstSlot( 0 )->getTeamNumber(), 1 );
+	CHECK_EQ( game.getConstSlot( 1 )->getTeamNumber(), 1 );
+	CHECK_EQ( game.getConstSlot( 2 )->getTeamNumber(), 0 );
+	CHECK_EQ( game.getConstSlot( 3 )->getTeamNumber(), 0 );
+	RoomSeatToTeam( &game, 1, 2 );		// nobody's seat stands open there: he goes alone
+	CHECK_EQ( game.getConstSlot( 1 )->getTeamNumber(), 2 );
+	CHECK_EQ( game.getConstSlot( 2 )->getTeamNumber(), 0 );
+
+	TheGameText = before;
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
+}
+
+/// computers for the empty seats leave every player in the team he picked, and a closed seat closed
+TEST(filling_the_empty_seats_moves_no_player)
+{
+	enum { PLAYER, COMPUTER, EMPTY, SHUT, SEATS };
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	LabelsAsText labels;
+	GameTextInterface *const before = TheGameText;
+	TheGameText = &labels;		// an empty and a closed seat are named
+	SkirmishGameInfo game;
+	game.init();
+	game.getSlot( PLAYER )->setState( SLOT_PLAYER, UnicodeString( u"Human" ) );
+	game.getSlot( COMPUTER )->setState( SLOT_BRUTAL_AI );
+	game.getSlot( EMPTY )->setState( SLOT_OPEN );
+	game.getSlot( SHUT )->setState( SLOT_CLOSED );
+	for( Int seat = 0; seat < SEATS; ++seat )
+		game.getSlot( seat )->setTeamNumber( SEATS - seat );
+
+	LobbyFillSeats( &game, SLOT_EASY_AI );
+	CHECK( game.getConstSlot( PLAYER )->isHuman() );
+	CHECK_EQ( (Int)game.getConstSlot( COMPUTER )->getState(), (Int)SLOT_EASY_AI );
+	CHECK_EQ( (Int)game.getConstSlot( EMPTY )->getState(), (Int)SLOT_EASY_AI );
+	CHECK_EQ( (Int)game.getConstSlot( SHUT )->getState(), (Int)SLOT_CLOSED );
+	for( Int seat = 0; seat < SEATS; ++seat )
+		CHECK_EQ( game.getConstSlot( seat )->getTeamNumber(), SEATS - seat );
+
+	TheGameText = before;
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
+}
+
+/** A click on a start: the host's goes to him, then to his computers in turn, and a click on one of his gives it
+	* up to the next without; nobody takes another player's.  A guest has his own seat alone. */
+TEST(a_start_spot_goes_round_the_seats_of_the_one_who_clicks)
+{
+	enum { HOST_IP = 1, GUEST_IP = 2 };
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+
+	SkirmishGameInfo game;
+	game.init();
+	game.enterGame();
+	game.setLocalIP( HOST_IP );
+	game.getSlot( 0 )->setState( SLOT_PLAYER, UnicodeString( u"Host" ), HOST_IP );
+	game.getSlot( 1 )->setState( SLOT_BRUTAL_AI );
+	game.getSlot( 2 )->setState( SLOT_PLAYER, UnicodeString( u"Guest" ), GUEST_IP );
+	const auto click = [ &game ]( Int spot )
+	{
+		const std::vector<RoomStartPick> picks = RoomStartPicks( &game, spot );
+		for( size_t i = 0; i < picks.size(); ++i )
+			game.getSlot( picks[ i ].seat )->setStartPos( picks[ i ].spot );
+	};
+
+	click( 0 );
+	CHECK_EQ( game.getConstSlot( 0 )->getStartPos(), 0 );
+	click( 1 );
+	CHECK_EQ( game.getConstSlot( 1 )->getStartPos(), 1 );
+	click( 1 );
+	CHECK_EQ( game.getConstSlot( 1 )->getStartPos(), -1 );
+	click( 0 );
+	CHECK_EQ( game.getConstSlot( 0 )->getStartPos(), -1 );
+	CHECK_EQ( game.getConstSlot( 1 )->getStartPos(), 0 );
+
+	game.getSlot( 2 )->setStartPos( 3 );
+	click( 3 );
+	CHECK_EQ( game.getConstSlot( 2 )->getStartPos(), 3 );
+
+	game.setLocalIP( GUEST_IP );
+	click( 0 );
+	CHECK_EQ( game.getConstSlot( 1 )->getStartPos(), 0 );
+	click( 2 );
+	CHECK_EQ( game.getConstSlot( 2 )->getStartPos(), 2 );
+	CHECK_EQ( game.getConstSlot( 0 )->getStartPos(), -1 );
+
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
+}
+
 #include "GameNetwork/LANAPI.h"
 
 /* The shortest name each human seat keeps in an options string built for the LAN budget. */
@@ -31887,6 +32136,24 @@ TEST(unsigned_text_parses_as_windows_32_bit_strtoul)
 	CHECK_EQ(strtoulAsWindows("-"), 0u);
 }
 
+// The home's game of the day: the server's kinds in turn, one a day, and never King of the Hill or Deathmatch
+// where the server has neither (nothing has said hello here).
+TEST(the_game_of_the_day_steps_through_the_kinds_the_server_hosts)
+{
+	const Int HOSTED = 6;
+	std::set<std::string> kinds;
+	for (Int day = 0; day < HOSTED; ++day)
+	{
+		const GameModeCard game = GameModeOfDay(day);
+		CHECK(game.mode != HOST_MODE_KOTH && game.mode != HOST_MODE_DEATHMATCH);
+		CHECK_EQ(GameModeOfDay(day + HOSTED).mode, game.mode);
+		CHECK_EQ(std::string(GameModeNameKey(game.kind)), std::string(game.nameKey));
+		kinds.insert(game.kind);
+	}
+	CHECK_EQ((Int)kinds.size(), HOSTED);
+	CHECK(GameModeNameKey("quick") == NULL);
+}
+
 // No -mod replaces what the fork ships.  The set is Code/Data as the build copies it into Run, less
 // the three trees that never ship, so a new master that FileSystem::isForkOwnedPath does not cover
 // fails here instead of letting a mod quietly win over it.  Retail's own loose files stay the mod's.
@@ -32790,6 +33057,7 @@ TEST(game_speed_set_to_200_and_back_reads_what_it_read)
 #include "test_score_screen.inc"
 #include "test_score_layout.inc"
 #include "test_load_screen.inc"
+#include "test_unit_stage.inc"
 #include "test_menu_style.inc"
 #include "test_menu_boxes.inc"
 #include "test_main_menu.inc"
@@ -32988,6 +33256,45 @@ TEST(handicap_rides_the_slot_entry_and_full_health_leaves_the_string_unchanged)
 	guest.init();
 	CHECK( ParseAsciiStringToGameInfo( &guest, picked ) );
 	CHECK_EQ( guest.getSlot( 0 )->getHandicap(), 50 );
+	{
+		// the longest name of the online service, 60 bytes of UTF-8, arrives whole
+		UnicodeString longest( u"[IRON] " );
+		for( Int letter = 0; letter < 16; ++letter )
+			longest.concat( (WideChar)0x1EA0 );
+		longest.concat( u"#10A0" );
+		const GameSlot kept = *slot;
+		slot->setState( SLOT_PLAYER, longest, 0xC0A80164u );
+		const AsciiString named = GameInfoOptionsString( &host, mapPath, 0 );
+		*slot = kept;
+		CHECK( ParseAsciiStringToGameInfo( &guest, named ) );
+		CHECK( guest.getSlot( 0 )->getName().compare( longest ) == 0 );
+		CHECK_EQ( OnlineNickBytes( guest.getSlot( 0 )->getName() ).getLength(), 60 );
+		CHECK( ParseAsciiStringToGameInfo( &guest, picked ) );
+	}
+	{
+		// an open seat says which team it is kept for, one of nobody's stays the letter alone
+		LabelsAsText labels;
+		GameTextInterface *const before = TheGameText;
+		TheGameText = &labels;
+		static const Int keptFor[] = { 0, 12, -1 };
+		for( Int i = 0; i < (Int)ARRAY_SIZE( keptFor ); ++i )
+		{
+			host.getSlot( 3 + i )->setState( SLOT_OPEN );
+			host.getSlot( 3 + i )->setTeamNumber( keptFor[ i ] );
+		}
+		const AsciiString open = GameInfoOptionsString( &host, mapPath, 0 );
+		CHECK( strstr( open.str(), ":O0:O12:O:" ) != NULL );
+		CHECK( ParseAsciiStringToGameInfo( &guest, open ) );
+		for( Int i = 0; i < (Int)ARRAY_SIZE( keptFor ); ++i )
+		{
+			CHECK( guest.getSlot( 3 + i )->isOpen() );
+			CHECK_EQ( guest.getSlot( 3 + i )->getTeamNumber(), keptFor[ i ] );
+			host.getSlot( 3 + i )->setState( SLOT_MED_AI );
+			host.getSlot( 3 + i )->setPlayerTemplate( PLAYERTEMPLATE_RANDOM );
+		}
+		TheGameText = before;
+		CHECK( ParseAsciiStringToGameInfo( &guest, picked ) );
+	}
 	CHECK_EQ( guest.getSlot( 1 )->getHandicap(), 30 );
 	CHECK_EQ( guest.getSlot( 1 )->getAIPersonality(), (Int)AIPERSONA_NORMAL );
 	CHECK_EQ( guest.getSlot( 2 )->getHandicap(), 70 );
@@ -33424,6 +33731,7 @@ TEST(handicap_rides_the_slot_entry_and_full_health_leaves_the_string_unchanged)
 	TheWritableGlobalData = savedData;
 }
 
+#include "GameClient/OnlinePass.h"
 #include "GameClient/TankSkin.h"
 
 /* A human seat's skin loadout is one more field after the handicap, ",K1.3", the handicap then
@@ -33524,6 +33832,31 @@ TEST(skin_loadout_rides_the_slot_entry_and_an_old_string_reads_as_none)
 	CHECK( ParseAsciiStringToGameInfo( &guest, untouched ) );
 	for( Int i = 0; i < MAX_SLOTS; ++i )
 		CHECK( guest.getSlot( i )->getSkins() == 0 );
+
+	// a player's own unit is a LAN string's alone, after the skins or in their place, and stays out where it does not fit
+	slot->setUnit( 1234 );
+	host.getSlot( 1 )->setUnit( 1235 );		// a computer's is never written
+	CHECK_STR( GameInfoOptionsString( &host, mapPath, 0 ).str(), both.str() );
+	const AsciiString lan = GameInfoOptionsString( &host, mapPath, 0, TRUE );
+	CHECK_EQ( lan.getLength(), both.getLength() + (Int)strlen( ",U1234" ) );
+	CHECK( ParseAsciiStringToGameInfo( &guest, lan ) );
+	CHECK_EQ( guest.getSlot( 0 )->getUnit(), 1234 );
+	CHECK( guest.getSlot( 0 )->getSkins() == oneAndThree );
+	CHECK_EQ( guest.getSlot( 1 )->getUnit(), 0 );
+	CHECK_STR( GameInfoOptionsString( &host, mapPath, lan.getLength() - 1, TRUE ).str(), GameInfoOptionsString( &host, mapPath, lan.getLength() - 1 ).str() );
+	slot->setSkins( 0 );
+	slot->setHandicap( HANDICAP_FULL );
+	CHECK( ParseAsciiStringToGameInfo( &guest, GameInfoOptionsString( &host, mapPath, 0, TRUE ) ) );
+	CHECK_EQ( guest.getSlot( 0 )->getUnit(), 1234 );
+	CHECK( guest.getSlot( 0 )->getSkins() == 0 );
+	CHECK_EQ( guest.getSlot( 0 )->getHandicap(), (Int)HANDICAP_FULL );
+	CHECK( ParseAsciiStringToGameInfo( &guest, untouched ) );
+	CHECK_EQ( guest.getSlot( 0 )->getUnit(), 0 );
+	static const char *const noUnits[] = { "", "U", "U0", "U-4", "U65536", "K1.3", "1234" };
+	for( Int u = 0; u < (Int)ARRAY_SIZE( noUnits ); ++u )
+		CHECK_EQ( UnitFromSlotField( noUnits[u] ), 0 );
+	CHECK_EQ( UnitFromSlotField( NULL ), 0 );
+	CHECK_EQ( UnitFromSlotField( "U65535" ), 65535 );
 
 	// the online host's answer to a guest's "Skins=K1.3"
 	slot->setSkins( 0 );
@@ -33645,7 +33978,7 @@ TEST(skins_table_dresses_each_unit_once_with_rebuilt_and_retail_sheets)
 		object.format( "OBJECT:%s", heroes[i] );
 		CHECK_STR( unitLabel.str(), object.str() );
 	}
-	CHECK( !TankSkin_describe( 22, unit, unitLabel, label ) );
+	CHECK( !TankSkin_describe( 32, unit, unitLabel, label ) );
 	// how each is earned, the line under a locked card: a code, the supporter grade or a higher one, the badge
 	static const char *const grades[] = { "Iron", "Bronze", "Silver", "Gold", "Emerald", "Reforged" };
 	for( Int id = 1; id <= 3; ++id )
@@ -33662,7 +33995,8 @@ TEST(skins_table_dresses_each_unit_once_with_rebuilt_and_retail_sheets)
 	CHECK_STR( TankSkin_earnedBy( 18 ).str(), "SKIN:EarnedSpecialThanks" );
 	for( Int id = 19; id <= 21; ++id )
 		CHECK_STR( TankSkin_earnedBy( id ).str(), "SKIN:EarnedCode" );		// the v5 video's code
-	CHECK( TankSkin_earnedBy( 22 ).isEmpty() );
+	CHECK( TankSkin_earnedBy( 22 ).isEmpty() );		// the pass gives it
+	CHECK_EQ( TankSkin_passLevel( 21 ), 0 );
 	CHECK( !TankSkin_describe( 40, unit, unitLabel, label ) );
 
 	// Nightfall (19 Burton, 20 Lotus, 21 Kell): each hero's one model and its house colour sheet in a
@@ -33738,6 +34072,57 @@ TEST(skins_table_dresses_each_unit_once_with_rebuilt_and_retail_sheets)
 
 	CHECK( TankSkin_ofPlayer( -1 ) == 0 );
 	CHECK_EQ( TankSkin_seenPlayerIndex( NULL ), -1 );
+	TankSkin_setLocalLoadout( "" );
+	TankSkin_clearTable();
+}
+
+/* The battle pass's ten, ids 22 to 31, one at every tenth level, named in the table as the pass's page
+	 names them; the generals' own models and the wrecks wear them, what another unit draws as well does
+	 not.  The Emperor and the Overlord draw one sheet laid out two ways, so 31 has a painting for each and
+	 the model decides. */
+TEST(battle_pass_skins_dress_their_units_and_the_emperor_by_its_model)
+{
+	CHECK( bootOnce() );
+	TankSkin_clearTable();
+	CHECK( loadIni( ZH_CODE_DIR "/Data/INI/SkinsReforged.ini" ) );
+
+	static const struct { const char *wears; const char *plain; } models[] =
+	{
+		{ "AVHUMMER_D2", "AVAmbulance" }, { "NVGattTank_D1", "NVGattTankG" }, { "UVQuadCann_d4", "UVTechTrck" },
+		{ "avraptorag_d", "AVRaptor_M" }, { "AVPaladin_D3", "AVThundrblt" }, { "UVScudLchr_d2", "UVScudLchr_M" },
+		{ "AVComancheAG", "AVComanche_D5" }, { "NVMIG_D4", "NVMiG_M" }, { "UVRockBug_D", "UVRockBug_D1" },
+		{ "NVOvrlrd_GD", "NVHelix_G" },
+	};
+	SkinLoadout pass = 0;
+	for( Int i = 0; i < (Int)ARRAY_SIZE( models ); ++i )
+		pass |= (SkinLoadout)1 << ( 22 + i );
+	for( Int i = 0; i < (Int)ARRAY_SIZE( models ); ++i )
+	{
+		const Int id = 22 + i;
+		AsciiString unit, unitLabel, label;
+		CHECK( TankSkin_describe( id, unit, unitLabel, label ) );
+		const OnlinePassSkin *shown = onlinePassSkin( id );
+		CHECK( shown && unitLabel == shown->unitLabel && label == shown->label && TankSkin_isRare( id ) == shown->isRare );
+		CHECK_EQ( TankSkin_passLevel( id ), 10 * ( i + 1 ) );
+		CHECK_EQ( TankSkin_forModel( pass, models[i].wears ), id );
+		CHECK_EQ( TankSkin_forModel( pass, models[i].plain ), 0 );
+	}
+	CHECK_EQ( TankSkin_passLevel( 40 ), 0 );
+	CHECK( TankSkin_setLocalLoadout( "22 23 24 25 26 27 28 29 30 31" ) == pass );		// no two for one unit
+
+	// the tyres and doors a Humvee throws draw a sheet laid out like the damaged one
+	CHECK_STR( TankSkin_replacementSheet( 22, "avhummer_d1_r.dds", "AVHUMMER_D2" ), "SkinPass_AvHummer_D_R.tga" );
+	CHECK( TankSkin_replacementSheet( 28, "AVComanche_p_R.tga", "AVComanche" ) == NULL );		// the rotor, the Chinook's too
+
+	CHECK_EQ( TankSkin_forModel( pass, "NVOvrlrdT" ), 31 );
+	CHECK_EQ( TankSkin_forModel( pass, "nvovrlrdt_d1" ), 31 );
+	CHECK_STR( TankSkin_replacementSheet( 31, "NVOvrlrd_R.tga", "NVOvrlrd" ), "SkinPass_NVOvrlrd_R.tga" );
+	CHECK_STR( TankSkin_replacementSheet( 31, "NVOvrlrd_R.tga", "nvovrlrdt" ), "SkinPass_NVOvrlrdT_R.tga" );
+	CHECK_STR( TankSkin_replacementSheet( 31, "nvovrlrd_d1.dds", "NVOvrlrdT_D1" ), "SkinPassC_NVOvrlrdT_D1.tga" );
+	CHECK_STR( TankSkin_replacementSheet( 31, "NVOvrlrd_D1.tga", "NVOvrlrd_D3" ), "SkinPassC_NVOvrlrd_D1.tga" );
+	CHECK_STR( TankSkin_replacementSheet( 31, "NVOvrlrd_U_R.tga", "NVOvrlrdT" ), "SkinPass_NVOvrlrd_U_R.tga" );	// the tower, one for both
+	CHECK_STR( TankSkin_replacementSheet( 31, "NVOvrlrd_R.tga" ), "SkinPass_NVOvrlrd_R.tga" );		// no model asked: the line that names none
+
 	TankSkin_setLocalLoadout( "" );
 	TankSkin_clearTable();
 }
@@ -38200,24 +38585,7 @@ TEST(lobby_change_log_diffs_rules_and_slots)
 
 TEST(build_card_words_leave_out_what_the_figures_say)
 {
-	struct LabelsAsText : public GameTextInterface
-	{
-		AsciiStringVec none;
-		void init( void ) override {}
-		void reset( void ) override {}
-		void update( void ) override {}
-		UnicodeString fetch( const Char *label, Bool * = NULL ) override
-		{
-			// two forms of the words, as a language that declines them lists
-			UnicodeString text( u"Another form|" ), name;
-			name.translate( AsciiString( label ) );
-			text.concat( name );
-			return text;
-		}
-		UnicodeString fetch( AsciiString label, Bool *exists = NULL ) override { return fetch( label.str(), exists ); }
-		AsciiStringVec& getStringsWithLabelPrefix( AsciiString ) override { return none; }
-		void initMapStringFile( const AsciiString& ) override {}
-	} labels;
+	LabelsAsText labels;
 	GameTextInterface *const before = TheGameText;
 	TheGameText = &labels;
 
@@ -39590,4 +39958,147 @@ TEST(a_shell_going_away_deletes_each_screen_once_and_pushes_none)
 	shell.tearDown();
 	CHECK_EQ( shell.getScreenCount(), 0 );
 	CHECK_EQ( BareShell::shutdowns, 2 );
+}
+
+#include "GameNetwork/Online/OnlineUnits.h"
+
+static OnlineUnitKind unitKindForTest( const AsciiString &unit )
+{
+	if( unit == "GoneWithItsMod" )
+		return ONLINE_UNIT_NONE;
+	return unit == "AmericaVehicleDozer" ? ONLINE_UNIT_WORKER : ONLINE_UNIT_FIGHTER;
+}
+
+/* OnlineUnits.cpp: the unit on the online screens is the picked one, else the fighter built most, else the
+   army's main tank; a match counts once whichever screen says so; a file that does not read is an empty one. */
+TEST(online_units_pick_in_order_count_a_match_once_and_survive_a_broken_file)
+{
+	const char *const FILENAME = "zhtest_units.ini";
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	const std::string path = std::string( TheGlobalData->getPath_UserData().str() ) + FILENAME;
+	remove( path.c_str() );
+
+	{
+		OnlineUnits store( FILENAME );
+		CHECK( store.getOwnUnit( unitKindForTest ).isEmpty() );
+		CHECK_STR( store.getUnitToShow( "GLA", unitKindForTest ).str(), "GLATankScorpion" );
+		CHECK_STR( store.getUnitToShow( "", unitKindForTest ).str(), "AmericaTankCrusader" );
+
+		OnlineUnitRecords units;
+		units["AmericaVehicleDozer"].built = 9;
+		units["GoneWithItsMod"].built = 8;
+		units["ChinaTankOverlord"].built = 5;
+		units["ChinaTankOverlord"].lost = 2;
+		units["ChinaTankGattling"].built = 3;
+		CHECK( !store.countMatch( "", "China", TRUE, units, 100 ) );
+		CHECK( store.countMatch( "match1", "China", TRUE, units, 100 ) );
+		CHECK( !store.countMatch( "match1", "China", FALSE, units, 200 ) );
+		OnlineUnitRecords second;
+		second["ChinaTankOverlord"].built = 1;
+		CHECK( store.countMatch( "match2", "China", FALSE, second, 300 ) );
+	}
+	{
+		OnlineUnits store( FILENAME );		// what the file kept
+		const OnlineUnitRecord overlord = store.getRecord( "ChinaTankOverlord" );
+		CHECK_EQ( overlord.built, 6 );
+		CHECK_EQ( overlord.lost, 2 );
+		CHECK_EQ( overlord.games, 2 );
+		CHECK_EQ( overlord.wins, 1 );
+		CHECK_EQ( overlord.lastBuilt, 1 );
+		CHECK_EQ( overlord.lastLost, 0 );
+		CHECK_EQ( overlord.lastAt, 300u );
+		CHECK_EQ( store.getRecord( "ChinaTankGattling" ).games, 1 );
+		CHECK_EQ( store.getRecord( "ChinaTankGattling" ).lastAt, 100u );
+		CHECK_EQ( store.getRecord( "AmericaTankCrusader" ).games, 0 );
+		CHECK_STR( store.getUnitToShow( "America", unitKindForTest ).str(), "ChinaTankOverlord" );
+
+		std::vector<OnlineProfileUnit> told;
+		store.getUnitsToTell( "America", told, unitKindForTest );
+		CHECK( told.size() == 2 && told[0].unit == "ChinaTankOverlord" && told[0].built == 6 && told[1].unit == "ChinaTankGattling" );
+		OnlineUnitRecords third;
+		third["GLATankScorpion"].built = 1;
+		store.countMatch( "match3", "GLA", FALSE, third, 400 );
+		store.setPicked( "AmericaTankCrusader", UnicodeString::TheEmptyString );		// never built, on the stage: the last one's place
+		store.getUnitsToTell( "America", told, unitKindForTest );
+		CHECK( told.size() == ONLINE_PROFILE_UNITS && told[1].unit == "ChinaTankGattling" && told[2].unit == "AmericaTankCrusader" && told[2].built == 0 );
+
+		store.setPicked( "AmericaVehicleDozer", UnicodeString( u"  Old\tIron Sides of the 3rd  " ) );
+		CHECK_STR( store.getUnitToShow( "America", unitKindForTest ).str(), "AmericaVehicleDozer" );
+		CHECK( store.getPickedName() == UnicodeString( u"OldIron Sides of t" ) );
+		store.setPicked( "GoneWithItsMod", UnicodeString::TheEmptyString );
+		CHECK_STR( store.getUnitToShow( "America", unitKindForTest ).str(), "ChinaTankOverlord" );
+	}
+
+	FILE *broken = fopen( path.c_str(), "wb" );
+	CHECK( broken != NULL );
+	if( broken != NULL )
+	{
+		const char junk[] = "Built_ChinaTankOverlord\nBuilt_ChinaTankGattling = 4 x\n\x01\xff\0= = 7\nBuilt_GLATankScorpion = -1 0 0 0\nBuilt_AmericaVehicleDozer = 4 3 2 1\nLastSide = China\nBuilt_Am";
+		fwrite( junk, 1, sizeof( junk ), broken );
+		fclose( broken );
+	}
+	{
+		OnlineUnits store( FILENAME );
+		CHECK_EQ( store.getRecord( "ChinaTankOverlord" ).built, 0 );
+		CHECK_EQ( store.getRecord( "ChinaTankGattling" ).built, 0 );
+		CHECK_EQ( store.getRecord( "GLATankScorpion" ).built, 0 );
+		CHECK_EQ( store.getRecord( "AmericaVehicleDozer" ).wins, 1 );		// a line from before the last match was kept
+		CHECK_EQ( store.getRecord( "AmericaVehicleDozer" ).lastAt, 0u );
+		CHECK_STR( store.getUnitToShow( "", unitKindForTest ).str(), "ChinaTankBattleMaster" );		// the side played last
+	}
+	remove( path.c_str() );
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
+}
+
+#include "GameClient/OnlineHome.h"
+
+static OnlineFriend friendForTest( Int id, OnlineFriendStatus status, OnlinePresence presence )
+{
+	OnlineFriend row = OnlineFriend();
+	row.id = id;
+	row.status = status;
+	row.presence = presence;
+	return row;
+}
+
+/* OnlineHome.cpp: the docked list's groups in their order, an empty group left out, the offline ones counted but
+   folded, a blocked player nowhere. */
+TEST(online_home_groups_the_friends_and_folds_the_offline_ones)
+{
+	std::vector<OnlineFriend> rows;
+	std::vector<OnlineClanInvitation> clans;
+	std::vector<HomeFriendLine> lines;
+	homeFriendLines( rows, clans, TRUE, lines );
+	CHECK( lines.empty() );
+	OnlineClanInvitation asked = OnlineClanInvitation();
+	asked.clan = 9;
+	clans.push_back( asked );
+	homeFriendLines( rows, clans, TRUE, lines );
+	CHECK_EQ( lines.size(), 2u );
+	CHECK_EQ( lines[ 0 ].count, 1 );
+	CHECK_EQ( lines[ 1 ].asked.clan, 9 );
+	clans.clear();
+
+	rows.push_back( friendForTest( 1, ONLINE_FRIEND_ACCEPTED, ONLINE_PRESENCE_OFFLINE ) );
+	rows.push_back( friendForTest( 2, ONLINE_FRIEND_ACCEPTED, ONLINE_PRESENCE_LOBBY ) );
+	rows.push_back( friendForTest( 3, ONLINE_FRIEND_ACCEPTED, ONLINE_PRESENCE_ONLINE ) );
+	rows.push_back( friendForTest( 4, ONLINE_FRIEND_ACCEPTED, ONLINE_PRESENCE_MATCH ) );
+	rows.push_back( friendForTest( 5, ONLINE_FRIEND_PENDING_IN, ONLINE_PRESENCE_OFFLINE ) );
+	rows.push_back( friendForTest( 6, ONLINE_FRIEND_PENDING_OUT, ONLINE_PRESENCE_OFFLINE ) );
+	rows.push_back( friendForTest( 7, ONLINE_FRIEND_BLOCKED, ONLINE_PRESENCE_OFFLINE ) );
+	homeFriendLines( rows, clans, FALSE, lines );
+	const struct { HomeFriendGroup group; Int count, id; } folded[] = { { HOME_REQUESTS, 2, 0 }, { HOME_REQUESTS, 0, 5 }, { HOME_REQUESTS, 0, 6 },
+		{ HOME_IN_MATCH, 1, 0 }, { HOME_IN_MATCH, 0, 4 }, { HOME_ONLINE, 2, 0 }, { HOME_ONLINE, 0, 2 }, { HOME_ONLINE, 0, 3 }, { HOME_OFFLINE, 1, 0 } };
+	CHECK_EQ( lines.size(), ARRAY_SIZE( folded ) );
+	for (size_t i = 0; i < min( lines.size(), ARRAY_SIZE( folded ) ); ++i)
+	{
+		CHECK_EQ( (int)lines[ i ].group, (int)folded[ i ].group );
+		CHECK_EQ( lines[ i ].count, folded[ i ].count );
+		CHECK_EQ( lines[ i ].row.id, folded[ i ].id );
+	}
+	homeFriendLines( rows, clans, TRUE, lines );
+	CHECK_EQ( lines.size(), ARRAY_SIZE( folded ) + 1 );
+	CHECK_EQ( lines.back().row.id, 1 );
 }

@@ -1,0 +1,70 @@
+/*
+**	Command & Conquer Generals Zero Hour(tm)
+**	Copyright 2025 Electronic Arts Inc.
+**
+**	This program is free software: you can redistribute it and/or modify
+**	it under the terms of the GNU General Public License as published by
+**	the Free Software Foundation, either version 3 of the License, or
+**	(at your option) any later version.
+**
+**	This program is distributed in the hope that it will be useful,
+**	but WITHOUT ANY WARRANTY; without even the implied warranty of
+**	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+**	GNU General Public License for more details.
+**
+**	You should have received a copy of the GNU General Public License
+**	along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+// FILE: RoomPicks.h //////////////////////////////////////////////////////////////////////////////
+//
+// What a pick for one seat does to a room's game, the same in an online room, a LAN room and a skirmish.  Each
+// answers TRUE when the pick stands: a host then tells everybody, a guest asks his host for it.  A guest's own copy
+// shows his colour, team, army and start at once; his handicap and a Direct Strike seat wait for the host's word.
+//
+///////////////////////////////////////////////////////////////////////////////////////////////////
+
+#pragma once
+
+#ifndef _ROOM_PICKS_H_
+#define _ROOM_PICKS_H_
+
+#include "Lib/BaseType.h"
+#include "Common/UnicodeString.h"
+
+class GameInfo;
+
+/// the mode the room plays, a HostGameMode
+Int RoomModeOf( const GameInfo *game );
+
+/// no other seat has it; any number of seats may go without (-1)
+Bool RoomColorIsFree( const GameInfo *game, Int seat, Int color );
+Bool RoomSpotIsFree( const GameInfo *game, Int seat, Int spot );
+
+Bool RoomPickColor( GameInfo *game, Int seat, Int color );
+Bool RoomPickTeam( GameInfo *game, Int seat, Int team );
+/// one who starts to watch, or stops, has no colour, team or start
+Bool RoomPickArmy( GameInfo *game, Int seat, Int playerTemplate );
+Bool RoomPickStart( GameInfo *game, Int seat, Int spot );
+Bool RoomPickHandicap( GameInfo *game, Int seat, Int percent );
+Bool RoomPickPersona( GameInfo *game, Int seat, Int persona );
+/// SlotApplyPick's.  An empty seat stays in the team it was in, so a room's teams keep their sizes
+Bool RoomPickOccupant( GameInfo *game, Int seat, Int pick );
+
+/// the start a Direct Strike room's seat stands on, -1 for a seat past the lane's
+Int RoomLaneOf( const GameInfo *game, Int seat );
+
+/** The generated map made again for the seats taken, and those seats put under the mode's rules.  TRUE when that
+	* changed the room.  The host's alone. */
+Bool RoomFitMode( GameInfo *game );
+
+/// one who lacks the room's map gets it from the host as the match starts
+Bool RoomMapTravels( const GameInfo *game );
+
+/// a new room on its map: a seat open for each of its starts, under the mode's rules
+void RoomSettle( GameInfo *game );
+
+/// why a network room as it stands cannot start, empty when it can; sides: how many would play against each other
+UnicodeString RoomStartRefusal( const GameInfo *game, Int &sides );
+
+#endif // _ROOM_PICKS_H_

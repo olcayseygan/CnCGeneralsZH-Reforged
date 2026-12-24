@@ -1105,10 +1105,6 @@ SOURCE=..\Run\Window\Menus\WOLMessageWindow.wnd
 # End Source File
 # Begin Source File
 
-SOURCE=..\Run\Window\Menus\WOLQuickMatchMenu.wnd
-# End Source File
-# Begin Source File
-
 SOURCE=..\Run\Window\Menus\WOLStatusMenu.wnd
 # End Source File
 # Begin Source File

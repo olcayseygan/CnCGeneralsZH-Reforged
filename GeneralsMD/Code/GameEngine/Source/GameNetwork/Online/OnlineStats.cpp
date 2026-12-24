@@ -26,6 +26,7 @@
 
 #include "Common/MultiplayerSettings.h"
 #include "Common/PlayerTemplate.h"
+#include "Common/ScoreKeeper.h"
 #include "GameClient/GameText.h"
 #include "GameLogic/AI.h"
 #include "GameNetwork/GameSpyOverlay.h"
@@ -143,6 +144,22 @@ OnlineReport::OnlineReport() :
 	}
 }
 
+OnlineMatchFigures::OnlineMatchFigures( ScoreKeeper *score )
+	: unitsBuilt( score->getTotalUnitsBuilt() ), unitsLost( score->getTotalUnitsLost() ), unitsKilled( score->getTotalUnitsDestroyed() ),
+		structuresBuilt( score->getTotalBuildingsBuilt() ), structuresLost( score->getTotalBuildingsLost() ),
+		structuresKilled( score->getTotalBuildingsDestroyed() ), moneyEarned( score->getTotalMoneyEarned() )
+{
+}
+
+OnlineMessage OnlineFiguresMessage( const OnlineMatchFigures &figures )
+{
+	OnlineMessage stats;
+	stats.setInt( "unitsBuilt", figures.unitsBuilt ).setInt( "unitsLost", figures.unitsLost ).setInt( "unitsKilled", figures.unitsKilled );
+	stats.setInt( "structuresBuilt", figures.structuresBuilt ).setInt( "structuresLost", figures.structuresLost );
+	stats.setInt( "structuresKilled", figures.structuresKilled ).setInt( "moneyEarned", figures.moneyEarned );
+	return stats;
+}
+
 Bool OnlineSendReport( const OnlineReport &report )
 {
 	OnlineSession &s = OnlineSession::get();
@@ -172,6 +189,9 @@ Bool OnlineSendReport( const OnlineReport &report )
 		crcOdd.push_back( report.crcOdd[i] );
 	m.setInts( "discon", discon ).setStrings( "side", side );
 	m.setInts( "blind", blind ).setInts( "crcOdd", crcOdd );
+	m.setObject( "stats", OnlineFiguresMessage( report.figures ) );
+	if (s.agentMatch == s.matchId)
+		m.setInt( "agent", 1 );		// the server pays nobody XP for a match an AI played in
 	// the map's folder and file, as the AI maps are named: a generated map lives under the user folder, whose
 	// path names the player's account on this machine and stays here.  A name toLine would refuse is left
 	// out, not the whole report with it.
@@ -275,7 +295,8 @@ void OnlineSendReplay( const char *match, const AsciiString &path )
 
 OnlinePlayerInfo::OnlinePlayerInfo() :
 	ping( -1 ), hasRating( FALSE ), rating( 0 ), exactRating( 0.0f ), hasElo( FALSE ), elo( 0.0f ), games( -1 ), wins( -1 ), losses( -1 ), rank( 0 ),
-	notOnline( FALSE ), hasStats( FALSE ), hasAIRating( FALSE ), aiRating( 0.0f ), aiGames( 0 ), aiWins( 0 ), platform( 0 ), serial( 0 )
+	notOnline( FALSE ), hasStats( FALSE ), hasAIRating( FALSE ), aiRating( 0.0f ), aiGames( 0 ), aiWins( 0 ), platform( 0 ),
+	level( 0 ), levelInto( 0 ), levelNeed( 0 ), serial( 0 )
 {
 }
 
@@ -319,6 +340,9 @@ Bool OnlineGetPlayerInfo( const AsciiString &nick, OnlinePlayerInfo &out )
 	out.aiWins = (Int)c.aiWins;
 	out.badges = c.badges.c_str();
 	out.platform = c.platform.size() == 1 ? NetPlatformValid( c.platform[0] ) : 0;
+	out.level = c.level;
+	out.levelInto = c.levelInto;
+	out.levelNeed = c.levelNeed;
 	return TRUE;
 }
 
@@ -636,7 +660,52 @@ void OnlineAnswerSpeedAsk( Bool ok )
 	DEBUG_LOG(("ONLINE SPEED ANSWER match=%s ok=%d\n", s.reveal.getString( "match" ).c_str(), ok ? 1 : 0));
 }
 
-static const char *const HISTORY_MODES[] = { "all", "qm", "ai" };		// by OnlineHistoryMode
+Bool OnlineGetMatchReady( OnlineMatchReady &out )
+{
+	const OnlineSession &s = OnlineSession::get();
+	out.match = s.ready.getString( "match" ).c_str();
+	if (out.match.isEmpty())
+		return FALSE;
+	const long long left = s.ready.getInt( "acceptMs" ) - (OnlineNowMs() - s.readyMs);
+	out.leftMs = (Int)max( 0ll, min( left, s.readyLengthMs ) );
+	out.lengthMs = (Int)s.readyLengthMs;
+	out.chance = (Real)s.ready.getNumber( "chance" );
+	out.gap = (Int)s.ready.getInt( "gap", -1 );
+	out.ping = (Int)s.ready.getInt( "ping", -1 );
+	out.theirPing = (Int)s.ready.getInt( "theirPing", -1 );
+	out.speed = OnlineMatchSpeed( s.ready.getInt( "speed", RETAIL_GAME_SPEED_PERCENT ) );
+	out.speedAsk = s.ready.has( "speedAsk" ) ? OnlineMatchSpeed( s.ready.getInt( "speedAsk" ) ) : 0;
+	out.speedWait = s.ready.has( "speedWait" ) ? OnlineMatchSpeed( s.ready.getInt( "speedWait" ) ) : 0;
+	out.accepted = s.readyAccepted;
+	out.answered = s.readyAnswered;
+	return TRUE;
+}
+
+void OnlineAnswerMatchReady( Bool ok, Bool again, Bool speedOk )
+{
+	OnlineSession &s = OnlineSession::get();
+	const std::string match = s.ready.getString( "match" );
+	if (match.empty() || s.readyAnswered)
+		return;
+	OnlineMessage m;
+	m.setString( "t", "qm.accept" ).setString( "match", match ).setInt( "ok", ok ? 1 : 0 ).setInt( "again", again ? 1 : 0 );
+	m.setInt( "speedOk", speedOk ? 1 : 0 );
+	s.send( m );
+	s.readyAnswered = TRUE;
+	if (!ok && !again)
+		s.qmLeaveSent = TRUE;		// the left that answers is ours, as a qm.leave's
+	DEBUG_LOG(("ONLINE READY ANSWER match=%s ok=%d again=%d speedOk=%d\n", match.c_str(), ok ? 1 : 0, again ? 1 : 0, speedOk ? 1 : 0));
+}
+
+AsciiString OnlineTakeReadyEnd( void )
+{
+	OnlineSession &s = OnlineSession::get();
+	const AsciiString why = s.readyEnd.c_str();
+	s.readyEnd.clear();
+	return why;
+}
+
+static const char *const HISTORY_MODES[] ={ "all", "qm", "ai" };		// by OnlineHistoryMode
 
 // a mode's name as OnlineHistoryMode, -1 for one this build does not know
 static Int historyMode( const std::string &name )

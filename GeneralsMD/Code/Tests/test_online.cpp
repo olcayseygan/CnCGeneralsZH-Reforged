@@ -21,6 +21,7 @@
 #include <map>
 #include "GameNetwork/Online/OnlineConnection.h"
 #include "GameNetwork/Online/OnlineControl.h"
+#include "GameNetwork/Online/OnlineProfile.h"
 #include "GameNetwork/Online/OnlineSession.h"
 #include "GameNetwork/GameSpy/PeerDefs.h"
 #include "GameNetwork/GameInfo.h"
@@ -239,10 +240,10 @@ TEST(online_json_reads_one_level_of_objects)
 	CHECK( m.getObject( "t", me ) );
 	CHECK_EQ( m.getObjects( "u" ).size(), (size_t)1 );
 
-	// an object goes out as it came in (an ai.result's stats); an array of objects never does
+	// an object goes out as it came in (an ai.result's stats), and an array of them (units.set)
 	std::string line;
-	CHECK( !m.toLine( line ) );
-	CHECK( line.empty() );
+	CHECK( m.toLine( line ) );
+	CHECK_STR( line.c_str(), "{\"t\":{},\"u\":[{}]}\n" );
 	OnlineMessage stats, out, back;
 	std::vector<long long> pair;
 	pair.push_back( 1 );
@@ -253,8 +254,11 @@ TEST(online_json_reads_one_level_of_objects)
 	CHECK( OnlineMessage::parse( line.data(), line.size() - 1, back ) );
 	CHECK( back.getObject( "stats", me ) );
 	CHECK_EQ( me.getInt( "unitsBuilt" ), 12LL );
+	CHECK( OnlineMessage().setObjects( "units", std::vector<OnlineMessage>( 2, OnlineMessage().setInt( "built", 3 ) ) ).toLine( line ) );
+	CHECK_STR( line.c_str(), "{\"units\":[{\"built\":3},{\"built\":3}]}\n" );
 	CHECK( !out.setObject( "stats", m ).toLine( line ) );		// an object in an object
 	CHECK( line.empty() );
+	CHECK( !OnlineMessage().setObjects( "units", std::vector<OnlineMessage>( 1, m ) ).toLine( line ) );		// and in an array's
 }
 
 TEST(online_json_line_limit)
@@ -1051,6 +1055,19 @@ TEST(online_adapter_game_list_round_trips_the_host_options)
 	CHECK_STR( rig.sent[2].getString( "cmd" ).c_str(), "SL/" );
 	CHECK_STR( rig.sent[2].getString( "opts" ).c_str(), "M=maps/a.map;S=Tank,0,0" );
 
+	// a list the server turned down goes again once, a moment later: a guest without it starts another match
+	OnlineSession &session = OnlineSession::get();
+	rig.feed( "{\"t\":\"error\",\"for\":\"utm\",\"code\":\"throttled\"}" );
+	session.pump();
+	CHECK_EQ( rig.sent.size(), (size_t)3 );
+	CHECK( session.roomListAgainMs > OnlineNowMs() );
+	session.roomListAgainMs = OnlineNowMs();
+	session.pump();
+	session.pump();
+	CHECK_EQ( rig.sent.size(), (size_t)4 );
+	CHECK_STR( rig.sent.back().getString( "opts" ).c_str(), "M=maps/a.map;S=Tank,0,0" );
+	rig.sent.pop_back();
+
 	// the list as another player sees it, from the server's game line carrying those opts
 	OnlineMessage game;
 	game.setString( "t", "game" ).setString( "action", "add" ).setInt( "id", 6 ).setString( "name", "fun game" );
@@ -1358,6 +1375,67 @@ TEST(online_adapter_quick_match_reveal_waits_for_game_start)
 	CHECK( kim.hasRating && kim.rating == 31 );
 }
 
+/* The accept step: qm.ready opens it with what it says about the match, qm.accept answers it once, and
+	 qm.ready.state counts.  A qm.status ends it with its reason, qm.matched with the reveal. */
+TEST(online_adapter_quick_match_is_accepted_by_both)
+{
+	AdapterRig rig;
+	rig.login();
+	CHECK_EQ( OnlineHelloLine( 1, 2, "4.1.0" ).getInt( "accept" ), 1ll );
+	OnlineMatchReady ready;
+	CHECK( !OnlineGetMatchReady( ready ) );
+	const char *readyLine = "{\"t\":\"qm.ready\",\"match\":\"r1\",\"acceptMs\":20000,\"chance\":0.52,\"gap\":14,\"ping\":31,\"speed\":100,\"speedAsk\":150}";
+
+	rig.feed( readyLine );
+	CHECK( rig.peerResponses().empty() );
+	CHECK( OnlineGetMatchReady( ready ) );
+	CHECK( ready.leftMs > 19000 && ready.leftMs <= 20000 && ready.lengthMs == 20000 );
+	CHECK( ready.chance > 0.51f && ready.chance < 0.53f );
+	CHECK( ready.gap == 14 && ready.ping == 31 && ready.theirPing == -1 );
+	CHECK( ready.speed == 100 && ready.speedAsk == 150 && ready.speedWait == 0 );
+	CHECK( ready.accepted == 0 && !ready.answered );
+
+	rig.sent.clear();
+	OnlineAnswerMatchReady( TRUE, FALSE, TRUE );
+	OnlineAnswerMatchReady( FALSE, FALSE, FALSE );		// the first one counts
+	CHECK_EQ( rig.sent.size(), (size_t)1 );
+	if (rig.sent.size() == 1)
+	{
+		CHECK_STR( rig.sentType( 0 ).c_str(), "qm.accept" );
+		CHECK_STR( rig.sent[0].getString( "match" ).c_str(), "r1" );
+		CHECK( rig.sent[0].getInt( "ok" ) == 1 && rig.sent[0].getInt( "again", -1 ) == 0 && rig.sent[0].getInt( "speedOk" ) == 1 );
+	}
+	rig.feed( "{\"t\":\"qm.ready.state\",\"match\":\"other\",\"accepted\":2}" );
+	CHECK( OnlineGetMatchReady( ready ) && ready.accepted == 0 && ready.answered );
+	rig.feed( "{\"t\":\"qm.ready.state\",\"match\":\"r1\",\"accepted\":1}" );
+	CHECK( OnlineGetMatchReady( ready ) && ready.accepted == 1 );
+	// sent again with the time left: the same box, our answer kept
+	rig.feed( "{\"t\":\"qm.ready\",\"match\":\"r1\",\"acceptMs\":9000,\"chance\":0.52,\"speed\":100}" );
+	CHECK( OnlineGetMatchReady( ready ) && ready.answered && ready.accepted == 1 && ready.lengthMs == 20000 && ready.leftMs <= 9000 );
+
+	// both in: the reveal takes over, with the settled speed and nothing left to ask
+	rig.feed( "{\"t\":\"qm.matched\",\"match\":\"r1\",\"seed\":1,\"mapIdx\":0,\"nicks\":[\"Tank\",\"Kim\"],\"ids\":[7,9],\"vips\":[1,2],"
+		"\"speed\":150,\"revealMs\":3000}" );
+	CHECK( !OnlineGetMatchReady( ready ) );
+	OnlineMatchReveal rev;
+	CHECK( OnlineGetMatchReveal( rev ) && rev.speed == 150 && rev.speedAsk == 0 && rev.speedWait == 0 );
+
+	// the other one did not take the next: the search goes on and says why, once
+	rig.feed( "{\"t\":\"qm.ready\",\"match\":\"r2\",\"acceptMs\":20000,\"chance\":0.5,\"speed\":100,\"speedWait\":150}" );
+	CHECK( OnlineGetMatchReady( ready ) && !ready.answered && ready.accepted == 0 && ready.speedWait == 150 );
+	rig.feed( "{\"t\":\"qm.status\",\"status\":\"searching\",\"pool\":1,\"ready\":\"declined\"}" );
+	CHECK( !OnlineGetMatchReady( ready ) );
+	CHECK_STR( OnlineTakeReadyEnd().str(), "declined" );
+	CHECK( OnlineTakeReadyEnd().isEmpty() );
+	std::vector<PeerResponse> r = rig.peerResponses();
+	CHECK( r.size() == 1 && r[0].qmStatus.status == QM_WORKING );
+	rig.feed( "{\"t\":\"qm.ready\",\"match\":\"r3\",\"acceptMs\":20000,\"chance\":0.5}" );
+	rig.feed( "{\"t\":\"qm.status\",\"status\":\"left\",\"pool\":0,\"ready\":\"timeout\"}" );
+	CHECK_STR( OnlineTakeReadyEnd().str(), "timeout" );
+	r = rig.peerResponses();
+	CHECK( r.size() == 1 && r[0].qmStatus.status == QM_STOPPED );
+}
+
 /* The match speed: qm.join carries the pick; an old server's qm.matched
 	 plays 100; the faster pick waits on the ask with no reveal, qm.speed settles it and game.start plays it;
 	 the asked one answers with qm.speedok; Play vs AI plays ai.ready's echo, 100 when there is none. */
@@ -1657,9 +1735,9 @@ TEST(online_adapter_play_vs_ai)
 	result.blind = 2;
 	result.playerArmy = "FactionAmerica";
 	result.aiArmy = "FactionGLAToxinGeneral";
-	result.unitsBuilt = 14;
-	result.structuresKilled = 3;
-	result.moneyEarned = 8200;
+	result.figures.unitsBuilt = 14;
+	result.figures.structuresKilled = 3;
+	result.figures.moneyEarned = 8200;
 	OnlineSendAIResult( result );
 	result.won = TRUE;
 	OnlineSendAIResult( result );
@@ -2138,6 +2216,7 @@ TEST(online_adapter_report_goes_once_a_match)
 	report.side[0] = "America";
 	report.side[1] = "China";
 	report.discon[1] = TRUE;
+	report.figures.unitsKilled = 31;
 
 	CHECK( !OnlineSendReport( report ) );
 	CHECK( rig.sent.empty() );		// no match yet
@@ -2160,12 +2239,20 @@ TEST(online_adapter_report_goes_once_a_match)
 		CHECK( !m.getBool( "sawDesync" ) );
 		CHECK( m.getInts( "discon" ).size() == 2 && m.getInts( "discon" )[1] == 1 );
 		CHECK( m.getStrings( "side" ).size() == 2 && m.getStrings( "side" )[1] == "China" );
+		OnlineMessage stats;
+		CHECK( m.getObject( "stats", stats ) && stats.size() == 7 && stats.getInt( "unitsKilled" ) == 31 );
 	}
 
-	// the next match reports again
+	// the next match reports again, and says that an AI played this seat
 	rig.feed( "{\"t\":\"game.start\",\"match\":\"m2\",\"ids\":[7,9],\"nicks\":[\"Tank\",\"Kim\"],\"vips\":[1,2]}" );
+	OnlineSession::get().agentMatch = "m2";
 	CHECK( OnlineSendReport( report ) );
 	CHECK_EQ( rig.sent.size(), (size_t)2 );
+	if (rig.sent.size() == 2)
+	{
+		CHECK( !rig.sent[0].has( "agent" ) );
+		CHECK_EQ( rig.sent[1].getInt( "agent" ), 1 );
+	}
 }
 
 /* Tank in the lobby's chat room, then hosting game 1 (the server keeps him in the chat room too). */
@@ -2559,6 +2646,12 @@ TEST(online_counts_and_account_url_from_the_welcome)
 	rig.feed( "{\"t\":\"counts\",\"players\":44,\"games\":7,\"queue\":0}" );
 	CHECK( OnlineGetCounts( players, games, queue ) );
 	CHECK( players == 44 && games == 7 && queue == 0 );
+	Int missionRooms = -1, missionPlayers = -1;
+	CHECK( !OnlineGetMissionCounts( missionRooms, missionPlayers ) );
+	CHECK( missionRooms == 0 && missionPlayers == 0 );
+	rig.feed( "{\"t\":\"counts\",\"players\":44,\"games\":7,\"queue\":0,\"coopRooms\":1,\"coopPlayers\":4}" );
+	CHECK( OnlineGetMissionCounts( missionRooms, missionPlayers ) );
+	CHECK( missionRooms == 1 && missionPlayers == 4 );
 	rig.feed( "{\"t\":\"counts\",\"counts\":{\"players\":45,\"games\":8,\"queue\":2}}" );
 	CHECK( OnlineGetCounts( players, games, queue ) );
 	CHECK( players == 45 && games == 8 && queue == 2 );
@@ -2907,6 +3000,8 @@ TEST(online_hello_says_proto_2)
 	CHECK_EQ( hello.getInt( "ini" ), 0x12345678ll );
 	CHECK_STR( hello.getString( "ver" ).c_str(), "3.4.1" );
 	CHECK_EQ( hello.getInt( "files" ), 1ll );		// the install files' hashes come before the login
+	// shown names, levels and clans: a server speaks usernames to a game that does not say names
+	CHECK( hello.getInt( "names" ) == 1 && hello.getInt( "xp" ) == 1 && hello.getInt( "clan" ) == 1 );
 	std::string line;
 	CHECK( hello.toLine( line ) );
 	CHECK( OnlineHelloLine( 1, 2, NULL ).toLine( line ) );		// no version: an empty one
@@ -3350,6 +3445,37 @@ TEST(online_rejoin_card_and_answer)
 	CHECK( !OnlineGetRejoinable( offer ) );
 }
 
+/* A held seat given up: match.leave on a server that says how long he was away, qm.abort on one that does not,
+	 and nothing is offered from then on. */
+TEST(online_held_seat_given_up)
+{
+	AdapterRig rig;
+	rig.login();
+	OnlineRejoinable offer;
+	rig.sent.clear();
+	OnlineLeaveHeldMatch();		// none held: nothing to say
+	CHECK( rig.sent.empty() );
+
+	const char *const offers[] = { "{\"t\":\"match.rejoinable\",\"match\":\"m1\",\"ranked\":true,\"elapsed\":720,\"away\":108,\"logPeer\":9}",
+		"{\"t\":\"match.rejoinable\",\"match\":\"m1\",\"ranked\":true,\"elapsed\":720,\"logPeer\":9}" };
+	const char *const says[] = { "match.leave", "qm.abort" };
+	for (int i = 0; i < 2; ++i)
+	{
+		rig.feed( offers[i] );
+		CHECK( OnlineGetRejoinable( offer ) );
+		CHECK( i == 0 ? offer.awaySeconds >= 108 && offer.awaySeconds <= 109 : offer.awaySeconds == -1 );
+		rig.sent.clear();
+		OnlineLeaveHeldMatch();
+		CHECK_EQ( rig.sent.size(), (size_t)1 );
+		if (rig.sent.size() == 1)
+		{
+			CHECK_STR( rig.sent[0].type().c_str(), says[i] );
+			CHECK_STR( rig.sent[0].getString( "match" ).c_str(), "m1" );
+		}
+		CHECK( !OnlineGetRejoinable( offer ) );
+	}
+}
+
 /* qm.matched's opponents carry their seat's side and colour, clamped as a seat clamps them. */
 TEST(online_reveal_opponents_carry_side_and_color)
 {
@@ -3742,6 +3868,16 @@ TEST(online_friends_rows_presence_and_buddy_status)
 	rig.feed( "{\"t\":\"friend\",\"id\":9,\"nick\":\"Rex\",\"status\":\"accepted\",\"presence\":\"match\"}" );
 	CHECK( buddyResponses( rig ).empty() );
 	CHECK_EQ( OnlineGetFriends( f ), moved );
+	// what the match plays, from a server that says it; gone with the match
+	CHECK( f.size() > 1 && f[1].kind.isEmpty() );
+	rig.feed( "{\"t\":\"friend\",\"id\":9,\"nick\":\"Rex\",\"status\":\"accepted\",\"presence\":\"match\",\"kind\":\"oneflag\"}" );
+	CHECK( OnlineGetFriends( f ) != moved );
+	CHECK( f.size() > 1 && f[1].kind == "oneflag" );
+	rig.feed( "{\"t\":\"friend\",\"id\":9,\"nick\":\"Rex\",\"status\":\"accepted\",\"presence\":\"online\",\"kind\":\"oneflag\"}" );
+	OnlineGetFriends( f );
+	CHECK( f.size() > 1 && f[1].kind.isEmpty() );
+	rig.feed( "{\"t\":\"friend\",\"id\":9,\"nick\":\"Rex\",\"status\":\"accepted\",\"presence\":\"match\"}" );
+	buddyResponses( rig );
 	rig.feed( "{\"t\":\"friend\",\"id\":8,\"nick\":\"amy\",\"status\":\"accepted\",\"presence\":\"lobby\"}" );
 	b = buddyResponses( rig );
 	CHECK( b.size() == 1 && b[0].arg.status.status == GP_CHATTING && strcmp( b[0].arg.status.statusString, "Chatting" ) == 0 );
@@ -3981,6 +4117,22 @@ TEST(online_team_ai_party_ask_and_ready)
 	const UnsignedInt serial = OnlineGetParty( party );
 	CHECK( serial != 0 && party.size() == 2 && party[0].id == 8 && party[0].nick == "Amy" && party[1].id == 7 );
 
+	// the party's chat: our own line shows when it comes back, and a reader gets each line once
+	OnlineSayToParty( UnicodeString( u"ready?" ) );
+	CHECK( rig.sent.size() == 1 && rig.sentType( 0 ) == "party.chat" && rig.sent[0].getString( "text" ) == "ready?" );
+	rig.sent.clear();
+	std::vector<OnlinePartyLine> lines;
+	const UnsignedInt before = OnlineGetPartyChat( 0, lines );
+	CHECK( lines.empty() );
+	rig.feed( "{\"t\":\"party.chat\",\"from\":{\"id\":7,\"nick\":\"Tank\"},\"text\":\"ready?\",\"at\":1}" );
+	rig.feed( "{\"t\":\"party.chat\",\"from\":{\"id\":8,\"nick\":\"Amy\"},\"text\":\"haz\xC4\xB1r\",\"at\":2}" );
+	CHECK_EQ( OnlineGetPartyChat( before + 1, lines ), before + 2 );
+	CHECK( lines.size() == 1 && lines[0].from == 8 && lines[0].nick == "Amy" && lines[0].text.compare( UnicodeString( u"haz\x0131r" ) ) == 0 );
+	OnlineGetPartyChat( 0, lines );
+	CHECK_EQ( lines.size(), (size_t)2 );
+	OnlineGetPartyChat( before + 2, lines );
+	CHECK( lines.empty() );
+
 	// Amy pressed Play: the hub reads the ask once and answers it
 	rig.feed( "{\"t\":\"ai.team.ask\",\"matchId\":\"m1\",\"from\":8,\"nick\":\"Amy\"}" );
 	AsciiString match, from;
@@ -4022,6 +4174,11 @@ TEST(online_team_ai_party_ask_and_ready)
 	rig.feed( "{\"t\":\"party\",\"leader\":0,\"members\":[]}" );
 	OnlineGetParty( party );
 	CHECK( party.empty() );
+	OnlineGetPartyChat( 0, lines );
+	CHECK( lines.empty() );		// its chat went with it
+	rig.sent.clear();
+	OnlineSayToParty( UnicodeString( u"anybody?" ) );
+	CHECK( rig.sent.empty() );
 
 	// the queue: asked with size and army, its state off ai.team.queued, out again by a team's ai.ready
 	rig.sent.clear();
@@ -4053,4 +4210,344 @@ TEST(online_team_ai_needs_the_welcome)
 	CHECK( invites.empty() );
 	rig.feed( "{\"t\":\"ai.ready\",\"matchId\":\"m1\",\"team\":1,\"map\":\"m\",\"seed\":1,\"ids\":[8,7],\"nicks\":[\"Amy\",\"Tank\"],\"vips\":[1,2]}" );
 	CHECK( !OnlineIsTeamAIMatchReady() );
+}
+
+//-------------------------------------------------------------------------------------------------
+// names with tags, levels and clans (OnlineProfile.h)
+//-------------------------------------------------------------------------------------------------
+
+/// Signed in as Tank (7) on a server of the feature words given, the sent lines cleared
+static void profileLogin( AdapterRig &rig, const char *features )
+{
+	std::string welcome = "{\"t\":\"welcome\",\"config\":\"\",\"motd\":\"\",\"relayPort\":8094,\"friends\":1";
+	rig.feed( ( welcome + features + "}" ).c_str() );
+	rig.login();
+}
+
+static const char *const ALL_FEATURES = ",\"names\":1,\"xp\":1,\"clan\":1";
+
+/// 16 letters of three bytes, a clan and a five letter tag: 60 bytes, the longest name there is
+static std::string longestNick()
+{
+	std::string nick = "[IRON] ";
+	for (Int letter = 0; letter < 16; ++letter)
+		nick += "\xE1\xBA\xA0";
+	return nick + "#10A0";
+}
+
+TEST(online_nicks_split_compare_and_cut_at_whole_letters)
+{
+	AdapterRig rig;
+	OnlineNickParts parts = OnlineSplitNick( "[IRON] Kim Lee#0A0" );
+	CHECK( parts.clan.compare( UnicodeString( u"[IRON]" ) ) == 0 && parts.name.compare( UnicodeString( u"Kim Lee" ) ) == 0
+		&& parts.tag.compare( UnicodeString( u"#0A0" ) ) == 0 );
+	parts = OnlineSplitNick( "Kim#0a0" );
+	CHECK( parts.clan.isEmpty() && parts.name.compare( UnicodeString( u"Kim" ) ) == 0 && !parts.tag.isEmpty() );
+	parts = OnlineSplitNick( "[IRON] Kim" );		// an older server's plain username, whatever it looks like
+	CHECK( parts.clan.isEmpty() && parts.tag.isEmpty() && parts.name.compare( UnicodeString( u"[IRON] Kim" ) ) == 0 );
+	parts = OnlineSplitNick( "Kim#1" );
+	CHECK( parts.tag.isEmpty() && parts.name.compare( UnicodeString( u"Kim#1" ) ) == 0 );
+
+	CHECK( OnlineIsSameNick( "Kim#0A0", "[IRON] Lee#0a0" ) );
+	CHECK( !OnlineIsSameNick( "Kim#0A0", "Kim#0A1" ) );
+	CHECK( OnlineIsSameNick( "kim", "KIM" ) && !OnlineIsSameNick( "Kim", "Lee" ) );
+
+	const std::string longest = longestNick();
+	CHECK_EQ( longest.size(), (size_t)60 );
+	CHECK_STR( OnlineNickBytes( OnlineNickText( longest.c_str() ) ).str(), longest.c_str() );
+	char whole[ ONLINE_NICK_BYTES ], cut[ 12 ];
+	OnlineCopyText( whole, sizeof(whole), longest.c_str() );
+	CHECK_STR( whole, longest.c_str() );
+	OnlineCopyText( cut, sizeof(cut), longest.c_str() );		// 11 bytes: the clan's 7, one letter of 3, and no part of the next
+	CHECK_STR( cut, "[IRON] \xE1\xBA\xA0" );
+
+	UnicodeString line;
+	line.format( OnlineNickFormat( UnicodeString( u"%hs left, said %hs, %d%%" ) ), OnlineNickText( "Kim" ).str(), OnlineNickText( "Lee" ).str(), 5 );
+	CHECK( line.compare( UnicodeString( u"Kim left, said Lee, 5%" ) ) == 0 );
+}
+
+/* Every way a 60 byte nick takes from the server's line to a screen: a chat line, a seat, a room's list, a friend's
+	 row and his message. */
+TEST(online_longest_nick_passes_whole)
+{
+	AdapterRig rig;
+	profileLogin( rig, ALL_FEATURES );
+	const std::string longest = longestNick();
+
+	rig.feed( ( "{\"t\":\"friends\",\"rows\":[{\"id\":4256,\"nick\":\"" + longest + "\",\"status\":\"accepted\",\"presence\":\"online\"}]}" ).c_str() );
+	rig.feed( ( "{\"t\":\"friend\",\"id\":4257,\"nick\":\"" + longest + "\",\"status\":\"pending\",\"dir\":\"in\",\"presence\":\"offline\"}" ).c_str() );
+	Int statusWhole = 0, requestWhole = 0;
+	const std::vector<BuddyResponse> friends = buddyResponses( rig );
+	for (size_t i = 0; i < friends.size(); ++i)
+	{
+		statusWhole += friends[ i ].buddyResponseType == BuddyResponse::BUDDYRESPONSE_STATUS && longest == friends[ i ].arg.status.nick;
+		requestWhole += friends[ i ].buddyResponseType == BuddyResponse::BUDDYRESPONSE_REQUEST && longest == friends[ i ].arg.request.nick;
+	}
+	CHECK_EQ( statusWhole, 1 );
+	CHECK_EQ( requestWhole, 1 );
+
+	PeerRequest join;
+	join.peerRequestType = PeerRequest::PEERREQUEST_JOINGROUPROOM;
+	join.groupRoom.id = 1;
+	rig.peer->addRequest( join );
+	rig.feed( "{\"t\":\"room\",\"id\":\"lobby1\",\"ids\":[7],\"nicks\":[\"Tank\"]}" );
+	rig.peerResponses();
+	rig.feed( ( "{\"t\":\"said\",\"room\":\"lobby1\",\"from\":4256,\"nick\":\"" + longest + "\",\"text\":\"hi\",\"action\":0}" ).c_str() );
+	const std::vector<PeerResponse> said = rig.peerResponses();
+	CHECK( said.size() == 1 && said[ 0 ].nick == longest );
+
+	GameSlot seat;
+	seat.setState( SLOT_PLAYER, OnlineNickText( longest.c_str() ) );
+	CHECK( seat.isPlayer( longest.c_str() ) );
+	CHECK( seat.isPlayer( AsciiString( "Kim#10a0" ) ) );		// renamed since he sat down
+	CHECK( !seat.isPlayer( AsciiString( "Kim#10a1" ) ) );
+}
+
+TEST(online_name_changes_in_place)
+{
+	AdapterRig rig;
+	OnlineSetName( UnicodeString( u"Kim" ) );
+	profileLogin( rig, "" );
+	CHECK( !OnlineNamesAvailable() );
+	OnlineSetName( UnicodeString( u"Kim" ) );
+	CHECK( rig.sent.empty() );		// an older server is asked nothing
+
+	profileLogin( rig, ALL_FEATURES );
+	CHECK( OnlineNamesAvailable() );
+	rig.feed( "{\"t\":\"player\",\"room\":\"lobby1\",\"id\":7,\"nick\":\"Tank#007\",\"ping\":20,\"rating\":31}" );
+	OnlineSetName( UnicodeString( u"Kim \x015E" ) );
+	OnlineSetName( UnicodeString( u"Lee" ) );		// one at a time
+	CHECK( rig.sent.size() == 1 && rig.sentType( 0 ) == "name.set" && rig.sent[ 0 ].getString( "name" ) == "Kim \xC5\x9E" );
+	CHECK( OnlineIsNameAsked() );
+	AsciiString code;
+	CHECK( !OnlineTakeNameAnswer( code ) );
+	rig.feed( "{\"t\":\"error\",\"for\":\"name.set\",\"code\":\"throttled\"}" );
+	CHECK( OnlineTakeNameAnswer( code ) && code == "throttled" );
+	CHECK( !OnlineTakeNameAnswer( code ) && !OnlineIsNameAsked() );
+
+	OnlineSetName( UnicodeString( u"Kim" ) );
+	rig.feed( "{\"t\":\"name.ok\",\"nick\":\"Kim#007\"}" );
+	CHECK( OnlineTakeNameAnswer( code ) && code.isEmpty() );
+	CHECK_STR( OnlineSession::get().nick.c_str(), "Kim#007" );
+	OnlinePlayerInfo card;
+	CHECK( OnlineGetPlayerInfo( "Kim#007", card ) && card.ping == 20 && card.hasRating );		// the same card
+	CHECK( OnlineGetPlayerInfo( "Tank#007", card ) && card.ping == 20 );
+
+	rig.feed( "{\"t\":\"name.ok\",\"nick\":\"[IRON] Kim#007\"}" );		// his clan's, which he did not ask for
+	CHECK_STR( OnlineSession::get().nick.c_str(), "[IRON] Kim#007" );
+	CHECK( !OnlineTakeNameAnswer( code ) );
+}
+
+TEST(online_level_pass_and_xp)
+{
+	AdapterRig rig;
+	profileLogin( rig, "" );
+	OnlinePass pass;
+	CHECK_EQ( (Int)OnlineGetPass( pass ), (Int)ONLINE_ASK_NONE );
+	CHECK( !OnlineLevelsAvailable() && rig.sent.empty() );
+
+	profileLogin( rig, ALL_FEATURES );
+	rig.feed( "{\"t\":\"stats\",\"id\":9,\"nick\":\"Lee#009\",\"level\":12,\"xpInto\":300,\"xpNeed\":1050}" );
+	OnlinePlayerInfo card;
+	CHECK( OnlineGetPlayerInfo( "Lee#009", card ) && card.level == 12 && card.levelInto == 300 && card.levelNeed == 1050 );
+
+	CHECK_EQ( (Int)OnlineGetPass( pass ), (Int)ONLINE_ASK_WAITING );
+	OnlineGetPass( pass );
+	CHECK( rig.sent.size() == 1 && rig.sentType( 0 ) == "pass.get" );		// once, however often a page reads it
+	rig.feed( "{\"t\":\"pass\",\"season\":2,\"running\":1,\"nameEn\":\"Steel\",\"nameTr\":\"\xC3\x87" "elik\",\"left\":86400,\"level\":9,\"into\":450,"
+		"\"need\":500,\"levels\":100,\"skinLevels\":[10,20],\"skinIds\":[41,42],\"fifthXp\":250,\"levelXp\":50}" );
+	CHECK_EQ( (Int)OnlineGetPass( pass ), (Int)ONLINE_ASK_READY );
+	CHECK( pass.season == 2 && pass.running && pass.level == 9 && pass.into == 450 && pass.need == 500 && pass.endsInSeconds == 86400 );
+	CHECK( pass.skinLevels.size() == 2 && pass.skinIds[ 0 ] == 41 && pass.name[ 0 ] == "Steel" );
+
+	OnlineXp xp;
+	const UnsignedInt before = OnlineGetXp( xp );
+	rig.feed( "{\"t\":\"xp\",\"match\":\"m1\",\"mode\":\"qm\",\"gained\":300,\"minutes\":13,\"minutesXp\":130,\"winXp\":70,\"firstWinXp\":100,"
+		"\"rewardXp\":250,\"why\":\"\",\"levelBefore\":3,\"xpIntoBefore\":100,\"level\":3,\"xpInto\":650,\"xpNeed\":700,\"season\":2,"
+		"\"passBefore\":9,\"passIntoBefore\":450,\"pass\":10,\"passInto\":250,\"passNeed\":500,\"skins\":[41]}" );
+	CHECK( OnlineGetXp( xp ) != before && xp.gained == 300 && xp.passBefore == 9 && xp.pass == 10 && xp.skins.size() == 1 );
+	OnlineGetPass( pass );
+	CHECK( pass.level == 10 && pass.into == 250 );		// the page moves with the match, unasked
+	CHECK( OnlineGetPlayerInfo( "Tank", card ) && card.level == 3 && card.levelInto == 650 );
+	CHECK( rig.sent.size() == 2 && rig.sentType( 1 ) == "skins.get" );		// a skin was won: what he owns is asked for again
+}
+
+/* units.set: as the server takes it (three at most, plain names, the stage among them), once until it changes, and
+	 again after a refusal. */
+TEST(online_units_are_told_once_until_they_change)
+{
+	AdapterRig rig;
+	std::vector<OnlineProfileUnit> units;
+	const OnlineProfileUnit overlord = { "ChinaTankOverlord", 12, 3, 4, 2 }, odd = { "Mod Tank", 1, 0, 1, 0 };
+	units.push_back( overlord );
+	units.push_back( odd );
+	profileLogin( rig, "" );
+	OnlineTellUnits( units, "ChinaTankOverlord" );
+	CHECK( rig.sent.empty() );		// an older server takes none
+
+	profileLogin( rig, ALL_FEATURES );
+	OnlineTellUnits( units, "ChinaTankOverlord" );
+	OnlineTellUnits( units, "ChinaTankOverlord" );
+	CHECK( rig.sent.size() == 1 && rig.sentType( 0 ) == "units.set" && rig.sent[ 0 ].getString( "stage" ) == "ChinaTankOverlord" );
+	const std::vector<OnlineMessage> rows = rig.sent[ 0 ].getObjects( "units" );
+	CHECK( rows.size() == 1 && rows[ 0 ].getString( "unit" ) == "ChinaTankOverlord" && rows[ 0 ].getInt( "built" ) == 12
+		&& rows[ 0 ].getInt( "lost" ) == 3 && rows[ 0 ].getInt( "games" ) == 4 && rows[ 0 ].getInt( "wins" ) == 2 );
+	units[ 0 ].built = 13;
+	OnlineTellUnits( units, "ChinaTankOverlord" );
+	CHECK_EQ( rig.sent.size(), (size_t)2 );
+	rig.feed( "{\"t\":\"error\",\"for\":\"units.set\",\"code\":\"throttled\"}" );
+	OnlineTellUnits( units, "ChinaTankOverlord" );
+	CHECK_EQ( rig.sent.size(), (size_t)3 );
+}
+
+/* The units the loading screen stands: a name a seat from Quick Match, rows from a custom room and a team, each
+	 found by the address its player plays at, and none left over from the match before. */
+TEST(online_units_of_a_match_are_found_by_seat)
+{
+	AdapterRig rig;
+	rig.login();
+	rig.feed( "{\"t\":\"qm.matched\",\"match\":\"q1\",\"seed\":1,\"mapIdx\":0,\"nicks\":[\"Tank\",\"Kim\"],\"ids\":[7,9],\"vips\":[11,12],"
+		"\"units\":[\"\",\"AmericaJetRaptor\"],\"revealMs\":3000}" );
+	CHECK_STR( OnlineUnitOfSeat( 12 ).str(), "AmericaJetRaptor" );
+	CHECK( OnlineUnitOfSeat( 11 ).isEmpty() );
+	rig.feed( "{\"t\":\"game.start\",\"match\":\"q1\",\"ids\":[7,9],\"nicks\":[\"Tank\",\"Kim\"],\"vips\":[21,22]}" );
+	CHECK_STR( OnlineUnitOfSeat( 22 ).str(), "AmericaJetRaptor" );		// the reveal is over: the same unit at his new address
+	CHECK( OnlineUnitOfSeat( 12 ).isEmpty() );
+
+	rig.feed( "{\"t\":\"game.start\",\"match\":\"g1\",\"ids\":[9,7],\"nicks\":[\"Kim\",\"Tank\"],\"vips\":[31,32],\"units\":[{\"id\":7,\"unit\":\"ChinaTankOverlord\"}]}" );
+	CHECK_STR( OnlineUnitOfSeat( 32 ).str(), "ChinaTankOverlord" );
+	CHECK( OnlineUnitOfSeat( 31 ).isEmpty() );
+
+	// a host loads before the server's game.start is in: he waits for it, and never on the last match's units
+	PeerRequest start;
+	start.peerRequestType = PeerRequest::PEERREQUEST_STARTGAME;
+	rig.peer->addRequest( start );
+	CHECK( OnlineUnitOfSeat( 32 ).isEmpty() );
+	CHECK( OnlineSession::get().startAwaited );
+	rig.feed( "{\"t\":\"game.start\",\"match\":\"g2\",\"ids\":[9,7],\"nicks\":[\"Kim\",\"Tank\"],\"vips\":[31,32]}" );		// nobody has one, or an older server
+	CHECK( !OnlineSession::get().startAwaited && OnlineUnitOfSeat( 32 ).isEmpty() );
+}
+
+TEST(online_mission_won_says_its_difficulty)
+{
+	AdapterRig rig;
+	profileLogin( rig, ",\"coop\":1" );
+	rig.sent.clear();
+	OnlineReportMissionWon( "USA", 2, DIFFICULTY_HARD );
+	CHECK( rig.sent.size() == 1 && rig.sentType( 0 ) == "mission.done" && rig.sent[ 0 ].getString( "track" ) == "usa"
+		&& rig.sent[ 0 ].getInt( "done" ) == 3 && rig.sent[ 0 ].getInt( "difficulty" ) == 2 );
+}
+
+TEST(online_missions_keep_their_marks_and_the_friends_counts)
+{
+	AdapterRig rig;
+	profileLogin( rig, ",\"coop\":1" );
+	rig.feed( "{\"t\":\"missions\",\"rows\":[{\"track\":\"usa\",\"done\":2,\"best\":\"0-\"},{\"track\":\"gla\",\"done\":1}]}" );
+	CHECK( OnlineGetMissionsBest( "usa" ) == "0-" );
+	CHECK( OnlineGetMissionsBest( "gla" ).isEmpty() );		// a server from before the marks
+	rig.feed( "{\"t\":\"mission\",\"track\":\"usa\",\"done\":3,\"best\":\"0-2\"}" );
+	CHECK( OnlineGetMissionsBest( "usa" ) == "0-2" && OnlineMissionStored( "USA", 3 ) );
+
+	CHECK_EQ( OnlineGetMissionsOfFriend( "usa", 9 ), -1 );
+	rig.sent.clear();
+	OnlineRequestMissionsOfFriends( "usa" );
+	CHECK( rig.sent.size() == 1 && rig.sentType( 0 ) == "missions.friends" && rig.sent[ 0 ].getString( "track" ) == "usa" );
+	rig.feed( "{\"t\":\"missions.friends\",\"track\":\"usa\",\"rows\":[{\"id\":9,\"done\":1}]}" );
+	CHECK( OnlineGetMissionsOfFriend( "usa", 9 ) == 1 && OnlineGetMissionsOfFriend( "usa", 8 ) == -1 && OnlineGetMissionsOfFriend( "gla", 9 ) == -1 );
+	rig.feed( "{\"t\":\"error\",\"for\":\"missions.friends\",\"code\":\"unknown\"}" );
+	CHECK( OnlineFriendsAvailable() );		// a server from before it still has friends
+}
+
+TEST(online_profile_page_answers_and_refusals)
+{
+	AdapterRig rig;
+	profileLogin( rig, ALL_FEATURES );
+	OnlineProfile page;
+	CHECK_EQ( (Int)OnlineGetProfile( 9, page ), (Int)ONLINE_ASK_NONE );
+	OnlineRequestProfile( 9 );
+	OnlineRequestProfile( 9 );
+	CHECK( rig.sent.size() == 1 && rig.sentType( 0 ) == "profile.get" && rig.sent[ 0 ].getInt( "id" ) == 9 );
+	CHECK_EQ( (Int)OnlineGetProfile( 9, page ), (Int)ONLINE_ASK_WAITING );
+	rig.feed( "{\"t\":\"profile\",\"id\":9,\"nick\":\"Lee#009\",\"level\":4,\"xpInto\":1,\"xpNeed\":650,\"since\":1700000000,"
+		"\"last\":[{\"mode\":\"qm\",\"result\":\"win\",\"army\":\"FactionChina\",\"map\":\"Tournament Desert\",\"unitsBuilt\":40,\"unitsLost\":-1}],"
+		"\"recent\":[{\"mode\":\"qm\",\"result\":\"win\",\"eloChange\":12.5,\"eloAfter\":1500},{\"mode\":\"ai\",\"result\":\"loss\"}],"
+		"\"armies\":[{\"army\":\"FactionChina\",\"games\":5,\"wins\":4,\"streak\":2}],"
+		"\"milestones\":[{\"kind\":\"wins\",\"goal\":10,\"have\":4}],\"wonWith\":[\"FactionChina\"],\"mates\":[{\"id\":7,\"nick\":\"Tank\",\"games\":3,\"wins\":1,\"age\":60}],"
+		"\"corners\":[10,20,30,40,100],\"cornerValues\":[1200.5,3,2,1,80],\"cornerGames\":5,\"cornerGamesMin\":5,"
+		"\"units\":[{\"unit\":\"ChinaTankOverlord\",\"built\":4,\"lost\":1,\"games\":2,\"wins\":2}],\"stage\":\"ChinaTankOverlord\"}" );
+	CHECK_EQ( (Int)OnlineGetProfile( 9, page ), (Int)ONLINE_ASK_READY );
+	CHECK( page.last.size() == 1 && page.last[ 0 ].unitsBuilt == 40 && page.last[ 0 ].unitsLost == -1 );
+	CHECK( page.recent.size() == 2 && page.recent[ 0 ].eloAfter == 1500.0f && page.recent[ 1 ].eloAfter == 0.0f );
+	CHECK( page.armies.size() == 1 && page.milestones.size() == 1 && page.mates.size() == 1 && page.units.size() == 1 && page.wonWith.size() == 1 );
+	CHECK( page.corners.size() == ONLINE_CORNERS && page.corners[ 4 ] == 100 && page.cornerValues[ 0 ] == 1200.5f );
+	OnlinePlayerInfo card;
+	CHECK( OnlineGetPlayerInfo( "Lee#009", card ) && card.level == 4 );		// his card learns from his page
+
+	OnlineRequestProfile( 11 );
+	rig.feed( "{\"t\":\"error\",\"for\":\"profile.get\",\"code\":\"noplayer\",\"id\":11}" );
+	CHECK_EQ( (Int)OnlineGetProfile( 11, page ), (Int)ONLINE_ASK_FAILED );
+	CHECK_EQ( (Int)OnlineGetProfile( 9, page ), (Int)ONLINE_ASK_READY );
+}
+
+TEST(online_clan_founded_led_and_left)
+{
+	AdapterRig rig;
+	profileLogin( rig, "" );
+	OnlineFoundClan( UnicodeString( u"Iron Fist" ), UnicodeString( u"IRON" ) );
+	CHECK( !OnlineClansAvailable() && rig.sent.empty() );
+
+	profileLogin( rig, ALL_FEATURES );
+	OnlineClan clan;
+	CHECK_EQ( OnlineGetClan( clan ), 0u );
+	rig.feed( "{\"t\":\"clan\",\"clan\":0,\"foundWait\":0,\"invites\":[{\"clan\":3,\"name\":\"Red Guard\",\"tag\":\"REDG\",\"by\":\"Lee#009\","
+		"\"elo\":1500,\"left\":600,\"members\":4,\"online\":2}]}" );
+	CHECK( OnlineGetClan( clan ) != 0 && clan.id == 0 && clan.invitations.size() == 1 && clan.invitations[ 0 ].tag == "REDG" );
+
+	OnlineAskClanTag( UnicodeString( u"IRON" ) );
+	OnlineAskClanTag( UnicodeString( u"IRON" ) );
+	CHECK( rig.sent.size() == 1 && rig.sentType( 0 ) == "clan.tag" );
+	CHECK_EQ( (Int)OnlineGetClanTag( UnicodeString( u"IRON" ) ), (Int)ONLINE_ASK_WAITING );
+	OnlineAskClanTag( UnicodeString( u"IRO" ) );
+	rig.feed( "{\"t\":\"clan.tag\",\"tag\":\"IRON\",\"free\":true}" );		// late: he has typed on
+	CHECK_EQ( (Int)OnlineGetClanTag( UnicodeString( u"IRO" ) ), (Int)ONLINE_ASK_WAITING );
+	rig.feed( "{\"t\":\"error\",\"for\":\"clan.tag\",\"code\":\"badtag\",\"tag\":\"IRO\"}" );
+	CHECK_EQ( (Int)OnlineGetClanTag( UnicodeString( u"IRO" ) ), (Int)ONLINE_ASK_FAILED );
+
+	rig.sent.clear();
+	AsciiString what, code;
+	OnlineFoundClan( UnicodeString( u"Iron Fist" ), UnicodeString( u"IRON" ) );
+	OnlineDoClan( ONLINE_CLAN_ACCEPT, 3 );		// the first is still out
+	CHECK( rig.sent.size() == 1 && rig.sentType( 0 ) == "clan.found" && rig.sent[ 0 ].getString( "tag" ) == "IRON" );
+	rig.feed( "{\"t\":\"error\",\"for\":\"clan.found\",\"code\":\"tagtaken\"}" );
+	CHECK( OnlineTakeClanAnswer( what, code ) && what == "clan.found" && code == "tagtaken" );
+
+	OnlineFoundClan( UnicodeString( u"Iron Fist" ), UnicodeString( u"IRON" ) );
+	rig.feed( "{\"t\":\"clan\",\"clan\":5,\"name\":\"Iron Fist\",\"tag\":\"IRON\",\"founded\":1700000000,\"elo\":1400,\"max\":50,\"heir\":9,"
+		"\"members\":[{\"id\":7,\"nick\":\"[IRON] Tank#007\",\"role\":2,\"level\":3,\"elo\":1400,\"joined\":1700000000,\"at\":\"online\"},"
+		"{\"id\":9,\"nick\":\"[IRON] Lee#009\",\"role\":0,\"level\":5,\"elo\":1300,\"joined\":1700000000,\"seen\":600}]}" );
+	CHECK( OnlineTakeClanAnswer( what, code ) && code.isEmpty() );
+	OnlineGetClan( clan );
+	CHECK( clan.id == 5 && clan.members.size() == 2 && clan.members[ 0 ].role == ONLINE_CLAN_LEADER && clan.heir == 9 );
+	CHECK( clan.members[ 0 ].presence == ONLINE_PRESENCE_ONLINE && clan.members[ 1 ].presence == ONLINE_PRESENCE_OFFLINE && clan.members[ 1 ].seenSeconds == 600 );
+	const UnsignedInt serial = OnlineGetClanSerial();
+	rig.feed( "{\"t\":\"clan.at\",\"id\":9,\"at\":\"match\"}" );
+	CHECK( OnlineGetClan( clan ) != serial && clan.members[ 1 ].presence == ONLINE_PRESENCE_MATCH );
+	rig.feed( "{\"t\":\"clan.out\",\"rows\":[{\"id\":12,\"nick\":\"Amy#00C\",\"by\":\"Tank\",\"left\":60}]}" );
+	OnlineGetClan( clan );
+	CHECK( clan.guests.size() == 1 && clan.guests[ 0 ].id == 12 );
+
+	OnlineSayToClan( UnicodeString( u"ready?" ) );
+	CHECK( rig.sent.back().type() == "clan.chat" );
+	rig.feed( "{\"t\":\"clan.chat\",\"from\":{\"id\":9,\"nick\":\"Lee#009\"},\"text\":\"yes\",\"at\":1}" );
+	std::vector<OnlinePartyLine> lines;
+	OnlineGetClanChat( 0, lines );
+	CHECK( lines.size() == 1 && lines[ 0 ].from == 9 );
+
+	OnlineDoClan( ONLINE_CLAN_LEAD, 9 );
+	CHECK( rig.sent.back().type() == "clan.lead" && rig.sent.back().getInt( "id" ) == 9 );
+	rig.feed( "{\"t\":\"clan\",\"clan\":0,\"foundWait\":604800,\"invites\":[]}" );
+	OnlineGetClan( clan );
+	CHECK( clan.id == 0 && clan.foundWait == 604800 && clan.guests.empty() );
+	CHECK_EQ( OnlineGetClanChat( 1, lines ), 1u );
+	CHECK( lines.empty() );		// the chat went with the clan
 }

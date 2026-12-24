@@ -73,6 +73,8 @@
 #include "Common/PlayerTemplate.h"
 #include "Common/RandomMapGenerator.h"
 #include "Common/SkirmishPreferences.h"
+#include "Common/ThingFactory.h"
+#include "Common/ThingTemplate.h"
 #include "GameClient/CampaignManager.h"
 #include "GameClient/Display.h"
 #include "GameClient/DisplayStringManager.h"
@@ -95,6 +97,7 @@
 #include "GameClient/ChallengeGenerals.h"
 #include "GameClient/ScoreScreenLayout.h"
 #include "GameClient/EndScreenLayout.h"
+#include "GameClient/TankSkin.h"
 #include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
 #include "GameLogic/AI.h"	// aiPersonalityName, for a computer seat's card
@@ -106,6 +109,8 @@
 #include "GameNetwork/GameSpy/PeerDefs.h"
 #include "GameNetwork/GameSpy/PersistentStorageThread.h"
 #include "GameNetwork/NetworkInterface.h"
+#include "GameNetwork/Online/OnlineQueues.h"
+#include "GameNetwork/Online/OnlineUnits.h"
 #include "GameNetwork/RankPointValue.h"
 
 //-----------------------------------------------------------------------------
@@ -384,7 +389,9 @@ struct BoardCard
 	IRegion2D box;						///< on the 1080 board
 	LoadRowKind kind;
 	Bool zebra;
-	AsciiString vehicle;			///< his general's signature vehicle on the showcase
+	AsciiString vehicle;			///< his general's signature vehicle, for a player without a unit of his own
+	AsciiString unit;					///< his own unit on the showcase, empty without one
+	UnsignedInt64 skins;			///< the SkinLoadout it wears there
 };
 
 /// a name plate under a unit's feet on the showcase, on the 1080 board from its feet
@@ -801,6 +808,22 @@ static UnicodeString boardSpeed( void )
 	return TheGameText->fetch( label );
 }
 
+/** The unit a seat's player stands as: what the online server or the LAN's host said of him, else for this
+	* machine's own player what is kept here.  Empty for a computer, for a player without one and in a replay,
+	* whose header names none.  It may come from another player's game, so only what an army here trains counts. */
+static AsciiString boardOwnUnit( const GameSlot *slot, Bool isLocal, const std::vector< AsciiString > &trained )
+{
+	AsciiString unit;
+	const ThingTemplate *told = slot->getUnit() != 0 ? TheThingFactory->findByTemplateID( slot->getUnit() ) : NULL;
+	if( told )
+		unit = told->getName();
+	else if( slot->isHuman() && TheGameLogic->isInInternetGame() )
+		unit = OnlineUnitOfSeat( slot->getIP() );
+	if( unit.isEmpty() && isLocal )
+		unit = OnlineLocalUnit();
+	return std::find( trained.begin(), trained.end(), unit ) != trained.end() ? unit : AsciiString::TheEmptyString;
+}
+
 GameWindow *LoadScreenBoard::create( GameInfo *game, const char *modeLabel, Bool cardBars )
 {
 	m_kind = BOARD_MATCH;
@@ -834,6 +857,8 @@ GameWindow *LoadScreenBoard::create( GameInfo *game, const char *modeLabel, Bool
 		SkirmishPreferences preferences;
 		observerNames.push_back( preferences.getUserName() );
 	}
+	std::vector< AsciiString > trained;
+	OnlineUnitsOfEveryArmy( trained );
 	std::vector< Int > lobbyTeam;
 	for( Int i = 0; i < MAX_SLOTS; ++i )
 	{
@@ -882,6 +907,8 @@ GameWindow *LoadScreenBoard::create( GameInfo *game, const char *modeLabel, Bool
 				card.personaWords.concat( TheGameText->fetch( general->getBioStrategy() ) );
 			}
 		}
+		card.unit = boardOwnUnit( slot, card.local, trained );
+		card.skins = card.local ? TankSkin_localLoadout() : slot->getSkins();
 		card.nameWords = slot->getName();
 		// a Direct Strike team is the start's side of the lane, as the director allies them, whatever
 		// team number the seat came with (an -autoskirmish seat has none); the start is dealt by now
@@ -1297,8 +1324,11 @@ GameWindow *LoadScreenBoard::create( GameInfo *game, const char *modeLabel, Bool
 			{
 				const Int each = members[ m ];
 				Display::ShowcaseUnit unit;
-				unit.templateName = m_cards[ each ].vehicle;
-				unit.house = m_cards[ each ].color;
+				const BoardCard &card = m_cards[ each ];
+				unit.templateName = card.unit.isNotEmpty() ? card.unit : card.vehicle;
+				unit.standIn = card.vehicle;
+				unit.skins = card.skins;
+				unit.house = card.color;
 				unit.shown = FALSE;
 				unit.row = 0;
 				unit.feetX = unit.feetY = 0.0f;
@@ -4193,6 +4223,7 @@ void GameSpyLoadScreen::init( GameInfo *game )
 		return;
 	}
 
+	OnlineAwaitGameStart();
 	m_board = NEW LoadScreenBoard;
 	m_loadScreen = m_board->create( game, "GUI:LoadModeOnline", TRUE );
 

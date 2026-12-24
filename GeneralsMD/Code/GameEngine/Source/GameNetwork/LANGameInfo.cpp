@@ -257,7 +257,7 @@ AsciiString GenerateGameOptionsString( void )
 	if(!TheLAN->GetMyGame() || !TheLAN->GetMyGame()->amIHost())
 		return AsciiString::TheEmptyString;
 
-	return GameInfoToAsciiString(TheLAN->GetMyGame());
+	return GameInfoToLANString(TheLAN->GetMyGame());
 }
 
 Bool ParseGameOptionsString(LANGameInfo *game, AsciiString options)

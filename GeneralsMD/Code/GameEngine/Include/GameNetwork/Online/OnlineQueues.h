@@ -680,6 +680,14 @@ AsciiString OnlineGetLastAIMatchId( void );
 	 comes back finds them before any replay names the match. */
 AsciiString OnlineCurrentMatchId( void );
 
+/* The template name of the unit the player at that relay address stands as while the match loads (units in
+	 qm.matched, a custom room's game.start, a team's ai.ready and match.rejoin.ok); empty for a player without
+	 one and from an older server.  It comes from another player's game: look it up before anything draws it. */
+AsciiString OnlineUnitOfSeat( UnsignedInt vip );
+/* A custom room's host loads on his own click, ahead of the game.start that names those units: this hears the
+	 server until it is in, a third of a second at most.  Back at once for everybody else. */
+void OnlineAwaitGameStart( void );
+
 /* Co-op missions (COOP-MISSIONS.md), on a server whose welcome said coop:1.  A track is a campaign's or a
 	 Challenge general's lower-case campaign name ("usa", "gen_china", "challenge_3"); its count is the missions
 	 won in order, so mission index n is open while n <= count.  OnlineRequestMissions sends missions.get;

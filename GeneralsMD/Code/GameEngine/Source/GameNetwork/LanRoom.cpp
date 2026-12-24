@@ -29,6 +29,8 @@
 
 #include "Common/MultiplayerSettings.h"
 #include "Common/RandomMapGenerator.h"
+#include "Common/ThingFactory.h"
+#include "Common/ThingTemplate.h"
 #include "Common/UserPreferences.h"
 #include "GameClient/GameText.h"
 #include "GameClient/MapUtil.h"
@@ -38,6 +40,7 @@
 #include "GameNetwork/FirewallHelper.h"
 #include "GameNetwork/GUIUtil.h"
 #include "GameNetwork/LANAPICallbacks.h"
+#include "GameNetwork/Online/OnlineUnits.h"
 #include "GameNetwork/RoomPicks.h"
 
 UnicodeString LanNameTyped( const UnicodeString &typed )
@@ -132,6 +135,13 @@ static void setLastRules( LANGameInfo *game, LANPreferences &pref )
 	game->setGameSpeedPercent( pref.getInt( "GameSpeed", game->getDefaultGameSpeedPercent() ) );
 }
 
+/// the template id of the unit I stand as while a match loads, 0 for none
+static UnsignedShort localUnit( void )
+{
+	const ThingTemplate *unit = TheThingFactory->findTemplate( OnlineLocalUnit(), FALSE );
+	return unit ? unit->getTemplateID() : 0;
+}
+
 void LanRoomHosted( void )
 {
 	LANGameInfo *game = TheLAN->GetMyGame();
@@ -148,6 +158,7 @@ void LanRoomHosted( void )
 	mine->setColor( pref.getPreferredColor() );
 	mine->setPlayerTemplate( pref.getPreferredFaction() );
 	mine->setNATBehavior( FirewallHelperClass::FIREWALL_TYPE_SIMPLE );
+	mine->setUnit( localUnit() );
 	setLastRules( game, pref );
 	game->setMap( firstMap( game, mode, pref.getPreferredMap() ) );
 	RoomSettle( game );
@@ -164,6 +175,8 @@ void LanRoomJoined( void )
 	game->setMapCRC( game->getMapCRC() );
 	game->setMapSize( game->getMapSize() );
 	TheLAN->RequestHasMap();
+	if (const Int unit = localUnit())
+		LanRoomAsk( "Unit", unit );
 }
 
 void LanRoomSend( Bool isAnew )

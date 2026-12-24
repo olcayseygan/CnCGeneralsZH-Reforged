@@ -4381,6 +4381,34 @@ TEST(online_units_are_told_once_until_they_change)
 	CHECK_EQ( rig.sent.size(), (size_t)3 );
 }
 
+/* The units the loading screen stands: a name a seat from Quick Match, rows from a custom room and a team, each
+	 found by the address its player plays at, and none left over from the match before. */
+TEST(online_units_of_a_match_are_found_by_seat)
+{
+	AdapterRig rig;
+	rig.login();
+	rig.feed( "{\"t\":\"qm.matched\",\"match\":\"q1\",\"seed\":1,\"mapIdx\":0,\"nicks\":[\"Tank\",\"Kim\"],\"ids\":[7,9],\"vips\":[11,12],"
+		"\"units\":[\"\",\"AmericaJetRaptor\"],\"revealMs\":3000}" );
+	CHECK_STR( OnlineUnitOfSeat( 12 ).str(), "AmericaJetRaptor" );
+	CHECK( OnlineUnitOfSeat( 11 ).isEmpty() );
+	rig.feed( "{\"t\":\"game.start\",\"match\":\"q1\",\"ids\":[7,9],\"nicks\":[\"Tank\",\"Kim\"],\"vips\":[21,22]}" );
+	CHECK_STR( OnlineUnitOfSeat( 22 ).str(), "AmericaJetRaptor" );		// the reveal is over: the same unit at his new address
+	CHECK( OnlineUnitOfSeat( 12 ).isEmpty() );
+
+	rig.feed( "{\"t\":\"game.start\",\"match\":\"g1\",\"ids\":[9,7],\"nicks\":[\"Kim\",\"Tank\"],\"vips\":[31,32],\"units\":[{\"id\":7,\"unit\":\"ChinaTankOverlord\"}]}" );
+	CHECK_STR( OnlineUnitOfSeat( 32 ).str(), "ChinaTankOverlord" );
+	CHECK( OnlineUnitOfSeat( 31 ).isEmpty() );
+
+	// a host loads before the server's game.start is in: he waits for it, and never on the last match's units
+	PeerRequest start;
+	start.peerRequestType = PeerRequest::PEERREQUEST_STARTGAME;
+	rig.peer->addRequest( start );
+	CHECK( OnlineUnitOfSeat( 32 ).isEmpty() );
+	CHECK( OnlineSession::get().startAwaited );
+	rig.feed( "{\"t\":\"game.start\",\"match\":\"g2\",\"ids\":[9,7],\"nicks\":[\"Kim\",\"Tank\"],\"vips\":[31,32]}" );		// nobody has one, or an older server
+	CHECK( !OnlineSession::get().startAwaited && OnlineUnitOfSeat( 32 ).isEmpty() );
+}
+
 TEST(online_mission_won_says_its_difficulty)
 {
 	AdapterRig rig;

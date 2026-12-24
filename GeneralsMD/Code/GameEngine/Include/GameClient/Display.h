@@ -275,11 +275,13 @@ public:
 	virtual void drawModelPreview( const AsciiString &templateName, Int skin, Color house, Int x, Int y, Int w, Int h, Real turns, Bool dim, Bool still = FALSE, const char *state = NULL ) {}
 	virtual void freeModelPreviews( void ) {}
 
-	/// one player's vehicle on the versus load screen's hillside; the draw writes where it stood
+	/// one player's unit on the versus load screen's hillside; the draw writes where it stood
 	struct ShowcaseUnit
 	{
-		AsciiString templateName;		///< his general's signature vehicle
+		AsciiString templateName;		///< his own unit, or his general's signature vehicle
+		AsciiString standIn;				///< takes its place where that one has no art (a mob's nexus)
 		Color house;
+		UnsignedInt64 skins;				///< the SkinLoadout he wears (TankSkin.h)
 		Bool shown;									///< out: drawn, its feet on the screen
 		Int row;										///< out: its row on the hill, 0 the hero's mound
 		Real feetX, feetY;					///< out: the middle of its front edge on the ground, screen pixels

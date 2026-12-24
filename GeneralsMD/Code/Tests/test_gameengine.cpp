@@ -33765,6 +33765,31 @@ TEST(skin_loadout_rides_the_slot_entry_and_an_old_string_reads_as_none)
 	for( Int i = 0; i < MAX_SLOTS; ++i )
 		CHECK( guest.getSlot( i )->getSkins() == 0 );
 
+	// a player's own unit is a LAN string's alone, after the skins or in their place, and stays out where it does not fit
+	slot->setUnit( 1234 );
+	host.getSlot( 1 )->setUnit( 1235 );		// a computer's is never written
+	CHECK_STR( GameInfoOptionsString( &host, mapPath, 0 ).str(), both.str() );
+	const AsciiString lan = GameInfoOptionsString( &host, mapPath, 0, TRUE );
+	CHECK_EQ( lan.getLength(), both.getLength() + (Int)strlen( ",U1234" ) );
+	CHECK( ParseAsciiStringToGameInfo( &guest, lan ) );
+	CHECK_EQ( guest.getSlot( 0 )->getUnit(), 1234 );
+	CHECK( guest.getSlot( 0 )->getSkins() == oneAndThree );
+	CHECK_EQ( guest.getSlot( 1 )->getUnit(), 0 );
+	CHECK_STR( GameInfoOptionsString( &host, mapPath, lan.getLength() - 1, TRUE ).str(), GameInfoOptionsString( &host, mapPath, lan.getLength() - 1 ).str() );
+	slot->setSkins( 0 );
+	slot->setHandicap( HANDICAP_FULL );
+	CHECK( ParseAsciiStringToGameInfo( &guest, GameInfoOptionsString( &host, mapPath, 0, TRUE ) ) );
+	CHECK_EQ( guest.getSlot( 0 )->getUnit(), 1234 );
+	CHECK( guest.getSlot( 0 )->getSkins() == 0 );
+	CHECK_EQ( guest.getSlot( 0 )->getHandicap(), (Int)HANDICAP_FULL );
+	CHECK( ParseAsciiStringToGameInfo( &guest, untouched ) );
+	CHECK_EQ( guest.getSlot( 0 )->getUnit(), 0 );
+	static const char *const noUnits[] = { "", "U", "U0", "U-4", "U65536", "K1.3", "1234" };
+	for( Int u = 0; u < (Int)ARRAY_SIZE( noUnits ); ++u )
+		CHECK_EQ( UnitFromSlotField( noUnits[u] ), 0 );
+	CHECK_EQ( UnitFromSlotField( NULL ), 0 );
+	CHECK_EQ( UnitFromSlotField( "U65535" ), 65535 );
+
 	// the online host's answer to a guest's "Skins=K1.3"
 	slot->setSkins( 0 );
 	CHECK( ApplySkinRequest( &host, slot, TankSkin_fromSlotField( "K1.3" ) ) );
@@ -39836,6 +39861,7 @@ TEST(online_units_pick_in_order_count_a_match_once_and_survive_a_broken_file)
 
 	{
 		OnlineUnits store( FILENAME );
+		CHECK( store.getOwnUnit( unitKindForTest ).isEmpty() );
 		CHECK_STR( store.getUnitToShow( "GLA", unitKindForTest ).str(), "GLATankScorpion" );
 		CHECK_STR( store.getUnitToShow( "", unitKindForTest ).str(), "AmericaTankCrusader" );
 

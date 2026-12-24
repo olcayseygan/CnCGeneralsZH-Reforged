@@ -23,6 +23,7 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
+#include "Common/FileSystem.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
 #include "Common/PlayerTemplate.h"
@@ -92,6 +93,22 @@ void OnlineUnitsOfArmy( const PlayerTemplate *army, std::vector<AsciiString> &un
 			if( button->getCommandType() == GUI_COMMAND_UNIT_BUILD && std::find( units.begin(), units.end(), unit ) == units.end() )
 				units.push_back( unit );
 		}
+	}
+}
+
+void OnlineUnitsOfEveryArmy( std::vector<AsciiString> &units )
+{
+	units.clear();
+	for( Int i = 0; i < ThePlayerTemplateStore->getPlayerTemplateCount(); ++i )
+	{
+		const PlayerTemplate *army = ThePlayerTemplateStore->getNthPlayerTemplate( i );
+		if( !army->isPlayableSide() )
+			continue;
+		std::vector<AsciiString> trained;
+		OnlineUnitsOfArmy( army, trained );
+		for( size_t each = 0; each < trained.size(); ++each )
+			if( std::find( units.begin(), units.end(), trained[ each ] ) == units.end() )
+				units.push_back( trained[ each ] );
 	}
 }
 
@@ -227,7 +244,7 @@ void OnlineUnits::getUnitsToTell( const AsciiString &armySide, std::vector<Onlin
 	units.push_back( rowOf( shown, getRecord( shown ) ) );
 }
 
-AsciiString OnlineUnits::getUnitToShow( const AsciiString &armySide, OnlineUnitKind (*kindOf)( const AsciiString & ) ) const
+AsciiString OnlineUnits::getOwnUnit( OnlineUnitKind (*kindOf)( const AsciiString & ) ) const
 {
 	const AsciiString picked = getPicked();
 	if( picked.isNotEmpty() && kindOf( picked ) != ONLINE_UNIT_NONE )
@@ -235,14 +252,49 @@ AsciiString OnlineUnits::getUnitToShow( const AsciiString &armySide, OnlineUnitK
 
 	std::vector<OnlineProfileUnit> built;
 	getMostBuilt( 1, kindOf, built );
-	if( !built.empty() )
-		return built[ 0 ].unit;
+	return built.empty() ? AsciiString::TheEmptyString : built[ 0 ].unit;
+}
+
+AsciiString OnlineUnits::getUnitToShow( const AsciiString &armySide, OnlineUnitKind (*kindOf)( const AsciiString & ) ) const
+{
+	const AsciiString own = getOwnUnit( kindOf );
+	if( own.isNotEmpty() )
+		return own;
 
 	const AsciiString side = armySide.isNotEmpty() ? armySide : getAsciiString( LAST_SIDE_KEY, AsciiString::TheEmptyString );
 	for( size_t i = 0; i < sizeof(MAIN_TANKS) / sizeof(MAIN_TANKS[0]); ++i )
 		if( side == MAIN_TANKS[i].side )
 			return MAIN_TANKS[i].tank;
 	return MAIN_TANK_ELSE;
+}
+
+AsciiString OnlineLocalUnit( void )
+{
+	if( TheGameSpyInfo && TheGameSpyInfo->getLocalProfileID() != 0 )
+		return OnlineUnits().getOwnUnit();
+
+	const AsciiString userData = TheGlobalData->getPath_UserData();
+	AsciiString folder = userData;
+	folder.concat( "GeneralsOnline\\" );
+	FilenameList files;
+	TheFileSystem->getFileListInDirectory( folder, AsciiString( "Units*.ini" ), files, FALSE );
+	AsciiString newest;
+	UnsignedInt64 newestAt = 0;
+	for( FilenameList::const_iterator it = files.begin(); it != files.end(); ++it )
+	{
+		FileInfo info;
+		if( !TheFileSystem->getFileInfo( *it, &info ) )
+			continue;
+		const UnsignedInt64 changedAt = (UnsignedInt64)(UnsignedInt)info.timestampHigh << 32 | (UnsignedInt)info.timestampLow;
+		if( newest.isEmpty() || changedAt > newestAt )
+		{
+			newest = *it;
+			newestAt = changedAt;
+		}
+	}
+	if( newest.isEmpty() )
+		return AsciiString::TheEmptyString;
+	return OnlineUnits( AsciiString( newest.str() + userData.getLength() ) ).getOwnUnit();
 }
 
 void OnlineCountMatchUnits( void )

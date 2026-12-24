@@ -299,6 +299,7 @@ Bool LANAPI::StartAutomatedGame( AsciiString mapName, Int seed, const UnsignedIn
 			m_name = playerName;
 	}
 
+	GameInfoSeatUnitsFromCommandLine( game );
 	game->setNext( NULL );
 	game->setMap( mapName );
 	game->setIncomeSharing( TheGlobalData->m_incomeSharing );
@@ -697,6 +698,11 @@ void LANAPI::OnGameOptions( UnsignedInt playerIP, Int playerSlot, AsciiString op
 						change = true;
 						shouldUnaccept = true;
 					}
+				}
+				else if (key == "Unit")
+				{
+					slot->setUnit(val > 0 && val <= USHRT_MAX ? (UnsignedShort)val : 0);
+					change = true;
 				}
 				else if (key == "NAT")
 				{

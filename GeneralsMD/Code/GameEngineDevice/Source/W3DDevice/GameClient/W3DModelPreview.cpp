@@ -61,6 +61,7 @@
 #include "Common/NameKeyGenerator.h"
 #include "GameClient/LoadScreenLayout.h"
 #include "GameClient/OnlineHome.h"
+#include "GameClient/TankSkin.h"
 #include "GameClient/UIStyle.h"
 #include "GameClient/UnitStageLayout.h"
 #include "GameLogic/GameLogic.h"
@@ -1169,6 +1170,31 @@ void closeSet(ShowcaseSet &set)
 	DEBUG_LOG(("SHOWCASE: closed, %d prototypes let go (none left means the map's purge took them)\n", (Int)names.size()));
 }
 
+/// the skin a loadout puts on the template's default model, 0 for none
+Int skinWorn(const AsciiString &templateName, UnsignedInt64 skins)
+{
+	const ThingTemplate *tmpl = skins ? TheThingFactory->findTemplate(templateName, FALSE) : NULL;
+	Int skin = 0;
+	for (Int i = 0; tmpl && skin == 0 && i < tmpl->getDrawModuleInfo().getCount(); ++i)
+	{
+		const ModuleData *data = tmpl->getDrawModuleInfo().getNthData(i);
+		const W3DModelDrawModuleData *draw = data ? data->getAsW3DModelDrawModuleData() : NULL;
+		const ModelConditionInfo *state = draw ? draw->findBestInfo(ModelConditionFlags()) : NULL;
+		if (state)
+			skin = TankSkin_forModel(skins, state->m_modelName.str());
+	}
+	return skin;
+}
+
+/// a player's unit in his seat's colour and his skin, or the one that stands in for it
+PreviewModel makeShowcaseModel(const Display::ShowcaseUnit &unit)
+{
+	const PreviewModel own = makeModel(unit.templateName, AsciiString::TheEmptyString, skinWorn(unit.templateName, unit.skins), unit.house);
+	if (!own.parts.empty() || unit.standIn.isEmpty())
+		return own;
+	return makeModel(unit.standIn, AsciiString::TheEmptyString, skinWorn(unit.standIn, unit.skins), unit.house);
+}
+
 /// a team's units made, stood on the hill and the camera fitted to them, once a stage
 ShowcaseStage &stageFor(Int stage, const std::vector<Display::ShowcaseUnit> &units)
 {
@@ -1184,7 +1210,7 @@ ShowcaseStage &stageFor(Int stage, const std::vector<Display::ShowcaseUnit> &uni
 	for (Int i = 0; i < count; ++i)
 	{
 		ShowcasePlaced placed;
-		placed.model = makeModel(units[i].templateName, AsciiString::TheEmptyString, 0, units[i].house);
+		placed.model = makeShowcaseModel(units[i]);
 		placed.row = 0;
 		LoadShowcaseFootprint f = { -10.0f, 10.0f, -6.0f, 6.0f };
 		if (!placed.model.corners.empty())
@@ -1204,6 +1230,12 @@ ShowcaseStage &stageFor(Int stage, const std::vector<Display::ShowcaseUnit> &uni
 		s.units.push_back(placed);
 	}
 	const std::vector<LoadShowcaseSpot> spots = LoadShowcase_place(prints);
+
+	// a head over each, so a team frames the same whatever it drives, and one all on foot from nearer by
+	float tallest = 0.0f;
+	for (Int i = 0; i < count; ++i)
+		tallest = WWMath::Max(tallest, s.units[i].model.highZ);
+	const float head = WWMath::Min(LOAD_SHOWCASE_HEAD, LOAD_SHOWCASE_HEADS * tallest);
 
 	std::vector<Real> points;
 	Int deepest = 0;
@@ -1242,10 +1274,9 @@ ShowcaseStage &stageFor(Int stage, const std::vector<Display::ShowcaseUnit> &uni
 		points.push_back(u.feet.X);
 		points.push_back(u.feet.Y);
 		points.push_back(u.feet.Z);
-		// a head as tall as the tallest unit, so a team frames the same whatever it drives
 		points.push_back(spot.x);
 		points.push_back(spot.y);
-		points.push_back(z + LOAD_SHOWCASE_HEAD);
+		points.push_back(z + head);
 	}
 	s.camera = LoadShowcase_fit(points, LOAD_SHOWCASE_PITCH[deepest]);
 	s.deepest = deepest;

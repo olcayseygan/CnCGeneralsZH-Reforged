@@ -337,7 +337,8 @@ const Real LOAD_SHOWCASE_PITCH[ LOAD_SHOWCASE_ROWS ] = { 11.0f, 13.0f, 19.0f, 22
 const Real LOAD_SHOWCASE_HORIZON = 0.80f;				///< where the horizon sits in the board, 0 its foot
 const Real LOAD_SHOWCASE_TAN_HALF_X = 0.46630766f;	///< tan 25 degrees: the game's 50 degree field across the board
 const Real LOAD_SHOWCASE_ASPECT = 1080.0f / 1920.0f;
-const Real LOAD_SHOWCASE_HEAD = 36.0f;					///< every unit framed as if as tall as an Emperor
+const Real LOAD_SHOWCASE_HEAD = 36.0f;					///< every unit framed as if as tall as an Emperor,
+const Real LOAD_SHOWCASE_HEADS = 2.0f;					///< but no more than this many times the team's tallest
 /// the band the units are fitted into, fractions of the board from its left and its foot: over the foot's
 /// glass (y 884 on) with room for the hero's plate, kept LOAD_SHOWCASE_DRIFT_MARGIN in from the proof's
 /// 0.06, 0.94, 0.25, 0.70 so the camera's drift never pushes a unit out of it

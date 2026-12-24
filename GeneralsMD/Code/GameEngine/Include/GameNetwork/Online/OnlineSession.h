@@ -251,6 +251,7 @@ struct OnlineSession
 	long long gameId;				///< the staging room, 0 outside one
 	long long joiningGame;	///< game.join sent, game.joined not back yet
 	Bool hosting;
+	Bool startAwaited;			///< the host's game.start went and the server's is not back: he loads meanwhile, his room already left
 	Bool hostStartWaiting;	///< the host's game.start went under maintenance: it launches on the server's game.start
 	std::string startRefusal;			///< the code of an error{for:game.start} the host waited on: OnlineTakeStartRefusal
 	std::string startRefusalUntil;	///< its until, else the notice's
@@ -259,6 +260,7 @@ struct OnlineSession
 	long long hostLeftGame;	///< a game removed under a guest: host left, unless game.start follows
 	Int hostLeftPumps;
 	std::map<long long, UnsignedInt> vips;		///< account id -> relay address, as the server tells them
+	std::map<long long, std::string> units;		///< account id -> the unit he stands as in the match at hand, only who has one: OnlineUnitOfSeat
 	std::string matchId;		///< the last game.start or qm.matched
 	std::string reportedMatch;
 	std::string replayedMatch;	///< the match whose replay last went up, or was given up (OnlineSendReplay)

@@ -59,6 +59,8 @@ class PlayerTemplate;
 /** Every unit the army trains, from what it starts a match with through whatever that builds, in the order of its
 	* command bars and by the names the store keeps: a general's version of a unit is the unit. */
 void OnlineUnitsOfArmy( const PlayerTemplate *army, std::vector<AsciiString> &units );
+/// what any army a player can pick trains, each once: no mission's unit, no mode's
+void OnlineUnitsOfEveryArmy( std::vector<AsciiString> &units );
 
 class OnlineUnits : public UserPreferences
 {
@@ -75,8 +77,11 @@ public:
 		* it was won.  FALSE, with nothing changed, for no match or the one counted last. */
 	Bool countMatch( const AsciiString &matchId, const AsciiString &armySide, Bool won, const OnlineUnitRecords &units, UnsignedInt now );
 
-	/** The unit to show: the picked one; else the fighter built most; else the main tank of armySide, a base
-		* side, where empty (a random army) is the side played last, or America's before the first match. */
+	/// the picked one, else the fighter built most; empty before either
+	AsciiString getOwnUnit( OnlineUnitKind (*kindOf)( const AsciiString & ) = OnlineUnitKindOf ) const;
+
+	/** The unit to show: his own (getOwnUnit); else the main tank of armySide, a base side, where empty (a
+		* random army) is the side played last, or America's before the first match. */
 	AsciiString getUnitToShow( const AsciiString &armySide, OnlineUnitKind (*kindOf)( const AsciiString & ) = OnlineUnitKindOf ) const;
 
 	/** What other players see of him, the most built first: his most built fighters and the unit to show, which
@@ -86,6 +91,10 @@ public:
 private:
 	void getMostBuilt( size_t most, OnlineUnitKind (*kindOf)( const AsciiString & ), std::vector<OnlineProfileUnit> &units ) const;
 };
+
+/** getOwnUnit of this computer's player: the signed-in account's or, signed out, the one's whose units
+	* changed here last. */
+AsciiString OnlineLocalUnit( void );
 
 /** The local player's online match onto his record, once a match: called where the match is decided and
 	* again as its score screen opens, for one left undecided.  Quick Match, custom rooms and the computer's

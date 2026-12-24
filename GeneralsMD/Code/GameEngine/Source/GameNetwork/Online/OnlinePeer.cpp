@@ -33,6 +33,7 @@
 #include "Common/version.h"
 #include "GameClient/TankSkin.h"
 #include "Lib/WideCharFns.h"
+#include "Platform/SleepMilliseconds.h"
 #include "Common/FileSystem.h"
 #include "GameNetwork/NetPlatform.h"
 #include "Common/GameEngine.h"
@@ -215,6 +216,7 @@ void OnlineSession::forgetAccount()
 	gameId = 0;
 	joiningGame = 0;
 	hosting = FALSE;
+	startAwaited = FALSE;
 	hostStartWaiting = FALSE;
 	startRefusal.clear();
 	startRefusalUntil.clear();
@@ -223,6 +225,7 @@ void OnlineSession::forgetAccount()
 	hostLeftGame = 0;
 	hostLeftPumps = 0;
 	vips.clear();
+	units.clear();
 	cards.clear();
 	statsAsked.clear();
 	present.clear();
@@ -709,6 +712,19 @@ static void rememberVips( OnlineSession &s, const OnlineMessage &m )
 		s.vips[m.getInt( "id" )] = (UnsignedInt)m.getInt( "vip" );
 }
 
+/// a match's units: a name a seat in the order of ids[] ("" for none), or {id, unit} rows for those who have one
+static void rememberUnits( OnlineSession &s, const OnlineMessage &m )
+{
+	s.units.clear();
+	const std::vector<long long> ids = m.getInts( "ids" );
+	const std::vector<std::string> names = m.getStrings( "units" );
+	for (size_t i = 0; i < ids.size() && i < names.size(); ++i)
+		s.units[ids[i]] = names[i];
+	const std::vector<OnlineMessage> rows = m.getObjects( "units" );
+	for (size_t i = 0; i < rows.size(); ++i)
+		s.units[rows[i].getInt( "id" )] = rows[i].getString( "unit" );
+}
+
 /** An AI figure as an Elo, the AI's own scale: the Elo field when the server sent one, else the field
 	* on the engine's old 0 to 30 scale (a server or site from before Bot ELO) mapped onto it.  FALSE, and
 	* 0, when neither is a number. */
@@ -1009,6 +1025,8 @@ void OnlineSession::dispatch( const OnlineMessage &m )
 		if (code == "maintenance" && (what == "room.join" || what == "game.host" || what == "game.join"
 			|| what == "qm.join" || (what == "ai.start" && aiState == ONLINE_AI_WAITING)))
 			noteMaintenance( m );
+		if (what == "game.start")
+			startAwaited = FALSE;
 		// a start the host waited on, refused for any reason: the room stays, nothing launches, and the staging
 		// screen takes the code (OnlineTakeStartRefusal)
 		if (what == "game.start" && hostStartWaiting)
@@ -1287,6 +1305,8 @@ void OnlineSession::dispatch( const OnlineMessage &m )
 		hostLeftPumps = 0;
 		present.clear();
 		rememberVips( *this, m );
+		rememberUnits( *this, m );
+		startAwaited = FALSE;
 		const Bool wasHost = hosting;
 		gameId = 0;
 		hosting = FALSE;
@@ -1368,6 +1388,7 @@ void OnlineSession::dispatch( const OnlineMessage &m )
 		quickMatch = matchId;		// the one match whose replay may go up, claimed by the recording it starts
 		qmWindow.clear();				// the search is over
 		rememberVips( *this, m );
+		rememberUnits( *this, m );
 		const std::vector<OnlineMessage> opponents = m.getObjects( "opponents" );
 		for (size_t i = 0; i < opponents.size(); ++i)
 			noteCard( opponents[i] );
@@ -1519,6 +1540,7 @@ void OnlineSession::dispatch( const OnlineMessage &m )
 				gameId = 0;
 				hosting = FALSE;
 				rememberVips( *this, m );
+				rememberUnits( *this, m );
 			}
 		}
 		const OnlineValue *rating = m.find( "aiRating" ), *botElo = m.find( "botElo" );
@@ -1623,6 +1645,7 @@ void OnlineSession::dispatch( const OnlineMessage &m )
 		rejoinState = ONLINE_REJOIN_READY;
 		matchId = m.getString( "match" );
 		rememberVips( *this, m );
+		rememberUnits( *this, m );
 		rejoinable.clear();
 		++rejoinSerial;
 		DEBUG_LOG(("ONLINE REJOIN OK match=%s me=%lld logPeer=%lld\n", matchId.c_str(), m.getInt( "me" ), m.getInt( "logPeer" )));
@@ -1974,6 +1997,8 @@ void OnlinePeerQueue::addRequest( const PeerRequest& req )
 		// under maintenance the host waits for the server's game.start before it launches (it may refuse)
 		s.hostStartWaiting = s.hosting && s.noticeKind == "maintenance";
 		s.startRefusal.clear();
+		s.startAwaited = TRUE;
+		s.units.clear();		// the last match's
 		m.setString( "t", "game.start" );
 		s.send( m );
 		return;
@@ -2476,6 +2501,31 @@ AsciiString OnlineGetLastAIMatchId( void )
 AsciiString OnlineCurrentMatchId( void )
 {
 	return OnlineSession::get().matchId.c_str();
+}
+
+AsciiString OnlineUnitOfSeat( UnsignedInt vip )
+{
+	const OnlineSession &s = OnlineSession::get();
+	for (std::map<long long, std::string>::const_iterator it = s.units.begin(); it != s.units.end(); ++it)
+	{
+		const std::map<long long, UnsignedInt>::const_iterator at = s.vips.find( it->first );
+		if (at != s.vips.end() && at->second == vip)
+			return it->second.c_str();
+	}
+	return AsciiString::TheEmptyString;
+}
+
+void OnlineAwaitGameStart( void )
+{
+	enum { MOST_MS = 333, PASS_MS = 5 };
+	OnlineSession &s = OnlineSession::get();
+	const long long since = OnlineNowMs();
+	while (s.startAwaited && OnlineNowMs() - since < MOST_MS)		// his game.start ends it
+	{
+		s.pump();
+		sleepMilliseconds( PASS_MS );
+	}
+	DEBUG_LOG(("ONLINE UNITS of %d players after %d ms%s\n", (Int)s.units.size(), (Int)(OnlineNowMs() - since), s.startAwaited ? ", no game.start yet" : ""));
 }
 
 Bool OnlineGetQuickMatchChanceWindow( Real &chanceLo, Real &chanceHi, Int &nextMs )

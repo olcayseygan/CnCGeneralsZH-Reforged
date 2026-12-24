@@ -1176,6 +1176,26 @@ void turnTurrets(const PreviewModel &model, Int seed, Real seconds, float rest, 
 	}
 }
 
+/// a model's looping animations where a match's pace has them at seconds: WW3D's own clock stands still while a map
+/// loads.  Each seed is elsewhere in the loop, or two of a kind side by side would move as one
+void runLoops(const PreviewModel &model, Int seed, Real seconds)
+{
+	const float SEEDS_APART = 0.618f;		// of a loop
+	for (size_t p = 0; p < model.parts.size(); ++p)
+	{
+		if (model.parts[p]->Class_ID() != RenderObjClass::CLASSID_HLOD)
+			continue;
+		HLodClass *body = (HLodClass *)model.parts[p];
+		float frame = 0.0f, multiplier = 1.0f;
+		int frames = 0, mode = RenderObjClass::ANIM_MODE_MANUAL;
+		HAnimClass *anim = body->Peek_Animation_And_Info(frame, frames, mode, multiplier);
+		if (anim == NULL || mode != RenderObjClass::ANIM_MODE_LOOP || frames < 2)
+			continue;		// a packed one stays packed
+		const float loops = seconds * GAME_SPEED_PERCENT / 100.0f * anim->Get_Frame_Rate() / (frames - 1) + seed * SEEDS_APART;
+		body->Set_Animation(anim, (loops - floorf(loops)) * (frames - 1), RenderObjClass::ANIM_MODE_LOOP);
+	}
+}
+
 ShowcaseSet s_show;
 std::vector<Vector3> s_groundVertices;	// LSGROUND in the world, three a triangle
 std::vector<ShowcasePart> s_showParts;
@@ -1578,7 +1598,11 @@ Bool W3DDisplay::drawShowcase( Int stage, std::vector< ShowcaseUnit > &units, co
 		( 1.0f - LOAD_SHOWCASE_HORIZON ) * ( board.hi.y - board.lo.y ), screen );
 
 	for( size_t i = 0; i < s.units.size(); ++i )
-		turnTurrets( s.units[i].model, ( stage * LOAD_SHOWCASE_MOST + (Int)i ) * MAX_TURRETS, seconds, 0.0f, 1.0f );
+	{
+		const Int seed = stage * LOAD_SHOWCASE_MOST + (Int)i;
+		turnTurrets( s.units[i].model, seed * MAX_TURRETS, seconds, 0.0f, 1.0f );
+		runLoops( s.units[i].model, seed, seconds );
+	}
 
 	s_show.scene->casters.push_back( s_show.ground );
 	for( size_t i = 0; i < s.units.size(); ++i )
@@ -3963,7 +3987,9 @@ Bool drawShowcaseSky(Int stage, std::vector<Display::ShowcaseUnit> &team, const 
 	{
 		StageUnit &craft = flight.flyers[i].craft;
 		placeModel(craft.unit, flightPlace(craft, seconds));
-		turnTurrets(craft.unit, (stage * LOAD_SHOWCASE_MOST + (Int)i) * MAX_TURRETS, seconds, STAGE_TURRET_REST, STAGE_TURRET_SWING / LOAD_SHOWCASE_SCAN_TURN);
+		const Int seed = stage * LOAD_SHOWCASE_MOST + (Int)i;
+		turnTurrets(craft.unit, seed * MAX_TURRETS, seconds, STAGE_TURRET_REST, STAGE_TURRET_SWING / LOAD_SHOWCASE_SCAN_TURN);
+		runLoops(craft.unit, seed, seconds);
 		trailVapour(*road.vapour, craft, view.eye, moment.look.haze, seconds);
 		lightEngines(*road.glare, craft, seconds);
 		addToStage(s, craft.unit);

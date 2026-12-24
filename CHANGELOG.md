@@ -104,7 +104,11 @@ If you play with the menu battle turned off, Escape now works in the menus from 
 
 ## No more Android build
 
-The Android app is withdrawn. 5.1.0 was its last release, and an update for it will not come. Its touch screens, the Touch Layout and Map Drag Speed options and the launcher's Send to phone went with it, so there is one set of menus to build and test from here on. Windows, macOS and Linux lose nothing by it.
+I have taken Android out of the project. Making every change work well on both a PC and a phone takes too much of my time, and I have neither that time nor the budget for it. I am sorry to everyone who played on a phone.
+
+Android goes on through the ports. There are already people building them, and that is where to look from now on; I will not be doing it on my side any more. Thank you for understanding.
+
+5.1.0 was the last release of my Android app, and no update for it will come. Its touch screens, the Touch Layout and Map Drag Speed options and the launcher's Send to phone are gone with it. Windows, macOS and Linux lose nothing by this.
 
 ## Give orders into the fog
 

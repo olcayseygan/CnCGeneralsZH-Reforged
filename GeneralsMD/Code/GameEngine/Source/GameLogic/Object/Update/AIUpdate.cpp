@@ -7626,6 +7626,26 @@ AIStateType AIUpdateInterface::getAIStateType() const
 }
 
 //-------------------------------------------------------------------------------------------------
+Bool AIUpdateInterface::isFollowingDrawnPath() const
+{
+	switch (getAIStateType())
+	{
+		case AI_FOLLOW_WAYPOINT_PATH_AS_TEAM:
+		case AI_FOLLOW_WAYPOINT_PATH_AS_INDIVIDUALS:
+		case AI_FOLLOW_WAYPOINT_PATH_AS_TEAM_EXACT:
+		case AI_FOLLOW_WAYPOINT_PATH_AS_INDIVIDUALS_EXACT:
+		case AI_ATTACKFOLLOW_WAYPOINT_PATH_AS_TEAM:
+		case AI_ATTACKFOLLOW_WAYPOINT_PATH_AS_INDIVIDUALS:
+		{
+			const Waypoint *way = getStateMachine()->getGoalWaypoint();
+			return way != NULL && !way->isOnSkirmishApproach();
+		}
+		default:
+			return FALSE;
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
 void AIUpdateInterface::ignoreObstacle( const Object *obj )
 {
 	m_ignoreObstacleID = obj ? obj->getID() : INVALID_ID;

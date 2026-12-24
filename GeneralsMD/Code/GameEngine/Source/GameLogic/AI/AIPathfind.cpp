@@ -9796,13 +9796,13 @@ Path *Pathfinder::createFlowFieldPath(
 	/* A mission's scripts were timed against EA's own paths.  In the second Zero Hour GLA mission the
 		 intro's Humvee patrol ran its corner wide on a flow route and crushed the three rocket soldiers the
 		 cutscene waits on, so it never ended.  A unit moving on a script's order in a mission takes
-		 classic A* as EA's game did; the player's own orders keep the flow field. */
-	if (obj && TheGameLogic && TheGameLogic->isMissionGame())
-	{
-		const AIUpdateInterface *ai = obj->getAIUpdateInterface();
-		if (ai && ai->getLastCommandSource() == CMD_FROM_SCRIPT)
-			return NULL;
-	}
+		 classic A* as EA's game did; the player's own orders keep the flow field.  A unit on a waypoint path
+		 the maker of a skirmish map drew takes A* too: over open ground a flow route bows off the line between
+		 two points, 62 off a leg 400 long, and the convoy left its road (SUPZH's report). */
+	const AIUpdateInterface *ai = obj ? obj->getAIUpdateInterface() : NULL;
+	if (ai && TheGameLogic
+		&& (ai->isFollowingDrawnPath() || (TheGameLogic->isMissionGame() && ai->getLastCommandSource() == CMD_FROM_SCRIPT)))
+		return NULL;
 	/* A path into a building (enter, garrison, dock, a tunnel mouth, a dozer to its site) is classic
 		 A*'s, which walks into the ignored footprint.  The flow grid holds every footprint shut, so the
 		 goal was moved out of it, and the unit circled the building and barely got in. */

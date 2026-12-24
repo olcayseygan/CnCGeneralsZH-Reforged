@@ -125,9 +125,15 @@ public:
 	AsciiString getPathLabel3( void ) const { return m_pathLabel3;  }
 	/// Get bi-directionality.
 	Bool getBiDirectional( void ) const { return m_biDirectional; }
+	/// Whether any of its paths is one a skirmish computer attacks a base along (isSkirmishApproachLabel).
+	Bool isOnSkirmishApproach( void ) const;
 
 	void setLocationZ(Real z) { m_location.z = z; }
 };
+
+/** Whether a path label names a skirmish approach: Center, Flank, Backdoor or Special and the start position it
+		attacks.  Every other label is a route the map's maker drew for a script. */
+Bool isSkirmishApproachLabel( const AsciiString &label );
 
 //-------------------------------------------------------------------------------------------------
 // Bridge

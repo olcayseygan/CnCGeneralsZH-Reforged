@@ -50,6 +50,8 @@ The open rooms are on the right with their map, host, seats and ping. Click one 
 
 CREATE ROOM asks which mode you want and opens the room. The people in the lobby and their chat have moved into the line at the foot, the same one as on every other page. Esc takes you back to the online home.
 
+Coming back here from a custom match could leave you with a blue frame and nothing inside it, and Alt+F4 was the only way on. The page fades in once the screen before it is done, and if the battle behind the menu finished loading in that third of a second, the page lost its turn and stayed hidden for good. A page that loses its turn now shows itself at once.
+
 A Deathmatch room used to be called a Classic one when you named it. It says Deathmatch now.
 
 ## A room you can walk about with

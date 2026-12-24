@@ -39489,6 +39489,38 @@ TEST(combo_box_calls_on_a_text_entry_leave_it_alone)
 	entry->winSetUserData( NULL );		// the fixture's winDestroyAll takes the window
 }
 
+/* The empty framed page after a custom online match (Zmeu, 2026-11-23; v4.3.0 to v5.1.0).  Coming back opened two
+   pages in a row, so the second's fade waited behind the first's with everything on the page hidden, and the
+   shell map finishing its load just then put the whole-screen fade in its place. */
+TEST(a_page_whose_queued_fade_is_displaced_shows_what_is_on_it)
+{
+	CHECK( bootOnce() );
+	ProductionButtonFixture f;
+	GameWindowTransitionsHandler handler;
+	const auto addPage = [ &f, &handler ]( const char *name ) -> GameWindow *
+	{
+		GameWindow *page = f.windows.winCreate( NULL, WIN_STATUS_ENABLED, 0, 0, 100, 100, NULL );
+		page->winSetWindowId( TheNameKeyGenerator->nameToKey( name ) );
+		TransitionWindow *fade = NEW TransitionWindow;
+		fade->m_winName = name;
+		fade->m_style = FULL_FADE_TRANSITION;
+		TransitionGroup *group = handler.getNewGroup( name );
+		group->m_fireOnce = TRUE;
+		group->addWindow( fade );
+		return page;
+	};
+	GameWindow *home = addPage( "Home" ), *lobby = addPage( "Lobby" ), *screen = addPage( "WholeScreen" );
+
+	handler.setGroup( "Home" );
+	handler.setGroup( "Lobby" );
+	CHECK( lobby->winIsHidden() );		// its turn has not come
+	handler.setGroup( "WholeScreen" );
+	handler.finish();
+	CHECK( !home->winIsHidden() );
+	CHECK( !lobby->winIsHidden() );
+	CHECK( !screen->winIsHidden() );
+}
+
 /* The Save / Load box squeezes the save list to 0.88 of the screen's: MISSION's head there read "MISS."
    until it took width from SAVED.  The full-screen Load Game keeps its old edges. */
 TEST(save_box_columns_hold_mission_head)

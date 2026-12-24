@@ -185,6 +185,8 @@ std::vector<RoomModArmies> RoomArmiesByMod( const GameInfo *game );
 UnicodeString RoomModName( Int mod );
 /// an army's name as a room's list has it: its side's, after its mod's
 UnicodeString RoomArmyName( Int playerTemplate );
+/// the same without its mod's, for a list that shows one mod's armies
+UnicodeString RoomArmyOwnName( Int playerTemplate );
 
 // The lobby's own tab strip: one page of host settings, and the window that page covers - the chat
 // log in the two network lobbies, the map info list in the skirmish one.  All three screens share

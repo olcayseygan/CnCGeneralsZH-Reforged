@@ -928,13 +928,14 @@ static void startAutoSkirmish( Int numPlayersWanted )
 			continue;
 
 		const Int templateIndex = ThePlayerTemplateStore->getTemplateNumByName( sideName );
-		if (templateIndex < 0)
+		const Int pool = PlayerTemplateFromPreference( sideName );		// "Random:FactionAmerica,FactionGLA", as Skirmish.ini has it
+		if (templateIndex < 0 && pool >= PLAYERTEMPLATE_RANDOM_POOL)
 		{
 			DEBUG_LOG(("-side: slot %d asks for '%s', which is not a player template\n",
 								 s, sideName.str()));
 			return;
 		}
-		sideTemplate[ s ] = templateIndex;
+		sideTemplate[ s ] = templateIndex < 0 ? pool : templateIndex;
 	}
 
 	/* -takeover leaves the opponents' seats occupied but driverless. SLOT_TAKEOVER is written into

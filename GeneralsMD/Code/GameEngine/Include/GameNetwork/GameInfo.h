@@ -37,6 +37,7 @@
 #include "Common/Money.h"
 #include "GameNetwork/NetworkDefs.h"
 #include "GameNetwork/FirewallHelper.h"
+#include <bitset>
 #include <vector>
 
 enum SlotState
@@ -61,34 +62,41 @@ enum
 };
 
 // A Random the player narrowed to a pool of factions.  The pool rides in the seat's faction number
-// itself, PLAYERTEMPLATE_RANDOM_POOL - mask, so every slot string, LAN or online request, save and
-// replay that carries a pick carries the pool too and every machine draws from the same list.  Bit n
-// of the mask is the n-th template GetRandomPoolCandidates lists, the store's order, which the INI
-// checksum already holds equal across machines.
+// itself, so whatever holds a pick holds the pool too.  Bit n of a pool is the n-th template
+// GetRandomPoolCandidates lists, the store's order, which the INI checksum already holds equal across
+// machines.  A pool of the first RANDOM_POOL_NUMBER_BITS candidates is PLAYERTEMPLATE_RANDOM_POOL -
+// mask.  One that reaches past them, as only a mod's armies do, is PLAYERTEMPLATE_KEYED_POOL - the name
+// key of its text, a number no other process can read: whatever leaves this one (a slot string, a
+// request to the host, a save) carries PlayerTemplateSlotField, and every machine draws from one list.
 enum
 {
 	PLAYERTEMPLATE_RANDOM_POOL = -16,
-	RANDOM_POOL_BITS = 30		// ponytail: candidates past the 30th cannot be ticked into a pool; a wider mask needs a field of its own in the slot string
+	RANDOM_POOL_NUMBER_BITS = 30,
+	PLAYERTEMPLATE_KEYED_POOL = PLAYERTEMPLATE_RANDOM_POOL - ( 1 << RANDOM_POOL_NUMBER_BITS ),
+	RANDOM_POOL_BITS = 256		// ponytail: eight mods together list under a hundred armies; one past the 256th cannot be ticked
 };
+typedef std::bitset< RANDOM_POOL_BITS > RandomPool;
 
 inline Bool IsRandomPlayerTemplate( Int pick ) { return pick == PLAYERTEMPLATE_RANDOM || pick < PLAYERTEMPLATE_RANDOM_POOL; }
 /// a faction, Random, a Random pool or Observer, whatever the pick came from
 Bool IsValidPlayerTemplatePick( Int pick );
 /// the pick for a pool; no faction and the default pool are plain Random
-Int EncodeRandomPool( UnsignedInt mask );
+Int EncodeRandomPool( const RandomPool &pool );
 /// the pool a Random pick draws from; plain Random's is the default one
-UnsignedInt DecodeRandomPool( Int pick );
+RandomPool DecodeRandomPool( Int pick );
 /// the templates a Random may land on, in the store's order: playable, not a locked general
 void GetRandomPoolCandidates( std::vector<Int> &candidates );
-/// every candidate
-UnsignedInt GetDefaultRandomPool( void );
+/// a faction's bit in a pool, -1 for one no Random lands on
+Int RandomPoolBit( Int playerTemplate );
+/// every candidate but a mod's
+RandomPool GetDefaultRandomPool( void );
 /// the templates a Random pick draws from in this game; a pool the old-factions rule empties draws as plain Random
 void GetRandomDraw( Int pick, Bool oldFactionsOnly, std::vector<Int> &draw );
 /// a pick as a preferences file keeps it, a Random pool by its armies' template names: the pool's bits
 /// count candidates, and a mod loaded or dropped since the file was written renumbers them
 AsciiString PlayerTemplatePreference( Int pick );
 Int PlayerTemplateFromPreference( const AsciiString &text );
-/// a pick as the slot string carries it: a Random pool as its mask in hex, the room's budget being 400 bytes
+/// a pick as it goes to another machine or into a save: a Random pool as its bits in hex, "P9"
 AsciiString PlayerTemplateSlotField( Int pick );
 Int PlayerTemplateFromSlotField( const AsciiString &field );
 

@@ -30,9 +30,13 @@
 #define _ROOM_PICKS_H_
 
 #include "Lib/BaseType.h"
+#include "Common/AsciiString.h"
 #include "Common/UnicodeString.h"
 
 class GameInfo;
+
+/// a guest's pick for his own seat as it goes to his host, "Color=3"; an army by its slot field
+AsciiString RoomWish( const char *field, Int value );
 
 /// the mode the room plays, a HostGameMode
 Int RoomModeOf( const GameInfo *game );

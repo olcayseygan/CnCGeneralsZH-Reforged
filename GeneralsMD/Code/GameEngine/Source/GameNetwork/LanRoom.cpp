@@ -190,9 +190,7 @@ void LanRoomSend( Bool isAnew )
 
 void LanRoomAsk( const char *field, Int value )
 {
-	AsciiString wish;
-	wish.format( "%s=%d", field, value );
-	TheLAN->RequestGameOptions( wish, TRUE );
+	TheLAN->RequestGameOptions( RoomWish( field, value ), TRUE );
 }
 
 Bool LanRoomFit( void )

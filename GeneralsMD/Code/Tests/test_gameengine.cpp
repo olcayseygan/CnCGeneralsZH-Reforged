@@ -10233,8 +10233,8 @@ TEST(random_pool_round_trips_and_draws_its_armies)
 	// Toxin alone in a limited-armies game leaves nothing, so it draws as plain Random
 	CHECK( drawIs( EncodeRandomPool( 0x8 ), TRUE, std::vector<Int>( old, old + 2 ) ) );
 
-	// the widest pool still round-trips; one past it, and the unused negatives, are refused
-	const UnsignedInt widest = ( 1u << RANDOM_POOL_BITS ) - 1;
+	// the widest pool a number holds round-trips; one past it, and the unused negatives, are refused
+	const UnsignedInt widest = ( 1u << RANDOM_POOL_NUMBER_BITS ) - 1;
 	CHECK_EQ( DecodeRandomPool( EncodeRandomPool( widest ) ), widest );
 	CHECK( IsValidPlayerTemplatePick( EncodeRandomPool( widest ) ) );
 	CHECK( !IsValidPlayerTemplatePick( EncodeRandomPool( widest ) - 1 ) );
@@ -10257,7 +10257,7 @@ TEST(random_pool_round_trips_and_draws_its_armies)
 	CHECK_EQ( PlayerTemplateFromSlotField( PlayerTemplateSlotField( EncodeRandomPool( widest ) ) ), EncodeRandomPool( widest ) );
 	CHECK_EQ( PlayerTemplateFromSlotField( AsciiString( "-2" ) ), (Int)PLAYERTEMPLATE_OBSERVER );
 	CHECK( !IsValidPlayerTemplatePick( PlayerTemplateFromSlotField( AsciiString( "P0" ) ) ) );
-	CHECK( !IsValidPlayerTemplatePick( PlayerTemplateFromSlotField( AsciiString( "PFFFFFFFF" ) ) ) );
+	CHECK( !IsValidPlayerTemplatePick( PlayerTemplateFromSlotField( AsciiString( "PFFFFFFFG" ) ) ) );
 
 	// the preferences keep a pool by names, so a template added in front of them leaves the pool its armies
 	CHECK_STR( PlayerTemplatePreference( pick ).str(), "Random:FactionAmerica,FactionGLAToxinGeneral" );
@@ -10281,6 +10281,127 @@ TEST(random_pool_round_trips_and_draws_its_armies)
 	delete ThePlayerTemplateStore;
 	ThePlayerTemplateStore = savedStore;
 	TheChallengeGenerals = savedGenerals;
+}
+
+#include "Common/GameState.h"
+#include "Common/XferLoad.h"
+#include "Common/XferSave.h"
+
+// With mods loaded the armies run past the thirty a pool's number holds.  Every one of them can be
+// ticked, and the pool reaches the draw, another machine, the preferences and a save whole, though the
+// number it is in this process means nothing in the next.
+TEST(random_pool_reaches_the_last_army_of_many_mods)
+{
+	CHECK( bootOnce() );
+	PlayerTemplateStore *savedStore = ThePlayerTemplateStore;
+	ChallengeGenerals *savedGenerals = TheChallengeGenerals;
+	GlobalData *savedData = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	ChallengeGenerals generals;
+	TheChallengeGenerals = &generals;
+	ThePlayerTemplateStore = NEW PlayerTemplateStore;
+	ThePlayerTemplateStore->init();
+	const Int ARMIES = 90, LAST = ARMIES - 1;
+	std::string text;
+	for( Int i = 0; i < ARMIES; ++i )
+		text += "PlayerTemplate FactionOfAModWithALongName" + std::to_string( i ) + "\n  Side = America\n  StartingBuilding = AmericaCommandCenter\nEnd\n";
+	writeFile( TEST_INI, text.c_str() );
+	CHECK( loadIni( TEST_INI ) );
+	CHECK_EQ( RandomPoolBit( LAST ), LAST );
+	CHECK_EQ( RandomPoolBit( ARMIES ), -1 );
+	CHECK_EQ( (Int)GetDefaultRandomPool().count(), ARMIES );
+
+	// the first army and the last: a Random like any other, and only these two come out of it
+	RandomPool ends;
+	ends.set( 0 ).set( LAST );
+	const Int pick = EncodeRandomPool( ends );
+	CHECK( IsRandomPlayerTemplate( pick ) );
+	CHECK( IsValidPlayerTemplatePick( pick ) );
+	CHECK( DecodeRandomPool( pick ) == ends );
+	CHECK_EQ( EncodeRandomPool( ends ), pick );
+	const Int drawn[] = { 0, LAST };
+	CHECK( drawIs( pick, FALSE, std::vector<Int>( drawn, drawn + 2 ) ) );
+	// all but one, the default pool with one army unticked
+	const Int most = EncodeRandomPool( GetDefaultRandomPool().flip( LAST ) );
+	CHECK_EQ( (Int)DecodeRandomPool( most ).count(), LAST );
+
+	// thirty and fewer stay the numbers they always were
+	CHECK_EQ( EncodeRandomPool( 0x9 ), PLAYERTEMPLATE_RANDOM_POOL - 0x9 );
+	CHECK_EQ( EncodeRandomPool( ( 1u << RANDOM_POOL_NUMBER_BITS ) - 1 ), PLAYERTEMPLATE_KEYED_POOL + 1 );
+
+	// to another machine it goes as its bits
+	CHECK_STR( PlayerTemplateSlotField( pick ).str(), "P20000000000000000000001" );
+	CHECK_EQ( PlayerTemplateFromSlotField( PlayerTemplateSlotField( pick ) ), pick );
+	CHECK_STR( RoomWish( "PlayerTemplate", pick ).str(), "PlayerTemplate=P20000000000000000000001" );
+	CHECK_STR( RoomWish( "PlayerTemplate", LAST ).str(), "PlayerTemplate=89" );
+	CHECK_STR( RoomWish( "Team", -1 ).str(), "Team=-1" );
+	const std::string pastTheLastBit = "P1" + std::string( RANDOM_POOL_BITS / 4, '0' );
+	CHECK( !IsValidPlayerTemplatePick( PlayerTemplateFromSlotField( AsciiString( pastTheLastBit.c_str() ) ) ) );
+	CHECK( !IsValidPlayerTemplatePick( PlayerTemplateFromSlotField( AsciiString( "P20000000000 000000001" ) ) ) );
+
+	// a number no pool here made: no key, a key of another name, a key of a pool that needs none
+	const Int strays[] = { PLAYERTEMPLATE_KEYED_POOL, INT_MIN, PLAYERTEMPLATE_KEYED_POOL - (Int)NAMEKEY( "AmericaCommandCenter" ),
+		PLAYERTEMPLATE_KEYED_POOL - (Int)NAMEKEY( "P9" ) };
+	for( Int i = 0; i < (Int)ARRAY_SIZE( strays ); ++i )
+	{
+		CHECK( !IsValidPlayerTemplatePick( strays[ i ] ) );
+		CHECK( DecodeRandomPool( strays[ i ] ) == GetDefaultRandomPool() );
+	}
+
+	// eighty-nine names are a longer line than the preferences were read by
+	const char *const FILENAME = "zhtest_pool.ini";
+	const std::string path = std::string( TheGlobalData->getPath_UserData().str() ) + FILENAME;
+	const std::string line = std::string( "PlayerTemplate = " ) + PlayerTemplatePreference( most ).str() + "\nColor = 3\n";
+	CHECK( line.size() > 2048 );
+	writeFile( path.c_str(), line.c_str() );
+	UserPreferences pref;
+	CHECK( pref.load( AsciiString( FILENAME ) ) );
+	CHECK_EQ( PlayerTemplateFromPreference( pref[ AsciiString( "PlayerTemplate" ) ] ), most );
+	CHECK_STR( pref[ AsciiString( "Color" ) ].str(), "3" );
+	remove( path.c_str() );
+
+	// a save keeps the pool, and the armies and the plain Random beside it
+	const char *const SAVE = "test_random_pool_save_tmp.bin";
+	const Int seats[] = { pick, 7, PLAYERTEMPLATE_RANDOM, EncodeRandomPool( 0x9 ) };
+	const Int SEATS = ARRAY_SIZE( seats );
+	GameState *savedState = TheGameState;
+	TheGameState = NEW GameState;
+	SkirmishGameInfo saved, loaded;
+	saved.init();
+	loaded.init();
+	AsciiString map = TheGameState->getSaveDirectory();
+	map.concat( "test.map" );
+	saved.setMap( map );
+	for( Int i = 0; i < MAX_SLOTS; ++i )		// every seat a computer: an open one asks TheGameText for its name
+	{
+		saved.getSlot( i )->setState( SLOT_MED_AI );
+		saved.getSlot( i )->setPlayerTemplate( seats[ i % SEATS ] );
+		saved.getSlot( i )->saveOriginalSetup();
+	}
+	XferSave save;
+	save.open( AsciiString( SAVE ) );
+	save.xferSnapshot( &saved );
+	save.close();
+	XferLoad load;
+	load.setOptions( XO_NO_POST_PROCESSING );
+	load.open( AsciiString( SAVE ) );
+	load.xferSnapshot( &loaded );
+	load.close();
+	remove( SAVE );
+	for( Int i = 0; i < MAX_SLOTS; ++i )
+	{
+		CHECK_EQ( loaded.getSlot( i )->getPlayerTemplate(), seats[ i % SEATS ] );
+		CHECK_EQ( loaded.getSlot( i )->getOriginalPlayerTemplate(), seats[ i % SEATS ] );
+	}
+	delete TheGameState;
+	TheGameState = savedState;
+
+	remove( TEST_INI );
+	delete ThePlayerTemplateStore;
+	ThePlayerTemplateStore = savedStore;
+	TheChallengeGenerals = savedGenerals;
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = savedData;
 }
 
 // A seat's card shows one mod's armies at a time: every army stands under its own mod, once, and the

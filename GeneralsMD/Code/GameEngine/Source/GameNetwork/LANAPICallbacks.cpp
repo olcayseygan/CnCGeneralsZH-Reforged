@@ -57,6 +57,7 @@
 #include "GameNetwork/GameDataMatch.h"
 #include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/NetworkUtil.h"
+#include "GameNetwork/RoomPicks.h"
 
 LANAPI *TheLAN = NULL;
 extern Bool LANbuttonPushed;
@@ -619,6 +620,7 @@ void LANAPI::OnGameOptions( UnsignedInt playerIP, Int playerSlot, AsciiString op
 				}
 				else if (key == "PlayerTemplate")
 				{
+					val = PlayerTemplateFromSlotField(options.str()+1);
 					if (IsValidPlayerTemplatePick(val) && val != slot->getPlayerTemplate())
 					{
 						slot->setPlayerTemplate(val);
@@ -812,8 +814,7 @@ void LANAPI::OnGameJoin( ReturnType ret, LANGameInfo *theGame )
 		//lanUpdateSlotList();
 
 		LANPreferences pref;
-		AsciiString options;
-		options.format("PlayerTemplate=%d", pref.getPreferredFaction());
+		AsciiString options = RoomWish("PlayerTemplate", pref.getPreferredFaction());
 		RequestGameOptions(options, true);
 		options.format("Color=%d", pref.getPreferredColor());
 		RequestGameOptions(options, true);

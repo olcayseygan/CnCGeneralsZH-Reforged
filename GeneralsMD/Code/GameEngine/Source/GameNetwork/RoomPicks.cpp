@@ -39,6 +39,22 @@ static Bool isSkirmish( const GameInfo *game )
 	return game == TheSkirmishGameInfo;
 }
 
+AsciiString RoomWish( const char *field, Int value )
+{
+	AsciiString wish;
+	if (strcmp( field, "PlayerTemplate" ) == 0)
+		wish.format( "%s=%s", field, PlayerTemplateSlotField( value ).str() );
+	else
+		wish.format( "%s=%d", field, value );
+	return wish;
+}
+
+/// options past the budget come back empty and are never sent: nobody else would have the pick
+static Bool optionsStillFit( const GameInfo *game )
+{
+	return isSkirmish( game ) || !GameInfoToAsciiString( game ).isEmpty();
+}
+
 Int RoomModeOf( const GameInfo *game )
 {
 	if (game->getCoopKind() > 0)
@@ -97,6 +113,12 @@ Bool RoomPickArmy( GameInfo *game, Int seat, Int playerTemplate )
 	if (playerTemplate == before)
 		return FALSE;
 	slot->setPlayerTemplate( playerTemplate );
+	// only a pool takes more room than a number
+	if (playerTemplate < PLAYERTEMPLATE_RANDOM_POOL && game->amIHost() && !optionsStillFit( game ))
+	{
+		slot->setPlayerTemplate( before );
+		return FALSE;
+	}
 	if (before == PLAYERTEMPLATE_OBSERVER || playerTemplate == PLAYERTEMPLATE_OBSERVER)
 	{
 		RoomPickColor( game, seat, -1 );
@@ -149,8 +171,7 @@ Bool RoomPickPersona( GameInfo *game, Int seat, Int persona )
 	if (persona == before)
 		return FALSE;
 	slot->setAIPersonality( persona );
-	// options past the budget come back empty and are never sent: nobody else would have the pick
-	if (isSkirmish( game ) || !GameInfoToAsciiString( game ).isEmpty())
+	if (optionsStillFit( game ))
 		return TRUE;
 	slot->setAIPersonality( before );
 	return FALSE;

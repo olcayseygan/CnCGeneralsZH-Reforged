@@ -1122,23 +1122,15 @@ static void pressArmy( Int playerTemplate )
 	pickArmy( s_openedSeat, playerTemplate );
 }
 
-static Int poolBit( Int playerTemplate )
-{
-	std::vector<Int> candidates;
-	GetRandomPoolCandidates( candidates );
-	const size_t bit = std::find( candidates.begin(), candidates.end(), playerTemplate ) - candidates.begin();
-	return bit < candidates.size() && bit < RANDOM_POOL_BITS ? (Int)bit : -1;
-}
-
 /// a right click or a long press on an army: Random may land on it, or no longer
 static void pressPool( Int playerTemplate )
 {
-	const Int bit = poolBit( playerTemplate );
+	const Int bit = RandomPoolBit( playerTemplate );
 	if (bit < 0)
 		return;
 	const Int now = slotOf( s_openedSeat ).getPlayerTemplate();
-	const UnsignedInt pool = DecodeRandomPool( IsRandomPlayerTemplate( now ) ? now : (Int)PLAYERTEMPLATE_RANDOM );
-	pickArmy( s_openedSeat, EncodeRandomPool( pool ^ ( 1u << bit ) ) );
+	RandomPool pool = DecodeRandomPool( IsRandomPlayerTemplate( now ) ? now : (Int)PLAYERTEMPLATE_RANDOM );
+	pickArmy( s_openedSeat, EncodeRandomPool( pool.flip( bit ) ) );
 }
 
 static void pressArmyMod( Int mod )
@@ -1173,13 +1165,14 @@ static void drawArmies( const IRegion2D &box, Real wide, const std::vector<Int> 
 	y += TEAM_HEAD;
 	const Real pitch = ( wide + ACROSS_GAP ) / across;
 	const Bool pooled = IsRandomPlayerTemplate( now ) && now != PLAYERTEMPLATE_RANDOM;
+	const RandomPool pool = DecodeRandomPool( now );
 	for (Int i = 0; i < (Int)armies.size(); ++i)
 	{
 		const Real left = PAD + i % across * pitch, top = y + i / across * ( at.armyTall + DOWN_GAP );
 		const IRegion2D cell = homeIn( box, left, top, left + pitch - ACROSS_GAP, top + at.armyTall );
 		const Bool picked = armies[ i ] == now, hovered = homeHovered( s_pane, cell );
-		const Int bit = poolBit( armies[ i ] );
-		const Bool mayCome = pooled && bit >= 0 && ( DecodeRandomPool( now ) >> bit & 1 );
+		const Int bit = RandomPoolBit( armies[ i ] );
+		const Bool mayCome = pooled && bit >= 0 && pool[ bit ];
 		drawArmy( armies[ i ], cell );
 		if (!picked && !hovered && !mayCome)
 			homeFill( cell, GameMakeColor( 0, 0, 0, pooled ? 150 : 72 ) );

@@ -774,7 +774,7 @@ UnicodeString RoomModName(Int mod)
 	return UnicodeString(name);
 }
 
-UnicodeString RoomArmyName(Int playerTemplate)
+UnicodeString RoomArmyOwnName(Int playerTemplate)
 {
 	const PlayerTemplate *fac = ThePlayerTemplateStore->getNthPlayerTemplate(playerTemplate);
 	AsciiString side;
@@ -792,9 +792,17 @@ UnicodeString RoomArmyName(Int playerTemplate)
 		modSide.format("M%d~%s", fac->getModIndex() + 1, side.str());
 		sideLabel = TheGameText->fetch(modSide);
 	}
-	UnicodeString label = RoomModName(fac->getModIndex());
+	return sideLabel;
+}
+
+UnicodeString RoomArmyName(Int playerTemplate)
+{
+	const Int mod = ThePlayerTemplateStore->getNthPlayerTemplate(playerTemplate)->getModIndex();
+	if (mod < 0)
+		return RoomArmyOwnName(playerTemplate);
+	UnicodeString label = RoomModName(mod);
 	label.concat(UnicodeString(u" - "));
-	label.concat(sideLabel);
+	label.concat(RoomArmyOwnName(playerTemplate));
 	return label;
 }
 

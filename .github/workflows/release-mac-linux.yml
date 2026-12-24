@@ -130,7 +130,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.ZH_CHECKOUT }}
-      - run: brew install cmake ninja
+      # The images carry both. brew install upgrades them, which on Intel compiles CMake for over half an hour.
+      - run: cmake --version && ninja --version
       - name: Build generals
         run: ./build-macos.sh Release generals
       - uses: actions/upload-artifact@v4
@@ -149,7 +150,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.ZH_CHECKOUT }}
-      - run: brew install cmake ninja
+      - run: cmake --version && ninja --version
       - uses: actions/download-artifact@v4
         continue-on-error: true
         with:

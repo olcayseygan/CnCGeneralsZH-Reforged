@@ -680,7 +680,7 @@ void ModNamespace::scanLine( Int mod, const char *line )
 		{
 			const std::string name = text.substr( nameAt, text.find_first_of( WORD_END, nameAt ) - nameAt );
 			names.all.insert( name );
-			names.byType[ ModBlockTypes[ i ].type ].insert( name );
+			names.byType[ ModBlockTypes[ i ].type ].insert( typeKey( ModBlockTypes[ i ].type, name ) );
 			return;
 		}
 	}
@@ -717,6 +717,12 @@ static std::string foldAscii( const std::string &text )
 			folded[ i ] = (char)(folded[ i ] - 'A' + 'a');
 	}
 	return folded;
+}
+
+std::string ModNamespace::typeKey( ModNameType type, const std::string &name )
+{
+	// ImageCollection is the one store that finds a name in any letter case
+	return type == MODNAME_MAPPEDIMAGE ? foldAscii( name ) : name;
 }
 
 void ModNamespace::addAsset( Int mod, const char *fileName )
@@ -762,7 +768,7 @@ Bool ModNamespace::isAsset( const Names &names, const std::string &word )
 	return names.assets.count( name + ".tga" ) != 0;
 }
 
-Bool ModNamespace::isAssetField( const std::string &field )
+ModNamespace::FieldKind ModNamespace::fieldKind( const std::string &field )
 {
 	// what a mod pass reads that names a file: draw modules, trees and props, debris, beams, particles,
 	// shadows, mapped images and audio.  ShowSubObject and the bone fields stay out, their words are
@@ -776,9 +782,23 @@ Bool ModNamespace::isAssetField( const std::string &field )
 	for (size_t i = 0; i < ARRAY_SIZE( AssetFields ); ++i)
 	{
 		if (strcasecmp( field.c_str(), AssetFields[ i ] ) == 0)
-			return TRUE;
+			return FIELD_ASSET;
 	}
-	return FALSE;
+	// ButtonImage, SideIconImage, DefeatedImage and every other "...Image", and the five that end otherwise
+	static const char *const ImageFields[] =
+	{
+		"SelectPortrait", "BioPortraitSmall", "BioPortraitLarge", "HeadWaterMark", "FlagWaterMark",
+	};
+	static const char ImageSuffix[] = "Image";
+	const size_t suffixLength = ARRAY_SIZE( ImageSuffix ) - 1;
+	if (field.size() >= suffixLength && strcasecmp( field.c_str() + field.size() - suffixLength, ImageSuffix ) == 0)
+		return FIELD_IMAGE;
+	for (size_t i = 0; i < ARRAY_SIZE( ImageFields ); ++i)
+	{
+		if (strcasecmp( field.c_str(), ImageFields[ i ] ) == 0)
+			return FIELD_IMAGE;
+	}
+	return FIELD_OTHER;
 }
 
 /// "0", "6", "-1.5", "25%": digits with at most a sign, points and a closing percent
@@ -796,7 +816,7 @@ static Bool isNumber( const std::string &word )
 	return digit;
 }
 
-Bool ModNamespace::isNameOrAsset( const std::string &word, Bool assetField ) const
+Bool ModNamespace::isNameOrAsset( const std::string &word, FieldKind field ) const
 {
 	// A number is a number.  An animation's distance and repeat count sit in a file field, and with a
 	// texture called 6.dds in the mod "IdleAnimation = X.X 0 6" read "M2~6", which is no Int: a parse
@@ -804,10 +824,17 @@ Bool ModNamespace::isNameOrAsset( const std::string &word, Bool assetField ) con
 	if (isNumber( word ))
 		return FALSE;
 	const Names &names = m_mods[ m_active ];
-	return names.all.count( word ) != 0 || (assetField && isAsset( names, word ));
+	if (names.all.count( word ) != 0)
+		return TRUE;
+	if (field == FIELD_ASSET)
+		return isAsset( names, word );
+	// War Commanders defines "MappedImage swe" and its button asks for "Swe".  Only in a field that names a
+	// picture: anywhere else the word may be the parser's own, in the parser's letter case
+	return field == FIELD_IMAGE
+		&& names.byType[ MODNAME_MAPPEDIMAGE ].count( typeKey( MODNAME_MAPPEDIMAGE, word ) ) != 0;
 }
 
-Bool ModNamespace::isModLabel( const std::string &word, Bool ) const
+Bool ModNamespace::isModLabel( const std::string &word, FieldKind ) const
 {
 	// the engine tests read mod INI with no GameText up
 	return word.find( ':' ) != std::string::npos && TheGameText != NULL
@@ -832,7 +859,7 @@ Bool ModNamespace::prefixWords( char *line, size_t capacity, WordTest test ) con
 	// INI's own separators; readLine has already turned every other control character into a space
 	std::string out;
 	Bool first = TRUE;
-	Bool assetField = FALSE;
+	FieldKind field = FIELD_OTHER;
 	for (const char *p = line; *p != 0; )
 	{
 		if (*p == ' ' || *p == '=')
@@ -847,16 +874,16 @@ Bool ModNamespace::prefixWords( char *line, size_t capacity, WordTest test ) con
 		if (first)
 		{
 			// only a field that names a file: a bone or sub-object can share a model's name
-			assetField = isAssetField( word );
+			field = fieldKind( word );
 			out += word;
 			first = FALSE;
 			continue;
 		}
 		// a file field may name a subfolder ("Sub\x.mp3"); the file is its last part.  "OCL:OCL_X" is a
 		// parser's keyword and a name: only the name may be the mod's
-		const size_t at = assetField ? lastPathPart( word ) : namedAfterKeyword( word );
+		const size_t at = field == FIELD_ASSET ? lastPathPart( word ) : namedAfterKeyword( word );
 		out.append( word, 0, at );
-		if ((this->*test)( word.substr( at ), assetField ))
+		if ((this->*test)( word.substr( at ), field ))
 			out += prefix;
 		out.append( word, at, std::string::npos );
 	}
@@ -899,7 +926,7 @@ Bool ModNamespace::findRetailName( const AsciiString &name, ModNameType type, As
 	const long mod = strtol( text + 1, &tilde, 10 );
 	if (tilde == text + 1 || *tilde != '~' || mod < 1 || mod > (long)m_mods.size())
 		return FALSE;
-	if (m_mods[ mod - 1 ].byType[ type ].count( tilde + 1 ) != 0)
+	if (m_mods[ mod - 1 ].byType[ type ].count( typeKey( type, tilde + 1 ) ) != 0)
 		return FALSE;
 	*retailName = tilde + 1;
 	return TRUE;
@@ -916,7 +943,7 @@ Bool ModNamespace::findRetailKey( NameKeyType key, ModNameType type, NameKeyType
 
 AsciiString ModNamespace::modName( Int mod, ModNameType type, const AsciiString &name ) const
 {
-	if (mod >= (Int)m_mods.size() || m_mods[ mod ].byType[ type ].count( name.str() ) == 0)
+	if (mod >= (Int)m_mods.size() || m_mods[ mod ].byType[ type ].count( typeKey( type, name.str() ) ) == 0)
 		return name;
 	AsciiString prefixed;
 	prefixed.format( "M%d~%s", mod + 1, name.str() );

@@ -227,16 +227,23 @@ private:
 	struct Names
 	{
 		std::set<std::string> all;
-		std::set<std::string> byType[ MODNAME_COUNT ];
+		std::set<std::string> byType[ MODNAME_COUNT ];	///< by the name's typeKey
 		std::set<std::string> sides;
 		std::set<std::string> assets;		///< lowercase: w3d and audio by base name, textures by file name
 	};
+	enum FieldKind
+	{
+		FIELD_OTHER,
+		FIELD_ASSET,		///< its value names a model, animation, texture or sound file
+		FIELD_IMAGE			///< its value names a MappedImage
+	};
+	static std::string typeKey( ModNameType type, const std::string &name );	///< a name as byType holds it
 	static Bool isAsset( const Names &names, const std::string &word );
-	static Bool isAssetField( const std::string &field );	///< a field whose value names a model, animation, texture or sound file
+	static FieldKind fieldKind( const std::string &field );
 	static size_t namedAfterKeyword( const std::string &word );	///< "OCL:X" gives 4, where the name starts; 0 for any other word
-	typedef Bool (ModNamespace::*WordTest)( const std::string &word, Bool assetField ) const;
-	Bool isNameOrAsset( const std::string &word, Bool assetField ) const;
-	Bool isModLabel( const std::string &word, Bool assetField ) const;
+	typedef Bool (ModNamespace::*WordTest)( const std::string &word, FieldKind field ) const;
+	Bool isNameOrAsset( const std::string &word, FieldKind field ) const;
+	Bool isModLabel( const std::string &word, FieldKind field ) const;
 	Bool prefixWords( char *line, size_t capacity, WordTest test ) const;
 	std::vector<Names> m_mods;
 	Int m_active;

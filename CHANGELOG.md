@@ -66,6 +66,8 @@ The room's talk is in the chat line at the foot with the party and General besid
 
 A room that filled fast could desync on its very first frame. Every change in a room goes from the host to everybody in it, and the server counted each of those as chat, two a second. When four people came in and picked their teams within a few seconds, the last changes were thrown away and each player loaded a slightly different match. They no longer count as chat, and a host whose change is turned down sends it again.
 
+While maintenance is announced, Start waits a moment for the server's word, and a host who changed the cash in that moment played with 50,000 against a guest's 10,000 and lost the match on its first frame. Everybody now plays the room as it was when Start was pressed. If the server says no, the guests' countdown closes too, where it used to hang on 1 until they pressed Cancel.
+
 A Direct Strike match no longer starts with one side of the lane empty. The host could press Start with both players on the same team, and the match was won on its first frame with nobody to fight. The room, online, on the LAN or against the computer, now asks for a second team.
 
 ## Your own unit stands behind the online home

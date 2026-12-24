@@ -63,7 +63,9 @@ struct WayOn
 };
 
 static UnicodeString s_name;
-static struct
+/* Named on purpose, as SoloSkirmish.cpp's is: MSVC names an unnamed struct after its variable, so two
+	 s_records shared one destructor and quitting ran a vector's over this army. */
+static struct HomeRecord
 {
 	Int wins, losses, streak, bestStreak;
 	AsciiString army;							///< his last, empty before the first match

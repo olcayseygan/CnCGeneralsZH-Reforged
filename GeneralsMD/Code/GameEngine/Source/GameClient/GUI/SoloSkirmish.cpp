@@ -59,7 +59,7 @@ static struct
 	AsciiString map;								///< whose medals these are
 	Int beaten[ ARRAY_SIZE( MEDAL_LEVELS ) ];		///< the most computers of that level he beat on it at once
 } s_medals;
-static struct
+static struct SkirmishRecord		// named on purpose: see SoloHome.cpp's s_record
 {
 	Int wins, losses, streak, bestStreak;
 	std::vector<SkirmishHonor> honors;

@@ -6,6 +6,9 @@
 #
 #   run_lane_roster_check.ps1 -Exe <generals.exe>        exit 0 pass, 1 a roster differs, 77 no game data
 #
+# Both matches must also leave with exit code 0.  v6.0.0 crashed on every quit after an offline match was
+# played (0xC0000409, after its log had closed), and this check, which ran into it, read only the log.
+#
 # The exe is copied into Run/ under a name of its own, so the check never holds the file a build copies
 # over, and the two logs are deleted after they are read.
 param(
@@ -51,7 +54,9 @@ try {
 		$a = @("-headless", "-quickstart", "-noshellmap", "-observer", "-multiInstance", "-noFPSLimit",
 			"-randommap", ($m + 1), "lane", "-autoskirmish", 6, "-seed", ($m + 1), "-maxframes", 60, "-logPrefix", $prefix)
 		for ($s = 0; $s -lt 6; ++$s) { $a += @("-side", $s, $matches[$m][$s]) }
-		$runs += [pscustomobject]@{ Log = $log; Proc = (Start-Process -FilePath $copy -ArgumentList $a -WorkingDirectory $RunDir -PassThru) }
+		$proc = Start-Process -FilePath $copy -ArgumentList $a -WorkingDirectory $RunDir -PassThru
+		$null = $proc.Handle		# held now, or 5.1 has no ExitCode once the process is gone
+		$runs += [pscustomobject]@{ Log = $log; Proc = $proc }
 	}
 	foreach ($r in $runs) { if (-not $r.Proc.WaitForExit(600000)) { Stop-Process -Id $r.Proc.Id -Force } }
 } finally {
@@ -69,6 +74,10 @@ foreach ($r in $runs) {
 }
 Get-ChildItem $RunDir -Filter "lanerostercheck*" | Remove-Item -Force
 Get-ChildItem $RunDir -Filter "generals_rostercheck.exe*" | Remove-Item -Force -ErrorAction SilentlyContinue
+
+foreach ($r in $runs) {
+	if ($r.Proc.ExitCode -ne 0) { Write-Host ("FAIL a match ended with exit code 0x{0:X8}" -f $r.Proc.ExitCode); exit 1 }
+}
 
 $failed = 0
 foreach ($side in $expected.Keys) {

@@ -142,6 +142,8 @@ General Leang can be picked in a skirmish against the computer. He stays out of 
 
 The original Generals campaigns had become harder than EA made them, the fourth USA mission to the point of being unwinnable, because our armour changes reached them. Armour piercing fire in those campaigns does what EA's did again.
 
+6.0.0 reported a crash when you closed it on Windows, on every quit once you had played one match against the computer. Nothing was lost by it, and it closes cleanly now.
+
 On the Hotkeys page, a new key such as A or an arrow was swallowed by the list, and it is taken now. A build tooltip could open behind another window and draws on top. A Generals Challenge started from the online menus can go on to its next mission.
 
 A Humvee destroyed on the field no longer turns back into a new one as it dies. A Toxin General's Tunnel Network on a cliff now sprays down at whatever stands below, where its stream ran out in the air.

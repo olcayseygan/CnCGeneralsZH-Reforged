@@ -158,6 +158,14 @@ A winter map had a white floor. Now snow lies on it in drifts the wind has laid,
 
 It is a picture and nothing else. Nobody is slower in snow, and a tank you cannot see leaves no track you can see. Options > World > Snow Cover turns it off. It needs Direct3D 11 and is off under Classic Graphics.
 
+## Random maps you can get lost on
+
+Extra Large used to be the end of the list. Four sizes stand above it now: Huge, Giant, Colossal and Titanic. For eight players Extra Large is 672 cells a side and Titanic 1600, close to six times the ground, and nobody's neighbour is a minute away any more. A match for two on Titanic gets a map of 916 cells, larger than the biggest one eight players could have before.
+
+A map that size takes its time. On our machine a Titanic map for eight was on screen after about a minute and a quarter, where Extra Large takes half a minute, and the game held 8.5 GB of memory. The room stands still for some seconds while the map is made, and again when somebody takes a seat, since the map is made for the number of players in it.
+
+That wait is shorter than it was, on the old sizes too. The game made every random map twice, once to play and once for its little picture, and now it makes it once.
+
 ## Random maps with roads that go somewhere
 
 Roads on a random map used to start in a field, cross a ridge and stop in another field. On 36 maps we counted 308 such loose ends. There are none now. Every start position has its own square of road, the squares are joined to each other, to the towns and to the bridges, and up to four roads leave over the edge of the map and run on toward the horizon. They pick even ground, go round hills and cliffs, bend instead of snapping, and stay out of the water.

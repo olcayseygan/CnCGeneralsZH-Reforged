@@ -289,6 +289,8 @@ struct RoomRandomPick
 };
 RoomRandomPick RoomRandomPickRemembered(void);
 void RememberRoomRandomPick(const RoomRandomPick &pick);
+/// the text a RandomMapSize is shown under
+const char *RandomMapSizeLabel(Int size);
 std::vector<AsciiString> RoomRandomKinds(void);
 const char *RoomRandomKindLabel(const AsciiString &kind);
 /// a kind's sample map, for its preview; empty for a kind without one

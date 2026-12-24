@@ -20797,6 +20797,22 @@ GUI:RandomMapSizeHuge
 "Величезна"
 END
 
+GUI:RandomMapSizeVast
+"Гігантська"
+END
+
+GUI:RandomMapSizeGiant
+"Велетенська"
+END
+
+GUI:RandomMapSizeColossal
+"Колосальна"
+END
+
+GUI:RandomMapSizeTitanic
+"Титанічна"
+END
+
 GUI:RandomMapSizeLarge
 "Велика"
 END

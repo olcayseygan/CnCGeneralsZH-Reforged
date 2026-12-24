@@ -19,7 +19,7 @@
 // rmg_dump.cpp
 // Writes generated maps to disk for Tools/RandomMapLab/rmg_sheet.py, which draws and measures them.
 //
-//   rmg_dump <folder> <players> <tiny|small|normal|large|huge>[:style] <seed> [seed ...]
+//   rmg_dump <folder> <players> <tiny|small|normal|large|huge|vast|giant|colossal|titanic>[:style] <seed> [seed ...]
 //
 // A style of @file.map makes the maps from that shipped map as their template (RandomMapTemplate.cpp).
 // RMG_TEMPLATE_CIVILIANS names a file of town building names, one a line, as in test_gameengine.cpp;
@@ -41,17 +41,8 @@
 #include "Common/RandomMapGenerator.h"
 #include "Common/RandomMapTemplate.h"
 
-static const char *const theSizeNames[RANDOM_MAP_SIZE_COUNT] = { "tiny", "small", "normal", "large", "huge" };
 static const int FIRST_SEED_ARGUMENT = 4;
 static const char TEMPLATE_MARK = '@';
-
-static int sizeNamed( const std::string& name )
-{
-	for( int size = 0; size < RANDOM_MAP_SIZE_COUNT; size++ )
-		if( name == theSizeNames[size] )
-			return size;
-	return -1;
-}
 
 static bool writeMap( const std::string& path, const std::vector<char>& bytes )
 {
@@ -97,10 +88,10 @@ int main( int argc, char **argv )
 	const std::string kind = argc > FIRST_SEED_ARGUMENT ? argv[3] : "";
 	const size_t colon = kind.find( ':' );
 	const std::string style = colon == std::string::npos ? "" : kind.substr( colon + 1 );
-	const int size = sizeNamed( kind.substr( 0, colon ) );
-	if( size < 0 )
+	const RandomMapSize size = RandomMapGenerator::sizeNamed( kind.substr( 0, colon ).c_str() );
+	if( size == RANDOM_MAP_SIZE_COUNT )
 	{
-		fprintf( stderr, "usage: rmg_dump <folder> <players> <tiny|small|normal|large|huge>[:style] <seed> [seed ...]\n" );
+		fprintf( stderr, "usage: rmg_dump <folder> <players> <tiny|small|normal|large|huge|vast|giant|colossal|titanic>[:style] <seed> [seed ...]\n" );
 		return 2;
 	}
 
@@ -124,7 +115,7 @@ int main( int argc, char **argv )
 		settings.m_seed = atoi( argv[argument] );
 		settings.m_numPlayers = atoi( argv[2] );
 		settings.m_style = RandomMapGenerator::styleNamed( style.c_str() );
-		settings.m_playableCells = RandomMapGenerator::cellsFor( (RandomMapSize)size, settings.m_numPlayers );
+		settings.m_playableCells = RandomMapGenerator::cellsFor( size, settings.m_numPlayers );
 
 		std::vector<char> bytes;
 		RMGTemplateReport report;

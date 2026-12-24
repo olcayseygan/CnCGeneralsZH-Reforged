@@ -472,7 +472,7 @@ Int parseMapName(char *args[], int num)
 	downstream has to know: the file system serves that name out of the generator, so the map cache
 	lists it like any hand-made map and -autoskirmish starts on it.  The same seed gives the same
 	map on every machine, so both sides of a network game can be handed the same command line.
-	The size is either a cell count outright or one of the five sizes, which are counts
+	The size is either a cell count outright or one of the nine sizes, which are counts
 	that grow with the number of players rather than fixed ones; with a template they come from the
 	ground a seat has on it, and no size word means its Medium. A style name last ("twilight")
 	makes a map in that shipped map's style and adds "_<style>" to the name. */
@@ -502,17 +502,7 @@ Int parseRandomMap(char *args[], int num)
 	}
 	else if (num > eaten)
 	{
-		if (strcasecmp( args[eaten], "tiny" ) == 0)
-			size = RANDOM_MAP_SIZE_TINY;
-		else if (strcasecmp( args[eaten], "small" ) == 0)
-			size = RANDOM_MAP_SIZE_SMALL;
-		else if (strcasecmp( args[eaten], "normal" ) == 0)
-			size = RANDOM_MAP_SIZE_NORMAL;
-		else if (strcasecmp( args[eaten], "large" ) == 0)
-			size = RANDOM_MAP_SIZE_LARGE;
-		else if (strcasecmp( args[eaten], "huge" ) == 0 || strcasecmp( args[eaten], "xl" ) == 0)
-			size = RANDOM_MAP_SIZE_HUGE;
-
+		size = RandomMapGenerator::sizeNamed( args[eaten] );
 		if (size != RANDOM_MAP_SIZE_COUNT)
 			eaten++;
 	}

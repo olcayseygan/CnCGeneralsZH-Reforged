@@ -1819,11 +1819,9 @@ static void drawLargeMap( const IRegion2D &at )
 /// a map nobody has seen yet: how large, and how many start on it
 static void drawUnseenMap( const IRegion2D &at )
 {
-	enum { SIZES_ACROSS = 3, SIZE_GAP = 6, HEAD_UP = 8 };
-	static const char *const SIZES[ RANDOM_MAP_SIZE_COUNT ] = { "GUI:RandomMapSizeTiny", "GUI:RandomMapSizeSmall", "GUI:RandomMapSizeMedium",
-		"GUI:RandomMapSizeLarge", "GUI:RandomMapSizeHuge" };
+	enum { SIZES_ACROSS = 3, SIZES_DOWN = ( RANDOM_MAP_SIZE_COUNT + SIZES_ACROSS - 1 ) / SIZES_ACROSS, SIZE_GAP = 6, HEAD_UP = 8 };
 	const Real control = (Real)measures().control, wide = widthOf( at ), tall = homeUnits( at.hi.y - at.lo.y );
-	const Real sizesTop = tall - 2 * control - 2 * SIZE_GAP, headAt = sizesTop - 2 * HEAD_UP;
+	const Real sizesTop = tall - SIZES_DOWN * ( control + SIZE_GAP ), headAt = sizesTop - 2 * HEAD_UP;
 	const IRegion2D unseen = homeIn( at, 0, 0, wide, s_facts.hosting ? headAt - 20 : tall );
 	homeFill( unseen, GameMakeColor( 0, 0, 0, 200 ) );
 	homeEdge( unseen, UIStyle::FRAME );
@@ -1837,7 +1835,7 @@ static void drawUnseenMap( const IRegion2D &at )
 	for (Int size = 0; size < RANDOM_MAP_SIZE_COUNT; ++size)
 	{
 		const Real left = size % SIZES_ACROSS * pitch, top = sizesTop + size / SIZES_ACROSS * ( control + SIZE_GAP );
-		homeTab( s_pane, homeIn( at, left, top, left + pitch - SIZE_GAP, top + control ), TheGameText->fetch( SIZES[ size ] ), size == now, pressSize, size, UIStyle::MENU_TEXT_HINT );
+		homeTab( s_pane, homeIn( at, left, top, left + pitch - SIZE_GAP, top + control ), TheGameText->fetch( RandomMapSizeLabel( size ) ), size == now, pressSize, size, UIStyle::MENU_TEXT_HINT );
 	}
 }
 

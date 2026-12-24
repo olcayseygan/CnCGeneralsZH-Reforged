@@ -19065,6 +19065,22 @@ GUI:RandomMapSizeHuge
 "Riesig"
 END
 
+GUI:RandomMapSizeVast
+"Gewaltig"
+END
+
+GUI:RandomMapSizeGiant
+"Gigantisch"
+END
+
+GUI:RandomMapSizeColossal
+"Kolossal"
+END
+
+GUI:RandomMapSizeTitanic
+"Titanisch"
+END
+
 GUI:RandomMapSizeLarge
 "Groß"
 END

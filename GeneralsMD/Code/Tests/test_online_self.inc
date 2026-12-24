@@ -86,16 +86,14 @@ static const Real SKINS_H = ONLINE_SKINS_CARDS_BOTTOM - ONLINE_SKINS_CARDS_TOP;	
 
 TEST( online_self_skins_page_stands_on_the_8_grid )
 {
-	// the list: eight units under three heads, 70 high, 8 apart, 40 between sides, from 174 to 854
-	const Real units = 8.0f, sides = 3.0f;
-	const Real end = ONLINE_SKINS_UNITS_TOP + units * ONLINE_SKINS_UNIT_HEIGHT + ( units - sides ) * ONLINE_SKINS_UNIT_GAP
-		+ ( sides - 1.0f ) * ONLINE_SKINS_SIDE_GAP;
-	CHECK_EQ( (Int)end, 854 );
+	// the list: the USA's eight units, the most a side has, 70 high and 8 apart, from 190 to 806
+	const Real units = 8.0f;
+	const Real end = ONLINE_SKINS_UNITS_TOP + units * ONLINE_SKINS_UNIT_HEIGHT + ( units - 1.0f ) * ONLINE_SKINS_UNIT_GAP;
+	CHECK_EQ( (Int)end, 806 );
 	CHECK( end <= ONLINE_SKINS_UNITS_BOTTOM );
-	CHECK_EQ( (Int)( ONLINE_SKINS_UNITS_TOP - ONLINE_BOXES_TOP ), 44 );
+	CHECK_EQ( (Int)ONLINE_SKINS_UNITS_TOP - 174, 16 );			// under the side tabs' foot, which is the filters'
 	CHECK( 976 - (Int)ONLINE_SKINS_UNITS_BOTTOM > 64 );			// a gap the walker's lint leaves alone
 	CHECK_EQ( (Int)ONLINE_SKINS_UNIT_GAP % 8, 0 );
-	CHECK_EQ( (Int)ONLINE_SKINS_SIDE_GAP % 8, 0 );
 	// the cards: 48 right of the list's rows (412), 32 under the filters (174), 16 apart
 	CHECK_EQ( (Int)ONLINE_SKINS_CARDS_LEFT - 412, 48 );
 	CHECK_EQ( (Int)ONLINE_SKINS_CARDS_TOP - 174, 32 );

@@ -38,15 +38,13 @@ const Real ONLINE_LADDER_BOX_BOTTOM = 946.0f;
 const Real ONLINE_LADDER_PINNED_GAP = 8.0f;
 const Real ONLINE_LADDER_PINNED_HEIGHT = 34.0f;
 
-/// The skins page.  The unit list: its first row 44 into its box, rows 8 apart inside a side and 40 between
-/// sides (the side's head stands in that gap), each at most 70 high, the last ending more than 64 over the
-/// keys (976).  The cards: 16 apart in 460 to 1300 and 206 to 930, 48 right of the list's rows (412) and 32
-/// under the filters' foot (174).
-const Real ONLINE_SKINS_UNITS_TOP = 174.0f;
+/// The skins page.  The unit list, one side's at a time: its first row 16 under the side tabs' foot (174),
+/// rows 8 apart and at most 70 high, the last ending more than 64 over the keys (976).  The cards: 16 apart
+/// in 460 to 1300 and 206 to 930, 48 right of the list's rows (412) and 32 under the filters' foot (174).
+const Real ONLINE_SKINS_UNITS_TOP = 190.0f;
 const Real ONLINE_SKINS_UNITS_BOTTOM = 906.0f;
 const Real ONLINE_SKINS_UNIT_HEIGHT = 70.0f;
 const Real ONLINE_SKINS_UNIT_GAP = 8.0f;
-const Real ONLINE_SKINS_SIDE_GAP = 40.0f;
 const Real ONLINE_SKINS_CARDS_LEFT = 460.0f;
 const Real ONLINE_SKINS_CARDS_RIGHT = 1300.0f;
 const Real ONLINE_SKINS_CARDS_TOP = 206.0f;

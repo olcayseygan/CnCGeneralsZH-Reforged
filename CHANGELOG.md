@@ -176,6 +176,8 @@ Fill all 32 seats with Insane computers, tick AI Bonus Income, and the last vers
 
 Most of it went on the same work done over and over. Every building that went up threw away the route maps near it, and late in a match somebody is always building: 31,125 of them were laid out in that match, now 4,518. The 32 computers also read the same map 32 times over, and share what they read.
 
+Send a tank at a superweapon that stands walled in behind its owner's buildings, and it used to search the whole map for a way through, stop at the wall and start over a tenth of a second later. A dozer cut off from its site did the same. In one match of 32 Brutal computers that came to 6,977 searches, and every other unit's route waited behind them for five steps of the game on average. A unit that found no way in now stays where it got to and looks again after five seconds. The same match does 1,550 such searches, a route takes 0.8 steps to arrive, and finding the way costs 9 percent of a step where it cost 18.
+
 The picture no longer waits for the game either. When a step takes longer than drawing the screen does, the screen is drawn again in the meantime, which took the end of that match from 11 frames a second to 22.
 
 ## The same match could end two ways

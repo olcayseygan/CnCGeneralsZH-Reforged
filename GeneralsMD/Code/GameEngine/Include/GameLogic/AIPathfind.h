@@ -749,28 +749,37 @@ inline Int Pathfinder_queueCellBudget( Int perFrame, Int depth, Bool humanWaitsO
 /* The goals nothing gets into, and how near the last search of the open map got to each.  A computer builds
 	 round its own rally point, and every tank off that line then asked for the same cell and flooded the map
 	 again to stop where the one before it stopped: over a late match of 32 Insane computers six thousand such
-	 floods for a handful of goals, with the rest of the path queue waiting behind them. */
+	 floods for a handful of goals, with the rest of the path queue waiting behind them.
+
+	 A unit sent into a structure nothing gets to (a tank at a superweapon behind its base, a builder at its
+	 site) asks again every few frames from the spot its last search left it on.  The flow field is never asked
+	 for a way into a structure, so nothing corrects a wrong answer there: such a goal answers only the units
+	 beside that spot, whose own search would flood the same ground, and for a shorter time. */
 class ShutInGoals
 {
 public:
 	ShutInGoals( void ) { clear(); }
 	void clear( void );
-	/// a search for the cell by a unit of this movement class ended at nearest, on this frame
-	void note( const ICoord2D &goal, Int locoClass, const Coord3D &nearest, UnsignedInt frame );
-	/// where the last search for it ended, NULL when none did in the last SECONDS_KEPT of game time
-	const Coord3D *find( const ICoord2D &goal, Int locoClass, UnsignedInt frame ) const;
-	void xfer( Xfer *xfer );
+	/// a search for the cell by a unit of this movement class, let into the structure entered, ended at nearest
+	void note( const ICoord2D &goal, Int locoClass, ObjectID entered, const Coord3D &nearest, UnsignedInt frame );
+	/// where the last search for it ended, for a unit at from; NULL when none did in the time a goal is kept
+	const Coord3D *find( const ICoord2D &goal, Int locoClass, ObjectID entered, const Coord3D &from, UnsignedInt frame ) const;
+	void xfer( Xfer *xfer, XferVersion pathfinderVersion );
+	/// so close that a search from one place floods the ground a search from the other does
+	static Bool isSameSpot( const Coord3D &one, const Coord3D &other );
 
-	/// a wall that opens in the meantime is found by the flow field, which is always asked first
-	enum { SECONDS_KEPT = 30, GOALS_KEPT = 32 };
+	/// a wall that opens in the meantime is found by the flow field, which is asked first for open ground
+	enum { SECONDS_KEPT = 30, ENTERED_SECONDS_KEPT = 5, GOALS_KEPT = 32, SPOT_CELLS = 8 };
 
 private:
 	struct Entry
 	{
 		ICoord2D goal;
 		Int locoClass;
+		ObjectID entered;			///< the structure the search could walk into, INVALID_ID for open ground
 		Coord3D nearest;
 		UnsignedInt until;		///< the first frame it no longer counts; 0 for an entry never used
+		Bool answers( const ICoord2D &wanted, Int unitClass, ObjectID unitEnters, const Coord3D &from ) const;
 	};
 	Entry m_entries[ GOALS_KEPT ];
 	Int m_oldest;						///< the entry the next new goal takes
@@ -1727,7 +1736,7 @@ private:
 	};
 	ResumableSearch m_search;
 	ShutInGoals		m_shutInGoals;
-	void noteShutInGoal( const Object *obj, const LocomotorSet& locomotorSet );	///< m_search flooded the open map for its goal and gave up
+	void noteShutInGoal( const Object *obj, const LocomotorSet& locomotorSet, Bool tookEveryCell );	///< m_search flooded the open map for its goal and gave up, FALSE when it was finished early
 	Path *pathTowardShutInGoal( Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from, const Coord3D *rawTo );	///< by the flow field to where the last such flood ended, NULL when there is none
 	ObjectID			m_queueOwnerID;		///< the unit whose turn in the queue is running, INVALID_ID outside it
 

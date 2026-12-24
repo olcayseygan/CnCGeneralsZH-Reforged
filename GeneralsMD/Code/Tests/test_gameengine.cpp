@@ -38890,31 +38890,69 @@ TEST(shut_in_goal_is_remembered_for_its_kind_of_unit_and_for_a_while)
 	const ICoord2D rally = { 158, 500 };
 	const Coord3D nearest = { 1505.0f, 5245.0f, 0.0f };
 	const UnsignedInt found = 1000;
-	CHECK(goals.find(rally, FLOW_LOCO_VEHICLE, found) == NULL);
-	goals.note(rally, FLOW_LOCO_VEHICLE, nearest, found);
+	const Coord3D faraway = { 5005.0f, 305.0f, 0.0f };
+	CHECK(goals.find(rally, FLOW_LOCO_VEHICLE, INVALID_ID, faraway, found) == NULL);
+	goals.note(rally, FLOW_LOCO_VEHICLE, INVALID_ID, nearest, found);
 
-	const Coord3D *known = goals.find(rally, FLOW_LOCO_VEHICLE, found + 1);
+	const Coord3D *known = goals.find(rally, FLOW_LOCO_VEHICLE, INVALID_ID, faraway, found + 1);
 	CHECK(known != NULL && known->x == nearest.x && known->y == nearest.y);
-	CHECK(goals.find(rally, FLOW_LOCO_INFANTRY, found + 1) == NULL);
+	CHECK(goals.find(rally, FLOW_LOCO_INFANTRY, INVALID_ID, faraway, found + 1) == NULL);
 	const ICoord2D beside = { 159, 500 };
-	CHECK(goals.find(beside, FLOW_LOCO_VEHICLE, found + 1) == NULL);
+	CHECK(goals.find(beside, FLOW_LOCO_VEHICLE, INVALID_ID, faraway, found + 1) == NULL);
 	const UnsignedInt kept = (UnsignedInt)( ShutInGoals::SECONDS_KEPT * LOGICFRAMES_PER_GAME_SECOND );
-	CHECK(goals.find(rally, FLOW_LOCO_VEHICLE, found + kept - 1) != NULL);
-	CHECK(goals.find(rally, FLOW_LOCO_VEHICLE, found + kept) == NULL);
+	CHECK(goals.find(rally, FLOW_LOCO_VEHICLE, INVALID_ID, faraway, found + kept - 1) != NULL);
+	CHECK(goals.find(rally, FLOW_LOCO_VEHICLE, INVALID_ID, faraway, found + kept) == NULL);
 
 	// the same goal searched for again keeps its one entry, and the newest goals push the oldest out
 	const Coord3D nearer = { 1515.0f, 5235.0f, 0.0f };
-	goals.note(rally, FLOW_LOCO_VEHICLE, nearer, found + 5);
+	goals.note(rally, FLOW_LOCO_VEHICLE, INVALID_ID, nearer, found + 5);
 	for (Int i = 1; i < ShutInGoals::GOALS_KEPT; ++i)
 	{
 		const ICoord2D other = { i, 0 };
-		goals.note(other, FLOW_LOCO_VEHICLE, nearest, found + 5);
+		goals.note(other, FLOW_LOCO_VEHICLE, INVALID_ID, nearest, found + 5);
 	}
-	CHECK(goals.find(rally, FLOW_LOCO_VEHICLE, found + 6)->x == nearer.x);
+	CHECK(goals.find(rally, FLOW_LOCO_VEHICLE, INVALID_ID, faraway, found + 6)->x == nearer.x);
 	const ICoord2D oneMore = { 0, 1 };
-	goals.note(oneMore, FLOW_LOCO_VEHICLE, nearest, found + 5);
-	CHECK(goals.find(rally, FLOW_LOCO_VEHICLE, found + 6) == NULL);
-	CHECK(goals.find(oneMore, FLOW_LOCO_VEHICLE, found + 6) != NULL);
+	goals.note(oneMore, FLOW_LOCO_VEHICLE, INVALID_ID, nearest, found + 5);
+	CHECK(goals.find(rally, FLOW_LOCO_VEHICLE, INVALID_ID, faraway, found + 6) == NULL);
+	CHECK(goals.find(oneMore, FLOW_LOCO_VEHICLE, INVALID_ID, faraway, found + 6) != NULL);
+}
+
+/* #1399: a tank at a superweapon shut in by its base flooded the map every few frames. */
+TEST(shut_in_goal_inside_a_structure_answers_only_the_units_beside_the_spot)
+{
+	ShutInGoals goals;
+	const ICoord2D uplink = { 211, 471 };
+	const Coord3D nearest = { 2415.0f, 4795.0f, 0.0f };
+	const Coord3D besideSpot = { 2435.0f, 4815.0f, 0.0f };
+	const Coord3D insideTheWall = { 2365.0f, 4785.0f, 0.0f };
+	const Coord3D besideStructure = { 2135.0f, 4695.0f, 0.0f };
+	const ObjectID structure = (ObjectID)24063, neighbour = (ObjectID)24065;
+	const UnsignedInt found = 1000;
+	goals.note(uplink, FLOW_LOCO_VEHICLE, structure, nearest, found);
+	CHECK(goals.find(uplink, FLOW_LOCO_VEHICLE, structure, besideSpot, found + 1) != NULL);
+	CHECK(goals.find(uplink, FLOW_LOCO_VEHICLE, structure, insideTheWall, found + 1) == NULL);
+	CHECK(goals.find(uplink, FLOW_LOCO_VEHICLE, structure, besideStructure, found + 1) == NULL);
+	CHECK(goals.find(uplink, FLOW_LOCO_VEHICLE, neighbour, besideSpot, found + 1) == NULL);
+	CHECK(goals.find(uplink, FLOW_LOCO_VEHICLE, INVALID_ID, besideSpot, found + 1) == NULL);
+
+	const UnsignedInt kept = (UnsignedInt)( ShutInGoals::ENTERED_SECONDS_KEPT * LOGICFRAMES_PER_GAME_SECOND );
+	CHECK(goals.find(uplink, FLOW_LOCO_VEHICLE, structure, besideSpot, found + kept - 1) != NULL);
+	CHECK(goals.find(uplink, FLOW_LOCO_VEHICLE, structure, besideSpot, found + kept) == NULL);
+
+	// a second crowd stopped on another side has a spot of its own
+	const Coord3D otherSide = { 2205.0f, 5005.0f, 0.0f };
+	goals.note(uplink, FLOW_LOCO_VEHICLE, structure, otherSide, found);
+	CHECK(goals.find(uplink, FLOW_LOCO_VEHICLE, structure, otherSide, found + 1)->x == otherSide.x);
+	CHECK(goals.find(uplink, FLOW_LOCO_VEHICLE, structure, nearest, found + 1)->x == nearest.x);
+
+	MemoryXfer save;
+	goals.xfer(&save, 8);
+	save.rewind();
+	ShutInGoals loaded;
+	loaded.xfer(&save, 8);
+	const Coord3D *known = loaded.find(uplink, FLOW_LOCO_VEHICLE, structure, nearest, found + 1);
+	CHECK(known != NULL && known->x == nearest.x && known->y == nearest.y);
 }
 
 /* The tunnel test's walk: a wall between start and goal makes it long, open ground does not. */

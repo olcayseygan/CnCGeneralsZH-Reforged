@@ -128,8 +128,8 @@ Int OnlineSeatSide( long long side, Int numTemplates )
 {
 	if (side >= 0)
 		return side < numTemplates ? (Int)side : (Int)PLAYERTEMPLATE_RANDOM;
-	// below the pool marker IsValidPlayerTemplatePick reads only the mask, never the store
-	return side < PLAYERTEMPLATE_RANDOM_POOL && side >= INT_MIN && IsValidPlayerTemplatePick( (Int)side ) ? (Int)side : (Int)PLAYERTEMPLATE_RANDOM;
+	// a keyed pool is a number of the machine that made it, so here it is any Random
+	return side < PLAYERTEMPLATE_RANDOM_POOL && side > PLAYERTEMPLATE_KEYED_POOL ? (Int)side : (Int)PLAYERTEMPLATE_RANDOM;
 }
 
 Int OnlineSeatColor( long long color, Int numColors )

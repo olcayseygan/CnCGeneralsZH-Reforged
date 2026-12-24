@@ -171,18 +171,21 @@ static void sendToRoom( const char *command, const char *words )
 }
 
 /// a guest's wish, which the host grants with his next list or lets lie
+static void sendWish( const AsciiString &wish )
+{
+	sendTo( nickOf( *room()->getSlot( 0 ) ), "REQ/", wish.str() );
+}
+
 static void askHost( const char *field, const char *value )
 {
-	AsciiString words;
-	words.format( "%s=%s", field, value );
-	sendTo( nickOf( *room()->getSlot( 0 ) ), "REQ/", words.str() );
+	AsciiString wish;
+	wish.format( "%s=%s", field, value );
+	sendWish( wish );
 }
 
 static void askHost( const char *field, Int value )
 {
-	AsciiString words;
-	words.format( "%d", value );
-	askHost( field, words.str() );
+	sendWish( RoomWish( field, value ) );
 }
 
 /** A joiner that leaves on a check of its own used to vanish from the host's room with nothing said.  The room's
@@ -1242,12 +1245,13 @@ static void takeWish( Int seat, const PeerResponse &resp )
 	}
 	else if (key == "PlayerTemplate")
 	{
-		granted = IsValidPlayerTemplatePick( value ) && value != slot->getPlayerTemplate();
+		const Int pick = PlayerTemplateFromSlotField( words );
+		granted = IsValidPlayerTemplatePick( pick ) && pick != slot->getPlayerTemplate();
 		if (granted)
 		{
-			const PlayerTemplate *army = ThePlayerTemplateStore->getNthPlayerTemplate( value );
-			slot->setPlayerTemplate( game->oldFactionsOnly() && army && !army->isOldFaction() ? (Int)PLAYERTEMPLATE_RANDOM : value );
-			if (value == PLAYERTEMPLATE_OBSERVER)
+			const PlayerTemplate *army = ThePlayerTemplateStore->getNthPlayerTemplate( pick );
+			slot->setPlayerTemplate( game->oldFactionsOnly() && army && !army->isOldFaction() ? (Int)PLAYERTEMPLATE_RANDOM : pick );
+			if (pick == PLAYERTEMPLATE_OBSERVER)
 			{
 				slot->setColor( -1 );
 				slot->setStartPos( -1 );

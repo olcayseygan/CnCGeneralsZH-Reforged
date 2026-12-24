@@ -31,6 +31,7 @@
 #define _FACTIONPICKER_H_
 
 #include "Lib/BaseType.h"
+#include "GameNetwork/GameInfo.h"
 
 class GameWindow;
 
@@ -49,9 +50,9 @@ void FactionPickerOpenOnStart( Bool custom, const char *side );
 Bool FactionPickerIsDue( void );
 
 /// a side's tick box is ticked while every army of the side (its bits) is in the pool
-Bool FactionPickerSideTicked( UnsignedInt pool, UnsignedInt side );
+Bool FactionPickerSideTicked( const RandomPool &pool, const RandomPool &side );
 /// a click on a side's tick box: the whole side in, or out when it was all in already
-UnsignedInt FactionPickerToggleSide( UnsignedInt pool, UnsignedInt side );
+RandomPool FactionPickerToggleSide( const RandomPool &pool, const RandomPool &side );
 /// the army list's bar, in pixels: where the thumb stands below the track's top at a scroll
 Int FactionPickerThumbTop( Int scroll, Int scrollMax, Int track, Int thumb );
 /// the scroll a thumb held at thumbTop means, reaching both ends of the list however it rounds

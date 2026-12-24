@@ -611,11 +611,7 @@ static void handlePlayerTemplateSelection(int index)
 		{
 			// request the playerTemplate from the host
 			if (AreSlotListUpdatesEnabled())
-			{
-				AsciiString options;
-				options.format("PlayerTemplate=%d", playerTemplate);
-				TheLAN->RequestGameOptions(options, true);
-			}
+				LanRoomAsk("PlayerTemplate", playerTemplate);
 		}
 	}
 }

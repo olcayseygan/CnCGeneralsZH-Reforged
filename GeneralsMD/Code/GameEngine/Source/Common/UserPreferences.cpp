@@ -139,6 +139,9 @@ Bool UserPreferences::load(AsciiString fname)
 		while( fgets( buf, LINE_LEN, fp ) != NULL )
 		{
 			AsciiString line = buf;
+			// a Random pool of every mod's armies, written by their names, is longer than the buffer
+			while( strchr( buf, '\n' ) == NULL && fgets( buf, LINE_LEN, fp ) != NULL )
+				line.concat( buf );
 			line.trim();
 
 			AsciiString key, val;

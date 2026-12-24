@@ -2396,7 +2396,8 @@ Int parseFreeCamera(char *args[], int num)
 	 real template index written into the slot survives untouched and nothing downstream changes.
 	 The name is resolved late, in startAutoSkirmish, because PlayerTemplateStore is an INI subsystem
 	 and none of it exists yet while the command line is being read. The names are the templates'
-	 own: FactionGLA, FactionAmerica, FactionChina and the generals. */
+	 own: FactionGLA, FactionAmerica, FactionChina and the generals. "Random:FactionGLA,FactionChina"
+	 is a Random narrowed to those, as a player ticks it in his room. */
 Int parseSide(char *args[], int num)
 {
 	if (TheWritableGlobalData && num > 2 && args[1] && args[2])

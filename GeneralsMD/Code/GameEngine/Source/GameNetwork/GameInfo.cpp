@@ -75,12 +75,69 @@ GameInfo *TheGameInfo = NULL;
 
 // Random pools ------------------------------------
 
-static const UnsignedInt RANDOM_POOL_MASK = ( 1u << RANDOM_POOL_BITS ) - 1;
+static const RandomPool NUMBERED_POOL( ( 1u << RANDOM_POOL_NUMBER_BITS ) - 1 );
+static const char POOL_SLOT_FIELD_PREFIX = 'P';
+static const char HEX_DIGITS[] = "0123456789ABCDEF";
+static const Int HEX_DIGIT_BITS = 4;
+
+static AsciiString poolText( const RandomPool &pool )
+{
+	AsciiString text;
+	text.concat( POOL_SLOT_FIELD_PREFIX );
+	const RandomPool lowDigit( ( 1u << HEX_DIGIT_BITS ) - 1 );
+	for( Int shift = RANDOM_POOL_BITS - HEX_DIGIT_BITS; shift >= 0; shift -= HEX_DIGIT_BITS )
+	{
+		const UnsignedInt digit = (UnsignedInt)( pool >> shift & lowDigit ).to_ulong();
+		if( digit != 0 || text.getLength() > 1 )
+			text.concat( HEX_DIGITS[ digit ] );
+	}
+	return text;
+}
+
+/// FALSE for text that is no pool's
+static Bool poolFromText( const AsciiString &text, RandomPool *pool )
+{
+	if( text.getCharAt( 0 ) != POOL_SLOT_FIELD_PREFIX || text.getLength() - 1 > RANDOM_POOL_BITS / HEX_DIGIT_BITS )
+		return FALSE;
+	pool->reset();
+	for( const char *at = text.str() + 1; *at; ++at )
+	{
+		const char *digit = strchr( HEX_DIGITS, *at );
+		if( digit == NULL )
+			return FALSE;
+		*pool = *pool << HEX_DIGIT_BITS | RandomPool( digit - HEX_DIGITS );
+	}
+	return pool->any();
+}
+
+static Int poolPick( const RandomPool &pool )
+{
+	if( ( pool & ~NUMBERED_POOL ).none() )
+		return PLAYERTEMPLATE_RANDOM_POOL - (Int)pool.to_ulong();
+	return PLAYERTEMPLATE_KEYED_POOL - (Int)NAMEKEY( poolText( pool ) );
+}
+
+/// FALSE for a pick that is no pool's, another process's key among them
+static Bool poolOfPick( Int pick, RandomPool *pool )
+{
+	if( pick >= PLAYERTEMPLATE_RANDOM_POOL )
+		return FALSE;
+	if( pick > PLAYERTEMPLATE_KEYED_POOL )
+	{
+		*pool = RandomPool( PLAYERTEMPLATE_RANDOM_POOL - pick );
+		return TRUE;
+	}
+	// any name of the game's may stand behind a stray key, so the pool has to lead back to it
+	return poolFromText( KEYNAME( (NameKeyType)( PLAYERTEMPLATE_KEYED_POOL - pick ) ), pool ) && poolPick( *pool ) == pick;
+}
 
 Bool IsValidPlayerTemplatePick( Int pick )
 {
 	if( pick < PLAYERTEMPLATE_RANDOM_POOL )
-		return pick >= PLAYERTEMPLATE_RANDOM_POOL - (Int)RANDOM_POOL_MASK;
+	{
+		RandomPool pool;
+		return poolOfPick( pick, &pool );
+	}
 	if( pick < PLAYERTEMPLATE_MIN || pick >= ThePlayerTemplateStore->getPlayerTemplateCount() )
 		return FALSE;
 	// a seat's army has a command center to start from: the civilians (number 0) and the observer's own
@@ -88,19 +145,17 @@ Bool IsValidPlayerTemplatePick( Int pick )
 	return pick < 0 || !ThePlayerTemplateStore->getNthPlayerTemplate( pick )->getStartingBuilding().isEmpty();
 }
 
-Int EncodeRandomPool( UnsignedInt mask )
+Int EncodeRandomPool( const RandomPool &pool )
 {
-	mask &= RANDOM_POOL_MASK;
-	if( mask == 0 || mask == GetDefaultRandomPool() )
+	if( pool.none() || pool == GetDefaultRandomPool() )
 		return PLAYERTEMPLATE_RANDOM;
-	return PLAYERTEMPLATE_RANDOM_POOL - (Int)mask;
+	return poolPick( pool );
 }
 
-UnsignedInt DecodeRandomPool( Int pick )
+RandomPool DecodeRandomPool( Int pick )
 {
-	if( pick < PLAYERTEMPLATE_RANDOM_POOL )
-		return (UnsignedInt)( PLAYERTEMPLATE_RANDOM_POOL - pick );
-	return GetDefaultRandomPool();
+	RandomPool pool;
+	return poolOfPick( pick, &pool ) ? pool : GetDefaultRandomPool();
 }
 
 void GetRandomPoolCandidates( std::vector<Int> &candidates )
@@ -119,26 +174,31 @@ void GetRandomPoolCandidates( std::vector<Int> &candidates )
 	}
 }
 
-UnsignedInt GetDefaultRandomPool( void )
+Int RandomPoolBit( Int playerTemplate )
 {
 	std::vector<Int> candidates;
 	GetRandomPoolCandidates( candidates );
-	UnsignedInt mask = 0;
+	const size_t bit = std::find( candidates.begin(), candidates.end(), playerTemplate ) - candidates.begin();
+	return bit < candidates.size() && bit < RANDOM_POOL_BITS ? (Int)bit : -1;
+}
+
+RandomPool GetDefaultRandomPool( void )
+{
+	std::vector<Int> candidates;
+	GetRandomPoolCandidates( candidates );
+	RandomPool pool;
 	for( size_t n = 0; n < candidates.size() && n < RANDOM_POOL_BITS; ++n )
-	{
-		if( !ThePlayerTemplateStore->getNthPlayerTemplate( candidates[ n ] )->isRandomExcluded() )
-			mask |= 1u << n;
-	}
-	return mask;
+		pool[ n ] = !ThePlayerTemplateStore->getNthPlayerTemplate( candidates[ n ] )->isRandomExcluded();
+	return pool;
 }
 
 void GetRandomDraw( Int pick, Bool oldFactionsOnly, std::vector<Int> &draw )
 {
 	std::vector<Int> candidates;
 	GetRandomPoolCandidates( candidates );
-	const UnsignedInt mask = pick < PLAYERTEMPLATE_RANDOM_POOL ? DecodeRandomPool( pick ) : 0;
+	const RandomPool pool = pick < PLAYERTEMPLATE_RANDOM_POOL ? DecodeRandomPool( pick ) : RandomPool();
 	draw.clear();
-	for( Int pass = mask ? 0 : 1; pass < 2 && draw.empty(); ++pass )
+	for( Int pass = pool.any() ? 0 : 1; pass < 2 && draw.empty(); ++pass )
 	{
 		for( size_t n = 0; n < candidates.size(); ++n )
 		{
@@ -146,7 +206,7 @@ void GetRandomDraw( Int pick, Bool oldFactionsOnly, std::vector<Int> &draw )
 			if( oldFactionsOnly && !pt->isOldFaction() )
 				continue;
 			// pass 0 is the player's pool, pass 1 plain Random: every candidate but a mod's
-			const Bool inPool = pass == 1 ? !pt->isRandomExcluded() : ( n < RANDOM_POOL_BITS && ( mask & ( 1u << n ) ) != 0 );
+			const Bool inPool = pass == 1 ? !pt->isRandomExcluded() : ( n < RANDOM_POOL_BITS && pool[ n ] );
 			if( inPool )
 				draw.push_back( candidates[ n ] );
 		}
@@ -154,7 +214,6 @@ void GetRandomDraw( Int pick, Bool oldFactionsOnly, std::vector<Int> &draw )
 }
 
 static const char *const POOL_PREFERENCE_PREFIX = "Random:";
-static const char POOL_SLOT_FIELD_PREFIX = 'P';
 
 AsciiString PlayerTemplatePreference( Int pick )
 {
@@ -166,11 +225,11 @@ AsciiString PlayerTemplatePreference( Int pick )
 	}
 	std::vector<Int> candidates;
 	GetRandomPoolCandidates( candidates );
-	const UnsignedInt mask = DecodeRandomPool( pick );
+	const RandomPool pool = DecodeRandomPool( pick );
 	text = POOL_PREFERENCE_PREFIX;
 	for( size_t n = 0; n < candidates.size() && n < RANDOM_POOL_BITS; ++n )
 	{
-		if( ( mask & ( 1u << n ) ) == 0 )
+		if( !pool[ n ] )
 			continue;
 		if( text.getLength() > (Int)strlen( POOL_PREFERENCE_PREFIX ) )
 			text.concat( ',' );
@@ -191,25 +250,24 @@ Int PlayerTemplateFromPreference( const AsciiString &text )
 	GetRandomPoolCandidates( candidates );
 	AsciiString names( text.str() + strlen( POOL_PREFERENCE_PREFIX ) );
 	AsciiString name;
-	UnsignedInt mask = 0;
+	RandomPool pool;
 	while( names.nextToken( &name, "," ) )
 	{
 		for( size_t n = 0; n < candidates.size() && n < RANDOM_POOL_BITS; ++n )
 		{
 			if( ThePlayerTemplateStore->getNthPlayerTemplate( candidates[ n ] )->getName() == name )
-				mask |= 1u << n;
+				pool.set( n );
 		}
 	}
-	return EncodeRandomPool( mask );
+	return EncodeRandomPool( pool );
 }
 
 AsciiString PlayerTemplateSlotField( Int pick )
 {
-	AsciiString field;
 	if( pick < PLAYERTEMPLATE_RANDOM_POOL )
-		field.format( "%c%X", POOL_SLOT_FIELD_PREFIX, DecodeRandomPool( pick ) );
-	else
-		field.format( "%d", pick );
+		return poolText( DecodeRandomPool( pick ) );
+	AsciiString field;
+	field.format( "%d", pick );
 	return field;
 }
 
@@ -217,9 +275,23 @@ Int PlayerTemplateFromSlotField( const AsciiString &field )
 {
 	if( field.getCharAt( 0 ) != POOL_SLOT_FIELD_PREFIX )
 		return atoi( field.str() );
-	const UnsignedInt mask = (UnsignedInt)strtoul( field.str() + 1, NULL, 16 );
-	// a mask too wide to be a pool reads as a pick IsValidPlayerTemplatePick refuses
-	return mask <= RANDOM_POOL_MASK ? PLAYERTEMPLATE_RANDOM_POOL - (Int)mask : PLAYERTEMPLATE_MIN - 1;
+	RandomPool pool;
+	// text that is no pool's reads as a pick IsValidPlayerTemplatePick refuses
+	return poolFromText( field, &pool ) ? poolPick( pool ) : PLAYERTEMPLATE_MIN - 1;
+}
+
+/// a slot's army in a save, where a keyed pool's number would mean nothing to the process that loads it
+static void xferPlayerTemplate( Xfer *xfer, XferVersion version, Int *pick )
+{
+	const XferVersion FIRST_WITH_TEXT = 27;
+	if( version < FIRST_WITH_TEXT )
+	{
+		xfer->xferInt( pick );
+		return;
+	}
+	AsciiString field = PlayerTemplateSlotField( *pick );
+	xfer->xferAsciiString( &field );
+	*pick = PlayerTemplateFromSlotField( field );
 }
 
 // GameSlot ----------------------------------------
@@ -2586,7 +2658,7 @@ void SkirmishGameInfo::crc( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 void SkirmishGameInfo::xfer( Xfer *xfer )
 {
-	const XferVersion currentVersion = 26;	// 26 m_fearlessAI, 25 m_aiSurrender, 24 m_deathmatchTarget and m_deathmatchMinutes, 23 m_kothTarget and m_kothMinutes, 22 m_extremeAI, 21 m_unitLimit as Int (0 off, 1 auto, >1 fixed cap), 20 m_aodLevel, 19 m_supplyRegrow, 18 m_directStrikeMixed; 5 adds m_peaceTime, 6 m_unitLimit, 7 m_proRules, 8 m_incomeSharing, 9 m_techRespawn, 10 m_supplyPileLimit, 11 each slot's AI personality, 12 each slot's handicap, 13 a 64-bit preorder mask, 14 each slot's AI rating, 15 that rating's "none" as AI_RATING_NONE instead of -1, 16 that rating on Elo, 17 m_dayNight
+	const XferVersion currentVersion = 27;	// 27 each slot's army as its slot field, 26 m_fearlessAI, 25 m_aiSurrender, 24 m_deathmatchTarget and m_deathmatchMinutes, 23 m_kothTarget and m_kothMinutes, 22 m_extremeAI, 21 m_unitLimit as Int (0 off, 1 auto, >1 fixed cap), 20 m_aodLevel, 19 m_supplyRegrow, 18 m_directStrikeMixed; 5 adds m_peaceTime, 6 m_unitLimit, 7 m_proRules, 8 m_incomeSharing, 9 m_techRespawn, 10 m_supplyPileLimit, 11 each slot's AI personality, 12 each slot's handicap, 13 a 64-bit preorder mask, 14 each slot's AI rating, 15 that rating's "none" as AI_RATING_NONE instead of -1, 16 that rating on Elo, 17 m_dayNight
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -2650,7 +2722,7 @@ void SkirmishGameInfo::xfer( Xfer *xfer )
 		xfer->xferInt(&startPos);
 
 		Int playerTemplate=m_slot[slot]->getPlayerTemplate();
-		xfer->xferInt(&playerTemplate);
+		xferPlayerTemplate(xfer, version, &playerTemplate);
 
 		Int teamNumber=m_slot[slot]->getTeamNumber();
 		xfer->xferInt(&teamNumber);
@@ -2662,7 +2734,7 @@ void SkirmishGameInfo::xfer( Xfer *xfer )
 		xfer->xferInt(&origStartPos);
 
  		Int origPlayerTemplate=m_slot[slot]->getOriginalPlayerTemplate();
-		xfer->xferInt(&origPlayerTemplate);
+		xferPlayerTemplate(xfer, version, &origPlayerTemplate);
 
 		Int persona = m_slot[slot]->getAIPersonality();
 		if (version >= 11)

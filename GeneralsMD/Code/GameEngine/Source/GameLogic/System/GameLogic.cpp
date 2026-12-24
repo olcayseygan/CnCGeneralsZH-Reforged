@@ -984,7 +984,7 @@ static void populateRandomSideAndColor( GameInfo *game )
 		// keep out (RandomExcluded), a pool from the templates the player ticked; both lists come from
 		// the INI and the slot string, the same on every machine
 		Int playerTemplateIdx = slot->getPlayerTemplate();
-		DEBUG_LOG(("Player %d has playerTemplate index %d\n", i, playerTemplateIdx));
+		DEBUG_LOG(("Player %d has playerTemplate %s\n", i, PlayerTemplateSlotField(playerTemplateIdx).str()));
 		if (IsRandomPlayerTemplate(playerTemplateIdx))
 		{
 			std::vector<Int> draw;

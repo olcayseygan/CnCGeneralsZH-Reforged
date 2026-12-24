@@ -35,7 +35,7 @@
 //
 // In touch mode the screen is a sheet over the whole safe area instead (TouchBox::Sheet, "the touch
 // sheet" below): BACK and the title in its bar, the armies as picture tiles filling its body, and one
-// tap picks.
+// tap picks.  With mods loaded their names stand down its left side and the tiles are the open one's.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
@@ -122,9 +122,15 @@ struct PickerGroup
 	UnicodeString name;
 	IRegion2D tickBox;		///< Custom Selection's box for the whole side
 	IRegion2D keyBox;			///< RANDOM <SIDE>: that side alone in the draw
-	UnsignedInt mask;			///< the side's pool bits, 0 for Observer
+	RandomPool mask;			///< the side's pool bits, none for Observer
 	Int top, bottom;			///< its row on the board
 	std::vector<Int> cells;
+};
+
+struct PickerModTab
+{
+	Int mod;							///< its index, -1 for the game's own armies
+	IRegion2D box;
 };
 
 }	// namespace
@@ -138,9 +144,14 @@ static GameWindow *s_combo = NULL;
 static GameWindow *s_oldFocus = NULL;
 static std::vector<PickerCell> s_cells;
 static std::vector<PickerGroup> s_groups;
+static std::vector<PickerModTab> s_modTabs;	///< the touch sheet's, one a mod the box lists armies of
+static Int s_openMod = -1;				///< whose armies the touch sheet shows
+static std::vector< const Image * > s_randomFaces;	///< the touch sheet's Random: a face a side it draws from
+static Int s_seatPick = PLAYERTEMPLATE_RANDOM;	///< the box's pick when the screen opened
 static Int s_focus = -1;					///< a cell, or -1 for Random
 static Bool s_custom = FALSE;
-static UnsignedInt s_mask = 0;
+static RandomPool s_mask;
+static RandomPool s_listed;				///< the armies the box lists; a template it hides keeps a bit nobody can untick
 static Int s_lastPressCell = -1;
 static UnsignedInt s_lastPressTime = 0;
 static Bool s_pressedHere = FALSE;		///< the left press that this release ends came to the screen
@@ -306,7 +317,7 @@ static UnicodeString sentence( const UnicodeString &words )
 
 static Bool isTicked( const PickerCell &cell )
 {
-	return cell.poolBit >= 0 && ( s_mask & ( 1u << cell.poolBit ) ) != 0;
+	return cell.poolBit >= 0 && s_mask[ cell.poolBit ];
 }
 
 static Int tickedCount( void )
@@ -325,18 +336,6 @@ static Bool isDrawn( const PickerCell &cell )
 	return cell.poolBit >= 0;
 }
 
-/// the pool bits of the armies the box lists; a template it hides keeps a bit nobody can untick
-static UnsignedInt listedMask( void )
-{
-	UnsignedInt mask = 0;
-	for( size_t each = 0; each < s_cells.size(); each++ )
-	{
-		if( s_cells[ each ].poolBit >= 0 )
-			mask |= 1u << s_cells[ each ].poolBit;
-	}
-	return mask;
-}
-
 static Int cellAt( Int x, Int y )
 {
 	for( size_t each = 0; each < s_cells.size(); each++ )
@@ -352,10 +351,10 @@ static Int poolSide( void )
 {
 	if( !s_custom )
 		return -1;
-	const UnsignedInt pool = s_mask & listedMask();
+	const RandomPool pool = s_mask & s_listed;
 	for( size_t group = 0; group < s_groups.size(); group++ )
 	{
-		if( s_groups[ group ].mask != 0 && s_groups[ group ].mask == pool )
+		if( s_groups[ group ].mask.any() && s_groups[ group ].mask == pool )
 			return (Int)group;
 	}
 	return -1;
@@ -367,7 +366,7 @@ static Int sideAt( Int x, Int y, Bool tickBox )
 	for( size_t group = 0; group < s_groups.size(); group++ )
 	{
 		const PickerGroup &g = s_groups[ group ];
-		if( g.mask != 0 && isInside( tickBox ? g.tickBox : g.keyBox, x, y ) )
+		if( g.mask.any() && isInside( tickBox ? g.tickBox : g.keyBox, x, y ) )
 			return (Int)group;
 	}
 	return -1;
@@ -387,37 +386,41 @@ static Bool hasSideKey( const PickerGroup &g )
 	return drawable > 1;
 }
 
-/// "ShockWave - USA": EA's own word for a country where there is one, the mod's BaseSide as written otherwise
-static UnicodeString modGroupName( Int mod, const AsciiString &baseSide )
+/// a mod's country: EA's own word where there is one, the mod's BaseSide as written otherwise
+static UnicodeString countryName( const AsciiString &baseSide )
 {
-	WideChar modName[ 128 ];
-	WideCharFromUtf8( TheGlobalData->m_modNames[ mod ].str(), modName, ARRAY_SIZE( modName ) );
-	UnicodeString name( modName );
-	name.concat( u" - " );
 	AsciiString label;
 	label.format( "SIDE:%s", baseSide == "USA" ? "America" : baseSide.str() );
 	Bool exists = FALSE;
 	const UnicodeString country = TheGameText->fetch( label, &exists );
 	if( exists )
-	{
-		name.concat( country );
-		return name;
-	}
+		return country;
 	UnicodeString written;
 	written.translate( baseSide );
-	name.concat( written );
+	return written;
+}
+
+/// "ShockWave - USA", for a screen that shows every mod at once
+static UnicodeString modGroupName( Int mod, const AsciiString &baseSide )
+{
+	UnicodeString name = RoomModName( mod );
+	name.concat( u" - " );
+	name.concat( countryName( baseSide ) );
 	return name;
 }
+
+static Bool touchSheet( void ) { return TouchUI_enabled(); }
 
 //-------------------------------------------------------------------------------------------------
 /** The armies in the box, each under the first army of its side: a general's Side begins with his
 	* side's ("AmericaLaserGeneral" under "America").  A mod's armies carry retail's side names and list
-	* their generals in any order, so they go by mod and BaseSide: one row a country of the mod. */
+	* their generals in any order, so they go by mod and BaseSide: one row a country of the mod.  The
+	* touch sheet takes the open mod's alone. */
 static void buildCells( void )
 {
-	std::vector<Int> candidates;
-	GetRandomPoolCandidates( candidates );
-
+	s_cells.clear();
+	s_groups.clear();
+	s_listed.reset();
 	GameWindow *listBox = GadgetComboBoxGetListBox( s_combo );
 	for( Int line = 0; line < GadgetComboBoxGetLength( s_combo ); line++ )
 	{
@@ -447,11 +450,13 @@ static void buildCells( void )
 			side = pt->getSide();
 			baseSide = pt->getBaseSide();
 			mod = pt->getModIndex();
-			for( size_t n = 0; n < candidates.size() && n < RANDOM_POOL_BITS; n++ )
-			{
-				if( candidates[ n ] == pick )
-					cell.poolBit = (Int)n;
-			}
+			cell.poolBit = RandomPoolBit( pick );
+			if( cell.poolBit >= 0 )
+				s_listed.set( cell.poolBit );
+			if( touchSheet() && mod != s_openMod )
+				continue;
+			if( touchSheet() )
+				cell.name = RoomArmyOwnName( pick );
 			// a retail general has the challenge screen's pictures of him; a plain side its general's
 			// face (UIStyle::factionPortrait), anything else its Command Center
 			const GeneralPersona *persona = TheChallengeGenerals->getGeneralByTemplateName( pt->getName() );
@@ -477,14 +482,13 @@ static void buildCells( void )
 			lead.leadSide = side;
 			lead.baseSide = baseSide;
 			lead.mod = mod;
-			lead.name = mod >= 0 ? modGroupName( mod, baseSide ) : cell.name;
-			lead.mask = 0;
+			lead.name = mod < 0 ? cell.name : touchSheet() ? countryName( baseSide ) : modGroupName( mod, baseSide );
 			lead.top = lead.bottom = 0;
 			lead.tickBox = lead.keyBox = cell.box;
 			s_groups.push_back( lead );
 		}
 		if( cell.poolBit >= 0 )
-			s_groups[ group ].mask |= 1u << cell.poolBit;
+			s_groups[ group ].mask.set( cell.poolBit );
 		s_groups[ group ].cells.push_back( (Int)s_cells.size() );
 		s_cells.push_back( cell );
 	}
@@ -653,7 +657,7 @@ static void drawGroupHead( Int group, const ICoord2D &mouse )
 {
 	const PickerGroup &g = s_groups[ group ];
 	const Int key = TEXT_GROUPS + GROUP_TEXTS * min( group, 7 );
-	const Bool observer = g.mask == 0;
+	const Bool observer = g.mask.none();
 	Int x = LEFT;
 	if( s_custom && !observer )
 	{
@@ -965,18 +969,57 @@ static void drawKey( Int key, const IRegion2D &box, const UnicodeString &words, 
 // The touch sheet (docs/plans/ANDROID-TOUCH-MENUS.md, the owner's 2026-12-04 rule that an opened
 // panel fills the safe area): one row a side, its Random of that side first, then its armies; the
 // lone armies (the Observer) share a last row after Random.  Every tile is a picture with
-// its name on it, the tiles of a row share its width, the rows the body's height.  No tabs, no
-// tooltip, no key hints: a tap on a tile is the pick, and the Custom Selection pool stays the desktop's.
+// its name on it, the tiles of a row share its width, the rows the body's height.  With mods loaded
+// the rows are one mod's, and the mods' names stand down the left side.  No tooltip, no key hints: a
+// tap on a tile is the pick, and the Custom Selection pool stays the desktop's.
 //-------------------------------------------------------------------------------------------------
-static const Int TOUCH_NONE = -1, TOUCH_BACK = -2, TOUCH_RANDOM = -3, TOUCH_SIDE = -10;
+static const Int TOUCH_NONE = -1, TOUCH_BACK = -2, TOUCH_RANDOM = -3, TOUCH_SIDE = -10, TOUCH_MOD = -100;
 static IRegion2D s_randomBox;					///< the touch sheet's Random
 static Int s_touchPress = TOUCH_NONE;	///< the tile a finger went down on
 
-static Bool touchSheet( void ) { return TouchUI_enabled(); }
+/// width as drawn (the text's extents), the measure fitText abbreviates by, so a line the wrap kept whole
+/// is never abbreviated after it
+static Int measureDrawn( const UnicodeString &words, void *font )
+{
+	if( s_measure == NULL )
+		s_measure = TheDisplayStringManager->newDisplayString();
+	if( s_measure->getFont() != (GameFont *)font )
+		s_measure->setFont( (GameFont *)font );
+	s_measure->setText( words );
+	Int w = 0, h = 0;
+	s_measure->getSize( &w, &h );
+	return w;
+}
+
+static const Real MOD_TAB_PAD_DP = 12.0f;
+static const Real MOD_TAB_WIDEST_DP = 200.0f;
+
+/** The mods' tabs down the sheet's left side, none for a game without mods; what they leave of its body.
+	* ponytail: past seven of them one is lower than TOUCH_TARGET_DP, eight mods' 36 dp; a list that scrolls when a phone loads more */
+static IRegion2D layoutModTabs( const TouchBox::Sheet &s )
+{
+	IRegion2D rest = s.body;
+	const Int count = (Int)s_modTabs.size();
+	if( count < 2 )
+		return rest;
+	Int widest = 0;
+	for( Int tab = 0; tab < count; tab++ )
+		widest = max( widest, measureDrawn( UIStyle::capitals( RoomModName( s_modTabs[ tab ].mod ) ), TouchBox::label() ) );
+	const Int width = min( widest + 2 * TouchBox::dp( MOD_TAB_PAD_DP ), TouchBox::dp( MOD_TAB_WIDEST_DP ) );
+	const Int height = min( TouchUI_target(), ( boxHeight( s.body ) + s.gap ) / count - s.gap );
+	for( Int tab = 0; tab < count; tab++ )
+	{
+		const Int top = s.body.lo.y + tab * ( height + s.gap );
+		s_modTabs[ tab ].box = MenuBox::region( s.body.lo.x, top, s.body.lo.x + width, top + height );
+	}
+	rest.lo.x += width + s.gap;
+	return rest;
+}
 
 static void layoutTouch( void )
 {
 	const TouchBox::Sheet s = TouchBox::sheet( FALSE );
+	const IRegion2D body = layoutModTabs( s );
 	std::vector< std::vector< Int > > rows;
 	std::vector< Int > lone;
 	lone.push_back( TOUCH_RANDOM );
@@ -997,15 +1040,15 @@ static void layoutTouch( void )
 	rows.push_back( lone );
 
 	const Int count = (Int)rows.size();
-	const Int rowHeight = ( boxHeight( s.body ) - ( count - 1 ) * s.gap ) / count;
+	const Int rowHeight = ( boxHeight( body ) - ( count - 1 ) * s.gap ) / count;
 	for( Int r = 0; r < count; r++ )
 	{
 		const Int across = (Int)rows[ r ].size();
-		const Int width = ( boxWidth( s.body ) - ( across - 1 ) * s.gap ) / across;
-		const Int top = s.body.lo.y + r * ( rowHeight + s.gap );
+		const Int width = ( boxWidth( body ) - ( across - 1 ) * s.gap ) / across;
+		const Int top = body.lo.y + r * ( rowHeight + s.gap );
 		for( Int k = 0; k < across; k++ )
 		{
-			const Int left = s.body.lo.x + k * ( width + s.gap );
+			const Int left = body.lo.x + k * ( width + s.gap );
 			const IRegion2D box = MenuBox::region( left, top, left + width, top + rowHeight );
 			const Int item = rows[ r ][ k ];
 			if( item == TOUCH_RANDOM )
@@ -1018,13 +1061,19 @@ static void layoutTouch( void )
 	}
 }
 
-/// the tile under a screen point: BACK, Random, a side's Random (TOUCH_SIDE - its group), an army, or none
+/// the tile under a screen point: BACK, Random, a mod's tab (TOUCH_MOD - its place), a side's Random
+/// (TOUCH_SIDE - its group), an army, or none
 static Int touchItemAt( Int x, Int y )
 {
 	if( TouchBox::holds( TouchBox::sheet( FALSE ).back, x, y ) )
 		return TOUCH_BACK;
 	if( isInside( s_randomBox, x, y ) )
 		return TOUCH_RANDOM;
+	for( size_t tab = 0; tab < s_modTabs.size(); tab++ )
+	{
+		if( isInside( s_modTabs[ tab ].box, x, y ) )
+			return TOUCH_MOD - (Int)tab;
+	}
 	for( size_t group = 0; group < s_groups.size(); group++ )
 	{
 		if( s_groups[ group ].cells.size() > 1 && hasSideKey( s_groups[ group ] ) && isInside( s_groups[ group ].keyBox, x, y ) )
@@ -1053,20 +1102,6 @@ static Int touchNameLeft( const IRegion2D &r )
 	return ( touchNameBeside( r ) ? r.lo.x + touchPictureWidth( r ) : r.lo.x ) + TouchBox::dp( 12.0f );
 }
 static Int touchNameWidest( const IRegion2D &r ) { return r.hi.x - TouchBox::dp( 12.0f ) - touchNameLeft( r ); }
-
-/// width as drawn (the text's extents), the measure fitText abbreviates by, so a line the wrap kept whole
-/// is never abbreviated after it
-static Int measureDrawn( const UnicodeString &words, void *font )
-{
-	if( s_measure == NULL )
-		s_measure = TheDisplayStringManager->newDisplayString();
-	if( s_measure->getFont() != (GameFont *)font )
-		s_measure->setFont( (GameFont *)font );
-	s_measure->setText( words );
-	Int w = 0, h = 0;
-	s_measure->getSize( &w, &h );
-	return w;
-}
 
 /** a tile's name broken at spaces to its width in font (wrapLines appends, so lines starts empty).
 	* split: a name that would sit on one line breaks before its last word all the same ("China Tank /
@@ -1161,6 +1196,21 @@ static const Image *tilePicture( const PickerCell &cell )
 	return cell.portrait ? cell.portrait : cell.icon;
 }
 
+static void drawModTabs( Int held )
+{
+	const Int FIRST_TEXT = TEXT_DETAIL + 2;		// after Random's two lines
+	const Int tabs = s_modTabs.size() < 2 ? 0 : (Int)s_modTabs.size();
+	for( Int tab = 0; tab < tabs; tab++ )
+	{
+		const PickerModTab &each = s_modTabs[ tab ];
+		const Bool open = each.mod == s_openMod;
+		UIStyle::menuTab( each.box, NULL, open, held == TOUCH_MOD - tab );
+		const UnicodeString name = UIStyle::fitText( UIStyle::capitals( RoomModName( each.mod ) ), TouchBox::label(),
+			boxWidth( each.box ) - 2 * TouchBox::dp( MOD_TAB_PAD_DP ) );
+		drawIn( FIRST_TEXT + tab, name, TouchBox::label(), each.box, open ? UIStyle::ACTIVE : UIStyle::INK, TRUE );
+	}
+}
+
 static void drawTouch( void )
 {
 	const TouchBox::Sheet s = TouchBox::sheet( FALSE );
@@ -1169,6 +1219,7 @@ static void drawTouch( void )
 	GameFont *titleFont = TouchUI_font( TOUCH_TEXT_TITLE_DP, TRUE );
 	const UnicodeString title = UIStyle::fitText( UIStyle::capitals( TheGameText->fetch( "GUI:FactionPickTitle" ) ), titleFont, boxWidth( s.title ) );
 	TouchBox::drawSheet( s, text( TEXT_TITLE, title, titleFont ), held == TOUCH_BACK ? UIStyle::KEY_PRESSED : UIStyle::KEY_NORMAL, FALSE );
+	drawModTabs( held );
 
 	// one size for every tile's name: body when every name sits whole on two lines, else the small size
 	const UnicodeString randomName = TheGameText->fetch( "GUI:Random" );
@@ -1197,14 +1248,8 @@ static void drawTouch( void )
 		split = lines.size() > 1;
 	}
 
-	// Random: a strip of every side a plain Random draws from
 	std::vector< const Image * > images;
-	for( size_t group = 0; group < s_groups.size(); group++ )
-	{
-		if( hasSideKey( s_groups[ group ] ) )
-			images.push_back( tilePicture( s_cells[ s_groups[ group ].cells[ 0 ] ] ) );
-	}
-	drawTouchTile( s_randomBox, images, randomName, TEXT_DETAIL, s_focus < 0 && !s_custom, held == TOUCH_RANDOM, font, split );
+	drawTouchTile( s_randomBox, s_randomFaces, randomName, TEXT_DETAIL, s_focus < 0 && !s_custom, held == TOUCH_RANDOM, font, split );
 
 	// a side's Random: a strip of its armies
 	const Int pool = poolSide();
@@ -1377,7 +1422,7 @@ static void confirm( void )
 {
 	if( !canConfirm() )
 		return;
-	const Int pick = s_focus >= 0 ? s_cells[ s_focus ].pick : ( s_custom ? EncodeRandomPool( s_mask & listedMask() ) : (Int)PLAYERTEMPLATE_RANDOM );
+	const Int pick = s_focus >= 0 ? s_cells[ s_focus ].pick : ( s_custom ? EncodeRandomPool( s_mask & s_listed ) : (Int)PLAYERTEMPLATE_RANDOM );
 	AsciiString pickedName;
 	if( s_focus >= 0 )
 		pickedName.translate( s_cells[ s_focus ].name );
@@ -1410,13 +1455,67 @@ static void narrowToSide( Int side )
 	s_mask = s_groups[ side ].mask;
 }
 
-/// a tap on a touch tile: BACK closes, any other is the pick and closes the sheet with it
+/// the armies the screen lists as they stand on it, the seat's own lit
+static void listArmies( void )
+{
+	buildCells();
+	s_focus = -1;
+	for( size_t each = 0; each < s_cells.size(); each++ )
+	{
+		if( s_cells[ each ].pick == s_seatPick )
+			s_focus = (Int)each;
+	}
+	if( touchSheet() )
+		layoutTouch();
+	else
+		layout();
+}
+
+/// the touch sheet opens on the mod of the seat's army, or of the first one its Random may be
+static void openModTabs( void )
+{
+	s_modTabs.clear();
+	for( Int line = 0; line < GadgetComboBoxGetLength( s_combo ); line++ )
+	{
+		const Int pick = (Int)(intptr_t)GadgetComboBoxGetItemData( s_combo, line );
+		if( pick < 0 )
+			continue;		// Random and the Observer are no mod's
+		PickerModTab tab = {};
+		tab.mod = ThePlayerTemplateStore->getNthPlayerTemplate( pick )->getModIndex();
+		if( s_modTabs.empty() || s_modTabs.back().mod != tab.mod )
+			s_modTabs.push_back( tab );
+	}
+
+	// a plain Random is never a mod's army, so its picture is made of the game's own whichever tab is open
+	s_openMod = -1;
+	buildCells();
+	s_randomFaces.clear();
+	for( size_t group = 0; group < s_groups.size(); group++ )
+	{
+		if( hasSideKey( s_groups[ group ] ) )
+			s_randomFaces.push_back( tilePicture( s_cells[ s_groups[ group ].cells[ 0 ] ] ) );
+	}
+
+	std::vector<Int> armies( 1, s_seatPick );
+	if( s_seatPick < 0 )
+		GetRandomDraw( s_seatPick, FALSE, armies );
+	if( !armies.empty() )
+		s_openMod = ThePlayerTemplateStore->getNthPlayerTemplate( armies.front() )->getModIndex();
+}
+
+/// a tap on a touch tile: BACK closes, a mod's tab opens it, any other is the pick and closes the sheet with it
 static void touchPick( Int item )
 {
 	click();
 	if( item == TOUCH_BACK )
 	{
 		closePicker( TRUE );
+		return;
+	}
+	if( item <= TOUCH_MOD )
+	{
+		s_openMod = s_modTabs[ TOUCH_MOD - item ].mod;
+		listArmies();
 		return;
 	}
 	s_custom = FALSE;
@@ -1460,7 +1559,7 @@ static void pressAt( Int x, Int y )
 	if( tickedSide >= 0 )
 	{
 		click();
-		s_mask = FactionPickerToggleSide( s_mask & listedMask(), s_groups[ tickedSide ].mask );
+		s_mask = FactionPickerToggleSide( s_mask & s_listed, s_groups[ tickedSide ].mask );
 		return;
 	}
 	const Int keyedSide = sideAt( x, y, FALSE );
@@ -1475,7 +1574,7 @@ static void pressAt( Int x, Int y )
 		return;
 	click();
 	if( s_custom && s_cells[ each ].poolBit >= 0 )
-		s_mask ^= 1u << s_cells[ each ].poolBit;
+		s_mask.flip( s_cells[ each ].poolBit );
 	else
 	{
 		s_custom = FALSE;
@@ -1582,14 +1681,13 @@ static void openPicker( GameWindow *combo )
 	s_roomWasEnabled = BitTest( s_room->winGetStatus(), WIN_STATUS_ENABLED );
 	if( s_roomWasEnabled )
 		s_room->winClearStatus( WIN_STATUS_ENABLED );
-	buildCells();
 
 	// the box's Random line remembers the seat's last pool, so a seat on an army keeps it too
-	Int current = PLAYERTEMPLATE_RANDOM;
+	s_seatPick = PLAYERTEMPLATE_RANDOM;
 	Int line = 0;
 	GadgetComboBoxGetSelectedPos( combo, &line );
 	if( line >= 0 )
-		current = (Int)(intptr_t)GadgetComboBoxGetItemData( combo, line );
+		s_seatPick = (Int)(intptr_t)GadgetComboBoxGetItemData( combo, line );
 	Int random = PLAYERTEMPLATE_RANDOM;
 	for( Int each = 0; each < GadgetComboBoxGetLength( combo ); each++ )
 	{
@@ -1598,20 +1696,13 @@ static void openPicker( GameWindow *combo )
 			random = data;
 	}
 	s_mask = DecodeRandomPool( random );
-	s_custom = current < PLAYERTEMPLATE_RANDOM_POOL;
-	s_focus = -1;
+	s_custom = s_seatPick < PLAYERTEMPLATE_RANDOM_POOL;
 	s_lastPressCell = -1;
 	s_pressedHere = FALSE;
 	s_touchPress = TOUCH_NONE;
-	for( size_t each = 0; each < s_cells.size(); each++ )
-	{
-		if( s_cells[ each ].pick == current )
-			s_focus = (Int)each;
-	}
 	if( touchSheet() )
-		layoutTouch();
-	else
-		layout();
+		openModTabs();
+	listArmies();
 
 	s_window = TheWindowManager->winCreate( NULL, WIN_STATUS_ENABLED | WIN_STATUS_ABOVE, 0, 0,
 		TheDisplay->getWidth(), TheDisplay->getHeight(), pickerSystem );
@@ -1717,12 +1808,12 @@ Bool FactionPickerIsDue( void )
 	return isDue;
 }
 
-Bool FactionPickerSideTicked( UnsignedInt pool, UnsignedInt side )
+Bool FactionPickerSideTicked( const RandomPool &pool, const RandomPool &side )
 {
-	return side != 0 && ( pool & side ) == side;
+	return side.any() && ( pool & side ) == side;
 }
 
-UnsignedInt FactionPickerToggleSide( UnsignedInt pool, UnsignedInt side )
+RandomPool FactionPickerToggleSide( const RandomPool &pool, const RandomPool &side )
 {
 	return FactionPickerSideTicked( pool, side ) ? pool & ~side : pool | side;
 }

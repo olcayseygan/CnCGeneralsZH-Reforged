@@ -27,6 +27,8 @@
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
 #include "GameClient/GUICallbacks.h"
+#include "GameClient/OnlineHead.h"
+#include "GameClient/OnlineRoom.h"
 #include "GameLogic/GameLogic.h"
 #include "GameNetwork/GameSpy/LobbyUtils.h"
 #include "GameNetwork/GameSpy/PeerDefs.h"
@@ -41,6 +43,7 @@
 #include <deque>
 
 static const WideChar *const AGENT_NOTICE = u"Claude (AI) is playing this seat.";
+static const WideChar *const AGENT_SIGNATURE = u"Claude (AI): ";
 static const size_t ROOM_LINES_KEPT = 6;
 
 /// the room's last lines in UTF-8; std::string, since this outlives the engine's allocator
@@ -191,12 +194,22 @@ static void appendRoom( std::string &out, GameSpyStagingRoom *room )
 	out += "}";
 }
 
+/// in the server's chat room, which every online page is but which only the custom games page lists the rooms of
+static Bool isInChatRoom( void )
+{
+	return !isMatchUp() && TheGameSpyInfo != NULL && TheGameSpyInfo->getCurrentGroupRoom() != 0;
+}
+
+static Bool isInLobby( void )
+{
+	return isInChatRoom() && WOLLobbyMenuShowing();
+}
+
 static void appendStatus( std::string &out )
 {
 	GameSpyStagingRoom *room = roomUp();
-	const Bool isInLobby = TheGameSpyInfo != NULL && TheGameSpyInfo->getCurrentGroupRoom() != 0;
 	out += "\"screen\":\"";
-	out += isMatchUp() ? "game" : room != NULL ? "room" : isInLobby ? "lobby" : "shell";
+	out += isMatchUp() ? "game" : room != NULL ? "room" : isInLobby() ? "lobby" : "shell";
 	out += "\"";
 	if (TheGameSpyInfo != NULL)
 		appendText( out, "name", TheGameSpyInfo->getLocalName().str() );
@@ -212,6 +225,8 @@ static void appendStatus( std::string &out )
 	}
 	if (room != NULL)
 		appendRoom( out, room );
+	else if (!WOLLobbyMenuRefusal().isEmpty())
+		appendText( out, "refused", WOLLobbyMenuRefusal() );
 
 	std::string lines;
 	for (std::deque<std::string>::const_iterator line = theRoomLines.begin(); line != theRoomLines.end(); ++line)
@@ -258,6 +273,87 @@ static Bool refuse( std::string *out, const char *why )
 	return FALSE;
 }
 
+static Bool refuse( std::string *out, const UnicodeString &why )
+{
+	*out = "\"error\":";
+	ControlServer_appendJson( *out, why );
+	return FALSE;
+}
+
+/// say <words>: to the match, the room or the lobby, wherever the player is.  The lobby has had no word of the agent, so
+/// there every line says whose it is
+static Bool commandSay( const AsciiString &words, std::string *out )
+{
+	if (words.isEmpty())
+		return refuse( out, "online say <words>" );
+	const UnicodeString line( MultiByteToWideCharSingleLine( words.str() ).c_str() );
+	if (isMatchUp())
+	{
+		if (const char *refused = OnlineAgent_matchRefusal())
+			return refuse( out, refused );
+		if (!IsInGameChatAvailable())
+			return refuse( out, "this match has no chat" );
+		InGameChat_sendLine( line, INGAME_CHAT_EVERYONE, -1 );
+	}
+	else if (roomUp() != NULL)
+		sayInRoom( line );
+	else if (isInChatRoom())
+	{
+		UnicodeString signedLine( AGENT_SIGNATURE );
+		signedLine.concat( line );
+		sayInRoom( signedLine );
+	}
+	else
+		return refuse( out, "not in the online lobby, a room or a match" );
+	*out = "\"sent\":true";
+	return TRUE;
+}
+
+/// a listed game by its id, its name or its host's; 0 for none
+static Int listedGame( const AsciiString &asked )
+{
+	const UnicodeString wanted( MultiByteToWideCharSingleLine( asked.str() ).c_str() );
+	const StagingRoomMap &rooms = *TheGameSpyInfo->getStagingRoomList();
+	for (StagingRoomMap::const_iterator it = rooms.begin(); it != rooms.end(); ++it)
+	{
+		const GameSpyStagingRoom *room = it->second;
+		if (room == NULL)
+			continue;
+		const GameSlot *host = room->getConstSlot( 0 );
+		if (std::to_string( it->first ) == asked.str() || room->getGameName().compareNoCase( wanted ) == 0
+			|| (host != NULL && host->getName().compareNoCase( wanted ) == 0))
+			return it->first;
+	}
+	return 0;
+}
+
+/// host <name> and join <game>: the server's answer shows in the next online status
+static Bool commandEnter( const AsciiString &verb, const AsciiString &words, std::string *out )
+{
+	if (!isInLobby())
+		return refuse( out, "not in the online lobby (online lobby opens it)" );
+	if (words.isEmpty())
+		return refuse( out, verb == "host" ? "online host <name>" : "online join <id, name or host>" );
+	UnicodeString why;
+	if (verb == "host")
+	{
+		if (!WOLLobbyMenuHost( UnicodeString( MultiByteToWideCharSingleLine( words.str() ).c_str() ), &why ))
+			return refuse( out, why );
+		*out = "\"hosting\":true";
+		return TRUE;
+	}
+	const Int game = listedGame( words );
+	GameSpyStagingRoom *room = game ? TheGameSpyInfo->findStagingRoomByID( game ) : NULL;
+	if (room == NULL)
+		return refuse( out, "no such game in the list (online list names them)" );
+	if (const char *refused = OnlineAgent_roomRefusal( *room, FALSE ))
+		return refuse( out, refused );
+	if (!WOLLobbyMenuJoin( game, &why ))
+		return refuse( out, why );
+	*out = "\"joining\":true";
+	return TRUE;
+}
+
 Bool OnlineControl_command( const char *args, std::string *out )
 {
 	AsciiString rest( args );
@@ -272,24 +368,40 @@ Bool OnlineControl_command( const char *args, std::string *out )
 		appendStatus( *out );
 		return TRUE;
 	}
-	const Bool isInRoom = roomUp() != NULL;
-	const Bool isInLobby = !isMatchUp() && TheGameSpyInfo != NULL && TheGameSpyInfo->getCurrentGroupRoom() != 0;
+	if (verb == "say")
+		return commandSay( rest, out );
+	if (isMatchUp())
+		return refuse( out, "a match is running: the lobby is shut until it ends" );
 	if (verb == "list")
 	{
-		if (!isInLobby)
-			return refuse( out, "not in the online lobby" );
+		if (!isInLobby())
+			return refuse( out, "not in the online lobby (online lobby opens it)" );
 		appendGames( *out );
 		return TRUE;
 	}
-	if (verb == "say")
+	if (verb == "lobby")
 	{
-		if (!isInLobby && !isInRoom)
-			return refuse( out, "not in the online lobby or a room (chat all <words> speaks in a match)" );
-		if (rest.isEmpty())
-			return refuse( out, "online say <words>" );
-		sayInRoom( UnicodeString( MultiByteToWideCharSingleLine( rest.str() ).c_str() ) );
-		*out = "\"sent\":true";
+		if (WOLLobbyMenuShowing())
+			return refuse( out, "the lobby is up already" );
+		if (UIStyle::onlineTabOpen() == UIStyle::ONLINE_TAB_HOME)
+			WOLWelcomeMenuOpenTab( UIStyle::ONLINE_TAB_CUSTOM );		// a home just opened has no room list yet and drops a press
+		else if (!onlineHeadPress( UIStyle::ONLINE_TAB_CUSTOM ))
+			return refuse( out, "no online page is up: the player signs in first" );
+		*out = "\"opening\":true";
 		return TRUE;
 	}
-	return refuse( out, "online status | list | say <words>; the player hosts, joins and readies up on the screen" );
+	if (verb == "host" || verb == "join")
+		return commandEnter( verb, rest, out );
+	static const char *const ROOM_VERBS[] = { "side", "color", "team", "spot", "ready", "map", "option", "start", "leave" };
+	for (size_t i = 0; i < ARRAY_SIZE( ROOM_VERBS ); ++i)
+	{
+		if (verb != ROOM_VERBS[ i ])
+			continue;
+		UnicodeString why;
+		if (!onlineRoomCommand( verb, rest, &why ))
+			return refuse( out, why );
+		*out = "\"done\":true";
+		return TRUE;
+	}
+	return refuse( out, "online status | list | lobby | host | join | side | color | team | spot | ready | map | option | start | say | leave" );
 }

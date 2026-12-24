@@ -4411,12 +4411,67 @@ static void suicideFrames( const ThingTemplate *mine, const ThingTemplate *their
 		*theirFrames = max( theirsRaw, max( mineRaw, close ) );
 }
 
-/** aiMatchupScore of one template against another, money for money, through suicideFrames. */
+static Real templateGroundReach( const ThingTemplate *tmpl );
+
+/** A unit that walks into a ground fight: not an aircraft, a building or a gun bolted down. */
+static Bool walksToFight( const ThingTemplate *tmpl )
+{
+	return !tmpl->isKindOf( KINDOF_AIRCRAFT ) && !tmpl->isKindOf( KINDOF_STRUCTURE ) && !tmpl->isKindOf( KINDOF_IMMOBILE );
+}
+
+/** Whether a vehicle runs a man over when it fights him, as a computer's tank does (wantToSquishTarget). */
+static Bool templateCrushes( const ThingTemplate *crusher, const ThingTemplate *target )
+{
+	return crusher->isKindOf( KINDOF_VEHICLE ) && !crusher->isKindOf( KINDOF_DONT_AUTO_CRUSH_INFANTRY ) &&
+		target->isKindOf( KINDOF_INFANTRY ) && crusher->getCrusherLevel() > target->getCrushableLevel();
+}
+
+/** One unit's side of a ground fight against another: its reach, its top speed, whether it drives over the
+	* other, and whether it can step back and still shoot (a man, or a gun on a turret, as tacticsFor kites). */
+static AICloseIn closeInSide( const ThingTemplate *tmpl, const ThingTemplate *other )
+{
+	AICloseIn side;
+	side.m_reach = templateGroundReach( tmpl );
+	side.m_speed = 0.0f;
+	side.m_crushes = templateCrushes( tmpl, other );
+	side.m_aimsStanding = tmpl->isKindOf( KINDOF_INFANTRY );
+	const ModuleInfo &modules = tmpl->getBehaviorModuleInfo();
+	for( Int m = 0; m < modules.getCount(); ++m )
+	{
+		const ModuleData *data = modules.getNthData( m );
+		if( data == NULL || !data->isAiModuleData() )
+			continue;
+		const AIUpdateModuleData *ai = static_cast< const AIUpdateModuleData * >( data );
+		const LocomotorTemplateVector *set = ai->findLocomotorTemplateVector( LOCOMOTORSET_NORMAL );
+		for( size_t i = 0; set != NULL && i < set->size(); ++i )
+			side.m_speed = max( side.m_speed, ( *set )[ i ]->getMaxSpeed() );
+		if( ai->m_turretData[ 0 ] != NULL )
+			side.m_aimsStanding = TRUE;
+		break;
+	}
+	return side;
+}
+
+/** Reach and crushing between two ground units (aiCloseInFrames).  Damage alone scored a Dragon 0.574 against
+	* a Scorpion that has twice its reach, is faster and kites it, and in twelve Tank General matches at Elo 3400
+	* the Dragons killed 33 Scorpions and lost 169 to them.  Not for a unit that blows itself up: suicideFrames
+	* already has it close in under fire. */
+static void closeInFrames( const ThingTemplate *mine, const ThingTemplate *theirs, Real *myFrames, Real *theirFrames )
+{
+	if( !walksToFight( mine ) || !walksToFight( theirs ) || fightsBySuicide( mine ) || fightsBySuicide( theirs ) )
+		return;
+	const AICloseIn me = closeInSide( mine, theirs );
+	const AICloseIn them = closeInSide( theirs, mine );
+	aiCloseInFrames( me, them, myFrames, theirFrames );
+}
+
+/** aiMatchupScore of one template against another, money for money, through closeInFrames and suicideFrames. */
 static Real templateMatchup( const ThingTemplate *mine, const ThingTemplate *theirs, Real myCost, Real theirCost,
 	Bool mineManual, Bool theirsManual = TRUE )
 {
 	Real myFrames = templateFramesToKill( mine, theirs, mineManual );
 	Real theirFrames = templateFramesToKill( theirs, mine, theirsManual );
+	closeInFrames( mine, theirs, &myFrames, &theirFrames );
 	suicideFrames( mine, theirs, &myFrames, &theirFrames );
 	return aiMatchupScore( myFrames, theirFrames, myCost, theirCost );
 }
@@ -13013,6 +13068,7 @@ static Real matchupAgainst( const ThingTemplate *tmpl, Real cost, const AIVisibl
 	const Bool outranges = enemyReach > 0.0f && templateGroundReach( tmpl ) >= enemyReach + DEFENCE_FIGHT_SLACK;
 	Real myFrames = templateFramesToKill( tmpl, enemy.m_template, aiCreditsManual( owner ) );
 	Real theirFrames = outranges ? AI_CANNOT_KILL : templateFramesToKill( enemy.m_template, tmpl );
+	closeInFrames( tmpl, enemy.m_template, &myFrames, &theirFrames );
 	suicideFrames( tmpl, enemy.m_template, &myFrames, &theirFrames );
 	const Real score = aiMatchupScore( myFrames, theirFrames, cost, enemy.m_cost );
 	if( paper )
@@ -15296,6 +15352,26 @@ static const ThingTemplate *doctrineCounterpart( const ThingTemplate *unit, cons
 	return nearest;
 }
 
+/** What a doctrine's units are ranked against while nothing of the enemy is remembered: one of every fighting
+	* unit the enemies' sides train (doctrineRoster), each at its combat power, the way rememberedArmy counts. */
+static void doctrineExpectedArmy( const Player *me, std::vector<AIVisibleEnemy> *army )
+{
+	std::vector<const PlayerTemplate *> factions;
+	for( Int i = 0; i < ThePlayerList->getPlayerCount(); ++i )
+	{
+		const Player *p = ThePlayerList->getNthPlayer( i );
+		const PlayerTemplate *faction = p->getPlayerTemplate();
+		if( p == me || faction == NULL || me->getRelationship( p->getDefaultTeam() ) != ENEMIES ||
+				std::find( factions.begin(), factions.end(), faction ) != factions.end() )
+			continue;
+		factions.push_back( faction );
+		std::vector<const ThingTemplate *> roster;
+		doctrineRoster( faction->getSide(), faction->getModIndex(), &roster );
+		for( size_t r = 0; r < roster.size(); ++r )
+			addToVisibleArmy( army, roster[ r ], p, templateCombatPower( roster[ r ], p ) );
+	}
+}
+
 void AIPlayer::ensureDoctrine( void )
 {
 	if( m_doctrineReady )
@@ -15365,9 +15441,14 @@ void AIPlayer::ensureDoctrine( void )
 			m_doctrine[ d ].m_trust = m_doctrineLoadedTrust[ d ];
 	m_doctrineLoadedTrust.clear();
 
+#ifdef DEBUG_LOGGING
+	std::vector<AIVisibleEnemy> expected;
+	doctrineExpectedArmy( m_player, &expected );
 	for( size_t d = 0; d < m_doctrine.size(); ++d )
-		DEBUG_LOG(("AI DOCTRINE player %d '%s' signature '%s' weight %.2f%s\n", m_player->getPlayerIndex(), faction->getSide().str(),
-			m_doctrine[ d ].m_template->getName().str(), m_doctrine[ d ].m_weight, named.empty() ? "" : ", named"));
+		DEBUG_LOG(("AI DOCTRINE player %d '%s' signature '%s' weight %.2f, %.2f against the enemies' rosters%s\n", m_player->getPlayerIndex(),
+			faction->getSide().str(), m_doctrine[ d ].m_template->getName().str(), m_doctrine[ d ].m_weight,
+			armyMatchup( m_doctrine[ d ].m_template, m_player, expected ), named.empty() ? "" : ", named"));
+#endif
 	DEBUG_LOG(("AI DOCTRINE player %d '%s' %d signature units, kind %d\n", m_player->getPlayerIndex(), faction->getSide().str(),
 		(Int)m_doctrine.size(), m_doctrineKind));
 }
@@ -15452,12 +15533,18 @@ Real AIPlayer::doctrineAirFloor( void ) const
 	return strong ? DOCTRINE_AIR_SHUT : aiRatingLerp( judged, DOCTRINE_AIR_FLOOR );
 }
 
-/** The best signature unit a factory can train now, NULL for none. */
+/** The signature unit a factory trains now, NULL for none: of those doctrineFactor still favours, the one that
+	* trades best with the enemy army (armyMatchup, the match's own trades blended in), or with the enemies' rosters
+	* (doctrineExpectedArmy) while none of it is remembered; the doctrine's weight breaks a tie.  Ranked by the
+	* weight alone, the edge over the other China generals' copies, the Tank General put Dragons (1.57) in every war
+	* factory ahead of Emperors (1.51) and Battlemasters (1.30), and its Dragons traded 33 kills for 169 losses
+	* against Scorpions where the Battlemasters traded 258 for 147 (12 matches at Elo 3400, 2026-12-20). */
 static const ThingTemplate *doctrineUnitAt( Object *factory, const std::vector<AIDoctrineUnit> &doctrine, const Player *owner,
-	const std::vector<AIVisibleEnemy> &army, Real airFloor )
+	const std::vector<AIVisibleEnemy> &army, Real airFloor, const std::vector<AIVisibleEnemy> &ranked )
 {
 	const CommandSet *commandSet = TheCommandStore->findCommandSet( factory->getCommandSetString() );
 	const ThingTemplate *best = NULL;
+	Real bestValue = 0.0f;
 	Real bestFactor = 1.0f;
 	for( Int i = 0; commandSet && i < MAX_COMMANDS_PER_SET; ++i )
 	{
@@ -15466,9 +15553,13 @@ static const ThingTemplate *doctrineUnitAt( Object *factory, const std::vector<A
 		if( tmpl == NULL )
 			continue;
 		const Real factor = doctrineFactor( doctrine, tmpl, owner, army, airFloor );
-		if( factor > bestFactor && TheBuildAssistant->canMakeUnit( factory, tmpl ) == CANMAKE_OK )
+		if( factor <= 1.0f || TheBuildAssistant->canMakeUnit( factory, tmpl ) != CANMAKE_OK )
+			continue;
+		const Real value = armyMatchup( tmpl, owner, ranked );
+		if( best == NULL || value > bestValue || ( value == bestValue && factor > bestFactor ) )
 		{
 			best = tmpl;
+			bestValue = value;
 			bestFactor = factor;
 		}
 	}
@@ -15480,7 +15571,7 @@ Bool AIPlayer::doctrineMakeable( const std::vector<AIVisibleEnemy> &army, Real a
 	std::vector<Object *> factories;
 	m_player->iterateObjects( collectFactories, &factories );
 	for( std::vector<Object *>::const_iterator f = factories.begin(); f != factories.end(); ++f )
-		if( doctrineUnitAt( *f, m_doctrine, m_player, army, airFloor ) )
+		if( doctrineUnitAt( *f, m_doctrine, m_player, army, airFloor, army ) )
 			return TRUE;
 	return FALSE;
 }
@@ -15514,6 +15605,9 @@ Int AIPlayer::trainDoctrine( Int budget )
 	const Int depth = aiRatingLerp( m_rating, DOCTRINE_DEPTH ) + ( rich ? min( aiRatingLerp( m_rating, DOCTRINE_RICH_DEPTH ), bank / max( target, 1 ) ) : 0 );
 	std::vector<AIVisibleEnemy> army;
 	rememberedArmy( &army );
+	std::vector<AIVisibleEnemy> expected;
+	if( army.empty() )
+		doctrineExpectedArmy( m_player, &expected );
 	const Real airFloor = doctrineAirFloor();
 	std::vector<Object *> factories;
 	m_player->iterateObjects( collectFactories, &factories );
@@ -15522,7 +15616,7 @@ Int AIPlayer::trainDoctrine( Int budget )
 	Int refused = 0;
 	for( std::vector<Object *>::const_iterator f = factories.begin(); f != factories.end(); ++f )
 	{
-		const ThingTemplate *unit = doctrineUnitAt( *f, m_doctrine, m_player, army, airFloor );
+		const ThingTemplate *unit = doctrineUnitAt( *f, m_doctrine, m_player, army, airFloor, army.empty() ? expected : army );
 		if( unit == NULL )
 			continue;
 		++producers;
@@ -15657,6 +15751,7 @@ const ThingTemplate *AIPlayer::pickMassUnit( const std::vector<AIVisibleEnemy> &
 			{
 				Real mineFrames = templateFramesToKill( tmpl, k->m_template, aiCreditsManual( m_player ) );
 				Real theirFrames = templateFramesToKill( k->m_template, tmpl );
+				closeInFrames( tmpl, k->m_template, &mineFrames, &theirFrames );
 				suicideFrames( tmpl, k->m_template, &mineFrames, &theirFrames );
 				scored += k->m_weight * aiMatchupScore( mineFrames, theirFrames, INT_TO_REAL( cost ), k->m_cost );
 				weighed += k->m_weight;

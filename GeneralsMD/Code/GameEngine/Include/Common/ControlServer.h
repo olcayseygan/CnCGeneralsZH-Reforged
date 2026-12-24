@@ -150,7 +150,7 @@
 // The LAN lobby, through its own controls (LanControl_command in LanGameOptionsMenu.cpp), with the game
 // started to the shell: lan status | list | lobby | name <name> | host [<name> [<map>]] | join <game> |
 // side <faction|random|observer> | color <n|random> | team <n|none> | spot <n|random> | ready |
-// map <map> | option speed|cash|unitlimit|prorules|daynight|regrow <value> | start | leave.
+// map <map> | option speed|cash|unitlimit|prorules|daynight|regrow <value> | start | say <words> | leave.
 //
 // The console's `agent on [port]` opens this same socket in a game that was not started with -control, for
 // an agent (Claude, reinforcement_learning/claude_live.py) that plays the signed-in player's own seat.  It
@@ -158,7 +158,13 @@
 // alone, and it is what lets cmd and observe into an online match: a classic custom game, never a rated one
 // (OnlineControl.h).  The others are told in the chat.  It closes with `agent off` or the sign-in.
 //
-// The online lobby and room: online status | list | say <words>, status in lan status's shape.
+// The online lobby and room, signed in: online status | list | lobby | host <name> | join <game> | side |
+// color | team | spot | ready | map | option speed|cash|unitlimit|superweapons|peace|prorules|daynight|regrow
+// <value> | start | say <words> | leave, each as its lan namesake.  Classic rooms alone, and a room behind a
+// password is the player's to join.
+//
+// chat all|allies <words> speaks in the running match.  chat log <from> is what was said there, the player's own
+// lines too: {"ok":true,"cmd":"chat","total":T,"lines":[...]}, the lines numbered from <from> to T - 1.
 //
 // format binary|json: how this connection gets observe and mapinfo, JSON until it asks.  Binary is one
 // WebSocket binary frame: a header naming its sections, a JSON section for the few things, and fixed-size
@@ -222,6 +228,13 @@ extern Bool ControlServer_isAgentVerb( const char *command );
 /** A JSON string literal of text, for the replies other files build. */
 extern void ControlServer_appendJson( std::string &out, const char *text );
 extern void ControlServer_appendJson( std::string &out, const UnicodeString &text );
+
+/** The words of a room's verbs, the LAN's and the online ones alike (LanGameOptionsMenu.cpp): an army by its
+	  template's name or random or observer, a number or the word that stands for -1, and a multiplayer map by its
+	  path, its folder or its own name.  FALSE when the word is none, for a map with why. */
+extern Bool ControlServer_readArmy( const AsciiString &word, Int *index );
+extern Bool ControlServer_readNumber( const AsciiString &word, const char *minusOne, Int *value );
+extern Bool ControlServer_findMap( const AsciiString &asked, AsciiString *key, AsciiString *why );
 
 /** The WebSocket handshake reply for a client key: SHA-1 of the key and the protocol's own GUID,
 	  base64'd.  Public because it is the one piece of this file that can be tested without a socket,

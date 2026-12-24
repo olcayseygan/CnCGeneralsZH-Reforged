@@ -72,6 +72,7 @@
 #include "GameLogic/TerrainLogic.h"
 #include "GameLogic/VictoryConditions.h"
 #include "GameNetwork/GameInfo.h"		// MAX_SLOTS, for the skirmish command's player count
+#include "GameNetwork/GameSpy/ThreadUtils.h"
 #include "GameNetwork/Online/OnlineControl.h"
 #include "GameNetwork/Online/OnlineQueues.h"
 #include "Lib/Clock.h"
@@ -866,6 +867,24 @@ static Bool isGuardedMatch( void )
 	if (TheGameLogic->isInSkirmishGame() && OnlineIsAIMatchLive())
 		return TRUE;
 	return TheGameLogic->isInMultiplayerGame() && !TheGlobalData->m_netGameStarted && !OnlineIsTestServer();
+}
+
+/// the match's chat from line `from` on, as chat log answers it; the match keeps its last lines and numbers them all
+static std::string chatLogMembers( Int from )
+{
+	const Int total = InGameChat_logTotal();
+	std::string lines;
+	for (Int number = max( from, 0 ); number < total; ++number)
+	{
+		UnicodeString text;
+		Color color;
+		if (!InGameChat_logLine( number, text, color ))
+			continue;
+		if (!lines.empty())
+			lines += ",";
+		ControlServer_appendJson( lines, text );
+	}
+	return "\"total\":" + std::to_string( total ) + ",\"lines\":[" + lines + "]";
 }
 
 /* The seat cmd and observe may speak for.  An offline skirmish is the socket's own, every seat of it.  A
@@ -2453,14 +2472,25 @@ static void handleCommand( const AsciiString &command )
 		return;
 	}
 
-	/// chat <all|allies> <words>: a line of chat as if typed, ASCII only
+	/// chat <all|allies> <words>: a line of chat as if typed.  chat log <from>: what was said in the match, from that line on
 	if (strncmp( command.str(), "chat ", 5 ) == 0)
 	{
 		const char *const audience = command.str() + 5;
+		const char *const refused = isAgentSocket() && isMatchRunning() ? OnlineAgent_matchRefusal() : NULL;
+		if (refused != NULL)
+		{
+			replyError( refused );
+			return;
+		}
+		if (strncmp( audience, "log ", 4 ) == 0)
+		{
+			replyMembers( TRUE, "chat", chatLogMembers( atoi( audience + 4 ) ).c_str() );
+			return;
+		}
 		const Bool isToAllies = strncmp( audience, "allies ", 7 ) == 0;
 		if (!isToAllies && strncmp( audience, "all ", 4 ) != 0)
 		{
-			replyError( "chat <all|allies> <words>" );
+			replyError( "chat <all|allies> <words>, or chat log <from>" );
 			return;
 		}
 		if (!IsInGameChatAvailable())
@@ -2468,8 +2498,7 @@ static void handleCommand( const AsciiString &command )
 			replyError( "no match with chat is running" );
 			return;
 		}
-		UnicodeString words;
-		words.translate( strchr( audience, ' ' ) + 1 );
+		const UnicodeString words( MultiByteToWideCharSingleLine( strchr( audience, ' ' ) + 1 ).c_str() );
 		InGameChat_sendLine( words, isToAllies ? INGAME_CHAT_ALLIES : INGAME_CHAT_EVERYONE, -1 );
 		replyOk( "\"sent\":true" );
 		return;

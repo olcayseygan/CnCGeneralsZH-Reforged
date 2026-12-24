@@ -24,11 +24,13 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
+#include <algorithm>
 #include <iterator>
 #include <vector>
 
 #include "Lib/Clock.h"
 #include "Lib/WideCharFns.h"
+#include "Common/ControlServer.h"
 #include "Common/CustomMatchPreferences.h"
 #include "Common/GlobalData.h"
 #include "Common/MultiplayerSettings.h"
@@ -863,6 +865,174 @@ void onlineRoomGo( void )
 {
 	DEBUG_LOG(("ONLINE COOP room go host=%d\n", (Int)hosting()));
 	pressGo();
+}
+
+//-------------------------------------------------------------------------------------------------
+// The agent's seat.
+//-------------------------------------------------------------------------------------------------
+
+/// one of the agent's words turned down
+static Bool refuse( UnicodeString *why, const WideChar *words )
+{
+	*why = words;
+	return FALSE;
+}
+
+/// a pick for the local seat, told as the bar tells its own
+static void setPick( Bool (*pick)( GameInfo *game, Int seat, Int value ), const char *field, Int value, Bool isAnew = TRUE )
+{
+	if (!pick( room(), room()->getLocalSlotNum(), value ))
+		return;
+	if (hosting())
+		sendChanged( isAnew );
+	else
+		askHost( field, value );
+}
+
+/// side | color | team | spot: the local seat's own picks.  A pick somebody else has leaves the seat as it was
+static Bool commandSeat( const AsciiString &verb, const AsciiString &words, UnicodeString *why )
+{
+	const GameSpyStagingRoom *game = room();
+	const GameSlot *slot = mySlot();
+	if (slot == NULL || !seatOpen())
+		return refuse( why, u"the seat cannot be changed now: it is ready, its map is missing, or the host has not seated it yet" );
+	Int pick = 0;
+	if (verb == "side")
+	{
+		const std::vector<Int> armies = RoomArmies( game );
+		if (!ControlServer_readArmy( words, &pick ))
+			return refuse( why, u"no such side" );
+		const Bool isOffered = pick == PLAYERTEMPLATE_RANDOM || ( pick == PLAYERTEMPLATE_OBSERVER && game->getAllowObservers() )
+			|| std::find( armies.begin(), armies.end(), pick ) != armies.end();
+		if (!isOffered)
+			return refuse( why, u"this room does not offer that side" );
+		setPick( RoomPickArmy, "PlayerTemplate", pick );
+		return slot->getPlayerTemplate() == pick || refuse( why, u"the room refused that side" );
+	}
+	if (!ControlServer_readNumber( words, verb == "team" ? "none" : "random", &pick ) || pick < -1)
+		return refuse( why, u"a number, or random for color and spot, or none for team" );
+	if (verb == "color")
+	{
+		if (pick >= TheMultiplayerSettings->getNumColors())
+			return refuse( why, u"no such color" );
+		setPick( RoomPickColor, "Color", pick, FALSE );		// nobody has to be ready again for a colour
+		return slot->getColor() == pick || refuse( why, u"another seat has that color" );
+	}
+	if (verb == "team")
+	{
+		if (pick >= MAX_SLOTS / 2)
+			return refuse( why, u"no such team" );
+		setPick( RoomPickTeam, "Team", pick );
+		return slot->getTeamNumber() == pick || refuse( why, u"the room refused that team" );
+	}
+	const MapMetaData *map = TheMapCache->findMap( game->getMap() );
+	if (pick >= ( map ? map->m_numPlayers : 0 ))
+		return refuse( why, u"the map has no such start spot" );
+	setPick( RoomPickStart, "StartPos", pick );
+	return slot->getStartPos() == pick || refuse( why, u"another seat has that start spot" );
+}
+
+/// option <rule> <value>, the host's
+static Bool commandRule( const AsciiString &words, UnicodeString *why )
+{
+	static const struct { const char *word; RoomRule rule; } RULES[] =
+	{
+		{ "speed", ROOM_RULE_SPEED }, { "cash", ROOM_RULE_CASH }, { "unitlimit", ROOM_RULE_UNITS }, { "peace", ROOM_RULE_PEACE },
+		{ "superweapons", ROOM_RULE_SUPERWEAPONS }, { "prorules", ROOM_RULE_PRO }, { "daynight", ROOM_RULE_DAY_NIGHT },
+		{ "regrow", ROOM_RULE_REGROW },
+	};
+	GameSpyStagingRoom *game = room();
+	AsciiString value( words ), name;
+	value.nextToken( &name, " " );
+	value.trim();
+	for (size_t i = 0; i < ARRAY_SIZE( RULES ); ++i)
+	{
+		const RoomRule rule = RULES[ i ].rule;
+		if (name != RULES[ i ].word)
+			continue;
+		if (game->getUseStats() || !RoomRuleMayChange( game, rule ))
+			return refuse( why, u"that rule is fixed in this room" );
+		const Bool isTick = RoomRuleIsTick( rule );
+		const std::vector<Int> choices = isTick ? std::vector<Int>{ FALSE, TRUE } : RoomRuleChoices( game, rule );
+		Int pick = value.compareNoCase( "on" ) == 0 ? TRUE : FALSE;
+		const Bool isRead = value.compareNoCase( "on" ) == 0 || value.compareNoCase( "off" ) == 0
+			|| ControlServer_readNumber( value, "none", &pick );
+		if (!isRead || std::find( choices.begin(), choices.end(), pick ) == choices.end())
+		{
+			*why = u"that rule takes";
+			for (size_t choice = 0; choice < choices.size(); ++choice)
+			{
+				UnicodeString number;
+				number.format( u" %d", choices[ choice ] );
+				why->concat( number );
+			}
+			return FALSE;
+		}
+		RoomRuleSet( game, rule, pick );
+		sendChanged();
+		return TRUE;
+	}
+	return refuse( why, u"option knows speed, cash, unitlimit, peace, superweapons, prorules, daynight and regrow" );
+}
+
+/// start: under way, or what keeps the room from starting
+static Bool commandStart( UnicodeString *why )
+{
+	if (countingDown() || s_startHeld)
+		return TRUE;
+	Int sides;
+	const UnicodeString refusal = RoomStartRefusal( room(), sides );
+	if (!refusal.isEmpty())
+	{
+		*why = refusal;
+		return FALSE;
+	}
+	if (sides < SIDES_OF_A_FIGHT)
+		return refuse( why, u"nobody to play against yet" );		// the button would open a sandbox match
+	pressStart();
+	return countingDown() || refuse( why, u"not everybody is ready with the map; the room was asked to be" );
+}
+
+Bool onlineRoomCommand( const AsciiString &verb, const AsciiString &words, UnicodeString *why )
+{
+	if (!onlineRoomLive())
+		return refuse( why, u"not in an online room (online host or online join first)" );
+	DEBUG_LOG(("CONTROL: online %s %s\n", verb.str(), words.str()));
+	if (verb == "leave")
+	{
+		onlineRoomLeave();
+		return TRUE;
+	}
+	if (s_startHeld && verb != "start")
+		return refuse( why, u"the match is starting" );		// the server has closed the room: the guests would not hear of a change
+	if (verb == "ready")
+	{
+		if (hosting())
+			return refuse( why, u"the host is ready by starting: online start" );
+		if (!seatOpen())
+			return refuse( why, u"READY does not answer: ready already, the map is missing, or the host has not seated us yet" );
+		pressGo();
+		return TRUE;
+	}
+	if (verb == "side" || verb == "color" || verb == "team" || verb == "spot")
+		return commandSeat( verb, words, why );
+	if (!hosting())
+		return refuse( why, u"only the host picks the map and the rules and starts" );
+	if (verb == "start")
+		return commandStart( why );
+	if (verb == "option")
+		return commandRule( words, why );
+	AsciiString map, whyNot;
+	if (!ControlServer_findMap( words, &map, &whyNot ))
+	{
+		why->translate( whyNot );
+		return FALSE;
+	}
+	if (LobbyMapMode( map ) != HOST_MODE_CLASSIC)
+		return refuse( why, u"that is a game mode's map: the agent plays classic games only" );
+	if (RoomSetMap( room(), map ))
+		sendChanged();
+	return TRUE;
 }
 
 //-------------------------------------------------------------------------------------------------

@@ -66,6 +66,10 @@ void onlineRoomPickMission( const CoopPick &pick );
 Bool onlineRoomGoLive( void );
 void onlineRoomGo( void );
 
+/// the agent's part (OnlineControl.h): one of the bar's picks by name, side | color | team | spot | ready | map | option |
+/// start | leave, under the bar's own rules.  FALSE and why when the room refuses it
+Bool onlineRoomCommand( const AsciiString &verb, const AsciiString &words, UnicodeString *why );
+
 /// the PLAY module's calls
 void onlineRoomAttach( GameWindow *parent );
 void onlineRoomTick( void );

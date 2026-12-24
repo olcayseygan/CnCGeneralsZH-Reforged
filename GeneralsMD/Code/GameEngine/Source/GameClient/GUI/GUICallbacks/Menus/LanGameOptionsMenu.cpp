@@ -32,6 +32,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
 
+#include "Common/ControlServer.h"
 #include "Common/PlayerTemplate.h"
 #include "Common/RandomMapGenerator.h"
 #include "Common/GameEngine.h"
@@ -58,6 +59,7 @@
 #include "GameClient/SoloShell.h"
 #include "GameClient/TouchUI.h"
 #include "GameNetwork/GameSpy/LobbyUtils.h"
+#include "GameNetwork/GameSpy/ThreadUtils.h"
 
 #include "GameNetwork/FirewallHelper.h"
 #include "GameNetwork/LANAPI.h"
@@ -2371,7 +2373,7 @@ static Bool lanSetRule( const LanRuleWord &asked, Int value, AsciiString *why )
 }
 
 /// random, observer, a template's name with or without its Faction, or its index
-static Bool lanSideIndex( const AsciiString &word, Int *index )
+Bool ControlServer_readArmy( const AsciiString &word, Int *index )
 {
 	if (word.compareNoCase( "random" ) == 0)
 	{
@@ -2414,7 +2416,7 @@ static AsciiString lanSideName( Int index )
 }
 
 /// a number, or the word that stands for -1 in that list
-static Bool lanNumber( const AsciiString &word, const char *minusOne, Int *value )
+Bool ControlServer_readNumber( const AsciiString &word, const char *minusOne, Int *value )
 {
 	if (word.compareNoCase( minusOne ) == 0)
 	{
@@ -2431,7 +2433,7 @@ static Bool lanNumber( const AsciiString &word, const char *minusOne, Int *value
 }
 
 /// a multiplayer map in the cache: its path ("Maps\Golden Oasis\Golden Oasis.map"), its folder's name or its display name
-static Bool lanFindMap( const AsciiString &asked, AsciiString *key, AsciiString *why )
+Bool ControlServer_findMap( const AsciiString &asked, AsciiString *key, AsciiString *why )
 {
 	TheMapCache->updateCache();
 	AsciiString lower = asked;
@@ -2477,7 +2479,7 @@ static Bool lanSetMap( const AsciiString &asked, AsciiString *why )
 		return FALSE;
 	}
 	AsciiString key;
-	if (!lanFindMap( asked, &key, why ))
+	if (!ControlServer_findMap( asked, &key, why ))
 		return FALSE;
 	game->setMap( key );
 	std::map<AsciiString, MapMetaData>::iterator it = TheMapCache->find( key );
@@ -2659,6 +2661,17 @@ Bool LanControl_command( const char *args, std::string *out )
 	if (lanMatchIsUp())
 		return lanRefuse( out, AsciiString( "a match is running: the lobby is shut until it ends (leave quits it)" ) );
 
+	if (verb == "say")
+	{
+		if (!LanLobby_isUp() && !lanRoomIsUp())
+			return lanRefuse( out, AsciiString( "not in the LAN lobby or a room" ) );
+		if (rest.isEmpty())
+			return lanRefuse( out, AsciiString( "lan say <words>" ) );
+		TheLAN->RequestChat( UnicodeString( MultiByteToWideCharSingleLine( rest.str() ).c_str() ), LANAPIInterface::LANCHAT_NORMAL );
+		*out = "\"sent\":true";
+		return TRUE;
+	}
+
 	if (verb == "lobby")
 	{
 		WindowLayout *top = TheShell ? TheShell->top() : NULL;
@@ -2732,7 +2745,7 @@ Bool LanControl_command( const char *args, std::string *out )
 			return TRUE;
 		}
 		AsciiString mapKey;
-		if (!rest.isEmpty() && !lanFindMap( rest, &mapKey, &why ))
+		if (!rest.isEmpty() && !ControlServer_findMap( rest, &mapKey, &why ))
 			return lanRefuse( out, why );
 		s_controlHostMap = mapKey;
 		LanLobby_host();
@@ -2777,7 +2790,7 @@ Bool LanControl_command( const char *args, std::string *out )
 		if (verb != seat.verb)
 			continue;
 		Int value = 0;
-		if (seat.pick == RoomPickArmy ? !lanSideIndex( rest, &value ) : !lanNumber( rest, seat.minusOne, &value ))
+		if (seat.pick == RoomPickArmy ? !ControlServer_readArmy( rest, &value ) : !ControlServer_readNumber( rest, seat.minusOne, &value ))
 		{
 			why.format( "lan %s does not know '%s'", verb.str(), rest.str() );
 			return lanRefuse( out, why );
@@ -2827,7 +2840,7 @@ Bool LanControl_command( const char *args, std::string *out )
 			value = UNIT_LIMIT_AUTO;
 		else if (rest.compareNoCase( "off" ) == 0 || rest.compareNoCase( "no" ) == 0)
 			value = UNIT_LIMIT_OFF;
-		else if (!lanNumber( rest, "none", &value ))
+		else if (!ControlServer_readNumber( rest, "none", &value ))
 		{
 			why.format( "lan option %s wants a number or on/off, not '%s'", key.str(), rest.str() );
 			return lanRefuse( out, why );
@@ -2867,7 +2880,7 @@ Bool LanControl_command( const char *args, std::string *out )
 			if (label == wanted)
 				preset = i;
 		}
-		if (preset < 0 && !lanNumber( rest, "none", &preset ))
+		if (preset < 0 && !ControlServer_readNumber( rest, "none", &preset ))
 			preset = -1;
 		if (preset < 0 || preset >= LobbyPresetCount())
 		{
@@ -2906,7 +2919,7 @@ Bool LanControl_command( const char *args, std::string *out )
 		return TRUE;
 	}
 
-	why.format( "lan knows status, list, lobby, name, host, join, side, color, team, spot, ready, map, option, preset, start and leave, not '%s'", verb.str() );
+	why.format( "lan knows status, list, lobby, say, name, host, join, side, color, team, spot, ready, map, option, preset, start and leave, not '%s'", verb.str() );
 	return lanRefuse( out, why );
 }
 

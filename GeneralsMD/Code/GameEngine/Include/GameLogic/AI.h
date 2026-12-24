@@ -556,6 +556,22 @@ Bool aiTargetBeats( const AITargetRating &a, const AITargetRating &b );
 	* faster for its price (or cannot be hurt back), 0 when it cannot hurt the other side. */
 Real aiMatchupScore( Real myFramesToKill, Real theirFramesToKill, Real myCost, Real theirCost );
 
+/** One side of a ground fight between two units, for aiCloseInFrames. */
+struct AICloseIn
+{
+	Real m_reach;				///< its ground gun's
+	Real m_speed;				///< top speed, a frame
+	Bool m_crushes;			///< it can drive over the other one
+	Bool m_aimsStanding;	///< a man or a turret, which can step back and still shoot (tacticsFor's kite)
+};
+
+/** Two ground units' frames to kill each other, for aiMatchupScore, with the walk between them counted.
+	* The outranged one fires only once it has walked the gap, so the other's kill comes that much sooner,
+	* up to four times sooner; and it fires a quarter as often when the other aims standing, is as fast and
+	* reaches at least half as far again, since that one kites it.  A crusher with a gun on the target kills
+	* it no later than the drive across its own reach takes, and never kites from it. */
+void aiCloseInFrames( const AICloseIn &mine, const AICloseIn &theirs, Real *myFrames, Real *theirFrames );
+
 /** What a unit type traded this match on the same 0..1 scale: value killed over value lost through
 	* aiMatchupScore's mapping, 0.5 even, 1 with nothing lost, 0 with nothing killed. */
 Real aiTradeScore( Real killed, Real lost );

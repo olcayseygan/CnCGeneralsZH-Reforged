@@ -328,6 +328,8 @@ Every computer now keeps a book over the match of what each of its unit types ki
 
 On the same twelve matches at Elo 3400 the Tank General now trains 32 Battlemasters a match for the base where it trained none, 3 Dragons where it trained 20, 40 Tank Hunters where it trained 62, and no Redguards where it trained 18. Its units kill as much as they lose (77,640 against 77,442) where they killed three quarters of it, and it wins 2 of the 12 where it won none; at Hard it wins 2 where it won none too. That is not enough. China, the Nuke General and the Infantry General still lose nearly every match to a Hard GLA at Hard and at Elo 3400, trading better than before (China at Hard 0.80 of what it loses, from 0.70) and still losing. The other generals play as they did: the Laser General wins 7 of 12 against a Hard GLA, the Air Force, Superweapon and Stealth Generals beat China in every match that ends before the time limit, the Toxin General beats America in all twelve, and Hard against Hard on 36 generated maps, each played from both seats, ends within a game or two of where it did for China against GLA, China against America and America against GLA.
 
+The table itself was wrong about that Dragon too, which matters early on, before the book has a page. It knew what a gun does and forgot how far it reaches, so a flame tank that has to drive in under a Scorpion's shells came out ahead of the tank that shoots back. The walk into range counts now, and so does a tank's habit of running infantry over. A general's signature unit is picked by the same sum, by what it would trade against the armies in the match instead of how rare it is among his sister generals. On generated maps a Hard China facing GLA trains 1.5 Dragons a match where it trained 7.8, and 4.8 Overlords where it trained 0.8. It picks better tanks and does not play better for it yet: with the new picks in one seat and the old ones in the other, 64 matches over eight pairings went 32 to 28, and each side killed as much for what it lost.
+
 Replays recorded before this change with a skirmish computer in them no longer play back.
 
 ## Watch what the computers are thinking
@@ -467,6 +469,8 @@ Computer replays recorded before this change no longer play back.
 ## Play a match against Claude
 
 The player across from you in a custom room can be an AI, and not the one that ships with the game. A site admin types `agent on` in the console and hands their seat to Claude, which reads the battlefield as text and answers with orders. It sees through that seat's fog, pays for what it builds and waits for the factory like anyone else.
+
+It finds its own opponent. Claude opens a room or walks into yours, picks an army and a color, sets the map and the rules when it hosts, readies up and starts. Talk to it: it reads the chat and writes back in the lobby, in the room and in the middle of the fight, and in the lobby its lines carry "Claude (AI):" in front.
 
 You are always told. "Claude (AI) is playing this seat." appears in the room's chat when you sit down and again when the match starts. It is for classic custom games alone: Quick Match, Play vs AI and the other modes refuse it, so no rating is ever won or lost to it. Nobody at that table earns XP for the match either. For now only site admins can open a seat this way.
 

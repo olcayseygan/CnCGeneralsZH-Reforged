@@ -283,7 +283,8 @@ UnicodeString RoomStartRefusal( const GameInfo *game, Int &sides )
 		words = TheGameText->fetch( "GUI:NeedHumanPlayers" );
 	else if (players < least)
 		words.format( TheGameText->fetch( "LAN:NeedMorePlayers" ), players );
-	else if (sides < least)
+	// a lane with nobody at its other end is won on its first frame, so no sandbox there
+	else if (sides < (IsDirectStrikeMap( game->getMap() ) ? (Int)SIDES_OF_A_FIGHT : least))
 		words = TheGameText->fetch( "LAN:NeedMoreTeams" );
 	return words;
 }

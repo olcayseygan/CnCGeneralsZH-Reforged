@@ -592,6 +592,12 @@ void GameWindowTransitionsHandler::setGroup(AsciiString groupName, Bool immidiat
 	{
 		if(!m_currentGroup->isFireOnce() && !m_currentGroup->isReversed())
 			m_currentGroup->reverse();
+		// its windows were hidden as it joined the queue: dropped as it was, a page stayed an empty frame for good
+		if(m_pendingGroup)
+		{
+			DEBUG_LOG(("transition %s lost its turn to %s\n", m_pendingGroup->getName().str(), groupName.str()));
+			m_pendingGroup->skip();
+		}
 		m_pendingGroup = findGroup(groupName);
 		if(m_pendingGroup)
 			m_pendingGroup->init();

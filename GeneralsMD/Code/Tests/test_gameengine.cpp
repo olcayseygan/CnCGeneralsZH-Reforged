@@ -30423,6 +30423,48 @@ TEST(filling_the_empty_seats_moves_no_player)
 	TheWritableGlobalData = saved;
 }
 
+/// two on one side of a lane have nobody to fight; the same two on any other map play the sandbox EA allows
+TEST(a_direct_strike_room_with_one_side_empty_does_not_start)
+{
+	enum { STARTS = 2, SANDBOX_LEAST = 1 };
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	TheWritableGlobalData->m_netMinPlayers = SANDBOX_LEAST;
+	LabelsAsText labels;
+	GameTextInterface *const before = TheGameText;
+	TheGameText = &labels;
+	MapCache *const savedCache = TheMapCache;
+	TheMapCache = NEW MapCache;
+	AsciiString lane;
+	lane.format( "maps\\rmg_v%d_3_2p_642c_lane\\rmg_v%d_3_2p_642c_lane.map", RANDOM_MAP_GENERATOR_VERSION, RANDOM_MAP_GENERATOR_VERSION );
+	const AsciiString plain( "maps\\plain\\plain.map" );
+	(*TheMapCache)[ lane ].m_numPlayers = STARTS;
+	(*TheMapCache)[ plain ].m_numPlayers = STARTS;
+
+	SkirmishGameInfo game;
+	game.init();
+	game.getSlot( 0 )->setState( SLOT_PLAYER, UnicodeString( u"Host" ) );
+	game.getSlot( 1 )->setState( SLOT_BRUTAL_AI );
+	game.getSlot( 0 )->setTeamNumber( 0 );
+	game.getSlot( 1 )->setTeamNumber( 0 );
+	Int sides = 0;
+	game.setMap( plain );
+	CHECK( RoomStartRefusal( &game, sides ).isEmpty() );
+	CHECK_EQ( sides, 1 );
+	game.setMap( lane );
+	CHECK( RoomStartRefusal( &game, sides ) == TheGameText->fetch( "LAN:NeedMoreTeams" ) );
+
+	game.getSlot( 1 )->setTeamNumber( 1 );
+	CHECK( RoomStartRefusal( &game, sides ).isEmpty() );
+	CHECK_EQ( sides, 2 );
+
+	delete TheMapCache;
+	TheMapCache = savedCache;
+	TheGameText = before;
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
+}
+
 /** A click on a start: the host's goes to him, then to his computers in turn, and a click on one of his gives it
 	* up to the next without; nobody takes another player's.  A guest has his own seat alone. */
 TEST(a_start_spot_goes_round_the_seats_of_the_one_who_clicks)
@@ -39487,6 +39529,38 @@ TEST(combo_box_calls_on_a_text_entry_leave_it_alone)
 	CHECK( untouched );
 	CHECK( entry->winGetUserData() == data );
 	entry->winSetUserData( NULL );		// the fixture's winDestroyAll takes the window
+}
+
+/* The empty framed page after a custom online match (Zmeu, 2026-11-23; v4.3.0 to v5.1.0).  Coming back opened two
+   pages in a row, so the second's fade waited behind the first's with everything on the page hidden, and the
+   shell map finishing its load just then put the whole-screen fade in its place. */
+TEST(a_page_whose_queued_fade_is_displaced_shows_what_is_on_it)
+{
+	CHECK( bootOnce() );
+	ProductionButtonFixture f;
+	GameWindowTransitionsHandler handler;
+	const auto addPage = [ &f, &handler ]( const char *name ) -> GameWindow *
+	{
+		GameWindow *page = f.windows.winCreate( NULL, WIN_STATUS_ENABLED, 0, 0, 100, 100, NULL );
+		page->winSetWindowId( TheNameKeyGenerator->nameToKey( name ) );
+		TransitionWindow *fade = NEW TransitionWindow;
+		fade->m_winName = name;
+		fade->m_style = FULL_FADE_TRANSITION;
+		TransitionGroup *group = handler.getNewGroup( name );
+		group->m_fireOnce = TRUE;
+		group->addWindow( fade );
+		return page;
+	};
+	GameWindow *home = addPage( "Home" ), *lobby = addPage( "Lobby" ), *screen = addPage( "WholeScreen" );
+
+	handler.setGroup( "Home" );
+	handler.setGroup( "Lobby" );
+	CHECK( lobby->winIsHidden() );		// its turn has not come
+	handler.setGroup( "WholeScreen" );
+	handler.finish();
+	CHECK( !home->winIsHidden() );
+	CHECK( !lobby->winIsHidden() );
+	CHECK( !screen->winIsHidden() );
 }
 
 /* The Save / Load box squeezes the save list to 0.88 of the screen's: MISSION's head there read "MISS."

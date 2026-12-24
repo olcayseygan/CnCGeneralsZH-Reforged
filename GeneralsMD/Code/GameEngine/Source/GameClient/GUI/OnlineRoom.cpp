@@ -625,7 +625,7 @@ static void pressStart( void )
 		tell( refusal );
 		return;
 	}
-	if (sides < 2)
+	if (sides < SIDES_OF_A_FIGHT)
 		tell( "GUI:SandboxMode" );
 	if (ready)
 	{

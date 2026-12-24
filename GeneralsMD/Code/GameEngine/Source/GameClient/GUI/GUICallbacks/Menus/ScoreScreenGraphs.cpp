@@ -1908,15 +1908,42 @@ static void layoutHeader( void )
 //-------------------------------------------------------------------------------------------------
 // The Summary
 //-------------------------------------------------------------------------------------------------
-static GraphColumns columnsFor( Real right, Bool dense, Real scoreLeft = 0.0f )
+/// a column's figure as the table writes it
+static UnicodeString figureText( Int col, Int value )
 {
+	return col == COL_EARNED || col == COL_SPENT ? moneyText( value ) : UIStyle::grouped( value );
+}
+
+/** The columns of a wing ending at right, as wide as the heads and the figures of the whole table, so both
+	* wings stand alike.  Every digit is one width, so a column's greatest value is its widest. */
+static GraphColumns columnsFor( const EndScreen::SummaryPlan &plan, Real right, Bool dense, Real scoreLeft = 0.0f )
+{
+	const Bool summed = plan.totals || plan.kind == EndScreen::ROWS_BANDED;
 	GraphColumns cols;
 	cols.dense = dense;
+	EndScreen::SummaryNeeds needs;
 	for( Int col = 0; col < COL_COUNT; col++ )
+	{
 		cols.shown[ col ] = TRUE;
-	EndScreen::summaryColumns( (Int)right, dense, cols.left, cols.right );
-	if( scoreLeft > 0.0f )
-		cols.left[ COL_SCORE ] = (Int)scoreLeft;
+		Int most = 0, mostSum = 0;
+		for( size_t t = 0; t < s_order.size(); t++ )
+		{
+			Int sum = 0;
+			for( size_t m = 0; m < s_order[ t ].members.size(); m++ )
+			{
+				const Int value = s_players[ s_order[ t ].members[ m ] ].stats[ col ];
+				most = max( most, value );
+				sum += value;
+			}
+			mostSum = max( mostSum, sum );
+		}
+		Int widest = measure( figureText( col, most ), dense ? s_fSub : s_fBody );
+		if( summed )
+			widest = max( widest, measure( figureText( col, mostSum ), plan.totals ? s_fBody : s_fSub ) );
+		needs.figure[ col ] = REAL_TO_INT_CEIL( bw( widest ) );
+		needs.head[ col ] = theColumnLabels[ col ] ? REAL_TO_INT_CEIL( bw( measure( UIStyle::capitals( fetchText( theColumnLabels[ col ] ) ), s_fCaps ) ) ) : 0;
+	}
+	EndScreen::summaryColumns( (Int)right, dense, (Int)scoreLeft, needs, cols.left, cols.right );
 	return cols;
 }
 
@@ -2012,7 +2039,7 @@ static void figures( const GraphColumns &cols, const Int values[ COL_COUNT ], co
 			continue;
 		GameFont *font = col == COL_SCORE ? lead : body;
 		const Color color = best[ col ] ? UIStyle::EDGE_LIT : ink;
-		const UnicodeString text = col == COL_EARNED || col == COL_SPENT ? moneyText( values[ col ] ) : UIStyle::grouped( values[ col ] );
+		const UnicodeString text = figureText( col, values[ col ] );
 		// a figure stands centred under its head, not at the head's right edge where a "3" reads as the next
 		// column's ("4" 14 px right of BUILT's middle on the desktop); the score keeps its edge over its bar
 		Int rightPx = lx( cols.right[ col ] );
@@ -2123,8 +2150,8 @@ static void cardChart( const GraphPlayer &player, Real x0, Real y0, Real x1, Rea
 }
 
 /// one to four a team: the army's picture, the name and the general, the army chart, the figures
-static void cardRow( const GraphPlayer &player, Int row, Real x0, Real y0, Real x1, Real y1, const Int bestRow[ COL_COUNT ],
-	Int topScore, Int topArmy, Color teamColor )
+static void cardRow( const GraphPlayer &player, Int row, Real x0, Real y0, Real x1, Real y1, const GraphColumns &cols,
+	const Int bestRow[ COL_COUNT ], Int topScore, Int topArmy, Color teamColor )
 {
 	putRow( x0, y0, x1, y1, player.local, FALSE );
 	const Real h = y1 - y0;
@@ -2140,7 +2167,6 @@ static void cardRow( const GraphPlayer &player, Int row, Real x0, Real y0, Real 
 	const Real tx = px0 + pic + 18.0f;
 	const Real ny = y0 + 8.0f;
 	GameFont *nameFont = h > 200.0f ? s_fNameTall : s_fName;
-	const GraphColumns cols = columnsFor( x1, FALSE, tx );
 	Real right = x1 - 8.0f;
 	if( player.index >= 0 )
 	{
@@ -2531,14 +2557,14 @@ static void layoutSummary( void )
 			const Real x0 = wingX0[ plan.wing[ t ] ], x1 = wingX1[ plan.wing[ t ] ];
 			const Bool dense = (Int)team.members.size() >= DENSE_FROM;
 			const Real pic = (Real)cardPicture( plan.rowHeight );
-			const GraphColumns cols = plan.kind == ROWS_CARD ? columnsFor( x1, FALSE, x0 + 12.0f + pic + 18.0f ) : columnsFor( x1, dense );
+			const GraphColumns cols = plan.kind == ROWS_CARD ? columnsFor( plan, x1, FALSE, x0 + 12.0f + pic + 18.0f ) : columnsFor( plan, x1, dense );
 			teamHead( (Int)t, x0, x1, CONTENT_TOP, cols );
 			Real y = CONTENT_TOP + TEAM_HEAD;
 			for( size_t m = 0; m < team.members.size(); m++ )
 			{
 				const Int row = team.members[ m ];
 				if( plan.kind == ROWS_CARD )
-					cardRow( s_players[ row ], row, x0, y, x1, y + plan.rowHeight, bestRow, topScore, topArmy, teamInk( (Int)t ) );
+					cardRow( s_players[ row ], row, x0, y, x1, y + plan.rowHeight, cols, bestRow, topScore, topArmy, teamInk( (Int)t ) );
 				else
 					lineRow( s_players[ row ], row, x0, y, x1, y + plan.rowHeight, cols, bestRow, topScore, 0, FALSE, ( m % 2 ) == 1, teamInk( (Int)t ) );
 				y += plan.rowHeight;
@@ -2554,7 +2580,7 @@ static void layoutSummary( void )
 		for( Int w = 0; w < 2; w++ )
 		{
 			const Real x0 = wingX0[ w ], x1 = wingX1[ w ];
-			const GraphColumns cols = columnsFor( x1, TRUE );
+			const GraphColumns cols = columnsFor( plan, x1, TRUE );
 			Int first = 0, last = 0;
 			for( size_t t = 0; t < s_order.size(); t++ )
 			{

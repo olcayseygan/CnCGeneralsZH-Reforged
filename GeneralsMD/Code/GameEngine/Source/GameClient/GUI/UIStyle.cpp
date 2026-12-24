@@ -616,13 +616,22 @@ Bool hasText( const char *key )
 	return FALSE;
 }
 
-UnicodeString fitKey( const char *key, GameFont *font, Int widest )
+static UnicodeString shortFormOf( const char *key )
 {
 	// most keys have no short form, and a fetch of one would log it as missing text
 	AsciiString shortKey = key;
 	shortKey.concat( "_Short" );
-	const UnicodeString shortForm = hasText( shortKey.str() ) ? TheGameText->fetch( shortKey ) : UnicodeString::TheEmptyString;
-	return fitText( TheGameText->fetch( key ), font, widest, shortForm );
+	return hasText( shortKey.str() ) ? TheGameText->fetch( shortKey ) : UnicodeString::TheEmptyString;
+}
+
+UnicodeString fitKey( const char *key, GameFont *font, Int widest )
+{
+	return fitText( TheGameText->fetch( key ), font, widest, shortFormOf( key ) );
+}
+
+UnicodeString fitCapitals( const char *key, GameFont *font, Int widest )
+{
+	return fitText( capitals( TheGameText->fetch( key ) ), font, widest, capitals( shortFormOf( key ) ) );
 }
 
 UnicodeString fitName( const UnicodeString &name, GameFont *font, Int widest )

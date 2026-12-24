@@ -166,6 +166,8 @@ namespace UIStyle
 	Bool hasText( const char *key );
 	/// the string of key fitted in font, its "<key>_Short" form tried before the automatic one
 	UnicodeString fitKey( const char *key, GameFont *font, Int widest );
+	/// fitKey for a label drawn in capitals, which are wider than the words: measured as it is drawn
+	UnicodeString fitCapitals( const char *key, GameFont *font, Int widest );
 	/// a player's name fitted in font: whole, or cut with an ellipsis, never abbreviated
 	UnicodeString fitName( const UnicodeString &name, GameFont *font, Int widest );
 

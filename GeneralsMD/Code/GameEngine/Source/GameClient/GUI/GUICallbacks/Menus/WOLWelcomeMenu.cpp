@@ -70,6 +70,7 @@
 #include "GameClient/GameWindowTransitions.h"
 #include "GameClient/GUICallbacks.h"
 #include "GameClient/MapUtil.h"
+#include "GameClient/MissionsPage.h"
 #include "GameClient/OnlineChat.h"
 #include "GameClient/OnlineClanPage.h"
 #include "GameClient/OnlineHead.h"
@@ -1316,13 +1317,15 @@ static void drawMatchCard( const IRegion2D &at, const OnlineRejoinable &seat )
 		previewOf = seat.serial;
 		preview = seat.map.isEmpty() ? NULL : getMapPreviewImage( seat.map );
 	}
-	homePortrait( preview, homeIn( at, SIDE, 42, SIDE + 72, 114 ) );
-	const UnicodeString mode = TheGameText->fetch( seat.ranked ? "GUI:OnlineHubQuickMatchLead" : "GUI:OnlineRejoinCustom" );
+	const IRegion2D place = homeIn( at, SIDE, 42, SIDE + 72, 114 );
+	if (const Image *mission = missionPictureOfMap( seat.map ))
+		UIStyle::coverImage( mission, place.lo.x, place.lo.y, place.hi.x - place.lo.x, place.hi.y - place.lo.y );
+	else
+		homePortrait( preview, place );
+	const UnicodeString mode = onlinePlaySeatKind( seat ), name = onlinePlaySeatMap( seat );
 	GameFont *hint = homeFont( UIStyle::MENU_TEXT_HINT );
-	const Bool named = seat.map.isNotEmpty();
-	homeWords( named ? homeMapName( seat.map ) : mode, homeFont( NAME_TEXT, TRUE ), text.lo.x, homeIn( at, 0, 53, 0, 0 ).lo.y, UIStyle::INK, HOME_LEFT,
-		room );
-	if (named)
+	homeWords( name.isEmpty() ? mode : name, homeFont( NAME_TEXT, TRUE ), text.lo.x, homeIn( at, 0, 53, 0, 0 ).lo.y, UIStyle::INK, HOME_LEFT, room );
+	if (!name.isEmpty())
 		homeWords( mode, hint, text.lo.x, homeIn( at, 0, 79, 0, 0 ).lo.y, UIStyle::MUTED, HOME_LEFT, room );
 	UnicodeString elapsed;
 	elapsed.format( TheGameText->fetch( "GUI:OnlineRejoinElapsed" ), seat.elapsedSeconds / SECONDS_PER_MINUTE, seat.elapsedSeconds % SECONDS_PER_MINUTE );

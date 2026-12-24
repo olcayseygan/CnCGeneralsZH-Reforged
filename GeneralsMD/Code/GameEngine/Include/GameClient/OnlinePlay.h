@@ -133,6 +133,8 @@ void onlinePlayLeaveRoom( HomePress go, Int index );
 /// -1 where nobody counts them
 enum { ONLINE_SEAT_HELD_SECONDS = 5 * 60 };
 Int onlinePlaySeatLeft( const OnlineRejoinable &seat );
+UnicodeString onlinePlaySeatKind( const OnlineRejoinable &seat );		///< Quick Match, Co-op Mission or Custom game
+UnicodeString onlinePlaySeatMap( const OnlineRejoinable &seat );		///< its map's or mission's name, empty where the server names none
 
 /// where a page's right column ends at 1080: over PLAY, or over the search line while one runs
 Int onlinePlayColumnFoot( void );

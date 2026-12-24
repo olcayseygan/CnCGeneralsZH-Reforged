@@ -552,7 +552,7 @@ void drawTeamHead( Int team, Real x0, Real x1, Real y, const Int left[ STATS ], 
 	for( Int col = 0; col < STATS; ++col )
 	{
 		const Bool sorted = col == EndScreen::DS_LEAD_COLUMN;
-		const UnicodeString words = UIStyle::capitals( UIStyle::fitKey( STAT_LABELS[ col ], caps, px( (Real)( right[ col ] - left[ col ] + 10 ) ) ) );
+		const UnicodeString words = UIStyle::fitCapitals( STAT_LABELS[ col ], caps, px( (Real)( right[ col ] - left[ col ] + 8 ) ) );
 		const Int width = drawText( words, caps, bx( (Real)right[ col ] + 1.0f ), by( y + 70.0f ), sorted ? UIStyle::ACTIVE : UIStyle::MUTED, 1 );
 		if( sorted )
 		{
@@ -663,7 +663,8 @@ void drawTimeline( Real top, Real bottom, Real labelLeft, Real plotLeft, Real pl
 		fill( s_labelLeft, y - 6.0f, s_labelLeft + 4.0f, y + 6.0f, teamColor( t ) );
 		drawFitted( name, labelFont,bx( s_labelLeft + 12.0f ), by( y ), UIStyle::MUTED, -1, px( s_plotLeft - s_labelLeft - 20.0f ) );
 	}
-	drawCaps( TheGameText->fetch( "GUI:DirectStrikeFortress" ), caps, bx( s_labelLeft ), by( healthTop + 8.0f ), UIStyle::INK, 1.2f );
+	// clear of the 100 % on its own line
+	drawCaps( TheGameText->fetch( "GUI:DirectStrikeFortress" ), caps, bx( s_labelLeft ), by( healthTop - 18.0f ), UIStyle::INK, 1.2f );
 
 	// the middle: our share past the line above it in blue, theirs below in red, in columns
 	const UnsignedInt column = MIDDLE_COLUMN_SECONDS * LOGICFRAMES_PER_SECOND;
@@ -759,7 +760,7 @@ IRegion2D keyRect( Int k )
 		EndScreen::touchKeyRect( s_board, k, KEYS, x0, x1 );
 		return boardBox( (Real)x0, (Real)s_board.keysTop, (Real)x1, (Real)s_board.keysBottom );
 	}
-	EndScreen::keyRect( k, x0, x1 );
+	EndScreen::keyRect( k, x0, x1, KEYS );
 	return UIStyle::boardRect( x0, EndScreen::KEYS_TOP, x1, EndScreen::KEYS_BOTTOM );
 }
 
@@ -911,7 +912,7 @@ void drawTeamHeadTouch( Int team, Real x0, Real x1, Real y, const Bool shown[ ST
 		if( !shown[ col ] )
 			continue;
 		const Bool sorted = col == EndScreen::DS_LEAD_COLUMN;
-		const UnicodeString words = UIStyle::capitals( UIStyle::fitKey( STAT_LABELS[ col ], caps, px( (Real)( right[ col ] - left[ col ] + 10 ) ) ) );
+		const UnicodeString words = UIStyle::fitCapitals( STAT_LABELS[ col ], caps, px( (Real)( right[ col ] - left[ col ] + 8 ) ) );
 		drawText( words, caps, bx( (Real)right[ col ] + 1.0f ), by( wordsY ), sorted ? UIStyle::ACTIVE : UIStyle::MUTED, 1 );
 	}
 	lit( x0, y + EndScreen::TOUCH_DS_HEAD - 2.0f, x1, y + EndScreen::TOUCH_DS_HEAD - 1.0f, UIStyle::FRAME );

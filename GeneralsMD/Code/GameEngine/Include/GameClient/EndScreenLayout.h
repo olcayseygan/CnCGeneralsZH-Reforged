@@ -78,6 +78,7 @@ namespace EndScreen
 	const Int KEY_SECONDARY = 150;
 	const Int KEY_SECONDARY_ROOMY = 210;	///< three keys or fewer: "SAVE REPLAY" and "TEKRARI KAYDET" whole in the bold 20
 	const Int KEYS_ROOMY_MOST = 3;
+	const Int KEY_SECONDARY_FOUR = 174;		///< four keys: "QUICK MATCH" whole after a match against the computer
 	const Int KEYS_MOST = 5;					///< Continue, the way out, Ladder or Quick Match, Save Replay, Chat
 	const Int KEY_GAP = 16;
 
@@ -305,7 +306,7 @@ namespace EndScreen
 	/// one's KEY_SECONDARY so five keys still leave the foot's middle its room
 	inline Int keySecondary( Int keys )
 	{
-		return keys <= KEYS_ROOMY_MOST ? KEY_SECONDARY_ROOMY : KEY_SECONDARY;
+		return keys <= KEYS_ROOMY_MOST ? KEY_SECONDARY_ROOMY : keys < KEYS_MOST ? KEY_SECONDARY_FOUR : KEY_SECONDARY;
 	}
 
 	/** The keys on a key row of keys keys, right to left: the primary KEY_PRIMARY wide, then each other
@@ -555,7 +556,7 @@ namespace EndScreen
 	/// each figure's left and right on the board, right to left from right - 8, 14 apart
 	inline void directStrikeColumns( Int right, Int left[ DS_COLUMNS ], Int rightEdge[ DS_COLUMNS ] )
 	{
-		static const Int widths[ DS_COLUMNS ] = { 56, 60, 84, 84, 60, 104, 70 };
+		static const Int widths[ DS_COLUMNS ] = { 56, 60, 84, 84, 60, 104, 100 };		// the last by its head, "MIDDLE HELD"
 		Int x = right - 8;
 		for( Int col = DS_COLUMNS - 1; col >= 0; col-- )
 		{

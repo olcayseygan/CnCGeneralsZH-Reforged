@@ -48,6 +48,7 @@
 #include "GameClient/Image.h"
 #include "GameClient/MapPicker.h"
 #include "GameClient/MapUtil.h"
+#include "GameClient/MissionsPage.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/OnlineHome.h"
 #include "GameClient/OnlinePlay.h"
@@ -1060,6 +1061,10 @@ UnicodeString homeMapName( const AsciiString &path )
 	stem = slash ? AsciiString( slash + 1 ) : stem;
 	if (stem.isEmpty() || stem.startsWithNoCase( "rmg_" ))
 		return TheGameText->fetch( "GUI:Random" );
+	// a co-op match's: the map itself is named "-"
+	const UnicodeString mission = missionTitleOfMap( path );
+	if (!mission.isEmpty())
+		return mission;
 	if (const MapMetaData *md = TheMapCache ? TheMapCache->findMap( path ) : NULL)
 		return MapPickerWithoutSeatCount( md->m_displayName );
 	if (stem.endsWithNoCase( ".map" ))

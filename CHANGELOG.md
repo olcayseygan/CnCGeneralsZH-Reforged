@@ -32,9 +32,11 @@ You put a skin on in the Skins page, which now keeps each side's units behind a 
 
 You can found a clan. It gets a name and a tag of four letters or digits, and the tag stands in front of every member's name wherever that name is written, so your opponent reads [IRON] before he reads you. Up to fifty players fit in one. The clan has a section on your own page that lists everybody, those here now first, and shows when the others were last seen. Officers invite and remove, and the leader can hand the whole thing over. The chat has a clan tab for as long as you are in one. An invitation waits a week among your friend requests on the home. The page of any player you look up shows his clan as well, with everyone in it.
 
-If the connection goes while you stand there, the page says so and PLAY becomes the key that signs you back in.
+RECONNECT now works with the battle behind the menu on, which is how the game comes. The game would not start a match on top of that battle, so you pressed the key, the server gave you your seat back, and you went on looking at the menu while the others played. The card says which map you dropped out of, where it used to show a dash, and a co-op mission comes with its name and its picture.
 
-The sign-in page looks like the home now. The unit you picked stands on the left, and a card on the right takes your email or nickname and your password. When the game remembers who you are, the cursor waits in the password field. A maintenance notice shows over the card with the time the server comes back.
+If the connection goes while you stand there, the page says so and PLAY becomes the key that signs you back in. When it goes in the middle of a match, the match plays on, and the way out of the end screen leads to the sign-in page.
+
+The sign-in page looks like the home now. The unit you picked stands on the left, and a card on the right takes your email or nickname and your password. When the game remembers who you are, the cursor waits in the password field. Tab and Enter work from the moment a page opens on a text box, where the menu's opening animation used to take the keyboard away until you clicked. Putting a letter right in the email leaves the password you typed alone, and it used to wipe it. A maintenance notice shows over the card with the time the server comes back.
 
 SIGN OUT has a key on your own card on the home. It used to be only in the menu behind the power key.
 
@@ -403,6 +405,8 @@ The Graphs page after a match draws the same figures three ways. Lines is a line
 What happened stands over the chart at its own minute. Superweapons built and fired, general's powers, promotions and beaten players each have a small picture, your side's along the top and the other side's along the bottom, so a lead that collapses at minute fourteen has the Particle Cannon standing right over it. Several at once join into one picture with a count.
 
 Move the pointer over the chart and a card reads out that minute, the player with the most first. Point at a name in the list on the right to pick its line out of the others, or click it to put the line away.
+
+In a 1280x720 window the table on the first page ran two of its headings together as LOSTDESTROYED. Each heading keeps to its own column now and shortens where the column is narrow. Direct Strike's end screen had the same trouble with DAMAGE and MIDDLE HELD, and that is gone too. QUICK MATCH and WATCH REPLAY fit on their keys, where they used to end in three dots.
 
 ## The map under fog until you have a radar
 

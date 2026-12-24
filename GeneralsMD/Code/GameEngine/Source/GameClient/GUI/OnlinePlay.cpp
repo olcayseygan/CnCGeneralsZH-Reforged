@@ -49,6 +49,7 @@
 #include "GameClient/InGameUI.h"
 #include "GameClient/KeyDefs.h"
 #include "GameClient/MapUtil.h"
+#include "GameClient/MissionsPage.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/OnlineChat.h"
 #include "GameClient/OnlineHead.h"
@@ -774,8 +775,18 @@ void onlinePlayTakeDisconnect( const PeerResponse &resp )
 	s_page.leave( UIStyle::ONLINE_TAB_HOME );
 }
 
+/* A line lost in a match was read by onlinePlayWatchMatch, under whatever page the match began on.  That page,
+	 or the one the score screen opened, takes it here as its own loss: until 2026-12-24 a custom game ended on a
+	 custom games page of a server that was gone, with no word of it. */
 Bool onlinePlayNext( PeerResponse &resp )
 {
+	Int reason = 0;
+	if (!s_launching && TheGameSpyInfo->isDisconnectedAfterGameStart( &reason ))
+	{
+		resp.peerResponseType = PeerResponse::PEERRESPONSE_DISCONNECT;
+		resp.discon.reason = (DisconnectReason)reason;
+		return TRUE;
+	}
 	while (!s_launching && TheGameSpyPeerMessageQueue->getResponse( resp ))
 		if (!onlineRoomTake( resp ))
 			return TRUE;
@@ -838,6 +849,18 @@ static Int s_startIndex = 0;
 Int onlinePlaySeatLeft( const OnlineRejoinable &seat )
 {
 	return seat.ranked && seat.awaySeconds >= 0 ? max( 0, ONLINE_SEAT_HELD_SECONDS - seat.awaySeconds ) : -1;
+}
+
+UnicodeString onlinePlaySeatKind( const OnlineRejoinable &seat )
+{
+	if (seat.ranked || seat.map.isEmpty())
+		return TheGameText->fetch( "GUI:OnlineHubQuickMatchLead" );
+	return TheGameText->fetch( missionTitleOfMap( seat.map ).isEmpty() ? "GUI:OnlineRejoinCustom" : "GUI:LobbyModeCoop" );
+}
+
+UnicodeString onlinePlaySeatMap( const OnlineRejoinable &seat )
+{
+	return seat.map.isEmpty() || seat.map == "-" ? UnicodeString::TheEmptyString : homeMapName( seat.map );
 }
 
 static void pressReconnect( Int )
@@ -1799,8 +1822,10 @@ static void drawReconnect( GameWindow *pane, const IRegion2D &key )
 	enum { RECONNECT_TEXT = 26 };
 	const Bool otherBuild = s_rejoinRefused == "crc";
 	const Int left = onlinePlaySeatLeft( s_seat );
-	UnicodeString line = s_seat.map.isEmpty() ? TheGameText->fetch( "GUI:OnlineHubQuickMatchLead" )
-		: joined( homeMapName( s_seat.map ), TheGameText->fetch( "GUI:OnlineRejoinCustom" ) );
+	UnicodeString line = onlinePlaySeatKind( s_seat );
+	const UnicodeString map = onlinePlaySeatMap( s_seat );
+	if (!map.isEmpty())
+		line = joined( map, line );
 	if (s_rejoinAsked)
 		line = TheGameText->fetch( s_held ? "GUI:OnlineRejoinWaiting" : "GUI:RejoinWaitingForLog" );
 	else if (otherBuild)

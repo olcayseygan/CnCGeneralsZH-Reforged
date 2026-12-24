@@ -1937,7 +1937,8 @@ static GameWindow *theRandomTab = NULL;					// NULL while no picker is open
 static GameWindow *theListTabs[2] = { NULL, NULL };	// Official, Unofficial
 static GameWindow *theMapListWindow = NULL;
 static GameWindow *theTemplateList = NULL;
-static GameWindow *theSizeButtons[RANDOM_MAP_SIZE_COUNT];
+enum { PICKER_WINDOW_SIZES = RANDOM_MAP_SIZE_HUGE + 1 };	// the picker layouts' size buttons, Tiny to Extra Large; the room's own page has every size
+static GameWindow *theSizeButtons[PICKER_WINDOW_SIZES];
 static std::vector<GameWindow *> theRandomPanel;		// everything the tab shows in the list's place
 static GameWindow *theRandomPreview = NULL;
 static GameWindow **theRandomStartSpots = NULL;
@@ -2168,7 +2169,7 @@ void RandomMapTabInit(const char *layoutFilename, GameWindow *parent, GameWindow
 	theRandomPanel.push_back(randomTabWindow("StaticTextRandomTemplate"));
 	theRandomPanel.push_back(theTemplateList);
 	theRandomPanel.push_back(randomTabWindow("StaticTextRandomSize"));
-	for (Int size = 0; size < RANDOM_MAP_SIZE_COUNT; ++size)
+	for (Int size = 0; size < PICKER_WINDOW_SIZES; ++size)
 	{
 		theSizeButtons[size] = randomTabWindow("RadioButtonRandomSize", size);
 		theRandomPanel.push_back(theSizeButtons[size]);
@@ -2190,13 +2191,13 @@ void RandomMapTabInit(const char *layoutFilename, GameWindow *parent, GameWindow
 
 	theRandomTab->winSetDrawFunc(DrawMapListTab);
 	theRandomTab->winEnable(allowed);
-	for (Int size = 0; size < RANDOM_MAP_SIZE_COUNT; ++size)
+	for (Int size = 0; size < PICKER_WINDOW_SIZES; ++size)
 		theSizeButtons[size]->winSetDrawFunc(DrawMapListTab);
 
 	UserPreferences pref;
 	pref.load(theRandomMapPrefsFile);
 	theRandomSize = pref.getInt("Size", RANDOM_MAP_SIZE_NORMAL);
-	if (theRandomSize < 0 || theRandomSize >= RANDOM_MAP_SIZE_COUNT)
+	if (theRandomSize < 0 || theRandomSize >= PICKER_WINDOW_SIZES)
 		theRandomSize = RANDOM_MAP_SIZE_NORMAL;
 	theRandomTemplate = pref.getAsciiString("Template", AsciiString::TheEmptyString);
 
@@ -2260,7 +2261,7 @@ Bool RandomMapTabHandle(UnsignedInt msg, UnsignedIntPtr mData1, UnsignedIntPtr m
 		saveRandomTab();
 		return FALSE;	// the picker fills its list
 	}
-	for (Int size = 0; size < RANDOM_MAP_SIZE_COUNT; ++size)
+	for (Int size = 0; size < PICKER_WINDOW_SIZES; ++size)
 	{
 		if (control == theSizeButtons[size])
 		{
@@ -2339,6 +2340,14 @@ void RememberRoomRandomPick(const RoomRandomPick &pick)
 	pref.setInt("Size", pick.size);
 	pref.setAsciiString("Template", pick.kind);
 	pref.write();
+}
+
+const char *RandomMapSizeLabel(Int size)
+{
+	static const char *const LABELS[RANDOM_MAP_SIZE_COUNT] = { "GUI:RandomMapSizeTiny", "GUI:RandomMapSizeSmall",
+		"GUI:RandomMapSizeMedium", "GUI:RandomMapSizeLarge", "GUI:RandomMapSizeHuge", "GUI:RandomMapSizeVast",
+		"GUI:RandomMapSizeGiant", "GUI:RandomMapSizeColossal", "GUI:RandomMapSizeTitanic" };
+	return LABELS[size];
 }
 
 std::vector<AsciiString> RoomRandomKinds(void)

@@ -17203,7 +17203,7 @@ TEST(town_streets_meet_only_at_shared_ends_so_the_renderer_builds_junctions)
 }
 
 //-------------------------------------------------------------------------------------------------
-/** A map has to hold the players it is generated for.  The five sizes are five different maps
+/** A map has to hold the players it is generated for.  The nine sizes are nine different maps
 	for the same game, and every one of them grows with the number of players rather than packing
 	eight bases into a duel map. */
 //-------------------------------------------------------------------------------------------------
@@ -17211,38 +17211,47 @@ TEST(map_size_is_chosen_and_then_grows_with_the_players)
 {
 	CHECK( bootOnce() );
 
-	Int size, players;
+	Int players;
 
-	// strictly bigger, unless the bigger one has hit the largest map there is
-	#define RMG_GROWS( a, b ) ( (a) < (b) || ( (a) == (b) && (b) == RandomMapGenerator::MAX_CELLS ) )
-	for( size = 0; size < RANDOM_MAP_SIZE_COUNT; size++ )
+	for( Int which = 0; which < RANDOM_MAP_SIZE_COUNT; which++ )
 	{
-		for( players = RandomMapGenerator::MIN_PLAYERS;
-				 players < RandomMapGenerator::MAX_PLAYERS; players++ )
+		const RandomMapSize size = (RandomMapSize)which;
+		for( players = RandomMapGenerator::MIN_PLAYERS; players <= RandomMapGenerator::MAX_PLAYERS; players++ )
 		{
-			CHECK( RMG_GROWS( RandomMapGenerator::cellsFor( (RandomMapSize)size, players ),
-						 RandomMapGenerator::cellsFor( (RandomMapSize)size, players + 1 ) ) );
+			const Int cells = RandomMapGenerator::cellsFor( size, players );
+			const Int cap = RandomMapGenerator::maxCellsFor( size, players );
+			CHECK( cells >= RandomMapGenerator::MIN_CELLS );
+			CHECK( cells <= cap );
+
+			// strictly bigger than for one player fewer, unless it stands on its cap; the four largest share
+			// what is left of the biggest map past eight, so there they only never shrink
+			if( players > RandomMapGenerator::MIN_PLAYERS )
+			{
+				const Int fewer = RandomMapGenerator::cellsFor( size, players - 1 );
+				const Bool sharesTheRest = size > RANDOM_MAP_SIZE_HUGE && players > RandomMapGenerator::DEFAULT_PLAYERS;
+				CHECK( fewer < cells || ( fewer == cells && ( cells == cap || sharesTheRest ) ) );
+			}
+
+			// and strictly bigger than the size below it, unless both stand on the one cap
+			if( which > 0 )
+			{
+				const Int below = RandomMapGenerator::cellsFor( (RandomMapSize)( which - 1 ), players );
+				CHECK( below < cells || ( below == cells && size <= RANDOM_MAP_SIZE_HUGE && cells == cap ) );
+			}
 		}
 	}
 
-	for( players = RandomMapGenerator::MIN_PLAYERS;
-			 players <= RandomMapGenerator::MAX_PLAYERS; players++ )
-	{
-		// "small" and "large" are both taken: rpcndr.h defines them as char and int.
-		Int smallCells = RandomMapGenerator::cellsFor( RANDOM_MAP_SIZE_SMALL, players );
-		Int normalCells = RandomMapGenerator::cellsFor( RANDOM_MAP_SIZE_NORMAL, players );
-		Int largeCells = RandomMapGenerator::cellsFor( RANDOM_MAP_SIZE_LARGE, players );
-		Int tinyCells = RandomMapGenerator::cellsFor( RANDOM_MAP_SIZE_TINY, players );
-		Int hugeCells = RandomMapGenerator::cellsFor( RANDOM_MAP_SIZE_HUGE, players );
+	// the owner's four above Extra Large, for eight
+	CHECK_EQ( RandomMapGenerator::cellsFor( RANDOM_MAP_SIZE_HUGE, 8 ), 672 );
+	CHECK_EQ( RandomMapGenerator::cellsFor( RANDOM_MAP_SIZE_VAST, 8 ), 840 );
+	CHECK_EQ( RandomMapGenerator::cellsFor( RANDOM_MAP_SIZE_GIANT, 8 ), 1024 );
+	CHECK_EQ( RandomMapGenerator::cellsFor( RANDOM_MAP_SIZE_COLOSSAL, 8 ), 1280 );
+	CHECK_EQ( RandomMapGenerator::cellsFor( RANDOM_MAP_SIZE_TITANIC, 8 ), 1600 );
+	CHECK_EQ( RandomMapGenerator::cellsFor( RANDOM_MAP_SIZE_TITANIC, 32 ), 1600 );
 
-		CHECK( RMG_GROWS( tinyCells, smallCells ) );
-		CHECK( RMG_GROWS( smallCells, normalCells ) );
-		CHECK( RMG_GROWS( normalCells, largeCells ) );
-		CHECK( RMG_GROWS( largeCells, hugeCells ) );
-		CHECK( tinyCells >= RandomMapGenerator::MIN_CELLS );
-		CHECK( hugeCells <= RandomMapGenerator::MAX_CELLS );
-	}
-	#undef RMG_GROWS
+	CHECK_EQ( RandomMapGenerator::sizeNamed( "titanic" ), RANDOM_MAP_SIZE_TITANIC );
+	CHECK_EQ( RandomMapGenerator::sizeNamed( "XL" ), RANDOM_MAP_SIZE_HUGE );
+	CHECK_EQ( RandomMapGenerator::sizeNamed( "twilight" ), RANDOM_MAP_SIZE_COUNT );
 
 	// past eight every player keeps an eight-player map's ground: the area grows as players / 8
 	CHECK_EQ( RandomMapGenerator::cellsFor( RANDOM_MAP_SIZE_NORMAL, 8 ), 416 );
@@ -17373,7 +17382,7 @@ TEST(a_template_map_gives_each_player_the_ground_a_seat_has_on_the_template)
 		{
 			Int smaller = RandomMapGenerator::cellsForTemplate( (RandomMapSize)size, players, TEMPLATE_X, TEMPLATE_Y, TEMPLATE_SEATS );
 			Int bigger = RandomMapGenerator::cellsForTemplate( (RandomMapSize)( size + 1 ), players, TEMPLATE_X, TEMPLATE_Y, TEMPLATE_SEATS );
-			CHECK( smaller < bigger || ( smaller == bigger && bigger == RandomMapGenerator::MAX_CELLS ) );
+			CHECK( smaller < bigger || ( smaller == bigger && bigger == RandomMapGenerator::maxCellsFor( (RandomMapSize)( size + 1 ), players ) ) );
 		}
 
 	// no template, or one this machine does not have, is the plain table
@@ -17381,14 +17390,15 @@ TEST(a_template_map_gives_each_player_the_ground_a_seat_has_on_the_template)
 		RandomMapGenerator::cellsFor( RANDOM_MAP_SIZE_LARGE, 6 ) );
 }
 
-/* The cell cap stays the 768 it always was for eight players or fewer, so no map an eight-seat room
-	 already played changes; only a room past eight may grow to 984. */
-TEST(the_cell_cap_grows_only_past_eight_players)
+/* The five old sizes keep the caps they always had, 768 cells for eight players or fewer and 984 past
+	 it, so no map a room already played changes; the four above them reach 1600. */
+TEST(the_old_sizes_keep_their_cell_caps_and_the_four_above_reach_1600)
 {
 	CHECK( bootOnce() );
 
-	CHECK_EQ( RandomMapGenerator::maxCellsFor( 8 ), 768 );
-	CHECK_EQ( RandomMapGenerator::maxCellsFor( 9 ), 984 );
+	CHECK_EQ( RandomMapGenerator::maxCellsFor( RANDOM_MAP_SIZE_HUGE, 8 ), 768 );
+	CHECK_EQ( RandomMapGenerator::maxCellsFor( RANDOM_MAP_SIZE_HUGE, 9 ), 984 );
+	CHECK_EQ( RandomMapGenerator::maxCellsFor( RANDOM_MAP_SIZE_VAST, 8 ), 1600 );
 
 	CHECK_EQ( RandomMapGenerator::cellsForTemplate( RANDOM_MAP_SIZE_HUGE, 8, 550, 550, 8 ), 768 );
 	const Int nine = RandomMapGenerator::cellsForTemplate( RANDOM_MAP_SIZE_HUGE, 9, 550, 550, 8 );
@@ -17399,19 +17409,13 @@ TEST(the_cell_cap_grows_only_past_eight_players)
 	settings.m_numPlayers = 8;
 	settings.m_playableCells = 900;
 	RandomMapGenerator::clampSettings( settings );
-	CHECK_EQ( settings.m_playableCells, 768 );
-
-	settings = RandomMapSettings();
-	settings.m_numPlayers = 9;
-	settings.m_playableCells = 900;
-	RandomMapGenerator::clampSettings( settings );
 	CHECK_EQ( settings.m_playableCells, 900 );
 
 	settings = RandomMapSettings();
 	settings.m_numPlayers = 32;
 	settings.m_playableCells = 2000;
 	RandomMapGenerator::clampSettings( settings );
-	CHECK_EQ( settings.m_playableCells, 984 );
+	CHECK_EQ( settings.m_playableCells, 1600 );
 }
 
 /* A map cache entry names one Player_N_Start line per start spot.  The reader knew eight, so a
@@ -18280,7 +18284,7 @@ TEST(a_symmetric_map_gives_every_team_the_same_slice)
 		RandomMapGenerator::clampSettings( clamped );
 		CHECK_EQ( clamped.m_numPlayers, T * k );
 		CHECK_EQ( clamped.m_playableCells, settings.m_playableCells );
-		CHECK( clamped.m_playableCells <= RandomMapGenerator::maxCellsFor( T * k ) );
+		CHECK( clamped.m_playableCells <= RandomMapGenerator::maxCellsFor( theCases[c].m_size, T * k ) );
 		CHECK( RandomMapGenerator::isPlayable( settings ) );
 
 		std::vector<char> bytes, again;

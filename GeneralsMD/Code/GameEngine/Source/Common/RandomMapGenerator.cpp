@@ -92,17 +92,24 @@ static const Int K_SCRIPT_LIST_DATA_VERSION_1 = 1;
 // How big a map is: a floor everybody gets, plus a share for each player. A normal two-player map
 // is 248 cells across, which is 2480 world units - about what a shipped duel map measures - and an
 // eight-player one is 416. An eight-player huge map is 672, a little under Death Valley's 710 with
-// its border, the largest shipped map.
-#define RMG_TINY_FLOOR			112
-#define RMG_TINY_PER_PLAYER		14
-#define RMG_SMALL_FLOOR			144
-#define RMG_SMALL_PER_PLAYER	20
-#define RMG_NORMAL_FLOOR		192
-#define RMG_NORMAL_PER_PLAYER	28
-#define RMG_LARGE_FLOOR			240
-#define RMG_LARGE_PER_PLAYER	36
-#define RMG_HUGE_FLOOR			288
-#define RMG_HUGE_PER_PLAYER		48
+// its border, the largest shipped map. The four above it are 840, 1024, 1280 and 1600 for eight.
+struct RMGSizeRow
+{
+	Int m_floor;
+	Int m_perPlayer;
+};
+static const RMGSizeRow theSizeRows[RANDOM_MAP_SIZE_COUNT] =
+{
+	{ 112, 14 },	// tiny
+	{ 144, 20 },	// small
+	{ 192, 28 },	// normal
+	{ 240, 36 },	// large
+	{ 288, 48 },	// huge
+	{ 360, 60 },	// vast
+	{ 440, 73 },	// giant
+	{ 544, 92 },	// colossal
+	{ 688, 114 },	// titanic
+};
 
 // Height field, in height map bytes (a byte is MAP_HEIGHT_SCALE world units).
 #define RMG_BASE_HEIGHT			60.0f
@@ -1887,6 +1894,7 @@ private:
 	void sortStartsRoundCentre( void );
 	void ringStarts( const std::vector<RMGStartCandidate>& candidates, Real angle, Real ring, Real edgeRing );
 	void startWalks( const std::vector<Int>& cost, std::vector<Int>& walks ) const;
+	static void walkFromStartJob( Int from, void *context );
 	static Real walkSpread( const std::vector<Int>& walks, Int *nearLowOut );
 	void nudgeStarts( const std::vector<RMGStartCandidate>& candidates, const std::vector<Int>& cost, Int farthest );
 	void flattenBases( void );
@@ -3284,20 +3292,15 @@ void RMGLayout::openLakeCells( const std::vector<Int>& cells, Int radius )
 	}
 	if( core.empty() )
 		return;
-	std::vector<char> kept( cells.size(), 0 );
+	// a core cell's disc is all on the map, that is what made it one
+	std::vector<char> reached( m_width * m_height, 0 );
+	for( UnsignedInt k = 0; k < core.size(); k++ )
+		for( Int dy = -radius; dy <= radius; dy++ )
+			for( Int dx = -radius; dx <= radius; dx++ )
+				if( dx * dx + dy * dy <= radius * radius )
+					reached[core[k] + dy * m_width + dx] = 1;
 	for( UnsignedInt c = 0; c < cells.size(); c++ )
-	{
-		Int x = cells[c] % m_width;
-		Int y = cells[c] / m_width;
-		for( UnsignedInt k = 0; k < core.size() && !kept[c]; k++ )
-		{
-			Int dx = core[k] % m_width - x;
-			Int dy = core[k] / m_width - y;
-			kept[c] = dx * dx + dy * dy <= radius * radius;
-		}
-	}
-	for( UnsignedInt c = 0; c < cells.size(); c++ )
-		if( !kept[c] )
+		if( !reached[cells[c]] )
 			m_inLake[cells[c]] = 0;
 }
 
@@ -6151,6 +6154,15 @@ void RMGLayout::nudgeStarts( const std::vector<RMGStartCandidate>& candidates, c
 	}
 }
 
+struct RMGStartWalks
+{
+	const RMGLayout *layout;
+	const std::vector<Int> *cost;
+	const std::vector<Int> *seatAt;
+	const std::vector<Int> *cells;
+	std::vector<Int> *walks;
+};
+
 /** The walk from each seat to its nearest and second-nearest enemy: a Dial flood over the cost
 	grid, stopped at the second seat it reaches, so it covers the ground between neighbours and not
 	the map. The route is the cheapest one, which goes round a cliff band the way the ring routes
@@ -6158,7 +6170,6 @@ void RMGLayout::nudgeStarts( const std::vector<RMGStartCandidate>& candidates, c
 	cut off by water is priced at three times the straight-line steps. */
 void RMGLayout::startWalks( const std::vector<Int>& cost, std::vector<Int>& walks ) const
 {
-	std::vector<Int> stepsTo( m_width * m_height, 0 );
 	Int count = (Int)m_starts.size();
 	walks.assign( count * 2, 0 );
 
@@ -6172,107 +6183,108 @@ void RMGLayout::startWalks( const std::vector<Int>& cost, std::vector<Int>& walk
 		seatAt[cells[i]] = i;
 	}
 
+	RMGStartWalks floods = { this, &cost, &seatAt, &cells, &walks };
+	JobSystem::parallel_for( count, 1, walkFromStartJob, &floods );
+}
+
+/// One seat's flood on the pool: it writes that seat's two walks and nothing else anybody reads.
+void RMGLayout::walkFromStartJob( Int from, void *context )
+{
+	const RMGStartWalks *floods = (const RMGStartWalks *)context;
+	const RMGLayout *layout = floods->layout;
+	const std::vector<Int>& cost = *floods->cost;
+	const std::vector<Int>& cells = *floods->cells;
+	std::vector<Int>& walks = *floods->walks;
+	const Int width = layout->m_width;
+	const Int height = layout->m_height;
+	const Int count = (Int)cells.size();
+
 	const Int buckets = RMG_START_CLIFF_COST + 1;
 	std::vector< std::vector<Int> > open( buckets );
-	std::vector<Int> dist( m_width * m_height, -1 );
-	std::vector<Int> touched;
+	std::vector<Int> dist( width * height, -1 );
+	std::vector<Int> stepsTo( width * height, 0 );
 	std::vector<Int> reached( count, -1 );
 
 	static const Int offsetX[4] = { 1, -1, 0, 0 };
 	static const Int offsetY[4] = { 0, 0, 1, -1 };
 
-	for( Int from = 0; from < count; from++ )
+	dist[cells[from]] = 0;
+	open[0].push_back( cells[from] );
+	Int found = 0;
+	Int pending = 1;
+
+	for( Int here = 0; pending > 0 && found < 2; here++ )
 	{
-		Int found = 0;
-		for( Int i = 0; i < count; i++ )
-			reached[i] = -1;
-		for( Int b = 0; b < buckets; b++ )
-			open[b].clear();
-
-		dist[cells[from]] = 0;
-		stepsTo[cells[from]] = 0;
-		touched.push_back( cells[from] );
-		open[0].push_back( cells[from] );
-		Int pending = 1;
-
-		for( Int here = 0; pending > 0 && found < 2; here++ )
+		std::vector<Int>& bucket = open[here % buckets];
+		for( UnsignedInt k = 0; k < bucket.size() && found < 2; k++ )
 		{
-			std::vector<Int>& bucket = open[here % buckets];
-			for( UnsignedInt k = 0; k < bucket.size() && found < 2; k++ )
+			Int index = bucket[k];
+			pending--;
+			if( dist[index] != here )
+				continue;
+
+			Int seat = (*floods->seatAt)[index];
+			if( seat >= 0 && seat != from )
 			{
-				Int index = bucket[k];
-				pending--;
-				if( dist[index] != here )
+				reached[seat] = here;
+				walks[from * 2 + found] = stepsTo[index];
+				found++;
+			}
+
+			Int x = index % width;
+			Int y = index / width;
+			for( Int i = 0; i < 4; i++ )
+			{
+				Int nx = x + offsetX[i];
+				Int ny = y + offsetY[i];
+				if( nx < 0 || ny < 0 || nx >= width - 1 || ny >= height - 1 )
 					continue;
 
-				Int seat = seatAt[index];
-				if( seat >= 0 && seat != from )
-				{
-					reached[seat] = here;
-					walks[from * 2 + found] = stepsTo[index];
-					found++;
-				}
-
-				Int x = index % m_width;
-				Int y = index / m_width;
-				for( Int i = 0; i < 4; i++ )
-				{
-					Int nx = x + offsetX[i];
-					Int ny = y + offsetY[i];
-					if( nx < 0 || ny < 0 || nx >= m_width - 1 || ny >= m_height - 1 )
-						continue;
-
-					Int next = ny * m_width + nx;
-					if( cost[next] < 0 )
-						continue;
-
-					Int step = here + cost[next];
-					if( dist[next] >= 0 && dist[next] <= step )
-						continue;
-
-					if( dist[next] < 0 )
-						touched.push_back( next );
-					dist[next] = step;
-					stepsTo[next] = stepsTo[index] + 1;
-					open[step % buckets].push_back( next );
-					pending++;
-				}
-			}
-			bucket.clear();
-		}
-
-		for( UnsignedInt t = 0; t < touched.size(); t++ )
-			dist[touched[t]] = -1;
-		touched.clear();
-
-		if( found < 2 )
-		{
-			Int nearest = found > 0 ? walks[from * 2] : 0x7FFFFFFF;
-			Int second = 0x7FFFFFFF;
-			for( Int j = 0; j < count; j++ )
-			{
-				if( j == from || reached[j] >= 0 )
+				Int next = ny * width + nx;
+				if( cost[next] < 0 )
 					continue;
 
-				Real dx = m_starts[from].m_cellX - m_starts[j].m_cellX;
-				Real dy = m_starts[from].m_cellY - m_starts[j].m_cellY;
-				Int walk = 3 * (Int)(fabsf( dx ) + fabsf( dy ));
-				if( walk < nearest )
-				{
-					second = nearest;
-					nearest = walk;
-				}
-				else if( walk < second )
-					second = walk;
-			}
-			walks[from * 2] = nearest;
-			walks[from * 2 + 1] = second;
-		}
+				Int step = here + cost[next];
+				if( dist[next] >= 0 && dist[next] <= step )
+					continue;
 
-		// Reached in order of cost, which a cliff can put the longer walk first.
-		if( walks[from * 2] > walks[from * 2 + 1] )
-			std::swap( walks[from * 2], walks[from * 2 + 1] );
+				dist[next] = step;
+				stepsTo[next] = stepsTo[index] + 1;
+				open[step % buckets].push_back( next );
+				pending++;
+			}
+		}
+		bucket.clear();
 	}
+
+	if( found < 2 )
+	{
+		const std::vector<RMGPoint>& starts = layout->m_starts;
+		Int nearest = found > 0 ? walks[from * 2] : 0x7FFFFFFF;
+		Int second = 0x7FFFFFFF;
+		for( Int j = 0; j < count; j++ )
+		{
+			if( j == from || reached[j] >= 0 )
+				continue;
+
+			Real dx = starts[from].m_cellX - starts[j].m_cellX;
+			Real dy = starts[from].m_cellY - starts[j].m_cellY;
+			Int walk = 3 * (Int)(fabsf( dx ) + fabsf( dy ));
+			if( walk < nearest )
+			{
+				second = nearest;
+				nearest = walk;
+			}
+			else if( walk < second )
+				second = walk;
+		}
+		walks[from * 2] = nearest;
+		walks[from * 2 + 1] = second;
+	}
+
+	// Reached in order of cost, which a cliff can put the longer walk first.
+	if( walks[from * 2] > walks[from * 2 + 1] )
+		std::swap( walks[from * 2], walks[from * 2 + 1] );
 }
 
 /** Seats at even turns round a ring, each snapped to the nearest flat candidate the others leave.
@@ -18672,45 +18684,46 @@ static void writeGlobalLighting( MapChunkWriter& w, const RMGBiome& biome, TimeO
 // RandomMapGenerator
 //-----------------------------------------------------------------------------
 
+RandomMapSize RandomMapGenerator::sizeNamed( const char *name )
+{
+	static const char *const SIZE_NAMES[RANDOM_MAP_SIZE_COUNT] = { "tiny", "small", "normal", "large", "huge",
+		"vast", "giant", "colossal", "titanic" };
+	for( Int size = 0; size < RANDOM_MAP_SIZE_COUNT; size++ )
+		if( strcasecmp( name, SIZE_NAMES[size] ) == 0 )
+			return (RandomMapSize)size;
+	return strcasecmp( name, "xl" ) == 0 ? RANDOM_MAP_SIZE_HUGE : RANDOM_MAP_SIZE_COUNT;
+}
+
 Int RandomMapGenerator::cellsFor( RandomMapSize size, Int numPlayers )
 {
 	if( numPlayers < MIN_PLAYERS ) numPlayers = MIN_PLAYERS;
 	if( numPlayers > MAX_PLAYERS ) numPlayers = MAX_PLAYERS;
 
-	// the table stops at eight; past it the area grows as players / 8, so every player keeps the
-	// ground a seat has on an eight-player map of this size
 	const Int tablePlayers = numPlayers < DEFAULT_PLAYERS ? numPlayers : DEFAULT_PLAYERS;
-	Int cells;
-	switch( size )
+	const RMGSizeRow& row = theSizeRows[size];
+	Int cells = row.m_floor + row.m_perPlayer * tablePlayers;
+
+	/* The table stops at eight. Past it the area grows as players / 8, so every player keeps the ground
+		a seat has on an eight-player map of this size. The four largest have no room to grow like that: they
+		keep the steps they take at eight between this count's Extra Large and the biggest map there is. */
+	if( numPlayers > DEFAULT_PLAYERS && size > RANDOM_MAP_SIZE_HUGE )
 	{
-		case RANDOM_MAP_SIZE_TINY:
-			cells = RMG_TINY_FLOOR + RMG_TINY_PER_PLAYER * tablePlayers;
-			break;
-		case RANDOM_MAP_SIZE_SMALL:
-			cells = RMG_SMALL_FLOOR + RMG_SMALL_PER_PLAYER * tablePlayers;
-			break;
-		case RANDOM_MAP_SIZE_LARGE:
-			cells = RMG_LARGE_FLOOR + RMG_LARGE_PER_PLAYER * tablePlayers;
-			break;
-		case RANDOM_MAP_SIZE_HUGE:
-			cells = RMG_HUGE_FLOOR + RMG_HUGE_PER_PLAYER * tablePlayers;
-			break;
-		default:
-			cells = RMG_NORMAL_FLOOR + RMG_NORMAL_PER_PLAYER * tablePlayers;
-			break;
+		const Int extraLarge = cellsFor( RANDOM_MAP_SIZE_HUGE, numPlayers );
+		const Int extraLargeForEight = cellsFor( RANDOM_MAP_SIZE_HUGE, DEFAULT_PLAYERS );
+		cells = extraLarge + ( cells - extraLargeForEight ) * ( MAX_CELLS - extraLarge ) / ( MAX_CELLS - extraLargeForEight );
 	}
-	if( numPlayers > DEFAULT_PLAYERS )
+	else if( numPlayers > DEFAULT_PLAYERS )
 		cells = (Int)sqrt( (double)cells * cells * numPlayers / DEFAULT_PLAYERS );
 
 	if( cells < MIN_CELLS ) cells = MIN_CELLS;
-	if( cells > maxCellsFor( numPlayers ) ) cells = maxCellsFor( numPlayers );
+	if( cells > maxCellsFor( size, numPlayers ) ) cells = maxCellsFor( size, numPlayers );
 	return cells;
 }
 
 Int RandomMapGenerator::cellsForTemplate( RandomMapSize size, Int numPlayers, Int cellsX, Int cellsY, Int seats )
 {
 	// area against Medium, in percent: Extra Large for eight on Twilight Flame is 708 across
-	static const Int AREA_PERCENT[RANDOM_MAP_SIZE_COUNT] = { 45, 70, 100, 140, 220 };
+	static const Int AREA_PERCENT[RANDOM_MAP_SIZE_COUNT] = { 45, 70, 100, 140, 220, 344, 511, 798, 1247 };
 	const Int PERCENT = 100;
 
 	if( numPlayers < MIN_PLAYERS ) numPlayers = MIN_PLAYERS;
@@ -18721,7 +18734,7 @@ Int RandomMapGenerator::cellsForTemplate( RandomMapSize size, Int numPlayers, In
 	double area = (double)cellsX * cellsY * seatsFilled * AREA_PERCENT[size] / ( (double)seats * PERCENT );
 	Int cells = (Int)sqrt( area );
 	if( cells < MIN_CELLS ) cells = MIN_CELLS;
-	if( cells > maxCellsFor( numPlayers ) ) cells = maxCellsFor( numPlayers );
+	if( cells > maxCellsFor( size, numPlayers ) ) cells = maxCellsFor( size, numPlayers );
 	return cells;
 }
 
@@ -18779,11 +18792,11 @@ void RandomMapGenerator::clampSettings( RandomMapSettings& settings )
 		settings.m_numPlayers = teams * perTeam;
 		settings.m_template.clear();
 		settings.m_templateCRC = 0;
-		const Int least = rmgSymShape( teams, perTeam, 0 ).m_leastCells;
+		const Int least = std::min( rmgSymShape( teams, perTeam, 0 ).m_leastCells, maxCellsFor( RANDOM_MAP_SIZE_NORMAL, settings.m_numPlayers ) );
 		if( settings.m_playableCells <= 0 )
 			settings.m_playableCells = cellsFor( RANDOM_MAP_SIZE_NORMAL, settings.m_numPlayers );
 		if( settings.m_playableCells < least ) settings.m_playableCells = least;
-		if( settings.m_playableCells > maxCellsFor( settings.m_numPlayers ) ) settings.m_playableCells = maxCellsFor( settings.m_numPlayers );
+		if( settings.m_playableCells > MAX_CELLS ) settings.m_playableCells = MAX_CELLS;
 		return;
 	}
 
@@ -18807,7 +18820,7 @@ void RandomMapGenerator::clampSettings( RandomMapSettings& settings )
 			settings.m_playableCells = cellsFor( RANDOM_MAP_SIZE_NORMAL, settings.m_numPlayers );
 		const Int least = std::max( cellsFor( RANDOM_MAP_SIZE_SMALL, settings.m_numPlayers ), rmgKothLeastCells( settings.m_numPlayers ) );
 		if( settings.m_playableCells < least ) settings.m_playableCells = least;
-		if( settings.m_playableCells > maxCellsFor( settings.m_numPlayers ) ) settings.m_playableCells = maxCellsFor( settings.m_numPlayers );
+		if( settings.m_playableCells > MAX_CELLS ) settings.m_playableCells = MAX_CELLS;
 		return;
 	}
 
@@ -18881,6 +18894,7 @@ void RandomMapGenerator::clampSettings( RandomMapSettings& settings )
 			settings.m_playableCells = settings.m_playableCells * style.m_cells / cellsFor( RANDOM_MAP_SIZE_NORMAL, DEFAULT_PLAYERS );
 			if( settings.m_playableCells < rmgStyleSmallestCells( style ) )
 				settings.m_playableCells = rmgStyleSmallestCells( style );
+			settings.m_playableCells = std::min( settings.m_playableCells, maxCellsFor( RANDOM_MAP_SIZE_NORMAL, settings.m_numPlayers ) );
 		}
 	}
 
@@ -18905,7 +18919,7 @@ void RandomMapGenerator::clampSettings( RandomMapSettings& settings )
 	}
 
 	if( settings.m_playableCells < MIN_CELLS ) settings.m_playableCells = MIN_CELLS;
-	if( settings.m_playableCells > maxCellsFor( settings.m_numPlayers ) ) settings.m_playableCells = maxCellsFor( settings.m_numPlayers );
+	if( settings.m_playableCells > MAX_CELLS ) settings.m_playableCells = MAX_CELLS;
 }
 
 Int RandomMapGenerator::styleNamed( const char *name )
@@ -19645,23 +19659,9 @@ static void writeTgaHeader( std::vector<char>& tga, Int pixels )
 	tga.insert( tga.end(), header, header + headerBytes );
 }
 
-void RandomMapGenerator::generatePreview( const RandomMapSettings& settings,
-																					std::vector<char>& tgaBytes )
+static void writePreview( const RMGLayout& layout, std::vector<char>& tgaBytes )
 {
-	RandomMapSettings clamped = settings;
-	clampSettings( clamped );
-	if( !clamped.m_template.isEmpty() )
-	{
-		std::vector<char> mapBytes;
-		tgaBytes.clear();
-		rmgGenerateFromTemplateChecked( clamped, mapBytes, &tgaBytes );
-		return;
-	}
-
-	RMGLayout layout;
-	layout.build( settings );
-
-	const Int pixels = PREVIEW_PIXELS;
+	const Int pixels = RandomMapGenerator::PREVIEW_PIXELS;
 
 	tgaBytes.clear();
 	writeTgaHeader( tgaBytes, pixels );
@@ -19751,6 +19751,37 @@ void RandomMapGenerator::generatePreview( const RandomMapSettings& settings,
 			tgaBytes.push_back( (char)(UnsignedByte)red );
 		}
 	}
+}
+
+void RandomMapGenerator::generateWithPreview( const RandomMapSettings& settings,
+																							std::vector<char>& mapBytes, std::vector<char>& tgaBytes )
+{
+	RandomMapSettings clamped = settings;
+	clampSettings( clamped );
+	if( !clamped.m_template.isEmpty() )
+	{
+		tgaBytes.clear();
+		rmgGenerateFromTemplateChecked( clamped, mapBytes, &tgaBytes );
+		return;
+	}
+
+	// generate()'s rounding mode for both
+	UnsignedInt callersFPMode = getFPMode();
+	setFPMode();
+
+	RMGLayout layout;
+	layout.build( settings );
+	writeLayout( layout, mapBytes );
+	writePreview( layout, tgaBytes );
+
+	restoreFPMode( callersFPMode );
+}
+
+void RandomMapGenerator::generatePreview( const RandomMapSettings& settings,
+																					std::vector<char>& tgaBytes )
+{
+	std::vector<char> mapBytes;
+	generateWithPreview( settings, mapBytes, tgaBytes );
 }
 
 //-----------------------------------------------------------------------------
@@ -20197,14 +20228,7 @@ static RMGStagedMap *stageMap( const RandomMapSettings& clamped )
 	slot->m_settings = clamped;
 	slot->m_mapBytes.clear();
 	slot->m_previewBytes.clear();
-	// a template map is a synthesis of seconds, so the map and its preview come out of one pass
-	if( !clamped.m_template.isEmpty() )
-		rmgGenerateFromTemplateChecked( clamped, slot->m_mapBytes, &slot->m_previewBytes );
-	else
-	{
-		RandomMapGenerator::generate( clamped, slot->m_mapBytes );
-		RandomMapGenerator::generatePreview( clamped, slot->m_previewBytes );
-	}
+	RandomMapGenerator::generateWithPreview( clamped, slot->m_mapBytes, slot->m_previewBytes );
 	slot->m_stagedAt = ++theStagingCount;
 
 	if( !slot->m_mapBytes.empty() )

@@ -1036,8 +1036,6 @@ static void drawPickedMap( const PickerGrid &g )
 /// the Random tab's words: the new map is the type's style, its spots placed when it is built
 static void drawPickedType( void )
 {
-	static const char *const sizes[] = { "GUI:RandomMapSizeTiny", "GUI:RandomMapSizeSmall", "GUI:RandomMapSizeMedium",
-		"GUI:RandomMapSizeLarge", "GUI:RandomMapSizeHuge" };
 	const AsciiString path = RandomMapTabTemplate();
 	const MapMetaData *md = path.isEmpty() ? NULL : TheMapCache->findMap( path );
 	std::vector< UnicodeString > facts;
@@ -1047,7 +1045,7 @@ static void drawPickedType( void )
 	style.format( TheGameText->fetch( "GUI:RandomMapStyleOf" ).str(), md ? md->m_displayName.str()
 		: RandomMapTabChoiceName().str() );
 	facts.push_back( style );
-	UnicodeString size = TheGameText->fetch( sizes[ max( 0, min( (Int)ARRAY_SIZE( sizes ) - 1, RandomMapTabSize() ) ) ] );
+	UnicodeString size = TheGameText->fetch( RandomMapSizeLabel( RandomMapTabSize() ) );
 	size.concat( UIStyle::HEADER_JOINER );
 	if( symmetric )
 	{

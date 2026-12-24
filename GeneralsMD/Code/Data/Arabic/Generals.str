@@ -18509,6 +18509,22 @@ GUI:RandomMapSizeHuge
 "كبيرة جدا"
 END
 
+GUI:RandomMapSizeVast
+"ضخمة"
+END
+
+GUI:RandomMapSizeGiant
+"عملاقة"
+END
+
+GUI:RandomMapSizeColossal
+"هائلة"
+END
+
+GUI:RandomMapSizeTitanic
+"أسطورية"
+END
+
 Color:Teal
 "أزرق مخضر"
 END

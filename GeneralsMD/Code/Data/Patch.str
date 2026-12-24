@@ -4533,6 +4533,22 @@ GUI:RandomMapSizeHuge
 "Extra Large"
 END
 
+GUI:RandomMapSizeVast
+"Huge"
+END
+
+GUI:RandomMapSizeGiant
+"Giant"
+END
+
+GUI:RandomMapSizeColossal
+"Colossal"
+END
+
+GUI:RandomMapSizeTitanic
+"Titanic"
+END
+
 // The staging rooms' army screen, opened from a seat's army box.  %s in the Confirm label is the
 // army's name, %s in LeftOut the armies a plain Random never draws, and the two %d in Pool are the
 // ticked armies and the armies that can be ticked.

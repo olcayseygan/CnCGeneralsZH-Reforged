@@ -18065,6 +18065,22 @@ GUI:RandomMapSizeHuge
 "Très grande"
 END
 
+GUI:RandomMapSizeVast
+"Énorme"
+END
+
+GUI:RandomMapSizeGiant
+"Géante"
+END
+
+GUI:RandomMapSizeColossal
+"Colossale"
+END
+
+GUI:RandomMapSizeTitanic
+"Titanesque"
+END
+
 CONTROLBAR:ToolTipEvacuateAt
 "Se rend à l'endroit choisi et ordonne à toutes les unités de sortir.\nAlt : débarquer ici"
 END

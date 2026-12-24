@@ -20989,6 +20989,22 @@ GUI:RandomMapSizeHuge
 "Огромная"
 END
 
+GUI:RandomMapSizeVast
+"Гигантская"
+END
+
+GUI:RandomMapSizeGiant
+"Исполинская"
+END
+
+GUI:RandomMapSizeColossal
+"Колоссальная"
+END
+
+GUI:RandomMapSizeTitanic
+"Титаническая"
+END
+
 GUI:RandomMapSizeLarge
 "Большая"
 END

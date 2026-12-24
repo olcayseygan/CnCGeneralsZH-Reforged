@@ -2378,6 +2378,11 @@ static void placeRejoinSeats( void )
 /// Network's call once the replay is in: the match it records, at the seats' vips of now
 static Bool rejoinStartMatch( const AsciiString &options, Int gameSpeedPercent )
 {
+	/* The shell map's battle first, as every other start does: GameLogic refuses a new game over a running
+		 one, and until 2026-12-24 a player with the shell map on pressed Reconnect and stayed on the menu while
+		 the room waited for the seat. */
+	if (TheGameLogic->isInGame())
+		TheGameLogic->clearGameData( FALSE );
 	TheGameSpyGame->enterGame();
 	if (!ParseAsciiStringToGameInfo( TheGameSpyGame, options ))
 		return FALSE;

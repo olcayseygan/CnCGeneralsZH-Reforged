@@ -281,6 +281,30 @@ static AsciiString mapStem( const AsciiString &path )
 	return stem;
 }
 
+/// NULL for a map with no line in the table
+static const MissionLabels *labelsOf( const AsciiString &stem )
+{
+	for (size_t i = 0; i < ARRAY_SIZE( LABELS ); ++i)
+		if (stem.compareNoCase( LABELS[ i ].map ) == 0)
+			return &LABELS[ i ];
+	return NULL;
+}
+
+UnicodeString missionTitleOfMap( const AsciiString &path )
+{
+	UnicodeString place, title;
+	if (const MissionLabels *labels = labelsOf( mapStem( path ) ))
+		missionOpening( TheGameText->fetch( labels->opening ), place, title );
+	return title;
+}
+
+const Image *missionPictureOfMap( const AsciiString &path )
+{
+	AsciiString picture;
+	picture.format( "ReforgedMission%s", mapStem( path ).str() );
+	return TheMappedImageCollection->findImageByName( picture );
+}
+
 static MissionCard missionCard( Campaign *campaign, Int index, Bool isWon )
 {
 	const Mission *mission = missionAt( campaign, index );
@@ -289,25 +313,21 @@ static MissionCard missionCard( Campaign *campaign, Int index, Bool isWon )
 	MissionCard card;
 	card.side = sideOf( campaign->getSide() );
 	card.title = homeMapName( mission->m_mapName );
-	const AsciiString map = mapStem( mission->m_mapName );
-	AsciiString picture;
-	picture.format( "ReforgedMission%s", map.str() );
-	card.art = TheMappedImageCollection->findImageByName( picture );
+	card.art = missionPictureOfMap( mission->m_mapName );
 	if (card.art == NULL)
 		card.art = homeMapPicture( mission->m_mapName );
 	if (card.art == NULL)
 	{
+		AsciiString picture;
 		picture.format( "MissionLoad_%s", SIDES[ card.side ] );
 		card.art = TheMappedImageCollection->findImageByName( picture );
 	}
-	for (size_t i = 0; i < ARRAY_SIZE( LABELS ); ++i)
+	if (const MissionLabels *labels = labelsOf( mapStem( mission->m_mapName ) ))
 	{
-		if (map.compareNoCase( LABELS[ i ].map ) != 0)
-			continue;
 		card.isNamed = TRUE;
-		missionOpening( TheGameText->fetch( LABELS[ i ].opening ), card.line, card.title );
-		if (LABELS[ i ].objective)
-			card.goal = missionGoal( TheGameText->fetch( LABELS[ i ].objective ) );
+		missionOpening( TheGameText->fetch( labels->opening ), card.line, card.title );
+		if (labels->objective)
+			card.goal = missionGoal( TheGameText->fetch( labels->objective ) );
 	}
 	return card;
 }

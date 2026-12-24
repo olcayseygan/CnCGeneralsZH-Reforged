@@ -99,6 +99,9 @@ Int coopArmy( const GameInfo &game );
 /// the title and the picture the page gives a mission.  FALSE, with neither touched, for one whose title nobody knows: a
 /// mod's own campaign
 Bool missionFace( Campaign *campaign, Int index, UnicodeString &title, const Image *&art );
+/// the title of the campaign's mission a map is, by the map's path; empty for any other map
+UnicodeString missionTitleOfMap( const AsciiString &path );
+const Image *missionPictureOfMap( const AsciiString &path );		///< the wide one drawn for it, NULL where there is none
 
 /// the lines a map opens on: its place and then its title, or a title alone
 void missionOpening( const UnicodeString &opening, UnicodeString &place, UnicodeString &title );

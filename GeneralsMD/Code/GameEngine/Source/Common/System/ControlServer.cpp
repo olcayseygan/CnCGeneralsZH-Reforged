@@ -39,6 +39,7 @@
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
 #include "Common/NameKeyGenerator.h"
+#include "Common/RandomValue.h"
 #include "Common/ThingTemplate.h"
 #include "GameClient/ControlBar.h"
 #include "GameClient/Display.h"
@@ -316,6 +317,7 @@ struct PendingCommand
 	AsciiString line;
 	Bool replyWhenRun;
 	std::vector<GameMessage *> messages;	///< cmd's: put on TheCommandList on that frame, owned until then
+	UnsignedInt practiceSeed = 0;					///< rlreset's: the episode to start over with, 0 for every other command
 };
 
 /// the verb a reply-when-run order answers as, or NULL for a world command that answers "queued"
@@ -1840,6 +1842,76 @@ static Bool handleTouchCommand( const AsciiString &command )
 	return TRUE;
 }
 
+/* rlreset's ground: the two-seat practice maps reinforcement_learning/supply_arena.py makes, which hold a
+	 Command Center a seat and nothing a training episode cannot spawn again. */
+static const Int PRACTICE_MAPS = 17;
+static const Int PRACTICE_SEATS = 2;
+static const UnsignedInt PRACTICE_CASH = 10000;
+static const char *const PRACTICE_BASE = "AmericaCommandCenter";
+
+static Bool isPracticeMap( const AsciiString &map )
+{
+	for (Int index = 0; index < PRACTICE_MAPS; ++index)
+	{
+		AsciiString practice;
+		practice.format( "Maps\\RLPractice02_%d\\RLPractice02_%d.map", index, index );
+		if (map.compareNoCase( practice.str() ) == 0)
+			return TRUE;
+	}
+	return FALSE;
+}
+
+/// a headless offline skirmish in lockstep on a practice map, both Command Centers standing
+static Bool isPracticeReady( void )
+{
+	if (!isMatchRunning() || !TheGlobalData->m_headless || !theLockstep || TheNetwork != NULL
+			|| !TheGameLogic->isInSkirmishGame() || TheGameLogic->isInReplayGame() || isGuardedMatch()
+			|| !isPracticeMap( TheGlobalData->m_mapName ))
+		return FALSE;
+	Int bases = 0;
+	for (Object *object = TheGameLogic->getFirstObject(); object; object = object->getNextObject())
+		if (!object->isEffectivelyDead() && object->getTemplate()->getName() == PRACTICE_BASE)
+			++bases;
+	return bases == PRACTICE_SEATS;
+}
+
+/** The practice map as its match began, without loading it again.  Destruction at the frame's end gives back
+	* footprints, power and docks; the Command Centers stay, or the victory check would end the match. */
+static void startPracticeOver( UnsignedInt seed )
+{
+	for (Object *object = TheGameLogic->getFirstObject(); object; object = object->getNextObject())
+	{
+		if (object->isDestroyed())
+			continue;
+		if (object->getTemplate()->getName() == PRACTICE_BASE)
+		{
+			Money *cash = object->getControllingPlayer()->getMoney();
+			cash->init();
+			cash->deposit( PRACTICE_CASH, FALSE );
+		}
+		else
+			TheGameLogic->destroyObject( object );
+	}
+	SeedGameLogicRandom( seed );
+}
+
+/// rlreset <seed>: a positive seed of at most nine digits, between two steps
+static void handlePracticeReset( const char *digits )
+{
+	const size_t length = strlen( digits );
+	const Bool isSeed = length > 0 && length <= 9 && strspn( digits, "0123456789" ) == length && atoi( digits ) > 0;
+	if (!isSeed || !isPracticeReady() || theStepPending || !thePendingCommands.empty() || !theHeldCommands.empty())
+	{
+		replyError( "rlreset needs a positive seed and idle offline practice lockstep" );
+		return;
+	}
+	PendingCommand pending;
+	pending.replyWhenRun = FALSE;
+	pending.practiceSeed = atoi( digits );
+	thePendingCommands.push_back( pending );
+	replyOk( "\"queued\":true" );
+}
+
 /** Everything that changes the world is queued; see the header for why. */
 static void handleCommand( const AsciiString &command )
 {
@@ -1849,6 +1921,12 @@ static void handleCommand( const AsciiString &command )
 	if (isAgentSocket() && !ControlServer_isAgentVerb( command.str() ))
 	{
 		replyError( "the agent answers ping, format, mapinfo, observe, buildspot, cmd, chat and online; -control has the rest" );
+		return;
+	}
+
+	if (strncmp( command.str(), "rlreset ", 8 ) == 0)
+	{
+		handlePracticeReset( command.str() + 8 );
 		return;
 	}
 
@@ -3179,6 +3257,12 @@ void ControlServer_runCommands( void )
 	for( std::vector<PendingCommand>::iterator it = thePendingCommands.begin();
 			 it != thePendingCommands.end(); ++it )
 	{
+		if (it->practiceSeed > 0)
+		{
+			if (isPracticeReady())
+				startPracticeOver( it->practiceSeed );
+			continue;
+		}
 		/* cmd's messages join the frame's command list ahead of the recorder, which writes them down,
 			 and of processCommandList, which runs them; a playback reads them back onto the same frame. */
 		if (!it->messages.empty())

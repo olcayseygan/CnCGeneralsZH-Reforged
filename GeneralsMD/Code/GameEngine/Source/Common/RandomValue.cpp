@@ -233,6 +233,12 @@ DEBUG_LOG(( "InitRandom %08lx\n",seed));
 #endif
 }
 
+void SeedGameLogicRandom( UnsignedInt seed )
+{
+	seedRandom( seed, theGameLogicSeed );
+	theGameLogicBaseSeed = seed;
+}
+
 //
 // Integer random value
 //

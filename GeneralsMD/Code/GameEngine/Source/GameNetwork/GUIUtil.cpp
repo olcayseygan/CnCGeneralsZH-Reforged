@@ -749,6 +749,31 @@ std::vector<Int> RoomArmies(const GameInfo *game)
 	return armies;
 }
 
+std::vector<RoomModArmies> RoomArmiesByMod(const GameInfo *game)
+{
+	std::vector<RoomModArmies> mods;
+	for (const Int army : RoomArmies(game))
+	{
+		const Int mod = ThePlayerTemplateStore->getNthPlayerTemplate(army)->getModIndex();
+		if (mods.empty() || mods.back().mod != mod)
+		{
+			const RoomModArmies started = { mod };
+			mods.push_back(started);
+		}
+		mods.back().armies.push_back(army);
+	}
+	return mods;
+}
+
+UnicodeString RoomModName(Int mod)
+{
+	if (mod < 0)
+		return UnicodeString(u"Zero Hour");
+	WideChar name[128];
+	WideCharFromUtf8(TheGlobalData->m_modNames[mod].str(), name, ARRAY_SIZE(name));
+	return UnicodeString(name);
+}
+
 UnicodeString RoomArmyName(Int playerTemplate)
 {
 	const PlayerTemplate *fac = ThePlayerTemplateStore->getNthPlayerTemplate(playerTemplate);
@@ -756,8 +781,6 @@ UnicodeString RoomArmyName(Int playerTemplate)
 	side.format("SIDE:%s", fac->getSide().str());
 	if (fac->getModIndex() < 0)
 		return TheGameText->fetch(side);
-	WideChar modName[128];
-	WideCharFromUtf8(TheGlobalData->m_modNames[fac->getModIndex()].str(), modName, ARRAY_SIZE(modName));
 	// the mod's own name for the faction: The End of Days' Russia sits on our China Nuke General's side
 	static const WideChar MissingLabel[] = u"MISSING";
 	const Int missingLength = ARRAY_SIZE(MissingLabel) - 1;
@@ -769,7 +792,7 @@ UnicodeString RoomArmyName(Int playerTemplate)
 		modSide.format("M%d~%s", fac->getModIndex() + 1, side.str());
 		sideLabel = TheGameText->fetch(modSide);
 	}
-	UnicodeString label(modName);
+	UnicodeString label = RoomModName(fac->getModIndex());
 	label.concat(UnicodeString(u" - "));
 	label.concat(sideLabel);
 	return label;

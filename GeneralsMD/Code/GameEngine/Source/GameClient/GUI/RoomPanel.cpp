@@ -28,6 +28,7 @@
 #include <vector>
 
 #include "Common/MultiplayerSettings.h"
+#include "Common/PlayerTemplate.h"
 #include "Common/RandomMapGenerator.h"
 #include "GameClient/DirectStrikeLayout.h"
 #include "GameClient/Display.h"
@@ -80,6 +81,7 @@ static RoomPanelFacts s_facts;
 static UnsignedInt s_since = 0;									///< when the bar began to slide in
 static RoomOpened s_opened = OPENED_NOTHING;
 static Int s_openedSeat = -1;
+static Int s_armyMod = -1;											///< whose armies a seat's card shows, -1 for the game's own
 static Int s_firstSeat = 0;
 static std::vector<PlacedSeat> s_placed;				///< the seats in sight, as they were drawn
 static IRegion2D s_openedBox;										///< where the card or the page stands
@@ -344,13 +346,14 @@ struct Measures
 	Int listHead, listTop, listFoot;								///< the seats'
 	Int leaveTop, leaveFoot;
 	Int control, controlGap;												///< a key or a drop-down box, and what follows it
-	Int armiesAcross, armyTall, colorTall, rulePitch, tileTall, tilePitch;
+	Int armiesAcross, modArmiesAcross;							///< with no mod loaded, and beside the mods' tabs
+	Int armyTall, colorTall, rulePitch, tileTall, tilePitch;
 };
 
 static const Measures &measures( void )
 {
-	static const Measures DESKTOP = { 112, 140, 162, 218, 240, 258, 776, 784, 820, 32, 12, 6, 46, 21, 42, 96, 130 };
-	static const Measures TOUCH = { 50, 78, 100, 156, 12, 30, 625, 469, 513, 44, 14, 12, 62, 40, 54, 96, 130 };
+	static const Measures DESKTOP = { 112, 140, 162, 218, 240, 258, 776, 784, 820, 32, 12, 6, 8, 46, 21, 42, 96, 130 };
+	static const Measures TOUCH = { 50, 78, 100, 156, 12, 30, 625, 469, 513, 44, 14, 12, 10, 62, 40, 54, 96, 130 };
 	return TouchUI_enabled() ? TOUCH : DESKTOP;
 }
 
@@ -823,6 +826,9 @@ static void pressSeat( Int seat )
 		closeOpened( 0 );
 	toggle( OPENED_SEAT );
 	s_openedSeat = seat;
+	const Int army = slotOf( seat ).getPlayerTemplate();
+	if (army >= 0)		// a seat with none leaves the card on the mod looked at last
+		s_armyMod = ThePlayerTemplateStore->getNthPlayerTemplate( army )->getModIndex();
 }
 
 /// the local player onto an empty seat, which off a lane is into its team
@@ -1082,7 +1088,7 @@ static void drawFoot( const IRegion2D &column, Int slide )
 // What opens beside the bar.
 //-------------------------------------------------------------------------------------------------
 
-enum { CARD_WIDE = 420, PAGE_WIDE = 990 };
+enum { CARD_WIDE = 420, MOD_CARD_WIDE = 552, PAGE_WIDE = 990 };
 
 /// a card that hangs on the bar's edge, its middle as near beside as the header and the chat let it; a phone's covers
 /// the bar, with a key that closes it.  The box its content is laid in
@@ -1135,20 +1141,41 @@ static void pressPool( Int playerTemplate )
 	pickArmy( s_openedSeat, EncodeRandomPool( pool ^ ( 1u << bit ) ) );
 }
 
-static void drawArmies( const IRegion2D &box, Real wide, Real &y )
+static void pressArmyMod( Int mod )
 {
-	enum { ACROSS_GAP = 6, DOWN_GAP = 4 };
+	s_armyMod = mod;
+}
+
+enum { MOD_TABS_WIDE = 188 };		///< from the card's edge to the armies' box
+
+/// one mod's armies at a time: their names down the card's side, where any number of them costs it no height
+static void drawModTabs( const IRegion2D &card, const std::vector<RoomModArmies> &mods, Int openMod )
+{
+	enum { GAP = 4 };
+	const Real room = homeUnits( card.hi.y - card.lo.y ) - 2 * PAD + GAP;
+	const Real pitch = min( (Real)measures().control + GAP, room / mods.size() );
+	Real top = PAD;
+	for (const RoomModArmies &each : mods)
+	{
+		homeTab( s_pane, homeIn( card, PAD, top, MOD_TABS_WIDE, top + pitch - GAP ), RoomModName( each.mod ), each.mod == openMod, pressArmyMod, each.mod,
+			UIStyle::MENU_TEXT_LABEL );
+		top += pitch;
+	}
+}
+
+static void drawArmies( const IRegion2D &box, Real wide, const std::vector<Int> &armies, Int across, Int rows, Real &y )
+{
+	enum { ACROSS_GAP = 6, DOWN_GAP = 4, HEAD_WIDE = 128 };
 	const Measures &at = measures();
 	const Int now = slotOf( s_openedSeat ).getPlayerTemplate();
 	homeCapitals( TheGameText->fetch( "GUI:RoomArmy" ), xIn( box, PAD ), yIn( box, y + 8 ), UIStyle::MUTED );
-	homeWords( armyWords( now ), homeFont( HOME_TAB_TEXT, TRUE ), xIn( box, PAD + wide ), yIn( box, y + 8 ), UIStyle::INK, HOME_RIGHT, homePx( 260.0f ) );
+	homeWords( armyWords( now ), homeFont( HOME_TAB_TEXT, TRUE ), xIn( box, PAD + wide ), yIn( box, y + 8 ), UIStyle::INK, HOME_RIGHT, homePx( wide - HEAD_WIDE ) );
 	y += TEAM_HEAD;
-	const std::vector<Int> armies = RoomArmies( s_facts.game );
-	const Real pitch = ( wide + ACROSS_GAP ) / at.armiesAcross;
+	const Real pitch = ( wide + ACROSS_GAP ) / across;
 	const Bool pooled = IsRandomPlayerTemplate( now ) && now != PLAYERTEMPLATE_RANDOM;
 	for (Int i = 0; i < (Int)armies.size(); ++i)
 	{
-		const Real left = PAD + i % at.armiesAcross * pitch, top = y + i / at.armiesAcross * ( at.armyTall + DOWN_GAP );
+		const Real left = PAD + i % across * pitch, top = y + i / across * ( at.armyTall + DOWN_GAP );
 		const IRegion2D cell = homeIn( box, left, top, left + pitch - ACROSS_GAP, top + at.armyTall );
 		const Bool picked = armies[ i ] == now, hovered = homeHovered( s_pane, cell );
 		const Int bit = poolBit( armies[ i ] );
@@ -1161,7 +1188,7 @@ static void drawArmies( const IRegion2D &box, Real wide, Real &y )
 			TheMouse->setCursorTooltip( RoomArmyName( armies[ i ] ) );
 		homeCell( s_pane, cell, pressArmy, armies[ i ], pressPool );
 	}
-	y += ( ( (Int)armies.size() + at.armiesAcross - 1 ) / at.armiesAcross ) * ( at.armyTall + DOWN_GAP ) + DOWN_GAP;
+	y += rows * ( at.armyTall + DOWN_GAP ) + DOWN_GAP;
 }
 
 static void pressColor( Int color )
@@ -1257,11 +1284,27 @@ static void drawSeatCard( Int beside )
 	const GameSlot &slot = slotOf( s_openedSeat );
 	const Bool computer = slot.isAI(), watches = slot.getPlayerTemplate() == PLAYERTEMPLATE_OBSERVER;
 	const Bool mayWatch = !computer && s_facts.mayWatch && !isDirectStrike();
-	const Int armyRows = ( (Int)RoomArmies( s_facts.game ).size() + at.armiesAcross - 1 ) / at.armiesAcross;
+	const std::vector<RoomModArmies> mods = RoomArmiesByMod( s_facts.game );
+	const Bool modded = mods.size() > 1;
+	const RoomModArmies *shown = &mods.front();
+	Int most = 0;
+	for (const RoomModArmies &each : mods)
+	{
+		if (each.mod == s_armyMod)
+			shown = &each;
+		most = max( most, (Int)each.armies.size() );
+	}
+	// as many rows as the largest mod needs, so the card stands still under the pointer from tab to tab
+	const Int across = modded ? at.modArmiesAcross : at.armiesAcross, armyRows = ( most + across - 1 ) / across;
 	const Int colorRows = ( TheMultiplayerSettings->getNumColors() + 15 ) / 16;
 	const Real tall = 2 * PAD + ( computer ? at.control + at.controlGap : 0 ) + 2 * TEAM_HEAD + armyRows * ( at.armyTall + 4 ) + 4
 		+ at.control - 2 + at.controlGap + colorRows * ( at.colorTall + 4 ) + 8 + teamsAndHandicapTall();
-	const IRegion2D box = openedCard( CARD_WIDE, tall, beside );
+	IRegion2D box = openedCard( modded ? MOD_TABS_WIDE + MOD_CARD_WIDE : CARD_WIDE, tall, beside );
+	if (modded)
+	{
+		drawModTabs( box, mods, shown->mod );
+		box.lo.x = xIn( box, MOD_TABS_WIDE );
+	}
 	const Real wide = widthOf( box ) - 2 * PAD, half = PAD + wide / 2;
 	Real y = PAD;
 	if (computer)
@@ -1271,7 +1314,7 @@ static void drawSeatCard( Int beside )
 			drawCombo( homeIn( box, half + 4, y, PAD + wide, y + at.control ), COMBO_PERSONA, personaWords( slot.getAIPersonality() ), TRUE );
 		y += at.control + at.controlGap;
 	}
-	drawArmies( box, wide, y );
+	drawArmies( box, wide, shown->armies, across, armyRows, y );
 	homeKey( s_pane, homeIn( box, PAD, y, mayWatch ? half - 4 : PAD + wide, y + at.control - 2 ), TheGameText->fetch( "GUI:QMRandomArmy" ), pressArmy, PLAYERTEMPLATE_RANDOM );
 	if (mayWatch)
 		homeKey( s_pane, homeIn( box, half + 4, y, PAD + wide, y + at.control - 2 ), TheGameText->fetch( "GUI:Observer" ), pressArmy, PLAYERTEMPLATE_OBSERVER );
@@ -2011,7 +2054,10 @@ static void drawSkirmish( GameWindow *window )
 	drawSkirmishFoot( column );
 	if (s_opened != OPENED_NOTHING)
 	{
-		homeCell( window, { pane.lo, { homeRect( HOME_BAR_LEFT, 0, HOME_BAR_LEFT, 0 ).lo.x, pane.hi.y } }, closeOpened );
+		enum { PAGE_DARKER = 150 };		// as homeBarGround's behind an online room
+		const IRegion2D page = { pane.lo, { homeRect( HOME_BAR_LEFT, 0, HOME_BAR_LEFT, 0 ).lo.x, pane.hi.y } };
+		homeFill( page, GameMakeColor( 0, 0, 0, PAGE_DARKER ) );
+		homeCell( window, page, closeOpened );
 		drawOpened( column );
 	}
 	if (s_combo != COMBO_NONE)

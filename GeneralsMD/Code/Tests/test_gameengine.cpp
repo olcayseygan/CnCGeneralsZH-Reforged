@@ -10283,6 +10283,50 @@ TEST(random_pool_round_trips_and_draws_its_armies)
 	TheChallengeGenerals = savedGenerals;
 }
 
+// A seat's card shows one mod's armies at a time: every army stands under its own mod, once, and the
+// game's own come first though its data is loaded around the mods'
+TEST(room_armies_stand_under_their_mods)
+{
+	CHECK( bootOnce() );
+	PlayerTemplateStore *savedStore = ThePlayerTemplateStore;
+	ChallengeGenerals *savedGenerals = TheChallengeGenerals;
+	ChallengeGenerals generals;
+	TheChallengeGenerals = &generals;
+	ThePlayerTemplateStore = NEW PlayerTemplateStore;
+	ThePlayerTemplateStore->init();
+	writeFile( TEST_INI,
+		"PlayerTemplate FactionAmerica\n  Side = America\n  StartingBuilding = AmericaCommandCenter\nEnd\n"
+		"PlayerTemplate SecondModAmerica\n  Side = America\n  StartingBuilding = AmericaCommandCenter\nEnd\n"
+		"PlayerTemplate FirstModAmerica\n  Side = America\n  StartingBuilding = AmericaCommandCenter\nEnd\n"
+		"PlayerTemplate FirstModChina\n  Side = China\n  StartingBuilding = ChinaCommandCenter\nEnd\n"
+		"PlayerTemplate FactionChina\n  Side = China\n  StartingBuilding = ChinaCommandCenter\nEnd\n" );
+	CHECK( loadIni( TEST_INI ) );
+	const Int modOf[] = { -1, 1, 0, 0, -1 };
+	for( Int i = 0; i < (Int)ARRAY_SIZE( modOf ); ++i )
+		const_cast<PlayerTemplate *>( ThePlayerTemplateStore->getNthPlayerTemplate( i ) )->setModIndex( modOf[ i ] );
+	GlobalData *savedData = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;		// GameInfo::reset reads the default starting cash
+
+	SkirmishGameInfo game;
+	const std::vector<RoomModArmies> mods = RoomArmiesByMod( &game );
+	CHECK_EQ( (Int)mods.size(), 3 );
+	const Int stock[] = { 0, 4 }, first[] = { 2, 3 };
+	CHECK_EQ( mods[ 0 ].mod, -1 );
+	CHECK( mods[ 0 ].armies == std::vector<Int>( stock, stock + 2 ) );
+	CHECK_EQ( mods[ 1 ].mod, 0 );
+	CHECK( mods[ 1 ].armies == std::vector<Int>( first, first + 2 ) );
+	CHECK_EQ( mods[ 2 ].mod, 1 );
+	CHECK( mods[ 2 ].armies == std::vector<Int>( 1, 1 ) );
+	CHECK( RoomModName( mods[ 0 ].mod ) == UnicodeString( u"Zero Hour" ) );
+
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = savedData;
+	remove( TEST_INI );
+	delete ThePlayerTemplateStore;
+	ThePlayerTemplateStore = savedStore;
+	TheChallengeGenerals = savedGenerals;
+}
+
 // The game's fingerprint over a BitFlags used to be taken with sizeof(this) - the size of the
 // pointer - so only the first four bytes of any flag set were in it.  ObjectStatusMaskType is 47
 // bits wide, so everything from RIDER1 upwards could differ between two machines without the CRC

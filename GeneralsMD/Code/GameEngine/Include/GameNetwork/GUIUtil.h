@@ -174,6 +174,15 @@ void RoomPresetSet( GameInfo *game, RoomPreset preset );
 
 /// the armies a seat of this game may play, retail's first, as player templates; Random and the observer are not among them
 std::vector<Int> RoomArmies( const GameInfo *game );
+/// the same a mod at a time, the game's own (-1) first
+struct RoomModArmies
+{
+	Int mod;
+	std::vector<Int> armies;
+};
+std::vector<RoomModArmies> RoomArmiesByMod( const GameInfo *game );
+/// a loaded mod's name, "Zero Hour" for the game's own armies
+UnicodeString RoomModName( Int mod );
 /// an army's name as a room's list has it: its side's, after its mod's
 UnicodeString RoomArmyName( Int playerTemplate );
 

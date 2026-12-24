@@ -32201,6 +32201,57 @@ TEST(modfactions_split_a_mod_file_name)
 	TheWritableGlobalData = saved;
 }
 
+// a mod's picture whose texture nobody ships drew as the pink square: it becomes the game's own of that
+// name, or goes, so the button that asks for it knows it has none
+TEST(modfactions_drop_the_pictures_without_a_texture)
+{
+	bootOnce();
+	GlobalData *savedData = TheWritableGlobalData;
+	ArchiveFileSystem *savedArchives = TheArchiveFileSystem;
+	TheWritableGlobalData = NEW GlobalData;
+	TheWritableGlobalData->m_mods.assign( 1, AsciiString( "Mods\\X" ) );
+	TheWritableGlobalData->m_modFactions = TRUE;
+	ModTestArchiveFileSystem archives;
+	ModTestArchiveFile *retailFiles = new ModTestArchiveFile;
+	retailFiles->add( "art\\textures\\", "dropcheck_sheet.dds" );
+	retailFiles->add( "data\\english\\art\\textures\\", "dropcheck_words.tga" );
+	archives.addRetail( retailFiles, "TexturesZH.big" );
+	TheArchiveFileSystem = &archives;
+	{
+		ImageCollection images;
+		const char *const pictures[][ 2 ] = {
+			{ "Tank", "DropCheck_Sheet.tga" },					// the game's own
+			{ "Lost", "DropCheck_Nowhere.tga" },				// the game's own without a file stays as it was
+			{ "M1~Shipped", "M1~DropCheck_Mod.tga" },		// the prefix says the mod ships it
+			{ "M1~Borrowed", "DropCheck_Sheet.tga" },		// the game's sheet, a .dds under the .tga name
+			{ "M1~Worded", "DropCheck_Words.tga" },			// in the language folder
+			{ "M1~Tank", "DropCheck_Nowhere.tga" },
+			{ "M1~Lost", "DropCheck_Nowhere.tga" },
+			{ "M1~Forgotten", "DropCheck_Nowhere.tga" },
+		};
+		for( const char *const *picture : pictures )
+		{
+			Image *image = newInstance(Image);
+			image->setName( picture[ 0 ] );
+			image->setFilename( picture[ 1 ] );
+			images.addImage( image );
+		}
+		images.dropModImagesWithoutTexture();
+		for( const char *kept : { "Tank", "Lost", "M1~Shipped", "M1~Borrowed", "M1~Worded" } )
+			CHECK( images.findImageByName( kept ) != NULL );
+		CHECK_STR( images.findImageByName( "M1~Shipped" )->getFilename().str(), "M1~DropCheck_Mod.tga" );
+		CHECK_STR( images.findImageByName( "M1~Tank" )->getFilename().str(), "DropCheck_Sheet.tga" );
+		CHECK( images.findImageByName( "M1~Forgotten" ) == NULL );
+		Int left = 0;
+		while( images.Enum( left ) != NULL )
+			++left;
+		CHECK_EQ( left, 6 );		// M1~Lost and M1~Forgotten went
+	}
+	TheArchiveFileSystem = savedArchives;
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = savedData;
+}
+
 // -modfactions: a mod's skirmish scripts name its things as the mod's only where the mod defines that
 // kind of thing under that name
 TEST(modfactions_mod_name_by_type)

@@ -17358,7 +17358,7 @@ GUI:HotkeysCommandBEGIN_PREFER_SELECTION
 END
 
 GUI:HotkeysCommandAUTO_GARRISON
-"Зайняти будівлі поблизу"
+"Зайняти ближній транспорт чи будівлю"
 END
 
 GUI:HotkeysCommandAUTO_REPAIR

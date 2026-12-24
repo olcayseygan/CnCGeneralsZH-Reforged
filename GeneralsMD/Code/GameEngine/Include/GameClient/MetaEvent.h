@@ -402,7 +402,10 @@ public:
 		* command, a BEGIN_ row's END_ on the key's release, then any other record on one of those chords
 		* freed.  Classic leaves the records as they are.  Before Hotkeys.ini, so a player's key stands. */
 	void applyScheme( Int scheme );
-
+	/** A default of keepArrowsForCamera comes off its chord when the player's file gave that chord to
+		* another command, or a default added in an update would take a key he had already chosen.  After
+		* Hotkeys.ini. */
+	void yieldDefaultsToPlayer();
 
 	const MetaMapRec *getFirstMetaMapRec() const { return m_metaMaps; }
 };

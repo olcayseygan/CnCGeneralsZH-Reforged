@@ -282,6 +282,10 @@ Mods play online in custom rooms. A room hosted with mods shows them in the game
 
 With a mod loaded the game plays the Classic bar, and the HUD Layout box in Options shows Classic and stays greyed; your own pick comes back the next time you start without mods. A mod whose armies have more than fourteen buttons a unit, Contra's among them, gets a bar two columns wider: nine columns of two, every button on screen, on a plate cut from each side's own steel. Every stock army keeps the seven-column bar.
 
+A mod army's promotion window shows that mod's powers and nothing else. Mods have no talents, and half the window used to stand there as a dead TALENTS panel; now it is gone and the powers sit in the middle of the screen. Stock armies keep their talents, in a match against a mod too.
+
+Some mods had buttons with the wrong picture or none at all. The Power of the West's F-35 and F-22 promotions were purple squares, and Generals 2 wore Zero Hour's old icons on its whole bar, because the game skipped the folder where those mods keep their button sheets: 176 pictures in the first, 90 in the second. Those buttons now wear the picture the mod drew for them.
+
 A mod that brings its own Generals Challenge gets a tab of its own on the challenge screen, ZERO HOUR beside SHOCKWAVE, and the stock challenge stays as it was. ShockWave's twelve challenge maps carry the same names as the stock ones and used to be thrown away so they could not overwrite ours; now they play under the mod's tab and the stock maps under ours. On a mod's map the enemy bases, their build lists and the map's scripts field the mod's own units: Granger's first ShockWave battle opens against the Scorpions, Marauders and Stinger Sites of ShockWave's own Toxin General, and the stock challenge with ShockWave loaded still fields the stock Toxin General. ShockWave's tab deals four cards a side where ours deals three, as tall as ours with the portraits cropped narrower, for the generals it adds: Ironside with his Armor army beside Granger, Alexander and Townes, Leang playable with Special Weapons under China, and Deathstrike's Salvage army under the GLA. On both tabs an army name too long for its card or its battle tile is shortened to fit (SUPER WPN.) instead of running past the edge, and a battle's ring on the map steps up out from under the LOCATION UNKNOWN box. Not there yet: a co-op challenge on a mod's tab; a saved game in a mod's challenge; a LAN join that fails over a different mod says only that the data differs.
 
 ## Shells and rockets keep their speed at any range
@@ -323,6 +327,8 @@ A tank in front of the wall hides it and one behind shows through. Let go and it
 Select a Humvee, click one of your Rangers, and he used to walk to it, clear across the map if that was where he stood. Now the Humvee drives to him. A Chinook flies over and lands beside him. He goes on with whatever he was doing until his ride is there, then climbs in. Hold Shift and click more men, and the transport collects them one after another. With several transports selected the nearest one with a free seat goes. Bunkers and buildings cannot drive, so with one of those selected the man still walks.
 
 Evacuate has a setting under Options > Controls. Ask Where is what it does today: click a spot, and the transport goes there and unloads. On the Spot lets everyone out where the transport stands, with no second click. Alt with the button does the other one.
+
+Ctrl+V loads everybody up. Select your infantry, press it, and each man gets into your nearest transport that has a seat. When those are full the rest take the buildings around them. The key used to send them into buildings and look at a transport only when no house had room, so the Rangers standing beside your Humvees ran off to a farmhouse. It also had no key until you picked one. If you already use Ctrl+V for something else, your choice stays.
 
 Replays recorded before this change no longer play back.
 

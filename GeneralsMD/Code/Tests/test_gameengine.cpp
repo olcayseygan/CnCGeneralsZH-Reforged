@@ -2916,7 +2916,7 @@ TEST(hotkeys_file_reads_the_launchers_rows_and_leaves_its_defaults_out)
 		{ "SIGNAL_DEFEND", "KEY_X", "ALT", "INFORMATION" }, { "SIGNAL_ATTENTION", "KEY_C", "ALT", "INFORMATION" },
 		{ "TOGGLE_COMMAND_TAB_BUILDINGS", "KEY_Q", "CTRL", "INTERFACE" }, { "TOGGLE_COMMAND_TAB_GROUND", "KEY_W", "CTRL", "INTERFACE" },
 		{ "TOGGLE_COMMAND_TAB_AIRCRAFT", "KEY_E", "CTRL", "INTERFACE" },
-		{ "TOGGLE_KEY_GRID_TRAY", "KEY_TAB", "CTRL", "INTERFACE" } };
+		{ "TOGGLE_KEY_GRID_TRAY", "KEY_TAB", "CTRL", "INTERFACE" }, { "AUTO_GARRISON", "KEY_V", "CTRL", "CONTROL" } };
 	for( size_t ask = 0; ask < sizeof( ASKS ) / sizeof( ASKS[ 0 ] ); ask++ )
 	{
 		Bool found = FALSE;
@@ -2988,7 +2988,7 @@ TEST(hotkeys_every_row_the_page_lists_is_a_command_the_game_knows)
 	const std::vector< HotkeyCommandRow > rows = Hotkeys_commandRows( HOTKEYS_COMMAND_MAP );
 	MetaNameProbe names;
 	Int idle = 0;
-	Int autoOrders = 0;
+	Int autoRepair = 0;
 	Int orders = 0;
 	for( size_t each = 0; each < rows.size(); each++ )
 	{
@@ -2996,15 +2996,15 @@ TEST(hotkeys_every_row_the_page_lists_is_a_command_the_game_knows)
 		for( size_t name = 0; name < sizeof( IDLE ) / sizeof( IDLE[ 0 ] ); name++ )
 			if( rows[ each ].id == IDLE[ name ] && rows[ each ].category == "SELECTION" && rows[ each ].binding.key.empty() )
 				idle++;
-		if( ( rows[ each ].id == "AUTO_GARRISON" || rows[ each ].id == "AUTO_REPAIR" ) && rows[ each ].category == "CONTROL" && rows[ each ].binding.key.empty() )
-			autoOrders++;
+		if( rows[ each ].id == "AUTO_REPAIR" && rows[ each ].category == "CONTROL" && rows[ each ].binding.key.empty() )
+			autoRepair++;
 		// the bar's fixed orders, guard among them, are keys a player sets whatever the mod's bar says
 		for( size_t name = 0; name < sizeof( ORDERS ) / sizeof( ORDERS[ 0 ] ); name++ )
 			if( rows[ each ].id == ORDERS[ name ] && rows[ each ].category == "CONTROL" && rows[ each ].binding.key.empty() )
 				orders++;
 	}
 	CHECK_EQ( idle, 6 );
-	CHECK_EQ( autoOrders, 2 );
+	CHECK_EQ( autoRepair, 1 );
 	CHECK_EQ( orders, 5 );
 }
 
@@ -7240,6 +7240,22 @@ TEST(metamap_bare_arrows_stay_with_the_camera)
 	ctrlW.keepArrowsForCamera();
 	CHECK_EQ( (Int)ctrlW.getMetaMapRec( GameMessage::MSG_META_TOGGLE_COMMAND_TAB_GROUND )->m_key, (Int)MK_NONE );
 	CHECK_EQ( (Int)ctrlW.getMetaMapRec( GameMessage::MSG_META_TOGGLE_COMMAND_TAB_BUILDINGS )->m_key, (Int)MK_Q );
+
+	// auto garrison starts on Ctrl+V, and gives it up to a command the player's own file put there
+	const MetaMapRec *garrison = map.getMetaMapRec( GameMessage::MSG_META_AUTO_GARRISON );
+	CHECK_EQ( (Int)garrison->m_key, (Int)MK_V );
+	CHECK_EQ( (Int)garrison->m_modState, (Int)CTRL );
+	map.yieldDefaultsToPlayer();
+	CHECK_EQ( (Int)garrison->m_key, (Int)MK_V );
+	MetaMapRec *playersOwn = map.getMetaMapRec( GameMessage::MSG_META_SCATTER );
+	playersOwn->m_key = MK_V;
+	playersOwn->m_modState = CTRL;
+	playersOwn->m_usableIn = COMMANDUSABLE_GAME;
+	map.yieldDefaultsToPlayer();
+	CHECK_EQ( (Int)garrison->m_key, (Int)MK_NONE );
+	CHECK_EQ( (Int)garrison->m_usableIn, (Int)COMMANDUSABLE_NONE );
+	CHECK_EQ( (Int)playersOwn->m_key, (Int)MK_V );
+	CHECK_EQ( (Int)ground->m_key, (Int)MK_W );
 }
 
 // a command tab's tooltip names the key the map gives its command now: the default, a rebind, none

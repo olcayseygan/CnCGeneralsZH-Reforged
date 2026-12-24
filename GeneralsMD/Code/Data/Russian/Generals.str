@@ -17422,7 +17422,7 @@ GUI:HotkeysCommandBEGIN_PREFER_SELECTION
 END
 
 GUI:HotkeysCommandAUTO_GARRISON
-"Занять здания поблизости"
+"Занять ближний транспорт или здание"
 END
 
 GUI:HotkeysCommandAUTO_REPAIR

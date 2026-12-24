@@ -17248,8 +17248,8 @@ Object *aiFindFreeGarrison( Object *unit, const Coord3D *center, Real radius, co
 	MemoryPoolObjectHolder hold;
 	SimpleObjectIterator *nearby = ThePartitionManager->iterateObjectsInRange( center, radius, FROM_CENTER_2D, NULL, ITER_SORTED_NEAR_TO_FAR );
 	hold.hold( nearby );
-	// a building beats any transport, so the nearest transport with a seat waits until no building has one
-	Object *transport = NULL;
+	// a transport beats any building, so the nearest building with a seat waits until no transport has one
+	Object *nearestBuilding = NULL;
 	for( Object *building = nearby->first(); building; building = nearby->next() )
 	{
 		const ContainModuleInterface *contain = building->getContain();
@@ -17265,8 +17265,8 @@ Object *aiFindFreeGarrison( Object *unit, const Coord3D *center, Real radius, co
 		if( hauler != NULL && hauler->isCurrentlyFerryingSupplies() )
 			continue;
 		const Bool landsForRiders = hauler != NULL && carrierAI->isIdle() && building->isKindOf( KINDOF_AIRCRAFT );
-		if( isBuilding ? !contain->isGarrisonable() :
-				( transport != NULL || unit->getRelationship( building ) != ALLIES || ( building->isAirborneTarget() && !landsForRiders ) ||
+		if( isBuilding ? ( nearestBuilding != NULL || !contain->isGarrisonable() ) :
+				( unit->getRelationship( building ) != ALLIES || ( building->isAirborneTarget() && !landsForRiders ) ||
 					contain->isRiderChangeContain() ) )
 			continue;
 		if( !TheActionManager->canEnterObject( unit, building, CMD_FROM_PLAYER, CHECK_CAPACITY ) )
@@ -17280,11 +17280,11 @@ Object *aiFindFreeGarrison( Object *unit, const Coord3D *center, Real radius, co
 		const Int walkers = (Int)std::count( goals.begin(), goals.end(), building->getID() ) - (walkingThere ? 1 : 0);
 		if( TheActionManager->openSeatsAsSeen( unit, building, CMD_FROM_PLAYER ) <= walkers )
 			continue;
-		if( isBuilding )
+		if( !isBuilding )
 			return building;
-		transport = building;
+		nearestBuilding = building;
 	}
-	return transport;
+	return nearestBuilding;
 }
 
 //----------------------------------------------------------------------------------------------------------

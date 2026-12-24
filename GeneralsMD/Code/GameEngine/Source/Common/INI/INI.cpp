@@ -558,8 +558,13 @@ const char *const ModNamespace::FactionFiles[] =
 	NULL
 };
 
-/// where a mod's art and sound sit; a word in its INI that names one of these files is read as the mod's copy
-static const char *const ModAssetFolders[] = { "Art\\W3D\\", "Art\\Textures\\", "Data\\Audio\\" };
+/// where a mod's art and sound sit; a word in its INI that names one of these files is read as the mod's copy.
+/// The language folder is always English: the names go into the INI checksum, and two players in different
+/// languages have to agree (GameFileClass::Set_Name reads that folder in every language)
+static const char *const ModAssetFolders[] =
+{
+	"Art\\W3D\\", "Art\\Textures\\", "Data\\English\\Art\\Textures\\", "Data\\Audio\\"
+};
 
 /// the block keywords whose second word is a name the mod defines
 static const struct { const char *keyword; ModNameType type; } ModBlockTypes[] =

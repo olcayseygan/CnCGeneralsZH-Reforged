@@ -1186,6 +1186,7 @@ namespace
 	const Int theTalentCaption[ 4 ] = { 555, 13, 1012, 43 };
 	const Int theTalentHint[ 4 ] = { 555, 553, 1071, 581 };
 	const Int theTalentClose[ 4 ] = { 1024, 8, 1072, 48 };
+	const Int thePowersClose[ 4 ] = { 450, 480, 510, 530 };		// where the .wnd puts it, for a window of one panel
 	const Int theRankLabel[ 4 ] = { 451, 481, 509, 496 };		// the left panel's old close socket
 	const Int theRankNumeral[ 4 ] = { 451, 499, 509, 529 };
 
@@ -1309,6 +1310,14 @@ namespace
 		ICoord2D origin, size;
 		window->winGetScreenPosition( &origin.x, &origin.y );
 		window->winGetSize( &size.x, &size.y );
+		if( TheControlBar && !TheControlBar->isTalentPanelShown() )
+		{
+			const Image *painting = window->winGetEnabledImage( 0 );
+			if( painting )
+				TheDisplay->drawImage( painting, origin.x, origin.y, origin.x + size.x, origin.y + size.y,
+					faded( GameMakeColor( 255, 255, 255, 255 ) ) );
+			return;
+		}
 		TalentMap map;
 		map.ox = (Real)origin.x;
 		map.oy = (Real)origin.y;
@@ -1459,6 +1468,7 @@ void ControlBar::initTalentWindows( GameWindow *root )
 	root->winSetPosition( pos.x - size.x / 2, pos.y );
 	root->winSetSize( size.x * 2, size.y );
 	root->winSetDrawFunc( drawTalentWindow );
+	m_talentPanelShown = TRUE;
 
 	GameWindow *exit = TheWindowManager->winGetWindowFromId( root, NAMEKEY( "GeneralsExpPoints.wnd:ButtonExit" ) );
 	if( exit )
@@ -1488,6 +1498,38 @@ void ControlBar::initTalentWindows( GameWindow *root )
 }
 
 //-------------------------------------------------------------------------------------------------
+/** Two panels for an army with a talent tree, one for an army without it, which is every mod's.  The
+	* window narrows to its left half round its own middle and the powers, its children, keep their
+	* places on it.  The touch page lays the window out itself (GeneralsExpPoints_touchLayout). */
+//-------------------------------------------------------------------------------------------------
+void ControlBar::showTalentPanel( Bool shown )
+{
+	GameWindow *root = m_scienceLayout ? m_scienceLayout->getFirstWindow() : NULL;
+	if( root == NULL || shown == m_talentPanelShown || TouchUI_enabled() )
+		return;
+
+	ICoord2D pos, size;
+	root->winGetPosition( &pos.x, &pos.y );
+	root->winGetSize( &size.x, &size.y );
+	const Int panelW = m_talentPanelShown ? size.x / 2 : size.x;
+	root->winSetPosition( shown ? pos.x - panelW / 2 : pos.x + panelW / 2, pos.y );
+	root->winSetSize( shown ? panelW * 2 : panelW, size.y );
+	m_talentPanelShown = shown;
+
+	GameWindow *exit = TheWindowManager->winGetWindowFromId( root, NAMEKEY( "GeneralsExpPoints.wnd:ButtonExit" ) );
+	if( exit )
+	{
+		const Int *place = shown ? theTalentClose : thePowersClose;
+		const Real sx = panelW / (Real)POWERS_DESIGN_W, sy = size.y / (Real)TALENT_DESIGN_H;
+		exit->winSetPosition( REAL_TO_INT( place[ 0 ] * sx ), REAL_TO_INT( place[ 1 ] * sy ) );
+		exit->winSetSize( REAL_TO_INT( ( place[ 2 ] - place[ 0 ] ) * sx ), REAL_TO_INT( ( place[ 3 ] - place[ 1 ] ) * sy ) );
+	}
+	for( Int i = 0; i < TALENT_SCIENCE_COUNT; i++ )
+		if( m_talentWindows[ i ] )
+			m_talentWindows[ i ]->winHide( !shown );
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Reads the player into m_talentView and sets the plates' presses and tooltips.  Runs where no tick
 	* runs beside it: on a repopulate, and every logic frame from update's latch while the window is up,
 	* which keeps a watched AI's tree current though its purchases mark nothing dirty here.  A plate
@@ -1508,6 +1550,7 @@ void ControlBar::populateTalents( Player *player )
 	view.rankLabel = upperCase( TheGameText->fetch( "GUI:Rank" ) );
 	view.caption = TheGameText->fetch( "GUI:Talents" );
 	view.hasTree = talents != NULL;
+	showTalentPanel( view.hasTree );
 	view.hint.clear();
 	if( view.hasTree )
 		view.hint = TheGameText->fetch( "GUI:TalentsHint" );
@@ -2274,6 +2317,7 @@ ControlBar::ControlBar( void )
 	for( i = 0; i < TALENT_SCIENCE_COUNT; i++ )
 		m_talentWindows[i] = NULL;
 	m_talentView.taken = FALSE;
+	m_talentPanelShown = TRUE;
 	m_talentPendingRow = -1;
 	m_talentPendingFrame = 0;
 

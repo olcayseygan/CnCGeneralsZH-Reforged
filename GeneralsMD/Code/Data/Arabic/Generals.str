@@ -17542,7 +17542,7 @@ GUI:HotkeysCommandBEGIN_PREFER_SELECTION
 END
 
 GUI:HotkeysCommandAUTO_GARRISON
-"التحصن في المباني القريبة"
+"دخول أقرب ناقلة أو مبنى"
 END
 
 GUI:HotkeysCommandAUTO_REPAIR

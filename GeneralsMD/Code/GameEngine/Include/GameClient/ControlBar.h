@@ -1026,6 +1026,7 @@ public:
 		UnicodeString caption, waitingLine, hint, rankLabel, rankText;
 	};
 	const TalentView &getTalentView( void ) const { return m_talentView; }
+	Bool isTalentPanelShown( void ) const { return m_talentPanelShown; }
 
 	void showSpecialPowerShortcut( void );
 	void hideSpecialPowerShortcut( void );
@@ -1228,6 +1229,7 @@ protected:
 	/// one rank's section of the promotion screen: slot i of the command set goes on windows[i]
 	void populatePurchaseScienceRank( Player *player, const CommandSet *commandSet, GameWindow **windows, Int windowCount );
 	void initTalentWindows( GameWindow *root );		///< widen the promotion window and put the talent plates on it
+	void showTalentPanel( Bool shown );							///< two panels with a talent tree, the powers' one without
 	void populateTalents( Player *player );					///< the plates' presses and tooltips for that player's general
 	void populateCommand( Object *obj );
 	void populateMultiSelect( void );
@@ -1488,6 +1490,7 @@ protected:
 	GameWindow *m_sciencePurchaseWindowsRank8[ MAX_PURCHASE_SCIENCE_RANK_8 ];			///< command window controls for easy access
 	GameWindow *m_talentWindows[ TALENT_SCIENCE_COUNT ];		///< the promotion window's talent plates, 6A 6B .. 10A 10B
 	TalentView m_talentView;																///< see getTalentView
+	Bool m_talentPanelShown;																///< see showTalentPanel
 	Int m_talentPendingRow;																	///< a row whose purchase is on its way to logic, -1 none
 	UnsignedInt m_talentPendingFrame;												///< the logic frame it was sent on
 	GameWindow *m_specialPowerShortcutButtons[ MAX_SPECIAL_POWER_SHORTCUTS ];

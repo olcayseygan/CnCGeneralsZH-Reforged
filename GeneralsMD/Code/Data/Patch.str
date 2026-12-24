@@ -3394,7 +3394,7 @@ GUI:HotkeysCommandBEGIN_PREFER_SELECTION
 END
 
 GUI:HotkeysCommandAUTO_GARRISON
-"Garrison nearby buildings"
+"Board nearby transports or buildings"
 END
 
 GUI:HotkeysCommandAUTO_REPAIR

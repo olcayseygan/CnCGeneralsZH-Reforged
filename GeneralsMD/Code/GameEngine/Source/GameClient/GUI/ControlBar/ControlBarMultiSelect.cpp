@@ -219,6 +219,7 @@ void ControlBar::updateMultiSelectStrip( void )
 			const ThingTemplate *type = m_multiSelectGroupTemplate[ i ];
 			win->winHide( FALSE );
 			win->winSetEnabledImage( 0, type->getSelectedPortraitImage() ? type->getSelectedPortraitImage() : type->getButtonImage() );
+			GadgetButtonSetCaption( win, type->getDisplayName() );
 			win->winEnable( (Int)i == m_multiSelectFocus );
 			GadgetButtonSetCount( win, m_multiSelectGroupSize[ i ] );
 		}

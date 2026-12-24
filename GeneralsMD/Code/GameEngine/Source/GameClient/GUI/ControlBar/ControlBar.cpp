@@ -5835,8 +5835,18 @@ void ControlBar::setControlCommand( GameWindow *button, const CommandButton *com
 	// the states of these buttons we would add additional lines to the INI for a command
 	// button and store those additional images in the command button 
 	//
-	if( commandButton->getButtonImage() )
-		GadgetButtonSetEnabledImage( button, commandButton->getButtonImage() );
+	// a mod's button may have no picture (ImageCollection::dropModImagesWithoutTexture): the window is
+	// recycled, so it drops the last one's, and the button's name is written in its place
+	GadgetButtonSetEnabledImage( button, commandButton->getButtonImage() );
+	UnicodeString caption;
+	if( commandButton->getButtonImage() == NULL && commandButton->getTextLabel().isNotEmpty() )
+	{
+		const UnicodeString label = TheGameText->fetch( commandButton->getTextLabel() );
+		for( const WideChar *letter = label.str(); *letter != 0; ++letter )
+			if( *letter != u'&' )		// marks the hotkey
+				caption.concat( *letter );
+	}
+	GadgetButtonSetCaption( button, caption );
 
 	//if( commandButton->getDisabledImage() )
 	//{

@@ -623,6 +623,21 @@ PushButtonData * getNewPushButtonData( void )
 	return p;
 }
 
+// GadgetButtonSetCaption =====================================================
+/** Words that stand in for the picture of a button that has none, empty for a plain blank */
+//=============================================================================
+void GadgetButtonSetCaption( GameWindow *g, const UnicodeString &caption )
+{
+	if( g == NULL )
+		return;
+
+	PushButtonData *pData = (PushButtonData *)g->winGetUserData();
+	if( !pData )
+		pData = getNewPushButtonData();
+	pData->caption = caption;
+	g->winSetUserData( pData );
+}
+
 // GadgetButtonSetCount =======================================================
 /** Set the number badge drawn in the button's bottom right corner, 0 for none; -N draws "+N", the
 	* entries a cell stands for beyond the one it shows (the phone tray's queue tail) */

@@ -9696,17 +9696,39 @@ void ShutInGoals::clear( void )
 	for (Entry &entry : m_entries) {
 		entry.goal.x = entry.goal.y = 0;
 		entry.locoClass = 0;
+		entry.entered = INVALID_ID;
 		entry.nearest.zero();
 		entry.until = 0;
 	}
 	m_oldest = 0;
 }
 
-void ShutInGoals::note( const ICoord2D &goal, Int locoClass, const Coord3D &nearest, UnsignedInt frame )
+/// Whole cells, so a unit that stands anywhere in the spot's own cell is no nearer than the spot.
+static Int cellDistanceSqr( const ICoord2D &cell, const Coord3D &pos )
+{
+	const Int dx = REAL_TO_INT_FLOOR(pos.x / PATHFIND_CELL_SIZE_F) - cell.x;
+	const Int dy = REAL_TO_INT_FLOOR(pos.y / PATHFIND_CELL_SIZE_F) - cell.y;
+	return dx*dx + dy*dy;
+}
+
+Bool ShutInGoals::isSameSpot( const Coord3D &one, const Coord3D &other )
+{
+	const Real reach = SPOT_CELLS * PATHFIND_CELL_SIZE_F;
+	return fabs(one.x - other.x) <= reach && fabs(one.y - other.y) <= reach;
+}
+
+Bool ShutInGoals::Entry::answers( const ICoord2D &wanted, Int unitClass, ObjectID unitEnters, const Coord3D &from ) const
+{
+	if (goal.x != wanted.x || goal.y != wanted.y || locoClass != unitClass || entered != unitEnters)
+		return FALSE;
+	return entered == INVALID_ID || isSameSpot(nearest, from);
+}
+
+void ShutInGoals::note( const ICoord2D &goal, Int locoClass, ObjectID entered, const Coord3D &nearest, UnsignedInt frame )
 {
 	Entry *kept = NULL;
 	for (Entry &entry : m_entries) {
-		if (entry.until != 0 && entry.goal.x == goal.x && entry.goal.y == goal.y && entry.locoClass == locoClass)
+		if (entry.until != 0 && entry.answers(goal, locoClass, entered, nearest))
 			kept = &entry;
 	}
 	if (kept == NULL) {
@@ -9715,24 +9737,32 @@ void ShutInGoals::note( const ICoord2D &goal, Int locoClass, const Coord3D &near
 	}
 	kept->goal = goal;
 	kept->locoClass = locoClass;
+	kept->entered = entered;
 	kept->nearest = nearest;
-	kept->until = frame + (UnsignedInt)( SECONDS_KEPT * LOGICFRAMES_PER_GAME_SECOND );
+	const Int secondsKept = entered == INVALID_ID ? SECONDS_KEPT : ENTERED_SECONDS_KEPT;
+	kept->until = frame + (UnsignedInt)( secondsKept * LOGICFRAMES_PER_GAME_SECOND );
 }
 
-const Coord3D *ShutInGoals::find( const ICoord2D &goal, Int locoClass, UnsignedInt frame ) const
+const Coord3D *ShutInGoals::find( const ICoord2D &goal, Int locoClass, ObjectID entered, const Coord3D &from, UnsignedInt frame ) const
 {
 	for (const Entry &entry : m_entries) {
-		if (frame < entry.until && entry.goal.x == goal.x && entry.goal.y == goal.y && entry.locoClass == locoClass)
-			return &entry.nearest;
+		if (frame >= entry.until || !entry.answers(goal, locoClass, entered, from))
+			continue;
+		// nearer than that search ever got: the wall is behind this unit, and its own search may get in
+		if (entered != INVALID_ID && cellDistanceSqr(goal, from) < cellDistanceSqr(goal, entry.nearest))
+			continue;
+		return &entry.nearest;
 	}
 	return NULL;
 }
 
-void ShutInGoals::xfer( Xfer *xfer )
+void ShutInGoals::xfer( Xfer *xfer, XferVersion pathfinderVersion )
 {
 	for (Entry &entry : m_entries) {
 		xfer->xferICoord2D( &entry.goal );
 		xfer->xferInt( &entry.locoClass );
+		if (pathfinderVersion >= 8)
+			xfer->xferObjectID( &entry.entered );
 		xfer->xferCoord3D( &entry.nearest );
 		xfer->xferUnsignedInt( &entry.until );
 	}
@@ -9741,10 +9771,10 @@ void ShutInGoals::xfer( Xfer *xfer )
 		throw SC_INVALID_DATA;
 }
 
-void Pathfinder::noteShutInGoal( const Object *obj, const LocomotorSet& locomotorSet )
+void Pathfinder::noteShutInGoal( const Object *obj, const LocomotorSet& locomotorSet, Bool tookEveryCell )
 {
-	// into a building it is meant to enter is another question, and a goal on a bridge or a wall another ground
-	if (obj == NULL || m_flowField == NULL || m_ignoreObstacleID != INVALID_ID ||
+	// a goal on a bridge or a wall is on another ground
+	if (obj == NULL || m_flowField == NULL ||
 			m_search.goalCell->getLayer() != LAYER_GROUND || m_search.closestCell->getLayer() != LAYER_GROUND)
 		return;
 	ICoord2D goal;
@@ -9753,23 +9783,33 @@ void Pathfinder::noteShutInGoal( const Object *obj, const LocomotorSet& locomoto
 	nearest.x = (m_search.closestCell->getXIndex() + 0.5f) * PATHFIND_CELL_SIZE_F;
 	nearest.y = (m_search.closestCell->getYIndex() + 0.5f) * PATHFIND_CELL_SIZE_F;
 	nearest.z = TheTerrainLogic->getGroundHeight(nearest.x, nearest.y);
-	m_shutInGoals.note(goal, FlowFieldEngine::classifyUnit(obj, locomotorSet), nearest, TheGameLogic->getFrame());
+	/* A structure's cells are never in the zone of the ground round it, so the block search finds no way in to
+		 one that stands in the open either.  Only a whole search that ends where it began says nothing gets in:
+		 one that got nearer goes on from there the next time it is asked. */
+	if (m_ignoreObstacleID != INVALID_ID && !(tookEveryCell && ShutInGoals::isSameSpot(m_search.from, nearest)))
+		return;
+	m_shutInGoals.note(goal, FlowFieldEngine::classifyUnit(obj, locomotorSet), m_ignoreObstacleID, nearest, TheGameLogic->getFrame());
 }
 
 Path *Pathfinder::pathTowardShutInGoal( Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from, const Coord3D *rawTo )
 {
-	if (obj == NULL || m_flowField == NULL || m_ignoreObstacleID != INVALID_ID)
+	if (obj == NULL || m_flowField == NULL)
 		return NULL;
 	ICoord2D goal;
 	worldToCell(rawTo, &goal);
-	const Coord3D *known = m_shutInGoals.find(goal, FlowFieldEngine::classifyUnit(obj, locomotorSet), TheGameLogic->getFrame());
+	const ObjectID entered = m_ignoreObstacleID;
+	const Coord3D *known = m_shutInGoals.find(goal, FlowFieldEngine::classifyUnit(obj, locomotorSet), entered, *from, TheGameLogic->getFrame());
 	if (known == NULL)
 		return NULL;
 	// the ones before it stand there already
 	Coord3D nearest = *known;
-	if (!adjustDestination(obj, locomotorSet, &nearest))
-		return NULL;
-	return createFlowFieldPath(obj, locomotorSet, from, &nearest, FALSE, NULL);
+	Path *path = NULL;
+	// the spot is short of the structure, so the way to it is an ordinary one
+	m_ignoreObstacleID = INVALID_ID;
+	if (adjustDestination(obj, locomotorSet, &nearest))
+		path = createFlowFieldPath(obj, locomotorSet, from, &nearest, FALSE, NULL);
+	m_ignoreObstacleID = entered;
+	return path;
 }
 
 /**
@@ -10431,7 +10471,7 @@ Path *Pathfinder::continueFindPath( Object *obj, const LocomotorSet& locomotorSe
 	if (hitCellCap && s.closestCell && s.closestCell != parentCell) {
 		// the block search found no way in either, or the cells would have kept to its corridor
 		if (!m_lastSearchRestricted)
-			noteShutInGoal(obj, locomotorSet);
+			noteShutInGoal(obj, locomotorSet, cellCap == MAX_INTERNAL_CELL_COUNT);
 		Path *partial = buildActualPath( obj, locomotorSet.getValidSurfaces(), from, s.closestCell, centerInCell, false );
 		if (partial) {
 			if (fpFreq64 > 0) {
@@ -15420,12 +15460,13 @@ static Int64 loadedSearchKey( Int layer, const ICoord2D &cell )
 	* 6: The last frame's cells for the queue, which the units asked to step aside before the next queue
 	*		 runs are measured against (hasStepAsideBudget).
 	* 7: The goals nothing gets into and how near the last search got to each (ShutInGoals): the loaded game
-	*		 would flood the map for them again where the saved one sends its units straight there. */
+	*		 would flood the map for them again where the saved one sends its units straight there.
+	* 8: The structure each of those goals was to be entered through. */
 void Pathfinder::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 7;
+	XferVersion currentVersion = 8;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 	if (version < 2)
@@ -15577,7 +15618,7 @@ void Pathfinder::xfer( Xfer *xfer )
 	if (version >= 6)
 		xfer->xferInt( &m_queueCellBudget );
 	if (version >= 7)
-		m_shutInGoals.xfer( xfer );
+		m_shutInGoals.xfer( xfer, version );
 	if (xfer->getXferMode() == XFER_LOAD)
 		m_loadedQueueLine.clear();
 

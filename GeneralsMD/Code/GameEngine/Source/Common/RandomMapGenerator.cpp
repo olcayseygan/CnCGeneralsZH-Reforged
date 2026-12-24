@@ -6161,6 +6161,16 @@ struct RMGStartWalks
 	const std::vector<Int> *seatAt;
 	const std::vector<Int> *cells;
 	std::vector<Int> *walks;
+
+	/// what one flood writes on, sized before the fork: a pool job allocates nothing
+	struct Scratch
+	{
+		std::vector<Int> dist;
+		std::vector<Int> stepsTo;
+		std::vector<Int> after;			///< the cell behind this one in its bucket
+		std::vector<Int> reached;
+	};
+	std::vector<Scratch> scratch;	///< one a thread of the pool
 };
 
 /** The walk from each seat to its nearest and second-nearest enemy: a Dial flood over the cost
@@ -6184,13 +6194,21 @@ void RMGLayout::startWalks( const std::vector<Int>& cost, std::vector<Int>& walk
 	}
 
 	RMGStartWalks floods = { this, &cost, &seatAt, &cells, &walks };
+	floods.scratch.resize( JobSystem::workerCount() + 1 );
+	for( RMGStartWalks::Scratch& scratch : floods.scratch )
+	{
+		scratch.dist.resize( m_width * m_height );
+		scratch.stepsTo.resize( m_width * m_height );
+		scratch.after.resize( m_width * m_height );
+		scratch.reached.resize( count );
+	}
 	JobSystem::parallel_for( count, 1, walkFromStartJob, &floods );
 }
 
 /// One seat's flood on the pool: it writes that seat's two walks and nothing else anybody reads.
 void RMGLayout::walkFromStartJob( Int from, void *context )
 {
-	const RMGStartWalks *floods = (const RMGStartWalks *)context;
+	RMGStartWalks *floods = (RMGStartWalks *)context;
 	const RMGLayout *layout = floods->layout;
 	const std::vector<Int>& cost = *floods->cost;
 	const std::vector<Int>& cells = *floods->cells;
@@ -6199,29 +6217,37 @@ void RMGLayout::walkFromStartJob( Int from, void *context )
 	const Int height = layout->m_height;
 	const Int count = (Int)cells.size();
 
-	const Int buckets = RMG_START_CLIFF_COST + 1;
-	std::vector< std::vector<Int> > open( buckets );
-	std::vector<Int> dist( width * height, -1 );
-	std::vector<Int> stepsTo( width * height, 0 );
-	std::vector<Int> reached( count, -1 );
+	RMGStartWalks::Scratch& scratch = floods->scratch[JobSystem::threadSlot()];
+	std::vector<Int>& dist = scratch.dist;
+	std::vector<Int>& stepsTo = scratch.stepsTo;
+	std::vector<Int>& after = scratch.after;
+	std::vector<Int>& reached = scratch.reached;
+	std::fill( dist.begin(), dist.end(), -1 );
+	std::fill( reached.begin(), reached.end(), -1 );
+
+	// A bucket is a chain through the cells in the order they came. What a step into a cell costs is
+	// the cell's own, so the first step to reach one is the cheapest and it is in one chain, once.
+	enum { BUCKETS = RMG_START_CLIFF_COST + 1, CHAIN_END = -1 };
+	Int first[BUCKETS];
+	Int last[BUCKETS];
+	std::fill( first, first + BUCKETS, (Int)CHAIN_END );
 
 	static const Int offsetX[4] = { 1, -1, 0, 0 };
 	static const Int offsetY[4] = { 0, 0, 1, -1 };
 
-	dist[cells[from]] = 0;
-	open[0].push_back( cells[from] );
+	const Int home = cells[from];
+	dist[home] = 0;
+	stepsTo[home] = 0;
+	after[home] = CHAIN_END;
+	first[0] = last[0] = home;
 	Int found = 0;
 	Int pending = 1;
 
 	for( Int here = 0; pending > 0 && found < 2; here++ )
 	{
-		std::vector<Int>& bucket = open[here % buckets];
-		for( UnsignedInt k = 0; k < bucket.size() && found < 2; k++ )
+		for( Int index = first[here % BUCKETS]; index != CHAIN_END && found < 2; index = after[index] )
 		{
-			Int index = bucket[k];
 			pending--;
-			if( dist[index] != here )
-				continue;
 
 			Int seat = (*floods->seatAt)[index];
 			if( seat >= 0 && seat != from )
@@ -6244,17 +6270,22 @@ void RMGLayout::walkFromStartJob( Int from, void *context )
 				if( cost[next] < 0 )
 					continue;
 
-				Int step = here + cost[next];
-				if( dist[next] >= 0 && dist[next] <= step )
+				if( dist[next] >= 0 )
 					continue;
 
+				Int step = here + cost[next];
 				dist[next] = step;
 				stepsTo[next] = stepsTo[index] + 1;
-				open[step % buckets].push_back( next );
+				after[next] = CHAIN_END;
+				if( first[step % BUCKETS] == CHAIN_END )
+					first[step % BUCKETS] = next;
+				else
+					after[last[step % BUCKETS]] = next;
+				last[step % BUCKETS] = next;
 				pending++;
 			}
 		}
-		bucket.clear();
+		first[here % BUCKETS] = CHAIN_END;
 	}
 
 	if( found < 2 )

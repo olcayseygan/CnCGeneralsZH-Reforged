@@ -414,7 +414,7 @@ What happened stands over the chart at its own minute. Superweapons built and fi
 
 Move the pointer over the chart and a card reads out that minute, the player with the most first. Point at a name in the list on the right to pick its line out of the others, or click it to put the line away.
 
-In a 1280x720 window the table on the first page ran two of its headings together as LOSTDESTROYED. Each heading keeps to its own column now and shortens where the column is narrow. Direct Strike's end screen had the same trouble with DAMAGE and MIDDLE HELD, and that is gone too. QUICK MATCH and WATCH REPLAY fit on their keys, where they used to end in three dots.
+In a 1280x720 window the table on the first page ran two of its headings together as LOSTDESTROYED. Each heading keeps to its own column now and shortens where the column is narrow. The columns also take their width from what stands in them, since a team's money earned and spent used to read as one number, $141,965$132,100. Direct Strike's end screen had the same trouble with DAMAGE and MIDDLE HELD, and that is gone too. QUICK MATCH and WATCH REPLAY fit on their keys, where they used to end in three dots.
 
 ## The map under fog until you have a radar
 

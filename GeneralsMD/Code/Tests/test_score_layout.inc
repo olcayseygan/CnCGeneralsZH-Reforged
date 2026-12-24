@@ -128,38 +128,52 @@ TEST(end_screen_every_split_fits_over_the_foot)
 	CHECK( splitsSeen > 5000 );
 }
 
-TEST(end_screen_columns_stand_inside_their_wing)
+/// the table these heads and figures take, every column at least its figure wide and clear of the next
+static void checkedColumns( Bool dense, Int scoreLeft, const EndScreen::SummaryNeeds &needs, Int left[ EndScreen::COLUMNS ], Int right[ EndScreen::COLUMNS ] )
 {
-	for( Int dense = 0; dense < 2; dense++ )
+	EndScreen::summaryColumns( EndScreen::WING_LEFT_X1, dense, scoreLeft, needs, left, right );
+	CHECK_EQ( right[ EndScreen::COLUMNS - 1 ], EndScreen::WING_LEFT_X1 - 8 );
+	CHECK( left[ 0 ] < right[ 0 ] );
+	for( Int col = 1; col < EndScreen::COLUMNS; col++ )
 	{
-		Int left[ EndScreen::COLUMNS ], right[ EndScreen::COLUMNS ];
-		EndScreen::summaryColumns( EndScreen::WING_LEFT_X1, dense != 0, left, right );
-		CHECK_EQ( right[ EndScreen::COLUMNS - 1 ], EndScreen::WING_LEFT_X1 - 8 );
-		for( Int col = 0; col < EndScreen::COLUMNS; col++ )
-		{
-			CHECK( left[ col ] < right[ col ] );
-			if( col > 0 )
-				CHECK( right[ col - 1 ] < left[ col ] );
-		}
-		// the names keep room left of the score: 240 px past the wing's edge, 280 when dense
-		CHECK( left[ 0 ] - EndScreen::WING_LEFT_X0 >= ( dense ? 280 : 240 ) );
-		// the buildings' built, lost and destroyed as wide as the units' (the same head words), and LOST and
-		// DESTR. at least their heads at 1080 (41, 58) so no two heads run together ("BUILT LOSTDESTR.")
-		for( Int col = 1; col <= 3; col++ )
-			CHECK_EQ( right[ col + 3 ] - left[ col + 3 ], right[ col ] - left[ col ] );
-		if( !dense )
-		{
-			CHECK( right[ 2 ] - left[ 2 ] >= 41 );
-			CHECK( right[ 3 ] - left[ 3 ] >= 58 );
-		}
+		CHECK( right[ col ] - left[ col ] >= needs.figure[ col ] );
+		CHECK( left[ col ] - right[ col - 1 ] >= EndScreen::COLUMN_GAP );
 	}
-	// a card's picture never pushes the score column off its figures: the tallest card's picture and
-	// its gap end left of the units
+}
+
+TEST(end_screen_columns_are_as_wide_as_their_heads_and_figures)
+{
+	// Turkish at 1080, a 4v4's totals under it: ÜRETİM KAYIP İMHA, YAPIM KAYIP İMHA, KAZANILAN HARCANAN over
+	// $141,965 and $132,100, which stood as "$141,965$132,100" in columns 72 wide
+	const EndScreen::SummaryNeeds turkish = { { 0, 59, 45, 37, 46, 45, 37, 80, 81 }, { 70, 30, 20, 20, 20, 10, 10, 82, 82 } };
 	Int left[ EndScreen::COLUMNS ], right[ EndScreen::COLUMNS ];
-	EndScreen::summaryColumns( EndScreen::WING_LEFT_X1, FALSE, left, right );
+	checkedColumns( FALSE, 0, turkish, left, right );
+	for( Int col = 1; col < EndScreen::COLUMNS; col++ )
+		CHECK( right[ col ] - left[ col ] >= turkish.head[ col ] );
+	// the names keep room left of the score: 240 px past the wing's edge, 280 when dense
+	CHECK( left[ 0 ] - EndScreen::WING_LEFT_X0 >= 240 );
+	checkedColumns( TRUE, 0, turkish, left, right );
+	CHECK( left[ 0 ] - EndScreen::WING_LEFT_X0 >= 280 );
+
+	// a card gives its columns the room its score leaves, and the tallest card's score still stands clear of its picture
 	CHECK_EQ( EndScreen::cardPicture( 540 ), 180 );
 	CHECK_EQ( EndScreen::cardPicture( 158 ), 138 );
-	CHECK( EndScreen::WING_LEFT_X0 + 12 + EndScreen::cardPicture( 540 ) + 18 < left[ 1 ] - 60 );
+	const Int lowCard = EndScreen::WING_LEFT_X0 + 12 + EndScreen::cardPicture( 158 ) + 18;
+	const Int tallCard = EndScreen::WING_LEFT_X0 + 12 + EndScreen::cardPicture( 540 ) + 18;
+	checkedColumns( FALSE, lowCard, turkish, left, right );
+	CHECK_EQ( left[ 0 ], lowCard );
+	CHECK( right[ 0 ] - left[ 0 ] >= EndScreen::SCORE_WIDTH_CARD );
+	CHECK( left[ 8 ] - right[ 7 ] >= EndScreen::COLUMN_GAP && right[ 8 ] - left[ 8 ] > 82 );
+	checkedColumns( FALSE, tallCard, turkish, left, right );
+	CHECK( right[ 0 ] - left[ 0 ] >= 100 );
+
+	// long heads give way before a figure does, and figures past the span take their room from the score's left
+	const EndScreen::SummaryNeeds longHeads = { { 0, 90, 80, 110, 90, 80, 110, 100, 90 }, { 70, 30, 20, 20, 20, 10, 10, 102, 102 } };
+	checkedColumns( FALSE, 0, longHeads, left, right );
+	CHECK( left[ 0 ] - EndScreen::WING_LEFT_X0 >= 240 );
+	const EndScreen::SummaryNeeds hugeFigures = { { 0, 40, 40, 40, 40, 40, 40, 60, 60 }, { 90, 60, 60, 60, 60, 60, 60, 130, 130 } };
+	checkedColumns( FALSE, 0, hugeFigures, left, right );
+	CHECK( left[ 0 ] > EndScreen::WING_LEFT_X0 );
 }
 
 TEST(end_screen_keys_sit_right_to_left_without_touching)

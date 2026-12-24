@@ -279,27 +279,59 @@ namespace EndScreen
 	/// built, lost, destroyed, money earned, spent
 	enum { COLUMNS = 9 };
 
-	/** Each column's left and right on the board, right to left from right - 8: money 72 and 72 ($123,456
-		* in the body's 18), buildings and units 44, 45, 62, the score 76; figures 10 apart inside a group,
-		* groups 16 apart.  LOST and DESTR. are their heads' widths and 4 (41 and 58 at 1080), so the
-		* right-aligned heads stand 14 apart in both groups, BUILT its head's width after a group's gap; the
-		* buildings' old 36, 36, 48 read "BUILT LOSTDESTR." with 5 between.  dense (sixteen a wing and more)
-		* takes every width times 0.9. */
-	inline void summaryColumns( Int right, Bool dense, Int left[ COLUMNS ], Int rightEdge[ COLUMNS ] )
+	const Int COLUMN_GAP = 10;				///< between two columns of a group
+	const Int GROUP_GAP = 16;					///< between two groups
+	const Int COLUMNS_SPAN = 544;			///< from the score's right edge to the last column's
+	const Int COLUMNS_SPAN_DENSE = 489;
+	const Int COLUMNS_SPAN_CARD = 604;	///< the most a card's columns take of the room its score leaves
+	const Int SCORE_WIDTH = 76;
+	const Int SCORE_WIDTH_DENSE = 68;
+	const Int SCORE_WIDTH_CARD = 112;		///< a card's score is set larger
+
+	/// what the Summary's columns have to hold, on the board: each head's word and each widest figure
+	struct SummaryNeeds
 	{
-		static const Int widths[ COLUMNS ] = { 76, 44, 45, 62, 44, 45, 62, 72, 72 };
+		Int head[ COLUMNS ];
+		Int figure[ COLUMNS ];
+	};
+
+	/** Each column's left and right on the board, the last ending at right - 8.  A column is as wide as its
+		* widest figure and its head; heads that do not all fit the span share one longest width, and what is
+		* left over goes evenly between the columns.  Fixed widths wrote "$141,965$132,100" and cut Turkish
+		* heads beside half empty columns.  Figures are never cut: where they need more than the span they
+		* push the score left.  scoreLeft is a card's picture's edge, 0 on a line. */
+	inline void summaryColumns( Int right, Bool dense, Int scoreLeft, const SummaryNeeds &needs, Int left[ COLUMNS ], Int rightEdge[ COLUMNS ] )
+	{
 		static const Int group[ COLUMNS ] = { 0, 1, 1, 1, 2, 2, 2, 3, 3 };
-		const Int inside = dense ? 9 : 10;
-		const Int between = 16;
-		Int x = right - 8;
-		for( Int col = COLUMNS - 1; col >= 0; col-- )
+		const Int last = right - 8;
+		Int span = dense ? COLUMNS_SPAN_DENSE : COLUMNS_SPAN;
+		if( scoreLeft > 0 )
+			span = max( span, min( (Int)COLUMNS_SPAN_CARD, last - scoreLeft - SCORE_WIDTH_CARD ) );
+
+		Int longestHead = *std::max_element( needs.head, needs.head + COLUMNS );
+		const auto widthOf = [ & ]( Int col ) { return max( needs.figure[ col ], min( needs.head[ col ], longestHead ) ); };
+		const auto gapBefore = [ & ]( Int col ) { return (Int)( group[ col ] != group[ col - 1 ] ? GROUP_GAP : COLUMN_GAP ); };
+		const auto spareRoom = [ & ]()
 		{
-			if( col < COLUMNS - 1 )
-				x -= group[ col ] != group[ col + 1 ] ? between : inside;
+			Int spare = span;
+			for( Int col = 1; col < COLUMNS; col++ )
+				spare -= widthOf( col ) + gapBefore( col );
+			return spare;
+		};
+		while( spareRoom() < 0 && longestHead > 0 )
+			longestHead--;
+
+		const Int share = max( spareRoom(), 0 ) / ( COLUMNS - 1 );
+		Int x = last;
+		for( Int col = COLUMNS - 1; col > 0; col-- )
+		{
 			rightEdge[ col ] = x;
-			x -= dense ? widths[ col ] * 9 / 10 : widths[ col ];
+			x -= widthOf( col ) + share;
 			left[ col ] = x;
+			x -= gapBefore( col );
 		}
+		rightEdge[ 0 ] = x;
+		left[ 0 ] = scoreLeft > 0 ? scoreLeft : x - ( dense ? SCORE_WIDTH_DENSE : SCORE_WIDTH );
 	}
 
 	/// a secondary key's width on a row of keys keys: a short row's keys wide enough for their words, a full

@@ -268,8 +268,24 @@ TransitionGroup::~TransitionGroup( void )
 	}
 }
 
+/** Keeps the keyboard where the page put it while a group brings the page's windows in: a window waiting its
+	* turn is hidden, and hiding drops the focus.  Until 2026-12-24 a page that opens on a text box showed it lit
+	* and deaf to Tab and Enter. */
+struct KeyboardKept
+{
+	GameWindow *m_focus;
+	/// a page on its way out lets the keyboard go; a unit test steps a group with no window manager
+	explicit KeyboardKept( Bool isOpening ) : m_focus( isOpening && TheWindowManager ? TheWindowManager->winGetFocus() : NULL ) { }
+	~KeyboardKept( void )
+	{
+		if( m_focus && TheWindowManager->winGetFocus() == NULL )
+			TheWindowManager->winSetFocus( m_focus );
+	}
+};
+
 void TransitionGroup::init( void )
 {
+	const KeyboardKept keyboard( TRUE );
 	m_currentFrame = 0;
 	m_directionMultiplier = 1;
 	m_lastStepMs = 0;
@@ -302,6 +318,7 @@ void TransitionGroup::update( void )
 																	GameClient_menuAnimStepsPerSec()))
 		return;
 
+	const KeyboardKept keyboard( !isReversed() );
 	m_currentFrame += m_directionMultiplier; // we go forward or backwards depending.
 	TransitionWindowList::iterator it = m_transitionWindowList.begin();
 	while (it != m_transitionWindowList.end())
@@ -318,6 +335,7 @@ void TransitionGroup::update( void )
 	* this stops. */
 void TransitionGroup::finish( void )
 {
+	const KeyboardKept keyboard( !isReversed() );
 	while( !isFinished() )
 	{
 		m_currentFrame += m_directionMultiplier;

@@ -1898,10 +1898,12 @@ WindowMsgHandledType WOLLoginMenuSystem( GameWindow *window, UnsignedInt msg,
 				{
 					// email changed.  look up password, and choose new login names
 
-					// fill in the password for the selected email
+					// fill in the password for the selected email; -online saves none, and a letter put right in the
+					// email emptied the password typed under it
 					UnicodeString pass;
 					pass.translate(loginPref->getPasswordForEmail(email));
-					GadgetTextEntrySetText(textEntryPassword, pass);
+					if (!OnlineIsEnabled())
+						GadgetTextEntrySetText(textEntryPassword, pass);
 
 					// fill in list of nicks for selected email, selecting the first
 					AsciiStringList cachedNicks = loginPref->getNicksForEmail(email);

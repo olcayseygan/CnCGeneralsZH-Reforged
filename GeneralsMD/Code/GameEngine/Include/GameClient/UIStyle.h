@@ -271,22 +271,16 @@ namespace UIStyle
 
 	//-----------------------------------------------------------------------------------------------
 	// The online pages in the menu language (MENU-REDESIGN.md packages 9 to 11, the design in
-	// screens/online-entry/README-online-entry.md and header.py): the hub, Custom games, Ladder and
-	// Skins stand in frame A on the board with their tabs on its tab row; the login is a dialog with
-	// the same head.  Their masters (Tools/online_layout.py) are authored at 1920x1080 and
-	// fitted at one scale, centred, the board's own fit.
+	// screens/online-entry/README-online-entry.md and header.py): the login, the hub, Custom games,
+	// Ladder and Skins stand in frame A on the board.  Their masters (Tools/online_layout.py) are
+	// authored at 1920x1080 and fitted at one scale, centred, the board's own fit.
 	//-----------------------------------------------------------------------------------------------
 	const Int ONLINE_LEFT = 60;										///< the content's edges, 28 in from the panel
 	const Int ONLINE_RIGHT = 1860;
 	const Real ONLINE_CONTENT_TOP = 182.0f;				///< MENU_CONTENT_TOP
-	const Real ONLINE_CONTENT_BOTTOM = 946.0f;		///< 16 over the foot rule
+	const Real ONLINE_CONTENT_BOTTOM = 946.0f;		///< 30 over the key row
 	const Real ONLINE_SIDE_WIDTH = 600.0f;				///< the side column; the main column takes the rest
 	const Real ONLINE_COLUMN_GAP = 24.0f;
-	/// the login's dialog: the head keeps its offsets from the corner, content from 102 under its top
-	const Int ONLINE_LOGIN_LEFT = 340;
-	const Int ONLINE_LOGIN_TOP = 241;
-	const Int ONLINE_LOGIN_RIGHT = 1580;
-	const Int ONLINE_LOGIN_BOTTOM = 839;
 	const Real ROOM_INSET_RIGHT = 1796.0f;				///< TEMP package 9: goes once its callers convert
 	const Real ONLINE_TABS_TOP = 158.0f;
 	const Real ONLINE_TABS_BOTTOM = 190.0f;
@@ -301,14 +295,8 @@ namespace UIStyle
 	/// ONLINE_LEFT to ONLINE_COLUMN_GAP before it.  1176 and 600 at 16:9; at 4:3 the side keeps its
 	/// width and the main column narrows.
 	void onlineColumns( IRegion2D &main, IRegion2D &side );
-	/// the page's panel on the screen: frame A's, or the login's dialog on a page with no tabs
-	IRegion2D onlinePanel( void );
 	/// a box inside a page: black at 70 in a 1 px FRAME edge
 	void onlineBox( const IRegion2D &box );
-	/** A box's section head: words in 14 px bold capitals, ACTIVE, with their top at top, and a lit
-		* 1 px FRAME rule from left to right 24 under it.  Returns the y 26 under top, where the section's
-		* content starts.  This sets the words' font. */
-	Int onlineSection( DisplayString *words, Int left, Int right, Int top );
 	/// a chip: 14 px bold capitals in a 1 px box 22 high, centred on middle from x; lit is an EDGE
 	/// wash and edge with INK words (a win, Playing, the notice), else FRAME and MUTED.  Its width.
 	Int onlineChip( DisplayString *label, Int x, Int middle, Bool lit );
@@ -359,19 +347,14 @@ namespace UIStyle
 	};
 	/** An online page's init: finds the tab buttons of layout ("WOLLadderScreen.wnd") under parent by
 		* name, puts their labels in capitals, sizes each to its words (16 px bold plus 28 a side) and
-		* stands them 8 apart from ONLINE_LEFT on the tab row, drawn as menuTab with open's tab open, and
-		* makes the header's words.  A page with no tabs (the login) passes ONLINE_TAB_NONE and gets the
-		* dialog's head with the wordmark.  Pair it with onlinePageShutdown, from the page's shutdown. */
+		* stands them 8 apart from ONLINE_LEFT on the tab row, drawn as menuTab with open's tab open.  A
+		* page with no tabs (the login) passes ONLINE_TAB_NONE.  Pair it with onlinePageShutdown, from the
+		* page's shutdown. */
 	void onlinePageInit( GameWindow *parent, const char *layout, OnlineTab open );
-	/// frees what onlinePageInit made, unless a later page's init (pushed in the same step) owns it now
+	/// forgets the page onlinePageInit was given, unless a later page's init (pushed in the same step) took its place
 	void onlinePageShutdown( GameWindow *parent );
-	/// an online page with this head is up: it carries the server's notice itself (InGameUI's plate stands down)
+	/// an online page is up: it carries the server's notice itself (InGameUI's plate stands down)
 	Bool onlinePageShowing( void );
-	/** The login's head, from the draw callback of its panel window (before its children draw): the glass
-		* and frame A round onlinePanel, the title in 40 px bold capitals at the content's left (the words of
-		* the master's hidden StaticTextTitle), the lit header rule at 110, the wordmark at the title row's
-		* right end.  The pages past it have homeHead (OnlineHome.h). */
-	void onlineHeader( void );
 	/// a page's way out to a tab: its Back with the tab as the argument (see onlineTabClicked)
 	typedef void (*OnlineLeave)( OnlineTab to );
 	/** For the page's GBM_SELECTED: TRUE when control is one of its tabs, and the page then returns
@@ -415,7 +398,6 @@ namespace UIStyle
 	const Int MENU_TABS_TOP = 126;
 	const Int MENU_TABS_BOTTOM = 162;
 	const Int MENU_CONTENT_TOP = 182;
-	const Int MENU_FOOT_RULE = 962;				///< the faint rule over the key row
 	const Int MENU_KEYS_TOP = 976;
 	const Int MENU_KEYS_BOTTOM = 1028;
 	const Int MENU_KEY_WIDTH = 300;

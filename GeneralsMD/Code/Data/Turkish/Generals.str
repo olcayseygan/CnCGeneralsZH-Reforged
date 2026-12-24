@@ -22349,10 +22349,6 @@ GUI:OnlineServerHead
 "Sunucu"
 END
 
-GUI:OnlineLauncherPicks
-"Sunucuyu başlatıcı seçer"
-END
-
 GUI:OnlineHubLast5
 "Son 5"
 END

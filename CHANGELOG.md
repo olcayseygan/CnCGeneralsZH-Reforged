@@ -34,6 +34,10 @@ You can found a clan. It gets a name and a tag of four letters or digits, and th
 
 If the connection goes while you stand there, the page says so and PLAY becomes the key that signs you back in.
 
+The sign-in page looks like the home now. The unit you picked stands on the left, and a card on the right takes your email or nickname and your password. When the game remembers who you are, the cursor waits in the password field. A maintenance notice shows over the card with the time the server comes back.
+
+SIGN OUT has a key on your own card on the home. It used to be only in the menu behind the power key.
+
 Play vs AI also has a fix. With the USA picked for Quick Match it sent you in with a random army; it now plays the USA, as it always did for China and the GLA.
 
 ## Custom games opens on the games

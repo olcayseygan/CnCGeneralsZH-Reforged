@@ -116,6 +116,7 @@ static const char *nextScreen = NULL;		///< a screen pushed once the hub has pop
 static NameKeyType parentWOLWelcomeID = NAMEKEY_INVALID;
 static NameKeyType buttonBackID = NAMEKEY_INVALID;
 static NameKeyType buttonMyInfoID = NAMEKEY_INVALID;
+static NameKeyType buttonSignOutID = NAMEKEY_INVALID;
 // Window Pointers ------------------------------------------------------------------------
 static GameWindow *parentWOLWelcome = NULL;
 static GameWindow *buttonBack = NULL;
@@ -310,14 +311,17 @@ static void drawRankTrack( const IRegion2D &pane, const OnlinePlayerInfo &info, 
 /// the last five ranked results, newest first, empty boxes for the ones not played yet
 static void drawLastFive( const IRegion2D &pane, Real top )
 {
-	enum { CHIP_WIDTH = 24, CHIP_TALL = 20, CHIP_PITCH = 28, CHIPS_RIGHT = 344 };
+	enum { CHIP_WIDTH = 24, CHIP_TALL = 20, CHIP_PITCH = 28, CHIPS_RIGHT = 344, BESIDE_KEY_RIGHT = 228, BESIDE_KEY_TOP = 171 };
+	const Bool besideKey = !TouchUI_enabled();		// SIGN OUT ends the row there (online_layout.py HOME_SIGN_OUT)
+	if (besideKey)
+		top = BESIDE_KEY_TOP;
 	OnlineHistory history;
 	OnlineGetHistory( 0, ONLINE_HISTORY_QM, history );
 	if (history.arrived)
 		s_myHistory = history;
 	const std::vector<OnlineHistoryRow> &rows = s_myHistory.rows;
 	const Int results = (Int)rows.size();
-	const Int first = CHIPS_RIGHT - CHIP_WIDTH - ( FORM_RESULTS - 1 ) * CHIP_PITCH;
+	const Int first = ( besideKey ? BESIDE_KEY_RIGHT : CHIPS_RIGHT ) - CHIP_WIDTH - ( FORM_RESULTS - 1 ) * CHIP_PITCH;
 	const Int left = homeIn( pane, 16, 0, 0, 0 ).lo.x;
 	for (Int i = 0; i < FORM_RESULTS; ++i)
 	{
@@ -1573,7 +1577,7 @@ static void updateKeys( void )
 		s_paneUnit->winHide( !OnlineIsEnabled() || s_unit.isEmpty() || unitPanelOpen() || onlineChatOpen() );
 
 	struct { const char *name; Bool live; } const tabs[] = { { "TabCustom", s_controlsLive && !s_cutOff }, { "TabLadder", !s_cutOff },
-		{ "TabSkins", !s_cutOff }, { "ButtonMyInfo", !s_cutOff } };
+		{ "TabSkins", !s_cutOff }, { "ButtonMyInfo", !s_cutOff }, { "ButtonSignOut", !s_cutOff } };
 	for (size_t i = 0; i < ARRAY_SIZE( tabs ); ++i)
 		if (GameWindow *tab = hubWindow( tabs[ i ].name ))
 			tab->winEnable( tabs[ i ].live );
@@ -1618,6 +1622,11 @@ Bool WOLWelcomeMenuShowing( void )
 void WOLWelcomeMenuSignOut( void )
 {
 	s_signOutAsked = TRUE;
+}
+
+static void signOut( Int )
+{
+	WOLWelcomeMenuSignOut();
 }
 
 void WOLWelcomeMenuGoToMainMenu( Bool replays )
@@ -1711,6 +1720,13 @@ void WOLWelcomeMenuInit( WindowLayout *layout, void *userData )
 		homeButton( buttonBack, FALSE, KEY_TEXT );
 		GadgetButtonSetText( buttonBack, UIStyle::capitals( buttonBack->winGetText() ) );
 		buttonBack->winHide( OnlineIsEnabled() );		// the head's power menu; Escape still presses it
+	}
+	GameWindow *buttonSignOut = hubWindow( "ButtonSignOut", &buttonSignOutID );
+	if (OnlineIsEnabled() && !TouchUI_enabled())		// a phone's card is too short for it: the head's menu has it there
+	{
+		homeButton( buttonSignOut, FALSE, UIStyle::MENU_TEXT_LABEL );
+		GadgetButtonSetText( buttonSignOut, UIStyle::capitals( buttonSignOut->winGetText() ) );
+		buttonSignOut->winHide( FALSE );
 	}
 	OnlinePlayPage page;
 	page.parent = parentWOLWelcome;
@@ -2123,6 +2139,10 @@ WindowMsgHandledType WOLWelcomeMenuSystem( GameWindow *window, UnsignedInt msg,
 				else if (controlID == buttonMyInfoID )
 				{
 					lookAt( TheGameSpyInfo->getLocalProfileID(), TheGameSpyInfo->getLocalName() );
+				}
+				else if (controlID == buttonSignOutID)
+				{
+					onlinePlayLeaveRoom( signOut, 0 );
 				}
 				break;
 			}// case GBM_SELECTED:

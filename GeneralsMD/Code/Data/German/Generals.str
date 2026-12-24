@@ -21541,10 +21541,6 @@ GUI:OnlineServerHead
 "Server"
 END
 
-GUI:OnlineLauncherPicks
-"Der Launcher wählt den Server"
-END
-
 GUI:OnlineHubLast5
 "Letzte 5"
 END

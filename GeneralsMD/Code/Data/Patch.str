@@ -8186,10 +8186,6 @@ GUI:OnlineServerHead
 "Server"
 END
 
-GUI:OnlineLauncherPicks
-"The launcher picks the server"
-END
-
 GUI:OnlineHubLast5
 "Last 5"
 END

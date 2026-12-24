@@ -54,7 +54,9 @@
 	#include <unistd.h>
 	typedef socklen_t TestSockLen;
 	typedef int SOCKET;
-	static int closesocket( SOCKET s ) { return close( s ); }
+	#ifndef closesocket		// GameSpy's headers name it close already
+		#define closesocket close
+	#endif
 #endif
 
 #include "mbedtls/ctr_drbg.h"

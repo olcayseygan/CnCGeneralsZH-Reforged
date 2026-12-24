@@ -26,12 +26,21 @@ on:
         description: Make the Mac app universal2 (an Intel build of generals beside the arm64 one)
         type: boolean
         default: true
+      # GitHub runs out of one Mac image at a time and drops a job no machine took in 15 minutes.
+      arm64_runner:
+        description: The image the Mac app is built on
+        type: string
+        default: macos-15
+      x86_64_runner:
+        description: The image its Intel half is built on
+        type: string
+        default: macos-15-intel
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-mac-linux-${{ inputs.tag || github.ref }}
+  group: release-mac-linux-${{ inputs.tag || github.ref }}-${{ inputs.arm64_runner }}-${{ inputs.x86_64_runner }}
   cancel-in-progress: false
 
 env:
@@ -115,13 +124,14 @@ jobs:
   macos-x86_64:
     name: macOS x86_64 generals
     if: ${{ github.event_name == 'push' || inputs.universal }}
-    runs-on: macos-15-intel
+    runs-on: ${{ inputs.x86_64_runner || 'macos-15-intel' }}
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.ZH_CHECKOUT }}
-      - run: brew install cmake ninja
+      # The images carry both. brew install upgrades them, which on Intel compiles CMake for over half an hour.
+      - run: cmake --version && ninja --version
       - name: Build generals
         run: ./build-macos.sh Release generals
       - uses: actions/upload-artifact@v4
@@ -134,13 +144,13 @@ jobs:
     name: macOS app and ctest
     needs: macos-x86_64
     if: ${{ !cancelled() && (needs.macos-x86_64.result == 'success' || needs.macos-x86_64.result == 'skipped') }}
-    runs-on: macos-15
+    runs-on: ${{ inputs.arm64_runner || 'macos-15' }}
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.ZH_CHECKOUT }}
-      - run: brew install cmake ninja
+      - run: cmake --version && ninja --version
       - uses: actions/download-artifact@v4
         continue-on-error: true
         with:

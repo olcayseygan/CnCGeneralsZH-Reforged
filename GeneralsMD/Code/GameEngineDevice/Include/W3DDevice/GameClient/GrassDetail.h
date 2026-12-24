@@ -4,6 +4,8 @@
 
 #include "FoliagePlacement.h"
 
+#include <algorithm>
+
 // Shared by the map renderer and the isolated vegetation preview.
 namespace FoliagePlacement {
 namespace GrassDetail {

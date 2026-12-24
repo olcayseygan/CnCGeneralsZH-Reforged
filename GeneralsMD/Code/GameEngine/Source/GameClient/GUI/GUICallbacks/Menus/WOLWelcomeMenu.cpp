@@ -250,7 +250,7 @@ static Bool showOnStage( const AsciiString &unit )
 {
 	s_stageUnit = unit;
 	homeSetStage( HOME_STAGE_HOME );
-	s_stageOpen = TheDisplay->openUnitStage( unit );
+	s_stageOpen = TheDisplay->openUnitStage( unit, Display::WORN_SKIN );
 	TheShell->hideBackground( s_stageOpen );
 	return s_stageOpen;
 }

@@ -128,7 +128,7 @@ static void showStage( void )
 	if (TouchUI_enabled())
 		return;
 	homeSetStage( HOME_STAGE_PROFILE );
-	TheShell->hideBackground( s_view.unit >= 0 && TheDisplay->openUnitStage( s_view.units[ s_view.unit ].unit ) );
+	TheShell->hideBackground( s_view.unit >= 0 && TheDisplay->openUnitStage( s_view.units[ s_view.unit ].unit, s_view.isMine ? Display::WORN_SKIN : 0 ) );
 }
 
 static void showPlayer( void )

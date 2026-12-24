@@ -3490,6 +3490,8 @@ Int textureCount()
 //=============================================================================
 Bool W3DDisplay::openUnitStage( const AsciiString &templateName, Int skin )
 {
+	if( skin == WORN_SKIN )
+		skin = skinWorn( templateName, TankSkin_localLoadout() );
 	if( s_unitStage && s_unitStage->templateName == templateName && s_unitStage->unit.skin == skin )
 		return TRUE;
 	const ThingTemplate *tmpl = TheThingFactory ? TheThingFactory->findTemplate( templateName, FALSE ) : NULL;
@@ -3535,7 +3537,7 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName, Int skin )
 				s.riderBone = s.unit.parts[p]->Get_Bone_Index( STAGE_RIDERS[i].bone );
 			}
 			if( s.riderBone > 0 )
-				s.rider = makeModel( STAGE_RIDERS[i].rider, AsciiString::TheEmptyString, 0, house );
+				s.rider = makeModel( STAGE_RIDERS[i].rider, AsciiString::TheEmptyString, skin, house );
 		}
 	}
 	s.prototypes = prototypeNames( prototypesBefore );

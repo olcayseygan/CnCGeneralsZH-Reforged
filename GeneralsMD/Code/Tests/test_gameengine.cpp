@@ -31300,9 +31300,27 @@ TEST(the_agents_socket_answers_the_seats_verbs_alone)
 		CHECK( ControlServer_isAgentVerb( answered[ i ] ) );
 
 	const char *refused[] = { "", " ping", "status", "objects 1", "spawn 0 AmericaTankCrusader 1 2 3", "tally", "step 1", "leave", "quit",
-		"click 1 2", "key KEY_A", "screenshot", "lan host", "skirmish", "commands", "onlinehost", "cm" };
+		"click 1 2", "key KEY_A", "screenshot", "lan host", "skirmish", "commands", "onlinehost", "cm", "rlreset 1" };
 	for( Int i = 0; i < (Int)ARRAY_SIZE( refused ); ++i )
 		CHECK( !ControlServer_isAgentVerb( refused[ i ] ) );
+}
+
+/** A training episode starting over (rlreset) plays the seed a fresh match would, and the client's stream,
+ * which other threads draw from, goes on where it was. */
+TEST(seeding_the_logic_stream_alone_leaves_the_client_stream)
+{
+	const GameLogicRandomState before = GetGameLogicRandomState();
+	InitRandom( 9 );
+	const Int freshMatch = GameLogicRandomValue( 0, 1000000 );
+
+	InitRandom( 5 );
+	const Int client = GameClientRandomValue( 0, 1000000 );
+	InitRandom( 5 );
+	SeedGameLogicRandom( 9 );
+	CHECK_EQ( GetGameLogicRandomSeed(), 9u );
+	CHECK_EQ( GameLogicRandomValue( 0, 1000000 ), freshMatch );
+	CHECK_EQ( GameClientRandomValue( 0, 1000000 ), client );
+	SetGameLogicRandomState( before );
 }
 
 TEST(the_agent_plays_classic_unrated_games_alone)

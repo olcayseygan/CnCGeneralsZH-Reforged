@@ -36,6 +36,8 @@
 
 extern void InitRandom( void );
 extern void InitRandom( UnsignedInt seed );
+/// the logic stream alone, inside a running match: a training episode starting over, never a match against people
+extern void SeedGameLogicRandom( UnsignedInt seed );
 extern UnsignedInt GetGameLogicRandomSeed( void );   ///< Get the seed (used for replays)
 extern UnsignedInt GetGameLogicRandomSeedCRC( void );///< Get the seed (used for CRCs)
 

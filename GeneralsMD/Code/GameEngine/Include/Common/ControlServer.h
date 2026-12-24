@@ -64,6 +64,10 @@
 //                          One step at a time.  Refused in a network match, a replay and a guarded
 //                          match; let go by the end of the match.  Under -headless nothing is drawn.
 //   step release           back to the wall clock: {"ok":true,"cmd":"step","released":true,"frame":F}
+//   rlreset <seed>         the training's practice maps (Maps\RLPractice02_0 to _16) as their match began,
+//                          without the load: everything but the two Command Centers destroyed, 10000 a
+//                          seat, the logic stream on <seed>.  Between two steps of a headless offline
+//                          skirmish only; the first frame of the next step does it.
 //   objects <slot>         read now: {"ok":true,"cmd":"objects","frame":F,"slot":S,"money":M,
 //                          "power":{"produced":P,"consumed":C},"defeated":false,"objects":[{"template",
 //                          "id","x","y","kind":"structure|builder|unit","health":0..100,

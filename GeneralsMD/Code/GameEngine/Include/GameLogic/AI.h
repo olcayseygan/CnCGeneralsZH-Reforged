@@ -1080,11 +1080,11 @@ Int aiEnemyNear( const Player *of, const Coord3D *pos );
 Object *aiFindMender( Player *player, Object *unit, CommandSourceType cmdSource, Bool auras = FALSE );
 /** How far this finished building mends the units round it, 0 for none. */
 Real aiMendRadius( const Object *building );
-/** The building within radius of center a soldier goes for next, or NULL: the one nearest center that
-	* is not in tried, that a player's order may enter, and that has a seat left after the owner's other
-	* men walking to it.  A building its owner has neither in sight nor remembers is left out, so nothing
-	* he has not seen decides the search.  With no such building, the nearest friendly transport on the
-	* ground with a seat left by the same test (a Humvee, a Chinook, a bunkered Overlord). */
+/** What a soldier goes for next within radius of center, or NULL: his owner's nearest transport on the
+	* ground (a Humvee, a Chinook, a bunkered Overlord), and with none the nearest building.  Either is one
+	* that is not in tried, that a player's order may enter, and that has a seat left after the owner's
+	* other men walking to it.  A building its owner has neither in sight nor remembers is left out, so
+	* nothing he has not seen decides the search. */
 Object *aiFindFreeGarrison( Object *unit, const Coord3D *center, Real radius, const std::vector<ObjectID> &tried );
 
 /** A skirmish AI's purchase queue, on every rung with a bank target.  Every spender asks it before it pays, with a stable key (a

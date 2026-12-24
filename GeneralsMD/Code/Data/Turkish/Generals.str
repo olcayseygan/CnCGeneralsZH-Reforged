@@ -18017,7 +18017,7 @@ GUI:HotkeysCommandBEGIN_PREFER_SELECTION
 END
 
 GUI:HotkeysCommandAUTO_GARRISON
-"Yakındaki binalara mevzilen"
+"Yakındaki araca ya da binaya gir"
 END
 
 GUI:HotkeysCommandAUTO_REPAIR

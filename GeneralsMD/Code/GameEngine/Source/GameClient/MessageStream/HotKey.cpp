@@ -789,6 +789,8 @@ void HotKeyManager::loadPlayerKeys( void )
 	{
 		DEBUG_LOG(( "HOTKEYS: %s stopped at a block it could not read; the keys before it stand\n", hotkeys.str() ));
 	}
+	if( TheMetaMap )
+		TheMetaMap->yieldDefaultsToPlayer();
 }
 
 //-----------------------------------------------------------------------------
@@ -1047,7 +1049,8 @@ std::vector< HotkeyCommandRow > Hotkeys_commandRows( const std::string& commandM
 	unbound.push_back( commandRow( "SIGNAL_DEFEND", "INFORMATION", "KEY_X", "ALT" ) );
 	unbound.push_back( commandRow( "SIGNAL_ATTENTION", "INFORMATION", "KEY_C", "ALT" ) );
 	unbound.push_back( commandRow( "REQUEST_MONEY", "INFORMATION" ) );
-	unbound.push_back( commandRow( "AUTO_GARRISON", "CONTROL" ) );
+	// Ctrl+V gets the men in, V (Evacuate) lets them out
+	unbound.push_back( commandRow( "AUTO_GARRISON", "CONTROL", "KEY_V", "CTRL" ) );
 	unbound.push_back( commandRow( "AUTO_REPAIR", "CONTROL" ) );
 	// the orders the bar's fixed places press (orderAtPlace in ControlBar.cpp). Their buttons take
 	// a letter from the button's label, which the CommandSet names, so without these rows a set

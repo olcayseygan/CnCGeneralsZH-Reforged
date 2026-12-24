@@ -311,6 +311,7 @@ static Bool thePackedReplies = FALSE;	///< format binary: observe and mapinfo an
 /// a world command waiting for the next logic frame; produce, construct, sell and science reply only once they ran
 struct PendingCommand
 {
+	UnsignedInt practiceSeed = 0;
 	AsciiString line;
 	Bool replyWhenRun;
 	std::vector<GameMessage *> messages;	///< cmd's: put on TheCommandList on that frame, owned until then
@@ -1805,11 +1806,50 @@ static Bool handleTouchCommand( const AsciiString &command )
 	return TRUE;
 }
 
+// Only the empty two-seat practice maps support an in-place supply episode.
+static Bool supplyPracticeReady()
+{
+	if (!isMatchRunning() || !TheGlobalData->m_headless || !theLockstep || TheNetwork ||
+			!TheGameLogic->isInSkirmishGame() || TheGameLogic->isInMultiplayerGame() ||
+			TheGameLogic->isInReplayGame() || isGuardedMatch())
+		return FALSE;
+	Int index = -1;
+	if (sscanf( TheGlobalData->m_mapName.str(), "Maps\\RLPractice02_%d", &index ) != 1 || index < 0 || index > 16)
+		return FALSE;
+	AsciiString expected;
+	expected.format( "Maps\\RLPractice02_%d\\RLPractice02_%d.map", index, index );
+	if (TheGlobalData->m_mapName.compareNoCase( expected.str() ) != 0)
+		return FALSE;
+	Int bases = 0;
+	for (Object *o = TheGameLogic->getFirstObject(); o; o = o->getNextObject())
+		if (!o->isEffectivelyDead() && o->getTemplate()->getName() == "AmericaCommandCenter")
+			++bases;
+	return bases == 2;
+}
+
 /** Everything that changes the world is queued; see the header for why. */
 static void handleCommand( const AsciiString &command )
 {
 	if (command.isEmpty())
 		return;
+
+	if (strncmp( command.str(), "rlreset ", 8 ) == 0)
+	{
+		const char *digits = command.str() + 8;
+		if (!supplyPracticeReady() || theStepPending || !thePendingCommands.empty() ||
+				!theHeldCommands.empty() || !*digits || strlen( digits ) > 9 ||
+				strspn( digits, "0123456789" ) != strlen( digits ) || !atoi( digits ))
+		{
+			replyError( "rlreset needs a positive seed and idle offline practice lockstep" );
+			return;
+		}
+		PendingCommand pending;
+		pending.replyWhenRun = FALSE;
+		pending.practiceSeed = atoi( digits );
+		thePendingCommands.push_back( pending );
+		replyOk( "\"queued\":true" );
+		return;
+	}
 
 	if (command == "ping")
 	{
@@ -3030,6 +3070,29 @@ void ControlServer_runCommands( void )
 	for( std::vector<PendingCommand>::iterator it = thePendingCommands.begin();
 			 it != thePendingCommands.end(); ++it )
 	{
+		if (it->practiceSeed)
+		{
+			if (!supplyPracticeReady())
+				continue;
+			// Normal end-of-frame destruction releases footprints, power, workers and docks.
+			// Keep the HQs alive so victory checks cannot terminate the skirmish.
+			for (Object *o = TheGameLogic->getFirstObject(); o; o = o->getNextObject())
+			{
+				if (o->isDestroyed())
+					continue;
+				if (o->getTemplate()->getName() == "AmericaCommandCenter")
+				{
+					Money *cash = o->getControllingPlayer()->getMoney();
+					cash->init();
+					cash->deposit( 10000, FALSE );
+				}
+				else
+					TheGameLogic->destroyObject( o );
+			}
+			extern void SeedTrainingLogic( UnsignedInt seed );
+			SeedTrainingLogic( it->practiceSeed );
+			continue;
+		}
 		/* cmd's messages join the frame's command list ahead of the recorder, which writes them down,
 			 and of processCommandList, which runs them; a playback reads them back onto the same frame. */
 		if (!it->messages.empty())

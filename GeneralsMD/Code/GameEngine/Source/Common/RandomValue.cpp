@@ -221,6 +221,13 @@ void InitRandom( void )
 // draw that leaks out of the client stream into something the simulation can see now reads the
 // same on every machine instead of being a divergence waiting for a chance.
 //
+// A fresh offline training episode must not reseed audio or presentation threads.
+void SeedTrainingLogic( UnsignedInt seed )
+{
+	seedRandom( seed, theGameLogicSeed );
+	theGameLogicBaseSeed = seed;
+}
+
 void InitRandom( UnsignedInt seed )
 {
 	seedRandom(seed, theGameAudioSeed);

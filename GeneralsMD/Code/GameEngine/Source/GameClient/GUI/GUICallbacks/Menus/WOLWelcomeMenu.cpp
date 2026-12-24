@@ -1322,12 +1322,10 @@ static void drawMatchCard( const IRegion2D &at, const OnlineRejoinable &seat )
 		UIStyle::coverImage( mission, place.lo.x, place.lo.y, place.hi.x - place.lo.x, place.hi.y - place.lo.y );
 	else
 		homePortrait( preview, place );
-	const UnicodeString mode = onlinePlaySeatKind( seat );
+	const UnicodeString mode = onlinePlaySeatKind( seat ), name = onlinePlaySeatMap( seat );
 	GameFont *hint = homeFont( UIStyle::MENU_TEXT_HINT );
-	const Bool named = seat.map.isNotEmpty();
-	homeWords( named ? homeMapName( seat.map ) : mode, homeFont( NAME_TEXT, TRUE ), text.lo.x, homeIn( at, 0, 53, 0, 0 ).lo.y, UIStyle::INK, HOME_LEFT,
-		room );
-	if (named)
+	homeWords( name.isEmpty() ? mode : name, homeFont( NAME_TEXT, TRUE ), text.lo.x, homeIn( at, 0, 53, 0, 0 ).lo.y, UIStyle::INK, HOME_LEFT, room );
+	if (!name.isEmpty())
 		homeWords( mode, hint, text.lo.x, homeIn( at, 0, 79, 0, 0 ).lo.y, UIStyle::MUTED, HOME_LEFT, room );
 	UnicodeString elapsed;
 	elapsed.format( TheGameText->fetch( "GUI:OnlineRejoinElapsed" ), seat.elapsedSeconds / SECONDS_PER_MINUTE, seat.elapsedSeconds % SECONDS_PER_MINUTE );

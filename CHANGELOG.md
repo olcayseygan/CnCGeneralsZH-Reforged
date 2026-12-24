@@ -32,7 +32,7 @@ You put a skin on in the Skins page, which now keeps each side's units behind a 
 
 You can found a clan. It gets a name and a tag of four letters or digits, and the tag stands in front of every member's name wherever that name is written, so your opponent reads [IRON] before he reads you. Up to fifty players fit in one. The clan has a section on your own page that lists everybody, those here now first, and shows when the others were last seen. Officers invite and remove, and the leader can hand the whole thing over. The chat has a clan tab for as long as you are in one. An invitation waits a week among your friend requests on the home. The page of any player you look up shows his clan as well, with everyone in it.
 
-RECONNECT now works with the battle behind the menu on, which is how the game comes. The game would not start a match on top of that battle, so you pressed the key, the server gave you your seat back, and you went on looking at the menu while the others played. If it was a co-op mission you dropped out of, the card names the mission and shows its picture.
+RECONNECT now works with the battle behind the menu on, which is how the game comes. The game would not start a match on top of that battle, so you pressed the key, the server gave you your seat back, and you went on looking at the menu while the others played. The card says which map you dropped out of, where it used to show a dash, and a co-op mission comes with its name and its picture.
 
 If the connection goes while you stand there, the page says so and PLAY becomes the key that signs you back in. When it goes in the middle of a match, the match plays on, and the way out of the end screen leads to the sign-in page.
 

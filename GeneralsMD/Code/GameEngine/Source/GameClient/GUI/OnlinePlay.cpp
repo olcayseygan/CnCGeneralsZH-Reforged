@@ -858,6 +858,11 @@ UnicodeString onlinePlaySeatKind( const OnlineRejoinable &seat )
 	return TheGameText->fetch( missionTitleOfMap( seat.map ).isEmpty() ? "GUI:OnlineRejoinCustom" : "GUI:LobbyModeCoop" );
 }
 
+UnicodeString onlinePlaySeatMap( const OnlineRejoinable &seat )
+{
+	return seat.map.isEmpty() || seat.map == "-" ? UnicodeString::TheEmptyString : homeMapName( seat.map );
+}
+
 static void pressReconnect( Int )
 {
 	if (s_rejoinAsked)
@@ -1818,8 +1823,9 @@ static void drawReconnect( GameWindow *pane, const IRegion2D &key )
 	const Bool otherBuild = s_rejoinRefused == "crc";
 	const Int left = onlinePlaySeatLeft( s_seat );
 	UnicodeString line = onlinePlaySeatKind( s_seat );
-	if (s_seat.map.isNotEmpty())
-		line = joined( homeMapName( s_seat.map ), line );
+	const UnicodeString map = onlinePlaySeatMap( s_seat );
+	if (!map.isEmpty())
+		line = joined( map, line );
 	if (s_rejoinAsked)
 		line = TheGameText->fetch( s_held ? "GUI:OnlineRejoinWaiting" : "GUI:RejoinWaitingForLog" );
 	else if (otherBuild)

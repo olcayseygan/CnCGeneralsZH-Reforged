@@ -37,6 +37,7 @@
 #include "Common/FileSystem.h"
 #include "GameNetwork/NetPlatform.h"
 #include "Common/GameEngine.h"
+#include "Common/GameState.h"
 #include "Common/MessageStream.h"
 #include "Common/RandomValue.h"
 #include "Common/Recorder.h"
@@ -54,6 +55,7 @@
 #include "GameNetwork/Online/OnlineSession.h"
 #include "zhio.h"
 
+#include <algorithm>
 #include <chrono>
 #include <limits.h>
 #include <math.h>
@@ -1941,7 +1943,11 @@ void OnlinePeerQueue::addRequest( const PeerRequest& req )
 			if (o.toLine( line ))
 			{
 				line.resize( line.size() - 1 );		// the newline
-				m.setString( "t", "game.opts" ).setString( "opts", line );
+				// the map beside the options too, which the server passes on unread: a held seat's card and the site's
+				// room list name the room by it, "Maps\MD_USA01\MD_USA01.map"
+				std::string map = req.gameOptsMapName;
+				std::replace( map.begin(), map.end(), '/', '\\' );
+				m.setString( "t", "game.opts" ).setString( "opts", line ).setString( "map", map );
 				// the room's mode is its map: a lane map is Direct Strike, its seed in its name.  A Direct Strike
 				// or Apocalypse host's options from before its room staged its map (the room object's default
 				// map) never reach the list, which would show the room as Classic on that map for a moment.
@@ -2231,6 +2237,8 @@ Bool OnlineGetRejoinable( OnlineRejoinable &out )
 	out.match = m.getString( "match" ).c_str();
 	out.ranked = m.getBool( "ranked" );
 	out.map = m.getString( "map" ).c_str();
+	if (out.map.getLength() > 1)
+		out.map = TheGameState->portableMapPathToRealMapPath( out.map );
 	out.logPeer = m.getInt( "logPeer" );
 	const long long since = (OnlineNowMs() - s.rejoinableMs) / 1000;
 	out.elapsedSeconds = (Int)max( 0ll, min( m.getInt( "elapsed" ) + since, (long long)INT_MAX ) );

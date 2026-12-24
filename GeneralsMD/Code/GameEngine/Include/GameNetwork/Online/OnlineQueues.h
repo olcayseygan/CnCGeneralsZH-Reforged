@@ -511,7 +511,7 @@ struct OnlineRejoinable
 {
 	AsciiString match;
 	Bool ranked;
-	AsciiString map;
+	AsciiString map;		///< empty for a Quick Match, "-" for a custom game whose map the server was never told
 	std::vector<OnlineRejoinSeat> players;
 	Int elapsedSeconds, awaySeconds;
 	long long logPeer;		///< a present player's account id, the one to fetch the match so far from

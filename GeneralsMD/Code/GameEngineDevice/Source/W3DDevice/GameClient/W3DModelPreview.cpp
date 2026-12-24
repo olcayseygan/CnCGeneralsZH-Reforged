@@ -1543,6 +1543,7 @@ Bool W3DDisplay::drawShowcase( Int stage, std::vector< ShowcaseUnit > &units, co
 	// the load screen is never drawn into a recording (those are the match's overlays)
 	if( isRecording() || s_show.scene == NULL || units.empty() || board.hi.x <= board.lo.x )
 		return FALSE;
+	W3DShaderManager::clearProtoHaze();		// the loaded map's haze, sun shafts and horizon are none of the hill's
 
 	flush2D();
 	const float W = (float)getWidth();

@@ -77,4 +77,12 @@ void INI::parseMappedImageDefinition( INI* ini )
 	// parse the ini definition
 	ini->initFromINI( image, image->getFieldParse());
 
+	// mods leave Coords out for a picture that fills its texture; its UVs do already, and a portrait asks its size
+	const Region2D *uv = image->getUV();
+	if( image->getImageWidth() == 0 && uv->hi.x > uv->lo.x )
+	{
+		ICoord2D whole = *image->getTextureSize();
+		image->setImageSize( &whole );
+	}
+
 }  // end parseMappedImage

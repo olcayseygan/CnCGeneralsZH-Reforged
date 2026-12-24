@@ -32794,6 +32794,31 @@ TEST(modfactions_find_the_mods_own_picture_in_any_letter_case)
 	CHECK_STR( names.modName( 0, MODNAME_MAPPEDIMAGE, AsciiString( "Swe" ) ).str(), "M1~Swe" );
 }
 
+// Reborn's portraits of Leang and its Toxin General have no Coords line, as 483 of War Commanders' pictures.
+// Retail stretched such a picture's whole texture into the window; here it had no size and was not drawn.
+TEST(a_picture_without_coords_is_its_whole_texture)
+{
+	CHECK( bootOnce() );
+	ImageCollection *savedImages = TheMappedImageCollection;
+	TheMappedImageCollection = NEW ImageCollection;
+	writeFile( TEST_INI,
+		"MappedImage LeangNorm\n  Texture = Leang_Norm.tga\n  TextureWidth = 332\n  TextureHeight = 328\n  Status = NONE\nEnd\n"
+		"MappedImage Cut\n  Texture = Sheet.tga\n  TextureWidth = 512\n  TextureHeight = 512\n  Coords = Left:0 Top:0 Right:60 Bottom:48\n  Status = NONE\nEnd\n" );
+	CHECK( loadIni( TEST_INI ) );
+
+	const Image *whole = TheMappedImageCollection->findImageByName( "LeangNorm" );
+	CHECK_EQ( whole->getImageWidth(), 332 );
+	CHECK_EQ( whole->getImageHeight(), 328 );
+	CHECK_NEAR( whole->getUV()->hi.x, 1.0f, 0.0001f );
+	const Image *cut = TheMappedImageCollection->findImageByName( "Cut" );
+	CHECK_EQ( cut->getImageWidth(), 60 );
+	CHECK_EQ( cut->getImageHeight(), 48 );
+
+	remove( TEST_INI );
+	delete TheMappedImageCollection;
+	TheMappedImageCollection = savedImages;
+}
+
 // -modfactions: the file in a path-shaped word is its last part, past either slash
 TEST(modfactions_last_path_part)
 {

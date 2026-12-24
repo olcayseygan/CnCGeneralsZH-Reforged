@@ -235,7 +235,7 @@ void LanRoomStart( void )
 		LanRoomTell( refusal );
 		return;
 	}
-	if (sides < 2)
+	if (sides < SIDES_OF_A_FIGHT)
 		LanRoomTell( TheGameText->fetch( "GUI:SandboxMode" ) );
 
 	const Bool isGenerated = isGeneratedMapPath( game->getMap() ), travels = RoomMapTravels( game );

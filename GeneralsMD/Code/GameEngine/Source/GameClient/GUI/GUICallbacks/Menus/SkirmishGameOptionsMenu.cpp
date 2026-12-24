@@ -76,6 +76,7 @@
 #include "GameClient/MessageBox.h"
 #include "GameNetwork/GameInfo.h"
 #include "GameNetwork/GUIUtil.h"
+#include "GameNetwork/RoomPicks.h"
 #include "GameClient/Display.h"
 #include "GameClient/Image.h"
 #include "GameClient/GameFont.h"
@@ -1009,12 +1010,19 @@ static void startPressed(void)
 		return;	// EA fell through to it->second on end() here
 	}
 	MapMetaData mmd = it->second;
+	Int sides;
+	RoomStartRefusal(TheSkirmishGameInfo, sides);		// its refusal is a network room's: no human playing is fine here
 	if(playerCount > mmd.m_numPlayers)
 	{
 		buttonPushed = FALSE;
 		UnicodeString msg;
 		msg.format(TheGameText->fetch("GUI:TooManyPlayers"), mmd.m_numPlayers);
 		MessageBoxOk(TheGameText->fetch("GUI:ErrorStartingGame"), msg, NULL);
+	}
+	else if (skirmishDirectStrike && sides < SIDES_OF_A_FIGHT)
+	{
+		buttonPushed = FALSE;
+		MessageBoxOk(TheGameText->fetch("GUI:ErrorStartingGame"), TheGameText->fetch("LAN:NeedMoreTeams"), NULL);
 	}
 	/*
   else if (playerCount < 2 && !sandboxOk)

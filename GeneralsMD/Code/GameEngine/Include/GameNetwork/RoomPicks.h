@@ -64,7 +64,10 @@ Bool RoomMapTravels( const GameInfo *game );
 /// a new room on its map: a seat open for each of its starts, under the mode's rules
 void RoomSettle( GameInfo *game );
 
-/// why a network room as it stands cannot start, empty when it can; sides: how many would play against each other
+enum { SIDES_OF_A_FIGHT = 2 };
+
+/** Why a network room as it stands cannot start, empty when it can; sides: how many would play against each other.
+	* Fewer than SIDES_OF_A_FIGHT is a sandbox, which every mode but Direct Strike allows. */
 UnicodeString RoomStartRefusal( const GameInfo *game, Int &sides );
 
 #endif // _ROOM_PICKS_H_

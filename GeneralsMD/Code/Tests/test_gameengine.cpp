@@ -30423,6 +30423,48 @@ TEST(filling_the_empty_seats_moves_no_player)
 	TheWritableGlobalData = saved;
 }
 
+/// two on one side of a lane have nobody to fight; the same two on any other map play the sandbox EA allows
+TEST(a_direct_strike_room_with_one_side_empty_does_not_start)
+{
+	enum { STARTS = 2, SANDBOX_LEAST = 1 };
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	TheWritableGlobalData->m_netMinPlayers = SANDBOX_LEAST;
+	LabelsAsText labels;
+	GameTextInterface *const before = TheGameText;
+	TheGameText = &labels;
+	MapCache *const savedCache = TheMapCache;
+	TheMapCache = NEW MapCache;
+	AsciiString lane;
+	lane.format( "maps\\rmg_v%d_3_2p_642c_lane\\rmg_v%d_3_2p_642c_lane.map", RANDOM_MAP_GENERATOR_VERSION, RANDOM_MAP_GENERATOR_VERSION );
+	const AsciiString plain( "maps\\plain\\plain.map" );
+	(*TheMapCache)[ lane ].m_numPlayers = STARTS;
+	(*TheMapCache)[ plain ].m_numPlayers = STARTS;
+
+	SkirmishGameInfo game;
+	game.init();
+	game.getSlot( 0 )->setState( SLOT_PLAYER, UnicodeString( u"Host" ) );
+	game.getSlot( 1 )->setState( SLOT_BRUTAL_AI );
+	game.getSlot( 0 )->setTeamNumber( 0 );
+	game.getSlot( 1 )->setTeamNumber( 0 );
+	Int sides = 0;
+	game.setMap( plain );
+	CHECK( RoomStartRefusal( &game, sides ).isEmpty() );
+	CHECK_EQ( sides, 1 );
+	game.setMap( lane );
+	CHECK( RoomStartRefusal( &game, sides ) == TheGameText->fetch( "LAN:NeedMoreTeams" ) );
+
+	game.getSlot( 1 )->setTeamNumber( 1 );
+	CHECK( RoomStartRefusal( &game, sides ).isEmpty() );
+	CHECK_EQ( sides, 2 );
+
+	delete TheMapCache;
+	TheMapCache = savedCache;
+	TheGameText = before;
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
+}
+
 /** A click on a start: the host's goes to him, then to his computers in turn, and a click on one of his gives it
 	* up to the next without; nobody takes another player's.  A guest has his own seat alone. */
 TEST(a_start_spot_goes_round_the_seats_of_the_one_who_clicks)

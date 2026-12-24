@@ -15356,16 +15356,17 @@ static const ThingTemplate *doctrineCounterpart( const ThingTemplate *unit, cons
 	* unit the enemies' sides train (doctrineRoster), each at its combat power, the way rememberedArmy counts. */
 static void doctrineExpectedArmy( const Player *me, std::vector<AIVisibleEnemy> *army )
 {
-	std::vector<AsciiString> sides;
+	std::vector<const PlayerTemplate *> factions;
 	for( Int i = 0; i < ThePlayerList->getPlayerCount(); ++i )
 	{
 		const Player *p = ThePlayerList->getNthPlayer( i );
-		if( p == NULL || p == me || me->getRelationship( p->getDefaultTeam() ) != ENEMIES ||
-				std::find( sides.begin(), sides.end(), p->getSide() ) != sides.end() )
+		const PlayerTemplate *faction = p->getPlayerTemplate();
+		if( p == me || faction == NULL || me->getRelationship( p->getDefaultTeam() ) != ENEMIES ||
+				std::find( factions.begin(), factions.end(), faction ) != factions.end() )
 			continue;
-		sides.push_back( p->getSide() );
+		factions.push_back( faction );
 		std::vector<const ThingTemplate *> roster;
-		doctrineRoster( p->getSide(), &roster );
+		doctrineRoster( faction->getSide(), faction->getModIndex(), &roster );
 		for( size_t r = 0; r < roster.size(); ++r )
 			addToVisibleArmy( army, roster[ r ], p, templateCombatPower( roster[ r ], p ) );
 	}

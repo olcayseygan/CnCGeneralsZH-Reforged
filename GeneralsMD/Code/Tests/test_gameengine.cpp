@@ -23139,6 +23139,45 @@ TEST(traded_score_blends_the_ledger_into_paper)
 	CHECK_NEAR( aiTradedScore( 0.574f, 0.5f, 7925.0f, 15458.0f, 0.0f, 0.0f ), aiTradedScore( 0.574f, 0.5f, 7925.0f, 15458.0f, 900.0f, 1000.0f ), 0.0001f );
 }
 
+/** The walk between two ground units, as a Dragon (reach 75, slow) and a Scorpion (150, turret, faster) have it. */
+TEST(outranged_unit_walks_in_under_fire_and_a_crusher_drives_over)
+{
+	const AICloseIn dragon = { 75.0f, 1.0f, FALSE, FALSE };
+	const AICloseIn scorpion = { 150.0f, 1.5f, FALSE, TRUE };
+	const AICloseIn tank = { 150.0f, 1.5f, TRUE, TRUE };
+	const AICloseIn rifleman = { 100.0f, 1.0f, FALSE, TRUE };
+
+	// same reach, neither crushes: the damage race stands
+	Real mine = 400.0f, theirs = 600.0f;
+	aiCloseInFrames( scorpion, scorpion, &mine, &theirs );
+	CHECK_EQ( 400.0f, mine );
+	CHECK_EQ( 600.0f, theirs );
+
+	// 75 frames of walk come off the Scorpion's kill, and kited, the Dragon fires a quarter of its shots
+	mine = 400.0f;
+	theirs = 600.0f;
+	aiCloseInFrames( dragon, scorpion, &mine, &theirs );
+	CHECK_NEAR( 1600.0f, mine, 0.01f );
+	CHECK_NEAR( 525.0f, theirs, 0.01f );
+	// the same pair asked from the other side
+	aiCloseInFrames( scorpion, dragon, &( mine = 600.0f ), &( theirs = 400.0f ) );
+	CHECK_NEAR( 525.0f, mine, 0.01f );
+	CHECK_NEAR( 1600.0f, theirs, 0.01f );
+	// the walk never stands for more than three quarters of a kill
+	aiCloseInFrames( scorpion, dragon, &( mine = 40.0f ), &( theirs = 400.0f ) );
+	CHECK_NEAR( 10.0f, mine, 0.01f );
+
+	// a tank is on the man it can crush within its own reach's drive, and does not back away from him
+	aiCloseInFrames( tank, rifleman, &( mine = 900.0f ), &( theirs = 800.0f ) );
+	CHECK_NEAR( 100.0f, mine, 0.01f );
+	CHECK_NEAR( 800.0f, theirs, 0.01f );
+
+	// one that cannot hurt the other still cannot
+	aiCloseInFrames( tank, rifleman, &( mine = AI_CANNOT_KILL ), &( theirs = 800.0f ) );
+	CHECK_EQ( AI_CANNOT_KILL, mine );
+	CHECK_EQ( 800.0f, theirs );
+}
+
 /** One pairing as a score: money for money, log scale, and the two directions of it sum to one. */
 TEST(matchup_score_is_money_for_money)
 {

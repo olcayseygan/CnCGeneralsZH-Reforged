@@ -428,6 +428,7 @@ BaseHeightMapRenderObjClass::BaseHeightMapRenderObjClass(void)
 	m_skirtIndices = NULL;
 	m_skirtTexture = NULL;
 	m_skirtStale = TRUE;
+	m_skirtRelight = FALSE;
 	m_skirtFadePending = FALSE;
 	m_skirtFadeMirrored = FALSE;
 	m_skirtBackdropPending = FALSE;
@@ -2614,7 +2615,7 @@ void BaseHeightMapRenderObjClass::refreshStaticDiffuseInputs(void)
 
 	m_terrainContentVersion++;
 	if (!firstWalk)
-		m_skirtStale = TRUE;	// the light it baked moved; a first walk only learns what it was built with
+		m_skirtRelight = TRUE;	// the light it baked moved (relightSkirt); a first walk only learns what it was built with
 	m_staticDiffuseInputs.resize(walk.pos);
 	const size_t cells = (size_t)shape[0]*shape[1];
 	if (++m_staticDiffuseGeneration == 0 || m_staticDiffuseCells.size() != cells) {
@@ -3053,7 +3054,15 @@ void BaseHeightMapRenderObjClass::setTimeOfDay( TimeOfDay tod )
 	}
 	if (retint == DAYNIGHT_GROUND_SPREAD)
 	{
+		// only the light moved, so the ground past the edge is lit again (relightSkirt): built again it
+		// held the picture still for a third of a second on every step.  A build already owed stays owed.
+		const Bool skirtWasStale = m_skirtStale;
 		spreadLightingChanged();
+		if (!skirtWasStale && m_skirtStale)
+		{
+			m_skirtStale = FALSE;
+			m_skirtRelight = TRUE;
+		}
 		return;
 	}
 	staticLightingChanged();
@@ -3708,6 +3717,66 @@ DX8VertexBufferClass *BaseHeightMapRenderObjClass::makeSkirtVertices(const std::
 	return buffer;
 }
 
+/// A shaded channel to an integer, as the light baked into the skirt has always rounded it.
+static Int roundChannel(Real channel) { return REAL_TO_INT(channel); }
+
+/** The skirt lit again after a light change (the day and night cycle moves the sun every few
+seconds): the light buildSkirt bakes, from the normals and shades it kept, written over the chunks'
+own vertices.  Building it all again for this took a third of a second every time. */
+void BaseHeightMapRenderObjClass::relightSkirt(void)
+{
+	m_skirtRelight = FALSE;
+	const std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
+	Vector3 lightRay[MAX_GLOBAL_LIGHTS];
+	for (Int l = 0; l < TheGlobalData->m_numGlobalLights; l++) {
+		const Coord3D *lightPos = &TheGlobalData->m_terrainLightPos[l];
+		lightRay[l].Set(-lightPos->x, -lightPos->y, -lightPos->z);
+	}
+	std::vector<VERTEX_FORMAT> blendVerts;
+	Int relit = 0;
+	for (size_t c = 0; c < m_skirtChunks.size(); c++) {
+		SkirtChunk &chunk = m_skirtChunks[c];
+		std::vector<VERTEX_FORMAT> &verts = chunk.cpuVerts;
+		if (verts.empty() || chunk.normals.size() != verts.size()
+			|| (!chunk.shades.empty() && chunk.shades.size() != verts.size()*3)
+			|| chunk.blendCorners.size() != (size_t)chunk.blendQuads*4) {
+			buildSkirt();	// nothing kept to relight from
+			return;
+		}
+		for (size_t i = 0; i < verts.size(); i++) {
+			VERTEX_FORMAT v = verts[i];
+			doTheLight(&v, lightRay, &chunk.normals[i], NULL, 0, FALSE);
+			if (!chunk.shades.empty())
+				v.diffuse = TerrainSkirt::shaded(v.diffuse, &chunk.shades[i*3], roundChannel);
+			verts[i].diffuse = TerrainSkirt::relit(verts[i].diffuse, v.diffuse);
+		}
+		blendVerts.resize(chunk.blendCorners.size());
+		for (size_t i = 0; i < chunk.blendCorners.size(); i++) {
+			const SkirtChunk::BlendCorner &corner = chunk.blendCorners[i];
+			VERTEX_FORMAT &laid = blendVerts[i];
+			laid = verts[corner.source];
+			laid.diffuse = TerrainSkirt::relit(corner.share, laid.diffuse);
+			laid.u1 = laid.u2 = corner.u;
+			laid.v1 = laid.v2 = corner.v;
+		}
+		DX8VertexBufferClass *vertices = makeSkirtVertices(verts);
+		DX8VertexBufferClass *blendVertices = chunk.blendQuads > 0 ? makeSkirtVertices(blendVerts) : NULL;
+		if (vertices == NULL || (chunk.blendQuads > 0 && blendVertices == NULL)) {
+			REF_PTR_RELEASE(vertices);
+			REF_PTR_RELEASE(blendVertices);
+			buildSkirt();	// a device that went away: the build copes with it
+			return;
+		}
+		REF_PTR_RELEASE(chunk.vertices);
+		REF_PTR_RELEASE(chunk.blendVertices);
+		chunk.vertices = vertices;
+		chunk.blendVertices = blendVertices;
+		relit += (Int)(verts.size() + blendVerts.size());
+	}
+	DEBUG_LOG(("TERRAIN SKIRT RELIT: %d vertices in %d chunks in %.1f ms\n", relit, (Int)m_skirtChunks.size(),
+		std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count()));
+}
+
 Real BaseHeightMapRenderObjClass::skirtHeight(Int x, Int y, const SkirtEdge &edge, Bool sink)
 {
 	const Int w = m_map->getXExtent();
@@ -3877,6 +3946,7 @@ void BaseHeightMapRenderObjClass::buildSkirt(void)
 	// texture that could not be made was made again every frame.
 	freeSkirt();
 	m_skirtStale = FALSE;
+	m_skirtRelight = FALSE;
 	m_skirtEdgeValid = FALSE;
 	if (m_map == NULL || m_map->getDataPtr() == NULL || m_map->getXExtent() < 4 || m_map->getYExtent() < 4)
 		return;
@@ -4002,6 +4072,9 @@ void BaseHeightMapRenderObjClass::buildSkirt(void)
 	const Int loX = -reach, loY = -reach;
 	const Int hiX = w-1 + reach, hiY = h-1 + reach;
 	std::vector<VERTEX_FORMAT> verts, blendVerts;
+	std::vector<Vector3> normals;
+	std::vector<float> shades;
+	std::vector<SkirtChunk::BlendCorner> blendCorners;
 	verts.reserve(SKIRT_CHUNK*SKIRT_CHUNK*4);
 	blendVerts.reserve(SKIRT_CHUNK_QUADS*4);
 	Int totalQuads = 0, totalBlendQuads = 0;
@@ -4033,6 +4106,9 @@ void BaseHeightMapRenderObjClass::buildSkirt(void)
 		for (Int chunkX = loX; chunkX < hiX; chunkX += 2*SKIRT_CHUNK) {
 			verts.clear();
 			blendVerts.clear();
+			normals.clear();
+			shades.clear();
+			blendCorners.clear();
 			Vector3 low(1.0e9f, 1.0e9f, 1.0e9f), high(-1.0e9f, -1.0e9f, -1.0e9f);
 			for (Int qy = chunkY; qy < chunkY + 2*SKIRT_CHUNK && qy < hiY; qy += 2)
 				for (Int qx = chunkX; qx < chunkX + 2*SKIRT_CHUNK && qx < hiX; qx += 2) {
@@ -4066,13 +4142,12 @@ void BaseHeightMapRenderObjClass::buildSkirt(void)
 						Vector3 normal;
 						Vector3::Normalized_Cross_Product(l2r, n2f, &normal);
 						doTheLight(&v, lightRay, &normal, NULL, 0, FALSE);
+						normals.push_back(normal);
 						if (varied) {	// the shade the map's own pixels take beside it (TerrainSkirt::variation)
 							float shade[3];
 							TerrainSkirt::variation(v.x, v.y, shade);
-							const Int r = REAL_TO_INT(((v.diffuse >> 16) & 0xff)*shade[0]);
-							const Int g = REAL_TO_INT(((v.diffuse >> 8) & 0xff)*shade[1]);
-							const Int b = REAL_TO_INT((v.diffuse & 0xff)*shade[2]);
-							v.diffuse = (min(r, 255) << 16) | (min(g, 255) << 8) | min(b, 255);
+							shades.insert(shades.end(), shade, shade + 3);
+							v.diffuse = TerrainSkirt::shaded(v.diffuse, shade, roundChannel);
 						}
 						lit[k] = v;
 						// the alpha is how far into the horizon's colour drawSkirt's fade pass takes it
@@ -4097,6 +4172,8 @@ void BaseHeightMapRenderObjClass::buildSkirt(void)
 							laid.u1 = laid.u2 = overU[k];
 							laid.v1 = laid.v2 = overV[k];
 							blendVerts.push_back(laid);
+							const SkirtChunk::BlendCorner corner = { (Int)verts.size() - 4 + k, overU[k], overV[k], laid.diffuse & 0xff000000 };
+							blendCorners.push_back(corner);	// on this quad's corner k
 						}
 					}
 				}
@@ -4109,6 +4186,10 @@ void BaseHeightMapRenderObjClass::buildSkirt(void)
 			chunk.high = high + Vector3(1.0f, 1.0f, 1.0f);
 			chunk.vertices = makeSkirtVertices(verts);
 			chunk.blendVertices = chunk.blendQuads > 0 ? makeSkirtVertices(blendVerts) : NULL;
+			chunk.cpuVerts = verts;
+			chunk.normals = normals;
+			chunk.shades = shades;
+			chunk.blendCorners = blendCorners;
 			if (chunk.vertices == NULL || (chunk.blendQuads > 0 && chunk.blendVertices == NULL)) {
 				// a device that went away; its reset marks the skirt stale
 				REF_PTR_RELEASE(chunk.vertices);
@@ -4552,8 +4633,10 @@ void BaseHeightMapRenderObjClass::drawSkirt(RenderInfoClass &rinfo)
 	m_skirtFadePending = TRUE;
 	if (!modernFullMirror)
 		m_skirtBackdropPending = TRUE;
-	if (m_skirtStale)
+	if (m_skirtStale || (m_skirtRelight && (m_skirtChunks.empty() || m_skirtIndices == NULL)))
 		buildSkirt();
+	else if (m_skirtRelight)
+		relightSkirt();
 	if (m_skirtChunks.empty() || m_skirtIndices == NULL)
 		return;
 	TextureClass *texture = hasTerrainAtlas() ? m_map->getTerrainTexture() : m_skirtTexture;

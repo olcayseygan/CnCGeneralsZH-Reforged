@@ -54,7 +54,6 @@
 #include "GameClient/Gadget.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/InGameUI.h"
-#include "GameClient/TouchUI.h"
 
 #ifdef _INTERNAL
 // for occasional debugging...
@@ -77,11 +76,6 @@ static Bool buttonTriggersOnMouseDown(GameWindow *window)
 {
 	// Buttons with the on down status set trigger on mouse down. jba. [8/6/2003]
 	Bool onDown = BitTest( window->winGetStatus(), WIN_STATUS_ON_MOUSE_DOWN);
-
-	// A finger fires on its lift: a held one shows the key's card (or right clicks) instead, so a long
-	// press on a build key reads its card without buying it
-	if( TouchUI_enabled() )
-		onDown = FALSE;
 
 	// Checkboxes always trigger on mouse down. jba [8/6/2003]
 	if (BitTest( window->winGetStatus(), WIN_STATUS_CHECK_LIKE )) {
@@ -640,7 +634,7 @@ void GadgetButtonSetCaption( GameWindow *g, const UnicodeString &caption )
 
 // GadgetButtonSetCount =======================================================
 /** Set the number badge drawn in the button's bottom right corner, 0 for none; -N draws "+N", the
-	* entries a cell stands for beyond the one it shows (the phone tray's queue tail) */
+	* entries a cell stands for beyond the one it shows */
 //=============================================================================
 void GadgetButtonSetCount( GameWindow *g, Int count )
 {

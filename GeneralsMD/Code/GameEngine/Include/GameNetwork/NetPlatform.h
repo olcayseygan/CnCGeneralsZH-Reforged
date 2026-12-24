@@ -18,7 +18,7 @@
 
 // NetPlatform.h //////////////////////////////////////////////////////////////
 // The platform a player plays on, as the lobbies show it before his name: one letter on the wire,
-// 'w' Windows, 'l' Linux, 'm' macOS, 'a' Android, 0 for unknown (an older build or server says none).
+// 'w' Windows, 'l' Linux, 'm' macOS, 0 for unknown (an older build or server says none).
 // The LAN carries it in LANMessage::hostName[1], the byte after the empty host name that every build
 // writes as 0 and reads past; online it is the hello's "plat" and every card's.  Client drawing only:
 // it never reaches game logic, a replay, the game options string or any CRC.
@@ -30,10 +30,10 @@
 /// a platform letter this build draws a mark for, else 0
 inline char NetPlatformValid( char platform )
 {
-	return ( platform == 'w' || platform == 'l' || platform == 'm' || platform == 'a' ) ? platform : 0;
+	return ( platform == 'w' || platform == 'l' || platform == 'm' ) ? platform : 0;
 }
 
-/** This build's own platform, known when it was compiled.  ZHR_FAKE_PLATFORM (w, l, m or a) in the
+/** This build's own platform, known when it was compiled.  ZHR_FAKE_PLATFORM (w, l or m) in the
 	* environment says another, so two copies on one machine can show two marks; unset, as it always is
 	* for a player, it changes nothing. */
 inline char NetLocalPlatform( void )
@@ -45,9 +45,7 @@ inline char NetLocalPlatform( void )
 		platform = fake ? NetPlatformValid( fake[ 0 ] ) : 0;
 		if( platform == 0 )
 		{
-#if defined(__ANDROID__)
-			platform = 'a';
-#elif defined(__APPLE__)
+#if defined(__APPLE__)
 			platform = 'm';
 #elif defined(_WIN32)
 			platform = 'w';

@@ -43,7 +43,6 @@
 #include "GameClient/OnlineProfilePage.h"
 #include "GameClient/OnlineRoom.h"
 #include "GameClient/Shell.h"
-#include "GameClient/TouchUI.h"
 #include "GameClient/WindowLayout.h"
 #include "GameNetwork/GameSpyOverlay.h"
 #include "GameNetwork/GUIUtil.h"
@@ -51,8 +50,7 @@
 #include "GameNetwork/GameSpy/PeerDefs.h"
 #include "GameNetwork/Online/OnlineUnits.h"
 
-static const Real TOUCH_SCALE = 1.5f;		///< a phone's page is wide enough for the sections at this size, not at the home's
-enum { CONTENT_LEFT = 60, CONTENT_TOP = 176, CONTENT_FOOT = 1028, TOUCH_HEAD = 40 };		///< TOUCH_HEAD: the line that says whose page it is
+enum { CONTENT_LEFT = 60, CONTENT_FOOT = 1028 };
 
 static const char *nextScreen = NULL;
 static GameWindow *s_parent = NULL;
@@ -125,8 +123,6 @@ static void readUnits( void )
 
 static void showStage( void )
 {
-	if (TouchUI_enabled())
-		return;
 	homeSetStage( HOME_STAGE_PROFILE );
 	TheShell->hideBackground( s_view.unit >= 0 && TheDisplay->openUnitStage( s_view.units[ s_view.unit ].unit, s_view.isMine ? Display::WORN_SKIN : 0 ) );
 }
@@ -233,16 +229,8 @@ Bool onlineProfileMayRename( void )
 // The page's pane.
 //-------------------------------------------------------------------------------------------------
 
-/// a phone turns the first section and the trophies a page at a time; these are where each page's drawing starts
-static const ICoord2D TOUCH_PROFILE[] = { { 0, 0 }, { 0, 436 }, { 1212, 514 } };
-static const ICoord2D TOUCH_TROPHIES[] = { { 0, 0 }, { 0, 464 } };
-
 static Int mostTurned( void )
 {
-	if (TouchUI_enabled() && s_section == PROFILE_SECTION_PROFILE)
-		return ARRAY_SIZE( TOUCH_PROFILE ) - 1;
-	if (TouchUI_enabled() && s_section == PROFILE_SECTION_TROPHIES)
-		return ARRAY_SIZE( TOUCH_TROPHIES ) - 1;
 	return onlineProfileMostTurned( s_view, s_section );
 }
 
@@ -261,15 +249,14 @@ static void turnPage( Int lines )
 
 static void drawSectionTabs( GameWindow *pane )
 {
-	enum { PITCH = 192, WIDE = 184, TOP = 128, FOOT = 164, TOUCH_PITCH = 228, TOUCH_WIDE = 220, TOUCH_TOP = 916, TOUCH_FOOT = 1028 };
+	enum { PITCH = 192, WIDE = 184, TOP = 128, FOOT = 164 };
 	static const char *const LABELS[ PROFILE_SECTIONS ] = { "GUI:OnlineSectionProfile", "GUI:OnlineSectionStats", "GUI:OnlineSectionMates",
 		"GUI:OnlineSectionTrophies", "GUI:OnlineSectionClan" };
-	const Bool touch = TouchUI_enabled();
 	const Int sections = OnlineClansAvailable() ? PROFILE_SECTIONS : PROFILE_SECTION_CLAN;
 	for (Int i = 0; i < sections; ++i)
 	{
-		const Int left = CONTENT_LEFT + i * ( touch ? TOUCH_PITCH : PITCH );
-		const IRegion2D at = homeRect( left, touch ? TOUCH_TOP : TOP, left + ( touch ? TOUCH_WIDE : WIDE ), touch ? TOUCH_FOOT : FOOT );
+		const Int left = CONTENT_LEFT + i * PITCH;
+		const IRegion2D at = homeRect( left, TOP, left + WIDE, FOOT );
 		homeTab( pane, at, UIStyle::capitals( OnlineWords::say( LABELS[ i ] ) ), i == s_section, onlineProfileOpenSection, i );
 	}
 }
@@ -287,72 +274,29 @@ static void drawGround( void )
 	homeHeadFrame();
 }
 
-/// the drawing stands on a phone's page with this part of it at the page's corner
-static void standBoard( const IRegion2D &sight, Int headTall, const ICoord2D &from )
-{
-	s_view.board.sight = sight;
-	s_view.board.sight.lo.y += headTall ? homePx( (Real)headTall ) : 0;
-	s_view.board.zero.lo.x = sight.lo.x - homePx( (Real)( CONTENT_LEFT + from.x ) );
-	s_view.board.zero.lo.y = s_view.board.sight.lo.y - homePx( (Real)( CONTENT_TOP + from.y ) );
-}
-
-static void drawTouchPage( GameWindow *pane )
-{
-	enum { TOP = 126, RIGHT = 1860, FOOT = 868, BAR_LEFT = 1192, BAR_RIGHT = 1196 };
-	const ICoord2D whole = { 0, 0 };
-	const IRegion2D sight = homeRect( CONTENT_LEFT, TOP, RIGHT, FOOT );
-	const Bool isFirst = s_section == PROFILE_SECTION_PROFILE;
-	const Int headTall = isFirst ? 0 : TOUCH_HEAD;
-	const Real tall = homeUnits( sight.hi.y - sight.lo.y );
-	s_view.foot = CONTENT_TOP + tall - headTall;
-	if (!isFirst)
-	{
-		standBoard( sight, 0, whole );
-		onlineProfileWhose( s_view, s_view.board, CONTENT_LEFT, CONTENT_TOP );
-	}
-	standBoard( sight, headTall, isFirst ? TOUCH_PROFILE[ s_view.first ] : s_section == PROFILE_SECTION_TROPHIES ? TOUCH_TROPHIES[ s_view.first ] : whole );
-	onlineProfileDraw( s_view, s_section );
-	if (isFirst)
-		onlineProfileUnit( s_view );
-	const Int most = mostTurned(), shown = isFirst || s_section == PROFILE_SECTION_TROPHIES ? 1 : 5;
-	if (most > 0)
-		homeScrollBar( homeIn( sight, BAR_LEFT, 0, BAR_RIGHT, tall ), s_view.first, s_view.first + shown, most + shown, pane, turnTo );
-}
-
 static void drawPage( GameWindow *pane, WinInstanceData *instData )
 {
 	const IRegion2D screen = homePaneBegin( pane );
-	homeStandOn( TRUE, TOUCH_SCALE );
+	homeStandOn( TRUE );
 	s_view.board.pane = pane;
 	if (isPass())
 	{
 		s_view.board.zero = homeRect( 0, 0, 0, 0 );
 		s_view.board.sight = screen;
-		if (TouchUI_enabled())
-			homeHead( FALSE );
-		else
-			drawGround();
+		drawGround();
 		onlinePassPageDraw( s_view.board );
 		homeStandOn( FALSE );
 		return;
 	}
 	turnTo( s_view.first );
-	if (TouchUI_enabled())
-	{
-		homeHead( FALSE );
-		drawTouchPage( pane );
-	}
-	else
-	{
-		drawGround();
-		s_view.foot = CONTENT_FOOT;
-		s_view.board.zero = homeRect( 0, 0, 0, 0 );
-		s_view.board.sight = screen;
-		onlineProfileDraw( s_view, s_section );
-		onlineProfileUnit( s_view );
-		if (s_section != PROFILE_SECTION_PROFILE)
-			onlineProfileWhose( s_view, s_view.board, 1272, 128 );
-	}
+	drawGround();
+	s_view.foot = CONTENT_FOOT;
+	s_view.board.zero = homeRect( 0, 0, 0, 0 );
+	s_view.board.sight = screen;
+	onlineProfileDraw( s_view, s_section );
+	onlineProfileUnit( s_view );
+	if (s_section != PROFILE_SECTION_PROFILE)
+		onlineProfileWhose( s_view, s_view.board, 1272, 128 );
 	drawSectionTabs( pane );
 	homeStandOn( FALSE );
 }

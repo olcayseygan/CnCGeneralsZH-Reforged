@@ -312,10 +312,9 @@ extern WindowMsgHandledType WOLBuddyOverlayInput( GameWindow *window, UnsignedIn
 // WOL Buddy Overlay Right Click menu callbacks --------------------------------------------------------------
 extern void WOLBuddyOverlayRCMenuInit( WindowLayout *layout, void *userData );
 extern WindowMsgHandledType WOLBuddyOverlayRCMenuSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
-/// an opened right-click menu laid out as a sheet of 56 dp rows in the screen's middle (touch only)
-extern void WOLTouchRightClickSheet( GameWindow *menu );
-/// the picked row's right-click choices, as a long press on it opens them (a phone's "..." key)
-extern void WOLOpenRowMenu( GameWindow *list );
+
+/// a command button's label with its hotkey's '&' dropped ("UAV Swa&rm" is "UAV Swarm"), the letter kept
+UnicodeString ControlBar_withoutHotkey( const UnicodeString &label );
 
 //  GameSpy Player Info Overlay ---------------------------------------------------------------------------------
 extern void GameSpyPlayerInfoOverlayInit( WindowLayout *layout, void *userData );
@@ -411,8 +410,6 @@ void InGameChat_remember( const UnicodeString &line, Color color );
 void InGameChat_forgetLog( void );
 Int InGameChat_logTotal( void );
 Bool InGameChat_logLine( Int number, UnicodeString &text, Color &color );
-/// the touch Communicator has someone to reach: chat, or a skirmish's computer allies
-Bool InGameChat_communicatorAvailable( void );
 
 
 // Diplomacy Controls --------------------------------------------------------------------------------

@@ -54,7 +54,6 @@
 #include "Common/Science.h"
 #include "GameLogic/RankInfo.h"
 #include "GameClient/ChallengeGenerals.h"
-#include "GameClient/FactionPicker.h"
 #include "GameClient/UIStyle.h"
 #include "GameNetwork/Online/OnlineControl.h"
 #include "GameNetwork/Online/OnlineQueues.h"
@@ -145,10 +144,6 @@ static int GetSystemMetrics( int which )
 }
 #endif
 #include "Common/OptionsCatalog.h"
-#include "GameClient/TouchUI.h"
-#include "Common/DeviceInsets.h"
-#include "GameClient/TouchBox.h"
-#include "GameClient/TouchControls.h"
 #include "Platform/WaterScreenReflection.h"
 #include "Common/SubsystemInterface.h"
 #include "GameClient/GameText.h"
@@ -188,6 +183,7 @@ static int GetSystemMetrics( int which )
 #include "GameClient/ParticleSys.h"
 #include "GameClient/FXList.h"
 #include "GameClient/ControlBar.h"
+#include "GameClient/GUICallbacks.h"
 #include "GameClient/GroupPanel.h"
 #include "GameClient/Display.h"
 #include "GameLogic/AI.h"
@@ -217,7 +213,6 @@ static int GetSystemMetrics( int which )
 #include "GameLogic/Module/SupplyCenterProductionExitUpdate.h"
 #include "WWMath/matrix3d.h"
 #include "Common/JobSystem.h"
-#include "Common/CpuClusters.h"
 #include "Common/CriticalSection.h"
 #include "GameClient/Drawable.h"
 #include "Common/BuildAssistant.h"
@@ -10042,21 +10037,6 @@ TEST(gameslot_restores_the_pre_randomization_setup_on_a_restart)
 	CHECK_EQ( fixed.getOriginalColor(), -1 );
 }
 
-/* The army list's bar: the thumb's ends are the list's ends, and a thumb pulled past them stops. */
-TEST(faction_picker_bar_reaches_both_ends_of_the_list)
-{
-	const Int scrollMax = 2500, track = 684, thumb = 145;
-	CHECK_EQ( FactionPickerThumbTop( 0, scrollMax, track, thumb ), 0 );
-	CHECK_EQ( FactionPickerThumbTop( scrollMax, scrollMax, track, thumb ), track - thumb );
-	CHECK_EQ( FactionPickerThumbTop( 0, 0, track, track ), 0 );
-	CHECK_EQ( FactionPickerScrollAtThumb( 0, scrollMax, track, thumb ), 0 );
-	CHECK_EQ( FactionPickerScrollAtThumb( track - thumb, scrollMax, track, thumb ), scrollMax );
-	CHECK_EQ( FactionPickerScrollAtThumb( -30, scrollMax, track, thumb ), 0 );
-	CHECK_EQ( FactionPickerScrollAtThumb( track, scrollMax, track, thumb ), scrollMax );
-	const Int there = FactionPickerScrollAtThumb( FactionPickerThumbTop( 1000, scrollMax, track, thumb ), scrollMax, track, thumb );
-	CHECK( there > 990 && there <= 1000 );
-}
-
 /* A front-end title is set in capitals, and towupper in the C locale stops at ASCII: the army
 	 screen's Turkish title came out "ORDU SEç".  Turkish's i takes its dot along only in Turkish. */
 TEST(capitals_reach_turkish_and_cyrillic_letters)
@@ -10157,22 +10137,6 @@ TEST(online_ratings_tiers_and_rank_portraits)
 	CHECK_EQ( UIStyle::changeColor( 1.4f ), UIStyle::GOLD );
 	CHECK_EQ( UIStyle::changeColor( -0.62f ), UIStyle::MUTED );
 	CHECK_EQ( UIStyle::changeColor( 0.0f ), UIStyle::INK );
-}
-
-/* The army screen's side box is ticked while the whole side is in the pool, and a click puts the
-	 side in or takes it out; untick one army and the box clears, tick it back and the box is ticked. */
-TEST(army_screen_side_box_follows_the_side_armies)
-{
-	const UnsignedInt usa = 0xFu;			// USA and its three generals
-	const UnsignedInt china = 0xF0u;
-	CHECK( FactionPickerSideTicked( 0xFFu, usa ) );
-	CHECK( !FactionPickerSideTicked( 0xFEu, usa ) );
-	CHECK( !FactionPickerSideTicked( 0xFFu, 0 ) );	// Observer has no armies to tick
-	CHECK_EQ( FactionPickerToggleSide( 0xFFu, usa ), china );
-	CHECK_EQ( FactionPickerToggleSide( china, usa ), 0xFFu );
-	// a side partly in comes in whole on the first click
-	CHECK_EQ( FactionPickerToggleSide( 0x12u, usa ), 0x1Fu );
-	CHECK( FactionPickerSideTicked( FactionPickerToggleSide( 0x12u, usa ), usa ) );
 }
 
 static Bool drawIs( Int pick, Bool oldFactionsOnly, const std::vector<Int> &want )
@@ -13072,662 +13036,27 @@ TEST(frame_rate_limit_round_trips_through_options_ini)
 	loadOptionsFromPreferences( pref );
 	CHECK_EQ( frameRateLimitForLevel( TheGlobalData->m_frameRateLimit ), 60 );
 
-	// past the last level is the last, the phone's 30, which the desktop's box has no row for: there
-	// it reads as 60, the box's last row; the phone keeps it
-	TheWritableGlobalData->m_touchControls = FALSE;
+	// 7 was once 30 a second: a file that still holds it, or anything past the last level, reads as 60,
+	// the box's last row
 	pref[ AsciiString( "FrameRateLimit" ) ] = AsciiString( "9" );
 	loadOptionsFromPreferences( pref );
 	CHECK_EQ( TheGlobalData->m_frameRateLimit, (Int)FRAME_RATE_LIMIT_60 );
 	pref[ AsciiString( "FrameRateLimit" ) ] = AsciiString( "7" );
 	loadOptionsFromPreferences( pref );
 	CHECK_EQ( TheGlobalData->m_frameRateLimit, (Int)FRAME_RATE_LIMIT_60 );
-	CHECK_EQ( optionEntryForValue( *def, clampOptionValue( *def, FRAME_RATE_LIMIT_30 ) ), (Int)FRAME_RATE_LIMIT_30 - 1 );
-	TheWritableGlobalData->m_touchControls = TRUE;
-	loadOptionsFromPreferences( pref );
-	CHECK_EQ( TheGlobalData->m_frameRateLimit, (Int)FRAME_RATE_LIMIT_30 );
-	pref[ AsciiString( "FrameRateLimit" ) ] = AsciiString( "9" );
-	loadOptionsFromPreferences( pref );
-	CHECK_EQ( TheGlobalData->m_frameRateLimit, FRAME_RATE_LIMIT_COUNT - 1 );
+	CHECK_EQ( optionEntryForValue( *def, FRAME_RATE_LIMIT_60 ), FRAME_RATE_LIMIT_COUNT - 1 );
 
 	delete TheWritableGlobalData;
 	TheWritableGlobalData = saved;
 }
 
-/** The phone's options (docs/plans/ANDROID-TOUCH-MENUS.md): the heavy looks and the desktop's window
-	 rows hidden, the frame-rate box down to 60 and 30, and the ceilings held in memory.  With the flag off
-	 nothing moves, so the desktop's Options.ini reads as it always did. */
-TEST(phone_options_hide_cap_and_leave_the_desktop_alone)
+/** A label drops the keyboard hotkey's '&': "UAV Swa&rm" used to read UAV SWA&RM. */
+TEST(control_bar_label_drops_hotkey_marker)
 {
-	CHECK( optionHiddenOnPhone( *findOptionDef( "AmbientOcclusion" ) ) );
-	CHECK( optionHiddenOnPhone( *findOptionDef( "WindowMode" ) ) );
-	CHECK( optionHiddenOnPhone( *findOptionDef( "HudLayout" ) ) );
-	CHECK( !optionHiddenOnPhone( *findOptionDef( "ShadowQuality" ) ) );
-	CHECK( !optionHiddenOnPhone( *findOptionDef( "FrameRateLimit" ) ) );
-
-	CHECK_EQ( frameRateLimitForLevel( FRAME_RATE_LIMIT_30 ), 30 );
-	CHECK_EQ( phoneGraphicsQualityValue( *findGraphicsQualityRow( "ParticleCapSlider" ), 5000 ), 1500 );
-	CHECK_EQ( phoneGraphicsQualityValue( *findGraphicsQualityRow( "ParticleCapSlider" ), 500 ), 500 );
-	CHECK_EQ( phoneGraphicsQualityValue( *findGraphicsQualityRow( "ComboBoxShadowQuality" ), 2 ), 1 );
-	CHECK_EQ( phoneGraphicsQualityValue( *findGraphicsQualityRow( "SliderAnisotropy" ), 16 ), 4 );
-	CHECK_EQ( phoneGraphicsQualityValue( *findGraphicsQualityRow( "SliderAnisotropy" ), 2 ), 2 );
-
-	const OptionDef *rate = findOptionDef( "FrameRateLimit" );
-	const OptionDef *ao = findOptionDef( "AmbientOcclusion" );
-	GlobalData *saved = TheWritableGlobalData;
-	TheWritableGlobalData = NEW GlobalData;
-	GlobalData *data = TheWritableGlobalData;
-
-	// flag off: the desktop's eight entries, and forcePhoneOptions touches nothing
-	data->m_touchControls = FALSE;
-	ao->set( 1 );
-	data->m_shadowQuality = 2;
-	data->m_maxParticleCount = 5000;
-	data->m_frameRateLimit = 1;
-	CHECK_EQ( optionValueForEntry( *rate, 7 ), (Int)FRAME_RATE_LIMIT_30 );
-	forcePhoneOptions();
-	CHECK_EQ( ao->get(), 1 );
-	CHECK_EQ( data->m_shadowQuality, 2 );
-	CHECK_EQ( data->m_maxParticleCount, 5000 );
-	CHECK_EQ( data->m_frameRateLimit, 1 );
-
-	// flag on: the box is 60 then 30, and the ceilings hold
-	data->m_touchControls = TRUE;
-	CHECK_EQ( optionValueForEntry( *rate, 0 ), (Int)FRAME_RATE_LIMIT_60 );
-	CHECK_EQ( optionValueForEntry( *rate, 1 ), (Int)FRAME_RATE_LIMIT_30 );
-	CHECK_EQ( optionValueForEntry( *rate, 2 ), 0 );
-	CHECK_EQ( optionEntryForValue( *rate, FRAME_RATE_LIMIT_30 ), 1 );
-	data->m_gpuParticleCapacity = 1 << 20;
-	forcePhoneOptions();
-	CHECK_EQ( ao->get(), 0 );
-	CHECK_EQ( data->m_shadowQuality, 1 );
-	CHECK_EQ( data->m_maxParticleCount, 1500 );
-	CHECK_EQ( data->m_gpuParticleCapacity, 131072 );
-	CHECK_EQ( data->m_frameRateLimit, (Int)FRAME_RATE_LIMIT_60 );
-	CHECK_EQ( data->m_anisotropyLevel, 4 );
-	data->m_frameRateLimit = FRAME_RATE_LIMIT_30;
-	forcePhoneOptions();
-	CHECK_EQ( data->m_frameRateLimit, (Int)FRAME_RATE_LIMIT_30 );
-
-	delete TheWritableGlobalData;
-	TheWritableGlobalData = saved;
-}
-
-/** The phone's two layouts (kanban #1147): Android is the twin thumbs over the phone UI, PC keeps the
-	 phone UI's menus and takes the thumbs away for the desktop's Classic bar, which forcePhoneOptions
-	 holds; a desktop without -touch is neither and keeps its own bar. */
-/** The phone's PC layout draws the desktop bar larger as far as the screen's width lets it: 1.25 on a
-	 20:9 phone, none on 16:9, and a desktop keeps its own size. */
-TEST(touch_pc_bar_grows_as_far_as_the_width_lets_it)
-{
-	GlobalData *saved = TheWritableGlobalData;
-	TheWritableGlobalData = NEW GlobalData;
-	Real sx, sy, originX;
-	ControlBarHudPieceTransform( ControlBar::CB_PANEL_RIGHT, 2400.0f, 1080.0f, &sx, &sy, &originX );
-	CHECK_NEAR( sy, 1.8f, 0.001f );
-
-	TheWritableGlobalData->m_touchControls = TRUE;
-	TheWritableGlobalData->m_touchLayout = TOUCH_LAYOUT_PC;
-	ControlBarHudPieceTransform( ControlBar::CB_PANEL_RIGHT, 2400.0f, 1080.0f, &sx, &sy, &originX );
-	CHECK_NEAR( sy, 1.8f * 1.25f, 0.001f );
-	ControlBarHudPieceTransform( ControlBar::CB_PANEL_RIGHT, 1920.0f, 1080.0f, &sx, &sy, &originX );
-	CHECK_NEAR( sy, 1.8f, 0.001f );
-
-	TheWritableGlobalData->m_touchLayout = TOUCH_LAYOUT_ANDROID;
-	ControlBarHudPieceTransform( ControlBar::CB_PANEL_RIGHT, 2400.0f, 1080.0f, &sx, &sy, &originX );
-	CHECK_NEAR( sy, 1.8f, 0.001f );
-
-	delete TheWritableGlobalData;
-	TheWritableGlobalData = saved;
-}
-
-TEST(touch_layout_splits_the_phone_ui_from_the_match_controls)
-{
-	const OptionDef *layout = findOptionDef( "TouchLayout" );
-	CHECK( layout != NULL );
-	CHECK( !optionHiddenOnPhone( *layout ) );
-	GlobalData *saved = TheWritableGlobalData;
-	TheWritableGlobalData = NEW GlobalData;
-	GlobalData *data = TheWritableGlobalData;
-	CHECK_EQ( data->m_touchLayout, (Int)TOUCH_LAYOUT_ANDROID );
-
-	data->m_touchControls = FALSE;
-	data->m_hudLayout = HUD_LAYOUT_GRID;
-	layout->set( TOUCH_LAYOUT_PC );
-	forcePhoneOptions();
-	CHECK_EQ( data->m_hudLayout, (Int)HUD_LAYOUT_GRID );
-	CHECK( !TouchControls_enabled() );
-
-	data->m_touchControls = TRUE;
-	layout->set( TOUCH_LAYOUT_ANDROID );
-	forcePhoneOptions();
-	CHECK_EQ( data->m_hudLayout, 0 );
-	CHECK( TouchControls_enabled() );
-
-	layout->set( TOUCH_LAYOUT_PC );
-	forcePhoneOptions();
-	CHECK_EQ( data->m_hudLayout, (Int)HUD_LAYOUT_CLASSIC );
-	CHECK( !TouchControls_enabled() );
-	CHECK_EQ( data->m_hotkeyScheme, (Int)hotkeySchemeFor( HUD_LAYOUT_CLASSIC, data->m_gridKeys ) );
-
-	// a Classic line in a phone's file still gives way to the Reforged bar
-	data->m_hudLayout = HUD_LAYOUT_RETAIL;
-	forcePhoneOptions();
-	CHECK_EQ( data->m_hudLayout, (Int)HUD_LAYOUT_CLASSIC );
-
-	delete TheWritableGlobalData;
-	TheWritableGlobalData = saved;
-}
-
-/** The touch layer's arithmetic: a dp is the screen height over 460.8, never rounds a real size to
-	 nothing, a font's points are three quarters of its em, and a layout's touch master is the same
-	 name with Touch before .wnd. */
-TEST(touch_ui_dp_points_and_layout_names)
-{
-	CHECK_EQ( TouchUI_dpOn( 48.0f, 2400, 1080 ), 113 );
-	CHECK_EQ( TouchUI_dpOn( 56.0f, 3200, 1440 ), 175 );
-	CHECK_EQ( TouchUI_dpOn( 0.0f, 2400, 1080 ), 0 );
-	CHECK_EQ( TouchUI_dpOn( 0.1f, 2400, 1080 ), 1 );
-	// a screen squarer than 16:9 takes its dp from the width: 2048x1536 is 819.2 dp wide, not 614
-	CHECK_EQ( TouchUI_dpOn( 48.0f, 2048, 1536 ), 120 );
-	CHECK_EQ( TouchUI_dpOn( 819.2f, 2048, 1536 ), 2048 );
-	CHECK_EQ( TouchUI_dpOn( 48.0f, 1920, 1080 ), TouchUI_dpOn( 48.0f, 2520, 1080 ) );
-	CHECK_EQ( TouchUI_pointsForPixels( 30 ), 23 );
-	CHECK_EQ( TouchUI_pointsForPixels( 0 ), 1 );
-
-	GlobalData *saved = TheWritableGlobalData;
-	TheWritableGlobalData = NULL;
-	CHECK( !TouchUI_enabled() );
-	CHECK_EQ( TouchUI_floorPoints( 5 ), 5 );
-	TheWritableGlobalData = saved;
-
-	CHECK_STR( TouchUI_layoutName( "Window\\Menus/MainMenu.wnd" ).str(), "Window\\Menus/MainMenuTouch.wnd" );
-	CHECK_STR( TouchUI_layoutName( "X.WND" ).str(), "XTouch.WND" );
-	CHECK_STR( TouchUI_layoutName( "Menus/MainMenuTouch.wnd" ).str(), "Menus/MainMenuTouch.wnd" );
-	CHECK_STR( TouchUI_layoutName( "foo.ini" ).str(), "foo.ini" );
-	CHECK_STR( TouchUI_layoutName( ".wnd" ).str(), ".wnd" );
-}
-
-/** The device's dp cap (DeviceInsets::pixelsPerDpCap): a phone up to 412 Android dp tall keeps
-	 height / 460.8, and a tablet's dp stops at the size it has on that phone, so its clusters keep a
-	 phone's millimetres and the screen gets more dp of map.  No cap (0) is the old dp. */
-TEST(touch_ui_dp_cap_keeps_phones_and_shrinks_tablets)
-{
-	// a 2340x1080 phone at density 2.625 drawn at its own size: the cap is over its dp, nothing moves
-	const Real phoneCap = TouchUI_pixelsPerDpCapFor( 2.625f, 1080, 1080 );
-	CHECK_NEAR( phoneCap, 2.347f, 0.01f );
-	CHECK_NEAR( TouchUI_pixelsPerDpOn( 2340, 1080, phoneCap ), 1080.0f / 460.8f, 0.0001f );
-	CHECK_EQ( TouchUI_pixelsPerDpOn( 2340, 1080, phoneCap ), TouchUI_pixelsPerDpOn( 2340, 1080, 0.0f ) );
-
-	// a 2560x1600 tablet at density 2: 1.788 pixels a dp, a 1432 x 895 dp screen, where it was 3.125
-	const Real tabletCap = TouchUI_pixelsPerDpCapFor( 2.0f, 1600, 1600 );
-	CHECK_NEAR( tabletCap, 1.788f, 0.01f );
-	CHECK_NEAR( TouchUI_pixelsPerDpOn( 2560, 1600, 0.0f ), 3.125f, 0.0001f );
-	const Real tablet = TouchUI_pixelsPerDpOn( 2560, 1600, tabletCap );
-	CHECK_NEAR( tablet, 1.788f, 0.01f );
-	CHECK_NEAR( 2560.0f / tablet, 1432.0f, 1.0f );
-	CHECK_NEAR( 1600.0f / tablet, 895.0f, 1.0f );
-	// drawn below its own resolution the cap shrinks with the game's pixels
-	CHECK_NEAR( TouchUI_pixelsPerDpCapFor( 2.0f, 800, 1600 ), tabletCap / 2.0f, 0.0001f );
-	CHECK_EQ( TouchUI_pixelsPerDpCapFor( 0.0f, 1600, 1600 ), 0.0f );
-
-	// the two-argument form and TouchUI_dpOn read the device's cap; 0 is the old dp
-	DeviceInsets &insets = TheDeviceInsets();
-	const Real saved = insets.pixelsPerDpCap;
-	insets.pixelsPerDpCap = 0.0f;
-	CHECK_EQ( TouchUI_dpOn( 48.0f, 2560, 1600 ), 150 );
-	insets.pixelsPerDpCap = tabletCap;
-	CHECK_NEAR( TouchUI_pixelsPerDpOn( 2560, 1600 ), tablet, 0.0001f );
-	CHECK_EQ( TouchUI_dpOn( 48.0f, 2560, 1600 ), 86 );
-	insets.pixelsPerDpCap = saved;
-}
-
-/** The Android stick pans nothing inside its dead zone, full speed at the rim, and a third of it at
-	 half the throw past the dead zone, so a wobbling thumb aims instead of jumping the camera. */
-TEST(touch_stick_response_curves_fine_aim)
-{
-	CHECK_EQ( TouchControls_stickResponse( 0.0f ), 0.0f );
-	CHECK_EQ( TouchControls_stickResponse( 0.12f ), 0.0f );
-	CHECK_NEAR( TouchControls_stickResponse( 1.0f ), 1.0f, 1e-6f );
-	CHECK_NEAR( TouchControls_stickResponse( 1.4f ), 1.0f, 1e-6f );
-	CHECK_NEAR( TouchControls_stickResponse( 0.56f ), 0.33f, 0.01f );
-	Real last = 0.0f;
-	for (Int step = 0; step <= 88; ++step)
-	{
-		const Real response = TouchControls_stickResponse( 0.12f + step * 0.01f );
-		CHECK( response >= last );
-		last = response;
-	}
-}
-
-/** The in-match touch HUD's side sheets are picked by the template's side, generals included and
-	 Türkiye by its own name (its base side is USA); an observer or a civilian draws the shared set.  A
-	 unit held in ÜRET's fan is one under 250 ms, one more each 250 ms after, cut to the purse but never
-	 to none; the count only goes out on the lift, so the cancel queues nothing. */
-TEST(touch_hud_side_suffix_and_held_unit_count)
-{
-	CHECK_STR( TouchControls_sideSuffix( "America" ), "America" );
-	CHECK_STR( TouchControls_sideSuffix( "AmericaLaserGeneral" ), "America" );
-	CHECK_STR( TouchControls_sideSuffix( "ChinaNukeGeneral" ), "China" );
-	CHECK_STR( TouchControls_sideSuffix( "GLAToxinGeneral" ), "Gla" );
-	CHECK_STR( TouchControls_sideSuffix( "GLA" ), "Gla" );
-	CHECK_STR( TouchControls_sideSuffix( "USA" ), "" );
-	CHECK_STR( TouchControls_sideSuffix( "Observer" ), "" );
-	CHECK_STR( TouchControls_sideSuffix( "Civilian" ), "" );
-	CHECK_STR( TouchControls_sideSuffix( NULL ), "" );
-
-	CHECK_EQ( TouchControls_unitsForHold( 0, 200, 10000 ), 1 );
-	CHECK_EQ( TouchControls_unitsForHold( 249, 200, 10000 ), 1 );
-	CHECK_EQ( TouchControls_unitsForHold( 500, 200, 10000 ), 2 );
-	CHECK_EQ( TouchControls_unitsForHold( 1400, 200, 10000 ), 5 );
-	CHECK_EQ( TouchControls_unitsForHold( 2000, 200, 10000 ), 8 );
-	CHECK_EQ( TouchControls_unitsForHold( 2000, 200, 700 ), 3 );
-	CHECK_EQ( TouchControls_unitsForHold( 2000, 200, 100 ), 1 );
-	CHECK_EQ( TouchControls_unitsForHold( 2000, 200, -50 ), 1 );
-	CHECK_EQ( TouchControls_unitsForHold( 1000, 0, 0 ), 4 );
-}
-
-/** The owner's focus area (2026-12-05): no key, stick, plate, chip, strip or title plate of the touch
-	 match HUD enters the middle of the screen at 16:9, 21:9, 20:9, 4:3 and a 1600x720 phone, and the
-	 area is the generous middle (over 45% of the width and over 55% of the height).  The last screen is a
-	 2560x1600 tablet with its dp capped (1.788 pixels): the keys keep a phone's size in their corners. */
-TEST(touch_hud_keeps_out_of_the_focus_area)
-{
-	// 16:9, 21:9, 20:9 (1600x720 and 2400x1080), 4:3, 18:9 (2160x1080), 19.5:9 (2000x923) and the capped tablet
-	const Int sizes[][ 3 ] = { { 1920, 1080, 0 }, { 2520, 1080, 0 }, { 1600, 720, 0 }, { 2048, 1536, 0 }, { 2400, 1080, 0 },
-		{ 2160, 1080, 0 }, { 2000, 923, 0 }, { 2560, 1600, 1 } };
-	DeviceInsets &insets = TheDeviceInsets();
-	const Real savedCap = insets.pixelsPerDpCap;
-	for (Int s = 0; s < (Int)(sizeof( sizes ) / sizeof( sizes[ 0 ] )); ++s)
-	{
-		const Int w = sizes[ s ][ 0 ], h = sizes[ s ][ 1 ];
-		insets.pixelsPerDpCap = sizes[ s ][ 2 ] ? TouchUI_pixelsPerDpCapFor( 2.0f, h, h ) : 0.0f;
-		const IRegion2D focus = TouchControls_focusArea( w, h );
-		CHECK( focus.hi.x - focus.lo.x > w * 45 / 100 );
-		CHECK( focus.hi.y - focus.lo.y > h * 55 / 100 );
-		CHECK( focus.lo.x + focus.hi.x >= w - 1 && focus.lo.x + focus.hi.x <= w + 1 );
-		IRegion2D rects[ 32 ];
-		const Int count = TouchControls_permanentRects( w, h, rects, 32 );
-		CHECK( count >= 30 );		// the camera's ZOOM and TURN sliders are the last two
-		// the left thumb's column docked on the stick's top left, ALERT (11) on its ring and IDLE (12) over it: a finger
-		// wide, inside the safe side, under the minimap's plate (13), apart; ALERT's rim off the stick's (9) and left
-		// of TAKIM (10), which docks on the ring's top right, a finger wide, clear of ZOOM's track
-		const Real dp = TouchUI_pixelsPerDpOn( w, h );
-		const Int column[] = { 11, 12 };
-		for (Int c = 0; c < 2; ++c)
-		{
-			const IRegion2D &k = rects[ column[ c ] ];
-			CHECK( k.width() >= 48.0f * dp - 2.0f && k.height() >= 48.0f * dp - 2.0f );
-			CHECK( k.lo.x >= 36.0f * dp - 1.0f );
-			CHECK( k.lo.y >= rects[ 13 ].hi.y );
-		}
-		const IRegion2D &stick = rects[ 9 ], &team = rects[ 10 ], &alert = rects[ 11 ], &idle = rects[ 12 ], &zoom = rects[ count - 2 ];
-		CHECK( idle.hi.y + REAL_TO_INT( 6.0f * dp ) <= alert.lo.y );
-		const Real apartX = (alert.lo.x + alert.hi.x - stick.lo.x - stick.hi.x) / 2.0f;
-		const Real apartY = (alert.lo.y + alert.hi.y - stick.lo.y - stick.hi.y) / 2.0f;
-		CHECK( sqrtf( apartX * apartX + apartY * apartY ) >= (stick.width() + alert.width()) / 2.0f + 2.0f * dp );
-		CHECK( alert.hi.x <= team.lo.x && idle.hi.x <= team.lo.x );
-		CHECK( team.width() >= 48.0f * dp - 2.0f && team.height() >= 48.0f * dp - 2.0f );
-		CHECK( team.hi.x <= zoom.lo.x + 1 || team.hi.y <= zoom.lo.y );
-		// the player's row under the money: SOHBET (boxes + 2), the players' key beside it (boxes + 5) and, where it
-		// stands below the money (4:3), the points key (boxes + 7) share both edges, 48 dp tall, 8 dp apart
-		const Int boxes = count - 17;
-		const IRegion2D &chat = rects[ boxes + 2 ], &players = rects[ boxes + 5 ], &points = rects[ boxes + 7 ];
-		CHECK( chat.lo.y == players.lo.y && chat.hi.y == players.hi.y );
-		CHECK_NEAR( chat.height(), 48.0f * dp, 1.5f );
-		CHECK_NEAR( (Real)( players.lo.x - chat.hi.x ), 8.0f * dp, 1.5f );
-		if (points.lo.y > rects[ boxes + 1 ].hi.y)
-			CHECK( points.lo.y == chat.lo.y && points.hi.y == chat.hi.y && points.lo.x == players.lo.x );
-		for (Int i = 0; i < count; ++i)
-		{
-			const IRegion2D &r = rects[ i ];
-			CHECK( r.lo.x >= 0 && r.lo.y >= 0 && r.hi.x <= w && r.hi.y <= h );
-			const Bool clear = r.hi.x <= focus.lo.x || r.lo.x >= focus.hi.x || r.hi.y <= focus.lo.y || r.lo.y >= focus.hi.y;
-			if (!clear)
-				printf( "  %dx%d: control %d (%d,%d)-(%d,%d) enters the focus area (%d,%d)-(%d,%d)\n", w, h, i,
-					r.lo.x, r.lo.y, r.hi.x, r.hi.y, focus.lo.x, focus.lo.y, focus.hi.x, focus.hi.y );
-			CHECK( clear );
-		}
-	}
-
-	// the capped tablet's main key (0), BUILD (6) and stick (9) stand as far from their corners and are as
-	// big, in dp, as on a 2400x1080 phone, so a thumb finds them at a phone's reach
-	IRegion2D phone[ 32 ], tablet[ 32 ];
-	insets.pixelsPerDpCap = 0.0f;
-	TouchControls_permanentRects( 2400, 1080, phone, 32 );
-	const Real phoneDp = TouchUI_pixelsPerDpOn( 2400, 1080 );
-	insets.pixelsPerDpCap = TouchUI_pixelsPerDpCapFor( 2.0f, 1600, 1600 );
-	TouchControls_permanentRects( 2560, 1600, tablet, 32 );
-	const Real tabletDp = TouchUI_pixelsPerDpOn( 2560, 1600 );
-	insets.pixelsPerDpCap = savedCap;
-	CHECK_NEAR( tabletDp, 1.788f, 0.01f );
-	CHECK( tablet[ 0 ].height() < phone[ 0 ].height() );		// 0.76 of the phone's pixels; uncapped it was 1.33
-	const Int corner[] = { 0, 6, 9 };
-	for (Int c = 0; c < 3; ++c)
-	{
-		const IRegion2D &p = phone[ corner[ c ] ], &t = tablet[ corner[ c ] ];
-		const Bool right = corner[ c ] != 9;
-		const Real phoneSide = right ? ( 2400 - p.hi.x ) / phoneDp : p.lo.x / phoneDp;
-		const Real tabletSide = right ? ( 2560 - t.hi.x ) / tabletDp : t.lo.x / tabletDp;
-		printf( "  control %d: %.1f dp from the side and %.1f dp up on the phone, %.1f and %.1f on the tablet\n", corner[ c ],
-			phoneSide, ( 1080 - p.hi.y ) / phoneDp, tabletSide, ( 1600 - t.hi.y ) / tabletDp );
-		CHECK_NEAR( tabletSide, phoneSide, 1.5f );
-		CHECK_NEAR( ( 1600 - t.hi.y ) / tabletDp, ( 1080 - p.hi.y ) / phoneDp, 1.5f );
-		CHECK_NEAR( t.width() / tabletDp, p.width() / phoneDp, 1.5f );
-		CHECK_NEAR( t.height() / tabletDp, p.height() / phoneDp, 1.5f );
-	}
-}
-
-/** The message rows at the top middle (owner, 2026-12-05): above the focus area, on the screen, clear of
-	 every plate and key, at least three on a 2000x923 phone and one on every other shape. */
-TEST(touch_messages_stay_over_the_focus_area)
-{
-	const Int sizes[][ 2 ] = { { 1920, 1080 }, { 2520, 1080 }, { 1600, 720 }, { 2048, 1536 }, { 2400, 1080 }, { 2000, 923 }, { 2560, 1600 } };
-	for (Int s = 0; s < (Int)(sizeof( sizes ) / sizeof( sizes[ 0 ] )); ++s)
-	{
-		const Int w = sizes[ s ][ 0 ], h = sizes[ s ][ 1 ];
-		const IRegion2D focus = TouchControls_focusArea( w, h );
-		IRegion2D rects[ 32 ];
-		const Int keys = TouchControls_permanentRects( w, h, rects, 32 );
-		IRegion2D rows[ 6 ];
-		const Int count = TouchControls_messageRows( w, h, rows, 6 );
-		printf( "  %dx%d: %d message rows\n", w, h, count );
-		CHECK( count >= 3 );
-		for (Int i = 0; i < count; ++i)
-		{
-			const IRegion2D &r = rows[ i ];
-			printf( "    row %d (%d,%d)-(%d,%d)\n", i, r.lo.x, r.lo.y, r.hi.x, r.hi.y );
-			// centred on the screen; three rows may reach into the focus area's top, they fade, any more stay over it
-			CHECK( r.lo.x >= 0 && r.lo.y >= 0 && r.hi.x <= w );
-			CHECK( abs( r.lo.x + r.hi.x - w ) <= 1 );
-			CHECK( i < 3 || r.hi.y <= focus.lo.y );
-			CHECK( i == 0 || r.lo.y >= rows[ i - 1 ].hi.y );
-			// a player's rows: a watcher's OYUNCULAR, the mode's chip, Direct Strike's strip and a fan's title stand
-			// in other matches or only while a fan is open.  Counted from the end of TouchControls_permanentRects'
-			// seventeen boxes, so a new arc or d-pad key ahead of them moves nothing here.
-			CHECK( keys < 32 );
-			const Int boxes = keys - 17;
-			for (Int k = 0; k < keys; ++k)
-			{
-				if (k == boxes + 3 || k == boxes + 4 || k == boxes + 9 || k == boxes + 13 || k == boxes + 14)
-					continue;
-				const IRegion2D &key = rects[ k ];
-				const Bool clear = r.hi.x <= key.lo.x || r.lo.x >= key.hi.x || r.hi.y <= key.lo.y || r.lo.y >= key.hi.y;
-				if (!clear)
-					printf( "  %dx%d: message row %d (%d,%d)-(%d,%d) meets control %d (%d,%d)-(%d,%d)\n", w, h, i,
-						r.lo.x, r.lo.y, r.hi.x, r.hi.y, k, key.lo.x, key.lo.y, key.hi.x, key.hi.y );
-				CHECK( clear );
-			}
-		}
-	}
-}
-
-/** A touch chat line's speaker apart from his words, the admin tag joined to his name; a system line names nobody. */
-TEST(touch_chat_line_splits_speaker_from_words)
-{
-	UnicodeString name, words;
-	CHECK( TouchControls_splitChatLine( UnicodeString( u"[DESKTOP-A6QKV3R] gg wp" ), name, words ) );
-	CHECK( name == UnicodeString( u"DESKTOP-A6QKV3R" ) );
-	CHECK( words == UnicodeString( u"gg wp" ) );
-	CHECK( TouchControls_splitChatLine( UnicodeString( u"[ADMIN] [Olcay] hi" ), name, words ) );
-	CHECK( name == UnicodeString( u"ADMIN Olcay" ) );
-	CHECK( words == UnicodeString( u"hi" ) );
-	CHECK( !TouchControls_splitChatLine( UnicodeString( u"Need more money" ), name, words ) );
-	CHECK( name.isEmpty() );
-	CHECK( words == UnicodeString( u"Need more money" ) );
-	CHECK( !TouchControls_splitChatLine( UnicodeString( u"[broken line" ), name, words ) );
-	CHECK( words == UnicodeString( u"[broken line" ) );
-}
-
-/** A radial fan's names drop the keyboard hotkey's '&': "UAV Swa&rm" used to read UAV SWA&RM. */
-TEST(touch_fan_label_drops_hotkey_marker)
-{
-	CHECK( TouchControls_withoutHotkey( UnicodeString( u"UAV Swa&rm" ) ) == UnicodeString( u"UAV Swarm" ) );
-	CHECK( TouchControls_withoutHotkey( UnicodeString( u"&Build" ) ) == UnicodeString( u"Build" ) );
-	CHECK( TouchControls_withoutHotkey( UnicodeString( u"Rally Point" ) ) == UnicodeString( u"Rally Point" ) );
-	CHECK( TouchControls_withoutHotkey( UnicodeString::TheEmptyString ).isEmpty() );
-}
-
-static Int fanTitleWidth( const UnicodeString &text, void * )
-{
-	return text.getLength() * 10;
-}
-
-/** The fan's title plate fits its slot (PHONE-HUD-PLAN.md, Android 9): the name shortened, the price kept
-	 whole, and with no room for any name the price alone.  Ten pixels a character, so a width is a length. */
-TEST(touch_fan_title_keeps_the_price_whole)
-{
-	const UnicodeString name( u"COLD FUSION REACTOR" ), price( u"$1,000" );
-	const UnicodeString whole( u"COLD FUSION REACTOR \xB7 $1,000" ), tail( u" \xB7 $1,000" );
-	CHECK( TouchControls_fitFanTitle( name, price, 400, TEXT_LANGUAGE_ENGLISH, fanTitleWidth, NULL ) == whole );
-	// a 200 px slot: the name cut to 11 letters or fewer, " · $1,000" after it untouched
-	const UnicodeString cut = TouchControls_fitFanTitle( name, price, 200, TEXT_LANGUAGE_ENGLISH, fanTitleWidth, NULL );
-	const Int cutLength = cut.getLength();
-	CHECK( cutLength * 10 <= 200 );
-	CHECK( cutLength > tail.getLength() && cut.getCharAt( 0 ) == u'C' );
-	CHECK( cut != whole );
-	Bool tailWhole = cutLength >= tail.getLength();
-	for (Int i = 0; tailWhole && i < tail.getLength(); ++i)
-		tailWhole = cut.getCharAt( cutLength - tail.getLength() + i ) == tail.getCharAt( i );
-	CHECK( tailWhole );
-	// room for the price and no letter of the name, or two letters and the ellipsis ("CO…"): the price alone
-	CHECK( TouchControls_fitFanTitle( name, price, 95, TEXT_LANGUAGE_ENGLISH, fanTitleWidth, NULL ) == price );
-	CHECK( TouchControls_fitFanTitle( name, price, 120, TEXT_LANGUAGE_ENGLISH, fanTitleWidth, NULL ) == price );
-	CHECK( TouchControls_fitFanTitle( name, price, 60, TEXT_LANGUAGE_ENGLISH, fanTitleWidth, NULL ) == price );
-	// no price (a power): the name alone, shortened like any
-	CHECK( TouchControls_fitFanTitle( name, UnicodeString::TheEmptyString, 400, TEXT_LANGUAGE_ENGLISH, fanTitleWidth, NULL ) == name );
-	CHECK( TouchControls_fitFanTitle( name, UnicodeString::TheEmptyString, 100, TEXT_LANGUAGE_ENGLISH, fanTitleWidth, NULL ).getLength() * 10 <= 100 );
-}
-
-/** The touch sheet every opened box fills the screen with (TouchBox::Sheet): the whole safe area, BACK
-	 48 dp tall at the bar's left, the body between the bar and the 64 dp key row, the main key at the
-	 row's right end and the next one a gap to its left; without keys the body runs to the foot.  A
-	 drawn body scrolls its rows without passing either end. */
-TEST(touch_sheet_fills_the_safe_area)
-{
-	const TouchBox::Sheet s = TouchBox::sheetOn( 2400, 1080, 84, 0, 84, 0, TRUE );
-	CHECK_EQ( s.whole.lo.x, 84 );
-	CHECK_EQ( s.whole.hi.x, 2316 );
-	CHECK_EQ( s.whole.lo.y, 0 );
-	CHECK_EQ( s.whole.hi.y, 1080 );
-	CHECK_EQ( s.back.lo.x, 140 );
-	CHECK_EQ( s.back.hi.x, 478 );
-	CHECK_EQ( s.back.hi.y - s.back.lo.y, TouchUI_dpOn( TOUCH_TARGET_DP, 2400, 1080 ) );
-	CHECK_EQ( s.barBottom, 150 );
-	CHECK_EQ( s.title.lo.x, 516 );
-	CHECK_EQ( s.title.hi.x, 2260 );
-	CHECK_EQ( s.body.lo.x, 140 );
-	CHECK_EQ( s.body.hi.x, 2260 );
-	CHECK_EQ( s.body.lo.y, 169 );
-	CHECK_EQ( s.body.hi.y, 854 );
-	CHECK_EQ( s.keys.lo.y, 892 );
-	CHECK_EQ( s.keys.hi.y, 1042 );
-	CHECK_EQ( s.keys.lo.x, 140 );
-	CHECK_EQ( s.keys.hi.x, 2260 );
-	const IRegion2D primary = TouchBox::sheetKey( s, 0 );
-	const IRegion2D next = TouchBox::sheetKey( s, 1 );
-	CHECK_EQ( primary.hi.x, 2260 );
-	CHECK_EQ( primary.hi.x - primary.lo.x, TouchUI_dpOn( TOUCH_PRIMARY_KEY_WIDTH_DP, 2400, 1080 ) );
-	CHECK_EQ( next.hi.x, primary.lo.x - s.gap );
-	CHECK( TouchBox::holds( s.back, 140, 19 ) );
-	CHECK( !TouchBox::holds( s.back, 478, 19 ) );
-
-	// 16:9 has the same bar and rows, the safe area's own width
-	const TouchBox::Sheet n = TouchBox::sheetOn( 1920, 1080, 84, 0, 84, 0, TRUE );
-	CHECK_EQ( n.whole.hi.x, 1836 );
-	CHECK_EQ( n.body.hi.x, 1780 );
-	CHECK_EQ( TouchBox::sheetKey( n, 0 ).hi.x, 1780 );
-
-	// a 2560x1600 tablet with the device's dp cap (1.788 pixels): the sheet still fills the safe area, its
-	// bar, BACK, key row and main key keep a phone's dp, and the body takes the rest (about 700 dp of it)
-	DeviceInsets &insets = TheDeviceInsets();
-	const Real savedCap = insets.pixelsPerDpCap;
-	insets.pixelsPerDpCap = TouchUI_pixelsPerDpCapFor( 2.0f, 1600, 1600 );
-	const TouchBox::Sheet t = TouchBox::sheetOn( 2560, 1600, 64, 0, 64, 0, TRUE );
-	const Real tabletDp = TouchUI_pixelsPerDpOn( 2560, 1600 );
-	insets.pixelsPerDpCap = savedCap;
-	CHECK_EQ( t.whole.lo.x, 64 );
-	CHECK_EQ( t.whole.hi.x, 2496 );
-	CHECK_EQ( t.whole.hi.y, 1600 );
-	CHECK_EQ( t.back.hi.y - t.back.lo.y, 86 );
-	CHECK_NEAR( ( t.keys.hi.y - t.keys.lo.y ) / tabletDp, TOUCH_PRIMARY_KEY_DP, 1.0f );
-	CHECK_NEAR( ( TouchBox::sheetKey( t, 0 ).hi.x - TouchBox::sheetKey( t, 0 ).lo.x ) / tabletDp, TOUCH_PRIMARY_KEY_WIDTH_DP, 1.0f );
-	CHECK_NEAR( t.barBottom / tabletDp, s.barBottom / TouchUI_pixelsPerDpOn( 2400, 1080 ), 1.0f );
-	CHECK_EQ( TouchBox::sheetKey( t, 0 ).hi.x, t.body.hi.x );
-	CHECK( ( t.body.hi.y - t.body.lo.y ) / tabletDp > 650.0f );
-
-	// no keys: the body runs to the foot and the row has no height
-	const TouchBox::Sheet bare = TouchBox::sheetOn( 2400, 1080, 84, 0, 84, 0, FALSE );
-	CHECK_EQ( bare.body.hi.y, 1061 );
-	CHECK_EQ( bare.keys.hi.y - bare.keys.lo.y, 0 );
-
-	CHECK_EQ( TouchBox::scrolled( 0, 1, 10, 4 ), 1 );
-	CHECK_EQ( TouchBox::scrolled( 6, 1, 10, 4 ), 6 );
-	CHECK_EQ( TouchBox::scrolled( 0, -1, 10, 4 ), 0 );
-	CHECK_EQ( TouchBox::scrolled( 0, 1, 3, 4 ), 0 );
-}
-
-/** BACK, the key row and the main key stand on the body's own left and right edges, so a sheet's rows,
-	 its rule and its keys line up on one edge at 20:9 and 16:9 alike. */
-TEST(touch_sheet_key_row_shares_body_edges)
-{
-	const Int widths[] = { 2400, 1920 };
-	for( Int i = 0; i < 2; ++i )
-	{
-		const TouchBox::Sheet s = TouchBox::sheetOn( widths[ i ], 1080, 84, 0, 84, 0, TRUE );
-		CHECK_EQ( s.keys.lo.x, s.body.lo.x );
-		CHECK_EQ( s.keys.hi.x, s.body.hi.x );
-		CHECK_EQ( s.back.lo.x, s.body.lo.x );
-		CHECK_EQ( TouchBox::sheetKey( s, 0 ).hi.x, s.body.hi.x );
-	}
-}
-
-/** The touch room's seat sheet (GUIUtil.cpp, openSeatSheet): the boxes a seat's sheet holds in each
-	 mode, as its row on the desktop holds them, and their places two a line in a 2400x1080 sheet's body. */
-TEST(touch_seat_sheet_holds_the_rows_boxes)
-{
-	Int f[ LOBBY_SHEET_FIELDS ];
-	// an open or closed seat: who sits there, nothing else
-	CHECK_EQ( LobbySeatSheetFields( FALSE, TRUE, LOBBY_SEATS_CLASSIC, f ), 1 );
-	CHECK_EQ( f[ 0 ], (Int)LOBBY_SHEET_PLAYER );
-	// a classic computer: all six, its personality after its level
-	CHECK_EQ( LobbySeatSheetFields( TRUE, TRUE, LOBBY_SEATS_CLASSIC, f ), 6 );
-	CHECK_EQ( f[ 1 ], (Int)LOBBY_SHEET_PERSONA );
-	CHECK_EQ( f[ 5 ], (Int)LOBBY_SHEET_HANDICAP );
-	// a player: no personality
-	CHECK_EQ( LobbySeatSheetFields( TRUE, FALSE, LOBBY_SEATS_CLASSIC, f ), 5 );
-	CHECK_EQ( f[ 1 ], (Int)LOBBY_SHEET_ARMY );
-	// Apocalypse has no team, Direct Strike no handicap, Art of Defense neither
-	CHECK_EQ( LobbySeatSheetFields( TRUE, FALSE, LOBBY_SEATS_APOCALYPSE, f ), 4 );
-	CHECK_EQ( f[ 3 ], (Int)LOBBY_SHEET_HANDICAP );
-	CHECK_EQ( LobbySeatSheetFields( TRUE, FALSE, LOBBY_SEATS_DIRECT_STRIKE, f ), 4 );
-	CHECK_EQ( f[ 3 ], (Int)LOBBY_SHEET_TEAM );
-	CHECK_EQ( LobbySeatSheetFields( TRUE, FALSE, LOBBY_SEATS_AOD, f ), 3 );
-	CHECK_EQ( f[ 2 ], (Int)LOBBY_SHEET_COLOUR );
-
-	// two a line in the body of a key-less sheet, a 28 dp band over a 48 dp box, 8 dp apart
-	const TouchBox::Sheet s = TouchBox::sheetOn( 2400, 1080, 84, 0, 84, 0, FALSE );
-	const Int band = TouchUI_dpOn( 28.0f, 2400, 1080 ), box = TouchUI_dpOn( TOUCH_TARGET_DP, 2400, 1080 );
-	IRegion2D label, field;
-	LobbySeatSheetSpot( s.body, 0, s.gap, band, box, &label, &field );
-	CHECK_EQ( label.lo.x, s.body.lo.x );
-	CHECK_EQ( label.lo.y, s.body.lo.y );
-	CHECK_EQ( field.lo.y, label.hi.y );
-	CHECK_EQ( field.hi.y - field.lo.y, box );
-	IRegion2D right, rightField;
-	LobbySeatSheetSpot( s.body, 1, s.gap, band, box, &right, &rightField );
-	CHECK_EQ( right.lo.x, label.hi.x + s.gap );
-	CHECK( right.hi.x <= s.body.hi.x );
-	CHECK_EQ( right.lo.y, label.lo.y );
-	// the sixth box's foot stays inside the body: six fit without a scroll
-	LobbySeatSheetSpot( s.body, 5, s.gap, band, box, &label, &field );
-	CHECK_EQ( label.lo.x, right.lo.x );
-	CHECK_EQ( label.lo.y, s.body.lo.y + 2 * ( band + box + s.gap ) );
-	CHECK( field.hi.y <= s.body.hi.y );
-
-	/* A 2560x1600 tablet with the device's dp cap: the sheet's boxes are dp like the words and insets the
-		 room draws in them (roomFieldPx is dp too), so a computer's six fields stand 48 to 72 dp tall, 86 to
-		 129 pixels, where the room's own board grows with the screen. */
-	DeviceInsets &insets = TheDeviceInsets();
-	const Real savedCap = insets.pixelsPerDpCap;
-	insets.pixelsPerDpCap = TouchUI_pixelsPerDpCapFor( 2.0f, 1600, 1600 );
-	const TouchBox::Sheet t = TouchBox::sheetOn( 2560, 1600, 64, 0, 64, 0, FALSE );
-	const Int tabletBand = TouchUI_dpOn( 28.0f, 2560, 1600 ), tabletBox = TouchUI_dpOn( TOUCH_TARGET_DP, 2560, 1600 );
-	const Real tabletDp = TouchUI_pixelsPerDpOn( 2560, 1600 );
-	insets.pixelsPerDpCap = savedCap;
-	CHECK_EQ( tabletBox, 86 );
-	for( Int i = 0; i < 6; ++i )
-	{
-		LobbySeatSheetPlace( t.body, i, 6, t.gap, tabletBand, tabletBox, &label, &field );
-		const Real tall = ( field.hi.y - field.lo.y ) / tabletDp;
-		CHECK( tall >= TOUCH_TARGET_DP - 0.5f );
-		CHECK( tall <= TOUCH_TARGET_DP * 1.5f + 0.5f );
-		CHECK( field.hi.y <= t.body.hi.y );
-	}
-}
-
-/** The seat sheet as drawn (LobbySeatSheetPlace): an odd count's first field runs the body's whole
-	 width, the rest two a line, and the lines spread down the body with the same space over the first,
-	 between two and under the last; a body too short for that falls back to gap from its top. */
-TEST(touch_seat_sheet_place_spans_odd_first_and_spreads)
-{
-	IRegion2D body;
-	body.lo.x = 0; body.lo.y = 200; body.hi.x = 2000; body.hi.y = 1000;
-	const Int gap = 24, band = 65, box = 112;
-	IRegion2D label, field;
-
-	// one field: full width, centred in the body
-	LobbySeatSheetPlace( body, 0, 1, gap, band, box, &label, &field );
-	CHECK_EQ( field.lo.x, 0 );
-	CHECK_EQ( field.hi.x, 2000 );
-	CHECK_EQ( label.lo.x, 0 );
-	CHECK_EQ( label.hi.x, 2000 );
-	CHECK_NEAR( label.lo.y - body.lo.y, body.hi.y - field.hi.y, 1 );
-
-	// five: the first alone, then two a line, evenly spread
-	IRegion2D l[ 5 ], f[ 5 ];
-	for( Int i = 0; i < 5; ++i )
-		LobbySeatSheetPlace( body, i, 5, gap, band, box, &l[ i ], &f[ i ] );
-	CHECK_EQ( f[ 0 ].lo.x, 0 );
-	CHECK_EQ( f[ 0 ].hi.x, 2000 );
-	CHECK_EQ( f[ 1 ].lo.x, 0 );
-	CHECK( f[ 1 ].hi.x <= 1000 );
-	CHECK( f[ 2 ].lo.x >= 1000 );
-	CHECK( f[ 2 ].hi.x <= 2000 );
-	CHECK_EQ( l[ 1 ].lo.y, l[ 2 ].lo.y );
-	CHECK( l[ 1 ].lo.y > f[ 0 ].hi.y );
-	CHECK_EQ( l[ 3 ].lo.y, l[ 4 ].lo.y );
-	CHECK( l[ 3 ].lo.y > f[ 1 ].hi.y );
-	CHECK_EQ( f[ 3 ].lo.x, f[ 1 ].lo.x );
-	CHECK_EQ( f[ 4 ].lo.x, f[ 2 ].lo.x );
-	const Int above = l[ 0 ].lo.y - body.lo.y;
-	const Int between1 = l[ 1 ].lo.y - f[ 0 ].hi.y;
-	const Int between2 = l[ 3 ].lo.y - f[ 1 ].hi.y;
-	const Int under = body.hi.y - f[ 4 ].hi.y;
-	CHECK_NEAR( above, between1, 1 );
-	CHECK_NEAR( between1, between2, 1 );
-	CHECK_NEAR( between2, under, 1 );
-	CHECK( f[ 4 ].hi.y <= body.hi.y );
-
-	// six: no field runs the whole width
-	IRegion2D left, leftField, right, rightField;
-	LobbySeatSheetPlace( body, 0, 6, gap, band, box, &left, &leftField );
-	LobbySeatSheetPlace( body, 1, 6, gap, band, box, &right, &rightField );
-	CHECK_EQ( leftField.lo.x, 0 );
-	CHECK( leftField.hi.x < 2000 );
-	CHECK( rightField.lo.x > leftField.hi.x );
-	CHECK_EQ( right.lo.y, left.lo.y );
-	// a tall body grows the boxes, never past half again, before it spreads the lines
-	CHECK( leftField.hi.y - leftField.lo.y > box );
-	CHECK( leftField.hi.y - leftField.lo.y <= box + box / 2 );
-
-	// a body too short to spread: lines step band + box + gap from its top, no centring
-	IRegion2D shallow = body;
-	shallow.hi.y = body.lo.y + 300;
-	for( Int i = 0; i < 6; ++i )
-	{
-		LobbySeatSheetPlace( shallow, i, 6, gap, band, box, &label, &field );
-		CHECK_EQ( label.lo.y, shallow.lo.y + ( i / 2 ) * ( band + box + gap ) );
-	}
+	CHECK( ControlBar_withoutHotkey( UnicodeString( u"UAV Swa&rm" ) ) == UnicodeString( u"UAV Swarm" ) );
+	CHECK( ControlBar_withoutHotkey( UnicodeString( u"&Build" ) ) == UnicodeString( u"Build" ) );
+	CHECK( ControlBar_withoutHotkey( UnicodeString( u"Rally Point" ) ) == UnicodeString( u"Rally Point" ) );
+	CHECK( ControlBar_withoutHotkey( UnicodeString::TheEmptyString ).isEmpty() );
 }
 
 /// a test font for the army tile's wrap: every letter 10 px, a space 5
@@ -13740,7 +13069,7 @@ static Int armyTileMeasure( const UnicodeString &text, void * )
 }
 
 /** UIStyle::wrapLines appends to the caller's vector and never clears it: wrapping a name twice into
-	 one vector stacks both, which is what garbled the touch army tile ("D. G. GLA D. G."). A caller
+	 one vector stacks both, which is what once garbled an army tile ("D. G. GLA D. G."). A caller
 	 clears first. */
 TEST(ui_wrapLines_appends_to_caller_vector)
 {
@@ -27793,28 +27122,21 @@ TEST(option_catalog_round_trips_every_key_through_options_ini)
 
 	UserPreferences pref;
 
-	// Both machines: the phone keeps every row's top as written, the desktop reads FrameRateLimit's top,
-	// the phone's 30, as its box's last row, 60 (clampOptionValue); every other row keeps its top on both.
-	for( Int touch = 0; touch < 2; ++touch )
+	for( Int i = 0; i < TheOptionCatalogCount; ++i )
 	{
-		scratch->m_touchControls = touch != 0;
-		for( Int i = 0; i < TheOptionCatalogCount; ++i )
-		{
-			const OptionDef& def = TheOptionCatalog[ i ];
+		const OptionDef& def = TheOptionCatalog[ i ];
 
-			def.set( def.lo );
-			saveOptionsToPreferences( pref );
-			def.set( def.hi );	// scribble over it, so a load that does nothing cannot pass
-			loadOptionsFromPreferences( pref );
-			CHECK_EQ( def.get(), def.lo );
+		def.set( def.lo );
+		saveOptionsToPreferences( pref );
+		def.set( def.hi );	// scribble over it, so a load that does nothing cannot pass
+		loadOptionsFromPreferences( pref );
+		CHECK_EQ( def.get(), def.lo );
 
-			def.set( def.hi );
-			saveOptionsToPreferences( pref );
-			def.set( def.lo );
-			loadOptionsFromPreferences( pref );
-			const Int top = ( touch == 0 && strcmp( def.iniKey, "FrameRateLimit" ) == 0 ) ? (Int)FRAME_RATE_LIMIT_60 : def.hi;
-			CHECK_EQ( def.get(), top );
-		}
+		def.set( def.hi );
+		saveOptionsToPreferences( pref );
+		def.set( def.lo );
+		loadOptionsFromPreferences( pref );
+		CHECK_EQ( def.get(), def.hi );
 	}
 
 	delete scratch;					// while it is the current one: a Debug build's ~GlobalData reads TheWritableGlobalData
@@ -33417,7 +32739,6 @@ TEST(game_speed_set_to_200_and_back_reads_what_it_read)
 #include "test_unit_stage.inc"
 #include "test_menu_style.inc"
 #include "test_menu_boxes.inc"
-#include "test_main_menu.inc"
 #include "test_room_layout.inc"
 #include "test_map_picker.inc"
 #include "test_apocalypse_room.inc"
@@ -35210,21 +34531,6 @@ TEST(reforged_lod_copy_is_drawn_only_when_it_keeps_what_the_logic_reads)
 	 the user folder, or a stray archive that sorts before TexturesZH.big.  None of them is drawn.  The
 	 stray's copy goes back to EA's, its other extension and its copy in a language folder go, a name of
 	 its own stays; a loose copy loses everywhere but Art\Textures under a name the fork ships. */
-/* The touch HUD's sheets a side are the phone's art alone, so CMakeLists.txt keeps them off the fork's texture list
-	 and the INI CRC does not hash them: a phone and a desktop join each other.  The shared sheets stay on it. */
-TEST(the_touch_hud_side_sheets_stay_out_of_the_ini_crc)
-{
-	const std::set<std::string> &forks = FileSystem::forkTextures();
-	CHECK( forks.count( "reforgedhudtouchkeys.dds" ) == 1 );
-	CHECK( forks.count( "reforgedhudtouchplates.dds" ) == 1 );
-	static const char *const sides[] = { "america", "china", "gla" };
-	for( Int i = 0; i < 3; ++i )
-	{
-		CHECK( forks.count( std::string( "reforgedhudtouchkeys" ) + sides[i] + ".dds" ) == 0 );
-		CHECK( forks.count( std::string( "reforgedhudtouchplates" ) + sides[i] + ".dds" ) == 0 );
-	}
-}
-
 TEST(a_retail_texture_comes_only_from_the_games_own_sources)
 {
 	CHECK( bootOnce() );
@@ -38870,8 +38176,6 @@ TEST(map_picker_arrow_key_navigation)
 	CHECK_EQ( MapPickerMoveSelection( 9, 10, 4, -1, 0 ), 5 );
 }
 
-#include "GameClient/GUICallbacks.h"
-
 TEST(in_game_chat_gg_detection)
 {
 	CHECK( InGameChat_isGGMessage( UnicodeString( u"gg" ) ) );
@@ -39647,61 +38951,9 @@ TEST(lan_name_past_its_limit_is_cut_with_an_ellipsis)
 	CHECK( LobbyCutName( UnicodeString( u"Tank" ), 12 ) == UnicodeString( u"Tank" ) );
 }
 
-/* The LAN lobby's touch spread: frame A's panel edges land on the safe area's edges, each axis on its own,
-   and a point outside the panel rounds away from zero instead of being truncated toward the edge. */
-TEST(lobby_spread_on_maps_panel_edges_to_safe_edges)
-{
-	CHECK_EQ( LobbySpreadOn( 32.0f, 32, 1888, 84, 2316 ), 84 );
-	CHECK_EQ( LobbySpreadOn( 1888.0f, 32, 1888, 84, 2316 ), 2316 );
-	CHECK_EQ( LobbySpreadOn( 960.0f, 32, 1888, 84, 2316 ), 1200 );
-	CHECK_EQ( LobbySpreadOn( 28.0f, 28, 1052, 0, 1080 ), 0 );
-	CHECK_EQ( LobbySpreadOn( 1052.0f, 28, 1052, 0, 1080 ), 1080 );
-}
-
-TEST(lobby_spread_on_rounds_negative_offsets)
-{
-	CHECK( LobbySpreadOn( 0.0f, 32, 1888, 84, 2316 ) < 84 );
-	CHECK_EQ( LobbySpreadOn( 0.0f, 32, 1888, 84, 2316 ), 46 );
-	// -0.6 px past the edge: truncation would give 84, rounding gives 83
-	CHECK_EQ( LobbySpreadOn( 31.5f, 32, 1888, 84, 2316 ), 83 );
-}
-
-/* Asking for the spread does nothing without the touch flag, so the desktop lobby keeps UIStyle's board.
-   (LobbyBoardX against UIStyle::boardX needs a display, which this binary has none of.) */
-TEST(lobby_board_spread_off_without_touch)
-{
-	GlobalData *saved = TheWritableGlobalData;
-	TheWritableGlobalData = NULL;
-	CHECK( !TouchUI_enabled() );
-	LobbySpreadBoard( TRUE );
-	CHECK( !LobbyBoardSpread() );
-	LobbySpreadBoard( FALSE );
-	TheWritableGlobalData = saved;
-}
-
-/* Touch Save and Load: the five columns share the body evenly, each left aligned, 16 in from the ends and
-   12 apart. */
-TEST(save_columns_even_across_touch_body)
-{
-	SinglePlayerLayout::Column c[ SinglePlayerLayout::SAVE_COLUMNS ];
-	for( Int i = 0; i < SinglePlayerLayout::SAVE_COLUMNS; ++i )
-	{
-		c[ i ] = SinglePlayerLayout::saveColumnEven( i, 472, 1448 );
-		CHECK( !c[ i ].alignRight );
-	}
-	CHECK_EQ( c[ 0 ].left, 488 );
-	CHECK_EQ( c[ SinglePlayerLayout::SAVE_COLUMNS - 1 ].right, 1432 );
-	const Int step = c[ 1 ].left - c[ 0 ].left;
-	for( Int i = 0; i + 1 < SinglePlayerLayout::SAVE_COLUMNS; ++i )
-	{
-		CHECK( abs( ( c[ i + 1 ].left - c[ i ].left ) - step ) <= 1 );
-		CHECK( abs( ( c[ i ].right + 12 ) - c[ i + 1 ].left ) <= 1 );
-	}
-}
-
-/* The touch room's seat column is 2 px taller than the desktop's sum: two teams of two and an open seat
-   show three rows and two below in 312, four rows and one below in 314, the fourth row at 232. */
-TEST(lobby_plan_room_touch_slack_shows_a_fourth_row)
+/* Two teams of two and an open seat show three rows and two below in 312, four rows and one below in 314,
+   the fourth row at 232: a row stands only where all of it fits. */
+TEST(lobby_plan_room_shows_a_row_only_where_it_fits_whole)
 {
 	const LobbySeatState seats[ 5 ] = { { 0, TRUE }, { 0, TRUE }, { 1, TRUE }, { 1, TRUE }, { -1, FALSE } };
 	LobbyRoomPlan plan;
@@ -39742,9 +38994,9 @@ TEST(lobby_plan_room_compact_fits_more_seats)
 
 #include "GameClient/GadgetComboBox.h"
 
-/* A skirmish room's first seat is a text entry standing where a combo stands; the touch seat sheet asked it
-   for a combo's selection and read its user data as ComboBoxData.  Every combo call on a non-combo now
-   answers nothing and leaves the window's data alone. */
+/* A skirmish room's first seat is a text entry standing where a combo stands, and asking it for a combo's
+   selection once read its user data as ComboBoxData.  Every combo call on a non-combo now answers nothing
+   and leaves the window's data alone. */
 TEST(combo_box_calls_on_a_text_entry_leave_it_alone)
 {
 	CHECK( bootOnce() );
@@ -39826,90 +39078,6 @@ TEST(save_box_columns_hold_mission_head)
 	CHECK_EQ( saveColumn( SAVE_KIND ).left, 724 );
 	CHECK_EQ( saveColumn( SAVE_SAVED ).left, 896 );
 	CHECK_EQ( saveColumn( SAVE_SAVED ).right, 1152 );
-}
-
-/// one head (top 0, 32 tall) and two seat rows (56 tall) under it, nothing past either edge
-static LobbyRoomPlan growPlanOfTwoRows()
-{
-	LobbyRoomPlan plan;
-	memset( &plan, 0, sizeof( plan ) );
-	const LobbyRoomItem head = { TRUE, 0, -1, 2, 0, 32 };
-	const LobbyRoomItem first = { FALSE, 0, 0, 1, 32, 56 };
-	const LobbyRoomItem second = { FALSE, 0, 1, 1, 88, 56 };
-	plan.items[ 0 ] = head;
-	plan.items[ 1 ] = first;
-	plan.items[ 2 ] = second;
-	plan.itemCount = 3;
-	return plan;
-}
-
-/* A touch room with few seats: every seat row grows by the same amount and the list stands at the column's
-   top, no band over its first head.  312 tall, 168 spare, grow 28: rows 84 tall, 112 left under them. */
-TEST(lobby_grow_room_plan_grows_from_the_top)
-{
-	LobbyRoomPlan plan = growPlanOfTwoRows();
-	LobbyGrowRoomPlan( plan, 312, 28 );
-	CHECK_EQ( plan.items[ 0 ].top, 0 );
-	CHECK_EQ( plan.items[ 0 ].height, 32 );
-	CHECK_EQ( plan.items[ 1 ].top, 32 );
-	CHECK_EQ( plan.items[ 1 ].height, 84 );
-	CHECK_EQ( plan.items[ 2 ].top, 116 );
-	CHECK_EQ( plan.items[ 2 ].height, 84 );
-	CHECK_EQ( 312 - ( plan.items[ 2 ].top + plan.items[ 2 ].height ), 112 );
-}
-
-/* Growth stops at grow; what is left stays under the list: 10 a row. */
-TEST(lobby_grow_room_plan_caps_growth)
-{
-	LobbyRoomPlan plan = growPlanOfTwoRows();
-	LobbyGrowRoomPlan( plan, 312, 10 );
-	CHECK_EQ( plan.items[ 1 ].height, 66 );
-	CHECK_EQ( plan.items[ 2 ].height, 66 );
-	CHECK_EQ( plan.items[ 0 ].top, 0 );
-	CHECK_EQ( plan.items[ 1 ].top, 32 );
-	CHECK_EQ( plan.items[ 2 ].top, 98 );
-	CHECK_EQ( 312 - ( plan.items[ 2 ].top + plan.items[ 2 ].height ), 148 );
-}
-
-static Bool growPlanUnchanged( const LobbyRoomPlan &a, const LobbyRoomPlan &b )
-{
-	if( a.itemCount != b.itemCount )
-		return FALSE;
-	for( Int i = 0; i < a.itemCount; ++i )
-		if( a.items[ i ].top != b.items[ i ].top || a.items[ i ].height != b.items[ i ].height )
-			return FALSE;
-	return TRUE;
-}
-
-/* A plan that scrolls keeps its rows: growing them would push seats off a list that already cuts some. */
-TEST(lobby_grow_room_plan_leaves_scrolling_plan)
-{
-	LobbyRoomPlan plan = growPlanOfTwoRows();
-	plan.below = 1;
-	const LobbyRoomPlan below = plan;
-	LobbyGrowRoomPlan( plan, 312, 28 );
-	CHECK( growPlanUnchanged( plan, below ) );
-
-	plan = growPlanOfTwoRows();
-	plan.above = 1;
-	const LobbyRoomPlan above = plan;
-	LobbyGrowRoomPlan( plan, 312, 28 );
-	CHECK( growPlanUnchanged( plan, above ) );
-}
-
-/* Nothing to grow: a plan that already fills the column, or one holding only a head, is left alone. */
-TEST(lobby_grow_room_plan_no_rows_or_full)
-{
-	LobbyRoomPlan plan = growPlanOfTwoRows();
-	const LobbyRoomPlan full = plan;
-	LobbyGrowRoomPlan( plan, 144, 28 );
-	CHECK( growPlanUnchanged( plan, full ) );
-
-	plan = growPlanOfTwoRows();
-	plan.itemCount = 1;
-	const LobbyRoomPlan headOnly = plan;
-	LobbyGrowRoomPlan( plan, 312, 28 );
-	CHECK( growPlanUnchanged( plan, headOnly ) );
 }
 
 #include "GameLogic/KothDirector.h"
@@ -40097,51 +39265,6 @@ TEST(apocalypse_map_lets_the_dead_in_from_every_spawn_and_bridges_its_river)
 			CHECK_EQ( features.m_bridgeFaults, 0 );
 		}
 	}
-}
-
-/// a sysfs cpu directory with one cpu_capacity a core, under the working directory
-static void writeCpuCapacities( const char *root, const Int *capacities, Int cores )
-{
-	std::error_code ec;
-	std::filesystem::remove_all( root, ec );
-	for( Int core = 0; core < cores; ++core )
-	{
-		char path[ 128 ];
-		snprintf( path, sizeof( path ), "%s/cpu%d", root, core );
-		std::filesystem::create_directories( path, ec );
-		char file[ 160 ], value[ 16 ];
-		snprintf( file, sizeof( file ), "%s/cpu_capacity", path );
-		snprintf( value, sizeof( value ), "%d\n", capacities[ core ] );
-		writeFile( file, value );
-	}
-}
-
-/* GitHub #321: a Redmi 14C's Helio G81 is two Cortex-A75 and six A55, and the job pool and the
-   weak-phone tier read the fast ones off cpu_capacity. */
-TEST(cpu_clusters_count_the_fast_cores_of_a_phone)
-{
-	const char *root = "zhtestcpu";
-	Int cores = 0;
-
-	// Helio G81 as an EAS kernel reports it: A55 first, the A75 last
-	const Int helio[] = { 382, 382, 382, 382, 382, 382, 1024, 1024 };
-	writeCpuCapacities( root, helio, 8 );
-	CHECK_EQ( (Int)CpuClusters_readFastCores( root, &cores ), 0xC0 );
-	CHECK_EQ( cores, 8 );
-
-	// a flagship's prime core, four middle ones a little under it and three small ones: five fast
-	const Int flagship[] = { 230, 230, 230, 870, 870, 870, 870, 1024 };
-	writeCpuCapacities( root, flagship, 8 );
-	CHECK_EQ( (Int)CpuClusters_readFastCores( root, &cores ), 0xF8 );
-
-	// a kernel without the file says nothing, and the pool keeps its old count
-	std::error_code ec;
-	std::filesystem::remove_all( root, ec );
-	CHECK_EQ( (Int)CpuClusters_readFastCores( root, &cores ), 0 );
-	CHECK_EQ( cores, 0 );
-
-	// a desktop build is never a weak phone, whatever its cores
-	CHECK( !CpuClusters_isWeakPhone() );
 }
 
 // ---- KeptWreck: the Wrecks Stay option ----------------------------------------------------------

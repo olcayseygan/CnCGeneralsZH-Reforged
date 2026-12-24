@@ -66,8 +66,8 @@ void onlineChatClose( void );
 /// opened on that channel
 void onlineChatShow( OnlineChatChannel channel );
 /// where the line stands: the page's place, the same under a log the page draws for good, so that no panel opens,
-/// left of the open room's bar and over its dark, or not at all
-enum OnlineChatPlace { ONLINE_CHAT_ON_PAGE, ONLINE_CHAT_UNDER_LOG, ONLINE_CHAT_BY_ROOM, ONLINE_CHAT_AWAY };
+/// or left of the open room's bar and over its dark
+enum OnlineChatPlace { ONLINE_CHAT_ON_PAGE, ONLINE_CHAT_UNDER_LOG, ONLINE_CHAT_BY_ROOM };
 void onlineChatStand( OnlineChatPlace place );
 /// that log in the page's own draw, its last line at the box's foot, and the page's wheel over it
 void onlineChatLog( const IRegion2D &box );

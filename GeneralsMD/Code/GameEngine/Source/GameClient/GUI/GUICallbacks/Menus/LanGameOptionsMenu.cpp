@@ -57,7 +57,6 @@
 #include "GameClient/OnlineChat.h"
 #include "GameClient/SoloLan.h"
 #include "GameClient/SoloShell.h"
-#include "GameClient/TouchUI.h"
 #include "GameNetwork/GameSpy/LobbyUtils.h"
 #include "GameNetwork/GameSpy/ThreadUtils.h"
 
@@ -232,7 +231,7 @@ NameKeyType listboxChatWindowLanGameID = NAMEKEY_INVALID;
 WindowLayout *mapSelectLayout = NULL;
 
 // The seat rows ------------------------------------------------------------------------------
-/* The phone's layout has sixteen rows and the room seats MAX_SLOTS.  The room look orders the
+/* A layout has its own number of rows and the room seats MAX_SLOTS.  The room look orders the
 	seats and says which its window shows; s_lanRows points the seat arrays above at the rows that show them
 	(LobbySeatRows), so every handler below still goes by seat.  A row that changes seat is filled for its new
 	one: its player list, colours, armies and teams, the boxes the player may not touch greyed. */
@@ -1721,9 +1720,6 @@ WindowMsgHandledType LanGameOptionsMenuInput( GameWindow *window, UnsignedInt ms
 							LobbyRulesModalClose();
 						return MSG_HANDLED;
 					}
-					// a touch room's open seat sheet closes first (the phone's Back is Escape)
-					if( LobbySeatSheetEscape( BitTest( state, KEY_STATE_UP ) ) )
-						return MSG_HANDLED;
 					//
 					// send a simulated selected event to the parent window of the
 					// back/exit button
@@ -2188,7 +2184,7 @@ void PostToLanGameOptions( PostToLanGameType post )
 
 //-------------------------------------------------------------------------------------------------
 /* -control's lan verbs: the LAN lobby and its room worked from the socket (ControlServer.cpp hands the line over),
-	 on the desktop's page (SoloLan.cpp) or the phone's screens.  A pick goes on the game through the calls the room's
+	 on SoloLan.cpp's page.  A pick goes on the game through the calls the room's
 	 own controls make (RoomPicks.h, LanRoom.h), so the room keeps every rule it has: a joiner's pick is a request the
 	 host may turn down, the map goes out with its transfer, and Start makes its own checks. */
 //-------------------------------------------------------------------------------------------------
@@ -2270,8 +2266,7 @@ static Bool lanRefuse( std::string *out, const AsciiString &why )
 
 static Bool lanRoomIsUp( void )
 {
-	const Bool isShown = TouchUI_enabled() ? parentLanGameOptions != NULL && !LANisShuttingDown && !LANbuttonPushed : soloLanInRoom();
-	return isShown && TheLAN != NULL && TheLAN->GetMyGame() != NULL && !TheLAN->GetMyGame()->isGameInProgress();
+	return soloLanInRoom() && TheLAN != NULL && TheLAN->GetMyGame() != NULL && !TheLAN->GetMyGame()->isGameInProgress();
 }
 
 static Bool lanMatchIsUp( void )
@@ -2677,10 +2672,7 @@ Bool LanControl_command( const char *args, std::string *out )
 			return lanRefuse( out, AsciiString( "the LAN screens are already up" ) );
 		if (strstr( name.str(), "mainmenu.wnd" ) == NULL)
 			return lanRefuse( out, AsciiString( "the LAN lobby opens from the main menu" ) );
-		if (TouchUI_enabled())
-			TheShell->push( AsciiString( "Menus/LanLobbyMenu.wnd" ) );
-		else
-			soloGo( UIStyle::SOLO_TAB_LAN );
+		soloGo( UIStyle::SOLO_TAB_LAN );
 		*out = "\"opening\":true";
 		return TRUE;
 	}

@@ -1077,15 +1077,6 @@ GlobalData::GlobalData()
 	m_groupProduction = FALSE;
 	// the game's own mouse unless the launcher passes -mouse reforged
 	m_mouseStyle = MOUSE_STYLE_CLASSIC;
-	// a phone has no mouse; anywhere else -touch tries them with one
-#if defined(__ANDROID__)
-	m_touchControls = TRUE;
-#else
-	m_touchControls = FALSE;
-#endif
-	// the twin thumbs until the first-run question or the Options row says PC (MainMenu.cpp)
-	m_touchLayout = TOUCH_LAYOUT_ANDROID;
-	m_touchLayoutFromCommandLine = FALSE;
 	// the lobby's own colours until somebody asks for something else
 	m_playerColorScheme = PLAYER_COLORS_ORIGINAL;
 	// the words the game shipped with until somebody picks a translation
@@ -1295,7 +1286,6 @@ GlobalData::GlobalData()
 	m_edgeScrollInWindowedMode = FALSE;
 	m_zoomToCursor = FALSE;		// the wheel zooms on the middle of the screen, as 1.04 did, until ticked
 	m_zoomSpeed = 100;				// a notch moves the camera the 60 units it always did
-	m_touchDragSpeed = 100;		// the ground stays under the fingers, as the drag always did
 	m_isometricCamera = FALSE;
 	m_cameraShake = TRUE;
 	m_screenFlashes = TRUE;
@@ -1902,10 +1892,6 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 		TheWritableGlobalData->m_lightingStyle = LIGHTING_STYLE_CLASSIC;
 		TheWritableGlobalData->m_direct3D11PostChain = "off";
 	}
-
-	// a phone holds the heavy looks off whatever Options.ini says (OptionsCatalog.h); -touch is not read
-	// yet, so a desktop preview gets this from GameLODManager::init, after the command line
-	forcePhoneOptions();
 
 	applyWindowMode();
 }

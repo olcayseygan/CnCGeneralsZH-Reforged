@@ -211,7 +211,7 @@ static void drawReplayPreview( const ReplayRowInfo &info )
 	}
 	const Real mw = md ? md->m_extent.hi.x - md->m_extent.lo.x : 0.0f;
 	const Real mh = md ? md->m_extent.hi.y - md->m_extent.lo.y : 0.0f;
-	const IRegion2D r = SPP::on( SPL::fitShape( SPP::fitting() ? SPL::REPLAY_PREVIEW_TOUCH : SPL::REPLAY_PREVIEW, mw, mh ) );
+	const IRegion2D r = SPP::on( SPL::fitShape( SPL::REPLAY_PREVIEW, mw, mh ) );
 	MenuBox::fill( r, GameMakeColor( 0, 0, 0, 150 ) );
 	if (s_preview == NULL)
 	{
@@ -268,11 +268,11 @@ static void drawReplayDetails( const ReplayRowInfo *info )
 	};
 	for (Int each = 0; each < 6; ++each)
 	{
-		const IRegion2D cell = SPP::on( SPL::replayFact( each, SPP::fitting() ) );
+		const IRegion2D cell = SPP::on( SPL::replayFact( each ) );
 		const Int labelMiddle = cell.lo.y + SPP::px( 8.0f );
 		SPP::capitalsKey( labels[each], cell.lo.x, labelMiddle, MUTED, MenuBox::LEFT, cell.hi.x - cell.lo.x );
 		SPP::words( replayText, values[each], MENU_TEXT_BODY, FALSE, cell.lo.x,
-			SPP::below( labelMiddle, cell.lo.y + SPP::px( 33.0f ), MENU_TEXT_LABEL, TRUE, MENU_TEXT_BODY, FALSE ),
+			cell.lo.y + SPP::px( 33.0f ),
 			each == 3 && info->older ? MUTED : INK, cell.hi.x - cell.lo.x, MenuBox::LEFT, TRUE );
 	}
 
@@ -343,8 +343,6 @@ static void replayMenuDraw( GameWindow *, WinInstanceData * )
 	SPP::capitalsKey( "GUI:SPOlderLine", legend.lo.x, ( legend.lo.y + legend.hi.y ) / 2, MUTED, MenuBox::LEFT, legend.hi.x - legend.lo.x );
 	if (list)
 		drawReplayDetails( GetReplayRowInfo( list, SPP::selectedRow( list ) ) );
-	if( SPP::fitting() )
-		return;		// touch: the screen's frame draws the rule over its key row
 	const IRegion2D foot = SPP::on( SPL::rect( SPL::LEFT, SPL::FOOT_RULE, SPL::RIGHT, SPL::FOOT_RULE + 1 ) );
 	MenuBox::rule( foot.lo.x, foot.hi.x, foot.lo.y, 110 );
 }
@@ -586,19 +584,6 @@ void ReplayMenuInit( WindowLayout *layout, void *userData )
 		gadgets->winSetDrawFunc( replayNothingDraw );
 	SPP::takeOver( listboxReplayFiles, replayListDraw );
 	GadgetListBoxSetFont( listboxReplayFiles, UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL ) );
-	// touch: the body fitted between the top bar and the key row, BACK up in the bar, WATCH REPLAY at
-	// the bottom right, DELETE at the bottom left; a tap picks a row, WATCH plays it
-	SPP::touchBody( TRUE );
-	if( TouchUI_enabled() )
-	{
-#ifdef __ANDROID__
-		if( buttonCopy )
-			buttonCopy->winHide( TRUE );		// a phone has no desktop to copy to
-#endif
-		SPP::place( listboxReplayFiles, SPL::REPLAY_LIST );
-		GameWindow *others[ 2 ] = { buttonDelete, buttonCopy };
-		SPP::touchKeys( buttonBack, buttonLoad, others, 2 );
-	}
 	SPP::key( buttonBack, "GUI:Back", FALSE );
 	SPP::key( buttonCopy, "GUI:SPCopyToDesktop", FALSE );
 	SPP::key( buttonDelete, "GUI:SPDelete", FALSE );

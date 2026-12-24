@@ -62,7 +62,6 @@
 #include "GameClient/OnlineRoom.h"
 #include "GameClient/Shell.h"
 #include "GameClient/ShellHooks.h"
-#include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
 #include "GameClient/WindowLayout.h"
 #include "GameLogic/GameLogic.h"
@@ -817,8 +816,7 @@ static void movePick( Int step )
 }
 
 //-------------------------------------------------------------------------------------------------
-// The panes.  Every number is at 1080 from the pane's corner; a phone's panes draw larger (homePx) and are so many
-// units narrower, so they have numbers of their own.
+// The panes.  Every number is at 1080 from the pane's corner.
 //-------------------------------------------------------------------------------------------------
 static const Color ROW_GROUND = GameMakeColor( 0, 0, 0, 110 );
 static const Color BOX_GROUND = GameMakeColor( 0, 0, 0, 170 );
@@ -835,13 +833,11 @@ static void drawRule( const IRegion2D &pane, Real top )
 	UIStyle::litLine( pane.lo.x, homeIn( pane, 0, top, 0, 0 ).lo.y, pane.hi.x - pane.lo.x, 1, UIStyle::FRAME );
 }
 
-/// a round trip as bars and in figures, a dash for one nobody has heard; a phone's lists have room for the bars
-static void drawPing( Int left, Int middle, Int ms, Color color, Bool figures )
+/// a round trip as bars and in figures, a dash for one nobody has heard
+static void drawPing( Int left, Int middle, Int ms, Color color )
 {
 	enum { BARS_WIDE = 33 };
 	homePingBars( left, middle - homePx( 1.0f ), ms );
-	if (!figures)
-		return;
 	UnicodeString words( u"\x2013" );
 	if (ms >= 0)
 		words.format( u"%d ms", ms );
@@ -867,7 +863,7 @@ static void addPart( UnicodeString &line, const UnicodeString &part )
 struct KindsForm
 {
 	Real headMiddle, headTall, sortLeft, sortWide;
-	Real refreshRight;		///< 0 on a phone, which has no room for the key: the server sends each change by itself
+	Real refreshRight;
 	Real top, pitch, tall;
 	Real pictureLeft, pictureTop, pictureRight, wordsLeft, wordsRight;
 	Real rooms, players, ping;		///< the middles of the two counts, and the left end of the ping's bars
@@ -877,12 +873,10 @@ struct KindsForm
 };
 static const KindsForm KINDS_DESKTOP = { 18, 36, 156, 200, 524, 54, 87, 82, 8, 5, 136, 156, 554, 574, 684, 776, 908, 1028, 40,
 	UIStyle::MENU_TEXT_KEY, "GUI:LobbyPlayersNow" };
-static const KindsForm KINDS_TOUCH = { 22, 44, 96, 164, 0, 54, 70, 66, 6, 5, 92, 102, 340, 362, 444, 500, 540, 642, 44,
-	ROOM_TEXT, "GUI:Players" };
 
 static const KindsForm &kindsForm( void )
 {
-	return TouchUI_enabled() ? KINDS_TOUCH : KINDS_DESKTOP;
+	return KINDS_DESKTOP;
 }
 
 static IRegion2D sortBox( const IRegion2D &pane )
@@ -890,9 +884,7 @@ static IRegion2D sortBox( const IRegion2D &pane )
 	const KindsForm &form = kindsForm();
 	const IRegion2D box = homeIn( pane, form.sortLeft, form.headMiddle - form.headTall / 2, form.sortLeft + form.sortWide,
 		form.headMiddle + form.headTall / 2 );
-	if (TouchUI_enabled())
-		return box;
-	// after its word, which a phone has no room for
+	// after its word
 	IRegion2D moved = box;
 	moved.lo.x += homeWidth( TheGameText->fetch( "GUI:LobbySort" ), homeFont( ROOM_TEXT ) ) + homePx( (Real)TEXT_GAP );
 	moved.hi.x = moved.lo.x + box.hi.x - box.lo.x;
@@ -907,9 +899,8 @@ static void drawKindsHead( GameWindow *pane, const IRegion2D &at )
 	const Int middle = middleOf( box );
 	homeCapitals( TheGameText->fetch( "GUI:Games" ), at.lo.x, middle, UIStyle::ACTIVE, HOME_LEFT,
 		homePx( form.sortLeft ) - homePx( (Real)TEXT_GAP ) );
-	if (!TouchUI_enabled())
-		homeWords( TheGameText->fetch( "GUI:LobbySort" ), homeFont( ROOM_TEXT ), box.lo.x - homePx( (Real)TEXT_GAP ), middle, UIStyle::MUTED,
-			HOME_RIGHT );
+	homeWords( TheGameText->fetch( "GUI:LobbySort" ), homeFont( ROOM_TEXT ), box.lo.x - homePx( (Real)TEXT_GAP ), middle, UIStyle::MUTED,
+		HOME_RIGHT );
 
 	homeFill( box, BOX_GROUND );
 	homeEdge( box, s_kindSortOpen || homeHovered( pane, box ) ? UIStyle::EDGE_LIT : UIStyle::FRAME );
@@ -921,14 +912,11 @@ static void drawKindsHead( GameWindow *pane, const IRegion2D &at )
 		caret.lo.x - words );
 	homeCell( pane, box, pressKindSortBox );
 
-	Int left = box.hi.x;
-	if (form.refreshRight > 0)
-	{
-		IRegion2D refresh = box;
-		refresh.lo.x = box.hi.x + homePx( (Real)TEXT_GAP );
-		refresh.hi.x = left = at.lo.x + homePx( form.refreshRight );
-		homeKey( pane, refresh, TheGameText->fetch( "GUI:Refresh" ), pressRefresh, 0, TRUE, REFRESH_TEXT );
-	}
+	Int left = at.lo.x + homePx( form.refreshRight );
+	IRegion2D refresh = box;
+	refresh.lo.x = box.hi.x + homePx( (Real)TEXT_GAP );
+	refresh.hi.x = left;
+	homeKey( pane, refresh, TheGameText->fetch( "GUI:Refresh" ), pressRefresh, 0, TRUE, REFRESH_TEXT );
 
 	// each head centred over its figures, and kept off the one before it and the bars
 	const Int gap = homePx( (Real)HEAD_GAP ), rooms = at.lo.x + homePx( form.rooms ), players = at.lo.x + homePx( form.players );
@@ -980,8 +968,8 @@ static void drawKind( GameWindow *pane, const IRegion2D &at, const KindRow &row 
 		DrawGameModePicture( card.mode, picture );
 	homeEdge( picture, UIStyle::FRAME );
 
-	// a name, what it is and who it is for, about the middle; a phone has no width for what it is, and the seats close up
-	const Bool phone = TouchUI_enabled(), fact = card.lineKey != NULL && !phone;
+	// a name, what it is and who it is for, about the middle
+	const Bool fact = card.lineKey != NULL;
 	const Int words = at.lo.x + homePx( form.wordsLeft ), widest = homePx( form.wordsRight - form.wordsLeft ), middle = middleOf( at );
 	const Real line = form.tall * 0.27f;
 	homeWords( UIStyle::capitals( TheGameText->fetch( card.nameKey ) ), homeFont( form.nameText, TRUE ), words,
@@ -997,8 +985,8 @@ static void drawKind( GameWindow *pane, const IRegion2D &at, const KindRow &row 
 	homeWords( figure, homeFont( FIGURE_TEXT, TRUE ), at.lo.x + homePx( form.players ), middle, UIStyle::INK, HOME_CENTRE );
 	const Int ping = at.lo.x + homePx( form.ping );
 	if (row.count.open)
-		drawPing( ping, middle, row.count.ping, UIStyle::INK, !phone );
-	else if (!phone)
+		drawPing( ping, middle, row.count.ping, UIStyle::INK );
+	else
 		homeWords( TheGameText->fetch( "GUI:LobbyNoRoomOpen" ), homeFont( LINE_TEXT ), ping, middle, UIStyle::MUTED, HOME_LEFT,
 			homePx( form.keyLeft - form.ping - 4 ) );
 	homeKey( pane, homeIn( at, form.keyLeft, ( form.tall - form.keyTall ) / 2, form.keyRight, ( form.tall + form.keyTall ) / 2 ),
@@ -1068,12 +1056,11 @@ struct RoomsForm
 	Real keyLeft, keyRight, keyTall, right;
 };
 static const RoomsForm ROOMS_DESKTOP = { 59, 55, 6, 47, 68, 330, 380, 504, 522, 624, 716, 33, 724 };
-static const RoomsForm ROOMS_TOUCH = { 62, 58, 5, 48, 62, 190, 222, 330, 346, 384, 450, 44, 454 };
 enum { ROOMS_TOP = 36, ROOMS_HEAD = 12, ROOMS_RULE = 29 };
 
 static const RoomsForm &roomsForm( void )
 {
-	return TouchUI_enabled() ? ROOMS_TOUCH : ROOMS_DESKTOP;
+	return ROOMS_DESKTOP;
 }
 
 static void drawRoom( GameWindow *pane, const IRegion2D &at, const RoomRow &row )
@@ -1085,7 +1072,7 @@ static void drawRoom( GameWindow *pane, const IRegion2D &at, const RoomRow &row 
 		return;
 	const RoomsForm &form = roomsForm();
 	const LobbyGameState state = stateOf( row.room );
-	const Bool open = state == LOBBY_STATE_OPEN, phone = TouchUI_enabled();		// a phone's picked room names its host
+	const Bool open = state == LOBBY_STATE_OPEN;
 	const Color ink = open ? UIStyle::INK : UIStyle::MUTED;
 	const Int middle = middleOf( at );
 	homeFill( at, ROW_GROUND );
@@ -1112,12 +1099,11 @@ static void drawRoom( GameWindow *pane, const IRegion2D &at, const RoomRow &row 
 		addPart( line, mods );
 	else if (LobbyMapMode( map ) == HOST_MODE_CLASSIC)
 		addPart( line, LobbyMapName( map ) );
-	if (!phone)
-		addPart( line, hostName( *listed ) );
+	addPart( line, hostName( *listed ) );
 	homeWords( line, homeFont( LINE_TEXT ), words, middle + homePx( LINE_DOWN ), UIStyle::MUTED, HOME_LEFT, homePx( form.lineWide ), TRUE );
 
 	homeWords( seatsText( row.room, *listed ), homeFont( ROOM_TEXT, TRUE ), at.lo.x + homePx( form.seats ), middle, ink, HOME_RIGHT );
-	drawPing( at.lo.x + homePx( form.ping ), middle, row.room.ping, ink, !phone );
+	drawPing( at.lo.x + homePx( form.ping ), middle, row.room.ping, ink );
 	const IRegion2D key = homeIn( at, form.keyLeft, ( form.tall - form.keyTall ) / 2, form.keyRight, ( form.tall + form.keyTall ) / 2 );
 	if (open)
 		homeKey( pane, key, TheGameText->fetch( "GUI:FriendJoin" ), pressJoin, row.room.id, keysLive(), KEY_TEXT );
@@ -1160,7 +1146,7 @@ static void drawRoomsHead( GameWindow *pane, const IRegion2D &at )
 	homeCapitals( TheGameText->fetch( "GUI:LobbySeats" ), seats, middle, UIStyle::MUTED, HOME_RIGHT, homePx( (Real)SEATS_ROOM ) );
 	drawHeadWord( pane, "GUI:DiplomacyPing", at.lo.x + homePx( form.ping ), middle, s_roomSort == ROOMS_BY_PING, homePx( (Real)PING_ROOM ),
 		pressRoomSort, ROOMS_BY_PING );
-	if (!TouchUI_enabled() && modsFilterOffered())		// a phone has no mods
+	if (modsFilterOffered())
 	{
 		const Int gap = homePx( (Real)WORD_GAP ), widest = ( seats - homePx( (Real)SEATS_ROOM ) - left ) / MODS_FILTERS - gap;
 		for (Int filter = 0; filter < MODS_FILTERS; ++filter)
@@ -1259,9 +1245,8 @@ static void drawSeats( const IRegion2D &at, const GameSpyStagingRoom &room )
 /// the picked room: its map, what it plays and who sits in it
 static void drawPicked( GameWindow *pane, const IRegion2D &at, const GameSpyStagingRoom &listed )
 {
-	enum { SIDE = 16, HEAD = 24, RULE = 46, CLOSE = 46, UNDER = 12, NAME_TEXT = 20, KEY_WIDE = 132, KEY_TALL = 40, TOUCH_KEY_TALL = 44, KEY_TEXT = 16,
-		LINE_FIRST = 10, LINE = 24, TOUCH_PICTURE = 150, LOCK_GAP = 8, LOCK_WIDE = 15, SEATS_WIDE = 70, PING_WIDE = 100 };
-	const Bool touch = TouchUI_enabled();
+	enum { SIDE = 16, HEAD = 24, RULE = 46, CLOSE = 46, UNDER = 12, NAME_TEXT = 20, KEY_WIDE = 132, KEY_TALL = 40, KEY_TEXT = 16,
+		LINE_FIRST = 10, LINE = 24, LOCK_GAP = 8, LOCK_WIDE = 15, SEATS_WIDE = 70, PING_WIDE = 100 };
 	const Real width = homeUnits( at.hi.x - at.lo.x ), height = homeUnits( at.hi.y - at.lo.y );
 	homeFill( at, BOX_GROUND );
 	homeEdge( at, UIStyle::FRAME );
@@ -1280,7 +1265,7 @@ static void drawPicked( GameWindow *pane, const IRegion2D &at, const GameSpyStag
 	homeCell( pane, close, pressUnpick );
 	drawRule( at, RULE );
 
-	const Real top = RULE + UNDER, side = touch ? (Real)TOUCH_PICTURE : height - top - SIDE;
+	const Real top = RULE + UNDER, side = height - top - SIDE;
 	const IRegion2D picture = homeIn( at, SIDE, top, SIDE + side, top + side );
 	drawRoomPicture( picture, listed );
 	homeEdge( picture, UIStyle::FRAME );
@@ -1308,8 +1293,8 @@ static void drawPicked( GameWindow *pane, const IRegion2D &at, const GameSpyStag
 		under += LINE;
 	}
 
-	const Real keyTop = height - SIDE - ( touch ? TOUCH_KEY_TALL : KEY_TALL );
-	const Real seatsLeft = touch ? (Real)SIDE : words, seatsTop = touch ? top + side + UNDER : under - LINE_FIRST + 4;
+	const Real keyTop = height - SIDE - KEY_TALL;
+	const Real seatsLeft = words, seatsTop = under - LINE_FIRST + 4;
 	drawSeats( homeIn( at, seatsLeft, seatsTop, width - SIDE, keyTop - 4 ), listed );
 
 	const IRegion2D key = homeIn( at, width - SIDE - KEY_WIDE, keyTop, width - SIDE, height - SIDE );
@@ -1317,7 +1302,7 @@ static void drawPicked( GameWindow *pane, const IRegion2D &at, const GameSpyStag
 	Int left = at.lo.x + homePx( seatsLeft );
 	homeWords( seatsText( room, listed ), homeFont( ROOM_TEXT, TRUE ), left, middle, UIStyle::INK );
 	left += homePx( (Real)SEATS_WIDE );
-	drawPing( left, middle, room.ping, UIStyle::INK, TRUE );
+	drawPing( left, middle, room.ping, UIStyle::INK );
 	left += homePx( (Real)PING_WIDE );
 	const LobbyGameState state = stateOf( room );
 	if (state != LOBBY_STATE_OPEN)
@@ -1340,28 +1325,22 @@ static void drawCard( GameWindow *pane, WinInstanceData *instData )
 	homeStandOn( FALSE );
 }
 
-/// the rooms, under the server's notice while it has one; a phone, which has no room for the card, shows the picked room here
+/// the rooms, under the server's notice while it has one
 static void drawRooms( GameWindow *pane, WinInstanceData *instData )
 {
 	enum { UNDER_NOTICE = 16 };
 	homeStandOn( TRUE );
 	IRegion2D at = homePaneBegin( pane );
-	const GameSpyStagingRoom *picked = TouchUI_enabled() ? pickedRoom() : NULL;
-	if (picked)
-		drawPicked( pane, at, *picked );
-	else
+	if (const Int tall = homeNoticeTall( at.hi.x - at.lo.x ))
 	{
-		if (const Int tall = homeNoticeTall( at.hi.x - at.lo.x ))
-		{
-			IRegion2D notice = at;
-			notice.hi.y = notice.lo.y + homePx( (Real)tall );
-			homeFill( notice, BOX_GROUND );
-			homeEdge( notice, UIStyle::FRAME );
-			homeNoticeCard( notice );
-			at.lo.y = notice.hi.y + homePx( (Real)UNDER_NOTICE );
-		}
-		drawRoomList( pane, at );
+		IRegion2D notice = at;
+		notice.hi.y = notice.lo.y + homePx( (Real)tall );
+		homeFill( notice, BOX_GROUND );
+		homeEdge( notice, UIStyle::FRAME );
+		homeNoticeCard( notice );
+		at.lo.y = notice.hi.y + homePx( (Real)UNDER_NOTICE );
 	}
+	drawRoomList( pane, at );
 	homeStandOn( FALSE );
 }
 
@@ -1384,14 +1363,14 @@ static Int s_roomsFoot = 0;		///< where the rooms end at 1080: higher while a li
 
 static void standRooms( void )
 {
-	// Tools/online_layout.py has ROOMS_OPEN and T_ROOMS_OPEN
-	enum { LEFT = 1124, TOP = 430, TOUCH_TOP = 130, RIGHT = 1860, FOOT = 936 };
+	// Tools/online_layout.py has ROOMS_OPEN
+	enum { LEFT = 1124, TOP = 430, RIGHT = 1860, FOOT = 936 };
 	const Int foot = min( (Int)FOOT, onlinePlayColumnFoot() );
 	if (foot == s_roomsFoot)
 		return;
 	s_roomsFoot = foot;
 	homeStandOn( TRUE );
-	LobbyPlaceOnScreen( s_paneRooms, homeRect( LEFT, TouchUI_enabled() ? TOUCH_TOP : TOP, RIGHT, foot ) );
+	LobbyPlaceOnScreen( s_paneRooms, homeRect( LEFT, TOP, RIGHT, foot ) );
 	homeStandOn( FALSE );
 }
 
@@ -1420,7 +1399,7 @@ static void leaveLobby( UIStyle::OnlineTab to )
 /// the page's windows, in the home's look on the menu board
 static void initLobbyLook( void )
 {
-	enum { CREATE_TEXT = 24, TOUCH_CREATE_TEXT = 18 };
+	enum { CREATE_TEXT = 24 };
 	UIStyle::onlinePageInit( parent, "WOLCustomLobby.wnd", UIStyle::ONLINE_TAB_CUSTOM );
 	// the page's draw has the title and the head's power menu the way to the main menu
 	static const char *const headHas[] = { "StaticTextTitle", "ButtonBack" };
@@ -1431,7 +1410,7 @@ static void initLobbyLook( void )
 	panel->winSetDrawFunc( drawPage );
 	homeStandOn( TRUE );
 	homePlace( panel );
-	homeButton( buttonHost, FALSE, TouchUI_enabled() ? TOUCH_CREATE_TEXT : CREATE_TEXT );
+	homeButton( buttonHost, FALSE, CREATE_TEXT );
 	homeStandOn( FALSE );
 	GadgetButtonSetText( buttonHost, UIStyle::capitals( buttonHost->winGetText() ) );
 	s_paneKinds = lobbyWindow( "PaneKinds" );
@@ -1455,16 +1434,8 @@ static void attachPlay( void )
 	page.leave = leaveLobby;
 	page.busy = hostingOrJoining;
 	// CREATE ROOM's place is LEAVE MATCH's (Tools/online_layout.py)
-	if (TouchUI_enabled())
-	{
-		page.chatAt( 60, 916, 888, 1028 );
-		page.leaveKeyAt( 904, 916, 1204, 1028 );
-	}
-	else
-	{
-		page.chatAt( 60, 980, 1100, 1028 );
-		page.leaveKeyAt( 1124, 948, 1444, 1028 );
-	}
+	page.chatAt( 60, 980, 1100, 1028 );
+	page.leaveKeyAt( 1124, 948, 1444, 1028 );
 	onlinePlayAttach( page );
 }
 

@@ -22,10 +22,8 @@ window owning edge scrolling) or the page scrolls under the wheel, taking the ro
 their top edges here.
 
     python optionsmenu_layout.py <OptionsMenuClassic.wnd in> <out>
-    python optionsmenu_layout.py touch <OptionsMenuClassic.wnd in> <OptionsMenuClassicTouch.wnd out>
 
-The second is the phone's screen (TOUCH below), made from the desktop's master; the window manager
-opens it in its place while TheGlobalData->m_touchControls is on.  The input is the tracked master (Shell.cpp opens OptionsMenuClassic.wnd), at 800x600 before package
+The input is the tracked master (Shell.cpp opens OptionsMenuClassic.wnd), at 800x600 before package
 8 and at 1920x1080 since; a layout still at 800x600 is first scaled to the 1920x1080 grid.  Running
 it on its own output changes nothing.  The retail OptionsMenu.wnd in WindowZH.big was the input of
 the tabbed layout before this one (git history of this file).
@@ -84,7 +82,7 @@ ACCEPT_KEY = (1560, 1860)
 
 
 class Geometry(object):
-    """Where the windows stand on the 1920x1080 board: the desktop's, or the phone's."""
+    """Where the windows stand on the 1920x1080 board."""
 
     def __init__(self, **values):
         self.__dict__.update(values)
@@ -95,67 +93,17 @@ DESKTOP = Geometry(
     ROWS_TOP=ROWS_TOP, SEARCH_BOX=SEARCH_BOX, SEARCH_STEPS=SEARCH_STEPS, ADVANCED_BUTTON=ADVANCED_BUTTON,
     RAIL_TOP=RAIL_TOP, RAIL_BOTTOM=RAIL_BOTTOM, RAIL_LEFT=RAIL_LEFT, RAIL_RIGHT=RAIL_RIGHT, TAB_HEIGHT=TAB_HEIGHT, TAB_PITCH=TAB_PITCH,
     LOOK_TOP=LOOK_TOP, LOOK_BOTTOM=LOOK_BOTTOM, LOOK_BOXES=LOOK_BOXES, QUALITY_SLIDER=QUALITY_SLIDER,
-    ROWS_LEFT=ROWS_LEFT, ROWS_RIGHT=ROWS_RIGHT, PAGE_RIGHT=ROWS_RIGHT, LABEL_LEFT=LABEL_LEFT, LABEL_RIGHT=LABEL_RIGHT,
+    ROWS_LEFT=ROWS_LEFT, ROWS_RIGHT=ROWS_RIGHT, LABEL_LEFT=LABEL_LEFT, LABEL_RIGHT=LABEL_RIGHT,
     CONTROL_LEFT=CONTROL_LEFT, CONTROL_RIGHT=CONTROL_RIGHT, SLIDER_LEFT=SLIDER_LEFT, SLIDER_RIGHT=SLIDER_RIGHT,
-    READOUT_LEFT=READOUT_LEFT, READOUT_UNDER_LABEL=False, ROW_HEIGHT=ROW_HEIGHT, HEAD_HEIGHT=HEAD_HEIGHT, GROUP_GAP=GROUP_GAP,
+    READOUT_LEFT=READOUT_LEFT, ROW_HEIGHT=ROW_HEIGHT, HEAD_HEIGHT=HEAD_HEIGHT, GROUP_GAP=GROUP_GAP,
     BUTTON_ROW_HEIGHT=BUTTON_ROW_HEIGHT, FADER_MIN=FADER_MIN, PANE=PANE,
     # the two columns of check boxes in Notifications
     HALF_LEFTS=(388, 864), HALF_WIDTH=468, HALF_HEIGHT=32,
     # a combo or an entry, a slider and the test's key inside their row; the test key's width
     CONTROL_INSET=4, SLIDER_INSET=8, BUTTON_INSET=4, BUTTON_WIDTH=160,
-    # the air the last fader leaves before the column's right edge, where a long page's track runs
-    FADER_END_AIR=0,
     DEFAULTS=(DEFAULTS_KEY[0], KEYS_TOP, DEFAULTS_KEY[1], KEYS_BOTTOM),
     BACK=(BACK_KEY[0], KEYS_TOP, BACK_KEY[1], KEYS_BOTTOM),
-    ACCEPT=(ACCEPT_KEY[0], KEYS_TOP, ACCEPT_KEY[1], KEYS_BOTTOM),
-    HIDDEN_TABS=())
-
-# The phone's screen (docs/plans/ANDROID-TOUCH-MENUS.md in the wrapper), OptionsMenuClassicTouch.wnd,
-# which the window manager opens in place of the desktop's while TheGlobalData->m_touchControls is on.
-# The same windows and names on the same 1920x1080 board, so the code's board rects serve both; sized in
-# dp, the screen's height over 460.8, 2.34 board pixels: a target 48 dp (112), a list row 56 (131), a gap
-# 8 (19), a primary key 64 by 200 (150 by 469).  The BACK key at the top left with the title beside it
-# and Defaults at the top right, the rail of tabs under BACK down to the foot (Hotkeys is no phone's
-# page), Look and Quality in the foot between the rail and Accept, which stands at the bottom right under
-# the right thumb.  Everything stands inside the 36 dp (84 px) side inset of a 1920 wide screen, the
-# camera hole's and the Back swipe's: the panel's edge on it, the windows 28 inside.  OptionsMenu.cpp
-# holds the same numbers (TOUCH_* and lookUseTouchGeometry).
-TOUCH_TARGET = 112                  # 48 dp
-TOUCH_ROW = 131                     # 56 dp
-TOUCH_GAP = 19                      # 8 dp
-# Seven tabs share the rail from the body's top to the keys' foot (152 to 1056), 131 a tab: each 116
-# tall, past 48 dp (112.5) whatever a box's edge takes, with 15 between.
-TOUCH_TAB, TOUCH_TAB_PITCH = 116, 131
-TOUCH_KEYS_TOP, TOUCH_KEYS_BOTTOM = 906, 1056   # 64 dp
-TOUCH_LEFT, TOUCH_RIGHT = 112, 1808             # the 84 px inset and 28 of air, both sides
-TOUCH_FADER_MIN = 400               # a 48 dp cap with room to travel; OptionsMenu.cpp's TOUCH_FADER_MIN
-#
-# The control column starts at 768, not the desktop's proportion: a combo 382 wide keeps 269 for its words
-# beside the 113 square of its arrow, so an IP address or Stereo Speakers stands whole, and a slider runs
-# the column whole, its value drawn under its name (READOUT_UNDER_LABEL).  Look's boxes and the quality
-# track are 116 tall, 940 to 1056, so Look's caption and its RESTART badge stand clear between the foot's
-# rule (886, OptionsMenu.cpp) and them.  On a screen wider than the board OptionsMenu.cpp stretches
-# everything between the rail and the pane's right (optionsTouchX).
-#
-# A long page's scroll bar is a thumb's width (24 dp, 56) at 1112 to 1168, between the rows, which end at
-# 1096, and the pane; the page window reaches 1176 so the bar is its own and takes the finger (lookPageInput).
-TOUCH = Geometry(
-    PANEL=(84, 8, 1836, 1072), TITLE=(400, 16, 1000, 128), VERSION=(1000, 16, 1504, 128), RULE=(86, 140, 1834, 142),
-    BODY_TOP=152, BODY_BOTTOM=882, ROWS_TOP=280,
-    SEARCH_BOX=(424, 152, 940, 264), SEARCH_STEPS=(), ADVANCED_BUTTON=(956, 152, 1160, 264),
-    RAIL_TOP=152, RAIL_BOTTOM=TOUCH_KEYS_BOTTOM,
-    RAIL_LEFT=TOUCH_LEFT, RAIL_RIGHT=400, TAB_HEIGHT=TOUCH_TAB, TAB_PITCH=TOUCH_TAB_PITCH,
-    LOOK_TOP=940, LOOK_BOTTOM=1056, LOOK_BOXES=((424, 624), (640, 840)), QUALITY_SLIDER=(872, 940, 1307, 1056),
-    ROWS_LEFT=424, ROWS_RIGHT=1096, PAGE_RIGHT=1176, LABEL_LEFT=440, LABEL_RIGHT=760,
-    CONTROL_LEFT=768, CONTROL_RIGHT=1086, SLIDER_LEFT=772, SLIDER_RIGHT=1086,
-    READOUT_LEFT=1040, READOUT_UNDER_LABEL=True, ROW_HEIGHT=TOUCH_ROW, HEAD_HEIGHT=64, GROUP_GAP=TOUCH_GAP,
-    BUTTON_ROW_HEIGHT=TOUCH_ROW, FADER_MIN=TOUCH_FADER_MIN, PANE=(1184, 152, TOUCH_RIGHT, 882),
-    HALF_LEFTS=(424, 764), HALF_WIDTH=332, HALF_HEIGHT=TOUCH_TARGET,
-    CONTROL_INSET=9, SLIDER_INSET=9, BUTTON_INSET=9, BUTTON_WIDTH=240, FADER_END_AIR=24,
-    DEFAULTS=(1520, 16, TOUCH_RIGHT, 128),
-    BACK=(TOUCH_LEFT, 16, 376, 128),
-    ACCEPT=(1339, TOUCH_KEYS_TOP, TOUCH_RIGHT, TOUCH_KEYS_BOTTOM),
-    HIDDEN_TABS=("TabNew", "TabHotkeys"))
+    ACCEPT=(ACCEPT_KEY[0], KEYS_TOP, ACCEPT_KEY[1], KEYS_BOTTOM))
 
 # New's cards, one under the other: OptionsMenu.cpp's LookNews table says which settings they tell of, and
 # draws each from its key's rect out to the rows' right edge.
@@ -174,8 +122,6 @@ TABS = [
     ("PageInterface", "TabInterface", "GUI:OptionsTabInterface"),
     ("PageHotkeys",   "TabHotkeys",   "GUI:OptionsTabHotkeys"),
 ]
-# The rail's line under each tab's name is its group heads joined, which the code shortens (Frame
-# rate to FPS, GUI:OptionsHeadFrameRate_Short) and then drops the last of; it needs no key of its own.
 
 
 # A row, by kind:
@@ -330,7 +276,6 @@ GROUP_LAYOUT = [
         ("GUI:OptionsHeadCamera", [
             slider("ScrollSpeed", "ScrollSpeedLabel", "SliderScrollSpeed", "ValueScrollSpeed"),
             slider("ZoomSpeed", "LabelZoomSpeed", "SliderZoomSpeed", "ValueZoomSpeed"),
-            slider("TouchDragSpeed", "LabelTouchDragSpeed", "SliderTouchDragSpeed", "ValueTouchDragSpeed"),
             check("ZoomToCursor", "CheckZoomToCursor"),
             check("CameraShake", "CheckCameraShake"),
             check("ScreenFlashes", "CheckScreenFlashes"),
@@ -358,7 +303,6 @@ GROUP_LAYOUT = [
 
     ("PageInterface", [
         ("GUI:OptionsHeadBar", [
-            combo("TouchLayout", "LabelTouchLayout", "ComboBoxTouchLayout"),
             combo("HudLayout", "LabelHudLayout", "ComboBoxHudLayout"),
             check("GroupProduction", "CheckGroupProduction"),
             slider("MinimapSize", "LabelMinimapSize", "SliderMinimapSize", "ValueMinimapSize"),
@@ -393,7 +337,8 @@ RAIL_STEMS = ["Look", "Quality"]
 # foliage boxes when Foliage Quality took their place (2026-12-19).
 RETIRED_CONTROLS = ("CheckSnapCamera45", "CheckSnapBuild45", "CheckGroundFoliage", "CheckEnhancedGrass",
                     "CheckEnhancedTrees", "CheckLeafLightingMotion", "ListboxHotkeyCommands", "ListboxHotkeyButtons",
-                    "HotkeyNote")
+                    "HotkeyNote", "LabelTouchDragSpeed", "SliderTouchDragSpeed", "ValueTouchDragSpeed",
+                    "LabelTouchLayout", "ComboBoxTouchLayout")
 
 # Controls a merge, the rail, or the Quality preset took off the screen.  They stay, hidden, as the model
 # the code reads and writes: a catalog row keeps its widget and its Options.ini key, so nobody's choice
@@ -486,10 +431,6 @@ NEW_VIEWS = [
     ("CHECK", "CheckDisableAIContent", "GUI:DisableAIContent"),
     # the catalog's ScreenFlashes row, a map script's white flash drawn or not (issue 313, 2026-12-12)
     ("CHECK", "CheckScreenFlashes", "GUI:ScreenFlashes"),
-    # the catalog's TouchDragSpeed row, how fast two fingers drag the map (2026-12-05); shown under touch only
-    ("LABEL", "LabelTouchDragSpeed", "GUI:TouchDragSpeed"),
-    ("SLIDER", "SliderTouchDragSpeed", None),
-    ("VALUE", "ValueTouchDragSpeed", None),
     # the catalog's RenderScale row, the world drawn at a share of the screen (2026-12-20)
     ("LABEL", "LabelRenderScale", "GUI:RenderScale"),
     ("SLIDER", "SliderRenderScale", None),
@@ -524,12 +465,9 @@ NEW_VIEWS = [
     ("COMBO", "ComboBoxLowLatency", None),
     # the catalog's FrameGeneration row, a picture between every two drawn (2026-12-20)
     ("CHECK", "CheckFrameGeneration", "GUI:FrameGeneration"),
-    # the catalog's TouchLayout row, the phone's PC or Android match controls (2026-12-11); shown under touch only
     # the menus' map: Zero Hour's, the base game's or a mod's, filled by OptionsMenu.cpp (2026-12-21)
     ("LABEL", "LabelMenuBackground", "GUI:MenuBackground"),
     ("COMBO", "ComboBoxMenuBackground", None),
-    ("LABEL", "LabelTouchLayout", "GUI:TouchLayout"),
-    ("COMBO", "ComboBoxTouchLayout", None),
     # the catalog's TargetMarkers row, Reforged or Classic power markers (2026-12-07)
     ("LABEL", "LabelTargetMarkers", "GUI:TargetMarkers"),
     ("COMBO", "ComboBoxTargetMarkers", None),
@@ -613,7 +551,7 @@ SLIDER_RANGES = [("SliderAnisotropy", 0, 16), ("SliderDragTolerance", 2, 50),
                  ("SliderAmbientVolume", 0, 100), ("SliderAnnouncerVolume", 0, 100), ("SliderZoomSpeed", 25, 300),
                  ("SliderMenuTransitionSpeed", 25, 400), ("SliderMasterVolume", 0, 100),
                  ("SliderGraphicsQuality", 0, 10), ("SliderMinimapSize", 100, 200),
-                 ("SliderTouchDragSpeed", 50, 200), ("ParticleCapSlider", 100, 1000000),
+                 ("ParticleCapSlider", 100, 1000000),
                  ("SliderRenderScale", 50, 100), ("SliderSharpening", 0, 100), ("SliderSunSize", 5, 50),
                  ("SliderTracedLightResolution", 25, 100), ("SliderLightBounces", 0, 8)]
 
@@ -624,7 +562,7 @@ CODE_STRINGS = (
      "GUI:OptionsSearchPlaceholder", "GUI:OptionsSearchEmpty", "GUI:OptionsSearchAt", "GUI:OptionsAdvanced",
      "GUI:OptionsDiscardTitle", "GUI:OptionsDiscardMsg", "GUI:OptionsRestartTitle", "GUI:OptionsRestartMsg",
      "GUI:OptionsLook", "GUI:OptionsLookName", "GUI:OptionsLookClassic", "GUI:OptionsLookReforged",
-     "GUI:OptionsQuality", "GUI:OptionsQualityName", "GUI:OptionsLocked", "GUI:OptionsHeadFrameRate_Short",
+     "GUI:OptionsQuality", "GUI:OptionsQualityName", "GUI:OptionsLocked",
      "GUI:OptionsBadgeRestart", "GUI:OptionsBadgeNextMap", "GUI:OptionsLegendRestart",
      "GUI:OptionsLegendNextMap",
      "GUI:OptionsValueOn", "GUI:OptionsValueOff", "GUI:OptionsTestNotRun",
@@ -790,9 +728,9 @@ def build(layout, g=DESKTOP):
     def make_page(name):
         page = clone(page_template, _named(name))
         page.children = []
-        # the Hotkeys page stands over the pane's column and toolbar too; the phone never shows it
+        # the Hotkeys page stands over the pane's column and toolbar too
         top = g.BODY_TOP if name == "PageHotkeys" else g.ROWS_TOP
-        place(page, g.ROWS_LEFT, top, g.PAGE_RIGHT if name != "PageHotkeys" else PANE[2], g.BODY_BOTTOM)
+        place(page, g.ROWS_LEFT, top, g.ROWS_RIGHT if name != "PageHotkeys" else PANE[2], g.BODY_BOTTOM)
         page.set_prop("STATUS", "ENABLED+NOFOCUS+SEE_THRU")
         return page
 
@@ -840,7 +778,7 @@ def build(layout, g=DESKTOP):
             half_y = [y, y]
             faders = [row for row in rows if row[1] == "fader"]
             if faders:
-                width = (g.ROWS_RIGHT - g.FADER_END_AIR - g.ROWS_LEFT) // len(faders)
+                width = (g.ROWS_RIGHT - g.ROWS_LEFT) // len(faders)
                 for at, row in enumerate(faders):
                     stem, _kind, label, control, readout = row
                     fader = container(page_template, "Fader%s" % stem)
@@ -895,12 +833,7 @@ def build(layout, g=DESKTOP):
                         place(control, g.SLIDER_LEFT, y + g.SLIDER_INSET, g.SLIDER_RIGHT, y + height - g.SLIDER_INSET)
                         readout = take(names[2])
                         readout.put_prop("STATICTEXTDATA", "CENTERED: 0")
-                        if g.READOUT_UNDER_LABEL:
-                            # the phone's value stands under its name, the code drawing both
-                            place(label, g.LABEL_LEFT, y, g.LABEL_RIGHT, y + height // 2)
-                            place(readout, g.LABEL_LEFT, y + height // 2, g.LABEL_RIGHT, y + height)
-                        else:
-                            place(readout, g.READOUT_LEFT, y, g.CONTROL_RIGHT, y + height)
+                        place(readout, g.READOUT_LEFT, y, g.CONTROL_RIGHT, y + height)
                         box.children.append(control)
                         box.children.append(readout)
                     else:
@@ -944,7 +877,7 @@ def build(layout, g=DESKTOP):
         set_status(step, True)
         steps.append(step)
 
-    # the rail: the quality slider, Look's two boxes, the tabs (the phone's Look and Quality in the foot)
+    # the rail: the quality slider, Look's two boxes, the tabs
     quality = take("SliderGraphicsQuality")
     place(quality, *g.QUALITY_SLIDER)
     look = []
@@ -962,7 +895,7 @@ def build(layout, g=DESKTOP):
     if waiting:
         raise KeyError("given no place: %s" % ", ".join(sorted(waiting)))
 
-    # the frame, the title, the keys: under the foot rule, the phone's BACK at the top left
+    # the frame, the title, the keys: under the foot rule
     place(parent, *g.PANEL)
     place(old, *g.PANEL)
     place(layout.find("LabelTitle"), *g.TITLE)
@@ -982,18 +915,13 @@ def build(layout, g=DESKTOP):
     old.children.extend(steps)
     old.children.append(quality)
     old.children.extend(look)
-    shown_tabs = [name for _page, name, _text in TABS if name not in g.HIDDEN_TABS]
-    for _page, tab_name, text in TABS:
+    for index, (_page, tab_name, text) in enumerate(TABS):
         tab = clone(templates["BUTTON"], _named(tab_name))
         tab.children = []
         tab.put_prop("TEXT", '"%s"' % text)
         drop_prop(tab, "TOOLTIPTEXT")
-        # a page the screen leaves out keeps its tab, hidden over the first, for the code to find
-        hidden = tab_name in g.HIDDEN_TABS
-        top = g.RAIL_TOP + (0 if hidden else shown_tabs.index(tab_name) * g.TAB_PITCH)
+        top = g.RAIL_TOP + index * g.TAB_PITCH
         place(tab, g.RAIL_LEFT, top, g.RAIL_RIGHT, top + g.TAB_HEIGHT)
-        if hidden:
-            set_status(tab, True)
         old.children.append(tab)
     old.children.extend(pages)
     name, *rect = HOTKEY_GHOST
@@ -1071,10 +999,6 @@ OPTIONS_MENU = os.path.join(_CODE, "GameEngine", "Source", "GameClient", "GUI", 
 STRINGS = os.path.join(_CODE, "Data", "Patch.str")
 TURKISH = os.path.join(_CODE, "Data", "Turkish", "Generals.str")
 LAYOUT = os.path.join(_CODE, "Data", "Window", "Menus", "OptionsMenuClassic.wnd")
-TOUCH_LAYOUT = os.path.join(_CODE, "Data", "Window", "Menus", "OptionsMenuClassicTouch.wnd")
-LAYOUTS = [(LAYOUT, DESKTOP), (TOUCH_LAYOUT, TOUCH)]
-# what a finger takes on the phone's layout, held to TOUCH_TARGET by the selfcheck
-TOUCH_TARGET_TYPES = ("PUSHBUTTON", "CHECKBOX", "COMBOBOX", "HORZSLIDER", "ENTRYFIELD", "RADIOBUTTON")
 INCLUDE = os.path.join(_CODE, "GameEngine", "Include")
 
 _ROW = re.compile(
@@ -1215,15 +1139,14 @@ def selfcheck():
     stems = [row[0] for _page, groups in GROUP_LAYOUT for _h, rs in groups for row in rs] + RAIL_STEMS
     # the plan's 118, Ground Relief (2026-11-27), Income Sound, Income
     # Readout and Alternate Mouse (2026-11-28), Ally Cameras, Skip Intro and Skip Cutscenes (2026-11-29),
-    # No AI Content (2026-12-01), the touch controls' Map Drag Speed (2026-12-05) and Target Markers
-    # (2026-12-07), Announcer (2026-12-08), the phone's Touch Layout (2026-12-11), Screen Flashes
+    # No AI Content (2026-12-01), Target Markers (2026-12-07), Announcer (2026-12-08), Screen Flashes
     # (2026-12-12), Squad Builds (2026-12-12), Toxin Clouds back on the page (2026-12-18), 3D Grass,
     # Tree Canopy Lighting and Leaf Lighting (2026-12-18), less the two 45 degree snap boxes that Ctrl
     # replaced (GitHub #292, #300), the four foliage boxes as one Foliage Quality (2026-12-19) and
     # Render Scale, Upscaler, Sharpening, Sun Size and Graphics API (2026-12-20), Menu Map (2026-12-21), and
     # the nineteen Notifications boxes (2026-12-22), Evacuate (2026-12-23)
-    if len(stems) != 147:
-        problems.append("%d settings on the screen, expected 147" % len(stems))
+    if len(stems) != 145:
+        problems.append("%d settings on the screen, expected 145" % len(stems))
     for stem in stems:
         for table, language in ((keys, "Patch.str"), (turkish, "Turkish/Generals.str")):
             if "OPTIONTIP:%s" % stem not in table:
@@ -1256,40 +1179,22 @@ def selfcheck():
         if len(values) != steps:
             problems.append("quality row %s has %d values for %d steps" % (control, len(values), steps))
 
-    # the desktop's layout and the phone's, both read by the same code
-    for path, geometry in LAYOUTS:
-        problems.extend(check_layout(path, geometry, rows, quality))
+    problems.extend(check_layout(LAYOUT, DESKTOP, rows, quality))
 
     for problem in problems:
         print("optionsmenu: %s" % problem)
     if problems:
         return 1
     print("optionsmenu: %d catalog rows and %d settings agree with %s, Patch.str and the Turkish table"
-          % (len(rows), len(stems), " and ".join(os.path.basename(path) for path, _g in LAYOUTS)))
+          % (len(rows), len(stems), os.path.basename(LAYOUT)))
     return 0
-
-
-def touch_targets(window, hidden=False):
-    """Visible controls on the phone's layout smaller than its 48 dp target, the Hotkeys page aside."""
-    found = []
-    hidden = hidden or "HIDDEN" in (window.prop("STATUS") or "") or short(window) == "PageHotkeys"
-    kind = re.sub(r"^\s*WINDOWTYPE\s*=\s*|;\s*$", "", window.prop("WINDOWTYPE") or "")
-    if not hidden and kind in TOUCH_TARGET_TYPES:
-        left, top, right, bottom = window.rect[:4]
-        if bottom - top < TOUCH_TARGET or right - left < TOUCH_TARGET:
-            found.append("%s is %dx%d, under the phone's %d px target" % (short(window), right - left, bottom - top,
-                                                                          TOUCH_TARGET))
-    for child in window.children:
-        found.extend(touch_targets(child, hidden))
-    return found
 
 
 def check_layout(path, g, rows, quality):
     problems = []
     name_of = os.path.basename(path)
     if not os.path.exists(path):
-        return ["%s is missing; python optionsmenu_layout.py%s %s %s" % (
-            name_of, " touch" if g is TOUCH else "", os.path.basename(LAYOUT), name_of)]
+        return ["%s is missing" % name_of]
     layout = wndlayout.load(path)
     controls = set(short(node) for node in layout.root.walk())
     for row in rows:
@@ -1341,16 +1246,12 @@ def check_layout(path, g, rows, quality):
         control = layout.find(tab)
         if control is None or control.rect[0] < g.RAIL_LEFT or control.rect[2] > g.RAIL_RIGHT:
             problems.append("%s: %s is not in the rail" % (name_of, tab))
-        # the desktop's tree ends over Look and Quality; the phone's rail runs down beside the foot
         elif "HIDDEN" not in (control.prop("STATUS") or "") and \
                 (control.rect[1] < g.RAIL_TOP or control.rect[3] > g.RAIL_BOTTOM):
             problems.append("%s: %s runs %d to %d, out of the rail's %d to %d"
                             % (name_of, tab, control.rect[1], control.rect[3], g.RAIL_TOP, g.RAIL_BOTTOM))
-    # the phone's: every control a finger takes at least 48 dp both ways
-    if g is TOUCH:
-        problems.extend("%s: %s" % (name_of, found) for found in touch_targets(layout.root))
 
-    # the script reproduces the tracked file from the desktop's master
+    # the script reproduces the tracked file from itself
     with open(path, "rb") as fp:
         tracked = fp.read().decode("latin-1").replace("\r\n", "\n")
     again = build(wndlayout.load(LAYOUT), g).text().replace("\r\n", "\n")
@@ -1362,15 +1263,11 @@ def check_layout(path, g, rows, quality):
 def main(argv):
     if len(argv) == 2 and argv[1] == "selfcheck":
         return selfcheck()
-    geometry = DESKTOP
-    if len(argv) == 4 and argv[1] == "touch":
-        geometry = TOUCH
-        argv = argv[1:]
     if len(argv) != 3:
         print(__doc__)
         return 2
     layout = wndlayout.load(argv[1])
-    result = build(layout, geometry).text().replace("\r\n", "\n").encode("latin-1")
+    result = build(layout, DESKTOP).text().replace("\r\n", "\n").encode("latin-1")
     with open(argv[2], "wb") as output:
         output.write(result)
     print("%s: %d windows" % (argv[2], sum(1 for _ in layout.root.walk())))

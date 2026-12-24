@@ -28,6 +28,11 @@ whose printf directives differ from the English one's.  That last one is not cos
 that reaches UnicodeString::format with a directive missing, added or moved reads the wrong
 argument, and Turkish writes a percentage as "%10", which is a directive.
 
+    python gametext.py drop <label> ...
+
+takes labels nothing fetches any more out of Patch.str and every translation, whole entries and
+nothing else.  A label Patch.str does not have stops it before anything is written.
+
     python gametext.py labels [--language Turkish ...] [--inventory <folder>]
 
 measures every label, a string drawn on a control that does not grow (layout buttons, check boxes,
@@ -309,10 +314,10 @@ RETIRED_LAYOUTS = {
     "menus/wolquickmatchmenu.wnd": "Quick Match is OnlinePlay.cpp's side bar",
     "menus/gamespygameoptionsmenu.wnd": "an online room is RoomPanel.cpp's side bar",
     "menus/wolmapselectmenu.wnd": "its map is picked on RoomPanel.cpp's map page",
-    "menus/langameoptionsmenu.wnd": "a LAN room is RoomPanel.cpp's side bar, the phone's is LanGameOptionsMenuTouch.wnd",
-    "menus/lanmapselectmenu.wnd": "only the phone's room opens one, LanMapSelectMenuTouch.wnd",
-    "menus/skirmishmapselectmenu.wnd": "only the phone's room opens one, SkirmishMapSelectMenuTouch.wnd",
-    "menus/replaymenu.wnd": "replays are a shelf of SoloSaved.cpp's page, the phone's list is ReplayMenuTouch.wnd",
+    "menus/langameoptionsmenu.wnd": "a LAN room is RoomPanel.cpp's side bar",
+    "menus/lanmapselectmenu.wnd": "a LAN room's map is picked on RoomPanel.cpp's map page",
+    "menus/skirmishmapselectmenu.wnd": "a skirmish's map is picked on RoomPanel.cpp's map page",
+    "menus/replaymenu.wnd": "replays are a shelf of SoloSaved.cpp's page",
 }
 LABEL_CONTROLS = ("PUSHBUTTON", "CHECKBOX", "RADIOBUTTON", "COMBOBOX")
 SETTINGS_LAYOUTS = ("menus/optionsmenuclassic.wnd",)
@@ -714,6 +719,46 @@ def merge(arguments):
     return 0
 
 
+def without_labels(raw, doomed):
+    """(the .str's bytes without the entries of doomed, a set of lower-case labels, and which of them it held).
+    Every byte that stays is the one that was there: the line endings, the comments, the order."""
+    kept = []
+    found = set()
+    lines = raw.splitlines(keepends=True)
+    index = 0
+    while index < len(lines):
+        label = lines[index].strip().decode("utf-8", errors="replace").lower()
+        if label not in doomed:
+            kept.append(lines[index])
+            index += 1
+            continue
+        found.add(label)
+        while lines[index].strip().upper() != b"END":
+            index += 1
+        index += 1
+        if index < len(lines) and not lines[index].strip():
+            index += 1
+    return b"".join(kept), found
+
+
+def drop(arguments):
+    doomed = {label.lower() for label in arguments.labels}
+    with open(PATCH_STRINGS, "rb") as source:
+        _patch, known = without_labels(source.read(), doomed)
+    unknown = sorted(doomed - known)
+    if unknown:
+        print("drop: Patch.str has no %s; nothing was written" % ", ".join(unknown))
+        return 1
+    for path in [PATCH_STRINGS] + [master for _language, master in MASTERS]:
+        with open(path, "rb") as source:
+            raw = source.read()
+        rest, found = without_labels(raw, doomed)
+        with open(path, "wb") as out:
+            out.write(rest)
+        print("%s: %d of %d labels dropped" % (os.path.relpath(path, _CODE), len(found), len(doomed)))
+    return 0
+
+
 def report(name, translated, english):
     problems = check_translation(translated, english)
     for problem in problems:
@@ -748,6 +793,11 @@ def selfcheck(_arguments):
         write_str(path, sample, MASTER_HEADER)
         if parse_str(path) != sample:
             problems.append("a written .str does not read back: %r" % parse_str(path))
+
+    before = b'// kept\r\nGUI:A\r\n"END it"\r\nEND\r\n\r\nGUI:B\r\n"two"\r\nEND\r\n\r\nGUI:C\r\n"three"\r\nEND\r\n'
+    after = b'// kept\r\nGUI:A\r\n"END it"\r\nEND\r\n\r\nGUI:C\r\n"three"\r\nEND\r\n'
+    if without_labels(before, {"gui:b", "gui:none"}) != (after, {"gui:b"}):
+        problems.append("drop took more or less than the one entry it was asked for")
 
     english = [("GUI:Cost", "Cost: %d"), ("GUI:Share", "%d percent")]
     if not check_translation([("GUI:Share", "%10 hasar")], english):
@@ -808,6 +858,10 @@ def main(argv):
     check_command.add_argument("english", nargs="?")
     check_command.add_argument("--str", action="append", default=[])
     check_command.set_defaults(run=check)
+
+    drop_command = commands.add_parser("drop")
+    drop_command.add_argument("labels", nargs="+")
+    drop_command.set_defaults(run=drop)
 
     labels_command = commands.add_parser("labels")
     labels_command.add_argument("--language", action="append", default=[])

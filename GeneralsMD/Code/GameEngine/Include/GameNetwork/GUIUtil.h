@@ -56,8 +56,7 @@ void ShowUnderlyingGUIElements( Bool show, const char *layoutFilename, const cha
 void PopulatePlayerSlotComboBox(GameWindow *comboBox, Int color, Bool allowTakeover, Bool allowComputers = TRUE);
 void PopulateColorComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myGame, Bool isObserver = FALSE);
 void PopulatePlayerTemplateComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myGame, Bool allowObservers);
-void PopulateTeamComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myGame, Bool isObserver = FALSE,
-													Int numTeams = MAX_SLOTS/2, Int selectedPos = 0);
+void PopulateTeamComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myGame, Bool isObserver = FALSE);
 void PopulateStartingCashComboBox(GameWindow *comboBox, GameInfo *myGame);
 
 // The peace time rungs both network lobbies offer, from one list so they cannot drift apart.
@@ -452,9 +451,6 @@ void LobbyPlanRoom( const LobbySeatState seats[], Int count, Int scroll, Int hei
 /// row a seated row's height (an open seat says what it adds), at most mostShown and `seats`, no scroll.
 /// The Art of Defense room takes it too with its six seats: one team, no groups to sort by
 void ApocalypsePlanRoom( Int count, Int mostShown, LobbyRoomPlan &plan, Int seats = APOCALYPSE_SEATS );
-/// a plan whose every seat shows, in height pixels: each seat's row grown by the same amount, at most
-/// grow, and the list stood at the top, what is left under it.  A plan that scrolls is left as it is
-void LobbyGrowRoomPlan( LobbyRoomPlan &plan, Int height, Int grow );
 /// Every room has fewer rows than seats: the plan hands its binder the seats the window shows (seat 0
 /// first when shown), and the room points its rows at them and repaints them.  A Direct Strike skirmish
 /// room sets none and lists its six seats on their own rows.
@@ -530,50 +526,21 @@ void LobbyRoomUpdate( void );
 /// it took the message
 Bool LobbyRoomInput( UnsignedInt msg, UnsignedIntPtr mData1 );
 
-// The phone's room (GUIUtil.cpp, "The phone's room"): with the touch flag on and a room's Touch master
-// loaded, the room and its pickers draw through a lens from the 1920x1080 design onto a 2400x1080
-// touch board.  With it off these are UIStyle's boardRect, pxOn and menuFont.
-/// the lens is on: a touch room is up
-Bool LobbyRoomTouch( void );
-/// the lenses: the room's (seat rows 56 to 131), the map picker's over the seat column (its grid at one
-/// scale both ways) and the army picker's over the whole room
+// The 1920x1080 design on screen: the room and its pickers draw and place through these.
+/// the room's, the map picker's over the seat column and the army picker's over the whole room
 enum { LOBBY_LENS_ROOM, LOBBY_LENS_PICKER, LOBBY_LENS_PANEL };
-/// a 1080 design rectangle on screen, through that lens when the lens is on
+/// a 1080 design rectangle on screen
 IRegion2D LobbyLensRect( Int lens, Int left, Int top, Int right, Int bottom );
-/// a screen point back to the 1080 design through that lens
+/// a screen point back to the 1080 design
 void LobbyLensUnmap( Int lens, Int screenX, Int screenY, Int *x, Int *y );
-/// LobbyLensRect through the room's lens
+/// LobbyLensRect for the room
 IRegion2D LobbyRoomRect( Int left, Int top, Int right, Int bottom );
-/// a rectangle of the 2400x1080 touch board on screen, as the window loader fits a touch master
-IRegion2D LobbyTouchRect( Int left, Int top, Int right, Int bottom );
 /// a design length (a padding, a line) on screen
 Int LobbyRoomPx( Real at1080 );
-/// a touch board length on screen
-Int LobbyTouchPx( Int touchLength );
-/// a menu font at a 1080 size; the spec's dp sizes while the lens is on
+/// a menu font at a 1080 size
 GameFont *LobbyMenuFont( Int px1080, Bool bold = FALSE );
-/// UIStyle::menuHeader; with the lens on, the title from touchLeft on the touch board's top bar
-void LobbyMenuHeader( DisplayString *title, DisplayString *subtitle, Int touchLeft );
-
-// The touch room's seat sheet (the owner's 2026-12-04 decision): a seat's row shows its name, army and
-// colour; a tap on it opens a sheet over the whole safe area with the row's own boxes in it, so every
-// pick still goes through the room's handlers.  BACK, Escape or the phone's Back close it.
-/// the boxes a seat's sheet can hold, in the order it lays them out
-enum { LOBBY_SHEET_PLAYER, LOBBY_SHEET_PERSONA, LOBBY_SHEET_ARMY, LOBBY_SHEET_COLOUR, LOBBY_SHEET_TEAM,
-	LOBBY_SHEET_HANDICAP, LOBBY_SHEET_FIELDS };
-/// the room's mode, as far as a seat's boxes go: Apocalypse has no team, Art of Defense neither team nor
-/// handicap, Direct Strike no handicap
-enum { LOBBY_SEATS_CLASSIC, LOBBY_SEATS_APOCALYPSE, LOBBY_SEATS_AOD, LOBBY_SEATS_DIRECT_STRIKE };
-/// which boxes a seat's sheet holds, LOBBY_SHEET_* in order into fields; their count
-Int LobbySeatSheetFields( Bool seated, Bool persona, Int mode, Int fields[ LOBBY_SHEET_FIELDS ] );
-/// field index's label band and box in a sheet's body: two a line, band then box tall, gap between
-void LobbySeatSheetSpot( const IRegion2D &body, Int index, Int gap, Int band, Int box, IRegion2D *label, IRegion2D *field );
-/// the same for a sheet of count fields as it is drawn: an odd count's first field across the whole body,
-/// the lines spread evenly down the body's height (never closer than gap), so no sheet leaves an empty half
-void LobbySeatSheetPlace( const IRegion2D &body, Int index, Int count, Int gap, Int band, Int box, IRegion2D *label, IRegion2D *field );
-/// Escape or the phone's Back while a seat sheet is open: closes it on the key's release; TRUE when a
-/// sheet was open, so the room's own Escape (leaving the room) is not run
-Bool LobbySeatSheetEscape( Bool released );
+/// UIStyle::menuHeader
+void LobbyMenuHeader( DisplayString *title, DisplayString *subtitle, Int titleLeft );
 
 // The mode a host's room is for, the Create Game and Host buttons' question.  Set by the lobby that
 // asked, read by the room it opens: LAN spends it at room init, online keeps it while hosting

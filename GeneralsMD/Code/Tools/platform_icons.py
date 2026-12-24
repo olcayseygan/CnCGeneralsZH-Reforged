@@ -1,9 +1,9 @@
-"""The platform marks the lobbies draw before a player's name: Windows, Linux, macOS, Android.
+"""The platform marks the lobbies draw before a player's name: Windows, Linux, macOS.
 
-Four 64x64 cells in one 256x64 texture, drawn at the name's height (16 to 40 pixels): plain shapes of
+Three 64x64 cells in one 256x64 texture, drawn at the name's height (16 to 40 pixels): plain shapes of
 our own in white with a dark outline, so the game tints them to the line's ink (UIStyle::drawPlatform)
-and they read on the menu's dark blue.  A four-pane window, a penguin, an apple with a leaf and a bite,
-a robot's dome head with two antennae.  Each cell is drawn at 4x and box filtered down.
+and they read on the menu's dark blue.  A four-pane window, a penguin, an apple with a leaf and a bite.
+Each cell is drawn at 4x and box filtered down.
 
     python Tools/platform_icons.py [--sheet PNG]
         writes Data/Art/Textures/ReforgedPlatforms.tga and the ReforgedPlatforms.ini that maps the cells;
@@ -21,7 +21,8 @@ INI_PATH = os.path.join(HERE, "..", "Data", "INI", "MappedImages", "HandCreated"
 CELL = 64
 SS = 4
 BIG = CELL * SS
-NAMES = ["ReforgedPlatformWindows", "ReforgedPlatformLinux", "ReforgedPlatformMac", "ReforgedPlatformAndroid"]
+SHEET_WIDTH = 256		# a power of two; the last cell is empty
+NAMES = ["ReforgedPlatformWindows", "ReforgedPlatformLinux", "ReforgedPlatformMac"]
 OUTLINE = (12, 18, 32, 255)
 INK = (255, 255, 255, 255)
 
@@ -69,16 +70,6 @@ def mac(d, cut):
     d.polygon(pts, fill=255)
 
 
-def android(d, cut):
-    d.pieslice(box(6, 24, 58, 76), 180, 360, fill=255)		# the dome, its flat side down at 50
-    d.line([(b(21), b(30)), (b(14), b(15))], fill=255, width=round(b(3.4)))
-    d.line([(b(43), b(30)), (b(50), b(15))], fill=255, width=round(b(3.4)))
-    d.ellipse(circle(14, 15, 1.7), fill=255)
-    d.ellipse(circle(50, 15, 1.7), fill=255)
-    cut.ellipse(circle(21, 40, 3.4), fill=255)		# eyes
-    cut.ellipse(circle(43, 40, 3.4), fill=255)
-
-
 def cell(draw_fn):
     shape = Image.new("L", (BIG, BIG), 0)
     holes = Image.new("L", (BIG, BIG), 0)
@@ -96,14 +87,14 @@ def shrink(img, size):
 
 
 def texture():
-    tex = Image.new("RGBA", (CELL * len(NAMES), CELL), (0, 0, 0, 0))
-    for i, fn in enumerate((windows, linux, mac, android)):
+    tex = Image.new("RGBA", (SHEET_WIDTH, CELL), (0, 0, 0, 0))
+    for i, fn in enumerate((windows, linux, mac)):
         tex.paste(shrink(cell(fn), CELL), (i * CELL, 0))
     return tex
 
 
 def ini_text(width):
-    blocks = ["""; The platform marks drawn before a player's name in the lobbies: Windows, Linux, macOS, Android.
+    blocks = ["""; The platform marks drawn before a player's name in the lobbies: Windows, Linux, macOS.
 ; Written by Tools/platform_icons.py with Art/Textures/ReforgedPlatforms.tga; do not edit by hand.  Mapped
 ; images are not in the multiplayer INI checksum, and the texture is kept out of it in CMakeLists.txt.
 """]
@@ -139,7 +130,7 @@ def contact_sheet(tex, path):
 
 
 def check(tex):
-    assert tex.size == (CELL * len(NAMES), CELL)
+    assert tex.size == (SHEET_WIDTH, CELL)
     for i in range(len(NAMES)):
         a = tex.crop((i * CELL, 0, (i + 1) * CELL, CELL)).getchannel("A")
         assert a.getpixel((0, 0)) == 0, NAMES[i]

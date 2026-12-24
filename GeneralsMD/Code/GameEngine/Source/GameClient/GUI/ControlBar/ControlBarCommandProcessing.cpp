@@ -229,8 +229,7 @@ CBCommandStatus ControlBar::processCommandTransitionUI( GameWindow *control, Gad
 //-------------------------------------------------------------------------------------------------
 /** A structure button pressed for `builder`: refused with the bar's message when the money, the
 	* queue or the cap says no, else the structure goes on the cursor with `source` (the builder's own
-	* drawable when NULL) as the one placing it.  The bar's GUI_COMMAND_DOZER_CONSTRUCT and the
-	* touch controls' structure keys both come here. */
+	* drawable when NULL) as the one placing it.  The bar's GUI_COMMAND_DOZER_CONSTRUCT comes here. */
 //-------------------------------------------------------------------------------------------------
 void ControlBar::startStructurePlacement( const CommandButton *button, Object *builder, Drawable *source )
 {

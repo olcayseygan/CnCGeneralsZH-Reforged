@@ -19,7 +19,7 @@
 // FILE: LanRoom.h ////////////////////////////////////////////////////////////////////////////////
 //
 // The LAN room the player hosts or sits in (TheLAN->GetMyGame()), without a screen: the page of the offline shell
-// (SoloLan.cpp), the phone's own room (LanGameOptionsMenu.cpp) and -control's lan verbs all work it through here.
+// (SoloLan.cpp) and -control's lan verbs both work it through here.
 //
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 

@@ -20,7 +20,7 @@
 // renderer that draws one character at a time (GitHub #321). Arabic letters change shape with their
 // neighbours and the line reads right to left; GDI's per-character ExtTextOutW and the FreeType rasteriser
 // do neither, so a typed word came out as isolated letters in the wrong order. Each letter is swapped for
-// its joined form from the Unicode presentation forms, which Arial and the phone's Arabic font both carry,
+// its joined form from the Unicode presentation forms, which Arial carries,
 // lam and alef become their ligature, and a line holding Arabic is laid out right to left with Latin words
 // and numbers kept left to right inside it.
 //

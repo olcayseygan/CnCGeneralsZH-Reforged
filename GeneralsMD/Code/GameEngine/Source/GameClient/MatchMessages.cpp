@@ -35,7 +35,6 @@
 #include "GameClient/InGameUI.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/PlayerColorScheme.h"
-#include "GameClient/TouchControls.h"
 #include "GameClient/UIStyle.h"
 #include "GameClient/View.h"
 #include "GameLogic/GameLogic.h"
@@ -166,7 +165,7 @@ namespace
 //-------------------------------------------------------------------------------------------------
 Bool MatchMessages_on( void )
 {
-	return TheGlobalData->m_hudLayout != HUD_LAYOUT_RETAIL && !TheGlobalData->m_headless && !TouchControls_enabled();
+	return TheGlobalData->m_hudLayout != HUD_LAYOUT_RETAIL && !TheGlobalData->m_headless;
 }
 
 // Text and pieces --------------------------------------------------------------------------------

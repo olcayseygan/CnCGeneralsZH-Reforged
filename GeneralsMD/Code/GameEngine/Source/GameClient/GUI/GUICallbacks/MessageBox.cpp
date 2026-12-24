@@ -60,7 +60,6 @@
 #include "GameClient/DisplayStringManager.h"
 #include "GameClient/GameText.h"
 #include "GameClient/UIStyle.h"
-#include "GameClient/TouchBox.h"
 
 //-------------------------------------------------------------------------------------------------
 // The menu language's question box (docs/plans/MENU-REDESIGN.md, package 2; the boxes README's
@@ -79,26 +78,7 @@ struct QuestionBox
 	GameWindow *enterKey;
 	Bool escapeDown;		///< a key acts on its release only when the box saw it go down too, so the
 	Bool enterDown;			///< Enter that opened a box from a text entry does not answer it at once
-	Bool rowKeys;				///< touch: the sheet has a key row (its keys are the box's only exits)
-	Int first;					///< touch: the first body line the sheet shows
 };
-
-/// touch: the message's type, large, and its line's height
-static const Real SHEET_TEXT_DP = TOUCH_TEXT_TITLE_DP;
-static const Real SHEET_LINE_DP = 36.0f;
-/// touch: the message wraps to this share of the body's width, a measure the eye can take in
-static const Int SHEET_MEASURE_PERCENT = 80;
-
-static GameFont *sheetFont( void )
-{
-	return TouchUI_font( SHEET_TEXT_DP, FALSE );
-}
-
-/// touch: the body lines the sheet shows at once
-static Int sheetLines( const TouchBox::Sheet &s )
-{
-	return max( 1, ( s.body.hi.y - s.body.lo.y ) / TouchBox::dp( SHEET_LINE_DP ) );
-}
 
 static Int measureLine( const UnicodeString &text, void *context )
 {
@@ -123,23 +103,6 @@ static void menuBoxDraw( GameWindow *window, WinInstanceData * )
 	r.hi.x = r.lo.x + w;
 	r.hi.y = r.lo.y + h;
 
-	if( TouchUI_enabled() )
-	{
-		// touch: the sheet over the safe area with no BACK (its keys are the exits; Escape, the phone's
-		// Back, still cancels), the message large and centred in the body, no key hint (a phone has no
-		// Escape or Enter); a message longer than the body scrolls from its first shown line
-		const TouchBox::Sheet s = TouchBox::sheet( box->rowKeys );
-		TouchBox::drawSheetNoBack( s, box->title, FALSE );
-		GameFont *font = sheetFont();
-		const Int lineH = TouchBox::dp( SHEET_LINE_DP );
-		const Int shown = min( sheetLines( s ), (Int)box->lines.size() - box->first );
-		const Int top = ( s.body.lo.y + s.body.hi.y - shown * lineH ) / 2;
-		const Int middle = ( s.body.lo.x + s.body.hi.x ) / 2;
-		for( Int each = 0; each < shown; each++ )
-			MenuBox::words( box->lines[ box->first + each ], font, middle, top + lineH * each + lineH / 2, UIStyle::INK,
-				MenuBox::CENTRE );
-		return;
-	}
 	UIStyle::boxShell( r, box->title, FALSE );
 	const Int x = r.lo.x + UIStyle::px( (Real)UIStyle::BOX_PAD );
 	GameFont *body = UIStyle::menuFont( UIStyle::MENU_TEXT_BODY );
@@ -200,19 +163,6 @@ static GameWindow *menuBoxParent( GameWindow *root )
 /// Escape and Enter, on the root: a key's release presses its key, when the box saw it go down
 static WindowMsgHandledType menuBoxInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
 {
-	// touch: a drag (the window manager's wheel) or the wheel steps the body's lines
-	if( TouchUI_enabled() && msg != GWM_CHAR )
-	{
-		if( msg != GWM_WHEEL_UP && msg != GWM_WHEEL_DOWN )
-			return MSG_IGNORED;
-		GameWindow *parent = menuBoxParent( window );
-		QuestionBox *box = parent ? (QuestionBox *)parent->winGetUserData() : NULL;
-		if( box == NULL )
-			return MSG_IGNORED;
-		const TouchBox::Sheet s = TouchBox::sheet( box->rowKeys );
-		box->first = TouchBox::scrolled( box->first, msg == GWM_WHEEL_DOWN ? 1 : -1, (Int)box->lines.size(), sheetLines( s ) );
-		return MSG_HANDLED;
-	}
 	if( msg != GWM_CHAR )
 		return MSG_IGNORED;
 	const UnsignedByte key = (UnsignedByte)mData1;
@@ -282,37 +232,24 @@ void MessageBoxDress( GameWindow *root, Bool quitLayout, UnsignedShort buttonFla
 			child->winHide( TRUE );
 	}
 
-	const Bool touch = TouchUI_enabled();
-	// touch: the sheet over the whole safe area with no BACK; every key the box has, Cancel too, stands
-	// in its key row, the box's only exits
-	Bool rowKeys = FALSE;
-	for( Int each = 0; each < 4; each++ )
-		rowKeys = rowKeys || ( keyOf[ each ] && BitTest( buttonFlags, KEY_FLAGS[ each ] ) );
-	const TouchBox::Sheet sheet = touch ? TouchBox::sheet( rowKeys ) : TouchBox::Sheet();
-
 	QuestionBox *box = NEW QuestionBox;
 	box->escapeDown = box->enterDown = FALSE;
-	box->rowKeys = rowKeys;
-	box->first = 0;
 	box->title = TheDisplayStringManager->newDisplayString();
-	box->title->setText( touch ? UIStyle::fitText( UIStyle::capitals( title ), TouchUI_font( TOUCH_TEXT_TITLE_DP, TRUE ),
-		sheet.title.hi.x - sheet.body.lo.x ) : UIStyle::capitals( title ) );
+	box->title->setText( UIStyle::capitals( title ) );
 	box->hint = TheDisplayStringManager->newDisplayString();
 	box->hint->setText( TheGameText->fetch( hintKey( buttonFlags, lit ) ) );
 
-	// the body, wrapped to the box's inside in body type; touch wraps the large type to most of the
-	// sheet's body and keeps every line, the sheet scrolls them
+	// the body, wrapped to the box's inside in body type
 	std::vector< UnicodeString > words;
 	DisplayString *scratch = TheDisplayStringManager->newDisplayString();
-	scratch->setFont( touch ? sheetFont() : UIStyle::menuFont( UIStyle::MENU_TEXT_BODY ) );
-	UIStyle::wrapLines( body, touch ? ( sheet.body.hi.x - sheet.body.lo.x ) * SHEET_MEASURE_PERCENT / 100
-		: UIStyle::px( (Real)( UIStyle::BOX_QUESTION - 2 * UIStyle::BOX_PAD ) ), measureLine, scratch, words );
+	scratch->setFont( UIStyle::menuFont( UIStyle::MENU_TEXT_BODY ) );
+	UIStyle::wrapLines( body, UIStyle::px( (Real)( UIStyle::BOX_QUESTION - 2 * UIStyle::BOX_PAD ) ), measureLine, scratch, words );
 	TheDisplayStringManager->freeDisplayString( scratch );
 	while( !words.empty() && words.back().isEmpty() )
 		words.pop_back();
 	if( words.empty() )
 		words.push_back( UnicodeString::TheEmptyString );
-	if( !touch && (Int)words.size() > UIStyle::questionBoxMaxLines() )
+	if( (Int)words.size() > UIStyle::questionBoxMaxLines() )
 		words.resize( UIStyle::questionBoxMaxLines() );
 	for( size_t each = 0; each < words.size(); each++ )
 	{
@@ -323,7 +260,7 @@ void MessageBoxDress( GameWindow *root, Bool quitLayout, UnsignedShort buttonFla
 
 	// the box on the board, as tall as its lines
 	const IRegion2D at1080 = UIStyle::boxRect1080( UIStyle::BOX_QUESTION, UIStyle::questionBoxHeight( (Int)words.size() ), FALSE );
-	const IRegion2D onScreen = touch ? sheet.whole : UIStyle::boardRect( at1080.lo.x, at1080.lo.y, at1080.hi.x, at1080.hi.y );
+	const IRegion2D onScreen = UIStyle::boardRect( at1080.lo.x, at1080.lo.y, at1080.hi.x, at1080.hi.y );
 	Int rootX, rootY;
 	root->winGetScreenPosition( &rootX, &rootY );
 	parent->winSetPosition( onScreen.lo.x - rootX, onScreen.lo.y - rootY );
@@ -344,7 +281,7 @@ void MessageBoxDress( GameWindow *root, Bool quitLayout, UnsignedShort buttonFla
 			continue;
 		}
 		const IRegion2D k = UIStyle::boxKeyRect1080( at1080, slot );
-		const IRegion2D ks = touch ? TouchBox::sheetKey( sheet, slot ) : UIStyle::boardRect( k.lo.x, k.lo.y, k.hi.x, k.hi.y );
+		const IRegion2D ks = UIStyle::boardRect( k.lo.x, k.lo.y, k.hi.x, k.hi.y );
 		slot++;
 		key->winSetPosition( ks.lo.x - onScreen.lo.x, ks.lo.y - onScreen.lo.y );
 		key->winSetSize( ks.hi.x - ks.lo.x, ks.hi.y - ks.lo.y );

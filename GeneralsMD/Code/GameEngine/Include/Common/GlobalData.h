@@ -456,9 +456,6 @@ public:
 	Bool m_groupProduction;				///< "GroupProduction": units built into a hotkey squad, the group panel's tray and TEAM's (GroupPanel.cpp, client only)
 	Int m_mouseStyle;							///< MOUSE_STYLE_CLASSIC or MOUSE_STYLE_REFORGED, set by -mouse only (client only, never GameLogic)
 	Bool isClassicMouse() const { return m_mouseStyle == MOUSE_STYLE_CLASSIC; }
-	Bool m_touchControls;					///< the phone UI (TouchUI.h): on Android, or -touch (client only)
-	Int m_touchLayout;						///< "TouchLayout": TOUCH_LAYOUT_ANDROID the twin thumbs, _PC the desktop bar and a finger as the mouse (OptionsCatalog.h, client only)
-	Bool m_touchLayoutFromCommandLine;		///< -touch pc|android named the layout, so the first-run question stays away (MainMenu.cpp)
 	/// EA's Alternate Mouse Setup for the mouse of this run: each mouse keeps its own box, so Classic's
 	/// default (off, the left orders, as 1.04 shipped) and Reforged's (on, the right orders) never move
 	/// each other
@@ -554,7 +551,6 @@ public:
 	Bool m_buildPlacementShadows;		///< whether that structure casts a shadow while it rides the cursor
 	Bool m_zoomToCursor;				///< the mouse wheel zooms toward whatever the cursor is over
 	Int m_zoomSpeed;					///< "ZoomSpeed" in Options.ini: percent of the height one wheel notch moves the camera; 100 is the game's own
-	Int m_touchDragSpeed;			///< "TouchDragSpeed" in Options.ini: percent of the fingers' way two fingers on the map slide the camera; 100 keeps the ground under them (client only)
 	Bool m_isometricCamera;				///< the tactical view from far off down a narrow cone, near enough orthographic
 	Bool m_cameraShake;						///< "CameraShake": blasts and scripts may shake the view (client only)
 	Bool m_screenFlashes;					///< "ScreenFlashes": a map script may flash the screen white, its lightning (client only)

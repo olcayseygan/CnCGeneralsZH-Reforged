@@ -65,8 +65,6 @@
 #include "GameClient/GameText.h"
 #include "GameClient/ParticleSys.h"
 #include "GameClient/GUICallbacks.h"
-#include "GameClient/TouchControls.h"
-#include "GameClient/TouchUI.h"
 #include "GameClient/KeyDefs.h"
 #include "GameClient/ObserverCamera.h"
 #include "GameClient/Shell.h"
@@ -3776,13 +3774,6 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 			// menu only comes up on a press with nothing pending.
 			//
 			Bool cancelledSomething = FALSE;
-
-			// a phone's Back on the Tab screen or the Communicator closes that sheet, not the match
-			if( TouchUI_enabled() && Diplomacy_isShown() )
-			{
-				HideDiplomacy();
-				cancelledSomething = TRUE;
-			}
 
 			// the general's promotion screen closes on escape like every other overlay in the game
 			if( TheControlBar && TheControlBar->isPurchaseScienceVisible() )

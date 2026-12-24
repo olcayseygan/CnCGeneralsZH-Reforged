@@ -25,7 +25,6 @@
 
 #include "Common/OptionsCatalog.h"
 #include "Common/AudioAffect.h"
-#include "Common/CpuClusters.h"
 #include "Common/GameAudio.h"
 #include "Common/GameEngine.h"
 #include "Common/GameLOD.h"
@@ -68,7 +67,6 @@ OPTION_BOOL_ACCESSORS( m_snapBuildToNeighbour )
 OPTION_BOOL_ACCESSORS( m_nudgeBuildPlacement )
 OPTION_BOOL_ACCESSORS( m_zoomToCursor )
 OPTION_INT_ACCESSORS( m_zoomSpeed )
-OPTION_INT_ACCESSORS( m_touchDragSpeed )
 OPTION_INT_ACCESSORS( m_announcerVolume )	// ModeAnnouncer reads it as each line starts
 OPTION_BOOL_ACCESSORS( m_isometricCamera )
 OPTION_BOOL_ACCESSORS( m_cameraShake )
@@ -191,7 +189,6 @@ static void set_m_gridKeys( Int value )
 	TheWritableGlobalData->m_hotkeyScheme = hotkeySchemeFor( TheGlobalData->m_hudLayout, value != 0 );
 }
 OPTION_INT_ACCESSORS( m_hudWidth )
-OPTION_INT_ACCESSORS( m_touchLayout )
 OPTION_INT_ACCESSORS( m_playerColorScheme )
 OPTION_INT_ACCESSORS( m_textLanguage )
 OPTION_BOOL_ACCESSORS( m_showOrderLines )
@@ -306,12 +303,9 @@ unsigned msaaSamplesForLevel( Int level )
 }
 
 //-----------------------------------------------------------------------------
-static const Int TheFrameRateLimits[ FRAME_RATE_LIMIT_COUNT ] = { 0, 240, 144, 120, 60, 180, 165, 30 };
-// the combo box's order, entry to level: Off, 240, 180, 165, 144, 120, 60, and the phone's 30, which the
-// desktop box leaves off its end (clampOptionValue reads a stored 30 there as 60)
-static const Int TheFrameRateLimitEntries[ FRAME_RATE_LIMIT_COUNT ] = { 0, 1, 5, 6, 2, 3, 4, 7 };
-// the phone's box: 60 and 30
-static const Int ThePhoneFrameRateLimitEntries[] = { FRAME_RATE_LIMIT_60, FRAME_RATE_LIMIT_30 };
+static const Int TheFrameRateLimits[ FRAME_RATE_LIMIT_COUNT ] = { 0, 240, 144, 120, 60, 180, 165 };
+// the combo box's order, entry to level: Off, 240, 180, 165, 144, 120, 60
+static const Int TheFrameRateLimitEntries[ FRAME_RATE_LIMIT_COUNT ] = { 0, 1, 5, 6, 2, 3, 4 };
 
 Int frameRateLimitForLevel( Int level )
 {
@@ -331,11 +325,6 @@ static const Int *optionEntryOrder( const OptionDef& def, Int *count )
 {
 	if( strcmp( def.iniKey, "FrameRateLimit" ) == 0 )
 	{
-		if( TheGlobalData && TheGlobalData->m_touchControls )
-		{
-			*count = (Int)( sizeof( ThePhoneFrameRateLimitEntries ) / sizeof( ThePhoneFrameRateLimitEntries[ 0 ] ) );
-			return ThePhoneFrameRateLimitEntries;
-		}
 		*count = FRAME_RATE_LIMIT_COUNT;
 		return TheFrameRateLimitEntries;
 	}
@@ -557,13 +546,6 @@ const OptionDef TheOptionCatalog[] =
 	{ "ZoomSpeed",								OPT_WND( "SliderZoomSpeed" ), "GUI:ZoomSpeed",
 		OPTION_INT, APPLY_LIVE, 25, 300,
 		get_m_zoomSpeed, set_m_zoomSpeed },
-
-	// How far two fingers dragging the map slide the camera, in percent of their own way: 100 keeps the
-	// ground under them, 200 crosses the map twice as fast.  TouchControls' gesture reads it every frame;
-	// the row shows only under touch (OptionsMenu.cpp's hidePhoneRows).  Client only.  On Options > Controls.
-	{ "TouchDragSpeed",						OPT_WND( "SliderTouchDragSpeed" ), "GUI:TouchDragSpeed",
-		OPTION_INT, APPLY_LIVE, 50, 200,
-		get_m_touchDragSpeed, set_m_touchDragSpeed },
 
 	// The battlefield from far off down a narrow cone, so a unit is the same size wherever it
 	// stands on the screen.  The heading stays the player's.  On Options > Controls.
@@ -982,7 +964,7 @@ const OptionDef TheOptionCatalog[] =
 		get_m_gridKeys, set_m_gridKeys },
 
 	// Building into a squad (the owner's, 2026-12-12: off by default): the group panel's build tray for
-	// a squad picked by its number, Key Grid's squad deck and the phone's TEAM builds.  Off, a number
+	// a squad picked by its number and Key Grid's squad deck.  Off, a number
 	// key only selects and every unit comes out into no squad (GroupPanel_queueUnit).  Client only.
 	{ "GroupProduction",					OPT_WND( "CheckGroupProduction" ), "GUI:GroupProduction",
 		OPTION_BOOL, APPLY_LIVE, 0, 1,
@@ -993,13 +975,6 @@ const OptionDef TheOptionCatalog[] =
 	{ "HudWidth",									OPT_WND( "ComboBoxHudWidth" ), "GUI:HudWidth",
 		OPTION_ENUM, APPLY_SHELL_REBUILD, 0, HUD_WIDTH_COUNT - 1,
 		get_m_hudWidth, set_m_hudWidth },
-
-	// The phone's match controls: the twin thumbs or the desktop's Reforged bar with a finger as the
-	// mouse (TOUCH_LAYOUT_*).  Shown under touch only, where HudLayout and HudWidth are not; Accept
-	// builds the bar again, in a match too, and forcePhoneOptions puts PC's bar in force.  Client only.
-	{ "TouchLayout",							OPT_WND( "ComboBoxTouchLayout" ), "GUI:TouchLayout",
-		OPTION_ENUM, APPLY_SHELL_REBUILD, 0, TOUCH_LAYOUT_COUNT - 1,
-		get_m_touchLayout, set_m_touchLayout },
 
 	// Whose colour a player is drawn in.  Purely local: the match still agrees on the lobby's
 	// colours and this only changes what this screen puts on top of them, so two people in the same
@@ -1578,12 +1553,12 @@ Int clampOptionValue( const OptionDef& def, Int value )
 	if( value < def.lo )
 		return def.lo;
 	if( value > def.hi )
+	{
+		// a level past the box's rows (7 was once 30 a second) reads as its last row, 60
+		if( strcmp( def.iniKey, "FrameRateLimit" ) == 0 )
+			return FRAME_RATE_LIMIT_60;
 		value = def.hi;
-	// the phone's 30 is no row of the desktop's box: a file a phone wrote shows and caps at the box's
-	// last row, 60, so the box never opens on a blank entry
-	if( value >= FRAME_RATE_LIMIT_30 && !( TheGlobalData && TheGlobalData->m_touchControls )
-		&& strcmp( def.iniKey, "FrameRateLimit" ) == 0 )
-		return FRAME_RATE_LIMIT_60;
+	}
 	// 1 was the Red Alert style sidebar, gone on 2026-12-12: its player opens on the Reforged bar
 	if( value == HUD_LAYOUT_REMOVED_SIDEBAR && strcmp( def.iniKey, "HudLayout" ) == 0 )
 		return HUD_LAYOUT_CLASSIC;
@@ -1769,64 +1744,6 @@ OptionsFlowResult optionsFlow( OptionsFlowItem *items, Int count, const OptionsF
 			lastFoot = max( lastFoot, at + item.drawnHeight );
 		}
 	}
-	// the phone's: a head never stands alone on the foot with its first row past it.  Only a page that
-	// scrolls drops anything, and out.end is then the body's foot, so lastFoot needs no second look.
-	if( m.headWithRow )
-		for( Int i = 0; i < count; ++i )
-		{
-			if( items[ i ].kind != OPTIONS_FLOW_HEAD || items[ i ].top < 0 )
-				continue;
-			for( Int j = i + 1; j < count && items[ j ].kind != OPTIONS_FLOW_HEAD; ++j )
-				if( items[ j ].shown )
-				{
-					if( items[ j ].top < 0 )
-						items[ i ].top = -1;
-					break;
-				}
-		}
-	// the phone's: the drawn bands (a row, a head, the faders' one band) from the body's top to its foot,
-	// the room left over shared between the gaps under the rows (a head keeps to its first row), so a page
-	// that scrolls never shows a void over its cue
-	if( m.spreadDrawn && scrolls )
-	{
-		Int used = 0, gaps = 0, lastTop = -1;
-		Bool first = TRUE, afterHead = FALSE;
-		for( Int i = 0; i < count; ++i )
-		{
-			if( items[ i ].top < 0 || items[ i ].top == lastTop )
-				continue;
-			if( !first && !afterHead )
-				++gaps;
-			first = FALSE;
-			afterHead = items[ i ].kind == OPTIONS_FLOW_HEAD;
-			used += items[ i ].drawnHeight;
-			lastTop = items[ i ].top;
-		}
-		const Int spare = m.bottom - m.top - used;
-		if( gaps > 0 && spare > 0 )
-		{
-			Int y = m.top, gap = 0, placed = m.top;
-			lastTop = -1;
-			first = TRUE;
-			afterHead = FALSE;
-			for( Int i = 0; i < count; ++i )
-			{
-				if( items[ i ].top < 0 )
-					continue;
-				if( items[ i ].top != lastTop )
-				{
-					if( !first && !afterHead )
-						++gap;
-					first = FALSE;
-					afterHead = items[ i ].kind == OPTIONS_FLOW_HEAD;
-					lastTop = items[ i ].top;
-					placed = y + spare * gap / gaps;
-					y += items[ i ].drawnHeight;
-				}
-				items[ i ].top = placed;
-			}
-		}
-	}
 	out.end = scrolls ? m.bottom : lastFoot;
 	return out;
 }
@@ -1844,56 +1761,6 @@ OptionsTreeFit optionsTreeFit( const Int counts[ OPTIONS_TREE_DEPTHS ], Int room
 		lines -= counts[ fit.depth-- ];
 	fit.pitch = lines > 0 ? min( most, room / lines ) : most;
 	return fit;
-}
-
-//-----------------------------------------------------------------------------
-Int optionsTouchX( Int boardX, Real scale, Int screenWidth, Int insetLeft, Int insetRight )
-{
-	// the board's 0 on the screen held to either inset
-	const Real fromLeft = (Real)insetLeft - OPTIONS_TOUCH_EDGE_LEFT * scale;
-	const Real fromRight = (Real)( screenWidth - insetRight ) - OPTIONS_TOUCH_EDGE_RIGHT * scale;
-	Real x;
-	if( boardX <= OPTIONS_TOUCH_STRETCH_LEFT )
-		x = fromLeft + boardX * scale;
-	else if( boardX >= OPTIONS_TOUCH_STRETCH_RIGHT )
-		x = fromRight + boardX * scale;
-	else
-	{
-		const Real a = fromLeft + OPTIONS_TOUCH_STRETCH_LEFT * scale;
-		const Real b = fromRight + OPTIONS_TOUCH_STRETCH_RIGHT * scale;
-		x = a + ( b - a ) * (Real)( boardX - OPTIONS_TOUCH_STRETCH_LEFT ) / (Real)( OPTIONS_TOUCH_STRETCH_RIGHT - OPTIONS_TOUCH_STRETCH_LEFT );
-	}
-	return (Int)floorf( x + 0.5f );
-}
-
-//-----------------------------------------------------------------------------
-Bool optionsSpreadSpans( Int *lefts, Int *rights, Int count, Int lo, Int hi, Int air )
-{
-	Int width = 0;
-	for( Int i = 0; i < count; ++i )
-		width += rights[ i ] - lefts[ i ];
-	if( count <= 0 || width + air * ( count - 1 ) > hi - lo )
-		return count <= 0;
-	// left to right: none before lo, each at least air past the one before
-	Int least = lo;
-	for( Int i = 0; i < count; ++i )
-	{
-		const Int shift = least > lefts[ i ] ? least - lefts[ i ] : 0;
-		lefts[ i ] += shift;
-		rights[ i ] += shift;
-		least = rights[ i ] + air;
-	}
-	// right to left: none past hi, each at least air before the one after; the room was checked, so the
-	// first span is still at or past lo
-	Int most = hi;
-	for( Int i = count - 1; i >= 0; --i )
-	{
-		const Int shift = rights[ i ] > most ? rights[ i ] - most : 0;
-		lefts[ i ] -= shift;
-		rights[ i ] -= shift;
-		most = lefts[ i ] - air;
-	}
-	return TRUE;
 }
 
 //-----------------------------------------------------------------------------
@@ -1962,134 +1829,4 @@ void saveOptionsToPreferences( UserPreferences& pref )
 		const OptionDef& def = TheOptionCatalog[ i ];
 		pref[ AsciiString( def.iniKey ) ] = formatOptionValue( def, def.get() );
 	}
-}
-
-//-----------------------------------------------------------------------------
-// The phone's rows (OptionsCatalog.h).  forcedOff: held at 0 in memory, the row's off (Classic water and
-// clouds, no glow, no multisampling, the Reforged bar across the whole screen).  The rest are the
-// desktop's screen and mouse, hidden and left as they are: the platform layer owns the phone's window,
-// and a desktop -touch run keeps its own.
-struct PhoneOptionRow
-{
-	const char *iniKey;
-	Bool forcedOff;
-};
-
-static const PhoneOptionRow ThePhoneOptionRows[] =
-{
-	// what a phone never draws
-	{ "AmbientOcclusion", TRUE },
-	{ "SunShafts", TRUE },
-	{ "InternalHdr", TRUE },
-	{ "Firelight", TRUE },
-	{ "HeatHaze", TRUE },
-	{ "SmokeFireLighting", TRUE },
-	{ "VolumetricSmokeShadows", TRUE },
-	{ "ShadowsForParticles", TRUE },
-	{ "FoliageQuality", TRUE },
-	{ "TerrainRelief", TRUE },
-	{ "SnowCover", TRUE },
-	{ "Weather", TRUE },
-	{ "Atmosphere", TRUE },
-	{ "MapLight", TRUE },
-	{ "WaterStyle", TRUE },
-	{ "CloudStyle", TRUE },
-	{ "MSAA", TRUE },
-	{ "FullDetailAtDistance", TRUE },
-	{ "ParticleBounce", TRUE },
-	{ "Bloom", TRUE },
-	// Modern water's own rows: nothing reads them under Classic water
-	{ "WaterReflection", FALSE },
-	{ "WaterReflectionEnabled", FALSE },
-	{ "WaterFftResolution", FALSE },
-	{ "WaterRefractionQuality", FALSE },
-	{ "WaterReflectionDetail", FALSE },
-	{ "MapAwareWaveHeading", FALSE },
-	{ "UnderwaterClarity", FALSE },
-	// the desktop's: keyboard light, mouse, the window and the HUD the touch controls replace
-	{ "ChromaLighting", TRUE },
-	{ "EdgeScrollInWindowedMode", TRUE },
-	{ "HudLayout", TRUE },
-	{ "HudWidth", TRUE },
-	{ "GridKeys", TRUE },
-	{ "WheelZoomToCursor", FALSE },
-	{ "WindowMode", FALSE },
-	{ "FullscreenScaling", FALSE },
-	{ "VSync", FALSE },
-	{ "LowLatency", FALSE },
-	{ "FrameGeneration", FALSE },
-	{ "GraphicsApi", FALSE },
-};
-
-Bool optionHiddenOnPhone( const OptionDef& def )
-{
-	for( Int i = 0; i < (Int)( sizeof( ThePhoneOptionRows ) / sizeof( ThePhoneOptionRows[ 0 ] ) ); ++i )
-		if( strcmp( def.iniKey, ThePhoneOptionRows[ i ].iniKey ) == 0 )
-			return TRUE;
-	return FALSE;
-}
-
-Int phoneMaxShadowQuality( void )
-{
-	return CpuClusters_isWeakPhone() ? (Int)WEAK_PHONE_MAX_SHADOW_QUALITY : (Int)PHONE_MAX_SHADOW_QUALITY;
-}
-
-Int phoneTextureFilteringEntryCount( void )
-{
-	return CpuClusters_isWeakPhone() ? (Int)WEAK_PHONE_TEXTURE_FILTERING_ENTRY_COUNT : (Int)PHONE_TEXTURE_FILTERING_ENTRY_COUNT;
-}
-
-Int phoneMaxParticleCount( void )
-{
-	return CpuClusters_isWeakPhone() ? (Int)WEAK_PHONE_MAX_PARTICLE_COUNT : (Int)PHONE_MAX_PARTICLE_COUNT;
-}
-
-void forcePhoneOptions( void )
-{
-	if( TheWritableGlobalData == NULL || !TheGlobalData->m_touchControls )
-		return;
-
-	for( Int i = 0; i < (Int)( sizeof( ThePhoneOptionRows ) / sizeof( ThePhoneOptionRows[ 0 ] ) ); ++i )
-	{
-		const OptionDef *def = ThePhoneOptionRows[ i ].forcedOff ? findOptionDef( ThePhoneOptionRows[ i ].iniKey ) : NULL;
-		if( def && def->get() != 0 )
-			def->set( 0 );
-	}
-	// the PC layout plays on the desktop's Reforged bar (HudLayout 0 above), the owner's pick of
-	// 2026-12-14 over Classic: its powers stack beside the portrait instead of over it
-
-	GlobalData *data = TheWritableGlobalData;
-	// EA's heat shimmer is Heat Haze's other half on the screen; -rtShadows traces over any level
-	data->m_useHeatEffects = FALSE;
-	data->m_rtShadows = FALSE;
-	data->m_shadowQuality = min( data->m_shadowQuality, phoneMaxShadowQuality() );
-	// 0 is the card's own choice, which a recent one makes 16x
-	if( data->m_anisotropyLevel <= 0 || data->m_anisotropyLevel > PHONE_MAX_ANISOTROPY )
-		data->m_anisotropyLevel = PHONE_MAX_ANISOTROPY;
-	if( phoneTextureFilteringEntryCount() <= TEXTURE_FILTER_ANISOTROPIC )
-		data->m_textureFilterMode = min( data->m_textureFilterMode, (Int)TEXTURE_FILTER_ANISOTROPIC - 1 );
-	if( data->m_frameRateLimit != FRAME_RATE_LIMIT_30 )
-		data->m_frameRateLimit = FRAME_RATE_LIMIT_60;
-	data->m_maxParticleCount = min( data->m_maxParticleCount, phoneMaxParticleCount() );
-	if( data->m_particleCapOverride > phoneMaxParticleCount() )
-		data->m_particleCapOverride = phoneMaxParticleCount();
-	data->m_gpuParticleCapacity = min( data->m_gpuParticleCapacity, (Int)PHONE_GPU_PARTICLE_CAPACITY );
-	if( data->m_gpuParticleCapacityOverride > PHONE_GPU_PARTICLE_CAPACITY )
-		data->m_gpuParticleCapacityOverride = PHONE_GPU_PARTICLE_CAPACITY;
-}
-
-Int phoneGraphicsQualityValue( const GraphicsQualityRow &row, Int value )
-{
-	if( strcmp( row.control, "ParticleCapSlider" ) == 0 )
-		return min( value, phoneMaxParticleCount() );
-	if( strcmp( row.control, "ComboBoxShadowQuality" ) == 0 )
-		return min( value, phoneMaxShadowQuality() );
-	if( strcmp( row.control, "ComboBoxTextureFilter" ) == 0 && phoneTextureFilteringEntryCount() <= TEXTURE_FILTER_ANISOTROPIC )
-		return min( value, (Int)TEXTURE_FILTER_ANISOTROPIC - 1 );
-	if( strcmp( row.control, "SliderAnisotropy" ) == 0 && ( value <= 0 || value > PHONE_MAX_ANISOTROPY ) )
-		return PHONE_MAX_ANISOTROPY;
-	// forcePhoneOptions holds EA's shimmer off, so a preset's column with it on matched no phone's boxes
-	if( strcmp( row.control, "CheckHeatEffects" ) == 0 )
-		return 0;
-	return value;
 }

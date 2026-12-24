@@ -20,7 +20,7 @@
 //
 // The offline game's Saved page (SoloShell.h): the saved games and the replays on two shelves, the picked one's facts
 // beside them, and what can be done with it.  What the files say and what is done with them is PopupSaveLoad.cpp's and
-// ReplayMenu.cpp's, which the phone's screens and the match's own boxes share.
+// ReplayMenu.cpp's, which the match's own boxes share.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine

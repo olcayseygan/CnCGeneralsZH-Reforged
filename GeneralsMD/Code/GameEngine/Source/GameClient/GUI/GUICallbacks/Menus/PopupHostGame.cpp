@@ -74,7 +74,6 @@
 #include "GameNetwork/GUIUtil.h"
 #include "GameNetwork/GameSpy/LobbyUtils.h"
 #include "GameClient/UIStyle.h"
-#include "GameClient/TouchBox.h"
 #include "Common/CustomMatchPreferences.h"
 #include "Common/LadderPreferences.h"
 
@@ -316,25 +315,6 @@ void PopulateCustomLadderComboBox( void )
 
 // Window Functions -----------------------------------------------------------------------
 
-static Bool s_backDown = FALSE;		///< touch: the sheet's BACK went down and is held
-
-/* touch: Host Game on the full-screen sheet (online_layout.py's PopupHostGame touch form at 1920x1080): in the
-	 body from its top in dp, the name's field at 64, the password's at 152, the armies' box at 216, each 48 dp
-	 high and at most 560 wide; Create Game the main key; BACK is Cancel, so Cancel leaves the key row. */
-static void placeHostSheet( void )
-{
-	const TouchBox::Sheet s = TouchBox::sheet( TRUE );
-	TouchBox::place( parentPopup, s.whole );
-	TouchBox::place( textEntryGameName, LobbySheetRow( s, 64.0f, TOUCH_TARGET_DP, 560.0f ) );
-	TouchBox::place( textEntryGamePassword, LobbySheetRow( s, 152.0f, TOUCH_TARGET_DP, 560.0f ) );
-	TouchBox::place( checkBoxLimitArmies, LobbySheetRow( s, 216.0f, TOUCH_TARGET_DP, 560.0f ) );
-	TouchBox::place( checkBoxUseStats, LobbySheetRow( s, 216.0f, TOUCH_TARGET_DP, 560.0f ) );
-	TouchBox::place( buttonCreateGame, TouchBox::sheetKey( s, 0 ) );
-	if( buttonCancel )
-		buttonCancel->winHide( TRUE );
-	s_backDown = FALSE;
-}
-
 /* Host Game in the menu language (README-game-lists.md, "lists-host-popup"): the box's shell with the mode
 	 Host Game's question answered and the server after the title, the two field labels, the password's hint,
 	 the armies' line under its box, and "Esc cancels" at the foot.  Every offset is the design's at 1080 from
@@ -349,33 +329,6 @@ static void drawHostBox( GameWindow *window, WinInstanceData * )
 	box.hi.y = box.lo.y + height;
 	UnicodeString question;
 	question.format( TheGameText->fetch( "GUI:HostQuestion" ), LobbyModeName( TheHostGameMode ).str(), LobbyServerLabel().str() );
-	if( TouchUI_enabled() )
-	{
-		// touch: the full-screen sheet (placeHostSheet); the question the body's first line, each label 16 dp
-		// over its field, the password's hint at the right of its label, the armies' line under its box; BACK
-		// cancels, and a phone has no Esc to hint at
-		LobbyDrawSheet( TouchBox::sheet( TRUE ), TheGameText->fetch( "GUI:OnlineLobbyHost" ), question, s_backDown );
-		const Int above = TouchBox::dp( 16.0f );
-		if( textEntryGameName )
-		{
-			const IRegion2D name = MenuBox::windowRect( textEntryGameName );
-			LobbyDrawBoxLabel( TheGameText->fetch( "GUI:LobbyFieldName" ), name.lo.x, name.lo.y - above );
-		}
-		if( textEntryGamePassword )
-		{
-			const IRegion2D pass = MenuBox::windowRect( textEntryGamePassword );
-			LobbyDrawBoxLabel( TheGameText->fetch( "GUI:LobbyPassword" ), pass.lo.x, pass.lo.y - above );
-			LobbyDrawWords( LOBBY_TEXT_BOX + 3, TheGameText->fetch( "GUI:PasswordHint" ), UIStyle::MENU_TEXT_HINT, FALSE,
-				pass.hi.x, pass.lo.y - above, UIStyle::MUTED, TRUE );
-		}
-		if( checkBoxLimitArmies && !checkBoxLimitArmies->winIsHidden() )
-		{
-			const IRegion2D check = MenuBox::windowRect( checkBoxLimitArmies );
-			LobbyDrawWords( LOBBY_TEXT_BOX + 4, TheGameText->fetch( "GUI:LimitArmiesLine" ), UIStyle::MENU_TEXT_HINT, FALSE,
-				check.lo.x, check.hi.y + TouchBox::dp( 16.0f ), UIStyle::MUTED );
-		}
-		return;
-	}
 	LobbyDrawBoxHead( box, TheGameText->fetch( "GUI:OnlineLobbyHost" ), question, TheGameText->fetch( "GUI:HintEscCancel" ) );
 	const Int x = box.lo.x + UIStyle::px( 32.0f );
 	LobbyDrawBoxLabel( TheGameText->fetch( "GUI:LobbyFieldName" ), x, box.lo.y + UIStyle::px( 116.0f ) );
@@ -458,15 +411,6 @@ void PopupHostGameInit( WindowLayout *layout, void *userData )
 		parentPopup->winSetDrawFunc( drawHostBox );
 	LobbyMenuEntry( textEntryGameName, UIStyle::MENU_TEXT_ROW_FIGURE, UIStyle::INK );
 	LobbyMenuEntry( textEntryGamePassword, UIStyle::MENU_TEXT_BODY, UIStyle::INK );
-	if( TouchUI_enabled() )
-	{
-		// touch: the fields' words at body size in their 48 dp boxes, all on the sheet
-		if( textEntryGameName )
-			GadgetTextEntrySetFont( textEntryGameName, TouchBox::body() );
-		if( textEntryGamePassword )
-			GadgetTextEntrySetFont( textEntryGamePassword, TouchBox::body() );
-		placeHostSheet();
-	}
 	UIStyle::setMenuCheckBox( checkBoxLimitArmies );
 	UIStyle::setMenuCheckBox( checkBoxUseStats );
 	LobbyMenuKey( buttonCancel, FALSE );
@@ -500,16 +444,6 @@ void PopupHostGameUpdate( WindowLayout * layout, void *userData)
 //-------------------------------------------------------------------------------------------------
 WindowMsgHandledType PopupHostGameInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
 {
-	// touch: the sheet's BACK presses the hidden Cancel, as Escape does
-	if( TouchUI_enabled() && ( msg == GWM_LEFT_DOWN || msg == GWM_LEFT_UP ) )
-	{
-		const Bool held = s_backDown;
-		if( LobbySheetBack( TouchBox::sheet( TRUE ), msg, mData1, s_backDown ) )
-			TheWindowManager->winSendSystemMsg( window, GBM_SELECTED, (WindowMsgData)buttonCancel, buttonCancelID );
-		if( held || s_backDown )
-			return MSG_HANDLED;
-	}
-
 	switch( msg )
 	{
 

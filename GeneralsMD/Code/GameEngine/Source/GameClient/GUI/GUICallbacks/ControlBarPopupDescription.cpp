@@ -101,7 +101,6 @@
 #include "GameClient/ControlBarScheme.h"
 #include "GameClient/GroupPanel.h"
 #include "GameClient/MatchMessages.h"
-#include "GameClient/TouchControls.h"
 #include "GameClient/UIStyle.h"
 #include "GameLogic/AI.h"
 #include "GameLogic/Armor.h"
@@ -131,6 +130,16 @@ static GameWindow *prevWindow = NULL;
 static Bool useAnimation = FALSE;
 
 //-------------------------------------------------------------------------------------------------
+UnicodeString ControlBar_withoutHotkey( const UnicodeString &label )
+{
+	UnicodeString name;
+	for( const WideChar *c = label.str(); *c != 0; ++c )
+		if( *c != u'&' )
+			name.concat( *c );
+	return name;
+}
+
+//-------------------------------------------------------------------------------------------------
 /** "Ctrl+Shift+I" for the key the player's command map gives a meta event in a match, empty for
 	* one with no key.  The Idle Worker button has no letter of its own: its key is a chord in the
 	* command map, so the tooltip is the only place the button can say what it is. */
@@ -138,9 +147,6 @@ static Bool useAnimation = FALSE;
 static UnicodeString metaKey( GameMessage::Type meta )
 {
 	UnicodeString key;
-	// a touch screen has no keyboard, so a card names no key
-	if( TheGlobalData != NULL && TheGlobalData->m_touchControls )
-		return key;
 	for( const MetaMapRec *rec = TheMetaMap->getFirstMetaMapRec(); rec; rec = rec->m_next )
 	{
 		if( rec->m_meta != meta || rec->m_transition != DOWN || !( rec->m_usableIn & COMMANDUSABLE_GAME ) )
@@ -178,7 +184,7 @@ static UnicodeString metaKey( GameMessage::Type meta )
 //-------------------------------------------------------------------------------------------------
 static UnicodeString paintedKey( GameWindow *win, const CommandButton *command )
 {
-	if( ( TheGlobalData != NULL && TheGlobalData->m_touchControls ) || win == NULL || TheHotKeyManager == NULL || !BitTest( win->winGetStyle(), GWS_PUSH_BUTTON )
+	if( win == NULL || TheHotKeyManager == NULL || !BitTest( win->winGetStyle(), GWS_PUSH_BUTTON )
 			|| (const CommandButton *)GadgetButtonGetData( win ) != command )
 		return UnicodeString::TheEmptyString;
 	const UnicodeString painted = win->winGetText();
@@ -587,7 +593,7 @@ static void putWeaponAndUpgrades( BuildCard &card, const ThingTemplate *thing, c
 		BuildCard::Row row;
 		// no button sells a general's talent, and its upgrade has no picture: the promotion's star stands for it
 		row.picture = button ? button->getButtonImage() : TheMappedImageCollection->findImageByName( "ReforgedChatStar" );
-		row.name = TouchControls_withoutHotkey( TheGameText->fetch( button ? button->getTextLabel() : upgrade->getDisplayNameLabel() ) );
+		row.name = ControlBar_withoutHotkey( TheGameText->fetch( button ? button->getTextLabel() : upgrade->getDisplayNameLabel() ) );
 		if( player->hasUpgradeComplete( upgrade ) )
 			row.label = TheGameText->fetch( "TOOLTIP:UpgradeOwned" );
 		else
@@ -1400,7 +1406,7 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 	}
 
 	GameWindow *anchor = tooltipWin ? tooltipWin : prevWindow;
-	card.name = TouchControls_withoutHotkey( name );
+	card.name = ControlBar_withoutHotkey( name );
 	if( commandButton )
 		card.key = keyOf( commandButton, anchor );
 	BuildCard_describe( card, descrip, powerSaid, card.timeIsReload );

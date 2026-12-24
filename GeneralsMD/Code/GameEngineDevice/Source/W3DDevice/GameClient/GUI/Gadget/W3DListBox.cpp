@@ -178,21 +178,6 @@ static void drawHiliteBar( const Image *left, const Image *right,
 
 }  // end drawHiliteBar
 
-// listTextY ==================================================================
-/** Top of a text cell: centred in a row the phone UI made taller than the
-	* text (minRowHeight). The desktop sets no minimum and keeps drawY. */
-//=============================================================================
-static Int listTextY( ListboxData *list, Int row, DisplayString *string, Int drawY )
-{
-	if( list->minRowHeight <= 0 )
-		return drawY;
-	Int textHeight = 0;
-	string->getSize( NULL, &textHeight );
-	if( list->listData[ row ].height > textHeight )
-		return drawY + (list->listData[ row ].height - textHeight) / 2;
-	return drawY;
-}
-
 // drawListBoxText ============================================================
 /** Draw the text for a listbox */
 //=============================================================================
@@ -437,7 +422,7 @@ static void drawListBoxText( GameWindow *window, WinInstanceData *instData,
 						// draw this text after setting the clip region for it
 						string->setClipRegion( &columnRegion );
 						string->draw( columnX + TEXT_X_OFFSET,
-													listTextY( list, i, string, drawY ),
+													drawY,
 													textColor,
 													dropColor );
 
@@ -452,7 +437,7 @@ static void drawListBoxText( GameWindow *window, WinInstanceData *instData,
 						// set clip region and draw
 						string->setClipRegion( &columnRegion );
 						string->draw( columnX + TEXT_X_OFFSET,
-													listTextY( list, i, string, drawY ),
+													drawY,
 													textColor,
 													dropColor );
 					}//else

@@ -500,13 +500,7 @@ static void drawLadder( const std::vector< Int > &ladder )
 static void drawDifficulty( void )
 {
 	using namespace UIStyle;
-	IRegion2D keys = SPP::on( SPL::key( SPL::DIFFICULTY_LEFT, SPL::CHALLENGE_PLAY.lo.x - 30 ) );
-	if( SPP::fitting() && buttonPlay )
-	{
-		// touch: the sheet's key row, left of PLAY
-		const IRegion2D play = MenuBox::windowRect( buttonPlay );
-		keys = MenuBox::region( TouchBox::sheet( TRUE ).keys.lo.x, play.lo.y, play.lo.x - 2 * TouchUI_gap(), play.hi.y );
-	}
+	const IRegion2D keys = SPP::on( SPL::key( SPL::DIFFICULTY_LEFT, SPL::CHALLENGE_PLAY.lo.x - 30 ) );
 	const Int middle = ( keys.lo.y + keys.hi.y ) / 2;
 	const Int w = SPP::capitalsKey( "GUI:SPDifficulty", keys.lo.x, middle, MUTED );
 	const GameDifficulty difficulty = TheChallengeGenerals->getCurrentDifficulty();
@@ -618,8 +612,6 @@ static void challengeDraw( GameWindow *, WinInstanceData * )
 	drawPlaces( who, lastButtonIndex >= 0, ladder );
 	drawLadder( ladder );
 	drawDifficulty();
-	if( SPP::fitting() )
-		return;		// touch: the screen's frame draws the rule over its key row
 	const IRegion2D foot = SPP::on( SPL::rect( SPL::LEFT, SPL::FOOT_RULE, SPL::RIGHT, SPL::FOOT_RULE + 1 ) );
 	MenuBox::rule( foot.lo.x, foot.hi.x, foot.lo.y, 110 );
 }
@@ -711,15 +703,6 @@ void ChallengeMenuInit( WindowLayout *layout, void *userData )
 		}
 	if( previewIndex < 0 )
 		previewIndex = 0;
-	// touch (docs/plans/ANDROID-TOUCH-MENUS.md): the body fitted between the top bar and the key row,
-	// the cards with it (78 dp wide at 2400x1080), BACK in the bar, START at the bottom right; a tap on
-	// a card picks the general, START plays him
-	SinglePlayerParts::touchBody( TRUE );
-	if( TouchUI_enabled() )
-	{
-		placeCards();		// again, now in the fitted body
-		SinglePlayerParts::touchKeys( buttonBack, buttonPlay, NULL, 0 );
-	}
 	SinglePlayerParts::key( buttonBack, "GUI:Back", FALSE );
 	SinglePlayerParts::key( buttonPlay, "GUI:Start", TRUE );
 	buttonPlay->winHide( FALSE );

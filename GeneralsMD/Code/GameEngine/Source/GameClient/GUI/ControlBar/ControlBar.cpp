@@ -100,7 +100,6 @@
 #include "GameClient/MetaEvent.h"
 #include "GameClient/GameWindowTransitions.h"
 #include "GameClient/GUICallbacks.h"
-#include "GameClient/TouchUI.h"
 
 #include "GameNetwork/GameInfo.h"
 
@@ -1523,12 +1522,12 @@ void ControlBar::initTalentWindows( GameWindow *root )
 //-------------------------------------------------------------------------------------------------
 /** The powers with the strip for an army with a talent tree, alone for an army without one, which is every
 	* mod's.  The window widens or narrows round its own middle and the powers, its children, keep their
-	* places from its left edge.  The touch page lays the window out itself (GeneralsExpPoints_touchLayout). */
+	* places from its left edge. */
 //-------------------------------------------------------------------------------------------------
 void ControlBar::showTalentPanel( Bool shown )
 {
 	GameWindow *root = m_scienceLayout ? m_scienceLayout->getFirstWindow() : NULL;
-	if( root == NULL || shown == m_talentPanelShown || TouchUI_enabled() )
+	if( root == NULL || shown == m_talentPanelShown )
 		return;
 
 	ICoord2D pos, size;
@@ -1598,13 +1597,11 @@ void ControlBar::populateTalents( Player *player )
 					 || TheGameLogic->getFrame() - m_talentPendingFrame > 2 * LOGICFRAMES_PER_SECOND ) )
 		m_talentPendingRow = -1;
 
-	Int waiting = 0;
 	for( Int row = 0; row < TALENT_VIEW_ROWS; row++ )
 	{
 		const Int a = view.state[ 2 * row ], b = view.state[ 2 * row + 1 ];
 		view.rowState[ row ] = ( a == TALENT_PICKED || b == TALENT_PICKED ) ? TALENT_PICKED
 			: ( ( a == TALENT_WAITING || b == TALENT_WAITING ) ? TALENT_WAITING : TALENT_LOCKED );
-		waiting += view.rowState[ row ] == TALENT_WAITING ? 1 : 0;
 		view.numeral[ row ].format( u"%d", row + 6 );
 		for( Int side = 0; side < 2; side++ )
 		{
@@ -1613,9 +1610,6 @@ void ControlBar::populateTalents( Player *player )
 				win->winEnable( own && view.state[ 2 * row + side ] == TALENT_WAITING && row != m_talentPendingRow );
 		}
 	}
-	view.waitingLine.clear();
-	if( waiting > 0 )
-		view.waitingLine.format( TheGameText->fetch( "GUI:PicksWaiting" ).str(), waiting );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1656,13 +1650,6 @@ Bool ControlBar::drawFadingPurchaseScience( GameWindow *window, Int alpha )
 {
 	if( window == NULL || m_scienceLayout == NULL || window != m_scienceLayout->getFirstWindow() )
 		return FALSE;
-	// the phone's page draws itself whole (GeneralsExpPoints_touchLayout): no fade of the desktop panels
-	if( TouchUI_enabled() && window->winGetDrawFunc() != drawTalentWindow && window->winGetDrawFunc() != NULL )
-	{
-		window->winGetDrawFunc()( window, window->winGetInstanceData() );
-		return TRUE;
-	}
-
 	theTalentAlpha = MAX( 0, MIN( alpha, 255 ) );
 	drawTalentWindow( window, window->winGetInstanceData() );
 	for( GameWindow *child = window->winGetChild(); child; child = child->winGetNext() )
@@ -2511,31 +2498,11 @@ static IRegion2D displayHudArea( void )
 	return controlBarArea( (Real)TheDisplay->getWidth(), (Real)TheDisplay->getHeight() );
 }
 
-/** The phone's PC layout draws the bar larger, the owner's "barely tappable" of 2026-12-14: up to
-	* TOUCH_BAR_GROWTH, as far as the HudWidth area's width lets the three pieces grow without meeting
-	* (the bar is HUD_ART_ASPECT wide at 1, so a 16:9 phone keeps 1 and a 20:9 one gets 1.25). */
-static const Real TOUCH_BAR_GROWTH = 1.4f;
-
-static Real touchBarGrowth( const IRegion2D &area, Real dispH )
-{
-	if( TheGlobalData == NULL || !TheGlobalData->m_touchControls || TheGlobalData->m_touchLayout != TOUCH_LAYOUT_PC || dispH <= 0.0f )
-		return 1.0f;
-	const Real room = (Real)area.width() / ( dispH * HUD_ART_ASPECT );
-	return MAX( 1.0f, MIN( TOUCH_BAR_GROWTH, room ) );
-}
-
-Real ControlBarTouchGrowth( void )
-{
-	if( TheDisplay == NULL )
-		return 1.0f;
-	return touchBarGrowth( displayHudArea(), (Real)TheDisplay->getHeight() );
-}
-
 void ControlBarHudPieceTransform( Int panel, Real dispW, Real dispH, Real *sx, Real *sy, Real *originX )
 {
 	// the anchor lands on that fraction of the HudWidth area, the whole screen at Full
 	const IRegion2D area = controlBarArea( dispW, dispH );
-	*sy = dispH / CONTROL_BAR_DESIGN_H * touchBarGrowth( area, dispH );
+	*sy = dispH / CONTROL_BAR_DESIGN_H;
 	*sx = *sy * HUD_ART_ASPECT * CONTROL_BAR_DESIGN_H / CONTROL_BAR_DESIGN_W;
 	*originX = area.lo.x + area.width() * thePanelAnchorFraction[ panel ] - thePanelAnchorDesignX[ panel ] * *sx;
 }
@@ -7251,8 +7218,7 @@ void ControlBar::rearrangeSpecialPowerShortcutGrid( void )
 void ControlBar::powerTrayMetrics( const Image *const *tray, ICoord2D *origin, ICoord2D *cell,
 																	 Int *left, Int *top, Int *foot, Int *bottom )
 {
-	// grown with the bar on a phone, so it still stands on the general's tab instead of over it
-	const Real k = TheDisplay->getHeight() / 1080.0f * ControlBarTouchGrowth();
+	const Real k = TheDisplay->getHeight() / 1080.0f;
 	cell->x = REAL_TO_INT_CEIL( tray[ ControlBarScheme::TRAY_CELL ]->getImageWidth() * k );
 	cell->y = REAL_TO_INT_CEIL( tray[ ControlBarScheme::TRAY_CELL ]->getImageHeight() * k );
 	const Image *edgeLeft = tray[ ControlBarScheme::TRAY_EDGE_LEFT ];

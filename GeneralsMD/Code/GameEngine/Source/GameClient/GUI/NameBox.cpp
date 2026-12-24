@@ -32,7 +32,6 @@
 #include "GameClient/KeyDefs.h"
 #include "GameClient/NameBox.h"
 #include "GameClient/OnlineHome.h"
-#include "GameClient/TouchUI.h"
 
 enum { BOX_WIDE = 560, BOX_TALL = 300, BOX_PAD = 32, FIELD_TOP = 112, FIELD_FOOT = 160, NAME_TEXT = 26 };
 
@@ -44,12 +43,8 @@ static GameWinInputFunc s_paneInput = NULL;
 
 static IRegion2D boxOnScreen( void )
 {
-	enum { LEFT = 680, TOP = 390, TOUCH_TOP = 24 };
-	if (!TouchUI_enabled())
-		return homeRect( LEFT, TOP, LEFT + BOX_WIDE, TOP + BOX_TALL );
-	IRegion2D box = homeRect( 0, TOUCH_TOP, 0, 0 );		// over the keyboard
-	box.lo.x = ( TheDisplay->getWidth() - homePx( (Real)BOX_WIDE ) ) / 2;
-	return homeIn( box, 0, 0, BOX_WIDE, BOX_TALL );
+	enum { LEFT = 680, TOP = 390 };
+	return homeRect( LEFT, TOP, LEFT + BOX_WIDE, TOP + BOX_TALL );
 }
 
 static UnicodeString typedName( void )

@@ -43,7 +43,6 @@
 #include "GameClient/GameText.h"
 #include "GameClient/ChromaKeyboard.h"
 #include "GameClient/GameConsole.h" // for -freecam
-#include "GameClient/FactionPicker.h" // for -factionpicker
 #include "GameClient/SkirmishRoom.h" // for -skirmishlobby
 #include "GameNetwork/GameInfo.h" // for the SlotState -autoskirmish hands the AI slots
 #include "GameNetwork/GUIUtil.h" // for HostGameMode
@@ -2061,35 +2060,6 @@ Int parseMouseStyle(char *args[], int num)
 	return 1;
 }
 
-/* -touch: the twin-thumb touch controls Android has by default (TouchControls.h), to try them on a
-	 desktop.  The mouse's left button is the first finger there on every build, as SDL's first finger is
-	 on a phone; -control's touch verbs put more fingers down.  -touch off takes them away on a phone.
-	 -touch pc and -touch android pick the layout for the run over Options.ini's TouchLayout (and so skip
-	 the first-run question): pc is the desktop Classic bar with a finger as the mouse. */
-Int parseTouchControls(char *args[], int num)
-{
-	if (TheWritableGlobalData)
-	{
-		const Bool off = num > 1 && strcasecmp(args[1], "off") == 0;
-		TheWritableGlobalData->m_touchControls = !off;
-		if (off)
-			return 2;
-		if (num > 1 && strcasecmp(args[1], "pc") == 0)
-		{
-			TheWritableGlobalData->m_touchLayout = TOUCH_LAYOUT_PC;
-			TheWritableGlobalData->m_touchLayoutFromCommandLine = TRUE;
-			return 2;
-		}
-		if (num > 1 && strcasecmp(args[1], "android") == 0)
-		{
-			TheWritableGlobalData->m_touchLayout = TOUCH_LAYOUT_ANDROID;
-			TheWritableGlobalData->m_touchLayoutFromCommandLine = TRUE;
-			return 2;
-		}
-	}
-	return 1;
-}
-
 /* -dx11dump <directory>: write every program the Direct3D 11 backend generates into that
 	 * directory as it is built, named by the order it was built in with the state it came from on
 	 * its first line.  A generated program that draws the wrong thing cannot be read any other way:
@@ -2977,20 +2947,6 @@ Int parseSkirmishLobby(char *args[], int num)
 	return koth || deathmatch ? 2 : 1;
 }
 
-/* -factionpicker [custom [<side>]] opens the skirmish staging room with the army screen up on the
-   first seat, as a click on the seat's army box would, so the screen can be photographed without a
-   click.  "custom" opens it on Custom Selection with the Random pool's ticks showing, and a side
-   after it (America, China, GLA) narrows the pool to that side as a click on its name
-   does.  Implies -skirmishlobby. */
-Int parseFactionPicker(char *args[], int num)
-{
-	const Bool custom = num > 1 && args[1] && strcasecmp(args[1], "custom") == 0;
-	const Bool side = custom && num > 2 && args[2] && args[2][0] != '-';
-	FactionPickerOpenOnStart(custom, side ? args[2] : "");
-	parseSkirmishLobby(args, num);
-	return 1 + (custom ? 1 : 0) + (side ? 1 : 0);
-}
-
 /* -optionsmenu opens the options screen over the main menu at startup, where a click on Options
    would put it.  A change to that screen can then be photographed page by page from a script that
    only has to press the tabs, instead of first finding the main menu's buttons.  Implies
@@ -3561,7 +3517,6 @@ static CommandLineParam params[] =
 	{ "-d3d9", parseDirect3D9 },
 	{ "-language", parseTextLanguage },
 	{ "-mouse", parseMouseStyle },
-	{ "-touch", parseTouchControls },
 	{ "-dx11dump", parseDirect3D11Dump },
 	{ "-dx11post", parseDirect3D11Post },
 	{ "-autocamera", parseAutoCamera },
@@ -3629,7 +3584,6 @@ static CommandLineParam params[] =
 	{ "-lanlobby", parseLanLobby },
 	{ "-nomultiplayer", parseNoMultiplayer },
 	{ "-skirmishlobby", parseSkirmishLobby },
-	{ "-factionpicker", parseFactionPicker },
 	{ "-optionsmenu", parseOptionsMenu },
 
 	//-allAdvice feature

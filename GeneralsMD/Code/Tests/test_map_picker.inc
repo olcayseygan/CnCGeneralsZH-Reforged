@@ -39,7 +39,7 @@ TEST( map_picker_grid_fills_its_height )
 
 TEST( map_picker_places_a_screen_of_tiles_twice )
 {
-	/* Select Map crashed in the grid's first push_back past its vector's capacity: FactionPicker.cpp had a
+	/* Select Map crashed in the grid's first push_back past its vector's capacity: another file had a
 		 PickerCell of UnicodeStrings at namespace scope, MapPicker.cpp one of ints, and the linker kept one
 		 growth path for both.  This runs the grid's own cell vector through every growth of a full screen,
 		 twice over, and reads every tile back. */

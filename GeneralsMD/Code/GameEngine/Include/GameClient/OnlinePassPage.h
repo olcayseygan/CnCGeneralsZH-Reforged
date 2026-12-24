@@ -35,6 +35,6 @@ struct OnlineBoard;
 void onlinePassPageOpen( void );									///< on my level, the next skin on the stage
 void onlinePassPageTick( void );									///< the server's answers as they come
 void onlinePassPageDraw( const OnlineBoard &board );
-void onlinePassPageTurn( Int levels );						///< the row of levels, by the wheel or a finger
+void onlinePassPageTurn( Int levels );						///< the row of levels, by the wheel
 
 #endif // _ONLINE_PASS_PAGE_H_

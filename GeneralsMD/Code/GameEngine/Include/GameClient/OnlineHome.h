@@ -46,7 +46,7 @@ class Image;
 struct GameModeCard;
 struct LobbyKindCount;
 
-/// a length at 1080 inside a pane, never under 1 (a phone's panes draw larger), and pixels back to that
+/// a length at 1080 inside a pane, never under 1, and pixels back to that
 Int homePx( Real at1080 );
 Real homeUnits( Int pixels );
 /// a rectangle at 1080 on the screen: an edge up to HOME_LEFT_ANCHORED is measured from the screen's left, one
@@ -54,10 +54,8 @@ Real homeUnits( Int pixels );
 enum { HOME_LEFT_ANCHORED = 1300 };
 IRegion2D homeRect( Int left, Int top, Int right, Int bottom );
 /// the calls that follow measure on the menu board (UIStyle::boardFit), for what stands among a page's own windows
-/// there; every call puts the home's board back with FALSE.  A finger's rows and the 13 dp text floor need more room than
-/// a mouse's: a phone's panes draw everything in them that much larger
-const Real HOME_TOUCH_SCALE = 1.6f;
-void homeStandOn( Bool menuBoard, Real touchScale = HOME_TOUCH_SCALE );
+/// there; every call puts the home's board back with FALSE
+void homeStandOn( Bool menuBoard );
 /// a window's rectangle on the screen
 IRegion2D homeWindowBox( GameWindow *window );
 /// the stage is too narrow for the unit's figures beside its name (4:3): they stand under it
@@ -149,7 +147,7 @@ void homePingBars( Int left, Int middle, Int ms );
 /// a room's lock, 15 square from left
 void homeLock( Int left, Int middle );
 
-/// a pane's part that answers a click (press) and a right click or a long press (menu), with its index
+/// a pane's part that answers a click (press) and a right click (menu), with its index
 typedef void (*HomePress)( Int index );
 void homeCell( GameWindow *pane, const IRegion2D &at, HomePress press, Int index = 0, HomePress menu = NULL );
 /// a press on that index is the second click of a double one; told of every press on the list
@@ -203,12 +201,12 @@ IRegion2D homeSearchWords( const IRegion2D &field );
 void homeSearchEntry( GameWindow *entry, const IRegion2D &field, const UnicodeString &hint, Int mostCharacters );
 Bool homeSearchFinds( const UnicodeString &name, const UnicodeString &typed );
 
-/// the pane draws with draw, answers its cells, and hands the wheel, or a finger's drag, to wheel (+1 down)
+/// the pane draws with draw, answers its cells, and hands the wheel to wheel (+1 down)
 void homePane( GameWindow *pane, GameWinDrawFunc draw, HomePress wheel = NULL );
 /// a pane made in code, under a page's window or over everything (NULL); a pixel large until it is placed
 GameWindow *homeMakePane( GameWindow *parent, const char *name, GameWinSystemFunc system, GameWinDrawFunc draw, HomePress wheel = NULL );
-/// what opens over a page stands on a darker card, for muted words over snow at noon, a phone's over the page's other
-/// panes; a click on it reaches nothing under it
+/// what opens over a page stands on a darker card, for muted words over snow at noon; a click on it reaches nothing
+/// under it
 void homePanelGround( GameWindow *pane, const IRegion2D &box );
 /// a pane's own draw starts here: its rectangle on the screen, its cells gone
 IRegion2D homePaneBegin( GameWindow *pane );
@@ -216,12 +214,10 @@ IRegion2D homePaneBegin( GameWindow *pane );
 IRegion2D homeIn( const IRegion2D &pane, Real left, Real top, Real right, Real bottom );
 
 /// The side bar that slides in over a page, PLAY's and a room's.  Its content stands in one column down the right
-/// side, PLAY's key at its foot; a phone's covers the screen, with a second column beside that one.
+/// side, PLAY's key at its foot.
 enum { HOME_BAR_LEFT = 1430, HOME_BAR_TOP = 112, HOME_BAR_COLUMN = 400, PLAY_LEFT = 1460, PLAY_TOP = 948, PLAY_RIGHT = 1860, PLAY_BOTTOM = 1028 };
-/// TOUCH_KEY is 48 dp; Tools/online_layout.py has T_PLAY_LEFT and T_PLAY_TOP
-enum { TOUCH_PLAY_LEFT = 1220, TOUCH_PLAY_TOP = 880, TOUCH_ASIDE_LEFT = 540, TOUCH_BAR_TOP = 40, TOUCH_KEY = 112 };
 IRegion2D homePlayBox( void );
-/// the window's place on the screen: from the header down, or a phone's whole screen
+/// the window's place on the screen: from the header down
 IRegion2D homeBarPane( void );
 /// the page behind it blurred and dark, then the bar's ground with a mode's painting at its head; a click beside it is
 /// close's, as its fold key's is.  slide is how far it still has to come in, in pixels, and the bar comes back at its
@@ -264,7 +260,7 @@ void homeHeadWords( void );
 void homeHeadRoom( Int tabsRight, Int keysLeft );
 /// where the title ends
 Int homeTitleRight( void );
-/// a length and a font of the head's, which a phone draws at the board's own size and not its panes'
+/// a length and a font of the head's, at the board's own size
 Int homeHeadPx( Real at1080 );
 GameFont *homeHeadFont( Int px1080, Bool bold = FALSE );
 /// a line icon of the kit (Tools/options_icons.py: "Gear") in a colour, size1080 across around a point

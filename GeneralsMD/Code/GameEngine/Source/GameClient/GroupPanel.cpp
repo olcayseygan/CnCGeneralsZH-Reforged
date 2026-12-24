@@ -846,15 +846,12 @@ struct FreeSlots
 {
 	const ThingTemplate *thing;
 	UnsignedInt free;
-	ObjectID factory;		///< only this one's queue, or every factory's when INVALID_ID
 };
 
 /// the room left in the queues of the factories that can take `thing` now
 static void countFreeSlots( Object *obj, void *userData )
 {
 	FreeSlots *slots = (FreeSlots *)userData;
-	if( slots->factory != INVALID_ID && obj->getID() != slots->factory )
-		return;
 	if( !isWorkingFactory( obj ) )
 		return;
 	const CommandSet *set = TheControlBar->findCommandSet( obj->getCommandSetString() );
@@ -882,13 +879,12 @@ static void countFreeSlots( Object *obj, void *userData )
 //-------------------------------------------------------------------------------------------------
 /** A click on a build button: as many MSG_QUEUE_UNIT_FOR_GROUP as the factory buttons' shift and
 	* ctrl ask for, cut to what the bank pays for and the queues hold, so a ctrl+shift click does not
-	* send a hundred orders the logic would refuse.  The logic picks the factory for each, unless the
-	* caller named one. */
+	* send a hundred orders the logic would refuse.  The logic picks the factory for each. */
 //-------------------------------------------------------------------------------------------------
-Int GroupPanel_queueUnit( const ThingTemplate *thing, Int squad, ObjectID factory )
+Int GroupPanel_queueUnit( const ThingTemplate *thing, Int squad )
 {
 	Player *player = ThePlayerList->getLocalPlayer();
-	FreeSlots slots = { thing, 0, factory };
+	FreeSlots slots = { thing, 0 };
 	player->iterateObjects( countFreeSlots, &slots );
 
 	Int wanted = min( getBuildBatchCount(), (Int)slots.free );
@@ -903,8 +899,6 @@ Int GroupPanel_queueUnit( const ThingTemplate *thing, Int squad, ObjectID factor
 		GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_QUEUE_UNIT_FOR_GROUP );
 		msg->appendIntegerArgument( thing->getTemplateID() );
 		msg->appendIntegerArgument( intoSquad );
-		if( factory != INVALID_ID )
-			msg->appendObjectIDArgument( factory );
 	}
 	return max( wanted, 0 );
 }
@@ -1732,11 +1726,9 @@ void GroupPanel_draw( Int rightTop )
 		return;
 	}
 
-	// a watcher, a replay, a hidden command bar (cinematics) and the Classic layout get neither half; the squads' keys are the command map's and work without it. Under touch
-	// the TEAM key and the message lines stand where both halves would
+	// a watcher, a replay, a hidden command bar (cinematics) and the Classic layout get neither half; the squads' keys are the command map's and work without it.
 	Player *player = ThePlayerList->getLocalPlayer();
-	if( TheGlobalData->m_touchControls
-			|| player == NULL || !player->isPlayerActive() || TheGameLogic->isInReplayGame() || TheInGameUI->isQuitMenuVisible()
+	if( player == NULL|| !player->isPlayerActive() || TheGameLogic->isInReplayGame() || TheInGameUI->isQuitMenuVisible()
 			|| TheGlobalData->m_hudLayout == HUD_LAYOUT_RETAIL
 			|| controlBarTop( ControlBar::CB_PANEL_LEFT ) >= (Int)TheDisplay->getHeight() )
 	{
@@ -1836,8 +1828,6 @@ void GroupPanel_pressTrayEntry( Int index )
 //-------------------------------------------------------------------------------------------------
 void GroupPanel_squadChosen( Int squad )
 {
-	if( TheGlobalData->m_touchControls )
-		return;		// no tray under touch: the TEAM key builds for the squad
 	s_chosenSquad = isValidHotkeySquadIndex( squad ) ? squad : -1;
 	s_chosenFrame = TheGameLogic->getFrame();
 }

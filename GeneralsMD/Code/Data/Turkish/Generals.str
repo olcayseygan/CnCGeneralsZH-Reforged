@@ -15738,30 +15738,6 @@ TOOLTIP:ZoomSpeed
 "Fare tekerleğinin bir çentiği kamerayı ne kadar yaklaştırıp uzaklaştırır. 100'de oyunun orijinalindeki kadar gider. Kabul ile uygulanır."
 END
 
-GUI:TouchDragSpeed
-"Sürükleme Hızı"
-END
-
-TOOLTIP:TouchDragSpeed
-"İki parmakla haritayı sürüklerken kameranın ne kadar hızlı izlediği. Kabul ile uygulanır."
-END
-
-GUI:TouchLayout
-"Kontroller"
-END
-
-GUI:TouchLayout0
-"Android"
-END
-
-GUI:TouchLayout1
-"PC"
-END
-
-GUI:TouchLayoutPick
-"Kontrolleri Seç"
-END
-
 GUI:DragTolerance
 "Sürükleme Eşiği"
 END
@@ -16455,10 +16431,6 @@ TOOLTIP:GameSpeed
 "Çatışma ne kadar hızlı oynansın. 1.0x orijinal oyun ve LAN maçlarının hızı, 1.5x de online odaların hızı. Dereceli ve YZ'ye karşı maçlar, maçtan önce seçilen hızda oynanır. Tempodan başka hiçbir şey değişmez."
 END
 
-TOOLTIP:RoomGameSpeed
-"Maç hızı, odayı kuran seçer"
-END
-
 GUI:GameSpeedMissions
 "Görev Oyun Hızı"
 END
@@ -16811,14 +16783,6 @@ GUI:ObsConStatPower
 "ENERJİ"
 END
 
-GUI:ObsConStatBuilds
-"ÜRETİM"
-END
-
-GUI:ObsConStatSuper
-"SÜPER"
-END
-
 GUI:ObsConQueue
 "SIRA"
 END
@@ -16866,14 +16830,6 @@ END
 
 GUI:ObsConStatIncome_Short
 "GEL."
-END
-
-GUI:ObsConStatBuilds_Short
-"ÜRT."
-END
-
-GUI:ObsConStatSuper_Short
-"SÜP."
 END
 
 GUI:ObsConTipStandings
@@ -17134,10 +17090,6 @@ END
 
 GUI:SaveFromOlderGame
 "Bu kayıt orijinal oyunla ya da Reforged'ın eski bir sürümüyle yapılmış, yüklenemez. O sürümün \"Görev Başlangıcı\" kayıtları yine yüklenir ve kampanyayı o görevin başından sürdürür; her kampanya görevi kampanya menüsünden de seçilebilir."
-END
-
-GUI:CampaignMission
-"GÖREV %d"
 END
 
 GUI:CampaignZeroHour
@@ -18647,10 +18599,6 @@ GUI:LobbyRecord
 "Kariyer"
 END
 
-GUI:LobbyRecordButton
-"KARİYER"
-END
-
 GUI:LobbyRecordClose
 "KAPAT"
 END
@@ -18713,10 +18661,6 @@ END
 
 GUI:GraphBuildOrder
 "Yapım sırası"
-END
-
-GUI:ScoreMatch
-"Maç"
 END
 
 GUI:GraphSuperweaponBuilt
@@ -18875,10 +18819,6 @@ GUI:SuperweaponScudStorm_Short
 "Scud"
 END
 
-GUI:RandomMapTemplate
-"Tema"
-END
-
 GUI:RandomMapAnyTemplate
 "Sürpriz yap"
 END
@@ -19021,10 +18961,6 @@ END
 
 GUI:LobbyPresets
 "Hazır maçlar"
-END
-
-TOOLTIP:LobbyPresets
-"Tüm koltukları bilgisayar ve takımlarla doldur"
 END
 
 GUI:SkirmishPresetGroup
@@ -19181,26 +19117,6 @@ END
 
 GUI:RandomMapSizeHuge
 "Çok Büyük"
-END
-
-GUI:FactionPickTitle
-"Ordu Seç"
-END
-
-GUI:FactionPickRandomAll
-"Hepsi Rastgele"
-END
-
-GUI:FactionPickCustom
-"Özel Seçim"
-END
-
-GUI:FactionPickConfirm
-"Onayla: %s"
-END
-
-GUI:FactionPickRandomSide
-"Rastgele %s"
 END
 
 GUI:SocketRedirected
@@ -19691,10 +19607,6 @@ END
 
 GUI:Talents
 "YETENEKLER"
-END
-
-GUI:PicksWaiting
-"BEKLEYEN SEÇİM: %d"
 END
 
 SCIENCE:ChinaTalent6A
@@ -20443,10 +20355,6 @@ GUI:OnlineOpponentLabel
 "Rakip"
 END
 
-GUI:OnlineOpenGamesLabel
-"Açık oyun"
-END
-
 GUI:OnlineComputerLabel
 "Bilgisayar"
 END
@@ -20501,14 +20409,6 @@ GUI:OnlineLoginOnlineNow
 "Şu an çevrimiçi"
 END
 
-GUI:OnlineLoginInQuickMatch
-"Hızlı maçta"
-END
-
-
-GUI:OnlineLoginHeading
-"Giriş yap"
-END
 
 
 GUI:OnlineLoginFailed
@@ -21533,18 +21433,6 @@ GUI:DirectStrikeMoveHere
 "BURAYA GEÇ"
 END
 
-GUI:DirectStrikeTeamsLabel
-"TAKIM"
-END
-
-TOOLTIP:DirectStrikeTeams
-"Bir takımdaki koltuk sayısı. Küçültünce fazla koltuklar kapanır, oturan kimse atılmaz."
-END
-
-TOOLTIP:DirectStrikeMixed
-"Her koltuğa bütün ordulardan rastgele karışık birlikler düşer."
-END
-
 GUI:DirectStrikeSpeedLabel
 "HIZ"
 END
@@ -21863,10 +21751,6 @@ TOOLTIP:MainMenuMultiLocked
 "Çok oyunculu için güncelleyin."
 END
 
-GUI:MainMenuMission
-"Görev"
-END
-
 GUI:MainMenuDifficulty
 "Zorluk"
 END
@@ -21935,10 +21819,6 @@ END
 
 GUI:RoomSeat
 "%d YER"
-END
-
-GUI:RoomSeatNumber
-"Yer %d"
 END
 
 GUI:RoomNoTeam
@@ -22025,14 +21905,6 @@ GUI:RoomChat
 "SOHBET"
 END
 
-GUI:RoomMoreRules
-"TÜM KURALLAR"
-END
-
-GUI:RoomAllRules
-"TÜM KURALLAR"
-END
-
 GUI:RoomRulesCatEconomy
 "EKONOMİ VE HARİTA"
 END
@@ -22099,14 +21971,6 @@ END
 
 GUI:RuleBadgeProRules
 "Pro Kurallar"
-END
-
-GUI:RoomPlayersTab
-"OYUNCULAR"
-END
-
-GUI:RoomSend
-"GÖNDER"
 END
 
 GUI:RoomPlayer
@@ -22345,10 +22209,6 @@ END
 
 // Menu redesign package 9, online entry: the login's server column, the hub's LAST 5 chips, recent and ladder
 // heads, and Quick Match's search figures, track legend, picks and match box.
-GUI:OnlineServerHead
-"Sunucu"
-END
-
 GUI:OnlineHubLast5
 "Son 5"
 END
@@ -23057,14 +22917,6 @@ GUI:OptionsHeadScreen
 "Ekran"
 END
 
-GUI:OptionsHeadFrameRate
-"Kare hızı"
-END
-
-GUI:OptionsHeadFrameRate_Short
-"FPS"
-END
-
 GUI:OptionsHeadNetwork
 "Ağ"
 END
@@ -23645,20 +23497,8 @@ OPTIONTIP:ScrollSpeed
 "Kameranın ekran kenarında, ok tuşlarıyla ve sağ tuşla sürüklerken kayma hızı."
 END
 
-OPTIONTIP:ScrollSpeed_Touch
-"Kamera çubuğuyla ve parmakla sürüklerken kameranın kayma hızı."
-END
-
 OPTIONTIP:ZoomSpeed
 "Fare tekerleğinin bir çentiğinin ne kadar yakınlaştırdığı. 100 özgün oyundur."
-END
-
-OPTIONTIP:TouchDragSpeed
-"İki parmakla haritayı sürüklerken kameranın ne kadar hızlı izlediği. 100'de zemin parmaklarının altında kalır."
-END
-
-OPTIONTIP:TouchLayout
-"Android, başparmaklarının altına bir kamera çubuğu ve emir tuşları koyar. PC, masaüstünün komut çubuğunu getirir: dokunmak tıklar, basılı tutmak sağ tıklar, iki parmakla sürüklemek kamerayı kaydırır."
 END
 
 OPTIONTIP:ZoomToCursor
@@ -23743,10 +23583,6 @@ END
 
 OPTIONTIP:MinimapSize
 "Mini haritayı sol alt köşeden savaş alanına doğru büyüterek çizer."
-END
-
-OPTIONTIP:MinimapSize_Touch
-"Mini haritayı sol üst köşeden büyüterek çizer."
 END
 
 OPTIONTIP:NetBox
@@ -24752,62 +24588,6 @@ GUI:MapFolderLine
 "Eklediğiniz haritalar buraya gider: %s"
 END
 
-GUI:FactionPickInDraw
-"Kurada %d / %d"
-END
-
-GUI:FactionPickTheDraw
-"KURA"
-END
-
-GUI:FactionPickOfArmies
-"/ %d ordu"
-END
-
-GUI:FactionPickInTheDraw
-"KURADAKİLER"
-END
-
-GUI:FactionPickCustomLine
-"Rastgele, işaretli ordulardan birini oynar."
-END
-
-GUI:FactionPickObserverHead
-"Kurada değil"
-END
-
-GUI:FactionPickObserverLine
-"Maçı oynamadan izle."
-END
-
-GUI:FactionPickObserverMore
-"Gözlemci bütün haritayı ve her oyuncunun ordusunu görür."
-END
-
-GUI:FactionPickFeatures
-"ÖZELLİKLER"
-END
-
-GUI:FactionPickOthers
-"DİĞER %s ORDULARI"
-END
-
-GUI:FactionPickHintPlay
-"Oynamak için orduya çift tıklayın · Enter onaylar · Esc geri döner"
-END
-
-GUI:FactionPickHintPlay_Short
-"Çift tıkla oyna · Esc geri"
-END
-
-GUI:FactionPickHintTick
-"İşaretlemek için orduya tıklayın · Enter onaylar · Esc geri döner"
-END
-
-GUI:FactionPickHintTick_Short
-"Tıkla işaretle · Esc geri"
-END
-
 // Team vs AI on the hub: the search, the party and its LEAVE, the mode's word on a party invite's toast
 
 GUI:OnlineHubFindTeam
@@ -25272,434 +25052,6 @@ END
 
 GUI:MatchResume
 "Devam Et"
-END
-
-GUI:TouchAttack
-"SALDIR"
-END
-
-GUI:TouchSelect
-"SEÇ"
-END
-
-GUI:TouchMove
-"HAREKET"
-END
-
-GUI:TouchStop
-"DUR"
-END
-
-GUI:TouchRally
-"TOPLANMA"
-END
-
-GUI:TouchRally_Short
-"TOPLAN"
-END
-
-GUI:TouchSelectArmy
-"ORDUYU SEÇ"
-END
-
-GUI:TouchPowers
-"GÜÇLER"
-END
-
-GUI:TouchSell
-"SAT"
-END
-
-GUI:TouchRepair
-"ONAR"
-END
-
-GUI:TouchNoneSelected
-"Seçim yok"
-END
-
-GUI:TouchSelected
-"%d seçili"
-END
-
-GUI:TouchThousands
-"."
-END
-
-GUI:TouchUnits
-"%d birim"
-END
-
-GUI:TouchProduce
-"ÜRET"
-END
-
-GUI:TouchBuild
-"İNŞA"
-END
-
-GUI:TouchStrike_Short
-"SALDIR"
-END
-
-GUI:TouchStrikeSelected
-"Seçililer"
-END
-
-GUI:TouchCapture
-"ELE GEÇİR"
-END
-
-GUI:TouchCapture_Short
-"AL"
-END
-
-GUI:TouchCaptureGoing
-"Gidiyor"
-END
-
-GUI:TouchMore
-"DAHA"
-END
-
-GUI:TouchPlace
-"YERLEŞTİR"
-END
-
-GUI:TouchPlace_Short
-"KOY"
-END
-
-GUI:TouchTeam
-"TAKIM"
-END
-
-GUI:TouchNewTeam
-"YENİ"
-END
-
-GUI:TouchUnitList
-"BİRİMLER"
-END
-
-GUI:TouchUpgrades
-"GELİŞTİRMELER"
-END
-
-GUI:TouchAbilities
-"YETENEKLER"
-END
-
-GUI:TouchGarrison
-"BİNAYA GİR"
-END
-
-GUI:TouchGarrison_Short
-"GİR"
-END
-
-GUI:TouchEvacuate
-"TAHLİYE"
-END
-
-GUI:TouchFill
-"DOLDUR"
-END
-
-GUI:TouchOne
-"TEK"
-END
-
-GUI:TouchAll
-"HEPSİ"
-END
-
-GUI:TouchBase
-"ÜS"
-END
-
-GUI:TouchProduction
-"ÜRETİM"
-END
-
-GUI:TouchProduction_Short
-"ÜRET"
-END
-
-GUI:TouchDefence
-"SAVUNMA"
-END
-
-GUI:TouchDefence_Short
-"SAV"
-END
-
-GUI:TouchSupport
-"DESTEK"
-END
-
-GUI:TouchSupport_Short
-"DEST"
-END
-
-GUI:TouchInfantry
-"PİYADE"
-END
-
-GUI:TouchInfantry_Short
-"PİY"
-END
-
-GUI:TouchVehicles
-"ARAÇLAR"
-END
-
-GUI:TouchVehicles_Short
-"ARAÇ"
-END
-
-GUI:TouchAircraft
-"UÇAKLAR"
-END
-
-GUI:TouchAircraft_Short
-"UÇAK"
-END
-
-GUI:TouchWorker
-"İŞÇİ"
-END
-
-GUI:TouchArmy
-"ORDU"
-END
-
-GUI:TouchBarracks
-"KIŞLA"
-END
-
-GUI:TouchFactory
-"FABRİKA"
-END
-
-GUI:TouchAirfield
-"HAVA ÜSSÜ"
-END
-
-GUI:TouchOwnBuilding
-"BİNA"
-END
-
-GUI:TouchContext
-"BAĞLAM"
-END
-
-GUI:TouchNone
-"YOK"
-END
-
-GUI:TouchNoRadar
-"RADAR YOK"
-END
-
-GUI:TouchNoRadarLine
-"Kamerayı taşımak için haritaya dokun"
-END
-
-GUI:TouchNorth
-"K"
-END
-
-GUI:TouchPromote
-"TERFİ"
-END
-
-GUI:TouchFire
-"ATEŞ"
-END
-
-GUI:TouchForce
-"ZORLA"
-END
-
-GUI:TouchForce_Short
-"ATEŞ"
-END
-
-GUI:TouchRoute
-"ROTA"
-END
-
-GUI:TouchRoute_Short
-"YOL"
-END
-
-GUI:TouchCharge
-"HÜCUM"
-END
-
-GUI:TouchCancel
-"VAZGEÇ"
-END
-
-GUI:TouchPromotePoints
-"PUAN"
-END
-
-GUI:TouchPromoteBuy
-"SATIN AL"
-END
-
-GUI:TouchPromotePick
-"SEÇ"
-END
-
-GUI:TouchNoArmy
-"ORDU YOK"
-END
-
-GUI:TouchChatTab
-"SOHBET"
-END
-
-GUI:TouchChatEveryone
-"HERKES"
-END
-
-GUI:TouchChatObservers
-"İZLEYİCİLER"
-END
-
-GUI:TouchChatAllies
-"MÜTTEFİKLER"
-END
-
-GUI:TouchChatSend
-"GÖNDER"
-END
-
-GUI:TouchChatEmpty
-"Henüz mesaj yok"
-END
-
-GUI:TouchQuickAttack
-"Saldır!"
-END
-
-GUI:TouchQuickHelp
-"Yardım!"
-END
-
-GUI:TouchQuickMoney
-"Para lazım"
-END
-
-GUI:TouchQuickGG
-"İyi oyundu"
-END
-
-GUI:TouchMute
-"SUSTUR"
-END
-
-GUI:TouchUnmute
-"SESİ AÇ"
-END
-
-GUI:TouchMessage
-"MESAJ"
-END
-
-GUI:TouchLaneShop
-"MAĞAZA"
-END
-
-GUI:TouchLaneScan
-"Tarama"
-END
-
-GUI:TouchLaneReady
-"Hazır"
-END
-
-GUI:TouchLaneRank
-"Rütbe"
-END
-
-GUI:TouchWaves
-"DALGALAR"
-END
-
-GUI:TouchSheetNextWave
-"Sonraki dalga"
-END
-
-GUI:TouchSheetKillPay
-"Öldürme ödülü"
-END
-
-GUI:TouchSheetPerPoint
-"Puan başı $%d"
-END
-
-GUI:TouchSheetYourLane
-"Senin şeridin"
-END
-
-GUI:TouchSheetComing
-"Sıradaki"
-END
-
-GUI:TouchSheetLanes
-"Şeritler"
-END
-
-GUI:TouchSheetClear
-"Şerit temiz"
-END
-
-GUI:TouchSheetSurvived
-"Hayatta kalınan"
-END
-
-GUI:TouchSheetNoGate
-"Kapı belli değil"
-END
-
-GUI:TouchSheetBossLine
-"Sonraki dalgaya %s önderlik ediyor"
-END
-
-GUI:TouchSheetBloodLine
-"Kan Ayı: gece bir boss getiriyor"
-END
-
-GUI:TouchSheetSeats
-"Oyuncular"
-END
-
-GUI:TouchPhaseDay
-"Gündüz"
-END
-
-GUI:TouchPhaseDusk
-"Akşam"
-END
-
-GUI:TouchPhaseNight
-"Gece"
-END
-
-GUI:TouchPhaseDawn
-"Şafak"
-END
-
-GUI:OptionsRowsBelow
-"%d AYAR DAHA AŞAĞIDA"
-END
-
-GUI:OptionsRowsAbove
-"%d AYAR DAHA YUKARIDA"
 END
 
 GUI:GameModeKoth
@@ -26376,134 +25728,6 @@ END
 
 GUI:OnlineClanElo
 "Ortalama ELO"
-END
-
-GUI:OnlineClanElo_Phone
-"ELO"
-END
-
-GUI:OnlineClanInvite_Phone
-"Davet et"
-END
-
-GUI:OnlineClanManage_Phone
-"Yönet"
-END
-
-GUI:OnlineClanLeave_Phone
-"Ayrıl"
-END
-
-GUI:OnlineClanMembers_Phone
-"Üye"
-END
-
-GUI:OnlineClanWithdraw_Phone
-"Geri çek"
-END
-
-GUI:OnlineSectionMates_Phone
-"Takım"
-END
-
-GUI:OnlineSectionStats_Phone
-"İstatistik"
-END
-
-GUI:OnlineSectionTrophies_Phone
-"Madalya"
-END
-
-GUI:OnlineOpponentLabel_Phone
-"Rakip"
-END
-
-GUI:OnlineLadderWins_Phone
-"Zafer"
-END
-
-GUI:OnlineGamesLabel_Phone
-"Maç"
-END
-
-GUI:OnlineWinRateLabel_Phone
-"Oran"
-END
-
-GUI:ScoreLength_Phone
-"Süre"
-END
-
-GUI:OnlineStatsWhen_Phone
-"Tarih"
-END
-
-GUI:SummaryUnits_Phone
-"Birlik"
-END
-
-GUI:OnlineHubBuiltLost_Phone
-"+%d · -%d"
-END
-
-GUI:OnlineProfileStreak_Phone
-"Seri: %d"
-END
-
-GUI:OnlinePassToGo_Phone
-"%d kaldı"
-END
-
-GUI:OnlinePassNextAt_Phone
-"%d XP · seviye %d"
-END
-
-GUI:OnlinePassDaysLeft_Phone
-"%d gün kaldı"
-END
-
-GUI:OnlinePassSkinsTaken_Phone
-"Skinler"
-END
-
-GUI:OnlinePassNextSkin_Phone
-"Sıradaki"
-END
-
-GUI:OnlinePassMinuteIn_Phone
-"Hızlı maç, özel oyunlar"
-END
-
-GUI:OnlinePassForFirstWin_Phone
-"günün ilk galibiyeti"
-END
-
-GUI:FriendInvite_Phone
-"Davet et"
-END
-
-GUI:AddFriend_Phone
-"Ekle"
-END
-
-GUI:OnlineHubInRoom_Phone
-"Odada"
-END
-
-GUI:OnlineHubAgoMinutes_Phone
-"%d dk"
-END
-
-GUI:OnlineHubAgoHours_Phone
-"%d saat"
-END
-
-GUI:OnlineHubYday_Phone
-"Dün"
-END
-
-GUI:OnlineHubAgoDays_Phone
-"%d gün"
 END
 
 GUI:OnlineClanInvite

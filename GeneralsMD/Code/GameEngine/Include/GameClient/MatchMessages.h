@@ -1,5 +1,5 @@
 // Everything the match says in words, in the command bar's metal: the chat over the money tab, the feed of
-// the match's events at the top left, and the one refusal over the bar.  The Classic layout and touch keep
+// the match's events at the top left, and the one refusal over the bar.  The Classic layout keeps
 // EA's message lines (MatchMessages_on).  Client only: logic tells it what happened (each entry point
 // queues itself past the tick) and never reads it back.
 // Distributed under the repository's GPL-3.0 terms; see LICENSE.md.
@@ -36,7 +36,7 @@ enum MatchNote
 	NOTE_COUNT
 };
 
-/// the new chat, feed and refusal are drawn; FALSE keeps EA's lines (the Classic layout, touch, -headless)
+/// the new chat, feed and refusal are drawn; FALSE keeps EA's lines (the Classic layout, -headless)
 Bool MatchMessages_on( void );
 
 /// a line `from` said; toAllies when only his allies were sent it, picture what a HUD call is about (NULL for none)

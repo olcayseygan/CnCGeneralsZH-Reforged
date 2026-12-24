@@ -28,7 +28,6 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
 #include "Common/ControlServer.h"
-#include "Common/DeviceInsets.h"
 #include "Common/Energy.h"
 #include "Common/GameEngine.h"
 #include "Common/GameState.h"
@@ -59,7 +58,6 @@
 #include "GameClient/KeyDefs.h"
 #include "GameClient/DirectStrikeHud.h"
 #include "GameClient/Shell.h"
-#include "GameClient/TouchControls.h"
 #include "GameClient/View.h"
 #include "GameClient/WindowLayout.h"
 #include "GameClient/MetaEvent.h"
@@ -76,7 +74,6 @@
 #include "GameNetwork/GameSpy/ThreadUtils.h"
 #include "GameNetwork/Online/OnlineControl.h"
 #include "GameNetwork/Online/OnlineQueues.h"
-#include "Lib/Clock.h"
 
 #include <vector>
 
@@ -942,96 +939,9 @@ static void replyStatus( void )
 	const DrawableList *selection = TheInGameUI ? TheInGameUI->getAllSelectedDrawables() : NULL;
 	const Drawable *first = selection && !selection->empty() ? selection->front() : NULL;
 	const Object *firstObject = first ? first->getObject() : NULL;
-	// a phone fan's first level where it stands, so a drill presses an item where it is drawn
-	ICoord2D fanItems[ 16 ];
-	const Int fanCount = TouchControls_fanItems( fanItems, 16 );
-	std::string fan = "[";
-	for (Int i = 0; i < fanCount; ++i)
-	{
-		char spot[ 32 ];
-		snprintf( spot, sizeof( spot ), "%s[%d,%d]", i ? "," : "", fanItems[ i ].x, fanItems[ i ].y );
-		fan += spot;
-	}
-	// and its open second level, so a drill lets go on a category's item where it is drawn
-	const Int fanTwoCount = TouchControls_fanItems( fanItems, 16, 1 );
-	fan += "],\"fanTwo\":[";
-	for (Int i = 0; i < fanTwoCount; ++i)
-	{
-		char spot[ 32 ];
-		snprintf( spot, sizeof( spot ), "%s[%d,%d]", i ? "," : "", fanItems[ i ].x, fanItems[ i ].y );
-		fan += spot;
-	}
-	fan += "]";
-	// and the phone's round keys where this screen stands them, [x,y,radius] each in TouchControls' order, so a
-	// drill presses a key where it is drawn whatever the layout
-	ICoord2D keyCentres[ 16 ];
-	Int keyRadii[ 16 ];
-	const Int keyCount = TouchControls_keySpots( keyCentres, keyRadii, 16 );
-	fan += ",\"keys\":[";
-	for (Int i = 0; i < keyCount; ++i)
-	{
-		char spot[ 48 ];
-		snprintf( spot, sizeof( spot ), "%s[%d,%d,%d]", i ? "," : "", keyCentres[ i ].x, keyCentres[ i ].y, keyRadii[ i ] );
-		fan += spot;
-	}
-	fan += "]";
-	// what the phone's CONTEXT key aims at, the aim assist's snap included, and whether it is lit for it
-	// and what the exact pick alone finds there, so a drill can tell a snap from a hit
-	Bool contextLit = FALSE;
-	UnsignedInt exactPick = 0;
-	const UnsignedInt aim = TouchControls_aimTarget( &contextLit, &exactPick );
-	// and the most any key's nameplate has run past its key's width this match, so a drill can tell none did
-	char aimPiece[ 128 ];
-	snprintf( aimPiece, sizeof( aimPiece ), ",\"aim\":%u,\"pick\":%u,\"context\":%s,\"plateOver\":%d", aim, exactPick,
-		contextLit ? "true" : "false", TouchControls_nameplateOver() );
-	fan += aimPiece;
-	// and the word CONTEXT's plate shows, so a drill can tell its short states were drawn
-	fan += ",\"contextPlate\":";
-	ControlServer_appendJson( fan, TouchControls_contextPlate() );
-	// the states the Android art drew: the act key's face, the crosshair's, the selection chip's +N, POWERS' charge
-	// and how many powers wait, and whether the wheel's callout named the category
-	{
-		AsciiString actFace, cross;
-		Int chipMore = 0, powersReady = 0;
-		Real powersCharge = -1.0f;
-		Bool litCategory = FALSE;
-		TouchControls_drawnStates( &actFace, &cross, &chipMore, &powersCharge, &powersReady, &litCategory );
-		char statePiece[ 192 ];
-		snprintf( statePiece, sizeof( statePiece ), ",\"actFace\":\"%s\",\"cross\":\"%s\",\"chipMore\":%d,\"powersCharge\":%.3f,"
-			"\"powersReady\":%d,\"litCategory\":%s", actFace.str(), cross.str(), chipMore, powersCharge, powersReady,
-			litCategory ? "true" : "false" );
-		fan += statePiece;
-	}
-	// where the fan's lit item shows its price (its tag, or the title plate at the top) and the money's plate,
-	// so a drill can tell the price stands by the item and nothing covers the money
-	IRegion2D litTag, title, money;
-	Bool litShort = FALSE;
-	Int litCost = 0;
-	if (TouchControls_fanPrice( &litTag, &title, &money, &litShort, &litCost ))
-	{
-		char pricePiece[ 224 ];
-		snprintf( pricePiece, sizeof( pricePiece ), ",\"litTag\":[%d,%d,%d,%d],\"title\":[%d,%d,%d,%d],\"money\":[%d,%d,%d,%d],"
-			"\"litShort\":%s,\"litCost\":%d",
-			litTag.lo.x, litTag.lo.y, litTag.hi.x, litTag.hi.y, title.lo.x, title.lo.y, title.hi.x, title.hi.y,
-			money.lo.x, money.lo.y, money.hi.x, money.hi.y, litShort ? "true" : "false", litCost );
-		fan += pricePiece;
-	}
-	// the phone's points key and the unspent count's badge on it, so a drill can tell the count is drawn and where
-	IRegion2D pointsKeyBox, pointsBadgeBox;
-	const Int pointsShown = TouchControls_pointsBadge( &pointsKeyBox, &pointsBadgeBox );
-	char pointsPiece[ 160 ];
-	snprintf( pointsPiece, sizeof( pointsPiece ), ",\"pointsKey\":[%d,%d,%d,%d],\"pointsBadge\":[%d,%d,%d,%d],\"pointsShown\":%d",
-		pointsKeyBox.lo.x, pointsKeyBox.lo.y, pointsKeyBox.hi.x, pointsKeyBox.hi.y,
-		pointsBadgeBox.lo.x, pointsBadgeBox.lo.y, pointsBadgeBox.hi.x, pointsBadgeBox.hi.y, pointsShown );
-	fan += pointsPiece;
-	// the modes CONTEXT's FORCE and ROUTE put on, so a drill reads them: force fire armed, waypoint mode
-	char modePiece[ 64 ];
-	snprintf( modePiece, sizeof( modePiece ), ",\"forceArmed\":%d,\"waypointMode\":%d",
-		TheInGameUI != NULL && TheInGameUI->isForceAttackArmed() ? 1 : 0, TheInGameUI != NULL && TheInGameUI->isInWaypointMode() ? 1 : 0 );
-	fan += modePiece;
 	// how many drawables are selected, so a script can tell whether a click on the world reached it
 	sprintf( piece, "{\"ok\":true,\"frame\":%d,\"inGame\":%s,\"screen\":\"%s\",\"options\":%s,\"camera\":[%.1f,%.1f],\"heading\":%.2f,\"height\":%.1f,\"selected\":%d,"
-					 "\"selectedTemplate\":\"%s\",\"fan\":",
+					 "\"selectedTemplate\":\"%s\",\"players\":[",
 					 TheGameLogic ? (Int)TheGameLogic->getFrame() : 0,
 					 inGame ? "true" : "false",
 					 screen ? screen->getFilename().str() : "",
@@ -1039,11 +949,8 @@ static void replyStatus( void )
 					 camera.x, camera.y, heading, height,
 					 TheInGameUI ? TheInGameUI->getSelectCount() : 0,
 					 firstObject ? firstObject->getTemplate()->getName().str() : "" );
-	// the fan's pieces outgrew the fixed buffer: they go in straight from the string
-	fan += ",\"players\":[";
 	for( const char *at = piece; *at; ++at )
 		reply.push_back( *at );
-	reply.insert( reply.end(), fan.begin(), fan.end() );
 
 	if (inGame && ThePlayerList)
 	{
@@ -1656,192 +1563,6 @@ static Bool handleUiCommand( const AsciiString &command )
 	return FALSE;
 }
 
-/* The drill's fingers, for touch down|move|up|hold: what a phone's fingers do, on any build.  The first
-	 finger down while no finger is the mouse becomes the mouse, SdlInput's rule (SDL's touch-as-mouse): its
-	 press, drag and lift go down the message stream as the mouse's left button, so it taps a menu's key and
-	 reaches the touch controls through TouchControlsTranslator as TOUCH_POINTER_MOUSE.  Every other finger
-	 goes to TouchControls_pointer* straight, as SDL's other fingers do, which is how one thumb holds the
-	 stick while the other works the arc.  Client only: the controls send their orders as messages. */
-struct DrillFinger
-{
-	Bool down;
-	Int id;									///< the script's number for it
-	ICoord2D at;						///< where it is, in game pixels
-	Bool timed;							///< a hold lets it go at releaseAt (Clock_Milliseconds)
-	UnsignedInt releaseAt;
-};
-static const Int DRILL_FINGERS = 10;
-static DrillFinger theDrillFingers[ DRILL_FINGERS ];
-static Bool theDrillMouseDown = FALSE;	///< a drill finger is the mouse
-static Int theDrillMouseFinger = 0;			///< which, while theDrillMouseDown
-
-static DrillFinger *drillFinger( Int id )
-{
-	for (Int i = 0; i < DRILL_FINGERS; ++i)
-	{
-		if (theDrillFingers[ i ].down && theDrillFingers[ i ].id == id)
-			return &theDrillFingers[ i ];
-	}
-	return NULL;
-}
-
-static Bool isDrillMouse( const DrillFinger &finger )
-{
-	return theDrillMouseDown && theDrillMouseFinger == finger.id;
-}
-
-Bool ControlServer_drillMouseDown( void )
-{
-	return theDrillMouseDown;
-}
-
-/// puts a finger down; answers whether it is the mouse, and for another finger whether a control took it
-static Bool drillDown( DrillFinger &finger, Int id, Int x, Int y, Bool *taken )
-{
-	finger.down = TRUE;
-	finger.id = id;
-	finger.at.x = x;
-	finger.at.y = y;
-	finger.timed = FALSE;
-	finger.releaseAt = 0;
-	*taken = FALSE;
-	if (theDrillMouseDown)
-	{
-		*taken = TouchControls_pointerDown( id, x, y );
-		return FALSE;
-	}
-	theDrillMouseDown = TRUE;
-	theDrillMouseFinger = id;
-	if (TheMouse)
-		TheMouse->setPosition( x, y );	// the mouse's own position each pass is the finger's, not the cursor's
-	appendUiMouseButton( GameMessage::MSG_RAW_MOUSE_POSITION, x, y, FALSE );
-	appendUiMouseButton( GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_DOWN, x, y, TRUE );
-	return TRUE;
-}
-
-static void drillMove( DrillFinger &finger, Int x, Int y )
-{
-	if (isDrillMouse( finger ))
-	{
-		if (TheMouse)
-			TheMouse->setPosition( x, y );
-		ICoord2D now, delta;
-		now.x = x;
-		now.y = y;
-		delta.x = x - finger.at.x;
-		delta.y = y - finger.at.y;
-		GameMessage *drag = TheMessageStream->appendMessage( GameMessage::MSG_RAW_MOUSE_LEFT_DRAG );
-		drag->appendPixelArgument( now );
-		drag->appendPixelArgument( delta );
-		drag->appendIntegerArgument( KEY_STATE_NONE );
-	}
-	else
-		TouchControls_pointerMove( finger.id, x, y );
-	finger.at.x = x;
-	finger.at.y = y;
-}
-
-static void drillUp( DrillFinger &finger )
-{
-	if (isDrillMouse( finger ))
-	{
-		if (TheMouse)
-			TheMouse->setPosition( finger.at.x, finger.at.y );
-		appendUiMouseButton( GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_UP, finger.at.x, finger.at.y, TRUE );
-		theDrillMouseDown = FALSE;
-	}
-	else
-		TouchControls_pointerUp( finger.id, finger.at.x, finger.at.y );
-	finger.down = FALSE;
-}
-
-/// lets go the holds that are due, once a pass from ControlServer_poll
-static void releaseDrillHolds( void )
-{
-	const UnsignedInt now = Clock_Milliseconds();
-	for (Int i = 0; i < DRILL_FINGERS; ++i)
-	{
-		DrillFinger &finger = theDrillFingers[ i ];
-		if (finger.down && finger.timed && (Int)( now - finger.releaseAt ) >= 0)
-			drillUp( finger );
-	}
-}
-
-/* touch down <id> <x> <y> | touch move <id> <x> <y> | touch up <id> [<x> <y>] | touch hold <id> <x> <y> <ms>
-	 A finger by the script's number (0 or more) at game pixels.  up lifts where it is, or moves there
-	 first; hold puts it down and lifts it <ms> later without holding the socket, so other fingers keep
-	 moving meanwhile (a tap is a short hold, a radial's open is a long one).  The reply says whether the
-	 finger is the mouse ("mouse":true) or, for another finger, whether a touch control took it. */
-static Bool handleTouchCommand( const AsciiString &command )
-{
-	const char *line = command.str();
-	if (strncmp( line, "touch ", 6 ) != 0)
-		return FALSE;
-
-	char verb[ 8 ] = "";
-	Int id = 0, x = 0, y = 0, ms = 0;
-	const Int read = sscanf( line + 6, "%7s %d %d %d %d", verb, &id, &x, &y, &ms );
-	const Bool isDown = strcmp( verb, "down" ) == 0;
-	const Bool isMove = strcmp( verb, "move" ) == 0;
-	const Bool isUp = strcmp( verb, "up" ) == 0;
-	const Bool isHold = strcmp( verb, "hold" ) == 0;
-	const Bool shaped = ( ( isDown || isMove ) && read == 4 ) || ( isUp && ( read == 2 || read == 4 ) )
-		|| ( isHold && read == 5 && ms >= 0 );
-	if (!shaped || id < 0 || TheMessageStream == NULL)
-	{
-		replyError( "touch down|move <id> <x> <y>, touch up <id> [<x> <y>], touch hold <id> <x> <y> <ms>; id 0 or more" );
-		return TRUE;
-	}
-
-	DrillFinger *finger = drillFinger( id );
-	char members[ 96 ];
-	if (isDown || isHold)
-	{
-		if (finger != NULL)
-		{
-			replyError( "that finger is down already" );
-			return TRUE;
-		}
-		for (Int i = 0; i < DRILL_FINGERS && finger == NULL; ++i)
-		{
-			if (!theDrillFingers[ i ].down)
-				finger = &theDrillFingers[ i ];
-		}
-		if (finger == NULL)
-		{
-			replyError( "ten fingers are down" );
-			return TRUE;
-		}
-		Bool taken = FALSE;
-		const Bool mouse = drillDown( *finger, id, x, y, &taken );
-		if (isHold)
-		{
-			finger->timed = TRUE;
-			finger->releaseAt = Clock_Milliseconds() + (UnsignedInt)ms;
-		}
-		// a direct finger's take is known now; the mouse's only once the stream carries its press
-		if (mouse)
-			snprintf( members, sizeof( members ), "\"finger\":%d,\"mouse\":true", id );
-		else
-			snprintf( members, sizeof( members ), "\"finger\":%d,\"mouse\":false,\"taken\":%s", id, taken ? "true" : "false" );
-		replyOk( members );
-		return TRUE;
-	}
-
-	if (finger == NULL)
-	{
-		replyError( "that finger is not down" );
-		return TRUE;
-	}
-	if (isMove || read == 4)
-		drillMove( *finger, x, y );
-	if (isUp)
-		drillUp( *finger );
-	snprintf( members, sizeof( members ), "\"finger\":%d", id );
-	replyOk( members );
-	return TRUE;
-}
-
 /* rlreset's ground: the two-seat practice maps reinforcement_learning/supply_arena.py makes, which hold a
 	 Command Center a seat and nothing a training episode cannot spawn again. */
 static const Int PRACTICE_MAPS = 17;
@@ -1942,32 +1663,8 @@ static void handleCommand( const AsciiString &command )
 		return;
 	}
 
-	/* insets <left> <top> <right> <bottom> [<pixels per dp cap>]: a phone's safe area margins in game
-		 pixels on a desktop run, where TheDeviceInsets stays zero, so a -touch screen can be looked at as a
-		 phone lays it out; the cap (0 or left out for none) makes the screen a tablet's, 1.788 for a
-		 2560x1600 one at density 2.  Screens laid out once take it when they are next opened. */
-	if (strncmp( command.str(), "insets ", 7 ) == 0)
-	{
-		Int l = 0, t = 0, r = 0, b = 0;
-		float cap = 0.0f;
-		const Int read = sscanf( command.str() + 7, "%d %d %d %d %f", &l, &t, &r, &b, &cap );
-		if (read < 4 || l < 0 || t < 0 || r < 0 || b < 0 || cap < 0.0f)
-		{
-			replyError( "insets <left> <top> <right> <bottom> [<pixels per dp cap>], none below 0" );
-			return;
-		}
-		DeviceInsets &insets = TheDeviceInsets();
-		insets.left = l;
-		insets.top = t;
-		insets.right = r;
-		insets.bottom = b;
-		insets.pixelsPerDpCap = cap;
-		replyOk( "\"insets\":true" );
-		return;
-	}
-
 	/* ground <x> <y>: the terrain under that screen pixel in world units, so a drill can stand a unit a
-		 given distance off the phone's crosshair as the screen measures it */
+		 given distance off a pixel as the screen measures it */
 	if (strncmp( command.str(), "ground ", 7 ) == 0)
 	{
 		ICoord2D pixel = { 0, 0 };
@@ -2183,7 +1880,7 @@ static void handleCommand( const AsciiString &command )
 		return;
 	}
 
-	if (handleUiCommand( command ) || handleTouchCommand( command ))
+	if (handleUiCommand( command ))
 		return;
 
 	if (command == "select all")
@@ -3148,7 +2845,6 @@ void ControlServer_poll( void )
 	}
 
 	updateLockstep();
-	releaseDrillHolds();
 
 	// lan host's map, once the room it opened is up
 	extern void LanControl_update( void );

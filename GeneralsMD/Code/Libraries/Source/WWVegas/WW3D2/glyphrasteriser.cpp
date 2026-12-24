@@ -31,7 +31,7 @@
 #include FT_TRUETYPE_TABLES_H
 #include FT_TRUETYPE_TAGS_H
 
-#if (!defined(__APPLE__) && !defined(__ANDROID__)) || defined(ZH_GLYPHS_USE_FONTCONFIG)
+#if !defined(__APPLE__) || defined(ZH_GLYPHS_USE_FONTCONFIG)
 #include <fontconfig/fontconfig.h>
 #define ZH_GLYPHS_FONTCONFIG 1
 #endif
@@ -270,19 +270,6 @@ bool resolve( const char *face, bool bold, std::string &path, bool &fileIsBold, 
 #if defined(ZH_GLYPHS_FONTCONFIG)
 	metricsFace = s.gdiMetrics;
 	return fontconfigFile( s.linuxFamily, bold, path, fileIsBold );
-#elif defined(__ANDROID__)
-	/* Android has no fontconfig and none of the metric-compatible families: Roboto for every face (Droid
-		 Sans before Android 5), bold synthesised.  Its widths are not Arial's, so text may sit differently. */
-	(void)s;
-	static const char *const androidFonts[] = { "/system/fonts/Roboto-Regular.ttf", "/system/fonts/DroidSans.ttf" };
-	fileIsBold = false;
-	for (size_t i = 0; i < sizeof( androidFonts ) / sizeof( androidFonts[0] ); ++i)
-		if (fileExists( androidFonts[i] ))
-		{
-			path = androidFonts[i];
-			return true;
-		}
-	return false;
 #else
 	const char *directory = "/System/Library/Fonts/Supplemental/";
 	if (bold && s.macBold != NULL && fileExists( (std::string( directory ) + s.macBold).c_str() ))
@@ -361,15 +348,11 @@ struct GlyphRasteriserClass::FontStateStruct
 };
 
 namespace {
-/* Where a glyph the game's face lacks is looked for: Roboto, Liberation and the Mac's Arial substitutes
+/* Where a glyph the game's face lacks is looked for: Liberation and the Mac's Arial substitutes
 	 carry no Arabic, so a player typing it saw empty boxes (GitHub #321).  First file found wins. */
 const char *const THE_FALLBACK_FONTS[] =
 {
-#if defined(__ANDROID__)
-	"/system/fonts/NotoNaskhArabicUI-Regular.ttf",
-	"/system/fonts/NotoNaskhArabic-Regular.ttf",
-	"/system/fonts/DroidNaskh-Regular.ttf",
-#elif defined(__APPLE__)
+#if defined(__APPLE__)
 	"/System/Library/Fonts/GeezaPro.ttc",
 	"/System/Library/Fonts/Supplemental/GeezaPro.ttc",
 	"/System/Library/Fonts/Supplemental/Arial Unicode.ttf",

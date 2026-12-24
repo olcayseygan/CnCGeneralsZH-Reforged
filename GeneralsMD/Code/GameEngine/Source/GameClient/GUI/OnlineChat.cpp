@@ -39,7 +39,6 @@
 #include "GameClient/OnlineChat.h"
 #include "GameClient/OnlineHome.h"
 #include "GameClient/OnlineRoom.h"
-#include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
 #include "GameNetwork/GameSpyOverlay.h"
 #include "GameNetwork/LANAPICallbacks.h"
@@ -248,31 +247,24 @@ Bool onlineChatOpen( void )
 	return s_panel && !s_panel->winIsHidden();
 }
 
-/// the open panel's parts on the screen; line is a phone's only
+/// the open panel's parts on the screen
 struct ChatPanel
 {
-	IRegion2D box, head, log, people, line;
+	IRegion2D box, head, log, people;
 };
 
 static ChatPanel chatPanel( void )
 {
-	enum { SIDE = 16, GAP = 8, KEY = 30, TOUCH_KEY = 70, PEOPLE = 240, PEOPLE_PERCENT = 30 };
-	const Bool touch = TouchUI_enabled();
+	enum { SIDE = 16, GAP = 8, KEY = 30, PEOPLE = 240, PEOPLE_PERCENT = 30 };
 	ChatPanel panel;
 	panel.box = homeWindowBox( s_panel );
 	const Real right = homeUnits( panel.box.hi.x - panel.box.lo.x ) - SIDE, tall = homeUnits( panel.box.hi.y - panel.box.lo.y );
-	const Real key = touch ? (Real)TOUCH_KEY : (Real)KEY, top = key + 2 * GAP, foot = touch ? tall - key - 2 * GAP : tall - GAP;
+	const Real key = (Real)KEY, top = key + 2 * GAP, foot = tall - GAP;
 	const Real people = right - min( (Real)PEOPLE, ( right - SIDE ) * PEOPLE_PERCENT / 100 );
 	panel.head = homeIn( panel.box, SIDE, GAP, right, GAP + key );
 	panel.log = homeIn( panel.box, SIDE, top, people - SIDE, foot );
 	panel.people = homeIn( panel.box, people, top, right, foot );
-	panel.line = homeIn( panel.box, SIDE, tall - GAP - key, right, tall - GAP );
 	return panel;
-}
-
-static IRegion2D lineBox( void )
-{
-	return onlineChatOpen() && TouchUI_enabled() ? chatPanel().line : homeWindowBox( s_line );
 }
 
 /// a line heard on a channel that is not in front, which the closed line's key says too
@@ -301,9 +293,9 @@ static IRegion2D channelKey( const IRegion2D &line )
 static void showLine( void )
 {
 	enum { CHARACTERS = 200 };		// the server refuses a line over 255
-	if (s_line == NULL || s_place == ONLINE_CHAT_AWAY)
+	if (s_line == NULL)
 		return;
-	IRegion2D field = lineBox();
+	IRegion2D field = homeWindowBox( s_line );
 	const Int right = field.hi.x;
 	field.lo.x = channelKey( field ).hi.x + homePx( 8.0f );
 	s_entry->winHide( field.lo.x >= right );
@@ -331,12 +323,10 @@ static void openPanel( void )
 {
 	if (s_place == ONLINE_CHAT_UNDER_LOG || onlinePlayWaiting() || ( s_page.busy && s_page.busy() ))
 		return;
-	// on a phone the field alone brings the keyboard up
-	const Bool typing = !TouchUI_enabled() || TheWindowManager->winGetFocus() == s_entry;
 	s_panel->winHide( FALSE );
 	s_panel->winBringToTop();
 	bringToFront( s_front );
-	TheWindowManager->winSetFocus( typing ? s_entry : s_page.parent );
+	TheWindowManager->winSetFocus( s_entry );
 }
 
 void onlineChatClose( void )
@@ -663,7 +653,7 @@ static void pressPerson( Int id )
 void onlineChatTurnLog( Int lines )
 {
 	enum { WHEEL_ROWS = 3 };
-	s_back = max( 0, s_back - lines * ( TouchUI_enabled() ? 1 : WHEEL_ROWS ) );
+	s_back = max( 0, s_back - lines * WHEEL_ROWS );
 }
 
 /// the list under the pointer; each draw keeps its own in bounds
@@ -858,8 +848,8 @@ static const Image *faceOf( const OnlinePartyMember &person )
 
 static void drawPeople( GameWindow *window, const IRegion2D &pane, const std::vector<OnlinePartyMember> &people )
 {
-	enum { ROW = 28, TOUCH_ROW = 62, FACE = 22, TOUCH_FACE = 40, FACE_GAP = 10 };
-	const Real row = TouchUI_enabled() ? (Real)TOUCH_ROW : (Real)ROW, face = TouchUI_enabled() ? (Real)TOUCH_FACE : (Real)FACE;
+	enum { ROW = 28, FACE = 22, FACE_GAP = 10 };
+	const Real row = (Real)ROW, face = (Real)FACE;
 	const Real right = homeUnits( pane.hi.x - pane.lo.x ) - SCROLL_BAR;
 	const Int all = (Int)people.size(), fit = max( 1, (Int)( homeUnits( pane.hi.y - pane.lo.y ) / row ) );
 	s_peopleFirst = min( s_peopleFirst, max( 0, all - fit ) );
@@ -906,7 +896,7 @@ static void drawTabs( GameWindow *window, const IRegion2D &head )
 
 static void drawPanel( GameWindow *window, WinInstanceData *instData )
 {
-	enum { CLOSE_WIDTH = 34, TOUCH_CLOSE_WIDTH = 70 };
+	enum { CLOSE_WIDTH = 34 };
 	homePaneBegin( window );
 	const ChatPanel panel = chatPanel();
 	homePanelGround( window, panel.box );
@@ -920,7 +910,7 @@ static void drawPanel( GameWindow *window, WinInstanceData *instData )
 	if (!isRoom || people.size() > 1)		// "1 players" over a host still alone
 		homeWords( online, homeFont( UIStyle::MENU_TEXT_HINT ), panel.people.lo.x, ( panel.head.lo.y + panel.head.hi.y ) / 2, UIStyle::MUTED );
 	IRegion2D close = panel.head;
-	close.lo.x = close.hi.x - homePx( TouchUI_enabled() ? (Real)TOUCH_CLOSE_WIDTH : (Real)CLOSE_WIDTH );
+	close.lo.x = close.hi.x - homePx( (Real)CLOSE_WIDTH );
 	homeMark( close, HOME_MARK_NO, homeHovered( window, close ) ? UIStyle::INK : UIStyle::MUTED );
 	homeCell( window, close, pressChat );
 
@@ -930,8 +920,6 @@ static void drawPanel( GameWindow *window, WinInstanceData *instData )
 	homeFill( rule, UIStyle::FRAME );
 	drawLog( panel.log, FALSE );
 	drawPeople( window, panel.people, people );
-	if (TouchUI_enabled())
-		drawLine( window, panel.line );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -956,18 +944,16 @@ static WindowMsgHandledType chatSystem( GameWindow *window, UnsignedInt msg, Win
 	}
 }
 
-/// the line and the panel over it put where they stand now; a phone's panel fills the page, with the line at its foot
+/// the line and the panel over it put where they stand now
 static void stand( void )
 {
 	enum { GAP = 8, TALL = 362, LEAST_WIDTH = 1000, BY_ROOM_WIDTH = 990, MARGIN = 60, LINE_TOP = 980, LINE_FOOT = 1028 };
-	const Bool byRoom = s_place == ONLINE_CHAT_BY_ROOM, touch = TouchUI_enabled();
+	const Bool byRoom = s_place == ONLINE_CHAT_BY_ROOM;
 	homeStandOn( s_page.menuBoard && !byRoom );
 	const IRegion2D &at = s_page.chat;
 	IRegion2D line = homeRect( at.lo.x, at.lo.y, at.hi.x, at.hi.y );
 	IRegion2D panel = homeRect( at.lo.x, at.lo.y - GAP - TALL, max( at.hi.x, at.lo.x + LEAST_WIDTH ), at.lo.y - GAP );
-	if (byRoom && touch)
-		line = homeRect( MARGIN, TOUCH_PLAY_TOP + TOUCH_KEY / 4, TOUCH_ASIDE_LEFT - MARGIN / 2, LINE_FOOT );
-	else if (byRoom)
+	if (byRoom)
 	{
 		// to the bar's edge, as wide as the room's pages over it where the screen has room for that
 		line = homeRect( MARGIN, LINE_TOP, HOME_BAR_LEFT, LINE_FOOT );
@@ -976,8 +962,6 @@ static void stand( void )
 		panel.hi.y = line.lo.y - homePx( (Real)GAP );
 		panel.lo.y = panel.hi.y - homePx( (Real)TALL );
 	}
-	if (touch)
-		panel = homeRect( 52, 44, 1868, 1036 );
 	homeStandOn( FALSE );
 	LobbyPlaceOnScreen( s_line, line );
 	LobbyPlaceOnScreen( s_panel, panel );
@@ -988,14 +972,9 @@ void onlineChatStand( OnlineChatPlace place )
 {
 	if (s_line == NULL || place == s_place)
 		return;
-	const Bool away = place == ONLINE_CHAT_AWAY;
-	if (away)
-		onlineChatClose();
 	s_place = place;
-	s_line->winHide( away );
-	s_entry->winHide( away );
-	if (away)
-		return;
+	s_line->winHide( FALSE );
+	s_entry->winHide( FALSE );
 	s_line->winBringToTop();
 	s_panel->winBringToTop();
 	stand();

@@ -18,9 +18,7 @@
 
 // FILE: MissionsPage.cpp /////////////////////////////////////////////////////////////////////////
 //
-// The missions page (MissionsPage.h).  A phone draws everything half as large again and has less room for it: its
-// campaigns stand under three tabs, one group at a time, its rows leave the difficulty's word to the medal, and the
-// picked mission goes without its goal.
+// The missions page (MissionsPage.h).
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
@@ -43,7 +41,6 @@
 #include "GameClient/MissionsPage.h"
 #include "GameClient/OnlineHome.h"
 #include "GameClient/OnlineProfilePage.h"
-#include "GameClient/TouchUI.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/ScriptEngine.h"
 #include "GameNetwork/GameInfo.h"
@@ -116,7 +113,6 @@ static const MissionsActions *s_actions = NULL;
 static MissionsFacts s_facts;
 static CoopPick s_pick = { GameInfo::COOP_KIND_CAMPAIGN, "usa", 0, DIFFICULTY_NORMAL, -1 };
 static Bool s_followsProgress = TRUE;		///< until he picks a mission himself, the pick is the next one to win
-static Int s_group = GROUP_ZERO_HOUR;		///< the tab a phone has open over its campaigns
 
 //-------------------------------------------------------------------------------------------------
 // The data.
@@ -453,11 +449,6 @@ static void pressDifficulty( Int difficulty )
 	pickOther( pick );
 }
 
-static void pressGroup( Int group )
-{
-	s_group = group;
-}
-
 static void pressSeat( Int seat )
 {
 	s_actions->lookAt( seat );
@@ -475,7 +466,6 @@ void missionsPageOpen( const MissionsActions &actions )
 	s_followsProgress = TRUE;
 	s_pick.mission = nextMission( s_pick.campaign );
 	s_pick.difficulty = max( (Int)DIFFICULTY_EASY, min( (Int)DIFFICULTY_HARD, OptionPreferences().getCampaignDifficulty() ) );
-	s_group = groupOf( s_pick );
 }
 
 const CoopPick &missionsPagePick( void )
@@ -485,8 +475,6 @@ const CoopPick &missionsPagePick( void )
 
 void missionsPageFollow( const CoopPick &pick )
 {
-	if (pick.campaign.compareNoCase( s_pick.campaign ) != 0)
-		s_group = groupOf( pick );
 	s_pick = pick;
 	s_pick.campaign.toLower();
 	s_followsProgress = FALSE;
@@ -671,31 +659,6 @@ static void drawTracks( GameWindow *pane )
 	drawGenerals( board, right, y + FACES_UNDER, homeUnits( area.hi.y - area.lo.y ), FACE );
 }
 
-static void drawTouchTracks( GameWindow *pane )
-{
-	enum { LEFT = 60, TOP = 126, RIGHT = 400, FOOT = 1028, TAB = 56, GAP = 8, TILE = 76 };
-	const IRegion2D area = homeRect( LEFT, TOP, RIGHT, FOOT );
-	const OnlineBoard board = boardOn( pane, area );
-	const Real right = homeUnits( area.hi.x - area.lo.x ), foot = homeUnits( area.hi.y - area.lo.y );
-	Real y = 0;
-	for (Int group = 0; group < MISSION_GROUPS; ++group)
-	{
-		if (group != GROUP_CHALLENGE && installedSides( group ).empty())
-			continue;
-		homeTab( pane, board.at( 0, y, right, y + TAB ), UIStyle::capitals( TheGameText->fetch( GROUP_WORDS[ group ] ) ), group == s_group, pressGroup, group );
-		y += TAB + GAP;
-	}
-	y += GAP;
-	if (s_group == GROUP_CHALLENGE)
-	{
-		drawGenerals( board, right, y, foot, foot );
-		return;
-	}
-	const std::vector<Int> sides = installedSides( s_group );
-	for (size_t i = 0; i < sides.size(); ++i)
-		drawCampaign( board, s_group, sides[ i ], y + i * ( TILE + GAP ), right, TILE );
-}
-
 //-------------------------------------------------------------------------------------------------
 // The missions in the middle.
 //-------------------------------------------------------------------------------------------------
@@ -720,13 +683,12 @@ static void drawArt( const OnlineBoard &board, const MissionCard &card, Real top
 		homeFade( board.at( right - RIGHT_DARK, top, right, foot ), 0, RIGHT_DARKEST, TRUE );
 }
 
-/// where a row has its words: a phone's is little wider than half a screen's
+/// where a row has its words
 struct RowPlaces
 {
 	Int number, words, clear;		///< clear: the room the words leave at the right
-	Bool saysDifficulty;
 };
-static const RowPlaces ROW_PLACES = { 44, 92, 200, TRUE }, TOUCH_ROW_PLACES = { 28, 56, 76, FALSE };
+static const RowPlaces ROW_PLACES = { 44, 92, 200 };
 
 struct MissionRow
 {
@@ -748,7 +710,7 @@ static void drawRow( const OnlineBoard &board, const MissionCard &card, const Mi
 {
 	enum { TALL = 130, NUMBER = 32, NUMBER_TALL = 40, TITLE_UP = 14, LINE_DOWN = 16, LOCK_IN = 36, MEDAL_IN = 12, MEDAL = 48, WORD_IN = 72,
 		WORD_ROOM = 110, GLOW = 4, TICK_IN = 36 };
-	const RowPlaces &places = TouchUI_enabled() ? TOUCH_ROW_PLACES : ROW_PLACES;
+	const RowPlaces &places = ROW_PLACES;
 	const IRegion2D at = board.at( 0, top, right, foot );
 	const Bool isPicked = row.index == s_pick.mission, answers = s_facts.mayPick && !row.isLocked && !isPicked;
 	const Real middle = ( top + foot ) / 2, room = right - places.words - places.clear;
@@ -770,8 +732,7 @@ static void drawRow( const OnlineBoard &board, const MissionCard &card, const Mi
 	else if (row.win >= 0)
 	{
 		drawMedal( board, card.portrait != NULL, sideOf( TheCampaignManager->findCampaign( s_pick.campaign )->getSide() ), row.win, right - MEDAL_IN, middle, MEDAL );
-		if (places.saysDifficulty)
-			board.words( right - WORD_IN, middle, difficultyWord( row.win ), TEXT_HINT, UIStyle::INK, TRUE, HOME_RIGHT, WORD_ROOM );
+		board.words( right - WORD_IN, middle, difficultyWord( row.win ), TEXT_HINT, UIStyle::INK, TRUE, HOME_RIGHT, WORD_ROOM );
 	}
 	else if (row.isWon)
 		homeMark( board.at( right - 2 * TICK_IN, middle - TICK_IN, right, middle + TICK_IN ), HOME_MARK_YES, UIStyle::ACTIVE, 1.4f );
@@ -788,10 +749,8 @@ static UnicodeString whoseMissions( void )
 
 static void drawRows( GameWindow *pane )
 {
-	enum { LEFT = 440, TOUCH_LEFT = 420, TOP = 164, RIGHT = 1410, TOUCH_RIGHT = 1156, HEAD_UP = 16, HEAD_GAP = 14, COUNT_ROOM = 80, GAP = 8 };
-	const Bool touch = TouchUI_enabled();
-	// both ends measured from the left on a phone, whose bar is anchored there too
-	const IRegion2D area = homeRect( touch ? TOUCH_LEFT : LEFT, TOP, touch ? TOUCH_RIGHT : RIGHT, s_facts.rowsFoot );
+	enum { LEFT = 440, TOP = 164, RIGHT = 1410, HEAD_UP = 16, HEAD_GAP = 14, COUNT_ROOM = 80, GAP = 8 };
+	const IRegion2D area = homeRect( LEFT, TOP, RIGHT, s_facts.rowsFoot );
 	const OnlineBoard board = boardOn( pane, area );
 	const Real right = homeUnits( area.hi.x - area.lo.x ), foot = homeUnits( area.hi.y - area.lo.y );
 	Campaign *campaign = TheCampaignManager->findCampaign( s_pick.campaign );
@@ -820,13 +779,12 @@ static void drawRows( GameWindow *pane )
 // The picked mission at the right.
 //-------------------------------------------------------------------------------------------------
 
-/// from the bar's own top left, a phone's from under its header; 0 for what it goes without
+/// from the bar's own top left
 struct BarPlaces
 {
 	Int picture, pictureFoot, fade, fadeFoot, head, title, line, goal, difficulty, tabs, tabsFoot, players, seats, seatPitch, seatTall, under, foot;
 };
 static const BarPlaces BAR_PLACES = { 112, 402, 172, 312, 132, 270, 300, 337, 424, 440, 482, 510, 526, 54, 50, 634, 932 };
-static const BarPlaces TOUCH_BAR_PLACES = { -9, 104, 24, 104, 12, 62, 88, 0, 0, 112, 168, 0, 176, 58, 52, 292, 492 };
 
 static void drawGround( const OnlineBoard &board, const BarPlaces &places, const MissionCard &card )
 {
@@ -854,11 +812,10 @@ static void drawServer( const OnlineBoard &board, Real right, Real middle )
 
 static void drawDifficulty( const OnlineBoard &board, const BarPlaces &places, Real right, Bool isDuel, Int side )
 {
-	enum { GAP = 8, MEDAL_LEFT = 8, MEDAL = 30, TOUCH_MEDAL_LEFT = 5, TOUCH_MEDAL = 24, WORD_SIDE = 3 };
-	const Real medal = TouchUI_enabled() ? TOUCH_MEDAL : MEDAL, medalRight = medal + ( TouchUI_enabled() ? TOUCH_MEDAL_LEFT : MEDAL_LEFT );
-	const Real head = (Real)( places.difficulty ? places.difficulty : ( places.tabs + places.tabsFoot ) / 2 );
-	if (places.difficulty || !s_facts.mayPick)
-		board.head( 0, head, "GUI:MainMenuDifficulty" );
+	enum { GAP = 8, MEDAL_LEFT = 8, MEDAL = 30, WORD_SIDE = 3 };
+	const Real medal = MEDAL, medalRight = medal + MEDAL_LEFT;
+	const Real head = (Real)places.difficulty;
+	board.head( 0, head, "GUI:MainMenuDifficulty" );
 	if (!s_facts.mayPick)
 	{
 		board.words( right, head, difficultyWord( s_pick.difficulty ), TEXT_KEY, UIStyle::INK, TRUE, HOME_RIGHT );
@@ -921,10 +878,9 @@ static void drawSeat( const OnlineBoard &board, Int index, Real top, Real tall, 
 
 static void drawBar( GameWindow *pane )
 {
-	enum { TOUCH_TOP = 126, GOAL_LINES = 3, GOAL_PITCH = 22, COUNT_GAP = 10 };
-	const Bool touch = TouchUI_enabled();
-	const BarPlaces &places = touch ? TOUCH_BAR_PLACES : BAR_PLACES;
-	const IRegion2D area = touch ? homeRect( TOUCH_PLAY_LEFT, TOUCH_TOP, PLAY_RIGHT, PLAY_BOTTOM ) : homeRect( PLAY_LEFT, 0, PLAY_RIGHT, PLAY_BOTTOM );
+	enum { GOAL_LINES = 3, GOAL_PITCH = 22, COUNT_GAP = 10 };
+	const BarPlaces &places = BAR_PLACES;
+	const IRegion2D area = homeRect( PLAY_LEFT, 0, PLAY_RIGHT, PLAY_BOTTOM );
 	const OnlineBoard board = boardOn( pane, area );
 	const Real right = homeUnits( area.hi.x - area.lo.x );
 	Campaign *campaign = TheCampaignManager->findCampaign( s_pick.campaign );
@@ -937,20 +893,14 @@ static void drawBar( GameWindow *pane )
 		drawServer( board, right, (Real)places.head );
 	board.title( 0, (Real)places.title, card.title, right, TEXT_NAME );
 	board.words( 0, (Real)places.line, card.line, TEXT_TAB, UIStyle::INK, FALSE, HOME_LEFT, right );
-	if (places.goal)
-	{
-		const std::vector<UnicodeString> &goal = homeLines( card.goal, homeFont( TEXT_TAB ), homePx( right ), GOAL_LINES );
-		for (size_t i = 0; i < goal.size(); ++i)
-			board.words( 0, (Real)( places.goal + i * GOAL_PITCH ), goal[ i ], TEXT_TAB, UIStyle::MUTED );
-	}
+	const std::vector<UnicodeString> &goal = homeLines( card.goal, homeFont( TEXT_TAB ), homePx( right ), GOAL_LINES );
+	for (size_t i = 0; i < goal.size(); ++i)
+		board.words( 0, (Real)( places.goal + i * GOAL_PITCH ), goal[ i ], TEXT_TAB, UIStyle::MUTED );
 	drawDifficulty( board, places, right, campaign->isChallengeCampaign(), sideOf( campaign->getSide() ) );
-	if (places.players)
-	{
-		const Real wide = board.head( 0, (Real)places.players, "GUI:Players" );
-		UnicodeString count;
-		count.format( u"%d / %d", isFull ? 2 : 1, (Int)COOP_SEATS );
-		board.words( wide + COUNT_GAP, (Real)places.players, count, TEXT_HINT, UIStyle::INK, TRUE );
-	}
+	const Real wide = board.head( 0, (Real)places.players, "GUI:Players" );
+	UnicodeString count;
+	count.format( u"%d / %d", isFull ? 2 : 1, (Int)COOP_SEATS );
+	board.words( wide + COUNT_GAP, (Real)places.players, count, TEXT_HINT, UIStyle::INK, TRUE );
 	for (Int seat = 0; seat < COOP_SEATS; ++seat)
 		drawSeat( board, seat, (Real)( places.seats + seat * places.seatPitch ), (Real)places.seatTall, right );
 	s_actions->drawUnderSeats( board, right, (Real)places.under, (Real)places.foot );
@@ -968,10 +918,7 @@ void missionsPageDraw( GameWindow *pane, const MissionsFacts &facts )
 		pick.mission = next;
 		pickOther( pick );
 	}
-	if (TouchUI_enabled())
-		drawTouchTracks( pane );
-	else
-		drawTracks( pane );
+	drawTracks( pane );
 	drawRows( pane );
 	drawBar( pane );
 }

@@ -16765,10 +16765,6 @@ TOOLTIP:GameSpeed
 "Скорость схватки. 1.0x — исходная игра и скорость игр по LAN, рейтинговых матчей и игр против ИИ, 1.5x — скорость онлайн-комнат. Меняется только темп."
 END
 
-TOOLTIP:RoomGameSpeed
-"Скорость матча, её выбирает хозяин"
-END
-
 GUI:GameSpeedMissions
 "Скорость миссий"
 END
@@ -16927,10 +16923,6 @@ END
 
 GUI:SaveFromOlderGame
 "Это сохранение сделано в оригинальной игре или в более старой версии Reforged и не может быть загружено. Сохранения \"Начало миссии\" по-прежнему загружаются и продолжают кампанию с начала этой миссии, а любую миссию кампании можно выбрать в меню кампании."
-END
-
-GUI:CampaignMission
-"МИССИЯ %d"
 END
 
 GUI:MapCorrupt
@@ -17895,10 +17887,6 @@ END
 
 GUI:LobbyRecord
 "Запись"
-END
-
-GUI:LobbyRecordButton
-"ЗАПИСЬ"
 END
 
 GUI:LobbyRecordClose
@@ -19733,26 +19721,6 @@ GUI:DirectStrikeTeamSize
 "%d на %d"
 END
 
-GUI:FactionPickConfirm
-"Выбрать: %s"
-END
-
-GUI:FactionPickCustom
-"Свой выбор"
-END
-
-GUI:FactionPickRandomAll
-"Случайно из всех"
-END
-
-GUI:FactionPickRandomSide
-"Случайно: %s"
-END
-
-GUI:FactionPickTitle
-"Выбор армии"
-END
-
 GUI:GameModeApocalypse
 "APOCALYPSE"
 END
@@ -19927,14 +19895,6 @@ END
 
 GUI:ObsConStatPower
 "ЭНЕРГ."
-END
-
-GUI:ObsConStatBuilds
-"ПРОИЗВ."
-END
-
-GUI:ObsConStatSuper
-"СУПЕР"
 END
 
 GUI:ObsConQueue
@@ -20537,14 +20497,6 @@ GUI:OnlineLoginFilesNone
 "Сервер не смог проверить ваши файлы игры. Перезапустите игру и войдите снова; если это повторится, переустановите игру через лаунчер."
 END
 
-GUI:OnlineLoginHeading
-"Вход"
-END
-
-GUI:OnlineLoginInQuickMatch
-"В быстрой игре"
-END
-
 GUI:OnlineLoginName
 "Почта или ник"
 END
@@ -20619,10 +20571,6 @@ END
 
 GUI:OnlineOpenedInBrowser
 "Открыто в браузере."
-END
-
-GUI:OnlineOpenGamesLabel
-"Открытые игры"
 END
 
 GUI:OnlineOpponentLabel
@@ -20913,10 +20861,6 @@ GUI:OnlineWinRateLabel
 "Доля побед"
 END
 
-GUI:PicksWaiting
-"ВЫБОРЫ ЖДУТ: %d"
-END
-
 GUI:PlayerMapDiffers
 "Игра %ls построила %ls не так, как ваша. Матч не начнётся, пока у вас обоих не будет одна версия."
 END
@@ -21059,10 +21003,6 @@ END
 
 GUI:RandomMapSizeTiny
 "Крошечная"
-END
-
-GUI:RandomMapTemplate
-"Тип карты"
 END
 
 GUI:RequestMoneyChat
@@ -21549,10 +21489,6 @@ TOOLTIP:Handicap
 "Пропорционально ослабляет этого игрока. При 50 процентах: половина здоровья и урона у юнитов и зданий, половина лечения, вдвое дольше постройка, исследования и перезарядка умений."
 END
 
-TOOLTIP:LobbyPresets
-"Заполнить все места компьютерами и командами"
-END
-
 TOOLTIP:MapListCrowded
 "Если игроков больше восьми, показываются только карты со стартовой позицией для каждого игрока; вкладка «Случайная» построит карту для любого числа"
 END
@@ -21707,30 +21643,6 @@ END
 
 GUI:Smoke3
 "Выкл."
-END
-
-GUI:TouchDragSpeed
-"Скор. перетаск."
-END
-
-TOOLTIP:TouchDragSpeed
-"Как быстро камера следует за двумя пальцами, которые тянут карту. Применяется после нажатия «Принять»."
-END
-
-GUI:TouchLayout
-"Управление"
-END
-
-GUI:TouchLayout0
-"Android"
-END
-
-GUI:TouchLayout1
-"ПК"
-END
-
-GUI:TouchLayoutPick
-"Выберите управление"
 END
 
 GUI:AnnouncerVolume
@@ -22001,14 +21913,6 @@ GUI:ObsConStatIncome_Short
 "ДОХ."
 END
 
-GUI:ObsConStatBuilds_Short
-"ПР-ВО"
-END
-
-GUI:ObsConStatSuper_Short
-"СУП."
-END
-
 GUI:ObsConTipStandings
 "Сводка"
 END
@@ -22249,10 +22153,6 @@ GUI:HotkeysCommandTOGGLE_KEY_GRID_TRAY
 "Лоток отряда"
 END
 
-GUI:ScoreMatch
-"Матч"
-END
-
 GUI:SuperweaponParticleUplinkCannon_Short
 "Частичная"
 END
@@ -22457,18 +22357,6 @@ GUI:DirectStrikeMoveHere
 "ПЕРЕСЕСТЬ СЮДА"
 END
 
-GUI:DirectStrikeTeamsLabel
-"КОМАНДЫ"
-END
-
-TOOLTIP:DirectStrikeTeams
-"Мест в команде. Если уменьшить, лишние места закроются, но никого из сидящих не выгонят."
-END
-
-TOOLTIP:DirectStrikeMixed
-"Каждое место получает случайный набор юнитов из всех армий."
-END
-
 GUI:DirectStrikeSpeedLabel
 "СКОРОСТЬ"
 END
@@ -22561,10 +22449,6 @@ TOOLTIP:MainMenuMultiLocked
 "Обновите игру, чтобы играть по сети."
 END
 
-GUI:MainMenuMission
-"Миссия"
-END
-
 GUI:MainMenuDifficulty
 "Сложность"
 END
@@ -22631,10 +22515,6 @@ END
 
 GUI:RoomSeat
 "%d МЕСТО"
-END
-
-GUI:RoomSeatNumber
-"Место %d"
 END
 
 GUI:RoomNoTeam
@@ -22721,14 +22601,6 @@ GUI:RoomChat
 "ЧАТ"
 END
 
-GUI:RoomMoreRules
-"ЕЩЁ ПРАВИЛА"
-END
-
-GUI:RoomAllRules
-"ВСЕ ПРАВИЛА"
-END
-
 GUI:RoomRulesCatEconomy
 "ЭКОНОМИКА И КАРТА"
 END
@@ -22795,14 +22667,6 @@ END
 
 GUI:RuleBadgeProRules
 "Про-правила"
-END
-
-GUI:RoomPlayersTab
-"ИГРОКИ"
-END
-
-GUI:RoomSend
-"ОТПРАВИТЬ"
 END
 
 GUI:RoomPlayer
@@ -23031,10 +22895,6 @@ END
 
 GUI:RemoveFriend
 "Удалить друга"
-END
-
-GUI:OnlineServerHead
-"Сервер"
 END
 
 GUI:OnlineHubLast5
@@ -23641,14 +23501,6 @@ GUI:OptionsHeadScreen
 "Экран"
 END
 
-GUI:OptionsHeadFrameRate
-"Частота кадров"
-END
-
-GUI:OptionsHeadFrameRate_Short
-"FPS"
-END
-
 GUI:OptionsHeadNetwork
 "Сеть"
 END
@@ -24177,20 +24029,8 @@ OPTIONTIP:ScrollSpeed
 "Как быстро движется камера у края экрана, на клавишах со стрелками и при перетаскивании правой кнопкой."
 END
 
-OPTIONTIP:ScrollSpeed_Touch
-"Как быстро движется камера от стика и от перетаскивания пальцем."
-END
-
 OPTIONTIP:ZoomSpeed
 "Насколько приближает один щелчок колеса мыши. 100 это оригинальная игра."
-END
-
-OPTIONTIP:TouchDragSpeed
-"Как быстро камера следует за двумя пальцами, которые тянут карту. При 100 земля остаётся под пальцами."
-END
-
-OPTIONTIP:TouchLayout
-"Android кладёт под большие пальцы стик камеры и клавиши приказов. «ПК» даёт панель команд как на компьютере: касание это щелчок, удержание это правая кнопка, а два пальца двигают камеру."
 END
 
 OPTIONTIP:ZoomToCursor
@@ -24275,10 +24115,6 @@ END
 
 OPTIONTIP:MinimapSize
 "Увеличивает миникарту: она растёт из левого нижнего угла поверх поля боя."
-END
-
-OPTIONTIP:MinimapSize_Touch
-"Увеличивает миникарту: она растёт из левого верхнего угла."
 END
 
 OPTIONTIP:NetBox
@@ -25185,62 +25021,6 @@ GUI:MapFolderLine
 "Свои карты кладите в %s"
 END
 
-GUI:FactionPickInDraw
-"В жребии: %d из %d"
-END
-
-GUI:FactionPickTheDraw
-"ЖРЕБИЙ"
-END
-
-GUI:FactionPickOfArmies
-"из %d армий"
-END
-
-GUI:FactionPickInTheDraw
-"В ЖРЕБИИ"
-END
-
-GUI:FactionPickCustomLine
-"«Случайно» сыграет одной из отмеченных армий."
-END
-
-GUI:FactionPickObserverHead
-"Вне жребия"
-END
-
-GUI:FactionPickObserverLine
-"Смотреть матч, не играя."
-END
-
-GUI:FactionPickObserverMore
-"Наблюдатель видит всю карту и армию каждого игрока."
-END
-
-GUI:FactionPickFeatures
-"ОСОБЕННОСТИ"
-END
-
-GUI:FactionPickOthers
-"ДРУГИЕ АРМИИ: %s"
-END
-
-GUI:FactionPickHintPlay
-"Двойной щелчок по армии: играть за неё · Enter: подтвердить · Esc: назад"
-END
-
-GUI:FactionPickHintPlay_Short
-"Двойной щелчок: играть · Esc: назад"
-END
-
-GUI:FactionPickHintTick
-"Щелчок по армии: отметить · Enter: подтвердить · Esc: назад"
-END
-
-GUI:FactionPickHintTick_Short
-"Щелчок: отметить · Esc: назад"
-END
-
 GUI:OnlineHubFindTeam
 "Найти команду"
 END
@@ -25699,430 +25479,6 @@ END
 
 GUI:MatchResume
 "Продолжить"
-END
-
-GUI:TouchAttack
-"АТАКА"
-END
-
-GUI:TouchSelect
-"ВЫБОР"
-END
-
-GUI:TouchMove
-"ДВИЖЕНИЕ"
-END
-
-GUI:TouchStop
-"СТОП"
-END
-
-GUI:TouchRally
-"ТОЧКА СБОРА"
-END
-
-GUI:TouchRally_Short
-"СБОР"
-END
-
-GUI:TouchSelectArmy
-"ВСЯ АРМИЯ"
-END
-
-GUI:TouchPowers
-"УМЕНИЯ"
-END
-
-GUI:TouchSell
-"ПРОДАТЬ"
-END
-
-GUI:TouchRepair
-"РЕМОНТ"
-END
-
-GUI:TouchNoneSelected
-"Ничего не выбрано"
-END
-
-GUI:TouchSelected
-"Выбрано: %d"
-END
-
-GUI:TouchUnits
-"Юнитов: %d"
-END
-
-GUI:TouchProduce
-"НАЙМ"
-END
-
-GUI:TouchBuild
-"СТРОИТЬ"
-END
-
-GUI:TouchStrike_Short
-"УДАР"
-END
-
-GUI:TouchStrikeSelected
-"Выбранные"
-END
-
-GUI:TouchCapture
-"ЗАХВАТ"
-END
-
-GUI:TouchCapture_Short
-"ВЗЯТЬ"
-END
-
-GUI:TouchCaptureGoing
-"В пути"
-END
-
-GUI:TouchMore
-"ЕЩЁ"
-END
-
-GUI:TouchPlace
-"ПОСТАВИТЬ"
-END
-
-GUI:TouchPlace_Short
-"СТАВИТЬ"
-END
-
-GUI:TouchTeam
-"ГРУППА"
-END
-
-GUI:TouchNewTeam
-"НОВАЯ"
-END
-
-GUI:TouchUnitList
-"ЮНИТЫ"
-END
-
-GUI:TouchUpgrades
-"УЛУЧШЕНИЯ"
-END
-
-GUI:TouchAbilities
-"СПОСОБНОСТИ"
-END
-
-GUI:TouchGarrison
-"ЗАНЯТЬ"
-END
-
-GUI:TouchGarrison_Short
-"ВОЙТИ"
-END
-
-GUI:TouchEvacuate
-"ЭВАКУАЦИЯ"
-END
-
-GUI:TouchFill
-"ЗАПОЛНИТЬ"
-END
-
-GUI:TouchOne
-"ОДИН"
-END
-
-GUI:TouchAll
-"ВСЕ"
-END
-
-GUI:TouchBase
-"БАЗА"
-END
-
-GUI:TouchProduction
-"ПРОИЗВОДСТВО"
-END
-
-GUI:TouchProduction_Short
-"ПР-ВО"
-END
-
-GUI:TouchDefence
-"ОБОРОНА"
-END
-
-GUI:TouchDefence_Short
-"ОБОР."
-END
-
-GUI:TouchSupport
-"ПОДДЕРЖКА"
-END
-
-GUI:TouchSupport_Short
-"ПОДД."
-END
-
-GUI:TouchInfantry
-"ПЕХОТА"
-END
-
-GUI:TouchInfantry_Short
-"ПЕХ."
-END
-
-GUI:TouchVehicles
-"ТЕХНИКА"
-END
-
-GUI:TouchVehicles_Short
-"ТЕХН."
-END
-
-GUI:TouchAircraft
-"АВИАЦИЯ"
-END
-
-GUI:TouchAircraft_Short
-"АВИА"
-END
-
-GUI:TouchWorker
-"РАБОЧИЙ"
-END
-
-GUI:TouchArmy
-"АРМИЯ"
-END
-
-GUI:TouchBarracks
-"КАЗАРМЫ"
-END
-
-GUI:TouchFactory
-"ЗАВОД"
-END
-
-GUI:TouchAirfield
-"АЭРОДРОМ"
-END
-
-GUI:TouchOwnBuilding
-"ЗДАНИЕ"
-END
-
-GUI:TouchContext
-"ДЕЙСТВИЕ"
-END
-
-GUI:TouchNone
-"НЕТ"
-END
-
-GUI:TouchNoRadar
-"НЕТ РАДАРА"
-END
-
-GUI:TouchNoRadarLine
-"Коснитесь карты, чтобы сдвинуть камеру"
-END
-
-GUI:TouchNorth
-"С"
-END
-
-GUI:TouchPromote
-"ПОВЫШЕНИЕ"
-END
-
-GUI:TouchFire
-"ОГОНЬ"
-END
-
-GUI:TouchForce
-"ПРИНУД."
-END
-
-GUI:TouchForce_Short
-"ОГОНЬ"
-END
-
-GUI:TouchRoute
-"МАРШРУТ"
-END
-
-GUI:TouchRoute_Short
-"ПУТЬ"
-END
-
-GUI:TouchCharge
-"ШТУРМ"
-END
-
-GUI:TouchCancel
-"ОТМЕНА"
-END
-
-GUI:TouchPromotePoints
-"ОЧКИ"
-END
-
-GUI:TouchPromoteBuy
-"КУПИТЬ"
-END
-
-GUI:TouchPromotePick
-"ВЫБРАТЬ"
-END
-
-GUI:TouchNoArmy
-"НЕТ АРМИИ"
-END
-
-GUI:TouchChatTab
-"ЧАТ"
-END
-
-GUI:TouchChatEveryone
-"ВСЕ"
-END
-
-GUI:TouchChatObservers
-"НАБЛЮДАТЕЛИ"
-END
-
-GUI:TouchChatAllies
-"СОЮЗНИКИ"
-END
-
-GUI:TouchChatSend
-"ОТПРАВИТЬ"
-END
-
-GUI:TouchChatEmpty
-"Сообщений пока нет"
-END
-
-GUI:TouchQuickAttack
-"В атаку!"
-END
-
-GUI:TouchQuickHelp
-"Помогите!"
-END
-
-GUI:TouchQuickMoney
-"Нужны деньги"
-END
-
-GUI:TouchQuickGG
-"Хорошая игра"
-END
-
-GUI:TouchMute
-"БЕЗ ЗВУКА"
-END
-
-GUI:TouchUnmute
-"СО ЗВУКОМ"
-END
-
-GUI:TouchMessage
-"СООБЩЕНИЕ"
-END
-
-GUI:TouchLaneShop
-"МАГАЗИН"
-END
-
-GUI:TouchLaneScan
-"Скан"
-END
-
-GUI:TouchLaneReady
-"Готово"
-END
-
-GUI:TouchLaneRank
-"Повысить ранг"
-END
-
-GUI:TouchWaves
-"ВОЛНЫ"
-END
-
-GUI:TouchSheetNextWave
-"Следующая волна"
-END
-
-GUI:TouchSheetKillPay
-"Награда за убийство"
-END
-
-GUI:TouchSheetPerPoint
-"$%d за очко"
-END
-
-GUI:TouchSheetYourLane
-"Ваша линия"
-END
-
-GUI:TouchSheetComing
-"На подходе"
-END
-
-GUI:TouchSheetLanes
-"Линии"
-END
-
-GUI:TouchSheetClear
-"Линия чиста"
-END
-
-GUI:TouchSheetSurvived
-"Выдержано"
-END
-
-GUI:TouchSheetNoGate
-"Ворота неизвестны"
-END
-
-GUI:TouchSheetBossLine
-"%s ведёт следующую волну"
-END
-
-GUI:TouchSheetBloodLine
-"Кровавая луна: ночь приведёт босса"
-END
-
-GUI:TouchSheetSeats
-"Места"
-END
-
-GUI:TouchPhaseDay
-"День"
-END
-
-GUI:TouchPhaseDusk
-"Сумерки"
-END
-
-GUI:TouchPhaseNight
-"Ночь"
-END
-
-GUI:TouchPhaseDawn
-"Рассвет"
-END
-
-GUI:OptionsRowsBelow
-"НИЖЕ ЕЩЁ %d"
-END
-
-GUI:OptionsRowsAbove
-"ВЫШЕ ЕЩЁ %d"
 END
 
 GUI:GameModeKothFact
@@ -27335,134 +26691,6 @@ END
 
 GUI:OnlineClanElo
 "Средний ELO"
-END
-
-GUI:OnlineClanElo_Phone
-"ELO"
-END
-
-GUI:OnlineClanInvite_Phone
-"Звать"
-END
-
-GUI:OnlineClanManage_Phone
-"Управлять"
-END
-
-GUI:OnlineClanLeave_Phone
-"Выйти"
-END
-
-GUI:OnlineClanMembers_Phone
-"Игроки"
-END
-
-GUI:OnlineClanWithdraw_Phone
-"Отозвать"
-END
-
-GUI:OnlineSectionMates_Phone
-"Команда"
-END
-
-GUI:OnlineSectionStats_Phone
-"Цифры"
-END
-
-GUI:OnlineSectionTrophies_Phone
-"Трофеи"
-END
-
-GUI:OnlineOpponentLabel_Phone
-"Враг"
-END
-
-GUI:OnlineLadderWins_Phone
-"Побед"
-END
-
-GUI:OnlineGamesLabel_Phone
-"Игры"
-END
-
-GUI:OnlineWinRateLabel_Phone
-"Доля"
-END
-
-GUI:ScoreLength_Phone
-"Время"
-END
-
-GUI:OnlineStatsWhen_Phone
-"Дата"
-END
-
-GUI:SummaryUnits_Phone
-"Юниты"
-END
-
-GUI:OnlineHubBuiltLost_Phone
-"+%d · -%d"
-END
-
-GUI:OnlineProfileStreak_Phone
-"Серия: %d"
-END
-
-GUI:OnlinePassToGo_Phone
-"Ещё %d"
-END
-
-GUI:OnlinePassNextAt_Phone
-"%d XP · уровень %d"
-END
-
-GUI:OnlinePassDaysLeft_Phone
-"Ещё %d дн."
-END
-
-GUI:OnlinePassSkinsTaken_Phone
-"Скины"
-END
-
-GUI:OnlinePassNextSkin_Phone
-"Дальше"
-END
-
-GUI:OnlinePassMinuteIn_Phone
-"Быстрая игра, свои игры"
-END
-
-GUI:OnlinePassForFirstWin_Phone
-"за первую победу дня"
-END
-
-GUI:FriendInvite_Phone
-"Звать"
-END
-
-GUI:AddFriend_Phone
-"Добавить"
-END
-
-GUI:OnlineHubInRoom_Phone
-"В комнате"
-END
-
-GUI:OnlineHubAgoMinutes_Phone
-"%d мин"
-END
-
-GUI:OnlineHubAgoHours_Phone
-"%d ч"
-END
-
-GUI:OnlineHubYday_Phone
-"Вчера"
-END
-
-GUI:OnlineHubAgoDays_Phone
-"%d дн."
 END
 
 GUI:OnlineClanInvite

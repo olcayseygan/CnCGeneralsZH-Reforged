@@ -1963,7 +1963,7 @@ static Bool tunnelPaysFor( const Object *member, const Object *entrance, const C
 /**
  * Move to given position(s)
  */
-void AIGroup::groupMoveToPosition( const Coord3D *p_posIn, Bool addWaypoint, CommandSourceType cmdSource )
+void AIGroup::groupMoveToPosition( const Coord3D *p_posIn, Bool addWaypoint, CommandSourceType cmdSource, Bool takeLanes )
 {
 
   Coord3D position = *p_posIn;
@@ -2179,7 +2179,7 @@ void AIGroup::groupMoveToPosition( const Coord3D *p_posIn, Bool addWaypoint, Com
 	groupDir.x = pos->x - center.x;
 	groupDir.y = pos->y - center.y;
 	const Coord3D groupCenter = center;
-	Bool spreadLanes = groupDir.length() > 1.0f;
+	Bool spreadLanes = takeLanes && groupDir.length() > 1.0f;
 	crowdClearLanes( m_memberList );	// this order replaces the last one, spread or no spread
 
 	if (spreadLanes)
@@ -2392,6 +2392,21 @@ void AIGroup::groupMoveToPosition( const Coord3D *p_posIn, Bool addWaypoint, Com
 				m_memberListSize, corridorMS, ordersMS));
 	}
 #endif
+}
+
+/**
+ * Move to the waypoint a map's script named
+ */
+void AIGroup::groupMoveToWaypoint( const Waypoint *way )
+{
+	groupMoveToPosition( way->getLocation(), FALSE, CMD_FROM_SCRIPT, FALSE );
+
+	for (std::list<Object *>::iterator i = m_memberList.begin(); i != m_memberList.end(); ++i)
+	{
+		AIUpdateInterface *ai = (*i)->getAIUpdateInterface();
+		if (ai != NULL)
+			ai->headForScriptWaypoint( way );
+	}
 }
 
 //-------------------------------------------------------------------------------------------------

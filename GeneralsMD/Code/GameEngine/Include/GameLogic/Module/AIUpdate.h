@@ -405,7 +405,8 @@ public:
 	void ignoreObstacleID( ObjectID id );			///< tell the pathfinder to ignore the given object as an obstacle
 	
 	AIStateType getAIStateType() const;							///< What general state is the AIState Machine in?
-	Bool isFollowingDrawnPath() const;							///< Is it on a waypoint path a map's maker drew, not a skirmish approach?
+	Bool isFollowingDrawnPath() const;							///< Is it on a waypoint path a map's maker drew, not a skirmish approach, or off to the one waypoint a map's script named?
+	void headForScriptWaypoint( const Waypoint *way );	///< the move it was just ordered on is a map script's, to this waypoint
 
 	AsciiString getCurrentStateName(void) const { return m_stateMachine->getCurrentStateName(); }
 

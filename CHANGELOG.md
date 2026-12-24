@@ -268,6 +268,8 @@ We shelled both Command Centers in thirty matches and ordered the crews about as
 
 A map maker reported that a team sent along waypoints by a map's script wanders off the path drawn for it. It happened on any custom map played as a skirmish or online: our group movement gave every vehicle a lane of its own beside the path, and between two waypoints the route bowed out over open ground. On a test map with a winding road, four Battlemasters and four Gattling Tanks sent down it strayed up to 98 from their line. Now they stay within 5, and a convoy with Red Guards walking beside the tanks within 17. Missions already drove this way.
 
+A team or a lone unit that a script sends to a single point took the same detours. Two Battlemasters and two Red Guards crossing 1,180 of open ground bowed 93 to one side on the way; now they keep within 6 of the straight line, and a tank sent alone within 3. In missions such a team still got lanes, and it goes without them now too.
+
 The computer's own attacks still spread out over lanes on their way to your base, and matches against it play out as before. A replay of a custom map with such a convoy, recorded before this change, no longer plays back.
 
 ## A watcher's standings hang from the top right

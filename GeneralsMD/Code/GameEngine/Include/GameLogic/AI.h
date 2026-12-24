@@ -2077,7 +2077,10 @@ public:
 	void xfer( Xfer *xfer );
 	void loadPostProcess( void );
 
-	void groupMoveToPosition( const Coord3D *pos, Bool addWaypoint, CommandSourceType cmdSource );
+	void groupMoveToPosition( const Coord3D *pos, Bool addWaypoint, CommandSourceType cmdSource, Bool takeLanes = TRUE );
+	/** A map script's move to one waypoint: the members keep their places in the team on EA's own routes, with
+			none of the lanes across the road a player's or a computer's order hands out. */
+	void groupMoveToWaypoint( const Waypoint *way );
 	void groupMoveToAndEvacuate( const Coord3D *pos, CommandSourceType cmdSource );			///< move to given position(s)
 	void groupMoveToAndEvacuateAndExit( const Coord3D *pos, CommandSourceType cmdSource );			///< move to given position & unload transport.
 	void groupIdle(CommandSourceType cmdSource);						///< Enter idle state.

@@ -510,9 +510,7 @@ void ScriptActions::doMoveToWaypoint(const AsciiString& team, const AsciiString&
 		theTeam->getTeamAsAIGroup(theGroup);
 		Waypoint *way = TheTerrainLogic->getWaypointByName(waypoint);
 		if (way) {
-			Coord3D destination = *way->getLocation();
-			//DEBUG_LOG(("Moving team to waypoint %f, %f, %f\n", destination.x, destination.y, destination.z));
- 			theGroup->groupMoveToPosition( &destination, false, CMD_FROM_SCRIPT );
+			theGroup->groupMoveToWaypoint( way );
 		}
 	}
 }
@@ -541,6 +539,7 @@ void ScriptActions::doNamedMoveToWaypoint(const AsciiString& unit, const AsciiSt
 		theObj->leaveGroup();
 		aiUpdate->chooseLocomotorSet( LOCOMOTORSET_NORMAL );
 		aiUpdate->aiMoveToPosition( &destination, CMD_FROM_SCRIPT );
+		aiUpdate->headForScriptWaypoint( way );
 
 	}
 }
@@ -600,6 +599,7 @@ void ScriptActions::doCreateReinforcements(const AsciiString& team, const AsciiS
 		return;
 	}
 
+	const Waypoint *destinationWay = way;
 	destination = *way->getLocation();
 	if (!theTeamProto) {
 		DEBUG_LOG(("***WARNING - Team %s not found.\n", team.str()));
@@ -858,6 +858,7 @@ void ScriptActions::doCreateReinforcements(const AsciiString& team, const AsciiS
 						{
 							ai->chooseLocomotorSet( LOCOMOTORSET_NORMAL );
 							ai->aiMoveToPosition(&destination, CMD_FROM_SCRIPT);
+							ai->headForScriptWaypoint( destinationWay );
 						}
 					}
 				}
@@ -874,7 +875,7 @@ void ScriptActions::doCreateReinforcements(const AsciiString& team, const AsciiS
 					return;
 				}
 				theTeam->getTeamAsAIGroup(theGroup);
-				theGroup->groupMoveToPosition( &destination, false, CMD_FROM_SCRIPT );
+				theGroup->groupMoveToWaypoint( destinationWay );
 			}
 		}
 	}

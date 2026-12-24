@@ -7626,9 +7626,12 @@ AIStateType AIUpdateInterface::getAIStateType() const
 }
 
 //-------------------------------------------------------------------------------------------------
-Bool AIUpdateInterface::isFollowingDrawnPath() const
+Bool AIUpdate_isDrawnPath( AIStateType state, const Waypoint *way )
 {
-	switch (getAIStateType())
+	if (way == NULL)
+		return FALSE;
+
+	switch (state)
 	{
 		case AI_FOLLOW_WAYPOINT_PATH_AS_TEAM:
 		case AI_FOLLOW_WAYPOINT_PATH_AS_INDIVIDUALS:
@@ -7636,13 +7639,27 @@ Bool AIUpdateInterface::isFollowingDrawnPath() const
 		case AI_FOLLOW_WAYPOINT_PATH_AS_INDIVIDUALS_EXACT:
 		case AI_ATTACKFOLLOW_WAYPOINT_PATH_AS_TEAM:
 		case AI_ATTACKFOLLOW_WAYPOINT_PATH_AS_INDIVIDUALS:
-		{
-			const Waypoint *way = getStateMachine()->getGoalWaypoint();
-			return way != NULL && !way->isOnSkirmishApproach();
-		}
+			return !way->isOnSkirmishApproach();
+		case AI_MOVE_TO:
+		case AI_FOLLOW_PATH:
+			return TRUE;		// headForScriptWaypoint's: no other move is given a waypoint
 		default:
 			return FALSE;
 	}
+}
+
+Bool AIUpdateInterface::isFollowingDrawnPath() const
+{
+	return AIUpdate_isDrawnPath( getAIStateType(), getStateMachine()->getGoalWaypoint() );
+}
+
+/** The waypoint is what tells the pathfinder whose move this is.  The skirmish computer's scripts send their
+		teams to an approach with the same command source, and those keep the crowd's routes.  The next order
+		clears it with the rest of the state machine's goals; a step aside the unit takes on its own keeps it. */
+void AIUpdateInterface::headForScriptWaypoint( const Waypoint *way )
+{
+	if (getAIStateType() == AI_MOVE_TO || getAIStateType() == AI_FOLLOW_PATH)
+		getStateMachine()->setGoalWaypoint( way );
 }
 
 //-------------------------------------------------------------------------------------------------

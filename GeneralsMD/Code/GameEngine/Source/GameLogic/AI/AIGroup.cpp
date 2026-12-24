@@ -1922,11 +1922,15 @@ static void crowdSeedLanesAlongWaypoint( AIGroup *group, std::list<Object *>& me
 {
 	if (group == NULL || way == NULL)
 		return;
-	/* A waypoint path in a mission is a route a scripter drew, down a road between what the cinematic
-		 puts on either side of it.  With a lane each, China's parade fanned out 80 feet across the road and
-		 off it, so the team drives its own offsets, as in EA's game. */
-	if (TheGameLogic->isMissionGame())	// a co-op mission too (COOP-MISSIONS.md)
+	/* Lanes are for the waves a skirmish computer sends up an approach.  Every other path, and any path in a
+		 mission, is a route a scripter drew, down a road between what stands on either side of it.  With a lane
+		 each, China's parade fanned out 80 feet across the road and off it, and a convoy on a custom skirmish
+		 map 98 (SUPZH's report), so the team drives its own offsets, as in EA's game. */
+	if (TheGameLogic->isMissionGame() || !way->isOnSkirmishApproach())	// a co-op mission too (COOP-MISSIONS.md)
+	{
+		crowdClearLanes( members );		// and none left over from the order before
 		return;
+	}
 	Coord2D min, max;
 	Coord3D center;
 	group->getMinMaxAndCenter( &min, &max, &center );

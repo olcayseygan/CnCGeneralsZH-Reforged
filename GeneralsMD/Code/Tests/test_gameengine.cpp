@@ -9850,6 +9850,30 @@ TEST(terrainlogic_finds_a_waypoint_by_name_and_by_id)
 	CHECK( tl.getWaypointByID( 1 ) == NULL );
 }
 
+/* A team on an approach takes lanes and flow routes, the crowd's way; on any other path it drives the line
+   the map's maker drew.  EA's skirmish scripts send their waves up Center, Flank and Backdoor alone. */
+TEST(only_a_skirmish_approach_is_not_a_path_a_map_maker_drew)
+{
+	CHECK( isSkirmishApproachLabel( "Center1" ) );
+	CHECK( isSkirmishApproachLabel( "Flank8" ) );
+	CHECK( isSkirmishApproachLabel( "BackDoor2" ) );		// Tournament Desert's spelling
+	CHECK( isSkirmishApproachLabel( "Special3" ) );
+	CHECK( isSkirmishApproachLabel( "center12" ) );
+	CHECK( !isSkirmishApproachLabel( "" ) );
+	CHECK( !isSkirmishApproachLabel( "Center" ) );
+	CHECK( !isSkirmishApproachLabel( "Center1North" ) );
+	CHECK( !isSkirmishApproachLabel( "CenterConvoy" ) );
+	CHECK( !isSkirmishApproachLabel( "ConvoyPath" ) );
+
+	const Coord3D origin = { 0.0f, 0.0f, 0.0f };
+	Waypoint *shared = newInstance(Waypoint)( (WaypointID)1, "Crossing", &origin, "ConvoyPath", "Flank1", "", FALSE );
+	Waypoint *drawn = newInstance(Waypoint)( (WaypointID)2, "Convoy", &origin, "ConvoyPath", "", "", FALSE );
+	CHECK( shared->isOnSkirmishApproach() );
+	CHECK( !drawn->isOnSkirmishApproach() );
+	shared->deleteInstance();
+	drawn->deleteInstance();
+}
+
 TEST(terrainlogic_finds_a_trigger_area_by_name_and_notices_edits)
 {
 	PolygonTrigger::deleteTriggers();

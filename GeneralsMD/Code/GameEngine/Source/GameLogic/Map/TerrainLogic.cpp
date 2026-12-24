@@ -104,6 +104,28 @@ Waypoint::~Waypoint()
 
 }  // end ~Waypoint
 
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+Bool isSkirmishApproachLabel( const AsciiString &label )
+{
+	static const char *const APPROACHES[] = { SKIRMISH_CENTER, SKIRMISH_FLANK, SKIRMISH_BACKDOOR, SKIRMISH_SPECIAL };
+	for (const char *approach : APPROACHES)
+	{
+		if (!label.startsWithNoCase( approach ))		// maps write BackDoor and Backdoor
+			continue;
+		const char *startPosition = label.str() + strlen( approach );
+		return *startPosition != '\0' && startPosition[ strspn( startPosition, "0123456789" ) ] == '\0';
+	}
+	return FALSE;
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+Bool Waypoint::isOnSkirmishApproach( void ) const
+{
+	return isSkirmishApproachLabel( m_pathLabel1 ) || isSkirmishApproachLabel( m_pathLabel2 ) || isSkirmishApproachLabel( m_pathLabel3 );
+}
+
 // Bridge ////////////////////////////////////////////////////////////////////////////////////////
 
 // ------------------------------------------------------------------------------------------------

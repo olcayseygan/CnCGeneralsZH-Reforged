@@ -159,7 +159,7 @@ public:
 
 
 	void setGoalWaypoint( const Waypoint *way );		///< move toward this waypoint, continue if connected
-	const Waypoint *getGoalWaypoint();
+	const Waypoint *getGoalWaypoint() const;
 
 	// All of these wind up storing a Squad, as it is the only one that can always be safely created.
 	void setGoalTeam( const Team *team );

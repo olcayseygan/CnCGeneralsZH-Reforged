@@ -1048,7 +1048,7 @@ void AIStateMachine::setGoalWaypoint( const Waypoint *way )
 /**
  * Return the current goal waypoint
  */
-const Waypoint *AIStateMachine::getGoalWaypoint()
+const Waypoint *AIStateMachine::getGoalWaypoint() const
 {
 	return m_goalWaypoint;
 }

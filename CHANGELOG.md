@@ -142,7 +142,7 @@ General Leang can be picked in a skirmish against the computer. He stays out of 
 
 The original Generals campaigns had become harder than EA made them, the fourth USA mission to the point of being unwinnable, because our armour changes reached them. Armour piercing fire in those campaigns does what EA's did again.
 
-6.0.0 reported a crash when you closed it on Windows, on every quit once you had played one match against the computer. Nothing was lost by it, and it closes cleanly now.
+6.0.0 reported a crash when you closed it on Windows, on every quit once you had played one match against the computer. Nothing was lost by it, and it closes cleanly now. A second crash sat in the skirmish room: with your own pick of armies for Random to draw from, quitting from that room crashed and threw the room's settings away. Both are gone, and the settings are kept.
 
 On the Hotkeys page, a new key such as A or an arrow was swallowed by the list, and it is taken now. A build tooltip could open behind another window and draws on top. A Generals Challenge started from the online menus can go on to its next mission.
 

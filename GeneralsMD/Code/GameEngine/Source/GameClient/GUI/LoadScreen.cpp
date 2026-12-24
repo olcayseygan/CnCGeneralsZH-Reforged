@@ -170,8 +170,6 @@ static const Int TELETYPE_UPDATE_FREQ = 2; // how many frames between teletype u
 // LoadScreen Class 
 //-----------------------------------------------------------------------------
 
-static const Int LOAD_SHOWCASE_SKY_BANDS = 48;
-
 /// a picture a frame of the wall clock at 60 a second: the pump draws no more often than this (at 30 the
 /// showcase's drift read as stepping, the owner, 2026-12-14; a picture costs the load about 2 ms)
 static const UnsignedInt LOAD_PUMP_MS = 16;
@@ -413,7 +411,7 @@ struct BoardStage
 	std::vector< Int > cards;
 	std::vector< Display::ShowcaseUnit > units;
 	std::vector< BoardPlate > plates;
-	Bool platesMade;
+	Bool groundPlatesMade, airPlatesMade;
 	UnsignedInt litMs;					///< how long it has stood in the light, on the showcase's clock
 };
 
@@ -601,6 +599,7 @@ private:
 	// the showcase's
 	Bool m_showcase;							///< the scene loaded: the hill instead of the wings and the middle
 	std::vector< BoardStage > m_stages;
+	std::vector< LoadShowcaseHalves > m_stageHalves;	///< each stage's
 	UnsignedInt m_showClock;			///< the showcase's own clock: the wall's, held back over a long picture
 	UnsignedInt m_showWall;				///< the wall clock at the last picture, 0 before the first
 	// the bar's
@@ -1296,8 +1295,9 @@ GameWindow *LoadScreenBoard::create( GameInfo *game, const char *modeLabel, Bool
 		for( size_t t = 0; t < ( oneStage ? 1 : teams.size() ); t++ )
 		{
 			BoardStage stage;
-			stage.platesMade = FALSE;
+			stage.groundPlatesMade = stage.airPlatesMade = FALSE;
 			stage.litMs = 0;
+			LoadShowcaseHalves halves = { FALSE, FALSE };
 			stage.color = teamColor[ t ];
 			if( apocalypse )
 				stage.words = UIStyle::capitals( TheGameText->fetch( "GUI:LoadSurvivors" ) );
@@ -1329,6 +1329,9 @@ GameWindow *LoadScreenBoard::create( GameInfo *game, const char *modeLabel, Bool
 				unit.standIn = card.vehicle;
 				unit.skins = card.skins;
 				unit.house = card.color;
+				const ThingTemplate *stands = TheThingFactory->findTemplate( unit.templateName, FALSE );
+				unit.flies = stands && stands->isKindOf( KINDOF_AIRCRAFT );
+				( unit.flies ? halves.air : halves.ground ) = TRUE;
 				unit.shown = FALSE;
 				unit.row = 0;
 				unit.feetX = unit.feetY = 0.0f;
@@ -1337,6 +1340,7 @@ GameWindow *LoadScreenBoard::create( GameInfo *game, const char *modeLabel, Bool
 				stage.units.push_back( unit );
 			}
 			m_stages.push_back( stage );
+			m_stageHalves.push_back( halves );
 		}
 		// the header's subtitle: the map and the format
 		UnicodeString words = mapName;
@@ -1747,13 +1751,12 @@ Bool LoadScreenBoard::settled( void ) const
 		return TRUE;
 	if( m_barShown < (Real)min( max( m_localPercent, 0 ), 100 ) )
 		return FALSE;
-	// a scene that never stands a unit (a model missing) lights no team: two whole cycles end the wait
-	const UnsignedInt period = LOAD_SHOWCASE_HOLD_MS + LOAD_SHOWCASE_FADE_MS;
-	if( m_showClock >= 2 * period * (UnsignedInt)m_stages.size() + LOAD_SHOWCASE_LEAST_MS )
+	// a scene that never draws whole lights no team: two whole cycles end the wait
+	if( m_showClock >= 2 * LoadShowcase_cycle( m_stageHalves ) + LOAD_SHOWCASE_LEAST_MS )
 		return TRUE;
 	for( size_t each = 0; each < m_stages.size(); each++ )
 	{
-		if( m_stages[ each ].litMs < LOAD_SHOWCASE_LEAST_MS )
+		if( m_stages[ each ].litMs < m_stageHalves[ each ].least() )
 			return FALSE;
 	}
 	return TRUE;
@@ -2212,44 +2215,41 @@ void LoadScreenBoard::drawShowcase( void )
 	m_showClock += step;
 	const UnsignedInt elapsed = m_showClock;
 	Real black = 0.0f;
-	const Int at = LoadShowcase_stage( elapsed, (Int)m_stages.size(), &black );
+	UnsignedInt into = 0;
+	const Int at = LoadShowcase_stage( elapsed, m_stageHalves, &black, &into );
 	BoardStage &stage = m_stages[ at ];
-
-	// the sky behind the hill: warm haze at the horizon (where the far hills fade into it) up to a paler
-	// grey at the top of the frame, as the approved renders' dome read on screen
-	const Int horizon = Y( 1080.0f * ( 1.0f - LOAD_SHOWCASE_HORIZON ) ) + scaled( 4 );
-	for( Int band = 0; band < LOAD_SHOWCASE_SKY_BANDS; band++ )
-	{
-		const Real share = ( band + 0.5f ) / LOAD_SHOWCASE_SKY_BANDS;
-		const Int top = horizon * band / LOAD_SHOWCASE_SKY_BANDS;
-		const Int bottom = horizon * ( band + 1 ) / LOAD_SHOWCASE_SKY_BANDS;
-		TheDisplay->drawFillRect( 0, top, m_width, bottom - top, GameMakeColor(
-			REAL_TO_INT( 211.0f + ( 247.0f - 211.0f ) * share ), REAL_TO_INT( 207.0f + ( 230.0f - 207.0f ) * share ),
-			REAL_TO_INT( 189.0f + ( 208.0f - 189.0f ) * share ), 255 ) );
-	}
+	const Real up = m_stageHalves[ at ].up( into );
 
 	IRegion2D board;
 	board.lo.x = X( 0.0f );
 	board.lo.y = Y( 0.0f );
 	board.hi.x = X( 1920.0f );
 	board.hi.y = Y( 1080.0f );
-	TheDisplay->drawShowcase( at, stage.units, board, (Real)elapsed / 1000.0f );
-
 	// nothing stands until the scene has drawn whole (its programs compiling): black, as between two teams
-	Bool standing = FALSE;
-	for( size_t u = 0; u < stage.units.size() && !standing; u++ )
-		standing = stage.units[ u ].shown;
+	const Bool standing = TheDisplay->drawShowcase( at, stage.units, board, (Real)elapsed / 1000.0f, up );
 	if( !standing )
 		black = 1.0f;
 	// out of the fade's darker half the team counts as seen toward its least time
 	if( black < 0.5f )
 		stage.litMs += step;
 
-	// the plates are laid out on the first frame the team stands, then hang from the feet as they drift
-	if( standing && !stage.platesMade )
+	// the plates are laid out on the first frame the team stands, and its aircraft fly level, then hang from
+	// the feet as they drift
+	Bool &platesMade = up > 0.0f ? stage.airPlatesMade : stage.groundPlatesMade;
+	if( standing && !platesMade && ( up <= 0.0f || up >= 1.0f ) )
+	{
+		platesMade = TRUE;
 		makePlates( stage );
+	}
+	const Real shade = m_stageHalves[ at ].plates( into );
+	const auto faded = [ shade ]( Color color )
+	{
+		UnsignedByte red, green, blue, alpha;
+		GameGetColorComponents( color, &red, &green, &blue, &alpha );
+		return GameMakeColor( red, green, blue, REAL_TO_INT( alpha * shade ) );
+	};
 	GameFont *capsFont = font( BOARD_CAPS, TRUE );
-	for( size_t each = 0; each < stage.plates.size(); each++ )
+	for( size_t each = 0; each < stage.plates.size() && shade > 0.0f; each++ )
 	{
 		const BoardPlate &plate = stage.plates[ each ];
 		const Display::ShowcaseUnit &unit = stage.units[ plate.unit ];
@@ -2264,18 +2264,18 @@ void LoadScreenBoard::drawShowcase( void )
 		box.hi.x = X( feetX + plate.left + plate.width );
 		box.hi.y = Y( feetY + plate.top + plate.height );
 		const Int width = box.hi.x - box.lo.x;
-		UIStyle::glass( box, 200 );
-		TheDisplay->drawOpenRect( box.lo.x, box.lo.y, width, box.hi.y - box.lo.y, 1.0f, UIStyle::FRAME );
-		UIStyle::litLine( box.lo.x + 1, box.lo.y, width - 2, max( 2, scaled( 2 ) ), UIStyle::readable( card.color ) );
+		UIStyle::glass( box, REAL_TO_INT( 200 * shade ) );
+		TheDisplay->drawOpenRect( box.lo.x, box.lo.y, width, box.hi.y - box.lo.y, 1.0f, faded( UIStyle::FRAME ) );
+		UIStyle::litLine( box.lo.x + 1, box.lo.y, width - 2, max( 2, scaled( 2 ) ), faded( UIStyle::readable( card.color ) ) );
 		const Int nameTop = box.lo.y + scaled( 8 );
 		plate.name->draw( ( box.lo.x + box.hi.x - boardStringWidth( plate.name ) ) / 2,
 			nameTop + ( scaled( (Real)( plate.size + 10 ) ) - boardStringHeight( plate.name ) ) / 2,
-			card.local ? UIStyle::GOLD : UIStyle::INK, BOARD_SHADOW );
+			faded( card.local ? UIStyle::GOLD : UIStyle::INK ), faded( BOARD_SHADOW ) );
 		if( !plate.generalWords.isEmpty() )
 		{
 			const Int generalWidth = UIStyle::trackedWidth( plate.generalWords, capsFont, 1.2f );
 			UIStyle::drawTracked( plate.generalWords, capsFont, ( box.lo.x + box.hi.x - generalWidth ) / 2,
-				nameTop + scaled( (Real)( plate.size + 12 ) ), UIStyle::MUTED, 1.2f );
+				nameTop + scaled( (Real)( plate.size + 12 ) ), faded( UIStyle::MUTED ), 1.2f );
 		}
 	}
 
@@ -2329,11 +2329,10 @@ void LoadScreenBoard::drawShowcaseHeader( const BoardStage &stage )
 	* by name alone.  A row that clears at no size goes unnamed. */
 void LoadScreenBoard::makePlates( BoardStage &stage )
 {
-	stage.platesMade = TRUE;
 	const Int count = (Int)stage.units.size();
 	std::vector< LoadShowcaseBox > boxes( count );
 	std::vector< Real > feetX( count ), feetY( count );
-	Int deepest = 0;
+	Int deepest = 0, shown = 0;
 	for( Int u = 0; u < count; u++ )
 	{
 		const Display::ShowcaseUnit &unit = stage.units[ u ];
@@ -2345,12 +2344,13 @@ void LoadScreenBoard::makePlates( BoardStage &stage )
 			box.right = ( unit.box.hi.x - m_fit.x ) / m_fit.scale;
 			box.bottom = ( unit.box.hi.y - m_fit.y ) / m_fit.scale;
 			deepest = max( deepest, unit.row );
+			shown++;
 		}
 		boxes[ u ] = box;
 		feetX[ u ] = ( unit.feetX - m_fit.x ) / m_fit.scale;
 		feetY[ u ] = ( unit.feetY - m_fit.y ) / m_fit.scale;
 	}
-	const Bool many = count > LOAD_SHOWCASE_NAMED_MOST;
+	const Bool many = shown > LOAD_SHOWCASE_NAMED_MOST;
 	GameFont *capsFont = font( BOARD_CAPS, TRUE );
 	static const Int sizes[] = { BOARD_NAME, 22, 20, 18, 16, 14 };
 	std::vector< LoadShowcaseBox > placed;

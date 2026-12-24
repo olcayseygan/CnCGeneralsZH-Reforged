@@ -282,18 +282,21 @@ public:
 		AsciiString standIn;				///< takes its place where that one has no art (a mob's nexus)
 		Color house;
 		UnsignedInt64 skins;				///< the SkinLoadout he wears (TankSkin.h)
+		Bool flies;									///< an aircraft: over the clouds, not on the hill
 		Bool shown;									///< out: drawn, its feet on the screen
-		Int row;										///< out: its row on the hill, 0 the hero's mound
-		Real feetX, feetY;					///< out: the middle of its front edge on the ground, screen pixels
+		Int row;										///< out: its row on the hill or in the formation, 0 the hero's
+		Real feetX, feetY;					///< out: the middle of its front edge on the ground, or right under an aircraft, screen pixels
 		IRegion2D box;							///< out: its visible box on the screen
 	};
 	/** The versus load screen's 3D hillside (LoadScreenLayout.h's showcase): openShowcase loads the scene
 		* and says whether it is there; drawShowcase draws stage (a team, its units the same on every call
 		* for that stage) over the whole screen with the camera fitted to the 1920x1080 board at board,
 		* drifting by seconds on the showcase's clock, before the 2D over it; closeShowcase lets all of it go.
+		* up is where the camera is between the hill (0), whose units it draws, and the sky over the clouds (1),
+		* whose aircraft it draws: LoadShowcaseHalves::up.  FALSE while the picture is not whole.
 		* No GameLogic: nothing of the logic frame or its random streams. */
 	virtual Bool openShowcase( void ) { return FALSE; }
-	virtual void drawShowcase( Int stage, std::vector< ShowcaseUnit > &units, const IRegion2D &board, Real seconds ) {}
+	virtual Bool drawShowcase( Int stage, std::vector< ShowcaseUnit > &units, const IRegion2D &board, Real seconds, Real up ) { return FALSE; }
 	virtual void closeShowcase( void ) {}
 
 	/** The online screens' stage: one object template's model always on its way over land or through the sky,

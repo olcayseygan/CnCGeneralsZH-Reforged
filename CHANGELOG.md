@@ -618,6 +618,8 @@ The hill itself is planted anew. The old one read as a painted lawn with trees s
 
 The unit you stand as is the one you picked for your home screen, or the one you built most in your online matches if you never picked. The other players see it too, online, in Team vs AI and on a LAN, and in an online match it wears the skin you put on it. Units keep their true size, so a Ranger comes up to an Overlord's tracks, and a team that is all on foot gets the camera closer. A player on an older version stands as his general's vehicle.
 
+Aircraft are not parked on the grass. When a team has some, its ground units come first, then the camera tips back and climbs through the clouds to where the others are flying, in a loose formation over a sea of cloud with the first seat's in front. Jets bank a little and trail vapour, rotors turn. A team that all picked aircraft starts up there. The match waits until each team's aircraft have been in view for two seconds.
+
 ## The Red Alert Style layout is gone
 
 Layout under Options, Interface now offers Reforged, Classic and Key Grid. The Red Alert Style sidebar is gone, and with it the Red Alert keys: Q W E R for its tabs, L to sell, K to repair and Z held for waypoints. If you played on it, the game opens on Reforged, and the Hotkeys page edits the Classic keys or Key Grid's. A Hotkeys file that still names the old sell or repair keys loads as before; those keys simply do nothing now.

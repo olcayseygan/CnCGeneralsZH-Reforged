@@ -38,6 +38,8 @@
 #ifndef __W3DDISPLAY_H_
 #define __W3DDISPLAY_H_
 
+#include <functional>
+
 #include "GameClient/Display.h"
 #include "WW3D2/lightenvironment.h"
 
@@ -47,6 +49,7 @@ class DisplayString;
 class W3DAssetManager;
 class LightClass;
 class Render2DClass;
+class TextureClass;
 class RTS3DScene;
 class RTS2DScene;
 class RTS3DInterfaceScene;
@@ -152,7 +155,7 @@ public:
 	virtual void drawModelPreview( const AsciiString &templateName, Int skin, Color house, Int x, Int y, Int w, Int h, Real turns, Bool dim, Bool still = FALSE, const char *state = NULL );	///< W3DModelPreview.cpp
 	virtual void freeModelPreviews( void );
 	virtual Bool openShowcase( void );	///< W3DModelPreview.cpp
-	virtual void drawShowcase( Int stage, std::vector< ShowcaseUnit > &units, const IRegion2D &board, Real seconds );
+	virtual Bool drawShowcase( Int stage, std::vector< ShowcaseUnit > &units, const IRegion2D &board, Real seconds, Real up );
 	virtual void closeShowcase( void );
 	virtual Bool openUnitStage( const AsciiString &templateName, Int skin = 0 );	///< W3DModelPreview.cpp
 	virtual void closeUnitStage( void );
@@ -194,6 +197,7 @@ protected:
 	void calculateTerrainLOD(void);						///< Calculate terrain LOD.
 	Bool isUnitStageOpen( void ) const;				///< W3DModelPreview.cpp: the stage is drawn in the views' place
 	void drawUnitStage( void );
+	void paintQuads( TextureClass *sheet, Bool additive, const std::function< void( Render2DClass & ) > &quads );	///< W3DModelPreview.cpp: what quads adds, with that sheet or in plain colour under NULL
 	void renderLetterBox(UnsignedInt time);							///< draw letter box border
 	void updateAverageFPS(void);	///< figure out the average fps over the last 30 frames.
 

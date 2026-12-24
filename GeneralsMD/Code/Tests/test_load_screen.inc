@@ -498,21 +498,96 @@ TEST(load_showcase_drift_stays_small_and_the_cycle_fades_between_teams)
 	CHECK( mostTurn <= LOAD_SHOWCASE_DRIFT_TURN + 1e-6f );
 	CHECK( moved < 0.1f );		// slow: under a tenth of a unit between two frames at 30 a second
 
+	const LoadShowcaseHalves onGround = { TRUE, FALSE };
+	const std::vector< LoadShowcaseHalves > teams( 3, onGround ), alone( 1, onGround );
 	Real black = 0.0f;
-	CHECK_EQ( LoadShowcase_stage( 0, 3, &black ), 0 );
+	UnsignedInt into = 0;
+	CHECK_EQ( LoadShowcase_stage( 0, teams, &black, &into ), 0 );
 	CHECK_NEAR( black, 0.0f, 1e-6f );		// the first comes in with no fade
-	CHECK_EQ( LoadShowcase_stage( 2000, 3, &black ), 0 );
+	CHECK_EQ( LoadShowcase_stage( 2000, teams, &black, &into ), 0 );
 	CHECK_NEAR( black, 0.0f, 1e-6f );
-	CHECK_EQ( LoadShowcase_stage( 5399, 3, &black ), 0 );
+	CHECK_EQ( LoadShowcase_stage( 5399, teams, &black, &into ), 0 );
 	CHECK( black > 0.95f );
-	CHECK_EQ( LoadShowcase_stage( 5400, 3, &black ), 1 );
+	CHECK_EQ( LoadShowcase_stage( 5400, teams, &black, &into ), 1 );
 	CHECK( black > 0.95f );
-	CHECK_EQ( LoadShowcase_stage( 5800, 3, &black ), 1 );
+	CHECK_EQ( LoadShowcase_stage( 5800, teams, &black, &into ), 1 );
 	CHECK_NEAR( black, 0.0f, 1e-6f );
 	// a late draw lands on the right team, and the cycle wraps
-	CHECK_EQ( LoadShowcase_stage( 3 * 5400 + 1000, 3, &black ), 0 );
-	CHECK_EQ( LoadShowcase_stage( 99999, 1, &black ), 0 );
+	CHECK_EQ( LoadShowcase_stage( 3 * 5400 + 1000, teams, &black, &into ), 0 );
+	CHECK_EQ( LoadShowcase_stage( 99999, alone, &black, &into ), 0 );
 	CHECK_NEAR( black, 0.0f, 1e-6f );
+}
+
+TEST(load_showcase_goes_up_to_a_mixed_teams_aircraft)
+{
+	const LoadShowcaseHalves ground = { TRUE, FALSE }, air = { FALSE, TRUE }, mixed = { TRUE, TRUE };
+	// a team all on one side stays there, no longer than before
+	CHECK_EQ( ground.hold(), LOAD_SHOWCASE_HOLD_MS );
+	CHECK_EQ( air.least(), LOAD_SHOWCASE_LEAST_MS );
+	CHECK_NEAR( ground.up( 4000 ), 0.0f, 1e-6f );
+	CHECK_NEAR( air.up( 0 ), 1.0f, 1e-6f );
+	// a mixed one: the ground, then up without a step back, then the air, both seen before the match starts
+	const UnsignedInt airFrom = LOAD_SHOWCASE_GROUND_MS + LOAD_SHOWCASE_RISE_MS;
+	CHECK_NEAR( mixed.up( LOAD_SHOWCASE_GROUND_MS ), 0.0f, 1e-6f );
+	CHECK_NEAR( mixed.up( airFrom ), 1.0f, 1e-6f );
+	CHECK_NEAR( mixed.plates( 0 ), 1.0f, 1e-6f );
+	CHECK_NEAR( mixed.plates( mixed.hold() ), 1.0f, 1e-6f );
+	Real last = 0.0f;
+	for( UnsignedInt into = 0; into <= mixed.hold(); into += 16 )
+	{
+		const Real up = mixed.up( into );
+		CHECK( up >= last && up - last < 0.02f );
+		if( up > 0.2f && up < 1.0f )
+			CHECK_NEAR( mixed.plates( into ), 0.0f, 1e-6f );
+		last = up;
+	}
+	CHECK( mixed.least() > airFrom && mixed.least() < mixed.hold() );
+
+	// on the cycle: a mixed team between two others gets the time it needs, and into starts as it comes in
+	std::vector< LoadShowcaseHalves > teams;
+	teams.push_back( ground );
+	teams.push_back( mixed );
+	teams.push_back( air );
+	const UnsignedInt second = ground.hold() + LOAD_SHOWCASE_FADE_MS, third = second + mixed.hold() + LOAD_SHOWCASE_FADE_MS;
+	Real black = 0.0f;
+	UnsignedInt into = 0;
+	CHECK_EQ( LoadShowcase_stage( second + LOAD_SHOWCASE_FADE_MS / 2 + airFrom, teams, &black, &into ), 1 );
+	CHECK_EQ( into, airFrom );
+	CHECK_NEAR( black, 0.0f, 1e-6f );
+	CHECK_EQ( LoadShowcase_stage( third + 1000, teams, &black, &into ), 2 );
+	CHECK_EQ( LoadShowcase_cycle( teams ), third + air.hold() + LOAD_SHOWCASE_FADE_MS );
+	CHECK_EQ( LoadShowcase_stage( LoadShowcase_cycle( teams ), teams, &black, &into ), 0 );
+	CHECK( black > 0.95f );
+
+	// alone, as a free for all is, it goes back down to the ground through black
+	const std::vector< LoadShowcaseHalves > alone( 1, mixed );
+	LoadShowcase_stage( mixed.hold() + LOAD_SHOWCASE_FADE_MS - 1, alone, &black, &into );
+	CHECK( black > 0.95f );
+	LoadShowcase_stage( mixed.hold() + LOAD_SHOWCASE_FADE_MS, alone, &black, &into );
+	CHECK( black > 0.95f );
+	CHECK_EQ( into, 0 );
+}
+
+TEST(load_showcase_aircraft_fly_clear_of_each_other_behind_the_first)
+{
+	for( Int count = 1; count <= LOAD_SHOWCASE_MOST; count++ )
+	{
+		std::vector< Real > widths;
+		for( Int each = 0; each < count; each++ )
+			widths.push_back( each % 3 == 0 ? 110.0f : 45.0f );
+		const std::vector< LoadShowcaseSpot > spots = LoadShowcase_fly( widths );
+		CHECK_EQ( (Int)spots.size(), count );
+		CHECK_EQ( spots[ 0 ].row, 0 );
+		CHECK_NEAR( spots[ 0 ].y, 0.0f, 1e-6f );
+		for( Int each = 1; each < count; each++ )
+		{
+			CHECK( spots[ each ].row >= spots[ each - 1 ].row );
+			CHECK( spots[ each ].y > spots[ 0 ].y && spots[ each ].z > spots[ 0 ].z );
+			for( Int other = 1; other < each; other++ )
+				if( spots[ other ].row == spots[ each ].row )
+					CHECK( fabsf( spots[ other ].x - spots[ each ].x ) >= 0.5f * ( widths[ other ] + widths[ each ] ) );
+		}
+	}
 }
 
 TEST(load_bar_fills_toward_the_reported_percent_at_its_pace)

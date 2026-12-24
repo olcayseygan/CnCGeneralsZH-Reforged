@@ -129,6 +129,7 @@
 #include "GameLogic/AIPlayer.h"
 #include "GameLogic/ApocalypseDirector.h"
 #include "GameLogic/FlowFieldPathfinder.h"
+#include "GameLogic/FogOrder.h"
 #include "GameLogic/AodDirector.h"
 #include "GameLogic/KothDirector.h"
 #include "GameLogic/DeathmatchDirector.h"
@@ -4976,6 +4977,42 @@ static Bool isAttackOrderHint( InGameUI::OrderHintKind kind )
 }
 
 //-------------------------------------------------------------------------------------------------
+/** What an order at a building looks like once the building is gone and its units go to the ground there. */
+//-------------------------------------------------------------------------------------------------
+static InGameUI::OrderHintKind groundOrderHint( InGameUI::OrderHintKind kind )
+{
+	return isAttackOrderHint( kind ) ? InGameUI::ORDER_HINT_ATTACK_GROUND : InGameUI::ORDER_HINT_MOVE;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** A building the player only remembers gets the line of an order at the ground it stood on, the one its units
+	* have when it is gone (FogOrder.h), so the line never says which it is. */
+//-------------------------------------------------------------------------------------------------
+Bool InGameUI::aimOrderHint( OrderHint& hint, const Object *target ) const
+{
+	if( target == NULL || target->isEffectivelyDead() )
+		return FALSE;
+
+	if( !isHiddenByShroud( target ) )
+	{
+		hint.to = orderTargetSpot( target );
+		hint.onObject = TRUE;
+		hint.target = target->getID();
+		return TRUE;
+	}
+
+	RememberedStructure remembered;
+	if( !FogOrder_recall( target, TheObserverCamera.getShroudPlayerIndex(), &remembered ) )
+		return FALSE;
+
+	hint.kind = groundOrderHint( hint.kind );
+	hint.to = remembered.spot.position;
+	hint.onObject = FALSE;
+	hint.target = INVALID_ID;
+	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
 /** A drawn hint that ends on an outlined building ends on the outline, nearest where it comes from,
 	* and a later leg of a shift list that starts from one leaves the outline nearest where it goes.
 	* Run after the bunching, so a knot's averaged end is put back on the line too. */
@@ -5117,21 +5154,16 @@ Bool InGameUI::getHeldAircraftOrder( const Object *obj, OrderHintKind& kind, Coo
 			return FALSE;
 	}
 
-	onObject = ( targetID != INVALID_ID );
-	target = targetID;
-	if( onObject )
-	{
-		// a target under the shroud draws nothing, as in getQueuedOrderHint
-		const Object *targetObj = TheGameLogic->findObjectByID( targetID );
-		if( targetObj == NULL || isHiddenByShroud( targetObj ) )
-			return FALSE;
-		to = orderTargetSpot( targetObj );
-	}
-	else
-	{
-		to = targetPos;
-	}
+	OrderHint hint;
+	hint.kind = kind;
+	hint.to = targetPos;
+	if( targetID != INVALID_ID && !aimOrderHint( hint, TheGameLogic->findObjectByID( targetID ) ) )
+		return FALSE;
 
+	kind = hint.kind;
+	to = hint.to;
+	onObject = hint.onObject;
+	target = hint.target;
 	return TRUE;
 }
 
@@ -5589,8 +5621,8 @@ void InGameUI::expirePendingOrders( void )
 
 //-------------------------------------------------------------------------------------------------
 /** The line of an order this machine sent and logic has not run yet, drawn from the unit to where
-	* the order points.  A target that is gone or under the shroud draws nothing of its own, and the
-	* unit is read as usual. */
+	* the order points.  A target that is gone, or a unit under the shroud, draws nothing of its own,
+	* and the unit is read as usual. */
 //-------------------------------------------------------------------------------------------------
 Bool InGameUI::addPendingOrderHint( const Object *obj, const std::vector<OrderHint>& previous )
 {
@@ -5604,15 +5636,8 @@ Bool InGameUI::addPendingOrderHint( const Object *obj, const std::vector<OrderHi
 		hint.kind = it->kind;
 		hint.from = *obj->getPosition();
 		hint.to = it->to;
-		if( it->target != INVALID_ID )
-		{
-			const Object *target = TheGameLogic->findObjectByID( it->target );
-			if( target == NULL || target->isEffectivelyDead() || isHiddenByShroud( target ) )
-				return FALSE;
-			hint.to = orderTargetSpot( target );
-			hint.onObject = TRUE;
-			hint.target = it->target;		// its ring and outline, as once logic has run the order
-		}
+		if( it->target != INVALID_ID && !aimOrderHint( hint, TheGameLogic->findObjectByID( it->target ) ) )
+			return FALSE;
 		addOrderHint( hint, previous );
 		return TRUE;
 	}
@@ -5831,9 +5856,9 @@ void InGameUI::collectOrderHints( void )
 		// while the building turns, so the state machine reads as a move and then as nothing at all.
 		// The ability knows better, and the thread is the capture's for as long as it runs
 		ObjectID capturedID = INVALID_ID;
-		const Object *captured = obj->getCaptureTarget( &capturedID ) ? TheGameLogic->findObjectByID( capturedID ) : NULL;
-		if( captured && isHiddenByShroud( captured ) )
-			captured = NULL;
+		OrderHint capture;
+		capture.kind = ORDER_HINT_CAPTURE;
+		const Bool isCapturing = obj->getCaptureTarget( &capturedID ) && aimOrderHint( capture, TheGameLogic->findObjectByID( capturedID ) );
 
 		switch( ai->getCurrentStateID() )
 		{
@@ -5957,19 +5982,19 @@ void InGameUI::collectOrderHints( void )
 				// gave it, and that order is held out of reach of the goal until the wheels are up.
 				// Ask for it, or an air strike shows nothing at all during the seconds the plane spends
 				// taxiing, which is exactly when the player wants to see where it is going
-				if( captured == NULL && !getHeldAircraftOrder( obj, hint.kind, resolvedGoal, resolvedOnObject, resolvedTarget ) )
+				if( !isCapturing && !getHeldAircraftOrder(obj, hint.kind, resolvedGoal, resolvedOnObject, resolvedTarget ) )
 					continue;
 				goalResolved = TRUE;
 				break;
 		}
 
-		if( captured )
+		if( isCapturing )
 		{
-			hint.kind = ORDER_HINT_CAPTURE;
-			resolvedGoal = orderTargetSpot( captured );
+			hint.kind = capture.kind;
+			resolvedGoal = capture.to;
 			goalResolved = TRUE;
-			resolvedOnObject = TRUE;
-			resolvedTarget = captured->getID();
+			resolvedOnObject = capture.onObject;
+			resolvedTarget = capture.target;
 		}
 
 		if( !legsDrawn )
@@ -6009,14 +6034,8 @@ void InGameUI::collectOrderHints( void )
 				// waiting for its path has only the order's point to show
 				Object *goalObj = ai->getGoalObject();
 				Path *path = ai->getPath();
-				hint.onObject = ( goalObj != NULL );
-				if( goalObj && isHiddenByShroud( goalObj ) )
-					goalHidden = TRUE;
-				else if( goalObj )
-				{
-					hint.to = orderTargetSpot( goalObj );
-					hint.target = goalObj->getID();
-				}
+				if( goalObj )
+					goalHidden = !aimOrderHint( hint, goalObj );
 				else if( path )
 					hint.to = *path->getLastNode()->getPosition();
 				else
@@ -6201,7 +6220,8 @@ void InGameUI::addQueuedOrderTail( OrderHint& hint, const OrderChain& chain, con
 	* than where it stood when the player picked it, so the thread follows a target that is driving
 	* away.  One that died while it waited its turn is drawn nowhere: the order will be skipped.  Nor
 	* is one that has driven into the shroud since it was picked - the thread would otherwise trace it
-	* through the fog, which is a look at the map you have not earned.
+	* through the fog, which is a look at the map you have not earned.  A building the fog keeps the
+	* picture of is drawn where it stood, and still is once it is gone: the units go there to look.
 	*
 	* An upgrade, or an ability that needs no target, is used wherever the step before it ends, which
 	* is the hint.to handed in; it is left there, and the marker sits on that spot. */
@@ -6332,14 +6352,11 @@ Bool InGameUI::getQueuedOrderHint( const QueuedOrder& order, OrderHint& hint ) c
 	if( targetID == INVALID_ID )
 		return order.getDestination( &hint.to );
 
-	const Object *target = TheGameLogic->findObjectByID( targetID );
-	if( target == NULL || target->isEffectivelyDead() || isHiddenByShroud( target ) )
-		return FALSE;
+	if( aimOrderHint( hint, TheGameLogic->findObjectByID( targetID ) ) )
+		return TRUE;
 
-	hint.to = orderTargetSpot( target );
-	hint.onObject = TRUE;
-	hint.target = targetID;
-	return TRUE;
+	hint.kind = groundOrderHint( hint.kind );
+	return order.getSpot( &hint.to );
 }
 
 //-------------------------------------------------------------------------------------------------

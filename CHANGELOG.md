@@ -106,6 +106,12 @@ If you play with the menu battle turned off, Escape now works in the menus from 
 
 The Android app is withdrawn. 5.1.0 was its last release, and an update for it will not come. Its touch screens, the Touch Layout and Map Drag Speed options and the launcher's Send to phone went with it, so there is one set of menus to build and test from here on. Windows, macOS and Linux lose nothing by it.
 
+## Give orders into the fog
+
+You can order at a building the fog has taken back. Click the darkened picture you still see of an enemy's power plant and your tanks set out to destroy it, or your Ranger to capture it. A supply pile works the same: the Chinook flies there and starts loading. Such a click used to send them to the spot and no further.
+
+The picture is only what you saw last. The building may have fallen since, and the game will not tell you before one of your units gets there: the pointer and the line of the order look the same either way. If nothing stands there any more, a gatherer or a capturer waits at the place, and an attacker puts one shot into the ground. When the building falls out of your sight while they are still on the road, they finish the trip the same way. Queued orders do too.
+
 ## Ten thousand units in one battle
 
 Eight armies of 1,250, every one of them marching at the others. We staged that battle to see where the game breaks, and the last version broke early: it kept 8 of the 30 steps a second a match needs, so a hundred seconds of war took over six minutes to watch. The same battle now keeps 27, on the same PC, on the same evening, with other games running beside it both times. The picture went from the low twenties to around fifty frames a second.

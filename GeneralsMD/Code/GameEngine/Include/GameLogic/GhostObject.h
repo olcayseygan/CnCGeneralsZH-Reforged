@@ -36,6 +36,7 @@
 
 #include "Lib/BaseType.h"
 #include "Common/Snapshot.h"
+#include "GameLogic/FogOrder.h"
 
 // #define DEBUG_FOG_MEMORY	///< this define is used to force object snapshots for all players, not just local player.
 
@@ -66,7 +67,12 @@ public:
 	inline Real getParentAngle(void) const {return m_parentAngle;}
 	inline const Coord3D *getParentPosition(void) const {return &m_parentPosition;}
 
+	/// what the local player remembers of the building this is the picture of, standing or not; FALSE for nothing
+	Bool recall(RememberedStructure *remembered) const;
+
 protected:
+
+	void rememberLeavingParent(void);		///< the object goes and its picture stays in the fog
 
 	virtual void crc( Xfer *xfer );
 	virtual void xfer( Xfer *xfer );
@@ -80,6 +86,7 @@ protected:
 	Real m_parentAngle;
 	Coord3D m_parentPosition;
 	PartitionData	*m_partitionData;	///< our PartitionData
+	RememberedStructure m_goneParent;	///< read while m_parentObject is NULL; no template: the local player remembers nothing
 };
 
 class GhostObjectManager : public Snapshot

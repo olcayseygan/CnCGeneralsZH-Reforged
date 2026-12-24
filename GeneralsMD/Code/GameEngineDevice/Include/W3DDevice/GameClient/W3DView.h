@@ -159,6 +159,7 @@ public:
 	virtual void update( );	///<called once per frame to determine the final camera and object transforms
 
 	virtual Drawable *pickDrawable( const ICoord2D *screen, Bool forceAttack, PickType pickType );  ///< pick drawable given the screen pixel coords.  If force attack, picks bridges.
+	virtual Bool pickRememberedStructure( const ICoord2D *screen, RememberedStructure *remembered );
 
 	/// all drawables in the 2D screen region will call the 'callback'
 	virtual Int iterateDrawablesInRegion( IRegion2D *screenRegion,
@@ -392,6 +393,7 @@ private:
 	void calcCameraConstraints() ;			///< recalc m_cameraConstraint
 	void moveAlongWaypointPath(Int milliseconds); ///< Move camera along path.
 	void getPickRay(const ICoord2D *screen, Vector3 *rayStart, Vector3 *rayEnd);	///<returns a line segment (ray) originating at the given screen position
+	const DrawableInfo *pickRenderObject( const ICoord2D *screen, Bool forceAttack, PickType pickType );	///< what the first render object under the pixel belongs to
 	void setupWaypointPath(Bool orient);					///< Calculates distances & angles for moving along a waypoint path.
 	void rotateCameraOneFrame(void);							///< Do one frame of a rotate camera movement.
 	void zoomCameraOneFrame(void);							///< Do one frame of a zoom camera movement.

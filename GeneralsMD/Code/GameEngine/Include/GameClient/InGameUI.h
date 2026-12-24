@@ -1676,7 +1676,8 @@ protected:
 	void numberOrderHints( void );															///< a unit with more than one place to go numbers them
 	void markOrderHints( void );																///< flag or joint on each hint's end
 	Bool isHiddenByShroud( const Object *obj ) const;						///< is the shroud over this, for the player at this machine
-	Bool												m_displayedMaxWarning;                        ///< keeps the warning from being shown over and over
+	Bool aimOrderHint( OrderHint& hint, const Object *target ) const;	///< end the line at the target, or at the ground a building in the fog is remembered on; FALSE draws none
+	Bool												m_displayedMaxWarning;                       ///< keeps the warning from being shown over and over
 	const CommandButton *				m_pendingGUICommand;										///< GUI command that needs additional interaction from the user
 	BuildProgress								m_buildProgress[ MAX_BUILD_PROGRESS ];	///< progress for building units
 	const ThingTemplate *				m_pendingPlaceType;											///< type of built thing we're trying to place

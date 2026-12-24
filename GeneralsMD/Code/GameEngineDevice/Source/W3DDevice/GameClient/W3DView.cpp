@@ -81,6 +81,7 @@
 #include "GameLogic/AIPathfind.h"			///< For AI debug (yes, I'm cheating for now)
 #include "GameLogic/ExperienceTracker.h"
 #include "GameLogic/GameLogic.h"
+#include "GameLogic/GhostObject.h"
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/BodyModule.h"
 #include "GameLogic/Module/ContainModule.h"
@@ -3659,9 +3660,21 @@ Int W3DView::iterateDrawablesInRegion( IRegion2D *screenRegion,
 //-------------------------------------------------------------------------------------------------
 Drawable *W3DView::pickDrawable( const ICoord2D *screen, Bool forceAttack, PickType pickType )
 {
+	const DrawableInfo *drawInfo = pickRenderObject( screen, forceAttack, pickType );
+	return drawInfo ? drawInfo->m_drawable : NULL;
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool W3DView::pickRememberedStructure( const ICoord2D *screen, RememberedStructure *remembered )
+{
+	const DrawableInfo *drawInfo = pickRenderObject( screen, FALSE, PICK_TYPE_SELECTABLE );
+	return drawInfo && drawInfo->m_ghostObject && drawInfo->m_ghostObject->recall( remembered );
+}
+
+//-------------------------------------------------------------------------------------------------
+const DrawableInfo *W3DView::pickRenderObject( const ICoord2D *screen, Bool forceAttack, PickType pickType )
+{
 	RenderObjClass *renderObj = NULL;
-	Drawable *draw = NULL;
-	DrawableInfo *drawInfo = NULL;
 
 	// sanity
 	if( screen == NULL )
@@ -3698,18 +3711,11 @@ Drawable *W3DView::pickDrawable( const ICoord2D *screen, Bool forceAttack, PickT
 	if( W3DDisplay::m_3DScene->castRay( raytest, (Int)pickType ) )
 		renderObj = raytest.CollidedRenderObj;
 
-	// for right now there is no drawable data in a render object which is			 	// if we've found a render object, return our drawable associated with it,
-
+	// for right now there is no drawable data in a render object which is
 	// the terrain, therefore the userdata is NULL
 	/// @todo terrain and picking!
-	if( renderObj )
-		drawInfo = (DrawableInfo *)renderObj->Get_User_Data();
-	if (drawInfo)
-		draw=drawInfo->m_drawable;
-
-	return draw;
-
-}  // end pickDrawable
+	return renderObj ? (const DrawableInfo *)renderObj->Get_User_Data() : NULL;
+}
 
 //-------------------------------------------------------------------------------------------------
 /** convert a pixel (x,y) to a location in the world on the terrain.

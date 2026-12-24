@@ -36,6 +36,7 @@
 #include "GameClient/GameWindow.h"
 #include "GameClient/GameClient.h"
 #include "GameClient/Drawable.h"
+#include "GameLogic/FogOrder.h"
 /**
  * This message handler displays UI "hints" (ie: a rectangle for drag selection) based
  * upon the messages that pass through it.
@@ -45,11 +46,32 @@
 // of its order.
 static Bool s_lastWasQueueMark = FALSE;
 
+// An order at a building the fog only remembers shows as one at the ground there: nothing of the building
+// itself blinks, since it may be gone (InGameUI::aimOrderHint).
+static void HintSpy_showFogOrder( FogOrderKind order, const Coord3D &position, Bool queued )
+{
+	const InGameUI::OrderHintKind hint = order == FOG_ORDER_ATTACK ? InGameUI::ORDER_HINT_ATTACK_GROUND : InGameUI::ORDER_HINT_MOVE;
+	if( order == FOG_ORDER_ATTACK )
+		Drawable_noteAttackOrder();
+
+	if( queued )
+		TheInGameUI->rememberQueuedClicks( hint, position );
+	else
+		TheInGameUI->predictOrderHints( hint, &position, INVALID_ID );
+}
+
 GameMessageDisposition HintSpyTranslator::translateGameMessage(const GameMessage *msg)
 {
 	GameMessageDisposition disp = KEEP_MESSAGE;
 	const Bool queued = s_lastWasQueueMark;
 	s_lastWasQueueMark = ( msg->getType() == GameMessage::MSG_QUEUE_NEXT_ORDER );
+
+	RememberedSpot spot;
+	if( FogOrder_readSpot( msg, &spot ) )
+	{
+		HintSpy_showFogOrder( FogOrder_kindOf( msg->getType() ), spot.position, queued );
+		return disp;
+	}
 
 	/// @todo Create an automated way to associate method callbacks with messages
 	switch( msg->getType() )

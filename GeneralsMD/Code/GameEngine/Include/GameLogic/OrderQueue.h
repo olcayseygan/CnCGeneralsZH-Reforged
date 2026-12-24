@@ -61,6 +61,7 @@ class AIGroup;
 class Object;
 class Player;
 class Xfer;
+struct RememberedSpot;
 
 /// The argument of MSG_QUEUE_NEXT_ORDER.  It arrives from another machine, so it is range-checked.
 enum OrderQueueMode
@@ -87,7 +88,11 @@ public:
 	Bool isStanding( void ) const { return m_type == GameMessage::MSG_INVALID; }
 	ObjectID getTargetID( void ) const;											///< the object the order names, INVALID_ID for none
 	Bool getDestination( Coord3D *pos ) const;							///< the first location it carries, FALSE for none
+	Int getArgumentCount( void ) const { return (Int)m_args.size(); }
 	const GameMessageArgumentType& getArgument( Int index ) const { return m_args[ index ]; }
+
+	Bool getSpot( Coord3D *pos ) const;											///< where the remembered building it is for stood (FogOrder.h), FALSE for none
+	void setSpot( const RememberedSpot *spot );							///< NULL takes it off
 
 	void xfer( Xfer *xfer );
 
@@ -147,6 +152,9 @@ public:
 	/// A placement made with shift: site goes up when builder's list gets to it
 	void queueConstruction( const Object *site, Object *builder, Player *owner );
 
+	/// The building is gone: the orders at it go to its spot, or end with it when the owner saw it go (NULL)
+	void setTargetSpot( ObjectID targetID, const RememberedSpot *spot );
+
 	void update( Player *owner );		///< once a logic frame: hand out the next order to every chain that is done
 
 	const OrderChainList& getChains( void ) const { return m_chains; }
@@ -158,6 +166,7 @@ public:
 	static Bool isQueueable( GameMessage::Type type );	///< an order that can wait its turn in a chain
 	static Bool isTerminal( GameMessage::Type type );		///< an order that never finishes: a post, and nothing can be queued behind it
 	static Bool isFetch( const GameMessage *msg );			///< an MSG_ENTER the container goes on: TRUE as its third argument, the passenger its first
+	static Bool namesAttacker( const GameMessage *msg );	///< an MSG_DO_ATTACK_OBJECT for the one unit that is its second argument
 
 private:
 	void queueOrder( GameMessage *msg, const std::vector<ObjectID>& selected, Player *owner );

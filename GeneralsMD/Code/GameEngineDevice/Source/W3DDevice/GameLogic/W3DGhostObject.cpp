@@ -143,6 +143,8 @@ void W3DRenderObjectSnapshot::update(RenderObjClass *robj, DrawableInfo *drawInf
 	{
 
 		m_robj=robj->Clone();
+		// a copied HLod takes its type anew from its meshes, which carry none of the pick types
+		m_robj->Set_Collision_Type(robj->Get_Collision_Type());
 		m_robj->Set_ObjectColor(robj->Get_ObjectColor());
 #ifdef DEBUG_FOG_MEMORY
 		m_robjName = m_robj->Get_Name();
@@ -228,18 +230,26 @@ static void restoreRequiredLodBone( RenderObjClass *robj )
 // ------------------------------------------------------------------------------------------------
 /** Xfer method
 	* Version Info:
-	* 1: Initial version */
+	* 1: Initial version
+	* 2: what a click picks it as */
 // ------------------------------------------------------------------------------------------------
 void W3DRenderObjectSnapshot::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
 	// sanity
 	DEBUG_ASSERTCRASH( m_robj, ("W3DRenderObjectSnapshot::xfer - invalid m_robj\n") );
+
+	if( version >= 2 )
+	{
+		Int collisionType = m_robj->Get_Collision_Type();
+		xfer->xferInt( &collisionType );
+		m_robj->Set_Collision_Type( collisionType );
+	}
 
 	// transform on the main render object
 	Matrix3D transform;
@@ -606,6 +616,8 @@ void W3DGhostObject::freeSnapShotNow(int playerIndex)
 // ------------------------------------------------------------------------------------------------
 void W3DGhostObject::updateParentObject(Object *object, PartitionData *mod)
 {
+	if (object == NULL && m_parentObject != NULL)
+		rememberLeavingParent();
 	m_parentObject = object;
 	m_partitionData = mod;
 }

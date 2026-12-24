@@ -10283,6 +10283,50 @@ TEST(random_pool_round_trips_and_draws_its_armies)
 	TheChallengeGenerals = savedGenerals;
 }
 
+// A seat's card shows one mod's armies at a time: every army stands under its own mod, once, and the
+// game's own come first though its data is loaded around the mods'
+TEST(room_armies_stand_under_their_mods)
+{
+	CHECK( bootOnce() );
+	PlayerTemplateStore *savedStore = ThePlayerTemplateStore;
+	ChallengeGenerals *savedGenerals = TheChallengeGenerals;
+	ChallengeGenerals generals;
+	TheChallengeGenerals = &generals;
+	ThePlayerTemplateStore = NEW PlayerTemplateStore;
+	ThePlayerTemplateStore->init();
+	writeFile( TEST_INI,
+		"PlayerTemplate FactionAmerica\n  Side = America\n  StartingBuilding = AmericaCommandCenter\nEnd\n"
+		"PlayerTemplate SecondModAmerica\n  Side = America\n  StartingBuilding = AmericaCommandCenter\nEnd\n"
+		"PlayerTemplate FirstModAmerica\n  Side = America\n  StartingBuilding = AmericaCommandCenter\nEnd\n"
+		"PlayerTemplate FirstModChina\n  Side = China\n  StartingBuilding = ChinaCommandCenter\nEnd\n"
+		"PlayerTemplate FactionChina\n  Side = China\n  StartingBuilding = ChinaCommandCenter\nEnd\n" );
+	CHECK( loadIni( TEST_INI ) );
+	const Int modOf[] = { -1, 1, 0, 0, -1 };
+	for( Int i = 0; i < (Int)ARRAY_SIZE( modOf ); ++i )
+		const_cast<PlayerTemplate *>( ThePlayerTemplateStore->getNthPlayerTemplate( i ) )->setModIndex( modOf[ i ] );
+	GlobalData *savedData = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;		// GameInfo::reset reads the default starting cash
+
+	SkirmishGameInfo game;
+	const std::vector<RoomModArmies> mods = RoomArmiesByMod( &game );
+	CHECK_EQ( (Int)mods.size(), 3 );
+	const Int stock[] = { 0, 4 }, first[] = { 2, 3 };
+	CHECK_EQ( mods[ 0 ].mod, -1 );
+	CHECK( mods[ 0 ].armies == std::vector<Int>( stock, stock + 2 ) );
+	CHECK_EQ( mods[ 1 ].mod, 0 );
+	CHECK( mods[ 1 ].armies == std::vector<Int>( first, first + 2 ) );
+	CHECK_EQ( mods[ 2 ].mod, 1 );
+	CHECK( mods[ 2 ].armies == std::vector<Int>( 1, 1 ) );
+	CHECK( RoomModName( mods[ 0 ].mod ) == UnicodeString( u"Zero Hour" ) );
+
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = savedData;
+	remove( TEST_INI );
+	delete ThePlayerTemplateStore;
+	ThePlayerTemplateStore = savedStore;
+	TheChallengeGenerals = savedGenerals;
+}
+
 // The game's fingerprint over a BitFlags used to be taken with sizeof(this) - the size of the
 // pointer - so only the first four bytes of any flag set were in it.  ObjectStatusMaskType is 47
 // bits wide, so everything from RIDER1 upwards could differ between two machines without the CRC
@@ -32792,6 +32836,31 @@ TEST(modfactions_find_the_mods_own_picture_in_any_letter_case)
 	CHECK( names.findRetailName( AsciiString( "M1~SARanger" ), MODNAME_MAPPEDIMAGE, &retail ) );
 	CHECK( names.findRetailName( AsciiString( "M1~swegun" ), MODNAME_WEAPON, &retail ) );
 	CHECK_STR( names.modName( 0, MODNAME_MAPPEDIMAGE, AsciiString( "Swe" ) ).str(), "M1~Swe" );
+}
+
+// Reborn's portraits of Leang and its Toxin General have no Coords line, as 483 of War Commanders' pictures.
+// Retail stretched such a picture's whole texture into the window; here it had no size and was not drawn.
+TEST(a_picture_without_coords_is_its_whole_texture)
+{
+	CHECK( bootOnce() );
+	ImageCollection *savedImages = TheMappedImageCollection;
+	TheMappedImageCollection = NEW ImageCollection;
+	writeFile( TEST_INI,
+		"MappedImage LeangNorm\n  Texture = Leang_Norm.tga\n  TextureWidth = 332\n  TextureHeight = 328\n  Status = NONE\nEnd\n"
+		"MappedImage Cut\n  Texture = Sheet.tga\n  TextureWidth = 512\n  TextureHeight = 512\n  Coords = Left:0 Top:0 Right:60 Bottom:48\n  Status = NONE\nEnd\n" );
+	CHECK( loadIni( TEST_INI ) );
+
+	const Image *whole = TheMappedImageCollection->findImageByName( "LeangNorm" );
+	CHECK_EQ( whole->getImageWidth(), 332 );
+	CHECK_EQ( whole->getImageHeight(), 328 );
+	CHECK_NEAR( whole->getUV()->hi.x, 1.0f, 0.0001f );
+	const Image *cut = TheMappedImageCollection->findImageByName( "Cut" );
+	CHECK_EQ( cut->getImageWidth(), 60 );
+	CHECK_EQ( cut->getImageHeight(), 48 );
+
+	remove( TEST_INI );
+	delete TheMappedImageCollection;
+	TheMappedImageCollection = savedImages;
 }
 
 // -modfactions: the file in a path-shaped word is its last part, past either slash

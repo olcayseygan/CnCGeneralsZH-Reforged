@@ -83,6 +83,7 @@
 #include "GameClient/GameWindowTransitions.h"
 #include "GameLogic/ScenarioDrill.h"
 #include "GameLogic/OrderQueue.h"
+#include "GameLogic/FogOrder.h"
 #include "Common/ControlServer.h"
 #include "GameLogic/LogicRandomValue.h"
 #include "GameClient/ClientRandomValue.h"
@@ -31460,6 +31461,74 @@ TEST(chroma_money_bar_is_a_thousand_credits_a_lamp)
 #include "test_hotkey_scheme.inc"
 #include "test_hotkey_scheme_map.inc"
 #include "test_key_grid.inc"
+
+/** An order at a building in the fog carries what stood there and where behind its own arguments.  Every
+	 machine reads it back from there, and an order that names a second object is not taken for one. */
+TEST(an_order_into_the_fog_carries_where_the_building_stood)
+{
+	CHECK( bootOnce() );
+	CameraInputFixture engine;
+	ThingFactory *savedFactory = TheThingFactory;
+	ThingFactory factory;
+	TheThingFactory = &factory;
+	writeFile( TEST_INI, "Object FogOrderProbeDerrick\n  BuildCost = 100\nEnd\n" );
+	CHECK( loadIni( TEST_INI ) );
+
+	RememberedSpot derrick;
+	derrick.thing = factory.findTemplate( "FogOrderProbeDerrick" );
+	derrick.position.set( 640.0f, 1280.0f, 12.0f );
+	const ObjectID derrickID = (ObjectID)41;
+	const ObjectID attackerID = (ObjectID)42;
+	RememberedSpot read;
+
+	GameMessage *attack = newInstance( GameMessage )( GameMessage::MSG_DO_ATTACK_OBJECT );
+	attack->appendObjectIDArgument( derrickID );
+	CHECK( !FogOrder_readSpot( attack, &read ) );
+	FogOrder_writeSpot( attack, derrick );
+	CHECK( FogOrder_readSpot( attack, &read ) );
+	CHECK( read.thing == derrick.thing );
+	CHECK( read.position.x == derrick.position.x && read.position.y == derrick.position.y );
+	CHECK( !OrderQueue::namesAttacker( attack ) );
+
+	GameMessage *circleAttack = newInstance( GameMessage )( GameMessage::MSG_DO_ATTACK_OBJECT );
+	circleAttack->appendObjectIDArgument( derrickID );
+	circleAttack->appendObjectIDArgument( attackerID );
+	CHECK( OrderQueue::namesAttacker( circleAttack ) );
+	CHECK( !FogOrder_readSpot( circleAttack, &read ) );
+
+	GameMessage *capture = newInstance( GameMessage )( GameMessage::MSG_DO_SPECIAL_POWER_AT_OBJECT );
+	capture->appendIntegerArgument( 7 );
+	capture->appendObjectIDArgument( derrickID );
+	capture->appendIntegerArgument( 0 );
+	capture->appendObjectIDArgument( INVALID_ID );
+	CHECK( !FogOrder_readSpot( capture, &read ) );
+	FogOrder_writeSpot( capture, derrick );
+	CHECK( FogOrder_readSpot( capture, &read ) );
+	CHECK( FogOrder_kindOf( capture->getType() ) == FOG_ORDER_CAPTURE );
+
+	// a queued order takes the spot when its building falls unseen, once, and drops it when the player saw it fall
+	QueuedOrder queued;
+	Coord3D position;
+	queued.copyFrom( circleAttack );
+	CHECK( !queued.getSpot( &position ) );
+	queued.setSpot( &derrick );
+	queued.setSpot( &derrick );
+	CHECK( queued.getSpot( &position ) );
+	CHECK( position.x == derrick.position.x && position.y == derrick.position.y );
+	CHECK( queued.getTargetID() == derrickID );
+	GameMessage *sent = queued.makeMessage( 0 );
+	CHECK_EQ( (Int)sent->getArgumentCount(), 2 + SPOT_ARGUMENT_COUNT );
+	queued.setSpot( NULL );
+	CHECK( !queued.getSpot( &position ) );
+	CHECK( queued.getTargetID() == derrickID );
+
+	sent->deleteInstance();
+	capture->deleteInstance();
+	circleAttack->deleteInstance();
+	attack->deleteInstance();
+	TheThingFactory = savedFactory;
+	remove( TEST_INI );
+}
 
 // The two cursor indexes a float decides.  Mouse.ini's FPS or GameData.ini's scroll speed of inf or NaN
 // made them INT_MIN on Windows and indexed a table with that; a negative FPS made a negative frame on

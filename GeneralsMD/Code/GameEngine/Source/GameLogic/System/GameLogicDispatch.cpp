@@ -63,6 +63,7 @@
 #include "GameLogic/AIPathfind.h"
 #include "GameLogic/ApocalypseDirector.h"
 #include "GameLogic/ExperienceTracker.h"
+#include "GameLogic/FogOrder.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/DirectStrikeDirector.h"
 #include "GameLogic/DirectStrikeStats.h"
@@ -1359,14 +1360,14 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 			// argument 2 is target object
 			ObjectID targetID = msg->getArgument(1)->objectID;
 			Object *target = TheGameLogic->findObjectByID( targetID );
-			if( !target )
+			if( FogOrder_goToEmptySpot( msg, target, currentlySelectedGroup ) || !target )
 			{
 				break;
 			}
 
 			// Command button options -- special power may care about variance options
 			UnsignedInt options = msg->getArgument( 2 )->integer;
-			
+
 			// check for possible specific source, ignoring selection.
 			ObjectID sourceID = msg->getArgument(3)->objectID;
 			Object* source = TheGameLogic->findObjectByID(sourceID);
@@ -1936,8 +1937,7 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 		{
 			Object *dockBuilding = TheGameLogic->findObjectByID( msg->getArgument( 0 )->objectID );
 
-			// sanity
-			if( dockBuilding == NULL )
+			if( FogOrder_goToEmptySpot( msg, dockBuilding, currentlySelectedGroup ) || dockBuilding == NULL )
 				break;
 
 			// tell the currently selected group to go get repaired
@@ -2071,6 +2071,8 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 		case GameMessage::MSG_DO_ATTACK_OBJECT:
 		{
 			Object *enemy = TheGameLogic->findObjectByID( msg->getArgument( 0 )->objectID );
+			if( FogOrder_goToEmptySpot( msg, enemy, currentlySelectedGroup ) )
+				break;
 
 			// Check enemy, as it is possible that he died this frame.
 			if (enemy)
@@ -2082,7 +2084,7 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 				// message with only the target still means the whole selection. The queue re-enters
 				// here with a group that is already that one unit; a message that arrives on the full
 				// selection has to be narrowed here or it focus-fires.
-				if( msg->getArgumentCount() >= 2 )
+				if( OrderQueue::namesAttacker( msg ) )
 				{
 					const ObjectID attackerID = msg->getArgument( 1 )->objectID;
 					Object *attacker = TheGameLogic->findObjectByID( attackerID );

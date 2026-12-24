@@ -95,6 +95,7 @@
 #include "GameLogic/AIPathfind.h"
 #include "GameLogic/CaveSystem.h"
 #include "GameLogic/CrateSystem.h"
+#include "GameLogic/FogOrder.h"
 #include "GameLogic/FPUControl.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/ApocalypseDirector.h"
@@ -2874,6 +2875,10 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 	// update partition info - We need to do the initial update so that it can be queried
 	// during the first frame.  jba.
 	ThePartitionManager->update();
+
+	// a loaded game brings its memories with it
+	if( !loadingSaveGame )
+		FogOrder_rememberOpening();
 
 	#ifdef DUMP_PERF_STATS
 	GetPrecisionTimer(&endTime64);
@@ -6945,6 +6950,10 @@ void GameLogic::destroyObject( Object *obj )
 	// if already flagged for destruction, ignore
 	if (!obj || obj->isDestroyed())
 		return;
+
+	// sold, or a supply pile taken to the last box; one that died told its orders in Object::onDie
+	if( !obj->isEffectivelyDead() )
+		FogOrder_structureGone( obj );
 
 	// run the object onDestroy event if provied
 	for (BehaviorModule** m = obj->getBehaviorModules(); *m; ++m)

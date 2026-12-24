@@ -29,6 +29,7 @@
 #include "Common/Xfer.h"
 #include "GameLogic/AI.h"
 #include "GameLogic/AIStateMachine.h"
+#include "GameLogic/FogOrder.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/Module/AIUpdate.h"
@@ -134,6 +135,37 @@ Bool QueuedOrder::getDestination( Coord3D *pos ) const
 		}
 	}
 	return FALSE;
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool QueuedOrder::getSpot( Coord3D *pos ) const
+{
+	// FogOrder_readSpot's test: setSpot takes these two off, so an order that carries less is left whole
+	const Int first = (Int)m_args.size() - SPOT_ARGUMENT_COUNT;
+	if( FogOrder_kindOf( m_type ) == FOG_ORDER_NONE || first < 0
+			|| m_argTypes[ first ] != ARGUMENTDATATYPE_INTEGER || m_argTypes[ first + 1 ] != ARGUMENTDATATYPE_LOCATION )
+		return FALSE;
+
+	*pos = m_args[ first + 1 ].location;
+	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+void QueuedOrder::setSpot( const RememberedSpot *spot )
+{
+	Coord3D old;
+	if( getSpot( &old ) )
+	{
+		m_argTypes.resize( m_argTypes.size() - SPOT_ARGUMENT_COUNT );
+		m_args.resize( m_args.size() - SPOT_ARGUMENT_COUNT );
+	}
+	if( spot == NULL )
+		return;
+
+	GameMessage *msg = makeMessage( 0 );
+	FogOrder_writeSpot( msg, *spot );
+	copyFrom( msg );
+	msg->deleteInstance();
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -606,6 +638,13 @@ Bool OrderQueue::isFetch( const GameMessage *msg )
 }
 
 //-------------------------------------------------------------------------------------------------
+Bool OrderQueue::namesAttacker( const GameMessage *msg )
+{
+	return msg->getType() == GameMessage::MSG_DO_ATTACK_OBJECT && msg->getArgumentCount() >= 2
+		&& msg->getArgumentDataType( 1 ) == ARGUMENTDATATYPE_OBJECTID;
+}
+
+//-------------------------------------------------------------------------------------------------
 const OrderChain *OrderQueue::findChain( ObjectID id ) const
 {
 	for( OrderChainList::const_iterator it = m_chains.begin(); it != m_chains.end(); ++it )
@@ -638,7 +677,7 @@ Bool OrderQueue::takeMessage( GameMessage *msg, AIGroup *selected, Player *owner
 	// has already died, or that this player does not own, is not a reason to fire the rest of the
 	// selection at that target either.
 	std::vector<ObjectID> ids;
-	if( msg->getType() == GameMessage::MSG_DO_ATTACK_OBJECT && msg->getArgumentCount() >= 2 )
+	if( namesAttacker( msg ) )
 	{
 		const ObjectID attackerID = msg->getArgument( 1 )->objectID;
 		const Object *attacker = TheGameLogic->findObjectByID( attackerID );
@@ -913,6 +952,36 @@ void OrderQueue::releaseUnits( const std::vector<ObjectID>& ids )
 }
 
 //-------------------------------------------------------------------------------------------------
+static Bool OrderQueue_isFogOrderAt( const QueuedOrder& order, ObjectID targetID )
+{
+	return FogOrder_kindOf( order.getType() ) != FOG_ORDER_NONE && order.getTargetID() == targetID;
+}
+
+//-------------------------------------------------------------------------------------------------
+void OrderQueue::setTargetSpot( ObjectID targetID, const RememberedSpot *spot )
+{
+	for( OrderChainList::iterator chain = m_chains.begin(); chain != m_chains.end(); ++chain )
+	{
+		if( OrderQueue_isFogOrderAt( chain->m_active, targetID ) )
+		{
+			chain->m_active.setSpot( spot );
+			// a jet reloading between two runs at the building still owes the spot one
+			chain->m_armedThisStep = FALSE;
+		}
+		for( std::vector<QueuedOrder>::iterator order = chain->m_pending.begin(); order != chain->m_pending.end(); ++order )
+		{
+			if( OrderQueue_isFogOrderAt( *order, targetID ) )
+				order->setSpot( spot );
+		}
+		for( std::vector<QueuedOrder>::iterator order = chain->m_route.begin(); order != chain->m_route.end(); ++order )
+		{
+			if( OrderQueue_isFogOrderAt( *order, targetID ) )
+				order->setSpot( spot );
+		}
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
 void OrderQueue::update( Player *owner )
 {
 	for( OrderChainList::iterator it = m_chains.begin(); it != m_chains.end(); )
@@ -960,6 +1029,16 @@ static Bool OrderQueue_needsAmmo( GameMessage::Type type )
 }
 
 //-------------------------------------------------------------------------------------------------
+static Bool OrderQueue_isTargetGone( const QueuedOrder& order, const Object *target, const Player *owner )
+{
+	Coord3D spot;
+	if( order.getSpot( &spot ) )
+		return !FogOrder_isStillThere( FogOrder_kindOf( order.getType() ), target, owner );
+
+	return order.getTargetID() != INVALID_ID && ( target == NULL || target->isEffectivelyDead() );
+}
+
+//-------------------------------------------------------------------------------------------------
 /** The order in front is over when its target is gone, or once nobody in the chain has been working
 	* on it for a few frames.  An aircraft gone home for ammo is not done with an order that needs it
 	* (OrderQueue_needsAmmo): the chain waits, and
@@ -967,7 +1046,8 @@ static Bool OrderQueue_needsAmmo( GameMessage::Type type )
 	* attack on one target does not survive a reload.  A strike with more orders behind it is the
 	* exception: a jet fires its whole racks in one run, so once it has flown the strike armed and come
 	* out of it empty, the strike is over for it and the next order on the list goes out, a move away
-	* included, rather than the strike again after the reload. */
+	* included, rather than the strike again after the reload.  A strike at a remembered building that
+	* is gone is one run too, and the jet comes home from it with most of its racks. */
 //-------------------------------------------------------------------------------------------------
 Bool OrderQueue::isStepOver( OrderChain& chain, Player *owner )
 {
@@ -977,7 +1057,10 @@ Bool OrderQueue::isStepOver( OrderChain& chain, Player *owner )
 
 	const ObjectID targetID = chain.m_active.getTargetID();
 	Object *target = targetID != INVALID_ID ? TheGameLogic->findObjectByID( targetID ) : NULL;
-	if( targetID != INVALID_ID && ( target == NULL || target->isEffectivelyDead() ) )
+	Coord3D spot;
+	const Bool isTargetGone = OrderQueue_isTargetGone( chain.m_active, target, owner );
+	const Bool isAtEmptySpot = isTargetGone && chain.m_active.getSpot( &spot );
+	if( isTargetGone && !isAtEmptySpot )
 		return TRUE;
 
 	// a post never ends by itself; the object it guards dying is the one way off it, above
@@ -1002,7 +1085,7 @@ Bool OrderQueue::isStepOver( OrderChain& chain, Player *owner )
 			if( dry && OrderQueue_needsAmmo( activeType ) )
 			{
 				// emptied on this strike: done with it (see above). Sent out already empty: it waits.
-				if( !( strikeWithMoreToDo && chain.m_armedThisStep && obj->isOutOfAmmo() ) )
+				if( !( chain.m_armedThisStep && ( isAtEmptySpot || ( strikeWithMoreToDo && obj->isOutOfAmmo() ) ) ) )
 					anyRearming = TRUE;
 				continue;
 			}
@@ -1074,7 +1157,9 @@ static Bool OrderQueue_isPowerCharging( const QueuedOrder& order, const std::vec
 			return FALSE;
 	}
 
-	// the power's ID is the first argument of all three
+	// the power's ID is the first argument of all three, and a peer's message may come without one
+	if( order.getArgumentCount() == 0 )
+		return FALSE;
 	const SpecialPowerTemplate *power = TheSpecialPowerStore->findSpecialPowerTemplateByID( (UnsignedInt)order.getArgument( 0 ).integer );
 	if( power == NULL )
 		return FALSE;
@@ -1115,7 +1200,10 @@ Bool OrderQueue::advance( OrderChain& chain, Player *owner )
 
 		const ObjectID targetID = next.getTargetID();
 		const Object *target = targetID != INVALID_ID ? TheGameLogic->findObjectByID( targetID ) : NULL;
-		if( targetID != INVALID_ID && ( target == NULL || target->isEffectivelyDead() ) )
+		// at a remembered building that is gone the order goes to its spot (FogOrder.h)
+		Coord3D place;
+		const Bool hasSpot = next.getSpot( &place );
+		if( !hasSpot && OrderQueue_isTargetGone( next, target, owner ) )
 		{
 			chain.m_pending.erase( chain.m_pending.begin() );
 			continue;
@@ -1127,13 +1215,16 @@ Bool OrderQueue::advance( OrderChain& chain, Player *owner )
 			// chain comes back here every frame (isStepOver stays over) until the power is ready.  A
 			// capture or a charge walks up to its building anyway; anything else waits where it is.
 			Coord3D walked;
-			if( next.getType() == GameMessage::MSG_DO_SPECIAL_POWER_AT_OBJECT && target != NULL && target->isKindOf( KINDOF_STRUCTURE )
+			const Bool isAtBuilding = hasSpot || ( target != NULL && target->isKindOf( KINDOF_STRUCTURE ) );
+			if( !hasSpot && isAtBuilding )
+				place = *target->getPosition();
+			if( next.getType() == GameMessage::MSG_DO_SPECIAL_POWER_AT_OBJECT && isAtBuilding
 					&& !( chain.m_active.getType() == GameMessage::MSG_DO_MOVETO && chain.m_active.getDestination( &walked )
-								&& walked.x == target->getPosition()->x && walked.y == target->getPosition()->y ) )
+								&& walked.x == place.x && walked.y == place.y ) )
 			{
 				GameMessage *msg = newInstance( GameMessage )( GameMessage::MSG_DO_MOVETO );
 				msg->friend_setPlayerIndex( owner->getPlayerIndex() );
-				msg->appendLocationArgument( *target->getPosition() );
+				msg->appendLocationArgument( place );
 				OrderQueue_dispatch( msg, chain.m_members );
 				chain.m_active.copyFrom( msg );
 				msg->deleteInstance();

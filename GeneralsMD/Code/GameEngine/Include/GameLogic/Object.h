@@ -204,8 +204,12 @@ struct ObjectSeenState
 	Int					nonStealthOccupants;	///< occupants anyone could see
 	Bool				suppliesExhausted;		///< a supply warehouse with no boxes left
 	Bool				atFullHealth;
+	Bool				underConstruction;
+	Bool				garrisoned;						///< a building men can hold, with men anyone could see in it
 
 	enum { NO_APPARENT_PLAYER = -1 };
+
+	void xfer( Xfer *xfer, Bool hasBuildState );		///< hasBuildState FALSE: a save from before underConstruction and garrisoned
 };
 
 class Object : public Thing, public Snapshot

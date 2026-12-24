@@ -72,6 +72,7 @@
 #include "GameLogic/DayNightCycle.h"
 #include "GameLogic/ExperienceTracker.h"
 #include "GameLogic/FiringTracker.h"
+#include "GameLogic/FogOrder.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/DirectStrikeStats.h"
 #include "GameLogic/Locomotor.h"
@@ -2121,6 +2122,8 @@ void Object::rememberAsSeenBy( Int playerIndex )
 	seen.apparentPlayerIndex = ObjectSeenState::NO_APPARENT_PLAYER;
 	seen.nonStealthOccupants = 0;
 	seen.suppliesExhausted = FALSE;
+	seen.underConstruction = testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION );
+	seen.garrisoned = FALSE;
 
 	const BodyModuleInterface *body = getBodyModule();
 	seen.atFullHealth = body->getHealth() == body->getMaxHealth();
@@ -2132,6 +2135,7 @@ void Object::rememberAsSeenBy( Int playerIndex )
 		if( apparent )
 			seen.apparentPlayerIndex = apparent->getPlayerIndex();
 		seen.nonStealthOccupants = contain->getContainCount() - contain->getStealthUnitsContained();
+		seen.garrisoned = contain->isGarrisonable() && seen.nonStealthOccupants > 0;
 	}
 
 	static const NameKeyType key_warehouseUpdate = NAMEKEY( "SupplyWarehouseDockUpdate" );
@@ -2144,6 +2148,26 @@ void Object::rememberAsSeenBy( Int playerIndex )
 void Object::forgetAsSeenBy( Int playerIndex )
 {
 	m_seenState[ playerIndex ].teamID = TEAM_ID_INVALID;
+}
+
+//-------------------------------------------------------------------------------------------------
+void ObjectSeenState::xfer( Xfer *xfer, Bool hasBuildState )
+{
+	xfer->xferUnsignedInt( &teamID );
+	xfer->xferInt( &apparentPlayerIndex );
+	xfer->xferInt( &nonStealthOccupants );
+	xfer->xferBool( &suppliesExhausted );
+	xfer->xferBool( &atFullHealth );
+	if( hasBuildState )
+	{
+		xfer->xferBool( &underConstruction );
+		xfer->xferBool( &garrisoned );
+	}
+	else
+	{
+		underConstruction = FALSE;
+		garrisoned = FALSE;
+	}
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -4781,13 +4805,14 @@ static void xferModule( Xfer *xfer, BehaviorModule *module, const Object *obj )
 	* 18: the hotkey squad a group panel reinforcement is walking to
 	* 19: the position and angle the partition last reacted to
 	* 20: no jammer count; versions 13 to 19 read it and throw it away
+	* 21: the memory of 10 knows a building going up and a garrison
 	*/
 //-------------------------------------------------------------------------------------------------
 void Object::xfer( Xfer *xfer )
 {
 
 	// version
-	const XferVersion currentVersion = 20;
+	const XferVersion currentVersion = 21;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -4926,14 +4951,7 @@ void Object::xfer( Xfer *xfer )
 	if( version >= 10 )
 	{
 		for( Int playerIndex = 0; playerIndex < MAX_PLAYER_COUNT; ++playerIndex )
-		{
-			ObjectSeenState &seen = m_seenState[ playerIndex ];
-			xfer->xferUnsignedInt( &seen.teamID );
-			xfer->xferInt( &seen.apparentPlayerIndex );
-			xfer->xferInt( &seen.nonStealthOccupants );
-			xfer->xferBool( &seen.suppliesExhausted );
-			xfer->xferBool( &seen.atFullHealth );
-		}
+			m_seenState[ playerIndex ].xfer( xfer, version >= 21 );
 	}
 
 	// sighting info, last threat
@@ -5488,6 +5506,8 @@ void Object::onDie( DamageInfo *damageInfo )
 #endif
 	
 	Bool selfInflicted = (damageInfo->in.m_sourceID == getID());
+
+	FogOrder_structureGone( this );
 
 	//
 	// FIRST, call our die modules - unless nothing has been built here yet, in which case they are

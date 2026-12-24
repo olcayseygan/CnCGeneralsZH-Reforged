@@ -88,6 +88,7 @@ private:
 	GameMessage::Type issueSpecialPowerCommand( const CommandButton *command, CommandEvaluateType commandType, Drawable *target, const Coord3D *pos, Object* ignoreSelObj );
 	GameMessage::Type issueFireWeaponCommand( const CommandButton *command, CommandEvaluateType commandType, Drawable *target, const Coord3D *pos );
 	GameMessage::Type issueCombatDropCommand( const CommandButton *command, CommandEvaluateType commandType, Drawable *target, const Coord3D *pos );
+	Bool orderAtRememberedStructure( const ICoord2D *pixel, const Coord3D *ground, CommandEvaluateType commandType );
 
 	virtual GameMessageDisposition translateGameMessage(const GameMessage *msg);
 };

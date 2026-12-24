@@ -52,6 +52,7 @@ class ViewLocation;
 class Thing;
 class Waypoint;
 class LookAtTranslator;
+struct RememberedStructure;
 enum FilterModes : Int;			// CommandXlat.h; named in the virtuals below before any definition is seen
 enum FilterTypes : Int;
 
@@ -128,6 +129,9 @@ public:
 
 	/// pick drawable given the screen pixel coords.  If force attack, picks bridges as well.
 	virtual Drawable *pickDrawable( const ICoord2D *screen, Bool forceAttack, PickType pickType ) = 0;
+
+	/// the building whose picture in the fog is under these pixel coords (FogOrder.h); FALSE for none
+	virtual Bool pickRememberedStructure( const ICoord2D *screen, RememberedStructure *remembered ) { return FALSE; }
 
 	/// all drawables in the 2D screen region will call the 'callback'
 	virtual Int iterateDrawablesInRegion( IRegion2D *screenRegion,

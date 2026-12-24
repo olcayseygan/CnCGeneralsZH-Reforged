@@ -76,6 +76,7 @@
 #include "GameLogic/AI.h"
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/ExperienceTracker.h"
+#include "GameLogic/FogOrder.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Module/BodyModule.h"
 #include "GameLogic/Object.h"						
@@ -1802,6 +1803,119 @@ static Bool isRallyEnterTarget( const Object *obj )
 	const ObjectSeenState *seen = obj->getSeenStateFor( localPlayer->getPlayerIndex() );
 	const Team *seenTeam = seen ? TheTeamFactory->findTeamByID( seen->teamID ) : NULL;
 	return localPlayer->getRelationship( seenTeam ? seenTeam : obj->getTeam() ) != ENEMIES;
+}
+
+// ------------------------------------------------------------------------------------------------
+/** The capture button of the first selected unit that can take the building, NULL when none can. */
+// ------------------------------------------------------------------------------------------------
+static const CommandButton *captureButtonOfSelection( const RememberedStructure& structure )
+{
+	const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
+	for( DrawableListCIt it = selected->begin(); it != selected->end(); ++it )
+	{
+		const Object *unit = (*it)->getObject();
+		if( !FogOrder_canCarryOut( FOG_ORDER_CAPTURE, unit, structure ) )
+			continue;
+
+		const CommandSet *set = TheControlBar->findCommandSet( unit->getCommandSetString() );
+		for( Int i = 0; set != NULL && i < MAX_COMMANDS_PER_SET; ++i )
+		{
+			const CommandButton *button = set->getCommandButton( i );
+			if( button != NULL && button->getCommandType() == GUI_COMMAND_SPECIAL_POWER
+					&& FogOrder_isCapturePower( button->getSpecialPowerTemplate() ) )
+				return button;
+		}
+	}
+	return NULL;
+}
+
+// ------------------------------------------------------------------------------------------------
+/** As with a building in sight, every selected unit has to be able to gather there and one is enough to
+	* attack it, and an attack comes before a capture unless the capture button is armed. */
+// ------------------------------------------------------------------------------------------------
+static FogOrderKind fogOrderOfSelection( const RememberedStructure& structure )
+{
+	const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
+	Bool canAllGather = TRUE;
+	Bool canAnyAttack = FALSE;
+	for( DrawableListCIt it = selected->begin(); it != selected->end(); ++it )
+	{
+		const Object *unit = (*it)->getObject();
+		canAllGather = canAllGather && FogOrder_canCarryOut( FOG_ORDER_GATHER, unit, structure );
+		canAnyAttack = canAnyAttack || FogOrder_canCarryOut( FOG_ORDER_ATTACK, unit, structure );
+	}
+	return canAllGather ? FOG_ORDER_GATHER : canAnyAttack ? FOG_ORDER_ATTACK : FOG_ORDER_CAPTURE;
+}
+
+// ------------------------------------------------------------------------------------------------
+/** A click on a building the fog only remembers (FogOrder.h), or what the cursor says over one.  The hint names
+	* no object, since there may be none.  FALSE leaves the click to the ground: no such building is under the
+	* pixel, or the selection has nothing to do there. */
+// ------------------------------------------------------------------------------------------------
+Bool CommandTranslator::orderAtRememberedStructure( const ICoord2D *pixel, const Coord3D *ground, CommandEvaluateType commandType )
+{
+	const CommandButton *armed = TheInGameUI->getGUICommand();
+	if( ( armed != NULL && !FogOrder_isCapturePower( armed->getSpecialPowerTemplate() ) )
+			|| !TheInGameUI->areSelectedObjectsControllable() || TheInGameUI->isInForceMoveToMode()
+			|| TheInGameUI->isForceFireOn() || TheInGameUI->isOrderKeyArmed()
+			|| TheInGameUI->canSelectedObjectsOverrideSpecialPowerDestination( ground, InGameUI::SELECTION_ANY ) )
+		return FALSE;
+
+	RememberedStructure structure;
+	if( !TheTacticalView->pickRememberedStructure( pixel, &structure ) )
+		return FALSE;
+
+	const FogOrderKind kind = armed != NULL ? FOG_ORDER_CAPTURE : fogOrderOfSelection( structure );
+	const CommandButton *captureButton = kind == FOG_ORDER_CAPTURE ? captureButtonOfSelection( structure ) : NULL;
+	if( kind == FOG_ORDER_CAPTURE && captureButton == NULL )
+		return FALSE;
+
+	if( commandType == DO_HINT )
+	{
+		GameMessage::Type hint = GameMessage::MSG_DOCK_HINT;
+		if( armed != NULL )
+			hint = GameMessage::MSG_VALID_GUICOMMAND_HINT;
+		else if( kind == FOG_ORDER_ATTACK )
+			hint = GameMessage::MSG_DO_ATTACK_OBJECT_HINT;
+		else if( kind == FOG_ORDER_CAPTURE )
+			hint = captureButton->getSpecialPowerTemplate()->getSpecialPowerType() == SPECIAL_BLACKLOTUS_CAPTURE_BUILDING
+				? GameMessage::MSG_HACK_HINT : GameMessage::MSG_CAPTUREBUILDING_HINT;
+		TheMessageStream->appendMessage( hint )->appendObjectIDArgument( INVALID_ID );
+		return TRUE;
+	}
+
+	if( TheInGameUI->isInWaypointMode() )
+		TheInGameUI->markNextOrderQueued( ORDER_QUEUE_APPEND );
+
+	PickAndPlayInfo voice;
+	GameMessage *order;
+	switch( kind )
+	{
+		case FOG_ORDER_GATHER:
+			order = TheMessageStream->appendMessage( GameMessage::MSG_DOCK );
+			order->appendObjectIDArgument( structure.id );
+			break;
+
+		case FOG_ORDER_ATTACK:
+			order = TheMessageStream->appendMessage( GameMessage::MSG_DO_ATTACK_OBJECT );
+			order->appendObjectIDArgument( structure.id );
+			break;
+
+		default:
+			order = TheMessageStream->appendMessage( GameMessage::MSG_DO_SPECIAL_POWER_AT_OBJECT );
+			order->appendIntegerArgument( captureButton->getSpecialPowerTemplate()->getID() );
+			order->appendObjectIDArgument( structure.id );
+			order->appendIntegerArgument( captureButton->getOptions() );
+			order->appendObjectIDArgument( INVALID_ID );
+			voice.m_specialPowerType = captureButton->getSpecialPowerTemplate()->getSpecialPowerType();
+			break;
+	}
+	FogOrder_writeSpot( order, structure.spot );
+	pickAndPlayUnitVoiceResponse( TheInGameUI->getAllSelectedDrawables(), order->getType(), &voice );
+
+	if( armed != NULL )
+		TheInGameUI->setGUICommand( NULL );
+	return TRUE;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -4455,7 +4569,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 			//
 			if (isForceAttackTargeting()) {
 				evaluateForceAttack( NULL, &position, DO_HINT );
-			} else {
+			} else if( !orderAtRememberedStructure( &TheMouse->getMouseStatus()->pos, &position, DO_HINT ) ) {
 				evaluateContextCommand( NULL, &position, DO_HINT );
 			}
 
@@ -4631,7 +4745,8 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 					Drawable *draw = TheTacticalView->pickDrawable(&msg->getArgument(0)->pixelRegion.lo,
 																													FALSE,
 																													(PickType) pickType);
-					evaluateContextCommand( draw, &pos, DO_COMMAND );
+					if( draw != NULL || !orderAtRememberedStructure( &msg->getArgument( 0 )->pixelRegion.lo, &pos, DO_COMMAND ) )
+						evaluateContextCommand( draw, &pos, DO_COMMAND );
 
 					disp = DESTROY_MESSAGE;
 				}
@@ -4709,7 +4824,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 
 				if (isForceAttackTargeting()) {
 					evaluateForceAttack( draw, &pos, DO_COMMAND );
-				} else {
+				} else if( draw != NULL || !orderAtRememberedStructure( &msg->getArgument( 0 )->pixelRegion.lo, &pos, DO_COMMAND ) ) {
 					evaluateContextCommand( draw, &pos, DO_COMMAND );
 				}
 

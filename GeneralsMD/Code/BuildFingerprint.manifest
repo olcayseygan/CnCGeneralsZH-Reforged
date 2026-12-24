@@ -1734,6 +1734,7 @@ GameEngine/Include/GameLogic/ExperienceTracker.h
 GameEngine/Include/GameLogic/FPUControl.h
 GameEngine/Include/GameLogic/FiringTracker.h
 GameEngine/Include/GameLogic/FlowFieldPathfinder.h
+GameEngine/Include/GameLogic/FogOrder.h
 GameEngine/Include/GameLogic/GameLogic.h
 GameEngine/Include/GameLogic/GhostObject.h
 GameEngine/Include/GameLogic/KothDirector.h
@@ -2702,6 +2703,7 @@ GameEngine/Source/GameLogic/System/DirectStrikeBot.cpp
 GameEngine/Source/GameLogic/System/DirectStrikeDirector.cpp
 GameEngine/Source/GameLogic/System/DirectStrikeStats.cpp
 GameEngine/Source/GameLogic/System/FPUControl.cpp
+GameEngine/Source/GameLogic/System/FogOrder.cpp
 GameEngine/Source/GameLogic/System/GameLogic.cpp
 GameEngine/Source/GameLogic/System/GameLogicDispatch.cpp
 GameEngine/Source/GameLogic/System/KothDirector.cpp

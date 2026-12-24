@@ -30,6 +30,8 @@
  
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
+#include "Common/ThingFactory.h"
+#include "Common/ThingTemplate.h"
 #include "Common/Xfer.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/GhostObject.h"
@@ -51,6 +53,7 @@ m_partitionData(NULL)
 { 
 	m_parentPosition.zero();
 	// End Initializations
+	m_goneParent.spot.thing = NULL;
 }  // end Object
 
 // ------------------------------------------------------------------------------------------------
@@ -58,6 +61,26 @@ m_partitionData(NULL)
 GhostObject::~GhostObject()
 {
 
+}
+
+// ------------------------------------------------------------------------------------------------
+Bool GhostObject::recall( RememberedStructure *remembered ) const
+{
+	if( m_parentObject )
+		return FogOrder_recall( m_parentObject, TheGhostObjectManager->getLocalPlayerIndex(), remembered );
+
+	*remembered = m_goneParent;
+	return m_goneParent.spot.thing != NULL;
+}
+
+// ------------------------------------------------------------------------------------------------
+// ponytail: the local player's memory alone, so whoever takes over another seat in the middle of a match
+// cannot order at a building that seat remembers and that fell before then
+// ------------------------------------------------------------------------------------------------
+void GhostObject::rememberLeavingParent( void )
+{
+	if( !FogOrder_recall( m_parentObject, TheGhostObjectManager->getLocalPlayerIndex(), &m_goneParent ) )
+		m_goneParent.spot.thing = NULL;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -71,13 +94,14 @@ void GhostObject::crc( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 /** Xfer Method
 	* Version Info:
-	* 1: Initial version */
+	* 1: Initial version
+	* 2: the building that is gone */
 // ------------------------------------------------------------------------------------------------
 void GhostObject::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -124,6 +148,21 @@ void GhostObject::xfer( Xfer *xfer )
 	// partition data
 	///@todo write me ---> !!!!!
 	// PartitionData	*m_partitionData;	///< our PartitionData
+
+	if( version >= 2 )
+	{
+		AsciiString goneName;
+		if( m_parentObject == NULL && m_goneParent.spot.thing != NULL )
+			goneName = m_goneParent.spot.thing->getName();
+		xfer->xferAsciiString( &goneName );
+		m_goneParent.spot.thing = goneName.isEmpty() ? NULL : TheThingFactory->findTemplate( goneName );
+		if( goneName.isNotEmpty() )
+		{
+			xfer->xferObjectID( &m_goneParent.id );
+			xfer->xferCoord3D( &m_goneParent.spot.position );
+			m_goneParent.seen.xfer( xfer, TRUE );
+		}
+	}
 
 }  // end xfer
 

@@ -5457,8 +5457,10 @@ void Object::onCapture( Player *oldOwner, Player *newOwner )
 
 	// this gets the new owner some points
 	newOwner->getScoreKeeper()->addObjectCaptured(this);
-	// a beaten player's buildings pass to an ally (Player::surrender), which is no capture to tell
-	if( isKindOf( KINDOF_STRUCTURE ) && oldOwner != newOwner && newOwner->isPlayableSide()
+	// a beaten player's buildings pass to an ally (Player::surrender), which is no capture to tell;
+	// neither is soldiers walking into a neutral house, and a real capturer throws the garrison out first
+	const Bool isGarrisonMovingIn = m_contain && m_contain->isGarrisonable() && m_contain->getContainCount() > 0;
+	if( isKindOf( KINDOF_STRUCTURE ) && oldOwner != newOwner && newOwner->isPlayableSide() && !isGarrisonMovingIn
 			&& oldOwner->getRelationship( newOwner->getDefaultTeam() ) != ALLIES )
 		MatchMessages_note( NOTE_CAPTURED, newOwner, MatchMessages_picture( getTemplate() ), 0,
 			oldOwner->isPlayableSide() ? oldOwner : NULL, getPosition() );

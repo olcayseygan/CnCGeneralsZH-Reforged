@@ -72,6 +72,8 @@
 #include "Common/PlayerList.h"
 
 #include "GameClient/CinemaDirector.h"
+#include "GameClient/ControlBar.h"
+#include "GameClient/Display.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/GameClient.h"
 #include "GameClient/InGameUI.h"
@@ -83,6 +85,7 @@
 #include "GameLogic/TerrainLogic.h"
 
 #include "GameLogic/Module/AIUpdate.h"
+#include "GameLogic/Module/DozerAIUpdate.h"
 
 #include "W3DDevice/GameClient/TerrainTex.h"
 #include "W3DDevice/GameClient/HeightMap.h"
@@ -446,6 +449,95 @@ static const Real ORDER_TARGET_GAP = 1.0f;		///< a target's ring outside the sel
 static const Real ORDER_TARGET_GAP_FINE = 1.3f;	///< the Reforged look's, for its doubled band: the same clear ground between the two rings
 static Real orderTargetGap( void ) { return TheGlobalData->m_classicGraphics ? ORDER_TARGET_GAP : ORDER_TARGET_GAP_FINE; }
 
+static const Real BUILDER_LINE_OPACITY = 0.75f;		///< as wide as an order line but quieter: it is there without being asked for
+static const Real BUILDER_LINE_ARCH = 0.25f;				///< how high it rises in its middle, of its length on the ground
+static const Real BUILDER_LINE_ARCH_MOST = 60.0f;
+
+//=============================================================================
+/** A line from 'start' to 'end' laid over the ground, or level with its ends when one of them is in
+		the air, darkened where the shroud lies on it. 'arch' is how far its middle rises above that. */
+//=============================================================================
+void W3DWaypointBuffer::recordOrderLine( const Vector3& start, const Vector3& end, Bool airborne, const Vector3& color, Real width, Real opacity, Real arch )
+{
+	const Vector3 run = end - start;
+	const Int pieces = MAX( 1, (Int)ceil( sqrt( run.X * run.X + run.Y * run.Y ) / ORDER_LINE_SHADE_STEP ) );
+	auto samplePoint = [&]( Real frac ) -> Vector3
+	{
+		Vector3 p = start + run * frac;
+		const Real gz = orderGroundZ( p.X, p.Y );
+		p.Z = ( airborne ? MAX( p.Z, gz ) : gz ) + 4.0f * arch * frac * ( 1.0f - frac );
+		return p;
+	};
+	const Real eyePull = -ORDER_LINE_EYE_PULL * m_ringWidthScale;
+	Real light = shroudLight( start.X + run.X * 0.5f / pieces, start.Y + run.Y * 0.5f / pieces );
+	m_cleanPoints.clear();
+	m_cleanPoints.push_back( samplePoint( 0.0f ) );
+	for( Int k = 1; k <= pieces; ++k )
+	{
+		const Vector3 pt = samplePoint( (Real)k / (Real)pieces );
+		m_cleanPoints.push_back( pt );
+		Real next = light;
+		if( k < pieces )
+		{
+			const Real mid = ( (Real)k + 0.5f ) / (Real)pieces;
+			next = shroudLight( start.X + run.X * mid, start.Y + run.Y * mid );
+			if( fabs( next - light ) < ORDER_LINE_SHADE_MATCH )
+				continue;
+		}
+		recordRingPieces( DRAW_ORDER_LINE, color * light, width, opacity, eyePull );
+		m_cleanPoints.clear();
+		m_cleanPoints.push_back( pt );
+		light = next;
+	}
+}
+
+//=============================================================================
+/** Which builder is putting up which building: a thin line in the player's colour from the roof of each
+		of them, arched through the air over what stands between, down to the middle of its site, selected
+		or not. A selected builder whose own order line is drawn has said it already. */
+//=============================================================================
+void W3DWaypointBuffer::takeBuilderLines( Real width, Real opacity )
+{
+	if( CinemaDirector_hidesHud() || TheDisplay->isLetterBoxed() )
+		return;
+	const Player *player = TheControlBar->getWatchedPlayer();
+	if( player == NULL )
+		return;
+
+	std::vector<Object *> builders;
+	player->iterateObjects( []( Object *obj, void *found )
+	{
+		if( obj->isKindOf( KINDOF_DOZER ) && !obj->isEffectivelyDead() )
+			( (std::vector<Object *> *)found )->push_back( obj );
+	}, &builders );
+
+	const Vector3 color = ringColor( player );
+	for( size_t i = 0; i < builders.size(); ++i )
+	{
+		const Object *builder = builders[ i ];
+		AIUpdateInterface *ai = builders[ i ]->getAI();
+		DozerAIInterface *dozer = ai ? ai->getDozerAIInterface() : NULL;
+		if( dozer == NULL || !dozer->isTaskPending( DOZER_TASK_BUILD ) )
+			continue;
+		const Object *site = TheGameLogic->findObjectByID( dozer->getTaskTarget( DOZER_TASK_BUILD ) );
+		SelectionCircle ring;
+		if( site == NULL || !orderTargetRing( builder->getID(), ring ) )
+			continue;
+		if( TheGlobalData->m_showOrderLines && builder->getDrawable()->isSelected() )
+			continue;
+
+		const Coord3D& middle = *site->getPosition();
+		const Real dx = middle.x - ring.x, dy = middle.y - ring.y;
+		const Real flat = (Real)sqrt( dx * dx + dy * dy );
+		if( flat < site->getGeometryInfo().getBoundingCircleRadius() + ring.r )
+			continue;		// it has got there
+
+		const Real roof = orderGroundZ( ring.x, ring.y ) + builder->getGeometryInfo().getMaxHeightAbovePosition();
+		recordOrderLine( Vector3( ring.x, ring.y, roof ), Vector3( middle.x, middle.y, middle.z ), TRUE, color, width, opacity,
+										 MIN( BUILDER_LINE_ARCH * flat, BUILDER_LINE_ARCH_MOST ) );
+	}
+}
+
 //=============================================================================
 // W3DWaypointBuffer::takeReadsForRender
 //=============================================================================
@@ -502,6 +594,8 @@ void W3DWaypointBuffer::takeReadsForRender(void)
 				return ringCut( ring.r + markHalf );
 			return ringCut( ( hint.mark == InGameUI::ORDER_MARK_FLAG ? endRadius : jointRadius ) * markScale + markHalf );
 		};
+		takeBuilderLines( lineWidth, BUILDER_LINE_OPACITY );
+
 		std::vector< std::pair<ObjectID, UnsignedInt> > ringedTargets;
 		const std::vector<InGameUI::OrderHint>& hints = TheInGameUI->getOrderHints();
 		// while a line is dragged out its curtain has a post at each station (W3DInGameUI::drawOrderCurtain)
@@ -574,45 +668,12 @@ void W3DWaypointBuffer::takeReadsForRender(void)
 				if( flat > startCut + endCut + 0.5f )
 				{
 					const Vector3 along = points[ 1 ] - points[ 0 ];
-					Vector3 cut[ 2 ];
-					cut[ 0 ] = points[ 0 ] + along * ( startCut / flat );
-					cut[ 1 ] = points[ 1 ] - along * ( endCut / flat );
-					const Vector3 run = cut[ 1 ] - cut[ 0 ];
-					const Real runFlat = flat - startCut - endCut;
-					const Int pieces = MAX( 1, (Int)ceil( runFlat / ORDER_LINE_SHADE_STEP ) );
 					const Real fromSurface = orderGroundZ( points[ 0 ].X, points[ 0 ].Y );
 					const Real toSurface = orderGroundZ( points[ 1 ].X, points[ 1 ].Y );
 					const Bool airborne = ( !fromOnRing && points[ 0 ].Z > fromSurface + ORDER_LINE_AIR_HEIGHT )
 						|| ( !toOnRing && points[ 1 ].Z > toSurface + ORDER_LINE_AIR_HEIGHT );
-					auto samplePoint = [&]( Real frac ) -> Vector3
-					{
-						Vector3 p = cut[ 0 ] + run * frac;
-						const Real gz = orderGroundZ( p.X, p.Y );
-						p.Z = airborne ? MAX( p.Z, gz ) : gz;
-						return p;
-					};
-					const Real eyePull = -ORDER_LINE_EYE_PULL * m_ringWidthScale;
-					Real light = shroudLight( cut[ 0 ].X + run.X * 0.5f / pieces, cut[ 0 ].Y + run.Y * 0.5f / pieces );
-					m_cleanPoints.clear();
-					m_cleanPoints.push_back( samplePoint( 0.0f ) );
-					for( Int k = 1; k <= pieces; ++k )
-					{
-						const Real to = (Real)k / (Real)pieces;
-						const Vector3 pt = samplePoint( to );
-						m_cleanPoints.push_back( pt );
-						Real next = light;
-						if( k < pieces )
-						{
-							const Real mid = ( (Real)k + 0.5f ) / (Real)pieces;
-							next = shroudLight( cut[ 0 ].X + run.X * mid, cut[ 0 ].Y + run.Y * mid );
-							if( fabs( next - light ) < ORDER_LINE_SHADE_MATCH )
-								continue;
-						}
-						recordRingPieces( DRAW_ORDER_LINE, color * light, lineWidth, lineOpacity, eyePull );
-						m_cleanPoints.clear();
-						m_cleanPoints.push_back( pt );
-						light = next;
-					}
+					recordOrderLine( points[ 0 ] + along * ( startCut / flat ), points[ 1 ] - along * ( endCut / flat ), airborne,
+														color, lineWidth, lineOpacity );
 				}
 			}
 

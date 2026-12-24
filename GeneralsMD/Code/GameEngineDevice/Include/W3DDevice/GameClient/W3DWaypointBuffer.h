@@ -124,6 +124,8 @@ private:
 	///< a ring of order line round a point: an end or joint, or a mark on water; with a ground, a target's ring riding it, depth tested
 	void recordOrderMark( const Vector3& at, Real radius, const Vector3& color, Real width, Real opacity, const SelectionCircle *ground = NULL );
 	Bool orderTargetRing( ObjectID id, SelectionCircle& ring ) const;	///< the ground round a unit an order is aimed at, FALSE for a building, an aircraft or a hidden model
+	void recordOrderLine( const Vector3& start, const Vector3& end, Bool airborne, const Vector3& color, Real width, Real opacity, Real arch = 0.0f );
+	void takeBuilderLines( Real width, Real opacity );	///< from every builder of the player's to the building it goes to put up
 	void takeWaterMarks( void );											///< the click marker and destination dots on water, after the water
 	TextureClass *rimTexture( void );									///< the ribbon's colour between two dark rims, made on first use
 	TextureClass *m_rimTexture;

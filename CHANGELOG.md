@@ -56,6 +56,8 @@ The host's map and rules open the same way, to the left of the bar, and guests c
 
 The room's talk is in the chat line at the foot with the party and General beside it.
 
+A room that filled fast could desync on its very first frame. Every change in a room goes from the host to everybody in it, and the server counted each of those as chat, two a second. When four people came in and picked their teams within a few seconds, the last changes were thrown away and each player loaded a slightly different match. They no longer count as chat, and a host whose change is turned down sends it again.
+
 ## Your own unit stands behind the online home
 
 The online home used to hang over the main menu's backdrop. Now the unit you have built most is behind it, live and on the move. The land goes by out of focus: desert, meadow or snow, with its side's base, villages, woods and burnt out trucks along the way, drawn by lot on every visit. An Overlord carries its gatling, runs on turning tracks and looks about for targets, with dust hanging in the air behind it. A Ranger walks, and his feet stay where he sets them down.

@@ -1055,6 +1055,19 @@ TEST(online_adapter_game_list_round_trips_the_host_options)
 	CHECK_STR( rig.sent[2].getString( "cmd" ).c_str(), "SL/" );
 	CHECK_STR( rig.sent[2].getString( "opts" ).c_str(), "M=maps/a.map;S=Tank,0,0" );
 
+	// a list the server turned down goes again once, a moment later: a guest without it starts another match
+	OnlineSession &session = OnlineSession::get();
+	rig.feed( "{\"t\":\"error\",\"for\":\"utm\",\"code\":\"throttled\"}" );
+	session.pump();
+	CHECK_EQ( rig.sent.size(), (size_t)3 );
+	CHECK( session.roomListAgainMs > OnlineNowMs() );
+	session.roomListAgainMs = OnlineNowMs();
+	session.pump();
+	session.pump();
+	CHECK_EQ( rig.sent.size(), (size_t)4 );
+	CHECK_STR( rig.sent.back().getString( "opts" ).c_str(), "M=maps/a.map;S=Tank,0,0" );
+	rig.sent.pop_back();
+
 	// the list as another player sees it, from the server's game line carrying those opts
 	OnlineMessage game;
 	game.setString( "t", "game" ).setString( "action", "add" ).setInt( "id", 6 ).setString( "name", "fun game" );

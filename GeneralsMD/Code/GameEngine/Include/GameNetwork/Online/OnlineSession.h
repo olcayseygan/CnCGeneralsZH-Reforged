@@ -139,6 +139,7 @@ std::string OnlineNickKey( const std::string &nick );
 long long OnlineNowMs( void );
 
 enum { ONLINE_PING_MS = 10000 };		///< our own ping{n} to the server, after the welcome and this often
+enum { ONLINE_ROOM_LIST_AGAIN_MS = 1000 };		///< a slot list the server turned down goes again this long after
 
 /* One history{id, mode}: the last answer, kept while a new ask is out, and the state of the last ask. */
 typedef std::pair<long long, Int> OnlineHistoryKey;		///< account id, OnlineHistoryMode
@@ -256,6 +257,8 @@ struct OnlineSession
 	std::string startRefusal;			///< the code of an error{for:game.start} the host waited on: OnlineTakeStartRefusal
 	std::string startRefusalUntil;	///< its until, else the notice's
 	OnlineMessage hostInfo;	///< CREATESTAGINGROOM's CRCs and ladder, repeated in every game.opts
+	OnlineMessage roomList;	///< the slot list the host sent his room last
+	long long roomListAgainMs;	///< when it goes again, 0 for never: a guest without it starts another match (frame 0 desync)
 	std::string hostNick;
 	long long hostLeftGame;	///< a game removed under a guest: host left, unless game.start follows
 	Int hostLeftPumps;

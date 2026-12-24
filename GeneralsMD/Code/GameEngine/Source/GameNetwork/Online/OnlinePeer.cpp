@@ -221,6 +221,7 @@ void OnlineSession::forgetAccount()
 	startRefusal.clear();
 	startRefusalUntil.clear();
 	hostInfo.clear();
+	roomListAgainMs = 0;
 	hostNick.clear();
 	hostLeftGame = 0;
 	hostLeftPumps = 0;
@@ -520,6 +521,13 @@ void OnlineSession::pump()
 
 	if (connection && !capture)
 		pingServer();		// tests ping on the welcome alone, so a captured line list stays what the test sent
+
+	if (roomListAgainMs && OnlineNowMs() >= roomListAgainMs)
+	{
+		roomListAgainMs = 0;
+		if (hosting && gameId)
+			send( roomList );
+	}
 
 	if (hostLeftGame && ++hostLeftPumps >= 2)
 		resolveHostLeft();
@@ -1028,6 +1036,9 @@ void OnlineSession::dispatch( const OnlineMessage &m )
 			noteMaintenance( m );
 		if (what == "game.start")
 			startAwaited = FALSE;
+		// too many messages at once, as when a room fills: whichever of them it was, the room gets the last list
+		if (what == "utm" && code == "throttled" && hosting)
+			roomListAgainMs = OnlineNowMs() + ONLINE_ROOM_LIST_AGAIN_MS;
 		// a start the host waited on, refused for any reason: the room stays, nothing launches, and the staging
 		// screen takes the code (OnlineTakeStartRefusal)
 		if (what == "game.start" && hostStartWaiting)
@@ -1958,6 +1969,7 @@ void OnlinePeerQueue::addRequest( const PeerRequest& req )
 			// and the slot list to the room, as GameSpy's SL/ UTM
 			OnlineMessage sl;
 			sl.setString( "t", "utm" ).setInt( "room", s.gameId ).setString( "cmd", "SL/" ).setString( "opts", req.options );
+			s.roomList = sl;
 			s.send( sl );
 		}
 		return;

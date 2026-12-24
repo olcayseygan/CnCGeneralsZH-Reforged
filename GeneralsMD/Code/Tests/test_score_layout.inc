@@ -186,22 +186,22 @@ TEST(end_screen_keys_sit_right_to_left_without_touching)
 	CHECK_EQ( EndScreen::footMiddleLeft( EndScreen::FOOT_WIDE ), 550 );
 	for( Int keys = 1; keys <= EndScreen::KEYS_MOST; keys++ )
 		CHECK( EndScreen::footMiddleRight( keys ) - EndScreen::footMiddleLeft( EndScreen::FOOT_WIDE ) >= 300 );
-	// a short row's secondary keys wide, right to left without touching and clear of the left wing's edge; a row
-	// of four keeps KEY_SECONDARY
-	for( Int keys = 2; keys <= EndScreen::KEYS_ROOMY_MOST; keys++ )
+	// a short row's secondary keys wide, a row of four's between, right to left without touching and clear of the
+	// left wing's edge
+	for( Int keys = 2; keys < EndScreen::KEYS_MOST; keys++ )
 	{
+		const Int secondary = keys <= EndScreen::KEYS_ROOMY_MOST ? EndScreen::KEY_SECONDARY_ROOMY : EndScreen::KEY_SECONDARY_FOUR;
 		Int left = EndScreen::INSET_RIGHT + EndScreen::KEY_GAP;
 		for( Int index = 0; index < keys; index++ )
 		{
 			Int x0, x1;
 			EndScreen::keyRect( index, x0, x1, keys );
-			CHECK_EQ( x1 - x0, index == 0 ? EndScreen::KEY_PRIMARY : EndScreen::KEY_SECONDARY_ROOMY );
+			CHECK_EQ( x1 - x0, index == 0 ? EndScreen::KEY_PRIMARY : secondary );
 			CHECK_EQ( x1, left - EndScreen::KEY_GAP );
 			left = x0;
 		}
 		CHECK( left > EndScreen::WING_RIGHT_X0 );
 	}
-	CHECK_EQ( EndScreen::keySecondary( EndScreen::KEYS_ROOMY_MOST + 1 ), EndScreen::KEY_SECONDARY );
 	// the XP a match brought stands between the foot's rule and the keys, right of the middle whatever the keys
 	const Int feet[] = { EndScreen::FOOT_WIDE, EndScreen::FOOT_LINE };
 	for( Int each = 0; each < 2; each++ )

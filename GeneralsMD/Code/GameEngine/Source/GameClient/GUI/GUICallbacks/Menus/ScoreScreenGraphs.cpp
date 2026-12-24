@@ -477,7 +477,7 @@ static const Real TOUCH_LINE_PICTURE_FROM = 96.0f;
 static const Real TOUCH_LINE_PICTURE_MOST = 132.0f;
 static const Real TOUCH_LINE_NAME_LEAST = 120.0f;
 /// the clear room a column head keeps from the column at its left, about 5 dp
-static const Int TOUCH_HEAD_GAP = 6;
+static const Int HEAD_GAP = 6;
 /// how far the bar stands under the frame's top rule, 8 dp
 static const Int TOUCH_FRAME_DROP = 9;
 
@@ -1920,10 +1920,10 @@ static GraphColumns columnsFor( Real right, Bool dense, Real scoreLeft = 0.0f )
 	return cols;
 }
 
-/** A phone's column head, fitted as the capitals it is drawn in: from its column's right edge back to the
-	* shown column at its left (the score's, across a group) less TOUCH_HEAD_GAP, so two heads never touch.
-	* The desktop fits the mixed case and spills 9 into the gap, which the phone's tight columns cannot. */
-static UnicodeString touchColumnHead( const GraphColumns &cols, Int col )
+/** A figure column's head as columnHeads draws it, its right edge at the column's right + 1, fitted as the
+	* capitals it is drawn in: back to the shown column at its left (the score's, across a group) less
+	* HEAD_GAP, so two heads never touch.  Fitted in mixed case, 1280x720 read "LOSTDESTROYED". */
+static UnicodeString columnHead( const GraphColumns &cols, Int col )
 {
 	Int leftEdge = cols.left[ col ] - 9;
 	for( Int before = col - 1; before >= 0; before-- )
@@ -1934,19 +1934,7 @@ static UnicodeString touchColumnHead( const GraphColumns &cols, Int col )
 			break;
 		}
 	}
-	AsciiString shortKey = theColumnLabels[ col ];
-	shortKey.concat( "_Short" );
-	const UnicodeString shortForm = UIStyle::hasText( shortKey.str() ) ? UIStyle::capitals( fetchText( shortKey.str() ) ) : UnicodeString::TheEmptyString;
-	return UIStyle::fitText( UIStyle::capitals( fetchText( theColumnLabels[ col ] ) ), s_fCaps,
-		max( ll( (Real)( cols.right[ col ] - leftEdge - TOUCH_HEAD_GAP ) ), 1 ), shortForm );
-}
-
-/// a figure column's head as columnHeads draws it, its right edge at the column's right + 1
-static UnicodeString columnHead( const GraphColumns &cols, Int col )
-{
-	if( s_touch )
-		return touchColumnHead( cols, col );
-	return UIStyle::capitals( UIStyle::fitKey( theColumnLabels[ col ], s_fCaps, ll( (Real)( cols.right[ col ] - cols.left[ col ] + 9 ) ) ) );
+	return UIStyle::fitCapitals( theColumnLabels[ col ], s_fCaps, max( ll( (Real)( cols.right[ col ] - leftEdge - HEAD_GAP ) ), 1 ) );
 }
 
 /** The column heads in a band from y: a group's word over a hairline over its columns, each column's

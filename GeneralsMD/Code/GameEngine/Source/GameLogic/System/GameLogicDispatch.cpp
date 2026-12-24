@@ -2421,7 +2421,7 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 			ProductionUpdateInterface *pu = producer->getProductionUpdateInterface();
 			if( pu == NULL )
 				break;
-			if( on && !TheBuildAssistant->isPossibleToMakeUnit( producer, unit ) )
+			if( on && ( !TheGameLogic->isUnitRepeat() || !TheBuildAssistant->isPossibleToMakeUnit( producer, unit ) ) )
 				break;
 
 			pu->setRepeatUnit( unit, on );

@@ -49,6 +49,7 @@
 #include "GameClient/Eva.h"
 #include "GameClient/GameClient.h"
 #include "GameClient/GadgetPushButton.h"
+#include "GameClient/GameText.h"
 #include "GameClient/GameWindow.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/InGameUI.h"
@@ -1263,10 +1264,18 @@ Bool ControlBar::selectionRepeatsUnit( const ThingTemplate *thing )
 //-------------------------------------------------------------------------------------------------
 /** Ctrl+Alt on a build button: every selected factory of ours that can make the unit builds it on
 	* repeat, or, when any of them already does, every one of them stops.  One message per factory
-	* with the state named outright, so a mixed selection comes out all on or all off. */
+	* with the state named outright, so a mixed selection comes out all on or all off.  A match whose
+	* host turned Unit Repeat off says so instead. */
 //-------------------------------------------------------------------------------------------------
 void ControlBar::toggleRepeatUnit( const ThingTemplate *thing )
 {
+	if( !TheGameLogic->isUnitRepeat() )
+	{
+		TheInGameUI->message( TheGameText->fetch( "GUI:LobbyChangeToggle" ), TheGameText->fetch( "GUI:UnitRepeat" ).str(),
+			TheGameText->fetch( "GUI:LobbyOptionOff" ).str() );
+		return;
+	}
+
 	const Bool on = !selectionRepeatsUnit( thing );
 	const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
 	for( DrawableListCIt it = selected->begin(); it != selected->end(); ++it )

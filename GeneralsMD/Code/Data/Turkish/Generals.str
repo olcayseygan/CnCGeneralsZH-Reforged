@@ -16303,6 +16303,14 @@ TOOLTIP:AISurrender
 "Bilgisayar oyuncuları kesin yenilgide teslim olur. Son binaya kadar savaşmak için kapatın."
 END
 
+GUI:AutoTunneling
+"Otomatik Tünel"
+END
+
+GUI:UnitRepeat
+"Üretim Tekrarı"
+END
+
 GUI:FearlessAI
 "Korkusuz YZ"
 END

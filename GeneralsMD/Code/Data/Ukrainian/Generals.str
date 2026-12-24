@@ -21829,6 +21829,14 @@ TOOLTIP:AISurrender
 "Остаточно розбиті комп'ютерні гравці здаються. Вимкніть, щоб битися до останньої будівлі."
 END
 
+GUI:AutoTunneling
+"Автотунелі"
+END
+
+GUI:UnitRepeat
+"Повтор юнітів"
+END
+
 GUI:FearlessAI
 "Безстрашний ШІ"
 END

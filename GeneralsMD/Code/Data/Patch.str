@@ -1873,6 +1873,14 @@ TOOLTIP:AISurrender
 "Computer players surrender when decisively beaten. Turn off to fight until every building is destroyed."
 END
 
+GUI:AutoTunneling
+"Auto Tunneling"
+END
+
+GUI:UnitRepeat
+"Unit Repeat"
+END
+
 GUI:FearlessAI
 "Fearless AI"
 END

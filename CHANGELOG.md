@@ -506,6 +506,12 @@ Every computer works out which units are its general's own and leans its attacks
 
 Computer replays recorded before this change no longer play back.
 
+## Automatic tunnels and units on repeat are the host's to switch off
+
+A GLA unit takes your tunnels by itself when they are the shorter way, and Ctrl+Alt on a unit's button keeps the factory building it. Both do work a player used to do by hand, and not every match wants that. The skirmish, LAN and custom online rooms now have a box for each, Auto Tunneling and Unit Repeat. They are on as before, and the room remembers what you picked last.
+
+With Auto Tunneling off a unit goes underground only when you send it into the tunnel, and the GLA computer's armies walk like yours. With Unit Repeat off, Ctrl+Alt tells you so and builds nothing. King of the Hill and Deathmatch have the two boxes as well; Direct Strike, Apocalypse and Art of Defense always play with both on.
+
 ## Fearless AI: every computer comes at you with everything, all match
 
 The computer plays carefully. It gathers a wave before it leaves, waits at the edge of your guns until the odds look right, pulls hurt units back, and keeps a guard at home. Against a player who wants a brawl that reads as a bot sitting on its army. The skirmish, LAN and online rooms now have a Fearless AI box beside AI Bonus Income and AI Surrender. With it ticked, every computer in the match holds nothing back: each unit goes the moment it leaves the factory, from home straight at your base, and once out on the map at the nearest thing of yours it can hit, then the next. Nothing retreats and nothing waits for company. The only guard left is whatever happens to be home when you walk in, and it rejoins the push once you are gone. Workers, scouts and jets keep their jobs.

@@ -128,6 +128,8 @@ static void setLastRules( LANGameInfo *game, LANPreferences &pref )
 	game->setExtremeAI( pref.getInt( "ExtremeAI", 0 ) != 0 );
 	game->setAISurrender( pref.getInt( "AISurrender", 1 ) != 0 );
 	game->setFearlessAI( pref.getInt( "FearlessAI", 0 ) != 0 );
+	game->setAutoTunneling( pref.getInt( "AutoTunneling", 1 ) != 0 );
+	game->setUnitRepeat( pref.getInt( "UnitRepeat", 1 ) != 0 );
 	game->setAodLevel( Aod_clampLevel( pref.getInt( "AodLevel", AOD_LEVEL_ROOM ) ) );		// written onto an Art of Defense map's string alone
 	game->setIncomeSharing( pref.getInt( "IncomeSharing", INCOME_SHARING_OFF ) );
 	game->setTechRespawn( pref.getInt( "TechRespawn", 0 ) );

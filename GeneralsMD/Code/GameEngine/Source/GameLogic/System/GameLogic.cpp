@@ -309,6 +309,8 @@ GameLogic::GameLogic( void )
 	m_extremeAI = FALSE;
 	m_aiSurrender = TRUE;
 	m_fearlessAI = FALSE;
+	m_autoTunneling = TRUE;
+	m_unitRepeat = TRUE;
 	m_supplyRegrow = TRUE;
 	m_loadedRandomPending = FALSE;
 	m_loadedSleepyPending = FALSE;
@@ -575,6 +577,8 @@ void GameLogic::reset( void )
 	m_extremeAI = FALSE;
 	m_aiSurrender = TRUE;	// the same
 	m_fearlessAI = FALSE;	// the same
+	m_autoTunneling = TRUE;	// the same
+	m_unitRepeat = TRUE;	// the same
 	DayNight_resetPicture();	// the shadow's darkness back; the next map keeps its own light
 
 	// a load that failed part way must not hand its stream or heap order to the next one
@@ -1758,6 +1762,9 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
       m_aiSurrender = TheGameInfo->getAISurrender();
       // the host's box; -fearlessai reaches it as TheSkirmishGameInfo's box for -autoskirmish, as -extremeai does
       m_fearlessAI = TheGameInfo->getFearlessAI();
+      // the host's boxes; -noautotunnel and -nounitrepeat reach them the same way
+      m_autoTunneling = TheGameInfo->getAutoTunneling();
+      m_unitRepeat = TheGameInfo->getUnitRepeat();
     }
     else
     {
@@ -1773,6 +1780,8 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
       m_extremeAI = FALSE;
       m_aiSurrender = TRUE;
       m_fearlessAI = FALSE;
+      m_autoTunneling = TRUE;
+      m_unitRepeat = TRUE;
     }
 
     /* Pro Rules hold in the modes people play each other in, when the lobby's check box is ticked,
@@ -7825,13 +7834,14 @@ void GameLogic::prepareLogicForObjectLoad( void )
 	* 30: xfer TheDeathmatchDirector
 	* 31: xfer m_aiSurrender
 	* 32: xfer m_fearlessAI
+	* 33: xfer m_autoTunneling and m_unitRepeat
 	*/
 // ------------------------------------------------------------------------------------------------
 void GameLogic::xfer( Xfer *xfer )
 {
 
 	// version
-	const XferVersion currentVersion = 32;
+	const XferVersion currentVersion = 33;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -8395,6 +8405,17 @@ void GameLogic::xfer( Xfer *xfer )
     xfer->xferBool( &m_fearlessAI );
   else if ( xfer->getXferMode() == XFER_LOAD )
     m_fearlessAI = FALSE;	// a save from before the box played the waves it always did
+
+  if ( version >= 33 )
+  {
+    xfer->xferBool( &m_autoTunneling );
+    xfer->xferBool( &m_unitRepeat );
+  }
+  else if ( xfer->getXferMode() == XFER_LOAD )
+  {
+    m_autoTunneling = TRUE;	// a save from before the boxes had both
+    m_unitRepeat = TRUE;
+  }
 
 }  // end xfer
 

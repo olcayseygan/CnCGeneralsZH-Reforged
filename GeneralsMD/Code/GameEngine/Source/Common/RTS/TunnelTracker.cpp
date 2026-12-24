@@ -364,9 +364,14 @@ Int TunnelTracker::getResidentCount() const
 		The network is the walker's controlling player's.  The neutral player has none
 		(Player::initFromDict makes it, and the neutral player never goes through that), and a vehicle
 		whose driver was sniped, or a map's civilian, belongs to it: a sniped dozer picking up its
-		job read a NULL network here (crash report 1367). */
+		job read a NULL network here (crash report 1367).
+		With the lobby's Auto Tunneling off there is no shortcut for anybody, the computers included: a unit
+		goes down a tunnel when it is told to enter that tunnel. */
 Object *TunnelTracker::findTunnelShortcut( const Object *walker, const Coord3D *from, const Coord3D *to, Real walk )
 {
+	if( !TheGameLogic->isAutoTunneling() )
+		return NULL;
+
 	const TunnelTracker *tunnels = walker->getControllingPlayer()->getTunnelSystem();
 	if( tunnels == NULL || (Int)tunnels->getContainCount() >= tunnels->getContainMax() )
 		return NULL;

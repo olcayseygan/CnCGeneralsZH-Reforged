@@ -96,10 +96,10 @@ void roomPanelListed( GameWindow *pane, const RoomPanelFacts &facts );
 void roomPanelTurnListed( Int lines );
 
 /// for RoomPanelActions::page: the map card with its search field and list, the rules card in its groups, and rules
-/// one under another from left and top in a box
+/// one under another from left and top in a box, pitch apart
 void roomPanelMaps( const IRegion2D &box );
 void roomPanelRules( const IRegion2D &box );
-void roomPanelRuleRows( const IRegion2D &box, const std::vector<RoomRule> &rules, Real left, Real wide, Real top );
+void roomPanelRuleRows( const IRegion2D &box, const std::vector<RoomRule> &rules, Real left, Real wide, Real top, Real pitch );
 
 /// what a click on a map's start spot does for the seats a player has a say over (the local one, a host's computers):
 /// the seat there gives it up and the next takes it, or an empty one goes to the first who has none.  The picks to

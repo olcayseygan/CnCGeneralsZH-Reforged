@@ -33177,6 +33177,25 @@ TEST(handicap_rides_the_slot_entry_and_full_health_leaves_the_string_unchanged)
 	CHECK( ParseAsciiStringToGameInfo( &guest, picked ) );
 	CHECK( guest.getAISurrender() );
 
+	/* Auto Tunneling and Unit Repeat are on by default and write nothing; each writes its own key when off. */
+	CHECK( strstr( picked.str(), "AT=" ) == NULL );
+	CHECK( strstr( picked.str(), "UR=" ) == NULL );
+	host.setAutoTunneling( FALSE );
+	const AsciiString noTunnels = GameInfoOptionsString( &host, mapPath, 0 );
+	host.setAutoTunneling( TRUE );
+	host.setUnitRepeat( FALSE );
+	const AsciiString noRepeat = GameInfoOptionsString( &host, mapPath, 0 );
+	host.setUnitRepeat( TRUE );
+	CHECK( ParseAsciiStringToGameInfo( &guest, noTunnels ) );
+	CHECK( !guest.getAutoTunneling() );
+	CHECK( guest.getUnitRepeat() );
+	CHECK( ParseAsciiStringToGameInfo( &guest, noRepeat ) );
+	CHECK( guest.getAutoTunneling() );
+	CHECK( !guest.getUnitRepeat() );
+	CHECK( ParseAsciiStringToGameInfo( &guest, picked ) );
+	CHECK( guest.getAutoTunneling() );
+	CHECK( guest.getUnitRepeat() );
+
 	/* Fearless AI is off in a new room and writes nothing, so a room without it sends the string it always sent;
 		 on writes FA=1.  A build from before the box refuses the string the way this one refuses a key it does not
 		 know, which QQ stands in for. */

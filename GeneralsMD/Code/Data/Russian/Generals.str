@@ -21829,6 +21829,14 @@ TOOLTIP:AISurrender
 "Компьютерные игроки сдаются, когда явно разбиты. Выключите, чтобы сражаться до последнего здания."
 END
 
+GUI:AutoTunneling
+"Автотуннели"
+END
+
+GUI:UnitRepeat
+"Повтор юнитов"
+END
+
 GUI:FearlessAI
 "Бесстрашный ИИ"
 END

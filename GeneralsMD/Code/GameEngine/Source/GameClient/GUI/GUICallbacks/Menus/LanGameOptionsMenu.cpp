@@ -2343,6 +2343,7 @@ static const LanRuleWord LAN_RULE_WORDS[] =
 {
 	{ "speed", ROOM_RULE_SPEED }, { "cash", ROOM_RULE_CASH }, { "unitlimit", ROOM_RULE_UNITS }, { "prorules", ROOM_RULE_PRO },
 	{ "daynight", ROOM_RULE_DAY_NIGHT }, { "regrow", ROOM_RULE_REGROW }, { "extremeai", ROOM_RULE_EXTREME_AI }, { "fearlessai", ROOM_RULE_FEARLESS },
+	{ "autotunneling", ROOM_RULE_TUNNELING }, { "unitrepeat", ROOM_RULE_REPEAT },
 };
 
 static Bool lanSetRule( const LanRuleWord &asked, Int value, AsciiString *why )
@@ -2503,6 +2504,8 @@ void LanControl_appendRoom( std::string &out, GameInfo *game )
 	lanMember( out, "regrow", game->getSupplyRegrow(), TRUE );
 	lanMember( out, "extremeai", game->getExtremeAI(), TRUE );
 	lanMember( out, "fearlessai", game->getFearlessAI(), TRUE );
+	lanMember( out, "autotunneling", game->getAutoTunneling(), TRUE );
+	lanMember( out, "unitrepeat", game->getUnitRepeat(), TRUE );
 	lanMember( out, "captain", game->getCaptain(), TRUE );
 	lanMember( out, "smallmap", game->getSmallMap(), TRUE );
 	out += ",\"options\":";
@@ -2840,7 +2843,7 @@ Bool LanControl_command( const char *args, std::string *out )
 			setNomad( value != 0 );
 		else
 		{
-			why.format( "lan option knows speed, cash, unitlimit, prorules, daynight, regrow, extremeai, fearlessai, captain and smallmap, not '%s'", key.str() );
+			why.format( "lan option knows speed, cash, unitlimit, prorules, daynight, regrow, extremeai, fearlessai, autotunneling, unitrepeat, captain and smallmap, not '%s'", key.str() );
 			Bool isSet = FALSE;
 			for (const LanRuleWord &asked : LAN_RULE_WORDS)
 				if (key == asked.word)

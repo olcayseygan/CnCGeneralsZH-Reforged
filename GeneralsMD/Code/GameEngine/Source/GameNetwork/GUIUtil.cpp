@@ -1175,6 +1175,10 @@ static const RoomRuleRow theRoomRules[ ROOM_RULES ] =
 		[]( GameInfo *game, Int minutes ) { game->setPeaceTime( minutes ); } },
 	{ "GUI:UnitLimit", FALSE, []( const GameInfo *game ) { return game->getUnitLimit(); },
 		[]( GameInfo *game, Int limit ) { game->setUnitLimit( limit ); } },
+	{ "GUI:AutoTunneling", TRUE, []( const GameInfo *game ) { return (Int)game->getAutoTunneling(); },
+		[]( GameInfo *game, Int on ) { game->setAutoTunneling( on ); } },
+	{ "GUI:UnitRepeat", TRUE, []( const GameInfo *game ) { return (Int)game->getUnitRepeat(); },
+		[]( GameInfo *game, Int on ) { game->setUnitRepeat( on ); } },
 	{ "GUI:ProRules", TRUE, []( const GameInfo *game ) { return (Int)game->getProRules(); },
 		[]( GameInfo *game, Int on ) { game->setProRules( on ); } },
 	{ "GUI:LimitArmies", TRUE, []( const GameInfo *game ) { return (Int)game->oldFactionsOnly(); }, NULL },
@@ -1359,9 +1363,10 @@ static std::vector<RoomRule> networkRulesOfMode( const GameInfo *game )
 	// a Deathmatch pins the rules the hill pins (FitDeathmatchRoom), so it shows the same ones
 	if (IsKothMap( game->getMap() ) || game->getDeathmatchTarget() > 0)
 		return { ROOM_RULE_SPEED, ROOM_RULE_CASH, ROOM_RULE_POINTS, ROOM_RULE_MINUTES, ROOM_RULE_SUPERWEAPONS, ROOM_RULE_INCOME,
-			ROOM_RULE_UNITS, ROOM_RULE_EXTREME_AI };
+			ROOM_RULE_UNITS, ROOM_RULE_TUNNELING, ROOM_RULE_REPEAT, ROOM_RULE_EXTREME_AI };
 	return { ROOM_RULE_CASH, ROOM_RULE_INCOME, ROOM_RULE_PILE, ROOM_RULE_TECH, ROOM_RULE_REGROW, ROOM_RULE_DAY_NIGHT, ROOM_RULE_SPEED,
-		ROOM_RULE_SUPERWEAPONS, ROOM_RULE_PEACE, ROOM_RULE_UNITS, ROOM_RULE_PRO, ROOM_RULE_ORIGINAL_ARMIES, ROOM_RULE_STATS,
+		ROOM_RULE_SUPERWEAPONS, ROOM_RULE_PEACE, ROOM_RULE_UNITS, ROOM_RULE_TUNNELING, ROOM_RULE_REPEAT, ROOM_RULE_PRO,
+		ROOM_RULE_ORIGINAL_ARMIES, ROOM_RULE_STATS,
 		ROOM_RULE_EXTREME_AI, ROOM_RULE_SURRENDER, ROOM_RULE_FEARLESS };
 }
 
@@ -1397,6 +1402,7 @@ static std::vector< std::pair<RoomRule, Int> > roomPresetValues( const GameInfo 
 	std::vector< std::pair<RoomRule, Int> > values = { { ROOM_RULE_SPEED, RETAIL_GAME_SPEED_PERCENT }, { ROOM_RULE_CASH, row.cash }, { ROOM_RULE_SUPERWEAPONS, row.superweapons },
 		{ ROOM_RULE_PEACE, row.peace }, { ROOM_RULE_PRO, row.pro }, { ROOM_RULE_DAY_NIGHT, row.dayNight }, { ROOM_RULE_PILE, 0 },
 		{ ROOM_RULE_TECH, 0 }, { ROOM_RULE_INCOME, INCOME_SHARING_OFF }, { ROOM_RULE_UNITS, UNIT_LIMIT_OFF }, { ROOM_RULE_REGROW, TRUE },
+		{ ROOM_RULE_TUNNELING, TRUE }, { ROOM_RULE_REPEAT, TRUE },
 		{ ROOM_RULE_EXTREME_AI, FALSE }, { ROOM_RULE_SURRENDER, TRUE }, { ROOM_RULE_FEARLESS, FALSE } };
 	if (isSkirmishRoom( game ))
 		values.erase( std::remove_if( values.begin(), values.end(),
@@ -2718,6 +2724,8 @@ Bool FitDirectStrikeRoom(GameInfo *game)
 	if (!game->getSupplyRegrow()) { game->setSupplyRegrow(TRUE); changed = TRUE; }
 	if (game->getExtremeAI()) { game->setExtremeAI(FALSE); changed = TRUE; }	// the lane pays its own income
 	if (game->getFearlessAI()) { game->setFearlessAI(FALSE); changed = TRUE; }	// and the director drives its waves
+	if (!game->getAutoTunneling()) { game->setAutoTunneling(TRUE); changed = TRUE; }
+	if (!game->getUnitRepeat()) { game->setUnitRepeat(TRUE); changed = TRUE; }
 	if (game->getCaptain()) { game->setCaptain(FALSE); changed = TRUE; }	// every seat buys its own plots
 	if (game->getSmallMap()) { game->setSmallMap(FALSE); changed = TRUE; }	// the lane is the map
 	// the speed is the host's pick on the lobby's own chip, 1.0x when the room opens (the owner, 2026-11-23);
@@ -2830,6 +2838,8 @@ Bool FitAodRoom(GameInfo *game, Int seats)
 	if (game->getFearlessAI()) { game->setFearlessAI(FALSE); changed = TRUE; }
 	if (game->getCaptain()) { game->setCaptain(FALSE); changed = TRUE; }
 	if (game->getSmallMap()) { game->setSmallMap(FALSE); changed = TRUE; }
+	if (!game->getAutoTunneling()) { game->setAutoTunneling(TRUE); changed = TRUE; }
+	if (!game->getUnitRepeat()) { game->setUnitRepeat(TRUE); changed = TRUE; }
 	return changed;
 }
 
@@ -2935,6 +2945,8 @@ Bool FitApocalypseRoom(GameInfo *game, Int seats)
 	if (game->getFearlessAI()) { game->setFearlessAI(FALSE); changed = TRUE; }
 	if (game->getCaptain()) { game->setCaptain(FALSE); changed = TRUE; }
 	if (game->getSmallMap()) { game->setSmallMap(FALSE); changed = TRUE; }
+	if (!game->getAutoTunneling()) { game->setAutoTunneling(TRUE); changed = TRUE; }
+	if (!game->getUnitRepeat()) { game->setUnitRepeat(TRUE); changed = TRUE; }
 	return changed;
 }
 
@@ -7583,6 +7595,8 @@ void LobbyChangeLog::reset( void )
 	m_extremeAI = FALSE;
 	m_aiSurrender = TRUE;
 	m_fearlessAI = FALSE;
+	m_autoTunneling = TRUE;
+	m_unitRepeat = TRUE;
 	m_captain = FALSE;
 	m_smallMap = FALSE;
 	m_directStrikeMixed = FALSE;
@@ -7619,6 +7633,8 @@ void LobbyChangeLog::diffAndUpdate( const GameInfo *game, std::vector<UnicodeStr
 	const Bool curExtremeAI = game->getExtremeAI();
 	const Bool curAISurrender = game->getAISurrender();
 	const Bool curFearlessAI = game->getFearlessAI();
+	const Bool curAutoTunneling = game->getAutoTunneling();
+	const Bool curUnitRepeat = game->getUnitRepeat();
 	const Bool curCaptain = game->getCaptain();
 	const Bool curSmallMap = game->getSmallMap();
 	const Bool curDSMixed = game->getDirectStrikeMixed();
@@ -7714,6 +7730,16 @@ void LobbyChangeLog::diffAndUpdate( const GameInfo *game, std::vector<UnicodeStr
 		if (curFearlessAI != m_fearlessAI)
 		{
 			line.format( TheGameText->fetch( "GUI:LobbyChangeToggle" ), TheGameText->fetch( "GUI:FearlessAI" ).str(), (curFearlessAI ? onStr : offStr).str() );
+			outLines.push_back( line );
+		}
+		if (curAutoTunneling != m_autoTunneling)
+		{
+			line.format( TheGameText->fetch( "GUI:LobbyChangeToggle" ), TheGameText->fetch( "GUI:AutoTunneling" ).str(), (curAutoTunneling ? onStr : offStr).str() );
+			outLines.push_back( line );
+		}
+		if (curUnitRepeat != m_unitRepeat)
+		{
+			line.format( TheGameText->fetch( "GUI:LobbyChangeToggle" ), TheGameText->fetch( "GUI:UnitRepeat" ).str(), (curUnitRepeat ? onStr : offStr).str() );
 			outLines.push_back( line );
 		}
 		if (curCaptain != m_captain)
@@ -7848,6 +7874,8 @@ void LobbyChangeLog::diffAndUpdate( const GameInfo *game, std::vector<UnicodeStr
 	m_extremeAI = curExtremeAI;
 	m_aiSurrender = curAISurrender;
 	m_fearlessAI = curFearlessAI;
+	m_autoTunneling = curAutoTunneling;
+	m_unitRepeat = curUnitRepeat;
 	m_captain = curCaptain;
 	m_smallMap = curSmallMap;
 	m_directStrikeMixed = curDSMixed;

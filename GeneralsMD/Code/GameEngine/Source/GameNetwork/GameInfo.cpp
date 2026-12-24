@@ -855,6 +855,8 @@ void GameInfo::reset( void )
   m_extremeAI = FALSE;
   m_aiSurrender = TRUE;
   m_fearlessAI = FALSE;
+  m_autoTunneling = TRUE;
+  m_unitRepeat = TRUE;
   m_supplyRegrow = TRUE;
   m_directStrikeMixed = FALSE;
   m_aodLevel = AOD_LEVEL_EASY;	// a room sets its own pick (AOD_LEVEL_ROOM) as it opens
@@ -1758,6 +1760,11 @@ static AsciiString buildGameInfoAsciiString( const GameInfo *game, const AsciiSt
 	if (!game->getAISurrender())
 		optionsString.concat("AS=0;");
 	concatOptionUnlessZero(optionsString, "FA", game->getFearlessAI() ? 1 : 0);	// an old build refuses it, as CP
+	// the same two ways: on writes nothing, and an old build refuses a room with either off
+	if (!game->getAutoTunneling())
+		optionsString.concat("AT=0;");
+	if (!game->getUnitRepeat())
+		optionsString.concat("UR=0;");
 	// on is the default and writes nothing, so a string without RG is the regrowing game it always was
 	if (!game->getSupplyRegrow())
 		optionsString.concat("RG=0;");
@@ -2019,6 +2026,8 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
   Bool extremeAI = TRUE; // on unless EX says otherwise: every string before the box played the income bonus
   Bool aiSurrender = TRUE; // on unless AS=0 disables AI surrender
   Bool fearlessAI = FALSE; // absent = the computers wave and retreat as they always did
+  Bool autoTunneling = TRUE; // on unless AT=0
+  Bool unitRepeat = TRUE; // on unless UR=0
   Bool supplyRegrow = TRUE; // on unless RG says otherwise, as every string before the rule played
   Bool directStrikeMixed = FALSE; // the same
   Int aodLevel = AOD_LEVEL_EASY; // the same: Easy, the game every string before the setting played
@@ -2170,6 +2179,14 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
     else if (key.compare("FA") == 0 )
     {
       fearlessAI = atoi(val.str()) != 0;
+    }
+    else if (key.compare("AT") == 0 )
+    {
+      autoTunneling = atoi(val.str()) != 0;
+    }
+    else if (key.compare("UR") == 0 )
+    {
+      unitRepeat = atoi(val.str()) != 0;
     }
     else if (key.compare("RG") == 0 )
     {
@@ -2621,6 +2638,8 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
     game->setExtremeAI( extremeAI );
     game->setAISurrender( aiSurrender );
     game->setFearlessAI( fearlessAI );
+    game->setAutoTunneling( autoTunneling );
+    game->setUnitRepeat( unitRepeat );
     game->setSupplyRegrow( supplyRegrow );
     game->setDirectStrikeMixed( directStrikeMixed );
     game->setAodLevel( aodLevel );
@@ -2658,7 +2677,7 @@ void SkirmishGameInfo::crc( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 void SkirmishGameInfo::xfer( Xfer *xfer )
 {
-	const XferVersion currentVersion = 27;	// 27 each slot's army as its slot field, 26 m_fearlessAI, 25 m_aiSurrender, 24 m_deathmatchTarget and m_deathmatchMinutes, 23 m_kothTarget and m_kothMinutes, 22 m_extremeAI, 21 m_unitLimit as Int (0 off, 1 auto, >1 fixed cap), 20 m_aodLevel, 19 m_supplyRegrow, 18 m_directStrikeMixed; 5 adds m_peaceTime, 6 m_unitLimit, 7 m_proRules, 8 m_incomeSharing, 9 m_techRespawn, 10 m_supplyPileLimit, 11 each slot's AI personality, 12 each slot's handicap, 13 a 64-bit preorder mask, 14 each slot's AI rating, 15 that rating's "none" as AI_RATING_NONE instead of -1, 16 that rating on Elo, 17 m_dayNight
+	const XferVersion currentVersion = 28;	// 28 m_autoTunneling and m_unitRepeat, 27 each slot's army as its slot field, 26 m_fearlessAI, 25 m_aiSurrender, 24 m_deathmatchTarget and m_deathmatchMinutes, 23 m_kothTarget and m_kothMinutes, 22 m_extremeAI, 21 m_unitLimit as Int (0 off, 1 auto, >1 fixed cap), 20 m_aodLevel, 19 m_supplyRegrow, 18 m_directStrikeMixed; 5 adds m_peaceTime, 6 m_unitLimit, 7 m_proRules, 8 m_incomeSharing, 9 m_techRespawn, 10 m_supplyPileLimit, 11 each slot's AI personality, 12 each slot's handicap, 13 a 64-bit preorder mask, 14 each slot's AI rating, 15 that rating's "none" as AI_RATING_NONE instead of -1, 16 that rating on Elo, 17 m_dayNight
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -2950,6 +2969,17 @@ void SkirmishGameInfo::xfer( Xfer *xfer )
   else if ( xfer->getXferMode() == XFER_LOAD )
   {
     m_fearlessAI = FALSE;	// a save from before the box played the waves it always did
+  }
+
+  if ( version >= 28 )
+  {
+    xfer->xferBool( &m_autoTunneling );
+    xfer->xferBool( &m_unitRepeat );
+  }
+  else if ( xfer->getXferMode() == XFER_LOAD )
+  {
+    m_autoTunneling = TRUE;
+    m_unitRepeat = TRUE;
   }
 
 }  // end xfer

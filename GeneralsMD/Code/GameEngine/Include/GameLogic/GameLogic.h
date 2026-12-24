@@ -384,6 +384,10 @@ public:
 	/** Fearless AI: the lobby's box (FA=1 in the options string).  Every skirmish computer sends its whole army
 			at the enemy without pause (AIPlayer::fearlessHere).  Fixed when the match starts and carried by a save. */
 	Bool isFearlessAI( void ) const { return m_fearlessAI; }
+	/** Auto Tunneling and Unit Repeat: the lobby's boxes (AT=0 and UR=0 in the options string turn them off),
+			on in every game without options.  Fixed when the match starts and carried by a save. */
+	Bool isAutoTunneling( void ) const { return m_autoTunneling; }
+	Bool isUnitRepeat( void ) const { return m_unitRepeat; }
 
 	/** Supply piles regrow: the lobby's box (RG=0 in the options string turns it off), on in every game
 			without options, a campaign or the shell map included.  Fixed when the match starts and saved. */
@@ -603,6 +607,8 @@ private:
 	Bool m_extremeAI;									///< the lobby's Extreme AI box: skirmish computers earn their income bonus
 	Bool m_aiSurrender;								///< the lobby's AI Surrender box: skirmish computers may concede when beaten
 	Bool m_fearlessAI;								///< the lobby's Fearless AI box: skirmish computers send everything, nonstop
+	Bool m_autoTunneling;							///< the lobby's Auto Tunneling box: orders take a shorter way through the tunnels
+	Bool m_unitRepeat;								///< the lobby's Unit Repeat box: a factory may build a unit on repeat
 	Bool m_supplyRegrow;							///< the lobby's supply regrow box, on unless the options say off
 
 	/// a destroyed tech building waiting to stand again

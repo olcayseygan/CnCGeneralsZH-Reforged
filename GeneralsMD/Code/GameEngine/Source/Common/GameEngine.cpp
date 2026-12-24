@@ -1040,6 +1040,9 @@ static void startAutoSkirmish( Int numPlayersWanted )
 	TheSkirmishGameInfo->setExtremeAI( findEarlyCommandLineOption( L"-extremeai" ) != NULL );
 	// -fearlessai: the Fearless AI box for an -autoskirmish run; the replay's header carries it as FA=1
 	TheSkirmishGameInfo->setFearlessAI( findEarlyCommandLineOption( L"-fearlessai" ) != NULL );
+	// -noautotunnel and -nounitrepeat: those two boxes off for an -autoskirmish run; the header carries AT=0 and UR=0
+	TheSkirmishGameInfo->setAutoTunneling( findEarlyCommandLineOption( L"-noautotunnel" ) == NULL );
+	TheSkirmishGameInfo->setUnitRepeat( findEarlyCommandLineOption( L"-nounitrepeat" ) == NULL );
 	// -noaisurrender: the AI Surrender box off for an -autoskirmish run, so no computer concedes; the
 	// replay's header carries it as AS=0
 	TheSkirmishGameInfo->setAISurrender( findEarlyCommandLineOption( L"-noaisurrender" ) == NULL );

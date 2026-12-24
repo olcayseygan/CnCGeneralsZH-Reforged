@@ -16133,6 +16133,14 @@ TOOLTIP:AISurrender
 "يستسلم لاعبو الكمبيوتر عند هزيمتهم هزيمة حاسمة. أوقفه لتقاتل حتى تدمير آخر مبنى."
 END
 
+GUI:AutoTunneling
+"أنفاق تلقائية"
+END
+
+GUI:UnitRepeat
+"تكرار الإنتاج"
+END
+
 GUI:FearlessAI
 "كمبيوتر بلا خوف"
 END

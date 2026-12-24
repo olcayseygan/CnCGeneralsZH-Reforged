@@ -390,6 +390,15 @@ public:
   Bool getFearlessAI( void ) const { return m_fearlessAI; }
   void setFearlessAI( Bool on ) { m_fearlessAI = on; }
 
+  // Auto Tunneling: an order, a rally point or a computer's wave takes the tunnels by itself when they are
+  // the shorter way (TunnelTracker::findTunnelShortcut).  Unit Repeat: Ctrl+Alt on a build button builds the
+  // unit on repeat (MSG_SET_REPEAT_UNIT).  Both the host's boxes and on by default; off writes AT=0 or UR=0
+  // and on writes nothing, so every string from before the boxes plays as it did.
+  Bool getAutoTunneling( void ) const { return m_autoTunneling; }
+  void setAutoTunneling( Bool on ) { m_autoTunneling = on; }
+  Bool getUnitRepeat( void ) const { return m_unitRepeat; }
+  void setUnitRepeat( Bool on ) { m_unitRepeat = on; }
+
   // Supply piles regrow (SupplyWarehouseDockUpdate::update), the fork's own rule since v0.1.0: the host's
   // box in a skirmish, LAN or custom online room, on in a Quick Match and Play vs AI.  On is the default,
   // so the options string carries RG=0 only when it is off and every string without it, old replays
@@ -502,6 +511,8 @@ protected:
   Bool m_extremeAI; // skirmish computers earn their income bonus, EX=0 in the options string when not
   Bool m_aiSurrender; // skirmish computers may surrender when beaten, AS=0 in the options string when not
   Bool m_fearlessAI; // skirmish computers throw their whole army at the enemy, FA=1 in the options string
+  Bool m_autoTunneling; // orders take a shorter way through the tunnels, AT=0 in the options string when not
+  Bool m_unitRepeat; // a factory may build a unit on repeat, UR=0 in the options string when not
   Bool m_supplyRegrow; // supply piles regrow, RG=0 in the options string when not
   Bool m_directStrikeMixed; // Direct Strike's Mixed rosters, MX in the options string
   Int m_aodLevel; // Art of Defense's difficulty, AL in the options string

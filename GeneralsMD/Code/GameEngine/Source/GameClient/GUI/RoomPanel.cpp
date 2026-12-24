@@ -1595,14 +1595,20 @@ static void pressTick( Int rule )
 	s_actions->changed( TRUE );
 }
 
-void roomPanelRuleRows( const IRegion2D &box, const std::vector<RoomRule> &rules, Real left, Real wide, Real top )
+/// how far apart the rows stand: closer than usual when the longest column would run out of its card
+static Real rulePitchFor( Real room, size_t rows )
+{
+	return min( (Real)measures().rulePitch, room / max( rows, (size_t)1 ) );
+}
+
+void roomPanelRuleRows( const IRegion2D &box, const std::vector<RoomRule> &rules, Real left, Real wide, Real top, Real pitch )
 {
 	enum { TICK = 18, TICK_IN = 4, TICK_CLEARS = 30, COMBO_WIDE = 150, COMBO_CLEARS = 158 };
 	const Measures &at = measures();
 	for (size_t i = 0; i < rules.size(); ++i)
 	{
 		const RoomRule rule = rules[ i ];
-		const Real y = top + i * at.rulePitch;
+		const Real y = top + i * pitch;
 		const IRegion2D row = homeIn( box, left, y, left + wide, y + at.control );
 		const Bool live = mayChange( rule ), tick = RoomRuleIsTick( rule );
 		homeWords( TheGameText->fetch( RoomRuleLabel( s_facts.game, rule ) ), homeFont( UIStyle::MENU_TEXT_HINT ), row.lo.x, middleOf( row ),
@@ -1656,12 +1662,13 @@ void roomPanelRules( const IRegion2D &box )
 		groups[ rules[ i ] <= ROOM_RULE_DAY_NIGHT ? 0 : isCombat ? 1 : 2 ].push_back( rules[ i ] );
 	}
 	const Real wide = ( right - PAD - ( GROUPS - 1 ) * GAP ) / GROUPS;
+	const Real pitch = rulePitchFor( homeUnits( box.hi.y - box.lo.y ) - ROWS_AT, max( groups[ 0 ].size(), max( groups[ 1 ].size(), groups[ 2 ].size() ) ) );
 	for (Int group = 0; group < GROUPS; ++group)
 	{
 		const Real left = PAD + group * ( wide + GAP );
 		homeCapitals( TheGameText->fetch( HEADS[ group ] ), xIn( box, left ), yIn( box, HEAD_AT ), UIStyle::ACTIVE );
 		drawRule( box, left, left + wide, LINE_AT );
-		roomPanelRuleRows( box, groups[ group ], left, wide, ROWS_AT );
+		roomPanelRuleRows( box, groups[ group ], left, wide, ROWS_AT, pitch );
 	}
 }
 
@@ -1674,7 +1681,7 @@ static void drawRulesCard( Int beside )
 	const Real wide = widthOf( box ) - 2 * PAD;
 	homeCapitals( TheGameText->fetch( "GUI:RoomRules" ), xIn( box, PAD ), yIn( box, HEAD_AT ), UIStyle::ACTIVE );
 	drawRule( box, PAD, PAD + wide, LINE_AT );
-	roomPanelRuleRows( box, rules, PAD, wide, ROWS_AT );
+	roomPanelRuleRows( box, rules, PAD, wide, ROWS_AT, measures().rulePitch );
 }
 
 //-------------------------------------------------------------------------------------------------

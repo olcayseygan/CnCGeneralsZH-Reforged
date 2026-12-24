@@ -21845,6 +21845,14 @@ TOOLTIP:AISurrender
 "Les joueurs ordinateur capitulent quand ils sont nettement battus. Désactivez pour combattre jusqu'à la destruction du dernier bâtiment."
 END
 
+GUI:AutoTunneling
+"Tunnels auto"
+END
+
+GUI:UnitRepeat
+"Prod. en boucle"
+END
+
 GUI:FearlessAI
 "IA intrépide"
 END

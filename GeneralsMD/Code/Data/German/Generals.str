@@ -20333,6 +20333,14 @@ TOOLTIP:AISurrender
 "Computerspieler geben auf, wenn sie klar geschlagen sind. Schalte es aus, um bis zum letzten Gebäude zu kämpfen."
 END
 
+GUI:AutoTunneling
+"Auto-Tunnel"
+END
+
+GUI:UnitRepeat
+"Dauerproduktion"
+END
+
 GUI:FearlessAI
 "Furchtlose KI"
 END

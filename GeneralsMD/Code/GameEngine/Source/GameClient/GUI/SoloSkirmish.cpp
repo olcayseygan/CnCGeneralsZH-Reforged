@@ -242,7 +242,7 @@ static void drawModes( const OnlineBoard &board )
 /// what he has beaten on this map, against the fields the game gives a medal for; it opens his whole record
 static void drawMedals( const OnlineBoard &board )
 {
-	enum { MEDALS_LEFT = 778, MEDALS_HEAD = 878, LINE = 893, CELLS = 910, CELLS_FOOT = 996, CELL_GAP = 10, STAR = 940, STAR_SIZE = 30, WORDS = 976, WORDS_AIR = 20,
+	enum { MEDALS_LEFT = 778, MEDALS_HEAD = 942, LINE = 956, CELLS = 968, CELLS_FOOT = 1012, CELL_GAP = 10, STAR_IN = 24, STAR_SIZE = 24, WORDS_IN = 44, WORDS_AIR = 8,
 		GROUND = 150 };
 	static const char *const LABELS[] = { "GUI:MapMedalEasy", "GUI:MapMedalMedium", "GUI:MapMedalHard", "GUI:MapMedalHardMax" };
 	const MapMetaData *map = TheMapCache->findMap( TheSkirmishGameInfo->getMap() );
@@ -258,13 +258,14 @@ static void drawMedals( const OnlineBoard &board )
 		UnicodeString words = TheGameText->fetch( LABELS[ i ] );
 		if (isLast)
 			words.format( TheGameText->fetch( LABELS[ i ] ), full );
-		const IRegion2D cell = board.at( MEDALS_LEFT + i * pitch, CELLS, MEDALS_LEFT + ( i + 1 ) * pitch - CELL_GAP, CELLS_FOOT );
-		const Real centre = MEDALS_LEFT + ( i + 0.5f ) * pitch - CELL_GAP / 2.0f;
+		const Real left = MEDALS_LEFT + i * pitch, middle = ( CELLS + CELLS_FOOT ) / 2.0f;
+		const IRegion2D cell = board.at( left, CELLS, left + pitch - CELL_GAP, CELLS_FOOT );
 		homeFill( cell, GameMakeColor( 0, 0, 0, GROUND ) );
 		homeEdge( cell, UIStyle::FRAME );
-		const ICoord2D star = board.at( centre, STAR, centre, STAR ).lo;
+		const ICoord2D star = board.at( left + STAR_IN, middle, left + STAR_IN, middle ).lo;
 		homeIcon( "Leader", star.x, star.y, STAR_SIZE, isWon ? UIStyle::INK : UIStyle::FRAME );
-		board.words( centre, WORDS, words, HOME_TAB_TEXT, isWon ? UIStyle::INK : UIStyle::MUTED, TRUE, HOME_CENTRE, pitch - WORDS_AIR );
+		board.words( left + WORDS_IN, middle, words, HOME_TAB_TEXT, isWon ? UIStyle::INK : UIStyle::MUTED, TRUE, HOME_LEFT,
+			pitch - CELL_GAP - WORDS_IN - WORDS_AIR );
 	}
 	homeCell( board.pane, board.at( MEDALS_LEFT, MEDALS_HEAD - HEAD, right, CELLS_FOOT ), pressRecord );
 }
@@ -330,7 +331,7 @@ static void drawMode( const OnlineBoard &board )
 	}
 	board.across( MIDDLE + PAD, FOOT - RULE_UP - lift, MIDDLE_END - PAD );
 	for (Int column = 0; column < ACROSS; ++column)
-		roomPanelRuleRows( box, columns[ column ], (Real)( PAD + column * ( COLUMN + COLUMN_GAP ) ), COLUMN, (Real)( FOOT - ROWS_UP - lift - told ) );
+		roomPanelRuleRows( box, columns[ column ], (Real)( PAD + column * ( COLUMN + COLUMN_GAP ) ), COLUMN, (Real)( FOOT - ROWS_UP - lift - told ), ROW_PITCH );
 }
 
 /// a card over the whole middle, with a key back to the room

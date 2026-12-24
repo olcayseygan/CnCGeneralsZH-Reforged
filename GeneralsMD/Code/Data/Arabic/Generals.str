@@ -21937,10 +21937,6 @@ GUI:OnlineServerHead
 "الخادم"
 END
 
-GUI:OnlineLauncherPicks
-"المشغّل يختار الخادم"
-END
-
 GUI:OnlineHubLast5
 "آخر 5"
 END

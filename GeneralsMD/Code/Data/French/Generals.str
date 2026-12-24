@@ -23053,10 +23053,6 @@ GUI:OnlineServerHead
 "Serveur"
 END
 
-GUI:OnlineLauncherPicks
-"Le lanceur choisit le serveur"
-END
-
 GUI:OnlineHubLast5
 "5 dernières"
 END

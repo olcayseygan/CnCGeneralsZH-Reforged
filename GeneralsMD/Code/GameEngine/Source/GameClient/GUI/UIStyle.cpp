@@ -42,7 +42,6 @@
 #include <map>
 #include <string>
 #include "GameClient/GadgetPushButton.h"
-#include "GameClient/GadgetStaticText.h"
 #include "GameClient/GameFont.h"
 #include "GameClient/GameText.h"
 #include "GameClient/GameWindow.h"
@@ -1190,20 +1189,10 @@ static const char *const TAB_SCREEN[ ONLINE_TAB_COUNT ] = { NULL, "Menus/WOLCust
 	"Menus/WOLProfileScreen.wnd", "Menus/WOLLadderScreen.wnd", "Menus/WOLProfileScreen.wnd",
 	NULL, "Menus/SkirmishGameOptionsMenu.wnd", "Menus/SoloMissions.wnd", "Menus/LanLobbyMenu.wnd", "Menus/SaveLoad.wnd" };
 
-/// the login header's words, made by onlinePageInit and freed by onlinePageShutdown
-enum HeaderText
-{
-	HEADER_TITLE,
-	HEADER_MARK,				///< "Zero Hour"
-	HEADER_MARK_BLUE,		///< " Reforged"
-	HEADER_TEXT_COUNT
-};
-
 static GameWindow *s_pageParent = NULL;
 static GameWindow *s_tabs[ ONLINE_TAB_COUNT ];
 static OnlineTab s_openTab = ONLINE_TAB_NONE;
 static OnlineTab s_askedTab = ONLINE_TAB_NONE;
-static DisplayString *s_header[ HEADER_TEXT_COUNT ];
 
 // the menu language's own, further down
 static IRegion2D windowRegion( GameWindow *window );
@@ -1212,16 +1201,6 @@ static void outline( const IRegion2D &r, Color color );
 static Color black( Int alpha );
 static Int menuPx( Real at1080 );
 static GameFont *keyFont( Int px1080 );
-
-static void freeHeader( void )
-{
-	for( Int each = 0; each < HEADER_TEXT_COUNT; each++ )
-	{
-		if( s_header[ each ] )
-			TheDisplayStringManager->freeDisplayString( s_header[ each ] );
-		s_header[ each ] = NULL;
-	}
-}
 
 /// a tab in the menu language: the open one green and lit, the hovered one cyan
 static void drawOnlineTab( GameWindow *window, WinInstanceData *instData )
@@ -1233,32 +1212,13 @@ static void drawOnlineTab( GameWindow *window, WinInstanceData *instData )
 
 Bool onlinePageShowing( void )
 {
-	return s_header[ HEADER_TITLE ] != NULL;
-}
-
-IRegion2D onlinePanel( void )
-{
-	// the phone's login fills frame A's full panel like every other page
-	if( s_openTab == ONLINE_TAB_NONE && !TouchUI_enabled() )
-		return boardRect( ONLINE_LOGIN_LEFT, ONLINE_LOGIN_TOP, ONLINE_LOGIN_RIGHT, ONLINE_LOGIN_BOTTOM );
-	return boardRect( MENU_PANEL_LEFT, MENU_PANEL_TOP, MENU_PANEL_RIGHT, MENU_PANEL_BOTTOM );
+	return s_pageParent != NULL;
 }
 
 void onlineBox( const IRegion2D &box )
 {
 	fill( box, black( 70 ) );
 	outline( box, FRAME );
-}
-
-Int onlineSection( DisplayString *words, Int left, Int right, Int top )
-{
-	GameFont *font = menuFont( MENU_TEXT_LABEL, TRUE );
-	if( words && words->getFont() != font )
-		words->setFont( font );
-	if( words && words->getTextLength() )
-		words->draw( left, top, ACTIVE, black( 160 ) );
-	litLine( left, top + menuPx( 24.0f ), right - left, 1, FRAME );
-	return top + menuPx( 26.0f );
 }
 
 Int onlineChip( DisplayString *label, Int x, Int middle, Bool lit )
@@ -1281,18 +1241,11 @@ Int onlineChip( DisplayString *label, Int x, Int middle, Bool lit )
 
 void onlinePageInit( GameWindow *parent, const char *layout, OnlineTab open )
 {
-	freeHeader();
 	s_pageParent = parent;
 	s_openTab = open;
 	s_askedTab = ONLINE_TAB_NONE;
-	GameWindow *masterTitle = NULL;		// the master's StaticTextTitle, hidden: its words are the login's title
 	if( parent )
-	{
 		parent->winClearStatus( WIN_STATUS_NO_FOCUS );		// EA's flag: with it no winSetFocus lands, and Esc is lost
-		AsciiString name;
-		name.format( "%s:StaticTextTitle", layout );
-		masterTitle = TheWindowManager->winGetWindowFromId( parent, TheNameKeyGenerator->nameToKey( name ) );
-	}
 
 	// the tabs from the content's left edge on the tab row, each its words in capitals plus 28 a side,
 	// 8 apart (header.py); the master only stands them roughly there
@@ -1322,17 +1275,6 @@ void onlinePageInit( GameWindow *parent, const char *layout, OnlineTab open )
 		window->winSetDrawFunc( drawOnlineTab );
 		x += width + menuPx( 8.0f );
 	}
-
-	const Int sizes[ HEADER_TEXT_COUNT ] = { MENU_TEXT_TITLE, MENU_TEXT_ROW_FIGURE, MENU_TEXT_ROW_FIGURE };
-	for( Int each = 0; each < HEADER_TEXT_COUNT; each++ )
-	{
-		s_header[ each ] = TheDisplayStringManager->newDisplayString();
-		s_header[ each ]->setFont( menuFont( sizes[ each ], TRUE ) );
-	}
-	if( masterTitle && BitTest( masterTitle->winGetStyle(), GWS_STATIC_TEXT ) )
-		s_header[ HEADER_TITLE ]->setText( capitals( GadgetStaticTextGetText( masterTitle ) ) );
-	s_header[ HEADER_MARK ]->setText( UnicodeString( u"Zero Hour" ) );
-	s_header[ HEADER_MARK_BLUE ]->setText( UnicodeString( u" Reforged" ) );
 }
 
 void onlinePageShutdown( GameWindow *parent )
@@ -1340,39 +1282,10 @@ void onlinePageShutdown( GameWindow *parent )
 	// the hub's shutdown can finish after the page it pushed has made its own
 	if( parent != s_pageParent )
 		return;
-	freeHeader();
 	for( Int each = 0; each < ONLINE_TAB_COUNT; each++ )
 		s_tabs[ each ] = NULL;
 	s_pageParent = NULL;
 	s_openTab = ONLINE_TAB_NONE;
-}
-
-void onlineHeader( void )
-{
-	DisplayString **t = s_header;
-	if( t[ HEADER_TITLE ] == NULL )
-		return;		// no page, or between a page's shutdown and the next one's init
-
-	const IRegion2D panel = onlinePanel();
-	glass( panel );
-	frameA( panel );
-
-	// every row keeps the offset it has from a full page's top, so the dialog carries the same head
-	enum { DOWN = ONLINE_LOGIN_TOP - MENU_PANEL_TOP };
-	const IRegion2D row = boardRect( ONLINE_LOGIN_LEFT + 28, MENU_TITLE_TOP + DOWN, ONLINE_LOGIN_RIGHT - 28, MENU_TITLE_BOTTOM + DOWN );
-	const Int middle = ( row.lo.y + row.hi.y ) / 2;
-	Int w, h;
-	t[ HEADER_TITLE ]->getSize( &w, &h );
-	t[ HEADER_TITLE ]->draw( row.lo.x, middle - h / 2, INK, black( 160 ) );
-	t[ HEADER_MARK ]->getSize( &w, &h );
-	wordmark( &t[ HEADER_MARK ], row.hi.x, middle - h / 2 );
-
-	const IRegion2D rule = boardRect( ONLINE_LOGIN_LEFT + 2, MENU_HEADER_RULE + DOWN, ONLINE_LOGIN_RIGHT - 2, MENU_HEADER_RULE + DOWN + 2 );
-	litLine( rule.lo.x, rule.lo.y, rule.hi.x - rule.lo.x, max( 1, rule.hi.y - rule.lo.y ), FRAME );
-	// the foot's faint rule, 90 over the panel's foot, the keys 14 under it
-	const Int footY = ONLINE_LOGIN_BOTTOM - ( MENU_PANEL_BOTTOM - MENU_FOOT_RULE );
-	const IRegion2D foot = boardRect( ONLINE_LOGIN_LEFT + 28, footY, ONLINE_LOGIN_RIGHT - 28, footY + 1 );
-	TheDisplay->drawFillRect( foot.lo.x, foot.lo.y, foot.hi.x - foot.lo.x, 1, withAlpha( FRAME, 110 ) );
 }
 
 Bool onlineTabClicked( GameWindow *control, OnlineLeave leave )

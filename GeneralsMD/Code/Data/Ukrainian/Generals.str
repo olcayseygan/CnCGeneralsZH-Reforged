@@ -23037,10 +23037,6 @@ GUI:OnlineServerHead
 "Сервер"
 END
 
-GUI:OnlineLauncherPicks
-"Сервер обирає лаунчер"
-END
-
 GUI:OnlineHubLast5
 "Останні 5"
 END

@@ -33,8 +33,7 @@ TEST( menu_style_board_panel_on_four_screens )
 	// the grid's rows stand in order, the keys inside the panel
 	CHECK( MENU_TITLE_TOP < MENU_TITLE_BOTTOM && MENU_TITLE_BOTTOM < MENU_HEADER_RULE );
 	CHECK( MENU_HEADER_RULE < MENU_TABS_TOP && MENU_TABS_BOTTOM < MENU_CONTENT_TOP );
-	CHECK( MENU_CONTENT_TOP < MENU_FOOT_RULE && MENU_FOOT_RULE < MENU_KEYS_TOP );
-	CHECK( MENU_KEYS_BOTTOM < MENU_PANEL_BOTTOM );
+	CHECK( MENU_CONTENT_TOP < MENU_KEYS_TOP && MENU_KEYS_BOTTOM < MENU_PANEL_BOTTOM );
 	CHECK_EQ( pxOn( 1.0f, 640, 480 ), 1 );	// a line never thins to nothing
 	CHECK_EQ( pxOn( 0.0f, 640, 480 ), 0 );
 }

@@ -63,8 +63,9 @@ IRegion2D homeWindowBox( GameWindow *window );
 /// the stage is too narrow for the unit's figures beside its name (4:3): they stand under it
 Bool homeNarrow( void );
 /// the room for the unit, from the header to the line its feet are on: between the home's two columns, right of a
-/// profile's blocks, or over a battle pass's track.  A page sets its place before it opens the stage
-enum HomeStagePlace { HOME_STAGE_HOME, HOME_STAGE_PROFILE, HOME_STAGE_PASS };
+/// profile's blocks, over a battle pass's track, or left of the sign-in card.  A page sets its place before it opens
+/// the stage
+enum HomeStagePlace { HOME_STAGE_HOME, HOME_STAGE_PROFILE, HOME_STAGE_PASS, HOME_STAGE_SIGN_IN };
 void homeSetStage( HomeStagePlace place );
 IRegion2D homeStage( void );
 GameFont *homeFont( Int px1080, Bool bold = FALSE );

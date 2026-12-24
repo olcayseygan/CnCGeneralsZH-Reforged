@@ -1965,6 +1965,12 @@ TEST(the_agents_socket_is_an_admins_and_ends_with_the_sign_in)
 	CHECK( status.find( "\"name\":\"Tank\"" ) != std::string::npos );
 	CHECK( status.find( "\"[Kim] hi \\\"there\\\"\"]" ) != std::string::npos );	// last of the lines kept, other tests speak too
 	CHECK( agentAnswer( client, agentFrame( "online list" ) ).find( "not in the online lobby" ) != std::string::npos );
+	CHECK( agentAnswer( client, agentFrame( "online host my room" ) ).find( "not in the online lobby" ) != std::string::npos );
+	CHECK( agentAnswer( client, agentFrame( "online join 4" ) ).find( "not in the online lobby" ) != std::string::npos );
+	CHECK( agentAnswer( client, agentFrame( "online lobby" ) ).find( "signs in first" ) != std::string::npos );
+	CHECK( agentAnswer( client, agentFrame( "online start" ) ).find( "not in an online room" ) != std::string::npos );
+	CHECK( agentAnswer( client, agentFrame( "online say hi" ) ).find( "\"ok\":false" ) != std::string::npos );
+	CHECK( agentAnswer( client, agentFrame( "chat log 0" ) ).find( "\"total\":0,\"lines\":[]" ) != std::string::npos );
 
 	TheGameSpyInfo->setLocalName( "Kim" );
 	ControlServer_poll();

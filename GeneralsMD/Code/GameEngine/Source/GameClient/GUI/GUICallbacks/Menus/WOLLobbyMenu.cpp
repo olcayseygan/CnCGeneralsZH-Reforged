@@ -114,6 +114,8 @@ static Bool justEntered = FALSE;
 
 static std::list<PeerResponse> s_queuedUTMs;		///< a room's words that came before the answer to its join
 
+static UnicodeString s_agentRefusal;		///< the server's words to the last room asked for, for WOLLobbyMenuRefusal
+
 static Bool s_tryingToHostOrJoin = FALSE;
 void SetLobbyAttemptHostJoin(Bool start)
 {
@@ -209,18 +211,15 @@ static void requestJoin( GameSpyStagingRoom *room )
 	TheGameSpyPeerMessageQueue->addRequest( req );
 }
 
-/// Join on a listed game: refused with the reason in a box, asked for its password, or joined
-static void joinListedGame( GameSpyStagingRoom *roomToJoin )
+/// why this player cannot join a listed game that has not started, empty when he can
+static UnicodeString listedRefusal( GameSpyStagingRoom *roomToJoin )
 {
-	if (roomToJoin->isGameInProgress())
-		return;	// it started while the row was pressed
 	// another set of mods says which, where the CRCs below could only say "other build"
 	const UnicodeString modsRefusal = LobbyRoomModsRefusal( roomToJoin );
 	if (!modsRefusal.isEmpty())
 	{
 		DEBUG_LOG(("ONLINE JOIN refused, mods: room '%s', ours '%s'\n", roomToJoin->getModSet().str(), CommandLine_modSet().str()));
-		GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"), modsRefusal);
-		return;
+		return modsRefusal;
 	}
 	if (roomToJoin->getExeCRC() != TheGlobalData->m_exeCRC || roomToJoin->getIniCRC() != TheGlobalData->m_iniCRC)
 	{
@@ -228,24 +227,28 @@ static void joinListedGame( GameSpyStagingRoom *roomToJoin )
 		DEBUG_LOG(("WOLLobbyMenuSystem - CRC mismatch with the game I'm trying to join. My CRC's - EXE:0x%08X INI:0x%08X  Their CRC's - EXE:0x%08x INI:0x%08x\n", TheGlobalData->m_exeCRC, TheGlobalData->m_iniCRC, roomToJoin->getExeCRC(), roomToJoin->getIniCRC()));
 #if defined(_DEBUG) || defined(_INTERNAL)
 		if (TheGlobalData->m_netMinPlayers)
-		{
-			GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"), TheGameText->fetch("GUI:JoinFailedCRCMismatch"));
-			return;
-		}
+			return TheGameText->fetch("GUI:JoinFailedCRCMismatch");
 #else
-		GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"), TheGameText->fetch(joinRefusalLabel(roomToJoin)));
-		return;
+		return TheGameText->fetch(joinRefusalLabel(roomToJoin));
 #endif
 	}
 	Bool unknownLadder = (roomToJoin->getLadderPort() && TheLadderList->findLadder(roomToJoin->getLadderIP(), roomToJoin->getLadderPort()) == NULL);
 	if (unknownLadder)
-	{
-		GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"), TheGameText->fetch("GUI:JoinFailedUnknownLadder"));
-		return;
-	}
+		return TheGameText->fetch("GUI:JoinFailedUnknownLadder");
 	if (LobbyGameFull(roomToJoin))		// the row's own Full, by the listing's numbers
+		return TheGameText->fetch("GUI:JoinFailedRoomFull");
+	return UnicodeString::TheEmptyString;
+}
+
+/// Join on a listed game: refused with the reason in a box, asked for its password, or joined
+static void joinListedGame( GameSpyStagingRoom *roomToJoin )
+{
+	if (roomToJoin->isGameInProgress())
+		return;	// it started while the row was pressed
+	const UnicodeString refusal = listedRefusal( roomToJoin );
+	if (!refusal.isEmpty())
 	{
-		GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"), TheGameText->fetch("GUI:JoinFailedRoomFull"));
+		GSMessageBoxOk( TheGameText->fetch( "GUI:JoinFailedDefault" ), refusal );
 		return;
 	}
 	requestJoin( roomToJoin );
@@ -312,6 +315,80 @@ static void joinOnEntry( void )
 	joinListedGame( room );
 }
 
+/** The host popup for that mode, its name filled in and Create Game pressed, as a player clicks them, so the room is
+	* made under the popup's own rules.  Building the request here once hid that the popup made every online room a stats
+	* room, with every option locked for its host. */
+static Bool hostThroughPopup( Int mode, const UnicodeString &name )
+{
+	hostRoom( mode );
+	GameWindow *popup = TheWindowManager->winGetWindowFromId( NULL, NAMEKEY( "PopupHostGame.wnd:ParentHostPopUp" ) );
+	GameWindow *popupName = popup ? TheWindowManager->winGetWindowFromId( popup, NAMEKEY( "PopupHostGame.wnd:TextEntryGameName" ) ) : NULL;
+	GameWindow *popupCreate = popup ? TheWindowManager->winGetWindowFromId( popup, NAMEKEY( "PopupHostGame.wnd:ButtonCreateGame" ) ) : NULL;
+	if (!popupName || !popupCreate)
+	{
+		DEBUG_LOG(("ONLINE HOST fail popup=%d\n", popup != NULL));
+		return FALSE;
+	}
+	GadgetTextEntrySetText( popupName, name );
+	TheWindowManager->winSendSystemMsg( popupCreate->winGetOwner(), GBM_SELECTED, (WindowMsgData)popupCreate, popupCreate->winGetWindowId() );
+	return TRUE;
+}
+
+Bool WOLLobbyMenuShowing( void )
+{
+	return parent != NULL && !isShuttingDown && !buttonPushed;
+}
+
+/// why the agent may not host or join from here now, NULL when it may
+static const WideChar *agentKept( void )
+{
+	OnlineRejoinable seat;
+	if (!WOLLobbyMenuShowing() || !TheGameSpyInfo->getCurrentGroupRoom())
+		return u"not in the custom games lobby (online lobby opens it), or still entering it";
+	if (hostingOrJoining())
+		return u"a room is being made or joined already";
+	if (onlineRoomLive())
+		return u"already in a room (online leave first)";
+	if (OnlineGetRejoinable( seat ))
+		return u"the server holds a seat in a match the player dropped out of";
+	return onlinePlayWaiting() || !onlinePlaySearch().isEmpty() ? u"the player is looking for a match" : NULL;
+}
+
+Bool WOLLobbyMenuHost( const UnicodeString &name, UnicodeString *why )
+{
+	if (const WideChar *kept = agentKept())
+	{
+		*why = kept;
+		return FALSE;
+	}
+	s_agentRefusal.clear();
+	if (hostThroughPopup( HOST_MODE_CLASSIC, name ))
+		return TRUE;
+	*why = u"Create Game did not open";
+	return FALSE;
+}
+
+Bool WOLLobbyMenuJoin( Int game, UnicodeString *why )
+{
+	GameSpyStagingRoom *room = TheGameSpyInfo->findStagingRoomByID( game );
+	const WideChar *kept = agentKept();
+	if (kept == NULL && ( room == NULL || room->isGameInProgress() ))
+		kept = u"no such open game in the list";
+	if (kept == NULL && room->getHasPassword())
+		kept = u"that room has a password: the player joins it on the screen";
+	*why = kept ? UnicodeString( kept ) : listedRefusal( room );
+	if (!why->isEmpty())
+		return FALSE;
+	s_agentRefusal.clear();
+	requestJoin( room );
+	return TRUE;
+}
+
+const UnicodeString &WOLLobbyMenuRefusal( void )
+{
+	return s_agentRefusal;
+}
+
 /* -online scripting in the lobby, once per process each: -onlinesay says its line once somebody else is in
 	 the room to read it, -onlinehost asks for a staging room the way the host popup's createGame does (no
 	 password, no observers, unrated, no ladder) three seconds after that line so the answer still reaches
@@ -343,10 +420,6 @@ static void onlineLobbyScript( void )
 		&& (!saying || (s_said && Clock_Milliseconds() - s_saidAt >= 3000)))
 	{
 		s_hosted = TRUE;
-		/* The Host button, then the host popup's name and Create Game, as a player clicks them, so the room
-			 is made under the popup's own rules.  Building the request here once hid that the popup made
-			 every online room a stats room, with every option locked for its host. */
-		GameWindow *popupName = NULL, *popupCreate = NULL, *popup = NULL;
 		// "ask" presses CREATE ROOM and leaves its mode question up, for a picture of it
 		if (buttonHost && TheGlobalData->m_onlineMap.compareNoCase( "ask" ) == 0)
 		{
@@ -354,35 +427,20 @@ static void onlineLobbyScript( void )
 			DEBUG_LOG(("ONLINE HOST asked\n"));
 			return;
 		}
-		if (buttonHost)
+		// Host for a classic room, the Mods question's answer as -onlinemap asks: "directstrike" and "apocalypse" are those modes
+		static const struct { const char *map; Int mode; } MODES[] =
 		{
-			// Host for a classic room, the Mods question's answer as -onlinemap asks: "directstrike" and "apocalypse" are those modes
-			if (TheGlobalData->m_onlineMap.compareNoCase( "directstrike" ) == 0)
-				hostRoom( HOST_MODE_DIRECT_STRIKE );
-			else if (TheGlobalData->m_onlineMap.compareNoCase( "apocalypse" ) == 0)
-				hostRoom( HOST_MODE_APOCALYPSE );
-			else if (TheGlobalData->m_onlineMap.compareNoCase( "aod" ) == 0)
-				hostRoom( HOST_MODE_AOD );
-			else if (TheGlobalData->m_onlineMap.compareNoCase( "koth" ) == 0)
-				hostRoom( HOST_MODE_KOTH );
-			else if (TheGlobalData->m_onlineMap.compareNoCase( "deathmatch" ) == 0)
-				hostRoom( HOST_MODE_DEATHMATCH );
-			else
-				hostRoom( HOST_MODE_CLASSIC );
-			popup =TheWindowManager->winGetWindowFromId( NULL, NAMEKEY( "PopupHostGame.wnd:ParentHostPopUp" ) );
-			popupName = TheWindowManager->winGetWindowFromId( popup, NAMEKEY( "PopupHostGame.wnd:TextEntryGameName" ) );
-			popupCreate = TheWindowManager->winGetWindowFromId( popup, NAMEKEY( "PopupHostGame.wnd:ButtonCreateGame" ) );
-		}
-		if (!popup || !popupName || !popupCreate)
-		{
-			DEBUG_LOG(("ONLINE HOST fail popup=%d\n", popup != NULL));
-			return;
-		}
+			{ "directstrike", HOST_MODE_DIRECT_STRIKE }, { "apocalypse", HOST_MODE_APOCALYPSE }, { "aod", HOST_MODE_AOD },
+			{ "koth", HOST_MODE_KOTH }, { "deathmatch", HOST_MODE_DEATHMATCH },
+		};
+		Int mode = HOST_MODE_CLASSIC;
+		for (size_t i = 0; i < ARRAY_SIZE( MODES ); ++i)
+			if (TheGlobalData->m_onlineMap.compareNoCase( MODES[ i ].map ) == 0)
+				mode = MODES[ i ].mode;
 		UnicodeString gameName;
 		gameName.translate( TheGlobalData->m_onlineHostGame );
-		GadgetTextEntrySetText( popupName, gameName );
-		TheWindowManager->winSendSystemMsg( popupCreate->winGetOwner(), GBM_SELECTED, (WindowMsgData)popupCreate, popupCreate->winGetWindowId() );
-		DEBUG_LOG(("ONLINE HOST name=%s stats=%d\n", TheGlobalData->m_onlineHostGame.str(), (Int)TheGameSpyGame->getUseStats()));
+		if (hostThroughPopup( mode, gameName ))
+			DEBUG_LOG(("ONLINE HOST name=%s stats=%d\n", TheGlobalData->m_onlineHostGame.str(), (Int)TheGameSpyGame->getUseStats()));
 		return;
 	}
 
@@ -1561,6 +1619,7 @@ static void takeHosted( const PeerResponse &resp )
 		DEBUG_LOG(("ONLINE HOSTED result=%d\n", (Int)resp.createStagingRoom.result));
 	if (resp.createStagingRoom.result != PEERJoinSuccess)
 	{
+		s_agentRefusal = u"the server made no room";
 		OnlineShowMaintenanceRefusal();		// the server takes no new game while it is under maintenance
 		return;
 	}
@@ -1631,7 +1690,8 @@ static void takeJoined( const PeerResponse &resp )
 		enterRoom();
 		return;
 	}
-	GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"), joinRefusal( resp.joinStagingRoom.result ));
+	s_agentRefusal = joinRefusal( resp.joinStagingRoom.result );
+	GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"), s_agentRefusal);
 	TheGameSpyInfo->leaveStagingRoom();		// asked for, and marked as ours, before the server refused it
 	joinChatRoom();
 }

@@ -239,6 +239,12 @@ extern void WOLWelcomeMenuPickUnit( void );
 extern void WOLLobbyMenuHostOnEntry( Int mode );
 /// it joins that game as its Join key does, asking for a password, once the game is in its list
 extern void WOLLobbyMenuJoinOnEntry( Int game );
+/// the agent's way through the page (OnlineControl.h): a Classic room of that name through the host popup, and a listed
+/// game without a password.  TRUE when the server was asked; FALSE and why when the page would not
+extern Bool WOLLobbyMenuShowing( void );
+extern Bool WOLLobbyMenuHost( const UnicodeString &name, UnicodeString *why );
+extern Bool WOLLobbyMenuJoin( Int game, UnicodeString *why );
+extern const UnicodeString &WOLLobbyMenuRefusal( void );		///< the server's no to the last of those, empty without one
 
 //  WOL Login Menu ---------------------------------------------------------------------------------
 extern void WOLLoginMenuInit( WindowLayout *layout, void *userData );

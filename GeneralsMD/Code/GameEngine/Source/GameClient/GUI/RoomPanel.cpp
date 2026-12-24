@@ -1642,13 +1642,11 @@ static void drawRulesCard( Int beside )
 
 //-------------------------------------------------------------------------------------------------
 
-/// a map as everybody in the room will have it, and the seats that stay
-static void setMap( const AsciiString &path )
+Bool RoomSetMap( GameInfo *game, const AsciiString &path )
 {
-	GameInfo *game = s_facts.game;
 	const MapMetaData *map = TheMapCache->findMap( path );
 	if (map == NULL || path.compareNoCase( game->getMap() ) == 0)
-		return;
+		return FALSE;
 	game->setMap( path );
 	game->getSlot( 0 )->setMapAvailability( TRUE );
 	game->setMapCRC( map->m_CRC );
@@ -1657,7 +1655,13 @@ static void setMap( const AsciiString &path )
 	for (Int seat = 0; !map->m_isMultiplayer && seat < MAX_SLOTS; ++seat)		// a mission's map has its own enemies
 		if (game->getSlot( seat )->isAI())
 			game->getSlot( seat )->setState( SLOT_OPEN );
-	s_actions->changed( TRUE );
+	return TRUE;
+}
+
+static void setMap( const AsciiString &path )
+{
+	if (RoomSetMap( s_facts.game, path ))
+		s_actions->changed( TRUE );
 }
 
 static void pressTile( Int index )

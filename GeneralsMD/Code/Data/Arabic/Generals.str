@@ -19357,10 +19357,6 @@ GUI:PicksWaiting
 "اختيارات بانتظارك: %d"
 END
 
-GUI:TalentsHint
-"من الرتبة 6، اختر واحدة من موهبتين عند كل رتبة."
-END
-
 SCIENCE:ChinaTalent6A
 "هاكر أرخص"
 END

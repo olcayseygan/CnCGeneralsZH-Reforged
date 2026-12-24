@@ -21197,10 +21197,6 @@ GUI:Talents
 "ТАЛАНТИ"
 END
 
-GUI:TalentsHint
-"Від рангу 6 на кожному ранзі виберіть один із двох талантів."
-END
-
 GUI:TechRespawn_Short
 "Відрод."
 END

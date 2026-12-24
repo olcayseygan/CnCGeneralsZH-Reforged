@@ -357,9 +357,11 @@ public:
 	Image *m_powerPurchaseImage;
 
 	/// TalentImage: the prefix of the talents' art (Tools/hud_command_bar.py, paint_talents), <prefix> then
-	/// each TALENT_* name below; a scheme without it draws the promotion window's right half plain
-	enum { TALENT_WINDOW, TALENT_PLATE, TALENT_NODE = TALENT_PLATE + 4, TALENT_SPINE = TALENT_NODE + 4,
-				 TALENT_ARM_LEFT, TALENT_ARM_RIGHT, TALENT_PIECE_COUNT };
+	/// each TALENT_* name below; a scheme without it draws the promotion window's talent strip plain.
+	/// A frame a rank, a node a rank and state (locked, waiting, picked), a strap a card
+	enum { TALENT_RANKS = 5, TALENT_NODE_STATES = 3,
+				 TALENT_WINDOW = 0, TALENT_SPINE, TALENT_TICK, TALENT_FRAME, TALENT_NODE = TALENT_FRAME + TALENT_RANKS,
+				 TALENT_LOST = TALENT_NODE + TALENT_RANKS * TALENT_NODE_STATES, TALENT_PIECE_COUNT = TALENT_LOST + 2 * TALENT_RANKS };
 	AsciiString m_talentName;
 	const Image *m_talent[ TALENT_PIECE_COUNT ];				///< resolved by init; all NULL without the key
 

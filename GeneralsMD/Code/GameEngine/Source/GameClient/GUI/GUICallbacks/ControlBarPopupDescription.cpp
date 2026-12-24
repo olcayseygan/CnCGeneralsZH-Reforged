@@ -585,7 +585,7 @@ static void putWeaponAndUpgrades( BuildCard &card, const ThingTemplate *thing, c
 
 		const CommandButton *button = upgradeButton( upgrade );
 		BuildCard::Row row;
-		// no button sells a general's talent, and it has no picture of its own: the promotion's star stands for it
+		// no button sells a general's talent, and its upgrade has no picture: the promotion's star stands for it
 		row.picture = button ? button->getButtonImage() : TheMappedImageCollection->findImageByName( "ReforgedChatStar" );
 		row.name = TouchControls_withoutHotkey( TheGameText->fetch( button ? button->getTextLabel() : upgrade->getDisplayNameLabel() ) );
 		if( player->hasUpgradeComplete( upgrade ) )

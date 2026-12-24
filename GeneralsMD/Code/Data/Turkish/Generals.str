@@ -19701,10 +19701,6 @@ GUI:PicksWaiting
 "BEKLEYEN SEÇİM: %d"
 END
 
-GUI:TalentsHint
-"6. rütbeden itibaren her rütbede iki yetenekten birini seç."
-END
-
 SCIENCE:ChinaTalent6A
 "Ucuz Hacker"
 END

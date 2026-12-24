@@ -21389,10 +21389,6 @@ GUI:Talents
 "ТАЛАНТЫ"
 END
 
-GUI:TalentsHint
-"С 6-го звания на каждом звании выбирайте один из двух талантов."
-END
-
 GUI:TechRespawn_Short
 "Возрожд."
 END

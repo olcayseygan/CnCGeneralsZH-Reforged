@@ -1002,28 +1002,29 @@ public:
 	void hidePurchaseScience( void );
 	void togglePurchaseScience( void );
 	Bool isPurchaseScienceVisible( void );
-	/// a press on one of the promotion window's talent plates: buys that card when logic says it can be
-	/// bought; FALSE when the window is no talent plate
+	/// a press on one of the promotion window's talent cells: buys that card when logic says it can be
+	/// bought; FALSE when the window is no talent cell
 	Bool purchaseTalent( GameWindow *control );
-	/// one step of the promotion window's opening fade (WINFADE, GenExpFade): both panels, the tree and
+	/// one step of the promotion window's opening fade (WINFADE, GenExpFade): the powers, the talents and
 	/// the cameos as they will stand, at that alpha; FALSE when the window is not the promotion window
 	Bool drawFadingPurchaseScience( GameWindow *window, Int alpha );
 
-	/** What the promotion window's talent half draws, read off the watched player outside the render
+	/** What the promotion window's talent strip draws, read off the watched player outside the render
 		* window (ControlBar::update's logic latch and populateTalents), so the draw, which runs while the
 		* logic tick may be adding sciences, never touches a Player. */
 	enum { TALENT_VIEW_ROWS = TALENT_SCIENCE_COUNT / 2 };
 	struct TalentView
 	{
 		Bool taken;															///< FALSE until a player has been read
-		Bool hasTree;														///< the general has TalentSciences; without them nothing lights and no hint shows
+		Bool hasTree;														///< the general has TalentSciences; without them the window has no strip
 		Int rank;
 		Int state[ TALENT_SCIENCE_COUNT ];				///< 0 locked, 1 waiting, 2 picked, 3 rejected
 		Int rowState[ TALENT_VIEW_ROWS ];					///< the node: locked, waiting or picked
 		UnicodeString name[ TALENT_SCIENCE_COUNT ];
-		UnicodeString shortLine[ TALENT_SCIENCE_COUNT ];		///< SCIENCE:<card>Short, the gist under the name; empty where no language has one
+		UnicodeString shortLine[ TALENT_SCIENCE_COUNT ];		///< SCIENCE:<card>Short, the gist beside the name; empty where no language has one
 		UnicodeString numeral[ TALENT_VIEW_ROWS ];
-		UnicodeString caption, waitingLine, hint, rankLabel, rankText;
+		UnicodeString caption;
+		UnicodeString waitingLine;												///< the picks still owed, which only the touch page writes out
 	};
 	const TalentView &getTalentView( void ) const { return m_talentView; }
 	Bool isTalentPanelShown( void ) const { return m_talentPanelShown; }
@@ -1228,9 +1229,9 @@ protected:
 	void populatePurchaseScience(Player* player);
 	/// one rank's section of the promotion screen: slot i of the command set goes on windows[i]
 	void populatePurchaseScienceRank( Player *player, const CommandSet *commandSet, GameWindow **windows, Int windowCount );
-	void initTalentWindows( GameWindow *root );		///< widen the promotion window and put the talent plates on it
-	void showTalentPanel( Bool shown );							///< two panels with a talent tree, the powers' one without
-	void populateTalents( Player *player );					///< the plates' presses and tooltips for that player's general
+	void initTalentWindows( GameWindow *root );		///< widen the promotion window by the talent strip and put its cells on it
+	void showTalentPanel( Bool shown );							///< the powers with the talent strip, or alone
+	void populateTalents( Player *player );					///< the cells' presses and tooltips for that player's general
 	void populateCommand( Object *obj );
 	void populateMultiSelect( void );
 	void populateMultiSelectUnitList( void );
@@ -1488,7 +1489,7 @@ protected:
 	GameWindow *m_sciencePurchaseWindowsRank1[ MAX_PURCHASE_SCIENCE_RANK_1 ];			///< command window controls for easy access
 	GameWindow *m_sciencePurchaseWindowsRank3[ MAX_PURCHASE_SCIENCE_RANK_3 ];			///< command window controls for easy access
 	GameWindow *m_sciencePurchaseWindowsRank8[ MAX_PURCHASE_SCIENCE_RANK_8 ];			///< command window controls for easy access
-	GameWindow *m_talentWindows[ TALENT_SCIENCE_COUNT ];		///< the promotion window's talent plates, 6A 6B .. 10A 10B
+	GameWindow *m_talentWindows[ TALENT_SCIENCE_COUNT ];		///< the promotion window's talent cells, 6A 6B .. 10A 10B
 	TalentView m_talentView;																///< see getTalentView
 	Bool m_talentPanelShown;																///< see showTalentPanel
 	Int m_talentPendingRow;																	///< a row whose purchase is on its way to logic, -1 none

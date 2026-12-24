@@ -19417,10 +19417,6 @@ GUI:Talents
 "TALENTE"
 END
 
-GUI:TalentsHint
-"Ab Rang 6 wählst du auf jedem Rang eins von zwei Talenten."
-END
-
 GUI:TechRespawn_Short
 "Neuaufbau"
 END

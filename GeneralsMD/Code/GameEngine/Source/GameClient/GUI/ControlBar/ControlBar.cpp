@@ -1131,12 +1131,12 @@ void ControlBar::populatePurchaseScienceRank( Player *player, const CommandSet *
 }
 
 //-------------------------------------------------------------------------------------------------
-// The talents: GeneralsExpPoints.wnd's window widened to two panels of 542x598, the general's powers
-// on the left as the .wnd lays them and the talent tree on the right, five rows (ranks 6 to 10) of
-// two plates with the rank nodes on a spine between them.  Every rect is Tools/hud_command_bar.py's
-// talent_layout() and its TALENT_* constants, in the wide window's texels (one a pixel at 1080).
-// The plates are invisible push buttons over pieces the window's own draw lays down, so a press,
-// a tooltip and a disabled plate behave like any button's.
+// The talents: GeneralsExpPoints.wnd's 542x598 window with a strip on its right edge, a spine carrying
+// the rank numerals 6 to 10 from the foot up and a rank's two cards as pictures either side of it.  The
+// powers stay as the .wnd lays them, and the bar at their foot reads out the card the pointer is on.
+// Every rect is Tools/hud_command_bar.py's talent_layout() and its TALENT_* constants, in the wide
+// window's texels (one a pixel at 1080).  The cells are invisible push buttons over pieces the window's
+// own draw lays down, so a press, a tooltip and a disabled cell behave like any button's.
 //-------------------------------------------------------------------------------------------------
 void drawFittedLabel( FittedLabel &label, const UnicodeString &text, Int points, const IRegion2D &well, Color color,
 											Bool wrap, Int align, Int dropAlpha )
@@ -1172,42 +1172,30 @@ void drawFittedLabel( FittedLabel &label, const UnicodeString &text, Int points,
 
 namespace
 {
-	enum { TALENT_DESIGN_W = 1084, TALENT_DESIGN_H = 598, POWERS_DESIGN_W = 542, TALENT_ROW_COUNT = TALENT_SCIENCE_COUNT / 2 };
+	enum { TALENT_DESIGN_W = 744, TALENT_DESIGN_H = 598, POWERS_DESIGN_W = 542, TALENT_ROW_COUNT = TALENT_SCIENCE_COUNT / 2 };
 	enum TalentState { TALENT_LOCKED, TALENT_WAITING, TALENT_PICKED, TALENT_REJECTED };
 
-	const Int theTalentRowY[ TALENT_ROW_COUNT ][ 2 ] = { { 54, 132 }, { 178, 256 }, { 260, 338 }, { 342, 420 }, { 466, 544 } };
-	const Int theTalentPlateX[ 2 ][ 2 ] = { { 560, 774 }, { 852, 1066 } };		// A and B
-	const Int TALENT_FACE_INSET = 9;			// plate edge to its text well; the widest TALENT_FACE, so it fits every side's
-	const Int theTalentNodeX[ 2 ] = { 771, 855 };
-	const Int TALENT_NODE_HALF_H = 36;
-	const Int theTalentSpineX[ 2 ] = { 801, 825 };
-	const Int theTalentArmX[ 2 ][ 2 ] = { { 761, 799 }, { 827, 865 } };		// Left (to A) and Right (to B)
-	const Int TALENT_ARM_HALF_H = 10;
-	const Int theTalentCaption[ 4 ] = { 555, 13, 1012, 43 };
-	const Int theTalentHint[ 4 ] = { 555, 553, 1071, 581 };
-	const Int theTalentClose[ 4 ] = { 1024, 8, 1072, 48 };
-	const Int thePowersClose[ 4 ] = { 450, 480, 510, 530 };		// where the .wnd puts it, for a window of one panel
-	const Int theRankLabel[ 4 ] = { 451, 481, 509, 496 };		// the left panel's old close socket
-	const Int theRankNumeral[ 4 ] = { 451, 499, 509, 529 };
+	const Int theTalentRowY[ TALENT_ROW_COUNT ] = { 505, 381, 299, 217, 93 };		// each rank's middle, 6 at the foot
+	const Int theTalentCellX[ 2 ] = { 549, 650 };		// A and B
+	const Int TALENT_CELL_W = 75, TALENT_CELL_H = 60;
+	const Int TALENT_SPINE_X = 637;
+	const Int theTalentSpine[ 4 ] = { 625, 93, 649, 543 };
+	const Int theTalentCaption[ 4 ] = { 554, 17, 720, 45 };
+	// the pieces laid round a middle, glow and overhang included
+	const Int TALENT_FRAME_W = 218, TALENT_FRAME_H = 102;
+	const Int TALENT_NODE_W = 48, TALENT_NODE_H = 46;
+	const Int TALENT_LOST_W = 83, TALENT_LOST_H = 68;
+	const Int TALENT_TICK_SIZE = 22, TALENT_TICK_INSET = 9;		// its middle in from the cell's right and foot
+	const Int TALENT_READOUT_GAP = 12;		// between the card's name and what it does
 
-	/// the window's own text, one FittedLabel a line
-	enum { LABEL_PLATE = 0, LABEL_NODE = TALENT_SCIENCE_COUNT, LABEL_CAPTION = LABEL_NODE + TALENT_ROW_COUNT,
-				 LABEL_WAITING, LABEL_HINT, LABEL_RANK, LABEL_RANK_NUMERAL, LABEL_SHORT,
-				 LABEL_COUNT = LABEL_SHORT + TALENT_SCIENCE_COUNT };
-	// a plate with a short line: the name and the gist as one block, each a line its font's height tall
-	// (14 and 10 points, Arial's own leading is the gap between them), centred in the face inside the
-	// bevel (about 9 texels at the sides and foot, the waiting stripe 11 at the top); both from the plate's top
-	const Int TALENT_TEXT_INSET_X = 15;
-	const Int TALENT_NAME_BAND[ 2 ] = { 20, 44 };
-	const Int TALENT_SHORT_BAND[ 2 ] = { 44, 61 };
-	// a card with a picture shows it 5:4 in the left of its face, inside the bevel and under the
-	// waiting stripe, and its text starts right of it; both from the plate's top left
-	const Int theTalentPictureX[ 2 ] = { 10, 80 };
-	const Int theTalentPictureY[ 2 ] = { 12, 68 };
-	const Int TALENT_PICTURE_TEXT_X = 88;
+	/// the strip's own text, one FittedLabel a line
+	enum { LABEL_NODE = 0, LABEL_CAPTION = LABEL_NODE + TALENT_ROW_COUNT, LABEL_COUNT };
 	FittedLabel theTalentLabels[ LABEL_COUNT ];
 
-	/// the whole window's opacity: 255 but while the opening fade draws it (fadeTalentWindow)
+	/// StaticTextTitle's own draw, the general's rank, which a pointed-at card's line stands in for
+	GameWinDrawFunc theRankTitleDraw = NULL;
+
+	/// the whole window's opacity: 255 but while the opening fade draws it (drawFadingPurchaseScience)
 	Int theTalentAlpha = 255;
 
 	/// a colour at the window's opacity
@@ -1232,7 +1220,39 @@ namespace
 			return r;
 		}
 		IRegion2D rect( const Int *r ) const { return rect( r[ 0 ], r[ 1 ], r[ 2 ], r[ 3 ] ); }
+		IRegion2D around( Int x, Int y, Int w, Int h ) const { return rect( x - w / 2, y - h / 2, x - w / 2 + w, y - h / 2 + h ); }
+		IRegion2D cell( Int card ) const
+		{
+			const Int x = theTalentCellX[ card % 2 ], y = theTalentRowY[ card / 2 ] - TALENT_CELL_H / 2;
+			return rect( x, y, x + TALENT_CELL_W, y + TALENT_CELL_H );
+		}
 	};
+
+	TalentMap talentMap( GameWindow *promotionWindow )
+	{
+		ICoord2D origin, size;
+		promotionWindow->winGetScreenPosition( &origin.x, &origin.y );
+		promotionWindow->winGetSize( &size.x, &size.y );
+		TalentMap map;
+		map.ox = (Real)origin.x;
+		map.oy = (Real)origin.y;
+		map.sx = size.x / (Real)TALENT_DESIGN_W;
+		map.sy = size.y / (Real)TALENT_DESIGN_H;
+		return map;
+	}
+
+	/// the card the pointer is on, -1 for none
+	Int pointedCard( const TalentMap &map )
+	{
+		const ICoord2D at = TheMouse->getMouseStatus()->pos;
+		for( Int i = 0; i < TALENT_SCIENCE_COUNT; i++ )
+		{
+			const IRegion2D cell = map.cell( i );
+			if( at.x >= cell.lo.x && at.x < cell.hi.x && at.y >= cell.lo.y && at.y < cell.hi.y )
+				return i;
+		}
+		return -1;
+	}
 
 	const ScienceVec *talentsOf( const Player *player )
 	{
@@ -1260,7 +1280,7 @@ namespace
 		return talents ? pictures : NULL;
 	}
 
-	/// what logic says of that card for that player; a general with no talents has every plate locked
+	/// what logic says of that card for that player; a general with no talents has every card locked
 	TalentState talentState( const Player *player, Int index )
 	{
 		const ScienceVec *talents = talentsOf( player );
@@ -1273,38 +1293,101 @@ namespace
 		return player->isCapableOfPurchasingScience( ( *talents )[ index ] ) ? TALENT_WAITING : TALENT_LOCKED;
 	}
 
-	/// the label in capitals; the CSF's "Rank" is mixed case, and Turkish needs its own few letters
-	UnicodeString upperCase( const UnicodeString &text )
+	void drawTalentLabel( Int which, const UnicodeString &text, Int points, const IRegion2D &well, Color color )
 	{
-		UnicodeString out;
-		for( Int i = 0; i < text.getLength(); i++ )
-		{
-			WideChar c = text.getCharAt( i );
-			if( ( c >= u'a' && c <= u'z' ) || ( c >= 0xE0 && c <= 0xFE && c != 0xF7 ) )
-				c = (WideChar)( c - 32 );
-			else if( c == 0x131 )		// dotless i
-				c = u'I';
-			else if( c == 0x11F || c == 0x15F )		// g and s with breve and cedilla
-				c = (WideChar)( c - 1 );
-			out.concat( c );
-		}
-		return out;
-	}
-
-	enum { ALIGN_LEFT = FITTED_ALIGN_LEFT, ALIGN_CENTRE = FITTED_ALIGN_CENTRE, ALIGN_RIGHT = FITTED_ALIGN_RIGHT };
-
-	void drawTalentLabel( Int which, const UnicodeString &text, Int points, const IRegion2D &well, Color color, Bool wrap,
-												Int align = ALIGN_CENTRE )
-	{
-		drawFittedLabel( theTalentLabels[ which ], text, points, well, faded( color ), wrap, align, theTalentAlpha );
+		drawFittedLabel( theTalentLabels[ which ], text, points, well, faded( color ), FALSE, FITTED_ALIGN_CENTRE, theTalentAlpha );
 	}
 
 	void drawTalentNothing( GameWindow *window, WinInstanceData *instData )
 	{
 	}
 
-	/** GenExpParent's draw: the wide painting, or the old one on the left half where the scheme has
-		* no talent art, then the tree of the player the window is open on. */
+	/// a card's name and what it does as one centred line, the two shrunk together until they fit the well
+	void drawReadout( const UnicodeString &name, const UnicodeString &gist, Int points, Int gap, const IRegion2D &well )
+	{
+		static DisplayString *words[ 2 ] = { TheDisplayStringManager->newDisplayString(), TheDisplayStringManager->newDisplayString() };
+		static Int fittedPoints = 0, fittedWidth = 0;
+		const Int width = well.hi.x - well.lo.x;
+		if( words[ 0 ]->getText().compare( name ) != 0 || words[ 1 ]->getText().compare( gist ) != 0
+				|| fittedPoints != points || fittedWidth != width )
+		{
+			fittedPoints = points;
+			fittedWidth = width;
+			words[ 0 ]->setText( name );
+			words[ 1 ]->setText( gist );
+			for( Int p = MAX( points, 6 ); p >= 6; p-- )
+			{
+				words[ 0 ]->setFont( TheFontLibrary->getFont( "Arial", p, TRUE ) );
+				words[ 1 ]->setFont( TheFontLibrary->getFont( "Arial", p, FALSE ) );
+				if( words[ 0 ]->getWidth() + gap + words[ 1 ]->getWidth() <= width )
+					break;
+			}
+		}
+		Int nameW, gistW, h;
+		words[ 1 ]->getSize( &gistW, &h );
+		words[ 0 ]->getSize( &nameW, &h );
+		const Int x = ( well.lo.x + well.hi.x - nameW - gap - gistW ) / 2, y = ( well.lo.y + well.hi.y - h ) / 2;
+		const Color shadow = GameMakeColor( 0, 0, 0, 255 );
+		words[ 0 ]->draw( x, y, GameMakeColor( 255, 255, 255, 255 ), shadow );
+		words[ 1 ]->draw( x + nameW + gap, y, GameMakeColor( 232, 235, 240, 255 ), shadow );
+	}
+
+	/// StaticTextTitle's draw: the general's rank, or the card the pointer is on in its place
+	void drawRankTitle( GameWindow *window, WinInstanceData *instData )
+	{
+		const ControlBar::TalentView &view = TheControlBar->getTalentView();
+		if( view.taken && view.hasTree && TheControlBar->isTalentPanelShown() )
+		{
+			const TalentMap map = talentMap( window->winGetParent() );
+			const Int card = pointedCard( map );
+			if( card >= 0 )
+			{
+				ICoord2D origin, size;
+				window->winGetScreenPosition( &origin.x, &origin.y );
+				window->winGetSize( &size.x, &size.y );
+				const Int margin = REAL_TO_INT( 8 * map.sx );
+				IRegion2D well;
+				well.lo.x = origin.x + margin;
+				well.lo.y = origin.y;
+				well.hi.x = origin.x + size.x - margin;
+				well.hi.y = origin.y + size.y;
+				drawReadout( view.name[ card ], view.shortLine[ card ], REAL_TO_INT( 13 * map.sy + 0.5f ), REAL_TO_INT( TALENT_READOUT_GAP * map.sx ), well );
+				return;
+			}
+		}
+		if( theRankTitleDraw )
+			theRankTitleDraw( window, instData );
+	}
+
+	void drawTalentImage( const Image *image, const IRegion2D &at, Color tint )
+	{
+		TheDisplay->drawImage( image, at.lo.x, at.lo.y, at.hi.x, at.hi.y, tint );
+	}
+
+	/** One cell: the card's picture in full colour while it waits or is picked, grey while it is locked and
+		* grey in the dark once its partner was taken, then the thin line the powers' cells have. */
+	void drawTalentCell( const Image *picture, const IRegion2D &cell, Int state, Bool pointed )
+	{
+		const Int w = cell.hi.x - cell.lo.x, h = cell.hi.y - cell.lo.y;
+		const Bool lit = state == TALENT_WAITING || state == TALENT_PICKED;
+		const Bool fading = theTalentAlpha < 255;
+		if( picture )
+		{
+			// the grey draw ignores alpha, so while the window fades in a grey card is the same picture darkened
+			const Int shade = lit || !fading ? 255 : ( state == TALENT_REJECTED ? 70 : 128 );
+			TheDisplay->drawImage( picture, cell.lo.x, cell.lo.y, cell.hi.x, cell.hi.y, faded( GameMakeColor( shade, shade, shade, 255 ) ),
+				lit || fading ? Display::DRAW_IMAGE_ALPHA : Display::DRAW_IMAGE_GRAYSCALE );
+		}
+		if( !lit && !fading )
+			TheDisplay->drawFillRect( cell.lo.x, cell.lo.y, w, h, GameMakeColor( 0, 0, 0, state == TALENT_REJECTED ? 160 : 50 ) );
+
+		static const Color lines[ 4 ] = { GameMakeColor( 104, 110, 118, 255 ), GameMakeColor( 242, 194, 48, 255 ),
+			GameMakeColor( 206, 212, 222, 255 ), GameMakeColor( 62, 64, 68, 255 ) };
+		TheDisplay->drawOpenRect( cell.lo.x, cell.lo.y, w, h, pointed ? 2.0f : 1.0f, faded( pointed ? GameMakeColor( 255, 255, 255, 255 ) : lines[ state ] ) );
+	}
+
+	/** GenExpParent's draw: the wide painting, or the old one beside a plain strip where the scheme has
+		* no talent art, then the cards of the player the window is open on. */
 	void drawTalentWindow( GameWindow *window, WinInstanceData *instData )
 	{
 		ICoord2D origin, size;
@@ -1318,11 +1401,7 @@ namespace
 					faded( GameMakeColor( 255, 255, 255, 255 ) ) );
 			return;
 		}
-		TalentMap map;
-		map.ox = (Real)origin.x;
-		map.oy = (Real)origin.y;
-		map.sx = size.x / (Real)TALENT_DESIGN_W;
-		map.sy = size.y / (Real)TALENT_DESIGN_H;
+		const TalentMap map = talentMap( window );
 
 		const ControlBarSchemeManager *schemes = TheControlBar ? TheControlBar->getControlBarSchemeManager() : NULL;
 		const Image *const *art = schemes ? schemes->getTalentImages() : NULL;
@@ -1331,10 +1410,9 @@ namespace
 			TheDisplay->drawImage( art[ ControlBarScheme::TALENT_WINDOW ], origin.x, origin.y, origin.x + size.x, origin.y + size.y, tint );
 		else
 		{
-			// the side's 542 wide painting where it was drawn for, the right half a plain panel
-			const IRegion2D left = map.rect( 0, 0, POWERS_DESIGN_W, TALENT_DESIGN_H );
+			// the side's 542 wide painting where it was drawn for, the strip a plain panel
 			if( window->winGetEnabledImage( 0 ) )
-				TheDisplay->drawImage( window->winGetEnabledImage( 0 ), left.lo.x, left.lo.y, left.hi.x, left.hi.y, tint );
+				drawTalentImage( window->winGetEnabledImage( 0 ), map.rect( 0, 0, POWERS_DESIGN_W, TALENT_DESIGN_H ), tint );
 			const IRegion2D right = map.rect( POWERS_DESIGN_W, 0, TALENT_DESIGN_W, TALENT_DESIGN_H );
 			TheDisplay->drawFillRect( right.lo.x, right.lo.y, right.hi.x - right.lo.x, right.hi.y - right.lo.y, faded( GameMakeColor( 20, 22, 26, 235 ) ) );
 		}
@@ -1344,113 +1422,58 @@ namespace
 		if( !view.taken )
 			return;
 
-		static const Color plateText[ 4 ] = { GameMakeColor( 104, 108, 114, 255 ), GameMakeColor( 240, 240, 240, 255 ),
-			GameMakeColor( 255, 255, 255, 255 ), GameMakeColor( 200, 198, 192, 255 ) };
-		static const Color fillPlate[ 4 ] = { GameMakeColor( 34, 36, 40, 255 ), GameMakeColor( 70, 58, 22, 255 ),
-			GameMakeColor( 40, 62, 96, 255 ), GameMakeColor( 28, 28, 30, 255 ) };
-		const Color gold = GameMakeColor( 242, 194, 48, 255 ), white = GameMakeColor( 255, 255, 255, 255 );
-		const Real scale = map.sy;
-		const Int rank = view.rank;
-		const Int *state = view.state;
+		const Color gold = GameMakeColor( 242, 194, 48, 255 ), white = GameMakeColor( 255, 255, 255, 255 ), dim = GameMakeColor( 150, 155, 162, 255 );
 		const Image *const *pictures = talentPictures( TheControlBar->getWatchedPlayer() );
 
-		// plates, and on each the card's picture: full colour while it waits or is picked, dimmed
-		// while locked or lost to the other card of its row
+		// the spine lit from its foot to the reached rank's node: one long piece, cut there rather than
+		// stretched to it
+		const Int reached = MIN( view.rank, 10 ) - 6;
+		if( art && reached >= 0 )
+		{
+			const IRegion2D spine = map.rect( theTalentSpine );
+			IRegion2D lit = spine;
+			lit.lo.y = map.rect( 0, theTalentRowY[ reached ], 0, 0 ).lo.y;
+			TheDisplay->setClipRegion( &lit );
+			drawTalentImage( art[ ControlBarScheme::TALENT_SPINE ], spine, tint );
+			TheDisplay->enableClipping( FALSE );
+		}
+
+		// a gold frame round a pair that waits, under its pictures: one choice
+		for( Int row = 0; art && row < TALENT_ROW_COUNT; row++ )
+			if( view.rowState[ row ] == TALENT_WAITING )
+				drawTalentImage( art[ ControlBarScheme::TALENT_FRAME + row ], map.around( TALENT_SPINE_X, theTalentRowY[ row ], TALENT_FRAME_W, TALENT_FRAME_H ), tint );
+
+		const Int pointed = theTalentAlpha == 255 ? pointedCard( map ) : -1;
 		for( Int i = 0; i < TALENT_SCIENCE_COUNT; i++ )
 		{
-			const Int *y = theTalentRowY[ i / 2 ], *x = theTalentPlateX[ i % 2 ];
-			const IRegion2D r = map.rect( x[ 0 ], y[ 0 ], x[ 1 ], y[ 1 ] );
-			if( art )
-				TheDisplay->drawImage( art[ ControlBarScheme::TALENT_PLATE + state[ i ] ], r.lo.x, r.lo.y, r.hi.x, r.hi.y, tint );
-			else
-			{
-				TheDisplay->drawFillRect( r.lo.x, r.lo.y, r.hi.x - r.lo.x, r.hi.y - r.lo.y, faded( fillPlate[ state[ i ] ] ) );
-				TheDisplay->drawOpenRect( r.lo.x, r.lo.y, r.hi.x - r.lo.x, r.hi.y - r.lo.y, 1.0f,
-					faded( state[ i ] == TALENT_WAITING ? gold : GameMakeColor( 90, 94, 100, 255 ) ) );
-			}
-			if( pictures && pictures[ i ] )
-			{
-				const IRegion2D p = map.rect( x[ 0 ] + theTalentPictureX[ 0 ], y[ 0 ] + theTalentPictureY[ 0 ],
-					x[ 0 ] + theTalentPictureX[ 1 ], y[ 0 ] + theTalentPictureY[ 1 ] );
-				const Bool lit = state[ i ] == TALENT_WAITING || state[ i ] == TALENT_PICKED;
-				TheDisplay->drawImage( pictures[ i ], p.lo.x, p.lo.y, p.hi.x, p.hi.y,
-					faded( lit ? GameMakeColor( 255, 255, 255, 255 ) : GameMakeColor( 110, 112, 116, 255 ) ) );
-			}
+			const Int state = view.state[ i ];
+			const Int cellX = theTalentCellX[ i % 2 ], middleY = theTalentRowY[ i / 2 ];
+			drawTalentCell( pictures ? pictures[ i ] : NULL, map.cell( i ), state, i == pointed );
+			if( art && state == TALENT_REJECTED )
+				drawTalentImage( art[ ControlBarScheme::TALENT_LOST + i ], map.around( cellX + TALENT_CELL_W / 2, middleY, TALENT_LOST_W, TALENT_LOST_H ), tint );
+			else if( art && state == TALENT_PICKED )
+				drawTalentImage( art[ ControlBarScheme::TALENT_TICK ], map.around( cellX + TALENT_CELL_W - TALENT_TICK_INSET,
+					middleY + TALENT_CELL_H / 2 - TALENT_TICK_INSET, TALENT_TICK_SIZE, TALENT_TICK_SIZE ), tint );
 		}
 
-		// the spine, lit from rank 6's node to the reached rank's, and an arm to each picked plate
-		const Int reached = MIN( rank, 10 ) - 6;
-		const Int nodeY = ( theTalentRowY[ 0 ][ 0 ] + theTalentRowY[ 0 ][ 1 ] ) / 2;
-		if( art && view.hasTree && reached > 0 )
-		{
-			const IRegion2D r = map.rect( theTalentSpineX[ 0 ], nodeY, theTalentSpineX[ 1 ],
-				( theTalentRowY[ reached ][ 0 ] + theTalentRowY[ reached ][ 1 ] ) / 2 );
-			TheDisplay->drawImage( art[ ControlBarScheme::TALENT_SPINE ], r.lo.x, r.lo.y, r.hi.x, r.hi.y, tint );
-		}
-		for( Int row = 0; art && row < TALENT_ROW_COUNT; row++ )
-		{
-			const Int cy = ( theTalentRowY[ row ][ 0 ] + theTalentRowY[ row ][ 1 ] ) / 2;
-			for( Int side = 0; side < 2; side++ )
-			{
-				if( state[ 2 * row + side ] != TALENT_PICKED )
-					continue;
-				const IRegion2D r = map.rect( theTalentArmX[ side ][ 0 ], cy - TALENT_ARM_HALF_H, theTalentArmX[ side ][ 1 ], cy + TALENT_ARM_HALF_H );
-				TheDisplay->drawImage( art[ ControlBarScheme::TALENT_ARM_LEFT + side ], r.lo.x, r.lo.y, r.hi.x, r.hi.y, tint );
-			}
-		}
-
-		// the rank nodes and their numerals: gold while a pick waits, white once reached, dim before
+		// the rank nodes and their numerals: gold while a pick waits, white once picked, dim before
 		for( Int row = 0; row < TALENT_ROW_COUNT; row++ )
 		{
 			const Int rowState = view.rowState[ row ];
-			const Int cy = ( theTalentRowY[ row ][ 0 ] + theTalentRowY[ row ][ 1 ] ) / 2;
-			const IRegion2D r = map.rect( theTalentNodeX[ 0 ], cy - TALENT_NODE_HALF_H, theTalentNodeX[ 1 ], cy + TALENT_NODE_HALF_H );
+			const IRegion2D node = map.around( TALENT_SPINE_X, theTalentRowY[ row ], TALENT_NODE_W, TALENT_NODE_H );
 			if( art )
-				TheDisplay->drawImage( art[ ControlBarScheme::TALENT_NODE + rowState ], r.lo.x, r.lo.y, r.hi.x, r.hi.y, tint );
-			const Color c = rowState == TALENT_WAITING ? gold : ( view.hasTree && rank >= row + 6 ? white : plateText[ TALENT_LOCKED ] );
-			drawTalentLabel( LABEL_NODE + row, view.numeral[ row ], REAL_TO_INT( 20 * scale + 0.5f ), r, c, FALSE );
+				drawTalentImage( art[ ControlBarScheme::TALENT_NODE + ControlBarScheme::TALENT_NODE_STATES * row + rowState ], node, tint );
+			drawTalentLabel( LABEL_NODE + row, view.numeral[ row ], REAL_TO_INT( 13 * map.sy + 0.5f ), node,
+				rowState == TALENT_WAITING ? gold : ( rowState == TALENT_PICKED ? white : dim ) );
 		}
-
-		// the cards' names in their plates' wells, and under each the gist in a smaller, quieter line
-		static const Color shortText[ 4 ] = { GameMakeColor( 84, 88, 94, 255 ), GameMakeColor( 206, 196, 160, 255 ),
-			GameMakeColor( 180, 198, 222, 255 ), GameMakeColor( 140, 138, 132, 255 ) };
-		for( Int i = 0; i < TALENT_SCIENCE_COUNT; i++ )
-		{
-			const Int *y = theTalentRowY[ i / 2 ], *x = theTalentPlateX[ i % 2 ];
-			const Int namePoints = REAL_TO_INT( 14 * scale + 0.5f );
-			const Bool pictured = pictures && pictures[ i ];
-			if( view.shortLine[ i ].isEmpty() )
-			{
-				const IRegion2D well = map.rect( x[ 0 ] + ( pictured ? TALENT_PICTURE_TEXT_X : TALENT_FACE_INSET ), y[ 0 ] + TALENT_FACE_INSET - 1,
-					x[ 1 ] - TALENT_FACE_INSET, y[ 1 ] - TALENT_FACE_INSET + 1 );
-				drawTalentLabel( LABEL_PLATE + i, view.name[ i ], namePoints, well, plateText[ state[ i ] ], TRUE );
-				continue;
-			}
-			// one line each, shrunk to the band's width rather than wrapped into the other band
-			const Int left = x[ 0 ] + ( pictured ? TALENT_PICTURE_TEXT_X : TALENT_TEXT_INSET_X ), right = x[ 1 ] - TALENT_TEXT_INSET_X;
-			drawTalentLabel( LABEL_PLATE + i, view.name[ i ], namePoints,
-				map.rect( left, y[ 0 ] + TALENT_NAME_BAND[ 0 ], right, y[ 0 ] + TALENT_NAME_BAND[ 1 ] ), plateText[ state[ i ] ], FALSE );
-			drawTalentLabel( LABEL_SHORT + i, view.shortLine[ i ], REAL_TO_INT( 10 * scale + 0.5f ),
-				map.rect( left, y[ 0 ] + TALENT_SHORT_BAND[ 0 ], right, y[ 0 ] + TALENT_SHORT_BAND[ 1 ] ), shortText[ state[ i ] ], FALSE );
-		}
-
-		// the caption band: TALENTS on its left, the picks still owed in gold on its right; the hint
-		// well under the tree says how the tree works
-		IRegion2D caption = map.rect( theTalentCaption );
-		caption.lo.x += REAL_TO_INT( 8 * scale );
-		caption.hi.x -= REAL_TO_INT( 8 * scale );
-		drawTalentLabel( LABEL_CAPTION, view.caption, REAL_TO_INT( 16 * scale + 0.5f ), caption, white, FALSE, ALIGN_LEFT );
-		drawTalentLabel( LABEL_WAITING, view.waitingLine, REAL_TO_INT( 13 * scale + 0.5f ), caption, gold, FALSE, ALIGN_RIGHT );
-		drawTalentLabel( LABEL_HINT, view.hint, REAL_TO_INT( 12 * scale + 0.5f ), map.rect( theTalentHint ), plateText[ TALENT_REJECTED ], FALSE );
-		drawTalentLabel( LABEL_RANK, view.rankLabel, REAL_TO_INT( 10 * scale + 0.5f ), map.rect( theRankLabel ), plateText[ TALENT_REJECTED ], FALSE );
-		drawTalentLabel( LABEL_RANK_NUMERAL, view.rankText, REAL_TO_INT( 20 * scale + 0.5f ), map.rect( theRankNumeral ), white, FALSE );
+		drawTalentLabel( LABEL_CAPTION, view.caption, REAL_TO_INT( 13 * map.sy + 0.5f ), map.rect( theTalentCaption ), white );
 	}
 }
 
 //-------------------------------------------------------------------------------------------------
-/** Runs on the layout as the loader left it, before ControlBarLayoutUniform: the window doubles in
-	* width round its middle, so the powers keep their place on its left half, the close button moves
-	* to the right panel's socket and the ten plates go on in the loader's space like the .wnd's own. */
+/** Runs on the layout as the loader left it, before ControlBarLayoutUniform: the window widens round its
+	* middle by the talent strip, so the powers keep their places from its left edge, and the ten cells go
+	* on in the loader's space like the .wnd's own. */
 //-------------------------------------------------------------------------------------------------
 void ControlBar::initTalentWindows( GameWindow *root )
 {
@@ -1465,27 +1488,27 @@ void ControlBar::initTalentWindows( GameWindow *root )
 	root->winGetPosition( &pos.x, &pos.y );
 	root->winGetSize( &size.x, &size.y );
 	const Real lx = size.x / (Real)POWERS_DESIGN_W, ly = size.y / (Real)TALENT_DESIGN_H;
-	root->winSetPosition( pos.x - size.x / 2, pos.y );
-	root->winSetSize( size.x * 2, size.y );
+	const Int wide = REAL_TO_INT( TALENT_DESIGN_W * lx + 0.5f );
+	root->winSetPosition( pos.x - ( wide - size.x ) / 2, pos.y );
+	root->winSetSize( wide, size.y );
 	root->winSetDrawFunc( drawTalentWindow );
 	m_talentPanelShown = TRUE;
 
-	GameWindow *exit = TheWindowManager->winGetWindowFromId( root, NAMEKEY( "GeneralsExpPoints.wnd:ButtonExit" ) );
-	if( exit )
+	GameWindow *title = TheWindowManager->winGetWindowFromId( root, NAMEKEY( "GeneralsExpPoints.wnd:StaticTextTitle" ) );
+	if( title && title->winGetDrawFunc() != drawRankTitle )
 	{
-		exit->winSetPosition( REAL_TO_INT( theTalentClose[ 0 ] * lx ), REAL_TO_INT( theTalentClose[ 1 ] * ly ) );
-		exit->winSetSize( REAL_TO_INT( ( theTalentClose[ 2 ] - theTalentClose[ 0 ] ) * lx ), REAL_TO_INT( ( theTalentClose[ 3 ] - theTalentClose[ 1 ] ) * ly ) );
+		theRankTitleDraw = title->winGetDrawFunc();
+		title->winSetDrawFunc( drawRankTitle );
 	}
 
 	for( Int i = 0; i < TALENT_SCIENCE_COUNT; i++ )
 	{
-		const Int *y = theTalentRowY[ i / 2 ], *x = theTalentPlateX[ i % 2 ];
 		WinInstanceData inst;
 		inst.init();
 		BitSet( inst.m_style, GWS_PUSH_BUTTON | GWS_MOUSE_TRACK );
 		GameWindow *button = TheWindowManager->gogoGadgetPushButton( root, WIN_STATUS_ENABLED,
-			REAL_TO_INT( x[ 0 ] * lx ), REAL_TO_INT( y[ 0 ] * ly ),
-			REAL_TO_INT( ( x[ 1 ] - x[ 0 ] ) * lx ), REAL_TO_INT( ( y[ 1 ] - y[ 0 ] ) * ly ), &inst, NULL, TRUE );
+			REAL_TO_INT( theTalentCellX[ i % 2 ] * lx ), REAL_TO_INT( ( theTalentRowY[ i / 2 ] - TALENT_CELL_H / 2 ) * ly ),
+			REAL_TO_INT( TALENT_CELL_W * lx ), REAL_TO_INT( TALENT_CELL_H * ly ), &inst, NULL, TRUE );
 		if( button == NULL )
 			continue;
 		AsciiString name;
@@ -1498,9 +1521,9 @@ void ControlBar::initTalentWindows( GameWindow *root )
 }
 
 //-------------------------------------------------------------------------------------------------
-/** Two panels for an army with a talent tree, one for an army without it, which is every mod's.  The
-	* window narrows to its left half round its own middle and the powers, its children, keep their
-	* places on it.  The touch page lays the window out itself (GeneralsExpPoints_touchLayout). */
+/** The powers with the strip for an army with a talent tree, alone for an army without one, which is every
+	* mod's.  The window widens or narrows round its own middle and the powers, its children, keep their
+	* places from its left edge.  The touch page lays the window out itself (GeneralsExpPoints_touchLayout). */
 //-------------------------------------------------------------------------------------------------
 void ControlBar::showTalentPanel( Bool shown )
 {
@@ -1511,28 +1534,21 @@ void ControlBar::showTalentPanel( Bool shown )
 	ICoord2D pos, size;
 	root->winGetPosition( &pos.x, &pos.y );
 	root->winGetSize( &size.x, &size.y );
-	const Int panelW = m_talentPanelShown ? size.x / 2 : size.x;
-	root->winSetPosition( shown ? pos.x - panelW / 2 : pos.x + panelW / 2, pos.y );
-	root->winSetSize( shown ? panelW * 2 : panelW, size.y );
+	const Real from = shown ? POWERS_DESIGN_W : TALENT_DESIGN_W, to = shown ? TALENT_DESIGN_W : POWERS_DESIGN_W;
+	const Int width = REAL_TO_INT( size.x * to / from + 0.5f );
+	root->winSetPosition( pos.x - ( width - size.x ) / 2, pos.y );
+	root->winSetSize( width, size.y );
 	m_talentPanelShown = shown;
 
-	GameWindow *exit = TheWindowManager->winGetWindowFromId( root, NAMEKEY( "GeneralsExpPoints.wnd:ButtonExit" ) );
-	if( exit )
-	{
-		const Int *place = shown ? theTalentClose : thePowersClose;
-		const Real sx = panelW / (Real)POWERS_DESIGN_W, sy = size.y / (Real)TALENT_DESIGN_H;
-		exit->winSetPosition( REAL_TO_INT( place[ 0 ] * sx ), REAL_TO_INT( place[ 1 ] * sy ) );
-		exit->winSetSize( REAL_TO_INT( ( place[ 2 ] - place[ 0 ] ) * sx ), REAL_TO_INT( ( place[ 3 ] - place[ 1 ] ) * sy ) );
-	}
 	for( Int i = 0; i < TALENT_SCIENCE_COUNT; i++ )
 		if( m_talentWindows[ i ] )
 			m_talentWindows[ i ]->winHide( !shown );
 }
 
 //-------------------------------------------------------------------------------------------------
-/** Reads the player into m_talentView and sets the plates' presses and tooltips.  Runs where no tick
+/** Reads the player into m_talentView and sets the cells' presses and tooltips.  Runs where no tick
 	* runs beside it: on a repopulate, and every logic frame from update's latch while the window is up,
-	* which keeps a watched AI's tree current though its purchases mark nothing dirty here.  A plate
+	* which keeps a watched AI's tree current though its purchases mark nothing dirty here.  A cell
 	* takes a press only where logic would sell the card to the local player this instant, and not
 	* while a press on its row is still on its way; somebody else's tree is a read-out. */
 //-------------------------------------------------------------------------------------------------
@@ -1546,14 +1562,9 @@ void ControlBar::populateTalents( Player *player )
 	const ScienceVec *talents = talentsOf( player );
 	const Bool own = player == ThePlayerList->getLocalPlayer();
 	view.rank = player->getRankLevel();
-	view.rankText.format( u"%d", view.rank );
-	view.rankLabel = upperCase( TheGameText->fetch( "GUI:Rank" ) );
 	view.caption = TheGameText->fetch( "GUI:Talents" );
 	view.hasTree = talents != NULL;
 	showTalentPanel( view.hasTree );
-	view.hint.clear();
-	if( view.hasTree )
-		view.hint = TheGameText->fetch( "GUI:TalentsHint" );
 
 	for( Int i = 0; i < TALENT_SCIENCE_COUNT; i++ )
 	{
@@ -1564,7 +1575,7 @@ void ControlBar::populateTalents( Player *player )
 		if( talents )
 		{
 			TheScienceStore->getNameAndDescription( ( *talents )[ i ], view.name[ i ], description );
-			// SCIENCE_ChinaTalent6A's gist is SCIENCE:ChinaTalent6AShort; a label no layer has stays off the plate
+			// SCIENCE_ChinaTalent6A's gist is SCIENCE:ChinaTalent6AShort; a label no layer has is left out
 			const AsciiString internal = TheScienceStore->getInternalNameForScience( ( *talents )[ i ] );
 			if( internal.startsWith( "SCIENCE_" ) )
 			{
@@ -1635,8 +1646,8 @@ Bool ControlBar::purchaseTalent( GameWindow *control )
 
 //-------------------------------------------------------------------------------------------------
 /** EA's WINFADE holds the window hidden while it fades and draws the window's one image over its
-	* whole rect, which here is the left panel's 542 painting stretched across both panels, with the
-	* tree and every cameo popping in once the fade ends.  The promotion window fades as itself instead:
+	* whole rect, which here is the powers' 542 painting stretched across the strip too, with the
+	* talents and every cameo popping in once the fade ends.  The promotion window fades as itself instead:
 	* its own draw at the step's alpha, then the children the hidden flag keeps off (the cameos, the
 	* close button, the rank captions) at the same alpha.  A disabled cameo is greyscale in the real
 	* draw, which ignores alpha, so for the fade's few frames it is the same picture darkened. */

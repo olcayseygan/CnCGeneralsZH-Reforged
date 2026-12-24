@@ -676,9 +676,13 @@ void ControlBarScheme::init(void)
 	}
 	m_tooltip.find( m_tooltipName );
 	static const char *const talentSuffixes[ TALENT_PIECE_COUNT ] =
-		{ "GeneralsPowerWindowWide", "TalentPlateLocked", "TalentPlateWaiting", "TalentPlatePicked", "TalentPlateRejected",
-			"TalentNodeLocked", "TalentNodeWaiting", "TalentNodePicked", "TalentNodeRejected", "TalentSpineLit",
-			"TalentArmLeft", "TalentArmRight" };
+		{ "GeneralsPowerWindowWide", "TalentSpineLit", "TalentTick",
+			"TalentFrame6", "TalentFrame7", "TalentFrame8", "TalentFrame9", "TalentFrame10",
+			"TalentNode6Locked", "TalentNode6Waiting", "TalentNode6Picked", "TalentNode7Locked", "TalentNode7Waiting", "TalentNode7Picked",
+			"TalentNode8Locked", "TalentNode8Waiting", "TalentNode8Picked", "TalentNode9Locked", "TalentNode9Waiting", "TalentNode9Picked",
+			"TalentNode10Locked", "TalentNode10Waiting", "TalentNode10Picked",
+			"TalentLost6A", "TalentLost6B", "TalentLost7A", "TalentLost7B", "TalentLost8A", "TalentLost8B",
+			"TalentLost9A", "TalentLost9B", "TalentLost10A", "TalentLost10B" };
 	findPieces( m_talentName, "", talentSuffixes, TALENT_PIECE_COUNT, m_talent );
 
 	if(TheControlBar)

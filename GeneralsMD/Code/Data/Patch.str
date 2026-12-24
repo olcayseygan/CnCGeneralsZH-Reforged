@@ -5482,8 +5482,8 @@ SCIENCE:Rank10
 "10 Star General"
 END
 
-// The general's talents, ranks 6 to 10: the talents panel of the General's Powers window. GUI:Rank
-// is EA's own ("Rank"). A card name fits a plate about 200 pixels wide at 1080.
+// The general's talents, ranks 6 to 10: the strip beside the General's Powers. A card's name and its
+// ...Short line stand together on the window's one line, 516 pixels wide at 1080.
 
 GUI:Talents
 "TALENTS"
@@ -5491,10 +5491,6 @@ END
 
 GUI:PicksWaiting
 "PICKS WAITING: %d"
-END
-
-GUI:TalentsHint
-"From rank 6, pick one of two talents at each rank."
 END
 
 // China's cards: rows 6 and 9 for all four China generals, rows 7, 8 and 10 each general's own

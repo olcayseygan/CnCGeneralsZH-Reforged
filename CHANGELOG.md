@@ -394,6 +394,12 @@ Move the pointer over the chart and a card reads out that minute, the player wit
 
 Until you owned a radar, the minimap's box was an empty dark hole. Now it shows the map itself with fog over all of it, so you can read the ground, the water and the cliffs from the first second. Nothing on it is marked, your own army included, and ground you have never seen stays black. A radar lifts the fog where you have eyes and brings the dots back, and a blackout takes them away again. Reforged and Key Grid both have it, and Classic keeps the original's empty box.
 
+## Talents you can tell apart by their pictures
+
+The promotion window used to double its width for the talents, 1084 pixels of it, and most of the right half was grey plates full of text. It is 744 wide now. The powers stand where they always stood and the talents run up their right side as one narrow strip, rank 6 at the foot and rank 10 at the top, two pictures to a rank.
+
+Each of the twelve generals' cards wears a picture of what it changes. A rank with a pick waiting has a gold frame round its pair. The card you took carries a tick, the one you passed up goes dark, and ranks you have yet to reach are grey. Put the mouse on a picture and the bar under the powers names it and says what it does; that bar goes back to your general's rank when you move off.
+
 ## A card over the button you point at
 
 Point at a build button and its card opens right over it, with a point at its foot that touches the button. It used to sit over the minimap, a screen's width away from where you were looking. The picture and the name head it, and the price, the build time and the key close it.

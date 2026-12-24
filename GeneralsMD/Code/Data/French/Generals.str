@@ -21325,10 +21325,6 @@ GUI:Talents
 "TALENTS"
 END
 
-GUI:TalentsHint
-"À partir du grade 6, choisissez un talent sur deux à chaque grade."
-END
-
 GUI:TechRespawn_Short
 "Réapparition"
 END

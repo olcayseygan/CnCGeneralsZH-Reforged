@@ -418,15 +418,15 @@ static Bool skinSheetExists(const char *sheet)
 	(ZHC*, an infantryman's whole body) swaps only where the table names it, for a copy that keeps the
 	ZHC name after its prefix (TankSkin_houseColorPart), so Recolor_Asset after this still puts the
 	team colour on it.  A missing replacement, or its archive shut under Classic Graphics, costs the
-	look, never the model. */
-void W3DAssetManager::applySkin(RenderObjClass *robj, Int skin)
+	look, never the model.  modelName is the whole model's, for the table's lines that name one. */
+void W3DAssetManager::applySkin(RenderObjClass *robj, Int skin, const char *modelName)
 {
 	if (robj->Class_ID() == RenderObjClass::CLASSID_HLOD)
 	{
 		for (Int i = 0; i < robj->Get_Num_Sub_Objects(); i++)
 		{
 			RenderObjClass *sub_obj = robj->Get_Sub_Object(i);
-			applySkin(sub_obj, skin);
+			applySkin(sub_obj, skin, modelName);
 			REF_PTR_RELEASE(sub_obj);
 		}
 		return;
@@ -448,7 +448,7 @@ void W3DAssetManager::applySkin(RenderObjClass *robj, Int skin)
 		const char *sheet = oldTex ? oldTex->Get_Texture_Name().Peek_Buffer() : NULL;
 		if (sheet == NULL)
 			continue;
-		const char *skinSheet = TankSkin_replacementSheet(skin, sheet);
+		const char *skinSheet = TankSkin_replacementSheet(skin, sheet, modelName);
 		if (skinSheet == NULL || !skinSheetExists(skinSheet))
 			continue;
 		TextureClass *newTex = Get_Texture(skinSheet);
@@ -1005,7 +1005,7 @@ RenderObjClass * W3DAssetManager::Create_Render_Obj(
 		}
 
 		if (reallyskin)
-			applySkin(rendobj, skin);
+			applySkin(rendobj, skin, mod.Bare);
 
 		if (reallycolor)
 			Recolor_Asset(rendobj,color);

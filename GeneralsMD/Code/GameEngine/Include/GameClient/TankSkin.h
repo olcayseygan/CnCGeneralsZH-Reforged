@@ -23,8 +23,10 @@ enum { TANK_SKIN_MAX_ID = 63 };
 /// the skin id in this loadout that dresses this model (case ignored), 0 for none
 Int TankSkin_forModel( SkinLoadout loadout, const char *modelName );
 
-/// the sheet skin `id` draws in place of `sheet` (extension and case ignored), NULL for none
-const char *TankSkin_replacementSheet( Int id, const char *sheet );
+/** The sheet skin `id` draws in place of `sheet` (extension and case ignored), NULL for none.  A Texture
+	* line that names this model wins over one that names none: the Emperor draws the Overlord's sheet, laid
+	* out another way. */
+const char *TankSkin_replacementSheet( Int id, const char *sheet, const char *modelName = NULL );
 
 /// ",K1.2.3" for a loadout, nothing for an empty one; the dots keep it short for the LAN packet
 AsciiString TankSkin_slotField( SkinLoadout loadout );
@@ -60,6 +62,9 @@ Bool TankSkin_describe( Int id, AsciiString &unit, AsciiString &unitLabel, Ascii
 /** The string table label saying how an account comes to own skin `id` (Earned: a code, a supporter
 	* grade, a badge); empty for an id the table lacks or one that names none. */
 AsciiString TankSkin_earnedBy( Int id );
+
+/// the battle pass level that gives skin `id` (PassLevel), 0 for one earned another way
+Int TankSkin_passLevel( Int id );
 
 /// TRUE for skin `id` marked Rare, the one of a kind the Skins screen draws in gold
 Bool TankSkin_isRare( Int id );

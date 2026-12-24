@@ -33664,6 +33664,7 @@ TEST(handicap_rides_the_slot_entry_and_full_health_leaves_the_string_unchanged)
 	TheWritableGlobalData = savedData;
 }
 
+#include "GameClient/OnlinePass.h"
 #include "GameClient/TankSkin.h"
 
 /* A human seat's skin loadout is one more field after the handicap, ",K1.3", the handicap then
@@ -33910,7 +33911,7 @@ TEST(skins_table_dresses_each_unit_once_with_rebuilt_and_retail_sheets)
 		object.format( "OBJECT:%s", heroes[i] );
 		CHECK_STR( unitLabel.str(), object.str() );
 	}
-	CHECK( !TankSkin_describe( 22, unit, unitLabel, label ) );
+	CHECK( !TankSkin_describe( 32, unit, unitLabel, label ) );
 	// how each is earned, the line under a locked card: a code, the supporter grade or a higher one, the badge
 	static const char *const grades[] = { "Iron", "Bronze", "Silver", "Gold", "Emerald", "Reforged" };
 	for( Int id = 1; id <= 3; ++id )
@@ -33927,7 +33928,8 @@ TEST(skins_table_dresses_each_unit_once_with_rebuilt_and_retail_sheets)
 	CHECK_STR( TankSkin_earnedBy( 18 ).str(), "SKIN:EarnedSpecialThanks" );
 	for( Int id = 19; id <= 21; ++id )
 		CHECK_STR( TankSkin_earnedBy( id ).str(), "SKIN:EarnedCode" );		// the v5 video's code
-	CHECK( TankSkin_earnedBy( 22 ).isEmpty() );
+	CHECK( TankSkin_earnedBy( 22 ).isEmpty() );		// the pass gives it
+	CHECK_EQ( TankSkin_passLevel( 21 ), 0 );
 	CHECK( !TankSkin_describe( 40, unit, unitLabel, label ) );
 
 	// Nightfall (19 Burton, 20 Lotus, 21 Kell): each hero's one model and its house colour sheet in a
@@ -34003,6 +34005,57 @@ TEST(skins_table_dresses_each_unit_once_with_rebuilt_and_retail_sheets)
 
 	CHECK( TankSkin_ofPlayer( -1 ) == 0 );
 	CHECK_EQ( TankSkin_seenPlayerIndex( NULL ), -1 );
+	TankSkin_setLocalLoadout( "" );
+	TankSkin_clearTable();
+}
+
+/* The battle pass's ten, ids 22 to 31, one at every tenth level, named in the table as the pass's page
+	 names them; the generals' own models and the wrecks wear them, what another unit draws as well does
+	 not.  The Emperor and the Overlord draw one sheet laid out two ways, so 31 has a painting for each and
+	 the model decides. */
+TEST(battle_pass_skins_dress_their_units_and_the_emperor_by_its_model)
+{
+	CHECK( bootOnce() );
+	TankSkin_clearTable();
+	CHECK( loadIni( ZH_CODE_DIR "/Data/INI/SkinsReforged.ini" ) );
+
+	static const struct { const char *wears; const char *plain; } models[] =
+	{
+		{ "AVHUMMER_D2", "AVAmbulance" }, { "NVGattTank_D1", "NVGattTankG" }, { "UVQuadCann_d4", "UVTechTrck" },
+		{ "avraptorag_d", "AVRaptor_M" }, { "AVPaladin_D3", "AVThundrblt" }, { "UVScudLchr_d2", "UVScudLchr_M" },
+		{ "AVComancheAG", "AVComanche_D5" }, { "NVMIG_D4", "NVMiG_M" }, { "UVRockBug_D", "UVRockBug_D1" },
+		{ "NVOvrlrd_GD", "NVHelix_G" },
+	};
+	SkinLoadout pass = 0;
+	for( Int i = 0; i < (Int)ARRAY_SIZE( models ); ++i )
+		pass |= (SkinLoadout)1 << ( 22 + i );
+	for( Int i = 0; i < (Int)ARRAY_SIZE( models ); ++i )
+	{
+		const Int id = 22 + i;
+		AsciiString unit, unitLabel, label;
+		CHECK( TankSkin_describe( id, unit, unitLabel, label ) );
+		const OnlinePassSkin *shown = onlinePassSkin( id );
+		CHECK( shown && unitLabel == shown->unitLabel && label == shown->label && TankSkin_isRare( id ) == shown->isRare );
+		CHECK_EQ( TankSkin_passLevel( id ), 10 * ( i + 1 ) );
+		CHECK_EQ( TankSkin_forModel( pass, models[i].wears ), id );
+		CHECK_EQ( TankSkin_forModel( pass, models[i].plain ), 0 );
+	}
+	CHECK_EQ( TankSkin_passLevel( 40 ), 0 );
+	CHECK( TankSkin_setLocalLoadout( "22 23 24 25 26 27 28 29 30 31" ) == pass );		// no two for one unit
+
+	// the tyres and doors a Humvee throws draw a sheet laid out like the damaged one
+	CHECK_STR( TankSkin_replacementSheet( 22, "avhummer_d1_r.dds", "AVHUMMER_D2" ), "SkinPass_AvHummer_D_R.tga" );
+	CHECK( TankSkin_replacementSheet( 28, "AVComanche_p_R.tga", "AVComanche" ) == NULL );		// the rotor, the Chinook's too
+
+	CHECK_EQ( TankSkin_forModel( pass, "NVOvrlrdT" ), 31 );
+	CHECK_EQ( TankSkin_forModel( pass, "nvovrlrdt_d1" ), 31 );
+	CHECK_STR( TankSkin_replacementSheet( 31, "NVOvrlrd_R.tga", "NVOvrlrd" ), "SkinPass_NVOvrlrd_R.tga" );
+	CHECK_STR( TankSkin_replacementSheet( 31, "NVOvrlrd_R.tga", "nvovrlrdt" ), "SkinPass_NVOvrlrdT_R.tga" );
+	CHECK_STR( TankSkin_replacementSheet( 31, "nvovrlrd_d1.dds", "NVOvrlrdT_D1" ), "SkinPassC_NVOvrlrdT_D1.tga" );
+	CHECK_STR( TankSkin_replacementSheet( 31, "NVOvrlrd_D1.tga", "NVOvrlrd_D3" ), "SkinPassC_NVOvrlrd_D1.tga" );
+	CHECK_STR( TankSkin_replacementSheet( 31, "NVOvrlrd_U_R.tga", "NVOvrlrdT" ), "SkinPass_NVOvrlrd_U_R.tga" );	// the tower, one for both
+	CHECK_STR( TankSkin_replacementSheet( 31, "NVOvrlrd_R.tga" ), "SkinPass_NVOvrlrd_R.tga" );		// no model asked: the line that names none
+
 	TankSkin_setLocalLoadout( "" );
 	TankSkin_clearTable();
 }

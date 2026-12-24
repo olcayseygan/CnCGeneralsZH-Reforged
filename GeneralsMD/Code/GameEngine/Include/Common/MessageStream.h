@@ -312,7 +312,7 @@ public:
 		MSG_META_TOGGLE_ATTACKMOVE,									///< enter attack-move mode
 		MSG_META_TOGGLE_FORCEATTACK,								///< arm force fire for the next order click (fork)
 		MSG_META_HOLD_POSITION,											///< hold position: guard in place, no pursuit (fork)
-		MSG_META_AUTO_GARRISON,											///< selected infantry garrison the buildings around them (fork)
+		MSG_META_AUTO_GARRISON,											///< selected infantry board the transports around them, then the buildings (fork)
 		MSG_META_AUTO_REPAIR,												///< selected units go to their own nearest building that mends them (fork)
 		MSG_META_TOGGLE_GUARD,											///< arm guard for the next order click or drag (fork)
 		MSG_META_TOGGLE_MOVE,												///< arm a plain move for the next order click or drag (fork)

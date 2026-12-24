@@ -1,0 +1,33 @@
+# The auto garrison key's order: the player's own transport first, then a building.
+#
+# Four sides in two teams, so slot 1 is slot 0's ally.  From where the men stand the ally's Humvee is
+# the nearest, the Bunker next and their own Humvee last, and each has five seats.  Five Rangers walk
+# past both into their own Humvee.  Five Missile Defenders then take the Bunker, and the Pathfinder
+# goes to a bunker of the map's: nobody rides in an ally's transport (TransportContain).  Read the
+# "AUTO GARRISON: ... is in" lines for which one each man took.
+#
+# Then a Humvee that is driving off: the two Tank Hunters run after it and get in.
+#
+#   generals.exe -headless -quickstart -noshellmap -observer -multiInstance -noFPSLimit
+#     -randommap 1 4 small -autoskirmish 4 -teams 2 -takeover -side 0 FactionAmerica
+#     -side 1 FactionAmerica -side 2 FactionGLA -side 3 FactionGLA -seed 1 -maxframes 2400
+#     -scenario autoboard -logPrefix autoboard_
+
+30    spawn         1  AmericaVehicleHumvee            1  start0:250:60
+30    spawn         0  ChinaBunker                     1  start0:370:0
+30    spawn         0  AmericaVehicleHumvee            1  start0:250:240
+40    spawn         0  AmericaInfantryRanger           5  start0:250:0   15
+40    spawn         0  AmericaInfantryMissileDefender  5  start0:250:0   15
+40    spawn         0  AmericaInfantryPathfinder       1  start0:250:0
+60    autogarrison  0  AmericaInfantryRanger
+61    autogarrison  0  AmericaInfantryMissileDefender
+62    autogarrison  0  AmericaInfantryPathfinder
+900   tallyinside   0  AmericaInfantryRanger           5
+900   tallyinside   0  AmericaInfantryMissileDefender  5
+900   tallyinside   0  AmericaInfantryPathfinder       1
+
+1000  spawn         0  AmericaVehicleHumvee            1  start0:-250:0
+1000  spawn         0  ChinaInfantryTankHunter         2  start0:-250:-100  15
+1010  move          0  AmericaVehicleHumvee            start0:-250:500
+1025  autogarrison  0  ChinaInfantryTankHunter
+2390  tallyinside   0  ChinaInfantryTankHunter         2

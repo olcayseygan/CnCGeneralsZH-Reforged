@@ -15542,7 +15542,7 @@ GUI:HotkeysCommandBEGIN_PREFER_SELECTION
 END
 
 GUI:HotkeysCommandAUTO_GARRISON
-"Gebäude in der Nähe besetzen"
+"In Transporter oder Gebäude gehen"
 END
 
 GUI:HotkeysCommandAUTO_REPAIR

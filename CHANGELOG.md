@@ -246,6 +246,8 @@ Select a Humvee, click one of your Rangers, and he used to walk to it, clear acr
 
 Evacuate has a setting under Options > Controls. Ask Where is what it does today: click a spot, and the transport goes there and unloads. On the Spot lets everyone out where the transport stands, with no second click. Alt with the button does the other one.
 
+Ctrl+V loads everybody up. Select your infantry, press it, and each man gets into your nearest transport that has a seat. When those are full the rest take the buildings around them. The key used to send them into buildings and look at a transport only when no house had room, so the Rangers standing beside your Humvees ran off to a farmhouse. It also had no key until you picked one. If you already use Ctrl+V for something else, your choice stays.
+
 Replays recorded before this change no longer play back.
 
 ## The info box says why the game feels slow

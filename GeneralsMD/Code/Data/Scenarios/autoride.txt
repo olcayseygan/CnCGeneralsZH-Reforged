@@ -4,7 +4,7 @@
 # generated map guardradius.txt uses, no building within the key's 300 radius.  Expect five
 # "AUTO GARRISON: ... heads for 'AmericaVehicleHumvee'" lines and five "is in 'AmericaVehicleHumvee'",
 # and the sixth Ranger "finds no seat left after 0 buildings", because the five walking to it fill it.
-# A building in reach still comes first (autoorders.txt).
+# autoboard.txt has a building in reach as well.
 #
 #   generals.exe -headless -quickstart -noshellmap -observer -multiInstance -noFPSLimit
 #     -randommap 1 2 small -autoskirmish 2 -takeover

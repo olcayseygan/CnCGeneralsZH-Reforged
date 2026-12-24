@@ -17442,7 +17442,7 @@ GUI:HotkeysCommandBEGIN_PREFER_SELECTION
 END
 
 GUI:HotkeysCommandAUTO_GARRISON
-"Occuper les bâtiments proches"
+"Entrer dans un transport ou bâtiment"
 END
 
 GUI:HotkeysCommandAUTO_REPAIR

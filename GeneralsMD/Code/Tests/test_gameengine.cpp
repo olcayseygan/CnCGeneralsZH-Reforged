@@ -32627,6 +32627,41 @@ TEST(modfactions_prefix_the_mods_own_art)
 	CHECK_STR( line, "  IdleAnimation = M1~AVRanger_SKL.AVRanger_STND 0 6" );
 }
 
+// War Commanders defines "MappedImage swe" and its Militia button asks for "Swe".  Retail finds a picture in
+// any letter case; the word went without its prefix here and the button showed its name instead.
+TEST(modfactions_find_the_mods_own_picture_in_any_letter_case)
+{
+	bootOnce();
+	ModNamespace names;
+	names.scanLine( 0, "MappedImage swe" );
+	names.scanLine( 0, "Weapon SweGun" );
+	names.finishScan( 0 );
+	names.setActive( 0 );
+
+	char line[ 64 ];
+	strcpy( line, "  ButtonImage = Swe" );
+	CHECK( names.rewriteLine( line, sizeof( line ) ) );
+	CHECK_STR( line, "  ButtonImage = M1~Swe" );
+	strcpy( line, "  SelectPortrait = SWE" );
+	CHECK( names.rewriteLine( line, sizeof( line ) ) );
+	CHECK_STR( line, "  SelectPortrait = M1~SWE" );
+	strcpy( line, "  ButtonImage = SARanger" );				// not the mod's: retail's
+	CHECK( names.rewriteLine( line, sizeof( line ) ) );
+	CHECK_STR( line, "  ButtonImage = SARanger" );
+	strcpy( line, "  Bone = Swe" );										// no picture is named here
+	CHECK( names.rewriteLine( line, sizeof( line ) ) );
+	CHECK_STR( line, "  Bone = Swe" );
+	strcpy( line, "  Weapon = PRIMARY swegun" );			// every other store minds the case, as retail's do
+	CHECK( names.rewriteLine( line, sizeof( line ) ) );
+	CHECK_STR( line, "  Weapon = PRIMARY swegun" );
+
+	AsciiString retail;
+	CHECK( !names.findRetailName( AsciiString( "M1~Swe" ), MODNAME_MAPPEDIMAGE, &retail ) );
+	CHECK( names.findRetailName( AsciiString( "M1~SARanger" ), MODNAME_MAPPEDIMAGE, &retail ) );
+	CHECK( names.findRetailName( AsciiString( "M1~swegun" ), MODNAME_WEAPON, &retail ) );
+	CHECK_STR( names.modName( 0, MODNAME_MAPPEDIMAGE, AsciiString( "Swe" ) ).str(), "M1~Swe" );
+}
+
 // -modfactions: the file in a path-shaped word is its last part, past either slash
 TEST(modfactions_last_path_part)
 {

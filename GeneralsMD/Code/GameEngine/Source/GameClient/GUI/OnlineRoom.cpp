@@ -79,6 +79,7 @@ static Bool s_coop = FALSE;										///< a mission's room: the missions page in
 static Bool s_seated = FALSE;									///< a guest: the host's list with him in it came
 static UnsignedInt s_enteredAt = 0;
 static Bool s_startHeld = FALSE;							///< START pressed under maintenance: waits on the server's word
+static AsciiString s_heldRoom;								///< the room that START was for, which is the one its guests play
 static Int s_countdown = 0;										///< the host's seconds to the start, 0 with none running
 static UnsignedInt s_countdownNext = 0;
 static LobbyChangeLog s_changes;
@@ -650,9 +651,21 @@ static void launchHosted( void )
 	TheGameSpyPeerMessageQueue->addRequest( req );
 	// under maintenance the server may refuse the match: the host then launches on its game.start, as a guest does
 	if (OnlineIsHostStartWaiting())
+	{
 		s_startHeld = TRUE;
+		s_heldRoom = GameInfoToAsciiString( room() );
+	}
 	else
 		launch();
+}
+
+/// the server's game.start.  It closed the room as START reached it, so what the host changed since, or granted a
+/// guest, no guest has heard: the match is the room as it stood then
+static void launchOnServersWord( void )
+{
+	if (s_startHeld && !ParseAsciiStringToGameInfo( room(), s_heldRoom ))
+		DEBUG_LOG(("ONLINE START held room unread: %s\n", s_heldRoom.str()));
+	launch();
 }
 
 static void countDown( void )
@@ -675,6 +688,7 @@ static void takeStartRefusal( void )
 	if (!s_startHeld || OnlineIsHostStartWaiting() || !OnlineTakeStartRefusal( code, until ))
 		return;
 	s_startHeld = FALSE;
+	sendToRoom( "STC/", "0" );		// the guests' countdown stands at its last second until the host calls it off
 	DEBUG_LOG(("ONLINE START refused code=%s\n", code.str()));
 	if (code == "maintenance")
 	{
@@ -1464,7 +1478,7 @@ Bool onlineRoomTake( const PeerResponse &resp )
 			return TRUE;
 		case PeerResponse::PEERRESPONSE_GAMESTART:
 			if (room()->isInGame())
-				launch();
+				launchOnServersWord();
 			return TRUE;
 		case PeerResponse::PEERRESPONSE_PLAYERCHANGEDFLAGS:
 		case PeerResponse::PEERRESPONSE_PLAYERINFO:

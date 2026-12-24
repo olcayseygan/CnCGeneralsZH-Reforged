@@ -3493,6 +3493,53 @@ Real aiMatchupScore( Real myFramesToKill, Real theirFramesToKill, Real myCost, R
 }
 
 //-------------------------------------------------------------------------------------------------
+/** A unit that outranges a walking one by this much, and is at least as fast, steps back from it
+	* instead of waiting for it (AIPlayer::tacticsFor's KITE_MOBILE_RANGE_RATIO), and a human does the same. */
+static const Real AI_KITE_RANGE_RATIO = 1.5f;
+/** ... and the kited unit then fires this share of the shots it would have.  Read off twelve Tank
+	* General matches at Elo 3400 on Tournament Desert (2026-12-20): Dragons, 75 against the Scorpion's
+	* 150 and slower, killed 1,650 of Scorpions a match and lost 9,858 to them, a trade score of 0.18
+	* where damage alone said 0.57.  A quarter brings the paper Dragon to 0.32. */
+static const Real AI_KITED_FIRE_SHARE = 0.25f;
+
+/** The most of a kill the walk in can stand for.  A fight is a crowd, not a duel, and the first of B to
+	* arrive draws the fire the rest walk in behind; a Rocket Buggy's rockets would otherwise read as killing
+	* every Rebel before he fires, a score of 1 against a whole kind. */
+static const Real AI_WALK_SAVES_MOST = 0.75f;
+
+/** A outranges B: B walks the gap under A's fire, so A's kill is that many frames on before B's gun starts,
+	* once per fight and not once per kill (a Dragon that has closed on Stinger soldiers burns one after another).
+	* B kited by A fires a share of its shots. */
+static void outrangedFrames( const AICloseIn &a, const AICloseIn &b, Real *framesA, Real *framesB )
+{
+	if( *framesA < 0.0f || *framesB < 0.0f || b.m_reach <= 0.0f || a.m_reach <= b.m_reach || b.m_speed <= 0.0f )
+		return;
+	const Real walk = (a.m_reach - b.m_reach) / b.m_speed;
+	*framesA -= min( walk, AI_WALK_SAVES_MOST * *framesA );
+	// a tank does not back away from a rifleman it can drive over
+	if( a.m_aimsStanding && !a.m_crushes && a.m_speed >= b.m_speed && a.m_reach >= AI_KITE_RANGE_RATIO * b.m_reach )
+		*framesB /= AI_KITED_FIRE_SHARE;
+}
+
+/** A crusher with a gun on the target drives at it from its own reach and kills it no later than that. */
+static void crushFrames( const AICloseIn &a, Real *framesA )
+{
+	if( !a.m_crushes || *framesA < 0.0f || a.m_speed <= 0.0f )
+		return;
+	const Real crush = a.m_reach / a.m_speed;
+	if( *framesA > crush )
+		*framesA = crush;
+}
+
+void aiCloseInFrames( const AICloseIn &mine, const AICloseIn &theirs, Real *myFrames, Real *theirFrames )
+{
+	outrangedFrames( mine, theirs, myFrames, theirFrames );
+	outrangedFrames( theirs, mine, theirFrames, myFrames );
+	crushFrames( mine, myFrames );
+	crushFrames( theirs, theirFrames );
+}
+
+//-------------------------------------------------------------------------------------------------
 /** A value ratio is a matchup's advantage with the frames read as money: what died to the type in
 	* place of my frames to kill, what it killed in place of theirs. */
 //-------------------------------------------------------------------------------------------------

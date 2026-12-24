@@ -4411,12 +4411,67 @@ static void suicideFrames( const ThingTemplate *mine, const ThingTemplate *their
 		*theirFrames = max( theirsRaw, max( mineRaw, close ) );
 }
 
-/** aiMatchupScore of one template against another, money for money, through suicideFrames. */
+static Real templateGroundReach( const ThingTemplate *tmpl );
+
+/** A unit that walks into a ground fight: not an aircraft, a building or a gun bolted down. */
+static Bool walksToFight( const ThingTemplate *tmpl )
+{
+	return !tmpl->isKindOf( KINDOF_AIRCRAFT ) && !tmpl->isKindOf( KINDOF_STRUCTURE ) && !tmpl->isKindOf( KINDOF_IMMOBILE );
+}
+
+/** Whether a vehicle runs a man over when it fights him, as a computer's tank does (wantToSquishTarget). */
+static Bool templateCrushes( const ThingTemplate *crusher, const ThingTemplate *target )
+{
+	return crusher->isKindOf( KINDOF_VEHICLE ) && !crusher->isKindOf( KINDOF_DONT_AUTO_CRUSH_INFANTRY ) &&
+		target->isKindOf( KINDOF_INFANTRY ) && crusher->getCrusherLevel() > target->getCrushableLevel();
+}
+
+/** One unit's side of a ground fight against another: its reach, its top speed, whether it drives over the
+	* other, and whether it can step back and still shoot (a man, or a gun on a turret, as tacticsFor kites). */
+static AICloseIn closeInSide( const ThingTemplate *tmpl, const ThingTemplate *other )
+{
+	AICloseIn side;
+	side.m_reach = templateGroundReach( tmpl );
+	side.m_speed = 0.0f;
+	side.m_crushes = templateCrushes( tmpl, other );
+	side.m_aimsStanding = tmpl->isKindOf( KINDOF_INFANTRY );
+	const ModuleInfo &modules = tmpl->getBehaviorModuleInfo();
+	for( Int m = 0; m < modules.getCount(); ++m )
+	{
+		const ModuleData *data = modules.getNthData( m );
+		if( data == NULL || !data->isAiModuleData() )
+			continue;
+		const AIUpdateModuleData *ai = static_cast< const AIUpdateModuleData * >( data );
+		const LocomotorTemplateVector *set = ai->findLocomotorTemplateVector( LOCOMOTORSET_NORMAL );
+		for( size_t i = 0; set != NULL && i < set->size(); ++i )
+			side.m_speed = max( side.m_speed, ( *set )[ i ]->getMaxSpeed() );
+		if( ai->m_turretData[ 0 ] != NULL )
+			side.m_aimsStanding = TRUE;
+		break;
+	}
+	return side;
+}
+
+/** Reach and crushing between two ground units (aiCloseInFrames).  Damage alone scored a Dragon 0.574 against
+	* a Scorpion that has twice its reach, is faster and kites it, and in twelve Tank General matches at Elo 3400
+	* the Dragons killed 33 Scorpions and lost 169 to them.  Not for a unit that blows itself up: suicideFrames
+	* already has it close in under fire. */
+static void closeInFrames( const ThingTemplate *mine, const ThingTemplate *theirs, Real *myFrames, Real *theirFrames )
+{
+	if( !walksToFight( mine ) || !walksToFight( theirs ) || fightsBySuicide( mine ) || fightsBySuicide( theirs ) )
+		return;
+	const AICloseIn me = closeInSide( mine, theirs );
+	const AICloseIn them = closeInSide( theirs, mine );
+	aiCloseInFrames( me, them, myFrames, theirFrames );
+}
+
+/** aiMatchupScore of one template against another, money for money, through closeInFrames and suicideFrames. */
 static Real templateMatchup( const ThingTemplate *mine, const ThingTemplate *theirs, Real myCost, Real theirCost,
 	Bool mineManual, Bool theirsManual = TRUE )
 {
 	Real myFrames = templateFramesToKill( mine, theirs, mineManual );
 	Real theirFrames = templateFramesToKill( theirs, mine, theirsManual );
+	closeInFrames( mine, theirs, &myFrames, &theirFrames );
 	suicideFrames( mine, theirs, &myFrames, &theirFrames );
 	return aiMatchupScore( myFrames, theirFrames, myCost, theirCost );
 }
@@ -13013,6 +13068,7 @@ static Real matchupAgainst( const ThingTemplate *tmpl, Real cost, const AIVisibl
 	const Bool outranges = enemyReach > 0.0f && templateGroundReach( tmpl ) >= enemyReach + DEFENCE_FIGHT_SLACK;
 	Real myFrames = templateFramesToKill( tmpl, enemy.m_template, aiCreditsManual( owner ) );
 	Real theirFrames = outranges ? AI_CANNOT_KILL : templateFramesToKill( enemy.m_template, tmpl );
+	closeInFrames( tmpl, enemy.m_template, &myFrames, &theirFrames );
 	suicideFrames( tmpl, enemy.m_template, &myFrames, &theirFrames );
 	const Real score = aiMatchupScore( myFrames, theirFrames, cost, enemy.m_cost );
 	if( paper )
@@ -15694,6 +15750,7 @@ const ThingTemplate *AIPlayer::pickMassUnit( const std::vector<AIVisibleEnemy> &
 			{
 				Real mineFrames = templateFramesToKill( tmpl, k->m_template, aiCreditsManual( m_player ) );
 				Real theirFrames = templateFramesToKill( k->m_template, tmpl );
+				closeInFrames( tmpl, k->m_template, &mineFrames, &theirFrames );
 				suicideFrames( tmpl, k->m_template, &mineFrames, &theirFrames );
 				scored += k->m_weight * aiMatchupScore( mineFrames, theirFrames, INT_TO_REAL( cost ), k->m_cost );
 				weighed += k->m_weight;

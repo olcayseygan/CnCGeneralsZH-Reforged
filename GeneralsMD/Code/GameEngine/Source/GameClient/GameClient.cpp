@@ -281,12 +281,13 @@ GameClient::~GameClient()
 	delete TheInGameUI;
 	TheInGameUI = NULL;
 
-	delete TheChallengeGenerals;
-	TheChallengeGenerals = NULL;
-
 	// delete the shell
 	delete TheShell;
 	TheShell = NULL;
+
+	// after the shell: a skirmish room still open saves itself as it closes, and naming its random pool asks the generals
+	delete TheChallengeGenerals;
+	TheChallengeGenerals = NULL;
 
 	delete TheIMEManager;
 	TheIMEManager = NULL;

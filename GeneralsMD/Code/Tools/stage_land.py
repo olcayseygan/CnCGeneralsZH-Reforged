@@ -1,7 +1,8 @@
 """Draws the land the online screens' unit travels over (W3DModelPreview.cpp, LAND_SHEETS and RIDGE_STRIPS):
 LSGroundDesert.dds, LSGroundGrass.dds and LSGroundSnow.dds, one seamless ground sheet a climate mixed
-from the game's own upscaled terrain tiles, and LSSkyRidges.dds, the far land on the horizon, four strips
-seamless side to side and lit neutral, so that an hour's look tints them.
+from the game's own upscaled terrain tiles, LSGroundDetail.dds, the loading screen's hill close up, out of the same,
+and LSSkyRidges.dds, the far land on the horizon, four strips seamless side to side and lit neutral, so that an
+hour's look tints them.
 
 	python stage_land.py [out folder]
 
@@ -26,6 +27,10 @@ TEXTURES = CODE / "Data" / "Art" / "Textures"
 
 SHEET = 2048							# pixels across; it covers 124 world units, two tiles of 62
 SHEET_SUN = np.array((0.55, 0.45, 0.62))			# where the ground's relief is lit from, on the sheet
+
+HILL_SHEET = 1024						# pixels across the loading hill's detail
+HILL_GREY = 0.6							# how much of its tiles' own colour it loses
+HILL_CONTRAST = 0.7						# and how much of their light and dark it keeps
 
 RIDGE_WIDE, RIDGE_TALL, RIDGE_DEEP = 2048, 256, 420
 RIDGE_ROWS = 2							# drawn for each one kept
@@ -143,6 +148,19 @@ def snow_ground():
 	colour = lay(colour, bare * (1.25, 1.12, 1.02), smooth(cleared, 0.63, 0.69) * 0.62)
 	colour *= (0.95 + 0.09 * ground_noise(3, 5, 11))[..., None]
 	return finish(colour, (212, 218, 228), 0.9, 0.60, 0.30, ripples=1.5, warm=(1.0, 0.94, 0.86), cool=(1.0, 0.90, 0.72))
+
+
+def hill_detail():
+	"""What the loading screen's hill has close up (LSScene's ground, 40 units to the sheet): clods and trodden dry
+	grass round a mid grey, by which the hill's own painted sheets are doubled."""
+	def about_grey(stem):
+		texels = evened(tile(stem, 1), 60)
+		return (texels / texels.mean(axis=(0, 1))) ** HILL_CONTRAST
+	soil = lay(about_grey("TMDirt10a"), about_grey("TMDirt03a"), smooth(ground_noise(4, 5, 13), 0.42, 0.60))
+	soil = lay(soil, about_grey("TMGras07a"), smooth(ground_noise(5, 6, 7), 0.50, 0.62) * 0.8)
+	soil = lay(soil, np.repeat(soil.mean(axis=2, keepdims=True), 3, axis=2), np.full((SHEET, SHEET), HILL_GREY, np.float32))
+	soil = 0.5 * soil / soil.mean(axis=(0, 1))
+	return Image.fromarray((np.clip(soil, 0, 1) * 255 + 0.5).astype(np.uint8)).resize((HILL_SHEET, HILL_SHEET), Image.LANCZOS)
 
 
 # The far land -------------------------------------------------------------------------------------
@@ -271,6 +289,7 @@ def main():
 	write_dds(desert_ground(), out / "LSGroundDesert.dds")
 	write_dds(grass_ground(), out / "LSGroundGrass.dds")
 	write_dds(snow_ground(), out / "LSGroundSnow.dds")
+	write_dds(hill_detail(), out / "LSGroundDetail.dds")
 	ridges = Image.new("RGBA", (RIDGE_WIDE, 4 * RIDGE_TALL))
 	for row, strip in enumerate((desert_ridge, dune_ridge, grass_ridge, snow_ridge)):
 		ridges.paste(strip(), (0, row * RIDGE_TALL))

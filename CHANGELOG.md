@@ -620,6 +620,8 @@ The unit you stand as is the one you picked for your home screen, or the one you
 
 Aircraft are not parked on the grass. When a team has some, its ground units come first, then the camera tips back and climbs through the clouds to where the others are flying, in a loose formation over a sea of cloud with the first seat's in front. Jets bank a little and trail vapour, rotors turn. A team that all picked aircraft starts up there. The match waits until each team's aircraft have been in view for two seconds.
 
+The grass and the branches on the hill move in the wind when Foliage Quality is on High, on Direct3D 11 and with a Reforged setup. Far wooded hills stand in the haze behind the crest, where a pale strip of bare sky used to show under the header, and the earth holds up now that a lone Ranger can bring the camera that close.
+
 ## The Red Alert Style layout is gone
 
 Layout under Options, Interface now offers Reforged, Classic and Key Grid. The Red Alert Style sidebar is gone, and with it the Red Alert keys: Q W E R for its tabs, L to sell, K to repair and Z held for waypoints. If you played on it, the game opens on Reforged, and the Hotkeys page edits the Classic keys or Key Grid's. A Hotkeys file that still names the old sell or repair keys loads as before; those keys simply do nothing now.

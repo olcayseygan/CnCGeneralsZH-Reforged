@@ -44,6 +44,7 @@
 
 #include "W3DDevice/GameClient/W3DDisplay.h"
 #include "W3DDevice/GameClient/W3DAssetManager.h"
+#include "W3DDevice/GameClient/Module/W3DDependencyModelDraw.h"
 #include "W3DDevice/GameClient/Module/W3DModelDraw.h"
 #include "W3DDevice/GameClient/Module/W3DTankDraw.h"
 #include "W3DDevice/GameClient/Module/W3DTankTruckDraw.h"
@@ -67,6 +68,7 @@
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Locomotor.h"
 #include "GameLogic/Module/AIUpdate.h"
+#include "GameLogic/Module/OverlordContain.h"
 #include "GameLogic/Module/RiderChangeContain.h"
 #include "Lib/Clock.h"
 #include "WW3D2/ww3d.h"
@@ -84,6 +86,7 @@
 #include "WW3D2/textureloader.h"
 #include "WW3D2/dx11runtime.h"
 #include "WW3D2/dx8renderer.h"
+#include "WW3D2/ffshader.h"
 #include "Platform/RenderLighting.h"
 #include "Platform/RenderPost.h"
 #include "Platform/SunShadow.h"
@@ -133,6 +136,13 @@ struct PreviewTurret
 	float artAngle;
 };
 
+/// one of a template's draw modules, by its place in it
+struct PreviewDraw
+{
+	const ThingTemplate *thing;
+	Int module;
+};
+
 struct PreviewModel
 {
 	AsciiString templateName;
@@ -140,7 +150,7 @@ struct PreviewModel
 	Int skin;
 	Color house;
 	std::vector<RenderObjClass *> parts;	// one a draw module; empty when the template has no model
-	std::vector<Int> modules;					// each part's draw module, by its place in the template,
+	std::vector<PreviewDraw> draws;		// each part's draw module,
 	std::vector<Vector3> offsets;			// and where on the model it is: a Technical's gunner stands in its bed
 	Vector3 center;										// the middle of what it sweeps turning: on its up axis, its box's middle height
 	float radius;											// the sphere round that holding all of it at any turn
@@ -269,6 +279,54 @@ void placeModel(const PreviewModel &model, const Matrix3D &tm)
 	}
 }
 
+/// what a factory hands over for a template: a Technical's own is only a name for its three chassis
+const ThingTemplate *findBuilt(const AsciiString &templateName)
+{
+	const ThingTemplate *tmpl = TheThingFactory ? TheThingFactory->findTemplate(templateName, FALSE) : NULL;
+	if (tmpl == NULL || tmpl->getBuildVariations().empty())
+		return tmpl;
+	return TheThingFactory->findTemplate(tmpl->getBuildVariations().front(), FALSE);
+}
+
+/// every draw module of the Drawables a new one comes with: its own, then those of the gun it is born carrying
+/// (the Avenger's laser turret).  The man a Combat Bike is built with adds his condition to flags: without one the
+/// bike's draw module shows a Worker who holds nothing, his tools standing in the air beside him
+std::vector<PreviewDraw> drawsAsBuilt(const ThingTemplate &tmpl, ModelConditionFlags *flags)
+{
+	std::vector<const ThingTemplate *> things(1, &tmpl);
+	const ModuleInfo &modules = tmpl.getBehaviorModuleInfo();
+	for (Int m = 0; m < modules.getCount(); ++m)
+	{
+		if (modules.getNthName(m) == "RiderChangeContain")
+		{
+			const RiderChangeContainModuleData &seat = *static_cast<const RiderChangeContainModuleData *>(modules.getNthData(m));
+			for (Int r = 0; r < MAX_RIDERS; ++r)
+				if (seat.m_riders[r].m_templateName == seat.m_initialPayload.name)
+					flags->set(seat.m_riders[r].m_modelConditionFlagType);
+		}
+		else if (modules.getNthName(m) == "OverlordContain")
+		{
+			const TemplateNameList &born = static_cast<const OverlordContainModuleData *>(modules.getNthData(m))->m_payloadTemplateNameData;
+			for (size_t b = 0; b < born.size(); ++b)
+				if (const ThingTemplate *gun = TheThingFactory->findTemplate(born[b], FALSE))
+					things.push_back(gun);
+		}
+	}
+
+	std::vector<PreviewDraw> draws;
+	for (size_t t = 0; t < things.size(); ++t)
+		for (Int i = 0; i < things[t]->getDrawModuleInfo().getCount(); ++i)
+			draws.push_back({ things[t], i });
+	return draws;
+}
+
+/// the bone of another module's model this one stands on, empty for none
+AsciiString boneStoodOn(const W3DModelDrawModuleData *md)
+{
+	const W3DDependencyModelDrawModuleData *carried = dynamic_cast<const W3DDependencyModelDrawModuleData *>(md);
+	return carried ? carried->m_attachToDrawableBoneInContainer : md->m_attachToDrawableBone;
+}
+
 PreviewModel makeModel(const AsciiString &templateName, const AsciiString &stateName, Int skin, Color house)
 {
 	PreviewModel m;
@@ -285,21 +343,27 @@ PreviewModel makeModel(const AsciiString &templateName, const AsciiString &state
 	m.lowZ = 0.0f;
 	m.highZ = 1.0f;
 
-	const ThingTemplate *tmpl = TheThingFactory ? TheThingFactory->findTemplate(templateName, FALSE) : NULL;
+	const ThingTemplate *tmpl = findBuilt(templateName);
 	if (tmpl == NULL)
 	{
 		DEBUG_LOG(("MODELPREVIEW: no template '%s'\n", templateName.str()));
 		return m;
 	}
 
+	ModelConditionFlags flags;
+	AsciiString left = stateName, condition;
+	while (left.nextToken(&condition))
+		if (!flags.setBitByName(condition.str()))
+			DEBUG_LOG(("MODELPREVIEW: no model condition '%s'\n", condition.str()));
+
 	// every draw module a Drawable of it would make (Drawable's constructor), the W3DModelDraw kinds drawn
 	Vector3 lo(0, 0, 0), hi(0, 0, 0);
 	std::vector<AABoxClass> shown;		// every visible part's own box
 	std::vector<RenderObjClass *> shownParts;	// and the part, held; NULL for a model taken whole
-	const ModuleInfo &mi = tmpl->getDrawModuleInfo();
-	for (Int i = 0; i < mi.getCount(); ++i)
+	const std::vector<PreviewDraw> draws = drawsAsBuilt(*tmpl, &flags);
+	for (size_t d = 0; d < draws.size(); ++d)
 	{
-		const ModuleData *mdd = mi.getNthData(i);
+		const ModuleData *mdd = draws[d].thing->getDrawModuleInfo().getNthData(draws[d].module);
 		if (mdd == NULL)
 			continue;
 		if (TheGlobalData->m_useDrawModuleLOD && TheGameLODManager
@@ -308,15 +372,10 @@ PreviewModel makeModel(const AsciiString &templateName, const AsciiString &state
 		const W3DModelDrawModuleData *md = mdd->getAsW3DModelDrawModuleData();
 		if (md == NULL)
 			continue;
-		ModelConditionFlags flags;
-		AsciiString left = stateName, condition;
-		while (left.nextToken(&condition))
-			if (!flags.setBitByName(condition.str()))
-				DEBUG_LOG(("MODELPREVIEW: no model condition '%s'\n", condition.str()));
 		const ModelConditionInfo *state = md->findBestInfo(flags);
 		if (state == NULL || isNoModel(state->m_modelName))
 			continue;
-		RenderObjClass *robj = makePart(tmpl, state, skin, house);
+		RenderObjClass *robj = makePart(draws[d].thing, state, skin, house);
 		if (robj == NULL)
 		{
 			DEBUG_LOG(("MODELPREVIEW: '%s' has no model '%s'\n", templateName.str(), state->m_modelName.str()));
@@ -331,7 +390,7 @@ PreviewModel makeModel(const AsciiString &templateName, const AsciiString &state
 		Vector3 offset(0, 0, 0);
 		for (size_t p = 0; p < m.parts.size(); ++p)		// on another module's bone, as W3DModelDraw::adjustTransformMtx puts it
 		{
-			const Int bone = m.parts[p]->Get_Bone_Index(md->m_attachToDrawableBone.str());
+			const Int bone = m.parts[p]->Get_Bone_Index(boneStoodOn(md).str());
 			if (bone > 0)
 				offset = m.parts[p]->Get_Bone_Transform(bone).Get_Translation();
 		}
@@ -443,7 +502,7 @@ PreviewModel makeModel(const AsciiString &templateName, const AsciiString &state
 			hi.Update_Max(partHi);
 		}
 		m.parts.push_back(robj);
-		m.modules.push_back(i);
+		m.draws.push_back(draws[d]);
 		m.offsets.push_back(offset);
 		for (Int t = 0; t < MAX_TURRETS; ++t)
 		{
@@ -833,6 +892,7 @@ void W3DDisplay::freeModelPreviews( void )
 namespace {
 
 const char *const SHOWCASE_SCENE = "LSScene";
+const char *const RIDGE_SHEET = "LSSkyRidges.tga";		// far land, its hills behind the crest and the unit stage's horizon
 // the light, haze and lens of the approved renders, in the game's terms (the scene's SCENE-SPEC.md, 2026-12-14):
 // on flat ground ambient plus sun times N.L is the renders' light to the power 1/2.2
 const float SHOWCASE_AMBIENT[3] = { 0.513f, 0.540f, 0.589f };
@@ -963,6 +1023,23 @@ void ShowcaseSceneClass::Customized_Render( RenderInfoClass &rinfo )
 	if( occludesEarly )
 		RenderPost::BeforeTransparent();
 }
+
+/// the wind in the hill's plants, by the match's own options for it (W3DScene.cpp's crowns)
+class ShowcaseWindClass : public RenderHookClass
+{
+public:
+	float seconds;
+	ShowcaseWindClass( void ) : seconds( 0.0f ) {}
+	virtual bool Pre_Render( RenderObjClass *, RenderInfoClass &rinfo )
+	{
+		if( TheGlobalData->m_leafLightingMotion && TheGlobalData->m_useTreeSway && !TheGlobalData->m_classicGraphics )
+			rinfo.drawEffect = DRAW_EFFECT_TREE_LEAVES;
+		rinfo.drawEffectParameters[0] = rinfo.drawEffectParameters[1] = rinfo.drawEffectParameters[2] = 0.0f;		// no height: each card by its picture (ffvertex.cpp)
+		rinfo.drawEffectParameters[3] = seconds;
+		return true;
+	}
+	virtual void Post_Render( RenderObjClass *, RenderInfoClass &rinfo ) { rinfo.drawEffect = DRAW_EFFECT_NONE; }
+};
 
 /// what a scene over the whole screen is made of: its art, its light and its haze
 struct ShowcaseLook
@@ -1103,6 +1180,7 @@ ShowcaseSet s_show;
 std::vector<Vector3> s_groundVertices;	// LSGROUND in the world, three a triangle
 std::vector<ShowcasePart> s_showParts;
 std::vector<ShowcaseStage> s_stages;
+TextureClass *s_farHills = NULL;				// LSSkyRidges, behind the crest
 
 /// the highest LSGROUND triangle over x, y; otherwise when there is none there
 float showcaseGround(float x, float y, float otherwise)
@@ -1174,7 +1252,7 @@ void closeSet(ShowcaseSet &set)
 /// the skin a loadout puts on the template's default model, 0 for none
 Int skinWorn(const AsciiString &templateName, UnsignedInt64 skins)
 {
-	const ThingTemplate *tmpl = skins ? TheThingFactory->findTemplate(templateName, FALSE) : NULL;
+	const ThingTemplate *tmpl = skins ? findBuilt(templateName) : NULL;
 	Int skin = 0;
 	for (Int i = 0; tmpl && skin == 0 && i < tmpl->getDrawModuleInfo().getCount(); ++i)
 	{
@@ -1239,7 +1317,7 @@ ShowcaseStage &stageFor(Int stage, const std::vector<Display::ShowcaseUnit> &tea
 	float tallest = 0.0f;
 	for (Int i = 0; i < count; ++i)
 		tallest = WWMath::Max(tallest, s.units[i].model.highZ);
-	const float head = WWMath::Min(LOAD_SHOWCASE_HEAD, LOAD_SHOWCASE_HEADS * tallest);
+	const float head = WWMath::Clamp(LOAD_SHOWCASE_HEADS * tallest, LOAD_SHOWCASE_HEAD_LEAST, LOAD_SHOWCASE_HEAD);
 
 	std::vector<Real> points;
 	Int deepest = 0;
@@ -1358,20 +1436,8 @@ const Real SHOWCASE_ZENITH[3] = { 211.0f / 255.0f, 207.0f / 255.0f, 189.0f / 255
 const float SHOWCASE_TILT = 24.0f * WWMATH_PI / 180.0f;
 const float SHOWCASE_LIFT = 220.0f;
 
-/// the sky behind the hill: the haze its far end fades into, up to a paler grey at the top of the frame, as the
-/// approved renders' dome read on screen
-void paintHillSky(const StagePaint &paint, float horizon, float high, const Vector2 &screen)
-{
-	paint(NULL, FALSE, [&](Render2DClass &draw)
-	{
-		const UnsignedInt haze = stageColor(SHOWCASE_HAZE, 1.0f), zenith = stageColor(SHOWCASE_ZENITH, 1.0f);
-		draw.Add_Quad(RectClass(0.0f, 0.0f, screen.X, horizon - high), zenith);
-		draw.Add_Quad_VGradient(RectClass(0.0f, horizon - high, screen.X, horizon), zenith, haze);
-		draw.Add_Quad(RectClass(0.0f, horizon, screen.X, screen.Y), haze);
-	});
-}
-
-// the showcase's other half, over the clouds, is made of the unit stage's air: after that
+// the far hills and the showcase's other half, over the clouds, are made of the unit stage's: after that
+void paintHillSky(const StagePaint &paint, float horizon, float high, const Vector2 &screen);
 void paintWayUp(const StagePaint &paint, const Vector2 &screen, float up);
 Bool drawShowcaseSky(Int stage, std::vector<Display::ShowcaseUnit> &team, const StagePaint &paint, const IRegion2D &board, const Vector2 &screen, float seconds, float up);
 Bool isShowcaseSkyReady(Int stage);
@@ -1444,6 +1510,8 @@ Bool W3DDisplay::openShowcase( void )
 		closeShowcase();
 		return FALSE;
 	}
+	s_show.ground->Set_Render_Hook( new ShowcaseWindClass );		// deleted with the ground
+	s_farHills = m_assetManager->Get_Texture( RIDGE_SHEET );
 	DEBUG_LOG(("SHOWCASE: %s open, %d ground triangles\n", SHOWCASE_SCENE, (Int)s_groundVertices.size() / 3));
 	return TRUE;
 }
@@ -1520,6 +1588,7 @@ Bool W3DDisplay::drawShowcase( Int stage, std::vector< ShowcaseUnit > &units, co
 		}
 	s_show.scene->shadowLo = s.shadowLo;
 	s_show.scene->shadowHi = s.shadowHi;
+	static_cast<ShowcaseWindClass *>( s_show.ground->Get_Render_Hook() )->seconds = seconds;
 	const Bool whole = renderSet( s_show );
 	for( size_t i = 0; i < s.units.size(); ++i )
 		for( size_t p = 0; p < s.units[i].model.parts.size(); ++p )
@@ -1564,6 +1633,7 @@ void W3DDisplay::closeShowcase( void )
 	for( size_t i = 0; i < s_showParts.size(); ++i )
 		REF_PTR_RELEASE( s_showParts[i].part );
 	s_showParts.clear();
+	REF_PTR_RELEASE( s_farHills );
 	closeShowcaseSky();
 	closeSet( s_show );
 }
@@ -1620,6 +1690,7 @@ const float LAND_SPARE = 5.0f;								// past the picture's edge, for the eye's 
 const Int LAND_ROWS = 48, LAND_COLUMNS = 25;
 const char *const LAND_SHEETS[STAGE_CLIMATES] = { "LSGroundDesert.tga", "LSGroundGrass.tga", "LSGroundSnow.tga" };
 const Int RIDGE_STRIPS = 4;										// in LSSkyRidges, one under the other: desert, dunes, grass, snow
+const float RIDGE_WIDE_FOR_HIGH = 8.0f;				// a strip's shape
 const float RIDGE_ACROSS = 0.42f;							// of a strip, over the picture's width
 const float RIDGE_SLIDES = 0.0001f;						// of a strip a unit travelled: some 8 pixels a second behind a tank
 const float RIDGE_LIT = 1.25f;								// the strips are painted that much darker than their look's tint
@@ -2199,13 +2270,13 @@ float strideOf(RenderObjClass &body)
 }
 
 /// finds what the unit goes on, as its draw modules do in a match; fastest is its speed there, a logic frame
-void addRunningGear(UnitStage &s, const ThingTemplate &made, float fastest)
+void addRunningGear(UnitStage &s, float fastest)
 {
-	const ModuleInfo &modules = made.getDrawModuleInfo();
 	for (size_t p = 0; p < s.unit.parts.size(); ++p)
 	{
-		const AsciiString kind = modules.getNthName(s.unit.modules[p]);
-		const ModuleData *data = modules.getNthData(s.unit.modules[p]);
+		const ModuleInfo &modules = s.unit.draws[p].thing->getDrawModuleInfo();
+		const AsciiString kind = modules.getNthName(s.unit.draws[p].module);
+		const ModuleData *data = modules.getNthData(s.unit.draws[p].module);
 		if (kind == "W3DTankDraw" || kind == "W3DOverlordTankDraw")
 			addBelts(s, p, static_cast<const W3DTankDrawModuleData *>(data)->m_treadAnimationRate / fastest);
 		else if (kind == "W3DTankTruckDraw")
@@ -3309,7 +3380,7 @@ void paintSky(UnitStage &s, const StagePaint &paint, const StageBoard &board, co
 	const float across = RIDGE_ACROSS / (1920.0f * board.scale);
 	const float slid = -(float)fmod(s.road->travelled * RIDGE_SLIDES, 1.0);
 	const Real lit[3] = { RIDGE_LIT * look.ridge[0], RIDGE_LIT * look.ridge[1], RIDGE_LIT * look.ridge[2] };
-	paint(stageSheet(s, "LSSkyRidges.tga"), FALSE, [&](Render2DClass &draw)
+	paint(stageSheet(s, RIDGE_SHEET), FALSE, [&](Render2DClass &draw)
 	{
 		draw.Add_Quad(RectClass(0.0f, ridgeFoot - high, board.width, ridgeFoot), RectClass(slid, (float)s.road->ridge / RIDGE_STRIPS + TEXEL,
 			slid + board.width * across, (float)(s.road->ridge + 1) / RIDGE_STRIPS - TEXEL), stageColor(lit, 1.0f));
@@ -3360,27 +3431,6 @@ void closeStage(UnitStage *&s)
 		REF_PTR_RELEASE(s->sheets[i].second);
 	delete s;
 	s = NULL;
-}
-
-/// what it drives about in: on the move, and a bike with the man it is built with on it
-AsciiString drivenState(const ThingTemplate &made)
-{
-	AsciiString state("MOVING");
-	const ModuleInfo &modules = made.getBehaviorModuleInfo();
-	for (Int m = 0; m < modules.getCount(); ++m)
-	{
-		if (modules.getNthName(m) != "RiderChangeContain")
-			continue;
-		const RiderChangeContainModuleData &seat = *static_cast<const RiderChangeContainModuleData *>(modules.getNthData(m));
-		for (Int r = 0; r < MAX_RIDERS; ++r)
-		{
-			if (seat.m_riders[r].m_templateName != seat.m_initialPayload.name)
-				continue;
-			state.concat(" ");
-			state.concat(ModelConditionFlags::getNameFromSingleBit(seat.m_riders[r].m_modelConditionFlagType));
-		}
-	}
-	return state;
 }
 
 /// how fast the unit goes in a match at most, a logic frame
@@ -3442,11 +3492,9 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName, Int skin )
 	(StageUnit &)s = StageUnit();
 	s.templateName = templateName;
 	s.flies = tmpl->isKindOf( KINDOF_AIRCRAFT );
-	const ThingTemplate *made = tmpl;
-	if( !tmpl->getBuildVariations().empty() )		// a Technical's own is a shell of what is built
-		made = TheThingFactory->findTemplate( tmpl->getBuildVariations().front(), FALSE );
+	const ThingTemplate *made = findBuilt( templateName );
 	const float fastest = topSpeed( *made );
-	s.unit = makeModel( made->getName(), s.flies ? AsciiString( "JETAFTERBURNER" ) : drivenState( *made ), skin, house );
+	s.unit = makeModel( templateName, s.flies ? "JETAFTERBURNER" : "MOVING", skin, house );
 	const float pace = fastest * LOGICFRAMES_PER_SECOND;
 	s.speed = !s.flies ? WWMath::Clamp( pace, STAGE_SLOWEST, STAGE_FASTEST ) : s.unit.rotors.empty() ? SKY_SPEED : WWMath::Clamp( SKY_ROTOR_FASTER * pace, STAGE_FASTEST, SKY_SPEED );
 	const Bool stands = !s.unit.parts.empty() && !s.unit.corners.empty();
@@ -3500,7 +3548,7 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName, Int skin )
 	if( made->isKindOf( KINDOF_INFANTRY ) )
 		s.stride = strideOf( *s.unit.parts[0] );
 	else if( !s.flies && fastest > 0.0f )
-		addRunningGear( s, *made, fastest );
+		addRunningGear( s, fastest );
 	if( s.stride > 0.0f )
 	{
 		HAnimClass *steps = s.unit.parts[0]->Peek_Animation();
@@ -3826,17 +3874,48 @@ Bool isShowcaseSkyReady(Int stage)
 	return FALSE;
 }
 
+/// the sky behind the hill: the haze its far end fades into, up to a paler grey at the top of the frame, as the
+/// approved renders' dome read on screen, and wooded hills in that haze over the crest
+void paintHillSky(const StagePaint &paint, float horizon, float high, const Vector2 &screen)
+{
+	const Int WOODED = 2;																	// of LSSkyRidges' strips
+	const float TALL = 1.35f, DOWN = 0.03f, TEXEL = 1.0f / 1024.0f;		// the strip's height, its lowest hill over the crest's trees, and what of it is under the horizon, in highs
+	const float SPREAD = 2.0f;														// a hill that much wider for its height than the strip has it
+	const UnsignedInt SHADE = 0xFFB4A49C;									// the strip is painted lighter than the wood before it
+	const float HAZED_HIGH = 0.30f, HAZED_LOW = 0.50f;		// how far gone in the haze its top and its foot are
+	const float foot = horizon + DOWN * high, top = foot - TALL * high;
+	const float across = screen.X / (SPREAD * TALL * high * RIDGE_WIDE_FOR_HIGH);
+	paint(NULL, FALSE, [&](Render2DClass &draw)
+	{
+		const UnsignedInt haze = stageColor(SHOWCASE_HAZE, 1.0f), zenith = stageColor(SHOWCASE_ZENITH, 1.0f);
+		draw.Add_Quad(RectClass(0.0f, 0.0f, screen.X, horizon - high), zenith);
+		draw.Add_Quad_VGradient(RectClass(0.0f, horizon - high, screen.X, horizon), zenith, haze);
+		draw.Add_Quad(RectClass(0.0f, horizon, screen.X, screen.Y), haze);
+	});
+	paint(s_farHills, FALSE, [&](Render2DClass &draw)
+	{
+		draw.Add_Quad(RectClass(0.0f, top, screen.X, foot),
+			RectClass(0.0f, (float)WOODED / RIDGE_STRIPS + TEXEL, across, (float)(WOODED + 1) / RIDGE_STRIPS - TEXEL), SHADE);
+	});
+	paint(NULL, FALSE, [&](Render2DClass &draw)
+	{
+		draw.Add_Quad_VGradient(RectClass(0.0f, top, screen.X, foot), stageColor(SHOWCASE_HAZE, HAZED_HIGH), stageColor(SHOWCASE_HAZE, HAZED_LOW));
+	});
+}
+
 /// the cloud between the hill and the sky: heaps of it down the whole screen as the camera goes up through them,
-/// and a veil that is all there is while the one takes the other's place
+/// and a veil that is all there is while the one takes the other's place.  Both are as light as the sky's picture
+/// is as a whole, so nothing flashes between a darker hill and that
 void paintWayUp(const StagePaint &paint, const Vector2 &screen, float up)
 {
 	const Int HEAPS = 11;
 	const float HEAP_PASSES = 0.42f;		// how much of the way up each takes from over the screen to under it
-	const UnsignedInt HEAP_TINT = 0xE8FFF6EA;
+	const Real VEIL[3] = { 0.565f, 0.510f, 0.485f };
+	const UnsignedInt HEAP_TINT = 0xE8B8ACA4;
 	if (up <= 0.0f || up >= 1.0f)
 		return;
-	const float veil = stageEase(0.10f, 0.42f, up) * (1.0f - stageEase(0.58f, 0.95f, up));
-	paint(NULL, FALSE, [&](Render2DClass &draw) { draw.Add_Quad(RectClass(0.0f, 0.0f, screen.X, screen.Y), stageColor(SHOWCASE_HAZE, veil)); });
+	const float veil = stageEase(0.04f, 0.36f, up) * (1.0f - stageEase(0.58f, 0.95f, up));
+	paint(NULL, FALSE, [&](Render2DClass &draw) { draw.Add_Quad(RectClass(0.0f, 0.0f, screen.X, screen.Y), stageColor(VEIL, veil)); });
 	paint(stageSheet(showcaseSky(), SKY_CLOUD_SHEET), FALSE, [&](Render2DClass &draw)
 	{
 		for (Int heap = 0; heap < HEAPS; ++heap)

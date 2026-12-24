@@ -1423,6 +1423,10 @@ GUI:ProductionBadge1
 END
 
 GUI:ProductionBadge2
+"Thin Bar"
+END
+
+GUI:ProductionBadge3
 "Off"
 END
 
@@ -9461,7 +9465,7 @@ OPTIONTIP:TargetMarkers
 END
 
 OPTIONTIP:ProductionBadge
-"A small picture over each of your buildings that is making something: what it makes, how far along it is, and how many of it are queued in a row. Reforged shows it unless Classic Graphics or the Classic layout is on."
+"A small picture over each of your buildings that is making something or charging a superweapon. Reforged shows it unless Classic Graphics or the Classic layout is on. Thin Bar draws a plain white bar instead, Off draws nothing."
 END
 
 OPTIONTIP:SelectionOutlines

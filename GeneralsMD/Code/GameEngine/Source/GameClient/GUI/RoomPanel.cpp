@@ -95,6 +95,7 @@ static AsciiString s_mapsFor;										///< what s_maps was made for
 static IRegion2D s_mapsBox;											///< where the maps were drawn last, empty while they are not
 static AsciiString s_mapSeen;										///< a skirmish's map a pass ago
 static Int s_filling = SLOT_OPEN;								///< who takes the empty seats, while no seat is empty to say it
+static Int s_countHeld = 0;											///< the players' slider while the button is down on it, 0 for not
 
 RoomPanelFacts::RoomPanelFacts() : game( NULL ), isSkirmish( FALSE ), isListed( FALSE ), hostMode( HOST_MODE_CLASSIC ), serverPing( -1 ), locked( FALSE ), hosting( FALSE ),
 	mayWatch( FALSE ), rulesFixed( FALSE ), seatOpen( FALSE ), keyLive( FALSE ), hasPresets( FALSE )
@@ -190,10 +191,7 @@ static std::vector<Int> seatsInOrder( std::vector<Int> &teamOf )
 
 static Int openSeatCount( void )
 {
-	Int seats = 0;
-	for (Int seat = 0; seat < MAX_SLOTS; ++seat)
-		seats += slotOf( seat ).getState() != SLOT_CLOSED ? 1 : 0;
-	return seats;
+	return RoomSeatCount( s_facts.game );
 }
 
 /// that seat's card has something on it for this player
@@ -1384,7 +1382,7 @@ static IRegion2D openedPage( void )
 	return box;
 }
 
-static const Int ROOM_COUNTS[] = { 2, 4, 6, 8, 12, 16, 24, 32 };
+enum { LEAST_SEATS = 2 };
 static const Int FILLINGS[] = { SLOT_OPEN, SLOT_EASY_AI, SLOT_MED_AI, SLOT_BRUTAL_AI, 0, LOBBY_PRESET_MIXED };
 enum { FILLING_COUNT = 6, FILLING_ABOVE_HARD = 4 };		///< the fifth is the first level over Hard, which is no constant
 
@@ -1415,17 +1413,11 @@ static Int fillingNow( void )
 	return s_filling;
 }
 
-static Int humansSeated( void )
-{
-	Int humans = 0;
-	for (Int seat = 0; seat < MAX_SLOTS; ++seat)
-		humans += slotOf( seat ).isHuman() ? 1 : 0;
-	return humans;
-}
-
 /// the shape the room has now, -1 for one the page does not offer
 static Int shapeNow( const std::vector<LobbyPreset> &shapes )
 {
+	if (shapes.size() == 1)
+		return 0;
 	std::map<Int, Int> sizes;
 	for (Int seat = 0; seat < MAX_SLOTS; ++seat)
 		if (slotOf( seat ).getState() != SLOT_CLOSED)
@@ -1445,30 +1437,43 @@ static Int shapeNow( const std::vector<LobbyPreset> &shapes )
 	return -1;
 }
 
-/// the whole room divided anew, on a generated map where its own has too few starts
-static void divideRoom( LobbyPreset shape, Int filling )
+/// the seats are other ones: a generated map where the room's own has too few starts, and the maps from its size on
+static void seatsChanged( void )
 {
-	shape.allies = shape.enemies = filling;
 	GameInfo *game = s_facts.game;
-	if (!LobbyApplyPreset( game, shape ))
-		return;
-	s_filling = filling;
 	const MapMetaData *map = TheMapCache->findMap( game->getMap() );
-	if (!isGeneratedMapPath( game->getMap() ) && ( map == NULL || map->m_numPlayers < LobbyPresetSeats( shape ) ))
+	if (!isGeneratedMapPath( game->getMap() ) && ( map == NULL || map->m_numPlayers < openSeatCount() ))
 		SetRoomRandomMap( game, RANDOM_MAP_SIZE_NORMAL, AsciiString::TheEmptyString );
+	s_mapsFor.clear();
 	s_actions->changed( TRUE );
 }
 
-static void pressCount( Int count )
+/// a new seat stands open while another does, and else has what the others have
+static void setCount( Int count )
 {
-	const std::vector<LobbyPreset> was = RoomShapes( openSeatCount() ), shapes = RoomShapes( count );
-	const Int now = shapeNow( was );
-	divideRoom( now >= 0 && was[ now ].freeForAll ? shapes.back() : shapes.front(), fillingNow() );
+	Bool isOneOpen = FALSE;
+	for (Int seat = 0; seat < MAX_SLOTS; ++seat)
+		isOneOpen = isOneOpen || slotOf( seat ).isOpen();
+	RoomSetSeats( s_facts.game, count, isOneOpen ? (Int)SLOT_OPEN : fillingNow() );
+	seatsChanged();
+}
+
+/// the slider under the pointer.  The room hears of it once the button is up (roomPanelTick): a guest is asked
+/// whether he is ready after every change
+static void slideCount( Int place )
+{
+	s_countHeld = max( RoomHumanCount( s_facts.game ), LEAST_SEATS + place );
 }
 
 static void pressShape( Int index )
 {
-	divideRoom( RoomShapes( openSeatCount() )[ index ], fillingNow() );
+	const Int filling = fillingNow();
+	LobbyPreset shape = RoomShapes( openSeatCount() )[ index ];
+	shape.allies = shape.enemies = filling;
+	if (!LobbyApplyPreset( s_facts.game, shape ))
+		return;
+	s_filling = filling;
+	seatsChanged();
 }
 
 static void pressFilling( Int index )
@@ -1524,6 +1529,28 @@ static void drawShape( const IRegion2D &at, const LobbyPreset &shape, Bool picke
 	homeCell( s_pane, at, pressShape, index );
 }
 
+/// how many, large, and a bar from two to the most a match has, dark up to the players already here
+static void drawCountSlider( const IRegion2D &at, Int count )
+{
+	enum { NUMBER_WIDE = 52, LINE = 4, KNOB_WIDE = 14, TICK_TALL = 10, TICK_EVERY = 2, PLACES = MAX_SLOTS - LEAST_SEATS + 1 };
+	homeWords( plainNumber( count ), homeFont( UIStyle::MENU_TEXT_BOX_TITLE, TRUE ), at.lo.x, middleOf( at ), UIStyle::INK, HOME_LEFT );
+	const IRegion2D track = { { at.lo.x + homePx( (Real)NUMBER_WIDE ), at.lo.y }, at.hi };
+	const Int middle = middleOf( track ), half = homePx( LINE / 2.0f );
+	const auto placeOf = [ &track ]( Int seats )
+	{
+		return track.lo.x + ( track.hi.x - track.lo.x ) * ( 2 * ( seats - LEAST_SEATS ) + 1 ) / ( 2 * PLACES );
+	};
+	for (Int seats = LEAST_SEATS; seats <= MAX_SLOTS; seats += TICK_EVERY)
+		homeFill( { { placeOf( seats ), middle - homePx( (Real)TICK_TALL ) }, { placeOf( seats ) + 1, middle + homePx( (Real)TICK_TALL ) } }, UIStyle::FRAME );
+	homeFill( { { placeOf( LEAST_SEATS ), middle - half }, { placeOf( MAX_SLOTS ), middle + half } }, UIStyle::FRAME );
+	homeFill( { { placeOf( max( (Int)LEAST_SEATS, RoomHumanCount( s_facts.game ) ) ), middle - half }, { placeOf( count ), middle + half } }, UIStyle::EDGE_LIT );
+	const Int knob = homePx( KNOB_WIDE / 2.0f );
+	const IRegion2D grip = { { placeOf( count ) - knob, track.lo.y + homePx( 4.0f ) }, { placeOf( count ) + knob, track.hi.y - homePx( 4.0f ) } };
+	homeFill( grip, UIStyle::EDGE );
+	homeEdge( grip, s_countHeld > 0 || homeHovered( s_pane, track ) ? UIStyle::ACTIVE : UIStyle::EDGE_LIT );
+	homeTrack( track, 1, PLACES, s_pane, slideCount );
+}
+
 /// the host's three picks for the whole room: how many, in which teams, and who takes the empty seats
 static void drawPlayersPage( void )
 {
@@ -1531,27 +1558,15 @@ static void drawPlayersPage( void )
 	const IRegion2D box = openedPage();
 	const Measures &at = measures();
 	const Real wide = widthOf( box ) - 2 * PAD;
-	const Int seats = openSeatCount(), humans = humansSeated();
+	const Int seats = s_countHeld > 0 ? s_countHeld : openSeatCount();
 	Real y = PAGE_CONTENT + 6;
 	homeCapitals( TheGameText->fetch( "GUI:RoomHowMany" ), xIn( box, PAD ), yIn( box, y ), UIStyle::ACTIVE );
-	Real pitch = ( wide + GAP ) / ARRAY_SIZE( ROOM_COUNTS );
-	for (Int i = 0; i < ARRAY_SIZE( ROOM_COUNTS ); ++i)
-	{
-		const Int count = ROOM_COUNTS[ i ];
-		const IRegion2D cell = homeIn( box, PAD + i * pitch, y + HEAD, PAD + ( i + 1 ) * pitch - GAP, y + HEAD + at.control );
-		if (count >= humans)
-		{
-			homeTab( s_pane, cell, plainNumber( count ), count == seats, pressCount, count );
-			continue;
-		}
-		homeEdge( cell, UIStyle::FRAME );		// nobody is put out by a smaller number
-		homeWords( plainNumber( count ), homeFont( HOME_TAB_TEXT, TRUE ), centreOf( cell ), middleOf( cell ), UIStyle::MUTED, HOME_CENTRE );
-	}
+	drawCountSlider( homeIn( box, PAD, y + HEAD, PAD + wide, y + HEAD + at.control ), seats );
 	y += HEAD + at.control + UNDER_CONTROL;
 	homeCapitals( TheGameText->fetch( "GUI:RoomTeams" ), xIn( box, PAD ), yIn( box, y ), UIStyle::ACTIVE );
 	const std::vector<LobbyPreset> shapes = RoomShapes( seats );
 	const Int now = shapeNow( shapes );
-	pitch = ( wide + CARD_GAP ) / ACROSS;
+	Real pitch = ( wide + CARD_GAP ) / ACROSS;
 	for (Int i = 0; i < (Int)shapes.size(); ++i)
 	{
 		const Real left = PAD + i % ACROSS * pitch, top = y + HEAD + i / ACROSS * ( CARD_TALL + GAP );
@@ -1666,9 +1681,15 @@ static void drawRulesCard( Int beside )
 
 Bool RoomSetMap( GameInfo *game, const AsciiString &path )
 {
-	const MapMetaData *map = TheMapCache->findMap( path );
-	if (map == NULL || path.compareNoCase( game->getMap() ) == 0)
+	const MapMetaData *map = TheMapCache->findMap( path ), *was = TheMapCache->findMap( game->getMap() );
+	if (map == NULL || path.compareNoCase( game->getMap() ) == 0 || ( map->m_isMultiplayer && map->m_numPlayers < RoomHumanCount( game ) ))
 		return FALSE;
+	// a room with a seat for every start keeps it that way.  A host who asked for fewer has his number, as he has on a
+	// generated map, whose starts follow the seats
+	const Int seats = RoomSeatCount( game );
+	const Bool isFull = was != NULL && was->m_numPlayers == seats && !isGeneratedMapPath( game->getMap() );
+	if (map->m_isMultiplayer)
+		RoomSetSeats( game, isFull ? map->m_numPlayers : min( seats, map->m_numPlayers ), SLOT_OPEN );
 	game->setMap( path );
 	game->getSlot( 0 )->setMapAvailability( TRUE );
 	game->setMapCRC( map->m_CRC );
@@ -1813,9 +1834,10 @@ static void drawUnseenMap( const IRegion2D &at )
 	}
 }
 
-static void drawTile( const IRegion2D &at, const UnicodeString &words, const Image *picture, Bool picked, HomePress press, Int index )
+/// players: how many the map is made for, on its corner, 0 for none to tell
+static void drawTile( const IRegion2D &at, const UnicodeString &words, const Image *picture, Bool picked, HomePress press, Int index, Int players = 0 )
 {
-	enum { WORDS_UNDER = 14 };
+	enum { WORDS_UNDER = 14, PLAYERS_WIDE = 24, PLAYERS_TALL = 20 };
 	const Bool hovered = homeHovered( s_pane, at );
 	homeFill( at, GameMakeColor( 0, 0, 0, 150 ) );
 	if (picture)
@@ -1826,6 +1848,12 @@ static void drawTile( const IRegion2D &at, const UnicodeString &words, const Ima
 	}
 	else
 		homeWords( UnicodeString( u"?" ), homeFont( UIStyle::MENU_TEXT_BOX_TITLE, TRUE ), centreOf( at ), middleOf( at ), UIStyle::INK, HOME_CENTRE );
+	if (players > 0)
+	{
+		const IRegion2D corner = homeIn( at, 0, 0, PLAYERS_WIDE, PLAYERS_TALL );
+		homeFill( corner, GameMakeColor( 0, 0, 0, 200 ) );
+		homeWords( plainNumber( players ), homeFont( UIStyle::MENU_TEXT_LABEL, TRUE ), centreOf( corner ), middleOf( corner ), UIStyle::INK, HOME_CENTRE );
+	}
 	drawPickedEdge( at, picked, hovered );
 	homeWords( words, homeFont( UIStyle::MENU_TEXT_LABEL, picked ), centreOf( at ), at.hi.y + homePx( (Real)WORDS_UNDER ), picked ? UIStyle::ACTIVE : UIStyle::INK, HOME_CENTRE,
 		at.hi.x - at.lo.x + homePx( 4.0f ) );
@@ -1834,18 +1862,27 @@ static void drawTile( const IRegion2D &at, const UnicodeString &words, const Ima
 
 enum { LARGE_MAP = 392, LIST_LEFT = 428, FOLDER_WIDE = 194, TILES_ACROSS = 4, TILE_GAP = 8, TILES_BAR = 14 };
 
-/// the folder's maps with a start for every seat, whose name holds what was typed
+/// 0 for a map that has none to count, a mission's
+static Int playersOf( const AsciiString &path )
+{
+	const MapMetaData *map = TheMapCache->findMap( path );
+	return map && map->m_isMultiplayer ? map->m_numPlayers : 0;
+}
+
+/// the folder's maps with a start for every player here, whose name holds what was typed, the smallest first.  With
+/// nothing typed the first in sight are those for as many as the room seats
 static void gatherMaps( void )
 {
 	const UnicodeString typed = s_search ? GadgetTextEntryGetText( s_search ) : UnicodeString::TheEmptyString;
+	const Int humans = RoomHumanCount( s_facts.game );
 	AsciiString made, ascii;
 	ascii.translate( typed );
-	made.format( "%d %d %s", s_folder, openSeatCount(), ascii.str() );
+	made.format( "%d %d %s", s_folder, humans, ascii.str() );
 	if (made == s_mapsFor)
 		return;
 	s_mapsFor = made;
 	s_maps.clear();
-	std::vector<AsciiString> offered = mapsOffered( s_folder == FOLDER_OFFICIAL, openSeatCount() );
+	std::vector<AsciiString> offered = mapsOffered( s_folder == FOLDER_OFFICIAL, max( (Int)LEAST_SEATS, humans ) );
 	if (s_facts.isSkirmish && s_folder == FOLDER_UNOFFICIAL)
 	{
 		const std::vector<AsciiString> missions = mapsOffered( FALSE, 0, FALSE );
@@ -1854,7 +1891,11 @@ static void gatherMaps( void )
 	for (size_t i = 0; i < offered.size(); ++i)
 		if (homeSearchFinds( homeMapName( offered[ i ] ), typed ))
 			s_maps.push_back( offered[ i ] );
-	s_firstTile = 0;
+	const Int seats = openSeatCount();
+	size_t first = 0;
+	while (typed.isEmpty() && first < s_maps.size() && playersOf( s_maps[ first ] ) > 0 && playersOf( s_maps[ first ] ) < seats)
+		++first;
+	s_firstTile = (Int)first;
 }
 
 static void scrollTiles( Int row )
@@ -1880,7 +1921,8 @@ static void drawMapTiles( const IRegion2D &box, Real right )
 		if (i < extra)
 			drawTile( tile, TheGameText->fetch( "GUI:LoadRandomMap" ), NULL, FALSE, pressTile, -1 );
 		else
-			drawTile( tile, homeMapName( s_maps[ i - extra ] ), homeMapPicture( s_maps[ i - extra ] ), s_maps[ i - extra ].compareNoCase( s_facts.game->getMap() ) == 0, pressTile, i - extra );
+			drawTile( tile, homeMapName( s_maps[ i - extra ] ), homeMapPicture( s_maps[ i - extra ] ), s_maps[ i - extra ].compareNoCase( s_facts.game->getMap() ) == 0, pressTile, i - extra,
+				playersOf( s_maps[ i - extra ] ) );
 	}
 	if (rows > shown)
 		homeScrollBar( homeIn( box, right - 4, PAGE_CONTENT, right, PAGE_CONTENT + (Real)shown * at.tilePitch - TILE_GAP ), firstRow, firstRow + shown, rows, s_pane, scrollTiles );
@@ -2130,7 +2172,9 @@ void roomPanelOpen( GameWindow *parent, const RoomPanelActions *actions )
 	s_firstSeat = 0;
 	s_opened = OPENED_NOTHING;
 	s_combo = COMBO_NONE;
+	s_countHeld = 0;
 	s_mapSeen.clear();
+	s_mapsFor.clear();
 	s_facts.game = NULL;		// nothing is drawn before the first tick
 	s_pane = homeMakePane( parent, "RoomPanel.wnd:Room", roomSystem, drawRoom, scroll );
 	s_search = homeMakeEntry( s_pane, "RoomPanel.wnd:Search", s_pane );
@@ -2163,6 +2207,13 @@ void roomPanelTick( const RoomPanelFacts &facts )
 	{
 		s_mapSeen = s_facts.game->getMap();
 		s_folder = folderNow();
+	}
+	if (s_countHeld > 0 && TheMouse->getMouseStatus()->leftState == MBS_Up)
+	{
+		const Int count = s_countHeld;
+		s_countHeld = 0;
+		if (playersMayChange() && count != openSeatCount())
+			setCount( count );
 	}
 
 	// what stood open for something the room no longer has

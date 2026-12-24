@@ -29853,9 +29853,14 @@ TEST(a_lan_name_and_a_lan_address_are_taken_as_typed_or_refused)
 	 first and everyone alone last. */
 TEST(room_shapes_seat_everybody_once_and_end_on_everyone_alone)
 {
-	for( Int seats = 2; seats <= MAX_SLOTS; ++seats )
+	enum { PAGE_HOLDS = 8 };
+	const std::vector<LobbyPreset> two = RoomShapes( 2 );
+	CHECK( two.size() == 1 && two[ 0 ].teams[ 0 ] == 1 && two[ 0 ].teams[ 1 ] == 1 );
+	for( Int seats = 3; seats <= MAX_SLOTS; ++seats )
 	{
 		const std::vector<LobbyPreset> shapes = RoomShapes( seats );
+		CHECK( shapes.size() >= 2 && shapes.size() <= PAGE_HOLDS );
+		CHECK( shapes.back().freeForAll );
 		for( size_t i = 0; i < shapes.size(); ++i )
 		{
 			CHECK_EQ( LobbyPresetSeats( shapes[ i ] ), seats );
@@ -29864,10 +29869,12 @@ TEST(room_shapes_seat_everybody_once_and_end_on_everyone_alone)
 				CHECK( !std::equal( std::begin( shapes[ i ].teams ), std::end( shapes[ i ].teams ), std::begin( shapes[ other ].teams ) ) );
 		}
 	}
-	const std::vector<LobbyPreset> six = RoomShapes( 6 );
-	CHECK_EQ( (Int)six.size(), 3 );
-	CHECK( six[ 0 ].teams[ 0 ] == six[ 0 ].teams[ 1 ] );
-	CHECK( six[ 2 ].freeForAll );
+	const std::vector<LobbyPreset> three = RoomShapes( 3 ), six = RoomShapes( 6 );
+	CHECK_EQ( (Int)three.size(), 2 );
+	CHECK( three[ 0 ].teams[ 0 ] == 1 && three[ 0 ].teams[ 1 ] == 2 );
+	CHECK_EQ( (Int)six.size(), 4 );
+	CHECK( six[ 0 ].teams[ 0 ] == 3 && six[ 0 ].teams[ 1 ] == 3 );
+	CHECK( six[ 2 ].teams[ 0 ] == 1 && six[ 2 ].teams[ 1 ] == 5 );
 }
 
 struct LabelsAsText : public GameTextInterface
@@ -29912,6 +29919,53 @@ TEST(a_seat_moved_to_a_team_trades_with_its_open_seat)
 	RoomSeatToTeam( &game, 1, 2 );		// nobody's seat stands open there: he goes alone
 	CHECK_EQ( game.getConstSlot( 1 )->getTeamNumber(), 2 );
 	CHECK_EQ( game.getConstSlot( 2 )->getTeamNumber(), 0 );
+
+	TheGameText = before;
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
+}
+
+/// a room of any size: what is in it stays as it is, and only what has to go goes, the empty seats first
+TEST(a_room_grows_and_shrinks_seat_by_seat)
+{
+	enum { PLAYER, GUEST, COMPUTER, EMPTY, ARMY = 3 };
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	LabelsAsText labels;
+	GameTextInterface *const before = TheGameText;
+	TheGameText = &labels;
+	SkirmishGameInfo game;
+	game.init();
+	game.clearSlotList();
+	game.getSlot( PLAYER )->setState( SLOT_PLAYER, UnicodeString( u"Host" ) );
+	game.getSlot( GUEST )->setState( SLOT_PLAYER, UnicodeString( u"Guest" ) );
+	game.getSlot( COMPUTER )->setState( SLOT_BRUTAL_AI );
+	game.getSlot( EMPTY )->setState( SLOT_OPEN );
+	game.getSlot( COMPUTER )->setPlayerTemplate( ARMY );
+	for( Int seat = 0; seat <= EMPTY; ++seat )
+		game.getSlot( seat )->setTeamNumber( seat % 2 );
+
+	RoomSetSeats( &game, 7, SLOT_OPEN );
+	CHECK_EQ( RoomSeatCount( &game ), 7 );
+	Int first = 0;
+	for( Int seat = 0; seat < 7; ++seat )
+		first += game.getConstSlot( seat )->getTeamNumber() == 0 ? 1 : 0;
+	CHECK_EQ( first, 4 );
+	CHECK_EQ( game.getConstSlot( COMPUTER )->getPlayerTemplate(), (Int)ARMY );
+
+	RoomSetSeats( &game, 3, SLOT_OPEN );
+	CHECK_EQ( RoomSeatCount( &game ), 3 );
+	CHECK( game.getConstSlot( COMPUTER )->isAI() );
+	RoomSetSeats( &game, 1, SLOT_OPEN );		// nobody is put out
+	CHECK_EQ( RoomSeatCount( &game ), 2 );
+	CHECK_EQ( RoomHumanCount( &game ), 2 );
+
+	game.getSlot( PLAYER )->setTeamNumber( -1 );
+	game.getSlot( GUEST )->setTeamNumber( -1 );
+	RoomSetSeats( &game, MAX_SLOTS, SLOT_EASY_AI );
+	CHECK_EQ( RoomSeatCount( &game ), (Int)MAX_SLOTS );
+	for( Int seat = 0; seat < MAX_SLOTS; ++seat )
+		CHECK_EQ( game.getConstSlot( seat )->getTeamNumber(), -1 );
 
 	TheGameText = before;
 	delete TheWritableGlobalData;

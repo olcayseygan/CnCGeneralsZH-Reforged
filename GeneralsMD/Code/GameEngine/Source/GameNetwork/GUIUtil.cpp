@@ -81,6 +81,7 @@
 #include "Common/ThingTemplate.h"
 #include "GameNetwork/GameSpy/LobbyUtils.h"	// LobbySlotPlatform
 #include <algorithm>
+#include <map>
 
 // -----------------------------------------------------------------------------
 
@@ -6866,6 +6867,22 @@ void LobbyFillSeats(GameInfo *game, Int pick)
 	}
 }
 
+Int RoomSeatCount(const GameInfo *game)
+{
+	Int seats = 0;
+	for (Int seat = 0; seat < MAX_SLOTS; ++seat)
+		seats += game->getConstSlot(seat)->getState() != SLOT_CLOSED ? 1 : 0;
+	return seats;
+}
+
+Int RoomHumanCount(const GameInfo *game)
+{
+	Int humans = 0;
+	for (Int seat = 0; seat < MAX_SLOTS; ++seat)
+		humans += game->getConstSlot(seat)->isHuman() ? 1 : 0;
+	return humans;
+}
+
 Bool LobbyApplyPreset(GameInfo *game, const LobbyPreset &preset)
 {
 	if (game == NULL)
@@ -6875,10 +6892,7 @@ Bool LobbyApplyPreset(GameInfo *game, const LobbyPreset &preset)
 	for (Int team = 0; team < LOBBY_PRESET_MAX_TEAMS && preset.teams[team] > 0; ++team)
 		for (Int n = 0; n < preset.teams[team] && places < MAX_SLOTS; ++n)
 			placeTeam[places++] = preset.freeForAll ? -1 : team;
-	Int humans = 0;
-	for (Int seat = 0; seat < MAX_SLOTS; ++seat)
-		humans += game->getConstSlot(seat) && game->getConstSlot(seat)->isHuman() ? 1 : 0;
-	if (humans > places)
+	if (RoomHumanCount(game) > places)
 		return FALSE;
 
 	// the humans first, in seat order, on the first places; nothing else of theirs changes
@@ -6910,17 +6924,25 @@ Bool LobbyApplyPreset(GameInfo *game, const LobbyPreset &preset)
 	return TRUE;
 }
 
+/// as many teams, the last ones a seat larger where it does not come out even; one team is everyone alone
+static LobbyPreset evenShape(Int seats, Int teams)
+{
+	LobbyPreset shape = { NULL, {}, teams == 1, SLOT_OPEN, SLOT_OPEN };
+	for (Int team = 0; team < teams; ++team)
+		shape.teams[team] = seats / teams + (team >= teams - seats % teams ? 1 : 0);
+	return shape;
+}
+
 std::vector<LobbyPreset> RoomShapes(Int seats)
 {
-	static const LobbyPreset SMALL_ROOMS[] =
-	{
-		{ NULL, { 1, 1 },    FALSE, SLOT_OPEN, SLOT_OPEN }, { NULL, { 2 },    TRUE,  SLOT_OPEN, SLOT_OPEN },
-		{ NULL, { 2, 2 },    FALSE, SLOT_OPEN, SLOT_OPEN }, { NULL, { 1, 3 }, FALSE, SLOT_OPEN, SLOT_OPEN },
-		{ NULL, { 4 },       TRUE,  SLOT_OPEN, SLOT_OPEN },
-		{ NULL, { 3, 3 },    FALSE, SLOT_OPEN, SLOT_OPEN }, { NULL, { 2, 2, 2 }, FALSE, SLOT_OPEN, SLOT_OPEN },
-		{ NULL, { 6 },       TRUE,  SLOT_OPEN, SLOT_OPEN },
-	};
-	std::vector<LobbyPreset> shapes(std::begin(SMALL_ROOMS), std::end(SMALL_ROOMS));
+	const LobbyPreset oneAgainstAll = { NULL, { 1, seats - 1 }, FALSE, SLOT_OPEN, SLOT_OPEN };
+	std::vector<LobbyPreset> shapes(1, evenShape(seats, 2));
+	for (Int teams = 3; teams <= LOBBY_PRESET_MAX_TEAMS; ++teams)
+		if (seats % teams == 0 && seats > teams)
+			shapes.push_back(evenShape(seats, teams));
+	shapes.push_back(oneAgainstAll);
+	if (seats > 2)		// two alone are one against one
+		shapes.push_back(evenShape(seats, 1));
 	shapes.insert(shapes.end(), std::begin(theLobbyPresets), std::end(theLobbyPresets));
 	std::vector<LobbyPreset> found;
 	for (size_t i = 0; i < shapes.size(); ++i)
@@ -6941,6 +6963,52 @@ std::vector<LobbyPreset> RoomShapes(Int seats)
 		return unevenness(a) < unevenness(b);
 	});
 	return found;
+}
+
+void RoomSetSeats(GameInfo *game, Int count, Int filling)
+{
+	enum { ALONE = -1 };
+	std::map<Int, Int> sizes;		// of the teams, whoever is alone in none
+	for (Int seat = 0; seat < MAX_SLOTS; ++seat)
+	{
+		const GameSlot *slot = game->getConstSlot(seat);
+		if (slot->getState() != SLOT_CLOSED && slot->getTeamNumber() != ALONE)
+			++sizes[slot->getTeamNumber()];
+	}
+	const auto isSmaller = []( const std::pair<const Int, Int> &a, const std::pair<const Int, Int> &b ) { return a.second < b.second; };
+	Int seats = RoomSeatCount(game);
+	for (Int seat = 0; seat < MAX_SLOTS && seats < count; ++seat)
+	{
+		if (game->getConstSlot(seat)->getState() != SLOT_CLOSED)
+			continue;
+		const Int team = sizes.size() < 2 ? (Int)ALONE : std::min_element(sizes.begin(), sizes.end(), isSmaller)->first;
+		fillSeat(game, seat, filling, team);
+		if (team != ALONE)
+			++sizes[team];
+		++seats;
+	}
+	for (; seats > count; --seats)
+	{
+		Int leaving = -1;
+		std::pair<Bool, Int> best;		// an empty seat before a computer's, then the largest team's, then the last
+		for (Int seat = 0; seat < MAX_SLOTS; ++seat)
+		{
+			const GameSlot *slot = game->getConstSlot(seat);
+			if (slot->isHuman() || slot->getState() == SLOT_CLOSED)
+				continue;
+			const std::pair<Bool, Int> rank(slot->isOpen(), slot->getTeamNumber() == ALONE ? 1 : sizes[slot->getTeamNumber()]);
+			if (leaving >= 0 && rank < best)
+				continue;
+			leaving = seat;
+			best = rank;
+		}
+		if (leaving < 0)
+			return;
+		const Int team = game->getConstSlot(leaving)->getTeamNumber();
+		if (team != ALONE)
+			--sizes[team];
+		game->getSlot(leaving)->setState(SLOT_CLOSED);
+	}
 }
 
 void RoomSeatToTeam(GameInfo *game, Int seat, Int team)
@@ -7421,6 +7489,9 @@ static UnicodeString lobbyMapDisplayName( const AsciiString &mapName )
 		return ModeNameWithVersion( "GUI:RandomMapAod", "GUI:AodVersion" );
 	if (IsKothMap( mapName ))
 		return ModeNameWithVersion( "GUI:RandomMapKoth", "GUI:KothVersion" );
+	// its cached name carries a number of players the room has since left behind
+	if (isGeneratedMapPath( mapName ))
+		return TheGameText->fetch( "GUI:RandomMapName" );
 	if (TheMapCache)
 	{
 		const MapMetaData *md = TheMapCache->findMap( mapName );

@@ -16184,6 +16184,10 @@ GUI:ProductionBadge1
 END
 
 GUI:ProductionBadge2
+"İnce Çubuk"
+END
+
+GUI:ProductionBadge3
 "Kapalı"
 END
 
@@ -23618,7 +23622,7 @@ OPTIONTIP:TargetMarkers
 END
 
 OPTIONTIP:ProductionBadge
-"Bir şey üreten her binanın üstünde küçük bir resim: ne ürettiği, ne kadar ilerlediği ve arka arkaya kaç tane sırada olduğu. Reforged, Klasik Grafik ya da Klasik düzen açık değilse gösterir."
+"Bir şey üreten ya da süper silah dolduran her binanın üstünde küçük bir resim. Reforged, Klasik Grafik ya da Klasik düzen açık değilse gösterir. İnce Çubuk yerine düz beyaz bir çubuk çizer, Kapalı hiçbir şey çizmez."
 END
 
 OPTIONTIP:SelectionOutlines

@@ -250,11 +250,12 @@ enum { INCOME_READOUT_OFF, INCOME_READOUT_PER_SECOND, INCOME_READOUT_PER_MINUTE,
 // Strings: GUI:TargetMarkers, GUI:TargetMarkers0..1.
 enum { TARGET_MARKERS_REFORGED, TARGET_MARKERS_CLASSIC, TARGET_MARKERS_COUNT };
 
-// The badge over a building that is building something ("ProductionBadge", GlobalData m_productionBadge):
-// 0 Reforged, the default, on unless ClassicGraphics or the Classic layout is; 1 always; 2 off. Your own
-// buildings, everyone's for an observer (Drawable::drawProductionBadge). Client only.
-// Strings: GUI:ProductionBadge, GUI:ProductionBadge0..2.
-enum { PRODUCTION_BADGE_REFORGED_BAR, PRODUCTION_BADGE_ALWAYS, PRODUCTION_BADGE_OFF, PRODUCTION_BADGE_COUNT };
+// The badge over a building that makes something or charges a superweapon ("ProductionBadge", GlobalData
+// m_productionBadge): 0 Reforged, the default, the badge, or the white bar with ClassicGraphics or the
+// Classic layout; 1 always the badge; 2 always the white bar; 3 neither. Your own buildings, everyone's
+// for an observer (Drawable.cpp, busyMarking). Client only.
+// Strings: GUI:ProductionBadge, GUI:ProductionBadge0..3.
+enum { PRODUCTION_BADGE_REFORGED_BAR, PRODUCTION_BADGE_ALWAYS, PRODUCTION_BADGE_THIN_BAR, PRODUCTION_BADGE_OFF, PRODUCTION_BADGE_COUNT };
 
 // A vehicle transport's Evacuate button and key ("EvacuateOrder", GlobalData m_evacuateOrder): 0 asks for a
 // spot and unloads there, the default, 1 unloads where the transport stands.  Alt does the other

@@ -4981,7 +4981,8 @@ void Drawable::drawAltitudeLine( void )
 	* that we should overlay on the screen any 2D elements for purposes of user interface
 	* information (such as a heatlh bar, veterency levels, etc.) */
 // ------------------------------------------------------------------------------------------------
-static void drawProductionBadge( Drawable *draw, Object *obj, const IRegion2D *healthBarRegion );
+static void drawBusyBadges( Drawable *draw, Object *obj, const IRegion2D *healthBarRegion, Bool hasPowerModule, DisplayString *&chargeCountdown );
+static void freeOwnCountdown( DisplayString *&countdown );
 
 void Drawable::drawIconUI( void )
 {
@@ -5038,7 +5039,7 @@ void Drawable::drawIconUI( void )
 		drawHealing( healthBarRegion );//call so dead things can kill their healing icons
 		drawBombed( healthBarRegion );
 		drawCaptureProgress();
-		drawProductionBadge( this, obj, healthBarRegion );
+		drawBusyBadges( this, obj, healthBarRegion, hasIconModule( ICON_MODULE_SPECIAL_POWER ), m_chargeTimeDisplayString );
 	
 	
 		//Disabled for multiplay!
@@ -6267,21 +6268,83 @@ void Drawable::drawSupplyCash( const IRegion2D *healthBarRegion )
 
 }  // end drawSupplyCash
 
+enum BusyMarking { BUSY_MARKING_NONE, BUSY_MARKING_BAR, BUSY_MARKING_BADGE };
+
 //-------------------------------------------------------------------------------------------------
-/** The badge's row (OptionsCatalog.h): its default, Reforged, shows it in the Reforged game, off with
-	* Classic Graphics (no Options.ini is that game) and with the Classic bar */
+/** What stands over a building that makes or charges something (OptionsCatalog.h, "ProductionBadge").
+	* The default, Reforged, is the badge in the Reforged game and the white bar with Classic Graphics
+	* (no Options.ini is that game) and with the Classic bar */
 //-------------------------------------------------------------------------------------------------
-static Bool productionBadgeWanted( void )
+static BusyMarking busyMarking( void )
 {
 	switch( TheGlobalData->m_productionBadge )
 	{
 		case PRODUCTION_BADGE_ALWAYS:
-			return TRUE;
+			return BUSY_MARKING_BADGE;
+		case PRODUCTION_BADGE_THIN_BAR:
+			return BUSY_MARKING_BAR;
 		case PRODUCTION_BADGE_OFF:
-			return FALSE;
+			return BUSY_MARKING_NONE;
 		default:
-			return !TheGlobalData->m_classicGraphics && TheGlobalData->m_hudLayout != HUD_LAYOUT_RETAIL;
+			return TheGlobalData->m_classicGraphics || TheGlobalData->m_hudLayout == HUD_LAYOUT_RETAIL ? BUSY_MARKING_BAR : BUSY_MARKING_BADGE;
 	}
+}
+
+/// a power on its way to being fired, as its building shows it
+struct ChargingPower
+{
+	const SpecialPowerTemplate *power;	///< NULL when nothing charges
+	Real done;													///< 0 to 1
+	UnsignedInt framesLeft;
+};
+
+//-------------------------------------------------------------------------------------------------
+/** The least charged of a building's powers with a public timer, the flag the superweapon list in the
+	* corner goes by.
+	*
+	* A power only counts while it is really counting down towards something the player can
+	* fire. Every command centre carries one public-timer power from the first frame of the
+	* game (crate drop, napalm strike, black market nuke), all of them locked behind a general's
+	* promotion nobody has bought yet and all of them charging away regardless - so the main
+	* base wore a permanent bar that stood for nothing. A power whose science the player does
+	* not own is skipped, and so is one that has finished charging: a full bar that never
+	* empties is the same clutter in a different colour. */
+//-------------------------------------------------------------------------------------------------
+static ChargingPower leastChargedPower( const Object *obj )
+{
+	ChargingPower least = { NULL, 0.0f, 0 };
+	if( obj->getStatusBits().test( OBJECT_STATUS_UNDER_CONSTRUCTION ) || obj->getStatusBits().test( OBJECT_STATUS_SOLD ) )
+		return least;
+
+	const UnsignedInt now = TheGameLogic->getFrame();
+	const Player *owner = obj->getControllingPlayer();
+	for( BehaviorModule** m = obj->getBehaviorModules(); *m; ++m )
+	{
+		SpecialPowerModuleInterface* sp = (*m)->getSpecialPower();
+		if( sp == NULL || sp->isReady() )
+			continue;
+		const SpecialPowerTemplate *power = sp->getSpecialPowerTemplate();
+		if( power == NULL || !power->hasPublicTimer() )
+			continue;
+
+		const ScienceType needed = sp->getRequiredScience();
+		if( needed != SCIENCE_INVALID && (owner == NULL || !owner->hasScience( needed )) )
+			continue;
+
+		const Real full = INT_TO_REAL( owner ? owner->getSpecialPowerReloadTime( power ) : power->getReloadTime() );
+		const UnsignedInt ready = sp->getReadyFrame();
+		if( full <= 0.0f || ready <= now )
+			continue;
+
+		const Real done = max( 0.0f, 1.0f - INT_TO_REAL( ready - now ) / full );
+		if( least.power == NULL || done < least.done )
+		{
+			least.power = power;
+			least.done = done;
+			least.framesLeft = ready - now;
+		}
+	}
+	return least;
 }
 
 // The badge's pieces (Tools/hud_production_badge.py, ReforgedProductionBadge.ini): a frame a side,
@@ -6350,6 +6413,14 @@ static void badgeFillColors( Color house, Color *fill, Color *top )
 												min( 255, blue + BADGE_FILL_TOP_LIFT ), 255 );
 }
 
+/// the queue strip's count face and size (W3DPushButton's COUNT_BADGE_DESIGN_POINTS), so the badge's x8 and
+/// the strip's x8 are one marking
+static GameFont *badgeCornerFont( void )
+{
+	return TheFontLibrary->getFont( AsciiString( "Arial" ),
+		max( BADGE_COUNT_LEAST_POINTS, REAL_TO_INT_FLOOR( BADGE_COUNT_DESIGN_POINTS * ControlBarHudScale() ) ), TRUE );
+}
+
 //-------------------------------------------------------------------------------------------------
 /** "x8" in the badge's corner, one string a count, made again when the interface's scale moves */
 //-------------------------------------------------------------------------------------------------
@@ -6373,10 +6444,7 @@ static DisplayString *badgeRunString( Int run )
 	if( strings[ run ] == NULL )
 	{
 		strings[ run ] = TheDisplayStringManager->newDisplayString();
-		// the queue strip's count face and size (W3DPushButton's COUNT_BADGE_DESIGN_POINTS), so the
-		// badge's x8 and the strip's x8 are one marking
-		strings[ run ]->setFont( TheFontLibrary->getFont( AsciiString( "Arial" ),
-			max( BADGE_COUNT_LEAST_POINTS, REAL_TO_INT_FLOOR( BADGE_COUNT_DESIGN_POINTS * ControlBarHudScale() ) ), TRUE ) );
+		strings[ run ]->setFont( badgeCornerFont() );
 		UnicodeString text;
 		text.format( u"x%d", run );
 		strings[ run ]->setText( text );
@@ -6385,94 +6453,118 @@ static DisplayString *badgeRunString( Int run )
 }
 
 //-------------------------------------------------------------------------------------------------
-/** The production badge: over a building that is building, the cameo of what it makes, how far
-	* along it is on a bar under it, and "x8" in its corner for eight of it queued in a row (the run the
-	* command bar's queue shows on its first button).  Yours, and everyone's for an observer, the same
-	* test the white production bar goes by; drawn with it, that bar stands down. */
+/** One badge: the picture in the side's frame, the bar under it filled as far as `done` (0 to 1), and
+	* `corner` in the picture's bottom right when there is one. `foot` is the middle of the health bar's
+	* top edge, or of where it would be. */
 //-------------------------------------------------------------------------------------------------
-static void drawProductionBadge( Drawable *draw, Object *obj, const IRegion2D *healthBarRegion )
+static void drawBadge( const ICoord2D &foot, const Player *owner, const Image *cameo, Real done, DisplayString *corner )
 {
-	if( !productionBadgeWanted() || !draw->hasProductionModule() || !showsOwnerDetail( obj ) )
-		return;
-	if( obj->getStatusBits().test( OBJECT_STATUS_UNDER_CONSTRUCTION ) || obj->getStatusBits().test( OBJECT_STATUS_SOLD ) )
-		return;
-	if( draw->getShroudForDraw() != OBJECTSHROUD_CLEAR )
-		return;
-
-	ProductionUpdateInterface *pu = obj->getProductionUpdateInterface();
-	const ProductionEntry *first = pu ? pu->firstProduction() : NULL;
-	if( first == NULL )
-		return;
-
-	const Bool unit = first->getProductionType() == PRODUCTION_UNIT;
-	const Image *cameo = unit ? first->getProductionObject()->getButtonImage() : first->getProductionUpgrade()->getButtonImage();
-	Int run = 1;
-	if( unit )
-		for( const ProductionEntry *next = pu->nextProduction( first );
-				 run < MOST_PER_QUEUE_CELL && next && next->getProductionType() == PRODUCTION_UNIT
-				 && next->getProductionObject() == first->getProductionObject();
-				 next = pu->nextProduction( next ) )
-			++run;
-
-	// stood on the health bar's top edge, or where it would be when no bar is drawn
-	ICoord2D screen;
-	if( healthBarRegion )
-	{
-		screen.x = ( healthBarRegion->lo.x + healthBarRegion->hi.x ) / 2;
-		screen.y = healthBarRegion->lo.y;
-	}
-	else
-	{
-		Coord3D pos;
-		obj->getHealthBoxPosition( pos );
-		if( !TheTacticalView->worldToScreen( &pos, &screen ) )
-			return;
-	}
-
-	const Image *frame = badgeFrame( obj->getControllingPlayer() );
+	const Image *frame = badgeFrame( owner );
 	if( frame == NULL )
 		return;
 
 	// texel to screen: the plate's middle over the building, its foot just over the health bar
 	const Real texel = TheUIScale() * BADGE_TEXELS_PER_UI_SCALE;
-	const Int left = screen.x - REAL_TO_INT( BADGE_PLATE_CENTRE * texel );
-	const Int top = screen.y - REAL_TO_INT( ( BADGE_FOOT + BADGE_ABOVE_BAR ) * texel );
+	const Int left = foot.x - REAL_TO_INT( BADGE_PLATE_CENTRE * texel );
+	const Int top = foot.y - REAL_TO_INT( ( BADGE_FOOT + BADGE_ABOVE_BAR ) * texel );
 	#define BADGE_X( texels ) ( left + REAL_TO_INT( ( texels ) * texel ) )
 	#define BADGE_Y( texels ) ( top + REAL_TO_INT( ( texels ) * texel ) )
 
+	const IRegion2D cameoCell = { { BADGE_X( BADGE_CAMEO.lo.x ), BADGE_Y( BADGE_CAMEO.lo.y ) },
+																{ BADGE_X( BADGE_CAMEO.hi.x ), BADGE_Y( BADGE_CAMEO.hi.y ) } };
 	TheDisplay->drawImage( frame, left, top, BADGE_X( BADGE_IMAGE_WIDTH ), BADGE_Y( BADGE_IMAGE_HEIGHT ) );
 	if( cameo )
-		TheDisplay->drawImage( cameo, BADGE_X( BADGE_CAMEO.lo.x ), BADGE_Y( BADGE_CAMEO.lo.y ),
-													 BADGE_X( BADGE_CAMEO.hi.x ), BADGE_Y( BADGE_CAMEO.hi.y ) );
+		TheDisplay->drawImage( cameo, cameoCell.lo.x, cameoCell.lo.y, cameoCell.hi.x, cameoCell.hi.y );
 
-	// the entry keeps counting past 100% while the finished unit waits for a free exit door
-	const Real done = min( 100.0f, max( 0.0f, first->getPercentComplete() ) ) * 0.01f;
 	const Int trackX = BADGE_X( BADGE_TRACK.lo.x );
 	const Int trackY = BADGE_Y( BADGE_TRACK.lo.y );
 	const Int fillW = REAL_TO_INT( ( BADGE_X( BADGE_TRACK.hi.x ) - trackX ) * done );
 	const Int trackH = BADGE_Y( BADGE_TRACK.hi.y ) - trackY;
 	const Int topRowH = max( 1, trackH / BADGE_TRACK.height() );
+	#undef BADGE_X
+	#undef BADGE_Y
 	Color fill, fillTop;
-	badgeFillColors( obj->getControllingPlayer()->getPlayerColor(), &fill, &fillTop );
+	badgeFillColors( owner->getPlayerColor(), &fill, &fillTop );
 	if( fillW > 0 )
 	{
 		TheDisplay->drawFillRect( trackX, trackY, fillW, topRowH, fillTop );
 		TheDisplay->drawFillRect( trackX, trackY + topRowH, fillW, trackH - topRowH, fill );
 	}
 
-	if( run > 1 )
-	{
-		IRegion2D cameoCell;
-		cameoCell.lo.x = BADGE_X( BADGE_CAMEO.lo.x );
-		cameoCell.lo.y = BADGE_Y( BADGE_CAMEO.lo.y );
-		cameoCell.hi.x = BADGE_X( BADGE_CAMEO.hi.x );
-		cameoCell.hi.y = BADGE_Y( BADGE_CAMEO.hi.y );
-		HudReadout_draw( badgeRunString( run ), cameoCell, HUD_READOUT_BOTTOM_RIGHT, GameMakeColor( 255, 255, 255, 255 ) );
-	}
-	#undef BADGE_X
-	#undef BADGE_Y
+	if( corner )
+		HudReadout_draw( corner, cameoCell, HUD_READOUT_BOTTOM_RIGHT, GameMakeColor( 255, 255, 255, 255 ) );
+}
 
-}  // end drawProductionBadge
+//-------------------------------------------------------------------------------------------------
+/** The badges over a building: what it makes, with "x8" for eight of it queued in a row (the run the
+	* command bar's queue shows on its first button), and the power it charges, with the seconds left. A
+	* building that does both, a nuclear silo with an upgrade in it, wears them side by side.  Yours, and
+	* everyone's for an observer, the same test the white bars go by. */
+//-------------------------------------------------------------------------------------------------
+static void drawBusyBadges( Drawable *draw, Object *obj, const IRegion2D *healthBarRegion, Bool hasPowerModule, DisplayString *&chargeCountdown )
+{
+	if( busyMarking() != BUSY_MARKING_BADGE )
+		return;
+
+	const Bool shown = ( draw->hasProductionModule() || hasPowerModule ) && showsOwnerDetail( obj ) && draw->getShroudForDraw() == OBJECTSHROUD_CLEAR;
+	const Bool making = shown && !obj->getStatusBits().test( OBJECT_STATUS_UNDER_CONSTRUCTION ) && !obj->getStatusBits().test( OBJECT_STATUS_SOLD );
+	ProductionUpdateInterface *pu = making && draw->hasProductionModule() ? obj->getProductionUpdateInterface() : NULL;
+	const ProductionEntry *first = pu ? pu->firstProduction() : NULL;
+	const ChargingPower nothing = { NULL, 0.0f, 0 };
+	const ChargingPower charging = shown && hasPowerModule ? leastChargedPower( obj ) : nothing;
+	if( charging.power == NULL )
+		freeOwnCountdown( chargeCountdown );
+	if( first == NULL && charging.power == NULL )
+		return;
+
+	// stood on the health bar's top edge, or where it would be when no bar is drawn
+	ICoord2D foot;
+	if( healthBarRegion )
+	{
+		foot.x = ( healthBarRegion->lo.x + healthBarRegion->hi.x ) / 2;
+		foot.y = healthBarRegion->lo.y;
+	}
+	else
+	{
+		Coord3D pos;
+		obj->getHealthBoxPosition( pos );
+		if( !TheTacticalView->worldToScreen( &pos, &foot ) )
+			return;
+	}
+
+	const Player *owner = obj->getControllingPlayer();
+	const Int aside = first && charging.power ? REAL_TO_INT( BADGE_IMAGE_WIDTH * TheUIScale() * BADGE_TEXELS_PER_UI_SCALE ) / 2 : 0;
+	if( first )
+	{
+		const Bool unit = first->getProductionType() == PRODUCTION_UNIT;
+		Int run = 1;
+		if( unit )
+			for( const ProductionEntry *next = pu->nextProduction( first );
+					 run < MOST_PER_QUEUE_CELL && next && next->getProductionType() == PRODUCTION_UNIT
+					 && next->getProductionObject() == first->getProductionObject();
+					 next = pu->nextProduction( next ) )
+				++run;
+
+		// the entry keeps counting past 100% while the finished unit waits for a free exit door
+		const Real done = min( 100.0f, max( 0.0f, first->getPercentComplete() ) ) * 0.01f;
+		const ICoord2D productionFoot = { foot.x - aside, foot.y };
+		drawBadge( productionFoot, owner, unit ? first->getProductionObject()->getButtonImage() : first->getProductionUpgrade()->getButtonImage(),
+							 done, run > 1 ? badgeRunString( run ) : NULL );
+	}
+
+	if( charging.power )
+	{
+		if( chargeCountdown == NULL )
+			chargeCountdown = TheDisplayStringManager->newDisplayString();
+		UnicodeString seconds;
+		seconds.format( u"%ds", ControlBar_secondsFromFrames( INT_TO_REAL( charging.framesLeft ) ) );
+		chargeCountdown->setFont( badgeCornerFont() );
+		chargeCountdown->setText( seconds );
+		const ICoord2D chargeFoot = { foot.x + aside, foot.y };
+		drawBadge( chargeFoot, owner, superweaponCameo( charging.power ), charging.done, chargeCountdown );
+	}
+
+}  // end drawBusyBadges
 
 //-------------------------------------------------------------------------------------------------
 /** Draw caption */
@@ -7038,8 +7130,9 @@ void Drawable::drawHealthBar(const IRegion2D* healthBarRegion)
 		// bars stack upwards from just above the health bar, each clearing what is drawn over the one below it
 		Int stackY = healthBarRegion->lo.y - 3;
 
-		// own producers show a white production-progress bar above the health bar, or the badge does
-		ProductionUpdateInterface *pu = hasIconModule( ICON_MODULE_PRODUCTION ) && showsOwnerDetail( obj ) && !productionBadgeWanted()
+		// own producers show a white production-progress bar above the health bar where no badge does
+		const BusyMarking marking = busyMarking();
+		ProductionUpdateInterface *pu = hasIconModule( ICON_MODULE_PRODUCTION ) && showsOwnerDetail( obj ) && marking == BUSY_MARKING_BAR
 			? obj->getProductionUpdateInterface() : NULL;
 		const ProductionEntry *pe = pu ? pu->firstProduction() : NULL;
 		if( pe )
@@ -7106,79 +7199,29 @@ void Drawable::drawHealthBar(const IRegion2D* healthBarRegion)
 		}
 
 		//
-		// A superweapon charging gets the same white bar the production queue uses - stacked above
-		// it rather than on top of it,
-		// which is what a Chinese nuclear silo researching an upgrade while its missile charges used
-		// to draw: two bars and two countdowns in the same row of pixels. Only powers that carry a public timer count -
-		// that is the flag the superweapon list in the corner goes by.
+		// A superweapon charging gets the same white bar the production queue uses, stacked above it: a
+		// Chinese nuclear silo researching an upgrade while its missile charges used to draw two bars and
+		// two countdowns in the same row of pixels.
 		//
-		// A power only counts while it is really counting down towards something the player can
-		// fire. Every command centre carries one public-timer power from the first frame of the
-		// game (crate drop, napalm strike, black market nuke), all of them locked behind a general's
-		// promotion nobody has bought yet and all of them charging away regardless - so the main
-		// base wore a permanent bar that stood for nothing. A power whose science the player does
-		// not own is skipped, and so is one that has finished charging: a full bar that never
-		// empties is the same clutter in a different colour.
-		//
-		if( hasIconModule( ICON_MODULE_SPECIAL_POWER ) && showsOwnerDetail( obj ) &&
-				!obj->getStatusBits().test( OBJECT_STATUS_UNDER_CONSTRUCTION ) &&
-				!obj->getStatusBits().test( OBJECT_STATUS_SOLD ) )
+		const ChargingPower nothing = { NULL, 0.0f, 0 };
+		const ChargingPower charging = marking == BUSY_MARKING_BAR && hasIconModule( ICON_MODULE_SPECIAL_POWER ) && showsOwnerDetail( obj )
+			? leastChargedPower( obj ) : nothing;
+		if( charging.power )
 		{
-			const UnsignedInt now = TheGameLogic->getFrame();
-			Real chargePct = -1.0f;
-			UnsignedInt chargeFramesLeft = 0;		// for the seconds written over the bar
+			const Int chargeY = stackY - (Int)healthBoxHeight;
+			TheDisplay->drawFillRect( boxX, chargeY, boxW, boxH, GameMakeColor( 0, 0, 0, 235 ) );
+			TheDisplay->drawFillRect( boxX + 1, chargeY + 1, innerW, innerH, GameMakeColor( 28, 28, 32, 225 ) );
+			TheDisplay->drawFillRect( boxX + 1, chargeY + 1,
+																(Int)(innerW * charging.done), innerH,
+																GameMakeColor( 255, 255, 255, 255 ) );
 
-			const Player *owner = obj->getControllingPlayer();
-
-			for( BehaviorModule** m = obj->getBehaviorModules(); *m; ++m )
-			{
-				SpecialPowerModuleInterface* sp = (*m)->getSpecialPower();
-				if( sp == NULL || sp->isReady() )
-					continue;
-				const SpecialPowerTemplate *tmpl = sp->getSpecialPowerTemplate();
-				if( tmpl == NULL || !tmpl->hasPublicTimer() )
-					continue;
-
-				ScienceType needed = sp->getRequiredScience();
-				if( needed != SCIENCE_INVALID && (owner == NULL || !owner->hasScience( needed )) )
-					continue;
-
-				Real full = INT_TO_REAL( owner ? owner->getSpecialPowerReloadTime( tmpl ) : tmpl->getReloadTime() );
-				if( full <= 0.0f )
-					continue;
-
-				UnsignedInt ready = sp->getReadyFrame();
-				if( ready <= now )
-					continue;
-				Real pct = 100.0f * (1.0f - INT_TO_REAL( ready - now ) / full);
-				if( pct < 0.0f ) pct = 0.0f;
-				if( pct > 100.0f ) pct = 100.0f;
-				if( chargePct < 0.0f || pct < chargePct )
-				{
-					chargePct = pct;
-					chargeFramesLeft = ready - now;
-				}
-			}
-
-			if( chargePct >= 0.0f )
-			{
-				Int chargeY = stackY - (Int)healthBoxHeight;
-				TheDisplay->drawFillRect( boxX, chargeY, boxW, boxH, GameMakeColor( 0, 0, 0, 235 ) );
-				TheDisplay->drawFillRect( boxX + 1, chargeY + 1, innerW, innerH, GameMakeColor( 28, 28, 32, 225 ) );
-				TheDisplay->drawFillRect( boxX + 1, chargeY + 1,
-																	(Int)(innerW * chargePct * 0.01f), innerH,
-																	GameMakeColor( 255, 255, 255, 255 ) );
-
-				// ... and how long that is, the same way a production bar says it
-				drawOwnCountdown( m_chargeTimeDisplayString,
-													ControlBar_secondsFromFrames( INT_TO_REAL( chargeFramesLeft ) ),
-													boxX, chargeY );
-				stackY = chargeY - 18;
-			}
-			else
-				freeOwnCountdown( m_chargeTimeDisplayString );
+			// ... and how long that is, the same way a production bar says it
+			drawOwnCountdown( m_chargeTimeDisplayString,
+												ControlBar_secondsFromFrames( INT_TO_REAL( charging.framesLeft ) ),
+												boxX, chargeY );
+			stackY = chargeY - 18;
 		}
-		else
+		else if( marking != BUSY_MARKING_BADGE )
 			freeOwnCountdown( m_chargeTimeDisplayString );
 
 		// Single-selection overlay attached directly above the unit (moves smoothly with it):

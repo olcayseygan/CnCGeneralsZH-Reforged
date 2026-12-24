@@ -20302,6 +20302,10 @@ GUI:ProductionBadge1
 END
 
 GUI:ProductionBadge2
+"Schmaler Balken"
+END
+
+GUI:ProductionBadge3
 "Aus"
 END
 

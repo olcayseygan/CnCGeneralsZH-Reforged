@@ -510,9 +510,16 @@ void LobbyAddPresetRows( GameWindow *listBox, Int humans );
 Bool LobbyApplyPreset( GameInfo *game, const LobbyPreset &preset );
 /// every seat without a player that is not closed takes the pick (SlotApplyPick, or LOBBY_PRESET_MIXED) and keeps its team
 void LobbyFillSeats( GameInfo *game, Int pick );
-/// the ways a room of that many seats divides, the evenest first and everyone alone last: those presets' teams, a
-/// shape once, and for a room under eight its own
+/// the ways a room of that many seats divides, the evenest first and everyone alone last: two teams, equal teams, one
+/// against all the others and the presets' of that size, a shape once
 std::vector<LobbyPreset> RoomShapes( Int seats );
+/// the seats that are not closed, and the players in them
+Int RoomSeatCount( const GameInfo *game );
+Int RoomHumanCount( const GameInfo *game );
+/// the room at that many seats, or at its players where they are more; nobody in it moves or changes.  A new seat takes
+/// the pick (SlotApplyPick, or LOBBY_PRESET_MIXED) in the smallest team, in none where there are no teams.  What closes
+/// is an empty seat before a computer's, from the largest team
+void RoomSetSeats( GameInfo *game, Int count, Int filling );
 /// the seat onto a team.  An empty seat there takes the team it came from, so a room's teams keep their sizes
 void RoomSeatToTeam( GameInfo *game, Int seat, Int team );
 /// The room's map at its own shape in the right column: a wide map 542 wide and at most 278 tall

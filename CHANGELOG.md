@@ -62,6 +62,8 @@ Everyone in the room stands in one list under their team, with their army, ping 
 
 The host's map and rules open the same way, to the left of the bar, and guests can open them too to read what they are about to play. The map page shows the starts of the map and lets you click your own, and it has a search. The rules page has four sets to pick with one click: Standard, Pro, 10 minutes of peace and 50K chaos. On the players page the host says how many play and in what teams, and what fills the seats nobody took, which saves clicking through thirty of them.
 
+How many is a slider that stops at every number from 2 to 32, so three of you can have a room with three seats. The map list holds every map with its number of players on the corner. Pick one smaller than your room and seats close until it fits, the empty ones first; a map with fewer starts than there are people in the room is left out.
+
 The room's talk is in the chat line at the foot with the party and General beside it.
 
 A room that filled fast could desync on its very first frame. Every change in a room goes from the host to everybody in it, and the server counted each of those as chat, two a second. When four people came in and picked their teams within a few seconds, the last changes were thrown away and each player loaded a slightly different match. They no longer count as chat, and a host whose change is turned down sends it again.
@@ -252,7 +254,11 @@ Chat taunts, the way Age of Empires players know them. Type a number from 1 to 5
 
 ## See what every factory is making without clicking it
 
-Every building of yours that is making something now wears a framed picture of it overhead, with a bar under it that fills as it builds and "x8" in the picture's corner when eight of it are queued in a row. A glance over the base says which War Factory is turning out tanks, which Barracks went quiet and how long the Airfield's next jet has left, without selecting each one. Watching a match, you see it over every player's buildings. Enemies never see yours. It is on in the Reforged game and off with Classic Graphics or the Classic layout, and Options > Interface has it as Factory Badge: Reforged, Always or Off. Where it shows, it takes the place of the thin white bar and the row of squares that used to stand over the health bar.
+Every building of yours that is making something now wears a framed picture of it overhead, with a bar under it that fills as it builds and "x8" in the picture's corner when eight of it are queued in a row. A glance over the base says which War Factory is turning out tanks, which Barracks went quiet and how long the Airfield's next jet has left, without selecting each one. Watching a match, you see it over every player's buildings. Enemies never see yours. Where it shows, it takes the place of the thin white bar and the row of squares that used to stand over the health bar.
+
+A charging superweapon wears the same frame. The nuclear missile's own picture stands over the silo with the bar filling under it and the seconds left in its corner, where a white bar with a black "30s" label used to be. A silo that is also researching an upgrade shows the two side by side.
+
+Options > Interface has all of it as Factory Badge. Reforged shows the pictures unless Classic Graphics or the Classic layout is on, Always shows them there too, Thin Bar brings the white bars back, and Off clears both from your buildings.
 
 ## A hundred units in one factory's queue, shown in runs
 

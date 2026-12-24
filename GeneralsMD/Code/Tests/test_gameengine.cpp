@@ -9850,8 +9850,11 @@ TEST(terrainlogic_finds_a_waypoint_by_name_and_by_id)
 	CHECK( tl.getWaypointByID( 1 ) == NULL );
 }
 
-/* A team on an approach takes lanes and flow routes, the crowd's way; on any other path it drives the line
-   the map's maker drew.  EA's skirmish scripts send their waves up Center, Flank and Backdoor alone. */
+extern Bool AIUpdate_isDrawnPath( AIStateType state, const Waypoint *way );
+
+/* A team on an approach takes lanes and flow routes, the crowd's way; on any other path, and on its way to the
+   one waypoint a script names, it drives as the map's maker meant.  EA's skirmish scripts send their waves up
+   Center, Flank and Backdoor alone, and to an approach's start with a plain move that carries no waypoint. */
 TEST(only_a_skirmish_approach_is_not_a_path_a_map_maker_drew)
 {
 	CHECK( isSkirmishApproachLabel( "Center1" ) );
@@ -9870,6 +9873,12 @@ TEST(only_a_skirmish_approach_is_not_a_path_a_map_maker_drew)
 	Waypoint *drawn = newInstance(Waypoint)( (WaypointID)2, "Convoy", &origin, "ConvoyPath", "", "", FALSE );
 	CHECK( shared->isOnSkirmishApproach() );
 	CHECK( !drawn->isOnSkirmishApproach() );
+	CHECK( !AIUpdate_isDrawnPath( AI_FOLLOW_WAYPOINT_PATH_AS_TEAM, shared ) );
+	CHECK( AIUpdate_isDrawnPath( AI_FOLLOW_WAYPOINT_PATH_AS_TEAM, drawn ) );
+	CHECK( AIUpdate_isDrawnPath( AI_MOVE_TO, shared ) );
+	CHECK( AIUpdate_isDrawnPath( AI_FOLLOW_PATH, drawn ) );
+	CHECK( !AIUpdate_isDrawnPath( AI_MOVE_TO, NULL ) );
+	CHECK( !AIUpdate_isDrawnPath( AI_IDLE, drawn ) );
 	shared->deleteInstance();
 	drawn->deleteInstance();
 }

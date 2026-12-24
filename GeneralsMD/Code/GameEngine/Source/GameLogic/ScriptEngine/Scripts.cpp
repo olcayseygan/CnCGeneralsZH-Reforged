@@ -272,11 +272,11 @@ void ScriptList::xfer( Xfer *xfer )
 
 	}  // end if
 
-	// all script data here
-	for( script = getScript(); script; script = script->getNext() )	{
+	// all script data here.  A save that holds none is asked for none: the count used to be looked at
+	// after the first read, so a list of 0 beside a map's 26 ran on through the rest of the file
+	for( script = getScript(); script && scriptCount > 0; script = script->getNext() )	{
 		xfer->xferSnapshot( script );
 		scriptCount--;
-		if (scriptCount==0) break;
 	}
 	if (scriptCount>0) {
 		DEBUG_CRASH(("Stripping out extra scripts - Bad..."));
@@ -302,10 +302,9 @@ void ScriptList::xfer( Xfer *xfer )
 	}  // end if
 
 	// all script group data
-	for( scriptGroup = getScriptGroup(); scriptGroup; scriptGroup = scriptGroup->getNext() ) {
+	for( scriptGroup = getScriptGroup(); scriptGroup && scriptGroupCount > 0; scriptGroup = scriptGroup->getNext() ) {
 		xfer->xferSnapshot( scriptGroup );
 		scriptGroupCount--;
-		if (scriptGroupCount==0) break;
 	}
 	if (scriptGroupCount>0) {
 		DEBUG_CRASH(("Stripping out extra groups. - Bad..."));
@@ -719,10 +718,9 @@ void ScriptGroup::xfer( Xfer *xfer )
 	}  // end if
 
 	// xfer script data
-	for( script = getScript(); script; script = script->getNext() )	{
+	for( script = getScript(); script && scriptCount > 0; script = script->getNext() )	{
 		xfer->xferSnapshot( script );
 		scriptCount--;
-		if (scriptCount==0) break;
 	}
 	if (scriptCount>0) {
 		DEBUG_CRASH(("Stripping out extra scripts - Bad..."));

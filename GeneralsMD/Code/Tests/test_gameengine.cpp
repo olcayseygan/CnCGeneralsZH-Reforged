@@ -35759,6 +35759,63 @@ TEST(statemachine_loads_a_save_from_before_a_state_was_added)
 	remove(path);
 }
 
+static ScriptList *newOneScriptList(Bool hasGroup, Bool hasScripts)
+{
+	ScriptList *list = newInstance(ScriptList);
+	if (hasScripts)
+		list->addScript(newInstance(Script), 0);
+	if (hasGroup)
+	{
+		ScriptGroup *group = newInstance(ScriptGroup);
+		if (hasScripts)
+			group->addScript(newInstance(Script), 0);
+		list->addGroup(group, 0);
+	}
+	return list;
+}
+
+/* A game without MultiplayerScripts.scb saves the first side with no scripts, and one that has the
+   file loads it beside 26: the load has to leave those as the map made them and stop where the saved
+   list does. */
+TEST(scriptlist_loads_a_save_that_holds_no_scripts)
+{
+	CHECK(bootOnce());
+	const char *path = "test_scriptlist_empty_save_tmp.bin";
+	const Int AFTER_THE_LIST = 0x5A5A1234;
+	for (Int isGroupSaved = 0; isGroupSaved <= 1; ++isGroupSaved)
+	{
+		ScriptList *saved = newOneScriptList(isGroupSaved, FALSE);
+		Int marker = AFTER_THE_LIST;
+		XferSave save;
+		save.open(AsciiString(path));
+		save.xferSnapshot(saved);
+		save.xferInt(&marker);
+		save.close();
+
+		ScriptList *loaded = newOneScriptList(TRUE, TRUE);
+		loaded->getScript()->setActive(TRUE);
+		marker = 0;
+		XferLoad load;
+		load.setOptions(XO_NO_POST_PROCESSING);
+		load.open(AsciiString(path));
+		Bool isRefused = FALSE;
+		try
+		{
+			load.xferSnapshot(loaded);
+			load.xferInt(&marker);
+		}
+		catch (...) { isRefused = TRUE; }
+		load.close();
+
+		CHECK(!isRefused);
+		CHECK_EQ(marker, AFTER_THE_LIST);
+		CHECK(loaded->getScript()->isActive());
+		saved->deleteInstance();
+		loaded->deleteInstance();
+	}
+	remove(path);
+}
+
 #include "GameClient/LoadScreen.h"
 
 class BriefingVoiceTestAudio : public NullAudioManager

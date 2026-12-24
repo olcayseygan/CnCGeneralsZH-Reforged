@@ -263,6 +263,7 @@ struct OnlineSession
 	std::map<long long, std::string> units;		///< account id -> the unit he stands as in the match at hand, only who has one: OnlineUnitOfSeat
 	std::string matchId;		///< the last game.start or qm.matched
 	std::string reportedMatch;
+	std::string agentMatch;	///< the match the console's agent was connected in (OnlineAgent_announce): its report says so
 	std::string replayedMatch;	///< the match whose replay last went up, or was given up (OnlineSendReplay)
 	std::string quickMatch;	///< qm.matched's id until a recording claims it (OnlineClaimQuickMatch) or it is dropped
 	std::string recordingMatch;	///< what the last recording claimed: its replay goes up when the recording closes

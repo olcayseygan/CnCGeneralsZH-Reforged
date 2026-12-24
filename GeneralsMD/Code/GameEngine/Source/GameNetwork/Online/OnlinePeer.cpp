@@ -295,6 +295,7 @@ void OnlineSession::beginTest( std::vector<OnlineMessage> *lines )
 	matchId.clear();
 	relayTicketFresh = FALSE;
 	reportedMatch.clear();
+	agentMatch.clear();
 	replayedMatch.clear();
 	quickMatch.clear();
 	recordingMatch.clear();

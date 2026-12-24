@@ -36,6 +36,7 @@
 #include "GameNetwork/GUIUtil.h"
 #include "GameNetwork/Online/OnlineControl.h"
 #include "GameNetwork/Online/OnlineQueues.h"
+#include "GameNetwork/Online/OnlineSession.h"
 
 #include <deque>
 
@@ -114,6 +115,8 @@ void OnlineAgent_announce( void )
 
 	if (isMatchUp())
 	{
+		OnlineSession &session = OnlineSession::get();
+		session.agentMatch = session.matchId;
 		if (!s_isMatchTold && !TheGameLogic->isLoadingMap() && TheGameLogic->isInMultiplayerGame() && IsInGameChatAvailable())
 		{
 			s_isMatchTold = TRUE;

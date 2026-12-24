@@ -438,7 +438,7 @@ Computer replays recorded before this change no longer play back.
 
 The player across from you in a custom room can be an AI, and not the one that ships with the game. A site admin types `agent on` in the console and hands their seat to Claude, which reads the battlefield as text and answers with orders. It sees through that seat's fog, pays for what it builds and waits for the factory like anyone else.
 
-You are always told. "Claude (AI) is playing this seat." appears in the room's chat when you sit down and again when the match starts. It is for classic custom games alone: Quick Match, Play vs AI and the other modes refuse it, so no rating is ever won or lost to it. For now only site admins can open a seat this way.
+You are always told. "Claude (AI) is playing this seat." appears in the room's chat when you sit down and again when the match starts. It is for classic custom games alone: Quick Match, Play vs AI and the other modes refuse it, so no rating is ever won or lost to it. Nobody at that table earns XP for the match either. For now only site admins can open a seat this way.
 
 ## Every room lists all 32 seats, and Presets come to LAN and online rooms
 

@@ -190,6 +190,8 @@ Bool OnlineSendReport( const OnlineReport &report )
 	m.setInts( "discon", discon ).setStrings( "side", side );
 	m.setInts( "blind", blind ).setInts( "crcOdd", crcOdd );
 	m.setObject( "stats", OnlineFiguresMessage( report.figures ) );
+	if (s.agentMatch == s.matchId)
+		m.setInt( "agent", 1 );		// the server pays nobody XP for a match an AI played in
 	// the map's folder and file, as the AI maps are named: a generated map lives under the user folder, whose
 	// path names the player's account on this machine and stays here.  A name toLine would refuse is left
 	// out, not the whole report with it.

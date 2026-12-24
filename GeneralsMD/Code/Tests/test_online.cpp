@@ -2230,10 +2230,16 @@ TEST(online_adapter_report_goes_once_a_match)
 		CHECK( m.getObject( "stats", stats ) && stats.size() == 7 && stats.getInt( "unitsKilled" ) == 31 );
 	}
 
-	// the next match reports again
+	// the next match reports again, and says that an AI played this seat
 	rig.feed( "{\"t\":\"game.start\",\"match\":\"m2\",\"ids\":[7,9],\"nicks\":[\"Tank\",\"Kim\"],\"vips\":[1,2]}" );
+	OnlineSession::get().agentMatch = "m2";
 	CHECK( OnlineSendReport( report ) );
 	CHECK_EQ( rig.sent.size(), (size_t)2 );
+	if (rig.sent.size() == 2)
+	{
+		CHECK( !rig.sent[0].has( "agent" ) );
+		CHECK_EQ( rig.sent[1].getInt( "agent" ), 1 );
+	}
 }
 
 /* Tank in the lobby's chat room, then hosting game 1 (the server keeps him in the chat room too). */

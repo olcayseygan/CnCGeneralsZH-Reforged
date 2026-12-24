@@ -238,7 +238,13 @@ char const * GameFileClass::Set_Name( char const *filename )
 		m_fileExists = TheFileSystem->doesFileExist( m_filePath );
 	}
 
-
+	// a mod ships its button sheets in English alone, and a game in another language has to show them too
+	if( m_fileExists == FALSE && isImageFileType(fileType) )
+	{
+		strlcpy( m_filePath, "Data/English/Art/Textures/", ARRAY_SIZE(m_filePath) );
+		strlcat( m_filePath, filename, ARRAY_SIZE(m_filePath) );
+		m_fileExists = TheFileSystem->doesFileExist( m_filePath );
+	}
 
 	// maintain legacy compatibility directories for now
 	#ifdef MAINTAIN_LEGACY_FILES

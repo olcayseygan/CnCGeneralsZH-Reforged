@@ -632,5 +632,8 @@ private:
 	W3DRagdoll::SavedPose*				m_ragdollSaved;			///< a loaded save's body, put on the ragdoll that is made for it, or NULL
 };
 
+/// the skin this machine sees on draw's object when it shows this model, 0 for none; the debris asks too
+Int ownerSkin( const Drawable *draw, const AsciiString &modelName );
+
 #endif // __W3DModelDraw_H_
 

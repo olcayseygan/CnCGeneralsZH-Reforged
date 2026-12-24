@@ -1856,7 +1856,7 @@ const ModelConditionInfo* W3DModelDrawModuleData::findBestInfo(const ModelCondit
 	unit's apparent owner's (TankSkin_seenPlayerIndex).  Inside the render's overlap window the object
 	may be changing or going away beside it, so the player comes from the copy taken at the sync point. */
 //-------------------------------------------------------------------------------------------------
-static Int ownerSkin( const Drawable *draw, const AsciiString &modelName )
+Int ownerSkin( const Drawable *draw, const AsciiString &modelName )
 {
 	if (TheGameInfo == NULL)
 		return 0;		// a mission: nobody wears a skin, so no owner to look up

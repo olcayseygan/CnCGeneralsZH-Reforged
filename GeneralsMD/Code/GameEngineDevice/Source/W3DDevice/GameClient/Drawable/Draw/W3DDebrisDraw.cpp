@@ -44,6 +44,7 @@
 #include "WW3D2/hlod.h"
 #include "WW3D2/rendobj.h"
 #include "W3DDevice/GameClient/Module/W3DDebrisDraw.h"
+#include "W3DDevice/GameClient/Module/W3DModelDraw.h"
 #include "W3DDevice/GameClient/W3DAssetManager.h"
 #include "W3DDevice/GameClient/W3DDisplay.h"
 #include "W3DDevice/GameClient/W3DScene.h"
@@ -108,7 +109,9 @@ void W3DDebrisDraw::setModelName(AsciiString name, Color color, ShadowType t)
 		Int hexColor = 0;
 		if (color != 0)
 			hexColor = color | 0xFF000000;
-		m_renderObject = W3DDisplay::m_assetManager->Create_Render_Obj(name.str(), getDrawable()->getScale(), hexColor);
+		// a piece of a skinned unit flies in its paint
+		m_renderObject = W3DDisplay::m_assetManager->Create_Render_Obj(name.str(), getDrawable()->getScale(), hexColor,
+			NULL, NULL, ownerSkin(getDrawable(), name));
 		DEBUG_ASSERTCRASH(m_renderObject, ("Debris model %s not found!\n",name.str()));
 		if (m_renderObject)
 		{

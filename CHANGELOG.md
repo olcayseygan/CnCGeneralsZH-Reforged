@@ -110,6 +110,46 @@ Android goes on through the ports. There are already people building them, and t
 
 5.1.0 was the last release of my Android app, and no update for it will come. Its touch screens, the Touch Layout and Map Drag Speed options and the launcher's Send to phone are gone with it. Windows, macOS and Linux lose nothing by this.
 
+## Powers, buildings and units rebalanced
+
+Some general's powers came back so fast that they set the pace of a match, and the ones that hurt nobody took so long that they were skipped. Carpet Bomb and Sneak Attack now reload in 210 seconds where they took 150, China's carpet bomb too, and the Nuke General's takes 210 where it took 180. Artillery Barrage is down from 300 to 240 seconds and EMP Pulse from 360 to 240. Leaflet Drop reloads in 180 seconds where it took 300. GPS Scrambler takes 180 instead of 240, and the Stealth General's 150 instead of 180.
+
+Superweapons stood through too much. A Particle Cannon, a nuclear missile silo and a Scud Storm now have 3,000 health where they had 4,000, so a raid or a few guns can take one down. Buildings that fell to almost anything are sturdier: a Cold Fusion Reactor has 1,100 health (was 800), a Fire Base 1,400 (was 1,000), a Supply Drop Zone 1,600 (was 1,000), a Strategy Center 2,200 (was 1,500), a Propaganda Center 1,800 (was 1,000) and a Black Market 1,200 (was 1,000).
+
+On the ground the GLA's Scorpion goes from 370 to 455 health. The Crusader of the USA and the Superweapon General goes from 480 to 420, and the Red Guard of China, the Tank General and the Nuke General from 120 to 95. A Quad Cannon costs $750 where it cost $800 ($800 for $850 with the Toxin and Demolition Generals). The Dragon Tank is down from 400 health to 305, still above EA's 280, and the Toxin General's Rebel costs $250 where he cost $200.
+
+The GLA pulled ahead late in a match on money that needs no power plant. A Black Market pays $14 every two seconds where it paid $20, and Cash Bounty's second and third ranks pay 8% and 12% where they paid 10% and 20%.
+
+The neutral buildings are worth a fight now. A Hospital heals your infantry at 4 health a second instead of 2, and a Reinforcement Pad has 1,800 health, up from 1,000.
+
+Replays recorded before these changes no longer play back.
+
+## Ranks 6 to 10 give more
+
+Many of the talents bought a little health for one unit and were never worth the pick. Most of those now do a second thing: the unit leaves the factory with a rank, repairs itself after 10 seconds without being hit, or shares the bonus with another unit.
+
+China's Cheaper Infantry takes 25% off infantry instead of 20% and 10% off vehicles. Battlemaster Armour covers Overlords as well, with 275 more health, and Gattling Armour covers Dragon Tanks, with 90 more and self repair for both. Inferno Drive now helps Nuke Cannons too (72 more health) and both leave the factory as veterans. Veteran Overlords are built Elite.
+
+The Tank General's Dragon and Gattling Tanks leave the factory as veterans on top of the health (a Dragon gets 100), and his Battlemasters are built Elite. The Infantry General's Minigunners gain 30 health beside their speed, his Tank Hunters leave the Barracks Elite, and Crawler Plating gives the Helix 90 health. The Nuke General's Nuke Cannon talent adds 80 health to Nuclear Battlemasters, the MiG talent covers the Helix and lets both repair themselves, and Nuclear Battlemasters join the Overlord's repairs.
+
+The USA's Battle Drills takes 15% off infantry and buildings and doubles experience, where it gave half as much again. Body Armour and Reinforced Airframes add rank and repairs, with Stealth Fighters joining the latter. The Superweapon General's Aurora Alphas, Humvees, Avengers and Tomahawks leave as veterans, and his Repair Crews mend Aurora Alphas and Humvees too. His Cheaper Superweapons takes 15% off a Particle Cannon where it took 25%. The Laser General's Avenger talent now covers Humvees and makes both veterans, his Laser Tanks repair themselves and can be built Elite. The Air Force General's Stealth Comanches and Combat Chinooks leave the Airfield as veterans, Auroras gain health beside the King Raptor, and his last talent builds King Raptors and Stealth Comanches Elite.
+
+GLA's Light Feet takes 15% off vehicles and infantry on top of the faster legs. Technicals gain 45 health and Rocket Buggies 35 beside their speed, Rebels join the RPG Troopers as tougher veterans, Scorpions and Marauders repair themselves, and both leave the Arms Dealer Elite. The Toxin General's Marauder talent covers Scorpions (110 health, veterans), his Scud Launchers leave as veterans and his Marauders join the Toxin Tractors as Elite. The Demolition General's Technicals and Combat Cycles start as veterans, so do his Terrorists with 40 more health, Quad Cannons join the Rocket Buggies with 80 more, and Scud Launchers and Rocket Buggies are built Elite. The Stealth General's Jarmen Kell talent covers Hijackers and Rebels, his Technicals and Buggies start as veterans, Quad Cannons share the Bomb Truck's extra health, and Wider Scrambler also builds Quad Cannons and Rocket Buggies Elite.
+
+## Reported on Discord and GitHub
+
+General Leang can be picked in a skirmish against the computer. He stays out of online and LAN rooms.
+
+The original Generals campaigns had become harder than EA made them, the fourth USA mission to the point of being unwinnable, because our armour changes reached them. Armour piercing fire in those campaigns does what EA's did again.
+
+On the Hotkeys page, a new key such as A or an arrow was swallowed by the list, and it is taken now. A build tooltip could open behind another window and draws on top. A Generals Challenge started from the online menus can go on to its next mission.
+
+A Humvee destroyed on the field no longer turns back into a new one as it dies. A Toxin General's Tunnel Network on a cliff now sprays down at whatever stands below, where its stream ran out in the air.
+
+Units on attack move no longer stop to shoot an Oil Derrick that will never come back. You can still order it destroyed. Capturing a stealthed GLA building no longer breaks off because the building hid again.
+
+In a co-op campaign the game waits for the opening camera to finish before handing you control, so the transports have landed. Day and night changes stutter less on Mac, Linux and Direct3D 9, and the Mac download runs on Intel Macs again.
+
 ## Give orders into the fog
 
 You can order at a building the fog has taken back. Click the darkened picture you still see of an enemy's power plant and your tanks set out to destroy it, or your Ranger to capture it. A supply pile works the same: the Chinook flies there and starts loading. Such a click used to send them to the spot and no further.

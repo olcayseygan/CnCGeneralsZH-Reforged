@@ -1003,6 +1003,8 @@ Bool onlineRoomCommand( const AsciiString &verb, const AsciiString &words, Unico
 		onlineRoomLeave();
 		return TRUE;
 	}
+	if (s_startHeld && verb != "start")
+		return refuse( why, u"the match is starting" );		// the server has closed the room: the guests would not hear of a change
 	if (verb == "ready")
 	{
 		if (hosting())

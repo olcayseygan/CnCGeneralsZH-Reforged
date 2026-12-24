@@ -1137,8 +1137,9 @@ const OptionDef TheOptionCatalog[] =
 		get_m_classicTargetMarkers, set_m_classicTargetMarkers },
 
 	// The badge over a building that is building: the cameo of what it makes, how far along, and "x8"
-	// for eight of it in a row (Drawable::drawProductionBadge).  0 Reforged, the default at the owner's
-	// word (2026-12-21): off in the Classic game (no Options.ini) and under the Classic bar; 1 always; 2 off.
+	// for eight of it in a row; a superweapon's charge the same way, its seconds in the corner.  0 Reforged, the
+	// default at the owner's word (2026-12-21): the white bar in the Classic game (no Options.ini) and under the
+	// Classic bar; 1 always; 2 the white bar; 3 off, which hides both.
 	{ "ProductionBadge",					OPT_WND( "ComboBoxProductionBadge" ), "GUI:ProductionBadge",
 		OPTION_ENUM, APPLY_LIVE, 0, PRODUCTION_BADGE_COUNT - 1,
 		get_m_productionBadge, set_m_productionBadge },

@@ -21798,6 +21798,10 @@ GUI:ProductionBadge1
 END
 
 GUI:ProductionBadge2
+"Тонка смуга"
+END
+
+GUI:ProductionBadge3
 "Вимк."
 END
 

@@ -254,7 +254,11 @@ Chat taunts, the way Age of Empires players know them. Type a number from 1 to 5
 
 ## See what every factory is making without clicking it
 
-Every building of yours that is making something now wears a framed picture of it overhead, with a bar under it that fills as it builds and "x8" in the picture's corner when eight of it are queued in a row. A glance over the base says which War Factory is turning out tanks, which Barracks went quiet and how long the Airfield's next jet has left, without selecting each one. Watching a match, you see it over every player's buildings. Enemies never see yours. It is on in the Reforged game and off with Classic Graphics or the Classic layout, and Options > Interface has it as Factory Badge: Reforged, Always or Off. Where it shows, it takes the place of the thin white bar and the row of squares that used to stand over the health bar.
+Every building of yours that is making something now wears a framed picture of it overhead, with a bar under it that fills as it builds and "x8" in the picture's corner when eight of it are queued in a row. A glance over the base says which War Factory is turning out tanks, which Barracks went quiet and how long the Airfield's next jet has left, without selecting each one. Watching a match, you see it over every player's buildings. Enemies never see yours. Where it shows, it takes the place of the thin white bar and the row of squares that used to stand over the health bar.
+
+A charging superweapon wears the same frame. The nuclear missile's own picture stands over the silo with the bar filling under it and the seconds left in its corner, where a white bar with a black "30s" label used to be. A silo that is also researching an upgrade shows the two side by side.
+
+Options > Interface has all of it as Factory Badge. Reforged shows the pictures unless Classic Graphics or the Classic layout is on, Always shows them there too, Thin Bar brings the white bars back, and Off clears both from your buildings.
 
 ## A hundred units in one factory's queue, shown in runs
 

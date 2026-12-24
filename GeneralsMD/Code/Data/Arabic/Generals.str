@@ -15774,6 +15774,10 @@ GUI:ProductionBadge1
 END
 
 GUI:ProductionBadge2
+"شريط رفيع"
+END
+
+GUI:ProductionBadge3
 "إيقاف"
 END
 

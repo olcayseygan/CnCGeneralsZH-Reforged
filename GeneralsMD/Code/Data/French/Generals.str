@@ -21814,6 +21814,10 @@ GUI:ProductionBadge1
 END
 
 GUI:ProductionBadge2
+"Barre fine"
+END
+
+GUI:ProductionBadge3
 "Désactivé"
 END
 

@@ -21798,6 +21798,10 @@ GUI:ProductionBadge1
 END
 
 GUI:ProductionBadge2
+"Тонкая полоса"
+END
+
+GUI:ProductionBadge3
 "Выкл."
 END
 

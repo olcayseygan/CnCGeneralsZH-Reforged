@@ -62,6 +62,8 @@ Everyone in the room stands in one list under their team, with their army, ping 
 
 The host's map and rules open the same way, to the left of the bar, and guests can open them too to read what they are about to play. The map page shows the starts of the map and lets you click your own, and it has a search. The rules page has four sets to pick with one click: Standard, Pro, 10 minutes of peace and 50K chaos. On the players page the host says how many play and in what teams, and what fills the seats nobody took, which saves clicking through thirty of them.
 
+How many is a slider that stops at every number from 2 to 32, so three of you can have a room with three seats. The map list holds every map with its number of players on the corner. Pick one smaller than your room and seats close until it fits, the empty ones first; a map with fewer starts than there are people in the room is left out.
+
 The room's talk is in the chat line at the foot with the party and General beside it.
 
 A room that filled fast could desync on its very first frame. Every change in a room goes from the host to everybody in it, and the server counted each of those as chat, two a second. When four people came in and picked their teams within a few seconds, the last changes were thrown away and each player loaded a slightly different match. They no longer count as chat, and a host whose change is turned down sends it again.

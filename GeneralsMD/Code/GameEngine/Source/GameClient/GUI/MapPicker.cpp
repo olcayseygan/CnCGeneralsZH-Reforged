@@ -25,7 +25,7 @@
 // picture and the best win on its foot.  A click selects the row through the listbox, so the picker's
 // own GLM_SELECTED handler moves the preview as it always did; a second click within the double-click
 // time sends the listbox's GLM_DOUBLE_CLICKED, which accepts.  Everything is laid out on the 1080 board
-// (UIStyle::boardRect) by the rects of README-pickers.md, as the phone's masters are.
+// (UIStyle::boardRect) by the rects of README-pickers.md.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
@@ -53,7 +53,6 @@
 #include "GameClient/MapPicker.h"
 #include "GameClient/MapUtil.h"
 #include "GameClient/Mouse.h"
-#include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
 #include "GameNetwork/GameInfo.h"
 #include "GameNetwork/GUIUtil.h"
@@ -69,10 +68,8 @@ static const Int PICK_RIGHT = 1294;					///< the seat column's right edge
 static const Int PICK_TABS_BOTTOM = 166;
 static const Int PICK_MAPS_TOP = 182;
 static const Int PICK_TYPES_TOP = 306;			///< the map types, under the size row
-static const Int PICK_TOUCH_TYPES_TOP = 350;	///< under the touch lens the master's 474: the size keys 48 dp over it
-/// the grid's foot: 952, or 695 under a touch room's lens, where the touch board's seat column ends and the
-/// grid keeps one scale both ways (GUIUtil.cpp's picker lens)
-static Int pickBottom( void ) { return LobbyRoomTouch() ? 695 : 952; }
+/// the grid's foot
+static Int pickBottom( void ) { return 952; }
 static const Int PICK_CROWD_LINE = 44;			///< a crowded room's line under the tabs moves the grid down
 static const Int PICK_COLUMN_LEFT = 1318;		///< the room's map and rules column
 static const Int PICK_COLUMN_RIGHT = 1860;
@@ -80,15 +77,11 @@ static const Int PICK_SQUARE_WORDS = 1666;	///< beside a square preview, the roo
 static const Int PICK_FOOT_MIDDLE = 1002;
 static const Int PICK_FOOT_RIGHT = 1306;		///< 12 before Cancel
 static const Int PICK_TIP_WIDTH = 440;
-/// the touch room's right column on the touch board (GUIUtil.cpp's ROOM_TOUCH_COLUMN to its right edge): the
-/// preview from the room's map top to TOUCH_PREVIEW_BOTTOM, the picked map's words under it
-static const Int TOUCH_COLUMN_LEFT = 1796, TOUCH_COLUMN_RIGHT = 2316;
-static const Int TOUCH_PREVIEW_TOP = 166, TOUCH_PREVIEW_BOTTOM = 560;
 
 enum { GRID_MAPS, GRID_TYPES, GRID_COUNT };
 enum { CELL_TILE, CELL_TENANT, CELL_ADD };
 
-/* The grid's own types live in an unnamed namespace.  At namespace scope FactionPicker.cpp's PickerCell
+/* The grid's own types live in an unnamed namespace.  At namespace scope another file's PickerCell
 	 (a struct of UnicodeStrings) and this file's (plain ints) were one name with two layouts, and the
 	 linker kept one std::vector<PickerCell> growth path for both: the first push_back past capacity in
 	 layoutCells copied this file's ints as UnicodeStrings and the game fell over on Select Map. */
@@ -116,8 +109,6 @@ struct PickerGrid
 	UnsignedInt pressTime;
 	Int grab;						///< board pixels between the pointer and the thumb's top while it is dragged, -1 none
 	Bool pressed;				///< the left press this release ends came to the grid
-	Int carry;					///< a finger's drag not yet a board pixel, in screen pixels times the board's pitch (GWM_TOUCH_SCROLL)
-	Int shift;					///< board pixels the tiles stand above their first row's place: a finger scrolls by pixel
 	std::vector< PickerRow > rows;
 };
 
@@ -159,8 +150,6 @@ enum
 };
 static DisplayString *thePickerTexts[ TEXT_COUNT ];
 static DisplayString *thePickerMeasure = NULL;
-/// the grid's area on the screen while its tiles draw, a part of a row scrolled past its edge cut off; NULL else
-static const IRegion2D *thePickerClip = NULL;
 
 //-------------------------------------------------------------------------------------------------
 static DisplayString *pickText( Int key, const UnicodeString &words, GameFont *font )
@@ -175,7 +164,7 @@ static DisplayString *pickText( Int key, const UnicodeString &words, GameFont *f
 	if( s->getText().compare( words ) != 0 )
 		s->setText( words );
 	IRegion2D screen = { { 0, 0 }, { (Int)TheDisplay->getWidth(), (Int)TheDisplay->getHeight() } };
-	s->setClipRegion( thePickerClip ? const_cast< IRegion2D * >( thePickerClip ) : &screen );
+	s->setClipRegion( &screen );
 	return s;
 }
 
@@ -200,8 +189,6 @@ static Int lineHeight( GameFont *font )
 	return h;
 }
 
-// a touch room's picker (GUIUtil.cpp, "The phone's room") draws through the picker's lens: its tabs 48 dp
-// tall, its grid at one scale both ways over the touch room's seat column
 static Int pickPx( Int length ) { return LobbyRoomPx( (Real)length ); }
 static IRegion2D board( Int l, Int t, Int r, Int b ) { return LobbyLensRect( LOBBY_LENS_PICKER, l, t, r, b ); }
 static Int boxW( const IRegion2D &b ) { return b.hi.x - b.lo.x; }
@@ -211,17 +198,8 @@ static const Color PICK_SHADOW = GameMakeColor( 0, 0, 0, 160 );
 
 static void fillBox( const IRegion2D &box, Color color )
 {
-	// the display clips lines and pictures, not fills
-	IRegion2D b = box;
-	if( thePickerClip )
-	{
-		b.lo.x = max( b.lo.x, thePickerClip->lo.x );
-		b.lo.y = max( b.lo.y, thePickerClip->lo.y );
-		b.hi.x = min( b.hi.x, thePickerClip->hi.x );
-		b.hi.y = min( b.hi.y, thePickerClip->hi.y );
-	}
-	if( boxW( b ) > 0 && boxH( b ) > 0 )
-		TheDisplay->drawFillRect( b.lo.x, b.lo.y, boxW( b ), boxH( b ), color );
+	if( boxW( box ) > 0 && boxH( box ) > 0 )
+		TheDisplay->drawFillRect( box.lo.x, box.lo.y, boxW( box ), boxH( box ), color );
 }
 
 static void frameBox( const IRegion2D &b, Color color )
@@ -356,59 +334,9 @@ Int MapPickerMoveSelection( Int picked, Int total, Int columns, Int deltaRow, In
 }
 
 //-------------------------------------------------------------------------------------------------
-/* The phone's grid.  Its words are in dp and keep their size whatever the board does, so the desktop's
-	 eight to eleven columns at 1080 became ten tiles a phone's thumb wide, every name cut and run into the
-	 next.  Under the touch lens a tile is at least TOUCH_TILE_DP wide (three to five across), and a row is
-	 as tall as a picture TOUCH_PICTURE_SHARE of the tile's width with two lines of name under it. */
-static const Int TOUCH_TILE_DP = 120;
-static const Real TOUCH_PICTURE_SHARE = 0.5f;		///< 0.6 left a 2000x923 phone one row of five, half of each tile empty
-
-/// a screen length down the grid as board pixels (the picker lens is one straight map over the grid)
-static Int boardDown( Int screen )
-{
-	const IRegion2D unit = board( PICK_LEFT, PICK_MAPS_TOP, PICK_LEFT, PICK_MAPS_TOP + 100 );
-	return ( screen * 100 + boxH( unit ) - 1 ) / max( 1, boxH( unit ) );
-}
-
-/// a board length across the grid on the screen: pickPx under the desktop, the lens's width under the touch one
-/// (pickPx is the touch board's 2 px a pixel, wider than the grid's own scale, and a name measured by it ran over)
-static Int spanPx( Int length )
-{
-	if( !LobbyRoomTouch() )
-		return pickPx( length );
-	return boxW( board( PICK_LEFT, 0, PICK_LEFT + length, 0 ) );
-}
-
-/// the name's two lines under a touch tile's picture, on the board
-static Int touchNameRoom( void )
-{
-	return boardDown( 2 * lineHeight( LobbyMenuFont( UIStyle::MENU_TEXT_HINT + 1 ) ) + TouchUI_dp( 6 ) );
-}
-
 static MapPickerShape gridShape( Int top, Int startColumns )
 {
-	if( !LobbyRoomTouch() )
-		return MapPickerGridShape( PICK_LEFT, PICK_GRID_RIGHT, top, pickBottom(), startColumns );
-	const IRegion2D area = board( PICK_LEFT, top, PICK_GRID_RIGHT, pickBottom() );
-	const Real dp = max( 0.5f, TouchUI_pixelsPerDp() );
-	MapPickerShape s;
-	s.columns = max( 3, min( 5, REAL_TO_INT( boxW( area ) / dp ) / TOUCH_TILE_DP ) );
-	s.tileWidth = ( PICK_GRID_RIGHT - PICK_LEFT - ( s.columns - 1 ) * MAP_PICKER_GAP ) / s.columns;
-	const Int height = pickBottom() - top;
-	const Int picture = boardDown( REAL_TO_INT( spanPx( s.tileWidth ) * TOUCH_PICTURE_SHARE ) );
-	const Int least = MAP_PICKER_INSET + picture + touchNameRoom();
-	s.rows = max( 1, ( height + MAP_PICKER_GAP ) / ( least + MAP_PICKER_GAP ) );
-	s.tileHeight = ( height - ( s.rows - 1 ) * MAP_PICKER_GAP ) / s.rows;
-	return s;
-}
-
-/// a tile's picture side on the board: the tile's width, or under the touch lens what its name leaves
-static Int tilePicture( const MapPickerShape &s )
-{
-	const Int across = s.tileWidth - 2 * MAP_PICKER_INSET;
-	if( !LobbyRoomTouch() )
-		return across;
-	return max( 16, min( across, s.tileHeight - MAP_PICKER_INSET - touchNameRoom() ) );
+	return MapPickerGridShape( PICK_LEFT, PICK_GRID_RIGHT, top, pickBottom(), startColumns );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -459,7 +387,7 @@ static Bool crowded( const PickerGrid &g )
 static Int gridTop( const PickerGrid &g )
 {
 	if( kindOf( g ) == GRID_TYPES )
-		return LobbyRoomTouch() ? PICK_TOUCH_TYPES_TOP : PICK_TYPES_TOP;
+		return PICK_TYPES_TOP;
 	return PICK_MAPS_TOP + ( crowded( g ) ? PICK_CROWD_LINE : 0 );
 }
 
@@ -516,7 +444,6 @@ static void takeRows( PickerGrid &g, const MapPickerShape &shape )
 	blank.lines = 0;
 	g.rows.resize( entries, blank );
 	g.first = MapPickerFirstRow( selectedRow( g ), shape.columns, shape.rows, entries );
-	g.shift = 0;
 	g.pressRow = -1;
 	// the list's own position follows the grid's (scrollTo says why)
 	if( entries > 0 )
@@ -528,7 +455,7 @@ static void placeTiles( std::vector< PickerCell > &cells, const MapPickerShape &
 {
 	const Int step = shape.tileWidth + MAP_PICKER_GAP;
 	const Int pitch = shape.tileHeight + MAP_PICKER_GAP;
-	const Int picture = tilePicture( shape );
+	const Int picture = shape.tileWidth - 2 * MAP_PICKER_INSET;
 	for( Int row = firstRow; row < lastRow; row++ )
 	{
 		const Int at = row - firstRow;
@@ -563,7 +490,7 @@ void MapPickerPlaceTiles( Int total, Int first, Int top, Int startColumns, std::
 static void layoutCells( PickerGrid &g, std::vector< PickerCell > &cells, MapPickerShape &shape, Int &allRows )
 {
 	cells.clear();
-	Int top = gridTop( g );
+	const Int top = gridTop( g );
 	const Int startColumns = kindOf( g ) == GRID_TYPES ? 9 : 8;
 	shape = gridShape( top, startColumns );
 	takeRows( g, shape );
@@ -591,8 +518,7 @@ static void layoutCells( PickerGrid &g, std::vector< PickerCell > &cells, MapPic
 		// one row, no scroll bar: the maps, the tenants, ADD YOUR OWN
 		const Int places = max( 3, total + tenantCount + 1 );
 		const Int width = ( PICK_RIGHT - PICK_LEFT - ( places - 1 ) * MAP_PICKER_GAP ) / places;
-		const Int nameRoom = LobbyRoomTouch() ? MAP_PICKER_INSET + touchNameRoom() : MAP_PICKER_NAME_ROOM;
-		const Int picture = max( 16, min( width - 2 * MAP_PICKER_INSET, pickBottom() - top - nameRoom ) );
+		const Int picture = max( 16, min( width - 2 * MAP_PICKER_INSET, pickBottom() - top - MAP_PICKER_NAME_ROOM ) );
 		for( Int k = 0; k < total + tenantCount + 1; k++ )
 		{
 			const Int left = PICK_LEFT + k * ( width + MAP_PICKER_GAP );
@@ -606,7 +532,6 @@ static void layoutCells( PickerGrid &g, std::vector< PickerCell > &cells, MapPic
 			cells.push_back( c );
 		}
 		g.first = 0;
-		g.shift = 0;
 		allRows = 1;
 		return;
 	}
@@ -614,17 +539,11 @@ static void layoutCells( PickerGrid &g, std::vector< PickerCell > &cells, MapPic
 	g.first = max( 0, min( g.first, allRows - shape.rows ) );
 	const Int step = shape.tileWidth + MAP_PICKER_GAP;
 	const Int pitch = shape.tileHeight + MAP_PICKER_GAP;
-	// a finger's part of a row: the tiles stand that far up and one more row shows at the foot
-	if( g.first >= allRows - shape.rows )
-		g.shift = 0;
-	g.shift = max( 0, min( g.shift, pitch - 1 ) );
-	const Int shown = shape.rows + ( g.shift > 0 ? 1 : 0 );
-	top -= g.shift;
 	const Int firstRow = g.first * shape.columns;
-	const Int lastRow = min( total, ( g.first + shown ) * shape.columns );
+	const Int lastRow = min( total, ( g.first + shape.rows ) * shape.columns );
 	placeTiles( cells, shape, top, firstRow, lastRow );
 	// the last row on screen and short: its empty places are the tenants'
-	const Int spare = lastRow == total ? ( g.first + shown ) * shape.columns - total : 0;
+	const Int spare = lastRow == total ? ( g.first + shape.rows ) * shape.columns - total : 0;
 	const Int onLastRow = total % shape.columns == 0 ? 0 : shape.columns - total % shape.columns;
 	const Int places = min( spare, onLastRow );
 	if( places > 0 && tenantCount > 0 )
@@ -694,12 +613,11 @@ static void drawMapPicture( const Image *image, const MapMetaData *md, const IRe
 }
 
 /// a chip on a picture: words in 14 px bold capitals on black; a star before them when star
-static void drawChip( Int key, const UnicodeString &words, Int x, Int y, Bool star, Int widest )
+static void drawChip( Int key, const UnicodeString &words, Int x, Int y, Bool star )
 {
 	GameFont *font = LobbyMenuFont( UIStyle::MENU_TEXT_LABEL, TRUE );
 	const Int lead = star ? pickPx( 22 ) : pickPx( 7 );
-	// under the touch lens the chip's dp words are cut to the picture rather than run over the next tile
-	DisplayString *s = pickText( key, LobbyRoomTouch() ? UIStyle::fitText( words, font, widest - lead - pickPx( 7 ) ) : words, font );
+	DisplayString *s = pickText( key, words, font );
 	if( s == NULL )
 		return;
 	Int w = 0, h = 0;
@@ -764,78 +682,14 @@ UnicodeString MapPickerWithoutSeatCount( const UnicodeString &name )
 	return end > 0 ? partOf( name, 0, end ) : name;
 }
 
-/** The touch tile: the map fills the whole tile, its seat chip on its top left, its medal under that, its
-	* name on a dark band across its foot.  Four states: plain, hovered (a mouse), pressed (a finger resting on
-	* it) and picked (lit frame, tick, the band in the edge's blue). */
-static void drawTouchTile( PickerGrid &g, const PickerCell &c, Int slot, const IRegion2D &r, const MapMetaData *md,
-	Bool picked, Bool hovered, Bool pressed )
-{
-	PickerRow &row = g.rows[ c.index ];
-	if( row.picture )
-		TheDisplay->drawImage( row.picture, r.lo.x, r.lo.y, r.hi.x, r.hi.y );
-	else
-	{
-		fillBox( r, GameMakeColor( 10, 12, 20, 230 ) );
-		if( row.asked )
-			drawIn( TEXT_TILES + slot * TILE_TEXTS + 4, UnicodeString( u"?" ), LobbyMenuFont( UIStyle::MENU_TEXT_TITLE + 8 ), r, UIStyle::MUTED, TRUE );
-	}
-	if( pressed )
-		fillBox( r, GameMakeColor( 0, 0, 0, 110 ) );
-	else if( hovered && !picked )
-		fillBox( r, GameMakeColor( 255, 255, 255, 22 ) );
-
-	if( kindOf( g ) == GRID_MAPS && md )
-	{
-		drawChip( TEXT_TILES + slot * TILE_TEXTS + 2, formatted( "GUI:MapPlayersChip", md->m_numPlayers ), r.lo.x, r.lo.y, FALSE, boxW( r ) * 3 / 4 );
-		const Int medal = rowMedal( g, c.index );
-		if( medal > 0 )
-			drawChip( TEXT_TILES + slot * TILE_TEXTS + 3, medalWord( medal, md->m_numPlayers ), r.lo.x, r.lo.y + pickPx( 24 ), TRUE, boxW( r ) );
-	}
-
-	// the name's band: one line or two, as wide as the tile less a margin each side
-	const Int widest = boxW( r ) - pickPx( 16 );
-	if( row.width != widest )
-		breakName( MapPickerWithoutSeatCount( GadgetListBoxGetText( g.list, c.index, textColumn( g.list ) ) ), widest, row );
-	GameFont *font = LobbyMenuFont( row.size );
-	const Int pitch = lineHeight( font );
-	const Int bandTop = r.hi.y - pitch * row.lines - pickPx( 10 );
-	const IRegion2D band = { { r.lo.x, bandTop }, r.hi };
-	fillBox( band, picked ? UIStyle::withAlpha( UIStyle::EDGE, 210 ) : GameMakeColor( 0, 0, 0, 175 ) );
-	for( Int k = 0; k < row.lines; k++ )
-	{
-		const Int lineTop = bandTop + pickPx( 5 ) + k * pitch;
-		const IRegion2D line = { { r.lo.x, lineTop }, { r.hi.x, lineTop + pitch } };
-		drawIn( TEXT_TILES + slot * TILE_TEXTS + k, row.line[ k ], font, line, UIStyle::INK, TRUE );
-	}
-
-	if( picked )
-	{
-		const Int side = pickPx( 26 );
-		const IRegion2D tick = { { r.hi.x - side, r.lo.y }, { r.hi.x, r.lo.y + side } };
-		drawTickSquare( tick );
-		const Int line = max( 2, pickPx( 3 ) );
-		UIStyle::litLine( r.lo.x, r.lo.y, boxW( r ), line, UIStyle::EDGE_LIT );
-		UIStyle::litLine( r.lo.x, r.hi.y - line, boxW( r ), line, UIStyle::EDGE_LIT );
-		UIStyle::litLine( r.lo.x, r.lo.y, line, boxH( r ), UIStyle::EDGE_LIT );
-		UIStyle::litLine( r.hi.x - line, r.lo.y, line, boxH( r ), UIStyle::EDGE_LIT );
-	}
-	else if( pressed || hovered )
-		UIStyle::litEdge( r, UIStyle::EDGE_LIT );
-	else
-		frameBox( r, UIStyle::withAlpha( UIStyle::FRAME, 150 ) );
-}
-
-static void drawTile( PickerGrid &g, const PickerCell &c, Int slot, Bool picked, Bool hovered, Bool pressed, Int &previewBudget )
+static void drawTile( PickerGrid &g, const PickerCell &c, Int slot, Bool picked, Bool hovered, Int &previewBudget )
 {
 	const IRegion2D r = board( c.left, c.top, c.right, c.bottom );
-	if( !LobbyRoomTouch() )
-	{
-		fillBox( r, GameMakeColor( 255, 255, 255, 8 ) );
-		if( picked )
-			fillBox( r, UIStyle::withAlpha( UIStyle::EDGE, 100 ) );
-		else if( hovered )
-			fillBox( r, GameMakeColor( 255, 255, 255, 24 ) );
-	}
+	fillBox( r, GameMakeColor( 255, 255, 255, 8 ) );
+	if( picked )
+		fillBox( r, UIStyle::withAlpha( UIStyle::EDGE, 100 ) );
+	else if( hovered )
+		fillBox( r, GameMakeColor( 255, 255, 255, 24 ) );
 
 	PickerRow &row = g.rows[ c.index ];
 	const AsciiString path = rowMap( g, c.index );
@@ -859,22 +713,8 @@ static void drawTile( PickerGrid &g, const PickerCell &c, Int slot, Bool picked,
 			row.picture = getMapPreviewImage( path );
 		}
 	}
-	if( LobbyRoomTouch() )
-	{
-		drawTouchTile( g, c, slot, r, md, picked, hovered, pressed );
-		return;
-	}
 	const Int pictureLeft = ( c.left + c.right - c.picture ) / 2;
-	IRegion2D pr = board( pictureLeft, c.top + MAP_PICKER_INSET, pictureLeft + c.picture, c.top + MAP_PICKER_INSET + c.picture );
-	if( LobbyRoomTouch() )
-	{
-		// the touch board stretches each axis apart off 20:9: the square is its shorter side on the screen,
-		// centred across, its top kept
-		const Int side = min( boxW( pr ), boxH( pr ) );
-		pr.lo.x += ( boxW( pr ) - side ) / 2;
-		pr.hi.x = pr.lo.x + side;
-		pr.hi.y = pr.lo.y + side;
-	}
+	const IRegion2D pr = board( pictureLeft, c.top + MAP_PICKER_INSET, pictureLeft + c.picture, c.top + MAP_PICKER_INSET + c.picture );
 	if( row.picture )
 	{
 		fillBox( pr, GameMakeColor( 6, 8, 12, 255 ) );
@@ -892,52 +732,26 @@ static void drawTile( PickerGrid &g, const PickerCell &c, Int slot, Bool picked,
 	// on its foot
 	if( kindOf( g ) == GRID_MAPS && md )
 	{
-		drawChip( TEXT_TILES + slot * TILE_TEXTS + 2, formatted( "GUI:MapPlayersChip", md->m_numPlayers ), pr.lo.x, pr.lo.y, FALSE, boxW( pr ) );
+		drawChip( TEXT_TILES + slot * TILE_TEXTS + 2, formatted( "GUI:MapPlayersChip", md->m_numPlayers ), pr.lo.x, pr.lo.y, FALSE );
 		const Int medal = rowMedal( g, c.index );
 		if( medal > 0 )
-			drawChip( TEXT_TILES + slot * TILE_TEXTS + 3, medalWord( medal, md->m_numPlayers ), pr.lo.x, pr.hi.y - pickPx( 22 ), TRUE, boxW( pr ) );
+			drawChip( TEXT_TILES + slot * TILE_TEXTS + 3, medalWord( medal, md->m_numPlayers ), pr.lo.x, pr.hi.y - pickPx( 22 ), TRUE );
 	}
 	if( picked )
-	{
-		IRegion2D tick = board( pictureLeft + c.picture - 22, c.top + MAP_PICKER_INSET, pictureLeft + c.picture, c.top + MAP_PICKER_INSET + 22 );
-		if( LobbyRoomTouch() )
-		{
-			// square on the screen too, on the picture's top right
-			const Int side = min( boxW( tick ), boxH( tick ) );
-			tick.hi.x = pr.hi.x;
-			tick.lo.x = pr.hi.x - side;
-			tick.lo.y = pr.lo.y;
-			tick.hi.y = pr.lo.y + side;
-		}
-		drawTickSquare( tick );
-	}
+		drawTickSquare( board( pictureLeft + c.picture - 22, c.top + MAP_PICKER_INSET, pictureLeft + c.picture, c.top + MAP_PICKER_INSET + 22 ) );
 
 	// the name, one line or two, centred in the room under the picture
-	const Int widest = spanPx( c.right - c.left - 14 );
+	const Int widest = pickPx( c.right - c.left - 14 );
 	if( row.width != widest )
 		breakName( GadgetListBoxGetText( g.list, c.index, textColumn( g.list ) ), widest, row );
 	GameFont *font = LobbyMenuFont( row.size );
-	if( LobbyRoomTouch() )
+	const Int nameTop = c.top + MAP_PICKER_INSET + c.picture + 4;
+	const Int pitch = row.size + 3;
+	const Int linesTop = nameTop + ( c.bottom - 3 - nameTop - pitch * row.lines ) / 2;
+	for( Int k = 0; k < row.lines; k++ )
 	{
-		// dp words on the screen: the font's own line pitch, under the picture as the screen drew it
-		const Int pitch = lineHeight( font );
-		const Int linesTop = pr.hi.y + ( r.hi.y - pr.hi.y - pitch * row.lines ) / 2;
-		for( Int k = 0; k < row.lines; k++ )
-		{
-			const IRegion2D line = { { r.lo.x, linesTop + k * pitch }, { r.hi.x, linesTop + ( k + 1 ) * pitch } };
-			drawIn( TEXT_TILES + slot * TILE_TEXTS + k, row.line[ k ], font, line, UIStyle::INK, TRUE );
-		}
-	}
-	else
-	{
-		const Int nameTop = c.top + MAP_PICKER_INSET + c.picture + 4;
-		const Int pitch = row.size + 3;
-		const Int linesTop = nameTop + ( c.bottom - 3 - nameTop - pitch * row.lines ) / 2;
-		for( Int k = 0; k < row.lines; k++ )
-		{
-			const IRegion2D line = board( c.left + 7, linesTop + k * pitch, c.right - 7, linesTop + ( k + 1 ) * pitch );
-			drawIn( TEXT_TILES + slot * TILE_TEXTS + k, row.line[ k ], font, line, UIStyle::INK, TRUE );
-		}
+		const IRegion2D line = board( c.left + 7, linesTop + k * pitch, c.right - 7, linesTop + ( k + 1 ) * pitch );
+		drawIn( TEXT_TILES + slot * TILE_TEXTS + k, row.line[ k ], font, line, UIStyle::INK, TRUE );
 	}
 
 	if( picked )
@@ -985,19 +799,6 @@ static void drawTenant( const PickerCell &c, Int slot, Bool hovered )
 	const Real line = (Real)max( 2, pickPx( 3 ) );
 	IRegion2D shaft = board( cx - 22, cy, cx + 18, cy );
 	IRegion2D head = board( cx + 6, cy - 12, cx + 20, cy + 12 );
-	if( LobbyRoomTouch() )
-	{
-		// one scale both ways (the smaller of the stretched board's two) about the arrow's point on the screen
-		const IRegion2D span = board( cx - 22, cy - 12, cx + 20, cy + 12 );
-		const Real s = min( boxW( span ) / 42.0f, boxH( span ) / 24.0f );
-		const Int ox = board( cx, cy, cx, cy ).lo.x, oy = shaft.lo.y;
-		shaft.lo.x = ox - REAL_TO_INT( 22.0f * s + 0.5f );
-		shaft.hi.x = ox + REAL_TO_INT( 18.0f * s + 0.5f );
-		head.lo.x = ox + REAL_TO_INT( 6.0f * s + 0.5f );
-		head.hi.x = ox + REAL_TO_INT( 20.0f * s + 0.5f );
-		head.lo.y = oy - REAL_TO_INT( 12.0f * s + 0.5f );
-		head.hi.y = oy + REAL_TO_INT( 12.0f * s + 0.5f );
-	}
 	TheDisplay->drawLine( shaft.lo.x, shaft.lo.y, shaft.hi.x, shaft.lo.y, line, UIStyle::EDGE_LIT );
 	TheDisplay->drawLine( head.lo.x, head.lo.y, head.hi.x, shaft.lo.y, line, UIStyle::EDGE_LIT );
 	TheDisplay->drawLine( head.hi.x, shaft.lo.y, head.lo.x, head.hi.y, line, UIStyle::EDGE_LIT );
@@ -1008,19 +809,18 @@ static void drawTenant( const PickerCell &c, Int slot, Bool hovered )
 	const Int labelTop = c.top + ( c.bottom - c.top ) * 58 / 100;
 	std::vector< UnicodeString > lines;
 	GameFont *labelFont = LobbyMenuFont( UIStyle::MENU_TEXT_LABEL + 1, TRUE );
-	UIStyle::wrapLines( label, spanPx( c.right - c.left - 16 ), measureIn, labelFont, lines );
+	UIStyle::wrapLines( label, pickPx( c.right - c.left - 16 ), measureIn, labelFont, lines );
 	Int y = labelTop;
-	// under the touch lens the dp words keep the font's own pitch
-	const Int labelPitch = LobbyRoomTouch() ? boardDown( lineHeight( labelFont ) ) : 18;
+	const Int labelPitch = 18;
 	for( Int k = 0; k < (Int)lines.size() && k < 2; k++ )
 	{
 		drawIn( key + k, lines[ k ], labelFont, board( c.left + 8, y, c.right - 8, y + labelPitch ), UIStyle::INK, TRUE );
 		y += labelPitch;
 	}
 	GameFont *lineFont = LobbyMenuFont( UIStyle::MENU_TEXT_LABEL );
-	const Int linePitch = LobbyRoomTouch() ? boardDown( lineHeight( lineFont ) ) : 17;
+	const Int linePitch = 17;
 	lines.clear();	// wrapLines adds to what the vector holds
-	UIStyle::wrapLines( words, spanPx( c.right - c.left - 16 ), measureIn, lineFont, lines );
+	UIStyle::wrapLines( words, pickPx( c.right - c.left - 16 ), measureIn, lineFont, lines );
 	y += 4;
 	for( Int k = 0; k < (Int)lines.size() && k < 2; k++ )
 	{
@@ -1136,63 +936,6 @@ static void drawPickedWords( const UnicodeString &name, const std::vector< Unico
 	GameFont *nameFont = LobbyMenuFont( UIStyle::MENU_TEXT_ROW_FIGURE );
 	GameFont *factFont = LobbyMenuFont( UIStyle::MENU_TEXT_HINT );
 	GameFont *badgeFont = LobbyMenuFont( UIStyle::MENU_TEXT_LABEL, TRUE );
-	if( LobbyRoomTouch() )
-	{
-		/* Under the preview, across the touch column in screen pixels at each font's own pitch: the board's
-			 1080 pitches under dp words ran the lines into each other, and words beside a square preview ran
-			 off the screen's right edge */
-		Int px = 0, py = 0, pw = 0, ph = 0;
-		thePickerPreview->winGetScreenPosition( &px, &py );
-		thePickerPreview->winGetSize( &pw, &ph );
-		const IRegion2D column = LobbyTouchRect( TOUCH_COLUMN_LEFT, 0, TOUCH_COLUMN_RIGHT, 0 );
-		const Int x = column.lo.x, widest = boxW( column );
-		Int y = py + ph + TouchUI_dp( 6 );
-		std::vector< UnicodeString > lines;
-		UIStyle::wrapLines( name, widest, measureIn, nameFont, lines );
-		for( Int k = 0; k < (Int)lines.size() && k < 2; k++ )
-		{
-			const Int h = lineHeight( nameFont );
-			const IRegion2D at = { { x, y }, { column.hi.x, y + h } };
-			drawIn( TEXT_WORDS + k, k == 1 ? UIStyle::fitText( lines[ k ], nameFont, widest ) : lines[ k ], nameFont, at, UIStyle::INK, FALSE );
-			y += h;
-		}
-		UnicodeString joined;
-		for( Int k = 0; k < (Int)facts.size(); k++ )
-		{
-			if( k > 0 )
-				joined.concat( UIStyle::HEADER_JOINER );
-			joined.concat( facts[ k ] );
-		}
-		// the facts on one line when they fit it, else one a line (the Random tab's style and size cut to "S. me · M.")
-		const Int factH = lineHeight( factFont );
-		const Bool oneLine = measureIn( joined, factFont ) <= widest;
-		for( Int k = 0; k < ( oneLine ? 1 : (Int)facts.size() ) && k < 3; k++ )
-		{
-			const IRegion2D factAt = { { x, y }, { column.hi.x, y + factH } };
-			drawIn( TEXT_WORDS + 2 + k, UIStyle::fitText( oneLine ? joined : facts[ k ], factFont, widest ), factFont, factAt, UIStyle::MUTED, FALSE );
-			y += factH;
-		}
-		y += TouchUI_dp( 4 );
-		if( !badge.isEmpty() )
-		{
-			const Int h = lineHeight( badgeFont );
-			const Int lead = star ? h : 0;
-			if( star )
-				MapPickerDrawStar( x + h / 2, y + h / 2, h * 2 / 5, UIStyle::INK );
-			const IRegion2D at = { { x + lead, y }, { column.hi.x, y + h } };
-			drawIn( TEXT_WORDS + 5, UIStyle::fitText( badge, badgeFont, widest - lead ), badgeFont, at, UIStyle::INK, FALSE );
-			y += h;
-		}
-		lines.clear();
-		UIStyle::wrapLines( note, widest, measureIn, factFont, lines );
-		for( Int k = 0; k < (Int)lines.size() && k < 2; k++ )
-		{
-			const IRegion2D at = { { x, y }, { column.hi.x, y + factH } };
-			drawIn( TEXT_WORDS + 6 + k, lines[ k ], factFont, at, UIStyle::MUTED, FALSE );
-			y += factH;
-		}
-		return;
-	}
 	Int left, top, right, bottom;
 	previewOnBoard( left, top, right, bottom );
 	if( right < PICK_COLUMN_RIGHT - 160 )
@@ -1337,9 +1080,6 @@ static void drawPickedType( void )
 /// the foot's left: in skirmish's map lists the medal's legend with its star, then how to accept
 static void drawFoot( const PickerGrid &g )
 {
-	// the touch room's foot is its keys: a tap picks and ACCEPT takes it, nothing to explain
-	if( LobbyRoomTouch() )
-		return;
 	GameFont *font = LobbyMenuFont( UIStyle::MENU_TEXT_HINT );
 	const char *hintKey = kindOf( g ) == GRID_TYPES ? "GUI:MapHintAcceptType" : "GUI:MapHintAccept";
 	const UnicodeString hint = UIStyle::fitKey( hintKey, font, pickPx( 420 ) );
@@ -1404,26 +1144,14 @@ static void drawGrid( GameWindow *window, WinInstanceData *instData )
 	const Int picked = selectedRow( *g );
 	const PickerCell *tip = NULL;
 	Int previewBudget = MAP_PICKER_PREVIEWS_PER_FRAME;
-	// a finger's part of a row: what stands past the grid's edges is cut there
-	IRegion2D area = board( PICK_LEFT, top, PICK_RIGHT, pickBottom() );
-	if( g->shift > 0 )
-	{
-		thePickerClip = &area;
-		TheDisplay->setClipRegion( &area );
-	}
-	// a finger resting on the grid: the list sees its press only at the lift, so the window manager says where
-	ICoord2D fingerAt;
-	const Bool fingerDown = TheWindowManager->touchListPress( window, &fingerAt );
 	for( Int k = 0; k < (Int)cells.size(); k++ )
 	{
 		const PickerCell &c = cells[ k ];
 		const IRegion2D place = board( c.left, c.top, c.right, c.bottom );
-		// a finger leaves the pointer where it lifted, so on touch a tile is pressed or picked, never hovered
-		const Bool hovered = !LobbyRoomTouch() && pointerHere && inside( place, mouse.x, mouse.y );
-		const Bool pressed = fingerDown && inside( place, fingerAt.x, fingerAt.y );
+		const Bool hovered = pointerHere && inside( place, mouse.x, mouse.y );
 		if( c.kind == CELL_TILE )
 		{
-			drawTile( *g, c, min( k, (Int)TILE_SLOTS - 1 ), c.index == picked, hovered, pressed, previewBudget );
+			drawTile( *g, c, min( k, (Int)TILE_SLOTS - 1 ), c.index == picked, hovered, previewBudget );
 			if( hovered && kindOf( *g ) == GRID_MAPS )
 				tip = &c;
 		}
@@ -1431,11 +1159,6 @@ static void drawGrid( GameWindow *window, WinInstanceData *instData )
 			drawTenant( c, k, hovered );
 		else
 			drawAddOwn( c );
-	}
-	if( thePickerClip )
-	{
-		thePickerClip = NULL;
-		TheDisplay->enableClipping( FALSE );
 	}
 	// a list that can scroll has its track; one row or none has nothing to scroll
 	if( allRows > 1 || ( allRows == 1 && (Int)g->rows.size() >= shape.columns ) )
@@ -1446,8 +1169,7 @@ static void drawGrid( GameWindow *window, WinInstanceData *instData )
 	else
 		drawPickedType();
 	drawFoot( *g );
-	// a finger leaves no hover: the last tap's tile kept a tooltip over its neighbours
-	if( tip && !LobbyRoomTouch() )
+	if( tip )
 		drawTooltip( *g, *tip );
 }
 
@@ -1459,7 +1181,6 @@ static void scrollTo( PickerGrid &g, Int first )
 	Int allRows = 0;
 	layoutCells( g, cells, shape, allRows );
 	g.first = max( 0, min( first, allRows - shape.rows ) );
-	g.shift = 0;
 	/* The list behind the grid follows to the grid's first row on screen, so the list's own position
 		 (what Tools/ui_walk.py reads as a list's scroll, through ControlServer's uitree) says the grid
 		 moved: the wheel was turning the tiles while the walker saw a list that never scrolled. */
@@ -1557,31 +1278,6 @@ static WindowMsgHandledType gridInput( GameWindow *window, UnsignedInt msg, Wind
 			scrollTo( *g, g->first + ( msg == GWM_WHEEL_UP ? -1 : 1 ) );
 			return MSG_HANDLED;
 
-		case GWM_TOUCH_SCROLL:
-		{
-			/* A finger's drag and fling (GameWindowManager::touchGesture), in screen pixels: the tiles go with
-				 the finger pixel for pixel, a row cut at the grid's edges (drawGrid's clip).  The board's pitch
-				 and the screen's differ, so what is short of a board pixel is carried. */
-			const Int pixels = (Int)mData1;
-			Int *taken = (Int *)mData2;
-			const Int boardPitch = shape.tileHeight + MAP_PICKER_GAP;
-			const Int screenPitch = max( 1, boxH( board( PICK_LEFT, top, PICK_LEFT, top + boardPitch ) ) );
-			const Int end = max( 0, allRows - shape.rows ) * boardPitch;
-			const Int was = g->first * boardPitch + g->shift;
-			g->carry += pixels * boardPitch;
-			const Int boardMove = g->carry / screenPitch;
-			g->carry -= boardMove * screenPitch;
-			const Int now = max( 0, min( end, was + boardMove ) );
-			if( now == was && boardMove != 0 )
-				g->carry = 0;		// at an end
-			if( now / boardPitch != g->first )
-				scrollTo( *g, now / boardPitch );
-			g->shift = now % boardPitch;
-			if( taken )
-				*taken = ( now == was && boardMove != 0 ) ? 0 : pixels;		// at an end: the fling stops
-			return MSG_HANDLED;
-		}
-
 		case GWM_LEFT_DOWN:
 		{
 			g->pressed = TRUE;
@@ -1669,7 +1365,6 @@ static void attachGrid( Int which, GameWindow *listbox )
 	g.pressTime = 0;
 	g.grab = -1;
 	g.pressed = FALSE;
-	g.carry = 0;
 	g.rows.clear();
 	if( listbox == NULL )
 		return;
@@ -1772,23 +1467,6 @@ Bool MapPickerFitPreview( GameWindow *window, const MapMetaData *map )
 	Int parentX = 0, parentY = 0;
 	if( GameWindow *parent = window->winGetParent() )
 		parent->winGetScreenPosition( &parentX, &parentY );
-	if( LobbyRoomTouch() )
-	{
-		/* The touch room's column, as the room fits its own map (FitLobbyRoomMap): the map at its shape as large
-			 as the column holds it, measured on the screen, on the column's middle; its words stack under it
-			 (drawPickedWords), so it stops at TOUCH_PREVIEW_BOTTOM to leave them their lines over Accept */
-		const IRegion2D most = LobbyTouchRect( TOUCH_COLUMN_LEFT, TOUCH_PREVIEW_TOP, TOUCH_COLUMN_RIGHT, TOUCH_PREVIEW_BOTTOM );
-		Int width = boxW( most ), height = REAL_TO_INT( (Real)boxW( most ) / max( ratio, 0.01f ) + 0.5f );
-		if( height > boxH( most ) )
-		{
-			height = boxH( most );
-			width = min( boxW( most ), REAL_TO_INT( (Real)height * ratio + 0.5f ) );
-		}
-		const Int left = most.lo.x + ( boxW( most ) - width ) / 2;
-		window->winSetPosition( left - parentX, most.lo.y - parentY );
-		window->winSetSize( width, height );
-		return TRUE;
-	}
 	Int right = PICK_COLUMN_RIGHT, bottom = 0;
 	if( ratio >= 1.3f )
 		bottom = 160 + min( 278, REAL_TO_INT( 542.0f / ratio + 0.5f ) );

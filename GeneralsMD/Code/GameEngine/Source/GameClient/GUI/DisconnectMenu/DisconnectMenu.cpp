@@ -35,7 +35,6 @@
 #include "GameClient/GadgetListBox.h"
 #include "GameClient/GameText.h"
 #include "GameClient/MenuBoxParts.h"
-#include "GameClient/TouchBox.h"
 #include "GameClient/Mouse.h"
 #include "GameNetwork/GameInfo.h"
 #include "GameNetwork/NetworkInterface.h"
@@ -271,71 +270,15 @@ static UnicodeString figureText(const Int ms, Bool rejoining) {
 	return text;
 }
 
-//-------------------------------------------------------------------------------------------------
-// Touch mode (docs/plans/ANDROID-TOUCH-MENUS.md): the box's 1080 design drawn at the scale that fills
-// the safe area's width (or its height, for a tall box), centred in it, its type in dp to match, so a
-// row is about 46 dp and VOTE fills it; QUIT and the chat line take 60 of the foot's 84.  The b*
-// helpers are UIStyle's board calls when the flag is off, so the desktop box is what it was.
-//-------------------------------------------------------------------------------------------------
-static Bool s_touchFit = FALSE;
-static Real s_touchScale = 1.0f, s_touchX = 0.0f, s_touchY = 0.0f;
-
-/// the scale from the box's width, before its height is known (the connected names wrap by it)
-static void touchFitStart() {
-	s_touchFit = TouchUI_enabled();
-	if (!s_touchFit)
-		return;
-	const IRegion2D s = TouchBox::safe();
-	s_touchScale = (Real)(s.hi.x - s.lo.x) / (Real)UIStyle::BOX_LIST;
-	s_touchX = (Real)s.lo.x - (Real)((UIStyle::BOARD_WIDTH - UIStyle::BOX_LIST) / 2) * s_touchScale;
-	s_touchY = (Real)s.lo.y;
-}
-
-/// the box known: the scale down to the height when it is tall, the box centred.  ponytail: the names
-/// were wrapped at the width's scale, so a box tall enough to shrink can run a name line a little long
-static void touchFitFinish(const IRegion2D &at1080) {
-	if (!s_touchFit)
-		return;
-	const IRegion2D s = TouchBox::safe();
-	const Real w = (Real)(at1080.hi.x - at1080.lo.x), h = (Real)(at1080.hi.y - at1080.lo.y);
-	s_touchScale = min((Real)(s.hi.x - s.lo.x) / w, (Real)(s.hi.y - s.lo.y) / h);
-	s_touchX = (Real)s.lo.x + ((Real)(s.hi.x - s.lo.x) - w * s_touchScale) * 0.5f - (Real)at1080.lo.x * s_touchScale;
-	s_touchY = (Real)s.lo.y + ((Real)(s.hi.y - s.lo.y) - h * s_touchScale) * 0.5f - (Real)at1080.lo.y * s_touchScale;
-}
-
-static Int bx(Real v) { return s_touchFit ? (Int)floor(s_touchX + v * s_touchScale + 0.5f) : UIStyle::boardX(v); }
-static Int by(Real v) { return s_touchFit ? (Int)floor(s_touchY + v * s_touchScale + 0.5f) : UIStyle::boardY(v); }
-static Int bpx(Real v) {
-	if (!s_touchFit)
-		return UIStyle::px(v);
-	const Int p = (Int)floor(v * s_touchScale + 0.5f);
-	return (p == 0 && v != 0.0f) ? 1 : p;
-}
-static IRegion2D brect(Int l, Int t, Int r, Int b) {
-	if (!s_touchFit)
-		return UIStyle::boardRect(l, t, r, b);
-	return MenuBox::region(bx((Real)l), by((Real)t), bx((Real)r), by((Real)b));
-}
+static Int bx(Real v) { return UIStyle::boardX(v); }
+static Int by(Real v) { return UIStyle::boardY(v); }
+static Int bpx(Real v) { return UIStyle::px(v); }
+static IRegion2D brect(Int l, Int t, Int r, Int b) { return UIStyle::boardRect(l, t, r, b); }
 static IRegion2D bon(const IRegion2D &r1080) { return brect(r1080.lo.x, r1080.lo.y, r1080.hi.x, r1080.hi.y); }
-static void bplace(GameWindow *window, const IRegion2D &r1080) {
-	if (s_touchFit)
-		TouchBox::place(window, bon(r1080));
-	else
-		MenuBox::place(window, r1080);
-}
-/// menuFont, or in touch mode Arial at the same size on the box's scale in dp, never under 13
-static GameFont *bfont(Int px1080, Bool bold = FALSE) {
-	if (!s_touchFit)
-		return UIStyle::menuFont(px1080, bold);
-	return TouchUI_font(max(TOUCH_TEXT_SMALL_DP, (Real)px1080 * s_touchScale / TouchUI_pixelsPerDp()), bold);
-}
-/// QUIT in the foot: the desktop's key, or in touch mode 60 of the foot's 84 and 200 dp wide
-static IRegion2D quitKey1080(const IRegion2D &at1080) {
-	if (!s_touchFit)
-		return UIStyle::boxKeyRect1080(at1080, 0);
-	const Int w = (Int)ceil((Real)TouchUI_primaryKeyWidth() / s_touchScale);
-	return MenuBox::region(at1080.hi.x - UIStyle::BOX_PAD - w, at1080.hi.y - 74, at1080.hi.x - UIStyle::BOX_PAD, at1080.hi.y - 14);
-}
+static void bplace(GameWindow *window, const IRegion2D &r1080) { MenuBox::place(window, r1080); }
+static GameFont *bfont(Int px1080, Bool bold = FALSE) { return UIStyle::menuFont(px1080, bold); }
+/// QUIT in the foot
+static IRegion2D quitKey1080(const IRegion2D &at1080) { return UIStyle::boxKeyRect1080(at1080, 0); }
 /// the chat line left of QUIT, as tall as it
 static IRegion2D entry1080(const IRegion2D &at1080, const IRegion2D &quit) {
 	return MenuBox::region(at1080.lo.x + UIStyle::BOX_PAD, quit.lo.y, quit.lo.x - 16, quit.hi.y);
@@ -380,9 +323,7 @@ void DisconnectMenu::drawBox(GameWindow *box) {
 	static MenuBox::TextPool pool;
 	static Int placedHeight = -1, placedWidth = -1, placedScreen = -1;
 	static GameWindow *placedFor = NULL;
-	static Bool placedTouch = FALSE;
 	pool.begin();
-	touchFitStart();
 
 	GameFont *body = bfont(UIStyle::MENU_TEXT_BODY);
 	GameFont *label = bfont(UIStyle::MENU_TEXT_LABEL, TRUE);
@@ -425,14 +366,11 @@ void DisconnectMenu::drawBox(GameWindow *box) {
 
 	const DisconnectBoxSize size = DisconnectBoxSizeFor(nWaiting, connectedLines, m_hostRow);
 	const IRegion2D at1080 = UIStyle::boxRect1080(UIStyle::BOX_LIST, size.height, TRUE);
-	touchFitFinish(at1080);
-	if (box != placedFor || size.height != placedHeight || TheDisplay->getWidth() != placedWidth || TheDisplay->getHeight() != placedScreen
-		|| s_touchFit != placedTouch) {
+	if (box != placedFor || size.height != placedHeight || TheDisplay->getWidth() != placedWidth || TheDisplay->getHeight() != placedScreen) {
 		placedFor = box;
 		placedHeight = size.height;
 		placedWidth = TheDisplay->getWidth();
 		placedScreen = TheDisplay->getHeight();
-		placedTouch = s_touchFit;
 		bplace(box, at1080);
 		const IRegion2D quit = quitKey1080(at1080);
 		bplace(TheWindowManager->winGetWindowFromId(box, NAMEKEY("DisconnectScreen.wnd:ButtonQuitGame")), quit);
@@ -441,13 +379,7 @@ void DisconnectMenu::drawBox(GameWindow *box) {
 
 	const IRegion2D r = bon(at1080);
 	DisplayString *title = pool.get(UIStyle::capitals(TheGameText->fetch("GUI:WaitingForPlayers")));
-	if (s_touchFit) {
-		// boxShell's title and rule at the box's scale
-		UIStyle::boxShell(r, NULL, TRUE);
-		MenuBox::words(title, bfont(UIStyle::MENU_TEXT_BOX_TITLE, TRUE), r.lo.x + bpx(32.0f), r.lo.y + bpx(44.0f), UIStyle::INK);
-		UIStyle::litLine(r.lo.x + bpx(2.0f), r.lo.y + bpx(80.0f), r.hi.x - r.lo.x - 2 * bpx(2.0f), max(1, bpx(2.0f)), UIStyle::FRAME);
-	} else
-		UIStyle::boxShell(r, title, TRUE);
+	UIStyle::boxShell(r, title, TRUE);
 	UnicodeString count;
 	count.format(TheGameText->fetch("GUI:NotRespondingCount"), nWaiting);
 	MenuBox::words(pool.get(count), body, r.lo.x + bpx(32.0f) + title->getWidth() + bpx(20.0f),
@@ -507,7 +439,7 @@ void DisconnectMenu::drawBox(GameWindow *box) {
 				bfont(UIStyle::MENU_TEXT_LABEL), bx((Real)a + 20), by((Real)yy + 36), UIStyle::MUTED);
 			const Int fw = MenuBox::words(pool.get(figureText(seat.msLeft, rejoining)), figure, bx((Real)a + 180), cy, UIStyle::INK);
 			drain(bx((Real)a + 180) + fw + bpx(10.0f), bx((Real)a + 280), cy, share);
-			const Int air = s_touchFit ? 1 : 10;		// touch: VOTE fills its row, a thumb's height
+			const Int air = 10;
 			seat.voteKey = brect(a + 292, yy + air, a + hw - 76, yy + row - air);
 			const Bool hovered = mouseX >= seat.voteKey.lo.x && mouseX < seat.voteKey.hi.x && mouseY >= seat.voteKey.lo.y && mouseY < seat.voteKey.hi.y;
 			voteKey(seat.voteKey, pool.get(UIStyle::capitals(TheGameText->fetch(seat.voted ? "GUI:Voted_Short" : "Network:Vote_Short"))), seat.voted, hovered);
@@ -523,7 +455,7 @@ void DisconnectMenu::drawBox(GameWindow *box) {
 				bx((Real)x0 + 286), cy, UIStyle::INK);
 			const Int fw = MenuBox::words(pool.get(figureText(seat.msLeft, rejoining)), figure, bx((Real)x0 + 476), cy, UIStyle::INK);
 			drain(bx((Real)x0 + 476) + fw + bpx(14.0f), bx((Real)x0 + 644), cy, share);
-			const Int air = s_touchFit ? 1 : 9;		// touch: VOTE fills its row, a thumb's height
+			const Int air = 9;
 			seat.voteKey = brect(x0 + 660, y + air, x0 + 808, y + row - air);
 			const Bool hovered = mouseX >= seat.voteKey.lo.x && mouseX < seat.voteKey.hi.x && mouseY >= seat.voteKey.lo.y && mouseY < seat.voteKey.hi.y;
 			voteKey(seat.voteKey, pool.get(UIStyle::capitals(UIStyle::fitKey(seat.voted ? "GUI:Voted" : "Network:Vote", label, bpx(136.0f)))), seat.voted, hovered);
@@ -555,10 +487,7 @@ void DisconnectMenu::drawBox(GameWindow *box) {
 		y += DISCONNECT_CHAT_LINE;
 	}
 
-	if (s_touchFit)
-		MenuBox::rule(r.lo.x + bpx((Real)UIStyle::BOX_PAD), r.hi.x - bpx((Real)UIStyle::BOX_PAD), r.hi.y - bpx((Real)UIStyle::BOX_FOOT), 110);
-	else
-		UIStyle::boxFootRule(r);
+	UIStyle::boxFootRule(r);
 	// the chat line's frame, under EA's entry field
 	const IRegion2D quit = quitKey1080(at1080);
 	const IRegion2D entry = bon(entry1080(at1080, quit));

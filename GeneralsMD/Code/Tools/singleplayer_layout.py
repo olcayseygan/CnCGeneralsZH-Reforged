@@ -1,35 +1,29 @@
 #!/usr/bin/env python3
-"""Lay the single player's screens out in the menu language, authored at 1920x1080.
+"""Lay the Generals' Challenge screen out in the menu language, authored at 1920x1080.
 
 The design is experiments/proofs/2026-11-24/screens/single-player/README-single-player.md in the
-wrapper (docs/plans/MENU-REDESIGN.md, package 12).  Three screens stand in frame A on the board, a phone's
-since a desktop has the offline pages of SoloShell.h instead:
+wrapper (docs/plans/MENU-REDESIGN.md, package 12): nine general cards in three sides, the dossier, the
+places map, the ladder tiles, BACK, the DIFFICULTY readout and PLAY GAME.  The replays and the saves have
+no screen of their own here: a desktop shows them on the offline pages of SoloShell.h, and their two
+boxes, PopupReplay and PopupSaveLoad, are masters of boxes_layout.py.
 
-    ChallengeMenu    Generals' Challenge: nine general cards in three sides, the dossier, the places
-                     map, the ladder tiles, BACK, the DIFFICULTY readout and PLAY GAME
-    ReplayMenuTouch  the replay list, its details column, BACK, COPY TO DESKTOP, DELETE, WATCH REPLAY
-    SaveLoadTouch    Load Game: the save list, its details column, BACK, DELETE, LOAD GAME, and the
-                     save description's question box (unused while the screen only loads)
+The code draws every line, frame, row, word and picture (ChallengeMenu.cpp, SinglePlayerLayout.h holds
+the numbers); the master carries every window the code looks up at the rects the design draws, the
+keys lifted out of EA's frames onto the screen's own parent, and EA's art windows hidden so a lookup
+still finds them.
 
-The two boxes these screens share their rows with, PopupReplay and PopupSaveLoad, are box masters
-and live in boxes_layout.py with the rest of the boxes.  The code draws every line, frame, row,
-word and picture (ChallengeMenu.cpp, ReplayMenu.cpp, PopupSaveLoad.cpp, SinglePlayerLayout.h holds
-the numbers); these masters carry every window the code looks up at the rects the design draws,
-the keys lifted out of EA's frames onto the screen's own parent, and EA's art windows hidden so a
-lookup still finds them.
-
-    python bigfile.py extract ../../Run/WindowZH.big "*Menus?ChallengeMenu.wnd" -o wnd   (and so on)
+    python bigfile.py extract ../../Run/WindowZH.big "*Menus?ChallengeMenu.wnd" -o wnd
     python singleplayer_layout.py wnd/Window/Menus ../Data/Window/Menus
 
-writes the tracked masters, reading a layout from the master when one is tracked and from the
-extracted folder when not; the build copies them to Run/Window/Menus/, where a loose file beats
-WindowZH.big.  Running it on its own output changes nothing.
+writes the tracked master, reading it from the master when one is tracked and from the extracted
+folder when not; the build copies it to Run/Window/Menus/, where a loose file beats WindowZH.big.
+Running it on its own output changes nothing.
 
     python singleplayer_layout.py selfcheck
 
-reads the masters back and checks that every window the code looks up is there, that every window
-is authored at 1920x1080, that the keys, lists and boxes stand on SinglePlayerLayout.h's numbers,
-that the script reproduces each master byte for byte and that Patch.str carries the family's keys.
+reads the master back and checks that every window the code looks up is there, that every window is
+authored at 1920x1080, that the keys and lists stand on SinglePlayerLayout.h's numbers, that the
+script reproduces the master byte for byte and that Patch.str carries the family's keys.
 Run by CTest as singleplayer_selfcheck.  Layouts are not in the multiplayer INI checksum.
 
     python singleplayer_layout.py places <out.tga>
@@ -45,7 +39,6 @@ import re
 import sys
 
 import wndlayout
-from boxes_layout import desc_rects
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MENUS = os.path.join(HERE, "..", "Data", "Window", "Menus")
@@ -103,23 +96,14 @@ def lift(root, names, to):
             to.children.append(window)
 
 
-def place_tree(root, rects, keep_hidden=()):
-    """Every window under root: to its rect when the table names it, else hidden at the corner.
-    Windows in keep_hidden take their rect and stay hidden (code shows them)."""
+def place_tree(root, rects):
+    """Every window under root: to its rect when the table names it, else hidden at the corner."""
     for window in list(root.walk())[1:]:
         name = short(window)
         if name in rects:
             put(window, rects[name])
-            if name in keep_hidden:
-                hide_flag(window)
         else:
             hide(window)
-
-
-def hide_flag(window):
-    flags = window.prop("STATUS").split("=", 1)[1].strip().rstrip(";").strip()
-    if "HIDDEN" not in flags.split("+"):
-        window.set_prop("STATUS", flags + "+HIDDEN")
 
 
 def set_text(window, key):
@@ -154,61 +138,16 @@ def build_challenge(layout):
     set_text(layout.find("ButtonBack"), "GUI:Back")
 
 
-def build_replays(layout):
-    rects, _ = header_rects()
-    root = layout.root
-    gadgets = layout.find("GadgetParent")
-    put(root, FULL)
-    keys = ["ListboxReplayFiles", "ButtonBack", "ButtonCopyReplay", "ButtonDeleteReplay", "ButtonLoadReplay"]
-    lift(root, keys, gadgets)
-    place_tree(root, {"GadgetParent": FULL, "ListboxReplayFiles": rects["REPLAY_LIST"],
-                      "ButtonBack": rects["REPLAY_BACK"], "ButtonCopyReplay": rects["REPLAY_COPY"],
-                      "ButtonDeleteReplay": rects["REPLAY_DELETE"], "ButtonLoadReplay": rects["REPLAY_WATCH"]})
-    set_text(layout.find("ButtonBack"), "GUI:Back")
-    set_text(layout.find("ButtonCopyReplay"), "GUI:SPCopyToDesktop")
-    set_text(layout.find("ButtonDeleteReplay"), "GUI:SPDelete")
-    set_text(layout.find("ButtonLoadReplay"), "GUI:SPWatchReplay")
-
-
-def build_saveload(layout):
-    rects, _ = header_rects()
-    root = layout.root
-    menu = layout.find("SaveLoadMenu")
-    put(root, FULL)
-    lift(root, ["ListboxGames", "ButtonBack", "ButtonSave", "ButtonLoad", "ButtonDelete", "SaveDescParent"], menu)
-    _, desc = desc_rects(False)
-    table = {"SaveLoadMenu": FULL, "ListboxGames": rects["SAVE_LIST"], "ButtonBack": rects["SAVE_BACK"],
-             "ButtonDelete": rects["SAVE_DELETE"], "ButtonLoad": rects["SAVE_LOAD"]}
-    table.update(desc)
-    # the confirm parents stay, hidden: Load, Overwrite and Delete ask through the message box now
-    place_tree(root, table, keep_hidden=("SaveDescParent",))
-    set_text(layout.find("ButtonDelete"), "GUI:SPDelete")
-    set_text(layout.find("ButtonSaveDescCancel"), "GUI:Cancel")
-
-
 # name: (builder, windows the code looks up)
-SAVELOAD_LOOKUPS = ["SaveLoadMenu", "MenuButtonFrame", "ButtonBack", "ButtonSave", "ButtonLoad", "ButtonDelete",
-                    "ListboxGames", "LoadConfirmParent", "OverwriteConfirmParent", "SaveDescParent",
-                    "DeleteConfirmParent", "EntryDesc", "ButtonLoadConfirm", "ButtonLoadCancel",
-                    "ButtonOverwriteConfirm", "ButtonOverwriteCancel", "ButtonSaveDescConfirm",
-                    "ButtonSaveDescCancel", "ButtonDeleteConfirm", "ButtonDeleteCancel"]
 LAYOUTS = {
     "ChallengeMenu": (build_challenge, ["ParentChallengeMenu", "GadgetParent", "ButtonPlay", "ButtonBack",
                                         "GeneralsBioParent", "BioPortrait", "BioNameEntry", "BioDOBEntry",
                                         "BioBirthplaceEntry", "BioStrategyEntry"]
                       + ["GeneralPosition%d" % i for i in range(12)]),
-    "ReplayMenuTouch": (build_replays, ["ParentReplayMenu", "GadgetParent", "ListboxReplayFiles", "ButtonBack",
-                                        "ButtonCopyReplay", "ButtonDeleteReplay", "ButtonLoadReplay"]),
-    "SaveLoadTouch": (build_saveload, ["SaveLoadParent"] + SAVELOAD_LOOKUPS),
 }
 
 # where the selfcheck holds each master to the header: (layout, window, SinglePlayerLayout.h rect)
-HELD = [("ChallengeMenu", "ButtonBack", "CHALLENGE_BACK"), ("ChallengeMenu", "ButtonPlay", "CHALLENGE_PLAY"),
-        ("ReplayMenuTouch", "ListboxReplayFiles", "REPLAY_LIST"), ("ReplayMenuTouch", "ButtonBack", "REPLAY_BACK"),
-        ("ReplayMenuTouch", "ButtonCopyReplay", "REPLAY_COPY"), ("ReplayMenuTouch", "ButtonDeleteReplay", "REPLAY_DELETE"),
-        ("ReplayMenuTouch", "ButtonLoadReplay", "REPLAY_WATCH"), ("SaveLoadTouch", "ListboxGames", "SAVE_LIST"),
-        ("SaveLoadTouch", "ButtonBack", "SAVE_BACK"), ("SaveLoadTouch", "ButtonDelete", "SAVE_DELETE"),
-        ("SaveLoadTouch", "ButtonLoad", "SAVE_LOAD")]
+HELD = [("ChallengeMenu", "ButtonBack", "CHALLENGE_BACK"), ("ChallengeMenu", "ButtonPlay", "CHALLENGE_PLAY")]
 
 # keys the family's code fetches; Patch.str has to carry each
 KEYS = ["GUI:SPChallengeTitle", "GUI:SPChooseGeneral", "GUI:SPSideUSA", "GUI:SPSideChina", "GUI:SPSideGLA",
@@ -287,19 +226,13 @@ def selfcheck():
                 if r[2] > ints["RIGHT"]:
                     problems.append("ChallengeMenu.wnd: GeneralPosition%d runs past the content" % persona)
                 seen.append(r)
-    # every key on the foot row, inside the content, and the one primary at the right edge
-    for menu, keys, primary in (("ChallengeMenu", ["ButtonBack", "ButtonPlay"], "ButtonPlay"),
-                                ("ReplayMenuTouch", ["ButtonBack", "ButtonCopyReplay", "ButtonDeleteReplay",
-                                                     "ButtonLoadReplay"], "ButtonLoadReplay"),
-                                ("SaveLoadTouch", ["ButtonBack", "ButtonDelete", "ButtonLoad"], "ButtonLoad")):
-        if menu not in masters:
-            continue
-        for name in keys:
-            r = masters[menu].find(name).rect[:4]
+        # both keys on the foot row, inside the content, and the primary at the right edge
+        for name in ("ButtonBack", "ButtonPlay"):
+            r = masters["ChallengeMenu"].find(name).rect[:4]
             if (r[1], r[3]) != (ints["KEYS_TOP"], ints["KEYS_BOTTOM"]) or r[0] < ints["LEFT"] or r[2] > ints["RIGHT"]:
-                problems.append("%s.wnd: %s is off the key row" % (menu, name))
-        if masters[menu].find(primary).rect[2] != ints["RIGHT"]:
-            problems.append("%s.wnd: the primary key %s does not end at the content's right" % (menu, primary))
+                problems.append("ChallengeMenu.wnd: %s is off the key row" % name)
+        if masters["ChallengeMenu"].find("ButtonPlay").rect[2] != ints["RIGHT"]:
+            problems.append("ChallengeMenu.wnd: ButtonPlay does not end at the content's right")
     # the list boxes hold whole rows
     for name, rows, height in (("REPLAY_LIST", "REPLAY_ROWS", "REPLAY_ROW_HEIGHT"),
                                ("SAVE_LIST", "SAVE_ROWS", "SAVE_ROW_HEIGHT")):

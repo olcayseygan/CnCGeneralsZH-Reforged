@@ -1024,7 +1024,6 @@ public:
 		UnicodeString shortLine[ TALENT_SCIENCE_COUNT ];		///< SCIENCE:<card>Short, the gist beside the name; empty where no language has one
 		UnicodeString numeral[ TALENT_VIEW_ROWS ];
 		UnicodeString caption;
-		UnicodeString waitingLine;												///< the picks still owed, which only the touch page writes out
 	};
 	const TalentView &getTalentView( void ) const { return m_talentView; }
 	Bool isTalentPanelShown( void ) const { return m_talentPanelShown; }
@@ -1269,15 +1268,6 @@ public:
 
 	/// getCommandAvailability for a button on no bar window: the group panel's build tray (GroupPanel.cpp)
 	CommandAvailability getButtonAvailability( const CommandButton *command, Object *obj ) const { return getCommandAvailability( command, obj, NULL ); }
-
-	/// The general's power shortcut window `i` while the powers tray shows it, else NULL: what the
-	/// player owns and may fire, his bought powers and his superweapons, captured ones too
-	/// (populateSpecialPowerShortcut).  The phone's powers radial lists the same buttons.
-	GameWindow *getShownPowerShortcut( Int i ) const;
-
-	/// A press on one of those buttons from elsewhere: the tray button's own processing, which finds the
-	/// holder itself
-	void firePowerCell( GameWindow *cell );
 
 protected:
 	/** The same question asked of a whole multi-selection: a command one of the selected buildings
@@ -1738,9 +1728,6 @@ extern Bool ControlBarPanelDesignToScreen( Int panel, const IRegion2D *design,
 	* anchor: 800x600 design units to the screen for 'panel' (CB_PANEL_LEFT, _CENTER, _RIGHT). */
 extern void ControlBarHudPieceTransform( Int panel, Real dispW, Real dispH, Real *sx, Real *sy, Real *originX );
 
-/// how much larger than a desktop's the pieces stand on this screen: over 1 only on a wide phone's PC layout
-extern Real ControlBarTouchGrowth( void );
-
 /// which of those pieces a window whose middle is at this design x belongs to
 extern Int ControlBarHudPieceForDesignX( Real designCenterX );
 
@@ -1798,14 +1785,6 @@ void ControlBar_standPowerOnEnd( GameWindow *power );
 
 /** Key Grid's shelf keys back in the scheme's own art (ControlBarKeyGrid.cpp); restoreClassicWindows. */
 void ControlBar_restoreKeyGridKeys( void );
-
-/** One of the touch pieces (Tools/hud_touch_pc.py's TouchP<piece><Side>, the local player's side) drawn
-	* at the screen's dp with its body's top left on (x, y): Android's mode chip draws Apocalypse's Clock
-	* marks with it.  FALSE when the piece is missing. */
-Bool ControlBar_drawTouchPiece( const char *piece, Int x, Int y );
-
-/** The piece's size on this screen, pixels, and its body's origin inside it; FALSE when missing. */
-Bool ControlBar_touchPieceSize( const char *piece, ICoord2D *size, ICoord2D *origin );
 
 /** The vertical power rail's state (W3DPowerDrawV). */
 enum PowerRailState

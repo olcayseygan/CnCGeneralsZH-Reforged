@@ -200,8 +200,7 @@ void LobbyChatBadges( GameWindow *list );
 /// the text cache's 32 slots for a box drawn over a list screen (Host Game, Join Game, Direct Connect)
 enum { LOBBY_TEXT_BOX = 256 };
 /** A box of the message box's pattern on its screen rectangle: UIStyle::boxShell with title, the question after
-	 the title on its line, the foot rule and the hint at the foot's left.  Uses LOBBY_TEXT_BOX to + 2.  In touch
-	 mode TouchBox::shell's head and foot at dp sizes, the question cut to the box. */
+	 the title on its line, the foot rule and the hint at the foot's left.  Uses LOBBY_TEXT_BOX to + 2. */
 void LobbyDrawBoxHead( const IRegion2D &box, const UnicodeString &title, const UnicodeString &question, const UnicodeString &hint );
 /// a box's field label, 14 px bold tracked capitals, from x centred on middle (screen)
 void LobbyDrawBoxLabel( const UnicodeString &words, Int x, Int middle );
@@ -210,41 +209,15 @@ void LobbyPlaceOnBoard( GameWindow *window, Int left, Int top, Int right, Int bo
 /// a screen rectangle set on a window inside its parent; a combo's field, caret block and list follow its size
 void LobbyPlaceOnScreen( GameWindow *window, const IRegion2D &r );
 
-/** Touch: a lobby page's board spread over the safe area (the LAN lobby; the owner's rule that a touch screen fills
-	 the safe area).  While it is on, frame A's panel (UIStyle::MENU_PANEL_*, 32,28 to 1888,1052 at 1080) lands on the
-	 safe area, each axis on its own, and the words keep the board's size: LobbyBoardX, LobbyBoardY, LobbyBoardRect,
-	 LobbyPlaceOnBoard and every list, head and picked game drawn here follow it.  Off (and on a desktop) they are
-	 UIStyle::boardX, boardY and boardRect.  The page turns it on in its init and off in its shutdown. */
-void LobbySpreadBoard( Bool on );
-Bool LobbyBoardSpread( void );
+/// UIStyle::boardX, boardY and boardRect
 Int LobbyBoardX( Real x1080 );
 Int LobbyBoardY( Real y1080 );
 IRegion2D LobbyBoardRect( Int left, Int top, Int right, Int bottom );
-/// the spread of one axis: a board length between boardLo and boardHi onto screenLo to screenHi; pure, for tests
-inline Int LobbySpreadOn( Real at1080, Int boardLo, Int boardHi, Int screenLo, Int screenHi )
-{
-	const Real along = ( at1080 - boardLo ) * ( screenHi - screenLo ) / (Real)( boardHi - boardLo );
-	return screenLo + (Int)( along >= 0.0f ? along + 0.5f : along - 0.5f );
-}
-/** The panel and the windows under it, where the window loader fitted them to the board, moved onto the spread
-	 board (a gadget's own parts follow its size).  Once a layout: a panel already on the spread is left alone, as
-	 the shell inits a screen again when it comes back to it. */
-void LobbySpreadWindows( GameWindow *panel );
 /// words at a screen point from the lists' text cache (slot 0 to 15 is the screen's, LOBBY_TEXT_BOX on the
 /// box's); right aligns their end there
 void LobbyDrawWords( Int slot, const UnicodeString &text, Int px1080, Bool bold, Int x, Int middle, Color color, Bool right = FALSE );
 /// frees the lists' text cache, from a screen's shutdown
 void LobbyFreeText( void );
-
-namespace TouchBox { struct Sheet; }
-/** Touch: a popup on the full-screen sheet (TouchBox::drawSheet under the menu's veil): the title in capitals
-	 fitted to the bar, question the body's first line in MUTED, cut with an ellipsis.  Uses LOBBY_TEXT_BOX and
-	 + 1, as LobbyDrawBoxHead. */
-void LobbyDrawSheet( const TouchBox::Sheet &s, const UnicodeString &title, const UnicodeString &question, Bool backDown );
-/// touch: a sheet's BACK, from its window's input: a press in s.back is kept in down, TRUE on its release there
-Bool LobbySheetBack( const TouchBox::Sheet &s, UnsignedInt msg, UnsignedIntPtr mData1, Bool &down );
-/// touch: a row of the sheet's body topDp under its top, heightDp high, at most widestDp wide, on the screen
-IRegion2D LobbySheetRow( const TouchBox::Sheet &s, Real topDp, Real heightDp, Real widestDp );
 
 /// name as it can be sent when only most letters go: whole, or cut to most with an ellipsis as its last
 inline UnicodeString LobbyCutName( const UnicodeString &name, Int most )

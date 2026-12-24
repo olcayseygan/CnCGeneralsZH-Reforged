@@ -58,7 +58,6 @@
 #include "GameClient/OnlineRoom.h"
 #include "GameClient/Shell.h"
 #include "GameClient/TankSkin.h"
-#include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
 #include "GameLogic/AI.h"
 #include "GameLogic/GameLogic.h"
@@ -151,7 +150,7 @@ static std::vector<PoolMap> s_pool;									///< the server's whole pool, in its
 static OnlinePlayMode s_mode = ONLINE_PLAY_RANKED;
 static Int s_choice[ ONLINE_PLAY_MODES ] = { CHOICE_NONE, CHOICE_NONE, CHOICE_NONE, CHOICE_ARMY };
 static Bool s_colorsOpen = FALSE;
-static Int s_mapNamed = -1;													///< the map under the pointer, or the last one pressed on a phone
+static Int s_mapNamed = -1;													///< the map under the pointer, or the last one pressed
 
 static Int armyOf( Int playerTemplate )
 {
@@ -1137,8 +1136,8 @@ static void pressSize( Int size )
 }
 
 //-------------------------------------------------------------------------------------------------
-// The side bar.  A pick opens under its own banner, so the choices are laid from a running height: on a desktop
-// under the row of their game, on a phone in a column of their own beside the rows, over the whole screen.
+// The side bar.  A pick opens under its own banner, so the choices are laid from a running height, under the row
+// of their game.
 //-------------------------------------------------------------------------------------------------
 enum { COLUMN = HOME_BAR_COLUMN };
 
@@ -1245,11 +1244,9 @@ static Color sideTint( Int playerTemplate )
 /// the twelve faces, Random and the colour
 static void drawArmies( Column &column )
 {
-	enum { ACROSS = 6, WIDE = 62, PITCH = 50, TALL = 46, TOUCH_PITCH = 74, TOUCH_TALL = 70, KEY = 196, KEY_RIGHT = 204, KEY_TALL = 32,
-		TOUCH_KEY_TALL = 70 };
+	enum { ACROSS = 6, WIDE = 62, PITCH = 50, TALL = 46, KEY = 196, KEY_RIGHT = 204, KEY_TALL = 32 };
 	static const Real STEP = 67.6f;
-	const Bool touch = TouchUI_enabled();
-	const Real pitch = touch ? TOUCH_PITCH : PITCH, tall = touch ? TOUCH_TALL : TALL;
+	const Real pitch = PITCH, tall = TALL;
 	for (Int i = 0; i < ARMIES; ++i)
 	{
 		if (s_template[ i ] == NOT_OFFERED)
@@ -1274,7 +1271,7 @@ static void drawArmies( Column &column )
 	}
 	column.y += pitch * ( ARMIES / ACROSS ) + 4;
 
-	const Real keyTall = touch ? TOUCH_KEY_TALL : KEY_TALL;
+	const Real keyTall = KEY_TALL;
 	homeTab( column.pane, cut( column, 0, KEY, keyTall ), TheGameText->fetch( "GUI:QMRandomArmy" ), s_army == PLAYERTEMPLATE_RANDOM, pressArmy,
 		PLAYERTEMPLATE_RANDOM );
 	const IRegion2D color = cut( column, KEY_RIGHT, COLUMN, keyTall );
@@ -1320,8 +1317,8 @@ static void drawColors( const Column &column )
 /// the pool's maps from above, an unticked one dark
 static void drawMaps( Column &column )
 {
-	enum { ACROSS = 8, TOUCH_ACROSS = 6, GAP = 4 };
-	const Int across = TouchUI_enabled() ? TOUCH_ACROSS : ACROSS;
+	enum { ACROSS = 8, GAP = 4 };
+	const Int across = ACROSS;
 	const Real size = ( COLUMN - ( across - 1 ) * GAP ) / (Real)across;
 	Int place = 0;
 	Bool found = FALSE;		// one new picture a pass: each is read from the disk
@@ -1404,8 +1401,8 @@ static void drawMapsBanner( Column &column )
 
 static void drawSpeeds( Column &column )
 {
-	enum { TALL = 34, TOUCH_TALL = 70, WIDE = 94, PITCH = 102 };
-	const Real tall = TouchUI_enabled() ? TOUCH_TALL : TALL;
+	enum { TALL = 34, WIDE = 94, PITCH = 102 };
+	const Real tall = TALL;
 	const Int picked = s_mode == ONLINE_PLAY_RANKED ? s_rankedSpeed : s_computerSpeed;
 	for (Int i = 0; i < PLAYER_GAME_SPEED_COUNT; ++i)
 	{
@@ -1450,8 +1447,8 @@ static void drawKind( Column &column, Bool team, Real tall )
 
 static void drawSizes( Column &column )
 {
-	enum { TALL = 34, TOUCH_TALL = 70, WIDE = 128, PITCH = 136 };
-	const Real tall = TouchUI_enabled() ? TOUCH_TALL : TALL;
+	enum { TALL = 34, WIDE = 128, PITCH = 136 };
+	const Real tall = TALL;
 	for (Int size = 2; size <= (Int)ONLINE_TEAM_SEATS; ++size)
 	{
 		const Real left = (Real)( PITCH * ( size - 2 ) );
@@ -1491,8 +1488,8 @@ static void drawRankedChoices( Column &column )
 static void drawComputerChoices( Column &column )
 {
 	// with the faces open the banners give up height, or the ranked row would run into PLAY
-	const Bool army = s_choice[ s_mode ] == CHOICE_ARMY, low = army && !TouchUI_enabled();
-	const Real kind = low ? 50.0f : 84.0f;
+	const Bool army = s_choice[ s_mode ] == CHOICE_ARMY;
+	const Real kind = army ? 50.0f : 84.0f;
 	drawKind( column, FALSE, kind );
 	drawKind( column, TRUE, kind );
 	if (s_teamSize >= 2)
@@ -1501,7 +1498,7 @@ static void drawComputerChoices( Column &column )
 		drawSizes( column );
 	}
 	column.y += 12;
-	drawArmyBanner( column, low ? 64.0f : 84.0f );
+	drawArmyBanner( column, army ? 64.0f : 84.0f );
 	Column colors = column;
 	if (army)
 	{
@@ -1518,10 +1515,10 @@ static void drawComputerChoices( Column &column )
 
 static void drawRow( Column &column, OnlinePlayMode mode )
 {
-	enum { TALL = 44, TOUCH_TALL = 70, WORDS_AT = 20, NOTE_AT = 14, WORDS_ROOM = 270 };
+	enum { TALL = 44, WORDS_AT = 20, NOTE_AT = 14, WORDS_ROOM = 270 };
 	static const char *const NAMES[ ONLINE_PLAY_MODES ] = { "GUI:OnlineTabCustom", "GUI:OnlineHubMissions", "GUI:OnlineHubVsAITitle",
 		"GUI:OnlineHubQuickMatchLead" };
-	const Real tall = TouchUI_enabled() ? TOUCH_TALL : TALL;
+	const Real tall = TALL;
 	const IRegion2D at = cut( column, 0, COLUMN, tall );
 	const Bool leads = mode == ONLINE_PLAY_CUSTOM || mode == ONLINE_PLAY_MISSIONS;
 	const Bool picked = !leads && mode == s_mode;
@@ -1605,8 +1602,7 @@ static void drawBarFoot( const IRegion2D &bar )
 
 static void drawBar( GameWindow *window, WinInstanceData *instData )
 {
-	enum { ROWS_TOP = 302, ROW_GAP = 6, TOUCH_ROW_GAP = 8, OPEN_GAP = 12 };
-	const Bool touch = TouchUI_enabled();
+	enum { ROWS_TOP = 302, ROW_GAP = 6, OPEN_GAP = 12 };
 	Int slide;
 	const IRegion2D bar = homeBarGround( window, HOST_MODE_CLASSIC, s_barSince, pressClose, slide );
 	drawBarFoot( bar );
@@ -1614,23 +1610,20 @@ static void drawBar( GameWindow *window, WinInstanceData *instData )
 	rows.pane = window;
 	rows.at = homePlayBox();
 	rows.at.lo.x += slide;
-	rows.at.lo.y = homeRect( 0, touch ? (Int)TOUCH_BAR_TOP : (Int)ROWS_TOP, 0, 0 ).lo.y;
+	rows.at.lo.y = homeRect( 0, ROWS_TOP, 0, 0 ).lo.y;
 	rows.y = 0;
-	Column choices = rows;
-	choices.at.lo.x = homeRect( TOUCH_ASIDE_LEFT, 0, TOUCH_ASIDE_LEFT, 0 ).lo.x + slide;
 	for (Int mode = 0; mode < ONLINE_PLAY_MODES; ++mode)
 	{
 		drawRow( rows, (OnlinePlayMode)mode );
-		Column &column = touch ? choices : rows;
 		if (mode != s_mode)
-			rows.y += touch ? TOUCH_ROW_GAP : ROW_GAP;
+			rows.y += ROW_GAP;
 		else
 		{
 			if (mode == ONLINE_PLAY_RANKED)
-				drawRankedChoices( column );
+				drawRankedChoices( rows );
 			else
-				drawComputerChoices( column );
-			rows.y += touch ? TOUCH_ROW_GAP : OPEN_GAP;
+				drawComputerChoices( rows );
+			rows.y += OPEN_GAP;
 		}
 	}
 
@@ -1640,7 +1633,7 @@ static void drawBar( GameWindow *window, WinInstanceData *instData )
 //-------------------------------------------------------------------------------------------------
 // PLAY, and the search line over it.
 //-------------------------------------------------------------------------------------------------
-enum { FOOT_GAP = 12, LINE_TALL = 100, NOTE_LINES = 3, LEAVE_TALL = 48, LEAVE_TOUCH_TALL = 70 };
+enum { FOOT_GAP = 12, LINE_TALL = 100, NOTE_LINES = 3, LEAVE_TALL = 48 };
 
 static UnicodeString pickedLine( void )
 {
@@ -1854,7 +1847,7 @@ static Int lineTall( void )
 	if (leaveStandsBeside())
 		return 0;
 	if (s_held)
-		return TouchUI_enabled() ? LEAVE_TOUCH_TALL : LEAVE_TALL;
+		return LEAVE_TALL;
 	return searching() || !s_note.isEmpty() ? (Int)LINE_TALL : 0;
 }
 
@@ -1907,9 +1900,8 @@ static void drawFoot( GameWindow *window, WinInstanceData *instData )
 
 Int onlinePlayColumnFoot( void )
 {
-	const Int top = TouchUI_enabled() ? TOUCH_PLAY_TOP : PLAY_TOP;
-	const Real larger = TouchUI_enabled() ? homePx( 1000.0f ) / (Real)max( 1, homeRect( 0, 0, 1000, 0 ).hi.x - homeRect( 0, 0, 0, 0 ).lo.x ) : 1.0f;
-	return top - FOOT_GAP - ( lineTall() ? REAL_TO_INT( ( lineTall() + FOOT_GAP ) * larger ) : 0 );
+	const Int top = PLAY_TOP;
+	return top - FOOT_GAP - ( lineTall() ? lineTall() + FOOT_GAP : 0 );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -2147,13 +2139,11 @@ static UnicodeString numberText( Int number )
 static void drawReady( GameWindow *window, const IRegion2D &pane )
 {
 	enum { WIDE = 720, TALL = 508, ASK_TALL = 46, PAD = 32, HEAD = 82, ACCEPT_TEXT = 40, WAIT_TEXT = 20, KEY_TEXT = 16, LAMP = 14, FIGURE = 24,
-		KEY_TALL = 48, TOUCH_KEY_TALL = 70, KEY_FOOT = 18, KEY_GAP = 12, CHECK = 24 };
-	const Bool touch = TouchUI_enabled();
-	const Int keyTall = touch ? TOUCH_KEY_TALL : KEY_TALL, tall = TALL + ( s_ready.speedAsk ? ASK_TALL : 0 ) + keyTall - KEY_TALL;
-	const IRegion2D box = centred( pane, WIDE, tall ), ground = touch ? pane : box;
+		KEY_TALL = 48, KEY_FOOT = 18, KEY_GAP = 12, CHECK = 24 };
+	const Int keyTall = KEY_TALL, tall = TALL + ( s_ready.speedAsk ? ASK_TALL : 0 );
+	const IRegion2D box = centred( pane, WIDE, tall ), ground = box;
 	homeFill( ground, GameMakeColor( 8, 12, 18, 236 ) );
-	if (!touch)
-		UIStyle::litEdge( ground, UIStyle::EDGE );
+	UIStyle::litEdge( ground, UIStyle::EDGE );
 	const Int centre = ( box.lo.x + box.hi.x ) / 2;
 	const IRegion2D inner = homeIn( box, PAD, 0, WIDE - PAD, 0 );
 	homeWords( UIStyle::capitals( TheGameText->fetch( "GUI:ReadyTitle" ) ), homeFont( UIStyle::MENU_TEXT_BOX_TITLE, TRUE ), centre,
@@ -2207,7 +2197,7 @@ static void drawReady( GameWindow *window, const IRegion2D &pane )
 	}
 	if (s_ready.speedAsk)
 	{
-		const IRegion2D row = homeIn( box, PAD, touch ? 402.0f : 412.0f, WIDE - PAD, touch ? 474.0f : 448.0f );
+		const IRegion2D row = homeIn( box, PAD, 412.0f, WIDE - PAD, 448.0f );
 		IRegion2D tick = row;
 		tick.hi.x = tick.lo.x + homePx( (Real)CHECK );
 		tick.lo.y = middleOf( row ) - homePx( (Real)CHECK ) / 2;
@@ -2252,14 +2242,12 @@ void onlinePlayAsk( const OnlinePlayQuestion &question )
 static void drawQuestion( GameWindow *window, const IRegion2D &pane )
 {
 	enum { WIDE = 600, TALL = 320, PAD = 32, TEXT_PAD = 40, HEAD = 82, TEXT_LINE = 26, TEXT_LINES = 3, ASIDE_LINE = 20, ASIDE_LINES = 2, KEY_TEXT = 16,
-		KEY_TALL = 48, TOUCH_KEY_TALL = 70, KEY_FOOT = 18, KEY_GAP = 12 };
-	const Bool touch = TouchUI_enabled();
-	const Int keyTall = touch ? TOUCH_KEY_TALL : KEY_TALL, tall = TALL + keyTall - KEY_TALL;
-	const IRegion2D box = centred( pane, WIDE, tall ), ground = touch ? pane : box;
+		KEY_TALL = 48, KEY_FOOT = 18, KEY_GAP = 12 };
+	const Int keyTall = KEY_TALL, tall = TALL;
+	const IRegion2D box = centred( pane, WIDE, tall ), ground = box;
 	homeCell( window, box, NULL );
 	homeFill( ground, GameMakeColor( 8, 12, 18, 236 ) );
-	if (!touch)
-		UIStyle::litEdge( ground, UIStyle::EDGE );
+	UIStyle::litEdge( ground, UIStyle::EDGE );
 	const IRegion2D text = homeIn( box, TEXT_PAD, 0, WIDE - TEXT_PAD, 0 );
 	const Int room = text.hi.x - text.lo.x;
 	homeWords( UIStyle::capitals( s_question.title ), homeFont( UIStyle::MENU_TEXT_BOX_TITLE, TRUE ), ( box.lo.x + box.hi.x ) / 2, homeIn( box, 0, 41, 0, 0 ).lo.y,

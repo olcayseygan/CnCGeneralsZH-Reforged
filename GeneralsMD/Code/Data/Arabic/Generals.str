@@ -15329,30 +15329,6 @@ TOOLTIP:ZoomSpeed
 "المسافة التي تقطعها الكاميرا قربًا أو بعدًا مع كل لفة من عجلة الفأرة. عند 100 تتحرك كما في اللعبة الأصلية. يسري عند الضغط على موافق."
 END
 
-GUI:TouchDragSpeed
-"سرعة السحب"
-END
-
-TOOLTIP:TouchDragSpeed
-"سرعة تتبع الكاميرا لإصبعين يسحبان الخريطة. يسري عند الضغط على موافق."
-END
-
-GUI:TouchLayout
-"التحكم"
-END
-
-GUI:TouchLayout0
-"أندرويد"
-END
-
-GUI:TouchLayout1
-"PC"
-END
-
-GUI:TouchLayoutPick
-"اختر طريقة التحكم"
-END
-
 GUI:DragTolerance
 "عتبة السحب"
 END
@@ -16285,10 +16261,6 @@ TOOLTIP:GameSpeed
 "سرعة المناوشة. 1.0x هي اللعبة الأصلية وسرعة مباريات الشبكة المحلية، و1.5x سرعة غرف الأونلاين. المباريات المصنّفة واللعب ضد الكمبيوتر بالسرعة المختارة قبل المباراة. لا يتغير سوى الإيقاع."
 END
 
-TOOLTIP:RoomGameSpeed
-"سرعة المباراة، يختارها المضيف"
-END
-
 GUI:GameSpeedMissions
 "سرعة المهمات"
 END
@@ -16365,14 +16337,6 @@ GUI:ObsConStatPower
 "الطاقة"
 END
 
-GUI:ObsConStatBuilds
-"الإنتاج"
-END
-
-GUI:ObsConStatSuper
-"الخارق"
-END
-
 GUI:ObsConQueue
 "الطابور"
 END
@@ -16419,14 +16383,6 @@ END
 
 GUI:ObsConStatIncome_Short
 "دخل"
-END
-
-GUI:ObsConStatBuilds_Short
-"إنتاج"
-END
-
-GUI:ObsConStatSuper_Short
-"خارق"
 END
 
 GUI:ObsConTipStandings
@@ -16727,10 +16683,6 @@ END
 
 GUI:SaveFromOlderGame
 "هذا الحفظ من اللعبة الأصلية أو من إصدار أقدم من Reforged، ولا يمكن تحميله. ما زالت ملفات \"بداية المهمة\" منه تعمل وتكمل الحملة من بداية تلك المهمة، ويمكن اختيار أي مهمة من قائمة الحملة."
-END
-
-GUI:CampaignMission
-"المهمة %d"
 END
 
 GUI:CampaignZeroHour
@@ -18037,10 +17989,6 @@ GUI:LobbyRecord
 "السجل"
 END
 
-GUI:LobbyRecordButton
-"السجل"
-END
-
 GUI:LobbyRecordClose
 "إغلاق"
 END
@@ -18103,10 +18051,6 @@ END
 
 GUI:GraphBuildOrder
 "ترتيب البناء"
-END
-
-GUI:ScoreMatch
-"المباراة"
 END
 
 GUI:GraphSuperweaponBuilt
@@ -18257,10 +18201,6 @@ GUI:SuperweaponScudStorm_Short
 "سكود"
 END
 
-GUI:RandomMapTemplate
-"الطابع"
-END
-
 GUI:RandomMapAnyTemplate
 "فاجئني"
 END
@@ -18399,10 +18339,6 @@ END
 
 GUI:LobbyPresets
 "إعدادات جاهزة"
-END
-
-TOOLTIP:LobbyPresets
-"ملء كل المقاعد بلاعبي الكمبيوتر وتوزيع الفرق"
 END
 
 GUI:SkirmishPresetGroup
@@ -18559,26 +18495,6 @@ END
 
 GUI:RandomMapSizeHuge
 "كبيرة جدا"
-END
-
-GUI:FactionPickTitle
-"اختيار الجيش"
-END
-
-GUI:FactionPickRandomAll
-"الكل عشوائي"
-END
-
-GUI:FactionPickCustom
-"اختيار مخصص"
-END
-
-GUI:FactionPickConfirm
-"تأكيد %s"
-END
-
-GUI:FactionPickRandomSide
-"%s: عشوائي"
 END
 
 Color:Teal
@@ -19349,10 +19265,6 @@ GUI:Talents
 "المواهب"
 END
 
-GUI:PicksWaiting
-"اختيارات بانتظارك: %d"
-END
-
 SCIENCE:ChinaTalent6A
 "هاكر أرخص"
 END
@@ -20093,10 +20005,6 @@ GUI:OnlineOpponentLabel
 "الخصم"
 END
 
-GUI:OnlineOpenGamesLabel
-"الألعاب المفتوحة"
-END
-
 GUI:OnlineComputerLabel
 "الكمبيوتر"
 END
@@ -20147,14 +20055,6 @@ END
 
 GUI:OnlineLoginOnlineNow
 "متصلون الآن"
-END
-
-GUI:OnlineLoginInQuickMatch
-"في مباراة سريعة"
-END
-
-GUI:OnlineLoginHeading
-"تسجيل الدخول"
 END
 
 GUI:OnlineLoginFailed
@@ -21137,18 +21037,6 @@ GUI:DirectStrikeMoveHere
 "انتقال إلى هنا"
 END
 
-GUI:DirectStrikeTeamsLabel
-"الفرق"
-END
-
-TOOLTIP:DirectStrikeTeams
-"عدد المقاعد في كل فريق. تصغيره يغلق المقاعد الزائدة دون طرد أي لاعب جالس."
-END
-
-TOOLTIP:DirectStrikeMixed
-"يحصل كل مقعد على مزيج عشوائي من وحدات الجيوش كلها."
-END
-
 GUI:DirectStrikeSpeedLabel
 "السرعة"
 END
@@ -21461,10 +21349,6 @@ TOOLTIP:MainMenuMultiLocked
 "حدّث اللعبة للعب الجماعي."
 END
 
-GUI:MainMenuMission
-"المهمة"
-END
-
 GUI:MainMenuDifficulty
 "الصعوبة"
 END
@@ -21531,10 +21415,6 @@ END
 
 GUI:RoomSeat
 "المقاعد: %d"
-END
-
-GUI:RoomSeatNumber
-"المقعد %d"
 END
 
 GUI:RoomNoTeam
@@ -21621,14 +21501,6 @@ GUI:RoomChat
 "الدردشة"
 END
 
-GUI:RoomMoreRules
-"قواعد أكثر"
-END
-
-GUI:RoomAllRules
-"كل القواعد"
-END
-
 GUI:RoomRulesCatEconomy
 "الاقتصاد والخريطة"
 END
@@ -21695,14 +21567,6 @@ END
 
 GUI:RuleBadgeProRules
 "قواعد المحترفين"
-END
-
-GUI:RoomPlayersTab
-"اللاعبون"
-END
-
-GUI:RoomSend
-"إرسال"
 END
 
 GUI:RoomPlayer
@@ -21931,10 +21795,6 @@ END
 
 GUI:RemoveFriend
 "إزالة صديق"
-END
-
-GUI:OnlineServerHead
-"الخادم"
 END
 
 GUI:OnlineHubLast5
@@ -22541,14 +22401,6 @@ GUI:OptionsHeadScreen
 "الشاشة"
 END
 
-GUI:OptionsHeadFrameRate
-"معدل الإطارات"
-END
-
-GUI:OptionsHeadFrameRate_Short
-"FPS"
-END
-
 GUI:OptionsHeadNetwork
 "الشبكة"
 END
@@ -23077,20 +22929,8 @@ OPTIONTIP:ScrollSpeed
 "سرعة تحرك الكاميرا عند حافة الشاشة وبمفاتيح الأسهم وبالسحب بالزر الأيمن."
 END
 
-OPTIONTIP:ScrollSpeed_Touch
-"سرعة تحرك الكاميرا بعصا الكاميرا وبسحب الإصبع."
-END
-
 OPTIONTIP:ZoomSpeed
 "مقدار التقريب لكل نقلة من عجلة الفأرة. 100 هو اللعبة الأصلية."
-END
-
-OPTIONTIP:TouchDragSpeed
-"سرعة تتبع الكاميرا لإصبعين يسحبان الخريطة. عند 100 تبقى الأرض تحت إصبعيك."
-END
-
-OPTIONTIP:TouchLayout
-"أندرويد يضع عصا الكاميرا وأزرار الأوامر تحت إبهاميك. PC يعرض شريط أوامر الحاسوب: المس للنقر، واضغط مطولًا للنقر الأيمن، واسحب بإصبعين لتحريك الكاميرا."
 END
 
 OPTIONTIP:ZoomToCursor
@@ -23175,10 +23015,6 @@ END
 
 OPTIONTIP:MinimapSize
 "يرسم الخريطة المصغّرة أكبر، فتمتد من الزاوية السفلية اليسرى فوق ساحة المعركة."
-END
-
-OPTIONTIP:MinimapSize_Touch
-"يرسم الخريطة المصغّرة أكبر، ممتدة من الزاوية العلوية اليسرى."
 END
 
 OPTIONTIP:NetBox
@@ -24089,62 +23925,6 @@ GUI:MapFolderLine
 "مكان الخرائط التي تضيفها: %s"
 END
 
-GUI:FactionPickInDraw
-"في القرعة: %d من %d"
-END
-
-GUI:FactionPickTheDraw
-"القرعة"
-END
-
-GUI:FactionPickOfArmies
-"من أصل %d"
-END
-
-GUI:FactionPickInTheDraw
-"ضمن القرعة"
-END
-
-GUI:FactionPickCustomLine
-"العشوائي يلعب بأحد الجيوش المؤشّر عليها."
-END
-
-GUI:FactionPickObserverHead
-"خارج القرعة"
-END
-
-GUI:FactionPickObserverLine
-"شاهد المباراة دون أن تلعب."
-END
-
-GUI:FactionPickObserverMore
-"يرى المراقب الخريطة كاملة وجيش كل لاعب."
-END
-
-GUI:FactionPickFeatures
-"الميزات"
-END
-
-GUI:FactionPickOthers
-"جيوش %s الأخرى"
-END
-
-GUI:FactionPickHintPlay
-"انقر جيشًا نقرًا مزدوجًا للعب به · Enter للتأكيد · Esc للرجوع"
-END
-
-GUI:FactionPickHintPlay_Short
-"نقر مزدوج للعب به · Esc للرجوع"
-END
-
-GUI:FactionPickHintTick
-"انقر جيشًا للتأشير عليه · Enter للتأكيد · Esc للرجوع"
-END
-
-GUI:FactionPickHintTick_Short
-"انقر للتأشير · Esc للرجوع"
-END
-
 GUI:OnlineHubFindTeam
 "بحث عن فريق"
 END
@@ -24603,430 +24383,6 @@ END
 
 GUI:MatchResume
 "استئناف"
-END
-
-GUI:TouchAttack
-"هجوم"
-END
-
-GUI:TouchSelect
-"تحديد"
-END
-
-GUI:TouchMove
-"تحريك"
-END
-
-GUI:TouchStop
-"توقف"
-END
-
-GUI:TouchRally
-"نقطة التجمع"
-END
-
-GUI:TouchRally_Short
-"تجمع"
-END
-
-GUI:TouchSelectArmy
-"تحديد الجيش"
-END
-
-GUI:TouchPowers
-"القدرات"
-END
-
-GUI:TouchSell
-"بيع"
-END
-
-GUI:TouchRepair
-"إصلاح"
-END
-
-GUI:TouchNoneSelected
-"لا شيء محدد"
-END
-
-GUI:TouchSelected
-"المحدد: %d"
-END
-
-GUI:TouchUnits
-"الوحدات: %d"
-END
-
-GUI:TouchProduce
-"الوحدات"
-END
-
-GUI:TouchBuild
-"بناء"
-END
-
-GUI:TouchStrike_Short
-"ضربة"
-END
-
-GUI:TouchStrikeSelected
-"المحدد"
-END
-
-GUI:TouchCapture
-"احتلال"
-END
-
-GUI:TouchCapture_Short
-"احتلال"
-END
-
-GUI:TouchCaptureGoing
-"في الطريق"
-END
-
-GUI:TouchMore
-"المزيد"
-END
-
-GUI:TouchPlace
-"وضع هنا"
-END
-
-GUI:TouchPlace_Short
-"وضع"
-END
-
-GUI:TouchTeam
-"المجموعة"
-END
-
-GUI:TouchNewTeam
-"جديدة"
-END
-
-GUI:TouchUnitList
-"الوحدات"
-END
-
-GUI:TouchUpgrades
-"الترقيات"
-END
-
-GUI:TouchAbilities
-"القدرات"
-END
-
-GUI:TouchGarrison
-"تحصن"
-END
-
-GUI:TouchGarrison_Short
-"دخول"
-END
-
-GUI:TouchEvacuate
-"إخلاء"
-END
-
-GUI:TouchFill
-"ملء"
-END
-
-GUI:TouchOne
-"واحد"
-END
-
-GUI:TouchAll
-"الكل"
-END
-
-GUI:TouchBase
-"القاعدة"
-END
-
-GUI:TouchProduction
-"الإنتاج"
-END
-
-GUI:TouchProduction_Short
-"إنتاج"
-END
-
-GUI:TouchDefence
-"الدفاع"
-END
-
-GUI:TouchDefence_Short
-"دفاع"
-END
-
-GUI:TouchSupport
-"الدعم"
-END
-
-GUI:TouchSupport_Short
-"دعم"
-END
-
-GUI:TouchInfantry
-"المشاة"
-END
-
-GUI:TouchInfantry_Short
-"مشاة"
-END
-
-GUI:TouchVehicles
-"المركبات"
-END
-
-GUI:TouchVehicles_Short
-"مركبات"
-END
-
-GUI:TouchAircraft
-"الطائرات"
-END
-
-GUI:TouchAircraft_Short
-"طائرات"
-END
-
-GUI:TouchWorker
-"عامل"
-END
-
-GUI:TouchArmy
-"الجيش"
-END
-
-GUI:TouchBarracks
-"الثكنة"
-END
-
-GUI:TouchFactory
-"المصنع"
-END
-
-GUI:TouchAirfield
-"المطار"
-END
-
-GUI:TouchOwnBuilding
-"مبنى"
-END
-
-GUI:TouchContext
-"إجراء"
-END
-
-GUI:TouchNone
-"لا شيء"
-END
-
-GUI:TouchNoRadar
-"لا رادار"
-END
-
-GUI:TouchNoRadarLine
-"المس الخريطة لتحريك الكاميرا"
-END
-
-GUI:TouchNorth
-"ش"
-END
-
-GUI:TouchPromote
-"ترقية"
-END
-
-GUI:TouchFire
-"إطلاق"
-END
-
-GUI:TouchForce
-"إجباري"
-END
-
-GUI:TouchForce_Short
-"إطلاق"
-END
-
-GUI:TouchRoute
-"المسار"
-END
-
-GUI:TouchRoute_Short
-"مسار"
-END
-
-GUI:TouchCharge
-"اقتحام"
-END
-
-GUI:TouchCancel
-"إلغاء"
-END
-
-GUI:TouchPromotePoints
-"النقاط"
-END
-
-GUI:TouchPromoteBuy
-"شراء"
-END
-
-GUI:TouchPromotePick
-"اختيار"
-END
-
-GUI:TouchNoArmy
-"لا جيش"
-END
-
-GUI:TouchChatTab
-"الدردشة"
-END
-
-GUI:TouchChatEveryone
-"الجميع"
-END
-
-GUI:TouchChatObservers
-"المراقبون"
-END
-
-GUI:TouchChatAllies
-"الحلفاء"
-END
-
-GUI:TouchChatSend
-"إرسال"
-END
-
-GUI:TouchChatEmpty
-"لا رسائل بعد"
-END
-
-GUI:TouchQuickAttack
-"هجوم!"
-END
-
-GUI:TouchQuickHelp
-"النجدة!"
-END
-
-GUI:TouchQuickMoney
-"أحتاج إلى المال"
-END
-
-GUI:TouchQuickGG
-"لعبة جيدة"
-END
-
-GUI:TouchMute
-"كتم"
-END
-
-GUI:TouchUnmute
-"إلغاء الكتم"
-END
-
-GUI:TouchMessage
-"رسالة"
-END
-
-GUI:TouchLaneShop
-"المتجر"
-END
-
-GUI:TouchLaneScan
-"مسح"
-END
-
-GUI:TouchLaneReady
-"جاهز"
-END
-
-GUI:TouchLaneRank
-"رفع الرتبة"
-END
-
-GUI:TouchWaves
-"الموجات"
-END
-
-GUI:TouchSheetNextWave
-"الموجة التالية"
-END
-
-GUI:TouchSheetKillPay
-"مكافأة القتل"
-END
-
-GUI:TouchSheetPerPoint
-"$%d لكل نقطة"
-END
-
-GUI:TouchSheetYourLane
-"مسارك"
-END
-
-GUI:TouchSheetComing
-"القادم"
-END
-
-GUI:TouchSheetLanes
-"المسارات"
-END
-
-GUI:TouchSheetClear
-"المسار خالٍ"
-END
-
-GUI:TouchSheetSurvived
-"مدة الصمود"
-END
-
-GUI:TouchSheetNoGate
-"البوابة مجهولة"
-END
-
-GUI:TouchSheetBossLine
-"%s يقود الموجة التالية"
-END
-
-GUI:TouchSheetBloodLine
-"القمر الدموي: الليلة تأتي بزعيم"
-END
-
-GUI:TouchSheetSeats
-"المقاعد"
-END
-
-GUI:TouchPhaseDay
-"النهار"
-END
-
-GUI:TouchPhaseDusk
-"الغروب"
-END
-
-GUI:TouchPhaseNight
-"الليل"
-END
-
-GUI:TouchPhaseDawn
-"الفجر"
-END
-
-GUI:OptionsRowsBelow
-"المزيد في الأسفل: %d"
-END
-
-GUI:OptionsRowsAbove
-"المزيد في الأعلى: %d"
 END
 
 GUI:GameModeKothFact
@@ -26315,134 +25671,6 @@ END
 
 GUI:OnlineClanElo
 "متوسط ELO"
-END
-
-GUI:OnlineClanElo_Phone
-"ELO"
-END
-
-GUI:OnlineClanInvite_Phone
-"دعوة"
-END
-
-GUI:OnlineClanManage_Phone
-"إدارة"
-END
-
-GUI:OnlineClanLeave_Phone
-"مغادرة"
-END
-
-GUI:OnlineClanMembers_Phone
-"الأعضاء"
-END
-
-GUI:OnlineClanWithdraw_Phone
-"سحب"
-END
-
-GUI:OnlineSectionMates_Phone
-"الفريق"
-END
-
-GUI:OnlineSectionStats_Phone
-"الإحصاءات"
-END
-
-GUI:OnlineSectionTrophies_Phone
-"الأوسمة"
-END
-
-GUI:OnlineOpponentLabel_Phone
-"الخصم"
-END
-
-GUI:OnlineLadderWins_Phone
-"الفوز"
-END
-
-GUI:OnlineGamesLabel_Phone
-"المباريات"
-END
-
-GUI:OnlineWinRateLabel_Phone
-"نسبة الفوز"
-END
-
-GUI:ScoreLength_Phone
-"المدة"
-END
-
-GUI:OnlineStatsWhen_Phone
-"متى"
-END
-
-GUI:SummaryUnits_Phone
-"الوحدات"
-END
-
-GUI:OnlineHubBuiltLost_Phone
-"%d منتجة · %d مفقودة"
-END
-
-GUI:OnlineProfileStreak_Phone
-"سلسلة: %d"
-END
-
-GUI:OnlinePassToGo_Phone
-"باقي: %d"
-END
-
-GUI:OnlinePassNextAt_Phone
-"%d XP حتى المستوى %d"
-END
-
-GUI:OnlinePassDaysLeft_Phone
-"أيام باقية: %d"
-END
-
-GUI:OnlinePassSkinsTaken_Phone
-"المظاهر"
-END
-
-GUI:OnlinePassNextSkin_Phone
-"التالي"
-END
-
-GUI:OnlinePassMinuteIn_Phone
-"مباراة سريعة وألعاب مخصصة"
-END
-
-GUI:OnlinePassForFirstWin_Phone
-"أول فوز في اليوم"
-END
-
-GUI:FriendInvite_Phone
-"دعوة"
-END
-
-GUI:AddFriend_Phone
-"إضافة"
-END
-
-GUI:OnlineHubInRoom_Phone
-"في غرفة"
-END
-
-GUI:OnlineHubAgoMinutes_Phone
-"%d د"
-END
-
-GUI:OnlineHubAgoHours_Phone
-"%d س"
-END
-
-GUI:OnlineHubYday_Phone
-"أمس"
-END
-
-GUI:OnlineHubAgoDays_Phone
-"أيام: %d"
 END
 
 GUI:OnlineClanInvite

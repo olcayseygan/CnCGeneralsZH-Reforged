@@ -75,8 +75,6 @@
 #include "GameClient/GadgetPushButton.h"
 #include "GameClient/GameText.h"
 #include "GameClient/UIStyle.h"
-#include "GameClient/TouchUI.h"
-#include "GameClient/TouchBox.h"
 #include "Common/version.h"
 
 //-----------------------------------------------------------------------------
@@ -99,10 +97,6 @@ enum
 	CREDITS_PAD = 32, CREDITS_HEAD = 82, CREDITS_FOOT = 84,
 	CREDITS_BACK_WIDTH = 220, CREDITS_BACK_TOP = 68, CREDITS_BACK_BOTTOM = 20,
 };
-
-/* On a touch phone (TouchUI_enabled) the credits are a sheet (TouchBox::Sheet) over the safe area:
-	 BACK in its bar with the title beside it and the version at its right, the roll from the bar's
-	 rule to the sheet's foot, no Esc hint. */
 
 /// the column on the screen
 static IRegion2D creditsColumn( void )
@@ -141,26 +135,6 @@ static void drawCreditsNothing( GameWindow *, WinInstanceData * )
 static void drawCreditsColumn( GameWindow *, WinInstanceData * )
 {
 	using namespace UIStyle;
-	if( TouchUI_enabled() )
-	{
-		// the version at the title row's right, the title between BACK and it, shortened rather than run over it
-		const TouchBox::Sheet s = TouchBox::sheet( FALSE );
-		const Int middle = ( s.title.lo.y + s.title.hi.y ) / 2;
-		Int w, h;
-		UnicodeString version;
-		if( TheVersion )
-			version.translate( TheVersion->getReleaseVersion() );
-		DisplayString *mark = creditsText( creditsVersion, version, TouchUI_font( TOUCH_TEXT_SMALL_DP ) );
-		mark->getSize( &w, &h );
-		const Int markLeft = s.title.hi.x - w;
-		GameFont *titleFont = TouchUI_font( TOUCH_TEXT_TITLE_DP, TRUE );
-		DisplayString *title = creditsText( creditsTitle,
-			fitText( capitals( TheGameText->fetch( "GUI:Credits" ) ), titleFont, max( 0, markLeft - s.gap - s.title.lo.x ) ), titleFont );
-		TouchBox::drawSheet( s, title, KEY_NORMAL, FALSE );
-		mark->draw( markLeft, middle - h / 2, MUTED, GameMakeColor( 0, 0, 0, 160 ) );
-		return;
-	}
-
 	veil( 90 );
 	const IRegion2D column = creditsColumn();
 	glass( column, 168 );
@@ -202,14 +176,7 @@ void CreditsMenuInit( WindowLayout *layout, void *userData )
 	TheCredits = new CreditsManager;
 	TheCredits->load();
 	TheCredits->init();
-	if( TouchUI_enabled() )
-	{
-		// the roll from the bar's rule to the sheet's foot: the phone's foot has no key
-		const TouchBox::Sheet s = TouchBox::sheet( FALSE );
-		TheCredits->setRegion( MenuBox::region( s.whole.lo.x + 2, s.barBottom + 2, s.whole.hi.x - 2, s.whole.hi.y - s.gap ) );
-	}
-	else
-		TheCredits->setRegion( UIStyle::boardRect( CREDITS_LEFT + 2, CREDITS_TOP + CREDITS_HEAD, CREDITS_RIGHT - 2, CREDITS_BOTTOM - CREDITS_FOOT ) );
+	TheCredits->setRegion( UIStyle::boardRect( CREDITS_LEFT + 2, CREDITS_TOP + CREDITS_HEAD, CREDITS_RIGHT - 2, CREDITS_BOTTOM - CREDITS_FOOT ) );
 
 	parentMainMenuID = TheNameKeyGenerator->nameToKey( AsciiString("CreditsMenu.wnd:ParentCreditsWindow") );
 	parentMainMenu = TheWindowManager->winGetWindowFromId( NULL, parentMainMenuID );
@@ -221,19 +188,13 @@ void CreditsMenuInit( WindowLayout *layout, void *userData )
 	buttonBack = TheWindowManager->winGetWindowFromId( parentMainMenu, TheNameKeyGenerator->nameToKey( "CreditsMenu.wnd:ButtonBack" ) );
 	if( buttonBack )
 	{
-		const Bool touch = TouchUI_enabled();
-		if( touch )
-			TouchBox::place( buttonBack, TouchBox::sheet( FALSE ).back );
-		else
-		{
-			const IRegion2D key = UIStyle::boardRect( CREDITS_RIGHT - CREDITS_PAD - CREDITS_BACK_WIDTH, CREDITS_BOTTOM - CREDITS_BACK_TOP,
-				CREDITS_RIGHT - CREDITS_PAD, CREDITS_BOTTOM - CREDITS_BACK_BOTTOM );
-			buttonBack->winSetPosition( key.lo.x, key.lo.y );
-			buttonBack->winSetSize( key.hi.x - key.lo.x, key.hi.y - key.lo.y );
-		}
+		const IRegion2D key = UIStyle::boardRect( CREDITS_RIGHT - CREDITS_PAD - CREDITS_BACK_WIDTH, CREDITS_BOTTOM - CREDITS_BACK_TOP,
+			CREDITS_RIGHT - CREDITS_PAD, CREDITS_BOTTOM - CREDITS_BACK_BOTTOM );
+		buttonBack->winSetPosition( key.lo.x, key.lo.y );
+		buttonBack->winSetSize( key.hi.x - key.lo.x, key.hi.y - key.lo.y );
 		buttonBack->winSetTooltip( UnicodeString::TheEmptyString );
 		GadgetButtonSetText( buttonBack, UIStyle::capitals( TheGameText->fetch( "GUI:Back" ) ) );
-		UIStyle::setMenuKey( buttonBack, !touch );
+		UIStyle::setMenuKey( buttonBack, TRUE );
 	}
 
 

@@ -19,7 +19,7 @@
 // FILE: SkirmishRoom.h ///////////////////////////////////////////////////////////////////////////
 //
 // A skirmish being set up (SkirmishGameOptionsMenu.cpp): TheSkirmishGameInfo as the player left it, his own presets,
-// and its start.  The phone's screen and the desktop's page (SoloSkirmish.cpp) both stand on it.
+// and its start.  The offline game's skirmish page (SoloSkirmish.cpp) stands on it.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 #pragma once

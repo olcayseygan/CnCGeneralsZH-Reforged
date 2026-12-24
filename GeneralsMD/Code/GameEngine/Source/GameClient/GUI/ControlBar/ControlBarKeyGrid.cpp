@@ -2,8 +2,8 @@
 // the Reforged bar with its commands as three staggered keyboard rows of six on a deck that hangs off the
 // radar box, the box cut to the map's own shape.  The pure half (where everything stands, which structure
 // the rows open with) and ControlBar's half: ControlBar.wnd's windows put on those rectangles after
-// layoutPanels' Classic pass, through placeWindowAt only, as the phone's bar does, and the console's art
-// drawn under them.  Client only: nothing here reaches the logic.
+// layoutPanels' Classic pass, through placeWindowAt only, and the console's art drawn under them.
+// Client only: nothing here reaches the logic.
 // Distributed under the repository's GPL-3.0 terms; see LICENSE.md.
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
@@ -586,7 +586,7 @@ Bool ControlBar::wantsKeyGridLayout( void ) const
 	// the windows are looked up after initWindows' first layout; update() lays Key Grid out after
 	if( m_rightHUDWindow == NULL || m_contextParent[ CP_COMMAND ] == NULL || m_contextParent[ CP_MASTER ] == NULL )
 		return FALSE;
-	// observers and a defeated player keep the Reforged bar, as on the phone
+	// observers and a defeated player keep the Reforged bar
 	if( m_isObserverCommandBar )
 		return FALSE;
 	if( m_controlBarSchemeManager != NULL && m_controlBarSchemeManager->getCurrentSide().compareNoCase( "Observer" ) == 0 )

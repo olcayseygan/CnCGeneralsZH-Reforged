@@ -43,7 +43,6 @@
 #include "GameClient/OnlinePlay.h"
 #include "GameClient/OnlineProfilePage.h"
 #include "GameClient/OnlineRoom.h"
-#include "GameClient/TouchUI.h"
 #include "GameNetwork/GameSpy/BuddyDefs.h"
 #include "GameNetwork/GameSpy/LobbyUtils.h"
 #include "GameNetwork/GameSpy/PeerDefs.h"
@@ -60,18 +59,7 @@ static const Int BADGE_KINDS = 3;
 
 UnicodeString OnlineWords::say( const char *label )
 {
-	static std::map< const char *, AsciiString > s_labels;		// every pass asks, and hasText reads the whole table
-	if (!TouchUI_enabled())
-		return TheGameText->fetch( label );
-	AsciiString &known = s_labels[ label ];
-	if (known.isEmpty())
-	{
-		known = label;
-		known.concat( "_Phone" );
-		if (!UIStyle::hasText( known.str() ))
-			known = label;
-	}
-	return TheGameText->fetch( known );
+	return TheGameText->fetch( label );
 }
 
 UnicodeString OnlineWords::sayNumber( const char *label, Int number )
@@ -375,8 +363,7 @@ static void drawStatusLine( const OnlineProfileView &view, Real x, Real middle, 
 	board.words( x, middle, presence, TEXT_HINT, UIStyle::INK, FALSE, HOME_LEFT, room );
 	if (!view.isMine || !OnlineNamesAvailable())
 		return;
-	const Real reach = TouchUI_enabled() ? 6.0f : 0.0f;
-	const IRegion2D key = board.at( end - PENCIL_KEY - reach, middle - PENCIL_KEY / 2 - reach, end + reach, middle + PENCIL_KEY / 2 + reach );
+	const IRegion2D key = board.at( end - PENCIL_KEY, middle - PENCIL_KEY / 2, end, middle + PENCIL_KEY / 2 );
 	const Bool mayRename = onlineProfileMayRename(), isPointed = homeHovered( board.pane, key );
 	homeEdge( key, mayRename && isPointed ? UIStyle::EDGE_LIT : UIStyle::FRAME );
 	if (mayRename)
@@ -405,8 +392,7 @@ static void drawWho( const OnlineProfileView &view )
 	if (card.level > 0)
 	{
 		const Real xpWide = board.words( END, 264, sayPair( "GUI:OnlineXpOf", card.levelInto, card.levelNeed ), TEXT_LABEL, UIStyle::INK, FALSE, HOME_RIGHT );
-		if (!TouchUI_enabled())		// a phone's type leaves the word no room, and the plate on his face says the level
-			board.capitals( TEXT, 264, sayNumber( "GUI:OnlineLevelValue", card.level ), UIStyle::MUTED, HOME_LEFT, END - TEXT - xpWide - 8 );
+		board.capitals( TEXT, 264, sayNumber( "GUI:OnlineLevelValue", card.level ), UIStyle::MUTED, HOME_LEFT, END - TEXT - xpWide - 8 );
 		board.bar( TEXT, END, 278, card.levelInto, card.levelNeed );
 	}
 	const UIStyle::RatingTier tier = UIStyle::playerTier( card );
@@ -601,8 +587,7 @@ static void drawPass( const OnlineProfileView &view )
 	Real left = 0.0f;
 	if (OnlineGetPass( pass ) == ONLINE_ASK_READY && pass.season == page.passSeason && pass.running)
 		left = at.words( END, 468, sayCount( "GUI:OnlinePassDaysLeft", pass.endsInSeconds / ( 24 * 60 * 60 ) ), TEXT_HINT, UIStyle::MUTED, FALSE, HOME_RIGHT ) + 14;
-	const UnicodeString season = TouchUI_enabled() && page.passRunning ? UnicodeString::TheEmptyString		// the name whole instead
-		: sayNumber( page.passRunning ? "GUI:OnlinePassSeason" : "GUI:OnlinePassSeasonOver", page.passSeason );
+	const UnicodeString season = sayNumber( page.passRunning ? "GUI:OnlinePassSeason" : "GUI:OnlinePassSeasonOver", page.passSeason );
 	const UnicodeString title = onlinePassSeasonName( page.passName );
 	const Real seasonWide = homeUnits( homeWidth( season, homeFont( TEXT_BODY ) ) );
 	const Real wide = at.words( TEXT, 466, title, TEXT_FIGURE, UIStyle::INK, TRUE, HOME_LEFT, max( 60.0f, END - TEXT - left - seasonWide - 14 ) );
@@ -1149,11 +1134,10 @@ static void drawStatistics( OnlineProfileView &view )
 		{ ONLINE_HISTORY_QM, "GUI:OnlineStatsRanked" }, { ONLINE_HISTORY_AI, "GUI:OnlineHubVsAITitle" } };
 	const OnlineBoard &board = view.board;
 	drawRatings( view );
-	const Real reach = TouchUI_enabled() ? 5.0f : 0.0f;		// a finger's tab takes the room between the blocks
 	for (size_t i = 0; i < ARRAY_SIZE( TABLES ); ++i)
 	{
 		const Real left = (Real)( 60 + i * PITCH );
-		homeTab( board.pane, board.at( left, 316 - reach, left + WIDE, 346 + reach ), UIStyle::capitals( say( TABLES[ i ].label ) ), TABLES[ i ].mode == view.table,
+		homeTab( board.pane, board.at( left, 316, left + WIDE, 346 ), UIStyle::capitals( say( TABLES[ i ].label ) ), TABLES[ i ].mode == view.table,
 			pressTable, TABLES[ i ].mode, TEXT_LABEL );
 	}
 	OnlineHistory history;
@@ -1224,7 +1208,7 @@ static void drawTeammates( const OnlineProfileView &view )
 	drawColumn( board, 470, 198, "GUI:OnlineMatesTogether", HOME_LEFT, TRUE, 260 );
 	drawColumn( board, 750, 198, "GUI:OnlineLadderWins", HOME_LEFT, FALSE, 108 );
 	drawColumn( board, 866, 198, "GUI:OnlineWinRateLabel", HOME_LEFT, FALSE, 102 );
-	drawColumn( board, 972, 198, TouchUI_enabled() ? "GUI:OnlineStatsWhen" : "GUI:OnlineHubLastMatch", HOME_LEFT, FALSE, 110 );
+	drawColumn( board, 972, 198, "GUI:OnlineHubLastMatch", HOME_LEFT, FALSE, 110 );
 	board.across( LEFT, 218, RIGHT );
 	if (mates.empty())
 	{
@@ -1317,7 +1301,7 @@ static void drawPageKeys( const OnlineProfileView &view )
 {
 	enum { LEFT = 1580, RIGHT = 1860, TOP = 840, FOOT = 876, HALF = 136 };
 	const OnlineBoard &board = view.board;
-	const Real foot = FOOT + ( TouchUI_enabled() ? 8.0f : 0.0f );
+	const Real foot = FOOT;
 	if (view.isMine)
 	{
 		homeKey( board.pane, board.at( LEFT, TOP, RIGHT, foot ), UIStyle::capitals( say( "GUI:OnlineHubChangeUnit" ) ), onlineProfileChangeUnit, 0, TRUE,

@@ -1701,7 +1701,7 @@ static void handleUnitLimitSelection()
 }
 
 // The seat table ------------------------------------------------------------------------------
-// The phone's layout has sixteen rows and the room seats MAX_SLOTS. The room look in
+// A layout has its own number of rows and the room seats MAX_SLOTS. The room look in
 // GUIUtil.cpp orders the seats by team and says which seats its window shows (bindSkirmishSeats);
 // the first row is always the local player's, wherever it stands, and the others take the shown
 // seats in order. The seat arrays above stay indexed by seat, as every slot loop and the GUIUtil
@@ -2308,7 +2308,7 @@ static void readGame( void )
 		TheSkirmishGameInfo->setMapSize(md->m_filesize);
 	}
 
-	// a Direct Strike room opens at 1.0x and the phone's speed chip picks on its hidden box
+	// a Direct Strike room opens at 1.0x
 	populateGameSpeedComboBox( skirmishDirectStrike ? (Int)RETAIL_GAME_SPEED_PERCENT : prefs.getInt( "GameSpeed", PLAYER_GAME_SPEED_PERCENT_DEFAULT ) );
 	buttonPushed = FALSE;
 }
@@ -2523,9 +2523,6 @@ WindowMsgHandledType SkirmishGameOptionsMenuInput( GameWindow *window, UnsignedI
 					// send a simulated selected event to the parent window of the
 					// back/exit button
 					//
-					// a touch room's open seat sheet closes first (the phone's Back is Escape)
-					if( LobbySeatSheetEscape( BitTest( state, KEY_STATE_UP ) ) )
-						return MSG_HANDLED;
 					// an open record closes first
 					if( BitTest( state, KEY_STATE_UP ) && recordPopover && !recordPopover->winIsHidden() )
 						showRecord( FALSE );

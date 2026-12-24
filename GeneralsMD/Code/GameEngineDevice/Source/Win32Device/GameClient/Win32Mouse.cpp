@@ -34,7 +34,6 @@
 #include "Common/Debug.h"
 #include "GameClient/Display.h"
 #include "GameClient/GameClient.h"
-#include "GameClient/TouchUI.h"
 #include "Win32Device/GameClient/Win32Mouse.h"
 #include "WinMain.h"
 
@@ -483,14 +482,8 @@ extern HINSTANCE ApplicationHInstance;
 
 void Win32Mouse::setVisibility(Bool visible)
 {
-	//Extend; a touch screen has no pointer to show, in the menus or a match (-touch, kanban #1147)
-	Mouse::setVisibility(visible && !TouchUI_enabled());
-	static Bool s_hiddenLogged = FALSE;
-	if (visible && !m_visible && !s_hiddenLogged)
-	{
-		s_hiddenLogged = TRUE;
-		DEBUG_LOG(("MOUSE: pointer hidden under touch\n"));
-	}
+	//Extend
+	Mouse::setVisibility(visible);
 	//Maybe need to set cursor to force hiding of some cursors.
 	Win32Mouse::setCursor(getMouseCursor());
 }

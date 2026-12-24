@@ -1,19 +1,13 @@
 """Click every control on a shell screen in the running game and say what each one did.
 
-    python ui_walk.py main            the phone's main menu
-    python ui_walk.py classic         the phone's skirmish room (-skirmishlobby)
-    python ui_walk.py lan             the phone's LAN lobby (-lanlobby)
-    python ui_walk.py directconnect   Direct Connect (the phone's LAN lobby's DIRECT CONNECT)
     python ui_walk.py options         the options screen (-optionsmenu)
     python ui_walk.py online          the online login against a server nobody answers
     python ui_walk.py observer        a match watched as an observer, its HUD
     python ui_walk.py end             the end screen of an observed match left at once
-    python ui_walk.py apocalypse      the phone's Apocalypse room (Solo Play, Mods, Apocalypse)
-    python ui_walk.py mappicker       the map picker over the phone's skirmish room (Select Map)
     python ui_walk.py ladder          the online ladder, signed in (ZHR_UI_WALK_ONLINE; also skins, card)
     python ui_walk.py hub             the online hub with nothing open over it (ZHR_UI_WALK_ONLINE)
     python ui_walk.py customgames     the online Custom games list and its Host and Join boxes (ZHR_UI_WALK_ONLINE)
-    python ui_walk.py all             every screen above, one launch after another (or main,options,...)
+    python ui_walk.py all             every screen above, one launch after another (or options,end,...)
 
     --res 1280x720   --lang turkish   --only <name part>   --rows <n>   --json <file>
     --no-lock (the caller already holds the build lock)   --port <n>   --keep (do not kill)
@@ -92,13 +86,9 @@ NEVER = re.compile(r"ButtonCommunicator$")
 # buttons a restore may press to step back, in this order
 BACKS = ("Cancel", "No", "Back", "Close", "Ok", "OK")
 
-# A desktop's offline pages are drawn whole and have no controls to walk; the phone's menus (-touch) are windows.
+# The offline pages are drawn whole and have no controls to walk, so none of them stands here.
 SCREENS = {
-    # nodescend: a control whose new controls have a walk of their own (options)
-    "main": dict(args=["-touch"], nav=[], nodescend=["MainMenu.wnd:ButtonOptions"]),
-    "classic": dict(args=["-touch", "-skirmishlobby"], nav=[]),
-    "lan": dict(args=["-touch", "-lanlobby"], nav=[]),
-    "directconnect": dict(args=["-touch", "-lanlobby"], nav=["LanLobbyMenu.wnd:ButtonDirectConnect"]),
+    # nodescend: a control whose new controls have a walk of their own
     # persist: (page tab, control) pairs set, accepted, and read back once the screen is opened again by
     # the gear in the home's bar, a point in the design's 1920x1080
     "options": dict(args=["-optionsmenu"], nav=[], reopen=(1795, 69),
@@ -122,12 +112,6 @@ SCREENS = {
                 parts=[("tab summary", [(167, 174)]), ("tab graphs", [(290, 174)]), ("graphs line", [(290, 174), (1680, 174)]),
                        ("graphs share", [(290, 174), (1770, 174)]), ("tab build order", [(453, 174)]),
                        ("build order all", [(453, 174), (1770, 174)])]),
-    "apocalypse": dict(args=["-touch"], nav=["MainMenu.wnd:ButtonSinglePlayer", "MainMenu.wnd:ButtonMods",
-                                             "MainMenu.wnd:ButtonModeApocalypse"]),
-    # the map picker from the skirmish room's Select Map: its tabs, sizes and keys are gadgets the walk clicks
-    "mappicker": dict(args=["-touch", "-skirmishlobby"], nav=["SkirmishGameOptionsMenu.wnd:ButtonSelectMap"],
-                      nodescend=["SkirmishMapSelectMenu.wnd:ButtonBack", "SkirmishMapSelectMenu.wnd:ButtonOK"],
-                      prefix="SkirmishMapSelectMenu.wnd:"),
     # the signed-in online pages: "@online" is the switches in ZHR_UI_WALK_ONLINE (or the file it names)
     # that reach a server and sign in, -online host:port -onlineca ca.pem -onlineuser mail -onlinepass pass,
     # as online/online_check.py's Stack makes them for a local site and server; wait names the hub's window
@@ -908,7 +892,6 @@ class Walk(object):
             self.faults.add("covered: %s under %s" % (leaf(n), leaf(by)))
         todo = [w for w in controls(tree, self.area) if w["n"] not in self.done
                 and (not self.opts.only or self.opts.only.lower() in w["n"].lower())
-                and w["n"].startswith(self.game.spec.get("prefix", ""))		# a picker's own windows, not the room's
                 and not NEVER.search(w["n"])
                 and (only is None or w["n"] in only)]
         for w in todo:

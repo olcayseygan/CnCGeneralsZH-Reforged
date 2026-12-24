@@ -71,7 +71,6 @@
 #include "GameClient/ObserverCamera.h"
 #include "GameClient/OnlineHome.h"
 #include "GameClient/ScoreScreenLayout.h"
-#include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
 #include "Common/GameState.h"
 #include "Common/GlobalData.h"
@@ -91,12 +90,10 @@ enum GraphTab
 	TAB_SUMMARY,
 	TAB_GRAPHS,
 	TAB_BUILD_ORDER,
-	TAB_COUNT,
-	TAB_MATCH = TAB_COUNT,		///< the phone's fourth tab: the desktop Summary's foot (map, highlights, chat, rating card)
-	TAB_TOUCH_COUNT
+	TAB_COUNT
 };
 
-static const char *const theTabLabels[ TAB_TOUCH_COUNT ] = { "GUI:GraphSummary", "GUI:GraphGraphs", "GUI:GraphBuildOrder", "GUI:ScoreMatch" };
+static const char *const theTabLabels[ TAB_COUNT ] = { "GUI:GraphSummary", "GUI:GraphGraphs", "GUI:GraphBuildOrder" };
 
 /// what the Graphs tab can draw, in the order of its chips
 enum ChartSeries
@@ -228,7 +225,6 @@ struct GraphPlayer
 	UnicodeString name;	///< numbered where two seats share one: "Hard AI (2)"
 	AsciiString nick;		///< the online nick his seat carried, for his zerohour.gg badges; empty for a computer or a replay
 	UnicodeString side;
-	UnicodeString sideShort;	///< the army's short name ("GLA Stealth"), empty where it has none
 	const Image *icon;
 	const Image *portrait;	///< the army's Command Center, the card's picture
 	Color color;
@@ -378,7 +374,6 @@ struct GraphColumns
 {
 	Int left[ COL_COUNT ];
 	Int right[ COL_COUNT ];
-	Bool shown[ COL_COUNT ];	///< a phone leaves the least read out where the name would starve
 	Bool dense;
 };
 
@@ -456,96 +451,39 @@ static GameFont *s_fSmall = NULL;			///< 14: axis labels, the general on a line
 static GameFont *s_fHighlight = NULL;	///< 15 bold: a highlight's label
 static GameFont *s_fHighlightBig = NULL;	///< 26: a highlight's name in the wide foot
 
-// The phone's form (EndScreenLayout.h's touch board): s_touch while the touch flag is on, the board the
-// panel was laid out on, the first line the Summary shows, and where the finger last was (the pointer a
-// phone has no hover for)
-static Bool s_touch = FALSE;
-static EndScreen::TouchBoard s_board;
-static Int s_scroll = 0;
-static Int s_scrollMost = 0;		///< the last first line the Summary can show
-static ICoord2D s_touchAt = { -1, -1 };
-static ICoord2D s_pressAt = { -1, -1 };
-static Int s_pressScroll = 0;
-static Bool s_dragging = FALSE;
-
-/// a phone's Summary line, 56 dp (EndScreenLayout.h's TOUCH_ROW is 40 dp)
-static const Int TOUCH_SUMMARY_ROW = 62;
-/// and grown into the page when the list all fits: a 1v1's two lines take 144 of the 288 under a 2400's heads
-static const Int TOUCH_SUMMARY_ROW_MOST = 148;
-/// a line this tall shows the army's picture (pic the line less 16, at most 132) where the name keeps 120 beside it
-static const Real TOUCH_LINE_PICTURE_FROM = 96.0f;
-static const Real TOUCH_LINE_PICTURE_MOST = 132.0f;
-static const Real TOUCH_LINE_NAME_LEAST = 120.0f;
-/// the clear room a column head keeps from the column at its left, about 5 dp
+/// the clear room a column head keeps from the column at its left
 static const Int HEAD_GAP = 6;
-/// how far the bar stands under the frame's top rule, 8 dp
-static const Int TOUCH_FRAME_DROP = 9;
 
 //-------------------------------------------------------------------------------------------------
 /** A 1920x1080 board length or point as the panel's own pixels.  The panel stands on frame A's
-	* rectangle, 32,28 to 1888,1052.  On a phone the board is the touch board and the panel the screen. */
+	* rectangle, 32,28 to 1888,1052. */
 static Int lx( Real board )
 {
-	if( s_touch )
-		return REAL_TO_INT_FLOOR( board * s_board.unit + 0.5f );
 	return UIStyle::px( board - (Real)EndScreen::PANEL_LEFT );
 }
 static Int ly( Real board )
 {
-	if( s_touch )
-		return REAL_TO_INT_FLOOR( board * s_board.unit + 0.5f );
 	return UIStyle::px( board - (Real)EndScreen::PANEL_TOP );
 }
 static Int ll( Real length )
 {
-	if( s_touch )
-		return REAL_TO_INT_FLOOR( length * s_board.unit + 0.5f );
 	return UIStyle::px( length );
 }
 /// a width on the screen as a length on the board
 static Real bw( Int screen )
 {
-	if( s_touch )
-		return (Real)screen / max( s_board.unit, 0.01f );
 	return (Real)screen * 1000.0f / (Real)max( UIStyle::px( 1000.0f ), 1 );
 }
 
-/// the menu's Arial at a size written for the 1080 board: menuFont, or on a phone that size in touch units
+/// the menu's Arial at a size written for the 1080 board
 static GameFont *boardFont( Int px1080, Bool bold = FALSE )
 {
-	if( s_touch )
-		return TouchUI_font( (Real)px1080 * EndScreen::TOUCH_UNIT_DP, bold );
 	return UIStyle::menuFont( px1080, bold );
-}
-
-/// the board the phone lays the panel out on: the screen inside its safe area
-static void readTouchBoard( void )
-{
-	s_touch = TouchUI_enabled();
-	if( s_touch )
-	{
-		s_board = EndScreen::touchBoard( (Int)TheDisplay->getWidth(), (Int)TheDisplay->getHeight(), TouchUI_insetLeft(), TouchUI_insetRight(),
-			TouchUI_insetTop(), TouchUI_insetBottom() );
-		// the frame stands on the safe area's edge and draws inward (UIStyle::frameTouch); the page keeps
-		// TOUCH_EDGE off its sides as off its top and foot, clear of the frame's ticks and corners
-		s_board.left += EndScreen::TOUCH_EDGE;
-		s_board.right -= EndScreen::TOUCH_EDGE;
-		s_board.top += TOUCH_FRAME_DROP;
-		s_board.barBottom += TOUCH_FRAME_DROP;
-		s_board.ruleY += TOUCH_FRAME_DROP;
-		s_board.contentTop += TOUCH_FRAME_DROP;
-	}
-}
-
-/// the page the chat, the rating card and the highlights stand on: the Summary's foot, a phone's Match page
-static Int footTab( void )
-{
-	return s_touch ? TAB_MATCH : TAB_SUMMARY;
 }
 
 static void pickFonts( void )
 {
-	s_fTitle = boardFont( s_touch ? EndScreen::TOUCH_TEXT_TITLE : UIStyle::MENU_TEXT_TITLE, TRUE );
+	s_fTitle = boardFont( UIStyle::MENU_TEXT_TITLE, TRUE );
 	s_fFigure = boardFont( UIStyle::MENU_TEXT_TEAM_FIGURE );
 	s_fFacts = boardFont( 20 );
 	s_fTeam = boardFont( 22, TRUE );
@@ -644,13 +582,6 @@ static UnicodeString fittedText( const UnicodeString &text, GameFont *font, Int 
 static UnicodeString fittedLabel( const UnicodeString &text, GameFont *font, Int widest )
 {
 	return UIStyle::fitText( text, font, max( widest, 1 ) );
-}
-
-/** A player's army as it fits widest: on a phone its short name ("GLA Stealth") before any word of the
-	* long one is abbreviated ("GLA Stlth General"); the desktop as fittedLabel. */
-static UnicodeString sideLabel( const GraphPlayer &player, GameFont *font, Int widest )
-{
-	return UIStyle::fitText( player.side, font, max( widest, 1 ), s_touch ? player.sideShort : UnicodeString::TheEmptyString );
 }
 
 /** Text in the panel's own pixels, its middle at middle.  align: 0 puts x at the text's left, 1 at
@@ -1924,7 +1855,6 @@ static GraphColumns columnsFor( const EndScreen::SummaryPlan &plan, Real right, 
 	EndScreen::SummaryNeeds needs;
 	for( Int col = 0; col < COL_COUNT; col++ )
 	{
-		cols.shown[ col ] = TRUE;
 		Int most = 0, mostSum = 0;
 		for( size_t t = 0; t < s_order.size(); t++ )
 		{
@@ -1948,19 +1878,11 @@ static GraphColumns columnsFor( const EndScreen::SummaryPlan &plan, Real right, 
 }
 
 /** A figure column's head as columnHeads draws it, its right edge at the column's right + 1, fitted as the
-	* capitals it is drawn in: back to the shown column at its left (the score's, across a group) less
+	* capitals it is drawn in: back to the column at its left (the score's, across a group) less
 	* HEAD_GAP, so two heads never touch.  Fitted in mixed case, 1280x720 read "LOSTDESTROYED". */
 static UnicodeString columnHead( const GraphColumns &cols, Int col )
 {
-	Int leftEdge = cols.left[ col ] - 9;
-	for( Int before = col - 1; before >= 0; before-- )
-	{
-		if( cols.shown[ before ] )
-		{
-			leftEdge = cols.right[ before ];
-			break;
-		}
-	}
+	const Int leftEdge = col > 0 ? cols.right[ col - 1 ] : cols.left[ col ] - 9;
 	return UIStyle::fitCapitals( theColumnLabels[ col ], s_fCaps, max( ll( (Real)( cols.right[ col ] - leftEdge - HEAD_GAP ) ), 1 ) );
 }
 
@@ -1973,7 +1895,7 @@ static void columnHeads( const GraphColumns &cols, Real y )
 		Int first = COL_COUNT, last = 0;
 		for( Int col = 0; col < COL_COUNT; col++ )
 		{
-			if( theColumnGroup[ col ] == group && cols.shown[ col ] )
+			if( theColumnGroup[ col ] == group )
 			{
 				first = min( first, col );
 				last = max( last, col );
@@ -1982,7 +1904,7 @@ static void columnHeads( const GraphColumns &cols, Real y )
 		if( first == COL_COUNT )
 			continue;
 		const Int room = ll( (Real)( cols.right[ last ] - cols.left[ first ] ) );
-		// the score's group alone is one column under its own green word; a group a phone cut to one keeps its heads
+		// the score's group alone is one column under its own green word
 		if( group == theColumnGroup[ COL_SCORE ] )
 		{
 			const UnicodeString label = UIStyle::capitals( UIStyle::fitKey( theGroupLabels[ group ], s_fCaps, room ) );
@@ -1995,7 +1917,7 @@ static void columnHeads( const GraphColumns &cols, Real y )
 		putRule( cols.left[ first ], y + 18.0f, cols.right[ last ], y + 18.0f, UIStyle::withAlpha( UIStyle::FRAME, 200 ) );
 		for( Int col = first; col <= last; col++ )
 		{
-			if( theColumnLabels[ col ] == NULL || !cols.shown[ col ] )
+			if( theColumnLabels[ col ] == NULL )
 				continue;
 			putText( columnHead( cols, col ), s_fCaps, cols.right[ col ] + 1.0f, y + 29.0f, UIStyle::MUTED, 2 );
 		}
@@ -2035,8 +1957,6 @@ static void figures( const GraphColumns &cols, const Int values[ COL_COUNT ], co
 {
 	for( Int col = 0; col < COL_COUNT; col++ )
 	{
-		if( !cols.shown[ col ] )
-			continue;
 		GameFont *font = col == COL_SCORE ? lead : body;
 		const Color color = best[ col ] ? UIStyle::EDGE_LIT : ink;
 		const UnicodeString text = figureText( col, values[ col ] );
@@ -2182,7 +2102,7 @@ static void cardRow( const GraphPlayer &player, Int row, Real x0, Real y0, Real 
 		addBadges( player, nameFont, lx( tx ) + nameWidth, ly( ny + 17.0f ) );
 	const Real sideLeft = tx + bw( nameWidth + badges ) + 12.0f;
 	if( right - sideLeft > 40.0f )
-		putText( player.disconnected ? fittedLabel( fetchText( "GUI:SummaryDisconnected" ), s_fSub, ll( right - sideLeft ) ) : sideLabel( player, s_fSub, ll( right - sideLeft ) ),
+		putText( player.disconnected ? fittedLabel( fetchText( "GUI:SummaryDisconnected" ), s_fSub, ll( right - sideLeft ) ) : fittedLabel( player.side, s_fSub, ll( right - sideLeft ) ),
 			s_fSub, sideLeft, ny + 19.0f, UIStyle::MUTED );
 
 	const Real chartTop = ny + 42.0f, chartBottom = y1 - 54.0f;
@@ -2219,43 +2139,6 @@ static void lineRow( const GraphPlayer &player, Int row, Real x0, Real y0, Real 
 	Bool best[ COL_COUNT ];
 	for( Int col = 0; col < COL_COUNT; col++ )
 		best[ col ] = bestRow[ col ] == row;
-	if( s_touch )
-	{
-		// a phone's line: the name over its army in the room the figures leave, so neither takes the other's
-		// width ("GLA..." beside a long name at 1920); a line grown tall for few players shows the army's
-		// picture first, as the desktop's card does, where the name keeps TOUCH_LINE_NAME_LEAST beside it
-		Real figuresLeft = x1;
-		for( Int col = 0; col < COL_COUNT; col++ )
-			if( cols.shown[ col ] )
-				figuresLeft = min( figuresLeft, (Real)cols.left[ col ] );
-		const Real h = y1 - y0;
-		const Real pic = min( h - 16.0f, TOUCH_LINE_PICTURE_MOST );
-		const Bool picture = h >= TOUCH_LINE_PICTURE_FROM && ( player.portrait || player.icon )
-			&& figuresLeft - 12.0f - ( nameLeft + pic + 14.0f ) >= TOUCH_LINE_NAME_LEAST;
-		if( picture )
-		{
-			const Real pt = middle - pic * 0.5f;
-			putFill( nameLeft, pt, nameLeft + pic, pt + pic, UIStyle::CARD );
-			putImage( player.portrait ? player.portrait : player.icon, nameLeft, pt, nameLeft + pic, pt + pic );
-			nameLeft += pic + 14.0f;
-		}
-		const Bool tall = h >= TOUCH_LINE_PICTURE_FROM;
-		GameFont *nameFont = tall ? s_fName : s_fBody;
-		const Real nameMiddle = middle - ( tall ? 14.0f : 10.0f ), sideMiddle = middle + ( tall ? 16.0f : 12.0f );
-		const Int room = ll( figuresLeft - 12.0f - nameLeft );
-		const Int badges = badgeRoom( player, nameFont, room );
-		const Int nameWidth = putName( player.name, nameFont, nameLeft, nameMiddle, nameInk( player ), room - badges );
-		if( badges > 0 )
-			addBadges( player, nameFont, lx( nameLeft ) + nameWidth, ly( nameMiddle ) );
-		if( player.disconnected )
-			putText( fittedLabel( UIStyle::capitals( fetchText( "GUI:SummaryDisconnected" ) ), s_fCaps, room ), s_fCaps, nameLeft, sideMiddle, UIStyle::MUTED );
-		else
-			putText( sideLabel( player, s_fSmall, room ), s_fSmall, nameLeft, sideMiddle, UIStyle::MUTED );
-		// the phone's four columns are wide enough for their figures at the name's size
-		figures( cols, player.stats, best, middle, tall ? s_fName : s_fLead, tall ? s_fName : s_fLead, UIStyle::INK,
-			(Real)player.stats[ COL_SCORE ] / topScore, UIStyle::readable( teamColor ) );
-		return;
-	}
 	const Real ax = x0 + 150.0f + lead * 0.5f;
 	const Int nameRoom = ll( ax - 8.0f - nameLeft );
 	const Int badges = badgeRoom( player, s_fBody, nameRoom );
@@ -2268,7 +2151,7 @@ static void lineRow( const GraphPlayer &player, Int row, Real x0, Real y0, Real 
 		if( player.disconnected )
 			putText( fittedLabel( UIStyle::capitals( fetchText( "GUI:SummaryDisconnected" ) ), s_fCaps, ll( sideRoom ) ), s_fCaps, ax, middle, UIStyle::MUTED );
 		else
-			putText( sideLabel( player, s_fSmall, ll( sideRoom ) ), s_fSmall, ax, middle, UIStyle::MUTED );
+			putText( fittedLabel( player.side, s_fSmall, ll( sideRoom ) ), s_fSmall, ax, middle, UIStyle::MUTED );
 	}
 	figures( cols, player.stats, best, middle, s_fLead, cols.dense ? s_fSub : s_fBody, UIStyle::INK, (Real)player.stats[ COL_SCORE ] / topScore,
 		UIStyle::readable( teamColor ) );
@@ -2508,18 +2391,10 @@ static void layoutChatKey( void )
 	if( !s_chatAvailable )
 		return;
 	Int x0, x1;
-	Int top = EndScreen::KEYS_TOP, bottom = EndScreen::KEYS_BOTTOM;
-	if( s_touch )
-	{
-		// the phone's key row: the chat after ScoreScreen.cpp's keys, from the left
-		EndScreen::touchKeyRect( s_board, s_keys, s_keys + 1, x0, x1 );
-		top = s_board.keysTop;
-		bottom = s_board.keysBottom;
-	}
-	else
-		EndScreen::keyRect( s_keys, x0, x1, s_keys + 1 );
+	const Int top = EndScreen::KEYS_TOP, bottom = EndScreen::KEYS_BOTTOM;
+	EndScreen::keyRect( s_keys, x0, x1, s_keys + 1 );
 	GameFont *font = boardFont( UIStyle::MENU_TEXT_KEY, TRUE );
-	addHit( HIT_CHAT, 0, s_tab == footTab() && s_foot == FOOT_CHAT,
+	addHit( HIT_CHAT, 0, s_tab == TAB_SUMMARY && s_foot == FOOT_CHAT,
 		fittedLabel( UIStyle::capitals( fetchText( "GUI:ScoreChat" ) ), font, ll( (Real)( x1 - x0 - 16 ) ) ), font, lx( x0 ), ly( top ), ll( x1 - x0 ),
 		ll( bottom - top ) );
 }
@@ -2718,7 +2593,7 @@ static void legendRow( Int chart, const GraphPlayer &player, Int left, Int right
 	peak.format( fetchText( "GUI:GraphPeak" ), UIStyle::grouped( *std::max_element( values.begin(), values.begin() + last + 1 ) ).str() );
 	const Int under = middle + nameFont->height / 2 + ll( 3.0f );
 	const Int peakWidth = addText( fittedLabel( peak, s_fSmall, ( right - x ) / 2 ), s_fSmall, right - pad, under, UIStyle::MUTED, 2 );
-	addText( sideLabel( player, s_fSmall, right - pad * 2 - peakWidth - x ), s_fSmall, x, under, UIStyle::MUTED );
+	addText( fittedLabel( player.side, s_fSmall, right - pad * 2 - peakWidth - x ), s_fSmall, x, under, UIStyle::MUTED );
 }
 
 /** The legend right of the plot, as tall as it: a band a team and a row a player; hover a row to pick his
@@ -3025,7 +2900,7 @@ static void layoutBuildWing( const std::vector< const GraphPlayer * > &players, 
 		if( badges > 0 )
 			addBadges( player, s_fBody, nameLeft + nameWidth, nameMiddle );
 		if( twoLines )
-			addText( sideLabel( player, s_fSmall, nameRoom ), s_fSmall, nameLeft, nameMiddle + s_fBody->height / 2 + s_fSmall->height / 2 + 2,
+			addText( fittedLabel( player.side, s_fSmall, nameRoom ), s_fSmall, nameLeft, nameMiddle + s_fBody->height / 2 + s_fSmall->height / 2 + 2,
 				UIStyle::MUTED );
 		if( tall )
 		{
@@ -3127,226 +3002,6 @@ static void layoutBuildOrder( void )
 }
 
 //-------------------------------------------------------------------------------------------------
-// The phone's pages (EndScreenLayout.h's touch board).  The bar holds the verdict, the facts under it
-// and one key to the other page; Summary is one list down the screen a finger drags; Match is the
-// desktop Summary's foot, the map with what stood out of the match, the chat or the rating card.  The
-// graphs and the build order stay on the desktop: a phone has no room to read them.
-//-------------------------------------------------------------------------------------------------
-static void layoutHeaderTouch( void )
-{
-	using namespace EndScreen;
-	const TouchBoard &b = s_board;
-	Int tabsLeft, x1;
-	touchTabRect( b, 0, 1, tabsLeft, x1 );
-	const Int other = s_tab == TAB_SUMMARY ? TAB_MATCH : TAB_SUMMARY;
-	const UnicodeString key = fittedLabel( UIStyle::capitals( fetchText( theTabLabels[ other ] ) ), tabFont(), ll( (Real)( x1 - tabsLeft - 16 ) ) );
-	addHit( HIT_TAB, other, FALSE, key, tabFont(), lx( (Real)tabsLeft ), ly( (Real)touchTabTop( b ) ), ll( (Real)( x1 - tabsLeft ) ), ll( (Real)TOUCH_TARGET ) );
-
-	// the verdict, and under it the map, the format, the length and a free for all's place
-	const Real room = (Real)( tabsLeft - TOUCH_GAP * 2 - b.left );
-	const Real titleMiddle = b.top + 17.0f;
-	putTracked( fittedLabel( s_verdict, s_fTitle, ll( room ) ), s_fTitle, (Real)b.left, titleMiddle, UIStyle::INK, TOUCH_TEXT_TITLE * 0.08f );
-	// the map's name is a name, never abbreviated ("Tourn. Dsrt" read as a typo): where the line is short the
-	// format goes first, then the length; a free for all's place stays; the name is cut with an ellipsis only
-	// where it alone is too long.  The Match page carries the map and the format whole
-	UnicodeString place;
-	if( s_freeForAll && !s_watching )
-	{
-		for( size_t t = 0; t < s_order.size(); t++ )
-		{
-			if( s_players[ s_order[ t ].members[ 0 ] ].local )
-				place.format( u"%s %d/%d", UIStyle::capitals( fetchText( "GUI:ScorePlace" ) ).str(), (Int)t + 1, (Int)s_order.size() );
-		}
-	}
-	const Int factsRoom = ll( room );
-	UnicodeString facts;
-	for( Int keep = 2; keep >= 0; keep-- )
-	{
-		UnicodeString tail;
-		if( keep >= 2 && !s_format.isEmpty() && !s_campaign )
-		{
-			tail.concat( SCORE_DOT );
-			tail.concat( s_format );
-		}
-		if( keep >= 1 )
-		{
-			tail.concat( SCORE_DOT );
-			tail.concat( clockText( matchEndFrame() ) );
-		}
-		if( !place.isEmpty() )
-		{
-			tail.concat( SCORE_DOT );
-			tail.concat( place );
-		}
-		const Int tailWidth = tail.isEmpty() ? 0 : measure( tail, s_fSmall );
-		if( keep == 0 || measure( s_mapName, s_fSmall ) + tailWidth <= factsRoom )
-		{
-			facts = UIStyle::fitName( s_mapName, s_fSmall, max( factsRoom - tailWidth, 1 ) );
-			facts.concat( tail );
-			break;
-		}
-	}
-	putText( facts, s_fSmall, (Real)b.left, b.top + 44.0f, UIStyle::MUTED );
-
-	// the lit rule across the page inside the frame, and the teams' share of the match's score under it
-	const Real across = (Real)( b.right - b.left );
-	putLit( (Real)b.left, (Real)b.ruleY, (Real)b.right, b.ruleY + 2.0f, UIStyle::FRAME );
-	if( s_campaign || s_order.size() < 2 )
-		return;
-	std::vector< Int > score( s_order.size(), 0 );
-	Int total = 0;
-	for( size_t t = 0; t < s_order.size(); t++ )
-	{
-		for( size_t m = 0; m < s_order[ t ].members.size(); m++ )
-			score[ t ] += max( s_players[ s_order[ t ].members[ m ] ].stats[ COL_SCORE ], 0 );
-		total += score[ t ];
-	}
-	Real at = (Real)b.left;
-	for( size_t t = 0; t < s_order.size(); t++ )
-	{
-		const Real width = total > 0 ? across * (Real)score[ t ] / total : across / s_order.size();
-		if( width >= 1.0f )
-			putLit( at, b.ruleY + 4.0f, at + width - 1.0f, b.ruleY + 6.0f, UIStyle::readable( teamInk( (Int)t ) ) );
-		at += width;
-	}
-}
-
-/** The phone's Summary: the column heads, then one list of every player in standings order, a team of two
-	* or more under its band, a lone player or a free for all's with his place.  Lines are words alone, so
-	* they stay under a target's height; the list shows from s_scroll and a finger drags it. */
-static void layoutSummaryTouch( void )
-{
-	using namespace EndScreen;
-	const TouchBoard &b = s_board;
-	if( s_order.empty() )
-		return;
-	Bool everyAlone = TRUE;
-	for( size_t t = 0; t < s_order.size(); t++ )
-		everyAlone = everyAlone && s_order[ t ].members.size() <= 1;
-
-	const Real x0 = (Real)b.left, x1 = (Real)b.right - 10.0f;		// room for the list's track at the right
-	GraphColumns cols;
-	cols.dense = FALSE;
-	touchSummaryColumns( (Int)x1, cols.shown, cols.left, cols.right );
-	columnHeads( cols, (Real)b.contentTop );
-	putLit( x0, b.contentTop + TOUCH_HEADS - 2.0f, x1, b.contentTop + TOUCH_HEADS - 1.0f, UIStyle::FRAME );
-
-	// the entries: a band (row -1) for a team of two or more, then a line a member
-	struct Entry { Int team; Int row; Int place; };
-	std::vector< Entry > entries;
-	std::vector< Int > heights;
-	Int place = 0;
-	for( size_t t = 0; t < s_order.size(); t++ )
-	{
-		const ScoreTeam &team = s_order[ t ];
-		const Bool band = !s_campaign && !everyAlone && team.members.size() >= 2;
-		if( band )
-		{
-			Entry entry = { (Int)t, -1, 0 };
-			entries.push_back( entry );
-			heights.push_back( TOUCH_BAND );
-		}
-		for( size_t m = 0; m < team.members.size(); m++ )
-		{
-			place++;
-			Entry entry = { (Int)t, team.members[ m ], s_campaign || band ? 0 : s_freeForAll ? place : (Int)t + 1 };
-			entries.push_back( entry );
-			heights.push_back( TOUCH_SUMMARY_ROW );
-		}
-	}
-	const Int listTop = b.contentTop + TOUCH_HEADS;
-	const Int room = b.contentBottom - listTop;
-	// a list that all fits grows its lines into the page, up to TOUCH_SUMMARY_ROW_MOST, so a 1v1's two lines
-	// are not two strips over a blank sheet; the lines that grow show the army's picture
-	{
-		Int used = 0, lines = 0;
-		for( size_t each = 0; each < heights.size(); each++ )
-		{
-			used += heights[ each ];
-			lines += entries[ each ].row >= 0 ? 1 : 0;
-		}
-		if( used <= room && lines > 0 )
-		{
-			const Int grown = min( TOUCH_SUMMARY_ROW_MOST, TOUCH_SUMMARY_ROW + ( room - used ) / lines );
-			for( size_t each = 0; each < heights.size(); each++ )
-				if( entries[ each ].row >= 0 )
-					heights[ each ] = grown;
-		}
-	}
-	s_scroll = touchListFirst( heights, s_scroll, room );
-	s_scrollMost = touchListFirst( heights, (Int)heights.size(), room );
-	const Int shown = touchListShown( heights, s_scroll, room );
-
-	Int bestRow[ COL_COUNT ];
-	columnBests( bestRow );
-	const Int topScore = bestScore();
-	Real y = (Real)listTop;
-	for( Int each = s_scroll; each < s_scroll + shown; each++ )
-	{
-		const Entry &entry = entries[ each ];
-		const Real h = (Real)heights[ each ];
-		if( entry.row < 0 )
-			bandRow( entry.team, x0, y, x1, y + h - 2.0f, cols );
-		else
-		{
-			const GraphPlayer &player = s_players[ entry.row ];
-			lineRow( player, entry.row, x0, y, x1, y + h, cols, bestRow, topScore, entry.place, player.winner && entry.place > 0,
-				( each % 2 ) == 1, teamInk( entry.team ) );
-		}
-		y += h;
-	}
-
-	// the list's track at the right edge while it does not all fit
-	if( shown < (Int)entries.size() )
-	{
-		const Real trackX = (Real)b.right - 4.0f;
-		putFill( trackX, (Real)listTop, trackX + 3.0f, (Real)b.contentBottom, UIStyle::withAlpha( UIStyle::INK, 40 ) );
-		const Real span = (Real)( b.contentBottom - listTop );
-		const Real from = span * s_scroll / entries.size(), length = max( span * shown / entries.size(), 12.0f );
-		putFill( trackX, listTop + from, trackX + 3.0f, min( listTop + from + length, (Real)b.contentBottom ), UIStyle::EDGE_LIT );
-	}
-}
-
-/** The phone's Match page: the map at the left the height of the page with its name and format under
-	* the bar's rule, and at its right what stood out of the match, or the chat, or the rating card, which
-	* ScoreScreen.cpp stands in s_footArea. */
-static const Real TOUCH_MAP_NAME_LINE = 26.0f;
-
-/// the Match page's map square, and the room at its right where the chat or the card stands (s_footArea)
-static Real touchMatchMap( void )
-{
-	const EndScreen::TouchBoard &b = s_board;
-	const Real top = (Real)b.contentTop, bottom = (Real)b.contentBottom;
-	const Real map = min( bottom - top - TOUCH_MAP_NAME_LINE * 2.0f, ( b.right - b.left ) * 0.36f );
-	s_footArea[ 0 ] = b.left + map + 32.0f;
-	s_footArea[ 1 ] = top;
-	s_footArea[ 2 ] = (Real)b.right;
-	s_footArea[ 3 ] = bottom;
-	if( s_hasXpStrip )
-	{
-		s_xpStripArea[ 0 ] = s_footArea[ 0 ];
-		s_xpStripArea[ 1 ] = bottom - EndScreen::TOUCH_XP_STRIP;
-		s_xpStripArea[ 2 ] = s_footArea[ 2 ];
-		s_xpStripArea[ 3 ] = bottom;
-		s_footArea[ 3 ] = s_xpStripArea[ 1 ] - EndScreen::TOUCH_GAP;
-	}
-	return map;
-}
-
-static void layoutMatchTouch( void )
-{
-	const EndScreen::TouchBoard &b = s_board;
-	const Real top = (Real)b.contentTop;
-	const Real map = touchMatchMap();
-	layoutMap( (Real)b.left, top, map );
-	const Int room = ll( map );
-	putText( UIStyle::fitName( s_mapName, s_fBody, max( room, 1 ) ), s_fBody, (Real)b.left, top + map + TOUCH_MAP_NAME_LINE * 0.6f, UIStyle::INK );
-	putText( fittedLabel( s_format, s_fSmall, room ), s_fSmall, (Real)b.left, top + map + TOUCH_MAP_NAME_LINE * 1.5f, UIStyle::MUTED );
-	if( s_foot == FOOT_HIGHLIGHTS )
-		layoutHighlights( TRUE, s_footArea[ 0 ], s_footArea[ 2 ], top, min( s_footArea[ 3 ], top + 260.0f ) );
-}
-
-//-------------------------------------------------------------------------------------------------
 static void layoutPanel( void )
 {
 	clearContent();
@@ -3360,17 +3015,6 @@ static void layoutPanel( void )
 		const Real centre = ( PANEL_TOP + KEYS_TOP ) * 0.5f;
 		putTracked( s_verdict, boardFont( 72, TRUE ), middle, centre - 40.0f, UIStyle::INK, 72 * 0.12f, 1 );
 		putText( s_plainMission, s_fTeam, middle, centre + 40.0f, UIStyle::MUTED, 1 );
-		return;
-	}
-	if( s_touch )
-	{
-		touchMatchMap();		// the chat and the card stand where the Match page has them, whichever page is open
-		layoutHeaderTouch();
-		if( s_tab == TAB_MATCH )
-			layoutMatchTouch();
-		else
-			layoutSummaryTouch();
-		layoutChatKey();
 		return;
 	}
 	layoutHeader();
@@ -3703,22 +3347,9 @@ static void drawPanel( GameWindow *window, WinInstanceData *instData )
 	panel.hi.x = ox + width;
 	panel.hi.y = oy + height;
 	UIStyle::glass( panel, 168 );
-	// a phone's panel is the whole screen: its frame stands wholly inside the safe area, nothing of it in a
-	// side's cutout or cut by the screen's edge, and the inset strips round it go dark as a sheet's do
-	if( s_touch )
-	{
-		IRegion2D safe;
-		safe.lo.x = ox + TouchUI_insetLeft();
-		safe.lo.y = oy + TouchUI_insetTop();
-		safe.hi.x = panel.hi.x - TouchUI_insetRight();
-		safe.hi.y = panel.hi.y - TouchUI_insetBottom();
-		UIStyle::frameTouch( safe, 240 );
-	}
-	else
-		UIStyle::frameA( panel );
+	UIStyle::frameA( panel );
 
-	// a phone has no hover: what the finger last touched is picked out, its tip shown, until the next touch
-	const ICoord2D mouse = s_touch ? s_touchAt : TheMouse->getMouseStatus()->pos;
+	const ICoord2D mouse = TheMouse->getMouseStatus()->pos;
 	for( size_t each = 0; each < s_rows.size(); each++ )
 	{
 		const GraphRow &row = s_rows[ each ];
@@ -3884,65 +3515,10 @@ static void drawPanel( GameWindow *window, WinInstanceData *instData )
 		clearTip();
 }
 
-/// the Summary's list on a phone moved to first, laid out again where it moved
-static void scrollSummary( Int first )
-{
-	first = max( 0, min( first, s_scrollMost ) );
-	if( first == s_scroll )
-		return;
-	s_scroll = first;
-	layoutPanel();
-}
-
-/** A phone's finger on the panel: a press marks where it is, a drag past the tap slop on the Summary drags
-	* the list a line at a time, a lift that never dragged is the tap the desktop's click handles.  A wheel
-	* (the window system's drag on a pane, a desktop -touch mouse) steps the list too.  Returns TRUE where the
-	* message is used up. */
-static Bool touchPanelInput( UnsignedInt msg, WindowMsgData mData1 )
-{
-	ICoord2D at;
-	at.x = (Int)( mData1 & 0xFFFF );
-	at.y = (Int)( ( mData1 >> 16 ) & 0xFFFF );
-	const Int line = max( ll( (Real)TOUCH_SUMMARY_ROW ), 1 );
-	switch( msg )
-	{
-		case GWM_LEFT_DOWN:
-			s_pressAt = s_touchAt = at;
-			s_pressScroll = s_scroll;
-			s_dragging = FALSE;
-			return TRUE;
-		case GWM_LEFT_DRAG:
-			s_touchAt = at;
-			if( s_pressAt.x < 0 )
-				return TRUE;
-			if( !s_dragging && abs( at.y - s_pressAt.y ) > TouchUI_tapSlop() )
-				s_dragging = s_tab == TAB_SUMMARY;
-			if( s_dragging )
-				scrollSummary( s_pressScroll - ( at.y - s_pressAt.y ) / line );
-			return TRUE;
-		case GWM_LEFT_UP:
-		{
-			const Bool dragged = s_dragging;
-			s_dragging = FALSE;
-			s_pressAt.x = s_pressAt.y = -1;
-			s_touchAt = at;
-			return dragged;
-		}
-		case GWM_WHEEL_UP:
-		case GWM_WHEEL_DOWN:
-			if( s_tab == TAB_SUMMARY )
-				scrollSummary( s_scroll + ( msg == GWM_WHEEL_DOWN ? 1 : -1 ) );
-			return TRUE;
-	}
-	return FALSE;
-}
-
 static WindowMsgHandledType panelInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
 {
 	if( msg == GWM_CHAR )
 		return MSG_IGNORED;
-	if( s_touch && touchPanelInput( msg, mData1 ) )
-		return MSG_HANDLED;
 	if( msg == GWM_LEFT_UP )
 	{
 		Int ox, oy;
@@ -3958,7 +3534,6 @@ static WindowMsgHandledType panelInput( GameWindow *window, UnsignedInt msg, Win
 			{
 				case HIT_TAB:
 					s_tab = hit.value;
-					s_touchAt.x = s_touchAt.y = -1;		// a new page: nothing on it picked yet
 					break;
 				case HIT_CHART:
 					s_chart = hit.value;
@@ -3969,12 +3544,12 @@ static WindowMsgHandledType panelInput( GameWindow *window, UnsignedInt msg, Win
 				case HIT_EVERY: s_everyBuild = !s_everyBuild; break;
 				case HIT_LEGEND: s_hidden[ hit.value ] = !s_hidden[ hit.value ]; break;
 				case HIT_CHAT:
-					// the chat in the foot's page (the Summary, a phone's Match), or back to what it covered
-					if( s_tab != footTab() )
+					// the chat in the Summary's foot, or back to what it covered
+					if( s_tab != TAB_SUMMARY )
 						s_foot = FOOT_CHAT;
 					else
 						s_foot = s_foot == FOOT_CHAT ? ( s_cardAvailable ? FOOT_CARD : FOOT_HIGHLIGHTS ) : FOOT_CHAT;
-					s_tab = footTab();
+					s_tab = TAB_SUMMARY;
 					break;
 			}
 			layoutPanel();
@@ -4005,10 +3580,6 @@ void ScoreScreenGraphsInit( GameWindow *backdrop )
 	for( Int each = 0; each < MAX_PLAYER_COUNT; each++ )
 		s_hidden[ each ] = FALSE;
 	s_plot.sampleX.clear();
-	s_scroll = s_scrollMost = 0;
-	s_touchAt.x = s_touchAt.y = s_pressAt.x = s_pressAt.y = -1;
-	s_dragging = FALSE;
-	readTouchBoard();
 	pickFonts();
 	s_campaign = FALSE;		// until ScoreScreenGraphsSinglePlayer says the rows are a mission's
 	s_apocalypse = TheApocalypseDirector != NULL && TheApocalypseDirector->isActive();
@@ -4039,13 +3610,6 @@ void ScoreScreenGraphsInit( GameWindow *backdrop )
 	Int backdropX, backdropY;
 	backdrop->winGetScreenPosition( &backdropX, &backdropY );
 	IRegion2D panel = UIStyle::boardRect( EndScreen::PANEL_LEFT, EndScreen::PANEL_TOP, EndScreen::PANEL_RIGHT, EndScreen::PANEL_BOTTOM );
-	if( s_touch )
-	{
-		// a phone's panel is the whole screen; the safe area and the key row are inside its board
-		panel.lo.x = panel.lo.y = 0;
-		panel.hi.x = (Int)TheDisplay->getWidth();
-		panel.hi.y = (Int)TheDisplay->getHeight();
-	}
 	s_panel = TheWindowManager->winCreate( backdrop, WIN_STATUS_ENABLED | WIN_STATUS_HIDDEN, panel.lo.x - backdropX, panel.lo.y - backdropY,
 		panel.hi.x - panel.lo.x, panel.hi.y - panel.lo.y, GameWinDefaultSystem );
 	TheWindowManager->unlinkChildWindow( s_panel );
@@ -4080,9 +3644,6 @@ void ScoreScreenGraphsAddPlayer( Player *player, const UnicodeString &name, Colo
 	entry.slot = slotOf( player );
 	entry.name = name;
 	entry.side = side ? side->getDisplayName() : UnicodeString::TheEmptyString;
-	const char *sideShortKey = side ? ScoreScreen_armyShortKey( side->getName().str() ) : NULL;
-	if( sideShortKey && UIStyle::hasText( sideShortKey ) )
-		entry.sideShort = fetchText( sideShortKey );
 	entry.icon = side ? side->getSideIconImage() : NULL;
 	entry.portrait = side ? UIStyle::factionPortrait( side ) : NULL;
 	entry.color = color;
@@ -4164,9 +3725,6 @@ void ScoreScreenGraphsShow( Int keys, Bool chat, Bool card )
 	s_chatAvailable = chat;
 	s_cardAvailable = card;
 	s_foot = card ? FOOT_CARD : chat ? FOOT_CHAT : FOOT_HIGHLIGHTS;
-	// a phone has no room for the card beside the table: a rated match opens on the page that carries it
-	if( s_touch && card )
-		s_tab = TAB_MATCH;
 	layoutPanel();
 	s_panel->winHide( FALSE );
 }
@@ -4174,14 +3732,7 @@ void ScoreScreenGraphsShow( Int keys, Bool chat, Bool card )
 /// what the foot's page shows in its middle (FootShows), FOOT_NONE on the other pages
 Int ScoreScreenGraphsFootShows( void )
 {
-	return s_tab == footTab() ? s_foot : FOOT_NONE;
-}
-
-/// TRUE on a phone, with the board its key row and safe area are laid out on
-Bool ScoreScreenGraphsTouchBoard( EndScreen::TouchBoard &board )
-{
-	board = s_board;
-	return s_touch;
+	return s_tab == TAB_SUMMARY ? s_foot : FOOT_NONE;
 }
 
 /// the foot's middle on the board: where the chat, the rating card or the "game saved" line stand
@@ -4207,7 +3758,7 @@ Bool ScoreScreenGraphsXpStripArea( Real &x0, Real &y0, Real &x1, Real &y1 )
 	y0 = s_xpStripArea[ 1 ];
 	x1 = s_xpStripArea[ 2 ];
 	y1 = s_xpStripArea[ 3 ];
-	return s_tab == footTab() && s_plainMission.isEmpty();
+	return s_tab == TAB_SUMMARY && s_plainMission.isEmpty();
 }
 
 /// TRUE while the Summary is the open page

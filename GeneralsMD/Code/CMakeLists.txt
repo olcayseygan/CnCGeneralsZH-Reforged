@@ -32,11 +32,6 @@ else()
     set(ZH_PLATFORM_MACOS TRUE)
   elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(ZH_PLATFORM_LINUX TRUE)
-  elseif(CMAKE_SYSTEM_NAME STREQUAL "Android")
-    # Android (build-android.sh, the NDK's toolchain): Linux's kernel and Bionic, Vulkan under SDL3's GPU,
-    # the game a shared library SDL's Java activity loads.  Its compiler defines __linux__ as well, so the
-    # sources take Linux's branches; what Android lacks (fontconfig, FFmpeg's build) is keyed on this.
-    set(ZH_PLATFORM_ANDROID TRUE)
   endif()
 endif()
 
@@ -110,17 +105,6 @@ if(ZH_PLATFORM_LINUX)
   else()
     message(WARNING "No ld.lld or mold: GNU ld cannot resolve the engine's circular static libraries in link order")
   endif()
-endif()
-
-# The NDK's Clang turns MSVC's `#pragma comment(lib, ...)` (GameMemory.cpp's GameEngine, profile.h's
-# profile.lib) into ELF dependent-library entries, and its LLD then refuses to link without libraries
-# that exist only as Windows names.
-if(ZH_PLATFORM_ANDROID)
-  add_link_options(-Wl,--no-dependent-libraries)
-  # Android 15+ devices may run with 16 KB memory pages, and their installer refuses a native
-  # library whose ELF segments are not 16 KB aligned ("PAD segment not aligned").  NDK 27 does not
-  # align by default; on 4 KB-page devices the larger alignment only costs a little file size.
-  add_link_options(-Wl,-z,max-page-size=16384)
 endif()
 
 # compile_commands.json: every source's exact compile command, which Tools/syntax_sweep.py and
@@ -921,9 +905,8 @@ endif()  # ZH_PLATFORM_WINDOWS - MIDL-generated browser dispatch
 # ---- gamespy --------------------------------------------------------------
 # Every platform (B6): the SDK is CMake-based and portable, and gameengine's online code - PeerThread,
 # BuddyThread, PersistentStorageThread, MainMenuUtils - calls 89 of its entry points.  Built for real
-# rather than stubbed, with Tools/vendor.sh's three patches applied (gamespy-strlwr-c-only.patch,
-# gamespy-gsi-unix.patch, which renames its _UNIX to GSI_UNIX so no engine file sees _UNIX, and
-# gamespy-android-no-cancel.patch, since Bionic has no pthread_cancel).  Nothing
+# rather than stubbed, with Tools/vendor.sh's two patches applied (gamespy-strlwr-c-only.patch and
+# gamespy-gsi-unix.patch, which renames its _UNIX to GSI_UNIX so no engine file sees _UNIX).  Nothing
 # in it runs until a player opens the online menus, and the services it would reach are gone.
 # PLAN.md called for hand-written stubs behind the five GameSpy* libs, but the
 # real SDK is open source (TheSuperHackers/GamespySDK, itself CMake-based), so
@@ -937,16 +920,6 @@ set(GS_SECURESECONNECT  OFF CACHE BOOL "" FORCE)
 set(GS_BUILD_TESTS      OFF CACHE BOOL "" FORCE)
 set(GS_INCLUDE_VOICE    OFF CACHE BOOL "" FORCE)
 add_subdirectory(${LIBSRC}/GameSpy ${CMAKE_CURRENT_BINARY_DIR}/gamespy)
-# Each SDK library sets POSITION_INDEPENDENT_CODE to BUILD_SHARED_LIBS, off here, which overrides the
-# NDK's default; Android's game is a shared library (libmain.so), and LLD refuses non-PIC code in one.
-if(ZH_PLATFORM_ANDROID)
-  foreach(gs_target gschat gscommon gscdkey gshttp gsgp gsgstats gsgt2 gsnatneg gspeer gspinger gspt gsqr
-      gsqr2 gssake gssc gsserverbrowsing gsvoice2 gswebservices)
-    if(TARGET ${gs_target})
-      set_target_properties(${gs_target} PROPERTIES POSITION_INDEPENDENT_CODE ON)
-    endif()
-  endforeach()
-endif()
 
 # ---- mbedtls --------------------------------------------------------------
 # mbedTLS 3.6.7 (Apache-2.0), fetched by both vendor scripts: the TLS under the online service's lobby
@@ -974,14 +947,9 @@ if(ZH_PLATFORM_POSIX)
   # Off: audio (miniaudio has that job), render (SDL's 2D renderer; D4 uses the GPU API directly),
   # camera, joystick, haptic, hidapi, power, sensor and tray, and the OpenGL/GLES video drivers, which
   # the GPU API does not use.  Tests, examples and install are off.
-  # Android keeps SDL's subsystems at their defaults: SDLActivity's Java side calls the audio, controller
-  # and HID natives at start, and a library built without them leaves those calls with nothing to bind.
-  set(_sdl_off_list SDL_SHARED SDL_TEST_LIBRARY SDL_TESTS SDL_EXAMPLES SDL_INSTALL SDL_UNINSTALL)
-  if(NOT ZH_PLATFORM_ANDROID)
-    list(APPEND _sdl_off_list SDL_AUDIO SDL_RENDER SDL_CAMERA SDL_JOYSTICK SDL_HAPTIC SDL_HIDAPI SDL_POWER
-                              SDL_SENSOR SDL_TRAY SDL_OPENGL SDL_OPENGLES)
-  endif()
-  foreach(_sdl_off ${_sdl_off_list})
+  foreach(_sdl_off SDL_SHARED SDL_TEST_LIBRARY SDL_TESTS SDL_EXAMPLES SDL_INSTALL SDL_UNINSTALL
+                   SDL_AUDIO SDL_RENDER SDL_CAMERA SDL_JOYSTICK SDL_HAPTIC SDL_HIDAPI SDL_POWER
+                   SDL_SENSOR SDL_TRAY SDL_OPENGL SDL_OPENGLES)
     set(${_sdl_off} OFF CACHE BOOL "" FORCE)
   endforeach()
   foreach(_sdl_on SDL_STATIC SDL_VIDEO SDL_GPU SDL_DIALOG)
@@ -1256,20 +1224,7 @@ endif()
 # the files BuildFingerprint.manifest lists (the tracked sources: Tools/fingerprint-manifest.sh writes it,
 # build_fingerprint_manifest checks it), line endings normalised.  The header is rewritten only when the
 # value changes, so a rebuild with nothing changed runs nothing and recompiles nothing.
-if(CMAKE_CROSSCOMPILING)
-  # A cross build (Android) cannot run what it compiles, so the build machine's own build_fingerprint does
-  # the hashing: any native build has one, and build-android.sh makes or finds it.
-  set(ZH_HOST_BUILD_FINGERPRINT "" CACHE FILEPATH "build_fingerprint built for the build machine (cross builds)")
-  if(NOT EXISTS "${ZH_HOST_BUILD_FINGERPRINT}")
-    message(FATAL_ERROR "A cross build needs -DZH_HOST_BUILD_FINGERPRINT=<the build machine's build_fingerprint>.")
-  endif()
-  add_executable(build_fingerprint IMPORTED)
-  set_target_properties(build_fingerprint PROPERTIES IMPORTED_LOCATION ${ZH_HOST_BUILD_FINGERPRINT})
-  set(ZH_FINGERPRINT_TOOL ${ZH_HOST_BUILD_FINGERPRINT})
-else()
-  add_executable(build_fingerprint ${CMAKE_CURRENT_SOURCE_DIR}/Tools/fingerprint/build_fingerprint.cpp)
-  set(ZH_FINGERPRINT_TOOL build_fingerprint)
-endif()
+add_executable(build_fingerprint ${CMAKE_CURRENT_SOURCE_DIR}/Tools/fingerprint/build_fingerprint.cpp)
 set(ZH_FINGERPRINT_MANIFEST ${CMAKE_CURRENT_SOURCE_DIR}/BuildFingerprint.manifest)
 set(ZH_FINGERPRINT_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated/fingerprint)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${ZH_FINGERPRINT_MANIFEST})
@@ -1279,9 +1234,9 @@ add_custom_command(
   OUTPUT ${ZH_FINGERPRINT_DIR}/BuildFingerprint.stamp
   BYPRODUCTS ${ZH_FINGERPRINT_DIR}/BuildFingerprint.h
   COMMAND ${CMAKE_COMMAND} -E make_directory ${ZH_FINGERPRINT_DIR}
-  COMMAND ${ZH_FINGERPRINT_TOOL} ${CMAKE_CURRENT_SOURCE_DIR} ${ZH_FINGERPRINT_MANIFEST} ${ZH_FINGERPRINT_DIR}/BuildFingerprint.h
+  COMMAND build_fingerprint ${CMAKE_CURRENT_SOURCE_DIR} ${ZH_FINGERPRINT_MANIFEST} ${ZH_FINGERPRINT_DIR}/BuildFingerprint.h
   COMMAND ${CMAKE_COMMAND} -E touch ${ZH_FINGERPRINT_DIR}/BuildFingerprint.stamp
-  DEPENDS ${ZH_FINGERPRINT_TOOL} ${ZH_FINGERPRINT_MANIFEST} ${ZH_FINGERPRINT_FILES}
+  DEPENDS build_fingerprint ${ZH_FINGERPRINT_MANIFEST} ${ZH_FINGERPRINT_FILES}
   COMMENT "Build fingerprint over the tracked sources (N1)" VERBATIM)
 add_custom_target(build_fingerprint_header DEPENDS ${ZH_FINGERPRINT_DIR}/BuildFingerprint.stamp)
 add_dependencies(gameengine build_fingerprint_header)
@@ -1292,13 +1247,6 @@ target_include_directories(gameengine PRIVATE ${ZH_FINGERPRINT_DIR})
 file(GLOB ZH_FORK_TEXTURES CONFIGURE_DEPENDS LIST_DIRECTORIES false RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}/Data/Art/Textures
      ${CMAKE_CURRENT_SOURCE_DIR}/Data/Art/Textures/*)
 list(FILTER ZH_FORK_TEXTURES INCLUDE REGEX "\\.([tT][gG][aA]|[dD][dD][sS])$")
-# The touch HUD's sheets a side (experiments/android-touch-mockups/sides.py): names of the fork's own, so a loose copy
-# draws without the list, and art only the phone's HUD shows; kept out so the INI CRC stays the desktop's.
-list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedHudTouch(Plates|Keys|Promote)(America|China|Gla)\\.dds$")
-# The Android twin-thumb HUD a side (Tools/hud_touch_android.py): the same, drawn only under -touch.
-list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedHudTouchAndroid(America|China|Gla)[0-9]+\\.dds$")
-# The phone's ribbon-and-drawer PC bar a side (Tools/hud_touch_pc.py): the same, drawn only under -touch pc.
-list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedHudTouchPc(America|China|Gla)[0-9]+\\.dds$")
 # The lobbies' platform marks (Tools/platform_icons.py): a name of the fork's own, drawn only before a player's name in
 # the menus, so a build without them still joins one with them.
 list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedPlatforms\\.tga$")
@@ -1316,8 +1264,6 @@ list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^[Ll][Ss][Gg][Rr][Oo][Uu][Nn][Dd].*\
 # The online home's clouds and ridges (Tools/stage_clouds.py, stage_land.py): names of the fork's own, drawn only behind
 # that screen, as are the LSGround* sheets of its land above.
 list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^LSSky.*\\.dds$")
-# The touch first-run question's two match shots (Tools/layout_cards.py): a name of the fork's own, drawn only on that menu card.
-list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedLayoutCards\\.tga$")
 # The ground foliage atlas (Tools/foliage_atlas.py): a name of the fork's own, drawn only by the client's grass and
 # bushes, so repainting a cell does not refuse joins with the build before it.
 list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedFoliage\\.tga$")
@@ -1922,9 +1868,6 @@ if(ZH_PLATFORM_POSIX)
   # FFmpeg is built from the tarball Tools/vendor.sh keeps, into the build tree, with the Bink demuxer
   # and decoders only; the script deletes its 110MB of unpacked source afterwards (it says why).  It
   # reruns when the tarball or the script changes, and takes ~30s.
-  # Android builds it too, with the NDK's clang and its own make (a Windows build machine has no other),
-  # through bash, since Ninja on Windows cannot run a .sh by itself.  Bink/none, the API with no decoder,
-  # is no longer linked anywhere; it stays because the exe CRC fingerprints the tracked sources.
   set(FFMPEG_TARBALL ${LIBSRC}/FFmpeg/ffmpeg-8.1.2.tar.xz)
   if(NOT EXISTS ${FFMPEG_TARBALL})
     message(FATAL_ERROR "The FFmpeg source tarball is missing from Libraries/Source/FFmpeg - run Tools/vendor.sh.")
@@ -1961,24 +1904,13 @@ if(ZH_PLATFORM_POSIX)
       set(FFMPEG_POSIX_ARCH ${CMAKE_OSX_ARCHITECTURES})
     endif()
   endif()
-  set(FFMPEG_POSIX_OS "")
-  if(ZH_PLATFORM_ANDROID)
-    find_program(ZH_FFMPEG_MAKE make HINTS ${CMAKE_ANDROID_NDK}/prebuilt/${ANDROID_HOST_TAG}/bin NO_DEFAULT_PATH)
-    if(NOT ZH_FFMPEG_MAKE)
-      message(FATAL_ERROR "No make in the NDK's prebuilt/${ANDROID_HOST_TAG}/bin for FFmpeg's build.")
-    endif()
-    list(APPEND FFMPEG_POSIX_ENV "ZH_FFMPEG_MAKE=${ZH_FFMPEG_MAKE}")
-    set(FFMPEG_POSIX_CFLAGS "--target=${CMAKE_C_COMPILER_TARGET}")
-    set(FFMPEG_POSIX_ARCH aarch64)
-    set(FFMPEG_POSIX_OS android)
-  endif()
   find_program(ZH_BASH bash REQUIRED)
   add_custom_command(
     OUTPUT ${FFMPEG_POSIX_LIBS} ${FFMPEG_POSIX}/include/libavcodec/avcodec.h
     COMMAND ${CMAKE_COMMAND} -E env ${FFMPEG_POSIX_ENV}
             ${ZH_BASH} ${CMAKE_CURRENT_SOURCE_DIR}/Tools/ffmpeg-build-posix.sh ${FFMPEG_TARBALL}
             ${CMAKE_CURRENT_BINARY_DIR}/ffmpeg-work ${FFMPEG_POSIX} ${CMAKE_C_COMPILER} "${FFMPEG_POSIX_CFLAGS}"
-            "${FFMPEG_POSIX_ARCH}" "${FFMPEG_POSIX_OS}"
+            "${FFMPEG_POSIX_ARCH}"
     DEPENDS ${FFMPEG_TARBALL} ${CMAKE_CURRENT_SOURCE_DIR}/Tools/ffmpeg-build-posix.sh
     COMMENT "Building FFmpeg 8.1.2's Bink decoders for the movies (V1)"
     VERBATIM)
@@ -2371,14 +2303,7 @@ if(ZH_PLATFORM_POSIX)
     target_compile_definitions(sdldevice PRIVATE ZH_WINDOW_ICON)
   endif()
 
-  if(ZH_PLATFORM_ANDROID)
-    # libmain.so: SDLActivity loads it and calls the SDL_main that SDL_main.h makes of PosixMain's main.
-    add_library(generals SHARED ${CMAKE_CURRENT_SOURCE_DIR}/Main/PosixMain.cpp)
-    set_target_properties(generals PROPERTIES OUTPUT_NAME main)
-    target_link_libraries(generals PRIVATE android log)
-  else()
-    add_executable(generals ${CMAKE_CURRENT_SOURCE_DIR}/Main/PosixMain.cpp)
-  endif()
+  add_executable(generals ${CMAKE_CURRENT_SOURCE_DIR}/Main/PosixMain.cpp)
   target_include_directories(generals PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Main ${GENERATED})
   set_target_properties(generals PROPERTIES CXX_STANDARD 17)
   target_link_libraries(generals PRIVATE sdldevice installroot)
@@ -3191,7 +3116,6 @@ target_include_directories(test_posixpath PRIVATE ${WW}/WWLib ${WW}/WWDebug)
 set(ZH_POSIXLFS_SOURCES_NO_MAIN
   ${GE}/Source/Common/System/GameMemory.cpp ${GE}/Source/Common/System/MemoryInit.cpp
   ${GE}/Source/Common/System/CriticalSection.cpp ${GE}/Source/Common/System/JobSystem.cpp
-  ${GE}/Source/Common/System/CpuClusters.cpp
   ${GE}/Source/GameLogic/System/FPUControl.cpp ${GE}/Source/Common/System/ExecutableDirectory.cpp
   ${GE}/Source/Common/System/SubsystemInterface.cpp ${GE}/Source/Common/System/AsciiString.cpp
   ${GE}/Source/Common/System/WideCharFns.cpp ${GE}/Source/Common/System/File.cpp
@@ -3434,14 +3358,6 @@ if(Python3_Interpreter_FOUND)
            COMMAND ${Python3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/Tools/diplomacy_layout.py selfcheck)
 
-  # The campaign mission panel is the same agreement across four files: MainMenu.cpp names the
-  # mission buttons, Data/Window/Menus/MainMenuTouch.wnd has to carry them, the groups in
-  # WindowTransitionsReforged.ini have to name windows that exist, and Patch.str has to carry the
-  # label.  A transition naming a missing window just never animates it, so it is checked here.
-  add_test(NAME mainmenu_selfcheck
-           COMMAND ${Python3_EXECUTABLE}
-                   ${CMAKE_CURRENT_SOURCE_DIR}/Tools/mainmenu_layout.py selfcheck)
-
   # The message boxes in the menu language: MessageBox.cpp looks the box's windows up by name and
   # lays them out on UIStyle's box, so both masters have to carry them at the one-line box's rects,
   # authored at 1920x1080, and Patch.str the foot's hints.
@@ -3463,12 +3379,6 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME online_layout_selfcheck
            COMMAND ${Python3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/Tools/online_layout.py selfcheck)
-
-  # The LAN lobby on frame A's board: every window its callback looks up, nothing overlapping, the keys
-  # on the foot row's pitch.
-  add_test(NAME lanlobby_layout_selfcheck
-           COMMAND ${Python3_EXECUTABLE}
-                   ${CMAKE_CURRENT_SOURCE_DIR}/Tools/lanlobby_layout.py selfcheck)
 
   # A translation is a .str of thousands of lines, and one printf directive lost or reordered in any
   # of them reads the wrong argument the moment that line is formatted.  The check parses the tracked

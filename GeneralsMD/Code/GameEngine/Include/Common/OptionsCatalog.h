@@ -239,14 +239,6 @@ inline Bool hudLayoutHasCommandTabs( Int layout ) { return layout != HUD_LAYOUT_
 // Strings: GUI:HudWidth, GUI:HudWidth0..2, TOOLTIP:HudWidth.
 enum { HUD_WIDTH_FULL, HUD_WIDTH_21_9, HUD_WIDTH_16_9, HUD_WIDTH_COUNT };
 
-// The phone's match controls ("TouchLayout", GlobalData m_touchLayout; kanban 1147, the owner's of
-// 2026-12-11): 0 Android, the twin-thumb touch HUD (TouchControls.h), the default; 1 PC, the desktop's
-// Reforged bar (HUD_LAYOUT_CLASSIC, held by forcePhoneOptions) with a finger as the mouse: a tap is a left
-// click, a long press a right click, two fingers on the map pan and pinch.  The menus stay the phone's
-// either way.  Asked once on a phone's first main menu while Options.ini has no line for it; shown on
-// the Interface page under touch only.  Strings: GUI:TouchLayout, GUI:TouchLayout0..1, OPTIONTIP:TouchLayout.
-enum { TOUCH_LAYOUT_ANDROID, TOUCH_LAYOUT_PC, TOUCH_LAYOUT_COUNT };
-
 // The income beside the money on the command bar ("IncomeReadout", GlobalData m_incomeReadout): 0 none,
 // the default, 1 "+40/s", 2 "+2400/min", over the last half minute (IncomeReadings, ScoreScreenLayout.h).
 // Client only: it reads the score keeper's money earned and nothing reads it back.
@@ -284,10 +276,8 @@ inline Int hotkeySchemeFor( Int layout, Bool gridKeys )
 
 // The picture cap: off, 240, 180, 165, 144, 120 or 60 pictures a second, in that order in the combo
 // box.  Options.ini stores the level, and a level never moves: 180 and 165 came later as levels 5 and 6.
-// 30 is level 7, the phone's alone (docs/plans/ANDROID-TOUCH-MENUS.md): the desktop box lists the first
-// seven levels and the phone's box 60 and 30 only.  Off the phone clampOptionValue reads a stored 7 as 60,
-// the desktop box's last row, so a file a phone wrote opens on a row there and caps at 60.
-enum { FRAME_RATE_LIMIT_60 = 4, FRAME_RATE_LIMIT_30 = 7, FRAME_RATE_LIMIT_COUNT = 8 };
+// A stored level past the last one (7 was once 30 a second) is read as 60 by clampOptionValue.
+enum { FRAME_RATE_LIMIT_60 = 4, FRAME_RATE_LIMIT_COUNT = 7 };
 
 /** Pictures a second for a stored FrameRateLimit level.  0 is no cap. */
 extern Int frameRateLimitForLevel( Int level );
@@ -361,11 +351,7 @@ struct OptionsFlowMetrics
 	Int top, bottom;					///< the body
 	Int groupGap;
 	Int faderMin;
-	Bool headWithRow;					///< the phone's: a head whose first row is past the foot goes with it
-	/// the phone's: on a page that scrolls, what is drawn stands from the body's top to its foot, the room
-	/// the next item did not fit in shared out between the drawn items, so no void sits above the foot
-	Bool spreadDrawn;
-	OptionsFlowMetrics() : top( 0 ), bottom( 0 ), groupGap( 0 ), faderMin( 0 ), headWithRow( FALSE ), spreadDrawn( FALSE ) {}
+	OptionsFlowMetrics() : top( 0 ), bottom( 0 ), groupGap( 0 ), faderMin( 0 ) {}
 };
 
 struct OptionsFlowResult
@@ -392,29 +378,6 @@ struct OptionsTreeFit
 
 extern OptionsTreeFit optionsTreeFit( const Int counts[ OPTIONS_TREE_DEPTHS ], Int room, Int least, Int most );
 
-//-----------------------------------------------------------------------------
-// The phone's options screen (OptionsMenuClassicTouch.wnd, authored on the 1920 board) across a screen
-// wider than that board: what stands left of the stretch keeps to the screen's left inset, what stands
-// right of it to the right one, as on a 1920 wide screen with its 36 dp (84 px) insets, and the rows and
-// the pane between stretch, so a wide phone shows no empty strip inside the panel.  The board's x to the
-// screen's at this board scale; pure, for the test.
-//-----------------------------------------------------------------------------
-enum
-{
-	OPTIONS_TOUCH_EDGE_LEFT = 84,				///< a 1920 wide screen's left inset on the board
-	OPTIONS_TOUCH_EDGE_RIGHT = 1836,			///< and its right one
-	OPTIONS_TOUCH_STRETCH_LEFT = 412,			///< the rail's right and its air
-	OPTIONS_TOUCH_STRETCH_RIGHT = 1808,		///< the pane's right
-};
-
-extern Int optionsTouchX( Int boardX, Real scale, Int screenWidth, Int insetLeft, Int insetRight );
-
-/** Words in a line, each [lefts[i], rights[i]) where it wants to stand (centred on its notch), in order:
-	* moved apart only as far as needed to keep air between neighbours and every one inside [lo, hi].
-	* FALSE, with nothing moved, when they cannot all stand side by side there.  Pure, for the test; the
-	* phone's quality track lays its LOW MEDIUM HIGH ULTRA with it. */
-extern Bool optionsSpreadSpans( Int *lefts, Int *rights, Int count, Int lo, Int hi, Int air );
-
 /** Options.ini -> TheWritableGlobalData, for every row.  A key that is absent leaves the field at
 	* whatever GlobalData's constructor put there, which is off for everything the fork added: a detail
 	* preset named in the file, or picked for a first run, sets only the GameLOD fields.  The rest of
@@ -431,45 +394,5 @@ extern void logOptionCatalog( void );
 	* player changed instead, so a value the command line or ClassicGraphics put in GlobalData for one
 	* run does not end up on disk. */
 extern void saveOptionsToPreferences( UserPreferences& pref );
-
-//-----------------------------------------------------------------------------
-// The phone (TheGlobalData->m_touchControls, docs/plans/ANDROID-TOUCH-MENUS.md, "Phone options").  A
-// phone never draws the heavy looks and has no use for the desktop's screen, mouse and HUD rows: the
-// options screen hides them, Accept leaves their lines in Options.ini alone, and forcePhoneOptions holds
-// them off in memory after Options.ini, after every detail preset and after the command line, so a
-// copied Options.ini or a switch cannot turn one on.  Nothing here reaches GameLogic: trees, the static
-// detail level and the shadow volumes, which decide a campaign map's props, are left as they are.
-enum
-{
-	PHONE_MAX_SHADOW_QUALITY = 1,						///< Medium, the 2048 map; High and Ray Traced are a desktop's
-	PHONE_MAX_ANISOTROPY = 4,								///< anisotropic filtering at 4x at most
-	PHONE_TEXTURE_FILTERING_ENTRY_COUNT = 3,	///< the filtering list stops at Anisotropic 4x
-	PHONE_MAX_PARTICLE_COUNT = 1500,				///< the particle slider's ceiling, the High column's middle
-	PHONE_GPU_PARTICLE_CAPACITY = 131072,		///< the GPU particle ring at the Low preset's size
-};
-
-// A weak phone (two fast cores or fewer, CpuClusters.h; GitHub #321's Redmi 14C with a Mali-G52) takes
-// lower ceilings again, shown as the shorter lists its options screen offers.
-enum
-{
-	WEAK_PHONE_MAX_SHADOW_QUALITY = 0,					///< Low, the 1024 map
-	WEAK_PHONE_TEXTURE_FILTERING_ENTRY_COUNT = 2,	///< Bilinear and Trilinear, no anisotropic sampling
-	WEAK_PHONE_MAX_PARTICLE_COUNT = 750,				///< half the phone's ceiling
-};
-
-/** This phone's ceilings: the weak tier's on a weak phone, the phone's elsewhere. */
-extern Int phoneMaxShadowQuality( void );
-extern Int phoneTextureFilteringEntryCount( void );
-extern Int phoneMaxParticleCount( void );
-
-/** A row the phone does not show and Accept does not write. */
-extern Bool optionHiddenOnPhone( const OptionDef& def );
-
-/** The phone's ceilings over TheWritableGlobalData; nothing unless TheGlobalData->m_touchControls. */
-extern void forcePhoneOptions( void );
-
-/** A quality slider column's value held to the phone's ceiling (particle cap, shadow quality,
-	* anisotropy); every other row's value as it is. */
-extern Int phoneGraphicsQualityValue( const GraphicsQualityRow &row, Int value );
 
 #endif // __OPTIONSCATALOG_H_

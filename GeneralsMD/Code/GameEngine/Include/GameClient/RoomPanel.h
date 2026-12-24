@@ -90,10 +90,6 @@ Bool roomPanelIsOpen( void );
 void roomPanelTick( const RoomPanelFacts &facts );
 /// what stands open beside the bar closes: TRUE.  FALSE with nothing open, when the bar is the next to go
 Bool roomPanelEscape( void );
-/// something is open beside the bar, for what stands under it
-Bool roomPanelBusy( void );
-/// that seat's card opens, as a press on the seat does
-void roomPanelShowSeat( Int seat );
 
 /// what a list's picked game is and who sits in it, in the page's own standing bar; and the wheel over its seats
 void roomPanelListed( GameWindow *pane, const RoomPanelFacts &facts );

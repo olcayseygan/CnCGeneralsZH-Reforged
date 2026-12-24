@@ -13,13 +13,6 @@
 
 Bool SdlReachOverlay_Draw(CameraClass &, const std::vector<const ReachOverlayField *> &fields)
 {
-#ifdef __ANDROID__
-    // Mobile TBDR GPUs (e.g. Adreno 618) stall heavily on mid-frame depth resolves, extra GPU
-    // flushes, and 32-iteration unrolled fragment loops. Fall back to the lightweight baked decal
-    // pass in W3DReachOverlay which stays inside the main render pass with zero extra flushes.
-    (void)fields;
-    return FALSE;
-#endif
     SdlMainViewSnapshot snapshot;
     if (!PosixRenderer_Main_View(snapshot) || !snapshot.Frame || !snapshot.Frame->Supports_Scene_Depth()
         || !SdlReachOverlay::Supported(*snapshot.Frame)) return FALSE;

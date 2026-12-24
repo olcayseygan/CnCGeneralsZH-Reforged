@@ -973,30 +973,6 @@ TOOLTIP:ZoomSpeed
 "How far one turn of the mouse wheel moves the camera in or out. At 100 it moves as far as in the original game. Takes effect on Accept."
 END
 
-GUI:TouchDragSpeed
-"Map Drag Speed"
-END
-
-TOOLTIP:TouchDragSpeed
-"How fast the camera follows two fingers dragging the map. Takes effect on Accept."
-END
-
-GUI:TouchLayout
-"Controls"
-END
-
-GUI:TouchLayout0
-"Android"
-END
-
-GUI:TouchLayout1
-"PC"
-END
-
-GUI:TouchLayoutPick
-"Choose Your Controls"
-END
-
 GUI:DragTolerance
 "Drag Threshold"
 END
@@ -2029,10 +2005,6 @@ TOOLTIP:GameSpeed
 "How fast the skirmish runs. 1.0x is the original game and the speed of LAN matches, 1.5x the speed of online rooms. Ranked and Play vs AI play the speed picked before the match. Only the pace changes."
 END
 
-TOOLTIP:RoomGameSpeed
-"Match speed, picked by the host"
-END
-
 GUI:GameSpeedMissions
 "Mission Speed"
 END
@@ -2133,14 +2105,6 @@ GUI:ObsConStatPower
 "POWER"
 END
 
-GUI:ObsConStatBuilds
-"BUILDS"
-END
-
-GUI:ObsConStatSuper
-"SUPER"
-END
-
 GUI:ObsConQueue
 "QUEUE"
 END
@@ -2189,14 +2153,6 @@ END
 
 GUI:ObsConStatIncome_Short
 "INC."
-END
-
-GUI:ObsConStatBuilds_Short
-"BLD."
-END
-
-GUI:ObsConStatSuper_Short
-"SUP."
 END
 
 GUI:ObsConTipStandings
@@ -2520,10 +2476,6 @@ END
 
 GUI:SaveFromOlderGame
 "This save was made by the original game or by an older version of Reforged, and cannot be loaded. Its \"Mission Start\" saves still load and carry the campaign on from that mission's beginning, and every campaign mission can be picked from the campaign menu."
-END
-
-GUI:CampaignMission
-"MISSION %d"
 END
 
 GUI:CampaignZeroHour
@@ -4038,10 +3990,6 @@ GUI:LobbyRecord
 "Record"
 END
 
-GUI:LobbyRecordButton
-"RECORD"
-END
-
 GUI:LobbyRecordClose
 "CLOSE"
 END
@@ -4105,10 +4053,6 @@ END
 
 GUI:GraphBuildOrder
 "Build order"
-END
-
-GUI:ScoreMatch
-"Match"
 END
 
 GUI:GraphSuperweaponBuilt
@@ -4277,10 +4221,6 @@ GUI:SuperweaponScudStorm_Short
 "Scud"
 END
 
-GUI:RandomMapTemplate
-"Theme"
-END
-
 GUI:RandomMapAnyTemplate
 "Surprise me"
 END
@@ -4423,10 +4363,6 @@ END
 
 GUI:LobbyPresets
 "Presets"
-END
-
-TOOLTIP:LobbyPresets
-"Fill every seat with computers and teams"
 END
 
 GUI:SkirmishPresetGroup
@@ -4588,27 +4524,7 @@ END
 // The staging rooms' army screen, opened from a seat's army box.  %s in the Confirm label is the
 // army's name, %s in LeftOut the armies a plain Random never draws, and the two %d in Pool are the
 // ticked armies and the armies that can be ticked.
-GUI:FactionPickTitle
-"Select Army"
-END
-
-GUI:FactionPickRandomAll
-"Random All"
-END
-
-GUI:FactionPickCustom
-"Custom Selection"
-END
-
-GUI:FactionPickConfirm
-"Confirm %s"
-END
-
 // %s is a side's name as its heading reads (USA, China, GLA): the pool is that side and nothing else.
-GUI:FactionPickRandomSide
-"Random %s"
-END
-
 // the fork's player colours (MultiplayerReforged.ini); EA's eight are in the CSF
 Color:Teal
 "Teal"
@@ -5489,10 +5405,6 @@ GUI:Talents
 "TALENTS"
 END
 
-GUI:PicksWaiting
-"PICKS WAITING: %d"
-END
-
 // China's cards: rows 6 and 9 for all four China generals, rows 7, 8 and 10 each general's own
 
 SCIENCE:ChinaTalent6A
@@ -6245,10 +6157,6 @@ GUI:OnlineOpponentLabel
 "Opponent"
 END
 
-GUI:OnlineOpenGamesLabel
-"Open games"
-END
-
 GUI:OnlineComputerLabel
 "Computer"
 END
@@ -6301,14 +6209,6 @@ END
 // login
 GUI:OnlineLoginOnlineNow
 "Online now"
-END
-
-GUI:OnlineLoginInQuickMatch
-"In Quick Match"
-END
-
-GUI:OnlineLoginHeading
-"Sign in"
 END
 
 GUI:OnlineLoginFailed
@@ -7334,18 +7234,6 @@ GUI:DirectStrikeMoveHere
 "MOVE HERE"
 END
 
-GUI:DirectStrikeTeamsLabel
-"TEAMS"
-END
-
-TOOLTIP:DirectStrikeTeams
-"Seats a team. A smaller size closes the seats past it; nobody seated is thrown out."
-END
-
-TOOLTIP:DirectStrikeMixed
-"Every seat gets a random mix of units drawn from all the armies."
-END
-
 GUI:DirectStrikeSpeedLabel
 "SPEED"
 END
@@ -7670,10 +7558,6 @@ TOOLTIP:MainMenuMultiLocked
 "Update to play multiplayer."
 END
 
-GUI:MainMenuMission
-"Mission"
-END
-
 GUI:MainMenuDifficulty
 "Difficulty"
 END
@@ -7743,10 +7627,6 @@ END
 
 GUI:RoomSeat
 "%d SEAT"
-END
-
-GUI:RoomSeatNumber
-"Seat %d"
 END
 
 GUI:RoomNoTeam
@@ -7833,14 +7713,6 @@ GUI:RoomChat
 "CHAT"
 END
 
-GUI:RoomMoreRules
-"MORE RULES"
-END
-
-GUI:RoomAllRules
-"ALL RULES"
-END
-
 GUI:RoomRulesCatEconomy
 "ECONOMY & MAP"
 END
@@ -7907,14 +7779,6 @@ END
 
 GUI:RuleBadgeProRules
 "Pro Rules"
-END
-
-GUI:RoomPlayersTab
-"PLAYERS"
-END
-
-GUI:RoomSend
-"SEND"
 END
 
 GUI:RoomPlayer
@@ -8182,10 +8046,6 @@ END
 
 // Menu redesign package 9, online entry: the login's server column, the hub's LAST 5 chips, recent and ladder
 // heads, and Quick Match's search figures, track legend, picks and match box.
-GUI:OnlineServerHead
-"Server"
-END
-
 GUI:OnlineHubLast5
 "Last 5"
 END
@@ -8899,14 +8759,6 @@ GUI:OptionsHeadScreen
 "Screen"
 END
 
-GUI:OptionsHeadFrameRate
-"Frame rate"
-END
-
-GUI:OptionsHeadFrameRate_Short
-"FPS"
-END
-
 GUI:OptionsHeadNetwork
 "Network"
 END
@@ -9488,20 +9340,8 @@ OPTIONTIP:ScrollSpeed
 "How fast the camera pans at the screen edge, with the arrow keys and on a right-drag."
 END
 
-OPTIONTIP:ScrollSpeed_Touch
-"How fast the camera pans with the camera stick and a finger drag."
-END
-
 OPTIONTIP:ZoomSpeed
 "How far one mouse-wheel notch zooms. 100 is the original game."
-END
-
-OPTIONTIP:TouchDragSpeed
-"How fast the camera follows two fingers dragging the map. At 100 the ground stays under your fingers."
-END
-
-OPTIONTIP:TouchLayout
-"Android puts a camera stick and order keys under your thumbs. PC brings the desktop command bar: tap to click, hold to right click, drag two fingers to move the camera."
 END
 
 OPTIONTIP:ZoomToCursor
@@ -9586,10 +9426,6 @@ END
 
 OPTIONTIP:MinimapSize
 "Draws the minimap larger, growing up from the bottom left corner over the battlefield."
-END
-
-OPTIONTIP:MinimapSize_Touch
-"Draws the minimap larger, growing from the top left corner."
 END
 
 OPTIONTIP:NetBox
@@ -10602,62 +10438,6 @@ GUI:MapFolderLine
 "Maps you add go in %s"
 END
 
-GUI:FactionPickInDraw
-"%d of %d in the draw"
-END
-
-GUI:FactionPickTheDraw
-"THE DRAW"
-END
-
-GUI:FactionPickOfArmies
-"of %d armies"
-END
-
-GUI:FactionPickInTheDraw
-"IN THE DRAW"
-END
-
-GUI:FactionPickCustomLine
-"Random plays one of the ticked armies."
-END
-
-GUI:FactionPickObserverHead
-"Not in the draw"
-END
-
-GUI:FactionPickObserverLine
-"Watch the match without playing."
-END
-
-GUI:FactionPickObserverMore
-"An observer sees the whole map and every player's army."
-END
-
-GUI:FactionPickFeatures
-"FEATURES"
-END
-
-GUI:FactionPickOthers
-"THE OTHER %s ARMIES"
-END
-
-GUI:FactionPickHintPlay
-"Double-click an army to play it · Enter confirms · Esc goes back"
-END
-
-GUI:FactionPickHintPlay_Short
-"Double-click to play it · Esc goes back"
-END
-
-GUI:FactionPickHintTick
-"Click an army to tick it · Enter confirms · Esc goes back"
-END
-
-GUI:FactionPickHintTick_Short
-"Click to tick · Esc goes back"
-END
-
 // Team vs AI on the hub: the search, the party and its LEAVE, the mode's word on a party invite's toast
 
 GUI:OnlineHubFindTeam
@@ -11126,434 +10906,6 @@ END
 
 GUI:MatchResume
 "Resume"
-END
-
-GUI:TouchAttack
-"ATTACK"
-END
-
-GUI:TouchSelect
-"SELECT"
-END
-
-GUI:TouchMove
-"MOVE"
-END
-
-GUI:TouchStop
-"STOP"
-END
-
-GUI:TouchRally
-"RALLY"
-END
-
-GUI:TouchRally_Short
-"RALLY"
-END
-
-GUI:TouchSelectArmy
-"SELECT ARMY"
-END
-
-GUI:TouchPowers
-"POWERS"
-END
-
-GUI:TouchSell
-"SELL"
-END
-
-GUI:TouchRepair
-"REPAIR"
-END
-
-GUI:TouchNoneSelected
-"None selected"
-END
-
-GUI:TouchSelected
-"%d selected"
-END
-
-GUI:TouchThousands
-","
-END
-
-GUI:TouchUnits
-"%d units"
-END
-
-GUI:TouchProduce
-"UNITS"
-END
-
-GUI:TouchBuild
-"BUILD"
-END
-
-GUI:TouchStrike_Short
-"STRIKE"
-END
-
-GUI:TouchStrikeSelected
-"Selected"
-END
-
-GUI:TouchCapture
-"CAPTURE"
-END
-
-GUI:TouchCapture_Short
-"TAKE"
-END
-
-GUI:TouchCaptureGoing
-"On its way"
-END
-
-GUI:TouchMore
-"MORE"
-END
-
-GUI:TouchPlace
-"PLACE"
-END
-
-GUI:TouchPlace_Short
-"PLACE"
-END
-
-GUI:TouchTeam
-"TEAM"
-END
-
-GUI:TouchNewTeam
-"NEW"
-END
-
-GUI:TouchUnitList
-"UNITS"
-END
-
-GUI:TouchUpgrades
-"UPGRADES"
-END
-
-GUI:TouchAbilities
-"ABILITIES"
-END
-
-GUI:TouchGarrison
-"GARRISON"
-END
-
-GUI:TouchGarrison_Short
-"ENTER"
-END
-
-GUI:TouchEvacuate
-"EVACUATE"
-END
-
-GUI:TouchFill
-"FILL"
-END
-
-GUI:TouchOne
-"ONE"
-END
-
-GUI:TouchAll
-"ALL"
-END
-
-GUI:TouchBase
-"BASE"
-END
-
-GUI:TouchProduction
-"PRODUCTION"
-END
-
-GUI:TouchProduction_Short
-"PROD"
-END
-
-GUI:TouchDefence
-"DEFENSE"
-END
-
-GUI:TouchDefence_Short
-"DEF"
-END
-
-GUI:TouchSupport
-"SUPPORT"
-END
-
-GUI:TouchSupport_Short
-"SUPP"
-END
-
-GUI:TouchInfantry
-"INFANTRY"
-END
-
-GUI:TouchInfantry_Short
-"INF"
-END
-
-GUI:TouchVehicles
-"VEHICLES"
-END
-
-GUI:TouchVehicles_Short
-"VEH"
-END
-
-GUI:TouchAircraft
-"AIRCRAFT"
-END
-
-GUI:TouchAircraft_Short
-"AIR"
-END
-
-GUI:TouchWorker
-"WORKER"
-END
-
-GUI:TouchArmy
-"ARMY"
-END
-
-GUI:TouchBarracks
-"BARRACKS"
-END
-
-GUI:TouchFactory
-"FACTORY"
-END
-
-GUI:TouchAirfield
-"AIRFIELD"
-END
-
-GUI:TouchOwnBuilding
-"BUILDING"
-END
-
-GUI:TouchContext
-"CONTEXT"
-END
-
-GUI:TouchNone
-"NONE"
-END
-
-GUI:TouchNoRadar
-"NO RADAR"
-END
-
-GUI:TouchNoRadarLine
-"Tap the map to move the camera"
-END
-
-GUI:TouchNorth
-"N"
-END
-
-GUI:TouchPromote
-"PROMOTE"
-END
-
-GUI:TouchFire
-"FIRE"
-END
-
-GUI:TouchForce
-"FORCE"
-END
-
-GUI:TouchForce_Short
-"FIRE"
-END
-
-GUI:TouchRoute
-"ROUTE"
-END
-
-GUI:TouchRoute_Short
-"PATH"
-END
-
-GUI:TouchCharge
-"CHARGE"
-END
-
-GUI:TouchCancel
-"CANCEL"
-END
-
-GUI:TouchPromotePoints
-"POINTS"
-END
-
-GUI:TouchPromoteBuy
-"BUY"
-END
-
-GUI:TouchPromotePick
-"PICK"
-END
-
-GUI:TouchNoArmy
-"NO ARMY"
-END
-
-GUI:TouchChatTab
-"CHAT"
-END
-
-GUI:TouchChatEveryone
-"EVERYONE"
-END
-
-GUI:TouchChatObservers
-"OBSERVERS"
-END
-
-GUI:TouchChatAllies
-"ALLIES"
-END
-
-GUI:TouchChatSend
-"SEND"
-END
-
-GUI:TouchChatEmpty
-"No messages yet"
-END
-
-GUI:TouchQuickAttack
-"Attack!"
-END
-
-GUI:TouchQuickHelp
-"Help!"
-END
-
-GUI:TouchQuickMoney
-"Need money"
-END
-
-GUI:TouchQuickGG
-"Good game"
-END
-
-GUI:TouchMute
-"MUTE"
-END
-
-GUI:TouchUnmute
-"UNMUTE"
-END
-
-GUI:TouchMessage
-"MESSAGE"
-END
-
-GUI:TouchLaneShop
-"SHOP"
-END
-
-GUI:TouchLaneScan
-"Scan"
-END
-
-GUI:TouchLaneReady
-"Ready"
-END
-
-GUI:TouchLaneRank
-"Rank up"
-END
-
-GUI:TouchWaves
-"WAVES"
-END
-
-GUI:TouchSheetNextWave
-"Next wave"
-END
-
-GUI:TouchSheetKillPay
-"Kill pay"
-END
-
-GUI:TouchSheetPerPoint
-"$%d a point"
-END
-
-GUI:TouchSheetYourLane
-"Your lane"
-END
-
-GUI:TouchSheetComing
-"Coming next"
-END
-
-GUI:TouchSheetLanes
-"Lanes"
-END
-
-GUI:TouchSheetClear
-"Lane clear"
-END
-
-GUI:TouchSheetSurvived
-"Survived"
-END
-
-GUI:TouchSheetNoGate
-"Gate unknown"
-END
-
-GUI:TouchSheetBossLine
-"%s leads the next wave"
-END
-
-GUI:TouchSheetBloodLine
-"Blood Moon: the night brings a boss"
-END
-
-GUI:TouchSheetSeats
-"Seats"
-END
-
-GUI:TouchPhaseDay
-"Day"
-END
-
-GUI:TouchPhaseDusk
-"Dusk"
-END
-
-GUI:TouchPhaseNight
-"Night"
-END
-
-GUI:TouchPhaseDawn
-"Dawn"
-END
-
-GUI:OptionsRowsBelow
-"%d MORE BELOW"
-END
-
-GUI:OptionsRowsAbove
-"%d MORE ABOVE"
 END
 
 GUI:GameModeKoth
@@ -12247,135 +11599,6 @@ END
 
 GUI:OnlineClanElo
 "Average ELO"
-END
-
-// A phone's words where these pages have no room for the label's own (OnlineWords::say)
-GUI:OnlineClanElo_Phone
-"ELO"
-END
-
-GUI:OnlineClanInvite_Phone
-"Invite"
-END
-
-GUI:OnlineClanManage_Phone
-"Manage"
-END
-
-GUI:OnlineClanLeave_Phone
-"Leave"
-END
-
-GUI:OnlineClanMembers_Phone
-"Members"
-END
-
-GUI:OnlineClanWithdraw_Phone
-"Withdraw"
-END
-
-GUI:OnlineSectionMates_Phone
-"Team"
-END
-
-GUI:OnlineSectionStats_Phone
-"Stats"
-END
-
-GUI:OnlineSectionTrophies_Phone
-"Trophies"
-END
-
-GUI:OnlineOpponentLabel_Phone
-"Rival"
-END
-
-GUI:OnlineLadderWins_Phone
-"Wins"
-END
-
-GUI:OnlineGamesLabel_Phone
-"Games"
-END
-
-GUI:OnlineWinRateLabel_Phone
-"Win %"
-END
-
-GUI:ScoreLength_Phone
-"Time"
-END
-
-GUI:OnlineStatsWhen_Phone
-"When"
-END
-
-GUI:SummaryUnits_Phone
-"Units"
-END
-
-GUI:OnlineHubBuiltLost_Phone
-"%d built · %d lost"
-END
-
-GUI:OnlineProfileStreak_Phone
-"Streak %d"
-END
-
-GUI:OnlinePassToGo_Phone
-"%d levels to go"
-END
-
-GUI:OnlinePassNextAt_Phone
-"%d XP to level %d"
-END
-
-GUI:OnlinePassDaysLeft_Phone
-"%d days left"
-END
-
-GUI:OnlinePassSkinsTaken_Phone
-"Skins"
-END
-
-GUI:OnlinePassNextSkin_Phone
-"Next skin"
-END
-
-GUI:OnlinePassMinuteIn_Phone
-"Quick and custom games"
-END
-
-GUI:OnlinePassForFirstWin_Phone
-"the day's first win"
-END
-
-GUI:FriendInvite_Phone
-"Invite"
-END
-
-GUI:AddFriend_Phone
-"Add friend"
-END
-
-GUI:OnlineHubInRoom_Phone
-"In a room"
-END
-
-GUI:OnlineHubAgoMinutes_Phone
-"%d min"
-END
-
-GUI:OnlineHubAgoHours_Phone
-"%d h"
-END
-
-GUI:OnlineHubYday_Phone
-"1 day"
-END
-
-GUI:OnlineHubAgoDays_Phone
-"%d days"
 END
 
 GUI:OnlineClanInvite

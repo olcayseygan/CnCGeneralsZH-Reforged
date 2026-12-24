@@ -56,7 +56,6 @@
 #include "GameNetwork/GameSpy/LobbyUtils.h"
 #include "GameClient/GadgetListBox.h"
 #include "GameClient/MessageBox.h"
-#include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
 
 #ifdef _INTERNAL
@@ -274,21 +273,11 @@ struct DirectConnectBox
 };
 static const DirectConnectBox DESKTOP_BOX = { 580, 295, 1340, 785, 612, 852, 1308, 24, 425, 497, 569,
 	616, 852, 220, 717, 765, 1088, 717 };
-/* A phone's box (the wrapper's docs/plans/ANDROID-TOUCH-MENUS.md, a dp 2.34 board units): 1240 by 810, fields
-	 and BACK and HOST 48 dp high, JOIN the main key, 64 by 200 dp, at the foot's right, 8 dp apart.  The rows start
-	 under the 64 dp head (150 board, its rule at 298), the name field's top at 324; the last ends at 676, over the foot's rule at 735. */
-static const DirectConnectBox TOUCH_BOX = { 340, 150, 1580, 960, 388, 760, 1532, 56, 380, 500, 620,
-	388, 708, 300, 824, 936, 1062, 786 };
-
-static const DirectConnectBox &dcBox( void )
-{
-	return TouchUI_enabled() ? TOUCH_BOX : DESKTOP_BOX;
-}
 
 static void drawDirectConnect( GameWindow *window, WinInstanceData * )
 {
 	(void)window;
-	const DirectConnectBox &b = dcBox();
+	const DirectConnectBox &b = DESKTOP_BOX;
 	const IRegion2D box = UIStyle::boardRect( b.left, b.top, b.right, b.bottom );
 	LobbyDrawBoxHead( box, TheGameText->fetch( "GUI:DirectConnect" ), TheGameText->fetch( "GUI:DirectConnectQuestion" ),
 		UnicodeString::TheEmptyString );
@@ -308,7 +297,7 @@ static void initDirectConnectLook( GameWindow *root )
 {
 	if (root)
 		root->winSetDrawFunc( drawDirectConnect );
-	const DirectConnectBox &b = dcBox();
+	const DirectConnectBox &b = DESKTOP_BOX;
 	GameWindow *gadgets = TheWindowManager->winGetWindowFromId( NULL, NAMEKEY( "NetworkDirectConnect.wnd:GadgetParent" ) );
 	GameWindow *inner = buttonHost ? buttonHost->winGetParent() : NULL;
 	LobbyPlaceOnBoard( gadgets, b.left, b.top, b.right, b.bottom );
@@ -316,7 +305,7 @@ static void initDirectConnectLook( GameWindow *root )
 		LobbyPlaceOnBoard( inner, b.left, b.top, b.right, b.bottom );
 	LobbyPlaceOnBoard( editPlayerName, b.field, b.nameMiddle - b.half, b.fieldRight, b.nameMiddle + b.half );
 	LobbyPlaceOnBoard( comboboxRemoteIP, b.field, b.remoteMiddle - b.half, b.fieldRight, b.remoteMiddle + b.half );
-	// 16 apart on the 8 grid, HOST's left edge on the fields' (on a phone BACK's on the labels')
+	// 16 apart on the 8 grid, HOST's left edge on the fields'
 	LobbyPlaceOnBoard( buttonBack, b.backLeft, b.keyTop, b.backLeft + b.keyWidth, b.keyBottom );
 	LobbyPlaceOnBoard( buttonHost, b.hostLeft, b.keyTop, b.hostLeft + b.keyWidth, b.keyBottom );
 	LobbyPlaceOnBoard( buttonJoin, b.joinLeft, b.joinTop, b.fieldRight, b.keyBottom );

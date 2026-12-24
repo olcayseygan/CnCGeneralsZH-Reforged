@@ -44,13 +44,6 @@ std::map<SdlGpuFrame *, FrameOwnerHooks> NativeOwnerHooks;
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#ifdef __ANDROID__
-#include <jni.h>
-#include <atomic>
-#include <chrono>
-#include <condition_variable>
-#include <mutex>
-#endif
 
 // The back buffer's format.  D3D9's X8R8G8B8 and A8R8G8B8 are these bytes in this order.
 static const SDL_GPUTextureFormat BACK_BUFFER_FORMAT = SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM;
@@ -151,7 +144,6 @@ SdlGpuFrame::SdlGpuFrame() :
 	NextTickNs(0),
 	GpuDevice(NULL),
 	Window(NULL),
-	WindowClaimed(false),
 	VSync(true),
 	PresentationKnown(true),
 	BackBuffer(NULL),
@@ -192,48 +184,6 @@ SdlGpuFrame::SdlGpuFrame() :
 	memset(&CurrentTarget, 0, sizeof(CurrentTarget));
 	TargetSet = false;
 }
-
-// Set_Window_Suspended's state: the one frame with a window, which a suspension lets go of at once, and
-// whether the app is in the background.
-static SdlGpuFrame * s_windowFrame = NULL;
-static bool s_windowSuspended = false;
-
-#ifdef __ANDROID__
-// Android takes the surface away on its UI thread (SDLSurface.surfaceDestroyed), and for a Vulkan window SDL
-// releases the ANativeWindow there without waiting for this thread: a frame drawn in between met
-// VK_ERROR_SURFACE_LOST, and the next acquire destroyed the VkSurface over a dead window (SIGSEGV at 0, or
-// FORTIFY's destroyed mutex in Surface::hook_perform, each time the app went behind another one, 2026-12-05).
-// So ZeroHourActivity's surface asks first, nativeSurfaceGoing, and waits until Hold_Window has let the
-// window go; nativeSurfaceBack, after SDL has the new surface, lets it be claimed again.
-static std::atomic<bool> s_surfaceGoing(false);
-static std::mutex s_surfaceMutex;
-static std::condition_variable s_surfaceLetGo;
-static bool s_surfaceReleased = false;	// under s_surfaceMutex
-// ponytail: a UI thread waits this long at most, as a map load draws no frame to answer it; a load past it
-// keeps the old race.  A Hold_Window between the load's steps is the upgrade.
-static const int SURFACE_WAIT_MS = 2000;
-
-static void surfaceReleased()
-{
-	std::lock_guard<std::mutex> lock(s_surfaceMutex);
-	s_surfaceReleased = true;
-	s_surfaceLetGo.notify_all();
-}
-
-extern "C" JNIEXPORT void JNICALL Java_io_github_olcayseygan_zerohourreforged_ZeroHourActivity_nativeSurfaceGoing(JNIEnv *, jclass)
-{
-	std::unique_lock<std::mutex> lock(s_surfaceMutex);
-	s_surfaceReleased = false;
-	s_surfaceGoing = true;
-	if (!s_surfaceLetGo.wait_for(lock, std::chrono::milliseconds(SURFACE_WAIT_MS), [] { return s_surfaceReleased; }))
-		fprintf(stderr, "SdlGpuFrame: the surface went before the game let go of it\n");
-}
-
-extern "C" JNIEXPORT void JNICALL Java_io_github_olcayseygan_zerohourreforged_ZeroHourActivity_nativeSurfaceBack(JNIEnv *, jclass)
-{
-	s_surfaceGoing = false;
-}
-#endif
 
 static bool s_anisotropySupported = true;
 
@@ -285,10 +235,6 @@ SdlGpuFrame * SdlGpuFrame::Create(RenderWindow window, unsigned int width, unsig
 		delete frame;
 		return NULL;
 	}
-	frame->WindowClaimed = frame->Window != NULL;
-	if (frame->WindowClaimed) {
-		s_windowFrame = frame;
-	}
 	const SdlGpuDepthFormat depth = Sdl_Select_Depth_Format(
 		[frame](SDL_GPUTextureFormat format, SDL_GPUTextureType type, SDL_GPUTextureUsageFlags usage) {
 			return SDL_GPUTextureSupportsFormat(frame->GpuDevice, format, type, usage);
@@ -308,68 +254,10 @@ SdlGpuFrame * SdlGpuFrame::Create(RenderWindow window, unsigned int width, unsig
 	return frame;
 }
 
-void SdlGpuFrame::Set_Window_Suspended(bool suspended)
-{
-	s_windowSuspended = suspended;
-	if (suspended && s_windowFrame != NULL) {
-		s_windowFrame->Hold_Window();	// now: the surface may already be on its way out
-	}
-}
-
-// The name SdlGameEngine.cpp calls by: the SDL device's library does not see this directory's headers.
-void SdlGpuFrame_SetWindowSuspended(bool suspended)
-{
-	SdlGpuFrame::Set_Window_Suspended(suspended);
-}
-
-bool SdlGpuFrame::Hold_Window()
-{
-	if (Window == NULL) {
-		return false;
-	}
-#ifdef __ANDROID__
-	const bool suspended = s_windowSuspended || s_surfaceGoing;
-#else
-	const bool suspended = s_windowSuspended;
-#endif
-	if (suspended) {
-		if (WindowClaimed) {
-			SDL_WaitForGPUIdle(GpuDevice);
-			SDL_ReleaseWindowFromGPUDevice(GpuDevice, Window);
-			WindowClaimed = false;
-			fprintf(stderr, "SdlGpuFrame: the window is let go of while the app is in the background\n");
-		}
-#ifdef __ANDROID__
-		surfaceReleased();
-#endif
-		return false;
-	}
-	if (!WindowClaimed) {
-		// Retried every Present until it holds: the new surface can come a little after the app's foreground.
-		if (!SDL_ClaimWindowForGPUDevice(GpuDevice, Window)) {
-			return false;
-		}
-		WindowClaimed = true;
-		ShownWidth = ShownHeight = 0;
-		PresentationKnown = false;
-		if (!Configure_Presentation(VSync)) {
-			fprintf(stderr, "SdlGpuFrame: the present mode was not restored after the foreground: %s\n", SDL_GetError());
-		}
-		fprintf(stderr, "SdlGpuFrame: the window is claimed again\n");
-	}
-	return true;
-}
-
 bool SdlGpuFrame::Configure_Presentation(bool vsync)
 {
 	if (Window == NULL)
 		return true;
-	if (!WindowClaimed) {
-		// In the background: kept as wanted, and applied by Hold_Window when the window is claimed again.
-		VSync = vsync;
-		PresentationKnown = true;
-		return true;
-	}
 	const bool immediate_supported = !vsync
 		&& SDL_WindowSupportsGPUPresentMode(GpuDevice, Window, SDL_GPU_PRESENTMODE_IMMEDIATE);
 	const SDL_GPUPresentMode mode = Sdl_Choose_Present_Mode(vsync, immediate_supported);
@@ -392,9 +280,6 @@ bool SdlGpuFrame::Configure_Presentation(bool vsync)
 SdlGpuFrame::~SdlGpuFrame()
 {
 	Release_Owner_Hooks_For_Teardown();
-	if (s_windowFrame == this) {
-		s_windowFrame = NULL;
-	}
 	if (GpuDevice == NULL) {
 		return;
 	}
@@ -431,7 +316,7 @@ SdlGpuFrame::~SdlGpuFrame()
 	if (SceneDepthVertex != NULL) SDL_ReleaseGPUShader(GpuDevice, SceneDepthVertex);
 	if (SceneDepthPixel != NULL) SDL_ReleaseGPUShader(GpuDevice, SceneDepthPixel);
 	if (SceneDepthSampler != NULL) SDL_ReleaseGPUSampler(GpuDevice, SceneDepthSampler);
-	if (Window != NULL && WindowClaimed) SDL_ReleaseWindowFromGPUDevice(GpuDevice, Window);
+	if (Window != NULL) SDL_ReleaseWindowFromGPUDevice(GpuDevice, Window);
 	SDL_DestroyGPUDevice(GpuDevice);
 }
 
@@ -1314,12 +1199,7 @@ bool SdlGpuFrame::Present(const uint16_t (*ramp)[256])
 		return false;
 	}
 	bool ok = Record_Batch(commands) && Copy_To_Front(commands);
-	if (Window != NULL && !Hold_Window()) {
-		// Android's background: no surface, so nothing to acquire.  The frame still runs, a network match's
-		// logic with it.
-		++NotShown;
-		++NotShownTotal;
-	} else if (Window != NULL) {
+	if (Window != NULL) {
 		SDL_GPUTexture * swapchain = NULL;
 		Uint32 width = 0;
 		Uint32 height = 0;

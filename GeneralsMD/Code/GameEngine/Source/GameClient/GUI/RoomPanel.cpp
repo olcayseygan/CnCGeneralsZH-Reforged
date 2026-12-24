@@ -44,7 +44,6 @@
 #include "GameClient/OnlineHome.h"
 #include "GameClient/RoomPanel.h"
 #include "GameClient/SoloShell.h"
-#include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
 #include "GameLogic/AI.h"
 #include "GameNetwork/GUIUtil.h"
@@ -333,8 +332,7 @@ static void pickOccupant( Int seat, Int pick )
 }
 
 //-------------------------------------------------------------------------------------------------
-// Measures.  A desktop's bar is one column with what opens to its left; a phone's covers the screen in two, and
-// what opens covers both.
+// Measures.  The bar is one column with what opens to its left.
 //-------------------------------------------------------------------------------------------------
 
 static const Int COLUMN = HOME_BAR_COLUMN;
@@ -353,8 +351,7 @@ struct Measures
 static const Measures &measures( void )
 {
 	static const Measures DESKTOP = { 112, 140, 162, 218, 240, 258, 776, 784, 820, 32, 12, 6, 8, 46, 21, 42, 96, 130 };
-	static const Measures TOUCH = { 50, 78, 100, 156, 12, 30, 625, 469, 513, 44, 14, 12, 10, 62, 40, 54, 96, 130 };
-	return TouchUI_enabled() ? TOUCH : DESKTOP;
+	return DESKTOP;
 }
 
 static Int xIn( const IRegion2D &box, Real x )
@@ -382,13 +379,11 @@ static Int centreOf( const IRegion2D &box )
 	return ( box.lo.x + box.hi.x ) / 2;
 }
 
-/// the bar's column at the screen's right edge; the seats' beside it on a phone, the same one on a desktop
-static IRegion2D columnBox( Int slide, Bool seats )
+/// the bar's column at the screen's right edge
+static IRegion2D columnBox( Int slide )
 {
-	enum { TOUCH_ASIDE_RIGHT = 1180, SCREEN_FOOT = 1080 };
-	IRegion2D column = !TouchUI_enabled() ? homeRect( PLAY_LEFT, HOME_BAR_TOP, PLAY_RIGHT, SCREEN_FOOT )
-		: seats ? homeRect( TOUCH_ASIDE_LEFT, TOUCH_BAR_TOP, TOUCH_ASIDE_RIGHT, SCREEN_FOOT - TOUCH_BAR_TOP )
-		: homeRect( TOUCH_PLAY_LEFT, TOUCH_BAR_TOP, PLAY_RIGHT, SCREEN_FOOT - TOUCH_BAR_TOP );
+	enum { SCREEN_FOOT = 1080 };
+	IRegion2D column = homeRect( PLAY_LEFT, HOME_BAR_TOP, PLAY_RIGHT, SCREEN_FOOT );
 	column.lo.x += slide;
 	column.hi.x += slide;
 	return column;
@@ -592,7 +587,7 @@ static void drawChoices( void )
 	const std::vector<Choice> choices = choicesOf( s_combo );
 	const Int tall = homePx( (Real)measures().control ), all = (Int)choices.size();
 	const IRegion2D pane = homeWindowBox( s_pane );
-	const Int foot = TouchUI_enabled() ? pane.hi.y : yIn( pane, (Real)openedFoot() );
+	const Int foot = yIn( pane, (Real)openedFoot() );
 	const Int under = ( foot - s_comboBox.hi.y ) / tall, over = ( s_comboBox.lo.y - pane.lo.y ) / tall;
 	const Int shown = min( all, max( under, over ) );
 	s_firstChoice = max( 0, min( s_firstChoice, all - shown ) );
@@ -1090,20 +1085,11 @@ static void drawFoot( const IRegion2D &column, Int slide )
 
 enum { CARD_WIDE = 420, MOD_CARD_WIDE = 552, PAGE_WIDE = 990 };
 
-/// a card that hangs on the bar's edge, its middle as near beside as the header and the chat let it; a phone's covers
-/// the bar, with a key that closes it.  The box its content is laid in
+/// a card that hangs on the bar's edge, its middle as near beside as the header and the chat let it.  The box its
+/// content is laid in
 static IRegion2D openedCard( Real wide, Real tall, Int beside )
 {
 	const IRegion2D pane = homeWindowBox( s_pane );
-	if (TouchUI_enabled())
-	{
-		enum { TOUCH_LEFT = 200, TOUCH_TOP = 40, TOUCH_FOOT = 1040 };
-		homePanelGround( s_pane, pane );
-		const IRegion2D key = homeRect( UIStyle::ONLINE_LEFT, TOUCH_BAR_TOP, UIStyle::ONLINE_LEFT + TOUCH_KEY, TOUCH_BAR_TOP + TOUCH_KEY );
-		homeKey( s_pane, key, UnicodeString::TheEmptyString, closeOpened );
-		homeMark( key, HOME_MARK_NO, UIStyle::INK );
-		return s_openedBox = homeRect( TOUCH_LEFT, TOUCH_TOP, UIStyle::ONLINE_RIGHT, TOUCH_FOOT );
-	}
 	const Int top = yIn( pane, OPENED_TOP ), foot = yIn( pane, (Real)openedFoot() ), high = homePx( tall );
 	IRegion2D box;
 	box.hi.x = homeRect( HOME_BAR_LEFT, 0, HOME_BAR_LEFT, 0 ).lo.x;
@@ -2035,7 +2021,7 @@ static void drawSkirmish( GameWindow *window )
 
 	const AsciiString map = s_facts.game->getMap();
 	homeStandingBar( window, isGeneratedMapPath( map ) ? NULL : homeMapPicture( map ), s_facts.hostMode );
-	const IRegion2D column = columnBox( 0, FALSE );
+	const IRegion2D column = columnBox( 0 );
 	drawHead( column );
 	if (takesComputers())
 	{
@@ -2071,21 +2057,18 @@ static void drawRoom( GameWindow *window, WinInstanceData *instData )
 	enum { HEAD_FADE = 48 };
 	Int slide;
 	const IRegion2D bar = homeBarGround( window, s_facts.hostMode, s_since, pressBeside, slide );
-	if (!TouchUI_enabled())
-	{
-		IRegion2D shade = bar;
-		shade.lo.x += homePx( 2.0f );
-		shade.hi.y = shade.lo.y + homePx( (Real)HEAD_FADE );
-		homeFade( shade, 220, 0, FALSE );
-	}
-	const IRegion2D column = columnBox( slide, FALSE ), seats = columnBox( slide, TRUE );
+	IRegion2D shade = bar;
+	shade.lo.x += homePx( 2.0f );
+	shade.hi.y = shade.lo.y + homePx( (Real)HEAD_FADE );
+	homeFade( shade, 220, 0, FALSE );
+	const IRegion2D column = columnBox( slide );
 	drawHead( column );
 	drawCells( column );
-	drawSeats( seats );
+	drawSeats( column );
 	drawFoot( column, slide );
 	if (s_actions->folded)
 		homeBarFold( window, bar, fold );
-	drawOpened( TouchUI_enabled() ? seats : column );
+	drawOpened( column );
 	if (s_combo != COMBO_NONE)
 		drawChoices();
 }
@@ -2099,7 +2082,7 @@ void roomPanelListed( GameWindow *pane, const RoomPanelFacts &facts )
 	s_actions = &NOTHING;
 	s_facts = facts;
 	s_opened = OPENED_NOTHING;
-	const IRegion2D column = columnBox( 0, FALSE );
+	const IRegion2D column = columnBox( 0 );
 	drawHead( column );
 	drawCells( column );
 	drawSeats( column );
@@ -2112,7 +2095,7 @@ void roomPanelTurnListed( Int lines )
 	s_firstSeat = max( 0, s_firstSeat + lines );
 }
 
-/// the wheel, or a finger's drag, moves the list under the pointer
+/// the wheel moves the list under the pointer
 static void scroll( Int lines )
 {
 	const ICoord2D mouse = TheMouse->getMouseStatus()->pos;
@@ -2122,7 +2105,7 @@ static void scroll( Int lines )
 	};
 	if (s_combo != COMBO_NONE)
 		s_firstChoice += over( s_choicesBox ) ? lines : 0;
-	else if (s_facts.isSkirmish ? s_opened == OPENED_NOTHING && over( s_mapsBox ) : s_opened != OPENED_NOTHING && ( TouchUI_enabled() || over( s_openedBox ) ))
+	else if (s_facts.isSkirmish ? s_opened == OPENED_NOTHING && over( s_mapsBox ) : s_opened != OPENED_NOTHING && over( s_openedBox ))
 		s_firstTile = max( 0, s_firstTile + lines * TILES_ACROSS );
 	else
 		s_firstSeat = max( 0, s_firstSeat + lines );
@@ -2165,17 +2148,6 @@ void roomPanelClose( void )
 Bool roomPanelIsOpen( void )
 {
 	return s_pane != NULL;
-}
-
-Bool roomPanelBusy( void )
-{
-	return s_pane != NULL && s_opened != OPENED_NOTHING;
-}
-
-void roomPanelShowSeat( Int seat )
-{
-	s_opened = OPENED_SEAT;
-	s_openedSeat = seat;
 }
 
 void roomPanelTick( const RoomPanelFacts &facts )

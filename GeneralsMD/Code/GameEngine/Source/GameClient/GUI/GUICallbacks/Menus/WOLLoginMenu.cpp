@@ -61,8 +61,6 @@
 #include "GameClient/GadgetPushButton.h"
 #include "GameClient/Display.h"
 #include "GameClient/DisplayString.h"
-#include "GameClient/TouchBox.h"
-#include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
 #include "GameClient/MessageBox.h"
 #include "GameClient/OnlineHome.h"
@@ -541,8 +539,6 @@ void WOLLoginMenuInit( WindowLayout *layout, void *userData )
 	parentTOS =										TheWindowManager->winGetWindowFromId( NULL,  parentTOSID);
 	buttonTOSOK =									TheWindowManager->winGetWindowFromId( NULL,  buttonTOSOKID);
 	listboxTOS =									TheWindowManager->winGetWindowFromId( NULL,  listboxTOSID);
-	if (TouchUI_enabled() && listboxTOS)
-		GadgetListBoxSetMinRowHeight( listboxTOS, 0 );		// the terms are prose, not tap rows
 	comboBoxEmail =								TheWindowManager->winGetWindowFromId( NULL,  comboBoxEmailID);
 	comboBoxLoginName =						TheWindowManager->winGetWindowFromId( NULL,  comboBoxLoginNameID);
 	textEntryLoginName =					TheWindowManager->winGetWindowFromId( NULL,  textEntryLoginNameID);
@@ -908,40 +904,6 @@ static Bool s_savedSignIn = FALSE;					///< the password is empty and a token is
 static GameWinDrawFunc s_passwordDraw = NULL;
 static Bool s_stageOpen = FALSE;						///< the unit stands live behind the page
 
-/* touch: the sign-in on the full-screen sheet (TouchBox::sheet with keys; the owner's rule that an opened panel fills
-	 the safe area): ONLINE in the bar after BACK, SIGN IN the main key, Create Account and Forgot Password from the key
-	 row's left.  The body is two columns 24 dp apart, the server two fifths at the left, the sign-in the rest.  Down a
-	 column in dp: its head and rule in the first 24 (drawColumnHead); the sign-in's fields 48 dp high, each label's
-	 middle 16 dp over its field (the email's field at 56, the password's at 144), the keep box a 48 dp row at 208, the
-	 status line at 264; the server's name at 24, its three counts rows from 56, down to the notice at the column's foot
-	 (placeLoginSheet, drawLoginSheet). */
-struct LoginSheet
-{
-	TouchBox::Sheet s;
-	IRegion2D server, signIn;
-};
-
-static LoginSheet loginSheet( void )
-{
-	LoginSheet l;
-	l.s = TouchBox::sheet( TRUE );
-	const IRegion2D &body = l.s.body;
-	const Int gap = TouchBox::dp( 24.0f );
-	const Int split = body.lo.x + ( body.hi.x - body.lo.x - gap ) * 2 / 5;
-	l.server = MenuBox::region( body.lo.x, body.lo.y, split, body.hi.y );
-	l.signIn = MenuBox::region( split + gap, body.lo.y, body.hi.x, body.hi.y );
-	return l;
-}
-
-/// a row of a column topDp under its top, heightDp high, across the column
-static IRegion2D loginRow( const IRegion2D &column, Real topDp, Real heightDp )
-{
-	const Int top = column.lo.y + TouchBox::dp( topDp );
-	return MenuBox::region( column.lo.x, top, column.hi.x, top + TouchBox::dp( heightDp ) );
-}
-
-static Bool s_sheetBackDown = FALSE;					///< touch: the sheet's BACK went down and is held
-
 static const Color STATUS_ERROR = GameMakeColor( 255, 96, 96, 255 );
 
 /// the status line: what happened, or what went wrong in red
@@ -986,56 +948,16 @@ static void drawPasswordEntry( GameWindow *window, WinInstanceData *instData )
 		UIStyle::MUTED, HOME_LEFT, field.hi.x - field.lo.x - 2 * inset );
 }
 
-static UnicodeString fromUtf8( const AsciiString &bytes )
-{
-	return UnicodeString( MultiByteToWideCharSingleLine( bytes.str() ).c_str() );
-}
-
-/// touch: a column's name over a lit rule, which goes under the letters' own height: the 13 dp floor makes them tall
-static void drawColumnHead( const IRegion2D &column, const char *key )
-{
-	GameFont *font = UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL, TRUE );
-	homeWords( UIStyle::capitals( TheGameText->fetch( key ) ), font, column.lo.x, column.lo.y + font->height / 2, UIStyle::ACTIVE );
-	UIStyle::litLine( column.lo.x, column.lo.y + font->height + UIStyle::px( 4.0f ), column.hi.x - column.lo.x, 1, UIStyle::FRAME );
-}
-
-/// touch: the server as it names itself, "EU1 · Nuremberg", or the host before it has; its ping light and its round trip
-static void drawServerName( const IRegion2D &column, Int middle )
-{
-	AsciiString name, city;
-	Int ms = -1;
-	if (!OnlineGetServerInfo( name, city, ms ))
-		name = city = AsciiString::TheEmptyString;
-	UnicodeString heading;
-	if (name.isNotEmpty() && city.isNotEmpty())
-		heading = homeJoined( fromUtf8( name ), fromUtf8( city ) );
-	else if (name.isNotEmpty() || city.isNotEmpty())
-		heading = fromUtf8( name.isNotEmpty() ? name : city );
-	else
-		heading.translate( TheGlobalData->m_onlineHost );
-	const Int x = column.lo.x + UIStyle::px( 16.0f ) + homeWords( heading, UIStyle::menuFont( UIStyle::MENU_TEXT_ROW_FIGURE ), column.lo.x, middle,
-		UIStyle::INK, HOME_LEFT, column.hi.x - column.lo.x - UIStyle::px( 160.0f ), TRUE );
-	if (ms < 0)
-		return;
-	const Int size = UIStyle::px( 18.0f );
-	if (const Image *light = UIStyle::pingImage( ms ))
-		TheDisplay->drawImage( light, x, middle - size / 2, x + size, middle - size / 2 + size );
-	UnicodeString ping;
-	ping.format( u"%d ms", ms );
-	homeWords( ping, UIStyle::menuFont( UIStyle::MENU_TEXT_BODY ), x + size + UIStyle::px( 8.0f ), middle, UIStyle::MUTED );
-}
-
-/// the server's notice on a card at the foot of the room; where that card begins, the room's foot without a notice
-static Int drawNotice( const IRegion2D &room )
+/// the server's notice on a card at the foot of the room
+static void drawNotice( const IRegion2D &room )
 {
 	const Int tall = homeNoticeTall( room.hi.x - room.lo.x );
 	if (tall == 0)
-		return room.hi.y;
+		return;
 	IRegion2D card = room;
 	card.lo.y = card.hi.y - homePx( (Real)tall );
 	homeBox( card );
 	homeNoticeCard( card );
-	return card.lo.y;
 }
 
 /// while Sign In waits (connecting, signing in, checking files) a lit segment runs along a track under it
@@ -1055,35 +977,6 @@ static void drawLoginWait( void )
 }
 
 static GameWindow *loginWindow( const char *name );
-
-/// touch: the sheet (loginSheet), the two columns' heads, and the server's column: its name, the three counts a row each,
-/// the label left and the figure right, and the notice at its foot
-static void drawLoginSheet( void )
-{
-	static const Real COUNTS_TOP_DP = 56.0f, COUNT_ROW_DP = 64.0f;
-	static const char *const COUNTS[] = { "GUI:OnlineLoginOnlineNow", "GUI:OnlineOpenGamesLabel", "GUI:OnlineLoginInQuickMatch" };
-	static const WideChar NO_COUNT[] = { 0x2013, 0 };		// an en dash for a count the server has not sent
-	const LoginSheet l = loginSheet();
-	LobbyDrawSheet( l.s, TheGameText->fetch( "GUI:OnlineLabel" ), UnicodeString::TheEmptyString, s_sheetBackDown );
-	drawColumnHead( l.server, "GUI:OnlineServerHead" );
-	drawColumnHead( l.signIn, "GUI:OnlineLoginHeading" );
-	drawServerName( l.server, l.server.lo.y + TouchBox::dp( 40.0f ) );
-
-	const Int foot = drawNotice( l.server ), top = l.server.lo.y + TouchBox::dp( COUNTS_TOP_DP );
-	const Int row = min( TouchBox::dp( COUNT_ROW_DP ), ( foot - top ) / (Int)ARRAY_SIZE( COUNTS ) );
-	Int counts[ARRAY_SIZE( COUNTS )];
-	const Bool told = OnlineGetCounts( counts[0], counts[1], counts[2] );
-	for (Int i = 0; i < (Int)ARRAY_SIZE( COUNTS ); ++i)
-	{
-		const Int middle = top + i * row + row / 2;
-		if (i > 0)
-			MenuBox::rule( l.server.lo.x, l.server.hi.x, top + i * row, 70 );
-		homeWords( UIStyle::capitals( TheGameText->fetch( COUNTS[i] ) ), UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL, TRUE ), l.server.lo.x, middle,
-			UIStyle::MUTED );
-		homeWords( told ? UIStyle::grouped( counts[i] ) : UnicodeString( NO_COUNT ), UIStyle::menuFont( UIStyle::MENU_TEXT_TEAM_FIGURE ),
-			l.server.hi.x, middle, UIStyle::INK, HOME_RIGHT );
-	}
-}
 
 /// dark where words stand on the live scene, the head, the card and the notice over it.  The card ends over the status
 /// line while that says nothing
@@ -1115,20 +1008,14 @@ static void drawFieldLabels( void )
 	{
 		const IRegion2D field = homeWindowBox( fields[i].field );
 		const UnicodeString label = TheGameText->fetch( fields[i].label );
-		if (TouchUI_enabled())
-			LobbyDrawBoxLabel( UIStyle::capitals( label ), field.lo.x, field.lo.y - TouchBox::dp( OVER_FIELD ) );
-		else
-			homeCapitals( label, field.lo.x, field.lo.y - homePx( OVER_FIELD ), UIStyle::MUTED, HOME_LEFT, field.hi.x - field.lo.x );
+		homeCapitals( label, field.lo.x, field.lo.y - homePx( OVER_FIELD ), UIStyle::MUTED, HOME_LEFT, field.hi.x - field.lo.x );
 	}
 }
 
 /// the page's panel, before the gadgets over it
 static void drawLoginPage( GameWindow *window, WinInstanceData *instData )
 {
-	if (TouchUI_enabled())
-		drawLoginSheet();
-	else
-		drawLoginCard();
+	drawLoginCard();
 	drawFieldLabels();
 	drawLoginWait();
 }
@@ -1318,10 +1205,10 @@ static GameWindow *loginWindow( const char *name )
 	return TheWindowManager->winGetWindowFromId( NULL, NAMEKEY( full ) );
 }
 
-/// the body type of what stands here: the card's on the home's board, the phone's sheet on the menu board
+/// the body type of what stands here, the card's on the home's board
 static GameFont *loginBody( void )
 {
-	return TouchUI_enabled() ? UIStyle::menuFont( UIStyle::MENU_TEXT_BODY ) : homeFont( UIStyle::MENU_TEXT_BODY );
+	return homeFont( UIStyle::MENU_TEXT_BODY );
 }
 
 /** A text entry in the language on EA's own colour draw (its caret and its words stay EA's): black under a
@@ -1343,54 +1230,6 @@ static void menuEntry( GameWindow *entry )
 	entry->winSetFont( loginBody() );
 }
 
-/// touch: the keep box as tall as its 48 dp row, a finger's square, its words in capitals after it; the menu check
-/// box's look (UIStyle::setMenuCheckBox) at that size
-static void drawSheetCheckBox( GameWindow *window, WinInstanceData *instData )
-{
-	const IRegion2D r = MenuBox::windowRect( window );
-	const Bool enabled = BitTest( window->winGetStatus(), WIN_STATUS_ENABLED );
-	const Int side = r.hi.y - r.lo.y;
-	const IRegion2D box = MenuBox::region( r.lo.x, r.lo.y, r.lo.x + side, r.hi.y );
-	MenuBox::fill( box, GameMakeColor( 0, 0, 0, 170 ) );
-	const Color edge = !enabled ? UIStyle::FRAME : BitTest( instData->getState(), WIN_STATE_HILITED ) ? UIStyle::EDGE_LIT : UIStyle::EDGE;
-	for (Int i = 0; i < max( 2, TouchBox::dp( 1.0f ) ); ++i)
-		MenuBox::outline( MenuBox::region( box.lo.x + i, box.lo.y + i, box.hi.x - i, box.hi.y - i ), edge );
-	if (BitTest( instData->getState(), WIN_STATE_SELECTED ))
-	{
-		// the tick, two strokes, as thick for its box as the desktop's 3 px for 22
-		const Color tick = enabled ? UIStyle::ACTIVE : UIStyle::MUTED;
-		const Real width = (Real)max( 2, ( side * 3 + 11 ) / 22 );
-		const Int ax = box.lo.x + side / 5, ay = box.lo.y + side / 2;
-		const Int bx = box.lo.x + side * 2 / 5, by = box.hi.y - side / 4;
-		const Int cx = box.hi.x - side / 5, cy = box.lo.y + side / 4;
-		TheDisplay->drawLine( ax, ay, bx, by, width, tick );
-		TheDisplay->drawLine( bx, by, cx, cy, width, tick );
-	}
-	MenuBox::words( instData->getTextDisplayString(), TouchBox::body( TRUE ), box.hi.x + TouchBox::dp( 16.0f ), ( r.lo.y + r.hi.y ) / 2,
-		enabled ? UIStyle::INK : UIStyle::MUTED );
-}
-
-/// touch: the windows on the sheet (loginSheet); its BACK is drawn, so the master's hides
-static void placeLoginSheet( void )
-{
-	const LoginSheet l = loginSheet();
-	LobbyPlaceOnScreen( loginWindow( "GadgetParent" ), l.s.whole );
-	LobbyPlaceOnScreen( loginWindow( "PanelSignIn" ), l.signIn );
-	LobbyPlaceOnScreen( comboBoxEmail, loginRow( l.signIn, 56.0f, TOUCH_TARGET_DP ) );
-	LobbyPlaceOnScreen( textEntryPassword, loginRow( l.signIn, 144.0f, TOUCH_TARGET_DP ) );
-	LobbyPlaceOnScreen( checkBoxRememberPassword, loginRow( l.signIn, 208.0f, TOUCH_TARGET_DP ) );
-	LobbyPlaceOnScreen( loginWindow( "StaticTextStatus" ), loginRow( l.signIn, 264.0f, TouchBox::LINE_DP ) );
-	LobbyPlaceOnScreen( buttonLogin, TouchBox::sheetKey( l.s, 0 ) );
-	GameWindow *leftKeys[] = { buttonCreateAccount, buttonTOS };
-	for (Int i = 0; i < (Int)ARRAY_SIZE(leftKeys); ++i)
-	{
-		const Int x = l.s.keys.lo.x + i * ( l.s.keyWidth + l.s.gap );
-		LobbyPlaceOnScreen( leftKeys[i], MenuBox::region( x, l.s.keys.lo.y, x + l.s.keyWidth, l.s.keys.hi.y ) );
-	}
-	buttonBack->winHide( TRUE );
-	s_sheetBackDown = FALSE;
-}
-
 /* -online: the game only logs in, the site makes accounts (the owner's call of 2026-11-06).  The master
 	 holds one field for the email or the nick and hides the nick box and the birth date; Create Account and
 	 Forgot Password open the site's pages the server named in its welcome, and go when it named none. */
@@ -1408,30 +1247,19 @@ static void onlineLoginScreen( void )
 		{ buttonTOS, SIDE_KEY_TEXT }, { buttonBack, HEAD_KEY_TEXT } };
 	UIStyle::onlinePageInit( parentWOLLogin, "GameSpyLoginProfile.wnd", UIStyle::ONLINE_TAB_NONE );
 	// before the fields' words are fitted to their widths
-	if (TouchUI_enabled())
-		placeLoginSheet();
-	else
-	{
-		homePlace( panel );
-		homeHeadRoom( homeTitleRight(), 0 );
-		openLoginStage();
-	}
+	homePlace( panel );
+	homeHeadRoom( homeTitleRight(), 0 );
+	openLoginStage();
 	panel->winSetDrawFunc( drawLoginPage );
 	for (Int i = 0; i < (Int)ARRAY_SIZE( keys ); ++i)
 	{
 		const Bool primary = keys[i].button == buttonLogin;
-		if (TouchUI_enabled())
-			UIStyle::setMenuKey( keys[i].button, primary );
-		else
-			homeButton( keys[i].button, primary, keys[i].text );
+		homeButton( keys[i].button, primary, keys[i].text );
 		GadgetButtonSetText( keys[i].button, UIStyle::capitals( keys[i].button->winGetText() ) );
 	}
 	s_onlineStatus = loginWindow( "StaticTextStatus" );
 	s_onlineStatus->winSetFont( loginBody() );
-	if (TouchUI_enabled() && checkBoxRememberPassword)
-		checkBoxRememberPassword->winSetDrawFunc( drawSheetCheckBox );
-	else
-		UIStyle::setMenuCheckBox( checkBoxRememberPassword );
+	UIStyle::setMenuCheckBox( checkBoxRememberPassword );
 	if (comboBoxEmail)
 	{
 		UIStyle::setMenuComboBox( comboBoxEmail );
@@ -1456,9 +1284,8 @@ static void onlineLoginScreen( void )
 	}
 	if (checkBoxRememberPassword)
 	{
-		// touch: in capitals, as every label on the sheet reads
 		const UnicodeString keep = TheGameText->fetch( "GUI:OnlineKeepSignedIn" );
-		GadgetCheckBoxSetText( checkBoxRememberPassword, TouchUI_enabled() ? UIStyle::capitals( keep ) : keep );
+		GadgetCheckBoxSetText( checkBoxRememberPassword, keep );
 		checkBoxRememberPassword->winSetTooltip( TheGameText->fetch( "TOOLTIP:OnlineKeepSignedIn" ) );
 	}
 	onlineSiteButtons();		// none before a welcome names the pages
@@ -1479,9 +1306,6 @@ static void onlineLoginScreenDone( void )
 	homeShutdown();
 	TheDisplay->closeUnitStage();
 	TheShell->hideBackground( FALSE );
-	if (TouchUI_enabled())
-		LobbyFreeText();		// the sheet's title
-	s_sheetBackDown = FALSE;
 	s_onlineStatus = NULL;
 }
 
@@ -1688,17 +1512,6 @@ void WOLLoginMenuUpdate( WindowLayout * layout, void *userData)
 WindowMsgHandledType WOLLoginMenuInput( GameWindow *window, UnsignedInt msg,
 																			 WindowMsgData mData1, WindowMsgData mData2 )
 {
-	// touch: the sheet's BACK (drawLoginSheet) presses the hidden Back, as Escape does, while Back can be pressed
-	if (TouchUI_enabled() && OnlineIsEnabled() && (msg == GWM_LEFT_DOWN || msg == GWM_LEFT_UP))
-	{
-		const Bool held = s_sheetBackDown;
-		if (LobbySheetBack( TouchBox::sheet( TRUE ), msg, mData1, s_sheetBackDown ) && !buttonPushed && buttonBack
-			&& BitTest( buttonBack->winGetStatus(), WIN_STATUS_ENABLED ))
-			TheWindowManager->winSendSystemMsg( window, GBM_SELECTED, (WindowMsgData)buttonBack, buttonBackID );
-		if (held || s_sheetBackDown)
-			return MSG_HANDLED;
-	}
-
 	switch( msg )
 	{
 

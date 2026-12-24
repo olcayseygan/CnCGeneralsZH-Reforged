@@ -139,8 +139,6 @@ public:
 	virtual GameMessage::Type evaluateContextCommand( Drawable *draw, 
 																										const Coord3D *pos, 
 																										CommandTranslator::CommandEvaluateType cmdType );
-	/// a Ctrl click's order on `draw`, or on the ground at `pos` with no drawable (the phone's FORCE)
-	GameMessage::Type evaluateForceAttack( Drawable *draw, const Coord3D *pos, CommandTranslator::CommandEvaluateType cmdType );
 	void addTextBearingDrawable( Drawable *tbd );
 	void flushTextBearingDrawables( void);
 

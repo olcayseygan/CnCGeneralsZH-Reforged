@@ -1,6 +1,6 @@
 <picture><source media="(prefers-color-scheme: dark)" srcset=".github/media/banner-dark.png"><img alt="Zero Hour Reforged" src=".github/media/banner-light.png" width="800"></picture>
 
-EA published the source of Command & Conquer: Generals and Zero Hour in February 2025. **Zero Hour Reforged** is a 64-bit, 60 Hz modernization of that engine: around sixty original 2003 bugs fixed, Direct3D 11 / Metal / Vulkan renderers, built-in online multiplayer and co-op, new game modes, a fair skirmish AI with personalities, and a redesigned interface for PC and Android.
+EA published the source of Command & Conquer: Generals and Zero Hour in February 2025. **Zero Hour Reforged** is a 64-bit, 60 Hz modernization of that engine: around sixty original 2003 bugs fixed, Direct3D 11 / Metal / Vulkan renderers, built-in online multiplayer and co-op, new game modes, a fair skirmish AI with personalities, and a redesigned interface.
 
 [![release](https://img.shields.io/github/v/release/olcayseygan/CnCGeneralsZH-Reforged?style=for-the-badge&label=release&labelColor=0c1220&color=4459b6)](https://github.com/olcayseygan/CnCGeneralsZH-Reforged/releases/latest)
 [![last commit](https://img.shields.io/github/last-commit/olcayseygan/CnCGeneralsZH-Reforged/main?style=for-the-badge&label=last%20commit&labelColor=0c1220&color=4459b6)](https://github.com/olcayseygan/CnCGeneralsZH-Reforged/commits/main)
@@ -18,12 +18,11 @@ No EA game data is included in this repository — you need an existing Zero Hou
 
 - **Windows:** Download the free launcher from [zerohour.gg](https://zerohour.gg). It locates your Zero Hour install, backs up replaced files, verifies downloads against a signed manifest, and keeps both the game and itself up to date. *(Unsigned installer: Windows SmartScreen will ask once.)*
 - **macOS & Linux:** Ready-to-run builds (Mac `.app` and Linux AppImage, Steam Deck compatible) are on [zerohour.gg](https://zerohour.gg) and [GitHub Releases](https://github.com/olcayseygan/CnCGeneralsZH-Reforged/releases/latest). They find your Zero Hour install automatically without modifying it. See [docs/configuration.md](docs/configuration.md) for install discovery and disc/ISO extraction.
-- **Android:** Features a dedicated two-thumb touch UI, built-in updater, and wireless data transfer straight from the PC launcher.
 
 ## Highlights
 
 - **64-bit, 60 Hz engine:** Logic runs on its own thread alongside rendering, with revamped pathfinding, smoother vehicle turning and formation movement, balanced supply income across all three factions, and support for up to 32 players. Replays and LAN/online matches stay bit-deterministic across Windows, macOS, and Linux.
-- **Classic or Reforged graphics:** Draws through Direct3D 11 on Windows (`-d3d9` still available), Metal on macOS, and Vulkan on Linux and Android. Switch freely between the 2003 Classic look and Reforged: sun and tree-crown shadows, modern water with wakes and foam, volumetric hazard clouds, firelight, ambient occlusion, HDR tone mapping, MSAA, Smooth Motion above 60 Hz, and GPU-drawn smoke past the particle cap.
+- **Classic or Reforged graphics:** Draws through Direct3D 11 on Windows (`-d3d9` still available), Metal on macOS, and Vulkan on Linux. Switch freely between the 2003 Classic look and Reforged: sun and tree-crown shadows, modern water with wakes and foam, volumetric hazard clouds, firelight, ambient occlusion, HDR tone mapping, MSAA, Smooth Motion above 60 Hz, and GPU-drawn smoke past the particle cap.
 - **Online multiplayer, Co-op & game modes:** Built-in online hub with custom and ranked rooms, friends, invites, and **Co-op Campaign & Generals' Challenge** missions. Beyond Classic Skirmish, play **Direct Strike**, **Art of Defense**, **Apocalypse**, **King of the Hill**, **Deathmatch**, **Nomad**, and **One Flag** (team shares a single country).
 - **Fair Skirmish AI & Random Maps:** Computer opponents build full bases, expand, capture oil derricks, and play 13 personalities (Attacker, Turtle, Economist, Air Force, Rusher, Raider, Tech, and more) on equal income by default, with an optional *AI Bonus Income* toggle. Generate fresh skirmish maps across 6 biomes and 9 layouts.
 - **Modern Interface & Replays:** Per-faction HUDs, 16 player colors, build cards with unit stats, idle-unit buttons, in-game hotkeys and options, observer drawer, timeline replay scrubber (0.5x–8x), post-match charts and build-order timeline, and 7 languages (English, Turkish, German, Ukrainian, Russian, French, Arabic).
@@ -49,7 +48,6 @@ No EA game data is included in this repository — you need an existing Zero Hou
 | macOS (Apple silicon & Intel) | Metal via SDL3 | Playable; `.app` on releases (ad-hoc signed) |
 | Linux x86_64 & Steam Deck | Vulkan via SDL3 | Playable; AppImage on releases, `.deb`/`.rpm`/Arch/Flatpak scripts |
 | Linux arm64 | Vulkan via SDL3 | Builds and passes `ctest` |
-| Android | Vulkan via SDL3 | Playable with native touch controls |
 
 None of these run under Wine or Proton — every platform runs natively.
 

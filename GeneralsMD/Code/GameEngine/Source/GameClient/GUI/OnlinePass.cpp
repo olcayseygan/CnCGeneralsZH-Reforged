@@ -32,7 +32,6 @@
 #include "GameClient/OnlinePass.h"
 #include "GameClient/OnlineProfilePage.h"
 #include "GameClient/TankSkin.h"
-#include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
 #include "GameNetwork/Online/OnlineProfile.h"
 #include "GameNetwork/Online/OnlineQueues.h"
@@ -342,7 +341,7 @@ static void drawWholeStrip( const OnlineBoard &board, const OnlineXp &xp, const 
 	drawStripSkin( board, skin, SKIN_LEFT, right, foot );
 }
 
-/// one line over the keys, two on a phone: the total and the skin over the levels
+/// the total and the skin on a line over the keys, or over the levels where the strip is tall enough for two lines
 static void drawLowStrip( const OnlineBoard &board, const OnlineXp &xp, const LevelGain &profile, const LevelGain &pass, const StripSkin &skin,
 	Real right, Real foot )
 {
@@ -365,12 +364,10 @@ static void drawLowStrip( const OnlineBoard &board, const OnlineXp &xp, const Le
 	drawGain( board, pass, second + BADGE_ROOM, end, lower - 9, FALSE );
 }
 
-void onlineXpStrip( GameWindow *pane, Real touchUnit )
+void onlineXpStrip( GameWindow *pane )
 {
 	enum { WHOLE_TALL = 160, GROUND = 120 };
-	homeStandOn( TRUE, 1.0f );
-	if (TouchUI_enabled())
-		homeStandOn( TRUE, touchUnit * homeUnits( 1 ) );
+	homeStandOn( TRUE );
 	OnlineBoard board;
 	board.pane = pane;
 	board.zero = board.sight = homePaneBegin( pane );

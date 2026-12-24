@@ -39,7 +39,6 @@
 #include "GameClient/OnlineHome.h"
 #include "GameClient/OnlinePlay.h"
 #include "GameClient/Shell.h"
-#include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
 #include "GameClient/WindowLayout.h"
 #include "GameLogic/GameLogic.h"
@@ -91,7 +90,7 @@ static Bool isHeld( void )
 /// Where the page's own head is, or the home's board where a bar covers that one (a menu board narrower than 16:9)
 static Bool standsOnMenuBoard( void )
 {
-	if (!s_page.menuBoard || !s_isOverBar || TouchUI_enabled())
+	if (!s_page.menuBoard || !s_isOverBar)
 		return s_page.menuBoard;
 	homeStandOn( TRUE );
 	const Int rule = homeRect( 0, UIStyle::MENU_HEADER_RULE, 0, 0 ).lo.y;
@@ -107,8 +106,8 @@ static Bool standsOnMenuBoard( void )
 /// FALSE when the words want more, unless they are to be shortened
 static Bool standTabs( Int left, Int room, Int text, Bool isShortened )
 {
-	enum { WIDEST = 162, SOLO_WIDEST = 188, TOUCH_WIDEST = 236, GAP = 8, PAD = 20, MOST_SHARE = 24 };
-	const Int count = (Int)s_tabs.size(), gap = homeHeadPx( GAP ), widestDrawn = TouchUI_enabled() ? TOUCH_WIDEST : isSolo() ? SOLO_WIDEST : WIDEST;
+	enum { WIDEST = 162, SOLO_WIDEST = 188, GAP = 8, PAD = 20, MOST_SHARE = 24 };
+	const Int count = (Int)s_tabs.size(), gap = homeHeadPx( GAP ), widestDrawn = isSolo() ? SOLO_WIDEST : WIDEST;
 	const Int equal = min( homeHeadPx( (Real)widestDrawn ), ( room + gap ) / count - gap );
 	GameFont *font = homeHeadFont( text, TRUE );
 	std::vector<Int> widths( count );
@@ -195,17 +194,9 @@ static void layHead( void )
 		addOnlineTabs();
 
 	homeStandOn( standsOnMenuBoard() );
-	if (TouchUI_enabled())
-	{
-		s_gear = homeRect( 1684, 42, 1768, 98 );
-		s_power = homeRect( 1776, 42, 1860, 98 );
-	}
-	else
-	{
-		s_gear = homeRect( 1776, 50, 1814, 88 );
-		s_power = homeRect( 1822, 50, 1860, 88 );
-		s_online = homeRect( 1580, 50, 1764, 88 );
-	}
+	s_gear = homeRect( 1776, 50, 1814, 88 );
+	s_power = homeRect( 1822, 50, 1860, 88 );
+	s_online = homeRect( 1580, 50, 1764, 88 );
 	fitTabs();
 	for (size_t i = 0; i < s_tabs.size(); ++i)
 	{
@@ -214,18 +205,6 @@ static void layHead( void )
 	}
 	homeHeadRoom( s_tabs.back().box.hi.x, s_gear.lo.x );
 	homeStandOn( FALSE );
-}
-
-/// what a finger hits: from the screen's top to the header's rule
-static IRegion2D pressedPart( const IRegion2D &pane, const IRegion2D &box )
-{
-	IRegion2D hit = box;
-	if (TouchUI_enabled())
-	{
-		hit.lo.y = pane.lo.y;
-		hit.hi.y = pane.hi.y;
-	}
-	return hit;
 }
 
 static void pressTab( Int tab )
@@ -266,8 +245,6 @@ static void pressGear( Int )
 	options->hide( FALSE );
 	options->bringForward();
 	s_optionsOpen = TRUE;
-	if (TouchUI_enabled())
-		s_page.parent->winHide( TRUE );		// a phone's settings are glass from edge to edge
 }
 
 static void closeMenu( void )
@@ -294,15 +271,14 @@ static void pressPower( Int )
 	}
 }
 
-static void drawIconKey( GameWindow *window, const IRegion2D &pane, const IRegion2D &box, const char *icon, Bool open, HomePress press )
+static void drawIconKey( GameWindow *window, const IRegion2D &box, const char *icon, Bool open, HomePress press )
 {
 	enum { ICON = 22, GROUND = 120, LIT = 90 };
-	const IRegion2D hit = pressedPart( pane, box );
-	const Bool isLit = open || homeHovered( window, hit );
+	const Bool isLit = open || homeHovered( window, box );
 	homeFill( box, isLit ? UIStyle::withAlpha( UIStyle::EDGE, LIT ) : GameMakeColor( 0, 0, 0, GROUND ) );
 	homeEdge( box, isLit ? UIStyle::EDGE_LIT : UIStyle::EDGE );
 	homeIcon( icon, ( box.lo.x + box.hi.x ) / 2, ( box.lo.y + box.hi.y ) / 2, ICON, UIStyle::INK );
-	homeCell( window, hit, press );
+	homeCell( window, box, press );
 }
 
 static void drawHead( GameWindow *window, WinInstanceData *instData )
@@ -323,19 +299,18 @@ static void drawHead( GameWindow *window, WinInstanceData *instData )
 		const HeadTab &tab = s_tabs[ i ];
 		GameWindow *master = UIStyle::onlineTabWindow( tab.tab );
 		const Bool open = tab.tab == s_page.tab, live = open || s_signIn || ( master ? master->winGetEnabled() : !isLocked( tab.tab ) );
-		const IRegion2D hit = pressedPart( pane, tab.box );
-		UIStyle::menuTab( tab.box, NULL, open, live && !open && homeHovered( window, hit ) );
+		UIStyle::menuTab( tab.box, NULL, open, live && !open && homeHovered( window, tab.box ) );
 		homeWords( tab.words, homeHeadFont( s_tabText, TRUE ), ( tab.box.lo.x + tab.box.hi.x ) / 2, ( tab.box.lo.y + tab.box.hi.y ) / 2,
 			open ? UIStyle::ACTIVE : live ? UIStyle::INK : UIStyle::MUTED, HOME_CENTRE, tab.box.hi.x - tab.box.lo.x - homeHeadPx( 8 ) );
 		if (live)
-			homeCell( window, hit, pressTab, tab.tab );
-		else if (isLocked( tab.tab ) && homeHovered( window, hit ))
+			homeCell( window, tab.box, pressTab, tab.tab );
+		else if (isLocked( tab.tab ) && homeHovered( window, tab.box ))
 			TheMouse->setCursorTooltip( TheGameText->fetch( "TOOLTIP:MainMenuMultiLocked" ) );
 	}
 	if (isSolo() && OnlineIsEnabled())
 		homeKey( window, s_online, UIStyle::capitals( TheGameText->fetch( "GUI:OnlineLabel" ) ), pressOnline, 0, TRUE, HOME_TAB_TEXT );
-	drawIconKey( window, pane, s_gear, "Gear", s_optionsOpen, pressGear );
-	drawIconKey( window, pane, s_power, "Power", menuOpen(), pressPower );
+	drawIconKey( window, s_gear, "Gear", s_optionsOpen, pressGear );
+	drawIconKey( window, s_power, "Power", menuOpen(), pressPower );
 	homeStandOn( FALSE );
 }
 
@@ -389,11 +364,11 @@ static void pressDeed( Int deed )
 
 static void drawMenu( GameWindow *window, WinInstanceData *instData )
 {
-	enum { WIDE = 400, PAD = 5, ROW = 44, TOUCH_ROW = 70, RULE_BAND = 6, RULE_INSET = 16, ICON_CENTRE = 34, ICON = 20, TEXT_LEFT = 62, TEXT_PAD = 18, UNDER_KEY = 8 };
+	enum { WIDE = 400, PAD = 5, ROW = 44, RULE_BAND = 6, RULE_INSET = 16, ICON_CENTRE = 34, ICON = 20, TEXT_LEFT = 62, TEXT_PAD = 18, UNDER_KEY = 8 };
 	const IRegion2D pane = homePaneBegin( window );
 	homeCell( window, pane, pressPower );
 	homeStandOn( standsOnMenuBoard() );
-	const Int row = TouchUI_enabled() ? TOUCH_ROW : ROW;
+	const Int row = ROW;
 	Int rows = 0;
 	for (Int deed = 0; deed < POWER_DEEDS; ++deed)
 		rows += hasDeed( deed );
@@ -466,7 +441,7 @@ static void placeWindows( void )
 	s_head->winSetSize( TheDisplay->getWidth(), foot );
 	s_menu->winSetPosition( -x, -y );
 	s_menu->winSetSize( TheDisplay->getWidth(), TheDisplay->getHeight() );
-	if (s_isOverBar && !TouchUI_enabled())		// a phone's bar is a sheet over all of the page
+	if (s_isOverBar)
 		s_head->winBringToTop();
 	if (menuOpen())
 		s_menu->winBringToTop();
@@ -493,8 +468,6 @@ static void leaveOptions( void )
 	s_optionsOpen = FALSE;
 	if (s_head == NULL)
 		return;		// the page's windows went first
-	if (TouchUI_enabled())
-		s_page.parent->winHide( FALSE );
 	TheWindowManager->winSetFocus( s_page.parent );
 }
 

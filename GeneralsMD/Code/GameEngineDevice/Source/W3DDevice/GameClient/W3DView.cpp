@@ -696,8 +696,7 @@ void W3DView::buildCameraTransform( Matrix3D *transform, CameraTransformSource s
 	* moved the view, to know where the draw will put it. */
 //-------------------------------------------------------------------------------------------------
 /** The part of a view the interface leaves open, in screen pixels: the whole view less the command
-	* bar's window along the bottom (wherever its stage put it), or the phone's bar.  A hidden bar
-	* covers nothing. */
+	* bar's window along the bottom (wherever its stage put it).  A hidden bar covers nothing. */
 static IRegion2D cameraOpenView( Int originX, Int originY, Int width, Int height )
 {
 	IRegion2D open;

@@ -40,7 +40,7 @@ namespace OnlineWords
 		TEXT_HINT = UIStyle::MENU_TEXT_HINT, TEXT_LABEL = UIStyle::MENU_TEXT_LABEL, TEXT_TITLE = UIStyle::MENU_TEXT_TITLE };
 	const Color BLACK = GameMakeColor( 0, 0, 0, 255 );
 
-	UnicodeString say( const char *label );											///< a literal's words; on a phone its "<label>_Phone", where one is written
+	UnicodeString say( const char *label );											///< a literal's words
 	UnicodeString sayNumber( const char *label, Int number );
 	UnicodeString sayCount( const char *label, Int count );		///< "<label>One" for one
 	UnicodeString sayPair( const char *label, Int first, Int second );
@@ -53,7 +53,7 @@ struct OnlineBoard
 {
 	GameWindow *pane;
 	IRegion2D zero;			///< its top left is the drawing's 0, 0
-	IRegion2D sight;		///< a phone shows a part of the page: a block that is not whole in it is not drawn
+	IRegion2D sight;		///< the part of the page on screen: a block that is not whole in it is not drawn
 
 	IRegion2D at( Real left, Real top, Real right, Real bottom ) const { return homeIn( zero, left, top, right, bottom ); }
 	Bool shows( Real left, Real top, Real right, Real bottom ) const;
@@ -101,7 +101,7 @@ struct OnlineProfileView
 	OnlinePlayerInfo card;
 	std::vector<OnlineProfileUnit> units;			///< his most built
 	Int unit;																	///< the one of them on the stage, -1 for none
-	Int first;																///< how far a phone's page or a list stands turned
+	Int first;																///< how far a list stands turned
 	OnlineHistoryMode table;									///< what the statistics' tables count
 	Bool historyAsked[ ONLINE_HISTORY_AI + 1 ];
 };

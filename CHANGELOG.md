@@ -28,7 +28,7 @@ Click your own card, or the name of anyone you meet online, and you get that pla
 
 Playing online now fills a battle pass of a hundred levels, and a skin waits at every tenth: a desert Humvee at 10, a dragon on the Overlord at 100. A minute against other players is worth 10 XP and one against the computer 6, half as much again if you win, with 100 on top for the first win of the day. The pass has its own tab, where the skin you are working toward turns on the stage and the row under it shows what each level gives. A strip over PLAY tells you how far you are, and after a match the end screen counts what it brought you: minutes, win, both levels, and the skin if one came with it. There is nothing to buy and nothing to collect by hand.
 
-You put a skin on in the Skins page, which now keeps each side's units behind a tab of their own, and everybody in the match sees it, down to the wreck it leaves. If that unit is the one behind your online home, it wears the paint there too. One you have not reached yet is there as well, with its level on the key, and the key takes you to the pass. The dragon also goes on the Emperor, painted anew to fit its hull. On a phone the words on that page's tabs no longer run over their edges.
+You put a skin on in the Skins page, which now keeps each side's units behind a tab of their own, and everybody in the match sees it, down to the wreck it leaves. If that unit is the one behind your online home, it wears the paint there too. One you have not reached yet is there as well, with its level on the key, and the key takes you to the pass. The dragon also goes on the Emperor, painted anew to fit its hull.
 
 You can found a clan. It gets a name and a tag of four letters or digits, and the tag stands in front of every member's name wherever that name is written, so your opponent reads [IRON] before he reads you. Up to fifty players fit in one. The clan has a section on your own page that lists everybody, those here now first, and shows when the others were last seen. Officers invite and remove, and the leader can hand the whole thing over. The chat has a clan tab for as long as you are in one. An invitation waits a week among your friend requests on the home. The page of any player you look up shows his clan as well, with everyone in it.
 
@@ -82,7 +82,7 @@ Its name, what you built and lost of it and how your last match went stand under
 
 To know which unit is yours, the game counts what you build and lose in your online matches and keeps that in a file on your own PC, one for each account. Replays and matches you only watch leave it alone. Workers and dozers are never the favourite, or everyone's would be a dozer.
 
-It takes about 0.9 ms of the processor's time a frame, and only while you stand on that page. Direct3D 9 and Classic Graphics show the same scene without the blur and the shadows, and phones keep the old backdrop.
+It takes about 0.9 ms of the processor's time a frame, and only while you stand on that page. Direct3D 9 and Classic Graphics show the same scene without the blur and the shadows.
 
 ## The game without an account has a home too
 
@@ -92,7 +92,7 @@ A skirmish is set up on one page. The six modes stand on the left, and Classic, 
 
 The campaigns of both games and the Generals Challenge stand on one page too. A click on a campaign lists its missions with their picture and place, and all of them are open from the start, so you can go back to one you liked or straight to the last. The game now remembers which missions you have won and the hardest difficulty you won each of them on, and shows it as a medal beside the mission. That record is kept on your computer and counts from this version on.
 
-The LAN is one page as well. Whoever is on your network stands on the left, the open games with their map and free seats in the middle, and the chat under them. Click a game and the bar on the right shows who sits in it before you go in. Making or joining one keeps you on that page and gives you the room the online game has, with its map picker, rules and presets. A game that does not show up can be joined by typing its host's address, and the addresses you used last are kept in a list there. HOST BY IP beside it opens a room that stays out of everybody's list, for the friend you give your address to. On a phone the LAN lobby is the one you know, except that the picked game no longer lies over the box with your name. A mission for two starts from the Missions page now, which has a key that opens it on the LAN.
+The LAN is one page as well. Whoever is on your network stands on the left, the open games with their map and free seats in the middle, and the chat under them. Click a game and the bar on the right shows who sits in it before you go in. Making or joining one keeps you on that page and gives you the room the online game has, with its map picker, rules and presets. A game that does not show up can be joined by typing its host's address, and the addresses you used last are kept in a list there. HOST BY IP beside it opens a room that stays out of everybody's list, for the friend you give your address to. A mission for two starts from the Missions page now, which has a key that opens it on the LAN.
 
 Saved games and replays share the last page. Pick one and the bar on the right shows its map, how long it ran and who played, so you no longer guess from a file name. You can search either list by name or map, and the main key loads the save or plays the replay. A replay from an older version is marked in the list and asks before it plays, since it may not end the way it did. Your 5.1.0 saves load, and a save too old for this version says so before you try. Delete asks first as well, and a replay can still be copied to your desktop.
 
@@ -100,7 +100,9 @@ A skirmish saved by an install with a game file missing used to be refused once 
 
 If you play with the menu battle turned off, Escape now works in the menus from the start.
 
-Phones keep their own menus for now.
+## No more Android build
+
+The Android app is withdrawn. 5.1.0 was its last release, and an update for it will not come. Its touch screens, the Touch Layout and Map Drag Speed options and the launcher's Send to phone went with it, so there is one set of menus to build and test from here on. Windows, macOS and Linux lose nothing by it.
 
 ## Ten thousand units in one battle
 
@@ -168,11 +170,9 @@ The screens themselves are not mirrored: the minimap and the buttons stand where
 
 ## German, Russian, Ukrainian and French, with the gaps closed
 
-The new menus, the online rooms, the phone's buttons and most of the graphics options had been showing up in English inside a German, Russian, Ukrainian or French game. That was 1147 lines in each of the four. All of them are translated now, option tooltips included, and a mode, a key or a unit goes by the name it already had in your language. Nobody who grew up with these languages has read the new lines yet, so if one sounds wrong, tell us which.
+The new menus, the online rooms and most of the graphics options had been showing up in English inside a German, Russian, Ukrainian or French game. That was 1147 lines in each of the four. All of them are translated now, option tooltips included, and a mode, a key or a unit goes by the name it already had in your language. Nobody who grew up with these languages has read the new lines yet, so if one sounds wrong, tell us which.
 
-## Eight crashes from 5.1.0, found in the reports you sent
-
-The Android app could close itself the moment a match with other players opened its player list. Every phone that did it was running Android's stricter memory check, and it was right: the list handed back memory it had never been given.
+## Seven crashes from 5.1.0, found in the reports you sent
 
 Two took whole matches with them. A computer opponent strong enough to split its attack in two could end the game when the half going round the side called in everyone already standing at your door, main force included. And opening the diplomacy screen, or having it open while somebody left, crashed when one of the seats had no player behind it any more.
 
@@ -394,7 +394,7 @@ An order the game refuses says why in one red line above the command bar and is 
 
 Hold Alt and click a piece of the interface to tell your allies what it shows: your money, your power, a superweapon's countdown, or whether you can pay for the button under the pointer. Each ally reads it in their own language.
 
-The Classic layout and the phone keep the lines they had.
+The Classic layout keeps the lines it had.
 
 ## Settings you can find
 
@@ -480,7 +480,7 @@ You are always told. "Claude (AI) is playing this seat." appears in the room's c
 
 ## Every room lists all 32 seats, and Presets come to LAN and online rooms
 
-A room listed the seats its map had starts for, or the eight rows a LAN or online room was built with, so a seat closed at the end of the list dropped off it and nothing could open it again. Every room now lists all 32 seats, closed ones included, in skirmish, on a LAN and online, on a desktop and on a phone, and scrolls past what fits: open a closed seat from its own row. Apocalypse, Art of Defense, Direct Strike, co-op missions and Quick Match keep their own seat counts.
+A room listed the seats its map had starts for, or the eight rows a LAN or online room was built with, so a seat closed at the end of the list dropped off it and nothing could open it again. Every room now lists all 32 seats, closed ones included, in skirmish, on a LAN and online, and scrolls past what fits: open a closed seat from its own row. Apocalypse, Art of Defense, Direct Strike, co-op missions and Quick Match keep their own seat counts.
 
 The host of a LAN or custom online room now has the skirmish room's Presets, left of Start: 2 against 30, 16 against 16, a 32-player free-for-all and the rest of the 25. Everyone already in the room keeps his seat, army and colour, and the players take the preset's first places in seat order. In 2 against 30 with three players in the room, the first two hold the two and the third joins the thirty. Computers fill the other places at the preset's level and the seats past it close. A preset with fewer places than there are players in the room is greyed out, and everyone in the room sees the host's pick at once. The four custom slots stay in skirmish.
 
@@ -5078,6 +5078,4 @@ The whole HUD is on the hardware. Four colours carry it, and they mean the same 
 - The upgrade desync was proven in the reports and in code, not reproduced here: two copies on one machine could not be made to queue an upgrade over the network. The minimap past the real 65535 cap did not happen on any map we could build either. A test switch makes every 2D batch split at 600 indices instead, and the Alpine Assault minimap, the menus and the HUD came out pixel for pixel the same with it on as off.
 - The raised massif table was tried and taken back: on 2 of 40 seeds the way up to the top was lost.
 - A lone Hacker cannot finish a hack on a Direct Strike tower. It dies about 40 frames after the tower's first shot, and the staged proof only works with healers beside it. Whether that stands is a balance call.
-- The phone's touch menus, its fans of orders and the Wi-Fi transfer from the launcher have not run on a phone yet. The app's update check and its data download ran on a tablet only against a test server; no release has carried a phone build yet, so until one does the app finds no update and no data, and while the site keeps phone builds to its testers the app sends a tester to the site to download a new version instead of installing it itself.
-- The phone's movies have not played on a phone yet, and the transfer from the PC brings only the game's archives, not the movie files beside them, so a phone has none until they are copied into its Data folder by hand.
 - You need to own the game; no game data ships here.

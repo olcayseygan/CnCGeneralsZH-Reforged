@@ -110,9 +110,6 @@
 #include "GameClient/ReachOverlay.h"
 #include "GameClient/SelectionXlat.h"
 #include "GameClient/Shadow.h"
-#include "GameClient/TouchControls.h"
-#include "GameClient/TouchBox.h"
-#include "GameClient/TouchUI.h"
 #include "GameClient/GlobalLanguage.h"
 #include "GameClient/GroupPanel.h"
 #include "GameClient/DirectStrikeHud.h"
@@ -3129,22 +3126,7 @@ static Int rackPx( Real at1080 )
 /// The house colour itself is the texture's tint, and a dark red or navy one was lost on the steel
 static Color rackColour( const Player *player )
 {
-	const Color house = clientPlayerColor( player );
-	if( !TouchUI_enabled() )
-		return readableHouseColor( house );
-	// a phone's watcher reads eight seats on one sheet: every colour lifted to one value made White, Silver
-	// and Charcoal one 230 grey, Brown and Rust one orange; lifted half the way it still pressed Forest, Sea
-	// Green and Mint into 165, 190 and 235 of one green on a 25 px swatch.  Here a house keeps its own value,
-	// the lobby's colour, and only one darker than 115 is lifted to it so a navy or a charcoal still reads on
-	// the glass: Forest 115, Sea Green 150, Mint 240; Charcoal 115, Silver 170, White 235
-	UnsignedByte r, g, b, a;
-	GameGetColorComponents( house, &r, &g, &b, &a );
-	const Int brightest = max( (Int)r, max( (Int)g, (Int)b ) );
-	if( brightest == 0 )
-		return GameMakeColor( 115, 115, 115, 255 );
-	const Real lift = brightest < 115 ? 115.0f / brightest : 1.0f;
-	return GameMakeColor( min( REAL_TO_INT( r * lift + 0.5f ), 255 ), min( REAL_TO_INT( g * lift + 0.5f ), 255 ),
-		min( REAL_TO_INT( b * lift + 0.5f ), 255 ), 255 );
+	return readableHouseColor( clientPlayerColor( player ) );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -3220,8 +3202,8 @@ void InGameUI::handleBuildPlacements( void )
 		{
 			const MouseIO *mouseIO = TheMouse->getMouseStatus();
 
-			// location is the mouse position, or the touch controls' crosshair, which the camera carries
-			loc = TouchControls_enabled() ? TouchControls_crosshair() : mouseIO->pos;
+			// location is the mouse position
+			loc = mouseIO->pos;
 
 		}  // end else
 
@@ -4400,22 +4382,7 @@ void InGameUI::drawClassicMessages( void )
 	}
 
 	// the screen's own top left corner, not the menus' 4:3 box; HudWidth's centred area's on a screen
-	// wider than the choice; under touch, the touch HUD's rows at the top middle, newest first
-	if( TouchControls_enabled() )
-	{
-		UnicodeString lines[ CLASSIC_MESSAGES ];
-		Color colours[ CLASSIC_MESSAGES ];
-		Int count = 0;
-		for( Int i = 0; i < CLASSIC_MESSAGES; i++ )
-		{
-			if( m_classicMessages[ i ].text == NULL )
-				continue;
-			lines[ count ] = m_classicMessages[ i ].text->getText();
-			colours[ count++ ] = m_classicMessages[ i ].color;
-		}
-		TouchControls_drawMessages( lines, colours, count );
-		return;
-	}
+	// wider than the choice
 	const Int x = hudPlay().lo.x + m_messagePosition.x;
 	Int y = m_messagePosition.y;
 	for( Int i = CLASSIC_MESSAGES - 1; i >= 0; i-- )
@@ -4452,8 +4419,6 @@ Int InGameUI::getMessageLinesBottom( void ) const
 		return MatchMessages_feedFoot();
 	GameFont *font = TheFontLibrary->getFont( m_messageFont,
 		TheGlobalLanguageData->adjustFontSize( m_messagePointSize ), m_messageBold );
-	if( TouchControls_enabled() )
-		return TouchControls_messageFoot();
 	return m_messagePosition.y + ( font != NULL ? CLASSIC_MESSAGES * font->height : 0 );
 }
 
@@ -9366,10 +9331,9 @@ void InGameUI::postDraw( void )
 	m_classicSuperweaponLines.clear();
 	m_superweaponTab = noHudTab();
 	// the pointer over the last pass's tray opens it to every row; the open tray's own box keeps it
-	// open while the pointer runs down it.  Touch has no pointer resting anywhere
+	// open while the pointer runs down it
 	const ICoord2D pointer = TheMouse->getMouseStatus()->pos;
-	const Bool superweaponTrayOpen = !TouchControls_enabled()
-		&& pointer.x >= m_superweaponTray.lo.x && pointer.x < m_superweaponTray.hi.x
+	const Bool superweaponTrayOpen = pointer.x >= m_superweaponTray.lo.x && pointer.x < m_superweaponTray.hi.x
 		&& pointer.y >= m_superweaponTray.lo.y && pointer.y < m_superweaponTray.hi.y;
 	m_superweaponTray = noHudTab();
 	m_superweaponLastScroll = 0;
@@ -9641,10 +9605,8 @@ void InGameUI::postDraw( void )
 				// the top after the last, a right click a row up), and the tab counts the ones out of sight
 				const Int cameoW = style.cameoW;
 				const Int cameoH = style.cameoH;
-				// the cells stand the tray's closing edge in from the screen's edge (drawHudTray); under
-				// touch left of the points plate, the top right corner being the touch HUD's
-				const Int playRight = hudPlay().hi.x;
-				const Int edge = TouchControls_enabled() ? MIN( playRight, TouchControls_topTrayRight() ) : playRight;
+				// the cells stand the tray's closing edge in from the screen's edge (drawHudTray)
+				const Int edge = hudPlay().hi.x;
 				const Int right = edge - ( style.superweapon.close != NULL ? style.superweapon.openW : 0 );
 				const Int top = max( hudStripBottom(), TheUIRect().y ) + stripPixels( SUPERWEAPON_TRAY_DROP ) + style.superweapon.footH;
 				// Under the pointer a tray that has more than its two rows opens downward to every row, up to
@@ -11656,7 +11618,7 @@ static Int pingWheelOuterRadius( void )
 void InGameUI::pingWheelPress( const ICoord2D &pixel )
 {
 	m_pingWheel.state = PING_WHEEL_IDLE;
-	if( !canSendSignals() || TouchControls_enabled() || getGUICommand() != NULL || isPlacementAnchored()
+	if( !canSendSignals() || getGUICommand() != NULL || isPlacementAnchored()
 			|| m_pendingPlaceType != NULL )
 		return;
 	if( !TheTacticalView->screenToTerrain( &pixel, &m_pingWheel.world ) )
@@ -14036,9 +13998,7 @@ void InGameUI::drawHudOverlay( void )
 
 	// the match clock at the top middle, under the readout strip while that is up; a watcher's is on his
 	// console, and the top of his screen stays clear
-	// under touch both are the touch HUD's own sheets, which its chip opens (TouchControls.cpp)
-	const Bool touch = TouchControls_enabled();
-	if( MatchClock_wanted() && !localPlayerWatching() && !touch )
+	if( MatchClock_wanted() && !localPlayerWatching() )
 	{
 		MatchClockState clock;
 		MatchClock_gather( TheGameLogic->getFrame(), clock );
@@ -14046,14 +14006,12 @@ void InGameUI::drawHudOverlay( void )
 	}
 
 	// Art of Defense: the waves at the top middle, the online notice under them
-	if( !localPlayerWatching() && !touch )
+	if( !localPlayerWatching() )
 		m_noticeTop = max( m_noticeTop, drawAodPanel( hudStripBottom(), m_superweaponNormalFont ) );
 	// King of the Hill: the hill's holder, the teams' points and the time, an observer's too
-	if( !touch )
-		m_noticeTop = max( m_noticeTop, drawKothPanel( hudStripBottom(), m_superweaponNormalFont ) );
+	m_noticeTop = max( m_noticeTop, drawKothPanel( hudStripBottom(), m_superweaponNormalFont ) );
 	// Deathmatch: the teams' kills, in the same place
-	if( !touch )
-		m_noticeTop = max( m_noticeTop, drawDeathmatchPanel( hudStripBottom(), m_superweaponNormalFont ) );
+	m_noticeTop = max( m_noticeTop, drawDeathmatchPanel( hudStripBottom(), m_superweaponNormalFont ) );
 
 	// on top of the battlefield like this strip, but never behind the ShowNetBox switch
 	drawKickVoteBanner();
@@ -14062,10 +14020,7 @@ void InGameUI::drawHudOverlay( void )
 
 	// ShowNetBox is the player's switch for the readout.  Peace time is a rule of the match rather
 	// than a readout, so while it runs the strip stays up with only that segment in it.
-	// Under touch the top edge is the ribbon's and the plates', and this strip ran under the rank plate: the phone
-	// keeps it off whatever the switch says, as it does the match clock above.  So does the PC layout (-touch pc), whose
-	// strip stood bare under the left pod over the squads, and its Direct Strike and observer screens
-	const Bool showInfo = TheGlobalData->m_showNetBox && !touch && !TouchUI_enabled();
+	const Bool showInfo = TheGlobalData->m_showNetBox;
 	const Bool peace = TheGameLogic->isPeaceTime();
 	sampleInfoStripRates();
 	if( !showInfo && !peace )
@@ -15136,10 +15091,6 @@ void InGameUI::drawProductionList( void )
 	if( TheGlobalData->m_hudLayout == HUD_LAYOUT_RETAIL )
 		return;
 
-	// the touch HUD's grid wears the queue on its own keys, and the strip would sit over the stick
-	if( TouchControls_enabled() )
-		return;
-
 	// a watcher has no queue of his own
 	Player *player = ThePlayerList->getLocalPlayer();
 	if( !player->isPlayerActive() )
@@ -15762,9 +15713,6 @@ static Int drawObsName( const ConsoleSeat &seat, const UnicodeString &name, Game
 	return mark + w;
 }
 
-/// the stat words in the order of the stat keys
-static const char *const OBS_STAT_WORDS[ CON_STATS ] = { "GUI:ObsConStatMoney", "GUI:ObsConStatIncome", "GUI:ObsConStatArmy",
-	"GUI:ObsConStatKills", "GUI:ObsConStatPower", "GUI:ObsConStatBuilds", "GUI:ObsConStatSuper" };
 /// the ledger's camera keys, their words and pieces, in CON_CAMERA's order
 static const char *const OBS_CAMERA_WORDS[ 3 ] = { "GUI:ObsConCamFree", "GUI:ObsConCamFollow", "GUI:ObsConCamDirector" };
 static const char *const OBS_CAMERA_PIECES[ 3 ] = { "LedgerFree", "LedgerFollow", "LedgerDirector" };
@@ -16584,252 +16532,6 @@ static void obsTabFacts( UnicodeString values[ 4 ] )
 	values[ 3 ].format( u"%d", watchers );
 }
 
-/// another human still in the game, whose mute key his Tab row carries (this machine's chat alone); NULL for anyone else
-static const GameSlot *obsTabMuteSlot( const ConsoleSeat &seat )
-{
-	const Int slot = seat.seat - 1;
-	const GameSlot *gameSlot = TheGameInfo != NULL && slot >= 0 && slot < MAX_SLOTS ? TheGameInfo->getConstSlot( slot ) : NULL;
-	const Bool mutable_ = gameSlot != NULL && gameSlot->isHuman() && slot != TheGameInfo->getLocalSlotNum()
-		&& ( TheNetwork == NULL || TheNetwork->isPlayerConnected( slot ) );
-	return mutable_ ? gameSlot : NULL;
-}
-
-/// a seat's army in f as room allows: its short name ("GLA Stealth") before a word of the long one is abbreviated
-static UnicodeString obsArmyName( const Player *player, GameFont *f, Int room )
-{
-	const PlayerTemplate *army = player->getPlayerTemplate();
-	if( army == NULL )
-		return UnicodeString::TheEmptyString;
-	const char *shortKey = ScoreScreen_armyShortKey( army->getName().str() );
-	const UnicodeString shortForm = shortKey != NULL && UIStyle::hasText( shortKey ) ? TheGameText->fetch( shortKey ) : UnicodeString::TheEmptyString;
-	return UIStyle::fitText( army->getDisplayName(), f, max( room, 1 ), shortForm );
-}
-
-/** The Tab screen on a phone, in the menus' blue lines over the sheet Diplomacy.cpp draws (TouchBox: BACK, the
-	* title, the glass over the safe area).  Where a team holds two seats, a column a team in the sheet's body under
-	* its number and money on a lit rule; in a 1v1 or a free for all no heads at all (four blank ones read as four
-	* teams of two), the seats down one column while they fit it, more past that.  A row a seat, grown into the
-	* body, with his picture, colour, name and another human's mute key; a wide row his army under his name and
-	* the standings' figures in cells at its right, a narrow one money, kills and his army after them under the
-	* name, so every seat shows his army.  The house colour is the one colour code: a head has no
-	* team swatch.  The match's facts across the key row, the map's name taking all the other three leave.  A seat
-	* whose name a seat before it had is numbered as the score screen numbers it, "Hard AI (2)". */
-static void drawObserverTabTouch( std::vector< ConsoleSeat > &seats, const std::vector< std::vector< const ConsoleSeat * > > &cells,
-	const std::vector< Int > &columnTeam, Bool byTeam, Int rows )
-{
-	using namespace DirectStrikeTheme;
-	const TouchBox::Sheet s = TouchBox::sheet( TRUE );
-	auto dp = []( Real v ) { return TouchUI_dp( v ); };
-	GameFont *nameFont = TouchUI_font( TOUCH_TEXT_BODY_DP, TRUE ), *valueFont = TouchUI_font( TOUCH_TEXT_BODY_DP, FALSE );
-	GameFont *labelFont = TouchUI_font( TOUCH_TEXT_SMALL_DP, TRUE );
-	const Color hair = UIStyle::withAlpha( UIStyle::FRAME, 90 );
-
-	std::vector< UnicodeString > names;
-	for( size_t each = 0; each < seats.size(); each++ )
-		names.push_back( seats[ each ].player->getPlayerDisplayName() );
-	const std::vector< Int > repeat = ScoreScreen_nameRepeats( names );
-	for( size_t each = 0; each < seats.size(); each++ )
-	{
-		seats[ each ].label = names[ each ];
-		if( repeat[ each ] > 1 )
-		{
-			UnicodeString number;
-			number.format( u" (%d)", repeat[ each ] );
-			seats[ each ].label.concat( number );
-		}
-	}
-
-	// teams only where one holds two seats: a 1v1 or a free for all draws no heads
-	Int teamSize[ MAX_PLAYER_COUNT ] = { 0 };
-	Bool teamed = FALSE;
-	for( size_t each = 0; each < seats.size(); each++ )
-	{
-		const Int t = max( 0, min( seats[ each ].stats->team, (Int)MAX_PLAYER_COUNT - 1 ) );
-		teamed = teamed || ++teamSize[ t ] >= 2;
-	}
-	const Bool heads = byTeam && teamed;
-
-	// with heads, the columns across the body, a team's head over each; the rows share what is left, 144 dp at most
-	// and never under a thumb's 48, so the mute key keeps its square: a column longer than that many runs on into
-	// the next, its team's head over both (seven seats against one: five and two beside the one).  Without, the
-	// seats down one column while 72 dp rows hold them all (more columns only past that), the rows grown into the
-	// body: a 1v1's two seats are two wide rows of 144 dp, not two 48 dp cards over a blank sheet
-	const Int colGap = dp( 24.0f ), headH = heads ? dp( 40.0f ) : 0, target = TouchUI_target(), rowFit = dp( 72.0f ), rowMost = dp( 144.0f );
-	const Int bodyH = s.body.hi.y - s.body.lo.y;
-	std::vector< std::vector< const ConsoleSeat * > > grid;
-	std::vector< Int > gridTeam;
-	if( heads )
-	{
-		const size_t fitRows = (size_t)max( ( bodyH - headH - s.gap ) / max( target, 1 ), 1 );
-		for( size_t c = 0; c < cells.size(); c++ )
-		{
-			const size_t size = cells[ c ].size();
-			for( size_t j = 0; j == 0 || j < size; j += fitRows )
-			{
-				grid.push_back( std::vector< const ConsoleSeat * >( cells[ c ].begin() + min( j, size ), cells[ c ].begin() + min( j + fitRows, size ) ) );
-				gridTeam.push_back( columnTeam[ c ] );
-			}
-		}
-		rows = min( rows, (Int)fitRows );
-	}
-	else
-	{
-		const Int n = (Int)seats.size();
-		const Int across = ScoreScreen_freeForAllColumns( n, bodyH / max( rowFit, 1 ) );
-		rows = max( ( n + max( across, 1 ) - 1 ) / max( across, 1 ), 1 );
-		for( Int c = 0; c < across; c++ )
-		{
-			std::vector< const ConsoleSeat * > column;
-			for( Int each = c * rows; each < min( ( c + 1 ) * rows, n ); each++ )
-				column.push_back( &seats[ each ] );
-			grid.push_back( column );
-			gridTeam.push_back( -1 );
-		}
-	}
-	const Int columns = max( (Int)grid.size(), 1 );
-	const Int colW = ( s.body.hi.x - s.body.lo.x - ( columns - 1 ) * colGap ) / columns;
-	const Int rowsRoom = bodyH - ( heads ? headH + s.gap : 0 );
-	const Int rowH = min( rowsRoom / max( rows, 1 ), rowMost );
-	const Int rowsTop = heads ? s.body.lo.y + headH + s.gap : s.body.lo.y + max( 0, ( bodyH - rows * rowH ) / 2 );
-	const Int pad = dp( 6.0f ), swatch = dp( 10.0f );
-	// the picture the row's height, 120 dp at most, and only where it still leaves a name 72 dp (and, where a human
-	// can be muted, the mute key's square)
-	Bool anyMute = FALSE;
-	for( size_t each = 0; each < seats.size(); each++ )
-		anyMute = anyMute || obsTabMuteSlot( seats[ each ] ) != NULL;
-	const Int ps = min( rowH - 2 * pad, dp( 120.0f ) );
-	// a row wide enough carries the figures the HUD's standings keep (money, income, army, kills, power, builds,
-	// superweapon) as cells of a word over its figure at its right, the most read first where not all fit, and his
-	// army's name under his own; a narrow one keeps money and kills on the line under the name
-	static const Int CELL_PRIORITY[ CON_STATS ] = { 0, 3, 2, 1, 5, 4, 6 };
-	const Int cellW = dp( 84.0f ), nameLeast = dp( 150.0f );
-	const Bool portrait = colW - ( 2 * pad + ps + dp( 6.0f ) ) - ( swatch + dp( 8.0f ) ) - pad - ( anyMute ? s.gap + target : 0 ) >= dp( 72.0f );
-	for( Int c = 0; c < (Int)grid.size(); c++ )
-	{
-		const Int x0 = s.body.lo.x + c * ( colW + colGap ), x1 = x0 + colW;
-		if( c > 0 )
-			obsFill( x0 - colGap / 2, heads ? s.body.lo.y : rowsTop, x0 - colGap / 2 + 1, heads ? s.body.hi.y : rowsTop + rows * rowH, hair );
-		if( heads )
-		{
-			const Int t = gridTeam[ c ];
-			UnicodeString team;
-			team.format( TheGameText->fetch( "GUI:ObsConTeam" ), t + 1 );
-			drawSpaced( team, nameFont, x0, s.body.lo.y, headH, 2.6f, UIStyle::INK );
-			Int money = 0;
-			for( size_t each = 0; each < seats.size(); each++ )
-				money += seats[ each ].stats->team == t ? seats[ each ].value[ 0 ] : 0;
-			drawText( consoleMoney( money ), valueFont, x1, s.body.lo.y, headH, UIStyle::MUTED, 1 );
-			UIStyle::litLine( x0, s.body.lo.y + headH - 1, colW, max( 1, dp( 1.0f ) ), UIStyle::FRAME );
-		}
-
-		for( size_t j = 0; j < grid[ c ].size(); j++ )
-		{
-			const ConsoleSeat &seat = *grid[ c ][ j ];
-			const Int y0 = rowsTop + (Int)j * rowH, ym = y0 + rowH / 2;
-			if( j % 2 )
-				obsFill( x0, y0, x1, y0 + rowH, GameMakeColor( 255, 255, 255, 10 ) );
-			if( portrait )
-				obsSlot( ObsMap::box( x0 + pad, ym - ps / 2, x0 + pad + ps, ym - ps / 2 + ps ), obsPortrait( seat.player ), seat.out, UIStyle::FRAME );
-			const Int sx = portrait ? x0 + 2 * pad + ps + dp( 6.0f ) : x0 + pad, nameX = sx + swatch + dp( 8.0f );
-			const Int nameY = ym - dp( 20.0f ), nameH = dp( 20.0f ), lineY = ym, lineH = dp( 18.0f );
-			obsSwatch( sx, nameY + nameH / 2 - swatch / 2, sx + swatch, nameY + nameH / 2 + swatch / 2, rackColour( seat.player ) );
-			// another human still in the game: his mute key, a thumb's square at the row's right, on this machine's chat alone
-			const Int slot = seat.seat - 1;
-			const GameSlot *gameSlot = obsTabMuteSlot( seat );
-			const Bool mutable_ = gameSlot != NULL;
-			// the row's right as far in as the picture stands from its left, so no figure or key touches the edge
-			const Int side = target, right = x1 - pad;
-			const IRegion2D key = ObsMap::box( right - side, ym - side / 2, right, ym - side / 2 + side );
-			const Int end = mutable_ ? key.lo.x - s.gap : right;
-			const Int statCells = min( (Int)CON_STATS, max( 0, ( end - nameX - nameLeast ) / max( cellW, 1 ) ) );
-			if( seat.out )
-			{
-				drawObsStruck( seat, seat.label, nameFont, nameX, nameY, nameH, end - nameX );
-				drawText( UIStyle::fitKey( "GUI:ObsConOut", labelFont, max( end - sx, 1 ) ), labelFont, sx, lineY, lineH, TEXT_RED );
-			}
-			else if( statCells >= 2 )
-			{
-				Bool shown[ CON_STATS ] = { FALSE };
-				for( Int each = 0; each < statCells; each++ )
-					shown[ CELL_PRIORITY[ each ] ] = TRUE;
-				Int cellRight = end;
-				for( Int k = CON_STATS - 1; k >= 0; k-- )
-				{
-					if( !shown[ k ] )
-						continue;
-					const UnicodeString word = UIStyle::fitText( UIStyle::capitals( TheGameText->fetch( OBS_STAT_WORDS[ k ] ) ), labelFont, cellW - dp( 8.0f ) );
-					drawText( word, labelFont, cellRight, nameY, nameH, UIStyle::MUTED, 1 );
-					const Bool ready = k == CON_STATS - 1 && seat.superweaponReady;
-					const Color ink = ready ? TEXT_GREEN : ( k == 4 && seat.value[ k ] < 0 ) ? TEXT_RED : UIStyle::INK;
-					drawText( consoleValueText( k, seat ), valueFont, cellRight, lineY, lineH, ink, 1 );
-					cellRight -= cellW;
-				}
-				const Int room = cellRight - dp( 12.0f ) - nameX;
-				drawObsName( seat, seat.label, nameFont, nameX, nameY, nameH, room, UIStyle::INK );
-				drawText( obsArmyName( seat.player, labelFont, cellRight - dp( 12.0f ) - sx ), labelFont, sx, lineY, lineH, UIStyle::MUTED );
-			}
-			else
-			{
-				drawObsName( seat, seat.label, nameFont, nameX, nameY, nameH, end - nameX, UIStyle::INK );
-				const Int moneyW = drawText( seat.stats->unlimited ? UIStyle::fitKey( "GUI:StartingMoneyUnlimited", labelFont, max( end - sx, 1 ) )
-					: consoleMoney( seat.value[ 0 ] ), labelFont, sx, lineY, lineH, UIStyle::INK );
-				// the kills after the money and before the key: the word shortened, then gone, never the number cut
-				UnicodeString kills;
-				kills.format( u"%d", seat.stats->kills );
-				const Int killsW = textWidth( kills, labelFont );
-				Int killsX = sx + moneyW + dp( 16.0f ), lineEnd = sx + moneyW;
-				if( killsX + killsW <= end )
-				{
-					const Int wordRoom = end - killsX - killsW - dp( 6.0f );
-					const UnicodeString word = wordRoom > 0 ? UIStyle::fitText( UIStyle::capitals( TheGameText->fetch( "GUI:ObsConStatKills" ) ), labelFont, wordRoom )
-						: UnicodeString::TheEmptyString;
-					if( !word.isEmpty() && textWidth( word, labelFont ) <= wordRoom )
-						killsX += drawText( word, labelFont, killsX, lineY, lineH, UIStyle::MUTED ) + dp( 6.0f );
-					lineEnd = killsX + drawText( kills, labelFont, killsX, lineY, lineH, UIStyle::INK );
-				}
-				// his army's name after the kills, picture or not, so every seat still shows what he plays
-				const Int armyX = lineEnd + dp( 16.0f );
-				if( end - armyX >= dp( 32.0f ) )
-					drawText( obsArmyName( seat.player, labelFont, end - armyX ), labelFont, armyX, lineY, lineH, UIStyle::MUTED );
-			}
-			if( mutable_ )
-			{
-				const Bool held = consoleHot( key ) && TheMouse->getMouseStatus()->leftState != MBS_Up;
-				UIStyle::menuKey( key, NULL, held ? UIStyle::KEY_PRESSED : UIStyle::KEY_NORMAL, FALSE );
-				if( const Image *image = TheControlBar->getControlBarSchemeManager()->getTabImage( gameSlot->isMuted() ? "Unmute" : "Mute" ) )
-					TheDisplay->drawImage( image, key.lo.x + side / 6, key.lo.y + side / 6, key.hi.x - side / 6, key.hi.y - side / 6 );
-				const ObsTabMute mute = { key, slot };
-				theTabMutes.push_back( mute );
-			}
-		}
-	}
-
-	// the facts across the key row: each of the last three as wide as its words, the map's name the rest, cut only
-	// where even that is short
-	UnicodeString values[ 4 ], words[ 4 ];
-	obsTabFacts( values );
-	const Int sep = dp( 24.0f ), lead = dp( 8.0f ), fh = s.keys.hi.y - s.keys.lo.y;
-	Int need[ 4 ], others = 0;
-	for( Int each = 0; each < 4; each++ )
-	{
-		words[ each ] = UIStyle::capitals( TheGameText->fetch( OBS_TAB_FACT_WORDS[ each ] ) );
-		need[ each ] = textWidth( words[ each ], labelFont ) + lead + textWidth( values[ each ], valueFont );
-		others += each > 0 ? need[ each ] + sep : 0;
-	}
-	Int x = s.body.lo.x;
-	for( Int each = 0; each < 4; each++ )
-	{
-		const Int width = each == 0 ? max( s.body.hi.x - s.body.lo.x - others, 1 ) : need[ each ];
-		if( each > 0 )
-			obsFill( x - sep / 2, s.keys.lo.y + dp( 12.0f ), x - sep / 2 + 1, s.keys.hi.y - dp( 12.0f ), hair );
-		const Int lw = drawText( words[ each ], labelFont, x, s.keys.lo.y, fh, UIStyle::MUTED );
-		const UnicodeString shown = each == 0 ? UIStyle::fitName( values[ 0 ], valueFont, max( width - lw - lead, 1 ) ) : values[ each ];
-		drawText( shown, valueFont, x + lw + lead, s.keys.lo.y, fh, UIStyle::INK );
-		x += width + sep;
-	}
-}
-
-//-------------------------------------------------------------------------------------------------
 /** The watcher's Tab screen over its painting (Diplomacy.cpp draws the painting and calls this with the
 	* window's rect, 1379x714 at 1080): the teams' titles, a column a team in the table (four columns of eight
 	* at most, past which the seats run on down four columns), a row a seat with his picture, colour, name,
@@ -16896,12 +16598,6 @@ void InGameUI::drawObserverTab( const IRegion2D &panel )
 		for( Int each = 0; each < n && !byTeam; each++ )
 			cells[ min( each / max( rows, 1 ), columns - 1 ) ].push_back( &seats[ each ] );
 	}
-	if( TouchUI_enabled() )
-	{
-		drawObserverTabTouch( seats, cells, columnTeam, byTeam, rows );
-		return;
-	}
-
 	const ObsRect titles = ObsHud_tabTitles(), table = ObsHud_tabTable();
 	GameFont *nameFont = font( 16 ), *labelFont = font( OBSHUD_FLOOR );
 	GameFont *teamFont = font( 17 ), *sumFont = font( 15 );
@@ -17986,15 +17682,6 @@ static Bool isIdleOfKinds( const Object *obj, const KindOfMaskType &mustBeSet, c
 	if( mustBeSet.test( KINDOF_DOZER ) )
 		return isIdleWorker( obj );
 	return InGameUI::isIdleCombatUnit( obj ) && obj->isKindOfMulti( mustBeSet, mustBeClear );
-}
-
-Int InGameUI::idleWorkerCount( void )
-{
-	Int count = 0;
-	for( Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject() )
-		if( isIdleWorker( obj ) )
-			++count;
-	return count;
 }
 
 void InGameUI::idleUnitKinds( GameMessage::Type t, KindOfMaskType *mustBeSet, KindOfMaskType *mustBeClear )

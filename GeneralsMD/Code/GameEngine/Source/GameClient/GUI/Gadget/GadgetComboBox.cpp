@@ -63,10 +63,6 @@
 #include "GameClient/GadgetPushButton.h"
 #include "GameClient/GadgetSlider.h"
 #include "GameClient/GameWindowGlobal.h"
-#include "GameClient/Display.h"
-#include "GameClient/TouchBox.h"
-#include "GameClient/TouchUI.h"
-#include "GameClient/UIStyle.h"
 
 // DEFINES ////////////////////////////////////////////////////////////////////
 
@@ -159,225 +155,6 @@ static void placeOpenList( GameWindow *window, ComboBoxData *comboData, GameWind
 		comboData->dropDownButton->winGetSize( &button.x, &button.y );
 		comboData->dropDownButton->winSetPosition( winSize.x - button.x, listHeight );
 	}
-}
-
-static void bringComboToFront(GameWindow *window);
-
-// The phone UI's combo: its list opens as a full-screen sheet (TouchBox::Sheet) of TouchUI_listRow
-// rows, instead of a dropdown under a box a finger can barely hit.  The combo window itself grows to
-// the whole screen while the sheet is up, so the window manager asks it first for every press (it is
-// the lone window): a press on a row picks it, a press anywhere else (BACK among it) is the box's own
-// release and closes the sheet.  Its field and caret hide and its draw is the sheet's frame; all of
-// it comes back as it was when the list hides.  One sheet at a time, as one combo at a time is the
-// lone window.
-static GameWindow *theSheetCombo = NULL;
-static GameWinDrawFunc theSheetComboDraw = NULL;
-static ICoord2D theSheetComboPosition;
-static ICoord2D theSheetComboSize;
-static Bool theSheetEditHidden = FALSE;
-static Bool theSheetButtonHidden = FALSE;
-static GameWinDrawFunc theSheetListDraw = NULL;		///< the list's own draw, back when the sheet closes
-static DisplayString *theSheetTitle = NULL;				///< the sheet's title: the box's own text, when it has one
-
-/// a sheet row's words stand this far in from the row's left
-static const Real SHEET_ROW_TEXT_INSET_DP = 12.0f;
-static const Int SHEET_PICKED_FILL_ALPHA = 110;
-static const Int SHEET_ROW_RULE_ALPHA = 90;
-static const Int SHEET_TEXT_SHADOW_ALPHA = 160;
-/// a long list's thumb: this wide at the rows' right edge, never shorter than the least
-static const Real SHEET_THUMB_DP = 3.0f;
-static const Real SHEET_THUMB_LEAST_DP = 24.0f;
-
-static void drawComboSheet( GameWindow *window, WinInstanceData *instData )
-{
-	// opaque to the screen's edges: a box opened from another sheet (a room seat's) hides that sheet whole
-	TheDisplay->drawFillRect( 0, 0, TheDisplay->getWidth(), TheDisplay->getHeight(), UIStyle::GROUND );
-	const TouchBox::Sheet sheet = TouchBox::sheet( FALSE );
-	// a box that carries words of its own (a room seat's, its field's label) names the sheet with them
-	const UnicodeString words = window->winGetText();
-	DisplayString *title = NULL;
-	if( theSheetTitle && !words.isEmpty() )
-	{
-		GameFont *font = TouchUI_font( TOUCH_TEXT_TITLE_DP, TRUE );
-		const UnicodeString fitted = UIStyle::fitText( UIStyle::capitals( words ), font, sheet.title.hi.x - sheet.title.lo.x );
-		if( theSheetTitle->getFont() != font )
-			theSheetTitle->setFont( font );
-		if( theSheetTitle->getText().compare( fitted ) != 0 )
-			theSheetTitle->setText( fitted );
-		title = theSheetTitle;
-	}
-	TouchBox::drawSheet( sheet, title, UIStyle::KEY_NORMAL, FALSE );
-}
-
-/* The sheet's rows, flat on the sheet: a faint rule under each, the picked one lit as a sheet's picked key is,
-	 the words a finger's width in from the row's left and on its middle.  The list's own draw put EA's glossy
-	 bar under the pick, its words 5 to 9 pixels from a border that doubled the sheet's rule under its bar. */
-static void drawComboSheetList( GameWindow *window, WinInstanceData *instData )
-{
-	ListboxData *list = (ListboxData *)window->winGetUserData();
-	if( list == NULL || list->listData == NULL )
-		return;
-	Int x, y, width, height;
-	window->winGetScreenPosition( &x, &y );
-	window->winGetSize( &width, &height );
-	IRegion2D clip;
-	clip.lo.x = x;
-	clip.lo.y = y;
-	clip.hi.x = x + width;
-	clip.hi.y = y + height;
-	const Int inset = TouchUI_dp( SHEET_ROW_TEXT_INSET_DP );
-	const Color shadow = GameMakeColor( 0, 0, 0, SHEET_TEXT_SHADOW_ALPHA );
-	Int drawY = y - list->displayPos;
-	for( Int i = 0; i < list->endPos; drawY += list->listData[ i ].height + 1, i++ )
-	{
-		const Int rowHeight = list->listData[ i ].height + 1;
-		if( drawY + rowHeight <= clip.lo.y )
-			continue;
-		if( drawY >= clip.hi.y )
-			break;
-		const Int top = max( drawY, clip.lo.y ), bottom = min( drawY + rowHeight, clip.hi.y );
-		Bool picked = !list->multiSelect && i == list->selectPos;
-		for( Int s = 0; list->multiSelect && list->selections && list->selections[ s ] >= 0 && !picked; s++ )
-			picked = list->selections[ s ] == i;
-		if( picked )
-		{
-			TheDisplay->drawFillRect( x, top, width, bottom - top, UIStyle::withAlpha( UIStyle::EDGE, SHEET_PICKED_FILL_ALPHA ) );
-			TheDisplay->drawOpenRect( x, top, width, bottom - top, 1.0f, UIStyle::EDGE_LIT );
-		}
-		else if( drawY + rowHeight - 1 < clip.hi.y )
-			TheDisplay->drawFillRect( x, drawY + rowHeight - 1, width, 1, UIStyle::withAlpha( UIStyle::FRAME, SHEET_ROW_RULE_ALPHA ) );
-		ListEntryCell *cells = list->listData[ i ].cell;
-		Int columnX = x;
-		for( Int c = 0; cells && c < list->columns; c++ )
-		{
-			const Int columnWidth = list->columns == 1 ? width : list->columnWidth[ c ];
-			IRegion2D cell;
-			cell.lo.x = columnX;
-			cell.lo.y = top;
-			cell.hi.x = min( columnX + columnWidth, clip.hi.x );
-			cell.hi.y = bottom;
-			if( cells[ c ].cellType == LISTBOX_TEXT && cells[ c ].data )
-			{
-				DisplayString *words = (DisplayString *)cells[ c ].data;
-				if( words->getFont() != window->winGetFont() )
-					words->setFont( window->winGetFont() );
-				Int textWidth, textHeight;
-				words->getSize( &textWidth, &textHeight );
-				words->setClipRegion( &cell );
-				words->draw( columnX + inset, drawY + ( rowHeight - textHeight ) / 2, cells[ c ].color, shadow );
-			}
-			else if( cells[ c ].cellType == LISTBOX_IMAGE && cells[ c ].data )
-			{
-				const Int side = min( rowHeight - 2, cells[ c ].height > 0 ? cells[ c ].height : rowHeight - 2 );
-				const Int imageTop = drawY + ( rowHeight - side ) / 2;
-				if( imageTop >= clip.lo.y && imageTop + side <= clip.hi.y )
-					TheDisplay->drawImage( (const Image *)cells[ c ].data, columnX + inset, imageTop, columnX + inset + side, imageTop + side );
-			}
-			columnX += columnWidth;
-		}
-	}
-	// a list longer than the sheet: a thin thumb at its right edge says how much there is and where the finger is
-	const Int total = list->totalHeight + 4;
-	if( total > height )
-	{
-		const Int bar = max( 2, TouchUI_dp( SHEET_THUMB_DP ) );
-		const Int thumb = max( TouchUI_dp( SHEET_THUMB_LEAST_DP ), height * height / total );
-		const Int travel = max( 1, total - height );
-		const Int thumbTop = y + ( height - thumb ) * min( max( 0, list->displayPos ), travel ) / travel;
-		TheDisplay->drawFillRect( x + width - bar, y, bar, height, UIStyle::withAlpha( UIStyle::FRAME, SHEET_ROW_RULE_ALPHA ) );
-		TheDisplay->drawFillRect( x + width - bar, thumbTop, bar, thumb, UIStyle::EDGE_LIT );
-	}
-}
-
-static void openComboSheet( GameWindow *window, GameWindow *listBox )
-{
-	ListboxData *listData = (ListboxData *)listBox->winGetUserData();
-	ComboBoxData *comboData = (ComboBoxData *)window->winGetUserData();
-	if( listData == NULL || comboData == NULL )
-		return;
-
-	theSheetCombo = window;
-	theSheetComboDraw = window->winGetDrawFunc();
-	window->winGetPosition( &theSheetComboPosition.x, &theSheetComboPosition.y );
-	window->winGetSize( &theSheetComboSize.x, &theSheetComboSize.y );
-	theSheetEditHidden = comboData->editBox && comboData->editBox->winIsHidden();
-	theSheetButtonHidden = comboData->dropDownButton && comboData->dropDownButton->winIsHidden();
-
-	bringComboToFront( window );
-	listBox->winHide( FALSE );
-	if( comboData->editBox )
-		comboData->editBox->winHide( TRUE );
-	if( comboData->dropDownButton )
-		comboData->dropDownButton->winHide( TRUE );
-	// the finger drags the rows; the bar and its arrows would only narrow them
-	if( listData->upButton )
-		listData->upButton->winHide( TRUE );
-	if( listData->downButton )
-		listData->downButton->winHide( TRUE );
-	if( listData->slider )
-		listData->slider->winHide( TRUE );
-
-	// the whole screen, wherever the combo's parent stands
-	const Int screenWidth = (Int)TheDisplay->getWidth();
-	const Int screenHeight = (Int)TheDisplay->getHeight();
-	ICoord2D parentAt = { 0, 0 };
-	if( window->winGetParent() )
-		window->winGetParent()->winGetScreenPosition( &parentAt.x, &parentAt.y );
-	window->winSetPosition( -parentAt.x, -parentAt.y );
-	window->winSetSize( screenWidth, screenHeight );
-	window->winSetDrawFunc( drawComboSheet );
-	if( theSheetTitle == NULL )
-		theSheetTitle = TheDisplayStringManager->newDisplayString();
-	theSheetListDraw = listBox->winGetDrawFunc();
-	listBox->winSetDrawFunc( drawComboSheetList );
-
-	/* the rows fill the sheet's body from its top, whole rows; a list longer than the body ends on half a row, so
-		 the cut row says more lie under it (17 teams showed None to 5 as whole rows, a list that looked complete) */
-	const TouchBox::Sheet sheet = TouchBox::sheet( FALSE );
-	const Int roomHeight = sheet.body.hi.y - sheet.body.lo.y;
-	const Int row = max( 1, listData->minRowHeight ) + 1;
-	Int height = listData->totalHeight + 4;
-	if( height > roomHeight )
-		height = max( row, ( roomHeight - 4 ) / row * row - row / 2 ) + 4;
-	listBox->winSetSize( sheet.body.hi.x - sheet.body.lo.x, height );
-	listBox->winSetPosition( sheet.body.lo.x, sheet.body.lo.y );
-
-	// the picked row in sight
-	Int picked = -1;
-	GadgetListBoxGetSelected( listBox, &picked );
-	if( picked > 0 && listData->totalHeight + 4 > height )
-		GadgetListBoxSetTopVisibleEntry( listBox, max( 0, picked - 1 ) );
-}
-
-static Bool closeComboSheet( GameWindow *window )
-{
-	if( window == NULL || window != theSheetCombo )
-		return FALSE;
-	theSheetCombo = NULL;
-	ComboBoxData *comboData = (ComboBoxData *)window->winGetUserData();
-	GameWindow *listBox = GadgetComboBoxGetListBox( window );
-	if( listBox )
-	{
-		listBox->winHide( TRUE );
-		listBox->winSetDrawFunc( theSheetListDraw );
-	}
-	theSheetListDraw = NULL;
-	if( theSheetTitle )
-	{
-		TheDisplayStringManager->freeDisplayString( theSheetTitle );
-		theSheetTitle = NULL;
-	}
-	window->winSetDrawFunc( theSheetComboDraw );
-	window->winSetPosition( theSheetComboPosition.x, theSheetComboPosition.y );
-	// GGM_RESIZED, with the list hidden, puts the list, the field and the caret back on the box
-	window->winSetSize( theSheetComboSize.x, theSheetComboSize.y );
-	if( comboData && comboData->editBox )
-		comboData->editBox->winHide( theSheetEditHidden );
-	if( comboData && comboData->dropDownButton )
-		comboData->dropDownButton->winHide( theSheetButtonHidden );
-	if( TheWindowManager && TheWindowManager->winGetLoneWindow() == window )
-		TheWindowManager->winSetLoneWindow( NULL );
-	return TRUE;
 }
 
 /// no window, or one whose user data is no ComboBoxData (a text entry standing where a box stands, as
@@ -487,10 +264,8 @@ WindowMsgHandledType GadgetComboBoxInput( GameWindow *window, UnsignedInt msg,
 				if (listBox)
 				{
 					TheWindowManager->winSetLoneWindow(window);
-					// If the Listbox isn't showing, Show it: the phone UI's sheet, or EA's dropdown
-					if(listBox->winIsHidden() && TouchUI_enabled())
-						openComboSheet( window, listBox );
-					else if(listBox->winIsHidden())
+					// If the Listbox isn't showing, Show it.
+					if(listBox->winIsHidden())
 					{
 						bringComboToFront(window);
 						listBox->winHide(FALSE);
@@ -625,10 +400,6 @@ void HideListBox(GameWindow * window)
 		return;
 	GameWindow *listBox = GadgetComboBoxGetListBox(window);
 	if (!listBox)
-		return;
-
-	// the phone UI's sheet puts the box back as it found it
-	if( closeComboSheet( window ) )
 		return;
 
 	if(!listBox->winIsHidden())
@@ -860,9 +631,6 @@ WindowMsgHandledType GadgetComboBoxSystem( GameWindow *window, UnsignedInt msg,
 					GadgetListBoxSetListLength(listBox,listData->listLength * 2);
 				//Add the entry to the Listbox
 				addedIndex = GadgetListBoxAddEntryText( listBox, *(UnicodeString*)mData1, mData2, -1, 0 );
-				// an open sheet keeps its place; the box's own list is laid out when the sheet closes
-				if( window == theSheetCombo )
-					return( (WindowMsgHandledType) addedIndex );
 
 				// Now resize the list box
 				ICoord2D winSize;
@@ -950,8 +718,6 @@ WindowMsgHandledType GadgetComboBoxSystem( GameWindow *window, UnsignedInt msg,
 		case GWM_DESTROY:
 		{
 			TheWindowManager->winSetLoneWindow(NULL); // if we are transitioning screens, close all combo boxes
-			if( theSheetCombo == window )
-				theSheetCombo = NULL;
 			if (comboData)
 			{
 				delete(comboData);
@@ -1005,10 +771,8 @@ WindowMsgHandledType GadgetComboBoxSystem( GameWindow *window, UnsignedInt msg,
 				if (listBox)
 				{
 					TheWindowManager->winSetLoneWindow(window);
-					// If the Listbox isn't showing, Show it: the phone UI's sheet, or EA's dropdown
-					if(listBox->winIsHidden() && TouchUI_enabled())
-						openComboSheet( window, listBox );
-					else if(listBox->winIsHidden())
+					// If the Listbox isn't showing, Show it.
+					if(listBox->winIsHidden())
 					{
 						bringComboToFront(window);
 						listBox->winHide(FALSE);

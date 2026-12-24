@@ -1870,8 +1870,8 @@ TEST(online_adapter_platform_on_hello_and_cards)
 	// a stats answer leaves it; the next whole card says it again or clears it
 	rig.feed( "{\"t\":\"stats\",\"id\":9,\"nick\":\"Kim\",\"wins\":5,\"losses\":2}" );
 	CHECK_EQ( (Int)OnlinePlatformOf( "Kim" ), (Int)'l' );
-	rig.feed( "{\"t\":\"player\",\"room\":\"lobby1\",\"id\":9,\"nick\":\"Kim\",\"ping\":30,\"plat\":\"a\"}" );
-	CHECK_EQ( (Int)OnlinePlatformOf( "Kim" ), (Int)'a' );
+	rig.feed( "{\"t\":\"player\",\"room\":\"lobby1\",\"id\":9,\"nick\":\"Kim\",\"ping\":30,\"plat\":\"w\"}" );
+	CHECK_EQ( (Int)OnlinePlatformOf( "Kim" ), (Int)'w' );
 	rig.feed( "{\"t\":\"player\",\"room\":\"lobby1\",\"id\":9,\"nick\":\"Kim\",\"ping\":30}" );
 	CHECK_EQ( (Int)OnlinePlatformOf( "Kim" ), 0 );
 	// a stats answer for one signed in says his platform; an older server's says nothing and leaves it
@@ -1992,7 +1992,7 @@ TEST(online_friend_rows_carry_the_platform)
 	AdapterRig rig;
 	friendsLogin( rig, true );
 	rig.feed( "{\"t\":\"friends\",\"rows\":["
-		"{\"id\":9,\"nick\":\"Rex\",\"status\":\"accepted\",\"presence\":\"lobby\",\"plat\":\"a\",\"badges\":\"a h\"},"
+		"{\"id\":9,\"nick\":\"Rex\",\"status\":\"accepted\",\"presence\":\"lobby\",\"plat\":\"m\",\"badges\":\"a h\"},"
 		"{\"id\":8,\"nick\":\"amy\",\"status\":\"accepted\",\"presence\":\"offline\",\"plat\":\"w\",\"badges\":\"a\"},"
 		"{\"id\":7,\"nick\":\"Old\",\"status\":\"accepted\",\"presence\":\"online\"},"
 		"{\"id\":6,\"nick\":\"Odd\",\"status\":\"accepted\",\"presence\":\"online\",\"plat\":\"zz\"}]}" );
@@ -2001,11 +2001,11 @@ TEST(online_friend_rows_carry_the_platform)
 	std::map<std::string, Int> platformOf;
 	for (size_t each = 0; each < f.size(); ++each)
 		platformOf[f[each].nick.str()] = f[each].platform;
-	CHECK_EQ( platformOf["Rex"], (Int)'a' );
+	CHECK_EQ( platformOf["Rex"], (Int)'m' );
 	CHECK_EQ( platformOf["amy"], 0 );
 	CHECK_EQ( platformOf["Old"], 0 );
 	CHECK_EQ( platformOf["Odd"], 0 );
-	CHECK_EQ( (Int)OnlinePlatformOf( "rex" ), (Int)'a' );		// no card, the row answers, case aside
+	CHECK_EQ( (Int)OnlinePlatformOf( "rex" ), (Int)'m' );		// no card, the row answers, case aside
 	CHECK_EQ( (Int)OnlinePlatformOf( "amy" ), 0 );
 	// his badges go onto his card, where the friends list and the card draw the ADMIN pill; offline says nothing
 	CHECK( OnlineBadgesOf( "Rex" ).admin && OnlineBadgesOf( "Rex" ).hunter );

@@ -264,7 +264,7 @@ static Int roundUpMemBound(Int i)
 /** True for a value that cannot be a pointer this allocator stored in a block header or a blob.
 	User space sits below 2^48 on every 64-bit target here, and blocks, blobs and pools are at least
 	MEM_BOUND_ALIGNMENT aligned, so one mask catches ASCII or a stray Int written over the pointer.
-	On arm64 the top byte is not part of the address: Android tags every malloc pointer there
+	On arm64 the top byte is not part of the address and an allocator may tag its pointers there
 	(0xb4000072...), so only bits 48 to 55 say anything.  Untagged, that byte is zero anyway. */
 static inline Bool isBadHeaderPointer(const void *p)
 {

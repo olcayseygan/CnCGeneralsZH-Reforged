@@ -79,7 +79,6 @@
 #include "GameClient/OnlinePlay.h"
 #include "GameClient/OnlineRoom.h"
 #include "GameClient/SoloShell.h"
-#include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
 
 #include "GameNetwork/FirewallHelper.h"
@@ -310,19 +309,18 @@ static void drawRankTrack( const IRegion2D &pane, const OnlinePlayerInfo &info, 
 }
 
 /// the last five ranked results, newest first, empty boxes for the ones not played yet
-static void drawLastFive( const IRegion2D &pane, Real top )
+static void drawLastFive( const IRegion2D &pane )
 {
-	enum { CHIP_WIDTH = 24, CHIP_TALL = 20, CHIP_PITCH = 28, CHIPS_RIGHT = 344, BESIDE_KEY_RIGHT = 228, BESIDE_KEY_TOP = 171 };
-	const Bool besideKey = !TouchUI_enabled();		// SIGN OUT ends the row there (online_layout.py HOME_SIGN_OUT)
-	if (besideKey)
-		top = BESIDE_KEY_TOP;
+	// SIGN OUT ends the row (online_layout.py HOME_SIGN_OUT)
+	enum { CHIP_WIDTH = 24, CHIP_TALL = 20, CHIP_PITCH = 28, BESIDE_KEY_RIGHT = 228, BESIDE_KEY_TOP = 171 };
+	const Real top = BESIDE_KEY_TOP;
 	OnlineHistory history;
 	OnlineGetHistory( 0, ONLINE_HISTORY_QM, history );
 	if (history.arrived)
 		s_myHistory = history;
 	const std::vector<OnlineHistoryRow> &rows = s_myHistory.rows;
 	const Int results = (Int)rows.size();
-	const Int first = ( besideKey ? BESIDE_KEY_RIGHT : CHIPS_RIGHT ) - CHIP_WIDTH - ( FORM_RESULTS - 1 ) * CHIP_PITCH;
+	const Int first = BESIDE_KEY_RIGHT - CHIP_WIDTH - ( FORM_RESULTS - 1 ) * CHIP_PITCH;
 	const Int left = homeIn( pane, 16, 0, 0, 0 ).lo.x;
 	for (Int i = 0; i < FORM_RESULTS; ++i)
 	{
@@ -342,10 +340,10 @@ static void drawLastFive( const IRegion2D &pane, Real top )
 struct MyCardPlaces
 {
 	IRegion2D portrait;
-	Int nameLeft, nameMiddle, statusMiddle, figureLeft, figureMiddle, rankTrack, lastFive;
+	Int nameLeft, nameMiddle, statusMiddle, figureLeft, figureMiddle, rankTrack;
 };
-static const MyCardPlaces CARD_PLAIN = { { { 16, 16 }, { 112, 112 } }, 128, 30, 57, 128, 94, 130, 165 };
-static const MyCardPlaces CARD_LEVELLED = { { { 16, 12 }, { 102, 98 } }, 124, 24, 49, 16, 121, 136, 163 };
+static const MyCardPlaces CARD_PLAIN = { { { 16, 16 }, { 112, 112 } }, 128, 30, 57, 128, 94, 130 };
+static const MyCardPlaces CARD_LEVELLED = { { { 16, 12 }, { 102, 98 } }, 124, 24, 49, 16, 121, 136 };
 
 /// the level in the plate on the portrait's corner, and in words over the bar to the next one
 static void drawMyLevel( const IRegion2D &pane, const OnlinePlayerInfo &info )
@@ -424,7 +422,7 @@ static void drawMyCard( GameWindow *window, WinInstanceData *instData )
 		}
 	}
 	drawRankTrack( pane, info, tier, (Real)at.rankTrack );
-	drawLastFive( pane, (Real)at.lastFive );
+	drawLastFive( pane );
 }
 
 static void lookAt( Int profile, const AsciiString &nick )
@@ -475,9 +473,8 @@ static void drawParty( GameWindow *window, WinInstanceData *instData )
 		party.push_back( alone );
 	}
 	const Int members = (Int)party.size();
-	const Bool leaveBox = TouchUI_enabled() && members >= 2;		// the head's key is too low for a finger: a box after the seats
-	const Real right = homeUnits( pane.hi.x - pane.lo.x ) - 16;		// 344, less on a phone
-	const Real pitch = ( right - 16 + SEAT_GAP ) / ( ONLINE_TEAM_SEATS + ( leaveBox ? 1 : 0 ) ), side = pitch - SEAT_GAP;
+	const Real right = homeUnits( pane.hi.x - pane.lo.x ) - 16;		// 344
+	const Real pitch = ( right - 16 + SEAT_GAP ) / ONLINE_TEAM_SEATS, side = pitch - SEAT_GAP;
 
 	const IRegion2D head = homeIn( pane, 16, 9, right, 35 );
 	const Int middle = ( head.lo.y + head.hi.y ) / 2;
@@ -485,19 +482,11 @@ static void drawParty( GameWindow *window, WinInstanceData *instData )
 	UnicodeString count;
 	count.format( u"%d / %d", members, (Int)ONLINE_TEAM_SEATS );
 	homeWords( count, homeFont( UIStyle::MENU_TEXT_HINT ), head.lo.x + width + homePx( 10.0f ), middle, UIStyle::INK );
-	if (members >= 2 && !leaveBox)
+	if (members >= 2)
 		homeKey( window, homeIn( pane, right - 84, 9, right, 35 ), TheGameText->fetch( "GUI:OnlineHubLeaveParty" ), pressLeaveParty );
 
 	GameFont *hint = homeFont( UIStyle::MENU_TEXT_HINT );
 	const Int nameMiddle = homeIn( pane, 0, SEAT_TOP + side + NAME_BELOW, 0, 0 ).lo.y, room = homePx( pitch - 4.0f );
-	if (leaveBox)
-	{
-		const IRegion2D at = homeIn( pane, right - side, SEAT_TOP, right, SEAT_TOP + side );
-		drawSeatBox( at, homeHovered( window, at ) );
-		homeMark( at, HOME_MARK_NO, UIStyle::MUTED );
-		homeWords( TheGameText->fetch( "GUI:OnlineHubLeaveParty" ), hint, ( at.lo.x + at.hi.x ) / 2, nameMiddle, UIStyle::MUTED, HOME_CENTRE, room );
-		homeCell( window, at, pressLeaveParty );
-	}
 	for (Int seat = 0; seat < (Int)ONLINE_TEAM_SEATS; ++seat)
 	{
 		const Real left = 16 + seat * pitch;
@@ -650,7 +639,7 @@ enum { FRIEND_NAME_GAP = 10 };
 /// a request's tick and cross at the right of its row; where the first begins
 static Int drawAnswerKeys( GameWindow *window, const IRegion2D &at, HomePress accept, HomePress refuse, Int index )
 {
-	const Real square = TouchUI_enabled() ? 52.0f : 30.0f, tall = TouchUI_enabled() ? 52.0f : 26.0f;
+	const Real square = 30.0f, tall = 26.0f;
 	const Real width = homeUnits( at.hi.x - at.lo.x ), top = ( homeUnits( at.hi.y - at.lo.y ) - tall ) / 2;
 	const IRegion2D yes = homeIn( at, width - 2 * square - 4, top, width - square - 4, top + tall );
 	const IRegion2D no = homeIn( at, width - square, top, width, top + tall );
@@ -664,8 +653,8 @@ static Int drawAnswerKeys( GameWindow *window, const IRegion2D &at, HomePress ac
 /// a clan that asked him in, as a friend's request stands
 static void drawClanRequest( GameWindow *window, const IRegion2D &at, const OnlineClanInvitation &asked )
 {
-	const Real face = TouchUI_enabled() ? 44.0f : 28.0f, height = homeUnits( at.hi.y - at.lo.y );
-	const Real wide = TouchUI_enabled() ? 88.0f : 56.0f;
+	const Real face = 28.0f, height = homeUnits( at.hi.y - at.lo.y );
+	const Real wide = 56.0f;
 	const Int middle = ( at.lo.y + at.hi.y ) / 2, gap = homePx( 8.0f );
 	if (homeHovered( window, at ))
 		homeFill( at, GameMakeColor( 255, 255, 255, 16 ) );
@@ -681,8 +670,7 @@ static void drawClanRequest( GameWindow *window, const IRegion2D &at, const Onli
 static void drawFriend( GameWindow *window, const IRegion2D &at, const OnlineFriend &row )
 {
 	enum { LOCK = 14, INVITE_REST_MS = 30000 };		// the server takes one invite a friend in that long
-	const Bool touch = TouchUI_enabled();
-	const Real face = touch ? 44.0f : 28.0f, tall = touch ? 52.0f : 26.0f, wide = touch ? 100.0f : 84.0f;
+	const Real face = 28.0f, tall = 26.0f, wide = 84.0f;
 	const Real width = homeUnits( at.hi.x - at.lo.x ), height = homeUnits( at.hi.y - at.lo.y ), top = ( height - tall ) / 2;
 	const Int middle = ( at.lo.y + at.hi.y ) / 2, gap = homePx( 8.0f );
 	if (homeHovered( window, at ))
@@ -761,20 +749,19 @@ static void drawFriendsHead( GameWindow *window, const IRegion2D &at, const Home
 
 static Real friendLineHeight( const HomeFriendLine &line )
 {
-	const Bool touch = TouchUI_enabled();
 	if (line.count == 0)
-		return touch ? 62.0f : 34.0f;
-	return touch && line.group == HOME_OFFLINE ? 52.0f : 26.0f;		// a head that is pressed takes a finger
+		return 34.0f;
+	return 26.0f;
 }
 
-/// the pane as tall as its lines, up to its window, then the wheel or a finger moves them
+/// the pane as tall as its lines, up to its window, then the wheel moves them
 static void drawFriends( GameWindow *window, WinInstanceData *instData )
 {
 	enum { SIDE = 16, HEAD_TALL = 40, LIST_TOP = 43, FOOT = 12, LIST_GAP = 27, LEAST_GAP = 6, SENTENCE_TOP = 46, SENTENCE_LINE = 26,
 		SENTENCE_GAP = 14, SENTENCE_LINES = 4 };
 	const IRegion2D whole = homePaneBegin( window );
 	const Real right = homeUnits( whole.hi.x - whole.lo.x ) - SIDE, tallest = homeUnits( whole.hi.y - whole.lo.y );
-	const Real keyTall = s_cutOff ? 0.0f : TouchUI_enabled() ? 62.0f : 34.0f;
+	const Real keyTall = s_cutOff ? 0.0f : 34.0f;
 
 	std::vector<OnlineFriend> rows;
 	std::vector<HomeFriendLine> lines;
@@ -911,7 +898,7 @@ static Bool unitPanelOpen( void )
 }
 
 /// the panel's parts on the screen: the armies' tabs, the field and Done over the cameos.  As tall as the units of
-/// its longest army need, from the stage's foot up; a phone's fills the page
+/// its longest army need, from the stage's foot up
 struct UnitPanel
 {
 	IRegion2D box, tabs[ UNIT_SIDES ], field, done, words;
@@ -922,24 +909,23 @@ enum { PANEL_SIDE = 16, CAMEO_WIDTH = 89, CAMEO_HEIGHT = 71, CAMEO_GAP = 8 };
 
 static UnitPanel unitPanel( void )
 {
-	enum { TAB_WIDTH = 160, GAP = 8, DONE_WIDTH = 140, WORDS = 32, ONE_ROW = 940, TOUCH_COLUMNS = 8 };
+	enum { TAB_WIDTH = 160, GAP = 8, DONE_WIDTH = 140, WORDS = 32, ONE_ROW = 940 };
 	const IRegion2D whole = homeWindowBox( s_panelUnit );
-	const Bool touch = TouchUI_enabled();
-	const Real width = homeUnits( whole.hi.x - whole.lo.x ), right = width - PANEL_SIDE, key = touch ? 70.0f : 40.0f;
+	const Real width = homeUnits( whole.hi.x - whole.lo.x ), right = width - PANEL_SIDE, key = 40.0f;
 	const Bool twoRows = width < ONE_ROW;
 	const Real tab = twoRows ? ( right - PANEL_SIDE - ( UNIT_SIDES - 1 ) * GAP ) / UNIT_SIDES : (Real)TAB_WIDTH;
 
 	UnitPanel panel;
 	const Real run = right - PANEL_SIDE + CAMEO_GAP;
-	panel.columns = touch ? (Int)TOUCH_COLUMNS : (Int)( run / ( CAMEO_WIDTH + CAMEO_GAP ) );
-	panel.cameoWidth = touch ? run / TOUCH_COLUMNS - CAMEO_GAP : (Real)CAMEO_WIDTH;
-	panel.cameoHeight = panel.cameoWidth * CAMEO_HEIGHT / CAMEO_WIDTH;
+	panel.columns = (Int)( run / ( CAMEO_WIDTH + CAMEO_GAP ) );
+	panel.cameoWidth = (Real)CAMEO_WIDTH;
+	panel.cameoHeight = (Real)CAMEO_HEIGHT;
 	size_t most = 0;
 	for (Int side = 0; side < UNIT_SIDES; ++side)
 		most = max( most, s_panelUnits[ side ].size() );
 	const Int rows = ( (Int)most + panel.columns - 1 ) / panel.columns;
 	const Real tall = 2 * PANEL_SIDE + key + ( twoRows ? key + GAP : 0.0f ) + WORDS + rows * ( panel.cameoHeight + CAMEO_GAP ) - CAMEO_GAP;
-	panel.box = touch ? whole : homeIn( whole, 0, homeUnits( whole.hi.y - whole.lo.y ) - tall, width, homeUnits( whole.hi.y - whole.lo.y ) );
+	panel.box = homeIn( whole, 0, homeUnits( whole.hi.y - whole.lo.y ) - tall, width, homeUnits( whole.hi.y - whole.lo.y ) );
 
 	for (Int side = 0; side < UNIT_SIDES; ++side)
 	{
@@ -1106,24 +1092,6 @@ static UnicodeString unitTitle( void )
 	return s_unitName.isEmpty() ? unitTemplate( s_unit )->getDisplayName() : s_unitName;
 }
 
-/// a phone shows no stage: the unit is a card, and all of it opens the panel
-static void drawUnitCard( GameWindow *window, const IRegion2D &pane )
-{
-	homeBox( pane );
-	homePortrait( unitTemplate( s_unit )->getButtonImage(), homeIn( pane, 16, 18, 16 + CAMEO_WIDTH, 18 + CAMEO_HEIGHT ) );
-	const IRegion2D text = homeIn( pane, 121, 31, 318, 77 );
-	const Int room = text.hi.x - text.lo.x;
-	homeWords( unitTitle(), homeFont( UIStyle::MENU_TEXT_ROW_FIGURE, TRUE ), text.lo.x, text.lo.y, UIStyle::INK, HOME_LEFT, room,
-		!s_unitName.isEmpty() );
-	GameFont *hint = homeFont( UIStyle::MENU_TEXT_HINT );
-	homeWords( unitLine(), hint, text.lo.x, ( text.lo.y + text.hi.y ) / 2, UIStyle::MUTED, HOME_LEFT, room );
-	homeWords( s_unitRecord.games > 0 ? builtLost( s_unitRecord.built, s_unitRecord.lost ) : TheGameText->fetch( "GUI:OnlineHubPickUnit" ), hint,
-		text.lo.x, text.hi.y, UIStyle::INK, HOME_LEFT, room );
-	homeMark( homeIn( pane, 326, 0, 344, 107 ), HOME_MARK_CLOSED, UIStyle::MUTED );
-	if (!s_cutOff)
-		homeCell( window, pane, openUnitPanel );
-}
-
 /// how the last match went: the result and what it moved, against whom and where, and what the unit did in it
 static void drawLastMatch( const IRegion2D &pane, Real left, Real right, Real headAt, Real resultAt )
 {
@@ -1158,11 +1126,6 @@ static void drawUnit( GameWindow *window, WinInstanceData *instData )
 	const IRegion2D pane = homePaneBegin( window );
 	if (s_unit.isEmpty())
 		return;
-	if (TouchUI_enabled())
-	{
-		drawUnitCard( window, pane );
-		return;
-	}
 	const Bool narrow = homeNarrow();
 	const Middles &at = narrow ? UNDER_NAME : BESIDE_NAME;
 	const Real most = homeUnits( pane.hi.x - pane.lo.x ) - LEFT;
@@ -1239,7 +1202,7 @@ static void updateUnit( void )
 			s_lastMatchAt = (UnsignedInt)time( NULL ) - s_lastMatch.age;
 		}
 	}
-	if (TouchUI_enabled() || s_unit.isEmpty() || ( unitPanelOpen() && Clock_Milliseconds() - s_pointedAt < REST_MS ))
+	if (s_unit.isEmpty() ||( unitPanelOpen() && Clock_Milliseconds() - s_pointedAt < REST_MS ))
 		return;
 	const AsciiString unit = !unitPanelOpen() ? s_unit : s_pointedUnit.isNotEmpty() ? s_pointedUnit : s_newUnit;
 	if (unit != s_stageUnit && !showOnStage( unit ))
@@ -1655,7 +1618,7 @@ static void leaveForMainMenu( Int replays )
 	if (replays)
 	{
 		soloShowReplays();
-		nextScreen = TouchUI_enabled() ? "Menus/ReplayMenu.wnd" : "Menus/SaveLoad.wnd";
+		nextScreen = "Menus/SaveLoad.wnd";
 	}
 	TheShell->pop();
 }
@@ -1725,7 +1688,7 @@ void WOLWelcomeMenuInit( WindowLayout *layout, void *userData )
 		buttonBack->winHide( OnlineIsEnabled() );		// the head's power menu; Escape still presses it
 	}
 	GameWindow *buttonSignOut = hubWindow( "ButtonSignOut", &buttonSignOutID );
-	if (OnlineIsEnabled() && !TouchUI_enabled())		// a phone's card is too short for it: the head's menu has it there
+	if (OnlineIsEnabled())
 	{
 		homeButton( buttonSignOut, FALSE, UIStyle::MENU_TEXT_LABEL );
 		GadgetButtonSetText( buttonSignOut, UIStyle::capitals( buttonSignOut->winGetText() ) );
@@ -1736,10 +1699,7 @@ void WOLWelcomeMenuInit( WindowLayout *layout, void *userData )
 	page.tab = UIStyle::ONLINE_TAB_HOME;
 	page.leave = hubLeave;
 	page.busy = ownAnswerAwaited;
-	if (TouchUI_enabled())
-		page.chatAt( 60, 916, 1200, 1028 );
-	else
-		page.chatAt( 440, 980, 1440, 1028 );
+	page.chatAt( 440, 980, 1440, 1028 );
 	onlinePlayAttach( page );
 	s_myInfo = OnlinePlayerInfo();		// another account may have signed in
 	s_myHistory = OnlineHistory();

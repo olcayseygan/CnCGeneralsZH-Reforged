@@ -127,8 +127,8 @@ def button(name, template, rect, label, tooltip=None):
 
 
 def entry(name, rect):
-    """A text field cloned from the LAN lobby's chat line."""
-    return dict(name=name, template="TextEntryChat", donor="LanLobbyMenuTouch", rect=rect, puts={"STATUS": "ENABLED"},
+    """A text field cloned from Host Game's room name."""
+    return dict(name=name, template="TextEntryGameName", donor="PopupHostGame", rect=rect, puts={"STATUS": "ENABLED"},
                 drops=("TEXT", "TOOLTIPTEXT"), align=False, beside=False)
 
 
@@ -265,7 +265,7 @@ SCREENS = {
         above=[("ButtonSignOut", "ButtonMyInfo")],
         place={"ButtonBack": HOME_MAIN_MENU, "ButtonMyInfo": HOME_MY_CARD},
         aligned=[],
-        # the code shows the desktop's; a phone signs out from the head's menu
+        # the code shows them
         hide=["EntryUnitName", "ButtonSignOut"]),
 
     "WOLCustomLobby": dict(
@@ -591,177 +591,8 @@ def build(layout, menu, kit):
 
 
 # ---------------------------------------------------------------------------
-# the touch forms
+# selfcheck
 # ---------------------------------------------------------------------------
-# The phone's masters (the wrapper's docs/plans/ANDROID-TOUCH-MENUS.md): <Menu>Touch.wnd beside each master,
-# loaded in its place while TheGlobalData->m_touchControls is on (TouchUI_layoutName). Each is the desktop
-# master with what a finger presses re-sized, so every name, box and code-drawn part stays where the code
-# looks for it; still the board at 1920x1080, fitted at one scale, where a dp is 1080 / 460.8 = 2.34 units.
-# The foot's keys: 48 dp high, the screen's main key 64 dp by 200 dp at the right, 8 dp apart, their feet on
-# the desktop's 1028; content ends 8 dp over them (896). Fields and the
-# keys inside a page are 48 dp high. The tabs are sized by the code (UIStyle::onlinePageInit) and hit at
-# 48 dp by the window system, and lists get their 56 dp rows and drag there too.
-DP = 1080.0 / 460.8
-TARGET = int(round(48 * DP))                           # 112
-PRIMARY_H, PRIMARY_W = int(round(64 * DP)), 470        # 150 high, 200 dp (469) wide
-GAP = 20                                               # 8 dp on the board's 4 px grid
-T_FOOT = ROW_TOP + ROW_HEIGHT                          # 1028, the desktop key row's foot
-T_KEY_TOP, T_PRIMARY_TOP = T_FOOT - TARGET, T_FOOT - PRIMARY_H      # 916, 878
-T_BOTTOM = T_KEY_TOP - GAP                             # 896
-# the code's PLAY on a phone, 1220,880 to 1860,1028 (OnlinePlay.cpp): what stands left of it ends 16 before
-T_PLAY_LEFT, T_PLAY_TOP, T_PLAY_GAP = 1220, 880, 16
-
-
-def tkey(kind, index=0):
-    """A key on the touch foot: "left" from 60, "primary" the main key at the right, "play" leftward from
-    the code's PLAY."""
-    if kind == "primary":
-        return (INSET_RIGHT - PRIMARY_W, T_PRIMARY_TOP, PRIMARY_W, PRIMARY_H)
-    if kind == "left":
-        return (INSET + index * (KEY + GAP), T_KEY_TOP, KEY, TARGET)
-    right = T_PLAY_LEFT - T_PLAY_GAP - index * (KEY + GAP)
-    return (right - KEY, T_KEY_TOP, KEY, TARGET)
-
-
-def tbox_key(box, index, width=300):
-    """A popup's key at 48 dp: index 0 the rightmost, 32 in from the side and 20 over the foot."""
-    left, top, box_width, height = box
-    right = left + box_width - 32 - index * (width + 16)
-    return (right - width, top + height - 20 - TARGET, width, TARGET)
-
-
-# The login: BACK at the content's top left, the sign-in column 680 to 1860 from 130, the code's server column beside
-# it. The game moves every shown window onto the full-screen sheet over the safe area when the screen opens
-# (WOLLoginMenu.cpp placeLoginSheet, the owner's rule that an opened panel fills the safe area), so these rects only
-# keep the names and sizes the selfcheck holds.
-T_LOGIN_SIGN_X, T_LOGIN_SIGN_W = 680, INSET_RIGHT - 680
-T_LOGIN_FIELDS = 130 + 36
-T_LOGIN_BACK = (INSET, 130, KEY, TARGET)
-# the home without its live stage: my card 576 wide, OnlineHome.cpp's HOME_TOUCH_SCALE of the desktop's 360, over
-# the party and a card for the unit no stage shows; the friends in the middle, their rows a finger tall; the right
-# column 640 of 400; MAIN MENU, the chat line and PLAY on the foot. What opens takes the whole body, over the glow of
-# the cards' lit edges too
-T_HOME_MY_CARD = (INSET, 130, 576, 307)
-T_HOME_PARTY = (INSET, 449, 576, 262)
-T_HOME_UNIT = (INSET, 723, 576, 173)
-T_HOME_PANEL = (INSET - 8, 122, INSET_RIGHT - INSET + 16, 914)
-T_HOME_FRIENDS = (656, 130, 544, 766)
-T_HOME_CARDS = (T_PLAY_LEFT, 130, INSET_RIGHT - T_PLAY_LEFT, 738)
-# the kinds of custom game over the foot's keys and the rooms over PLAY; today's game has no place on a phone, and
-# the picked room covers the rooms (WOLLobbyMenu.cpp)
-T_ROOMS_KINDS = (INSET, 130, 1100 - INSET, T_BOTTOM - 130)
-T_ROOMS_OPEN = (ROOMS_LEFT, 130, INSET_RIGHT - ROOMS_LEFT, T_PLAY_TOP - 12 - 130)
-# Host Game and Join Game are full-screen sheets on a phone (TouchBox::sheetOn, the owner's 2026-12-04 decision):
-# the box takes the safe area, at 1920x1080 with its 36 dp sides 84 to 1836; BACK and the title in the 64 dp bar,
-# the body 24 dp in from 140 and from 169 under the bar, the main key 64 by 200 dp at the key row's right, 16 dp
-# over the foot. In the body, from its top in dp: the question's line (0 to 28, drawn), each field 48 dp under its
-# label (label middle 16 over the field): Host's name at 64, password at 152, the armies' box at 216 with its line
-# at 280; Join's password at 64. Fields are at most 560 dp wide. BACK is Cancel, so ButtonCancel is hidden.
-# PopupHostGame.cpp and PopupJoinGame.cpp lay the same out on any screen (LobbySheetRow, TouchBox::sheetKey).
-def dp(value):
-    """A length in dp at 1080 as the game rounds it (TouchUI_dp: half up)."""
-    return int(value * DP + 0.5)
-
-
-T_SHEET_INSET = dp(36)                                              # 84
-T_SHEET = (T_SHEET_INSET, 0, 1920 - 2 * T_SHEET_INSET, 1080)
-T_SHEET_BODY_X, T_SHEET_BODY_Y = T_SHEET_INSET + dp(24), dp(64) + dp(8)      # 140, 169
-T_SHEET_KEY = (1920 - T_SHEET_INSET - dp(8) - dp(200), 1080 - dp(16) - dp(64), dp(200), dp(64))  # 1348, 892
-
-
-def sheet_row(top_dp, height_dp=48, widest_dp=560):
-    body_w = 1920 - 2 * T_SHEET_BODY_X
-    return (T_SHEET_BODY_X, T_SHEET_BODY_Y + dp(top_dp), min(body_w, dp(widest_dp)), dp(height_dp))
-
-
-def sheet_label(top_dp):
-    """a field's label row (hidden: the code draws the label), 14 dp over the field"""
-    return sheet_row(top_dp - 30, 14)
-
-# Per screen: place (rects), keys (the foot's: name -> tkey args), adds (touch-only gadgets), labels (a kept
-# gadget's touch label: name -> string key), hide, small (gadgets the code sizes, or a value in a code-drawn
-# row, allowed under 48 dp), foot (FALSE for a popup with no foot row)
-TOUCH = {
-    "GameSpyLoginProfile": dict(
-        place={"PanelSignIn": (T_LOGIN_SIGN_X, 130, T_LOGIN_SIGN_W, 700),
-               "ComboBoxEmail": (T_LOGIN_SIGN_X, T_LOGIN_FIELDS + 58, T_LOGIN_SIGN_W, TARGET),
-               "TextEntryPassword": (T_LOGIN_SIGN_X, T_LOGIN_FIELDS + 228, T_LOGIN_SIGN_W, TARGET),
-               # the whole row takes the tap, its words included
-               "CheckBoxRememberInfo": (T_LOGIN_SIGN_X, T_LOGIN_FIELDS + 356, T_LOGIN_SIGN_W, TARGET),
-               "StaticTextStatus": (T_LOGIN_SIGN_X, T_LOGIN_FIELDS + 484, T_LOGIN_SIGN_W, 34),
-               "ButtonBack": T_LOGIN_BACK,
-               # create an account and the forgotten password are the sign-in's second keys, at the left
-               "ButtonCreateAccount": (INSET, T_KEY_TOP, 420, TARGET),
-               "ButtonTOS": (INSET + 420 + GAP, T_KEY_TOP, 420, TARGET)},
-        labels={"ButtonBack": "GUI:Back"},
-        keys={"ButtonLogin": ("primary",)},
-        secondary=["ButtonCreateAccount", "ButtonTOS"]),
-
-    "WOLWelcomeMenu": dict(
-        place={"ButtonMyInfo": T_HOME_MY_CARD, "CardFriends": T_HOME_FRIENDS, "CardParty": T_HOME_PARTY,
-               "CardRight": T_HOME_CARDS,
-               "CardUnit": T_HOME_UNIT, "PanelUnit": T_HOME_PANEL},
-        keys={"ButtonBack": ("left",)}),
-
-    "WOLCustomLobby": dict(
-        place={"PaneKinds": T_ROOMS_KINDS, "PaneRooms": T_ROOMS_OPEN},
-        keys={"ButtonBack": ("left",), "ButtonHost": ("play", 0)},
-        hide=["PaneCard"]),
-
-    "WOLLadderScreen": dict(
-        # the side column from PLAY's left; the platform's key moves with the search line (WOLLadderScreen.cpp layoutSkins)
-        place={"ButtonAction": (T_PLAY_LEFT + 24, T_PLAY_TOP - 28 - TARGET, 592, TARGET),
-               "ButtonJump": (T_PLAY_LEFT + 24, LADDER_JUMP[1], 592, LADDER_JUMP[3])},
-        keys={"ButtonBack": ("left",), "ButtonPrev": ("play", 1), "ButtonNext": ("play", 0),
-              "ButtonSave": ("play", 0)},
-        # Jump to my page stands in a 48 high row of the code's Your place box; the window system hits it at 48 dp
-        small=["ButtonJump"]),
-
-    "PopupPlayerInfo": dict(
-        place={"ButtonClose": tbox_key(CARD, 0),
-               "ButtonCommunicator": (tbox_key(CARD, 0)[0] - CARD_KEY_GAP - 380, tbox_key(CARD, 0)[1], 380, TARGET)},
-        keys={}, foot=False,
-        # the card's two tabs are sized to their words by PopupPlayerInfo.cpp
-        small=["TabQuickMatch", "TabAI"]),
-
-    "PopupHostGame": dict(
-        place={"ParentHostPopUp": T_SHEET,
-               "StaticTextGameName": sheet_label(64), "TextEntryGameName": sheet_row(64),
-               "StaticTextPassword": sheet_label(152), "TextEntryGamePassword": sheet_row(152),
-               "CheckBoxLimitArmies": sheet_row(216), "CheckBoxUseStats": sheet_row(216),
-               "ButtonCancel": T_SHEET_KEY, "ButtonCreateGame": T_SHEET_KEY},
-        hide=["ButtonCancel"], keys={}, foot=False),
-
-    "PopupJoinGame": dict(
-        place={"ParentJoinPopUp": T_SHEET,
-               "StaticTextGameName": sheet_row(0, 28), "StaticTextGameLabel": sheet_label(64),
-               "StaticTextPassword": sheet_label(64), "TextEntryGamePassword": sheet_row(64),
-               "ButtonCancel": T_SHEET_KEY, "ButtonJoin": T_SHEET_KEY},
-        hide=["ButtonCancel"], keys={}, foot=False),
-}
-# what a finger presses: every shown one at least 48 dp both ways
-PRESSED = ("PUSHBUTTON", "CHECKBOX", "RADIOBUTTON", "ENTRYFIELD", "COMBOBOX")
-
-
-def touch_build(layout, menu):
-    """The touch form of a desktop master already built: its windows re-sized for a finger."""
-    spec, desk = TOUCH[menu], SCREENS[menu]
-    home = room.need(layout, desk["home"]) if desk["home"] else layout.root
-    add_gadgets(layout, menu, home, spec.get("adds", []))
-    for name, rect in spec["place"].items():
-        room.need(layout, name).place(*rect)
-    for name, label in sorted(spec.get("labels", {}).items()):
-        room.need(layout, name).put_prop("TEXT", '"%s"' % label)
-    for name, where in spec["keys"].items():
-        room.need(layout, name).place(*tkey(*where))
-    for name in spec.get("hide", []):
-        hide(room.need(layout, name))
-    return layout
-
-
-def touch_name(menu):
-    return menu + "Touch"
-
 
 def panel_edges(menu, layout):
     if SCREENS[menu]["panel"] is None:
@@ -769,65 +600,6 @@ def panel_edges(menu, layout):
     left, top, width, height = FRAME
     return (left, top, left + width, top + height)
 
-
-def touch_selfcheck(menu, desktop_text, known):
-    """The touch master: every name the desktop master has, what touch_build writes, at 1920x1080, nothing
-    overlapping or out of the panel, each pressed gadget 48 dp both ways, the foot's keys on their rows."""
-    spec, problems = TOUCH[menu], []
-    path = os.path.join(MENUS, touch_name(menu) + ".wnd")
-    if not os.path.exists(path):
-        return ["%s.wnd is not tracked" % touch_name(menu)]
-    with open(path, "rb") as fp:
-        tracked = fp.read().decode("latin-1")
-    lf = tracked.replace("\r\n", "\n")
-    layout = wndlayout.parse(tracked)
-    desktop = wndlayout.parse(desktop_text)
-    for node in desktop.root.walk():
-        name = room.short(node)
-        if name and layout.find(name) is None:
-            problems.append("has no %s" % name)
-    for add in spec.get("adds", []):
-        if layout.find(add["name"]) is None:
-            problems.append("has no %s" % add["name"])
-    stale = [room.short(node) or "(unnamed)" for node in layout.root.walk() if tuple(node.rect[4:]) != WIDE]
-    if stale:
-        problems.append("%d windows not authored at 1920x1080, %s first" % (len(stale), stale[0]))
-    try:
-        if touch_build(wndlayout.parse(desktop_text), menu).text().replace("\r\n", "\n") != lf:
-            problems.append("is not what online_layout.py writes from %s.wnd; regenerate it" % menu)
-    except (KeyError, ValueError) as error:
-        problems.append("no longer builds: %s" % error)
-    gadgets = list(visible_gadgets(layout.root))
-    problems.extend(overlaps(gadgets))
-    left, top, right, bottom = panel_edges(menu, layout)
-    small = set(spec.get("small", [])) | set(name for name, _label, _width in TABS)
-    for node in gadgets:
-        l, t, r, b = node.rect[:4]
-        name = room.short(node) or "(unnamed)"
-        if l < left or t < top or r > right or b > bottom:
-            problems.append("%s runs out of the panel" % name)
-        kind = node.prop("WINDOWTYPE").split("=", 1)[1].strip().rstrip(";").strip()
-        if kind in PRESSED and name not in small and (r - l < TARGET or b - t < TARGET):
-            problems.append("%s is %dx%d, under 48 dp" % (name, r - l, b - t))
-    for name, where in spec["keys"].items():
-        l, t, r, b = room.need(layout, name).rect[:4]
-        if (l, t, r - l, b - t) != tkey(*where):
-            problems.append("%s is not on the touch foot" % name)
-    for name in spec.get("secondary", []):
-        l, t, r, b = room.need(layout, name).rect[:4]
-        if t != T_KEY_TOP or b != T_FOOT:
-            problems.append("%s is not on the touch foot" % name)
-    for add in spec.get("adds", []):
-        for key, statement in add["puts"].items():
-            label = statement.strip('"')
-            if key in ("TEXT", "TOOLTIPTEXT") and label.split(":")[1].startswith(("Online", "QM")) and label not in known:
-                problems.append("%s is not in Patch.str" % label)
-    return problems
-
-
-# ---------------------------------------------------------------------------
-# selfcheck
-# ---------------------------------------------------------------------------
 
 def new_names(spec):
     names = [name for name, _how in spec["names"] if name not in spec.get("drop", [])]
@@ -914,22 +686,13 @@ def selfcheck():
         for key in labels(spec):
             if key.split(":")[1].startswith(("Online", "QM")) and key not in known:
                 problems.append("%s.wnd: %s is not in Patch.str" % (menu, key))
-        if menu in TOUCH:
-            problems.extend("%s.wnd: %s" % (touch_name(menu), problem) for problem in touch_selfcheck(menu, tracked, known))
 
     for problem in problems:
         print("online: %s" % problem)
     if problems:
         return 1
-    print("online: %d layouts on frame A's board, %d touch forms" % (len(SCREENS), len(TOUCH)))
+    print("online: %d layouts on frame A's board" % len(SCREENS))
     return 0
-
-
-def save_touch(layout_path, menu, target):
-    """The touch form written beside the master, built from the master as it stands on disk."""
-    out = os.path.join(target, touch_name(menu) + ".wnd")
-    wndlayout.save(touch_build(wndlayout.load(layout_path), menu), out)
-    return out
 
 
 def key_row(layout, spec):
@@ -957,8 +720,6 @@ def main(argv):
             path = os.path.join(MENUS, menu + ".wnd")
             wndlayout.save(build(wndlayout.load(path), menu, kit), path)
             print("%s rebuilt" % path)
-            if menu in TOUCH:
-                print("%s rebuilt" % save_touch(path, menu, MENUS))
         return 0
     if len(argv) != 3:
         print(__doc__)
@@ -970,8 +731,6 @@ def main(argv):
         out = os.path.join(target, menu + ".wnd")
         wndlayout.save(layout, out)
         print("%s: %d windows" % (out, sum(1 for _ in layout.root.walk())))
-        if menu in TOUCH:
-            print("%s written" % save_touch(out, menu, target))
     return 0
 
 

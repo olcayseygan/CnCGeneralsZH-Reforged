@@ -24,7 +24,6 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
 #include "GameClient/UIStyle.h"
-#include "GameClient/TouchUI.h"
 #include "Common/GlobalData.h"
 #include "Common/NameKeyGenerator.h"
 #include "Common/PlayerTemplate.h"
@@ -863,8 +862,8 @@ void coverImage( const Image *image, Int x, Int y, Int width, Int height, const 
 		TheDisplay->setClipRegion( &box );
 		TheDisplay->drawImage( image, left, top, left + drawnWidth, top + drawnHeight );
 	}
-	// off again whatever was asked: a clip left on outlives the window that drew it, and the touch HUD,
-	// drawn outside every window, then lost its keys to the Tab screen's last portrait box
+	// off again whatever was asked: a clip left on outlives the window that drew it, and cuts whatever is
+	// drawn outside every window after it
 	TheDisplay->enableClipping( FALSE );
 }
 
@@ -1080,7 +1079,6 @@ static const Image *platformImage( char platform )
 		case 'w': return TheMappedImageCollection->findImageByName( "ReforgedPlatformWindows" );
 		case 'l': return TheMappedImageCollection->findImageByName( "ReforgedPlatformLinux" );
 		case 'm': return TheMappedImageCollection->findImageByName( "ReforgedPlatformMac" );
-		case 'a': return TheMappedImageCollection->findImageByName( "ReforgedPlatformAndroid" );
 	}
 	return NULL;
 }
@@ -1386,9 +1384,6 @@ static Int menuPx( Real at1080 )
 Int menuTextPixels( Int px1080, Int screenWidth, Int screenHeight )
 {
 	const Int pixels = REAL_TO_INT( px1080 * boardFit( screenWidth, screenHeight ).scale + 0.5f );
-	// the phone's menus: the 13 dp floor of that screen in place of the desktop's
-	if( TouchUI_enabled() )
-		return max( pixels, TouchUI_dpOn( TOUCH_TEXT_SMALL_DP, screenWidth, screenHeight ) );
 	return max( pixels, MENU_TEXT_FLOOR );
 }
 
@@ -1404,14 +1399,10 @@ GameFont *menuFont( Int px1080, Bool bold )
 	return TheFontLibrary->getFont( AsciiString( "Arial" ), menuFontPoints( em ), bold );
 }
 
-/// a key's or a tab's words, bold: on the phone at least the 16 dp body size, not the 13 dp floor
+/// a key's or a tab's words, bold
 static GameFont *keyFont( Int px1080 )
 {
-	if( !TouchUI_enabled() )
-		return menuFont( px1080, TRUE );
-	const Int screenWidth = TheDisplay->getWidth(), screenHeight = TheDisplay->getHeight();
-	const Int em = max( menuTextPixels( px1080, screenWidth, screenHeight ), TouchUI_dpOn( TOUCH_TEXT_BODY_DP, screenWidth, screenHeight ) );
-	return TheFontLibrary->getFont( AsciiString( "Arial" ), menuFontPoints( em ), TRUE );
+	return menuFont( px1080, TRUE );
 }
 
 static Color black( Int alpha )
@@ -1468,12 +1459,7 @@ Bool backdropBlurs( void )
 
 void glass( const IRegion2D &panel, Int alpha )
 {
-	const Bool blurred = TheDisplay->drawBackdropBlur( panel.lo.x, panel.lo.y, panel.hi.x, panel.hi.y );
-	// No blur (the SDL3 builds, so every phone, and -d3d9): a touch sheet's glass left the shell map
-	// sharp behind it, so it closes two thirds of what it leaves open instead (168 to 225, 216 to
-	// 241).  The desktop's dim stays as it was; a recorded overlay cannot know yet, and keeps its own.
-	if( !blurred && TouchUI_enabled() && !TheDisplay->isRecording() )
-		alpha = 255 - ( 255 - alpha ) / 3;
+	TheDisplay->drawBackdropBlur( panel.lo.x, panel.lo.y, panel.hi.x, panel.hi.y );
 	fill( panel, black( alpha ) );
 	// a panel stacked on this one frosts this one, not the world under both
 	TheDisplay->staleBackdrop();
@@ -1569,58 +1555,6 @@ void frameA( const IRegion2D &panel )
 
 	// the one accent, over the title
 	litLine( x0 + menuPx( 32.0f ), y0 - menuPx( 2.0f ), menuPx( 200.0f ), menuPx( 3.0f ), EDGE_LIT );
-}
-
-void frameTouch( const IRegion2D &panel, Int outsideAlpha )
-{
-	if( outsideAlpha > 0 )
-		dimOutside( panel, outsideAlpha );
-	// litLine's glow reaches two of its passes past the line: the edge stands that far in
-	const Int in = 2 * menuPx( 2.0f );
-	IRegion2D edge;
-	edge.lo.x = panel.lo.x + in;
-	edge.lo.y = panel.lo.y + in;
-	edge.hi.x = panel.hi.x - in;
-	edge.hi.y = panel.hi.y - in;
-	const Int x0 = edge.lo.x, y0 = edge.lo.y, x1 = edge.hi.x, y1 = edge.hi.y;
-	if( x1 - x0 < 4 || y1 - y0 < 4 )
-		return;
-	litEdge( edge, EDGE );
-
-	// the scale, read from the top left corner, pointing into the panel
-	for( Int i = 0; ; i++ )
-	{
-		const Int x = x0 + menuPx( (Real)( FRAME_TICK_STEP * i ) );
-		if( x >= x1 )
-			break;
-		const Int n = menuPx( (Real)frameTickLength( i ) );
-		TheDisplay->drawFillRect( x, y0 + 1, 1, n, tickColor( i ) );
-		TheDisplay->drawFillRect( x, y1 - 1 - n, 1, n, tickColor( i ) );
-	}
-	for( Int i = 0; ; i++ )
-	{
-		const Int y = y0 + menuPx( (Real)( FRAME_TICK_STEP * i ) );
-		if( y >= y1 )
-			break;
-		const Int n = menuPx( (Real)frameTickLength( i ) );
-		TheDisplay->drawFillRect( x0 + 1, y, n, 1, tickColor( i ) );
-		TheDisplay->drawFillRect( x1 - 1 - n, y, n, 1, tickColor( i ) );
-	}
-
-	// the corners' returns: a heavier L on each corner, its arms three returns long
-	const Int arm = min( 3 * menuPx( (Real)FRAME_RETURN ), min( x1 - x0, y1 - y0 ) / 2 );
-	const Int t = max( 2, menuPx( 3.0f ) );
-	litLine( x0, y0, arm, t, EDGE );
-	litLine( x0, y0, t, arm, EDGE );
-	litLine( x1 - arm, y0, arm, t, EDGE );
-	litLine( x1 - t, y0, t, arm, EDGE );
-	litLine( x0, y1 - t, arm, t, EDGE );
-	litLine( x0, y1 - arm, t, arm, EDGE );
-	litLine( x1 - arm, y1 - t, arm, t, EDGE );
-	litLine( x1 - t, y1 - arm, t, arm, EDGE );
-
-	// the one accent, under the top edge over the title
-	litLine( x0 + menuPx( 32.0f ), y0, min( menuPx( 200.0f ), max( 0, x1 - x0 - 2 * menuPx( 32.0f ) ) ), menuPx( 3.0f ), EDGE_LIT );
 }
 
 void menuHeader( DisplayString *title, DisplayString *subtitle )
@@ -1741,9 +1675,7 @@ KeyState keyStateOf( GameWindow *window, WinInstanceData *instData )
 		return KEY_DISABLED;
 	if( BitTest( instData->getState(), WIN_STATE_SELECTED ) )
 		return KEY_PRESSED;
-	// a finger leaves the pointer where it lifted, so on touch a key is pressed, never hovered: a room's BACK
-	// under the seat sheet's BACK stayed lit after the sheet closed
-	if( BitTest( instData->getState(), WIN_STATE_HILITED ) && !TouchUI_enabled() )
+	if( BitTest( instData->getState(), WIN_STATE_HILITED ) )
 		return KEY_HOVER;
 	return KEY_NORMAL;
 }
@@ -1785,9 +1717,7 @@ static void menuCheckBoxDraw( GameWindow *window, WinInstanceData *instData )
 {
 	const IRegion2D r = windowRegion( window );
 	const KeyState state = keyStateOf( window, instData );
-	// on the phone a finger-readable box, still inside its row
-	const Bool touch = TouchUI_enabled();
-	const Int side = min( r.hi.y - r.lo.y, touch ? max( menuPx( 22.0f ), TouchUI_dp( TOUCH_CHECK_BOX_DP ) ) : menuPx( 22.0f ) );
+	const Int side = min( r.hi.y - r.lo.y, menuPx( 22.0f ) );
 	IRegion2D box;
 	box.lo.x = r.lo.x;
 	box.lo.y = ( r.lo.y + r.hi.y - side ) / 2;
@@ -1796,22 +1726,11 @@ static void menuCheckBoxDraw( GameWindow *window, WinInstanceData *instData )
 	fill( box, black( 170 ) );
 	const Color edge = state == KEY_DISABLED ? FRAME : state == KEY_HOVER ? EDGE_LIT : EDGE;
 	outline( box, edge );
-	if( touch )
-	{
-		// a second pixel of edge so the bigger box reads at arm's length
-		IRegion2D inner = box;
-		inner.lo.x++;
-		inner.lo.y++;
-		inner.hi.x--;
-		inner.hi.y--;
-		outline( inner, edge );
-	}
 	if( BitTest( instData->getState(), WIN_STATE_SELECTED ) )
 	{
-		// the tick, two strokes, lit green (MUTED when the box cannot be changed); on the phone as
-		// thick for its box as the desktop's 3 px for 22
+		// the tick, two strokes, lit green (MUTED when the box cannot be changed)
 		const Color tick = state == KEY_DISABLED ? MUTED : ACTIVE;
-		const Real width = (Real)( touch ? max( 2, ( side * 3 + 11 ) / 22 ) : max( 2, menuPx( 3.0f ) ) );
+		const Real width = (Real)max( 2, menuPx( 3.0f ) );
 		const Int ax = box.lo.x + side / 5, ay = box.lo.y + side / 2;
 		const Int bx = box.lo.x + side * 2 / 5, by = box.hi.y - side / 4;
 		const Int cx = box.hi.x - side / 5, cy = box.lo.y + side / 4;

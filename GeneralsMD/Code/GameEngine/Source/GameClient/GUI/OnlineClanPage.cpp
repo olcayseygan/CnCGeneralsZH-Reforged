@@ -40,7 +40,6 @@
 #include "GameClient/OnlineHome.h"
 #include "GameClient/OnlineProfilePage.h"
 #include "GameClient/OnlineRoom.h"
-#include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
 #include "GameNetwork/GameSpyOverlay.h"
 #include "GameNetwork/GameSpy/BuddyDefs.h"
@@ -51,7 +50,7 @@ using namespace OnlineWords;
 
 enum { CLAN_TAG = 4, CLAN_NAME_LEAST = 3, CLAN_NAME_MOST = 24, TAG_HELD_DAYS = 30, SECONDS_A_DAY = 24 * 60 * 60 };		///< the site's rules
 enum { NO_ROLE = -1 };
-enum { LEFT = 60, TOP = 176, RIGHT = 1240, FULL_FOOT = 1028 };		///< a phone's page ends far over FULL_FOOT
+enum { LEFT = 60, TOP = 176, RIGHT = 1240 };
 
 enum ClanBox { BOX_NONE, BOX_INVITE, BOX_MANAGE, BOX_REMOVE, BOX_HAND_OVER, BOX_LEAVE, BOX_DISBAND };
 
@@ -819,17 +818,15 @@ static void drawPreview( const OnlineProfileView &view, Real left, Real right )
 
 static void drawFounding( const OnlineProfileView &view )
 {
-	enum { BLOCK_RIGHT = 644, FIRST = LEFT + 16, LAST = 628, CELLS_TOP = 350, CELLS_TALL = 116, SHORT_CELLS = 92, KEY_TALL = 56, SHORT_KEY = 74 };
+	enum { BLOCK_RIGHT = 644, FIRST = LEFT + 16, LAST = 628, CELLS_TOP = 350, CELLS_TALL = 116, KEY_TALL = 56 };
 	const OnlineBoard &board = view.board;
 	if (!board.block( LEFT, TOP, BLOCK_RIGHT, view.foot ))
 		return;
-	const Bool isShort = view.foot < FULL_FOOT;		// a phone's has no room for how it will look
-	const Real keyFoot = view.foot - 16, keyTop = keyFoot - ( isShort ? SHORT_KEY : KEY_TALL );
+	const Real keyFoot = view.foot - 16, keyTop = keyFoot - KEY_TALL;
 	board.head( FIRST, 198, "GUI:OnlineClanFound" );
 	drawNameField( board, FIRST, LAST, 252 );
-	drawTagCells( board, FIRST, LAST, CELLS_TOP, isShort ? SHORT_CELLS : CELLS_TALL );
-	if (!isShort)
-		drawPreview( view, FIRST, LAST );
+	drawTagCells( board, FIRST, LAST, CELLS_TOP, CELLS_TALL );
+	drawPreview( view, FIRST, LAST );
 	if (s_mine.foundWait > 0)
 		board.words( ( FIRST + LAST ) / 2, keyTop - 10, sayCount( "GUI:OnlineClanTooSoon", daysOf( s_mine.foundWait ) ), TEXT_HINT, HOME_RED, FALSE, HOME_CENTRE,
 			LAST - FIRST );
@@ -903,7 +900,7 @@ static void drawInvitations( const OnlineProfileView &view )
 			board.across( FIRST, top, LAST );
 		drawInvitation( board, asked[ i ], top );
 	}
-	if (all > fit && !TouchUI_enabled())		// a phone's page has its own bar
+	if (all > fit)
 		homeScrollBar( board.at( RIGHT - 9, INVITATIONS_TOP, RIGHT - 6, view.foot - 4 ), first, first + fit, all );
 }
 
@@ -984,12 +981,12 @@ enum { MEMBERS_TOP = 374, MEMBERS_RIGHT = RIGHT - 12 };
 
 static Real memberRow( void )
 {
-	return TouchUI_enabled() ? 56.0f : 40.0f;
+	return 40.0f;
 }
 
 static Real openedRow( void )
 {
-	return TouchUI_enabled() ? 70.0f : 50.0f;
+	return 50.0f;
 }
 
 static Int membersFit( const OnlineProfileView &view, Bool isOpened )
@@ -1138,7 +1135,7 @@ static void drawMembers( const OnlineProfileView &view, const OnlineClan &clan, 
 		}
 		top += memberRow();
 	}
-	if (all > fit && !TouchUI_enabled())
+	if (all > fit)
 		homeScrollBar( board.at( RIGHT - 9, MEMBERS_TOP, RIGHT - 6, view.foot - 4 ), first, first + fit, all );
 }
 

@@ -48,7 +48,6 @@
 #include "GameClient/InGameUI.h"
 #include "GameClient/LanguageFilter.h"
 #include "GameClient/MatchMessages.h"
-#include "GameClient/TouchControls.h"
 #include "GameClient/View.h"
 #include "GameLogic/AI.h"
 #include "GameLogic/GameLogic.h"
@@ -228,49 +227,6 @@ Bool GetInGameChatEntry( UnicodeString &typed, UnicodeString &audience, Int x, I
 		child->winSetSize( child == chatTextEntry ? width : 0, child == chatTextEntry ? height : 0 );
 	}
 	return TRUE;
-}
-
-// ------------------------------------------------------------------------------------------------
-/** Under touch, once a frame while the chat is open: its windows on `bar` (TouchControls' chat line,
-	* above the soft keyboard while that shows), the audience on the left, the clear key on the right,
-	* the field between them, all at the bar's height and in body text of CHAT_TEXT_DP. */
-// ------------------------------------------------------------------------------------------------
-void InGameChat_touchLayout( const IRegion2D &bar, Real pixelsPerDp )
-{
-	if( !IsInGameChatActive() )
-		return;
-
-	const Real CHAT_TEXT_DP = 16.0f;
-	const Real POINTS_PER_PIXEL = 0.75f;
-	const Int height = bar.height(), width = bar.width();
-	const Int gap = height / 6;
-	const Int audienceWidth = height * 3, clearWidth = height * 2;
-	chatWindow->winSetPosition( bar.lo.x, bar.lo.y );
-	chatWindow->winSetSize( width, height );
-
-	static const NameKeyType clearID = NAMEKEY( "InGameChat.wnd:ButtonClear" );
-	GameFont *font = TheWindowManager->winFindFont( AsciiString( "Arial" ),
-		REAL_TO_INT( CHAT_TEXT_DP * pixelsPerDp * POINTS_PER_PIXEL ), FALSE );
-	for( GameWindow *child = chatWindow->winGetChild(); child; child = child->winGetNext() )
-	{
-		if( child == chatTypeStaticText )
-		{
-			child->winSetPosition( 0, 0 );
-			child->winSetSize( audienceWidth, height );
-		}
-		else if( child == chatTextEntry )
-		{
-			child->winSetPosition( audienceWidth + gap, 0 );
-			child->winSetSize( width - audienceWidth - clearWidth - 2 * gap, height );
-		}
-		else if( child->winGetWindowId() == clearID )
-		{
-			child->winSetPosition( width - clearWidth, 0 );
-			child->winSetSize( clearWidth, height );
-		}
-		if( font != NULL && child->winGetFont() != font )
-			child->winSetFont( font );
-	}
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -557,7 +513,7 @@ void InGameChat_sendLine( UnicodeString msg, InGameChatType type, Int toSlot )
 }
 
 // ------------------------------------------------------------------------------------------------
-/** The chat this match said to this machine, for the touch Communicator's history; at most
+/** The chat this match said to this machine; at most
 	* CHAT_LOG_MOST lines, the oldest dropped.  Lines are numbered from the match's first. */
 // ------------------------------------------------------------------------------------------------
 enum { CHAT_LOG_MOST = 200 };
@@ -595,29 +551,6 @@ Bool InGameChat_logLine( Int number, UnicodeString &text, Color &color )
 	text = theChatLog[ index ].text;
 	color = theChatLog[ index ].color;
 	return TRUE;
-}
-
-// ------------------------------------------------------------------------------------------------
-/// the touch Communicator has someone to reach: chat, or a skirmish's computer allies for the quick calls
-// ------------------------------------------------------------------------------------------------
-Bool InGameChat_communicatorAvailable( void )
-{
-	if (IsInGameChatAvailable())
-		return TRUE;
-	if (TheGameLogic == NULL || TheGameLogic->isInReplayGame() || ThePlayerList == NULL)
-		return FALSE;
-	const Player *local = ThePlayerList->getLocalPlayer();
-	if (local == NULL || !local->isPlayerActive())
-		return FALSE;
-	for (Int i = 0; i < ThePlayerList->getPlayerCount(); ++i)
-	{
-		const Player *player = ThePlayerList->getNthPlayer( i );
-		if (player != local && player->getPlayerType() == PLAYER_COMPUTER && player->isPlayableSide()
-				&& player->getRelationship( local->getDefaultTeam() ) == ALLIES
-				&& local->getRelationship( player->getDefaultTeam() ) == ALLIES)
-			return TRUE;
-	}
-	return FALSE;
 }
 
 // ------------------------------------------------------------------------------------------------

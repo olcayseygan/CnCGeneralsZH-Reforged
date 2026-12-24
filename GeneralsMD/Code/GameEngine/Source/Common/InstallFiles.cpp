@@ -322,7 +322,7 @@ void InstallFiles_start()
 		job.full = isAbsolute( name ) ? name : cwd + separator + name;
 #else
 		// relative, so zh_fopen looks in the overlays first as the game's own reads do: a fork file that lives
-		// only there (every *Touch.wnd on a phone) was looked for under the root and left out
+		// only there was looked for under the root and left out
 		job.full = name;
 #endif
 		if (!TheLocalFileSystem->getFileInfo( names[i], &job.info ))

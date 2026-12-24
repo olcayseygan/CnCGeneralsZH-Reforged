@@ -876,13 +876,8 @@ void ReachOverlay_update( void )
 	{
 		// The new spot's grid is worked out beside the shown one inside the frame budget, as a selected
 		// defence's is, and they swap once it is whole.  Worked out in one go it cost 2 to 3 ms here
-		// every time the ghost moved half a step, which a touch crosshair carried by the camera does
-		// every frame, and a phone ten times slower lagged for as long as a defence was on the cursor.
-#ifdef __ANDROID__
-		const Real moveStep = 2.0f * GHOST_STEP;
-#else
+		// every time the ghost moved half a step.
 		const Real moveStep = 0.5f * GHOST_STEP;
-#endif
 		const Bool moved = pending != theGhostTemplate || !theGhost.built
 			|| sqr( ghost.center.x - theGhostAt.x ) + sqr( ghost.center.y - theGhostAt.y ) > sqr( moveStep );
 		if( moved && ( !theGhostTrace.tracing || theGhostTraceShooter.tmpl != pending ) )

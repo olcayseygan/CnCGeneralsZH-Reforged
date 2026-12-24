@@ -41,100 +41,26 @@
 #include "GameClient/MenuBoxParts.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/SinglePlayerLayout.h"
-#include "GameClient/TouchBox.h"
 #include "GameClient/UIStyle.h"
 
 namespace SinglePlayerParts
 {
-	//-----------------------------------------------------------------------------------------------
-	// Touch mode (docs/plans/ANDROID-TOUCH-MENUS.md): a full screen is a sheet (TouchBox::Sheet), its
-	// bar and key row at thumb size, so the body the design draws between them (LEFT to RIGHT, BODY_TOP
-	// to FOOT_RULE at 1080) is fitted whole into the sheet's body, at one scale, centred.  Every mapping
-	// below goes through it while a screen has it on (every Init sets it, on for a screen, off for a
-	// box); a box in touch mode fits its own content the same way with touchArea.
-	//-----------------------------------------------------------------------------------------------
-	const Int TOUCH_BODY_TOP = SinglePlayerLayout::BODY_TOP - 8;
-	inline Bool &touchFitOn( void ) { static Bool on = FALSE; return on; }
-	inline IRegion2D &touchFitSource( void ) { static IRegion2D r; return r; }
-	/// on the screen; empty means a screen's body, the sheet's with keys
-	inline IRegion2D &touchFitTarget( void ) { static IRegion2D r; return r; }
-	inline void touchBody( Bool on )
-	{
-		touchFitOn() = on && TouchUI_enabled();
-		touchFitSource() = MenuBox::region( SinglePlayerLayout::LEFT, TOUCH_BODY_TOP, SinglePlayerLayout::RIGHT,
-			SinglePlayerLayout::FOOT_RULE );
-		touchFitTarget() = MenuBox::region( 0, 0, 0, 0 );
-	}
-	/// the 1080 rect source fitted whole into target on the screen, at one scale, centred across
-	inline void touchArea( const IRegion2D &source1080, const IRegion2D &target )
-	{
-		touchFitOn() = TouchUI_enabled();
-		touchFitSource() = source1080;
-		touchFitTarget() = target;
-	}
-	inline Bool fitting( void ) { return touchFitOn() && TouchUI_enabled(); }
-	/// pixels per 1080 unit and the screen point the 1080 origin lands on
-	inline void touchFit( Real &scale, Real &x0, Real &y0 )
-	{
-		IRegion2D d = touchFitTarget();
-		if( d.hi.x <= d.lo.x )
-			d = TouchBox::sheet( TRUE ).body;
-		const IRegion2D &src = touchFitSource();
-		const Real w = (Real)max( 1, src.hi.x - src.lo.x );
-		const Real h = (Real)max( 1, src.hi.y - src.lo.y );
-		scale = min( (Real)( d.hi.x - d.lo.x ) / w, (Real)( d.hi.y - d.lo.y ) / h );
-		x0 = (Real)d.lo.x + ( (Real)( d.hi.x - d.lo.x ) - w * scale ) * 0.5f - (Real)src.lo.x * scale;
-		y0 = (Real)d.lo.y - (Real)src.lo.y * scale;
-	}
-
-	/// a 1080 rect on the screen's board (the fitted body in touch mode)
+	/// a 1080 rect on the screen's board
 	inline IRegion2D on( const IRegion2D &r1080 )
 	{
-		if( !fitting() )
-			return MenuBox::onBoard( r1080 );
-		Real s, x0, y0;
-		touchFit( s, x0, y0 );
-		return MenuBox::region( (Int)floor( x0 + r1080.lo.x * s + 0.5f ), (Int)floor( y0 + r1080.lo.y * s + 0.5f ),
-			(Int)floor( x0 + r1080.hi.x * s + 0.5f ), (Int)floor( y0 + r1080.hi.y * s + 0.5f ) );
+		return MenuBox::onBoard( r1080 );
 	}
 	inline Int px( Real at1080 )
 	{
-		if( !fitting() )
-			return UIStyle::pxOn( at1080, TheDisplay->getWidth(), TheDisplay->getHeight() );
-		Real s, x0, y0;
-		touchFit( s, x0, y0 );
-		const Int v = (Int)floor( at1080 * s + 0.5f );
-		return v == 0 && at1080 != 0.0f ? 1 : v;
+		return UIStyle::pxOn( at1080, TheDisplay->getWidth(), TheDisplay->getHeight() );
 	}
-	/// window to a 1080 rect through on()
-	inline void place( GameWindow *window, const IRegion2D &r1080 ) { TouchBox::place( window, on( r1080 ) ); }
+	/// window to a 1080 rect on the board
+	inline void place( GameWindow *window, const IRegion2D &r1080 ) { MenuBox::place( window, r1080 ); }
 
-	/// type of size (1080 px): in the fitted body the fit's own size, never under the 13 dp floor;
-	/// else the menu's
+	/// menu type of size (1080 px)
 	inline GameFont *textFont( Int size, Bool bold = FALSE )
 	{
-		if( !fitting() )
-			return UIStyle::menuFont( size, bold );
-		Real s, x0, y0;
-		touchFit( s, x0, y0 );
-		return TouchUI_font( (Real)size * s / TouchUI_pixelsPerDp(), bold );
-	}
-
-	/// the middle of a line set under the one at upperMiddle: designed, or in the fitted body never
-	/// nearer than the two fonts' half heights (the 13 dp floor outgrows a fitted gap)
-	inline Int below( Int upperMiddle, Int designed, Int upperSize, Bool upperBold, Int lowerSize, Bool lowerBold )
-	{
-		if( !fitting() )
-			return designed;
-		return max( designed, upperMiddle + ( textFont( upperSize, upperBold )->height + textFont( lowerSize, lowerBold )->height ) / 2 );
-	}
-
-	/// a rule under capitals on middle: designed, or in the fitted body never through their letters
-	inline Int ruleBelow( Int middle, Int designed )
-	{
-		if( !fitting() )
-			return designed;
-		return max( designed, middle + ( textFont( UIStyle::MENU_TEXT_LABEL, TRUE )->height + 1 ) / 2 );
+		return UIStyle::menuFont( size, bold );
 	}
 
 	/// the 14 px capitals, spaced as the design spaces them, on a middle line; returns the width
@@ -197,13 +123,11 @@ namespace SinglePlayerParts
 	{
 		std::vector< UnicodeString > broken;
 		UIStyle::wrapLines( text, widest, measureLetters, textFont( size, FALSE ), broken );
-		// the fitted body's floor can outgrow the pitch: never less than the font's height there
-		const Int step = fitting() ? max( pitch, textFont( size, FALSE )->height ) : pitch;
 		Int y = top;
 		for( size_t each = 0; each < broken.size() && (Int)each < lines; each++ )
 		{
-			words( pool, broken[ each ], size, FALSE, x, y + step / 2, color, widest, MenuBox::LEFT, TRUE );
-			y += step;
+			words( pool, broken[ each ], size, FALSE, x, y + pitch / 2, color, widest, MenuBox::LEFT, TRUE );
+			y += pitch;
 		}
 		return y;
 	}
@@ -236,40 +160,9 @@ namespace SinglePlayerParts
 		return r.lo;
 	}
 
-	/** Touch mode's screen, a sheet: BACK in its bar, the primary key at the key row's right (240 dp),
-		* the others along its left at the sheet's key width.  Nothing when the flag is off. */
-	inline void touchKeys( GameWindow *back, GameWindow *primary, GameWindow *const *others, Int count )
-	{
-		if( !TouchUI_enabled() )
-			return;
-		const TouchBox::Sheet s = TouchBox::sheet( TRUE );
-		TouchBox::place( back, s.back );
-		const Int wide = max( s.keyWidth, TouchBox::dp( 240.0f ) );
-		TouchBox::place( primary, MenuBox::region( s.keys.hi.x - wide, s.keys.lo.y, s.keys.hi.x, s.keys.hi.y ) );
-		Int shown = 0;
-		for( Int each = 0; each < count; each++ )
-			if( others[ each ] && !others[ each ]->winIsHidden() )
-			{
-				const Int x0 = s.keys.lo.x + shown++ * ( s.keyWidth + s.gap );
-				TouchBox::place( others[ each ], MenuBox::region( x0, s.keys.lo.y, x0 + s.keyWidth, s.keys.hi.y ) );
-			}
-	}
-
-	/// the screen's frame and title row: touch mode's sheet (its BACK under the screen's own BACK
-	/// window, the subtitle after the title), else the board's panel and menuHeader
+	/// the screen's frame and title row: the board's panel and menuHeader
 	inline void screenFrame( DisplayString *title, DisplayString *subtitle )
 	{
-		if( TouchUI_enabled() )
-		{
-			const TouchBox::Sheet s = TouchBox::sheet( TRUE );
-			TouchBox::drawSheet( s, title, UIStyle::KEY_NORMAL, FALSE );
-			Int tw = 0, th = 0;
-			if( title && title->getTextLength() )
-				title->getSize( &tw, &th );
-			MenuBox::words( subtitle, TouchBox::body(), s.title.lo.x + tw + TouchBox::dp( 12.0f ), ( s.title.lo.y + s.title.hi.y ) / 2,
-				UIStyle::MUTED );
-			return;
-		}
 		const IRegion2D panel = UIStyle::boardRect( UIStyle::MENU_PANEL_LEFT, UIStyle::MENU_PANEL_TOP, UIStyle::MENU_PANEL_RIGHT,
 			UIStyle::MENU_PANEL_BOTTOM );
 		UIStyle::glass( panel, 168 );
@@ -306,7 +199,7 @@ namespace SinglePlayerParts
 		if( !after.isEmpty() )
 			words( pool, after, UIStyle::MENU_TEXT_BODY, FALSE, x0 + w + px( 16.0f ), middle, UIStyle::MUTED,
 				x1 - x0 - w - px( 16.0f ), MenuBox::LEFT, TRUE );
-		MenuBox::rule( x0, x1, ruleBelow( middle, top + px( 26.0f ) ), 150 );
+		MenuBox::rule( x0, x1, top + px( 26.0f ), 150 );
 	}
 
 	/// a fact: its label in capitals, its value in body type under it
@@ -317,7 +210,7 @@ namespace SinglePlayerParts
 		const Int middle = cell.lo.y + px( 8.0f );
 		capitals( label, cell.lo.x, middle, UIStyle::MUTED, MenuBox::LEFT, w );
 		words( pool, value, UIStyle::MENU_TEXT_BODY, FALSE, cell.lo.x,
-			below( middle, cell.lo.y + px( 33.0f ), UIStyle::MENU_TEXT_LABEL, TRUE, UIStyle::MENU_TEXT_BODY, FALSE ), ink, w,
+			cell.lo.y + px( 33.0f ), ink, w,
 			MenuBox::LEFT, TRUE );
 	}
 
@@ -467,7 +360,7 @@ namespace SinglePlayerParts
 			}
 		}
 		const IRegion2D rule = on( SinglePlayerLayout::rect( listLeft1080, top1080 + 26, listRight1080, top1080 + 27 ) );
-		UIStyle::litLine( rule.lo.x, ruleBelow( middle, rule.lo.y ), rule.hi.x - rule.lo.x, 1, UIStyle::FRAME );
+		UIStyle::litLine( rule.lo.x, rule.lo.y, rule.hi.x - rule.lo.x, 1, UIStyle::FRAME );
 	}
 
 	//-----------------------------------------------------------------------------------------------

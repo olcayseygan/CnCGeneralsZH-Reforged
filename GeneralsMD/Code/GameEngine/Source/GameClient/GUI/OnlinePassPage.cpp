@@ -31,7 +31,6 @@
 #include "GameClient/OnlinePassPage.h"
 #include "GameClient/OnlineProfilePage.h"
 #include "GameClient/Shell.h"
-#include "GameClient/TouchUI.h"
 
 using namespace OnlineWords;
 
@@ -43,8 +42,8 @@ static Int s_picked = 0;				///< the skin on the stage, by its place among the p
 
 static Int shownLevels( void )
 {
-	enum { SHOWN = 10, TOUCH_SHOWN = 6 };
-	return TouchUI_enabled() ? TOUCH_SHOWN : SHOWN;
+	enum { SHOWN = 10 };
+	return SHOWN;
 }
 
 static void showFrom( Int level )
@@ -70,8 +69,6 @@ static void pick( Int skin )
 {
 	s_picked = skin;
 	const OnlinePassSkin *picked = skin >= 0 && skin < skinCount() ? onlinePassSkin( s_pass.skinIds[ skin ] ) : NULL;
-	if (TouchUI_enabled())
-		return;
 	homeSetStage( HOME_STAGE_PASS );
 	TheShell->hideBackground( picked && TheDisplay->openUnitStage( picked->unit, picked->id ) );
 }
@@ -307,20 +304,16 @@ static void drawMine( const OnlineBoard &board, Real x, Real line, Real wordsFro
 }
 
 /// the line with a node for every level shown, and under each what it gives; end is where the row stops at the right
-static void drawTrack( const OnlineBoard &board, Real line, Real end, Bool hasHead )
+static void drawTrack( const OnlineBoard &board, Real line, Real end )
 {
 	enum { HEAD_UP = 40, KEYS_UP = 55, CELL_TOP = 22, CELL_FOOT = 182, NODE = 11, MINE_IN = 8 };
 	static const Real GAP = 8.8f;
 	static const Color NODE_EDGE = GameMakeColor( 118, 124, 168, 255 );
 	const Int shown = min( shownLevels(), s_pass.levels ), last = s_first + shown - 1;
 	const Real pitch = ( end - LEFT + GAP ) / shownLevels(), across = pitch - GAP;
-	Real headWide = 0.0f;
-	if (hasHead)
-	{
-		headWide = board.capitals( LEFT, line - HEAD_UP, sayPair( "GUI:OnlinePassLevels", s_first, last ), UIStyle::INK ) + NODE;
-		drawStepKey( board, 1784, line - KEYS_UP, HOME_MARK_BACK, -shown, s_first > 1 );
-		drawStepKey( board, 1824, line - KEYS_UP, HOME_MARK_CLOSED, shown, last < s_pass.levels );
-	}
+	const Real headWide = board.capitals( LEFT, line - HEAD_UP, sayPair( "GUI:OnlinePassLevels", s_first, last ), UIStyle::INK ) + NODE;
+	drawStepKey( board, 1784, line - KEYS_UP, HOME_MARK_BACK, -shown, s_first > 1 );
+	drawStepKey( board, 1824, line - KEYS_UP, HOME_MARK_CLOSED, shown, last < s_pass.levels );
 	const Real share = s_pass.need > 0 && !isFull() ? s_pass.into / (Real)s_pass.need : 0.0f;
 	const Real mine = LEFT + ( s_pass.level + share - s_first ) * pitch + across / 2;
 	homeFill( board.at( LEFT, line - 2, end, line + 2 ), UIStyle::FRAME );
@@ -383,40 +376,17 @@ static void drawWhole( const OnlineBoard &board, Real end, Real foot )
 	homeTrack( board.at( left, bar - WINDOW_UP, right, bar + WINDOW_FOOT ), shown, s_pass.levels, board.pane, showLine );
 }
 
-/// the drawing with this point of it at a corner of the screen's board
-static OnlineBoard standAt( const OnlineBoard &board, Int x, Int y, Int screenTop )
-{
-	OnlineBoard stood = board;
-	const IRegion2D corner = homeRect( LEFT, screenTop, 0, 0 );
-	stood.zero.lo.x = corner.lo.x - homePx( (Real)x );
-	stood.zero.lo.y = corner.lo.y - homePx( (Real)y );
-	return stood;
-}
-
 void onlinePassPageDraw( const OnlineBoard &board )
 {
-	enum { TOP = 130, TOUCH_TOP = 126, TOUCH_FOOT = 916, TOUCH_WIDE = 1200, TOUCH_CARD = 200, TOUCH_LINE = 384, TOUCH_WHOLE = 760 };
+	enum { TOP = 130 };
 	const Bool isKnown = s_first > 0;
 	const Int next = isKnown ? onlinePassNextSkin( s_pass ) : -1;
-	if (TouchUI_enabled())
-	{
-		// no stage on a phone: the skin picked takes the next one's card
-		const OnlineBoard page = standAt( board, LEFT, TOP, TOUCH_TOP );
-		drawSeason( page, LEFT, TOP );
-		drawSkinCard( page, 432, TOP, 456, TOUCH_CARD, s_picked, s_picked == next ? "GUI:OnlinePassNextSkin" : "GUI:OnlineSkinsButton" );
-		drawHowXp( page, 900, TOP, TOUCH_CARD );
-		if (!isKnown)
-			return;
-		drawTrack( page, TOUCH_LINE, LEFT + TOUCH_WIDE, FALSE );
-		drawWhole( standAt( board, LEFT, 948, TOUCH_FOOT ), LEFT + TOUCH_WHOLE, 948 + 74 );
-		return;
-	}
 	drawSeason( board, LEFT, TOP );
 	drawSkinCard( board, LEFT, 342, 360, 140, next, "GUI:OnlinePassNextSkin" );
 	drawHowXp( board, LEFT, 494, 182 );
 	if (!isKnown)
 		return;
 	drawPicked( board );
-	drawTrack( board, 752, RIGHT, TRUE );
+	drawTrack( board, 752, RIGHT );
 	drawWhole( board, 1440, 1028 );
 }

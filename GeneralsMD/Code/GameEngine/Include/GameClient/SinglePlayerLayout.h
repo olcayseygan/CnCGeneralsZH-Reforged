@@ -303,22 +303,13 @@ namespace SinglePlayerLayout
 	const Int REPLAY_FACT_PITCH = 54;
 	const Int REPLAY_PLAYERS_TOP = 628;
 	const Int REPLAY_PLAYER_ROW = 34;				///< at eight seats; more share the height to the foot
-	/** Touch mode's fitted body (about 0.82 of 1080 on a landscape phone) draws every label and value
-		* at the 13 dp floor, two lines of about 70 px a fact: a fact's pitch there is 92, and the replay's
-		* preview gives up the height the two rows of facts take over the players' head.  ponytail: one
-		* number for the phones' fit, where the fit and the dp both follow the height; a 4:3 tablet's
-		* narrower fit wants the pitch from the fonts. */
-	const Int TOUCH_FACT_PITCH = 92;
-	const Int REPLAY_FACTS_TOP_TOUCH = REPLAY_PLAYERS_TOP - 2 * TOUCH_FACT_PITCH - 8;
-	const IRegion2D REPLAY_PREVIEW_TOUCH = { { 1268, 192 }, { 1860, REPLAY_FACTS_TOP_TOUCH - 20 } };
-	/// a fact's cell: three a row, 54 apart (touch: TOUCH_FACT_PITCH apart, over the players' head)
-	inline IRegion2D replayFact( Int index, Bool touch = FALSE )
+	/// a fact's cell: three a row, 54 apart
+	inline IRegion2D replayFact( Int index )
 	{
 		const Int w = ( RIGHT - REPLAY_DETAILS_LEFT ) / 3;
-		const Int pitch = touch ? TOUCH_FACT_PITCH : REPLAY_FACT_PITCH;
 		const Int x0 = REPLAY_DETAILS_LEFT + ( index % 3 ) * w;
-		const Int y0 = ( touch ? REPLAY_FACTS_TOP_TOUCH : REPLAY_FACTS_TOP ) + ( index / 3 ) * pitch;
-		return rect( x0, y0, x0 + w - 12, y0 + pitch - 8 );
+		const Int y0 = REPLAY_FACTS_TOP + ( index / 3 ) * REPLAY_FACT_PITCH;
+		return rect( x0, y0, x0 + w - 12, y0 + REPLAY_FACT_PITCH - 8 );
 	}
 	/// the players stand in one column up to eight seats, in two past that (32 seats: 16 rows of 18)
 	inline Int replayPlayerColumns( Int seats ) { return seats > 8 ? 2 : 1; }
@@ -363,7 +354,7 @@ namespace SinglePlayerLayout
 	const IRegion2D SAVE_LIST = { { LEFT, 162 }, { SAVE_LIST_RIGHT, 162 + SAVE_ROWS * SAVE_ROW_HEIGHT } };
 	const Int SAVE_ROW_RIGHT = 1160;
 	const Int SAVE_SCROLL_X = 1164;
-	const Int SAVE_LEGEND_TOP = 894;				///< two lines, 26 apart (the desktop's; touch draws the box's list)
+	const Int SAVE_LEGEND_TOP = 894;				///< two lines, 26 apart
 
 	enum SaveColumn { SAVE_NAME, SAVE_CAMPAIGN, SAVE_MISSION, SAVE_KIND, SAVE_SAVED, SAVE_COLUMNS };
 	inline Column saveColumn( Int which, Int x0 = LEFT, Int x1 = SAVE_LIST_RIGHT )
@@ -379,19 +370,6 @@ namespace SinglePlayerLayout
 		const Int ( *e )[ 3 ] = edges[ x1 - x0 < SAVE_LIST_RIGHT - LEFT ? 1 : 0 ];
 		return columnAcross( e[ which ][ 0 ], e[ which ][ 1 ], e[ which ][ 2 ] != 0, LEFT, SAVE_LIST_RIGHT, x0, x1 );
 	}
-	/// touch mode's columns: the five share x0 to x1 evenly, each left aligned, 16 in from the row's
-	/// ends and 12 apart, so the heads stand at even steps across the whole body
-	inline Column saveColumnEven( Int which, Int x0, Int x1 )
-	{
-		const Int in = 16, gap = 12;
-		const Real step = (Real)( x1 - x0 - 2 * in + gap ) / (Real)SAVE_COLUMNS;
-		Column c;
-		c.left = x0 + in + (Int)floor( which * step + 0.5f );
-		c.right = x0 + in + (Int)floor( ( which + 1 ) * step + 0.5f ) - gap;
-		c.alignRight = FALSE;
-		return c;
-	}
-
 	const Int SAVE_DETAILS_LEFT = 1200;
 	const IRegion2D SAVE_DETAILS_NAME = { { 1200, 124 }, { 1860, 154 } };
 	const IRegion2D SAVE_DETAILS_CAMPAIGN = { { 1200, 160 }, { 1860, 182 } };

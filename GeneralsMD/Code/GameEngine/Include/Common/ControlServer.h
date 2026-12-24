@@ -93,9 +93,6 @@
 //                          read now: the legal spot nearest (x,y) within radius by construct's own
 //                          test, {"ok":true,"cmd":"buildspot","x":..,"y":..}, or ok false.
 //   ground <x> <y>         read now: the terrain under that screen pixel, {"ok":true,"ground":[x,y,z]}.
-//                          status carries "aim", the object id the phone's CONTEXT key aims at (0 none),
-//                          "pick", what the exact pick under the crosshair alone finds (0 none), and
-//                          "context", whether that key is lit.
 //   sell <slot> <id>       the sell button on that structure (id from objects, '#' optional): MSG_SELL
 //                          with its id, handed to the dispatcher inside the frame for that seat.
 //                          {"ok":true,"cmd":"sell","id":id,"template":"..."}; the money comes when the
@@ -206,10 +203,6 @@ extern Bool ControlServer_isLockstep( void );
 
 /** How many logic frames the running step still owes, 0 between steps. */
 extern Int ControlServer_stepFramesOwed( void );
-
-/** Whether a script's touch finger is the mouse and is down.  Its press goes down the message stream
-	  only, so the mouse's own button reads up all the while; the touch gestures ask this instead. */
-extern Bool ControlServer_drillMouseDown( void );
 
 /** Close the socket.  Called when the engine shuts down. */
 extern void ControlServer_shutdown( void );

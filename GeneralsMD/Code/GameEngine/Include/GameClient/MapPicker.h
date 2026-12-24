@@ -22,8 +22,7 @@
 // experiments/proofs/2026-11-24/screens/pickers/README-pickers.md): the map list and the Random
 // tab's map type list drawn as grids of map pictures over their own listboxes, which stay the model
 // (rows, item data, the selection), the picked map's words beside the preview, the tabs with their
-// counts and the foot's legend and hint.  The phone's skirmish and LAN pickers and every room's MAP page
-// share it.
+// counts and the foot's legend and hint.  Every room's MAP page draws with it.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 #pragma once

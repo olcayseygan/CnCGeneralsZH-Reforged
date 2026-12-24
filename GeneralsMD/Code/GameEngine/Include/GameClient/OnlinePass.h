@@ -60,7 +60,7 @@ enum { ONLINE_PASS_STRIP_TALL = 100 };
 Bool onlinePassStrip( GameWindow *pane, const IRegion2D &at );
 
 /// what a match brought, on the end screen: the XP and what for, the two levels it filled and the skin it opened, a line
-/// of them where the pane is low.  touchUnit is a phone's end-screen unit in pixels
-void onlineXpStrip( GameWindow *pane, Real touchUnit );
+/// of them where the pane is low
+void onlineXpStrip( GameWindow *pane );
 
 #endif // _ONLINE_PASS_H_

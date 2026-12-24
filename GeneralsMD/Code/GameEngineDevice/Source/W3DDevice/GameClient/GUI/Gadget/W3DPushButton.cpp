@@ -248,9 +248,7 @@ static void drawButtonText( GameWindow *window, WinInstanceData *instData )
 			drawReadyCountBadge( window, text->getText(), keyColor );
 			return;
 		}
-		// a touch screen has no keyboard: its cameos carry no key letter, on either touch layout
-		if( !TheGlobalData->m_touchControls )
-			drawClassicKeyBadge( window, text->getText(), keyColor );
+		drawClassicKeyBadge( window, text->getText(), keyColor );
 		return;
 	}
 
@@ -311,7 +309,7 @@ static DisplayString *badgeString( const UnicodeString &text, GameFont *font )
 
 // drawCountBadge =============================================================
 /** Draw a small number badge in the button's bottom right corner (queued unit
-	* counts, selection sizes; below 0 "+N", the phone tray's hidden queue entries; "xN" for a build
+	* counts, selection sizes; below 0 "+N", the hidden queue entries; "xN" for a build
 	* queue cell standing for a run of one unit).  One shared DisplayString serves every button. */
 //=============================================================================
 static void drawCountBadge( GameWindow *window, Int count, Bool asRun )

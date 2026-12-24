@@ -69,10 +69,8 @@ void GroupPanel_showAvailability( GameWindow *button, CommandAvailability availa
 
 /** A click on a build button for `thing`: as many MSG_QUEUE_UNIT_FOR_GROUP as shift and ctrl ask for,
 	* cut to the bank and the free queue slots.  `squad` 0-9 sends the units to that hotkey squad, -1
-	* to no squad.  `factory`, when given, is the one factory that is to build them (the touch
-	* controls name one): only its queue counts, and it rides on each message as a third argument.
-	* Returns how many orders went out, 0 when the bank or the queues had room for none. */
-Int GroupPanel_queueUnit( const ThingTemplate *thing, Int squad, ObjectID factory = INVALID_ID );
+	* to no squad.  Returns how many orders went out, 0 when the bank or the queues had room for none. */
+Int GroupPanel_queueUnit( const ThingTemplate *thing, Int squad );
 
 /// a "Pro" piece ("ProChatBox") as the local player's command bar has it, NULL when his side has none
 const Image *GroupPanel_sidePiece( const char *piece );

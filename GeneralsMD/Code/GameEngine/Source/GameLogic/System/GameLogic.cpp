@@ -6865,9 +6865,11 @@ void GameLogic::removeObjectFromLookupTable( Object *obj )
 	if( obj == NULL )
 		return;
 
-	// remove from lookup table
-//	m_objHash.erase( obj->getID() );
-	m_objVector[ obj->getID() ] = NULL;
+	// Reset rebuilds the lookup before destroying the previous mission's objects.
+	// An old ID may be outside the new table or no longer belong to this object.
+	const size_t id = static_cast<size_t>( obj->getID() );
+	if( id < m_objVector.size() && m_objVector[ id ] == obj )
+		m_objVector[ id ] = NULL;
 
 }  // end removeObjectFromLookupTable
 

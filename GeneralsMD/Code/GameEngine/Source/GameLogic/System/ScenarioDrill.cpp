@@ -2464,7 +2464,6 @@ static Bool executeSwitchWeapon( const ScenarioAction &action, Player *player, A
 	  purchase itself is the one a click makes. */
 static Bool executePurchase( const ScenarioAction &action, Player *player )
 {
-	const Int SCENARIO_HIGHEST_RANK = TheRankInfoStore->getRankLevelCount();
 	const ScienceType science = TheScienceStore->getScienceFromInternalName( action.selector );
 	if (science == SCIENCE_INVALID)
 	{
@@ -2472,8 +2471,9 @@ static Bool executePurchase( const ScenarioAction &action, Player *player )
 		return FALSE;
 	}
 
-	while (!TheScienceStore->playerHasPrereqsForScience( player, science ) && player->getRankLevel() < SCENARIO_HIGHEST_RANK)
-		player->setRankLevel( player->getRankLevel() + 1 );
+	// setRankLevel says no at the top rank, which a mod's own table may put lower
+	while (!TheScienceStore->playerHasPrereqsForScience( player, science ) && player->setRankLevel( player->getRankLevel() + 1 ))
+		;
 	const Int cost = TheScienceStore->getSciencePurchaseCost( science );
 	if (player->getSciencePurchasePoints() < cost)
 		player->addSciencePurchasePoints( cost - player->getSciencePurchasePoints() );

@@ -84,9 +84,13 @@ private:
 	typedef std::hash_map< AsciiString, CommandSet *, rts::hash<AsciiString>, rts::equal_to<AsciiString> > CommandSetIndex;
 	CommandSetIndex m_commandSetIndex;
 	void rebuildCommandSetIndex( void );
+	void readModBarSlots( void );				///< how many buttons each mod's own command bar has, for its sets
 
 };
 
 extern CommandStore *TheCommandStore;
+
+/// how many command buttons a ControlBar.wnd's text has, never fewer than the fourteen of Zero Hour's
+Int CommandStore_barSlotsInLayout( const std::string &layout );
 
 #endif // __COMMANDSTORE_H__

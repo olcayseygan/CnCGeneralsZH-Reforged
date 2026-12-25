@@ -2186,6 +2186,7 @@ void CommandSet::parseCommandButton( INI* ini, void *instance, void *store, cons
 //-------------------------------------------------------------------------------------------------
 CommandSet::CommandSet(const AsciiString& name) :
 	m_name(name),
+	m_barSlots(MAX_COMMANDS_PER_SET),
 	m_next(NULL)
 {
 	friend_clearCommands();
@@ -2209,6 +2210,14 @@ const CommandButton* CommandSet::getCommandButton(Int i) const
 		return button;
 
 	return m_command[i]; 
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+const CommandButton* CommandSet::getBarButton(Int slot) const
+{
+	const CommandButton *button = slot < m_barSlots ? getCommandButton( slot ) : NULL;
+	return ( button && !BitTest( button->getOptions(), SCRIPT_ONLY ) ) ? button : NULL;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -3908,8 +3917,8 @@ static const CommandSet *commandSetPastNarrowGrid( void )
 		Int types[ MAX_COMMANDS_PER_SET ];
 		for( Int slot = 0; slot < MAX_COMMANDS_PER_SET; slot++ )
 		{
-			const CommandButton *button = set->getCommandButton( slot );
-			types[ slot ] = ( button && !BitTest( button->getOptions(), SCRIPT_ONLY ) ) ? button->getCommandType() : GUI_COMMAND_NONE;
+			const CommandButton *button = set->getBarButton( slot );
+			types[ slot ] = button ? button->getCommandType() : GUI_COMMAND_NONE;
 		}
 		if( ControlBar_needsWideCommandGrid( types, MAX_COMMANDS_PER_SET ) )
 			return set;
@@ -7662,6 +7671,10 @@ void ControlBar::updateSpecialPowerShortcut( void )
 							GameWindow *evalButtonWin = m_commandWindows[ commandIndex ];
 							if( evalButton && evalButton->getCommandType() == GUI_COMMAND_SPECIAL_POWER )
 							{
+								// The End of Days puts a power its holder lacks first in the set, so that the tray
+								// button never waits for a clock.  EA's code read such a power as available.
+								if( obj->getSpecialPowerModule( evalButton->getSpecialPowerTemplate() ) == NULL )
+									break;
 								//We want to evaluate the special powerbutton... but apply the clock overlay to our button!
 								availability = getCommandAvailability( evalButton, obj, evalButtonWin, win );
 								break;

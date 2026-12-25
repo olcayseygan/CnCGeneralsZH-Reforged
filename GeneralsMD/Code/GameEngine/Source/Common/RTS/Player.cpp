@@ -5826,7 +5826,7 @@ void Player::xfer( Xfer *xfer )
 	// from the ranks loaded now, since a save made at the old cap of 5 stored INT_MAX and would never reach 6
 	if( xfer->getXferMode() == XFER_LOAD )
 	{
-		const RankInfo* nextRank = TheRankInfoStore->getRankInfo( m_rankLevel + 1 );
+		const RankInfo* nextRank = TheRankInfoStore->getRankInfo( m_rankLevel + 1, rankMod(this) );
 		m_levelUp = nextRank ? nextRank->m_skillPointsNeeded : INT_MAX;
 	}
 

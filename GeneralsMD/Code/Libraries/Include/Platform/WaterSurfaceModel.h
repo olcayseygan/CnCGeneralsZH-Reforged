@@ -229,7 +229,8 @@ inline float EvaluateBlendedHeight(float x,float y,float seconds,const Sample &o
 inline Sample SampleOffshore(const std::uint8_t *field,int width,int height,float gx,float gy,float spacing) {
     if (!field || width<2 || height<2 || spacing<=0) return {0,0,0};
     const bool clampX=gx<0 || gx>width-1,clampY=gy<0 || gy>height-1;
-    gx=gx<0?0:(gx>width-1?float(width-1):gx); gy=gy<0?0:(gy>height-1?float(height-1):gy);
+    // asked as "above zero", so a coordinate that is not a number lands on the first column too
+    gx=gx>0?(gx>width-1?float(width-1):gx):0; gy=gy>0?(gy>height-1?float(height-1):gy):0;
     const int ix=int(gx)<width-1?int(gx):width-2,iy=int(gy)<height-1?int(gy):height-2;
     const float fx=gx-ix,fy=gy-iy;
     const float a=field[iy*width+ix]/255.0f,b=field[iy*width+ix+1]/255.0f;

@@ -726,6 +726,11 @@ static void widenRegion( Region2D &region, const Region2D &by )
 	region.hi.y = maxf( region.hi.y, by.hi.y );
 }
 
+static Bool isFiniteTransform( const Matrix3D &transform )
+{
+	return transform[ 0 ].Is_Valid() && transform[ 1 ].Is_Valid() && transform[ 2 ].Is_Valid();
+}
+
 void W3DView::applyCameraConstraint( void )
 {
 	// the freecam owns the camera and is held to no constraint, as in setCameraTransform
@@ -736,6 +741,8 @@ void W3DView::applyCameraConstraint( void )
 	{
 		Matrix3D cameraTransform;
 		buildCameraTransform(&cameraTransform, CAMERA_AUTHORITATIVE_POSE);
+		if (!isFiniteTransform(cameraTransform))
+			return;	// aimCamera keeps the last good camera and logs this one
 		m_3DCamera->Set_Transform( cameraTransform );
 		calcCameraConstraints();
 	}
@@ -1158,6 +1165,8 @@ void W3DView::aimCamera(CameraTransformSource source)
 		}
 	}
 
+	Real heldNearZ, heldFarZ;
+	m_3DCamera->Get_Clip_Planes(heldNearZ, heldFarZ);
 	m_3DCamera->Set_Clip_Planes(nearZ, farZ);
 	if (source != CAMERA_PRESENTED_BESIDE_TICK) applyCameraConstraint();
 
@@ -1167,6 +1176,26 @@ void W3DView::aimCamera(CameraTransformSource source)
 
 	// rebuild it (even if we just did it due to camera constraints)
 	buildCameraTransform( &cameraTransform, source );
+
+	/* The observer's director reads the ground under the camera's own corners to pick its next place, so
+		 one frame of a camera that is not a number stayed one for good, and the water drew from wherever
+		 that pointed (report 6783).  The last good camera stands instead, its clip planes with it, and the
+		 log says what built this one. */
+	if (!isFiniteTransform(cameraTransform))
+	{
+		m_3DCamera->Set_Clip_Planes(heldNearZ, heldFarZ);
+		static UnsignedInt s_lastLoggedFrame = 0xFFFFFFFFu;
+		const UnsignedInt frame = TheGameLogic ? TheGameLogic->getFrame() : 0;
+		if (frame / LOGICFRAMES_PER_SECOND != s_lastLoggedFrame / LOGICFRAMES_PER_SECOND)
+		{
+			s_lastLoggedFrame = frame;
+			DEBUG_LOG(("CAMERA NOT A NUMBER frame %u: at %g %g %g, zoom %g, angle %g, pitch %g %g, ground %g, offset %g %g %g, shake %g %g, shaker %g %g %g, height %g\n",
+				frame, m_pos.x, m_pos.y, m_pos.z, getZoom(), getAngle(), getPitch(), m_FXPitch, m_groundLevel,
+				m_cameraOffset.x, m_cameraOffset.y, m_cameraOffset.z, m_shakeOffset.x, m_shakeOffset.y,
+				m_shakerAngles.X, m_shakerAngles.Y, m_shakerAngles.Z, m_heightAboveGround));
+		}
+		return;
+	}
 
 	// The isometric camera: a 4 degree cone from far away is near enough orthographic that a tank
 	// is drawn the same size at the top of the screen as at the bottom.  It is not a real

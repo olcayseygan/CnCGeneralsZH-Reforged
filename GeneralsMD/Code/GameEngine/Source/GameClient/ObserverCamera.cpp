@@ -52,6 +52,7 @@
 #include "GameLogic/VictoryConditions.h"
 
 #include <algorithm>
+#include <cmath>
 #include <ctype.h>
 #include <math.h>
 #include <string>
@@ -3188,6 +3189,20 @@ void ObserverCamera::update( UnsignedInt nowMilliseconds )
 	const Bool player = m_mode == OBSERVER_CAMERA_PLAYER;
 	ViewLocation step = ObserverCamera_approach( subject, target, elapsed / MILLISECONDS_PER_SECOND,
 		player ? PLAYER_PAN_SECONDS : DIRECTOR_PAN_SECONDS, player ? PLAYER_TOP_SPEED : DIRECTOR_TOP_SPEED, &m_velocity );
+	// one glide ended on a place that is no number (report 6783) and nothing says yet what made it: the
+	// velocity and the height would carry it on, so both are dropped and the next update starts over
+	// from where the view stands
+	const Coord3D &stepAt = step.getPosition();
+	if( !std::isfinite( stepAt.x + stepAt.y + stepAt.z + step.getAngle() + step.getPitch() + step.getZoom() + m_heightExtra + m_handHeight ) )
+	{
+		const Coord3D &targetAt = target.getPosition();
+		DEBUG_LOG(( "OBSCAM frame %u step is not a number: from (%f,%f,%f) angle %f pitch %f zoom %f to (%f,%f,%f), offset (%f,%f), height %f + %f, velocity (%f,%f,%f) angle %f pitch %f zoom %f, %u ms\n",
+			TheGameLogic->getFrame(), camera.x, camera.y, camera.z, current.getAngle(), current.getPitch(), current.getZoom(), targetAt.x, targetAt.y, targetAt.z,
+			m_mainOffset.x, m_mainOffset.y, m_handHeight, m_heightExtra, m_velocity.x, m_velocity.y, m_velocity.z, m_velocity.angle, m_velocity.pitch, m_velocity.zoom, elapsed ));
+		m_driving = FALSE;
+		m_heightDriven = FALSE;
+		return;
+	}
 	Coord2D sitBack;
 	sitBack.x = step.getPosition().x;
 	sitBack.y = step.getPosition().y;

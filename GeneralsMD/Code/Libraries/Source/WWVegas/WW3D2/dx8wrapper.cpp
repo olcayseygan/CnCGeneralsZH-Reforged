@@ -538,10 +538,50 @@ static bool Take_Forced_Device_Refusal(void)
 
 // How often a refused device is asked again, 250 ms apart; W3DDisplay shortens it after its first try.
 static int DeviceRetries = 12;
+static const unsigned DEVICE_RETRY_MS = 250;
 
 void DX8Wrapper::Set_Device_Retries(int retries)
 {
 	DeviceRetries = retries < 0 ? 0 : retries;
+}
+
+/* True while the screen shows another desktop than the one this process draws on: a locked screen or an
+	 elevation prompt.  Windows makes no device for a hidden desktop. */
+static bool Another_Desktop_Is_Shown()
+{
+#if defined(_WIN32)
+	HDESK shown = OpenInputDesktop(0, FALSE, DESKTOP_READOBJECTS);
+	if (shown == NULL)
+		return true;	// the lock screen's desktop opens for nobody
+	char shown_name[MAX_PATH] = "";
+	char own_name[MAX_PATH] = "";
+	const bool named = GetUserObjectInformationA(shown, UOI_NAME, shown_name, sizeof(shown_name), NULL)
+		&& GetUserObjectInformationA(GetThreadDesktop(GetCurrentThreadId()), UOI_NAME, own_name, sizeof(own_name), NULL);
+	CloseDesktop(shown);
+	return named && stricmp(shown_name, own_name) != 0;
+#else
+	return false;
+#endif
+}
+
+static const unsigned LONGEST_HIDDEN_WAIT_MS = 10 * 60 * 1000;
+static unsigned HiddenWaitMs = 0;
+
+/* The pause before a refused device is asked again.  Time spent behind a locked screen uses up no retry:
+	 the game was started and the player walked away, and it should be there when he unlocks.  Many of the
+	 v5 reports' 52 refused starts look like that, given up after three seconds. */
+static void Wait_Before_Device_Retry(int & retries)
+{
+	if (HiddenWaitMs < LONGEST_HIDDEN_WAIT_MS && Another_Desktop_Is_Shown())
+		HiddenWaitMs += DEVICE_RETRY_MS;
+	else
+		++retries;
+	ThreadClass::Sleep_Ms(DEVICE_RETRY_MS);
+}
+
+unsigned DX8Wrapper::Get_Hidden_Wait_Ms(void)
+{
+	return HiddenWaitMs;
 }
 
 void DX8Wrapper::Select_Render_Device(int dev)
@@ -905,15 +945,16 @@ bool DX8Wrapper::Create_Device(void)
 	// (v4.2.0 and v4.3.0): the game's window was not on the desktop the player sees yet, a club's shell
 	// or a locked screen still in front of it.  Ask again for a few seconds, as for DEVICELOST below.
 	int caps_retries = 0;
-	for (; caps_hr == D3DERR_NOTAVAILABLE && caps_retries < DeviceRetries; ++caps_retries)
+	while (caps_hr == D3DERR_NOTAVAILABLE && caps_retries < DeviceRetries)
 	{
-		ThreadClass::Sleep_Ms(250);
+		Wait_Before_Device_Retry(caps_retries);
 		caps_hr = D3DInterface->GetDeviceCaps(CurRenderDevice, WW3D_DEVTYPE, &caps);
 	}
 	if (Render_Failed(caps_hr))
 	{
-		Note_Device_Failure("adapter %d '%s': GetDeviceCaps %s (0x%08X), %d retries", CurRenderDevice,
-			Render_Device_Name(CurRenderDevice), Get_D3D_Error_String(caps_hr), (unsigned)caps_hr, caps_retries);
+		Note_Device_Failure("adapter %d '%s': GetDeviceCaps %s (0x%08X), %d retries, %s desktop shown", CurRenderDevice,
+			Render_Device_Name(CurRenderDevice), Get_D3D_Error_String(caps_hr), (unsigned)caps_hr, caps_retries,
+			Another_Desktop_Is_Shown() ? "another" : "our");
 		return false;
 	}
 
@@ -986,9 +1027,9 @@ bool DX8Wrapper::Create_Device(void)
 	// passes, so ask again for a few seconds before giving up on the start (an RX 9070 XT at
 	// 3840x2160 failed five starts in a row on the first answer).
 	int lost_retries = 0;
-	for (; hr == D3DERR_DEVICELOST && lost_retries < DeviceRetries; ++lost_retries)
+	while (hr == D3DERR_DEVICELOST && lost_retries < DeviceRetries)
 	{
-		ThreadClass::Sleep_Ms(250);
+		Wait_Before_Device_Retry(lost_retries);
 		hr=forced_refusal ? D3DERR_DEVICELOST : D3DInterface->CreateDevice
 		(
 			CurRenderDevice,
@@ -1004,11 +1045,12 @@ bool DX8Wrapper::Create_Device(void)
 	{
 		// the retries and whether the Direct3D 11 swap chain already holds the window tell a display
 		// held by another program from one this start keeps for itself
-		Note_Device_Failure("adapter %d '%s': CreateDevice %s (0x%08X), %ux%u back buffer format %d depth %d behaviour 0x%X, %d retries, dx11 %s",
+		Note_Device_Failure("adapter %d '%s': CreateDevice %s (0x%08X), %ux%u back buffer format %d depth %d behaviour 0x%X, %d retries, dx11 %s, %s desktop shown",
 			CurRenderDevice, CurrentAdapterIdentifier.Description, Get_D3D_Error_String(hr), (unsigned)hr,
 			_PresentParameters.BackBufferWidth, _PresentParameters.BackBufferHeight,
 			(int)_PresentParameters.BackBufferFormat, (int)_PresentParameters.AutoDepthStencilFormat,
-			(unsigned)Vertex_Processing_Behavior, lost_retries, Direct3D11_Is_Active() ? "active" : "off");
+			(unsigned)Vertex_Processing_Behavior, lost_retries, Direct3D11_Is_Active() ? "active" : "off",
+			Another_Desktop_Is_Shown() ? "another" : "our");
 
 		// The device selection may fail because the device lied that it supports 32 bit zbuffer with 16 bit
 		// display. This happens at least on Voodoo2.

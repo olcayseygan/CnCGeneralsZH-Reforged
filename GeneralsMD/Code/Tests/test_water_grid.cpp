@@ -2449,6 +2449,8 @@ TEST(water_ocean_cpu_field_sampling_matches_bilinear_texel_centres_and_padding)
 	CHECK(left.height==SampleOffshore(field,3,3,0,1.5f,10).height);
 	CHECK(right.height==SampleOffshore(field,3,3,2,1.5f,10).height);
 	CHECK(SampleOffshore(NULL,3,3,1,1,10).height==0);
+	// a camera that is not a number asked for texels two billion columns off and crashed (report 6783)
+	CHECK(SampleOffshore(field,3,3,NAN,NAN,10).height==field[0]/255.0f);
 }
 
 TEST(water_ocean_transition_normals_include_spatial_blend_and_attenuation)

@@ -239,10 +239,21 @@ Int LobbyJoiningGame( void )
 	return s_joiningGame;
 }
 
-Bool LobbyGameFull( const GameSpyStagingRoom *game )
+Int LobbyFreeSeats( const GameSpyStagingRoom *game )
 {
 	const Int seats = game->getReportedMaxPlayers();
-	return seats > 0 && game->getReportedNumPlayers() + game->getReportedNumObservers() >= seats;
+	return seats > 0 ? max( 0, seats - game->getReportedNumPlayers() - game->getReportedNumObservers() ) : (Int)MAX_SLOTS;
+}
+
+Int LobbySeatsNeeded( const GameSpyStagingRoom *room )
+{
+	std::vector<OnlinePartyMember> party;
+	OnlineGetRoomParty( party );
+	Int coming = party.empty() ? 1 : 0;
+	for (size_t i = 0; i < party.size(); ++i)
+		if (room == NULL || room->getSlotNum( party[ i ].nick ) < 0)
+			++coming;
+	return coming;
 }
 
 UnicodeString LobbyServerLabel( void )
@@ -1162,7 +1173,7 @@ void LobbyListRooms( std::vector<LobbyRoom> &out )
 		row.seated = room.getReportedNumPlayers();
 		row.ping = LobbyRoomPing( &room );
 		row.waiting = !room.isGameInProgress();
-		row.full = LobbyGameFull( &room );
+		row.freeSeats = LobbyFreeSeats( &room );
 		row.locked = room.getHasPassword();
 		row.ours = room.getExeCRC() == TheGlobalData->m_exeCRC && room.getIniCRC() == TheGlobalData->m_iniCRC
 			&& LobbyRoomModsRefusal( &room ).isEmpty();
@@ -1179,7 +1190,7 @@ LobbyKindCount LobbyCountKind( const std::vector<LobbyRoom> &rooms, const AsciiS
 		if (room.kind != kind)
 			continue;
 		count.players += room.seated;
-		if (!room.waiting || room.full || !room.ours)
+		if (!room.waiting || room.freeSeats <= 0 || !room.ours)
 			continue;
 		++count.open;
 		if (room.ping >= 0 && ( count.ping < 0 || room.ping < count.ping ))
@@ -1188,13 +1199,13 @@ LobbyKindCount LobbyCountKind( const std::vector<LobbyRoom> &rooms, const AsciiS
 	return count;
 }
 
-Int LobbyRoomToJoin( const std::vector<LobbyRoom> &rooms, const AsciiString &kind )
+Int LobbyRoomToJoin( const std::vector<LobbyRoom> &rooms, const AsciiString &kind, Int coming )
 {
 	const LobbyRoom *best = NULL;
 	for (size_t i = 0; i < rooms.size(); ++i)
 	{
 		const LobbyRoom &room = rooms[ i ];
-		if (room.kind != kind || !room.waiting || room.full || room.locked || !room.ours || room.ping >= LOBBY_PING_SLOW_MS)
+		if (room.kind != kind || !room.waiting || room.freeSeats < coming || room.locked || !room.ours || room.ping >= LOBBY_PING_SLOW_MS)
 			continue;
 		if (best == NULL || room.seated > best->seated || ( room.seated == best->seated && room.ping < best->ping ))
 			best = &room;

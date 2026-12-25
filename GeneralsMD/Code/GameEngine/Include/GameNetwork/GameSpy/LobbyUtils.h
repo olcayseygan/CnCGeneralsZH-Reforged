@@ -64,7 +64,7 @@ struct LobbyRoom
 	Int seated;
 	Int ping;							///< LobbyRoomPing's
 	Bool waiting;					///< for players: the match has not started
-	Bool full;
+	Int freeSeats;				///< LobbyFreeSeats'
 	Bool locked;
 	Bool ours;						///< our build, our data and our mods: a join can work
 };
@@ -76,9 +76,12 @@ struct LobbyKindCount
 	Int ping;							///< the best among the open ones, -1 with none known
 };
 LobbyKindCount LobbyCountKind( const std::vector<LobbyRoom> &rooms, const AsciiString &kind );
-/// the room Play on a kind joins: open, unlocked, not slow, the most players in it and then the nearest host; 0 for
-/// none.  A host nobody has heard the round trip of counts as near
-Int LobbyRoomToJoin( const std::vector<LobbyRoom> &rooms, const AsciiString &kind );
+/// the room Play on a kind joins: open to that many who come together, unlocked, not slow, the most players in it and
+/// then the nearest host; 0 for none.  A host nobody has heard the round trip of counts as near
+Int LobbyRoomToJoin( const std::vector<LobbyRoom> &rooms, const AsciiString &kind, Int coming );
+/// how many come into a room with the local player, himself included: his party (OnlineGetRoomParty) but for those who
+/// sit in it already.  NULL for a room nobody of it is in
+Int LobbySeatsNeeded( const GameSpyStagingRoom *room );
 
 void playerTemplateComboBoxTooltip(GameWindow *wndComboBox, WinInstanceData *instData, UnsignedInt mouse);
 void playerTemplateListBoxTooltip(GameWindow *wndListBox, WinInstanceData *instData, UnsignedInt mouse);
@@ -105,11 +108,11 @@ UnicodeString LobbyServerLabel( void );
 /// the game a join is out for, whose row reads Joining; 0 for none
 void LobbySetJoiningGame( Int gameID );
 Int LobbyJoiningGame( void );
-/** Every seat the host offers is taken, by the numbers the listing reports (the host's np, no and mp, which
+/** The seats the host still offers, by the numbers the listing reports (the host's np, no and mp, which
 	 the count column prints), not by counting the listed seats against the map: a build before the game
 	 list's names and profile IDs were packed together (GameSpyInfo::setGameOptions) listed an open seat
-	 as a computer. */
-Bool LobbyGameFull( const GameSpyStagingRoom *game );
+	 as a computer.  MAX_SLOTS for a room whose host has not said yet. */
+Int LobbyFreeSeats( const GameSpyStagingRoom *game );
 /// the line a Join refused for mods shows: the room's mods when ours differ, "played without mods" for a stock
 /// room while we have some; empty when the two sets agree (docs/plans/MOD-DISTRIBUTION.md)
 UnicodeString LobbyRoomModsRefusal( const GameSpyStagingRoom *room );

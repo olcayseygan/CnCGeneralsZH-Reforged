@@ -1221,7 +1221,7 @@ static void playGameOfTheDay( Int mode )
 {
 	std::vector<LobbyRoom> rooms;
 	LobbyListRooms( rooms );
-	if (const Int room = LobbyRoomToJoin( rooms, homeToday().kind ))
+	if (const Int room = LobbyRoomToJoin( rooms, homeToday().kind, LobbySeatsNeeded( NULL ) ))
 		joinGame( room );
 	else if (joinRoom())
 		WOLLobbyMenuHostOnEntry( mode );

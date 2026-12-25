@@ -161,7 +161,7 @@ OnlineSession::OnlineSession() :
 	connection( NULL ), capture( NULL ), status( ONLINE_OFF ), relayPort( 0 ), testMode( FALSE ), failRetry( 0 ),
 	noticeSerial( 0 ), maintenanceRefused( FALSE ), modsRefused( FALSE ), relayTicketFresh( FALSE ), rejoinSerial( 0 ), cardSerial( 0 ), ladderState( ONLINE_LADDER_FAILED ), armiesState( ONLINE_LADDER_FAILED ), historySerial( 0 ), revealing( FALSE ),
 	revealSerial( 0 ), aiSpeed( 100 ), aiVerdictSerial( 0 ), friendsOn( FALSE ), friendsSerial( 0 ), invitesSerial( 0 ), friendErrorSerial( 0 ),
-	teamOn( FALSE ), partyNickOn( FALSE ), aodModeOn( FALSE ), kothModeOn( FALSE ), partyLeader( 0 ), partySerial( 0 ), partyLinesSaid( 0 ), teamReady( FALSE ), teamQueueSize( 0 ), partyScriptInvited( FALSE ), partyScriptStarted( FALSE ), coopOn( FALSE ), missionsSerial( 0 ), missionLive( FALSE ), profileSerial( 0 ), clanLinesSaid( 0 ), peer( NULL ), buddy( NULL ), ps( NULL )
+	teamOn( FALSE ), partyNickOn( FALSE ), partyRoomsOn( FALSE ), aodModeOn( FALSE ), kothModeOn( FALSE ), partyLeader( 0 ), partySerial( 0 ), partyLinesSaid( 0 ), teamReady( FALSE ), teamQueueSize( 0 ), partyScriptInvited( FALSE ), partyScriptStarted( FALSE ), coopOn( FALSE ), missionsSerial( 0 ), missionLive( FALSE ), profileSerial( 0 ), clanLinesSaid( 0 ), peer( NULL ), buddy( NULL ), ps( NULL )
 {
 	connectionGone();
 	forgetAccount();
@@ -180,6 +180,7 @@ void OnlineSession::connectionGone()
 	friendsOn = FALSE;		// the next welcome says it again
 	teamOn = FALSE;
 	partyNickOn = FALSE;
+	partyRoomsOn = FALSE;
 	aodModeOn = FALSE;
 	kothModeOn = FALSE;
 	coopOn = FALSE;
@@ -948,6 +949,7 @@ void OnlineSession::dispatch( const OnlineMessage &m )
 		friendsOn = m.getInt( "friends" ) == 1;		// an older server: no friends, everything as before them
 		teamOn = friendsOn && m.getInt( "teamai" ) == 1;		// a party needs the invite
 		partyNickOn = teamOn && m.getInt( "partyNick" ) == 1;	// older: party invites to friends only, by id
+		partyRoomsOn = teamOn && m.getInt( "partyRooms" ) == 1;	// older: a room and a mission take a member alone
 		aodModeOn = m.getInt( "aod" ) == 1;		// older: an Art of Defense room goes to it as "classic"
 		kothModeOn = m.getInt( "koth" ) == 1;		// older: no King of the Hill or Deathmatch card in the Host box
 		coopOn = m.getInt( "coop" ) == 1;		// older: no Missions on the hub
@@ -2123,8 +2125,8 @@ static void onlinePartyScript( OnlineSession &s )
 				break;
 			}
 	}
-	else if (!coopRoom && !s.partyScriptStarted && s.party.size() >= 2)
-	{
+	else if (TheGlobalData->m_onlineMap.isEmpty() && TheGlobalData->m_onlineHostGame.isEmpty() && !s.partyScriptStarted && s.party.size() >= 2)
+	{		// neither a room nor a mission is asked for
 		s.partyScriptStarted = TRUE;
 		DEBUG_LOG(("ONLINE PARTY script presses Play vs AI\n"));
 		onlinePlayComputer();
@@ -2994,6 +2996,13 @@ UnsignedInt OnlineGetParty( std::vector<OnlinePartyMember> &out )
 		out.push_back( p );
 	}
 	return s.partySerial;
+}
+
+void OnlineGetRoomParty( std::vector<OnlinePartyMember> &out )
+{
+	out.clear();
+	if (OnlineTeamAIAvailable() && OnlineSession::get().partyRoomsOn)
+		OnlineGetParty( out );
 }
 
 void OnlineLeaveParty( void )

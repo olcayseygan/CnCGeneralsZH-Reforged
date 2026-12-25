@@ -4205,6 +4205,42 @@ TEST(online_team_ai_party_ask_and_ready)
 	CHECK( ai.humans == 3 && ai.bots == 3 && ai.army[2] == "Random" );
 }
 
+// a party goes into a room together: the server says it does, calls the others in, and says why one may not
+TEST(online_party_goes_into_a_room_together)
+{
+	static const char *PARTY = "{\"t\":\"party\",\"leader\":8,\"members\":[{\"id\":8,\"nick\":\"Amy\"},{\"id\":7,\"nick\":\"Tank\"}]}";
+	std::vector<OnlinePartyMember> party;
+	{
+		AdapterRig older;		// its server lets each of them go alone
+		older.feed( "{\"t\":\"welcome\",\"config\":\"\",\"motd\":\"\",\"relayPort\":8094,\"friends\":1,\"teamai\":1}" );
+		older.login();
+		older.feed( PARTY );
+		OnlineGetRoomParty( party );
+		CHECK( party.empty() );
+	}
+
+	AdapterRig rig;
+	rig.feed( "{\"t\":\"welcome\",\"config\":\"\",\"motd\":\"\",\"relayPort\":8094,\"friends\":1,\"teamai\":1,\"partyRooms\":1}" );
+	rig.login();
+	OnlineGetRoomParty( party );
+	CHECK( party.empty() );
+	rig.feed( PARTY );
+	OnlineGetRoomParty( party );
+	CHECK( party.size() == 2 && party[0].id == 8 && party[1].id == 7 );
+
+	rig.feed( "{\"t\":\"invite\",\"from\":8,\"nick\":\"Amy\",\"game\":4,\"name\":\"Amy's\",\"mode\":\"classic\",\"map\":\"m\",\"party\":1}" );
+	rig.feed( "{\"t\":\"invite\",\"from\":9,\"nick\":\"Zed\",\"game\":5,\"name\":\"Zed's\",\"mode\":\"classic\",\"map\":\"m\"}" );
+	std::vector<OnlineInvite> invites;
+	OnlineGetInvites( invites );
+	CHECK_EQ( invites.size(), (size_t)2 );
+	for (size_t i = 0; i < invites.size(); ++i)
+		CHECK_EQ( (Bool)invites[ i ].isPartyCall, (Bool)( invites[ i ].from == 8 ) );
+
+	rig.feed( "{\"t\":\"error\",\"for\":\"game.host\",\"code\":\"party_size\"}" );
+	AsciiString what, code;
+	CHECK( OnlineTakeFriendError( what, code ) && code == "party_size" );
+}
+
 TEST(online_team_ai_needs_the_welcome)
 {
 	AdapterRig rig;

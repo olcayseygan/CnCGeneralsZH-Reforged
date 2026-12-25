@@ -12,6 +12,8 @@ found and fixed, EA's own, not port damage.**
 
 Friends used to sit behind a key in a box of their own, so you had to open it to find out whether anybody was on. They now stand down the left side of the online home, sorted by what you can do about them: requests to answer first, then who is in a match and what it is, who waits in a room you can join with one click, who is free to be invited. Those who are offline fold away under their count. Below them is your party of up to four, with an empty seat to click when you want somebody in it.
 
+Your party comes along when you play. It used to matter only against the computer, and for anything else you invited each friend again. Host a custom game or join one now and the others walk into the same room by themselves, whatever page they stand on. PLAY looks for a room with a seat for each of you, and a room you click that is too small says so. Two of you can take any campaign mission or Challenge general: the second seat already carries your friend's name and START takes you both in. Three or four find Missions closed, because a mission has two seats. A friend who sits in a room of his own is asked first, unless it is the party's leader who moves.
+
 On the right are the day's game mode with how many play it and how many rooms are open, the server's notice and the top of the ladder.
 
 PLAY is one big key at the bottom right of the home, Custom games, the ladder and the skins page. It opens a bar down the right side with everything a match needs: ranked, Play vs AI or your team against the computer, then your army and colour, the maps you will play and the speed. FIND MATCH at the foot of the bar starts it. The bar did away with the Quick Match page, and what you picked there last time is still picked.

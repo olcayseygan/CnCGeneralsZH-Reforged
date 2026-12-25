@@ -50,11 +50,12 @@ void INI::parseVideoDefinition( INI* ini )
 	const char* c = ini->getNextToken();
 
 	Video video;
-	video.m_internalName.set( c );
+	video.m_internalName = VideoPlayer::modTitle( TheModNamespace.getActive(), AsciiString( c ) );
 
 	ini->initFromINI(&video, TheVideoPlayer->getFieldParse() );
+	// a movie's file named like a unit of the mod's came through with its prefix
+	video.m_filename = AsciiString( withoutModPrefix( video.m_filename.str() ) );
 	TheVideoPlayer->addVideo(&video);
-
 
 }  // end parseVideoDefinition
 

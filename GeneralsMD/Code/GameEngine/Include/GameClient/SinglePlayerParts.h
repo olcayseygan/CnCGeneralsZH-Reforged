@@ -449,6 +449,11 @@ UnicodeString SaveGameName( const SaveGameInfo &save );
 UnicodeString SaveGameWhen( const SaveGameInfo &save );
 Int SaveGameAge( const SaveGameInfo &save );
 UnicodeString SaveGameCampaign( const SaveGameInfo &save );
+/// NULL for a skirmish and for a save whose mods this game does not run
+Campaign *FindSaveCampaign( const SaveGameInfo &save );
+Bool SaveGameNeedsMods( const SaveGameInfo &save );
+/// whether it loads here, and if not what it wants
+UnicodeString SaveGameLoads( const SaveGameInfo &save );
 /// from a menu, in place of the shell; a save this build cannot load says so and FALSE
 Bool LoadSaveFromShell( const AvailableGameInfo &save );
 void DeleteSaveGame( const AsciiString &file );

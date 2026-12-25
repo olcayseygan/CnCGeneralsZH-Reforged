@@ -292,6 +292,7 @@ W3DView::W3DView()
 W3DView::~W3DView()
 {
 
+	CameraShakerSystem.Reset();
 	REF_PTR_RELEASE( m_2DCamera );
 	REF_PTR_RELEASE( m_3DCamera );
 
@@ -1481,6 +1482,7 @@ void W3DView::reset( void )
 {
 	invalidateCinematicCameraPose();
 	View::reset();
+	CameraShakerSystem.Reset();
 	m_drawableUpdate.reset();
 	// the recording outlives its replays now (Display::replay); its strings go with Display::reset
 	m_postDraw.clear();

@@ -298,6 +298,8 @@ class VideoPlayer : public VideoPlayerInterface
 		virtual VideoStreamInterface* firstStream( void );		///< Return the first open/loaded video stream
 		virtual void	closeAllStreams( void );								///< Close all open streams
 
+		/// "M<n>~title" for the movie a mod's data names: its own Video.ini and folder are asked first.  Without a mod, title
+		static AsciiString modTitle( Int mod, const AsciiString &title );
 		virtual void	addVideo( Video* videoToAdd );					///< Add a video to the list of videos we can play
 		virtual void	removeVideo( Video* videoToRemove );		///< Remove a video to the list of videos we can play
 		virtual Int getNumVideos( void );											///< Retrieve info about the number of videos currently listed

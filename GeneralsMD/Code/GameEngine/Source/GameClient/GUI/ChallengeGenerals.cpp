@@ -30,6 +30,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
 #include "GameClient/ChallengeGenerals.h"
+#include "GameClient/VideoPlayer.h"
 #include "Common/FileSystem.h"
 
 #ifdef _INTERNAL
@@ -85,6 +86,8 @@ void ChallengeGenerals::init( void )
 			AsciiString campaign;
 			campaign.format( "M%d~%s", mod + 1, m_position[ i ].m_strCampaign.str() );
 			m_position[ i ].m_strCampaign = campaign;
+			m_position[ i ].m_strPortraitMovieLeftName = VideoPlayer::modTitle( mod, m_position[ i ].m_strPortraitMovieLeftName );
+			m_position[ i ].m_strPortraitMovieRightName = VideoPlayer::modTitle( mod, m_position[ i ].m_strPortraitMovieRightName );
 		}
 		m_sets.push_back( std::vector< GeneralPersona >( m_position, m_position + NUM_GENERALS ) );
 		m_setMods.push_back( mod );
@@ -97,6 +100,37 @@ void ChallengeGenerals::init( void )
 Int ChallengeGenerals::getSetMod( Int set ) const
 {
 	return set >= 0 && set < (Int)m_setMods.size() ? m_setMods[ set ] : -1;
+}
+
+Int ChallengeGenerals::findSet( Int mod ) const
+{
+	for( Int set = 0; set < (Int)m_setMods.size(); ++set )
+	{
+		if( m_setMods[ set ] == mod )
+			return set;
+	}
+	return -1;
+}
+
+const GeneralPersona* ChallengeGenerals::getGeneralsOf( Int mod ) const
+{
+	return &m_sets[ max( 0, findSet( mod ) ) ][ 0 ];
+}
+
+Int ChallengeGenerals::findGeneral( Int mod, const AsciiString& campaign ) const
+{
+	const GeneralPersona *generals = getGeneralsOf( mod );
+	for( Int general = 0; general < NUM_GENERALS; ++general )
+	{
+		if( campaign.compareNoCase( generals[ general ].getCampaign() ) == 0 )
+			return general;
+	}
+	return -1;
+}
+
+void ChallengeGenerals::selectSetOf( Int mod )
+{
+	selectSet( max( 0, findSet( mod ) ) );
 }
 
 void ChallengeGenerals::selectSet( Int set )

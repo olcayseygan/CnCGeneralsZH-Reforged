@@ -119,10 +119,16 @@ public:
 	Int version;											// GameState block version the file was written with, read with the header
 	Int logicFramesPerSecond;					// ticks per game second the file's frame counts are in (LOGICFRAMES_PER_GAME_SECOND): the logic rate and the game speed in one; this build's until a header is read
 
+	AsciiString modSet;								// the mods it was made under (CommandLine_modSet), empty without any or before block version 7
+	AsciiString modNames;							// the same as the player knows them (GlobalData::m_modName)
+
 	/// FALSE for a save written by the original game, by a build older than block version 5, or at
 	/// ticks a game second no game speed of this build's runs, unless it is a mission save: that one
-	/// holds no frame counts and loads.
+	/// holds no frame counts and loads.  FALSE too for any made under mods this game does not run.
 	Bool isLoadable( void ) const;
+	/// the file says "M1~..." for the first mod of its own set, which loaded does not start with
+	Bool needsOtherMods( const AsciiString &loaded ) const;
+	UnicodeString shownMods( void ) const;		///< modNames, to print
 	/// the game speed the frame counts are at (GameState_speedForTicksPerGameSecond), 0 for none of ours
 	Int gameSpeedPercent( void ) const;
 

@@ -1592,9 +1592,19 @@ static AsciiString buildGameInfoAsciiString( const GameInfo *game, const AsciiSt
 
 // What a user map's folder is prefixed with in the portable path, as the map field writes it.
 static const char *const USER_MAPS_FIELD_PREFIX = "userdata/maps/";
+static const char *const MAP_EXTENSION = ".map";
 
 AsciiString GameInfoMapField( const AsciiString& portableMapPath )
 {
+	Int mod;
+	AsciiString retailPath;
+	if (FileSystem::splitModName(portableMapPath, &mod, &retailPath))
+	{
+		std::string field(portableMapPath.str(), portableMapPath.getLength() - strlen(MAP_EXTENSION));
+		std::replace(field.begin(), field.end(), '\\', '/');
+		return field.c_str();
+	}
+
 	AsciiString mapName = portableMapPath;
 	AsciiString newMapName;
 	if (mapName.getLength() > 0)
@@ -1647,10 +1657,15 @@ AsciiString GameInfoMapPathFromField( const AsciiString& field )
 		mapName.concat('\\');
 		tempstr.nextToken(&token, "\\/");
 	}
+	Int mod;
+	AsciiString retailName;
+	if (!FileSystem::splitModName(token, &mod, &retailName))		// a mod's map comes with its folder before it
+	{
+		mapName.concat(token);
+		mapName.concat('\\');
+	}
 	mapName.concat(token);
-	mapName.concat('\\');
-	mapName.concat(token);
-	mapName.concat(".map");
+	mapName.concat(MAP_EXTENSION);
 	return mapName;
 }
 

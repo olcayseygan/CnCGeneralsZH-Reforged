@@ -24,17 +24,10 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
 #include "Common/MissionRecord.h"
+#include "GameClient/CampaignManager.h"
 
 static const char NOT_WON = '-';
 static const char *const LAST_CAMPAIGN = "LastCampaign", *const LAST_PLAYED = "LastPlayed";
-
-/// the data and the menus write a campaign's name in either case
-static AsciiString keyOf( const AsciiString &campaign )
-{
-	AsciiString key = campaign;
-	key.toLower();
-	return key;
-}
 
 MissionRecord::MissionRecord()
 {
@@ -43,7 +36,7 @@ MissionRecord::MissionRecord()
 
 AsciiString MissionRecord::getBest( const AsciiString &campaign ) const
 {
-	return getAsciiString( keyOf( campaign ), AsciiString::TheEmptyString );
+	return getAsciiString( CampaignManager::trackOf( campaign ), AsciiString::TheEmptyString );
 }
 
 AsciiString MissionRecord::getLastCampaign( void ) const
@@ -58,7 +51,7 @@ Int MissionRecord::getLastPlayed( void ) const
 
 void MissionRecord::setPlayed( const AsciiString &campaign )
 {
-	setAsciiString( LAST_CAMPAIGN, keyOf( campaign ) );
+	setAsciiString( LAST_CAMPAIGN, CampaignManager::trackOf( campaign ) );
 	setInt( LAST_PLAYED, (Int)time( NULL ) );
 }
 
@@ -73,7 +66,7 @@ void MissionRecord::noteWon( const AsciiString &campaign, Int index, Int difficu
 {
 	MissionRecord record;
 	record.setPlayed( campaign );
-	record.setAsciiString( keyOf( campaign ), bestAfter( record.getBest( campaign ), index, difficulty ) );
+	record.setAsciiString( CampaignManager::trackOf( campaign ), bestAfter( record.getBest( campaign ), index, difficulty ) );
 	record.write();
 }
 

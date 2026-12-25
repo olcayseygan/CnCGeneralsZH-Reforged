@@ -9686,6 +9686,10 @@ GUI:LobbyRoomNeedsMods
 "This room needs %s. Install them in the launcher and start the game with them."
 END
 
+GUI:SaveNeedsMods
+"This save needs %s. Start the game with them, in the order they had."
+END
+
 GUI:LobbyRoomNoMods
 "This room is played without mods. Start the game without them to join."
 END
@@ -10126,6 +10130,14 @@ END
 
 GUI:SPLoadsNo
 "No, older build"
+END
+
+GUI:SPLoadsMods
+"No, needs its mods"
+END
+
+GUI:SPNeedsMods
+"Mods"
 END
 
 GUI:SPPlayedFor

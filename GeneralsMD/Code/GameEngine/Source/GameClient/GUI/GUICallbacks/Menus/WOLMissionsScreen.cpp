@@ -127,25 +127,22 @@ static Bool isPartyTooLarge( void )
 
 static Int won( const AsciiString &campaign, AsciiString &best )
 {
-	AsciiString track = campaign;
-	track.toLower();
 	Int done = 0;
-	OnlineGetMissionsDone( track, done );
-	best = OnlineGetMissionsBest( track );
+	OnlineGetMissionsDone( campaign, done );
+	best = OnlineGetMissionsBest( campaign );
 	return done;
 }
 
 /// one past the last he has won, and no further than the one beside him has come
 static Int openMissions( const AsciiString &campaign, Int count )
 {
-	AsciiString best, track = campaign;
-	track.toLower();
+	AsciiString best;
 	Int reached = won( campaign, best );
 	const MissionsFacts facts = readFacts();
 	for (Int seat = 0; seat < COOP_SEATS; ++seat)
 	{
 		const MissionSeat &other = facts.seats[ seat ];
-		const Int his = other.isTaken && !other.isMine ? OnlineGetMissionsOfFriend( track, other.id ) : -1;
+		const Int his = other.isTaken && !other.isMine ? OnlineGetMissionsOfFriend( campaign, other.id ) : -1;
 		if (his >= 0)
 			reached = min( reached, his );
 	}
@@ -464,9 +461,10 @@ static void drawPage( GameWindow *pane, WinInstanceData *instData )
 	homeStandOn( FALSE );
 }
 
-static void turnFriends( Int lines )
+static void turn( Int lines )
 {
-	s_firstFriend += lines;
+	if (!missionsPageTurn( lines ))
+		s_firstFriend += lines;
 }
 
 static void leaveTo( UIStyle::OnlineTab to )
@@ -504,7 +502,7 @@ static void runScript( void )
 	}
 	const Bool isChallenge = side == SCRIPT_CHALLENGE;
 	const CoopPick pick = { isChallenge ? GameInfo::COOP_KIND_CHALLENGE : GameInfo::COOP_KIND_CAMPAIGN,
-		isChallenge ? TheChallengeGenerals->getChallengeGenerals()[ general ].getCampaign() : AsciiString( CAMPAIGNS[ side ] ), mission,
+		isChallenge ? TheChallengeGenerals->getGeneralsOf( -1 )[ general ].getCampaign() : AsciiString( CAMPAIGNS[ side ] ), mission,
 		max( (Int)DIFFICULTY_EASY, min( (Int)DIFFICULTY_HARD, difficulty ) ), isChallenge ? general : -1 };
 	missionsPageFollow( pick );
 	if (isSolo)
@@ -528,7 +526,7 @@ void WOLMissionsScreenInit( WindowLayout *layout, void *userData )
 	if (CoopContinueLive())
 		missionsPageFollow( TheCoopPick );
 
-	s_page = homeMakePane( s_parent, "WOLMissionsScreen.wnd:Page", NULL, drawPage, turnFriends );
+	s_page = homeMakePane( s_parent, "WOLMissionsScreen.wnd:Page", NULL, drawPage, turn );
 	s_page->winSetPosition( 0, 0 );
 	s_page->winSetSize( TheDisplay->getWidth(), TheDisplay->getHeight() );
 	OnlinePlayPage page;

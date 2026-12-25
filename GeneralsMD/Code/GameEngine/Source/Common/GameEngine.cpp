@@ -368,11 +368,9 @@ static void checksumModModels( XferCRC &xferCRC )
 	}
 }
 
-/** The same for the command buttons and sets: with -modfactions each mod's copy after retail's, as
-	* ControlBar::init loads them. */
-static void checksumFactionFile( XferCRC &xferCRC, const char *path )
+/// each mod's own copy of the file, with -modfactions
+static void checksumModFiles( XferCRC &xferCRC, const char *path )
 {
-	checksumFileContents( xferCRC, path );
 	for (Int mod = 0; TheGlobalData->m_modFactions && mod < (Int)TheGlobalData->m_mods.size(); ++mod)
 	{
 		TheFileSystem->setFocus( mod );
@@ -380,6 +378,14 @@ static void checksumFactionFile( XferCRC &xferCRC, const char *path )
 			checksumFileContents( xferCRC, path );
 		TheFileSystem->setFocus( FILE_FOCUS_ALL );
 	}
+}
+
+/** The same for the command buttons and sets and the Challenge: retail's file, then the mods', as
+	* ControlBar::init loads them. */
+static void checksumFactionFile( XferCRC &xferCRC, const char *path )
+{
+	checksumFileContents( xferCRC, path );
+	checksumModFiles( xferCRC, path );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1701,7 +1707,13 @@ void GameEngine::init( int argc, char *argv[] )
 		checksumFileContents( xferCRC, "Data\\INI\\CommandSetReforged.ini" );
 		// TheChallengeGenerals loads it without the checksum, and its StartsEnabled decides the Random
 		// pool's candidates and whether a seat gets its starting buildings (GameLogic::startNewGame)
-		checksumFileContents( xferCRC, "Data\\INI\\ChallengeMode.ini" );
+		checksumFactionFile( xferCRC, "Data\\INI\\ChallengeMode.ini" );
+		// two seats of a mod's mission play the map its Campaign.ini names, and its scripts wait for the
+		// mod's own sounds to end
+		checksumModFiles( xferCRC, "Data\\INI\\Campaign.ini" );
+		checksumModFiles( xferCRC, "Data\\INI\\SoundEffects.ini" );
+		checksumModFiles( xferCRC, "Data\\INI\\Voice.ini" );
+		checksumModFiles( xferCRC, "Data\\INI\\Speech.ini" );
 		checksumModels( xferCRC );
 		checksumModModels( xferCRC );
 

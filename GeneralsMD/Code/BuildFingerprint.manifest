@@ -1647,6 +1647,7 @@ GameEngine/Include/GameClient/MenuBoxParts.h
 GameEngine/Include/GameClient/MessageBox.h
 GameEngine/Include/GameClient/MetaEvent.h
 GameEngine/Include/GameClient/MissionsPage.h
+GameEngine/Include/GameClient/ModMissions.h
 GameEngine/Include/GameClient/ModeAnnouncer.h
 GameEngine/Include/GameClient/Module/AnimatedParticleSysBoneClientUpdate.h
 GameEngine/Include/GameClient/Module/BeaconClientUpdate.h
@@ -2349,6 +2350,7 @@ GameEngine/Source/GameClient/GUI/IMEManagerPosix.cpp
 GameEngine/Source/GameClient/GUI/LoadScreen.cpp
 GameEngine/Source/GameClient/GUI/MapPicker.cpp
 GameEngine/Source/GameClient/GUI/MissionsPage.cpp
+GameEngine/Source/GameClient/GUI/ModMissions.cpp
 GameEngine/Source/GameClient/GUI/NameBox.cpp
 GameEngine/Source/GameClient/GUI/OnlineChat.cpp
 GameEngine/Source/GameClient/GUI/OnlineClanPage.cpp

@@ -191,13 +191,13 @@ CameraShakeSystemClass::CameraShakeSystemClass(void)
 
 CameraShakeSystemClass::~CameraShakeSystemClass(void)
 {
-	/*
-	** delete all of the objects out of the list
-	*/
+	Reset();
+}
+
+void CameraShakeSystemClass::Reset(void)
+{
 	while (!CameraShakerList.Is_Empty()) {
-		CameraShakerClass * obj = CameraShakerList.Remove_Head();
-		CameraShakerList.Remove(obj);
-		delete obj;
+		delete CameraShakerList.Remove_Head();
 	}
 }
 

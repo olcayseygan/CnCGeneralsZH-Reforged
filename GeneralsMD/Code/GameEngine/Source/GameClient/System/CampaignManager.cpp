@@ -52,14 +52,20 @@
 //-----------------------------------------------------------------------------
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
+#include <algorithm>
+#include <string>
+#include <vector>
+
 #include "GameClient/CampaignManager.h"
 
 #include "Common/FileSystem.h"
+#include "Common/GlobalData.h"
 #include "Common/INI.h"
 #include "Common/PlayerTemplate.h"
 #include "Common/Xfer.h"
 #include "GameClient/ChallengeGenerals.h"//For TheChallengeGenerals, so I can save it too.
 #include "GameClient/GameClient.h"
+#include "GameClient/VideoPlayer.h"
 #include "GameNetwork/GameInfo.h" //For Challenge Info.  It and Skirmish info are in the wrong place it seems.
 
 //-----------------------------------------------------------------------------
@@ -124,6 +130,7 @@ void INI::parseCampaignDefinition( INI *ini )
 
 	// parse the ini definition
 	ini->initFromINI( campaign, TheCampaignManager->getFieldParse() );
+	campaign->m_finalMovieName = VideoPlayer::modTitle( TheModNamespace.getActive(), campaign->m_finalMovieName );
 
 }  // end parseCampaignDefinition
 
@@ -277,13 +284,88 @@ void CampaignManager::init( void )
 		modIni.load( path, INI_LOAD_OVERWRITE, NULL );
 		TheModNamespace.setActive( -1 );
 	}
+	for( CampaignListIt it = m_campaignList.begin(); it != m_campaignList.end(); ++it )
+	{
+		if( (*it)->getMod() >= 0 )
+			(*it)->keepPlayableMissions();
+	}
 }
 
 //-----------------------------------------------------------------------------
 AsciiString Campaign::getSide( void ) const
 {
+	AsciiString side = m_name;
+	Int mod;
+	FileSystem::splitModName( m_name, &mod, &side );
 	// m_name is lower case (newCampaign)
-	return m_name.startsWith( "gen_" ) ? AsciiString( m_name.str() + 4 ) : m_name;
+	return side.startsWith( "gen_" ) ? AsciiString( side.str() + 4 ) : side;
+}
+
+//-----------------------------------------------------------------------------
+Int Campaign::getMod( void ) const
+{
+	return CampaignManager::modOf( m_name );
+}
+
+//-----------------------------------------------------------------------------
+void Campaign::keepPlayableMissions( void )
+{
+	std::vector< Mission * > chain, playable;
+	for( Mission *mission = getNextMission( NULL ); mission && std::find( chain.begin(), chain.end(), mission ) == chain.end(); mission = getNextMission( mission ) )
+	{
+		chain.push_back( mission );
+		if( TheFileSystem->doesFileExist( mission->m_mapName.str() ) )
+			playable.push_back( mission );
+	}
+	m_firstMission = playable.empty() ? AsciiString::TheEmptyString : playable.front()->m_name;
+	for( size_t i = 0; i < playable.size(); ++i )
+	{
+		playable[ i ]->m_nextMission = i + 1 < playable.size() ? playable[ i + 1 ]->m_name : AsciiString::TheEmptyString;
+		m_missions.remove( playable[ i ] );
+	}
+	m_missions.insert( m_missions.begin(), playable.begin(), playable.end() );
+	DEBUG_LOG(( "MODCAMPAIGN %s: %d of %d missions in its chain have their map\n", m_name.str(), (Int)playable.size(), (Int)chain.size() ));
+}
+
+//-----------------------------------------------------------------------------
+Int CampaignManager::modOf( const AsciiString &campaign )
+{
+	Int mod = -1;
+	AsciiString bare;
+	FileSystem::splitModName( campaign, &mod, &bare );
+	return mod;
+}
+
+//-----------------------------------------------------------------------------
+AsciiString CampaignManager::trackOf( const AsciiString &campaign )
+{
+	enum { TRACK_MOST = 32 };
+	AsciiString track = campaign;
+	Int mod = -1;
+	FileSystem::splitModName( campaign, &mod, &track );
+	track.toLower();
+	if( mod < 0 )
+		return track;
+	std::string owner;
+	for( const char *letter = TheGlobalData->m_modNames[ mod ].str(); *letter; ++letter )
+	{
+		if( isalnum( (unsigned char)*letter ) && (Int)owner.size() < TRACK_MOST - 1 - track.getLength() )
+			owner += (char)tolower( (unsigned char)*letter );
+	}
+	AsciiString owned;
+	owned.format( "%s_%s", owner.c_str(), track.str() );
+	return owned;
+}
+
+//-----------------------------------------------------------------------------
+Campaign *CampaignManager::findTrack( const AsciiString &track )
+{
+	for( CampaignListIt it = m_campaignList.begin(); it != m_campaignList.end(); ++it )
+	{
+		if( trackOf( (*it)->m_name ).compareNoCase( track ) == 0 )
+			return *it;
+	}
+	return NULL;
 }
 
 //-----------------------------------------------------------------------------
@@ -438,6 +520,7 @@ void CampaignManager::parseMissionPart( INI* ini, void *instance, void *store, c
 
 	Mission *mission = ((Campaign*)instance)->newMission(name );
 	ini->initFromINI(mission, myFieldParse);
+	mission->m_movieLabel = VideoPlayer::modTitle( TheModNamespace.getActive(), mission->m_movieLabel );
 
 	// a mod's mission plays the mod's own map: "Maps\X\M<n>~X.map" (FileSystem::splitModName)
 	if( TheModNamespace.getActive() >= 0 && mission->m_mapName.isNotEmpty() )
@@ -570,6 +653,8 @@ void CampaignManager::xfer( Xfer *xfer )
 		 crashed on it (reports 6552, 6583).  The campaign names the general whatever the list holds. */
 	if( xfer->getXferMode() == XFER_LOAD && m_currentCampaign && m_currentCampaign->m_isChallengeCampaign )
 	{
+		if( TheChallengeGenerals )
+			TheChallengeGenerals->selectSetOf( modOf( currentCampaign ) );
 		const GeneralPersona *general = TheChallengeGenerals ? TheChallengeGenerals->getPlayerGeneralByCampaignName( currentCampaign ) : NULL;
 		const Int army = general ? ThePlayerTemplateStore->getTemplateNumByName( general->getPlayerTemplateName() ) : -1;
 		if( army >= 0 )

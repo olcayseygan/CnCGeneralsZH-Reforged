@@ -41,6 +41,7 @@
 #include "Common/MessageStream.h"
 #include "Common/RandomValue.h"
 #include "Common/Recorder.h"
+#include "GameClient/CampaignManager.h"
 #include "GameClient/MapUtil.h"
 #include "GameClient/OnlinePlay.h"
 #include "GameLogic/AI.h"
@@ -1788,9 +1789,7 @@ Bool OnlinePeerQueue::getResponse( PeerResponse& resp )
 /// a co-op room's mission, which the server holds its host and every joiner to having reached
 static void sayCoopMission( OnlineMessage &m, const AsciiString &campaign, Int mission )
 {
-	AsciiString track = campaign;
-	track.toLower();
-	m.setString( "track", track.str() ).setInt( "mission", mission );
+	m.setString( "track", CampaignManager::trackOf( campaign ).str() ).setInt( "mission", mission );
 }
 
 static void leaveGame( OnlineSession &s )
@@ -2911,34 +2910,34 @@ void OnlineRequestMissions( void )
 	OnlineSession::get().send( m );
 }
 
-UnsignedInt OnlineGetMissionsDone( const AsciiString &track, Int &done )
+UnsignedInt OnlineGetMissionsDone( const AsciiString &campaign, Int &done )
 {
 	const OnlineSession &s = OnlineSession::get();
-	std::map<std::string, Int>::const_iterator it = s.missionsDone.find( track.str() );
+	std::map<std::string, Int>::const_iterator it = s.missionsDone.find( CampaignManager::trackOf( campaign ).str() );
 	done = it != s.missionsDone.end() ? it->second : 0;
 	return s.missionsSerial;
 }
 
-AsciiString OnlineGetMissionsBest( const AsciiString &track )
+AsciiString OnlineGetMissionsBest( const AsciiString &campaign )
 {
 	const OnlineSession &s = OnlineSession::get();
-	std::map<std::string, std::string>::const_iterator it = s.missionsBest.find( track.str() );
+	std::map<std::string, std::string>::const_iterator it = s.missionsBest.find( CampaignManager::trackOf( campaign ).str() );
 	return it != s.missionsBest.end() ? AsciiString( it->second.c_str() ) : AsciiString::TheEmptyString;
 }
 
-void OnlineRequestMissionsOfFriends( const AsciiString &track )
+void OnlineRequestMissionsOfFriends( const AsciiString &campaign )
 {
 	if (!OnlineCoopAvailable() || !OnlineFriendsAvailable())
 		return;
 	OnlineMessage m;
-	m.setString( "t", "missions.friends" ).setString( "track", track.str() );
+	m.setString( "t", "missions.friends" ).setString( "track", CampaignManager::trackOf( campaign ).str() );
 	OnlineSession::get().send( m );
 }
 
-Int OnlineGetMissionsOfFriend( const AsciiString &track, Int id )
+Int OnlineGetMissionsOfFriend( const AsciiString &campaign, Int id )
 {
 	const OnlineSession &s = OnlineSession::get();
-	std::map<std::string, std::map<long long, Int> >::const_iterator rows = s.missionsOfFriends.find( track.str() );
+	std::map<std::string, std::map<long long, Int> >::const_iterator rows = s.missionsOfFriends.find( CampaignManager::trackOf( campaign ).str() );
 	if (rows == s.missionsOfFriends.end())
 		return -1;
 	std::map<long long, Int>::const_iterator row = rows->second.find( id );
@@ -2948,8 +2947,7 @@ Int OnlineGetMissionsOfFriend( const AsciiString &track, Int id )
 void OnlineReportMissionWon( const AsciiString &campaign, Int index, Int difficulty )
 {
 	OnlineSession &s = OnlineSession::get();
-	AsciiString track = campaign;
-	track.toLower();
+	const AsciiString track = CampaignManager::trackOf( campaign );
 	if (!OnlineCoopAvailable() || track.isEmpty() || index < 0)
 		return;
 	DEBUG_LOG(("ONLINE MISSION DONE track=%s done=%d difficulty=%d\n", track.str(), index + 1, difficulty));
@@ -2967,9 +2965,7 @@ void OnlineReportMissionWon( const AsciiString &campaign, Int index, Int difficu
 Bool OnlineMissionStored( const AsciiString &campaign, Int done )
 {
 	const OnlineSession &s = OnlineSession::get();
-	AsciiString track = campaign;
-	track.toLower();
-	std::map<std::string, Int>::const_iterator it = s.missionsStored.find( track.str() );
+	std::map<std::string, Int>::const_iterator it = s.missionsStored.find( CampaignManager::trackOf( campaign ).str() );
 	return it != s.missionsStored.end() && it->second >= done;
 }
 

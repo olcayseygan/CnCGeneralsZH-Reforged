@@ -61,6 +61,9 @@ struct SavedRow
 	Int age;					///< in seconds
 	Int filter;				///< the one but FILTER_ALL it answers
 	Bool isOlder;			///< another build wrote it
+	Bool needsMods;		///< it was made under mods this game does not run
+
+	Bool isShut( void ) const { return isOlder || needsMods; }
 };
 
 static std::vector<AvailableGameInfo> s_saves;
@@ -94,7 +97,7 @@ static UnicodeString kindOf( const SaveGameInfo &save )
 /// its mission's title, empty for a skirmish
 static UnicodeString missionTitleOf( const SaveGameInfo &save )
 {
-	Campaign *campaign = TheCampaignManager->findCampaign( save.campaignSide );
+	Campaign *campaign = FindSaveCampaign( save );
 	UnicodeString title;
 	const Image *art;
 	if (campaign)
@@ -114,8 +117,9 @@ static SavedRow rowOf( const AvailableGameInfo &save )
 		row.line = homeJoined( mission, row.line );
 	row.length = lengthOf( save );
 	row.age = SaveGameAge( info );
-	row.filter = TheCampaignManager->findCampaign( info.campaignSide ) ? FILTER_ALONE : FILTER_OTHER;
-	row.isOlder = !info.isLoadable();
+	row.filter = info.campaignSide.isEmpty() ? FILTER_OTHER : FILTER_ALONE;
+	row.needsMods = SaveGameNeedsMods( info );
+	row.isOlder = !row.needsMods && !info.isLoadable();
 	return row;
 }
 
@@ -140,6 +144,7 @@ static SavedRow rowOf( const ReplayRowInfo &replay )
 	row.age = replay.age;
 	row.filter = replay.multiplayer ? FILTER_OTHER : FILTER_ALONE;
 	row.isOlder = replay.older;
+	row.needsMods = FALSE;
 	return row;
 }
 
@@ -354,7 +359,7 @@ static void drawRow( const OnlineBoard &board, Int index, Real top, Bool isPicke
 	const SavedRow &line = s_rows[ s_shelf ][ index ];
 	const IRegion2D row = board.at( MIDDLE, top, LIST_END, top + ROW_TALL );
 	const Real middle = top + ROW_TALL / 2;
-	const Color ink = line.isOlder ? UIStyle::MUTED : UIStyle::INK;
+	const Color ink = line.isShut() ? UIStyle::MUTED : UIStyle::INK;
 	homeFill( row, GameMakeColor( 0, 0, 0, GROUND ) );
 	if (isPicked)
 	{
@@ -366,12 +371,12 @@ static void drawRow( const OnlineBoard &board, Int index, Real top, Bool isPicke
 		UIStyle::menuRow( row, UIStyle::ROW_HOVER );
 	homeCell( board.pane, row, pressRow, index );
 
-	board.picture( pictureOf( index ), ART_LEFT, top + ART_IN, ART_LEFT + ART, top + ART_IN + ART, line.isOlder ? 0.55f : 1.0f );
+	board.picture( pictureOf( index ), ART_LEFT, top + ART_IN, ART_LEFT + ART, top + ART_IN + ART, line.isShut() ? 0.55f : 1.0f );
 	board.words( WORDS, middle - TITLE_UP, line.title, UIStyle::MENU_TEXT_BODY, ink, TRUE, HOME_LEFT, WORDS_ROOM );
 	board.words( WORDS, middle + LINE_DOWN, line.line, UIStyle::MENU_TEXT_HINT, UIStyle::MUTED, FALSE, HOME_LEFT, WORDS_ROOM );
-	if (line.isOlder)
+	if (line.isShut())
 	{
-		const Real wide = board.capitals( TAG + TAG_IN, middle, TheGameText->fetch( "GUI:SPOlder" ) );
+		const Real wide = board.capitals( TAG + TAG_IN, middle, TheGameText->fetch( line.needsMods ? "GUI:SPNeedsMods" : "GUI:SPOlder" ) );
 		homeEdge( board.at( TAG, middle - TAG_UP, TAG + wide + 2 * TAG_IN, middle + TAG_UP ), UIStyle::FRAME );
 	}
 	board.words( LENGTH, middle, line.length, UIStyle::MENU_TEXT_BODY, ink, TRUE, HOME_RIGHT );
@@ -434,7 +439,7 @@ static void drawFacts( const OnlineBoard &board, const Fact *facts, Int count )
 static void drawSaveFacts( const OnlineBoard &board, const AvailableGameInfo &save, const SavedRow &row )
 {
 	const SaveGameInfo &info = save.saveGameInfo;
-	Campaign *campaign = TheCampaignManager->findCampaign( info.campaignSide );
+	Campaign *campaign = FindSaveCampaign( info );
 	std::vector<Fact> facts;
 	facts.push_back( { "GUI:SPSaved", homeAge( row.age ) } );
 	facts.push_back( { "GUI:SPPlayedFor", row.length } );
@@ -447,7 +452,7 @@ static void drawSaveFacts( const OnlineBoard &board, const AvailableGameInfo &sa
 		facts.push_back( { "GUI:SPDifficulty", TheGameText->fetch( extras.difficulty == DIFFICULTY_EASY ? "GUI:Easy" : extras.difficulty == DIFFICULTY_HARD ? "GUI:Hard" : "GUI:Medium" ) } );
 	}
 	facts.push_back( { "GUI:SPKind", kindOf( info ) } );
-	facts.push_back( { "GUI:SPLoads", TheGameText->fetch( row.isOlder ? "GUI:SPLoadsNo" : "GUI:SPLoadsYes" ) } );
+	facts.push_back( { "GUI:SPLoads", SaveGameLoads( info ) } );
 	if (info.gameSpeedPercent() > 0)
 		facts.push_back( { "GUI:SPSpeed", SinglePlayerParts::speedText( info.gameSpeedPercent() ) } );
 	drawFacts( board, &facts[ 0 ], (Int)facts.size() );
@@ -505,7 +510,7 @@ static void drawKeys( const OnlineBoard &board, const SavedRow &row )
 	if (s_shelf == SHELF_SAVES)
 	{
 		homeKey( board.pane, board.at( PLAY_LEFT, KEYS_TOP, PLAY_RIGHT, KEYS_FOOT ), remove, pressDelete, 0, TRUE, UIStyle::MENU_TEXT_HINT );
-		homeMainKey( board.pane, homePlayBox(), UIStyle::capitals( TheGameText->fetch( "GUI:LoadGame" ) ), row.title, pressGo, !row.isOlder, !row.isOlder,
+		homeMainKey( board.pane, homePlayBox(), UIStyle::capitals( TheGameText->fetch( "GUI:LoadGame" ) ), row.title, pressGo, !row.isShut(), !row.isShut(),
 			UIStyle::MENU_TEXT_BOX_TITLE );
 		return;
 	}

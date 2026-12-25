@@ -120,21 +120,19 @@ static void drawPage( GameWindow *pane, WinInstanceData * )
 /// the page opens on the campaign the home offers, the one he started or won a mission of last
 static void followRecord( void )
 {
-	const AsciiString last = s_record->getLastCampaign();
-	Campaign *campaign = TheCampaignManager->findCampaign( last );
+	Campaign *campaign = TheCampaignManager->findTrack( s_record->getLastCampaign() );
 	if (campaign == NULL)
 		return;
 	CoopPick pick = missionsPagePick();
-	pick.kind = GameInfo::COOP_KIND_CAMPAIGN;
-	pick.campaign = last;
-	pick.general = -1;
-	for (Int general = 0; campaign->isChallengeCampaign() && general < NUM_GENERALS; ++general)
-		if (last.compareNoCase( TheChallengeGenerals->getChallengeGenerals()[ general ].getCampaign() ) == 0)
-		{
-			pick.kind = GameInfo::COOP_KIND_CHALLENGE;
-			pick.general = general;
-		}
+	pick.campaign = campaign->m_name;
+	pick.general = campaign->isChallengeCampaign() ? TheChallengeGenerals->findGeneral( campaign->getMod(), campaign->m_name ) : -1;
+	pick.kind = pick.general >= 0 ? GameInfo::COOP_KIND_CHALLENGE : GameInfo::COOP_KIND_CAMPAIGN;
 	missionsPageFollow( pick );
+}
+
+static void turn( Int lines )
+{
+	missionsPageTurn( lines );
 }
 
 void SoloMissionsInit( WindowLayout *layout, void * )
@@ -151,6 +149,7 @@ void SoloMissionsInit( WindowLayout *layout, void * )
 	page.parent = "SoloMissionsParent";
 	page.tab = UIStyle::SOLO_TAB_MISSIONS;
 	page.draw = drawPage;
+	page.wheel = turn;
 	page.busy = isWaiting;
 	soloOpen( layout, page );
 }

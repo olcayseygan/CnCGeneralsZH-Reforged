@@ -150,4 +150,6 @@ Bool parseMapPreviewChunk(DataChunkInput &file, DataChunkInfo *info, void *userD
 void findDrawPositions( Int startX, Int startY, Int width, Int height, Region3D extent,
 															 ICoord2D *ul, ICoord2D *lr );
 Bool WouldMapTransfer( const AsciiString& mapName );
+/// the map.str of the map's folder; a mod that plays a retail map again without one reads retail's
+AsciiString mapStringFile( const AsciiString &mapName );
 #endif // __MAPUTIL_H__

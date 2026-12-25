@@ -23,6 +23,8 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
+#include <algorithm>
+#include <cwctype>
 #include <vector>
 
 #include "Common/FileSystem.h"
@@ -39,6 +41,7 @@
 #include "GameClient/Image.h"
 #include "GameClient/MapPicker.h"
 #include "GameClient/MissionsPage.h"
+#include "GameClient/ModMissions.h"
 #include "GameClient/OnlineHome.h"
 #include "GameClient/OnlineProfilePage.h"
 #include "GameLogic/GameLogic.h"
@@ -63,12 +66,6 @@ static const char *const CAMPAIGNS[ GROUP_CHALLENGE ][ MISSION_SIDES ] = { { "us
 enum { DIFFICULTIES = DIFFICULTY_HARD + 1 };
 static const char *const DIFFICULTY_WORDS[ DIFFICULTIES ] = { "GUI:EasyCaps", "GUI:MediumDifficultyCaps", "GUI:HardCaps" };
 
-/** The words a mission's map says of itself, by the map's name: the lines it opens on and its first objective.  The
-	* maps' scripts name them, and no file lists them. */
-struct MissionLabels
-{
-	const char *map, *opening, *objective;
-};
 static const MissionLabels LABELS[] =
 {
 	{ "MD_USA01", "MAP:MD_USA01Title", "MAP:MD_USA01Objective1" },
@@ -113,6 +110,12 @@ static const MissionsActions *s_actions = NULL;
 static MissionsFacts s_facts;
 static CoopPick s_pick = { GameInfo::COOP_KIND_CAMPAIGN, "usa", 0, DIFFICULTY_NORMAL, -1 };
 static Bool s_followsProgress = TRUE;		///< until he picks a mission himself, the pick is the next one to win
+static std::vector<Int> s_sources;			///< whose campaigns there are to show: -1 for the game's own, then the mods
+static std::vector<Campaign *> s_tiles;	///< the campaigns drawn at the left, for the press on one
+static Int s_firstRow = 0;							///< of a campaign too long for the page
+static Bool s_showsPick = TRUE;					///< the rows turn to the picked one
+static GameWindow *s_rowsPane = NULL;		///< where they stand, for the wheel; NULL until they are drawn
+static IRegion2D s_rowsAt;
 
 //-------------------------------------------------------------------------------------------------
 // The data.
@@ -140,19 +143,33 @@ Bool missionsInstalled( const char *campaign )
 	return first && TheFileSystem->doesFileExist( first->m_mapName.str() );
 }
 
-Bool missionsGeneralPlayable( Int general )
+/// a Challenge general the data can play; one that leads to a story, as Cold War Crisis's do, is among the campaigns
+static Bool isPlayable( const GeneralPersona &persona )
 {
-	const GeneralPersona &persona = TheChallengeGenerals->getChallengeGenerals()[ general ];
-	return persona.isStartingEnabled() && missionsInstalled( persona.getCampaign().str() )
+	Campaign *campaign = TheCampaignManager->findCampaign( persona.getCampaign() );
+	return persona.isStartingEnabled() && missionsInstalled( persona.getCampaign().str() ) && campaign->isChallengeCampaign()
 		&& ThePlayerTemplateStore->getTemplateNumByName( persona.getPlayerTemplateName() ) >= 0;
 }
 
+/// the places of the ones there are to play in a mod's own Challenge
+static std::vector<Int> playableGenerals( Int mod )
+{
+	std::vector<Int> playable;
+	for (Int general = 0; TheChallengeGenerals->findSet( mod ) >= 0 && general < NUM_GENERALS; ++general)
+		if (isPlayable( TheChallengeGenerals->getGeneralsOf( mod )[ general ] ))
+			playable.push_back( general );
+	return playable;
+}
+
+static Bool isSide( const AsciiString &name, Int side )
+{
+	return name.compareNoCase( SIDES[ side ] ) == 0;
+}
+
+/// USA for a name that is no side: some campaigns and armies of the mods
 static Int sideOf( const AsciiString &name )
 {
-	for (Int side = 0; side < MISSION_SIDES; ++side)
-		if (name.compareNoCase( SIDES[ side ] ) == 0)
-			return side;
-	return SIDE_USA;
+	return isSide( name, SIDE_CHINA ) ? SIDE_CHINA : isSide( name, SIDE_GLA ) ? SIDE_GLA : SIDE_USA;
 }
 
 static const PlayerTemplate *armyOf( const GeneralPersona &persona )
@@ -167,14 +184,38 @@ static Int sideOf( const GeneralPersona &persona )
 	return army ? sideOf( army->getBaseSide() ) : SIDE_USA;
 }
 
+/// the mod's army of the side's own name, or its first of the side where the mod gave that name to another country:
+/// Continue's FactionAmerica is Russia's
+static Int armyOfSide( Int mod, Int side )
+{
+	AsciiString name;
+	name.format( "M%d~%s", mod + 1, SIDE_ARMIES[ side ] );
+	const Int named = ThePlayerTemplateStore->getTemplateNumByName( name );
+	if (named >= 0 && isSide( ThePlayerTemplateStore->getNthPlayerTemplate( named )->getBaseSide(), side ))
+		return named;
+	for (Int army = 0; army < ThePlayerTemplateStore->getPlayerTemplateCount(); ++army)
+	{
+		const PlayerTemplate *each = ThePlayerTemplateStore->getNthPlayerTemplate( army );
+		if (each->getModIndex() == mod && isSide( each->getBaseSide(), side ))
+			return army;
+	}
+	return named;
+}
+
 Int coopArmy( const GameInfo &game )
 {
-	if (game.getCoopKind() == GameInfo::COOP_KIND_CHALLENGE)		// retail's set, as the match itself reads it
-		return ThePlayerTemplateStore->getTemplateNumByName(
-			TheChallengeGenerals->getRetailGenerals()[ min( game.getCoopGeneral(), NUM_GENERALS - 1 ) ].getPlayerTemplateName() );
 	const AsciiString name = game.getCoopCampaign();
+	const Int mod = CampaignManager::modOf( name );
+	const GeneralPersona *generals = TheChallengeGenerals->getGeneralsOf( mod );
+	if (game.getCoopKind() == GameInfo::COOP_KIND_CHALLENGE)
+		return ThePlayerTemplateStore->getTemplateNumByName( generals[ min( game.getCoopGeneral(), NUM_GENERALS - 1 ) ].getPlayerTemplateName() );
+	const Int leader = TheChallengeGenerals->findGeneral( mod, name );		// Cold War Crisis's stories each have one
+	if (leader >= 0)
+		return ThePlayerTemplateStore->getTemplateNumByName( generals[ leader ].getPlayerTemplateName() );
 	const Campaign *campaign = TheCampaignManager->findCampaign( name );
-	return ThePlayerTemplateStore->getTemplateNumByName( SIDE_ARMIES[ sideOf( campaign ? campaign->getSide() : name ) ] );
+	const Int side = sideOf( campaign ? campaign->getSide() : name );
+	const Int army = mod >= 0 ? armyOfSide( mod, side ) : -1;
+	return army >= 0 ? army : ThePlayerTemplateStore->getTemplateNumByName( SIDE_ARMIES[ side ] );
 }
 
 static Bool isOneOf( WideChar character, const char *characters )
@@ -183,8 +224,7 @@ static Bool isOneOf( WideChar character, const char *characters )
 	return character < ASCII_END && strchr( characters, (char)character ) != NULL;
 }
 
-/// the words' lines without what stands round them
-static std::vector<UnicodeString> linesOf( const UnicodeString &words, const char *around )
+std::vector<UnicodeString> missionLines( const UnicodeString &words, const char *around )
 {
 	std::vector<UnicodeString> lines;
 	UnicodeString left = words, line;
@@ -213,21 +253,27 @@ void missionOpening( const UnicodeString &opening, UnicodeString &place, Unicode
 		const Bool isQuote = i > 0 && opening.getCharAt( i ) == '\'' && opening.getCharAt( i - 1 ) == ' ';
 		parted.concat( isQuote ? (WideChar)'\n' : opening.getCharAt( i ) );
 	}
-	const std::vector<UnicodeString> lines = linesOf( parted, " '." );
+	const std::vector<UnicodeString> lines = missionLines( parted, " '." );
 	place = lines.size() > 1 ? lines.front() : UnicodeString::TheEmptyString;
 	title = lines.empty() ? UnicodeString::TheEmptyString : lines.back();
 }
 
+/// MISSION OBJECTIVE, with a colon or none
+static Bool isHeading( const UnicodeString &line )
+{
+	return line.getCharAt( line.getLength() - 1 ) == ':' || line.compare( UIStyle::nameCapitals( line ) ) == 0;
+}
+
 UnicodeString missionGoal( const UnicodeString &objective )
 {
-	const std::vector<UnicodeString> lines = linesOf( objective, " -." );
+	const std::vector<UnicodeString> lines = missionLines( objective, " -." );
 	UnicodeString goal;
-	for (size_t i = 0; i < lines.size(); ++i)
+	for (size_t i = lines.size() > 1 && isHeading( lines[ 0 ] ) ? 1 : 0; i < lines.size(); ++i)
 	{
-		if (i == 0 && lines[ i ].getCharAt( lines[ i ].getLength() - 1 ) == ':')
-			continue;
+		// some mods break a sentence over two lines
+		const Bool goesOn = !goal.isEmpty() && ( goal.getCharAt( goal.getLength() - 1 ) == ',' || iswlower( lines[ i ].getCharAt( 0 ) ) );
 		if (!goal.isEmpty())
-			goal.concat( u". " );
+			goal.concat( goesOn ? u" " : u". " );
 		goal.concat( lines[ i ] );
 	}
 	return goal;
@@ -238,11 +284,13 @@ struct MissionCard
 {
 	UnicodeString title, line, goal;
 	const Image *art;
+	const Image *map;					///< the map from above, small and sharp, for a mission nobody drew a picture for
 	const Image *portrait;		///< the opponent, unbeaten; NULL for a campaign's mission, whose art is its ground
 	Int side;
 	Bool isNamed;							///< the title is the mission's own, not the name of its map's file
+	Bool isNumbered;					///< the title is only its place in the campaign: a mod's map that says none
 
-	MissionCard() : art( NULL ), portrait( NULL ), side( SIDE_USA ), isNamed( FALSE ) {}
+	MissionCard() : art( NULL ), map( NULL ), portrait( NULL ), side( SIDE_USA ), isNamed( FALSE ), isNumbered( FALSE ) {}
 };
 
 static MissionCard duelCard( const Mission &mission, Bool isWon )
@@ -286,8 +334,22 @@ static const MissionLabels *labelsOf( const AsciiString &stem )
 	return NULL;
 }
 
+const MissionLabels *missionOpenedBy( const AsciiString &caption )
+{
+	for (size_t i = 0; i < ARRAY_SIZE( LABELS ); ++i)
+	{
+		AsciiString open;
+		open.format( "MAP:%sOpen", LABELS[ i ].map );
+		if (caption.startsWithNoCase( LABELS[ i ].opening ) || caption.startsWithNoCase( open ))
+			return &LABELS[ i ];
+	}
+	return NULL;
+}
+
 UnicodeString missionTitleOfMap( const AsciiString &path )
 {
+	if (const MissionWords *words = modMissionWords( path ))
+		return words->title;
 	UnicodeString place, title;
 	if (const MissionLabels *labels = labelsOf( mapStem( path ) ))
 		missionOpening( TheGameText->fetch( labels->opening ), place, title );
@@ -296,9 +358,21 @@ UnicodeString missionTitleOfMap( const AsciiString &path )
 
 const Image *missionPictureOfMap( const AsciiString &path )
 {
+	const MissionWords *words = modMissionWords( path );
 	AsciiString picture;
-	picture.format( "ReforgedMission%s", mapStem( path ).str() );
+	picture.format( "ReforgedMission%s", words && words->retail ? words->retail->map : mapStem( path ).str() );
 	return TheMappedImageCollection->findImageByName( picture );
+}
+
+/// the picture drawn for the mission, else its side's with the map set into it, else the map's alone
+static void findPictures( const Campaign &campaign, const AsciiString &path, const Image *&art, const Image *&map )
+{
+	art = missionPictureOfMap( path );
+	map = art ? NULL : homeMapPicture( path );
+	if (art == NULL)
+		art = missionLoadPicture( campaign );
+	if (art == NULL)
+		art = map;
 }
 
 static MissionCard missionCard( Campaign *campaign, Int index, Bool isWon )
@@ -306,24 +380,29 @@ static MissionCard missionCard( Campaign *campaign, Int index, Bool isWon )
 	const Mission *mission = missionAt( campaign, index );
 	if (campaign->isChallengeCampaign())
 		return duelCard( *mission, isWon );
+	const AsciiString &map = mission->m_mapName;
+	const MissionLabels *labels = labelsOf( mapStem( map ) );
 	MissionCard card;
 	card.side = sideOf( campaign->getSide() );
-	card.title = homeMapName( mission->m_mapName );
-	card.art = missionPictureOfMap( mission->m_mapName );
-	if (card.art == NULL)
-		card.art = homeMapPicture( mission->m_mapName );
-	if (card.art == NULL)
+	findPictures( *campaign, map, card.art, card.map );
+	card.isNamed = labels || campaign->getMod() >= 0;
+	if (labels)
 	{
-		AsciiString picture;
-		picture.format( "MissionLoad_%s", SIDES[ card.side ] );
-		card.art = TheMappedImageCollection->findImageByName( picture );
-	}
-	if (const MissionLabels *labels = labelsOf( mapStem( mission->m_mapName ) ))
-	{
-		card.isNamed = TRUE;
 		missionOpening( TheGameText->fetch( labels->opening ), card.line, card.title );
 		if (labels->objective)
 			card.goal = missionGoal( TheGameText->fetch( labels->objective ) );
+	}
+	else if (const MissionWords *words = modMissionWords( map ))
+	{
+		card.title = words->title;
+		card.line = words->place;
+		card.goal = words->goal;
+		card.isNumbered = words->isNumbered;
+	}
+	else
+	{
+		card.isNumbered = card.isNamed;
+		card.title = card.isNumbered ? sayNumber( "GUI:LoadMission", index + 1 ) : homeMapName( map );
 	}
 	return card;
 }
@@ -406,9 +485,18 @@ static Int nextMission( const AsciiString &campaign )
 	return max( 0, min( progress.firstToWin(), s_actions->open( campaign, progress.count ) - 1 ) );
 }
 
+static void setPick( const CoopPick &pick )
+{
+	const CoopPick before = s_pick;
+	s_pick = pick;
+	s_pick.campaign.toLower();
+	s_showsPick = s_showsPick || s_pick.mission != before.mission || s_pick.campaign != before.campaign;
+	TheChallengeGenerals->selectSetOf( CampaignManager::modOf( s_pick.campaign ) );
+}
+
 static void pickOther( const CoopPick &pick )
 {
-	s_pick = pick;
+	setPick( pick );
 	s_actions->picked( s_pick );
 }
 
@@ -419,16 +507,61 @@ static void pickCampaign( Int kind, const AsciiString &campaign, Int general )
 	pickOther( pick );
 }
 
-static void pressCampaign( Int index )
+static void pressCampaign( Int tile )
 {
-	pickCampaign( GameInfo::COOP_KIND_CAMPAIGN, CAMPAIGNS[ index / MISSION_SIDES ][ index % MISSION_SIDES ], -1 );
+	pickCampaign( GameInfo::COOP_KIND_CAMPAIGN, s_tiles[ tile ]->m_name, -1 );
+}
+
+static void pickGeneral( Int mod, Int general )
+{
+	pickCampaign( GameInfo::COOP_KIND_CHALLENGE, TheChallengeGenerals->getGeneralsOf( mod )[ general ].getCampaign(), general );
+}
+
+static Int shownSource( void )
+{
+	return CampaignManager::modOf( s_pick.campaign );
 }
 
 static void pressGeneral( Int general )
 {
-	AsciiString campaign = TheChallengeGenerals->getChallengeGenerals()[ general ].getCampaign();
-	campaign.toLower();
-	pickCampaign( GameInfo::COOP_KIND_CHALLENGE, campaign, general );
+	pickGeneral( shownSource(), general );
+}
+
+/// campaigns under one head
+struct CampaignGroup
+{
+	UnicodeString head;
+	std::vector<Campaign *> campaigns;
+};
+
+static std::vector<CampaignGroup> groupsOf( Int source )
+{
+	std::vector<CampaignGroup> groups;
+	if (source >= 0)
+	{
+		const CampaignGroup own = { TheGameText->fetch( "GUI:SPCampaign" ), modCampaigns( source ) };
+		groups.push_back( own );
+	}
+	for (Int group = 0; source < 0 && group < GROUP_CHALLENGE; ++group)
+	{
+		CampaignGroup installed = { TheGameText->fetch( GROUP_WORDS[ group ] ) };
+		for (Int side = 0; side < MISSION_SIDES; ++side)
+			if (missionsInstalled( CAMPAIGNS[ group ][ side ] ))
+				installed.campaigns.push_back( TheCampaignManager->findCampaign( CAMPAIGNS[ group ][ side ] ) );
+		groups.push_back( installed );
+	}
+	groups.erase( std::remove_if( groups.begin(), groups.end(), []( const CampaignGroup &group ) { return group.campaigns.empty(); } ), groups.end() );
+	return groups;
+}
+
+/// on its first campaign, or on its first general when it has a Challenge alone
+static void pressSource( Int source )
+{
+	const std::vector<CampaignGroup> groups = groupsOf( source );
+	if (groups.empty())
+		pickGeneral( source, playableGenerals( source ).front() );
+	else
+		pickCampaign( GameInfo::COOP_KIND_CAMPAIGN, groups.front().campaigns.front()->m_name, -1 );
 }
 
 static void pressMission( Int mission )
@@ -457,15 +590,22 @@ static void pressSeat( Int seat )
 void missionsPageOpen( const MissionsActions &actions )
 {
 	s_actions = &actions;
-	if (isChallenge( s_pick ) ? !missionsGeneralPlayable( s_pick.general ) : !missionsInstalled( s_pick.campaign.str() ))
+	s_rowsPane = NULL;		// the last visit's
+	s_sources.assign( 1, -1 );
+	for (Int mod = 0; mod < (Int)TheGlobalData->m_modNames.size(); ++mod)
+		if (!modCampaigns( mod ).empty() || !playableGenerals( mod ).empty())
+			s_sources.push_back( mod );
+	CoopPick pick = s_pick;
+	if (isChallenge( pick ) ? !isPlayable( TheChallengeGenerals->getGeneralsOf( shownSource() )[ pick.general ] ) : !missionsInstalled( pick.campaign.str() ))
 	{
-		s_pick.kind = GameInfo::COOP_KIND_CAMPAIGN;
-		s_pick.campaign = CAMPAIGNS[ GROUP_ZERO_HOUR ][ SIDE_USA ];
-		s_pick.general = -1;
+		pick.kind = GameInfo::COOP_KIND_CAMPAIGN;
+		pick.campaign = CAMPAIGNS[ GROUP_ZERO_HOUR ][ SIDE_USA ];
+		pick.general = -1;
 	}
-	s_followsProgress = TRUE;
-	s_pick.mission = nextMission( s_pick.campaign );
-	s_pick.difficulty = max( (Int)DIFFICULTY_EASY, min( (Int)DIFFICULTY_HARD, OptionPreferences().getCampaignDifficulty() ) );
+	pick.mission = nextMission( pick.campaign );
+	pick.difficulty = max( (Int)DIFFICULTY_EASY, min( (Int)DIFFICULTY_HARD, OptionPreferences().getCampaignDifficulty() ) );
+	setPick( pick );
+	s_followsProgress = s_showsPick = TRUE;
 }
 
 const CoopPick &missionsPagePick( void )
@@ -475,8 +615,7 @@ const CoopPick &missionsPagePick( void )
 
 void missionsPageFollow( const CoopPick &pick )
 {
-	s_pick = pick;
-	s_pick.campaign.toLower();
+	setPick( pick );
 	s_followsProgress = FALSE;
 }
 
@@ -512,7 +651,8 @@ static void drawEdge( const IRegion2D &at, Color color, Bool isThick )
 
 static void drawPips( const OnlineBoard &board, Real left, Real right, Real top, Real tall, const CampaignProgress &progress )
 {
-	const Real gap = 3.0f, pitch = ( right - left + gap ) / progress.count;
+	static const Real GAP = 3.0f, MOST_OF_A_PITCH = 0.25f;		// a mod's campaign of 78 missions keeps its pips apart in less
+	const Real gap = min( GAP, ( right - left ) / progress.count * MOST_OF_A_PITCH ), pitch = ( right - left + gap ) / progress.count;
 	for (Int i = 0; i < progress.count; ++i)
 		homeFill( board.at( left + i * pitch, top, left + ( i + 1 ) * pitch - gap, top + tall ), progress.isWon( i ) ? UIStyle::ACTIVE : UIStyle::FRAME );
 }
@@ -545,33 +685,38 @@ static void drawMedal( const OnlineBoard &board, Bool isDuel, Int side, Int diff
 // The campaigns and the generals at the left.
 //-------------------------------------------------------------------------------------------------
 
-static void drawCampaign( const OnlineBoard &board, Int group, Int side, Real top, Real right, Real tall )
+static UnicodeString campaignName( Campaign *campaign )
 {
-	enum { ART_WIDE = 170, ART_FADE = 110, INDENT = 18, NAME_UP = 8, NAME_ROOM = 120, PIPS_DOWN = 10, PIP_PITCH = 20, PIP_TALL = 5, MEDAL = 40,
+	return campaign->getMod() >= 0 ? modCampaignName( campaign ) : TheGameText->fetch( SIDE_WORDS[ sideOf( campaign->getSide() ) ] );
+}
+
+static void drawCampaign( const OnlineBoard &board, Int tile, Real top, Real right, Real tall )
+{
+	enum { ART_WIDE = 170, ART_FADE = 110, INDENT = 18, NAME_UP = 8, PIPS_DOWN = 10, PIP_PITCH = 20, PIP_TALL = 5, MEDAL = 40,
 		MEDAL_IN = 12, PICKED_LIGHT = 70, ART_DARK = 51 };
 	static const Real EMBLEM_LINE = 0.42f;
-	const AsciiString name = CAMPAIGNS[ group ][ side ];
+	Campaign *campaign = s_tiles[ tile ];
+	const Int side = sideOf( campaign->getSide() );
 	const IRegion2D at = board.at( 0, top, right, top + tall ), art = board.at( right - ART_WIDE, top, right, top + tall );
-	const Bool isPicked = name == s_pick.campaign, answers = s_facts.mayPick && !isPicked;
-	const Real middle = top + tall / 2;
+	const Bool isPicked = campaign->m_name == s_pick.campaign, answers = s_facts.mayPick && !isPicked;
+	const Real middle = top + tall / 2, room = right - INDENT - 2 * MEDAL_IN - MEDAL;
+	const Image *emblem = missionLoadPicture( *campaign );
 	homeFill( at, SIDE_TINTS[ side ] );
-	AsciiString emblem;
-	emblem.format( "MissionLoad_%s", SIDES[ side ] );
-	coverRound( TheMappedImageCollection->findImageByName( emblem ), art, EMBLEM_LINE );
+	coverRound( emblem ? emblem : homeMapPicture( missionAt( campaign, 0 )->m_mapName ), art, EMBLEM_LINE );
 	homeFill( art, UIStyle::withAlpha( BLACK, ART_DARK ) );
 	homeFade( board.at( right - ART_WIDE, top, right - ART_WIDE + ART_FADE, top + tall ), 255, 0, TRUE, SIDE_TINTS[ side ] );
 	if (isPicked)
 		homeFill( at, UIStyle::withAlpha( UIStyle::EDGE, PICKED_LIGHT ) );
 	drawEdge( at, isPicked ? UIStyle::ACTIVE : answers && homeHovered( board.pane, at ) ? UIStyle::EDGE_LIT : UIStyle::FRAME, isPicked );
 
-	const CampaignProgress progress( name );
-	board.words( INDENT, middle - NAME_UP, TheGameText->fetch( SIDE_WORDS[ side ] ), TEXT_KEY, UIStyle::INK, TRUE, HOME_LEFT, NAME_ROOM );
-	drawPips( board, INDENT, (Real)( INDENT + progress.count * PIP_PITCH ), middle + PIPS_DOWN, PIP_TALL, progress );
+	const CampaignProgress progress( campaign->m_name );
+	board.words( INDENT, middle - NAME_UP, campaignName( campaign ), TEXT_KEY, UIStyle::INK, TRUE, HOME_LEFT, room );
+	drawPips( board, INDENT, INDENT + min( room, (Real)( progress.count * PIP_PITCH ) ), middle + PIPS_DOWN, PIP_TALL, progress );
 	const Int win = progress.campaignWin();
 	if (win >= 0)
 		drawMedal( board, FALSE, side, win, right - MEDAL_IN, middle, MEDAL );
 	if (answers)
-		homeCell( board.pane, at, pressCampaign, group * MISSION_SIDES + side );
+		homeCell( board.pane, at, pressCampaign, tile );
 }
 
 static UnicodeString surnameOf( const GeneralPersona &persona )
@@ -586,7 +731,7 @@ static void drawGeneral( const OnlineBoard &board, Int general, Real left, Real 
 {
 	enum { FOOT_DARK = 60, NAME_IN = 24, NAME_SIDE = 4, PIPS_IN = 11, PIPS_SIDE = 10, PIP_TALL = 4, DARKEST = 235 };
 	static const Real NOT_PICKED = 0.75f;
-	const GeneralPersona &persona = TheChallengeGenerals->getChallengeGenerals()[ general ];
+	const GeneralPersona &persona = TheChallengeGenerals->getGeneralsOf( shownSource() )[ general ];
 	const IRegion2D at = board.at( left, top, left + wide, top + tall );
 	const Bool isPicked = isChallenge( s_pick ) && s_pick.general == general, answers = s_facts.mayPick && !isPicked;
 	board.picture( persona.getBioPortraitLarge(), left, top, left + wide, top + tall, isPicked ? 1.0f : NOT_PICKED );
@@ -600,34 +745,21 @@ static void drawGeneral( const OnlineBoard &board, Int general, Real left, Real 
 }
 
 /// a column a side, as many down as the fullest has
-static void drawGenerals( const OnlineBoard &board, Real right, Real top, Real foot, Real tallest )
+static void drawGenerals( const OnlineBoard &board, const std::vector<Int> &generals, Real right, Real top, Real foot, Real tallest )
 {
 	enum { GAP = 9 };
 	std::vector<Int> columns[ MISSION_SIDES ];
 	size_t down = 0;
-	for (Int general = 0; general < NUM_GENERALS; ++general)
+	for (const Int general : generals)
 	{
-		if (!missionsGeneralPlayable( general ))
-			continue;
-		std::vector<Int> &column = columns[ sideOf( TheChallengeGenerals->getChallengeGenerals()[ general ] ) ];
+		std::vector<Int> &column = columns[ sideOf( TheChallengeGenerals->getGeneralsOf( shownSource() )[ general ] ) ];
 		column.push_back( general );
 		down = max( down, column.size() );
 	}
-	if (down == 0)
-		return;
 	const Real wide = ( right - ( MISSION_SIDES - 1 ) * GAP ) / MISSION_SIDES, tall = min( tallest, ( foot - top + GAP ) / down - GAP );
 	for (Int side = 0; side < MISSION_SIDES; ++side)
 		for (size_t i = 0; i < columns[ side ].size(); ++i)
 			drawGeneral( board, columns[ side ][ i ], side * ( wide + GAP ), top + i * ( tall + GAP ), wide, tall );
-}
-
-static std::vector<Int> installedSides( Int group )
-{
-	std::vector<Int> sides;
-	for (Int side = 0; side < MISSION_SIDES; ++side)
-		if (missionsInstalled( CAMPAIGNS[ group ][ side ] ))
-			sides.push_back( side );
-	return sides;
 }
 
 static OnlineBoard boardOn( GameWindow *pane, const IRegion2D &area )
@@ -638,57 +770,88 @@ static OnlineBoard boardOn( GameWindow *pane, const IRegion2D &area )
 	return board;
 }
 
+/// whose campaigns are shown, two abreast; how tall they stand, 0 with no mod on that brings any
+static Real drawSources( const OnlineBoard &board, Real right )
+{
+	enum { ACROSS = 2, GAP = 4, PITCH = 36, TALLEST = 180, UNDER = 14 };
+	const Int count = (Int)s_sources.size();
+	if (count < ACROSS)
+		return 0;
+	const Int down = ( count + ACROSS - 1 ) / ACROSS;
+	const Real pitch = min( (Real)PITCH, (Real)TALLEST / down ), wide = ( right + GAP ) / ACROSS;
+	for (Int i = 0; i < count; ++i)
+	{
+		const Real left = i % ACROSS * wide, top = i / ACROSS * pitch;
+		const Bool isShown = s_sources[ i ] == shownSource();
+		homeTab( board.pane, board.at( left, top, left + wide - GAP, top + pitch - GAP ), RoomModName( s_sources[ i ] ), isShown,
+			isShown || !s_facts.mayPick ? NULL : pressSource, s_sources[ i ], TEXT_LABEL );
+	}
+	return down * pitch + UNDER;
+}
+
 static void drawTracks( GameWindow *pane )
 {
 	enum { LEFT = 60, TOP = 132, RIGHT = 420, FOOT = 1028, HEAD_AT = 16, UNDER_HEAD = 16, TILE = 56, PITCH = 62, GROUP_GAP = 18, FACES_UNDER = 20, FACE = 134 };
 	const IRegion2D area = homeRect( LEFT, TOP, RIGHT, FOOT );
 	const OnlineBoard board = boardOn( pane, area );
 	const Real right = homeUnits( area.hi.x - area.lo.x );
-	Real y = HEAD_AT;
-	for (Int group = 0; group < GROUP_CHALLENGE; ++group)
+	Real y = drawSources( board, right ) + HEAD_AT;
+	s_tiles.clear();
+	for (const CampaignGroup &group : groupsOf( shownSource() ))
 	{
-		const std::vector<Int> sides = installedSides( group );
-		if (sides.empty())
-			continue;
-		board.head( 0, y, GROUP_WORDS[ group ] );
-		for (size_t i = 0; i < sides.size(); ++i)
-			drawCampaign( board, group, sides[ i ], y + UNDER_HEAD + i * PITCH, right, TILE );
-		y += UNDER_HEAD + sides.size() * PITCH + GROUP_GAP;
+		board.capitals( 0, y, group.head, UIStyle::ACTIVE );
+		y += UNDER_HEAD;
+		for (Campaign *campaign : group.campaigns)
+		{
+			s_tiles.push_back( campaign );
+			drawCampaign( board, (Int)s_tiles.size() - 1, y, right, TILE );
+			y += PITCH;
+		}
+		y += GROUP_GAP;
 	}
+	const std::vector<Int> generals = playableGenerals( shownSource() );
+	if (generals.empty())
+		return;
 	board.head( 0, y, GROUP_WORDS[ GROUP_CHALLENGE ] );
-	drawGenerals( board, right, y + FACES_UNDER, homeUnits( area.hi.y - area.lo.y ), FACE );
+	drawGenerals( board, generals, right, y + FACES_UNDER, homeUnits( area.hi.y - area.lo.y ), FACE );
 }
 
 //-------------------------------------------------------------------------------------------------
 // The missions in the middle.
 //-------------------------------------------------------------------------------------------------
 
-static void drawArt( const OnlineBoard &board, const MissionCard &card, Real top, Real right, Real foot, Color tint, Bool isLocked )
-{
-	enum { GROUND_AT = 230, GROUND_FADE = 260, RIGHT_DARK = 220, RIGHT_DARKEST = 190, FACE_LEFT_IN = 480, FACE_RIGHT_IN = 150, FACE_FADE = 90, LOCKED_DARK = 163 };
-	static const Real FACE_LINE = 0.37f;
-	const Bool isFace = card.portrait != NULL;
-	const Real artLeft = max( (Real)GROUND_AT / 2, isFace ? right - FACE_LEFT_IN : right - 740.0f ), artRight = isFace ? right - FACE_RIGHT_IN : right;
-	const IRegion2D at = board.at( artLeft, top, artRight, foot );
-	if (isFace)
-		coverRound( card.art, at, FACE_LINE );
-	else
-		UIStyle::coverImage( card.art, at.lo.x, at.lo.y, at.hi.x - at.lo.x, at.hi.y - at.lo.y );
-	if (isLocked)
-		homeFill( at, UIStyle::withAlpha( BLACK, LOCKED_DARK ) );
-	homeFade( board.at( artLeft, top, artLeft + ( isFace ? FACE_FADE : GROUND_FADE ), foot ), 255, 0, TRUE, tint );
-	if (isFace)
-		homeFade( board.at( artRight - FACE_FADE, top, artRight, foot ), 0, 255, TRUE, tint );
-	else
-		homeFade( board.at( right - RIGHT_DARK, top, right, foot ), 0, RIGHT_DARKEST, TRUE );
-}
-
 /// where a row has its words
 struct RowPlaces
 {
 	Int number, words, clear;		///< clear: the room the words leave at the right
+	Int medal;									///< the room at the right that a face and a map leave to the medal and its word
 };
-static const RowPlaces ROW_PLACES = { 44, 92, 200 };
+static const RowPlaces ROW_PLACES = { 44, 92, 200, 150 };
+
+static void drawArt( const OnlineBoard &board, const MissionCard &card, Real top, Real right, Real foot, Color tint, Bool isLocked )
+{
+	enum { LEFTMOST = 115, GROUND_WIDE = 740, GROUND_FADE = 260, RIGHT_DARK = 220, RIGHT_DARKEST = 190, FACE_WIDE = 330, FACE_FADE = 90, LOCKED_DARK = 163, EMBLEM_DARK = 51 };
+	static const Real FACE_LINE = 0.37f, EMBLEM_LINE = 0.42f, LOCKED_LIGHT = 0.36f;
+	static const Real EMBLEM_WIDE = 3.0f, EMBLEM_FADE = 2.0f;		// of the row's height, as on a campaign's tile
+	const Bool isFace = card.portrait != NULL, isEmblem = card.map != NULL;
+	const Real clear = right - ROW_PLACES.medal, tall = foot - top;
+	const Real artRight = isFace ? clear : isEmblem ? clear - tall : right;
+	const Real artLeft = max( (Real)LEFTMOST, artRight - ( isFace ? FACE_WIDE : isEmblem ? EMBLEM_WIDE * tall : GROUND_WIDE ) );
+	const IRegion2D at = board.at( artLeft, top, artRight, foot );
+	if (isFace || isEmblem)
+		coverRound( card.art, at, isFace ? FACE_LINE : EMBLEM_LINE );
+	else
+		UIStyle::coverImage( card.art, at.lo.x, at.lo.y, at.hi.x - at.lo.x, at.hi.y - at.lo.y );
+	if (isLocked || isEmblem)
+		homeFill( at, UIStyle::withAlpha( BLACK, isLocked ? LOCKED_DARK : EMBLEM_DARK ) );
+	homeFade( board.at( artLeft, top, artLeft + ( isFace ? FACE_FADE : isEmblem ? EMBLEM_FADE * tall : GROUND_FADE ), foot ), 255, 0, TRUE, tint );
+	if (isFace)
+		homeFade( board.at( artRight - FACE_FADE, top, artRight, foot ), 0, 255, TRUE, tint );
+	else if (!isEmblem)
+		homeFade( board.at( right - RIGHT_DARK, top, right, foot ), 0, RIGHT_DARKEST, TRUE );
+	if (isEmblem)
+		board.picture( card.map, artRight, top, clear, foot, isLocked ? LOCKED_LIGHT : 1.0f );
+}
 
 struct MissionRow
 {
@@ -708,12 +871,13 @@ static void drawLock( const OnlineBoard &board, Real centre, Real middle )
 
 static void drawRow( const OnlineBoard &board, const MissionCard &card, const MissionRow &row, Real top, Real right, Real foot )
 {
-	enum { TALL = 130, NUMBER = 32, NUMBER_TALL = 40, TITLE_UP = 14, LINE_DOWN = 16, LOCK_IN = 36, MEDAL_IN = 12, MEDAL = 48, WORD_IN = 72,
+	enum { TALL = 130, NUMBER = 32, NUMBER_TALL = 40, THIN = 70, TITLE_UP = 14, TITLE_UP_THIN = 10, LINE_DOWN = 16, LINE_DOWN_THIN = 14, MAP_GAP = 14, LOCK_IN = 36, MEDAL_IN = 12, MEDAL = 48, WORD_IN = 72,
 		WORD_ROOM = 110, GLOW = 4, TICK_IN = 36 };
 	const RowPlaces &places = ROW_PLACES;
 	const IRegion2D at = board.at( 0, top, right, foot );
 	const Bool isPicked = row.index == s_pick.mission, answers = s_facts.mayPick && !row.isLocked && !isPicked;
-	const Real middle = ( top + foot ) / 2, room = right - places.words - places.clear;
+	const Bool isThin = foot - top < THIN;
+	const Real middle = ( top + foot ) / 2, clear = card.map ? places.medal + foot - top + MAP_GAP : (Real)places.clear, room = right - places.words - clear;
 	UnsignedByte red, green, blue, alpha;
 	GameGetColorComponents( SIDE_TINTS[ card.side ], &red, &green, &blue, &alpha );
 	const Color tint = row.isLocked ? GameMakeColor( red / 3, green / 3, blue / 3, 255 ) : SIDE_TINTS[ card.side ];
@@ -725,8 +889,10 @@ static void drawRow( const OnlineBoard &board, const MissionCard &card, const Mi
 
 	const Color ink = row.isLocked ? UIStyle::MUTED : UIStyle::INK;
 	board.words( (Real)places.number, middle, number( row.index + 1 ), foot - top > TALL ? NUMBER_TALL : NUMBER, isPicked ? UIStyle::ACTIVE : ink, TRUE, HOME_CENTRE );
-	board.title( (Real)places.words, card.line.isEmpty() ? middle : middle - TITLE_UP, card.title, room, TEXT_NAME, ink );
-	board.words( (Real)places.words, middle + LINE_DOWN, card.line, TEXT_TAB, ink, FALSE, HOME_LEFT, room );
+	const UnicodeString &line = card.isNumbered ? card.goal : card.line;		// its goal tells it from the others
+	board.title( (Real)places.words, line.isEmpty() ? middle : middle - ( isThin ? TITLE_UP_THIN : TITLE_UP ), card.title, room, isThin ? TEXT_FIGURE : TEXT_NAME, ink );
+	const ICoord2D from = board.at( (Real)places.words, middle + ( isThin ? LINE_DOWN_THIN : LINE_DOWN ), right, foot ).lo;
+	homeWords( line, homeFont( TEXT_TAB ), from.x, from.y, ink, HOME_LEFT, homePx( room ), TRUE );		// a sentence ends in dots, abbreviated it reads as noise
 	if (row.isLocked)
 		drawLock( board, right - LOCK_IN, middle );
 	else if (row.win >= 0)
@@ -743,35 +909,61 @@ static void drawRow( const OnlineBoard &board, const MissionCard &card, const Mi
 static UnicodeString whoseMissions( void )
 {
 	if (isChallenge( s_pick ))
-		return TheGameText->fetch( TheChallengeGenerals->getChallengeGenerals()[ s_pick.general ].getBioName() );
-	return TheGameText->fetch( SIDE_WORDS[ sideOf( TheCampaignManager->findCampaign( s_pick.campaign )->getSide() ) ] );
+		return TheGameText->fetch( TheChallengeGenerals->getGeneralsOf( shownSource() )[ s_pick.general ].getBioName() );
+	return campaignName( TheCampaignManager->findCampaign( s_pick.campaign ) );
+}
+
+static void turnRowsTo( Int first )
+{
+	s_firstRow = first;
+}
+
+Bool missionsPageTurn( Int lines )
+{
+	if (s_rowsPane == NULL || !homeHovered( s_rowsPane, s_rowsAt ))
+		return FALSE;
+	turnRowsTo( s_firstRow + lines );
+	return TRUE;
 }
 
 static void drawRows( GameWindow *pane )
 {
-	enum { LEFT = 440, TOP = 164, RIGHT = 1410, HEAD_UP = 16, HEAD_GAP = 14, COUNT_ROOM = 80, GAP = 8 };
+	enum { LEFT = 440, TOP = 164, RIGHT = 1410, HEAD_UP = 16, HEAD_GAP = 14, COUNT_ROOM = 80, GAP = 8, LEAST_PITCH = 62, MOST_PITCH = 175, TRACK_AFTER = 5, TRACK_WIDE = 4 };
 	const IRegion2D area = homeRect( LEFT, TOP, RIGHT, s_facts.rowsFoot );
+	s_rowsPane = pane;
+	s_rowsAt = area;
 	const OnlineBoard board = boardOn( pane, area );
 	const Real right = homeUnits( area.hi.x - area.lo.x ), foot = homeUnits( area.hi.y - area.lo.y );
 	Campaign *campaign = TheCampaignManager->findCampaign( s_pick.campaign );
 	const CampaignProgress progress( s_pick.campaign );
 	const Int open = s_actions->open( s_pick.campaign, progress.count );
 
-	const Real whose = board.head( 0, -HEAD_UP, GROUP_WORDS[ groupOf( s_pick ) ] ) + HEAD_GAP;
+	const Bool isModStory = shownSource() >= 0 && !isChallenge( s_pick );
+	const Real whose = board.capitals( 0, -HEAD_UP, isModStory ? RoomModName( shownSource() ) : TheGameText->fetch( GROUP_WORDS[ groupOf( s_pick ) ] ), UIStyle::ACTIVE )
+		+ HEAD_GAP;
 	board.words( whose, -HEAD_UP, whoseMissions(), TEXT_HINT, UIStyle::INK, TRUE, HOME_LEFT, right - whose - COUNT_ROOM );
 	UnicodeString howFar;
 	howFar.format( u"%d / %d", progress.countWon(), progress.count );
 	board.words( right, -HEAD_UP, howFar, TEXT_HINT, UIStyle::INK, TRUE, HOME_RIGHT );
 
-	const Real pitch = ( foot + GAP ) / progress.count;
-	for (Int i = 0; i < progress.count; ++i)
+	const Int shown = min( progress.count, REAL_TO_INT( ( foot + GAP ) / LEAST_PITCH ) );
+	if (s_showsPick)
+		s_firstRow = max( s_pick.mission - shown + 1, min( s_firstRow, s_pick.mission ) );
+	s_showsPick = FALSE;
+	s_firstRow = max( 0, min( s_firstRow, progress.count - shown ) );
+	const Int end = s_firstRow + shown;
+	if (shown < progress.count)
+		homeScrollBar( board.at( right + TRACK_AFTER, 0, right + TRACK_AFTER + TRACK_WIDE, foot ), s_firstRow, end, progress.count, pane, turnRowsTo );
+	const Real pitch = min( (Real)MOST_PITCH, ( foot + GAP ) / shown );
+	for (Int i = s_firstRow; i < end; ++i)
 	{
+		const Real top = ( i - s_firstRow ) * pitch;
 		MissionRow row;
 		row.index = i;
 		row.isWon = progress.isWon( i );
 		row.isLocked = i >= open;
 		row.win = progress.winOf( i );
-		drawRow( board, missionCard( campaign, i, row.isWon ), row, i * pitch, right, ( i + 1 ) * pitch - GAP );
+		drawRow( board, missionCard( campaign, i, row.isWon ), row, top, right, top + pitch - GAP );
 	}
 }
 
@@ -786,13 +978,15 @@ struct BarPlaces
 };
 static const BarPlaces BAR_PLACES = { 112, 402, 172, 312, 132, 270, 300, 337, 424, 440, 482, 510, 526, 54, 50, 634, 932 };
 
-static void drawGround( const OnlineBoard &board, const BarPlaces &places, const MissionCard &card )
+static void drawGround( const OnlineBoard &board, const BarPlaces &places, const MissionCard &card, Real right )
 {
-	enum { SIDE = 30 };
+	enum { SIDE = 30, MAP = 106, MAP_TOP = 148 };
 	IRegion2D head = board.at( -SIDE, places.picture, 0, places.pictureFoot );
 	head.hi.x = TheDisplay->getWidth();
 	homeStandingBar( board.pane, head, board.at( 0, places.fade, 0, 0 ).lo.y, board.at( 0, places.fadeFoot, 0, 0 ).lo.y,
 		card.portrait ? card.portrait : card.art, HOST_MODE_COOP );
+	if (card.map)
+		board.picture( card.map, right - MAP, MAP_TOP, right, MAP_TOP + MAP );
 }
 
 static void drawServer( const OnlineBoard &board, Real right, Real middle )
@@ -886,16 +1080,19 @@ static void drawBar( GameWindow *pane )
 	Campaign *campaign = TheCampaignManager->findCampaign( s_pick.campaign );
 	const MissionCard card = missionCard( campaign, s_pick.mission, FALSE );
 	const Bool isFull = s_facts.seats[ 1 ].isTaken;
-	drawGround( board, places, card );
+	drawGround( board, places, card, right );
 
 	board.capitals( 0, (Real)places.head, sayNumber( "GUI:LoadMission", s_pick.mission + 1 ), UIStyle::INK );
 	if (isFull)
 		drawServer( board, right, (Real)places.head );
-	board.title( 0, (Real)places.title, card.title, right, TEXT_NAME );
-	board.words( 0, (Real)places.line, card.line, TEXT_TAB, UIStyle::INK, FALSE, HOME_LEFT, right );
+	if (!card.isNumbered)		// the head has said its number
+	{
+		board.title( 0, (Real)places.title, card.title, right, TEXT_NAME );
+		board.words( 0, (Real)places.line, card.line, TEXT_TAB, UIStyle::INK, FALSE, HOME_LEFT, right );
+	}
 	const std::vector<UnicodeString> &goal = homeLines( card.goal, homeFont( TEXT_TAB ), homePx( right ), GOAL_LINES );
 	for (size_t i = 0; i < goal.size(); ++i)
-		board.words( 0, (Real)( places.goal + i * GOAL_PITCH ), goal[ i ], TEXT_TAB, UIStyle::MUTED );
+		board.words( 0, (Real)( ( card.isNumbered ? places.line : places.goal ) + i * GOAL_PITCH ), goal[ i ], TEXT_TAB, UIStyle::MUTED );
 	drawDifficulty( board, places, right, campaign->isChallengeCampaign(), sideOf( campaign->getSide() ) );
 	const Real wide = board.head( 0, (Real)places.players, "GUI:Players" );
 	UnicodeString count;
@@ -932,7 +1129,7 @@ static void setUpChallenge( void )
 {
 	if (TheChallengeGameInfo == NULL)
 		TheChallengeGameInfo = NEW SkirmishGameInfo;
-	const Int army = ThePlayerTemplateStore->getTemplateNumByName( TheChallengeGenerals->getChallengeGenerals()[ s_pick.general ].getPlayerTemplateName() );
+	const Int army = ThePlayerTemplateStore->getTemplateNumByName( TheChallengeGenerals->getGeneralsOf( shownSource() )[ s_pick.general ].getPlayerTemplateName() );
 	TheChallengeGenerals->setCurrentPlayerTemplateNum( army );
 	TheChallengeGenerals->setCurrentDifficulty( (GameDifficulty)s_pick.difficulty );
 	TheChallengeGameInfo->init();

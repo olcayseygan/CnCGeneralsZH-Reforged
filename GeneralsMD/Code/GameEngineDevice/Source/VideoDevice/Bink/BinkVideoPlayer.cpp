@@ -50,6 +50,7 @@
 #include "VideoDevice/Bink/BinkVideoPlayer.h"
 #include "Common/ArchiveFileSystem.h"
 #include "Common/AudioAffect.h"
+#include "Common/FileSystem.h"
 #include "Common/GameAudio.h"
 #include "Common/GameMemory.h"
 #include "Common/GlobalData.h"
@@ -270,6 +271,41 @@ void BinkVideoPlayer::setVolume( Real volume )
 	}
 }
 
+/// the movie out of a -mod folder; most mods put theirs under Data\English\Movies, whatever the player's language
+static HBINK openInMod( const AsciiString &folder, const AsciiString &movie )
+{
+	static const char MOD_LANGUAGE[] = "English";
+	if (!folder.endsWith( "\\" ) && !folder.endsWith( "/" ))
+		return NULL;
+	AsciiString spoken, dubbed, plain;
+	spoken.format( "%s" VIDEO_LANG_PATH_FORMAT, folder.str(), GetRegistryLanguage().str(), movie.str(), VIDEO_EXT );
+	dubbed.format( "%s" VIDEO_LANG_PATH_FORMAT, folder.str(), MOD_LANGUAGE, movie.str(), VIDEO_EXT );
+	plain.format( "%s%s\\%s.%s", folder.str(), VIDEO_PATH, movie.str(), VIDEO_EXT );
+	for (const AsciiString *path : { &spoken, &dubbed, &plain })
+	{
+		if (HBINK handle = BinkOpen( path->str(), BINKPRELOADALL ))
+		{
+			DEBUG_LOG(("opened a mod's bink file %s\n", path->str()));
+			return handle;
+		}
+	}
+	return NULL;
+}
+
+/// the mod's copy of the movie: with -modfactions only that of the mod "M<n>~title" names, else the last -mod's that has it
+static HBINK openModMovie( const AsciiString &title, const AsciiString &movie )
+{
+	const std::vector<AsciiString> &mods = TheGlobalData->m_mods;
+	Int mod;
+	AsciiString bare;
+	if (TheGlobalData->m_modFactions)
+		return FileSystem::splitModName( title, &mod, &bare ) ? openInMod( mods[ mod ], movie ) : NULL;
+	HBINK handle = NULL;
+	for (size_t i = mods.size(); i-- > 0 && handle == NULL; )
+		handle = openInMod( mods[ i ], movie );
+	return handle;
+}
+
 //============================================================================
 // BinkVideoPlayer::open
 //============================================================================
@@ -291,26 +327,14 @@ VideoStreamInterface*	BinkVideoPlayer::open( AsciiString movieTitle )
 	if (pVideo) {
 		DEBUG_LOG(("BinkVideoPlayer::createStream() - About to open bink file\n"));
 		
-		// the last -mod folder with the movie wins, like every other file (FileSystem::modLooseFile)
-		for (size_t i = TheGlobalData->m_mods.size(); i-- > 0; )
-		{
-			const AsciiString &modDir = TheGlobalData->m_mods[i];
-			if (!modDir.endsWith("\\") && !modDir.endsWith("/"))
-				continue;
-			char filePath[ _MAX_PATH ];
-			snprintf( filePath, ARRAY_SIZE(filePath), "%s%s\\%s.%s", modDir.str(), VIDEO_PATH, pVideo->m_filename.str(), VIDEO_EXT );
-			HBINK handle = BinkOpen(filePath , BINKPRELOADALL );
-			DEBUG_ASSERTLOG(!handle, ("opened bink file %s\n", filePath));
-			if (handle)
-			{
-				return createStream( handle );
-			}
-		}
-
+		HBINK handle = openModMovie( movieTitle, pVideo->m_filename );
 		char localizedFilePath[ _MAX_PATH ];
 		sprintf( localizedFilePath, VIDEO_LANG_PATH_FORMAT, GetRegistryLanguage().str(), pVideo->m_filename.str(), VIDEO_EXT );
-		HBINK handle = BinkOpen(localizedFilePath , BINKPRELOADALL );
-		DEBUG_ASSERTLOG(!handle, ("opened localized bink file %s\n", localizedFilePath));
+		if (!handle)
+		{
+			handle = BinkOpen(localizedFilePath , BINKPRELOADALL );
+			DEBUG_ASSERTLOG(!handle, ("opened localized bink file %s\n", localizedFilePath));
+		}
 		if (!handle)
 		{
 			char filePath[ _MAX_PATH ];

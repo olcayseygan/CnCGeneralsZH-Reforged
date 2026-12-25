@@ -25637,62 +25637,6 @@ GUI:PhotoModeBack
 "Назад"
 END
 
-GUI:MapEditor
-"РЕДАКТОР МАП"
-END
-
-GUI:MapEditWidth
-"Ширина"
-END
-
-GUI:MapEditLength
-"Довжина"
-END
-
-GUI:MapEditApply
-"Застосувати"
-END
-
-GUI:MapEditStarts
-"Точки старту"
-END
-
-GUI:MapEditRemove
-"Прибрати"
-END
-
-GUI:MapEditExit
-"Вийти"
-END
-
-GUI:MapEditDiscard
-"Не зберігати?"
-END
-
-GUI:MapEditSaved
-"Збережено: %s"
-END
-
-GUI:MapEditNotSaved
-"Не збережено"
-END
-
-GUI:MapEditNotOpened
-"Цю мапу не можна змінити."
-END
-
-GUI:MapEditRight
-"Права кнопка"
-END
-
-GUI:MapEditNew
-"Нова мапа"
-END
-
-GUI:MapEditEdit
-"Змінити"
-END
-
 TOOLTIP:StatSpeed
 "Швидкість"
 END

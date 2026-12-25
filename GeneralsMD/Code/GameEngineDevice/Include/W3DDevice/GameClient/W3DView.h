@@ -271,7 +271,6 @@ public:
 	virtual void setFreeCameraFov( Real angle );
 	virtual Real getFreeCameraFov( void ) const;
 	virtual void setFreeCameraKeys( UnsignedInt keys ) { m_freeCameraKeys = keys; }
-	virtual void setFreeCameraPointer( Bool pointer ) { m_freeCameraPointer = pointer; }
 
 
 private:
@@ -300,13 +299,11 @@ private:
 	Real m_freeCameraRoll;													///< radians, positive drops the right side of the picture
 	Real m_freeCameraFov;														///< radians, horizontal; 0 is the player's lens
 	Bool m_freeCameraScripted;											///< a shot list flies it; keys and mouse do nothing
-	Bool m_freeCameraPointer;												///< the map editor's flight (View::setFreeCameraPointer)
 	UnsignedInt m_freeCameraKeys;										///< View::FreeCameraKeys held
 	UnsignedInt m_freeCameraLastStep;								///< Clock_Milliseconds of the last flight step
 	ICoord2D m_freeCameraMouse;											///< where the pointer was left after the last step
 	Bool m_freeCameraMouseValid;
 	void stepFreeCamera( void );										///< fly and turn by what the keys and the mouse did since the last step
-	void keepFreeCameraOverMap( void );							///< the map editor's eye, held over the map and above its ground
 	void setFreeCameraTransform( void );						///< the freecam's view, clip planes out to the far corner of the map
 
 	CameraClass *m_3DCamera;												///< camera representation for 3D scene

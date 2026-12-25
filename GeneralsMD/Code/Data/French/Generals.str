@@ -25653,62 +25653,6 @@ GUI:PhotoModeBack
 "Retour"
 END
 
-GUI:MapEditor
-"ÉDITEUR"
-END
-
-GUI:MapEditWidth
-"Largeur"
-END
-
-GUI:MapEditLength
-"Longueur"
-END
-
-GUI:MapEditApply
-"Appliquer"
-END
-
-GUI:MapEditStarts
-"Départs"
-END
-
-GUI:MapEditRemove
-"Retirer"
-END
-
-GUI:MapEditExit
-"Quitter"
-END
-
-GUI:MapEditDiscard
-"Abandonner ?"
-END
-
-GUI:MapEditSaved
-"Enregistré : %s"
-END
-
-GUI:MapEditNotSaved
-"Échec"
-END
-
-GUI:MapEditNotOpened
-"Cette carte ne peut pas être modifiée."
-END
-
-GUI:MapEditRight
-"Clic droit"
-END
-
-GUI:MapEditNew
-"Nouvelle carte"
-END
-
-GUI:MapEditEdit
-"Modifier"
-END
-
 TOOLTIP:StatSpeed
 "Vitesse"
 END

@@ -122,7 +122,7 @@ UnicodeString soloOpponents( const GameInfo &game )
 
 const Image *soloSavePicture( const AvailableGameInfo &save )
 {
-	Campaign *campaign = TheCampaignManager->findCampaign( save.saveGameInfo.campaignSide );
+	Campaign *campaign = FindSaveCampaign( save.saveGameInfo );
 	UnicodeString title;
 	const Image *art = NULL;
 	if (campaign && missionFace( campaign, save.saveGameInfo.missionNumber, title, art ))
@@ -140,8 +140,8 @@ static UnicodeString campaignLine( Campaign *campaign, Int mission )
 
 UnicodeString soloSaveLine( const SaveGameInfo &save )
 {
-	Campaign *campaign = TheCampaignManager->findCampaign( save.campaignSide );
-	return campaign ? campaignLine( campaign, save.missionNumber ) : CampaignShownName( NULL );
+	Campaign *campaign = FindSaveCampaign( save );
+	return campaign ? campaignLine( campaign, save.missionNumber ) : SaveGameCampaign( save );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -246,7 +246,7 @@ static WayOn readMissions( void )
 	WayOn way;
 	way.kind = TheGameText->fetch( "GUI:OnlineHubMissions" );
 	way.press = goMissions;
-	Campaign *campaign = TheCampaignManager->findCampaign( record.getLastCampaign() );
+	Campaign *campaign = TheCampaignManager->findTrack( record.getLastCampaign() );
 	if (campaign == NULL)
 		campaign = TheCampaignManager->findCampaign( FIRST_CAMPAIGN );
 	else

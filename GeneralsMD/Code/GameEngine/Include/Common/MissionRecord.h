@@ -37,7 +37,7 @@ public:
 	/// the hardest win of each mission of a campaign, a letter each: the GameDifficulty's digit or '-' for not won,
 	/// and nothing past the last won
 	AsciiString getBest( const AsciiString &campaign ) const;
-	AsciiString getLastCampaign( void ) const;		///< empty before the first mission he starts or wins
+	AsciiString getLastCampaign( void ) const;		///< its CampaignManager::trackOf, empty before the first mission he starts or wins
 	Int getLastPlayed( void ) const;							///< time() of that, 0 for never
 
 	/// a mission he starts, and one he wins; index from 0

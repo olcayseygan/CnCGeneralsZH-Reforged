@@ -100,7 +100,9 @@ public:
 	Mission *getMission( AsciiString missionName);
 	AsciiString getFinalVictoryMovie( void );
 	Bool isChallengeCampaign( void ) { return m_isChallengeCampaign; }
-	AsciiString getSide( void ) const;		///< the name with the original Generals campaigns' GEN_ taken off: GEN_USA plays as usa
+	AsciiString getSide( void ) const;		///< the name with a mod's M<n>~ and the original Generals campaigns' GEN_ taken off: GEN_USA plays as usa
+	Int getMod( void ) const;							///< the -mod whose own campaign it is, -1 for retail's and the original Generals'
+	void keepPlayableMissions( void );		///< a mod's: the chain keeps the missions whose map is there, in list order too, and ends
 
 public:
 	typedef std::list< Mission* > MissionList;			///< list of Shell Menu schemes
@@ -143,6 +145,17 @@ public:
 	static void parseMissionPart( INI* ini, void *instance, void *store, const void *userData );					///< Parse the Mission Part
 	
 	Campaign *newCampaign(AsciiString name);
+
+	typedef std::list< Campaign* > CampaignList;			///< list of Shell Menu schemes
+	const CampaignList &getCampaigns( void ) const { return m_campaignList; }
+
+	/// "m<n>~usa" is the own usa of the n-th mod: that mod's index, -1 for a name of none
+	static Int modOf( const AsciiString &campaign );
+	/** The name a campaign's progress is kept under, here and on the server: "shockwave_usa", since m<n> is only the
+		* mod's place in this start.  The server takes 32 of a-z, 0-9 and '_'; a retail name is its own. */
+	static AsciiString trackOf( const AsciiString &campaign );
+	Campaign *findTrack( const AsciiString &track );		///< NULL when the mod is not on, or the data has no such campaign
+
 	Bool isVictorious( void ) { return m_victorious; }
 	void SetVictorious( Bool victory ) { m_victorious = victory;	}
 
@@ -160,7 +173,6 @@ public:
 	void setGameDifficulty(GameDifficulty d) { m_difficulty = d; }
 
 private:
-	typedef std::list< Campaign* > CampaignList;			///< list of Shell Menu schemes
 	typedef CampaignList::iterator CampaignListIt;
 	CampaignList m_campaignList;											///< Our List of Campaigns
 	Campaign *m_currentCampaign;											///< Our current Campaign

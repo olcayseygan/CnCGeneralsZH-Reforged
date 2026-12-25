@@ -31,6 +31,8 @@
 #ifndef _MISSIONS_PAGE_H_
 #define _MISSIONS_PAGE_H_
 
+#include <vector>
+
 #include "Lib/BaseType.h"
 #include "Common/AsciiString.h"
 #include "Common/UnicodeString.h"
@@ -83,6 +85,8 @@ const CoopPick &missionsPagePick( void );
 /// the pick is another's: his host's, or the mission after the one the two have won
 void missionsPageFollow( const CoopPick &pick );
 void missionsPageDraw( GameWindow *pane, const MissionsFacts &facts );
+/// the wheel over the page.  FALSE when nothing of it scrolls under the pointer
+Bool missionsPageTurn( Int lines );
 /// the picked mission, for one player
 void missionsPageStart( void );
 
@@ -91,13 +95,11 @@ Mission *missionAt( Campaign *campaign, Int index );
 Int missionCount( Campaign *campaign );
 /// the first map of a campaign is there: the original Generals ones need their own game installed
 Bool missionsInstalled( const char *campaign );
-/// a Challenge general the data can play
-Bool missionsGeneralPlayable( Int general );
 /// the player template both play in a co-op room: the general's, or the one of the campaign's side; -1 where the data has none
 Int coopArmy( const GameInfo &game );
 
-/// the title and the picture the page gives a mission.  FALSE, with neither touched, for one whose title nobody knows: a
-/// mod's own campaign
+/// the title and the picture the page gives a mission.  FALSE, with neither touched, for one whose title nobody knows:
+/// some of the mods' own
 Bool missionFace( Campaign *campaign, Int index, UnicodeString &title, const Image *&art );
 /// the title of the campaign's mission a map is, by the map's path; empty for any other map
 UnicodeString missionTitleOfMap( const AsciiString &path );
@@ -107,5 +109,16 @@ const Image *missionPictureOfMap( const AsciiString &path );		///< the wide one 
 void missionOpening( const UnicodeString &opening, UnicodeString &place, UnicodeString &title );
 /// a map's first objective in one line, without the heading over it
 UnicodeString missionGoal( const UnicodeString &objective );
+/// the words' lines without the characters that stand round them, the empty ones left out
+std::vector<UnicodeString> missionLines( const UnicodeString &words, const char *around );
+
+/** The words a mission's map says of itself, by the map's name: the lines it opens on and its first objective.  The
+	* maps' scripts name them, and no file lists them. */
+struct MissionLabels
+{
+	const char *map, *opening, *objective;		///< objective NULL for a map that says none
+};
+/// the retail mission a map opens as when its scripts show that caption, whatever the map is called now; NULL for none
+const MissionLabels *missionOpenedBy( const AsciiString &caption );
 
 #endif // _MISSIONS_PAGE_H_

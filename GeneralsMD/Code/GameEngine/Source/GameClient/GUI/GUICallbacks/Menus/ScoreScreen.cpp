@@ -1587,7 +1587,7 @@ void finishSinglePlayerInit( void )
 			buttonIsFinishCampaign = TRUE;
 			// mark us as having completed the campaign
 			Campaign* campaign = TheCampaignManager->getCurrentCampaign();
-			if (campaign)
+			if (campaign && campaign->getMod() < 0)		// the medals are for the game's own campaigns
 			{
 				GameDifficulty difficulty = TheCampaignManager->getGameDifficulty();
 				SkirmishBattleHonors stats;

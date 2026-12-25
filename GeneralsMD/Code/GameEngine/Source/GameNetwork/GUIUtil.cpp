@@ -60,6 +60,7 @@
 #include "GameNetwork/LANAPICallbacks.h" // for acceptTrueColor, etc
 #include "GameClient/ChallengeGenerals.h"
 #include "GameClient/CampaignManager.h"
+#include "GameClient/ModMissions.h"
 #include "GameClient/DirectStrikeLayout.h"
 #include "GameNetwork/LANGameInfo.h"
 #include "GameNetwork/GameSpy/PeerDefs.h"
@@ -3040,13 +3041,15 @@ Bool IsCoopContinueInvite(const AsciiString &mode, const AsciiString &nick)
 UnicodeString CoopMissionLabel(Int kind, const AsciiString &campaign, Int mission, Int difficulty, Int general)
 {
 	UnicodeString who;
-	const GeneralPersona *generals = TheChallengeGenerals ? TheChallengeGenerals->getChallengeGenerals() : NULL;
-	if (kind == 2 && generals && general >= 0 && general < NUM_GENERALS)
-		who = TheGameText->fetch(generals[general].getBioName());
+	const Int mod = CampaignManager::modOf(campaign);
+	Campaign *c = TheCampaignManager ? TheCampaignManager->findCampaign(campaign) : NULL;
+	if (kind == GameInfo::COOP_KIND_CHALLENGE && TheChallengeGenerals && general >= 0 && general < NUM_GENERALS)
+		who = TheGameText->fetch(TheChallengeGenerals->getGeneralsOf(mod)[general].getBioName());
+	else if (mod >= 0 && c)
+		who = modCampaignFullName(c);
 	else
 	{
 		// the side as the main menu's rail names it; an original Generals campaign says so first
-		Campaign *c = TheCampaignManager ? TheCampaignManager->findCampaign(campaign) : NULL;
 		const AsciiString side = c ? c->getSide() : campaign;
 		who = TheGameText->fetch(side.compareNoCase("China") == 0 ? "GUI:CHINA_Caps" : side.compareNoCase("GLA") == 0 ? "GUI:GLA" : "GUI:USA");
 		if (campaign.startsWithNoCase("GEN_"))

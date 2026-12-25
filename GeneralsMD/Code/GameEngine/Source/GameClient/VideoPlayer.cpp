@@ -186,6 +186,7 @@ void	VideoPlayer::init( void )
 	ini.load( AsciiString( "Data\\INI\\Video.ini" ), INI_LOAD_OVERWRITE, NULL );
 	// the original Generals campaign movies, which Zero Hour's Video.ini left out
 	ini.load( AsciiString( "Data\\INI\\VideoReforged.ini" ), INI_LOAD_OVERWRITE, NULL );
+	INI::loadModPasses( "Data\\INI\\Video.ini", NULL );
 }
 
 //============================================================================
@@ -310,6 +311,18 @@ void VideoPlayer::remove( VideoStream *stream_to_remove )
 }
 
 //============================================================================
+// VideoPlayer::modTitle
+//============================================================================
+AsciiString VideoPlayer::modTitle( Int mod, const AsciiString &title )
+{
+	if (mod < 0 || title.isEmpty())
+		return title;
+	AsciiString own;
+	own.format( "M%d~%s", mod + 1, INI::withoutModPrefix( title.str() ) );
+	return own;
+}
+
+//============================================================================
 // VideoPlayer::addVideo
 //============================================================================
 void VideoPlayer::addVideo( Video* videoToAdd )
@@ -356,7 +369,9 @@ const Video* VideoPlayer::getVideo( AsciiString movieTitle )
 			return &(*it);
 		}
 	}
-	return NULL;
+	// "M<n>~X" where the mod's Video.ini has no X is retail's X, which the mod may still have a file of its own for
+	const char *bare = INI::withoutModPrefix( movieTitle.str() );
+	return bare != movieTitle.str() ? getVideo( AsciiString( bare ) ) : NULL;
 }
 
 //============================================================================

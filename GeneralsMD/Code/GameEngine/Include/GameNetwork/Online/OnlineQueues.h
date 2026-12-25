@@ -692,8 +692,9 @@ AsciiString OnlineUnitOfSeat( UnsignedInt vip );
 	 server until it is in, a third of a second at most.  Back at once for everybody else. */
 void OnlineAwaitGameStart( void );
 
-/* Co-op missions (COOP-MISSIONS.md), on a server whose welcome said coop:1.  A track is a campaign's or a
-	 Challenge general's lower-case campaign name ("usa", "gen_china", "challenge_3"); its count is the missions
+/* Co-op missions (COOP-MISSIONS.md), on a server whose welcome said coop:1.  These take a campaign's or a
+	 Challenge general's campaign name; the server hears its track, CampaignManager::trackOf ("usa", "challenge_3",
+	 "shockwave_usa").  A track's count is the missions
 	 won in order, so mission index n is open while n <= count.  OnlineRequestMissions sends missions.get;
 	 OnlineGetMissionsDone reads what the server last said (0 for a track it never named) and returns a serial
 	 that moves on with each answer.  OnlineReportMissionWon sends mission.done{track, index + 1}; the server
@@ -703,13 +704,13 @@ Bool OnlineCoopAvailable( void );
 /// the server's welcome said koth:1, so a King of the Hill or Deathmatch room may be hosted on it
 Bool OnlineKothAvailable( void );
 void OnlineRequestMissions( void );
-UnsignedInt OnlineGetMissionsDone( const AsciiString &track, Int &done );
-/// the hardest win of each of the track's missions, a letter each: 0 easy, 1 medium, 2 hard, - for one that is not known.
-/// Empty from a server that keeps none
-AsciiString OnlineGetMissionsBest( const AsciiString &track );
-/// how many of the track's missions each friend online has won, asked once and kept.  -1: not said
-void OnlineRequestMissionsOfFriends( const AsciiString &track );
-Int OnlineGetMissionsOfFriend( const AsciiString &track, Int id );
+UnsignedInt OnlineGetMissionsDone( const AsciiString &campaign, Int &done );
+/// the hardest win of each of the campaign's missions, a letter each: 0 easy, 1 medium, 2 hard, - for one that is not
+/// known.  Empty from a server that keeps none
+AsciiString OnlineGetMissionsBest( const AsciiString &campaign );
+/// how many of the campaign's missions each friend online has won, asked once and kept.  -1: not said
+void OnlineRequestMissionsOfFriends( const AsciiString &campaign );
+Int OnlineGetMissionsOfFriend( const AsciiString &campaign, Int id );
 void OnlineReportMissionWon( const AsciiString &campaign, Int index, Int difficulty );		///< difficulty a GameDifficulty
 /// the server's own answer (missions{} or mission{}) says the campaign's track has done or more stored: what its
 /// co-op gate will read, where OnlineGetMissionsDone already counts our report in flight

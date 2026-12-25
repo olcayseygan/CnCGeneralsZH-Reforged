@@ -380,11 +380,12 @@ Bool GameLogic::isCoopMissionWon( void ) const
 AsciiString GameLogic_setUpCoopMission( Int kind, AsciiString campaign, Int mission, Int difficultyIndex, Int general )
 {
 	const GameDifficulty difficulty = (GameDifficulty)difficultyIndex;
+	const Int mod = CampaignManager::modOf( campaign );
+	TheChallengeGenerals->selectSetOf( mod );		// for the loading and the score screen of a guest, whose menu shows another
 	if (kind == GameInfo::COOP_KIND_CHALLENGE)
 	{
-		// ponytail: retail's set only, a mod's challenge has no co-op; carry the set beside CG= when one does
-		const GeneralPersona *generals = TheChallengeGenerals->getRetailGenerals();
-		const GeneralPersona &persona = generals[ min( general, NUM_GENERALS - 1 ) ];
+		// the options string's campaign says whose general it is; the set this machine's menu shows never does
+		const GeneralPersona &persona = TheChallengeGenerals->getGeneralsOf( mod )[ min( general, NUM_GENERALS - 1 ) ];
 		TheCampaignManager->setCampaign( persona.getCampaign() );
 		TheChallengeGenerals->setCurrentPlayerTemplateNum(
 			ThePlayerTemplateStore->getTemplateNumByName( persona.getPlayerTemplateName() ) );
@@ -3322,7 +3323,7 @@ void GameLogic::loadMapINI( AsciiString mapName )
 	// No error here. There could've just *not* been a map.ini file.
 
 	// now look for a string file
-	strlcpy(fullFledgeFilename, FileSystem::mapFolderFile( mapPath, "map.str" ).str(), _MAX_PATH);
+	strlcpy(fullFledgeFilename, mapStringFile( mapPath ).str(), _MAX_PATH);
 
 	if (TheFileSystem->doesFileExist(fullFledgeFilename)) {
 		TheGameText->initMapStringFile(fullFledgeFilename);
@@ -6417,8 +6418,9 @@ void GameLogic::update( void )
 	/* A camera move that freezes time ends on this machine's wall clock, and the scripts above run
 		 once per frozen pass: in a multiplayer or skirmish session a machine whose camera took longer
 		 counted its script timers down further.  There the camera freezes nothing, as the camera
-		 condition in ScriptConditions already reports every move finished. */
-	Bool freezeTime = !TheGameEngine->isMultiplayerSession()
+		 condition in ScriptConditions already reports every move finished.  A headless run moves no
+		 camera at all, and stood on such a frame for good. */
+	Bool freezeTime = !TheGameEngine->isMultiplayerSession() && !TheGlobalData->m_headless
 										&& LogicThread::isTimeFrozenForTick() && !LogicThread::isCameraMovementFinishedForTick();
 	freezeTime = freezeTime || TheScriptEngine->isTimeFrozenDebug() || TheScriptEngine->isTimeFrozenScript();
 

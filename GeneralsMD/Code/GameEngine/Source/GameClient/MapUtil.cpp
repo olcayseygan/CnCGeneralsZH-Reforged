@@ -122,6 +122,16 @@ static AsciiString mapRulesPath( const AsciiString &fname, Int rulesIndex )
 	return mapFolderFile( fname, MAP_RULES_FILES[rulesIndex] );
 }
 
+AsciiString mapStringFile( const AsciiString &mapName )
+{
+	static const char MAP_STRINGS[] = "map.str";
+	const AsciiString own = mapFolderFile( mapName, MAP_STRINGS );
+	Int mod;
+	AsciiString retail;
+	return FileSystem::splitModName( mapName, &mod, &retail ) && !TheFileSystem->doesFileExist( own.str() )
+		? mapFolderFile( retail, MAP_STRINGS ) : own;
+}
+
 /** A user map's MAP:<name> lives in the map.str beside it, not in the game's tables.  It is read only
 	* when the tag does not already resolve, so a shipped map, or the map a match has loaded, keeps its
 	* tables. */
@@ -129,7 +139,7 @@ static UnicodeString fetchMapName( const AsciiString &fname, const AsciiString &
 {
 	Bool exists = FALSE;
 	UnicodeString name = TheGameText->fetch( tag, &exists );
-	const AsciiString strFile = mapFolderFile( fname, "map.str" );
+	const AsciiString strFile = mapStringFile( fname );
 	if (exists || !TheFileSystem->doesFileExist( strFile.str() ))
 		return name;
 	TheGameText->initMapStringFile( strFile );

@@ -581,7 +581,9 @@ AsciiString GameInfoOptionsString( const GameInfo *game, const AsciiString& port
 // The options string's map field and back.  The field is the portable path's folders,
 // "maps/twilight flame", "userdata/maps/rmg_v17_7_8p_672c".  The lobby's field, which has to leave
 // the eight seats' names room in 400 bytes, gives a user map's folder alone, "my map", and a
-// generated one in its wire form (generatedMapWireName).  Every form reads back to the path.
+// generated one in its wire form (generatedMapWireName).  A mod's own map stands in the folder of the
+// game's map of that name, or among others of the mod's, so its field has the file's name too,
+// "maps/md_usa01/m1~md_usa01".  Every form reads back to the path.
 AsciiString GameInfoMapField( const AsciiString& portableMapPath );
 AsciiString GameInfoLobbyMapField( const AsciiString& portableMapPath );
 AsciiString GameInfoMapPathFromField( const AsciiString& field );

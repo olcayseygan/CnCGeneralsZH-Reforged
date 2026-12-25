@@ -32,6 +32,7 @@
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"
 #include "zhio.h"
+#include "Common/CommandLine.h"
 #include "Common/file.h"
 #include "Common/FileSystem.h"
 #include "Common/GameEngine.h"
@@ -52,6 +53,7 @@
 #include "GameClient/GadgetListBox.h"
 #include "GameClient/SinglePlayerLayout.h"
 #include "Lib/Clock.h"
+#include "Lib/WideCharFns.h"
 
 #include <map>
 #include "GameClient/GameClient.h"
@@ -94,7 +96,8 @@ static const Int MAX_SAVE_FILE_NUMBER  =  99999999;
 // MAX_PLAYER_COUNT went from 16 to 48, and every per-player array in the file, a PartitionCell's
 // shroud and a mask now 64 bits wide among them, is written at the new length.  6 writes the logic
 // rate, so a save counted at one rate is refused by a build running at another; a 5 was written at 60.
-static const XferVersion GAME_STATE_VERSION = 6;
+// 7 writes the mods it was made under.
+static const XferVersion GAME_STATE_VERSION = 7;
 static const Int GAME_STATE_VERSION_5_LOGIC_RATE = 60;
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -131,8 +134,34 @@ SaveGameInfo::~SaveGameInfo( void )
 
 // ------------------------------------------------------------------------------------------------
 // ------------------------------------------------------------------------------------------------
+Bool SaveGameInfo::needsOtherMods( const AsciiString &loaded ) const
+{
+
+	// a mod added after them leaves theirs their places
+	AsciiString andMore = modSet;
+	andMore.concat( ',' );
+	return modSet.isNotEmpty() && modSet != loaded && !loaded.startsWith( andMore );
+
+}  // end needsOtherMods
+
+// ------------------------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------------------------
+UnicodeString SaveGameInfo::shownMods( void ) const
+{
+
+	WideChar mods[ 512 ];
+	WideCharFromUtf8( modNames.str(), mods, ARRAY_SIZE( mods ) );
+	return UnicodeString( mods );
+
+}  // end shownMods
+
+// ------------------------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------------------------
 Bool SaveGameInfo::isLoadable( void ) const
 {
+
+	if( needsOtherMods( CommandLine_modSet() ) )
+		return FALSE;
 
 	// A mission save holds only this block and the campaign's, neither of which counts frames, so
 	// the one an older build, another logic rate or the original game wrote at a mission's start
@@ -1056,6 +1085,15 @@ Bool GameState::refuseUnloadableSave( const SaveGameInfo &saveGameInfo )
 
 	if( saveGameInfo.isLoadable() )
 		return FALSE;
+
+	if( saveGameInfo.needsOtherMods( CommandLine_modSet() ) )
+	{
+		DEBUG_LOG(( "GameState - refused a save made under the mods '%s', this game runs '%s'\n", saveGameInfo.modSet.str(), CommandLine_modSet().str() ));
+		UnicodeString needs;
+		needs.format( TheGameText->fetch( "GUI:SaveNeedsMods" ), saveGameInfo.shownMods().str() );
+		MessageBoxOk( TheGameText->fetch( "GUI:Error" ), needs, NULL );
+		return TRUE;
+	}
 
 	DEBUG_LOG(( "GameState - refused a save with GameState version %d at %d ticks a game second, this build loads %d at a game speed's 30, 24, 20 or 15 (%d Hz)\n",
 							saveGameInfo.version, saveGameInfo.logicFramesPerSecond, GAME_STATE_VERSION, (Int)LOGICFRAMES_PER_SECOND ));
@@ -1982,14 +2020,32 @@ void GameState::gameStatePostProcessLoad( void )
 }  // end loadPostProcess
 
 // ------------------------------------------------------------------------------------------------
-/** Xfer method for the game state itself 
+/** A text of any length: xferAsciiString stops at 255, which the names of a dozen mods pass */
+// ------------------------------------------------------------------------------------------------
+static void xferLongText( Xfer *xfer, AsciiString *text )
+{
+	UnsignedShort length = (UnsignedShort)text->getLength();
+	xfer->xferUnsignedShort( &length );
+	if( length > AsciiString::MAX_LEN )
+		throw XFER_STRING_ERROR;
+	std::vector< Char > letters( text->str(), text->str() + text->getLength() );
+	letters.resize( length + 1, 0 );
+	if( length > 0 )
+		xfer->xferUser( letters.data(), length );
+	letters[ length ] = 0;
+	text->set( letters.data() );
+}
+
+// ------------------------------------------------------------------------------------------------
+/** Xfer method for the game state itself
 	* Version Info:
 	* 1: Initial version 
 	* 2: Added save file type and mission map name (regular save vs automatic mission save)
 	* 3: Added the game speed
 	* 4: Nothing new in the block; see GAME_STATE_VERSION
 	* 5: Nothing new in the block either; 48 players, see GAME_STATE_VERSION
-	* 6: Added the logic rate */
+	* 6: Added the logic rate
+	* 7: Added the mods */
 // ------------------------------------------------------------------------------------------------
 void GameState::xfer( Xfer *xfer )
 {
@@ -2025,6 +2081,16 @@ void GameState::xfer( Xfer *xfer )
 		saveGameInfo->logicFramesPerSecond = RETAIL_LOGICFRAMES_PER_SECOND;
 	if( version >= 6 )
 		xfer->xferInt( &saveGameInfo->logicFramesPerSecond );
+
+	// version 7: the mods.  A load leaves this run's in the info it fills, as for the speed above
+	const Bool isLoad = xfer->getXferMode() == XFER_LOAD;
+	saveGameInfo->modSet = isLoad ? AsciiString::TheEmptyString : CommandLine_modSet();
+	saveGameInfo->modNames = isLoad ? AsciiString::TheEmptyString : TheGlobalData->m_modName;
+	if( version >= 7 )
+	{
+		xferLongText( xfer, &saveGameInfo->modSet );
+		xferLongText( xfer, &saveGameInfo->modNames );
+	}
 
 	// version 2
 	if( version >= 2 )

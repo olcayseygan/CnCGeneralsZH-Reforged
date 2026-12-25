@@ -564,6 +564,15 @@ struct ModScriptNames
 		renamed.concat(player(AsciiString(name.str() + 4)));
 		return renamed;
 	}
+	/// a text or a movie of the mod's own map: GameTextManager and VideoPlayer take the mod's, else ours
+	AsciiString ownMapName(const AsciiString& name) const
+	{
+		if (!ownMap || name.isEmpty())
+			return name;
+		AsciiString renamed = prefix;
+		renamed.concat(name);
+		return renamed;
+	}
 	void parameter(Parameter *parm) const
 	{
 		ModNameType type;
@@ -571,6 +580,15 @@ struct ModScriptNames
 		{
 			case Parameter::SIDE: parm->friend_setString(player(parm->getString())); return;
 			case Parameter::TEAM: parm->friend_setString(team(parm->getString())); return;
+			case Parameter::LOCALIZED_TEXT:
+			case Parameter::MOVIE: parm->friend_setString(ownMapName(parm->getString())); return;
+			case Parameter::SOUND:
+			case Parameter::DIALOG:
+			case Parameter::MUSIC:
+				if (!ownMap)
+					return;
+				type = MODNAME_AUDIOEVENT;
+				break;
 			case Parameter::OBJECT_TYPE: type = MODNAME_OBJECT; break;
 			case Parameter::UPGRADE: type = MODNAME_UPGRADE; break;
 			case Parameter::SCIENCE: type = MODNAME_SCIENCE; break;
@@ -622,8 +640,20 @@ struct ModScriptNames
 			{
 				for (Int i = 0; i < action->getNumParameters(); ++i)
 					parameter(action->getParameter(i));
+				freeText(action);
 			}
 		}
+	}
+	/// EA typed these two names as any text
+	void freeText(ScriptAction *action) const
+	{
+		if (!ownMap || action->getNumParameters() == 0)
+			return;
+		Parameter *name = action->getParameter(0);
+		if (action->getActionType() == ScriptAction::SHOW_MILITARY_CAPTION)
+			name->friend_setString(ownMapName(name->getString()));
+		else if (action->getActionType() == ScriptAction::SOUND_PLAY_NAMED)
+			name->friend_setString(TheModNamespace.modName(mod, MODNAME_AUDIOEVENT, name->getString()));
 	}
 	void scripts(ScriptList *list) const
 	{
@@ -652,6 +682,7 @@ static void renameModMap( SidesList *sides, TeamsInfoRec *teams, Int mod )
 {
 	ModScriptNames names;
 	names.mod = mod;
+	names.prefix.format("M%d~", mod + 1);
 	names.ownMap = TRUE;
 	for (Int i = 0; i < sides->getNumSides(); ++i)
 	{

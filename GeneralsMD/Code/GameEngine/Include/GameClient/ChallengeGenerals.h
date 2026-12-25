@@ -145,11 +145,15 @@ public:
 
 	void init( void );
 	const GeneralPersona* getChallengeGenerals() const { return m_position; }
-	const GeneralPersona* getRetailGenerals() const { return &m_sets[ 0 ][ 0 ]; }	///< what logic reads, whatever the menu shows
 	/// retail's set and each mod's that ships a ChallengeMode.ini; the menu switches between them
 	Int getSetCount( void ) const { return (Int)m_sets.size(); }
 	Int getCurrentSet( void ) const { return m_currentSet; }
 	Int getSetMod( Int set ) const;			///< -1 for retail's, else the -mod index
+	Int findSet( Int mod ) const;				///< getSetMod's inverse, -1 for a mod with no set of its own
+	/// the generals of a mod's own Challenge, retail's for a mod without one; the menu's set has no say
+	const GeneralPersona* getGeneralsOf( Int mod ) const;
+	Int findGeneral( Int mod, const AsciiString& campaign ) const;		///< the place in them of the one that campaign is played with, -1 for none
+	void selectSetOf( Int mod );				///< the screens show those generals, and find an opponent among them first
 	void selectSet( Int set );
 	const FieldParse* getFieldParse( void ) const { return s_fieldParseTable; }	// for INI file parsing
 	const GeneralPersona* getPlayerGeneralByCampaignName( AsciiString name ) const;

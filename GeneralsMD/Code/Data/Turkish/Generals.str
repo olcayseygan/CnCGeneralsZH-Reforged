@@ -23839,6 +23839,10 @@ GUI:LobbyRoomNeedsMods
 "Bu oda %s istiyor. Launcher'dan kurup oyunu onlarla başlat."
 END
 
+GUI:SaveNeedsMods
+"Bu kayıt %s istiyor. Oyunu onlarla, aynı sırada başlat."
+END
+
 GUI:LobbyRoomNoMods
 "Bu oda modsuz oynanıyor. Katılmak için oyunu modsuz başlat."
 END
@@ -24279,6 +24283,14 @@ END
 
 GUI:SPLoadsNo
 "Hayır, eski sürüm"
+END
+
+GUI:SPLoadsMods
+"Hayır, modu gerekli"
+END
+
+GUI:SPNeedsMods
+"Mod"
 END
 
 GUI:SPPlayedFor

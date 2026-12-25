@@ -113,13 +113,15 @@ inline bool findDocumentsFolderA( char *out, size_t outSize )
 	* program any write under Documents, and a new generals.exe is an unknown program.  The first
 	* write the game makes there is a debugging CRC file just after the shell map loads, and it
 	* threw; the crash report meant to explain that could not be written either, so v2.0.0 players
-	* got "Technical Difficulties" five seconds in with nothing to send.  The probe deletes itself. */
+	* got "Technical Difficulties" five seconds in with nothing to send.  The probe deletes itself.
+	* It is this process's own: two copies started together shared one, and the second read the other's
+	* hold on it as a folder it may not write to. */
 inline bool isDirectoryWritable( const char *directory )
 {
 	::CreateDirectoryA( directory, NULL );
 
 	char probe[MAX_PATH * 2];
-	if (::_snprintf( probe, sizeof( probe ), "%szhr-write-test.tmp", directory ) < 0)
+	if (::_snprintf( probe, sizeof( probe ), "%szhr-write-test-%lu.tmp", directory, ::GetCurrentProcessId() ) < 0)
 		return false;
 	probe[sizeof( probe ) - 1] = 0;
 

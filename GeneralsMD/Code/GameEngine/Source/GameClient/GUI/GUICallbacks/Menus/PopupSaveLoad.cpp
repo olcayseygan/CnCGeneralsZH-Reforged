@@ -49,6 +49,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 #include "zhio.h"
 
+#include "Common/CommandLine.h"
 #include "Common/GameEngine.h"
 #include "Common/GameState.h"
 #include "Common/MessageStream.h"
@@ -65,6 +66,7 @@
 #include "GameClient/Image.h"
 #include "GameClient/MapUtil.h"
 #include "GameClient/MessageBox.h"
+#include "GameClient/ModMissions.h"
 #include "GameClient/SinglePlayerParts.h"
 
 // PRIVATE DATA ///////////////////////////////////////////////////////////////////////////////////
@@ -167,18 +169,29 @@ UnicodeString SaveGameWhen( const SaveGameInfo &save )
 	return text;
 }
 
-static Campaign *saveCampaign( const SaveGameInfo &save )
+Bool SaveGameNeedsMods( const SaveGameInfo &save )
 {
-	return save.campaignSide.isEmpty() || TheCampaignManager == NULL ? NULL : TheCampaignManager->findCampaign( save.campaignSide );
+	return save.needsOtherMods( CommandLine_modSet() );
 }
 
-/// the campaign a save is in
+// The first mod's campaigns are M1~, whichever mod is first: under other mods the name is another campaign's.
+Campaign *FindSaveCampaign( const SaveGameInfo &save )
+{
+	return save.campaignSide.isEmpty() || TheCampaignManager == NULL || SaveGameNeedsMods( save ) ? NULL : TheCampaignManager->findCampaign( save.campaignSide );
+}
+
+/// the campaign a save is in, or the mods it is missing
 UnicodeString SaveGameCampaign( const SaveGameInfo &save )
 {
-	return CampaignShownName( saveCampaign( save ) );
+	return SaveGameNeedsMods( save ) ? save.shownMods() : CampaignShownName( FindSaveCampaign( save ) );
 }
 
-/// Zero Hour USA, Generals China, Challenge: Air Force, and Skirmish for none
+UnicodeString SaveGameLoads( const SaveGameInfo &save )
+{
+	return TheGameText->fetch( SaveGameNeedsMods( save ) ? "GUI:SPLoadsMods" : save.isLoadable() ? "GUI:SPLoadsYes" : "GUI:SPLoadsNo" );
+}
+
+/// Zero Hour USA, Generals China, ShockWave GLA, Challenge: Air Force, and Skirmish for none
 UnicodeString CampaignShownName( Campaign *campaign )
 {
 	if( campaign == NULL )
@@ -186,11 +199,14 @@ UnicodeString CampaignShownName( Campaign *campaign )
 	UnicodeString text;
 	if( campaign->isChallengeCampaign() )
 	{
-		const GeneralPersona *general = TheChallengeGenerals ? TheChallengeGenerals->getPlayerGeneralByCampaignName( campaign->m_name ) : NULL;
-		const Int index = general ? (Int)( general - TheChallengeGenerals->getChallengeGenerals() ) : -1;
-		text.format( TheGameText->fetch( "GUI:SPCampaignChallenge" ), TheGameText->fetch( SPL::armyKey( index ) ).str() );
+		const Int general = TheChallengeGenerals->findGeneral( campaign->getMod(), campaign->m_name );
+		const AsciiString who = campaign->getMod() >= 0 && general >= 0 ? TheChallengeGenerals->getGeneralsOf( campaign->getMod() )[ general ].getBioName()
+			: AsciiString( SPL::armyKey( general ) );
+		text.format( TheGameText->fetch( "GUI:SPCampaignChallenge" ), TheGameText->fetch( who ).str() );
 		return text;
 	}
+	if( campaign->getMod() >= 0 )
+		return modCampaignFullName( campaign );
 	const AsciiString side = campaign->getSide();
 	const char *sideKey = side.compareNoCase( "usa" ) == 0 ? "GUI:SPSideUSA" : side.compareNoCase( "china" ) == 0 ? "GUI:SPSideChina"
 		: side.compareNoCase( "gla" ) == 0 ? "GUI:SPSideGLA" : NULL;
@@ -248,7 +264,7 @@ static void saveListDraw( GameWindow *list, WinInstanceData * )
 		const SaveGameInfo &save = info->saveGameInfo;
 		const Bool loads = save.isLoadable();
 		const Color ink = loads ? INK : MUTED;
-		Campaign *campaign = saveCampaign( save );
+		Campaign *campaign = FindSaveCampaign( save );
 		for( Int c = 0; c < SPL::SAVE_COLUMNS; c++ )
 		{
 			const IRegion2D cell = SPP::on( SPL::rect( columns[ c ].left, 0, columns[ c ].right, 1 ) );
@@ -324,7 +340,7 @@ static void drawSaveDetails( const AvailableGameInfo *info )
 	SPP::words( saveText, SaveGameCampaign( save ), MENU_TEXT_BODY, FALSE, line.lo.x, ( line.lo.y + line.hi.y ) / 2, MUTED,
 		line.hi.x - line.lo.x, MenuBox::LEFT, TRUE );
 
-	Campaign *campaign = saveCampaign( save );
+	Campaign *campaign = FindSaveCampaign( save );
 	const Int count = campaign ? (Int)campaign->m_missions.size() : 0;
 	if( count > 0 )
 	{
@@ -394,7 +410,7 @@ static void drawSaveDetails( const AvailableGameInfo *info )
 	saveFact( fx, top, SPL::RIGHT, "GUI:SPSaved", SaveGameWhen( save ) );
 	saveFact( fx, top + pitch, SPL::RIGHT, "GUI:SPKind", TheGameText->fetch( save.saveFileType == SAVE_FILE_TYPE_MISSION ? "GUI:SPKindMissionStart" : "GUI:SPSavedByYou" ) );
 	saveFact( fx, top + 2 * pitch, SPL::RIGHT, "GUI:SPSpeed", speed > 0 ? speedText( speed ) : UnicodeString( u"-" ) );
-	saveFact( fx, top + 3 * pitch, SPL::RIGHT, "GUI:SPLoads", TheGameText->fetch( loads ? "GUI:SPLoadsYes" : "GUI:SPLoadsNo" ), loads ? INK : MUTED );
+	saveFact( fx, top + 3 * pitch, SPL::RIGHT, "GUI:SPLoads", SaveGameLoads( save ), loads ? INK : MUTED );
 	saveFact( fx, top + 4 * pitch, SPL::RIGHT, "GUI:SPFile", file );
 
 	// the mission's place (a skirmish's map), then how hard and how long, or why it will not load
@@ -410,7 +426,10 @@ static void drawSaveDetails( const AvailableGameInfo *info )
 	if( !loads )
 	{
 		SPP::capitalsKey( "GUI:SPLoads", x0, SPP::point( 0.0f, (Real)( SPL::SAVE_DIFFICULTY_TOP + 8 ) ).y, MUTED );
-		SPP::wrapped( saveText, TheGameText->fetch( "GUI:SPWontLoad" ), MENU_TEXT_BODY, x0,
+		UnicodeString why = TheGameText->fetch( "GUI:SPWontLoad" );
+		if( SaveGameNeedsMods( save ) )
+			why.format( TheGameText->fetch( "GUI:SaveNeedsMods" ), save.shownMods().str() );
+		SPP::wrapped( saveText, why, MENU_TEXT_BODY, x0,
 			SPP::point( 0.0f, (Real)( SPL::SAVE_DIFFICULTY_TOP + 20 ) ).y, x1 - x0, 2, MUTED, SPP::px( 26.0f ) );
 		return;
 	}

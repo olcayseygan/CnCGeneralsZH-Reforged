@@ -89,6 +89,7 @@
 #include "GameClient/LoadScreen.h"
 #include "GameClient/LoadScreenLayout.h"
 #include "GameClient/MapUtil.h"
+#include "GameClient/ModMissions.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/Shell.h"
 #include "GameClient/VideoPlayer.h"
@@ -2426,13 +2427,14 @@ static void boardDrawChallengeBar( GameWindow *window, WinInstanceData *instData
 	* it; both 0 off a campaign or off the chain. */
 static void boardMissionPlace( Int *number, Int *count )
 {
+	enum { LONGEST_CHAIN = 128 };		// a data file may lead a campaign round in a circle
 	*number = *count = 0;
 	Campaign *campaign = TheCampaignManager ? TheCampaignManager->getCurrentCampaign() : NULL;
 	const Mission *current = TheCampaignManager ? TheCampaignManager->getCurrentMission() : NULL;
 	if( campaign == NULL || current == NULL )
 		return;
 	std::vector< const char * > chain;
-	for( Mission *mission = campaign->getNextMission( NULL ); mission && chain.size() < 64; mission = campaign->getNextMission( mission ) )
+	for( Mission *mission = campaign->getNextMission( NULL ); mission && chain.size() < LONGEST_CHAIN; mission = campaign->getNextMission( mission ) )
 		chain.push_back( mission->m_name.str() );
 	if( chain.empty() )
 		return;
@@ -2444,16 +2446,7 @@ static void boardMissionPlace( Int *number, Int *count )
 static const Image *boardMissionPicture( void )
 {
 	const Campaign *campaign = TheCampaignManager ? TheCampaignManager->getCurrentCampaign() : NULL;
-	if( campaign == NULL )
-		return NULL;
-	const AsciiString side = campaign->getSide();
-	if( side.compareNoCase( "USA" ) == 0 )
-		return TheMappedImageCollection->findImageByName( "MissionLoad_USA" );
-	if( side.compareNoCase( "GLA" ) == 0 )
-		return TheMappedImageCollection->findImageByName( "MissionLoad_GLA" );
-	if( side.compareNoCase( "China" ) == 0 )
-		return TheMappedImageCollection->findImageByName( "MissionLoad_China" );
-	return NULL;
+	return campaign ? missionLoadPicture( *campaign ) : NULL;
 }
 
 /** A mission's header words: its place as the title (its number where the mission names none), the
@@ -2462,11 +2455,16 @@ static void boardMissionWords( UnicodeString &title, UnicodeString &subtitle, co
 {
 	static const char *const difficultyLabels[ DIFFICULTY_COUNT ] = { "GUI:Easy", "GUI:Medium", "GUI:Hard" };
 	const Mission *mission = TheCampaignManager->getCurrentMission();
+	Campaign *campaign = TheCampaignManager->getCurrentCampaign();
+	const Bool isModStory = campaign->getMod() >= 0 && !campaign->isChallengeCampaign();
 	UnicodeString number;
 	number.format( TheGameText->fetch( "GUI:LoadMission" ), TheCampaignManager->getCurrentMissionNumber() + 1 );
 	title = number;
-	subtitle = TheGameText->fetch( TheCampaignManager->getCurrentCampaign()->m_campaignNameLabel );
-	if( mission && !mission->m_locationNameLabel.isEmpty() )
+	subtitle = isModStory ? modCampaignFullName( campaign ) : TheGameText->fetch( campaign->m_campaignNameLabel );
+	const MissionWords *words = isModStory && mission ? modMissionWords( mission->m_mapName ) : NULL;
+	if( words )
+		title = words->title;
+	else if( mission && !isModStory && !mission->m_locationNameLabel.isEmpty() )
 		title = TheGameText->fetch( mission->m_locationNameLabel );
 	if( !extra.isEmpty() )
 	{
@@ -2837,21 +2835,14 @@ void SinglePlayerLoadScreen::init( GameInfo *game )
 	// campaigns' movies come from a Generals install, and without one the side's picture was lost too.
 	AsciiString campaignName = TheCampaignManager->getCurrentCampaign()->getSide();
 	GameWindow *backgroundWin = TheWindowManager->winGetWindowFromId( m_loadScreen,TheNameKeyGenerator->nameToKey( AsciiString( "SinglePlayerLoadScreen.wnd:ParentSinglePlayerLoadScreen" ) ));
+	if (const Image *picture = missionLoadPicture( *TheCampaignManager->getCurrentCampaign() ))
+		backgroundWin->winSetEnabledImage( 0, picture );
 	if (campaignName.compareNoCase("USA") == 0)
-	{
-		backgroundWin->winSetEnabledImage( 0, TheMappedImageCollection->findImageByName("MissionLoad_USA") );
 		m_progressBar->winSetEnabledImage( 6, TheMappedImageCollection->findImageByName("LoadingBar_ProgressCenter2") );
-	}
 	else if (campaignName.compareNoCase("GLA") == 0)
-	{
-		backgroundWin->winSetEnabledImage( 0, TheMappedImageCollection->findImageByName("MissionLoad_GLA") );
 		m_progressBar->winSetEnabledImage( 6, TheMappedImageCollection->findImageByName("LoadingBar_ProgressCenter3") );
-	}
 	else if (campaignName.compareNoCase("China") == 0)
-	{
-		backgroundWin->winSetEnabledImage( 0, TheMappedImageCollection->findImageByName("MissionLoad_China") );
 		m_progressBar->winSetEnabledImage( 6, TheMappedImageCollection->findImageByName("LoadingBar_ProgressCenter1") );
-	}
 	// else leave the default background screen
 
 	// create the new stream; Options > Skip Cutscenes takes the no-movie path, the briefing voice and all

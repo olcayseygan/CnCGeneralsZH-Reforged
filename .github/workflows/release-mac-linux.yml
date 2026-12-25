@@ -26,7 +26,8 @@ on:
         description: Make the Mac app universal2 (an Intel build of generals beside the arm64 one)
         type: boolean
         default: true
-      # GitHub runs out of one Mac image at a time and drops a job no machine took in 15 minutes.
+      # GitHub runs out of one Mac image at a time and drops a job no machine took in 15 minutes. With no
+      # Apple silicon to be had, an Intel image here cross-builds the app, whose tests then do not run.
       arm64_runner:
         description: The image the Mac app is built on
         type: string
@@ -35,6 +36,10 @@ on:
         description: The image its Intel half is built on
         type: string
         default: macos-15-intel
+      x86_64_run:
+        description: Take the Intel half from this earlier run of the same commit (with universal off)
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -146,6 +151,9 @@ jobs:
     if: ${{ !cancelled() && (needs.macos-x86_64.result == 'success' || needs.macos-x86_64.result == 'skipped') }}
     runs-on: ${{ inputs.arm64_runner || 'macos-15' }}
     timeout-minutes: 180
+    permissions:
+      contents: read
+      actions: read  # another run's Intel half
     steps:
       - uses: actions/checkout@v4
         with:
@@ -156,16 +164,25 @@ jobs:
         with:
           name: macos-x86_64-generals
           path: ${{ runner.temp }}/x86_64
-      # build-posix.sh configures only when build-mac has no cache, so ZH_X86_64_GENERALS set here stays.
+          run-id: ${{ inputs.x86_64_run || github.run_id }}
+          github-token: ${{ github.token }}
+      # build-posix.sh configures only when build-mac has no cache, so what is set here stays. On an Intel
+      # image the one tool the build runs itself is built for the image, and the rest for Apple silicon.
       - name: Configure
         run: |
           GeneralsMD/Code/Tools/vendor.sh
+          cross=
+          if [ "$(uname -m)" = x86_64 ]; then
+            echo 'cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL set_target_properties build_fingerprint PROPERTIES OSX_ARCHITECTURES x86_64)' \
+              > "$RUNNER_TEMP/host-tool.cmake"
+            cross="-DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=$RUNNER_TEMP/host-tool.cmake"
+          fi
           universal=
           if [ -f "$RUNNER_TEMP/x86_64/generals" ]; then
             chmod +x "$RUNNER_TEMP/x86_64/generals"
             universal="-DZH_X86_64_GENERALS=$RUNNER_TEMP/x86_64/generals"
           fi
-          cmake -S GeneralsMD/Code -B build-mac -G Ninja -DCMAKE_BUILD_TYPE=Release $universal
+          cmake -S GeneralsMD/Code -B build-mac -G Ninja -DCMAKE_BUILD_TYPE=Release $cross $universal
       # The app first and uploaded, so testers get it even when a test fails; ctest runs last and
       # still fails the job, and with it the release.
       - name: Build the app
@@ -190,6 +207,7 @@ jobs:
           path: ${{ runner.temp }}/*-dSYM.zip
           retention-days: 90
       - name: Build everything and ctest
+        if: runner.arch == 'ARM64'
         env:
           ZH_TEST_PROGRESS: 1
         run: ./build-macos.sh Release test

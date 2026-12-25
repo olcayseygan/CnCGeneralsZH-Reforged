@@ -18221,6 +18221,10 @@ GUI:RandomMapSymmetric
 "متناظرة"
 END
 
+GUI:RandomMapWalled
+"مسوّرة"
+END
+
 GUI:RandomMapThemeTemperate
 "معتدل"
 END

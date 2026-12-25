@@ -22209,6 +22209,10 @@ GUI:RandomMapSymmetric
 "Симетрична"
 END
 
+GUI:RandomMapWalled
+"За стіною"
+END
+
 GUI:RandomMapThemeTemperate
 "Помірна зона"
 END

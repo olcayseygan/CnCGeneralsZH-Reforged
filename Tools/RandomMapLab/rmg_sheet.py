@@ -200,9 +200,8 @@ class Map:
             else:
                 bare += 1
 
-        playable = self.style.playable
         ends = sum(1 for (x, y), count in degree.items()
-                   if count == 1 and 0 <= x < playable and 0 <= y < playable
+                   if count == 1 and 0 <= x < self.style.playable_x and 0 <= y < self.style.playable_y
                    and all(math.dist((x, y), end) > BRIDGE_JOIN_CELLS for end in bridge_ends))
 
         steep = sunk = length = 0
@@ -238,7 +237,7 @@ class Map:
         rgb[self.wet] = 0.3 * rgb[self.wet] + 0.7 * WATER_COLOUR
         border = style.border
         inside = np.zeros(self.heights.shape, bool)
-        inside[border:border + style.playable, border:border + style.playable] = True
+        inside[border:border + style.playable_y, border:border + style.playable_x] = True
         rgb[~inside] *= OFF_MAP_SHADE
 
         image = Image.fromarray(rgb.astype(np.uint8)[::-1].copy()).resize(

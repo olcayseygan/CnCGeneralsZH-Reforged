@@ -104,6 +104,8 @@ Int RandomMapTabSize( void );
 Int RandomMapTabPlayers( void );
 /// TRUE when the picked type is the symmetric team map, with the room's teams and the players a team
 Bool RandomMapTabSymmetric( Int *teams, Int *perTeam );
+/// TRUE when it is the walled team map and the room fits one, with the players behind the wall and outside it
+Bool RandomMapTabWalled( Int *inside, Int *outside );
 /// the picker's tabs: 0 Official, 1 Unofficial, 2 Random; NULL while no picker is up
 GameWindow *RandomMapTabButton( Int which );
 

@@ -20713,6 +20713,10 @@ GUI:RandomMapSymmetric
 "Symmetrisch"
 END
 
+GUI:RandomMapWalled
+"Ummauert"
+END
+
 GUI:RandomMapThemeTemperate
 "Gemäßigt"
 END

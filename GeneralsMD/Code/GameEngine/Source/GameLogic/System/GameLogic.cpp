@@ -58,6 +58,7 @@
 #include "Common/PlayerTemplate.h"
 #include "Common/Prefetch.h"
 #include "Common/Radar.h"
+#include "Common/RandomMapGenerator.h"
 #include "Common/RandomValue.h"
 #include "Common/Recorder.h"
 #include "Common/StatsCollector.h"
@@ -1116,6 +1117,61 @@ void TightenTeamStartSpots( const Int team[MAX_SLOTS], Int spot[MAX_SLOTS], cons
 }
 
 // ------------------------------------------------------------------------------------------------
+void SeatFortTeam( const Int team[MAX_SLOTS], Int spot[MAX_SLOTS], const Bool movable[MAX_SLOTS], Int fortSpots, Int tieDraw )
+{
+	// every seat that plays under its side: its team, or a side of its own
+	Int side[MAX_SLOTS], members[2 * MAX_SLOTS] = { 0 }, pickedInside[2 * MAX_SLOTS] = { 0 };
+	for (Int i = 0; i < MAX_SLOTS; ++i)
+	{
+		side[i] = spot[i] < 0 ? -1 : team[i] >= 0 ? team[i] : MAX_SLOTS + i;
+		if (side[i] < 0)
+			continue;
+		++members[side[i]];
+		if (!movable[i])
+			pickedInside[side[i]] += spot[i] < fortSpots ? 1 : -1;
+	}
+
+	// the fewest players; of sides as small as each other the one whose own picks lie in the fort, then the draw
+	std::vector<Int> smallest;
+	for (Int s = 0; s < 2 * MAX_SLOTS; ++s)
+	{
+		if (members[s] == 0)
+			continue;
+		if (!smallest.empty())
+		{
+			const Int best = smallest.front();
+			if (members[s] > members[best] || (members[s] == members[best] && pickedInside[s] < pickedInside[best]))
+				continue;
+			if (members[s] < members[best] || pickedInside[s] > pickedInside[best])
+				smallest.clear();
+		}
+		smallest.push_back(s);
+	}
+	if (smallest.empty())
+		return;
+	const Int fortSide = smallest[tieDraw % (Int)smallest.size()];
+
+	for (Int i = 0; i < MAX_SLOTS; ++i)
+	{
+		if (side[i] != fortSide || !movable[i] || spot[i] < fortSpots)
+			continue;
+		for (Int inside = 0; inside < fortSpots; ++inside)
+		{
+			Int holder = -1;
+			for (Int h = 0; h < MAX_SLOTS; ++h)
+				if (spot[h] == inside)
+					holder = h;
+			if (holder >= 0 && (side[holder] == fortSide || !movable[holder]))
+				continue;
+			if (holder >= 0)
+				spot[holder] = spot[i];
+			spot[i] = inside;
+			break;
+		}
+	}
+}
+
+// ------------------------------------------------------------------------------------------------
 // ------------------------------------------------------------------------------------------------
 static void populateRandomStartPosition( GameInfo *game )
 {
@@ -1377,12 +1433,19 @@ static void populateRandomStartPosition( GameInfo *game )
 			team[i] = plays ? slot->getTeamNumber() : -1;
 			spot[i] = plays && slot->getStartPos() >= 0 && slot->getStartPos() < numPlayers ? slot->getStartPos() : -1;
 		}
-		TightenTeamStartSpots(team, spot, dealt, startSpotDistance);
+		// a walled map's first starts lie behind its wall and are the smallest team's; whoever has one keeps it
+		const Int fortSpots = generatedFortSeats(game->getMap());
+		if (fortSpots > 0)
+			SeatFortTeam(team, spot, dealt, fortSpots, GameLogicRandomValue(0, FORT_TIE_DRAWS - 1));
+		Bool movable[MAX_SLOTS];
+		for (i=0; i<MAX_SLOTS; ++i)
+			movable[i] = dealt[i] && spot[i] >= fortSpots;
+		TightenTeamStartSpots(team, spot, movable, startSpotDistance);
 		for (i=0; i<MAX_SLOTS; ++i)
 		{
 			if (dealt[i] && spot[i] != game->getConstSlot(i)->getStartPos())
 			{
-				DEBUG_LOG(("Start position %d moves from %d to %d, nearer its team %d\n", i, game->getConstSlot(i)->getStartPos(), spot[i], team[i]));
+				DEBUG_LOG(("Start position %d moves from %d to %d, team %d\n", i, game->getConstSlot(i)->getStartPos(), spot[i], team[i]));
 				game->getSlot(i)->setStartPos(spot[i]);
 			}
 			if (spot[i] >= 0)

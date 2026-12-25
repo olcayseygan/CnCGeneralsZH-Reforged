@@ -87,6 +87,8 @@ extern HWND ApplicationHWnd;
 #include <new>
 #if defined(_WIN32)
 #include <io.h>				// _chsize_s, DebugCutLogFile
+#include <psapi.h>		// GetProcessMemoryInfo, FormatSystemMemoryStatus
+#pragma comment(lib, "psapi.lib")
 #else
 #include <unistd.h>		// ftruncate, DebugCutLogFile
 #endif
@@ -1295,14 +1297,19 @@ int FormatSystemMemoryStatus(char *buf, int cap)
 	ms.dwLength = sizeof(ms);
 	if (!::GlobalMemoryStatusEx(&ms))
 		return 0;
+	// the game's own share, or a full page file cannot say whether the game filled it or another program
+	PROCESS_MEMORY_COUNTERS own;
+	memset(&own, 0, sizeof(own));
+	::GetProcessMemoryInfo(::GetCurrentProcess(), &own, sizeof(own));
 	const unsigned long long mb = 1024ULL * 1024ULL;
 	const int n = snprintf(buf, (size_t)cap,
-		"memory load %lu%%, avail phys %llu/%llu MB, avail page file %llu/%llu MB",
+		"memory load %lu%%, avail phys %llu/%llu MB, avail page file %llu/%llu MB, the game %llu MB",
 		(unsigned long)ms.dwMemoryLoad,
 		(unsigned long long)(ms.ullAvailPhys / mb),
 		(unsigned long long)(ms.ullTotalPhys / mb),
 		(unsigned long long)(ms.ullAvailPageFile / mb),
-		(unsigned long long)(ms.ullTotalPageFile / mb));
+		(unsigned long long)(ms.ullTotalPageFile / mb),
+		(unsigned long long)(own.PagefileUsage / mb));
 	if (n <= 0)
 	{
 		buf[0] = '\0';

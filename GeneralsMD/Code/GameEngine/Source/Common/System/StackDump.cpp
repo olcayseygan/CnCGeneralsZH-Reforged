@@ -492,6 +492,97 @@ static void writeCrashRecord( EXCEPTION_POINTERS *e_info )
 	}
 }
 
+/* The one record that needs nothing of the thread that faulted but its stack page.  The filter and the
+	 translator run after Windows has looked for a handler frame by frame, and a stack with bad return
+	 addresses on it ends the process inside that search: eight reports of one player's mid-match crash
+	 (#1406) hold no line of the fault at all.  A vectored handler runs before the search.  It writes what
+	 was touched and every address in the exe the stack still holds, in the order they lie there, since a
+	 walk cannot be trusted on such a stack.  Drivers and probes fault and recover by themselves, so the
+	 lines say "first chance" and stop after a few. */
+static const LONG MAX_FAULT_RECORDS = 16;
+static const int MAX_STACK_ADDRESSES = 24;
+static const int STACK_SLOTS_SCANNED = 1024;
+
+static LONG CALLBACK recordFault( EXCEPTION_POINTERS *e_info )
+{
+	static volatile LONG s_records = 0;
+	const EXCEPTION_RECORD *fault = e_info->ExceptionRecord;
+	switch (fault->ExceptionCode)
+	{
+		case EXCEPTION_ACCESS_VIOLATION:
+		case EXCEPTION_DATATYPE_MISALIGNMENT:
+		case EXCEPTION_ILLEGAL_INSTRUCTION:
+		case EXCEPTION_IN_PAGE_ERROR:
+		case EXCEPTION_INT_DIVIDE_BY_ZERO:
+		case EXCEPTION_PRIV_INSTRUCTION:
+		case EXCEPTION_STACK_OVERFLOW:
+			break;
+		default:
+			return EXCEPTION_CONTINUE_SEARCH;
+	}
+	if (gsCrashRecordHandle == NULL || InterlockedIncrement( &s_records ) > MAX_FAULT_RECORDS)
+		return EXCEPTION_CONTINUE_SEARCH;
+
+	const ULONG_PTR exe = (ULONG_PTR)GetModuleHandle( NULL );
+	const IMAGE_NT_HEADERS *header = (const IMAGE_NT_HEADERS *)(exe + ((const IMAGE_DOS_HEADER *)exe)->e_lfanew);
+	const ULONG_PTR exeEnd = exe + header->OptionalHeader.SizeOfImage;
+#if defined(_M_ARM64)
+	const ULONG_PTR *slot = (const ULONG_PTR *)e_info->ContextRecord->Sp;
+#else
+	const ULONG_PTR *slot = (const ULONG_PTR *)e_info->ContextRecord->Rsp;
+#endif
+
+	char record[ 128 + MAX_STACK_ADDRESSES * 20 ];
+	char *out = appendText( record, "\r\nFIRST CHANCE FAULT code " );
+	out = appendHex( out, fault->ExceptionCode );
+	if (fault->NumberParameters >= 2)
+	{
+		// 0 a read, 1 a write, 8 an execute
+		out = appendText( out, " access " );
+		*out++ = (char)('0' + fault->ExceptionInformation[ 0 ] % 10);
+		out = appendText( out, " of " );
+		out = appendHex( out, fault->ExceptionInformation[ 1 ] );
+	}
+	out = appendText( out, " stack" );
+	// only a stack pointer that points into this thread's stack is read
+	const NT_TIB *thread = (const NT_TIB *)NtCurrentTeb();
+	const ULONG_PTR *bottom = (const ULONG_PTR *)thread->StackBase;
+	if (slot >= (const ULONG_PTR *)thread->StackLimit && slot < bottom)
+	{
+		const ULONG_PTR *last = bottom - slot > STACK_SLOTS_SCANNED ? slot + STACK_SLOTS_SCANNED : bottom;
+		for (int found = 0; slot < last && found < MAX_STACK_ADDRESSES; ++slot)
+		{
+			if (*slot < exe || *slot >= exeEnd)
+				continue;
+			*out++ = ' ';
+			out = appendHex( out, *slot - exe );
+			++found;
+		}
+	}
+	else
+	{
+		out = appendText( out, " pointer lost" );
+	}
+	out = appendText( out, "\r\n" );
+	DWORD written;
+	SetFilePointer( gsCrashRecordHandle, 0, NULL, FILE_END );
+	WriteFile( gsCrashRecordHandle, record, (DWORD)(out - record), &written, NULL );
+	writeCrashRecord( e_info );
+	return EXCEPTION_CONTINUE_SEARCH;
+}
+
+void InstallFaultRecorder( void )
+{
+	static PVOID s_handler = AddVectoredExceptionHandler( 1, recordFault );
+	(void)s_handler;
+}
+
+void ReserveCrashStack( void )
+{
+	ULONG bytes = 64 * 1024;
+	SetThreadStackGuarantee( &bytes );
+}
+
 //*****************************************************************************
 //*****************************************************************************
 void DumpExceptionInfo( unsigned int u, EXCEPTION_POINTERS* e_info )

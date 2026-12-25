@@ -228,7 +228,9 @@ extern Bool stageRandomMap( const RandomMapSettings& settings, AsciiString& mapP
 /** The generated map at this path made again for another number of players and staged: the same
 	seed, template or style and size, the size read back from the cells the name carries. A room
 	calls it when its seat count changes. FALSE when the path is not a generated map. teams, from 2 up,
-	makes a symmetric team map for that many teams instead of the name's; any other map ignores it. */
+	makes a symmetric team map for that many teams instead of the name's; on a walled team map it is the
+	players behind the wall, 0 for as many as now. Any other map ignores it. A walled map asked for more
+	players than its eight comes back as the seed's plain map. */
 extern Bool restageRandomMap( const AsciiString& path, Int numPlayers, AsciiString& mapPathOut, Int teams = 0 );
 
 /** A Direct Strike lane map from this seed for the starts set in seats (bit n for start n + 1: team A's
@@ -248,6 +250,10 @@ extern Bool isTinyGeneratedMapPath( const AsciiString& path );
 
 /** How many team slices the symmetric team map at this path has; 0 for any other path. */
 extern Int generatedMapTeams( const AsciiString& path );
+
+/** How many starts of the walled team map (style "fort<inside>v<outside>") at this path lie behind its wall,
+	the first ones; 0 for any other path. */
+extern Int generatedFortSeats( const AsciiString& path );
 
 /** The colours, ARGB, a Direct Strike plot's slot grid is drawn in on the lane map at this path: its
 	lines between slots and its outline, picked per theme to read on the theme's own ground. FALSE

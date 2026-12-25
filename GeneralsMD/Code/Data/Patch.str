@@ -4241,6 +4241,10 @@ GUI:RandomMapSymmetric
 "Symmetric"
 END
 
+GUI:RandomMapWalled
+"Walled"
+END
+
 GUI:RandomMapThemeTemperate
 "Temperate"
 END

@@ -22225,6 +22225,10 @@ GUI:RandomMapSymmetric
 "Symétrique"
 END
 
+GUI:RandomMapWalled
+"Fortifiée"
+END
+
 GUI:RandomMapThemeTemperate
 "Tempéré"
 END

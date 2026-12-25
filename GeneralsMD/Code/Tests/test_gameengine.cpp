@@ -18347,6 +18347,7 @@ TEST(the_generator_still_turns_a_seed_into_the_bytes_it_used_to)
 		{ 6, 4, "aod", 0x1B9C1B2F },	// an Art of Defense map, its bridges over the lanes
 		{ 1, 2, "koth", 0xEE0B77FD },	// King of the Hill: the hill, its ways up and their flags
 		{ 3, 8, "koth", 0x7638D853 },
+		{ 3, 6, "fort2v4", 0x2336E6C7 },		// the walled team map
 	};
 	for( Int i = 0; i < (Int)( sizeof( theLaneFingerprints ) / sizeof( theLaneFingerprints[0] ) ); i++ )
 	{
@@ -18399,6 +18400,7 @@ TEST(steep_ground_is_drawn_as_cliff_and_cliffs_wear_a_skirt)
 	{
 		{ 1, 2, 0, 0 }, { 3, 2, 0, 0 }, { 4, 2, 0, 0 }, { 5, 2, 0, 0 }, { 6, 4, 0, 0 }, { 7, 4, 0, 0 },
 		{ 3, 2, 0, 1 }, { 6, 2, 0, RandomMapGenerator::styleNamed( "aod" ) }, { 7, 4, 0, RandomMapGenerator::styleNamed( "sym2" ) },
+		{ 3, 6, 0, RandomMapGenerator::styleNamed( "fort2v4" ) },
 	};
 	static const char *const theSlopeTrees[] = { "TreePine", "TreePine2", "TreeSpruce", "TreePine5", "TreePineSnow", "TreePine3snow",
 		"TreeFir07Snow", "TreeBirch03", "TreePalm1short" };
@@ -18819,6 +18821,202 @@ TEST(a_symmetric_map_gives_every_team_the_same_slice)
 	CHECK( generatedMapFromWireName( wire, back ) );
 	CHECK( back == folder );
 	CHECK_EQ( generatedMapTeams( AsciiString( "maps\\rmg_v24_7_4p_300c\\rmg_v24_7_4p_300c.map" ) ), 0 );
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The walled team map ("fort<inside>v<outside>"), every split of two to eight players: the first starts lie
+	behind the wall with eight derricks each, every start and all the money is reached on foot through the gate,
+	and with that gate closed nobody outside reaches the fort. Nothing stands on anything else and each seat's
+	eight derricks share one level. */
+//-------------------------------------------------------------------------------------------------
+TEST(a_walled_map_shuts_the_small_team_in_behind_one_gate)
+{
+	CHECK( bootOnce() );
+	const Real WALL_X = 124.0f, FORT_OIL_X = 45.0f;
+	const Int GATE_REACH = 14, PLAYERS_MOST = 8, FORT_DERRICKS = 8;
+	const Int GATE_LEAST = 16, GATE_MOST = 24;		// cells walked abreast at the pass's narrowest place
+	const Int GROUND_MOST = 96, RIDGE_FROM = 90, RIDGE_TO = 214;	// height bytes no ground a unit reaches passes, and the ridge's cells
+	static const Int theSeeds[] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 42, 77, 101, 1234, 5000, 31337, 65535, 900001 };
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	Int layouts = 0;
+	for( Int inside = 1; inside <= PLAYERS_MOST / 2; inside++ )
+	{
+		for( Int outside = inside; inside + outside <= PLAYERS_MOST; outside++ )
+		{
+			layouts++;
+			const Int players = inside + outside;
+			AsciiString style;
+			style.format( "fort%dv%d", inside, outside );
+			for( Int seed : theSeeds )
+			{
+				RandomMapSettings settings;
+				settings.m_seed = seed;
+				settings.m_style = RandomMapGenerator::styleNamed( style.str() );
+				CHECK( settings.m_style != 0 );
+				RandomMapGenerator::clampSettings( settings );
+				CHECK_EQ( settings.m_numPlayers, players );
+				CHECK_EQ( settings.m_playableCells, outside <= 3 ? 372 : 436 );
+				CHECK( RandomMapGenerator::isPlayable( settings ) );
+				std::vector<char> bytes;
+				RandomMapGenerator::generate( settings, bytes );
+				parseGeneratedMap( bytes );
+				const Int W = theRMGParse.m_width, b = theRMGParse.m_border, high = theRMGParse.m_height - 2 * b;
+				const Int rows = std::max( inside, outside <= 3 ? outside : ( outside + 1 ) / 2 );
+				CHECK_EQ( W - 2 * b, settings.m_playableCells );
+				CHECK_EQ( high, std::max( 220, 60 * ( rows - 1 ) + 116 ) );
+
+				std::vector<Coord3D> starts( players );
+				Int found = 0;
+				for( Int s = 0; s < players; s++ )
+				{
+					AsciiString wanted;
+					wanted.format( "Player_%d_Start", s + 1 );
+					for( size_t w = 0; w < theRMGParse.m_waypointNames.size(); w++ )
+						if( theRMGParse.m_waypointNames[w] == wanted )
+						{
+							starts[s] = theRMGParse.m_waypointPositions[w];
+							found++;
+						}
+				}
+				CHECK_EQ( found, players );
+				if( found != players )
+					continue;
+				for( Int s = 0; s < players; s++ )
+					CHECK( ( starts[s].x / MAP_XY_FACTOR < WALL_X ) == ( s < inside ) );
+
+				// what stands on the map by kind, and nothing on top of anything else
+				std::vector<Coord3D> derricks, money, standing( starts );
+				Int docks = 0, piles = 0, bunkers = 0;
+				for( size_t o = 0; o < theRMGParse.m_objectNames.size(); o++ )
+				{
+					const AsciiString& name = theRMGParse.m_objectNames[o];
+					const Coord3D& at = theRMGParse.m_objectPositions[o];
+					const Bool derrick = name == "TechOilDerrick", dock = name == "SupplyDock", pile = name == "SupplyPileSmall";
+					const Bool bunker = name == "CivilianBunker01";
+					docks += dock ? 1 : 0;
+					piles += pile ? 1 : 0;
+					bunkers += bunker ? 1 : 0;
+					if( derrick )
+						derricks.push_back( at );
+					if( derrick || dock || pile )
+						money.push_back( at );
+					if( derrick || dock || pile || bunker )
+						standing.push_back( at );
+				}
+				const Int middleDocks = players <= 4 ? 2 : 4;
+				CHECK_EQ( docks, players + middleDocks );
+				CHECK_EQ( piles, players );
+				CHECK_EQ( (Int)derricks.size(), FORT_DERRICKS * inside + 2 * outside + 2 );
+				CHECK_EQ( bunkers, 2 );
+				Real nearest = 1.0e9f;
+				for( size_t m = 0; m < standing.size(); m++ )
+					for( size_t n = 0; n < m; n++ )
+						nearest = std::min( nearest, sqrtf( sqr( standing[m].x - standing[n].x ) + sqr( standing[m].y - standing[n].y ) ) / MAP_XY_FACTOR );
+				if( nearest < 13.0f )
+					printf( "  %s seed %d: two things only %.1f cells apart\n", style.str(), seed, nearest );
+				CHECK( nearest >= 13.0f );
+
+				for( Int s = 0; s < inside; s++ )
+				{
+					Int own = 0, lowest = 255, highest = 0;
+					for( const Coord3D& oil : derricks )
+					{
+						if( oil.x / MAP_XY_FACTOR > FORT_OIL_X || fabsf( oil.y - starts[s].y ) / MAP_XY_FACTOR > 22.0f )
+							continue;
+						own++;
+						Int cx, cy;
+						RMGWorldToCell( oil, &cx, &cy );
+						for( Int dy = -4; dy <= 4; dy++ )
+							for( Int dx = -4; dx <= 4; dx++ )
+							{
+								const Int level = theRMGParse.m_heights[( cy + dy ) * W + cx + dx];
+								lowest = std::min( lowest, level );
+								highest = std::max( highest, level );
+							}
+					}
+					CHECK_EQ( own, FORT_DERRICKS );
+					CHECK( highest - lowest <= 1 );
+				}
+
+				// through the gate everything is one ground; with it shut, nobody outside sees a fort start
+				std::vector<char> seen;
+				Int x, y;
+				RMGWorldToCell( starts[players - 1], &x, &y );
+				RMGFloodFillWalkable( x, y, seen );
+				Int cutOff = 0;
+				for( const Coord3D& start : starts )
+					cutOff += RMGSeenHasObjectAt( seen, start ) ? 0 : 1;
+				for( const Coord3D& at : money )
+					cutOff += RMGSeenHasObjectAt( seen, at ) ? 0 : 1;
+				CHECK_EQ( cutOff, 0 );
+
+				// nobody gets up on the ridge from either side, border included, and the pass is as wide as it should be
+				const Int middleRow = b + high / 2, neck = b + (Int)WALL_X;
+				Int climbed = 0, abreast = 0;
+				for( Int cy = 0; cy + 1 < theRMGParse.m_height; cy++ )
+					for( Int cx = b + RIDGE_FROM; cx < b + RIDGE_TO; cx++ )
+					{
+						// all four corners: a cell at the very foot has one on the face
+						const Int i = cy * W + cx;
+						const Int lowest = std::min( std::min( (Int)theRMGParse.m_heights[i], (Int)theRMGParse.m_heights[i + 1] ),
+							std::min( (Int)theRMGParse.m_heights[i + W], (Int)theRMGParse.m_heights[i + W + 1] ) );
+						climbed += seen[i] && lowest > GROUND_MOST ? 1 : 0;
+					}
+				for( Int row = middleRow - GATE_REACH; row <= middleRow + GATE_REACH; row++ )
+					abreast += seen[row * W + neck] ? 1 : 0;
+				if( climbed != 0 || abreast < GATE_LEAST || abreast > GATE_MOST )
+					printf( "  %s seed %d: %d cells of the ridge can be walked up to, the pass is %d wide\n", style.str(), seed, climbed, abreast );
+				CHECK_EQ( climbed, 0 );
+				CHECK( abreast >= GATE_LEAST && abreast <= GATE_MOST );
+
+				for( Int row = middleRow - GATE_REACH; row <= middleRow + GATE_REACH; row++ )
+					theRMGParse.m_heights[row * W + b + (Int)WALL_X] = 255;
+				RMGFloodFillWalkable( x, y, seen );
+				Int through = 0, outsiders = 0;
+				for( Int s = 0; s < players; s++ )
+					( s < inside ? through : outsiders ) += RMGSeenHasObjectAt( seen, starts[s] ) ? 1 : 0;
+				if( through != 0 )
+					printf( "  %s seed %d: %d fort starts reached with the gate shut\n", style.str(), seed, through );
+				CHECK_EQ( through, 0 );
+				CHECK_EQ( outsiders, outside );
+			}
+
+			// the name says which split it is, over the wire too
+			RandomMapSettings settings;
+			settings.m_seed = 77;
+			settings.m_style = RandomMapGenerator::styleNamed( style.str() );
+			AsciiString path, wire, back;
+			CHECK( stageRandomMap( settings, path ) );
+			CHECK( isGeneratedMapPath( path ) );
+			CHECK_EQ( generatedFortSeats( path ), inside );
+			CHECK( strstr( path.str(), style.str() ) != NULL );
+			const char *leaf = path.reverseFind( '\\' );
+			AsciiString folder = leaf ? leaf + 1 : path.str();
+			for( Int i = 0; i < 4; i++ )
+				folder.removeLastChar();
+			CHECK( generatedMapWireName( folder, wire ) );
+			CHECK( generatedMapFromWireName( wire, back ) );
+			CHECK( back == folder );
+		}
+	}
+	CHECK_EQ( layouts, 16 );
+
+	// a room whose teams or seats change makes it again; past eight players it is the seed's plain map
+	RandomMapSettings settings;
+	settings.m_seed = 5;
+	settings.m_style = RandomMapGenerator::styleNamed( "fort2v4" );
+	AsciiString path, again;
+	CHECK( stageRandomMap( settings, path ) );
+	CHECK( restageRandomMap( path, 8, again, 3 ) );
+	CHECK( strstr( again.str(), "fort3v5" ) != NULL );
+	CHECK( restageRandomMap( path, 3, again ) );
+	CHECK( strstr( again.str(), "fort1v2" ) != NULL );
+	CHECK( restageRandomMap( path, 9, again, 2 ) );
+	CHECK_EQ( generatedFortSeats( again ), 0 );
+	CHECK( strstr( again.str(), "_9p_" ) != NULL );
 	delete TheWritableGlobalData;
 	TheWritableGlobalData = saved;
 }
@@ -38652,6 +38850,93 @@ TEST(skirmish_start_spots_keep_each_team_in_its_own_corner)
 		TightenTeamStartSpots( noTeam, ffa, movable, dist );
 		for ( Int i = 0; i < 12; ++i )
 			CHECK_EQ( ffa[ i ], i );
+	}
+}
+
+/* A walled team map's first starts lie behind its wall: whatever the deal, they go to the side with the fewest
+	 players, a tie to whichever the draw names, and a spot a player picked himself is still his. */
+TEST(the_smallest_team_is_dealt_the_starts_behind_the_wall)
+{
+	const Int NO_TEAM = -1;
+	struct Room { Int seats, fort, smallestSides; Int team[ 8 ]; };
+	const Room rooms[] = {
+		{ 2, 1, 2, { 0, 1 } },
+		{ 5, 1, 1, { 0, 0, 1, 0, 0 } },
+		{ 6, 2, 1, { 0, 1, 0, 0, 1, 0 } },
+		{ 6, 1, 1, { 0, 0, 0, 1, 1, 2 } },				// three teams: the two bigger ones stay outside
+		{ 6, 2, 3, { 0, 1, 2, 0, 1, 2 } },				// 2v2v2, any of them
+		{ 7, 1, 1, { 0, 0, 0, 1, 1, 1, NO_TEAM } },		// alone is a side of one
+		{ 8, 1, 8, { NO_TEAM, NO_TEAM, NO_TEAM, NO_TEAM, NO_TEAM, NO_TEAM, NO_TEAM, NO_TEAM } },
+		{ 8, 4, 2, { 0, 1, 0, 1, 0, 1, 0, 1 } },
+		{ 8, 3, 1, { 2, 2, 2, 5, 5, 5, 5, 5 } },
+	};
+	for ( const Room &room : rooms )
+	{
+		std::set<Int> winners;
+		for ( Int shift = 0; shift < room.seats; ++shift )
+			for ( Int draw = 0; draw < room.smallestSides; ++draw )
+			{
+				Int team[ MAX_SLOTS ], spot[ MAX_SLOTS ];
+				Bool movable[ MAX_SLOTS ];
+				for ( Int i = 0; i < MAX_SLOTS; ++i )
+				{
+					team[ i ] = i < room.seats ? room.team[ i ] : NO_TEAM;
+					spot[ i ] = i < room.seats ? ( i + shift ) % room.seats : -1;
+					movable[ i ] = i < room.seats;
+				}
+				SeatFortTeam( team, spot, movable, room.fort, draw );
+				Int holder[ MAX_SLOTS ];
+				std::fill( holder, holder + MAX_SLOTS, -1 );
+				for ( Int i = 0; i < room.seats; ++i )
+				{
+					CHECK( spot[ i ] >= 0 && spot[ i ] < room.seats && holder[ spot[ i ] ] < 0 );
+					holder[ spot[ i ] ] = i;
+				}
+				const Int side = team[ holder[ 0 ] ];
+				winners.insert( side >= 0 ? side : MAX_SLOTS + holder[ 0 ] );
+				Int members = 0;
+				for ( Int i = 0; i < room.seats; ++i )
+				{
+					const Bool mate = side >= 0 ? team[ i ] == side : i == holder[ 0 ];
+					members += mate ? 1 : 0;
+					CHECK_EQ( spot[ i ] < room.fort, mate );
+				}
+				CHECK_EQ( members, room.fort );
+			}
+		CHECK_EQ( (Int)winners.size(), room.smallestSides );
+	}
+
+	// seat 0, of the big team, picked a spot in the fort and seat 1, of the small one, a spot outside: both stay
+	{
+		Int team[ MAX_SLOTS ], spot[ MAX_SLOTS ];
+		Bool movable[ MAX_SLOTS ];
+		const Int teams[ 6 ] = { 0, 1, 1, 0, 0, 0 }, spots[ 6 ] = { 0, 5, 3, 1, 2, 4 };
+		for ( Int i = 0; i < MAX_SLOTS; ++i )
+		{
+			team[ i ] = i < 6 ? teams[ i ] : NO_TEAM;
+			spot[ i ] = i < 6 ? spots[ i ] : -1;
+			movable[ i ] = i > 1 && i < 6;
+		}
+		SeatFortTeam( team, spot, movable, 2, 0 );
+		CHECK_EQ( spot[ 0 ], 0 );
+		CHECK_EQ( spot[ 1 ], 5 );
+		CHECK_EQ( spot[ 2 ], 1 );
+		CHECK_EQ( spot[ 3 ], 3 );
+	}
+
+	// of two teams of two, the one that picked the fort gets it whichever way the draw falls
+	for ( Int draw = 0; draw < 2; ++draw )
+	{
+		Int team[ MAX_SLOTS ], spot[ MAX_SLOTS ];
+		Bool movable[ MAX_SLOTS ];
+		for ( Int i = 0; i < MAX_SLOTS; ++i )
+		{
+			team[ i ] = i < 4 ? i / 2 : NO_TEAM;
+			spot[ i ] = i < 4 ? 3 - i : -1;
+			movable[ i ] = i < 3;
+		}
+		SeatFortTeam( team, spot, movable, 2, draw );
+		CHECK( spot[ 2 ] < 2 && spot[ 3 ] == 0 );
 	}
 }
 

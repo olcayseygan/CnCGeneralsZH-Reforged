@@ -18839,6 +18839,10 @@ GUI:RandomMapSymmetric
 "Simetrik"
 END
 
+GUI:RandomMapWalled
+"Duvarlı"
+END
+
 GUI:RandomMapThemeTemperate
 "Ilıman"
 END

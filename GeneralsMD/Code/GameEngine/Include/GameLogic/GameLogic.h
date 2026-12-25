@@ -723,6 +723,13 @@ inline Object* GameLogic::findObjectByID( ObjectID id )
 void TightenTeamStartSpots( const Int team[MAX_SLOTS], Int spot[MAX_SLOTS], const Bool movable[MAX_SLOTS],
 	const Real distance[MAX_SLOTS][MAX_SLOTS] );
 
+/** On a walled team map, give starts 0 to fortSpots - 1 to the side with the fewest players, a player on no team
+	* being a side of one, by swapping spots with whoever was dealt one.  Of sides as small as each other the one
+	* that picked its spots in the fort has it, else tieDraw (0 to FORT_TIE_DRAWS - 1) decides.  A seat that is
+	* not movable keeps the spot its player picked. */
+enum { FORT_TIE_DRAWS = 840 };	///< shares out evenly among up to eight sides
+void SeatFortTeam( const Int team[MAX_SLOTS], Int spot[MAX_SLOTS], const Bool movable[MAX_SLOTS], Int fortSpots, Int tieDraw );
+
 // the singleton
 extern GameLogic *TheGameLogic;
 

@@ -2003,6 +2003,36 @@ static void roomTeamLayout(const GameInfo *game, Int *teams, Int *perTeam)
 	*perTeam = min(*perTeam, (Int)SYMMETRIC_PER_TEAM_MOST);
 }
 
+// the type list's row for the walled team map, which seats up to eight; a bigger room gets a plain map from it
+static const char *const theWalledRow = "*walled";
+enum { WALLED_PLAYERS_MOST = 8 };
+
+/** The room's players behind a walled map's wall: its smallest team, a player on no team a team of his own,
+	and never more than half the room. */
+static Int roomFortPlayers(const GameInfo *game)
+{
+	const Int players = roomRandomMapPlayers(game);
+	Int count[MAX_SLOTS] = { 0 };
+	Int smallest = players / 2;
+	for (Int i = 0; i < MAX_SLOTS; ++i)
+	{
+		const GameSlot *slot = game->getConstSlot(i);
+		if (slot == NULL || !slot->isOccupied() || slot->getPlayerTemplate() == PLAYERTEMPLATE_OBSERVER)
+			continue;
+		const Int team = slot->getTeamNumber();
+		if (team >= 0 && team < MAX_SLOTS)
+			++count[team];
+		else
+			smallest = 1;
+	}
+	for (Int team = 0; team < MAX_SLOTS; ++team)
+	{
+		if (count[team] > 0)
+			smallest = min(smallest, count[team]);
+	}
+	return smallest;
+}
+
 static GameWindow *randomTabWindow(const char *name, Int index = -1)
 {
 	AsciiString fullName;
@@ -2069,11 +2099,13 @@ static AsciiString randomChoicePreviewPath(const AsciiString &choice, Bool stage
 	return path;
 }
 
-/// The string key a type-list choice is shown under: its theme, the symmetric map, or Surprise me.
+/// The string key a type-list choice is shown under: its theme, the symmetric or walled map, or Surprise me.
 static const char *randomChoiceLabelKey(const AsciiString &choice)
 {
 	if (choice == theSymmetricRow)
 		return "GUI:RandomMapSymmetric";
+	if (choice == theWalledRow)
+		return "GUI:RandomMapWalled";
 	const Int theme = randomThemeFromChoice(choice);
 	if (theme >= 1 && theme <= (Int)ARRAY_SIZE(theThemeLabels))
 		return theThemeLabels[theme - 1];
@@ -2110,7 +2142,7 @@ static void showRandomTab(Bool open)
 		showRandomTemplate();
 }
 
-/** Fully generated random map choices: Surprise me (seed picks theme), Symmetric teams, and
+/** Fully generated random map choices: Surprise me (seed picks theme), Symmetric teams, Walled, and
 	the six selectable themes (Temperate, Desert, Winter, Steppe, Alpine, Badlands). */
 static void fillTemplateList(void)
 {
@@ -2122,21 +2154,10 @@ static void fillTemplateList(void)
 	GadgetListBoxSetItemData(theTemplateList, (void *)(intptr_t)0, selected);
 	theTemplates.push_back(AsciiString::TheEmptyString);
 	Bool found = FALSE;
+	const std::vector<AsciiString> kinds = RoomRandomKinds();
+	for (size_t kind = 1; kind < kinds.size(); ++kind)		// 0 is Surprise me, listed above
 	{
-		Int at = GadgetListBoxAddEntryText(theTemplateList, TheGameText->fetch("GUI:RandomMapSymmetric"), color, -1, column);
-		GadgetListBoxSetItemData(theTemplateList, (void *)(intptr_t)theTemplates.size(), at);
-		theTemplates.push_back(AsciiString(theSymmetricRow));
-		if (theRandomTemplate == theSymmetricRow)
-		{
-			selected = at;
-			found = TRUE;
-		}
-	}
-	const Int count = RandomMapGenerator::themeCount();
-	for (Int theme = 1; theme <= count; ++theme)
-	{
-		AsciiString choice;
-		choice.format("%s%s", theThemePrefix, RandomMapGenerator::themeName(theme));
+		const AsciiString &choice = kinds[kind];
 		Int at = GadgetListBoxAddEntryText(theTemplateList, TheGameText->fetch(randomChoiceLabelKey(choice)), color, -1, column);
 		GadgetListBoxSetItemData(theTemplateList, (void *)(intptr_t)theTemplates.size(), at);
 		theTemplates.push_back(choice);
@@ -2293,6 +2314,13 @@ static AsciiString stageRoomRandomMap(const GameInfo *game, Int size, const Asci
 		settings.m_numPlayers = teams * perTeam;
 		settings.m_playableCells = RandomMapGenerator::cellsForTeams((RandomMapSize)size, teams, perTeam);
 	}
+	else if (templatePath == theWalledRow && players <= WALLED_PLAYERS_MOST)
+	{
+		const Int inside = roomFortPlayers(game);
+		AsciiString style;
+		style.format("fort%dv%d", inside, players - inside);
+		settings.m_style = RandomMapGenerator::styleNamed(style.str());
+	}
 	else if (const Int theme = randomThemeFromChoice(templatePath))
 	{
 		settings.m_theme = theme;
@@ -2356,6 +2384,7 @@ std::vector<AsciiString> RoomRandomKinds(void)
 	std::vector<AsciiString> kinds;
 	kinds.push_back(AsciiString::TheEmptyString);
 	kinds.push_back(AsciiString(theSymmetricRow));
+	kinds.push_back(AsciiString(theWalledRow));
 	for (Int theme = 1; theme <= RandomMapGenerator::themeCount(); ++theme)
 	{
 		AsciiString kind;
@@ -2418,6 +2447,15 @@ Bool RandomMapTabSymmetric(Int *teams, Int *perTeam)
 	if (theRandomRoom == NULL || theRandomTemplate != theSymmetricRow)
 		return FALSE;
 	roomTeamLayout(theRandomRoom, teams, perTeam);
+	return TRUE;
+}
+
+Bool RandomMapTabWalled(Int *inside, Int *outside)
+{
+	if (theRandomRoom == NULL || theRandomTemplate != theWalledRow || roomRandomMapPlayers(theRandomRoom) > WALLED_PLAYERS_MOST)
+		return FALSE;
+	*inside = roomFortPlayers(theRandomRoom);
+	*outside = roomRandomMapPlayers(theRandomRoom) - *inside;
 	return TRUE;
 }
 
@@ -2558,6 +2596,9 @@ Bool FitRandomMapToRoom(GameInfo *game)
 		roomTeamLayout(game, &teams, &perTeam);
 		players = teams * perTeam;
 	}
+	// and a walled one the size of its smallest team, which sits behind the wall
+	else if (generatedFortSeats(game->getMap()) > 0)
+		teams = roomFortPlayers(game);
 	if (players == theFittedPlayers && teams == theFittedTeams && game->getMap().compareNoCase(theFittedMap) == 0)
 		return opened;
 	theFittedMap = game->getMap();

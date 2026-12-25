@@ -1039,7 +1039,7 @@ static void drawPickedType( void )
 	const AsciiString path = RandomMapTabTemplate();
 	const MapMetaData *md = path.isEmpty() ? NULL : TheMapCache->findMap( path );
 	std::vector< UnicodeString > facts;
-	Int teams = 0, perTeam = 0;
+	Int teams = 0, perTeam = 0, inside = 0, outside = 0;
 	const Bool symmetric = RandomMapTabSymmetric( &teams, &perTeam );
 	UnicodeString style;
 	style.format( TheGameText->fetch( "GUI:RandomMapStyleOf" ).str(), md ? md->m_displayName.str()
@@ -1052,6 +1052,12 @@ static void drawPickedType( void )
 		UnicodeString layout;
 		layout.format( TheGameText->fetch( "GUI:RandomMapTeamLayout" ).str(), teams, perTeam );
 		size.concat( layout );
+	}
+	else if( RandomMapTabWalled( &inside, &outside ) )
+	{
+		UnicodeString split;
+		split.format( u"%d - %d", inside, outside );
+		size.concat( split );
 	}
 	else
 		size.concat( formatted( "GUI:RandomMapSpots", RandomMapTabPlayers() ) );

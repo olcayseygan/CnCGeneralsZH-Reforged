@@ -71,7 +71,11 @@ protected:
 private:
 	friend class ArmorStore;
 	Real						m_damageCoefficient[DAMAGE_NUM_TYPES];	///< modifiers to damage
+	Real						m_defaultCoefficient;	///< the "Default" line's, what a type the block does not name takes
 	AsciiString			m_name;
+	/// this armour as each game defines it, [0] retail's and [1 + n] the n-th -mod's; NULL where one has none by the name.
+	/// ArmorStore::linkMods fills it, and it stays empty without mods
+	std::vector< const ArmorTemplate* > m_counterparts;
 };
 
 //-------------------------------------------------------------------------------------------------
@@ -87,6 +91,15 @@ public:
 	{
 		return m_template ? m_template->adjustDamage(t, damage) : damage;
 	}
+
+	/** The same for a hit that may come from another mod's weapon.  Mods give the damage types meanings of their
+		* own (Contra's PARTICLE_BEAM sets off mines, so nearly every armour of its ignores it), and a Particle
+		* Cannon of retail's did nothing to Contra.  An armour that stops such a hit whole answers as the
+		* attacker's own game would have it.  attackerMod and victimMod are getModOfName of the two names. */
+	Real adjustDamageBetweenMods(DamageType t, Real damage, Int attackerMod, Int victimMod) const;
+
+	/// the -mod a template's "M<n>~" name belongs to, -1 for retail's; allocates nothing, so a logic job may ask
+	static Int getModOfName(const AsciiString& name);
 
 	inline void clear()
 	{
@@ -126,7 +139,23 @@ public:
 
 	static void parseArmorDefinition(INI* ini);
 
+	/// once every armour file is read: pair each armour with its namesakes in the other games, and count which
+	/// damage types each game's armours ignore.  Logic jobs read both, so nothing is worked out later
+	void linkMods(Int modCount);
+
+	/// what an armour that ignores t lets through of a hit from another game's weapon
+	Real getForeignCoefficient(const ArmorTemplate& armor, DamageType t, Int attackerMod) const;
+
 private:
+
+	/// how many armours one game has, and how many of them ignore each damage type
+	struct IgnoredTypes
+	{
+		IgnoredTypes() : m_armors(0) { std::fill(m_ignoring, m_ignoring + DAMAGE_NUM_TYPES, 0); }
+		Int m_armors;
+		Int m_ignoring[DAMAGE_NUM_TYPES];
+	};
+	std::vector<IgnoredTypes> m_ignoredTypes;		///< [0] retail's, [1 + n] the n-th -mod's; empty without mods
 
 	typedef std::hash_map< NameKeyType, ArmorTemplate, rts::hash<NameKeyType>, rts::equal_to<NameKeyType> > ArmorTemplateMap;
 	ArmorTemplateMap m_armorTemplates;

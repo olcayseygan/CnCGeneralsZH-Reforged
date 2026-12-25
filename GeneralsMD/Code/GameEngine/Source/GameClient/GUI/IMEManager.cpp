@@ -667,6 +667,28 @@ void IMEManager::detatch( void )
 
 }
 
+const WideChar CTRL_V_CHARACTER = 0x16;		///< what WM_CHAR carries for Ctrl+V
+const WideChar FIRST_PRINTED_CHARACTER = 32;
+
+/// types the clipboard's first line into an entry, which keeps its own limits; a line end would press Enter there
+static void pasteClipboard( GameWindow *entry )
+{
+	if (!OpenClipboard( ApplicationHWnd ))
+		return;
+	std::wstring line;
+	const HANDLE clipboardText = GetClipboardData( CF_UNICODETEXT );
+	const wchar_t *letter = clipboardText ? (const wchar_t *)GlobalLock( clipboardText ) : NULL;
+	if (letter)
+	{
+		for (; *letter >= FIRST_PRINTED_CHARACTER && line.size() < ENTRY_TEXT_LEN; ++letter)
+			line += *letter;
+		GlobalUnlock( clipboardText );
+	}
+	CloseClipboard();
+	for (const wchar_t typed : line)
+		TheWindowManager->winSendInputMsg( entry, GWM_IME_CHAR, typed, 0 );
+}
+
 //============================================================================
 // IMEManager::serviceIMEMessage
 //============================================================================
@@ -706,6 +728,13 @@ Bool IMEManager::serviceIMEMessage(	void *windowsHandle, UnsignedInt message,	In
 				#ifdef DEBUG_IME
 				DEBUG_LOG(("IMM: WM_CHAR - '%hc'0x%04x\n", wchar, wchar ));
 				#endif
+
+				if ( m_window && wchar == CTRL_V_CHARACTER )
+				{
+					pasteClipboard( m_window );
+					m_result = 0;
+					return TRUE;
+				}
 
 				if ( m_window && (wchar >= 32 || wchar == VK_RETURN) )
 				{

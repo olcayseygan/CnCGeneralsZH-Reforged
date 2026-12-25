@@ -129,7 +129,8 @@ static Bool canWeaponHurt( const Weapon *weapon, const ThingTemplate *thing )
 
 	const ArmorTemplateSet *armorSet = thing->findArmorTemplateSet( ArmorSetFlags() );
 	const Armor armor = TheArmorStore->makeArmor( armorSet ? armorSet->getArmorTemplate() : NULL );
-	return armor.adjustDamage( type, weapon->getTemplate()->getPrimaryDamage( WeaponBonus() ) ) > 0.0f;
+	return armor.adjustDamageBetweenMods( type, weapon->getTemplate()->getPrimaryDamage( WeaponBonus() ),
+		Armor::getModOfName( weapon->getName() ), Armor::getModOfName( thing->getName() ) ) > 0.0f;
 }
 
 //-------------------------------------------------------------------------------------------------

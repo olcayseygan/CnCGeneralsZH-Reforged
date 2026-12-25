@@ -159,6 +159,12 @@ Bool SdlInput_dispatch( const SDL_Event &event )
 			if (down && (event.key.scancode == SDL_SCANCODE_RETURN || event.key.scancode == SDL_SCANCODE_KP_ENTER)
 					&& theIME() != NULL)
 				theIME()->enterPressed();
+			if (down && event.key.key == SDLK_V && (event.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0 && theIME() != NULL)
+			{
+				char *clipboardText = SDL_GetClipboardText();
+				theIME()->commitText( clipboardText );
+				SDL_free( clipboardText );
+			}
 			UnsignedByte dik = SdlKeyTable_dikFor( event.key.scancode );
 			if (dik != 0 && SdlKeyboard::active() != NULL)
 				SdlKeyboard::active()->addKey( dik, down );

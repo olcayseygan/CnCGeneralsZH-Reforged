@@ -10423,6 +10423,48 @@ TEST(random_pool_round_trips_and_draws_its_armies)
 	TheChallengeGenerals = savedGenerals;
 }
 
+// The skirmish lobby offered the Boss General while the match start still held him locked, so he began with
+// no base and lost on frame 0.  He opens offline only; the other locked generals stay locked everywhere.
+TEST(boss_general_is_unlocked_in_an_offline_skirmish_only)
+{
+	CHECK( bootOnce() );
+	PlayerTemplateStore *savedStore = ThePlayerTemplateStore;
+	ChallengeGenerals *savedGenerals = TheChallengeGenerals;
+	ChallengeGenerals generals;
+	TheChallengeGenerals = &generals;
+	ThePlayerTemplateStore = NEW PlayerTemplateStore;
+	ThePlayerTemplateStore->init();
+
+	const char *const text =
+		"PlayerTemplate FactionAmerica\n  Side = America\n  StartingBuilding = AmericaCommandCenter\nEnd\n"
+		"PlayerTemplate FactionBossGeneral\n  Side = Boss\n  StartingBuilding = Boss_CommandCenter\nEnd\n"
+		"PlayerTemplate FactionUnfinished\n  Side = Unfinished\n  StartingBuilding = UnfinishedCommandCenter\nEnd\n";
+	writeFile( TEST_INI, text );
+	CHECK( loadIni( TEST_INI ) );
+	const char *const CHALLENGE_INI = "Data/INI/ChallengeMode.ini";
+	std::filesystem::create_directories( "Data/INI" );
+	writeFile( CHALLENGE_INI,
+		"ChallengeGenerals\n"
+		"  GeneralPersona0\n    PlayerTemplate = FactionBossGeneral\n    StartsEnabled = no\n  End\n"
+		"  GeneralPersona1\n    PlayerTemplate = FactionUnfinished\n    StartsEnabled = no\n  End\n"
+		"End\n" );
+	generals.init();
+	remove( CHALLENGE_INI );
+
+	const PlayerTemplate *america = ThePlayerTemplateStore->getNthPlayerTemplate( 0 );
+	const PlayerTemplate *boss = ThePlayerTemplateStore->getNthPlayerTemplate( 1 );
+	const PlayerTemplate *unfinished = ThePlayerTemplateStore->getNthPlayerTemplate( 2 );
+	CHECK( !IsLockedArmy( america, FALSE ) );
+	CHECK( !IsLockedArmy( boss, TRUE ) );
+	CHECK( IsLockedArmy( boss, FALSE ) );
+	CHECK( IsLockedArmy( unfinished, TRUE ) );
+
+	remove( TEST_INI );
+	delete ThePlayerTemplateStore;
+	ThePlayerTemplateStore = savedStore;
+	TheChallengeGenerals = savedGenerals;
+}
+
 #include "Common/GameState.h"
 #include "Common/XferLoad.h"
 #include "Common/XferSave.h"
@@ -32903,6 +32945,57 @@ TEST(modfactions_prefix_the_last_part_of_a_file_path)
 	CHECK_STR( bare.str(), "Data\\Audio\\Tracks\\Sub\\Score01.mp3" );
 	delete TheWritableGlobalData;
 	TheWritableGlobalData = saved;
+}
+
+// A Particle Cannon of the game's own did nothing to Contra, whose armours ignore PARTICLE_BEAM because Contra
+// sets off mines with it, and Contra's acid did nothing to the game's own tanks.  An armour that stops another
+// game's hit whole answers as that game's armour of the same name; inside one game nothing changes.
+TEST(modfactions_armor_answers_another_mods_weapon_by_its_own_rules)
+{
+	CHECK( bootOnce() );
+	GlobalData *savedData = TheWritableGlobalData;
+	ArmorStore *savedStore = TheArmorStore;
+	TheWritableGlobalData = NEW GlobalData;
+	TheWritableGlobalData->m_mods.assign( 2, AsciiString( "Mods\\X" ) );
+	TheWritableGlobalData->m_modFactions = TRUE;
+	TheArmorStore = NEW ArmorStore;
+	writeFile( TEST_INI,
+		"Armor Building\r\n  Armor = PARTICLE_BEAM 200%\r\n  Armor = MICROWAVE 0%\r\n  Armor = POISON 1%\r\n  Armor = SNIPER 0%\r\nEnd\r\n"
+		"Armor Tank\r\n  Armor = MICROWAVE 0%\r\n  Armor = SNIPER 0%\r\nEnd\r\n"
+		"Armor M1~Building\r\n  Armor = PARTICLE_BEAM 0%\r\n  Armor = MICROWAVE 80%\r\n  Armor = POISON 0%\r\n  Armor = SNIPER 0%\r\nEnd\r\n"
+		"Armor M1~Walker\r\n  Armor = DEFAULT 60%\r\n  Armor = PARTICLE_BEAM 0%\r\n  Armor = SNIPER 0%\r\nEnd\r\n" );
+	CHECK( loadIni( TEST_INI ) );
+	remove( TEST_INI );
+	TheArmorStore->linkMods( 2 );
+
+	const Int RETAIL = -1, CONTRA = 0, ARMORLESS_MOD = 1;
+	const Armor building( TheArmorStore->findArmorTemplate( "Building" ) );
+	const Armor tank( TheArmorStore->findArmorTemplate( "Tank" ) );
+	const Armor modBuilding( TheArmorStore->findArmorTemplate( "M1~Building" ) );
+	const Armor modWalker( TheArmorStore->findArmorTemplate( "M1~Walker" ) );
+
+	CHECK_NEAR( modBuilding.adjustDamageBetweenMods( DAMAGE_PARTICLE_BEAM, 10.0f, RETAIL, CONTRA ), 20.0f, 0.001f );
+	CHECK_NEAR( modBuilding.adjustDamageBetweenMods( DAMAGE_POISON, 10.0f, RETAIL, CONTRA ), 0.1f, 0.001f );
+	CHECK_NEAR( building.adjustDamageBetweenMods( DAMAGE_MICROWAVE, 10.0f, CONTRA, RETAIL ), 8.0f, 0.001f );
+	// a mod that ships no armour plays on the game's own
+	CHECK_NEAR( modBuilding.adjustDamageBetweenMods( DAMAGE_PARTICLE_BEAM, 10.0f, ARMORLESS_MOD, CONTRA ), 20.0f, 0.001f );
+	// no namesake: the armour's default where the two games mean different things by the type, else still nothing
+	CHECK_NEAR( modWalker.adjustDamageBetweenMods( DAMAGE_PARTICLE_BEAM, 10.0f, RETAIL, CONTRA ), 6.0f, 0.001f );
+	CHECK_NEAR( tank.adjustDamageBetweenMods( DAMAGE_MICROWAVE, 10.0f, CONTRA, RETAIL ), 10.0f, 0.001f );
+	CHECK_EQ( modWalker.adjustDamageBetweenMods( DAMAGE_SNIPER, 10.0f, RETAIL, CONTRA ), 0.0f );
+	// inside one game the armour's own word stands
+	CHECK_EQ( modBuilding.adjustDamageBetweenMods( DAMAGE_PARTICLE_BEAM, 10.0f, CONTRA, CONTRA ), 0.0f );
+	CHECK_EQ( building.adjustDamageBetweenMods( DAMAGE_MICROWAVE, 10.0f, RETAIL, RETAIL ), 0.0f );
+	// and a hit an armour lets through at all is left as it is
+	CHECK_NEAR( building.adjustDamageBetweenMods( DAMAGE_PARTICLE_BEAM, 10.0f, CONTRA, RETAIL ), 20.0f, 0.001f );
+
+	CHECK_EQ( Armor::getModOfName( "M2~Tank" ), 1 );
+	CHECK_EQ( Armor::getModOfName( "M1A1Tank" ), -1 );
+
+	delete TheArmorStore;
+	TheArmorStore = savedStore;
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = savedData;
 }
 
 #include "Common/GameState.h"

@@ -63,6 +63,7 @@ void ArmorTemplate::clear()
 	{
 		m_damageCoefficient[i] = 1.0f;
 	}
+	m_defaultCoefficient = 1.0f;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -95,6 +96,7 @@ Real ArmorTemplate::adjustDamage(DamageType t, Real damage) const
 		{
 			self->m_damageCoefficient[i] = pct;
 		}
+		self->m_defaultCoefficient = pct;
 		return;
 	}
 
@@ -107,6 +109,28 @@ Real ArmorTemplate::adjustDamage(DamageType t, Real damage) const
 		return;
 	}
 	self->m_damageCoefficient[dt] = pct;
+}
+
+//-------------------------------------------------------------------------------------------------
+/*static*/ Int Armor::getModOfName(const AsciiString& name)
+{
+	if (TheGlobalData == NULL || !TheGlobalData->m_modFactions)
+		return -1;
+	const char *text = name.str();
+	if (text[0] != 'M' || text[1] < '1' || text[1] > '9')
+		return -1;
+	char *tilde = NULL;
+	const long number = strtol(text + 1, &tilde, 10);
+	return *tilde == '~' ? (Int)number - 1 : -1;
+}
+
+//-------------------------------------------------------------------------------------------------
+Real Armor::adjustDamageBetweenMods(DamageType t, Real damage, Int attackerMod, Int victimMod) const
+{
+	const Real adjusted = adjustDamage(t, damage);
+	if (adjusted > 0.0f || damage <= 0.0f || m_template == NULL || attackerMod == victimMod)
+		return adjusted;
+	return damage * TheArmorStore->getForeignCoefficient(*m_template, t, attackerMod);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -138,6 +162,63 @@ const ArmorTemplate* ArmorStore::findArmorTemplate(AsciiString name) const
 	{
 		return &(*it).second;
 	}
+}
+
+//-------------------------------------------------------------------------------------------------
+void ArmorStore::linkMods(Int modCount)
+{
+	m_ignoredTypes.assign(modCount > 0 ? 1 + modCount : 0, IgnoredTypes());
+	if (modCount <= 0)
+		return;
+
+	std::map< std::string, std::vector<const ArmorTemplate*> > namesakes;
+	for (ArmorTemplateMap::iterator it = m_armorTemplates.begin(); it != m_armorTemplates.end(); ++it)
+	{
+		const ArmorTemplate& armor = it->second;
+		const Int game = 1 + Armor::getModOfName(armor.m_name);
+		if (game > modCount)
+			continue;
+		const char *bareName = game > 0 ? strchr(armor.m_name.str(), '~') + 1 : armor.m_name.str();
+		std::vector<const ArmorTemplate*>& inEachGame = namesakes[bareName];
+		inEachGame.resize(1 + modCount, NULL);
+		inEachGame[game] = &armor;
+
+		IgnoredTypes& types = m_ignoredTypes[game];
+		++types.m_armors;
+		for (Int t = 0; t < DAMAGE_NUM_TYPES; ++t)
+			types.m_ignoring[t] += armor.m_damageCoefficient[t] <= 0.0f;
+	}
+	for (ArmorTemplateMap::iterator it = m_armorTemplates.begin(); it != m_armorTemplates.end(); ++it)
+	{
+		ArmorTemplate& armor = it->second;
+		const Int game = 1 + Armor::getModOfName(armor.m_name);
+		if (game <= modCount)
+			armor.m_counterparts = namesakes[game > 0 ? strchr(armor.m_name.str(), '~') + 1 : armor.m_name.str()];
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+Real ArmorStore::getForeignCoefficient(const ArmorTemplate& armor, DamageType t, Int attackerMod) const
+{
+	if (armor.m_counterparts.empty())
+		return 0.0f;	// a map.ini's own armour
+
+	// a mod without an armour file plays on retail's
+	size_t attacker = 1 + attackerMod;
+	if (attacker >= m_ignoredTypes.size() || m_ignoredTypes[attacker].m_armors == 0)
+		attacker = 0;
+	const ArmorTemplate *counterpart = armor.m_counterparts[attacker];
+	if (counterpart != NULL)
+		return counterpart->m_damageCoefficient[t];
+
+	// No armour of that name there: when this game's armours mostly ignore the type and the attacker's mostly
+	// do not, the two mean different things by it, and the hit counts as one this armour has no word for
+	const Int MOSTLY = 2, IN_ALL = 3;
+	const IgnoredTypes& here = m_ignoredTypes[1 + Armor::getModOfName(armor.m_name)];
+	const IgnoredTypes& there = m_ignoredTypes[attacker];
+	const Bool ignoredHere = here.m_ignoring[t] * IN_ALL >= here.m_armors * MOSTLY;
+	const Bool ignoredThere = there.m_ignoring[t] * IN_ALL > there.m_armors * (IN_ALL - MOSTLY);
+	return ignoredHere && !ignoredThere ? armor.m_defaultCoefficient : 0.0f;
 }
 
 //-------------------------------------------------------------------------------------------------

@@ -1,0 +1,30 @@
+# A match between retail and the Contra mod: retail's Particle Cannon and Toxin Tractor on Contra's buildings and
+# tanks, Contra's acid tank on retail's Crusaders.  Contra's armours ignore the beam's damage type and retail's the
+# acid's, because neither game fires that type at its own units, so in 6.0.1 none of the three did any harm.
+#
+#   generals.exe -headless -quickstart -noshellmap -observer -multiInstance -noFPSLimit -mod <the Contra folder>
+#     -map "Maps\Tournament Desert\Tournament Desert.map" -autoskirmish 2 -aidiff easy
+#     -side 0 FactionAmerica -side 1 FactionGLA -seed 7 -maxframes 620 -scenario crossmod -logPrefix cross_
+#
+# Passes when the tallies at frame 600 have lost the Barracks and a Crusader.  Before the fix the Barracks stood at
+# 1280 of 1280 and the four Crusaders at 1680 of 1680.
+
+10    spawn      0  AmericaParticleCannonUplink     1   start0:0:200
+10    spawn      0  AmericaPowerPlant               3   start0:-260:40    90
+20    spawn      1  M1~Chem_GLABarracks             1   start1:260:0
+20    spawn      1  M1~Chem_GLATankScorpion         6   start1:260:120   30
+20    spawn      0  GLAVehicleToxinTruck            2   start1:300:260   40
+20    spawn      1  M1~Chem_GLAArmsDealer           1   start1:200:300
+20    spawn      1  M1~Chem_GLATankAcid             2   start0:-300:260  40
+20    spawn      0  AmericaTankCrusader             4   start0:-300:380  30
+50    tally      1  M1~Chem_GLABarracks
+50    tally      1  M1~Chem_GLATankScorpion
+50    tally      1  M1~Chem_GLAArmsDealer
+50    tally      0  AmericaTankCrusader
+55    attack     0  GLAVehicleToxinTruck        1  M1~Chem_GLAArmsDealer
+55    attack     1  M1~Chem_GLATankAcid         0  AmericaTankCrusader
+60    power      0  AmericaParticleCannonUplink     start1:260:0
+600   tally      1  M1~Chem_GLABarracks
+600   tally      1  M1~Chem_GLATankScorpion
+600   tally      1  M1~Chem_GLAArmsDealer
+600   tally      0  AmericaTankCrusader

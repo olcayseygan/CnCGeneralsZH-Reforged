@@ -1605,6 +1605,7 @@ void GameEngine::init( int argc, char *argv[] )
 		/* Art of Defense's resistances, armours only its director lays over a wave unit's own (AodDirector::resistShare):
 			 new names, so OVERWRITE, which MULTIFILE would drop as patches of armours never defined. */
 		ini.load( AsciiString( "Data\\INI\\AodReforged.ini" ), INI_LOAD_OVERWRITE, &xferCRC );
+		TheArmorStore->linkMods( TheGlobalData->m_modFactions ? (Int)TheGlobalData->m_mods.size() : 0 );
 
 	#ifdef DUMP_PERF_STATS///////////////////////////////////////////////////////////////////////////
 	GetPrecisionTimer(&endTime64);//////////////////////////////////////////////////////////////////

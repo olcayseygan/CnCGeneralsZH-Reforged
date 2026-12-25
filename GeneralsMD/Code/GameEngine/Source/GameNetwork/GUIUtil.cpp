@@ -419,13 +419,7 @@ std::vector<Int> RoomArmies(const GameInfo *game)
 		if ( game->oldFactionsOnly() && !fac->isOldFaction() )
 		  continue;
 
-		// Prevent players from selecting disabled Generals in online/ranked play, while allowing
-		// General Leang (Boss) in offline Skirmish for fun.
-		const Bool allowBossInSkirmish = (game == TheSkirmishGameInfo && fac->getSide().compareNoCase("Boss") == 0);
-		Bool disallowLockedGenerals = !allowBossInSkirmish;
-		const GeneralPersona *general = TheChallengeGenerals->getGeneralByTemplateName(fac->getName());
-		Bool startsLocked = general ? !general->isStartingEnabled() : FALSE;
-		if (disallowLockedGenerals && startsLocked)
+		if (IsLockedArmy( fac, game == TheSkirmishGameInfo ))
 			continue;
 
 

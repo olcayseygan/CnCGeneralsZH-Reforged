@@ -1481,6 +1481,79 @@ TEST(replace_module_of_another_type_is_skipped)
 	}
 }
 
+/* EA's fourth GLA mission stops the Black Market's income by replacing ModuleTag_05 in its map.ini, and
+	 BalanceReforged.ini had already put its own module there.  The map's was added beside it, the market
+	 went on paying, and the mission was won during its opening film. */
+TEST(replaced_module_still_answers_to_its_old_tag)
+{
+	CHECK( bootOnce() );
+
+	GlobalData *savedGlobals = TheWritableGlobalData;
+	if( savedGlobals == NULL )
+		TheWritableGlobalData = NEW GlobalData;
+	if( TheModuleFactory == NULL )
+	{
+		TheModuleFactory = NEW ModuleFactory;
+		TheModuleFactory->init();
+	}
+	if( TheThingFactory == NULL )
+		TheThingFactory = NEW ThingFactory;
+
+	writeFile( TEST_INI,
+		"Object OldTagProbe\r\n"
+		"  Body = ActiveBody ModuleTag_01\r\n"
+		"    MaxHealth = 100.0\r\n"
+		"  End\r\n"
+		"  Behavior = DestroyDie ModuleTag_02\r\n"
+		"  End\r\n"
+		"End\r\n" );
+	CHECK( loadIni( TEST_INI ) );
+
+	const char *const patches[] =
+	{
+		"Object OldTagProbe\r\n"
+		"  ReplaceModule ModuleTag_01\r\n"
+		"    Body = ActiveBody ModuleTag_01_Reforged\r\n"
+		"      MaxHealth = 250.0\r\n"
+		"    End\r\n"
+		"  End\r\n"
+		"  ReplaceModule ModuleTag_02\r\n"
+		"    Behavior = DestroyDie ModuleTag_02_Reforged\r\n"
+		"    End\r\n"
+		"  End\r\n"
+		"End\r\n",
+		"Object OldTagProbe\r\n"
+		"  ReplaceModule ModuleTag_01\r\n"
+		"    Body = ActiveBody ModuleTag_01_Map\r\n"
+		"      MaxHealth = 500.0\r\n"
+		"    End\r\n"
+		"  End\r\n"
+		"  RemoveModule ModuleTag_02\r\n"
+		"End\r\n",
+	};
+	for( const char *text : patches )
+	{
+		writeFile( TEST_INI, text );
+		INI patch;
+		patch.load( AsciiString( TEST_INI ), INI_LOAD_MULTIFILE, NULL );
+	}
+
+	const ThingTemplate *probe = TheThingFactory->findTemplate( "OldTagProbe" );
+	CHECK( probe != NULL );
+	if( probe != NULL )
+	{
+		CHECK_EQ( probe->getBehaviorModuleInfo().getCount(), 1 );
+		CHECK_STR( probe->getBehaviorModuleInfo().getNthTag( 0 ).str(), "ModuleTag_01_Map" );
+	}
+
+	remove( TEST_INI );
+	if( savedGlobals == NULL )
+	{
+		delete TheWritableGlobalData;
+		TheWritableGlobalData = NULL;
+	}
+}
+
 /* BalanceReforged.ini prices Nuke_ChinaGattlingCannon, and an install whose mod archives had no such
 	 object threw in ThingFactory::parseObjectDefinition and stopped the game at start.  The block is
 	 read and dropped now: no template is made for the name, and the object after it is still edited. */

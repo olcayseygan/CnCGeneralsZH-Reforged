@@ -306,6 +306,15 @@ const ModuleInfo::Nugget *ModuleInfo::getNuggetWithTag( const AsciiString& tag )
 }  // end isTagPresent
 
 // ------------------------------------------------------------------------------------------------
+AsciiString ModuleInfo::getTagInPlaceOf( const AsciiString& replacedTag ) const
+{
+	for (const Nugget& module : m_info)
+		if (module.m_replacedTag == replacedTag)
+			return module.m_moduleTag;
+	return AsciiString::TheEmptyString;
+}
+
+// ------------------------------------------------------------------------------------------------
 /** Add this module info to the thing template */
 // ------------------------------------------------------------------------------------------------
 void ModuleInfo::addModuleInfo(ThingTemplate *thingTemplate, 
@@ -314,7 +323,8 @@ void ModuleInfo::addModuleInfo(ThingTemplate *thingTemplate,
 															 const ModuleData* data, 
 															 Int interfaceMask, 
 															 Bool inheritable,
-                               Bool overrideableByLikeKind)
+                               Bool overrideableByLikeKind,
+															 const AsciiString& replacedTag)
 {
 
 	//
@@ -384,7 +394,7 @@ void ModuleInfo::addModuleInfo(ThingTemplate *thingTemplate,
 	// the exemption from an earlier authored removal.
 	for (std::vector<AsciiString>::iterator it = m_explicitlyRemovedTags.begin(); it != m_explicitlyRemovedTags.end(); )
 		if (*it == moduleTag) it = m_explicitlyRemovedTags.erase(it); else ++it;
-	m_info.push_back(Nugget(name, moduleTag, data, interfaceMask, inheritable, overrideableByLikeKind));
+	m_info.push_back(Nugget(name, moduleTag, replacedTag, data, interfaceMask, inheritable, overrideableByLikeKind));
 
 }
 
@@ -699,7 +709,9 @@ void ThingTemplate::parseModuleName(INI* ini, void *instance, void* store, const
 
 	Bool inheritable = (self->m_moduleParsingMode == MODULEPARSE_INHERITABLE);
   Bool overrideableByLikeKind = (self->m_moduleParsingMode == MODULEPARSE_OVERRIDEABLE_BY_LIKE_KIND);
-	mi->addModuleInfo(self, tokenStr, moduleTagStr, data, interfaceMask, inheritable, overrideableByLikeKind);
+	const Bool replacesModule = self->m_moduleBeingReplacedName.isNotEmpty();
+	mi->addModuleInfo(self, tokenStr, moduleTagStr, data, interfaceMask, inheritable, overrideableByLikeKind,
+		replacesModule ? self->m_moduleBeingReplacedTag : AsciiString::TheEmptyString);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -993,17 +1005,30 @@ Bool ThingTemplate::removeModuleInfo(const AsciiString& moduleToRemove, AsciiStr
 	// if we return false, we should leave this unmodified.
 	//clearedModuleNameOut.clear();
 
-	if (m_behaviorModuleInfo.clearModuleDataWithTag(moduleToRemove, clearedModuleNameOut, authoredRemoval))
+	/* A map written for EA's data names EA's tag, also where BalanceReforged.ini has put its own module in
+		 that one's place.  EA's fourth GLA mission stops the Black Market's income that way: with a second
+		 module added beside ours the market went on paying, and the mission was won during its opening film. */
+	AsciiString tag = moduleToRemove;
+	const ModuleInfo *const modules[] = { &m_behaviorModuleInfo, &m_drawModuleInfo, &m_clientUpdateModuleInfo };
+	Bool isTagPresent = FALSE;
+	for (const ModuleInfo *info : modules)
+		if (info->getNuggetWithTag(moduleToRemove) != NULL)
+			isTagPresent = TRUE;
+	for (const ModuleInfo *info : modules)
+		if (!isTagPresent && info->getTagInPlaceOf(moduleToRemove).isNotEmpty())
+			tag = info->getTagInPlaceOf(moduleToRemove);
+
+	if (m_behaviorModuleInfo.clearModuleDataWithTag(tag, clearedModuleNameOut, authoredRemoval))
 	{
 		DEBUG_ASSERTCRASH(!removed, ("Hmm, multiple removed in ThingTemplate::removeModuleInfo, should this be possible?"));
 		removed = true;
 	}
-	if (m_drawModuleInfo.clearModuleDataWithTag(moduleToRemove, clearedModuleNameOut, authoredRemoval))
+	if (m_drawModuleInfo.clearModuleDataWithTag(tag, clearedModuleNameOut, authoredRemoval))
 	{
 		DEBUG_ASSERTCRASH(!removed, ("Hmm, multiple removed in ThingTemplate::removeModuleInfo, should this be possible?"));
 		removed = true;
 	}
-	if (m_clientUpdateModuleInfo.clearModuleDataWithTag(moduleToRemove, clearedModuleNameOut, authoredRemoval))
+	if (m_clientUpdateModuleInfo.clearModuleDataWithTag(tag, clearedModuleNameOut, authoredRemoval))
 	{
 		DEBUG_ASSERTCRASH(!removed, ("Hmm, multiple removed in ThingTemplate::removeModuleInfo, should this be possible?"));
 		removed = true;

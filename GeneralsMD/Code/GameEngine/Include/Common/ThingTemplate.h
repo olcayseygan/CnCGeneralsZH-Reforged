@@ -256,16 +256,18 @@ private:
 	{
 		AsciiString first;
 		AsciiString m_moduleTag;
+		AsciiString m_replacedTag;		///< tag of the module this one was put in place of by ReplaceModule, or empty
 		const ModuleData* second;
 		Int interfaceMask;
 		Bool copiedFromDefault;
 		Bool inheritable;
     Bool overrideableByLikeKind;
 
-		Nugget(const AsciiString& n, const AsciiString& moduleTag, const ModuleData* d, Int i, Bool inh, Bool oblk) 
-		: first(n), 
-			m_moduleTag(moduleTag), 
-			second(d), 
+		Nugget(const AsciiString& n, const AsciiString& moduleTag, const AsciiString& replacedTag, const ModuleData* d, Int i, Bool inh, Bool oblk)
+		: first(n),
+			m_moduleTag(moduleTag),
+			m_replacedTag(replacedTag),
+			second(d),
 			interfaceMask(i), 
 			copiedFromDefault(false), 
 			inheritable(inh),
@@ -287,8 +289,9 @@ public:
 
 	ModuleInfo() { }
 
-	void addModuleInfo( ThingTemplate *thingTemplate, const AsciiString& name, const AsciiString& moduleTag, const ModuleData* data, Int interfaceMask, Bool inheritable, Bool overrideableByLikeKind = FALSE );
+	void addModuleInfo( ThingTemplate *thingTemplate, const AsciiString& name, const AsciiString& moduleTag, const ModuleData* data, Int interfaceMask, Bool inheritable, Bool overrideableByLikeKind = FALSE, const AsciiString& replacedTag = AsciiString::TheEmptyString );
 	const ModuleInfo::Nugget *getNuggetWithTag( const AsciiString& tag ) const;
+	AsciiString getTagInPlaceOf( const AsciiString& replacedTag ) const;	///< tag of the module that took that one's place, or empty
 
 	Int getCount() const 
 	{ 

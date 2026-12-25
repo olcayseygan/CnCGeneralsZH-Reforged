@@ -31,9 +31,7 @@
 #include "GameClient/GUICallbacks.h"
 #include "GameClient/GameText.h"
 #include "GameClient/LoadScreen.h"
-#include "GameClient/MapEditor.h"
 #include "GameClient/MapUtil.h"
-#include "GameClient/MessageBox.h"
 #include "GameClient/OnlineHome.h"
 #include "GameClient/OnlineProfilePage.h"
 #include "GameClient/RoomPanel.h"
@@ -272,27 +270,11 @@ static void drawMedals( const OnlineBoard &board )
 	homeCell( board.pane, board.at( MEDALS_LEFT, MEDALS_HEAD - HEAD, right, CELLS_FOOT ), pressRecord );
 }
 
-/// the map editor, on the map he has picked or on an empty one
-static void pressEditor( Int isNew )
-{
-	SkirmishRoomKeep();
-	if (!MapEditor_open( isNew ? AsciiString::TheEmptyString : TheSkirmishGameInfo->getMap() ))
-		MessageBoxOk( TheGameText->fetch( "GUI:MapEditor" ), TheGameText->fetch( "GUI:MapEditNotOpened" ), NULL );
-}
-
-static void drawEditorKeys( const OnlineBoard &board )
-{
-	enum { NEW_LEFT = 562, EDIT_LEFT = 710, KEY_WIDE = 140, KEY_TOP = TOP + 12, KEY_FOOT = KEY_TOP + 34 };
-	homeKey( board.pane, board.at( NEW_LEFT, KEY_TOP, NEW_LEFT + KEY_WIDE, KEY_FOOT ), TheGameText->fetch( "GUI:MapEditNew" ), pressEditor, TRUE );
-	homeKey( board.pane, board.at( EDIT_LEFT, KEY_TOP, EDIT_LEFT + KEY_WIDE, KEY_FOOT ), TheGameText->fetch( "GUI:MapEditEdit" ), pressEditor, FALSE );
-}
-
 static void drawMapAndRules( const OnlineBoard &board )
 {
 	const IRegion2D maps = board.at( MIDDLE, TOP, MIDDLE_END, MAP_FOOT ), rules = board.at( MIDDLE, RULES_TOP, MIDDLE_END, FOOT );
 	homeBox( maps );
 	board.head( MIDDLE + PAD, TOP + HEAD, "GUI:RoomMap" );
-	drawEditorKeys( board );
 	roomPanelMaps( maps );
 	homeBox( rules );
 	board.head( MIDDLE + PAD, RULES_TOP + HEAD, "GUI:RoomRules" );

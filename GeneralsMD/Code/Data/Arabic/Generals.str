@@ -24541,62 +24541,6 @@ GUI:PhotoModeBack
 "رجوع"
 END
 
-GUI:MapEditor
-"محرر الخرائط"
-END
-
-GUI:MapEditWidth
-"العرض"
-END
-
-GUI:MapEditLength
-"الطول"
-END
-
-GUI:MapEditApply
-"تطبيق الحجم"
-END
-
-GUI:MapEditStarts
-"نقاط البداية"
-END
-
-GUI:MapEditRemove
-"إزالة"
-END
-
-GUI:MapEditExit
-"خروج"
-END
-
-GUI:MapEditDiscard
-"تجاهل؟"
-END
-
-GUI:MapEditSaved
-"تم الحفظ: %s"
-END
-
-GUI:MapEditNotSaved
-"تعذر الحفظ"
-END
-
-GUI:MapEditNotOpened
-"لا يمكن تعديل هذه الخريطة."
-END
-
-GUI:MapEditRight
-"الزر الأيمن"
-END
-
-GUI:MapEditNew
-"خريطة جديدة"
-END
-
-GUI:MapEditEdit
-"تعديل"
-END
-
 CONTROLBAR:ConstructAmericaTankCrusader
 "كروسيدر"
 END

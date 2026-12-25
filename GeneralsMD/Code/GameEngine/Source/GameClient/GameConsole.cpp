@@ -64,7 +64,6 @@
 #include "GameClient/GameText.h"
 #include "GameClient/KeyDefs.h"
 #include "GameClient/Keyboard.h"
-#include "GameClient/MapEditor.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/ObserverCamera.h"
 #include "GameClient/UIStyle.h"
@@ -558,7 +557,15 @@ static AsciiString runFreeCamera( AsciiString arguments )
 	return result;
 }
 
-static const GameConsole_Key PHOTO_MODE_KEYS[] =
+/// the photo mode's bar, left to right: a key cap and what it does.  A "GUI:" name is the string
+/// table's, anything else is the key's own name in every language.
+struct PhotoModeKey
+{
+	const char *key;
+	const char *action;
+};
+
+static const PhotoModeKey PHOTO_MODE_KEYS[] =
 {
 	{ "GUI:PhotoModeArrows", "GUI:PhotoModeFly" },
 	{ "GUI:PhotoModeMouse", "GUI:PhotoModeLook" },
@@ -568,6 +575,7 @@ static const GameConsole_Key PHOTO_MODE_KEYS[] =
 	{ "F12", "GUI:PhotoModePhoto" },
 	{ "F9", "GUI:PhotoModeBack" },
 };
+static const Int PHOTO_MODE_KEY_COUNT = (Int)ARRAY_SIZE( PHOTO_MODE_KEYS );
 
 /// the bar in pixels at 1080, UIStyle::px each
 enum
@@ -590,30 +598,25 @@ Bool GameConsole_isPhotoMode( void )
 	return thePhotoMode && TheTacticalView != NULL && TheTacticalView->isFreeCamera();
 }
 
-void GameConsole_drawPhotoModeBar( void )
-{
-	GameConsole_drawKeyBar( "GUI:PhotoMode", PHOTO_MODE_KEYS, (Int)ARRAY_SIZE( PHOTO_MODE_KEYS ) );
-}
-
-/** Centred over the bottom edge on the see-through panel: the mode's name in the layouts' green, then
+/** Centred over the bottom edge on the see-through panel: PHOTO MODE in the layouts' green, then
 	* each key in a framed cap with what it does beside it.  ponytail: the strings are made and freed
-	* every picture, which only the photo mode and the map editor pay; keep them if the bar ever draws
-	* in play. */
-void GameConsole_drawKeyBar( const char *titleName, const GameConsole_Key *barKeys, Int count )
+	* every picture, which only the photo mode pays; keep them if the bar ever draws in play. */
+void GameConsole_drawPhotoModeBar( void )
 {
 	GameFont *font = UIStyle::menuFont( PHOTO_BAR_FONT, TRUE );
 	DisplayString *title = TheDisplayStringManager->newDisplayString();
-	std::vector<DisplayString *> keys( count ), actions( count );
+	DisplayString *keys[ PHOTO_MODE_KEY_COUNT ];
+	DisplayString *actions[ PHOTO_MODE_KEY_COUNT ];
 	title->setFont( font );
-	title->setText( TheGameText->fetch( titleName ) );
-	for( Int each = 0; each < count; ++each )
+	title->setText( TheGameText->fetch( "GUI:PhotoMode" ) );
+	for( Int each = 0; each < PHOTO_MODE_KEY_COUNT; ++each )
 	{
 		keys[ each ] = TheDisplayStringManager->newDisplayString();
 		keys[ each ]->setFont( font );
-		keys[ each ]->setText( photoModeText( barKeys[ each ].key ) );
+		keys[ each ]->setText( photoModeText( PHOTO_MODE_KEYS[ each ].key ) );
 		actions[ each ] = TheDisplayStringManager->newDisplayString();
 		actions[ each ]->setFont( font );
-		actions[ each ]->setText( photoModeText( barKeys[ each ].action ) );
+		actions[ each ]->setText( photoModeText( PHOTO_MODE_KEYS[ each ].action ) );
 	}
 
 	const Int pad = UIStyle::px( PHOTO_BAR_PAD );
@@ -624,7 +627,7 @@ void GameConsole_drawKeyBar( const char *titleName, const GameConsole_Key *barKe
 	Int titleWidth, textHeight;
 	title->getSize( &titleWidth, &textHeight );
 	Int barWidth = 2 * pad + titleWidth;
-	for( Int each = 0; each < count; ++each )
+	for( Int each = 0; each < PHOTO_MODE_KEY_COUNT; ++each )
 		barWidth += keyGap + keys[ each ]->getWidth() + 2 * capPadX + capGap + actions[ each ]->getWidth();
 	const Int barHeight = textHeight + 2 * ( pad + capPadY );
 	const Int barX = ( (Int)TheDisplay->getWidth() - barWidth ) / 2;
@@ -636,7 +639,7 @@ void GameConsole_drawKeyBar( const char *titleName, const GameConsole_Key *barKe
 	Int at = barX + pad;
 	title->draw( at, textY, UIStyle::ACTIVE, UIStyle::SHADOW );
 	at += titleWidth;
-	for( Int each = 0; each < count; ++each )
+	for( Int each = 0; each < PHOTO_MODE_KEY_COUNT; ++each )
 	{
 		at += keyGap;
 		const Int capWidth = keys[ each ]->getWidth() + 2 * capPadX;
@@ -649,7 +652,7 @@ void GameConsole_drawKeyBar( const char *titleName, const GameConsole_Key *barKe
 	}
 
 	TheDisplayStringManager->freeDisplayString( title );
-	for( Int each = 0; each < count; ++each )
+	for( Int each = 0; each < PHOTO_MODE_KEY_COUNT; ++each )
 	{
 		TheDisplayStringManager->freeDisplayString( keys[ each ] );
 		TheDisplayStringManager->freeDisplayString( actions[ each ] );
@@ -1574,11 +1577,6 @@ GameMessageDisposition GameConsoleTranslator::translateGameMessage( const GameMe
 	const Bool freeCamera = TheTacticalView && TheTacticalView->isFreeCamera();
 	if( !freeCamera )
 		theFreeCameraKeys = 0;
-
-	// the map editor's keys and clicks are its own, but the key that opens the console is not
-	const Bool isKey = msg->getType() == GameMessage::MSG_RAW_KEY_DOWN || msg->getType() == GameMessage::MSG_RAW_KEY_UP;
-	if( MapEditor_isOpen() && !TheGameConsole->isOpen() && !( isKey && msg->getArgument( 0 )->integer == KEY_TICK ) )
-		return MapEditor_translate( msg );
 
 	switch( msg->getType() )
 	{

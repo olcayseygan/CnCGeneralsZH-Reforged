@@ -55,7 +55,6 @@
 #include "GameClient/CinemaDirector.h"
 #include "GameClient/DisplayStringManager.h"
 #include "GameClient/GameConsole.h"
-#include "GameClient/MapEditor.h"
 #include "GameNetwork/NetworkDefs.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/GadgetListBox.h"
@@ -583,8 +582,6 @@ void W3DInGameUI::draw( void )
 		// the player's photo mode shows its keys, but never on the F12 picture it takes
 		if( GameConsole_isPhotoMode() && !W3DDisplay_isScreenShotPending() )
 			GameConsole_drawPhotoModeBar();
-		if( MapEditor_isOpen() )
-			MapEditor_draw();
 		return;
 	}
 

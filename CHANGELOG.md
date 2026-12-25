@@ -442,6 +442,12 @@ Watching a match, pick a computer player (its button, its row in the standings o
 
 Press F9 in a match, a replay or while watching and the camera lifts off: the interface goes, the whole map is drawn, and you fly anywhere with the arrows or W, A, S and D, look with the mouse, climb and drop with Page Up and Page Down, zoom the lens with the wheel and hold Shift to go faster. A bar along the bottom shows those keys. F12 saves the picture without the bar on it, and F9 or Esc lands the camera where it was. The game runs on underneath: in a network game your army does not wait for you, so take your pictures in a replay or with the game paused when you can. It is only a camera, so replays and network games play the same.
 
+## Edit a map without leaving the game
+
+Changing a map used to mean finding World Builder, a separate program from 2003. Now Skirmish has two keys over its map, New map and Edit map, and the map opens in the game itself with its own trees and light. Fly over it with W, A, S and D, climb with R, sink with F, hold the right mouse button to look about, and roll the wheel to go where you are looking.
+
+A panel on the left sets the width and length, 10 cells a click or 50 with Shift, from 64 up to 1600. Apply it and everything on the map moves with its ground, while new land carries the old edge outwards. Pick a number from 1 to 8, click the ground, and that player starts there. Save puts the map among your own, ready to play in Skirmish. The game's maps are never written over: you get a copy with Edit after its name, and the first time you save over a map of your own the old one stays beside it as a .bak file. Painting ground, raising hills and placing objects are not in it yet.
+
 ## The line you draw stands up
 
 Press A or G, hold the left button and draw, and your units spread along the line. That line was two pixels wide and lay flat on the screen, so it got lost in grass and said nothing about the hill it crossed, and a thin thread ran from every selected unit to its place on it. Now a low wall of light rises where you draw, orange for an attack move and yellow for guard. It follows the ground, crosses a bridge on its deck and lies on the water beside it. A post marks the place each unit will take.

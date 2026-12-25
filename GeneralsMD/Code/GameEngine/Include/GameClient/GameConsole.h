@@ -114,6 +114,16 @@ void GameConsole_setStartupFreeCamera( const char *pose );
 Bool GameConsole_isPhotoMode( void );
 void GameConsole_drawPhotoModeBar( void );
 
+/// one key of such a bar: a key cap and what it does.  A "GUI:" name is the string table's, anything
+/// else is the key's own name in every language.
+struct GameConsole_Key
+{
+	const char *key;
+	const char *action;
+};
+/// the bar itself, centred over the bottom edge: its title, then the keys left to right
+void GameConsole_drawKeyBar( const char *title, const GameConsole_Key *keys, Int count );
+
 /**
  * Sits ahead of the window system on the message stream so the console gets the key above Tab
  * before anything bound in CommandMap.ini does, and swallows every key while it is open.

@@ -304,6 +304,10 @@ public:
 	virtual Real getFreeCameraFov( void ) const { return 0.0f; }
 	/// which of the FreeCameraKeys are held
 	virtual void setFreeCameraKeys( UnsignedInt keys ) { }
+	/** The map editor's flight: the pointer stays on screen for the editor's clicks and turns the view
+		* only while the right button is held, forward and back stay level, and the eye keeps over the map
+		* and above its ground.  Landing ends it. */
+	virtual void setFreeCameraPointer( Bool pointer ) { }
 
 protected:
 

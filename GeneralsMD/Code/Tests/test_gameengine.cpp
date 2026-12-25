@@ -38,6 +38,7 @@
 #include "Common/DataChunk.h"
 #include "Common/FileWriteQueue.h"
 #include "Common/MapObject.h"
+#include "Common/MapEditDocument.h"
 #include "Common/RandomMapGenerator.h"
 #include "Common/RandomMapTemplate.h"
 #include "Common/StackDump.h"
@@ -13850,6 +13851,8 @@ struct RMGParse
 	std::vector<Int> m_waypointIDs;				///< and its waypointID, 0 for anything not a waypoint
 	std::vector<AsciiString> m_areaNames;		///< the lane map's named areas
 	std::vector< std::vector<Coord3D> > m_areaPolygons;
+	std::vector<AsciiString> m_perimeterNames;	///< the base areas round every start
+	std::vector< std::vector<Coord3D> > m_perimeterPolygons;
 	std::vector< std::pair<Int, Int> > m_waypointLinks;	///< WaypointsList, from and to
 
 	RMGParse() :
@@ -14050,6 +14053,11 @@ static Bool RMGParseWaterAreas( DataChunkInput &file, DataChunkInfo *info, void 
 			theRMGParse.m_areaNames.push_back( name );
 			theRMGParse.m_areaPolygons.push_back( polygon );
 		}
+		else
+		{
+			theRMGParse.m_perimeterNames.push_back( name );
+			theRMGParse.m_perimeterPolygons.push_back( polygon );
+		}
 	}
 	return TRUE;
 }
@@ -14225,6 +14233,185 @@ TEST(a_seed_generates_the_same_map_bytes_every_single_time)
 	settings.m_seed = 12346;
 	RandomMapGenerator::generate( settings, other );
 	CHECK( other.size() != first.size() || memcmp( &other[0], &first[0], first.size() ) != 0 );
+}
+
+//-------------------------------------------------------------------------------------------------
+// The map editor's document (MapEditDocument), read back with the game's own chunk reader.
+//-------------------------------------------------------------------------------------------------
+static void parseEditedMap( const MapEditDocument &document )
+{
+	std::vector<char> bytes;
+	document.save( bytes );
+	parseGeneratedMap( bytes );
+}
+
+static Int parsedPerimeter( const char *name )
+{
+	for( size_t i = 0; i < theRMGParse.m_perimeterNames.size(); ++i )
+		if( theRMGParse.m_perimeterNames[ i ].compare( name ) == 0 )
+			return (Int)i;
+	return -1;
+}
+
+static void makeMapToEdit( std::vector<char> &bytesOut )
+{
+	RandomMapSettings settings;
+	settings.m_seed = 12345;
+	settings.m_playableCells = 96;
+	settings.m_numPlayers = 4;
+	RandomMapGenerator::generate( settings, bytesOut );
+}
+
+TEST(map_editor_saves_an_untouched_map_byte_for_byte_and_refuses_a_damaged_one)
+{
+	CHECK( bootOnce() );
+	std::vector<char> bytes, saved;
+	makeMapToEdit( bytes );
+
+	MapEditDocument document;
+	CHECK( document.load( bytes ) );
+	CHECK_EQ( document.getCellsX(), 96 );
+	CHECK_EQ( document.getCellsY(), 96 );
+	CHECK_EQ( (Int)document.getStarts().size(), 4 );
+	document.save( saved );
+	CHECK_EQ( (Int)saved.size(), (Int)bytes.size() );
+	CHECK_MEM( &saved[ 0 ], &bytes[ 0 ], (Int)bytes.size() );
+
+	std::vector<char> damaged( bytes.begin(), bytes.begin() + bytes.size() / 2 );
+	CHECK( !document.load( damaged ) );
+	damaged.assign( 3, 'C' );
+	CHECK( !document.load( damaged ) );
+	CHECK_EQ( document.getCellsX(), 96 );
+}
+
+TEST(map_editor_resize_moves_everything_with_the_ground_and_carries_the_edge_on)
+{
+	CHECK( bootOnce() );
+	std::vector<char> bytes;
+	makeMapToEdit( bytes );
+	parseGeneratedMap( bytes );
+	const RMGParse old = theRMGParse;
+
+	MapEditDocument document;
+	Coord2D shift;
+	CHECK( document.load( bytes ) );
+	CHECK( !document.resize( MapEditDocument::MIN_CELLS - 1, 96, &shift ) );
+	CHECK( document.resize( 136, 116, &shift ) );
+	CHECK_EQ( (Int)shift.x, 200 );
+	CHECK_EQ( (Int)shift.y, 100 );
+	parseEditedMap( document );
+	const RMGParse grown = theRMGParse;
+	CHECK_EQ( grown.m_width, 136 + 2 * old.m_border );
+	CHECK_EQ( grown.m_height, 116 + 2 * old.m_border );
+	CHECK_EQ( grown.m_boundaryX, 136 );
+	CHECK_EQ( grown.m_boundaryY, 116 );
+	CHECK_EQ( grown.m_dataSize, grown.m_width * grown.m_height );
+	CHECK_EQ( grown.m_numBlendedTiles, old.m_numBlendedTiles );
+	CHECK_EQ( grown.m_blendBytesLeftOver, old.m_blendBytesLeftOver );
+
+	Int wrongCells = 0;
+	for( Int y = 0; y < old.m_height - 1; ++y )
+		for( Int x = 0; x < old.m_width - 1; ++x )
+		{
+			const Int from = x + y * old.m_width, to = x + 20 + ( y + 10 ) * grown.m_width;
+			// a version before the seventh carries no cliff bits, and none may appear
+			const Int wasCliff = old.m_cliffBits.empty() ? 0 : old.m_cliffBits[ y * old.m_cliffRowBytes + x / 8 ] >> ( x & 7 ) & 1;
+			const Int isCliff = grown.m_cliffBits.empty() ? 0
+				: grown.m_cliffBits[ ( y + 10 ) * grown.m_cliffRowBytes + ( x + 20 ) / 8 ] >> ( ( x + 20 ) & 7 ) & 1;
+			if( grown.m_heights[ to ] != old.m_heights[ from ] || grown.m_tiles[ to ] != old.m_tiles[ from ]
+					|| grown.m_blendIndexes[ to ] != old.m_blendIndexes[ from ] || wasCliff != isCliff )
+				wrongCells++;
+		}
+	CHECK_EQ( wrongCells, 0 );
+	// the new ground is the edge's height, and its texture's own tiles, not one tile over and over
+	Int wrongEdges = 0, repeats = 0;
+	for( Int x = 0; x < 20; ++x )
+	{
+		const Int to = x + 60 * grown.m_width, edge = 50 * old.m_width;
+		if( grown.m_heights[ to ] != old.m_heights[ edge ] || RMGClassOfTile( grown.m_tiles[ to ] ) != RMGClassOfTile( old.m_tiles[ edge ] ) )
+			wrongEdges++;
+		repeats += grown.m_tiles[ to ] == grown.m_tiles[ to + 1 ];
+	}
+	CHECK_EQ( wrongEdges, 0 );
+	CHECK_EQ( repeats, 0 );
+
+	CHECK_EQ( (Int)grown.m_objectPositions.size(), (Int)old.m_objectPositions.size() );
+	CHECK_EQ( (Int)grown.m_waypointPositions.size(), (Int)old.m_waypointPositions.size() );
+	for( size_t i = 0; i < old.m_waypointPositions.size(); ++i )
+	{
+		CHECK_NEAR( grown.m_waypointPositions[ i ].x, old.m_waypointPositions[ i ].x + 200.0f, 0.01f );
+		CHECK_NEAR( grown.m_waypointPositions[ i ].y, old.m_waypointPositions[ i ].y + 100.0f, 0.01f );
+	}
+	const Int area = parsedPerimeter( "InnerPerimeter1" );
+	CHECK( area >= 0 );
+	if( area >= 0 )
+		CHECK_NEAR( grown.m_perimeterPolygons[ area ][ 0 ].x, old.m_perimeterPolygons[ area ][ 0 ].x + 200.0f, 0.01f );
+
+	// shrunk well inside itself, every start is still on the ground a match plays on
+	CHECK( document.resize( 64, 64, &shift ) );
+	CHECK_EQ( (Int)document.getStarts().size(), 4 );
+	for( Int start = 0; start < 4; ++start )
+	{
+		const Coord2D at = document.getStarts()[ start ];
+		CHECK( at.x >= 0.0f && at.y >= 0.0f && at.x <= 640.0f && at.y <= 640.0f );
+	}
+	parseEditedMap( document );
+	CHECK_EQ( theRMGParse.m_width, 64 + 2 * old.m_border );
+	CHECK( theRMGParse.m_objectPositions.size() < old.m_objectPositions.size() );
+}
+
+TEST(map_editor_new_map_is_flat_and_takes_starts_without_a_gap)
+{
+	CHECK( bootOnce() );
+	MapEditDocument document;
+	CHECK( document.createFlat( 100, 80 ) );
+	CHECK_EQ( document.getCellsX(), 100 );
+	CHECK_EQ( document.getCellsY(), 80 );
+	CHECK_EQ( (Int)document.getStarts().size(), 0 );
+
+	Coord2D at;
+	at.x = 200.0f;
+	at.y = 300.0f;
+	CHECK( !document.setStart( 1, at ) );		// no start past the next one
+	for( Int start = 0; start < MapEditDocument::MAX_STARTS; ++start )
+	{
+		at.x = 100.0f * ( start + 1 );
+		CHECK( document.setStart( start, at ) );
+	}
+	CHECK( !document.setStart( MapEditDocument::MAX_STARTS, at ) );
+	at.x = 1000.5f;
+	CHECK( !document.setStart( 0, at ) );		// off the ground a match plays on
+	at.x = 450.0f;
+	CHECK( document.setStart( 2, at ) );
+	CHECK( document.removeStart( 1 ) );
+
+	parseEditedMap( document );
+	Int uneven = 0;
+	for( size_t i = 0; i < theRMGParse.m_heights.size(); ++i )
+		uneven += theRMGParse.m_heights[ i ] != theRMGParse.m_heights[ 0 ];
+	CHECK_EQ( uneven, 0 );
+	CHECK_EQ( (Int)theRMGParse.m_waypointNames.size(), MapEditDocument::MAX_STARTS - 1 );
+	const Real expected[] = { 100.0f, 450.0f, 400.0f, 500.0f, 600.0f, 700.0f, 800.0f };
+	for( Int start = 0; start < MapEditDocument::MAX_STARTS - 1; ++start )
+	{
+		AsciiString name;
+		name.format( "Player_%d_Start", start + 1 );
+		CHECK_STR( theRMGParse.m_waypointNames[ start ].str(), name.str() );
+		CHECK_NEAR( theRMGParse.m_waypointPositions[ start ].x, expected[ start ], 0.01f );
+		// its base areas stand round it: point 0 is due east, 30 cells out
+		name.format( "InnerPerimeter%d", start + 1 );
+		const Int area = parsedPerimeter( name.str() );
+		CHECK( area >= 0 );
+		if( area >= 0 )
+			CHECK_NEAR( theRMGParse.m_perimeterPolygons[ area ][ 0 ].x, expected[ start ] + 300.0f, 1.0f );
+	}
+	CHECK_EQ( parsedPerimeter( "OuterPerimeter8" ), -1 );
+
+	MapEditDocument again;
+	std::vector<char> bytes;
+	document.save( bytes );
+	CHECK( again.load( bytes ) );
+	CHECK_EQ( (Int)again.getStarts().size(), MapEditDocument::MAX_STARTS - 1 );
 }
 
 //-------------------------------------------------------------------------------------------------

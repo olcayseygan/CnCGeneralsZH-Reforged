@@ -280,6 +280,7 @@ W3DView::W3DView()
 	m_freeCameraRoll = 0.0f;
 	m_freeCameraFov = 0.0f;
 	m_freeCameraScripted = FALSE;
+	m_freeCameraPointer = FALSE;
 	m_freeCameraKeys = 0;
 	m_freeCameraLastStep = 0;
 	m_freeCameraMouse.x = m_freeCameraMouse.y = 0;
@@ -1290,6 +1291,7 @@ void W3DView::setFreeCamera( Bool on )
 	// landing ends whatever flew it; a shot list that wants it again says so after taking off
 	if (!on)
 		m_freeCameraScripted = FALSE;
+	m_freeCameraPointer = FALSE;
 	m_freeCameraKeys = 0;
 	m_freeCameraMouseValid = FALSE;
 	m_freeCameraLastStep = Clock_Milliseconds();
@@ -1353,7 +1355,9 @@ void W3DView::stepFreeCamera( void )
 		seconds = 0.1f;	// a hitch is not a reason to jump across the map
 
 	const Bool consoleOpen = TheGameConsole && TheGameConsole->isOpen();
-	if (TheMouse && !consoleOpen)
+	const Bool turns = TheMouse && !consoleOpen
+		&& (!m_freeCameraPointer || TheMouse->getMouseStatus()->rightState != MBS_Up);
+	if (turns)
 	{
 		const ICoord2D pos = TheMouse->getMouseStatus()->pos;
 		if (m_freeCameraMouseValid)
@@ -1366,9 +1370,13 @@ void W3DView::stepFreeCamera( void )
 		middle.x = m_originX + m_width / 2;
 		middle.y = m_originY + m_height / 2;
 		// a step that could not put the pointer back turns nothing next time either: the pointer is
-		// another window's while ours is not in front, and whatever it did there is not a turn
-		m_freeCameraMouse = middle;
-		m_freeCameraMouseValid = TheMouse->warpCursor( middle.x, middle.y );
+		// another window's while ours is not in front, and whatever it did there is not a turn.
+		// The editor's pointer goes back where the button was pressed, and shows there when it is let go
+		if (!m_freeCameraPointer)
+			m_freeCameraMouse = middle;
+		else if (!m_freeCameraMouseValid)
+			m_freeCameraMouse = pos;
+		m_freeCameraMouseValid = TheMouse->warpCursor( m_freeCameraMouse.x, m_freeCameraMouse.y );
 		if (TheMouse->getVisibility())
 			TheMouse->setVisibility( FALSE );
 	}
@@ -1379,7 +1387,7 @@ void W3DView::stepFreeCamera( void )
 			TheMouse->setVisibility( TRUE );
 	}
 
-	const Vector3 forward = freeCameraForward( m_freeCameraHeading, m_freeCameraTilt );
+	const Vector3 forward = freeCameraForward( m_freeCameraHeading, m_freeCameraPointer ? 0.0f : m_freeCameraTilt );
 	const Vector3 right( sin( m_freeCameraHeading ), -cos( m_freeCameraHeading ), 0.0f );
 	const Vector3 up( 0.0f, 0.0f, 1.0f );
 	Vector3 move( 0.0f, 0.0f, 0.0f );
@@ -1392,6 +1400,25 @@ void W3DView::stepFreeCamera( void )
 	if (keys & FREECAM_DOWN)			move -= up;
 	const Real speed = FREECAM_SPEED * ((TheKeyboard && TheKeyboard->isShift()) ? FREECAM_FAST : 1.0f);
 	m_freeCameraEye += move * (speed * seconds);
+	if (m_freeCameraPointer)
+		keepFreeCameraOverMap();
+}
+
+//-------------------------------------------------------------------------------------------------
+void W3DView::keepFreeCameraOverMap( void )
+{
+	static const Real EDITOR_PAST_EDGE = 1000.0f;		///< far enough out to look back at a whole side
+	static const Real EDITOR_ABOVE_GROUND = 20.0f;
+	static const Real EDITOR_HIGHEST = 6000.0f;
+	if (TheTerrainLogic == NULL)
+		return;
+	Region3D map;
+	TheTerrainLogic->getExtent( &map );
+	m_freeCameraEye.X = WWMath::Clamp( m_freeCameraEye.X, map.lo.x - EDITOR_PAST_EDGE, map.hi.x + EDITOR_PAST_EDGE );
+	m_freeCameraEye.Y = WWMath::Clamp( m_freeCameraEye.Y, map.lo.y - EDITOR_PAST_EDGE, map.hi.y + EDITOR_PAST_EDGE );
+	const Real ground = TheTerrainLogic->getGroundHeight( WWMath::Clamp( m_freeCameraEye.X, map.lo.x, map.hi.x ),
+		WWMath::Clamp( m_freeCameraEye.Y, map.lo.y, map.hi.y ) );
+	m_freeCameraEye.Z = WWMath::Clamp( m_freeCameraEye.Z, ground + EDITOR_ABOVE_GROUND, EDITOR_HIGHEST );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1492,6 +1519,7 @@ void W3DView::reset( void )
 	{
 		m_freeCamera = FALSE;
 		m_freeCameraScripted = FALSE;
+		m_freeCameraPointer = FALSE;
 		m_freeCameraRoll = 0.0f;
 		m_freeCameraFov = 0.0f;
 		m_freeCameraKeys = 0;

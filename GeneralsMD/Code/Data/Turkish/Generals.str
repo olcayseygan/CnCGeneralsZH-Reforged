@@ -25238,6 +25238,62 @@ GUI:PhotoModeBack
 "Geri"
 END
 
+GUI:MapEditor
+"HARİTA EDİTÖRÜ"
+END
+
+GUI:MapEditWidth
+"Genişlik"
+END
+
+GUI:MapEditLength
+"Uzunluk"
+END
+
+GUI:MapEditApply
+"Boyutu uygula"
+END
+
+GUI:MapEditStarts
+"Başlangıçlar"
+END
+
+GUI:MapEditRemove
+"Kaldır"
+END
+
+GUI:MapEditExit
+"Çık"
+END
+
+GUI:MapEditDiscard
+"Kaydetmeden?"
+END
+
+GUI:MapEditSaved
+"Kaydedildi: %s"
+END
+
+GUI:MapEditNotSaved
+"Kaydedilemedi"
+END
+
+GUI:MapEditNotOpened
+"Bu harita düzenlenemiyor."
+END
+
+GUI:MapEditRight
+"Sağ tuş"
+END
+
+GUI:MapEditNew
+"Yeni harita"
+END
+
+GUI:MapEditEdit
+"Düzenle"
+END
+
 GUI:OnlineTabPass
 "Savaş bileti"
 END

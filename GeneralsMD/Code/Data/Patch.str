@@ -11108,6 +11108,62 @@ GUI:PhotoModeBack
 "Back"
 END
 
+GUI:MapEditor
+"MAP EDITOR"
+END
+
+GUI:MapEditWidth
+"Width"
+END
+
+GUI:MapEditLength
+"Length"
+END
+
+GUI:MapEditApply
+"Apply size"
+END
+
+GUI:MapEditStarts
+"Start positions"
+END
+
+GUI:MapEditRemove
+"Remove start"
+END
+
+GUI:MapEditExit
+"Exit"
+END
+
+GUI:MapEditDiscard
+"Discard?"
+END
+
+GUI:MapEditSaved
+"Saved: %s"
+END
+
+GUI:MapEditNotSaved
+"Could not save"
+END
+
+GUI:MapEditNotOpened
+"This map cannot be edited."
+END
+
+GUI:MapEditRight
+"Right mouse"
+END
+
+GUI:MapEditNew
+"New map"
+END
+
+GUI:MapEditEdit
+"Edit map"
+END
+
 GUI:OnlineTabPass
 "Battle pass"
 END

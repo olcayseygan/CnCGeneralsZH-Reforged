@@ -25633,6 +25633,62 @@ GUI:PhotoModeBack
 "Назад"
 END
 
+GUI:MapEditor
+"РЕДАКТОР КАРТ"
+END
+
+GUI:MapEditWidth
+"Ширина"
+END
+
+GUI:MapEditLength
+"Длина"
+END
+
+GUI:MapEditApply
+"Применить"
+END
+
+GUI:MapEditStarts
+"Точки старта"
+END
+
+GUI:MapEditRemove
+"Убрать"
+END
+
+GUI:MapEditExit
+"Выйти"
+END
+
+GUI:MapEditDiscard
+"Не сохранять?"
+END
+
+GUI:MapEditSaved
+"Сохранено: %s"
+END
+
+GUI:MapEditNotSaved
+"Не сохранено"
+END
+
+GUI:MapEditNotOpened
+"Эту карту нельзя изменить."
+END
+
+GUI:MapEditRight
+"Правая кнопка"
+END
+
+GUI:MapEditNew
+"Новая карта"
+END
+
+GUI:MapEditEdit
+"Изменить"
+END
+
 TOOLTIP:StatSpeed
 "Скорость"
 END

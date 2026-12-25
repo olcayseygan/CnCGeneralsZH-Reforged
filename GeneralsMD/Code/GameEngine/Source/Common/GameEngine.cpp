@@ -133,6 +133,7 @@
 #include "GameClient/Water.h"
 #include "GameClient/TerrainRoads.h"
 #include "GameClient/MetaEvent.h"
+#include "GameClient/MapEditor.h"
 #include "GameClient/MapUtil.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GlobalLanguage.h"
@@ -2005,6 +2006,7 @@ void GameEngine::init( int argc, char *argv[] )
 		InitRandom( 0 );
 		thePendingMapFile.clear();
 	}
+	MapEditor_openStartup();
 
 	if (TheGlobalData->m_netGameHosts.isNotEmpty() && TheGlobalData->m_initialFile.isEmpty())
 	{
@@ -4094,6 +4096,7 @@ void GameEngine::update( void )
 		updateFixedCamera();
 		updateAutoCamera();
 		CinemaDirector_update();
+		MapEditor_update();
 		updateUIDrill();
 		updateResDrill();
 		updateInputWatch();

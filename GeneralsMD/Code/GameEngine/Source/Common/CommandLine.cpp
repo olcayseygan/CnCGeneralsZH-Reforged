@@ -43,6 +43,7 @@
 #include "GameClient/GameText.h"
 #include "GameClient/ChromaKeyboard.h"
 #include "GameClient/GameConsole.h" // for -freecam
+#include "GameClient/MapEditor.h" // for -mapedit
 #include "GameClient/SkirmishRoom.h" // for -skirmishlobby
 #include "GameNetwork/GameInfo.h" // for the SlotState -autoskirmish hands the AI slots
 #include "GameNetwork/GUIUtil.h" // for HostGameMode
@@ -2349,6 +2350,20 @@ Int parseFreeCamera(char *args[], int num)
 	return 1;
 }
 
+/* -mapedit <map> starts in the map editor with a map open: a path as the map list has it
+	 ("Maps\Alpine Assault\Alpine Assault.map"), or "new" for an empty one. */
+Int parseMapEdit(char *args[], int num)
+{
+	if (TheWritableGlobalData && num > 1)
+	{
+		MapEditor_setStartup(args[1]);
+		TheWritableGlobalData->m_shellMapOn = FALSE;
+		TheWritableGlobalData->m_playIntro = FALSE;
+		return 2;
+	}
+	return 1;
+}
+
 /* -side <slot> <faction> nails one -autoskirmish slot to a faction instead of letting the seed
 	 pick it.
 
@@ -3534,6 +3549,7 @@ static CommandLineParam params[] =
 	{ "-scenario", parseScenario },
 	{ "-cinema", parseCinema },
 	{ "-freecam", parseFreeCamera },
+	{ "-mapedit", parseMapEdit },
 	{ "-side", parseSide },
 	{ "-team", parseTeam },
 	{ "-handicap", parseHandicap },

@@ -1458,6 +1458,7 @@ GameEngine/Include/Common/List.h
 GameEngine/Include/Common/LocalFile.h
 GameEngine/Include/Common/LocalFileSystem.h
 GameEngine/Include/Common/LogicThread.h
+GameEngine/Include/Common/MapEditDocument.h
 GameEngine/Include/Common/MapObject.h
 GameEngine/Include/Common/MapReaderWriterInfo.h
 GameEngine/Include/Common/MatchHistory.h
@@ -1639,6 +1640,7 @@ GameEngine/Include/GameClient/Line2D.h
 GameEngine/Include/GameClient/LoadScreen.h
 GameEngine/Include/GameClient/LoadScreenLayout.h
 GameEngine/Include/GameClient/LookAtXlat.h
+GameEngine/Include/GameClient/MapEditor.h
 GameEngine/Include/GameClient/MapPicker.h
 GameEngine/Include/GameClient/MapUtil.h
 GameEngine/Include/GameClient/MatchClock.h
@@ -2134,6 +2136,7 @@ GameEngine/Source/Common/INI/INIWeapon.cpp
 GameEngine/Source/Common/INI/INIWebpageURL.cpp
 GameEngine/Source/Common/InstallFiles.cpp
 GameEngine/Source/Common/Language.cpp
+GameEngine/Source/Common/MapEditDocument.cpp
 GameEngine/Source/Common/MapObject.cpp
 GameEngine/Source/Common/MessageStream.cpp
 GameEngine/Source/Common/MiniLog.cpp
@@ -2391,6 +2394,7 @@ GameEngine/Source/GameClient/Input/Mouse.cpp
 GameEngine/Source/GameClient/KeptWreck.cpp
 GameEngine/Source/GameClient/LanguageFilter.cpp
 GameEngine/Source/GameClient/Line2D.cpp
+GameEngine/Source/GameClient/MapEditor.cpp
 GameEngine/Source/GameClient/MapUtil.cpp
 GameEngine/Source/GameClient/MatchClock.cpp
 GameEngine/Source/GameClient/MatchMessages.cpp

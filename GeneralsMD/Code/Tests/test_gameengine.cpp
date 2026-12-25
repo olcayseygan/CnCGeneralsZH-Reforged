@@ -39872,3 +39872,44 @@ TEST(online_home_groups_the_friends_and_folds_the_offline_ones)
 	CHECK_EQ( lines.size(), ARRAY_SIZE( folded ) + 1 );
 	CHECK_EQ( lines.back().row.id, 1 );
 }
+
+// ---------------------------------------------------------------------------------------------
+// The grid the reach overlay works a gun's ground out on.  A mod's howitzer reaches past any map, and a grid as
+// wide as that reach had more points than an Int counts (report 6878).
+// ---------------------------------------------------------------------------------------------
+#include "GameClient/ReachOverlay.h"
+
+TEST(reach_grid_of_a_guns_own_size_is_laid_as_it_was)
+{
+	const Region3D map = { { 0.0f, 0.0f, 0.0f }, { 3000.0f, 2000.0f, 0.0f } };
+	ReachOverlayField field;
+	ReachOverlay_layGrid( field, 1001.0f, 900.0f, 250.0f, 2.5f, map );
+	CHECK_EQ( field.step, 2.5f );
+	CHECK_EQ( field.originX, 747.5f );
+	CHECK_EQ( field.originY, 647.5f );
+	CHECK_EQ( field.width, 204 );
+	CHECK_EQ( field.height, 203 );
+}
+
+TEST(reach_grid_of_a_gun_that_outreaches_the_map_stops_at_its_edge)
+{
+	const Real widest = 1600.0f * PATHFIND_CELL_SIZE_F;
+	const Region3D maps[] = { { { 0.0f, 0.0f, 0.0f }, { 3000.0f, 2000.0f, 0.0f } }, { { 0.0f, 0.0f, 0.0f }, { widest, widest, 0.0f } } };
+	const Real reaches[] = { 5000.0f, 999999.0f, FLT_MAX };
+	for( size_t m = 0; m < ARRAY_SIZE( maps ); ++m )
+	{
+		for( size_t r = 0; r < ARRAY_SIZE( reaches ); ++r )
+		{
+			ReachOverlayField field;
+			ReachOverlay_layGrid( field, 500.0f, 700.0f, reaches[ r ], 2.5f, maps[ m ] );
+			CHECK( field.width > 2 && field.width <= 804 );
+			CHECK( field.height > 2 && field.height <= 804 );
+			// the whole reach that lies on the map is inside, with a point past it on every side
+			CHECK( field.originX < 0.0f && field.originY < 0.0f );
+			CHECK( field.originX + ( field.width - 1 ) * field.step >= min( 500.0f + reaches[ r ], maps[ m ].hi.x ) );
+			CHECK( field.originY + ( field.height - 1 ) * field.step >= min( 700.0f + reaches[ r ], maps[ m ].hi.y ) );
+			// past a step of 26 the edge's margin would leave nothing lit
+			CHECK( field.step < 26.0f );
+		}
+	}
+}

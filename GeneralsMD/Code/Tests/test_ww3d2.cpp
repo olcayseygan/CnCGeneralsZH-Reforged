@@ -2369,3 +2369,62 @@ TEST(raw_anim_pose_between_two_frames_lies_between_them)
 
 	anim->Release_Ref();
 }
+
+// ---------------------------------------------------------------------------------------
+// The skeletons of every mod switched on share one list.  Thirteen mods brought more than the 16000 EA had
+// room for, and the one after the last place went over the table the names are looked up in (report 6860).
+#include "htreemgr.h"
+#include "w3dexclusionlist.h"
+
+static void load_named_tree( HTreeManagerClass &trees, int number )
+{
+	W3dHierarchyStruct hierarchy;
+	memset( &hierarchy, 0, sizeof( hierarchy ) );
+	hierarchy.Version = W3D_CURRENT_HTREE_VERSION;
+	snprintf( hierarchy.Name, sizeof( hierarchy.Name ), "TREE%d", number );
+	hierarchy.NumPivots = 1;
+
+	char buffer[ 256 ];
+	RAMFileClass file( buffer, sizeof( buffer ) );
+	file.Open( FileClass::WRITE );
+	ChunkSaveClass csave( &file );
+	csave.Begin_Chunk( W3D_CHUNK_HIERARCHY );
+	csave.Begin_Chunk( W3D_CHUNK_HIERARCHY_HEADER );
+	csave.Write( &hierarchy, sizeof( hierarchy ) );
+	csave.End_Chunk();
+	csave.End_Chunk();
+	file.Close();
+
+	file.Open( FileClass::READ );
+	ChunkLoadClass cload( &file );
+	cload.Open_Chunk();
+	CHECK_EQ( trees.Load_Tree( cload ), 0 );
+	cload.Close_Chunk();
+	file.Close();
+}
+
+TEST(more_skeletons_than_ea_had_room_for_all_load_and_are_freed_once)
+{
+	const int LOADED = 16100;
+	const int allocs = theW3DPoolAllocs, frees = theW3DPoolFrees, bad_frees = theW3DPoolBadFrees;
+	{
+		HTreeManagerClass trees;
+		for( int number = 0; number < LOADED; ++number )
+			load_named_tree( trees, number );
+		CHECK_EQ( trees.Num_Trees(), LOADED );
+		CHECK( trees.Get_Tree( "tree0" ) == trees.Get_Tree( 0 ) );
+		CHECK( trees.Get_Tree( "TREE16099" ) == trees.Get_Tree( LOADED - 1 ) );
+		CHECK( trees.Get_Tree( LOADED ) == NULL );
+
+		/* a map change keeps the skeletons on its list, which move up, and frees the rest */
+		DynamicVectorClass<StringClass> kept;
+		kept.Add( StringClass( "TREE7" ) );
+		kept.Add( StringClass( "TREE16050" ) );
+		trees.Free_All_Trees_With_Exclusion_List( W3DExclusionListClass( kept ) );
+		CHECK_EQ( trees.Num_Trees(), 2 );
+		CHECK( trees.Get_Tree( "TREE16050" ) == trees.Get_Tree( 1 ) );
+		CHECK( trees.Get_Tree( "TREE8" ) == NULL );
+	}
+	CHECK_EQ( theW3DPoolFrees - frees, theW3DPoolAllocs - allocs );
+	CHECK_EQ( theW3DPoolBadFrees, bad_frees );
+}

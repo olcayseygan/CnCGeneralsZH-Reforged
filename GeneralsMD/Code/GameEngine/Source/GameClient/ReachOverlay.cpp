@@ -69,6 +69,9 @@
 
 static const Real LIVE_STEP = PATHFIND_CELL_SIZE_F * 0.25f;		///< a standing defence's grid
 static const Real GHOST_STEP = PATHFIND_CELL_SIZE_F * 0.5f;		///< the placement cursor's, worked out as it moves
+/// grid points a side before the step widens, a reach of 1000 at LIVE_STEP; the widest map there is
+/// (1600 cells) then steps 20, still under the 26 at which SMOOTH_MARGIN would eat all of DISTANCE_LIMIT
+static const Real GRID_SIDE_LIMIT = 800.0f;
 static const Real DISTANCE_LIMIT = 16.0f;											///< the field is clamped to this either side
 static const UnsignedInt FOG_REFRESH_FRAMES = LOGICFRAMES_PER_SECOND / 4;	///< client frames between two looks at the fog, a quarter second
 static const UnsignedInt FORGET_FRAMES = 5 * LOGICFRAMES_PER_SECOND;			///< a field not wanted for five seconds is dropped
@@ -412,13 +415,26 @@ struct ReachEntry
 
 static UnsignedInt theVersion = 0;
 
+void ReachOverlay_layGrid( ReachOverlayField &field, Real x, Real y, Real bound, Real step, const Region3D &map )
+{
+	const Real west = max( map.lo.x, min( x - bound, map.hi.x ) );
+	const Real east = max( map.lo.x, min( x + bound, map.hi.x ) );
+	const Real south = max( map.lo.y, min( y - bound, map.hi.y ) );
+	const Real north = max( map.lo.y, min( y + bound, map.hi.y ) );
+	step = max( step, max( east - west, north - south ) / GRID_SIDE_LIMIT );
+
+	field.step = step;
+	field.originX = floorf( west / step ) * step - step;
+	field.originY = floorf( south / step ) * step - step;
+	field.width = (Int)ceilf( ( east - field.originX ) / step ) + 2;
+	field.height = (Int)ceilf( ( north - field.originY ) / step ) + 2;
+}
+
 static void layGrid( ReachOverlayField &field, const ReachShooter &s, Real step )
 {
-	field.step = step;
-	field.originX = floorf( ( s.center.x - s.reachBound ) / step ) * step - step;
-	field.originY = floorf( ( s.center.y - s.reachBound ) / step ) * step - step;
-	field.width = (Int)ceilf( ( s.center.x + s.reachBound - field.originX ) / step ) + 2;
-	field.height = (Int)ceilf( ( s.center.y + s.reachBound - field.originY ) / step ) + 2;
+	Region3D map;
+	TheTerrainLogic->getMaximumPathfindExtent( &map );
+	ReachOverlay_layGrid( field, s.center.x, s.center.y, s.reachBound, step, map );
 	field.distanceLimit = DISTANCE_LIMIT;
 	field.color = clientPlayerColor( s.owner );
 	field.opacity = 1.0f;

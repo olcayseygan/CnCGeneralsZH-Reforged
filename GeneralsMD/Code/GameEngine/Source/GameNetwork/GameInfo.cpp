@@ -145,6 +145,14 @@ Bool IsValidPlayerTemplatePick( Int pick )
 	return pick < 0 || !ThePlayerTemplateStore->getNthPlayerTemplate( pick )->getStartingBuilding().isEmpty();
 }
 
+Bool IsLockedArmy( const PlayerTemplate *army, Bool offlineSkirmish )
+{
+	const GeneralPersona *general = TheChallengeGenerals->getGeneralByTemplateName( army->getName() );
+	if( general == NULL || general->isStartingEnabled() )
+		return FALSE;
+	return !offlineSkirmish || army->getSide().compareNoCase( "Boss" ) != 0;
+}
+
 Int EncodeRandomPool( const RandomPool &pool )
 {
 	if( pool.none() || pool == GetDefaultRandomPool() )
@@ -167,8 +175,7 @@ void GetRandomPoolCandidates( std::vector<Int> &candidates )
 		if( pt->getStartingBuilding().isEmpty() )
 			continue;
 		// the generals the shell keeps locked; PopulatePlayerTemplateComboBox leaves them out too
-		const GeneralPersona *general = TheChallengeGenerals->getGeneralByTemplateName( pt->getName() );
-		if( general && !general->isStartingEnabled() )
+		if( IsLockedArmy( pt, FALSE ) )
 			continue;
 		candidates.push_back( i );
 	}

@@ -2810,12 +2810,13 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 				// Prevent from loading the disabled Generals, in case your game peer hacked their GUI.
 				// The game will start, but the cheater will be instantly defeated because he has no troops.
 				// This is also enforced at GUI setup (GUIUtil.cpp and UserPreferences.cpp).
-				// @todo: unlock these when something rad happens
-				Bool disallowLockedGenerals = TRUE;
-				const GeneralPersona *general = TheChallengeGenerals->getGeneralByTemplateName(pt->getName());
-				Bool startsLocked = general ? !general->isStartingEnabled() : FALSE;
-				if (disallowLockedGenerals && startsLocked)
+				// a replay asks for the mode it was recorded in, or a skirmish's own playback would leave the base out
+				const Int recordedMode = isInReplayGame() ? TheRecorder->getGameMode() : getGameMode();
+				if (IsLockedArmy( pt, recordedMode == GAME_SKIRMISH ))
+				{
+					DEBUG_LOG(("startNewGame: slot %d has the locked army %s, so it gets no base\n", i, pt->getName().str()));
 					continue;
+				}
 
 				// prevent from loading disallowed templates, in case your peer hacked their GUI.
         

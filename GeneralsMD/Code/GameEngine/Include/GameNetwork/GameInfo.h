@@ -40,6 +40,8 @@
 #include <bitset>
 #include <vector>
 
+class PlayerTemplate;
+
 enum SlotState
 {
 	SLOT_OPEN,
@@ -80,6 +82,9 @@ typedef std::bitset< RANDOM_POOL_BITS > RandomPool;
 inline Bool IsRandomPlayerTemplate( Int pick ) { return pick == PLAYERTEMPLATE_RANDOM || pick < PLAYERTEMPLATE_RANDOM_POOL; }
 /// a faction, Random, a Random pool or Observer, whatever the pick came from
 Bool IsValidPlayerTemplatePick( Int pick );
+/// a general ChallengeMode.ini keeps locked; the Boss General opens in an offline skirmish.  The lobbies'
+/// lists and the match start both ask here, or a seat can pick an army that then starts with no base
+Bool IsLockedArmy( const PlayerTemplate *army, Bool offlineSkirmish );
 /// the pick for a pool; no faction and the default pool are plain Random
 Int EncodeRandomPool( const RandomPool &pool );
 /// the pool a Random pick draws from; plain Random's is the default one

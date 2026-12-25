@@ -140,7 +140,7 @@ GLA's Light Feet takes 15% off vehicles and infantry on top of the faster legs. 
 
 ## Reported on Discord and GitHub
 
-General Leang can be picked in a skirmish against the computer. He stays out of online and LAN rooms.
+General Leang can be picked in a skirmish against the computer. In 6.0.1 he arrived without a Command Center and lost before the first second was over; he now starts with his base and his Dozer like everyone else. He is yours alone: the computer cannot play him, and he stays out of online and LAN rooms.
 
 The original Generals campaigns had become harder than EA made them, the fourth USA mission to the point of being unwinnable, because our armour changes reached them. Armour piercing fire in those campaigns does what EA's did again.
 

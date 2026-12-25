@@ -10423,6 +10423,48 @@ TEST(random_pool_round_trips_and_draws_its_armies)
 	TheChallengeGenerals = savedGenerals;
 }
 
+// The skirmish lobby offered the Boss General while the match start still held him locked, so he began with
+// no base and lost on frame 0.  He opens offline only; the other locked generals stay locked everywhere.
+TEST(boss_general_is_unlocked_in_an_offline_skirmish_only)
+{
+	CHECK( bootOnce() );
+	PlayerTemplateStore *savedStore = ThePlayerTemplateStore;
+	ChallengeGenerals *savedGenerals = TheChallengeGenerals;
+	ChallengeGenerals generals;
+	TheChallengeGenerals = &generals;
+	ThePlayerTemplateStore = NEW PlayerTemplateStore;
+	ThePlayerTemplateStore->init();
+
+	const char *const text =
+		"PlayerTemplate FactionAmerica\n  Side = America\n  StartingBuilding = AmericaCommandCenter\nEnd\n"
+		"PlayerTemplate FactionBossGeneral\n  Side = Boss\n  StartingBuilding = Boss_CommandCenter\nEnd\n"
+		"PlayerTemplate FactionUnfinished\n  Side = Unfinished\n  StartingBuilding = UnfinishedCommandCenter\nEnd\n";
+	writeFile( TEST_INI, text );
+	CHECK( loadIni( TEST_INI ) );
+	const char *const CHALLENGE_INI = "Data/INI/ChallengeMode.ini";
+	std::filesystem::create_directories( "Data/INI" );
+	writeFile( CHALLENGE_INI,
+		"ChallengeGenerals\n"
+		"  GeneralPersona0\n    PlayerTemplate = FactionBossGeneral\n    StartsEnabled = no\n  End\n"
+		"  GeneralPersona1\n    PlayerTemplate = FactionUnfinished\n    StartsEnabled = no\n  End\n"
+		"End\n" );
+	generals.init();
+	remove( CHALLENGE_INI );
+
+	const PlayerTemplate *america = ThePlayerTemplateStore->getNthPlayerTemplate( 0 );
+	const PlayerTemplate *boss = ThePlayerTemplateStore->getNthPlayerTemplate( 1 );
+	const PlayerTemplate *unfinished = ThePlayerTemplateStore->getNthPlayerTemplate( 2 );
+	CHECK( !IsLockedArmy( america, FALSE ) );
+	CHECK( !IsLockedArmy( boss, TRUE ) );
+	CHECK( IsLockedArmy( boss, FALSE ) );
+	CHECK( IsLockedArmy( unfinished, TRUE ) );
+
+	remove( TEST_INI );
+	delete ThePlayerTemplateStore;
+	ThePlayerTemplateStore = savedStore;
+	TheChallengeGenerals = savedGenerals;
+}
+
 #include "Common/GameState.h"
 #include "Common/XferLoad.h"
 #include "Common/XferSave.h"

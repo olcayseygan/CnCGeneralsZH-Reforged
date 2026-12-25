@@ -1261,7 +1261,15 @@ static void drawSeatCard( Int beside )
 	const GameSlot &slot = slotOf( s_openedSeat );
 	const Bool computer = slot.isAI(), watches = slot.getPlayerTemplate() == PLAYERTEMPLATE_OBSERVER;
 	const Bool mayWatch = !computer && s_facts.mayWatch && !isDirectStrike();
-	const std::vector<RoomModArmies> mods = RoomArmiesByMod( s_facts.game );
+	std::vector<RoomModArmies> mods = RoomArmiesByMod( s_facts.game );
+	if (computer)
+	{
+		// the Boss General has no computer player: no skirmish scripts and no build list, so his base would stand idle
+		std::vector<Int> &armies = mods.front().armies;
+		armies.erase( std::remove_if( armies.begin(), armies.end(), []( Int army ) {
+			return IsLockedArmy( ThePlayerTemplateStore->getNthPlayerTemplate( army ), FALSE );
+		} ), armies.end() );
+	}
 	const Bool modded = mods.size() > 1;
 	const RoomModArmies *shown = &mods.front();
 	Int most = 0;

@@ -24137,6 +24137,62 @@ GUI:PhotoModeBack
 "Zurück"
 END
 
+GUI:MapEditor
+"KARTENEDITOR"
+END
+
+GUI:MapEditWidth
+"Breite"
+END
+
+GUI:MapEditLength
+"Länge"
+END
+
+GUI:MapEditApply
+"Anwenden"
+END
+
+GUI:MapEditStarts
+"Startpunkte"
+END
+
+GUI:MapEditRemove
+"Entfernen"
+END
+
+GUI:MapEditExit
+"Beenden"
+END
+
+GUI:MapEditDiscard
+"Verwerfen?"
+END
+
+GUI:MapEditSaved
+"Gespeichert: %s"
+END
+
+GUI:MapEditNotSaved
+"Fehlgeschlagen"
+END
+
+GUI:MapEditNotOpened
+"Diese Karte kann nicht bearbeitet werden."
+END
+
+GUI:MapEditRight
+"Rechte Taste"
+END
+
+GUI:MapEditNew
+"Neue Karte"
+END
+
+GUI:MapEditEdit
+"Bearbeiten"
+END
+
 TOOLTIP:StatSpeed
 "Tempo"
 END

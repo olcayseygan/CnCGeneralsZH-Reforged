@@ -4816,6 +4816,10 @@ void W3DVolumetricShadowManager::renderShadowMap( CameraClass &sceneCamera )
 	{
 		//no Direct3D 11 device, or it refused the surface: the volumes keep the frame, no smoke is
 		//read out of a map the last frame filled, and every cloud keeps its blob
+#ifdef _WIN32
+		//nor may the ground: a map with nothing on it to cast, opened after another, wore that one's shadows
+		Direct3D11_Clear_Shadow_Parameters();
+#endif
 		SunShadow::FillSmoke(DX8Wrapper::_Get_D3D_Device(), NULL, 0, 0.0f );
 		forgetSmokeInSunMap();
 		return;

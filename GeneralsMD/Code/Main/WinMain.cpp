@@ -846,7 +846,7 @@ LRESULT CALLBACK WndProc( HWND hWnd, UINT message,
 	}
 	return 0;*/
 
-	return DefWindowProc( hWnd, message, wParam, lParam );
+	return DefWindowProcW( hWnd, message, wParam, lParam );
 
 }  // end WndProc
 
@@ -861,12 +861,15 @@ static Bool initializeAppWindows( HINSTANCE hInstance, Int nCmdShow, Bool runWin
 
 	// register the window class
 
-  WNDCLASS wndClass = { CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS, WndProc, 0, 0, hInstance,
+	// the W class: Windows hands an A window every typed letter as a byte of the system's code page, and a
+	// Russian word went into the chat as accented Latin
+
+  WNDCLASSW wndClass = { CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS, WndProc, 0, 0, hInstance,
                        LoadIcon (hInstance, MAKEINTRESOURCE(IDI_ApplicationIcon)),
                        NULL/*LoadCursor(NULL, IDC_ARROW)*/, 
                        (HBRUSH)GetStockObject(BLACK_BRUSH), NULL,
-	                     TEXT("Game Window") };
-  RegisterClass( &wndClass );
+	                     L"Game Window" };
+  RegisterClassW( &wndClass );
 
    // Create our main window
 	// a headless run has no picture at all, so there is nothing for borderless to mean
@@ -913,8 +916,8 @@ static Bool initializeAppWindows( HINSTANCE hInstance, Int nCmdShow, Bool runWin
 	findEarlyOptionValue( "Monitor", savedMonitor, sizeof( savedMonitor ) );
 	const RECT screen = findMonitor( savedMonitor ).rect;
 
-  HWND hWnd = CreateWindow( TEXT("Game Window"),
-                            TEXT("Command and Conquer Generals"),
+  HWND hWnd = CreateWindowW( L"Game Window",
+                            L"Command and Conquer Generals",
                             windowStyle,
 														(screen.left + screen.right) / 2 - (startWidth / 2), // original position X
 														(screen.top + screen.bottom) / 2 - (startHeight / 2),// original position Y

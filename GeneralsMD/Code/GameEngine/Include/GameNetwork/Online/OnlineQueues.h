@@ -59,8 +59,9 @@ GameResultsInterface *OnlineCreateGameResults( void );	///< drops EA's results: 
 	 username, which has a name and nothing else. */
 enum { ONLINE_NICK_BYTES = 64 };
 /* The longest address and password the site takes, 120 and 72, each with its end.  The sign-in fields stopped at 39
-	 and 19 characters without a word until 6.0.1, so a longer password was right on the site and wrong in the game. */
-enum { ONLINE_EMAIL_BYTES = 121, ONLINE_PASSWORD_BYTES = 73 };
+	 and 19 characters without a word until 6.0.1, so a longer password was right on the site and wrong in the game.
+	 The password's 72 are letters of any alphabet, three bytes of UTF-8 at most each. */
+enum { ONLINE_EMAIL_BYTES = 121, ONLINE_PASSWORD_LETTERS = 73, ONLINE_PASSWORD_BYTES = 72 * 3 + 1 };
 UnicodeString OnlineNickText( const AsciiString &nick );
 AsciiString OnlineNickBytes( const UnicodeString &name );
 /* The same player, whatever he or his clan is called by now: by the tag where both have one, else by the whole

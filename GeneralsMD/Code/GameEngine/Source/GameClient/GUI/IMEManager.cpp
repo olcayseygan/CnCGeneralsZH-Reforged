@@ -164,7 +164,6 @@ class IMEManager : public IMEManagerInterface
 		Bool									m_unicodeIME;										///< Is this an unicode IME
 		Int										m_compositionCharsDisplayed;		///< number of temporary composition characters displayed that need to be replaced with result string.
 
-		WideChar			convertCharToWide( WPARAM mbchar );						///< Convert multibyte character to wide
 		void					updateCompositionString( void );							///< Update the context of the composition string from the IMM
 		void					getResultsString( void );											///< Get the final composition string result
 		void					updateProperties( void );											///< Read the current IME properties
@@ -706,7 +705,7 @@ Bool IMEManager::serviceIMEMessage(	void *windowsHandle, UnsignedInt message,	In
 			// --------------------------------------------------------------------
 			case WM_IME_CHAR:
 			{
-				WideChar wchar = convertCharToWide(wParam);
+				WideChar wchar = (WideChar) (wParam & 0xffff);
 				#ifdef DEBUG_IME
 				DEBUG_LOG(("IMM: WM_IME_CHAR - '%hc'0x%04x\n", wchar, wchar ));
 				#endif
@@ -1069,38 +1068,6 @@ GameWindow* IMEManager::getWindow( void )
 	return m_window;
 }
 
-
-//============================================================================
-// IMEManager::convertChartoWide
-//============================================================================
-
-WideChar IMEManager::convertCharToWide( WPARAM wParam )
-{
-	char dcbsString[3];
-
-	if ( wParam&0xff00 )
-	{
-		dcbsString[0] = (wParam>>8)&0xff;
-		dcbsString[1] = wParam&0xff;
-		dcbsString[2] = 0;
-	}
-	else
-	{
-		dcbsString[0] = wParam&0xff;
-		dcbsString[1] = 0;
-	}
-
-
-	WideChar uniString[2];
-
-	// WideChar is WCHAR's two bytes on Windows; the W API needs the cast, not a conversion.
-	if ( MultiByteToWideChar( CP_ACP, 0, dcbsString, strlen( dcbsString ), reinterpret_cast<LPWSTR>( uniString ), 1 ) == 1 )
-	{
-		return uniString[0];
-	}
-
-	return 0;
-}
 
 //============================================================================
 // IMEManager::isComposing

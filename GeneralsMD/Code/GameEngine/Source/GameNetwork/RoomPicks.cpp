@@ -235,6 +235,25 @@ Bool RoomMapTravels( const GameInfo *game )
 	return map ? !map->m_isOfficial : WouldMapTransfer( game->getMap() );
 }
 
+/// a mission plays by its own script: the rules of a game played alone, never those of the host's last Classic room
+static void setMissionRules( GameInfo *game )
+{
+	game->setSuperweaponRestriction( 0 );
+	game->setPeaceTime( 0 );
+	game->setUnitLimit( 0 );
+	game->setProRules( FALSE );
+	game->setIncomeSharing( INCOME_SHARING_OFF );
+	game->setTechRespawn( 0 );
+	game->setSupplyPileLimit( 0 );
+	game->setDayNight( FALSE );
+	game->setSupplyRegrow( TRUE );
+	game->setExtremeAI( FALSE );
+	game->setAISurrender( TRUE );
+	game->setFearlessAI( FALSE );
+	game->setAutoTunneling( TRUE );
+	game->setUnitRepeat( TRUE );
+}
+
 void RoomSettle( GameInfo *game )
 {
 	for (Int seat = 1; seat < MAX_SLOTS; ++seat)
@@ -264,6 +283,7 @@ void RoomSettle( GameInfo *game )
 		case HOST_MODE_COOP:		// two seats, whatever the mission's map has
 			for (Int seat = 1; seat < MAX_SLOTS; ++seat)
 				game->getSlot( seat )->setState( seat < COOP_SEATS ? SLOT_OPEN : SLOT_CLOSED );
+			setMissionRules( game );
 			break;
 		default:
 			break;

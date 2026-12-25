@@ -32,7 +32,9 @@
 #include <math.h>
 #include <float.h>
 #include <algorithm>
+#include <chrono>
 #include <functional>
+#include <future>
 #include <map>
 
 #include "Common/RandomMapGenerator.h"
@@ -48,7 +50,14 @@
 #include "Common/MapObject.h"
 #include "Common/MapReaderWriterInfo.h"
 #include "GameLogic/FPUControl.h"
+#include "Common/GameEngine.h"
 #include "Common/JobSystem.h"
+#include "Common/LogicThread.h"
+#include "GameClient/Display.h"
+#include "GameClient/GameText.h"
+#include "GameClient/GameWindowManager.h"
+#include "GameClient/OnlineHome.h"
+#include "GameClient/Shell.h"
 
 /** The sentinel WorldHeightMap::ParseBlendTileData asserts on after every blend entry. It is
 	FLAG_VAL in WorldHeightMap.h, which lives in GameEngineDevice and so cannot be included from
@@ -6475,9 +6484,8 @@ void RMGLayout::searchStarts( const std::vector<RMGStartCandidate>& candidates )
 		for( UnsignedInt i = 0; i < candidates.size(); i++ )
 		{
 			// a site already taken would stack two seats on one pad
-			if( used[i] || rangeSideFull( rangeSeats, candidates[i].m_cellX, candidates[i].m_cellY ) )
+			if( used[i] )
 				continue;
-			foundAny = TRUE;
 			Real distance = distanceToNearestStart( candidates[i].m_cellX, candidates[i].m_cellY );
 
 			Bool clearOfTheFloor = distance >= hardFloor;
@@ -6489,8 +6497,11 @@ void RMGLayout::searchStarts( const std::vector<RMGStartCandidate>& candidates )
 				half of the map with a neighbour, and then both of them are fighting over one
 				supply dock while the far side of the map stands empty. */
 			Real score = distance - candidates[i].m_roughness * 2.0f;
-			if( score > bestScore || (clearOfTheFloor && !foundClearOne) )
+			// the side is asked last: it walks the whole range, which took a quarter of a 32-seat map's build
+			if( ( score > bestScore || (clearOfTheFloor && !foundClearOne) )
+				&& !rangeSideFull( rangeSeats, candidates[i].m_cellX, candidates[i].m_cellY ) )
 			{
+				foundAny = TRUE;
 				bestScore = score;
 				bestCandidate = i;
 				foundClearOne = clearOfTheFloor;
@@ -6605,7 +6616,7 @@ Bool RMGLayout::addDryStart( void )
 				continue;
 			// a range's wall never under a base's flat, nor its side's seats over half
 			const Real toRange = m_rangeDist.empty() ? 1.0e9f : m_rangeDist[cellIndex( x + RMG_BORDER_CELLS, y + RMG_BORDER_CELLS )];
-			if( toRange < RMG_BASE_FLAT_FLOOR + RMG_BASE_FLAT_SWING + RMG_RIDGE_HALF + RMG_RIDGE_RIM || rangeSideFull( rangeSeats, (Real)x, (Real)y ) )
+			if( toRange < RMG_BASE_FLAT_FLOOR + RMG_BASE_FLAT_SWING + RMG_RIDGE_HALF + RMG_RIDGE_RIM )
 				continue;
 			Int tier = shore >= RMG_BLEND_RADIUS ? 2 : ( shore >= RMG_FLAT_RADIUS ? 1 : 0 );
 			if( toRange < RMG_BLEND_RADIUS + RMG_RANGE_BASE_KEEP )
@@ -6627,7 +6638,7 @@ Bool RMGLayout::addDryStart( void )
 			Bool better = bestTier < 0 || ( clear && !bestClear );
 			if( !better && clear == bestClear )
 				better = tier > bestTier || ( tier == bestTier && distance > bestDistance );
-			if( !better )
+			if( !better || rangeSideFull( rangeSeats, (Real)x, (Real)y ) )
 				continue;
 			bestTier = tier;
 			bestClear = clear;
@@ -20761,6 +20772,35 @@ static RMGStagedMap *findStagedMap( const RandomMapSettings& settings )
 	return NULL;
 }
 
+/** generateWithPreview, on its own thread while the menus stand: 32 seats on the largest sizes take half
+	a minute, and Windows greys out a window that answers nothing for five seconds. The caller waits all the
+	same. Nothing but the window's messages runs beside the build, so the generator shares its data with nobody. */
+static void generateKeepingWindowAlive( const RandomMapSettings& clamped, std::vector<char>& mapBytes, std::vector<char>& previewBytes )
+{
+	enum { CELLS_WORTH_A_WAIT = 600, MESSAGE_PACE_MS = 15 };	// about two seconds of building
+	const Bool isWaitShown = clamped.m_playableCells >= CELLS_WORTH_A_WAIT && TheDisplay != NULL && TheGameEngine != NULL
+		&& TheShell != NULL && TheShell->isShellActive() && !TheGlobalData->m_headless && !LogicThread::t_isLogicThread
+		&& !GameWindowManager::isRepainting();
+	if( !isWaitShown )
+	{
+		RandomMapGenerator::generateWithPreview( clamped, mapBytes, previewBytes );
+		return;
+	}
+	homeWaitPicture( TheGameText->fetch( "GUI:RandomMapBuilding" ) );
+#if defined(_WIN32)
+	std::future<void> building = std::async( std::launch::async, [ & ]()
+	{
+		RandomMapGenerator::generateWithPreview( clamped, mapBytes, previewBytes );
+	} );
+	while( building.wait_for( std::chrono::milliseconds( MESSAGE_PACE_MS ) ) != std::future_status::ready )
+		TheGameEngine->serviceWindowsOS();
+	building.get();
+#else
+	// ponytail: the box alone; a macOS thread's 512 KB of stack is untried here, LogicThread::init has the way to more
+	RandomMapGenerator::generateWithPreview( clamped, mapBytes, previewBytes );
+#endif
+}
+
 /// Build a map into the slot that has been unused longest.
 static RMGStagedMap *stageMap( const RandomMapSettings& clamped )
 {
@@ -20776,7 +20816,7 @@ static RMGStagedMap *stageMap( const RandomMapSettings& clamped )
 	slot->m_settings = clamped;
 	slot->m_mapBytes.clear();
 	slot->m_previewBytes.clear();
-	RandomMapGenerator::generateWithPreview( clamped, slot->m_mapBytes, slot->m_previewBytes );
+	generateKeepingWindowAlive( clamped, slot->m_mapBytes, slot->m_previewBytes );
 	slot->m_stagedAt = ++theStagingCount;
 
 	if( !slot->m_mapBytes.empty() )

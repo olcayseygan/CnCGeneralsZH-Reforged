@@ -167,6 +167,8 @@ void homeRedKey( GameWindow *pane, const IRegion2D &at, const UnicodeString &wor
 /// a box over the page, which it blurs and darkens: its title over a rule, another rule keysTall over its foot, and a
 /// click beside it is close's
 void homeBoxGround( GameWindow *pane, const IRegion2D &box, const UnicodeString &title, Real keysTall, HomePress close );
+/// one picture of the page under a box with those words, left standing for work that holds the main thread
+void homeWaitPicture( const UnicodeString &words );
 /// a tab drawn in a pane, with its cell
 enum { HOME_TAB_TEXT = 16 };		///< a tab's words, at 1080
 void homeTab( GameWindow *pane, const IRegion2D &at, const UnicodeString &words, Bool open, HomePress press, Int index,

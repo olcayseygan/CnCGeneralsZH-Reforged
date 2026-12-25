@@ -35,6 +35,7 @@
 
 #include "Common/Debug.h"
 #include "Common/Language.h"
+#include "Common/LatchRestore.h"
 #include "GameClient/Display.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GameWindow.h"
@@ -1412,8 +1413,16 @@ Int GameWindowManager::drawWindow( GameWindow *window )
 //-------------------------------------------------------------------------------------------------
 /** Draw the GUI in reverse order to correlate with clicking priority */
 //-------------------------------------------------------------------------------------------------
+static Bool s_isRepainting = FALSE;
+
+Bool GameWindowManager::isRepainting( void )
+{
+	return s_isRepainting;
+}
+
 void GameWindowManager::winRepaint( void )
 {
+	LatchRestore<Bool> repainting( s_isRepainting, TRUE );
 	GameWindow *window, *next;
 
 	// draw below windows

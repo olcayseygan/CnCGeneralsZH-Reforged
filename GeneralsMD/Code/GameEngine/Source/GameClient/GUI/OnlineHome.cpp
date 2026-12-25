@@ -914,6 +914,31 @@ void homeBoxGround( GameWindow *pane, const IRegion2D &box, const UnicodeString 
 	UIStyle::litLine( box.lo.x, box.hi.y - homePx( keysTall ), wide, 1, UIStyle::FRAME );
 }
 
+static UnicodeString s_waitWords;
+
+static void drawWait( GameWindow *pane, WinInstanceData * )
+{
+	enum { WIDE = 460, TALL = 82 };
+	const IRegion2D sight = homePaneBegin( pane );
+	homeStandOn( TRUE );
+	const Real across = homeUnits( sight.hi.x - sight.lo.x ), down = homeUnits( sight.hi.y - sight.lo.y );
+	homeBoxGround( pane, homeIn( sight, ( across - WIDE ) / 2, ( down - TALL ) / 2, ( across + WIDE ) / 2, ( down + TALL ) / 2 ),
+		s_waitWords, 0, NULL );
+	homeStandOn( FALSE );
+}
+
+void homeWaitPicture( const UnicodeString &words )
+{
+	s_waitWords = words;
+	GameWindow *const pane = homeMakePane( NULL, "OnlineHome.wnd:Wait", GameWinDefaultSystem, drawWait, NULL );
+	pane->winSetPosition( 0, 0 );
+	pane->winSetSize( TheDisplay->getWidth(), TheDisplay->getHeight() );
+	pane->winBringToTop();
+	TheDisplay->draw();
+	pane->winHide( TRUE );
+	TheWindowManager->winDestroy( pane );
+}
+
 void homeTab( GameWindow *pane, const IRegion2D &at, const UnicodeString &words, Bool open, HomePress press, Int index, Int text1080 )
 {
 	UIStyle::menuTab( at, NULL, open, !open && homeHovered( pane, at ) );

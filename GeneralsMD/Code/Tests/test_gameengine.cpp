@@ -30423,6 +30423,46 @@ TEST(filling_the_empty_seats_moves_no_player)
 	TheWritableGlobalData = saved;
 }
 
+/// the host's last Classic rules came along into a co-op mission without a word: no Aurora in it, no superweapon
+TEST(a_coop_room_plays_by_the_missions_own_rules)
+{
+	GlobalData *const saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	LabelsAsText labels;
+	GameTextInterface *const before = TheGameText;
+	TheGameText = &labels;
+	MapCache *const savedCache = TheMapCache;
+	TheMapCache = NEW MapCache;
+	const AsciiString plain( "maps\\plain\\plain.map" );
+	(*TheMapCache)[ plain ].m_numPlayers = COOP_SEATS;
+	SkirmishGameInfo game;
+	game.init();
+	game.setMap( plain );
+	const auto setClassicRules = [ &game ]()
+	{
+		game.setProRules( TRUE );
+		game.setSuperweaponRestriction( 1 );
+		game.setSupplyRegrow( FALSE );
+	};
+	setClassicRules();
+	RoomSettle( &game );
+	CHECK( game.getProRules() );
+	CHECK_EQ( (Int)game.getSuperweaponRestriction(), 1 );
+
+	game.setCoop( GameInfo::COOP_KIND_CHALLENGE, AsciiString::TheEmptyString, 1, 0, 7 );
+	setClassicRules();
+	RoomSettle( &game );
+	CHECK( !game.getProRules() );
+	CHECK_EQ( (Int)game.getSuperweaponRestriction(), 0 );
+	CHECK( game.getSupplyRegrow() );
+
+	delete TheMapCache;
+	TheMapCache = savedCache;
+	TheGameText = before;
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
+}
+
 /// two on one side of a lane have nobody to fight; the same two on any other map play the sandbox EA allows
 TEST(a_direct_strike_room_with_one_side_empty_does_not_start)
 {

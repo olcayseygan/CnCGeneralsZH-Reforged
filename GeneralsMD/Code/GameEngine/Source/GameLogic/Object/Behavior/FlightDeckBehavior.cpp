@@ -1265,7 +1265,8 @@ UpdateSleepTime FlightDeckBehavior::update()
 	Drawable *draw = getObject()->getDrawable();
 
 	//Check for timer expiry -- are we allowed to launch the next wave yet?
-	for( int i = 0; i < data->m_numCols; i++ )
+	// A deck still being built has no spaces yet (buildInfo), and it is updated from its first frame on.
+	for( int i = 0; i < data->m_numCols && i < (Int)m_spaces.size(); i++ )
 	{
 		Object *jet = TheGameLogic->findObjectByID( m_spaces[ i ].m_objectInSpace );
 		if( jet && !isAbleToGiveUpParkingSpace( jet ) && isInPositionToTakeoff( *jet ) && hasTakeoffOrders() )

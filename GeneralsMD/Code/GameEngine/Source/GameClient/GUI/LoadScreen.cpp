@@ -2719,14 +2719,32 @@ void SinglePlayerLoadScreen::moveWindows( Int frame )
 	}
 }*/
  
+/** A load screen's own window. Without it the game's window files could not be read: a damaged or partial
+	* install, never a bug to chase in the code, and the crash report says so instead of a NULL window. */
+static GameWindow *createLoadScreenWindow( const char *name )
+{
+	AsciiString path;
+	path.format( "Menus/%s", name );
+	GameWindow *window = TheWindowManager->winCreateFromScript( path );
+	if( window == NULL )
+	{
+		AsciiString reason;
+		reason.format( "The game's files are incomplete: Window\\Menus\\%s could not be loaded. "
+			"Verify the game files or install the game again.", name );
+		RELEASE_CRASH( reason.str() );
+	}
+	return window;
+}
+
 void SinglePlayerLoadScreen::init( GameInfo *game )
 {
 	m_briefingVoice.reset();
 	//No music in SinglePlayerLoadScreen
 
 	// create the layout of the load screen
-	m_loadScreen = TheWindowManager->winCreateFromScript( AsciiString( "Menus/SinglePlayerLoadScreen.wnd" ) );
-	DEBUG_ASSERTCRASH(m_loadScreen, ("Can't initialize the single player loadscreen"));
+	m_loadScreen = createLoadScreenWindow( "SinglePlayerLoadScreen.wnd" );
+	if( m_loadScreen == NULL )
+		return;
 	m_loadScreen->winHide(FALSE);
 	m_loadScreen->winBringToTop();
 //	Mission *mission = TheCampaignManager->getCurrentMission();
@@ -3335,8 +3353,9 @@ void ChallengeLoadScreen::init( GameInfo *game )
 		DEBUG_LOG(("ChallengeLoadScreen: the data has no general '%s' for this mission\n", mission->m_generalName.str()));
 
 	// create the layout of the load screen
-	m_loadScreen = TheWindowManager->winCreateFromScript( AsciiString( "Menus/ChallengeLoadScreen.wnd" ) );
-	DEBUG_ASSERTCRASH(m_loadScreen, ("Can't initialize the single player loadscreen"));
+	m_loadScreen = createLoadScreenWindow( "ChallengeLoadScreen.wnd" );
+	if( m_loadScreen == NULL )
+		return;
 	m_loadScreen->winHide(FALSE);
 	m_loadScreen->winBringToTop();
 
@@ -3656,16 +3675,9 @@ void ShellGameLoadScreen::init( GameInfo *game )
 	}
 
 	// create the layout of the load screen
-	m_loadScreen = TheWindowManager->winCreateFromScript( AsciiString( "Menus/ShellGameLoadScreen.wnd" ) );
-	DEBUG_ASSERTCRASH(m_loadScreen, ("Can't initialize the ShellGame loadscreen"));
+	m_loadScreen = createLoadScreenWindow( "ShellGameLoadScreen.wnd" );
 	if( m_loadScreen == NULL )
-	{
-		// The game's own window files could not be read: a damaged or partial install, never a bug to
-		// chase in the code. The crash report says so instead of a NULL window.
-		RELEASE_CRASH(("The game's files are incomplete: Window\\Menus\\ShellGameLoadScreen.wnd could not be loaded. "
-			"Verify the game files or install the game again."));
 		return;
-	}
 	m_loadScreen->winHide(FALSE);
 	m_loadScreen->winBringToTop();
 

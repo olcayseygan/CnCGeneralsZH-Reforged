@@ -56,6 +56,7 @@
 
 #include "Common/FileSystem.h"
 #include "Common/INI.h"
+#include "Common/PlayerTemplate.h"
 #include "Common/Xfer.h"
 #include "GameClient/ChallengeGenerals.h"//For TheChallengeGenerals, so I can save it too.
 #include "GameClient/GameClient.h"
@@ -562,6 +563,27 @@ void CampaignManager::xfer( Xfer *xfer )
 		Int playerTemplateNum = TheChallengeGenerals->getCurrentPlayerTemplateNum();
 		xfer->xferInt(&playerTemplateNum);
 		m_xferChallengeGeneralsPlayerTemplateNum = playerTemplateNum;
+	}
+
+	/* The save keeps the general's army as a number in the army list it was made with, and a mod's list is
+		 another: loaded without that mod the number led past the end of the list and the mission's start
+		 crashed on it (reports 6552, 6583).  The campaign names the general whatever the list holds. */
+	if( xfer->getXferMode() == XFER_LOAD && m_currentCampaign && m_currentCampaign->m_isChallengeCampaign )
+	{
+		const GeneralPersona *general = TheChallengeGenerals ? TheChallengeGenerals->getPlayerGeneralByCampaignName( currentCampaign ) : NULL;
+		const Int army = general ? ThePlayerTemplateStore->getTemplateNumByName( general->getPlayerTemplateName() ) : -1;
+		if( army >= 0 )
+		{
+			m_xferChallengeGeneralsPlayerTemplateNum = army;
+			if( TheChallengeGameInfo )
+				TheChallengeGameInfo->getSlot( 0 )->setPlayerTemplate( army );
+		}
+		else if( ThePlayerTemplateStore->getNthPlayerTemplate( m_xferChallengeGeneralsPlayerTemplateNum ) == NULL )
+		{
+			DEBUG_LOG(( "CampaignManager: the save's general (campaign '%s', army %d) is not in this game's data\n",
+									currentCampaign.str(), m_xferChallengeGeneralsPlayerTemplateNum ));
+			throw XFER_UNKNOWN_STRING;
+		}
 	}
 
 }  // end xfer

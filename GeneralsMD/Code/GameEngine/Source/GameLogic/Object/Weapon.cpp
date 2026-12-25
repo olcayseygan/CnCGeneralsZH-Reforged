@@ -3965,9 +3965,15 @@ void Weapon::xfer( Xfer *xfer )
 		xfer->xferAsciiString(&tmplName);
 		if (xfer->getXferMode() == XFER_LOAD)
 		{
-			m_template = TheWeaponStore->findWeaponTemplate(tmplName);
-			if (m_template == NULL)
+			// The weapon keeps the template it was made with when the save's is gone: the load ends here with
+			// its error box, but the half-loaded match is still torn down, and that asks weapons their range.
+			const WeaponTemplate *saved = TheWeaponStore->findWeaponTemplate(tmplName);
+			if (saved == NULL)
+			{
+				DEBUG_LOG(("Weapon::xfer: the save's weapon '%s' is not in this game's data\n", tmplName.str()));
 				throw INI_INVALID_DATA;
+			}
+			m_template = saved;
 		}
 	}
 

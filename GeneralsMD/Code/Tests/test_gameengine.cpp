@@ -1676,6 +1676,25 @@ TEST(patch_module_with_a_missing_special_power_is_skipped)
 		CHECK_EQ( probe->friend_getBuildCost(), 900 );
 	}
 
+	// the same block in a map's map.ini: a map made for a mod, played without it (report 6577)
+	threw = FALSE;
+	try
+	{
+		INI mapIni;
+		mapIni.load( AsciiString( TEST_INI ), INI_LOAD_CREATE_OVERRIDES, NULL );
+	}
+	catch( ... )
+	{
+		threw = TRUE;
+	}
+	CHECK( threw == FALSE );
+	if( probe != NULL )
+	{
+		const ThingTemplate *onTheMap = static_cast<const ThingTemplate *>( probe->getFinalOverride() );
+		CHECK( onTheMap != probe );
+		CHECK_EQ( onTheMap->getBehaviorModuleInfo().getCount(), 1 );
+	}
+
 	remove( TEST_INI );
 	if( savedGlobals == NULL )
 	{
@@ -7286,6 +7305,38 @@ TEST(controlbar_command_tab_tooltip_names_its_key)
 	CHECK( ControlBar_withMetaKey( label, GameMessage::MSG_META_TOGGLE_COMMAND_TAB_GROUND ) == UnicodeString( u"Ground units (Alt+G): everything" ) );
 	ground->m_usableIn = COMMANDUSABLE_NONE;
 	CHECK( ControlBar_withMetaKey( label, GameMessage::MSG_META_TOGGLE_COMMAND_TAB_GROUND ) == UnicodeString( u"Ground units: everything" ) );
+	TheMetaMap = before;
+}
+
+// reports 6127, 6128, 6135, 6207: a mod naming a unit it does not have ended the match by a throw
+TEST(a_missing_template_makes_nothing_and_throws_nothing)
+{
+	CHECK( bootOnce() );
+	if( TheThingFactory == NULL )
+		TheThingFactory = NEW ThingFactory;
+	CHECK( TheThingFactory->newObject( NULL, NULL ) == NULL );
+	CHECK( TheThingFactory->newDrawable( NULL ) == NULL );
+}
+
+// reports 6493-6496: a hotkey set made for another build kept the game from starting
+TEST(hotkey_file_with_an_unknown_command_is_read_to_its_end)
+{
+	CHECK( bootOnce() );
+	MetaRecProbe map;
+	MetaMap *const before = TheMetaMap;
+	TheMetaMap = &map;
+	writeFile( TEST_INI,
+		"CommandMap NO_BUILD_HAS_THIS\r\n"
+		"  Key = KEY_G\r\n"
+		"  Transition = DOWN\r\n"
+		"  Modifiers = NONE\r\n"
+		"  UseableIn = GAME\r\n"
+		"End\r\n"
+		"CommandMap SCATTER\r\n"
+		"  Key = KEY_J\r\n"
+		"End\r\n" );
+	CHECK( loadIni( TEST_INI ) );
+	CHECK_EQ( (Int)map.getMetaMapRec( GameMessage::MSG_META_SCATTER )->m_key, (Int)MK_J );
 	TheMetaMap = before;
 }
 
@@ -39722,6 +39773,19 @@ public:
 BareShell *BareShell::current = NULL;
 Int BareShell::updatesBelow = 0;
 Int BareShell::shutdowns = 0;
+
+/* A graphics card that gives up on the menus' map at every start kept its player from ever reaching Options. */
+TEST(the_menu_map_stays_off_from_a_hung_card_until_options_are_saved)
+{
+	UserPreferences options;
+	options[ "MenuBackground" ] = "Generals";
+	CHECK( !Shell_menuMapHungBefore( options ) );
+	Shell_rememberMenuMapHung( options );
+	CHECK( Shell_menuMapHungBefore( options ) );
+	Shell_forgetMenuMapHung( options );
+	CHECK( !Shell_menuMapHungBefore( options ) );
+	CHECK_STR( options[ "MenuBackground" ].str(), "Generals" );
+}
 
 static void popTwoScreens( WindowLayout *, void * )
 {

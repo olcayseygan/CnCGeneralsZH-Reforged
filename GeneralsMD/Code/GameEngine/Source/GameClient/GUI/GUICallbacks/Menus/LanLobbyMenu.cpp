@@ -640,16 +640,13 @@ void LanLobbyMenuInit( WindowLayout *layout, void *userData )
 			IPlist = IPlist->getNext();
 		}
 		*/
-		DEBUG_ASSERTCRASH(IPlist, ("No IP addresses found!"));
-		if (!IPlist)
-		{
-			/// @todo: display error and exit lan lobby if no IPs are found
-		}
-
 		//UnicodeString str;
 		//str.format(L"Local IP chosen: %hs", IPlist->getIPstring().str());
 		//GadgetListBoxAddEntryText(listboxChatWindow, str, chatSystemColor, -1, 0);
-		IP = IPlist->getIP();
+		if (IPlist)
+			IP = IPlist->getIP();
+		else
+			DEBUG_LOG(("LAN lobby: this machine has no network address\n"));
 	}
 	else
 	{
@@ -666,7 +663,8 @@ void LanLobbyMenuInit( WindowLayout *layout, void *userData )
 
 	// TheLAN->init() sets us to be in a LAN menu screen automatically.
 	TheLAN->init();
-	if (TheLAN->SetLocalIP(IP) == FALSE) {
+	// No address to stand on is no network: the lobby says so and closes, as it does for a socket that will not open
+	if (IP == 0 || TheLAN->SetLocalIP(IP) == FALSE) {
 		LANSocketErrorDetected = TRUE;
 	}
 

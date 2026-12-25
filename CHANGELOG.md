@@ -236,6 +236,22 @@ The screens themselves are not mirrored: the minimap and the buttons stand where
 
 The new menus, the online rooms and most of the graphics options had been showing up in English inside a German, Russian, Ukrainian or French game. That was 1147 lines in each of the four. All of them are translated now, option tooltips included, and a mode, a key or a unit goes by the name it already had in your language. Nobody who grew up with these languages has read the new lines yet, so if one sounds wrong, tell us which.
 
+## 585 crash reports, read one by one
+
+Every report the launcher had sent us and nobody had answered got read. Most came from versions 5.0.0 and 5.1.0, and a good part of those were fixed by 6.0.0 already. These are the ones that were still open.
+
+If you started the game and locked your screen while it loaded, or a permission window covered the desktop at that moment, it gave up after three seconds and told you your graphics card had been refused. It waits for you to come back now, ten minutes if need be.
+
+On some PCs the battle behind the main menu stopped the graphics card dead, and since the menu is the first thing the game draws, those players never got as far as the options that would have helped. After such a start the next one shows a still picture there instead. Save your options once and the battle comes back.
+
+A mod or a map that names something it does not have no longer takes the match down with it. A GLA building whose hole the mod forgot to define used to close the game the moment it fell, and so did a spawner with a misspelled unit; the missing thing is left out and the fight goes on. A hotkey file written for another version loses the one key we do not know, where it used to stop the game from starting. A save that needs a weapon you no longer have says so.
+
+Generals Challenge saves remember your general by name. They used to remember a number, and switching a mod on or off moved the numbers.
+
+The Director could lose its camera while following a skirmish between computers, and twelve seconds later the game closed. It starts again from a sound position. And a PC with no network at all can open the LAN page.
+
+Not every crash is found. When the game does close on you now, more of those endings leave a report behind, including a few kinds that left nothing to read before.
+
 ## Seven crashes from 5.1.0, found in the reports you sent
 
 Two took whole matches with them. A computer opponent strong enough to split its attack in two could end the game when the half going round the side called in everyone already standing at your door, main force included. And opening the diplomacy screen, or having it open while somebody left, crashed when one of the seats had no player behind it any more.

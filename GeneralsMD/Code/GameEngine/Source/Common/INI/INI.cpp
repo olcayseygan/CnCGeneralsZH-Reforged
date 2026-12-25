@@ -1980,11 +1980,13 @@ void INI::parseSpecialPowerTemplate( INI* ini, void * /*instance*/, void *store,
 	}
 
 	const SpecialPowerTemplate *sPowerT = TheSpecialPowerStore->findSpecialPowerTemplate( AsciiString( token ) );
-	if( !sPowerT && strcasecmp( token, "None" ) != 0 && ini->getLoadType() == INI_LOAD_MULTIFILE )
+	if( !sPowerT && strcasecmp( token, "None" ) != 0 && ini->getLoadType() != INI_LOAD_OVERWRITE )
 	{
 		// a patch INI loaded over a mod, as with a missing science (scanScience): Contra has no Nuke_ carpet
 		// bomb.  A module naming it is dropped; a button keeps the mod's own power, or Contra's Toxin
-		// General lost his ambush shortcut to Chem_SuperweaponRebelAmbush.
+		// General lost his ambush shortcut to Chem_SuperweaponRebelAmbush.  A map's own map.ini the same: one
+		// made for a mod and played without it gave its buildings a power that is not there, and the match
+		// ended in a crash as they were placed (report 6577).
 		DEBUG_LOG(("[LINE: %d in '%s'] special power '%s' does not exist; the reference is skipped.\n", ini->getLineNum(), ini->getFilename().str(), token));
 		ini->setMissingReference( TRUE );
 		return;

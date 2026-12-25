@@ -233,6 +233,8 @@ Object *CreateCrateDie::createCrate( CrateTemplate const *currentCrateData )
 	if( spotFound )
 	{
 		Object *newCrate = TheThingFactory->newObject( crateType, NULL );
+		if( newCrate == NULL )
+			return NULL;
 		newCrate->setPosition( &creationPoint );
 		newCrate->setOrientation( GameLogicRandomValueReal( 0, 2*PI ) );
 		newCrate->setLayer(layer);

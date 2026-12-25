@@ -84,15 +84,15 @@ public:
 	*/
 	const ThingTemplate *findByTemplateID( UnsignedShort id );
 
-	/** request a new object using the given template. 
-		this will throw an exception on failure; it will never return null.
+	/** request a new object using the given template.
+		null when there is no template, which is how a mod's missing name arrives; any other failure throws.
 		producer is the factory, builder or hole making it, when there is one; it names the maker in the
 		log when the template is missing.
 	*/
 	Object *newObject( const ThingTemplate *tmplate, Team *team, ObjectStatusMaskType statusMask = OBJECT_STATUS_MASK_NONE, const Object *producer = NULL );
 
-	/** request a new drawable using the given template. 
-		this will throw an exception on failure; it will never return null.
+	/** request a new drawable using the given template.
+		null when there is no template; any other failure throws.
 	*/
 	Drawable *newDrawable(const ThingTemplate *tmplate, DrawableStatus statusBits = DRAWABLE_STATUS_NONE );
 

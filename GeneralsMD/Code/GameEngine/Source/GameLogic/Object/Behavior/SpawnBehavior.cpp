@@ -662,12 +662,6 @@ Bool SpawnBehavior::createSpawn()
 	{
 		m_spawnTemplate = TheThingFactory->findTemplate( *m_templateNameIterator );
 
-		//newSpawn = TheThingFactory->newObject( m_spawnTemplate, parent->getControllingPlayer()->getDefaultTeam() );
-		newSpawn = TheThingFactory->newObject( m_spawnTemplate, parent->getTeam() ); // just a little worried about this...
-
-		// Count this unit towards our score.
-		newSpawn->getControllingPlayer()->onUnitCreated(parent, newSpawn);
-
 		// Gee, this is new...
 		// Now, we can have a list of template names.
 		// Each time m_spawn template is used, it will increment m_templateNameIterator,
@@ -679,6 +673,19 @@ Bool SpawnBehavior::createSpawn()
 		{
 			m_templateNameIterator = md->m_spawnTemplateNameData.begin();
 		}
+
+		//newSpawn = TheThingFactory->newObject( m_spawnTemplate, parent->getControllingPlayer()->getDefaultTeam() );
+		newSpawn = TheThingFactory->newObject( m_spawnTemplate, parent->getTeam() ); // just a little worried about this...
+		if( newSpawn == NULL )
+		{
+			// a mod's name for a unit this data lacks: its place stays empty, and TRUE takes it off the
+			// list so it is not asked for again every pass
+			exitInterface->unreserveDoorForExit( exitDoor );
+			return TRUE;
+		}
+
+		// Count this unit towards our score.
+		newSpawn->getControllingPlayer()->onUnitCreated(parent, newSpawn);
 	}
 
 

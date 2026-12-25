@@ -52,6 +52,7 @@
 
 #include "GameClient/GameText.h"
 #include "GameClient/ApplicationWindowTitle.h"
+#include "Common/INI.h"
 #include "Common/Language.h"
 #include "Common/Registry.h"
 #include "GameClient/LanguageFilter.h"
@@ -184,8 +185,10 @@ class GameTextManager : public GameTextInterface
 		std::vector< ModStringTable > m_modStrings;
 		/// each mod's CSF in the player's language, text only: never consulted for the label set
 		std::vector< ModStringTable > m_modLangStrings;
-		/// the mod index of a "M<n>~" label with a loaded table, or -1
-		Int							modLabelIndex( const char *label ) const;
+		/** Takes a mod's "M<n>~" off label and answers the mod's index, -1 with no table of its own.  The prefix
+			stands in front in a label an INI names, and after the colon where a screen builds one around a
+			mod's name: "GUI:%s" of the power M1~SuperweaponScudStorm. */
+		Int							takeModPrefix( AsciiString &label ) const;
 		void						readModTable( ModStringTable &table, const char *csf, const char *str );
 		/// the mod's text for label: its language's CSF first, then its English CSF and STR
 		StringLookUp		*findModText( Int mod, const char *label ) const;
@@ -1457,26 +1460,20 @@ UnicodeString GameTextManager::fetch( const Char *label, Bool *exists )
 	}
 
 	// -modfactions: "M<n>~LABEL" is mod n-1's own LABEL, and ours when that mod has none
-	if ( label[0] == 'M' && !m_modStrings.empty() )
+	AsciiString lb;
+	lb = label;
+	const Int mod = takeModPrefix( lb );
+	label = lb.str();
+	StringLookUp *own = mod >= 0 ? findModText( mod, label ) : NULL;
+	if ( own )
 	{
-		Int mod = modLabelIndex( label );
-		if ( mod >= 0 )
-		{
-			label += 3;
-			StringLookUp *own = findModText( mod, label );
-			if ( own )
-			{
-				if( exists )
-					*exists = TRUE;
-				return own->info->text;
-			}
-		}
+		if( exists )
+			*exists = TRUE;
+		return own->info->text;
 	}
 
 	StringLookUp *lookUp;
 	StringLookUp key;
-	AsciiString lb;
-	lb = label;
 	key.info = NULL;
 	key.label = &lb;
 
@@ -1534,15 +1531,29 @@ UnicodeString GameTextManager::fetch( AsciiString label, Bool *exists )
 }
 
 //============================================================================
-// GameTextManager::modLabelIndex
+// GameTextManager::takeModPrefix
 //============================================================================
 
-Int GameTextManager::modLabelIndex( const char *label ) const
+Int GameTextManager::takeModPrefix( AsciiString &label ) const
 {
-	if ( label[0] != 'M' || label[1] < '1' || label[1] > '9' || label[2] != '~' )
+	if ( m_modStrings.empty() )
 		return -1;
-	Int mod = label[1] - '1';
-	return mod < (Int)m_modStrings.size() && m_modStrings[ mod ].lut != NULL ? mod : -1;
+	const char *const whole = label.str();
+	const char *const colon = strchr( whole, ':' );
+	const char *prefix = whole;
+	const char *bare = INI::withoutModPrefix( prefix );
+	if ( bare == prefix && colon != NULL )
+	{
+		prefix = colon + 1;
+		bare = INI::withoutModPrefix( prefix );
+	}
+	if ( bare == prefix )
+		return -1;
+	const Int mod = atoi( prefix + 1 ) - 1;
+	AsciiString without;
+	without.format( "%.*s%s", (Int)( prefix - whole ), whole, bare );
+	label = without;
+	return mod >= 0 && mod < (Int)m_modStrings.size() && m_modStrings[ mod ].lut != NULL ? mod : -1;
 }
 
 //============================================================================
@@ -1656,21 +1667,17 @@ Bool GameTextManager::hasModLabel( Int mod, const char *label ) const
 WideChar GameTextManager::fetchEnglishHotKey( const AsciiString& label )
 {
 	// a mod's own label: the letter after '&' in the mod's text, which is the mod's own key
-	Int mod = m_modStrings.empty() ? -1 : modLabelIndex( label.str() );
-	if ( mod >= 0 )
+	AsciiString key = label;
+	const Int mod = takeModPrefix( key );
+	StringLookUp *own = mod >= 0 ? findModText( mod, key.str() ) : NULL;
+	if ( own )
 	{
-		StringLookUp *own = findModText( mod, label.str() + 3 );
-		if ( own )
-		{
-			const WideChar *amp = own->info->text.str();
-			while ( *amp && *amp != u'&' )
-				amp++;
-			return ( *amp && amp[ 1 ] > u' ' ) ? amp[ 1 ] : 0;
-		}
-		return fetchEnglishHotKey( AsciiString( label.str() + 3 ) );
+		const WideChar *amp = own->info->text.str();
+		while ( *amp && *amp != u'&' )
+			amp++;
+		return ( *amp && amp[ 1 ] > u' ' ) ? amp[ 1 ] : 0;
 	}
 
-	AsciiString key = label;
 	key.toLower();
 	std::map< std::string, WideChar >::const_iterator it = m_englishHotKeys.find( key.str() );
 	return it == m_englishHotKeys.end() ? 0 : it->second;

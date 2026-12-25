@@ -2058,6 +2058,13 @@ static void drawAlone( const IRegion2D &column )
 	drawSeat( homeIn( column, 0, y, COLUMN, y + SEAT_TALL ), mine.seat );
 }
 
+/// under all the bar draws: while something is open beside it, a click on the bar's empty places closes that
+static void closeFromBar( GameWindow *window, const IRegion2D &bar )
+{
+	if (s_opened != OPENED_NOTHING || s_combo != COMBO_NONE)
+		homeCell( window, bar, closeOpened );
+}
+
 /// the page, the bar at its right, and what opens over the page
 static void drawSkirmish( GameWindow *window )
 {
@@ -2068,6 +2075,8 @@ static void drawSkirmish( GameWindow *window )
 
 	const AsciiString map = s_facts.game->getMap();
 	homeStandingBar( window, isGeneratedMapPath( map ) ? NULL : homeMapPicture( map ), s_facts.hostMode );
+	const Int barLeft = homeRect( HOME_BAR_LEFT, 0, HOME_BAR_LEFT, 0 ).lo.x;
+	closeFromBar( window, { { barLeft, pane.lo.y }, pane.hi } );
 	const IRegion2D column = columnBox( 0 );
 	drawHead( column );
 	if (takesComputers())
@@ -2081,7 +2090,7 @@ static void drawSkirmish( GameWindow *window )
 	if (s_opened != OPENED_NOTHING)
 	{
 		enum { PAGE_DARKER = 150 };		// as homeBarGround's behind an online room
-		const IRegion2D page = { pane.lo, { homeRect( HOME_BAR_LEFT, 0, HOME_BAR_LEFT, 0 ).lo.x, pane.hi.y } };
+		const IRegion2D page = { pane.lo, { barLeft, pane.hi.y } };
 		homeFill( page, GameMakeColor( 0, 0, 0, PAGE_DARKER ) );
 		homeCell( window, page, closeOpened );
 		drawOpened( column );
@@ -2104,6 +2113,7 @@ static void drawRoom( GameWindow *window, WinInstanceData *instData )
 	enum { HEAD_FADE = 48 };
 	Int slide;
 	const IRegion2D bar = homeBarGround( window, s_facts.hostMode, s_since, pressBeside, slide );
+	closeFromBar( window, bar );
 	IRegion2D shade = bar;
 	shade.lo.x += homePx( 2.0f );
 	shade.hi.y = shade.lo.y + homePx( (Real)HEAD_FADE );

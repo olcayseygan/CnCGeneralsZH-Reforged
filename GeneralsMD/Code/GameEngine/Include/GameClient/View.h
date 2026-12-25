@@ -40,6 +40,7 @@
 #include "Common/Snapshot.h"
 #include "Lib/BaseType.h"
 #include "WW3D2/coltype.h"			///< we don't generally do this, but we need the W3D collision types
+#include <cmath>
 
 #define DEFAULT_VIEW_WIDTH 640
 #define DEFAULT_VIEW_HEIGHT 480
@@ -313,7 +314,8 @@ protected:
 	virtual void xfer( Xfer *xfer );
 	virtual void loadPostProcess( void ) { }
 
-	void setPosition( const Coord3D *pos ) { m_pos = *pos; }					
+	/// a place that is no number is not a place to look at: the view keeps the one it has
+	void setPosition( const Coord3D *pos ) { if( std::isfinite( pos->x ) && std::isfinite( pos->y ) && std::isfinite( pos->z ) ) m_pos = *pos; }
 	const Coord3D *getPosition( void ) const { return &m_pos; }					
 
 	virtual View *prependViewToList( View *list );							///< Prepend this view to the given list, return the new list

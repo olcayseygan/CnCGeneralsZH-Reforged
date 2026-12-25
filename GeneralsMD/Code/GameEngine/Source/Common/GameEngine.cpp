@@ -1869,6 +1869,11 @@ void GameEngine::init( int argc, char *argv[] )
 			OptionPreferences pref;
 			OptionPreferences::const_iterator picked = pref.find( "MenuBackground" );
 			Shell_useMenuBackground( picked != pref.end() ? picked->second : AsciiString() );
+			if (TheGlobalData->m_shellMapOn && Shell_menuMapHungBefore( pref ))
+			{
+				DEBUG_LOG(("The menus stay on their still picture: the graphics card gave up on their map before\n"));
+				TheWritableGlobalData->m_shellMapOn = FALSE;
+			}
 		}
 		if (TheMapCache && TheGlobalData->m_shellMapOn && TheMapCache->findMap( TheGlobalData->m_shellMapName ) == NULL)
 		{

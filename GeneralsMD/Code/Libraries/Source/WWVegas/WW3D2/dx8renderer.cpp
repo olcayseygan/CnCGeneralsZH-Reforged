@@ -3178,6 +3178,19 @@ static void Release_Shared_Shadow_Caster(int index, void *)
 	}
 }
 
+/* The bones of the skeleton a group's skins hang on.  A link past them is hung on the root, as
+	 HTreeClass::Get_Skin_Transform draws the mesh itself; left alone, the shader read the next unit's bone.
+	 ponytail: read off the group's first instance, a model drawn on two skeletons takes that one's. */
+static int Shadow_Skin_Bone_Count(size_t group)
+{
+	for (const ShadowCasterInstance & instance : _ShadowCasterInstances) {
+		if (instance.Group == group) {
+			return instance.Mesh->Get_Container()->Get_HTree()->Num_Pivots();
+		}
+	}
+	return 0;
+}
+
 void DX8MeshRendererClass::Flush_Shadow_Casters()
 {
 	if (_ShadowCasterInstances.empty()) {
@@ -3208,12 +3221,13 @@ void DX8MeshRendererClass::Flush_Shadow_Casters()
 				const int vertex_count = model->Get_Vertex_Count();
 				const Vector3 * positions = model->Get_Vertex_Array();
 				const uint16 * bones = model->Get_Vertex_Bone_Links();
+				const int bone_count = Shadow_Skin_Bone_Count(index);
 				_ShadowSkinVertices.resize(vertex_count);
 				for (int vertex = 0; vertex < vertex_count; ++vertex) {
 					_ShadowSkinVertices[vertex].Position[0] = positions[vertex].X;
 					_ShadowSkinVertices[vertex].Position[1] = positions[vertex].Y;
 					_ShadowSkinVertices[vertex].Position[2] = positions[vertex].Z;
-					_ShadowSkinVertices[vertex].Bone = bones[vertex];
+					_ShadowSkinVertices[vertex].Bone = bones[vertex] < bone_count ? bones[vertex] : 0;
 				}
 				unsigned first_vertex = 0;
 				uploaded = Direct3D11_Upload_Shadow_Skin(&_ShadowSkinVertices[0], (unsigned)vertex_count, first_vertex);

@@ -22,6 +22,7 @@
 #include "Common/Debug.h"
 #include "Common/GameMemory.h"
 #include "Common/GlobalData.h"
+#include "Common/StackDump.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -65,6 +66,9 @@ TEST(format_system_memory_status_reports_windows_memory)
 	CHECK(text.find("memory load ") != std::string::npos);
 	CHECK(text.find("avail phys ") != std::string::npos);
 	CHECK(text.find("avail page file ") != std::string::npos);
+	const size_t own = text.find("the game ");
+	CHECK(own != std::string::npos);
+	CHECK(own != std::string::npos && atoi(text.c_str() + own + strlen("the game ")) > 0);
 	CHECK(text.find(" MB") != std::string::npos);
 #else
 	CHECK_EQ(written, 0);
@@ -83,6 +87,36 @@ static std::string read_whole_file(const std::string &path)
 		out.append(chunk, n);
 	fclose(f);
 	return out;
+}
+
+static int *const FAULT_ADDRESS = (int *)0x1234;
+
+static void fault_and_recover()
+{
+	__try
+	{
+		*(volatile int *)FAULT_ADDRESS = 1;
+	}
+	__except (EXCEPTION_EXECUTE_HANDLER)
+	{
+	}
+}
+
+TEST(a_fault_is_in_the_log_before_any_handler_runs)
+{
+	const std::string path = "fault_record_probe.txt";
+	const HANDLE log = ::CreateFileA(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, 0, NULL);
+	CHECK(log != INVALID_HANDLE_VALUE);
+	SetCrashRecordHandle(log);
+	InstallFaultRecorder();
+	fault_and_recover();
+	SetCrashRecordHandle(NULL);
+	::CloseHandle(log);
+
+	const std::string text = read_whole_file(path);
+	CHECK(text.find("FIRST CHANCE FAULT code 0x00000000C0000005 access 1 of 0x0000000000001234 stack 0x") != std::string::npos);
+	CHECK(text.find("EXCEPTION RECORD code 0x00000000C0000005") != std::string::npos);
+	remove(path.c_str());
 }
 
 TEST(release_crash_out_of_memory_child)

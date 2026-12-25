@@ -995,7 +995,6 @@ GameMessage::Type MetaMap::findGameMessageMetaType(const char* name)
 		if (strcasecmp(metaNames->name, name) == 0)
 			return (GameMessage::Type)metaNames->value;
 
-	DEBUG_CRASH(("MetaTypeName %s not found -- did you remember to add it to GameMessageMetaTypeNames[] ?", name));
 	return GameMessage::MSG_INVALID;
 }
 
@@ -1278,7 +1277,16 @@ UnicodeString MetaMap_chordLabel( GameMessage::Type meta )
 
 	GameMessage::Type t = TheMetaMap->findGameMessageMetaType(c);
 	if (t == GameMessage::MSG_INVALID)
-		throw INI_INVALID_DATA;
+	{
+		// a hotkey file written for another build names a command this one lacks: read its lines into
+		// nothing and go on, where retail refused to start
+		DEBUG_LOG(("HOTKEY FILE '%s' line %u: no command is called '%s', its key is left out\n",
+			ini->getFilename().str(), ini->getLineNum(), c));
+		MetaMapRec *leftOut = newInstance(MetaMapRec);
+		ini->initFromINI(leftOut, TheMetaMapFieldParseTable);
+		leftOut->deleteInstance();
+		return;
+	}
 
 	MetaMapRec *map = TheMetaMap->getMetaMapRec(t);
 	if (map == NULL)

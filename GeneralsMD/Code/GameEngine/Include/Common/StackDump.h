@@ -61,6 +61,10 @@ void DumpExceptionInfo( unsigned int u, EXCEPTION_POINTERS* e_info );
 // The debug log's own file handle, or NULL while it is closed.  DumpExceptionInfo writes a short
 // fixed record into it first, past the log's queue (Debug.cpp sets it).
 void SetCrashRecordHandle( void *handle );
+// Writes a fault into that log the moment it happens, on any thread, before Windows looks for a handler.
+void InstallFaultRecorder( void );
+// Keeps room on this thread's stack for the handlers: a stack overflow left them none and no report.
+void ReserveCrashStack( void );
 #endif
 
 #else
@@ -79,6 +83,8 @@ __inline void GetFunctionDetails(void *pointer, char*name, size_t nameSize, char
 // Dumps out the exception info and stack trace.
 __inline void DumpExceptionInfo( unsigned int u, EXCEPTION_POINTERS* e_info ) {};
 __inline void SetCrashRecordHandle( void *handle ) {}
+__inline void InstallFaultRecorder( void ) {}
+__inline void ReserveCrashStack( void ) {}
 #endif
 
 #endif

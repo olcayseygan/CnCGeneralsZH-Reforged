@@ -2736,6 +2736,12 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 			{
 				const PlayerTemplate* pt = NULL;
 				pt = ThePlayerTemplateStore->getNthPlayerTemplate(slot->getPlayerTemplate());
+				if (pt == NULL)
+				{
+					// a slot from other data (a save's or a replay's) names an army this game lacks: no base, as for a locked one
+					DEBUG_LOG(("startNewGame: slot %d has army %d, which is not in this game's data\n", i, slot->getPlayerTemplate()));
+					continue;
+				}
 
 				// Prevent from loading the disabled Generals, in case your game peer hacked their GUI.
 				// The game will start, but the cheater will be instantly defeated because he has no troops.

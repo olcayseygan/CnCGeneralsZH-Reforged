@@ -222,6 +222,14 @@ extern void Shell_menuBackgrounds( std::vector< MenuBackground > &out );
 /// the menus' map from now on, the next time the shell map starts; Zero Hour's for a key no longer offered
 extern void Shell_useMenuBackground( const AsciiString &key );
 
+/** The graphics card gave up while it drew the menus' map, which on some machines it does at every start, so
+	* the settings that would help were never reached. The next starts stand on the still picture until the
+	* player saves Options again. */
+class UserPreferences;
+extern void Shell_rememberMenuMapHung( UserPreferences &options );
+extern Bool Shell_menuMapHungBefore( const UserPreferences &options );
+extern void Shell_forgetMenuMapHung( UserPreferences &options );
+
 // EXTERNALS //////////////////////////////////////////////////////////////////////////////////////
 extern Shell *TheShell;  ///< the shell external interface
 

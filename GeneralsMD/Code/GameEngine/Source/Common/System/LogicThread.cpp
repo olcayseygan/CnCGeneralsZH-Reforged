@@ -29,6 +29,7 @@
 #include "Common/GameEngine.h"
 #include "Common/MessageStream.h"
 #include "Common/PerfTimer.h"
+#include "Common/StackDump.h"
 #include "GameClient/ControlBar.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/GameClient.h"
@@ -234,6 +235,7 @@ namespace
 	{
 #if defined(_WIN32)
 		_set_se_translator( s_seTranslator );
+		ReserveCrashStack();
 #endif
 		LogicThread::t_isLogicThread = TRUE;
 		// GameLogic::update sets it again on entry; a new thread starts on the CRT default.

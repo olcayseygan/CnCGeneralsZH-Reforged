@@ -124,6 +124,8 @@ void RebuildHoleExposeDie::onDie( const DamageInfo *damageInfo )
 		// create the hole
 		hole = TheThingFactory->newObject( TheThingFactory->findTemplate( modData->m_holeName ),
 																			 getObject()->getTeam() );
+		if( hole == NULL )
+			return;	// a mod names a hole its data lacks: the building dies without one
 
 		// put the hole at our position and angle
 		hole->setPosition( us->getPosition() );

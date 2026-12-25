@@ -1667,6 +1667,7 @@ static void fillMenuBackgroundList( void )
 
 static void saveMenuBackground( OptionPreferences &out )
 {
+	Shell_forgetMenuMapHung( out );
 	Int index = -1;
 	GadgetComboBoxGetSelectedPos( audioOutputWidget( "OptionsMenu.wnd:ComboBoxMenuBackground" ), &index );
 	if( index < 0 || index >= (Int)menuBackgrounds.size() || index == menuBackgroundShown )

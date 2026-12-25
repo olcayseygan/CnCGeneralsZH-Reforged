@@ -31486,6 +31486,20 @@ void TeamInQueue::xfer( Xfer *xfer )
 
 		}  // end for, i
 
+		// a unit this game's data lacks (a mod's, or one since renamed) is an order nothing can fill, and the
+		// queue asks every order what it builds
+		for( WorkOrder **link = &m_workOrders; *link != NULL; )
+		{
+			WorkOrder *loaded = *link;
+			if( loaded->m_thing != NULL )
+			{
+				link = &loaded->m_next;
+				continue;
+			}
+			*link = loaded->m_next;
+			loaded->deleteInstance();
+		}
+
 	}  // end else, load
 
 	// xfer the rest of the team in queue data

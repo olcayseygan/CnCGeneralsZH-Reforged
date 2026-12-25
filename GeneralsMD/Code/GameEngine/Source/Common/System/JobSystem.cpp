@@ -25,6 +25,7 @@
 #include "Common/JobSystem.h"
 #include "Common/LogicThread.h"
 #include "Common/EarlyCommandLine.h"
+#include "Common/StackDump.h"
 #include "GameLogic/FPUControl.h"
 
 #include <atomic>
@@ -198,6 +199,9 @@ namespace
 		s_isWorker = TRUE;
 		s_slot = slot;
 		LogicThread::t_isLogicWorker = pool->forLogic;
+#if defined(_WIN32)
+		ReserveCrashStack();
+#endif
 
 		/* The FPU control word is per-thread and a new thread starts on the CRT default, not on
 			 what setFPMode() left on the main thread.  A job that computes a float with a different

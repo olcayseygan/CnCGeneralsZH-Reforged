@@ -74,6 +74,7 @@ static void drawFramerateBar(void);
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
 #include "Common/ThingTemplate.h"
+#include "Common/UserPreferences.h"
 #include "Common/GameLOD.h"
 #include "Common/DrawModule.h"
 #include "GameLogic/AIPathfind.h"
@@ -1320,7 +1321,7 @@ void W3DDisplay::init( void )
 			adapterTried[ WW3D::Get_Render_Device() ] = TRUE;
 		if( adapterTried[ adapter ] )
 			continue;
-		if( Clock_Milliseconds() - deviceStart > DEVICE_TRIES_MS )
+		if( Clock_Milliseconds() - deviceStart > DEVICE_TRIES_MS + DX8Wrapper::Get_Hidden_Wait_Ms() )
 			break;
 		DEBUG_LOG(("W3DDisplay::init - render device try %d refused (Direct3D 9, adapter %d now current): %s\n",
 							 deviceTry, WW3D::Get_Render_Device(), DX8Wrapper::Get_Device_Failures()));
@@ -3354,6 +3355,12 @@ AGAIN:
 					const long removedReason = Direct3D11_Device_Removed_Reason();
 					if( removedReason != 0 )
 					{
+						if( TheGameLogic->isInShellGame() )
+						{
+							OptionPreferences options;
+							Shell_rememberMenuMapHung( options );
+							options.write();
+						}
 						/* Mostly an integrated GPU hanging under High or above (reports 5051-5053, 5071-5073), so
 							 the box tells the player what to change, in his language (UTF-8; ReleaseCrash shows it). */
 						char reason[ 1024 ];

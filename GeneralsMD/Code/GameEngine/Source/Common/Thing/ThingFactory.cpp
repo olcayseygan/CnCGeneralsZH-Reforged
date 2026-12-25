@@ -33,6 +33,8 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 #include "zhio.h"
 
+#include <atomic>
+
 #include "Common/ThingFactory.h"
 #include "Common/ThingTemplate.h"
 #include "Common/FileSystem.h"
@@ -325,14 +327,25 @@ ThingTemplate *ThingFactory::findTemplateInternal( const AsciiString& name, Bool
 }  // end getTemplate
 
 //=============================================================================
+/** A weapon whose tracer is missing asks with every shot, from the logic thread and the client's both. */
+static Bool isMissingTemplateWorthALine()
+{
+	const Int MISSING_TEMPLATE_LINES = 32;
+	static std::atomic<Int> s_linesWritten( 0 );
+	return s_linesWritten.fetch_add( 1 ) < MISSING_TEMPLATE_LINES;
+}
+
+//=============================================================================
 Object *ThingFactory::newObject( const ThingTemplate *tmplate, Team *team, ObjectStatusMaskType statusBits, const Object *producer )
 {
 	if (tmplate == NULL)
 	{
-		// the caller looked a name up that the data lacks; who it was is on the stack, the team here
-		DEBUG_LOG(("ThingFactory::newObject - no template, team '%s', producer %d\n",
-			team ? team->getName().str() : "-", producer ? (Int)producer->getID() : 0));
-		throw ERROR_BAD_ARG;
+		// the caller looked a name up that the data lacks. EA threw here, which ended the match, while
+		// nearly every caller was written to take a NULL and go on
+		if (isMissingTemplateWorthALine())
+			DEBUG_LOG(("ThingFactory::newObject - no template, team '%s', producer %d\n",
+				team ? team->getName().str() : "-", producer ? (Int)producer->getID() : 0));
+		return NULL;
 	}
 
 	const std::vector<AsciiString>& asv = tmplate->getBuildVariations();
@@ -378,7 +391,11 @@ Object *ThingFactory::newObject( const ThingTemplate *tmplate, Team *team, Objec
 Drawable *ThingFactory::newDrawable(const ThingTemplate *tmplate, DrawableStatus statusBits)
 {
 	if (tmplate == NULL)
-		throw ERROR_BAD_ARG;
+	{
+		if (isMissingTemplateWorthALine())
+			DEBUG_LOG(("ThingFactory::newDrawable - no template\n"));
+		return NULL;
+	}
 
 	Drawable *draw = TheGameClient->friend_createDrawable( tmplate, statusBits );
 

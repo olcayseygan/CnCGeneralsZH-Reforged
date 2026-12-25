@@ -113,6 +113,7 @@ public:
 													HAnimComboClass *		anim);
 
 	WWINLINE const Matrix3D	&	Get_Transform(int pivot) const;
+	WWINLINE const Matrix3D	&	Get_Skin_Transform(int bone_link) const;
 	WWINLINE bool					Get_Visibility(int pivot) const;
 
 	WWINLINE const Matrix3D &	Get_Root_Transform(void) const;
@@ -207,6 +208,12 @@ WWINLINE const Matrix3D & HTreeClass::Get_Transform(int pivot) const
 	return Pivot[pivot].Transform;
 }
 
+// A vertex's bone link comes from the mesh's file and the skeleton from another: a mod's skin made for
+// a skeleton with more bones reads past the pivots (reports 6344, 6346).  Such a vertex hangs on the root.
+WWINLINE const Matrix3D & HTreeClass::Get_Skin_Transform(int bone_link) const
+{
+	return Pivot[bone_link < NumPivots ? bone_link : 0].Transform;
+}
 
 
 #endif

@@ -2056,7 +2056,7 @@ void MeshGeometryClass::get_deformed_vertices(Vector3 *dst_vert,const HTreeClass
 	Vector3 * src_vert = Vertex->Get_Array();
 	uint16 * bonelink = VertexBoneLink->Get_Array();
 	for (int vi = 0; vi < Get_Vertex_Count(); vi++) {
-		const Matrix3D & tm = htree->Get_Transform(bonelink[vi]);
+		const Matrix3D & tm = htree->Get_Skin_Transform(bonelink[vi]);
 		Matrix3D::Transform_Vector(tm, src_vert[vi], &(dst_vert[vi]));
 	}
 }
@@ -2076,7 +2076,7 @@ void MeshGeometryClass::get_deformed_vertices(Vector3 *dst_vert, Vector3 *dst_no
 	uint16 * bonelink = VertexBoneLink->Get_Array();
 
 	for (vi = 0; vi < vertex_count;) {
-		const Matrix3D & tm = htree->Get_Transform(bonelink[vi]);
+		const Matrix3D & tm = htree->Get_Skin_Transform(bonelink[vi]);
 
 		// Make a copy so we can set the translation to zero
 		Matrix3D mytm=tm;		
@@ -2109,7 +2109,7 @@ void MeshGeometryClass::get_deformed_screenspace_vertices(Vector4 *dst_vert,cons
 		for (int vi = 0; vi < vertex_count;) {
 			int idx=bonelink[vi];
 
-			Matrix4x4 tm = prj * htree->Get_Transform(idx);
+			Matrix4x4 tm = prj * htree->Get_Skin_Transform(idx);
 
 			// Count equal matrices (the vertices should be pre-sorted by matrices they use)
 			int cnt;

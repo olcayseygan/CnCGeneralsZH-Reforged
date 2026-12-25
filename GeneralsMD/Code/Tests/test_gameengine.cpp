@@ -31957,6 +31957,53 @@ TEST(every_shipped_master_is_fork_owned_and_retail_files_are_not)
 	CHECK(!FileSystem::isForkOwnedPath(AsciiString("Art\\Textures\\AVPaladin.tga")));
 }
 
+/* The superweapon list asks for "GUI:%s" of the power's name, and a mod's power is called
+   M1~SuperweaponScudStorm, so every line of a ShockWave match read MISSING: 'GUI:M1~SuperweaponScudStorm'.
+   The mod's own text answers either way of writing it, ours where the mod has none, past the ninth mod too. */
+TEST(modfactions_a_label_built_around_a_mods_name_finds_its_text)
+{
+	bootOnce();
+	const std::filesystem::path home = std::filesystem::current_path();
+	const std::filesystem::path dir = std::filesystem::temp_directory_path() / "zh_mod_labels";
+	std::filesystem::remove_all( dir );
+	std::filesystem::create_directories( dir / "data" );
+	std::filesystem::current_path( dir );
+	const auto writeStrings = []( const char *text )
+	{
+		FILE *file = fopen( "data/Generals.str", "wb" );
+		fputs( text, file );
+		fclose( file );
+	};
+	const Int FIRST = 0, ELEVENTH = 10;
+	writeStrings( "GUI:SuperweaponScudStorm\r\n\"Scud Storm\"\r\nEND\r\n\r\nGUI:SuperweaponNeutronMissile\r\n\"Nuclear Missile\"\r\nEND\r\n" );
+	GameTextInterface *const text = CreateGameTextInterface();
+	text->init();
+	writeStrings( "GUI:SuperweaponScudStorm\r\n\"&Chaos Storm\"\r\nEND\r\n" );
+	text->loadModStrings( FIRST );
+	text->loadModStrings( ELEVENTH );
+
+	const auto reads = [ text ]( const char *label )
+	{
+		Bool exists = FALSE;
+		AsciiString words;
+		words.translate( text->fetch( label, &exists ) );
+		return exists ? words : AsciiString( "missing" );
+	};
+	CHECK_STR( reads( "GUI:SuperweaponScudStorm" ).str(), "Scud Storm" );
+	CHECK_STR( reads( "M1~GUI:SuperweaponScudStorm" ).str(), "&Chaos Storm" );
+	CHECK_STR( reads( "GUI:M1~SuperweaponScudStorm" ).str(), "&Chaos Storm" );
+	CHECK_STR( reads( "GUI:M1~SuperweaponNeutronMissile" ).str(), "Nuclear Missile" );
+	CHECK_STR( reads( "M11~GUI:SuperweaponScudStorm" ).str(), "&Chaos Storm" );
+	CHECK_STR( reads( "GUI:M11~SuperweaponScudStorm" ).str(), "&Chaos Storm" );
+	CHECK_STR( reads( "GUI:M5~SuperweaponScudStorm" ).str(), "Scud Storm" );		// a mod with no table
+	CHECK_STR( reads( "GUI:M1~SuperweaponNobodyNamed" ).str(), "missing" );
+	CHECK_EQ( (Int)text->fetchEnglishHotKey( AsciiString( "M11~GUI:SuperweaponScudStorm" ) ), (Int)'C' );
+
+	delete text;
+	std::filesystem::current_path( home );
+	std::filesystem::remove_all( dir );
+}
+
 // -modfactions: a mod's own names get its prefix everywhere but the line's first word, a name it does
 // not define stays retail's, and a side name stays text even when the mod also calls a block that.
 TEST(modfactions_prefix_only_the_mods_own_names)

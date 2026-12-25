@@ -35,6 +35,7 @@
 
 #include "Lib/WideCharFns.h"
 
+#include "Common/CommandLine.h"
 #include "Common/crc.h"
 #include "Common/GameState.h"
 #include "Common/Registry.h"
@@ -272,6 +273,9 @@ void LANAPI::handleRequestJoin( LANMessage *msg, UnsignedInt senderIP )
 				reply.GameNotJoined.reason = LANAPIInterface::RET_CRC_MISMATCH;
 				reply.GameNotJoined.dataTag = LAN_JOIN_DENY_DATA_TAG;
 				reply.GameNotJoined.dataMatch = dataMatch;
+				reply.GameNotJoined.modsTag = LAN_JOIN_DENY_MODS_TAG;
+				snprintf( reply.GameNotJoined.modSet, ARRAY_SIZE( reply.GameNotJoined.modSet ), "%s", CommandLine_modSet().str() );
+				snprintf( reply.GameNotJoined.modNames, ARRAY_SIZE( reply.GameNotJoined.modNames ), "%s", TheGlobalData->m_modName.str() );
 				reply.GameNotJoined.gameIP = m_localIP;
 				reply.GameNotJoined.playerIP = senderIP;
 				canJoin = false;
@@ -479,6 +483,9 @@ void LANAPI::handleJoinDeny( LANMessage *msg, UnsignedInt senderIP )
 		if (m_pendingAction == ACT_JOIN) // Are we trying to join?
 		{
 			m_joinDenyDataMatch = (msg->GameNotJoined.dataTag == LAN_JOIN_DENY_DATA_TAG) ? msg->GameNotJoined.dataMatch : GAMEDATA_MATCHES;
+			m_joinDenyNamesMods = msg->GameNotJoined.reason == RET_CRC_MISMATCH && msg->GameNotJoined.modsTag == LAN_JOIN_DENY_MODS_TAG;
+			m_joinDenyModSet = msg->GameNotJoined.modSet;
+			m_joinDenyModNames = msg->GameNotJoined.modNames;
 			OnGameJoin(msg->GameNotJoined.reason, LookupGame(UnicodeString(msg->GameNotJoined.gameName)));
 			m_pendingAction = ACT_NONE;
 			m_expiration = 0;

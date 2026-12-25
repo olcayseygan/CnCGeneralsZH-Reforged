@@ -188,6 +188,20 @@ static void noteLocalPlayerAction( ScriptAction *pAction )
 {
 	if( ThePlayerList->getKeyboardPlayer() != NULL )
 		return;
+	switch( pAction->getActionType() )
+	{
+		// ScriptEngine::getRevealMask gives these to every human, the same on each machine
+		case ScriptAction::MAP_REVEAL_AT_WAYPOINT:
+		case ScriptAction::MAP_REVEAL_ALL:
+		case ScriptAction::MAP_SHROUD_AT_WAYPOINT:
+		case ScriptAction::MAP_SHROUD_ALL:
+		case ScriptAction::MAP_REVEAL_ALL_PERM:
+		case ScriptAction::MAP_REVEAL_ALL_UNDO_PERM:
+		case ScriptAction::MAP_REVEAL_PERMANENTLY_AT_WAYPOINT:
+			return;
+		default:
+			break;
+	}
 	for( Int i = 0; i < pAction->getNumParameters(); ++i )
 	{
 		if( pAction->getParameter( i )->getString() != LOCAL_PLAYER )
@@ -3159,21 +3173,6 @@ void ScriptActions::doCameraMotionBlur(Bool zoomIn, Bool saturate)
 	}
 }
 
-static PlayerMaskType getHumanPlayerMask( void )
-{
-	// was uninitialised and and-ed, so the set came off the stack and differed per machine
-	PlayerMaskType mask = 0;
-	for (Int i=0; i<ThePlayerList->getPlayerCount(); ++i)
-	{
-		const Player *player = ThePlayerList->getNthPlayer(i);
-		if (player->getPlayerType() == PLAYER_HUMAN)
-			mask |= player->getPlayerMask();
-	}
-
-	//DEBUG_LOG(("getHumanPlayerMask(): mask was %4.4X\n", mask));
-	return mask;
-}
-
 //-------------------------------------------------------------------------------------------------
 /** doRevealMapAtWaypoint */
 //-------------------------------------------------------------------------------------------------
@@ -3184,12 +3183,7 @@ void ScriptActions::doRevealMapAtWaypoint(const AsciiString& waypointName, Real 
 		return;
 	}
 
-	Player* player = TheScriptEngine->getPlayerFromAsciiString(playerName);
-	PlayerMaskType playerMask;
-	if (player && playerName.isNotEmpty())
-		playerMask = player->getPlayerMask();
-	else
-		playerMask = getHumanPlayerMask();
+	const PlayerMaskType playerMask = TheScriptEngine->getRevealMask(playerName);
 
 	Real positionX = way->getLocation()->x;
 	Real positionY = way->getLocation()->y;
@@ -3209,12 +3203,7 @@ void ScriptActions::doShroudMapAtWaypoint(const AsciiString& waypointName, Real 
 		return;
 	}
 
-	Player* player = TheScriptEngine->getPlayerFromAsciiString(playerName);
-	PlayerMaskType playerMask;
-	if (player && playerName.isNotEmpty())
-		playerMask = player->getPlayerMask();
-	else
-		playerMask = getHumanPlayerMask();
+	const PlayerMaskType playerMask = TheScriptEngine->getRevealMask(playerName);
 
 	Real positionX = way->getLocation()->x;
 	Real positionY = way->getLocation()->y;
@@ -3229,52 +3218,26 @@ void ScriptActions::doShroudMapAtWaypoint(const AsciiString& waypointName, Real 
 //-------------------------------------------------------------------------------------------------
 void ScriptActions::doRevealMapEntire(const AsciiString& playerName)
 {
-	DEBUG_LOG(("ScriptActions::doRevealMapEntire() for player named '%s'\n", playerName.str()));
-	Player* player = TheScriptEngine->getPlayerFromAsciiString(playerName);
-	if (player && playerName.isNotEmpty())
+	const PlayerMaskType playerMask = TheScriptEngine->getRevealMask(playerName);
+	DEBUG_LOG(("ScriptActions::doRevealMapEntire() for player named '%s', mask %4.4X\n", playerName.str(), playerMask));
+	for (Int i=0; i<ThePlayerList->getPlayerCount(); ++i)
 	{
-		DEBUG_LOG(("ScriptActions::doRevealMapEntire() for player named '%s' in position %d\n", WideCharAsUtf8( player->getPlayerDisplayName().str() ).str(), player->getPlayerIndex()));
-		ThePartitionManager->revealMapForPlayer( player->getPlayerIndex() );
-	}
-	else
-	{
-		DEBUG_LOG(("ScriptActions::doRevealMapEntire() - no player, so doing all human players\n"));
-		for (Int i=0; i<ThePlayerList->getPlayerCount(); ++i)
-		{
-			Player *player = ThePlayerList->getNthPlayer(i);
-			if (player->getPlayerType() == PLAYER_HUMAN)
-			{
-				DEBUG_LOG(("ScriptActions::doRevealMapEntire() for player %d\n", i));
-				ThePartitionManager->revealMapForPlayer( i );
-			}
-		}
+		if (playerMask & ThePlayerList->getNthPlayer(i)->getPlayerMask())
+			ThePartitionManager->revealMapForPlayer( i );
 	}
 }
 
 void ScriptActions::doRevealMapEntirePermanently( Bool reveal, const AsciiString& playerName )
 {
-	Player* player = TheScriptEngine->getPlayerFromAsciiString(playerName);
-	if (player && playerName.isNotEmpty())
+	const PlayerMaskType playerMask = TheScriptEngine->getRevealMask(playerName);
+	for (Int i=0; i<ThePlayerList->getPlayerCount(); ++i)
 	{
+		if ((playerMask & ThePlayerList->getNthPlayer(i)->getPlayerMask()) == 0)
+			continue;
 		if( reveal )
-			ThePartitionManager->revealMapForPlayerPermanently( player->getPlayerIndex() );
+			ThePartitionManager->revealMapForPlayerPermanently( i );
 		else
-			ThePartitionManager->undoRevealMapForPlayerPermanently( player->getPlayerIndex() );
-	}
-	else
-	{
-		for (Int i=0; i<ThePlayerList->getPlayerCount(); ++i)
-		{
-			Player *player = ThePlayerList->getNthPlayer(i);
-			if (player->getPlayerType() == PLAYER_HUMAN)
-			{
-				DEBUG_LOG(("ScriptActions::doRevealMapEntirePermanently() for player %d\n", i));
-				if( reveal )
-					ThePartitionManager->revealMapForPlayerPermanently( i );
-				else
-					ThePartitionManager->undoRevealMapForPlayerPermanently( i );
-			}
-		}
+			ThePartitionManager->undoRevealMapForPlayerPermanently( i );
 	}
 }
 
@@ -3283,22 +3246,11 @@ void ScriptActions::doRevealMapEntirePermanently( Bool reveal, const AsciiString
 //-------------------------------------------------------------------------------------------------
 void ScriptActions::doShroudMapEntire(const AsciiString& playerName)
 {
-	Player* player = TheScriptEngine->getPlayerFromAsciiString(playerName);
-	if (player && playerName.isNotEmpty())
+	const PlayerMaskType playerMask = TheScriptEngine->getRevealMask(playerName);
+	for (Int i=0; i<ThePlayerList->getPlayerCount(); ++i)
 	{
-		ThePartitionManager->shroudMapForPlayer( player->getPlayerIndex() );
-	}
-	else
-	{
-		for (Int i=0; i<ThePlayerList->getPlayerCount(); ++i)
-		{
-			Player *player = ThePlayerList->getNthPlayer(i);
-			if (player->getPlayerType() == PLAYER_HUMAN)
-			{
-				DEBUG_LOG(("ScriptActions::doShroudMapEntire() for player %d\n", i));
-				ThePartitionManager->shroudMapForPlayer( i );
-			}
-		}
+		if (playerMask & ThePlayerList->getNthPlayer(i)->getPlayerMask())
+			ThePartitionManager->shroudMapForPlayer( i );
 	}
 }
 

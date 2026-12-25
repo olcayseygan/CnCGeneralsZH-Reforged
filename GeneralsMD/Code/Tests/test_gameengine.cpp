@@ -832,6 +832,40 @@ TEST(ini_unknown_field_is_skipped_only_when_asked)
 	remove( TEST_INI );
 }
 
+/* Mods whose files named a field or a thing we do not have ended the game before its first screen.
+   While a mod is read its bad line is skipped and the good ones around it still count. */
+TEST(ini_bad_line_of_a_mod_costs_only_that_line)
+{
+	CHECK( bootOnce() );
+
+	writeFile( TEST_INI,
+		"WaterSet EVENING\r\n"
+		"  RandomPoolBaseSide = GLA\r\n"
+		"  WaterRepeatCount = notanumber\r\n"
+		"  SkyTexelsPerUnit = 0.5\r\n"
+		"End\r\n" );
+
+	WaterSettings[ TIME_OF_DAY_EVENING ].m_waterRepeatCount = 6;
+	WaterSettings[ TIME_OF_DAY_EVENING ].m_skyTexelsPerUnit = 0.0f;
+	CHECK( loadIni( TEST_INI ) == FALSE );
+
+	const ModNamespace savedNames = TheModNamespace;
+	TheModNamespace.scanLine( 0, "Object ModTank" );
+	TheModNamespace.finishScan( 0 );
+	TheModNamespace.setActive( 0 );
+	CHECK( loadIni( TEST_INI ) );
+
+	// a block nobody closed, or a line with a block of its own under it, still ends the load
+	writeFile( TEST_INI, "WaterSet EVENING\r\n  WaterRepeatCount = 7\r\n" );
+	CHECK( loadIni( TEST_INI ) == FALSE );
+	writeFile( TEST_INI, "WaterSet EVENING\r\n  Behavior = NoSuchModule Tag\r\n  End\r\nEnd\r\n" );
+	CHECK( loadIni( TEST_INI ) == FALSE );
+	TheModNamespace = savedNames;
+
+	CHECK_NEAR( WaterSettings[ TIME_OF_DAY_EVENING ].m_skyTexelsPerUnit, 0.5f, 0.0001f );
+	remove( TEST_INI );
+}
+
 /* Data\INI\BalanceReforged.ini is loaded INI_LOAD_MULTIFILE after Weapon.ini: a Weapon block in it
 	 edits EA's weapon in place.  Before this load type was honoured, a second definition of a weapon
 	 was refused and returned early, so the whole balance file would have loaded and changed nothing. */

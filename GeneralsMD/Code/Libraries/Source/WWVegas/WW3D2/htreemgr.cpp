@@ -67,12 +67,10 @@
  * HISTORY:                                                                                    * 
  *   08/11/1997 GH  : Created.                                                                 * 
  *=============================================================================================*/
-HTreeManagerClass::HTreeManagerClass(void) :
-	NumTrees(0)
+HTreeManagerClass::HTreeManagerClass(void)
 {
-	for (int treeidx=0; treeidx < MAX_TREES; treeidx++) {
-		TreePtr[treeidx] = NULL;
-	}
+	const int TREES_ADDED_AT_ONCE = 1000;
+	Trees.Set_Growth_Step(TREES_ADDED_AT_ONCE);
 }
 
 /*********************************************************************************************** 
@@ -126,13 +124,10 @@ void HTreeManagerClass::Free_All_Trees(void)
 	// Clear the hash table
 	TreeHash.Remove_All();
 
-	for (int treeidx=0; treeidx < MAX_TREES; treeidx++) {
-		if (TreePtr[treeidx] != NULL) {
-			delete TreePtr[treeidx];
-			TreePtr[treeidx] = NULL;
-		}
+	for (int treeidx=0; treeidx < Trees.Count(); treeidx++) {
+		delete Trees[treeidx];
 	}
-	NumTrees = 0;
+	Trees.Reset_Active();
 }
 /*********************************************************************************************** 
  * HTreeManagerClass::Free_All_Trees_With_Exclusion_List -- de-allocates all trees not in list * 
@@ -165,25 +160,16 @@ void HTreeManagerClass::Free_All_Trees_With_Exclusion_List(const W3DExclusionLis
 		}
 	}
 
-	int treeidx;
-	for (treeidx =0; treeidx < MAX_TREES; treeidx++) {
-		if (TreePtr[treeidx] != NULL) {
-			
-			if (exclusion_list.Is_Excluded(TreePtr[treeidx])) {
-
-				//WWDEBUG_SAY(("excluding tree %s\n",TreePtr[treeidx]->Get_Name()));
-				TreePtr[new_tail] = TreePtr[treeidx];
-				new_tail++;
-
-			} else {
-				
-				//WWDEBUG_SAY(("deleting tree %s\n",TreePtr[treeidx]->Get_Name()));
-				delete TreePtr[treeidx];
-				TreePtr[treeidx] = NULL;
-			}
+	// A kept tree has one place only: EA left it in its old one too, and the next call freed it twice.
+	for (int treeidx=0; treeidx < Trees.Count(); treeidx++) {
+		if (exclusion_list.Is_Excluded(Trees[treeidx])) {
+			Trees[new_tail] = Trees[treeidx];
+			new_tail++;
+		} else {
+			delete Trees[treeidx];
 		}
 	}
-	NumTrees = new_tail;
+	Trees.Set_Active(new_tail);
 
 	// Clear the hash table
 	TreeHash.Remove_All();
@@ -234,8 +220,7 @@ int HTreeManagerClass::Load_Tree(ChunkLoadClass & cload)
 	} else {
 
 		// ok, accept this hierarchy tree!
-		TreePtr[NumTrees] = newtree;
-		NumTrees++;
+		Trees.Add(newtree);
 
 		// Insert to hash table for fast name based search
 		StringClass lower_case_name(WW3D_Mod_Prefix,true);
@@ -266,8 +251,8 @@ Error:
  *=============================================================================================*/
 int HTreeManagerClass::Get_Tree_ID(const char * name)
 {
-	for (int i=0; i<NumTrees; i++) {
-		if (TreePtr[i] && (strcasecmp(name,TreePtr[i]->Get_Name()) == 0)) {
+	for (int i=0; i<Trees.Count(); i++) {
+		if (strcasecmp(name,Trees[i]->Get_Name()) == 0) {
 			return i;
 		}
 	}
@@ -288,10 +273,8 @@ int HTreeManagerClass::Get_Tree_ID(const char * name)
  *=============================================================================================*/
 char *HTreeManagerClass::Get_Tree_Name(const int idx)
 {
-	if ((idx < NumTrees) && TreePtr[idx]) {
-		if (TreePtr[idx]) {
-			return (char *)TreePtr[idx]->Get_Name();
-		}
+	if (idx < Trees.Count()) {
+		return (char *)Trees[idx]->Get_Name();
 	}
 
 	return NULL;
@@ -316,14 +299,6 @@ HTreeClass * HTreeManagerClass::Get_Tree(const char * name)
 	StringClass lower_case_name(name,true);
 	_strlwr(lower_case_name.Peek_Buffer());
 	return TreeHash.Get(lower_case_name);
-
-//	for (int i=0; i<NumTrees; i++) {
-//		if (TreePtr[i] && (strcasecmp(name,TreePtr[i]->Get_Name()) == 0)) {
-//
-//			return TreePtr[i];
-//		}
-//	}
-//	return NULL;
 }
 
 
@@ -341,8 +316,8 @@ HTreeClass * HTreeManagerClass::Get_Tree(const char * name)
  *=============================================================================================*/
 HTreeClass * HTreeManagerClass::Get_Tree(int id)
 {
-	if ((id >= 0) && (id < NumTrees)) {
-		return TreePtr[id];
+	if ((id >= 0) && (id < Trees.Count())) {
+		return Trees[id];
 	} else {
 		return NULL;
 	}

@@ -45,6 +45,7 @@
 
 #include "always.h"
 #include "bittype.h"
+#include "Vector.H"
 #include "hashtemplate.h"
 
 class FileClass;
@@ -70,7 +71,7 @@ public:
 	~HTreeManagerClass(void);
 
 	int							Load_Tree(ChunkLoadClass & cload);
-	int							Num_Trees(void) { return NumTrees; }
+	int							Num_Trees(void) { return Trees.Count(); }
 	HTreeClass *				Get_Tree(const char * name);
 	HTreeClass *				Get_Tree(int id);
 	uint32						Get_Tree_Handle(char * name);
@@ -82,14 +83,10 @@ public:
 
 private:
 
-	enum {
-		MAX_TREES = 16000
-	};
-
 	void Free(void);
 
-	int							NumTrees;
-	HTreeClass *				TreePtr[MAX_TREES];		// TODO: no no! make this dynamic...
+	// Grows: thirteen mods switched on together hold more trees than the 16000 places EA gave it.
+	DynamicVectorClass<HTreeClass *> Trees;
 	HashTemplateClass<StringClass,HTreeClass*> TreeHash;
 
 };

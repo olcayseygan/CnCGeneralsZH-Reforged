@@ -39,6 +39,11 @@ struct ReachOverlayField
 	UnsignedInt version;			///< changes whenever distance, hardness or the grid changes, so a texture can be kept
 };
 
+/** Lay a field's grid over the ground within bound of (x, y), a step apart.  It stops at the map's edge,
+	* since nothing can stand past it, and a grid of more than 800 points a side takes a wider step: a mod's
+	* gun may reach a hundred times the map. */
+void ReachOverlay_layGrid( ReachOverlayField &field, Real x, Real y, Real bound, Real step, const Region3D &map );
+
 /** The fields to draw this frame, in no particular order.  Empty when nothing is shown, and always
 	* empty headless.  The pointers stay valid until the next GameClient update. */
 void ReachOverlay_getFields( std::vector< const ReachOverlayField * > &out );

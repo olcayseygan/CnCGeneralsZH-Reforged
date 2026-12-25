@@ -546,6 +546,18 @@ protected:
 		DX8VertexBufferClass *blendVertices;	///< the layer laid over where two patches meet, its share in the alpha; NULL for none
 		Int blendQuads;
 		Vector3 low, high;
+		// relightSkirt: what a light change needs to light the chunk again without building it again
+		std::vector<VERTEX_FORMAT> cpuVerts;	///< the ground's vertices as written to the buffer, the fade in the alpha
+		std::vector<Vector3> normals;			///< one per vertex of cpuVerts
+		std::vector<float> shades;				///< three per vertex of cpuVerts when the shade varied, else empty
+		/// A blend vertex is its ground vertex with the layer's own texel and share: only those are kept.
+		struct BlendCorner
+		{
+			Int source;				///< the vertex of cpuVerts it lies on and takes its light from
+			Real u, v;				///< the layer's texel, in both stages
+			UnsignedInt share;		///< the layer's share, already in the alpha's place
+		};
+		std::vector<BlendCorner> blendCorners;
 	};
 	DX8VertexBufferClass *makeSkirtVertices(const std::vector<VERTEX_FORMAT> &verts);
 	std::vector<SkirtChunk> m_skirtChunks;
@@ -554,6 +566,7 @@ protected:
 		builds: the edge's texture classes alone, small (WorldHeightMap::getSkirtFlatTexture). */
 	TextureClass *m_skirtTexture;
 	Bool m_skirtStale;
+	Bool m_skirtRelight;	///< only the light changed since the build: relightSkirt, not buildSkirt
 	std::vector<Int> m_skirtVisible;	///< the chunks drawSkirt drew last, which drawSkirtFade draws again
 	Bool m_skirtFadePending;	///< drawSkirt drew and drawSkirtFade has not yet
 	Bool m_skirtFadeMirrored;	///< that drawSkirt was into Modern's mirror, both sides
@@ -573,6 +586,7 @@ protected:
 		Real seaZ;
 	};
 	void buildSkirt(void);
+	void relightSkirt(void);
 	void freeSkirt(void);
 	Real skirtHeight(Int x, Int y, const SkirtEdge &edge, Bool sink);	///< world z at sample (x, y) of the whole map, which may lie past its edge
 	/// The skirt's shroud pass drawSkirt left for after the roads carried past the edge, so it darkens them with it.

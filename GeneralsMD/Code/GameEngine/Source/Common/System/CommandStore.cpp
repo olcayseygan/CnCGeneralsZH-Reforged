@@ -25,7 +25,9 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
 #include "Common/CommandStore.h"
+#include "Common/File.h"
 #include "Common/FileSystem.h"
+#include "Common/GlobalData.h"
 #include "Common/INI.h"
 #include "GameClient/ControlBar.h"
 
@@ -70,6 +72,7 @@ void CommandStore::init( void )
 	// -modfactions: each mod's buttons and sets after retail's, under its names
 	INI::loadModPasses( "Data\\INI\\CommandButton.ini", NULL );
 	INI::loadModPasses( "Data\\INI\\CommandSet.ini", NULL );
+	readModBarSlots();
 
 	// the fork's corrections to EA's buttons and sets, edited in place
 	ini.load( AsciiString( "Data\\INI\\CommandSetReforged.ini" ), INI_LOAD_MULTIFILE, NULL );
@@ -81,6 +84,55 @@ void CommandStore::init( void )
 	for( CommandSet *s = m_commandSets; s; s = s->friend_getNext() )
 		++sets;
 	DEBUG_LOG(( "CommandStore: %d command buttons, %d command sets\n", buttons, sets ));
+}
+
+//-------------------------------------------------------------------------------------------------
+Int CommandStore_barSlotsInLayout( const std::string &layout )
+{
+	static const char *const BUTTON_WINDOW = "ControlBar.wnd:ButtonCommand";
+	Int slots = COMMAND_GRID_NARROW_SLOTS;
+	for( size_t at = layout.find( BUTTON_WINDOW ); at != std::string::npos; at = layout.find( BUTTON_WINDOW, at + 1 ) )
+		slots = MAX( slots, atoi( layout.c_str() + at + strlen( BUTTON_WINDOW ) ) );
+	return MIN( slots, (Int)MAX_COMMANDS_PER_SET );
+}
+
+//-------------------------------------------------------------------------------------------------
+/** A command set holds eighteen buttons and Zero Hour's bar shows fourteen.  The End of Days, ShockWave
+	and others keep in the last four what only their computer players build, cheaper copies of what is
+	on the bar.  Contra and others draw a bar of eighteen and use them all.  Each mod's own ControlBar.wnd
+	says which; a mod without one was made for Zero Hour's. */
+//-------------------------------------------------------------------------------------------------
+void CommandStore::readModBarSlots( void )
+{
+	if( TheGlobalData == NULL || !TheGlobalData->m_modFactions )
+		return;
+
+	static const char *const BAR_LAYOUT = "Window\\ControlBar.wnd";
+	std::vector< Int > slotsOfMod;
+	for( Int mod = 0; mod < (Int)TheGlobalData->m_mods.size(); ++mod )
+	{
+		std::string layout;
+		TheFileSystem->setFocus( mod );
+		File *file = TheFileSystem->doesFileExist( BAR_LAYOUT ) ? TheFileSystem->openFile( BAR_LAYOUT, File::READ ) : NULL;
+		if( file != NULL )
+		{
+			const Int size = file->size();
+			char *contents = file->readEntireAndClose();
+			layout.assign( contents, size );
+			delete [] contents;
+		}
+		TheFileSystem->setFocus( FILE_FOCUS_ALL );
+		slotsOfMod.push_back( CommandStore_barSlotsInLayout( layout ) );
+		DEBUG_LOG(( "CommandStore: mod %d's command bar shows %d buttons\n", mod + 1, slotsOfMod.back() ));
+	}
+
+	for( CommandSet *set = m_commandSets; set; set = set->friend_getNext() )
+	{
+		Int mod;
+		AsciiString bareName;
+		if( FileSystem::splitModName( set->getName(), &mod, &bareName ) )
+			set->setBarSlots( slotsOfMod[ mod ] );
+	}
 }
 
 //-------------------------------------------------------------------------------------------------

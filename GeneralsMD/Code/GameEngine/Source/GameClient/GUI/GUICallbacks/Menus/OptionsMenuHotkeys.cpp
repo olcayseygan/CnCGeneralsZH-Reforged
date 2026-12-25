@@ -592,9 +592,7 @@ void findBars( void )
 			{
 				// the windows as the bar fills them (ControlBar::populateCommand), so a slot here is the
 				// slot a Name@slot key and the grid's letters mean
-				const CommandButton *button = set->getCommandButton( slot );
-				if( !TheControlBar->hasCommandWindow( slot ) || ( button && BitTest( button->getOptions(), SCRIPT_ONLY ) ) )
-					button = NULL;
+				const CommandButton *button = TheControlBar->hasCommandWindow( slot ) ? set->getBarButton( slot ) : NULL;
 				object.slots[ slot ] = button;
 				// a button with no picture is a blank cell on the bar that still holds its key and its
 				// place among the upgrades; it is not listed, and what only it builds is not reached

@@ -622,6 +622,9 @@ public:
 
 	const AsciiString& getName() const { return m_name; }
 	const CommandButton* getCommandButton(Int i) const;
+	/// the button a player sees in the slot, NULL for a script only one and for one past the bar the set was drawn for
+	const CommandButton* getBarButton(Int slot) const;
+	void setBarSlots(Int slots) { m_barSlots = slots; }
 
 	// only for the control bar.
 	CommandSet* friend_getNext() { return m_next; }
@@ -636,6 +639,7 @@ private:
 
 	AsciiString m_name;															  ///< name of this command set
 	const CommandButton *m_command[ MAX_COMMANDS_PER_SET ]; ///< the set of command buttons that make this set
+	Int m_barSlots;																	///< slots the bar the set was drawn for has; a mod keeps its AI's buttons past them
 
 	CommandSet *m_next;
 

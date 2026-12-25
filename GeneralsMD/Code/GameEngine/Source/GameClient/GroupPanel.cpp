@@ -777,7 +777,7 @@ static void gatherBuildable( Object *obj, void *userData )
 
 	for( Int i = 0; i < MAX_COMMANDS_PER_SET; i++ )
 	{
-		const CommandButton *button = set->getCommandButton( i );
+		const CommandButton *button = set->getBarButton( i );
 		if( GroupPanel_isPlayerBuildSlot( button, i ) )
 			addBuildable( list, obj, button );
 	}
@@ -803,9 +803,9 @@ static void gatherConstructible( Object *obj, void *userData )
 
 	for( Int i = 0; i < MAX_COMMANDS_PER_SET; i++ )
 	{
-		const CommandButton *button = set->getCommandButton( i );
+		const CommandButton *button = set->getBarButton( i );
 		if( button != NULL && button->getCommandType() == GUI_COMMAND_DOZER_CONSTRUCT
-				&& !BitTest( button->getOptions(), SCRIPT_ONLY ) && TheControlBar->hasCommandWindow( i ) )
+				&& TheControlBar->hasCommandWindow( i ) )
 			addBuildable( list, obj, button );
 	}
 }
@@ -860,7 +860,7 @@ static void countFreeSlots( Object *obj, void *userData )
 
 	for( Int i = 0; i < MAX_COMMANDS_PER_SET; i++ )
 	{
-		const CommandButton *button = set->getCommandButton( i );
+		const CommandButton *button = set->getBarButton( i );
 		if( !GroupPanel_isPlayerBuildSlot( button, i ) )
 			continue;
 		const ThingTemplate *thing = button->getThingTemplate();

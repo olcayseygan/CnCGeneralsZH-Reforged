@@ -19,6 +19,7 @@
 #include <string>
 
 #include "Common/crc.h"
+#include "Common/CommandStore.h"
 
 #include "test_harness.h"
 
@@ -6937,6 +6938,14 @@ TEST(controlbar_wide_grid_only_for_a_set_past_fourteen)
 	CHECK( !ControlBar_needsWideCommandGrid( full, SLOTS ) );
 	full[ 16 ] = B;
 	CHECK( ControlBar_needsWideCommandGrid( full, SLOTS ) );
+}
+
+TEST(commandstore_counts_a_mods_command_bar_buttons)
+{
+	CHECK_EQ( CommandStore_barSlotsInLayout( "" ), 14 );
+	CHECK_EQ( CommandStore_barSlotsInLayout( "NAME = \"ControlBar.wnd:ButtonCommand02\";NAME = \"ControlBar.wnd:ButtonCommand14\";" ), 14 );
+	CHECK_EQ( CommandStore_barSlotsInLayout( "NAME = \"ControlBar.wnd:ButtonCommand17\";NAME = \"ControlBar.wnd:ButtonCommand03\";" ), 17 );
+	CHECK_EQ( CommandStore_barSlotsInLayout( "NAME = \"ControlBar.wnd:ButtonCommand99\";" ), (Int)MAX_COMMANDS_PER_SET );
 }
 
 TEST(controlbar_wide_plate_moves_windows_with_its_cuts)

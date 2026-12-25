@@ -1392,7 +1392,7 @@ void GameInfo::adjustSlotsForMap()
 		for (i = 0; i < MAX_SLOTS; ++i)
 		{
 			GameSlot *tempSlot = getSlot(i);
-			if (tempSlot->isOccupied())
+			if (tempSlot->isOccupied() && tempSlot->getPlayerTemplate() != PLAYERTEMPLATE_OBSERVER)
 			{
 				++numPlayerSlots;
 			}

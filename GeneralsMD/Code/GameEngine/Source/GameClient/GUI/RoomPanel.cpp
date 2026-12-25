@@ -1428,7 +1428,7 @@ static Int shapeNow( const std::vector<LobbyPreset> &shapes )
 		return 0;
 	std::map<Int, Int> sizes;
 	for (Int seat = 0; seat < MAX_SLOTS; ++seat)
-		if (slotOf( seat ).getState() != SLOT_CLOSED)
+		if (slotOf( seat ).getState() != SLOT_CLOSED && slotOf( seat ).getPlayerTemplate() != PLAYERTEMPLATE_OBSERVER)
 			++sizes[ slotOf( seat ).getTeamNumber() ];
 	const Bool alone = sizes.size() == 1 && sizes.begin()->first == NO_TEAM;
 	for (size_t i = 0; i < shapes.size(); ++i)

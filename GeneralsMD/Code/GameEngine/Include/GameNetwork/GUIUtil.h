@@ -516,7 +516,7 @@ void LobbyFillSeats( GameInfo *game, Int pick );
 /// the ways a room of that many seats divides, the evenest first and everyone alone last: two teams, equal teams, one
 /// against all the others and the presets' of that size, a shape once
 std::vector<LobbyPreset> RoomShapes( Int seats );
-/// the seats that are not closed, and the players in them
+/// the seats that are not closed, and the players in them; whoever watches counts in neither
 Int RoomSeatCount( const GameInfo *game );
 Int RoomHumanCount( const GameInfo *game );
 /// the room at that many seats, or at its players where they are more; nobody in it moves or changes.  A new seat takes

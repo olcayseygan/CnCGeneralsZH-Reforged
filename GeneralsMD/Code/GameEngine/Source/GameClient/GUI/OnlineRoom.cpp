@@ -1263,6 +1263,7 @@ static void takeWish( Int seat, const PeerResponse &resp )
 		if (granted)
 		{
 			const PlayerTemplate *army = ThePlayerTemplateStore->getNthPlayerTemplate( pick );
+			const Int seats = RoomSeatCount( game );
 			slot->setPlayerTemplate( game->oldFactionsOnly() && army && !army->isOldFaction() ? (Int)PLAYERTEMPLATE_RANDOM : pick );
 			if (pick == PLAYERTEMPLATE_OBSERVER)
 			{
@@ -1270,6 +1271,7 @@ static void takeWish( Int seat, const PeerResponse &resp )
 				slot->setStartPos( -1 );
 				slot->setTeamNumber( -1 );
 			}
+			RoomKeepSeats( game, seats );
 		}
 	}
 	else if (key == "StartPos")

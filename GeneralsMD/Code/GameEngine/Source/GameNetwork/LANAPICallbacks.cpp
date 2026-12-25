@@ -627,6 +627,7 @@ void LANAPI::OnGameOptions( UnsignedInt playerIP, Int playerSlot, AsciiString op
 					val = PlayerTemplateFromSlotField(options.str()+1);
 					if (IsValidPlayerTemplatePick(val) && val != slot->getPlayerTemplate())
 					{
+						const Int seats = RoomSeatCount(m_currentGame);
 						slot->setPlayerTemplate(val);
 						// a pool that pushes the options string past the packet would empty it for everyone
 						if (GameInfoToAsciiString(m_currentGame).isEmpty())
@@ -637,6 +638,7 @@ void LANAPI::OnGameOptions( UnsignedInt playerIP, Int playerSlot, AsciiString op
 							slot->setStartPos(-1);
 							slot->setTeamNumber(-1);
 						}
+						RoomKeepSeats(m_currentGame, seats);
 						change = true;
 						shouldUnaccept = true;
 					}

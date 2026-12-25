@@ -65,6 +65,10 @@ Bool RoomFitMode( GameInfo *game );
 /// one who lacks the room's map gets it from the host as the match starts
 Bool RoomMapTravels( const GameInfo *game );
 
+/** The army was picked in a room that had that many seats to play in: one who watches now leaves his to somebody else,
+	* and one who plays again takes an empty one.  The host's alone, and no mode's, which seats its room itself. */
+void RoomKeepSeats( GameInfo *game, Int seats );
+
 /// a new room on its map: a seat open for each of its starts, under the mode's rules
 void RoomSettle( GameInfo *game );
 

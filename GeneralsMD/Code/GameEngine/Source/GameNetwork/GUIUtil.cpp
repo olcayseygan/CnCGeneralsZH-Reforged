@@ -6926,11 +6926,17 @@ void LobbyFillSeats(GameInfo *game, Int pick)
 	}
 }
 
+/// a seat whose player only watches: it takes no start and no place in a team
+static Bool isWatching(const GameSlot *slot)
+{
+	return slot->isHuman() && slot->getPlayerTemplate() == PLAYERTEMPLATE_OBSERVER;
+}
+
 Int RoomSeatCount(const GameInfo *game)
 {
 	Int seats = 0;
 	for (Int seat = 0; seat < MAX_SLOTS; ++seat)
-		seats += game->getConstSlot(seat)->getState() != SLOT_CLOSED ? 1 : 0;
+		seats += game->getConstSlot(seat)->getState() != SLOT_CLOSED && !isWatching(game->getConstSlot(seat)) ? 1 : 0;
 	return seats;
 }
 
@@ -6938,7 +6944,7 @@ Int RoomHumanCount(const GameInfo *game)
 {
 	Int humans = 0;
 	for (Int seat = 0; seat < MAX_SLOTS; ++seat)
-		humans += game->getConstSlot(seat)->isHuman() ? 1 : 0;
+		humans += game->getConstSlot(seat)->isHuman() && !isWatching(game->getConstSlot(seat)) ? 1 : 0;
 	return humans;
 }
 
@@ -6959,7 +6965,7 @@ Bool LobbyApplyPreset(GameInfo *game, const LobbyPreset &preset)
 	for (Int seat = 0; seat < MAX_SLOTS; ++seat)
 	{
 		GameSlot *slot = game->getSlot(seat);
-		if (slot && slot->isHuman())
+		if (slot && slot->isHuman() && !isWatching(slot))
 			slot->setTeamNumber(placeTeam[place++]);
 	}
 	// then every other seat in seat order, a computer while places are left, closed after

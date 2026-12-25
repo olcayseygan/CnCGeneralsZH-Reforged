@@ -30354,6 +30354,50 @@ TEST(a_seat_moved_to_a_team_trades_with_its_open_seat)
 	TheWritableGlobalData = saved;
 }
 
+/// two play and one watches on a map for two: the one who watches takes no start and no place in a team
+TEST(a_room_seats_an_observer_beside_its_players)
+{
+	enum { HOST, WATCHER, THIRD, SEATS = 2, FIRST_ARMY = 3 };
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	LabelsAsText labels;
+	GameTextInterface *const before = TheGameText;
+	TheGameText = &labels;
+	SkirmishGameInfo game;
+	game.init();
+	game.clearSlotList();
+	game.getSlot( HOST )->setState( SLOT_PLAYER, UnicodeString( u"Host" ) );
+	game.getSlot( WATCHER )->setState( SLOT_PLAYER, UnicodeString( u"Watcher" ) );
+
+	game.getSlot( WATCHER )->setPlayerTemplate( PLAYERTEMPLATE_OBSERVER );
+	CHECK_EQ( RoomSeatCount( &game ), 1 );
+	CHECK_EQ( RoomHumanCount( &game ), 1 );
+	RoomKeepSeats( &game, SEATS );
+	CHECK_EQ( RoomSeatCount( &game ), (Int)SEATS );
+	CHECK( game.getConstSlot( THIRD )->isOpen() );
+
+	game.getSlot( THIRD )->setState( SLOT_PLAYER, UnicodeString( u"Third" ) );
+	CHECK_EQ( RoomHumanCount( &game ), (Int)SEATS );
+	const LobbyPreset duel = RoomShapes( SEATS )[ 0 ];
+	CHECK( LobbyApplyPreset( &game, duel ) );
+	CHECK_EQ( game.getConstSlot( WATCHER )->getTeamNumber(), -1 );
+	CHECK_NE( game.getConstSlot( HOST )->getTeamNumber(), game.getConstSlot( THIRD )->getTeamNumber() );
+
+	// playing again he takes the empty seat, and never a computer's
+	game.getSlot( THIRD )->setState( SLOT_OPEN );
+	game.getSlot( WATCHER )->setPlayerTemplate( FIRST_ARMY );
+	RoomKeepSeats( &game, SEATS );
+	CHECK_EQ( RoomSeatCount( &game ), (Int)SEATS );
+	CHECK_EQ( game.getConstSlot( THIRD )->getState(), SLOT_CLOSED );
+	game.getSlot( THIRD )->setState( SLOT_BRUTAL_AI );
+	RoomKeepSeats( &game, SEATS );
+	CHECK( game.getConstSlot( THIRD )->isAI() );
+
+	TheGameText = before;
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
+}
+
 /// a room of any size: what is in it stays as it is, and only what has to go goes, the empty seats first
 TEST(a_room_grows_and_shrinks_seat_by_seat)
 {

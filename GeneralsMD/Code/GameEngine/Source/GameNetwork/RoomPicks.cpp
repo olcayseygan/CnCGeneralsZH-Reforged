@@ -106,10 +106,21 @@ Bool RoomPickTeam( GameInfo *game, Int seat, Int team )
 	return TRUE;
 }
 
+void RoomKeepSeats( GameInfo *game, Int seats )
+{
+	if (RoomModeOf( game ) != HOST_MODE_CLASSIC)
+		return;
+	Bool isOneOpen = FALSE;
+	for (Int seat = 0; seat < MAX_SLOTS; ++seat)
+		isOneOpen = isOneOpen || game->getConstSlot( seat )->isOpen();
+	if (RoomSeatCount( game ) < seats || isOneOpen)		// no computer goes for it
+		RoomSetSeats( game, seats, SLOT_OPEN );
+}
+
 Bool RoomPickArmy( GameInfo *game, Int seat, Int playerTemplate )
 {
 	GameSlot *slot = game->getSlot( seat );
-	const Int before = slot->getPlayerTemplate();
+	const Int before = slot->getPlayerTemplate(), seats = RoomSeatCount( game );
 	if (playerTemplate == before)
 		return FALSE;
 	slot->setPlayerTemplate( playerTemplate );
@@ -124,6 +135,8 @@ Bool RoomPickArmy( GameInfo *game, Int seat, Int playerTemplate )
 		RoomPickColor( game, seat, -1 );
 		RoomPickTeam( game, seat, -1 );
 		slot->setStartPos( -1 );
+		if (game->amIHost())
+			RoomKeepSeats( game, seats );
 	}
 	if (game->amIHost())
 		CaptainSyncTeam( game, seat );

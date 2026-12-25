@@ -1264,10 +1264,12 @@ static void onlineLoginScreen( void )
 	{
 		UIStyle::setMenuComboBox( comboBoxEmail );
 		menuEntry( GadgetComboBoxGetEditBox( comboBoxEmail ) );
+		GadgetComboBoxSetMaxChars( comboBoxEmail, ONLINE_EMAIL_BYTES );
 	}
 	if (textEntryPassword)
 	{
 		menuEntry( textEntryPassword );
+		( (EntryData *)textEntryPassword->winGetUserData() )->maxTextLen = ONLINE_PASSWORD_BYTES;
 		s_passwordDraw = textEntryPassword->winGetDrawFunc();
 		textEntryPassword->winSetDrawFunc( drawPasswordEntry );
 	}
@@ -1905,9 +1907,9 @@ WindowMsgHandledType WOLLoginMenuSystem( GameWindow *window, UnsignedInt msg,
 							loginAttemptTime = Clock_Milliseconds();
 							BuddyRequest req;
 							req.buddyRequestType = BuddyRequest::BUDDYREQUEST_LOGINNEW;
-							strcpy(req.arg.login.nick, login.str());
-							strcpy(req.arg.login.email, email.str());
-							strcpy(req.arg.login.password, password.str());
+							strlcpy(req.arg.login.nick, login.str(), sizeof( req.arg.login.nick ));
+							strlcpy(req.arg.login.email, email.str(), sizeof( req.arg.login.email ));
+							strlcpy(req.arg.login.password, password.str(), sizeof( req.arg.login.password ));
 							req.arg.login.hasFirewall = TRUE;
 							
 							TheGameSpyInfo->setLocalBaseName( login );
@@ -2019,9 +2021,10 @@ WindowMsgHandledType WOLLoginMenuSystem( GameWindow *window, UnsignedInt msg,
 							{
 								BuddyRequest req;
 								req.buddyRequestType = BuddyRequest::BUDDYREQUEST_LOGIN;
-								strcpy(req.arg.login.nick, login.str());
-								strcpy(req.arg.login.email, email.str());
-								strcpy(req.arg.login.password, password.str());
+								// the sign-in name can be the address, longer than a nick; the service reads the email field
+								strlcpy(req.arg.login.nick, login.str(), sizeof( req.arg.login.nick ));
+								strlcpy(req.arg.login.email, email.str(), sizeof( req.arg.login.email ));
+								strlcpy(req.arg.login.password, password.str(), sizeof( req.arg.login.password ));
 								req.arg.login.hasFirewall = true;
 								TheGameSpyBuddyMessageQueue->addRequest( req );
 							}

@@ -69,8 +69,8 @@ public:
 		struct
 		{
 			char nick[ONLINE_NICK_BYTES];
-			char email[GP_EMAIL_LEN];
-			char password[GP_PASSWORD_LEN];
+			char email[ONLINE_EMAIL_BYTES];
+			char password[ONLINE_PASSWORD_BYTES];
 			Bool hasFirewall;
 		} login;
 

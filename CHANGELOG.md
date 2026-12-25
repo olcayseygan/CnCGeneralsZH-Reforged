@@ -296,6 +296,8 @@ Generals Challenge saves remember your general by name. They used to remember a 
 
 The Director could lose its camera while following a skirmish between computers, and twelve seconds later the game closed. It starts again from a sound position. And a PC with no network at all can open the LAN page.
 
+Finishing or restarting a mission could close the game on Linux builds made with the compiler's memory checks on. The game cleared its list of units and then crossed the old mission's units off the new one, past its end. Frederik Schwan found it and sent the fix.
+
 Not every crash is found. When the game does close on you now, more of those endings leave a report behind, including a few kinds that left nothing to read before.
 
 ## Seven crashes from 5.1.0, found in the reports you sent

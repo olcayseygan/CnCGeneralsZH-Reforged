@@ -36078,6 +36078,24 @@ TEST(script_countdown_timer_equality_covers_every_crossing_at_every_speed)
     }
 }
 
+/* A reset shrinks both lookup tables before it destroys the old mission's objects, so an ID may lie
+	 past the end of the table it is taken out of. These worlds never sized their tables, which puts
+	 every ID past the end. The object and the drawable are zeroed storage: the removal reads only the ID. */
+TEST(lookup_tables_ignore_an_id_past_their_end)
+{
+	CountdownTestContext context;
+	alignas(Object) static unsigned char objectStorage[ sizeof( Object ) ] = {};
+	Object *object = reinterpret_cast<Object *>( objectStorage );
+	context.world->removeObjectFromLookupTable( object );
+	CHECK( context.world->findObjectByID( object->getID() ) == NULL );
+
+	GameClient *client = getTestGameClient();
+	alignas(Drawable) static unsigned char drawableStorage[ sizeof( Drawable ) ] = {};
+	Drawable *drawable = reinterpret_cast<Drawable *>( drawableStorage );
+	client->removeDrawableFromLookupTable( drawable );
+	CHECK( client->findDrawableByID( drawable->getID() ) == NULL );
+}
+
 TEST(script_countdown_timer_snapshot_preserves_phase_and_loads_older_saves)
 {
 	CHECK(bootOnce());

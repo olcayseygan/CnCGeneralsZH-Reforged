@@ -18160,7 +18160,7 @@ TEST(the_generator_still_turns_a_seed_into_the_bytes_it_used_to)
 		{ 6, 4, "aod", 0x1B9C1B2F },	// an Art of Defense map, its bridges over the lanes
 		{ 1, 2, "koth", 0xEE0B77FD },	// King of the Hill: the hill, its ways up and their flags
 		{ 3, 8, "koth", 0x7638D853 },
-		{ 3, 6, "fort2v4", 0xE661E681 },		// the walled team map
+		{ 3, 6, "fort2v4", 0x2336E6C7 },		// the walled team map
 	};
 	for( Int i = 0; i < (Int)( sizeof( theLaneFingerprints ) / sizeof( theLaneFingerprints[0] ) ); i++ )
 	{
@@ -18649,7 +18649,9 @@ TEST(a_walled_map_shuts_the_small_team_in_behind_one_gate)
 	CHECK( bootOnce() );
 	const Real WALL_X = 124.0f, FORT_OIL_X = 45.0f;
 	const Int GATE_REACH = 14, PLAYERS_MOST = 8, FORT_DERRICKS = 8;
-	static const Int theSeeds[] = { 1, 5, 42 };
+	const Int GATE_LEAST = 16, GATE_MOST = 24;		// cells walked abreast at the pass's narrowest place
+	const Int GROUND_MOST = 96, RIDGE_FROM = 90, RIDGE_TO = 214;	// height bytes no ground a unit reaches passes, and the ridge's cells
+	static const Int theSeeds[] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 42, 77, 101, 1234, 5000, 31337, 65535, 900001 };
 	GlobalData *saved = TheWritableGlobalData;
 	TheWritableGlobalData = NEW GlobalData;
 	Int layouts = 0;
@@ -18764,7 +18766,25 @@ TEST(a_walled_map_shuts_the_small_team_in_behind_one_gate)
 					cutOff += RMGSeenHasObjectAt( seen, at ) ? 0 : 1;
 				CHECK_EQ( cutOff, 0 );
 
-				const Int middleRow = b + high / 2;
+				// nobody gets up on the ridge from either side, border included, and the pass is as wide as it should be
+				const Int middleRow = b + high / 2, neck = b + (Int)WALL_X;
+				Int climbed = 0, abreast = 0;
+				for( Int cy = 0; cy + 1 < theRMGParse.m_height; cy++ )
+					for( Int cx = b + RIDGE_FROM; cx < b + RIDGE_TO; cx++ )
+					{
+						// all four corners: a cell at the very foot has one on the face
+						const Int i = cy * W + cx;
+						const Int lowest = std::min( std::min( (Int)theRMGParse.m_heights[i], (Int)theRMGParse.m_heights[i + 1] ),
+							std::min( (Int)theRMGParse.m_heights[i + W], (Int)theRMGParse.m_heights[i + W + 1] ) );
+						climbed += seen[i] && lowest > GROUND_MOST ? 1 : 0;
+					}
+				for( Int row = middleRow - GATE_REACH; row <= middleRow + GATE_REACH; row++ )
+					abreast += seen[row * W + neck] ? 1 : 0;
+				if( climbed != 0 || abreast < GATE_LEAST || abreast > GATE_MOST )
+					printf( "  %s seed %d: %d cells of the ridge can be walked up to, the pass is %d wide\n", style.str(), seed, climbed, abreast );
+				CHECK_EQ( climbed, 0 );
+				CHECK( abreast >= GATE_LEAST && abreast <= GATE_MOST );
+
 				for( Int row = middleRow - GATE_REACH; row <= middleRow + GATE_REACH; row++ )
 					theRMGParse.m_heights[row * W + b + (Int)WALL_X] = 255;
 				RMGFloodFillWalkable( x, y, seen );

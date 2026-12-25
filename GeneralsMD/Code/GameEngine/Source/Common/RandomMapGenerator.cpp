@@ -1443,6 +1443,13 @@ struct RMGPoint
 	Real m_cellY;
 };
 
+/// Ground the walled map's ridge keeps off: a start or a structure, and the cells round it.
+struct RMGFortClear
+{
+	RMGPoint m_at;
+	Real m_radius;
+};
+
 struct RMGObject
 {
 	AsciiString m_templateName;
@@ -1878,6 +1885,7 @@ private:
 	void openKothHill( void );
 	void buildSymmetric( void );
 	void buildFort( void );
+	void planFortRidge( Real middleY, const std::vector<RMGFortClear>& clear, std::vector<Real>& depth, std::vector<Real>& lift ) const;
 	void measureNearest( const RMGPoint& at, Real reach, Int index, std::vector<Real>& nearest, std::vector<Int> *owner ) const;
 	void placeBowlStarts( void );
 	Real bowlRimAt( Real unitX, Real unitY ) const;
@@ -17446,7 +17454,7 @@ void RMGLayout::buildSymmetric( void )
 //-----------------------------------------------------------------------------
 
 /* The smaller team's bases stand in a column along one end of a map longer than it is high, eight derricks
-	behind each, shut in by one rock wall from edge to edge with one gate in the middle of it. Everybody else
+	behind each, shut in by a mountain ridge from edge to edge with one pass in the middle of it. Everybody else
 	stands in one or two columns at the other end, and the docks nobody owns lie between. Every distance is
 	cells, x from the edge the fort lies against. */
 #define RMG_FORT_HEIGHT_LEAST	220
@@ -17458,12 +17466,36 @@ void RMGLayout::buildSymmetric( void )
 #define RMG_FORT_COLUMN			64		///< and what the second adds, its distance behind the first
 #define RMG_FORT_INSIDE_X		66.0f	///< the fort's starts
 #define RMG_FORT_OUTSIDE_X		314.0f	///< the first column outside
-#define RMG_FORT_WALL_X			124.0f
-#define RMG_FORT_WALL_HALF		6.5f	///< the wall's top, give or take one, before its face
-#define RMG_FORT_WALL_WANDER	7.0f	///< cells its line strays either way
-#define RMG_FORT_WALL_STRAIGHT	26.0f	///< from the gate until it strays all of that
+#define RMG_FORT_WALL_X			124.0f	///< the ridge's line where the pass goes through it, the pass's narrowest place
+#define RMG_FORT_WALL_REACH		90.0f	///< cells from there past which no rock or rubble lies
+#define RMG_FORT_WALL_SHIFT		16.0f	///< cells its line stands further out than that on the mean, away from the pass
+#define RMG_FORT_WALL_SWING		22.0f	///< and swings either way in long bends
+#define RMG_FORT_WALL_BEND		5.0f	///< and in shorter ones
+#define RMG_FORT_WALL_STRAIGHT	50.0f	///< cells from the pass until it does all of that
+#define RMG_FORT_WALL_IN		9.0f	///< its foot from its line on the fort's side
+#define RMG_FORT_WALL_OUT		11.0f	///< and on the other
+#define RMG_FORT_WALL_THICKER	7.0f	///< how much either comes and goes
+#define RMG_FORT_WALL_SPUR_IN	7.0f	///< cells a spur runs out past the foot on the fort's side at the most
+#define RMG_FORT_WALL_SPUR_OUT	17.0f	///< and on the other
+#define RMG_FORT_WALL_SPUR_WIDE	10.0f	///< cells from the pass before one may
+#define RMG_FORT_WALL_ROUGH		4.0f	///< cells the foot frays in and out
+#define RMG_FORT_WALL_CORE		7.0f	///< cells either side of the line that are rock whatever the noises say
+#define RMG_FORT_TIP			3.5f	///< cells, the radius no spur or shoulder is sharper than: over the face's, under the core's
+#define RMG_FORT_FACE			3.0f	///< cells the sheer foot takes, all the way round
+#define RMG_FORT_FACE_RISE		22.0f	///< bytes a cell it climbs: past RMG_CLIFF_BYTES on every bearing
+#define RMG_FORT_CREST_LEAST	8.0f	///< bytes the crest stands over the top of that in a saddle
+#define RMG_FORT_CREST_MOST		96.0f	///< and at a peak
+#define RMG_FORT_CRAGS			36.0f	///< bytes the rock goes up and down over the face
+#define RMG_FORT_BARE_SPAN		5.0f	///< world units a cell's corners span from which it is drawn as rock
+#define RMG_FORT_RUBBLE			7.0f	///< bytes the rubble stands at the foot
+#define RMG_FORT_RUBBLE_LEAST	4.0f	///< cells it runs out over the ground at the least
+#define RMG_FORT_RUBBLE_MOST	10.0f
+#define RMG_FORT_CLEAR			4.0f	///< cells of ground between a structure's blend and the rock
 #define RMG_FORT_GATE_HALF		10.0f
-#define RMG_FORT_GATE_CLEAR		34.0f	///< either side of the wall's line, ground in front of the gate with nothing on it
+#define RMG_FORT_GATE_FLARE		9.0f	///< cells each side of the pass gives way towards its mouths
+#define RMG_FORT_GATE_SHOULDER	7.0f	///< and unevenly on top of that
+#define RMG_FORT_GATE_BEND		7.0f	///< cells the way swings to a side past the narrowest place
+#define RMG_FORT_GATE_CLEAR		34.0f	///< either side of the narrowest place, ground on the way through with nothing on it
 #define RMG_FORT_BUNKER_X		104.0f
 #define RMG_FORT_BUNKER_OFF		17.0f	///< either side of the gate's middle
 #define RMG_FORT_BUNKER_PAD		3.0f
@@ -17490,6 +17522,122 @@ static RMGFortShape rmgFortShape( const RMGFortSeats& seats )
 	shape.m_height = std::max( RMG_FORT_HEIGHT_LEAST, RMG_FORT_ROW * ( rows - 1 ) + RMG_FORT_ENDS );
 	shape.m_width = RMG_FORT_WIDTH + ( columns - 1 ) * RMG_FORT_COLUMN;
 	return shape;
+}
+
+/** The rock that shuts the fort in, a mountain ridge from edge to edge and on over the border. depth is how
+	many cells a vertex lies inside its foot, negative outside it; lift is what the rock and the rubble at its
+	foot add to the ground. The foot is a face too steep to walk all the way round, its spurs and the pass's
+	shoulders included, so nothing climbs it anywhere; what stands over that face is free to be a slope. */
+void RMGLayout::planFortRidge( Real middleY, const std::vector<RMGFortClear>& clear, std::vector<Real>& depth, std::vector<Real>& lift ) const
+{
+	const Int cells = m_width * m_height;
+	depth.assign( cells, -1.0e9f );
+	lift.assign( cells, 0.0f );
+	const Int x0 = std::max( 0, (Int)( RMG_FORT_WALL_X - RMG_FORT_WALL_REACH ) + RMG_BORDER_CELLS );
+	const Int x1 = std::min( m_width - 1, (Int)( RMG_FORT_WALL_X + RMG_FORT_WALL_REACH ) + RMG_BORDER_CELLS );
+	// a noise as a share of its most, either way
+	auto swing = [&]( Real x, Real y, Int octaves ) -> Real
+	{
+		return std::max( -1.0f, std::min( 1.0f, 2.0f * fractalNoise( m_perm, x, y, octaves ) ) );
+	};
+	// a comb of narrow tongues, 0 between them and 1 down the middle of one
+	auto spur = [&]( Real along, Real salt ) -> Real
+	{
+		return fadeCurve( 1.0f - std::min( 1.0f, 2.6f * fabsf( fractalNoise( m_perm, along, salt, 1 ) ) ) );
+	};
+	for( Int y = 0; y < m_height; y++ )
+	{
+		for( Int x = x0; x <= x1; x++ )
+		{
+			const Real cellX = (Real)( x - RMG_BORDER_CELLS ), cellY = (Real)( y - RMG_BORDER_CELLS );
+			const Real gate = fabsf( cellY - middleY );
+			const Real away = fadeCurve( rmgUnit( ( gate - RMG_FORT_GATE_HALF ) / RMG_FORT_WALL_STRAIGHT ) );
+			const Real line = RMG_FORT_WALL_X + away * ( RMG_FORT_WALL_SHIFT + RMG_FORT_WALL_SWING * swing( cellY * 0.013f + 17.3f, 5.9f, 1 )
+				+ RMG_FORT_WALL_BEND * swing( cellY * 0.04f + 3.7f, 61.3f, 2 ) );
+			const Real across = cellX - line;
+
+			// the two feet, each with its own width and spurs; a spur leans as it runs out
+			const Real spurs = fadeCurve( rmgUnit( ( gate - RMG_FORT_GATE_HALF - RMG_FORT_WALL_SPUR_WIDE ) / RMG_FORT_WALL_SPUR_WIDE ) );
+			const Real leaning = cellY + across * 0.6f * swing( cellY * 0.012f + 81.1f, 23.9f, 1 );
+			const Real fortSide = RMG_FORT_WALL_IN + RMG_FORT_WALL_THICKER * swing( cellY * 0.027f + 41.7f, 11.3f, 2 )
+				+ RMG_FORT_WALL_SPUR_IN * spurs * spur( leaning * 0.034f + 9.1f, 37.7f );
+			const Real farSide = RMG_FORT_WALL_OUT + RMG_FORT_WALL_THICKER * swing( cellY * 0.023f + 67.9f, 29.7f, 2 )
+				+ RMG_FORT_WALL_SPUR_OUT * spurs * spur( leaning * 0.029f + 55.3f, 73.1f );
+			Real inside = std::min( fortSide + across, farSide - across )
+				+ RMG_FORT_WALL_ROUGH * swing( cellX * 0.075f + 13.3f, cellY * 0.075f + 47.9f, 3 );
+			inside = std::max( inside, RMG_FORT_WALL_CORE - fabsf( across ) );
+
+			// the pass: narrowest on the line, each shoulder giving way on its own towards the mouths
+			const Real fromNeck = fabsf( cellX - RMG_FORT_WALL_X );
+			const Real past = fadeCurve( rmgUnit( fromNeck / 14.0f ) );
+			const Real way = cellY - middleY - RMG_FORT_GATE_BEND * past * swing( cellX * 0.03f + 7.7f, 91.3f, 1 );
+			const Real flare = rmgUnit( fromNeck / RMG_FORT_GATE_CLEAR );
+			const Real shoulder = 0.5f + 0.5f * swing( cellX * 0.09f + 27.1f, way > 0.0f ? 15.7f : 88.9f, 2 );
+			inside = std::min( inside, fabsf( way ) - RMG_FORT_GATE_HALF - RMG_FORT_GATE_FLARE * flare - RMG_FORT_GATE_SHOULDER * past * shoulder );
+
+			for( const RMGFortClear& keep : clear )
+			{
+				const Real dx = cellX - keep.m_at.m_cellX, dy = cellY - keep.m_at.m_cellY;
+				inside = std::min( inside, sqrtf( dx * dx + dy * dy ) - keep.m_radius );
+			}
+			depth[cellIndex( x, y )] = inside;
+		}
+	}
+
+	/* Depth in cells of real distance: first to the outline the noises drew, then out again from the ground that
+		lies RMG_FORT_TIP inside it. That rounds every tip to that radius, since a sharp one is a ramp up its own
+		edge however steep its sides are, and drops whatever is thinner. */
+	auto distanceTo = [&]( const std::vector<Real>& field, Real level, Real reach ) -> std::vector<Real>
+	{
+		std::vector<Real> nearest( cells, reach );
+		auto crossing = [&]( Int x, Int y, Int nextX, Int nextY )
+		{
+			const Real here = field[cellIndex( x, y )] - level, next = field[cellIndex( nextX, nextY )] - level;
+			if( ( here > 0.0f ) == ( next > 0.0f ) )
+				return;
+			const Real share = here / ( here - next );
+			const RMGPoint at = { (Real)( x - RMG_BORDER_CELLS ) + share * (Real)( nextX - x ), (Real)( y - RMG_BORDER_CELLS ) + share * (Real)( nextY - y ) };
+			measureNearest( at, reach, 0, nearest, NULL );
+		};
+		for( Int y = 0; y < m_height; y++ )
+			for( Int x = x0; x < x1; x++ )
+			{
+				crossing( x, y, x + 1, y );
+				if( y + 1 < m_height )
+					crossing( x, y, x, y + 1 );
+			}
+		return nearest;
+	};
+	const std::vector<Real> fromOutline = distanceTo( depth, 0.0f, RMG_FORT_TIP + 2.0f );
+	for( Int i = 0; i < cells; i++ )
+		depth[i] = depth[i] > 0.0f ? fromOutline[i] : -fromOutline[i];
+	const std::vector<Real> fromHeart = distanceTo( depth, RMG_FORT_TIP, RMG_FORT_TIP + 2.0f * RMG_FORT_RUBBLE_MOST );
+	for( Int i = 0; i < cells; i++ )
+		depth[i] = RMG_FORT_TIP + ( depth[i] > RMG_FORT_TIP ? fromHeart[i] : -fromHeart[i] );
+
+	for( Int y = 0; y < m_height; y++ )
+	{
+		for( Int x = x0; x <= x1; x++ )
+		{
+			const Int i = cellIndex( x, y );
+			const Real fromFoot = depth[i];
+			const Real cellX = (Real)( x - RMG_BORDER_CELLS ), cellY = (Real)( y - RMG_BORDER_CELLS );
+			if( fromFoot <= 0.0f )
+			{
+				const Real runs = lerpReal( RMG_FORT_RUBBLE_LEAST, RMG_FORT_RUBBLE_MOST, 0.5f + 0.5f * swing( cellX * 0.05f + 33.1f, cellY * 0.05f + 71.9f, 2 ) );
+				const Real rubble = rmgUnit( 1.0f + fromFoot / runs );
+				lift[i] = RMG_FORT_RUBBLE * rubble * rubble;
+				continue;
+			}
+			// peaks and saddles along the crest, the slope up to it steep here and a shoulder there
+			const Real peak = rmgUnit( 0.45f + 0.75f * swing( cellX * 0.008f + 21.9f, cellY * 0.024f + 43.7f, 2 ) );
+			const Real slope = lerpReal( 5.0f, 14.0f, 0.5f + 0.5f * swing( cellX * 0.04f + 63.7f, cellY * 0.04f + 9.3f, 2 ) );
+			const Real over = rmgUnit( ( fromFoot - RMG_FORT_FACE ) / slope );
+			const Real crags = RMG_FORT_CRAGS * rmgUnit( ( fromFoot - RMG_FORT_FACE ) / 3.0f ) * swing( cellX * 0.13f + 3.3f, cellY * 0.13f + 1.9f, 3 );
+			lift[i] = RMG_FORT_RUBBLE + RMG_FORT_FACE_RISE * std::min( fromFoot, RMG_FORT_FACE )
+				+ std::max( 0.0f, lerpReal( RMG_FORT_CREST_LEAST, RMG_FORT_CREST_MOST, peak ) * over * ( 2.0f - over ) + crags );
+		}
+	}
 }
 
 void RMGLayout::buildFort( void )
@@ -17595,18 +17743,13 @@ void RMGLayout::buildFort( void )
 		sites.push_back( bunker );
 	}
 
-	auto fromGate = [&]( Real cellY ) -> Real { return fabsf( cellY - middleY ); };
-	// the wall's rock over the ground at a point: its line strays more the further it is from the gate
-	auto wallAt = [&]( Real cellX, Real cellY ) -> Real
-	{
-		const Real gate = fromGate( cellY );
-		const Real stray = std::max( -1.0f, std::min( 1.0f, 2.0f * fractalNoise( m_perm, cellY * 0.026f + 17.3f, 5.9f, 2 ) ) );
-		const Real line = RMG_FORT_WALL_X + RMG_FORT_WALL_WANDER * stray * fadeCurve( rmgUnit( ( gate - RMG_FORT_GATE_HALF ) / RMG_FORT_WALL_STRAIGHT ) );
-		const Real half = RMG_FORT_WALL_HALF + 2.0f * fractalNoise( m_perm, cellX * 0.09f + 41.7f, cellY * 0.09f + 23.1f, 2 );
-		const Real across = rmgUnit( ( half + RMG_SYM_RIDGE_FACE - fabsf( cellX - line ) ) / RMG_SYM_RIDGE_FACE );
-		const Real along = rmgUnit( ( gate - RMG_FORT_GATE_HALF ) / RMG_SYM_RIDGE_FACE );
-		return ( RMG_SYM_RIDGE + 10.0f * fractalNoise( m_perm, cellX * 0.05f + 3.3f, cellY * 0.05f + 1.9f, 2 ) ) * across * along;
-	};
+	std::vector<RMGFortClear> clear;
+	for( const RMGPoint& start : m_starts )
+		clear.push_back( RMGFortClear{ start, RMG_SYM_BASE_BLEND + RMG_FORT_CLEAR } );
+	for( const FortSite& site : sites )
+		clear.push_back( RMGFortClear{ site.m_at, site.m_blend + RMG_FORT_CLEAR } );
+	std::vector<Real> ridgeDepth, ridgeLift;
+	planFortRidge( middleY, clear, ridgeDepth, ridgeLift );
 	const Real baseLevel = RMG_SYM_GROUND + RMG_SYM_BASE_RAISE;
 	// the ground before the pads, nearestStart cells from the nearest start
 	auto groundAt = [&]( Real cellX, Real cellY, Real nearestStart ) -> Real
@@ -17617,7 +17760,7 @@ void RMGLayout::buildFort( void )
 			h = baseLevel + ( h - baseLevel ) * fadeCurve( rmgUnit( ( nearestStart - RMG_SYM_BASE_FLAT ) / ( RMG_SYM_BASE_BLEND - RMG_SYM_BASE_FLAT ) ) );
 		const Real toEdge = std::min( std::min( cellX, (Real)shape.m_width - cellX ), std::min( cellY, (Real)shape.m_height - cellY ) );
 		h += RMG_SYM_OUTER_HILLS * fadeCurve( rmgUnit( ( RMG_FORT_HILLS - toEdge ) / RMG_FORT_HILLS ) );
-		return h + wallAt( cellX, cellY );
+		return h;
 	};
 
 	// cells a vertex lies from the nearest start, and from the nearest pad and which
@@ -17639,7 +17782,7 @@ void RMGLayout::buildFort( void )
 		for( Int x = 0; x < m_width; x++ )
 		{
 			const Int i = cellIndex( x, y );
-			Real h = groundAt( (Real)( x - RMG_BORDER_CELLS ), (Real)( y - RMG_BORDER_CELLS ), nearStart[i] );
+			Real h = groundAt( (Real)( x - RMG_BORDER_CELLS ), (Real)( y - RMG_BORDER_CELLS ), nearStart[i] ) + ridgeLift[i];
 			const Int pad = padOf[i];
 			if( pad >= 0 && nearPad[i] < sites[pad].m_blend )
 				h = padLevel[pad] + ( h - padLevel[pad] ) * fadeCurve( rmgUnit( ( nearPad[i] - sites[pad].m_pad ) / ( sites[pad].m_blend - sites[pad].m_pad ) ) );
@@ -17672,7 +17815,7 @@ void RMGLayout::buildFort( void )
 	auto inGateway = [&]( Real cellX, Real cellY, Real spare ) -> Bool
 	{
 		const Real out = rmgUnit( 2.0f * fabsf( cellX - RMG_FORT_WALL_X ) / RMG_FORT_GATE_CLEAR - 1.0f );
-		return fromGate( cellY ) < ( RMG_FORT_GATE_HALF + spare ) * ( 1.0f - out );
+		return fabsf( cellY - middleY ) < ( RMG_FORT_GATE_HALF + spare ) * ( 1.0f - out );
 	};
 	buildPassability();
 	m_terrain.assign( cells, (UnsignedByte)RMG_TERRAIN_GRASS );
@@ -17684,8 +17827,12 @@ void RMGLayout::buildFort( void )
 			const Real cellX = (Real)( x - RMG_BORDER_CELLS ) + 0.5f, cellY = (Real)( y - RMG_BORDER_CELLS ) + 0.5f;
 			const Real wander = fractalNoise( m_perm, cellX * 0.09f + 5.3f, cellY * 0.09f + 61.7f, 2 );
 			UnsignedByte terrainClass = RMG_TERRAIN_GRASS;
-			if( cellSpanWorld( x, y ) > RMG_CLIFF_WORLD_SPAN || wallAt( cellX, cellY ) > 6.0f )
+			if( cellSpanWorld( x, y ) > RMG_FORT_BARE_SPAN )
 				terrainClass = RMG_TERRAIN_ROCK;
+			else if( ridgeDepth[i] > 0.0f )		// the gentler ground up on the ridge: grown over here, bare there
+				terrainClass = wander > 0.05f ? RMG_TERRAIN_GRASS : wander > -0.1f ? RMG_TERRAIN_DIRT : RMG_TERRAIN_ROCK;
+			else if( ridgeDepth[i] > -1.0f - 18.0f * wander )
+				terrainClass = RMG_TERRAIN_DIRT;	// rubble at its foot, in fans with grass up to the rock between them
 			else if( nearStart[i] < RMG_SYM_BASE_FLAT + 2.0f + 3.0f * wander )
 				terrainClass = fractalNoise( m_perm, cellX * 0.06f + 3.1f, cellY * 0.06f + 9.4f, 2 ) > -0.2f ? RMG_TERRAIN_DIRT : RMG_TERRAIN_GRASS;
 			else if( inGateway( cellX, cellY, 6.0f * wander - 2.0f ) )
@@ -17711,9 +17858,11 @@ void RMGLayout::buildFort( void )
 			return PROP_NONE;
 		const Real roll = (Real)( hashCell( seed + 82011U, cellX, cellY ) % 1024U ) / 1024.0f;
 		const Real clump = fractalNoise( m_perm, (Real)cellX * 0.05f + 7.1f, (Real)cellY * 0.05f + 3.9f, 3 );
-		if( roll < ( clump > 0.3f ? 0.08f : 0.004f ) * m_biome->m_treeShare )
+		// woods and boulders gather along the ridge's foot
+		const Real foot = ridgeDepth[i] < 0.0f ? rmgUnit( 1.0f + ridgeDepth[i] / RMG_FORT_RUBBLE_MOST ) : 0.0f;
+		if( roll < ( clump > 0.3f ? 0.08f : 0.004f + ( clump > -0.1f ? 0.07f * foot : 0.0f ) ) * m_biome->m_treeShare )
 			return PROP_TREE;
-		return roll > 0.997f ? PROP_ROCK : PROP_NONE;
+		return roll > 0.997f - 0.05f * foot ? PROP_ROCK : PROP_NONE;
 	};
 	const Int left = RMG_BORDER_CELLS, right = RMG_BORDER_CELLS + shape.m_width, bottom = RMG_BORDER_CELLS, top = RMG_BORDER_CELLS + shape.m_height;
 	Int propsWanted = 0;

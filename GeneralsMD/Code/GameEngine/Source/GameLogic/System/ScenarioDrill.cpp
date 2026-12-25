@@ -5400,7 +5400,11 @@ static Bool cmdBuild( const Player *constPlayer, const AsciiString *tokens, Int 
 		const CommandButton *button = module ? cmdPowerButton( obj, power ) : NULL;
 		const UnsignedInt options = button ? button->getOptions() : 0;
 		const Bool wantsObject = BitTest( options, COMMAND_OPTION_NEED_OBJECT_TARGET ) != 0;
-		const Bool wantsPoint = !wantsObject && BitTest( options, NEED_TARGET_POS ) != 0;
+		// a Sneak Attack's button places a building instead of asking for a target, so its options name no point
+		const Bool placesBuilding = button && (button->getCommandType() == GUI_COMMAND_SPECIAL_POWER_CONSTRUCT
+			|| button->getCommandType() == GUI_COMMAND_SPECIAL_POWER_CONSTRUCT_FROM_SHORTCUT);
+		const Bool wantsPoint = !wantsObject && (placesBuilding || BitTest( options, NEED_TARGET_POS ) != 0);
+		Real placedAngle = INVALID_ANGLE;
 		Bool ready = FALSE;
 		UnsignedInt readyFrame = 0;
 		Real percent = 0.0f;
@@ -5481,10 +5485,27 @@ static Bool cmdBuild( const Player *constPlayer, const AsciiString *tokens, Int 
 				why->format( "%s cannot be used at (%.0f,%.0f)", tokens[ 2 ].str(), pos.x, pos.y );
 				return FALSE;
 			}
+			if (placesBuilding)
+			{
+				const ThingTemplate *placed = button->getThingTemplate();
+				if (placed == NULL)
+				{
+					why->format( "the button for %s names no building", tokens[ 2 ].str() );
+					return FALSE;
+				}
+				placedAngle = placed->getPlacementViewAngle();
+				const LegalBuildCode legal = TheBuildAssistant->isLocationLegalToBuild( &pos, placed, placedAngle, controlBuildFlags( player ), obj, NULL );
+				TheTerrainVisual->removeAllBibs();	// the check's red feedback, client only
+				if (legal != LBC_OK)
+				{
+					why->format( "illegal location (%.0f,%.0f): %s", pos.x, pos.y, controlLegalName( legal ) );
+					return FALSE;
+				}
+			}
 			GameMessage *msg = cmdAppend( out, GameMessage::MSG_DO_SPECIAL_POWER_AT_LOCATION, player );
 			msg->appendIntegerArgument( power->getID() );
 			msg->appendLocationArgument( pos );
-			msg->appendRealArgument( INVALID_ANGLE );
+			msg->appendRealArgument( placedAngle );
 			msg->appendObjectIDArgument( INVALID_ID );
 			msg->appendIntegerArgument( options );
 			msg->appendObjectIDArgument( obj->getID() );

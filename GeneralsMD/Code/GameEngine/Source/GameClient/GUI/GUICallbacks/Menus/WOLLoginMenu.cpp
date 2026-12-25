@@ -1269,7 +1269,9 @@ static void onlineLoginScreen( void )
 	if (textEntryPassword)
 	{
 		menuEntry( textEntryPassword );
-		( (EntryData *)textEntryPassword->winGetUserData() )->maxTextLen = ONLINE_PASSWORD_BYTES;
+		EntryData *password = (EntryData *)textEntryPassword->winGetUserData();
+		password->maxTextLen = ONLINE_PASSWORD_LETTERS;
+		password->aSCIIOnly = FALSE;		// the layout's, from GameSpy: a letter outside English was dropped without a word
 		s_passwordDraw = textEntryPassword->winGetDrawFunc();
 		textEntryPassword->winSetDrawFunc( drawPasswordEntry );
 	}
@@ -1996,7 +1998,7 @@ WindowMsgHandledType WOLLoginMenuSystem( GameWindow *window, UnsignedInt msg,
 
 						email.translate( GadgetComboBoxGetText(comboBoxEmail) );
 						login.translate( GadgetComboBoxGetText(comboBoxLoginName) );
-						password.translate( GadgetTextEntryGetText(textEntryPassword) );
+						password = WideCharAsUtf8( GadgetTextEntryGetText(textEntryPassword).str() ).str();
 						if (OnlineIsEnabled())
 							login = email;		// one field, the email or the nick: the server takes either
 

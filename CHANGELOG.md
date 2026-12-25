@@ -144,6 +144,8 @@ General Leang can be picked in a skirmish against the computer. In 6.0.1 he arri
 
 Armies of two different mods can hurt each other with everything they have. A Particle Cannon left Contra's buildings without a scratch, and Contra's acid tanks sprayed a Crusader for as long as they liked, because each game's armour ignores a few kinds of damage its own weapons never deal. A weapon from another game is now measured by what it does at home. Inside one mod, and in a match without mods, every number stays as it was.
 
+You can type in your own alphabet on Windows. A Russian word typed into the chat came out as accented Latin letters or question marks, and Turkish and Polish lost some of theirs, because Windows handed the game each letter in an old one-byte form. Every letter now arrives as you typed it, in the chat, in names and in the password box, which used to drop anything outside English without a word.
+
 A password longer than 19 characters works on the sign-in screen. The field stopped taking letters there without a word, so the same password that opened your account on zerohour.gg was refused in the game. It takes all 72 the site allows, long email addresses fit too, and Ctrl+V pastes into it and into every other text field.
 
 The original Generals campaigns had become harder than EA made them, the fourth USA mission to the point of being unwinnable, because our armour changes reached them. Armour piercing fire in those campaigns does what EA's did again.

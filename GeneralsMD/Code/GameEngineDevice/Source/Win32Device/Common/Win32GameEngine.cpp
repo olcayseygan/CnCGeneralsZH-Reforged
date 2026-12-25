@@ -147,11 +147,12 @@ void Win32GameEngine::serviceWindowsOS( void )
 	// see if we have any messages to process, a NULL window handle tells the
 	// OS to look at the main window associated with the calling thread, us!
 	//
-	while( PeekMessage( &msg, NULL, 0, 0, PM_NOREMOVE ) )
+	// the W calls, like the window's class: through the A ones a typed letter arrives as a code page's byte
+	while( PeekMessageW( &msg, NULL, 0, 0, PM_NOREMOVE ) )
 	{
 
 		// get the message
-		returnValue = GetMessage( &msg, NULL, 0, 0 );
+		returnValue = GetMessageW( &msg, NULL, 0, 0 );
 
 		// this is one possible way to check for quitting conditions as a message
 		// of WM_QUIT will cause GetMessage() to return 0
@@ -168,7 +169,7 @@ void Win32GameEngine::serviceWindowsOS( void )
 		TheMessageTime = msg.time;
 		// translate and dispatch the message
 		TranslateMessage( &msg );
-		DispatchMessage( &msg );
+		DispatchMessageW( &msg );
 		TheMessageTime = 0;
 			
 	}  // end while

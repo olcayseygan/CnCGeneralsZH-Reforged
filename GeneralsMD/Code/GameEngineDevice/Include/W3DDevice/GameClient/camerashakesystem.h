@@ -71,6 +71,8 @@ public:
 											float duration = 1.5f,
 											float power = 1.0f	);
 	void		Timestep(float dt);
+	/// the view calls it before the memory pools go: this object is a global and outlives them
+	void		Reset(void);
 	bool		IsCameraShaking(void);
 	void		Update_Camera_Shaker(Vector3 camera_position, Vector3 * shaker_angles);
 

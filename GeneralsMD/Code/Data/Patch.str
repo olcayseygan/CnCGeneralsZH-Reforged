@@ -10438,6 +10438,10 @@ GUI:RandomMapName
 "Random map"
 END
 
+GUI:RandomMapBuilding
+"Building the map"
+END
+
 GUI:RandomMapStyleOf
 "Style of %s"
 END

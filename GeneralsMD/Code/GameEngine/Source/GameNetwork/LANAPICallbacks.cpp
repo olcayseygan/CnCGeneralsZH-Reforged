@@ -413,8 +413,8 @@ void LANAPI::OnGameStart( void )
 		pref["PlayerTemplate"] = PlayerTemplatePreference(m_currentGame->getLANSlot( m_currentGame->getLocalSlotNum() )->getPlayerTemplate());
 		option.format("%d", m_currentGame->getLANSlot( m_currentGame->getLocalSlotNum() )->getColor());
 		pref["Color"] = option;
-		// a Direct Strike or Apocalypse room's map and its switched-off rules are not the host's next classic room
-		if (m_currentGame->amIHost() && !IsDirectStrikeMap(m_currentGame->getMap()) && !IsApocalypseMap(m_currentGame->getMap()) && !IsAodMap(m_currentGame->getMap())
+		// a mission's, a Direct Strike or an Apocalypse room's map and its switched-off rules are not the host's next classic room
+		if (m_currentGame->amIHost() && m_currentGame->getCoopKind() == GameInfo::COOP_KIND_NONE && !IsDirectStrikeMap(m_currentGame->getMap()) && !IsApocalypseMap(m_currentGame->getMap()) && !IsAodMap(m_currentGame->getMap())
 			&& !IsKothMap(m_currentGame->getMap()))
     {
     	pref["Map"] = AsciiStringToQuotedPrintable(m_currentGame->getMap());

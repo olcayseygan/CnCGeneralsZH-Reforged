@@ -24588,6 +24588,10 @@ GUI:RandomMapName
 "Rastgele harita"
 END
 
+GUI:RandomMapBuilding
+"Harita kuruluyor"
+END
+
 GUI:RandomMapStyleOf
 "%s tarzı"
 END

@@ -140,6 +140,10 @@ GLA's Light Feet takes 15% off vehicles and infantry on top of the faster legs. 
 
 ## Reported on Discord and GitHub
 
+A co-op mission plays by its own rules. The room quietly kept the ones from your last Classic room, so a General who lives off his Auroras could walk into a mission without them, with superweapons limited as well.
+
+A large random map no longer looks like a crash. Thirty-two seats on Colossal took 27 seconds to build, and all that time the window stood dead until Windows offered to close it. The same map takes 18 now, a box says it is being built, and the window keeps answering.
+
 General Leang can be picked in a skirmish against the computer. In 6.0.1 he arrived without a Command Center and lost before the first second was over; he now starts with his base and his Dozer like everyone else. He is yours alone: the computer cannot play him, and he stays out of online and LAN rooms.
 
 Armies of two different mods can hurt each other with everything they have. A Particle Cannon left Contra's buildings without a scratch, and Contra's acid tanks sprayed a Crusader for as long as they liked, because each game's armour ignores a few kinds of damage its own weapons never deal. A weapon from another game is now measured by what it does at home. Inside one mod, and in a match without mods, every number stays as it was.

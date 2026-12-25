@@ -255,6 +255,7 @@ public:
 	virtual void windowHiding( GameWindow *window );
 
 	virtual void winRepaint( void );  ///< draw GUI in reverse order
+	static Bool isRepainting( void );	///< inside winRepaint, where no second picture may start
 
 	virtual void winNextTab( GameWindow *window );	///< give keyboard focus to the next window in the tab list
 

@@ -43,11 +43,57 @@ std::vector<unsigned char> run(const std::vector<unsigned char> &atlas)
 	regions[0].y = Y0;
 	regions[0].size = N;
 	std::vector<unsigned char> relief;
-	build(atlas.data(), W, H, W * 4, true, regions, relief);
+	build(atlas.data(), W, H, W * 4, true, regions, Scans(), relief);
 	return relief;
 }
 
 }	// namespace
+
+TEST(terrain_relief_names_say_which_scan)
+{
+	CHECK_EQ(groundOf("SandLargeType2Grassy"), GROUND_SAND);
+	CHECK_EQ(groundOf("GrassRockTransitionType1"), GROUND_GRASS);
+	CHECK_EQ(groundOf("CliffMediumType15snow"), GROUND_ROCK);
+	CHECK_EQ(groundOf("DirtMediumType15Snow"), GROUND_SNOW);
+	CHECK_EQ(groundOf("DirtType3"), GROUND_DIRT);
+	CHECK_EQ(groundOf("ConcreteMediumType1Snow"), GROUND_NONE);
+	CHECK_EQ(groundOf("CobblestoneType1"), GROUND_NONE);
+	CHECK_EQ(groundOf(nullptr), GROUND_NONE);
+}
+
+// Flat grey sand over a sheet whose sand cell rises by a quarter along every row, stands high and is
+// smooth: red is that rise in the relief's own units, blue the height, alpha the roughness, seamless over
+// the border; and dirt, whose cell is flat, stays flat.
+TEST(terrain_relief_lays_the_scan_of_its_ground)
+{
+	std::vector<unsigned char> sheet(NORMALS_BYTES, 128);
+	for (size_t i = 0; i < (size_t)NORMALS_CELL * NORMALS_CELL; ++i) {
+		unsigned char *texel = &sheet[i * NORMALS_TEXEL_BYTES];
+		texel[0] = 255;
+		texel[2] = 160;
+		texel[3] = 90;
+	}
+	Scans scans;
+	scans.bytes = sheet.data();
+	scans.texelsPerUnit = 6.4f;
+	std::vector<Region> regions(1);
+	regions[0].x = X0;
+	regions[0].y = Y0;
+	regions[0].size = N;
+	regions[0].ground = GROUND_SAND;
+	std::vector<unsigned char> relief;
+	build(greyAtlas(120).data(), W, H, W * 4, true, regions, scans, relief);
+	const unsigned char expected = signedByte(SCAN_STRENGTH[GROUND_SAND] * 32.0f / 127.0f / (6.4f * DEPTH) / SLOPE_RANGE);
+	CHECK(expected > 150);
+	CHECK_EQ(at(relief, X0 + 40, Y0 + 40)[0], expected);
+	CHECK_EQ(at(relief, X0 - 1, Y0 + 40)[0], expected);
+	CHECK_EQ(at(relief, X0 + 40, Y0 + 40)[1], 128);
+	CHECK_EQ(at(relief, X0 + 40, Y0 + 40)[2], signedByte(SCAN_HEIGHT));
+	CHECK_EQ(at(relief, X0 + 40, Y0 + 40)[3], 90);
+	regions[0].ground = GROUND_DIRT;
+	build(greyAtlas(120).data(), W, H, W * 4, true, regions, scans, relief);
+	CHECK_EQ(at(relief, X0 + 40, Y0 + 40)[0], 128);
+}
 
 TEST(terrain_relief_of_flat_ground_is_flat)
 {

@@ -631,7 +631,7 @@ static void write_multiply_chain(std::string & hlsl, const EngineShaderEntry & e
 	const bool snow = pipeline.TerrainSnow && atlas_ground;
 	write_pixel_preamble(hlsl, volumetric, Terrain_Ground_Sampling(relight, relief, snow));
 	if (relief) {
-		hlsl += two_layers ? TERRAIN_RELIEF_APPLY : TERRAIN_RELIEF_APPLY_ONE_LAYER;
+		hlsl += two_layers ? TERRAIN_RELIEF_APPLY : TERRAIN_RELIEF_APPLY_ONE_LAYER TERRAIN_RELIEF_READ_AGAIN;
 	}
 	else if (relight) {
 		hlsl += TERRAIN_RELIGHT_APPLY;
@@ -642,11 +642,11 @@ static void write_multiply_chain(std::string & hlsl, const EngineShaderEntry & e
 	if (snow) {
 		hlsl += pipeline.TerrainSnowRoad ? "terrain_snow_road(" : "terrain_snow(";
 		hlsl += two_layers ? (relief ? TERRAIN_RELIEF_OPENING : TERRAIN_OPENING)
-			: (relief ? "terrain_ledge(texel0)" : "texel0");
+			: (relief ? TERRAIN_RELIEF_ONE_LAYER_TEXEL : "texel0");
 		hlsl += two_layers ? ")" : ") * texel1";
 	}
 	else {
-		hlsl += !relief ? entry.Opening : (two_layers ? TERRAIN_RELIEF_OPENING : "terrain_ledge(texel0) * texel1");
+		hlsl += !relief ? entry.Opening : (two_layers ? TERRAIN_RELIEF_OPENING : TERRAIN_RELIEF_ONE_LAYER_TEXEL " * texel1");
 	}
 	hlsl += ");\n";
 

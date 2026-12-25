@@ -32,14 +32,25 @@
 // flat and only rock and grit stand up.  Out: RGBA8 per texel, each of red, green and blue a value
 // from -1 to 1 stored as 128 plus 127 times it (signedByte): red and green the slope of the 0 to 1
 // height per texel along the row and down the column over SLOPE_RANGE, blue the height from -1 to
-// 1; alpha 255.  Everything outside a class is flat (128, 128, 128).  SLOPE_RANGE is
+// 1; alpha the roughness, 255 where no scan is laid.  Everything outside a class is flat
+// (128, 128, 128).  SLOPE_RANGE is
 // TERRAIN_RELIEF_SLOPE in ffshader.h.
+//
+// A guess from colours cannot be turned up: at three times its strength sand crawls with worms.  So a
+// class whose name says sand, dirt, grass, rock or snow (groundOf) takes most of its slope from a real
+// surface instead, a scan in ReforgedGroundNormals.tga (Tools/ground_normals.py, CC0), laid whole times
+// over the class's square so it tiles with it; the guess stays under it at GUESS_UNDER_SCAN, which keeps
+// the painted stones standing where they are painted.  The height, which the parallax and the blends
+// read, mixes the two the same way, and alpha is the scan's roughness.  Paving, and every class when the
+// sheet is missing, keeps the guess as it was, fully rough.
 
 #pragma once
 
 #include <math.h>
 #include <string.h>
 #include <vector>
+
+#include "W3DDevice/GameClient/FoliagePlacement.h"
 
 namespace TerrainRelief
 {
@@ -48,6 +59,28 @@ const int BORDER = 4;					// TerrainTextureClass::update's border round each cla
 const int BLUR_RADIUS = 8;
 const float GAIN = 3.0f;
 const float SLOPE_RANGE = 0.25f;
+const float DEPTH = 0.35f;					// TERRAIN_RELIEF_DEPTH in ffshader.h: world units the 0 to 1 height stands for
+
+// The scans' sheet: one NORMALS_CELL square a ground, top to bottom, four bytes a texel.
+enum Ground
+{
+	GROUND_SAND,
+	GROUND_DIRT,
+	GROUND_GRASS,
+	GROUND_ROCK,
+	GROUND_SNOW,
+	GROUND_COUNT,
+	GROUND_NONE = GROUND_COUNT
+};
+const int NORMALS_CELL = 512;
+const int NORMALS_TEXEL_BYTES = 4;
+const size_t NORMALS_BYTES = (size_t)NORMALS_CELL * NORMALS_CELL * GROUND_COUNT * NORMALS_TEXEL_BYTES;
+const float NORMALS_SLOPE_LIMIT = 1.0f;		// SLOPE_LIMIT in Tools/ground_normals.py
+// How far each scan's slope is turned up: the trampled sand is deep already, the snow's crust hardly there.
+const float SCAN_STRENGTH[GROUND_COUNT] = { 0.9f, 2.2f, 1.6f, 2.5f, 3.0f };
+const float GUESS_UNDER_SCAN = 0.6f;
+const float SCAN_HEIGHT = 0.7f;
+const float GUESS_HEIGHT_UNDER_SCAN = 0.5f;
 
 // One texture class's square in the atlas: its top left texel inside the border and its side.
 struct Region
@@ -55,7 +88,36 @@ struct Region
 	int x;
 	int y;
 	int size;
+	Ground ground = GROUND_NONE;
 };
+
+// The scans, blue, green, red, alpha a texel as a TGA holds them, or no bytes; and how many atlas texels lie
+// on a world unit, which turns a scan's true slope into the relief's own.
+struct Scans
+{
+	const unsigned char *bytes = nullptr;
+	float texelsPerUnit = 1.0f;
+};
+
+// Which scan a texture class takes, by its name.  Paving first, then the ground a mixed name leads with.
+inline Ground groundOf(const char *name)
+{
+	using FoliagePlacement::nameHas;
+	if (nameHas(name, "concrete") || nameHas(name, "asphalt") || nameHas(name, "cobble")
+			|| nameHas(name, "parking") || nameHas(name, "wood"))
+		return GROUND_NONE;
+	if (nameHas(name, "cliff"))
+		return GROUND_ROCK;
+	if (nameHas(name, "snow"))
+		return GROUND_SNOW;
+	if (nameHas(name, "sand") || nameHas(name, "desert"))
+		return GROUND_SAND;
+	if (nameHas(name, "grass") || nameHas(name, "crops"))
+		return GROUND_GRASS;
+	if (nameHas(name, "rock"))
+		return GROUND_ROCK;
+	return nameHas(name, "dirt") ? GROUND_DIRT : GROUND_NONE;
+}
 
 // -1 to 1 as 1 to 255 about 128, so nought is a byte exactly and a sum's last bit cannot round it
 // either way.
@@ -121,15 +183,52 @@ inline void square(const std::vector<float> &lum, int n, std::vector<float> &hei
 		}
 }
 
+// Puts a ground's scan over the guessed height and slopes of one n by n square, each texel the mean of
+// the scan texels under it, and its roughness, 0 to 255, in rough.
+inline void layScan(const Scans &scans, Ground ground, int n, std::vector<float> &height,
+	std::vector<float> &slopeX, std::vector<float> &slopeY, std::vector<unsigned char> &rough)
+{
+	const unsigned char *cell = scans.bytes + (size_t)ground * NORMALS_CELL * NORMALS_CELL * NORMALS_TEXEL_BYTES;
+	const int span = NORMALS_CELL * (n > NORMALS_CELL ? n / NORMALS_CELL : 1);		// scan texels along the square
+	const float scale = SCAN_STRENGTH[ground] * NORMALS_SLOPE_LIMIT / (127.0f * scans.texelsPerUnit * DEPTH);
+	for (int y = 0; y < n; ++y) {
+		const int top = y * span / n;
+		const int bottom = (y + 1) * span / n > top ? (y + 1) * span / n : top + 1;
+		for (int x = 0; x < n; ++x) {
+			const int left = x * span / n;
+			const int right = (x + 1) * span / n > left ? (x + 1) * span / n : left + 1;
+			int sumX = 0, sumY = 0, sumHeight = 0, sumRough = 0;
+			for (int v = top; v < bottom; ++v)
+				for (int u = left; u < right; ++u) {
+					const unsigned char *texel = cell
+						+ ((size_t)(v % NORMALS_CELL) * NORMALS_CELL + u % NORMALS_CELL) * NORMALS_TEXEL_BYTES;
+					sumX += texel[2] - 128;
+					sumY += texel[1] - 128;
+					sumHeight += texel[0] - 128;
+					sumRough += texel[3];
+				}
+			const int count = (bottom - top) * (right - left);
+			const float raised = 0.5f + (height[y * n + x] - 0.5f) * GUESS_HEIGHT_UNDER_SCAN
+				+ 0.5f * SCAN_HEIGHT * sumHeight / (127.0f * count);
+			height[y * n + x] = raised < 0.0f ? 0.0f : (raised > 1.0f ? 1.0f : raised);
+			rough[y * n + x] = (unsigned char)(sumRough / count);
+			const float mean = scale / (float)count;
+			slopeX[y * n + x] = slopeX[y * n + x] * GUESS_UNDER_SCAN + sumX * mean;
+			slopeY[y * n + x] = slopeY[y * n + x] * GUESS_UNDER_SCAN + sumY * mean;
+		}
+	}
+}
+
 // The atlas's relief.  atlas is the atlas's top level, pitch bytes a row, four bytes a texel
 // (B, G, R, A) or two (A1R5G5B5); relief comes back width * height * 4 bytes, RGBA.
 inline void build(const unsigned char *atlas, int width, int height, int pitch, bool fullColour,
-	const std::vector<Region> &regions, std::vector<unsigned char> &relief)
+	const std::vector<Region> &regions, const Scans &scans, std::vector<unsigned char> &relief)
 {
 	relief.assign((size_t)width * height * 4, 128);
 	for (size_t i = 3; i < relief.size(); i += 4)
 		relief[i] = 255;
 	std::vector<float> lum, h, sx, sy;
+	std::vector<unsigned char> rough;
 	for (size_t r = 0; r < regions.size(); ++r) {
 		const Region &region = regions[r];
 		const int n = region.size;
@@ -156,6 +255,9 @@ inline void build(const unsigned char *atlas, int width, int height, int pitch, 
 			}
 		}
 		square(lum, n, h, sx, sy);
+		rough.assign((size_t)n * n, 255);
+		if (scans.bytes != nullptr && region.ground != GROUND_NONE)
+			layScan(scans, region.ground, n, h, sx, sy, rough);
 		for (int y = -BORDER; y < n + BORDER; ++y)
 			for (int x = -BORDER; x < n + BORDER; ++x) {
 				const int from = wrap(y, n) * n + wrap(x, n);
@@ -163,6 +265,7 @@ inline void build(const unsigned char *atlas, int width, int height, int pitch, 
 				out[0] = signedByte(sx[from] / SLOPE_RANGE);
 				out[1] = signedByte(sy[from] / SLOPE_RANGE);
 				out[2] = signedByte(2.0f * h[from] - 1.0f);
+				out[3] = rough[from];
 			}
 	}
 }

@@ -61,6 +61,8 @@
 #include "W3DDevice/GameClient/TerrainTex.h"
 #include "W3DDevice/GameClient/WorldHeightMap.h"
 #include "W3DDevice/GameClient/TileData.h"
+#include "Common/file.h"
+#include "Common/FileSystem.h"
 #include "Common/GlobalData.h"
 #include "WW3D2/dx8wrapper.h"
 #include "d3dx9runtime.h"
@@ -398,6 +400,35 @@ void TerrainTextureClass::setLOD(Int LOD)
 	if (Peek_D3D_Texture()) Peek_D3D_Texture()->SetLOD(LOD);
 }
 
+/** The scanned grounds' sheet (Tools/ground_normals.py) past its header, or nothing when it is not there
+or not the 32 bit, top row first picture the tool writes: the relief is then the guess alone. */
+static std::vector<UnsignedByte> loadGroundScans(void)
+{
+	const char *GROUND_NORMALS_PATH = "Art/Textures/ReforgedGroundNormals.tga";
+	const Int HEADER_BYTES = 18;
+	const Int SHEET_HEIGHT = TerrainRelief::NORMALS_CELL * TerrainRelief::GROUND_COUNT;
+	const UnsignedByte expected[HEADER_BYTES] = { 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		(UnsignedByte)(TerrainRelief::NORMALS_CELL & 255), (UnsignedByte)(TerrainRelief::NORMALS_CELL >> 8),
+		(UnsignedByte)(SHEET_HEIGHT & 255), (UnsignedByte)(SHEET_HEIGHT >> 8),
+		TerrainRelief::NORMALS_TEXEL_BYTES * 8, 0x28 };
+	std::vector<UnsignedByte> texels;
+	File *file = TheFileSystem->openFile(GROUND_NORMALS_PATH, File::READ | File::BINARY);
+	if (file == NULL) {
+		DEBUG_LOG(("TERRAIN RELIEF: no %s\n", GROUND_NORMALS_PATH));
+		return texels;
+	}
+	UnsignedByte header[HEADER_BYTES];
+	if (file->read(header, HEADER_BYTES) == HEADER_BYTES && memcmp(header, expected, HEADER_BYTES) == 0) {
+		texels.resize(TerrainRelief::NORMALS_BYTES);
+		if (file->read(texels.data(), (Int)texels.size()) != (Int)texels.size())
+			texels.clear();
+	}
+	file->close();
+	if (texels.empty())
+		DEBUG_LOG(("TERRAIN RELIEF: %s is not the sheet expected\n", GROUND_NORMALS_PATH));
+	return texels;
+}
+
 //=============================================================================
 // TerrainTextureClass::buildRelief
 //=============================================================================
@@ -431,10 +462,15 @@ Bool TerrainTextureClass::buildRelief(WorldHeightMap *htMap, std::vector<Unsigne
 		region.x = origin.x;
 		region.y = origin.y;
 		region.size = htMap->m_textureClasses[texClass].width * TILE_PIXEL_EXTENT;
+		region.ground = TerrainRelief::groundOf(htMap->m_textureClasses[texClass].name.str());
 		regions.push_back(region);
 	}
+	const std::vector<UnsignedByte> texels = loadGroundScans();
+	TerrainRelief::Scans scans;
+	scans.bytes = texels.empty() ? NULL : texels.data();
+	scans.texelsPerUnit = TILE_PIXEL_EXTENT / (2.0f * MAP_XY_FACTOR);		// a tile lies over two cells
 	TerrainRelief::build((const unsigned char *)locked_rect.pBits, (int)surface_desc.Width,
-		(int)surface_desc.Height, locked_rect.Pitch, fullColour != FALSE, regions, relief);
+		(int)surface_desc.Height, locked_rect.Pitch, fullColour != FALSE, regions, scans, relief);
 	surface_level->UnlockRect();
 	surface_level->Release();
 	width = (Int)surface_desc.Width;

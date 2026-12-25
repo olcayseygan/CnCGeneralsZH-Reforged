@@ -306,7 +306,10 @@ static bool generate_combiners(const CombinerDescription & description,
 			if (register_index >= DECLARED_COORDINATE_SETS) {
 				return false;
 			}
-			if (target == COMBINER_SHADER_TARGET_D3D11) {
+			if (stage == 0 && relief) {
+				snprintf(line, sizeof(line), "    texel = " TERRAIN_RELIEF_LANDED_TEXEL ";\n");
+			}
+			else if (target == COMBINER_SHADER_TARGET_D3D11) {
 				snprintf(line, sizeof(line),
 					"    texel = Texture%u.Sample(Sampler%u, input.TexCoord%u);\n",
 					stage, stage, register_index);
@@ -331,7 +334,7 @@ static bool generate_combiners(const CombinerDescription & description,
 		}
 		// The Ground Relief option's ledges over the atlas's texel, as the two layer ground draws them.
 		if (stage == 0 && relief && source.TextureBound) {
-			body += "    texel = terrain_ledge(texel);\n";
+			body += "    texel = terrain_ledge(texel) + float4(terrain_sheen, 0.0);\n";
 		}
 		if (stage == 0 && snow) {
 			body += description.PixelPipeline.TerrainSnowRoad ? "    texel = terrain_snow_road(texel);\n"

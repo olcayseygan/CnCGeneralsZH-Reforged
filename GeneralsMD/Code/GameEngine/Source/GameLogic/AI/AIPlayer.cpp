@@ -4198,7 +4198,8 @@ static Bool shotPatternAgainst( const WeaponTemplate *weapon, const ThingTemplat
 	else if( striking->getPrimaryDamage( bonus ) < LEAST_GUN_DAMAGE )
 		out->m_damagePerShot = 0.0f;
 	else
-		out->m_damagePerShot = armor.adjustDamage( type, striking->getPrimaryDamage( bonus ) );
+		out->m_damagePerShot = armor.adjustDamageBetweenMods( type, striking->getPrimaryDamage( bonus ),
+			Armor::getModOfName( striking->getName() ), Armor::getModOfName( target->getName() ) );
 
 	aiShotTiming( weapon, bonus, out );
 	return TRUE;
@@ -24806,7 +24807,8 @@ static Real abilityArmoured( const WeaponTemplate *weapon, const ThingTemplate *
 {
 	const ArmorTemplateSet *armorSet = target->findArmorTemplateSet( ArmorSetFlags() );
 	const Armor armor = TheArmorStore->makeArmor( armorSet ? armorSet->getArmorTemplate() : NULL );
-	return armor.adjustDamage( weapon->getDamageType(), damage );
+	return armor.adjustDamageBetweenMods( weapon->getDamageType(), damage,
+		Armor::getModOfName( weapon->getName() ), Armor::getModOfName( target->getName() ) );
 }
 
 /** Enemies the player knows of within radius of a point, in ObjectID order; with neutralTech the neutral tech

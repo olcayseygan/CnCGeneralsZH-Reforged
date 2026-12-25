@@ -301,6 +301,18 @@ void ActiveBody::validateArmorAndDamageFX() const
 }
 
 //-------------------------------------------------------------------------------------------------
+/** What the armour lets through of a hit, a hit from another mod's unit included. */
+// ponytail: a missile that outlives its launcher has no source to ask, and is read as the victim's own mod's;
+// the launcher's template would have to travel with the shot
+//-------------------------------------------------------------------------------------------------
+static Real armouredDamage( const Armor& armor, const Object *victim, const ThingTemplate *attacker, const DamageInfoInput& hit )
+{
+	const Int victimMod = Armor::getModOfName( victim->getTemplate()->getName() );
+	const Int attackerMod = attacker ? Armor::getModOfName( attacker->getName() ) : victimMod;
+	return armor.adjustDamageBetweenMods( hit.m_damageType, hit.m_amount, attackerMod, victimMod );
+}
+
+//-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 Real ActiveBody::estimateDamage( DamageInfoInput& damageInfo ) const
 {
@@ -342,9 +354,8 @@ Real ActiveBody::estimateDamage( DamageInfoInput& damageInfo ) const
 		}
 	}
 
-	Real amount = armor.adjustDamage(damageInfo.m_damageType, damageInfo.m_amount);
-
-	return amount;
+	const Object *damager = TheGameLogic->findObjectByID( damageInfo.m_sourceID );
+	return armouredDamage( armor, getObject(), damager ? damager->getTemplate() : damageInfo.m_sourceTemplate, damageInfo );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -420,7 +431,7 @@ void ActiveBody::attemptDamage( DamageInfo *damageInfo )
 
 	Bool alreadyHandled = FALSE;
 	Bool allowModifier = TRUE;
-	Real amount = m_curArmor.adjustDamage(damageInfo->in.m_damageType, damageInfo->in.m_amount);
+	Real amount = armouredDamage( m_curArmor, obj, damageInfo->in.m_sourceTemplate, damageInfo->in );
 	// Art of Defense: a wave unit's resistances, over its own armour (AodDirector::resistDamage; the hit whole off its map)
 	if( TheAodDirector != NULL && TheAodDirector->isActive() )
 		amount = TheAodDirector->resistDamage( obj, damageInfo->in.m_damageType, damageInfo->in.m_missile, amount );

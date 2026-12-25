@@ -390,6 +390,17 @@ static AsciiString setMission( GameSpyStagingRoom *game, const CoopPick &pick )
 	return map;
 }
 
+/// the host's last map, or where it lacks a start for each of his party the first official one that has them
+static AsciiString mapForParty( const AsciiString &preferred )
+{
+	const Int coming = LobbySeatsNeeded( NULL );
+	const MapMetaData *map = TheMapCache->findMap( preferred );
+	if (map == NULL || map->m_numPlayers >= coming)
+		return preferred;
+	const std::vector<AsciiString> larger = mapsOffered( TRUE, coming );
+	return larger.empty() ? preferred : larger.front();
+}
+
 /// the map the room opens on: the mode's own, the mission's, or a Classic host's last
 static AsciiString firstMap( GameSpyStagingRoom *game, const AsciiString &preferred )
 {
@@ -428,7 +439,7 @@ static AsciiString firstMap( GameSpyStagingRoom *game, const AsciiString &prefer
 			break;
 	}
 	if (made == NULL)
-		return onlineScriptMap( preferred );
+		return onlineScriptMap( mapForParty( preferred ) );
 	DEBUG_LOG(("ONLINE %s host room map=%s\n", made, game->getMap().str()));
 	return game->getMap();
 }

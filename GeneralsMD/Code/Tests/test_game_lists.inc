@@ -41,7 +41,8 @@ static LobbyRoom listedRoom( Int id, const char *kind, Int seated, Int ping )
 	room.seated = seated;
 	room.ping = ping;
 	room.waiting = room.ours = TRUE;
-	room.full = room.locked = FALSE;
+	room.locked = FALSE;
+	room.freeSeats = 2;
 	return room;
 }
 
@@ -52,7 +53,7 @@ TEST( listed_rooms_count_by_their_kind )
 	rooms.push_back( listedRoom( 2, "koth", 1, 40 ) );
 	rooms.back().locked = TRUE;					// open to who has the password
 	rooms.push_back( listedRoom( 3, "koth", 4, 10 ) );
-	rooms.back().full = TRUE;
+	rooms.back().freeSeats = 0;
 	rooms.push_back( listedRoom( 4, "koth", 6, 20 ) );
 	rooms.back().waiting = FALSE;				// playing: its players count, its seats do not
 	rooms.push_back( listedRoom( 5, "koth", 2, 5 ) );
@@ -70,24 +71,28 @@ TEST( listed_rooms_count_by_their_kind )
 TEST( play_on_a_kind_joins_the_fullest_room_it_can )
 {
 	std::vector<LobbyRoom> rooms;
-	CHECK_EQ( LobbyRoomToJoin( rooms, "koth" ), 0 );
+	CHECK_EQ( LobbyRoomToJoin( rooms, "koth", 1 ), 0 );
 	rooms.push_back( listedRoom( 1, "koth", 2, 90 ) );
 	rooms.push_back( listedRoom( 2, "koth", 2, 40 ) );
-	CHECK_EQ( LobbyRoomToJoin( rooms, "koth" ), 2 );		// as many players: the nearer host
+	CHECK_EQ( LobbyRoomToJoin( rooms, "koth", 1 ), 2 );		// as many players: the nearer host
 	rooms.push_back( listedRoom( 3, "koth", 3, LOBBY_PING_SLOW_MS - 1 ) );
-	CHECK_EQ( LobbyRoomToJoin( rooms, "koth" ), 3 );
+	CHECK_EQ( LobbyRoomToJoin( rooms, "koth", 1 ), 3 );
 	rooms.push_back( listedRoom( 4, "koth", 5, LOBBY_PING_SLOW_MS ) );
 	rooms.push_back( listedRoom( 5, "koth", 5, 20 ) );
 	rooms.back().locked = TRUE;
 	rooms.push_back( listedRoom( 6, "koth", 5, 20 ) );
-	rooms.back().full = TRUE;
+	rooms.back().freeSeats = 0;
 	rooms.push_back( listedRoom( 7, "koth", 5, 20 ) );
 	rooms.back().waiting = FALSE;
 	rooms.push_back( listedRoom( 8, "koth", 5, 20 ) );
 	rooms.back().ours = FALSE;
 	rooms.push_back( listedRoom( 9, "classic", 5, 20 ) );
-	CHECK_EQ( LobbyRoomToJoin( rooms, "koth" ), 3 );
-	CHECK_EQ( LobbyRoomToJoin( rooms, "aod" ), 0 );
+	CHECK_EQ( LobbyRoomToJoin( rooms, "koth", 1 ), 3 );
+	CHECK_EQ( LobbyRoomToJoin( rooms, "aod", 1 ), 0 );
+	rooms[ 1 ].freeSeats = 3;
+	CHECK_EQ( LobbyRoomToJoin( rooms, "koth", 2 ), 3 );
+	CHECK_EQ( LobbyRoomToJoin( rooms, "koth", 3 ), 2 );		// a party of three passes the fuller room with two seats
+	CHECK_EQ( LobbyRoomToJoin( rooms, "koth", 4 ), 0 );
 }
 
 TEST( game_lists_row_state_reads_join_then_playing_then_build_then_full )

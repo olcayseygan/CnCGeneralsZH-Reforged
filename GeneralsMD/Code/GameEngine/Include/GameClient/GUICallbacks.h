@@ -211,8 +211,9 @@ extern void WOLMissionsScreenUpdate( WindowLayout *layout, void *userData );
 extern void WOLMissionsScreenShutdown( WindowLayout *layout, void *userData );
 extern WindowMsgHandledType WOLMissionsScreenSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
 extern WindowMsgHandledType WOLMissionsScreenInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
-/// a friend's mission room is being joined over the page, which waits for the answer
-extern void WOLMissionsScreenAwaitRoom( void );
+/// a friend's mission room is being joined over the page, which waits for the answer.  Called there by his party the
+/// player is ready as soon as he sits
+extern void WOLMissionsScreenAwaitRoom( Bool withParty );
 //  WOL Profile Screen --------------------------------------------------------------------------------
 extern void WOLProfileScreenInit( WindowLayout *layout, void *userData );
 extern void WOLProfileScreenUpdate( WindowLayout *layout, void *userData );

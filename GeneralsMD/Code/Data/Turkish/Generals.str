@@ -24934,6 +24934,22 @@ GUI:FriendError_declined
 "Arkadaşın daveti kabul etmedi."
 END
 
+GUI:FriendError_party_size
+"En fazla 2 oyuncu"
+END
+
+GUI:FriendError_party_busy
+"Grup arkadaşın şu an maçta."
+END
+
+GUI:FriendError_party_locked
+"Grup arkadaşın bu görevi henüz açmadı."
+END
+
+GUI:JoinFailedPartySeats
+"Grubuna yetecek yer yok"
+END
+
 GUI:GameModeTeamAI
 "BİLGİSAYARA KARŞI TAKIM"
 END

@@ -262,9 +262,9 @@ Bool OnlineSession::friendLine( const OnlineMessage &m )
 	{
 		const std::string what = m.getString( "for" );
 		const std::string code = m.getString( "code", "unknown" );
-		// a co-op mission not reached yet is said on the corner too, whatever asked (game.host, game.join)
+		// a co-op mission not reached yet, or not for this party, is said on the corner too, whatever asked (game.host, game.join)
 		const Bool friendRequest = isFriendRequest( what );
-		if (!friendRequest && code != "locked_mission")
+		if (!friendRequest && code != "locked_mission" && code.compare( 0, strlen( "party_" ), "party_" ) != 0)
 			return FALSE;
 		DEBUG_LOG(("ONLINE FRIEND refused %s: %s\n", what.c_str(), code.c_str()));
 		if (code == "unknown")
@@ -319,6 +319,7 @@ Bool OnlineSession::friendLine( const OnlineMessage &m )
 		e.mode = m.getString( "mode" );
 		e.map = m.getString( "map" );
 		e.atMs = OnlineNowMs();
+		e.isPartyCall = m.getInt( "party" ) == 1;
 		// game 0 is a Team vs AI party's (mode teamai), answered by OnlineAnswerInvite as a room's
 		const Bool party = e.game == 0 && e.mode == "teamai" && teamOn;
 		if (e.from <= 0 || (e.game <= 0 && !party))
@@ -333,8 +334,8 @@ Bool OnlineSession::friendLine( const OnlineMessage &m )
 		while (invites.size() > 20)		// the server's limit per sender in ten minutes; nobody needs more on screen
 			invites.pop_front();
 		++invitesSerial;
-		DEBUG_LOG(("ONLINE INVITE from=%lld nick=%s game=%lld name=%s mode=%s\n", e.from, e.nick.c_str(), e.game,
-			e.name.c_str(), e.mode.c_str()));
+		DEBUG_LOG(("ONLINE INVITE from=%lld nick=%s game=%lld name=%s mode=%s party=%d\n", e.from, e.nick.c_str(), e.game,
+			e.name.c_str(), e.mode.c_str(), (Int)e.isPartyCall));
 	}
 	else		// invite.gone
 	{
@@ -523,6 +524,7 @@ UnsignedInt OnlineGetInvites( std::vector<OnlineInvite> &out )
 		v.mode = e.mode.c_str();
 		v.map = e.map.c_str();
 		v.msLeft = (Int)(ONLINE_INVITE_MS - (now - e.atMs));
+		v.isPartyCall = e.isPartyCall;
 		out.push_back( v );
 	}
 	return s.invitesSerial;

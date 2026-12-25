@@ -146,6 +146,8 @@ void onlinePlayEndSearch( void );
 
 /// a match is asked for or about to load: nothing else on the page may start
 Bool onlinePlayWaiting( void );
+/// that, or the page itself waits for an answer (OnlinePlayPage::busy)
+Bool onlinePlayBusy( void );
 /// the room's match loads, or did not after all
 void onlinePlayLaunching( Bool launching );
 /// the army picked for Quick Match and the computer: a player template, or PLAYERTEMPLATE_RANDOM

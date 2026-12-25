@@ -172,15 +172,16 @@ struct OnlineFriendRow
 	OnlineFriendRow() : id( 0 ), hasBadges( FALSE ), game( 0 ), joinable( FALSE ), locked( FALSE ) {}
 };
 
-/* invite{from,nick,game,name,mode,map}, kept until invite.gone, an answer or ONLINE_INVITE_MS. */
+/* invite{from,nick,game,name,mode,map,party?}, kept until invite.gone, an answer or ONLINE_INVITE_MS. */
 enum { ONLINE_INVITE_MS = 120000 };
 struct OnlineInviteEntry
 {
 	long long from, game;
 	std::string nick, name, mode, map;
 	long long atMs;					///< OnlineNowMs when it arrived
+	Bool isPartyCall;				///< our party went into that room: its place there is ours
 
-	OnlineInviteEntry() : from( 0 ), game( 0 ), atMs( 0 ) {}
+	OnlineInviteEntry() : from( 0 ), game( 0 ), atMs( 0 ), isPartyCall( FALSE ) {}
 };
 
 /* A friends row off the wire; FALSE for a line without a usable id. */
@@ -358,6 +359,7 @@ struct OnlineSession
 	// Team vs AI (TEAM-VS-AI.md), only once the welcome said teamai:1: the party and the ask of a member's ai.start
 	Bool teamOn;						///< welcome.teamai
 	Bool partyNickOn;				///< welcome.partyNick: a party invite may name anyone by nick
+	Bool partyRoomsOn;			///< welcome.partyRooms: the server brings a party into the room one of it takes
 	Bool aodModeOn;					///< welcome.aod: the server lists a room's mode as "aod"; an older one refuses it, so it hears "classic"
 	Bool kothModeOn;				///< welcome.koth: the server takes "koth" and "deathmatch" rooms; without it the Host box has no such cards
 	long long partyLeader;	///< 0 out of a party

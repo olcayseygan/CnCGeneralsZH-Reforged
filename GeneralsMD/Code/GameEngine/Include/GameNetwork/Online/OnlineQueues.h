@@ -624,6 +624,10 @@ Bool OnlineTeamAIAvailable( void );
 Bool OnlineIsTeamAIMatch( void );
 void OnlineEndTeamAIMatch( void );
 UnsignedInt OnlineGetParty( std::vector<OnlinePartyMember> &out );
+/* The party, the leader first, on a server that brings the others into the room one of it hosts or joins: each gets an
+	 invite with isPartyCall, which his game takes by itself (WOLBuddyOverlay.cpp), and a mission takes no more than two.
+	 Empty out of a party and on an older server, where a member goes alone. */
+void OnlineGetRoomParty( std::vector<OnlinePartyMember> &out );
 void OnlineLeaveParty( void );
 /* The party's chat: a line said comes back to every member, its sender too.  OnlineGetPartyChat gives the lines
 	 past the first heard ones, 0 for all it keeps, and how many there have been; they go with the party. */
@@ -763,6 +767,7 @@ struct OnlineInvite
 	AsciiString mode;					///< classic, directstrike or apocalypse
 	AsciiString map;
 	Int msLeft;
+	Bool isPartyCall;					///< from one of our party, who went into that room (OnlineGetRoomParty)
 };
 UnsignedInt OnlineGetInvites( std::vector<OnlineInvite> &out );	///< oldest first; a serial as OnlineGetFriends'
 void OnlineInviteToParty( const AsciiString &nick );	///< invite{nick} into our Team vs AI party, friend or not; outside a room only

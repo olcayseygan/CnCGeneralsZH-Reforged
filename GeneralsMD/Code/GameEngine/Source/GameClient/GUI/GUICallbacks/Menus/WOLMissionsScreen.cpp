@@ -21,7 +21,9 @@
 // The missions page (MissionsPage.h) of the online game.  How far the player and his friends have come is the server's
 // word.  A friend called from the list gets a room on the picked mission, which is OnlineRoom.cpp's like any other but
 // stands in no list: the invite alone leads into it, and its seats and its READY are this page's.  START with the second
-// seat empty starts the mission alone, as the main menu does, and its end screen comes back here.
+// seat empty starts the mission alone, as the main menu does, and its end screen comes back here.  In a party of two the
+// second seat is the other's: START opens the room, the server calls him in, and it goes once he is there.  A larger
+// party has no START here.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
@@ -55,6 +57,7 @@
 #include "GameNetwork/GUIUtil.h"
 #include "GameNetwork/GameSpy/BuddyDefs.h"
 #include "GameNetwork/GameSpy/GSConfig.h"
+#include "GameNetwork/GameSpy/LobbyUtils.h"
 #include "GameNetwork/GameSpy/PeerDefs.h"
 #include "GameNetwork/GameSpy/PeerThread.h"
 #include "GameNetwork/GameSpy/PersistentStorageDefs.h"
@@ -68,6 +71,7 @@ static GameWindow *s_parent = NULL;
 static GameWindow *s_page = NULL;
 static Bool s_started = FALSE;				///< a mission alone is about to load
 static Bool s_roomAwaited = FALSE;		///< a mission's room is asked for or being joined, its answer not in yet
+static Bool s_goTogether = FALSE;			///< the room is his party of two's: his START or READY follows by itself, once
 static Int s_called = 0;							///< the friend the room is asked for
 static std::map<Int, UnsignedInt> s_calledAt;		///< when each friend was last called
 static Int s_firstFriend = 0;
@@ -82,22 +86,43 @@ static Bool isGuest( void )
 	return onlineRoomIsCoop() && !TheGameSpyInfo->amIHost();
 }
 
+/// the second seat is the other's of a party of two, before he has sat down in it too
+static void seatPartner( MissionSeat &seat )
+{
+	std::vector<OnlinePartyMember> party;
+	OnlineGetRoomParty( party );
+	if (seat.isTaken || party.size() != COOP_SEATS)
+		return;
+	const Bool isLeader = party[ 0 ].id == TheGameSpyInfo->getLocalProfileID();
+	const OnlinePartyMember &partner = party[ isLeader ? 1 : 0 ];
+	seat.isTaken = TRUE;
+	seat.nick = partner.nick;
+	seat.id = partner.id;
+}
+
 static MissionsFacts readFacts( void )
 {
 	enum { ROWS_FOOT = 968 };		// over the chat line
 	MissionsFacts facts;
 	facts.rowsFoot = ROWS_FOOT;
 	if (onlineRoomIsCoop())
-	{
 		onlineRoomMission( facts );
-		return facts;
+	else
+	{
+		facts.mayPick = TRUE;
+		facts.serverPing = -1;
+		facts.seats[ 0 ].isTaken = facts.seats[ 0 ].isMine = facts.seats[ 0 ].isReady = TRUE;
+		facts.seats[ 0 ].nick = TheGameSpyInfo->getLocalName();
+		facts.seats[ 0 ].id = TheGameSpyInfo->getLocalProfileID();
 	}
-	facts.mayPick = TRUE;
-	facts.serverPing = -1;
-	facts.seats[ 0 ].isTaken = facts.seats[ 0 ].isMine = facts.seats[ 0 ].isReady = TRUE;
-	facts.seats[ 0 ].nick = TheGameSpyInfo->getLocalName();
-	facts.seats[ 0 ].id = TheGameSpyInfo->getLocalProfileID();
+	seatPartner( facts.seats[ 1 ] );
 	return facts;
+}
+
+/// more of them than a mission seats
+static Bool isPartyTooLarge( void )
+{
+	return LobbySeatsNeeded( NULL ) > COOP_SEATS;
 }
 
 static Int won( const AsciiString &campaign, AsciiString &best )
@@ -170,9 +195,10 @@ static void askForRoom( void )
 		TheCoopPick.difficulty, TheCoopPick.general));
 }
 
-void WOLMissionsScreenAwaitRoom( void )
+void WOLMissionsScreenAwaitRoom( Bool withParty )
 {
 	s_roomAwaited = TRUE;
+	s_goTogether = withParty;
 }
 
 static void call( Int id )
@@ -291,29 +317,52 @@ static Bool isTogether( const MissionsFacts &facts )
 	return facts.seats[ 0 ].isTaken && facts.seats[ 1 ].isTaken;
 }
 
+/// the server calls the other of the party into it
+static void askForPartyRoom( Int )
+{
+	askForRoomWith( 0 );
+	s_goTogether = s_roomAwaited;
+}
+
 static void pressStart( Int )
 {
-	if (isTogether( readFacts() ))
+	if (!isTogether( readFacts() ))
 	{
+		onlineRoomLeave();		// the friend he called has not come
+		startAlone();
+	}
+	else if (onlineRoomIsCoop())
 		onlineRoomGo();
+	else
+		onlinePlayStart( askForPartyRoom, 0 );
+}
+
+/// a party of two starts as one: whoever was called in is ready as he sits down, and the host goes once he is
+static void goTogether( void )
+{
+	if (!onlineRoomIsCoop())
+	{
+		s_goTogether = s_goTogether && s_roomAwaited;		// refused, or left again
 		return;
 	}
-	onlineRoomLeave();		// the friend he called has not come
-	startAlone();
+	if (!s_goTogether || !onlineRoomGoLive())
+		return;
+	s_goTogether = FALSE;
+	onlineRoomGo();
 }
 
 /// PLAY's place is START's here, and a guest's READY's
 static void setKey( void )
 {
 	const MissionsFacts facts = readFacts();
-	const Bool isTwo = isTogether( facts );
+	const Bool isTwo = isTogether( facts ), isRoom = onlineRoomIsCoop();
 	OnlinePlayKey key;
 	key.words = UIStyle::capitals( TheGameText->fetch( isGuest() ? "GUI:RoomReady" : "GUI:DirectStrikeStart" ) );
-	if (isTwo)
+	if (isRoom && isTwo)
 		key.line.format( TheGameText->fetch( "GUI:ReadyCount" ), facts.seats[ 0 ].isReady + facts.seats[ 1 ].isReady, (Int)COOP_SEATS );
 	else
-		key.line = TheGameText->fetch( "GUI:MissionAlone" );
-	key.live = !s_roomAwaited && !s_started && ( !isTwo || onlineRoomGoLive() );
+		key.line = TheGameText->fetch( isTwo ? "GUI:LobbyMissionSeats" : isPartyTooLarge() ? "GUI:FriendError_party_size" : "GUI:MissionAlone" );
+	key.live = !s_roomAwaited && !s_started && ( isRoom && isTwo ? onlineRoomGoLive() : !isPartyTooLarge() );
 	key.press = pressStart;
 	onlinePlaySetKey( &key );
 }
@@ -396,7 +445,7 @@ static void drawUnderSeats( const OnlineBoard &board, Real right, Real top, Real
 			TRUE, pressLeave, 0, HOME_TAB_TEXT );
 		foot -= tall + LEAVE_GAP;
 	}
-	if (OnlineFriendsAvailable() && !isTogether( readFacts() ))
+	if (OnlineFriendsAvailable() && !isTogether( readFacts() ) && !isPartyTooLarge())
 		drawFriends( board, right, top, foot );
 }
 
@@ -432,13 +481,17 @@ static Bool isWaiting( void )
 }
 
 /** -online scripting: -onlinemap "mission:<solo|coop>:<side>:<mission>:<difficulty>[:<general>]" picks it, once a run, and
-	* presses START or opens its room.  The side is 0 USA, 1 GLA, 2 China or 3 the Challenge, which the general goes with. */
+	* presses START or opens its room.  The side is 0 USA, 1 GLA, 2 China or 3 the Challenge, which the general goes with.
+	* START waits for the friend -onlineparty names to be in the party. */
 static void runScript( void )
 {
 	enum { SCRIPT_CHALLENGE = 3, LEAST_FIELDS = 4 };
 	static const char *const CAMPAIGNS[ SCRIPT_CHALLENGE ] = { "usa", "gla", "china" };
 	static Bool s_ran = FALSE;
 	if (s_ran || !TheGlobalData->m_onlineMap.startsWithNoCase( "mission:" ) || !TheGameSpyInfo->gotGroupRoomList())
+		return;
+	const Bool isSolo = TheGlobalData->m_onlineMap.startsWithNoCase( "mission:solo" );
+	if (isSolo && TheGlobalData->m_onlineParty.isNotEmpty() && LobbySeatsNeeded( NULL ) < COOP_SEATS)
 		return;
 	s_ran = TRUE;
 	char how[ 8 ] = { 0 };
@@ -454,17 +507,17 @@ static void runScript( void )
 		isChallenge ? TheChallengeGenerals->getChallengeGenerals()[ general ].getCampaign() : AsciiString( CAMPAIGNS[ side ] ), mission,
 		max( (Int)DIFFICULTY_EASY, min( (Int)DIFFICULTY_HARD, difficulty ) ), isChallenge ? general : -1 };
 	missionsPageFollow( pick );
-	if (strcmp( how, "coop" ) == 0)
-		askForRoomWith( 0 );
+	if (isSolo)
+		pressStart( 0 );
 	else
-		startAlone();
+		askForRoomWith( 0 );
 }
 
 void WOLMissionsScreenInit( WindowLayout *layout, void *userData )
 {
 	TheShell->showShellMap( TRUE );
 	nextScreen = NULL;
-	s_started = s_roomAwaited = FALSE;
+	s_started = s_roomAwaited = s_goTogether = FALSE;
 	s_called = s_firstFriend = 0;
 	s_tracksAsked.clear();
 	OnlineSetMissionLive( FALSE );		// the one started alone is over once the page is back
@@ -522,6 +575,7 @@ void WOLMissionsScreenUpdate( WindowLayout *layout, void *userData )
 	if (s_tracksAsked.insert( missionsPagePick().campaign ).second)
 		OnlineRequestMissionsOfFriends( missionsPagePick().campaign );
 	continueTogether();
+	goTogether();
 	runScript();
 	setKey();
 }

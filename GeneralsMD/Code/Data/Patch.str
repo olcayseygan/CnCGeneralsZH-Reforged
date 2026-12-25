@@ -10788,6 +10788,22 @@ GUI:FriendError_declined
 "Your friend declined the invite."
 END
 
+GUI:FriendError_party_size
+"Up to 2 players"
+END
+
+GUI:FriendError_party_busy
+"Your party member is in a match."
+END
+
+GUI:FriendError_party_locked
+"Your party member has not unlocked this mission."
+END
+
+GUI:JoinFailedPartySeats
+"Not enough seats for your party"
+END
+
 GUI:GameModeTeamAI
 "TEAM VS AI"
 END

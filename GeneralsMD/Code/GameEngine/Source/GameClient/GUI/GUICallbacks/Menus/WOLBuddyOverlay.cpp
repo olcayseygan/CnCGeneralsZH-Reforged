@@ -57,6 +57,7 @@
 #include "GameClient/MenuBoxParts.h"
 #include "GameClient/OnlineHead.h"
 #include "GameClient/OnlinePlay.h"
+#include "GameClient/OnlineRoom.h"
 #include "GameNetwork/GameSpyOverlay.h"
 #include "GameNetwork/GUIUtil.h"
 #include "GameNetwork/GameSpy/PeerDefs.h"
@@ -579,8 +580,8 @@ static void showFriendError( void )
 		key.format( "GUI:FriendError_%s", code.str() );
 	const UnicodeString words = UIStyle::hasText( key.str() ) ? TheGameText->fetch( key ) : TheGameText->fetch( "GUI:FriendError" );
 	DEBUG_LOG(("ONLINE FRIEND screen refused %s: %s\n", forWhat.str(), code.str()));
-	// a mission not reached answers the player's own pick, so it is said where he looks, until he closes it
-	if( code == "locked_mission" || code == "declined" )
+	// a mission not reached, or not for this party, answers the player's own pick, so it is said where he looks, until he closes it
+	if( code == "locked_mission" || code == "declined" || code.startsWith( "party_" ) )
 		GSMessageBoxOk( UIStyle::capitals( TheGameText->fetch( "GUI:OnlineMissionCoop" ) ), words );
 	else if( buddyControls.isInit && buddyControls.listboxChat )
 		friendsLine( words );
@@ -2410,6 +2411,51 @@ static void startJoin( Int game )
 	DEBUG_LOG(("ONLINE INVITE screen join from=%d game=%d\n", s_join.from, s_join.game));
 }
 
+static Int s_partyRoom = 0;		///< the room his party's call was taken to, while that call lasts: it moves him once
+
+/// the invite of the party he is in, into the room one of it took; NULL for none, or one that moved him already
+static const OnlineInvite *partyCall( const std::vector<OnlineInvite> &invites )
+{
+	const OnlineInvite *call = NULL;
+	for( size_t each = 0; each < invites.size(); each++ )
+		if( invites[ each ].isPartyCall )
+			call = &invites[ each ];
+	if( call == NULL )
+		s_partyRoom = 0;
+	return call != NULL && call->game != s_partyRoom ? call : NULL;
+}
+
+/// to go he need not be asked: nothing holds him, and out of a room he sits in only the party's leader takes him
+static Bool mayFollow( const OnlineInvite &call )
+{
+	if( s_join.game != 0 || topIs( SCREEN_SCORE ) || onlinePlayBusy() )
+		return FALSE;
+	if( topIs( SCREEN_MISSIONS ) && IsCoopContinueInvite( call.mode, call.nick ) )
+		return FALSE;		// NEXT MISSION's, which that page joins
+	OnlineRejoinable seat;
+	if( OnlineGetRejoinable( seat ) )
+		return FALSE;
+	std::vector<OnlinePartyMember> party;
+	OnlineGetRoomParty( party );
+	return !party.empty() && ( !onlineRoomLive() || call.from == party[ 0 ].id );
+}
+
+/// a party moves as one: into its room by himself.  Where he may not be taken the toast asks him, as any invite's does
+static void followParty( void )
+{
+	std::vector<OnlineInvite> invites;
+	OnlineGetInvites( invites );
+	const OnlineInvite *call = partyCall( invites );
+	if( call == NULL || !mayFollow( *call ) )
+		return;
+	DEBUG_LOG(("ONLINE PARTY follows from=%d game=%d\n", call->from, call->game));
+	s_partyRoom = call->game;
+	onlineRoomLeave();
+	onlinePlayEndSearch();
+	s_join.from = call->from;
+	startJoin( call->game );
+}
+
 static void declineInvite( void )
 {
 	if( s_toastInvite.from == 0 )
@@ -2434,8 +2480,8 @@ static Bool pressKey( GameWindow *screen, const char *name )
 static void joinFromLobby( void )
 {
 	GameSpyStagingRoom *room = TheGameSpyInfo ? TheGameSpyInfo->findStagingRoomByID( s_join.game ) : NULL;
-	if( room == NULL || TheGameSpyGame == NULL )
-		return;		// the lobby's list fills a moment after it opens; JOIN_WAIT_MS bounds the wait
+	if( room == NULL || room->getExeCRC() == 0 || TheGameSpyGame == NULL )
+		return;		// the list fills a moment after the lobby opens, a new room's build with its host's first options; JOIN_WAIT_MS bounds the wait
 	const Int from = s_join.from;
 	const Int game = s_join.game;
 	s_join.game = 0;
@@ -2469,7 +2515,7 @@ static void joinMission( const OnlineInvite &invite )
 	TheGameSpyGame->setIniCRC( TheGlobalData->m_iniCRC );
 	TheGameSpyGame->getSlot( 0 )->setState( SLOT_PLAYER, OnlineNickText( invite.nick ) );
 	OnlineAnswerInvite( invite.from, invite.game, TRUE );
-	WOLMissionsScreenAwaitRoom();
+	WOLMissionsScreenAwaitRoom( invite.isPartyCall );
 	DEBUG_LOG(("ONLINE INVITE coop join sent from=%d host=%s game=%d\n", invite.from, invite.nick.str(), invite.game));
 }
 
@@ -2537,6 +2583,7 @@ void FriendsCornerUpdate( void )
 	}
 	if( parent == NULL )
 		return;
+	followParty();
 	updateToast( parent );
 	stepJoin();
 }

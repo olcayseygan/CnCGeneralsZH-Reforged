@@ -4141,7 +4141,7 @@ static UnicodeString stripHotkeyAmpersand( const UnicodeString &src )
 {
 	UnicodeString out;
 	for( const WideChar *c = src.str(); *c != 0; ++c )
-		if( *c != L'&' )
+		if( *c != u'&' )
 			out.concat( *c );
 	return out;
 }

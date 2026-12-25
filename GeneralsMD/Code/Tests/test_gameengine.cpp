@@ -45,6 +45,9 @@
 #include <dlfcn.h>
 #include <unistd.h>
 #endif
+#if !defined(_WIN32)
+#include "posixpath.h"
+#endif
 #include "Lib/Trig.h"
 #include "GameNetwork/Connection.h"
 #include "GameLogic/CRCSnapshotRing.h"
@@ -341,6 +344,20 @@ static Bool loadIni( const char *name )
 		printf( "  INI threw an error code\n" );
 	}
 	return FALSE;
+}
+
+// A file beside the settings, spelled for the C runtime: the folder's own spelling is the Windows one,
+// which the engine's file calls resolve and a plain fopen off Windows takes for part of the name.
+static std::string userDataFile( const char *name )
+{
+	const std::string path = std::string( TheGlobalData->getPath_UserData().str() ) + name;
+#if !defined(_WIN32)
+	std::string resolved;
+	CHECK( PosixPath_Resolve( path.c_str(), POSIX_PATH_CREATE_LEAF, resolved ) );
+	return resolved;
+#else
+	return path;
+#endif
 }
 
 static void writeFile( const char *name, const char *text )
@@ -10315,7 +10332,7 @@ TEST(random_pool_reaches_the_last_army_of_many_mods)
 
 	// eighty-nine names are a longer line than the preferences were read by
 	const char *const FILENAME = "zhtest_pool.ini";
-	const std::string path = std::string( TheGlobalData->getPath_UserData().str() ) + FILENAME;
+	const std::string path = userDataFile( FILENAME );
 	const std::string line = std::string( "PlayerTemplate = " ) + PlayerTemplatePreference( most ).str() + "\nColor = 3\n";
 	CHECK( line.size() > 2048 );
 	writeFile( path.c_str(), line.c_str() );
@@ -39729,7 +39746,7 @@ TEST(online_units_pick_in_order_count_a_match_once_and_survive_a_broken_file)
 	const char *const FILENAME = "zhtest_units.ini";
 	GlobalData *saved = TheWritableGlobalData;
 	TheWritableGlobalData = NEW GlobalData;
-	const std::string path = std::string( TheGlobalData->getPath_UserData().str() ) + FILENAME;
+	const std::string path = userDataFile( FILENAME );
 	remove( path.c_str() );
 
 	{

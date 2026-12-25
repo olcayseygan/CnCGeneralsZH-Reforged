@@ -190,6 +190,8 @@ EA's tanks had a coin toss in them. One that stood exactly on its goal never got
 
 We found it when one 32 player match kept ending in two different ways on one PC, and followed it back to a single Sentry Drone at step 15,156. The same lines are in the source EA wrote in 2003. Eight matches, Direct Strike and Apocalypse among them, now end the same way whatever is left in memory.
 
+Some maps made by players clear the fog for "the local player" in their scripts. In a network game that is somebody else on every PC, so each machine cleared it for its own player and the match could split. The fog now clears for everybody in the room.
+
 ## Every house on the map breaks apart
 
 Faction buildings have come apart under fire for a while. The town around them did not: a house, a hospital or a high rise took shells without a mark until it swapped to its damaged model, and then it sank into the ground in one piece. Now a shell knocks a chunk out of the wall it lands on, the killing shot brings the rest down, and a stretch of broken wall is left standing around the heap. A high rise folds floor by floor. The pieces wear what the building wore, burnt walls and a snowy roof included. A garrison's flag and sandbags stay up for as long as the wall behind them does, so you still see whose house it is. A saved game brings back the holes.
@@ -411,6 +413,10 @@ A mod's films play again. They used to stay silent in the mod's folder unless it
 A saved game remembers the mods it was made with. Loading one without them, or with them in another order, used to put you in a match of other units under the old names. The game now says which mods the save needs and leaves you where you were, and the Saved page greys Load Game on such a save, with the mod's name under it.
 
 Three crashes that only a modded game could run into are gone. One of War Commanders' American missions, Marshal AOP 04, closed the game as it opened, because its map has an Overlord's nuclear shell lying on it that nobody fired, and the shell went looking for the gun it came from. Holding Rise of the Reds' European howitzer battery over the ground to place it closed the game: the mod gives it a range of 9,999,999, some three thousand times the width of a map, and the game tried to work out the ground it could hit over all of that. It now stops at the map's edge. And a player who had thirteen mods on at once crashed while the game loaded, because EA left room for 16,000 model skeletons and the mods together bring more. That list now grows with whatever you switch on.
+
+One bad line in a mod's files no longer keeps the game from starting. A unit that asked for a set of wheels its mod does not have, or a setting nobody here has heard of, closed the game before the menu came up. The game now leaves that line out and reads on. All 22 hosted mods can be switched on together as well; the game had room for 2,048 upgrades and stopped at number 2,049, in the nineteenth mod.
+
+When a LAN room turns you away over mods, it says which ones the host plays with. It used to tell you to update or reinstall the game.
 
 ## Shells and rockets keep their speed at any range
 

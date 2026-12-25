@@ -6067,11 +6067,21 @@ void ScriptEngine::clearTeamFlags(void)
 }  // end clearTeamFlags
 
 //-------------------------------------------------------------------------------------------------
+/** Whether this match is a Generals' Challenge.  The current campaign is menu state, and a player who left
+	* one still holds it in the next network game, where no other machine does; that game has no keyboard seat. */
+//-------------------------------------------------------------------------------------------------
+static Bool isChallengeMatch()
+{
+	const Campaign *campaign = TheCampaignManager->getCurrentCampaign();
+	return campaign && campaign->m_isChallengeCampaign && ThePlayerList->getKeyboardPlayer() != NULL;
+}
+
+//-------------------------------------------------------------------------------------------------
 /** getSkirmishEnemyPlayer */
 //-------------------------------------------------------------------------------------------------
 Player *ScriptEngine::getSkirmishEnemyPlayer(void)
 {
-	Bool is_GeneralsChallengeContext = TheCampaignManager->getCurrentCampaign() && TheCampaignManager->getCurrentCampaign()->m_isChallengeCampaign;
+	Bool is_GeneralsChallengeContext = isChallengeMatch();
 	if (m_currentPlayer) {
 		Player *enemy = m_currentPlayer->getCurrentEnemy();
 		if (enemy==NULL) {
@@ -6100,7 +6110,7 @@ Player *ScriptEngine::getSkirmishEnemyPlayer(void)
 //-------------------------------------------------------------------------------------------------
 Player *ScriptEngine::getPlayerFromAsciiString(const AsciiString& playerString)
 {
-	Bool is_GeneralsChallengeContext = TheCampaignManager->getCurrentCampaign() && TheCampaignManager->getCurrentCampaign()->m_isChallengeCampaign;
+	Bool is_GeneralsChallengeContext = isChallengeMatch();
 	if (playerString == LOCAL_PLAYER || (playerString == THE_PLAYER && is_GeneralsChallengeContext))
 		// Designers have built their Generals' Challenge maps, referencing "ThePlayer" meaning the local player.
 		// However, they've also built many of their single player maps with this string, where "ThePlayer" is not intended as an alias.
@@ -6123,6 +6133,31 @@ Player *ScriptEngine::getPlayerFromAsciiString(const AsciiString& playerString)
 	AppendDebugMessage("***Invalid Player name:***", false);
 
 	return NULL;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** getRevealMask */
+//-------------------------------------------------------------------------------------------------
+PlayerMaskType ScriptEngine::getRevealMask(const AsciiString& playerName)
+{
+	// The shroud is simulation.  A network game has no keyboard seat, so there <Local Player> is another
+	// player on each machine, and revealing for that one alone split the match.
+	const Bool isDifferentPerMachine = playerName == LOCAL_PLAYER && ThePlayerList->getKeyboardPlayer() == NULL;
+	if (playerName.isNotEmpty() && !isDifferentPerMachine)
+	{
+		const Player *player = getPlayerFromAsciiString(playerName);
+		if (player)
+			return player->getPlayerMask();
+	}
+
+	PlayerMaskType humans = 0;
+	for (Int i = 0; i < ThePlayerList->getPlayerCount(); ++i)
+	{
+		const Player *player = ThePlayerList->getNthPlayer(i);
+		if (player->getPlayerType() == PLAYER_HUMAN)
+			humans |= player->getPlayerMask();
+	}
+	return humans;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -6227,7 +6262,7 @@ PolygonTrigger *ScriptEngine::getQualifiedTriggerAreaByName( AsciiString name )
 //-------------------------------------------------------------------------------------------------
 Team * ScriptEngine::getTeamNamed(const AsciiString& teamName)
 {
-	Bool is_GeneralsChallengeContext = TheCampaignManager->getCurrentCampaign() && TheCampaignManager->getCurrentCampaign()->m_isChallengeCampaign;
+	Bool is_GeneralsChallengeContext = isChallengeMatch();
 	if (teamName == TEAM_THE_PLAYER && is_GeneralsChallengeContext)
 		// Designers have built their Generals' Challenge maps, referencing "teamThePlayer" meaning the local player's default (parent) team.
 		// However, they've also built many of their single player maps with this string, where "teamThePlayer" is not intended as an alias.
@@ -6484,7 +6519,7 @@ void ScriptEngine::doNamedMapReveal(const AsciiString& revealName)
 	Coord3D pos;
 	pos = *way->getLocation();
 
-	ThePartitionManager->doShroudReveal(pos.x, pos.y, reveal->m_radiusToReveal, player->getPlayerMask());
+	ThePartitionManager->doShroudReveal(pos.x, pos.y, reveal->m_radiusToReveal, getRevealMask(reveal->m_playerName));
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -6517,7 +6552,7 @@ void ScriptEngine::undoNamedMapReveal(const AsciiString& revealName)
 	Coord3D pos;
 	pos = *way->getLocation();
 
-	ThePartitionManager->undoShroudReveal(pos.x, pos.y, reveal->m_radiusToReveal, player->getPlayerMask());
+	ThePartitionManager->undoShroudReveal(pos.x, pos.y, reveal->m_radiusToReveal, getRevealMask(reveal->m_playerName));
 }
 
 //-------------------------------------------------------------------------------------------------

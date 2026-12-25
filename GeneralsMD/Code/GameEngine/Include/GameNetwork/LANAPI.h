@@ -70,6 +70,8 @@ inline Int LANChatPiece( const WideChar *text, Int left )
 static const Int g_lanOptionsPartLength = MAX_LANAPI_PACKET_SIZE - ( 8 + (g_lanGameNameLength+1)*2 + 4 + (g_lanPlayerNameLength+1)*2
 																														+ (g_lanLoginNameLength+1) + (g_lanHostNameLength+1) ) - 2;
 static const Int g_lanOptionsParts = 4;
+static const Int g_lanDenyModSetLength = 599;		///< JOIN_DENY's mod keys, room for the 22 hosted mods
+static const Int g_lanDenyModNamesLength = 383;	///< and their names, cut when longer
 static const Int m_lanMaxOptionsLength = g_lanOptionsParts * g_lanOptionsPartLength;
 static const Int g_maxSerialLength = 23; // including the trailing '\0'
 
@@ -288,6 +290,9 @@ protected:
 	UnsignedInt					m_actionTimeout;
 	UnsignedInt					m_directConnectRemoteIP;///< The IP address of the game we are direct connecting to.
 	Int									m_joinDenyDataMatch;		///< GameDataMatchResult of the last JOIN_DENY when the host said, else 0 (GAMEDATA_MATCHES)
+	Bool								m_joinDenyNamesMods;		///< whether that host said which mods it has on, the next two
+	AsciiString					m_joinDenyModSet;				///< empty for none
+	AsciiString					m_joinDenyModNames;
 
 	// Resend timer ---------------------------------------------------------------------------
 	UnsignedInt					m_lastResendTime; // in ms
@@ -478,6 +483,12 @@ struct LANMessage
 				 only the reason before them, so either side of the pair keeps its bare "mismatch". */
 			UnsignedInt dataTag;
 			Int dataMatch;
+			/* The host's mods on that refusal, as CommandLine_modSet keys and as players read them, valid only
+				 beside LAN_JOIN_DENY_MODS_TAG.  A mod's own scripts count into the exe CRC, so either half can
+				 differ over mods. */
+			UnsignedInt modsTag;
+			char modSet[g_lanDenyModSetLength+1];
+			char modNames[g_lanDenyModNamesLength+1];
 		} GameNotJoined;
 
 		// Accept is sent with SET_ACCEPT
@@ -553,6 +564,9 @@ static_assert(offsetof(LANMessage, GameJoined.slotPosition) == 76, "LANMessage::
 static_assert(offsetof(LANMessage, GameNotJoined.reason) == 76, "LANMessage::GameNotJoined.reason");
 static_assert(offsetof(LANMessage, GameNotJoined.dataTag) == 80, "LANMessage::GameNotJoined.dataTag follows the reason");
 static_assert(offsetof(LANMessage, GameNotJoined.dataMatch) == 84, "LANMessage::GameNotJoined.dataMatch");
+static_assert(offsetof(LANMessage, GameNotJoined.modsTag) == 88, "LANMessage::GameNotJoined.modsTag");
+static_assert(offsetof(LANMessage, GameNotJoined.modSet) == 92, "LANMessage::GameNotJoined.modSet");
+static const UnsignedInt LAN_JOIN_DENY_MODS_TAG = 0x53444F4Du;	///< the same mark for modSet and modNames, which came later
 static const UnsignedInt LAN_JOIN_DENY_DATA_TAG = 0x4744524Du;	///< marks GameNotJoined.dataMatch as written; a stack byte pattern will not hit it
 static_assert(offsetof(LANMessage, Accept.isAccepted) == 68, "LANMessage::Accept.isAccepted");
 static_assert(offsetof(LANMessage, MapStatus.hasMap) == 72, "LANMessage::MapStatus.hasMap");

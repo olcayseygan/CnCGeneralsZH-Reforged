@@ -62,7 +62,8 @@ enum UpgradeStatusType : Int
 // -modfactions with five mods (Contra, ShockWave, Shockwave Chaos, The End of Days and Tiberian Dawn
 // Redux) at The End of Days' upgrade 513, about 700 in all.  1024 ran out with all eight installed mods
 // at once, the stock game's own upgrades and the fork's talents still to come after Tiberian Dawn Redux's.
-#define UPGRADE_MAX_COUNT 2048
+// 2048 ran out for two players with all 22 hosted mods on, at the nineteenth mod's upgrade 2049.
+#define UPGRADE_MAX_COUNT 4096
 
 typedef BitFlags<UPGRADE_MAX_COUNT, 6>	UpgradeMaskType;
 

@@ -623,7 +623,7 @@ static void persAuthCallback(int localid, int profileid, int authenticated, char
 Bool PSThreadClass::tryLogin( Int id, std::string nick, std::string password, std::string email )
 {
 	char validate[33];
-	DEBUG_LOG(("PSThreadClass::tryLogin id = %d, nick = %s, password = %s, email = %s\n", id, nick.c_str(), password.c_str(), email.c_str()));
+	DEBUG_LOG(("PSThreadClass::tryLogin id = %d, nick = %s\n", id, nick.c_str()));
 	/***********
 	We'll go ahead and start the authentication, using a Presence & Messaging SDK
 	profileid / password.  To generate the new validation token, we'll need to pass
@@ -878,7 +878,7 @@ void PSThreadClass::Thread_Function()
 						MESSAGE_QUEUE->setEmail(req.email);
 						MESSAGE_QUEUE->setNick(req.nick);
 						MESSAGE_QUEUE->setPassword(req.password);
-						DEBUG_LOG(("Setting email/nick/password = %s/%s/%s\n", req.email.c_str(), req.nick.c_str(), req.password.c_str()));
+						DEBUG_LOG(("Setting nick = %s\n", req.nick.c_str()));
 					}
 					DEBUG_LOG(("Processing PSRequest::PSREQUEST_READPLAYERSTATS\n"));
 					if (tryConnect())

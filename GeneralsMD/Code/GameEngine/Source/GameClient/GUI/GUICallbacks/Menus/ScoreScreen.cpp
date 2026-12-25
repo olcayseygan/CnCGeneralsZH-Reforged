@@ -930,7 +930,7 @@ void ScoreScreenInit( WindowLayout *layout, void *userData )
 	
 	if (TheGameSpyInfo)
 	{
-		DEBUG_LOG(("ScoreScreenInit(): TheGameSpyInfo->stuff(%s/%s/%s)\n", TheGameSpyInfo->getLocalBaseName().str(), TheGameSpyInfo->getLocalEmail().str(), TheGameSpyInfo->getLocalPassword().str()));
+		DEBUG_LOG(("ScoreScreenInit(): TheGameSpyInfo->stuff(%s)\n", TheGameSpyInfo->getLocalBaseName().str()));
 	}
 
 	DontShowMainMenu = TRUE; //KRIS
@@ -2591,7 +2591,7 @@ void populatePlayerInfo( Player *player, Int pos)
 						updateChallengeMedals(stats.challengeMedals);
 					}
 
-					DEBUG_LOG(("populatePlayerInfo() - tracking stats for %s/%s/%s\n", TheGameSpyInfo->getLocalBaseName().str(), TheGameSpyInfo->getLocalEmail().str(), TheGameSpyInfo->getLocalPassword().str()));
+					DEBUG_LOG(("populatePlayerInfo() - tracking stats for %s\n", TheGameSpyInfo->getLocalBaseName().str()));
 
 					PSRequest req;
 					req.requestType = PSRequest::PSREQUEST_UPDATEPLAYERSTATS;

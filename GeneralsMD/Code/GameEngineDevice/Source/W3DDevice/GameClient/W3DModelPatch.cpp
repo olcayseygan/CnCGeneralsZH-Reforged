@@ -22,11 +22,11 @@
 // other chunk travels as bytes.
 
 #include "W3DDevice/GameClient/W3DModelPatch.h"
+#include "Platform/MSVCCompat.h"	// strcasecmp, taught to MSVC
 
 #include <cmath>
 #include <cstring>
 #include <string>
-#include <strings.h>
 
 namespace {
 

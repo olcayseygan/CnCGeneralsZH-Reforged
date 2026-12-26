@@ -75,7 +75,9 @@ static D3DCompileFunction compiler_function()
 // The cache file is this marker, then one record a program: the hash, the byte count, the bytes.
 // The shipped file (Load_Shipped_Programs) is the same format.
 static const char SHADER_CACHE_MAGIC[8] = { 'D', 'X', '1', '1', 'S', 'C', '1', '\0' };
-static const unsigned SHADER_CACHE_LARGEST_PROGRAM = 1u << 20;
+// A record past this ends the read as damaged.  The clean water's pixel program, compiled without
+// optimisation, is 1.5 MB: under the old 1 MB limit every launch compiled it again for half a minute.
+static const unsigned SHADER_CACHE_LARGEST_PROGRAM = 4u << 20;
 static const unsigned long SHADER_CACHE_SAVE_INTERVAL_MS = 10000;
 
 // Every record of a cache file into programs, a record whole or not at all: a file cut short by a

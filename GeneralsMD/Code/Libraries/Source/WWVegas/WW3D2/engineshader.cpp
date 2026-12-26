@@ -1594,6 +1594,8 @@ float4 main(Input input) : SV_Target
     float crestAmount=.11*crestColour*(.25+.75*saturate(.5-2*dot(resolvedNormal.xy,light.xy)))
         *(.35+.65*(1-saturate(nDotV)))*daylight*sunVisible*fftWeight*fftDamping*(1-cageAmount);
     scatter=lerp(scatter,max(scatter*1.25,float3(.055,.24,.16)),crestAmount);
+    float waveRelief=clamp(spectral.shadingDisplacement.z/cleanRms*0.35+dot(resolvedNormal.xy,light.xy)*3.0,-0.7,1.2);
+    scatter*=1.0+LOOK_RELIEF*waveRelief*fftWeight*(1-cageAmount);
 )HLSL";
     if(sdl) hlsl+=R"HLSL(    caustic=lerp(1.0,caustic,materialWindGain);
     transmission=modernWaterTurbidTransmission(transmission,MaterialSurface.x,length(bottom-opticalWorld));
@@ -1688,9 +1690,11 @@ float4 main(Input input) : SV_Target
         *smoothstep(0.15,0.65,fftDamping)*saturate(input.Specular.w)*(0.2+0.8*daylight);
 )HLSL";
     hlsl+=R"HLSL()HLSL";
-    if(cleanMain) hlsl+=R"HLSL(    float cleanFoamWidth=.08+fwidth(spectral.incidentCompression)*.5;
+    if(cleanMain) hlsl+=R"HLSL(    float cleanFoamWidth=.08+.08*LOOK_FOAM_PORES+fwidth(spectral.incidentCompression)*.5;
     fftFoam=(1-smoothstep(LOOK_FOAM_THRESHOLD-cleanFoamWidth,LOOK_FOAM_THRESHOLD+cleanFoamWidth,spectral.incidentCompression))
         *min(input.Diffuse.r,hullEffects.z)*(1-cageAmount)*(.2+.8*daylight);
+    float foamGrain=oceanNoise(world.xy*0.35)*0.6+oceanNoise(world.xy*1.3)*0.4;
+    fftFoam*=lerp(1.0,smoothstep(0.3,0.7,foamGrain),LOOK_FOAM_PORES);
 )HLSL";
     hlsl+=R"HLSL(    crestFoam=lerp(crestFoam,fftFoam,fftWeight);
     foam = max(foam, crestFoam*LOOK_FOAM_OPACITY);
@@ -1743,7 +1747,7 @@ float4 main(Input input) : SV_Target
     float environmentFresnel=0.025+0.975*pow(1.0-oceanViewCosine,5.0);
     float visibleFresnel = lerp(fresnel,environmentFresnel*oceanViewVisibility,offshore);
     visibleFresnel=saturate(LOOK_MIRROR_FLOOR+(1.0-LOOK_MIRROR_FLOOR)*visibleFresnel);
-    float3 surface = lerp(body, reflection*LOOK_REFLECTION_GAIN, visibleFresnel) + highlight;
+    float3 surface = lerp(body, reflection*LOOK_REFLECTION_GAIN/(1.0+reflection*LOOK_REFLECTION_ROLLOFF), visibleFresnel) + highlight;
     if(materialBubbleWeight>0.0) {
         float film=saturate(materialBubbles.rim*0.16+materialBubbles.cap*0.045+materialBubbles.ripple*0.065)*materialBubbleWeight;
         surface=lerp(surface,modernWaterBubbleFilm(MaterialColor.rgb)*(0.12+0.88*daylight*sunVisible),film);

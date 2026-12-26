@@ -93,8 +93,10 @@ RandomPool DecodeRandomPool( Int pick );
 void GetRandomPoolCandidates( std::vector<Int> &candidates );
 /// a faction's bit in a pool, -1 for one no Random lands on
 Int RandomPoolBit( Int playerTemplate );
-/// every candidate but a mod's
+/// every candidate, a loaded mod's armies among them
 RandomPool GetDefaultRandomPool( void );
+/// the Random of Quick Match, Play vs AI and Direct Strike, which know only the game's own armies; plain Random without a mod
+Int RetailRandomPick( void );
 /// the templates a Random pick draws from in this game; a pool the old-factions rule empties draws as plain Random
 void GetRandomDraw( Int pick, Bool oldFactionsOnly, std::vector<Int> &draw );
 /// a pick as a preferences file keeps it, a Random pool by its armies' template names: the pool's bits

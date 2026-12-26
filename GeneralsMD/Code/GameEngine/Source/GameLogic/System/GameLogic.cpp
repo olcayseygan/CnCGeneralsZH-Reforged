@@ -137,6 +137,7 @@
 #include "GameNetwork/GameSpy/ThreadUtils.h"
 #include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/CrcAgreement.h"
+#include "GameNetwork/GUIUtil.h"
 #include "GameNetwork/NetworkInterface.h"
 #include "GameNetwork/GameSpy/PersistentStorageThread.h"
 #include "GameNetwork/Online/OnlineQueues.h"
@@ -987,13 +988,16 @@ static void populateRandomSideAndColor( GameInfo *game )
 		if (!slot || !slot->isOccupied())
 			continue;
 
-		// clean up random factions: plain Random draws from every playable template the data does not
-		// keep out (RandomExcluded), a pool from the templates the player ticked; both lists come from
-		// the INI and the slot string, the same on every machine
+		// clean up random factions: plain Random draws from every playable template, a pool from the
+		// templates the player ticked; both lists come from the INI and the slot string, the same on
+		// every machine
 		Int playerTemplateIdx = slot->getPlayerTemplate();
 		DEBUG_LOG(("Player %d has playerTemplate %s\n", i, PlayerTemplateSlotField(playerTemplateIdx).str()));
 		if (IsRandomPlayerTemplate(playerTemplateIdx))
 		{
+			// Direct Strike has rosters for the game's own armies alone
+			if (playerTemplateIdx == PLAYERTEMPLATE_RANDOM && IsDirectStrikeMap(game->getMap()))
+				playerTemplateIdx = RetailRandomPick();
 			std::vector<Int> draw;
 			GetRandomDraw(playerTemplateIdx, game->oldFactionsOnly(), draw);
 			// our RNG is basically shit -- horribly nonrandom at the start of the sequence.

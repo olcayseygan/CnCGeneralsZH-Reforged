@@ -195,8 +195,18 @@ RandomPool GetDefaultRandomPool( void )
 	GetRandomPoolCandidates( candidates );
 	RandomPool pool;
 	for( size_t n = 0; n < candidates.size() && n < RANDOM_POOL_BITS; ++n )
-		pool[ n ] = !ThePlayerTemplateStore->getNthPlayerTemplate( candidates[ n ] )->isRandomExcluded();
+		pool.set( n );
 	return pool;
+}
+
+Int RetailRandomPick( void )
+{
+	std::vector<Int> candidates;
+	GetRandomPoolCandidates( candidates );
+	RandomPool pool;
+	for( size_t n = 0; n < candidates.size() && n < RANDOM_POOL_BITS; ++n )
+		pool[ n ] = ThePlayerTemplateStore->getNthPlayerTemplate( candidates[ n ] )->getModIndex() < 0;
+	return EncodeRandomPool( pool );
 }
 
 void GetRandomDraw( Int pick, Bool oldFactionsOnly, std::vector<Int> &draw )
@@ -212,8 +222,8 @@ void GetRandomDraw( Int pick, Bool oldFactionsOnly, std::vector<Int> &draw )
 			const PlayerTemplate *pt = ThePlayerTemplateStore->getNthPlayerTemplate( candidates[ n ] );
 			if( oldFactionsOnly && !pt->isOldFaction() )
 				continue;
-			// pass 0 is the player's pool, pass 1 plain Random: every candidate but a mod's
-			const Bool inPool = pass == 1 ? !pt->isRandomExcluded() : ( n < RANDOM_POOL_BITS && pool[ n ] );
+			// pass 0 is the player's pool, pass 1 plain Random: every candidate
+			const Bool inPool = pass == 1 || ( n < RANDOM_POOL_BITS && pool[ n ] );
 			if( inPool )
 				draw.push_back( candidates[ n ] );
 		}

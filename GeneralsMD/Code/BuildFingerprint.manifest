@@ -55,6 +55,9 @@ Data/Art/Textures/ReforgedGroundNormals.tga
 Data/Art/Textures/ReforgedGuardCentre.tga
 Data/Art/Textures/ReforgedGuardRing.tga
 Data/Art/Textures/ReforgedGuardShield.tga
+Data/Art/Textures/ReforgedHazardStain.tga
+Data/Art/Textures/ReforgedHazardStainDim.tga
+Data/Art/Textures/ReforgedHazardWisp.tga
 Data/Art/Textures/ReforgedHudAmericaBuildCard.dds
 Data/Art/Textures/ReforgedHudAmericaCommandBar.dds
 Data/Art/Textures/ReforgedHudAmericaCommandBarNoTabs.dds

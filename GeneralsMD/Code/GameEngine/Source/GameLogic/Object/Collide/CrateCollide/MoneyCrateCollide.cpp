@@ -58,6 +58,10 @@ Bool MoneyCrateCollide::executeCrateBehavior( Object *other )
 	
 	money += getUpgradedSupplyBoost(other);
 
+	// a crate a building may take in is a supply drop zone's, which is late income whoever picks it up
+	if( getMoneyCrateCollideModuleData()->m_isBuildingPickup )
+		money = other->getControllingPlayer()->capLateIncome( money );
+
 	other->getControllingPlayer()->earnMoney( money );
 
 	//Play a crate pickup sound.

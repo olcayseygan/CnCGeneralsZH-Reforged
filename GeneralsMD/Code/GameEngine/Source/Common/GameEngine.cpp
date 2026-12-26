@@ -1052,6 +1052,8 @@ static void startAutoSkirmish( Int numPlayersWanted )
 	// -noautotunnel and -nounitrepeat: those two boxes off for an -autoskirmish run; the header carries AT=0 and UR=0
 	TheSkirmishGameInfo->setAutoTunneling( findEarlyCommandLineOption( L"-noautotunnel" ) == NULL );
 	TheSkirmishGameInfo->setUnitRepeat( findEarlyCommandLineOption( L"-nounitrepeat" ) == NULL );
+	// -lateincomecap: the Late Income Cap box for an -autoskirmish run; the replay's header carries it as LI=1
+	TheSkirmishGameInfo->setLateIncomeCap( findEarlyCommandLineOption( L"-lateincomecap" ) != NULL );
 	// -noaisurrender: the AI Surrender box off for an -autoskirmish run, so no computer concedes; the
 	// replay's header carries it as AS=0
 	TheSkirmishGameInfo->setAISurrender( findEarlyCommandLineOption( L"-noaisurrender" ) == NULL );

@@ -1160,6 +1160,8 @@ static const RoomRuleRow theRoomRules[ ROOM_RULES ] =
 		[]( GameInfo *game, Int minutes ) { game->setTechRespawn( minutes ); } },
 	{ "GUI:SupplyRegrow", TRUE, []( const GameInfo *game ) { return (Int)game->getSupplyRegrow(); },
 		[]( GameInfo *game, Int on ) { game->setSupplyRegrow( on ); } },
+	{ "GUI:LateIncomeCap", TRUE, []( const GameInfo *game ) { return (Int)game->getLateIncomeCap(); },
+		[]( GameInfo *game, Int on ) { game->setLateIncomeCap( on ); } },
 	{ "GUI:DayNight", TRUE, []( const GameInfo *game ) { return (Int)game->getDayNight(); },
 		[]( GameInfo *game, Int on ) { game->setDayNight( on ); } },
 	{ "GUI:GameSpeed", FALSE, []( const GameInfo *game ) { return game->getGameSpeedPercent(); },
@@ -1366,7 +1368,7 @@ static std::vector<RoomRule> networkRulesOfMode( const GameInfo *game )
 	if (IsKothMap( game->getMap() ) || game->getDeathmatchTarget() > 0)
 		return { ROOM_RULE_SPEED, ROOM_RULE_CASH, ROOM_RULE_POINTS, ROOM_RULE_MINUTES, ROOM_RULE_SUPERWEAPONS, ROOM_RULE_INCOME,
 			ROOM_RULE_UNITS, ROOM_RULE_TUNNELING, ROOM_RULE_REPEAT, ROOM_RULE_EXTREME_AI };
-	return { ROOM_RULE_CASH, ROOM_RULE_INCOME, ROOM_RULE_PILE, ROOM_RULE_TECH, ROOM_RULE_REGROW, ROOM_RULE_DAY_NIGHT, ROOM_RULE_SPEED,
+	return { ROOM_RULE_CASH, ROOM_RULE_INCOME, ROOM_RULE_PILE, ROOM_RULE_TECH, ROOM_RULE_REGROW, ROOM_RULE_LATE_INCOME, ROOM_RULE_DAY_NIGHT, ROOM_RULE_SPEED,
 		ROOM_RULE_SUPERWEAPONS, ROOM_RULE_PEACE, ROOM_RULE_UNITS, ROOM_RULE_TUNNELING, ROOM_RULE_REPEAT, ROOM_RULE_PRO,
 		ROOM_RULE_ORIGINAL_ARMIES, ROOM_RULE_STATS,
 		ROOM_RULE_EXTREME_AI, ROOM_RULE_SURRENDER, ROOM_RULE_FEARLESS };
@@ -1404,7 +1406,7 @@ static std::vector< std::pair<RoomRule, Int> > roomPresetValues( const GameInfo 
 	std::vector< std::pair<RoomRule, Int> > values = { { ROOM_RULE_SPEED, RETAIL_GAME_SPEED_PERCENT }, { ROOM_RULE_CASH, row.cash }, { ROOM_RULE_SUPERWEAPONS, row.superweapons },
 		{ ROOM_RULE_PEACE, row.peace }, { ROOM_RULE_PRO, row.pro }, { ROOM_RULE_DAY_NIGHT, row.dayNight }, { ROOM_RULE_PILE, 0 },
 		{ ROOM_RULE_TECH, 0 }, { ROOM_RULE_INCOME, INCOME_SHARING_OFF }, { ROOM_RULE_UNITS, UNIT_LIMIT_OFF }, { ROOM_RULE_REGROW, TRUE },
-		{ ROOM_RULE_TUNNELING, TRUE }, { ROOM_RULE_REPEAT, TRUE },
+		{ ROOM_RULE_LATE_INCOME, FALSE }, { ROOM_RULE_TUNNELING, TRUE }, { ROOM_RULE_REPEAT, TRUE },
 		{ ROOM_RULE_EXTREME_AI, FALSE }, { ROOM_RULE_SURRENDER, TRUE }, { ROOM_RULE_FEARLESS, FALSE } };
 	if (isSkirmishRoom( game ))
 		values.erase( std::remove_if( values.begin(), values.end(),
@@ -2769,6 +2771,7 @@ Bool FitDirectStrikeRoom(GameInfo *game)
 	if (game->getUnitLimit() != 0) { game->setUnitLimit(0); changed = TRUE; }
 	if (game->getPeaceTime() != 0) { game->setPeaceTime(0); changed = TRUE; }
 	if (game->getIncomeSharing() != INCOME_SHARING_OFF) { game->setIncomeSharing(INCOME_SHARING_OFF); changed = TRUE; }
+	if (game->getLateIncomeCap()) { game->setLateIncomeCap(FALSE); changed = TRUE; }
 	if (game->getTechRespawn() != 0) { game->setTechRespawn(0); changed = TRUE; }
 	if (game->getSupplyPileLimit() != 0) { game->setSupplyPileLimit(0); changed = TRUE; }
 	if (game->getProRules()) { game->setProRules(FALSE); changed = TRUE; }
@@ -2879,6 +2882,7 @@ Bool FitAodRoom(GameInfo *game, Int seats)
 		 starting cash is left alone; the director takes it back at the first frame. */
 	if (game->getSuperweaponRestriction() != 0) { game->setSuperweaponRestriction(0); changed = TRUE; }
 	if (game->getIncomeSharing() != INCOME_SHARING_OFF) { game->setIncomeSharing(INCOME_SHARING_OFF); changed = TRUE; }
+	if (game->getLateIncomeCap()) { game->setLateIncomeCap(FALSE); changed = TRUE; }
 	if (game->getPeaceTime() != 0) { game->setPeaceTime(0); changed = TRUE; }
 	if (game->getSupplyPileLimit() != 0) { game->setSupplyPileLimit(0); changed = TRUE; }
 	if (game->getTechRespawn() != 0) { game->setTechRespawn(0); changed = TRUE; }
@@ -2910,6 +2914,7 @@ Bool FitKothRoom(GameInfo *game)
 		 night, piles that regrow, no captain, no Nomad start and no Fearless AI, whose push ignores the hill.  Teams
 		 and seats are any room's. */
 	Bool changed = FALSE;
+	if (game->getLateIncomeCap()) { game->setLateIncomeCap(FALSE); changed = TRUE; }
 	if (game->getPeaceTime() != 0) { game->setPeaceTime(0); changed = TRUE; }
 	if (game->getSupplyPileLimit() != 0) { game->setSupplyPileLimit(0); changed = TRUE; }
 	if (game->getTechRespawn() != 0) { game->setTechRespawn(0); changed = TRUE; }
@@ -2931,6 +2936,7 @@ Bool FitDeathmatchRoom(GameInfo *game)
 		return FALSE;
 	// the same rules as the hill room's, which shows the same rows (placeKothRules); the map stays the host's pick
 	Bool changed = FALSE;
+	if (game->getLateIncomeCap()) { game->setLateIncomeCap(FALSE); changed = TRUE; }
 	if (game->getPeaceTime() != 0) { game->setPeaceTime(0); changed = TRUE; }
 	if (game->getSupplyPileLimit() != 0) { game->setSupplyPileLimit(0); changed = TRUE; }
 	if (game->getTechRespawn() != 0) { game->setTechRespawn(0); changed = TRUE; }
@@ -2986,6 +2992,7 @@ Bool FitApocalypseRoom(GameInfo *game, Int seats)
 		}
 	}
 	// every seat holds out together (the director allies them), so the rules that set players apart go
+	if (game->getLateIncomeCap()) { game->setLateIncomeCap(FALSE); changed = TRUE; }
 	if (game->getUnitLimit() != 0) { game->setUnitLimit(0); changed = TRUE; }
 	if (game->getPeaceTime() != 0) { game->setPeaceTime(0); changed = TRUE; }
 	if (game->getTechRespawn() != 0) { game->setTechRespawn(0); changed = TRUE; }
@@ -7657,6 +7664,7 @@ void LobbyChangeLog::reset( void )
 	m_fearlessAI = FALSE;
 	m_autoTunneling = TRUE;
 	m_unitRepeat = TRUE;
+	m_lateIncomeCap = FALSE;
 	m_captain = FALSE;
 	m_smallMap = FALSE;
 	m_directStrikeMixed = FALSE;
@@ -7695,6 +7703,7 @@ void LobbyChangeLog::diffAndUpdate( const GameInfo *game, std::vector<UnicodeStr
 	const Bool curFearlessAI = game->getFearlessAI();
 	const Bool curAutoTunneling = game->getAutoTunneling();
 	const Bool curUnitRepeat = game->getUnitRepeat();
+	const Bool curLateIncomeCap = game->getLateIncomeCap();
 	const Bool curCaptain = game->getCaptain();
 	const Bool curSmallMap = game->getSmallMap();
 	const Bool curDSMixed = game->getDirectStrikeMixed();
@@ -7800,6 +7809,11 @@ void LobbyChangeLog::diffAndUpdate( const GameInfo *game, std::vector<UnicodeStr
 		if (curUnitRepeat != m_unitRepeat)
 		{
 			line.format( TheGameText->fetch( "GUI:LobbyChangeToggle" ), TheGameText->fetch( "GUI:UnitRepeat" ).str(), (curUnitRepeat ? onStr : offStr).str() );
+			outLines.push_back( line );
+		}
+		if (curLateIncomeCap != m_lateIncomeCap)
+		{
+			line.format( TheGameText->fetch( "GUI:LobbyChangeToggle" ), TheGameText->fetch( "GUI:LateIncomeCap" ).str(), (curLateIncomeCap ? onStr : offStr).str() );
 			outLines.push_back( line );
 		}
 		if (curCaptain != m_captain)
@@ -7936,6 +7950,7 @@ void LobbyChangeLog::diffAndUpdate( const GameInfo *game, std::vector<UnicodeStr
 	m_fearlessAI = curFearlessAI;
 	m_autoTunneling = curAutoTunneling;
 	m_unitRepeat = curUnitRepeat;
+	m_lateIncomeCap = curLateIncomeCap;
 	m_captain = curCaptain;
 	m_smallMap = curSmallMap;
 	m_directStrikeMixed = curDSMixed;

@@ -290,6 +290,7 @@ static void savePicks( void )
 		pref.setInt( "FearlessAI", game->getFearlessAI() ? 1 : 0 );
 		pref.setInt( "AutoTunneling", game->getAutoTunneling() ? 1 : 0 );
 		pref.setInt( "UnitRepeat", game->getUnitRepeat() ? 1 : 0 );
+		pref.setInt( "LateIncomeCap", game->getLateIncomeCap() ? 1 : 0 );
 		pref.setInt( "AodLevel", game->getAodLevel() );
 		pref.setInt( "IncomeSharing", game->getIncomeSharing() );
 		pref.setInt( "TechRespawn", game->getTechRespawn() );
@@ -461,6 +462,7 @@ static void setFirstRules( GameSpyStagingRoom *game, CustomMatchPreferences &pre
 	game->setFearlessAI( !record && pref.getInt( "FearlessAI", 0 ) != 0 );
 	game->setAutoTunneling( record || pref.getInt( "AutoTunneling", 1 ) != 0 );
 	game->setUnitRepeat( record || pref.getInt( "UnitRepeat", 1 ) != 0 );
+	game->setLateIncomeCap( !record && pref.getInt( "LateIncomeCap", 0 ) != 0 );
 	game->setAodLevel( Aod_clampLevel( pref.getInt( "AodLevel", AOD_LEVEL_ROOM ) ) );		// written onto an Art of Defense room's options alone
 	game->setIncomeSharing( record ? INCOME_SHARING_OFF : pref.getInt( "IncomeSharing", INCOME_SHARING_OFF ) );
 	game->setTechRespawn( record ? 0 : pref.getInt( "TechRespawn", 0 ) );
@@ -970,6 +972,7 @@ static Bool commandRule( const AsciiString &words, UnicodeString *why )
 		{ "speed", ROOM_RULE_SPEED }, { "cash", ROOM_RULE_CASH }, { "unitlimit", ROOM_RULE_UNITS }, { "peace", ROOM_RULE_PEACE },
 		{ "superweapons", ROOM_RULE_SUPERWEAPONS }, { "prorules", ROOM_RULE_PRO }, { "daynight", ROOM_RULE_DAY_NIGHT },
 		{ "regrow", ROOM_RULE_REGROW }, { "autotunneling", ROOM_RULE_TUNNELING }, { "unitrepeat", ROOM_RULE_REPEAT },
+		{ "lateincomecap", ROOM_RULE_LATE_INCOME },
 	};
 	GameSpyStagingRoom *game = room();
 	AsciiString value( words ), name;

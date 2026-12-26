@@ -21861,6 +21861,10 @@ TOOLTIP:AISurrender
 "Les joueurs ordinateur capitulent quand ils sont nettement battus. Désactivez pour combattre jusqu'à la destruction du dernier bâtiment."
 END
 
+GUI:LateIncomeCap
+"Plafond revenus"
+END
+
 GUI:AutoTunneling
 "Tunnels auto"
 END

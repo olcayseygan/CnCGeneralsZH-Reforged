@@ -3439,6 +3439,52 @@ TEST(income_sharing_splits_evenly_and_keeps_the_remainder)
 	CHECK_EQ( IncomeAllyShare( 200, 1 ), 0u );
 }
 
+/* Player.cpp: a source paying that much every so many seconds, over minutes of a capped match. */
+static UnsignedInt lateIncomeOver( UnsignedInt seconds, UnsignedInt payment, UnsignedInt everySeconds )
+{
+	LateIncomeAllowance allowance;
+	UnsignedInt banked = 0;
+	for( UnsignedInt second = everySeconds; second <= seconds; second += everySeconds )
+		banked += allowance.take( payment, second * LOGICFRAMES_PER_GAME_SECOND );
+	return banked;
+}
+
+/* Player.cpp: the late income cap pays the three armies the same, whatever each one earns with. */
+TEST(late_income_cap_pays_every_army_the_same)
+{
+	const UnsignedInt TWENTY_MINUTES = 1200;
+	const UnsignedInt MOST = TWENTY_MINUTES * LATE_INCOME_DOLLARS_PER_SECOND;
+
+	/* three drop zones, eight black markets, forty hackers: all past the cap */
+	CHECK_EQ( lateIncomeOver( TWENTY_MINUTES, 3 * 1500, 120 ), MOST );
+	CHECK_EQ( lateIncomeOver( TWENTY_MINUTES, 8 * 14, 2 ), MOST );
+	CHECK_EQ( lateIncomeOver( TWENTY_MINUTES, 40 * 5, 2 ), MOST );
+
+	/* two drop zones, three black markets, nine hackers: under it, paid in full */
+	CHECK_EQ( lateIncomeOver( TWENTY_MINUTES, 2 * 1500, 120 ), 10u * 3000u );
+	CHECK_EQ( lateIncomeOver( TWENTY_MINUTES, 3 * 14, 2 ), 600u * 42u );
+	CHECK_EQ( lateIncomeOver( TWENTY_MINUTES, 9 * 5, 2 ), 600u * 45u );
+}
+
+/* Player.cpp: an allowance left alone holds one window's worth and says so when it cuts a payment. */
+TEST(late_income_allowance_holds_one_window_and_reports_the_cut)
+{
+	const UnsignedInt second = LOGICFRAMES_PER_GAME_SECOND;
+	const UnsignedInt window = LATE_INCOME_WINDOW_SECONDS * second;
+	const UnsignedInt full = LATE_INCOME_WINDOW_SECONDS * LATE_INCOME_DOLLARS_PER_SECOND;
+	LateIncomeAllowance allowance;
+
+	const UnsignedInt late = 10 * window;
+	CHECK_EQ( allowance.take( full, late ), full );
+	CHECK( !allowance.isAtCap( late ) );
+	CHECK_EQ( allowance.take( 1, late ), 0u );
+	CHECK( allowance.isAtCap( late ) );
+
+	CHECK_EQ( allowance.take( 100, late + second ), (UnsignedInt)LATE_INCOME_DOLLARS_PER_SECOND );
+	CHECK( allowance.isAtCap( late + second + window - 1 ) );
+	CHECK( !allowance.isAtCap( late + second + window ) );
+}
+
 /* Player.cpp: a skirmish computer banks its rated income percent (100 Easy, 150 Hard), rounded down. */
 TEST(skirmish_ai_earnings_by_rung_percent)
 {
@@ -33895,6 +33941,18 @@ TEST(handicap_rides_the_slot_entry_and_full_health_leaves_the_string_unchanged)
 	CHECK( guest.getAutoTunneling() );
 	CHECK( guest.getUnitRepeat() );
 
+	/* Late Income Cap is off in a new room and writes nothing; on writes LI=1. */
+	CHECK( !host.getLateIncomeCap() );
+	CHECK( strstr( picked.str(), "LI=" ) == NULL );
+	host.setLateIncomeCap( TRUE );
+	const AsciiString capped = GameInfoOptionsString( &host, mapPath, 0 );
+	host.setLateIncomeCap( FALSE );
+	CHECK( strstr( capped.str(), "LI=1;" ) != NULL );
+	CHECK( ParseAsciiStringToGameInfo( &guest, capped ) );
+	CHECK( guest.getLateIncomeCap() );
+	CHECK( ParseAsciiStringToGameInfo( &guest, picked ) );
+	CHECK( !guest.getLateIncomeCap() );
+
 	/* Fearless AI is off in a new room and writes nothing, so a room without it sends the string it always sent;
 		 on writes FA=1.  A build from before the box refuses the string the way this one refuses a key it does not
 		 know, which QQ stands in for. */
@@ -34029,6 +34087,7 @@ TEST(handicap_rides_the_slot_entry_and_full_health_leaves_the_string_unchanged)
 		full.setUnitLimit( 200 );
 		full.setProRules( TRUE );
 		full.setIncomeSharing( INCOME_SHARING_COUNT - 1 );
+		full.setLateIncomeCap( TRUE );
 		full.setTechRespawn( 10 );
 		full.setSupplyPileLimit( 3 );
 		full.setStartShrouded( TRUE );

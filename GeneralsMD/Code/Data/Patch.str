@@ -1873,6 +1873,10 @@ TOOLTIP:AISurrender
 "Computer players surrender when decisively beaten. Turn off to fight until every building is destroyed."
 END
 
+GUI:LateIncomeCap
+"Late Income Cap"
+END
+
 GUI:AutoTunneling
 "Auto Tunneling"
 END
@@ -1912,6 +1916,10 @@ END
 
 TOOLTIP:RoomSupplyRegrow
 "Empty supply piles fill up again over time."
+END
+
+TOOLTIP:RoomLateIncomeCap
+"Hackers, Black Markets and Supply Drop Zones together pay a player at most $1,500 a minute."
 END
 
 TOOLTIP:RoomDayNight

@@ -257,7 +257,7 @@ static AsciiString customKey( Int slot, const char *field )
 // StartShrouded is the retired Hidden Map box's, nothing reads it; a cleared slot still drops an old one
 static const char *const theCustomFields[] = { "SlotList", "Map", "Players", "StartingCash", "Superweapons",
 	"UnitLimit", "StartShrouded", "DayNight", "SupplyRegrow", "ExtremeAI", "AISurrender", "FearlessAI",
-	"AutoTunneling", "UnitRepeat", "IncomeSharing", "TechRespawn", "SupplyPileLimit", "GameSpeed" };
+	"AutoTunneling", "UnitRepeat", "LateIncomeCap", "IncomeSharing", "TechRespawn", "SupplyPileLimit", "GameSpeed" };
 
 static Int customPresetPlayers( const UserPreferences &pref, Int slot )
 {
@@ -311,6 +311,7 @@ void SkirmishPresetSave( Int slot )
 	pref.setInt( customKey( slot, "FearlessAI" ), TheSkirmishGameInfo->getFearlessAI() ? 1 : 0 );
 	pref.setInt( customKey( slot, "AutoTunneling" ), TheSkirmishGameInfo->getAutoTunneling() ? 1 : 0 );
 	pref.setInt( customKey( slot, "UnitRepeat" ), TheSkirmishGameInfo->getUnitRepeat() ? 1 : 0 );
+	pref.setInt( customKey( slot, "LateIncomeCap" ), TheSkirmishGameInfo->getLateIncomeCap() ? 1 : 0 );
 	pref.setInt( customKey( slot, "IncomeSharing" ), TheSkirmishGameInfo->getIncomeSharing() );
 	pref.setInt( customKey( slot, "TechRespawn" ), TheSkirmishGameInfo->getTechRespawn() );
 	pref.setInt( customKey( slot, "SupplyPileLimit" ), TheSkirmishGameInfo->getSupplyPileLimit() );
@@ -370,6 +371,7 @@ Bool SkirmishPresetLoad( Int slot )
 	TheSkirmishGameInfo->setFearlessAI( pref.getInt( customKey( slot, "FearlessAI" ), 0 ) != 0 );
 	TheSkirmishGameInfo->setAutoTunneling( pref.getInt( customKey( slot, "AutoTunneling" ), 1 ) != 0 );
 	TheSkirmishGameInfo->setUnitRepeat( pref.getInt( customKey( slot, "UnitRepeat" ), 1 ) != 0 );
+	TheSkirmishGameInfo->setLateIncomeCap( pref.getInt( customKey( slot, "LateIncomeCap" ), 0 ) != 0 );
 	TheSkirmishGameInfo->setIncomeSharing( pref.getInt( customKey( slot, "IncomeSharing" ), INCOME_SHARING_OFF ) );
 	TheSkirmishGameInfo->setTechRespawn( pref.getInt( customKey( slot, "TechRespawn" ), 0 ) );
 	TheSkirmishGameInfo->setSupplyPileLimit( pref.getInt( customKey( slot, "SupplyPileLimit" ), 0 ) );
@@ -834,6 +836,7 @@ Bool SkirmishPreferences::write(void)
   setInt( "FearlessAI", TheSkirmishGameInfo->getFearlessAI() ? 1 : 0 );
   setInt( "AutoTunneling", TheSkirmishGameInfo->getAutoTunneling() ? 1 : 0 );
   setInt( "UnitRepeat", TheSkirmishGameInfo->getUnitRepeat() ? 1 : 0 );
+  setInt( "LateIncomeCap", TheSkirmishGameInfo->getLateIncomeCap() ? 1 : 0 );
   setInt( "IncomeSharing", TheSkirmishGameInfo->getIncomeSharing() );
   setInt( "TechRespawn", TheSkirmishGameInfo->getTechRespawn() );
   setInt( "SupplyPileLimit", TheSkirmishGameInfo->getSupplyPileLimit() );
@@ -2261,6 +2264,7 @@ static void readGame( void )
   TheSkirmishGameInfo->setFearlessAI( prefs.getInt( "FearlessAI", 0 ) != 0 );
   TheSkirmishGameInfo->setAutoTunneling( prefs.getInt( "AutoTunneling", 1 ) != 0 );
   TheSkirmishGameInfo->setUnitRepeat( prefs.getInt( "UnitRepeat", 1 ) != 0 );
+  TheSkirmishGameInfo->setLateIncomeCap( prefs.getInt( "LateIncomeCap", 0 ) != 0 );
   TheSkirmishGameInfo->setIncomeSharing( prefs.getInt( "IncomeSharing", INCOME_SHARING_OFF ) );
   TheSkirmishGameInfo->setTechRespawn( prefs.getInt( "TechRespawn", 0 ) );
   TheSkirmishGameInfo->setSupplyPileLimit( prefs.getInt( "SupplyPileLimit", 0 ) );

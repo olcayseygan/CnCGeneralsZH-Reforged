@@ -313,6 +313,7 @@ GameLogic::GameLogic( void )
 	m_fearlessAI = FALSE;
 	m_autoTunneling = TRUE;
 	m_unitRepeat = TRUE;
+	m_lateIncomeCap = FALSE;
 	m_supplyRegrow = TRUE;
 	m_loadedRandomPending = FALSE;
 	m_loadedSleepyPending = FALSE;
@@ -582,6 +583,7 @@ void GameLogic::reset( void )
 	m_fearlessAI = FALSE;	// the same
 	m_autoTunneling = TRUE;	// the same
 	m_unitRepeat = TRUE;	// the same
+	m_lateIncomeCap = FALSE;	// the same
 	DayNight_resetPicture();	// the shadow's darkness back; the next map keeps its own light
 
 	// a load that failed part way must not hand its stream or heap order to the next one
@@ -1833,6 +1835,8 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
       // the host's boxes; -noautotunnel and -nounitrepeat reach them the same way
       m_autoTunneling = TheGameInfo->getAutoTunneling();
       m_unitRepeat = TheGameInfo->getUnitRepeat();
+      // the host's box; -lateincomecap reaches it the same way
+      m_lateIncomeCap = TheGameInfo->getLateIncomeCap();
     }
     else
     {
@@ -1850,6 +1854,7 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
       m_fearlessAI = FALSE;
       m_autoTunneling = TRUE;
       m_unitRepeat = TRUE;
+      m_lateIncomeCap = FALSE;
     }
 
     /* Pro Rules hold in the modes people play each other in, when the lobby's check box is ticked,
@@ -7913,13 +7918,14 @@ void GameLogic::prepareLogicForObjectLoad( void )
 	* 31: xfer m_aiSurrender
 	* 32: xfer m_fearlessAI
 	* 33: xfer m_autoTunneling and m_unitRepeat
+	* 34: xfer m_lateIncomeCap
 	*/
 // ------------------------------------------------------------------------------------------------
 void GameLogic::xfer( Xfer *xfer )
 {
 
 	// version
-	const XferVersion currentVersion = 33;
+	const XferVersion currentVersion = 34;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -8494,6 +8500,11 @@ void GameLogic::xfer( Xfer *xfer )
     m_autoTunneling = TRUE;	// a save from before the boxes had both
     m_unitRepeat = TRUE;
   }
+
+  if ( version >= 34 )
+    xfer->xferBool( &m_lateIncomeCap );
+  else if ( xfer->getXferMode() == XFER_LOAD )
+    m_lateIncomeCap = FALSE;	// a save from before the box paid every hacker in full
 
 }  // end xfer
 

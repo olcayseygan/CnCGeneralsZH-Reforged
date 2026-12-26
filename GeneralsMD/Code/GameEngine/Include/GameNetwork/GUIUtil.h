@@ -147,7 +147,7 @@ Int PlayerGameSpeedFromComboBox(GameWindow *comboBox, Int fallback);
 	 tick or a pick from RoomRuleChoices; setting one changes the game alone, and the room sends its options after. */
 enum RoomRule
 {
-	ROOM_RULE_CASH, ROOM_RULE_INCOME, ROOM_RULE_PILE, ROOM_RULE_TECH, ROOM_RULE_REGROW, ROOM_RULE_DAY_NIGHT,
+	ROOM_RULE_CASH, ROOM_RULE_INCOME, ROOM_RULE_PILE, ROOM_RULE_TECH, ROOM_RULE_REGROW, ROOM_RULE_LATE_INCOME, ROOM_RULE_DAY_NIGHT,
 	ROOM_RULE_SPEED, ROOM_RULE_SUPERWEAPONS, ROOM_RULE_PEACE, ROOM_RULE_UNITS, ROOM_RULE_TUNNELING, ROOM_RULE_REPEAT, ROOM_RULE_PRO,
 	ROOM_RULE_ORIGINAL_ARMIES, ROOM_RULE_STATS,
 	ROOM_RULE_EXTREME_AI, ROOM_RULE_SURRENDER, ROOM_RULE_FEARLESS,
@@ -672,6 +672,7 @@ private:
 	Bool m_fearlessAI;
 	Bool m_autoTunneling;
 	Bool m_unitRepeat;
+	Bool m_lateIncomeCap;
 	Bool m_captain;
 	Bool m_smallMap;
 	Bool m_directStrikeMixed;

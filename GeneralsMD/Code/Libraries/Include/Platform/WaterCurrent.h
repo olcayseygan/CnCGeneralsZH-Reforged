@@ -21,6 +21,7 @@ constexpr float LeastSlimness=4.0f;		// length against mean width that makes a o
 constexpr float Spring=0.95f;			// of the way to a one-mouthed river's far end, where its water comes up
 constexpr float TypicalSpeed=25.0f;		// world units a second where most of a river's water moves
 constexpr float FastestRatio=2.0f;		// a narrow runs at most this much faster
+constexpr float SlowestRatio=0.04f;		// a side arm slower than this stands still
 constexpr int MostSteps=4000;			// of the conjugate gradient; a river 500 cells long takes about a thousand
 constexpr double Tolerance=1e-10;		// of the squared residual against the first one
 
@@ -139,10 +140,30 @@ inline void Solve(const Cells &cells,const std::vector<int> &body,int number,int
 	const float typical=float(squares/sum);
 	for (size_t i=0;i<count;++i) {
 		const float ratio=std::hypot(flow[i].x,flow[i].y)/typical;
+		if (ratio<SlowestRatio) continue;
 		const float scale=TypicalSpeed/typical*(ratio>FastestRatio ? FastestRatio/ratio : 1.0f);
 		field.velocity[size_t(cells[i])]={flow[i].x*scale,flow[i].y*scale};
 	}
 }
+}
+
+/** Gives the dry cells along the banks the current beside them. A read between a wet and a dry cell would
+	otherwise fall from full speed to nothing within one cell and fold the waves up against the bank. */
+inline void Spread_Onto_Banks(const std::vector<uint8_t> &wet,Field &field) {
+	const std::vector<Vector> water=field.velocity;
+	for (int y=0;y<field.height;++y) for (int x=0;x<field.width;++x) {
+		const size_t cell=size_t(y)*field.width+x;
+		if (wet[cell]) continue;
+		Vector sum={0,0};
+		int found=0;
+		for (int ny=(std::max)(0,y-1);ny<=(std::min)(field.height-1,y+1);++ny)
+			for (int nx=(std::max)(0,x-1);nx<=(std::min)(field.width-1,x+1);++nx) {
+				const size_t beside=size_t(ny)*field.width+nx;
+				if (!wet[beside]) continue;
+				sum.x+=water[beside].x;sum.y+=water[beside].y;++found;
+			}
+		if (found) field.velocity[cell]={sum.x/found,sum.y/found};
+	}
 }
 
 /** heights and wet cover the whole height map with its border, the field only the playable cells. False when no
@@ -189,7 +210,9 @@ inline bool Build(const uint8_t *heights,const uint8_t *wet,int width,int height
 		Detail::Solve(cells,body,number,columns,rows,inlet,openings,field);
 		runs=true;
 	}
-	if (runs) out=std::move(field);
-	return runs;
+	if (!runs) return false;
+	Spread_Onto_Banks(mask,field);
+	out=std::move(field);
+	return true;
 }
 }

@@ -84,11 +84,12 @@ TEST(current_runs_from_the_high_mouth_and_carries_the_same_water_past_an_island)
     auto at=[&](int x,int y) {return field.velocity[size_t(y)*field.width+x];};
     CHECK(at(20,15).x>5 && std::fabs(at(20,15).y)<1);
     CHECK(at(38,15).x==0 && at(38,30).x==0);          // the island and the land
+    CHECK(at(20,9).x>5 && at(20,8).x==0);               // the bank beside the water, and past it
     CHECK(at(38,12).x>1.2f*at(10,12).x);                // the channels beside the island are the narrow
     CHECK(at(33,12).y<0 && at(33,19).y>0);              // it parts before the island
     CHECK(at(46,12).y>0 && at(46,19).y<0);              // and closes behind it
     float before=0,beside=0;
-    for(int y=10;y<=21;++y){before+=at(15,y).x;beside+=at(40,y).x;}
+    for(int y=10;y<=21;++y){before+=at(15,y).x;if(map.wet[size_t(y)*map.width+40])beside+=at(40,y).x;}
     CHECK_NEAR(before,beside,.05f*before);
     for(auto &height:map.heights)height=uint8_t(height==20?10:height==10?20:height);
     CHECK(map.Build(field));

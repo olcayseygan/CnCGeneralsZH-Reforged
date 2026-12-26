@@ -39,11 +39,14 @@ float2 fftCurrent(float2 p) {
 }
 // Waves carried by a current that differs from place to place shear without end. Two copies half a cycle apart
 // are carried for one cycle each, and each is at nothing when it starts over. xy: how far this copy has been
-// carried, z: its weight, which keeps the two copies' summed wave energy even.
+// carried, z: its weight. Far apart the two are strangers and their energies add; in slow water they are nearly
+// the same waves and add as they are, or the water would swell and sink with the cycle.
 static const float fftCurrentCycle=4.0;
+static const float fftStrangerDistance=20.0;
 float3 fftDrift(float2 current,int copy) {
     float cycle=frac(WaterParameters.x/fftCurrentCycle+.5*copy),weight=1-abs(2*cycle-1);
-    return float3(current*(cycle-.5)*fftCurrentCycle,weight/sqrt(weight*weight+(1-weight)*(1-weight)));
+    float strangers=saturate(length(current)*.5*fftCurrentCycle/fftStrangerDistance);
+    return float3(current*(cycle-.5)*fftCurrentCycle,weight/lerp(1,sqrt(weight*weight+(1-weight)*(1-weight)),strangers));
 }
 )HLSL"+WaterCleanStream::Source();
 }

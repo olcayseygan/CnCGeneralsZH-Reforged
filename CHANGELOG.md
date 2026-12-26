@@ -18,6 +18,8 @@ The Reforged picture used to lay a rippling texture over every sea and river. Re
 
 It costs frames. On an RTX 4060 Ti at 1080p an empty Bombardment Beach went from 2.2 to 3.6 ms a frame, and the river on Golden Oasis from 1.4 to 3.0. While the camera slides they take 4.5 and 3.4. Below step 5 the Graphics slider puts the old water back, and Water Style under Options does the same by hand. If you had picked Classic there before and your slider stands at 5 or higher, pick it once more: the setting starts over with this version. Shells and bombs that fall in the sea throw their spray on the new water too, which only the old one had. Classic graphics keeps EA's water, untouched, and so do Macs and Direct3D 9.
 
+Rivers run. Most of the big ones on the official maps were drawn as plain water, so their waves went nowhere in particular. Each now finds its own way from its bed: the water comes in at the high end, hurries through the narrows, parts round an island and closes behind it. Seas and closed lakes stay still, and so do side arms where nothing would move. A bridge's piers do not part the water yet. You only see it: units cross and boats sail as they did. It costs up to 0.15 ms a frame, and the biggest river adds a tenth of a second to loading its map.
+
 The waves come from Generals Modernized. Thanks to Shin-Aska.
 
 ## Poisoned ground gives off vapour

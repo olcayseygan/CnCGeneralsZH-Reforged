@@ -584,3 +584,71 @@ TEST(a_stand_is_mostly_one_kind_and_every_kind_comes_up)
 	CHECK(same * 10 > pairs * 6);
 	CHECK_EQ(pickKind(weights, 0, 0.0f, 0.0f, 0.5f), -1);
 }
+
+// The day and night cycle moves the sun every few seconds.  The skirt used to be built again each
+// time, a third of a second on a large map; now relightSkirt keeps each vertex's normal and shade and
+// writes only the new light over it.  These hold it to what a fresh build would draw.
+static int truncateChannel(float channel) { return (int)channel; }
+
+TEST(a_relit_vertex_takes_the_new_light_and_keeps_its_alpha)
+{
+	for (unsigned i = 0; i < 4096; ++i)
+	{
+		const unsigned drawn = (i * 2654435761u) ^ 0x5a5a5a5au;	// any fade or layer share, any old light
+		const unsigned lit = (i * 40503u) & 0x00ffffffu;
+		const unsigned out = relit(drawn, lit);
+		CHECK_EQ(out & 0xff000000u, drawn & 0xff000000u);
+		CHECK_EQ(out & 0x00ffffffu, lit);
+		// lit again under the same light, nothing moves
+		CHECK_EQ(relit(out, lit), out);
+	}
+	// an alpha that came along with the light is not the vertex's own
+	CHECK_EQ(relit(0x40000000u, 0xff123456u), 0x40123456u);
+}
+
+TEST(relighting_draws_what_a_build_under_the_new_light_draws)
+{
+	// a chunk as buildSkirt lays it out: the ground's vertices with their fade, a blended layer over
+	// the first quad taking its corners' light; built under the low sun, then relit for the high one
+	const int count = 8;
+	const unsigned lowSun[count] = { 0x203040u, 0x405060u, 0x607080u, 0x8090a0u, 0x101010u, 0xf0f0f0u, 0x00ff00u, 0xff0000u };
+	const unsigned highSun[count] = { 0x506070u, 0x708090u, 0x90a0b0u, 0xb0c0d0u, 0x303030u, 0xffffffu, 0x00c000u, 0xc00000u };
+	float shades[count * 3];
+	for (int i = 0; i < count; ++i)
+		variation(37.0f * i - 400.0f, 11.0f * i + 900.0f, &shades[i * 3]);
+	const unsigned fade[count] = { 0x00u, 0x10u, 0x80u, 0xffu, 0x20u, 0x40u, 0x60u, 0x7fu };
+	const int blendSource[4] = { 0, 1, 2, 3 };
+	const unsigned share[4] = { 0x33u, 0x66u, 0x99u, 0xccu };
+
+	unsigned ground[count], blend[4], fresh[count], freshBlend[4];
+	for (int i = 0; i < count; ++i)
+	{
+		ground[i] = (fade[i] << 24) | shaded(lowSun[i], &shades[i * 3], truncateChannel);
+		fresh[i] = (fade[i] << 24) | shaded(highSun[i], &shades[i * 3], truncateChannel);
+	}
+	for (int k = 0; k < 4; ++k)
+	{
+		blend[k] = (share[k] << 24) | (ground[blendSource[k]] & 0x00ffffffu);
+		freshBlend[k] = (share[k] << 24) | (fresh[blendSource[k]] & 0x00ffffffu);
+	}
+	// relightSkirt's two passes
+	for (int i = 0; i < count; ++i)
+		ground[i] = relit(ground[i], shaded(highSun[i], &shades[i * 3], truncateChannel));
+	for (int k = 0; k < 4; ++k)
+		blend[k] = relit(blend[k], ground[blendSource[k]]);
+	for (int i = 0; i < count; ++i)
+		CHECK_EQ(ground[i], fresh[i]);
+	for (int k = 0; k < 4; ++k)
+		CHECK_EQ(blend[k], freshBlend[k]);
+}
+
+TEST(a_shaded_channel_stops_at_full_light)
+{
+	const float bright[3] = { 1.25f, 1.25f, 1.25f };
+	CHECK_EQ(shaded(0xffffffu, bright, truncateChannel), 0xffffffu);
+	CHECK_EQ(shaded(0x646464u, bright, truncateChannel), 0x7d7d7du);	// 100 * 1.25
+	const float even[3] = { 1.0f, 1.0f, 1.0f };
+	for (unsigned c = 0; c < 0x1000000u; c += 0x010307u)
+		CHECK_EQ(shaded(c, even, truncateChannel), c);
+	CHECK_EQ(shaded(0xff123456u, even, truncateChannel) & 0xff000000u, 0u);	// the alpha comes back clear
+}

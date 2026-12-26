@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cmath>
+#include <cstring>
 
 // Client-only recognition and shaping. Gameplay supplies the radius and lifetime;
 // an unrecognized effect remains on its existing particle path.
@@ -33,6 +34,13 @@ inline int paletteForTemplate(const char *name)
         for (int size = 0; size < 3; ++size)
             if (sameName(name, names[palette][size])) return palette;
     return sameName(name, "NukeRadiationInitial") ? 1 : -1;
+}
+
+// The Classic style's rising gas, HazardVapour* in ParticleSystemReforged.ini. The volumetric
+// cloud is the same gas drawn another way, so only one of the two is ever shown.
+inline bool isClassicVapour(const char *name)
+{
+    return name && std::strncmp(name, "HazardVapour", 12) == 0;
 }
 
 // The caller must additionally require CLEANUP_HAZARD and a live LifetimeUpdate.

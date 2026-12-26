@@ -2502,6 +2502,12 @@ struct FrameViewWalk
 	Real *fades;
 };
 
+/** The Classic style's gas under the Volumetric one, which draws the same field as a cloud of its own. */
+static Bool isHiddenByCloudStyle( ParticleSystem *sys )
+{
+	return s_fieldCloudsSupported && HazardCloudPolicy::isClassicVapour( sys->getTemplate()->getName().str() );
+}
+
 /** One system for the frame view: a field, with particles or without (its system still says where the pool
 	* is), and one with particles the local player sees, with its fade. */
 static void viewSystem( Int place, void *context )
@@ -2513,7 +2519,7 @@ static void viewSystem( Int place, void *context )
 		return;
 	if (isGroundField( sys ))
 		walk.verdicts[ place ] |= VIEW_FIELD;
-	if (sys->getParticleCount() == 0)
+	if (sys->getParticleCount() == 0 || isHiddenByCloudStyle( sys ))
 		return;
 	walk.fades[ place ] = sys->getStealthFade();
 	if (walk.fades[ place ] > 0.0f)
@@ -2523,6 +2529,10 @@ static void viewSystem( Int place, void *context )
 void W3DParticleSystemManager::takeReadsForRender( void )
 {
 	s_fieldRenderFrame = (Int)TheGameLogic->getFrame();
+	// a style switched while paused hides or shows the classic gas, and no update runs to walk again
+	const bool cloudsBefore = s_fieldCloudsSupported;
+	if (fieldCloudsSupported() != cloudsBefore)
+		m_frameViewValid = FALSE;
 	// LOGIC-THREAD.md 7.4: an update still to run this frame runs inside the window.  One walk takes what
 	// it will read of the objects and drawables (ParticleSystem::takeAttachForUpdate) and finds the
 	// fields; the frame view waits for the render's refresh after that update.
@@ -3453,7 +3463,7 @@ void W3DParticleSystemManager::refreshGpuSystems( void )
 		if (sys == NULL)
 			continue;
 		const Real fade = sys->getStealthFade();
-		const Real shown = fade > 0.0f ? fade : 0.0f;
+		const Real shown = fade > 0.0f && !isHiddenByCloudStyle( sys ) ? fade : 0.0f;
 		if (m_gpuFades[ slot ] != shown)
 		{
 			m_gpuFades[ slot ] = shown;

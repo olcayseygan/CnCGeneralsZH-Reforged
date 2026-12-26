@@ -60,3 +60,65 @@ TEST(clean_atlas_rejects_empty_partial_and_dry_transport) {
     CHECK(!BuildAtlas(depth,heading,8,0,std::numeric_limits<float>::infinity(),true,atlas));
     CHECK(atlas.image.revision==0);
 }
+
+namespace {
+struct CurrentMap {
+    int width,height;std::vector<uint8_t> heights,wet;
+    CurrentMap(int columns,int rows):width(columns),height(rows),heights(size_t(columns)*rows,100),wet(size_t(columns)*rows,0) {}
+    void Dig(int left,int bottom,int right,int top,uint8_t bed) {
+        for(int y=bottom;y<=top;++y)for(int x=left;x<=right;++x) {wet[size_t(y)*width+x]=1;heights[size_t(y)*width+x]=bed;}
+    }
+    void Fill(int left,int bottom,int right,int top) {
+        for(int y=bottom;y<=top;++y)for(int x=left;x<=right;++x)wet[size_t(y)*width+x]=0;
+    }
+    bool Build(WaterCurrent::Field &field) const {return WaterCurrent::Build(heights.data(),wet.data(),width,height,0,field);}
+};
+}
+
+TEST(current_runs_from_the_high_mouth_and_carries_the_same_water_past_an_island) {
+    CurrentMap map(80,40);
+    map.Dig(0,10,39,21,20);map.Dig(40,10,79,21,10);
+    map.Fill(36,14,43,17);
+    WaterCurrent::Field field;
+    CHECK(map.Build(field));
+    auto at=[&](int x,int y) {return field.velocity[size_t(y)*field.width+x];};
+    CHECK(at(20,15).x>5 && std::fabs(at(20,15).y)<1);
+    CHECK(at(38,15).x==0 && at(38,30).x==0);          // the island and the land
+    CHECK(at(38,12).x>1.2f*at(10,12).x);                // the channels beside the island are the narrow
+    CHECK(at(33,12).y<0 && at(33,19).y>0);              // it parts before the island
+    CHECK(at(46,12).y>0 && at(46,19).y<0);              // and closes behind it
+    float before=0,beside=0;
+    for(int y=10;y<=21;++y){before+=at(15,y).x;beside+=at(40,y).x;}
+    CHECK_NEAR(before,beside,.05f*before);
+    for(auto &height:map.heights)height=uint8_t(height==20?10:height==10?20:height);
+    CHECK(map.Build(field));
+    CHECK(at(20,15).x<-5);                              // the other mouth is the high one now
+}
+
+TEST(current_rises_at_the_far_end_of_a_one_mouthed_river_and_leaves_bays_and_lakes_still) {
+    WaterCurrent::Field field;
+    CurrentMap river(80,40);river.Dig(0,10,60,16,10);
+    CHECK(river.Build(field));
+    CHECK(field.velocity[size_t(13)*field.width+30].x<-5);
+    CurrentMap bay(80,40);bay.Dig(0,5,20,34,10);
+    CHECK(!bay.Build(field));
+    CurrentMap lake(80,40);lake.Dig(10,10,60,16,10);
+    CHECK(!lake.Build(field));
+    CurrentMap sea(200,40);sea.Dig(0,0,199,10,10);
+    CHECK(!sea.Build(field));
+}
+
+TEST(current_follows_the_rotations_in_the_atlas) {
+    using namespace WaterCleanPrecompute;
+    Atlas atlas;atlas.image.width=4;atlas.image.height=6;atlas.image.pixels.resize(24,Pixel{7,7,7,7});
+    atlas.info[0]=4;atlas.info[1]=2;atlas.info[2]=2;atlas.info[3]=1;
+    WaterCurrent::Field current;current.width=current.height=2;current.velocity={{1,2},{3,4},{5,6},{7,8}};
+    CHECK(AddCurrent(current,1,atlas));
+    CHECK(atlas.info[3]==2 && atlas.image.height==10 && atlas.image.revision!=0);
+    CHECK_NEAR(atlas.origin[3],.1f,1e-7f);
+    CHECK(atlas.image.pixels[23].r==7);
+    const Pixel inside=atlas.image.pixels[size_t(6+1)*4+1],border=atlas.image.pixels[size_t(6+3)*4+3];
+    CHECK(inside.r==1 && inside.g==2 && inside.b==3 && inside.a==4);
+    CHECK(border.r==7 && border.g==8 && border.b==7 && border.a==8);
+    CHECK(!AddCurrent(current,1,atlas));                // once only
+}

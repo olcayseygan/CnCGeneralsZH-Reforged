@@ -1936,6 +1936,10 @@ TextureClass *WaterRenderObjClass::modernWaterOpticalTexture(Real level)
                     m_modernHeightWidth,m_modernHeightHeight,MAP_XY_FACTOR,MAP_HEIGHT_SCALE,level,depth)
                     && WaterCleanShore::Build(depth,field.wet.data(),MAP_XY_FACTOR))
                     WaterCleanPrecompute::BuildAtlas(depth,heading,m_modernHeightSide,m_modernHeightBorder,MAP_XY_FACTOR,m_modernHeadingEnabled,cached.cleanAtlas);
+                WaterCurrent::Field current;
+                if(cached.cleanAtlas.image.revision && WaterCurrent::Build(m_modernHeights.data(),field.wet.data(),
+                    m_modernHeightWidth,m_modernHeightHeight,m_modernHeightBorder,current))
+                    WaterCleanPrecompute::AddCurrent(current,m_modernHeightBorder,cached.cleanAtlas);
             }
             if(m_modernHeadingEnabled && !cached.cleanAtlas.image.revision) {
 			TextureClass *headingTexture=NEW_REF(TextureClass,(2*m_modernHeightSide,m_modernHeightSide,WW3D_FORMAT_A8R8G8B8,MIP_LEVELS_1));

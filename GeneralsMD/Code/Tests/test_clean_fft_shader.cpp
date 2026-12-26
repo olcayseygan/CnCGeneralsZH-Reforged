@@ -37,7 +37,7 @@ TEST(clean_shader_stages_compile_with_one_shared_atlas_binding) {
             CHECK(pixel.find("float3 wave=float3(input.Specular.z,fftParameterGradient(input.Specular.z,parameterDx,parameterDy))")!=std::string::npos);
             CHECK(pixel.find("fftSwellField")==std::string::npos);
             CHECK(pixel.find("#define WATER_CLEAN_MAIN 1")!=std::string::npos);
-            CHECK(pixel.find("fftCleanWalk(physical,shading,p,depth,lod,tiles,true)")!=std::string::npos);
+            CHECK(pixel.find("fftCleanWalk(carried,lit,at,depth,lod,tiles,true)")!=std::string::npos);
             CHECK(pixel.find("fftRawAndShadingSurface(reflected.samplePosition")!=std::string::npos);
             CHECK(pixel.find("fftResistWind(value,windGain);fftResistWind(shading,windGain)")!=std::string::npos);
             CHECK(pixel.find("fftResistWind(incident,windGain);fftResistWind(shadingIncident,windGain)")!=std::string::npos);

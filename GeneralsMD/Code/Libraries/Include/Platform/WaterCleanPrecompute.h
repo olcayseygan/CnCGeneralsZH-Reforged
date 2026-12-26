@@ -1,6 +1,7 @@
 /* Copyright 2026. SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once
 #include "Platform/WaterCleanShore.h"
+#include "Platform/WaterCurrent.h"
 #include "Platform/WaterWaveHeading.h"
 #include <limits>
 #include <new>
@@ -87,7 +88,7 @@ inline bool BuildRotation(const WaterMediumDepth::Field &shore,int side,int bord
 // shader evaluates the same bilinear polynomial and its analytic derivatives.
 struct Atlas {
     Image image;
-    float info[4]={}; // depth side, rotation width/height, valid
+    float info[4]={}; // depth side, rotation width/height, valid (2 with a current behind the rotations)
     float origin[4]={}; // lattice origin XY, inverse atlas width/height
 };
 inline bool BuildAtlas(const WaterMediumDepth::Field &depth,const WaterWaveHeading::Field &heading,
@@ -114,6 +115,31 @@ inline bool BuildAtlas(const WaterMediumDepth::Field &depth,const WaterWaveHeadi
     next.origin[0]=float(rotation.originX);next.origin[1]=float(rotation.originY);
     next.origin[2]=1.f/next.image.width;next.origin[3]=1.f/next.image.height;
     next.image.revision=NextRevision();out=std::move(next);return true;
+    } catch(const std::bad_alloc &) {return false;}
+}
+// Adds the current as a third region, on the depth region's square of height cells. A texel holds its own
+// velocity and its right neighbour's, so the shader's bilinear read takes two fetches. The border and what
+// lies past it carry on the nearest playable cell's current, as the water drawn there carries on the river.
+inline bool AddCurrent(const WaterCurrent::Field &current,int border,Atlas &atlas) {
+    const int side=int(atlas.info[0]),top=side+int(atlas.info[2]);
+    if(side<2 || atlas.info[3]!=1 || current.width<1 || current.height<1
+        || current.velocity.size()!=size_t(current.width)*current.height || top+side>4096)return false;
+    auto at=[&](int x,int y) {
+        const int cx=(std::max)(0,(std::min)(current.width-1,x-border)),cy=(std::max)(0,(std::min)(current.height-1,y-border));
+        return current.velocity[size_t(cy)*current.width+cx];
+    };
+    try {
+    Image next=atlas.image;
+    next.height=top+side;next.pixels.resize(size_t(next.width)*next.height);
+    for(int y=0;y<side;++y)for(int x=0;x<side;++x) {
+        const WaterCurrent::Vector here=at(x,y),right=at(x+1,y);
+        next.pixels[size_t(top+y)*next.width+x]={here.x,here.y,right.x,right.y};
+    }
+    next.revision=NextRevision();
+    atlas.image=std::move(next);
+    atlas.info[3]=2;
+    atlas.origin[3]=1.f/atlas.image.height;
+    return true;
     } catch(const std::bad_alloc &) {return false;}
 }
 }

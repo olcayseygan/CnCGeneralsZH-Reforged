@@ -98,6 +98,7 @@ public:
 	virtual void removeBibHighlighting(void);
 
 	virtual void addProp(const ThingTemplate *tt, const Coord3D *pos, Real angle);
+	virtual void swayTreesUnderAircraft(const Coord3D &position, Real aircraftRadius);
 
 	virtual void removeTreesAndPropsForConstruction(
 		const Coord3D* pos, 

@@ -65,6 +65,7 @@
 #include "Common/AsciiString.h"
 #include "Common/GlobalData.h"
 #include "GameLogic/ScriptEngine.h"
+#include "W3DDevice/GameClient/FoliagePlacement.h"
 #include <vector>
 
 //-----------------------------------------------------------------------------
@@ -162,6 +163,8 @@ typedef struct {
 	Bool				burnt;						///< it has caught once and does not catch again
 	Real				charring;					///< 0 green to CHAR_MOST, taken off its shade
 
+	FoliagePlacement::AirSway	airSway;	///< under a passing aircraft; never saved
+
 } TTree;
 
 /// The individual data for a tree type.
@@ -227,6 +230,8 @@ public:
 	/// Notify that an object moved, so check for collisions.
 	void unitMoved(Object *unit);
 	Bool touchesTree(const Object *unit) const;	///< would unitMoved push or topple anything; asked from jobs
+	/// An aircraft over the trees, asked once a logic frame: those in its reach lean away from it.
+	void swayUnderAircraft(const Coord3D &position, Real aircraftRadius);
 	/// Whether the trees in here were added with the FractalTrees option on.
 	Bool holdsFractalTrees(void) const {return m_fractalTrees;}
 	/// Updates a tree's location.  
@@ -435,6 +440,7 @@ protected:
 
 	Int  getPartitionBucket(const Coord3D &pos) const;
 	template <class Visit> void visitTreesTouched(const Object *unit, Visit visit) const;
+	template <class Visit> void visitTreesWithin(const Coord3D &pos, Real radius, Visit visit) const;
 
 	void updateTopplingTree(TTree *tree);
 	Bool stepBurningTree(Int index, UnsignedInt now);	///< TRUE when its char deepens a step, so its vertices are written again

@@ -1262,6 +1262,8 @@ void W3DTreeBuffer::fillTree(const TreeFill &fill, VertexFormatXYZNDUV1 *vertice
 		vLoc.Y = y*scale*theCos + x*scale*theSin;
 		vLoc.Z = pVert[i].Z*scale*varietyHeight(tree);
 		vLoc.Z += treeType.m_offset.Z;
+		vLoc.X += vLoc.Z * tree.airSway.x;	// a falling tree too: it falls from the lean it had
+		vLoc.Y += vLoc.Z * tree.airSway.y;
 
 		if (tree.m_toppleState != TOPPLE_UPRIGHT) {
 			Matrix3D::Transform_Vector(tree.m_mtx, vLoc, &vLoc);
@@ -1388,6 +1390,8 @@ void W3DTreeBuffer::updateVertexBuffer(void)
 				vLoc.Y = y*scale*theCos + x*scale*theSin;
 				vLoc.Z = pVert[i].Z*scale*varietyHeight(tree);
 				vLoc.Z += m_treeTypes[type].m_offset.Z;
+				vLoc.X += vLoc.Z * tree.airSway.x;
+				vLoc.Y += vLoc.Z * tree.airSway.y;
 
 				if (tree.m_toppleState != TOPPLE_UPRIGHT) {
 					tree.m_mtx.Transform_Vector(tree.m_mtx, vLoc, &vLoc);
@@ -1527,8 +1531,13 @@ template <class Visit> void W3DTreeBuffer::visitTreesTouched(const Object *unit,
 	// Value to assume for the tree radius.
 #define TREE_RADIUS_APPROX 7.0f
 	radius += TREE_RADIUS_APPROX;
+	visitTreesWithin(*unit->getPosition(), radius, visit);
+}
 
-	Coord3D pos = *unit->getPosition();
+/** Calls visit with the index of every tree whose foot is within radius of pos, until it answers FALSE.
+Only the trees in the area partition: those a unit can push or topple. */
+template <class Visit> void W3DTreeBuffer::visitTreesWithin(const Coord3D &pos, Real radius, Visit visit) const
+{
 	Real x = pos.x-radius;
 	Real y = pos.y-radius;
 	if (x<m_bounds.lo.x) x = m_bounds.lo.x;
@@ -1605,6 +1614,26 @@ void W3DTreeBuffer::unitMoved(Object *unit)
 			applyTopplingForce(m_trees+treeNdx, &toppleVector, 0, W3D_TOPPLE_OPTIONS_NONE);
 		} else if (m_treeTypes[m_trees[treeNdx].treeType].m_data->m_framesToMoveOutward>1) {
 			pushAsideTree(m_trees[treeNdx].drawableID, &pos, unit->getUnitDirectionVector2D(), unit->getID());
+		}
+		return TRUE;
+	});
+}
+
+//=============================================================================
+// W3DTreeBuffer::swayUnderAircraft
+//=============================================================================
+void W3DTreeBuffer::swayUnderAircraft(const Coord3D &position, Real aircraftRadius)
+{
+	if (!TheGlobalData->m_useTreeSway) {
+		return;
+	}
+	visitTreesWithin(position, FoliagePlacement::AIR_REACH, [this, &position, aircraftRadius](Int treeNdx) {
+		TTree &tree = m_trees[treeNdx];
+		if (tree.m_toppleState == TOPPLE_UPRIGHT) {
+			Real leanX, leanY;
+			FoliagePlacement::airPush(position.x - tree.location.X, position.y - tree.location.Y,
+				position.z - tree.location.Z, aircraftRadius, leanX, leanY);
+			tree.airSway.push(leanX, leanY);
 		}
 		return TRUE;
 	});
@@ -2045,6 +2074,7 @@ Int W3DTreeBuffer::insertTree(DrawableID id, Coord3D location, Real scale, Real 
 	m_trees[m_numTrees].emberSystem = INVALID_PARTICLE_SYSTEM_ID;
 	m_trees[m_numTrees].smokeSystem = INVALID_PARTICLE_SYSTEM_ID;
 	m_trees[m_numTrees].charring = 0.0f;
+	m_trees[m_numTrees].airSway = FoliagePlacement::AirSway();
 	m_trees[m_numTrees].burnGeneration = 0;
 	m_trees[m_numTrees].burnt = false;
 	return m_numTrees++;
@@ -2594,13 +2624,15 @@ void W3DTreeBuffer::stepTrees( void )
 				m_trees[curTree].pushAside = 0.0f;
 			}
 		}
-		if (moved || charred) {
+		const Bool swayed = m_trees[curTree].m_toppleState == TOPPLE_UPRIGHT
+			&& m_trees[curTree].airSway.step(SECONDS_PER_LOGICFRAME_REAL);
+		if (moved || charred || swayed) {
 			if (!m_trees[curTree].moved) {
 				m_trees[curTree].moved = true;
 				m_movedTrees.push_back(curTree);
 			}
 			m_anyPushChanged = true;
-			// a darker shade alone leaves its shape, and with it the sun map's cull, as it was
+			// a darker shade leaves its shape, and with it the sun map's cull, as it was, and a sway its height
 			m_movedSinceCull = m_movedSinceCull || moved;
 		}
 	}

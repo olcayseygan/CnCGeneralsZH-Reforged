@@ -1018,6 +1018,15 @@ void W3DTerrainVisual::removeTreesAndPropsForConstruction(const Coord3D* pos,
  
 // ------------------------------------------------------------------------------------------------
 // ------------------------------------------------------------------------------------------------
+void W3DTerrainVisual::swayTreesUnderAircraft(const Coord3D &position, Real aircraftRadius)
+{
+	if (m_terrainRenderObject) {
+		m_terrainRenderObject->swayTreesUnderAircraft(position, aircraftRadius);
+	}
+}
+
+// ------------------------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------------------------
 void W3DTerrainVisual::addProp(const ThingTemplate *tTemplate, const Coord3D *pos, Real angle)
 {
 	ModelConditionFlags state;

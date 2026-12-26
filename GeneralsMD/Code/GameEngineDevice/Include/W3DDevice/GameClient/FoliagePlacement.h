@@ -490,6 +490,64 @@ namespace FoliagePlacement
 		return (int)(hash((int)floorf(x), (int)floorf(y), 0x2005) % FRACTAL_VARIANTS);
 	}
 
+	// The air an aircraft pushes at a tree, and the tree's answer to it: a spring that leans, swings back
+	// past upright and comes to rest.  A lean is sideways travel for each unit of height.
+	const float AIR_REACH = 170.0f;	///< from the aircraft to the tree's foot; aircraft cruise at 100
+	const float MOST_AIR_LEAN = 0.09f;
+	const float FULL_AIR_RADIUS = 15.0f;	///< an aircraft this large or larger pushes with all of it, a drone with a third
+
+	/// The lean an aircraft at (dx, dy, dz) from the tree's foot holds it at, away from the point under it.
+	inline void airPush(float dx, float dy, float dz, float aircraftRadius, float &leanX, float &leanY)
+	{
+		// what the falloff leaves at its strongest under an aircraft at cruise, 85 out from the point below it
+		const float PEAK_AT_CRUISE = 0.15f;
+		leanX = leanY = 0.0f;
+		const float distance = sqrtf(dx*dx + dy*dy + dz*dz);
+		if (distance >= AIR_REACH || distance <= 0.0f)
+			return;
+		const float size = aircraftRadius < FULL_AIR_RADIUS ? aircraftRadius / FULL_AIR_RADIUS : 1.0f;
+		const float push = -MOST_AIR_LEAN * size * (1.0f - distance / AIR_REACH) / (PEAK_AT_CRUISE * distance);
+		leanX = push * dx;
+		leanY = push * dy;
+	}
+
+	struct AirSway
+	{
+		float x = 0, y = 0;
+		float speedX = 0, speedY = 0;
+		float pushX = 0, pushY = 0;	///< asked for since the last step
+
+		void push(float leanX, float leanY)
+		{
+			pushX += leanX;
+			pushY += leanY;
+		}
+
+		/// FALSE while it stands still, upright or held leaning under a hover.
+		bool step(float seconds)
+		{
+			const float STIFFNESS = 30.0f;	///< per second squared, a swing a bit over a second long
+			const float DAMPING = 2.6f;	///< per second, still after three seconds
+			const float STILL = 0.0008f;	///< a lean no picture shows: a thirtieth of a unit at the top of a tree
+			const float asked = sqrtf(pushX*pushX + pushY*pushY);
+			const float kept = asked > MOST_AIR_LEAN ? MOST_AIR_LEAN / asked : 1.0f;
+			const float offX = pushX*kept - x, offY = pushY*kept - y;
+			pushX = pushY = 0;
+			if (offX*offX + offY*offY <= STILL*STILL && speedX*speedX + speedY*speedY <= STILL*STILL*STIFFNESS)
+			{
+				speedX = speedY = 0;
+				if (asked == 0)
+					x = y = 0;
+				return false;
+			}
+			speedX += seconds * (STIFFNESS * offX - DAMPING * speedX);
+			speedY += seconds * (STIFFNESS * offY - DAMPING * speedY);
+			x += seconds * speedX;
+			y += seconds * speedY;
+			return true;
+		}
+	};
+
 	// Compute the colour variation once per tree. Ground Foliage already supplies
 	// a warm/cool tint, so only use the preview's tint when that layer is off.
 	struct TreeShade

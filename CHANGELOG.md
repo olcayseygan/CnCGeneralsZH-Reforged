@@ -298,7 +298,11 @@ Minimise the game while a LAN or online match loads and nobody got to play. The 
 
 Every oak on a map was the same oak. The game has one model for each kind of tree and stamps it down a thousand times, a few flat cards round a pole. Options > World > Fractal Trees grows them instead: a trunk splits into boughs, each bough splits the way the trunk did, and the last twigs carry the leaves. Each one is grown inside the outline of the tree it replaces, as tall and as wide, and wears that tree's own leaves and bark, so a maple is still that maple and only its branches differ. There are ten of every kind, and which one stands where never changes from match to match.
 
-The map keeps its own mood. Alpine Assault's autumn stays red and gold, the birches keep their white bark, and the half-bare brown woods of Forgotten Forest stay half bare. The dead trees are grown too, dry birch, oak and pine, down to the bare twigs. Snowy trees, palms and willows are drawn as before. The trees still fall under a tank, burn and throw their shadows, and it changes nothing but the picture, so you can play online with it on against somebody who has it off. It is off until you tick it, works at once in a match and needs Classic Graphics off. Over Forgotten Forest a frame took the graphics card 1.63 ms with it and 1.60 without.
+The map keeps its own mood. Alpine Assault's autumn stays red and gold, the birches keep their white bark, and the half-bare brown woods of Forgotten Forest stay half bare. The dead trees are grown too, dry birch, oak and pine, down to the bare twigs. Snowy trees, palms and willows are drawn as before. The trees still fall under a tank, burn and throw their shadows, and it changes nothing but the picture, so you can play online with it on against somebody who has it off. It is off until you tick it, works at once in a match and needs Classic Graphics off. Over Forgotten Forest a frame took 1.74 ms with it and 1.65 without; over Red Rock there was nothing between them.
+
+## Trees feel what flies over them
+
+A Comanche could hang over a wood with its rotor turning and not a twig moved. Now the trees under a plane or a helicopter lean away from it, swing back as it passes and settle within a few seconds. The push is small and a drone's is smaller still. EA's own trees do it as well as the grown ones, with Tree Sway on and Classic Graphics off. Only aircraft you can see move them, so a shaking wood never gives away a stealth fighter or something behind the fog.
 
 ## Units that stand off the ground
 

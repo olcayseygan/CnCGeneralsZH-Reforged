@@ -2654,6 +2654,16 @@ Bool BaseHeightMapRenderObjClass::touchesTree( const Object *unit ) const
 }
 
 //=============================================================================
+// BaseHeightMapRenderObjClass::swayTreesUnderAircraft
+//=============================================================================
+void BaseHeightMapRenderObjClass::swayTreesUnderAircraft(const Coord3D &position, Real aircraftRadius)
+{
+	if (m_treeBuffer) {
+		m_treeBuffer->swayUnderAircraft(position, aircraftRadius);
+	}
+}
+
+//=============================================================================
 // BaseHeightMapRenderObjClass::removeTreesAndPropsForConstruction
 //=============================================================================
 /** Tell that a unit moved.*/

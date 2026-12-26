@@ -238,6 +238,7 @@ public:
 
 	void unitMoved( Object *unit );
 	Bool touchesTree( const Object *unit ) const;	///< would unitMoved push or topple anything; asked from jobs
+	void swayTreesUnderAircraft(const Coord3D &position, Real aircraftRadius);
 	void notifyShroudChanged(void);
 	void removeTreesAndPropsForConstruction(
 		const Coord3D* pos, 

@@ -28295,7 +28295,7 @@ TEST(graphics_quality_slider_only_ever_turns_settings_up)
 		CHECK_EQ( foliage->values[ TheGraphicsQualityAnchors[ STATIC_GAME_LOD_ULTRA ] ], FOLIAGE_QUALITY_ULTRA );
 		CHECK( graphicsQualityRowIsReforged( *foliage ) );
 	}
-	// the sun shafts the same, with High (2) at Ultra
+	// the sun shafts the same, with Strong (2) at Ultra
 	const GraphicsQualityRow *shafts = findGraphicsQualityRow( "ComboBoxSunShafts" );
 	CHECK( shafts != NULL );
 	if( shafts != NULL )

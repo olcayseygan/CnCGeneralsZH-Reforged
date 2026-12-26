@@ -17453,11 +17453,11 @@ GUI:SunShafts0
 END
 
 GUI:SunShafts1
-"Düşük"
+"Sakin"
 END
 
 GUI:SunShafts2
-"Yüksek"
+"Güçlü"
 END
 
 TOOLTIP:SunShafts
@@ -23422,7 +23422,7 @@ OPTIONTIP:MapLight
 END
 
 OPTIONTIP:SunShafts
-"Güneş ışığı binalar ve ağaçlar arasındaki tozdan huzme huzme süzülür, en çok sabah ve akşam belli olur. Yüksek, Düşük'ten daha pürüzsüz huzme çizer."
+"Güneş ışığı binalar ve ağaçlar arasındaki tozdan huzme huzme süzülür, en çok sabah ve akşam belli olur. Sakin'de huzmeler hafif kalır, Güçlü'de açıkça görünür."
 END
 
 OPTIONTIP:AmbientOcclusion

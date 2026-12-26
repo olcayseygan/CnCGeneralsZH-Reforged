@@ -183,8 +183,8 @@ enum { CLOUD_STYLE_COUNT = 2 };
 // stored Ray Traced draws High.
 enum { SHADOW_QUALITY_HIGH = 2, SHADOW_QUALITY_RAY_TRACED = 3, SHADOW_QUALITY_COUNT = 4 };
 
-// The sun shafts: off, Low (6 steps a ray) or High (12), half size either way (W3DShaderManager.cpp,
-// pushSunShafts).  Strings: GUI:SunShafts, GUI:SunShafts0..2, TOOLTIP:SunShafts.
+// The sun shafts: off, Soft (faint beams, 6 steps a ray) or Strong (bright ones, 12), half size either
+// way (W3DShaderManager.cpp, pushSunShafts).  Strings: GUI:SunShafts, GUI:SunShafts0..2, TOOLTIP:SunShafts.
 enum { SUN_SHAFTS_LEVEL_COUNT = 3 };
 
 // Foliage Quality ("FoliageQuality"), five steps, each adding to the one under it: Low the ground's

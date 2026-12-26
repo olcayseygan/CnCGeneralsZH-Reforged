@@ -16630,11 +16630,11 @@ GUI:SunShafts0
 END
 
 GUI:SunShafts1
-"Niedrig"
+"Sanft"
 END
 
 GUI:SunShafts2
-"Hoch"
+"Kräftig"
 END
 
 GUI:TextureFilter0
@@ -22358,7 +22358,7 @@ OPTIONTIP:MapLight
 END
 
 OPTIONTIP:SunShafts
-"Sonnenlicht fällt in Bahnen durch den Staub zwischen Gebäuden und Bäumen, am stärksten morgens und abends. Hoch zeichnet weichere Bahnen als Niedrig."
+"Sonnenlicht fällt in Bahnen durch den Staub zwischen Gebäuden und Bäumen, am stärksten morgens und abends. Sanft hält sie dezent, Kräftig hebt sie deutlich hervor."
 END
 
 OPTIONTIP:AmbientOcclusion

@@ -399,7 +399,7 @@ static Int s_shaftWaterCount = 0;
 // keys a filmed sweep sets over them (readSunShaftTuning, once a map).
 struct SunShaftTuning
 {
-	Real band, radius, side, streakWidth, streakLength, dark, darkCap, top, falloff, glare, duskGain, mostStrength, air, mostLight;
+	Real band, radius, side, streakWidth, streakLength, dark, darkCap, top, falloff, glare, duskGain, mostStrength;
 };
 static SunShaftTuning s_shaftTuning;
 static void readSunShaftTuning(void);
@@ -620,15 +620,15 @@ static Bool pushAtmosphere(Bool weatherHaze)
 	in a layer over the median ground takes a little light off a sunlit surface seen through it, water
 	takes nothing, and a shallow ray toward the sun takes a faint glare.  Every knob a filmed check tunes is
 	here.  The strength goes with how low the sun stands (every retail daytime sun is under 27 degrees; the
-	night's stands at 55 and takes none), how bright its light is, the level (Low a share of High), and the
+	night's stands at 55 and takes none), how bright its light is, and the
 	day and night cycle: none at night, more at the middle of the dusk and the dawn, and the colour pulled
 	warm there.  The cycle's light is read from the logic frame and DayNight_amount, a read only; nothing
 	here reaches the logic.  Off under Classic graphics and with no Direct3D 11 frame. */
 // SUN_SHAFT_TOP is with the water areas above, and each of these has a hidden Options.ini key over it
 // (readSunShaftTuning), clamped so a key can make it weaker or reshape it and never brighter than these
-// defaults, which are the owner's most (round 4's step 1: a clear gap about +25 levels at High, the
-// dimming about -8 to -15, the glare about +7 at the top facing the sun).  SunShaftsAir and
-// SunShaftsMostLight alone go past their defaults, to film stronger beams for the owner's pick.  The program
+// defaults, which are the owner's most (round 4's step 1: a clear gap about +25 levels, the
+// dimming about -8 to -15, the glare about +7 at the top facing the sun).  The beams have no key: the
+// player's level picks them, Soft or Strong (the owner's pick of 2026-12-26).  The program
 // holds its own bounds on top: the light added at 0.4 of the sun's colour, the band at 0.12, the
 // one-sided share at 0.3, the radius at 60, the glare at 0.08, the dimming at 0.25 a ray and DARK_CAP of
 // the shadow, the strength at 1.3.  A wider radius or a larger share only spreads more light over more
@@ -655,12 +655,10 @@ static const Real SUN_SHAFT_LOW_SUN_DEGREES = 45.0f;	// a sun this high casts no
 static const Real SUN_SHAFT_LOW_SUN_SPAN = 27.0f;		// and one this much lower (18 degrees, the shipped mornings) the whole strength
 static const Real SUN_SHAFT_DUSK_GAIN = 3.0f;				// extra strength at the middle of the dusk and the dawn
 static const float SUN_SHAFT_DUSK_COLOUR[3] = { 1.0f, 0.66f, 0.42f };
-static const Real SUN_SHAFT_AIR = 1.2f;					// of the sun's colour a ray wholly inside a beam gives back; most cross a sixth
-static const Real SUN_SHAFT_AIR_BOUND = 4.0f;			// the most its key takes
-static const Real SUN_SHAFT_MOST_LIGHT = 0.14f;			// the most light all of it adds, about 36 levels
-static const Real SUN_SHAFT_MOST_LIGHT_BOUND = 0.4f;	// the most its key takes
-static const Real SUN_SHAFT_SAMPLES[3] = { 0.0f, 6.0f, 12.0f };	// steps and taps a side by level: Off, Low, High
-static const Real SUN_SHAFT_LEVEL_GAIN[3] = { 0.0f, 0.6f, 1.0f };	// strength by level
+// By level: Off, Soft, Strong.
+static const Real SUN_SHAFT_AIR[SUN_SHAFTS_LEVEL_COUNT] = { 0.0f, 1.2f, 3.0f };	// of the sun's colour a ray wholly inside a beam gives back; most cross a sixth
+static const Real SUN_SHAFT_MOST_LIGHT[SUN_SHAFTS_LEVEL_COUNT] = { 0.0f, 0.14f, 0.35f };	// the most light all of it adds, about 36 and 89 levels
+static const Real SUN_SHAFT_SAMPLES[SUN_SHAFTS_LEVEL_COUNT] = { 0.0f, 6.0f, 12.0f };	// steps and taps a side
 
 /** One hidden tuning key of Options.ini, clamped; the constant when the line is not there.  For a filmed
 	sweep that picks the look without a build: no menu row, no string, client only. */
@@ -691,8 +689,6 @@ static void readSunShaftTuning(void)
 	s_shaftTuning.glare = sunShaftTuning("SunShaftsGlare", SUN_SHAFT_GLARE, 0.0f, SUN_SHAFT_GLARE);
 	s_shaftTuning.duskGain = sunShaftTuning("SunShaftsDuskGain", SUN_SHAFT_DUSK_GAIN, 0.0f, SUN_SHAFT_DUSK_GAIN);
 	s_shaftTuning.mostStrength = sunShaftTuning("SunShaftsMostStrength", SUN_SHAFT_MOST_STRENGTH, 0.0f, SUN_SHAFT_MOST_STRENGTH);
-	s_shaftTuning.air = sunShaftTuning("SunShaftsAir", SUN_SHAFT_AIR, 0.0f, SUN_SHAFT_AIR_BOUND);
-	s_shaftTuning.mostLight = sunShaftTuning("SunShaftsMostLight", SUN_SHAFT_MOST_LIGHT, 0.0f, SUN_SHAFT_MOST_LIGHT_BOUND);
 }
 
 static void pushSunShafts(Bool denserDust)
@@ -719,7 +715,7 @@ static void pushSunShafts(Bool denserDust)
 		const Real dusk = 4.0f * night * (1.0f - night);
 		const SunShaftTuning &tuning = s_shaftTuning;
 		shafts.Strength = min(SUN_SHAFT_STRENGTH * low * day * (1.0f - night) * (1.0f + tuning.duskGain * dusk),
-			tuning.mostStrength) * SUN_SHAFT_LEVEL_GAIN[level];
+			tuning.mostStrength);
 		const float diffuse[3] = { sun.diffuse.red, sun.diffuse.green, sun.diffuse.blue };
 		for (Int i = 0; i < 3; ++i)
 			shafts.Colour[i] = diffuse[i] + (SUN_SHAFT_DUSK_COLOUR[i] - diffuse[i]) * low * dusk;
@@ -749,8 +745,8 @@ static void pushSunShafts(Bool denserDust)
 			shafts.TowardSun[1] = -sun.lightPos.y / across;
 		}
 		shafts.Glare = tuning.glare;
-		shafts.Air = tuning.air;
-		shafts.MostLight = tuning.mostLight;
+		shafts.Air = SUN_SHAFT_AIR[level];
+		shafts.MostLight = SUN_SHAFT_MOST_LIGHT[level];
 		shafts.ShallowTop = SUN_SHAFT_GLARE_STEEPEST;
 		shafts.ShallowSpan = SUN_SHAFT_GLARE_SPAN;
 	}

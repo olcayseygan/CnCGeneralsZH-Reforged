@@ -18466,7 +18466,7 @@ GUI:SunShafts0
 END
 
 GUI:SunShafts1
-"Faibles"
+"Doux"
 END
 
 GUI:SunShafts2
@@ -23870,7 +23870,7 @@ OPTIONTIP:MapLight
 END
 
 OPTIONTIP:SunShafts
-"La lumière du soleil tombe en faisceaux à travers la poussière entre les bâtiments et les arbres, surtout à l'aube et au crépuscule. Intenses dessine des faisceaux plus lisses que Faibles."
+"La lumière du soleil tombe en faisceaux à travers la poussière entre les bâtiments et les arbres, surtout à l'aube et au crépuscule. Doux les garde discrets, Intenses les fait ressortir."
 END
 
 OPTIONTIP:AmbientOcclusion

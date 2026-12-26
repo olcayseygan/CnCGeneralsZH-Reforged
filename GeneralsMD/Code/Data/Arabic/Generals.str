@@ -16914,11 +16914,11 @@ GUI:SunShafts0
 END
 
 GUI:SunShafts1
-"منخفض"
+"خفيفة"
 END
 
 GUI:SunShafts2
-"عالٍ"
+"قوية"
 END
 
 TOOLTIP:SunShafts
@@ -22754,7 +22754,7 @@ OPTIONTIP:MapLight
 END
 
 OPTIONTIP:SunShafts
-"ينزل ضوء الشمس حزمًا عبر الغبار بين المباني والأشجار، وأقواه عند الفجر والغروب. العالي يرسم حزمًا أنعم من المنخفض."
+"ينزل ضوء الشمس حزمًا عبر الغبار بين المباني والأشجار، وأقواه عند الفجر والغروب. خفيفة تبقيها باهتة، وقوية تبرزها بوضوح."
 END
 
 OPTIONTIP:AmbientOcclusion

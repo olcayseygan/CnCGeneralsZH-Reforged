@@ -348,7 +348,7 @@ struct Measures
 
 static const Measures &measures( void )
 {
-	static const Measures DESKTOP = { 112, 140, 162, 218, 240, 258, 776, 784, 820, 32, 12, 6, 8, 46, 21, 42, 96, 130 };
+	static const Measures DESKTOP = { 112, 140, 162, 218, 240, 258, 776, 784, 820, 32, 12, 6, 8, 66, 28, 42, 96, 130 };
 	return DESKTOP;
 }
 
@@ -1081,7 +1081,7 @@ static void drawFoot( const IRegion2D &column, Int slide )
 // What opens beside the bar.
 //-------------------------------------------------------------------------------------------------
 
-enum { CARD_WIDE = 420, MOD_CARD_WIDE = 552, PAGE_WIDE = 990 };
+enum { CARD_WIDE = 420, SEAT_CARD_WIDE = 600, MOD_CARD_WIDE = 760, PAGE_WIDE = 990 };
 
 /// a card that hangs on the bar's edge, its middle as near beside as the header and the chat let it.  The box its
 /// content is laid in
@@ -1134,15 +1134,16 @@ static void drawModTabs( const IRegion2D &card, const std::vector<RoomModArmies>
 	for (const RoomModArmies &each : mods)
 	{
 		homeTab( s_pane, homeIn( card, PAD, top, MOD_TABS_WIDE, top + pitch - GAP ), RoomModName( each.mod ), each.mod == openMod, pressArmyMod, each.mod,
-			UIStyle::MENU_TEXT_LABEL );
+			HOME_TAB_TEXT );
 		top += pitch;
 	}
 }
 
-static void drawArmies( const IRegion2D &box, Real wide, const std::vector<Int> &armies, Int across, Int rows, Real &y )
+enum { ARMY_DOWN_GAP = 4 };
+
+static void drawArmies( const IRegion2D &box, Real wide, const std::vector<Int> &armies, Int across, Int rows, Real armyTall, Real &y )
 {
-	enum { ACROSS_GAP = 6, DOWN_GAP = 4, HEAD_WIDE = 128 };
-	const Measures &at = measures();
+	enum { ACROSS_GAP = 6, HEAD_WIDE = 128 };
 	const Int now = slotOf( s_openedSeat ).getPlayerTemplate();
 	homeCapitals( TheGameText->fetch( "GUI:RoomArmy" ), xIn( box, PAD ), yIn( box, y + 8 ), UIStyle::MUTED );
 	homeWords( armyWords( now ), homeFont( HOME_TAB_TEXT, TRUE ), xIn( box, PAD + wide ), yIn( box, y + 8 ), UIStyle::INK, HOME_RIGHT, homePx( wide - HEAD_WIDE ) );
@@ -1152,8 +1153,8 @@ static void drawArmies( const IRegion2D &box, Real wide, const std::vector<Int> 
 	const RandomPool pool = DecodeRandomPool( now );
 	for (Int i = 0; i < (Int)armies.size(); ++i)
 	{
-		const Real left = PAD + i % across * pitch, top = y + i / across * ( at.armyTall + DOWN_GAP );
-		const IRegion2D cell = homeIn( box, left, top, left + pitch - ACROSS_GAP, top + at.armyTall );
+		const Real left = PAD + i % across * pitch, top = y + i / across * ( armyTall + ARMY_DOWN_GAP );
+		const IRegion2D cell = homeIn( box, left, top, left + pitch - ACROSS_GAP, top + armyTall );
 		const Bool picked = armies[ i ] == now, hovered = homeHovered( s_pane, cell );
 		const Int bit = RandomPoolBit( armies[ i ] );
 		const Bool mayCome = pooled && bit >= 0 && pool[ bit ];
@@ -1165,7 +1166,7 @@ static void drawArmies( const IRegion2D &box, Real wide, const std::vector<Int> 
 			TheMouse->setCursorTooltip( RoomArmyName( armies[ i ] ) );
 		homeCell( s_pane, cell, pressArmy, armies[ i ], pressPool );
 	}
-	y += rows * ( at.armyTall + DOWN_GAP ) + DOWN_GAP;
+	y += rows * ( armyTall + ARMY_DOWN_GAP ) + ARMY_DOWN_GAP;
 }
 
 static void pressColor( Int color )
@@ -1282,9 +1283,12 @@ static void drawSeatCard( Int beside )
 	// as many rows as the largest mod needs, so the card stands still under the pointer from tab to tab
 	const Int across = modded ? at.modArmiesAcross : at.armiesAcross, armyRows = ( most + across - 1 ) / across;
 	const Int colorRows = ( TheMultiplayerSettings->getNumColors() + 15 ) / 16;
-	const Real tall = 2 * PAD + ( computer ? at.control + at.controlGap : 0 ) + 2 * TEAM_HEAD + armyRows * ( at.armyTall + 4 ) + 4
+	const Real rest = 2 * PAD + ( computer ? at.control + at.controlGap : 0 ) + 2 * TEAM_HEAD + ARMY_DOWN_GAP
 		+ at.control - 2 + at.controlGap + colorRows * ( at.colorTall + 4 ) + 8 + teamsAndHandicapTall();
-	IRegion2D box = openedCard( modded ? MOD_TABS_WIDE + MOD_CARD_WIDE : CARD_WIDE, tall, beside );
+	// a mod with many armies, over a room's chat, gets lower portraits rather than a card past its space
+	const Real rowRoom = ( openedFoot() - OPENED_TOP - rest ) / armyRows - ARMY_DOWN_GAP;
+	const Real armyTall = min( (Real)at.armyTall, rowRoom );
+	IRegion2D box = openedCard( modded ? MOD_TABS_WIDE + MOD_CARD_WIDE : SEAT_CARD_WIDE, rest + armyRows * ( armyTall + ARMY_DOWN_GAP ), beside );
 	if (modded)
 	{
 		drawModTabs( box, mods, shown->mod );
@@ -1299,7 +1303,7 @@ static void drawSeatCard( Int beside )
 			drawCombo( homeIn( box, half + 4, y, PAD + wide, y + at.control ), COMBO_PERSONA, personaWords( slot.getAIPersonality() ), TRUE );
 		y += at.control + at.controlGap;
 	}
-	drawArmies( box, wide, shown->armies, across, armyRows, y );
+	drawArmies( box, wide, shown->armies, across, armyRows, armyTall, y );
 	homeKey( s_pane, homeIn( box, PAD, y, mayWatch ? half - 4 : PAD + wide, y + at.control - 2 ), TheGameText->fetch( "GUI:QMRandomArmy" ), pressArmy, PLAYERTEMPLATE_RANDOM );
 	if (mayWatch)
 		homeKey( s_pane, homeIn( box, half + 4, y, PAD + wide, y + at.control - 2 ), TheGameText->fetch( "GUI:Observer" ), pressArmy, PLAYERTEMPLATE_OBSERVER );

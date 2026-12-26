@@ -40,7 +40,7 @@ float2 fftCurrent(float2 p) {
 // Waves carried by a current that differs from place to place shear without end. Two copies half a cycle apart
 // are carried for one cycle each, and each is at nothing when it starts over. xy: how far this copy has been
 // carried, z: its weight, which keeps the two copies' summed wave energy even.
-static const float fftCurrentCycle=6.0;
+static const float fftCurrentCycle=4.0;
 float3 fftDrift(float2 current,int copy) {
     float cycle=frac(WaterParameters.x/fftCurrentCycle+.5*copy),weight=1-abs(2*cycle-1);
     return float3(current*(cycle-.5)*fftCurrentCycle,weight/sqrt(weight*weight+(1-weight)*(1-weight)));
@@ -70,13 +70,17 @@ float3 fftCarriedDisplacement(float2 p,float4 depth) {
         +b*float3(-1.92,-1.92,1)*fftMediumGain(depth,12).x
         +c*float3(-1.92,-1.92,1)*fftMediumGain(depth,4).x)*fftWorldScale;
 }
+// The waves as if no current carried them, for the mirror image a hull adds: the eight hulls' loop is unrolled,
+// and two copies in it are more than FXC takes.
+float3 fftStillDisplacement(float2 p) {return fftCarriedDisplacement(p,fftMediumDepthField(p));}
 float3 fftRawDisplacement(float2 p) {
     float4 depth=fftMediumDepthField(p);
     float2 current=fftCurrent(p);
     bool runs=any(current!=0);
-    float3 displacement=0;
-    [loop]for(int copy=0;copy<(runs?2:1);++copy) {
-        float3 drift=runs?fftDrift(current,copy):float3(0,0,1);
+    float3 drift=runs?fftDrift(current,0):float3(0,0,1);
+    float3 displacement=drift.z*fftCarriedDisplacement(p-drift.xy,depth);
+    [branch]if(runs) {
+        drift=fftDrift(current,1);
         displacement+=drift.z*fftCarriedDisplacement(p-drift.xy,depth);
     }
     return displacement;
@@ -134,28 +138,34 @@ void fftCleanWalk(inout FftSurface physical,inout FftSurface shading,float2 p,fl
         }
     }
 }
-void fftCleanCarry(inout FftSurface value,FftSurface copied,float weight) {
-    value.displacement+=weight*copied.displacement;
-    value.derivativeX+=weight*copied.derivativeX;value.derivativeY+=weight*copied.derivativeY;
+void fftCleanAccumulate(inout FftSurface value,FftSurface carried,float weight) {
+    value.displacement+=weight*carried.displacement;
+    value.derivativeX+=weight*carried.derivativeX;value.derivativeY+=weight*carried.derivativeY;
+}
+// The current changes little over the way one cycle carries, so the waves' own slopes stand for the carried ones.
+void fftCleanCarry(inout FftSurface physical,inout FftSurface shading,float2 p,float4 depth,float3 lod,float3 drift) {
+    float2 at=p-drift.xy;
+    FftShoreTiles tiles=fftShoreTiles(at);
+    FftSurface carried=(FftSurface)0,lit=(FftSurface)0;
+    // Separate lighting walk keeps point and band intermediates out of live
+    // registers across the physical samples. Resolved bands share mip zero.
+    fftCleanWalk(carried,lit,at,depth,lod,tiles,false);
+    if(any(lod>0))fftCleanWalk(carried,lit,at,depth,lod,tiles,true);
+    fftCleanAccumulate(physical,carried,drift.z);fftCleanAccumulate(shading,lit,drift.z);
+}
+void fftStillAndShadingSurface(float2 p,float3 lod,out FftSurface physical,out FftSurface shading) {
+    physical=(FftSurface)0;shading=(FftSurface)0;
+    float4 depth=fftMediumDepthField(p);
+    fftCleanCarry(physical,shading,p,depth,lod,float3(0,0,1));
+    fftCleanFinish(physical,depth,0);fftCleanFinish(shading,depth,lod);
 }
 void fftRawAndShadingSurface(float2 p,float3 lod,out FftSurface physical,out FftSurface shading) {
     physical=(FftSurface)0;shading=(FftSurface)0;
     float4 depth=fftMediumDepthField(p);
     float2 current=fftCurrent(p);
     bool runs=any(current!=0);
-    // The current changes little over the few units one cycle carries, so the waves' own slopes stand for the
-    // carried ones.
-    [loop]for(int copy=0;copy<(runs?2:1);++copy) {
-        float3 drift=runs?fftDrift(current,copy):float3(0,0,1);
-        float2 at=p-drift.xy;
-        FftShoreTiles tiles=fftShoreTiles(at);
-        FftSurface carried=(FftSurface)0,lit=(FftSurface)0;
-        // Separate lighting walk keeps point and band intermediates out of live
-        // registers across the physical samples. Resolved bands share mip zero.
-        fftCleanWalk(carried,lit,at,depth,lod,tiles,false);
-        if(any(lod>0))fftCleanWalk(carried,lit,at,depth,lod,tiles,true);
-        fftCleanCarry(physical,carried,drift.z);fftCleanCarry(shading,lit,drift.z);
-    }
+    fftCleanCarry(physical,shading,p,depth,lod,runs?fftDrift(current,0):float3(0,0,1));
+    [branch]if(runs)fftCleanCarry(physical,shading,p,depth,lod,fftDrift(current,1));
     fftCleanFinish(physical,depth,0);fftCleanFinish(shading,depth,lod);
 }
 FftSurface fftRawSurface(float2 p,float3 lod) {

@@ -307,7 +307,9 @@ float3 fftRawDisplacement(float2 p) {
         for(int h=0;h<count;++h) {
             VesselReflection reflected=vesselReflection(p,level,h);
             if(reflected.weight>0.0)
-                displacement+=vesselReflectedValue(fftRawDisplacement(reflected.samplePosition))HLSL";
+                displacement+=vesselReflectedValue()HLSL";
+    source+=cleanMain?"fftStillDisplacement":"fftRawDisplacement";
+    source+=R"HLSL((reflected.samplePosition))HLSL";
     if(materialSurface) source+="*modernWaterWindGain(MaterialSurface.w)";
     source+=R"HLSL(,reflected);
             displacement.z+=vesselGeneratedWave(p,level,WaterParameters.x,h,oldBow[h]).x;
@@ -524,7 +526,9 @@ void fftResistWind(inout FftSurface surface,float gain) {
             VesselReflection reflected=vesselReflection(p,level,h);
             if(reflected.weight>0.0) {
                 FftSurface incident,shadingIncident;
-                fftRawAndShadingSurface(reflected.samplePosition,shadingLod,incident,shadingIncident);
+)HLSL";
+    source+=cleanMain?"                fftStillAndShadingSurface":"                fftRawAndShadingSurface";
+    source+=R"HLSL((reflected.samplePosition,shadingLod,incident,shadingIncident);
 )HLSL";
     if(materialSurface) source+="                fftResistWind(incident,windGain);fftResistWind(shadingIncident,windGain);\n";
     source+=R"HLSL(                if(filtered) {

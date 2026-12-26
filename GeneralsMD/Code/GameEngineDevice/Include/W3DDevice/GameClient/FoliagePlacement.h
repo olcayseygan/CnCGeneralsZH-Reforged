@@ -436,9 +436,10 @@ namespace FoliagePlacement
 
 	// The FractalTrees option: which grown shape stands in for one of EA's tree models, and how tall that
 	// model is.  A shape is FRACTAL_VARIANTS models (Art/W3D/Fractal<shape><n>.w3d) round
-	// FRACTAL_TREE_HEIGHT tall, grown inside the outline of the models it stands for and cut to their
-	// texture, which is the one it is drawn with.  A model not listed keeps itself: the snowy ones, the
-	// palms, the willows, the bamboo, the bushes and whatever a mod adds.
+	// FRACTAL_TREE_HEIGHT tall, grown inside the outline of the models it stands for.  It wears leaves and
+	// bark of its own, in the colour of the stock texture they are named after
+	// (Art/Textures/Fractal<stock texture>).  A model not listed keeps itself: the snowy ones, the palms,
+	// the willows, the bamboo, the bushes and whatever a mod adds.
 	struct FractalKind { const char *stockModel; const char *shape; float height; };
 
 	const int FRACTAL_VARIANTS = 10;

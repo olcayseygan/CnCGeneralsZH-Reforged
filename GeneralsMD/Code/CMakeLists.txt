@@ -2637,6 +2637,8 @@ target_include_directories(test_fracture PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Gam
 # W3DDevice/GameClient/FoliagePlacement.h: where the GroundFoliage option's grass tufts stand.
 add_lib_test(test_foliage_placement)
 target_include_directories(test_foliage_placement PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Include)
+target_compile_definitions(test_foliage_placement PRIVATE ZH_CODE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_features(test_foliage_placement PRIVATE cxx_std_17)
 add_lib_test(test_fire_lights)
 target_include_directories(test_fire_lights PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Include)
 # W3DDevice/GameClient/W3DCinematicCamera.h: a scripted camera drawn between its whole steps.

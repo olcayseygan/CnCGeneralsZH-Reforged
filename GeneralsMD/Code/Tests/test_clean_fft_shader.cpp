@@ -37,12 +37,12 @@ TEST(clean_shader_stages_compile_with_one_shared_atlas_binding) {
             CHECK(pixel.find("float3 wave=float3(input.Specular.z,fftParameterGradient(input.Specular.z,parameterDx,parameterDy))")!=std::string::npos);
             CHECK(pixel.find("fftSwellField")==std::string::npos);
             CHECK(pixel.find("#define WATER_CLEAN_MAIN 1")!=std::string::npos);
-            CHECK(pixel.find("fftCleanWalk(physical,shading,p,depth,lod,tiles,true)")!=std::string::npos);
-            CHECK(pixel.find("fftRawAndShadingSurface(reflected.samplePosition")!=std::string::npos);
+            CHECK(pixel.find("fftCleanWalk(carried,lit,at,depth,lod,tiles,true)")!=std::string::npos);
+            CHECK(pixel.find("fftStillAndShadingSurface(reflected.samplePosition")!=std::string::npos);
             CHECK(pixel.find("fftResistWind(value,windGain);fftResistWind(shading,windGain)")!=std::string::npos);
             CHECK(pixel.find("fftResistWind(incident,windGain);fftResistWind(shadingIncident,windGain)")!=std::string::npos);
             CHECK(pixel.find("*windGain*windGain")!=std::string::npos);
-            CHECK(vertex.find("fftRawDisplacement(reflected.samplePosition)*modernWaterWindGain(MaterialSurface.w)")!=std::string::npos);
+            CHECK(vertex.find("fftStillDisplacement(reflected.samplePosition)*modernWaterWindGain(MaterialSurface.w)")!=std::string::npos);
             // The collar already contains the CPU wind gain; applying it again
             // would double resistance at the canonical boundary.
             CHECK(pixel.find("legacyWave*=materialWindGain")==std::string::npos);
@@ -99,6 +99,6 @@ TEST(clean_shading_threshold_preserves_full_filtering_above_quarter_lod) {
         CHECK(clean.find("shadingLod*=step(",selection+cleanSelection.size())==std::string::npos);
         const size_t sampling=clean.find("fftRawAndShadingSurface(p,shadingLod,value,shading);");
         CHECK(selection<sampling);
-        CHECK(clean.find("fftRawAndShadingSurface(reflected.samplePosition,shadingLod,incident,shadingIncident);",sampling)!=std::string::npos);
+        CHECK(clean.find("fftStillAndShadingSurface(reflected.samplePosition,shadingLod,incident,shadingIncident);",sampling)!=std::string::npos);
     }
 }

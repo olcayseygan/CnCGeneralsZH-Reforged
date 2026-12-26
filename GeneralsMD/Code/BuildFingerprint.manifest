@@ -3476,6 +3476,7 @@ Libraries/Include/Platform/WaterCleanShore.h
 Libraries/Include/Platform/WaterCleanSpectrum.h
 Libraries/Include/Platform/WaterCleanStream.h
 Libraries/Include/Platform/WaterConstants.h
+Libraries/Include/Platform/WaterCurrent.h
 Libraries/Include/Platform/WaterFftFiltering.h
 Libraries/Include/Platform/WaterFftGeometry.h
 Libraries/Include/Platform/WaterFftSampling.h

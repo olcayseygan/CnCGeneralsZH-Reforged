@@ -26,6 +26,28 @@ float3 fftMediumGain(float4 depth,float reach) {
 void fftMediumScale(inout float3 d,inout float3 dx,inout float3 dy,float3 gain) {
     dx=dx*gain.x+d*gain.y;dy=dy*gain.x+d*gain.z;d*=gain.x;
 }
+// The river's current in world units a second (WaterCurrent.h), zero where the water stands.
+float2 fftCurrent(float2 p) {
+    if(CleanAtlasInfo.w<1.5)return 0;
+    float side=CleanAtlasInfo.x,scale=side/max(TerrainParameters.y,1.0);
+    float2 cell=clamp((p+TerrainParameters.xx)*scale,0.0,side-1);
+    float2 lo=min(floor(cell),side-2),f=cell-lo;
+    float2 texel=lo+float2(.5,CleanAtlasInfo.x+CleanAtlasInfo.z+.5);
+    float4 below=FftCleanAtlas.SampleLevel(FftCleanAtlasSampler,texel*CleanAtlasOrigin.zw,0);
+    float4 above=FftCleanAtlas.SampleLevel(FftCleanAtlasSampler,(texel+float2(0,1))*CleanAtlasOrigin.zw,0);
+    return lerp(lerp(below.xy,below.zw,f.x),lerp(above.xy,above.zw,f.x),f.y);
+}
+// Waves carried by a current that differs from place to place shear without end. Two copies half a cycle apart
+// are carried for one cycle each, and each is at nothing when it starts over. xy: how far this copy has been
+// carried, z: its weight. Far apart the two are strangers and their energies add; in slow water they are nearly
+// the same waves and add as they are, or the water would swell and sink with the cycle.
+static const float fftCurrentCycle=4.0;
+static const float fftStrangerDistance=20.0;
+float3 fftDrift(float2 current,int copy) {
+    float cycle=frac(WaterParameters.x/fftCurrentCycle+.5*copy),weight=1-abs(2*cycle-1);
+    float strangers=saturate(length(current)*.5*fftCurrentCycle/fftStrangerDistance);
+    return float3(current*(cycle-.5)*fftCurrentCycle,weight/lerp(1,sqrt(weight*weight+(1-weight)*(1-weight)),strangers));
+}
 )HLSL"+WaterCleanStream::Source();
 }
 inline std::string VertexSource() {return CommonSource(true)+R"HLSL(
@@ -34,8 +56,8 @@ float3 fftCleanVertexSample(float2 q,int band) {
     if(band==1)return FftDisplacement1.SampleLevel(FftSampler1,q/(103.0*fftWorldScale),0).xzy;
     return FftDisplacement2.SampleLevel(FftSampler2,q/(13.0*fftWorldScale),0).xzy;
 }
-float3 fftRawDisplacement(float2 p) {
-    float4 depth=fftMediumDepthField(p);FftShoreTiles tiles=fftShoreTiles(p);
+float3 fftCarriedDisplacement(float2 p,float4 depth) {
+    FftShoreTiles tiles=fftShoreTiles(p);
     float3 a=0,b=0,c=0;
     if(!tiles.active) {
         a=fftCleanVertexSample(p,0);b=fftCleanVertexSample(p,1);c=fftCleanVertexSample(p,2);
@@ -50,6 +72,21 @@ float3 fftRawDisplacement(float2 p) {
     return (a*float3(-1.83,-1.83,1)*fftMediumGain(depth,24).x
         +b*float3(-1.92,-1.92,1)*fftMediumGain(depth,12).x
         +c*float3(-1.92,-1.92,1)*fftMediumGain(depth,4).x)*fftWorldScale;
+}
+// The waves as if no current carried them, for the mirror image a hull adds: the eight hulls' loop is unrolled,
+// and two copies in it are more than FXC takes.
+float3 fftStillDisplacement(float2 p) {return fftCarriedDisplacement(p,fftMediumDepthField(p));}
+float3 fftRawDisplacement(float2 p) {
+    float4 depth=fftMediumDepthField(p);
+    float2 current=fftCurrent(p);
+    bool runs=any(current!=0);
+    float3 drift=runs?fftDrift(current,0):float3(0,0,1);
+    float3 displacement=drift.z*fftCarriedDisplacement(p-drift.xy,depth);
+    [branch]if(runs) {
+        drift=fftDrift(current,1);
+        displacement+=drift.z*fftCarriedDisplacement(p-drift.xy,depth);
+    }
+    return displacement;
 }
 )HLSL";}
 inline std::string PixelSource(WaterFftSpectrum::Configuration configuration) {
@@ -104,13 +141,34 @@ void fftCleanWalk(inout FftSurface physical,inout FftSurface shading,float2 p,fl
         }
     }
 }
-void fftRawAndShadingSurface(float2 p,float3 lod,out FftSurface physical,out FftSurface shading) {
-    physical=(FftSurface)0;shading=(FftSurface)0;
-    float4 depth=fftMediumDepthField(p);FftShoreTiles tiles=fftShoreTiles(p);
+void fftCleanAccumulate(inout FftSurface value,FftSurface carried,float weight) {
+    value.displacement+=weight*carried.displacement;
+    value.derivativeX+=weight*carried.derivativeX;value.derivativeY+=weight*carried.derivativeY;
+}
+// The current changes little over the way one cycle carries, so the waves' own slopes stand for the carried ones.
+void fftCleanCarry(inout FftSurface physical,inout FftSurface shading,float2 p,float4 depth,float3 lod,float3 drift) {
+    float2 at=p-drift.xy;
+    FftShoreTiles tiles=fftShoreTiles(at);
+    FftSurface carried=(FftSurface)0,lit=(FftSurface)0;
     // Separate lighting walk keeps point and band intermediates out of live
     // registers across the physical samples. Resolved bands share mip zero.
-    fftCleanWalk(physical,shading,p,depth,lod,tiles,false);
-    if(any(lod>0))fftCleanWalk(physical,shading,p,depth,lod,tiles,true);
+    fftCleanWalk(carried,lit,at,depth,lod,tiles,false);
+    if(any(lod>0))fftCleanWalk(carried,lit,at,depth,lod,tiles,true);
+    fftCleanAccumulate(physical,carried,drift.z);fftCleanAccumulate(shading,lit,drift.z);
+}
+void fftStillAndShadingSurface(float2 p,float3 lod,out FftSurface physical,out FftSurface shading) {
+    physical=(FftSurface)0;shading=(FftSurface)0;
+    float4 depth=fftMediumDepthField(p);
+    fftCleanCarry(physical,shading,p,depth,lod,float3(0,0,1));
+    fftCleanFinish(physical,depth,0);fftCleanFinish(shading,depth,lod);
+}
+void fftRawAndShadingSurface(float2 p,float3 lod,out FftSurface physical,out FftSurface shading) {
+    physical=(FftSurface)0;shading=(FftSurface)0;
+    float4 depth=fftMediumDepthField(p);
+    float2 current=fftCurrent(p);
+    bool runs=any(current!=0);
+    fftCleanCarry(physical,shading,p,depth,lod,runs?fftDrift(current,0):float3(0,0,1));
+    [branch]if(runs)fftCleanCarry(physical,shading,p,depth,lod,fftDrift(current,1));
     fftCleanFinish(physical,depth,0);fftCleanFinish(shading,depth,lod);
 }
 FftSurface fftRawSurface(float2 p,float3 lod) {

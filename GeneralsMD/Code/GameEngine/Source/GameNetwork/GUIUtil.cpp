@@ -722,7 +722,7 @@ const char *SuperweaponCaption(Int restriction)
   return theSuperweaponCaptions[0];
 }
 
-static const Int theUnitLimitChoices[] = { UNIT_LIMIT_OFF, 50, 100, 150, 200, UNIT_LIMIT_AUTO };
+static const Int theUnitLimitChoices[] = { UNIT_LIMIT_OFF, 25, 50, 75, 100, 125, 150, 200, 300, UNIT_LIMIT_AUTO };
 
 void PopulateUnitLimitComboBox(GameWindow *comboBox, GameInfo *myGame, Bool hostMayEdit)
 {
@@ -1214,6 +1214,13 @@ static const RoomRuleRow theRoomRules[ ROOM_RULES ] =
 const char *RoomRuleLabel( const GameInfo *game, RoomRule rule )
 {
 	return rule == ROOM_RULE_POINTS && isDeathmatchRoom( game ) ? "GUI:DeathmatchTargetLabel" : theRoomRules[ rule ].label;
+}
+
+UnicodeString RoomRuleHint( const GameInfo *game, RoomRule rule )
+{
+	AsciiString key;
+	key.format( "TOOLTIP:Room%s", strchr( RoomRuleLabel( game, rule ), ':' ) + 1 );
+	return TheGameText->fetch( key );
 }
 
 Bool RoomRuleIsTick( RoomRule rule )

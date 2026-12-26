@@ -184,6 +184,10 @@ A jet that came home nose to tail with its runway could fly straight on, off the
 
 Choosing Art of Defense or King of the Hill says that the map is being built and keeps the window answering, where the game looked frozen until it was done.
 
+Every rule of a room says in one line what it does when you point at it, and the unit limit also goes to 25, 75, 125 and 300. Resetting your badges asks first: one click on that button used to erase the whole record.
+
+On Linux and Mac, `extract-game.sh` lays the game out from the boxed Generals and Zero Hour discs too. It stopped there before, because those keep their files in Windows Installer cabinets under made-up names. A second disc goes in with `--disc`, or the script asks for it. A player wrote this and sent it in.
+
 Capturing a stealthed GLA building no longer breaks off because the building hid again.
 
 In a co-op campaign the game waits for the opening camera to finish before handing you control, so the transports have landed. Day and night changes stutter less on Mac, Linux and Direct3D 9, and the Mac download runs on Intel Macs again.

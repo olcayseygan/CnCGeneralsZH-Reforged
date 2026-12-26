@@ -155,6 +155,8 @@ enum RoomRule
 	ROOM_RULES
 };
 const char *RoomRuleLabel( const GameInfo *game, RoomRule rule );
+/// what the rule does, in one line: TOOLTIP:Room followed by the label's own name
+UnicodeString RoomRuleHint( const GameInfo *game, RoomRule rule );
 Bool RoomRuleIsTick( RoomRule rule );
 Int RoomRuleValue( const GameInfo *game, RoomRule rule );
 /// the host may change it now: the armies and the record are fixed when the room is made, and computers have no peace

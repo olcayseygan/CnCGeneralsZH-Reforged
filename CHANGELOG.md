@@ -296,9 +296,9 @@ Minimise the game while a LAN or online match loads and nobody got to play. The 
 
 ## No two trees alike
 
-Every oak on a map was the same oak. The game has one model for each kind of tree and stamps it down a thousand times, a few flat cards round a pole. Options > Graphics > Fractal Trees grows them instead: a trunk splits into boughs, each bough splits the way the trunk did, and the last twigs carry the leaves. There are ten shapes of every kind, and which one stands where never changes from match to match.
+Every oak on a map was the same oak. The game has one model for each kind of tree and stamps it down a thousand times, a few flat cards round a pole. Options > World > Fractal Trees grows them instead: a trunk splits into boughs, each bough splits the way the trunk did, and the last twigs carry the leaves. There are ten shapes of every kind, and which one stands where never changes from match to match.
 
-The map keeps its own mood. Alpine Assault's autumn stays red and gold, the birches keep their white bark, and the half-bare brown woods of Forgotten Forest stay half bare. Snowy trees, palms and willows are drawn as before. The trees still fall under a tank, burn and throw their shadows, and it changes nothing but the picture, so you can play online with it on against somebody who has it off. It is off until you tick it and works at once in a match. Over Forgotten Forest a frame took the graphics card 1.63 ms with it and 1.60 without.
+The map keeps its own mood. Alpine Assault's autumn stays red and gold, the birches keep their white bark, and the half-bare brown woods of Forgotten Forest stay half bare. Snowy trees, palms and willows are drawn as before. The trees still fall under a tank, burn and throw their shadows, and it changes nothing but the picture, so you can play online with it on against somebody who has it off. It is off until you tick it, works at once in a match and needs Classic Graphics off. Over Forgotten Forest a frame took the graphics card 1.63 ms with it and 1.60 without.
 
 ## Units that stand off the ground
 

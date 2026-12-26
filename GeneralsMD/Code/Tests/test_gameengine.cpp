@@ -30354,6 +30354,55 @@ TEST(a_seat_moved_to_a_team_trades_with_its_open_seat)
 	TheWritableGlobalData = saved;
 }
 
+struct EnglishLabels : public LabelsAsText
+{
+	std::map< std::string, UnicodeString > words;
+	UnicodeString fetchEnglishLabel( const AsciiString& label ) override { return words[ label.str() ]; }
+	WideChar fetchEnglishHotKey( const AsciiString& label ) override
+	{
+		const UnicodeString text = fetchEnglishLabel( label );
+		const Int amp = (Int)std::u16string( (const char16_t *)text.str() ).find( u'&' );
+		return amp < 0 ? 0 : text.getCharAt( amp + 1 );
+	}
+};
+
+/* HotKey.cpp: a label's letter that is a fixed order's went to the order and left its button bare, the War
+	 Factory, the Strategy Center and the Command Center among them, once the launcher no longer wrote another. */
+TEST(hotkeys_a_button_on_an_orders_letter_takes_another_of_its_bar)
+{
+	CHECK( bootOnce() );
+	CommandStore store;
+	CommandStore *const savedStore = TheCommandStore;
+	TheCommandStore = &store;
+	EnglishLabels labels;
+	labels.words[ "FACTORY" ] = UnicodeString( u"W&ar Factory" );
+	labels.words[ "CENTER" ] = UnicodeString( u"&Command Center" );
+	labels.words[ "OUTPOST" ] = UnicodeString( u"&Outpost" );
+	GameTextInterface *const before = TheGameText;
+	TheGameText = &labels;
+	writeFile( TEST_INI,
+		"CommandButton ProbeFactory\r\n  TextLabel = FACTORY\r\nEnd\r\n"
+		"CommandButton ProbeCenter\r\n  TextLabel = CENTER\r\nEnd\r\n"
+		"CommandButton ProbeOutpost\r\n  TextLabel = OUTPOST\r\nEnd\r\n"
+		"CommandSet ProbeKeysSet\r\n  1 = ProbeFactory\r\n  2 = ProbeCenter\r\n  3 = ProbeOutpost\r\nEnd\r\n" );
+	CHECK( loadIni( TEST_INI ) );
+
+	const std::map< std::string, WideChar > none;
+	const auto keyOf = [ &none ]( const char *button, WideChar label, Int slot )
+	{
+		return HotKeyManager::buttonKeyIn( AsciiString( button ), label, GUI_COMMAND_DOZER_CONSTRUCT, none, slot, -1, HOTKEY_SCHEME_CLASSIC, FALSE );
+	};
+	CHECK_EQ( keyOf( "ProbeOutpost", 'O', 2 ), (WideChar)'O' );
+	const WideChar factory = keyOf( "ProbeFactory", 'A', 0 ), center = keyOf( "ProbeCenter", 'C', 1 );
+	CHECK_EQ( center, (WideChar)'M' );					// its O is the outpost's
+	CHECK( factory != 0 && factory != 'A' && factory != 'O' && factory != center );
+	CHECK_EQ( keyOf( "ProbeFactory", 'A', -1 ), 0 );		// off the bar nothing moves
+
+	remove( TEST_INI );
+	TheGameText = before;
+	TheCommandStore = savedStore;
+}
+
 /// two play and one watches on a map for two: the one who watches takes no start and no place in a team
 TEST(a_room_seats_an_observer_beside_its_players)
 {

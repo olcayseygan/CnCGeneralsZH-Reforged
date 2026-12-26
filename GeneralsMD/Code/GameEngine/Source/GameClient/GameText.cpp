@@ -176,6 +176,7 @@ class GameTextManager : public GameTextInterface
 
 		virtual void					initMapStringFile( const AsciiString& filename );
 		virtual WideChar			fetchEnglishHotKey( const AsciiString& label );
+		virtual UnicodeString	fetchEnglishLabel( const AsciiString& label );
 		virtual void					loadModStrings( Int mod );
 		virtual Bool					hasModLabel( Int mod, const char *label ) const;
 
@@ -193,8 +194,8 @@ class GameTextManager : public GameTextInterface
 		/// the mod's text for label: its language's CSF first, then its English CSF and STR
 		StringLookUp		*findModText( Int mod, const char *label ) const;
 
-		/// label (lower case) -> its English hotkey letter, filled once the table is read
-		std::map< std::string, WideChar > m_englishHotKeys;
+		/// label (lower case) -> its English text, of those with a hotkey letter, filled once the table is read
+		std::map< std::string, UnicodeString > m_englishLabels;
 
 		Int							m_textCount;
 		Int							m_maxLabelLen;
@@ -281,6 +282,15 @@ static const char *const TheTextLanguageOverlays[ TEXT_LANGUAGE_COUNT ] =
 //----------------------------------------------------------------------------
 //         Private Functions                                               
 //----------------------------------------------------------------------------
+
+/// the letter after a label's '&', 0 for none
+static WideChar hotKeyLetter( const UnicodeString& text )
+{
+	const WideChar *amp = text.str();
+	while ( *amp && *amp != u'&' )
+		amp++;
+	return ( *amp && amp[ 1 ] > u' ' ) ? amp[ 1 ] : 0;
+}
 
 
 
@@ -495,17 +505,14 @@ void GameTextManager::init( void )
 
 	// Classic's command keys are the English labels' letters whatever language the text is in, so
 	// every player presses the same key.  Read in table order, so Patch.str overrules the CSF.
-	m_englishHotKeys.clear();
+	m_englishLabels.clear();
 	for ( Int i = 0; i < englishEnd; i++ )
 	{
-		const WideChar *amp = m_stringInfo[ i ].text.str();
-		while ( amp && *amp && *amp != u'&' )
-			amp++;
-		if ( amp == NULL || *amp == 0 || amp[ 1 ] <= u' ' )
+		if ( hotKeyLetter( m_stringInfo[ i ].text ) == 0 )
 			continue;
 		AsciiString label = m_stringInfo[ i ].label;
 		label.toLower();
-		m_englishHotKeys[ label.str() ] = amp[ 1 ];
+		m_englishLabels[ label.str() ] = m_stringInfo[ i ].text;
 	}
 
 	m_stringLUT = NEW StringLookUp[m_textCount];
@@ -1661,26 +1668,30 @@ Bool GameTextManager::hasModLabel( Int mod, const char *label ) const
 }
 
 //============================================================================
+// GameTextManager::fetchEnglishLabel
+//============================================================================
+
+UnicodeString GameTextManager::fetchEnglishLabel( const AsciiString& label )
+{
+	// a mod's own label: the mod's text, whose letter is the mod's own key
+	AsciiString key = label;
+	const Int mod = takeModPrefix( key );
+	StringLookUp *own = mod >= 0 ? findModText( mod, key.str() ) : NULL;
+	if ( own )
+		return own->info->text;
+
+	key.toLower();
+	std::map< std::string, UnicodeString >::const_iterator it = m_englishLabels.find( key.str() );
+	return it == m_englishLabels.end() ? UnicodeString::TheEmptyString : it->second;
+}
+
+//============================================================================
 // GameTextManager::fetchEnglishHotKey
 //============================================================================
 
 WideChar GameTextManager::fetchEnglishHotKey( const AsciiString& label )
 {
-	// a mod's own label: the letter after '&' in the mod's text, which is the mod's own key
-	AsciiString key = label;
-	const Int mod = takeModPrefix( key );
-	StringLookUp *own = mod >= 0 ? findModText( mod, key.str() ) : NULL;
-	if ( own )
-	{
-		const WideChar *amp = own->info->text.str();
-		while ( *amp && *amp != u'&' )
-			amp++;
-		return ( *amp && amp[ 1 ] > u' ' ) ? amp[ 1 ] : 0;
-	}
-
-	key.toLower();
-	std::map< std::string, WideChar >::const_iterator it = m_englishHotKeys.find( key.str() );
-	return it == m_englishHotKeys.end() ? 0 : it->second;
+	return hotKeyLetter( fetchEnglishLabel( label ) );
 }
 
 //============================================================================

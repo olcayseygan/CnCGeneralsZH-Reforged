@@ -54,6 +54,7 @@
 // USER INCLUDES //////////////////////////////////////////////////////////////
 //-----------------------------------------------------------------------------
 #include "GameClient/HotKey.h"
+#include "Common/CommandStore.h"
 #include "Common/FileSystem.h"
 #include "Common/Registry.h"
 #include "GameClient/KeyDefs.h"
@@ -554,6 +555,118 @@ static Bool schemeHoldsLetter( Int scheme, WideChar letter )
 	return FALSE;
 }
 
+//-----------------------------------------------------------------------------
+/** The letters of the buttons whose label names a fixed order's, by button name in lower case: a War
+	* Factory's A, a Command Center's C and a Strategy Center's Y among them.  The launcher wrote these into
+	* Hotkeys.ini until its Hotkeys page went, and whoever installed after that had those buttons bare.
+	* Found over again when the keys are read. */
+static std::map< std::string, WideChar > s_movedKeys;
+static Bool s_movedKeysFound = FALSE;
+
+static WideChar capitalOf( WideChar letter )
+{
+	return letter >= u'a' && letter <= u'z' ? letter - ( u'a' - u'A' ) : letter;
+}
+
+static WideChar englishLetter( const CommandButton *button )
+{
+	return capitalOf( TheGameText->fetchEnglishHotKey( button->getTextLabel() ) );
+}
+
+static Bool isFixedLetter( WideChar letter )
+{
+	return letter != 0 && letter < 0x80 && strchr( HotkeyScheme_fixedLetters( HOTKEY_SCHEME_CLASSIC ), (char)letter ) != NULL;
+}
+
+static std::string loweredName( const CommandButton *button )
+{
+	AsciiString name = button->getName();
+	name.toLower();
+	return name.str();
+}
+
+/** The first of the button's English letters, then of the alphabet, that is no order's, no command's bare
+	* key and no other button's on any bar it stands on, one off the left hand's keys before one of them,
+	* which a player reaches for first.  0 where every letter is taken. */
+static WideChar findMovedKey( const CommandButton *button, const std::string& taken )
+{
+	static const char ALPHABET[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+	static const char LEFT_HAND[] = "QWERTYASDFGHZXCVBN";
+	std::string candidates;
+	const UnicodeString words = TheGameText->fetchEnglishLabel( button->getTextLabel() );
+	for( const WideChar *at = words.str(); *at; at++ )
+		if( capitalOf( *at ) >= u'A' && capitalOf( *at ) <= u'Z' )
+			candidates += (char)capitalOf( *at );
+	candidates += ALPHABET;
+	WideChar underLeftHand = 0;
+	for( size_t each = 0; each < candidates.size(); each++ )
+	{
+		const char letter = candidates[ each ];
+		if( taken.find( letter ) != std::string::npos )
+			continue;
+		if( strchr( LEFT_HAND, letter ) == NULL )
+			return letter;
+		if( underLeftHand == 0 )
+			underLeftHand = letter;
+	}
+	return underLeftHand;
+}
+
+static void findMovedKeys( void )
+{
+	typedef std::vector< const CommandSet * > Sets;
+	std::map< std::string, std::pair< const CommandButton *, Sets > > standing;		// in name order, so every start gives the same letters
+	for( CommandSet *set = TheCommandStore->friend_getCommandSets(); set; set = set->friend_getNext() )
+		for( Int slot = 0; slot < MAX_COMMANDS_PER_SET; slot++ )
+			if( const CommandButton *button = set->getBarButton( slot ) )
+			{
+				std::pair< const CommandButton *, Sets >& entry = standing[ loweredName( button ) ];
+				entry.first = button;
+				entry.second.push_back( set );
+			}
+
+	std::string unusable = HotkeyScheme_fixedLetters( HOTKEY_SCHEME_CLASSIC );
+	for( WideChar letter = u'A'; letter <= u'Z'; letter++ )
+		if( HotKeyManager::commandMapHolds( HotKeyManager::nameOf( letter ) ) )
+			unusable += (char)letter;
+
+	for( std::map< std::string, std::pair< const CommandButton *, Sets > >::const_iterator it = standing.begin(); it != standing.end(); ++it )
+	{
+		const CommandButton *button = it->second.first;
+		if( !isFixedLetter( englishLetter( button ) )
+				|| fixedButtonKey( it->first.c_str(), button->getCommandType(), HOTKEY_SCHEME_CLASSIC ) != 0 )
+			continue;
+		std::string taken = unusable;
+		for( size_t each = 0; each < it->second.second.size(); each++ )
+			for( Int slot = 0; slot < MAX_COMMANDS_PER_SET; slot++ )
+			{
+				const CommandButton *other = it->second.second[ each ]->getBarButton( slot );
+				if( other == NULL || other == button )
+					continue;
+				const std::map< std::string, WideChar >::const_iterator moved = s_movedKeys.find( loweredName( other ) );
+				const WideChar letter = moved != s_movedKeys.end() ? moved->second : englishLetter( other );
+				if( letter != 0 && letter < 0x80 )
+					taken += (char)letter;
+			}
+		s_movedKeys[ it->first ] = findMovedKey( button, taken );
+		DEBUG_LOG(( "HOTKEYS: %s moves from %c to %c\n", it->first.c_str(), (char)englishLetter( button ),
+			s_movedKeys[ it->first ] ? (char)s_movedKeys[ it->first ] : '-' ));
+	}
+}
+
+static WideChar movedKey( const AsciiString& lowerName )
+{
+	if( TheCommandStore == NULL || TheGameText == NULL )
+		return 0;
+	if( !s_movedKeysFound )
+	{
+		s_movedKeysFound = TRUE;
+		findMovedKeys();
+	}
+	const std::map< std::string, WideChar >::const_iterator it = s_movedKeys.find( lowerName.str() );
+	return it == s_movedKeys.end() ? 0 : it->second;
+}
+
 /** The player's key for a button, into *letter; FALSE leaves it alone. */
 static Bool findPlayerKey( const std::map< std::string, WideChar >& keys, const std::string& bare, WideChar *letter )
 {
@@ -681,12 +794,12 @@ WideChar HotKeyManager::buttonKeyIn( const AsciiString& button, WideChar labelKe
 	}
 	if( letter >= 'a' && letter <= 'z' )
 		letter -= 'a' - 'A';
-	// a label's own fixed letter gives way, and one the scheme's table binds bare; one the player chose
-	// stays, and the bar's fixed order still takes it first (addHotKey)
+	// a label's own fixed letter gives way to another on the bar (findMovedKeys), and one the scheme's table
+	// binds bare to none; one the player chose stays, and the bar's fixed order still takes it first (addHotKey)
 	if( !chosen && letter != 0 && letter < 0x80 &&
 			( ( s_fixedOrderKeys && strchr( HotkeyScheme_fixedLetters( scheme ), (char)letter ) != NULL )
 				|| schemeHoldsLetter( scheme, letter ) ) )
-		return 0;
+		return scheme == HOTKEY_SCHEME_CLASSIC && barSlot >= 0 ? movedKey( lower ) : 0;
 	return letter;
 }
 
@@ -761,6 +874,8 @@ void HotKeyManager::setFixedOrderKeys( Bool fixed )
 void HotKeyManager::loadPlayerKeys( void )
 {
 	s_playerButtonKeys.clear();
+	s_movedKeys.clear();
+	s_movedKeysFound = FALSE;
 	s_fixedOrderKeys = TRUE;
 	s_commandBarGrid = FALSE;
 	// the scheme's defaults go on before its file, so a key the player chose stands over them

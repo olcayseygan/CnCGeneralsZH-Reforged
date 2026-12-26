@@ -870,6 +870,8 @@ A phone has a few fast cores and several slow ones, and the game spread its work
 
 Every EMP Patriot missile leaves a burst that knocks vehicles out, and every vehicle it touched got fifteen more spark effects, each running as long as the knockout, however many it already wore. A tank in front of a line of EMP Patriots is hit every second or two, so the sparks piled up on it. In a staged fight, 140 Chinese tanks walking into eight EMP Patriots, the screen held 3019 effects at the worst moment. A vehicle that is still out for more than half the time now gets no new sparks while its knockout is still extended, and the same fight peaks at 1153. The battle itself plays out identically.
 
+That left a vehicle under steady EMP fire standing knocked out with no sparks on it, because its first set burned out while each hit extended the knockout. Every hit now keeps the one set it wears going for as long as a fresh hit would.
+
 ## Patrol routes
 
 A Shift route used to end at its last point. Now you can close it: Shift-click a route of two or more points, then Shift-click its first point again, and the units walk the loop until you give them an order without Shift. Two points make a back-and-forth patrol and three make a triangle. An attack move counts as a click too, so a patrol can fight its way round. The closing leg is drawn back to the first point, so the ring is visible while the units are selected. In the test run two Scorpions closed a triangle and went round it nine times in two minutes, while two Quad Cannons given the same kind of route without the closing click stopped at the end of it.

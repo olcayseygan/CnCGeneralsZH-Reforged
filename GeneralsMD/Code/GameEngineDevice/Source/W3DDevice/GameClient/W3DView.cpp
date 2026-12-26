@@ -57,6 +57,7 @@
 
 #include "GameClient/Color.h"
 #include "GameClient/CameraBoundary.h"
+#include "GameClient/CampaignManager.h"
 #include "Common/OptionsCatalog.h"
 #include "GameClient/ControlBar.h"
 #include "GameClient/Display.h"
@@ -222,6 +223,16 @@ static Real getHeightAroundPos(Real x, Real y)
 	return terrainHeightMax;
 }
 
+//-------------------------------------------------------------------------------------------------
+/** A scripted pitch above 1 slides the eye in over its target since Zero Hour.  Generals kept the eye
+	* and tilted it down, and its missions place their shots by that: at GLA 6's pitch of 2 the slide
+	* puts the eye at half its distance from the target. */
+//-------------------------------------------------------------------------------------------------
+static Bool pitchSlidesEye( Real fxPitch )
+{
+	const Campaign *campaign = TheCampaignManager ? TheCampaignManager->getCurrentCampaign() : NULL;
+	return fxPitch > 1.0f && ( campaign == NULL || !campaign->m_name.startsWithNoCase( "GEN_" ) );
+}
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
@@ -587,7 +598,7 @@ void W3DView::buildCameraTransform( Matrix3D *transform, CameraTransformSource s
 	}
 	else
 	{
-		if (fxPitch <= 1.0f)
+		if (!pitchSlidesEye( fxPitch ))
 		{
 			Real height = sourcePos.Z - targetPos.Z;
 			height *= fxPitch;
@@ -3859,7 +3870,7 @@ void W3DView::lookAt( const Coord3D *o )
 		pitchTransform.mulVector3( eye );
 		angleTransform.mulVector3( eye );
 		// the scripted pitch, as buildCameraTransform applies it about the target
-		if (m_useRealZoomCam || m_FXPitch > 1.0f)
+		if (m_useRealZoomCam || pitchSlidesEye( m_FXPitch ))
 		{
 			eye.X /= m_FXPitch;
 			eye.Y /= m_FXPitch;

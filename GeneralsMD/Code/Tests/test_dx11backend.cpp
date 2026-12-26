@@ -2678,9 +2678,15 @@ TEST(dx11backend_the_modern_water_programs_compile_at_shader_model_5)
 		CHECK(EngineShader_Pixel_Program(water, pipeline, program.source));
 		programs.push_back(program);
 	}
-	Program ocean = { std::string(), "vs_5_0", "water vertex", 0 };
-	CHECK(DX11Water_Ocean_Vertex_Program(water_vertex_description(), ocean.source));
-	programs.push_back(ocean);
+	Program clean_sea = { std::string(), "ps_5_0", "clean water pixel", DX11_MODERN_WATER_COMPILE_FLAGS };
+	CHECK(EngineShader_Pixel_Program(ENGINE_SHADER_WATER_TRAPEZOID, pipeline, clean_sea.source,
+		COMBINER_SHADER_TARGET_D3D11, false, true));
+	programs.push_back(clean_sea);
+	for (const bool clean : { false, true }) {
+		Program ocean = { std::string(), "vs_5_0", clean ? "clean water vertex" : "water vertex", 0 };
+		CHECK(DX11Water_Ocean_Vertex_Program(water_vertex_description(), clean, ocean.source));
+		programs.push_back(ocean);
+	}
 	for (unsigned pass = 0; pass < DX11_WATER_OCEAN_PASSES; ++pass) {
 		const Program fft = { DX11Water_Ocean_Pass_Program(pass), "ps_5_0", "ocean pass", 0 };
 		programs.push_back(fft);
@@ -2867,6 +2873,10 @@ TEST(dx11backend_the_modern_water_constants_are_built_from_the_registers)
 	registers[88][3] = 0.01f;
 	registers[89][0] = 1.0f;
 	registers[89][2] = 4.0f;
+	const float clarity = 0.9f;
+	const float wind_resistance = 0.25f;
+	registers[WaterUnderwaterClarity::Register][0] = clarity;
+	registers[ModernWaterMaterial::RegisterSurface][3] = wind_resistance;
 	registers[WaterHullVisualLayout::MetadataRegister][3] = 1.0f;
 
 	const float x = 10.0f, y = 20.0f, z = 30.0f;
@@ -2886,6 +2896,16 @@ TEST(dx11backend_the_modern_water_constants_are_built_from_the_registers)
 	CHECK(block.HullParameters[0] == hulls);
 	CHECK(block.FoamHistoryArea[0] == 100.0f);
 	CHECK(block.Viewport[0] == 0.5f && block.Viewport[2] == 800.0f);
+	CHECK(block.MaterialOptics[0] == clarity);
+	CHECK(block.MaterialSurface[3] == wind_resistance);
+	// A world point through ClipFromWorld lands where the camera's own matrices put it.
+	const float straight_ahead_w = 7.0f;
+	const float ahead[4] = { x, y, z + straight_ahead_w, 1.0f };
+	float w = 0.0f;
+	for (unsigned row = 0; row < 4; ++row) {
+		w += ahead[row] * block.ClipFromWorld[row * 4 + 3];
+	}
+	CHECK(fabsf(w - straight_ahead_w) < 0.001f);
 	WaterConstants::VisualBlock visual;
 	WaterConstants::FillVisual(block, registers, visual);
 	CHECK(visual.VisualHullMeta[0][3] == 1.0f);

@@ -4157,6 +4157,7 @@ bool DX11BackendClass::Resolve(Pipeline & pipeline)
 	// did, which is nearly all of them: the renderer walks its texture categories, so a category's
 	// meshes arrive in a row, and sorted particles go back and forth between a few pipelines.  See
 	// ResolveMemo in the header for what building the key costs and why memcmp is safe here.
+	const unsigned water_variant = Water_Variant();
 	for (unsigned probe = 0; probe < RESOLVE_MEMO_ENTRIES; ++probe) {
 		const unsigned entry = (LastMemo + probe) % RESOLVE_MEMO_ENTRIES;
 		ResolveMemo & memo = Memos[entry];
@@ -4164,6 +4165,7 @@ bool DX11BackendClass::Resolve(Pipeline & pipeline)
 			&& memo.Format == VertexFormat
 			&& memo.VertexProgram == VertexProgram
 			&& memo.PixelProgram == PixelProgram
+			&& memo.WaterVariant == water_variant
 			&& memcmp(&memo.Vertex, &vertex_description, sizeof(vertex_description)) == 0
 			&& memcmp(&memo.Combiner, &combiner_description, sizeof(combiner_description)) == 0) {
 			pipeline = memo.Resolved;
@@ -4179,6 +4181,7 @@ bool DX11BackendClass::Resolve(Pipeline & pipeline)
 	resolve_key.Format = VertexFormat;
 	resolve_key.VertexProgram = VertexProgram;
 	resolve_key.PixelProgram = PixelProgram;
+	resolve_key.WaterVariant = water_variant;
 	memcpy(&resolve_key.Vertex, &vertex_description, sizeof(vertex_description));
 	memcpy(&resolve_key.Combiner, &combiner_description, sizeof(combiner_description));
 	ResolutionMap::iterator resolved = Resolutions.find(resolve_key);
@@ -4207,7 +4210,8 @@ bool DX11BackendClass::Resolve(Pipeline & pipeline)
 		? EngineShader_Name(PixelProgram)
 			+ CombinerShader_Pipeline_Key(combiner_description.PixelPipeline)
 		: CombinerShader_Key(combiner_description);
-	const std::string key = vertex_key + pixel_key + format;
+	const std::string water_key = (water_variant != 0) ? "|water" + std::to_string(water_variant) : std::string();
+	const std::string key = vertex_key + pixel_key + water_key + format;
 
 	std::map<std::string, Pipeline>::const_iterator existing = Pipelines.find(key);
 	if (existing != Pipelines.end()) {
@@ -4254,7 +4258,8 @@ bool DX11BackendClass::Resolve(Pipeline & pipeline)
 		return false;
 	}
 	const bool wrote_pixel = (PixelProgram != ENGINE_SHADER_NONE)
-		? EngineShader_Pixel_Program(PixelProgram, combiner_description.PixelPipeline, pixel_hlsl)
+		? EngineShader_Pixel_Program(PixelProgram, combiner_description.PixelPipeline, pixel_hlsl,
+			COMBINER_SHADER_TARGET_D3D11, false, Clean_Water_Draw())
 		: CombinerShader_Generate(combiner_description, COMBINER_SHADER_TARGET_D3D11, pixel_hlsl);
 	if (!wrote_pixel) {
 		Note_Refusal("the pixel half would not generate this description");
@@ -4376,6 +4381,7 @@ void DX11BackendClass::Remember_Resolution(PipelineUse * use, const Pipeline & r
 	memo.Format = VertexFormat;
 	memo.VertexProgram = VertexProgram;
 	memo.PixelProgram = PixelProgram;
+	memo.WaterVariant = Water_Variant();
 	memo.Resolved = resolved;
 	memo.Use = use;
 	LastResolveHeld = true;

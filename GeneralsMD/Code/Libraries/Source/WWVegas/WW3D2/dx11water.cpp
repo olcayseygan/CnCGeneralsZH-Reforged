@@ -19,9 +19,12 @@
 #include "dx11backend.h"
 #include "dx11resource.h"
 #include "dx11water.h"
+#include "Platform/WaterCleanPrecompute.h"
 #include "Platform/WaterConstants.h"
 #include "Platform/WaterFftSampling.h"
 #include "Platform/WaterFftSpectrum.h"
+#include "Platform/WaterPerformanceSettings.h"
+#include "Platform/WaterWaveHeading.h"
 
 #include <float.h>
 #include <stdio.h>
@@ -54,13 +57,13 @@ void drop(OceanSurface & surface)
 	drop(surface.Texture);
 }
 
-bool make(ID3D11Device * device, OceanSurface & surface, unsigned width, unsigned levels,
+bool make(ID3D11Device * device, OceanSurface & surface, unsigned width, unsigned height, unsigned levels,
 	bool target, const float * initial)
 {
 	D3D11_TEXTURE2D_DESC description;
 	memset(&description, 0, sizeof(description));
 	description.Width = width;
-	description.Height = Spectrum::Resolution;
+	description.Height = height;
 	description.MipLevels = levels;
 	description.ArraySize = 1;
 	description.Format = DXGI_FORMAT_R32G32B32A32_FLOAT;
@@ -134,11 +137,14 @@ bool view_texture(ID3D11ShaderResourceView * view, D3D11_TEXTURE2D_DESC & descri
 
 } // namespace
 
-bool DX11Water_Ocean_Vertex_Program(const VertexPipelineDescription & description, std::string & hlsl)
+bool DX11Water_Ocean_Vertex_Program(const VertexPipelineDescription & description, bool clean,
+	std::string & hlsl)
 {
+	const bool material_surface = true;
+	const bool wave_heading = false;
 	return !description.LightingEnabled
 		&& VertexShader_Generate(description, VERTEX_SHADER_TARGET_D3D11, hlsl)
-		&& WaterFftSampling::WrapVertex(hlsl);
+		&& WaterFftSampling::WrapVertex(hlsl, material_surface, wave_heading, clean);
 }
 
 std::string DX11Water_Ocean_Pass_Program(unsigned pass)
@@ -195,6 +201,8 @@ struct DX11BackendClass::WaterResources
 	// the water samples with their mips, and the butterfly table.
 	bool OceanFailed = false;
 	bool OceanReady = false;
+	Spectrum::Configuration OceanConfiguration = Spectrum::ForResolution(Spectrum::Resolution);
+	bool OceanClean = false;
 	float OceanTime = 0.0f;
 	std::string OceanStatus = "not asked for";
 	OceanSurface Initial[Spectrum::Cascades];
@@ -209,8 +217,22 @@ struct DX11BackendClass::WaterResources
 	ID3D11RasterizerState * NoCull = NULL;
 	std::map<std::string, ID3D11VertexShader *> VertexPrograms;
 
+	// The clean waves' map field, one immutable texture a water level, by the atlas's revision.
+	struct CleanAtlas
+	{
+		unsigned long long Revision;
+		ID3D11Texture2D * Texture;
+		ID3D11ShaderResourceView * View;
+	};
+	std::vector<CleanAtlas> CleanAtlases;
+	ID3D11ShaderResourceView * CleanView = NULL;	// the one the next draw reads, null for none
+	float CleanInfo[4] = {};
+	float CleanOrigin[4] = {};
+	bool CleanRefused = false;
+
 	// The draw in hand.
 	bool Fft = false;
+	bool Clean = false;
 	ID3D11VertexShader * DrawVertex = NULL;
 	bool HaveColour = false;
 	bool HaveDepth = false;
@@ -223,7 +245,9 @@ struct DX11BackendClass::WaterResources
 	bool Fail_Ocean(const char * reason);
 	bool Make_Ocean(DX11BackendClass & backend, ID3D11Device * device);
 	bool Prepare_Ocean(DX11BackendClass & backend, ID3D11Device * device, ID3D11DeviceContext * context,
-		float time);
+		float time, unsigned resolution, bool clean);
+	void Release_Ocean();
+	void Release_Clean_Atlases();
 	void Ocean_Pass(ID3D11DeviceContext * context, unsigned which, OceanSurface * targets,
 		ID3D11ShaderResourceView * const * sources, unsigned count, const float parameters[8]);
 	void Take_Scene(DX11DeviceClass & device, ID3D11Resource * source, ID3D11RenderTargetView * view,
@@ -285,22 +309,23 @@ bool DX11BackendClass::WaterResources::Make_Ocean(DX11BackendClass & backend, ID
 	if (FAILED(device->CheckFormatSupport(DXGI_FORMAT_R32G32B32A32_FLOAT, &support)) || (support & wanted) != wanted) {
 		return Fail_Ocean("no filtered, mip-generated RGBA32F target");
 	}
-	const unsigned side = Spectrum::Resolution;
-	const std::vector<float> initial = Spectrum::InitialSpectrum();
-	const std::vector<float> butterfly = Spectrum::Butterfly();
+	const unsigned side = OceanConfiguration.resolution;
+	const unsigned phases = OceanConfiguration.phases;
+	const std::vector<float> initial = Spectrum::InitialSpectrum(OceanConfiguration, OceanClean);
+	const std::vector<float> butterfly = Spectrum::Butterfly(OceanConfiguration);
 	bool made = true;
 	for (unsigned cascade = 0; cascade < Spectrum::Cascades; ++cascade) {
-		made = made && make(device, Initial[cascade], side, 1, false, &initial[cascade * side * side * 4]);
+		made = made && make(device, Initial[cascade], side, side, 1, false, &initial[cascade * side * side * 4]);
 	}
 	for (unsigned set = 0; set < 2; ++set) {
 		for (unsigned map = 0; map < Spectrum::Maps; ++map) {
-			made = made && make(device, Ping[set][map], side, 1, true, NULL);
+			made = made && make(device, Ping[set][map], side, side, 1, true, NULL);
 		}
 	}
 	for (unsigned map = 0; map < Spectrum::Maps; ++map) {
-		made = made && make(device, Fields[map], side, Spectrum::Phases + 1, true, NULL);
+		made = made && make(device, Fields[map], side, side, phases + 1, true, NULL);
 	}
-	made = made && make(device, Twiddles, Spectrum::Phases, 1, false, &butterfly[0]);
+	made = made && make(device, Twiddles, phases, side, 1, false, &butterfly[0]);
 	if (!made) {
 		return Fail_Ocean("the device refused the ocean's textures");
 	}
@@ -319,7 +344,7 @@ bool DX11BackendClass::WaterResources::Make_Ocean(DX11BackendClass & backend, ID
 	OceanConstants = make_constants(device, 8 * sizeof(float));
 	OceanPoint = make_sampler(device, D3D11_FILTER_MIN_MAG_MIP_POINT, D3D11_TEXTURE_ADDRESS_WRAP, 0.0f);
 	OceanLinear = make_sampler(device, D3D11_FILTER_MIN_MAG_MIP_LINEAR, D3D11_TEXTURE_ADDRESS_WRAP,
-		float(Spectrum::Phases));
+		float(phases));
 	D3D11_RASTERIZER_DESC rasterizer;
 	memset(&rasterizer, 0, sizeof(rasterizer));
 	rasterizer.FillMode = D3D11_FILL_SOLID;
@@ -329,7 +354,7 @@ bool DX11BackendClass::WaterResources::Make_Ocean(DX11BackendClass & backend, ID
 	if (OceanConstants == NULL || OceanPoint == NULL || OceanLinear == NULL || NoCull == NULL) {
 		return Fail_Ocean("the device refused the ocean's states");
 	}
-	OceanStatus = "GPU field";
+	OceanStatus = OceanClean ? "clean GPU field" : "GPU field";
 	return true;
 }
 
@@ -352,12 +377,17 @@ void DX11BackendClass::WaterResources::Ocean_Pass(ID3D11DeviceContext * context,
 }
 
 bool DX11BackendClass::WaterResources::Prepare_Ocean(DX11BackendClass & backend, ID3D11Device * device,
-	ID3D11DeviceContext * context, float time)
+	ID3D11DeviceContext * context, float time, unsigned resolution, bool clean)
 {
 	const unsigned maps = Spectrum::Maps;
 	if (!(time == time) || OceanFailed) {
 		return false;
 	}
+	if (OceanVertex != NULL && (OceanClean != clean || OceanConfiguration.resolution != resolution)) {
+		Release_Ocean();
+	}
+	OceanConfiguration = Spectrum::ForResolution(resolution);
+	OceanClean = clean;
 	if (OceanReady && time == OceanTime) {
 		return true;
 	}
@@ -384,7 +414,7 @@ bool DX11BackendClass::WaterResources::Prepare_Ocean(DX11BackendClass & backend,
 	}
 	context->PSSetSamplers(0, maps + 1, points);
 	context->PSSetConstantBuffers(0, 1, &OceanConstants);
-	const float side = float(Spectrum::Resolution);
+	const float side = float(OceanConfiguration.resolution);
 	const D3D11_VIEWPORT field = { 0.0f, 0.0f, side, side, 0.0f, 1.0f };
 	context->RSSetViewports(1, &field);
 
@@ -396,7 +426,7 @@ bool DX11BackendClass::WaterResources::Prepare_Ocean(DX11BackendClass & backend,
 	Ocean_Pass(context, 0, Ping[0], sources, Spectrum::Cascades, parameters);
 	unsigned ping = 0;
 	for (unsigned axis = 0; axis < 2; ++axis) {
-		for (unsigned phase = 0; phase < Spectrum::Phases; ++phase) {
+		for (unsigned phase = 0; phase < OceanConfiguration.phases; ++phase) {
 			for (unsigned map = 0; map < maps; ++map) {
 				sources[map] = Ping[ping][map].View;
 			}
@@ -547,6 +577,28 @@ void DX11BackendClass::WaterResources::Release()
 	ColourSource = NULL;
 	DepthSource = NULL;
 	ColourStale = true;
+	Release_Ocean();
+	Release_Clean_Atlases();
+	for (std::map<std::string, ID3D11VertexShader *>::iterator entry = VertexPrograms.begin();
+			entry != VertexPrograms.end(); ++entry) {
+		drop(entry->second);
+	}
+	VertexPrograms.clear();
+	// A new device may take what this one refused.
+	Made = false;
+	Refused = false;
+	OceanFailed = false;
+	CleanRefused = false;
+	OceanStatus = "not asked for";
+	DrawVertex = NULL;
+	Fft = false;
+	Clean = false;
+	memset(Textures, 0, sizeof(Textures));
+}
+
+void DX11BackendClass::WaterResources::Release_Ocean()
+{
+	OceanReady = false;
 	for (OceanSurface & surface : Initial) {
 		drop(surface);
 	}
@@ -567,20 +619,16 @@ void DX11BackendClass::WaterResources::Release()
 	drop(OceanPoint);
 	drop(OceanLinear);
 	drop(NoCull);
-	for (std::map<std::string, ID3D11VertexShader *>::iterator entry = VertexPrograms.begin();
-			entry != VertexPrograms.end(); ++entry) {
-		drop(entry->second);
+}
+
+void DX11BackendClass::WaterResources::Release_Clean_Atlases()
+{
+	for (CleanAtlas & atlas : CleanAtlases) {
+		drop(atlas.View);
+		drop(atlas.Texture);
 	}
-	VertexPrograms.clear();
-	// A new device may take what this one refused.
-	Made = false;
-	Refused = false;
-	OceanFailed = false;
-	OceanReady = false;
-	OceanStatus = "not asked for";
-	DrawVertex = NULL;
-	Fft = false;
-	memset(Textures, 0, sizeof(Textures));
+	CleanAtlases.clear();
+	CleanView = NULL;
 }
 
 DX11BackendClass::WaterResources * DX11BackendClass::Create_Water()
@@ -596,6 +644,87 @@ void DX11BackendClass::Destroy_Water(WaterResources * water)
 void DX11BackendClass::Set_Water_Constants(unsigned first_register, const float * values, unsigned count)
 {
 	memcpy(Water->Registers[first_register], values, sizeof(float) * 4 * count);
+	PipelineChanged = true;		// Water_Variant reads them
+}
+
+void DX11BackendClass::Set_Clean_Water(const WaterCleanPrecompute::Atlas * atlas)
+{
+	WaterResources & water = *Water;
+	PipelineChanged = true;
+	water.CleanView = NULL;
+	if (atlas == NULL || atlas->image.revision == 0 || atlas->info[3] < 0.5f) {
+		return;
+	}
+	memcpy(water.CleanInfo, atlas->info, sizeof(water.CleanInfo));
+	memcpy(water.CleanOrigin, atlas->origin, sizeof(water.CleanOrigin));
+	for (const WaterResources::CleanAtlas & held : water.CleanAtlases) {
+		if (held.Revision == atlas->image.revision) {
+			water.CleanView = held.View;
+			return;
+		}
+	}
+	D3D11_TEXTURE2D_DESC description;
+	memset(&description, 0, sizeof(description));
+	description.Width = atlas->image.width;
+	description.Height = atlas->image.height;
+	description.MipLevels = 1;
+	description.ArraySize = 1;
+	description.Format = DXGI_FORMAT_R32G32B32A32_FLOAT;
+	description.SampleDesc.Count = 1;
+	description.Usage = D3D11_USAGE_IMMUTABLE;
+	description.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+	const D3D11_SUBRESOURCE_DATA data = { atlas->image.pixels.data(),
+		UINT(atlas->image.width * sizeof(WaterCleanPrecompute::Pixel)), 0 };
+	// A refusal is kept as a null view, so the device is asked once and the level stays analytic.
+	WaterResources::CleanAtlas made = { atlas->image.revision, NULL, NULL };
+	if (SUCCEEDED(Device->Get_Device()->CreateTexture2D(&description, &data, &made.Texture))) {
+		Device->Get_Device()->CreateShaderResourceView(made.Texture, NULL, &made.View);
+	}
+	water.CleanAtlases.push_back(made);
+	water.CleanView = made.View;
+}
+
+void DX11BackendClass::Clear_Clean_Water()
+{
+	Water->Release_Clean_Atlases();
+	PipelineChanged = true;
+}
+
+bool DX11BackendClass::Ocean_Draw()
+{
+	const float (*registers)[4] = Water->Registers;
+	return PixelProgram == ENGINE_SHADER_WATER_TRAPEZOID && VertexProgram == ENGINE_SHADER_NONE
+		&& RenderStates.Get_Render_State(D3DRS_LIGHTING) == FALSE
+		&& registers[6][2] > 0.5f && registers[6][3] > 0.5f;
+}
+
+/** Whether the draw in hand asks for the clean waves: 2 in the wave register is a level with an atlas,
+		3 a level of a clean map without one, which keeps the whole analytic picture. */
+static bool asks_for_clean_waves(const float (*registers)[4])
+{
+	const float mode = registers[WaterWaveHeading::PrevailingRegister][2];
+	return mode >= 2.0f && mode < 3.0f;
+}
+
+unsigned DX11BackendClass::Water_Variant()
+{
+	if (!EngineShader_Is_Modern_Water(PixelProgram)) {
+		return 0;
+	}
+	enum { CLEAN_BIT = 1, REFLECTIONS_BIT = 2, REFRACTION_SHIFT = 2, RESOLUTION_SHIFT = 4 };
+	WaterPerformanceSettings::Configuration & settings = WaterPerformanceSettings::Applied();
+	// The pixel text is written for the ocean this draw will ask for.
+	settings.activeFftResolution = Spectrum::ForResolution(settings.requestedFftResolution).resolution;
+	const bool clean = Ocean_Draw() && asks_for_clean_waves(Water->Registers) && Water->CleanView != NULL
+		&& !Water->CleanRefused && !Water->OceanFailed;
+	Water->Clean = clean;
+	return (clean ? CLEAN_BIT : 0) | (settings.sceneReflections ? REFLECTIONS_BIT : 0)
+		| (unsigned(settings.refraction) << REFRACTION_SHIFT) | (settings.activeFftResolution << RESOLUTION_SHIFT);
+}
+
+bool DX11BackendClass::Clean_Water_Draw() const
+{
+	return Water->Clean;
 }
 
 void DX11BackendClass::Set_Water_Texture(unsigned stage, ID3D11ShaderResourceView * texture)
@@ -641,20 +770,20 @@ bool DX11BackendClass::Prepare_Water()
 	const float (*registers)[4] = water.Registers;
 	// Open sea with its optical context and height correction is displaced on the GPU.  A sampled
 	// ocean that cannot be made leaves the analytic CPU surface the patch was built with.
-	if (PixelProgram == ENGINE_SHADER_WATER_TRAPEZOID && VertexProgram == ENGINE_SHADER_NONE
-		&& RenderStates.Get_Render_State(D3DRS_LIGHTING) == FALSE
-		&& registers[6][2] > 0.5f && registers[6][3] > 0.5f
+	const bool clean_level = registers[WaterWaveHeading::PrevailingRegister][2] >= 2.0f;
+	if (Ocean_Draw() && (water.Clean || !clean_level)
 		&& water.Prepare_Ocean(*this, Device->Get_Device(), Device->Get_Context(),
-			registers[1][0] * WaterFftSampling::TimeScale)) {
+			registers[1][0] * WaterFftSampling::TimeScale,
+			WaterPerformanceSettings::Applied().activeFftResolution, water.Clean)) {
 		VertexPipelineDescription description;
 		Build_Vertex_Description(description);
-		const std::string key = VertexShader_Key(description);
+		const std::string key = VertexShader_Key(description) + (water.Clean ? ":clean" : ":plain");
 		std::map<std::string, ID3D11VertexShader *>::iterator found = water.VertexPrograms.find(key);
 		if (found == water.VertexPrograms.end()) {
 			ID3D11VertexShader * program = NULL;
 			std::string hlsl;
 			std::vector<unsigned char> code;
-			if (DX11Water_Ocean_Vertex_Program(description, hlsl)
+			if (DX11Water_Ocean_Vertex_Program(description, water.Clean, hlsl)
 				&& Compile_Program(hlsl, "water vertex", "vs_5_0", code)) {
 				Device->Get_Device()->CreateVertexShader(&code[0], code.size(), NULL, &program);
 			}
@@ -662,6 +791,13 @@ bool DX11BackendClass::Prepare_Water()
 		}
 		water.DrawVertex = found->second;
 		water.Fft = water.DrawVertex != NULL;
+	}
+	if (water.Clean && !water.Fft) {
+		// The clean pixel program is resolved already and cannot shade the analytic mesh: this draw is
+		// left out and the next one resolves the analytic program.
+		water.CleanRefused = true;
+		PipelineChanged = true;
+		return false;
 	}
 
 	Resolve_Scene_Depth();
@@ -706,6 +842,10 @@ void DX11BackendClass::Bind_Water()
 	block.SceneParameters[2] = 1.0f / float(water.TargetHeight);
 	block.SceneParameters[3] = water.HaveDepth ? 1.0f : 0.0f;
 	block.FftParameters[0] = water.Fft ? 1.0f : 0.0f;
+	if (water.Clean) {
+		memcpy(block.CleanAtlasInfo, water.CleanInfo, sizeof(block.CleanAtlasInfo));
+		memcpy(block.CleanAtlasOrigin, water.CleanOrigin, sizeof(block.CleanAtlasOrigin));
+	}
 	WaterConstants::VisualBlock visual;
 	WaterConstants::FillVisual(block, registers, visual);
 	upload(context, water.Constants, &visual, sizeof(visual));
@@ -724,8 +864,10 @@ void DX11BackendClass::Bind_Water()
 	context->PSSetConstantBuffers(0, 1 + WaterHullVisualLayout::BlockCount, blocks);
 
 	// A stage with nothing bound reads white, as on the SDL device, where Direct3D 11 reads zero.
-	ID3D11ShaderResourceView * views[DX11_WATER_STAGES];
-	ID3D11SamplerState * samplers[DX11_WATER_STAGES];
+	ID3D11ShaderResourceView * views[DX11_WATER_STAGES + 1];
+	ID3D11SamplerState * samplers[DX11_WATER_STAGES + 1];
+	views[DX11_WATER_ATLAS_STAGE] = water.Clean ? water.CleanView : water.White;
+	samplers[DX11_WATER_ATLAS_STAGE] = water.ClampLinear;
 	for (unsigned stage = 0; stage < DX11_WATER_STAGES; ++stage) {
 		const bool own = stage < DX11_BACKEND_TEXTURE_STAGES;
 		ID3D11ShaderResourceView * const bound = own ? Bound.Textures[stage] : water.Textures[stage];
@@ -744,19 +886,20 @@ void DX11BackendClass::Bind_Water()
 	samplers[2] = water.ClampLinear;
 	samplers[6] = water.ClampPoint;
 	samplers[7] = water.WrapLinear;
-	context->PSSetShaderResources(0, DX11_WATER_STAGES, views);
-	context->PSSetSamplers(0, DX11_WATER_STAGES, samplers);
+	context->PSSetShaderResources(0, DX11_WATER_STAGES + 1, views);
+	context->PSSetSamplers(0, DX11_WATER_STAGES + 1, samplers);
 
 	if (water.Fft) {
 		++water.DisplacedDraws;
 		context->VSSetShader(water.DrawVertex, NULL, 0);
 		context->VSSetConstantBuffers(1, 1, &water.Constants);
-		ID3D11ShaderResourceView * const vertex_views[4] = { water.Fields[0].View, water.Fields[2].View,
-			water.Fields[4].View, Textures[2] != NULL ? Textures[2] : water.White };
-		ID3D11SamplerState * const vertex_samplers[4] = { water.OceanLinear, water.OceanLinear,
-			water.OceanLinear, water.ClampLinear };
-		context->VSSetShaderResources(0, 4, vertex_views);
-		context->VSSetSamplers(0, 4, vertex_samplers);
+		ID3D11ShaderResourceView * const vertex_views[DX11_WATER_VERTEX_ATLAS_STAGE + 1] = {
+			water.Fields[0].View, water.Fields[2].View, water.Fields[4].View,
+			Textures[2] != NULL ? Textures[2] : water.White, views[DX11_WATER_ATLAS_STAGE] };
+		ID3D11SamplerState * const vertex_samplers[DX11_WATER_VERTEX_ATLAS_STAGE + 1] = { water.OceanLinear,
+			water.OceanLinear, water.OceanLinear, water.ClampLinear, water.ClampLinear };
+		context->VSSetShaderResources(0, DX11_WATER_VERTEX_ATLAS_STAGE + 1, vertex_views);
+		context->VSSetSamplers(0, DX11_WATER_VERTEX_ATLAS_STAGE + 1, vertex_samplers);
 	}
 
 	// The shader refracts and attenuates the bed itself; the Classic feather through destination
@@ -783,12 +926,12 @@ void DX11BackendClass::Bind_Water()
 void DX11BackendClass::Unbind_Water()
 {
 	ID3D11DeviceContext * const context = Device->Get_Context();
-	ID3D11ShaderResourceView * const none[DX11_WATER_STAGES] = {};
+	ID3D11ShaderResourceView * const none[DX11_WATER_STAGES + 1] = {};
 	// Nothing the water read stays bound: the ocean's maps are drawn into again next frame.
-	context->PSSetShaderResources(DX11_BACKEND_TEXTURE_STAGES, DX11_WATER_STAGES - DX11_BACKEND_TEXTURE_STAGES,
+	context->PSSetShaderResources(DX11_BACKEND_TEXTURE_STAGES, DX11_WATER_STAGES + 1 - DX11_BACKEND_TEXTURE_STAGES,
 		none + DX11_BACKEND_TEXTURE_STAGES);
 	if (Water->Fft) {
-		context->VSSetShaderResources(0, 4, none);
+		context->VSSetShaderResources(0, DX11_WATER_VERTEX_ATLAS_STAGE + 1, none);
 	}
 	Forget_Bindings();
 }

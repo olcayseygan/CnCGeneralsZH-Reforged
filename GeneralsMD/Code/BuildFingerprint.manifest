@@ -3459,6 +3459,7 @@ Libraries/Include/Platform/WaterHullModel.h
 Libraries/Include/Platform/WaterHullPoseCache.h
 Libraries/Include/Platform/WaterHullVisual.h
 Libraries/Include/Platform/WaterHullVisualLayout.h
+Libraries/Include/Platform/WaterLook.h
 Libraries/Include/Platform/WaterMediumDepth.h
 Libraries/Include/Platform/WaterObstacleIndex.h
 Libraries/Include/Platform/WaterOpticalContext.h

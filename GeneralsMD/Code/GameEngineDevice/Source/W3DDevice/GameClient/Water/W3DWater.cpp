@@ -1341,15 +1341,11 @@ bool Supported()
 
 } // namespace ModernWater
 
-// The SDL water's reflections, tiers and Water page: Linux only, the one SDL host that draws Modern water.
+// The Modern water's reflections, tiers and Water page: every device that draws Modern water has them.
 namespace WaterScreenReflection {
 bool Supported()
 {
-#if ZH_MODERN_WATER && !defined(_WIN32)
-	return PosixWaterGpuAvailable(DX8Wrapper::_Get_D3D_Device());
-#else
-	return false;
-#endif
+	return ModernWater::Supported();
 }
 }
 
@@ -1371,6 +1367,25 @@ static void setModernWaterConstants(UnsignedInt first, const float *values, size
 	Direct3D11_Set_Water_Constants(first, values, (UnsignedInt)count);
 #else
 	DX8Wrapper::_Get_D3D_Device()->SetPixelShaderConstantF(first, values, (UnsignedInt)count);
+#endif
+}
+
+/** The clean waves' map field for the water draws that follow, null for a level without one. */
+static void bindCleanWaterAtlas(const WaterCleanPrecompute::Atlas *atlas)
+{
+#if defined(_WIN32)
+	Direct3D11_Set_Clean_Water(atlas);
+#else
+	PosixWaterCleanBind(DX8Wrapper::_Get_D3D_Device(), atlas);
+#endif
+}
+
+static void clearCleanWaterAtlases(void)
+{
+#if defined(_WIN32)
+	Direct3D11_Clear_Clean_Water();
+#else
+	PosixWaterCleanClear(DX8Wrapper::_Get_D3D_Device());
 #endif
 }
 #endif
@@ -1650,7 +1665,6 @@ void WaterRenderObjClass::setupModernWaterShader(Bool river, Bool heightCorrecti
 			&packets[0][0], WaterHullVisualLayout::PacketRegisters);
 	}
 	DX8Wrapper::Set_DX8_Texture(4, optical ? optical->Peek_D3D_Texture() : NULL);
-#if defined(__linux__)
 	TextureClass *heading=NULL;D3DXVECTOR4 prevailing(0,0,0,0);
     const WaterCleanPrecompute::Atlas *atlas=NULL;
     if(!river && optical && (m_modernHeadingEnabled || m_modernCleanEnabled))
@@ -1660,12 +1674,11 @@ void WaterRenderObjClass::setupModernWaterShader(Bool river, Bool heightCorrecti
                 if(cached.cleanAtlas.image.revision)atlas=&cached.cleanAtlas;
                 break;
             }
-    PosixWaterCleanBind(DX8Wrapper::_Get_D3D_Device(),atlas);
+    bindCleanWaterAtlas(atlas);
     // Mode 3 keeps an ineligible level analytic while this map requests clean FFT.
     prevailing.z=atlas?2.0f:((m_modernCleanEnabled && !river)?3.0f:(heading?1.0f:0.0f));
     DX8Wrapper::Set_DX8_Texture(WaterWaveHeading::PixelTextureSlot,heading?heading->Peek_D3D_Texture():NULL);
     setModernWaterConstants(WaterWaveHeading::PrevailingRegister,prevailing,1);
-#endif
 	bindModernWaterFoam(m_modernOpticalLevel, river);
 	TextureClass *heightTexture = m_modernHeightTexture;
 	if (waveCage && !river && heightCorrection)
@@ -1830,8 +1843,8 @@ void WaterRenderObjClass::clearModernWaterRenderCaches(void)
 
 void WaterRenderObjClass::clearModernWaterOpticalTextures(void)
 {
-#if defined(__linux__)
-	PosixWaterCleanClear(DX8Wrapper::_Get_D3D_Device());
+#if ZH_MODERN_WATER
+	clearCleanWaterAtlases();
 #endif
 	clearModernWaterRenderCaches();
 	m_modernObstacleIndex.Clear();
@@ -1909,7 +1922,6 @@ TextureClass *WaterRenderObjClass::modernWaterOpticalTexture(Real level)
 	if (!bits) { REF_PTR_RELEASE(texture); return NULL; }
 	ModernOpticalTexture &cached=m_modernOpticalTextures.back();
 	cached.texture=texture;
-#if defined(__linux__)
     try {
 	if(m_modernHeadingEnabled || m_modernCleanEnabled) {
 		WaterWaveHeading::Field heading;
@@ -1948,7 +1960,6 @@ TextureClass *WaterRenderObjClass::modernWaterOpticalTexture(Real level)
         // A missing clean atlas selects the complete analytic picture for this level.
         cached.cleanAtlas=WaterCleanPrecompute::Atlas{};
     }
-#endif
 
 	{
 		WaterWaveCage::Field cage;
@@ -3734,12 +3745,10 @@ void WaterRenderObjClass::Render(RenderInfoClass & rinfo)
 	unsigned oldModernBaseCoordIndex=0,oldModernBaseTransformFlags=0;
 	Bool oldModernStagesKnown=FALSE;
 	IDirect3DBaseTexture9 *oldModernBed=NULL,*oldModernOptical=NULL,*oldModernFoam=NULL;
-#if defined(__linux__)
 	IDirect3DBaseTexture9 *oldModernHeading=NULL;
-#endif
 	if (m_useModernWater) {
 		// The wrapper's own record: under Direct3D 11 the Direct3D 9 device is behind it (Defer_D3D9_State).
-		// Stage 14 is past the wrapper's stages and is set on the device at once.
+		// Stages 14 and 15 are past the wrapper's stages and are set on the device at once.
 		oldModernStagesKnown=DX8Wrapper::Get_DX8_Texture_Stage_State(0,D3DTSS_TEXCOORDINDEX,oldModernBaseCoordIndex)
 			& DX8Wrapper::Get_DX8_Texture_Stage_State(0,D3DTSS_TEXTURETRANSFORMFLAGS,oldModernBaseTransformFlags)
 			& DX8Wrapper::Get_DX8_Texture_Stage_State(1,D3DTSS_TEXCOORDINDEX,oldModernCoordIndex)
@@ -3749,9 +3758,7 @@ void WaterRenderObjClass::Render(RenderInfoClass & rinfo)
 		oldModernOptical=DX8Wrapper::Get_DX8_Texture(4);
 		if (oldModernOptical) oldModernOptical->AddRef();
 		DX8Wrapper::_Get_D3D_Device()->GetTexture(14,&oldModernFoam);
-#if defined(__linux__)
 		DX8Wrapper::_Get_D3D_Device()->GetTexture(WaterWaveHeading::PixelTextureSlot,&oldModernHeading);
-#endif
 		updateModernWaterTextures();
 		refreshModernWaterOpticalPolygons();
 		m_modernRenderCamera=&rinfo.Camera;
@@ -3991,10 +3998,8 @@ void WaterRenderObjClass::Render(RenderInfoClass & rinfo)
 		if (oldModernOptical) oldModernOptical->Release();
 		DX8Wrapper::Set_DX8_Texture(14,oldModernFoam);
 		if(oldModernFoam) oldModernFoam->Release();
-#if defined(__linux__)
 		DX8Wrapper::Set_DX8_Texture(WaterWaveHeading::PixelTextureSlot,oldModernHeading);
 		if(oldModernHeading) oldModernHeading->Release();
-#endif
 		m_modernBowAdmissions.End();
 
 		m_modernRenderCamera=NULL;
@@ -6465,22 +6470,14 @@ void WaterRenderObjClass::renderSkyBody(Matrix3D *mat)
 namespace WaterWaveHeading {
 bool Supported()
 {
-#if defined(__linux__)
-	return PosixWaterGpuAvailable(DX8Wrapper::_Get_D3D_Device());
-#else
-	return false;
-#endif
+	return ModernWater::Supported();
 }
 }
 
 namespace WaterUnderwaterClarity {
 bool Supported()
 {
-#if defined(_WIN32)
-	return false;
-#else
-	return PosixWaterGpuAvailable(DX8Wrapper::_Get_D3D_Device());
-#endif
+	return ModernWater::Supported();
 }
 }
 

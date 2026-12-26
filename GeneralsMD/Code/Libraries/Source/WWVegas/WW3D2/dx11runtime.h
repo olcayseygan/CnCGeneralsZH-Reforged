@@ -60,6 +60,8 @@
 
 #include <string>
 
+namespace WaterCleanPrecompute { struct Atlas; }
+
 class DX11BackendClass;
 class DX11BufferTwinClass;
 class DX11DeviceClass;
@@ -550,6 +552,10 @@ void Direct3D11_Mirror_Vertex_Shader_Constant(unsigned first_register, const flo
 // The Modern water's pixel registers, c0 to the last hull packet (DX11_WATER_REGISTERS), which
 // W3DWater sets for its own draws and nothing else reads; and what its draws did, for the log.
 void Direct3D11_Set_Water_Constants(unsigned first_register, const float * values, unsigned count);
+// The clean waves' map field for the water draws that follow, null for a level without one, and the
+// end of every field uploaded so far.  The SDL device has PosixWaterCleanBind for the same.
+void Direct3D11_Set_Clean_Water(const WaterCleanPrecompute::Atlas * atlas);
+void Direct3D11_Clear_Clean_Water();
 std::string Direct3D11_Water_Report();
 
 // The draw, made alongside the Direct3D 9 one rather than instead of it: phase 2 is finished when

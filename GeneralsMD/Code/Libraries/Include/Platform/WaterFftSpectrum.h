@@ -9,6 +9,7 @@
 #include <vector>
 #include <array>
 #include "Platform/WaterCleanSpectrum.h"
+#include "Platform/WaterLook.h"
 
 namespace WaterFftSpectrum {
 constexpr unsigned Resolution=256, Phases=8, Cascades=3, Maps=6;
@@ -134,7 +135,7 @@ inline std::array<double,Cascades> SpectrumHeightRms(const std::vector<float> &s
     return rms;
 }
 inline std::vector<float> InitialSpectrum(Configuration configuration=ForResolution(Resolution),bool clean=false) {
-    if(clean)return CleanInitialSpectrum(configuration,WaterCleanSpectrum::Settings(),true);
+    if(clean)return CleanInitialSpectrum(configuration,WaterLook::Current().spectrum,true,WaterLook::Current().heights);
 
     const unsigned n=configuration.resolution,texels=n*n;
     std::vector<float> noise(texels*2),result(texels*Cascades*4);

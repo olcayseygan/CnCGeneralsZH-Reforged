@@ -51,9 +51,13 @@ Data/Art/Textures/ReforgedFireLoop.dds
 Data/Art/Textures/ReforgedFoliage.tga
 Data/Art/Textures/ReforgedForceAttack.tga
 Data/Art/Textures/ReforgedGroundMarkers.dds
+Data/Art/Textures/ReforgedGroundNormals.tga
 Data/Art/Textures/ReforgedGuardCentre.tga
 Data/Art/Textures/ReforgedGuardRing.tga
 Data/Art/Textures/ReforgedGuardShield.tga
+Data/Art/Textures/ReforgedHazardStain.tga
+Data/Art/Textures/ReforgedHazardStainDim.tga
+Data/Art/Textures/ReforgedHazardWisp.tga
 Data/Art/Textures/ReforgedHudAmericaBuildCard.dds
 Data/Art/Textures/ReforgedHudAmericaCommandBar.dds
 Data/Art/Textures/ReforgedHudAmericaCommandBarNoTabs.dds
@@ -5582,6 +5586,7 @@ Tools/gdi-font-metrics.ps1
 Tools/generals-icon.py
 Tools/gentrigtables.py
 Tools/ground_markers.py
+Tools/ground_normals.py
 Tools/guard_marker.py
 Tools/hud_build_card.py
 Tools/hud_command_bar.py

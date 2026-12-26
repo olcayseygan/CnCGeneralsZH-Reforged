@@ -46,6 +46,12 @@ right to use them (LICENSE.md, additional terms). They appear here only to say w
 - **FFmpeg** is built under LGPL-2.1-or-later only: its build scripts refuse GPL or non-free configurations.
 - **mbedTLS**, which carries the online service's TLS, is used under the Apache License 2.0 option of its dual
   licence (Apache-2.0 or GPL-2.0-or-later).
+- **The ground's scanned relief** (`GeneralsMD/Code/Data/Art/Textures/ReforgedGroundNormals.tga`) is made by
+  `GeneralsMD/Code/Tools/ground_normals.py` from the normal, displacement and roughness maps of
+  [Ground054](https://ambientcg.com/a/Ground054), [Ground109](https://ambientcg.com/a/Ground109),
+  [Ground037](https://ambientcg.com/a/Ground037), [Rock063](https://ambientcg.com/a/Rock063) and
+  [Snow014](https://ambientcg.com/a/Snow014) from ambientCG.com, downloaded on 2026-12-25 under the
+  [Creative Commons CC0 1.0 Universal License](https://docs.ambientcg.com/license/).
 
 ## Game data
 

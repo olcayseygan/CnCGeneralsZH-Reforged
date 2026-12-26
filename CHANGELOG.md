@@ -250,7 +250,7 @@ Options > Graphics > Buildings Break turns all of it off, faction buildings incl
 
 A winter map had a white floor. Now snow lies on it in drifts the wind has laid, a long climb to the crest and a short drop behind it, thin enough in the hollows for last year's grass to show. A tank presses two furrows through it with the snow thrown up along their edges, a truck leaves its wheels, a soldier a shallow trail, and where an army went through the furrows cross and run into each other. A road is no exception: the tracks go over it and on into the field behind. Falling snow fills them again in about a minute and a half. On a clear day the wind takes three.
 
-It is a picture and nothing else. Nobody is slower in snow, and a tank you cannot see leaves no track you can see. Options > World > Snow Cover turns it off. It needs Direct3D 11 and is off under Classic Graphics.
+It is a picture and nothing else. Nobody is slower in snow, and a tank you cannot see leaves no track you can see. A green meadow with a few patches of snow on it stays a meadow: grey smears used to lie over the grass on Alpine Assault. Options > World > Snow Cover turns it off. It needs Direct3D 11 and is off under Classic Graphics.
 
 ## Random maps you can get lost on
 
@@ -1781,7 +1781,7 @@ Now every player gets the growing pay, and holding the middle adds a quarter to 
 
 - Options > Display > Picture has Sun Shafts, Off, Low or High. A low sun now lights the dust in the air as well as the ground: in a town or a forest the air in front of a wall the sun is behind stays dark, and the sunlit ground in a narrow gap between two shadows takes soft warm streaks running the way the shadows do. Open ground in full sun stays as it was, and nothing standing in shadow is ever brightened. The air also glows a little toward the sun along the top of the screen, and turning the camera round moves the glow to the other side. It is meant to be quiet, strongest on morning and evening maps and gone at night; with Day and Night ticked it fades out at nightfall, comes back at dawn and runs warmer through the dusk. Air over the black shroud never lights up, so it gives nothing away.
 - It follows the sun's own shadows, so a unit hidden from you casts no band. It needs Direct3D 11 and the shadows on, and stays off under Classic Graphics.
-- Ground Relief, under Options > World and off by default, lets the stones, cracks and ridges of the ground catch the map's sun, so a rocky slope shows its relief where it used to lie as a flat painted sheet. It needs Direct3D 11.
+- Ground Relief, under Options > World and off by default, lets the stones, cracks and ridges of the ground catch the map's sun, so a rocky slope shows its relief where it used to lie as a flat painted sheet. It needs Direct3D 11. The bumps used to be guessed from the painting's colours alone. Sand, dirt, grass, rock and snow now take them from scans of real ground, so the desert looks walked on. Stones have depth as you move the camera and hide the ground behind them, two kinds of ground meet along the shape of the stones and the grass, and rock and snow gleam where the sun strikes while sand stays dull. The land itself does not move, so your tanks stand, drive and shoot exactly where they did.
 
 ## Buildings stay whole at full zoom-out, bridges lie flat
 

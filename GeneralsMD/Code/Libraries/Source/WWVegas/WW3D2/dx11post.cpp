@@ -913,7 +913,8 @@ static const char * const SUN_SHAFTS_SHADER_BODY =
 	// How near the shade stands on one side of a point in the air, across the sun's bearing: one at the
 	// shadow's edge, nought with no shade within the radius.  The taps start a share of a stride out, a
 	// fixed one a pixel, which the blur smooths.  One read finds the shade and shaft_shade then has to agree,
-	// so a hillside, which is the terrain itself in the map, casts no beam and neither does a low wall.
+	// so a hillside, which is the terrain itself in the map, casts no beam and neither does a low wall.  The
+	// two tests are nested because && works both its sides out: joined, the second ran on every tap.
 	"float shaft_beside(float2 spot, float2 per_unit, float limit, float2 size, float start)\n"
 	"{\n"
 	"    float nearest = 0.0;\n"
@@ -922,9 +923,12 @@ static const char * const SUN_SHAFTS_SHADER_BODY =
 	"    {\n"
 	"        float reach = ((float)k + start) / SHAFT_BESIDE_TAPS;\n"
 	"        float2 at = spot + per_unit * (reach * ShaftBand.x);\n"
-	"        if (all(at >= 0.0) && all(at <= size - 1.0) && SunMap.Load(int3(int2(at), 0)).r < limit\n"
-	"            && shaft_shade(at - 0.5, limit, size) >= 0.5)\n"
-	"            nearest = 1.0 - reach * reach;\n"
+	"        [branch]\n"
+	"        if (all(at >= 0.0) && all(at <= size - 1.0) && SunMap.Load(int3(int2(at), 0)).r < limit)\n"
+	"        {\n"
+	"            if (shaft_shade(at - 0.5, limit, size) >= 0.5)\n"
+	"                nearest = 1.0 - reach * reach;\n"
+	"        }\n"
 	"    }\n"
 	"    return nearest;\n"
 	"}\n"
@@ -958,6 +962,7 @@ static const char * const SUN_SHAFTS_SHADER_BODY =
 	"            float inside = saturate(min(edge.x, edge.y) / SHAFT_BOX_EDGE);\n"
 	"            float2 spot = map * size;\n"
 	"            float limit = sun.z - ShaftSun.w;\n"
+	"            [branch]\n"
 	"            if (inside > 0.0 && sun.z >= 0.0 && sun.z <= 1.0 && SunMap.Load(int3(int2(spot), 0)).r >= limit)\n"
 	"            {\n"
 	"                float one = shaft_beside(spot, per_unit, limit - slack, size, beside_start);\n"
@@ -1066,7 +1071,10 @@ static const char * const SUN_SHAFTS_SHADER_BODY =
 	"        }\n"
 	"    }\n"
 	"    float dim = ShaftLook.z * min(shaded, ShaftLimit.y) * seen_lit * shroud_end;\n"
-	"    float air = (ShaftBand.w > 0.0) ? ShaftBand.w * shaft_beams(end, eye, ray, toward_sun, size, input.Position.xy) * shroud_end : 0.0;\n"
+	"    float air = 0.0;\n"
+	"    [branch]\n"
+	"    if (ShaftBand.w > 0.0)\n"
+	"        air = ShaftBand.w * shaft_beams(end, eye, ray, toward_sun, size, input.Position.xy) * shroud_end;\n"
 	"    return float4(lift, dim, air, 0.0);\n"
 	"}\n";
 

@@ -50,6 +50,7 @@
 #include "Common/GameCommon.h"
 #include "Common/PlayerTemplate.h"
 #include "Common/Player.h"
+#include "Common/FileSystem.h"
 #include "Common/INI.h"
 #include "Common/Science.h"
 #include "Common/ThingFactory.h"
@@ -223,6 +224,19 @@ PlayerTemplate::PlayerTemplate() :
 {
 	m_preferredColor.red = m_preferredColor.green = m_preferredColor.blue = 0.0f;
 	m_beaconTemplate.clear();
+}
+
+//-----------------------------------------------------------------------------
+/* A mod's interface files are never read (FileSystem::modLooseFile), so a side a mod adds would name a
+	 layout that is not there and have no powers tray at all.  The stock ones hold the same slots. */
+AsciiString PlayerTemplate::getSpecialPowerShortcutWinName( void ) const
+{
+	static const char *const STOCK_LAYOUT = "GenPowersShortcutBarUS.wnd";
+	if (m_specialPowerShortcutWinName.isEmpty())
+		return m_specialPowerShortcutWinName;
+	AsciiString path;
+	path.format( "Window\\%s", m_specialPowerShortcutWinName.str() );
+	return TheFileSystem->doesFileExist( path.str() ) ? m_specialPowerShortcutWinName : AsciiString( STOCK_LAYOUT );
 }
 
 //-----------------------------------------------------------------------------

@@ -84,9 +84,16 @@ case. When only Generals is missing, the chooser asks for its folder too.
 
 ### Extracting from discs or an `.iso`
 
-`./extract-game.sh <iso|folder> [target]` lays the games out from a disc, an `.iso` or a copy of a
-Windows install without installing or Wine: Zero Hour into `target`, Generals into
-`target/ZH_Generals`. The default target is `~/Games/Command & Conquer Generals Zero Hour`, after
-asking. Run it once per disc. It needs `7z` or `bsdtar` for an `.iso`, and `unshield` for
-InstallShield discs. Discs carry 1.00 and the engine is 1.04's, so files from a 1.04 install (Steam,
-the EA app) are safer.
+`./extract-game.sh [--disc <iso|folder>] <iso|folder> [target]` lays the games out from a disc, an
+`.iso` or a copy of a Windows install without installing or Wine: Zero Hour into `target`, Generals
+into `target/ZH_Generals`. The default target is `~/Games/Command & Conquer Generals Zero Hour`, after
+asking. Run it once per game with the same target. A game on two discs takes the second with `--disc`,
+or the script asks for it:
+
+```
+./extract-game.sh --disc Generals-CD2.iso Generals-CD1.iso "$HOME/Games/Command & Conquer Generals Zero Hour"
+```
+
+An `.iso` needs `7z` or `bsdtar`. The boxed discs are Windows Installer media and need `msiinfo`
+(msitools) and `cabextract`; InstallShield media such as The First Decade need `unshield`. Discs carry
+1.00 and the engine is 1.04's, so files from a 1.04 install (Steam, the EA app) are safer.

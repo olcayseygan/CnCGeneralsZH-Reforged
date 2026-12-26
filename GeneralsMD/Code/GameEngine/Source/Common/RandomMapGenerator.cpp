@@ -20778,7 +20778,8 @@ static RMGStagedMap *findStagedMap( const RandomMapSettings& settings )
 static void generateKeepingWindowAlive( const RandomMapSettings& clamped, std::vector<char>& mapBytes, std::vector<char>& previewBytes )
 {
 	enum { CELLS_WORTH_A_WAIT = 600, MESSAGE_PACE_MS = 15 };	// about two seconds of building
-	const Bool isWaitShown = clamped.m_playableCells >= CELLS_WORTH_A_WAIT && TheDisplay != NULL && TheGameEngine != NULL
+	// a mode's own map (Art of Defense, King of the Hill) takes as long at half the size
+	const Bool isWaitShown = ( clamped.m_playableCells >= CELLS_WORTH_A_WAIT || clamped.m_style != 0 ) && TheDisplay != NULL && TheGameEngine != NULL
 		&& TheShell != NULL && TheShell->isShellActive() && !TheGlobalData->m_headless && !LogicThread::t_isLogicThread
 		&& !GameWindowManager::isRepainting();
 	if( !isWaitShown )

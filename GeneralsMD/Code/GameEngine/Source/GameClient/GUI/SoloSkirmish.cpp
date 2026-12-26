@@ -32,6 +32,7 @@
 #include "GameClient/GameText.h"
 #include "GameClient/LoadScreen.h"
 #include "GameClient/MapUtil.h"
+#include "GameClient/MessageBox.h"
 #include "GameClient/OnlineHome.h"
 #include "GameClient/OnlineProfilePage.h"
 #include "GameClient/RoomPanel.h"
@@ -162,13 +163,19 @@ static void pressRecord( Int )
 	s_middle = MIDDLE_RECORD;
 }
 
-static void pressReset( Int )
+static void resetHonors( void )
 {
 	SkirmishBattleHonors honors;
 	honors.clear();
 	honors.write();
 	s_medals.map.clear();
 	readRecord();
+}
+
+/// No is lit, so Enter never resets
+static void pressReset( Int )
+{
+	MessageBoxYesNo( TheGameText->fetch( "GUI:ResetHonors" ), TheGameText->fetch( "GUI:ConfirmResetHonors" ), resetHonors, NULL, MSG_BOX_NO );
 }
 
 static void pressBack( Int )

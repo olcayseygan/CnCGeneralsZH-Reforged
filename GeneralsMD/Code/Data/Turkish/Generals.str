@@ -8629,6 +8629,106 @@ GUI:ResetHonors
 "Nişan Sıfırla"
 END
 
+GUI:ConfirmResetHonors
+"Sicilinizdeki bütün nişanlar ve galibiyetler kalıcı olarak silinir. Sıfırlansın mı?"
+END
+
+TOOLTIP:RoomStartingMoney
+"Herkesin maça başladığı para."
+END
+
+TOOLTIP:RoomIncomeSharing
+"Müttefiklerin aralarında eşit bölüştüğü gelir."
+END
+
+TOOLTIP:RoomSupplyPileLimit
+"Bir ikmal yığınından aynı anda kaç oyuncu toplayabilir."
+END
+
+TOOLTIP:RoomTechRespawn
+"Yıkılan teknoloji binasının sahipsiz olarak geri gelme süresi."
+END
+
+TOOLTIP:RoomSupplyRegrow
+"Boşalan ikmal yığınları zamanla yeniden dolar."
+END
+
+TOOLTIP:RoomDayNight
+"Her on dakikalık gündüzün ardından gece olur, birlikler beşte bir daha az görür."
+END
+
+TOOLTIP:RoomGameSpeed
+"Maçın hızı. 1.0x özgün oyundur."
+END
+
+TOOLTIP:RoomSuperweapons
+"Sınırlı: kişi başı bir. Kapalı: hiç. Süper Silah Generali daha fazlasını kurabilir."
+END
+
+TOOLTIP:RoomPeaceTimeLabel
+"Maçın başında bu süre boyunca kimse saldıramaz."
+END
+
+TOOLTIP:RoomUnitLimit
+"Bir oyuncunun en fazla birlik sayısı. Otomatik, 840 birliği herkese bölüştürür."
+END
+
+TOOLTIP:RoomAutoTunneling
+"GLA birlikleri daha kısaysa tünele kendiliğinden girer."
+END
+
+TOOLTIP:RoomUnitRepeat
+"Birlik düğmesine Ctrl+Alt ile basınca fabrika onu sürekli üretir."
+END
+
+TOOLTIP:RoomProRules
+"Turnuvalarda yasaklı silah ve birlik listesi."
+END
+
+TOOLTIP:RoomLimitArmies
+"Yalnızca özgün ABD, Çin ve GLA orduları."
+END
+
+TOOLTIP:RoomUseStats
+"Maç oyuncuların siciline yazılır."
+END
+
+TOOLTIP:RoomExtremeAI
+"Bilgisayar oyuncuları fazladan gelir kazanır."
+END
+
+TOOLTIP:RoomAISurrender
+"Bilgisayar oyuncuları açıkça yenilince teslim olur."
+END
+
+TOOLTIP:RoomFearlessAI
+"Bilgisayar oyuncuları durmadan saldırır, hiç geri çekilmez."
+END
+
+TOOLTIP:RoomPlayTeam
+"Her tarafta kaç oyuncu olduğu."
+END
+
+TOOLTIP:RoomDirectStrikeMixed
+"Aynı taraftaki oyuncular farklı ordular seçebilir."
+END
+
+TOOLTIP:RoomAodLevelLabel
+"Dalgaların ne kadar güçlü olduğu."
+END
+
+TOOLTIP:RoomKothTargetLabel
+"Bu puana ilk ulaşan taraf kazanır."
+END
+
+TOOLTIP:RoomDeathmatchTargetLabel
+"Bu kadar öldürmeye ilk ulaşan kazanır."
+END
+
+TOOLTIP:RoomKothTimeLabel
+"Bu süre dolunca maç biter."
+END
+
 Chat:Observers
 "Gözlemciler Görür"
 END

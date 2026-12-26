@@ -545,7 +545,7 @@ static void restartMissionMenu()
 	
 	Int rankPointsStartedWith = TheGameLogic->getRankPointsToAddAtGameStart();// must write down before reset
 	GameDifficulty diff = TheScriptEngine->getGlobalDifficulty();
-	Int fps = TheGameEngine->getFramesPerSecondLimit();
+	Int fps = GameEngine_matchFramesPerSecond();		// not the limit now, which a cinematic or the console's speed may have moved
 	const Int gameSpeedPercent = GAME_SPEED_PERCENT;	// the restart plays the speed this match had
 
 	TheGameLogic->clearGameData(FALSE);

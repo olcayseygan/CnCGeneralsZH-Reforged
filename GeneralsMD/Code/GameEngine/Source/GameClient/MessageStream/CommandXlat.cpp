@@ -3761,7 +3761,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 
 		//-----------------------------------------------------------------------------------------
 		case GameMessage::MSG_META_CHAT_ALLIES:
-			if (TheGameLogic->isInMultiplayerGame() && !TheGameLogic->isInReplayGame())
+			if (TheGameLogic->isInGame() && !TheGameLogic->isInShellGame() && IsInGameChatAvailable())
 			{
 				// a watcher, or a player beaten, has no team: his line goes to everyone, and
 				// ConnectionManager::processChat shows it to the watchers alone
@@ -3773,7 +3773,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 
 		//-----------------------------------------------------------------------------------------
 		case GameMessage::MSG_META_CHAT_EVERYONE:
-			if (TheGameLogic->isInMultiplayerGame() && !TheGameLogic->isInReplayGame())
+			if (TheGameLogic->isInGame() && !TheGameLogic->isInShellGame() && IsInGameChatAvailable())
 			{
 				ToggleInGameChat();
 				SetInGameChatType( INGAME_CHAT_EVERYONE );

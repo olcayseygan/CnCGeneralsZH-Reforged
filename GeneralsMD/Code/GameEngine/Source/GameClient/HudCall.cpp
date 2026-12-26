@@ -222,8 +222,8 @@ Bool HudCall_press( const ICoord2D &mouse )
 {
 	const UnsignedInt CALL_GAP_MS = 1000;
 	static UnsignedInt lastCallMs = 0;
-	// the open chat box lies over the money tab and takes its own presses
-	if( !IsInGameChatAvailable() || IsInGameChatActive() || !ThePlayerList->getLocalPlayer()->isPlayerActive() )
+	// the open chat box lies over the money tab and takes its own presses; a computer ally reads no calls
+	if( TheGameLogic->isInSkirmishGame() || !IsInGameChatAvailable() || IsInGameChatActive() || !ThePlayerList->getLocalPlayer()->isPlayerActive() )
 		return FALSE;
 	HudCall call;
 	if( !callUnder( mouse, ThePlayerList->getLocalPlayer(), &call ) )

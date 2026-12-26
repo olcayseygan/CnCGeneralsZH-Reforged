@@ -400,7 +400,7 @@ InGameChatType GetInGameChatType( void );
 GameWindow *GetInGameChatEntryField( void );		///< the field the line is typed in, NULL before the chat's first opening
 void ClearInGameChatEntry( void );							///< nothing typed
 Bool IsInGameChatActive();
-Bool IsInGameChatAvailable();		///< FALSE in a replay and in a game with nobody to talk to (skirmish, campaign)
+Bool IsInGameChatAvailable();		///< FALSE in a replay and in a game with nobody to talk to (campaign, a skirmish without a computer ally)
 Bool GetInGameChatEntry( UnicodeString &typed, UnicodeString &audience, Int x, Int y, Int width, Int height );
 /// a line said to type's audience, or to the seat toSlot alone (>= 0); what Enter on the chat line sends
 void InGameChat_sendLine( UnicodeString msg, InGameChatType type, Int toSlot );

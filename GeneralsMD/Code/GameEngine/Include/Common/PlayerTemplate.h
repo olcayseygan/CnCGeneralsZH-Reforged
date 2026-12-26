@@ -139,7 +139,7 @@ public:
 	AsciiString getPurchaseScienceCommandSetRank8( void ) const {return m_purchaseScienceCommandSetRank8;	}
 
 	AsciiString getSpecialPowerShortcutCommandSet( void ) const {return m_specialPowerShortcutCommandSet;	}
-	AsciiString getSpecialPowerShortcutWinName( void ) const {return m_specialPowerShortcutWinName;	}
+	AsciiString getSpecialPowerShortcutWinName( void ) const;		///< a stock side's layout where this side's own is not read
 	Int getSpecialPowerShortcutButtonCount( void ) const {return m_specialPowerShortcutButtonCount;	}
 	
 	AsciiString getLoadScreenMusic( void ) const {return m_loadScreenMusic;	}

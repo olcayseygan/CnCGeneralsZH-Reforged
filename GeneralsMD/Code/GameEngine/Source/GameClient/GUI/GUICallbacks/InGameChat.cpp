@@ -240,11 +240,29 @@ Bool IsInGameChatActive() {
 	return FALSE;
 }
 
+/// a computer ally still in the match, who takes the requests of sendTeamRequest
+static Bool hasComputerAlly( void )
+{
+	const Player *local = ThePlayerList->getLocalPlayer();
+	if( !local->isPlayerActive() )
+		return FALSE;
+	for( Int i = 0; i < ThePlayerList->getPlayerCount(); ++i )
+	{
+		Player *player = ThePlayerList->getNthPlayer( i );
+		if( player != local && player->isSkirmishAIPlayer() && player->isPlayerActive()
+				&& local->getRelationship( player->getDefaultTeam() ) == ALLIES )
+			return TRUE;
+	}
+	return FALSE;
+}
+
 Bool IsInGameChatAvailable() {
 	if (TheGameLogic->isInReplayGame())
 		return FALSE;
 	// EA's sandbox rule: a game that is not multiplayer has no chat unless -netMinPlayers 0
-	return TheGameInfo != NULL && (TheGameInfo->isMultiPlayer() || !TheGlobalData->m_netMinPlayers);
+	if (TheGameInfo != NULL && (TheGameInfo->isMultiPlayer() || !TheGlobalData->m_netMinPlayers))
+		return TRUE;
+	return TheGameLogic->isInSkirmishGame() && hasComputerAlly();
 }
 
 // Slash commands -------------------------------------------------------------------------

@@ -1889,6 +1889,107 @@ TOOLTIP:FearlessAI
 "Computer players throw their whole army at the enemy without pause and never retreat."
 END
 
+GUI:ConfirmResetHonors
+"Every badge and win in your record is erased for good. Reset them?"
+END
+
+// The rule rows of a room, one short line each: TOOLTIP:Room and the row's label (RoomRuleHint).
+TOOLTIP:RoomStartingMoney
+"The cash everyone starts with."
+END
+
+TOOLTIP:RoomIncomeSharing
+"What allies split evenly between them."
+END
+
+TOOLTIP:RoomSupplyPileLimit
+"How many players may gather from one supply pile at a time."
+END
+
+TOOLTIP:RoomTechRespawn
+"How long until a destroyed tech building stands again, neutral."
+END
+
+TOOLTIP:RoomSupplyRegrow
+"Empty supply piles fill up again over time."
+END
+
+TOOLTIP:RoomDayNight
+"Night falls after every ten minutes of day; units then see a fifth less far."
+END
+
+TOOLTIP:RoomGameSpeed
+"The pace of the match. 1.0x is the original game."
+END
+
+TOOLTIP:RoomSuperweapons
+"Limit: one each. Off: none. The Superweapon General may have more."
+END
+
+TOOLTIP:RoomPeaceTimeLabel
+"Nobody can attack for this long at the start."
+END
+
+TOOLTIP:RoomUnitLimit
+"The most units each player may have. Auto splits 840 between all."
+END
+
+TOOLTIP:RoomAutoTunneling
+"GLA units take a tunnel by themselves when it is the shorter way."
+END
+
+TOOLTIP:RoomUnitRepeat
+"Ctrl+Alt on a unit's button keeps the factory building it."
+END
+
+TOOLTIP:RoomProRules
+"The tournament list of banned weapons and units."
+END
+
+TOOLTIP:RoomLimitArmies
+"Only the original USA, China and GLA armies."
+END
+
+TOOLTIP:RoomUseStats
+"The match counts in the players' records."
+END
+
+TOOLTIP:RoomExtremeAI
+"Computer players earn bonus income."
+END
+
+TOOLTIP:RoomAISurrender
+"Computer players surrender once clearly beaten."
+END
+
+TOOLTIP:RoomFearlessAI
+"Computer players attack without pause and never retreat."
+END
+
+TOOLTIP:RoomPlayTeam
+"How many players each side has."
+END
+
+TOOLTIP:RoomDirectStrikeMixed
+"Players on one side may pick different armies."
+END
+
+TOOLTIP:RoomAodLevelLabel
+"How strong the waves are."
+END
+
+TOOLTIP:RoomKothTargetLabel
+"The first side to reach this score wins."
+END
+
+TOOLTIP:RoomDeathmatchTargetLabel
+"The first to reach this many kills wins."
+END
+
+TOOLTIP:RoomKothTimeLabel
+"The match ends when this runs out."
+END
+
 GUI:Captain
 "One Flag"
 END

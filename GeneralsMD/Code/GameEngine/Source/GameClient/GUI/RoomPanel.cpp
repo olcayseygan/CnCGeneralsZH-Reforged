@@ -1621,6 +1621,8 @@ void roomPanelRuleRows( const IRegion2D &box, const std::vector<RoomRule> &rules
 		const Bool live = mayChange( rule ), tick = RoomRuleIsTick( rule );
 		homeWords( TheGameText->fetch( RoomRuleLabel( s_facts.game, rule ) ), homeFont( UIStyle::MENU_TEXT_HINT ), row.lo.x, middleOf( row ),
 			UIStyle::INK, HOME_LEFT, homePx( wide - ( tick ? TICK_CLEARS : COMBO_CLEARS ) ) );
+		if (homeHovered( s_pane, row ))
+			TheMouse->setCursorTooltip( RoomRuleHint( s_facts.game, rule ) );
 		if (!tick)
 		{
 			drawCombo( homeIn( box, left + wide - COMBO_WIDE, y, left + wide, y + at.control ), COMBO_RULE + rule, ruleWords( rule ), live );

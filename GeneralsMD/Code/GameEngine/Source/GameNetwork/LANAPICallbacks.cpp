@@ -315,6 +315,7 @@ Bool LANAPI::StartAutomatedGame( AsciiString mapName, Int seed, const UnsignedIn
 	game->setFearlessAI( findEarlyCommandLineOption( L"-fearlessai" ) != NULL );	// FA=1 in every copy's string alike with it
 	game->setAutoTunneling( findEarlyCommandLineOption( L"-noautotunnel" ) == NULL );	// AT=0 the same
 	game->setUnitRepeat( findEarlyCommandLineOption( L"-nounitrepeat" ) == NULL );	// UR=0 the same
+	game->setLateIncomeCap( findEarlyCommandLineOption( L"-lateincomecap" ) != NULL );	// LI=1 the same
 	Int speed = theAutomatedGameSpeed;
 	if (speed <= 0)
 		speed = findEarlyCommandLineOption( L"-gamespeed" ) != NULL ? TheGlobalData->m_autoSkirmishGameSpeedPercent : RETAIL_GAME_SPEED_PERCENT;
@@ -428,6 +429,7 @@ void LANAPI::OnGameStart( void )
       pref.setInt( "FearlessAI", m_currentGame->getFearlessAI() ? 1 : 0 );
       pref.setInt( "AutoTunneling", m_currentGame->getAutoTunneling() ? 1 : 0 );
       pref.setInt( "UnitRepeat", m_currentGame->getUnitRepeat() ? 1 : 0 );
+      pref.setInt( "LateIncomeCap", m_currentGame->getLateIncomeCap() ? 1 : 0 );
       pref.setInt( "AodLevel", m_currentGame->getAodLevel() );
       pref.setInt( "IncomeSharing", m_currentGame->getIncomeSharing() );
       pref.setInt( "TechRespawn", m_currentGame->getTechRespawn() );

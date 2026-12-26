@@ -9545,9 +9545,12 @@ static void tallyMoneyUnit( Object *obj, void *userData )
 
 /** Room grows with the army, so an AI that cannot field one does not buy an economy instead, and a
 	late-game bank with forty tanks behind it buys ten.  The seats bound it: past the centers' seats
-	plus the few in the open, a hacker is one more target sitting in the base. */
+	plus the few in the open, a hacker is one more target sitting in the base.  None at the lobby's late
+	income cap, where one more earns nothing. */
 Int AIPlayer::moneyUnitRoom( void ) const
 {
+	if( m_player->isLateIncomeAtCap() )
+		return 0;
 	MoneyUnitTally money = { 0, 0 };
 	m_player->iterateObjects( tallyMoneyUnit, &money );
 	const Int open = aiRatingLerp( m_rating, MONEY_UNITS_IN_THE_OPEN );
@@ -10167,10 +10170,11 @@ Bool AIPlayer::incomeBuildingDue( Real rating, Int standing, UnsignedInt frame, 
 
 /** Early in the match the first drop zone and the first black market do not wait for the hoard: they
 	* are asked for when none stands, and the purchase queue ranks them over the army and saves for them.
-	* Behind the hoard alone a Hard AI went out to fight on two gatherers before it owned either. */
+	* Behind the hoard alone a Hard AI went out to fight on two gatherers before it owned either.  Nothing
+	* is asked for while the lobby's late income cap cuts what already stands. */
 void AIPlayer::buyEarlyIncome( void )
 {
-	if( !m_player->getCanBuildBase() || !m_baseCenterSet || isBaseUnderAttack() )
+	if( !m_player->getCanBuildBase() || !m_baseCenterSet || isBaseUnderAttack() || m_player->isLateIncomeAtCap() )
 		return;
 	const UnsignedInt now = TheGameLogic->getFrame();
 	const Bool early = purchaseQueueOn() && now < AI_PURCHASE_EARLY_FRAMES;

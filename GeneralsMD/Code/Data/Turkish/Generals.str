@@ -8653,6 +8653,10 @@ TOOLTIP:RoomSupplyRegrow
 "Boşalan ikmal yığınları zamanla yeniden dolar."
 END
 
+TOOLTIP:RoomLateIncomeCap
+"Hacker, Karaborsa ve İkmal İndirme Bölgesi bir oyuncuya toplam dakikada en fazla 1.500$ kazandırır."
+END
+
 TOOLTIP:RoomDayNight
 "Her on dakikalık gündüzün ardından gece olur, birlikler beşte bir daha az görür."
 END
@@ -16401,6 +16405,10 @@ END
 
 TOOLTIP:AISurrender
 "Bilgisayar oyuncuları kesin yenilgide teslim olur. Son binaya kadar savaşmak için kapatın."
+END
+
+GUI:LateIncomeCap
+"Geç Gelir Sınırı"
 END
 
 GUI:AutoTunneling

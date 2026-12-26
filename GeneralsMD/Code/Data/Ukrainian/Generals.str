@@ -21845,6 +21845,10 @@ TOOLTIP:AISurrender
 "Остаточно розбиті комп'ютерні гравці здаються. Вимкніть, щоб битися до останньої будівлі."
 END
 
+GUI:LateIncomeCap
+"Ліміт доходу"
+END
+
 GUI:AutoTunneling
 "Автотунелі"
 END

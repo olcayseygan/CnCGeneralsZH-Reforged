@@ -558,7 +558,8 @@ StateReturnType HackInternetState::update()
 						amount = 1;
 						break;
 				}
-				amount = owner->getControllingPlayer()->earnIncome( amount, FALSE );
+				Player *earner = owner->getControllingPlayer();
+				amount = earner->earnIncome( earner->capLateIncome( amount ), FALSE );
 
 				//Grant the unit some experience for a successful hack.
 				xp->addExperiencePoints( ai->getXpPerCashUpdate() );

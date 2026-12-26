@@ -488,6 +488,7 @@ void Player::init(const PlayerTemplate* pt)
 	m_canBuildUnits = true;
 	m_observer = false;
 	m_cashBountyPercent = 0.0f;
+	m_lateIncome = LateIncomeAllowance();
 	m_listInScoreScreen = TRUE;
 
 	m_unitsShouldHunt = FALSE;
@@ -3736,6 +3737,37 @@ UnsignedInt IncomeAllyShare( UnsignedInt amount, Int sharers )
   return sharers > 1 ? amount / sharers : 0;
 }
 
+static UnsignedInt lateIncomeWindowFrames( void )
+{
+  return LATE_INCOME_WINDOW_SECONDS * LOGICFRAMES_PER_GAME_SECOND;
+}
+
+UnsignedInt LateIncomeAllowance::take( UnsignedInt amount, UnsignedInt frame )
+{
+  const UnsignedInt creditPerDollar = LOGICFRAMES_PER_GAME_SECOND;
+  const UnsignedInt mostCredit = lateIncomeWindowFrames() * LATE_INCOME_DOLLARS_PER_SECOND;
+  const UnsignedInt filledFrames = min( frame - m_filledFrame, lateIncomeWindowFrames() );
+  m_credit = min( m_credit + filledFrames * LATE_INCOME_DOLLARS_PER_SECOND, mostCredit );
+  m_filledFrame = frame;
+  const UnsignedInt paid = min( amount, m_credit / creditPerDollar );
+  m_credit -= paid * creditPerDollar;
+  if ( paid < amount )
+    m_cutFrame = frame;
+  return paid;
+}
+
+Bool LateIncomeAllowance::isAtCap( UnsignedInt frame ) const
+{
+  return m_cutFrame != 0 && frame - m_cutFrame < lateIncomeWindowFrames();
+}
+
+void LateIncomeAllowance::xfer( Xfer *xfer )
+{
+  xfer->xferUnsignedInt( &m_credit );
+  xfer->xferUnsignedInt( &m_filledFrame );
+  xfer->xferUnsignedInt( &m_cutFrame );
+}
+
 UnsignedInt EarnedAmount( UnsignedInt amount, Int percent )
 {
   return (UnsignedInt)( (UnsignedInt64)amount * (UnsignedInt)percent / 100 );
@@ -3810,6 +3842,16 @@ UnsignedInt Player::earnMoney( UnsignedInt amount )
   m_money.deposit( earned );
   m_scoreKeeper.addMoneyEarned( amount );
   return earned;
+}
+
+UnsignedInt Player::capLateIncome( UnsignedInt amount )
+{
+  return TheGameLogic->isLateIncomeCap() ? m_lateIncome.take( amount, TheGameLogic->getFrame() ) : amount;
+}
+
+Bool Player::isLateIncomeAtCap( void ) const
+{
+  return TheGameLogic->isLateIncomeCap() && m_lateIncome.isAtCap( TheGameLogic->getFrame() );
 }
 
 /* An ally is a playable side still in the match that both ends call allied.  The walk is in player
@@ -5513,13 +5555,15 @@ void Player::crc( Xfer *xfer )
 	* 11: m_attackedFrame, which the skirmish AI's base-under-attack test reads (fork).
 	* 12: m_radarJammedUntilFrame, an enemy's electronic blinding (fork).
 	* 13: m_logicalRetaliationModeEnabled (fork).
+	* 14: a co-op mission's extra seats (fork).
+	* 15: m_lateIncome, what the late income cap still lets through (fork).
 	*/
 // ------------------------------------------------------------------------------------------------
 void Player::xfer( Xfer *xfer )
 {
 
 	// version
-	const XferVersion currentVersion = 14;	// 14 a co-op mission's extra seats
+	const XferVersion currentVersion = 15;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -6129,6 +6173,11 @@ void Player::xfer( Xfer *xfer )
 	}
 	else if( xfer->getXferMode() == XFER_LOAD )
 		setSeatCount( 1 );
+
+	if( version >= 15 )
+		m_lateIncome.xfer( xfer );
+	else if( xfer->getXferMode() == XFER_LOAD )
+		m_lateIncome = LateIncomeAllowance();
 
 }  // end xfer
 

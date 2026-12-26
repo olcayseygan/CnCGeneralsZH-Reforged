@@ -388,6 +388,9 @@ public:
 			on in every game without options.  Fixed when the match starts and carried by a save. */
 	Bool isAutoTunneling( void ) const { return m_autoTunneling; }
 	Bool isUnitRepeat( void ) const { return m_unitRepeat; }
+	/** Late Income Cap: the lobby's box (LI=1 in the options string), off in every game without options
+			(Player::capLateIncome).  Fixed when the match starts and carried by a save. */
+	Bool isLateIncomeCap( void ) const { return m_lateIncomeCap; }
 
 	/** Supply piles regrow: the lobby's box (RG=0 in the options string turns it off), on in every game
 			without options, a campaign or the shell map included.  Fixed when the match starts and saved. */
@@ -609,6 +612,7 @@ private:
 	Bool m_fearlessAI;								///< the lobby's Fearless AI box: skirmish computers send everything, nonstop
 	Bool m_autoTunneling;							///< the lobby's Auto Tunneling box: orders take a shorter way through the tunnels
 	Bool m_unitRepeat;								///< the lobby's Unit Repeat box: a factory may build a unit on repeat
+	Bool m_lateIncomeCap;							///< the lobby's Late Income Cap box: hackers, black markets and drop zones pay so much and no more
 	Bool m_supplyRegrow;							///< the lobby's supply regrow box, on unless the options say off
 
 	/// a destroyed tech building waiting to stand again

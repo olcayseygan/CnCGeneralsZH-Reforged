@@ -8,6 +8,12 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## A cap on late income for smaller battles
+
+Once the supply piles run low, Hackers, Black Markets and Supply Drop Zones decide how big a match grows. The skirmish, LAN and custom online rooms have a new box for hosts who like it smaller, Late Income Cap, off by default. With it on, those three together pay a player at most $1,500 a minute of game time. That is about two Supply Drop Zones, four Black Markets or ten fresh Hackers, and the figure is the same for every army, whatever it builds or captures.
+
+Supply trucks and oil derricks pay in full, and so do bounties and stolen cash. A computer player that has reached the cap stops buying more Hackers and income buildings and spends the money on its army; AI Bonus Income, if you tick that too, is still added on top of what the cap lets through. Rooms with the box on cannot be joined from an older version.
+
 ## You can see the sunlight in the air
 
 Sun Shafts used to touch the ground and little else, so even on its highest step you could look at a forest at sunrise and not notice it was on. The light now hangs in the air: where a low sun comes through between two trees or two houses, bright beams lie across the gap and run the way the shadows do. The shadows between them stay as dark as they were, open ground stays clear, and a tank or a house standing in a beam takes only a third of it, so you never lose a unit in the glow. Water and ground you have not explored get none. The Sun Shafts setting now reads Off, Soft or Strong: Low has become Soft, faint beams for those who want the picture calm, and High has become Strong. If you had it on High, you see the strong beams straight away.

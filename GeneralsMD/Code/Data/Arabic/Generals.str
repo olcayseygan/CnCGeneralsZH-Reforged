@@ -16133,6 +16133,10 @@ TOOLTIP:AISurrender
 "يستسلم لاعبو الكمبيوتر عند هزيمتهم هزيمة حاسمة. أوقفه لتقاتل حتى تدمير آخر مبنى."
 END
 
+GUI:LateIncomeCap
+"حد الدخل المتأخر"
+END
+
 GUI:AutoTunneling
 "أنفاق تلقائية"
 END

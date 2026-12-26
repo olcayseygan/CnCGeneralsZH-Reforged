@@ -212,6 +212,28 @@ Bool IsSuperweaponInMatch( const ThingTemplate *tmpl );
 Bool IncomeSharingSplits( Int incomeSharing, Bool fromTechBuilding );
 UnsignedInt IncomeAllyShare( UnsignedInt amount, Int sharers );
 
+// The lobby's late income cap (GameLogic::isLateIncomeCap): what hackers, black markets and supply drop
+// zones may pay one player, all of them together, so the three armies meet the same figure whatever each
+// one builds.  The allowance fills by the second and holds one drop zone round, because a drop zone pays
+// two minutes of income at once.  Integers only, so every machine banks the same.
+enum
+{
+	LATE_INCOME_DOLLARS_PER_SECOND = 25,
+	LATE_INCOME_WINDOW_SECONDS = 120
+};
+struct LateIncomeAllowance
+{
+	UnsignedInt m_credit = 0;			///< dollars left times the ticks in a game second, which keeps the fractions
+	UnsignedInt m_filledFrame = 0;		///< the frame m_credit was last filled on
+	UnsignedInt m_cutFrame = 0;			///< the last frame a payment came out short, 0 when none has
+
+	/// how much of a payment on this frame goes through; the rest is lost
+	UnsignedInt take( UnsignedInt amount, UnsignedInt frame );
+	/// a payment came out short within the window: more income buildings would earn nothing
+	Bool isAtCap( UnsignedInt frame ) const;
+	void xfer( Xfer *xfer );
+};
+
 // A skirmish computer player banks its rung's IncomePercent (AIDifficultyProfile) of what it earns by
 // playing.  What one payment comes to in a recipient's bank at that percent, rounded down, integer
 // only so every machine banks the same.  The bonus applies only when a computer earned it and a
@@ -467,6 +489,10 @@ public:
 	UnsignedInt earnIncome( UnsignedInt amount, Bool fromTechBuilding );
 	/// money made by playing that nobody shares - a capture bonus, a crate, a bounty, stolen cash - banked and scored.  Returns what it came to
 	UnsignedInt earnMoney( UnsignedInt amount );
+	/// what the lobby's late income cap lets through of a hacker's, a black market's or a drop zone's payment; all of it when the box is off
+	UnsignedInt capLateIncome( UnsignedInt amount );
+	/// the cap is on and has cut this player's payments lately
+	Bool isLateIncomeAtCap( void ) const;
 	/// what this player banks of what it earns by playing, in percent: its rung's IncomePercent plus its falling-behind bonus for a skirmish AI, 100 for anyone else
 	Int incomePercent( void );
 
@@ -1178,6 +1204,7 @@ private:
 	UnsignedInt						m_attackedFrame;	///< Last frame attacked.
 	
 	Real									m_cashBountyPercent;
+	LateIncomeAllowance		m_lateIncome;	///< what the lobby's late income cap still lets this player be paid
 
 	/// @todo REMOVE (not disable) these cheat keys
 #if defined(_DEBUG) || defined(_INTERNAL)

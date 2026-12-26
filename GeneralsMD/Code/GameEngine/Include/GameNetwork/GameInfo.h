@@ -406,6 +406,13 @@ public:
   Bool getUnitRepeat( void ) const { return m_unitRepeat; }
   void setUnitRepeat( Bool on ) { m_unitRepeat = on; }
 
+  // Late Income Cap: hackers, black markets and supply drop zones together pay a player so much a second
+  // and no more (Player::capLateIncome).  The host's box in a Classic skirmish, LAN or custom online room,
+  // off everywhere else.  LI=1 in the options string, written only when on, so an old build refuses a room
+  // with it as an unknown key.
+  Bool getLateIncomeCap( void ) const { return m_lateIncomeCap; }
+  void setLateIncomeCap( Bool on ) { m_lateIncomeCap = on; }
+
   // Supply piles regrow (SupplyWarehouseDockUpdate::update), the fork's own rule since v0.1.0: the host's
   // box in a skirmish, LAN or custom online room, on in a Quick Match and Play vs AI.  On is the default,
   // so the options string carries RG=0 only when it is off and every string without it, old replays
@@ -520,6 +527,7 @@ protected:
   Bool m_fearlessAI; // skirmish computers throw their whole army at the enemy, FA=1 in the options string
   Bool m_autoTunneling; // orders take a shorter way through the tunnels, AT=0 in the options string when not
   Bool m_unitRepeat; // a factory may build a unit on repeat, UR=0 in the options string when not
+  Bool m_lateIncomeCap; // hackers, black markets and drop zones pay up to a cap, LI=1 in the options string
   Bool m_supplyRegrow; // supply piles regrow, RG=0 in the options string when not
   Bool m_directStrikeMixed; // Direct Strike's Mixed rosters, MX in the options string
   Int m_aodLevel; // Art of Defense's difficulty, AL in the options string

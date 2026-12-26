@@ -265,6 +265,7 @@ static void setMissionRules( GameInfo *game )
 	game->setFearlessAI( FALSE );
 	game->setAutoTunneling( TRUE );
 	game->setUnitRepeat( TRUE );
+	game->setLateIncomeCap( FALSE );
 }
 
 void RoomSettle( GameInfo *game )

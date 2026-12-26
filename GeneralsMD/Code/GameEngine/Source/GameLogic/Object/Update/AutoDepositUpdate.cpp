@@ -168,9 +168,12 @@ UpdateSleepTime AutoDepositUpdate::update( void )
 
 		if( modData->m_isActualMoney )
 		{
+			// a derrick pays in full, the captured one and the one a Small Map player builds, which is no tech building
+			Player *earner = getObject()->getControllingPlayer();
+			const UnsignedInt payment = getObject()->isKindOf( KINDOF_FS_BLACK_MARKET ) ? earner->capLateIncome( moneyAmount ) : moneyAmount;
 			// scores what is actually deposited: this used to score m_depositAmount only, so the
 			// upgraded supply boost never reached the end-game income total.
-			moneyAmount = getObject()->getControllingPlayer()->earnIncome( moneyAmount, getObject()->isKindOf( KINDOF_TECH_BUILDING ) );
+			moneyAmount = earner->earnIncome( payment, getObject()->isKindOf( KINDOF_TECH_BUILDING ) );
 		}
 		
 		// Display cash income floating over the building; addMoneyText decides who sees it

@@ -21,8 +21,10 @@ TEST(a_grown_tree_stands_for_eas_model_and_is_the_same_one_every_match)
 	const FractalKind *bare = fractalKind("ptoakfall1");	// the map files spell it in any case
 	CHECK(bare != 0);
 	if (bare != 0)
-		CHECK_STR(bare->species, "Late");
+		CHECK_STR(bare->shape, "Late");
 	CHECK(fractalKind("PTPine01_hi") != 0 && fractalKind("PTPine01") != fractalKind("PTPine01_hi"));
+	// the leafless ones too, PTPine03_S being a dead pine and no snowy one
+	CHECK(fractalKind("PTPine03_S") != 0 && fractalKind("PTXBirch05") != 0 && fractalKind("PTXOak04") != 0);
 	// the snowy ones, the bushes and whatever a mod adds keep their own model
 	CHECK(fractalKind("PTPine01_s") == 0 && fractalKind("PTBush01") == 0 && fractalKind("PTOak0") == 0);
 	CHECK(fractalKind("") == 0 && fractalKind(0) == 0);

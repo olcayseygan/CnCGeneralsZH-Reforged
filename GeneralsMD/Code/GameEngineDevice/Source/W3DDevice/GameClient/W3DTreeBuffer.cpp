@@ -731,10 +731,10 @@ void W3DTreeBuffer::updateTexture(void)
 	for (i=0; i<m_numTreeTypes; i++) {
 		char texturePath[ _MAX_PATH ];
 		m_treeTypes[i].m_numTiles = 0;
-		snprintf( texturePath, ARRAY_SIZE(texturePath), "%s%s",TERRAIN_TGA_DIR_PATH, m_treeTypes[i].m_textureName.str() );
+		snprintf( texturePath, ARRAY_SIZE(texturePath), "%s%s",TERRAIN_TGA_DIR_PATH, m_treeTypes[i].m_data->m_textureName.str() );
 		theFile = TheFileSystem->openFile( texturePath, File::READ|File::BINARY);
 		if (theFile==NULL) {
-			snprintf( texturePath, ARRAY_SIZE(texturePath), "%s%s",TGA_DIR_PATH, m_treeTypes[i].m_textureName.str() );
+			snprintf( texturePath, ARRAY_SIZE(texturePath), "%s%s",TGA_DIR_PATH, m_treeTypes[i].m_data->m_textureName.str() );
 			theFile = TheFileSystem->openFile( texturePath, File::READ|File::BINARY);
 		}
 		if (theFile != NULL) {
@@ -751,7 +751,7 @@ void W3DTreeBuffer::updateTexture(void)
 			}
 			Bool texFound = false;
 			for	(j=0; j<i; j++) {
-				if (m_treeTypes[j].m_textureName.compareNoCase(m_treeTypes[i].m_textureName)==0) {
+				if (m_treeTypes[j].m_data->m_textureName.compareNoCase(m_treeTypes[i].m_data->m_textureName)==0) {
 					m_treeTypes[i].m_firstTile = 0;
 					m_treeTypes[i].m_tileWidth = width;
 					m_treeTypes[i].m_halfTile = halfTile;
@@ -779,7 +779,7 @@ void W3DTreeBuffer::updateTexture(void)
 			}
 			theFile->close();
 		} else {
-			DEBUG_CRASH(("Could not find texture %s\n", m_treeTypes[i].m_textureName.str()));
+			DEBUG_CRASH(("Could not find texture %s\n", m_treeTypes[i].m_data->m_textureName.str()));
 			m_treeTypes[i].m_firstTile = 0;
 			m_treeTypes[i].m_tileWidth = 0;
 			m_treeTypes[i].m_numTiles = 0;
@@ -819,7 +819,7 @@ void W3DTreeBuffer::updateTexture(void)
 			if (width != tileWidth) continue;
 			Bool texFound = false;
 			for	(i=0; i<texClass; i++) {
-				if (m_treeTypes[i].m_textureName.compareNoCase(m_treeTypes[texClass].m_textureName)==0) {
+				if (m_treeTypes[i].m_data->m_textureName.compareNoCase(m_treeTypes[texClass].m_data->m_textureName)==0) {
 					m_treeTypes[texClass].m_textureOrigin.x = m_treeTypes[i].m_textureOrigin.x;
 					m_treeTypes[texClass].m_textureOrigin.y = m_treeTypes[i].m_textureOrigin.y;
 					texFound = true;
@@ -1823,11 +1823,9 @@ Int W3DTreeBuffer::addTreeType(const W3DTreeDrawModuleData *data, Int fractalVar
 	m_treeTypes[m_numTreeTypes].m_mesh = NULL;
 
 	AsciiString modelName = data->m_modelName;
-	AsciiString textureName = data->m_textureName;
 	const FoliagePlacement::FractalKind *fractal = fractalVariant == STOCK_MODEL ? NULL : FoliagePlacement::fractalKind(modelName.str());
 	if (fractal) {
-		modelName.format("Fractal%s%d", fractal->species, fractalVariant);
-		textureName.format("Fractal%s.tga", fractal->species);
+		modelName.format("Fractal%s%d", fractal->shape, fractalVariant);
 	}
 
 	RenderObjClass *robj=WW3DAssetManager::Get_Instance()->Create_Render_Obj(modelName.str());
@@ -1893,7 +1891,6 @@ Int W3DTreeBuffer::addTreeType(const W3DTreeDrawModuleData *data, Int fractalVar
 	bounds.Radius *= modelScale;
 	m_treeTypes[m_numTreeTypes].m_modelScale = modelScale;
 	m_treeTypes[m_numTreeTypes].m_fractalVariant = fractalVariant;
-	m_treeTypes[m_numTreeTypes].m_textureName = textureName;
 	m_treeTypes[m_numTreeTypes].m_bounds = bounds;
 	m_treeTypes[m_numTreeTypes].m_textureOrigin.x = 0;
 	m_treeTypes[m_numTreeTypes].m_textureOrigin.y = 0;

@@ -434,11 +434,12 @@ namespace FoliagePlacement
 		return (float)(h >> 8) * (1.0f / 16777216.0f);
 	}
 
-	// The FractalTrees option: which of the grown species stands in for one of EA's tree models, and how
-	// tall that model is.  A species is FRACTAL_VARIANTS models (Art/W3D/Fractal<species><n>.w3d) round
-	// FRACTAL_TREE_HEIGHT tall and one texture.  A model not listed keeps itself: the snowy ones, the
+	// The FractalTrees option: which grown shape stands in for one of EA's tree models, and how tall that
+	// model is.  A shape is FRACTAL_VARIANTS models (Art/W3D/Fractal<shape><n>.w3d) round
+	// FRACTAL_TREE_HEIGHT tall, grown inside the outline of the models it stands for and cut to their
+	// texture, which is the one it is drawn with.  A model not listed keeps itself: the snowy ones, the
 	// palms, the willows, the bamboo, the bushes and whatever a mod adds.
-	struct FractalKind { const char *stockModel; const char *species; float height; };
+	struct FractalKind { const char *stockModel; const char *shape; float height; };
 
 	const int FRACTAL_VARIANTS = 10;
 	const float FRACTAL_TREE_HEIGHT = 40.0f;
@@ -447,22 +448,23 @@ namespace FoliagePlacement
 	{
 		static const FractalKind KINDS[] =
 		{
-			{ "PTDogwod01", "Leaf", 30.2f }, { "PTDogwod02", "Leaf", 18.8f }, { "PTDogwod07", "Leaf", 38.1f },
-			{ "PTDogwod08", "Leaf", 37.8f }, { "PTDogwodHI1", "Leaf", 40.1f }, { "PTDogwodHI2", "Leaf", 42.2f },
-			{ "PTMaple01", "Leaf", 34.8f }, { "PTMaple02", "Leaf", 35.4f }, { "PTOak01", "Leaf", 46.3f },
-			{ "PTOakFall3", "Leaf", 34.5f },
-			{ "PTXOAK01", "Leaf", 31.3f }, { "PTXOAK02", "Leaf", 29.2f }, { "PTXOAK05", "Leaf", 31.3f },
-			{ "PTXOAK06", "Leaf", 29.2f },
+			{ "PTDogwod01", "Round", 30.2f }, { "PTDogwod02", "Low", 16.8f }, { "PTDogwod03", "Wide", 40.2f },
+			{ "PTDogwod04", "Slim", 34.7f }, { "PTDogwod05", "Wide", 39.8f }, { "PTDogwod06", "SlimB", 33.6f },
+			{ "PTDogwod07", "Wide", 38.1f }, { "PTDogwod08", "Round", 37.8f }, { "PTDogwodHI1", "Tall", 40.1f },
+			{ "PTDogwodHI2", "Round", 42.2f },
+			{ "PTMaple01", "MapleA", 34.8f }, { "PTMaple02", "MapleB", 35.4f },
+			{ "PTOak01", "Oak", 46.3f }, { "PTOakFall2", "Round", 34.5f }, { "PTOakFall3", "Round", 34.5f },
+			{ "PTOakFall4", "Round", 34.5f }, { "PTOakFall6", "Round", 34.5f },
+			{ "PTXOAK01", "XOak", 31.3f }, { "PTXOAK02", "XOak", 29.2f }, { "PTXOAK05", "XOak", 31.3f },
+			{ "PTXOAK06", "XOak", 29.2f },
 			{ "PTXBirch01", "Birch", 31.6f }, { "PTXBirch02", "Birch", 36.7f }, { "PTXBirch03", "Birch", 29.5f },
-			{ "PTOakFall2", "Red", 34.5f }, { "PTOakFall4", "Gold", 34.5f }, { "PTOakFall6", "Amber", 34.5f },
-			// nearly bare in EA's textures, so nearly bare here
+			{ "PTPine01", "Pine", 46.0f }, { "PTPine01_hi", "Pine", 46.7f }, { "PTPine02", "Scots", 52.6f },
+			{ "PTPine04", "Column", 51.4f }, { "PTSpruce01", "Spruce", 48.6f }, { "PTSpruce01_hi", "SpruceB", 47.5f },
+			{ "PTXPine05", "XPine", 48.6f },
+			// bare or nearly so
 			{ "PTOakFall1", "Late", 37.1f }, { "PTOakFall5", "Late", 38.0f }, { "PTOakFall7", "Late", 38.0f },
-			{ "PTOakFall8", "Late", 31.9f },
-			{ "PTDogwod03", "Copper", 40.2f }, { "PTDogwod04", "Copper", 34.7f },
-			{ "PTDogwod05", "Ochre", 39.8f }, { "PTDogwod06", "Ochre", 33.6f },
-			{ "PTPine01", "Pine", 46.0f }, { "PTPine01_hi", "Pine", 46.7f }, { "PTPine02", "Pine", 52.6f },
-			{ "PTPine04", "Pine", 51.4f }, { "PTSpruce01", "Pine", 48.6f }, { "PTSpruce01_hi", "Pine", 47.5f },
-			{ "PTXPine05", "Pine", 48.6f },
+			{ "PTOakFall8", "Late", 31.9f }, { "PTXBirch05", "DryBir", 23.4f }, { "PTXOak03", "DryOak", 24.0f },
+			{ "PTXOak04", "DryOakB", 30.9f }, { "PTPine03_S", "DryPin", 52.7f }, { "PTPine03_S2", "DryPinB", 39.1f },
 		};
 		if (stockModel == 0)
 			return 0;
@@ -482,7 +484,7 @@ namespace FoliagePlacement
 		return 0;
 	}
 
-	/// Which of its species' models a tree standing here is: the same one every time the map is played.
+	/// Which of its shape's models a tree standing here is: the same one every time the map is played.
 	inline int fractalVariant(float x, float y)
 	{
 		return (int)(hash((int)floorf(x), (int)floorf(y), 0x2005) % FRACTAL_VARIANTS);

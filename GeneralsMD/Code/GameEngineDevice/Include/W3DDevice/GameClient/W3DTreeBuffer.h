@@ -170,7 +170,6 @@ typedef struct {
 	SphereClass m_bounds;		///< Bounding boxes for the base tree models.
 	const W3DTreeDrawModuleData *m_data;	///< the map's own tree, whatever is drawn for it: what a save names and what topples
 	Int					m_fractalVariant;	///< which grown model the FractalTrees option draws for it, STOCK_MODEL for m_data's own
-	AsciiString	m_textureName;	///< what it is drawn with
 	Real				m_modelScale;	///< brings a grown model to the height of the one it stands for; 1 for m_data's own
 	ICoord2D		m_textureOrigin; ///< Texture origin in the mega texture.
 	Int					m_numTiles;	///< Number of tex tiles.

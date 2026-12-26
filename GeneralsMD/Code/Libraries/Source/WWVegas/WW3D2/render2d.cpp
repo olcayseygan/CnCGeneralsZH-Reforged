@@ -196,11 +196,18 @@ void Render2DClass::Set_Texture(TextureClass* tex)
 	REF_PTR_SET(Texture,tex);	
 }
 
+// A texture asked for by name is a page of 2D art, and every coordinate drawn from it lies inside it.
+// Loaded by name it samples with REPEAT, and a magnified picture's edge pixel then filters across the
+// page's opposite edge: the title screen, 800x600 at the top left of a 1024x1024 page whose unused
+// part is white, put a third of that white into the screen's first row and column at 2560x1600.
+// CLAMP filters an edge with itself.  A texture handed over (the other Set_Texture) keeps its modes.
 void Render2DClass::Set_Texture( const char * filename)
 {
 	TextureClass * tex = WW3DAssetManager::Get_Instance()->Get_Texture( filename, MIP_LEVELS_1 );
 	Set_Texture( tex );
 	if ( tex != NULL ) {
+		tex->Get_Filter().Set_U_Addr_Mode( TextureFilterClass::TEXTURE_ADDRESS_CLAMP );
+		tex->Get_Filter().Set_V_Addr_Mode( TextureFilterClass::TEXTURE_ADDRESS_CLAMP );
 		SET_REF_OWNER( tex );
 		tex->Release_Ref();
 	}

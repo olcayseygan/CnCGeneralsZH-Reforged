@@ -88,6 +88,8 @@ class GameTextInterface : public SubsystemInterface
 		/// the letter after '&' in the English text of this label (the game's own table and Patch.str,
 		/// before any translation), or 0: Classic's command keys are the English ones in every language
 		virtual WideChar			fetchEnglishHotKey( const AsciiString& label ) { return 0; }
+		/// the English text itself, '&' and all; empty for a label without a letter
+		virtual UnicodeString	fetchEnglishLabel( const AsciiString& label ) { return UnicodeString::TheEmptyString; }
 
 		/// -modfactions: read mod's own string file (its CSF and its Generals.str, the STR winning a
 		/// label both carry) into a table of its own, with TheFileSystem focused on that mod.  mod is

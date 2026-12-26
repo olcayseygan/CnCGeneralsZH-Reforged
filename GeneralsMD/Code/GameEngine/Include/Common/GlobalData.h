@@ -287,8 +287,8 @@ public:
 	Bool m_smokeFireLighting;		// "SmokeFireLighting": smoke takes light from the fire beside it
 	Bool m_smoothMotion;				// R1: on a display faster than the logic, models drawn between their last two logic states (W3DSmoothMotion.h); -nosmoothmotion turns it off
 	Bool m_smoothMotionAnyDisplay;	// -smoothmotion: the same whatever the display's refresh rate
-	Int m_waterStyle;					// "WaterStyle": 0 = Classic, 1 = Modern (SDL); applied between render frames
-	Int m_waterReflection;			// "WaterReflection": 0 = Legacy, 1 = SSR, 2 = Hybrid; SDL Modern water
+	Int m_waterStyle;					// "ReforgedWater": 0 = Classic, 1 = Reforged; applied between render frames
+	Int m_waterReflection;			// "WaterReflection": 0 = Legacy, 1 = SSR, 2 = Hybrid; Reforged water
 	Bool m_waterReflectionEnabled; // scene reflections; remembers the selected mode
 	Int m_waterFftResolution;		// 0 = Low (128), 1 = High (256)
 	Int m_waterRefractionQuality; // 0 = Full, 1 = Simple, 2 = Off
@@ -702,8 +702,7 @@ public:
 	Bool m_optionsMenuOnStart;				///< -optionsmenu: open the options screen over the main menu at startup
 	Bool m_mapLight;								///< "MapLight": low sun (gold only under Classic lighting) and a still ground haze (Direct3D 11, client only)
 	Bool m_teamGlow;								///< "TeamGlow": bright house colour glows (Direct3D 11, client only)
-	Bool m_cleanFftWater;						///< "CleanFftWater": the clean FFT wave provider (SDL Modern water on Linux, client only)
-	Bool m_mapAwareWaveHeading;			///< "MapAwareWaveHeading": swells follow shores and channels (SDL Modern water, client only)
+	Bool m_mapAwareWaveHeading;			///< "MapAwareWaveHeading": swells follow shores and channels (Reforged water, client only)
 	Bool m_underwaterClarity;				///< "UnderwaterClarity": shallow shelves and ruins show through Modern water (SDL, client only)
 	Bool m_waterFoam;								///< "WaterFoam": foam, shore band and the sun's shadow on water (Direct3D 11, client only)
 	// The "FoliageQuality" option's five steps (OptionsCatalog.h, FOLIAGE_QUALITY_*) set these four and

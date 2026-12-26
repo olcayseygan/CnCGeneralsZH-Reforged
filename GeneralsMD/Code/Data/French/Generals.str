@@ -18490,7 +18490,7 @@ GUI:WaterSplashes
 END
 
 TOOLTIP:WaterSplashes
-"Un obus, une bombe ou un corps qui tombe dans l'eau soulève une gerbe et envoie des cercles à la surface. Seule votre image change : rien dans la partie n'en dépend, et les autres joueurs voient leur propre réglage. Direct3D 11 et eau classique seulement, et désactivé avec le Rendu classique. S'applique quand vous cliquez sur Accepter."
+"Un obus, une bombe ou un corps qui tombe dans l'eau soulève une gerbe et envoie des cercles à la surface. Seule votre image change : rien dans la partie n'en dépend, et les autres joueurs voient leur propre réglage. Direct3D 11 seulement, et désactivé avec le Rendu classique. S'applique quand vous cliquez sur Accepter."
 END
 
 GUI:Weather
@@ -23934,7 +23934,7 @@ OPTIONTIP:WaterFoam
 END
 
 OPTIONTIP:WaterSplashes
-"Les obus et les corps qui tombent éclaboussent et envoient des cercles sur l'eau. Eau classique seulement."
+"Les obus et les corps qui tombent éclaboussent et envoient des cercles sur l'eau."
 END
 
 OPTIONTIP:WaterFftResolution

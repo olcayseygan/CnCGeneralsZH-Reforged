@@ -9,7 +9,7 @@ TEST(clean_spectrum_power_reality_determinism_and_variance) {
         auto c=ForResolution(resolution);const auto clean=InitialSpectrum(c,true),old=InitialSpectrum(c,false);
         CHECK(clean!=old);CHECK(clean==InitialSpectrum(c,true));CHECK(old==InitialSpectrum(c));
         const auto rms=SpectrumHeightRms(clean);double sum=0,target=0;
-        for(unsigned band=0;band<3;++band){CHECK(rms[band]>0);sum+=rms[band]*rms[band];target+=HeightRms[band]*HeightRms[band];}
+        for(unsigned band=0;band<3;++band){CHECK(rms[band]>0);sum+=rms[band]*rms[band];target+=CleanHeightRms[band]*CleanHeightRms[band];}
         CHECK_NEAR(sum,target,1e-5);
         for(unsigned band=0;band<3;++band)for(unsigned y=0;y<resolution;++y)for(unsigned x=0;x<resolution;++x) {
             const auto at=(band*resolution*resolution+y*resolution+x)*4;

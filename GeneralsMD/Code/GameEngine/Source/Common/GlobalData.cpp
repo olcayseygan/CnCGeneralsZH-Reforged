@@ -711,8 +711,8 @@ GlobalData::GlobalData()
 	// box starts clear.  It blends only on a display faster than the logic either way (W3DDisplay).
 	m_smoothMotion = LOGICFRAMES_PER_SECOND < 60;
 	m_smoothMotionAnyDisplay = FALSE;
-	m_waterStyle = 0;				// classic by default; modern water is an explicit option
-	m_waterReflection = 2;		// Hybrid once Modern is explicitly selected
+	m_waterStyle = 1;				// the Reforged picture's water; Classic graphics draws EA's whatever this says
+	m_waterReflection = 2;		// Hybrid
 	m_waterReflectionEnabled = TRUE;
 	m_waterFftResolution = 1;
 	m_waterRefractionQuality = 0;
@@ -852,7 +852,6 @@ GlobalData::GlobalData()
 	m_optionsMenuOnStart = FALSE;
 	m_mapLight = FALSE;
 	m_teamGlow = FALSE;
-	m_cleanFftWater = FALSE;
 	m_mapAwareWaveHeading = FALSE;
 	m_underwaterClarity = FALSE;
 	m_waterFoam = FALSE;

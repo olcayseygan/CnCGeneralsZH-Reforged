@@ -320,7 +320,7 @@ static void lookSyncSearch( void );
 static Bool lookHandleEscape( void );
 static void lookClearSearch( void );
 
-// The Water page's rows drive the SDL Modern water, which only Linux draws.
+// The Water group's rows drive the Reforged water, which Linux and Direct3D 11 draw.
 static Bool modernWaterSettingsSupported( void )
 {
 	return WaterScreenReflection::Supported();
@@ -1207,9 +1207,9 @@ static void fillCatalogWidgets( void )
 			continue;
 		}
 #endif
-		if (strcmp(def.iniKey, "WaterStyle") == 0)
+		if (strcmp(def.iniKey, "ReforgedWater") == 0)
 		{
-			// The Linux renderer and Direct3D 11 draw the Modern water; -d3d9, -headless and macOS do not.
+			// The Linux renderer and Direct3D 11 draw the Reforged water; -d3d9, -headless and macOS do not.
 			const Bool supported = ModernWater::Supported();
 			widget->winHide(!supported);
 			GameWindow *label = TheWindowManager->winGetWindowFromId(
@@ -1313,7 +1313,7 @@ static void readCatalogWidgets( OptionPreferences &out )
 		// A hidden, unfilled combo must not overwrite the player's opt-in.
 		if (strcmp(def.iniKey, "CloudStyle") == 0 && !HazardCloud::Supported())
 			continue;
-		if (strcmp(def.iniKey, "WaterStyle") == 0 && !ModernWater::Supported())
+		if (strcmp(def.iniKey, "ReforgedWater") == 0 && !ModernWater::Supported())
 			continue;
 #if !defined(_WIN32)
 		if (strcmp(def.iniKey, "GraphicsApi") == 0)
@@ -2846,6 +2846,7 @@ namespace
 		{ "SnowCover", ROW_REFORGED },
 		{ "TreeSway", ROW_NEXT_MAP },
 		{ "SmoothWater", ROW_NEXT_MAP },
+		{ "WaterStyle", ROW_REFORGED },
 		{ "WaterFoam", ROW_REFORGED },
 		{ "WaterSplashes", ROW_REFORGED },
 		{ "Smoke", ROW_RESTART },
@@ -2873,7 +2874,6 @@ namespace
 	{
 		{ "InfantryShadows", "CastShadows", 1, FALSE, "GUI:OptionsReasonCastShadows" },
 		{ "WaterFoam", "WaterStyle", 0, FALSE, "GUI:OptionsReasonClassicWater" },
-		{ "WaterSplashes", "WaterStyle", 0, FALSE, "GUI:OptionsReasonClassicWater" },
 		{ "DynamicMusic", "LegacySound", 0, FALSE, "GUI:OptionsReasonLegacySound" },
 		{ "FullscreenScaling", "WindowMode", WINDOW_MODE_FULLSCREEN, FALSE, "GUI:OptionsReasonFullscreen" },
 		{ "EdgeScrollWindowed", "WindowMode", WINDOW_MODE_BORDERLESS, TRUE, NULL },

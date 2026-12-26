@@ -262,7 +262,7 @@ static Bool wireframeForDebug = 0;
 static Bool waterFoam(void)
 {
 	return TheGlobalData->m_waterFoam && !TheGlobalData->m_classicGraphics
-		&& TheGlobalData->m_waterStyle == 0
+		&& (TheGlobalData->m_waterStyle == 0 || !ModernWater::Supported())
 #if defined(_WIN32)
 		&& Direct3D11_Present_Is_Enabled();
 #else
@@ -1350,9 +1350,9 @@ bool Supported()
 }
 
 #if ZH_MODERN_WATER
-/** The Modern style is asked for and a device draws it.  Classic graphics is the 2003 picture, so it
-		keeps EA's water whatever WaterStyle says, as it keeps the old clouds and drops the foam.  The
-		quality slider and its presets leave WaterStyle alone: Modern is the player's own pick. */
+/** The Reforged water (Modern in this code) is asked for and a device draws it.  Classic graphics is
+		the 2003 picture, so it keeps EA's water whatever ReforgedWater says, as it keeps the old clouds
+		and drops the foam. */
 static Bool wantsModernWater(void)
 {
 	return TheGlobalData && TheGlobalData->m_waterStyle != 0 && !TheGlobalData->m_classicGraphics
@@ -1890,7 +1890,7 @@ TextureClass *WaterRenderObjClass::modernWaterOpticalTexture(Real level)
 #if ZH_MODERN_WATER
     const Bool supported=TheGlobalData && !TheGlobalData->m_classicGraphics
         && TheGlobalData->m_waterStyle!=0 && WaterWaveHeading::Supported();
-    const Bool cleanWanted=supported && TheGlobalData->m_cleanFftWater;
+    const Bool cleanWanted=supported;
     const Bool headingWanted=supported && TheGlobalData->m_mapAwareWaveHeading;
     if(headingWanted!=m_modernHeadingEnabled || cleanWanted!=m_modernCleanEnabled) {
         invalidateModernWaterShore();clearModernWaterOpticalTextures();

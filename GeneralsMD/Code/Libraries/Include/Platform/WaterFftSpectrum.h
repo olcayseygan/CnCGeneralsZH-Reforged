@@ -9,7 +9,6 @@
 #include <vector>
 #include <array>
 #include "Platform/WaterCleanSpectrum.h"
-#include "Platform/WaterLook.h"
 
 namespace WaterFftSpectrum {
 constexpr unsigned Resolution=256, Phases=8, Cascades=3, Maps=6;
@@ -24,6 +23,9 @@ constexpr float Sizes[Cascades]={450.0f,103.0f,13.0f};
 constexpr float WorldScale=20.0f;
 // World-space energy budgets for the actual seeded bands, before sampling and limiting.
 constexpr double HeightRms[Cascades]={1.50,0.75,0.18};
+// The clean waves' own budgets and wind: calmer than the shared ones.
+constexpr double CleanHeightRms[Cascades]={1.20,0.65,0.16};
+constexpr double CleanWindSpeed=8.0;
 // Phillips length controls spectral shape independently of propagation direction.
 // The medium/fine lengths retain the previous (2^2+2^2)/9.81 value.
 constexpr double WindLengths[Cascades]={4.0,8.0/9.81,8.0/9.81};
@@ -135,7 +137,10 @@ inline std::array<double,Cascades> SpectrumHeightRms(const std::vector<float> &s
     return rms;
 }
 inline std::vector<float> InitialSpectrum(Configuration configuration=ForResolution(Resolution),bool clean=false) {
-    if(clean)return CleanInitialSpectrum(configuration,WaterLook::Current().spectrum,true,WaterLook::Current().heights);
+    if(clean) {
+        WaterCleanSpectrum::Parameters settings;settings.windSpeed=CleanWindSpeed;
+        return CleanInitialSpectrum(configuration,settings,true,CleanHeightRms);
+    }
 
     const unsigned n=configuration.resolution,texels=n*n;
     std::vector<float> noise(texels*2),result(texels*Cascades*4);

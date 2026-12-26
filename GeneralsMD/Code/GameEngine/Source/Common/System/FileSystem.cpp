@@ -1138,7 +1138,7 @@ Bool FileSystem::isForkOwnedPath(const AsciiString& filename)
 		|| starts("art\\w3d\\zb") || starts("art\\textures\\zb")
 		|| starts("art\\w3d\\lw") || starts("art\\textures\\lw")
 		|| starts("art\\w3d\\lsscene") || starts("art\\textures\\lsground") || starts("art\\textures\\lssky")
-		|| starts("art\\w3d\\fractal")	// the FractalTrees option's trees
+		|| starts("art\\w3d\\fractal") || starts("art\\textures\\fractal")	// the FractalTrees option's trees
 		|| p == "art\\textures\\spplacesmap.tga" || p == "data\\ini\\mappedimages\\handcreated\\spplacesmap.ini"
 		|| starts("art\\w3d\\aodbridge") || p == "art\\w3d\\smderrick_sc.w3d"
 		|| starts("window\\")

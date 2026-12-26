@@ -172,6 +172,7 @@ typedef struct {
 	MeshClass * m_mesh = NULL;	///< Mesh for this kind of tree.
 	SphereClass m_bounds;		///< Bounding boxes for the base tree models.
 	const W3DTreeDrawModuleData *m_data;	///< the map's own tree, whatever is drawn for it: what a save names and what topples
+	AsciiString	m_textureName;	///< the picture drawn: m_data's own, or the grown model's
 	Int					m_fractalVariant;	///< which grown model the FractalTrees option draws for it, STOCK_MODEL for m_data's own
 	Real				m_modelScale;	///< brings a grown model to the height of the one it stands for; 1 for m_data's own
 	ICoord2D		m_textureOrigin; ///< Texture origin in the mega texture.
@@ -293,7 +294,7 @@ private:
 					MAX_TREES=4000};
 	enum {STOCK_MODEL = -1};
 	enum {MAX_TYPES = 512,	///< every FractalTrees variant of a kind is one
-				MAX_TILES = 512,
+				MAX_TILES = 1024,	///< all the atlas is wide and high enough for, 32 by 32
 				NUM_SWAY_ENTRIES = 100,
 				MAX_SWAY_TYPES = 10,
 				//
@@ -306,13 +307,17 @@ private:
 				// vertices and a full zoom-out over Manic Aggression, USA03 or NorthAmerica wants up
 				// to 129440 of them, past four's 120000.  A buffer is about 1.2MB (1.08MB of vertices,
 				// 0.12MB of indices) in each copy the devices keep; an empty one is never locked or drawn.
-				// The FractalTrees option gets six more, made when a fill first reaches them.  A grown
-				// tree is about 110 vertices more than EA's, so MOST_GROWN_TREES of them fit in those
-				// six and the trees past that count stay EA's: no tree is lost to the option.
+				// The FractalTrees option gets sixteen more, made when a fill first reaches them.  A grown
+				// tree is 200 to 480 vertices, and NorthAmerica's woods, the fullest that ship, want 21
+				// buffers of them.  A map that does not fit refills them three times as often while the
+				// camera moves, and that was the slowest frame.  Once GROWN_BUFFERS' worth are grown the
+				// other trees stay EA's, which fit in what is left.  The skirt's scenery is drawn whole on
+				// every frame, so it grows fewer.
 				//
 				STOCK_BUFFERS = 8,
-				MAX_BUFFERS = 14,
-				MOST_GROWN_TREES = 1600,
+				MAX_BUFFERS = 24,
+				GROWN_BUFFERS = 18,
+				GROWN_SCENERY_BUFFERS = 11,
 				SORT_ITERATIONS_PER_FRAME=10};
 	enum {PARTITION_WIDTH_HEIGHT = 100};
 	enum {MAX_MODEL_SHADOWS = 1024,		///< object trees on a map; Golden Oasis has 278 palms
@@ -385,7 +390,9 @@ private:
 	Int m_alwaysVertices = 0;	///< what the trees take of the buffers, drawn whole
 	Int m_alwaysIndices = 0;
 	Bool m_fractalTrees = FALSE;	///< the trees in here were added with the FractalTrees option on
-	Int m_grownTrees = 0;	///< how many were given a grown model, up to MOST_GROWN_TREES
+	Int m_grownVertices = 0;	///< what the trees given a grown model hold, up to GROWN_BUFFERS
+	Int m_grownIndices = 0;
+	Bool roomToGrow(void) const;
 	Int usableBuffers(void) const {return m_fractalTrees ? MAX_BUFFERS : STOCK_BUFFERS;}
 	void allocateTreeBuffer(Int buffer);
 	/// The type a tree standing at location is drawn as, loaded if it is the first; -1 when it would not load.

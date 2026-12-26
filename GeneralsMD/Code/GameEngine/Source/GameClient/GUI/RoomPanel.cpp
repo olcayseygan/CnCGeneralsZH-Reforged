@@ -154,7 +154,7 @@ static Bool playersMayChange( void )
 static Bool takesComputers( void )
 {
 	const AsciiString map = s_facts.game->getMap();
-	return !IsAodMap( map ) && !IsApocalypseMap( map ) && !isMissionMap() && !s_facts.game->getCaptain() && !s_facts.game->getSmallMap();
+	return !IsAodMap( map ) && !IsApocalypseMap( map ) && !isMissionMap() && !s_facts.game->getSmallMap();
 }
 
 static const GameSlot &slotOf( Int seat )

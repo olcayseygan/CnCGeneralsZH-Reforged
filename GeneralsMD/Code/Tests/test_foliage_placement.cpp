@@ -12,6 +12,9 @@
 
 #include <math.h>
 #include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <string>
 #include <vector>
 
 using namespace FoliagePlacement;
@@ -40,6 +43,35 @@ TEST(a_grown_tree_stands_for_eas_model_and_is_the_same_one_every_match)
 		}
 	for (int i = 0; i < FRACTAL_VARIANTS; ++i)
 		CHECK(drawn[i] > 1600/FRACTAL_VARIANTS/2);
+}
+
+// A grown tree wears its own picture, named after the stock one it stands for.  A model or a picture that
+// is missing from the masters costs the player that kind of tree without a word: the stock one is drawn.
+TEST(every_grown_tree_ships_its_models_and_a_picture_the_atlas_takes)
+{
+	const std::filesystem::path art = std::filesystem::path(ZH_CODE_DIR) / "Data" / "Art";
+	const std::string PREFIX = "Fractal";
+	const int STOCK_TEXTURES = 32, PICTURE_PIXELS = 256, RUN_LENGTH_TARGA = 10, BITS = 32;
+	int pictures = 0;
+	for (const auto &file : std::filesystem::directory_iterator(art / "Textures"))
+	{
+		const std::string stem = file.path().stem().string();
+		if (stem.rfind(PREFIX, 0) != 0)
+			continue;
+		++pictures;
+		// EA named each texture after a model that wears it
+		const FractalKind *kind = fractalKind(stem.c_str() + PREFIX.size());
+		CHECK(kind != 0);
+		for (int variant = 0; kind != 0 && variant < FRACTAL_VARIANTS; ++variant)
+			CHECK(std::filesystem::exists(art / "W3D" / (PREFIX + kind->shape + std::to_string(variant) + ".w3d")));
+		unsigned char header[18] = { 0 };
+		std::ifstream(file.path(), std::ios::binary).read((char *)header, sizeof(header));
+		CHECK_EQ((int)header[2], RUN_LENGTH_TARGA);
+		CHECK_EQ(header[12] | header[13] << 8, PICTURE_PIXELS);
+		CHECK_EQ(header[14] | header[15] << 8, PICTURE_PIXELS);
+		CHECK_EQ((int)header[16], BITS);
+	}
+	CHECK_EQ(pictures, STOCK_TEXTURES);
 }
 
 TEST(a_tree_sways_under_a_passing_aircraft_and_stands_still_again)

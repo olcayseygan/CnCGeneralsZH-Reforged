@@ -10,7 +10,7 @@ found and fixed, EA's own, not port damage.**
 
 ## Poisoned ground gives off vapour
 
-Toxin, anthrax and the fallout of a nuclear blast lay on the ground as bright flat patches, as if somebody had spilled paint. Wisps of gas now rise off that ground, drift a little and thin out: yellow-green over toxin, blue over anthrax, violet over the Toxin General's own strain, orange over radiation. You can still pick out the units inside. The ground hurts the same units for as long and as far out as it did, and a match sees no difference between a player with the old picture and one with the new. Twenty such fields in one tank battle took the frame rate from 188 to 172. The Volumetric cloud style keeps its own clouds.
+Toxin, anthrax and the fallout of a nuclear blast lay on the ground as bright flat patches, as if somebody had spilled paint. Wisps of gas now rise off that ground, drift a little and thin out: yellow-green over toxin, blue over anthrax, violet over the Toxin General's own strain, orange over radiation. The puddles a toxin tractor leaves, from its hose or while it poisons the ground around itself, smoke the same way. You can still pick out the units inside. The ground hurts the same units for as long and as far out as it did, and a match sees no difference between a player with the old picture and one with the new. Twenty such fields in one tank battle took the frame rate from 188 to 172. The Volumetric cloud style keeps its own clouds.
 
 ## Day and night no longer stall the picture every few seconds
 
@@ -156,6 +156,10 @@ The War Factory, the Strategy Center and the Command Center have a key again. Th
 
 The cutscenes of the original Generals campaign are framed the way they were in 2003. Zero Hour reads a steep camera differently, sliding it in over the ground where Generals only tilted it down, so the older missions showed the wrong spot or drifted off it as the shot went on. Twelve of the missions have such a shot, most of them in the opening.
 
+The Tab screen reaches every player. It has eight rows, and in a larger match everybody after the eighth was missing from it, so you could not mute them or send them money. The mouse wheel moves the list now, and a bar beside it shows how much more there is. Over the money buttons the wheel still changes the amount.
+
+A One Flag room takes computer players again. The rules allowed them, but the room's new page showed no Computer button on an open seat. Two of you on one team can share a base against as many computers as the map has room for.
+
 A dead Scorpion's tracks stop. They went on running round the wreck, and a few other tanks' wrecks did the same more slowly.
 
 Two can play while a third watches on a map for two. The room counted whoever watches as a player, so such a map could not be picked with three of you in it, and picking it first shut the third out. Choose Observer now and your seat stands open for somebody else.
@@ -199,6 +203,8 @@ On Linux and Mac, `extract-game.sh` lays the game out from the boxed Generals an
 Capturing a stealthed GLA building no longer breaks off because the building hid again.
 
 In a co-op campaign the game waits for the opening camera to finish before handing you control, so the transports have landed. Day and night changes stutter less on Mac, Linux and Direct3D 9, and the Mac download runs on Intel Macs again.
+
+The title screen that shows while the game starts had a pale line along the top and down the left edge of the screen. The picture is stretched to fill the screen, and its first row and column were blended with the white that sits beside the picture in its file. The edges are black now, and a picture drawn larger than it was made no longer picks up what lies beside it.
 
 ## Give orders into the fog
 
@@ -322,9 +328,9 @@ Minimise the game while a LAN or online match loads and nobody got to play. The 
 
 ## No two trees alike
 
-Every oak on a map was the same oak. The game has one model for each kind of tree and stamps it down a thousand times, a few flat cards round a pole. Options > World > Fractal Trees grows them instead: a trunk splits into boughs, each bough splits the way the trunk did, and the last twigs carry the leaves. Each one is grown inside the outline of the tree it replaces, as tall and as wide, and wears that tree's own leaves and bark, so a maple is still that maple and only its branches differ. There are ten of every kind, and which one stands where never changes from match to match.
+Every oak on a map was the same oak. The game has one model for each kind of tree and stamps it down a thousand times, a few flat cards round a pole. Options > World > Fractal Trees grows them instead: a trunk splits into boughs, each bough splits the way the trunk did, and the last twigs carry the leaves. Each one is grown inside the outline of the tree it replaces, as tall and as wide. The leaves, needles and bark are new, drawn from modelled branches in the colours of the old tree, so the red maple is still red and looks more like a tree. There are ten of every kind, and which one stands where never changes from match to match.
 
-The map keeps its own mood. Alpine Assault's autumn stays red and gold, the birches keep their white bark, and the half-bare brown woods of Forgotten Forest stay half bare. The dead trees are grown too, dry birch, oak and pine, down to the bare twigs. Snowy trees, palms and willows are drawn as before. The trees still fall under a tank, burn and throw their shadows, and it changes nothing but the picture, so you can play online with it on against somebody who has it off. It is off until you tick it, works at once in a match and needs Classic Graphics off. Over Forgotten Forest a frame took 1.74 ms with it and 1.65 without; over Red Rock there was nothing between them.
+The map keeps its own mood. Alpine Assault's autumn stays red and gold, the birches keep their white bark, and in the brown woods of Forgotten Forest the twigs show between the last leaves. The dead trees are grown too, dry birch, oak and pine, down to the bare twigs. Snowy trees, palms and willows are drawn as before. The trees still fall under a tank, burn and throw their shadows, and it changes nothing but the picture, so you can play online with it on against somebody who has it off. It is off until you tick it, works at once in a match and needs Classic Graphics off. Over Forgotten Forest a frame took 1.65 ms with it and 1.63 without.
 
 ## Trees feel what flies over them
 
@@ -1148,7 +1154,7 @@ Multiplayer matches now wait 5 seconds after the deciding kill or surrender befo
 
 Order and rally lines now scale with camera zoom in both Reforged and Classic graphics instead of thinning to sub-pixel lines when zoomed out, keeping move, attack and queued order paths easy to read at every camera height.
 
-Which dozer went to build which building? A line in your colour now arches from every dozer and worker of yours to the site it is on its way to, over whatever stands between, with nothing selected, and it is gone once the builder stands there and works. With three sites placed and three dozers on the road you can see which one has lost its builder and which one is about to start. Watching a match, you see the lines of the player you follow.
+Which dozer went to build which building? Dashes in your colour now run from every dozer and worker of yours to the site it is on its way to, arched over whatever stands between, with nothing selected, and they are gone once the builder stands there and works. Builder Lines in Options > Interface turns them off. With three sites placed and three dozers on the road you can see which one has lost its builder and which one is about to start. Watching a match, you see the lines of the player you follow.
 
 ## Admin tag in the game
 

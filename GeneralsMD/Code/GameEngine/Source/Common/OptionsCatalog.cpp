@@ -192,6 +192,7 @@ OPTION_INT_ACCESSORS( m_hudWidth )
 OPTION_INT_ACCESSORS( m_playerColorScheme )
 OPTION_INT_ACCESSORS( m_textLanguage )
 OPTION_BOOL_ACCESSORS( m_showOrderLines )
+OPTION_BOOL_ACCESSORS( m_builderLines )
 OPTION_BOOL_ACCESSORS( m_aircraftAltitudeLine )
 OPTION_BOOL_ACCESSORS( m_selectionOutlines )
 OPTION_BOOL_ACCESSORS( m_unitContrast )
@@ -990,6 +991,13 @@ const OptionDef TheOptionCatalog[] =
 	{ "OrderLines",								OPT_WND( "CheckOrderLines" ), "GUI:OrderLines",
 		OPTION_BOOL, APPLY_LIVE, 0, 1,
 		get_m_showOrderLines, set_m_showOrderLines },
+
+	// The dashes from each dozer and worker to the building it is on its way to put up
+	// (W3DWaypointBuffer::takeBuilderLines).  Drawn fresh every frame, so the box takes them away at
+	// once.  On by default: they were always drawn before the box.  Client only, no quality row.
+	{ "BuilderLines",							OPT_WND( "CheckBuilderLines" ), "GUI:BuilderLines",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_m_builderLines, set_m_builderLines },
 
 	// The line from each aircraft in the air down to the ground under it.  Drawn fresh every frame, so
 	// the box takes it away at once.  On by default, unlike the rows around it: the owner wants it seen

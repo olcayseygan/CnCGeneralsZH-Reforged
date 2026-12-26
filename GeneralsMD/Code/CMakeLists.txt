@@ -2637,6 +2637,8 @@ target_include_directories(test_fracture PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Gam
 # W3DDevice/GameClient/FoliagePlacement.h: where the GroundFoliage option's grass tufts stand.
 add_lib_test(test_foliage_placement)
 target_include_directories(test_foliage_placement PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Include)
+target_compile_definitions(test_foliage_placement PRIVATE ZH_CODE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_features(test_foliage_placement PRIVATE cxx_std_17)
 add_lib_test(test_fire_lights)
 target_include_directories(test_fire_lights PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Include)
 # W3DDevice/GameClient/W3DCinematicCamera.h: a scripted camera drawn between its whole steps.
@@ -3260,6 +3262,8 @@ add_lib_test(test_glyph_rasteriser glyphrasteriser)
 # D6b: FontCharsClass, the game's own, drawing with FreeType off Windows: GDI's arithmetic around the
 # rasteriser, through the class's public face.
 add_lib_test(test_fontchars ww3d2 glyphrasteriser wwsaveload wwlib wwmath wwdebug)
+# Render2DClass clamps a texture it loads by name (the title screen's pale first row and column).
+add_lib_test(test_render2d ww3d2 wwsaveload wwlib wwmath wwdebug)
 
 # The golden dump behind D3's byte-identical proof: every program in Tests/shader_cases.h, every
 # target, one file each.  A tool, not a test: two runs are compared with diff -r.

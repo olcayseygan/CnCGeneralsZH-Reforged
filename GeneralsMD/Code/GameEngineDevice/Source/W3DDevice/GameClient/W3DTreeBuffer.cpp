@@ -731,10 +731,10 @@ void W3DTreeBuffer::updateTexture(void)
 	for (i=0; i<m_numTreeTypes; i++) {
 		char texturePath[ _MAX_PATH ];
 		m_treeTypes[i].m_numTiles = 0;
-		snprintf( texturePath, ARRAY_SIZE(texturePath), "%s%s",TERRAIN_TGA_DIR_PATH, m_treeTypes[i].m_data->m_textureName.str() );
+		snprintf( texturePath, ARRAY_SIZE(texturePath), "%s%s",TERRAIN_TGA_DIR_PATH, m_treeTypes[i].m_textureName.str() );
 		theFile = TheFileSystem->openFile( texturePath, File::READ|File::BINARY);
 		if (theFile==NULL) {
-			snprintf( texturePath, ARRAY_SIZE(texturePath), "%s%s",TGA_DIR_PATH, m_treeTypes[i].m_data->m_textureName.str() );
+			snprintf( texturePath, ARRAY_SIZE(texturePath), "%s%s",TGA_DIR_PATH, m_treeTypes[i].m_textureName.str() );
 			theFile = TheFileSystem->openFile( texturePath, File::READ|File::BINARY);
 		}
 		if (theFile != NULL) {
@@ -751,7 +751,7 @@ void W3DTreeBuffer::updateTexture(void)
 			}
 			Bool texFound = false;
 			for	(j=0; j<i; j++) {
-				if (m_treeTypes[j].m_data->m_textureName.compareNoCase(m_treeTypes[i].m_data->m_textureName)==0) {
+				if (m_treeTypes[j].m_textureName.compareNoCase(m_treeTypes[i].m_textureName)==0) {
 					m_treeTypes[i].m_firstTile = 0;
 					m_treeTypes[i].m_tileWidth = width;
 					m_treeTypes[i].m_halfTile = halfTile;
@@ -779,7 +779,7 @@ void W3DTreeBuffer::updateTexture(void)
 			}
 			theFile->close();
 		} else {
-			DEBUG_CRASH(("Could not find texture %s\n", m_treeTypes[i].m_data->m_textureName.str()));
+			DEBUG_CRASH(("Could not find texture %s\n", m_treeTypes[i].m_textureName.str()));
 			m_treeTypes[i].m_firstTile = 0;
 			m_treeTypes[i].m_tileWidth = 0;
 			m_treeTypes[i].m_numTiles = 0;
@@ -819,7 +819,7 @@ void W3DTreeBuffer::updateTexture(void)
 			if (width != tileWidth) continue;
 			Bool texFound = false;
 			for	(i=0; i<texClass; i++) {
-				if (m_treeTypes[i].m_data->m_textureName.compareNoCase(m_treeTypes[texClass].m_data->m_textureName)==0) {
+				if (m_treeTypes[i].m_textureName.compareNoCase(m_treeTypes[texClass].m_textureName)==0) {
 					m_treeTypes[texClass].m_textureOrigin.x = m_treeTypes[i].m_textureOrigin.x;
 					m_treeTypes[texClass].m_textureOrigin.y = m_treeTypes[i].m_textureOrigin.y;
 					texFound = true;
@@ -1729,7 +1729,8 @@ void W3DTreeBuffer::clearAllTrees(void)
 		m_areaPartition[i] = END_OF_PARTITION;
 	}
 	m_numTreeTypes = 0;
-	m_grownTrees = 0;
+	m_grownVertices = 0;
+	m_grownIndices = 0;
 	m_fractalTrees = TheGlobalData && TheGlobalData->m_fractalTrees;
 }
 
@@ -1751,7 +1752,8 @@ void W3DTreeBuffer::retypeTrees(void)
 		REF_PTR_RELEASE(m_treeTypes[type].m_mesh);
 	}
 	m_numTreeTypes = 0;
-	m_grownTrees = 0;
+	m_grownVertices = 0;
+	m_grownIndices = 0;
 	m_fractalTrees = TheGlobalData->m_fractalTrees;
 	for (Int tree=0; tree<m_numTrees; tree++) {
 		// the next fill writes each one whole; its old place in the buffers is another model's size
@@ -1828,6 +1830,20 @@ void W3DTreeBuffer::removeTreesForConstruction(const Coord3D* pos, const Geometr
 }
 
 
+/// A -mod that paints one of EA's trees under the stock name.
+static Bool modRecolours(const AsciiString &textureName)
+{
+	for (const char *folder : { TERRAIN_TGA_DIR_PATH, TGA_DIR_PATH }) {
+		AsciiString path;
+		path.format("%s%s", folder, textureName.str());
+		Bool inModArchive = FALSE;
+		if (TheFileSystem->modLooseFile(path, &inModArchive).isNotEmpty() || inModArchive) {
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
 //=============================================================================
 // W3DTreeBuffer::addTreeTypes
 //=============================================================================
@@ -1852,9 +1868,16 @@ Int W3DTreeBuffer::addTreeType(const W3DTreeDrawModuleData *data, Int fractalVar
 	m_treeTypes[m_numTreeTypes].m_mesh = NULL;
 
 	AsciiString modelName = data->m_modelName;
+	AsciiString textureName = data->m_textureName;
 	const FoliagePlacement::FractalKind *fractal = fractalVariant == STOCK_MODEL ? NULL : FoliagePlacement::fractalKind(modelName.str());
 	if (fractal) {
 		modelName.format("Fractal%s%d", fractal->shape, fractalVariant);
+		textureName.format("Fractal%s", data->m_textureName.str());
+		AsciiString texturePath;
+		texturePath.format("%s%s", TGA_DIR_PATH, textureName.str());
+		if (!TheFileSystem->doesFileExist(texturePath.str()) || modRecolours(data->m_textureName)) {
+			return -1;	// a mod's own colours for one of EA's models: the caller draws the mod's tree
+		}
 	}
 
 	RenderObjClass *robj=WW3DAssetManager::Get_Instance()->Create_Render_Obj(modelName.str());
@@ -1924,6 +1947,7 @@ Int W3DTreeBuffer::addTreeType(const W3DTreeDrawModuleData *data, Int fractalVar
 	m_treeTypes[m_numTreeTypes].m_textureOrigin.x = 0;
 	m_treeTypes[m_numTreeTypes].m_textureOrigin.y = 0;
 	m_treeTypes[m_numTreeTypes].m_data = data;
+	m_treeTypes[m_numTreeTypes].m_textureName = textureName;
 	m_treeTypes[m_numTreeTypes].m_offset = offset;
 	m_treeTypes[m_numTreeTypes].m_shadowSize = modelScale * (box.Extent.X + box.Extent.Y); // Average extent * 2. jba.
 	m_treeTypes[m_numTreeTypes].m_doShadow = data->m_doShadow;
@@ -2007,6 +2031,12 @@ const W3DTreeDrawModuleData *W3DTreeBuffer::getTreeData(Int i, Vector3 *location
 	return m_treeTypes[m_trees[i].treeType].m_data;
 }
 
+Bool W3DTreeBuffer::roomToGrow(void) const
+{
+	const Int buffers = m_alwaysVisible ? GROWN_SCENERY_BUFFERS : GROWN_BUFFERS;
+	return m_grownVertices < buffers*MAX_TREE_VERTEX && m_grownIndices < buffers*MAX_TREE_INDEX;
+}
+
 Int W3DTreeBuffer::findTreeType(const W3DTreeDrawModuleData *data, const Vector3 &location)
 {
 	const auto findOrAdd = [this, data](Int fractalVariant) {
@@ -2019,10 +2049,12 @@ Int W3DTreeBuffer::findTreeType(const W3DTreeDrawModuleData *data, const Vector3
 		}
 		return addTreeType(data, fractalVariant);
 	};
-	if (m_fractalTrees && m_grownTrees < MOST_GROWN_TREES && FoliagePlacement::fractalKind(data->m_modelName.str())) {
+	if (m_fractalTrees && roomToGrow() && FoliagePlacement::fractalKind(data->m_modelName.str())) {
 		const Int grown = findOrAdd(FoliagePlacement::fractalVariant(location.X, location.Y));
 		if (grown >= 0) {
-			m_grownTrees++;
+			const MeshModelClass *model = m_treeTypes[grown].m_mesh->Peek_Model();
+			m_grownVertices += model->Get_Vertex_Count();
+			m_grownIndices += 3 * model->Get_Polygon_Count();
 			return grown;
 		}
 	}
@@ -3414,6 +3446,8 @@ void W3DTreeBuffer::xfer( Xfer *xfer )
 	if (xfer->getXferMode() == XFER_LOAD)	{	
 		putOutFires();
 		m_numTrees = 0;
+		m_grownVertices = 0;	// the map's own trees were counted when it loaded, and all come again
+		m_grownIndices = 0;
 		for (i=0; i<PARTITION_WIDTH_HEIGHT*PARTITION_WIDTH_HEIGHT; i++) {
 			m_areaPartition[i] = END_OF_PARTITION;
 		}

@@ -1811,13 +1811,15 @@ void WorldHeightMap::getCellClasses(std::vector<int> &cellClass) const
 
 /** The names tell snow, not Terrain.ini's classes: SNOW_FLAT holds brown grass and grassy sand too.
 SnowType1 and its kin are snow through and through, DirtMediumType15Snow has some lying about, and
-nobody lets it lie on concrete.  DirtMediumType4 is trodden snow by its art and not by its name: the
+nobody lets it lie on concrete.  GrassLargeType1Snow is a green meadow with its own patches painted: a
+drift over it was a grey smear on the grass (Alpine Assault).  DirtMediumType4 is trodden snow by its art and not by its name: the
 generator paints a winter road's shoulders with it, and the tracks broke off there on both sides. */
 static UnsignedByte snowUnderClass(const AsciiString &name)
 {
 	if (name.compareNoCase("DirtMediumType4") == 0)
 		return TerrainSnow::DEEP;
-	if (!FoliagePlacement::nameHas(name.str(), "snow") || FoliagePlacement::nameHas(name.str(), "concrete"))
+	if (!FoliagePlacement::nameHas(name.str(), "snow") || FoliagePlacement::nameHas(name.str(), "concrete")
+			|| FoliagePlacement::nameHas(name.str(), "grass"))
 		return 0;
 	return FoliagePlacement::nameHas(name.str(), "snowtype") || FoliagePlacement::nameHas(name.str(), "snowlarge")
 		? TerrainSnow::DEEP : TerrainSnow::THIN;

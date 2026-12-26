@@ -250,7 +250,7 @@ Options > Graphics > Buildings Break turns all of it off, faction buildings incl
 
 A winter map had a white floor. Now snow lies on it in drifts the wind has laid, a long climb to the crest and a short drop behind it, thin enough in the hollows for last year's grass to show. A tank presses two furrows through it with the snow thrown up along their edges, a truck leaves its wheels, a soldier a shallow trail, and where an army went through the furrows cross and run into each other. A road is no exception: the tracks go over it and on into the field behind. Falling snow fills them again in about a minute and a half. On a clear day the wind takes three.
 
-It is a picture and nothing else. Nobody is slower in snow, and a tank you cannot see leaves no track you can see. Options > World > Snow Cover turns it off. It needs Direct3D 11 and is off under Classic Graphics.
+It is a picture and nothing else. Nobody is slower in snow, and a tank you cannot see leaves no track you can see. A green meadow with a few patches of snow on it stays a meadow: grey smears used to lie over the grass on Alpine Assault. Options > World > Snow Cover turns it off. It needs Direct3D 11 and is off under Classic Graphics.
 
 ## Random maps you can get lost on
 

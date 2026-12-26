@@ -29,6 +29,14 @@ TEST(hazard_cloud_recognizes_only_known_particle_templates)
         CHECK_EQ(paletteForTemplate(name), -1);
 }
 
+TEST(hazard_cloud_tells_the_classic_vapour_from_the_fields)
+{
+    for (const char *name : {"HazardVapourToxin", "HazardVapourAnthraxLink", "HazardVapourGamma", "HazardVapourRadiation"})
+        CHECK(isClassicVapour(name));
+    for (const char *name : {static_cast<const char *>(nullptr), "", "HazardVap", "PoisonFieldLarge", "RadiationFieldLarge"})
+        CHECK(!isClassicVapour(name));
+}
+
 TEST(hazard_cloud_matches_actual_hazard_object_names)
 {
     CHECK_EQ(paletteForOwner("PoisonFieldMedium"), 0);

@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Poisoned ground gives off vapour
+
+Toxin, anthrax and the fallout of a nuclear blast lay on the ground as bright flat patches, as if somebody had spilled paint. Wisps of gas now rise off that ground, drift a little and thin out: yellow-green over toxin, blue over anthrax, violet over the Toxin General's own strain, orange over radiation. You can still pick out the units inside. The ground hurts the same units for as long and as far out as it did, and a match sees no difference between a player with the old picture and one with the new. Twenty such fields in one tank battle took the frame rate from 188 to 172. The Volumetric cloud style keeps its own clouds.
+
 ## Day and night no longer stall the picture every few seconds
 
 With Day/Night ticked, the picture froze for about a third of a second each time the sun or the moon moved on, which it does every 400 frames, about every 13 seconds of play: one skirmish had 127 stalls of 280 to 300 ms. Each step of the light built the ground past the map's edge again from nothing. It now only lights that ground again, from what the first build kept, in under 11 ms, and it looks the same as before. A 4000 frame match on Desert Fury with the cycle on went from 12 stalls over 200 ms to none.

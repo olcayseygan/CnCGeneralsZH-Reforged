@@ -224,6 +224,7 @@ static int GetSystemMetrics( int which )
 #include "GameLogic/Object.h"
 #define DEFINE_WEAPONBONUSCONDITION_NAMES	// TheWeaponBonusNames, for weapon_bonus_names_*
 #include "GameLogic/Weapon.h"
+#include "GameLogic/Module/EMPUpdate.h"
 #include "GameLogic/ObjectCreationList.h"
 #include "GameClient/CommandXlat.h"
 #include "Common/ActionManager.h"
@@ -8991,6 +8992,48 @@ public:
 ParticleSystemManager *newTestParticleSystemManager()
 {
 	return new TestParticleSystemManager;
+}
+
+TEST(particlesys_emp_repeated_hits_refresh_only_the_victims_sparks)
+{
+	GameClient *savedClient = TheGameClient;
+	TheGameClient = getTestGameClient();
+	ParticleSystemManager *savedManager = TheParticleSystemManager;
+	{
+		TestParticleSystemManager mgr;
+		TheParticleSystemManager = &mgr;
+		ParticleSystemTemplate *sparks = mgr.newTemplate( AsciiString( "TestEMPSparks" ) );
+		ParticleSystemTemplate *other = mgr.newTemplate( AsciiString( "TestSmoke" ) );
+		const GeometryInfo geometry( GEOMETRY_BOX, TRUE, 8, 10, 5 );
+		const ObjectID victim = (ObjectID)1;
+		const ObjectID neighbour = (ObjectID)2;
+
+		EMPUpdate::showSparks( sparks, geometry, neighbour, 8, 1, 10 );
+		EMPUpdate::showSparks( other, geometry, victim, 8, 1, 10 );
+		EMPUpdate::showSparks( sparks, geometry, victim, 8, 15, 100 );
+		CHECK_EQ( mgr.getParticleSystemCount(), 17 );
+
+		// One emitter is going away and the rest are about to expire under sustained fire.
+		ParticleSystem *dying = NULL;
+		for (ParticleSystem *sys : mgr.getAllParticleSystems())
+			if (sys->getAttachedObject() == victim && sys->getTemplate() == sparks)
+			{
+				sys->setSystemLifetime( 1 );
+				dying = sys;
+			}
+		CHECK( dying != NULL );
+		dying->destroy();
+		EMPUpdate::showSparks( sparks, geometry, victim, 8, 15, 100 );
+		EMPUpdate::showSparks( sparks, geometry, victim, 8, 15, 50 );
+		CHECK_EQ( mgr.getParticleSystemCount(), 18 ); // only the dying one needed replacing
+		for (ParticleSystem *sys : mgr.getAllParticleSystems())
+		{
+			const Bool match = sys->getAttachedObject() == victim && sys->getTemplate() == sparks;
+			CHECK_EQ( sys->getSystemLifetimeLeft(), sys == dying ? 1u : match ? 100u : 10u );
+		}
+	}
+	TheParticleSystemManager = savedManager;
+	TheGameClient = savedClient;
 }
 
 TEST(particlesys_find_answers_by_id_and_forgets_a_dead_system)
@@ -36033,6 +36076,24 @@ TEST(script_countdown_timer_equality_covers_every_crossing_at_every_speed)
             CHECK(!engine.equal(crossed));
         }
     }
+}
+
+/* A reset shrinks both lookup tables before it destroys the old mission's objects, so an ID may lie
+	 past the end of the table it is taken out of. These worlds never sized their tables, which puts
+	 every ID past the end. The object and the drawable are zeroed storage: the removal reads only the ID. */
+TEST(lookup_tables_ignore_an_id_past_their_end)
+{
+	CountdownTestContext context;
+	alignas(Object) static unsigned char objectStorage[ sizeof( Object ) ] = {};
+	Object *object = reinterpret_cast<Object *>( objectStorage );
+	context.world->removeObjectFromLookupTable( object );
+	CHECK( context.world->findObjectByID( object->getID() ) == NULL );
+
+	GameClient *client = getTestGameClient();
+	alignas(Drawable) static unsigned char drawableStorage[ sizeof( Drawable ) ] = {};
+	Drawable *drawable = reinterpret_cast<Drawable *>( drawableStorage );
+	client->removeDrawableFromLookupTable( drawable );
+	CHECK( client->findDrawableByID( drawable->getID() ) == NULL );
 }
 
 TEST(script_countdown_timer_snapshot_preserves_phase_and_loads_older_saves)

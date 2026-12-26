@@ -617,6 +617,29 @@ namespace TerrainSkirt
 		rgb[2] = shade * (1.0f - 0.08f * tilt);
 	}
 
+	/** A lit colour (0x00RRGGBB) under the shade variation gives the spot, each channel at most 255.  The
+		alpha comes back clear.  toInt turns a channel to an integer the way the engine does (REAL_TO_INT),
+		passed in so this header stays bare; buildSkirt and relightSkirt both shade through it. */
+	template <typename Round>
+	inline unsigned shaded(unsigned lit, const float rgb[3], Round toInt)
+	{
+		int r = toInt(((lit >> 16) & 0xff) * rgb[0]);
+		int g = toInt(((lit >> 8) & 0xff) * rgb[1]);
+		int b = toInt((lit & 0xff) * rgb[2]);
+		r = r > 255 ? 255 : r;
+		g = g > 255 ? 255 : g;
+		b = b > 255 ? 255 : b;
+		return ((unsigned)r << 16) | ((unsigned)g << 8) | (unsigned)b;
+	}
+
+	/** A drawn vertex lit again (relightSkirt): the new light's red, green and blue under the alpha it
+		was drawn with, which is the fade for the ground and a layer's share where patches meet.  A light
+		change touches nothing else the skirt holds, so this is all it takes in place of a build. */
+	inline unsigned relit(unsigned drawn, unsigned lit)
+	{
+		return (drawn & 0xff000000u) | (lit & 0x00ffffffu);
+	}
+
 	/// Value noise on a lattice turned by the angle whose cosine and sine are c and s, cells a wavelength wide.
 	inline float turnedNoise(float x, float y, float c, float s, float wavelength)
 	{

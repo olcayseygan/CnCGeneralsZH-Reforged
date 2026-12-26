@@ -24,6 +24,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <vector>
 
 #include <SDL3/SDL.h>
 
@@ -47,22 +48,76 @@ unsigned int PosixDirect3D9::GetAdapterCount()
 }
 
 // The display modes the options screen offers and Set_Render_Device checks a full-screen request
-// against.  Fixed until the window (C2) and A3's swap chain report what the display really has; a
-// windowed request, which is what -headless makes, is not checked against this list.
+// against: a fixed list, and every mode SDL reports for the displays, in pixels.  A full-screen size the
+// list lacks gets no 32-bit back buffer: DX8Wrapper finds no colour mode, CreateDevice is refused, and
+// W3DDisplay's retry at 16 bits makes the device, every texture then cut to 16 bits.  The default
+// resolution is the panel's own (2560x1600 on a 13-inch MacBook), which the fixed list never had, so a
+// Mac in full screen at its native size drew every texture at 16 bits, EA's lasers' one bright texel
+// column lost to A4R4G4B4.  A windowed request, which is what -headless makes, is not checked.
 struct PosixMode
 {
 	unsigned int Width;
 	unsigned int Height;
 };
 
-static const PosixMode MODES[] =
+static const PosixMode FIXED_MODES[] =
 {
 	{  640,  480 }, {  800,  600 }, { 1024,  768 }, { 1152,  864 }, { 1280,  720 }, { 1280,  800 },
 	{ 1280, 1024 }, { 1366,  768 }, { 1440,  900 }, { 1600,  900 }, { 1680, 1050 }, { 1920, 1080 },
 	{ 1920, 1200 }, { 2560, 1440 }
 };
-static const unsigned int MODE_COUNT = sizeof(MODES) / sizeof(MODES[0]);
 static const unsigned int REFRESH_RATE = 60;
+
+static void add_mode(std::vector<PosixMode> &modes, int width, int height)
+{
+	if (width <= 0 || height <= 0) {
+		return;
+	}
+	for (size_t i = 0; i < modes.size(); ++i) {
+		if (modes[i].Width == (unsigned int)width && modes[i].Height == (unsigned int)height) {
+			return;
+		}
+	}
+	PosixMode mode = { (unsigned int)width, (unsigned int)height };
+	modes.push_back(mode);
+}
+
+static void add_sdl_mode(std::vector<PosixMode> &modes, const SDL_DisplayMode *mode)
+{
+	if (mode == NULL) {
+		return;
+	}
+	const double density = mode->pixel_density > 0.0f ? mode->pixel_density : 1.0;
+	add_mode(modes, (int)(mode->w * density + 0.5), (int)(mode->h * density + 0.5));
+}
+
+// Made once SDL's video is up (the window is made before the device); asked earlier, the fixed list alone.
+static const std::vector<PosixMode> &display_modes()
+{
+	static std::vector<PosixMode> modes;
+	static bool from_displays = false;
+	if (from_displays) {
+		return modes;
+	}
+	modes.assign(FIXED_MODES, FIXED_MODES + sizeof(FIXED_MODES) / sizeof(FIXED_MODES[0]));
+	if (SDL_WasInit(SDL_INIT_VIDEO) == 0) {
+		return modes;
+	}
+	from_displays = true;
+	int display_count = 0;
+	SDL_DisplayID *displays = SDL_GetDisplays(&display_count);
+	for (int d = 0; displays != NULL && d < display_count; ++d) {
+		int mode_count = 0;
+		SDL_DisplayMode **listed = SDL_GetFullscreenDisplayModes(displays[d], &mode_count);
+		for (int m = 0; listed != NULL && m < mode_count; ++m) {
+			add_sdl_mode(modes, listed[m]);
+		}
+		SDL_free(listed);
+		add_sdl_mode(modes, SDL_GetDesktopDisplayMode(displays[d]));
+	}
+	SDL_free(displays);
+	return modes;
+}
 
 static bool mode_format(D3DFORMAT format)
 {
@@ -72,17 +127,18 @@ static bool mode_format(D3DFORMAT format)
 
 unsigned int PosixDirect3D9::GetAdapterModeCount(unsigned int adapter, D3DFORMAT format)
 {
-	return (adapter == 0 && mode_format(format)) ? MODE_COUNT : 0;
+	return (adapter == 0 && mode_format(format)) ? (unsigned int)display_modes().size() : 0;
 }
 
 RenderResult PosixDirect3D9::EnumAdapterModes(unsigned int adapter, D3DFORMAT format, unsigned int mode,
 	D3DDISPLAYMODE *display_mode)
 {
-	if (adapter != 0 || !mode_format(format) || mode >= MODE_COUNT || display_mode == NULL) {
+	const std::vector<PosixMode> &modes = display_modes();
+	if (adapter != 0 || !mode_format(format) || mode >= modes.size() || display_mode == NULL) {
 		return D3DERR_INVALIDCALL;
 	}
-	display_mode->Width = MODES[mode].Width;
-	display_mode->Height = MODES[mode].Height;
+	display_mode->Width = modes[mode].Width;
+	display_mode->Height = modes[mode].Height;
 	display_mode->RefreshRate = REFRESH_RATE;
 	display_mode->Format = format;
 	return D3D_OK;

@@ -1662,9 +1662,11 @@ void GameClient::removeDrawableFromLookupTable( Drawable *draw )
 	if( draw == NULL )
 		return;
 
-	// remove from table
-//	m_drawableHash.erase( draw->getID() );
-	m_drawableVector[ draw->getID() ] = NULL;
+	// Reset clears and shrinks the lookup before destroying the old drawables.
+	// A drawable created during a tick may also be waiting for its first slot.
+	const size_t id = static_cast<size_t>( draw->getID() );
+	if( id < m_drawableVector.size() && m_drawableVector[ id ] == draw )
+		m_drawableVector[ id ] = NULL;
 
 }  // end removeDrawableFromLookupTable
 

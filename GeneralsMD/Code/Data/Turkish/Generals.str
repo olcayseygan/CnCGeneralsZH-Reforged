@@ -23773,6 +23773,14 @@ OPTIONTIP:OrderLines
 "Seçili her birlikten gittiği yere, sıradaki tüm ara noktalardan geçen bir çizgi."
 END
 
+GUI:BuilderLines
+"İşçi Çizgileri"
+END
+
+OPTIONTIP:BuilderLines
+"Her dozerden ve işçiden, kurmaya gittiği binaya uzanan kesik çizgiler."
+END
+
 OPTIONTIP:HitFlash
 "Vurulan birlik ya da bina kırmızı yanıp söner, neyin ateş altında olduğunu görürsünüz."
 END

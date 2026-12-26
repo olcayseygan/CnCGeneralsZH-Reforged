@@ -24217,6 +24217,14 @@ OPTIONTIP:OrderLines
 "Une ligne de chaque unité sélectionnée jusqu'à sa destination, en passant par chaque point en file d'attente."
 END
 
+GUI:BuilderLines
+"Lignes ouvriers"
+END
+
+OPTIONTIP:BuilderLines
+"Des tirets de chaque bulldozer et ouvrier jusqu'au bâtiment qu'il va construire."
+END
+
 OPTIONTIP:HitFlash
 "Une unité ou un bâtiment touché clignote en rouge, pour voir ce qui est sous le feu."
 END

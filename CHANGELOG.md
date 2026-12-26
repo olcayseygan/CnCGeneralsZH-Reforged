@@ -1148,7 +1148,7 @@ Multiplayer matches now wait 5 seconds after the deciding kill or surrender befo
 
 Order and rally lines now scale with camera zoom in both Reforged and Classic graphics instead of thinning to sub-pixel lines when zoomed out, keeping move, attack and queued order paths easy to read at every camera height.
 
-Which dozer went to build which building? A line in your colour now arches from every dozer and worker of yours to the site it is on its way to, over whatever stands between, with nothing selected, and it is gone once the builder stands there and works. With three sites placed and three dozers on the road you can see which one has lost its builder and which one is about to start. Watching a match, you see the lines of the player you follow.
+Which dozer went to build which building? Dashes in your colour now run from every dozer and worker of yours to the site it is on its way to, arched over whatever stands between, with nothing selected, and they are gone once the builder stands there and works. Builder Lines in Options > Interface turns them off. With three sites placed and three dozers on the road you can see which one has lost its builder and which one is about to start. Watching a match, you see the lines of the player you follow.
 
 ## Admin tag in the game
 

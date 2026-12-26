@@ -20589,6 +20589,10 @@ TOOLTIP:FoliageQuality
 "Wie viel auf dem Boden wächst. Niedrig: Grasbüschel, Büsche und Steine. Mittel: 3D-Gras statt der Büschel. Hoch: sonnige Baumkronen und Blätter, durch die das Licht scheint. Ultra: dichtes Gras und Büsche, blühende Flecken und Wald jenseits des Schlachtfelds und an den Klippen. Rein optisch: Einheiten laufen hindurch. Nur mit Direct3D 11, aus unter Klassik-Grafik. Gilt, sobald du Annehmen drückst."
 END
 
+GUI:FractalTrees
+"Fraktale Bäume"
+END
+
 GUI:TerrainRelief
 "Bodenrelief"
 END
@@ -22387,6 +22391,10 @@ END
 
 OPTIONTIP:FoliageQuality
 "Von kahlem Boden bis zu dichtem Gras, blühenden Büschen und Wald am Kartenrand. Rein optisch; Einheiten laufen hindurch."
+END
+
+OPTIONTIP:FractalTrees
+"Bäume mit echten Ästen, zehn Formen je Art. Rein optisch."
 END
 
 OPTIONTIP:TerrainRelief

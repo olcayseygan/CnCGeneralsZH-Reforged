@@ -2841,6 +2841,7 @@ namespace
 		{ "Weather", ROW_REFORGED },
 		{ "ShowProps", ROW_NEXT_MAP },
 		{ "FoliageQuality", ROW_REFORGED },
+		{ "FractalTrees", ROW_REFORGED },
 		{ "TerrainRelief", ROW_REFORGED },
 		{ "SnowCover", ROW_REFORGED },
 		{ "TreeSway", ROW_NEXT_MAP },

@@ -272,6 +272,7 @@ static void set_foliageQuality( Int step )
 	data->m_lushFoliage = step >= FOLIAGE_QUALITY_ULTRA;
 }
 
+OPTION_BOOL_ACCESSORS( m_fractalTrees )
 OPTION_BOOL_ACCESSORS( m_terrainRelief )
 OPTION_BOOL_ACCESSORS( m_snowCover )
 OPTION_BOOL_ACCESSORS( m_ragdoll )
@@ -1242,6 +1243,14 @@ const OptionDef TheOptionCatalog[] =
 		OPTION_ENUM, APPLY_LIVE, 0, FOLIAGE_QUALITY_COUNT - 1,
 		get_foliageQuality, set_foliageQuality },
 
+	// The map's own trees drawn as grown ones, ten models a species, each scaled to the height of the
+	// model it stands for (FoliagePlacement::fractalKind).  The tree buffer picks the models again at its
+	// next step when this changes.  Client only, both renderers; off under Classic graphics.  On
+	// Options > World beside Foliage Quality.
+	{ "FractalTrees",							OPT_WND( "CheckFractalTrees" ), "GUI:FractalTrees",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_m_fractalTrees, set_m_fractalTrees },
+
 	// The ground's tiles lit by the map's sun as relief made from their own pixels as the map loads,
 	// and the higher texel winning where two textures blend (TERRAIN_RELIEF_SAMPLING).  Read by the
 	// terrain draw every frame; rides on the ground's sun per pixel, so Direct3D 11 only and off under
@@ -1471,6 +1480,9 @@ const GraphicsQualityRow TheGraphicsQualityTable[] =
 	// step alone; Medium to Ultra (Generals Modernized's layers by Richard Louie Orilla, and the lush
 	// layer) are unmeasured, so only the slider's top steps climb them and High stays without
 	{ "ComboBoxFoliageQuality",	0.15f, {    0,    0,    0,    0,    0,    0,    0,    0,    1,    3,    4 } },
+	// scene GPU means at 1920x1080 windowed -noFPSLimit, RTX 2060, 2026-12-26: Forgotten Forest 1.597 off,
+	// 1.634 on standing still and 1.457 off, 1.490 on along a route; Red Rock 1.334 off, 1.399 on, 1.316 off, 1.293 on
+	{ "CheckFractalTrees",			0.05f, {    0,    0,    0,    0,    0,    0,    0,    0,    0,    1,    1 } },
 	// a prototype of 2026-11-27, so above High until the owner has played it.  Scene GPU means, two
 	// pairs at 1920x1080 windowed -noFPSLimit, RTX 2060: Golden Oasis 1.445 off, 1.372 on; Alpine
 	// Assault 0.696 off, 0.722 on, inside the baselines' wander

@@ -22101,6 +22101,10 @@ TOOLTIP:FoliageQuality
 "La végétation qui pousse au sol. Basse : touffes d'herbe, buissons et pierres. Moyenne : de l'herbe en 3D à la place des touffes. Haute : des cimes ensoleillées et des feuilles que la lumière traverse. Ultra : herbe et buissons denses, parterres fleuris, et de la forêt au-delà du champ de bataille et sur les falaises. Purement visuel : les unités passent au travers. Direct3D 11 seulement, et désactivé avec le Rendu classique. S'applique quand vous cliquez sur Accepter."
 END
 
+GUI:FractalTrees
+"Arbres fractals"
+END
+
 GUI:TerrainRelief
 "Relief du sol"
 END
@@ -23899,6 +23903,10 @@ END
 
 OPTIONTIP:FoliageQuality
 "Du sol nu jusqu'à l'herbe dense, aux buissons fleuris et à la forêt au bord de la carte. Purement visuel : les unités passent au travers."
+END
+
+OPTIONTIP:FractalTrees
+"Des arbres aux vraies branches, dix formes par espèce. Purement visuel."
 END
 
 OPTIONTIP:TerrainRelief

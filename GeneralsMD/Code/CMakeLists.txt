@@ -3256,6 +3256,8 @@ add_lib_test(test_glyph_rasteriser glyphrasteriser)
 # D6b: FontCharsClass, the game's own, drawing with FreeType off Windows: GDI's arithmetic around the
 # rasteriser, through the class's public face.
 add_lib_test(test_fontchars ww3d2 glyphrasteriser wwsaveload wwlib wwmath wwdebug)
+# Render2DClass clamps a texture it loads by name (the title screen's pale first row and column).
+add_lib_test(test_render2d ww3d2 wwsaveload wwlib wwmath wwdebug)
 
 # The golden dump behind D3's byte-identical proof: every program in Tests/shader_cases.h, every
 # target, one file each.  A tool, not a test: two runs are compared with diff -r.

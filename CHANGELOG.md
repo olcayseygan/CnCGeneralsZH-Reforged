@@ -156,6 +156,8 @@ The War Factory, the Strategy Center and the Command Center have a key again. Th
 
 The cutscenes of the original Generals campaign are framed the way they were in 2003. Zero Hour reads a steep camera differently, sliding it in over the ground where Generals only tilted it down, so the older missions showed the wrong spot or drifted off it as the shot went on. Twelve of the missions have such a shot, most of them in the opening.
 
+A One Flag room takes computer players again. The rules allowed them, but the room's new page showed no Computer button on an open seat. Two of you on one team can share a base against as many computers as the map has room for.
+
 A dead Scorpion's tracks stop. They went on running round the wreck, and a few other tanks' wrecks did the same more slowly.
 
 Two can play while a third watches on a map for two. The room counted whoever watches as a player, so such a map could not be picked with three of you in it, and picking it first shut the third out. Choose Observer now and your seat stands open for somebody else.

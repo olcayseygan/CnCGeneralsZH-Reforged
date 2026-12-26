@@ -40,6 +40,7 @@
 #ifndef FOLIAGE_PLACEMENT_H
 #define FOLIAGE_PLACEMENT_H
 
+#include <ctype.h>
 #include <math.h>
 #include <vector>
 
@@ -431,6 +432,60 @@ namespace FoliagePlacement
 	inline float unit(unsigned int h)
 	{
 		return (float)(h >> 8) * (1.0f / 16777216.0f);
+	}
+
+	// The FractalTrees option: which of the grown species stands in for one of EA's tree models, and how
+	// tall that model is.  A species is FRACTAL_VARIANTS models (Art/W3D/Fractal<species><n>.w3d) round
+	// FRACTAL_TREE_HEIGHT tall and one texture.  A model not listed keeps itself: the snowy ones, the
+	// palms, the willows, the bamboo, the bushes and whatever a mod adds.
+	struct FractalKind { const char *stockModel; const char *species; float height; };
+
+	const int FRACTAL_VARIANTS = 10;
+	const float FRACTAL_TREE_HEIGHT = 40.0f;
+
+	inline const FractalKind *fractalKind(const char *stockModel)
+	{
+		static const FractalKind KINDS[] =
+		{
+			{ "PTDogwod01", "Leaf", 30.2f }, { "PTDogwod02", "Leaf", 18.8f }, { "PTDogwod07", "Leaf", 38.1f },
+			{ "PTDogwod08", "Leaf", 37.8f }, { "PTDogwodHI1", "Leaf", 40.1f }, { "PTDogwodHI2", "Leaf", 42.2f },
+			{ "PTMaple01", "Leaf", 34.8f }, { "PTMaple02", "Leaf", 35.4f }, { "PTOak01", "Leaf", 46.3f },
+			{ "PTOakFall3", "Leaf", 34.5f },
+			{ "PTXOAK01", "Leaf", 31.3f }, { "PTXOAK02", "Leaf", 29.2f }, { "PTXOAK05", "Leaf", 31.3f },
+			{ "PTXOAK06", "Leaf", 29.2f },
+			{ "PTXBirch01", "Birch", 31.6f }, { "PTXBirch02", "Birch", 36.7f }, { "PTXBirch03", "Birch", 29.5f },
+			{ "PTOakFall2", "Red", 34.5f }, { "PTOakFall4", "Gold", 34.5f }, { "PTOakFall6", "Amber", 34.5f },
+			// nearly bare in EA's textures, so nearly bare here
+			{ "PTOakFall1", "Late", 37.1f }, { "PTOakFall5", "Late", 38.0f }, { "PTOakFall7", "Late", 38.0f },
+			{ "PTOakFall8", "Late", 31.9f },
+			{ "PTDogwod03", "Copper", 40.2f }, { "PTDogwod04", "Copper", 34.7f },
+			{ "PTDogwod05", "Ochre", 39.8f }, { "PTDogwod06", "Ochre", 33.6f },
+			{ "PTPine01", "Pine", 46.0f }, { "PTPine01_hi", "Pine", 46.7f }, { "PTPine02", "Pine", 52.6f },
+			{ "PTPine04", "Pine", 51.4f }, { "PTSpruce01", "Pine", 48.6f }, { "PTSpruce01_hi", "Pine", 47.5f },
+			{ "PTXPine05", "Pine", 48.6f },
+		};
+		if (stockModel == 0)
+			return 0;
+		for (size_t i = 0; i < sizeof(KINDS) / sizeof(KINDS[0]); ++i)
+		{
+			const char *a = stockModel;
+			const char *b = KINDS[i].stockModel;
+			// model names are ASCII letters, digits and '_', which these files spell in any case
+			while (*a && *b && tolower((unsigned char)*a) == tolower((unsigned char)*b))
+			{
+				++a;
+				++b;
+			}
+			if (*a == 0 && *b == 0)
+				return &KINDS[i];
+		}
+		return 0;
+	}
+
+	/// Which of its species' models a tree standing here is: the same one every time the map is played.
+	inline int fractalVariant(float x, float y)
+	{
+		return (int)(hash((int)floorf(x), (int)floorf(y), 0x2005) % FRACTAL_VARIANTS);
 	}
 
 	// Compute the colour variation once per tree. Ground Foliage already supplies

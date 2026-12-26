@@ -2720,6 +2720,8 @@ void BaseHeightMapRenderObjClass::stepTrees(void)
 		m_grassBuffer->stepBurning(m_treeBuffer);
 	if (m_skirtTrees)
 		m_skirtTrees->stepTrees();	// the breeze and the pause; nothing of it topples
+	if (m_skirtTrees && m_skirtTrees->holdsFractalTrees() != TheGlobalData->m_fractalTrees)
+		m_skirtSceneryStale = TRUE;	// placed again whole, since the other models fill its buffers differently
 	// The skirt's scenery, once the skirt is built: here at the sync point, outside the logic window,
 	// since the time of day and the weather it picks models by are a script's to change.  Never while the
 	// load screen draws (the map's trees and objects, which say what grows there, may be half in).

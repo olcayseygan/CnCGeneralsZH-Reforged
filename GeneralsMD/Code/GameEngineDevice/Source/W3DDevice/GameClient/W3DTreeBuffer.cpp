@@ -539,14 +539,14 @@ void W3DTreeBuffer::cull(const CameraClass * camera, const CameraClass *sunCamer
 	}
 	refill = refill || inBuffers > 2 * wanted + MOST_SPARE_TREES;
 
-	/* The fill takes trees in index order and stops at MAX_BUFFERS, so a box over dense woodland (the
+	/* The fill takes trees in index order and stops at usableBuffers, so a box over dense woodland (the
 		 freecam's is the whole map) would push trees in plain view out.  The screen's own trees go in
 		 first, then the box's, then the near ones, each while the room left over holds them.
 		 ponytail: one whole buffer is kept spare for what each buffer's last break wastes; an exact
 		 packing would have to fill the screen's trees first, which the fill loop does not do. */
 	if (refill) {
-		Int roomVertices = (MAX_BUFFERS - 1) * MAX_TREE_VERTEX;
-		Int roomIndices = (MAX_BUFFERS - 1) * MAX_TREE_INDEX;
+		Int roomVertices = (usableBuffers() - 1) * MAX_TREE_VERTEX;
+		Int roomIndices = (usableBuffers() - 1) * MAX_TREE_INDEX;
 		m_lastFillLeftSomeOut = FALSE;
 		m_lastFillCamera = camera_matrix;
 		for (Int round=NEED_SCREEN; round>NEED_NONE; round--) {
@@ -731,10 +731,10 @@ void W3DTreeBuffer::updateTexture(void)
 	for (i=0; i<m_numTreeTypes; i++) {
 		char texturePath[ _MAX_PATH ];
 		m_treeTypes[i].m_numTiles = 0;
-		snprintf( texturePath, ARRAY_SIZE(texturePath), "%s%s",TERRAIN_TGA_DIR_PATH, m_treeTypes[i].m_data->m_textureName.str() );
+		snprintf( texturePath, ARRAY_SIZE(texturePath), "%s%s",TERRAIN_TGA_DIR_PATH, m_treeTypes[i].m_textureName.str() );
 		theFile = TheFileSystem->openFile( texturePath, File::READ|File::BINARY);
 		if (theFile==NULL) {
-			snprintf( texturePath, ARRAY_SIZE(texturePath), "%s%s",TGA_DIR_PATH, m_treeTypes[i].m_data->m_textureName.str() );
+			snprintf( texturePath, ARRAY_SIZE(texturePath), "%s%s",TGA_DIR_PATH, m_treeTypes[i].m_textureName.str() );
 			theFile = TheFileSystem->openFile( texturePath, File::READ|File::BINARY);
 		}
 		if (theFile != NULL) {
@@ -751,7 +751,7 @@ void W3DTreeBuffer::updateTexture(void)
 			}
 			Bool texFound = false;
 			for	(j=0; j<i; j++) {
-				if (m_treeTypes[j].m_data->m_textureName.compareNoCase(m_treeTypes[i].m_data->m_textureName)==0) {					
+				if (m_treeTypes[j].m_textureName.compareNoCase(m_treeTypes[i].m_textureName)==0) {
 					m_treeTypes[i].m_firstTile = 0;
 					m_treeTypes[i].m_tileWidth = width;
 					m_treeTypes[i].m_halfTile = halfTile;
@@ -779,7 +779,7 @@ void W3DTreeBuffer::updateTexture(void)
 			}
 			theFile->close();
 		} else {
-			DEBUG_CRASH(("Could not find texture %s\n", m_treeTypes[i].m_data->m_textureName.str()));
+			DEBUG_CRASH(("Could not find texture %s\n", m_treeTypes[i].m_textureName.str()));
 			m_treeTypes[i].m_firstTile = 0;
 			m_treeTypes[i].m_tileWidth = 0;
 			m_treeTypes[i].m_numTiles = 0;
@@ -819,7 +819,7 @@ void W3DTreeBuffer::updateTexture(void)
 			if (width != tileWidth) continue;
 			Bool texFound = false;
 			for	(i=0; i<texClass; i++) {
-				if (m_treeTypes[i].m_data->m_textureName.compareNoCase(m_treeTypes[texClass].m_data->m_textureName)==0) {					
+				if (m_treeTypes[i].m_textureName.compareNoCase(m_treeTypes[texClass].m_textureName)==0) {
 					m_treeTypes[texClass].m_textureOrigin.x = m_treeTypes[i].m_textureOrigin.x;
 					m_treeTypes[texClass].m_textureOrigin.y = m_treeTypes[i].m_textureOrigin.y;
 					texFound = true;
@@ -956,15 +956,16 @@ UnsignedInt W3DTreeBuffer::doLighting(const Vector3 *normal,
 12% brighter or darker and 10% warmer or cooler, hashed from where the tree stands.  Drawn only: the
 tree's own scale, which a save keeps and the bounds and the toppling read, is left alone, and the
 sun's map draws from the same buffers, so its shadow is the size it is drawn.  Off, both are one
-and the picture is EA's. */
+and the picture is EA's.  A FractalTrees model's own scale is in here too, drawn only like the rest. */
 //=============================================================================
 Real W3DTreeBuffer::varietyScale(const TTree &tree) const
 {
+	const Real modelScale = m_treeTypes[tree.treeType].m_modelScale;
 	if (!m_varietyBaked) {
-		return 1.0f;
+		return modelScale;
 	}
 	const UnsignedInt h = FoliagePlacement::hash((Int)floorf(tree.location.X), (Int)floorf(tree.location.Y), 0x2001);
-	return 0.8f + 0.4f * FoliagePlacement::unit(h);
+	return modelScale * (0.8f + 0.4f * FoliagePlacement::unit(h));
 }
 
 /** And on top of that a height of its own, 0.8 to 1.35 of what its size gives: a stand of one kind
@@ -1094,8 +1095,11 @@ void W3DTreeBuffer::loadTreesInVertexAndIndexBuffers(RefRenderObjListIterator *p
 	for (bNdx=0; bNdx<MAX_BUFFERS; bNdx++) {
 		m_curNumTreeVertices[bNdx] = 0;
 		m_curNumTreeIndices[bNdx] = 0;
-		if (curTree >= m_numTrees) {
+		if (curTree >= m_numTrees || bNdx >= usableBuffers()) {
 			break;
+		}
+		if (m_vertexTree[bNdx] == NULL) {
+			allocateTreeBuffer(bNdx);
 		}
 		VertexFormatXYZNDUV1 *vb;
 		UnsignedShort *ib;
@@ -1195,7 +1199,7 @@ void W3DTreeBuffer::fillTree(const TreeFill &fill, VertexFormatXYZNDUV1 *vertice
 	const TTree &tree = m_trees[fill.tree];
 	const TTreeType &treeType = m_treeTypes[tree.treeType];
 	const Real scale = tree.scale * varietyScale(tree);	// the drawn size only: tree.scale is saved
-	const Real treeTop = treeType.m_bounds.Center.Z + treeType.m_bounds.Radius;
+	const Real treeTop = (treeType.m_bounds.Center.Z + treeType.m_bounds.Radius) / treeType.m_modelScale;	// in the model's units
 	const Vector3 loc = tree.location;
 	const FoliagePlacement::TreeShade shade(loc.X, loc.Y, m_varietyBaked, m_enhancedTreesBaked);
 	const Real theSin = tree.sin;
@@ -1606,24 +1610,28 @@ void W3DTreeBuffer::unitMoved(Object *unit)
 	});
 }
 
+void W3DTreeBuffer::allocateTreeBuffer(Int buffer)
+{
+	#ifdef USE_STATIC
+		m_vertexTree[buffer]=NEW_REF(DX8VertexBufferClass,(DX8_FVF_XYZNDUV1,MAX_TREE_VERTEX+4,DX8VertexBufferClass::USAGE_DEFAULT));
+		m_indexTree[buffer]=NEW_REF(DX8IndexBufferClass,(MAX_TREE_INDEX+4, DX8IndexBufferClass::USAGE_DEFAULT));
+	#else
+		m_vertexTree[buffer]=NEW_REF(DX8VertexBufferClass,(DX8_FVF_XYZNDUV1,MAX_TREE_VERTEX+4,DX8VertexBufferClass::USAGE_DYNAMIC));
+		m_indexTree[buffer]=NEW_REF(DX8IndexBufferClass,(MAX_TREE_INDEX+4, DX8IndexBufferClass::USAGE_DYNAMIC));
+	#endif
+	m_curNumTreeVertices[buffer]=0;
+	m_curNumTreeIndices[buffer]=0;
+}
+
 //=============================================================================
 // W3DTreeBuffer::allocateTreeBuffers
 //=============================================================================
-/** Allocates the index and vertex buffers. */
+/** Allocates the index and vertex buffers.  The FractalTrees option's extra ones wait for the fill. */
 //=============================================================================
 void W3DTreeBuffer::allocateTreeBuffers(void)
 {
-	Int i;
-	for	(i=0; i<MAX_BUFFERS; i++) {
-	#ifdef USE_STATIC
-		m_vertexTree[i]=NEW_REF(DX8VertexBufferClass,(DX8_FVF_XYZNDUV1,MAX_TREE_VERTEX+4,DX8VertexBufferClass::USAGE_DEFAULT));
-		m_indexTree[i]=NEW_REF(DX8IndexBufferClass,(MAX_TREE_INDEX+4, DX8IndexBufferClass::USAGE_DEFAULT));
-	#else
-		m_vertexTree[i]=NEW_REF(DX8VertexBufferClass,(DX8_FVF_XYZNDUV1,MAX_TREE_VERTEX+4,DX8VertexBufferClass::USAGE_DYNAMIC));
-		m_indexTree[i]=NEW_REF(DX8IndexBufferClass,(MAX_TREE_INDEX+4, DX8IndexBufferClass::USAGE_DYNAMIC));
-	#endif
-		m_curNumTreeVertices[i]=0;
-		m_curNumTreeIndices[i]=0;
+	for (Int buffer=0; buffer<STOCK_BUFFERS; buffer++) {
+		allocateTreeBuffer(buffer);
 	}
 	// The buffers are new and empty.  After a device reset (BaseHeightMapRenderObjClass's
 	// ReAcquireResources) nothing else asks for a refill: with the camera still, no tree changes
@@ -1692,6 +1700,58 @@ void W3DTreeBuffer::clearAllTrees(void)
 		m_areaPartition[i] = END_OF_PARTITION;
 	}
 	m_numTreeTypes = 0;
+	m_grownTrees = 0;
+	m_fractalTrees = TheGlobalData && TheGlobalData->m_fractalTrees;
+}
+
+//=============================================================================
+// W3DTreeBuffer::retypeTrees
+//=============================================================================
+/** The FractalTrees option was switched mid-match.  Every type is let go first, so the atlas holds one
+look at a time.  Called at the render's sync point, like the rest of stepTrees. */
+//=============================================================================
+void W3DTreeBuffer::retypeTrees(void)
+{
+	std::vector<const W3DTreeDrawModuleData *> kinds(m_numTrees, nullptr);
+	for (Int tree=0; tree<m_numTrees; tree++) {
+		if (m_trees[tree].treeType >= 0) {
+			kinds[tree] = m_treeTypes[m_trees[tree].treeType].m_data;
+		}
+	}
+	for (Int type=0; type<m_numTreeTypes; type++) {
+		REF_PTR_RELEASE(m_treeTypes[type].m_mesh);
+	}
+	m_numTreeTypes = 0;
+	m_grownTrees = 0;
+	m_fractalTrees = TheGlobalData->m_fractalTrees;
+	for (Int tree=0; tree<m_numTrees; tree++) {
+		// the next fill writes each one whole; its old place in the buffers is another model's size
+		m_trees[tree].moved = false;
+		m_trees[tree].bufferNdx = -1;
+		if (kinds[tree] == NULL) {
+			continue;
+		}
+		const Int type = findTreeType(kinds[tree], m_trees[tree].location);
+		m_trees[tree].treeType = type < 0 ? DELETED_TREE_TYPE : type;
+		if (type >= 0) {
+			placeBounds(m_trees[tree]);
+		}
+	}
+	m_movedTrees.clear();
+	m_needToUpdateTexture = true;
+	m_anythingChanged = true;
+	m_sunCullValid = false;
+}
+
+//=============================================================================
+// W3DTreeBuffer::placeBounds
+//=============================================================================
+void W3DTreeBuffer::placeBounds(TTree &tree) const
+{
+	tree.bounds = m_treeTypes[tree.treeType].m_bounds;
+	tree.bounds.Center *= tree.scale;
+	tree.bounds.Radius *= tree.scale;
+	tree.bounds.Center += tree.location;
 }
 
 //=============================================================================
@@ -1752,7 +1812,7 @@ void W3DTreeBuffer::removeTreesForConstruction(const Coord3D* pos, const Geometr
 // null in unitMoved - the access violation at 0x10 (m_framesToMoveOutward) a player hit with the
 // base game's W3D.big not loaded, so every tree model on the map was missing.
 //=============================================================================
-Int W3DTreeBuffer::addTreeType(const W3DTreeDrawModuleData *data)
+Int W3DTreeBuffer::addTreeType(const W3DTreeDrawModuleData *data, Int fractalVariant)
 {
 	if (m_numTreeTypes>=MAX_TYPES) {
 		DEBUG_CRASH(("Too many kinds of trees in map.  Reduce kinds of trees, or raise tree limit. jba."));
@@ -1762,10 +1822,18 @@ Int W3DTreeBuffer::addTreeType(const W3DTreeDrawModuleData *data)
 
 	m_treeTypes[m_numTreeTypes].m_mesh = NULL;
 
-	RenderObjClass *robj=WW3DAssetManager::Get_Instance()->Create_Render_Obj(data->m_modelName.str());
+	AsciiString modelName = data->m_modelName;
+	AsciiString textureName = data->m_textureName;
+	const FoliagePlacement::FractalKind *fractal = fractalVariant == STOCK_MODEL ? NULL : FoliagePlacement::fractalKind(modelName.str());
+	if (fractal) {
+		modelName.format("Fractal%s%d", fractal->species, fractalVariant);
+		textureName.format("Fractal%s.tga", fractal->species);
+	}
+
+	RenderObjClass *robj=WW3DAssetManager::Get_Instance()->Create_Render_Obj(modelName.str());
 
 	if (robj==NULL) {
-		DEBUG_CRASH(("Unable to find model for tree %s\n", data->m_modelName.str()));
+		DEBUG_CRASH(("Unable to find model for tree %s\n", modelName.str()));
 		return -1;
 	}
 	AABoxClass box;
@@ -1779,7 +1847,7 @@ Int W3DTreeBuffer::addTreeType(const W3DTreeDrawModuleData *data)
 		// straight off it.  The model comes out of a big file the player supplies, so an empty one
 		// is a thing that arrives rather than a thing that cannot happen.
 		if (robj==NULL) {
-			DEBUG_CRASH(("Tree %s is an empty hierarchy.\n", data->m_modelName.str()));
+			DEBUG_CRASH(("Tree %s is an empty hierarchy.\n", modelName.str()));
 			REF_PTR_RELEASE(hlod);
 			return -1;
 		}
@@ -1798,10 +1866,10 @@ Int W3DTreeBuffer::addTreeType(const W3DTreeDrawModuleData *data)
 		REF_PTR_RELEASE(robj);
 	}
 
-	DEBUG_LOG(("TREETYPE %d: %s\n", m_numTreeTypes, data->m_modelName.str()));
+	DEBUG_LOG(("TREETYPE %d: %s\n", m_numTreeTypes, modelName.str()));
 
 	if (m_treeTypes[m_numTreeTypes].m_mesh==NULL) {
-		DEBUG_CRASH(("Tree %s is not simple mesh. Tell artist to re-export. Don't Ignore!!!\n", data->m_modelName.str()));
+		DEBUG_CRASH(("Tree %s is not simple mesh. Tell artist to re-export. Don't Ignore!!!\n", modelName.str()));
 		return -1;
 	}
 
@@ -1820,12 +1888,18 @@ Int W3DTreeBuffer::addTreeType(const W3DTreeDrawModuleData *data)
 	const Matrix3D xfm = m_treeTypes[m_numTreeTypes].m_mesh->Get_Transform();
 	SphereClass bounds(pVert, numVertex);
 	bounds.Center += offset;
+	const Real modelScale = fractal ? fractal->height / FoliagePlacement::FRACTAL_TREE_HEIGHT : 1.0f;
+	bounds.Center *= modelScale;
+	bounds.Radius *= modelScale;
+	m_treeTypes[m_numTreeTypes].m_modelScale = modelScale;
+	m_treeTypes[m_numTreeTypes].m_fractalVariant = fractalVariant;
+	m_treeTypes[m_numTreeTypes].m_textureName = textureName;
 	m_treeTypes[m_numTreeTypes].m_bounds = bounds;
 	m_treeTypes[m_numTreeTypes].m_textureOrigin.x = 0;
 	m_treeTypes[m_numTreeTypes].m_textureOrigin.y = 0;
 	m_treeTypes[m_numTreeTypes].m_data = data;
 	m_treeTypes[m_numTreeTypes].m_offset = offset;
-	m_treeTypes[m_numTreeTypes].m_shadowSize = (box.Extent.X + box.Extent.Y); // Average extent * 2. jba.
+	m_treeTypes[m_numTreeTypes].m_shadowSize = modelScale * (box.Extent.X + box.Extent.Y); // Average extent * 2. jba.
 	m_treeTypes[m_numTreeTypes].m_doShadow = data->m_doShadow;
 	m_numTreeTypes++;
 	return m_numTreeTypes-1;
@@ -1884,8 +1958,8 @@ Bool W3DTreeBuffer::addSceneryTree(Coord3D location, Real scale, Real angle, Int
 		// for what each buffer's last break wastes
 		const MeshModelClass *model = m_treeTypes[m_trees[tree].treeType].m_mesh->Peek_Model();
 		const Int vertices = model->Get_Vertex_Count(), indices = 3*model->Get_Polygon_Count();
-		if (m_alwaysVertices + vertices > (MAX_BUFFERS-1)*MAX_TREE_VERTEX
-			|| m_alwaysIndices + indices > (MAX_BUFFERS-1)*MAX_TREE_INDEX) {
+		if (m_alwaysVertices + vertices > (usableBuffers()-1)*MAX_TREE_VERTEX
+			|| m_alwaysIndices + indices > (usableBuffers()-1)*MAX_TREE_INDEX) {
 			m_numTrees--;
 			return FALSE;
 		}
@@ -1907,24 +1981,34 @@ const W3DTreeDrawModuleData *W3DTreeBuffer::getTreeData(Int i, Vector3 *location
 	return m_treeTypes[m_trees[i].treeType].m_data;
 }
 
+Int W3DTreeBuffer::findTreeType(const W3DTreeDrawModuleData *data, const Vector3 &location)
+{
+	const auto findOrAdd = [this, data](Int fractalVariant) {
+		for (Int i=0; i<m_numTreeTypes; i++) {
+			if (m_treeTypes[i].m_fractalVariant == fractalVariant &&
+					m_treeTypes[i].m_data->m_modelName.compareNoCase(data->m_modelName)==0 &&
+					m_treeTypes[i].m_data->m_textureName.compareNoCase(data->m_textureName)==0) {
+				return i;
+			}
+		}
+		return addTreeType(data, fractalVariant);
+	};
+	if (m_fractalTrees && m_grownTrees < MOST_GROWN_TREES && FoliagePlacement::fractalKind(data->m_modelName.str())) {
+		const Int grown = findOrAdd(FoliagePlacement::fractalVariant(location.X, location.Y));
+		if (grown >= 0) {
+			m_grownTrees++;
+			return grown;
+		}
+	}
+	return findOrAdd(STOCK_MODEL);	// a grown model that would not load leaves the map its own
+}
+
 Int W3DTreeBuffer::insertTree(DrawableID id, Coord3D location, Real scale, Real angle, Int swayType,
 	const W3DTreeDrawModuleData *data, Bool partition)
 {
-	Int treeType = DELETED_TREE_TYPE;
-	Int i;
-	for (i=0; i<m_numTreeTypes; i++) {
-		if (m_treeTypes[i].m_data->m_modelName.compareNoCase(data->m_modelName)==0 && 
-				m_treeTypes[i].m_data->m_textureName.compareNoCase(data->m_textureName)==0) {
-			treeType = i;
-			break;
-		}
-	}
+	const Int treeType = findTreeType(data, Vector3(location.x, location.y, location.z));
 	if (treeType<0) {
-		treeType = addTreeType(data);
-		if (treeType<0) {
-			return -1;
-		}
-		m_needToUpdateTexture = true;
+		return -1;
 	}
 	if (partition && (data->m_framesToMoveOutward > 2 || data->m_doTopple)) {
 		// Trees/grass that topples or gets pushed aside (outward) gets put in the area partition. jba [7/7/2003]
@@ -1940,11 +2024,7 @@ Int W3DTreeBuffer::insertTree(DrawableID id, Coord3D location, Real scale, Real 
 	m_trees[m_numTrees].scale = scale;
 	m_trees[m_numTrees].location = Vector3(location.x, location.y, location.z);
 	m_trees[m_numTrees].treeType = treeType;
-	// Translate the bounding sphere of the model.
-	m_trees[m_numTrees].bounds = m_treeTypes[treeType].m_bounds;
-	m_trees[m_numTrees].bounds.Center *= m_trees[m_numTrees].scale;
-	m_trees[m_numTrees].bounds.Radius *= m_trees[m_numTrees].scale;
-	m_trees[m_numTrees].bounds.Center += m_trees[m_numTrees].location;
+	placeBounds(m_trees[m_numTrees]);
 	// Initially set it invisible.  cull will update it's visiblity flag.
 	m_trees[m_numTrees].visible = false;
 	m_trees[m_numTrees].drawableID = id;
@@ -1986,11 +2066,7 @@ Bool W3DTreeBuffer::updateTreePosition(DrawableID id, Coord3D location, Real ang
 			m_trees[i].location = Vector3(location.x, location.y, location.z);
 			m_trees[i].sin = WWMath::Sin(angle);
 			m_trees[i].cos = WWMath::Cos(angle);
-			// Translate the bounding sphere of the model.
-			m_trees[i].bounds = m_treeTypes[m_trees[i].treeType].m_bounds;
-			m_trees[i].bounds.Center *= m_trees[i].scale;
-			m_trees[i].bounds.Radius *= m_trees[i].scale;
-			m_trees[i].bounds.Center += m_trees[i].location;
+			placeBounds(m_trees[i]);
 			m_anythingChanged = true;
 			return true;
 		}
@@ -2468,6 +2544,9 @@ DECLARE_PERF_TIMER(Tree_Render)
 //-------------------------------------------------------------------------------------------------
 void W3DTreeBuffer::stepTrees( void )
 {
+	if (!m_alwaysVisible && m_fractalTrees != TheGlobalData->m_fractalTrees) {
+		retypeTrees();	// before the pause below: the options menu pauses the game.  The skirt's are placed again instead
+	}
 	Bool pause = TheScriptEngine->isTimeFrozenScript() || TheScriptEngine->isTimeFrozenDebug();
 	if (TheGameLogic && TheGameLogic->isGamePaused()) {
 		pause = true;

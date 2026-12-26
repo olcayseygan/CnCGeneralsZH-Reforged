@@ -2746,6 +2746,10 @@ TOOLTIP:FoliageQuality
 "How much grows on the ground. Low: grass tufts, bushes and stones. Medium: 3D grass in place of the tufts. High: sunlit treetops and leaves the light shines through. Ultra: thick grass and bushes, flowering patches, and forest past the battlefield's edge and on the cliffs. Looks only: units walk through it. Direct3D 11 only, and off under Classic Graphics. Applies when you press Accept."
 END
 
+GUI:FractalTrees
+"Fractal Trees"
+END
+
 GUI:TerrainRelief
 "Ground Relief"
 END
@@ -9194,6 +9198,10 @@ END
 
 OPTIONTIP:FoliageQuality
 "From bare ground up to thick grass, flowering bushes and forest on the map's edge. Looks only; units walk through."
+END
+
+OPTIONTIP:FractalTrees
+"Grown trees with real branches, ten shapes to a kind. Looks only."
 END
 
 OPTIONTIP:TerrainRelief

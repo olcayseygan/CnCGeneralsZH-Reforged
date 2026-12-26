@@ -237,6 +237,7 @@ GROUP_LAYOUT = [
             check("StructureCollapse", "CheckStructureCollapse"),
             check("KeepWrecks", "CheckKeepWrecks"),
             combo("FoliageQuality", "LabelFoliageQuality", "ComboBoxFoliageQuality"),
+            check("FractalTrees", "CheckFractalTrees"),
             combo("SunShafts", "LabelSunShafts", "ComboBoxSunShafts", MORE),
             check("AmbientOcclusion", "CheckAmbientOcclusion", MORE),
             check("MapLight", "CheckMapLight", MORE),
@@ -418,6 +419,8 @@ NEW_VIEWS = [
     # the catalog's FoliageQuality row, in the place of the four foliage boxes (2026-12-19)
     ("LABEL", "LabelFoliageQuality", "GUI:FoliageQuality"),
     ("COMBO", "ComboBoxFoliageQuality", None),
+    # the catalog's FractalTrees row, the map's trees grown instead of EA's (2026-12-26)
+    ("CHECK", "CheckFractalTrees", "GUI:FractalTrees"),
     # the catalog's IncomeSound row, the cash ding on a deposit (2026-11-28)
     ("CHECK", "CheckIncomeSound", "GUI:IncomeSound"),
     # the catalog's IncomeReadout row, the income beside the bar's money (2026-11-28)
@@ -1144,9 +1147,9 @@ def selfcheck():
     # Tree Canopy Lighting and Leaf Lighting (2026-12-18), less the two 45 degree snap boxes that Ctrl
     # replaced (GitHub #292, #300), the four foliage boxes as one Foliage Quality (2026-12-19) and
     # Render Scale, Upscaler, Sharpening, Sun Size and Graphics API (2026-12-20), Menu Map (2026-12-21), and
-    # the nineteen Notifications boxes (2026-12-22), Evacuate (2026-12-23)
-    if len(stems) != 145:
-        problems.append("%d settings on the screen, expected 145" % len(stems))
+    # the nineteen Notifications boxes (2026-12-22), Evacuate (2026-12-23), Fractal Trees (2026-12-26)
+    if len(stems) != 146:
+        problems.append("%d settings on the screen, expected 146" % len(stems))
     for stem in stems:
         for table, language in ((keys, "Patch.str"), (turkish, "Turkish/Generals.str")):
             if "OPTIONTIP:%s" % stem not in table:

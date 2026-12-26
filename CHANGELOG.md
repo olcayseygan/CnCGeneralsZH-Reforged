@@ -294,6 +294,12 @@ Scrolling made the grass flicker. How many of those fine blades the game draws d
 
 Minimise the game while a LAN or online match loads and nobody got to play. The match waits for the load bar to fill and for each team's turn on the hill, and nothing on that screen moves while its window is minimised, so the others sat looking at their own loading screens until you came back. A loading screen nobody can see no longer holds a match up. Against the computer the game still pauses while it is minimised, as it always has.
 
+## No two trees alike
+
+Every oak on a map was the same oak. The game has one model for each kind of tree and stamps it down a thousand times, a few flat cards round a pole. Options > Graphics > Fractal Trees grows them instead: a trunk splits into boughs, each bough splits the way the trunk did, and the last twigs carry the leaves. There are ten shapes of every kind, and which one stands where never changes from match to match.
+
+The map keeps its own mood. Alpine Assault's autumn stays red and gold, the birches keep their white bark, and the half-bare brown woods of Forgotten Forest stay half bare. Snowy trees, palms and willows are drawn as before. The trees still fall under a tank, burn and throw their shadows, and it changes nothing but the picture, so you can play online with it on against somebody who has it off. It is off until you tick it and works at once in a match. Over Forgotten Forest a frame took the graphics card 1.63 ms with it and 1.60 without.
+
 ## Units that stand off the ground
 
 A green tank on the dark grass of Forgotten Forest was easy to lose, and the thicker grass and haze of the newer looks made it easier. Nearly half of what you saw of a unit there was within a shade of the ground beside it. Options > Graphics > Unit Contrast brings that under a third: soldiers, vehicles and aircraft get deeper colour, with the bright and dark parts of their paint pushed apart. It does nearly as much for a night map. On sand it does the least, since GLA paint is the colour of the desert.

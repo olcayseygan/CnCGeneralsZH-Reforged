@@ -17392,6 +17392,10 @@ TOOLTIP:FoliageQuality
 "Zeminde ne kadar bitki biteceği. Düşük: ot öbekleri, çalılar ve taşlar. Orta: öbeklerin yerine 3B çimen. Yüksek: güneş alan ağaç tepeleri ve ışığı geçiren yapraklar. Ultra: gür çimen ve çalılar, çiçekli kümeler, savaş alanının kenarında ve yamaçlarda orman. Yalnızca görüntüdür, birlikler içinden geçer. Yalnızca Direct3D 11 ile, Klasik Grafikler açıkken kapalıdır. Kabul Et'e basınca uygulanır."
 END
 
+GUI:FractalTrees
+"Fraktal Ağaçlar"
+END
+
 GUI:TerrainRelief
 "Zemin Kabartma"
 END
@@ -23351,6 +23355,10 @@ END
 
 OPTIONTIP:FoliageQuality
 "Çıplak zeminden gür çimene, çiçekli çalılara ve harita kenarındaki ormana kadar. Yalnızca görüntüdür, birlikler içinden geçer."
+END
+
+OPTIONTIP:FractalTrees
+"Gerçek dalları olan ağaçlar, her türün on ayrı biçimi var. Yalnızca görüntüdür."
 END
 
 OPTIONTIP:TerrainRelief

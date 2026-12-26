@@ -553,9 +553,12 @@ static void checksumModels( XferCRC &xferCRC )
 		AsciiString model = files[i];
 		model.toLower();
 		// the versus load screen's hillside (LSScene) is drawn only while a match loads and no logic reads
-		// it, so a build without it still joins one with it
+		// it, so a build without it still joins one with it.  The FractalTrees option's models the same: the
+		// logic knows only the map's own tree
 		static const char SHOWCASE_SCENE_PREFIX[] = "art\\w3d\\lsscene";
-		if( i < modelCount && strncmp( model.str(), SHOWCASE_SCENE_PREFIX, sizeof( SHOWCASE_SCENE_PREFIX ) - 1 ) == 0 )
+		static const char FRACTAL_TREE_PREFIX[] = "art\\w3d\\fractal";
+		if( i < modelCount && (strncmp( model.str(), SHOWCASE_SCENE_PREFIX, sizeof( SHOWCASE_SCENE_PREFIX ) - 1 ) == 0
+			|| strncmp( model.str(), FRACTAL_TREE_PREFIX, sizeof( FRACTAL_TREE_PREFIX ) - 1 ) == 0) )
 			continue;
 
 		// retail's and the fork's models only; a mod's own are checksumModModels'

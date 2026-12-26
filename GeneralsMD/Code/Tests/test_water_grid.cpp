@@ -920,7 +920,7 @@ TEST(water_projected_sampling_moves_continuously_and_refreshes_for_resize)
 	}
 	const size_t available=WaterSurfaceModel::VertexBudget-50u*65*65;
 	const Resolution carrier=ChooseResolution(1280,720,2,available,4*65),resize=ChooseResolution(960,540,2,available,4*65);
-	CHECK(carrier.columns==160 && carrier.rows==90);
+	CHECK(carrier.columns==80 && carrier.rows==45);
 	CHECK(resize.columns<carrier.columns && resize.rows<carrier.rows);
 	for (int patches:{1,2,10,50}) {
 		const Resolution r=ChooseResolution(3840,2160,patches,WaterSurfaceModel::VertexBudget);

@@ -86,6 +86,8 @@
 #include "WW3D2/hlod.h"
 #include "WW3D2/htree.h"
 #include "WW3D2/rendobj.h"
+#include "WW3D2/mapper.h"
+#include "WW3D2/matinfo.h"
 #include "WW3D2/mesh.h"
 #include "WW3D2/meshmdl.h"
 #include "WW3D2/ww3d.h"
@@ -3157,6 +3159,27 @@ void ModelConditionInfo::WeaponBarrelInfo::setMuzzleFlashHidden(RenderObjClass *
 }
 
 //-------------------------------------------------------------------------------------------------
+/** A track's sheet slides by itself until a tank's draw module takes it over, and a wreck has no such
+	* module: the Scorpion's ran round its dead hull at full speed, a few others' at a crawl. */
+static void stopTracks( RenderObjClass& wreck )
+{
+	for( Int i = 0; i < wreck.Get_Num_Sub_Objects(); ++i )
+	{
+		RenderObjClass *mesh = wreck.Get_Sub_Object( i );
+		const char *dot = strchr( mesh->Get_Name(), '.' );
+		MaterialInfoClass *materials = dot && strncasecmp( dot + 1, "TREADS", 6 ) == 0 ? mesh->Get_Material_Info() : NULL;
+		for( Int m = 0; materials && m < materials->Vertex_Material_Count(); ++m )
+		{
+			TextureMapperClass *mapper = materials->Peek_Vertex_Material( m )->Peek_Mapper();
+			if( mapper && mapper->Mapper_ID() == TextureMapperClass::MAPPER_ID_LINEAR_OFFSET )
+				((LinearOffsetTextureMapperClass *)mapper)->Set_UV_Offset_Delta( Vector2( 0, 0 ) );
+		}
+		REF_PTR_RELEASE( materials );
+		mesh->Release_Ref();
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
 // The Cold Fusion Reactor glow belongs to the control-rod animation. The HD meshes at distant
 // LODs can have shortened names, but share the retail glow bone. The Superweapon General's
 // extra glow plane has its own bone, attached directly to the root on the damaged model.
@@ -4465,7 +4488,9 @@ void W3DModelDraw::setModelState(const ModelConditionInfo* newState)
 			// as the previous one
 			//
 			m_renderObject->Set_Transform(transform);
-			onRenderObjRecreated(); 
+			if( tmplate->isKindOf( KINDOF_HULK ) )
+				stopTracks( *m_renderObject );
+			onRenderObjRecreated();
 		}
 	} 
 	else 

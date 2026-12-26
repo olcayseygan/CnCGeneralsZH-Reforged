@@ -4729,6 +4729,7 @@ Tests/test_postshader.cpp
 Tests/test_premain_strings.cpp
 Tests/test_production_input.inc
 Tests/test_registryfile.cpp
+Tests/test_render2d.cpp
 Tests/test_render_hooks.cpp
 Tests/test_renderer_atmosphere.cpp
 Tests/test_renderer_effects.cpp

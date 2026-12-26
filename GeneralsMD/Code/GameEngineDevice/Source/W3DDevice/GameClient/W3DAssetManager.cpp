@@ -70,6 +70,9 @@
 #include "render2dsentence.h"
 #include <stdio.h>
 #include "W3DDevice/GameClient/W3DGranny.h"
+#include "W3DDevice/GameClient/W3DModelPatch.h"
+#include "ramfile.h"
+#include <vector>
 #include "Common/PerfTimer.h"
 #include "Common/GlobalData.h"
 #include "Common/GameCommon.h"
@@ -1155,6 +1158,38 @@ Int64 Total_Load_3D_Assets=0;
 static Int Load_3D_Asset_Recursions=0;
 #endif
 //---------------------------------------------------------------------
+/** A model W3DModelPatch rebuilds: the file is read whole, rebuilt in memory and loaded from there.  The
+	* archives and the model checksums still see the file as it lies.  A file the patch leaves alone, or
+	* one that cannot be read, loads the ordinary way. */
+static bool loadPatchedModel(W3DAssetManager *assets, const char *filename)
+{
+	std::vector<unsigned char> bytes;
+	FileClass *file = _TheFileFactory->Get_File(filename);
+	if (file)
+	{
+		if (file->Is_Available() && file->Open())
+		{
+			const int size = file->Size();
+			if (size > 0)
+			{
+				bytes.resize(size);
+				if (file->Read(&bytes[0], size) != size)
+					bytes.clear();
+			}
+			file->Close();
+		}
+		_TheFileFactory->Return_File(file);
+	}
+	if (bytes.empty() || !W3DModelPatch::patchModel(bytes))
+		return assets->WW3DAssetManager::Load_3D_Assets(filename);
+
+	const W3DModelPatch::Report report = W3DModelPatch::lastReport();
+	DEBUG_LOG(("MODELPATCH %s: gun bones added, %d triangles moved onto GUNTURRET\n", filename, report.trianglesMoved));
+	RAMFileClass memory(&bytes[0], (int)bytes.size());
+	return assets->WW3DAssetManager::Load_3D_Assets(memory);
+}
+
+//---------------------------------------------------------------------
 bool W3DAssetManager::Load_3D_Assets( const char * filename )
 {
 #ifdef DUMP_PERF_STATS
@@ -1191,7 +1226,7 @@ bool W3DAssetManager::Load_3D_Assets( const char * filename )
 		return TRUE;	//this file has already been loaded.
 	}
 
-	bool result = WW3DAssetManager::Load_3D_Assets(filename);
+	bool result = W3DModelPatch::wantsModel(filename) ? loadPatchedModel(this, filename) : WW3DAssetManager::Load_3D_Assets(filename);
 
 	// a model read from disk while a match plays is a hitch the load screen should have paid: one line
 	// each, numbered, so a run can count them across any window of frames (the night preload's proof)

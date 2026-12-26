@@ -10371,6 +10371,14 @@ TEST(random_pool_round_trips_and_draws_its_armies)
 	CHECK_EQ( EncodeRandomPool( 0 ), (Int)PLAYERTEMPLATE_RANDOM );
 	CHECK_EQ( DecodeRandomPool( PLAYERTEMPLATE_RANDOM ), 0xFu );
 
+	// a mod's army comes out of plain Random too, and only the retail Random leaves it out
+	PlayerTemplate *toxin = const_cast<PlayerTemplate *>( ThePlayerTemplateStore->getNthPlayerTemplate( 4 ) );
+	toxin->setModIndex( 0 );
+	CHECK( drawIs( PLAYERTEMPLATE_RANDOM, FALSE, std::vector<Int>( four, four + 4 ) ) );
+	CHECK( drawIs( RetailRandomPick(), FALSE, std::vector<Int>( four, four + 3 ) ) );
+	toxin->setModIndex( -1 );
+	CHECK_EQ( RetailRandomPick(), (Int)PLAYERTEMPLATE_RANDOM );
+
 	// America and Toxin: the pick is a Random, a valid faction number, and gives the pool back
 	const Int pick = EncodeRandomPool( 0x9 );
 	CHECK( pick < PLAYERTEMPLATE_RANDOM_POOL );
@@ -32910,15 +32918,6 @@ TEST(modfactions_ai_side_lookups_take_the_mods_own_first)
 	CHECK( data.findBuildList( AsciiString( "Russia" ), 1 ) == russia );
 	CHECK( data.findBuildList( AsciiString( "Russia" ), 0 ) == NULL );			// another mod's
 	CHECK( data.findBuildList( AsciiString( "Russia" ), -1 ) == NULL );
-}
-
-// A plain Random stays with retail's armies under any mod: a mod's faction plays only when it is picked
-TEST(modfactions_stay_out_of_a_plain_random)
-{
-	PlayerTemplate faction;
-	CHECK( !faction.isRandomExcluded() );
-	faction.setModIndex( 0 );
-	CHECK( faction.isRandomExcluded() );
 }
 
 // -modfactions: which skirmish player's scripts a computer player runs.  Its own mod's of its side

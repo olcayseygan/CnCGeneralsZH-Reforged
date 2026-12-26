@@ -3122,7 +3122,7 @@ Bool OnlineStartTeamAIMatch( const OnlineAIMatch &ai )
 		{
 			slot->setState( SLOT_PLAYER, OnlineNickText( ai.nick[i] ), ai.vip[i] );
 			const Int army = ThePlayerTemplateStore ? ThePlayerTemplateStore->getTemplateNumByName( ai.army[i] ) : -1;
-			slot->setPlayerTemplate( army >= 0 ? army : PLAYERTEMPLATE_RANDOM );
+			slot->setPlayerTemplate( army >= 0 ? army : RetailRandomPick() );
 			slot->setNATBehavior( (FirewallHelperClass::FirewallBehaviorType)ONLINE_NAT_SIMPLE );
 			slot->setSkins( i == local ? TankSkin_localLoadout() : 0 );
 			slot->setLocale( "" );
@@ -3133,7 +3133,7 @@ Bool OnlineStartTeamAIMatch( const OnlineAIMatch &ai )
 		{
 			slot->setState( RUNG_STATES[ rung ] );
 			slot->setAIRating( rating );		// after setState, which drops a rating on a change of state
-			slot->setPlayerTemplate( PLAYERTEMPLATE_RANDOM );
+			slot->setPlayerTemplate( RetailRandomPick() );
 		}
 		else
 		{

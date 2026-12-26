@@ -180,7 +180,7 @@ static OnlinePlayMode s_aloneMode = ONLINE_PLAY_RANKED;
 static void loadPicks( void )
 {
 	std::vector<Int> offered;
-	GetRandomDraw( PLAYERTEMPLATE_RANDOM, FALSE, offered );
+	GetRandomDraw( RetailRandomPick(), FALSE, offered );
 	for (Int i = 0; i < ARMIES; ++i)
 	{
 		s_template[ i ] = NOT_OFFERED;
@@ -357,7 +357,7 @@ static Bool startAIMatch( const OnlineAIMatch &ai )
 	// screen would then show
 	GameSlot player;
 	player.setState( SLOT_PLAYER, fromServer( TheGameSpyInfo->getLocalName() ) );
-	player.setPlayerTemplate( s_computerArmy );
+	player.setPlayerTemplate( s_computerArmy == PLAYERTEMPLATE_RANDOM ? RetailRandomPick() : s_computerArmy );
 	player.setColor( -1 );
 	player.setStartPos( -1 );
 	// what the account wears, as the server last said: drawing only, the logic and its CRC never read it,
@@ -372,7 +372,7 @@ static Bool startAIMatch( const OnlineAIMatch &ai )
 	GameSlot computer;
 	computer.setState( RUNG_STATES[ rung ] );
 	computer.setAIRating( rating );		// after setState, which drops a rating on a change of state
-	computer.setPlayerTemplate( PLAYERTEMPLATE_RANDOM );
+	computer.setPlayerTemplate( RetailRandomPick() );
 	computer.setColor( -1 );
 	computer.setStartPos( -1 );
 

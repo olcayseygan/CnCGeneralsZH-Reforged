@@ -146,8 +146,6 @@ public:
 	AsciiString getScoreScreenMusic() const { return m_scoreScreenMusic; }
 
   inline Bool isOldFaction( void ) const { return m_oldFaction; }
-	/// A mod's faction is out of a plain Random: it plays only when somebody picks it.
-	inline Bool isRandomExcluded( void ) const { return m_modIndex >= 0; }
 
 	static const FieldParse* getFieldParse();
 

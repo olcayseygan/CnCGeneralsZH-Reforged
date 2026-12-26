@@ -232,11 +232,11 @@ void W3DGameClient::structureFell(const Coord3D *pos, Real radius)
 /** The Water Splashes option: a blast or a falling body came down at pos.  In water it throws a splash
 	* and, where the water has depth, foam and rings, sized by radius, from the surface.
 	* ParticleSystemReforged.ini holds the systems, outside the multiplayer checksum.  Classic Graphics
-	* and Direct3D 9 keep EA's water, and the Modern water style its own foam. */
+	* and Direct3D 9 keep EA's water. */
 //-------------------------------------------------------------------------------------------------
 void W3DGameClient::splashInWater(const Coord3D *pos, Real radius)
 {
-	if (!TheGlobalData->m_waterSplashes || TheGlobalData->m_classicGraphics || TheGlobalData->m_waterStyle != 0 || !RenderEffects::WorldEffectsAvailable())
+	if (!TheGlobalData->m_waterSplashes || TheGlobalData->m_classicGraphics || !RenderEffects::WorldEffectsAvailable())
 		return;
 	const Coord3D at = *pos;
 	LOGIC_AFTER_TICK( [=]() { splashInWater( &at, radius ); } );

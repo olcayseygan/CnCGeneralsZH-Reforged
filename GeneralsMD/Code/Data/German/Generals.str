@@ -16762,7 +16762,7 @@ TOOLTIP:UnderwaterClarity
 END
 
 TOOLTIP:WaterSplashes
-"Eine Granate, eine Bombe oder ein fallender Körper, der im Wasser landet, wirft eine Fontäne auf und schickt Ringe über die Oberfläche. Nur dein Bild ändert sich: Das Spiel liest nichts davon, und andere Spieler sehen ihre eigene Einstellung. Nur mit Direct3D 11 und klassischem Wasser, aus unter Klassik-Grafik. Gilt, sobald du Annehmen drückst."
+"Eine Granate, eine Bombe oder ein fallender Körper, der im Wasser landet, wirft eine Fontäne auf und schickt Ringe über die Oberfläche. Nur dein Bild ändert sich: Das Spiel liest nichts davon, und andere Spieler sehen ihre eigene Einstellung. Nur mit Direct3D 11, aus unter Klassik-Grafik. Gilt, sobald du Annehmen drückst."
 END
 
 TOOLTIP:Weather
@@ -22422,7 +22422,7 @@ OPTIONTIP:WaterFoam
 END
 
 OPTIONTIP:WaterSplashes
-"Granaten und fallende Körper lassen Wasser spritzen und Ringe ziehen. Nur mit klassischem Wasser."
+"Granaten und fallende Körper lassen Wasser spritzen und Ringe ziehen."
 END
 
 OPTIONTIP:WaterFftResolution

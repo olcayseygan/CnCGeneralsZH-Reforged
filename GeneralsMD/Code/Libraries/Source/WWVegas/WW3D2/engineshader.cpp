@@ -1573,6 +1573,11 @@ float4 main(Input input) : SV_Target
     hlsl+=R"HLSL(    float swellLight=saturate(dot(swellNormal,light));
     float3 scatter=WaterOpticalScatteringSource(WaterParameters.y,offshore,daylight*sunVisible,swellLight);
     scatter=modernWaterMaterialSource(scatter,MaterialColor,MaterialParameters.x,daylight*sunVisible,swellLight);
+    // Over half of the body is the map's own water picture, averaged by its smallest mip, in the
+    // map's own tint, so each map keeps the colour its author gave the water.
+    float bodyLight=(0.08+0.92*saturate(daylight*sunVisible))*(0.55+1.10*swellLight);
+    float3 mapColour=waterLinear(Texture0.SampleLevel(Sampler0,float2(0.5,0.5),16.0).rgb*MaterialColor.rgb);
+    scatter=lerp(scatter,mapColour*bodyLight,0.55);
     if(MaterialParameters.y>0.0) {
         float materialPatch=oceanNoise(wavePosition*0.009+float2(time*0.008,-time*0.006));
         transmission=modernWaterMaterialTransmission(transmission,MaterialColor.rgb,MaterialParameters.y,
@@ -1586,6 +1591,8 @@ float4 main(Input input) : SV_Target
     float crestAmount=.11*crestColour*(.25+.75*saturate(.5-2*dot(resolvedNormal.xy,light.xy)))
         *(.35+.65*(1-saturate(nDotV)))*daylight*sunVisible*fftWeight*fftDamping*(1-cageAmount);
     scatter=lerp(scatter,max(scatter*1.25,float3(.055,.24,.16)),crestAmount);
+    float waveRelief=clamp(spectral.shadingDisplacement.z/cleanRms*0.35+dot(resolvedNormal.xy,light.xy)*3.0,-0.7,1.2);
+    scatter*=1.0+0.9*waveRelief*fftWeight*(1-cageAmount);
 )HLSL";
     if(sdl) hlsl+=R"HLSL(    caustic=lerp(1.0,caustic,materialWindGain);
     transmission=modernWaterTurbidTransmission(transmission,MaterialSurface.x,length(bottom-opticalWorld));
@@ -1680,13 +1687,15 @@ float4 main(Input input) : SV_Target
         *smoothstep(0.15,0.65,fftDamping)*saturate(input.Specular.w)*(0.2+0.8*daylight);
 )HLSL";
     hlsl+=R"HLSL()HLSL";
-    if(cleanMain) hlsl+=R"HLSL(    float cleanFoamWidth=.08+fwidth(spectral.incidentCompression)*.5;
+    if(cleanMain) hlsl+=R"HLSL(    float cleanFoamWidth=.144+fwidth(spectral.incidentCompression)*.5;
     fftFoam=(1-smoothstep(.73-cleanFoamWidth,.73+cleanFoamWidth,spectral.incidentCompression))
         *min(input.Diffuse.r,hullEffects.z)*(1-cageAmount)*(.2+.8*daylight);
+    float foamGrain=oceanNoise(world.xy*0.35)*0.6+oceanNoise(world.xy*1.3)*0.4;
+    fftFoam*=lerp(1.0,smoothstep(0.3,0.7,foamGrain),0.8);
 )HLSL";
     hlsl+=R"HLSL(    crestFoam=lerp(crestFoam,fftFoam,fftWeight);
-    foam = max(foam, crestFoam*0.48);
-    foamWithoutShore=max(foamWithoutShore,crestFoam*0.48);
+    foam = max(foam, crestFoam*0.60);
+    foamWithoutShore=max(foamWithoutShore,crestFoam*0.60);
     // Generated bow/stern crests come from the displaced mesh's physical packet. Their
     // coverage is independent of illumination and joins the same lit surface as hull wash
     // and history; putting it through generic crest shading dimmed this response twice.
@@ -1734,7 +1743,7 @@ float4 main(Input input) : SV_Target
     float oceanViewVisibility = oceanViewCosine / max(oceanViewCosine*(1.0-environmentK)+environmentK,0.0001);
     float environmentFresnel=0.025+0.975*pow(1.0-oceanViewCosine,5.0);
     float visibleFresnel = lerp(fresnel,environmentFresnel*oceanViewVisibility,offshore);
-    float3 surface = lerp(body, reflection, visibleFresnel) + highlight;
+    float3 surface = lerp(body, reflection*0.85, visibleFresnel) + highlight;
     if(materialBubbleWeight>0.0) {
         float film=saturate(materialBubbles.rim*0.16+materialBubbles.cap*0.045+materialBubbles.ripple*0.065)*materialBubbleWeight;
         surface=lerp(surface,modernWaterBubbleFilm(MaterialColor.rgb)*(0.12+0.88*daylight*sunVisible),film);
@@ -1835,7 +1844,8 @@ bool EngineShader_Pixel_Program(EngineShaderProgram program,
 	// Direct3D 11 draws the Modern water from the same text, bound by dx11water.cpp.  The Classic
 	// style registers the classic names, whose transcription is the one this target always wrote.
 	if (modern_water) {
-		write_modern_water(hlsl, program == ENGINE_SHADER_WATER_RIVER);
+		const bool river = program == ENGINE_SHADER_WATER_RIVER;
+		write_modern_water(hlsl, river, true, waveHeading && !river, cleanMain && !river);
 		if (!CombinerShader_Append_Pixel_Pipeline(pipeline, hlsl)) return false;
 		hlsl += "    return current;\n}\n";
 		return true;

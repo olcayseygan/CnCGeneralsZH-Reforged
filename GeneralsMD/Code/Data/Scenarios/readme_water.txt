@@ -12,7 +12,7 @@
 #     -fps 120 -noFPSLimit -particlecap 2500 -map "Maps\Flash Effect\Flash Effect.map"
 #     -autoskirmish 2 -takeover -side 0 FactionAmerica -side 1 FactionGLAToxinGeneral -seed 7
 #     -scenario readme_water -cinema readme_water -video 60 2460 readme_water -maxframes 2520
-#   with WaterStyle = 1, CloudStyle = 1, WaterFoam = yes, TeamGlow = no, Bloom = 2 and
+#   with ReforgedWater = 1, CloudStyle = 1, WaterFoam = yes, TeamGlow = no, Bloom = 2 and
 #   OpenAtMaxZoom = yes in the run's Options.ini
 
 10    spawn      0  AmericaCommandCenter            1   start0:240:60

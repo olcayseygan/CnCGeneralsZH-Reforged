@@ -74,8 +74,12 @@ inline size_t VertexBound(int columns,int rows,size_t boundaryKnots=0) {
     return size_t(columns+1)*(rows+1)+6u*(columns+rows+4)+boundaryKnots;
 }
 struct Resolution { int columns,rows; };
+// The mesh is built again every frame the camera moves. At 16 pixels a cell a sliding camera costs half what
+// it did at 8, and neither the picture nor its frame to frame movement changed.
+constexpr int CellPixels=16,MaxColumns=96,MaxRows=64;
 inline Resolution ChooseResolution(int width,int height,int flatPatches,size_t available,size_t boundaryKnots=0) {
-    Resolution r={(std::max)(8,(std::min)(192,(width+7)/8)),(std::max)(8,(std::min)(128,(height+7)/8))};
+    const auto cells=[](int pixels,int most) { return (std::max)(8,(std::min)(most,(pixels+CellPixels-1)/CellPixels)); };
+    Resolution r={cells(width,MaxColumns),cells(height,MaxRows)};
     const size_t share=available/size_t((std::max)(1,flatPatches));
     while (VertexBound(r.columns,r.rows,boundaryKnots)>(std::min)(size_t(60000),share) && (r.columns>2 || r.rows>2)) {
         r.columns=(std::max)(2,r.columns/2);r.rows=(std::max)(2,r.rows/2);

@@ -75,7 +75,9 @@ static D3DCompileFunction compiler_function()
 // The cache file is this marker, then one record a program: the hash, the byte count, the bytes.
 // The shipped file (Load_Shipped_Programs) is the same format.
 static const char SHADER_CACHE_MAGIC[8] = { 'D', 'X', '1', '1', 'S', 'C', '1', '\0' };
-static const unsigned SHADER_CACHE_LARGEST_PROGRAM = 1u << 20;
+// A record past this ends the read as damaged.  The clean water's pixel program, compiled without
+// optimisation, is 1.5 MB: under the old 1 MB limit every launch compiled it again for half a minute.
+static const unsigned SHADER_CACHE_LARGEST_PROGRAM = 4u << 20;
 static const unsigned long SHADER_CACHE_SAVE_INTERVAL_MS = 10000;
 
 // Every record of a cache file into programs, a record whole or not at all: a file cut short by a
@@ -4157,6 +4159,7 @@ bool DX11BackendClass::Resolve(Pipeline & pipeline)
 	// did, which is nearly all of them: the renderer walks its texture categories, so a category's
 	// meshes arrive in a row, and sorted particles go back and forth between a few pipelines.  See
 	// ResolveMemo in the header for what building the key costs and why memcmp is safe here.
+	const unsigned water_variant = Water_Variant();
 	for (unsigned probe = 0; probe < RESOLVE_MEMO_ENTRIES; ++probe) {
 		const unsigned entry = (LastMemo + probe) % RESOLVE_MEMO_ENTRIES;
 		ResolveMemo & memo = Memos[entry];
@@ -4164,6 +4167,7 @@ bool DX11BackendClass::Resolve(Pipeline & pipeline)
 			&& memo.Format == VertexFormat
 			&& memo.VertexProgram == VertexProgram
 			&& memo.PixelProgram == PixelProgram
+			&& memo.WaterVariant == water_variant
 			&& memcmp(&memo.Vertex, &vertex_description, sizeof(vertex_description)) == 0
 			&& memcmp(&memo.Combiner, &combiner_description, sizeof(combiner_description)) == 0) {
 			pipeline = memo.Resolved;
@@ -4179,6 +4183,7 @@ bool DX11BackendClass::Resolve(Pipeline & pipeline)
 	resolve_key.Format = VertexFormat;
 	resolve_key.VertexProgram = VertexProgram;
 	resolve_key.PixelProgram = PixelProgram;
+	resolve_key.WaterVariant = water_variant;
 	memcpy(&resolve_key.Vertex, &vertex_description, sizeof(vertex_description));
 	memcpy(&resolve_key.Combiner, &combiner_description, sizeof(combiner_description));
 	ResolutionMap::iterator resolved = Resolutions.find(resolve_key);
@@ -4207,7 +4212,8 @@ bool DX11BackendClass::Resolve(Pipeline & pipeline)
 		? EngineShader_Name(PixelProgram)
 			+ CombinerShader_Pipeline_Key(combiner_description.PixelPipeline)
 		: CombinerShader_Key(combiner_description);
-	const std::string key = vertex_key + pixel_key + format;
+	const std::string water_key = (water_variant != 0) ? "|water" + std::to_string(water_variant) : std::string();
+	const std::string key = vertex_key + pixel_key + water_key + format;
 
 	std::map<std::string, Pipeline>::const_iterator existing = Pipelines.find(key);
 	if (existing != Pipelines.end()) {
@@ -4254,7 +4260,8 @@ bool DX11BackendClass::Resolve(Pipeline & pipeline)
 		return false;
 	}
 	const bool wrote_pixel = (PixelProgram != ENGINE_SHADER_NONE)
-		? EngineShader_Pixel_Program(PixelProgram, combiner_description.PixelPipeline, pixel_hlsl)
+		? EngineShader_Pixel_Program(PixelProgram, combiner_description.PixelPipeline, pixel_hlsl,
+			COMBINER_SHADER_TARGET_D3D11, false, Clean_Water_Draw())
 		: CombinerShader_Generate(combiner_description, COMBINER_SHADER_TARGET_D3D11, pixel_hlsl);
 	if (!wrote_pixel) {
 		Note_Refusal("the pixel half would not generate this description");
@@ -4376,6 +4383,7 @@ void DX11BackendClass::Remember_Resolution(PipelineUse * use, const Pipeline & r
 	memo.Format = VertexFormat;
 	memo.VertexProgram = VertexProgram;
 	memo.PixelProgram = PixelProgram;
+	memo.WaterVariant = Water_Variant();
 	memo.Resolved = resolved;
 	memo.Use = use;
 	LastResolveHeld = true;
@@ -5625,6 +5633,9 @@ void DX11BackendClass::Note_Refusal(const char * reason)
 void DX11BackendClass::Refuse(const std::string & key, RefusalReason reason)
 {
 	RefusedPipelines[key] = reason;
+	if (EngineShader_Is_Modern_Water(PixelProgram)) {
+		Refuse_Clean_Water();
+	}
 	switch (reason) {
 	case REFUSED_NO_STAGE:   ++RefusedNoStage; break;
 	case REFUSED_NO_LAYOUT:  ++RefusedNoLayout; break;

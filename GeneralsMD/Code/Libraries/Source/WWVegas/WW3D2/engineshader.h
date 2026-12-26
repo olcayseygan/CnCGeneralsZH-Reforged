@@ -115,7 +115,7 @@ bool EngineShader_Reads_Scene_Depth(EngineShaderProgram program);
 bool EngineShader_Uses_Extended_Pixel_Constants(EngineShaderProgram program);
 
 // The two programs the Modern water style draws with: the plain names, which W3DWater registers
-// only under that style.  Their text reads the water's own constant block and fifteen stages.
+// only under that style.  Their text reads the water's own constant block and sixteen stages.
 inline bool EngineShader_Is_Modern_Water(EngineShaderProgram program)
 {
 	return program == ENGINE_SHADER_WATER_TRAPEZOID || program == ENGINE_SHADER_WATER_RIVER;

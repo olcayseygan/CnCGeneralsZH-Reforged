@@ -318,6 +318,7 @@ GROUP_LAYOUT = [
             combo("PlayerColors", "LabelPlayerColors", "ComboBoxPlayerColors"),
             check("SelectionOutlines", "CheckSelectionOutlines"),
             check("OrderLines", "CheckOrderLines"),
+            check("BuilderLines", "CheckBuilderLines"),
             check("DamageNumbers", "CheckDamageNumbers"),
             combo("ProductionBadge", "LabelProductionBadge", "ComboBoxProductionBadge"),
             combo("TargetMarkers", "LabelTargetMarkers", "ComboBoxTargetMarkers", MORE),
@@ -421,6 +422,8 @@ NEW_VIEWS = [
     ("COMBO", "ComboBoxFoliageQuality", None),
     # the catalog's FractalTrees row, the map's trees grown instead of EA's (2026-12-26)
     ("CHECK", "CheckFractalTrees", "GUI:FractalTrees"),
+    # the catalog's BuilderLines row, dashes from a builder to its site (2026-12-26)
+    ("CHECK", "CheckBuilderLines", "GUI:BuilderLines"),
     # the catalog's IncomeSound row, the cash ding on a deposit (2026-11-28)
     ("CHECK", "CheckIncomeSound", "GUI:IncomeSound"),
     # the catalog's IncomeReadout row, the income beside the bar's money (2026-11-28)
@@ -1148,8 +1151,8 @@ def selfcheck():
     # replaced (GitHub #292, #300), the four foliage boxes as one Foliage Quality (2026-12-19) and
     # Render Scale, Upscaler, Sharpening, Sun Size and Graphics API (2026-12-20), Menu Map (2026-12-21), and
     # the nineteen Notifications boxes (2026-12-22), Evacuate (2026-12-23), Fractal Trees (2026-12-26)
-    if len(stems) != 146:
-        problems.append("%d settings on the screen, expected 146" % len(stems))
+    if len(stems) != 147:
+        problems.append("%d settings on the screen, expected 147" % len(stems))
     for stem in stems:
         for table, language in ((keys, "Patch.str"), (turkish, "Turkish/Generals.str")):
             if "OPTIONTIP:%s" % stem not in table:

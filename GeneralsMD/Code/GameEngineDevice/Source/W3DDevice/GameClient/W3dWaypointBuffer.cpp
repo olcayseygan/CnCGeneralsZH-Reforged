@@ -449,15 +449,21 @@ static const Real ORDER_TARGET_GAP = 1.0f;		///< a target's ring outside the sel
 static const Real ORDER_TARGET_GAP_FINE = 1.3f;	///< the Reforged look's, for its doubled band: the same clear ground between the two rings
 static Real orderTargetGap( void ) { return TheGlobalData->m_classicGraphics ? ORDER_TARGET_GAP : ORDER_TARGET_GAP_FINE; }
 
-static const Real BUILDER_LINE_OPACITY = 0.75f;		///< as wide as an order line but quieter: it is there without being asked for
+static const Real BUILDER_LINE_OPACITY = 0.9f;
 static const Real BUILDER_LINE_ARCH = 0.25f;				///< how high it rises in its middle, of its length on the ground
 static const Real BUILDER_LINE_ARCH_MOST = 60.0f;
+static const Real BUILDER_DASH_PERIOD = 14.0f;		///< a dash and the gap after it, times the order lines' zoom scale
+static const Real BUILDER_DASH_SHARE = 0.57f;			///< the dash's share of the period
+static const UnsignedInt BUILDER_DASH_PERIOD_MS = 640;	///< the dashes run one period toward the site in this
+static const Real BUILDER_DASHES_MOST = 40.0f;		///< a longer line stretches its dashes: each takes a node of the sorted list the particles share
+static const Real BUILDER_DASH_STEP = 3.0f;				///< between two points of a dash
+static const Real BUILDER_DASH_SHORTEST = 0.5f;		///< a dash cut shorter than this at either end is left out
 
 //=============================================================================
 /** A line from 'start' to 'end' laid over the ground, or level with its ends when one of them is in
-		the air, darkened where the shroud lies on it. 'arch' is how far its middle rises above that. */
+		the air, darkened where the shroud lies on it. */
 //=============================================================================
-void W3DWaypointBuffer::recordOrderLine( const Vector3& start, const Vector3& end, Bool airborne, const Vector3& color, Real width, Real opacity, Real arch )
+void W3DWaypointBuffer::recordOrderLine( const Vector3& start, const Vector3& end, Bool airborne, const Vector3& color, Real width, Real opacity )
 {
 	const Vector3 run = end - start;
 	const Int pieces = MAX( 1, (Int)ceil( sqrt( run.X * run.X + run.Y * run.Y ) / ORDER_LINE_SHADE_STEP ) );
@@ -465,7 +471,7 @@ void W3DWaypointBuffer::recordOrderLine( const Vector3& start, const Vector3& en
 	{
 		Vector3 p = start + run * frac;
 		const Real gz = orderGroundZ( p.X, p.Y );
-		p.Z = ( airborne ? MAX( p.Z, gz ) : gz ) + 4.0f * arch * frac * ( 1.0f - frac );
+		p.Z = airborne ? MAX( p.Z, gz ) : gz;
 		return p;
 	};
 	const Real eyePull = -ORDER_LINE_EYE_PULL * m_ringWidthScale;
@@ -492,13 +498,47 @@ void W3DWaypointBuffer::recordOrderLine( const Vector3& start, const Vector3& en
 }
 
 //=============================================================================
-/** Which builder is putting up which building: a thin line in the player's colour from the roof of each
-		of them, arched through the air over what stands between, down to the middle of its site, selected
-		or not. A selected builder whose own order line is drawn has said it already. */
+/** Dashes from 'start' to 'end' on an arch 'arch' high in its middle, running toward 'end' and each
+		darkened by the shroud under its own middle. */
 //=============================================================================
-void W3DWaypointBuffer::takeBuilderLines( Real width, Real opacity )
+void W3DWaypointBuffer::recordFlowingDashes( const Vector3& start, const Vector3& end, Real arch, const Vector3& color, Real width )
 {
-	if( CinemaDirector_hidesHud() || TheDisplay->isLetterBoxed() )
+	const Vector3 run = end - start;
+	const Real flat = (Real)sqrt( run.X * run.X + run.Y * run.Y );
+	auto pointAt = [&]( Real distance ) -> Vector3
+	{
+		const Real frac = distance / flat;
+		Vector3 p = start + run * frac;
+		p.Z = MAX( p.Z, orderGroundZ( p.X, p.Y ) ) + 4.0f * arch * frac * ( 1.0f - frac );
+		return p;
+	};
+	const Real eyePull = -ORDER_LINE_EYE_PULL * m_ringWidthScale;
+	const Real period = MAX( BUILDER_DASH_PERIOD * m_orderLineZoomScale, flat / BUILDER_DASHES_MOST );
+	const Real dash = period * BUILDER_DASH_SHARE;
+	// the share of a period run so far comes off the clock alone, so a zoom stretches the dashes without a jump
+	const Real flowed = period * (Real)( (UnsignedInt)WW3D::Get_Sync_Time() % BUILDER_DASH_PERIOD_MS ) / (Real)BUILDER_DASH_PERIOD_MS;
+	for( Real at = flowed - period; at < flat; at += period )
+	{
+		const Real from = MAX( 0.0f, at ), length = MIN( flat, at + dash ) - from;
+		if( length < BUILDER_DASH_SHORTEST )
+			continue;
+		const Int pieces = (Int)ceil( length / BUILDER_DASH_STEP );
+		m_cleanPoints.clear();
+		for( Int k = 0; k <= pieces; ++k )
+			m_cleanPoints.push_back( pointAt( from + length * k / pieces ) );
+		const Vector3 middle = pointAt( from + 0.5f * length );
+		recordRingPieces( DRAW_ORDER_LINE, color * shroudLight( middle.X, middle.Y ), width, BUILDER_LINE_OPACITY, eyePull );
+	}
+}
+
+//=============================================================================
+/** Which builder is putting up which building: dashes in the player's colour from the roof of each of
+		them, arched through the air over what stands between, down to the middle of its site, selected or
+		not. A selected builder whose own order line is drawn has said it already. */
+//=============================================================================
+void W3DWaypointBuffer::takeBuilderLines( Real width )
+{
+	if( !TheGlobalData->m_builderLines || CinemaDirector_hidesHud() || TheDisplay->isLetterBoxed() )
 		return;
 	const Player *player = TheControlBar->getWatchedPlayer();
 	if( player == NULL )
@@ -533,8 +573,8 @@ void W3DWaypointBuffer::takeBuilderLines( Real width, Real opacity )
 			continue;		// it has got there
 
 		const Real roof = orderGroundZ( ring.x, ring.y ) + builder->getGeometryInfo().getMaxHeightAbovePosition();
-		recordOrderLine( Vector3( ring.x, ring.y, roof ), Vector3( middle.x, middle.y, middle.z ), TRUE, color, width, opacity,
-										 MIN( BUILDER_LINE_ARCH * flat, BUILDER_LINE_ARCH_MOST ) );
+		recordFlowingDashes( Vector3( ring.x, ring.y, roof ), Vector3( middle.x, middle.y, middle.z ),
+												 MIN( BUILDER_LINE_ARCH * flat, BUILDER_LINE_ARCH_MOST ), color, width );
 	}
 }
 
@@ -594,7 +634,7 @@ void W3DWaypointBuffer::takeReadsForRender(void)
 				return ringCut( ring.r + markHalf );
 			return ringCut( ( hint.mark == InGameUI::ORDER_MARK_FLAG ? endRadius : jointRadius ) * markScale + markHalf );
 		};
-		takeBuilderLines( lineWidth, BUILDER_LINE_OPACITY );
+		takeBuilderLines( lineWidth );
 
 		std::vector< std::pair<ObjectID, UnsignedInt> > ringedTargets;
 		const std::vector<InGameUI::OrderHint>& hints = TheInGameUI->getOrderHints();

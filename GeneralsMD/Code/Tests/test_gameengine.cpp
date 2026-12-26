@@ -28068,6 +28068,28 @@ TEST(an_order_kind_wears_one_of_five_colours)
 	CHECK_EQ( InGameUI::orderKindColor( InGameUI::ORDER_HINT_GUARD, 0x00FFFFFF ), InGameUI::orderKindColor( InGameUI::ORDER_HINT_GUARD, 0 ) );
 }
 
+TEST(builder_lines_are_a_check_box_that_starts_on)
+{
+	const OptionDef *def = findOptionDef( "BuilderLines" );
+	CHECK( def != NULL );
+	if( def == NULL )
+		return;
+	CHECK_EQ( (Int)def->kind, (Int)OPTION_BOOL );
+	CHECK_EQ( (Int)def->apply, (Int)APPLY_LIVE );
+	CHECK( strstr( def->widgetName, "CheckBuilderLines" ) != NULL );
+
+	GlobalData *saved = TheWritableGlobalData;
+	GlobalData *scratch = NEW GlobalData;
+	TheWritableGlobalData = scratch;
+
+	CHECK( scratch->m_builderLines );
+	def->set( 0 );
+	CHECK( !scratch->m_builderLines );
+
+	TheWritableGlobalData = saved;
+	delete scratch;
+}
+
 TEST(empty_building_slots_are_a_check_box_that_starts_on)
 {
 	const OptionDef *def = findOptionDef( "EmptyBuildingPips" );

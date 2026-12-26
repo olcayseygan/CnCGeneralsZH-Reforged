@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## You can see the sunlight in the air
+
+Sun Shafts used to touch the ground and little else, so even on its highest step you could look at a forest at sunrise and not notice it was on. The light now hangs in the air: where a low sun comes through between two trees or two houses, bright beams lie across the gap and run the way the shadows do. The shadows between them stay as dark as they were, open ground stays clear, and a tank or a house standing in a beam takes only a third of it, so you never lose a unit in the glow. Water and ground you have not explored get none. The Sun Shafts setting now reads Off, Soft or Strong: Low has become Soft, faint beams for those who want the picture calm, and High has become Strong. If you had it on High, you see the strong beams straight away.
+
 ## New water in the Reforged picture
 
 The Reforged picture used to lay a rippling texture over every sea and river. Real waves now roll across them. They stand taller far out and flatten as the bottom comes up, foam gathers where they break, and in the shallows you see the bed before the depth takes it. A bridge and the palms on the bank stand upside down in the river below them. Each map keeps the water colour its maker gave it, so a toxic green pool stays one.
@@ -1793,7 +1797,7 @@ Now every player gets the growing pay, and holding the middle adds a quarter to 
 
 ## Sunlight between the buildings
 
-- Options > Display > Picture has Sun Shafts, Off, Low or High. A low sun now lights the dust in the air as well as the ground: in a town or a forest the air in front of a wall the sun is behind stays dark, and the sunlit ground in a narrow gap between two shadows takes soft warm streaks running the way the shadows do. Open ground in full sun stays as it was, and nothing standing in shadow is ever brightened. The air also glows a little toward the sun along the top of the screen, and turning the camera round moves the glow to the other side. It is meant to be quiet, strongest on morning and evening maps and gone at night; with Day and Night ticked it fades out at nightfall, comes back at dawn and runs warmer through the dusk. Air over the black shroud never lights up, so it gives nothing away.
+- Options > Display > Picture has Sun Shafts, Off, Soft or Strong. A low sun now lights the dust in the air as well as the ground: in a town or a forest the air in front of a wall the sun is behind stays dark, and the sunlit ground in a narrow gap between two shadows takes soft warm streaks running the way the shadows do. Open ground in full sun stays as it was, and nothing standing in shadow is ever brightened. The air also glows a little toward the sun along the top of the screen, and turning the camera round moves the glow to the other side. It is meant to be quiet, strongest on morning and evening maps and gone at night; with Day and Night ticked it fades out at nightfall, comes back at dawn and runs warmer through the dusk. Air over the black shroud never lights up, so it gives nothing away.
 - It follows the sun's own shadows, so a unit hidden from you casts no band. It needs Direct3D 11 and the shadows on, and stays off under Classic Graphics.
 - Ground Relief, under Options > World and off by default, lets the stones, cracks and ridges of the ground catch the map's sun, so a rocky slope shows its relief where it used to lie as a flat painted sheet. It needs Direct3D 11. The bumps used to be guessed from the painting's colours alone. Sand, dirt, grass, rock and snow now take them from scans of real ground, so the desert looks walked on. Stones have depth as you move the camera and hide the ground behind them, two kinds of ground meet along the shape of the stones and the grass, and rock and snow gleam where the sun strikes while sand stays dull. The land itself does not move, so your tanks stand, drive and shoot exactly where they did.
 

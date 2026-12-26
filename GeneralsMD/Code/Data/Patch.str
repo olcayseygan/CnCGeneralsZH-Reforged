@@ -2808,11 +2808,11 @@ GUI:SunShafts0
 END
 
 GUI:SunShafts1
-"Low"
+"Soft"
 END
 
 GUI:SunShafts2
-"High"
+"Strong"
 END
 
 TOOLTIP:SunShafts
@@ -9266,7 +9266,7 @@ OPTIONTIP:MapLight
 END
 
 OPTIONTIP:SunShafts
-"Sunlight falls in beams through dust between buildings and trees, strongest at dawn and dusk. High draws smoother beams than Low."
+"Sunlight falls in beams through dust between buildings and trees, strongest at dawn and dusk. Soft keeps them faint, Strong makes them stand out."
 END
 
 OPTIONTIP:AmbientOcclusion

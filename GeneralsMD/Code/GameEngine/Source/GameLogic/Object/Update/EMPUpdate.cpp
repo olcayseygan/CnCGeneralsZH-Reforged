@@ -65,7 +65,8 @@ void EMPUpdate::showSparks( const ParticleSystemTemplate *tmp, const GeometryInf
 	LOGIC_CENSUS( CENSUS_PARTICLES );
 	for (ParticleSystem *sys : TheParticleSystemManager->getAllParticleSystems())
 	{
-		if (sys->getAttachedObject() != victimID || sys->getTemplate() != tmp || sys->isDestroyed())
+		// a system that died this pass leaves its place in the list empty until the list is packed
+		if (sys == NULL || sys->getAttachedObject() != victimID || sys->getTemplate() != tmp || sys->isDestroyed())
 			continue;
 
 		if (sys->getSystemLifetimeLeft() < lifetime)

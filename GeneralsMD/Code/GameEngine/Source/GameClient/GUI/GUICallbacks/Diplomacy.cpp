@@ -103,6 +103,8 @@ static GameWindow *staticTextStatus[MAX_SLOTS] = {NULL, NULL, NULL, NULL, NULL, 
 static GameWindow *buttonMute[MAX_SLOTS] = {NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL};
 static GameWindow *buttonUnMute[MAX_SLOTS] = {NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL};
 static Int slotNumInRow[MAX_SLOTS];
+static const Int SEAT_ROWS = 8;										///< Diplomacy.wnd's rows; the seats past them are reached with the wheel
+static Int seatsScrolledPast = 0;									///< how many seats stand above the first row
 
 // The money column (fork, Tools/diplomacy_layout.py).  The amount each row would send is kept per
 // slot, so it survives the screen being closed and opened again.
@@ -463,6 +465,42 @@ static void observerTabDraw( GameWindow *window, WinInstanceData *instData )
 	TheInGameUI->drawObserverTab(panel);
 }
 
+/// seats listed below the last row: PopulateInGameDiplomacyPopup numbers them on past the window's own
+static Int seatsBelowRows( void )
+{
+	Int below = 0;
+	while (SEAT_ROWS + below < MAX_SLOTS && slotNumInRow[SEAT_ROWS + below] >= 0)
+		++below;
+	return below;
+}
+
+static Bool seatListOverflows( void )
+{
+	return !winInGame->winIsHidden() && seatsScrolledPast + seatsBelowRows() > 0;
+}
+
+/// the In Game page, with a bar beside its rows once there are more seats than rows
+static void seatListDraw( GameWindow *window, WinInstanceData *instData )
+{
+	if (theDefaultDraw)
+		theDefaultDraw(window, instData);
+	GameWindow *first = staticTextPlayer[0], *last = staticTextPlayer[SEAT_ROWS - 1];
+	if (first == NULL || last == NULL || !seatListOverflows())
+		return;
+	static const Color GROOVE = GameMakeColor(0, 0, 0, 160), THUMB = GameMakeColor(196, 196, 196, 255);
+	Int panelX, panelY, panelWidth, panelHeight, x, top, bottom, rowWidth, rowHeight;
+	theWindow->winGetScreenPosition(&panelX, &panelY);
+	theWindow->winGetSize(&panelWidth, &panelHeight);
+	first->winGetScreenPosition(&x, &top);
+	last->winGetScreenPosition(&x, &bottom);
+	last->winGetSize(&rowWidth, &rowHeight);
+	bottom += rowHeight;
+	const Int barX = panelX + panelWidth * 1348 / 1379, barWidth = max(3, panelWidth * 6 / 1379);
+	const Int seats = seatsScrolledPast + SEAT_ROWS + seatsBelowRows(), tall = bottom - top;
+	TheDisplay->drawFillRect(barX, top, barWidth, tall, GROOVE);
+	TheDisplay->drawFillRect(barX, top + tall * seatsScrolledPast / seats, barWidth, tall * SEAT_ROWS / seats, THUMB);
+}
+
 static void updateFunc( WindowLayout *layout, void *param )
 {
 	if (theAnimateWindowManager && TheGlobalData->m_animateWindows)
@@ -770,19 +808,20 @@ void ShowDiplomacy( Bool immediate )
 
 	TheInGameUI->registerWindowLayout(theLayout);
 	grabWindowPointers();
+	seatsScrolledPast = 0;
 	if (panel)
 		dressForPanel();
 	PopulateInGameDiplomacyPopup();
 
-	if (theDefaultDraw == NULL && observerTabDraw != theWindow->winGetDrawFunc())
+	if (theDefaultDraw == NULL)
 		theDefaultDraw = theWindow->winGetDrawFunc();
 	if (watchingTab())
 	{
 		winInGame->winHide(TRUE);
 		theWindow->winSetDrawFunc(observerTabDraw);
 	}
-	else if (theDefaultDraw)
-		theWindow->winSetDrawFunc(theDefaultDraw);
+	else
+		theWindow->winSetDrawFunc(seatListDraw);
 
 	if(TheGameSpyInfo && TheGameSpyInfo->getLocalProfileID() != 0)
 	{
@@ -900,13 +939,23 @@ WindowMsgHandledType DiplomacyInput( GameWindow *window, UnsignedInt msg,
 		}
 
 		// --------------------------------------------------------------------------------------------
-		// the wheel over a row's money controls moves its amount; every control there lets it through
+		// the wheel over a row's money controls moves its amount, anywhere else it moves the list; every
+		// control there lets it through
 		case GWM_WHEEL_UP:
 		case GWM_WHEEL_DOWN:
 		{
 			Int row = moneyRowAt(LOLONGTOSHORT(mData1), HILONGTOSHORT(mData1));
 			if (row < 0)
-				return MSG_IGNORED;
+			{
+				if (!seatListOverflows())
+					return MSG_IGNORED;
+				if (msg == GWM_WHEEL_UP && seatsScrolledPast > 0)
+					--seatsScrolledPast;
+				else if (msg == GWM_WHEEL_DOWN && seatsBelowRows() > 0)
+					++seatsScrolledPast;
+				PopulateInGameDiplomacyPopup();
+				return MSG_HANDLED;
+			}
 			adjustMoneyToSend(row, msg == GWM_WHEEL_UP ? 1 : -1);
 			return MSG_HANDLED;
 		}
@@ -1024,7 +1073,7 @@ void PopulateInGameDiplomacyPopup( void )
 	if (staticTextMoneyTitle)
 		staticTextMoneyTitle->winHide(!mayGive);
 
-	Int rowNum = 0;
+	Int rowNum = 0, seatsPassed = 0;
 	for (Int slotNum=0; slotNum<MAX_SLOTS; ++slotNum)
 	{
 		const GameSlot *slot = TheGameInfo->getConstSlot(slotNum);
@@ -1039,6 +1088,8 @@ void PopulateInGameDiplomacyPopup( void )
 					slotNum, (Int)slot->getState(), slot->getPlayerTemplate(), slot->getTeamNumber(), (Int)TheGameLogic->getGameMode()));
 				continue;
 			}
+			if (seatsPassed++ < seatsScrolledPast)
+				continue;
 
 			if (slot->isHuman() && TheGameInfo->getLocalSlotNum() != slotNum && isInGame)
 			{

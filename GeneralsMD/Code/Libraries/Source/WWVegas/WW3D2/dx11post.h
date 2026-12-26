@@ -170,7 +170,9 @@ void DX11Post_Set_Atmosphere(const float horizon[3], const float tint[3], float 
 // into soft streaks along the bearing: a lit gap between two shadows takes the whole band, a sunlit
 // border of one shadow a share, ground with no shadow within Radius nothing.  The dimming is the air in
 // the sun's shadow seen in front of a sunlit surface (a wall the sun is behind, a stand of trees),
-// marched through a low layer of dust.  A shallow ray toward the sun's bearing takes a faint glare.
+// marched through a low layer of dust.  The beams are the sunlit air low over the ground with shade beside
+// it across the bearing, seen in front of whatever lies behind, shade too; air in the shade and open air
+// take none.  A shallow ray toward the sun's bearing takes a faint glare.
 // Half size, blurred by distance and laid on the scene target before the particles.  Every number is
 // the game's (W3DShaderManager's pushSunShafts); strength zero, the default and what the tests start
 // from, is no pass at all.  Set every frame.
@@ -199,6 +201,8 @@ struct DX11PostSunShafts
 	float Glare;					// the glare toward that bearing at a shallow ray
 	float ShallowTop;				// how steep a ray (its share of straight down) still takes any glare
 	float ShallowSpan;				// how much steeper than full glare that is
+	float Air;						// the light of a ray wholly inside a beam, sunlit air between two shadows, of the sun's colour
+	float MostLight;				// the most light all of it adds together, of the sun's colour
 	// The water areas the layer stops at: a ray that ends under one of these surfaces inside its box
 	// (min x, min y, max x, max y) ends on the surface, since water writes no depth.
 	float WaterCount;
@@ -476,6 +480,7 @@ private:
 
 	// The occlusion's two half size targets, made the first time either user asks.
 	bool Ensure_World_Ao_Targets(unsigned & half_width, unsigned & half_height);
+	bool Ensure_Sun_Shaft_Targets(unsigned & half_width, unsigned & half_height);
 
 	bool Draw_Atmosphere(unsigned index, ID3D11ShaderResourceView * depth, const float world_from_clip[16]);
 	bool Create_Shaders();
@@ -543,6 +548,8 @@ private:
 	Target SceneCopy;
 	// Half size, occlusion and distance: the two the blur goes between, made at that pass's first use.
 	Target WorldAoTargets[2];
+	// Half size, the shafts' lift, dimming and beams, the same way.
+	Target SunShaftTargets[2];
 	Target ChainTargets[2];
 	// Under a render scale, the upscale's screen size output that the sharpen reads after it.
 	Target UpscaleTarget;

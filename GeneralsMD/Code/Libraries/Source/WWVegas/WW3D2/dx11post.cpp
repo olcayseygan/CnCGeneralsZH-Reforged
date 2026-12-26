@@ -340,10 +340,10 @@ static float clamp_shaft(float value, float lo, float hi)
 
 // The hard bounds, whatever the game or a tuning key hands in, so no value can blow the picture out:
 // the strength, the band, the one-sided share, the radius and the glare stop at the owner's most (a gap
-// about +30 levels, the glare about +8), the lift as a whole under SHAFT_MOST_LIFT in the composite, the
-// dimming under a share of the receivers' own shadow.  The colour is scaled so its brightest channel is
-// at most one, so a map sun brighter than white does not lift the ceiling with it.  A key can make it
-// weaker or reshape it, never brighter.
+// about +30 levels, the glare about +8), the light as a whole, beams and all, under MostLight in the
+// composite, the dimming under a share of the receivers' own shadow.  The colour is scaled so its
+// brightest channel is at most one, so a map sun brighter than white does not lift the ceiling with it.
+// Only Air and MostLight go over the game's defaults, for a filmed sweep.
 void DX11Post_Set_Sun_Shafts(const DX11PostSunShafts & shafts)
 {
 	SunShafts = shafts;
@@ -366,6 +366,8 @@ void DX11Post_Set_Sun_Shafts(const DX11PostSunShafts & shafts)
 	SunShafts.ShadedMost = clamp_shaft(shafts.ShadedMost, 0.0f, 4.0f);
 	SunShafts.Top = clamp_shaft(shafts.Top, 0.0f, 1000.0f);
 	SunShafts.Glare = clamp_shaft(shafts.Glare, 0.0f, 0.08f);
+	SunShafts.Air = clamp_shaft(shafts.Air, 0.0f, 4.0f);
+	SunShafts.MostLight = clamp_shaft(shafts.MostLight, 0.0f, 0.4f);
 	SunShafts.Samples = (shafts.Samples < 1.0f) ? 1.0f
 		: (shafts.Samples > SUN_SHAFT_MOST_SAMPLES) ? SUN_SHAFT_MOST_SAMPLES : floorf(shafts.Samples);
 	SunShafts.Falloff = clamp_shaft(shafts.Falloff, 0.0001f, 1000.0f);
@@ -451,6 +453,8 @@ struct PostConstantBlock
 	// the world (c50), which turns a sun map texel and its depth into the caster that wrote it.
 	float ShaftTerrain[4];
 	float WorldFromSun[16];
+	// The most light the shafts add, of the sun's colour (c54, in x).
+	float ShaftMost[4];
 };
 
 // A triangle big enough to cover the screen, made out of nothing.  No vertex buffer and no input
@@ -656,6 +660,7 @@ static const char * const SHROUD_MEMORY_SHADER_BODY =
 	"    float4 ShaftBand : packoffset(c48);\n" \
 	"    float4 ShaftTerrain : packoffset(c49);\n" \
 	"    row_major float4x4 WorldFromSun : packoffset(c50);\n" \
+	"    float4 ShaftMost : packoffset(c54);\n" \
 	"};\n" \
 	"Texture2D ShaftShroud : register(t2);\n" \
 	"Texture2D SunMap : register(t3);\n" \
@@ -744,7 +749,7 @@ static const char * const SHROUD_MEMORY_SHADER_BODY =
 	"}\n" \
 	"\n"
 
-// The march, half size into the occlusion's first target: R the lift, G the dimming, two amounts that
+// The march, half size into SunShaftTargets[0]: R the lift, G the dimming, two amounts that
 // travel apart through the blur and the composite, so neither can cancel the other.  Each half size pixel
 // takes full size depth texel 2i+1 back to the world as the occlusion does.
 //
@@ -778,6 +783,10 @@ static const char * const SHROUD_MEMORY_SHADER_BODY =
 // surface in shadow, or one turned from the sun, took its shade already.  The surface's own sun is read
 // a little off it along its normal (ShaftLimit.w), as the receivers move their lookup, so a slope does not
 // shade itself in speckles.  Both amounts take the shroud's light at the ray's end, cubed.
+//
+// B carries the beams, the light seen in the air itself (shaft_beams), ShaftBand.w of the sun's colour for
+// a ray wholly inside one.  Air has no surface to gate, so the composite gives a unit, a roof or a wall
+// SHAFT_BODY_SHARE of what the ground behind it takes, and water and black shroud none.
 static const char * const SUN_SHAFTS_SHADER_BODY =
 	SUN_SHAFT_CONSTANTS
 	"static const int SHAFT_MOST_STEPS = 32;\n"
@@ -786,6 +795,8 @@ static const char * const SUN_SHAFTS_SHADER_BODY =
 	"static const float SHAFT_STREAK_FLOOR = 0.2;\n"
 	"static const float SHAFT_STREAK_PLAIN = 0.5;\n"
 	"static const float SHAFT_BEARING_STEP = 0.08726646;\n"
+	"static const int SHAFT_BESIDE_TAPS = 4;\n"
+	"static const float SHAFT_BEAM_RISE = 60.0;\n"
 	"\n"
 	"float shaft_shroud(float2 at)\n"
 	"{\n"
@@ -899,6 +910,70 @@ static const char * const SUN_SHAFTS_SHADER_BODY =
 	"    return SHAFT_STREAK_FLOOR + (1.0 - SHAFT_STREAK_FLOOR) * smoothstep(0.35, 0.7, n);\n"
 	"}\n"
 	"\n"
+	// How near the shade stands on one side of a point in the air, across the sun's bearing: one at the
+	// shadow's edge, nought with no shade within the radius.  The taps start a share of a stride out, a
+	// fixed one a pixel, which the blur smooths.  One read finds the shade and shaft_shade then has to agree,
+	// so a hillside, which is the terrain itself in the map, casts no beam and neither does a low wall.
+	"float shaft_beside(float2 spot, float2 per_unit, float limit, float2 size, float start)\n"
+	"{\n"
+	"    float nearest = 0.0;\n"
+	"    [loop]\n"
+	"    for (int k = 0; k < SHAFT_BESIDE_TAPS && nearest <= 0.0; ++k)\n"
+	"    {\n"
+	"        float reach = ((float)k + start) / SHAFT_BESIDE_TAPS;\n"
+	"        float2 at = spot + per_unit * (reach * ShaftBand.x);\n"
+	"        if (all(at >= 0.0) && all(at <= size - 1.0) && SunMap.Load(int3(int2(at), 0)).r < limit\n"
+	"            && shaft_shade(at - 0.5, limit, size) >= 0.5)\n"
+	"            nearest = 1.0 - reach * reach;\n"
+	"    }\n"
+	"    return nearest;\n"
+	"}\n"
+	"\n"
+	// The beams: the share of the ray's last SHAFT_BEAM_RISE units of height that runs through sunlit air
+	// with shade beside it.  Air with shade on both sides counts whole, on one side ShaftGlare.w of it, and
+	// air in the shade or in the open nothing, so shadows stay as dark as they were and open ground clear.
+	// The streaks are read where the sun's ray through the point meets the layer's floor, one place for a
+	// whole ray, so they run through the air along the light; squared, so a beam stands clear of the next.
+	"float shaft_beams(float3 end, float3 eye, float3 ray, float3 toward_sun, float2 size, float2 pixel)\n"
+	"{\n"
+	"    if (ray.z >= -0.0001 || toward_sun.z <= 0.01) return 0.0;\n"
+	"    float start = frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))));\n"
+	"    float beside_start = frac(start + 0.6180340);\n"
+	"    float2 across = float2(-ShaftSun.y, ShaftSun.x);\n"
+	"    float2 per_unit = float2(0.5 * dot(across, float2(SunFromWorld[0][0], SunFromWorld[1][0])),\n"
+	"        -0.5 * dot(across, float2(SunFromWorld[0][1], SunFromWorld[1][1]))) * size;\n"
+	"    float slack = ShaftLook.w * length(float3(SunFromWorld[0][2], SunFromWorld[1][2], SunFromWorld[2][2]));\n"
+	"    int steps = min((int)Shafts.w, SHAFT_MOST_STEPS);\n"
+	"    float beams = 0.0;\n"
+	"    [loop]\n"
+	"    for (int index = 0; index < steps; ++index)\n"
+	"    {\n"
+	"        float z = end.z + SHAFT_BEAM_RISE * ((float)index + start) / (float)steps;\n"
+	"        if (z < eye.z)\n"
+	"        {\n"
+	"            float3 at = eye + ray * ((z - eye.z) / ray.z);\n"
+	"            float4 sun = mul(float4(at, 1.0), SunFromWorld);\n"
+	"            float2 map = float2(0.5 * sun.x + 0.5, 0.5 - 0.5 * sun.y);\n"
+	"            float2 edge = min(map, 1.0 - map);\n"
+	"            float inside = saturate(min(edge.x, edge.y) / SHAFT_BOX_EDGE);\n"
+	"            float2 spot = map * size;\n"
+	"            float limit = sun.z - ShaftSun.w;\n"
+	"            if (inside > 0.0 && sun.z >= 0.0 && sun.z <= 1.0 && SunMap.Load(int3(int2(spot), 0)).r >= limit)\n"
+	"            {\n"
+	"                float one = shaft_beside(spot, per_unit, limit - slack, size, beside_start);\n"
+	"                float two = shaft_beside(spot, -per_unit, limit - slack, size, beside_start);\n"
+	"                float between = max(min(one, two), ShaftGlare.w * max(one, two));\n"
+	"                if (between > 0.0)\n"
+	"                {\n"
+	"                    float streak = shaft_streak(at.xy - toward_sun.xy * ((at.z - ShaftLimit.z) / toward_sun.z));\n"
+	"                    beams += inside * between * shaft_shroud(at.xy) * streak * streak;\n"
+	"                }\n"
+	"            }\n"
+	"        }\n"
+	"    }\n"
+	"    return beams / (float)steps;\n"
+	"}\n"
+	"\n"
 	"float4 main(VertexOutput input) : SV_TARGET\n"
 	"{\n"
 	"    int2 texel = min(int2(input.Position.xy) * 2 + 1, int2(TexelSize.zw) - 1);\n"
@@ -991,7 +1066,8 @@ static const char * const SUN_SHAFTS_SHADER_BODY =
 	"        }\n"
 	"    }\n"
 	"    float dim = ShaftLook.z * min(shaded, ShaftLimit.y) * seen_lit * shroud_end;\n"
-	"    return float4(lift, dim, 0.0, 0.0);\n"
+	"    float air = (ShaftBand.w > 0.0) ? ShaftBand.w * shaft_beams(end, eye, ray, toward_sun, size, input.Position.xy) * shroud_end : 0.0;\n"
+	"    return float4(lift, dim, air, 0.0);\n"
 	"}\n";
 
 // One axis of the shafts' blur, the occlusion's weights and stop, the stop's distance read from the depth.
@@ -1007,12 +1083,13 @@ static const char * const SUN_SHAFTS_BLUR_SHADER_BODY =
 	"    int2 texel = int2(input.Position.xy);\n"
 	"    int2 step = int2(BlurDirection.xy);\n"
 	"    int2 last = int2(TexelSize.zw) - 1;\n"
-	"    float2 centre = Source.Load(int3(texel, 0)).rg;\n"
+	"    float3 centre = Source.Load(int3(texel, 0)).rgb;\n"
 	"    float centre_distance = shaft_half_distance(texel);\n"
 	"    float allowed = 40.0 * centre_distance / (WorldAoProjection.y * TexelSize.w);\n"
 	"    float lift = max(centre.r, 0.0) * SHAFT_WEIGHTS[0];\n"
 	"    float lift_total = SHAFT_WEIGHTS[0];\n"
 	"    float dim = centre.g * SHAFT_WEIGHTS[0];\n"
+	"    float air = centre.b * SHAFT_WEIGHTS[0];\n"
 	"    float dim_total = SHAFT_WEIGHTS[0];\n"
 	"    [unroll]\n"
 	"    for (int index = 1; index < 5; ++index)\n"
@@ -1021,7 +1098,7 @@ static const char * const SUN_SHAFTS_BLUR_SHADER_BODY =
 	"        for (int side = -1; side <= 1; side += 2)\n"
 	"        {\n"
 	"            int2 at = clamp(texel + step * index * side, int2(0, 0), last);\n"
-	"            float2 tap = Source.Load(int3(at, 0)).rg;\n"
+	"            float3 tap = Source.Load(int3(at, 0)).rgb;\n"
 	"            float weight = SHAFT_WEIGHTS[index] * saturate(1.0 - abs(shaft_half_distance(at) - centre_distance) / allowed);\n"
 	"            if (tap.r >= 0.0)\n"
 	"            {\n"
@@ -1029,10 +1106,11 @@ static const char * const SUN_SHAFTS_BLUR_SHADER_BODY =
 	"                lift_total += weight;\n"
 	"            }\n"
 	"            dim += tap.g * weight;\n"
+	"            air += tap.b * weight;\n"
 	"            dim_total += weight;\n"
 	"        }\n"
 	"    }\n"
-	"    return float4((centre.r < 0.0) ? centre.r : lift / lift_total, dim / dim_total, 0.0, 0.0);\n"
+	"    return float4((centre.r < 0.0) ? centre.r : lift / lift_total, dim / dim_total, air / dim_total, 0.0);\n"
 	"}\n";
 
 // Back to full size over the scene, the occlusion's upsample carrying the two amounts apart: the lift
@@ -1050,11 +1128,15 @@ static const char * const SUN_SHAFTS_BLUR_SHADER_BODY =
 // near the bearing it looks, all of it at a ray shallower than ShaftGlare.x - ShaftGlare.y of straight
 // down and none past ShaftGlare.x, none over the sky, water or ground the fog of war dims.
 //
-// The light it adds never passes SHAFT_MOST_LIFT of the sun's colour, whatever the strength, the band and
-// the glare say: a hard ceiling under any tuning, about 36 levels at full colour.
+// The beams in the air lie over shade as well as sun, which is what makes them read as air.  A unit, a
+// roof or a wall seen through one takes SHAFT_BODY_SHARE of it, so no body in a beam is veiled; water and
+// ground the fog of war dims take none.
+//
+// The light it adds never passes ShaftMost.x of the sun's colour, whatever the strength, the band, the
+// glare and the beams say.
 static const char * const SUN_SHAFTS_COMPOSITE_SHADER_BODY =
 	SUN_SHAFT_CONSTANTS
-	"static const float SHAFT_MOST_LIFT = 0.14;\n"
+	"static const float SHAFT_BODY_SHARE = 0.35;\n"
 	"\n"
 	"float4 main(VertexOutput input) : SV_TARGET\n"
 	"{\n"
@@ -1067,22 +1149,25 @@ static const char * const SUN_SHAFTS_COMPOSITE_SHADER_BODY =
 	"    float2 part = saturate(at - corner);\n"
 	"    float lift = 0.0;\n"
 	"    float dim = 0.0;\n"
+	"    float air = 0.0;\n"
 	"    float total = 0.0;\n"
 	"    for (int y = 0; y < 2; ++y)\n"
 	"    {\n"
 	"        for (int x = 0; x < 2; ++x)\n"
 	"        {\n"
 	"            int2 half_texel = min(corner + int2(x, y), last);\n"
-	"            float2 tap = Source.Load(int3(half_texel, 0)).rg;\n"
+	"            float3 tap = Source.Load(int3(half_texel, 0)).rgb;\n"
 	"            float bilinear = (x == 1 ? part.x : 1.0 - part.x) * (y == 1 ? part.y : 1.0 - part.y);\n"
 	"            float weight = bilinear * (0.001 + saturate(1.0 - abs(shaft_half_distance(half_texel) - wanted) / allowed));\n"
 	"            lift += max(tap.r, 0.0) * weight;\n"
 	"            dim += tap.g * weight;\n"
+	"            air += tap.b * weight;\n"
 	"            total += weight;\n"
 	"        }\n"
 	"    }\n"
 	"    lift /= total;\n"
 	"    dim /= total;\n"
+	"    air /= total;\n"
 	"\n"
 	// This pixel's own surface, its normal from the screen derivatives of its world point (taken before
 	// any branch, where they are defined), for the lift's gate at full size: the half size gate let a pixel
@@ -1125,7 +1210,8 @@ static const char * const SUN_SHAFTS_COMPOSITE_SHADER_BODY =
 	"        glare = ShaftSun.z * toward * toward * toward * shallow * smoothstep(0.9, 1.0, light_end)\n"
 	"            * light_end * light_end * light_end;\n"
 	"    }\n"
-	"    float add = min(ShaftColour.a * (lift + glare), SHAFT_MOST_LIFT);\n"
+	"    air *= dry ? lerp(SHAFT_BODY_SHARE, 1.0, shaft_grounded(end, facing)) * smoothstep(0.9, 1.0, light_end) : 0.0;\n"
+	"    float add = min(ShaftColour.a * (lift + glare + air), ShaftMost.x);\n"
 	"    return float4(ShaftColour.rgb * add, min(saturate(ShaftColour.a * dim), ShaftLimit.x));\n"
 	"}\n";
 
@@ -1264,6 +1350,7 @@ DX11PostProcessClass::DX11PostProcessClass()
 	memset(&ShroudSoft, 0, sizeof(ShroudSoft));
 	memset(AtmosphereShaders, 0, sizeof(AtmosphereShaders));
 	memset(WorldAoTargets, 0, sizeof(WorldAoTargets));
+	memset(SunShaftTargets, 0, sizeof(SunShaftTargets));
 	memset(WorldAoProjection, 0, sizeof(WorldAoProjection));
 	memset(PixelShaders, 0, sizeof(PixelShaders));
 	memset(&SceneTarget, 0, sizeof(SceneTarget));
@@ -1621,6 +1708,8 @@ void DX11PostProcessClass::Release_Targets()
 	Release_Target(SceneCopy);
 	Release_Target(WorldAoTargets[0]);
 	Release_Target(WorldAoTargets[1]);
+	Release_Target(SunShaftTargets[0]);
+	Release_Target(SunShaftTargets[1]);
 	Release_Target(HeatTarget);
 	const unsigned chain_target_count = sizeof(ChainTargets) / sizeof(ChainTargets[0]);
 	for (unsigned index = 0; index < chain_target_count; ++index) {
@@ -2062,6 +2151,21 @@ void DX11PostProcessClass::Compile_Sun_Shaft_Programs()
 	}
 }
 
+// The shafts' own pair, since they carry a third amount the occlusion's two channels have no room for.
+bool DX11PostProcessClass::Ensure_Sun_Shaft_Targets(unsigned & half_width, unsigned & half_height)
+{
+	half_width = (Width + 1) / 2;
+	half_height = (Height + 1) / 2;
+	if (SunShaftTargets[0].Texture == NULL
+			&& (!Create_Target(SunShaftTargets[0], half_width, half_height, FLOAT_FORMAT)
+				|| !Create_Target(SunShaftTargets[1], half_width, half_height, FLOAT_FORMAT))) {
+		Release_Target(SunShaftTargets[0]);
+		Release_Target(SunShaftTargets[1]);
+		return false;
+	}
+	return true;
+}
+
 bool DX11PostProcessClass::Sun_Shafts_Scene(ID3D11ShaderResourceView * depth, const float world_from_clip[16],
 	ID3D11ShaderResourceView * sun_map, const float sun_from_world[16], float bias, float shadow_strength,
 	float projection_x, float projection_y, ID3D11ShaderResourceView * heights, const float * heights_mapping)
@@ -2074,7 +2178,7 @@ bool DX11PostProcessClass::Sun_Shafts_Scene(ID3D11ShaderResourceView * depth, co
 	}
 	unsigned half_width = 0;
 	unsigned half_height = 0;
-	if (!Ensure_World_Ao_Targets(half_width, half_height)) {
+	if (!Ensure_Sun_Shaft_Targets(half_width, half_height)) {
 		return false;
 	}
 	memcpy(HazeWorldFromClip, world_from_clip, sizeof(HazeWorldFromClip));
@@ -2103,21 +2207,21 @@ bool DX11PostProcessClass::Sun_Shafts_Scene(ID3D11ShaderResourceView * depth, co
 	pass.World = true;
 	pass.SunMap = sun_map;
 	pass.Heights = heights;
-	pass.Destination = WorldAoTargets[0].View;
+	pass.Destination = SunShaftTargets[0].View;
 	pass.DestinationWidth = half_width;
 	pass.DestinationHeight = half_height;
 	pass.SourceWidth = Width;
 	pass.SourceHeight = Height;
 	Draw_Pass(pass);
 
-	// The shafts' own blur, which carries the lift and the dimming apart and reads the stop's distance
-	// from the depth, since both channels of the half size targets hold an amount.
+	// The shafts' own blur, which carries the three amounts apart and reads the stop's distance from the
+	// depth, since none of the half size targets' channels holds one.
 	memset(&pass, 0, sizeof(pass));
 	pass.Shader = SunShaftShaders[1];
 	pass.World = true;
 	pass.Extra = depth;
-	pass.Source = WorldAoTargets[0].Resource;
-	pass.Destination = WorldAoTargets[1].View;
+	pass.Source = SunShaftTargets[0].Resource;
+	pass.Destination = SunShaftTargets[1].View;
 	pass.DestinationWidth = half_width;
 	pass.DestinationHeight = half_height;
 	pass.SourceWidth = half_width;
@@ -2125,15 +2229,15 @@ bool DX11PostProcessClass::Sun_Shafts_Scene(ID3D11ShaderResourceView * depth, co
 	pass.BlurX = 1.0f;
 	Draw_Pass(pass);
 
-	pass.Source = WorldAoTargets[1].Resource;
-	pass.Destination = WorldAoTargets[0].View;
+	pass.Source = SunShaftTargets[1].Resource;
+	pass.Destination = SunShaftTargets[0].View;
 	pass.BlurX = 0.0f;
 	pass.BlurY = 1.0f;
 	Draw_Pass(pass);
 
 	memset(&pass, 0, sizeof(pass));
 	pass.Shader = SunShaftShaders[2];
-	pass.Source = WorldAoTargets[0].Resource;
+	pass.Source = SunShaftTargets[0].Resource;
 	pass.Extra = depth;
 	pass.World = true;
 	pass.Shafts = true;
@@ -2661,7 +2765,8 @@ void DX11PostProcessClass::Draw_Pass(const PassSetup & pass)
 	block.ShaftBand[2] = SunShafts.StreakLength;
 	memcpy(block.ShaftTerrain, SunShaftTerrain, sizeof(block.ShaftTerrain));
 	memcpy(block.WorldFromSun, SunShaftWorldFromSun, sizeof(block.WorldFromSun));
-	block.ShaftBand[3] = 0.0f;
+	block.ShaftBand[3] = SunShafts.Air;
+	block.ShaftMost[0] = SunShafts.MostLight;
 	for (unsigned channel = 0; channel < 3; ++channel) {
 		block.ShaftColour[channel] = SunShafts.Colour[channel];
 	}

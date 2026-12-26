@@ -1639,6 +1639,7 @@ TEST(dx11post_sun_shafts_light_the_gap_between_shadows_dim_shaded_air_and_leave_
 	shafts.TowardSun[0] = 1.0f;
 	shafts.ShallowTop = 0.6f;
 	shafts.ShallowSpan = 0.3f;
+	shafts.MostLight = 0.14f;
 
 	unsigned char picture[SURFACE_SIZE * SURFACE_SIZE * BYTES_A_PIXEL];
 	fill_flat(picture, GREY);
@@ -1858,6 +1859,50 @@ TEST(dx11post_sun_shafts_light_the_gap_between_shadows_dim_shaded_air_and_leave_
 	CHECK(shaft_frame(fixture, picture, depth_view, tilted, views[3], sun_tilted, glare, NULL, shroud_rect, row, changed));
 	CHECK(row[SURFACE_SIZE / 2] >= GREY + 11);
 	CHECK(row[SURFACE_SIZE / 2] <= GREY + 14);
+
+	// The beams alone, on the gap map: the lane's air, sunlit between two walls of shade, takes light, the air
+	// inside the shade none but the blur's tail (rows 17 and 46 are the middles of the two strips, six rows from
+	// lit air with a blur of eight), so a shadow stays as dark as it was; all lit air, water and a black
+	// shroud take exactly none; and the light stops at MostLight of the sun's colour (0.14 is 36 levels)
+	// whatever the key says.
+	DX11PostSunShafts beam = shafts;
+	beam.Dark = 0.0f;
+	beam.Air = 0.3f;
+	CHECK(shaft_frame(fixture, picture, depth_view, level, gap_view, sun_level, beam, NULL, shroud_rect, row, changed, 1.0f, flat));
+	const int beam_light = (int)row[SURFACE_SIZE / 2] - (int)GREY;
+	CHECK(beam_light >= MOVED_BY_AT_LEAST);
+	CHECK(beam_light <= 36);
+	CHECK((int)ShaftColumn[17] - (int)GREY <= 2);
+	CHECK((int)ShaftColumn[46] - (int)GREY <= 2);
+	CHECK(shaft_frame(fixture, picture, depth_view, level, views[3], sun_level, beam, NULL, shroud_rect, row, changed, 1.0f, flat));
+	CHECK_EQ(0u, changed);
+	CHECK(shaft_frame(fixture, picture, depth_view, level, gap_view, sun_level, beam, views[4], shroud_rect, row, changed, 1.0f, flat));
+	CHECK_EQ(0u, changed);
+	// nor does a trench hold a beam between its own walls once the terrain's heights say they are the ground;
+	// without them they pass for casters, which shows the trench is one the search finds
+	CHECK(shaft_frame(fixture, picture, trench_depth_view, level, trench_view, sun_level, beam, NULL, shroud_rect, row, changed));
+	CHECK(changed > 0u);
+	CHECK(shaft_frame(fixture, picture, trench_depth_view, level, trench_view, sun_level, beam, NULL, shroud_rect, row, changed,
+		1.0f, trench_heights_view));
+	CHECK_EQ(0u, changed);
+	DX11PostSunShafts wet_beam = beam;
+	wet_beam.WaterCount = 1.0f;
+	memcpy(wet_beam.WaterBoxes, water.WaterBoxes, sizeof(wet_beam.WaterBoxes));
+	wet_beam.WaterHeights[0] = 40.0f;
+	CHECK(shaft_frame(fixture, picture, depth_view, level, gap_view, sun_level, wet_beam, NULL, shroud_rect, row, changed, 1.0f, flat));
+	CHECK_EQ(0u, changed);
+	DX11PostSunShafts wild_beam = beam;
+	wild_beam.Air = 50.0f;
+	wild_beam.Strength = 50.0f;
+	CHECK(shaft_frame(fixture, picture, depth_view, level, gap_view, sun_level, wild_beam, NULL, shroud_rect, row, changed, 1.0f, flat));
+	CHECK((int)row[SURFACE_SIZE / 2] - (int)GREY > beam_light);
+	CHECK((int)row[SURFACE_SIZE / 2] - (int)GREY <= 37);
+	// a body standing over the ground in the beam takes a share of it, so it is not veiled: the block's top,
+	// six units up, with the terrain's heights bound and without them, where it passes for ground
+	CHECK(shaft_frame(fixture, picture, box_depth_view, level, box_view, sun_level, beam, NULL, shroud_rect, row, changed, 1.0f, flat));
+	const int body_light = (int)row[SURFACE_SIZE / 2] - (int)GREY;
+	CHECK(shaft_frame(fixture, picture, box_depth_view, level, box_view, sun_level, beam, NULL, shroud_rect, row, changed));
+	CHECK(body_light < (int)row[SURFACE_SIZE / 2] - (int)GREY);
 
 	DX11Post_Set_Sun_Shafts(off);
 	DX11Post_Set_Haze_Shroud(NULL, shroud_rect);

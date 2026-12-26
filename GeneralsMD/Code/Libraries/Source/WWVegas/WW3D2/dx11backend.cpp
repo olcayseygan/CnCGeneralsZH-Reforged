@@ -5633,6 +5633,9 @@ void DX11BackendClass::Note_Refusal(const char * reason)
 void DX11BackendClass::Refuse(const std::string & key, RefusalReason reason)
 {
 	RefusedPipelines[key] = reason;
+	if (EngineShader_Is_Modern_Water(PixelProgram)) {
+		Refuse_Clean_Water();
+	}
 	switch (reason) {
 	case REFUSED_NO_STAGE:   ++RefusedNoStage; break;
 	case REFUSED_NO_LAYOUT:  ++RefusedNoLayout; break;

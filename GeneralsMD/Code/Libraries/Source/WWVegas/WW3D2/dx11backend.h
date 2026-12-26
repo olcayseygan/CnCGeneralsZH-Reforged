@@ -828,6 +828,7 @@ private:
 	// settings.  Zero for every other program.  Clean_Water_Draw is the waves it last picked.
 	unsigned Water_Variant();
 	bool Clean_Water_Draw() const;
+	void Refuse_Clean_Water();	// from the next draw on the analytic waves stand in
 	bool Prepare_Water();
 	void Bind_Water();
 	void Unbind_Water();

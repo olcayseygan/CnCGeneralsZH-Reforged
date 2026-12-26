@@ -1825,6 +1825,11 @@ void loadOptionsFromPreferences( UserPreferences& pref )
 			++step;
 		set_foliageQuality( step );
 	}
+
+	// ReforgedWater is newer than the player's file: the slider's step decides, so a machine that plays on
+	// the low steps is not handed the dearer water.
+	if( pref.find( AsciiString( "ReforgedWater" ) ) == pref.end() )
+		set_m_waterStyle( findGraphicsQualityRow( "ComboBoxWaterStyle" )->values[ TheGlobalData->m_graphicsQuality ] );
 }
 
 //-----------------------------------------------------------------------------

@@ -27263,6 +27263,13 @@ TEST(reforged_water_is_on_whatever_the_old_key_says_and_keeps_a_classic_choice)
         loadOptionsFromPreferences(pref);
         CHECK_EQ(water->get(),0);
         CHECK_EQ(water->apply,APPLY_LIVE);
+        // A file from before the key follows its slider step: the low steps keep the cheap water.
+        for (Int step=0;step<GRAPHICS_QUALITY_STEPS;++step) {
+            UserPreferences older;
+            older["GraphicsQuality"]=formatOptionValue(*findOptionDef("GraphicsQuality"),step);
+            loadOptionsFromPreferences(older);
+            CHECK_EQ(water->get(),findGraphicsQualityRow("ComboBoxWaterStyle")->values[step]);
+        }
     }
     delete scratch;
     TheWritableGlobalData=saved;
@@ -27292,7 +27299,7 @@ TEST(water_reflections_default_to_hybrid_and_persist_each_mode)
     CHECK_EQ(reflection->get(), 2);
 
     // The choice remains available with Classic water, ready for a later switch to Modern.
-    scratch->m_waterStyle = 0;
+    pref["ReforgedWater"] = "0";
     static const char *const modes[] = { "0", "1", "2" };
     for (Int mode = 0; mode < WATER_REFLECTION_COUNT; ++mode) {
         pref["WaterReflection"] = modes[mode];

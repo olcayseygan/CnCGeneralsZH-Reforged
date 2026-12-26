@@ -730,6 +730,14 @@ bool DX11BackendClass::Clean_Water_Draw() const
 	return Water->Clean;
 }
 
+void DX11BackendClass::Refuse_Clean_Water()
+{
+	if (Water->Clean) {
+		Water->CleanRefused = true;
+		PipelineChanged = true;
+	}
+}
+
 void DX11BackendClass::Set_Water_Texture(unsigned stage, ID3D11ShaderResourceView * texture)
 {
 	if (stage < DX11_WATER_STAGES) {
@@ -806,8 +814,7 @@ bool DX11BackendClass::Prepare_Water()
 	if (water.Clean && !water.Fft) {
 		// The clean pixel program is resolved already and cannot shade the analytic mesh: this draw is
 		// left out and the next one resolves the analytic program.
-		water.CleanRefused = true;
-		PipelineChanged = true;
+		Refuse_Clean_Water();
 		return false;
 	}
 

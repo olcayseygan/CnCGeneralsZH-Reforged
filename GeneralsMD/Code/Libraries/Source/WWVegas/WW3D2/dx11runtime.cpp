@@ -2022,6 +2022,25 @@ void Direct3D11_Set_Water_Constants(unsigned first_register, const float * value
 	}
 }
 
+void Direct3D11_Set_Clean_Water(const WaterCleanPrecompute::Atlas * atlas)
+{
+	if (Active) {
+		Backend.Set_Clean_Water(atlas);
+	}
+}
+
+bool Direct3D11_Clean_Water_Draws()
+{
+	return Active && Backend.Clean_Water_Draws();
+}
+
+void Direct3D11_Clear_Clean_Water()
+{
+	if (Active) {
+		Backend.Clear_Clean_Water();
+	}
+}
+
 std::string Direct3D11_Water_Report()
 {
 	return Active ? Backend.Water_Report() : std::string("no Direct3D 11 backend");

@@ -8,6 +8,7 @@
 #include "Platform/ModernWaterMaterial.h"
 #include "Platform/WaterFoamHistory.h"
 #include "Platform/WaterHullVisualLayout.h"
+#include "Platform/WaterUnderwaterClarity.h"
 
 #include <cmath>
 #include <cstddef>
@@ -42,9 +43,18 @@ struct Block
 #define MODERN_WATER_CONSTANTS_UNIFORM(name) float name[4];
 	MODERN_WATER_MATERIAL_UNIFORMS(MODERN_WATER_CONSTANTS_UNIFORM)
 #undef MODERN_WATER_CONSTANTS_UNIFORM
+	float MaterialOptics[4]; // x: underwater clarity
+	float MaterialSurface[4]; // a rule's turbidity, roughness, ripple damping, wind resistance
+	float ClipFromWorld[16]; // inverse of the depth-range-adjusted WorldFromClip, for the screen-space reflection
+	float CleanAtlasInfo[4]; // depth side, rotation width and height, valid
+	float CleanAtlasOrigin[4]; // lattice origin XY, inverse atlas width and height
 };
-static_assert(sizeof(Block) == WaterHullVisualLayout::VertexCommonRegisters * 16, "water uniform packing");
-static_assert(offsetof(Block, MaterialColor) == 184 * 16 && offsetof(Block, MaterialParameters) == 185 * 16,
+// What the wave detail, reflections and clean waves add after the shared prefix.
+constexpr unsigned ExtensionRegisters = 8;
+static_assert(sizeof(Block) == (WaterHullVisualLayout::VertexCommonRegisters + ExtensionRegisters) * 16,
+	"water uniform packing");
+static_assert(offsetof(Block, MaterialColor) == 184 * 16 && offsetof(Block, MaterialParameters) == 185 * 16
+	&& offsetof(Block, MaterialOptics) == 186 * 16 && offsetof(Block, ClipFromWorld) == 188 * 16,
 	"water material tail packing");
 
 // The pixel half's b0: the block above and the hull meshes' metadata after it.
@@ -53,7 +63,7 @@ struct VisualBlock
 	Block Water;
 	float VisualHullMeta[WaterHullVisualLayout::MaxHulls][4];
 };
-static_assert(sizeof(VisualBlock) == WaterHullVisualLayout::FragmentCommonRegisters * 16,
+static_assert(sizeof(VisualBlock) == (WaterHullVisualLayout::FragmentCommonRegisters + ExtensionRegisters) * 16,
 	"fragment hull metadata packing");
 
 // The draw's camera: view and projection in the Direct3D layout (row vectors), the viewport in
@@ -151,6 +161,11 @@ inline void Fill(const float (*registers)[4], const Camera &camera, bool history
 			water.WorldFromClip[8 + column] = z_row;
 		}
 	}
+	// The screen-space reflection projects through the inverse of the exact matrix the depth is read with.
+	if (!Inverse(water.WorldFromClip, water.ClipFromWorld)) {
+		std::memset(water.ClipFromWorld, 0, sizeof(water.ClipFromWorld));
+		for (unsigned i = 0; i < 4; ++i) water.ClipFromWorld[i * 5] = 1.0f;
+	}
 	water.Viewport[0] = camera.x + 0.5f;
 	water.Viewport[1] = camera.y + 0.5f;
 	water.Viewport[2] = camera.width;
@@ -167,6 +182,8 @@ inline void Fill(const float (*registers)[4], const Camera &camera, bool history
 	std::memcpy(water.FoamFillLights, registers[90], sizeof(water.FoamFillLights));
 	std::memcpy(water.MaterialColor, registers[ModernWaterMaterial::RegisterColor], sizeof(water.MaterialColor));
 	std::memcpy(water.MaterialParameters, registers[ModernWaterMaterial::RegisterParameters], sizeof(water.MaterialParameters));
+	std::memcpy(water.MaterialOptics, registers[WaterUnderwaterClarity::Register], sizeof(water.MaterialOptics));
+	std::memcpy(water.MaterialSurface, registers[ModernWaterMaterial::RegisterSurface], sizeof(water.MaterialSurface));
 	if (history) {
 		std::memcpy(water.FoamHistoryArea, registers[88], sizeof(water.FoamHistoryArea));
 		std::memcpy(water.FoamHistoryParameters, registers[89], sizeof(water.FoamHistoryParameters));

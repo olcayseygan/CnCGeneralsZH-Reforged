@@ -248,7 +248,6 @@ OPTION_BOOL_ACCESSORS( m_explosionDebrisTrails )
 OPTION_BOOL_ACCESSORS( m_mapLight )
 OPTION_BOOL_ACCESSORS( m_teamGlow )
 OPTION_BOOL_ACCESSORS( m_waterFoam )
-OPTION_BOOL_ACCESSORS( m_cleanFftWater )
 OPTION_BOOL_ACCESSORS( m_mapAwareWaveHeading )
 OPTION_BOOL_ACCESSORS( m_underwaterClarity )
 static Int get_foliageQuality( void )
@@ -851,12 +850,14 @@ const OptionDef TheOptionCatalog[] =
 
 	// Water selects a complete surface path, including geometry and reflections. The water
 	// object applies it at the next frame boundary, including while the options menu is paused.
-	{ "WaterStyle", OPT_WND( "ComboBoxWaterStyle" ), "GUI:WaterStyle",
+	// The key was WaterStyle until 2026-12-26: the new water replaced the Reforged picture's old one, and
+	// a file that had saved the old default would have kept it.
+	{ "ReforgedWater", OPT_WND( "ComboBoxWaterStyle" ), "GUI:WaterStyle",
 		OPTION_ENUM, APPLY_LIVE, 0, WATER_STYLE_COUNT - 1,
 		get_m_waterStyle, set_m_waterStyle },
 
-	// Modern water reads the mode each frame and refreshes its reflection target on a change.
-	// Keep this independent of WaterStyle so Classic can retain a choice for a later Modern switch.
+	// Reforged water reads the mode each frame and refreshes its reflection target on a change.
+	// Independent of ReforgedWater, so Classic water keeps the choice for a later switch back.
 	{ "WaterReflection", OPT_WND( "ComboBoxWaterReflection" ), "GUI:WaterReflection",
 		OPTION_ENUM, APPLY_LIVE, 0, WATER_REFLECTION_COUNT - 1,
 		get_m_waterReflection, set_m_waterReflection },
@@ -877,19 +878,14 @@ const OptionDef TheOptionCatalog[] =
 		OPTION_ENUM, APPLY_LIVE, 0, WATER_REFLECTION_DETAIL_COUNT - 1,
 		get_m_waterReflectionDetail, set_m_waterReflectionDetail },
 
-	// The clean FFT waves: a depth-aware spectrum with filtered light and crest foam (the SDL Modern
-	// water on Linux only, off under Classic graphics).  Options.ini only, no box; off by default.
-	{ "CleanFftWater", "", "", OPTION_BOOL, APPLY_LIVE, 0, 1,
-		get_m_cleanFftWater, set_m_cleanFftWater },
-
-	// Swells that bend toward the shore and drop behind islands (the SDL Modern water only, off under
+	// Swells that bend toward the shore and drop behind islands (Reforged water only, off under
 	// Classic graphics).  An opt-in of its own, so the quality slider leaves it alone.
 	{ "MapAwareWaveHeading", OPT_WND( "CheckMapAwareWaveHeading" ), "GUI:MapAwareWaveHeading",
 		OPTION_BOOL, APPLY_LIVE, 0, 1,
 		get_m_mapAwareWaveHeading, set_m_mapAwareWaveHeading },
 
 	// Shallow shelves and ruins show through the sea where the map's authored opacity hid them;
-	// broad flat basins and deep water keep it (the SDL Modern water only, off under Classic graphics,
+	// broad flat basins and deep water keep it (Reforged water only, off under Classic graphics,
 	// never on rivers).  An opt-in of its own like the row above.
 	{ "UnderwaterClarity", OPT_WND( "CheckUnderwaterClarity" ), "GUI:UnderwaterClarity",
 		OPTION_BOOL, APPLY_LIVE, 0, 1,
@@ -1524,9 +1520,12 @@ const GraphicsQualityRow TheGraphicsQualityTable[] =
 	{ "ComboBoxSmoke",					0.75f, {    1,    1,    1,    1,    1,    1,    1,    1,    1,    2,    2 } },
 	// Low 5k, Medium 100k, High 500k, Ultra 1M
 	{ "ParticleCapSlider",			1.6f,  { 5000, 5000, 25000, 50000, 100000, 200000, 350000, 500000, 650000, 800000, 1000000 } },
+	// whole-frame time on two maps with the sea or a lake in view, 1920x1080, 2026-12-26: 1.21 to 3.07
+	// and 2.15 to 4.24 ms. It is the main thread's, and a map without water pays none of it
+	{ "ComboBoxWaterStyle",			2.0f,  {    0,    0,    0,    0,    0,    1,    1,    1,    1,    1,    1 } },
 	// the shadow map's whole cost: the scene 4.06 to 2.14 ms and the shadow pass 0.6 to 0
 	{ "Check3DShadows",					2.5f,  {    0,    0,    0,    0,    0,    1,    1,    1,    1,    1,    1 } },
-	// SDL water quality choices. The reflection mode remains the player's chosen look.
+	// Reforged water's quality choices. The reflection mode remains the player's chosen look.
 	{ "CheckWaterReflectionEnabled",		0.0f, {    0,    0,    0,    0,    1,    1,    1,    1,    1,    1,    1 } },
 	{ "ComboBoxWaterRefractionQuality",	0.0f, {    2,    1,    1,    1,    1,    1,    0,    0,    0,    0,    0 } },
 	{ "ComboBoxWaterFftResolution",			0.0f, {    0,    0,    0,    0,    0,    0,    0,    1,    1,    1,    1 } },
@@ -1564,7 +1563,6 @@ Bool isModernWaterOption( const OptionDef& def )
 		|| strcmp( def.iniKey, "WaterRefractionQuality" ) == 0
 		|| strcmp( def.iniKey, "WaterReflectionDetail" ) == 0
 		|| strcmp( def.iniKey, "MapAwareWaveHeading" ) == 0
-		|| strcmp( def.iniKey, "CleanFftWater" ) == 0
 		|| strcmp( def.iniKey, "UnderwaterClarity" ) == 0;
 }
 
@@ -1827,6 +1825,11 @@ void loadOptionsFromPreferences( UserPreferences& pref )
 			++step;
 		set_foliageQuality( step );
 	}
+
+	// ReforgedWater is newer than the player's file: the slider's step decides, so a machine that plays on
+	// the low steps is not handed the dearer water.
+	if( pref.find( AsciiString( "ReforgedWater" ) ) == pref.end() )
+		set_m_waterStyle( findGraphicsQualityRow( "ComboBoxWaterStyle" )->values[ TheGlobalData->m_graphicsQuality ] );
 }
 
 //-----------------------------------------------------------------------------

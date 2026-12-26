@@ -2772,7 +2772,7 @@ GUI:WaterSplashes
 END
 
 TOOLTIP:WaterSplashes
-"A shell, a bomb or a falling body that comes down in water throws up a splash and sends rings across the surface. Only your picture changes: nothing in the game reads it, and other players see their own setting. Direct3D 11 and Classic water only, and off under Classic Graphics. Applies when you press Accept."
+"A shell, a bomb or a falling body that comes down in water throws up a splash and sends rings across the surface. Only your picture changes: nothing in the game reads it, and other players see their own setting. Direct3D 11 only, and off under Classic Graphics. Applies when you press Accept."
 END
 
 GUI:Atmosphere
@@ -9330,7 +9330,7 @@ OPTIONTIP:WaterFoam
 END
 
 OPTIONTIP:WaterSplashes
-"Shells and falling bodies splash and send rings across water. Classic water only."
+"Shells and falling bodies splash and send rings across water."
 END
 
 OPTIONTIP:WaterFftResolution

@@ -27242,57 +27242,34 @@ TEST(order_lines_are_a_live_check_box_that_starts_off)
 	TheWritableGlobalData = saved;
 }
 
-TEST(clean_fft_water_is_a_persisted_live_opt_in_independent_of_steering)
+/* The owner picked this water for the Reforged picture on 2026-12-26 in place of the old one, so a
+   file that saved the old default under the old key draws it too. */
+TEST(reforged_water_is_on_whatever_the_old_key_says_and_keeps_a_classic_choice)
 {
     GlobalData *saved=TheWritableGlobalData;
     GlobalData *scratch=NEW GlobalData;
     TheWritableGlobalData=scratch;
-    const OptionDef *clean=findOptionDef("CleanFftWater");
-    const OptionDef *heading=findOptionDef("MapAwareWaveHeading");
-    CHECK(clean!=NULL && heading!=NULL);
-    if(clean && heading) {
-        CHECK_EQ(clean->kind,OPTION_BOOL);CHECK_EQ(clean->apply,APPLY_LIVE);
-        CHECK_EQ(clean->lo,0);CHECK_EQ(clean->hi,1);CHECK_EQ(clean->get(),0);
-        UserPreferences preferences;
-        loadOptionsFromPreferences(preferences);CHECK_EQ(clean->get(),0);
-        preferences["CleanFftWater"]="yes";preferences["MapAwareWaveHeading"]="no";
-        loadOptionsFromPreferences(preferences);
-        CHECK_EQ(clean->get(),1);CHECK_EQ(heading->get(),0);
-        CHECK(scratch->m_cleanFftWater && !scratch->m_mapAwareWaveHeading);
-        heading->set(1);CHECK_EQ(clean->get(),1);
-        clean->set(0);CHECK_EQ(heading->get(),1);
-        saveOptionsToPreferences(preferences);
-        CHECK_STR(preferences["CleanFftWater"].str(),"no");
-        clean->set(1);saveOptionsToPreferences(preferences);
-        CHECK_STR(preferences["CleanFftWater"].str(),"yes");
-        preferences["CleanFftWater"]="no";loadOptionsFromPreferences(preferences);
-        CHECK_EQ(clean->get(),0);CHECK_EQ(heading->get(),1);
-    }
-    delete scratch;
-    TheWritableGlobalData=saved;
-}
-
-TEST(water_style_defaults_to_classic_and_preserves_an_explicit_modern_choice)
-{
-    GlobalData *saved=TheWritableGlobalData;
-    GlobalData *scratch=NEW GlobalData;
-    TheWritableGlobalData=scratch;
-    const OptionDef *water=findOptionDef("WaterStyle");
+    CHECK(findOptionDef("WaterStyle")==NULL);
+    const OptionDef *water=findOptionDef("ReforgedWater");
     CHECK(water!=NULL);
     if (water) {
         UserPreferences pref;
-        CHECK_EQ(scratch->m_waterStyle,0);
-        loadOptionsFromPreferences(pref);
-        CHECK_EQ(water->get(),0);
-        pref["WaterStyle"]="1";
+        pref["WaterStyle"]="0";
         loadOptionsFromPreferences(pref);
         CHECK_EQ(water->get(),1);
         saveOptionsToPreferences(pref);
-        CHECK_STR(pref["WaterStyle"].str(),"1");
-        pref["WaterStyle"]="0";
+        CHECK_STR(pref["ReforgedWater"].str(),"1");
+        pref["ReforgedWater"]="0";
         loadOptionsFromPreferences(pref);
         CHECK_EQ(water->get(),0);
         CHECK_EQ(water->apply,APPLY_LIVE);
+        // A file from before the key follows its slider step: the low steps keep the cheap water.
+        for (Int step=0;step<GRAPHICS_QUALITY_STEPS;++step) {
+            UserPreferences older;
+            older["GraphicsQuality"]=formatOptionValue(*findOptionDef("GraphicsQuality"),step);
+            loadOptionsFromPreferences(older);
+            CHECK_EQ(water->get(),findGraphicsQualityRow("ComboBoxWaterStyle")->values[step]);
+        }
     }
     delete scratch;
     TheWritableGlobalData=saved;
@@ -27322,7 +27299,7 @@ TEST(water_reflections_default_to_hybrid_and_persist_each_mode)
     CHECK_EQ(reflection->get(), 2);
 
     // The choice remains available with Classic water, ready for a later switch to Modern.
-    scratch->m_waterStyle = 0;
+    pref["ReforgedWater"] = "0";
     static const char *const modes[] = { "0", "1", "2" };
     for (Int mode = 0; mode < WATER_REFLECTION_COUNT; ++mode) {
         pref["WaterReflection"] = modes[mode];
@@ -27413,7 +27390,7 @@ TEST(modern_water_performance_choices_round_trip_without_device_or_modern_style)
     }
     // The same classification protects every hidden water performance widget from writeback.
     CHECK(isModernWaterOption(*findOptionDef("WaterReflection")));
-    CHECK(!isModernWaterOption(*findOptionDef("WaterStyle")));
+    CHECK(!isModernWaterOption(*findOptionDef("ReforgedWater")));
     CHECK(!isModernWaterOption(*findOptionDef("CloudStyle")));
 
     delete scratch;
@@ -28295,8 +28272,6 @@ TEST(graphics_quality_slider_only_ever_turns_settings_up)
 			? quality.values[ step ] <= quality.values[ step - 1 ]
 			: quality.values[ step ] >= quality.values[ step - 1 ] );
 	}
-	// Modern water is opt-in: a preset gave it to the sea of the main menu's shell map at 11 to 45 ms a pass
-	CHECK( findGraphicsQualityRow( "ComboBoxWaterStyle" ) == NULL );
 
 	// the looks of 2026-10-31 rise above High, which stays the picture the Classic box's untick gives,
 	// and every one is on at Ultra and a fork's row, so a Classic page keeps them off
@@ -28379,11 +28354,10 @@ TEST(no_options_file_is_the_classic_game_with_every_added_row_off)
 
 	static const char *const off[] =
 	{
-		"CleanFftWater",
 		"CameraBoundaryMargin", "EdgeScrollInWindowedMode", "BuildGrid",
 		"BuildSnapToNeighbour", "BuildNudge", "WheelZoomToCursor", "IsometricCamera", "OpenAtMaxZoom",
 		"DynamicMusic", "FormationDrag", "EvacuateOrder", "BuildWithoutWorker", "ChromaLighting", "TextureFilter", "Bloom", "MSAA",
-		"VSync", "WaterStyle", "CloudStyle", "LightingStyle", "OrderLines", "ShowNetBox", "UseShadowVolumesForSkins",
+		"VSync", "CloudStyle", "LightingStyle", "OrderLines", "ShowNetBox", "UseShadowVolumesForSkins",
 		"ShadowsForProjectiles", "ShadowsForProps", "ShadowsForParticles", "VolumetricSmokeShadows", "SmokeFireLighting",
 		"DebrisTrails", "MapLight", "TeamGlow", "WaterFoam", "GroundMarks", "Firelight", "HemiAmbient", "AmbientOcclusion",
 		"Weather", "WaterSplashes", "Atmosphere", "InternalHdr", "Smoke", "ParticleBounce",
@@ -28397,6 +28371,7 @@ TEST(no_options_file_is_the_classic_game_with_every_added_row_off)
 	CHECK_EQ( findOptionDef( "SmoothMotion" )->get(), LOGICFRAMES_PER_SECOND < 60 ? 1 : 0 );
 
 	CHECK_EQ( findOptionDef( "ClassicGraphics" )->get(), 1 );
+	CHECK_EQ( findOptionDef( "ReforgedWater" )->get(), 1 );		// Classic graphics draws EA's water whatever it says
 	CHECK_EQ( findOptionDef( "DetailedModels" )->get(), 1 );		// mounts nothing under Classic, and only what was downloaded
 	CHECK_EQ( findOptionDef( "HDTextures" )->get(), 1 );
 	CHECK_EQ( findOptionDef( "LegacySound" )->get(), 1 );

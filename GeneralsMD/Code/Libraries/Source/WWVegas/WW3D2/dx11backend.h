@@ -82,6 +82,8 @@ const unsigned DX11_BACKEND_STAGE_STATES = 33;
 // (2026-10-23, docs/porting/windows-impact.md).
 const unsigned DX11_MODERN_WATER_COMPILE_FLAGS = 1u << 2;
 
+namespace WaterCleanPrecompute { struct Atlas; }
+
 class DX11BackendClass
 {
 public:
@@ -206,6 +208,13 @@ public:
 	// The Modern water's float4 registers as W3DWater sets them (Platform/WaterConstants.h), up to
 	// DX11_WATER_REGISTERS.  Only a Modern water draw reads them, through dx11water.cpp's blocks.
 	void Set_Water_Constants(unsigned first_register, const float * values, unsigned count);
+	// The clean waves' map field for the draws that follow, uploaded once per revision; null for a level
+	// without one.  Clear lets every uploaded one go, with the map's optical textures.
+	void Set_Clean_Water(const WaterCleanPrecompute::Atlas * atlas);
+	void Clear_Clean_Water();
+	// Whether the last draw that asked for the clean waves got them.  Until it did, the mesh has to
+	// carry the wave's height itself, since the analytic program draws it.
+	bool Clean_Water_Draws() const;
 	// What the Modern water drew with, for the shutdown report: its draws, the GPU ocean's updates,
 	// or why the analytic surface stood in for it.
 	std::string Water_Report() const;
@@ -813,6 +822,13 @@ private:
 	static WaterResources * Create_Water();
 	static void Destroy_Water(WaterResources * water);
 	void Set_Water_Texture(unsigned stage, ID3D11ShaderResourceView * texture);
+	// Open sea with its optical context and height correction, which the GPU ocean displaces.
+	bool Ocean_Draw();
+	// What picks one of a Modern program's texts beside its pipeline: the clean waves and the quality
+	// settings.  Zero for every other program.  Clean_Water_Draw is the waves it last picked.
+	unsigned Water_Variant();
+	bool Clean_Water_Draw() const;
+	void Refuse_Clean_Water();	// from the next draw on the analytic waves stand in
 	bool Prepare_Water();
 	void Bind_Water();
 	void Unbind_Water();
@@ -1324,6 +1340,7 @@ private:
 		DWORD Format;
 		EngineShaderProgram VertexProgram;
 		EngineShaderProgram PixelProgram;
+		unsigned WaterVariant;
 		Pipeline Resolved;
 		PipelineUse * Use;
 	};
@@ -1345,6 +1362,7 @@ private:
 		DWORD Format;
 		EngineShaderProgram VertexProgram;
 		EngineShaderProgram PixelProgram;
+		unsigned WaterVariant;
 		VertexPipelineDescription Vertex;
 		CombinerDescription Combiner;
 	};

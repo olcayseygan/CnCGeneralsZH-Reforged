@@ -8,6 +8,14 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## New water in the Reforged picture
+
+The Reforged picture used to lay a rippling texture over every sea and river. Real waves now roll across them. They stand taller far out and flatten as the bottom comes up, foam gathers where they break, and in the shallows you see the bed before the depth takes it. A bridge and the palms on the bank stand upside down in the river below them. Each map keeps the water colour its maker gave it, so a toxic green pool stays one.
+
+It costs frames. On an RTX 4060 Ti at 1080p an empty Bombardment Beach went from 2.2 to 3.6 ms a frame, and the river on Golden Oasis from 1.4 to 3.0. While the camera slides they take 4.5 and 3.4. Below step 5 the Graphics slider puts the old water back, and Water Style under Options does the same by hand. If you had picked Classic there before and your slider stands at 5 or higher, pick it once more: the setting starts over with this version. Shells and bombs that fall in the sea throw their spray on the new water too, which only the old one had. Classic graphics keeps EA's water, untouched, and so do Macs and Direct3D 9.
+
+The waves come from Generals Modernized. Thanks to Shin-Aska.
+
 ## Poisoned ground gives off vapour
 
 Toxin, anthrax and the fallout of a nuclear blast lay on the ground as bright flat patches, as if somebody had spilled paint. Wisps of gas now rise off that ground, drift a little and thin out: yellow-green over toxin, blue over anthrax, violet over the Toxin General's own strain, orange over radiation. The puddles a toxin tractor leaves, from its hose or while it poisons the ground around itself, smoke the same way. You can still pick out the units inside. The ground hurts the same units for as long and as far out as it did, and a match sees no difference between a player with the old picture and one with the new. Twenty such fields in one tank battle took the frame rate from 188 to 172. The Volumetric cloud style keeps its own clouds.

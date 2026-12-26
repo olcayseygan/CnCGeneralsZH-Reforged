@@ -5,7 +5,7 @@ production SDL renderer, GPU FFT, Modern water shader and `ModernWater.ini` pars
 the game. It requires no game assets, save or running match. The synthetic flat submerged
 bed and fixed lighting make comparisons repeatable; this is not a campaign-map viewer.
 
-The game defaults to Classic; opt in to Modern under Options > Water style.
+The game draws Modern unless Classic Graphics is on or Options > Water style says Classic.
 The standalone preview always uses Modern.
 
 ## Configuration and matching

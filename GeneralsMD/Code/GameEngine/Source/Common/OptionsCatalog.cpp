@@ -1243,8 +1243,8 @@ const OptionDef TheOptionCatalog[] =
 		OPTION_ENUM, APPLY_LIVE, 0, FOLIAGE_QUALITY_COUNT - 1,
 		get_foliageQuality, set_foliageQuality },
 
-	// The map's own trees drawn as grown ones, ten models a species, each scaled to the height of the
-	// model it stands for (FoliagePlacement::fractalKind).  The tree buffer picks the models again at its
+	// The map's own trees drawn as grown ones, ten models a shape, each scaled to the height of the
+	// model it stands for (FoliagePlacement::fractalKind) and in its texture.  The tree buffer picks the models again at its
 	// next step when this changes.  Client only, both renderers; off under Classic graphics.  On
 	// Options > World beside Foliage Quality.
 	{ "FractalTrees",							OPT_WND( "CheckFractalTrees" ), "GUI:FractalTrees",

@@ -65,6 +65,7 @@
 #include "Common/AsciiString.h"
 #include "Common/GlobalData.h"
 #include "GameLogic/ScriptEngine.h"
+#include "W3DDevice/GameClient/FoliagePlacement.h"
 #include <vector>
 
 //-----------------------------------------------------------------------------
@@ -162,6 +163,8 @@ typedef struct {
 	Bool				burnt;						///< it has caught once and does not catch again
 	Real				charring;					///< 0 green to CHAR_MOST, taken off its shade
 
+	FoliagePlacement::AirSway	airSway;	///< under a passing aircraft; never saved
+
 } TTree;
 
 /// The individual data for a tree type.
@@ -170,7 +173,6 @@ typedef struct {
 	SphereClass m_bounds;		///< Bounding boxes for the base tree models.
 	const W3DTreeDrawModuleData *m_data;	///< the map's own tree, whatever is drawn for it: what a save names and what topples
 	Int					m_fractalVariant;	///< which grown model the FractalTrees option draws for it, STOCK_MODEL for m_data's own
-	AsciiString	m_textureName;	///< what it is drawn with
 	Real				m_modelScale;	///< brings a grown model to the height of the one it stands for; 1 for m_data's own
 	ICoord2D		m_textureOrigin; ///< Texture origin in the mega texture.
 	Int					m_numTiles;	///< Number of tex tiles.
@@ -228,6 +230,8 @@ public:
 	/// Notify that an object moved, so check for collisions.
 	void unitMoved(Object *unit);
 	Bool touchesTree(const Object *unit) const;	///< would unitMoved push or topple anything; asked from jobs
+	/// An aircraft over the trees, asked once a logic frame: those in its reach lean away from it.
+	void swayUnderAircraft(const Coord3D &position, Real aircraftRadius);
 	/// Whether the trees in here were added with the FractalTrees option on.
 	Bool holdsFractalTrees(void) const {return m_fractalTrees;}
 	/// Updates a tree's location.  
@@ -436,6 +440,7 @@ protected:
 
 	Int  getPartitionBucket(const Coord3D &pos) const;
 	template <class Visit> void visitTreesTouched(const Object *unit, Visit visit) const;
+	template <class Visit> void visitTreesWithin(const Coord3D &pos, Real radius, Visit visit) const;
 
 	void updateTopplingTree(TTree *tree);
 	Bool stepBurningTree(Int index, UnsignedInt now);	///< TRUE when its char deepens a step, so its vertices are written again

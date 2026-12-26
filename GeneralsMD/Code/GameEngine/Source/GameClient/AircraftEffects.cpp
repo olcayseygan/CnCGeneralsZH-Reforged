@@ -524,6 +524,9 @@ void AircraftEffects_update( void )
 		else if( s.known )
 			updateJet( draw, obj, s, now, turnRate, speed, accel, height, water, surface );
 		updateBarrels( draw, obj, s, now );
+		// past the test above for fog and stealth, so no tree gives away an aircraft the player cannot see
+		if( height > AIRBORNE_HEIGHT && TheTerrainVisual )
+			TheTerrainVisual->swayTreesUnderAircraft( *pos, obj->getGeometryInfo().getMajorRadius() );
 
 		// the peaks every five seconds, so the thresholds above are tuned to what play reaches
 		if( s.known )

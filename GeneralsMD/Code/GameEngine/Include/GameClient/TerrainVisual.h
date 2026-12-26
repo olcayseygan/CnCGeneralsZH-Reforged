@@ -271,6 +271,9 @@ public:
 
 	virtual void addProp(const ThingTemplate *tt, const Coord3D *pos, Real angle) = 0;
 
+	/// An aircraft this player sees in the air, asked once a logic frame: the trees under it sway.
+	virtual void swayTreesUnderAircraft(const Coord3D &position, Real aircraftRadius) {}
+
 	//
 	// Modify height.
 	//

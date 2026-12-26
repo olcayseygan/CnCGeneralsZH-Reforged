@@ -10,7 +10,7 @@ found and fixed, EA's own, not port damage.**
 
 ## Poisoned ground gives off vapour
 
-Toxin, anthrax and the fallout of a nuclear blast lay on the ground as bright flat patches, as if somebody had spilled paint. Wisps of gas now rise off that ground, drift a little and thin out: yellow-green over toxin, blue over anthrax, violet over the Toxin General's own strain, orange over radiation. You can still pick out the units inside. The ground hurts the same units for as long and as far out as it did, and a match sees no difference between a player with the old picture and one with the new. Twenty such fields in one tank battle took the frame rate from 188 to 172. The Volumetric cloud style keeps its own clouds.
+Toxin, anthrax and the fallout of a nuclear blast lay on the ground as bright flat patches, as if somebody had spilled paint. Wisps of gas now rise off that ground, drift a little and thin out: yellow-green over toxin, blue over anthrax, violet over the Toxin General's own strain, orange over radiation. The puddles a toxin tractor leaves, from its hose or while it poisons the ground around itself, smoke the same way. You can still pick out the units inside. The ground hurts the same units for as long and as far out as it did, and a match sees no difference between a player with the old picture and one with the new. Twenty such fields in one tank battle took the frame rate from 188 to 172. The Volumetric cloud style keeps its own clouds.
 
 ## Day and night no longer stall the picture every few seconds
 

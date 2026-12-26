@@ -4951,15 +4951,16 @@ Real WaterRenderObjClass::modernWaterDamping(Real x, Real y, Real z, Real offsho
 		damping=WaterSurfaceModel::TerrainDamping(depth,offshore);
 		if (damping<=0.0f && !hullFreeObstacle && !clean) return 0.0f;
 	}
-	// The broad phase only omits objects whose exact narrow phase returns one. River points
-	// and failed/oversized index builds retain the original ordered full list.
-	const WaterObstacleIndex::Range candidates=offshore>0.0f?m_modernObstacleIndex.Query(x,y):WaterObstacleIndex::Range{};
+	// The broad phase only omits objects whose exact narrow phase returns one, on a river as
+	// offshore: the shore fade ends nine units past the radius, the bins reach ten. Failed and
+	// oversized index builds retain the original ordered full list.
+	const WaterObstacleIndex::Range candidates=m_modernObstacleIndex.Query(x,y);
 	const size_t obstacleCount=candidates.indexed?candidates.count:m_modernPatchObstacles.size();
 	for (size_t i=0;i<obstacleCount;++i) {
 		const ModernWaterObstacle &o=m_modernPatchObstacles[candidates.indexed?candidates.indices[i]:i];
 		if (z<o.position.Z-12.0f || z>o.position.Z+o.height+3.0f) continue;
 		const Real dx=x-o.position.X,dy=y-o.position.Y;
-		if (offshore>0.0f && WaterSurfaceModel::BeyondObstacleFade(dx,dy,o.radius)) continue;
+		if (WaterSurfaceModel::BeyondObstacleFade(dx,dy,o.radius)) continue;
 		Real obstacleDamping;
 		if (o.hasHull && offshore>0.0f) {
 			// An actual rendered waterline replaces the broad collision box offshore. Preserve
@@ -5289,11 +5290,13 @@ void WaterRenderObjClass::drawModernWaterPatch(const Vector3 points[4], Bool riv
 		VertexFormatXYZNDUV2 *vertex = grid;
 		W3DShroud *shroud = TheTerrainRenderObject ? TheTerrainRenderObject->getShroud() : NULL;
 		if (projected) {
+			const Bool cleanLevel = cleanWaterApplies(points[0].Z);
 			auto makeBaseVertex = [&](const WaterSurfaceModel::Point &p, Bool boundarySample = FALSE) {
 				const Bool share = m_modernProjectedCacheEnabled || boundarySample;
 				const WaterProjectedMesh::WorldKey key = WaterProjectedMesh::SampleKey(p.x, p.y, p.z);
 				const ModernProjectedSample *cached=share?m_modernRenderCaches.samples.Find(key):NULL;
 				ModernProjectedSample sample;
+				Real gpuWeight = -1.0f;		// not asked for yet; a shared sample is found without it
 				if (cached) {
 					sample = *cached;
 				} else {
@@ -5317,7 +5320,12 @@ void WaterRenderObjClass::drawModernWaterPatch(const Vector3 points[4], Bool riv
 					sample.offshore = offshore.height;
 					sample.exposure = fields.exposure;
 					sample.fftDamping = WaterFftGeometry::SafeDamping(hullFreeDamping, terrainDepth);
-					sample.height = sample.damping > 0 ? WaterSurfaceModel::EvaluateBlendedHeight(p.x, p.y, m_modernWaveTime,
+					// Where the clean GPU field carries the whole wave, neither stage reads this height, and
+					// its twenty-odd sines a vertex were a fifth of the frame. A shared sample may still
+					// feed an authored edge, so it keeps its height.
+					if (!boundarySample) gpuWeight = fftSeam.Weight({p.x, p.y}, sample.exposure);
+					const Bool gpuCarriesWave = cleanLevel && !share && gpuWeight >= 1.0f;
+					sample.height = sample.damping > 0 && !gpuCarriesWave ? WaterSurfaceModel::EvaluateBlendedHeight(p.x, p.y, m_modernWaveTime,
 						offshore) * sample.damping * m_modernWindGain : 0;
 					if (share) m_modernRenderCaches.samples.Store(key,sample);
 				}
@@ -5330,7 +5338,7 @@ void WaterRenderObjClass::drawModernWaterPatch(const Vector3 points[4], Bool riv
 				// CPU fallback height and authored edges retain the original combined damping.
 				// Connected coastal water shares the ocean's spectral phases. Optical R
 				// still controls colour and horizontal chop, not the wave family.
-				result.nx = boundarySample ? 0.0f : fftSeam.Weight({p.x, p.y}, sample.exposure);
+				result.nx = boundarySample ? 0.0f : gpuWeight >= 0.0f ? gpuWeight : fftSeam.Weight({p.x, p.y}, sample.exposure);
 				result.ny = sample.fftDamping;
 				result.nz = sample.offshore;
 				result.u1 = 0;

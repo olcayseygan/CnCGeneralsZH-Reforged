@@ -556,6 +556,7 @@ void Direct3D11_Set_Water_Constants(unsigned first_register, const float * value
 // end of every field uploaded so far.  The SDL device has PosixWaterCleanBind for the same.
 void Direct3D11_Set_Clean_Water(const WaterCleanPrecompute::Atlas * atlas);
 void Direct3D11_Clear_Clean_Water();
+bool Direct3D11_Clean_Water_Draws();
 std::string Direct3D11_Water_Report();
 
 // The draw, made alongside the Direct3D 9 one rather than instead of it: phase 2 is finished when

@@ -902,7 +902,7 @@ void WaterRenderObjClass::takeReadsForRender(void)
 	m_modernObjectsForDraw.clear();m_modernObstacles.clear();m_modernObstacleObjectIDs.clear();
 	m_modernReadsReady=m_useModernWater && TheGameLogic && TheTerrainLogic &&
 		TheTerrainRenderObject && TheTerrainRenderObject->getMap();
-	// SDL tracks use this sync point on every host; Direct3D retains its own flush boundary.
+	// SDL and Direct3D 11 tracks use this sync point; Direct3D 9 retains its own flush boundary.
 	if (WaterScreenReflection::Supported() && m_waterTrackSystem) m_waterTrackSystem->takeReadsForRender();
 	if (!m_modernReadsReady) return;
 
@@ -5290,7 +5290,12 @@ void WaterRenderObjClass::drawModernWaterPatch(const Vector3 points[4], Bool riv
 		VertexFormatXYZNDUV2 *vertex = grid;
 		W3DShroud *shroud = TheTerrainRenderObject ? TheTerrainRenderObject->getShroud() : NULL;
 		if (projected) {
-			const Bool cleanLevel = cleanWaterApplies(points[0].Z);
+			// The SDL device does not say whether its clean draw went through, so it keeps the height.
+#if defined(_WIN32)
+			const Bool gpuDrawsClean = cleanWaterApplies(points[0].Z) && Direct3D11_Clean_Water_Draws();
+#else
+			const Bool gpuDrawsClean = FALSE;
+#endif
 			auto makeBaseVertex = [&](const WaterSurfaceModel::Point &p, Bool boundarySample = FALSE) {
 				const Bool share = m_modernProjectedCacheEnabled || boundarySample;
 				const WaterProjectedMesh::WorldKey key = WaterProjectedMesh::SampleKey(p.x, p.y, p.z);
@@ -5324,7 +5329,7 @@ void WaterRenderObjClass::drawModernWaterPatch(const Vector3 points[4], Bool riv
 					// its twenty-odd sines a vertex were a fifth of the frame. A shared sample may still
 					// feed an authored edge, so it keeps its height.
 					if (!boundarySample) gpuWeight = fftSeam.Weight({p.x, p.y}, sample.exposure);
-					const Bool gpuCarriesWave = cleanLevel && !share && gpuWeight >= 1.0f;
+					const Bool gpuCarriesWave = gpuDrawsClean && !share && gpuWeight >= 1.0f;
 					sample.height = sample.damping > 0 && !gpuCarriesWave ? WaterSurfaceModel::EvaluateBlendedHeight(p.x, p.y, m_modernWaveTime,
 						offshore) * sample.damping * m_modernWindGain : 0;
 					if (share) m_modernRenderCaches.samples.Store(key,sample);

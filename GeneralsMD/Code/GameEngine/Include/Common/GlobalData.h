@@ -703,7 +703,7 @@ public:
 	Bool m_mapLight;								///< "MapLight": low sun (gold only under Classic lighting) and a still ground haze (Direct3D 11, client only)
 	Bool m_teamGlow;								///< "TeamGlow": bright house colour glows (Direct3D 11, client only)
 	Bool m_mapAwareWaveHeading;			///< "MapAwareWaveHeading": swells follow shores and channels (Reforged water, client only)
-	Bool m_underwaterClarity;				///< "UnderwaterClarity": shallow shelves and ruins show through Modern water (SDL, client only)
+	Bool m_underwaterClarity;				///< "UnderwaterClarity": shallow shelves and ruins show through Reforged water (client only)
 	Bool m_waterFoam;								///< "WaterFoam": foam, shore band and the sun's shadow on water (Direct3D 11, client only)
 	// The "FoliageQuality" option's five steps (OptionsCatalog.h, FOLIAGE_QUALITY_*) set these four and
 	// the fifth: each step adds one to those under it.  Client only, off under Classic graphics.

@@ -4,7 +4,7 @@
 ** PosixDevice9Draw.cpp and SdlGpuFrame.cpp, and both read one text (engineshader.cpp,
 ** write_modern_water) and one constant block (Platform/WaterConstants.h).
 **
-** A Modern water draw differs from every other draw in five ways.  Its pixel half reads fifteen
+** A Modern water draw differs from every other draw in five ways.  Its pixel half reads sixteen
 ** stages, where the backend mirrors four: t4 the shore's optical field, t5 a copy of the scene it
 ** refracts, t6 a copy of the scene's depth, t7 the bed's detail, t8 to t13 the ocean's six maps and
 ** t14 the vessels' foam.  It reads four constant blocks, the water's own and three of hull packets,
@@ -147,10 +147,11 @@ bool DX11Water_Ocean_Vertex_Program(const VertexPipelineDescription & descriptio
 		&& WaterFftSampling::WrapVertex(hlsl, material_surface, wave_heading, clean);
 }
 
-std::string DX11Water_Ocean_Pass_Program(unsigned pass)
+std::string DX11Water_Ocean_Pass_Program(unsigned pass, unsigned resolution)
 {
 	std::string source = pass == 0 ? WaterFftSpectrum::SpectrumHlsl()
-		: pass == 1 ? WaterFftSpectrum::ButterflyHlsl() : WaterFftSpectrum::PostHlsl();
+		: pass == 1 ? WaterFftSpectrum::ButterflyHlsl(WaterFftSpectrum::ForResolution(resolution))
+		: WaterFftSpectrum::PostHlsl();
 	// Register spaces are shader model 5.1; the passes bind nothing else, so plain slots are the same.
 	static const char * const SPACES[] = { ", space2)", ", space3)" };
 	for (const char * space : SPACES) {
@@ -229,6 +230,7 @@ struct DX11BackendClass::WaterResources
 	float CleanInfo[4] = {};
 	float CleanOrigin[4] = {};
 	bool CleanRefused = false;
+	bool CleanDrew = false;		// whether the last draw that asked for the clean waves got them
 
 	// The draw in hand.
 	bool Fft = false;
@@ -336,7 +338,7 @@ bool DX11BackendClass::WaterResources::Make_Ocean(DX11BackendClass & backend, ID
 		return Fail_Ocean("the ocean's vertex pass would not compile");
 	}
 	for (unsigned pass = 0; pass < DX11_WATER_OCEAN_PASSES; ++pass) {
-		if (!backend.Compile_Program(DX11Water_Ocean_Pass_Program(pass), "ocean pass", "ps_5_0", code)
+		if (!backend.Compile_Program(DX11Water_Ocean_Pass_Program(pass, side), "ocean pass", "ps_5_0", code)
 			|| FAILED(device->CreatePixelShader(&code[0], code.size(), NULL, &OceanPixels[pass]))) {
 			return Fail_Ocean("an ocean pass would not compile");
 		}
@@ -589,6 +591,7 @@ void DX11BackendClass::WaterResources::Release()
 	Refused = false;
 	OceanFailed = false;
 	CleanRefused = false;
+	CleanDrew = false;
 	OceanStatus = "not asked for";
 	DrawVertex = NULL;
 	Fft = false;
@@ -758,6 +761,11 @@ std::string DX11BackendClass::Water_Report() const
 	return line;
 }
 
+bool DX11BackendClass::Clean_Water_Draws() const
+{
+	return Water->CleanDrew;
+}
+
 bool DX11BackendClass::Prepare_Water()
 {
 	if (!Water->Make(Device->Get_Device())) {
@@ -791,6 +799,9 @@ bool DX11BackendClass::Prepare_Water()
 		}
 		water.DrawVertex = found->second;
 		water.Fft = water.DrawVertex != NULL;
+	}
+	if (asks_for_clean_waves(registers)) {
+		water.CleanDrew = water.Clean && water.Fft;
 	}
 	if (water.Clean && !water.Fft) {
 		// The clean pixel program is resolved already and cannot shade the analytic mesh: this draw is

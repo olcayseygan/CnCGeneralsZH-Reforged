@@ -2029,6 +2029,11 @@ void Direct3D11_Set_Clean_Water(const WaterCleanPrecompute::Atlas * atlas)
 	}
 }
 
+bool Direct3D11_Clean_Water_Draws()
+{
+	return Active && Backend.Clean_Water_Draws();
+}
+
 void Direct3D11_Clear_Clean_Water()
 {
 	if (Active) {

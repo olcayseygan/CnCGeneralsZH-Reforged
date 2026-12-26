@@ -212,6 +212,9 @@ public:
 	// without one.  Clear lets every uploaded one go, with the map's optical textures.
 	void Set_Clean_Water(const WaterCleanPrecompute::Atlas * atlas);
 	void Clear_Clean_Water();
+	// Whether the last draw that asked for the clean waves got them.  Until it did, the mesh has to
+	// carry the wave's height itself, since the analytic program draws it.
+	bool Clean_Water_Draws() const;
 	// What the Modern water drew with, for the shutdown report: its draws, the GPU ocean's updates,
 	// or why the analytic surface stood in for it.
 	std::string Water_Report() const;

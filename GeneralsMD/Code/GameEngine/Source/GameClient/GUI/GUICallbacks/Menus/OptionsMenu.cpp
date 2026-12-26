@@ -4090,7 +4090,7 @@ static const char *lookReasonOf( const LookItem &item )
 		if( need.hideWhenEqual || item.stem != need.stem )
 			continue;
 		LookItem *other = lookFindStem( need.needs );
-		if( other && lookValueOf( other->control ) != need.value )
+		if( other && lookRowHere( *other ) && lookValueOf( other->control ) != need.value )
 			return need.reason;
 	}
 	return NULL;

@@ -1,7 +1,7 @@
 /*
 ** The Modern water on Direct3D 11: the text its programs are made from.  The draw itself is
 ** DX11BackendClass's (dx11water.cpp holds that half of the class), because a water draw is one of
-** the backend's draws with fifteen stages, four constant blocks and, over open sea, a displaced
+** the backend's draws with sixteen stages, four constant blocks and, over open sea, a displaced
 ** vertex half and the GPU ocean bound beside what the generators give it.
 **
 ** Distributed under the repository's GPL-3.0 terms; see LICENSE.md.
@@ -33,8 +33,9 @@ bool DX11Water_Ocean_Vertex_Program(const VertexPipelineDescription & descriptio
 	std::string & hlsl);
 
 // One of the ocean's pixel passes (WaterFftSpectrum.h), with the SDL GPU register spaces taken out
-// for shader model 5, and the full-screen triangle every pass draws.
-std::string DX11Water_Ocean_Pass_Program(unsigned pass);
+// for shader model 5, and the full-screen triangle every pass draws.  The butterfly pass reads a
+// table as wide as the ocean of that resolution has stages.
+std::string DX11Water_Ocean_Pass_Program(unsigned pass, unsigned resolution);
 const char * DX11Water_Ocean_Pass_Vertex_Program();
 
 #endif // DX11WATER_H

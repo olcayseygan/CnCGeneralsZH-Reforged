@@ -2687,9 +2687,15 @@ TEST(dx11backend_the_modern_water_programs_compile_at_shader_model_5)
 		CHECK(DX11Water_Ocean_Vertex_Program(water_vertex_description(), clean, ocean.source));
 		programs.push_back(ocean);
 	}
-	for (unsigned pass = 0; pass < DX11_WATER_OCEAN_PASSES; ++pass) {
-		const Program fft = { DX11Water_Ocean_Pass_Program(pass), "ps_5_0", "ocean pass", 0 };
-		programs.push_back(fft);
+	const unsigned butterfly_pass = 1;
+	for (const unsigned resolution : { 128u, 256u }) {
+		for (unsigned pass = 0; pass < DX11_WATER_OCEAN_PASSES; ++pass) {
+			const Program fft = { DX11Water_Ocean_Pass_Program(pass, resolution), "ps_5_0", "ocean pass", 0 };
+			programs.push_back(fft);
+		}
+		// Read as if it had eight stages, the small ocean's table of seven gives blocks for waves.
+		const char * const stages = resolution == 128 ? "/7.0," : "/8.0,";
+		CHECK(DX11Water_Ocean_Pass_Program(butterfly_pass, resolution).find(stages) != std::string::npos);
 	}
 	const Program fullscreen = { DX11Water_Ocean_Pass_Vertex_Program(), "vs_5_0", "ocean vertex", 0 };
 	programs.push_back(fullscreen);

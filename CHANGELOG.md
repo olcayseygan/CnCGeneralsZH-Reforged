@@ -172,7 +172,19 @@ On the Hotkeys page, a new key such as A or an arrow was swallowed by the list, 
 
 A Humvee destroyed on the field no longer turns back into a new one as it dies. A Toxin General's Tunnel Network on a cliff now sprays down at whatever stands below, where its stream ran out in the air.
 
-Units on attack move no longer stop to shoot an Oil Derrick that will never come back. You can still order it destroyed. Capturing a stealthed GLA building no longer breaks off because the building hid again.
+Units on attack move no longer stop to shoot an Oil Derrick that will never come back. You can still order it destroyed. The first try at this missed the ordinary derrick, which went on dying to your own tanks; now they drive past it.
+
+You can talk to a computer ally in a skirmish. The loading screen told you to type "money" to him, and Enter opened no chat to type it in. It opens now whenever a computer player fights on your side.
+
+Rise of the Reds' Russia and Europe have their general's powers. Both name a tray of the mod's own, which we do not read, so the powers you had bought had no button anywhere on the screen. They stand in the usual tray now, and so do those of any other side a mod adds.
+
+`speed` in the console works during a match again. In a skirmish or a mission `speed 300` runs the game at three times the original's pace and `speed reset` gives it back, so you can hurry through the quiet minutes. A rated match against the computer keeps its speed.
+
+A jet that came home nose to tail with its runway could fly straight on, off the map, and never turn round.
+
+Choosing Art of Defense or King of the Hill says that the map is being built and keeps the window answering, where the game looked frozen until it was done.
+
+Capturing a stealthed GLA building no longer breaks off because the building hid again.
 
 In a co-op campaign the game waits for the opening camera to finish before handing you control, so the transports have landed. Day and night changes stutter less on Mac, Linux and Direct3D 9, and the Mac download runs on Intel Macs again.
 

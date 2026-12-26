@@ -7881,10 +7881,13 @@ Bool PartitionFilterPossibleToAttack::allow(Object *objOther)
 		return FALSE;
 
 	// Attack Move / auto-acquire should ignore capturable Oil Derricks when they will not respawn (#334);
-	// explicit player attack orders bypass this filter and still destroy them.
+	// explicit player attack orders bypass this filter and still destroy them.  Retail's derrick carries no
+	// CASH_GENERATOR, so what pays is told by its deposit module.  Playable sides only, as above.
+	static const NameKeyType autoDepositKey = NAMEKEY( "AutoDepositUpdate" );
 	if (TheGameLogic != NULL && TheGameLogic->getTechRespawnDelay() == 0 &&
+			m_obj->getControllingPlayer() && m_obj->getControllingPlayer()->isPlayableSide() &&
 			objOther->isKindOf(KINDOF_TECH_BUILDING) && objOther->isKindOf(KINDOF_CAPTURABLE) &&
-			objOther->isKindOf(KINDOF_CASH_GENERATOR))
+			objOther->findUpdateModule( autoDepositKey ) != NULL)
 		return FALSE;
 
 	CanAttackResult result = m_obj->getAbleToAttackSpecificObject( m_attackType, objOther, m_commandSource );

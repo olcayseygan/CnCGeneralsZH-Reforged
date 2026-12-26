@@ -2471,7 +2471,9 @@ public:
 			if (liveR < planR)
 				liveR = planR;
 			Real maxSpeed = loco->getMaxSpeedForCondition(bdt);
-			if (fabs(offLine) > PI / 2.0f && (speed2D > maxSpeed || along > hold))
+			// speed2D comes back from x and y, and on some headings rounds to a hair over maxSpeed for good
+			const Real SPEED_ROUNDING = 1.001f;
+			if (fabs(offLine) > PI / 2.0f && (speed2D > maxSpeed * SPEED_ROUNDING || along > hold))
 			{
 				// Still pointing back, and still fast or not yet out at the hold. The turn
 				// at this speed is wider than the final, and a half turn that starts on the

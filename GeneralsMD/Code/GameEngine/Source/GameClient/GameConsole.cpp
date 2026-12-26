@@ -161,7 +161,7 @@ static const ConsoleHelpLine CONSOLE_HELP[] =
 	{ FALSE,	"              top right info strip" },
 	{ FALSE,	"agent on [n]  let an AI on this PC (127.0.0.1, port 8787 or n) see your online lobby and play" },
 	{ FALSE,	"              your seat in classic custom games; the room is told.  'agent off' ends it" },
-	{ TRUE,		"speed [n]     game speed in percent of retail, 100 125 150 200, 'reset' the native one" },
+	{ TRUE,		"speed [n]     game speed in percent, 300 is three times retail's; 'reset' the match's own" },
 	{ TRUE,		"freecam       photo mode: fly the camera anywhere, the whole map drawn, no interface." },
 	{ TRUE,		"              W/S forward and back, A/D left and right, R up, F down, mouse turns," },
 	{ TRUE,		"              wheel narrows and widens the lens, Shift faster; Esc or 'freecam' again" },
@@ -267,11 +267,10 @@ static AsciiString runSpawn( AsciiString arguments )
 }
 
 //-------------------------------------------------------------------------------------------------
-/** In a skirmish or mission, the match's game speed in percent of retail's pace (100, 125, 150, 200):
-	* the game time a tick advances, which the match keeps from its first frame, so it is only read here;
-	* the lobby and Options > Interface set the next one.  In a replay, the playback's pace in percent of
-	* the match's, 10 to 400 logic frames a second, which is wall pacing only; "reset" puts the recorded
-	* pace back.  A network game is refused. */
+/** Wall pacing only, 10 to 400 logic frames a second: the game time a tick advances is the match's from its
+	* first frame.  In a skirmish or mission, in percent of retail's pace; in a replay, in percent of the
+	* match's.  "reset" puts the match's own pace back.  A network game and a rated Play vs AI match are
+	* refused. */
 //-------------------------------------------------------------------------------------------------
 static const Int SPEED_MIN_FPS = 10;
 static const Int SPEED_MAX_FPS = 400;
@@ -285,26 +284,32 @@ static AsciiString runSpeed( AsciiString arguments )
 		return result;
 	}
 
-	if( !TheGameLogic->isInReplayGame() )
+	const Bool isReplay = TheGameLogic->isInReplayGame();
+	if( !isReplay && OnlineIsAIMatchLive() )
 	{
-		if( arguments.isEmpty() )
-			result.format( "speed %d%%", (Int)GAME_SPEED_PERCENT );
-		else
-			result.format( "speed: a match keeps the speed it started at, %d%%; the lobby or Options set the next", (Int)GAME_SPEED_PERCENT );
+		result = "speed: a rated match keeps its speed";
 		return result;
 	}
 
-	const Int recorded = GameEngine_matchFramesPerSecond();
+	const Int matchPercent = isReplay ? 100 : (Int)GAME_SPEED_PERCENT;		// what the match's own pace is called
+	const Int matchFps = GameEngine_matchFramesPerSecond();
 	if( !arguments.isEmpty() )
 	{
-		const Int percent = arguments.compareNoCase( "reset" ) == 0 ? 100 : atoi( arguments.str() );
-		Int fps = percent * recorded / 100;
-		if( fps < SPEED_MIN_FPS ) fps = SPEED_MIN_FPS;
-		if( fps > SPEED_MAX_FPS ) fps = SPEED_MAX_FPS;
-		TheGameEngine->setFramesPerSecondLimit( fps );
+		const Int percent = arguments.compareNoCase( "reset" ) == 0 ? matchPercent : atoi( arguments.str() );
+		if( percent <= 0 )
+		{
+			result = "speed: a percent, such as 300, or reset";
+			return result;
+		}
+		const Int asked = min( percent, SPEED_MAX_FPS * matchPercent / matchFps );
+		TheGameEngine->setFramesPerSecondLimit( max( SPEED_MIN_FPS, ( asked * matchFps + matchPercent / 2 ) / matchPercent ) );
 	}
 
-	result.format( "replay pace %d%% at game speed %d%%", TheGameEngine->getFramesPerSecondLimit() * 100 / recorded, (Int)GAME_SPEED_PERCENT );
+	const Int pace = ( TheGameEngine->getFramesPerSecondLimit() * matchPercent + matchFps / 2 ) / matchFps;
+	if( isReplay )
+		result.format( "replay pace %d%% at game speed %d%%", pace, (Int)GAME_SPEED_PERCENT );
+	else
+		result.format( "speed %d%%, the match's own is %d%%", pace, matchPercent );
 	return result;
 }
 

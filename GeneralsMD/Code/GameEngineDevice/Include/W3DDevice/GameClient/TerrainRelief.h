@@ -76,8 +76,9 @@ const int NORMALS_CELL = 512;
 const int NORMALS_TEXEL_BYTES = 4;
 const size_t NORMALS_BYTES = (size_t)NORMALS_CELL * NORMALS_CELL * GROUND_COUNT * NORMALS_TEXEL_BYTES;
 const float NORMALS_SLOPE_LIMIT = 1.0f;		// SLOPE_LIMIT in Tools/ground_normals.py
-// How far each scan's slope is turned up: the trampled sand is deep already, the snow's crust hardly there.
-const float SCAN_STRENGTH[GROUND_COUNT] = { 0.9f, 2.2f, 1.6f, 2.5f, 3.0f };
+// How far each scan's slope is turned up: the trampled sand is deep already and at 0.9 drowned the cracks
+// painted in dry earth, the snow's crust is hardly there.
+const float SCAN_STRENGTH[GROUND_COUNT] = { 0.45f, 2.2f, 1.6f, 2.5f, 3.0f };
 const float GUESS_UNDER_SCAN = 0.6f;
 const float SCAN_HEIGHT = 0.7f;
 const float GUESS_HEIGHT_UNDER_SCAN = 0.5f;
@@ -108,7 +109,7 @@ inline Ground groundOf(const char *name)
 		return GROUND_NONE;
 	if (nameHas(name, "cliff"))
 		return GROUND_ROCK;
-	if (nameHas(name, "snow"))
+	if (nameHas(name, "snow") && !nameHas(name, "grass"))		// a meadow with patches of snow is grass
 		return GROUND_SNOW;
 	if (nameHas(name, "sand") || nameHas(name, "desert"))
 		return GROUND_SAND;

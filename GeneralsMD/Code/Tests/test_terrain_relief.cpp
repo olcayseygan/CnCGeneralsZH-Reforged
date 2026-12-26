@@ -55,6 +55,7 @@ TEST(terrain_relief_names_say_which_scan)
 	CHECK_EQ(groundOf("GrassRockTransitionType1"), GROUND_GRASS);
 	CHECK_EQ(groundOf("CliffMediumType15snow"), GROUND_ROCK);
 	CHECK_EQ(groundOf("DirtMediumType15Snow"), GROUND_SNOW);
+	CHECK_EQ(groundOf("GrassLargeType1Snow"), GROUND_GRASS);
 	CHECK_EQ(groundOf("DirtType3"), GROUND_DIRT);
 	CHECK_EQ(groundOf("ConcreteMediumType1Snow"), GROUND_NONE);
 	CHECK_EQ(groundOf("CobblestoneType1"), GROUND_NONE);

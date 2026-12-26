@@ -22705,6 +22705,14 @@ OPTIONTIP:OrderLines
 "Eine Linie von jeder ausgewählten Einheit zu ihrem Ziel, durch jeden eingereihten Wegpunkt."
 END
 
+GUI:BuilderLines
+"Baulinien"
+END
+
+OPTIONTIP:BuilderLines
+"Eine gestrichelte Linie von jedem Bulldozer und Arbeiter zu dem Gebäude, das er errichten soll."
+END
+
 OPTIONTIP:HitFlash
 "Eine getroffene Einheit oder ein getroffenes Gebäude blinkt rot, damit du siehst, was unter Beschuss steht."
 END

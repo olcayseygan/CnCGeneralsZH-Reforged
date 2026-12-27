@@ -92,6 +92,7 @@ public:
 	void sendRejoinRequest();
 	Bool getRejoinAccept(UnsignedInt &frame) const;		///< FALSE until the router has answered
 	Bool getRejoinRoom(UnsignedInt &frame, UnsignedInt &seats, UnsignedInt &router) const;	///< FALSE until the room has taken the seat back
+	Bool hasRejoinRoomPlayedOn() const { return m_rejoinRoomPlayedOn; }		///< taken back a second time, on another frame
 	Bool hasRejoinLogArrived() const { return m_rejoinLogArrived; }
 	/* A seat that loaded its own checkpoint asks for the log from that frame on (0: the whole match), and the
 		 seat it asks sends its header and the frames from there, in chunks the feed can play as they come.
@@ -264,6 +265,7 @@ private:
 	Bool m_rejoinAccepted;
 	UnsignedInt m_rejoinAcceptFrame;		///< F, the frame the room runs SEATREJOIN on
 	Bool m_rejoinRoomTaken;							///< REJOINROOM came: the room as it took the seat back
+	Bool m_rejoinRoomPlayedOn;
 	UnsignedInt m_rejoinRoomFrame;
 	UnsignedInt m_rejoinRoomSeats;			///< the seats playing from F + 1, a bit a slot
 	UnsignedInt m_rejoinRoomRouter;

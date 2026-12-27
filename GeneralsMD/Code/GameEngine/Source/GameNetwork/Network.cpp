@@ -882,6 +882,15 @@ Bool Network::feedRejoinFrame()
 		m_rejoinRequestMS = now;
 	}
 
+	/* The frames the room played meanwhile are not in the log this seat holds, and joining on the old frame
+		 would split the match.
+		 ponytail: the player presses Rejoin again and plays it all again; asking for the missing frames
+		 (askRejoinLogAgain) would save that, if a seat silent for 30 s in a catch-up turns out common. */
+	if (m_conMgr->hasRejoinRoomPlayedOn()) {
+		abandonRejoin( "the room dropped this seat again and played on" );
+		return TRUE;
+	}
+
 	// the log from the room, once the room stands on this seat's frame and its seat has sent it
 	if (!m_rejoinFeedOpen && m_conMgr->hasRejoinLogArrived() && !openRejoinFeed()) {
 		abandonRejoin( "the replay the room sent is no replay of this match" );

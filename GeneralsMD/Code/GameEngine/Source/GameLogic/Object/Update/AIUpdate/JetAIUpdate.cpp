@@ -109,6 +109,7 @@ static const Real JET_RETURN_LOOP_RADII = 3.0f;		// within this many home turn r
 static const Real JET_RETURN_LOOP_TURNS = 2.0f;		// this many full circles one way near the hold without lining up, and the landing takes over
 static const Real JET_REVERSE_BAND = 0.35f;			// this close to straight back, a heading either side of it is the same nose
 static const Real JET_REVERSE_ACROSS = 24.0f;		// a reversed jet this close to the centre line is aimed abeam, not further out
+static const Real JET_REVERSE_ROOM_RADII = 3.0f;	// a reversed jet turns this many turn radii outside the hold: the half turn ends a diameter off the line, and 2 was too short to get back on it
 static const Real JET_APPROACH_CHECK_DIST = 600.0f;	// the approach is checked for rising ground this far out, past where the glide meets cruise height
 static const Int JET_APPROACH_SAMPLES = 24;				// ground heights read along it
 // the jet's height servo settles this many frames of travel short of a height target moving away
@@ -2473,12 +2474,14 @@ public:
 			Real maxSpeed = loco->getMaxSpeedForCondition(bdt);
 			// speed2D comes back from x and y, and on some headings rounds to a hair over maxSpeed for good
 			const Real SPEED_ROUNDING = 1.001f;
-			if (fabs(offLine) > PI / 2.0f && (speed2D > maxSpeed * SPEED_ROUNDING || along > hold))
+			if (fabs(offLine) > PI / 2.0f && (speed2D > maxSpeed * SPEED_ROUNDING || along > hold - JET_REVERSE_ROOM_RADII * liveR))
 			{
-				// Still pointing back, and still fast or not yet out at the hold. The turn
+				// Still pointing back, and still fast or not yet far enough out. The turn
 				// at this speed is wider than the final, and a half turn that starts on the
-				// line ends a diameter off it. Brake straight out along the centre line
-				// until the sluggish speed can turn inside the hold.
+				// line ends a diameter off it. Fly straight out along the centre line until
+				// the jet is slow and has the room past the hold to come back onto the line.
+				// Turning at the hold itself left it a diameter off with the hold beside it,
+				// and it circled there until the loop guard.
 				Real lead = liveR;
 				if (lead < JET_MIN_LOOKAHEAD)
 					lead = JET_MIN_LOOKAHEAD;
@@ -2494,19 +2497,12 @@ public:
 				goalAlong = along + lateral * turnRight * Sin(offLine);
 				goalAcross = across - lateral * turnRight * Cos(offLine);
 			}
-			else
+			else if (along > hold)
 			{
-				// Coming back onto the runway heading. One turn-radius toward the
-				// threshold, and not past the hold, so the line-up stays on a final
-				// the landing can fly. Past the hold the aim sits on it, behind a
-				// westbound jet, and the turn goes back out instead of on down the runway.
-				Real lead = liveR;
-				if (lead < JET_MIN_LOOKAHEAD)
-					lead = JET_MIN_LOOKAHEAD;
-				Real aim = along + lead;
-				if (aim > hold)
-					aim = hold;
-				goalAlong = aim;
+				// Coming back onto the runway heading, already inside the hold: aim at it, behind
+				// the nose, so the turn goes back out instead of on down the runway. Further out
+				// the join above brings the jet onto the line.
+				goalAlong = hold;
 				goalAcross = 0.0f;
 			}
 		}

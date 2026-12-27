@@ -208,7 +208,11 @@ GLA's Light Feet takes 15% off vehicles and infantry on top of the faster legs. 
 
 Soldiers no longer stop at the end of a bridge and turn on the spot. Where the bridge begins over its own bank, the route led them onto the first stretch and had no next step for them there. Forty Rangers sent back over the long bridge of Golden Oasis all arrive now, where not one of them did.
 
+A jet that emptied its missiles close to its own runway flies straight home. It used to turn round where the approach begins, come out beside the line instead of on it, and circle there twice before it landed. Now it goes a little further out before it turns. Raptors, Auroras, MiGs and Stealth Fighters circled on half of such returns and circle on none.
+
 A mod's weapons get the bonuses that mod wrote for them. They were read with Zero Hour's table instead, so The End of Days' THAAD never fired a missile, even with its radar truck deployed beside it. With the radar up it brought down four Comanches in ten seconds.
+
+A mod's messages in a skirmish show their text. World War II's Russia said MISSING where it should have announced a new age.
 
 A room's countdown stops when somebody joins. The match used to start on the newcomer before he had picked an army or a team.
 

@@ -1,0 +1,24 @@
+# A Raptor that empties its missiles on tanks close ahead of its own runway, so it comes home from the
+# extended centre line with its nose pointing straight away from the field. It turned round at the
+# hold, came out of the half turn a diameter off the line with the hold beside it, and circled there
+# until the loop guard gave the line-up to the landing.
+#
+#   generals.exe -headless -quickstart -noshellmap -observer -multiInstance -noFPSLimit
+#     -map "Maps\Tournament Desert\Tournament Desert.map" -autoskirmish 2 -takeover
+#     -side 0 FactionAmericaAirForceGeneral -side 1 FactionAmerica -seed 7 -maxframes 8100
+#     -scenario jetahead -logPrefix jetahead_
+#
+# "gives the line-up to the landing" in the log is a jet that circled twice. Measured 2026-12-27 over
+# six rows of targets like this one, 198 returns by Raptor, Aurora, MiG and Stealth Fighter: 102 of
+# them before, none after.
+
+30    spawn      0  AmericaAirfield              1   670 370
+30    spawn      0  AirF_AmericaJetRaptor        1   550 150
+890   spawn      1  ChinaTankOverlord            1   1100 362
+900   attack     0  AirF_AmericaJetRaptor        1   ChinaTankOverlord
+2690  spawn      1  AmericaTankCrusader          1   1190 362
+2700  attack     0  AirF_AmericaJetRaptor        1   AmericaTankCrusader
+4490  spawn      1  AmericaTankPaladin           1   1280 362
+4500  attack     0  AirF_AmericaJetRaptor        1   AmericaTankPaladin
+6290  spawn      1  ChinaTankBattleMaster        1   1370 362
+6300  attack     0  AirF_AmericaJetRaptor        1   ChinaTankBattleMaster

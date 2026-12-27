@@ -16274,7 +16274,7 @@ TOOLTIP:Monitor
 END
 
 GUI:MSAA
-"ضدپلگی"
+"Antialiasing"
 END
 
 GUI:MSAA0

@@ -122,6 +122,7 @@
 #include "GameClient/OnlinePass.h"
 #include "GameClient/OnlinePlay.h"
 #include "GameClient/EndScreenLayout.h"
+#include "GameClient/MatchDrop.h"
 #include "GameClient/ScoreScreenLayout.h"
 #include "GameClient/ScoreScreenVerdict.h"
 
@@ -277,6 +278,14 @@ static ScoreLeave s_leave = SCORE_LEAVE_STAY;
 static Bool s_sendingSeen = FALSE;
 static Bool s_sendingOver = FALSE;
 static UnsignedInt s_sendingSince = 0;
+
+static Bool s_isDropShown = FALSE;						///< what the match dropped has been opened
+
+static Bool isReplayPopupUp( void )
+{
+	WindowLayout *popup = TheShell->getPopupReplayLayout();
+	return popup && !popup->isHidden();
+}
 
 /// what the card shows; its words are made again only when this changes
 struct RatingFacts
@@ -652,8 +661,7 @@ static void updateSendingHold( void )
 	const Bool hold = ScoreScreen_sendingHolds( sending, Clock_Milliseconds() - s_sendingSince );
 	s_sendingOver = !hold;
 	// the release leaves them to the Save replay popup while it is up: it enables them as it closes
-	WindowLayout *replayPopup = TheShell->getPopupReplayLayout();
-	if( !hold && replayPopup && !replayPopup->isHidden() )
+	if( !hold && isReplayPopupUp() )
 		return;
 	GameWindow *held[] = { buttonOk, buttonContinue, s_card != SCORE_CARD_NONE ? buttonBuddies : NULL };
 	for( Int each = 0; each < ARRAY_SIZE( held ); each++ )
@@ -683,12 +691,19 @@ static void drawXpStrip( GameWindow *window, WinInstanceData * )
 	onlineXpStrip( window );
 }
 
-/// the XP of this match, which the server sends once every report is in: nothing stands for it until then, nor for none
-static void updateXpStrip( void )
+/// what this match brought me, which the server sends once every report is in; FALSE until then
+static Bool readMatchXp( OnlineXp &xp )
 {
 	const Bool isAI = isOnlineAIMatch();
 	if( !OnlineIsEnabled() || ( screenType != SCORESCREEN_INTERNET && !isAI ) )
-		return;
+		return FALSE;
+	const AsciiString match = isAI ? thisAIMatch() : OnlineCurrentMatchId();
+	return OnlineGetXp( xp ) != 0 && match.isNotEmpty() && xp.match == match;
+}
+
+/// the XP of this match: nothing stands for it until it is known, nor for none
+static void updateXpStrip( void )
+{
 	Real x0, y0, x1, y1;
 	const Bool hasRoom = ScoreScreenGraphsXpStripArea( x0, y0, x1, y1 );
 	if( s_xpStrip )
@@ -697,12 +712,22 @@ static void updateXpStrip( void )
 		return;
 	}
 	OnlineXp xp;
-	const AsciiString match = isAI ? thisAIMatch() : OnlineCurrentMatchId();
-	if( !hasRoom || OnlineGetXp( xp ) == 0 || xp.gained <= 0 || match.isEmpty() || xp.match != match )
+	if( !hasRoom || !readMatchXp( xp ) || xp.gained <= 0 )
 		return;
 	s_xpStrip = homeMakePane( backdrop, "ScoreScreen.wnd:XpStrip", NULL, drawXpStrip );
 	ScoreScreenGraphsShowXpStrip();
 	placeFoot();
+}
+
+/// the skin this match dropped, over the finished screen: once, and not under the verdict or the Save replay popup
+static void updateDrop( Bool isVerdictUp )
+{
+	MatchDrop_update();
+	OnlineXp xp;
+	if( s_isDropShown || isVerdictUp || isReplayPopupUp() || !readMatchXp( xp ) || xp.drop <= 0 )
+		return;
+	s_isDropShown = TRUE;
+	MatchDrop_open( parent, xp.drop, s_cardSide );
 }
 
 /** After the init of the screen's kind: the card for a Quick Match or a Play vs AI match, the row's
@@ -715,6 +740,9 @@ static void initRatingCard( void )
 	s_cardBuilt = FALSE;
 	s_cardAIMatch.clear();
 	s_cardSince = Clock_Milliseconds();
+	s_isDropShown = FALSE;
+	Player *local = ThePlayerList->getLocalPlayer();
+	s_cardSide = local ? local->getBaseSide() : AsciiString::TheEmptyString;
 	if( !OnlineIsEnabled() )
 		return;
 	if( screenType == SCORESCREEN_INTERNET && TheGameSpyGame && TheGameSpyGame->isQMGame() )
@@ -724,8 +752,6 @@ static void initRatingCard( void )
 	else
 		return;
 	s_cardWon = TheVictoryConditions && TheVictoryConditions->isLocalAlliedVictory();
-	Player *local = ThePlayerList->getLocalPlayer();
-	s_cardSide = local ? local->getBaseSide() : AsciiString::TheEmptyString;
 	if( s_card == SCORE_CARD_AI && OnlineIsAIMatchLive() )
 		s_cardAIMatch = OnlineClaimAIMatch();
 	ScoreScreenGraphsSubtitle( s_card == SCORE_CARD_AI ? "GUI:OnlineScoreSubAI" : "GUI:OnlineScoreSubRanked" );
@@ -1129,6 +1155,7 @@ void ScoreScreenShutdown( WindowLayout *layout, void *userData )
 {
 	DontShowMainMenu = FALSE; //KRIS
 	ScoreScreenVerdict_close();
+	MatchDrop_close();
 	ScoreScreenGraphsShutdown();
 	freeRatingCard();
 	const ScoreLeave leave = TheGameEngine != NULL && !TheGameEngine->getQuitting() ? s_leave : SCORE_LEAVE_STAY;
@@ -1171,7 +1198,7 @@ void ScoreScreenUpdate( WindowLayout * layout, void *userData)
 		finishSinglePlayerInit();
 		s_needToFinishSinglePlayerInit = FALSE;
 	}
-	ScoreScreenVerdict_update();
+	const Bool isVerdictUp = ScoreScreenVerdict_update();
 
 	homeTick();
 	showOnlineVerdict();
@@ -1179,6 +1206,7 @@ void ScoreScreenUpdate( WindowLayout * layout, void *userData)
 	showFoot();
 	updateRatingCard();
 	updateXpStrip();
+	updateDrop( isVerdictUp );
 	// -online: an invite that came in during the match, still alive, as the toast (package F4)
 	if( ( screenType == SCORESCREEN_INTERNET || screenType == SCORESCREEN_SKIRMISH ) && OnlineIsEnabled()
 		&& TheGameSpyInfo != NULL && TheShell->isAnimFinished() )
@@ -1239,7 +1267,7 @@ WindowMsgHandledType ScoreScreenInput( GameWindow *window, UnsignedInt msg,
 					// back/exit button
 					//
 					// not while the send holds the button
-					if( BitTest( state, KEY_STATE_UP ) && !ScoreScreenVerdict_skip() && ( buttonOk == NULL || buttonOk->winGetEnabled() ) )
+					if( BitTest( state, KEY_STATE_UP ) && !ScoreScreenVerdict_skip() && !MatchDrop_skip() && ( buttonOk == NULL || buttonOk->winGetEnabled() ) )
 					{
 
 						TheWindowManager->winSendSystemMsg( window, GBM_SELECTED,

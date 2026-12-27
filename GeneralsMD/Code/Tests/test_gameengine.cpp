@@ -59,6 +59,7 @@
 #include "Common/Science.h"
 #include "GameLogic/RankInfo.h"
 #include "GameClient/ChallengeGenerals.h"
+#include "GameClient/MatchDrop.h"
 #include "GameClient/ScoreScreenVerdict.h"
 #include "GameClient/UIStyle.h"
 #include "GameNetwork/Online/OnlineControl.h"
@@ -35009,6 +35010,53 @@ TEST(the_verdict_stands_whole_before_the_end_screens_opening_leaves)
 	CHECK( ScoreScreenVerdict_at( skipped + 0.1f ).shown < 1.0f );
 	CHECK_NEAR( ScoreScreenVerdict_skipped( skipped + 0.1f ), skipped + 0.1f, 0.0001f );
 	CHECK_NEAR( ScoreScreenVerdict_at( 60.0f ).shown, 0.0f, 0.0001f );
+}
+
+/* The crate a match drops: each shake lights the next grade, the rarest bursts last, the card faces the player once it
+	 has landed, and the sounds come in their order. */
+TEST(a_dropped_crate_climbs_to_its_skins_grade_and_leaves_its_card_facing_the_player)
+{
+	const Real MOMENT = 0.01f, FIRST_SHAKE_OVER = 0.25f, LONG_AFTER = 30.0f;
+	Real burstBefore = 0.0f;
+	for( Int each = 0; each < TANK_SKIN_RARITIES; ++each )
+	{
+		const TankSkinRarity grade = (TankSkinRarity)each;
+		const Real burst = MatchDrop_burst( grade );
+		CHECK( burst >= burstBefore );
+		burstBefore = burst;
+
+		CHECK( MatchDrop_at( grade, 0.0f ).isShaken == FALSE );
+		CHECK( MatchDrop_at( grade, burst - MOMENT ).isClimbing );
+		CHECK_EQ( (Int)MatchDrop_at( grade, burst - MOMENT ).reached, each );
+		CHECK( MatchDrop_at( grade, burst + MOMENT ).isClimbing == FALSE );
+
+		const MatchDropMoment landed = MatchDrop_at( grade, LONG_AFTER );
+		CHECK_NEAR( landed.turn, 0.0f, 0.0001f );
+		CHECK_NEAR( landed.size * landed.words, 1.0f, 0.0001f );
+		CHECK_NEAR( landed.flash, 0.0f, 0.0001f );
+		CHECK( landed.landed > 0.0f );
+
+		const std::vector<MatchDropCue> cues = MatchDrop_cues( grade );
+		for( size_t cue = 1; cue < cues.size(); ++cue )
+			CHECK( cues[ cue ].at >= cues[ cue - 1 ].at );
+	}
+	CHECK_EQ( (Int)MatchDrop_at( TANK_SKIN_IMMORTAL, FIRST_SHAKE_OVER ).reached, (Int)TANK_SKIN_UNCOMMON );
+	CHECK_EQ( (Int)MatchDrop_at( TANK_SKIN_COMMON, FIRST_SHAKE_OVER ).reached, (Int)TANK_SKIN_COMMON );
+}
+
+TEST(every_sound_of_a_match_drop_has_its_event)
+{
+	std::vector<char> bytes;
+	CHECK( readWholeFile( ZH_CODE_DIR "/Data/INI/AnnouncerReforged.ini", bytes ) );
+	const std::string events( bytes.begin(), bytes.end() );
+	const std::vector<MatchDropCue> opening = MatchDrop_cues( TANK_SKIN_IMMORTAL ),
+		played[] = { opening, MatchDrop_arrivalCues( "USA" ), MatchDrop_arrivalCues( "China" ), MatchDrop_arrivalCues( "GLA" ) };
+	for( const std::vector<MatchDropCue> &cues : played )
+	{
+		CHECK( !cues.empty() );
+		for( const MatchDropCue &cue : cues )
+			CHECK( events.find( std::string( "AudioEvent " ) + cue.event.str() + "\r\n" ) != std::string::npos );
+	}
 }
 
 /* Black Napalm under an ability skin: a particle of the flame is lit in the skin's Core and leaves it for the

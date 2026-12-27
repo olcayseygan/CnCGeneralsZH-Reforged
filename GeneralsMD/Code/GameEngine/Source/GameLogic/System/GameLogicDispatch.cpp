@@ -480,10 +480,6 @@ void GameLogic::clearGameData( Bool showScoreScreen )
 	setGameMode(GAME_NONE);
 	if (directStrikeEnd)
 		TheShell->showShell();	// what the score screen's OK does as it pops: the screen under it runs its init
-//	m_background->bringForward();
-//	if(shellGame)
-
-	
 	if (TheGlobalData->m_initialFile.isEmpty() == FALSE)
 	{
 		TheGameEngine->setQuitting(TRUE);
@@ -491,6 +487,10 @@ void GameLogic::clearGameData( Bool showScoreScreen )
 
 	HideControlBar();
 	closeWindows();
+	// the match's own windows drop the keyboard as they close, the end screen's hold on it too: Escape did nothing there
+	WindowLayout *const endScreen = shellGame ? TheShell->top() : NULL;
+	if (endScreen)
+		TheWindowManager->winSetFocus( endScreen->getFirstWindow() );
 
 	TheMouse->setVisibility(TRUE);
 

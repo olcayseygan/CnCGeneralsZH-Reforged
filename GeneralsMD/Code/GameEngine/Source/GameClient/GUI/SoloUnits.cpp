@@ -46,6 +46,7 @@
 #include "GameClient/OnlineProfilePage.h"
 #include "GameClient/Shell.h"
 #include "GameClient/SoloShell.h"
+#include "GameClient/UnitCustomize.h"
 #include "GameNetwork/GameSpy/PeerDefs.h"
 #include "GameNetwork/Online/OnlineUnits.h"
 #include "Lib/Clock.h"
@@ -98,7 +99,6 @@ static BuildCard s_card;
 static std::vector<Skill> s_abilities, s_upgrades;
 static std::vector<Need> s_needs;
 static OnlineUnitRecord s_record;
-static AsciiString s_leftForSkins;									///< the unit whose looks he went to see, whose page he comes back to
 
 //-------------------------------------------------------------------------------------------------
 // The units.
@@ -269,6 +269,13 @@ static void closeStage( void )
 	s_hasStage = FALSE;
 }
 
+static void openStage( void )
+{
+	homeSetStage( HOME_STAGE_UNIT );
+	s_hasStage = unitCustomizeIsOpen() ? unitCustomizeOpenStage() : TheDisplay->openUnitStage( s_units[ s_unit ].thing->getName(), unitCustomizeLoadout() );
+	TheShell->hideBackground( s_hasStage );
+}
+
 static void showUnit( Int index )
 {
 	s_unit = index;
@@ -279,9 +286,8 @@ static void showUnit( Int index )
 	gatherSkills( unit.thing );
 	gatherNeeds( unit.thing );
 	s_record = s_isOnline ? OnlineUnits().getRecord( name ) : OnlineUnitRecord();
-	homeSetStage( HOME_STAGE_UNIT );
-	s_hasStage = TheDisplay->openUnitStage( name, Display::WORN_SKIN );
-	TheShell->hideBackground( s_hasStage );
+	unitCustomizeSetUnit( name, unit.name );
+	openStage();
 	s_search->winHide( TRUE );
 	TheWindowManager->winSetFocus( soloParent() );
 	DEBUG_LOG(( "UNITS PAGE %s: %d abilities, %d upgrades, %d needs, stage %d\n", name.str(), (Int)s_abilities.size(), (Int)s_upgrades.size(), (Int)s_needs.size(), s_hasStage ));
@@ -290,15 +296,21 @@ static void showUnit( Int index )
 static void showGrid( void )
 {
 	s_unit = -1;
+	unitCustomizeClose();
 	closeStage();
 	s_search->winHide( FALSE );
 }
 
-static void pressSkins( Int )
+static void pressCustomize( Int slot )
 {
-	s_leftForSkins = s_units[ s_unit ].thing->getName();
-	WOLSkinsShowFirst( s_leftForSkins );
-	soloGo( UIStyle::ONLINE_TAB_SKINS );
+	unitCustomizeOpen( slot );
+	openStage();
+}
+
+static void pressOverview( Int )
+{
+	unitCustomizeClose();
+	openStage();
 }
 
 /// the unit's own pages and the units before and after it; the grid leaves the row to the tab
@@ -306,10 +318,10 @@ static Bool fillHeadRow( OnlineHeadRow &row )
 {
 	if (s_unit < 0)
 		return FALSE;
-	if (s_isOnline && WOLSkinsHasUnit( s_units[ s_unit ].thing->getName() ))
+	if (unitCustomizeHasSkins())
 	{
-		row.links.push_back( OnlineHeadLink( TheGameText->fetch( "GUI:UnitOverview" ), NULL, 0, TRUE ) );
-		row.links.push_back( OnlineHeadLink( TheGameText->fetch( "GUI:OnlineSkinsButton" ), pressSkins, 0, FALSE ) );
+		row.links.push_back( OnlineHeadLink( TheGameText->fetch( "GUI:UnitOverview" ), pressOverview, 0, !unitCustomizeIsOpen() ) );
+		row.links.push_back( OnlineHeadLink( TheGameText->fetch( "GUI:UnitCustomize" ), pressCustomize, 0, unitCustomizeIsOpen() ) );
 	}
 	const Int all = (Int)s_units.size(), before = ( s_unit + all - 1 ) % all, after = ( s_unit + 1 ) % all;
 	row.before = OnlineHeadLink( s_units[ before ].name, showUnit, before, FALSE );
@@ -319,6 +331,11 @@ static Bool fillHeadRow( OnlineHeadRow &row )
 
 static Bool escapePage( void )
 {
+	if (unitCustomizeIsOpen())
+	{
+		pressOverview( 0 );
+		return TRUE;
+	}
 	if (s_unit >= 0)
 	{
 		showGrid();
@@ -717,7 +734,8 @@ static void drawUnit( const OnlineBoard &board )
 	top = drawSkills( board, "GUI:LaneAbilities", s_abilities, top, pointed );
 	top = drawSkills( board, "GUI:LaneUpgrades", s_upgrades, top, pointed );
 	drawFigures( board, unit, top );
-	drawNeeds( board, drawRecord( board, PANEL_TOP ) );
+	const Real panelsTop = unitCustomizeHasSkins() ? unitCustomizePanel( board, PANEL, PANEL_TOP, RIGHT, pressCustomize ) : (Real)PANEL_TOP;
+	drawNeeds( board, drawRecord( board, panelsTop ) );
 	if (pointed.skill)
 		drawSkillCard( board, pointed );
 }
@@ -745,6 +763,8 @@ static void drawPage( GameWindow *pane, WinInstanceData * )
 		homeHead( FALSE );
 		drawGrid( board );
 	}
+	else if (unitCustomizeIsOpen())
+		unitCustomizeDraw( board, pressOverview );
 	else
 		drawUnit( board );
 	homeStandOn( FALSE );
@@ -781,20 +801,18 @@ void SoloUnitsInit( WindowLayout *layout, void * )
 	homeStandOn( TRUE );
 	homeSearchEntry( s_search, searchField( boardOf( pane ) ), TheGameText->fetch( "GUI:SoloSearch" ), MOST_TYPED );
 	homeStandOn( FALSE );
-
-	for (size_t i = 0; i < s_units.size(); ++i)
-		if (s_units[ i ].thing->getName() == s_leftForSkins)
-			showUnit( (Int)i );
-	s_leftForSkins.clear();
+	unitCustomizeBegin();
 }
 
 void SoloUnitsUpdate( WindowLayout *layout, void * )
 {
 	soloTick( layout );
+	unitCustomizeTick();
 }
 
 void SoloUnitsShutdown( WindowLayout *layout, void * )
 {
+	unitCustomizeEnd();
 	closeStage();		// before the next page, which may open its own
 	soloClose( layout );
 	s_search = NULL;

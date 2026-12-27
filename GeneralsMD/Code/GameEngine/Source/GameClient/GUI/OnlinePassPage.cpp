@@ -31,6 +31,7 @@
 #include "GameClient/OnlinePassPage.h"
 #include "GameClient/OnlineProfilePage.h"
 #include "GameClient/Shell.h"
+#include "GameClient/TankSkin.h"
 
 using namespace OnlineWords;
 
@@ -70,7 +71,7 @@ static void pick( Int skin )
 	s_picked = skin;
 	const OnlinePassSkin *picked = skin >= 0 && skin < skinCount() ? onlinePassSkin( s_pass.skinIds[ skin ] ) : NULL;
 	homeSetStage( HOME_STAGE_PASS );
-	TheShell->hideBackground( picked && TheDisplay->openUnitStage( picked->unit, picked->id ) );
+	TheShell->hideBackground( picked && TheDisplay->openUnitStage( picked->unit, TankSkin_alone( picked->id ) ) );
 }
 
 /// from the hundred at the foot: the row goes there too

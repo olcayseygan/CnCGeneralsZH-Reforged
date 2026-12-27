@@ -304,11 +304,13 @@ public:
 	/** The online screens' stage: one object template's model always on its way over land or through the sky,
 		* made up as it goes, drawn over the whole screen in the place of every view until closeUnitStage, under
 		* the 2D of the screen that opened it.  The unit fills x 440 to 1440 of the 1920x1080 board at most, its
-		* feet at y 790.  It wears that skin, 0 or one this build lacks for none, WORN_SKIN for the one this account
-		* has on it.  Opening the unit that is open is free; another takes its place and the land, the weather and
-		* the hour go on.  FALSE, with nothing drawn, when the unit has no art.  Wall clock only, no GameLogic. */
-	enum { WORN_SKIN = -1 };
-	virtual Bool openUnitStage( const AsciiString &templateName, Int skin = 0 ) { return FALSE; }
+		* feet at y 790.  It wears what of that loadout (TankSkin.h) dresses it, and an aircraft can be seen from
+		* behind, its engines to the eye.  Opening the unit that is open is free; another takes its place and the
+		* land, the weather and the hour go on.  FALSE, with nothing drawn, when the unit has no art.  Wall clock
+		* only, no GameLogic. */
+	virtual Bool openUnitStage( const AsciiString &templateName, UnsignedInt64 skins = 0, Bool isFromBehind = FALSE ) { return FALSE; }
+	/// the unit SkinsReforged.ini has for the model a template is drawn with, empty when no skin dresses that
+	virtual AsciiString getSkinUnit( const AsciiString &templateName ) { return AsciiString::TheEmptyString; }
 	virtual void closeUnitStage( void ) {}
 
 	virtual void setCinematicText( AsciiString string ) { m_cinematicText = string; }

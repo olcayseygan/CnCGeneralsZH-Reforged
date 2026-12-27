@@ -57,6 +57,7 @@ public:
 #endif
 #include "Common/SparseMatchFinder.h"
 #include "GameClient/ParticleSys.h"
+#include "GameClient/TankSkin.h"
 #include "Common/STLTypedefs.h"
 #include "W3DDevice/GameClient/W3DRagdoll.h"
 
@@ -505,6 +506,7 @@ protected:
 	void handleClientTurretPositioning();
 	void handleClientRecoil();
 	void recalcBonesForClientParticleSystems();
+	void startBoneParticles(const AsciiString& boneName, const ParticleSystemTemplate* particles);
 	virtual void stopClientParticleSystems();
 	void doHideShowSubObjs(const std::vector<ModelConditionInfo::HideShowSubObjInfo>* vec);
 	virtual void adjustTransformMtx(Matrix3D& mtx) const;
@@ -632,8 +634,8 @@ private:
 	W3DRagdoll::SavedPose*				m_ragdollSaved;			///< a loaded save's body, put on the ragdoll that is made for it, or NULL
 };
 
-/// the skin this machine sees on draw's object when it shows this model, 0 for none; the debris asks too
-Int ownerSkin( const Drawable *draw, const AsciiString &modelName );
+/// the skin this machine sees in that slot of draw's object when it shows this model, 0 for none; the debris asks too
+Int ownerSkin( const Drawable *draw, const AsciiString &modelName, TankSkinSlot slot = TANK_SKIN_LOOK );
 
 #endif // __W3DModelDraw_H_
 

@@ -1854,17 +1854,17 @@ const ModelConditionInfo* W3DModelDrawModuleData::findBestInfo(const ModelCondit
 //-------------------------------------------------------------------------------------------------
 
 //-------------------------------------------------------------------------------------------------
-/** The skin id this model wears for this machine, 0 for none: the owner's lobby seat's, or a disguised
+/** The skin id this model wears in a slot for this machine, 0 for none: the owner's lobby seat's, or a disguised
 	unit's apparent owner's (TankSkin_seenPlayerIndex).  Inside the render's overlap window the object
 	may be changing or going away beside it, so the player comes from the copy taken at the sync point. */
 //-------------------------------------------------------------------------------------------------
-Int ownerSkin( const Drawable *draw, const AsciiString &modelName )
+Int ownerSkin( const Drawable *draw, const AsciiString &modelName, TankSkinSlot slot )
 {
 	if (TheGameInfo == NULL)
 		return 0;		// a mission: nobody wears a skin, so no owner to look up
 	const Int playerIndex = LogicThread::isInsideWindow() ? draw->getObjectForDraw().skinPlayerIndex
 		: TankSkin_seenPlayerIndex(draw->getObject());
-	return TankSkin_forModel(TankSkin_ofPlayer(playerIndex), modelName.str());
+	return TankSkin_forModel(TankSkin_ofPlayer(playerIndex), modelName.str(), slot);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -3220,6 +3220,9 @@ void W3DModelDraw::applyConditionStateSubObjects(const ModelConditionInfo& state
 		&& state.m_modelName.startsWith("abpwrplant"))
 		setControlRodGlow(*m_renderObject, getDrawable()->getModelConditionFlags());	// the drawable's flags, not the state's: an alias or a transition carries other bits
 	doHideShowSubObjs(&state.m_hideShowVec);
+	const std::vector<AsciiString>& putOut = TankSkin_hiddenParts(ownerSkin(getDrawable(), state.m_modelName, TANK_SKIN_ENGINE));
+	for (size_t i = 0; m_renderObject && i < putOut.size(); ++i)
+		hideShowSubObject(m_renderObject, putOut[i].str(), TRUE);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -3534,65 +3537,80 @@ void W3DModelDraw::recalcBonesForClientParticleSystems()
 		
 			if( m_curState != NULL && drawable->testDrawableStatus( DRAWABLE_STATUS_NO_STATE_PARTICLES ) == FALSE ) 
 			{
+				const Int engineSkin = ownerSkin(drawable, m_curState->m_modelName, TANK_SKIN_ENGINE);
 				for (std::vector<ParticleSysBoneInfo>::const_iterator it = m_curState->m_particleSysBones.begin(); it != m_curState->m_particleSysBones.end(); ++it)
 				{
-					ParticleSystem *sys = TheParticleSystemManager->createParticleSystem(it->particleSystemTemplate);
-					if (sys != NULL) 
-					{
-						Coord3D pos;
-						pos.zero();
-						Real rotation = 0.0f;
-
-						Int boneIndex = m_renderObject ? m_renderObject->Get_Bone_Index(it->boneName.str()) : 0;
-						if (boneIndex != 0)
-						{
-							// ugh... kill the mtx so we get it in modelspace, not world space
-							Matrix3D originalTransform = m_renderObject->Get_Transform();	// save the transform
-							Matrix3D tmp(true);
-							tmp.Scale(getDrawable()->getScale());
-							m_renderObject->Set_Transform(tmp);					// set to identity transform
-
-							const Matrix3D boneTransform = m_renderObject->Get_Bone_Transform(boneIndex);
-							Vector3 vpos = boneTransform.Get_Translation();
-							rotation = boneTransform.Get_Z_Rotation();
-
-							m_renderObject->Set_Transform(originalTransform);					// restore it
-
-							pos.x = vpos.X;
-							pos.y = vpos.Y;
-							pos.z = vpos.Z;
-						}
-
-						// got the bone position...
-						sys->setPosition(&pos);
-
-						// and the direction, so that the system is oriented like the bone is
-						sys->rotateLocalTransformZ(rotation);
-
-						// Attatch it to the object...
-						sys->attachToDrawable(drawable);
-
-						// important: mark it as do-not-save, since we'll just re-create it when we reload.
-						sys->setSaveable(FALSE);
-
-						if (drawable->isDrawableEffectivelyHidden() || m_fullyObscuredByShroud) 
-						{
-							sys->stop(); // don't start the systems for drawables that are hidden.
-						}
-
-						// store the particle system id so we can kill it later.
-
-						ParticleSysTrackerType tracker;
-						tracker.id = sys->getSystemID();
-						tracker.boneIndex = boneIndex;
-
-						m_particleSystemIDs.push_back( tracker );
-					}
+					const ParticleSystemTemplate *particles = it->particleSystemTemplate;
+					const char *inItsPlace = particles ? TankSkin_replacementParticles(engineSkin, particles->getName()) : NULL;
+					startBoneParticles(it->boneName, inItsPlace ? TheParticleSystemManager->findTemplate(inItsPlace) : particles);
+				}
+				if (drawable->getModelConditionFlags().test(MODELCONDITION_JETEXHAUST))
+				{
+					const std::vector<TankSkinTrail>& trails = TankSkin_trails(engineSkin);
+					for (size_t i = 0; i < trails.size(); ++i)
+						startBoneParticles(trails[i].bone, TheParticleSystemManager->findTemplate(trails[i].particles));
 				}
 			}
 		}
 		m_needRecalcBoneParticleSystems = false;
 	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/// one of the state's particle systems on its bone; client only, as its caller above says
+void W3DModelDraw::startBoneParticles(const AsciiString& boneName, const ParticleSystemTemplate* particles)
+{
+	ParticleSystem *sys = TheParticleSystemManager->createParticleSystem(particles);
+	if (sys == NULL)
+		return;
+	Coord3D pos;
+	pos.zero();
+	Real rotation = 0.0f;
+
+	Int boneIndex = m_renderObject ? m_renderObject->Get_Bone_Index(boneName.str()) : 0;
+	if (boneIndex != 0)
+	{
+		// ugh... kill the mtx so we get it in modelspace, not world space
+		Matrix3D originalTransform = m_renderObject->Get_Transform();	// save the transform
+		Matrix3D tmp(true);
+		tmp.Scale(getDrawable()->getScale());
+		m_renderObject->Set_Transform(tmp);					// set to identity transform
+
+		const Matrix3D boneTransform = m_renderObject->Get_Bone_Transform(boneIndex);
+		Vector3 vpos = boneTransform.Get_Translation();
+		rotation = boneTransform.Get_Z_Rotation();
+
+		m_renderObject->Set_Transform(originalTransform);					// restore it
+
+		pos.x = vpos.X;
+		pos.y = vpos.Y;
+		pos.z = vpos.Z;
+	}
+
+	// got the bone position...
+	sys->setPosition(&pos);
+
+	// and the direction, so that the system is oriented like the bone is
+	sys->rotateLocalTransformZ(rotation);
+
+	// Attatch it to the object...
+	sys->attachToDrawable(getDrawable());
+
+	// important: mark it as do-not-save, since we'll just re-create it when we reload.
+	sys->setSaveable(FALSE);
+
+	if (getDrawable()->isDrawableEffectivelyHidden() || m_fullyObscuredByShroud)
+	{
+		sys->stop(); // don't start the systems for drawables that are hidden.
+	}
+
+	// store the particle system id so we can kill it later.
+
+	ParticleSysTrackerType tracker;
+	tracker.id = sys->getSystemID();
+	tracker.boneIndex = boneIndex;
+
+	m_particleSystemIDs.push_back( tracker );
 }
 
 

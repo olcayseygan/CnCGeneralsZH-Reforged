@@ -704,6 +704,17 @@ public:
 
 	AsciiString getName( void ) const { return m_name; }
 
+	/* What the menus' stage reads of an engine's effect, which it draws itself: the colours over a particle's
+		 life, how wide one starts, how far it is thrown to any side, and the system each one brings along. */
+	const RGBColorKeyframe *getColorKeys( void ) const { return m_colorKey; }
+	Real getLargestStartSize( void ) const { return m_startSize.getMaximumValue(); }
+	Real getFarthestThrow( void ) const
+	{
+		return m_emissionVelocityType == SPHERICAL ? m_emissionVelocity.spherical.speed.getMaximumValue() * m_lifetime.getMaximumValue() : 0.0f;
+	}
+	const AsciiString &getSlaveSystemName( void ) const { return m_slaveSystemName; }
+	Bool isStreak( void ) const { return m_particleType == STREAK; }
+
 	/** "ExplosionDebrisTrail = Yes": one of the fork's smoke-trailing blast fragments, which the
 		* player's DebrisTrails option turns off.  A system built from it while the option is off is
 		* destroyed before it emits, so every FXList and object creation list stays the same for everyone. */

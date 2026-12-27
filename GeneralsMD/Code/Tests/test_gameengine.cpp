@@ -34602,7 +34602,7 @@ TEST(skin_loadout_rides_the_slot_entry_and_an_old_string_reads_as_none)
 	 the damaged states and the wrecks that are its alone, case ignored, and on nothing else.  Each pairs the rebuilt sheets and retail's with their gold copies, never a house
 	 colour sheet.  Ids 4 to 15 are the supporter grades of the Chinook and the China Supply Truck, 16
 	 and 17 the Bug Hunter dozers, 18 the Special Thanks worker, 19 to 21 the Nightfall heroes.  A
-	 loadout keeps one skin a unit and drops ids past 63. */
+	 loadout keeps one skin a slot of a unit and drops ids past 63. */
 TEST(skins_table_dresses_each_unit_once_with_rebuilt_and_retail_sheets)
 {
 	CHECK( bootOnce() );
@@ -34698,7 +34698,6 @@ TEST(skins_table_dresses_each_unit_once_with_rebuilt_and_retail_sheets)
 		object.format( "OBJECT:%s", heroes[i] );
 		CHECK_STR( unitLabel.str(), object.str() );
 	}
-	CHECK( !TankSkin_describe( 32, unit, unitLabel, label ) );
 	// how each is earned, the line under a locked card: a code, the supporter grade or a higher one, the badge
 	static const char *const grades[] = { "Iron", "Bronze", "Silver", "Gold", "Emerald", "Reforged" };
 	for( Int id = 1; id <= 3; ++id )
@@ -34842,6 +34841,53 @@ TEST(battle_pass_skins_dress_their_units_and_the_emperor_by_its_model)
 	CHECK_STR( TankSkin_replacementSheet( 31, "NVOvrlrd_D1.tga", "NVOvrlrd_D3" ), "SkinPassC_NVOvrlrd_D1.tga" );
 	CHECK_STR( TankSkin_replacementSheet( 31, "NVOvrlrd_U_R.tga", "NVOvrlrdT" ), "SkinPass_NVOvrlrd_U_R.tga" );	// the tower, one for both
 	CHECK_STR( TankSkin_replacementSheet( 31, "NVOvrlrd_R.tga" ), "SkinPass_NVOvrlrd_R.tga" );		// no model asked: the line that names none
+
+	TankSkin_setLocalLoadout( "" );
+	TankSkin_clearTable();
+}
+
+/* The engine effects, 32 to 35, are a slot of the Raptor of their own: one is worn beside the pass's
+	 Raptor (25), never two of them, and it dresses no look.  Each puts out EA's painted flame, lights its
+	 own flare in the lens flare's place and burns a trail on both engines, and every system it names is in
+	 ParticleSystemReforged.ini. */
+TEST(engine_skins_are_worn_beside_the_look_and_burn_their_own_particles)
+{
+	CHECK( bootOnce() );
+	TankSkin_clearTable();
+	CHECK( loadIni( ZH_CODE_DIR "/Data/INI/SkinsReforged.ini" ) );
+	std::ifstream particlesFile( ZH_CODE_DIR "/Data/INI/ParticleSystemReforged.ini" );
+	const std::string particles( ( std::istreambuf_iterator<char>( particlesFile ) ), std::istreambuf_iterator<char>() );
+
+	const AsciiString raptor( "Raptor" );
+	std::vector<Int> looks, engines;
+	TankSkin_ofUnit( raptor, TANK_SKIN_LOOK, looks );
+	TankSkin_ofUnit( raptor, TANK_SKIN_ENGINE, engines );
+	CHECK( looks == std::vector<Int>( 1, 25 ) );
+	CHECK_EQ( (Int)engines.size(), 4 );
+	for( size_t i = 0; i < engines.size(); ++i )
+	{
+		const Int id = engines[i];
+		CHECK_EQ( id, 32 + (Int)i );
+		CHECK_EQ( (Int)TankSkin_slot( id ), (Int)TANK_SKIN_ENGINE );
+		CHECK_EQ( TankSkin_forModel( TankSkin_alone( id ), "avraptorag", TANK_SKIN_ENGINE ), id );
+		CHECK_EQ( TankSkin_forModel( TankSkin_alone( id ), "AVRaptor" ), 0 );
+		CHECK_EQ( (Int)TankSkin_hiddenParts( id ).size(), 2 );
+		CHECK_EQ( (Int)TankSkin_trails( id ).size(), 2 );
+		const char *flare = TankSkin_replacementParticles( id, "jetlenzflare" );
+		CHECK( flare != NULL && particles.find( std::string( "ParticleSystem " ) + flare + "\n" ) != std::string::npos );
+		CHECK( TankSkin_replacementParticles( id, "JetExhaust" ) == NULL );
+		for( size_t t = 0; t < TankSkin_trails( id ).size(); ++t )
+			CHECK( particles.find( std::string( "ParticleSystem " ) + TankSkin_trails( id )[t].particles.str() + "\n" ) != std::string::npos );
+	}
+
+	const SkinLoadout both = TankSkin_alone( 25 ) | TankSkin_alone( 33 );
+	CHECK( TankSkin_setLocalLoadout( "25 33 34" ) == both );		// the second engine is left off
+	CHECK_EQ( TankSkin_worn( both, raptor, TANK_SKIN_LOOK ), 25 );
+	CHECK_EQ( TankSkin_worn( both, raptor, TANK_SKIN_ENGINE ), 33 );
+	CHECK( TankSkin_wearing( both, raptor, TANK_SKIN_ENGINE, 35 ) == ( TankSkin_alone( 25 ) | TankSkin_alone( 35 ) ) );
+	CHECK( TankSkin_wearing( both, raptor, TANK_SKIN_ENGINE, 0 ) == TankSkin_alone( 25 ) );
+	CHECK( TankSkin_wearing( both, raptor, TANK_SKIN_LOOK, 0 ) == TankSkin_alone( 33 ) );
+	CHECK_EQ( (Int)TankSkin_slot( 63 ), (Int)TANK_SKIN_LOOK );		// one the table lacks
 
 	TankSkin_setLocalLoadout( "" );
 	TankSkin_clearTable();

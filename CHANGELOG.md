@@ -14,9 +14,15 @@ The menus have a new top. Settings, back and forward stand at the left, the embl
 
 UNITS is a new tab. It has every unit of the USA, China and the GLA in one grid: point at one and it grows and tells you its name, type a name or pick infantry, vehicles or aircraft and the rest go dark. Press one and it drives, walks or flies in the middle of its own page, with its price, what it is strong and weak against, its abilities, the upgrades that change it, its attack, defense and speed, and the buildings it needs. Point at an ability or an upgrade to read what it does. The arrows at the two ends of the row go to the unit before and the unit after.
 
-Online, the page also shows how often you built that unit, how often you won with it and how many you lost, and Skins is one press away from the unit you are looking at.
+Online, the page also shows how often you built that unit, how often you won with it and how many you lost.
 
 The card over the Angry Mob's button no longer claims 99,999 health and no damage, and with a mod the card names a unit's armor plainly.
+
+## Dress a unit slot by slot, and burn your own color behind the Raptor
+
+A unit's page now shows what it has on, and CUSTOMIZE opens the wardrobe. The unit stays alive at the left while you go through its slots at the right. Press a card you own and it is on, there and in your next online match. Press one you do not own and you still see it worn, with what earns it on the key underneath.
+
+The Raptor has a second slot, ENGINE. Toxin leaves green motes hanging in its wake, Inferno throws embers, Plasma burns violet with bright knots standing in the flame, and Gold glitters where the jet has been. The new flame burns on the runway at takeoff, and a thin trail of the same color follows both engines for as long as the jet is in the air, so everybody in the match can tell whose Raptors are coming. It goes on beside a paint job, not in place of one, and the generals' own Raptors wear it too. All four are free with an account.
 
 ## Watch your replays without leaving online
 

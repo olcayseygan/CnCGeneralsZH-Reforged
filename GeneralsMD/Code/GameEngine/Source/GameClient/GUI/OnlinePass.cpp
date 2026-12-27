@@ -233,8 +233,7 @@ static void drawPassLevel( const OnlineBoard &board, Real centre, Real middle, R
 	board.words( centre, middle, number( level ), reach > 25 ? TEXT_KEY : TEXT_HINT, UIStyle::INK, TRUE, HOME_CENTRE );
 }
 
-/// the skin of the pass's in the place of whatever its unit wore there
-static void wearSkin( Int id )
+void onlineWearSkin( Int id )
 {
 	AsciiString unit, unitLabel, label;
 	if (TankSkin_describe( id, unit, unitLabel, label ))
@@ -288,7 +287,7 @@ static void drawStripSkin( const OnlineBoard &board, const StripSkin &skin, Real
 	if (!skin.isNew)
 		board.words( left, TO_GO, sayCount( "GUI:OnlinePassToGo", skin.toGo ), TEXT_HINT, UIStyle::MUTED, FALSE, HOME_LEFT, WORDS_ROOM );
 	else if (TankSkin_describe( skin.id, unit, unitLabel, label ))
-		homeKey( board.pane, board.at( left, foot - KEY_UP, left + KEY_WIDE, foot - KEY_UP + KEY_TALL ), say( "GUI:OnlineSkinsWear" ), wearSkin, skin.id,
+		homeKey( board.pane, board.at( left, foot - KEY_UP, left + KEY_WIDE, foot - KEY_UP + KEY_TALL ), say( "GUI:OnlineSkinsWear" ), onlineWearSkin, skin.id,
 			( TankSkin_localLoadout() & (SkinLoadout)1 << skin.id ) == 0 );
 	const IRegion2D picture = board.at( right - PAD - PICTURE, PAD, right - PAD, foot - PAD );
 	onlinePassPicture( picture, skin.id );

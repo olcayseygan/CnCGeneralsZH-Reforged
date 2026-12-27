@@ -245,7 +245,9 @@ Int homeWords( const UnicodeString &words, GameFont *font, Int x, Int middle, Co
 	Int w, h;
 	string->getSize( &w, &h );
 	const Int left = align == HOME_RIGHT ? x - w : align == HOME_CENTRE ? x - w / 2 : x;
-	string->draw( left, middle - h / 2, color, UIStyle::SHADOW );
+	UnsignedByte red, green, blue, alpha;
+	GameGetColorComponents( color, &red, &green, &blue, &alpha );
+	string->draw( left, middle - h / 2, color, UIStyle::withAlpha( UIStyle::SHADOW, alpha ) );		// words that fade in leave no black behind
 	return w;
 }
 

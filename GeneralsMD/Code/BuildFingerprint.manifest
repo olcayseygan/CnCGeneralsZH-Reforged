@@ -755,6 +755,14 @@ Data/Audio/Sounds/zapostb.wav
 Data/Audio/Sounds/zapostc.wav
 Data/Audio/Sounds/zapostd.wav
 Data/Audio/Sounds/zaposte.wav
+Data/Audio/Sounds/zdropbur.wav
+Data/Audio/Sounds/zdropres.wav
+Data/Audio/Sounds/zdropris.wav
+Data/Audio/Sounds/zdropsh1.wav
+Data/Audio/Sounds/zdropsh2.wav
+Data/Audio/Sounds/zdropsh3.wav
+Data/Audio/Sounds/zdropsh4.wav
+Data/Audio/Sounds/zdropsh5.wav
 Data/Audio/Sounds/zdstefa.wav
 Data/Audio/Sounds/zdstefb.wav
 Data/Audio/Sounds/zdstefc.wav
@@ -1919,6 +1927,7 @@ GameEngine/Include/GameClient/LookAtXlat.h
 GameEngine/Include/GameClient/MapPicker.h
 GameEngine/Include/GameClient/MapUtil.h
 GameEngine/Include/GameClient/MatchClock.h
+GameEngine/Include/GameClient/MatchDrop.h
 GameEngine/Include/GameClient/MatchMessages.h
 GameEngine/Include/GameClient/MenuBoxParts.h
 GameEngine/Include/GameClient/MessageBox.h
@@ -2575,6 +2584,7 @@ GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/LanLobbyMenu.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/LanMapSelectMenu.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/MainMenu.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/MapSelectMenu.cpp
+GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/MatchDrop.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/NetworkDirectConnect.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/OptionsMenu.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/OptionsMenuHotkeys.cpp

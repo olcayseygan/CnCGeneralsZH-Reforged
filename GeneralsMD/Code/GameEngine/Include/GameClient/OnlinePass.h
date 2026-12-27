@@ -46,6 +46,8 @@ Int onlinePassNextSkin( const OnlinePass &pass );
 UnicodeString onlinePassSeasonName( const AsciiString name[ 2 ] );
 /// its picture on the blue ground all of them stand on, nothing but the ground for an unknown one
 void onlinePassPicture( const IRegion2D &at, Int skin );
+/// a skin of any kind, the pass's or not, goes on in the place of whatever its unit wore there
+void onlineWearSkin( Int id );
 
 /// a player's level on the small plate over his picture's corner: never the pass's diamond
 void onlineLevelPlate( const IRegion2D &at, Int level, Int text1080 );

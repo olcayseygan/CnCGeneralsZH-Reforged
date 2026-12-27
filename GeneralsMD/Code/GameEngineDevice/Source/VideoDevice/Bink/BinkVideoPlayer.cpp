@@ -71,6 +71,7 @@
 #define VIDEO_LANG_PATH_FORMAT "Data/%s/Movies/%s.%s"
 #define VIDEO_PATH	"Data\\Movies"
 #define VIDEO_EXT		"bik"
+#define FORK_VIDEO_EXT	"ivf"		///< the fork's own films, VP9: nothing free writes a .bik
 
 
 
@@ -357,6 +358,12 @@ VideoStreamInterface*	BinkVideoPlayer::open( AsciiString movieTitle )
 				handle = BinkOpen(filePath , BINKPRELOADALL );
 			}
 			DEBUG_ASSERTLOG(!handle, ("opened bink file %s\n", filePath));
+		}
+		if (!handle)
+		{
+			AsciiString filePath;
+			filePath.format( "%s\\%s.%s", VIDEO_PATH, pVideo->m_filename.str(), FORK_VIDEO_EXT );
+			handle = BinkOpen(filePath.str() , BINKPRELOADALL );
 		}
 
 		DEBUG_LOG(("BinkVideoPlayer::createStream() - About to create stream\n"));

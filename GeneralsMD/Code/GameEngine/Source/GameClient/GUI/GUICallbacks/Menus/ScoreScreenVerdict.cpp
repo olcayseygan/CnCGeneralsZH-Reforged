@@ -96,20 +96,9 @@ static const VerdictColors *s_colors = &WON_COLORS;
 static Bool s_started = FALSE;
 static UnsignedInt s_startedAt = 0;						///< timeGetTime
 
-/// how far seconds is through a stretch, 0 before it and 1 after
-static Real through( Real seconds, Real from, Real length )
-{
-	return min( max( ( seconds - from ) / length, 0.0f ), 1.0f );
-}
-
-static Real settling( Real share )
-{
-	const Real left = 1.0f - share;
-	return 1.0f - left * left * left;
-}
-
 VerdictMoment ScoreScreenVerdict_at( Real seconds )
 {
+	using namespace UIStyle;
 	VerdictMoment now;
 	now.picture = through( seconds, 0.0f, PICTURE_IN );
 	now.frame = settling( through( seconds, FRAME_FROM, FRAME_IN ) );
@@ -325,10 +314,10 @@ void ScoreScreenVerdict_open( GameWindow *screen, const UnicodeString &word, Boo
 	s_pane->winSetInputFunc( openingInput );
 }
 
-void ScoreScreenVerdict_update( void )
+Bool ScoreScreenVerdict_update( void )
 {
 	if( s_pane == NULL )
-		return;
+		return FALSE;
 	if( !s_started )
 	{
 		s_started = TRUE;
@@ -336,6 +325,7 @@ void ScoreScreenVerdict_update( void )
 	}
 	else if( ScoreScreenVerdict_at( secondsShown() ).shown <= 0.0f )
 		ScoreScreenVerdict_close();
+	return s_pane != NULL;
 }
 
 void ScoreScreenVerdict_close( void )

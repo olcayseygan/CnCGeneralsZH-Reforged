@@ -37,6 +37,20 @@
 #include "GameNetwork/Online/OnlineQueues.h"
 #include "Lib/Clock.h"
 
+const Image *skinEffectPicture( Int id )
+{
+	AsciiString picture;
+	picture.format( "ReforgedEffect%d", id );
+	return TheMappedImageCollection->findImageByName( picture );
+}
+
+UnicodeString skinSlotName( TankSkinSlot slot, const CommandButton *ability )
+{
+	if (ability)
+		return UIStyle::capitals( ControlBar_withoutHotkey( TheGameText->fetch( ability->getTextLabel() ) ) );
+	return TheGameText->fetch( slot == TANK_SKIN_ENGINE ? "GUI:UnitSlotEngine" : "GUI:UnitSlotLook" );
+}
+
 /// one of the unit's slots that has skins
 struct WornSlot
 {
@@ -44,12 +58,7 @@ struct WornSlot
 	std::vector<Int> ids;			///< the default first, as 0
 	const CommandButton *ability;		///< the one an ability slot dresses, NULL for the others
 
-	UnicodeString name( void ) const
-	{
-		if (ability)
-			return UIStyle::capitals( ControlBar_withoutHotkey( TheGameText->fetch( ability->getTextLabel() ) ) );
-		return TheGameText->fetch( slot == TANK_SKIN_ENGINE ? "GUI:UnitSlotEngine" : "GUI:UnitSlotLook" );
-	}
+	UnicodeString name( void ) const { return skinSlotName( slot, ability ); }
 };
 
 static AsciiString s_template, s_unit;				///< whose model stands there, and what the skins' table calls it: empty without skins
@@ -264,12 +273,9 @@ static void drawSkin( const OnlineBoard &board, const WornSlot &slot, Int id, Re
 			s_unit == "Worker" ? HAULING : NULL );
 		return;
 	}
-	AsciiString picture;
-	if (id)
-		picture.format( "ReforgedEffect%d", id );
-	else
-		picture.format( "ReforgedEffect%s", s_unit.str() );
-	board.picture( TheMappedImageCollection->findImageByName( picture ), left, top, right, bottom, isLit ? 1.0f : UNLIT );
+	AsciiString plain;
+	plain.format( "ReforgedEffect%s", s_unit.str() );
+	board.picture( id ? skinEffectPicture( id ) : TheMappedImageCollection->findImageByName( plain ), left, top, right, bottom, isLit ? 1.0f : UNLIT );
 	if (slot.ability == NULL)
 		return;
 	static const Real ICON_SHARE = 0.36f, ICON_TALL = 0.8f;			// of the picture's width, and an EA button's 60 by 48

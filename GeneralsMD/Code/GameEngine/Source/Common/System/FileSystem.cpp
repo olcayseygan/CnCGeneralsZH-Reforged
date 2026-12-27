@@ -1141,8 +1141,9 @@ Bool FileSystem::isForkOwnedPath(const AsciiString& filename)
 		|| starts("data\\arabic\\") || starts("data\\persian\\")
 		|| starts("art\\textures\\reforged")
 		|| p == "data\\ini\\mouse.ini" || starts("cursors\\reforged")
-		// the mode voices and the match taunts
+		// the mode voices, the match taunts and the match drop
 		|| starts("audio\\sounds\\zao") || starts("audio\\sounds\\zap") || starts("audio\\sounds\\zds") || starts("audio\\sounds\\ztnt")
+		|| starts("audio\\sounds\\zdrop")
 		// King of the Hill's flag
 		|| p == "art\\w3d\\kothflag.w3d" || starts("art\\textures\\kothflag")
 		// Apocalypse's zombies, Direct Strike's fort and towers, the loading scene.  Retail's own ZB civilian

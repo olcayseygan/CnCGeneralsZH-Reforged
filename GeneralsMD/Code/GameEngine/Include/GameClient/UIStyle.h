@@ -172,6 +172,15 @@ namespace UIStyle
 	Color readable( Color player );
 	Color withAlpha( Color color, Int alpha );
 
+	/// how far seconds is through a stretch of an animation, 0 before it and 1 after
+	inline Real through( Real seconds, Real from, Real length ) { return min( max( ( seconds - from ) / length, 0.0f ), 1.0f ); }
+	/// that share on a curve that starts fast and comes to rest
+	inline Real settling( Real share )
+	{
+		const Real left = 1.0f - share;
+		return 1.0f - left * left * left;
+	}
+
 	/// the face of a section heading inside a panel: the rooms' column heads' size, as the options
 	/// screen's "Volume" measures
 	GameFont *sectionFont( void );

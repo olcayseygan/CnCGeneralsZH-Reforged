@@ -52,8 +52,8 @@ void ScoreScreenVerdict_drawPhotograph( const Image *photograph, const IRegion2D
 
 /** Lays the opening over the end screen, black until the first Update; photograph may be NULL. */
 void ScoreScreenVerdict_open( GameWindow *screen, const UnicodeString &word, Bool won, const Image *photograph );
-/// starts its clock the first time and takes it off the screen when it is over
-void ScoreScreenVerdict_update( void );
+/// starts its clock the first time and takes it off the screen when it is over.  TRUE while it stands
+Bool ScoreScreenVerdict_update( void );
 /// a press during the opening: it leaves early.  FALSE when no opening stands
 Bool ScoreScreenVerdict_skip( void );
 void ScoreScreenVerdict_close( void );

@@ -28,6 +28,8 @@ The Raptor has a second slot, ENGINE. Toxin leaves green motes hanging in its wa
 
 These effects are not for sale and not a gift for signing up. They drop: an online match that pays you XP, won or lost, can leave you one you do not own, one time in five, and never later than the eighth match. Every skin and effect now has a grade, Common, Uncommon, Rare, Mythical, Legendary or Immortal, and its color is the frame around its card, so gold on a card means the same thing on every page. The higher the grade, the rarer the drop.
 
+When one falls, the end screen gives way to a crate. Your army brings it: a Chinook lowers it on its sling for the USA, a supply truck brakes hard and throws it off the bed for China, and for the GLA a Worker carries it in on his back, drops it and stands there catching his breath. It shakes, and every shake lights the next grade, so a crate still shaking after the third is one to hold your breath for. Then it bursts, the card spins out and lands beside its name, and one press puts it on your unit there and then. Escape takes you past it.
+
 Jets in the menus and on the loading screen burn the flame they have in a match, where they used to show a plain white glare.
 
 ## The end of a match looks like Generals again

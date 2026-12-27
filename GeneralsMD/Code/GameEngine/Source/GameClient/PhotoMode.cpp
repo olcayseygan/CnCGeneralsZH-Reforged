@@ -2,8 +2,8 @@
 // for each click, so what is drawn and what answers the mouse cannot part.  Numbers are pixels at 1080.
 //
 // Time: a pause is GameLogic's own, and slow motion is the engine's tick rate, wall pacing only, so the logic
-// and its CRC are the same as at any speed.  A network game and a rated match against the computer keep their
-// clock, and there the TIME section has the time of day alone: that is the picture's (DayNight_holdPhotoLight).
+// and its CRC are the same as at any speed.  A network game and a rated match against the computer have no photo
+// mode at all (PhotoMode_mayOpen).  The time of day is the picture's alone (DayNight_holdPhotoLight).
 //
 // The picture's values reach the renderer through W3DShaderManager, which asks for them every frame in place
 // of the player's options; the options themselves are never written.
@@ -170,7 +170,6 @@ Int s_style = 0;
 Int s_dragged = PHOTO_SETTING_COUNT;						///< the slider the button holds, PHOTO_SETTING_COUNT for none
 Int s_startingFieldOfView = 0;
 
-Bool s_ownsTime = FALSE;												///< this match may be paused and slowed
 Bool s_wasPaused = FALSE;
 Int s_pace = 0;
 Int s_matchFramesPerSecond = 0;
@@ -329,8 +328,6 @@ void setPace( Int pace )
 
 void pressTime( Int button )
 {
-	if( !s_ownsTime )
-		return;
 	s_stepping = FALSE;
 	if( button >= TIME_FIRST_PACE )
 	{
@@ -411,12 +408,9 @@ public:
 		m_y = HEAD_HEIGHT;
 
 		heading( "GUI:PhotoModeTime" );
-		if( s_ownsTime )
-		{
-			for( Int button = 0; button < TIME_BUTTON_COUNT; ++button )
-				cell( CONTROL_TIME, button, NULL, button, TIME_BUTTON_COUNT, BUTTON_HEIGHT );
-			m_y += BUTTON_HEIGHT + BUTTON_GAP;
-		}
+		for( Int button = 0; button < TIME_BUTTON_COUNT; ++button )
+			cell( CONTROL_TIME, button, NULL, button, TIME_BUTTON_COUNT, BUTTON_HEIGHT );
+		m_y += BUTTON_HEIGHT + BUTTON_GAP;
 		sliders( PHOTO_TIME_OF_DAY, PHOTO_TIME_OF_DAY );
 		heading( "GUI:PhotoModeCamera" );
 		sliders( PHOTO_FIELD_OF_VIEW, PHOTO_FLIGHT_SPEED );
@@ -700,8 +694,7 @@ void drawKeyBar( void )
 	std::vector< KeyHint > hints( HINTS, HINTS + ARRAY_SIZE( HINTS ) );
 	const size_t WAYS_OUT = 4;		// F9, F12, Tab and H stay in front of everything that may be left off
 	hints.insert( hints.begin() + WAYS_OUT, panelShows() ? HELD_LOOK_HINT : LOOK_HINT );
-	if( s_ownsTime )
-		hints.insert( hints.begin() + WAYS_OUT, TIME_HINTS, TIME_HINTS + ARRAY_SIZE( TIME_HINTS ) );
+	hints.insert( hints.begin() + WAYS_OUT, TIME_HINTS, TIME_HINTS + ARRAY_SIZE( TIME_HINTS ) );
 
 	const Int left = px( EDGE_X );
 	const Int right = (Int)TheDisplay->getWidth() - px( EDGE_X ) - ( panelShows() ? px( PANEL_WIDTH ) + px( EDGE_X ) : 0 );
@@ -768,6 +761,13 @@ void drawFocusMark( void )
 }	// namespace
 
 //-------------------------------------------------------------------------------------------------
+Bool PhotoMode_mayOpen( void )
+{
+	if( !TheGameLogic->isInGame() || TheGameLogic->isInShellGame() || TheNetwork != NULL || TheGameLogic->isInMultiplayerGame() )
+		return FALSE;
+	return TheGameLogic->isInReplayGame() || !OnlineIsAIMatchLive();
+}
+
 Bool PhotoMode_isOn( void )
 {
 	return s_on && TheTacticalView != NULL && TheTacticalView->isFreeCamera();
@@ -788,13 +788,11 @@ void PhotoMode_begin( void )
 	for( Int setting = PHOTO_GLOW; setting <= PHOTO_SUN_SHAFTS; ++setting )
 		setValue( setting, defaultOf( setting ) );
 
-	s_ownsTime = TheNetwork == NULL && !TheGameLogic->isInMultiplayerGame()
-		&& ( TheGameLogic->isInReplayGame() || !OnlineIsAIMatchLive() );
 	s_wasPaused = TheGameLogic->isGamePaused();
 	s_stepping = FALSE;
 	s_pace = 0;
 	s_matchFramesPerSecond = s_setFramesPerSecond = TheGameEngine->getFramesPerSecondLimit();
-	if( s_ownsTime && !s_wasPaused )
+	if( !s_wasPaused )
 		setPaused( TRUE );
 }
 
@@ -804,14 +802,11 @@ void PhotoMode_end( void )
 		return;
 	s_on = FALSE;
 	DayNight_releasePhotoLight();
-	if( s_ownsTime )
-	{
-		// a pace somebody else has set since is theirs
-		if( TheGameEngine->getFramesPerSecondLimit() == s_setFramesPerSecond )
-			TheGameEngine->setFramesPerSecondLimit( s_matchFramesPerSecond );
-		if( !s_wasPaused || TheGameLogic->isInGame() )
-			setPaused( s_wasPaused );
-	}
+	// a pace somebody else has set since is theirs
+	if( TheGameEngine->getFramesPerSecondLimit() == s_setFramesPerSecond )
+		TheGameEngine->setFramesPerSecondLimit( s_matchFramesPerSecond );
+	if( !s_wasPaused || TheGameLogic->isInGame() )
+		setPaused( s_wasPaused );
 	for( size_t each = 0; each < s_strings.size(); ++each )
 		TheDisplayStringManager->freeDisplayString( s_strings[ each ] );
 	s_strings.clear();

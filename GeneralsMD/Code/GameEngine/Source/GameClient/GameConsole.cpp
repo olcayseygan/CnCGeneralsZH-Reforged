@@ -162,7 +162,8 @@ static const ConsoleHelpLine CONSOLE_HELP[] =
 	{ FALSE,	"agent on [n]  let an AI on this PC (127.0.0.1, port 8787 or n) see your online lobby and play" },
 	{ FALSE,	"              your seat in classic custom games; the room is told.  'agent off' ends it" },
 	{ TRUE,		"speed [n]     game speed in percent, 300 is three times retail's; 'reset' the match's own" },
-	{ TRUE,		"freecam       photo mode: fly the camera anywhere, the whole map drawn, no interface." },
+	{ TRUE,		"freecam       photo mode: fly the camera anywhere, the whole map drawn, no interface;" },
+	{ TRUE,		"              single-player matches and replays only." },
 	{ TRUE,		"              W/S forward and back, A/D left and right, R up, F down, mouse turns," },
 	{ TRUE,		"              wheel narrows and widens the lens, Shift faster; Esc or 'freecam' again" },
 	{ TRUE,		"              lands.  'freecam x y z heading tilt [fov]' flies to a pose, angles in degrees" },
@@ -408,7 +409,7 @@ static AsciiString runSetOption( AsciiString arguments )
 //-------------------------------------------------------------------------------------------------
 /** The freecam, a photo mode: the tactical view flies free and draws the whole map, the interface
 	* goes, and the keys and the mouse belong to the camera until it lands.  Nothing of it reaches the
-	* logic, so it is offered in every match, network games and replays included. */
+	* logic, but network games and rated matches have none, by the owner's rule (PhotoMode_mayOpen). */
 //-------------------------------------------------------------------------------------------------
 static const char *const FREECAM_HELP =
 	"freecam on: W/S or the arrows forward and back, A/D left and right, R or PgUp up, F or PgDn down, Q/E roll, mouse turns, wheel zooms the lens, Ctrl slower, Shift faster; Esc or 'freecam' lands";
@@ -517,9 +518,9 @@ static AsciiString runPause( Bool pause )
 static AsciiString runFreeCamera( AsciiString arguments )
 {
 	AsciiString result;
-	if( TheTacticalView == NULL || !TheGameLogic->isInGame() || TheGameLogic->isInShellGame() )
+	if( TheTacticalView == NULL || !PhotoMode_mayOpen() )
 	{
-		result = "freecam: in a match or a replay only";
+		result = "freecam: in a single-player match or a replay only, never a rated one";
 		return result;
 	}
 
@@ -1524,10 +1525,11 @@ GameMessageDisposition GameConsoleTranslator::translateGameMessage( const GameMe
 				return translateFreeCameraKey( key, keyState );
 
 			// F9 takes off into the player's photo mode on its release, the press eaten with it, so the
-			// release that lands it again is the only F9 the flight sees
+			// release that lands it again is the only F9 the flight sees.  Where photo mode may not open the
+			// key is eaten all the same: EA's key map has it hide the command bar
 			if( key == KEY_F9 && TheGameLogic->isInGame() && !TheGameLogic->isInShellGame() && TheGlobalData->m_cinemaScript.isEmpty() )
 			{
-				if( !BitTest( keyState, KEY_STATE_DOWN ) )
+				if( !BitTest( keyState, KEY_STATE_DOWN ) && PhotoMode_mayOpen() )
 				{
 					runFreeCamera( AsciiString::TheEmptyString );
 					if( TheTacticalView->isFreeCamera() )

@@ -2137,7 +2137,8 @@ void HeightMapRenderObjClass::updateCenter(CameraClass *camera , RefRenderObjLis
 		const Int rows = min((m_y + 7) / 8, m_spreadRowsLeft);
 		const Int y0 = m_spreadRelightRow;
 		const Int y1 = min(y0 + rows - 1, m_y - 1);
-		updateBlock(0, y0, m_x-1, y1, m_map, pLightsIterator);
+		// a block ends at its last row of corners, so the cells between two slices belong to the first
+		updateBlock(0, y0, m_x-1, min(y1 + 1, m_y - 1), m_map, pLightsIterator);
 		m_spreadRowsLeft -= y1 - y0 + 1;
 		m_spreadRelightRow = y1 + 1 < m_y ? y1 + 1 : 0;
 		DEBUG_LOG(("TERRAIN SPREAD UPDATE: rows %d to %d of %d in %d ms at frame %d, %d rows left\n", y0, y1, m_y,

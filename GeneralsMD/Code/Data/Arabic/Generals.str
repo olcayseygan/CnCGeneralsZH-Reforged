@@ -25517,8 +25517,32 @@ SKIN:EffectFrost
 "الصقيع"
 END
 
-SKIN:EarnedAccount
-"حساب مجاني"
+SKIN:EarnedDrop
+"غنيمة المباراة"
+END
+
+SKIN:RarityCommon
+"شائع"
+END
+
+SKIN:RarityUncommon
+"غير شائع"
+END
+
+SKIN:RarityRare
+"نادر"
+END
+
+SKIN:RarityMythical
+"أسطوري"
+END
+
+SKIN:RarityLegendary
+"خرافي"
+END
+
+SKIN:RarityImmortal
+"خالد"
 END
 
 GUI:UnitCustomize
@@ -25835,10 +25859,6 @@ END
 
 GUI:OnlinePassProfileXp
 "XP للملف"
-END
-
-GUI:OnlinePassRare
-"نادر"
 END
 
 GUI:OnlineXpEarned

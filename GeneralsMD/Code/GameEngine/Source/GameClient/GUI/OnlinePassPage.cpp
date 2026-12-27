@@ -167,7 +167,7 @@ static void drawSkinCard( const OnlineBoard &board, Real x, Real y, Real wide, R
 	const Real pictureTall = tall - PICTURE_TOP - PICTURE_FOOT, text = x + 2 * PAD + pictureTall * PICTURE_SHAPE, room = x + wide - PAD - text;
 	const IRegion2D picture = board.at( x + PAD, y + PICTURE_TOP, text - PAD, y + tall - PICTURE_FOOT );
 	onlinePassPicture( picture, s_pass.skinIds[ skin ] );
-	homeEdge( picture, UIStyle::EDGE_LIT );
+	homeEdge( picture, TankSkin_frame( s_pass.skinIds[ skin ] ) );
 	if (const OnlinePassSkin *known = onlinePassSkin( s_pass.skinIds[ skin ] ))
 	{
 		board.words( text, y + PICTURE_TOP + 12, say( known->unitLabel ), TEXT_FIGURE, UIStyle::INK, TRUE, HOME_LEFT, room );
@@ -200,18 +200,16 @@ static void drawHowXp( const OnlineBoard &board, Real x, Real y, Real tall )
 /// what stands on the stage, at its foot
 static void drawPicked( const OnlineBoard &board )
 {
-	enum { CARD_LEFT = 1460, FOOT = 676, TEXT = 1476, ROOM = 368, RARE_TALL = 156, TALL = 124, BADGE_PAD = 6, BADGE_TALL = 20, MARK = 18, MARK_ROOM = 28 };
+	enum { CARD_LEFT = 1460, TOP = 520, FOOT = 676, TEXT = 1476, ROOM = 368, BADGE = 542, BADGE_PAD = 6, BADGE_TALL = 20, MARK = 18, MARK_ROOM = 28 };
 	if (s_picked < 0 || s_picked >= skinCount())
 		return;
 	const OnlinePassSkin *skin = onlinePassSkin( s_pass.skinIds[ s_picked ] );
 	if (skin == NULL)
 		return;
-	board.block( CARD_LEFT, FOOT - ( skin->isRare ? RARE_TALL : TALL ), RIGHT, FOOT );
-	if (skin->isRare)
-	{
-		const Real wide = board.capitals( TEXT + BADGE_PAD, 542, say( "GUI:OnlinePassRare" ), UIStyle::INK );
-		homeEdge( board.at( TEXT, 542 - BADGE_TALL / 2, TEXT + wide + 2 * BADGE_PAD, 542 + BADGE_TALL / 2 ), UIStyle::EDGE_LIT );
-	}
+	board.block( CARD_LEFT, TOP, RIGHT, FOOT );
+	const Color frame = TankSkin_frame( skin->id );
+	const Real wide = board.capitals( TEXT + BADGE_PAD, BADGE, say( TankSkin_rarityLabel( TankSkin_rarity( skin->id ) ).str() ), frame );
+	homeEdge( board.at( TEXT, BADGE - BADGE_TALL / 2, TEXT + wide + 2 * BADGE_PAD, BADGE + BADGE_TALL / 2 ), frame );
 	board.words( TEXT, 580, say( skin->label ), TEXT_TITLE, UIStyle::INK, TRUE, HOME_LEFT, ROOM );
 	const ThingTemplate *thing = TheThingFactory->findTemplate( skin->unit, FALSE );
 	board.words( TEXT, 617, thing ? homeJoined( say( skin->unitLabel ), onlineUnitArmyName( thing ) ) : say( skin->unitLabel ), TEXT_BODY, UIStyle::INK,
@@ -261,7 +259,8 @@ static void drawReward( const OnlineBoard &board, Int level, Real left, Real top
 		board.words( centre, foot - 14, say( "GUI:OnlinePassProfileXp" ), TEXT_HINT, UIStyle::MUTED, FALSE, HOME_CENTRE, room );
 	}
 	const Bool isPicked = skin >= 0 && skin == s_picked, isLit = isNext || ( skin >= 0 && homeHovered( board.pane, box ) );
-	homeEdge( box, isPicked ? UIStyle::ACTIVE : isLit ? UIStyle::EDGE_LIT : UIStyle::FRAME );
+	const Color plain = skin >= 0 ? TankSkin_frame( s_pass.skinIds[ skin ] ) : UIStyle::FRAME;
+	homeEdge( box, isPicked ? UIStyle::ACTIVE : isLit ? UIStyle::EDGE_LIT : plain );
 	if (isPicked || isNext)
 		homeEdge( board.at( left + 1, top + 1, right - 1, foot - 1 ), isPicked ? UIStyle::ACTIVE : UIStyle::EDGE_LIT );
 
@@ -359,7 +358,7 @@ static void drawWhole( const OnlineBoard &board, Real end, Real foot )
 		if (isTaken)
 			homeFill( cell, UIStyle::withAlpha( BLACK, 128 ) );
 		const Bool isLit = i == onlinePassNextSkin( s_pass ) || homeHovered( board.pane, cell );
-		homeEdge( cell, isPicked ? UIStyle::ACTIVE : isLit ? UIStyle::EDGE_LIT : UIStyle::FRAME );
+		homeEdge( cell, isPicked ? UIStyle::ACTIVE : isLit ? UIStyle::EDGE_LIT : TankSkin_frame( s_pass.skinIds[ i ] ) );
 		if (isPicked)
 			homeEdge( board.at( x - wide + 1, top + 1, x - 1, top + tall - 1 ), UIStyle::ACTIVE );
 		if (hasNumbers)

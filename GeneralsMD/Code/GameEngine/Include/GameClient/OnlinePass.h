@@ -38,7 +38,6 @@ struct OnlinePassSkin
 	Int id;															///< the account's number for it, as the server sends it
 	const char *unit;										///< the object it dresses
 	const char *unitLabel, *label;			///< string table labels
-	Bool isRare;
 };
 const OnlinePassSkin *onlinePassSkin( Int id );		///< NULL for one this build has not heard of
 /// which of the pass's skins opens next, the last one once all are open; -1 for a pass without any

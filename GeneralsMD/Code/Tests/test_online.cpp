@@ -4414,6 +4414,13 @@ TEST(online_level_pass_and_xp)
 	CHECK( pass.level == 10 && pass.into == 250 );		// the page moves with the match, unasked
 	CHECK( OnlineGetPlayerInfo( "Tank", card ) && card.level == 3 && card.levelInto == 650 );
 	CHECK( rig.sent.size() == 2 && rig.sentType( 1 ) == "skins.get" );		// a skin was won: what he owns is asked for again
+	CHECK_EQ( xp.drop, 0 );
+
+	rig.feed( "{\"t\":\"skins.ok\",\"owned\":[41],\"skins\":[]}" );
+	rig.feed( "{\"t\":\"xp\",\"match\":\"m2\",\"mode\":\"qm\",\"gained\":100,\"level\":3,\"xpInto\":750,\"xpNeed\":800,\"season\":2,\"skins\":[],\"drop\":33}" );
+	OnlineGetXp( xp );
+	CHECK_EQ( xp.drop, 33 );
+	CHECK( rig.sent.size() == 3 && rig.sentType( 2 ) == "skins.get" );
 }
 
 /* units.set: as the server takes it (three at most, plain names, the stage among them), once until it changes, and

@@ -40,16 +40,16 @@ using namespace OnlineWords;
 
 /// the first season's ten, in the order of their levels
 static const OnlinePassSkin PASS_SKINS[] = {
-	{ 22, "AmericaVehicleHumvee", "OBJECT:Humvee", "SKIN:DustDevil", FALSE },
-	{ 23, "ChinaTankGattling", "OBJECT:GattlingTank", "SKIN:Tiger", FALSE },
-	{ 24, "GLAVehicleQuadCannon", "OBJECT:QuadCannon", "SKIN:Scrapyard", FALSE },
-	{ 25, "AmericaJetRaptor", "OBJECT:Raptor", "SKIN:Aggressor", FALSE },
-	{ 26, "AmericaTankPaladin", "OBJECT:Paladin", "SKIN:Ivory", FALSE },
-	{ 27, "GLAVehicleScudLauncher", "OBJECT:ScudLauncher", "SKIN:Viper", FALSE },
-	{ 28, "AmericaVehicleComanche", "OBJECT:Comanche", "SKIN:Shark", FALSE },
-	{ 29, "ChinaJetMIG", "OBJECT:MIG", "SKIN:Ember", FALSE },
-	{ 30, "GLAVehicleRocketBuggy", "OBJECT:RocketBuggy", "SKIN:Warpaint", FALSE },
-	{ 31, "ChinaTankOverlord", "OBJECT:Overlord", "SKIN:Dragon", TRUE },
+	{ 22, "AmericaVehicleHumvee", "OBJECT:Humvee", "SKIN:DustDevil" },
+	{ 23, "ChinaTankGattling", "OBJECT:GattlingTank", "SKIN:Tiger" },
+	{ 24, "GLAVehicleQuadCannon", "OBJECT:QuadCannon", "SKIN:Scrapyard" },
+	{ 25, "AmericaJetRaptor", "OBJECT:Raptor", "SKIN:Aggressor" },
+	{ 26, "AmericaTankPaladin", "OBJECT:Paladin", "SKIN:Ivory" },
+	{ 27, "GLAVehicleScudLauncher", "OBJECT:ScudLauncher", "SKIN:Viper" },
+	{ 28, "AmericaVehicleComanche", "OBJECT:Comanche", "SKIN:Shark" },
+	{ 29, "ChinaJetMIG", "OBJECT:MIG", "SKIN:Ember" },
+	{ 30, "GLAVehicleRocketBuggy", "OBJECT:RocketBuggy", "SKIN:Warpaint" },
+	{ 31, "ChinaTankOverlord", "OBJECT:Overlord", "SKIN:Dragon" },
 };
 
 const OnlinePassSkin *onlinePassSkin( Int id )
@@ -183,7 +183,7 @@ Bool onlinePassStrip( GameWindow *pane, const IRegion2D &at )
 		HOME_CENTRE, picture.hi.x - picture.lo.x - gap );
 	if (pass.skinLevels[ next ] <= pass.level)
 		homeMark( homeIn( at, 372, 8, 390, 26 ), HOME_MARK_YES, UIStyle::ACTIVE );
-	homeEdge( picture, UIStyle::FRAME );
+	homeEdge( picture, TankSkin_frame( pass.skinIds[ next ] ) );
 	return TRUE;
 }
 
@@ -295,7 +295,7 @@ static void drawStripSkin( const OnlineBoard &board, const StripSkin &skin, Real
 	if (skin.isNew)
 		UIStyle::litEdge( picture, UIStyle::EDGE_LIT );
 	else
-		homeEdge( picture, UIStyle::FRAME );
+		homeEdge( picture, TankSkin_frame( skin.id ) );
 }
 
 static void drawWholeStrip( const OnlineBoard &board, const OnlineXp &xp, const LevelGain &profile, const LevelGain &pass, const StripSkin &skin,

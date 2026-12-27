@@ -26553,8 +26553,32 @@ SKIN:EffectFrost
 "Givre"
 END
 
-SKIN:EarnedAccount
-"COMPTE GRATUIT"
+SKIN:EarnedDrop
+"BUTIN DE PARTIE"
+END
+
+SKIN:RarityCommon
+"COMMUN"
+END
+
+SKIN:RarityUncommon
+"PEU COMMUN"
+END
+
+SKIN:RarityRare
+"RARE"
+END
+
+SKIN:RarityMythical
+"MYTHIQUE"
+END
+
+SKIN:RarityLegendary
+"LÉGENDAIRE"
+END
+
+SKIN:RarityImmortal
+"IMMORTEL"
 END
 
 GUI:UnitCustomize
@@ -26871,10 +26895,6 @@ END
 
 GUI:OnlinePassProfileXp
 "XP de profil"
-END
-
-GUI:OnlinePassRare
-"Rare"
 END
 
 GUI:OnlineXpEarned

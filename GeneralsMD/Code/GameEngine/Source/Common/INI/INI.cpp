@@ -138,6 +138,7 @@ static const BlockParse theTypeTable[] =
 	{ "SpecialPower",				INI::parseSpecialPowerDefinition },
 	{ "ShellMenuScheme",		INI::parseShellMenuSchemeDefinition },
 	{ "Skin",								INI::parseSkinDefinition },
+	{ "SkinRarity",					INI::parseSkinRarity },
 	{ "Terrain",						INI::parseTerrainDefinition },
 	{ "Upgrade",						INI::parseUpgradeDefinition },
 	{ "Video",							INI::parseVideoDefinition },

@@ -273,6 +273,7 @@ UnsignedInt OnlineGetXp( OnlineXp &out )
 	out.passInto = (Int)m.getInt( "passInto" );
 	out.passNeed = (Int)m.getInt( "passNeed" );
 	out.skins = wholeNumbers( m, "skins" );
+	out.drop = (Int)m.getInt( "drop" );
 	return s.xpSerial;
 }
 
@@ -291,10 +292,11 @@ void OnlineSession::noteXp( const OnlineMessage &m )
 		pass.reply.setInt( "level", m.getInt( "pass" ) ).setInt( "into", m.getInt( "passInto" ) ).setInt( "need", m.getInt( "passNeed" ) );
 		pass.serial = ++profileSerial;
 	}
-	if (!m.getInts( "skins" ).empty())
+	if (!m.getInts( "skins" ).empty() || m.getInt( "drop" ) > 0)
 		OnlineRequestSkins();
-	DEBUG_LOG(("ONLINE XP match=%s gained=%lld level=%lld pass=%lld skins=%d why=%s\n", m.getString( "match" ).c_str(), m.getInt( "gained" ),
-		m.getInt( "level" ), m.getInt( "pass" ), (Int)m.getInts( "skins" ).size(), m.getString( "why" ).c_str()));
+	DEBUG_LOG(("ONLINE XP match=%s gained=%lld level=%lld pass=%lld skins=%d drop=%lld why=%s\n", m.getString( "match" ).c_str(),
+		m.getInt( "gained" ), m.getInt( "level" ), m.getInt( "pass" ), (Int)m.getInts( "skins" ).size(), m.getInt( "drop" ),
+		m.getString( "why" ).c_str()));
 }
 
 void OnlineRequestPass( void )

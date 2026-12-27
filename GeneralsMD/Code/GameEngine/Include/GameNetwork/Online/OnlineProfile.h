@@ -54,8 +54,9 @@ struct OnlineXp
 	Int levelBefore, intoBefore, level, into, need;
 	Int season, passBefore, passIntoBefore, pass, passInto, passNeed;
 	std::vector<Int> skins;		///< the skins it opened
+	Int drop;									///< the skin it dropped, 0 for none
 
-	OnlineXp() : gained( 0 ), minutes( 0 ), minutesXp( 0 ), winXp( 0 ), firstWinXp( 0 ), rewardXp( 0 ), levelBefore( 0 ), intoBefore( 0 ),
+	OnlineXp() : drop( 0 ), gained( 0 ), minutes( 0 ), minutesXp( 0 ), winXp( 0 ), firstWinXp( 0 ), rewardXp( 0 ), levelBefore( 0 ), intoBefore( 0 ),
 		level( 0 ), into( 0 ), need( 0 ), season( 0 ), passBefore( 0 ), passIntoBefore( 0 ), pass( 0 ), passInto( 0 ), passNeed( 0 ) {}
 };
 UnsignedInt OnlineGetXp( OnlineXp &out );		///< moves on with every one, 0 before the first this sign-in

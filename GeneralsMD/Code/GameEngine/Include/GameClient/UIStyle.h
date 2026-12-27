@@ -254,6 +254,18 @@ namespace UIStyle
 		* shows its general's face (FactionPortrait<Side>) instead of its Command Center; a
 		* general, Random and anything else keeps armyPortrait. */
 	const Image *factionPortrait( const PlayerTemplate *army );
+	/// what the game's own army is called ("ChinaTankGeneral"); empty for a mod's, which may well be another army under
+	/// one of the game's names
+	AsciiString gamesArmy( const PlayerTemplate *army );
+	/// a mod army's own large picture; without one (image NULL) the caller shows its faceless commander.  An emblem is
+	/// shown whole, a photograph fills its frame
+	struct ArmyPicture
+	{
+		const Image *image;
+		Bool isEmblem;
+	};
+	/// leastEmblem is the narrowest emblem that still looks sharp where it goes, in pixels
+	ArmyPicture armyPicture( const PlayerTemplate *army, Int leastEmblem );
 	/// image scaled to cover the box, keeping its shape, the overflow cut off: sideways evenly, from the
 	/// top a quarter of it, so a portrait keeps its head.  within, when given, bounds the picture too.
 	/// Clipping is off afterwards either way

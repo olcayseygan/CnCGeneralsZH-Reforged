@@ -824,7 +824,7 @@ const Image *factionPortrait( const PlayerTemplate *army )
 {
 	if( army == NULL )
 		return NULL;
-	const AsciiString side = army->getSide();
+	const AsciiString side = gamesArmy( army );
 	if( ( TheGlobalData == NULL || !TheGlobalData->m_disableAIContent )
 		&& ( side == "America" || side == "China" || side == "GLA" ) )
 	{
@@ -834,6 +834,62 @@ const Image *factionPortrait( const PlayerTemplate *army )
 			return face;
 	}
 	return armyPortrait( army );
+}
+
+AsciiString gamesArmy( const PlayerTemplate *army )
+{
+	static const char FACTION[] = "Faction";
+	const size_t before = sizeof( FACTION ) - 1;
+	// a mod in the game's place keeps its names; one loaded beside it has its mark before them ("M1~FactionAmerica")
+	const Bool isGamesData = TheGlobalData == NULL || TheGlobalData->m_mods.empty() || TheGlobalData->m_modFactions;
+	const AsciiString name = army ? army->getName() : AsciiString::TheEmptyString;
+	if( !isGamesData || strncmp( name.str(), FACTION, before ) != 0 )
+		return AsciiString::TheEmptyString;
+	return AsciiString( name.str() + before );
+}
+
+/// an army before this one, of another side, that shows the same picture: a mod which left it where it stood
+static Bool isBorrowed( const PlayerTemplate *army, const AsciiString &picture )
+{
+	for( Int i = 0; i < ThePlayerTemplateStore->getPlayerTemplateCount(); i++ )
+	{
+		const PlayerTemplate *earlier = ThePlayerTemplateStore->getNthPlayerTemplate( i );
+		if( earlier == army )
+			return FALSE;
+		if( earlier->getBaseSide() != army->getBaseSide() && ( earlier->getLoadScreen() == picture || earlier->getScoreScreen() == picture ) )
+			return TRUE;
+	}
+	return FALSE;
+}
+
+ArmyPicture armyPicture( const PlayerTemplate *army, Int leastEmblem )
+{
+	static const Int LEAST_PHOTOGRAPH = 256;
+	ArmyPicture picture = { NULL, FALSE };
+	if( army == NULL )
+		return picture;
+	const GeneralPersona *persona = TheChallengeGenerals ? TheChallengeGenerals->getGeneralByTemplateName( army->getName() ) : NULL;
+	picture.image = persona ? persona->getBioPortraitLarge() : NULL;
+	if( picture.image )
+		return picture;
+	const Image *emblem = army->getGeneralImage();
+	if( emblem && emblem->getImageWidth() >= leastEmblem )
+	{
+		picture.image = emblem;
+		picture.isEmblem = TRUE;
+		return picture;
+	}
+	const AsciiString photographs[] = { army->getLoadScreen(), army->getScoreScreen() };
+	for( size_t each = 0; each < sizeof( photographs ) / sizeof( photographs[ 0 ] ); each++ )
+	{
+		const Image *photograph = photographs[ each ].isEmpty() ? NULL : TheMappedImageCollection->findImageByName( photographs[ each ] );
+		if( photograph && photograph->getImageWidth() >= LEAST_PHOTOGRAPH && !isBorrowed( army, photographs[ each ] ) )
+		{
+			picture.image = photograph;
+			return picture;
+		}
+	}
+	return picture;
 }
 
 void coverImage( const Image *image, Int x, Int y, Int width, Int height, const IRegion2D *within )

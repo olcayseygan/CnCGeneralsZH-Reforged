@@ -27,10 +27,9 @@
 #include <algorithm>
 #include <cmath>
 
-#include "Common/AudioEventRTS.h"
-#include "Common/GameAudio.h"
 #include "GameClient/ControlBar.h"
 #include "GameClient/Display.h"
+#include "GameClient/EndScreenSteps.h"
 #include "GameClient/GameText.h"
 #include "GameClient/GameWindow.h"
 #include "GameClient/GameWindowManager.h"
@@ -39,15 +38,14 @@
 #include "GameClient/OnlineHome.h"
 #include "GameClient/OnlinePass.h"
 #include "GameClient/OnlineProfilePage.h"
+#include "GameClient/ScreenFilm.h"
 #include "GameClient/UIStyle.h"
 #include "GameClient/UnitCustomize.h"
-#include "GameClient/VideoPlayer.h"
 #include "Lib/Clock.h"
 
 //-------------------------------------------------------------------------------------------------
 // The opening's times, which the films were drawn to.
 //-------------------------------------------------------------------------------------------------
-static const Real FRAMES_A_SECOND = 60.0f;
 static const Real SHAKES[] = { 0.2f, 0.9f, 1.5f, 2.0f, 2.4f };		///< each to the next grade; a common skin's crate shakes once
 static const Real BURST_AFTER = 0.85f;														///< the last shake
 static const Real HEADING_IN = 0.3f;
@@ -121,10 +119,10 @@ MatchDropMoment MatchDrop_at( TankSkinRarity grade, Real seconds )
 	return now;
 }
 
-std::vector<MatchDropCue> MatchDrop_cues( TankSkinRarity grade )
+std::vector<ScreenCue> MatchDrop_cues( TankSkinRarity grade )
 {
-	std::vector<MatchDropCue> cues;
-	MatchDropCue cue;
+	std::vector<ScreenCue> cues;
+	ScreenCue cue;
 	for (Int shake = 0; shake < shakeCount( grade ); ++shake)
 	{
 		cue.at = SHAKES[ shake ];
@@ -143,19 +141,20 @@ std::vector<MatchDropCue> MatchDrop_cues( TankSkinRarity grade )
 	return cues;
 }
 
-std::vector<MatchDropCue> MatchDrop_arrivalCues( const AsciiString &side )
+std::vector<ScreenCue> MatchDrop_arrivalCues( const AsciiString &side )
 {
 	static const struct { const char *side; Real at; const char *event; } SOUNDS[] = {
 		{ "USA", 0.0f, "MatchDropArrivalUSA" }, { "USA", 0.4f, "MatchDropPilotComes" }, { "USA", 2.27f, "MatchDropPilotGoes" },
 		{ "China", 0.0f, "MatchDropArrivalChina" }, { "China", 0.0f, "MatchDropDriverComes" }, { "China", 2.2f, "MatchDropDriverGoes" },
+		{ "Neutral", 0.0f, "MatchDropArrivalNeutral" },
 		{ "GLA", 0.0f, "MatchDropArrivalGLA" }, { "GLA", 0.2f, "MatchDropWorkerComes" }, { "GLA", 3.95f, "MatchDropWorkerRests" },
 		{ "GLA", 5.22f, "MatchDropWorkerRuns" } };
-	std::vector<MatchDropCue> cues;
+	std::vector<ScreenCue> cues;
 	for (size_t i = 0; i < ARRAY_SIZE( SOUNDS ); ++i)
 	{
 		if (side != SOUNDS[ i ].side)
 			continue;
-		const MatchDropCue cue = { SOUNDS[ i ].at, SOUNDS[ i ].event };
+		const ScreenCue cue = { SOUNDS[ i ].at, SOUNDS[ i ].event };
 		cues.push_back( cue );
 	}
 	return cues;
@@ -174,101 +173,24 @@ struct DroppedSkin
 
 static DroppedSkin s_skin;
 static GameWindow *s_pane = NULL;
-static VideoStreamInterface *s_film = NULL;
-static VideoBuffer *s_picture = NULL;			///< the film's last frame, which stays between two films and behind the card
-static Bool s_isFramed = FALSE;						///< a frame is in it
+static ScreenFilm s_film;
+static ScreenSounds s_sounds;
 static Bool s_isArriving = FALSE;					///< the army's film, before the crate's opening
 static Real s_seconds = 0.0f;							///< into the film that plays, the last of them once it has run out
 static UnsignedInt s_updatedAt = 0;
-static std::vector<MatchDropCue> s_cues;	///< that film's
-static size_t s_nextCue = 0;
-static std::vector<AudioHandle> s_sounds;	///< those of them that have been started
-
-static void silence( void )
-{
-	for (size_t i = 0; i < s_sounds.size(); ++i)
-		TheAudio->removeAudioEvent( s_sounds[ i ] );
-	s_sounds.clear();
-}
-
-static void closeFilm( void )
-{
-	if (s_film)
-		s_film->close();
-	s_film = NULL;
-}
-
-static void freePicture( void )
-{
-	delete s_picture;
-	s_picture = NULL;
-	s_isFramed = FALSE;
-}
-
-/// FALSE for a film that is not installed or cannot be shown here
-static Bool openFilm( const AsciiString &name )
-{
-	closeFilm();
-	s_film = TheVideoPlayer->open( name );
-	if (s_film == NULL)
-		return FALSE;
-	if (s_picture == NULL)
-	{
-		s_picture = TheDisplay->createVideoBuffer();
-		if (s_picture == NULL || !s_picture->allocate( s_film->width(), s_film->height() ))
-		{
-			freePicture();
-			closeFilm();
-			return FALSE;
-		}
-	}
-	return TRUE;
-}
 
 /// the crate, or the card at once where it has no film
 static void startOpening( void )
 {
-	silence();
 	s_isArriving = FALSE;
-	s_cues = MatchDrop_cues( s_skin.grade );
-	s_nextCue = 0;
+	s_sounds.start( MatchDrop_cues( s_skin.grade ) );
 	AsciiString film;
 	film.format( "MatchDropOpening%d", (Int)s_skin.grade );
-	const Bool hasFilm = openFilm( film );
+	const Bool hasFilm = s_film.open( film );
 	if (!hasFilm)
-		freePicture();
+		s_film.close();
 	s_seconds = hasFilm ? 0.0f : MatchDrop_burst( s_skin.grade );
 	DEBUG_LOG(( "MATCH DROP opening skin=%d grade=%d film=%d\n", s_skin.id, (Int)s_skin.grade, hasFilm ));
-}
-
-/// on to the frame that is due; at the last one the film closes and its picture stays
-static void turnFilm( void )
-{
-	enum { MOST_AT_ONCE = 3 };		// frames made up for in one pass, so that a slow machine still draws
-	for (Int turned = 0; turned < MOST_AT_ONCE && s_film->isFrameReady(); ++turned)
-	{
-		s_film->frameDecompress();
-		s_film->frameRender( s_picture );
-		s_isFramed = TRUE;
-		if (s_film->frameIndex() + 1 >= s_film->frameCount())
-		{
-			closeFilm();
-			return;
-		}
-		s_film->frameNext();
-	}
-}
-
-static void playCues( void )
-{
-	static const Real LATEST = 0.25f;			// a sound a skip has passed stays silent
-	for (; s_nextCue < s_cues.size() && s_cues[ s_nextCue ].at <= s_seconds; ++s_nextCue)
-	{
-		if (s_seconds - s_cues[ s_nextCue ].at > LATEST)
-			continue;
-		AudioEventRTS sound( s_cues[ s_nextCue ].event );
-		s_sounds.push_back( TheAudio->addAudioEvent( &sound ) );
-	}
 }
 
 void MatchDrop_update( void )
@@ -278,29 +200,22 @@ void MatchDrop_update( void )
 	const UnsignedInt now = Clock_Milliseconds();
 	const Real passed = ( now - s_updatedAt ) / 1000.0f;
 	s_updatedAt = now;
-	if (s_film)
-		turnFilm();
+	if (s_film.isPlaying())
+		s_film.turn();
 	else
 		s_seconds += passed;
-	if (s_film == NULL && s_isArriving)
+	if (!s_film.isPlaying() && s_isArriving)
 		startOpening();
-	if (s_film)
-		s_seconds = s_film->frameIndex() / FRAMES_A_SECOND;
-	playCues();
+	if (s_film.isPlaying())
+		s_seconds = s_film.seconds();
+	s_sounds.play( s_seconds );
 }
 
 //-------------------------------------------------------------------------------------------------
 // Drawing: the film's own places are 1920 by 1080 with the film over the whole screen, the words' the menu board's.
 //-------------------------------------------------------------------------------------------------
-static const Real FILM_WIDE = 1920.0f, FILM_TALL = 1080.0f;
 static const Real FILM_UNIT = 241.0f;			///< pixels of a film's unit at the card's distance
 static const Real CARD_WIDE = 569.0f, CARD_TALL = 711.0f, PICTURE_TALL = 488.0f;
-
-/// a film pixel on this screen, which the film covers
-static Real filmPixel( void )
-{
-	return max( TheDisplay->getWidth() / FILM_WIDE, TheDisplay->getHeight() / FILM_TALL );
-}
 
 static IRegion2D around( Real across, Real down, Real wide, Real tall )
 {
@@ -312,16 +227,6 @@ static IRegion2D around( Real across, Real down, Real wide, Real tall )
 static Color faded( Color color, Real share )
 {
 	return UIStyle::withAlpha( color, REAL_TO_INT( 255.0f * share ) );
-}
-
-static void drawFilm( void )
-{
-	const Int wide = TheDisplay->getWidth(), tall = TheDisplay->getHeight();
-	TheDisplay->drawFillRect( 0, 0, wide, tall, OnlineWords::BLACK );
-	if (!s_isFramed)
-		return;
-	const IRegion2D film = around( wide / 2.0f, tall / 2.0f, FILM_WIDE * filmPixel(), FILM_TALL * filmPixel() );
-	TheDisplay->drawVideoBuffer( s_picture, film.lo.x, film.lo.y, film.hi.x, film.hi.y );
 }
 
 /// the heading, and the grades the crate has come through
@@ -355,7 +260,7 @@ static void drawClimb( const OnlineBoard &board, const MatchDropMoment &now )
 /// a frame inside a box, inset and thick in film pixels
 static void drawFrame( const IRegion2D &box, Real inset, Real thick, Color color )
 {
-	const Int in = REAL_TO_INT( inset * filmPixel() ), line = max( 1, REAL_TO_INT( thick * filmPixel() ) );
+	const Int in = REAL_TO_INT( inset * ScreenFilm_pixel() ), line = max( 1, REAL_TO_INT( thick * ScreenFilm_pixel() ) );
 	const Int left = box.lo.x + in, top = box.lo.y + in, wide = box.hi.x - box.lo.x - 2 * in, tall = box.hi.y - box.lo.y - 2 * in;
 	if (wide <= 2 * line)
 		return;
@@ -370,7 +275,7 @@ static void drawCardFrame( const IRegion2D &card, Color color )
 {
 	enum { THIN = 4, CORNER = 74, CORNER_OUT = 9, CORNER_THICK = 9, INNER = 16, INNER_THICK = 2, CREST = 30 };
 	drawFrame( card, 0.0f, (Real)( THIN + s_skin.grade ), color );
-	const Real pixel = filmPixel();
+	const Real pixel = ScreenFilm_pixel();
 	if (s_skin.grade >= TANK_SKIN_UNCOMMON)
 	{
 		const Int out = REAL_TO_INT( CORNER_OUT * pixel ), thick = REAL_TO_INT( CORNER_THICK * pixel );
@@ -396,8 +301,8 @@ static void drawCardFrame( const IRegion2D &card, Color color )
 /// the words' size on the menu board for one in film pixels, smaller where they would not fit in room film pixels
 static Int fittingText( const UnicodeString &words, Int filmText, Real room )
 {
-	const Int text = REAL_TO_INT( homeUnits( REAL_TO_INT( filmText * filmPixel() ) ) );
-	const Real wide = (Real)homeWidth( words, homeFont( text, TRUE ) ), most = room * filmPixel();
+	const Int text = REAL_TO_INT( homeUnits( REAL_TO_INT( filmText * ScreenFilm_pixel() ) ) );
+	const Real wide = (Real)homeWidth( words, homeFont( text, TRUE ) ), most = room * ScreenFilm_pixel();
 	return wide > most ? REAL_TO_INT( text * most / wide ) : text;
 }
 
@@ -408,13 +313,13 @@ static void drawCardFace( const IRegion2D &card, Real size, Real words )
 	static const Real ABILITY_SHARE = 0.3f, ABILITY_TALL = 0.8f;			// of the card's width, and an EA button's 60 by 48
 	const Color color = TankSkin_rarityColor( s_skin.grade );
 	IRegion2D picture = card, ground = card;
-	picture.hi.y = ground.lo.y = card.lo.y + REAL_TO_INT( PICTURE_TALL * filmPixel() * size );
+	picture.hi.y = ground.lo.y = card.lo.y + REAL_TO_INT( PICTURE_TALL * ScreenFilm_pixel() * size );
 	TheDisplay->drawImage( s_skin.picture, picture.lo.x, picture.lo.y, picture.hi.x, picture.hi.y );
 	homeFade( ground, TINT_FIRST, TINT_LAST, FALSE, color );
 	if (s_skin.ability)
 	{
 		const Int wide = REAL_TO_INT( ( card.hi.x - card.lo.x ) * ABILITY_SHARE );
-		const IRegion2D button = { { picture.lo.x, picture.hi.y - REAL_TO_INT( CARD_WIDE * filmPixel() * size * ABILITY_SHARE * ABILITY_TALL ) },
+		const IRegion2D button = { { picture.lo.x, picture.hi.y - REAL_TO_INT( CARD_WIDE * ScreenFilm_pixel() * size * ABILITY_SHARE * ABILITY_TALL ) },
 			{ picture.lo.x + wide, picture.hi.y } };
 		TheDisplay->drawImage( s_skin.ability, button.lo.x, button.lo.y, button.hi.x, button.hi.y );
 		homeEdge( button, UIStyle::FRAME );
@@ -425,7 +330,7 @@ static void drawCardFace( const IRegion2D &card, Real size, Real words )
 		{ s_skin.use, USE_TEXT, USE, UIStyle::MUTED }, { s_skin.gradeName, GRADE_TEXT, GRADE, color } };
 	for (size_t i = 0; i < ARRAY_SIZE( lines ); ++i)
 		homeWords( lines[ i ].words, homeFont( fittingText( lines[ i ].words, lines[ i ].text, ROOM ), TRUE ), ( card.lo.x + card.hi.x ) / 2,
-			card.lo.y + REAL_TO_INT( lines[ i ].middle * filmPixel() ), faded( lines[ i ].color, words ), HOME_CENTRE );
+			card.lo.y + REAL_TO_INT( lines[ i ].middle * ScreenFilm_pixel() ), faded( lines[ i ].color, words ), HOME_CENTRE );
 }
 
 static void drawCard( const MatchDropMoment &now )
@@ -433,7 +338,7 @@ static void drawCard( const MatchDropMoment &now )
 	enum { SIDE_ROOM = 24, BACK_INSET = 40, BACK_THICK = 3 };
 	static const Color GROUND = GameMakeColor( 0x10, 0x13, 0x1f, 0xff );
 	static const Real THINNEST = 0.02f;
-	const Real pixel = filmPixel(), facing = cosf( now.turn );
+	const Real pixel = ScreenFilm_pixel(), facing = cosf( now.turn );
 	const Real whole = CARD_WIDE * pixel * now.size, wide = whole * max( fabsf( facing ), THINNEST );
 	const Real across = max( TheDisplay->getWidth() / 2.0f + now.across * FILM_UNIT * pixel, whole / 2 + SIDE_ROOM * pixel );
 	const Real down = TheDisplay->getHeight() / 2.0f - now.up * FILM_UNIT * pixel;
@@ -498,8 +403,9 @@ static void drawReveal( const OnlineBoard &board, Real landed )
 	}
 	else
 		homeMainKey( board.pane, wear, TheGameText->fetch( "GUI:OnlineSkinsWear" ), UnicodeString::TheEmptyString, pressWear, TRUE, TRUE, KEY_TEXT );
-	homeMainKey( board.pane, board.at( GO_LEFT, KEYS_TOP, GO_RIGHT, KEYS_FOOT ), TheGameText->fetch( "GUI:SoloContinue" ),
-		UnicodeString::TheEmptyString, pressContinue, TRUE, FALSE, KEY_TEXT );
+	if (!EndScreenSteps_isOpen())
+		homeMainKey( board.pane, board.at( GO_LEFT, KEYS_TOP, GO_RIGHT, KEYS_FOOT ), TheGameText->fetch( "GUI:SoloContinue" ),
+			UnicodeString::TheEmptyString, pressContinue, TRUE, FALSE, KEY_TEXT );
 }
 
 static void pressSkip( Int )
@@ -514,7 +420,7 @@ static void drawDrop( GameWindow *pane, WinInstanceData * )
 	board.pane = pane;
 	board.sight = homePaneBegin( pane );
 	board.zero = homeRect( 0, 0, 0, 0 );
-	drawFilm();
+	s_film.draw();
 	const MatchDropMoment now = MatchDrop_at( s_skin.grade, s_seconds );
 	if (s_isArriving || now.isClimbing)
 		homeCell( pane, board.sight, pressSkip );
@@ -525,6 +431,7 @@ static void drawDrop( GameWindow *pane, WinInstanceData * )
 		drawCard( now );
 		drawReveal( board, now.landed );
 	}
+	EndScreenSteps_drawOver( board );
 	homeStandOn( FALSE );
 }
 
@@ -546,11 +453,10 @@ Bool MatchDrop_open( GameWindow *screen, Int id, const AsciiString &side )
 
 	s_updatedAt = Clock_Milliseconds();
 	s_seconds = 0.0f;
-	s_cues = MatchDrop_arrivalCues( side );
-	s_nextCue = 0;
+	s_sounds.start( MatchDrop_arrivalCues( side ) );
 	AsciiString arrival;
 	arrival.format( "MatchDropArrival%s", side.str() );
-	s_isArriving = openFilm( arrival );
+	s_isArriving = s_film.open( arrival );
 	DEBUG_LOG(( "MATCH DROP arrival side=%s film=%d\n", side.str(), s_isArriving ));
 	if (!s_isArriving)
 		startOpening();
@@ -561,6 +467,11 @@ Bool MatchDrop_open( GameWindow *screen, Int id, const AsciiString &side )
 	return TRUE;
 }
 
+Bool MatchDrop_isResting( void )
+{
+	return s_pane != NULL && !s_isArriving && s_seconds >= MatchDrop_burst( s_skin.grade ) + SPIN_OUT + KEYS_FROM;
+}
+
 Bool MatchDrop_skip( void )
 {
 	if (s_pane == NULL)
@@ -569,8 +480,8 @@ Bool MatchDrop_skip( void )
 		startOpening();
 	const Real burst = MatchDrop_burst( s_skin.grade );
 	if (s_seconds < burst)
-		s_film->frameGoto( REAL_TO_INT( burst * FRAMES_A_SECOND + 0.5f ) + 1 );		// the player counts its frames from 1
-	else if (s_seconds >= burst + SPIN_OUT + KEYS_FROM)
+		s_film.goTo( burst );
+	else if (MatchDrop_isResting())
 		MatchDrop_close();
 	return TRUE;
 }
@@ -580,7 +491,6 @@ void MatchDrop_close( void )
 	if (s_pane)
 		TheWindowManager->winDestroy( s_pane );
 	s_pane = NULL;
-	silence();
-	closeFilm();
-	freePicture();
+	s_sounds.silence();
+	s_film.close();
 }

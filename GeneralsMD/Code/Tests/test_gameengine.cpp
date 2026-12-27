@@ -59,6 +59,8 @@
 #include "Common/Science.h"
 #include "GameLogic/RankInfo.h"
 #include "GameClient/ChallengeGenerals.h"
+#include "GameClient/EndScreenPages.h"
+#include "GameClient/EndScreenSteps.h"
 #include "GameClient/MatchDrop.h"
 #include "GameClient/ScoreScreenVerdict.h"
 #include "GameClient/UIStyle.h"
@@ -35090,7 +35092,7 @@ TEST(a_dropped_crate_climbs_to_its_skins_grade_and_leaves_its_card_facing_the_pl
 		CHECK_NEAR( landed.flash, 0.0f, 0.0001f );
 		CHECK( landed.landed > 0.0f );
 
-		const std::vector<MatchDropCue> cues = MatchDrop_cues( grade );
+		const std::vector<ScreenCue> cues = MatchDrop_cues( grade );
 		for( size_t cue = 1; cue < cues.size(); ++cue )
 			CHECK( cues[ cue ].at >= cues[ cue - 1 ].at );
 	}
@@ -35098,19 +35100,136 @@ TEST(a_dropped_crate_climbs_to_its_skins_grade_and_leaves_its_card_facing_the_pl
 	CHECK_EQ( (Int)MatchDrop_at( TANK_SKIN_COMMON, FIRST_SHAKE_OVER ).reached, (Int)TANK_SKIN_COMMON );
 }
 
-TEST(every_sound_of_a_match_drop_has_its_event)
+static EndSeat endSeat( Int number, Bool isWinner, Int foughtFor, Int held, Int earned, Int army, Int score )
+{
+	EndSeat seat;
+	seat.foughtFor = foughtFor;
+	seat.held = held;
+	seat.earned = earned;
+	seat.army = army;
+	seat.score = score;
+	seat.number = number;
+	seat.isWinner = isWinner;
+	return seat;
+}
+
+/* The MVP is the winners' best: half of it what they fought for, then the buildings and the money, then the army.  What
+	 merit leaves even goes by score, then by the lower number, so every machine names the same player. */
+TEST(the_mvp_is_the_winner_who_did_the_most_and_never_one_of_the_beaten)
+{
+	std::vector<EndSeat> seats;
+	seats.push_back( endSeat( 0, FALSE, 90000, 30, 80000, 40000, 9000 ) );
+	seats.push_back( endSeat( 1, TRUE, 20000, 5, 60000, 20000, 5000 ) );
+	seats.push_back( endSeat( 2, TRUE, 40000, 5, 40000, 20000, 4000 ) );
+	CHECK_EQ( EndSteps_mvp( seats ), 2 );
+
+	seats[ 2 ] = seats[ 1 ];
+	seats[ 2 ].number = 2;
+	CHECK_EQ( EndSteps_mvp( seats ), 1 );
+	seats[ 2 ].score = seats[ 1 ].score + 1;
+	CHECK_EQ( EndSteps_mvp( seats ), 2 );
+
+	seats[ 1 ].isWinner = seats[ 2 ].isWinner = FALSE;
+	CHECK_EQ( EndSteps_mvp( seats ), -1 );
+	CHECK_EQ( EndSteps_mvp( std::vector<EndSeat>() ), -1 );
+
+	const std::vector<EndSeat> idle( 32, endSeat( 0, TRUE, 0, 0, 0, 0, 0 ) );
+	CHECK_EQ( EndSteps_merits( idle )[ 31 ], 0 );
+	CHECK_EQ( EndSteps_mvp( idle ), 0 );
+}
+
+/* Beside the MVP two others are named, one of them beaten; a duel names the other alone. */
+TEST(the_mvps_page_also_names_two_others_and_one_of_them_lost)
+{
+	enum { NOBODY = -1 };
+	std::vector<EndSeat> seats;
+	seats.push_back( endSeat( 0, TRUE, 50000, 9, 50000, 30000, 9000 ) );
+	seats.push_back( endSeat( 1, TRUE, 20000, 5, 60000, 40000, 5000 ) );
+	seats.push_back( endSeat( 2, TRUE, 10000, 1, 10000, 50000, 3000 ) );
+	seats.push_back( endSeat( 3, FALSE, 30000, 2, 30000, 10000, 2000 ) );
+	const std::vector<Int> holders = { 0, 1, 2, NOBODY };
+	const std::vector<EndNote> notes = EndSteps_notes( seats, 0, holders );
+	CHECK_EQ( (Int)notes.size(), 2 );
+	CHECK_EQ( notes[ 0 ].seat, 1 );
+	CHECK_EQ( notes[ 0 ].heading, 1 );
+	CHECK_EQ( notes[ 1 ].seat, 3 );
+
+	const std::vector<EndSeat> duel = { seats[ 0 ], seats[ 3 ] };
+	const std::vector<EndNote> other = EndSteps_notes( duel, 0, { 0, 0, 0, 0 } );
+	CHECK_EQ( (Int)other.size(), 1 );
+	CHECK_EQ( other[ 0 ].seat, 1 );
+	CHECK_EQ( other[ 0 ].heading, 0 );
+
+	const std::vector<EndSeat> peaceful = { seats[ 0 ], endSeat( 3, FALSE, 0, 0, 30000, 10000, 2000 ) };
+	CHECK_EQ( EndSteps_notes( peaceful, 0, { 0, 0, 0, 0 } )[ 0 ].heading, 1 );		// not "most destroyed" with nothing
+}
+
+TEST(the_xp_of_a_match_fills_level_after_level_and_stops_at_the_last)
+{
+	const std::vector<Int> needs = { EndSteps_profileNeed( 1 ), EndSteps_profileNeed( 2 ), EndSteps_profileNeed( 3 ) };
+	CHECK_EQ( needs[ 0 ], 500 );
+	CHECK_EQ( needs[ 2 ], 600 );
+	const EndLevel same = EndSteps_levelAfter( 1, 400, 99, needs );
+	CHECK_EQ( same.level, 1 );
+	CHECK_EQ( same.into, 499 );
+	const EndLevel two = EndSteps_levelAfter( 1, 400, 100 + 550 + 7, needs );
+	CHECK_EQ( two.level, 3 );
+	CHECK_EQ( two.into, 7 );
+	CHECK_EQ( two.need, 600 );
+	const EndLevel last = EndSteps_levelAfter( 50, 0, 900, { 0 } );
+	CHECK_EQ( last.level, 50 );
+	CHECK_EQ( last.into, 900 );
+}
+
+/* When a step's motion is said to be over everything on the Summary is in its place, with 32 players too, and it is
+	 over before the step moves on by itself. */
+TEST(the_score_step_stands_whole_before_it_moves_on)
+{
+	enum { CARDS_A_WING = 4, LAST_ROW = 31, LAST_COLUMN = 8 };
+	const Real settled = EndSteps_settled( END_STEP_SCORE );
+	const struct { Int row; Bool isCrowded; } LAST[] = { { CARDS_A_WING - 1, FALSE }, { LAST_ROW, TRUE } };
+	for( const auto &last : LAST )
+	{
+		const EndRowMoment before = EndSteps_rowAt( 0.0f, last.row, TRUE, last.isCrowded ), row = EndSteps_rowAt( settled, last.row, TRUE, last.isCrowded );
+		CHECK_NEAR( before.aside, 1.0f, 0.0001f );
+		CHECK_NEAR( before.shown, 0.0f, 0.0001f );
+		CHECK_NEAR( row.aside, 0.0f, 0.0001f );
+		CHECK_NEAR( row.shown * row.chart, 1.0f, 0.0001f );
+	}
+	CHECK_NEAR( EndSteps_figuresAt( settled ) * EndSteps_bestAt( settled, LAST_COLUMN ), 1.0f, 0.0001f );
+	CHECK_NEAR( EndSteps_ribbonAt( 0.0f ).size, 0.0f, 0.0001f );
+	CHECK_NEAR( EndSteps_ribbonAt( settled ).size, 1.0f, 0.0001f );
+	for( Int step = END_STEP_MVP; step <= END_STEP_XP; ++step )
+		CHECK( EndSteps_stands( (EndStep)step, FALSE ) > EndSteps_settled( (EndStep)step ) );
+	CHECK_NEAR( EndSteps_stands( END_STEP_DROP, FALSE ), 0.0f, 0.0001f );
+}
+
+/* Everything the end screen plays or shows by name has its entry. */
+TEST(every_sound_and_film_of_an_ended_match_has_its_entry)
 {
 	std::vector<char> bytes;
 	CHECK( readWholeFile( ZH_CODE_DIR "/Data/INI/AnnouncerReforged.ini", bytes ) );
 	const std::string events( bytes.begin(), bytes.end() );
-	const std::vector<MatchDropCue> opening = MatchDrop_cues( TANK_SKIN_IMMORTAL ),
-		played[] = { opening, MatchDrop_arrivalCues( "USA" ), MatchDrop_arrivalCues( "China" ), MatchDrop_arrivalCues( "GLA" ) };
-	for( const std::vector<MatchDropCue> &cues : played )
+	EndMvp mvp;
+	mvp.isLocal = FALSE;
+	mvp.destroyed = mvp.units = mvp.earned = mvp.favouriteCount = 0;
+	mvp.favourite = NULL;
+	mvp.picture.image = NULL;
+	const std::vector<ScreenCue> played[] = { MatchDrop_cues( TANK_SKIN_IMMORTAL ), MatchDrop_arrivalCues( "USA" ),
+		MatchDrop_arrivalCues( "China" ), MatchDrop_arrivalCues( "GLA" ), MatchDrop_arrivalCues( "Neutral" ), EndScreenPages_mvpCues( mvp, TRUE ) };
+	for( const std::vector<ScreenCue> &cues : played )
 	{
 		CHECK( !cues.empty() );
-		for( const MatchDropCue &cue : cues )
+		for( const ScreenCue &cue : cues )
 			CHECK( events.find( std::string( "AudioEvent " ) + cue.event.str() + "\r\n" ) != std::string::npos );
+		for( size_t cue = 1; cue < cues.size(); ++cue )
+			CHECK( cues[ cue ].at >= cues[ cue - 1 ].at );
 	}
+
+	CHECK( readWholeFile( ZH_CODE_DIR "/Data/INI/VideoReforged.ini", bytes ) );
+	const std::string films( bytes.begin(), bytes.end() );
+	for( const char *film : { "MvpOpening", "MvpOpeningUSA", "MvpOpeningChina", "MvpOpeningGLA", "MatchDropArrivalNeutral" } )
+		CHECK( films.find( std::string( "Video " ) + film + "\r\n" ) != std::string::npos );
 }
 
 /* Black Napalm under an ability skin: a particle of the flame is lit in the skin's Core and leaves it for the
@@ -35397,6 +35516,7 @@ TEST(reforged_archives_wanted_by_options_and_the_skins_always)
 		CHECK( ArchiveFileSystem::reforgedArchiveWanted( AsciiString( "C:\\Run\\reforgedskins.BIG" ), classic, hd, detailed ) );
 		CHECK( ArchiveFileSystem::reforgedArchiveWanted( AsciiString( "ReforgedFracture.big" ), classic, hd, detailed ) );
 		CHECK( ArchiveFileSystem::reforgedArchiveWanted( AsciiString( "ReforgedOptionPreviews.big" ), classic, hd, detailed ) );
+		CHECK( ArchiveFileSystem::reforgedArchiveWanted( AsciiString( "ReforgedMatchScreens.big" ), classic, hd, detailed ) );
 		CHECK_EQ( ArchiveFileSystem::reforgedArchiveWanted( AsciiString( "ReforgedTextures.big" ), classic, hd, detailed ), !classic && hd );
 		CHECK_EQ( ArchiveFileSystem::reforgedArchiveWanted( AsciiString( "ReforgedUSA.big" ), classic, hd, detailed ), !classic && detailed );
 		CHECK_EQ( ArchiveFileSystem::reforgedArchiveWanted( AsciiString( "ReforgedSkinsExtra.big" ), classic, hd, detailed ), !classic && detailed );
@@ -35933,6 +36053,7 @@ TEST(a_retail_texture_comes_only_from_the_games_own_sources)
 	CHECK( ArchiveFileSystem::isForkArchive( AsciiString( "ReforgedTextures.big" ) ) );
 	CHECK( ArchiveFileSystem::isForkArchive( AsciiString( "ReforgedTerrain.big" ) ) );
 	CHECK( ArchiveFileSystem::isForkArchive( AsciiString( "ReforgedOptionPreviews.big" ) ) );
+	CHECK( ArchiveFileSystem::isForkArchive( AsciiString( "ReforgedMatchScreens.big" ) ) );
 	CHECK( !ArchiveFileSystem::isForkArchive( AsciiString( "ReforgedZSkins.big" ) ) );
 	CHECK( !ArchiveFileSystem::isForkArchive( AsciiString( "ReforgedNeutral.big" ) ) );
 	CHECK( !ArchiveFileSystem::isForkArchive( AsciiString( "ReforgedNeutralAB.big" ) ) );

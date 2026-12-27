@@ -122,6 +122,7 @@
 #include "GameClient/OnlinePass.h"
 #include "GameClient/OnlinePlay.h"
 #include "GameClient/EndScreenLayout.h"
+#include "GameClient/EndScreenSteps.h"
 #include "GameClient/MatchDrop.h"
 #include "GameClient/ScoreScreenLayout.h"
 #include "GameClient/ScoreScreenVerdict.h"
@@ -279,6 +280,7 @@ static Bool s_sendingSeen = FALSE;
 static Bool s_sendingOver = FALSE;
 static UnsignedInt s_sendingSince = 0;
 
+static AsciiString s_carrier;								///< whose vehicle brings what the match dropped: his side's, a parachute for a mod's army
 static Bool s_isDropShown = FALSE;						///< what the match dropped has been opened
 
 static Bool isReplayPopupUp( void )
@@ -719,15 +721,21 @@ static void updateXpStrip( void )
 	placeFoot();
 }
 
-/// the skin this match dropped, over the finished screen: once, and not under the verdict or the Save replay popup
+/// the skin this match dropped: a step of the end screen's when the server's word comes while they stand, else over the
+/// finished screen.  Once, and not under the verdict or the Save replay popup
 static void updateDrop( Bool isVerdictUp )
 {
 	MatchDrop_update();
 	OnlineXp xp;
-	if( s_isDropShown || isVerdictUp || isReplayPopupUp() || !readMatchXp( xp ) || xp.drop <= 0 )
+	if( s_isDropShown || !readMatchXp( xp ) )
 		return;
-	s_isDropShown = TRUE;
-	MatchDrop_open( parent, xp.drop, s_cardSide );
+	if( EndScreenSteps_bringXp( xp, s_carrier ) )
+		s_isDropShown = TRUE;
+	else if( !isVerdictUp && !EndScreenSteps_isOpen() && !isReplayPopupUp() && xp.drop > 0 )
+	{
+		s_isDropShown = TRUE;
+		MatchDrop_open( parent, xp.drop, s_carrier );
+	}
 }
 
 /** After the init of the screen's kind: the card for a Quick Match or a Play vs AI match, the row's
@@ -743,6 +751,7 @@ static void initRatingCard( void )
 	s_isDropShown = FALSE;
 	Player *local = ThePlayerList->getLocalPlayer();
 	s_cardSide = local ? local->getBaseSide() : AsciiString::TheEmptyString;
+	s_carrier = local && UIStyle::gamesArmy( local->getPlayerTemplate() ).isNotEmpty() ? s_cardSide : AsciiString( "Neutral" );
 	if( !OnlineIsEnabled() )
 		return;
 	if( screenType == SCORESCREEN_INTERNET && TheGameSpyGame && TheGameSpyGame->isQMGame() )
@@ -1154,6 +1163,7 @@ void FixupScoreScreenMovieWindow( void )
 void ScoreScreenShutdown( WindowLayout *layout, void *userData )
 {
 	DontShowMainMenu = FALSE; //KRIS
+	EndScreenSteps_close();
 	ScoreScreenVerdict_close();
 	MatchDrop_close();
 	ScoreScreenGraphsShutdown();
@@ -1199,6 +1209,7 @@ void ScoreScreenUpdate( WindowLayout * layout, void *userData)
 		s_needToFinishSinglePlayerInit = FALSE;
 	}
 	const Bool isVerdictUp = ScoreScreenVerdict_update();
+	EndScreenSteps_update();
 
 	homeTick();
 	showOnlineVerdict();
@@ -1267,7 +1278,7 @@ WindowMsgHandledType ScoreScreenInput( GameWindow *window, UnsignedInt msg,
 					// back/exit button
 					//
 					// not while the send holds the button
-					if( BitTest( state, KEY_STATE_UP ) && !ScoreScreenVerdict_skip() && !MatchDrop_skip() && ( buttonOk == NULL || buttonOk->winGetEnabled() ) )
+					if( BitTest( state, KEY_STATE_UP ) && !ScoreScreenVerdict_skip() && !EndScreenSteps_leave() && !MatchDrop_skip() && ( buttonOk == NULL || buttonOk->winGetEnabled() ) )
 					{
 
 						TheWindowManager->winSendSystemMsg( window, GBM_SELECTED,
@@ -1279,6 +1290,14 @@ WindowMsgHandledType ScoreScreenInput( GameWindow *window, UnsignedInt msg,
 					return MSG_HANDLED;
 
 				}  // end escape
+
+				case KEY_SPACE:
+				case KEY_ENTER:
+				{
+					if( BitTest( state, KEY_STATE_UP ) && !ScoreScreenVerdict_skip() )
+						EndScreenSteps_press();
+					return MSG_HANDLED;
+				}
 
 			}  // end switch( key )
 

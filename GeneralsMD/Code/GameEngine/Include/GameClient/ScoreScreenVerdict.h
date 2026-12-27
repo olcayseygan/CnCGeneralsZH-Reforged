@@ -19,7 +19,7 @@
 // FILE: ScoreScreenVerdict.h /////////////////////////////////////////////////////////////////////
 //
 // The end screen's opening: retail's battle picture over the whole screen and the match's verdict
-// across it in large letters, for two seconds, before the summary comes through.
+// across it in large letters, for two seconds, before the match's steps (EndScreenSteps.h) or the summary.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 #pragma once
@@ -56,6 +56,11 @@ void ScoreScreenVerdict_open( GameWindow *screen, const UnicodeString &word, Boo
 Bool ScoreScreenVerdict_update( void );
 /// a press during the opening: it leaves early.  FALSE when no opening stands
 Bool ScoreScreenVerdict_skip( void );
+/// what follows it closes it: until then it stands as it is when its time is up
+void ScoreScreenVerdict_hold( void );
+Bool ScoreScreenVerdict_isOver( void );
+/// its frame, band and letters alone, for the film that follows a held one
+void ScoreScreenVerdict_drawWord( Real shown );
 void ScoreScreenVerdict_close( void );
 
 #endif // _SCORESCREENVERDICT_H_

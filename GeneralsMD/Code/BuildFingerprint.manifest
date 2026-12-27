@@ -1873,6 +1873,8 @@ GameEngine/Include/GameClient/Drawable.h
 GameEngine/Include/GameClient/DrawableInfo.h
 GameEngine/Include/GameClient/DrawableManager.h
 GameEngine/Include/GameClient/EndScreenLayout.h
+GameEngine/Include/GameClient/EndScreenPages.h
+GameEngine/Include/GameClient/EndScreenSteps.h
 GameEngine/Include/GameClient/EstablishConnectionsMenu.h
 GameEngine/Include/GameClient/Eva.h
 GameEngine/Include/GameClient/ExtendedMessageBox.h
@@ -1967,6 +1969,7 @@ GameEngine/Include/GameClient/ReachOverlay.h
 GameEngine/Include/GameClient/RoomPanel.h
 GameEngine/Include/GameClient/ScoreScreenLayout.h
 GameEngine/Include/GameClient/ScoreScreenVerdict.h
+GameEngine/Include/GameClient/ScreenFilm.h
 GameEngine/Include/GameClient/SelectionInfo.h
 GameEngine/Include/GameClient/SelectionPriority.h
 GameEngine/Include/GameClient/SelectionXlat.h
@@ -2578,6 +2581,8 @@ GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/CreditsMenu.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/DifficultySelect.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/DisconnectWindow.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/DownloadMenu.cpp
+GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/EndScreenPages.cpp
+GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/EndScreenSteps.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/EstablishConnectionsWindow.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/GameInfoWindow.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/LanGameOptionsMenu.cpp
@@ -2601,6 +2606,7 @@ GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/ReplayMenu.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/ScoreScreen.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/ScoreScreenGraphs.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/ScoreScreenVerdict.cpp
+GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/ScreenFilm.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/SinglePlayerMenu.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/SkirmishGameOptionsMenu.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/SkirmishMapSelectMenu.cpp

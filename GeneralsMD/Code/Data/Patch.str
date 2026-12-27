@@ -4344,6 +4344,14 @@ GUI:ScoreHighlights
 "Highlights"
 END
 
+GUI:MvpUnits
+"Units destroyed"
+END
+
+GUI:StepDrop
+"Drop"
+END
+
 GUI:ScoreHighlightDestroyed
 "Most destroyed"
 END

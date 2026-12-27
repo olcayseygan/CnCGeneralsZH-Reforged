@@ -11586,8 +11586,32 @@ SKIN:EffectFrost
 "Frost"
 END
 
-SKIN:EarnedAccount
-"FREE ACCOUNT"
+SKIN:EarnedDrop
+"MATCH DROP"
+END
+
+SKIN:RarityCommon
+"COMMON"
+END
+
+SKIN:RarityUncommon
+"UNCOMMON"
+END
+
+SKIN:RarityRare
+"RARE"
+END
+
+SKIN:RarityMythical
+"MYTHICAL"
+END
+
+SKIN:RarityLegendary
+"LEGENDARY"
+END
+
+SKIN:RarityImmortal
+"IMMORTAL"
 END
 
 GUI:UnitCustomize
@@ -11904,10 +11928,6 @@ END
 
 GUI:OnlinePassProfileXp
 "profile XP"
-END
-
-GUI:OnlinePassRare
-"Rare"
 END
 
 GUI:OnlineXpEarned

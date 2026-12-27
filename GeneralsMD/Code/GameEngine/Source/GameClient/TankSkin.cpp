@@ -33,6 +33,10 @@ namespace
 	const char *const SLOT_NAMES[] = { "Look", "Engine", "Ability", NULL };		// TankSkinSlot
 	const RGBColor NO_TINT = { 0.0f, 0.0f, 0.0f };
 
+	const char *const RARITY_NAMES[] = { "Common", "Uncommon", "Rare", "Mythical", "Legendary", "Immortal", NULL };		// TankSkinRarity
+	const Color RARITY_COLORS[ TANK_SKIN_RARITIES ] = { GameMakeColor( 176, 195, 217, 255 ), GameMakeColor( 94, 152, 217, 255 ),
+		GameMakeColor( 75, 105, 255, 255 ), GameMakeColor( 136, 71, 255, 255 ), GameMakeColor( 211, 44, 230, 255 ), GameMakeColor( 228, 174, 57, 255 ) };
+
 	struct SkinDef
 	{
 		Int id;
@@ -42,7 +46,7 @@ namespace
 		AsciiString label;								///< the skin's own name there
 		AsciiString earned;								///< how an account comes to own it, the line under a locked card
 		Int passLevel;										///< the battle pass level that gives it in place of that, 0 for none
-		Bool rare;												///< the one of a kind, drawn in gold in the menus
+		TankSkinRarity rarity;
 		std::vector<AsciiString> models;		///< the models it dresses, damaged states included
 		std::vector<SheetSwap> sheets;
 		std::vector<TankSkinGlow> glows;		///< what it lights at night
@@ -152,7 +156,6 @@ namespace
 		{ "Label",		INI::parseAsciiString,							NULL, offsetof( SkinDef, label ) },
 		{ "Earned",		INI::parseAsciiString,							NULL, offsetof( SkinDef, earned ) },
 		{ "PassLevel",	INI::parseInt,											NULL, offsetof( SkinDef, passLevel ) },
-		{ "Rare",			INI::parseBool,											NULL, offsetof( SkinDef, rare ) },
 		{ "Model",		INI::parseAsciiStringVectorAppend,	NULL, offsetof( SkinDef, models ) },
 		{ "Texture",	parseSheetSwap,											NULL, offsetof( SkinDef, sheets ) },
 		{ "NightGlow",	parseNightGlow,											NULL, offsetof( SkinDef, glows ) },
@@ -169,7 +172,7 @@ namespace
 	std::vector<SkinDef> theSkins;
 	std::atomic<SkinLoadout> theLocalLoadout( 0 );		// set by the online session's thread, read by the lobby
 
-	const SkinDef *findSkin( Int id )
+	SkinDef *findSkin( Int id )
 	{
 		for( size_t i = 0; i < theSkins.size(); ++i )
 			if( theSkins[i].id == id )
@@ -203,7 +206,7 @@ void INI::parseSkinDefinition( INI *ini )
 	skin.id = id;
 	skin.slot = TANK_SKIN_LOOK;
 	skin.passLevel = 0;
-	skin.rare = FALSE;
+	skin.rarity = TANK_SKIN_COMMON;
 	skin.tint = skin.core = NO_TINT;
 	ini->initFromINI( &skin, theSkinFieldParse );
 	if( skin.unit.isEmpty() || skin.models.empty() || !skin.changesSomething() )
@@ -222,6 +225,22 @@ void INI::parseSkinDefinition( INI *ini )
 			return;
 		}
 	theSkins.push_back( skin );
+}
+
+/// SkinRarity <rarity> = <skin id> ...  One line, no End, of skins above it
+void INI::parseSkinRarity( INI *ini )
+{
+	const TankSkinRarity rarity = (TankSkinRarity)INI::scanIndexList( ini->getNextToken(), RARITY_NAMES );
+	while( const char *id = ini->getNextTokenOrNull() )
+	{
+		SkinDef *skin = findSkin( INI::scanInt( id ) );
+		if( skin == NULL )
+		{
+			DEBUG_LOG(( "SkinRarity %s names skin %s, which has no Skin block above it\n", RARITY_NAMES[ rarity ], id ));
+			throw INI_INVALID_DATA;
+		}
+		skin->rarity = rarity;
+	}
 }
 
 void TankSkin_clearTable( void )
@@ -252,10 +271,27 @@ Int TankSkin_passLevel( Int id )
 	return skin ? skin->passLevel : 0;
 }
 
-Bool TankSkin_isRare( Int id )
+TankSkinRarity TankSkin_rarity( Int id )
 {
 	const SkinDef *skin = findSkin( id );
-	return skin ? skin->rare : FALSE;
+	return skin ? skin->rarity : TANK_SKIN_COMMON;
+}
+
+AsciiString TankSkin_rarityLabel( TankSkinRarity rarity )
+{
+	AsciiString label;
+	label.format( "SKIN:Rarity%s", RARITY_NAMES[ rarity ] );
+	return label;
+}
+
+Color TankSkin_rarityColor( TankSkinRarity rarity )
+{
+	return RARITY_COLORS[ rarity ];
+}
+
+Color TankSkin_frame( Int id )
+{
+	return TankSkin_rarityColor( TankSkin_rarity( id ) );
 }
 
 Int TankSkin_nightGlowCount( Int id )

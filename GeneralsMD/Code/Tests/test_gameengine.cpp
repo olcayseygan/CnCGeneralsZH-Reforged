@@ -34737,12 +34737,20 @@ TEST(skins_table_dresses_each_unit_once_with_rebuilt_and_retail_sheets)
 	CHECK( TankSkin_nightGlow( 20, 0 ) && TankSkin_nightGlow( 20, 0 )->teamColor );
 	CHECK( TankSkin_nightGlow( 21, 0 ) && TankSkin_nightGlow( 21, 0 )->bone == "BONE-GUN" );
 
-	// Special Thanks (18), the GLA Worker, the one rare look; his body is a house colour sheet, and its
-	// copy keeps the ZHC part so the team colour still goes on
-	for( Int id = 1; id <= 17; ++id )
-		CHECK( !TankSkin_isRare( id ) );
-	CHECK( TankSkin_isRare( 18 ) );
-	CHECK( !TankSkin_isRare( 40 ) );
+	// the supporters' skins grow rarer with the grade, and every rarity has a name and a color of its own
+	const Int FIRST_SUPPORTER = 4;
+	for( Int rarity = TANK_SKIN_COMMON; rarity < TANK_SKIN_RARITIES; ++rarity )
+	{
+		CHECK_EQ( (Int)TankSkin_rarity( FIRST_SUPPORTER + rarity ), rarity );
+		CHECK_EQ( (Int)TankSkin_rarity( FIRST_SUPPORTER + TANK_SKIN_RARITIES + rarity ), rarity );
+		for( Int other = TANK_SKIN_COMMON; other < rarity; ++other )
+			CHECK_NE( TankSkin_rarityColor( (TankSkinRarity)other ), TankSkin_rarityColor( (TankSkinRarity)rarity ) );
+	}
+	CHECK_STR( TankSkin_rarityLabel( TANK_SKIN_IMMORTAL ).str(), "SKIN:RarityImmortal" );
+	CHECK_EQ( (Int)TankSkin_rarity( 40 ), (Int)TANK_SKIN_COMMON );		// one the table lacks
+
+	// Special Thanks (18), the GLA Worker; his body is a house colour sheet, and its copy keeps the ZHC part
+	// so the team colour still goes on
 	CHECK_EQ( TankSkin_forModel( (SkinLoadout)1 << 18, "uiwrkr_skn" ), 18 );
 	CHECK_EQ( TankSkin_forModel( (SkinLoadout)1 << 18, "UIWrkr_CmBk" ), 0 );
 	CHECK_STR( TankSkin_replacementSheet( 18, "ZHCA_UIWorker.tga" ), "SkinThx_ZHCA_UIWorker.tga" );
@@ -34822,7 +34830,8 @@ TEST(battle_pass_skins_dress_their_units_and_the_emperor_by_its_model)
 		AsciiString unit, unitLabel, label;
 		CHECK( TankSkin_describe( id, unit, unitLabel, label ) );
 		const OnlinePassSkin *shown = onlinePassSkin( id );
-		CHECK( shown && unitLabel == shown->unitLabel && label == shown->label && TankSkin_isRare( id ) == shown->isRare );
+		CHECK( shown && unitLabel == shown->unitLabel && label == shown->label );
+		CHECK( i == 0 || TankSkin_rarity( id ) >= TankSkin_rarity( id - 1 ) );		// a later level never gives a commoner one
 		CHECK_EQ( TankSkin_passLevel( id ), 10 * ( i + 1 ) );
 		CHECK_EQ( TankSkin_forModel( pass, models[i].wears ), id );
 		CHECK_EQ( TankSkin_forModel( pass, models[i].plain ), 0 );
@@ -34957,6 +34966,28 @@ TEST(ability_skins_colour_the_flames_they_dress_and_nothing_else)
 	CHECK( TankSkin_setLocalLoadout( "33 36 37" ) == ( TankSkin_alone( 33 ) | TankSkin_alone( 36 ) ) );		// one a slot
 
 	TankSkin_setLocalLoadout( "" );
+	TankSkin_clearTable();
+}
+
+/* What a match can drop, 32 to 38, at the rarity the site draws it with (Skin::dropWeight), each saying so under
+	 its card.  A rarity of a skin the table lacks stops the load. */
+TEST(match_drops_have_the_rarity_the_site_draws_them_with)
+{
+	CHECK( bootOnce() );
+	TankSkin_clearTable();
+	CHECK( loadIni( ZH_CODE_DIR "/Data/INI/SkinsReforged.ini" ) );
+	static const struct { Int id; TankSkinRarity rarity; } drops[] = { { 32, TANK_SKIN_COMMON }, { 33, TANK_SKIN_RARE }, { 34, TANK_SKIN_MYTHICAL },
+		{ 35, TANK_SKIN_IMMORTAL }, { 36, TANK_SKIN_UNCOMMON }, { 37, TANK_SKIN_LEGENDARY }, { 38, TANK_SKIN_RARE } };
+	for( const auto &drop : drops )
+	{
+		CHECK_EQ( (Int)TankSkin_rarity( drop.id ), (Int)drop.rarity );
+		CHECK_STR( TankSkin_earnedBy( drop.id ).str(), "SKIN:EarnedDrop" );
+	}
+
+	const char *const TEST_INI = "rarity.ini";
+	std::ofstream( TEST_INI ) << "SkinRarity Rare = 32 40\n";
+	CHECK( loadIni( TEST_INI ) == FALSE );
+	remove( TEST_INI );
 	TankSkin_clearTable();
 }
 

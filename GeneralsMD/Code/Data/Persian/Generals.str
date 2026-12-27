@@ -26745,8 +26745,32 @@ SKIN:EffectFrost
 "یخبندان"
 END
 
-SKIN:EarnedAccount
-"حساب رایگان"
+SKIN:EarnedDrop
+"غنیمت مسابقه"
+END
+
+SKIN:RarityCommon
+"معمولی"
+END
+
+SKIN:RarityUncommon
+"غیرمعمول"
+END
+
+SKIN:RarityRare
+"کمیاب"
+END
+
+SKIN:RarityMythical
+"اساطیری"
+END
+
+SKIN:RarityLegendary
+"افسانه‌ای"
+END
+
+SKIN:RarityImmortal
+"جاودان"
 END
 
 GUI:UnitCustomize
@@ -27063,10 +27087,6 @@ END
 
 GUI:OnlinePassProfileXp
 "XP نمایه"
-END
-
-GUI:OnlinePassRare
-"کمیاب"
 END
 
 GUI:OnlineXpEarned

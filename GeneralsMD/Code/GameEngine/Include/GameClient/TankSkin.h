@@ -15,6 +15,7 @@
 
 #include "Lib/BaseType.h"
 #include "Common/AsciiString.h"
+#include "GameClient/Color.h"
 
 class Object;
 
@@ -83,8 +84,14 @@ AsciiString TankSkin_earnedBy( Int id );
 /// the battle pass level that gives skin `id` (PassLevel), 0 for one earned another way
 Int TankSkin_passLevel( Int id );
 
-/// TRUE for skin `id` marked Rare, the one of a kind the menus draw in gold
-Bool TankSkin_isRare( Int id );
+/// how rare a skin is, the commonest first (the INI's SkinRarity lines): its card stands in that color
+enum TankSkinRarity { TANK_SKIN_COMMON, TANK_SKIN_UNCOMMON, TANK_SKIN_RARE, TANK_SKIN_MYTHICAL, TANK_SKIN_LEGENDARY, TANK_SKIN_IMMORTAL,
+	TANK_SKIN_RARITIES };
+/// common for an id the table lacks or one no line names
+TankSkinRarity TankSkin_rarity( Int id );
+AsciiString TankSkin_rarityLabel( TankSkinRarity rarity );
+Color TankSkin_rarityColor( TankSkinRarity rarity );
+Color TankSkin_frame( Int id );		///< its rarity's
 
 /** A point a skin lights at night (NightGlow in SkinsReforged.ini): a glow card riding a bone of the
 	* model, lit while the unit shows its NIGHT condition, in the Reforged look only. */

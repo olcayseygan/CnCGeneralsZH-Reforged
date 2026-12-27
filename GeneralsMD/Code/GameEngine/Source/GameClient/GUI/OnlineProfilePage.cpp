@@ -43,6 +43,7 @@
 #include "GameClient/OnlinePlay.h"
 #include "GameClient/OnlineProfilePage.h"
 #include "GameClient/OnlineRoom.h"
+#include "GameClient/TankSkin.h"
 #include "GameNetwork/GameSpy/BuddyDefs.h"
 #include "GameNetwork/GameSpy/LobbyUtils.h"
 #include "GameNetwork/GameSpy/PeerDefs.h"
@@ -555,7 +556,7 @@ static void drawNextSkin( const OnlineBoard &board, const OnlineProfile &page )
 		board.words( TEXT, 574, sayCount( "GUI:OnlinePassToGo", page.passNextSkinLevel - page.passLevel ), TEXT_LABEL, UIStyle::MUTED, FALSE, HOME_LEFT, ROOM );
 	const IRegion2D picture = board.at( 1116, 460, 1224, 586 );
 	onlinePassPicture( picture, page.passNextSkin );
-	homeEdge( picture, UIStyle::FRAME );
+	homeEdge( picture, TankSkin_frame( page.passNextSkin ) );
 }
 
 static void openPass( Int )
@@ -603,7 +604,7 @@ static void drawPass( const OnlineProfileView &view )
 		const Real x = (Real)( 770 + ( i - first ) * SKIN_PITCH );
 		const IRegion2D picture = at.at( x, 538, x + SKIN_WIDE, 584 );
 		onlinePassPicture( picture, page.passSkins[ i ] );
-		homeEdge( picture, UIStyle::FRAME );
+		homeEdge( picture, TankSkin_frame( page.passSkins[ i ] ) );
 	}
 	drawNextSkin( board, page );
 }

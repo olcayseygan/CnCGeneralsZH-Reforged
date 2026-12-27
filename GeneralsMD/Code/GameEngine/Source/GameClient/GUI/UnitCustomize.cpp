@@ -218,8 +218,11 @@ static void pressSignIn( Int )
 /// to where the locked one on the stage is got
 static void pressEarn( Int )
 {
+	const char *const DROP = "SKIN:EarnedDrop";
 	if (TankSkin_passLevel( s_shown ) > 0)
 		onlineHeadPress( UIStyle::ONLINE_TAB_PASS );
+	else if (TankSkin_earnedBy( s_shown ) == DROP)
+		onlineHeadPress( UIStyle::ONLINE_TAB_HOME );
 	else if (OnlineGetAccountUrl().isNotEmpty())
 		OnlineOpenURL( OnlineGetAccountUrl().str() );
 }
@@ -236,7 +239,7 @@ static UnicodeString skinName( Int id )
 	return UIStyle::capitals( TheGameText->fetch( label.isEmpty() ? "GUI:OnlineSkinsDefault" : label.str() ) );
 }
 
-/// "LEVEL 40", "FREE ACCOUNT"
+/// "LEVEL 40", "MATCH DROP"
 static UnicodeString earnedWords( Int id )
 {
 	const Int level = TankSkin_passLevel( id );
@@ -275,15 +278,15 @@ static void drawSkin( const OnlineBoard &board, const WornSlot &slot, Int id, Re
 	homeEdge( board.at( left, above, left + wide, bottom ), UIStyle::FRAME );
 }
 
-static void drawStar( const OnlineBoard &board, Real centre, Real middle, Int size )
+static Color edgeOf( const OnlineBoard &board, const IRegion2D &at, Bool isPicked, Color plain = UIStyle::FRAME )
 {
-	const ICoord2D at = board.at( centre, middle, centre, middle ).lo;
-	homeIcon( "Leader", at.x, at.y, size, UIStyle::INK );
+	return isPicked || homeHovered( board.pane, at ) ? UIStyle::EDGE_LIT : plain;
 }
 
-static Color edgeOf( const OnlineBoard &board, const IRegion2D &at, Bool isPicked )
+/// a skin's frame is its rarity's color, the default's is every card's
+static Color frameOf( Int id )
 {
-	return isPicked || homeHovered( board.pane, at ) ? UIStyle::EDGE_LIT : UIStyle::FRAME;
+	return id == 0 ? UIStyle::FRAME : TankSkin_frame( id );
 }
 
 Real unitCustomizePanel( const OnlineBoard &board, Real left, Real top, Real right, void (*open)( Int slot ) )
@@ -298,7 +301,7 @@ Real unitCustomizePanel( const OnlineBoard &board, Real left, Real top, Real rig
 		const Real x = left + PAD + i * ( WIDE + GAP ), y = top + PICTURES;
 		const IRegion2D at = board.at( x, y, x + WIDE, y + TALL );
 		drawSkin( board, s_slots[ i ], worn, x, y, x + WIDE, y + TALL, TRUE );
-		homeEdge( at, edgeOf( board, at, FALSE ) );
+		homeEdge( at, edgeOf( board, at, FALSE, frameOf( worn ) ) );
 		homeCell( board.pane, at, open, (Int)i );
 		if (homeHovered( board.pane, at ))
 			TheMouse->setCursorTooltip( skinName( worn ) );
@@ -352,8 +355,9 @@ static void drawSlots( const OnlineBoard &board )
 			homeMark( board.at( SLOTS_RIGHT - ARROW_IN - ARROW, top, SLOTS_RIGHT - ARROW_IN + ARROW, top + TALL ), HOME_MARK_CLOSED, UIStyle::INK );
 		}
 		const Real left = SLOTS_LEFT + PAD, up = top + PAD;
-		drawSkin( board, s_slots[ i ], wornIn( s_slots[ i ].slot ), left, up, left + SIDE, up + SIDE, TRUE );
-		homeEdge( board.at( left, up, left + SIDE, up + SIDE ), UIStyle::FRAME );
+		const Int worn = wornIn( s_slots[ i ].slot );
+		drawSkin( board, s_slots[ i ], worn, left, up, left + SIDE, up + SIDE, TRUE );
+		homeEdge( board.at( left, up, left + SIDE, up + SIDE ), frameOf( worn ) );
 		const std::vector<UnicodeString> &name = homeLines( s_slots[ i ].name(), homeFont( TEXT_SLOT, TRUE ), room, NAME_LINES );
 		const Real first = top + NAME - ( (Int)name.size() - 1 ) * LINE / 2, last = first + ( (Int)name.size() - 1 ) * LINE;
 		for (size_t line = 0; line < name.size(); ++line)
@@ -392,19 +396,21 @@ static Real drawFilter( const OnlineBoard &board, Real left, const char *label, 
 
 static void drawCard( const OnlineBoard &board, const WornSlot &slot, Int id, Real left, Real top, Real wide )
 {
-	enum { TALL = 206, PICTURE = 150, NAME = 168, STATE = 190, PAD = 12, GROUND = 170, SHOWN = 60, LOCK_IN = 24, MARK_DOWN = 10, STAR = 18, STAR_IN = 20 };
+	enum { TALL = 206, PICTURE = 150, NAME = 168, STATE = 190, PAD = 12, GROUND = 170, SHOWN = 60, LOCK_IN = 24, LOCK_DOWN = 20, MARK_DOWN = 10,
+		TINT = 90, RING_OUT = 4 };
 	const Bool isMine = isOwned( id ), isWorn = wornIn( slot.slot ) == id, isShown = s_shown == id;
 	const Real right = left + wide, foot = top + TALL;
 	const IRegion2D at = board.at( left, top, right, foot );
+	const Color frame = frameOf( id );
 	homeFill( at, isShown ? UIStyle::withAlpha( UIStyle::EDGE, SHOWN ) : GameMakeColor( 0, 0, 0, GROUND ) );
+	if (id)
+		homeFade( board.at( left, top + PICTURE, right, foot ), TINT, 0, FALSE, frame );
 	drawSkin( board, slot, id, left, top, right, top + PICTURE, isMine );
-	if (TankSkin_isRare( id ))
-		drawStar( board, left + STAR_IN, top + STAR_IN, STAR );
 	if (isWorn)
 		board.tick( right - MARK_DOWN, top + MARK_DOWN );
 	else if (!isMine)
 	{
-		const ICoord2D lock = board.at( right - LOCK_IN, top + STAR_IN, 0, 0 ).lo;
+		const ICoord2D lock = board.at( right - LOCK_IN, top + LOCK_DOWN, 0, 0 ).lo;
 		homeLock( lock.x, lock.y );
 	}
 	const Real room = wide - 2 * PAD;
@@ -412,10 +418,10 @@ static void drawCard( const OnlineBoard &board, const WornSlot &slot, Int id, Re
 	const UnicodeString state = isWorn ? TheGameText->fetch( "GUI:UnitEquipped" ) : isMine ? UIStyle::capitals( TheGameText->fetch( "GUI:OnlineSkinsOwned" ) )
 		: earnedWords( id );
 	board.words( left + PAD, top + STATE, state, TEXT_STATE, isWorn ? UIStyle::ACTIVE : UIStyle::MUTED, FALSE, HOME_LEFT, room );
-	const Color edge = edgeOf( board, at, isShown );
-	homeEdge( at, edge );
-	if (isShown)
-		homeEdge( board.at( left + 1, top + 1, right - 1, foot - 1 ), edge );
+	homeEdge( at, frame );
+	homeEdge( board.at( left + 1, top + 1, right - 1, foot - 1 ), frame );
+	if (isShown || homeHovered( board.pane, at ))
+		homeEdge( board.at( left - RING_OUT, top - RING_OUT, right + RING_OUT, foot + RING_OUT ), isShown ? UIStyle::EDGE_LIT : UIStyle::FRAME );
 	homeCell( board.pane, at, pressCard, id );
 }
 
@@ -450,17 +456,13 @@ static const char *failureLabel( const SkinsAnswer &answer )
 /// under the unit: the card on the stage by name, and what becomes of it
 static void drawShown( const OnlineBoard &board )
 {
-	enum { NAME = 832, STATE = 878, KEY_TOP = 860, KEY_TALL = 44, KEY_WIDE = 320, STAR = 30, STAR_ROOM = 42, FAILURE = 786, MARK = 20, MARK_ROOM = 30, ROOM = 680 };
+	enum { NAME = 832, STATE = 878, KEY_TOP = 860, KEY_TALL = 44, KEY_WIDE = 320, RARITY = 794, FAILURE = 764, MARK = 20, MARK_ROOM = 30, ROOM = 680 };
 	const SkinsAnswer answer = skinsAnswer();
 	if (const char *failure = failureLabel( answer ))
 		board.words( WORDS_LEFT, FAILURE, TheGameText->fetch( failure ), TEXT_CARD, HOME_RED, FALSE, HOME_LEFT, ROOM );
-	Real x = WORDS_LEFT;
-	if (TankSkin_isRare( s_shown ))
-	{
-		drawStar( board, x + STAR / 2, NAME, STAR );
-		x += STAR_ROOM;
-	}
-	board.words( x, NAME, skinName( s_shown ), TEXT_NAME, UIStyle::INK, TRUE, HOME_LEFT, ROOM );
+	if (s_shown)
+		board.words( WORDS_LEFT, RARITY, TheGameText->fetch( TankSkin_rarityLabel( TankSkin_rarity( s_shown ) ) ), TEXT_SLOT, frameOf( s_shown ), TRUE );
+	board.words( WORDS_LEFT, NAME, skinName( s_shown ), TEXT_NAME, UIStyle::INK, TRUE, HOME_LEFT, ROOM );
 	const IRegion2D key = board.at( WORDS_LEFT, KEY_TOP, WORDS_LEFT + KEY_WIDE, KEY_TOP + KEY_TALL );
 	if (isOwned( s_shown ))
 	{

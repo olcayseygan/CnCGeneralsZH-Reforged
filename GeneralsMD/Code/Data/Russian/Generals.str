@@ -26537,8 +26537,32 @@ SKIN:EffectFrost
 "Мороз"
 END
 
-SKIN:EarnedAccount
-"БЕСПЛАТНЫЙ АККАУНТ"
+SKIN:EarnedDrop
+"НАГРАДА ЗА МАТЧ"
+END
+
+SKIN:RarityCommon
+"ОБЫЧНЫЙ"
+END
+
+SKIN:RarityUncommon
+"НЕОБЫЧНЫЙ"
+END
+
+SKIN:RarityRare
+"РЕДКИЙ"
+END
+
+SKIN:RarityMythical
+"МИФИЧЕСКИЙ"
+END
+
+SKIN:RarityLegendary
+"ЛЕГЕНДАРНЫЙ"
+END
+
+SKIN:RarityImmortal
+"БЕССМЕРТНЫЙ"
 END
 
 GUI:UnitCustomize
@@ -26855,10 +26879,6 @@ END
 
 GUI:OnlinePassProfileXp
 "XP профиля"
-END
-
-GUI:OnlinePassRare
-"Редкий"
 END
 
 GUI:OnlineXpEarned

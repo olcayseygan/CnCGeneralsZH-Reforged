@@ -25710,8 +25710,32 @@ SKIN:EffectFrost
 "Ayaz"
 END
 
-SKIN:EarnedAccount
-"ÜCRETSİZ HESAP"
+SKIN:EarnedDrop
+"MAÇ ÖDÜLÜ"
+END
+
+SKIN:RarityCommon
+"SIRADAN"
+END
+
+SKIN:RarityUncommon
+"SIRA DIŞI"
+END
+
+SKIN:RarityRare
+"NADİR"
+END
+
+SKIN:RarityMythical
+"MİTSEL"
+END
+
+SKIN:RarityLegendary
+"EFSANEVİ"
+END
+
+SKIN:RarityImmortal
+"ÖLÜMSÜZ"
 END
 
 GUI:UnitCustomize
@@ -26028,10 +26052,6 @@ END
 
 GUI:OnlinePassProfileXp
 "profil XP"
-END
-
-GUI:OnlinePassRare
-"Nadir"
 END
 
 GUI:OnlineXpEarned

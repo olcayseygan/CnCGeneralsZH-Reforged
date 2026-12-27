@@ -236,6 +236,8 @@ GLA's Light Feet takes 15% off vehicles and infantry on top of the faster legs. 
 
 ## Reported on Discord and GitHub
 
+Scrap makes a Quad Cannon stronger against ground targets, at every rank. The guns it picks up hit for less than the one it is built with, and could not fire any faster to make up for it, so a crate cost it a fifth of its damage. Now the first crate adds a fifth and the second takes it to two fifths. Its fire against aircraft is as it was.
+
 Soldiers no longer stop at the end of a bridge and turn on the spot. Where the bridge begins over its own bank, the route led them onto the first stretch and had no next step for them there. Forty Rangers sent back over the long bridge of Golden Oasis all arrive now, where not one of them did.
 
 A jet that emptied its missiles close to its own runway flies straight home. It used to turn round where the approach begins, come out beside the line instead of on it, and circle there twice before it landed. Now it goes a little further out before it turns. Raptors, Auroras, MiGs and Stealth Fighters circled on half of such returns and circle on none.

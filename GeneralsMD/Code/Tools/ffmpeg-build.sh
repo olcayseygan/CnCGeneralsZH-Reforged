@@ -10,8 +10,9 @@
 #   .bik movies  -> bink demuxer, the bink video decoder and both binkaudio decoders
 #   .mp3 music   -> mp3 demuxer and decoder, mpegaudio parser
 #   .wav speech  -> wav demuxer, the PCM decoders and the two ADPCM flavours its files use
+#   .ivf films   -> ivf demuxer, the vp9 decoder (the fork's own films, Data/Movies)
 # avfilter, avdevice, the programs, the network layer and every other codec are off. A stock
-# general-purpose build of the same version is 123MB of DLLs; this is 3.3MB.
+# general-purpose build of the same version is 123MB of DLLs; this is under 5MB.
 #
 # The version matters: the library majors decide the DLL names (avcodec-62 and friends), which
 # CMakeLists.txt and launcher/build-payload.js both name.
@@ -72,8 +73,8 @@ trap restore_link EXIT
   --disable-debug \
   --enable-swscale \
   --enable-swresample \
-  --enable-demuxer=bink,mp3,wav \
-  --enable-decoder=bink,binkaudio_dct,binkaudio_rdft,mp3,mp3float,pcm_s16le,pcm_s16be,pcm_u8,pcm_s24le,pcm_s32le,pcm_f32le,adpcm_ima_wav,adpcm_ms \
+  --enable-demuxer=bink,mp3,wav,ivf \
+  --enable-decoder=vp9,bink,binkaudio_dct,binkaudio_rdft,mp3,mp3float,pcm_s16le,pcm_s16be,pcm_u8,pcm_s24le,pcm_s32le,pcm_f32le,adpcm_ima_wav,adpcm_ms \
   --enable-parser=mpegaudio \
   --enable-protocol=file \
   $ARCH_FLAGS
@@ -83,7 +84,7 @@ trap restore_link EXIT
 # knows it by ("bink"), and produced libraries that could not open a single movie.
 for component in BINK_DECODER BINKAUDIO_DCT_DECODER BINKAUDIO_RDFT_DECODER MP3_DECODER \
                  ADPCM_IMA_WAV_DECODER PCM_S16LE_DECODER BINK_DEMUXER MP3_DEMUXER WAV_DEMUXER \
-                 MPEGAUDIO_PARSER FILE_PROTOCOL; do
+                 MPEGAUDIO_PARSER FILE_PROTOCOL IVF_DEMUXER VP9_DECODER; do
   if ! grep -q "^#define CONFIG_${component} 1$" config_components.h; then
     echo "configure did not enable ${component}" >&2
     exit 1

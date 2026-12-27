@@ -33,6 +33,7 @@
 # What the movies need, and therefore all that is built:
 #   .bik movies -> the bink demuxer, the bink video decoder and both binkaudio decoders, the file
 #                  protocol, and swscale and swresample for bink_ffmpeg.cpp's conversions.
+#   .ivf films  -> the ivf demuxer and the vp9 decoder, for the fork's own films in Data/Movies.
 # Unlike Windows' build (Tools/ffmpeg-build.sh) there is no mp3 or wav: off Windows the game's own
 # audio is decoded by miniaudio (C4), so FFmpeg serves only the movies.
 #
@@ -98,8 +99,8 @@ if ! ./configure \
     --disable-asm \
     --enable-swscale \
     --enable-swresample \
-    --enable-demuxer=bink \
-    --enable-decoder=bink,binkaudio_dct,binkaudio_rdft \
+    --enable-demuxer=bink,ivf \
+    --enable-decoder=bink,binkaudio_dct,binkaudio_rdft,vp9 \
     --enable-protocol=file > configure.log 2>&1; then
   tail -20 configure.log >&2
   exit 1
@@ -107,7 +108,8 @@ fi
 
 # configure takes an unknown component name without a word (ffmpeg-build.sh's "binkvideo" lesson),
 # so every one asked for is checked, and the licence with them.
-for component in BINK_DECODER BINKAUDIO_DCT_DECODER BINKAUDIO_RDFT_DECODER BINK_DEMUXER FILE_PROTOCOL; do
+for component in BINK_DECODER BINKAUDIO_DCT_DECODER BINKAUDIO_RDFT_DECODER BINK_DEMUXER FILE_PROTOCOL \
+                 IVF_DEMUXER VP9_DECODER; do
   if ! grep -q "^#define CONFIG_${component} 1$" config_components.h; then
     echo "ffmpeg-build-posix: configure did not enable ${component}" >&2
     exit 1

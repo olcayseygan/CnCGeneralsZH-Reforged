@@ -24,6 +24,7 @@
 
 #include "Common/EarlyCommandLine.h"
 #include "Common/Energy.h"
+#include "Common/MatchHistory.h"
 #include "Common/Money.h"
 #include "Common/NameKeyGenerator.h"
 #include "Common/Player.h"
@@ -675,6 +676,7 @@ void AodDirector::drawWave( Int wave, std::vector<Int> &kinds, Int &buffs, Int &
 void AodDirector::startWave( UnsignedInt now )
 {
 	++m_wave;
+	TheMatchHistory.noteStage( m_wave );
 	if( m_nextWave != m_wave )
 		drawWave( m_wave, m_next, m_nextBuffs, m_nextBossBuffs );
 	m_pending = m_next;

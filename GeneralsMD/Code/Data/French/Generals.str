@@ -17945,10 +17945,6 @@ GUI:SummaryWinner
 "Vainqueur"
 END
 
-GUI:BuildOrderEvery
-"Afficher chaque construction"
-END
-
 GUI:BuildOrderFirsts
 "Afficher le premier de chaque"
 END
@@ -23279,10 +23275,6 @@ END
 
 GUI:BuildOrderFolded
 "Aucune construction ici, replié"
-END
-
-GUI:BuildOrderAxis
-"L'axe s'arrête à la dernière construction, %ls · la partie a duré %ls"
 END
 
 GUI:LaneEndTopUnit

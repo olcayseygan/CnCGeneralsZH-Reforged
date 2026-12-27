@@ -32,6 +32,7 @@
 #include "Common/ScoreKeeper.h"
 #include "Common/SpecialPower.h"
 #include "Common/ThingTemplate.h"
+#include "Common/Upgrade.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
 
@@ -55,6 +56,7 @@ void MatchHistory::reset( void )
 		m_builds[ player ].clear();
 	}
 	m_events.clear();
+	m_stages.clear();
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -168,8 +170,25 @@ void MatchHistory::addEvent( UnsignedInt frame, Int player, MatchEventType type,
 }
 
 //-------------------------------------------------------------------------------------------------
-/** Every structure goes in; a unit only the first time its player builds one of its kind, which is
-	* the part of a build order worth reading.  Fifty more Red Guards say nothing the first did not. */
+void MatchHistory::addBuild( Int player, const ThingTemplate *thing, NameKeyType upgrade )
+{
+	std::vector< MatchBuild > &builds = m_builds[ player ];
+	if( builds.size() >= MAX_BUILDS )
+	{
+		// a late superweapon still belongs in a build order fifty more Red Guards have filled
+		for( size_t built = 0; built < builds.size(); built++ )
+		{
+			if( builds[ built ].thing == thing && builds[ built ].upgrade == upgrade )
+				return;
+		}
+	}
+	MatchBuild build;
+	build.frame = TheGameLogic->getFrame();
+	build.upgrade = upgrade;
+	build.thing = thing;
+	builds.push_back( build );
+}
+
 //-------------------------------------------------------------------------------------------------
 void MatchHistory::noteBuilt( const Player *player, const Object *thing )
 {
@@ -179,25 +198,25 @@ void MatchHistory::noteBuilt( const Player *player, const Object *thing )
 	const ThingTemplate *tmpl = thing->getTemplate();
 	if( tmpl->isKindOf( KINDOF_DRONE ) || tmpl->isKindOf( KINDOF_PROJECTILE ) || tmpl->isKindOf( KINDOF_MINE ) )
 		return;
-	const UnsignedInt frame = TheGameLogic->getFrame();
 	if( IsSuperweaponInMatch( tmpl ) )
-		addEvent( frame, index, MATCH_EVENT_SUPERWEAPON_BUILT, tmpl, NULL, 0 );
+		addEvent( TheGameLogic->getFrame(), index, MATCH_EVENT_SUPERWEAPON_BUILT, tmpl, NULL, 0 );
+	addBuild( index, tmpl, NAMEKEY_INVALID );
+}
 
-	std::vector< MatchBuild > &builds = m_builds[ index ];
-	if( builds.size() >= MAX_BUILDS )
-		return;
-	if( !tmpl->isKindOf( KINDOF_STRUCTURE ) )
-	{
-		for( size_t built = 0; built < builds.size(); built++ )
-		{
-			if( builds[ built ].thing == tmpl )
-				return;
-		}
-	}
-	MatchBuild build;
-	build.frame = frame;
-	build.thing = tmpl;
-	builds.push_back( build );
+//-------------------------------------------------------------------------------------------------
+void MatchHistory::noteUpgraded( const Player *player, const UpgradeTemplate *upgrade )
+{
+	if( isPlayed( player ) )
+		addBuild( player->getPlayerIndex(), NULL, upgrade->getUpgradeNameKey() );
+}
+
+//-------------------------------------------------------------------------------------------------
+void MatchHistory::noteStage( Int number )
+{
+	MatchStage stage;
+	stage.frame = TheGameLogic->getFrame();
+	stage.number = number;
+	m_stages.push_back( stage );
 }
 
 //-------------------------------------------------------------------------------------------------

@@ -19557,10 +19557,6 @@ GUI:SummaryWinner
 "برنده"
 END
 
-GUI:BuildOrderEvery
-"همه ساخت‌ها"
-END
-
 GUI:BuildOrderFirsts
 "اولین هر کدام"
 END
@@ -23723,10 +23719,6 @@ END
 
 GUI:BuildOrderFolded
 "اینجا ساختی نیست، تا شده"
-END
-
-GUI:BuildOrderAxis
-"محور در آخرین ساخت، %ls ، تمام می‌شود · مسابقه %ls طول کشید"
 END
 
 GUI:LaneEndTopUnit

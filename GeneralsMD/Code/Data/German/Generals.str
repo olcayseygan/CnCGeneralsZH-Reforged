@@ -17533,10 +17533,6 @@ GUI:AIPersonaTurtle
 "Igel"
 END
 
-GUI:BuildOrderEvery
-"Jeden Bau zeigen"
-END
-
 GUI:BuildOrderFirsts
 "Nur den ersten jeder Art"
 END
@@ -21767,10 +21763,6 @@ END
 
 GUI:BuildOrderFolded
 "Hier nichts gebaut, eingeklappt"
-END
-
-GUI:BuildOrderAxis
-"Achse endet beim letzten Bau, %ls · die Partie dauerte %ls"
 END
 
 GUI:LaneEndTopUnit

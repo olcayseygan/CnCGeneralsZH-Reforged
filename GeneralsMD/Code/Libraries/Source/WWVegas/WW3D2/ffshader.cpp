@@ -296,6 +296,10 @@ static bool generate_combiners(const CombinerDescription & description,
 	if (description.TeamGlow) {
 		body += "    float4 team_texel = float4(0.0, 0.0, 0.0, 0.0);\n";
 	}
+	const bool self_lit = target == COMBINER_SHADER_TARGET_D3D11 && description.SelfLit;
+	if (self_lit) {
+		body += "    float3 lamp_texel = float3(0.0, 0.0, 0.0);\n";
+	}
 	if (description.LeafLighting) body += "    float4 leaf_texel = 0.0;\n";
 	for (unsigned stage = 0; stage < description.StageCount; ++stage) {
 		const CombinerStage & source = description.Stages[stage];
@@ -344,6 +348,9 @@ static bool generate_combiners(const CombinerDescription & description,
 		// environment map, not the house colour's pattern.
 		if (stage == 0 && description.TeamGlow) {
 			body += "    team_texel = texel;\n";
+		}
+		if (stage == 0 && self_lit && source.TextureBound) {
+			body += "    lamp_texel = texel.rgb;\n";
 		}
 		if (stage == 0 && description.LeafLighting) body += "    leaf_texel = texel;\n";
 
@@ -596,6 +603,11 @@ static bool generate_combiners(const CombinerDescription & description,
 			"    current.rgb *= min(1.0, " TEAM_GLOW_CEILING
 			" / max(max(current.r, current.g), max(current.b, 1.0 / 64.0)));\n";
 	}
+	// Under no ceiling: a window is a few pixels wide, so its halo needs the light a ceiling takes off.
+	if (self_lit) {
+		hlsl += "    current.rgb += lamp_texel * AlphaReference.z * smoothstep(" SELF_LIT_LOW ", " SELF_LIT_HIGH ","
+			" dot(lamp_texel, float3(0.299, 0.587, 0.114)));\n";
+	}
 
 	if (target == COMBINER_SHADER_TARGET_D3D11
 		&& !CombinerShader_Append_Pixel_Pipeline(description.PixelPipeline, hlsl)) {
@@ -714,6 +726,9 @@ std::string CombinerShader_Key(const CombinerDescription & description)
 	}
 	if (description.TeamGlow) {
 		key += ":H";
+	}
+	if (description.SelfLit) {
+		key += ":L";
 	}
 	if (description.LeafLighting) key += ":LF";
 	if (description.UnitContrast) {

@@ -156,6 +156,11 @@ struct CombinerDescription
 	// caller that fills the rest field by field.
 	bool TeamGlow = false;
 
+	// D3D11 only: stage 0 is a night sheet or a lamp's (selflit.h) and it is night.  After the shade the
+	// texel is added again by AlphaReference.z and by how far its luminance is between SELF_LIT_LOW and
+	// SELF_LIT_HIGH.
+	bool SelfLit = false;
+
 	// The tree vertex program supplies light transmission in Specular.a.
 	bool LeafLighting = false;
 
@@ -191,6 +196,12 @@ struct CombinerDescription
 // The brightest channel a glowing pixel may reach, the rest scaled with it: at most half a unit
 // past the bloom's threshold, where the tone curve still keeps a saturated hue apart from white.
 #define TEAM_GLOW_CEILING "1.5"
+
+// A night sheet's texel luminance where its own light starts and where it is whole.  Nine in ten of the
+// 1427 night sheets have a median under 0.01, the wall being the second pass's; the dimmest painted
+// windows, a row of town houses', stand at 0.46 (2026-12-27).
+#define SELF_LIT_LOW "0.25"
+#define SELF_LIT_HIGH "0.5"
 
 enum
 {

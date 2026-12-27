@@ -670,13 +670,15 @@ static struct IDirect3DSurface9 * SceneStandInSurface = NULL;
 static struct IDirect3DBaseTexture9 * ShroudTexture = NULL;
 
 // The copy of the texture, or the soft shroud for the shroud's texture.
-static ID3D11ShaderResourceView * mirror_or_soft_shroud(struct IDirect3DBaseTexture9 * texture)
+static ID3D11ShaderResourceView * mirror_or_soft_shroud(struct IDirect3DBaseTexture9 * texture,
+	unsigned * self_lit = NULL)
 {
 	if (texture == NULL) {
 		return NULL;
 	}
 	ID3D11ShaderResourceView * const soft = (texture == ShroudTexture) ? Post.Soft_Shroud() : NULL;
-	return (soft != NULL) ? soft : DX11Texture_Mirror(Device.Get_Device(), Device.Get_Context(), texture);
+	return (soft != NULL) ? soft
+		: DX11Texture_Mirror(Device.Get_Device(), Device.Get_Context(), texture, self_lit);
 }
 
 void Direct3D11_Mirror_Texture(unsigned stage, struct IDirect3DBaseTexture9 * texture)
@@ -684,11 +686,15 @@ void Direct3D11_Mirror_Texture(unsigned stage, struct IDirect3DBaseTexture9 * te
 	if (!Active) {
 		return;
 	}
-	ID3D11ShaderResourceView * view = mirror_or_soft_shroud(texture);
+	unsigned self_lit = 0;
+	ID3D11ShaderResourceView * view = mirror_or_soft_shroud(texture, &self_lit);
 	if (texture != NULL && texture == SceneStandInTexture) {
 		Backend.Set_Scene_Stand_In(view);
 	}
 	Backend.Set_Texture(stage, view);
+	if (stage == 0) {
+		Backend.Set_Self_Lit(self_lit);
+	}
 	Backend.Set_Texture_Missing(stage, texture != NULL && view == NULL);
 }
 
@@ -1038,6 +1044,20 @@ void Direct3D11_Set_Team_Glow(bool glow)
 {
 	if (Active) {
 		Backend.Set_Team_Glow(glow);
+	}
+}
+
+void Direct3D11_Mark_Texture_Self_Lit(struct IDirect3DBaseTexture9 * texture, unsigned kind)
+{
+	if (Active) {
+		DX11Texture_Mark_Self_Lit(texture, kind);
+	}
+}
+
+void Direct3D11_Set_Self_Lit_Gain(float gain)
+{
+	if (Active) {
+		Backend.Set_Self_Lit_Gain(gain);
 	}
 }
 

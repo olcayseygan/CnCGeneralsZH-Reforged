@@ -408,6 +408,12 @@ public:
 	// around such a mesh's draws.  A draw it does not suit takes none (Team_Glow).
 	void Set_Team_Glow(bool glow);
 
+	// What kind of lights stage 0's texture holds (selflit.h), and how much light they give of their own:
+	// lit windows on a night sheet are bright paint until the gain is over nought (ffshader.h, SelfLit).
+	// The kind goes with every bind of stage 0, so no draw inherits another's.
+	void Set_Self_Lit(unsigned kind);
+	void Set_Self_Lit_Gain(float gain);
+
 	// The Hemispheric Ambient option: lit draws take the scene ambient from the sky above and the ground
 	// below (ffvertex.h, HemiAmbient).  Off under Classic, whose picture is -d3d9's.
 	void Set_Hemi_Ambient(bool hemi);
@@ -1030,6 +1036,12 @@ private:
 	// Set_Team_Glow, and whether the current draw takes it.
 	bool TeamGlow;
 	bool Team_Glow() const;
+	// An opaque fixed-function draw into the scene, what either glow of a mesh's own paint takes.
+	bool Takes_Paint_Glow() const;
+	// Set_Self_Lit, Set_Self_Lit_Gain, and whether the current draw takes it.
+	unsigned SelfLitKindBound;
+	float SelfLitGain;
+	bool Self_Lit() const;
 	bool Unit_Contrast() const;
 	// Set_Hemi_Ambient.
 	bool HemiAmbient;

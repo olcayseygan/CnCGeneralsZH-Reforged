@@ -59,6 +59,10 @@ static const GUID DX11_TEXTURE_UPDATE =
 // {2E2E9C26-1B2A-4C7E-9E2F-1D0B7E9A5C01}
 static const GUID DX11_TEXTURE_LOD =
 	{ 0x2e2e9c26, 0x1b2a, 0x4c7e, { 0x9e, 0x2f, 0x1d, 0x0b, 0x7e, 0x9a, 0x5c, 0x01 } };
+// The kind DX11Texture_Mark_Self_Lit was given.
+// {2E2E9C28-1B2A-4C7E-9E2F-1D0B7E9A5C01}
+static const GUID DX11_TEXTURE_SELF_LIT =
+	{ 0x2e2e9c28, 0x1b2a, 0x4c7e, { 0x9e, 0x2f, 0x1d, 0x0b, 0x7e, 0x9a, 0x5c, 0x01 } };
 
 // The source rows of the last sixteen bit update, so the next one into the same rectangle of the
 // same texture expands and sends only the rows that differ.  The shroud copies its whole visible
@@ -618,6 +622,7 @@ struct MirrorAnswer
 {
 	ID3D11ShaderResourceView * View;
 	DWORD Lod;		///< GetLOD when the answer was taken, before apply_lod clamps it
+	unsigned SelfLit;		///< DX11Texture_Mark_Self_Lit's kind, 0 for a texture it was never called for
 	bool Stale;
 };
 typedef std::unordered_map<IDirect3DBaseTexture9 *, MirrorAnswer> MirrorAnswerMap;
@@ -715,8 +720,21 @@ private:
 	IDirect3DBaseTexture9 * Texture;
 };
 
+static unsigned self_lit_kind(IDirect3DBaseTexture9 * texture)
+{
+	unsigned kind = 0;
+	DWORD size = sizeof(kind);
+	return SUCCEEDED(texture->GetPrivateData(DX11_TEXTURE_SELF_LIT, &kind, &size)) ? kind : 0;
+}
+
+void DX11Texture_Mark_Self_Lit(IDirect3DBaseTexture9 * texture, unsigned kind)
+{
+	texture->SetPrivateData(DX11_TEXTURE_SELF_LIT, &kind, sizeof(kind), 0);
+	Forget_Answer(texture, false);
+}
+
 ID3D11ShaderResourceView * DX11Texture_Mirror(ID3D11Device * device, ID3D11DeviceContext * context,
-	IDirect3DBaseTexture9 * texture)
+	IDirect3DBaseTexture9 * texture, unsigned * self_lit)
 {
 	// relaxed: every bind comes through here, and no watch exists before the first one has set it
 	BindingThread.store(std::this_thread::get_id(), std::memory_order_relaxed);
@@ -729,10 +747,17 @@ ID3D11ShaderResourceView * DX11Texture_Mirror(ID3D11Device * device, ID3D11Devic
 		if (answer->second.View != NULL) {
 			++Reused;
 		}
+		if (self_lit != NULL) {
+			*self_lit = answer->second.SelfLit;
+		}
 		return answer->second.View;
 	}
 
 	ID3D11ShaderResourceView * const view = mirror(device, context, texture);
+	const unsigned kind = self_lit_kind(texture);
+	if (self_lit != NULL) {
+		*self_lit = kind;
+	}
 	if (answer == MirrorAnswers.end()) {
 		// Without the watch nothing would take the answer back when the texture goes.
 		TextureWatch * const watch = new TextureWatch(texture);
@@ -746,6 +771,7 @@ ID3D11ShaderResourceView * DX11Texture_Mirror(ID3D11Device * device, ID3D11Devic
 	MirrorAnswer & held = MirrorAnswers[texture];
 	held.View = view;
 	held.Lod = texture->GetLOD();
+	held.SelfLit = kind;
 	held.Stale = false;
 	return view;
 }

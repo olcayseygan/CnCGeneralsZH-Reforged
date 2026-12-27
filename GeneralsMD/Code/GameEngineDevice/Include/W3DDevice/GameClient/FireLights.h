@@ -301,7 +301,7 @@ inline Light lamp(float cx, float cy, float top, float height)
 
 /// A building whose windows are lit, out of its model's world box: inside it a little above the
 /// ground, so its own walls and roof face away and only the ground round it and what stands there
-/// take the light.  No card: buildings never glow.
+/// take the light.  No card: the windows glow by themselves (selflit.h).
 inline Light building(float cx, float cy, float bottom, float halfX, float halfY, float height)
 {
 	Light light;

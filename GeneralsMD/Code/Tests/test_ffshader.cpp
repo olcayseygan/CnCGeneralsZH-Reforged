@@ -24,6 +24,7 @@
 #include "test_harness.h"
 
 #include "ffshader.h"
+#include "selflit.h"
 
 #include <string.h>
 
@@ -417,6 +418,25 @@ TEST(ffshader_the_key_separates_a_tested_program_from_an_untested_one)
 
 	// The reference is a uniform, so two draws differing only in it are one program.
 	CHECK_STR(CombinerShader_Key(tested).c_str(), CombinerShader_Key(tested).c_str());
+}
+
+// Names out of the shipped archives: a night sheet's windows are lights, a flag's and a sky's stripes are
+// paint.
+TEST(selflit_names_the_night_sheets_and_leaves_flags_skies_and_day_sheets_alone)
+{
+	CHECK_EQ(SelfLit_Kind_Of_Texture("cbchalet3_n.tga"), SELF_LIT_NIGHT_SHEET);
+	CHECK_EQ(SelfLit_Kind_Of_Texture("ABBarracks_DN.dds"), SELF_LIT_NIGHT_SHEET);
+	CHECK_EQ(SelfLit_Kind_Of_Texture("abbarracks_n_r.tga"), SELF_LIT_NIGHT_SHEET);
+	CHECK_EQ(SelfLit_Kind_Of_Texture("cbchalet3_dsng.tga"), SELF_LIT_NIGHT_SHEET);
+	CHECK_EQ(SelfLit_Kind_Of_Texture("PMyelolite_R.tga"), SELF_LIT_LAMP);
+
+	CHECK_EQ(SelfLit_Kind_Of_Texture("cbchalet3.tga"), SELF_LIT_NONE);
+	CHECK_EQ(SelfLit_Kind_Of_Texture("cbchalet3_ds.tga"), SELF_LIT_NONE);
+	CHECK_EQ(SelfLit_Kind_Of_Texture("atflag01_dn.tga"), SELF_LIT_NONE);
+	CHECK_EQ(SelfLit_Kind_Of_Texture("tsmoon_n.tga"), SELF_LIT_NONE);
+	CHECK_EQ(SelfLit_Kind_Of_Texture("cbnsubst_wall01_n.tga"), SELF_LIT_NONE);
+	CHECK_EQ(SelfLit_Kind_Of_Texture("something_green.tga"), SELF_LIT_NONE);
+	CHECK_EQ(SelfLit_Kind_Of_Texture(""), SELF_LIT_NONE);
 }
 
 // Every distinct program -ffprobe found has to come out of the generator, or the fixed-function

@@ -3855,6 +3855,7 @@ Libraries/Source/WWVegas/WW3D2/segline.cpp
 Libraries/Source/WWVegas/WW3D2/segline.h
 Libraries/Source/WWVegas/WW3D2/seglinerenderer.cpp
 Libraries/Source/WWVegas/WW3D2/seglinerenderer.h
+Libraries/Source/WWVegas/WW3D2/selflit.h
 Libraries/Source/WWVegas/WW3D2/shader.cpp
 Libraries/Source/WWVegas/WW3D2/shader.h
 Libraries/Source/WWVegas/WW3D2/shattersystem.cpp

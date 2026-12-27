@@ -54,6 +54,9 @@
 #include "formconv.h"
 #include "textureloader.h"
 #include "missingtexture.h"
+#include "selflit.h"
+#include "proto.h"
+#include "dx11runtime.h"
 #include "ffactory.h"
 #include "dx8caps.h"
 #include "dx8texman.h"
@@ -918,8 +921,25 @@ void TextureClass::Init()
 }
 
 //**********************************************************************************************
+//! Tell the Direct3D 11 frame that this surface's bright texels are lights (selflit.h)
+/*! The stand-in for a missing file is one surface shared by every texture without one, so it is never marked.
+*/
+static void Mark_Self_Lit(IDirect3DBaseTexture9* d3d_texture, const char* name)
+{
+	const SelfLitKind kind = SelfLit_Kind_Of_Texture(name + WW3D_Mod_Prefix_Length(name));
+	if (kind == SELF_LIT_NONE) {
+		return;
+	}
+	IDirect3DTexture9* missing = MissingTexture::_Get_Missing_Texture();
+	if (missing != d3d_texture) {
+		Direct3D11_Mark_Texture_Self_Lit(d3d_texture, kind);
+	}
+	if (missing != NULL) missing->Release();
+}
+
+//**********************************************************************************************
 //! Apply new surface to texture
-/*! 
+/*!
 */
 void TextureClass::Apply_New_Surface
 (
@@ -955,6 +975,7 @@ void TextureClass::Apply_New_Surface
 		Height=d3d_desc.Height;
 	}
 
+	if (initialized) Mark_Self_Lit(d3d_texture, Get_Texture_Name());
 }
 
 

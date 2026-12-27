@@ -345,6 +345,11 @@ void Direct3D11_Set_Emissive(bool emissive);
 // (DX11BackendClass::Set_Team_Glow, the Team Glow option).  The mesh renderer sets it around the mesh.
 void Direct3D11_Set_Team_Glow(bool glow);
 
+// The texture's bright texels are lights (selflit.h's kinds), and how much light they give of their own:
+// nought by day and with the Glow option off (DX11BackendClass::Set_Self_Lit_Gain).
+void Direct3D11_Mark_Texture_Self_Lit(struct IDirect3DBaseTexture9 * texture, unsigned kind);
+void Direct3D11_Set_Self_Lit_Gain(float gain);
+
 // The Hemispheric Ambient option (DX11BackendClass::Set_Hemi_Ambient): lit models take the scene
 // ambient from the sky above and the ground below.  The scene hands it over every frame.  -d3d9,
 // -headless and the SDL3 port keep the flat ambient.

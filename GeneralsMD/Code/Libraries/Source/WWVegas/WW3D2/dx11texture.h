@@ -43,9 +43,14 @@ struct ID3D11RenderTargetView;
 
 // The view for this texture, built on the first call and returned from the texture itself after
 // that.  Null when the texture cannot be mirrored, which is remembered so the next bind is free.
-// The view is owned by the D3D9 texture; the caller borrows it.
+// The view is owned by the D3D9 texture; the caller borrows it.  self_lit takes the texture's
+// SelfLitKind (selflit.h), as DX11Texture_Mark_Self_Lit left it.
 ID3D11ShaderResourceView * DX11Texture_Mirror(ID3D11Device * device, ID3D11DeviceContext * context,
-	IDirect3DBaseTexture9 * texture);
+	IDirect3DBaseTexture9 * texture, unsigned * self_lit = nullptr);
+
+// The texture's bright texels are lights; kind is a SelfLitKind.  Kept on the D3D9 texture, so it goes
+// with it, and said before the texture is first bound.
+void DX11Texture_Mark_Self_Lit(IDirect3DBaseTexture9 * texture, unsigned kind);
 
 // Carry one of the engine's surface copies into the copy of the destination texture.  A
 // default-pool texture - the shroud is one - cannot be read back through D3D9, so its copy is made

@@ -1821,7 +1821,7 @@ static void burnInside( RGBColorKeyframe *keys, const RGBColor &core )
 void ParticleSystem::wearSkin( Int skin )
 {
 	m_skin = skin;
-	if( m_shaderType == ADDITIVE )
+	if( m_shaderType == ADDITIVE || TankSkin_replacementParticles( skin, m_template->getName() ) != NULL )		// smoke only by its name
 	{
 		for( Int key = 0; key < MAX_KEYFRAMES; ++key )
 			m_colorKey[ key ].color = TankSkin_tinted( skin, m_colorKey[ key ].color );

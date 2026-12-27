@@ -18,8 +18,8 @@ TEXTURE = "ReforgedEngineEffects"
 TEXTURE_PATH = os.path.join(HERE, "..", "Data", "Art", "Textures", TEXTURE + ".dds")
 INI_PATH = os.path.join(HERE, "..", "Data", "INI", "MappedImages", "HandCreated", TEXTURE + ".ini")
 
-SHEET_WIDTH, SHEET_HEIGHT = 1024, 1024
-COLUMNS, ROWS = 3, 3
+SHEET_WIDTH, SHEET_HEIGHT = 2048, 1024
+COLUMNS, ROWS = 6, 3
 PICTURE_WIDTH, PICTURE_HEIGHT = 336, 288        # a card's 174 by 150, large enough for a 4K screen
 PITCH_X, PITCH_Y = SHEET_WIDTH // COLUMNS, SHEET_HEIGHT // ROWS
 DEEPEN = 1.6                                    # a gamma: the sky goes down and the flame keeps its colour on it

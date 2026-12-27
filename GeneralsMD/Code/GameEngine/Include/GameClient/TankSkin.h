@@ -24,8 +24,8 @@ class Object;
 typedef UnsignedInt64 SkinLoadout;
 enum { TANK_SKIN_MAX_ID = 63 };
 
-/// what a skin changes on its unit, the INI's Slot; a unit wears one skin in each
-enum TankSkinSlot { TANK_SKIN_LOOK, TANK_SKIN_ENGINE, TANK_SKIN_ABILITY, TANK_SKIN_SLOTS };
+/// what a skin changes on its unit, the INI's Slot; a unit wears one skin in each.  Steam and Fire are buildings'
+enum TankSkinSlot { TANK_SKIN_LOOK, TANK_SKIN_ENGINE, TANK_SKIN_ABILITY, TANK_SKIN_STEAM, TANK_SKIN_FIRE, TANK_SKIN_SLOTS };
 
 /// the skin id in this loadout that dresses this model in that slot (case ignored), 0 for none
 Int TankSkin_forModel( SkinLoadout loadout, const char *modelName, TankSkinSlot slot = TANK_SKIN_LOOK );
@@ -130,6 +130,8 @@ Int TankSkin_forButton( SkinLoadout loadout, const AsciiString &button );
 Int TankSkin_forWeapon( SkinLoadout loadout, const AsciiString &weapon );
 Int TankSkin_forParticles( SkinLoadout loadout, const AsciiString &particles );
 Int TankSkin_forStream( SkinLoadout loadout, const AsciiString &sheet );
+/// the steam or fire skin that dresses that system on a building drawn as that model, 0 for none; without a model only a skin of every building
+Int TankSkin_forBuilding( SkinLoadout loadout, const AsciiString &particles, const char *modelName = NULL );
 /// the command button of the ability skin `id` dresses, empty for a skin of another slot
 AsciiString TankSkin_abilityButton( Int id );
 /// the first system it colours, as the unit burns it without a skin: what the menus' stage shows of the ability

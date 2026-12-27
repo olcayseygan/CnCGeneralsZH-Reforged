@@ -11586,6 +11586,22 @@ SKIN:EffectFrost
 "Frost"
 END
 
+SKIN:EngineBlackFlame
+"Black Flame"
+END
+
+SKIN:EngineIon
+"Ion"
+END
+
+SKIN:EngineNorthernLights
+"Northern Lights"
+END
+
+SKIN:EffectMagma
+"Magma"
+END
+
 SKIN:EarnedDrop
 "MATCH DROP"
 END

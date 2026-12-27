@@ -30,7 +30,7 @@ namespace
 		AsciiString from, to;
 	};
 
-	const char *const SLOT_NAMES[] = { "Look", "Engine", "Ability", NULL };		// TankSkinSlot
+	const char *const SLOT_NAMES[] = { "Look", "Engine", "Ability", "Steam", "Fire", NULL };		// TankSkinSlot
 	const RGBColor NO_TINT = { 0.0f, 0.0f, 0.0f };
 
 	const char *const RARITY_NAMES[] = { "Common", "Uncommon", "Rare", "Mythical", "Legendary", "Immortal", NULL };		// TankSkinRarity
@@ -47,7 +47,7 @@ namespace
 		AsciiString earned;								///< how an account comes to own it, the line under a locked card
 		Int passLevel;										///< the battle pass level that gives it in place of that, 0 for none
 		TankSkinRarity rarity;
-		std::vector<AsciiString> models;		///< the models it dresses, damaged states included
+		std::vector<AsciiString> models;		///< the models it dresses, damaged states included; a fire's may be empty, for every building
 		std::vector<SheetSwap> sheets;
 		std::vector<TankSkinGlow> glows;		///< what it lights at night
 		std::vector<ParticleSwap> particles;
@@ -191,6 +191,8 @@ namespace
 	}
 
 	SkinLoadout bit( Int id ) { return (SkinLoadout)1 << id; }
+
+	Bool dressesBuildings( const SkinDef &skin ) { return skin.slot == TANK_SKIN_STEAM || skin.slot == TANK_SKIN_FIRE; }
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -209,12 +211,12 @@ void INI::parseSkinDefinition( INI *ini )
 	skin.rarity = TANK_SKIN_COMMON;
 	skin.tint = skin.core = NO_TINT;
 	ini->initFromINI( &skin, theSkinFieldParse );
-	if( skin.unit.isEmpty() || skin.models.empty() || !skin.changesSomething() )
+	if( skin.unit.isEmpty() || ( skin.models.empty() && skin.slot != TANK_SKIN_FIRE ) || !skin.changesSomething() )
 		throw INI_INVALID_DATA;
-	const Bool isAbility = skin.slot == TANK_SKIN_ABILITY;
-	if( isAbility != skin.button.isNotEmpty() || isAbility != skin.hasTint() )
+	const Bool isAbility = skin.slot == TANK_SKIN_ABILITY, isTinted = isAbility || dressesBuildings( skin );
+	if( isAbility != skin.button.isNotEmpty() || isTinted != skin.hasTint() )
 	{
-		DEBUG_LOG(( "Skin %d: an Ability skin has a Button and a Tint, one of another slot neither\n", id ));
+		DEBUG_LOG(( "Skin %d: an Ability skin has a Button and a Tint, a Steam or a Fire a Tint, one of another slot neither\n", id ));
 		throw INI_INVALID_DATA;
 	}
 
@@ -346,14 +348,20 @@ const char *TankSkin_replacementParticles( Int id, const AsciiString &particles 
 	return NULL;
 }
 
-/// the ability skin in the loadout that `dresses` says yes to, 0 for none
+/// the skin in the loadout that `dresses` says yes to, 0 for none
+template <typename Dresses>
+static Int skinWorn( SkinLoadout loadout, Dresses dresses )
+{
+	for( size_t i = 0; loadout != 0 && i < theSkins.size(); ++i )
+		if( ( loadout & bit( theSkins[i].id ) ) && dresses( theSkins[i] ) )
+			return theSkins[i].id;
+	return 0;
+}
+
 template <typename Dresses>
 static Int abilityWorn( SkinLoadout loadout, Dresses dresses )
 {
-	for( size_t i = 0; loadout != 0 && i < theSkins.size(); ++i )
-		if( theSkins[i].slot == TANK_SKIN_ABILITY && ( loadout & bit( theSkins[i].id ) ) && dresses( theSkins[i] ) )
-			return theSkins[i].id;
-	return 0;
+	return skinWorn( loadout, [&]( const SkinDef &skin ) { return skin.slot == TANK_SKIN_ABILITY && dresses( skin ); } );
 }
 
 Int TankSkin_forButton( SkinLoadout loadout, const AsciiString &button )
@@ -374,6 +382,14 @@ Int TankSkin_forParticles( SkinLoadout loadout, const AsciiString &particles )
 Int TankSkin_forStream( SkinLoadout loadout, const AsciiString &sheet )
 {
 	return abilityWorn( loadout, [&]( const SkinDef &skin ) { return TankSkin_replacementSheet( skin.id, sheet.str() ) != NULL; } );
+}
+
+Int TankSkin_forBuilding( SkinLoadout loadout, const AsciiString &particles, const char *modelName )
+{
+	return skinWorn( loadout, [&]( const SkinDef &skin ) {
+		return dressesBuildings( skin ) && ( skin.models.empty() || ( modelName && isListed( skin.models, modelName ) ) )
+			&& TankSkin_replacementParticles( skin.id, particles ) != NULL;
+	} );
 }
 
 AsciiString TankSkin_abilityButton( Int id )

@@ -8,6 +8,12 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Persian
+
+A player asked for Persian on our Discord, and here it is. Options > System > Language offers فارسی, and so does the launcher's language box: 6786 lines, with the campaign's briefings and every unit, upgrade and screen among them. Voices stay as you installed them, and your opponent can read the same match in another language.
+
+Persian words often hold two letters apart with a half space, and those are drawn the way you write them, in chat and player names too. The screens are not mirrored. No native speaker has read the lines yet, so if one sounds wrong, send it to us.
+
 ## A cap on late income for smaller battles
 
 Once the supply piles run low, Hackers, Black Markets and Supply Drop Zones decide how big a match grows. The skirmish, LAN and custom online rooms have a new box for hosts who like it smaller, Late Income Cap, off by default. With it on, those three together pay a player at most $1,500 a minute of game time. That is about two Supply Drop Zones, four Black Markets or ten fresh Hackers, and the figure is the same for every army, whatever it builds or captures.

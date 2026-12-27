@@ -127,9 +127,12 @@ Int TankSkin_forStream( SkinLoadout loadout, const AsciiString &sheet );
 AsciiString TankSkin_abilityButton( Int id );
 /// the first system it colours, as the unit burns it without a skin: what the menus' stage shows of the ability
 AsciiString TankSkin_abilityParticles( Int id );
-/** What burns in `color` as skin `id` has it burn: as bright, in the skin's Tint with a share of its own hue
-	* left, so that an upgrade's other colour still tells.  The colour itself for a skin without a Tint. */
+/** What burns in `color` as skin `id` has it burn: as bright, in the skin's Tint with a little of its own hue
+	* left.  The colour itself for a skin without a Tint. */
 RGBColor TankSkin_tinted( Int id, const RGBColor &color );
+/** The colour an upgraded flame burns inside the Tint of skin `id` (Core), so that the upgrade tells at a
+	* glance, for the particle system or the stream's sheet named; NULL for one that is not of that flame. */
+const RGBColor *TankSkin_core( Int id, const AsciiString &burning );
 /// the loadout of the player that object belongs to, whatever a disguise shows; none for no object
 SkinLoadout TankSkin_ofOwner( const Object *obj );
 

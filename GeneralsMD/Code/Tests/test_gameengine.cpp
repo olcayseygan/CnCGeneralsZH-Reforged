@@ -34900,14 +34900,12 @@ TEST(engine_skins_are_worn_beside_the_look_and_burn_their_own_particles)
 
 /* The ability effects, 36 to 38, are the Dragon Tank's flames and its Fire Wall in another colour, in a slot
 	 of their own.  Each is found by the button, the weapon, the particle system and the stream's sheet it dresses,
-	 has a grey sheet for each brown one its fire burns with, and has the button's picture in its colour. */
+	 has a grey sheet for each brown one its fire burns with, and burns blue inside once Black Napalm is in. */
 TEST(ability_skins_colour_the_flames_they_dress_and_nothing_else)
 {
 	CHECK( bootOnce() );
 	TankSkin_clearTable();
 	CHECK( loadIni( ZH_CODE_DIR "/Data/INI/SkinsReforged.ini" ) );
-	std::ifstream iconsFile( ZH_CODE_DIR "/Data/INI/MappedImages/HandCreated/ReforgedAbilityIcons.ini" );
-	const std::string icons( ( std::istreambuf_iterator<char>( iconsFile ) ), std::istreambuf_iterator<char>() );
 	const RGBColor flame = { 1.0f, 0.6f, 0.2f }, ember = { 1.0f, 0.0f, 0.0f }, black = { 0.0f, 0.0f, 0.0f };
 	const Real WARM_RED_SHARE = 0.75f;		// castsFireLight's, W3DParticleSys.cpp: from there on a flame lights the ground orange
 
@@ -34943,7 +34941,13 @@ TEST(ability_skins_colour_the_flames_they_dress_and_nothing_else)
 		CHECK( max( tinted.green, tinted.blue ) > 0.8f );		// as bright as the flame was
 		CHECK( reddest.red < WARM_RED_SHARE * max( reddest.green, reddest.blue ) );
 		CHECK_NEAR( TankSkin_tinted( id, black ).green, 0.0f, 0.0001f );		// an additive system still fades out
-		CHECK( icons.find( "MappedImage ReforgedAbilityIcon" + std::to_string( id ) + "\n" ) != std::string::npos );
+
+		for( const char *upgraded : { "FireWallSegmentUpgradedSystem", "FlameThrowerTrail01Upgraded", "EXfthrowerStreamUpgraded.tga" } )
+		{
+			const RGBColor *core = TankSkin_core( id, upgraded );
+			CHECK( core != NULL && core->blue > 2.0f * max( core->red, core->green ) );
+		}
+		CHECK( TankSkin_core( id, "FireWallSegmentSystem" ) == NULL );
 	}
 
 	CHECK_NEAR( TankSkin_tinted( 25, flame ).green, flame.green, 0.0001f );		// a look has no Tint
@@ -34952,6 +34956,43 @@ TEST(ability_skins_colour_the_flames_they_dress_and_nothing_else)
 	CHECK( TankSkin_setLocalLoadout( "33 36 37" ) == ( TankSkin_alone( 33 ) | TankSkin_alone( 36 ) ) );		// one a slot
 
 	TankSkin_setLocalLoadout( "" );
+	TankSkin_clearTable();
+}
+
+/* Black Napalm under an ability skin: a particle of the flame is lit in the skin's Core and leaves it for the
+	 Tint while it is still bright, so the blue lies inside.  The plain flame is in the Tint from the start. */
+TEST(an_upgraded_flame_burns_the_skins_core_inside_its_tint)
+{
+	CHECK( bootOnce() );
+	TankSkin_clearTable();
+	CHECK( loadIni( ZH_CODE_DIR "/Data/INI/SkinsReforged.ini" ) );
+	const Int TOXIN = 36, FADES_OUT_AT = 25;
+	GameClient *savedClient = TheGameClient;
+	TheGameClient = getTestGameClient();
+	ParticleSystemManager *savedManager = TheParticleSystemManager;
+	{
+		TestParticleSystemManager manager;
+		TheParticleSystemManager = &manager;
+		for( const char *name : { "FireWallSegmentSystem", "FireWallSegmentUpgradedSystem" } )
+		{
+			ParticleSystemTemplate *flame = manager.newTemplate( AsciiString( name ) );
+			const RGBColor blue = { 0.4f, 0.4f, 1.0f };
+			flame->m_shaderType = ParticleSystemInfo::ADDITIVE;
+			flame->m_colorKey[ 1 ].color = blue;
+			flame->m_colorKey[ 1 ].frame.setRaw( 5 );
+			flame->m_colorKey[ 2 ].frame.setRaw( FADES_OUT_AT );
+			ParticleSystem *worn = manager.createWornParticleSystem( flame, TOXIN );
+			const RGBColorKeyframe *keys = worn->m_colorKey;
+			const Bool isUpgraded = TankSkin_core( TOXIN, name ) != NULL;
+			CHECK_EQ( isUpgraded, keys[ 1 ].color.blue > keys[ 1 ].color.green );
+			CHECK_EQ( isUpgraded, keys[ 2 ].color.green > 0.7f );
+			CHECK_EQ( (Int)keys[ isUpgraded ? 3 : 2 ].frame.raw(), FADES_OUT_AT );
+			CHECK_NEAR( keys[ isUpgraded ? 3 : 2 ].color.green, 0.0f, 0.0001f );
+			worn->deleteInstance();
+		}
+	}
+	TheParticleSystemManager = savedManager;
+	TheGameClient = savedClient;
 	TankSkin_clearTable();
 }
 

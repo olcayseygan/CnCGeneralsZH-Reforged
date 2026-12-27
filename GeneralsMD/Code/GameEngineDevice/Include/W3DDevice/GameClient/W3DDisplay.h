@@ -120,6 +120,8 @@ public:
 	virtual void drawImage( const Image *image, Int startX, Int startY, 
 													Int endX, Int endY, Color color = 0xFFFFFFFF, DrawImageMode mode=DRAW_IMAGE_ALPHA);
 
+	virtual const Image *getImageForFireTint( const Image *image, const RGBColor &tint );
+
 	/// the part of an image a wedge from its centre covers, as a fan of triangles with matching UVs
 	virtual void drawImageWedge( const Image *image, Int startX, Int startY, Int endX, Int endY,
 															 Real fromDegrees, Real sweepDegrees, Color color = 0xFFFFFFFF );
@@ -221,6 +223,15 @@ protected:
 	Bool setup2D( const Image *image, Bool batchable );	///< set the renderer up, unless what is waiting can take this call
 	void finish2D( void );										///< draw what was added, unless a batch may still add to it
 	void flush2D( void );											///< draw whatever is waiting, now
+
+	struct TintedImage
+	{
+		AsciiString name, sheet;								///< of the image it was made from
+		RGBColor tint;
+		Image *image;														///< on a texture of its own
+	};
+	std::vector<TintedImage> m_tintedImages;	///< what getImageForFireTint made, for as long as the display lives
+	void freeTintedImages( void );
 
 	IRegion2D m_clipRegion;									///< the clipping region for images
 	Bool m_isClippedEnabled;	///<used by 2D drawing operations to define clip re

@@ -52,6 +52,8 @@ namespace
 		AsciiString button;								///< the command button of the ability it dresses
 		std::vector<AsciiString> weapons;	///< the weapons whose shots and hits burn in its tint
 		RGBColor tint;										///< NO_TINT for none
+		RGBColor core;										///< what an upgraded flame burns inside the tint
+		std::vector<AsciiString> upgraded;	///< the systems and stream sheets of that flame
 
 		Bool changesSomething() const { return !( sheets.empty() && glows.empty() && particles.empty() && trails.empty() ); }
 		Bool hasTint() const { return tint.red + tint.green + tint.blue > 0.0f; }
@@ -93,6 +95,15 @@ namespace
 		trail.bone = ini->getNextToken();
 		trail.particles = ini->getNextToken();
 		( (std::vector<TankSkinTrail> *)store )->push_back( trail );
+	}
+
+	/// Core = <colour> <system or stream sheet> ...
+	void parseCore( INI *ini, void *instance, void *store, const void *userData )
+	{
+		SkinDef *skin = (SkinDef *)instance;
+		INI::parseRGBColor( ini, instance, &skin->core, userData );
+		while( const char *name = ini->getNextTokenOrNull() )
+			skin->upgraded.push_back( AsciiString( name ) );
 	}
 
 	const Int GLOW_HEX_DIGITS = 6;
@@ -151,6 +162,7 @@ namespace
 		{ "Button",		INI::parseAsciiString,							NULL, offsetof( SkinDef, button ) },
 		{ "Weapon",		INI::parseAsciiStringVectorAppend,	NULL, offsetof( SkinDef, weapons ) },
 		{ "Tint",			INI::parseRGBColor,									NULL, offsetof( SkinDef, tint ) },
+		{ "Core",			parseCore,													NULL, 0 },
 		{ NULL,				NULL,																NULL, 0 }
 	};
 
@@ -192,7 +204,7 @@ void INI::parseSkinDefinition( INI *ini )
 	skin.slot = TANK_SKIN_LOOK;
 	skin.passLevel = 0;
 	skin.rare = FALSE;
-	skin.tint = NO_TINT;
+	skin.tint = skin.core = NO_TINT;
 	ini->initFromINI( &skin, theSkinFieldParse );
 	if( skin.unit.isEmpty() || skin.models.empty() || !skin.changesSomething() )
 		throw INI_INVALID_DATA;
@@ -350,6 +362,12 @@ RGBColor TankSkin_tinted( Int id, const RGBColor &color )
 	const RGBColor tinted = { bright * skin->tint.red + OWN_HUE * color.red, bright * skin->tint.green + OWN_HUE * color.green,
 		bright * skin->tint.blue + OWN_HUE * color.blue };
 	return tinted;
+}
+
+const RGBColor *TankSkin_core( Int id, const AsciiString &burning )
+{
+	const SkinDef *skin = findSkin( id );
+	return skin && isListed( skin->upgraded, burning.str() ) ? &skin->core : NULL;
 }
 
 SkinLoadout TankSkin_ofOwner( const Object *obj )

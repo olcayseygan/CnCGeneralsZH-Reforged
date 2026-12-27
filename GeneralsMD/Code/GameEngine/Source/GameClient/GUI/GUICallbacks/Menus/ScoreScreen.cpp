@@ -187,6 +187,7 @@ extern void ScoreScreenGraphsShutdown( void );
 extern Bool ScoreScreenGraphsSummaryOpen( void );
 extern void ScoreScreenGraphsSubtitle( const char *key );
 extern void ScoreScreenGraphsPlain( const UnicodeString &mission );
+extern void ScoreScreenGraphsPhotograph( const Image *picture );
 
 void initSinglePlayer( void );
 void finishSinglePlayerInit( void );
@@ -2621,6 +2622,23 @@ void populatePlayerInfo( Player *player, Int pos)
 	}
 }
 
+/** Retail's picture of the local player's army, round the panel and behind its page.  EA showed one
+	* only after a mission and the multiplayer picture after every other match, which an observer keeps:
+	* his template names it. */
+static void showArmyPicture( void )
+{
+	const Player *player = ThePlayerList->getLocalPlayer();
+	const PlayerTemplate *army = player ? player->getPlayerTemplate() : NULL;
+	const Image *picture = army ? TheMappedImageCollection->findImageByName( army->getScoreScreen() ) : NULL;
+	if( picture == NULL )
+		picture = TheMappedImageCollection->findImageByName( "MutiPlayer_ScoreScreen" );
+	if( picture == NULL )
+		return;
+	parent->winSetEnabledImage( 0, picture );
+	parent->winSetStatus( parent->winGetStatus() | WIN_STATUS_IMAGE );
+	ScoreScreenGraphsPhotograph( picture );
+}
+
 /** We Grab information about the players differently in Multiplayer.  We only want the players
 		listed in the slots */
 //-------------------------------------------------------------------------------------------------
@@ -2638,16 +2656,7 @@ void grabMultiPlayerInfo( void )
 	scores.clear();
 	Int adder = 1; // Varible used to add on an offset to the score to make sure we don't add people to the same map
 
-	player = ThePlayerList->getLocalPlayer();
-	if (player)
-	{
-		const Image *image = TheMappedImageCollection->findImageByName("MutiPlayer_ScoreScreen");
-		if(image)
-		{
-			parent->winSetEnabledImage(0, image);
-			parent->winSetStatus(parent->winGetStatus() | WIN_STATUS_IMAGE );
-		}
-	}
+	showArmyPicture();
 
 	// Add each player and score to the map. THis allows us to sort the players based on score.
 	for( Int i = 0; i < MAX_SLOTS; ++i)
@@ -2724,16 +2733,7 @@ void grabSinglePlayerInfo( void )
 				localPlayer = NULL;
 			}
 		}
-		PlayerTemplate const *fact = ThePlayerList->getLocalPlayer()->getPlayerTemplate();
-		if(fact != NULL)
-		{
-			const Image *image = TheMappedImageCollection->findImageByName(ThePlayerList->getLocalPlayer()->getPlayerTemplate()->getScoreScreen());
-			if(image)
-			{
-				parent->winSetEnabledImage(0, image);
-				parent->winSetStatus(parent->winGetStatus() | WIN_STATUS_IMAGE );
-			}
-		}
+		showArmyPicture();
 	}
 	if(!localPlayer)
 		return;

@@ -28,6 +28,10 @@ The Raptor has a second slot, ENGINE. Toxin leaves green motes hanging in its wa
 
 Jets in the menus and on the loading screen burn the flame they have in a match, where they used to show a plain white glare.
 
+## The end of a match looks like Generals again
+
+The old game closed a mission on a battle scene of your own army, and Reforged had blurred it to a dark smear behind the figures. The scene is back and fills the page: American tanks under fire for the USA, a missile leaving its base for China, Rocket Buggies on the move for the GLA. It stands there after skirmish and online matches too, where the old game showed one picture to everybody. A match you watched keeps that one.
+
 ## Watch your replays without leaving online
 
 Replays used to sit in the online power menu, and opening them signed you out and closed your room. Now they have a tab of their own, with the same list, search and match details as offline. Press WATCH REPLAY and the match plays while you stay signed in, and when it ends you are back on that tab.

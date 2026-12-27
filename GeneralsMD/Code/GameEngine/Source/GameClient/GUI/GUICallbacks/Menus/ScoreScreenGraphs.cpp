@@ -416,6 +416,7 @@ static UnicodeString s_format;						///< "4v4", "Free for all (5)", or empty
 static const char *s_subtitleKey = NULL;	///< -online: the words round the format and the length (ScoreScreenGraphsSubtitle)
 static UnicodeString s_plainMission;			///< a co-op mission's name: the page is its verdict and name alone (ScoreScreenGraphsPlain)
 static UnicodeString s_verdict;						///< VICTORY, DEFEAT, TEAM 2 WINS, NO WINNER, SURVIVED 24:10
+static const Image *s_photograph = NULL;	///< retail's score screen picture, behind the page (ScoreScreenGraphsPhotograph)
 static const Image *s_mapImage = NULL;
 static Bool s_mapIsPainting = FALSE;			///< a mission's picture stands in the map's place, in its own shape
 static Bool s_mapShown = FALSE;
@@ -3336,6 +3337,33 @@ static void drawLine( const GraphLine &graph, Int ox, Int oy, Int focus )
 	}
 }
 
+/// where the photograph stands inside retail's score screen picture, its blue frame and grid left out
+static const Real PHOTO_LEFT = 38.0f / 800.0f;
+static const Real PHOTO_TOP = 32.0f / 600.0f;
+static const Real PHOTO_RIGHT = 766.0f / 800.0f;
+static const Real PHOTO_BOTTOM = 544.0f / 600.0f;
+static const Int PHOTO_DIM = 144;				///< the black over it, for the figures to read on
+
+/** Retail's photograph over the whole panel, in its own shape. */
+static void drawPhotograph( const IRegion2D &panel )
+{
+	const Real imageWidth = (Real)s_photograph->getImageWidth();
+	const Real imageHeight = (Real)s_photograph->getImageHeight();
+	const Real scale = max( ( panel.hi.x - panel.lo.x ) / ( imageWidth * ( PHOTO_RIGHT - PHOTO_LEFT ) ),
+		( panel.hi.y - panel.lo.y ) / ( imageHeight * ( PHOTO_BOTTOM - PHOTO_TOP ) ) );
+	const Real width = imageWidth * scale;
+	const Real height = imageHeight * scale;
+	const Int left = REAL_TO_INT( ( panel.lo.x + panel.hi.x - width * ( PHOTO_LEFT + PHOTO_RIGHT ) ) / 2 );
+	const Int top = REAL_TO_INT( ( panel.lo.y + panel.hi.y - height * ( PHOTO_TOP + PHOTO_BOTTOM ) ) / 2 );
+
+	IRegion2D clip = panel;
+	TheDisplay->setClipRegion( &clip );
+	TheDisplay->drawImage( s_photograph, left, top, left + REAL_TO_INT( width ), top + REAL_TO_INT( height ) );
+	TheDisplay->enableClipping( FALSE );
+	TheDisplay->drawFillRect( panel.lo.x, panel.lo.y, panel.hi.x - panel.lo.x, panel.hi.y - panel.lo.y, GameMakeColor( 0, 0, 0, PHOTO_DIM ) );
+	TheDisplay->staleBackdrop();
+}
+
 static void drawPanel( GameWindow *window, WinInstanceData *instData )
 {
 	Int ox, oy, width, height;
@@ -3346,7 +3374,10 @@ static void drawPanel( GameWindow *window, WinInstanceData *instData )
 	panel.lo.y = oy;
 	panel.hi.x = ox + width;
 	panel.hi.y = oy + height;
-	UIStyle::glass( panel, 168 );
+	if( s_photograph )
+		drawPhotograph( panel );
+	else
+		UIStyle::glass( panel );
 	UIStyle::frameA( panel );
 
 	const ICoord2D mouse = TheMouse->getMouseStatus()->pos;
@@ -3588,6 +3619,7 @@ void ScoreScreenGraphsInit( GameWindow *backdrop )
 	s_apocalypse = s_apocalypse || s_aodSurvived >= 0;
 	s_subtitleKey = NULL;
 	s_plainMission.clear();
+	s_photograph = NULL;
 	readMatchEnd();
 
 	// the match's map names the page, as it named the load screen; a campaign mission's map has no
@@ -3779,6 +3811,12 @@ void ScoreScreenGraphsSubtitle( const char *key )
 void ScoreScreenGraphsPlain( const UnicodeString &mission )
 {
 	s_plainMission = mission;
+}
+
+/// retail's picture of the army the player fought with, which the page stands on; before the panel is shown
+void ScoreScreenGraphsPhotograph( const Image *picture )
+{
+	s_photograph = picture;
 }
 
 void ScoreScreenGraphsShutdown( void )

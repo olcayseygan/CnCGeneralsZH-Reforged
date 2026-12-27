@@ -1800,6 +1800,49 @@ WeaponStore::~WeaponStore()
 	}
 	m_weaponTemplateVector.clear();
 	m_weaponTemplateHashMap.clear();
+
+	for (size_t mod = 0; mod < m_modWeaponBonusSets.size(); ++mod)
+	{
+		if (m_modWeaponBonusSets[mod])
+			m_modWeaponBonusSets[mod]->deleteInstance();
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+static void skipGameDataField( INI * /*ini*/, void * /*instance*/, void * /*store*/, const void * /*userData*/ )
+{
+}
+
+//-------------------------------------------------------------------------------------------------
+/** A mod played beside the game's own armies had every other faction file of its own read, but its
+	* GameData.ini never was, so a bonus its units hand out was worth what retail says.  The End of Days'
+	* THAAD reaches 180 with a minimum of 250 and its radar truck's DRONE_SPOTTING makes that 420%; without
+	* the mod's line it never fired. */
+//-------------------------------------------------------------------------------------------------
+void WeaponStore::parseModWeaponBonuses( INI *ini, Int mod )
+{
+	static const FieldParse modGameDataFields[] =
+	{
+		{ "WeaponBonus",	WeaponBonusSet::parseWeaponBonusSet,	NULL,	0 },
+		{ NULL,						skipGameDataField,										NULL,	0 }
+	};
+	if (mod >= (Int)m_modWeaponBonusSets.size())
+		m_modWeaponBonusSets.resize( mod + 1, NULL );
+	if (m_modWeaponBonusSets[mod] == NULL)
+		m_modWeaponBonusSets[mod] = newInstance(WeaponBonusSet);
+	ini->initFromINI( m_modWeaponBonusSets[mod], modGameDataFields );
+}
+
+//-------------------------------------------------------------------------------------------------
+const WeaponBonusSet *WeaponStore::getWeaponBonusSet( const ThingTemplate *shooter ) const
+{
+	if (!m_modWeaponBonusSets.empty())
+	{
+		const Int mod = shooter->getModIndex();
+		if (mod >= 0 && mod < (Int)m_modWeaponBonusSets.size() && m_modWeaponBonusSets[mod] != NULL)
+			return m_modWeaponBonusSets[mod];
+	}
+	return TheGlobalData->m_weaponBonusSet;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -2284,8 +2327,9 @@ void Weapon::computeBonus(const Object *source, WeaponBonusConditionFlags extraB
 			flags |= theirContain->getWeaponBonusPassedToPassengers();
 	}
 
-	if (TheGlobalData->m_weaponBonusSet)
-		TheGlobalData->m_weaponBonusSet->appendBonuses(flags, bonus);
+	const WeaponBonusSet* shared = TheWeaponStore->getWeaponBonusSet(source->getTemplate());
+	if (shared)
+		shared->appendBonuses(flags, bonus);
 	const WeaponBonusSet* extra = m_template->getExtraBonus();
 	if (extra)
 		extra->appendBonuses(flags, bonus);

@@ -431,10 +431,10 @@ static UnitFigures figuresOf( const ThingTemplate *thing, const UpgradeEffect &e
 		if( weapon == NULL )
 			continue;
 
-		auto bonusOf = [ weapon ]( WeaponBonusConditionFlags flags )
+		auto bonusOf = [ thing, weapon ]( WeaponBonusConditionFlags flags )
 		{
 			WeaponBonus bonus;
-			TheGlobalData->m_weaponBonusSet->appendBonuses( flags, bonus );
+			TheWeaponStore->getWeaponBonusSet( thing )->appendBonuses( flags, bonus );
 			if( weapon->getExtraBonus() )
 				weapon->getExtraBonus()->appendBonuses( flags, bonus );
 			return bonus;

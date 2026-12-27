@@ -32,6 +32,7 @@
 
 #include "Common/INI.h"
 #include "Common/GlobalData.h"
+#include "GameLogic/Weapon.h"
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 // PRIVATE DATA ///////////////////////////////////////////////////////////////////////////////////
@@ -46,7 +47,12 @@
 //-------------------------------------------------------------------------------------------------
 void INI::parseGameDataDefinition( INI* ini )
 {
-	GlobalData::parseGameDataDefinition(ini);
+	// a mod's map.ini is read under the mod's names too, and overrides the whole block as any map's does
+	const Int mod = TheModNamespace.getActive();
+	if (mod >= 0 && TheWeaponStore != NULL && ini->getLoadType() != INI_LOAD_CREATE_OVERRIDES)
+		TheWeaponStore->parseModWeaponBonuses( ini, mod );
+	else
+		GlobalData::parseGameDataDefinition(ini);
 } 
 
 

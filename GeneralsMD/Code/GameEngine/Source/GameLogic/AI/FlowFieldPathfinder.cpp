@@ -683,7 +683,7 @@ uint32_t FlowFieldEngine::countStrandedCellsForTest(int32_t anchorX, int32_t anc
 			continue;
 		const int32_t goalNode = cellIndex(anchorX, anchorY);
 		uint32_t stranded = 0;
-		for (int32_t idx = 0; idx < groundCellCount_; ++idx)
+		for (int32_t idx = 0; idx < totalNodeCount_; ++idx)
 		{
 			if (idx != goalNode && field.integration[idx] < kUnreachableCost && field.direction[idx] == kDirGoal)
 				++stranded;
@@ -2344,17 +2344,24 @@ uint32_t FlowFieldEngine::layOutCorridor(
 				const BridgeData &b = bridges_[bi];
 				if (!b.destroyed)
 				{
-					for (int32_t dir = 0; dir < kCardinalCount; ++dir)
-					{
-						const int32_t bx = cx + kDx[dir];
-						const int32_t by = cy + kDy[dir];
-						const int32_t bNode = toNodeIndex(bx, by, b.layer);
-						if (bNode >= 0)
-							relaxNode(bNode, static_cast<uint32_t>(currDist) + kCardinalCost);
-					}
+					/* Straight up where the deck covers this cell, onto the deck beside it only where it does
+						 not: the steps off a deck in buildDirectionsForClusters.  With both, the deck cell beside
+						 cost what the deck here did, had no lower neighbour, read as the goal, and a soldier
+						 reaching it turned on the spot there for good. */
 					const int32_t sameNode = toNodeIndex(cx, cy, b.layer);
 					if (sameNode >= 0)
+					{
 						relaxNode(sameNode, static_cast<uint32_t>(currDist) + kCardinalCost);
+					}
+					else
+					{
+						for (int32_t dir = 0; dir < kCardinalCount; ++dir)
+						{
+							const int32_t bNode = toNodeIndex(cx + kDx[dir], cy + kDy[dir], b.layer);
+							if (bNode >= 0)
+								relaxNode(bNode, static_cast<uint32_t>(currDist) + kCardinalCost);
+						}
+					}
 				}
 			}
 		}
@@ -2402,6 +2409,7 @@ uint32_t FlowFieldEngine::layOutCorridor(
 	smoothPotentialField(field, allowedClusters, unrestrictedFallback, scratch);
 	if (!growFromSeam)
 	{
+		liftBridgeHollows(field, scratch);
 		buildDirectionsForClusters(field, allowedClusters, unrestrictedFallback);
 		return laidOut;
 	}
@@ -2576,6 +2584,89 @@ void FlowFieldEngine::smoothPotentialField(
 	}
 	for (size_t i = 0; i < count; ++i)
 		smoothOpen[smoothCells[i] & 0x0FFFFFFFu] = 0;
+}
+
+/* The smoothing leaves a bridge's portals at their search cost while the ground round them rises, so the
+	 portal a deck comes down on could be left under everything beside it: no way on, read as the goal, and
+	 whoever stepped off the deck there stayed.  Lifted like any hollow, one over the lowest cell
+	 buildDirectionsForClusters steps to from it, and so on over the deck and out the other end. */
+void FlowFieldEngine::liftBridgeHollows(CachedField &field, BuildScratch &scratch) const
+{
+	static constexpr size_t kLiftWorkPerNode = 32;	// queue entries a node may cost, at most
+	const uint8_t loco = static_cast<uint8_t>(field.locoClass);
+	const int32_t goalNode = toNodeIndex(field.goalX, field.goalY, field.goalLayer);
+	std::vector<uint16_t> &integ = field.integration;
+	std::vector<int32_t> &queue = scratch.liftQueue;
+	queue.clear();
+	size_t nodes = scratch.smoothCells.size();
+	for (const BridgeData &b : bridges_)
+	{
+		// a fallen bridge's portals as well: the smoothing passes them by all the same
+		queue.insert(queue.end(), b.groundPortals.begin(), b.groundPortals.end());
+		nodes += b.groundPortals.size() + static_cast<size_t>(b.width) * b.height;
+	}
+	const size_t budget = nodes * kLiftWorkPerNode;
+
+	for (size_t head = 0; head < queue.size(); ++head)
+	{
+		const int32_t node = queue[head];
+		if (node == goalNode || integ[node] == kUnreachableCost)
+			continue;
+		int32_t x, y, slot;
+		PathfindLayerEnum layer;
+		fromNodeIndex(node, x, y, layer, slot);
+		const Bool onDeck = layer != LAYER_GROUND;
+		if (!onDeck)
+			slot = groundBridgePortal_[node];
+		const Bool hasDeck = slot >= 0 && !bridges_[slot].destroyed;
+		const PathfindLayerEnum deckLayer = hasDeck ? bridges_[slot].layer : LAYER_GROUND;
+		auto isOpen = [&](int32_t atX, int32_t atY)
+		{
+			return onDeck ? toNodeIndex(atX, atY, deckLayer) >= 0 : isGroundPassable(loco, atX, atY);
+		};
+
+		uint32_t lowest = kMaxValidCost;
+		for (int32_t dir = 0; dir < kDirCount; ++dir)
+		{
+			const int32_t nx = x + kDx[dir];
+			const int32_t ny = y + kDy[dir];
+			if (isOpen(nx, ny) && (dir < kCardinalCount || (isOpen(nx, y) && isOpen(x, ny))))
+				lowest = std::min<uint32_t>(lowest, integ[toNodeIndex(nx, ny, layer)]);
+		}
+		// the other layer: this cell, then the four beside it
+		int32_t across[1 + kCardinalCount];
+		for (int32_t each = 0; each <= kCardinalCount; ++each)
+		{
+			const int32_t nx = each ? x + kDx[each - 1] : x;
+			const int32_t ny = each ? y + kDy[each - 1] : y;
+			across[each] = -1;
+			if (!hasDeck)
+				continue;
+			if (!onDeck)
+				across[each] = toNodeIndex(nx, ny, deckLayer);
+			else if (isGroundPassable(loco, nx, ny) && groundBridgePortal_[cellIndex(nx, ny)] == slot)
+				across[each] = cellIndex(nx, ny);
+			const Bool isStep = across[each] >= 0 && (!onDeck || each == 0 || toNodeIndex(nx, ny, deckLayer) < 0);
+			if (isStep)
+				lowest = std::min<uint32_t>(lowest, integ[across[each]]);
+		}
+
+		if (integ[node] > lowest || lowest >= kMaxValidCost)
+			continue;
+		integ[node] = static_cast<uint16_t>(lowest + 1u);
+		if (queue.size() >= budget)
+			continue;
+		for (int32_t dir = 0; dir < kDirCount; ++dir)
+		{
+			if (isOpen(x + kDx[dir], y + kDy[dir]))
+				queue.push_back(toNodeIndex(x + kDx[dir], y + kDy[dir], layer));
+		}
+		for (int32_t other : across)
+		{
+			if (other >= 0)
+				queue.push_back(other);
+		}
+	}
 }
 
 void FlowFieldEngine::buildDirectionsForClusters(

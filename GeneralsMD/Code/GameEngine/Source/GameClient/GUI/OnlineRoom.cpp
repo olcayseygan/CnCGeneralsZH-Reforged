@@ -1455,6 +1455,8 @@ static void takeJoin( const PeerResponse &resp )
 		sendTo( who.m_name, "KICK/", "GameFull" );
 	else
 	{
+		if (countingDown())
+			cancelStart();		// or the match starts before he has picked anything
 		GameSlot seat;
 		seat.setState( SLOT_PLAYER, OnlineNickText( who.m_name ) );
 		seat.setIP( ntohl( resp.player.IP ) );

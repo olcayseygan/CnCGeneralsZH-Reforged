@@ -635,8 +635,10 @@ protected:	// Note - If you add any member vars, you must take them into account
 	Real				m_conditionTime;		///< Amount of time (cum) to evaluate conditions.
 	Real				m_curTime;		///< Amount of time (cum) to evaluate conditions.
 	Int					m_conditionExecutedCount; ///< Number of times conditions evaluated.
+	Int					m_seatPlayer; ///< Player index this copy of a "<Local Player>" script belongs to in a network game, else SEAT_PLAYER_NONE.
 
 public:
+	enum { SEAT_PLAYER_NONE = -1 };
 	Script();
 	//~Script();
 	Script *duplicate(void) const;	// note, duplicates just this node, not the full list.
@@ -704,6 +706,8 @@ public:
 	// Support routines for ScriptEngine - 
 	AsciiString getConditionTeamName(void) {return m_conditionTeamName;}
 	void setConditionTeamName(AsciiString teamName) {m_conditionTeamName = teamName;}
+	Int getSeatPlayer(void) const {return m_seatPlayer;}
+	void setSeatPlayer(Int playerIndex) {m_seatPlayer = playerIndex;}
 };
 
 //-------------------------------------------------------------------------------------------------

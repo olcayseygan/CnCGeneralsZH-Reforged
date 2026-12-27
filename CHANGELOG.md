@@ -178,6 +178,8 @@ The cutscenes of the original Generals campaign are framed the way they were in 
 
 The card where you pick your general is larger. Its portraits, colours and mod names were hard to read from a normal distance, so each portrait now has about twice the area, and the colours grew with them.
 
+Player-made maps that hand out gifts no longer break an online match. A map such as A River Divided can give a free general's power or money to "the player at this computer", and in a match against other people every computer took that to be somebody else. The two games drifted apart and the match ended in a mismatch. Each player now gets their own gift on every computer.
+
 The Tab screen reaches every player. It has eight rows, and in a larger match everybody after the eighth was missing from it, so you could not mute them or send them money. The mouse wheel moves the list now, and a bar beside it shows how much more there is. Over the money buttons the wheel still changes the amount.
 
 A One Flag room takes computer players again. The rules allowed them, but the room's new page showed no Computer button on an open seat. Two of you on one team can share a base against as many computers as the map has room for.

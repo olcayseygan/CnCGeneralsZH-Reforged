@@ -926,7 +926,8 @@ m_action(NULL),
 //Added By Sadullah Nader
 //Initializations inserted
 m_actionFalse(NULL),
-m_curTime(0.0f)
+m_curTime(0.0f),
+m_seatPlayer(SEAT_PLAYER_NONE)
 //
 {
 }

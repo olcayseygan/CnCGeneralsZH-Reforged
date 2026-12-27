@@ -54,6 +54,7 @@
 #include "GameLogic/CRCSnapshotRing.h"
 #include "GameNetwork/GameDataMatch.h"
 #include "GameNetwork/GameInfo.h"
+#include "Common/PlayerList.h"
 #include "Common/PlayerTemplate.h"
 #include "Common/Science.h"
 #include "GameLogic/RankInfo.h"
@@ -8841,6 +8842,91 @@ TEST(scriptengine_finds_a_script_by_name_wherever_it_lives)
 
 	sides.getSideInfo( 0 )->setScriptList( NULL );
 	reloaded->deleteInstance();
+	TheSidesList = savedSides;
+}
+
+class LocalPlayerScriptsTestEngine : public ScriptEngine
+{
+public:
+	LocalPlayerScriptsTestEngine()
+	{
+		describe( ScriptAction::PLAYER_GRANT_SCIENCE, Parameter::SIDE, Parameter::SCIENCE );
+		describe( ScriptAction::PLAYER_GIVE_MONEY, Parameter::SIDE, Parameter::INT );
+		describe( ScriptAction::MUSIC_SET_TRACK, Parameter::SIDE, Parameter::INT );
+		describe( ScriptAction::SET_COUNTER, Parameter::SIDE, Parameter::INT );
+	}
+	using ScriptEngine::splitLocalPlayerScripts;
+	using ScriptEngine::findScript;
+
+private:
+	void describe( ScriptAction::ScriptActionType type, Parameter::ParameterType first, Parameter::ParameterType second )
+	{
+		m_actionTemplates[ type ].m_numParameters = 2;
+		m_actionTemplates[ type ].m_parameters[ 0 ] = first;
+		m_actionTemplates[ type ].m_parameters[ 1 ] = second;
+	}
+};
+
+static Script *addLocalPlayerScript( ScriptList *list, const char *name, ScriptAction::ScriptActionType type, const char *playerName )
+{
+	Script *script = newInstance(Script);
+	script->setName( AsciiString( name ) );
+	ScriptAction *action = newInstance(ScriptAction)( type );
+	action->getParameter( 0 )->friend_setString( AsciiString( playerName ) );
+	script->setAction( action );
+	list->addScript( script, 0 );
+	return script;
+}
+
+/* "<Local Player>" is another player on each machine of a network game, so a script that changes the
+	 match for him becomes one copy a human; a script that plays him music stays as the map wrote it. */
+TEST(network_game_splits_local_player_scripts_that_change_the_match)
+{
+	CHECK( bootOnce() );
+	SidesList sides;
+	SidesList *savedSides = TheSidesList;
+	TheSidesList = &sides;
+	LocalPlayerScriptsTestEngine engine;
+	ScriptEngine *savedEngine = TheScriptEngine;
+	TheScriptEngine = &engine;
+	RankInfoStore noRanks;	// a player reads its rank while it is made and unmade
+	RankInfoStore *savedRanks = TheRankInfoStore;
+	TheRankInfoStore = &noRanks;
+	PlayerList *savedPlayers = ThePlayerList;
+	ThePlayerList = NEW PlayerList;
+	PlayerList &players = *ThePlayerList;
+	players.getNthPlayer( 0 )->setPlayerType( PLAYER_HUMAN, FALSE );
+
+	Dict emptyDict;
+	sides.addSide( &emptyDict );
+	ScriptList *list = newInstance(ScriptList);
+	sides.getSideInfo( 0 )->setScriptList( list );
+	addLocalPlayerScript( list, "Grant", ScriptAction::PLAYER_GRANT_SCIENCE, "<Local Player>" );
+	Script *music = addLocalPlayerScript( list, "Music", ScriptAction::MUSIC_SET_TRACK, "<Local Player>" );
+	Script *counter = addLocalPlayerScript( list, "Counter", ScriptAction::SET_COUNTER, "<Local Player>" );
+	Script *named = addLocalPlayerScript( list, "Named", ScriptAction::PLAYER_GIVE_MONEY, "player0" );
+
+	// somebody at the keyboard: a single player game keeps every script
+	players.setKeyboardPlayer( players.getNthPlayer( 0 ) );
+	engine.splitLocalPlayerScripts();
+	CHECK_EQ( engine.findScriptByName( AsciiString( "Grant" ) )->getSeatPlayer(), (Int)Script::SEAT_PLAYER_NONE );
+
+	players.setKeyboardPlayer( NULL );
+	engine.splitLocalPlayerScripts();
+	Script *grant = engine.findScript( AsciiString( "Grant" ) );
+	CHECK_EQ( grant->getSeatPlayer(), 0 );
+	CHECK( grant->getAction()->getParameter( 0 )->getString() != AsciiString( "<Local Player>" ) );
+	CHECK( engine.findScriptByName( AsciiString( "Music" ) ) == music );
+	CHECK( engine.findScriptByName( AsciiString( "Counter" ) ) == counter );
+	CHECK( engine.findScriptByName( AsciiString( "Named" ) ) == named );
+	CHECK_EQ( music->getSeatPlayer(), (Int)Script::SEAT_PLAYER_NONE );
+
+	sides.getSideInfo( 0 )->setScriptList( NULL );
+	list->deleteInstance();
+	delete ThePlayerList;
+	ThePlayerList = savedPlayers;
+	TheRankInfoStore = savedRanks;
+	TheScriptEngine = savedEngine;
 	TheSidesList = savedSides;
 }
 

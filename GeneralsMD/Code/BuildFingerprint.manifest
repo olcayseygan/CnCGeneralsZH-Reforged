@@ -1956,6 +1956,7 @@ GameEngine/Include/GameClient/RayEffect.h
 GameEngine/Include/GameClient/ReachOverlay.h
 GameEngine/Include/GameClient/RoomPanel.h
 GameEngine/Include/GameClient/ScoreScreenLayout.h
+GameEngine/Include/GameClient/ScoreScreenVerdict.h
 GameEngine/Include/GameClient/SelectionInfo.h
 GameEngine/Include/GameClient/SelectionPriority.h
 GameEngine/Include/GameClient/SelectionXlat.h
@@ -2588,6 +2589,7 @@ GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/QuitMenu.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/ReplayMenu.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/ScoreScreen.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/ScoreScreenGraphs.cpp
+GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/ScoreScreenVerdict.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/SinglePlayerMenu.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/SkirmishGameOptionsMenu.cpp
 GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/SkirmishMapSelectMenu.cpp

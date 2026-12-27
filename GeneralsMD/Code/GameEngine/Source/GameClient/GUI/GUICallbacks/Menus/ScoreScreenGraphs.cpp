@@ -71,6 +71,7 @@
 #include "GameClient/ObserverCamera.h"
 #include "GameClient/OnlineHome.h"
 #include "GameClient/ScoreScreenLayout.h"
+#include "GameClient/ScoreScreenVerdict.h"
 #include "GameClient/UIStyle.h"
 #include "Common/GameState.h"
 #include "Common/GlobalData.h"
@@ -416,6 +417,10 @@ static UnicodeString s_format;						///< "4v4", "Free for all (5)", or empty
 static const char *s_subtitleKey = NULL;	///< -online: the words round the format and the length (ScoreScreenGraphsSubtitle)
 static UnicodeString s_plainMission;			///< a co-op mission's name: the page is its verdict and name alone (ScoreScreenGraphsPlain)
 static UnicodeString s_verdict;						///< VICTORY, DEFEAT, TEAM 2 WINS, NO WINNER, SURVIVED 24:10
+/// whether that verdict is the local player's own, won or lost
+enum MatchOutcome { OUTCOME_NONE, OUTCOME_WON, OUTCOME_LOST };
+static MatchOutcome s_outcome = OUTCOME_NONE;
+static const Image *s_photograph = NULL;	///< retail's score screen picture, behind the page (ScoreScreenGraphsPhotograph)
 static const Image *s_mapImage = NULL;
 static Bool s_mapIsPainting = FALSE;			///< a mission's picture stands in the map's place, in its own shape
 static Bool s_mapShown = FALSE;
@@ -1144,13 +1149,14 @@ static void prepareStandings( void )
 	const Player *local = ThePlayerList->getLocalPlayer();
 	s_watching = TheGameLogic->isInReplayGame() || local == NULL || local->isPlayerObserver();
 	UnicodeString verdict;
+	s_outcome = OUTCOME_NONE;
 	// a mission, live or replayed, is the player's own win or loss; a match played here and not won,
 	// left before anyone won included, is a defeat, as the stats upload counts it
 	if( s_campaign )
-		verdict = fetchText( TheCampaignManager->isVictorious() ? "GUI:Victory" : "GUI:Defeat" );
+		s_outcome = TheCampaignManager->isVictorious() ? OUTCOME_WON : OUTCOME_LOST;
 	// a co-op mission is the mission's own win, which both seats share; its country is no allied victory
 	else if( TheGameLogic->isCoopMission() )
-		verdict = fetchText( TheGameLogic->isCoopMissionWon() ? "GUI:Victory" : "GUI:Defeat" );
+		s_outcome = TheGameLogic->isCoopMissionWon() ? OUTCOME_WON : OUTCOME_LOST;
 	else if( s_apocalypse )
 	{
 		// nobody wins Apocalypse (the owner, 2026-11-23): the verdict is how long the local seat held, or the
@@ -1162,7 +1168,7 @@ static void prepareStandings( void )
 		verdict = survivedText( fell );
 	}
 	else if( !s_watching )
-		verdict = fetchText( TheVictoryConditions->isLocalAlliedVictory() ? "GUI:Victory" : "GUI:Defeat" );
+		s_outcome = TheVictoryConditions->isLocalAlliedVictory() ? OUTCOME_WON : OUTCOME_LOST;
 	else if( s_anyWinner && !s_order.empty() )
 	{
 		const ScoreTeam &first = s_order[ 0 ];
@@ -1171,6 +1177,8 @@ static void prepareStandings( void )
 		else
 			verdict.format( fetchText( "GUI:ScorePlayerWins" ), s_players[ first.members[ 0 ] ].name.str() );
 	}
+	if( s_outcome != OUTCOME_NONE )
+		verdict = fetchText( s_outcome == OUTCOME_WON ? "GUI:Victory" : "GUI:Defeat" );
 	if( verdict.isEmpty() )
 		verdict = fetchText( "GUI:ScoreNoWinner" );
 	s_verdict = UIStyle::capitals( verdict );
@@ -3336,6 +3344,15 @@ static void drawLine( const GraphLine &graph, Int ox, Int oy, Int focus )
 	}
 }
 
+static const Int PHOTO_DIM = 144;				///< the black over the photograph, for the figures to read on
+
+static void drawPhotograph( const IRegion2D &panel )
+{
+	ScoreScreenVerdict_drawPhotograph( s_photograph, panel, 255 );
+	TheDisplay->drawFillRect( panel.lo.x, panel.lo.y, panel.hi.x - panel.lo.x, panel.hi.y - panel.lo.y, GameMakeColor( 0, 0, 0, PHOTO_DIM ) );
+	TheDisplay->staleBackdrop();
+}
+
 static void drawPanel( GameWindow *window, WinInstanceData *instData )
 {
 	Int ox, oy, width, height;
@@ -3346,7 +3363,10 @@ static void drawPanel( GameWindow *window, WinInstanceData *instData )
 	panel.lo.y = oy;
 	panel.hi.x = ox + width;
 	panel.hi.y = oy + height;
-	UIStyle::glass( panel, 168 );
+	if( s_photograph )
+		drawPhotograph( panel );
+	else
+		UIStyle::glass( panel );
 	UIStyle::frameA( panel );
 
 	const ICoord2D mouse = TheMouse->getMouseStatus()->pos;
@@ -3588,6 +3608,7 @@ void ScoreScreenGraphsInit( GameWindow *backdrop )
 	s_apocalypse = s_apocalypse || s_aodSurvived >= 0;
 	s_subtitleKey = NULL;
 	s_plainMission.clear();
+	s_photograph = NULL;
 	readMatchEnd();
 
 	// the match's map names the page, as it named the load screen; a campaign mission's map has no
@@ -3719,7 +3740,7 @@ void ScoreScreenGraphsAddSide( const UnicodeString &name, Color color, Int score
 /** Lays the panel out and shows it.  keys is how many keys ScoreScreen.cpp stood on the key row (the
 	* chat key goes next to them); chat says a network match's chat is there for the foot, card that the
 	* online rating card is, which the foot shows first.  After a network match the chat is open. */
-void ScoreScreenGraphsShow( Int keys, Bool chat, Bool card )
+void ScoreScreenGraphsShow( GameWindow *screen, Int keys, Bool chat, Bool card )
 {
 	s_keys = max( keys, 1 );
 	s_chatAvailable = chat;
@@ -3727,6 +3748,8 @@ void ScoreScreenGraphsShow( Int keys, Bool chat, Bool card )
 	s_foot = card ? FOOT_CARD : chat ? FOOT_CHAT : FOOT_HIGHLIGHTS;
 	layoutPanel();
 	s_panel->winHide( FALSE );
+	if( s_outcome != OUTCOME_NONE && !TheGameLogic->isInReplayGame() )
+		ScoreScreenVerdict_open( screen, s_verdict, s_outcome == OUTCOME_WON, s_photograph );
 }
 
 /// what the foot's page shows in its middle (FootShows), FOOT_NONE on the other pages
@@ -3779,6 +3802,12 @@ void ScoreScreenGraphsSubtitle( const char *key )
 void ScoreScreenGraphsPlain( const UnicodeString &mission )
 {
 	s_plainMission = mission;
+}
+
+/// retail's picture of the army the player fought with, which the page stands on; before the panel is shown
+void ScoreScreenGraphsPhotograph( const Image *picture )
+{
+	s_photograph = picture;
 }
 
 void ScoreScreenGraphsShutdown( void )

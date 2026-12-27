@@ -242,6 +242,8 @@ GLA's Light Feet takes 15% off vehicles and infantry on top of the faster legs. 
 
 ## Reported on Discord and GitHub
 
+One Particle Cannon beam no longer destroys another superweapon. Since a Particle Cannon, a nuclear missile silo and a Scud Storm came down to 3,000 health, a single beam held on one was enough. They now take a quarter less from the beam and are left standing with under a tenth of their health. Everything else hurts them as before.
+
 Scrap makes a Quad Cannon stronger against ground targets, at every rank. The guns it picks up hit for less than the one it is built with, and could not fire any faster to make up for it, so a crate cost it a fifth of its damage. Now the first crate adds a fifth and the second takes it to two fifths. Its fire against aircraft is as it was.
 
 Soldiers no longer stop at the end of a bridge and turn on the spot. Where the bridge begins over its own bank, the route led them onto the first stretch and had no next step for them there. Forty Rangers sent back over the long bridge of Golden Oasis all arrive now, where not one of them did.

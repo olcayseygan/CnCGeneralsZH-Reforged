@@ -1925,6 +1925,68 @@ static bool backdrop_frame(DeviceFixture & fixture, const unsigned char * pictur
 	return write_scene(fixture.Get_Device(), fixture.Get_Post(), picture) && fixture.Get_Post().Run_Chain();
 }
 
+static const unsigned char MID_LEVEL = 128;
+
+// One frame of a flat mid grey with the photo mode's look over it, read back at x, row 32.
+static int photographed_channel(DeviceFixture & fixture, const DX11PostPhoto & photo, unsigned x, unsigned channel)
+{
+	unsigned char * picture = new unsigned char[SURFACE_SIZE * SURFACE_SIZE * BYTES_A_PIXEL];
+	fill_flat(picture, MID_LEVEL);
+	CHECK(backdrop_frame(fixture, picture));
+	DX11Post_Set_Photo(photo);
+	CHECK(fixture.Get_Post().Photo_Scene());
+	unsigned pitch = 0;
+	unsigned char * result = read_back_buffer(fixture.Get_Device(), pitch);
+	CHECK(result != NULL);
+	const int level = (result != NULL) ? pixel_channel(result, pitch, x, SURFACE_SIZE / 2, channel) : -1;
+	delete [] result;
+	delete [] picture;
+	return level;
+}
+
+// The photo mode's look (DX11Post_Set_Photo): nothing asked draws nothing, and each number moves a flat
+// grey the way its slider says.
+TEST(dx11post_the_photo_look_moves_a_grey_the_way_each_slider_says)
+{
+	DeviceFixture fixture;
+	if (!fixture.Create()) {
+		printf("skip: no Direct3D 11 device on this machine\n");
+		return;
+	}
+	const DX11PostEffect chain[] = { DX11_POST_COPY };
+	DX11PostProcessClass & post = fixture.Get_Post();
+	post.Set_Chain(chain, 1);
+	DX11PostPhoto neutral;
+	memset(&neutral, 0, sizeof(neutral));
+	DX11Post_Set_Photo(neutral);
+	CHECK(!post.Wants_Photo_Program());
+	post.Compile_Photo_Program();
+	CHECK(!post.Photo_Scene());
+
+	const unsigned middle = SURFACE_SIZE / 2;
+	DX11PostPhoto photo = neutral;
+	photo.Exposure = 1.0f;
+	CHECK(photographed_channel(fixture, photo, middle, CHANNEL_RED) > MID_LEVEL + 40);
+	photo.Exposure = -1.0f;
+	CHECK(photographed_channel(fixture, photo, middle, CHANNEL_RED) < MID_LEVEL - 40);
+	photo = neutral;
+	photo.Warmth = 1.0f;
+	CHECK(photographed_channel(fixture, photo, middle, CHANNEL_RED) > MID_LEVEL + 15);
+	CHECK(photographed_channel(fixture, photo, middle, CHANNEL_BLUE) < MID_LEVEL - 15);
+	photo.Saturation = -1.0f;
+	CHECK(level_gap(photographed_channel(fixture, photo, middle, CHANNEL_RED),
+		photographed_channel(fixture, photo, middle, CHANNEL_BLUE)) <= 1);
+	photo = neutral;
+	photo.Vignette = 1.0f;
+	CHECK(level_gap(photographed_channel(fixture, photo, middle, CHANNEL_RED), MID_LEVEL) <= 1);
+	CHECK(photographed_channel(fixture, photo, 0, CHANNEL_RED) < MID_LEVEL - 20);
+	photo = neutral;
+	photo.Sepia = 1.0f;
+	CHECK(photographed_channel(fixture, photo, middle, CHANNEL_RED) > photographed_channel(fixture, photo, middle, CHANNEL_BLUE) + 30);
+
+	DX11Post_Set_Photo(neutral);
+}
+
 // The menu backdrop (Draw_Backdrop) over a light right half and a dark left one.  Inside the panel
 // the edge goes soft and outside it nothing moves; a second panel in the same frame draws the same
 // blur, not a blur of the first panel; the next frame blurs its own picture.

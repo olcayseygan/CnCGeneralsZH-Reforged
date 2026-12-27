@@ -176,6 +176,7 @@ int DX11Post_Upscaler()
 static int DepthOfFieldMode = DX11_DEPTH_OF_FIELD_OFF;
 static float DepthOfFieldFocus = 0.0f;			///< the eye distance the lens holds; 0 finds the screen's centre's
 static float DepthOfFieldSharp = 0.0f;			///< how far either side of it stays sharp
+static float DepthOfFieldStrength = 1.0f;		///< what the blur's size is multiplied by
 static float EyeFromDepth[2] = { 0.0f, 0.0f };
 static const float DEPTH_OF_FIELD_LINES = 1080.0f;
 static const float LENS_BLUR = 14.0f;			///< pixels for a pixel twice the focus's distance or at half of it
@@ -184,11 +185,12 @@ static const float LENS_SMOOTHING = 0.35f;		///< the second pass's blur as a sha
 static const float TILT_BLUR_MOST = 5.0f;
 static const float TILT_BAND_FROM = 0.25f;		///< the share of the screen's height from its middle that stays sharp
 
-void DX11Post_Set_Depth_Of_Field(int mode, float focus, float sharp)
+void DX11Post_Set_Depth_Of_Field(int mode, float focus, float sharp, float strength)
 {
 	DepthOfFieldMode = mode;
 	DepthOfFieldFocus = focus;
 	DepthOfFieldSharp = sharp;
+	DepthOfFieldStrength = strength;
 }
 
 int DX11Post_Depth_Of_Field()
@@ -200,6 +202,19 @@ void DX11Post_Set_Eye_From_Depth(float scale, float offset)
 {
 	EyeFromDepth[0] = scale;
 	EyeFromDepth[1] = offset;
+}
+
+static DX11PostPhoto Photo = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+
+void DX11Post_Set_Photo(const DX11PostPhoto & photo)
+{
+	Photo = photo;
+}
+
+static bool photo_changes_the_picture()
+{
+	return Photo.Exposure != 0.0f || Photo.Contrast != 0.0f || Photo.Saturation != 0.0f || Photo.Warmth != 0.0f
+		|| Photo.Vignette != 0.0f || Photo.Grain != 0.0f || Photo.Sepia != 0.0f;
 }
 
 static bool InternalHdr = false;
@@ -485,6 +500,38 @@ static const char * const HEAT_SPLAT_VERTEX_SOURCE = PostShader_Heat_Splat_Verte
 static const char * const HEAT_SPLAT_SHADER_BODY = PostShader_Pixel_Body(POST_SHADER_HEAT_SPLAT);
 static const char * const HEAT_HAZE_SHADER_BODY = PostShader_Pixel_Body(POST_SHADER_HEAT_HAZE);
 static const char * const EASU_SHADER_BODY = PostShader_Pixel_Body(POST_SHADER_EASU);
+
+// The photo mode's look (DX11Post_Set_Photo).  Tuning: exposure, contrast, saturation, warmth;
+// BlurDirection: vignette, grain, the grain's pattern, sepia.  The exposure works on what a pixel lacks
+// of white, so a stop up opens the shade and leaves a light's own shape alone.
+static const char PHOTO_SHADER_BODY[] =
+	"static const float3 LUMINANCE = float3(0.299, 0.587, 0.114);\n"
+	"static const float3 SEPIA_PRINT = float3(1.08, 0.90, 0.68);\n"
+	"static const float CONTRAST_PIVOT = 0.4;\n"
+	"static const float CONTRAST_SPAN = 0.7;\n"
+	"static const float WARMTH_SPAN = 0.18;\n"
+	"static const float VIGNETTE_MOST = 0.85;\n"
+	"static const float GRAIN_MOST = 0.22;\n"
+	"float photo_grain(float2 at)\n"
+	"{\n"
+	"    float3 mixed = frac(at.xyx * 0.1031);\n"
+	"    mixed += dot(mixed, mixed.yzx + 33.33);\n"
+	"    return frac((mixed.x + mixed.y) * mixed.z) - 0.5;\n"
+	"}\n"
+	"float4 main(VertexOutput input) : SV_Target\n"
+	"{\n"
+	"    float4 here = Source.SampleLevel(Sampler, input.Texture, 0.0);\n"
+	"    float3 colour = 1.0 - pow(saturate(1.0 - here.rgb), exp2(Tuning.x));\n"
+	"    colour *= float3(1.0 + Tuning.w * WARMTH_SPAN, 1.0, 1.0 - Tuning.w * WARMTH_SPAN);\n"
+	"    colour = max((colour - CONTRAST_PIVOT) * (1.0 + Tuning.y * CONTRAST_SPAN) + CONTRAST_PIVOT, 0.0);\n"
+	"    colour = lerp(dot(colour, LUMINANCE).xxx, colour, 1.0 + Tuning.z);\n"
+	"    colour = lerp(colour, dot(colour, LUMINANCE) * SEPIA_PRINT, BlurDirection.w);\n"
+	"    float2 from_middle = input.Texture * 2.0 - 1.0;\n"
+	"    colour *= 1.0 - BlurDirection.x * VIGNETTE_MOST * smoothstep(0.2, 1.0, dot(from_middle, from_middle) * 0.5);\n"
+	"    float2 grain_at = floor(input.Texture * TexelSize.zw) + BlurDirection.z * float2(37.0, 17.0);\n"
+	"    colour += photo_grain(grain_at) * BlurDirection.y * GRAIN_MOST;\n"
+	"    return float4(saturate(colour), here.a);\n"
+	"}\n";
 
 // Depth of field (DX11Post_Set_Depth_Of_Field), one pass over the tone mapped frame with the depth at
 // t1.  Tuning: the depth's way back to eye distance (x scale, y offset), the lens's blur in pixels for
@@ -1296,6 +1343,7 @@ DX11PostProcessClass::DX11PostProcessClass()
 	, SceneOcclusionShader(NULL)
 	, HazeShader(NULL)
 	, DepthOfFieldShader(NULL)
+	, PhotoShader(NULL)
 	, WrapSampler(NULL)
 	, Sampler(NULL)
 	, BlendState(NULL)
@@ -1318,6 +1366,8 @@ DX11PostProcessClass::DX11PostProcessClass()
 	, Hazed(false)
 	, HazeRefused(false)
 	, DepthOfFieldRefused(false)
+	, PhotoRefused(false)
+	, Photographed(false)
 	, HazeShroudView(NULL)
 	, AtmosphereRefused(false)
 	, WorldAoRefused(false)
@@ -1424,6 +1474,7 @@ void DX11PostProcessClass::Shutdown()
 	release_interface(reinterpret_cast<IUnknown **>(&Sampler));
 	release_interface(reinterpret_cast<IUnknown **>(&HazeShader));
 	release_interface(reinterpret_cast<IUnknown **>(&DepthOfFieldShader));
+	release_interface(reinterpret_cast<IUnknown **>(&PhotoShader));
 	release_interface(reinterpret_cast<IUnknown **>(&BackdropShader));
 	BackdropRefused = false;
 	for (unsigned index = 0; index < SUN_SHAFT_PROGRAMS; ++index) {
@@ -1451,6 +1502,7 @@ void DX11PostProcessClass::Shutdown()
 	Resolved = false;
 	HazeRefused = false;
 	DepthOfFieldRefused = false;
+	PhotoRefused = false;
 	AtmosphereRefused = false;
 	WorldAoRefused = false;
 	SunShaftRefused = false;
@@ -1802,6 +1854,7 @@ void DX11PostProcessClass::Open_Frame()
 	Shafted = false;
 	ShroudRemembered = false;
 	BackdropBlurred = false;
+	Photographed = false;
 }
 
 bool DX11PostProcessClass::Wants_Atmosphere_Programs() const
@@ -2085,6 +2138,62 @@ void DX11PostProcessClass::Load_Depth_Of_Field_Program(const void * bytecode, SI
 		DepthOfFieldShader = NULL;
 		DepthOfFieldRefused = true;
 	}
+}
+
+bool DX11PostProcessClass::Wants_Photo_Program() const
+{
+	return photo_changes_the_picture() && PhotoShader == NULL && !PhotoRefused && ShadersReady;
+}
+
+const char * DX11PostProcessClass::Photo_Program_Source() const
+{
+	static const std::string source = std::string(PIXEL_SHADER_PROLOGUE) + PHOTO_SHADER_BODY;
+	return source.c_str();
+}
+
+void DX11PostProcessClass::Load_Photo_Program(const void * bytecode, SIZE_T size)
+{
+	if (bytecode == NULL || FAILED(Device->Get_Device()->CreatePixelShader(bytecode, size, NULL, &PhotoShader))) {
+		PhotoShader = NULL;
+		PhotoRefused = true;
+	}
+}
+
+void DX11PostProcessClass::Compile_Photo_Program()
+{
+	if (PhotoShader == NULL && !compile_pixel_shader(compiler_function(), Device->Get_Device(), PHOTO_SHADER_BODY, &PhotoShader)) {
+		PhotoShader = NULL;
+		PhotoRefused = true;
+	}
+}
+
+bool DX11PostProcessClass::Photo_Scene()
+{
+	if (Photographed || PhotoShader == NULL || !photo_changes_the_picture()) {
+		return false;
+	}
+	// The backdrop's copy of the screen serves here too: it is taken again before any panel blurs.
+	ID3D11Resource * back = Backdrop_Back();
+	if (back == NULL) {
+		return false;
+	}
+	Device->Get_Context()->CopyResource(BackdropCopy.Texture, back);
+	back->Release();
+	BackdropBlurred = false;
+
+	PassSetup pass;
+	memset(&pass, 0, sizeof(pass));
+	pass.Shader = PhotoShader;
+	pass.Source = BackdropCopy.Resource;
+	pass.Destination = Device->Get_Back_Buffer_View();
+	pass.DestinationWidth = BackdropWidth;
+	pass.DestinationHeight = BackdropHeight;
+	pass.SourceWidth = BackdropWidth;
+	pass.SourceHeight = BackdropHeight;
+	pass.Photo = true;
+	Draw_Pass(pass);
+	Photographed = true;
+	return true;
 }
 
 bool DX11PostProcessClass::Haze_Scene(ID3D11ShaderResourceView * depth,
@@ -2703,7 +2812,7 @@ void DX11PostProcessClass::Draw_Pass(const PassSetup & pass)
 		block.Tuning[3] = AO_SPREAD;
 	}
 	if (pass.LensBlur > 0.0f) {
-		const float lines = static_cast<float>(pass.SourceHeight) / DEPTH_OF_FIELD_LINES * pass.LensBlur;
+		const float lines = static_cast<float>(pass.SourceHeight) / DEPTH_OF_FIELD_LINES * pass.LensBlur * DepthOfFieldStrength;
 		const bool tilt = DepthOfFieldMode == DX11_DEPTH_OF_FIELD_TILT;
 		block.Tuning[0] = EyeFromDepth[0];
 		block.Tuning[1] = EyeFromDepth[1];
@@ -2713,6 +2822,16 @@ void DX11PostProcessClass::Draw_Pass(const PassSetup & pass)
 		block.BlurDirection[1] = TILT_BAND_FROM;
 		block.BlurDirection[2] = DepthOfFieldFocus;
 		block.BlurDirection[3] = DepthOfFieldSharp;
+	}
+	if (pass.Photo) {
+		block.Tuning[0] = Photo.Exposure;
+		block.Tuning[1] = Photo.Contrast;
+		block.Tuning[2] = Photo.Saturation;
+		block.Tuning[3] = Photo.Warmth;
+		block.BlurDirection[0] = Photo.Vignette;
+		block.BlurDirection[1] = Photo.Grain;
+		block.BlurDirection[2] = Photo.GrainPattern;
+		block.BlurDirection[3] = Photo.Sepia;
 	}
 	block.WarpInfo[0] = static_cast<float>(WarpCount);
 	block.WarpInfo[1] = static_cast<float>(pass.SourceWidth) / static_cast<float>(pass.SourceHeight);

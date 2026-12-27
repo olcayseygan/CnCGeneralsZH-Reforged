@@ -270,6 +270,8 @@ public:
 	virtual void getFreeCameraPose( Coord3D *eye, Real *heading, Real *tilt ) const;
 	virtual void setFreeCameraFov( Real angle );
 	virtual Real getFreeCameraFov( void ) const;
+	virtual void setFreeCameraRoll( Real roll );
+	virtual Real getFreeCameraRoll( void ) const { return m_freeCameraRoll; }
 	virtual void setFreeCameraKeys( UnsignedInt keys ) { m_freeCameraKeys = keys; }
 
 
@@ -303,6 +305,9 @@ private:
 	UnsignedInt m_freeCameraLastStep;								///< Clock_Milliseconds of the last flight step
 	ICoord2D m_freeCameraMouse;											///< where the pointer was left after the last step
 	Bool m_freeCameraMouseValid;
+	Bool m_freeCameraLooking;												///< the mouse turns the view and its pointer is hidden
+	ICoord2D m_freeCameraPointer;										///< where the pointer was when it began to, put back there after
+	Vector3 m_freeCameraVelocity;										///< world units a second, eased toward what the keys ask
 	void stepFreeCamera( void );										///< fly and turn by what the keys and the mouse did since the last step
 	void setFreeCameraTransform( void );						///< the freecam's view, clip planes out to the far corner of the map
 

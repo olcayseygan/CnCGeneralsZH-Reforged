@@ -1439,6 +1439,58 @@ static void take_the_frame_to_the_screen()
 	Backend.Begin_Scene();
 }
 
+// Keeps the target and the viewport the interface draws to, and binds them again when a pass that
+// binds its own is done.
+class KeptTarget
+{
+public:
+	KeptTarget() : Context(Device.Get_Context()), Target(NULL), Depth(NULL), Viewports(1)
+	{
+		Context->OMGetRenderTargets(1, &Target, &Depth);
+		Context->RSGetViewports(&Viewports, &Viewport);
+	}
+
+	~KeptTarget()
+	{
+		Context->OMSetRenderTargets(1, &Target, Depth);
+		if (Viewports > 0) {
+			Context->RSSetViewports(1, &Viewport);
+		}
+		if (Target != NULL) {
+			Target->Release();
+		}
+		if (Depth != NULL) {
+			Depth->Release();
+		}
+	}
+
+private:
+	KeptTarget(const KeptTarget &);
+	KeptTarget & operator=(const KeptTarget &);
+
+	ID3D11DeviceContext * Context;
+	ID3D11RenderTargetView * Target;
+	ID3D11DepthStencilView * Depth;
+	D3D11_VIEWPORT Viewport;
+	UINT Viewports;
+};
+
+// The photo mode's look over the finished world, chain or no chain: Classic Graphics runs none and has
+// the world on the back buffer already.
+static void take_the_photo_look()
+{
+	if (Post.Wants_Photo_Program()) {
+		std::vector<unsigned char> code;
+		if (Backend.Compile_Pixel_Program(Post.Photo_Program_Source(), "dx11photo", code) && !code.empty()) {
+			Post.Load_Photo_Program(&code[0], code.size());
+		} else {
+			Post.Load_Photo_Program(NULL, 0);
+		}
+	}
+	const KeptTarget kept;
+	Post.Photo_Scene();
+}
+
 // The chain binds its own shaders, states and views on the context the backend's draws use.
 void Direct3D11_Finish_Scene(bool world)
 {
@@ -1471,7 +1523,11 @@ void Direct3D11_Finish_Scene(bool world)
 		// splats set (the switch off) it returns before touching anything.
 		Post.Heat_Haze_Scene(Device.Get_Depth_Texture());
 	}
-	if (Active && Post.Run_Chain()) {
+	const bool chained = Active && Post.Run_Chain();
+	if (Active && world) {
+		take_the_photo_look();
+	}
+	if (chained) {
 		// A camera cut or a frame with no camera before it has nothing to go half way from.  The
 		// world itself is kept once the health bars are on it (Direct3D11_World_Overlays_Drawn).
 		if (FrameGenMotion != NULL && (!Backend.Motion_Has_History() || Backend.Motion_Is_Cut())) {
@@ -1513,25 +1569,10 @@ bool Direct3D11_Draw_Backdrop(int x0, int y0, int x1, int y1, float radius)
 	}
 
 	// The passes bind their own target and viewport; the interface goes on where it was.
-	ID3D11DeviceContext * context = Device.Get_Context();
-	ID3D11RenderTargetView * target = NULL;
-	ID3D11DepthStencilView * depth = NULL;
-	context->OMGetRenderTargets(1, &target, &depth);
-	D3D11_VIEWPORT viewport;
-	UINT viewports = 1;
-	context->RSGetViewports(&viewports, &viewport);
-
-	const bool drew = Post.Draw_Backdrop((unsigned)x0, (unsigned)y0, (unsigned)x1, (unsigned)y1, radius);
-
-	context->OMSetRenderTargets(1, &target, depth);
-	if (viewports > 0) {
-		context->RSSetViewports(1, &viewport);
-	}
-	if (target != NULL) {
-		target->Release();
-	}
-	if (depth != NULL) {
-		depth->Release();
+	bool drew;
+	{
+		const KeptTarget kept;
+		drew = Post.Draw_Backdrop((unsigned)x0, (unsigned)y0, (unsigned)x1, (unsigned)y1, radius);
 	}
 	Backend.Forget_Bindings();
 	return drew;

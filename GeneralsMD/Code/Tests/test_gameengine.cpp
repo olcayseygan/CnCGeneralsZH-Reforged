@@ -37142,6 +37142,17 @@ TEST(day_night_light_leaves_the_hour_and_the_other_tables_alone)
 	CHECK_MEM( g.m_terrainObjectsLighting[ TIME_OF_DAY_MORNING ], firstNoonObjects, sizeof( firstNoonObjects ) );
 	CHECK_EQ( (Int)g.m_timeOfDay, (Int)TIME_OF_DAY_MORNING );
 
+	// the photo mode's midnight holds over the match's noon, and the release gives that noon back to the bit
+	const Real midnight = (Real)( DAYNIGHT_DAY_SECONDS + DAYNIGHT_DUSK_SECONDS + DAYNIGHT_NIGHT_SECONDS / 2 );
+	DayNight_applyMapLight( DayNight_palette(), 0 );
+	DayNight_holdPhotoLight( midnight );
+	CHECK_EQ( DayNight_lightAmount(), 1.0f );
+	DayNight_applyMapLight( DayNight_palette(), 0 );
+	CHECK_EQ( DayNight_lightAmount(), 1.0f );
+	DayNight_releasePhotoLight();
+	CHECK_MEM( g.m_terrainLighting[ TIME_OF_DAY_MORNING ], firstNoon, sizeof( firstNoon ) );
+	CHECK_MEM( g.m_terrainObjectsLighting[ TIME_OF_DAY_MORNING ], firstNoonObjects, sizeof( firstNoonObjects ) );
+
 	g.m_headless = TRUE;
 	CHECK( !DayNight_handsLightOver() );
 	g.m_headless = FALSE;
@@ -37151,6 +37162,16 @@ TEST(day_night_light_leaves_the_hour_and_the_other_tables_alone)
 	DayNight_resetPicture();
 	CHECK_EQ( g.m_shadowMapStrength, 0.4f );		// the whole game's setting comes back
 	CHECK_EQ( DayNight_lightAmount(), 0.0f );
+
+	// with the cycle off the release gives the map's own light back
+	memcpy( g.m_terrainLighting, savedTerrain, sizeof( savedTerrain ) );
+	DayNight_holdPhotoLight( midnight );
+	CHECK_EQ( DayNight_lightAmount(), 1.0f );
+	DayNight_releasePhotoLight();
+	CHECK_EQ( DayNight_lightAmount(), 0.0f );
+	CHECK_MEM( g.m_terrainLighting, savedTerrain, sizeof( savedTerrain ) );
+	CHECK_EQ( g.m_shadowMapStrength, 0.4f );
+	DayNight_resetPicture();
 	DayNight_setOverrideForTests( -1 );
 	memcpy( g.m_terrainLighting, savedTerrain, sizeof( savedTerrain ) );
 	memcpy( g.m_terrainObjectsLighting, savedObjects, sizeof( savedObjects ) );

@@ -290,6 +290,8 @@ public:
 		FREECAM_RIGHT		= 0x08,
 		FREECAM_UP			= 0x10,
 		FREECAM_DOWN		= 0x20,
+		FREECAM_ROLL_LEFT		= 0x40,
+		FREECAM_ROLL_RIGHT	= 0x80,
 	};
 	virtual void setFreeCamera( Bool on ) { }
 	virtual Bool isFreeCamera( void ) const { return FALSE; }
@@ -302,6 +304,9 @@ public:
 	/// the freecam's own horizontal field of view in radians, clamped; landing gives the player's lens back
 	virtual void setFreeCameraFov( Real angle ) { }
 	virtual Real getFreeCameraFov( void ) const { return 0.0f; }
+	/// the roll alone, in radians as setFreeCameraPose has it, held to a quarter turn either way
+	virtual void setFreeCameraRoll( Real roll ) { }
+	virtual Real getFreeCameraRoll( void ) const { return 0.0f; }
 	/// which of the FreeCameraKeys are held
 	virtual void setFreeCameraKeys( UnsignedInt keys ) { }
 

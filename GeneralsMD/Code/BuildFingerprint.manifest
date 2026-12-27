@@ -1938,6 +1938,7 @@ GameEngine/Include/GameClient/OptionsHotkeys.h
 GameEngine/Include/GameClient/ParabolicEase.h
 GameEngine/Include/GameClient/ParticleClosedForm.h
 GameEngine/Include/GameClient/ParticleSys.h
+GameEngine/Include/GameClient/PhotoMode.h
 GameEngine/Include/GameClient/PlaceEventTranslator.h
 GameEngine/Include/GameClient/PlayerColorScheme.h
 GameEngine/Include/GameClient/ProcessAnimateWindow.h
@@ -2675,6 +2676,7 @@ GameEngine/Source/GameClient/MessageStream/WindowXlat.cpp
 GameEngine/Source/GameClient/ModeAnnouncer.cpp
 GameEngine/Source/GameClient/ObserverCamera.cpp
 GameEngine/Source/GameClient/ParabolicEase.cpp
+GameEngine/Source/GameClient/PhotoMode.cpp
 GameEngine/Source/GameClient/PlayerColorScheme.cpp
 GameEngine/Source/GameClient/RadiusDecal.cpp
 GameEngine/Source/GameClient/ReachOverlay.cpp

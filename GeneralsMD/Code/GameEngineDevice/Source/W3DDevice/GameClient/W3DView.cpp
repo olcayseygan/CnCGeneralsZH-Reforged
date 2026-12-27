@@ -70,6 +70,7 @@
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/Keyboard.h"
 #include "GameClient/Mouse.h"
+#include "GameClient/PhotoMode.h"
 #include "GameClient/Image.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/Line2D.h"
@@ -295,6 +296,9 @@ W3DView::W3DView()
 	m_freeCameraLastStep = 0;
 	m_freeCameraMouse.x = m_freeCameraMouse.y = 0;
 	m_freeCameraMouseValid = FALSE;
+	m_freeCameraLooking = FALSE;
+	m_freeCameraPointer.x = m_freeCameraPointer.y = 0;
+	m_freeCameraVelocity.Set( 0.0f, 0.0f, 0.0f );
 
 }  // end W3DView
 
@@ -1255,7 +1259,12 @@ void W3DView::aimCamera(CameraTransformSource source)
 // crosses it in seven and a half seconds; Shift is four times that.
 static const Real FREECAM_SPEED = 400.0f;									///< world units a second
 static const Real FREECAM_FAST = 4.0f;
+static const Real FREECAM_SLOW = 0.25f;										///< Ctrl, for the last few steps to a frame
+static const Real FREECAM_EASE = 9.0f;										///< how fast the flight takes up its speed, the share left falling by e^-9 a second
 static const Real FREECAM_TURN_PER_PIXEL = 0.0025f;				///< radians of heading or tilt per pixel of mouse
+static const Real FREECAM_FULL_TURN_FOV = DEG_TO_RADF( 45.0f );	///< under this the turn shrinks with the lens, so a long one can be aimed
+static const Real FREECAM_ROLL_A_SECOND = DEG_TO_RADF( 30.0f );
+static const Real FREECAM_MOST_ROLL = DEG_TO_RADF( 90.0f );
 // Look_At has no up straight up or straight down; half a degree short of either is the only limit
 static const Real FREECAM_STEEPEST = DEG_TO_RADF( 89.5f );
 // the wheel's lens, horizontal: a long lens for a face in the crowd, a wide one for a whole base up close
@@ -1303,6 +1312,8 @@ void W3DView::setFreeCamera( Bool on )
 		m_freeCameraScripted = FALSE;
 	m_freeCameraKeys = 0;
 	m_freeCameraMouseValid = FALSE;
+	m_freeCameraLooking = FALSE;
+	m_freeCameraVelocity.Set( 0.0f, 0.0f, 0.0f );
 	m_freeCameraLastStep = Clock_Milliseconds();
 	// the wheel's lens stays in the camera until something sets it again, and only the isometric
 	// switch does: landing puts the player's lens back itself
@@ -1349,11 +1360,20 @@ Real W3DView::getFreeCameraFov( void ) const
 }
 
 //-------------------------------------------------------------------------------------------------
+void W3DView::setFreeCameraRoll( Real roll )
+{
+	m_freeCameraRoll = WWMath::Clamp( roll, -FREECAM_MOST_ROLL, FREECAM_MOST_ROLL );
+	if (m_freeCamera)
+		setFreeCameraTransform();
+}
+
+//-------------------------------------------------------------------------------------------------
 /** One render frame of flight.  The mouse turns the view with no button held: the pointer is put
 	* back in the middle of the view after every step, so it never stops at a screen edge, and it is
 	* hidden.  Only Win32Mouse can move the pointer so far, so on SDL the mouse does not turn the
 	* freecam yet (ponytail: SdlMouse::warpCursor through SDL_WarpMouseInWindow would add it).
-	* While the console is open the pointer and the keys are the console's. */
+	* While the console is open the pointer and the keys are the console's, and over the photo mode's
+	* panel the pointer is free until the right button is held. */
 //-------------------------------------------------------------------------------------------------
 void W3DView::stepFreeCamera( void )
 {
@@ -1364,13 +1384,20 @@ void W3DView::stepFreeCamera( void )
 		seconds = 0.1f;	// a hitch is not a reason to jump across the map
 
 	const Bool consoleOpen = TheGameConsole && TheGameConsole->isOpen();
-	if (TheMouse && !consoleOpen)
+	const Bool looks = !consoleOpen && (!PhotoMode_isOn() || PhotoMode_looksWithMouse());
+	if (TheMouse && looks)
 	{
 		const ICoord2D pos = TheMouse->getMouseStatus()->pos;
+		if (!m_freeCameraLooking)
+		{
+			m_freeCameraLooking = TRUE;
+			m_freeCameraPointer = pos;
+		}
+		const Real turnPerPixel = FREECAM_TURN_PER_PIXEL * min( getFreeCameraFov() / FREECAM_FULL_TURN_FOV, 1.0f );
 		if (m_freeCameraMouseValid)
 		{
-			m_freeCameraHeading -= (Real)(pos.x - m_freeCameraMouse.x) * FREECAM_TURN_PER_PIXEL;
-			m_freeCameraTilt = freeCameraTilt( m_freeCameraTilt - (Real)(pos.y - m_freeCameraMouse.y) * FREECAM_TURN_PER_PIXEL );
+			m_freeCameraHeading -= (Real)(pos.x - m_freeCameraMouse.x) * turnPerPixel;
+			m_freeCameraTilt = freeCameraTilt( m_freeCameraTilt - (Real)(pos.y - m_freeCameraMouse.y) * turnPerPixel );
 			m_freeCameraHeading = WWMath::Wrap( m_freeCameraHeading, (Real)-PI, (Real)PI );
 		}
 		ICoord2D middle;
@@ -1386,6 +1413,9 @@ void W3DView::stepFreeCamera( void )
 	else
 	{
 		m_freeCameraMouseValid = FALSE;
+		if (TheMouse && m_freeCameraLooking)
+			TheMouse->warpCursor( m_freeCameraPointer.x, m_freeCameraPointer.y );
+		m_freeCameraLooking = FALSE;
 		if (TheMouse && !TheMouse->getVisibility())
 			TheMouse->setVisibility( TRUE );
 	}
@@ -1401,8 +1431,14 @@ void W3DView::stepFreeCamera( void )
 	if (keys & FREECAM_LEFT)			move -= right;
 	if (keys & FREECAM_UP)				move += up;
 	if (keys & FREECAM_DOWN)			move -= up;
-	const Real speed = FREECAM_SPEED * ((TheKeyboard && TheKeyboard->isShift()) ? FREECAM_FAST : 1.0f);
-	m_freeCameraEye += move * (speed * seconds);
+	const Real pace = (TheKeyboard && TheKeyboard->isShift()) ? FREECAM_FAST : (TheKeyboard && TheKeyboard->isCtrl()) ? FREECAM_SLOW : 1.0f;
+	const Vector3 asked = move * (FREECAM_SPEED * pace * PhotoMode_flightSpeed());
+	m_freeCameraVelocity += (asked - m_freeCameraVelocity) * (1.0f - (Real)exp( -FREECAM_EASE * seconds ));
+	m_freeCameraEye += m_freeCameraVelocity * seconds;
+
+	if (keys & FREECAM_ROLL_LEFT)		m_freeCameraRoll -= FREECAM_ROLL_A_SECOND * seconds;
+	if (keys & FREECAM_ROLL_RIGHT)	m_freeCameraRoll += FREECAM_ROLL_A_SECOND * seconds;
+	m_freeCameraRoll = WWMath::Clamp( m_freeCameraRoll, -FREECAM_MOST_ROLL, FREECAM_MOST_ROLL );
 }
 
 //-------------------------------------------------------------------------------------------------

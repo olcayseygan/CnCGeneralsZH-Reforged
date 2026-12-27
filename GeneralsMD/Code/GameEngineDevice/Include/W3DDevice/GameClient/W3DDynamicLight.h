@@ -87,6 +87,10 @@ public:
 	void setFrameFade(UnsignedInt frameIncreaseTime, UnsignedInt decayFrameTime);
 	void setDecayRange(void) {m_decayRange = true;};
 	void setDecayColor(void) {m_decayColor = true;};
+	/// the reach a pulse was made with, before its fade; 0 for a light that does not shrink
+	Real getPulseRange(void) const {return m_decayRange ? m_targetRange : 0.0f;};
+	/// logic frames a pulse takes to fade
+	UnsignedInt getPulseFadeFrames(void) const {return m_decayFrameCount;};
 	// Cull returns true if the terrain vertex at x,y is outside of the light's influence.
 	Bool cull(Int x, Int y ) {return (x<m_minX||y<m_minY||x>m_maxX||y>m_maxY);}
 };

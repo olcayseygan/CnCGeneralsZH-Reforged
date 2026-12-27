@@ -523,7 +523,8 @@ const unsigned NORMAL_MAPPED_LIGHTS = 4;
 // (Direct3D11_Set_Blast_Lights) and, while this runs, leaves them out of the per-object vertex
 // lights and the terrain's per-vertex relight, which held four to an object and lit the ground in
 // ten-unit steps.  Each slot is the world position with the far reach in w, the diffuse colour
-// with the near reach (full strength inside it) in w, and the ambient colour.  The falloff and the
+// with the near reach (full strength inside it) in w, and the ambient colour with the light's room
+// over the common cap in w (nought for all but explosions).  The falloff and the
 // facing are the terrain relight's (HeightMapRenderObjClass::doTheDynamicLight); the colours come
 // over divided by the map's own terrain light, so the result is a gain on the lit pixel the way the
 // headlights' is, and the shroud stays black.  The surface is turned to face the eye, which the
@@ -546,6 +547,7 @@ const unsigned NORMAL_MAPPED_LIGHTS = 4;
 	"    float3 surface = facing * rsqrt(max(dot(facing, facing), 1e-20));\n" \
 	"    if (dot(surface, eye.xyz - world.xyz) < 0.0) surface = -surface;\n" \
 	"    float3 light = float3(0.0, 0.0, 0.0);\n" \
+	"    float room = 0.0, explosions = 0.0;\n" \
 	"    int count = (int)BlastLightParameters.x;\n" \
 	"    [loop] for (int i = 0; i < count; ++i) {\n" \
 	"        float3 to = BlastLightPosition[i].xyz - world.xyz;\n" \
@@ -555,15 +557,22 @@ const unsigned NORMAL_MAPPED_LIGHTS = 4;
 	"        float inner = BlastLightDiffuse[i].w;\n" \
 	"        float fall = saturate(1.0 - (dist - inner) / max(reach - inner, 0.001));\n" \
 	"        float shade = saturate(dot(surface, to / max(dist, 0.001)));\n" \
-	"        light += fall * (shade * BlastLightDiffuse[i].rgb + BlastLightAmbient[i].rgb);\n" \
+	"        float3 one = fall * (shade * BlastLightDiffuse[i].rgb + BlastLightAmbient[i].rgb);\n" \
+	"        light += one;\n" \
+	"        float roomy = BlastLightAmbient[i].w > 0.0 ? max(one.r, max(one.g, one.b)) : 0.0;\n" \
+	"        explosions += roomy;\n" \
+	"        room += roomy * BlastLightAmbient[i].w;\n" \
 	"    }\n" \
 	"    // Straight up to a half, then a knee towards three quarters, so the lit pixel at most\n" \
 	"    // brightens by 1.75: the terrain relight clamped its sum at white, and a nuke's light\n" \
 	"    // uncapped took the ground to white in a few frames.  The knee is taken on the brightest\n" \
-	"    // channel and the colour scaled by it, so a fire's orange stays orange as it grows.\n" \
+	"    // channel and the colour scaled by it, so a fire's orange stays orange as it grows.  A light\n" \
+	"    // with room of its own (an explosion on a dark map) lifts the knee's end as it comes on, whatever\n" \
+	"    // else lights the pixel, so a fire beside the blast never dims it.\n" \
 	"    float peak = max(light.r, max(light.g, light.b));\n" \
 	"    float over = max(peak - 0.5, 0.0);\n" \
-	"    float held = min(peak, 0.5) + 0.25 * over / (0.25 + over);\n" \
+	"    float knee = 0.25 + room / (0.25 + explosions);\n" \
+	"    float held = min(peak, 0.5) + knee * over / (knee + over);\n" \
 	"    return light * (held / max(peak, 1e-4));\n" \
 	"}\n" \
 	"\n"

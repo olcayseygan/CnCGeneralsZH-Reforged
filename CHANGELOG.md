@@ -8,6 +8,16 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## A new bar over the menus, and a page for every unit
+
+The menus have a new top. Settings, back and forward stand at the left, the emblem beside them takes you home, and the big tabs run across the middle with their own pages in the row below. Your account and the power key are at the right. The same bar is there whether you play offline or online.
+
+UNITS is a new tab. It has every unit of the USA, China and the GLA in one grid: point at one and it grows and tells you its name, type a name or pick infantry, vehicles or aircraft and the rest go dark. Press one and it drives, walks or flies in the middle of its own page, with its price, what it is strong and weak against, its abilities, the upgrades that change it, its attack, defense and speed, and the buildings it needs. Point at an ability or an upgrade to read what it does. The arrows at the two ends of the row go to the unit before and the unit after.
+
+Online, the page also shows how often you built that unit, how often you won with it and how many you lost, and Skins is one press away from the unit you are looking at.
+
+The card over the Angry Mob's button no longer claims 99,999 health and no damage, and with a mod the card names a unit's armor plainly.
+
 ## Watch your replays without leaving online
 
 Replays used to sit in the online power menu, and opening them signed you out and closed your room. Now they have a tab of their own beside Skins, with the same list, search and match details as offline. Press WATCH REPLAY and the match plays while you stay signed in, and when it ends you are back on that tab.

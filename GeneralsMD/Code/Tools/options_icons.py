@@ -1,7 +1,7 @@
 """The menus' marks: one for each page of the options screen's rail, the magnifier of its search, then the
 online pages' keys and ranks (OnlineHome.cpp, homeIcon).
 
-64x64 cells in one 1024x64 texture, drawn 15 to 26 pixels tall at 1080: outlines of our own in white
+64x64 cells in one 1024x128 texture, drawn 15 to 26 pixels tall at 1080: outlines of our own in white
 on nothing, so the code tints them to the line's ink (green on the open page).  Every shape is
 written on a 24 unit grid, painted at 4x and box filtered down.
 
@@ -19,7 +19,8 @@ OUT_PATH = os.path.join(HERE, "..", "Data", "Art", "Textures", TEXTURE)
 INI_PATH = os.path.join(HERE, "..", "Data", "INI", "MappedImages", "HandCreated", "ReforgedOptionsIcons.ini")
 
 CELL = 64
-SHEET_WIDTH = 1024
+SHEET = (1024, 128)
+COLUMNS = SHEET[0] // CELL
 OVERSAMPLE = 4
 GRID = 24
 MARGIN = 2                                      # texels clear round a cell, so a filtered edge never meets its neighbour
@@ -59,6 +60,11 @@ ICONS = {
     "Officer": [("line", 4, 11, 12, 4), ("line", 12, 4, 20, 11), ("line", 4, 20, 12, 13), ("line", 12, 13, 20, 20)],
     "Map": [("line", 3, 6, 9, 3), ("line", 9, 3, 15, 6), ("line", 15, 6, 21, 3), ("line", 21, 3, 21, 18), ("line", 21, 18, 15, 21),
             ("line", 15, 21, 9, 18), ("line", 9, 18, 3, 21), ("line", 3, 21, 3, 6), ("line", 9, 3, 9, 18), ("line", 15, 6, 15, 21)],
+    "Back": [("shape", 17, 3, 17, 21, 6, 12)],
+    "Forward": [("shape", 7, 3, 7, 21, 18, 12)],
+    "Infantry": [("ring", 12, 6, 4), ("shape", 4, 22, 6, 13, 18, 13, 20, 22)],
+    "Vehicle": [("shape", 2, 19, 4, 14, 20, 14, 22, 19), ("shape", 8, 14, 9, 9, 15, 9, 16, 14), ("line", 9, 11, 1, 9)],
+    "Aircraft": [("shape", 12, 1, 14, 9, 23, 15, 23, 17, 14, 15, 13, 20, 16, 23, 8, 23, 11, 20, 10, 15, 1, 17, 1, 15, 10, 9)],
 }
 
 
@@ -93,22 +99,28 @@ def cell(strokes):
     return white
 
 
+def place(index):
+    """A mark's cell on the sheet: left, top, right, bottom."""
+    left, top = index % COLUMNS * CELL, index // COLUMNS * CELL
+    return left, top, left + CELL, top + CELL
+
+
 def texture():
-    sheet = Image.new("RGBA", (SHEET_WIDTH, CELL), (255, 255, 255, 0))
+    sheet = Image.new("RGBA", SHEET, (255, 255, 255, 0))
     for index, strokes in enumerate(ICONS.values()):
-        sheet.paste(cell(strokes), (index * CELL, 0))
+        sheet.paste(cell(strokes), place(index)[:2])
     return sheet
 
 
 def check(sheet):
     for index, name in enumerate(ICONS):
-        alpha = sheet.crop((index * CELL, 0, (index + 1) * CELL, CELL)).getchannel("A")
+        alpha = sheet.crop(place(index)).getchannel("A")
         left, top, right, bottom = alpha.getbbox()
         assert min(left, top, CELL - right, CELL - bottom) >= 1, "%s touches its cell's edge: %s" % (name, alpha.getbbox())
         assert sum(alpha.histogram()[128:]) > CELL * CELL // 10, "%s is a speck" % name
 
 
-def ini_text(width):
+def ini_text():
     blocks = ["; The menus' marks, white for the code to tint: the options screen's, then the online pages'.\n"
               "; Written by Tools/options_icons.py with Art/Textures/%s; do not edit by hand.\n" % TEXTURE]
     for index, name in enumerate(ICONS):
@@ -116,9 +128,9 @@ def ini_text(width):
                       "  Texture = %s\n"
                       "  TextureWidth = %d\n"
                       "  TextureHeight = %d\n"
-                      "  Coords = Left:%d Top:0 Right:%d Bottom:%d\n"
+                      "  Coords = Left:%d Top:%d Right:%d Bottom:%d\n"
                       "  Status = NONE\n"
-                      "End\n" % (name, TEXTURE, width, CELL, index * CELL, (index + 1) * CELL, CELL))
+                      "End\n" % (name, TEXTURE, *SHEET, *place(index)))
     return "\n".join(blocks)
 
 
@@ -126,7 +138,7 @@ def contact_sheet(sheet, path):
     sizes = (20, 22, 26, 40)
     board = Image.new("RGBA", (len(ICONS) * 60 + 20, 200), (6, 6, 8, 255))
     for index in range(len(ICONS)):
-        mark = sheet.crop((index * CELL, 0, (index + 1) * CELL, CELL))
+        mark = sheet.crop(place(index))
         y = 12
         for size in sizes:
             board.alpha_composite(mark.resize((size, size), Image.BOX), (16 + index * 60, y))
@@ -142,7 +154,7 @@ def main():
     check(sheet)
     sheet.save(OUT_PATH)
     with open(INI_PATH, "w", newline="\r\n") as ini:
-        ini.write(ini_text(sheet.width))
+        ini.write(ini_text())
     print(OUT_PATH)
     print(INI_PATH)
     if chosen.sheet:

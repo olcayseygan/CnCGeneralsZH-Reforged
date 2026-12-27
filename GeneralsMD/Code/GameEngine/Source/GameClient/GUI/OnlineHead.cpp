@@ -18,7 +18,7 @@
 
 // FILE: OnlineHead.cpp ///////////////////////////////////////////////////////////////////////////
 //
-// The online pages' tabs, settings key and power menu.  See OnlineHead.h.
+// The bar over the menus' pages and its power menu.  See OnlineHead.h.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
@@ -33,6 +33,7 @@
 #include "GameClient/GameWindow.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GUICallbacks.h"
+#include "GameClient/Image.h"
 #include "GameClient/MessageBox.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/OnlineHead.h"
@@ -43,19 +44,23 @@
 #include "GameClient/WindowLayout.h"
 #include "GameLogic/GameLogic.h"
 #include "GameNetwork/GameSpy/MainMenuUtils.h"
+#include "GameNetwork/GameSpy/PeerDefs.h"
 #include "GameNetwork/Online/OnlineProfile.h"
 #include "GameNetwork/Online/OnlineQueues.h"
+
+// at 1080, from the screen's left up to HOME_LEFT_ANCHORED and from its right past it (homeRect).  BAR_FOOT and SLANT
+// are Tools/top_bar_art.py's too
+enum { BAR_FOOT = 62, BAR_MIDDLE = 31, ROW_MIDDLE = 86, SLANT = 16, TABS_LEFT = 424, ACCOUNT_LEFT = 1590, POWER_LEFT = 1840, SCREEN_RIGHT = 1920 };
+enum { BAR_ICON = 26, STEP_ICON = 22 };
 
 struct HeadTab
 {
 	UIStyle::OnlineTab tab;
 	UnicodeString words;
-	IRegion2D box;
 };
 static std::vector<HeadTab> s_tabs;
-static Int s_tabText = HOME_TAB_TEXT;			///< the size they all fit at
-static IRegion2D s_gear, s_power;
-static IRegion2D s_online;						///< the offline game's key to the online one
+static Int s_tabWide = 0;							///< in pixels, each as wide as the others
+static Int s_tabText = 0;							///< the size they all fit at
 
 static OnlinePlayPage s_page;
 static GameWindow *s_head = NULL;
@@ -64,6 +69,7 @@ static HomePress s_signIn = NULL;
 static Bool s_isOverBar = FALSE;
 static Bool s_hasMissions = FALSE, s_hasPass = FALSE;		///< as the server last said, for a page that was cut off
 static Bool s_optionsOpen = FALSE;
+static HeadTrail s_trail;
 
 static Bool menuOpen( void )
 {
@@ -76,10 +82,21 @@ static Bool isSolo( void )
 	return s_page.tab >= UIStyle::SOLO_TAB_HOME;
 }
 
+static UIStyle::OnlineTab homeTab( void )
+{
+	return isSolo() ? UIStyle::SOLO_TAB_HOME : UIStyle::ONLINE_TAB_HOME;
+}
+
 /// -nomultiplayer, the launcher's Play past a waiting update
 static Bool isLocked( UIStyle::OnlineTab tab )
 {
 	return tab == UIStyle::SOLO_TAB_LAN && TheGlobalData->m_noMultiplayer;
+}
+
+static Bool isLive( UIStyle::OnlineTab tab )
+{
+	GameWindow *master = UIStyle::onlineTabWindow( tab );
+	return s_signIn || ( master ? master->winGetEnabled() : !isLocked( tab ) );
 }
 
 static Bool isHeld( void )
@@ -87,125 +104,117 @@ static Bool isHeld( void )
 	return onlinePlayWaiting() || ( s_page.busy && s_page.busy() );
 }
 
-/// Where the page's own head is, or the home's board where a bar covers that one (a menu board narrower than 16:9)
-static Bool standsOnMenuBoard( void )
+//-------------------------------------------------------------------------------------------------
+// The way back.
+//-------------------------------------------------------------------------------------------------
+
+void HeadTrail::visit( UIStyle::OnlineTab tab )
 {
-	if (!s_page.menuBoard || !s_isOverBar)
-		return s_page.menuBoard;
-	homeStandOn( TRUE );
-	const Int rule = homeRect( 0, UIStyle::MENU_HEADER_RULE, 0, 0 ).lo.y;
-	homeStandOn( FALSE );
-	return rule <= homeBarPane().lo.y;
+	if (!m_visited.empty() && ( m_visited.front() >= UIStyle::SOLO_TAB_HOME ) != ( tab >= UIStyle::SOLO_TAB_HOME ))
+		m_visited.clear();
+	if (m_visited.empty())
+	{
+		m_visited.push_back( tab );
+		m_at = 0;
+	}
+	else if (tab == getBefore())
+		--m_at;
+	else if (tab == getAfter())
+		++m_at;
+	else if (tab != m_visited[ m_at ])
+	{
+		m_visited.resize( ++m_at );
+		m_visited.push_back( tab );
+	}
+}
+
+UIStyle::OnlineTab HeadTrail::getBefore( void ) const
+{
+	return m_at > 0 ? m_visited[ m_at - 1 ] : UIStyle::ONLINE_TAB_NONE;
+}
+
+UIStyle::OnlineTab HeadTrail::getAfter( void ) const
+{
+	return m_at + 1 < m_visited.size() ? m_visited[ m_at + 1 ] : UIStyle::ONLINE_TAB_NONE;
 }
 
 //-------------------------------------------------------------------------------------------------
-// The tabs and the two keys.
+// The tabs, and the pages under each.
 //-------------------------------------------------------------------------------------------------
 
-/// the tabs from left on in room, at that size: as wide as each other, else as their words ask and a share of the rest.
-/// FALSE when the words want more, unless they are to be shortened
-static Bool standTabs( Int left, Int room, Int text, Bool isShortened )
+/// a page, the tab it stands under and its name in that tab's row.  A tab is the first of its pages, tabLabel its own name
+static const struct { UIStyle::OnlineTab page, tab; const char *label, *tabLabel; } PAGES[] =
 {
-	enum { WIDEST = 162, SOLO_WIDEST = 188, GAP = 8, PAD = 20, MOST_SHARE = 24 };
-	const Int count = (Int)s_tabs.size(), gap = homeHeadPx( GAP ), widestDrawn = isSolo() ? SOLO_WIDEST : WIDEST;
-	const Int equal = min( homeHeadPx( (Real)widestDrawn ), ( room + gap ) / count - gap );
-	GameFont *font = homeHeadFont( text, TRUE );
-	std::vector<Int> widths( count );
-	Int widest = 0, all = ( count - 1 ) * gap;
-	for (Int i = 0; i < count; ++i)
-	{
-		widths[ i ] = homeWidth( s_tabs[ i ].words, font ) + homeHeadPx( PAD );
-		widest = max( widest, widths[ i ] );
-		all += widths[ i ];
-	}
-	const Bool isEqual = widest <= equal || isShortened;
-	if (!isEqual && all > room)
-		return FALSE;
-	const Int share = min( ( room - all ) / count, homeHeadPx( MOST_SHARE ) );
-	for (Int i = 0; i < count; ++i)
-	{
-		IRegion2D &box = s_tabs[ i ].box;
-		box.lo.x = left;
-		box.hi.x = left + ( isEqual ? equal : widths[ i ] + share );
-		left = box.hi.x + gap;
-	}
-	s_tabText = text;
-	return TRUE;
+	{ UIStyle::ONLINE_TAB_HOME,			UIStyle::ONLINE_TAB_HOME,			"GUI:OnlineTabHome",			"GUI:OnlineTabHome" },
+	{ UIStyle::ONLINE_TAB_PASS,			UIStyle::ONLINE_TAB_HOME,			"GUI:OnlineTabPass",			NULL },
+	{ UIStyle::ONLINE_TAB_UNITS,		UIStyle::ONLINE_TAB_UNITS,		"GUI:UnitsTab",						"GUI:UnitsTab" },
+	{ UIStyle::ONLINE_TAB_SKINS,		UIStyle::ONLINE_TAB_UNITS,		"GUI:OnlineSkinsButton",	NULL },
+	{ UIStyle::ONLINE_TAB_CUSTOM,		UIStyle::ONLINE_TAB_CUSTOM,		"GUI:OnlineTabCustom",		"GUI:GamesTab" },
+	{ UIStyle::ONLINE_TAB_MISSIONS,	UIStyle::ONLINE_TAB_CUSTOM,		"GUI:OnlineHubMissions",	NULL },
+	{ UIStyle::ONLINE_TAB_LADDER,		UIStyle::ONLINE_TAB_LADDER,		"GUI:OnlineLadderButton",	"GUI:OnlineLadderButton" },
+	{ UIStyle::ONLINE_TAB_REPLAYS,	UIStyle::ONLINE_TAB_REPLAYS,	"GUI:SPReplays",					"GUI:SPReplays" },
+	{ UIStyle::SOLO_TAB_HOME,				UIStyle::SOLO_TAB_HOME,				"GUI:OnlineTabHome",			"GUI:OnlineTabHome" },
+	{ UIStyle::SOLO_TAB_UNITS,			UIStyle::SOLO_TAB_UNITS,			"GUI:UnitsTab",						"GUI:UnitsTab" },
+	{ UIStyle::SOLO_TAB_SKIRMISH,		UIStyle::SOLO_TAB_SKIRMISH,		"GUI:Skirmish",						"GUI:Skirmish" },
+	{ UIStyle::SOLO_TAB_MISSIONS,		UIStyle::SOLO_TAB_MISSIONS,		"GUI:OnlineHubMissions",	"GUI:OnlineHubMissions" },
+	{ UIStyle::SOLO_TAB_LAN,				UIStyle::SOLO_TAB_LAN,				"GUI:SoloTabLan",					"GUI:SoloTabLan" },
+	{ UIStyle::SOLO_TAB_SAVED,			UIStyle::SOLO_TAB_SAVED,			"GUI:SoloTabSaved",				"GUI:SoloTabSaved" },
+};
+
+static Bool isOffered( UIStyle::OnlineTab page )
+{
+	if (page == UIStyle::ONLINE_TAB_MISSIONS)
+		return s_hasMissions;
+	if (page == UIStyle::ONLINE_TAB_PASS)
+		return s_hasPass;
+	return ( page >= UIStyle::SOLO_TAB_HOME ) == isSolo();
 }
 
-/// beside the title where the drawings have them; 4:3 has no room for that, and they start nearer the title and end
-/// nearer the keys, the server's words leaving first the city and then the count
-static void fitTabs( void )
+/// ONLINE_TAB_NONE for a player's profile, which is under none
+static UIStyle::OnlineTab tabOf( UIStyle::OnlineTab page )
 {
-	enum { TABS_LEFT = 440, SERVER_ROOM = 250, TITLE_GAP = 32, SERVER_LEAST = 150, LEAST_TEXT = 14 };		// a ping of three digits and its light
-	const Int drawnLeft = homeRect( TABS_LEFT, 0, 0, 0 ).lo.x, nearLeft = min( drawnLeft, homeTitleRight() + homeHeadPx( TITLE_GAP ) );
-	const Int soloEnd = ( OnlineIsEnabled() ? s_online.lo.x : s_gear.lo.x ) - homeHeadPx( TITLE_GAP );
-	const Int drawnEnd = isSolo() ? soloEnd : s_gear.lo.x - homeHeadPx( SERVER_ROOM );
-	const Int nearRoom = ( isSolo() ? soloEnd : s_gear.lo.x - homeHeadPx( SERVER_LEAST ) ) - nearLeft;
-	for (Int text = HOME_TAB_TEXT; text >= LEAST_TEXT; --text)
-		if (standTabs( drawnLeft, drawnEnd - drawnLeft, text, FALSE ))
-			return;
-	for (Int text = HOME_TAB_TEXT; text >= LEAST_TEXT; --text)
-		if (standTabs( nearLeft, nearRoom, text, FALSE ))
-			return;
-	standTabs( nearLeft, nearRoom, LEAST_TEXT, TRUE );
+	for (size_t i = 0; i < ARRAY_SIZE( PAGES ); ++i)
+		if (PAGES[ i ].page == page)
+			return PAGES[ i ].tab;
+	return UIStyle::ONLINE_TAB_NONE;
 }
 
-static void addTab( UIStyle::OnlineTab tab, const char *label )
+static Int widestTab( Int text )
 {
-	HeadTab added;
-	added.tab = tab;
-	added.words = UIStyle::capitals( TheGameText->fetch( label ) );
-	s_tabs.push_back( added );
+	GameFont *font = homeFont( text, TRUE );
+	Int widest = 0;
+	for (size_t i = 0; i < s_tabs.size(); ++i)
+		widest = max( widest, homeWidth( s_tabs[ i ].words, font ) );
+	return widest;
 }
 
-static void addOnlineTabs( void )
+enum { TAB_PAD = 24 };		///< clear of a tab's words, both sides together
+
+static void layTabs( void )
 {
+	enum { WIDEST = 186, TEXT = 20, LEAST_TEXT = 14 };
 	if (s_signIn == NULL)
 	{
 		s_hasMissions = OnlineCoopAvailable();
 		s_hasPass = OnlineLevelsAvailable();
 	}
-	addTab( UIStyle::ONLINE_TAB_HOME, "GUI:OnlineTabHome" );
-	addTab( UIStyle::ONLINE_TAB_CUSTOM, "GUI:OnlineTabCustom" );
-	if (s_hasMissions)
-		addTab( UIStyle::ONLINE_TAB_MISSIONS, "GUI:OnlineHubMissions" );
-	addTab( UIStyle::ONLINE_TAB_LADDER, "GUI:OnlineLadderButton" );
-	if (s_hasPass)
-		addTab( UIStyle::ONLINE_TAB_PASS, "GUI:OnlineTabPass" );
-	addTab( UIStyle::ONLINE_TAB_SKINS, "GUI:OnlineSkinsButton" );
-	addTab( UIStyle::ONLINE_TAB_REPLAYS, "GUI:SPReplays" );
-}
-
-static void addSoloTabs( void )
-{
-	addTab( UIStyle::SOLO_TAB_HOME, "GUI:OnlineTabHome" );
-	addTab( UIStyle::SOLO_TAB_SKIRMISH, "GUI:Skirmish" );
-	addTab( UIStyle::SOLO_TAB_MISSIONS, "GUI:OnlineHubMissions" );
-	addTab( UIStyle::SOLO_TAB_LAN, "GUI:SoloTabLan" );
-	addTab( UIStyle::SOLO_TAB_SAVED, "GUI:SoloTabSaved" );
-}
-
-static void layHead( void )
-{
 	s_tabs.clear();
-	if (isSolo())
-		addSoloTabs();
-	else
-		addOnlineTabs();
-
-	homeStandOn( standsOnMenuBoard() );
-	s_gear = homeRect( 1776, 50, 1814, 88 );
-	s_power = homeRect( 1822, 50, 1860, 88 );
-	s_online = homeRect( 1580, 50, 1764, 88 );
-	fitTabs();
-	for (size_t i = 0; i < s_tabs.size(); ++i)
+	for (size_t i = 0; i < ARRAY_SIZE( PAGES ); ++i)
 	{
-		s_tabs[ i ].box.lo.y = s_gear.lo.y;
-		s_tabs[ i ].box.hi.y = s_gear.hi.y;
+		if (PAGES[ i ].tabLabel == NULL || !isOffered( PAGES[ i ].tab ))
+			continue;
+		HeadTab added;
+		added.tab = PAGES[ i ].tab;
+		added.words = UIStyle::capitals( TheGameText->fetch( PAGES[ i ].tabLabel ) );
+		s_tabs.push_back( added );
 	}
-	homeHeadRoom( s_tabs.back().box.hi.x, s_gear.lo.x );
-	homeStandOn( FALSE );
+
+	const Bool hasRightCell = !isSolo() || OnlineIsEnabled();		// the account, or the offline game's key to the online one
+	const IRegion2D room = homeRect( TABS_LEFT, 0, hasRightCell ? ACCOUNT_LEFT : POWER_LEFT, 0 );
+	s_tabWide = min( homePx( (Real)WIDEST ), ( room.hi.x - room.lo.x - homePx( (Real)SLANT ) ) / (Int)s_tabs.size() );
+	s_tabText = TEXT;
+	while (s_tabText > LEAST_TEXT && widestTab( s_tabText ) > s_tabWide - homePx( (Real)TAB_PAD ))
+		--s_tabText;
 }
 
 static void pressTab( Int tab )
@@ -217,8 +226,8 @@ static void pressTab( Int tab )
 		// what lies open over the page he asks for
 		if (isSolo())
 			s_page.escape();
-		else
-			onlinePlayEscape();
+		else if (!onlinePlayEscape() && s_page.escape)
+			s_page.escape();
 	}
 	else if (s_signIn)
 		s_signIn( 0 );
@@ -232,6 +241,25 @@ Bool onlineHeadPress( UIStyle::OnlineTab tab )
 		return FALSE;
 	pressTab( tab );
 	return TRUE;
+}
+
+/// out of what lies open on the page first
+static void pressBack( Int )
+{
+	if (isHeld() || ( s_page.escape && s_page.escape() ))
+		return;
+	const UIStyle::OnlineTab before = s_trail.getBefore();
+	pressTab( before == UIStyle::ONLINE_TAB_NONE ? homeTab() : before );
+}
+
+static void pressForward( Int )
+{
+	pressTab( s_trail.getAfter() );
+}
+
+static void pressAccount( Int )
+{
+	WOLProfileScreenOpen( TheGameSpyInfo->getLocalProfileID(), TheGameSpyInfo->getLocalName() );
 }
 
 /// the game's settings over the page, which goes on under them: the connection, a search and his room with it
@@ -272,47 +300,225 @@ static void pressPower( Int )
 	}
 }
 
-static void drawIconKey( GameWindow *window, const IRegion2D &box, const char *icon, Bool open, HomePress press )
+//-------------------------------------------------------------------------------------------------
+// The bar.
+//-------------------------------------------------------------------------------------------------
+
+/// one of Tools/top_bar_art.py's
+static void drawPiece( const char *piece, const IRegion2D &at, Color color = UIStyle::INK )
 {
-	enum { ICON = 22, GROUND = 120, LIT = 90 };
-	const Bool isLit = open || homeHovered( window, box );
-	homeFill( box, isLit ? UIStyle::withAlpha( UIStyle::EDGE, LIT ) : GameMakeColor( 0, 0, 0, GROUND ) );
-	homeEdge( box, isLit ? UIStyle::EDGE_LIT : UIStyle::EDGE );
-	homeIcon( icon, ( box.lo.x + box.hi.x ) / 2, ( box.lo.y + box.hi.y ) / 2, ICON, UIStyle::INK );
-	homeCell( window, box, press );
+	AsciiString name;
+	name.format( "ReforgedTopBar%s", piece );
+	if (const Image *image = TheMappedImageCollection->findImageByName( name ))
+		TheDisplay->drawImage( image, at.lo.x, at.lo.y, at.hi.x, at.hi.y, color );
+}
+
+/// the bar's height, from left on that wide in pixels
+static IRegion2D barBox( Int left, Int wide )
+{
+	IRegion2D box = homeRect( 0, 0, 0, BAR_FOOT );
+	box.lo.x = left;
+	box.hi.x = left + wide;
+	return box;
+}
+
+/// the cut between two cells whose feet meet at foot
+static void drawSeam( Int foot )
+{
+	enum { WIDE = 24, FOOT_IN = 2 };
+	drawPiece( "Seam", barBox( foot - homePx( (Real)FOOT_IN ), homePx( (Real)WIDE ) ) );
+}
+
+static void drawTabPlate( Int left, Color color )
+{
+	const Int slant = homePx( (Real)SLANT );
+	drawPiece( "OpenLeft", barBox( left, slant ), color );
+	drawPiece( "OpenMiddle", barBox( left + slant, s_tabWide - slant ), color );
+	drawPiece( "OpenRight", barBox( left + s_tabWide, slant ), color );
+}
+
+static void drawTab( GameWindow *window, const HeadTab &tab, Int left )
+{
+	enum { LINE = 3, HOVER = 90 };
+	const Bool isOpen = tabOf( s_page.tab ) == tab.tab, live = isOpen || isLive( tab.tab );
+	const IRegion2D cell = barBox( left + homePx( SLANT / 2.0f ), s_tabWide );
+	const Bool hovered = homeHovered( window, cell );
+	if (isOpen)
+	{
+		const Int line = homePx( (Real)LINE );
+		drawTabPlate( left, UIStyle::INK );
+		UIStyle::litLine( left, cell.hi.y - line, s_tabWide, line, UIStyle::ACTIVE );
+	}
+	else if (live && hovered)
+		drawTabPlate( left, UIStyle::withAlpha( UIStyle::INK, HOVER ) );
+	homeWords( tab.words, homeFont( s_tabText, TRUE ), ( cell.lo.x + cell.hi.x ) / 2, homeRect( 0, BAR_MIDDLE, 0, 0 ).lo.y,
+		isOpen || ( live && hovered ) ? UIStyle::INK : UIStyle::MUTED, HOME_CENTRE, s_tabWide - homePx( (Real)TAB_PAD ) );
+	if (live)
+		homeCell( window, cell, pressTab, tab.tab );
+	else if (isLocked( tab.tab ) && hovered)
+		TheMouse->setCursorTooltip( TheGameText->fetch( "TOOLTIP:MainMenuMultiLocked" ) );
+}
+
+/// one without a press is grey
+static void drawIconKey( GameWindow *window, const IRegion2D &box, const char *icon, Int size, Bool isLit, HomePress press )
+{
+	static const Color DEAD = GameMakeColor( 70, 76, 96, 255 );
+	const Bool lit = isLit || homeHovered( window, box );
+	homeIcon( icon, ( box.lo.x + box.hi.x ) / 2, ( box.lo.y + box.hi.y ) / 2, size, press == NULL ? DEAD : lit ? UIStyle::EDGE_LIT : UIStyle::INK );
+	if (press)
+		homeCell( window, box, press );
+}
+
+static void drawLeftKeys( GameWindow *window )
+{
+	const Bool hasBefore = s_trail.getBefore() != UIStyle::ONLINE_TAB_NONE || s_page.tab != homeTab();
+	drawIconKey( window, homeRect( 32, 8, 80, 54 ), "Gear", BAR_ICON, s_optionsOpen, pressGear );
+	homeFill( homeRect( 90, 14, 91, 48 ), UIStyle::FRAME );
+	drawIconKey( window, homeRect( 104, 8, 132, 54 ), "Back", STEP_ICON, FALSE, hasBefore ? pressBack : NULL );
+	drawIconKey( window, homeRect( 134, 8, 162, 54 ), "Forward", STEP_ICON, FALSE,
+		s_trail.getAfter() != UIStyle::ONLINE_TAB_NONE ? pressForward : NULL );
+}
+
+static void drawAccount( GameWindow *window )
+{
+	enum { NAME_LEFT = 1670, NAME_ROOM = 164, NAME_TEXT = 18, LEAST_TEXT = 14, HOVER = 90 };
+	if (TheGameSpyInfo == NULL)
+		return;		// signed out, and the page on its way off the screen
+	const Int id = TheGameSpyInfo->getLocalProfileID();
+	const AsciiString nick = TheGameSpyInfo->getLocalName();
+	const IRegion2D cell = homeRect( ACCOUNT_LEFT + SLANT, 0, POWER_LEFT, BAR_FOOT );
+	if (homeHovered( window, cell ))
+		homeFill( cell, UIStyle::withAlpha( UIStyle::EDGE, HOVER ) );
+	drawSeam( homeRect( ACCOUNT_LEFT, 0, 0, 0 ).lo.x );
+	homePortrait( homePlayerPortrait( id, nick ), homeRect( 1614, 9, 1658, 53 ) );
+	homeName( nick, NAME_TEXT, TRUE, homeRect( NAME_LEFT, 0, 0, 0 ).lo.x, homeRect( 0, BAR_MIDDLE, 0, 0 ).lo.y, UIStyle::INK, HOME_LEFT,
+		homePx( (Real)NAME_ROOM ), LEAST_TEXT );
+	homeCell( window, cell, pressAccount );
+}
+
+static IRegion2D powerBox( void )
+{
+	return homeRect( POWER_LEFT, 0, SCREEN_RIGHT, BAR_FOOT );
+}
+
+static void drawPower( GameWindow *window )
+{
+	enum { ICON_CENTRE = 1886 };
+	static const Color EMBER = GameMakeColor( 255, 132, 92, 255 );
+	const IRegion2D box = powerBox();
+	drawPiece( "Power", box );
+	drawSeam( box.lo.x );
+	homeIcon( "Power", homeRect( ICON_CENTRE, 0, 0, 0 ).lo.x, homeRect( 0, BAR_MIDDLE, 0, 0 ).lo.y, BAR_ICON,
+		menuOpen() || homeHovered( window, box ) ? UIStyle::INK : EMBER );
+	homeCell( window, box, pressPower );
+}
+
+//-------------------------------------------------------------------------------------------------
+// The row under it.
+//-------------------------------------------------------------------------------------------------
+
+/// the open tab's pages, none for a tab that is one page
+static OnlineHeadRow rowOfTab( void )
+{
+	OnlineHeadRow row;
+	const UIStyle::OnlineTab open = tabOf( s_page.tab );
+	for (size_t i = 0; i < ARRAY_SIZE( PAGES ); ++i)
+		if (PAGES[ i ].tab == open && isOffered( PAGES[ i ].page ))
+			row.links.push_back( OnlineHeadLink( TheGameText->fetch( PAGES[ i ].label ), pressTab, PAGES[ i ].page, PAGES[ i ].page == s_page.tab ) );
+	if (row.links.size() == 1)
+		row.links.clear();
+	return row;
+}
+
+/// where they end
+static Int drawLinks( GameWindow *window, const std::vector<OnlineHeadLink> &links, IRegion2D row )
+{
+	enum { TEXT = 18, SLASH = 14, REACH = 8 };
+	GameFont *font = homeFont( TEXT, TRUE );
+	const Int middle = homeRect( 0, ROW_MIDDLE, 0, 0 ).lo.y, slash = homePx( (Real)SLASH ), reach = homePx( (Real)REACH );
+	Int x = homeRect( TABS_LEFT + SLANT, 0, 0, 0 ).lo.x;
+	for (size_t i = 0; i < links.size(); ++i)
+	{
+		const OnlineHeadLink &link = links[ i ];
+		if (i > 0)
+		{
+			homeWords( UnicodeString( u"/" ), homeFont( TEXT ), x + slash, middle, UIStyle::withAlpha( UIStyle::MUTED, 130 ), HOME_CENTRE );
+			x += 2 * slash;
+		}
+		const UnicodeString words = UIStyle::capitals( link.words );
+		row.lo.x = x - reach;
+		row.hi.x = x + homeWidth( words, font ) + reach;
+		homeWords( words, font, x, middle, link.isOpen ? UIStyle::INK : homeHovered( window, row ) ? UIStyle::EDGE_LIT : UIStyle::MUTED );
+		if (!link.isOpen)
+			homeCell( window, row, link.press, link.index );
+		x = row.hi.x - reach;
+	}
+	return x;
+}
+
+/// what stands before or after the thing the page shows, with an arrow at the screen's edge
+static void drawRowEnd( GameWindow *window, const OnlineHeadLink &link, Bool isBefore )
+{
+	enum { ROOM = 330 };
+	static const Real LARGER = 1.6f;
+	if (link.words.isEmpty())
+		return;
+	const Int middle = homeRect( 0, ROW_MIDDLE, 0, 0 ).lo.y;
+	IRegion2D box = isBefore ? homeRect( 32, BAR_FOOT + 2, 68, UIStyle::MENU_HEADER_RULE ) : homeRect( 1852, BAR_FOOT + 2, 1888, UIStyle::MENU_HEADER_RULE );
+	const IRegion2D arrow = box;
+	const Int from = isBefore ? box.hi.x + homePx( 4.0f ) : box.lo.x - homePx( 4.0f );
+	const UnicodeString words = UIStyle::capitals( link.words );
+	const Int wide = min( homePx( (Real)ROOM ), homeWidth( words, homeFont( UIStyle::MENU_TEXT_HINT, TRUE ) ) );
+	if (isBefore)
+		box.hi.x = from + wide;
+	else
+		box.lo.x = from - wide;
+	const Color color = homeHovered( window, box ) ? UIStyle::EDGE_LIT : UIStyle::INK;
+	homeMark( arrow, isBefore ? HOME_MARK_BACK : HOME_MARK_CLOSED, color, LARGER );
+	homeWords( words, homeFont( UIStyle::MENU_TEXT_HINT, TRUE ), from, middle, color, isBefore ? HOME_LEFT : HOME_RIGHT, homePx( (Real)ROOM ), TRUE );
+	homeCell( window, box, link.press, link.index );
+}
+
+static void drawRow( GameWindow *window, const IRegion2D &at )
+{
+	enum { SERVER_GAP = 28 };
+	OnlineHeadRow row;
+	if (s_page.headRow == NULL || !s_page.headRow( row ))
+		row = rowOfTab();
+	const Int linksEnd = drawLinks( window, row.links, at );
+	drawRowEnd( window, row.before, TRUE );
+	drawRowEnd( window, row.after, FALSE );
+	if (row.after.words.isEmpty() && !isSolo())
+		homeServerWords( homeRect( UIStyle::ONLINE_RIGHT, 0, UIStyle::ONLINE_RIGHT, 0 ).hi.x, homeRect( 0, ROW_MIDDLE, 0, 0 ).lo.y,
+			linksEnd + homePx( (Real)SERVER_GAP ) );
 }
 
 static void drawHead( GameWindow *window, WinInstanceData *instData )
 {
+	enum { ROW_DARK = 150 };
 	const IRegion2D pane = homePaneBegin( window );
-	const Bool onMenuBoard = standsOnMenuBoard();
-	homeStandOn( onMenuBoard );
-	if (onMenuBoard != s_page.menuBoard)
-	{
-		// the page's own head lies under the bar: this one is whole
-		enum { GROUND = 235 };
-		homeFill( pane, GameMakeColor( 8, 12, 18, GROUND ) );
-		UIStyle::litLine( pane.lo.x, pane.hi.y - homeHeadPx( 2 ), pane.hi.x - pane.lo.x, homeHeadPx( 2 ), UIStyle::FRAME );
-		homeHeadWords();
-	}
+	IRegion2D bar = pane, row = pane;
+	bar.hi.y = homeRect( 0, 0, 0, BAR_FOOT ).hi.y;
+	row.lo.y = bar.hi.y;
+	drawPiece( "Steel", bar );
+	homeFill( row, GameMakeColor( 0, 0, 0, ROW_DARK ) );
+	UIStyle::litLine( pane.lo.x, bar.hi.y, pane.hi.x - pane.lo.x, homePx( 1.0f ), UIStyle::EDGE );
+	UIStyle::litLine( pane.lo.x, pane.hi.y - homePx( 2.0f ), pane.hi.x - pane.lo.x, homePx( 2.0f ), UIStyle::FRAME );
+
+	drawLeftKeys( window );
+	const Int tabsLeft = homeRect( TABS_LEFT, 0, 0, 0 ).lo.x;
 	for (size_t i = 0; i < s_tabs.size(); ++i)
-	{
-		const HeadTab &tab = s_tabs[ i ];
-		GameWindow *master = UIStyle::onlineTabWindow( tab.tab );
-		const Bool open = tab.tab == s_page.tab, live = open || s_signIn || ( master ? master->winGetEnabled() : !isLocked( tab.tab ) );
-		UIStyle::menuTab( tab.box, NULL, open, live && !open && homeHovered( window, tab.box ) );
-		homeWords( tab.words, homeHeadFont( s_tabText, TRUE ), ( tab.box.lo.x + tab.box.hi.x ) / 2, ( tab.box.lo.y + tab.box.hi.y ) / 2,
-			open ? UIStyle::ACTIVE : live ? UIStyle::INK : UIStyle::MUTED, HOME_CENTRE, tab.box.hi.x - tab.box.lo.x - homeHeadPx( 8 ) );
-		if (live)
-			homeCell( window, tab.box, pressTab, tab.tab );
-		else if (isLocked( tab.tab ) && homeHovered( window, tab.box ))
-			TheMouse->setCursorTooltip( TheGameText->fetch( "TOOLTIP:MainMenuMultiLocked" ) );
-	}
-	if (isSolo() && OnlineIsEnabled())
-		homeKey( window, s_online, UIStyle::capitals( TheGameText->fetch( "GUI:OnlineLabel" ) ), pressOnline, 0, TRUE, HOME_TAB_TEXT );
-	drawIconKey( window, s_gear, "Gear", s_optionsOpen, pressGear );
-	drawIconKey( window, s_power, "Power", menuOpen(), pressPower );
-	homeStandOn( FALSE );
+		drawTab( window, s_tabs[ i ], tabsLeft + (Int)i * s_tabWide );
+	for (size_t i = 0; i <= s_tabs.size(); ++i)
+		drawSeam( tabsLeft + (Int)i * s_tabWide );
+	drawRow( window, row );
+	drawPiece( "Crest", homeRect( 178, 0, 422, 76 ) );		// it hangs over the row
+	homeCell( window, homeRect( 196, 0, 404, 72 ), pressTab, homeTab() );
+	if (!isSolo())
+		drawAccount( window );
+	else if (OnlineIsEnabled())
+		homeKey( window, homeRect( 1640, 12, 1826, 50 ), UIStyle::capitals( TheGameText->fetch( "GUI:OnlineLabel" ) ), pressOnline, 0, TRUE, HOME_TAB_TEXT );
+	drawPower( window );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -365,18 +571,18 @@ static void pressDeed( Int deed )
 
 static void drawMenu( GameWindow *window, WinInstanceData *instData )
 {
-	enum { WIDE = 400, PAD = 5, ROW = 44, RULE_BAND = 6, RULE_INSET = 16, ICON_CENTRE = 34, ICON = 20, TEXT_LEFT = 62, TEXT_PAD = 18, UNDER_KEY = 8 };
+	enum { WIDE = 400, PAD = 5, ROW = 44, RULE_BAND = 6, RULE_INSET = 16, ICON_CENTRE = 34, ICON = 20, TEXT_LEFT = 62, TEXT_PAD = 18, OFF_SCREEN_EDGE = 12,
+		UNDER_KEY = 8 };
 	const IRegion2D pane = homePaneBegin( window );
 	homeCell( window, pane, pressPower );
-	homeStandOn( standsOnMenuBoard() );
 	const Int row = ROW;
 	Int rows = 0;
 	for (Int deed = 0; deed < POWER_DEEDS; ++deed)
 		rows += hasDeed( deed );
-	IRegion2D box;
-	box.hi.x = s_power.hi.x;
+	IRegion2D box = powerBox();
+	box.hi.x -= homePx( (Real)OFF_SCREEN_EDGE );
 	box.lo.x = box.hi.x - homePx( WIDE );
-	box.lo.y = s_power.hi.y + homeHeadPx( UNDER_KEY );
+	box.lo.y = box.hi.y + homePx( (Real)UNDER_KEY );
 	box.hi.y = box.lo.y + homePx( (Real)( 2 * PAD + rows * row + RULE_BAND ) );
 	homeFill( box, GameMakeColor( 8, 12, 18, 255 ) );
 	homeEdge( box, UIStyle::EDGE );
@@ -403,7 +609,6 @@ static void drawMenu( GameWindow *window, WinInstanceData *instData )
 		homeCell( window, at, pressDeed, deed );
 		top += row;
 	}
-	homeStandOn( FALSE );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -435,11 +640,8 @@ static void placeWindows( void )
 		return;
 	Int x = 0, y = 0;
 	s_page.parent->winGetScreenPosition( &x, &y );
-	homeStandOn( standsOnMenuBoard() );
-	const Int foot = homeRect( 0, UIStyle::MENU_HEADER_RULE + 2, 0, 0 ).lo.y;
-	homeStandOn( FALSE );
 	s_head->winSetPosition( -x, -y );
-	s_head->winSetSize( TheDisplay->getWidth(), foot );
+	s_head->winSetSize( TheDisplay->getWidth(), homeRect( 0, UIStyle::MENU_HEADER_RULE + 2, 0, 0 ).lo.y );
 	s_menu->winSetPosition( -x, -y );
 	s_menu->winSetSize( TheDisplay->getWidth(), TheDisplay->getHeight() );
 	if (s_isOverBar)
@@ -453,14 +655,16 @@ void onlineHeadAttach( const OnlinePlayPage &page )
 	s_page = page;
 	s_signIn = NULL;
 	s_isOverBar = s_optionsOpen = FALSE;
+	s_trail.visit( page.tab );
 	homeHeadOffline( isSolo() );
+	homeHeadCovered( TRUE );
 	for (Int each = 0; each < UIStyle::ONLINE_TAB_COUNT; ++each)
 		if (GameWindow *master = UIStyle::onlineTabWindow( (UIStyle::OnlineTab)each ))
 			master->winHide( TRUE );
 	s_head = homeMakePane( page.parent, "OnlineHead.wnd:Head", headSystem, drawHead );
 	s_menu = homeMakePane( page.parent, "OnlineHead.wnd:Menu", headSystem, drawMenu );
 	closeMenu();
-	layHead();
+	layTabs();
 	placeWindows();
 }
 
@@ -479,7 +683,7 @@ void onlineHeadTick( Bool isOverBar )
 	s_isOverBar = isOverBar;
 	if (s_optionsOpen && TheShell->getOptionsLayout( FALSE ) == NULL)
 		leaveOptions();
-	layHead();
+	layTabs();
 	placeWindows();
 }
 
@@ -498,7 +702,7 @@ void onlineHeadDetach( void )
 			TheWindowManager->winDestroy( made[ i ] );
 	s_head = s_menu = NULL;
 	s_page.parent = NULL;
-	homeHeadRoom( 0, 0 );
+	homeHeadCovered( FALSE );
 	homeHeadOffline( FALSE );
 }
 

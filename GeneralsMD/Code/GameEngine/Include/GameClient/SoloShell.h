@@ -18,11 +18,11 @@
 
 // FILE: SoloShell.h //////////////////////////////////////////////////////////////////////////////
 //
-// The offline game's five pages (SoloShell.cpp): Home, Skirmish, Missions, LAN and Saved, under the online pages' head
+// The offline game's six pages (SoloShell.cpp): Home, Units, Skirmish, Missions, LAN and Saved, under the online pages' head
 // (OnlineHead.h).  Home is the main menu's screen and stays at the shell stack's foot; every other page stands over it
 // and gives its place to the next.  A master holds its parent window alone, and its page is one pane over the screen.
-// Saved is the online game's Replays tab too: opened with an online tab, a page carries what every online page does
-// (OnlinePlay.h).
+// Saved is the online game's Replays tab too, and Units its Units: opened with an online tab, a page carries what every
+// online page does (OnlinePlay.h).
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 #pragma once
@@ -35,6 +35,7 @@
 #include "GameClient/UIStyle.h"
 
 struct AvailableGameInfo;
+struct OnlineHeadRow;
 class GameInfo;
 class GameWindow;
 class SaveGameInfo;
@@ -50,6 +51,7 @@ struct SoloPage
 	GameWinSystemFunc system;				///< the pane's, for a text entry it owns, or NULL
 	Bool (*escape)( void );					///< closes the innermost thing open over the page, FALSE when nothing was
 	Bool (*busy)( void );						///< the page waits for something: the tabs wait with it, or NULL
+	Bool (*headRow)( OnlineHeadRow &row );		///< OnlinePlayPage's, or NULL
 };
 
 /// the page's pane, shown and with the keyboard on its parent

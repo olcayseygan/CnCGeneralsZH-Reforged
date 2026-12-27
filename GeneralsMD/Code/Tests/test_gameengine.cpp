@@ -40881,6 +40881,33 @@ TEST(online_units_pick_in_order_count_a_match_once_and_survive_a_broken_file)
 	TheWritableGlobalData = saved;
 }
 
+#include "GameClient/OnlineHead.h"
+
+/* OnlineHead.cpp: back and forward over the pages he was on, as a browser has them. */
+TEST(menu_bar_goes_back_and_forward_over_the_pages_he_was_on)
+{
+	HeadTrail trail;
+	trail.visit( UIStyle::ONLINE_TAB_HOME );
+	CHECK_EQ( trail.getBefore(), UIStyle::ONLINE_TAB_NONE );
+	trail.visit( UIStyle::ONLINE_TAB_UNITS );
+	trail.visit( UIStyle::ONLINE_TAB_UNITS );		// the same page opened again, after a match
+	trail.visit( UIStyle::ONLINE_TAB_SKINS );
+	CHECK_EQ( trail.getBefore(), UIStyle::ONLINE_TAB_UNITS );
+	CHECK_EQ( trail.getAfter(), UIStyle::ONLINE_TAB_NONE );
+
+	trail.visit( UIStyle::ONLINE_TAB_UNITS );		// back
+	CHECK_EQ( trail.getBefore(), UIStyle::ONLINE_TAB_HOME );
+	CHECK_EQ( trail.getAfter(), UIStyle::ONLINE_TAB_SKINS );
+	trail.visit( UIStyle::ONLINE_TAB_SKINS );		// forward
+	trail.visit( UIStyle::ONLINE_TAB_UNITS );
+	trail.visit( UIStyle::ONLINE_TAB_LADDER );		// elsewhere: nothing lies ahead any more
+	CHECK_EQ( trail.getBefore(), UIStyle::ONLINE_TAB_UNITS );
+	CHECK_EQ( trail.getAfter(), UIStyle::ONLINE_TAB_NONE );
+
+	trail.visit( UIStyle::SOLO_TAB_HOME );		// signed out: no way back into the online game
+	CHECK_EQ( trail.getBefore(), UIStyle::ONLINE_TAB_NONE );
+}
+
 #include "GameClient/OnlineHome.h"
 
 static OnlineFriend friendForTest( Int id, OnlineFriendStatus status, OnlinePresence presence )

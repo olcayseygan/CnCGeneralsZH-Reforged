@@ -311,9 +311,7 @@ static void findModuleEffects( const ThingTemplate *thing, Bool isProjectile, Up
 	}
 }
 
-/// what a build button puts on the field: a Technical's button names a shell with no weapon or speed, built as
-/// one of its variations, which share their figures
-static const ThingTemplate *builtAs( const ThingTemplate *thing )
+const ThingTemplate *BuildCard_builtAs( const ThingTemplate *thing )
 {
 	const std::vector< AsciiString > &variations = thing->getBuildVariations();
 	const ThingTemplate *built = variations.empty() ? NULL : TheThingFactory->findTemplate( variations.front(), FALSE );
@@ -505,7 +503,7 @@ static std::vector< FigureChange > changesBetween( const UnitFigures &from, cons
 }
 
 //-------------------------------------------------------------------------------------------------
-/** The effect of every upgrade in `effects` the player has, leaving out `leftOut`. */
+/** The effect of every upgrade in `effects` the player has, leaving out `leftOut`; none of them for no player. */
 //-------------------------------------------------------------------------------------------------
 static UpgradeEffect ownedEffect( const UpgradeEffects &effects, const Player *player, const std::string &leftOut )
 {
@@ -513,7 +511,7 @@ static UpgradeEffect ownedEffect( const UpgradeEffects &effects, const Player *p
 	for( UpgradeEffects::const_iterator upgrade = effects.begin(); upgrade != effects.end(); ++upgrade )
 	{
 		const UpgradeTemplate *known = TheUpgradeCenter->findUpgrade( upgrade->first.c_str() );
-		if( upgrade->first != leftOut && known && player->hasUpgradeComplete( known ) )
+		if( upgrade->first != leftOut && known && player && player->hasUpgradeComplete( known ) )
 			addEffect( owned, upgrade->second );
 	}
 	return owned;
@@ -591,10 +589,11 @@ static void putWeaponAndUpgrades( BuildCard &card, const ThingTemplate *thing, c
 
 		const CommandButton *button = upgradeButton( upgrade );
 		BuildCard::Row row;
+		row.button = button;
 		// no button sells a general's talent, and its upgrade has no picture: the promotion's star stands for it
 		row.picture = button ? button->getButtonImage() : TheMappedImageCollection->findImageByName( "ReforgedChatStar" );
 		row.name = ControlBar_withoutHotkey( TheGameText->fetch( button ? button->getTextLabel() : upgrade->getDisplayNameLabel() ) );
-		if( player->hasUpgradeComplete( upgrade ) )
+		if( player && player->hasUpgradeComplete( upgrade ) )
 			row.label = TheGameText->fetch( "TOOLTIP:UpgradeOwned" );
 		else
 			row.better = gainsText( changes );
@@ -638,7 +637,7 @@ static void putUpgradeTargets( BuildCard &card, const UpgradeTemplate *upgrade, 
 		if( thing == NULL || thing->getDefaultOwningSide() != player->getSide() || named.count( thing->getDisplayName().str() ) )
 			continue;
 
-		const ThingTemplate *built = builtAs( thing );
+		const ThingTemplate *built = BuildCard_builtAs( thing );
 		const UpgradeEffects effects = findUpgradeEffects( built );
 		UpgradeEffects::const_iterator effect = effects.find( upgrade->getUpgradeName().str() );
 		if( effect == effects.end() )
@@ -674,7 +673,7 @@ static UnicodeString armorClass( const ThingTemplate *thing )
 	const ArmorTemplateSet *set = thing->findArmorTemplateSet( ArmorSetFlags() );
 	if( set == NULL || set->getArmorTemplate() == NULL )
 		return UnicodeString::TheEmptyString;
-	std::string name = set->getArmorTemplate()->getName().str();
+	std::string name = INI::withoutModPrefix( set->getArmorTemplate()->getName().str() );
 	const size_t armor = name.find( "Armor" );
 	if( armor != std::string::npos )
 		name.erase( armor, 5 );
@@ -703,6 +702,23 @@ static Int topSpeed( const ThingTemplate *thing )
 			fastest = max( fastest, ( *set )[ each ]->getMaxSpeed() );
 	}
 	return REAL_TO_INT( fastest * LOGICFRAMES_PER_SECOND );
+}
+
+static void putBody( BuildCard &card, const ThingTemplate *built, const Player *player )
+{
+	// a mob is an unarmed point nothing can hurt; the people around it have the health and the weapons
+	const Bool isMob = built->isKindOf( KINDOF_MOB_NEXUS );
+	if( !isMob )
+		putWeaponAndUpgrades( card, built, player );
+	const UnicodeString armor = armorClass( built );
+	if( !isMob && !armor.isEmpty() )
+	{
+		const BuildCard::Figure put = { ControlBarTooltipImages::ICON_ARMOR, TheGameText->fetch( "TOOLTIP:StatArmor" ), armor, UnicodeString::TheEmptyString };
+		card.body.push_back( put );
+	}
+	const Int speed = built->isKindOf( KINDOF_STRUCTURE ) ? 0 : topSpeed( built );
+	if( speed > 0 )
+		card.body.push_back( figure( ControlBarTooltipImages::ICON_SPEED, TheGameText->fetch( "TOOLTIP:StatSpeed" ), (Real)speed, (Real)speed ) );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -796,6 +812,19 @@ static UnicodeString clockText( Int frames )
 	else
 		text.format( u"%d:%02d", seconds / MINUTE, seconds % MINUTE );
 	return text;
+}
+
+void BuildCard_putUnit( BuildCard &card, const CommandButton *button )
+{
+	const ThingTemplate *thing = button->getThingTemplate();
+	card.kind = BuildCard::KIND_UNIT;
+	card.name = ControlBar_withoutHotkey( TheGameText->fetch( button->getTextLabel() ) );
+	card.cost = UIStyle::grouped( thing->friend_getBuildCost() );
+	card.costIsMoney = TRUE;
+	card.time = clockText( REAL_TO_INT( thing->friend_getBuildTime() * LOGICFRAMES_PER_GAME_SECOND ) );
+	putBody( card, BuildCard_builtAs( thing ), NULL );
+	if( button->getDescriptionLabel().isNotEmpty() )
+		BuildCard_describe( card, TheGameText->fetch( button->getDescriptionLabel() ), 0, FALSE );
 }
 
 /// the special power a button fires, or the one the science it sells lets a button fire; NULL for neither
@@ -1200,17 +1229,7 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 			const Bool isStructure = thingTemplate->isKindOf( KINDOF_STRUCTURE );
 			card.kind = isStructure ? BuildCard::KIND_BUILDING : BuildCard::KIND_UNIT;
 			card.time = clockText( thingTemplate->calcTimeToBuild( player ) );
-			const ThingTemplate *built = builtAs( thingTemplate );
-			putWeaponAndUpgrades( card, built, player );
-			const UnicodeString armor = armorClass( built );
-			if( !armor.isEmpty() )
-			{
-				const BuildCard::Figure put = { ControlBarTooltipImages::ICON_ARMOR, TheGameText->fetch( "TOOLTIP:StatArmor" ), armor, UnicodeString::TheEmptyString };
-				card.body.push_back( put );
-			}
-			const Int speed = isStructure ? 0 : topSpeed( built );
-			if( speed > 0 )
-				card.body.push_back( figure( ControlBarTooltipImages::ICON_SPEED, TheGameText->fetch( "TOOLTIP:StatSpeed" ), (Real)speed, (Real)speed ) );
+			putBody( card, BuildCard_builtAs( thingTemplate ), player );
 			powerSaid = thingTemplate->getEnergyProduction();
 			if( powerSaid != 0 )
 			{

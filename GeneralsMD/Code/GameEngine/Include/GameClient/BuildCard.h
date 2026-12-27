@@ -11,8 +11,10 @@
 
 #include <vector>
 
+class CommandButton;
 class GameWindow;
 class Image;
+class ThingTemplate;
 
 struct BuildCard
 {
@@ -33,6 +35,7 @@ struct BuildCard
 	/// a unit an upgrade changes, or an upgrade that changes the unit
 	struct Row
 	{
+		const CommandButton *button = NULL;			///< what sells that upgrade, NULL for a general's talent
 		const Image *picture;
 		UnicodeString name, label, value, better;
 	};
@@ -52,6 +55,12 @@ struct BuildCard
 
 /// put a description's lines on the card, without those it has a figure for (ControlBarPopupDescription.cpp)
 void BuildCard_describe( BuildCard &card, const UnicodeString &text, Int power, Bool hasReload );
+/// a unit's card out of any match, for no player (ControlBarPopupDescription.cpp): button is one that trains it, and its
+/// rows are every upgrade that changes one of its figures
+void BuildCard_putUnit( BuildCard &card, const CommandButton *button );
+/// what a build button puts on the field: a Technical's names a shell with no name, picture or weapon, built as one of
+/// its variations, which share their figures
+const ThingTemplate *BuildCard_builtAs( const ThingTemplate *thing );
 /// lay the card out at the command bar's scale; its size on the screen, without its shadow and point
 ICoord2D BuildCard_fill( const BuildCard &card );
 /// how far over the foot of the bar's painting a card stands, and where: the row of its foot on the screen

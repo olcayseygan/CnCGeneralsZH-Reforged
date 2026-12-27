@@ -123,12 +123,6 @@ Real homeUnits( Int pixels )
 	return pixels / paneScale();
 }
 
-/// a length of the head's, at the board's size
-static Int boardPx( Real at1080 )
-{
-	return max( 1, rounded( at1080 * homeBoard().scale ) );
-}
-
 static Int homeX( const HomeBoard &board, Int at1080 )
 {
 	if (at1080 <= HOME_LEFT_ANCHORED)
@@ -166,7 +160,7 @@ void homeSetStage( HomeStagePlace place )
 IRegion2D homeStage( void )
 {
 	enum { PROFILE_STAGE_LEFT = 1254, PROFILE_STAGE_RIGHT = 1876, PROFILE_FEET = 655, PASS_STAGE_LEFT = 500, PASS_STAGE_RIGHT = 1370, PASS_FEET = 700,
-		SIGN_IN_STAGE_RIGHT = 1380, SIGN_IN_FEET = 860 };
+		SIGN_IN_STAGE_RIGHT = 1380, SIGN_IN_FEET = 860, UNIT_STAGE_LEFT = 660, UNIT_STAGE_RIGHT = 1500, UNIT_FEET = 850 };
 	if (s_stagePlace == HOME_STAGE_HOME)
 		return homeRect( STAGE_LEFT, UIStyle::MENU_HEADER_RULE, STAGE_RIGHT, homeNarrow() ? STAGE_FEET - NARROW_LIFT : STAGE_FEET );
 	if (s_stagePlace == HOME_STAGE_SIGN_IN)
@@ -174,6 +168,7 @@ IRegion2D homeStage( void )
 	homeStandOn( TRUE );
 	const IRegion2D room = s_stagePlace == HOME_STAGE_PROFILE
 		? homeRect( PROFILE_STAGE_LEFT, UIStyle::MENU_HEADER_RULE, PROFILE_STAGE_RIGHT, PROFILE_FEET )
+		: s_stagePlace == HOME_STAGE_UNIT ? homeRect( UNIT_STAGE_LEFT, UIStyle::MENU_HEADER_RULE, UNIT_STAGE_RIGHT, UNIT_FEET )
 		: homeRect( PASS_STAGE_LEFT, UIStyle::MENU_HEADER_RULE, PASS_STAGE_RIGHT, PASS_FEET );
 	homeStandOn( FALSE );
 	return room;
@@ -1300,36 +1295,6 @@ void homeFriendLines( const std::vector<OnlineFriend> &rows, const std::vector<O
 	}
 }
 
-/// the tabs, on the title row between the title and the server's words, which end 20 before the MAIN MENU key
-enum { TABS_LEFT = 440, TAB_WIDEST = 184, TAB_GAP = 8, TABS_TOP = 50, TABS_BOTTOM = 88, MAIN_MENU_LEFT = 1690 };
-static Int s_tabsRight = 0;
-static Int s_keysLeft = 0;								///< where OnlineHead.cpp's keys begin, 0 without them
-static Bool s_tabsOnMenuBoard = FALSE;		///< the board they were stood on, for their own draws
-
-static IRegion2D titleRow( void )
-{
-	IRegion2D row = homeRect( TABS_LEFT, TABS_TOP, MAIN_MENU_LEFT, TABS_BOTTOM );
-	if (s_keysLeft)
-		row.hi.x = s_keysLeft;
-	return row;
-}
-
-void homeHeadRoom( Int tabsRight, Int keysLeft )
-{
-	s_tabsRight = tabsRight;
-	s_keysLeft = keysLeft;
-}
-
-Int homeHeadPx( Real at1080 )
-{
-	return boardPx( at1080 );
-}
-
-GameFont *homeHeadFont( Int px1080, Bool bold )
-{
-	return arial( boardPx( (Real)px1080 ), bold );
-}
-
 void homeIcon( const char *icon, Int centre, Int middle, Int size1080, Color color )
 {
 	AsciiString name;
@@ -1339,24 +1304,6 @@ void homeIcon( const char *icon, Int centre, Int middle, Int size1080, Color col
 		TheDisplay->drawImage( image, left, top, left + size, top + size, color );
 }
 
-static void drawHomeTab( GameWindow *window, WinInstanceData *instData )
-{
-	const Bool open = window == UIStyle::onlineTabWindow( UIStyle::onlineTabOpen() );
-	const Bool hovered = !open && UIStyle::keyStateOf( window, instData ) == UIStyle::KEY_HOVER;
-	const IRegion2D box = homeWindowBox( window );
-	UIStyle::menuTab( box, NULL, open, hovered );
-	homeStandOn( s_tabsOnMenuBoard );
-	homeWords( window->winGetText(), arial( boardPx( (Real)HOME_TAB_TEXT ), TRUE ), ( box.lo.x + box.hi.x ) / 2, ( box.lo.y + box.hi.y ) / 2,
-		open ? UIStyle::ACTIVE : BitTest( window->winGetStatus(), WIN_STATUS_ENABLED ) ? UIStyle::INK : UIStyle::MUTED, HOME_CENTRE,
-		box.hi.x - box.lo.x - 2 * boardPx( 8.0f ) );
-	homeStandOn( FALSE );
-}
-
-static GameFont *titleFont( void )
-{
-	return arial( boardPx( (Real)UIStyle::MENU_TEXT_TITLE ), TRUE );
-}
-
 static Bool s_isOffline = FALSE;
 
 void homeHeadOffline( Bool isOffline )
@@ -1364,50 +1311,18 @@ void homeHeadOffline( Bool isOffline )
 	s_isOffline = isOffline;
 }
 
-static UnicodeString homeTitle( void )
+static Bool s_isCovered = FALSE;
+
+void homeHeadCovered( Bool isCovered )
 {
-	return s_isOffline ? UnicodeString( u"ZERO HOUR" ) : UIStyle::capitals( TheGameText->fetch( "GUI:OnlineLabel" ) );
+	s_isCovered = isCovered;
 }
 
-static const Real TITLE_TRACKING = 4.8f;		///< 12 percent of its 40
-
-Int homeTitleRight( void )
+/// a page's frame, from under the bar where that covers its top
+static IRegion2D framedPanel( void )
 {
-	return homeRect( UIStyle::ONLINE_LEFT, 0, UIStyle::ONLINE_LEFT, 0 ).lo.x + UIStyle::trackedWidth( homeTitle(), titleFont(), TITLE_TRACKING );
-}
-
-static void standTabs( const IRegion2D &panel )
-{
-	std::vector<GameWindow *> tabs;
-	for (Int each = 0; each < UIStyle::ONLINE_TAB_COUNT; ++each)
-	{
-		GameWindow *tab = UIStyle::onlineTabWindow( (UIStyle::OnlineTab)each );
-		if (tab && !tab->winIsHidden())
-			tabs.push_back( tab );
-	}
-	if (tabs.empty())
-		return;
-	s_tabsOnMenuBoard = s_onMenuBoard;
-	// 4:3 has no room for full tabs: they start nearer the title and end nearer the menu key, the server's
-	// words leaving first the city and then the count
-	static const Int SERVER_ROOM = 250, SERVER_LEAST = 100;
-	const Int count = (Int)tabs.size(), gap = boardPx( (Real)TAB_GAP );
-	const Int widest = boardPx( (Real)TAB_WIDEST );
-	const IRegion2D row = titleRow();
-	Int left = row.lo.x, right = row.hi.x - boardPx( (Real)SERVER_ROOM );
-	if (left + count * ( widest + gap ) > right)
-	{
-		left = min( homeTitleRight() + boardPx( 32.0f ), row.lo.x );
-		right = row.hi.x - boardPx( (Real)SERVER_LEAST );
-	}
-	const Int width = min( widest, ( right - left + gap ) / count - gap );
-	for (Int i = 0; i < count; ++i)
-	{
-		tabs[ i ]->winSetPosition( left + i * ( width + gap ) - panel.lo.x, row.lo.y - panel.lo.y );
-		tabs[ i ]->winSetSize( width, row.hi.y - row.lo.y );
-		tabs[ i ]->winSetDrawFunc( drawHomeTab );
-	}
-	s_tabsRight = left + count * ( width + gap ) - gap;
+	return homeRect( UIStyle::MENU_PANEL_LEFT, s_isCovered ? UIStyle::MENU_HEADER_RULE : UIStyle::MENU_PANEL_TOP, UIStyle::MENU_PANEL_RIGHT,
+		UIStyle::MENU_PANEL_BOTTOM );
 }
 
 void homePlace( GameWindow *panel )
@@ -1443,7 +1358,6 @@ void homePlace( GameWindow *panel )
 		panel->winSetPosition( now.lo.x - parentX, now.lo.y - parentY );
 		panel->winSetSize( now.hi.x - now.lo.x, now.hi.y - now.lo.y );
 	}
-	standTabs( homeWindowBox( panel ) );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1452,12 +1366,13 @@ void homePlace( GameWindow *panel )
 
 void homeFade( const IRegion2D &r, Int first, Int last, Bool sideways, Color color )
 {
-	enum { BANDS = 32 };
+	enum { LEAST_BANDS = 32, BAND_WIDEST = 8 };		// wider ones show as stripes over a bright scene
 	const Int size = sideways ? r.hi.x - r.lo.x : r.hi.y - r.lo.y;
-	for (Int i = 0; i < BANDS; ++i)
+	const Int bands = max( (Int)LEAST_BANDS, size / BAND_WIDEST );
+	for (Int i = 0; i < bands; ++i)
 	{
-		const Int from = size * i / BANDS, to = size * ( i + 1 ) / BANDS;
-		const Color band = UIStyle::withAlpha( color, first + ( last - first ) * i / ( BANDS - 1 ) );
+		const Int from = size * i / bands, to = size * ( i + 1 ) / bands;
+		const Color band = UIStyle::withAlpha( color, first + ( last - first ) * i / ( bands - 1 ) );
 		if (sideways)
 			TheDisplay->drawFillRect( r.lo.x + from, r.lo.y, to - from, r.hi.y - r.lo.y, band );
 		else
@@ -1558,14 +1473,10 @@ void homeBarFold( GameWindow *pane, const IRegion2D &bar, HomePress close )
 	homeCell( pane, key, close );
 }
 
-/// players online, the city, the round trip, ending before the MAIN MENU key; the city and then the count give
-/// way to the tabs
-static void drawServerWords( void )
+void homeServerWords( Int right, Int middle, Int limit )
 {
-	const IRegion2D row = titleRow();
-	const Int middle = ( row.lo.y + row.hi.y ) / 2, limit = s_tabsRight + boardPx( 20.0f );
-	GameFont *font = arial( boardPx( (Real)UIStyle::MENU_TEXT_HINT ), FALSE );
-	Int x = row.hi.x - boardPx( 20.0f );
+	GameFont *font = homeFont( UIStyle::MENU_TEXT_HINT );
+	Int x = right;
 
 	AsciiString name, city;
 	Int ms = -1;
@@ -1575,19 +1486,19 @@ static void drawServerWords( void )
 	{
 		UnicodeString ping;
 		ping.format( u"%d ms", ms );
-		x -= homeWords( ping, font, x, middle, UIStyle::INK, HOME_RIGHT ) + boardPx( 10.0f );
+		x -= homeWords( ping, font, x, middle, UIStyle::INK, HOME_RIGHT ) + homePx( 10.0f );
 		if (const Image *light = UIStyle::pingImage( ms ))
 		{
-			const Int size = boardPx( 22.0f );
+			const Int size = homePx( 22.0f );
 			TheDisplay->drawImage( light, x - size, middle - size / 2, x, middle - size / 2 + size );
-			x -= size + boardPx( 12.0f );
+			x -= size + homePx( 12.0f );
 		}
 	}
 	WideChar place[ 128 ];
 	WideCharFromUtf8( city.isNotEmpty() ? city.str() : name.str(), place, ARRAY_SIZE( place ) );
 	UnicodeString words( place );
 	if (!words.isEmpty() && x - homeWidth( words, font ) > limit)
-		x -= homeWords( words, font, x, middle, UIStyle::INK, HOME_RIGHT ) + boardPx( 22.0f );
+		x -= homeWords( words, font, x, middle, UIStyle::INK, HOME_RIGHT ) + homePx( 22.0f );
 	Int players, games, queue;
 	if (OnlineGetCounts( players, games, queue ) && players > 0)
 	{
@@ -1599,7 +1510,6 @@ static void drawServerWords( void )
 
 void homeHead( Bool stage )
 {
-	const IRegion2D panel = homeRect( UIStyle::MENU_PANEL_LEFT, UIStyle::MENU_PANEL_TOP, UIStyle::MENU_PANEL_RIGHT, UIStyle::MENU_PANEL_BOTTOM );
 	if (stage)
 	{
 		// the scene stays open in the middle: dark only where words stand, and enough of it for the muted ones over
@@ -1620,27 +1530,31 @@ void homeHead( Bool stage )
 	{
 		// the other pages' glass and the veil their masters lay under it (Tools/online_layout.py, "stage")
 		static const Int GLASS_AND_VEIL = 210;
-		UIStyle::glass( panel, GLASS_AND_VEIL );
+		UIStyle::glass( framedPanel(), GLASS_AND_VEIL );
 	}
 	homeHeadFrame();
 }
 
-void homeHeadFrame( void )
+/// the sign-in page's: no bar covers it
+static void drawTitleRow( void )
 {
-	const IRegion2D panel = homeRect( UIStyle::MENU_PANEL_LEFT, UIStyle::MENU_PANEL_TOP, UIStyle::MENU_PANEL_RIGHT, UIStyle::MENU_PANEL_BOTTOM );
-	UIStyle::frameA( panel );
+	enum { SERVER_RIGHT = 1670, SERVER_MIDDLE = 69, SERVER_GAP = 20 };
+	static const Real TRACKING = 4.8f;		// 12 percent of its 40
 	const IRegion2D rule = homeRect( UIStyle::MENU_PANEL_LEFT + 2, UIStyle::MENU_HEADER_RULE, UIStyle::MENU_PANEL_RIGHT - 2, UIStyle::MENU_HEADER_RULE + 2 );
 	UIStyle::litLine( rule.lo.x, rule.lo.y, rule.hi.x - rule.lo.x, max( 1, rule.hi.y - rule.lo.y ), UIStyle::FRAME );
-	homeHeadWords();
+	const IRegion2D row = homeRect( UIStyle::ONLINE_LEFT, UIStyle::MENU_TITLE_TOP, SERVER_RIGHT, UIStyle::MENU_TITLE_BOTTOM );
+	const UnicodeString title = UIStyle::capitals( TheGameText->fetch( "GUI:OnlineLabel" ) );
+	GameFont *face = homeFont( UIStyle::MENU_TEXT_TITLE, TRUE );
+	UIStyle::drawTracked( title, face, row.lo.x, ( row.lo.y + row.hi.y - face->height ) / 2, UIStyle::INK, TRACKING );
+	homeServerWords( row.hi.x, homeRect( 0, SERVER_MIDDLE, 0, 0 ).lo.y,
+		row.lo.x + UIStyle::trackedWidth( title, face, TRACKING ) + homePx( (Real)SERVER_GAP ) );
 }
 
-void homeHeadWords( void )
+void homeHeadFrame( void )
 {
-	const IRegion2D title = homeRect( UIStyle::ONLINE_LEFT, UIStyle::MENU_TITLE_TOP, UIStyle::ONLINE_LEFT, UIStyle::MENU_TITLE_BOTTOM );
-	GameFont *face = titleFont();
-	UIStyle::drawTracked( homeTitle(), face, title.lo.x, ( title.lo.y + title.hi.y - face->height ) / 2, UIStyle::INK, TITLE_TRACKING );
-	if (!s_isOffline)
-		drawServerWords();
+	UIStyle::frameA( framedPanel() );
+	if (!s_isCovered)
+		drawTitleRow();
 }
 
 void homeTick( void )

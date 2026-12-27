@@ -1248,7 +1248,6 @@ static void onlineLoginScreen( void )
 	UIStyle::onlinePageInit( parentWOLLogin, "GameSpyLoginProfile.wnd", UIStyle::ONLINE_TAB_NONE );
 	// before the fields' words are fitted to their widths
 	homePlace( panel );
-	homeHeadRoom( homeTitleRight(), 0 );
 	openLoginStage();
 	panel->winSetDrawFunc( drawLoginPage );
 	for (Int i = 0; i < (Int)ARRAY_SIZE( keys ); ++i)

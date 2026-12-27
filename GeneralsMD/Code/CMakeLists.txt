@@ -1252,6 +1252,8 @@ list(FILTER ZH_FORK_TEXTURES INCLUDE REGEX "\\.([tT][gG][aA]|[dD][dD][sS])$")
 list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedPlatforms\\.tga$")
 # The options screen's and the online pages' icons (Tools/options_icons.py): the same, drawn only there.
 list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedOptionsIcons\\.tga$")
+# The bar over the menus (Tools/top_bar_art.py): the same.
+list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedTopBar\\.tga$")
 # The battle pass's skin pictures (Tools/pass_skins.py): a name of the fork's own, drawn only on the online pages.
 list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedPassSkins\\.dds$")
 # A profile's medals (Tools/medals.py): the same.

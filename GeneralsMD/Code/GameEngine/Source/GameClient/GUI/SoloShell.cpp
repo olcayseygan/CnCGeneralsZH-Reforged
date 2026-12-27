@@ -18,7 +18,7 @@
 
 // FILE: SoloShell.cpp ////////////////////////////////////////////////////////////////////////////
 //
-// What the offline game's five pages share.  See SoloShell.h.
+// What the offline game's six pages share.  See SoloShell.h.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
@@ -87,6 +87,7 @@ GameWindow *soloOpen( WindowLayout *layout, const SoloPage &page )
 	head.leave = leaveTo;
 	head.busy = page.busy;
 	head.escape = s_solo.escape;
+	head.headRow = page.headRow;
 	if (isOnline())
 	{
 		head.chatAt( 440, 980, 1410, 1028 );

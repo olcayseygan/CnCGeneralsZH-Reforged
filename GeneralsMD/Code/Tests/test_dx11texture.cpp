@@ -205,7 +205,37 @@ TEST(dx11texture_a_managed_texture_arrives_pixel_for_pixel)
 	texture->Release();
 }
 
-// The second bind of a texture has to find the copy on it.  Without that the whole texture is read
+// The kind a night sheet was marked with comes back on the first bind and on one the cache answers, and
+// no other texture has one.
+TEST(dx11texture_a_self_lit_mark_comes_back_with_every_bind)
+{
+	Direct3D9Fixture d3d9;
+	if (!d3d9.Create()) {
+		printf("skip: no Direct3D 9 device on this machine\n");
+		return;
+	}
+	DX11DeviceClass d3d11;
+	CHECK(d3d11.Create_Offscreen());
+
+	const unsigned LAMP = 2;
+	const unsigned UNSET = 99;
+	IDirect3DTexture9 * night = filled_texture(d3d9.Get(), D3DFMT_A8R8G8B8, 0x80);
+	IDirect3DTexture9 * day = filled_texture(d3d9.Get(), D3DFMT_A8R8G8B8, 0x80);
+	DX11Texture_Mark_Self_Lit(night, LAMP);
+	for (unsigned bind = 0; bind < 2; ++bind) {
+		unsigned night_kind = UNSET;
+		unsigned day_kind = UNSET;
+		CHECK(DX11Texture_Mirror(d3d11.Get_Device(), d3d11.Get_Context(), night, &night_kind) != NULL);
+		CHECK(DX11Texture_Mirror(d3d11.Get_Device(), d3d11.Get_Context(), day, &day_kind) != NULL);
+		CHECK_EQ(night_kind, LAMP);
+		CHECK_EQ(day_kind, 0u);
+	}
+
+	day->Release();
+	night->Release();
+}
+
+// The second bind of a texture has to find the copy on it. Without that the whole texture is read
 // and uploaded again on every bind, which is several hundred times a frame.
 TEST(dx11texture_a_second_bind_finds_the_copy)
 {

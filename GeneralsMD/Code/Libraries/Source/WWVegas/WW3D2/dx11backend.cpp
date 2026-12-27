@@ -21,6 +21,7 @@
 
 #include "dx11layout.h"
 #include "dx11resource.h"
+#include "selflit.h"
 
 #include <d3dcommon.h>
 #include <condition_variable>
@@ -271,6 +272,8 @@ DX11BackendClass::DX11BackendClass()
 	, CardLook(RenderParticles::CARD_PLAIN)
 	, Emissive(false)
 	, TeamGlow(false)
+	, SelfLitKindBound(SELF_LIT_NONE)
+	, SelfLitGain(0.0f)
 	, HemiAmbient(false)
 	, AdditiveGain(1.0f)
 	, GlowDraw(false)
@@ -2099,15 +2102,48 @@ void DX11BackendClass::Set_Hemi_Ambient(bool hemi)
 		stripe would add light behind a fading or cloaked body, and a mirror, a portrait or the sun's
 		map has no bloom to feed.  Like Additive_Glow it wants the half float scene (a gain off one)
 		and not Classic, whose picture is -d3d9's (SoftParticlesAllowed carries that setting). */
-bool DX11BackendClass::Team_Glow() const
+bool DX11BackendClass::Takes_Paint_Glow() const
 {
 	const unsigned effect = Draw_Effect();
 	return (effect == DRAW_EFFECT_NONE || effect == DRAW_EFFECT_CAPTURE)
-		&& TeamGlow && AdditiveGain != 1.0f && SoftParticlesAllowed
+		&& AdditiveGain != 1.0f && SoftParticlesAllowed
 		&& !ShadowMapBound && CurrentTarget == NULL
 		&& VertexProgram == ENGINE_SHADER_NONE && PixelProgram == ENGINE_SHADER_NONE
 		&& (VertexFormat & D3DFVF_XYZRHW) == 0
 		&& RenderStates.Get_Render_State(D3DRS_ALPHABLENDENABLE) == FALSE;
+}
+
+bool DX11BackendClass::Team_Glow() const
+{
+	return TeamGlow && Takes_Paint_Glow();
+}
+
+bool DX11BackendClass::Self_Lit() const
+{
+	// ShaderClass's stage for a pass without the primary gradient: the texture as it is, no light on it.
+	const bool sunless = StageStates[0][D3DTSS_COLOROP] == D3DTOP_SELECTARG1
+		&& StageStates[0][D3DTSS_COLORARG1] == D3DTA_TEXTURE;
+	return !DrawEffectHeldBack && (SelfLitKindBound == SELF_LIT_LAMP || (SelfLitKindBound == SELF_LIT_NIGHT_SHEET && sunless))
+		&& SelfLitGain > 0.0f && Takes_Paint_Glow();
+}
+
+void DX11BackendClass::Set_Self_Lit(unsigned kind)
+{
+	if (SelfLitKindBound != kind) {
+		SelfLitKindBound = kind;
+		if (SelfLitGain > 0.0f) {
+			PipelineChanged = true;
+		}
+	}
+}
+
+void DX11BackendClass::Set_Self_Lit_Gain(float gain)
+{
+	if (SelfLitGain != gain) {
+		SelfLitGain = gain;
+		PipelineChanged = true;
+		PixelConstantsChanged = true;
+	}
 }
 
 /** A unit's opaque fixed-function draw, a mirror and a filter's target included so a unit keeps one
@@ -2156,8 +2192,8 @@ void DX11BackendClass::Set_Additive_Gain(float gain)
 		StateObjectsChanged = true;
 		Bound.Blend = NULL;
 		PixelConstantsChanged = true;		// a flame's cover reads it (FIRE_LOOK_COVER)
-		if (TeamGlow) {
-			PipelineChanged = true;		// Team_Glow reads it
+		if (TeamGlow || SelfLitKindBound != SELF_LIT_NONE) {
+			PipelineChanged = true;		// Takes_Paint_Glow reads it
 		}
 	}
 }
@@ -3973,6 +4009,7 @@ bool DX11BackendClass::Build_Combiner_Description(CombinerDescription & descript
 	description.DrawEffect = Draw_Effect();
 	description.FireLook = Fire_Look();
 	description.TeamGlow = Team_Glow();
+	description.SelfLit = Self_Lit();
 	description.UnitContrast = Unit_Contrast();
 	return description.StageCount > 0;
 }
@@ -4113,11 +4150,12 @@ bool DX11BackendClass::Draws_Instanced() const
 		&& element_count + INSTANCE_ROWS <= VS_4_0_INPUTS;
 }
 
-/** An object drawn plain for the half second its look compiles is better than one gone from the picture.
-		A draw wearing no look has nothing to leave out, and waits as before. */
+/** An object drawn plain for the half second its look compiles is better than one gone from the picture,
+		and so is a lit window: at the first dusk every night sheet asks for a new program at once.
+		A draw wearing neither has nothing to leave out, and waits as before. */
 bool DX11BackendClass::Resolve_Without_Effect(Pipeline & pipeline)
 {
-	if (Draw_Effect() == DRAW_EFFECT_NONE) {
+	if (Draw_Effect() == DRAW_EFFECT_NONE && !Self_Lit()) {
 		++DrawsWaitedForProgram;
 		return false;
 	}
@@ -4627,6 +4665,7 @@ void DX11BackendClass::Upload_Pixel_Constants()
 	pixel_block.AlphaReference[0] =
 		static_cast<float>(RenderStates.Get_Render_State(D3DRS_ALPHAREF) & 0xff);
 	pixel_block.AlphaReference[1] = AdditiveGain;
+	pixel_block.AlphaReference[2] = SelfLitGain;
 
 	// A camera space draw's pixels go back to the world through the scene camera's view, not through
 	// the identity it was drawn with; see Set_Scene_View in the header.

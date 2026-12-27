@@ -16158,7 +16158,7 @@ GUI:Bloom4
 END
 
 TOOLTIP:Bloom
-"L'intensité avec laquelle brûlent le feu, les explosions, les tirs et les lasers, et jusqu'où leur lumière déborde sur ce qui les entoure. Les bâtiments, le ciel, la neige et le sable ne brillent jamais. Désactivé correspond au rendu pour lequel les graphismes ont été peints. Le moteur Direct3D 9 en reçoit une version plus douce, et avec le Rendu classique seuls les halos des lasers le suivent."
+"L'intensité avec laquelle brûlent le feu, les explosions, les tirs et les lasers, et jusqu'où leur lumière déborde sur ce qui les entoure. La nuit, les fenêtres éclairées et les lampes des bâtiments brillent aussi ; les murs, le ciel, la neige et le sable jamais. Désactivé correspond au rendu pour lequel les graphismes ont été peints. Le moteur Direct3D 9 en reçoit une version plus douce, sans les fenêtres, et avec le Rendu classique seuls les halos des lasers le suivent."
 END
 
 GUI:VSync

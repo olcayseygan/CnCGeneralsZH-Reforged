@@ -691,6 +691,13 @@ static void readSunShaftTuning(void)
 	s_shaftTuning.mostStrength = sunShaftTuning("SunShaftsMostStrength", SUN_SHAFT_MOST_STRENGTH, 0.0f, SUN_SHAFT_MOST_STRENGTH);
 }
 
+/// The night the picture is lit by, 0 to 1, in the light's own steps; a night map is all night, its moon
+/// bright enough under the Reforged style to pass for a sun.
+static Real nightOnScreen(void)
+{
+	return DayNight_mapNightCondition() ? 1.0f : max(min(DayNight_lightAmount(), 1.0f), 0.0f);
+}
+
 static void pushSunShafts(Bool denserDust)
 {
 	DX11PostSunShafts shafts;
@@ -709,9 +716,7 @@ static void pushSunShafts(Bool denserDust)
 		const Real low = max(min((SUN_SHAFT_LOW_SUN_DEGREES - elevation) / SUN_SHAFT_LOW_SUN_SPAN, 1.0f), 0.0f);
 		const Real day = max(min((0.299f * sun.diffuse.red + 0.587f * sun.diffuse.green + 0.114f * sun.diffuse.blue - 0.25f) / 0.5f,
 			1.0f), 0.0f);
-		// the night the picture is lit by, in the light's own steps, so the shafts go with the light on screen;
-		// a night map is all night, its moon bright enough under the Reforged style to pass for a sun
-		const Real night = DayNight_mapNightCondition() ? 1.0f : max(min(DayNight_lightAmount(), 1.0f), 0.0f);
+		const Real night = nightOnScreen();		// so the shafts go with the light on screen
 		const Real dusk = 4.0f * night * (1.0f - night);
 		const SunShaftTuning &tuning = s_shaftTuning;
 		shafts.Strength = min(SUN_SHAFT_STRENGTH * low * day * (1.0f - night) * (1.0f + tuning.duskGain * dusk),
@@ -848,6 +853,10 @@ void W3DShaderManager::clearProtoHaze(void)
 }
 
 #if defined(_WIN32)
+/// What a night sheet's lit window and a lamp's glass add of their own at full night, times the texel.  At 3
+/// a window from the game's own camera height had no halo to see (Heartland Shield, 2026-12-27).
+static const Real SELF_LIT_GAIN = 6.0f;
+
 /** The Direct3D 11 chain's glow, grade, clarity and HDR choices from the options, pushed every frame
 	so a change on the options screen shows at once. */
 static void pushDirect3D11Post(void)
@@ -855,6 +864,7 @@ static void pushDirect3D11Post(void)
 	const GlowTuning tuning = glowTuning();
 	DX11Post_Set_Bloom(tuning.threshold, tuning.intensity, tuning.additiveGain, tuning.blurPasses,
 		tuning.saturation);
+	Direct3D11_Set_Self_Lit_Gain(tuning.intensity > 0.0f ? SELF_LIT_GAIN * nightOnScreen() : 0.0f);
 	const Bool reforged = TheGlobalData->m_lightingStyle == LIGHTING_STYLE_REFORGED;
 	DX11Post_Set_Grade(reforged ? 1.0f : 0.0f);
 	DX11Post_Set_Clarity(reforged ? REFORGED_CLARITY : 0.0f);

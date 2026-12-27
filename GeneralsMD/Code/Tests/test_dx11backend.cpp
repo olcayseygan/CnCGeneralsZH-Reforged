@@ -32,6 +32,7 @@
 #include "dx11post.h"
 #include "dx11resource.h"
 #include "dx11water.h"
+#include "selflit.h"
 #include "Platform/HazardCloudCore.h"
 #include "Platform/HazardCloudSharedShader.h"
 #include "Platform/WaterConstants.h"
@@ -562,6 +563,15 @@ TEST(dx11backend_a_missing_program_compiles_off_the_frame)
 	backend.Statistics(pipelines, made, refused);
 	CHECK_EQ(pipelines, 1u);
 	CHECK_EQ(made, 1ull);
+
+	// Night falls: the window's own program is in no cache, and the draw goes on without its light.
+	backend.Set_Additive_Gain(2.0f);
+	backend.Set_Self_Lit(SELF_LIT_LAMP);
+	backend.Set_Self_Lit_Gain(2.0f);
+	CHECK(backend.Draw_Indexed_Triangles(6, 0, 0));
+	unsigned long long waited_at_night = 0;
+	backend.Compile_Statistics(off_frame, longest, waited_at_night);
+	CHECK_EQ(waited_at_night, waited);
 
 	indices->Release();
 	vertices->Release();
@@ -1234,6 +1244,112 @@ TEST(dx11backend_a_units_contrast_keeps_an_orange_team_orange)
 		CHECK(green >= cases[index].LeastGreen && green <= cases[index].MostGreen);
 		CHECK_NEAR(half_to_float(centre[2]), cases[index].Blue, 0.01f);
 		device.Get_Context()->Unmap(staging, 0);
+	}
+
+	indices->Release();
+	vertices->Release();
+	target_view->Release();
+	staging->Release();
+	target->Release();
+	backend.Shutdown();
+}
+
+// A night sheet's lit window goes past white, which is what the bloom takes; its dark wall, the sheet as
+// paint in the sun's light, a blended draw and every sheet by day keep the colour they had.
+TEST(dx11backend_a_lit_window_gives_light_and_a_painted_wall_does_not)
+{
+	DX11DeviceClass device;
+	CHECK(device.Create_Offscreen());
+	ID3D11Device * d3d = device.Get_Device();
+	DX11BackendClass backend;
+	CHECK(backend.Initialise(&device));
+
+	D3D11_TEXTURE2D_DESC target_description;
+	memset(&target_description, 0, sizeof(target_description));
+	target_description.Width = TARGET_SIZE;
+	target_description.Height = TARGET_SIZE;
+	target_description.MipLevels = 1;
+	target_description.ArraySize = 1;
+	target_description.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+	target_description.SampleDesc.Count = 1;
+	target_description.Usage = D3D11_USAGE_DEFAULT;
+	target_description.BindFlags = D3D11_BIND_RENDER_TARGET;
+	ID3D11Texture2D * target = NULL;
+	CHECK(SUCCEEDED(d3d->CreateTexture2D(&target_description, NULL, &target)));
+	D3D11_TEXTURE2D_DESC staging_description = target_description;
+	staging_description.Usage = D3D11_USAGE_STAGING;
+	staging_description.BindFlags = 0;
+	staging_description.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+	ID3D11Texture2D * staging = NULL;
+	CHECK(SUCCEEDED(d3d->CreateTexture2D(&staging_description, NULL, &staging)));
+	ID3D11RenderTargetView * target_view = NULL;
+	CHECK(SUCCEEDED(d3d->CreateRenderTargetView(target, NULL, &target_view)));
+	device.Get_Context()->OMSetRenderTargets(1, &target_view, NULL);
+
+	backend.Set_Viewport(0, 0, TARGET_SIZE, TARGET_SIZE);
+	configure_unlit_pass_through(backend);
+	backend.Set_Texture_Stage_State(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+	backend.Set_Texture_Stage_State(0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
+	backend.Set_Render_State(D3DRS_SRCBLEND, D3DBLEND_ONE);
+	backend.Set_Render_State(D3DRS_DESTBLEND, D3DBLEND_ZERO);
+	ID3D11Buffer * vertices = NULL;
+	CHECK(DX11Resource_Create_Vertex_Buffer(d3d, sizeof(QUAD_VERTICES), D3DPOOL_MANAGED, 0,
+		QUAD_VERTICES, &vertices));
+	ID3D11Buffer * indices = NULL;
+	CHECK(DX11Resource_Create_Index_Buffer(d3d, sizeof(QUAD_INDICES), D3DPOOL_MANAGED, 0,
+		QUAD_INDICES, &indices));
+	backend.Set_Stream_Source(vertices, sizeof(BackendVertex), 0);
+	backend.Set_Indices(indices, DXGI_FORMAT_R16_UINT);
+	backend.Set_Additive_Gain(4.0f);
+
+	// Texels in R8G8B8A8 order: 0xAABBGGRR.
+	const unsigned WINDOW = 0xff66e6ff;
+	const unsigned WALL = 0xff303030;
+	const float NIGHT_GAIN = 2.0f;
+	const float LIT_RED = 1.0f + NIGHT_GAIN;
+	// SELECTARG1 is a pass without the sun; MODULATE has the vertex colour's 0x11 of red on it.
+	const float SUNLIT_RED = 17.0f / 255.0f;
+	struct Case { unsigned Texel; unsigned Kind; DWORD Operation; float Gain; DWORD Blend; float Red; };
+	const Case cases[] = {
+		{ WINDOW, SELF_LIT_NIGHT_SHEET, D3DTOP_SELECTARG1, NIGHT_GAIN, FALSE, LIT_RED },
+		{ WALL, SELF_LIT_NIGHT_SHEET, D3DTOP_SELECTARG1, NIGHT_GAIN, FALSE, 48.0f / 255.0f },
+		{ WINDOW, SELF_LIT_NIGHT_SHEET, D3DTOP_MODULATE, NIGHT_GAIN, FALSE, SUNLIT_RED },
+		{ WINDOW, SELF_LIT_LAMP, D3DTOP_MODULATE, NIGHT_GAIN, FALSE, SUNLIT_RED + NIGHT_GAIN },
+		{ WINDOW, SELF_LIT_NIGHT_SHEET, D3DTOP_SELECTARG1, NIGHT_GAIN, TRUE, 1.0f },
+		{ WINDOW, SELF_LIT_NONE, D3DTOP_SELECTARG1, NIGHT_GAIN, FALSE, 1.0f },
+		{ WINDOW, SELF_LIT_NIGHT_SHEET, D3DTOP_SELECTARG1, 0.0f, FALSE, 1.0f },
+	};
+	for (const Case & expected : cases) {
+		D3D11_TEXTURE2D_DESC texture_description = target_description;
+		texture_description.Width = 1;
+		texture_description.Height = 1;
+		texture_description.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+		texture_description.Usage = D3D11_USAGE_IMMUTABLE;
+		texture_description.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+		D3D11_SUBRESOURCE_DATA texel = { &expected.Texel, sizeof(expected.Texel), 0 };
+		ID3D11Texture2D * texture = NULL;
+		CHECK(SUCCEEDED(d3d->CreateTexture2D(&texture_description, &texel, &texture)));
+		ID3D11ShaderResourceView * texture_view = NULL;
+		CHECK(SUCCEEDED(d3d->CreateShaderResourceView(texture, NULL, &texture_view)));
+
+		backend.Set_Texture(0, texture_view);
+		backend.Set_Texture_Stage_State(0, D3DTSS_COLOROP, expected.Operation);
+		backend.Set_Self_Lit(expected.Kind);
+		backend.Set_Self_Lit_Gain(expected.Gain);
+		backend.Set_Render_State(D3DRS_ALPHABLENDENABLE, expected.Blend);
+		CHECK(backend.Draw_Indexed_Triangles(6, 0, 0));
+
+		device.Get_Context()->CopyResource(staging, target);
+		D3D11_MAPPED_SUBRESOURCE mapped;
+		CHECK(SUCCEEDED(device.Get_Context()->Map(staging, 0, D3D11_MAP_READ, 0, &mapped)));
+		const unsigned short * centre = reinterpret_cast<const unsigned short *>(
+			static_cast<const unsigned char *>(mapped.pData) + mapped.RowPitch * (TARGET_SIZE / 2))
+			+ (TARGET_SIZE / 2) * 4;
+		CHECK_NEAR(half_to_float(centre[0]), expected.Red, 0.01f);
+		device.Get_Context()->Unmap(staging, 0);
+		backend.Set_Texture(0, NULL);
+		texture_view->Release();
+		texture->Release();
 	}
 
 	indices->Release();

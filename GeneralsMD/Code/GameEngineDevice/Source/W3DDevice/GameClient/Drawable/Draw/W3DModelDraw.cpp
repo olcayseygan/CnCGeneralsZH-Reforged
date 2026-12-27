@@ -1868,6 +1868,20 @@ Int ownerSkin( const Drawable *draw, const AsciiString &modelName, TankSkinSlot 
 }
 
 //-------------------------------------------------------------------------------------------------
+/** Is this state for air locomotion?  The drawable's own flags say so later than the state: a jet about to take
+	off lights its afterburner first, which already picks the state for both. */
+//-------------------------------------------------------------------------------------------------
+static Bool isAirLocomotionState( const ModelConditionInfo &state )
+{
+	for (size_t i = 0; i < state.m_conditionsYesVec.size(); ++i)
+	{
+		if (state.m_conditionsYesVec[i].test(MODELCONDITION_JETEXHAUST))
+			return TRUE;
+	}
+	return FALSE;
+}
+
+//-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 W3DModelDraw::W3DModelDraw(Thing *thing, const ModuleData* moduleData) : DrawModule(thing, moduleData)
 {
@@ -2645,11 +2659,8 @@ void W3DModelDraw::doDrawModule(const Matrix3D* transformMtx)
 		RenderObjClass* gear = m_renderObject->Get_Sub_Object_By_Name(modData->m_landingGearSubObject.str());
 		if (gear)
 		{
-			Bool airLoco = FALSE;
-			for (size_t i = 0; i < m_curState->m_conditionsYesVec.size(); ++i)
-				airLoco = airLoco || m_curState->m_conditionsYesVec[i].test(MODELCONDITION_JETEXHAUST);
 			const Coord3D* pos = getDrawable()->getPositionForDraw();
-			const Bool up = airLoco &&
+			const Bool up = isAirLocomotionState(*m_curState) &&
 				pos->z - TheTerrainRenderObject->getHeightMapHeight(pos->x, pos->y, NULL) > modData->m_landingGearUpHeight;
 			gear->Set_Hidden(up);
 			gear->Release_Ref();
@@ -3544,7 +3555,7 @@ void W3DModelDraw::recalcBonesForClientParticleSystems()
 					const char *inItsPlace = particles ? TankSkin_replacementParticles(engineSkin, particles->getName()) : NULL;
 					startBoneParticles(it->boneName, inItsPlace ? TheParticleSystemManager->findTemplate(inItsPlace) : particles);
 				}
-				if (drawable->getModelConditionFlags().test(MODELCONDITION_JETEXHAUST))
+				if (isAirLocomotionState(*m_curState))
 				{
 					const std::vector<TankSkinTrail>& trails = TankSkin_trails(engineSkin);
 					for (size_t i = 0; i < trails.size(); ++i)

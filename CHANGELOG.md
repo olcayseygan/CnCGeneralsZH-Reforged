@@ -22,7 +22,9 @@ The card over the Angry Mob's button no longer claims 99,999 health and no damag
 
 A unit's page now shows what it has on, and CUSTOMIZE opens the wardrobe. The unit stays alive at the left while you go through its slots at the right. Press a card you own and it is on, there and in your next online match. Press one you do not own and you still see it worn, with what earns it on the key underneath.
 
-The Raptor has a second slot, ENGINE. Toxin leaves green motes hanging in its wake, Inferno throws embers, Plasma burns violet with bright knots standing in the flame, and Gold glitters where the jet has been. The new flame burns on the runway at takeoff, and a thin trail of the same color follows both engines for as long as the jet is in the air, so everybody in the match can tell whose Raptors are coming. It goes on beside a paint job, not in place of one, and the generals' own Raptors wear it too. All four are free with an account.
+The Raptor has a second slot, ENGINE. Toxin leaves green motes hanging in its wake, Inferno throws embers, Plasma burns violet with bright knots standing in the flame, and Gold glitters where the jet has been. The new flame burns on the runway at takeoff, and a thin trail of the same color follows both engines for as long as the jet is in the air, so everybody in the match can tell whose Raptors are coming. It goes on beside a paint job, the generals' own Raptors wear it too, and it burns under Classic Graphics as well. All four are free with an account.
+
+Jets in the menus and on the loading screen burn the flame they have in a match, where they used to show a plain white glare.
 
 ## Watch your replays without leaving online
 

@@ -1834,6 +1834,7 @@ const SkyLight SKY_LIGHTS[STAGE_HOURS] =
 const char *const SKY_CLOUD_SHEET = "LSSkyClouds.tga";
 const float SKY_FOOT = 1650.0f;			// how far off the sea is at the foot of the screen, where its tint is all the near one
 const float SKY_NEAR_SIDE = 100.0f;		// a row that comes in closer than this passes before the unit, all its way
+const float SKY_MELTS = 45.0f;				// from the eye: a cloud blown at it is thinner from there on, and gone when it is reached
 const float SKY_VARIES = 0.22f;				// how far a cloud's width strays from its row's
 const Int SKY_CELLS_ACROSS = 2, SKY_CELLS_DOWN = 4;		// of either half of the sheet
 /// the rows of its cell a cloud fills (stage_clouds.py prints them): the rest is not worth its pixels
@@ -2445,7 +2446,9 @@ std::vector<SkyCloud> skyClouds(const StageRoad &road, const StageUnit &craft, c
 				cloud.halfWide = halfWide * (1.0f + SKY_VARIES * (2.0f * skyChance(place, turn, 3) - 1.0f));
 				cloud.cell = layer.firstCell + (Int)(skyChance(place, turn, 4) * layer.cells);
 				cloud.hour = UnitStage_hourBefore(road.daySeconds, passed / craft.speed, secondsOpen);
-				cloud.tint = mixTint(tints[0], tints[1], WWMath::Max(1.0f - SKY_FOOT / (cloud.at.Y - eye.Y), 0.0f));
+				const float ahead = cloud.at.Y - eye.Y;
+				const UnsignedInt tint = mixTint(tints[0], tints[1], WWMath::Max(1.0f - SKY_FOOT / ahead, 0.0f));
+				cloud.tint = mixTint(tint & 0x00FFFFFF, tint, WWMath::Min(ahead / SKY_MELTS, 1.0f));
 				clouds.push_back(cloud);
 			}
 		}
@@ -3345,7 +3348,9 @@ void lightUp(UnitStage &s, const StageLook &look, Int stock, Bool lit, const Mat
 void rollRoad(UnitStage &s, const StageLie &lie, const StageLook &look)
 {
 	StageRoad &road = *s.road;
-	const std::vector<StageThing> laid = road.way.lay(lie.travelled, lie.foregroundTravelled, lie.sight, (STAGE_GONE + lie.sight.eye[1]) / lie.sight.back[1]);
+	// behind a unit seen from there the way comes at the eye, and is past the picture's edge long before this far back
+	const float behind = lie.sight.back[1] > 0.0f ? (STAGE_GONE + lie.sight.eye[1]) / lie.sight.back[1] : STAGE_GONE;
+	const std::vector<StageThing> laid = road.way.lay(lie.travelled, lie.foregroundTravelled, lie.sight, behind);
 	for (size_t i = 0; i < laid.size(); ++i)
 	{
 		StageStanding standing;

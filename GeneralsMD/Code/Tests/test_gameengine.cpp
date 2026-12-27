@@ -34874,10 +34874,15 @@ TEST(engine_skins_are_worn_beside_the_look_and_burn_their_own_particles)
 		CHECK_EQ( (Int)TankSkin_hiddenParts( id ).size(), 2 );
 		CHECK_EQ( (Int)TankSkin_trails( id ).size(), 2 );
 		const char *flare = TankSkin_replacementParticles( id, "jetlenzflare" );
-		CHECK( flare != NULL && particles.find( std::string( "ParticleSystem " ) + flare + "\n" ) != std::string::npos );
+		std::vector<std::string> burns( 1, flare ? flare : "" );
 		CHECK( TankSkin_replacementParticles( id, "JetExhaust" ) == NULL );
 		for( size_t t = 0; t < TankSkin_trails( id ).size(); ++t )
-			CHECK( particles.find( std::string( "ParticleSystem " ) + TankSkin_trails( id )[t].particles.str() + "\n" ) != std::string::npos );
+			burns.push_back( TankSkin_trails( id )[t].particles.str() );
+		for( size_t b = 0; b < burns.size(); ++b )
+		{
+			CHECK( particles.find( "ParticleSystem " + burns[b] + "\n" ) != std::string::npos );
+			CHECK_EQ( (Int)burns[b].find( "Engine" ), 0 );		// what keeps it alight under Classic Graphics
+		}
 	}
 
 	const SkinLoadout both = TankSkin_alone( 25 ) | TankSkin_alone( 33 );

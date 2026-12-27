@@ -40,6 +40,12 @@ static SoloPage s_solo;
 static GameWindow *s_parent = NULL, *s_pane = NULL;
 static const char *s_nextScreen = NULL;
 
+/// the page stands among the online ones, with PLAY and the chat line on it
+static Bool isOnline( void )
+{
+	return s_solo.tab < UIStyle::SOLO_TAB_HOME;
+}
+
 static void leaveTo( UIStyle::OnlineTab tab )
 {
 	const char *screen = UIStyle::onlineTabScreen( tab );
@@ -81,7 +87,13 @@ GameWindow *soloOpen( WindowLayout *layout, const SoloPage &page )
 	head.leave = leaveTo;
 	head.busy = page.busy;
 	head.escape = s_solo.escape;
-	onlineHeadAttach( head );
+	if (isOnline())
+	{
+		head.chatAt( 440, 980, 1410, 1028 );
+		onlinePlayAttach( head );
+	}
+	else
+		onlineHeadAttach( head );
 
 	layout->hide( FALSE );
 	TheWindowManager->winSetFocus( s_parent );
@@ -92,6 +104,13 @@ Bool soloTick( WindowLayout *layout, Bool isOverBar )
 {
 	if (TheShell->top() != layout || layout->isHidden() || s_parent == NULL)
 		return FALSE;
+	if (isOnline())
+	{
+		onlinePlayTick();
+		if (TheShell->isAnimFinished())
+			onlinePlayPump();
+		return s_parent != NULL;		// a lost connection took the page down
+	}
 	onlineHeadTick( isOverBar );
 	homeTick();
 	return TRUE;
@@ -100,7 +119,10 @@ Bool soloTick( WindowLayout *layout, Bool isOverBar )
 void soloClose( WindowLayout *layout )
 {
 	nameBoxClose();
-	onlineHeadDetach();
+	if (isOnline())
+		onlinePlayDetach();
+	else
+		onlineHeadDetach();
 	UIStyle::onlinePageShutdown( s_parent );
 	homeShutdown();
 	TheWindowManager->winDestroy( s_pane );		// the home's layout outlives a page over it, and any a match
@@ -129,8 +151,8 @@ WindowMsgHandledType SoloPageInput( GameWindow *window, UnsignedInt msg, WindowM
 {
 	if (msg != GWM_CHAR || mData1 != KEY_ESC)
 		return MSG_IGNORED;
-	if (BitTest( mData2, KEY_STATE_UP ) && !onlineHeadEscape() && !s_solo.escape())
-		soloGo( UIStyle::SOLO_TAB_HOME );		// on the home that is its own tab, and nothing
+	if (BitTest( mData2, KEY_STATE_UP ) && !( isOnline() ? onlinePlayEscape() : onlineHeadEscape() ) && !s_solo.escape())
+		soloGo( isOnline() ? UIStyle::ONLINE_TAB_HOME : UIStyle::SOLO_TAB_HOME );		// on the home that is its own tab, and nothing
 	return MSG_HANDLED;
 }
 

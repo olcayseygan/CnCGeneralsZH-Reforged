@@ -8,6 +8,12 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Watch your replays without leaving online
+
+Replays used to sit in the online power menu, and opening them signed you out and closed your room. Now they have a tab of their own beside Skins, with the same list, search and match details as offline. Press WATCH REPLAY and the match plays while you stay signed in, and when it ends you are back on that tab.
+
+If you are in a room, the game asks before it leaves it for you. While you are looking for a match, the search comes first.
+
 ## Explosions light the ground around them
 
 A tank used to go up in a fireball that lit little more than its own wreck. Now the blast throws warm light almost twice as far, over the sand, the walls and the tanks beside it, and the light dies with the fire. On dark maps it is allowed to be stronger still, so a hit in a night battle shows you who else is standing there.

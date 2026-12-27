@@ -230,9 +230,9 @@ extern GameWindow *WOLMakeButtonLike( GameWindow *parent, GameWindow *model, Int
 /// the hub is the screen on top, so the player's own card over it offers SIGN OUT
 extern Bool WOLWelcomeMenuShowing( void );
 /// what the hub's next update does, asked from any online page, which leaves for the hub after it: off to the login with
-/// the kept sign-in dropped, off the service to the main menu or on to the replays, or a tab's page over it
+/// the kept sign-in dropped, off the service to the main menu, or a tab's page over it
 extern void WOLWelcomeMenuSignOut( void );
-extern void WOLWelcomeMenuGoToMainMenu( Bool replays = FALSE );
+extern void WOLWelcomeMenuGoToMainMenu( void );
 extern void WOLWelcomeMenuOpenTab( Int onlineTab );
 extern void WOLWelcomeMenuPickUnit( void );
 /// the custom lobby asks for a room of that mode (HostGameMode) once it stands in its chat room, as Host Game's

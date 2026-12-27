@@ -78,7 +78,6 @@
 #include "GameClient/OnlinePass.h"
 #include "GameClient/OnlinePlay.h"
 #include "GameClient/OnlineRoom.h"
-#include "GameClient/SoloShell.h"
 #include "GameClient/UIStyle.h"
 
 #include "GameNetwork/FirewallHelper.h"
@@ -144,7 +143,6 @@ static Bool s_showing = FALSE;				///< the hub is the screen on top, as its last
 /// hub's init, which leaving the page over it runs
 static Bool s_signOutAsked = FALSE;
 static Bool s_mainMenuAsked = FALSE;
-static Bool s_replaysAsked = FALSE;		///< with s_mainMenuAsked: the replays, over the main menu
 static UIStyle::OnlineTab s_tabAsked = UIStyle::ONLINE_TAB_NONE;
 static Bool s_unitPanelAsked = FALSE;		///< on his profile
 
@@ -1595,10 +1593,9 @@ static void signOut( Int )
 	WOLWelcomeMenuSignOut();
 }
 
-void WOLWelcomeMenuGoToMainMenu( Bool replays )
+void WOLWelcomeMenuGoToMainMenu( void )
 {
 	s_mainMenuAsked = TRUE;
-	s_replaysAsked = replays;
 }
 
 void WOLWelcomeMenuOpenTab( Int onlineTab )
@@ -1611,15 +1608,10 @@ void WOLWelcomeMenuPickUnit( void )
 	s_unitPanelAsked = TRUE;
 }
 
-static void leaveForMainMenu( Int replays )
+static void leaveForMainMenu( Int )
 {
 	logOut();
 	buttonPushed = TRUE;
-	if (replays)
-	{
-		soloShowReplays();
-		nextScreen = "Menus/SaveLoad.wnd";
-	}
 	TheShell->pop();
 }
 
@@ -1872,7 +1864,7 @@ void WOLWelcomeMenuUpdate( WindowLayout * layout, void *userData)
 		if (s_mainMenuAsked)
 		{
 			s_mainMenuAsked = FALSE;
-			leaveForMainMenu( s_replaysAsked );
+			leaveForMainMenu( 0 );
 			return;
 		}
 		if (!s_cutOff)

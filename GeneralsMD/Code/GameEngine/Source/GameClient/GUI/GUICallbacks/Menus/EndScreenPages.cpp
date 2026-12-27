@@ -147,8 +147,10 @@ static IRegion2D generalPlace( const OnlineBoard &board, const AsciiString &army
 	static const struct { const char *army; Int top; } TOPS[] = { { "Neutral", 87 }, { "AmericaAirForceGeneral", 87 }, { "AmericaLaserGeneral", 86 },
 		{ "AmericaSuperWeaponGeneral", 86 }, { "ChinaNukeGeneral", 86 }, { "ChinaTankGeneral", 86 }, { "BossGeneral", 83 }, { "ChinaInfantryGeneral", 83 },
 		{ "GLADemolitionGeneral", 83 }, { "GLAStealthGeneral", 83 }, { "GLAToxinGeneral", 83 } };
-	Real top = 0.0f, wide = WHOLE_WIDE, foot = WHOLE_FOOT;
-	Real centre = CENTRE + ( WHOLE_WIDE - WIDE ) / 2 - 40;
+	// a screen taller than the board has room over it: the cut hat grows up to its top, more to the left than to the words
+	const Real over = homeUnits( max( board.at( 0.0f, 0.0f, 0.0f, 0.0f ).lo.y, 0 ) ), grown = 1.0f + over / WHOLE_FOOT;
+	Real top = -over, wide = WHOLE_WIDE * grown, foot = WHOLE_FOOT;
+	Real centre = CENTRE + ( WHOLE_WIDE - WIDE ) / 2 - 40 - ( wide - WHOLE_WIDE ) / 4;
 	for (size_t i = 0; i < ARRAY_SIZE( TOPS ); ++i)
 	{
 		if (army != TOPS[ i ].army)
@@ -217,6 +219,17 @@ static void drawGeneral( const OnlineBoard &board, const EndMvp &mvp, Real secon
 	light.format( "Mvp%sLight", general.str() );
 	EndScreenPages_picture( picture.str(), place, faded( mixed( SHADE, WHITE, lit ), shown ) );
 	EndScreenPages_light( light.str(), place, WHITE, LIGHT * lit + flash );
+}
+
+/// under the steps' names, which a hat would hide
+static void drawVeil( const OnlineBoard &board, Real shown )
+{
+	enum { FOOT = 120, DARKEST = 180 };
+	const Int across = (Int)TheDisplay->getWidth(), dark = REAL_TO_INT( DARKEST * shown );
+	const IRegion2D at = board.at( 0.0f, 0.0f, 0.0f, FOOT );
+	const IRegion2D over = { { 0, 0 }, { across, at.lo.y } }, names = { { 0, at.lo.y }, { across, at.hi.y } };
+	homeFill( over, UIStyle::withAlpha( SHADE, dark ) );
+	homeFade( names, dark, 0, FALSE, SHADE );
 }
 
 static void drawLetters( const OnlineBoard &board, Real seconds )
@@ -365,6 +378,7 @@ void EndScreenPages_drawMvp( const OnlineBoard &still, const EndMvp &mvp, Real s
 	}
 	board.zero = still.at( across, down, across, down );
 	drawGeneral( board, mvp, seconds );
+	drawVeil( still, through( seconds, GENERAL_AT, FADE_IN ) );
 	drawLetters( board, seconds );
 	drawStars( board, seconds );
 	drawName( board, mvp, seconds );

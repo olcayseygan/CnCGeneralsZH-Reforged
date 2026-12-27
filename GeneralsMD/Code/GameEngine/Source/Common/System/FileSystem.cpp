@@ -205,13 +205,28 @@ AsciiString FileSystem::modFolderFile( Int mod, const AsciiString& filename ) co
 }
 
 //============================================================================
+// FileSystem::modIndexOf
+//============================================================================
+
+Int FileSystem::modIndexOf( const char *name )
+{
+	if (TheGlobalData == NULL || !TheGlobalData->m_modFactions)
+		return -1;
+	if ((name[ 0 ] != 'M' && name[ 0 ] != 'm') || name[ 1 ] < '0' || name[ 1 ] > '9')
+		return -1;
+	char *tilde = NULL;
+	const long n = strtol( name + 1, &tilde, 10 );
+	if (*tilde != '~' || n < 1 || n > (long)TheGlobalData->m_mods.size())
+		return -1;
+	return (Int)n - 1;
+}
+
+//============================================================================
 // FileSystem::splitModName
 //============================================================================
 
 Bool FileSystem::splitModName( const AsciiString& filename, Int *mod, AsciiString *bare )
 {
-	if (TheGlobalData == NULL || !TheGlobalData->m_modFactions)
-		return FALSE;
 	const char *path = filename.str();
 	const char *name = path;
 	for (const char *p = path; *p != 0; ++p)
@@ -219,18 +234,15 @@ Bool FileSystem::splitModName( const AsciiString& filename, Int *mod, AsciiStrin
 		if (*p == '\\' || *p == '/')
 			name = p + 1;
 	}
-	if ((name[ 0 ] != 'M' && name[ 0 ] != 'm') || name[ 1 ] < '0' || name[ 1 ] > '9')
-		return FALSE;
-	char *tilde = NULL;
-	const long n = strtol( name + 1, &tilde, 10 );
-	if (*tilde != '~' || n < 1 || n > (long)TheGlobalData->m_mods.size())
+	const Int index = modIndexOf( name );
+	if (index < 0)
 		return FALSE;
 	// a save's copy of a mod's map keeps its "m1~" leaf but is a loose file of its own, never the mod's
 	if (TheGameState != NULL && TheGameState->isInSaveDirectory( filename ))
 		return FALSE;
-	*mod = (Int)n - 1;
+	*mod = index;
 	*bare = std::string( path, name - path ).c_str();
-	bare->concat( tilde + 1 );
+	bare->concat( strchr( name, '~' ) + 1 );
 	return TRUE;
 }
 

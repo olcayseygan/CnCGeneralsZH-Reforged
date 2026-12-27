@@ -206,6 +206,14 @@ GLA's Light Feet takes 15% off vehicles and infantry on top of the faster legs. 
 
 ## Reported on Discord and GitHub
 
+Soldiers no longer stop at the end of a bridge and turn on the spot. Where the bridge begins over its own bank, the route led them onto the first stretch and had no next step for them there. Forty Rangers sent back over the long bridge of Golden Oasis all arrive now, where not one of them did.
+
+A mod's weapons get the bonuses that mod wrote for them. They were read with Zero Hour's table instead, so The End of Days' THAAD never fired a missile, even with its radar truck deployed beside it. With the radar up it brought down four Comanches in ten seconds.
+
+A room's countdown stops when somebody joins. The match used to start on the newcomer before he had picked an army or a team.
+
+The day and wave panel of Apocalypse no longer lies over the Esc menu and the Options page, and neither do the panels of the other modes.
+
 A co-op mission plays by its own rules. The room quietly kept the ones from your last Classic room, so a General who lives off his Auroras could walk into a mission without them, with superweapons limited as well.
 
 The End of Days has its general's powers. You could buy them and never fire one, because the button that opens them did not appear beside the powers tab. The second, ten dollar Power Plant, B-2 and radar on its builders' cards are gone as well: they belong to the mod's computer players, and ShockWave and others hid buttons like them.

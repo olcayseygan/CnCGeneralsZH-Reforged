@@ -172,6 +172,8 @@ public:
 	/// else; the art code falls back to the plain name itself.  TRUE for such a name, with *mod the -mod
 	/// index and *bare the path without the prefix.
 	static Bool splitModName(const AsciiString& filename, Int *mod, AsciiString *bare);
+	/// the -mod index in a name that starts "M<n>~", -1 for any other.  It allocates nothing, so a job may ask.
+	static Int modIndexOf(const char *name);
 	/// the file named leaf in a map's folder, as the loader cuts it: "Maps\X\map.ini" for "Maps\X\X.map",
 	/// "Maps\X\M1~map.ini" for a mod's own "Maps\X\M1~X.map", so a mod map reads its own rules and strings
 	static AsciiString mapFolderFile(const AsciiString& mapName, const char *leaf);

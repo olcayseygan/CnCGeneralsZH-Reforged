@@ -894,6 +894,11 @@ public:
 	
 	static void parseWeaponTemplateDefinition(INI* ini);
 
+	/// a -mod's GameData block: its WeaponBonus lines alone, kept as that mod's own table
+	void parseModWeaponBonuses( INI *ini, Int mod );
+	/// what the weapon bonus conditions are worth to this shooter: its mod's table, or GameData.ini's
+	const WeaponBonusSet *getWeaponBonusSet( const ThingTemplate *shooter ) const;
+
 protected:
 
 	WeaponTemplate *findWeaponTemplatePrivate( NameKeyType key ) const;	
@@ -939,6 +944,7 @@ private:
 	typedef std::hash_map<NameKeyType, WeaponTemplate*, rts::hash<NameKeyType>, rts::equal_to<NameKeyType> > WeaponTemplateMap;
 	WeaponTemplateMap m_weaponTemplateHashMap;
 	std::list<WeaponDelayedDamageInfo> m_weaponDDI;
+	std::vector<WeaponBonusSet*> m_modWeaponBonusSets;	///< by -mod index, NULL for a mod with no GameData.ini; owned
 	std::vector<Weapon*> m_weaponsToDelete;			///< from deleteWeaponLater, freed by the next update or reset; nothing in it is game state
 };
 

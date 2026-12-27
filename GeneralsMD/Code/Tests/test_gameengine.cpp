@@ -869,6 +869,48 @@ TEST(ini_bad_line_of_a_mod_costs_only_that_line)
 	remove( TEST_INI );
 }
 
+// a mod's GameData.ini gives its own units their weapon bonuses and leaves the game's table alone; its other
+// fields are not taken. The End of Days' THAAD had no range without its radar's DRONE_SPOTTING line.
+TEST(modfactions_keep_a_mods_own_weapon_bonuses)
+{
+	CHECK( bootOnce() );
+	if( TheWeaponStore == NULL )
+		TheWeaponStore = NEW WeaponStore;
+	GlobalData *savedData = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	TheWritableGlobalData->m_mods.assign( 2, AsciiString( "Mods\\X" ) );
+	TheWritableGlobalData->m_modFactions = TRUE;
+	const Int maxCameraHeight = (Int)TheGlobalData->m_maxCameraHeight;
+
+	writeFile( TEST_INI,
+		"GameData\r\n"
+		"  MaxCameraHeight = 12345\r\n"
+		"  WeaponBonus = DRONE_SPOTTING RANGE 420%\r\n"
+		"End\r\n" );
+	const ModNamespace savedNames = TheModNamespace;
+	TheModNamespace.scanLine( 0, "Object ModTank" );
+	TheModNamespace.finishScan( 0 );
+	TheModNamespace.setActive( 0 );
+	CHECK( loadIni( TEST_INI ) );
+	TheModNamespace = savedNames;
+	remove( TEST_INI );
+	CHECK_EQ( (Int)TheGlobalData->m_maxCameraHeight, maxCameraHeight );
+
+	const char *const shooters[] = { "M1~ModTank", "M2~OtherTank", "AmericaTankCrusader" };
+	const Real ranges[] = { 4.2f, 1.0f, 1.0f };
+	for( Int each = 0; each < 3; ++each )
+	{
+		ThingTemplate *shooter = newInstance(ThingTemplate);
+		shooter->friend_setTemplateName( AsciiString( shooters[ each ] ) );
+		WeaponBonus bonus;
+		TheWeaponStore->getWeaponBonusSet( shooter )->appendBonuses( 1 << WEAPONBONUSCONDITION_DRONE_SPOTTING, bonus );
+		CHECK_NEAR( bonus.getField( WeaponBonus::RANGE ), ranges[ each ], 0.001f );
+		shooter->deleteInstance();
+	}
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = savedData;
+}
+
 /* Data\INI\BalanceReforged.ini is loaded INI_LOAD_MULTIFILE after Weapon.ini: a Weapon block in it
 	 edits EA's weapon in place.  Before this load type was honoured, a second definition of a weapon
 	 was refused and returned early, so the whole balance file would have loaded and changed nothing. */
@@ -39812,6 +39854,47 @@ TEST(flowfield_unit_on_deck_rail_stays_on_deck)
 	s = engine.sampleDirection(pastEnd, bridge.layer, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_INFANTRY, 2);
 	CHECK(s.valid);
 	CHECK_EQ(s.layer, LAYER_GROUND);
+}
+
+/* The deck's end lies over the bank it meets.  A deck cell beside that one had no way down and read as the
+	 goal: a soldier crossing turned on the spot at the bridge's end for good (todo 1450).  The bank cell under
+	 it did too, once the smoothing had raised everything round it. */
+TEST(flowfield_deck_overlapping_its_bank_strands_nobody)
+{
+	const Bool isDestroyed[] = { FALSE, TRUE };
+	for (const Bool destroyed : isDestroyed)
+	{
+		FlowFieldEngine engine;
+		engine.initBlankForTest(48, 32);
+		for (int32_t y = 0; y < 32; ++y)
+		{
+			for (int32_t x = 20; x <= 25; ++x)
+				engine.setTestCellCost(FLOW_LOCO_INFANTRY, x, y, FlowFieldEngine::kBlockedCost, 0);
+		}
+
+		FlowBridgeDesc bridge;
+		bridge.layer = static_cast<PathfindLayerEnum>(LAYER_GROUND + 1);
+		bridge.x0 = 19;
+		bridge.y0 = 15;
+		bridge.width = 8;
+		bridge.height = 2;
+		bridge.destroyed = destroyed;
+		bridge.startCell = { 19, 15 };
+		bridge.endCell = { 26, 15 };
+		bridge.passable.assign(bridge.width * bridge.height, 1);
+		engine.addTestBridge(bridge);
+		engine.finalizeTestMap();
+
+		const ICoord2D goals[] = { { 40, 15 }, { 40, 3 }, { 27, 28 }, { 5, 15 }, { 5, 29 }, { 18, 2 } };
+		for (const ICoord2D &goal : goals)
+		{
+			// across the river while the bridge stands, along the goal's own bank once it is down
+			const Bool startsEast = (goal.x > 25) == (destroyed != FALSE);
+			ICoord2D anchor = { 0, 0 };
+			CHECK(engine.ensureReachable(startsEast ? 35 : 10, 15, LAYER_GROUND, goal.x, goal.y, LAYER_GROUND, FLOW_LOCO_INFANTRY, 1, &anchor));
+			CHECK_EQ(engine.countStrandedCellsForTest(anchor.x, anchor.y, FLOW_LOCO_INFANTRY), 0u);
+		}
+	}
 }
 
 TEST(flowfield_deterministic_across_runs)

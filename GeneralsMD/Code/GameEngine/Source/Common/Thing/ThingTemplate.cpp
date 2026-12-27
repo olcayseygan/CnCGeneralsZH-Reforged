@@ -1711,10 +1711,7 @@ UnsignedInt ThingTemplate::getMaxSimultaneousOfType() const
 //-------------------------------------------------------------------------------------------------
 Int ThingTemplate::getModIndex() const
 {
-	Int mod = -1;
-	AsciiString bareName;
-	FileSystem::splitModName( getName(), &mod, &bareName );
-	return mod;
+	return FileSystem::modIndexOf( getName().str() );
 }
 
 //-------------------------------------------------------------------------------------------------

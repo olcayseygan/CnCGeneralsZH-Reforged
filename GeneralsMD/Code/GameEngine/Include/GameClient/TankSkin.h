@@ -1,6 +1,7 @@
 // Cosmetic unit skins, an online player's account entitlement.  Each skin has a fixed small id, the
-// one zerohour.gg uses, and dresses one unit's models (Data\INI\SkinsReforged.ini, outside the INI
-// checksum).  A player's loadout is a set of ids, at most one a unit, fed in by TankSkin_setLocalLoadout;
+// one zerohour.gg uses, and dresses one slot of one unit: its look, or its engines' effect
+// (Data\INI\SkinsReforged.ini, outside the INI checksum).  A player's loadout is a set of ids, at most one
+// a unit and slot, fed in by TankSkin_setLocalLoadout;
 // in an online room it rides his seat (GameSlot::getSkins, a ",K1.2.3" field in the slot string) and
 // every machine in the match, and the replay, draws his units in it.  Drawing only: no logic decision,
 // no INI checksum and no model checksum reads any of it.
@@ -9,6 +10,8 @@
 
 #ifndef __TANKSKIN_H__
 #define __TANKSKIN_H__
+
+#include <vector>
 
 #include "Lib/BaseType.h"
 #include "Common/AsciiString.h"
@@ -20,8 +23,22 @@ class Object;
 typedef UnsignedInt64 SkinLoadout;
 enum { TANK_SKIN_MAX_ID = 63 };
 
-/// the skin id in this loadout that dresses this model (case ignored), 0 for none
-Int TankSkin_forModel( SkinLoadout loadout, const char *modelName );
+/// what a skin changes on its unit, the INI's Slot; a unit wears one skin in each
+enum TankSkinSlot { TANK_SKIN_LOOK, TANK_SKIN_ENGINE, TANK_SKIN_SLOTS };
+
+/// the skin id in this loadout that dresses this model in that slot (case ignored), 0 for none
+Int TankSkin_forModel( SkinLoadout loadout, const char *modelName, TankSkinSlot slot = TANK_SKIN_LOOK );
+
+/// the loadout of that one skin, none for 0
+SkinLoadout TankSkin_alone( Int id );
+/// the slot skin `id` goes in, the look for an id the table lacks
+TankSkinSlot TankSkin_slot( Int id );
+/// the table's skins for one slot of a unit, in id order
+void TankSkin_ofUnit( const AsciiString &unit, TankSkinSlot slot, std::vector<Int> &ids );
+/// the one of them this loadout has, 0 for none
+Int TankSkin_worn( SkinLoadout loadout, const AsciiString &unit, TankSkinSlot slot );
+/// the loadout with skin `id` in that slot in the place of what the unit wore there; 0 takes that off
+SkinLoadout TankSkin_wearing( SkinLoadout loadout, const AsciiString &unit, TankSkinSlot slot, Int id );
 
 /** The sheet skin `id` draws in place of `sheet` (extension and case ignored), NULL for none.  A Texture
 	* line that names this model wins over one that names none: the Emperor draws the Overlord's sheet, laid
@@ -35,7 +52,7 @@ SkinLoadout TankSkin_fromSlotField( const char *field );
 
 /** The one way in for this player's own loadout, the ids his zerohour.gg account wears, which the
 	* online server sends in auth.ok ("1 2 3", any of space, comma or dot between).  Ids past
-	* TANK_SKIN_MAX_ID are dropped, and so is a second skin for a unit already dressed; an id the table
+	* TANK_SKIN_MAX_ID are dropped, and so is a second skin for a slot already dressed; an id the table
 	* lacks is kept and dresses nothing.  Safe from the online session's thread.  Returns what it kept. */
 SkinLoadout TankSkin_setLocalLoadout( const char *ids );
 SkinLoadout TankSkin_localLoadout( void );
@@ -85,6 +102,19 @@ struct TankSkinGlow
 Int TankSkin_nightGlowCount( Int id );
 /// night glow `index` of skin `id`, NULL past the count
 const TankSkinGlow *TankSkin_nightGlow( Int id, Int index );
+
+/// a particle system an engine skin burns on a bone for as long as the unit flies, afterburner or not (Trail)
+struct TankSkinTrail
+{
+	AsciiString bone;
+	AsciiString particles;
+};
+/// skin `id`'s trails, none for an id the table lacks
+const std::vector<TankSkinTrail> &TankSkin_trails( Int id );
+/// the model's parts skin `id` hides, its own painted flame (Hide)
+const std::vector<AsciiString> &TankSkin_hiddenParts( Int id );
+/// the particle system skin `id` lights in the place of that one (Particle), NULL for none
+const char *TankSkin_replacementParticles( Int id, const AsciiString &particles );
 
 /** The house colour part of a sheet's name, or NULL: the name itself for one of EA's ZHC sheets
 	* (ZHCA_UIWorker.tga), the part after the skin's prefix for a skin's copy of one

@@ -65,6 +65,7 @@
 #include "GameClient/MessageBox.h"
 #include "GameClient/OnlineHome.h"
 #include "GameClient/ShellHooks.h"
+#include "GameClient/TankSkin.h"
 #include "GameClient/GameWindowTransitions.h"
 
 #include "GameNetwork/GameSpy/GSConfig.h"
@@ -1027,7 +1028,7 @@ static void openLoginStage( void )
 	if (unit.isEmpty())
 		unit = OnlineUnits( AsciiString::TheEmptyString ).getUnitToShow( AsciiString::TheEmptyString );
 	homeSetStage( HOME_STAGE_SIGN_IN );
-	s_stageOpen = TheDisplay->openUnitStage( unit, Display::WORN_SKIN );
+	s_stageOpen = TheDisplay->openUnitStage( unit, TankSkin_localLoadout() );
 	TheShell->hideBackground( s_stageOpen );
 }
 

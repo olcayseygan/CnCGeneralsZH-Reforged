@@ -327,6 +327,17 @@ AsciiString boneStoodOn(const W3DModelDrawModuleData *md)
 	return carried ? carried->m_attachToDrawableBoneInContainer : md->m_attachToDrawableBone;
 }
 
+/// the model conditions a state's name lists, a space between two
+ModelConditionFlags conditionsOf(const AsciiString &stateName)
+{
+	ModelConditionFlags flags;
+	AsciiString left = stateName, condition;
+	while (left.nextToken(&condition))
+		if (!flags.setBitByName(condition.str()))
+			DEBUG_LOG(("MODELPREVIEW: no model condition '%s'\n", condition.str()));
+	return flags;
+}
+
 PreviewModel makeModel(const AsciiString &templateName, const AsciiString &stateName, Int skin, Color house)
 {
 	PreviewModel m;
@@ -350,11 +361,7 @@ PreviewModel makeModel(const AsciiString &templateName, const AsciiString &state
 		return m;
 	}
 
-	ModelConditionFlags flags;
-	AsciiString left = stateName, condition;
-	while (left.nextToken(&condition))
-		if (!flags.setBitByName(condition.str()))
-			DEBUG_LOG(("MODELPREVIEW: no model condition '%s'\n", condition.str()));
+	ModelConditionFlags flags = conditionsOf(stateName);
 
 	// every draw module a Drawable of it would make (Drawable's constructor), the W3DModelDraw kinds drawn
 	Vector3 lo(0, 0, 0), hi(0, 0, 0);
@@ -1269,8 +1276,8 @@ void closeSet(ShowcaseSet &set)
 	DEBUG_LOG(("SHOWCASE: closed, %d prototypes let go (none left means the map's purge took them)\n", (Int)names.size()));
 }
 
-/// the skin a loadout puts on the template's default model, 0 for none
-Int skinWorn(const AsciiString &templateName, UnsignedInt64 skins)
+/// the skin a loadout puts in that slot of the template's default model, 0 for none
+Int skinWorn(const AsciiString &templateName, UnsignedInt64 skins, TankSkinSlot slot = TANK_SKIN_LOOK)
 {
 	const ThingTemplate *tmpl = skins ? findBuilt(templateName) : NULL;
 	Int skin = 0;
@@ -1280,7 +1287,7 @@ Int skinWorn(const AsciiString &templateName, UnsignedInt64 skins)
 		const W3DModelDrawModuleData *draw = data ? data->getAsW3DModelDrawModuleData() : NULL;
 		const ModelConditionInfo *state = draw ? draw->findBestInfo(ModelConditionFlags()) : NULL;
 		if (state)
-			skin = TankSkin_forModel(skins, state->m_modelName.str());
+			skin = TankSkin_forModel(skins, state->m_modelName.str(), slot);
 	}
 	return skin;
 }
@@ -1769,7 +1776,7 @@ const StageRider STAGE_RIDERS[] =
 	 for a thin one now and then between it and the eye.  A cloud comes in past one edge and leaves past the
 	 other, and is another one the next time. */
 const float SKY_TURN = -134.0f * WWMATH_PI / 180.0f;		// the unit's front, and the way it flies
-const Vector3 SKY_WIND(-cosf(SKY_TURN), -sinf(SKY_TURN), 0.0f);
+const float SKY_TURN_BEHIND = 150.0f * WWMATH_PI / 180.0f;		// seen from behind: the same way across, its engines to the eye
 const float SKY_SPEED = 300.0f;											// units a second, a plane's
 const float SKY_ROTOR_FASTER = 1.5f;								// a helicopter at that much of its own speed
 const float SKY_MIDDLE = 1.0f - 480.0f / 1080.0f;			// the unit's middle on the board, up from its foot
@@ -1781,6 +1788,11 @@ const float SKY_TREMBLE = 0.0022f;											// radians
 const float SKY_VAPOUR_SECONDS = 0.55f;								// how long the thread off a wing tip lasts
 const Int SKY_VAPOUR_STEPS = 14;
 const float SKY_BURNER = 5.5f;										// the afterburner's glare (JetLenzflare's), half its size
+const float SKY_FLAME_SECONDS = 0.09f;						// how long the flame behind it lasts: a match's, three times that, would leave the picture at this speed
+const Int SKY_FLAME_STEPS = 36;										// as it narrows from one to the next, fewer show as a stair
+const float SKY_FLAME_HALF_WIDE = 1.9f;						// at the engine, of its sheet, whose edges are dark
+const Int SKY_SPARKS = 9;													// along the flame of an engine
+const float SKY_SPARKS_FARTHER = 1.7f;						// than the flame, those thrown off it
 const float SKY_VAPOUR_HAZE = 0.35f;							// the haze's colour is that much of the vapour's
 
 /// rows of clouds, evenly deep on the screen between the first and the last of them
@@ -1822,6 +1834,7 @@ const SkyLight SKY_LIGHTS[STAGE_HOURS] =
 const char *const SKY_CLOUD_SHEET = "LSSkyClouds.tga";
 const float SKY_FOOT = 1650.0f;			// how far off the sea is at the foot of the screen, where its tint is all the near one
 const float SKY_NEAR_SIDE = 100.0f;		// a row that comes in closer than this passes before the unit, all its way
+const float SKY_MELTS = 45.0f;				// from the eye: a cloud blown at it is thinner from there on, and gone when it is reached
 const float SKY_VARIES = 0.22f;				// how far a cloud's width strays from its row's
 const Int SKY_CELLS_ACROSS = 2, SKY_CELLS_DOWN = 4;		// of either half of the sheet
 /// the rows of its cell a cloud fills (stage_clouds.py prints them): the rest is not worth its pixels
@@ -1944,7 +1957,7 @@ struct StageRoad
 	std::vector<StageAir> air;
 	StageGround *ground;
 	StageSprites *dust, *shade, *lamps;		// the shade is the one right under the unit, which the low sun's shadow leaves out
-	StageSprites *vapour, *glare;					// off an aircraft's wing tips and out of its engines
+	StageSprites *vapour, *glare, *flame, *sparks;		// off an aircraft's wing tips and out of its engines
 	std::vector<DynamicMeshClass *> hung;	// all of those, to be taken down again
 	double travelled, foregroundTravelled;
 	double daySeconds;
@@ -1952,7 +1965,7 @@ struct StageRoad
 	StageRoad(Int inClimate, Color inHouse, UnsignedInt seed) : climate(inClimate), weather(STAGE_CLEAR), house(inHouse), dice(seed),
 		land(inClimate, dice), way(inClimate, dice.state), ridge(inClimate == STAGE_DESERT ? dice.below(2) : inClimate + 1),
 		comingKind(0), comingLit(FALSE), isComing(FALSE), sinceLast(0.0), ground(NULL), dust(NULL), shade(NULL), lamps(NULL),
-		vapour(NULL), glare(NULL), travelled(0.0), foregroundTravelled(0.0), daySeconds(0.0), flownSeconds(0.0) {}
+		vapour(NULL), glare(NULL), flame(NULL), sparks(NULL), travelled(0.0), foregroundTravelled(0.0), daySeconds(0.0), flownSeconds(0.0) {}
 };
 
 /// a wheel of the unit's on its bone
@@ -1961,6 +1974,14 @@ struct StageWheel
 	size_t part;
 	Int bone;
 	float turns;													// radians a unit of way
+};
+
+/// what an aircraft's engines burn: the particle systems a match lays on them, NULL for what it has none of.
+/// The stage draws the same colours itself
+struct StageBurner
+{
+	const ParticleSystemTemplate *glare, *flame, *sparks;
+	StageBurner() : glare(NULL), flame(NULL), sparks(NULL) {}
 };
 
 /// the one on the stage, which another may take the place of while all else stays
@@ -1973,6 +1994,10 @@ struct StageUnit
 	Int riderBone;
 	std::vector<StringClass> prototypes;	// what the asset manager loaded for the unit, given back with it
 	Bool flies;													// in the sky's set
+	float turn;														// which way it flies there
+	IRegion2D room;												// its page's on the screen
+	Int engineSkin;
+	StageBurner burner;
 	Vector3 spot;													// where it flies: its place in a formation, nought alone
 	float ahead;													// seconds its sway is ahead of the clock, or a formation would sway as one
 	std::vector<Vector3> wingtips, engines;	// in the unit's own space
@@ -1987,10 +2012,12 @@ struct StageUnit
 	float speed;													// units a second
 	float noseUp;													// radians, a plane's while it climbs
 	Bool drawnWhole;											// once, with every program it needs
-	StageUnit() : riderPart(0), riderBone(0), flies(FALSE), spot(0, 0, 0), ahead(0), belts(0), beltSlides(0), stride(0), halfLong(0), halfWide(0), headlights(FALSE), focus(0), sharp(0), speed(0), noseUp(0), drawnWhole(FALSE) {}
+	StageUnit() : riderPart(0), riderBone(0), flies(FALSE), turn(SKY_TURN), room(), engineSkin(0), spot(0, 0, 0), ahead(0), belts(0), beltSlides(0), stride(0), halfLong(0), halfWide(0), headlights(FALSE), focus(0), sharp(0), speed(0), noseUp(0), drawnWhole(FALSE) {}
 	/// nosed up as far as it goes up; a helicopter rises as it is
 	void climb(float climbs) { noseUp = unit.rotors.empty() ? atan2f(climbs, speed) : 0.0f; }
 	Bool rolls() const { return belts > 0 || !wheels.empty(); }
+	/// where the air an aircraft flies through goes
+	Vector3 wind() const { return Vector3(-cosf(turn), -sinf(turn), 0.0f); }
 };
 
 struct UnitStage : public StageUnit
@@ -2131,7 +2158,7 @@ void addPoints(std::vector<Vector3> &points, const PreviewModel &model, float gr
 /// an aircraft on its way, its nose and its roll that much off its rest, each a share of the most it sways
 Matrix3D flightSwayed(const StageUnit &s, float nose, float roll)
 {
-	Matrix3D tm = stagePlace(s.spot.X, s.spot.Y, s.spot.Z, SKY_TURN);
+	Matrix3D tm = stagePlace(s.spot.X, s.spot.Y, s.spot.Z, s.turn);
 	tm.Rotate_Y(-(s.unit.rotors.empty() ? SKY_CLIMB : SKY_LEAN) - s.noseUp - SKY_SWAY / 3.0f * nose);
 	tm.Rotate_X(SKY_BANK + SKY_SWAY * roll);
 	return tm;
@@ -2375,8 +2402,9 @@ UnsignedInt mixTint(UnsignedInt from, UnsignedInt to, float share)
 /// tangent of half the whole screen's view, past whose edges a cloud comes in and leaves
 /// ponytail: no edge past SKY_WIDEST, where a cloud blown away from the eye would never reach it, so three
 /// screens side by side see them come and go short of their ends
-std::vector<SkyCloud> skyClouds(const StageRoad &road, const StageFlight &flight, const StageMoment &moment, const Vector3 &eye, float sideways, float speed, double secondsOpen)
+std::vector<SkyCloud> skyClouds(const StageRoad &road, const StageUnit &craft, const StageFlight &flight, const StageMoment &moment, const Vector3 &eye, float sideways, double secondsOpen)
 {
+	const Vector3 wind = craft.wind();
 	const float SKY_WIDEST = 0.8f;
 	sideways = WWMath::Min(sideways, SKY_WIDEST);
 	const SkyLight &light = SKY_LIGHTS[moment.hour], &next = SKY_LIGHTS[(moment.hour + 1) % STAGE_HOURS];
@@ -2402,7 +2430,7 @@ std::vector<SkyCloud> skyClouds(const StageRoad &road, const StageFlight &flight
 			const float depth = 1.0f / WWMath::Lerp(1.0f / layer.nearest, 1.0f / layer.farthest, share);
 			const float halfWide = WWMath::Lerp(layer.nearWide, layer.farWide, share) * STAGE_TAN_HALF_X * depth;
 			const float edge = sideways * depth + halfWide * (1.0f + SKY_VARIES);
-			const float period = 2.0f * edge / (SKY_WIND.X - sideways * SKY_WIND.Y) + layer.wait;		// of way
+			const float period = 2.0f * edge / (wind.X - sideways * wind.Y) + layer.wait;		// of way
 			const Int abreast = WWMath::Max((Int)ceilf(edge / (halfWide * layer.spacing)), 1);
 			for (Int beside = 0; beside < abreast; ++beside, ++place)
 			{
@@ -2411,12 +2439,16 @@ std::vector<SkyCloud> skyClouds(const StageRoad &road, const StageFlight &flight
 				const float passed = (float)(turns - turn) * period;
 				SkyCloud cloud;
 				cloud.nearSide = layer.nearest < SKY_NEAR_SIDE;
-				cloud.at = eye + SKY_WIND * passed + Vector3(-edge,
+				cloud.at = eye + wind * passed + Vector3(-edge,
 					depth * (1.0f - 0.1f * skyChance(place, turn, 1)), higher + WWMath::Lerp(layer.low, layer.high, skyChance(place, turn, 2)));
+				if (cloud.at.Y <= eye.Y)
+					continue;		// past the eye while it waits for its next turn: the wind blows this way behind a unit seen from there
 				cloud.halfWide = halfWide * (1.0f + SKY_VARIES * (2.0f * skyChance(place, turn, 3) - 1.0f));
 				cloud.cell = layer.firstCell + (Int)(skyChance(place, turn, 4) * layer.cells);
-				cloud.hour = UnitStage_hourBefore(road.daySeconds, passed / speed, secondsOpen);
-				cloud.tint = mixTint(tints[0], tints[1], WWMath::Max(1.0f - SKY_FOOT / (cloud.at.Y - eye.Y), 0.0f));
+				cloud.hour = UnitStage_hourBefore(road.daySeconds, passed / craft.speed, secondsOpen);
+				const float ahead = cloud.at.Y - eye.Y;
+				const UnsignedInt tint = mixTint(tints[0], tints[1], WWMath::Max(1.0f - SKY_FOOT / ahead, 0.0f));
+				cloud.tint = mixTint(tint & 0x00FFFFFF, tint, WWMath::Min(ahead / SKY_MELTS, 1.0f));
 				clouds.push_back(cloud);
 			}
 		}
@@ -2893,6 +2925,16 @@ StageSprites *hangSprites(StageRoad &road, const char *sheet, Int most, Bool glo
 	return sprites;
 }
 
+/// what so many aircraft leave in the air
+void hangExhaust(StageRoad &road, Int crafts)
+{
+	const Int WINGTIPS = 2, ENGINES = 2;
+	road.vapour = hangSprites(road, "exjetsmoke.tga", crafts * WINGTIPS * SKY_VAPOUR_STEPS, FALSE);
+	road.glare = hangSprites(road, "exlnzflar2.tga", crafts * ENGINES, TRUE);
+	road.flame = hangSprites(road, "excontrail.tga", crafts * ENGINES * SKY_FLAME_STEPS, TRUE);
+	road.sparks = hangSprites(road, "EXFuzzyDot.tga", crafts * ENGINES * SKY_SPARKS, TRUE);
+}
+
 /// the visit's way: its kinds drawn and the first of them loaded, nothing laid yet
 void openRoad(UnitStage &s, Int base)
 {
@@ -2936,8 +2978,7 @@ void openRoad(UnitStage &s, Int base)
 	road.shade = hangSprites(road, "Shadow.tga", 1, FALSE);
 	road.shade->Set_Sort_Level(SORT_LEVEL_BIN1);		// under the dust
 	road.lamps = hangSprites(road, "EXFuzzyDot.tga", LAMPS_MOST, TRUE);
-	road.vapour = hangSprites(road, "exjetsmoke.tga", 2 * SKY_VAPOUR_STEPS, FALSE);
-	road.glare = hangSprites(road, "exlnzflar2.tga", 2, TRUE);
+	hangExhaust(road, 1);
 	road.flownSeconds = visit.between(0.0f, STAGE_ROUND_MOST);
 }
 
@@ -2981,7 +3022,7 @@ StageLie lieOf(const UnitStage &s, float sideways, float height)
 	// a small unit is seen from close by and the way comes with the eye; a large one only pushes the eye back
 	const Vector3 back(eye.X, WWMath::Max(eye.Y + STAGE_DISTANCE, 0.0f), 0.0f);
 	StageLie lie = { road.travelled, road.foregroundTravelled, eye, back, WWMath::Min(-eye.Y / STAGE_DISTANCE, 1.0f), height, eye.Z + height,
-		StageSight(s.flies ? SKY_TURN : STAGE_TURN, 0.0f, eye.Y - back.Y, sideways) };
+		StageSight(s.flies ? s.turn : STAGE_TURN, 0.0f, eye.Y - back.Y, sideways) };
 	if (s.flies)
 		return lie;
 	double along;
@@ -3022,43 +3063,152 @@ void findTipsAndEngines(StageUnit &s)
 	}
 }
 
-/// the thread of vapour off each wing tip, laid where the tip was and blown back since
+/// where what left a point of an aircraft's own that long ago has been blown to
+Vector3 blownFrom(const StageUnit &s, const Vector3 &own, float seconds, float age)
+{
+	return flightPoint(s, seconds - age, own) + s.wind() * (age * s.speed);
+}
+
+/// a ribbon of what a point of an aircraft's own has let go for so long, turned to the eye, its sheet that many
+/// times along it; halfWide and colour say how it looks at a share of the way to its end
+template <class HalfWide, class Colour>
+void layRibbon(StageSprites &ribbon, const StageUnit &s, const Vector3 &own, const Vector3 &eye, float seconds, float lasts, Int steps, Int sheets, HalfWide halfWide, Colour colour)
+{
+	Vector3 was(0.0f, 0.0f, 0.0f);
+	UnsignedInt wasColour = 0;
+	for (Int step = 0; step <= steps; ++step)
+	{
+		const float share = (float)step / steps;
+		const Vector3 at = blownFrom(s, own, seconds, share * lasts);
+		const UnsignedInt isColour = colour(share);
+		if (step > 0)
+		{
+			const Vector3 middle = 0.5f * (was + at), up = 0.5f * (was - at);
+			Vector3 right;
+			Vector3::Cross_Product(up, middle - eye, &right);
+			right.Normalize();
+			const float sheetStep = (float)sheets / steps;
+			ribbon.add(middle, right * halfWide(share), up, RectClass(0.0f, (step - 1) * sheetStep, 1.0f, step * sheetStep), wasColour, isColour);
+		}
+		was = at;
+		wasColour = isColour;
+	}
+}
+
+/// the thread of vapour off each wing tip
 void trailVapour(StageSprites &vapour, const StageUnit &s, const Vector3 &eye, const Real haze[3], float seconds)
 {
 	const float THICKEST = 0.59f;
 	for (size_t t = 0; t < s.wingtips.size(); ++t)
+		layRibbon(vapour, s, s.wingtips[t], eye, seconds, SKY_VAPOUR_SECONDS, SKY_VAPOUR_STEPS, SKY_VAPOUR_STEPS,
+			[](float share) { return 0.12f + 1.1f * share; },
+			[&](float share) { return spriteColour(haze, SKY_VAPOUR_HAZE, THICKEST * (1.0f - share) * (1.0f - share)); });
+}
+
+/// a particle's colour that far through its life, which its last colour key ends
+UnsignedInt burntColour(const ParticleSystemTemplate &burnt, float share)
+{
+	const RGBColorKeyframe *keys = burnt.getColorKeys();
+	Int last = 0;
+	while (last + 1 < MAX_KEYFRAMES && keys[last + 1].frame.raw() > keys[last].frame.raw())
+		++last;
+	const float frame = share * keys[last].frame.raw();
+	Int next = 0;
+	while (next < last && keys[next].frame.raw() < frame)
+		++next;
+	const RGBColorKeyframe &from = keys[next > 0 ? next - 1 : 0], &to = keys[next];
+	const float between = next > 0 ? (frame - from.frame.raw()) / (float)(to.frame.raw() - from.frame.raw()) : 0.0f;
+	const Real colour[3] = { WWMath::Lerp(from.color.red, to.color.red, between), WWMath::Lerp(from.color.green, to.color.green, between), WWMath::Lerp(from.color.blue, to.color.blue, between) };
+	return spriteColour(colour, 1.0f, 1.0f);
+}
+
+/// what the unit's engines burn in the state it stands in, the engine skin's effect in the place of its own
+StageBurner burnerOf(const PreviewModel &unit, Int engineSkin)
+{
+	StageBurner burner;
+	for (size_t d = 0; d < unit.draws.size(); ++d)
 	{
-		Vector3 was(0.0f, 0.0f, 0.0f);
-		UnsignedInt wasColour = 0;
-		for (Int step = 0; step <= SKY_VAPOUR_STEPS; ++step)
+		const W3DModelDrawModuleData *draw = unit.draws[d].thing->getDrawModuleInfo().getNthData(unit.draws[d].module)->getAsW3DModelDrawModuleData();
+		const std::vector<ParticleSysBoneInfo> &bones = draw->findBestInfo(conditionsOf(unit.state))->m_particleSysBones;
+		for (size_t b = 0; b < bones.size(); ++b)
 		{
-			const float share = (float)step / SKY_VAPOUR_STEPS;
-			const float age = share * SKY_VAPOUR_SECONDS;
-			const Vector3 at = flightPoint(s, seconds - age, s.wingtips[t]) + SKY_WIND * (age * s.speed);
-			const UnsignedInt colour = spriteColour(haze, SKY_VAPOUR_HAZE, THICKEST * (1.0f - share) * (1.0f - share));
-			if (step > 0)
+			if (!bones[b].boneName.startsWithNoCase("ENGINE") || bones[b].particleSystemTemplate == NULL)
+				continue;
+			const char *inItsPlace = TankSkin_replacementParticles(engineSkin, bones[b].particleSystemTemplate->getName());
+			burner.glare = inItsPlace ? TheParticleSystemManager->findTemplate(inItsPlace) : bones[b].particleSystemTemplate;
+			const ParticleSystemTemplate *brought = burner.glare ? TheParticleSystemManager->findTemplate(burner.glare->getSlaveSystemName()) : NULL;
+			if (brought && brought->isStreak())
 			{
-				const Vector3 middle = 0.5f * (was + at), up = 0.5f * (was - at);
-				Vector3 right;
-				Vector3::Cross_Product(up, middle - eye, &right);
-				right.Normalize();
-				vapour.add(middle, right * (0.12f + 1.1f * share), up, RectClass(0.0f, 0.0f, 1.0f, 1.0f), wasColour, colour);
+				burner.flame = brought;
+				burner.sparks = TheParticleSystemManager->findTemplate(brought->getSlaveSystemName());
 			}
-			was = at;
-			wasColour = colour;
+			return burner;
+		}
+	}
+	return burner;
+}
+
+/// the glare in each engine that burns, the flame behind it and what flies along that: sparks thrown to its sides,
+/// or knots of light that stay in it where they are not
+void burnEngines(StageRoad &road, const StageUnit &s, const Vector3 &eye, float seconds)
+{
+	const Real WHITE[3] = { 1.0f, 1.0f, 1.0f };
+	const float GLARE_BRIGHTEST = 1.0f / 3.0f;		// of its life
+	const RectClass whole(0.0f, 0.0f, 1.0f, 1.0f);
+	const StageBurner &burner = s.burner;
+	for (size_t i = 0; i < s.engines.size(); ++i)
+	{
+		const float flicker = 1.0f + 0.12f * sinf(seconds * 53.0f + (float)i);
+		const float half = SKY_BURNER * flicker;
+		road.glare->add(flightPoint(s, seconds, s.engines[i]), Vector3(half, 0.0f, 0.0f), Vector3(0.0f, 0.0f, half), whole,
+			burner.glare ? burntColour(*burner.glare, GLARE_BRIGHTEST) : spriteColour(WHITE, 1.0f, 1.0f));
+		if (burner.flame)
+			layRibbon(*road.flame, s, s.engines[i], eye, seconds, SKY_FLAME_SECONDS, SKY_FLAME_STEPS, 1,
+				[&](float share) { return SKY_FLAME_HALF_WIDE * flicker * (1.0f - 0.8f * share); },
+				[&](float share) { return burntColour(*burner.flame, share); });
+		if (burner.sparks == NULL)
+			continue;
+		const float thrown = burner.sparks->getFarthestThrow();
+		const float lasts = thrown > 0.0f ? SKY_FLAME_SECONDS * SKY_SPARKS_FARTHER : SKY_FLAME_SECONDS;
+		for (Int spark = 0; spark < SKY_SPARKS; ++spark)
+		{
+			const float turns = (spark + 0.5f) / SKY_SPARKS + (thrown > 0.0f ? seconds / lasts : 0.0f);
+			const Int turn = (Int)turns, place = (Int)i * SKY_SPARKS + spark;
+			const float share = turns - turn;
+			const float off = thrown * share;
+			const Vector3 at = blownFrom(s, s.engines[i], seconds, share * lasts)
+				+ Vector3(off * (2.0f * skyChance(place, turn, 0) - 1.0f), 0.0f, off * (2.0f * skyChance(place, turn, 1) - 1.0f));
+			const float wide = 0.5f * burner.sparks->getLargestStartSize() * flicker * (1.0f - 0.6f * share);
+			road.sparks->add(at, Vector3(wide, 0.0f, 0.0f), Vector3(0.0f, 0.0f, wide), whole, burntColour(*burner.sparks, share));
 		}
 	}
 }
 
-/// the glare in each engine that burns
-void lightEngines(StageSprites &glare, const StageUnit &s, float seconds)
+/// an aircraft just made: where it trails its vapour and burns, and what, the engine skin's effect on it
+void fitEngines(StageUnit &s, Int engineSkin)
 {
-	const Real WHITE[3] = { 1.0f, 1.0f, 1.0f };
-	for (size_t i = 0; i < s.engines.size(); ++i)
-	{
-		const float half = SKY_BURNER * (1.0f + 0.12f * sinf(seconds * 53.0f + (float)i));
-		glare.add(flightPoint(s, seconds, s.engines[i]), Vector3(half, 0.0f, 0.0f), Vector3(0.0f, 0.0f, half), RectClass(0.0f, 0.0f, 1.0f, 1.0f), spriteColour(WHITE, 1.0f, 1.0f));
-	}
+	placeModel(s.unit, Matrix3D(true));
+	findTipsAndEngines(s);
+	s.engineSkin = engineSkin;
+	s.burner = burnerOf(s.unit, engineSkin);
+	const std::vector<AsciiString> &putOut = TankSkin_hiddenParts(engineSkin);
+	for (size_t i = 0; i < putOut.size(); ++i)
+		hideShowSubObject(s.unit.parts[0], putOut[i].str(), TRUE);
+}
+
+/// what the aircraft on the stage leave in the air, laid anew
+void beginExhaust(StageRoad &road)
+{
+	StageSprites *const all[] = { road.vapour, road.glare, road.flame, road.sparks };
+	for (size_t i = 0; i < sizeof(all) / sizeof(all[0]); ++i)
+		all[i]->begin();
+}
+
+void endExhaust(StageRoad &road)
+{
+	StageSprites *const all[] = { road.vapour, road.glare, road.flame, road.sparks };
+	for (size_t i = 0; i < sizeof(all) / sizeof(all[0]); ++i)
+		all[i]->end();
 }
 
 /// the weather's drops, flakes or sand between the eye and what is behind the unit, as much of it as cover
@@ -3198,7 +3348,9 @@ void lightUp(UnitStage &s, const StageLook &look, Int stock, Bool lit, const Mat
 void rollRoad(UnitStage &s, const StageLie &lie, const StageLook &look)
 {
 	StageRoad &road = *s.road;
-	const std::vector<StageThing> laid = road.way.lay(lie.travelled, lie.foregroundTravelled, lie.sight, (STAGE_GONE + lie.sight.eye[1]) / lie.sight.back[1]);
+	// behind a unit seen from there the way comes at the eye, and is past the picture's edge long before this far back
+	const float behind = lie.sight.back[1] > 0.0f ? (STAGE_GONE + lie.sight.eye[1]) / lie.sight.back[1] : STAGE_GONE;
+	const std::vector<StageThing> laid = road.way.lay(lie.travelled, lie.foregroundTravelled, lie.sight, behind);
 	for (size_t i = 0; i < laid.size(); ++i)
 	{
 		StageStanding standing;
@@ -3441,7 +3593,7 @@ std::vector<SkyCloud> paintOpenAir(UnitStage &s, const StagePaint &paint, const 
 		if (flight.veil > 0.0f)
 			draw.Add_Quad(RectClass(0.0f, 0.0f, sky.width, sky.height), stageColor(moment.look.haze, flight.veil));
 	});
-	const std::vector<SkyCloud> clouds = skyClouds(*s.road, flight, moment, view.eye, view.sideways(), s.speed, s.secondsOpen);
+	const std::vector<SkyCloud> clouds = skyClouds(*s.road, s, flight, moment, view.eye, view.sideways(), s.secondsOpen);
 	if (!clouds.empty())
 		paint(stageSheet(s, SKY_CLOUD_SHEET), FALSE, [&](Render2DClass &draw) { addSkyClouds(draw, view, clouds, FALSE); });
 	return clouds;
@@ -3488,11 +3640,13 @@ Int textureCount()
 
 // W3DDisplay::openUnitStage ===================================================
 //=============================================================================
-Bool W3DDisplay::openUnitStage( const AsciiString &templateName, Int skin )
+Bool W3DDisplay::openUnitStage( const AsciiString &templateName, UnsignedInt64 skins, Bool isFromBehind )
 {
-	if( skin == WORN_SKIN )
-		skin = skinWorn( templateName, TankSkin_localLoadout() );
-	if( s_unitStage && s_unitStage->templateName == templateName && s_unitStage->unit.skin == skin )
+	const Int skin = skinWorn( templateName, skins ), engineSkin = skinWorn( templateName, skins, TANK_SKIN_ENGINE );
+	const float turn = isFromBehind ? SKY_TURN_BEHIND : SKY_TURN;
+	const IRegion2D room = homeStage();
+	if( s_unitStage && s_unitStage->templateName == templateName && s_unitStage->unit.skin == skin && s_unitStage->engineSkin == engineSkin && s_unitStage->turn == turn
+		&& s_unitStage->room.lo.x == room.lo.x && s_unitStage->room.hi.x == room.hi.x && s_unitStage->room.hi.y == room.hi.y )
 		return TRUE;
 	const ThingTemplate *tmpl = TheThingFactory ? TheThingFactory->findTemplate( templateName, FALSE ) : NULL;
 	if( tmpl == NULL || m_assetManager == NULL )
@@ -3518,6 +3672,8 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName, Int skin )
 	std::vector<StringClass> prototypesOfLast = s.prototypes;
 	(StageUnit &)s = StageUnit();
 	s.templateName = templateName;
+	s.turn = turn;
+	s.room = room;
 	s.flies = tmpl->isKindOf( KINDOF_AIRCRAFT );
 	const ThingTemplate *made = findBuilt( templateName );
 	const float fastest = topSpeed( *made );
@@ -3576,6 +3732,8 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName, Int skin )
 		s.stride = strideOf( *s.unit.parts[0] );
 	else if( !s.flies && fastest > 0.0f )
 		addRunningGear( s, fastest );
+	if( s.flies )
+		fitEngines( s, engineSkin );
 	if( s.stride > 0.0f )
 	{
 		HAnimClass *steps = s.unit.parts[0]->Peek_Animation();
@@ -3588,8 +3746,14 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName, Int skin )
 	{
 		const float end = look & 1 ? 1.0f : -1.0f, other = look & 2 ? 1.0f : -1.0f;
 		s.climb( other * STAGE_CLIMB_MOST );
-		poseStageUnit( s, s.flies ? flightSwayed( s, other, end ) : stagePlace( 0.0f, 0.0f, 0.0f, STAGE_TURN ),
-			s.stride * look / looks, 0.0f, end * STAGE_TURRET_SWING, 0.0f );
+		const Matrix3D place = s.flies ? flightSwayed( s, other, end ) : stagePlace( 0.0f, 0.0f, 0.0f, STAGE_TURN );
+		poseStageUnit( s, place, s.stride * look / looks, 0.0f, end * STAGE_TURRET_SWING, 0.0f );
+		for( size_t i = 0; isFromBehind && i < s.engines.size(); ++i )
+		{
+			Vector3 engine;
+			Matrix3D::Transform_Vector( place, s.engines[i], &engine );
+			points.push_back( engine + s.wind() * ( SKY_FLAME_SECONDS * s.speed ) );
+		}
 		addPoints( points, s.unit, s.flies ? STAGE_BURIED : 0.0f );
 		addPoints( points, s.rider, 0.0f );
 	}
@@ -3612,10 +3776,6 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName, Int skin )
 		const Vector3 sway( 8.0f, 8.0f, 8.0f );
 		s.set.scene->shadowLo = lo - sway;
 		s.set.scene->shadowHi = hi + sway;
-		const Matrix3D placed = s.unit.parts[0]->Get_Transform();
-		placeModel( s.unit, Matrix3D( true ) );
-		findTipsAndEngines( s );
-		placeModel( s.unit, placed );
 	}
 	const UnsignedInt now = Clock_Milliseconds();
 	if( opens )
@@ -3624,6 +3784,18 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName, Int skin )
 		templateName.str(), opens ? "open" : "swapped in", now - began, lo.X, lo.Y, lo.Z, hi.X, hi.Y, hi.Z, s.camera.eye[0], s.camera.eye[1], s.camera.eye[2],
 		s.speed, (Int)s.wheels.size(), s.belts, s.stride, (Int)prototypesBefore, texturesBefore, (Int)s.prototypes.size(), textureCount() - texturesBefore));
 	return TRUE;
+}
+
+// W3DDisplay::getSkinUnit =====================================================
+//=============================================================================
+AsciiString W3DDisplay::getSkinUnit( const AsciiString &templateName )
+{
+	const UnsignedInt64 EVERY_SKIN = ~(UnsignedInt64)0;
+	AsciiString unit, unitLabel, label;
+	for( Int slot = 0; slot < TANK_SKIN_SLOTS; ++slot )
+		if( TankSkin_describe( skinWorn( templateName, EVERY_SKIN, (TankSkinSlot)slot ), unit, unitLabel, label ) )
+			break;
+	return unit;
 }
 
 // W3DDisplay::closeUnitStage ==================================================
@@ -3709,12 +3881,10 @@ void W3DDisplay::drawUnitStage( void )
 	else
 		layShade( s, place );
 	road.shade->Set_Hidden( s.flies );
-	road.vapour->begin();
+	beginExhaust( road );
 	trailVapour( *road.vapour, s, view.eye, moment.look.haze, seconds );
-	road.vapour->end();
-	road.glare->begin();
-	lightEngines( *road.glare, s, seconds );
-	road.glare->end();
+	burnEngines( road, s, view.eye, seconds );
+	endExhaust( road );
 	road.ground->Set_Hidden( !flight.seesLand() );
 	road.dust->Set_Hidden( !flight.seesLand() );
 	road.lamps->Set_Hidden( !flight.seesLand() );
@@ -3816,8 +3986,7 @@ UnitStage &showcaseSky()
 	s.speed = SKY_SPEED;
 	s.road = new StageRoad(STAGE_GRASS, 0, 1);
 	s.road->daySeconds = SHOWCASE_SKY_DAY;
-	s.road->vapour = hangSprites(*s.road, "exjetsmoke.tga", 2 * SKY_VAPOUR_STEPS * LOAD_SHOWCASE_MOST, FALSE);
-	s.road->glare = hangSprites(*s.road, "exlnzflar2.tga", 2 * LOAD_SHOWCASE_MOST, TRUE);
+	hangExhaust(*s.road, LOAD_SHOWCASE_MOST);
 	ShowcaseLook look = SHOWCASE_LOOK;
 	look.art = NULL;
 	openSet(s.set, look);
@@ -3853,8 +4022,7 @@ ShowcaseFlight &flightFor(Int stage, const std::vector<Display::ShowcaseUnit> &t
 		craft.flies = TRUE;
 		craft.speed = SKY_SPEED;
 		craft.ahead = SHOWCASE_SKY_AHEAD * i;
-		placeModel(craft.unit, Matrix3D(true));
-		findTipsAndEngines(craft);
+		fitEngines(craft, skinWorn(team[i].templateName, team[i].skins, TANK_SKIN_ENGINE));
 		std::vector<Vector3> points(1, Vector3(0.0f, 0.0f, 0.0f));
 		for (Int end = 0; end < 4; ++end)
 		{
@@ -3983,8 +4151,7 @@ Bool drawShowcaseSky(Int stage, std::vector<Display::ShowcaseUnit> &team, const 
 	const std::vector<SkyCloud> clouds = paintOpenAir(s, paint, sky, view, moment, height);
 
 	ShowcaseSceneClass &scene = *s.set.scene;
-	road.vapour->begin();
-	road.glare->begin();
+	beginExhaust(road);
 	for (size_t i = 0; i < flight.flyers.size(); ++i)
 	{
 		StageUnit &craft = flight.flyers[i].craft;
@@ -3993,12 +4160,11 @@ Bool drawShowcaseSky(Int stage, std::vector<Display::ShowcaseUnit> &team, const 
 		turnTurrets(craft.unit, seed * MAX_TURRETS, seconds, STAGE_TURRET_REST, STAGE_TURRET_SWING / LOAD_SHOWCASE_SCAN_TURN);
 		runLoops(craft.unit, seed, seconds);
 		trailVapour(*road.vapour, craft, view.eye, moment.look.haze, seconds);
-		lightEngines(*road.glare, craft, seconds);
+		burnEngines(road, craft, view.eye, seconds);
 		addToStage(s, craft.unit);
 		scene.casters.insert(scene.casters.end(), craft.unit.parts.begin(), craft.unit.parts.end());
 	}
-	road.vapour->end();
-	road.glare->end();
+	endExhaust(road);
 	scene.shadowLo = flight.shadowLo;
 	scene.shadowHi = flight.shadowHi;
 

@@ -78,6 +78,7 @@ Data/Art/Textures/ReforgedBarGLACenter.tga
 Data/Art/Textures/ReforgedBarGLALeft.tga
 Data/Art/Textures/ReforgedBarGLARight.tga
 Data/Art/Textures/ReforgedBlastV.dds
+Data/Art/Textures/ReforgedEngineEffects.dds
 Data/Art/Textures/ReforgedFactionPortraits.tga
 Data/Art/Textures/ReforgedFireLoop.dds
 Data/Art/Textures/ReforgedFoliage.tga
@@ -1097,6 +1098,7 @@ Data/INI/FXListReforged.ini
 Data/INI/FixesReforged.ini
 Data/INI/MappedImages/HandCreated/ReforgedBadges.ini
 Data/INI/MappedImages/HandCreated/ReforgedBarChinaBeacon.ini
+Data/INI/MappedImages/HandCreated/ReforgedEngineEffects.ini
 Data/INI/MappedImages/HandCreated/ReforgedFaces.ini
 Data/INI/MappedImages/HandCreated/ReforgedFactionPortraits.ini
 Data/INI/MappedImages/HandCreated/ReforgedForceAttack.ini
@@ -1971,6 +1973,7 @@ GameEngine/Include/GameClient/TerrainRoads.h
 GameEngine/Include/GameClient/TerrainVisual.h
 GameEngine/Include/GameClient/UIStyle.h
 GameEngine/Include/GameClient/UiAnimClock.h
+GameEngine/Include/GameClient/UnitCustomize.h
 GameEngine/Include/GameClient/UnitStageLayout.h
 GameEngine/Include/GameClient/VideoPlayer.h
 GameEngine/Include/GameClient/View.h
@@ -2646,6 +2649,7 @@ GameEngine/Source/GameClient/GUI/SoloShell.cpp
 GameEngine/Source/GameClient/GUI/SoloSkirmish.cpp
 GameEngine/Source/GameClient/GUI/SoloUnits.cpp
 GameEngine/Source/GameClient/GUI/UIStyle.cpp
+GameEngine/Source/GameClient/GUI/UnitCustomize.cpp
 GameEngine/Source/GameClient/GUI/WinInstanceData.cpp
 GameEngine/Source/GameClient/GUI/WindowLayout.cpp
 GameEngine/Source/GameClient/GUI/WindowVideoManager.cpp
@@ -5614,6 +5618,7 @@ Tools/control_client.py
 Tools/cursors.py
 Tools/d3d9posix_check.py
 Tools/diplomacy_layout.py
+Tools/engine_effect_art.py
 Tools/ffmpeg-build-posix.sh
 Tools/ffmpeg-build.bat
 Tools/ffmpeg-build.sh

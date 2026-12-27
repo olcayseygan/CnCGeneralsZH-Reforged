@@ -25,10 +25,18 @@ namespace
 		std::vector<AsciiString> models;	///< the models it is drawn on, empty for all of the skin's
 	};
 
+	struct ParticleSwap
+	{
+		AsciiString from, to;
+	};
+
+	const char *const SLOT_NAMES[] = { "Look", "Engine", NULL };		// TankSkinSlot
+
 	struct SkinDef
 	{
 		Int id;
-		AsciiString unit;									///< one skin a unit in a loadout
+		AsciiString unit;									///< one skin a slot of a unit in a loadout
+		Int slot;													///< TankSkinSlot
 		AsciiString unitLabel;						///< the unit's name in the string table, for the Skins screen
 		AsciiString label;								///< the skin's own name there
 		AsciiString earned;								///< how an account comes to own it, the line under a locked card
@@ -37,6 +45,11 @@ namespace
 		std::vector<AsciiString> models;		///< the models it dresses, damaged states included
 		std::vector<SheetSwap> sheets;
 		std::vector<TankSkinGlow> glows;		///< what it lights at night
+		std::vector<ParticleSwap> particles;
+		std::vector<TankSkinTrail> trails;
+		std::vector<AsciiString> hidden;		///< the model's own parts it puts out
+
+		Bool changesSomething() const { return !( sheets.empty() && glows.empty() && particles.empty() && trails.empty() ); }
 	};
 
 	Bool namesModel( const std::vector<AsciiString> &models, const char *modelName )
@@ -56,6 +69,24 @@ namespace
 		while( const char *model = ini->getNextTokenOrNull() )
 			swap.models.push_back( AsciiString( model ) );
 		( (std::vector<SheetSwap> *)store )->push_back( swap );
+	}
+
+	/// Particle = <system> <lit in its place>
+	void parseParticleSwap( INI *ini, void * /*instance*/, void *store, const void * /*userData*/ )
+	{
+		ParticleSwap swap;
+		swap.from = ini->getNextToken();
+		swap.to = ini->getNextToken();
+		( (std::vector<ParticleSwap> *)store )->push_back( swap );
+	}
+
+	/// Trail = <bone> <system>
+	void parseTrail( INI *ini, void * /*instance*/, void *store, const void * /*userData*/ )
+	{
+		TankSkinTrail trail;
+		trail.bone = ini->getNextToken();
+		trail.particles = ini->getNextToken();
+		( (std::vector<TankSkinTrail> *)store )->push_back( trail );
 	}
 
 	const Int GLOW_HEX_DIGITS = 6;
@@ -99,6 +130,7 @@ namespace
 	const FieldParse theSkinFieldParse[] =
 	{
 		{ "Unit",			INI::parseAsciiString,							NULL, offsetof( SkinDef, unit ) },
+		{ "Slot",			INI::parseIndexList,								SLOT_NAMES, offsetof( SkinDef, slot ) },
 		{ "UnitLabel",	INI::parseAsciiString,						NULL, offsetof( SkinDef, unitLabel ) },
 		{ "Label",		INI::parseAsciiString,							NULL, offsetof( SkinDef, label ) },
 		{ "Earned",		INI::parseAsciiString,							NULL, offsetof( SkinDef, earned ) },
@@ -107,6 +139,9 @@ namespace
 		{ "Model",		INI::parseAsciiStringVectorAppend,	NULL, offsetof( SkinDef, models ) },
 		{ "Texture",	parseSheetSwap,											NULL, offsetof( SkinDef, sheets ) },
 		{ "NightGlow",	parseNightGlow,											NULL, offsetof( SkinDef, glows ) },
+		{ "Particle",	parseParticleSwap,									NULL, offsetof( SkinDef, particles ) },
+		{ "Trail",		parseTrail,													NULL, offsetof( SkinDef, trails ) },
+		{ "Hide",			INI::parseAsciiStringVectorAppend,	NULL, offsetof( SkinDef, hidden ) },
 		{ NULL,				NULL,																NULL, 0 }
 	};
 
@@ -145,11 +180,11 @@ void INI::parseSkinDefinition( INI *ini )
 
 	SkinDef skin;
 	skin.id = id;
+	skin.slot = TANK_SKIN_LOOK;
 	skin.passLevel = 0;
 	skin.rare = FALSE;
 	ini->initFromINI( &skin, theSkinFieldParse );
-	// a skin dresses its models in other sheets, lights them at night, or both
-	if( skin.unit.isEmpty() || skin.models.empty() || ( skin.sheets.empty() && skin.glows.empty() ) )
+	if( skin.unit.isEmpty() || skin.models.empty() || !skin.changesSomething() )
 		throw INI_INVALID_DATA;
 
 	for( size_t i = 0; i < theSkins.size(); ++i )
@@ -224,7 +259,71 @@ const char *TankSkin_houseColorPart( const char *sheet )
 	return NULL;
 }
 
-Int TankSkin_forModel( SkinLoadout loadout, const char *modelName )
+const std::vector<TankSkinTrail> &TankSkin_trails( Int id )
+{
+	static const std::vector<TankSkinTrail> NONE;
+	const SkinDef *skin = findSkin( id );
+	return skin ? skin->trails : NONE;
+}
+
+const std::vector<AsciiString> &TankSkin_hiddenParts( Int id )
+{
+	static const std::vector<AsciiString> NONE;
+	const SkinDef *skin = findSkin( id );
+	return skin ? skin->hidden : NONE;
+}
+
+const char *TankSkin_replacementParticles( Int id, const AsciiString &particles )
+{
+	const SkinDef *skin = findSkin( id );
+	for( size_t i = 0; skin && i < skin->particles.size(); ++i )
+		if( skin->particles[i].from.compareNoCase( particles ) == 0 )
+			return skin->particles[i].to.str();
+	return NULL;
+}
+
+TankSkinSlot TankSkin_slot( Int id )
+{
+	const SkinDef *skin = findSkin( id );
+	return skin ? (TankSkinSlot)skin->slot : TANK_SKIN_LOOK;
+}
+
+void TankSkin_ofUnit( const AsciiString &unit, TankSkinSlot slot, std::vector<Int> &ids )
+{
+	ids.clear();
+	for( Int id = 1; id <= TANK_SKIN_MAX_ID; ++id )
+	{
+		const SkinDef *skin = findSkin( id );
+		if( skin && skin->slot == slot && skin->unit.compareNoCase( unit ) == 0 )
+			ids.push_back( id );
+	}
+}
+
+Int TankSkin_worn( SkinLoadout loadout, const AsciiString &unit, TankSkinSlot slot )
+{
+	std::vector<Int> ids;
+	TankSkin_ofUnit( unit, slot, ids );
+	for( size_t i = 0; i < ids.size(); ++i )
+		if( loadout & bit( ids[i] ) )
+			return ids[i];
+	return 0;
+}
+
+SkinLoadout TankSkin_wearing( SkinLoadout loadout, const AsciiString &unit, TankSkinSlot slot, Int id )
+{
+	std::vector<Int> ids;
+	TankSkin_ofUnit( unit, slot, ids );
+	for( size_t i = 0; i < ids.size(); ++i )
+		loadout &= ~bit( ids[i] );
+	return loadout | TankSkin_alone( id );
+}
+
+SkinLoadout TankSkin_alone( Int id )
+{
+	return id ? bit( id ) : 0;
+}
+
+Int TankSkin_forModel( SkinLoadout loadout, const char *modelName, TankSkinSlot slot )
 {
 	if( loadout == 0 || modelName == NULL )
 		return 0;
@@ -235,7 +334,7 @@ Int TankSkin_forModel( SkinLoadout loadout, const char *modelName )
 		const SkinDef *skin = findSkin( id );
 		if( skin == NULL )
 			continue;		// a newer build's skin
-		if( namesModel( skin->models, modelName ) )
+		if( skin->slot == slot && namesModel( skin->models, modelName ) )
 			return id;
 	}
 	return 0;
@@ -295,7 +394,6 @@ SkinLoadout TankSkin_fromSlotField( const char *field )
 SkinLoadout TankSkin_setLocalLoadout( const char *ids )
 {
 	SkinLoadout kept = 0;
-	std::vector<AsciiString> unitsDressed;
 	const char *p = ids ? ids : "";
 	while( *p )
 	{
@@ -310,15 +408,9 @@ SkinLoadout TankSkin_setLocalLoadout( const char *ids )
 		if( id < 1 || id > TANK_SKIN_MAX_ID )
 			continue;
 		// a skin this build's table lacks rides along and dresses nothing here
-		if( const SkinDef *skin = findSkin( (Int)id ) )
-		{
-			Bool dressed = FALSE;
-			for( size_t u = 0; u < unitsDressed.size(); ++u )
-				dressed |= ( unitsDressed[u].compareNoCase( skin->unit ) == 0 );
-			if( dressed )
-				continue;
-			unitsDressed.push_back( skin->unit );
-		}
+		const SkinDef *skin = findSkin( (Int)id );
+		if( skin && TankSkin_worn( kept, skin->unit, (TankSkinSlot)skin->slot ) != 0 )
+			continue;
 		kept |= bit( (Int)id );
 	}
 	theLocalLoadout.store( kept );

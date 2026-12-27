@@ -972,21 +972,6 @@ static IRegion2D region( Int x, Int y, Int width, Int height )
 	return r;
 }
 
-static AsciiString s_firstUnit;				///< the template the page opens on, empty for the list's first
-
-Bool WOLSkinsHasUnit( const AsciiString &unit )
-{
-	for (Int each = 0; each < SKIN_UNKNOWN; ++each)
-		if (unit == SKIN_UNITS[ each ].templateName)
-			return TRUE;
-	return FALSE;
-}
-
-void WOLSkinsShowFirst( const AsciiString &unit )
-{
-	s_firstUnit = unit;
-}
-
 /// the list's order, SKIN_UNITS', the table's own order within a unit kept
 static bool skinRowBefore( const SkinRow &a, const SkinRow &b )
 {
@@ -1252,11 +1237,12 @@ static void createSkinsGadgets( void )
 	if (!parentWindow || !windowLadder)
 		return;
 
-	// rows in id order, a unit's skins on the row of its first, Default first
+	// rows in id order, a unit's looks on the row of its first, Default first; its other slots are on its
+	// Customize page alone (UnitCustomize.cpp)
 	for (Int id = 1; id <= TANK_SKIN_MAX_ID; ++id)
 	{
 		AsciiString unit, unitLabel, label;
-		if (!TankSkin_describe( id, unit, unitLabel, label ))
+		if (!TankSkin_describe( id, unit, unitLabel, label ) || TankSkin_slot( id ) != TANK_SKIN_LOOK)
 			continue;
 		size_t r = 0;
 		while (r < s_skinRows.size() && s_skinRows[r].unit.compareNoCase( unit ) != 0)
@@ -1377,12 +1363,8 @@ static void createSkinsGadgets( void )
 	s_skinFilter = FILTER_ALL;
 	picksFromLoadout();
 
-	// the unit he came for, or the first, and what it wears
+	// the first unit and what it wears
 	s_skinUnit = 0;
-	for (size_t r = 0; r < s_skinRows.size(); ++r)
-		if (s_skinRows[r].known < SKIN_UNKNOWN && s_firstUnit == SKIN_UNITS[ s_skinRows[r].known ].templateName)
-			s_skinUnit = r;
-	s_firstUnit.clear();
 	s_skinFocus = s_skinRows.empty() ? 0 : s_skinRows[ s_skinUnit ].pick;
 	OnlineRequestSkins();		// a code redeemed on the site since the sign-in
 }
@@ -1709,10 +1691,9 @@ static Bool pickSkin( GameWindow *control )
 
 static void saveSkins( void )
 {
-	SkinLoadout wear = 0;
+	SkinLoadout wear = TankSkin_localLoadout();
 	for (size_t r = 0; r < s_skinRows.size(); ++r)
-		if (s_skinRows[r].pick)
-			wear |= (SkinLoadout)1 << s_skinRows[r].pick;
+		wear = TankSkin_wearing( wear, s_skinRows[r].unit, TANK_SKIN_LOOK, s_skinRows[r].pick );
 	s_skinsSaved = TRUE;
 	OnlineSaveSkins( wear );
 	DEBUG_LOG(( "SKINS PAGE save wear=%s\n", TankSkin_slotField( wear ).str() ));

@@ -159,17 +159,15 @@ void homeSetStage( HomeStagePlace place )
 
 IRegion2D homeStage( void )
 {
-	enum { PROFILE_STAGE_LEFT = 1254, PROFILE_STAGE_RIGHT = 1876, PROFILE_FEET = 655, PASS_STAGE_LEFT = 500, PASS_STAGE_RIGHT = 1370, PASS_FEET = 700,
-		SIGN_IN_STAGE_RIGHT = 1380, SIGN_IN_FEET = 860, UNIT_STAGE_LEFT = 660, UNIT_STAGE_RIGHT = 1500, UNIT_FEET = 850 };
+	enum { SIGN_IN_STAGE_RIGHT = 1380, SIGN_IN_FEET = 860 };
+	static const struct { Int left, right, feet; } ON_MENU_BOARD[] = { { 1254, 1876, 655 }, { 500, 1370, 700 }, { 660, 1500, 850 }, { 60, 860, 760 } };		// from HOME_STAGE_PROFILE on
 	if (s_stagePlace == HOME_STAGE_HOME)
 		return homeRect( STAGE_LEFT, UIStyle::MENU_HEADER_RULE, STAGE_RIGHT, homeNarrow() ? STAGE_FEET - NARROW_LIFT : STAGE_FEET );
 	if (s_stagePlace == HOME_STAGE_SIGN_IN)
 		return homeRect( UIStyle::ONLINE_LEFT, UIStyle::MENU_HEADER_RULE, SIGN_IN_STAGE_RIGHT, SIGN_IN_FEET );
 	homeStandOn( TRUE );
-	const IRegion2D room = s_stagePlace == HOME_STAGE_PROFILE
-		? homeRect( PROFILE_STAGE_LEFT, UIStyle::MENU_HEADER_RULE, PROFILE_STAGE_RIGHT, PROFILE_FEET )
-		: s_stagePlace == HOME_STAGE_UNIT ? homeRect( UNIT_STAGE_LEFT, UIStyle::MENU_HEADER_RULE, UNIT_STAGE_RIGHT, UNIT_FEET )
-		: homeRect( PASS_STAGE_LEFT, UIStyle::MENU_HEADER_RULE, PASS_STAGE_RIGHT, PASS_FEET );
+	const Int place = s_stagePlace - HOME_STAGE_PROFILE;
+	const IRegion2D room = homeRect( ON_MENU_BOARD[ place ].left, UIStyle::MENU_HEADER_RULE, ON_MENU_BOARD[ place ].right, ON_MENU_BOARD[ place ].feet );
 	homeStandOn( FALSE );
 	return room;
 }
@@ -1366,7 +1364,7 @@ void homePlace( GameWindow *panel )
 
 void homeFade( const IRegion2D &r, Int first, Int last, Bool sideways, Color color )
 {
-	enum { LEAST_BANDS = 32, BAND_WIDEST = 8 };		// wider ones show as stripes over a bright scene
+	enum { LEAST_BANDS = 32, BAND_WIDEST = 2 };		// wider ones show as stripes over a bright scene
 	const Int size = sideways ? r.hi.x - r.lo.x : r.hi.y - r.lo.y;
 	const Int bands = max( (Int)LEAST_BANDS, size / BAND_WIDEST );
 	for (Int i = 0; i < bands; ++i)

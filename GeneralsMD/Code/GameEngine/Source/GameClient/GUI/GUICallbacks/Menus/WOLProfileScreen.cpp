@@ -43,6 +43,7 @@
 #include "GameClient/OnlineProfilePage.h"
 #include "GameClient/OnlineRoom.h"
 #include "GameClient/Shell.h"
+#include "GameClient/TankSkin.h"
 #include "GameClient/WindowLayout.h"
 #include "GameNetwork/GameSpyOverlay.h"
 #include "GameNetwork/GUIUtil.h"
@@ -124,7 +125,7 @@ static void readUnits( void )
 static void showStage( void )
 {
 	homeSetStage( HOME_STAGE_PROFILE );
-	TheShell->hideBackground( s_view.unit >= 0 && TheDisplay->openUnitStage( s_view.units[ s_view.unit ].unit, s_view.isMine ? Display::WORN_SKIN : 0 ) );
+	TheShell->hideBackground( s_view.unit >= 0 && TheDisplay->openUnitStage( s_view.units[ s_view.unit ].unit, s_view.isMine ? TankSkin_localLoadout() : 0 ) );
 }
 
 static void showPlayer( void )

@@ -72,8 +72,9 @@ void INI::parseParticleSystemDefinition( INI* ini )
 
 	// a system only the fork has stays a name a weapon or a saved game can hold, and emits nothing, unless
 	// it is a Superweapon General's copy of one of EA's: then it is that system, as he had it.  One that
-	// names a ClassicLook (a fork mode's shot that would fly unseen) is that EA system instead.
-	if (classic && added)
+	// names a ClassicLook (a fork mode's shot that would fly unseen) is that EA system instead.  An engine
+	// skin's effect (SkinsReforged.ini) stays itself: it is worn under every look, like a paint job.
+	if (classic && added && !name.startsWith( "Engine" ))
 	{
 		const ParticleSystemTemplate *ea = name.startsWith( "SupW_" ) ? TheParticleSystemManager->findTemplate( name.str() + 5 ) : NULL;
 		if (ea == NULL && !sysTemplate->getClassicLookName().isEmpty())

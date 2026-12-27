@@ -233,18 +233,12 @@ static void drawPassLevel( const OnlineBoard &board, Real centre, Real middle, R
 	board.words( centre, middle, number( level ), reach > 25 ? TEXT_KEY : TEXT_HINT, UIStyle::INK, TRUE, HOME_CENTRE );
 }
 
-/// the skin of the pass's in the place of whatever its unit wore
+/// the skin of the pass's in the place of whatever its unit wore there
 static void wearSkin( Int id )
 {
-	enum { LOADOUT_BITS = 64 };
-	AsciiString unit, otherUnit, unitLabel, label;
-	if (!TankSkin_describe( id, unit, unitLabel, label ))
-		return;
-	SkinLoadout wear = TankSkin_localLoadout() | (SkinLoadout)1 << id;
-	for (Int other = 1; other < LOADOUT_BITS; ++other)
-		if (other != id && TankSkin_describe( other, otherUnit, unitLabel, label ) && otherUnit == unit)
-			wear &= ~( (SkinLoadout)1 << other );
-	OnlineSaveSkins( wear );
+	AsciiString unit, unitLabel, label;
+	if (TankSkin_describe( id, unit, unitLabel, label ))
+		OnlineSaveSkins( TankSkin_wearing( TankSkin_localLoadout(), unit, TankSkin_slot( id ), id ) );
 }
 
 /// the skin this match opened, else the next one with the levels to it; -1 for a pass without any

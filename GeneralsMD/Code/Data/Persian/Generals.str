@@ -26777,6 +26777,42 @@ SKIN:Dragon
 "اژدها"
 END
 
+SKIN:EngineToxin
+"سم"
+END
+
+SKIN:EngineInferno
+"دوزخ"
+END
+
+SKIN:EnginePlasma
+"پلاسما"
+END
+
+SKIN:EngineGold
+"طلا"
+END
+
+SKIN:EarnedAccount
+"حساب رایگان"
+END
+
+GUI:UnitCustomize
+"سفارشی‌سازی"
+END
+
+GUI:UnitEquipped
+"در استفاده"
+END
+
+GUI:UnitSlotLook
+"ظاهر"
+END
+
+GUI:UnitSlotEngine
+"موتور"
+END
+
 GUI:OnlineSectionProfile
 "نمایه"
 END

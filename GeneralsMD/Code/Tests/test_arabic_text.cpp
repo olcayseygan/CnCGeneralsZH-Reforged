@@ -198,3 +198,23 @@ TEST(arabic_hamza_and_persian_letters)
 	const WideChar persianDrawn[] = { 0xFBFD, 0xFB95, 0xFB58 };
 	CHECK( equals( prepared( persian ), persianDrawn, 3 ) );
 }
+
+TEST(persian_half_space_parts_letters_and_draws_nothing)
+{
+	// "mi-shavad": the yeh before the half space ends its part of the word, the sheen after it starts one
+	const WideChar text[] = { 0x0645, 0x06CC, 0x200C, 0x0634, 0x0648, 0x062F, 0 };
+	const WideChar drawn[] = { 0xFEA9, 0xFEEE, 0xFEB7, 0xFBFD, 0xFEE3 };
+	CHECK( equals( prepared( text ), drawn, 5 ) );
+	// it keeps a lam and an alef apart, and is no Latin letter
+	const WideChar lamAlef[] = { 0x0644, 0x200C, 0x0627 };
+	WideChar shaped[ 3 ];
+	CHECK_EQ( ArabicText::shapeLine( lamAlef, 3, shaped ), 2 );
+	CHECK( !ArabicText::isLeftToRight( 0x200C ) );
+}
+
+TEST(persian_quotation_marks_turn_with_the_line)
+{
+	const WideChar text[] = { 0x00AB, 0x0628, 0x00BB, 0 };
+	const WideChar drawn[] = { 0x00AB, 0xFE8F, 0x00BB };
+	CHECK( equals( prepared( text ), drawn, 3 ) );
+}

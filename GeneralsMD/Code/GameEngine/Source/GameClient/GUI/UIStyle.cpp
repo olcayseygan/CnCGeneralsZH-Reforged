@@ -867,11 +867,11 @@ void coverImage( const Image *image, Int x, Int y, Int width, Int height, const 
 	TheDisplay->enableClipping( FALSE );
 }
 
-/// the languages that write a decimal comma; every one the game has but English and Arabic, whose
+/// the languages that write a decimal comma; every one the game has but English, Arabic and Persian, whose
 /// strings keep the Latin digits and their point
 static Bool decimalComma( Int language )
 {
-	return language != TEXT_LANGUAGE_ENGLISH && language != TEXT_LANGUAGE_ARABIC;
+	return language != TEXT_LANGUAGE_ENGLISH && language != TEXT_LANGUAGE_ARABIC && language != TEXT_LANGUAGE_PERSIAN;
 }
 
 UnicodeString ratingTextIn( Real rating, Bool sign, Int language )
@@ -922,7 +922,7 @@ UnicodeString percentTextIn( Int value, Int language )
 	UnicodeString text;
 	if( language == TEXT_LANGUAGE_TURKISH )
 		text.format( u"%%%d", value );
-	else if( language == TEXT_LANGUAGE_ENGLISH || language == TEXT_LANGUAGE_ARABIC )
+	else if( !decimalComma( language ) )
 		text.format( u"%d%%", value );
 	else
 		text.format( u"%d %%", value );

@@ -271,6 +271,7 @@ static const char *const TheTextLanguageOverlays[ TEXT_LANGUAGE_COUNT ] =
 	"Data\\Russian\\Generals.str",
 	"Data\\French\\Generals.str",
 	"Data\\Arabic\\Generals.str",
+	"Data\\Persian\\Generals.str",
 };
 
 //----------------------------------------------------------------------------
@@ -436,7 +437,7 @@ void GameTextManager::init( void )
 	// stays English rather than turning into a key name.
 	enum { OVERLAY_COUNT = 2 };
 	const Int language = TheGlobalData ? TheGlobalData->m_textLanguage : TEXT_LANGUAGE_ENGLISH;
-	ArabicText::interfaceReadsRightToLeft() = language == TEXT_LANGUAGE_ARABIC;
+	ArabicText::interfaceReadsRightToLeft() = language == TEXT_LANGUAGE_ARABIC || language == TEXT_LANGUAGE_PERSIAN;
 	const char *overlays[ OVERLAY_COUNT ] =
 	{
 		"Data\\Patch.str",

@@ -126,6 +126,33 @@ TEST(the_flicker_stays_in_its_band_and_moves)
 	CHECK(high - low > 0.1f);
 }
 
+TEST(explosions_light_wide_and_flashes_flares_and_white_bursts_stay_as_they_were)
+{
+	const float tankDeath = 85.0f, nuke = 450.0f, blastFade = 0.3f, flashFade = 0.1f;
+	CHECK(ExplosionLights::isExplosion(tankDeath, 1.0f, blastFade, 1.0f, 0.59f, 0.27f));
+	CHECK(ExplosionLights::isExplosion(tankDeath, 1.0f, blastFade, 0.1f, 0.059f, 0.027f));	// nearly faded
+	CHECK(ExplosionLights::isExplosion(tankDeath, 1.0f, blastFade, 0.27f, 0.43f, 1.0f));	// an EMP's blue
+	CHECK(ExplosionLights::isExplosion(70.0f, 1.0f, 5.0f / 30.0f, 1.0f, 0.59f, 0.27f));	// a tank shell, 250 ms in the data
+	CHECK(!ExplosionLights::isExplosion(20.0f, 1.0f, blastFade, 1.0f, 1.0f, 0.5f));	// a rifle
+	CHECK(!ExplosionLights::isExplosion(61.0f, 1.0f, flashFade, 1.0f, 0.5f, 0.5f));	// a heroic Comanche's gun
+	CHECK(!ExplosionLights::isExplosion(61.0f, 1.0f, blastFade, 0.86f, 0.78f, 1.0f));	// the Particle Cannon's foot
+	CHECK(!ExplosionLights::isExplosion(95.0f, 55.0f, blastFade, 1.0f, 0.86f, 0.62f));	// a decoy flare
+	CHECK(!ExplosionLights::isExplosion(nuke, 1.0f, 2.0f, 1.0f, 0.96f, 0.88f));
+	CHECK(!ExplosionLights::isExplosion(0.0f, 5.0f, blastFade, 1.0f, 0.0f, 0.0f));	// a police car, no pulse
+
+	const ExplosionLights::Light blast = ExplosionLights::fromRange(tankDeath);
+	CHECK(blast.reach > 1.5f * tankDeath);
+	CHECK(blast.lift > 0.0f && blast.lift < blast.reach);
+	CHECK(blast.inner < blast.reach);
+	CHECK_NEAR(ExplosionLights::fromRange(nuke).reach, nuke, 0.01f);
+	CHECK(ExplosionLights::fromRange(300.0f).reach <= ExplosionLights::MAX_REACH);
+	CHECK(ExplosionLights::fromRange(nuke).lift <= ExplosionLights::MAX_LIFT);
+
+	const float noon[3] = { 1.38f, 1.35f, 1.08f }, night[3] = { 0.29f, 0.39f, 0.87f };
+	CHECK_EQ(ExplosionLights::roomOn(noon), 0.0f);
+	CHECK_NEAR(ExplosionLights::roomOn(night), ExplosionLights::DARK_ROOM, 0.001f);
+}
+
 TEST(night_lights_take_lit_window_models_and_lamps_by_their_names)
 {
 	// EA's night models, pristine, damaged, snowy and the animated ones, light

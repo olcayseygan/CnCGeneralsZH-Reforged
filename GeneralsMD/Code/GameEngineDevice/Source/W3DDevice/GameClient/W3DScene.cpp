@@ -1797,13 +1797,27 @@ void RTS3DScene::Render(RenderInfoClass & rinfo)
   * particular game go here */
 //=============================================================================
 //-------------------------------------------------------------------------------------------------
+/// Whether a light is an explosion's pulse that the Firelight option redraws (ExplosionLights).
+static Bool isExplosionLight(const W3DDynamicLight &light)
+{
+	if (!TheGlobalData->m_firelight || TheGlobalData->m_classicGraphics)
+		return FALSE;
+	float nearReach, farReach;
+	light.Get_Far_Attenuation_Range(nearReach, farReach);
+	Vector3 colour;
+	light.Get_Diffuse(&colour);
+	const float fadeSeconds = (float)light.getPulseFadeFrames() / (float)LOGICFRAMES_PER_SECOND;
+	return ExplosionLights::isExplosion(light.getPulseRange(), nearReach, fadeSeconds, colour.X, colour.Y, colour.Z);
+}
+
 /** The dynamic point lights (explosions, muzzle flashes, burning wrecks) for the Direct3D 11 frame
 		to light per pixel (BLAST_LIGHT_SAMPLING), the BLAST_LIGHT_SLOTS nearest the camera.  The
 		colours go over divided by the map's terrain light, the way the headlights' gain is worked out
 		(W3DModelDraw::lightHeadlights), so the shader multiplies the lit pixel by one plus the sum.
 		Lights the terrain relight would skip (a near reach under a tenth of a unit) are skipped here
 		too.  Client only: the lights are what FX lists put up and nothing in logic reads them.  The
-		night lights (W3DModelDraw::pickNightLights) follow the fires, the same way. */
+		night lights (W3DModelDraw::pickNightLights) follow the fires, the same way.  With the Firelight
+		option on an explosion's pulse goes over as ExplosionLights makes it, and ahead of muzzle flashes. */
 static void handBlastLights(RefRenderObjListClass &dynamicLights, const CameraClass &sceneCamera)
 {
 	const Vector3 camera = sceneCamera.Get_Position();
@@ -1823,7 +1837,10 @@ static void handBlastLights(RefRenderObjListClass &dynamicLights, const CameraCl
 		if (nearReach < 0.1f || farReach <= 0.0f)
 			continue;
 		const Vector3 d = light->Get_Position() - camera;
-		nearest.push_back(std::make_pair(d.Length2(), light));
+		Real distance2 = d.Length2();
+		if (isExplosionLight(*light))
+			distance2 /= ExplosionLights::NEARNESS * ExplosionLights::NEARNESS;
+		nearest.push_back(std::make_pair(distance2, light));
 	}
 	// ponytail: nearest the camera, not nearest the screen's middle; weigh by on-screen reach if a
 	// barrage just off the edge ever steals slots from the fight in view.
@@ -1900,12 +1917,23 @@ static void handBlastLights(RefRenderObjListClass &dynamicLights, const CameraCl
 		Vector3 position = light->Get_Position(), lightDiffuse, lightAmbient;
 		light->Get_Diffuse(&lightDiffuse);
 		light->Get_Ambient(&lightAmbient);
+		float room = 0.0f;
+		if (isExplosionLight(*light))
+		{
+			room = ExplosionLights::roomOn(map);
+			const ExplosionLights::Light blast = ExplosionLights::fromRange(light->getPulseRange());
+			position.Z += blast.lift;
+			farReach = blast.reach;
+			nearReach = blast.inner;
+			lightDiffuse *= ExplosionLights::GAIN;
+			lightAmbient = lightDiffuse * ExplosionLights::AMBIENT_SHARE;
+		}
 		float *slot = lights[count++];
 		slot[0] = position.X; slot[1] = position.Y; slot[2] = position.Z; slot[3] = farReach;
 		slot[4] = lightDiffuse.X / base[0]; slot[5] = lightDiffuse.Y / base[1]; slot[6] = lightDiffuse.Z / base[2];
 		slot[7] = nearReach;
 		slot[8] = lightAmbient.X / base[0]; slot[9] = lightAmbient.Y / base[1]; slot[10] = lightAmbient.Z / base[2];
-		slot[11] = 0.0f;
+		slot[11] = room;
 	}
 	RenderLighting::SetBlastLights(&lights[0][0], count);
 }

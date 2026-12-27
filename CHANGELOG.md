@@ -8,6 +8,14 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Explosions light the ground around them
+
+A tank used to go up in a fireball that lit little more than its own wreck. Now the blast throws warm light almost twice as far, over the sand, the walls and the tanks beside it, and the light dies with the fire. On dark maps it is allowed to be stronger still, so a hit in a night battle shows you who else is standing there.
+
+With Shadow Quality on Ray Traced that light is traced too, and a tank, a tree or a wall between you and the blast throws a shadow away from it.
+
+It belongs to the Firelight option and needs Direct3D 11. Gun flashes, decoy flares and the white of a nuke look as they did, and Classic graphics leaves the new light out.
+
 ## Photo mode stops the war for you
 
 Photo mode used to be a camera and nothing else: you flew, the battle ran on, and the shell you wanted was gone before you had it framed. Now F9 stops the match. Space lets it run and stops it again, 1 to 4 run it at full, half, quarter or eighth speed, and N moves a stopped battle on by a single step, so you can walk an explosion open until it looks right. Land with F9 or Esc and the match goes on at the speed it had.

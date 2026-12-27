@@ -494,6 +494,7 @@ m_callingObject(NULL),
 m_conditionTeam(NULL),
 m_conditionObject(NULL),
 m_currentPlayer(NULL),
+m_seatPlayer(Script::SEAT_PLAYER_NONE),
 m_skirmishHumanPlayer(NULL),
 m_fade(FADE_NONE),
 m_freezeByScript(FALSE),
@@ -5488,6 +5489,260 @@ void ScriptEngine::reset( void )
 		
 }  // end reset
 
+/// A network game or its replay, where "<Local Player>" is another player on every machine.
+static Bool isNetworkMatch( void )
+{
+	return ThePlayerList != NULL && ThePlayerList->getKeyboardPlayer() == NULL;
+}
+
+enum ScriptActionReach
+{
+	REACHES_OWN_SCREEN,		///< picture, sound, input or end window of one machine
+	REACHES_SCRIPTS,			///< counters, flags and timers, which each machine keeps for itself (see crc)
+	REACHES_OTHER_SCRIPT,	///< as far as the script it names
+	REACHES_MATCH					///< the simulation, and anything not listed below
+};
+
+static ScriptActionReach getActionReach( ScriptAction::ScriptActionType type )
+{
+	switch( type )
+	{
+		case ScriptAction::CALL_SUBROUTINE:
+		case ScriptAction::ENABLE_SCRIPT:
+		case ScriptAction::DISABLE_SCRIPT:
+			return REACHES_OTHER_SCRIPT;
+
+		case ScriptAction::NO_OP:
+		case ScriptAction::SET_FLAG:
+		case ScriptAction::SET_COUNTER:
+		case ScriptAction::INCREMENT_COUNTER:
+		case ScriptAction::DECREMENT_COUNTER:
+		case ScriptAction::SET_TIMER:
+		case ScriptAction::SET_MILLISECOND_TIMER:
+		case ScriptAction::STOP_TIMER:
+		case ScriptAction::RESTART_TIMER:
+		case ScriptAction::ADD_TO_MSEC_TIMER:
+		case ScriptAction::SUB_FROM_MSEC_TIMER:
+			return REACHES_SCRIPTS;
+
+		case ScriptAction::DEBUG_MESSAGE_BOX:
+		case ScriptAction::DEBUG_STRING:
+		case ScriptAction::VICTORY:
+		case ScriptAction::QUICKVICTORY:
+		case ScriptAction::DEFEAT:
+		case ScriptAction::LOCALDEFEAT:
+		case ScriptAction::PLAY_SOUND_EFFECT:
+		case ScriptAction::PLAY_SOUND_EFFECT_AT:
+		case ScriptAction::SOUND_PLAY_NAMED:
+		case ScriptAction::MUSIC_SET_TRACK:
+		case ScriptAction::MUSIC_SET_VOLUME:
+		case ScriptAction::SOUND_SET_VOLUME:
+		case ScriptAction::SPEECH_SET_VOLUME:
+		case ScriptAction::SOUND_AMBIENT_PAUSE:
+		case ScriptAction::SOUND_AMBIENT_RESUME:
+		case ScriptAction::SUSPEND_BACKGROUND_SOUNDS:
+		case ScriptAction::RESUME_BACKGROUND_SOUNDS:
+		case ScriptAction::MOVIE_PLAY_FULLSCREEN:
+		case ScriptAction::MOVIE_PLAY_RADAR:
+		case ScriptAction::DISPLAY_TEXT:
+		case ScriptAction::DISPLAY_CINEMATIC_TEXT:
+		case ScriptAction::SHOW_MILITARY_CAPTION:
+		case ScriptAction::INGAME_POPUP_MESSAGE:
+		case ScriptAction::DISPLAY_COUNTER:
+		case ScriptAction::HIDE_COUNTER:
+		case ScriptAction::DISPLAY_COUNTDOWN_TIMER:
+		case ScriptAction::HIDE_COUNTDOWN_TIMER:
+		case ScriptAction::ENABLE_COUNTDOWN_TIMER_DISPLAY:
+		case ScriptAction::DISABLE_COUNTDOWN_TIMER_DISPLAY:
+		case ScriptAction::CAMEO_FLASH:
+		case ScriptAction::NAMED_FLASH:
+		case ScriptAction::NAMED_FLASH_WHITE:
+		case ScriptAction::TEAM_FLASH:
+		case ScriptAction::TEAM_FLASH_WHITE:
+		case ScriptAction::DISABLE_INPUT:
+		case ScriptAction::ENABLE_INPUT:
+		case ScriptAction::RADAR_DISABLE:
+		case ScriptAction::RADAR_ENABLE:
+		case ScriptAction::RADAR_FORCE_ENABLE:
+		case ScriptAction::RADAR_REVERT_TO_NORMAL:
+		case ScriptAction::CAMERA_FOLLOW_NAMED:
+		case ScriptAction::CAMERA_TETHER_NAMED:
+		case ScriptAction::CAMERA_SET_DEFAULT:
+		case ScriptAction::DISABLE_SPECIAL_POWER_DISPLAY:
+		case ScriptAction::EVA_SET_ENABLED_DISABLED:
+		case ScriptAction::DRAW_SKYBOX_BEGIN:
+		case ScriptAction::DRAW_SKYBOX_END:
+		case ScriptAction::RADAR_CREATE_EVENT:
+		case ScriptAction::MOVE_CAMERA_TO:
+		case ScriptAction::MOVE_CAMERA_ALONG_WAYPOINT_PATH:
+		case ScriptAction::MOVE_CAMERA_TO_SELECTION:
+		case ScriptAction::CAMERA_MOVE_HOME:
+		case ScriptAction::ROTATE_CAMERA:
+		case ScriptAction::RESET_CAMERA:
+		case ScriptAction::SETUP_CAMERA:
+		case ScriptAction::ZOOM_CAMERA:
+		case ScriptAction::PITCH_CAMERA:
+		case ScriptAction::CAMERA_LETTERBOX_BEGIN:
+		case ScriptAction::CAMERA_LETTERBOX_END:
+		case ScriptAction::CAMERA_FADE_ADD:
+		case ScriptAction::CAMERA_FADE_SUBTRACT:
+		case ScriptAction::CAMERA_FADE_SATURATE:
+		case ScriptAction::CAMERA_FADE_MULTIPLY:
+		case ScriptAction::CAMERA_BW_MODE_BEGIN:
+		case ScriptAction::CAMERA_BW_MODE_END:
+			return REACHES_OWN_SCREEN;
+
+		default:
+			return REACHES_MATCH;
+	}
+}
+
+static Bool isLocalPlayerParameter( Parameter *parameter )
+{
+	return parameter->getParameterType() == Parameter::SIDE && parameter->getString() == LOCAL_PLAYER;
+}
+
+/// Own screen actions do not count: each machine means its own player by them, and the match never hears of it.
+static Bool actionsNameLocalPlayer( ScriptAction *pActionHead )
+{
+	for( ScriptAction *pAction = pActionHead; pAction; pAction = pAction->getNext() )
+	{
+		if( getActionReach( pAction->getActionType() ) == REACHES_OWN_SCREEN )
+			continue;
+		for( Int i = 0; i < pAction->getNumParameters(); ++i )
+			if( isLocalPlayerParameter( pAction->getParameter( i ) ) )
+				return TRUE;
+	}
+	return FALSE;
+}
+
+static Bool namesLocalPlayer( Script *pScript )
+{
+	for( OrCondition *pOr = pScript->getOrCondition(); pOr; pOr = pOr->getNextOrCondition() )
+		for( Condition *pCondition = pOr->getFirstAndCondition(); pCondition; pCondition = pCondition->getNext() )
+			for( Int i = 0; i < pCondition->getNumParameters(); ++i )
+				if( isLocalPlayerParameter( pCondition->getParameter( i ) ) )
+					return TRUE;
+	return actionsNameLocalPlayer( pScript->getAction() ) || actionsNameLocalPlayer( pScript->getFalseAction() );
+}
+
+Bool ScriptEngine::changesMatch( Script *pScript, std::vector<Script *> &visited )
+{
+	if( std::find( visited.begin(), visited.end(), pScript ) != visited.end() )
+		return FALSE;
+	visited.push_back( pScript );
+	return changesMatch( pScript->getAction(), visited ) || changesMatch( pScript->getFalseAction(), visited );
+}
+
+Bool ScriptEngine::changesMatch( ScriptAction *pActionHead, std::vector<Script *> &visited )
+{
+	for( ScriptAction *pAction = pActionHead; pAction; pAction = pAction->getNext() )
+	{
+		const ScriptActionReach reach = getActionReach( pAction->getActionType() );
+		if( reach == REACHES_MATCH )
+			return TRUE;
+		if( reach != REACHES_OTHER_SCRIPT || pAction->getNumParameters() == 0 )
+			continue;
+		const AsciiString name = pAction->getParameter( 0 )->getString();
+		Script *pNamed = findScript( name );
+		if( pNamed && changesMatch( pNamed, visited ) )
+			return TRUE;
+		ScriptGroup *pGroup = findGroup( name );
+		for( Script *pMember = pGroup ? pGroup->getScript() : NULL; pMember; pMember = pMember->getNext() )
+			if( changesMatch( pMember, visited ) )
+				return TRUE;
+	}
+	return FALSE;
+}
+
+/* Puts one copy per human in the place of every script that names "<Local Player>" and changes the
+	 match.  The name is a different player on each machine of a network game, so River Divided's free
+	 sciences went to each machine's own player alone and split the match (reports 7306 and 7307).  A copy
+	 has its own one shot, delay and cached conditions, as each machine's script had.  Scripts that only
+	 play music or show a window keep the name and stay each machine's own.
+	 ponytail: a counter one machine's script sets from <Local Player> and another script turns into a grant
+	 still splits; qualifying the counters per copy is the way out if a report shows it. */
+void ScriptEngine::splitLocalPlayerScripts( void )
+{
+	if( !isNetworkMatch() )
+		return;
+	for( Int i = 0; i < TheSidesList->getNumSides(); ++i )
+	{
+		ScriptList *pList = TheSidesList->getSideInfo( i )->getScriptList();
+		if( pList == NULL )
+			continue;
+		splitLocalPlayerScriptsOf( pList );
+		for( ScriptGroup *pGroup = pList->getScriptGroup(); pGroup; pGroup = pGroup->getNext() )
+			splitLocalPlayerScriptsOf( pGroup );
+	}
+	m_scriptNameCacheValid = FALSE;
+}
+
+/// A copy calls only the copies of its own human; anything else calls them all.
+Bool ScriptEngine::isMeantBySeat( const Script *pScript ) const
+{
+	return m_seatPlayer == Script::SEAT_PLAYER_NONE || pScript->getSeatPlayer() == Script::SEAT_PLAYER_NONE ||
+		pScript->getSeatPlayer() == m_seatPlayer;
+}
+
+/// The copies splitLocalPlayerScripts made of one script stand side by side under its name.
+static Script *getNextSeatCopy( Script *pScript )
+{
+	Script *pNext = pScript->getNext();
+	return pNext && pScript->getSeatPlayer() != Script::SEAT_PLAYER_NONE &&
+		pNext->getSeatPlayer() > pScript->getSeatPlayer() && pNext->getName() == pScript->getName() ? pNext : NULL;
+}
+
+void ScriptEngine::executeScriptAndSeatCopies( Script *pScript )
+{
+	for( Script *pCopy = pScript; pCopy; pCopy = getNextSeatCopy( pCopy ) )
+		executeScript( pCopy );
+}
+
+void ScriptEngine::setScriptActive( Script *pScript, Bool active )
+{
+	for( Script *pCopy = pScript; pCopy; pCopy = getNextSeatCopy( pCopy ) )
+		if( isMeantBySeat( pCopy ) )
+			pCopy->setActive( active );
+}
+
+template <typename ScriptHolder> void ScriptEngine::splitLocalPlayerScriptsOf( ScriptHolder *pHolder )
+{
+	Int index = 0;
+	Script *pNext = NULL;
+	for( Script *pScript = pHolder->getScript(); pScript; pScript = pNext )
+	{
+		pNext = pScript->getNext();
+		std::vector<Script *> visited;
+		if( !namesLocalPlayer( pScript ) || !changesMatch( pScript, visited ) )
+		{
+			++index;
+			continue;
+		}
+
+		Int copies = 0;
+		for( Int i = 0; i < ThePlayerList->getPlayerCount(); ++i )
+		{
+			Player *player = ThePlayerList->getNthPlayer( i );
+			if( player->getPlayerType() != PLAYER_HUMAN )
+				continue;
+			Script *pCopy = pScript->duplicateAndQualify( AsciiString::TheEmptyString, LOCAL_PLAYER, KEYNAME( player->getPlayerNameKey() ) );
+			pCopy->setSeatPlayer( player->getPlayerIndex() );
+			pHolder->addScript( pCopy, index + copies );
+			++copies;
+		}
+		if( copies == 0 )
+		{
+			++index;
+			continue;
+		}
+		DEBUG_LOG(( "Script '%s' changes the match for <Local Player>: split into %d, one a human\n", pScript->getName().str(), copies ));
+		pHolder->deleteScript( pScript );
+		m_scriptNameCacheValid = FALSE;
+		index += copies;
+	}
+}
+
 //-------------------------------------------------------------------------------------------------
 /** newMap */
 //-------------------------------------------------------------------------------------------------
@@ -5543,6 +5798,8 @@ void ScriptEngine::newMap( void )
 		m_acquiredSciences[i].clear();
 		m_completedUpgrades[i].clear();
 	}
+
+	splitLocalPlayerScripts();
 
 	/* Run through scripts & set condition team names. */
 	for (i=0; i<TheSidesList->getNumSides(); i++) {
@@ -5795,8 +6052,10 @@ void ScriptEngine::update( void )
 		updateFades(); 
 	}
 
-	if (m_endGameTimer>=0) {
-		return; // we are just timing down 
+	// A map can end the match on one machine alone (VICTORY for "<Local Player>"), so in a network game the
+	// others' scripts would run on without this machine's: there the timer only counts down to the exit.
+	if (m_endGameTimer>=0 && !isNetworkMatch()) {
+		return; // we are just timing down
 	}
 	
 	SCRIPT_PHASE_BEGIN();
@@ -5967,7 +6226,9 @@ void ScriptEngine::startQuickEndGameTimer( void )
 //-------------------------------------------------------------------------------------------------
 void ScriptEngine::startEndGameTimer( void )
 {
-	m_endGameTimer = FRAMES_TO_SHOW_WIN_LOSE_MESSAGE;
+	if (m_endGameTimer < 0 || !isNetworkMatch()) {
+		m_endGameTimer = FRAMES_TO_SHOW_WIN_LOSE_MESSAGE;
+	}
 }  // end startEndGameTimer
 
 void ScriptEngine::noteCoopCameraMove( Real sec )
@@ -6348,6 +6609,7 @@ void ScriptEngine::runScript(const AsciiString& scriptName, Team *pThisTeam)
 	Player *savPlayer = m_currentPlayer;
 //	Team *pSavConditionTeam = m_conditionTeam;
 	LatchRestore<Team *> latch(m_callingTeam, pThisTeam);
+	LatchRestore<Int> seatLatch(m_seatPlayer, Script::SEAT_PLAYER_NONE);
 
 	m_conditionTeam = NULL;
 	m_currentPlayer = NULL;
@@ -6370,7 +6632,7 @@ void ScriptEngine::runScript(const AsciiString& scriptName, Team *pThisTeam)
 		pScript = findScript(scriptName);
 		if (pScript != NULL) {
 			if (pScript->isSubroutine()) {
-				executeScript(pScript);
+				executeScriptAndSeatCopies(pScript);
 			} else {
 				AppendDebugMessage("***Attempting to call script that is not a subroutine:***", false);
 				AppendDebugMessage(scriptName, false);
@@ -6401,6 +6663,7 @@ void ScriptEngine::runObjectScript(const AsciiString& scriptName, Object *pThisO
 	}
 	Object *pSavCallingObject = m_callingObject;
 	m_callingObject = pThisObject;
+	LatchRestore<Int> seatLatch(m_seatPlayer, Script::SEAT_PLAYER_NONE);
 	Script  *pScript = NULL;
 	ScriptGroup *pGroup = findGroup(scriptName);
 	if (pGroup) {
@@ -6417,7 +6680,7 @@ void ScriptEngine::runObjectScript(const AsciiString& scriptName, Object *pThisO
 		pScript = findScript(scriptName);
 		if (pScript != NULL) {
 			if (pScript->isSubroutine()) {
-				executeScript(pScript);
+				executeScriptAndSeatCopies(pScript);
 			} else {
 				AppendDebugMessage("***Attempting to call script that is not a subroutine:***", false);
 				AppendDebugMessage(scriptName, false);
@@ -6473,9 +6736,9 @@ void ScriptEngine::createNamedMapReveal(const AsciiString& revealName, const Asc
 {
 	VecNamedRevealIt it;
 
-	// Will fail if there's already one in existence of the same name.
+	// Will fail if there's already one in existence of the same name for the same player.
 	for (it = m_namedReveals.begin(); it != m_namedReveals.end(); ++it) {
-		if (it->m_revealName == revealName) {
+		if (it->m_revealName == revealName && it->m_playerName == playerName) {
 			DEBUG_CRASH(("ScriptEngine::createNamedMapReveal: Attempted to redefine named Reveal '%s', so I won't change it.\n", revealName.str()));
 			return;
 		}
@@ -6490,13 +6753,13 @@ void ScriptEngine::createNamedMapReveal(const AsciiString& revealName, const Asc
 	m_namedReveals.push_back(reveal);
 }
 //-------------------------------------------------------------------------------------------------
-void ScriptEngine::doNamedMapReveal(const AsciiString& revealName)
+void ScriptEngine::doNamedMapReveal(const AsciiString& revealName, const AsciiString& playerName)
 {
 	VecNamedRevealIt it;
 
 	NamedReveal *reveal = NULL;
 	for (it = m_namedReveals.begin(); it != m_namedReveals.end(); ++it) {
-		if (it->m_revealName == revealName) {
+		if (it->m_revealName == revealName && it->m_playerName == playerName) {
 			reveal = &(*it);
 			break;
 		}
@@ -6525,45 +6788,30 @@ void ScriptEngine::doNamedMapReveal(const AsciiString& revealName)
 //-------------------------------------------------------------------------------------------------
 void ScriptEngine::undoNamedMapReveal(const AsciiString& revealName)
 {
-	VecNamedRevealIt it;
-
-	NamedReveal *reveal = NULL;
-	for (it = m_namedReveals.begin(); it != m_namedReveals.end(); ++it) {
-		if (it->m_revealName == revealName) {
-			reveal = &(*it);
-			break;
+	for (VecNamedRevealIt it = m_namedReveals.begin(); it != m_namedReveals.end(); ++it) {
+		if (it->m_revealName != revealName) {
+			continue;
 		}
+
+		Waypoint *way = TheTerrainLogic->getWaypointByName(it->m_waypointName);
+		if (!way || !getPlayerFromAsciiString(it->m_playerName)) {
+			continue;
+		}
+
+		const Coord3D pos = *way->getLocation();
+		ThePartitionManager->undoShroudReveal(pos.x, pos.y, it->m_radiusToReveal, getRevealMask(it->m_playerName));
 	}
-
-	if (!reveal) {
-		return;
-	}
-
-	Waypoint *way = TheTerrainLogic->getWaypointByName(reveal->m_waypointName);
-	if (!way) {
-		return;
-	}
-
-	Player *player = getPlayerFromAsciiString(reveal->m_playerName);
-	if (!player) {
-		return;
-	}
-
-	Coord3D pos;
-	pos = *way->getLocation();
-
-	ThePartitionManager->undoShroudReveal(pos.x, pos.y, reveal->m_radiusToReveal, getRevealMask(reveal->m_playerName));
 }
 
 //-------------------------------------------------------------------------------------------------
 void ScriptEngine::removeNamedMapReveal(const AsciiString& revealName)
 {
-	VecNamedRevealIt it;
-	
-	for (it = m_namedReveals.begin(); it != m_namedReveals.end(); ++it) {
+	VecNamedRevealIt it = m_namedReveals.begin();
+	while (it != m_namedReveals.end()) {
 		if (it->m_revealName == revealName) {
-			m_namedReveals.erase(it);
-			return;
+			it = m_namedReveals.erase(it);
+		} else {
+			++it;
 		}
 	}
 }
@@ -7166,10 +7414,7 @@ void ScriptEngine::enableScript( ScriptAction *pAction )
 	if (pGroup) {
 		pGroup->setActive(true);
 	}
-	Script *pScript = findScript(pAction->getParameter(0)->getString());
-	if (pScript) {
-		pScript->setActive(true);
-	}
+	setScriptActive(findScript(pAction->getParameter(0)->getString()), true);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -7178,10 +7423,7 @@ void ScriptEngine::enableScript( ScriptAction *pAction )
 void ScriptEngine::disableScript( ScriptAction *pAction )
 {
 	DEBUG_ASSERTCRASH(pAction->getNumParameters() >= 1, ("Not enough parameters.\n"));
-	Script *pScript = findScript(pAction->getParameter(0)->getString());
-	if (pScript) {
-		pScript->setActive(false);
-	}
+	setScriptActive(findScript(pAction->getParameter(0)->getString()), false);
 	ScriptGroup *pGroup = findGroup(pAction->getParameter(0)->getString());
 	if (pGroup) {
 		pGroup->setActive(false);
@@ -7211,7 +7453,7 @@ void ScriptEngine::callSubroutine( ScriptAction *pAction )
 		pScript = findScript(scriptName);
 		if (pScript != NULL) {
 			if (pScript->isSubroutine()) {
-				executeScript(pScript);
+				executeScriptAndSeatCopies(pScript);
 			} else {
 				AppendDebugMessage("***Attempting to call script that is not a subroutine:***", false);
 				AppendDebugMessage(scriptName, false);
@@ -7322,9 +7564,11 @@ void ScriptEngine::executeScript( Script *pScript )
 	pScript->setCurTime(0);
 #endif
 	// If script is not active, return.
-	if (!pScript->isActive()) {
+	if (!pScript->isActive() || !isMeantBySeat(pScript)) {
 		return;
 	}
+	const Int ownSeat = pScript->getSeatPlayer();
+	LatchRestore<Int> seatLatch(m_seatPlayer, ownSeat != Script::SEAT_PLAYER_NONE ? ownSeat : m_seatPlayer);
 	enum GameDifficulty difficulty = getGlobalDifficulty();
 	if (m_currentPlayer) {
 		difficulty = m_currentPlayer->getPlayerDifficulty();
@@ -8034,7 +8278,27 @@ void ScriptEngine::executeActions( ScriptAction *pActionHead )
 {
 	ScriptAction *pCurAction;
 	UnicodeString uStr1;
+	// another human's copy shows and plays nothing here, and a watcher's copy changes nothing in the match
+	const Bool isSeatCopy = m_seatPlayer != Script::SEAT_PLAYER_NONE;
+	const Bool onOtherScreen = isSeatCopy && m_seatPlayer != ThePlayerList->getLocalPlayer()->getPlayerIndex();
+	const Bool isWatcherCopy = isSeatCopy && ThePlayerList->getNthPlayer(m_seatPlayer)->isPlayerObserver();
 	for (pCurAction = pActionHead; pCurAction; pCurAction = pCurAction->getNext()) {
+		const ScriptAction::ScriptActionType type = pCurAction->getActionType();
+		if (type == ScriptAction::SPEECH_PLAY) {
+			// the wait for its end is the match's, so every machine hears of the request; the sound is one screen's
+			if (onOtherScreen) {
+				notifySpeechRequested(pCurAction->getParameter(0)->getString());
+				continue;
+			}
+		} else if (onOtherScreen && getActionReach(type) == REACHES_OWN_SCREEN) {
+			continue;
+		} else if (isWatcherCopy && getActionReach(type) == REACHES_MATCH) {
+			continue;
+		}
+		// scripts run on in a network game while its end window shows; a second end would build the window again
+		if (m_endGameTimer >= 0 && (type == ScriptAction::VICTORY || type == ScriptAction::QUICKVICTORY || type == ScriptAction::DEFEAT)) {
+			continue;
+		}
 		switch (pCurAction->getActionType()) {
 			default: if (TheScriptActions) TheScriptActions->executeAction(pCurAction); break;
 			case ScriptAction::SET_COUNTER: setCounter(pCurAction);	break;

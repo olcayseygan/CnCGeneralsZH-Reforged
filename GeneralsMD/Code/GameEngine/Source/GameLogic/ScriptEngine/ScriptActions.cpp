@@ -6207,7 +6207,7 @@ void ScriptActions::doObjectTypeListMaintenance(const AsciiString& objectList, c
 void ScriptActions::doRevealMapAtWaypointPermanent(const AsciiString& waypointName, Real radiusToReveal, const AsciiString& playerName, const AsciiString& lookName)
 {
 	TheScriptEngine->createNamedMapReveal(lookName, waypointName, radiusToReveal, playerName);
-	TheScriptEngine->doNamedMapReveal(lookName);
+	TheScriptEngine->doNamedMapReveal(lookName, playerName);
 }
 
 //-------------------------------------------------------------------------------------------------

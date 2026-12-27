@@ -44,6 +44,8 @@ The old game closed a mission on a battle scene of your own army, and Reforged h
 
 Before the figures come up, the scene has the screen to itself for two seconds with VICTORY across it in gold, or DEFEAT in red. A click or Esc goes straight to the figures.
 
+Build order sets two players side by side, minute by minute: every building, unit and upgrade as a picture with its time. What came several times in a minute is one picture with a count, and the first of each kind stands brighter than the repeats. The foot tells who had the supply center, the war factory, the airfield, the tech building and the superweapon first. In a bigger match, up to 32 players, press a face to see that player's order. Apocalypse marks the minute each night fell, Art of Defense the wave that was coming, and a mod's unit without a picture shows its name instead of being left out. The page used to count a unit type once however many you built, so 130 units could read as 14; that figure is the real one now. Everybody on one time line is still there, one press away.
+
 ## Watch your replays without leaving online
 
 Replays used to sit in the online power menu, and opening them signed you out and closed your room. Now they have a tab of their own, with the same list, search and match details as offline. Press WATCH REPLAY and the match plays while you stay signed in, and when it ends you are back on that tab.

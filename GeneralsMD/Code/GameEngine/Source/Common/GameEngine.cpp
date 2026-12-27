@@ -3620,12 +3620,23 @@ static void updateHeadlessRun( void )
 			DEBUG_LOG(("HEADLESS HISTORY WORTH %d %u %d %d %d\n", i, TheMatchHistory.getSampleFrame( sample ),
 								 TheMatchHistory.getValue( sample, i, MATCH_SERIES_ARMY_VALUE ), TheMatchHistory.getValue( sample, i, MATCH_SERIES_VALUE_DESTROYED ),
 								 TheMatchHistory.getValue( sample, i, MATCH_SERIES_VALUE_LOST )));
+		// BUILD is every structure and the first of each unit, UNIT the units after it, UPGRADE the player's upgrades
 		const std::vector< MatchBuild > &builds = TheMatchHistory.getBuilds( i );
+		std::vector< const ThingTemplate * > seen;
 		for( size_t build = 0; build < builds.size(); ++build )
 		{
+			const ThingTemplate *thing = builds[ build ].thing;
+			if (thing == NULL)
+			{
+				const UpgradeTemplate *upgrade = TheUpgradeCenter->findUpgradeByKey( builds[ build ].upgrade );
+				DEBUG_LOG(("HEADLESS HISTORY UPGRADE %d %u %s\n", i, builds[ build ].frame, upgrade ? upgrade->getUpgradeName().str() : "-"));
+				continue;
+			}
+			const Bool isRepeat = !thing->isKindOf( KINDOF_STRUCTURE ) && std::find( seen.begin(), seen.end(), thing ) != seen.end();
+			seen.push_back( thing );
 			AsciiString shown;
-			shown.translate( builds[ build ].thing->getDisplayName() );
-			DEBUG_LOG(("HEADLESS HISTORY BUILD %d %u %s %s\n", i, builds[ build ].frame, builds[ build ].thing->getName().str(), shown.str()));
+			shown.translate( thing->getDisplayName() );
+			DEBUG_LOG(("HEADLESS HISTORY %s %d %u %s %s\n", isRepeat ? "UNIT" : "BUILD", i, builds[ build ].frame, thing->getName().str(), shown.str()));
 		}
 	}
 	const std::vector< MatchEvent > &events = TheMatchHistory.getEvents();

@@ -18045,10 +18045,6 @@ GUI:SummaryWinner
 "الفائز"
 END
 
-GUI:BuildOrderEvery
-"إظهار كل عمليات البناء"
-END
-
 GUI:BuildOrderFirsts
 "إظهار الأول من كل نوع"
 END
@@ -22163,10 +22159,6 @@ END
 
 GUI:BuildOrderFolded
 "لا بناء هنا، تم الطي"
-END
-
-GUI:BuildOrderAxis
-"ينتهي المحور عند آخر بناء، %ls · دامت المباراة %ls"
 END
 
 GUI:LaneEndTopUnit

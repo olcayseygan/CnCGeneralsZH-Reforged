@@ -20,7 +20,7 @@
 //
 // What the score screen's graphs are drawn from: every player's money, army, buildings, power and
 // losses every few seconds of logic time, the moments a superweapon went up or was fired, a
-// general's power used, a promotion, and the order each player built things in.
+// general's power used, a promotion, and the order each player built things and finished upgrades in.
 //
 // The logic writes it on every machine and in every replay, so the graphs agree everywhere, and
 // nothing in the logic ever reads it back.  It is in no CRC and no save game.  It is bounded: the
@@ -35,6 +35,7 @@
 
 #include "Lib/BaseType.h"
 #include "Common/GameCommon.h"
+#include "Common/NameKeyGenerator.h"
 
 #include <vector>
 
@@ -42,6 +43,7 @@ class Object;
 class Player;
 class SpecialPowerTemplate;
 class ThingTemplate;
+class UpgradeTemplate;
 
 enum MatchSeries
 {
@@ -77,10 +79,20 @@ struct MatchEvent
 	Int rank;
 };
 
+/** A structure or a unit made, or an upgrade finished.  An upgrade is kept by its key and not its
+	* template: one a map.ini added is deleted with its map while the score screen can still be up. */
 struct MatchBuild
 {
 	UnsignedInt frame;
-	const ThingTemplate *thing;
+	NameKeyType upgrade;					///< getUpgradeNameKey, NAMEKEY_INVALID for a structure or a unit
+	const ThingTemplate *thing;		///< NULL for an upgrade
+};
+
+/// a mode's step: a night of Apocalypse falling, a wave of Art of Defense setting out
+struct MatchStage
+{
+	UnsignedInt frame;
+	Int number;										///< from 1
 };
 
 class MatchHistory
@@ -90,7 +102,7 @@ public:
 	{
 		MAX_SAMPLES = 360,				///< 30 minutes at the first rate; then every other sample goes and the rate halves
 		MAX_EVENTS = 512,
-		MAX_BUILDS = 200					///< per player: every structure, and the first of each unit type
+		MAX_BUILDS = 1000					///< per player; past it only the first of a kind still goes in
 	};
 	#define MATCH_HISTORY_FIRST_INTERVAL ((Int)(5 * LOGICFRAMES_PER_GAME_SECOND))
 
@@ -101,7 +113,11 @@ public:
 	/// Once a logic frame of a match: samples on the current interval and notes promotions.
 	void update( UnsignedInt frame );
 	void noteBuilt( const Player *player, const Object *thing );
+	/// player finished an upgrade he did not have
+	void noteUpgraded( const Player *player, const UpgradeTemplate *upgrade );
 	void notePower( const Player *player, const SpecialPowerTemplate *power, const ThingTemplate *source, Bool superweapon );
+	/// the mode's step number began this frame
+	void noteStage( Int number );
 	/// the victory check eliminated player this frame
 	void noteDefeated( const Player *player );
 	/// the frame player was eliminated on, 0 when he never was
@@ -113,10 +129,12 @@ public:
 	Bool wasSampled( Int player ) const { return m_sampled[ player ]; }
 	const std::vector< MatchEvent > &getEvents( void ) const { return m_events; }
 	const std::vector< MatchBuild > &getBuilds( Int player ) const { return m_builds[ player ]; }
+	const std::vector< MatchStage > &getStages( void ) const { return m_stages; }
 
 private:
 	void addEvent( UnsignedInt frame, Int player, MatchEventType type, const ThingTemplate *thing, const SpecialPowerTemplate *power, Int rank );
 	void sample( UnsignedInt frame );
+	void addBuild( Int player, const ThingTemplate *thing, NameKeyType upgrade );
 
 	Int m_values[ MAX_SAMPLES ][ MAX_PLAYER_COUNT ][ MATCH_SERIES_COUNT ];
 	UnsignedInt m_sampleFrame[ MAX_SAMPLES ];
@@ -127,6 +145,7 @@ private:
 	Int m_rank[ MAX_PLAYER_COUNT ];
 	std::vector< MatchEvent > m_events;
 	std::vector< MatchBuild > m_builds[ MAX_PLAYER_COUNT ];
+	std::vector< MatchStage > m_stages;
 };
 
 extern MatchHistory TheMatchHistory;

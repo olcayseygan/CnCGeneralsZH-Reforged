@@ -18759,12 +18759,48 @@ GUI:SummaryWinner
 "Kazanan"
 END
 
-GUI:BuildOrderEvery
-"Her inşayı göster"
+GUI:BuildOrderMinutes
+"Dakika dakika"
+END
+
+GUI:BuildOrderTogether
+"Herkes bir arada"
 END
 
 GUI:BuildOrderFirsts
-"Her şeyin ilkini göster"
+"Yalnız ilkler"
+END
+
+GUI:BuildOrderUnits
+"birlik"
+END
+
+GUI:BuildOrderBuildings
+"bina"
+END
+
+GUI:BuildOrderUpgrades
+"geliştirme"
+END
+
+GUI:BuildOrderSupply
+"İkmal merkezi"
+END
+
+GUI:BuildOrderFactory
+"Savaş fabrikası"
+END
+
+GUI:BuildOrderAirfield
+"Hava alanı"
+END
+
+GUI:BuildOrderTech
+"Teknoloji binası"
+END
+
+GUI:BuildOrderSuperweapon
+"Süper silah"
 END
 
 GUI:GraphSummary
@@ -22678,15 +22714,11 @@ GUI:BuildOrderUnit
 END
 
 GUI:BuildOrderStructure
-"Yapı"
+"Bina"
 END
 
 GUI:BuildOrderFolded
 "Yapım yok, katlandı"
-END
-
-GUI:BuildOrderAxis
-"Eksen son yapımda biter, %ls · maç %ls sürdü"
 END
 
 GUI:LaneEndTopUnit

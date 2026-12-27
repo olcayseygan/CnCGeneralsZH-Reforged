@@ -1789,7 +1789,10 @@ void Player::onUnitCreated( Object *factory, Object *unit )
 
 	// increment our scorekeeper
 	m_scoreKeeper.addObjectBuilt(unit);
-	TheMatchHistory.noteBuilt(this, unit);
+	// a Stinger Site's soldiers and an Angry Mob's people come with it and are replaced for nothing
+	const Bool isPartOfItsSpawner = factory && ( factory->isKindOf( KINDOF_SPAWNS_ARE_THE_WEAPONS ) || factory->isKindOf( KINDOF_MOB_NEXUS ) );
+	if( !isPartOfItsSpawner )
+		TheMatchHistory.noteBuilt(this, unit);
 
 	// ai notification callback
 	if( m_ai )
@@ -4164,6 +4167,9 @@ Upgrade *Player::addUpgrade( const UpgradeTemplate *upgradeTemplate, UpgradeStat
 	}
 	else if( status == UPGRADE_STATUS_COMPLETE )
 	{
+		// a building that grants its upgrade grants it again each time one is built
+		if( !hasUpgradeComplete( upgradeTemplate ) )
+			TheMatchHistory.noteUpgraded( this, upgradeTemplate );
 		m_upgradesInProgress.clear( newMask );
 		m_upgradesCompleted.set( newMask );
 		onUpgradeCompleted( upgradeTemplate );

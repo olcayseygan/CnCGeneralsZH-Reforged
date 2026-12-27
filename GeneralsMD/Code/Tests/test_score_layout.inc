@@ -303,6 +303,105 @@ TEST(end_screen_build_pictures_keep_their_true_time)
 	CHECK_EQ( EndScreen::buildLane( lanes, 400, 40, 3 ), 0 );
 }
 
+/// a player's list from pairs of a second and a kind
+static std::vector< EndScreen::BuildMade > madeAt( const std::vector< std::pair< Int, Int > > &secondsAndKinds )
+{
+	std::vector< EndScreen::BuildMade > made;
+	for( size_t each = 0; each < secondsAndKinds.size(); each++ )
+	{
+		const EndScreen::BuildMade build = { (UnsignedInt)( secondsAndKinds[ each ].first * 30 ), secondsAndKinds[ each ].second };
+		made.push_back( build );
+	}
+	return made;
+}
+
+TEST(end_screen_build_minutes_count_repeats_and_leave_empty_minutes_out)
+{
+	// the left built kind 1 three times in the first minute and once in the fourth, the right kind 9 in the fourth
+	const std::vector< EndScreen::BuildMade > made[ 2 ] = { madeAt( { { 5, 1 }, { 20, 2 }, { 30, 1 }, { 59, 1 }, { 185, 1 }, { 190, 3 } } ), madeAt( { { 239, 9 } } ) };
+	const std::vector< EndScreen::BuildMinute > rows = EndScreen::buildMinutes( made, 60 * 30, FALSE );
+	CHECK_EQ( (Int)rows.size(), 2 );
+	CHECK_EQ( rows[ 0 ].minute, 0 );
+	CHECK_EQ( (Int)rows[ 0 ].side[ 0 ].size(), 2 );
+	CHECK_EQ( rows[ 0 ].side[ 0 ][ 0 ].made, 0 );
+	CHECK_EQ( rows[ 0 ].side[ 0 ][ 0 ].count, 3 );
+	CHECK( rows[ 0 ].side[ 0 ][ 0 ].isFirst );
+	CHECK( rows[ 0 ].side[ 1 ].empty() );
+	CHECK_EQ( rows[ 1 ].minute, 3 );
+	CHECK( !rows[ 1 ].side[ 0 ][ 0 ].isFirst );
+	CHECK( rows[ 1 ].side[ 0 ][ 1 ].isFirst );
+	CHECK_EQ( (Int)rows[ 1 ].side[ 1 ].size(), 1 );
+
+	const std::vector< EndScreen::BuildMinute > firsts = EndScreen::buildMinutes( made, 60 * 30, TRUE );
+	CHECK_EQ( firsts[ 0 ].side[ 0 ][ 0 ].count, 1 );
+	CHECK_EQ( (Int)firsts[ 1 ].side[ 0 ].size(), 1 );
+	CHECK_EQ( firsts[ 1 ].side[ 0 ][ 0 ].made, 5 );
+}
+
+TEST(end_screen_build_pages_show_every_line_once_and_never_run_over)
+{
+	const Int room = 626, ground = 824;
+	for( Int minutes = 1; minutes <= 90; minutes++ )
+	{
+		std::vector< EndScreen::BuildMade > made[ 2 ];
+		for( Int minute = 0; minute < minutes; minute++ )
+		{
+			// one to twenty-three kinds a minute on the left, one on the right
+			for( Int kind = 0; kind <= minute * 7 % 23; kind++ )
+			{
+				const EndScreen::BuildMade build = { (UnsignedInt)( minute * 60 * 30 ), kind };
+				made[ 0 ].push_back( build );
+			}
+			const EndScreen::BuildMade build = { (UnsignedInt)( minute * 60 * 30 ), 0 };
+			made[ 1 ].push_back( build );
+		}
+		const EndScreen::BuildTileFit fit = EndScreen::fitBuildTiles( EndScreen::buildMinutes( made, 60 * 30, FALSE ), ground, room, 84 );
+		CHECK( EndScreen::BUILD_TILE_INSET + fit.across * ( fit.width + EndScreen::BUILD_TILE_GAP ) - EndScreen::BUILD_TILE_GAP <= ground );
+		const Int most = EndScreen::buildScrollMost( fit, room );
+		CHECK( most == 0 || fit.width == 84 );
+		for( Int first = 0; first <= most; first++ )
+		{
+			Int used = 0, lines = 0;
+			const std::vector< EndScreen::BuildRowShown > page = EndScreen::buildPage( fit, first, room );
+			for( size_t row = 0; row < page.size(); row++ )
+			{
+				used += EndScreen::buildRowHeight( fit, page[ row ].lines );
+				lines += page[ row ].lines;
+			}
+			CHECK( used <= room );
+			CHECK( lines > 0 );
+			if( first == most )
+				CHECK_EQ( first + lines, EndScreen::buildLineCount( fit ) );
+			else
+				CHECK( first + lines < EndScreen::buildLineCount( fit ) );
+		}
+	}
+	// a time over an hour needs a wider picture, and gets it though the page then scrolls
+	std::vector< EndScreen::BuildMade > crowded[ 2 ];
+	for( Int kind = 0; kind < 200; kind++ )
+	{
+		const EndScreen::BuildMade build = { (UnsignedInt)( kind * 30 * 30 ), kind };
+		crowded[ 0 ].push_back( build );
+	}
+	const std::vector< EndScreen::BuildMinute > rows = EndScreen::buildMinutes( crowded, 60 * 30, FALSE );
+	CHECK_EQ( EndScreen::fitBuildTiles( rows, ground, room, 84 ).width, 84 );
+	CHECK_EQ( EndScreen::fitBuildTiles( rows, ground, room, 92 ).width, 100 );
+	CHECK_EQ( EndScreen::fitBuildTiles( rows, ground, room, 400 ).width, 112 );
+}
+
+TEST(end_screen_builder_faces_fill_a_side_and_no_more)
+{
+	const Int ground = EndScreen::MINUTES_X0 - EndScreen::MINUTES_GAP - EndScreen::INSET_LEFT;
+	for( Int players = 2; players <= 31; players++ )
+	{
+		const Int across = min( players, (Int)EndScreen::BUILDERS_ACROSS );
+		const Int cell = EndScreen::builderCell( players );
+		CHECK( cell * across - EndScreen::BUILD_TILE_INSET <= ground );
+		CHECK( cell >= 48 );
+		CHECK_EQ( cell >= EndScreen::BUILDER_NAMED, players <= 5 );
+	}
+}
+
 TEST(end_screen_event_pictures_keep_their_true_time)
 {
 	// a crowd steps a level at a time and past the last joins the picture there; the next clear one is on level 0

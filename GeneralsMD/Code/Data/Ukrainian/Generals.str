@@ -17861,10 +17861,6 @@ GUI:SummaryWinner
 "Переможець"
 END
 
-GUI:BuildOrderEvery
-"Показати кожну споруду"
-END
-
 GUI:BuildOrderFirsts
 "Показати першу кожного типу"
 END
@@ -23263,10 +23259,6 @@ END
 
 GUI:BuildOrderFolded
 "Нічого не збудовано, згорнуто"
-END
-
-GUI:BuildOrderAxis
-"Шкала до останнього будівництва, %ls · матч тривав %ls"
 END
 
 GUI:LaneEndTopUnit

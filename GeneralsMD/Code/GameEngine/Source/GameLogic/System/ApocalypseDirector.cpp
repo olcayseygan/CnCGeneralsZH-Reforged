@@ -29,6 +29,7 @@
 
 #include "Common/GlobalData.h"
 #include "Common/LogicThread.h"
+#include "Common/MatchHistory.h"
 #include "Common/NameKeyGenerator.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
@@ -2279,6 +2280,7 @@ void ApocalypseDirector::advancePhase( UnsignedInt now )
 	// the night does not wait out the day's wave clock: its first wave is told now and comes a telegraph on
 	if( m_phase == APOCALYPSE_NIGHT )
 	{
+		TheMatchHistory.noteStage( m_cycle + 1 );
 		const UnsignedInt falls = now + APOCALYPSE_TELEGRAPH_SECONDS * gameSecond();
 		if( m_nextWaveFrame > falls )
 		{

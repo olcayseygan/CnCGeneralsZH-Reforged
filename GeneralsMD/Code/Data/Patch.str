@@ -4156,12 +4156,48 @@ GUI:SummaryWinner
 "Winner"
 END
 
-GUI:BuildOrderEvery
-"Show every build"
+GUI:BuildOrderMinutes
+"Minute by minute"
+END
+
+GUI:BuildOrderTogether
+"Everyone together"
 END
 
 GUI:BuildOrderFirsts
-"Show the first of each"
+"Firsts only"
+END
+
+GUI:BuildOrderUnits
+"units"
+END
+
+GUI:BuildOrderBuildings
+"buildings"
+END
+
+GUI:BuildOrderUpgrades
+"upgrades"
+END
+
+GUI:BuildOrderSupply
+"Supply center"
+END
+
+GUI:BuildOrderFactory
+"War factory"
+END
+
+GUI:BuildOrderAirfield
+"Airfield"
+END
+
+GUI:BuildOrderTech
+"Tech building"
+END
+
+GUI:BuildOrderSuperweapon
+"Superweapon"
 END
 
 GUI:GraphSummary
@@ -8523,15 +8559,11 @@ GUI:BuildOrderUnit
 END
 
 GUI:BuildOrderStructure
-"Structure"
+"Building"
 END
 
 GUI:BuildOrderFolded
 "No builds here, folded"
-END
-
-GUI:BuildOrderAxis
-"Axis ends at the last build, %ls · the match ran %ls"
 END
 
 GUI:LaneEndTopUnit

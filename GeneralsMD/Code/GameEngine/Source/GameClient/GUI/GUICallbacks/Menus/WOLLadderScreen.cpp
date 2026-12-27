@@ -972,10 +972,19 @@ static IRegion2D region( Int x, Int y, Int width, Int height )
 	return r;
 }
 
-void WOLSkinsScreenOpen( void )
+static AsciiString s_firstUnit;				///< the template the page opens on, empty for the list's first
+
+Bool WOLSkinsHasUnit( const AsciiString &unit )
 {
-	s_skinsPage = TRUE;
-	TheShell->push( AsciiString( "Menus/WOLLadderScreen.wnd" ) );
+	for (Int each = 0; each < SKIN_UNKNOWN; ++each)
+		if (unit == SKIN_UNITS[ each ].templateName)
+			return TRUE;
+	return FALSE;
+}
+
+void WOLSkinsShowFirst( const AsciiString &unit )
+{
+	s_firstUnit = unit;
 }
 
 /// the list's order, SKIN_UNITS', the table's own order within a unit kept
@@ -1368,9 +1377,13 @@ static void createSkinsGadgets( void )
 	s_skinFilter = FILTER_ALL;
 	picksFromLoadout();
 
-	// the first unit and what it wears
+	// the unit he came for, or the first, and what it wears
 	s_skinUnit = 0;
-	s_skinFocus = s_skinRows.empty() ? 0 : s_skinRows[0].pick;
+	for (size_t r = 0; r < s_skinRows.size(); ++r)
+		if (s_skinRows[r].known < SKIN_UNKNOWN && s_firstUnit == SKIN_UNITS[ s_skinRows[r].known ].templateName)
+			s_skinUnit = r;
+	s_firstUnit.clear();
+	s_skinFocus = s_skinRows.empty() ? 0 : s_skinRows[ s_skinUnit ].pick;
 	OnlineRequestSkins();		// a code redeemed on the site since the sign-in
 }
 
@@ -1734,7 +1747,7 @@ void WOLLadderScreenInit( WindowLayout *layout, void *userData )
 
 	if (OnlineIsEnabled())
 	{
-		// one layout serves both tabs: Skins when the hub's tab or WOLSkinsScreenOpen asked for it
+		// one layout serves both tabs
 		s_skinsPage = s_skinsPage || UIStyle::onlineTabAsked() == UIStyle::ONLINE_TAB_SKINS;
 		UIStyle::onlinePageInit( parentWindow, "WOLLadderScreen.wnd", s_skinsPage ? UIStyle::ONLINE_TAB_SKINS : UIStyle::ONLINE_TAB_LADDER );
 		if (windowLadder)

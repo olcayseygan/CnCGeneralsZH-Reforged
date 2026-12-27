@@ -640,6 +640,8 @@ public:
 
 	/// Used only by Skirmish AI. Everyone else should call calcCostToBuild.
 	Int friend_getBuildCost() const { return getBuildCost(); }
+	/// in game seconds, before anything a player has changes it: for a card out of any match
+	Real friend_getBuildTime() const { return getBuildTime(); }
 
 	const AsciiString& getDefaultOwningSide() const { return m_defaultOwningSide; }
 

@@ -1190,11 +1190,11 @@ UnicodeString onlineServerLine( void )
 	return place;
 }
 
-static const char *const TAB_WINDOW[ ONLINE_TAB_COUNT ] = { "TabHome", "TabCustom", NULL, "TabLadder", NULL, "TabSkins", NULL, NULL, NULL, NULL, NULL, NULL, NULL };
+static const char *const TAB_WINDOW[ ONLINE_TAB_COUNT ] = { "TabHome", "TabCustom", NULL, "TabLadder", NULL, "TabSkins" };
 // either Home is at the stack's foot, reached by popping
 static const char *const TAB_SCREEN[ ONLINE_TAB_COUNT ] = { NULL, "Menus/WOLCustomLobby.wnd", "Menus/WOLMissionsScreen.wnd", "Menus/WOLLadderScreen.wnd",
-	"Menus/WOLProfileScreen.wnd", "Menus/WOLLadderScreen.wnd", "Menus/WOLProfileScreen.wnd", "Menus/SaveLoad.wnd",
-	NULL, "Menus/SkirmishGameOptionsMenu.wnd", "Menus/SoloMissions.wnd", "Menus/LanLobbyMenu.wnd", "Menus/SaveLoad.wnd" };
+	"Menus/WOLProfileScreen.wnd", "Menus/WOLLadderScreen.wnd", "Menus/WOLProfileScreen.wnd", "Menus/SaveLoad.wnd", "Menus/SoloUnits.wnd",
+	NULL, "Menus/SoloUnits.wnd", "Menus/SkirmishGameOptionsMenu.wnd", "Menus/SoloMissions.wnd", "Menus/LanLobbyMenu.wnd", "Menus/SaveLoad.wnd" };
 
 static GameWindow *s_pageParent = NULL;
 static GameWindow *s_tabs[ ONLINE_TAB_COUNT ];

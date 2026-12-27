@@ -202,6 +202,7 @@ Data/Art/Textures/ReforgedProductionBadge.tga
 Data/Art/Textures/ReforgedRallyMarkers.dds
 Data/Art/Textures/ReforgedSmokeBillow.dds
 Data/Art/Textures/ReforgedSmokeLoop.dds
+Data/Art/Textures/ReforgedTopBar.tga
 Data/Art/Textures/SPPlacesMap.tga
 Data/Art/Textures/ZBAbom.tga
 Data/Art/Textures/ZBBat.tga
@@ -1156,6 +1157,7 @@ Data/INI/MappedImages/HandCreated/ReforgedPingLight.ini
 Data/INI/MappedImages/HandCreated/ReforgedPlatforms.ini
 Data/INI/MappedImages/HandCreated/ReforgedProductionBadge.ini
 Data/INI/MappedImages/HandCreated/ReforgedRallyMarkers.ini
+Data/INI/MappedImages/HandCreated/ReforgedTopBar.ini
 Data/INI/MappedImages/HandCreated/SPPlacesMap.ini
 Data/INI/ModernWater.ini
 Data/INI/Mouse.ini
@@ -1641,6 +1643,7 @@ Data/Window/Menus/RCNonBuddiesMenu.wnd
 Data/Window/Menus/SaveLoad.wnd
 Data/Window/Menus/SkirmishGameOptionsMenu.wnd
 Data/Window/Menus/SoloMissions.wnd
+Data/Window/Menus/SoloUnits.wnd
 Data/Window/Menus/Victorious.wnd
 Data/Window/Menus/WOLBuddyOverlay.wnd
 Data/Window/Menus/WOLCustomLobby.wnd
@@ -2641,6 +2644,7 @@ GameEngine/Source/GameClient/GUI/SoloMissions.cpp
 GameEngine/Source/GameClient/GUI/SoloSaved.cpp
 GameEngine/Source/GameClient/GUI/SoloShell.cpp
 GameEngine/Source/GameClient/GUI/SoloSkirmish.cpp
+GameEngine/Source/GameClient/GUI/SoloUnits.cpp
 GameEngine/Source/GameClient/GUI/UIStyle.cpp
 GameEngine/Source/GameClient/GUI/WinInstanceData.cpp
 GameEngine/Source/GameClient/GUI/WindowLayout.cpp
@@ -5807,6 +5811,7 @@ Tools/timingTest/StdAfx.h
 Tools/timingTest/timingTest.cpp
 Tools/timingTest/timingTest.dsp
 Tools/timingTest/timingTest.dsw
+Tools/top_bar_art.py
 Tools/ui_walk.py
 Tools/unix_define_check.py
 Tools/vendor.ps1

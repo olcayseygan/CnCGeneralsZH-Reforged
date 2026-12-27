@@ -69,6 +69,9 @@ extern void SoloMissionsShutdown( WindowLayout *layout, void *userData );
 extern void SoloLanInit( WindowLayout *layout, void *userData );
 extern void SoloLanUpdate( WindowLayout *layout, void *userData );
 extern void SoloLanShutdown( WindowLayout *layout, void *userData );
+extern void SoloUnitsInit( WindowLayout *layout, void *userData );
+extern void SoloUnitsUpdate( WindowLayout *layout, void *userData );
+extern void SoloUnitsShutdown( WindowLayout *layout, void *userData );
 extern void SoloSavedInit( WindowLayout *layout, void *userData );
 extern void SoloSavedUpdate( WindowLayout *layout, void *userData );
 extern void SoloSavedShutdown( WindowLayout *layout, void *userData );
@@ -223,8 +226,9 @@ extern WindowMsgHandledType WOLProfileScreenInput( GameWindow *window, UnsignedI
 /// that player's page, from whichever online page is up; an id under 1 is read from the nick's tag.  FALSE where his card
 /// opens instead: on a server without levels, or on no page
 extern Bool WOLProfileScreenOpen( Int id, const AsciiString &nick );
-/// -online: the same layout as the account's skins page, from the hub's SKINS button
-extern void WOLSkinsScreenOpen( void );
+/// the Skins tab has that template's looks, and its next opening is on them
+extern Bool WOLSkinsHasUnit( const AsciiString &unit );
+extern void WOLSkinsShowFirst( const AsciiString &unit );
 /// a push button in model's look (a layout button's art, colours and font) on parent, labelled from the string table
 extern GameWindow *WOLMakeButtonLike( GameWindow *parent, GameWindow *model, Int x, Int y, Int w, Int h, const char *label );
 /// the hub is the screen on top, so the player's own card over it offers SIGN OUT

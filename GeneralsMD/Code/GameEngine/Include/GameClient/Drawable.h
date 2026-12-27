@@ -707,7 +707,8 @@ public:
 
 	/** A shot's recoil, muzzle flash and FX at the barrel's bone; with no draw module that has one, the FX
 		* at the victim (fxAtVictim, a contact weapon) or at the drawable.  Inside a tick it is the drawable's
-		* deferred work, in its place between the condition states (LOGIC-THREAD.md phase 3). */
+		* deferred work, in its place between the condition states (LOGIC-THREAD.md phase 3).  The FX burns in
+		* abilitySkin (TankSkin_forWeapon), 0 for as it is. */
 	void handleWeaponFireFX(
 							WeaponSlotType wslot,
 							Int specificBarrelToUse,
@@ -717,7 +718,8 @@ public:
 							Real recoilAngle,
 							const Coord3D* victimPos,
 							Real damageRadius,
-							Bool fxAtVictim
+							Bool fxAtVictim,
+							Int abilitySkin
 							);
 
 	Int getBarrelCount(WeaponSlotType wslot) const;

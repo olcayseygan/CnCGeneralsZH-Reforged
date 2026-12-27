@@ -7885,7 +7885,7 @@ void Drawable::reactToGeometryChange()
 } 
 
 //-------------------------------------------------------------------------------------------------
-void Drawable::handleWeaponFireFX(WeaponSlotType wslot, Int specificBarrelToUse, const FXList* fxl, Real weaponSpeed, Real recoilAmount, Real recoilAngle, const Coord3D* victimPos, Real damageRadius, Bool fxAtVictim)
+void Drawable::handleWeaponFireFX(WeaponSlotType wslot, Int specificBarrelToUse, const FXList* fxl, Real weaponSpeed, Real recoilAmount, Real recoilAngle, const Coord3D* victimPos, Real damageRadius, Bool fxAtVictim, Int abilitySkin)
 {
 	// adjust recoil from absolute to relative, against the way the object faced when it fired
 	if (recoilAmount != 0.0f && getObject())
@@ -7905,6 +7905,7 @@ void Drawable::handleWeaponFireFX(WeaponSlotType wslot, Int specificBarrelToUse,
 			m_locoInfo->m_accelerationRollRate += recoilAmount * Sin(angle);
 		}
 
+		const FXSkinScope burning(abilitySkin);
 		for (DrawModule** dm = getDrawModulesNonDirty(); *dm; ++dm)
 		{
 			ObjectDrawInterface* di = (*dm)->getObjectDrawInterface();

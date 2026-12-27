@@ -1,5 +1,5 @@
 // Cosmetic unit skins, an online player's account entitlement.  Each skin has a fixed small id, the
-// one zerohour.gg uses, and dresses one slot of one unit: its look, or its engines' effect
+// one zerohour.gg uses, and dresses one slot of one unit: its look, its engines' effect, or an ability's
 // (Data\INI\SkinsReforged.ini, outside the INI checksum).  A player's loadout is a set of ids, at most one
 // a unit and slot, fed in by TankSkin_setLocalLoadout;
 // in an online room it rides his seat (GameSlot::getSkins, a ",K1.2.3" field in the slot string) and
@@ -24,7 +24,7 @@ typedef UnsignedInt64 SkinLoadout;
 enum { TANK_SKIN_MAX_ID = 63 };
 
 /// what a skin changes on its unit, the INI's Slot; a unit wears one skin in each
-enum TankSkinSlot { TANK_SKIN_LOOK, TANK_SKIN_ENGINE, TANK_SKIN_SLOTS };
+enum TankSkinSlot { TANK_SKIN_LOOK, TANK_SKIN_ENGINE, TANK_SKIN_ABILITY, TANK_SKIN_SLOTS };
 
 /// the skin id in this loadout that dresses this model in that slot (case ignored), 0 for none
 Int TankSkin_forModel( SkinLoadout loadout, const char *modelName, TankSkinSlot slot = TANK_SKIN_LOOK );
@@ -71,7 +71,7 @@ Int TankSkin_seenPlayerIndex( const Object *obj );
 /// forget every table entry, for a test that loads its own
 void TankSkin_clearTable( void );
 
-/** Skin `id` as the Skins screen lists it: the unit it dresses (the loadout's one-a-unit key), and the
+/** Skin `id` as the menus list it: the unit it dresses (the loadout's one-a-unit key), and the
 	* string table labels of that unit and of the skin (UnitLabel and Label, empty when the INI gives
 	* none).  FALSE for an id the table lacks. */
 Bool TankSkin_describe( Int id, AsciiString &unit, AsciiString &unitLabel, AsciiString &label );
@@ -83,7 +83,7 @@ AsciiString TankSkin_earnedBy( Int id );
 /// the battle pass level that gives skin `id` (PassLevel), 0 for one earned another way
 Int TankSkin_passLevel( Int id );
 
-/// TRUE for skin `id` marked Rare, the one of a kind the Skins screen draws in gold
+/// TRUE for skin `id` marked Rare, the one of a kind the menus draw in gold
 Bool TankSkin_isRare( Int id );
 
 /** A point a skin lights at night (NightGlow in SkinsReforged.ini): a glow card riding a bone of the
@@ -115,6 +115,23 @@ const std::vector<TankSkinTrail> &TankSkin_trails( Int id );
 const std::vector<AsciiString> &TankSkin_hiddenParts( Int id );
 /// the particle system skin `id` lights in the place of that one (Particle), NULL for none
 const char *TankSkin_replacementParticles( Int id, const AsciiString &particles );
+
+/** The ability skin in this loadout that dresses the ability on that command button (Button), the shots of
+	* that weapon (Weapon), that particle system (Particle) or that sheet of a flame's stream (Texture), 0 for
+	* none.  The skins of the other slots answer to none of these. */
+Int TankSkin_forButton( SkinLoadout loadout, const AsciiString &button );
+Int TankSkin_forWeapon( SkinLoadout loadout, const AsciiString &weapon );
+Int TankSkin_forParticles( SkinLoadout loadout, const AsciiString &particles );
+Int TankSkin_forStream( SkinLoadout loadout, const AsciiString &sheet );
+/// the command button of the ability skin `id` dresses, empty for a skin of another slot
+AsciiString TankSkin_abilityButton( Int id );
+/// the first system it colours, as the unit burns it without a skin: what the menus' stage shows of the ability
+AsciiString TankSkin_abilityParticles( Int id );
+/** What burns in `color` as skin `id` has it burn: as bright, in the skin's Tint with a share of its own hue
+	* left, so that an upgrade's other colour still tells.  The colour itself for a skin without a Tint. */
+RGBColor TankSkin_tinted( Int id, const RGBColor &color );
+/// the loadout of the player that object belongs to, whatever a disguise shows; none for no object
+SkinLoadout TankSkin_ofOwner( const Object *obj );
 
 /** The house colour part of a sheet's name, or NULL: the name itself for one of EA's ZHC sheets
 	* (ZHCA_UIWorker.tga), the part after the skin's prefix for a skin's copy of one

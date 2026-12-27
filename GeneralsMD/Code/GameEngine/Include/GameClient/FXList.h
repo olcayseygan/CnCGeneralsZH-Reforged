@@ -125,6 +125,23 @@ private:
 EMPTY_DTOR(FXNugget)
 
 //-------------------------------------------------------------------------------------------------
+/// While one lives, what the FX lists play burns in that ability skin (TankSkin.h), 0 for none.  A list a tick puts off until after itself does not carry it.
+class FXSkinScope
+{
+public:
+	explicit FXSkinScope( Int skin ) : m_before( s_worn ) { s_worn = skin; }
+	~FXSkinScope() { s_worn = m_before; }
+	FXSkinScope( const FXSkinScope & ) = delete;
+	FXSkinScope &operator=( const FXSkinScope & ) = delete;
+
+	static Int worn( void ) { return s_worn; }
+
+private:
+	static Int s_worn;
+	const Int m_before;
+};
+
+//-------------------------------------------------------------------------------------------------
 /**
 	An FXList is a way of encapsulating a particular set of audio/video effect(s).
 	Lots of other game systems (eg, DamageFX) use FXLists to abstract AV effects into data files

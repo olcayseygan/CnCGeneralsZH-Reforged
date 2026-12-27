@@ -78,7 +78,7 @@ public:
 	virtual void reactToGeometryChange() { }
 
 protected:
-	void makeOrUpdateLine( Vector3 *points, UnsignedInt pointCount, Int lineIndex );
+	void makeOrUpdateLine( Vector3 *points, UnsignedInt pointCount, Int lineIndex, const Object *shooter );
 
 	TextureClass *m_texture;
 	SegmentedLineClass *m_allLines[MAX_PROJECTILE_STREAM];	///< Persist, so I can ensure they live a full cycle, and minimize re-creates by holding on

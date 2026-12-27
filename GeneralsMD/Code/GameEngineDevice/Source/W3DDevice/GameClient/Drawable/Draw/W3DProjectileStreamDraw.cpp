@@ -30,6 +30,8 @@
 
 #include "GameClient/Drawable.h"	// before Xfer.h: see W3DSupplyDraw.cpp
 #include "Common/Xfer.h"
+#include "GameClient/TankSkin.h"
+#include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
 #include "W3DDevice/GameClient/Module/W3DProjectileStreamDraw.h"
 #include "W3DDevice/GameClient/W3DDisplay.h"
@@ -177,7 +179,7 @@ void W3DProjectileStreamDraw::doDrawModule(const Matrix3D* )
 		if( currentStagingPoint > 1 )
 		{
 			// Don't waste a line on a double hole (0) or a one point line (1)
-			makeOrUpdateLine( stagingPoints, currentStagingPoint, linesMade );
+			makeOrUpdateLine( stagingPoints, currentStagingPoint, linesMade, TheGameLogic->findObjectByID( update->getShooterID() ) );
 			linesMade++;// keep track of how many are real this frame
 		}
 		currentMasterPoint++;//I am either pointed off the edge anyway, or I am pointed at a zero I want to skip
@@ -198,7 +200,7 @@ void W3DProjectileStreamDraw::doDrawModule(const Matrix3D* )
 	}
 }
 
-void W3DProjectileStreamDraw::makeOrUpdateLine( Vector3 *points, UnsignedInt pointCount, Int lineIndex )
+void W3DProjectileStreamDraw::makeOrUpdateLine( Vector3 *points, UnsignedInt pointCount, Int lineIndex, const Object *shooter )
 {
 	Bool newLine = FALSE;
 
@@ -219,6 +221,16 @@ void W3DProjectileStreamDraw::makeOrUpdateLine( Vector3 *points, UnsignedInt poi
 		// This is one time stuff we only need to do if this is a new and not a change
 		const W3DProjectileStreamDrawModuleData *data = getW3DProjectileStreamDrawModuleData();
 		line->Set_Texture(m_texture);	//set the texture
+		if (const Int skin = TankSkin_forStream(TankSkin_ofOwner(shooter), data->m_textureName))
+		{
+			// the skin's sheet is grey, so that its tint is the stream's colour
+			const RGBColor WHITE = { 1.0f, 1.0f, 1.0f };
+			const RGBColor burning = TankSkin_tinted(skin, WHITE);
+			TextureClass *sheet = WW3DAssetManager::Get_Instance()->Get_Texture(TankSkin_replacementSheet(skin, data->m_textureName.str()));
+			line->Set_Texture(sheet);
+			REF_PTR_RELEASE(sheet);
+			line->Set_Color(Vector3(burning.red, burning.green, burning.blue));
+		}
 		line->Set_Shader(ShaderClass::_PresetAdditiveSpriteShader);	//pick the alpha blending mode you want - see shader.h for others.
 		line->Set_Width(data->m_width);	//set line width in world units
 		line->Set_Texture_Mapping_Mode(SegLineRendererClass::TILED_TEXTURE_MAP);	//this tiles the texture across the line

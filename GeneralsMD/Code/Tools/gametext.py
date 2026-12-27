@@ -343,9 +343,6 @@ LABEL_TABLES = [
     ("GUICallbacks/Menus/WOLLadderScreen.cpp HEAD",
      ["GUI:OnlineLadderRank", "GUI:OnlineLadderPlayer", "GUI:OnlineLadderTier", "GUI:OnlineLadderRating",
       "GUI:OnlineLadderWins", "GUI:OnlineLadderLosses", "GUI:OnlineLadderWinPct"]),
-    ("GUICallbacks/Menus/WOLLadderScreen.cpp SKIN_SIDE_KEY, FILTER_KEY",
-     ["GUI:OnlineSkinsSideUsa", "GUI:OnlineSkinsSideChina", "GUI:OnlineSkinsSideGla", "GUI:OnlineSkinsAll",
-      "GUI:OnlineSkinsOwned", "GUI:OnlineSkinsFilterLocked"]),
 ]
 
 # strings that stay as they are in every language; report() does not count them as still English

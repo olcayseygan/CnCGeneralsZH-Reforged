@@ -290,7 +290,8 @@ static void showUnit( Int index )
 	openStage();
 	s_search->winHide( TRUE );
 	TheWindowManager->winSetFocus( soloParent() );
-	DEBUG_LOG(( "UNITS PAGE %s: %d abilities, %d upgrades, %d needs, stage %d\n", name.str(), (Int)s_abilities.size(), (Int)s_upgrades.size(), (Int)s_needs.size(), s_hasStage ));
+	DEBUG_LOG(( "UNITS PAGE %s: %d abilities, %d upgrades, %d needs, stage %d, skins %d\n", name.str(), (Int)s_abilities.size(), (Int)s_upgrades.size(), (Int)s_needs.size(), s_hasStage,
+		unitCustomizeHasSkins() ));
 }
 
 static void showGrid( void )

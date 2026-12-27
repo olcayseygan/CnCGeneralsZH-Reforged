@@ -940,6 +940,12 @@ public:
 
 	ParticleShaderType getShaderType( void ) { return m_shaderType; }
 
+	/** Burn in an ability skin's colours, before the first particle is out: this system's flame and its slave's,
+		* the keys tinted (TankSkin_tinted) and a brown card changed for the skin's grey one (its Texture), which
+		* would redden the tint.  Only what adds its light does, so smoke stays smoke. */
+	// ponytail: a system a particle carries (AttachedSystem) keeps its own; hand it on where that one is lit
+	void wearSkin( Int skin );
+
 	void setSlave( ParticleSystem *slave );			///< set a slave system for us
 	ParticleSystem *getSlave( void ) { return m_slaveSystem; }
 	void setMaster( ParticleSystem *master );  ///< make this a slave with a master
@@ -1143,6 +1149,7 @@ protected:
 	Bool							m_isFirstPos;													///< true if this system hasn't been drawn before.
 	Bool							m_isSaveable;													///< true if this system should be saved/loaded
   Bool              m_skipParentXfrm;                     ///< true if this system is already in world space.
+	Int								m_skin;																///< the ability skin it burns in, 0 for none; the slave built later takes it
 	Bool							m_isShell;														///< made inside a tick and not yet built (buildClientPart)
 	Bool							m_initialDelaySet;										///< setInitialDelay was called, so the build keeps it over the template's
 
@@ -1207,9 +1214,11 @@ public:
 
 	/// given a template, instantiate a particle system
 	ParticleSystem *createParticleSystem( const ParticleSystemTemplate *sysTemplate,
-																				Bool createSlaves = TRUE );	
+																				Bool createSlaves = TRUE );
+	/// the same, burning in an ability skin's colours; 0 for as it is
+	ParticleSystem *createWornParticleSystem( const ParticleSystemTemplate *sysTemplate, Int skin );
 
-	/** given a template, instantiate a particle system. 
+	/** given a template, instantiate a particle system.
 		if attachTo is not null, attach the particle system to the given object.
 		return the particle system's ID, NOT its pointer.
 	*/

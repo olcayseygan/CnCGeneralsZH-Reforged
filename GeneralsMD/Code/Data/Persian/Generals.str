@@ -20545,32 +20545,12 @@ GUI:OnlineLadderButton
 "جدول رتبه"
 END
 
-GUI:OnlineSkinsButton
-"پوسته‌ها"
-END
-
 GUI:OnlineSkinsDefault
 "پیش‌فرض"
 END
 
 GUI:OnlineSkinsSave
 "ذخیره"
-END
-
-GUI:OnlineSkinsWaiting
-"در حال پرسیدن از zerohour.gg ..."
-END
-
-GUI:OnlineSkinsNone
-"حساب شما هنوز پوسته‌ای ندارد."
-END
-
-GUI:OnlineSkinsSaved
-"ذخیره شد. در بازی آنلاین بعدی نمایش داده می‌شوند."
-END
-
-GUI:OnlineSkinsSignedOut
-"برای انتخاب پوسته آنلاین وارد شوید."
 END
 
 GUI:OnlineSkinsThrottled
@@ -21921,44 +21901,12 @@ GUI:OnlineSkinsOpenSite
 "باز کردن ZEROHOUR.GG"
 END
 
-GUI:OnlineSkinsPending
-"%d تغییر هنوز ذخیره نشده"
-END
-
-GUI:OnlineSkinsPending1
-"1 تغییر هنوز ذخیره نشده"
-END
-
-GUI:OnlineSkinsSideUsa
-"آمریکا"
-END
-
-GUI:OnlineSkinsSideChina
-"چین"
-END
-
-GUI:OnlineSkinsSideGla
-"GLA"
-END
-
-GUI:OnlineSkinsAll
-"همه"
-END
-
 GUI:OnlineSkinsFilterLocked
 "قفل"
 END
 
 GUI:OnlineSkinsWear
 "استفاده"
-END
-
-GUI:OnlineSkinsWornButton
-"در استفاده"
-END
-
-GUI:OnlineSkinsPickedButton
-"انتخاب‌شده"
 END
 
 GUI:LoadTip11
@@ -26791,6 +26739,10 @@ END
 
 SKIN:EngineGold
 "طلا"
+END
+
+SKIN:EffectFrost
+"یخبندان"
 END
 
 SKIN:EarnedAccount

@@ -4,7 +4,7 @@
     python ui_walk.py online          the online login against a server nobody answers
     python ui_walk.py observer        a match watched as an observer, its HUD
     python ui_walk.py end             the end screen of an observed match left at once
-    python ui_walk.py ladder          the online ladder, signed in (ZHR_UI_WALK_ONLINE; also skins, card)
+    python ui_walk.py ladder          the online ladder, signed in (ZHR_UI_WALK_ONLINE; also card)
     python ui_walk.py hub             the online hub with nothing open over it (ZHR_UI_WALK_ONLINE)
     python ui_walk.py customgames     the online Custom games list and its Host and Join boxes (ZHR_UI_WALK_ONLINE)
     python ui_walk.py all             every screen above, one launch after another (or options,end,...)
@@ -117,7 +117,6 @@ SCREENS = {
     # as online/online_check.py's Stack makes them for a local site and server; wait names the hub's window
     # the sign-in lands on, a fresh user folder building its map cache first
     "ladder": dict(args=["@online"], wait="WOLWelcomeMenu.wnd:TabLadder", nav=["WOLWelcomeMenu.wnd:TabLadder"]),
-    "skins": dict(args=["@online"], wait="WOLWelcomeMenu.wnd:TabSkins", nav=["WOLWelcomeMenu.wnd:TabSkins"]),
     "card": dict(args=["@online"], wait="WOLWelcomeMenu.wnd:ButtonMyInfo", nav=["WOLWelcomeMenu.wnd:ButtonMyInfo"]),
     # the hub itself with nothing open over it: the tabs, my card and MAIN MENU
     "hub": dict(args=["@online"], wait="WOLWelcomeMenu.wnd:ButtonMyInfo", nav=[],

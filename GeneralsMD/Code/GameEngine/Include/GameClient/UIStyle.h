@@ -270,8 +270,8 @@ namespace UIStyle
 
 	//-----------------------------------------------------------------------------------------------
 	// The online pages in the menu language (MENU-REDESIGN.md packages 9 to 11, the design in
-	// screens/online-entry/README-online-entry.md and header.py): the login, the hub, Custom games,
-	// Ladder and Skins stand in frame A on the board.  Their masters (Tools/online_layout.py) are
+	// screens/online-entry/README-online-entry.md and header.py): the login, the hub, Custom games
+	// and Ladder stand in frame A on the board.  Their masters (Tools/online_layout.py) are
 	// authored at 1920x1080 and fitted at one scale, centred, the board's own fit.
 	//-----------------------------------------------------------------------------------------------
 	const Int ONLINE_LEFT = 60;										///< the content's edges, 28 in from the panel
@@ -325,8 +325,8 @@ namespace UIStyle
 	/// each part left out while unknown, empty with no server
 	UnicodeString onlineServerLine( void );
 
-	/// the tabs from the left.  Four have a button in the masters: TabHome, TabCustom, TabLadder and TabSkins, which the
-	/// online home hides under OnlineHead.cpp's own and keeps for whether each is live
+	/// the tabs from the left.  Three have a button in the masters: TabHome, TabCustom and TabLadder, which the online home
+	/// hides under OnlineHead.cpp's own and keeps for whether each is live
 	enum OnlineTab
 	{
 		ONLINE_TAB_NONE = -1,
@@ -335,7 +335,6 @@ namespace UIStyle
 		ONLINE_TAB_MISSIONS,
 		ONLINE_TAB_LADDER,
 		ONLINE_TAB_PASS,
-		ONLINE_TAB_SKINS,
 		ONLINE_TAB_PROFILE,			///< in no row: a player's page, which his name or his card opens
 		ONLINE_TAB_REPLAYS,			///< the offline game's Saved page with the replays alone (SoloSaved.cpp)
 		ONLINE_TAB_UNITS,				///< the offline game's page as it is (SoloUnits.cpp)
@@ -369,13 +368,12 @@ namespace UIStyle
 	Bool onlineTabClicked( GameWindow *control, OnlineLeave leave );
 	/// the same for a tab that is no master's window
 	void onlineTabPress( OnlineTab tab, OnlineLeave leave );
-	/// the layout a tab opens, NULL for what the home has; Ladder and Skins share WOLLadderScreen.wnd
+	/// the layout a tab opens, NULL for what the home has
 	const char *onlineTabScreen( OnlineTab tab );
 	/// a tab's button on the page onlinePageInit was last called for, NULL without one, and the tab open there
 	GameWindow *onlineTabWindow( OnlineTab tab );
 	OnlineTab onlineTabOpen( void );
-	/// the tab the last click went to, so WOLLadderScreen.wnd opens as Skins; read it before
-	/// onlinePageInit, which clears it
+	/// the tab the last click went to, for a layout that two of them open; read it before onlinePageInit, which clears it
 	OnlineTab onlineTabAsked( void );
 
 	//===============================================================================================

@@ -66,6 +66,10 @@ Data/Art/Textures/LWFrag_InnerSand.tga
 Data/Art/Textures/LWFrag_InnerSteel.tga
 Data/Art/Textures/LWFrag_InnerStone.tga
 Data/Art/Textures/LWFrag_InnerWood.tga
+Data/Art/Textures/ReforgedAbilityBall.dds
+Data/Art/Textures/ReforgedAbilityFlame.dds
+Data/Art/Textures/ReforgedAbilityIcons.dds
+Data/Art/Textures/ReforgedAbilityStream.dds
 Data/Art/Textures/ReforgedBadges.tga
 Data/Art/Textures/ReforgedBarAmericaCenter.tga
 Data/Art/Textures/ReforgedBarAmericaLeft.tga
@@ -1096,6 +1100,7 @@ Data/INI/ControlBarProReforged.ini
 Data/INI/ControlBarSchemeReforged.ini
 Data/INI/FXListReforged.ini
 Data/INI/FixesReforged.ini
+Data/INI/MappedImages/HandCreated/ReforgedAbilityIcons.ini
 Data/INI/MappedImages/HandCreated/ReforgedBadges.ini
 Data/INI/MappedImages/HandCreated/ReforgedBarChinaBeacon.ini
 Data/INI/MappedImages/HandCreated/ReforgedEngineEffects.ini
@@ -5600,6 +5605,7 @@ Tools/WorldBuilder/src/propedit.cpp
 Tools/WorldBuilder/src/teamsdialog.cpp
 Tools/WorldBuilder/src/wbview.cpp
 Tools/WorldBuilder/src/wbview3d.cpp
+Tools/ability_icons.py
 Tools/artpack.py
 Tools/asan-check.sh
 Tools/assetcull/assetcull.cpp

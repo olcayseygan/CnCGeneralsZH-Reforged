@@ -34898,6 +34898,63 @@ TEST(engine_skins_are_worn_beside_the_look_and_burn_their_own_particles)
 	TankSkin_clearTable();
 }
 
+/* The ability effects, 36 to 38, are the Dragon Tank's flames and its Fire Wall in another colour, in a slot
+	 of their own.  Each is found by the button, the weapon, the particle system and the stream's sheet it dresses,
+	 has a grey sheet for each brown one its fire burns with, and has the button's picture in its colour. */
+TEST(ability_skins_colour_the_flames_they_dress_and_nothing_else)
+{
+	CHECK( bootOnce() );
+	TankSkin_clearTable();
+	CHECK( loadIni( ZH_CODE_DIR "/Data/INI/SkinsReforged.ini" ) );
+	std::ifstream iconsFile( ZH_CODE_DIR "/Data/INI/MappedImages/HandCreated/ReforgedAbilityIcons.ini" );
+	const std::string icons( ( std::istreambuf_iterator<char>( iconsFile ) ), std::istreambuf_iterator<char>() );
+	const RGBColor flame = { 1.0f, 0.6f, 0.2f }, ember = { 1.0f, 0.0f, 0.0f }, black = { 0.0f, 0.0f, 0.0f };
+	const Real WARM_RED_SHARE = 0.75f;		// castsFireLight's, W3DParticleSys.cpp: from there on a flame lights the ground orange
+
+	const AsciiString dragon( "DragonTank" );
+	std::vector<Int> abilities;
+	TankSkin_ofUnit( dragon, TANK_SKIN_ABILITY, abilities );
+	CHECK_EQ( (Int)abilities.size(), 3 );
+	for( size_t i = 0; i < abilities.size(); ++i )
+	{
+		const Int id = abilities[i];
+		const SkinLoadout alone = TankSkin_alone( id );
+		CHECK_EQ( id, 36 + (Int)i );
+		CHECK_STR( TankSkin_abilityButton( id ).str(), "Command_ChinaDragonTankFireWall" );
+		CHECK_EQ( TankSkin_forButton( alone, "command_chinadragontankfirewall" ), id );
+		CHECK_EQ( TankSkin_forWeapon( alone, "DragonTankFlameWeapon" ), id );
+		CHECK_EQ( TankSkin_forWeapon( alone, "DragonTankFireWallWeaponUpgraded" ), id );
+		CHECK_EQ( TankSkin_forWeapon( alone, "InfernoCannonGun" ), 0 );
+		CHECK_EQ( TankSkin_forParticles( alone, "FlameThrowerTrail03" ), id );
+		CHECK_EQ( TankSkin_forParticles( alone, "JetExhaust" ), 0 );
+		CHECK_EQ( TankSkin_forStream( alone, "exfthrowerstream.tga" ), id );
+		CHECK_EQ( TankSkin_forModel( alone, "NVDragon" ), 0 );		// it dresses no look
+
+		CHECK_STR( TankSkin_abilityParticles( id ).str(), "FireWallSegmentSystem" );
+		CHECK_EQ( TankSkin_forParticles( alone, "FireWallSegmentUpgradedSystem" ), id );
+		for( const char *brown : { "EXexplo03.tga", "EXfthrowerStream.tga", "EXfthrowerStreamUpgraded.tga" } )
+		{
+			const char *inItsPlace = TankSkin_replacementSheet( id, brown );
+			const std::string grey = inItsPlace ? inItsPlace : "missing.tga";
+			CHECK( std::ifstream( ZH_CODE_DIR "/Data/Art/Textures/" + grey.substr( 0, grey.rfind( '.' ) ) + ".dds" ).good() );
+		}
+
+		const RGBColor tinted = TankSkin_tinted( id, flame ), reddest = TankSkin_tinted( id, ember );
+		CHECK( max( tinted.green, tinted.blue ) > 0.8f );		// as bright as the flame was
+		CHECK( reddest.red < WARM_RED_SHARE * max( reddest.green, reddest.blue ) );
+		CHECK_NEAR( TankSkin_tinted( id, black ).green, 0.0f, 0.0001f );		// an additive system still fades out
+		CHECK( icons.find( "MappedImage ReforgedAbilityIcon" + std::to_string( id ) + "\n" ) != std::string::npos );
+	}
+
+	CHECK_NEAR( TankSkin_tinted( 25, flame ).green, flame.green, 0.0001f );		// a look has no Tint
+	CHECK_EQ( TankSkin_forWeapon( TankSkin_alone( 25 ), "DragonTankFlameWeapon" ), 0 );
+	CHECK( TankSkin_abilityButton( 25 ).isEmpty() );
+	CHECK( TankSkin_setLocalLoadout( "33 36 37" ) == ( TankSkin_alone( 33 ) | TankSkin_alone( 36 ) ) );		// one a slot
+
+	TankSkin_setLocalLoadout( "" );
+	TankSkin_clearTable();
+}
+
 /* NickSenseless on v4.0.0: everybody who joined his online room showed in it for a split second and
 	 left.  A joiner builds its copy of the room from the game list (WOLLobbyMenu's PEER_ADD), round-trips
 	 it through the options string (markAsStagingRoomJoiner) and stays only when seat 0's name is among
@@ -40942,14 +40999,14 @@ TEST(menu_bar_goes_back_and_forward_over_the_pages_he_was_on)
 	CHECK_EQ( trail.getBefore(), UIStyle::ONLINE_TAB_NONE );
 	trail.visit( UIStyle::ONLINE_TAB_UNITS );
 	trail.visit( UIStyle::ONLINE_TAB_UNITS );		// the same page opened again, after a match
-	trail.visit( UIStyle::ONLINE_TAB_SKINS );
+	trail.visit( UIStyle::ONLINE_TAB_REPLAYS );
 	CHECK_EQ( trail.getBefore(), UIStyle::ONLINE_TAB_UNITS );
 	CHECK_EQ( trail.getAfter(), UIStyle::ONLINE_TAB_NONE );
 
 	trail.visit( UIStyle::ONLINE_TAB_UNITS );		// back
 	CHECK_EQ( trail.getBefore(), UIStyle::ONLINE_TAB_HOME );
-	CHECK_EQ( trail.getAfter(), UIStyle::ONLINE_TAB_SKINS );
-	trail.visit( UIStyle::ONLINE_TAB_SKINS );		// forward
+	CHECK_EQ( trail.getAfter(), UIStyle::ONLINE_TAB_REPLAYS );
+	trail.visit( UIStyle::ONLINE_TAB_REPLAYS );		// forward
 	trail.visit( UIStyle::ONLINE_TAB_UNITS );
 	trail.visit( UIStyle::ONLINE_TAB_LADDER );		// elsewhere: nothing lies ahead any more
 	CHECK_EQ( trail.getBefore(), UIStyle::ONLINE_TAB_UNITS );

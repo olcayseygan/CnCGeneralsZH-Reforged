@@ -7,16 +7,16 @@ stands on (docs/plans/MENU-REDESIGN.md, packages 9 to 11; the online family's de
 experiments/proofs/2026-11-24/screens/online-entry/README-online-entry.md and header.py in the
 wrapper): the panel on frame A at 32,28 to 1888,1052, content from x 60 to 1860, the title row 46 to
 94 and the header rule at 110 (both hidden here, OnlineHome.cpp's homeHead draws them), the tabs on
-the row 126 to 162 (TabHome, TabCustom, TabLadder, TabSkins, which the code sizes to their words),
-content from 182, the foot rule at 962 and the keys at 976 to 1028, 300 wide and 16 apart. The login
-has no tabs: its fields and keys stand on a card at the right. The popups are boxes centred on the
-board, clear here: the code draws their glass and frame A.
+the row 126 to 162 (TabHome, TabCustom, TabLadder, which the code sizes to their words), content from
+182, the foot rule at 962 and the keys at 976 to 1028, 300 wide and 16 apart. The login has no tabs:
+its fields and keys stand on a card at the right. The popups are boxes centred on the board, clear
+here: the code draws their glass and frame A.
 
 Package 9 authored the board, the login and the hub; package 10 the
 Custom games page (README-online.md, "Custom games") and the Host Game and Join Game boxes,
-PopupJoinGame a master of its own since; package 11 the ladder's and the skins page's keys and the
-player card (README-online-self.md in screens/online-self). The ladder's rows, the skins page's units,
-looks and filters are buttons the code makes, as many as the data asks for.
+PopupJoinGame a master of its own since; package 11 the ladder's keys and the player card
+(README-online-self.md in screens/online-self). The ladder's rows are buttons the code makes, as many
+as the data asks for.
 
 A window the design drops is kept HIDDEN while the callbacks still look it up, and goes (`drop`) once
 nothing does; the windows this script adds are boxes the code draws in (Panel*, Card*), static
@@ -76,7 +76,7 @@ PLAY_SECOND = (BESIDE_PLAY - 2 * KEY - KEY_GAP, ROW_TOP, KEY, ROW_HEIGHT)
 # a side (UIStyle::onlinePageInit); these widths only stand them roughly where they will be.
 TAB_TOP, TAB_HEIGHT, TAB_GAP = 126, 36, 8
 TABS = [("TabHome", "GUI:OnlineTabHome", 108), ("TabCustom", "GUI:OnlineTabCustom", 196),
-        ("TabLadder", "GUI:OnlineLadderButton", 124), ("TabSkins", "GUI:OnlineSkinsButton", 112)]
+        ("TabLadder", "GUI:OnlineLadderButton", 124)]
 
 # the open tab is the disabled button, its label ACTIVE as the options screen's (optionsmenu_layout.py)
 TAB_CAPTION_COLOR = ("ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255, "
@@ -198,11 +198,8 @@ CARD_TABS = [(CARD_X0, CARD[1] + 164, 200, 34), (CARD_X0 + 208, CARD[1] + 164, 1
 CARD_CLOSE = (CARD_X1 - 220, CARD_Y1 - 68, 220, 48)
 CARD_PROFILE = (CARD_X1 - 220 - CARD_KEY_GAP - 380, CARD_Y1 - 68, 380, 48)
 
-# The ladder's and the skins page's keys (README-online-self.md): Previous and Next at the foot's right, Save
-# where Next stands (the skins page shows it, the ladder hides it), Jump to my page in Your place, the
-# platform's one key under the look's name
+# The ladder's keys (README-online-self.md): Previous and Next at the foot's right, Jump to my page in Your place
 LADDER_JUMP = (1344, 396, 492, 48)         # in the foot of Your place (WOLLadderScreen.cpp, PLACE_BOTTOM)
-SKINS_ACTION = (1364, 860, 472, 52)        # 64 over the foot's keys, the 8 px grid
 
 
 def card_tab(name, label, rect):
@@ -255,7 +252,7 @@ SCREENS = {
         drop=["ButtonHolder", "PlayerInfoParent", "InfoListbox", "ListboxRecent", "CardPlayVsAI", "CardQuickMatch",
               "CardCustom", "CardRecent", "CardMOTD", "ButtonQuickMatch", "ButtonPlayVsAI", "ButtonMissions",
               "ComboBoxTeamSize", "ComboBoxGameSpeed", "ButtonRejoin", "CardChat", "PanelChat", "EntryChat",
-              "ListboxParty", "ListboxGeneral", "TabQuickMatch"],
+              "ListboxParty", "ListboxGeneral", "TabQuickMatch", "TabSkins"],
         boxes=[("CardFriends", HOME_FRIENDS, False), ("CardParty", HOME_PARTY, False),
                ("CardRight", HOME_CARDS, False), ("CardUnit", HOME_UNIT, False), ("PanelUnit", HOME_UNIT_PANEL, True)],
         framed=[],
@@ -277,7 +274,7 @@ SCREENS = {
         reparent=[("ButtonBack", "GadgetParent"), ("ButtonHost", "GadgetParent")],
         # the lists are the code's panes, the players and the chat its line (OnlineChat.cpp)
         drop=["ComboBoxGroupRooms", "ListboxChat", "TextEntryChat", "ButtonEmote", "SliderChatAdjust",
-              "TabQuickMatch", "PanelGames", "PanelPicked", "PanelPlayers", "ParentGameListLarge", "ListboxGamesLarge",
+              "TabQuickMatch", "TabSkins", "PanelGames", "PanelPicked", "PanelPlayers", "ParentGameListLarge", "ListboxGamesLarge",
               "ListboxPlayers", "ParentSortButtons", "ButtonGameListToggle", "ButtonBuddy", "ButtonMods", "ButtonRefresh",
               "ButtonJoin"],
         boxes=[("PaneKinds", ROOMS_KINDS, False), ("PaneCard", ROOMS_CARD, False), ("PaneRooms", ROOMS_OPEN, False)],
@@ -287,23 +284,20 @@ SCREENS = {
         aligned=[],
         hide=[]),
 
-    # the ladder and the skins page are drawn in code over this layout's panel (WOLLadderScreen.cpp)
+    # the ladder is drawn in code over this layout's panel (WOLLadderScreen.cpp)
     "WOLLadderScreen": dict(
         panel="WindowLadder", home=None, title="StaticTextTitle", title_text="GUI:OnlineLadderButton",
-        rule="HeaderRule", tabs=True, drop=["TabQuickMatch"],
+        rule="HeaderRule", tabs=True, drop=["TabQuickMatch", "TabSkins", "ButtonSave", "ButtonAction"],
         names=[], boxes=[], framed=[],
         adds=[button("ButtonPrev", "ButtonBack", PLAY_SECOND, "GUI:OnlineLadderPrev"),
               button("ButtonNext", "ButtonBack", PLAY_RIGHT, "GUI:OnlineLadderNext"),
-              button("ButtonSave", "ButtonBack", PLAY_RIGHT, "GUI:OnlineSkinsSave"),
-              button("ButtonJump", "ButtonBack", LADDER_JUMP, "GUI:OnlineLadderJump"),
-              button("ButtonAction", "ButtonBack", SKINS_ACTION, "GUI:OnlineSkinsWear")],
+              button("ButtonJump", "ButtonBack", LADDER_JUMP, "GUI:OnlineLadderJump")],
         # EA's Back came before the panel, which drew over it once it covered the screen
         above=[("ButtonBack", "WindowLadder")],
         place={"ButtonBack": BACK},
         aligned=[],
-        keys=["ButtonBack", "ButtonPrev", "ButtonNext", "ButtonSave"], keys_end=BESIDE_PLAY,
-        # the master opens as the ladder; the skins page swaps the keys over (WOLLadderScreen.cpp)
-        hide=["ButtonSave", "ButtonAction"]),
+        keys=["ButtonBack", "ButtonPrev", "ButtonNext"], keys_end=BESIDE_PLAY,
+        hide=[]),
 
     # the card's head, figures, boxes and last matches are drawn in code over PopupParentOld
     # (PopupPlayerInfo.cpp), so EA's nick, rank picture and rating line go with its statistics

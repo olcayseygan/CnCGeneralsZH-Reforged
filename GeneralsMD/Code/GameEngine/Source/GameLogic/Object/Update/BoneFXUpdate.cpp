@@ -44,6 +44,7 @@
 #include "GameLogic/Object.h"
 #include "GameLogic/ObjectCreationList.h"
 #include "GameClient/Drawable.h"
+#include "GameClient/TankSkin.h"
 #include "GameLogic/Module/BoneFXUpdate.h"
 #include "GameLogic/Module/BoneFXDamage.h"
 
@@ -454,7 +455,8 @@ void BoneFXUpdate::doParticleSystemAtBone(const ParticleSystemTemplate *particle
 
 	Object *building = getObject();
 
-	ParticleSystem *psys = TheParticleSystemManager->createParticleSystem(particleSystemTemplate);
+	const Int abilitySkin = particleSystemTemplate ? TankSkin_forParticles(TankSkin_ofOwner(building), particleSystemTemplate->getName()) : 0;
+	ParticleSystem *psys = TheParticleSystemManager->createWornParticleSystem(particleSystemTemplate, abilitySkin);
 	if (psys != NULL)
 	{
 		// The dead ones are dropped when the game is saved, outside the tick: logic may not ask the client

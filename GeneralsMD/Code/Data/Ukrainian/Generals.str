@@ -20473,24 +20473,12 @@ GUI:OnlineSigningIn
 "Вхід..."
 END
 
-GUI:OnlineSkinsAll
-"Усі"
-END
-
-GUI:OnlineSkinsButton
-"СКІНИ"
-END
-
 GUI:OnlineSkinsDefault
 "ТИПОВИЙ"
 END
 
 GUI:OnlineSkinsFilterLocked
 "Закриті"
-END
-
-GUI:OnlineSkinsNone
-"У вашому акаунті ще немає скінів. На кожній картці написано, як отримати її скін; відкрийте цей екран знову, коли він у вас буде."
 END
 
 GUI:OnlineSkinsOpenSite
@@ -20501,44 +20489,12 @@ GUI:OnlineSkinsOwned
 "Наявні"
 END
 
-GUI:OnlineSkinsPending
-"Не збережено змін: %d"
-END
-
-GUI:OnlineSkinsPending1
-"1 зміну ще не збережено"
-END
-
-GUI:OnlineSkinsPickedButton
-"ВИБРАНО"
-END
-
 GUI:OnlineSkinsRefused
 "zerohour.gg відхилив цей вибір, тож ваші скіни лишилися як були. Відкрийте цей екран знову, щоб побачити, що є у вашому акаунті."
 END
 
 GUI:OnlineSkinsSave
 "ЗБЕРЕГТИ"
-END
-
-GUI:OnlineSkinsSaved
-"Збережено. Ваша наступна гра, своя чи швидка, покаже ці скіни."
-END
-
-GUI:OnlineSkinsSideChina
-"Китай"
-END
-
-GUI:OnlineSkinsSideGla
-"ГЛА"
-END
-
-GUI:OnlineSkinsSideUsa
-"США"
-END
-
-GUI:OnlineSkinsSignedOut
-"Ви не ввійшли. Увійдіть онлайн, щоб вибрати скіни."
 END
 
 GUI:OnlineSkinsThrottled
@@ -20549,16 +20505,8 @@ GUI:OnlineSkinsUnavailable
 "zerohour.gg не відповів. Ваші скіни лишилися як були; спробуйте знову за мить."
 END
 
-GUI:OnlineSkinsWaiting
-"Запит до zerohour.gg..."
-END
-
 GUI:OnlineSkinsWear
 "ВДЯГНУТИ"
-END
-
-GUI:OnlineSkinsWornButton
-"ВДЯГНЕНО"
 END
 
 GUI:OnlineSpeedLabel
@@ -26583,6 +26531,10 @@ END
 
 SKIN:EngineGold
 "Золото"
+END
+
+SKIN:EffectFrost
+"Мороз"
 END
 
 SKIN:EarnedAccount

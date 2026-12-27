@@ -19479,32 +19479,12 @@ GUI:OnlineLadderButton
 "LİG"
 END
 
-GUI:OnlineSkinsButton
-"SKİNLER"
-END
-
 GUI:OnlineSkinsDefault
 "VARSAYILAN"
 END
 
 GUI:OnlineSkinsSave
 "KAYDET"
-END
-
-GUI:OnlineSkinsWaiting
-"zerohour.gg'ye soruluyor..."
-END
-
-GUI:OnlineSkinsNone
-"Hesabında henüz skin yok."
-END
-
-GUI:OnlineSkinsSaved
-"Kaydedildi. Sonraki çevrim içi oyununda görünürler."
-END
-
-GUI:OnlineSkinsSignedOut
-"Skin seçmek için çevrim içi giriş yap."
 END
 
 GUI:OnlineSkinsThrottled
@@ -20868,44 +20848,12 @@ GUI:OnlineSkinsOpenSite
 "ZEROHOUR.GG'Yİ AÇ"
 END
 
-GUI:OnlineSkinsPending
-"%d değişiklik henüz kaydedilmedi"
-END
-
-GUI:OnlineSkinsPending1
-"1 değişiklik henüz kaydedilmedi"
-END
-
-GUI:OnlineSkinsSideUsa
-"ABD"
-END
-
-GUI:OnlineSkinsSideChina
-"Çin"
-END
-
-GUI:OnlineSkinsSideGla
-"GLA"
-END
-
-GUI:OnlineSkinsAll
-"Tümü"
-END
-
 GUI:OnlineSkinsFilterLocked
 "Kilitli"
 END
 
 GUI:OnlineSkinsWear
 "GİY"
-END
-
-GUI:OnlineSkinsWornButton
-"GİYİLİ"
-END
-
-GUI:OnlineSkinsPickedButton
-"SEÇİLDİ"
 END
 
 // yükleme ekranının sıradaki ipucu
@@ -25756,6 +25704,10 @@ END
 
 SKIN:EngineGold
 "Altın"
+END
+
+SKIN:EffectFrost
+"Ayaz"
 END
 
 SKIN:EarnedAccount

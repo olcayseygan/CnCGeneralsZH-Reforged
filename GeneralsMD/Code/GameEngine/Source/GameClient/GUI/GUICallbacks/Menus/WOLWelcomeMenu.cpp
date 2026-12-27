@@ -1541,7 +1541,7 @@ static void updateKeys( void )
 		s_paneUnit->winHide( !OnlineIsEnabled() || s_unit.isEmpty() || unitPanelOpen() || onlineChatOpen() );
 
 	struct { const char *name; Bool live; } const tabs[] = { { "TabCustom", s_controlsLive && !s_cutOff }, { "TabLadder", !s_cutOff },
-		{ "TabSkins", !s_cutOff }, { "ButtonMyInfo", !s_cutOff }, { "ButtonSignOut", !s_cutOff } };
+		{ "ButtonMyInfo", !s_cutOff }, { "ButtonSignOut", !s_cutOff } };
 	for (size_t i = 0; i < ARRAY_SIZE( tabs ); ++i)
 		if (GameWindow *tab = hubWindow( tabs[ i ].name ))
 			tab->winEnable( tabs[ i ].live );
@@ -1703,10 +1703,8 @@ void WOLWelcomeMenuInit( WindowLayout *layout, void *userData )
 	if (serviceOnline)
 	{
 		// lobbies and custom games only, and the service's connections need no firewall detection
-		static const char *const theirs[] = { "TabLadder", "TabSkins" };
-		for (size_t i = 0; i < sizeof(theirs) / sizeof(theirs[0]); ++i)
-			if (GameWindow *win = hubWindow( theirs[i] ))
-				win->winHide(TRUE);
+		if (GameWindow *ladder = hubWindow( "TabLadder" ))
+			ladder->winHide(TRUE);
 	}
 	// -online: every packet goes through our relay, so EA's firewall probe (against its dead mangler
 	// servers) has nothing to find, signed in or not.  My card's numbers and the right column's arrive

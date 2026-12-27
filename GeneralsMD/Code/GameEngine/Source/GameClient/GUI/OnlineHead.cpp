@@ -148,7 +148,6 @@ static const struct { UIStyle::OnlineTab page, tab; const char *label, *tabLabel
 	{ UIStyle::ONLINE_TAB_HOME,			UIStyle::ONLINE_TAB_HOME,			"GUI:OnlineTabHome",			"GUI:OnlineTabHome" },
 	{ UIStyle::ONLINE_TAB_PASS,			UIStyle::ONLINE_TAB_HOME,			"GUI:OnlineTabPass",			NULL },
 	{ UIStyle::ONLINE_TAB_UNITS,		UIStyle::ONLINE_TAB_UNITS,		"GUI:UnitsTab",						"GUI:UnitsTab" },
-	{ UIStyle::ONLINE_TAB_SKINS,		UIStyle::ONLINE_TAB_UNITS,		"GUI:OnlineSkinsButton",	NULL },
 	{ UIStyle::ONLINE_TAB_CUSTOM,		UIStyle::ONLINE_TAB_CUSTOM,		"GUI:OnlineTabCustom",		"GUI:GamesTab" },
 	{ UIStyle::ONLINE_TAB_MISSIONS,	UIStyle::ONLINE_TAB_CUSTOM,		"GUI:OnlineHubMissions",	NULL },
 	{ UIStyle::ONLINE_TAB_LADDER,		UIStyle::ONLINE_TAB_LADDER,		"GUI:OnlineLadderButton",	"GUI:OnlineLadderButton" },

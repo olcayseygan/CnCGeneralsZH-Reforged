@@ -42,6 +42,7 @@
 #include "Common/JobSystem.h"
 #include "Common/ModuleFactory.h"
 #include "Common/Player.h"
+#include "Common/PlayerTemplate.h"
 #include "Common/PlayerList.h"
 #include "Common/Prefetch.h"
 #include "Common/Radar.h"
@@ -3488,7 +3489,8 @@ void Object::scoreTheKill( const Object *victim )
 	/* An Art of Defense wave unit is the other: the waves belong to the civilian player too, and a kill used to stop
 		 here, so nothing on the rim ever ranked (a player's request, 2026-11-29).  Its killers take the experience as
 		 in any game; the score screen, the general's points and the bounty stay out, since the director pays the kill
-		 itself and the mode's verdict is the waves held. */
+		 itself and the mode's verdict is the waves held.  A mod's army does take the points: a mod may lock its units
+		 and buildings behind the ranks, and without them they never open (a player's report, 2026-12-27). */
 	const Bool wave = TheAodDirector->isWaveUnit( victim );
 	if (victimController->isPlayableSide() == FALSE && !zombie && !wave)
 	{
@@ -3542,6 +3544,10 @@ void Object::scoreTheKill( const Object *victim )
 		controller->addSkillPointsForKill(this, victim);
 		if (!zombie)
 			controller->doBountyForKill(this, victim);
+	}
+	else if (controller && controller->getPlayerTemplate() && controller->getPlayerTemplate()->getModIndex() >= 0)
+	{
+		controller->addSkillPointsForKill(this, victim);
 	}
 
 	if (zombie)

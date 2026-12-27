@@ -59,6 +59,7 @@
 #include "Common/Science.h"
 #include "GameLogic/RankInfo.h"
 #include "GameClient/ChallengeGenerals.h"
+#include "GameClient/ScoreScreenVerdict.h"
 #include "GameClient/UIStyle.h"
 #include "GameNetwork/Online/OnlineControl.h"
 #include "GameNetwork/Online/OnlineQueues.h"
@@ -34959,6 +34960,26 @@ TEST(ability_skins_colour_the_flames_they_dress_and_nothing_else)
 	TankSkin_clearTable();
 }
 
+/* The end screen's opening: the picture first, then the word, both whole well before it leaves, and a press
+	 jumps to the way out without starting it again. */
+TEST(the_verdict_stands_whole_before_the_end_screens_opening_leaves)
+{
+	const VerdictMoment opens = ScoreScreenVerdict_at( 0.0f );
+	CHECK_NEAR( opens.picture, 0.0f, 0.0001f );
+	CHECK_NEAR( opens.word, 0.0f, 0.0001f );
+	CHECK_NEAR( opens.shown, 1.0f, 0.0001f );
+
+	const VerdictMoment stands = ScoreScreenVerdict_at( 1.2f );
+	CHECK_NEAR( stands.picture * stands.frame * stands.word * stands.shown, 1.0f, 0.0001f );
+	CHECK_NEAR( stands.flash, 0.0f, 0.0001f );
+
+	const Real skipped = ScoreScreenVerdict_skipped( 0.4f );
+	CHECK_NEAR( ScoreScreenVerdict_at( skipped ).shown, 1.0f, 0.0001f );
+	CHECK( ScoreScreenVerdict_at( skipped + 0.1f ).shown < 1.0f );
+	CHECK_NEAR( ScoreScreenVerdict_skipped( skipped + 0.1f ), skipped + 0.1f, 0.0001f );
+	CHECK_NEAR( ScoreScreenVerdict_at( 60.0f ).shown, 0.0f, 0.0001f );
+}
+
 /* Black Napalm under an ability skin: a particle of the flame is lit in the skin's Core and leaves it for the
 	 Tint while it is still bright, so the blue lies inside.  The plain flame is in the Tint from the start. */
 TEST(an_upgraded_flame_burns_the_skins_core_inside_its_tint)
@@ -34973,15 +34994,15 @@ TEST(an_upgraded_flame_burns_the_skins_core_inside_its_tint)
 	{
 		TestParticleSystemManager manager;
 		TheParticleSystemManager = &manager;
+		const char *const COLORS = "  Type = PARTICLE\r\n  Shader = ADDITIVE\r\n  Color1 = R:0 G:0 B:0 0\r\n  Color2 = R:102 G:102 B:255 5\r\n"
+			"  Color3 = R:0 G:0 B:0 25\r\nEnd\r\n";
+		writeFile( TEST_INI, ( std::string( "ParticleSystem FireWallSegmentSystem\r\n" ) + COLORS
+			+ "ParticleSystem FireWallSegmentUpgradedSystem\r\n" + COLORS ).c_str() );
+		CHECK( loadIni( TEST_INI ) );
+		remove( TEST_INI );
 		for( const char *name : { "FireWallSegmentSystem", "FireWallSegmentUpgradedSystem" } )
 		{
-			ParticleSystemTemplate *flame = manager.newTemplate( AsciiString( name ) );
-			const RGBColor blue = { 0.4f, 0.4f, 1.0f };
-			flame->m_shaderType = ParticleSystemInfo::ADDITIVE;
-			flame->m_colorKey[ 1 ].color = blue;
-			flame->m_colorKey[ 1 ].frame.setRaw( 5 );
-			flame->m_colorKey[ 2 ].frame.setRaw( FADES_OUT_AT );
-			ParticleSystem *worn = manager.createWornParticleSystem( flame, TOXIN );
+			ParticleSystem *worn = manager.createWornParticleSystem( manager.findTemplate( name ), TOXIN );
 			const RGBColorKeyframe *keys = worn->m_colorKey;
 			const Bool isUpgraded = TankSkin_core( TOXIN, name ) != NULL;
 			CHECK_EQ( isUpgraded, keys[ 1 ].color.blue > keys[ 1 ].color.green );

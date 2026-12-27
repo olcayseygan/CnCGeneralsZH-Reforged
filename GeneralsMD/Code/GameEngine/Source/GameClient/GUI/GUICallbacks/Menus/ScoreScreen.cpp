@@ -123,6 +123,7 @@
 #include "GameClient/OnlinePlay.h"
 #include "GameClient/EndScreenLayout.h"
 #include "GameClient/ScoreScreenLayout.h"
+#include "GameClient/ScoreScreenVerdict.h"
 
 #ifdef _INTERNAL
 // for occasional debugging...
@@ -177,7 +178,7 @@ extern void ScoreScreenGraphsInit( GameWindow *backdrop );
 extern void ScoreScreenGraphsAddPlayer( Player *player, const UnicodeString &name, Color color );
 extern void ScoreScreenGraphsAddSide( const UnicodeString &name, Color color, Int score, Int unitsBuilt, Int unitsLost, Int unitsDestroyed,
 	Int buildingsBuilt, Int buildingsLost, Int buildingsDestroyed, Int earned, Int spent );
-extern void ScoreScreenGraphsShow( Int keys, Bool chat, Bool card );
+extern void ScoreScreenGraphsShow( GameWindow *screen, Int keys, Bool chat, Bool card );
 extern Int ScoreScreenGraphsFootShows( void );
 extern void ScoreScreenGraphsFootArea( Real &x0, Real &y0, Real &x1, Real &y1 );
 extern void ScoreScreenGraphsShowXpStrip( void );
@@ -1093,7 +1094,7 @@ void ScoreScreenInit( WindowLayout *layout, void *userData )
 		s_chatWindows = listboxChatWindowScoreScreen && !listboxChatWindowScoreScreen->winIsHidden();
 		s_chatLine = s_chatWindows && textEntryChat && !textEntryChat->winIsHidden();
 		const Int keys = placeButtonRow();
-		ScoreScreenGraphsShow( keys, s_chatWindows, s_card != SCORE_CARD_NONE );
+		ScoreScreenGraphsShow( parent, keys, s_chatWindows, s_card != SCORE_CARD_NONE );
 		placeFoot();
 		showFoot();
 		updateRatingCard();
@@ -1127,6 +1128,7 @@ void FixupScoreScreenMovieWindow( void )
 void ScoreScreenShutdown( WindowLayout *layout, void *userData )
 {
 	DontShowMainMenu = FALSE; //KRIS
+	ScoreScreenVerdict_close();
 	ScoreScreenGraphsShutdown();
 	freeRatingCard();
 	const ScoreLeave leave = TheGameEngine != NULL && !TheGameEngine->getQuitting() ? s_leave : SCORE_LEAVE_STAY;
@@ -1169,6 +1171,7 @@ void ScoreScreenUpdate( WindowLayout * layout, void *userData)
 		finishSinglePlayerInit();
 		s_needToFinishSinglePlayerInit = FALSE;
 	}
+	ScoreScreenVerdict_update();
 
 	homeTick();
 	showOnlineVerdict();
@@ -1236,7 +1239,7 @@ WindowMsgHandledType ScoreScreenInput( GameWindow *window, UnsignedInt msg,
 					// back/exit button
 					//
 					// not while the send holds the button
-					if( BitTest( state, KEY_STATE_UP ) && ( buttonOk == NULL || buttonOk->winGetEnabled() ) )
+					if( BitTest( state, KEY_STATE_UP ) && !ScoreScreenVerdict_skip() && ( buttonOk == NULL || buttonOk->winGetEnabled() ) )
 					{
 
 						TheWindowManager->winSendSystemMsg( window, GBM_SELECTED,
@@ -1732,7 +1735,7 @@ void finishSinglePlayerInit( void )
 	// its own page
 	if (!TheCampaignManager->getCurrentCampaign() || !TheCampaignManager->getCurrentCampaign()->isChallengeCampaign())
 	{
-		ScoreScreenGraphsShow( placeButtonRow(), FALSE, FALSE );
+		ScoreScreenGraphsShow( parent, placeButtonRow(), FALSE, FALSE );
 		placeFoot();
 	}
 }

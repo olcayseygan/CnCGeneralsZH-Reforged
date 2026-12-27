@@ -564,10 +564,10 @@ struct ModScriptNames
 		renamed.concat(player(AsciiString(name.str() + 4)));
 		return renamed;
 	}
-	/// a text or a movie of the mod's own map: GameTextManager and VideoPlayer take the mod's, else ours
-	AsciiString ownMapName(const AsciiString& name) const
+	/// a text or a movie of the mod's own: GameTextManager and VideoPlayer take the mod's, else ours
+	AsciiString ownName(const AsciiString& name) const
 	{
-		if (!ownMap || name.isEmpty())
+		if (name.isEmpty())
 			return name;
 		AsciiString renamed = prefix;
 		renamed.concat(name);
@@ -580,8 +580,11 @@ struct ModScriptNames
 		{
 			case Parameter::SIDE: parm->friend_setString(player(parm->getString())); return;
 			case Parameter::TEAM: parm->friend_setString(team(parm->getString())); return;
-			case Parameter::LOCALIZED_TEXT:
-			case Parameter::MOVIE: parm->friend_setString(ownMapName(parm->getString())); return;
+			case Parameter::LOCALIZED_TEXT: parm->friend_setString(ownName(parm->getString())); return;
+			case Parameter::MOVIE:
+				if (ownMap)
+					parm->friend_setString(ownName(parm->getString()));
+				return;
 			case Parameter::SOUND:
 			case Parameter::DIALOG:
 			case Parameter::MUSIC:
@@ -647,12 +650,12 @@ struct ModScriptNames
 	/// EA typed these two names as any text
 	void freeText(ScriptAction *action) const
 	{
-		if (!ownMap || action->getNumParameters() == 0)
+		if (action->getNumParameters() == 0)
 			return;
 		Parameter *name = action->getParameter(0);
 		if (action->getActionType() == ScriptAction::SHOW_MILITARY_CAPTION)
-			name->friend_setString(ownMapName(name->getString()));
-		else if (action->getActionType() == ScriptAction::SOUND_PLAY_NAMED)
+			name->friend_setString(ownName(name->getString()));
+		else if (ownMap && action->getActionType() == ScriptAction::SOUND_PLAY_NAMED)
 			name->friend_setString(TheModNamespace.modName(mod, MODNAME_AUDIOEVENT, name->getString()));
 	}
 	void scripts(ScriptList *list) const

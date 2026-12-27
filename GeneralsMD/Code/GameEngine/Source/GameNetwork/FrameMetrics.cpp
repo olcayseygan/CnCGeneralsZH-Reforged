@@ -45,6 +45,14 @@ Real FrameMetrics_logicFpsSample( UnsignedInt frame, UnsignedInt windowStartFram
 	return (Real)(frame - windowStartFrame) * (Real)1000.0 / (Real)windowMS;
 }
 
+/** The average as the room is told it, rounded.  Cutting it down latched a slowed room: held at 6 a
+	* machine measures 5.9, reported 5, and probeRoomFrameRate's one step up from 5 is 6 again.
+	*/
+Int FrameMetrics_reportedFps( Real averageFps )
+{
+	return REAL_TO_INT( averageFps + 0.5f );
+}
+
 FrameMetrics::FrameMetrics() 
 {
 	//Added By Sadullah Nader
@@ -153,7 +161,7 @@ void FrameMetrics::addCushion(Int cushion) {
 }
 
 Int FrameMetrics::getAverageFPS() {
-	return (Int)m_averageFps;
+	return FrameMetrics_reportedFps( m_averageFps );
 }
 
 void FrameMetrics::addNetworkStall(time_t ms) {

@@ -193,6 +193,7 @@ void ConnectionManager::init()
 	m_rejoinAccepted = FALSE;
 	m_rejoinAcceptFrame = 0;
 	m_rejoinRoomTaken = FALSE;
+	m_rejoinRoomPlayedOn = FALSE;
 	m_rejoinRoomFrame = 0;
 	m_rejoinRoomSeats = 0;
 	m_rejoinRoomRouter = 0;
@@ -504,7 +505,12 @@ void ConnectionManager::processRejoinAccept(NetCommandMsg *msg) {
 
 /// sent by the router as it runs SEATREJOIN: whoever it is then, and whoever plays from the next frame
 void ConnectionManager::processRejoinRoom(NetCommandMsg *msg) {
-	if (!m_rejoining || m_rejoinRoomTaken) {
+	if (!m_rejoining) {
+		return;
+	}
+	if (m_rejoinRoomTaken) {
+		// the room dropped this seat again, played on and took it back on a later frame than the one it plays up to
+		m_rejoinRoomPlayedOn = m_rejoinRoomPlayedOn || (msg->getExecutionFrame() != m_rejoinRoomFrame);
 		return;
 	}
 	m_rejoinRoomTaken = TRUE;

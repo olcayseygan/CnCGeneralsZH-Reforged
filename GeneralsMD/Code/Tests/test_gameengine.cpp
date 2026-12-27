@@ -9954,6 +9954,18 @@ TEST(room_frame_rate_settles_into_the_allowed_range)
 	CHECK_EQ( settleRoomFrameRate( 45, 60 ), 45 );
 }
 
+extern Int FrameMetrics_reportedFps( Real averageFps );
+
+TEST(a_room_slowed_down_climbs_back_though_a_measured_rate_falls_a_little_short)
+{
+	const Real MEASURED_SHORTFALL = 0.05f;
+	for( Int rate = ROOM_FRAME_RATE_FLOOR + 1; rate < 30; ++rate )
+	{
+		Int reported = FrameMetrics_reportedFps( rate - MEASURED_SHORTFALL );
+		CHECK( probeRoomFrameRate( settleRoomFrameRate( reported, 30 ), 30 ) > rate );
+	}
+}
+
 TEST(room_frame_rate_probe_always_moves_by_at_least_one_frame)
 {
 	/* The step is what breaks the latch, so a step of zero is the bug.  Integer division eats it

@@ -831,9 +831,11 @@ Bool DisconnectManager::hasPlayerTimedOut(Int slot, ConnectionManager *conMgr) {
 /* A seat silent for NetworkSilentPlayerDropTime, 30 s, leaves the lockstep and the match goes on without it;
 	 its side stays (updateDisconnectStatus).  Source e27207f4 held a silent online seat 4 minutes on this screen
 	 instead, and the owner turned that down on 2026-11-20: the room should not stand still for somebody who may
-	 not come back.  What is held now is a seat that has come back and is catching up (seatRejoining), up to
-	 ONLINE_RECONNECT_HOLD_MS from its readmission, in every kind of network game.  A unanimous vote still drops
-	 it at once. */
+	 not come back.  What is held now is a seat that has come back and is catching up (seatRejoining), in every
+	 kind of network game: ONLINE_RECONNECT_HOLD_MS from its readmission, and past that as long as it is heard
+	 from.  It asks for the room every 2 s while it plays (Network::feedRejoinFrame), and a match of over an hour
+	 takes longer than 4 minutes to play: dropped then, the seat was taken back at once on a later frame and
+	 joined on the first one, which split the match.  A unanimous vote still drops it at once. */
 time_t DisconnectManager::reconnectHoldLeft(Int slot, ConnectionManager *conMgr) {
 	if (slot == -1) {
 		return 0;
@@ -842,7 +844,9 @@ time_t DisconnectManager::reconnectHoldLeft(Int slot, ConnectionManager *conMgr)
 	if ((realSlot < 0) || (realSlot >= MAX_SLOTS) || (m_rejoinSince[realSlot] == 0)) {
 		return 0;
 	}
-	time_t hold = ONLINE_RECONNECT_HOLD_MS - (Clock_Milliseconds() - m_rejoinSince[realSlot]);
+	const time_t sinceReadmission = ONLINE_RECONNECT_HOLD_MS - (Clock_Milliseconds() - m_rejoinSince[realSlot]);
+	const time_t whileHeard = (time_t)TheGlobalData->m_networkSilentPlayerDropTime - (time_t)conMgr->getTimeSinceLastPacketFrom(realSlot);
+	const time_t hold = max(sinceReadmission, whileHeard);
 	return (hold > 0) ? hold : 0;
 }
 

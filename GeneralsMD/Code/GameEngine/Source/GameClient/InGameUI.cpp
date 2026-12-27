@@ -13985,6 +13985,15 @@ static UnicodeString aiSeatLabel( Player *seat )
 }
 
 //-------------------------------------------------------------------------------------------------
+/// the Esc menu, the options or a box stands over the match: what is drawn after the windows
+/// (drawHudOverlay) would cover it
+static Bool isMenuOverMatch( void )
+{
+	WindowLayout *options = TheShell != NULL ? TheShell->getOptionsLayout( FALSE ) : NULL;
+	return TheInGameUI->isQuitMenuVisible() || TheWindowManager->winGetModalWindow() != NULL
+		|| ( options != NULL && !options->isHidden() );
+}
+
 void InGameUI::drawHudOverlay( void )
 {
 	// the online notice stands under whatever of this the frame shows; laid out here, at the sync point,
@@ -14015,7 +14024,8 @@ void InGameUI::drawHudOverlay( void )
 
 	// the match clock at the top middle, under the readout strip while that is up; a watcher's is on his
 	// console, and the top of his screen stays clear
-	if( MatchClock_wanted() && !localPlayerWatching() )
+	const Bool isMenuUp = isMenuOverMatch();
+	if( !isMenuUp && MatchClock_wanted() && !localPlayerWatching() )
 	{
 		MatchClockState clock;
 		MatchClock_gather( TheGameLogic->getFrame(), clock );
@@ -14023,12 +14033,15 @@ void InGameUI::drawHudOverlay( void )
 	}
 
 	// Art of Defense: the waves at the top middle, the online notice under them
-	if( !localPlayerWatching() )
+	if( !isMenuUp && !localPlayerWatching() )
 		m_noticeTop = max( m_noticeTop, drawAodPanel( hudStripBottom(), m_superweaponNormalFont ) );
-	// King of the Hill: the hill's holder, the teams' points and the time, an observer's too
-	m_noticeTop = max( m_noticeTop, drawKothPanel( hudStripBottom(), m_superweaponNormalFont ) );
-	// Deathmatch: the teams' kills, in the same place
-	m_noticeTop = max( m_noticeTop, drawDeathmatchPanel( hudStripBottom(), m_superweaponNormalFont ) );
+	if( !isMenuUp )
+	{
+		// King of the Hill: the hill's holder, the teams' points and the time, an observer's too
+		m_noticeTop = max( m_noticeTop, drawKothPanel( hudStripBottom(), m_superweaponNormalFont ) );
+		// Deathmatch: the teams' kills, in the same place
+		m_noticeTop = max( m_noticeTop, drawDeathmatchPanel( hudStripBottom(), m_superweaponNormalFont ) );
+	}
 
 	// on top of the battlefield like this strip, but never behind the ShowNetBox switch
 	drawKickVoteBanner();
@@ -16421,8 +16434,7 @@ void InGameUI::drawObserverConsole( void )
 	// nor while a menu is over the match: drawn after the windows (drawHudOverlay), it covered the Esc menu, the
 	// options' DEFAULTS and CANCEL, and any box.  Forgotten above, so its keys and rows take no click and its
 	// hotkeys wait until the menu goes (TODO Overlays and Seat Pips 5)
-	WindowLayout *optionsOver = TheShell != NULL ? TheShell->getOptionsLayout( FALSE ) : NULL;
-	if( isQuitMenuVisible() || TheWindowManager->winGetModalWindow() != NULL || ( optionsOver != NULL && !optionsOver->isHidden() ) )
+	if( isMenuOverMatch() )
 		return;
 	theConsoleShown = TRUE;
 	ObsMap m = obsMap();

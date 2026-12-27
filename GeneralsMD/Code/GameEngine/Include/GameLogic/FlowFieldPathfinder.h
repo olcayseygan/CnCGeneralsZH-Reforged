@@ -116,7 +116,7 @@ public:
 	void setTestCellCost(uint8_t locoClass, int32_t x, int32_t y, uint8_t cost, uint8_t clearance);
 	void setTestRoad(int32_t x, int32_t y, Bool road);
 	void addTestBridge(const FlowBridgeDesc &bridge);
-	uint32_t countStrandedCellsForTest(int32_t anchorX, int32_t anchorY, FlowLocoClass locoClass) const;	///< reached cells with no way down but the goal
+	uint32_t countStrandedCellsForTest(int32_t anchorX, int32_t anchorY, FlowLocoClass locoClass) const;	///< reached ground and deck cells with no way down but the goal
 	void finalizeTestMap();
 
 	void onDirtyRegion(
@@ -555,6 +555,7 @@ private:
 		Bool allClusters,
 		BuildScratch &scratch
 	) const;
+	void liftBridgeHollows(CachedField &field, BuildScratch &scratch) const;	///< no portal or deck cell under all it steps to
 };
 
 #endif

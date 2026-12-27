@@ -5782,10 +5782,9 @@ void ControlBar::setCommandBarBorder( GameWindow *button, CommandButtonMappedBor
 //-------------------------------------------------------------------------------------------------
 const Image *ControlBar_abilityImage( const CommandButton *button, Int abilitySkin )
 {
-	AsciiString name;
-	name.format( "ReforgedAbilityIcon%d", abilitySkin );
-	const Image *worn = abilitySkin != 0 ? TheMappedImageCollection->findImageByName( name ) : NULL;
-	return worn ? worn : button->getButtonImage();
+	const Image *picture = button->getButtonImage();
+	const RGBColor WHITE = { 1.0f, 1.0f, 1.0f };
+	return abilitySkin != 0 ? TheDisplay->getImageForFireTint( picture, TankSkin_tinted( abilitySkin, WHITE ) ) : picture;
 }
 
 //-------------------------------------------------------------------------------------------------

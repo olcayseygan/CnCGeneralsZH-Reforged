@@ -136,6 +136,7 @@ static void drawFramerateBar(void);
 #include "WW3D2/render2dsentence.h"
 #include "WW3D2/sortingrenderer.h"
 #include "WW3D2/textureloader.h"
+#include "WW3D2/colorspace.h"
 #if defined(_WIN32)
 #include "WW3D2/dx8webbrowser.h"
 #endif
@@ -500,6 +501,7 @@ W3DDisplay::~W3DDisplay()
 	freeModelPreviews();
 	closeShowcase();
 	closeUnitStage();
+	freeTintedImages();
 	W3DParticleSystemManager::releaseCloudResources();
 	W3DParticleSystemManager::releaseGpuResources();
 	// R1: how each captured model was treated per tick, for the snap rules' tuning.
@@ -4506,6 +4508,88 @@ void W3DDisplay::drawImageSector( const Image *image, Int startX, Int startY, In
 	finish2D();
 
 }  // end drawImageSector
+
+/// the part of a sheet inside `uv` on a texture of its own, its hues turned; NULL while the device has no surface to give
+static TextureClass *Make_Hue_Turned_Copy( TextureClass *sheet, const Region2D &uv, Real degrees )
+{
+	SurfaceClass *page = sheet->Get_Surface_Level();
+	if( page == NULL )
+		return NULL;
+	SurfaceClass::SurfaceDescription size;
+	page->Get_Description( size );
+	const UnsignedInt left = REAL_TO_INT( uv.lo.x * size.Width + 0.5f ), top = REAL_TO_INT( uv.lo.y * size.Height + 0.5f );
+	const UnsignedInt width = REAL_TO_INT( uv.width() * size.Width + 0.5f ), height = REAL_TO_INT( uv.height() * size.Height + 0.5f );
+
+	SurfaceClass *cut = NEW_REF( SurfaceClass, ( width, height, WW3D_FORMAT_A8R8G8B8 ) );
+	TextureClass *turned = NULL;
+	if( cut->Peek_D3D_Surface() != NULL )
+	{
+		cut->Copy( 0, 0, left, top, width, height, page );
+		cut->Hue_Shift( Vector3( degrees, 0.0f, 0.0f ) );
+		turned = NEW_REF( TextureClass, ( cut, MIP_LEVELS_1 ) );
+		turned->Get_Filter().Set_U_Addr_Mode( TextureFilterClass::TEXTURE_ADDRESS_CLAMP );
+		turned->Get_Filter().Set_V_Addr_Mode( TextureFilterClass::TEXTURE_ADDRESS_CLAMP );
+	}
+	REF_PTR_RELEASE( cut );
+	REF_PTR_RELEASE( page );
+	return turned;
+}
+
+// W3DDisplay::getImageForFireTint ============================================
+/** Turned once and kept.  Out of the sheet as it was loaded, so an upscaled, translated or modded picture
+	* is turned as well as EA's. */
+//=============================================================================
+const Image *W3DDisplay::getImageForFireTint( const Image *image, const RGBColor &tint )
+{
+	const Real FIRE_HUE = 30.0f;		// degrees: the orange EA paints its fire in
+	if( image == NULL || BitTest( image->getStatus(), IMAGE_STATUS_RAW_TEXTURE ) || TheGlobalData->m_noRenderDevice )
+		return image;
+
+	for( size_t i = 0; i < m_tintedImages.size(); ++i )
+	{
+		const TintedImage &made = m_tintedImages[i];
+		if( made.name == image->getName() && made.sheet == image->getFilename()
+				&& made.tint.red == tint.red && made.tint.green == tint.green && made.tint.blue == tint.blue )
+			return made.image;
+	}
+
+	TextureClass *sheet = m_assetManager->Get_Texture( image->getFilename().str(), MIP_LEVELS_1 );
+	if( sheet == NULL )
+		return image;
+	if( !sheet->Is_Initialized() )
+		TextureLoader::Request_Foreground_Loading( sheet );
+	Vector3 hsv;
+	RGB_To_HSV( hsv, Vector3( tint.red, tint.green, tint.blue ) );
+	TextureClass *turned = Make_Hue_Turned_Copy( sheet, *image->getUV(), hsv.X - FIRE_HUE );
+	REF_PTR_RELEASE( sheet );
+	if( turned == NULL )
+		return image;		// a lost device: the next call tries again
+
+	Region2D whole;
+	whole.lo.x = whole.lo.y = 0.0f;
+	whole.hi.x = whole.hi.y = 1.0f;
+	ICoord2D size = *image->getImageSize();
+	const TintedImage made = { image->getName(), image->getFilename(), tint, newInstance(Image) };
+	made.image->setName( made.name );
+	made.image->setUV( &whole );
+	made.image->setTextureWidth( size.x );
+	made.image->setTextureHeight( size.y );
+	made.image->setImageSize( &size );
+	made.image->setRawTextureData( turned );
+	made.image->setStatus( image->getStatus() | IMAGE_STATUS_RAW_TEXTURE );
+	m_tintedImages.push_back( made );
+	return made.image;
+}
+
+void W3DDisplay::freeTintedImages( void )
+{
+	for( size_t i = 0; i < m_tintedImages.size(); ++i )
+	{
+		( (TextureClass *)m_tintedImages[i].image->getRawTextureData() )->Release_Ref();
+		m_tintedImages[i].image->deleteInstance();
+	}
+	m_tintedImages.clear();
+}
 
 // W3DDisplay::drawImageRibbon ================================================
 /** Two triangles between each rung and the next, so the picture's rows stay where the caller put them

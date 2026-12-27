@@ -152,6 +152,11 @@ public:
 	virtual void drawImage( const Image *image, Int startX, Int startY, 
 													Int endX, Int endY, Color color = 0xFFFFFFFF, DrawImageMode mode=DRAW_IMAGE_ALPHA) = 0;
 
+	/** the image with the hue of every colour in it turned as far as takes a fire's orange to the tint's hue,
+		* its light and shade kept: an ability's picture under a skin that burns in another colour.  The image
+		* itself from a display that has no texture to turn. */
+	virtual const Image *getImageForFireTint( const Image *image, const RGBColor &tint ) { return image; }
+
 	/** draw the part of an image fit within the screen coordinates that a wedge from the box's centre
 		* covers: from `fromDegrees` clockwise from 12 o'clock through `sweepDegrees` (negative runs
 		* anticlockwise), a ring's piece cut by angle.  It ignores the clip region, so do not call it under

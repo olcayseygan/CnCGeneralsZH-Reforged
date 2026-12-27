@@ -1783,6 +1783,40 @@ void ParticleSystem::buildClientPart( Bool createSlaves )
 		destroy();
 }
 
+static Real brightnessOf( const RGBColor &color )
+{
+	return max( color.red, max( color.green, color.blue ) );
+}
+
+// ------------------------------------------------------------------------------------------------
+/** Burn at the brightest key in `core`, and come to the flame's own colour on the way to the next.  A
+	* particle is born in the middle of its flame and grows outward, so the core lies inside. */
+// ------------------------------------------------------------------------------------------------
+static void burnInside( RGBColorKeyframe *keys, const RGBColor &core )
+{
+	const Real OUT_OF_CORE = 0.35f;		// how far on the way
+	const Real STILL_BRIGHT = 0.85f;	// of the brightest key, there
+	Int brightest = 0;
+	for( Int key = 1; key < MAX_KEYFRAMES; ++key )
+		if( brightnessOf( keys[ key ].color ) > brightnessOf( keys[ brightest ].color ) )
+			brightest = key;
+	if( brightest + 2 >= MAX_KEYFRAMES )
+		return;		// no key left to put between
+
+	for( Int key = MAX_KEYFRAMES - 1; key > brightest + 1; --key )
+		keys[ key ] = keys[ key - 1 ];
+	RGBColorKeyframe &peak = keys[ brightest ], &outside = keys[ brightest + 1 ];
+	const UnsignedInt born = peak.frame.raw(), gone = keys[ brightest + 2 ].frame.raw();
+	outside.frame.setRaw( born + max( 1u, (UnsignedInt)( ( gone - born ) * OUT_OF_CORE ) ) );
+	outside.color.red = peak.color.red * STILL_BRIGHT;
+	outside.color.green = peak.color.green * STILL_BRIGHT;
+	outside.color.blue = peak.color.blue * STILL_BRIGHT;
+	const Real bright = brightnessOf( peak.color );
+	peak.color.red = core.red * bright;
+	peak.color.green = core.green * bright;
+	peak.color.blue = core.blue * bright;
+}
+
 // ------------------------------------------------------------------------------------------------
 void ParticleSystem::wearSkin( Int skin )
 {
@@ -1791,6 +1825,8 @@ void ParticleSystem::wearSkin( Int skin )
 	{
 		for( Int key = 0; key < MAX_KEYFRAMES; ++key )
 			m_colorKey[ key ].color = TankSkin_tinted( skin, m_colorKey[ key ].color );
+		if( const RGBColor *core = TankSkin_core( skin, m_template->getName() ) )
+			burnInside( m_colorKey, *core );
 		// ponytail: a save made while it burns brings its last seconds back in the template's look (xfer)
 		const char *greySheet = TankSkin_replacementSheet( skin, m_particleTypeName.str() );
 		if( greySheet )

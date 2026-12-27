@@ -225,7 +225,8 @@ void W3DProjectileStreamDraw::makeOrUpdateLine( Vector3 *points, UnsignedInt poi
 		{
 			// the skin's sheet is grey, so that its tint is the stream's colour
 			const RGBColor WHITE = { 1.0f, 1.0f, 1.0f };
-			const RGBColor burning = TankSkin_tinted(skin, WHITE);
+			const RGBColor *core = TankSkin_core(skin, data->m_textureName);
+			const RGBColor burning = core ? *core : TankSkin_tinted(skin, WHITE);
 			TextureClass *sheet = WW3DAssetManager::Get_Instance()->Get_Texture(TankSkin_replacementSheet(skin, data->m_textureName.str()));
 			line->Set_Texture(sheet);
 			REF_PTR_RELEASE(sheet);

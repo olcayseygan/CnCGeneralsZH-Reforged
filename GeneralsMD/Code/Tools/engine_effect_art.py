@@ -1,5 +1,5 @@
-"""The engine skins' cards on the Customize page (UnitCustomize.cpp): a picture of each flame, taken in the game with the
-unit seen from behind on that page's stage, packed into one texture.
+"""The engine and ability skins' cards on the Customize page (UnitCustomize.cpp): a picture of each flame, taken in the
+game, an engine's on that page's stage and an ability's in a match, packed into one texture.
 
     python Tools/engine_effect_art.py PICTURES [--sheet PNG]
         PICTURES holds one PNG a card, all of one shape: <skin id>.png, and <unit>.png for the flame a unit has without a
@@ -40,7 +40,7 @@ def pack(folder):
 
 
 def ini_text(places):
-    blocks = ["; The engine skins' flames, by skin id, and the ones units have without a skin, by unit.\n"
+    blocks = ["; The engine and ability skins' flames, by skin id, and the ones units have without a skin, by unit.\n"
               "; Written by Tools/engine_effect_art.py with Art/Textures/%s.dds; do not edit by hand.\n" % TEXTURE]
     for name, (left, top, right, bottom) in places.items():
         blocks.append("MappedImage ReforgedEffect%s\n"

@@ -153,13 +153,13 @@ public:
 	virtual Bool supportsPerPixelLighting(void) const;
 	virtual Bool supportsHemisphericAmbient(void) const;
 
-	virtual void drawModelPreview( const AsciiString &templateName, Int skin, Color house, Int x, Int y, Int w, Int h, Real turns, Bool dim, Bool still = FALSE, const char *state = NULL );	///< W3DModelPreview.cpp
+	virtual void drawModelPreview( const AsciiString &templateName, Int skin, Color house, Int x, Int y, Int w, Int h, Real turns, Bool dim, const char *state = NULL );	///< W3DModelPreview.cpp
 	virtual void freeModelPreviews( void );
 	virtual Bool openShowcase( void );	///< W3DModelPreview.cpp
 	virtual Bool drawShowcase( Int stage, std::vector< ShowcaseUnit > &units, const IRegion2D &board, Real seconds, Real up );
 	virtual void closeShowcase( void );
 	virtual AsciiString getSkinUnit( const AsciiString &templateName );	///< W3DModelPreview.cpp
-	virtual Bool openUnitStage( const AsciiString &templateName, UnsignedInt64 skins = 0, Bool isFromBehind = FALSE );
+	virtual Bool openUnitStage( const AsciiString &templateName, UnsignedInt64 skins = 0, TankSkinSlot shown = TANK_SKIN_LOOK );
 	virtual void closeUnitStage( void );
 
 	virtual void toggleLetterBox(void);	///<enabled letter-boxed display

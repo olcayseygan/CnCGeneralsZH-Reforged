@@ -40,6 +40,7 @@
 #include "View.h"
 #include "GameClient/Color.h"
 #include "GameClient/GameFont.h"
+#include "GameClient/TankSkin.h"
 
 class View;
 
@@ -266,15 +267,12 @@ public:
 
 	/** One unit model drawn live inside a rectangle of a shell screen, over whatever 2D was drawn
 		* before it: the object template's draw module model with the skin (0 the default paint) and the
-		* house colour (0 none), standing on a steel plate, turned by turns of a full circle about its
-		* up axis (the caller drives it from the wall clock), x, y, w, h in screen pixels, darkened when
-		* dim (the model, nothing round it).  Turning, the model is framed by what its body sweeps so it
-		* never leaves the rectangle; still, a card's picture at one fixed turn, it has no plate, is seen
-		* from a little higher and is framed tight round its body at that turn.  Rotors are left out
-		* either way, so the body sets the size.  state names one model condition (CARRYING) the model
-		* is shown in, with that state's parts and animation; NULL for its default.  The models stay
-		* cached between calls; freeModelPreviews releases them and the scene, for a screen that closes. */
-	virtual void drawModelPreview( const AsciiString &templateName, Int skin, Color house, Int x, Int y, Int w, Int h, Real turns, Bool dim, Bool still = FALSE, const char *state = NULL ) {}
+		* house colour (0 none), at turns of a full circle about its up axis, x, y, w, h in screen
+		* pixels, darkened when dim.  It is framed tight round its body at that turn; rotors are left
+		* out, so the body sets the size.  state names one model condition (CARRYING) the model is shown
+		* in, with that state's parts and animation; NULL for its default.  The models stay cached
+		* between calls; freeModelPreviews releases them and the scene, for a screen that closes. */
+	virtual void drawModelPreview( const AsciiString &templateName, Int skin, Color house, Int x, Int y, Int w, Int h, Real turns, Bool dim, const char *state = NULL ) {}
 	virtual void freeModelPreviews( void ) {}
 
 	/// one player's unit on the versus load screen's hillside; the draw writes where it stood
@@ -304,11 +302,11 @@ public:
 	/** The online screens' stage: one object template's model always on its way over land or through the sky,
 		* made up as it goes, drawn over the whole screen in the place of every view until closeUnitStage, under
 		* the 2D of the screen that opened it.  The unit fills x 440 to 1440 of the 1920x1080 board at most, its
-		* feet at y 790.  It wears what of that loadout (TankSkin.h) dresses it, and an aircraft can be seen from
-		* behind, its engines to the eye.  Opening the unit that is open is free; another takes its place and the
-		* land, the weather and the hour go on.  FALSE, with nothing drawn, when the unit has no art.  Wall clock
-		* only, no GameLogic. */
-	virtual Bool openUnitStage( const AsciiString &templateName, UnsignedInt64 skins = 0, Bool isFromBehind = FALSE ) { return FALSE; }
+		* feet at y 790.  It wears what of that loadout (TankSkin.h) dresses it.  shown is the slot being picked: an
+		* engine effect turns the aircraft's burners to the eye, an ability is used while the unit goes.
+		* Opening the unit that is open is free; another takes its place and the land, the weather and the hour go
+		* on.  FALSE, with nothing drawn, when the unit has no art.  Wall clock only, no GameLogic. */
+	virtual Bool openUnitStage( const AsciiString &templateName, UnsignedInt64 skins = 0, TankSkinSlot shown = TANK_SKIN_LOOK ) { return FALSE; }
 	/// the unit SkinsReforged.ini has for the model a template is drawn with, empty when no skin dresses that
 	virtual AsciiString getSkinUnit( const AsciiString &templateName ) { return AsciiString::TheEmptyString; }
 	virtual void closeUnitStage( void ) {}

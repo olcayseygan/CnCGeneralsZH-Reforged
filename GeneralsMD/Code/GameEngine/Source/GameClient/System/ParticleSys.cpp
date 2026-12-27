@@ -56,6 +56,7 @@
 #include "GameClient/ParticleClosedForm.h"
 #include "GameClient/Shadow.h"
 #include "GameClient/Snow.h"
+#include "GameClient/TankSkin.h"
 
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
@@ -1643,6 +1644,7 @@ ParticleSystem::ParticleSystem( const ParticleSystemTemplate *sysTemplate,
 
 	m_delayLeft = 0;					// buildClientPart
 	m_initialDelaySet = FALSE;
+	m_skin = 0;
 	m_isShell = FALSE;
 
 	m_startTimestamp = 0;			// buildClientPart
@@ -1759,6 +1761,8 @@ void ParticleSystem::buildClientPart( Bool createSlaves )
 			// what the tick did to the shell that a built system passes to its slave
 			if( !m_isSaveable )
 				m_slaveSystem->setSaveable( FALSE );
+			if( m_skin != 0 )
+				m_slaveSystem->wearSkin( m_skin );
 			if( m_isDestroyed )
 				m_slaveSystem->destroy();
 
@@ -1777,6 +1781,23 @@ void ParticleSystem::buildClientPart( Bool createSlaves )
 	// list and every caller holding the pointer go on exactly as they do with the option on.
 	if (sysTemplate->m_explosionDebrisTrail && !TheGlobalData->m_explosionDebrisTrails)
 		destroy();
+}
+
+// ------------------------------------------------------------------------------------------------
+void ParticleSystem::wearSkin( Int skin )
+{
+	m_skin = skin;
+	if( m_shaderType == ADDITIVE )
+	{
+		for( Int key = 0; key < MAX_KEYFRAMES; ++key )
+			m_colorKey[ key ].color = TankSkin_tinted( skin, m_colorKey[ key ].color );
+		// ponytail: a save made while it burns brings its last seconds back in the template's look (xfer)
+		const char *greySheet = TankSkin_replacementSheet( skin, m_particleTypeName.str() );
+		if( greySheet )
+			m_particleTypeName = greySheet;
+	}
+	if( m_slaveSystem )
+		m_slaveSystem->wearSkin( skin );
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -4670,6 +4691,15 @@ ParticleSystem *ParticleSystemManager::createParticleSystem( const ParticleSyste
 	}
 	ParticleSystem *sys = newInstance(ParticleSystem)( sysTemplate, id, createSlaves );
 	return sys;
+}
+
+// ------------------------------------------------------------------------------------------------
+ParticleSystem *ParticleSystemManager::createWornParticleSystem( const ParticleSystemTemplate *sysTemplate, Int skin )
+{
+	ParticleSystem *system = createParticleSystem( sysTemplate );
+	if( system && skin != 0 )
+		system->wearSkin( skin );
+	return system;
 }
 
 // ------------------------------------------------------------------------------------------------

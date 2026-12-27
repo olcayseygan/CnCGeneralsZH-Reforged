@@ -18,9 +18,11 @@ Online, the page also shows how often you built that unit, how often you won wit
 
 The card over the Angry Mob's button no longer claims 99,999 health and no damage, and with a mod the card names a unit's armor plainly.
 
-## Dress a unit slot by slot, and burn your own color behind the Raptor
+## Dress a unit slot by slot, down to the color of its fire
 
-A unit's page now shows what it has on, and CUSTOMIZE opens the wardrobe. The unit stays alive at the left while you go through its slots at the right. Press a card you own and it is on, there and in your next online match. Press one you do not own and you still see it worn, with what earns it on the key underneath.
+A unit's page now shows what it has on, and CUSTOMIZE opens the wardrobe. The unit stays alive at the left while you go through its slots at the right. Press a card you own and it is on, there and in your next online match. Press one you do not own and you still see it worn, with what earns it on the key underneath. The old Skins tab is gone: every skin it had is on its unit's page.
+
+Abilities have a slot too, and the Dragon Tank is the first to get one. Toxin, Plasma and Frost turn its fire green, violet or icy blue: the jet, the flames where it lands, the light on the ground and the whole Fire Wall. The Fire Wall button in your command bar takes the same color, so you see at a glance what your tanks will lay down. Black Napalm still tells itself apart, and trees and buildings that catch fire burn orange as ever. The damage is the same to the last point. Every China general's Dragon Tank wears it, and all three are free with an account.
 
 The Raptor has a second slot, ENGINE. Toxin leaves green motes hanging in its wake, Inferno throws embers, Plasma burns violet with bright knots standing in the flame, and Gold glitters where the jet has been. The new flame burns on the runway at takeoff, and a thin trail of the same color follows both engines for as long as the jet is in the air, so everybody in the match can tell whose Raptors are coming. It goes on beside a paint job, the generals' own Raptors wear it too, and it burns under Classic Graphics as well. All four are free with an account.
 
@@ -28,7 +30,7 @@ Jets in the menus and on the loading screen burn the flame they have in a match,
 
 ## Watch your replays without leaving online
 
-Replays used to sit in the online power menu, and opening them signed you out and closed your room. Now they have a tab of their own beside Skins, with the same list, search and match details as offline. Press WATCH REPLAY and the match plays while you stay signed in, and when it ends you are back on that tab.
+Replays used to sit in the online power menu, and opening them signed you out and closed your room. Now they have a tab of their own, with the same list, search and match details as offline. Press WATCH REPLAY and the match plays while you stay signed in, and when it ends you are back on that tab.
 
 If you are in a room, the game asks before it leaves it for you. While you are looking for a match, the search comes first.
 

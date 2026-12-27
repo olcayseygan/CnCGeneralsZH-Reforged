@@ -1854,17 +1854,24 @@ const ModelConditionInfo* W3DModelDrawModuleData::findBestInfo(const ModelCondit
 //-------------------------------------------------------------------------------------------------
 
 //-------------------------------------------------------------------------------------------------
-/** The skin id this model wears in a slot for this machine, 0 for none: the owner's lobby seat's, or a disguised
+/** The loadout of the owner this machine sees, 0 for none: the lobby seat's, or a disguised
 	unit's apparent owner's (TankSkin_seenPlayerIndex).  Inside the render's overlap window the object
 	may be changing or going away beside it, so the player comes from the copy taken at the sync point. */
 //-------------------------------------------------------------------------------------------------
-Int ownerSkin( const Drawable *draw, const AsciiString &modelName, TankSkinSlot slot )
+SkinLoadout ownerLoadout( const Drawable *draw )
 {
 	if (TheGameInfo == NULL)
 		return 0;		// a mission: nobody wears a skin, so no owner to look up
 	const Int playerIndex = LogicThread::isInsideWindow() ? draw->getObjectForDraw().skinPlayerIndex
 		: TankSkin_seenPlayerIndex(draw->getObject());
-	return TankSkin_forModel(TankSkin_ofPlayer(playerIndex), modelName.str(), slot);
+	return TankSkin_ofPlayer(playerIndex);
+}
+
+//-------------------------------------------------------------------------------------------------
+/// the skin id this model wears in a slot for this machine, 0 for none
+Int ownerSkin( const Drawable *draw, const AsciiString &modelName, TankSkinSlot slot )
+{
+	return TankSkin_forModel(ownerLoadout(draw), modelName.str(), slot);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -3112,7 +3119,7 @@ static void doHideShowBoneSubObjs(Bool state, Int numSubObjects, Int boneIdx, Re
 	it, and on a model of one level, every retail one, that is all.  A model with levels of detail
 	carries the part once a level, and the first copy is the coarsest level's, so every copy takes the
 	order there, or an upgrade's pods would come and go as the camera zooms.  FALSE when nothing has
-	the name.  The skins screen's preview (W3DModelPreview.cpp) applies a default state's list with it. */
+	the name.  The menus' preview (W3DModelPreview.cpp) applies a default state's list with it. */
 Bool hideShowSubObject(RenderObjClass *fullObject, const char *name, Bool hide)
 {
 	Int objIndex;
@@ -3548,18 +3555,20 @@ void W3DModelDraw::recalcBonesForClientParticleSystems()
 		
 			if( m_curState != NULL && drawable->testDrawableStatus( DRAWABLE_STATUS_NO_STATE_PARTICLES ) == FALSE ) 
 			{
-				const Int engineSkin = ownerSkin(drawable, m_curState->m_modelName, TANK_SKIN_ENGINE);
+				const SkinLoadout loadout = ownerLoadout(drawable);
+				const Int engineSkin = TankSkin_forModel(loadout, m_curState->m_modelName.str(), TANK_SKIN_ENGINE);
 				for (std::vector<ParticleSysBoneInfo>::const_iterator it = m_curState->m_particleSysBones.begin(); it != m_curState->m_particleSysBones.end(); ++it)
 				{
 					const ParticleSystemTemplate *particles = it->particleSystemTemplate;
 					const char *inItsPlace = particles ? TankSkin_replacementParticles(engineSkin, particles->getName()) : NULL;
-					startBoneParticles(it->boneName, inItsPlace ? TheParticleSystemManager->findTemplate(inItsPlace) : particles);
+					const Int abilitySkin = particles ? TankSkin_forParticles(loadout, particles->getName()) : 0;
+					startBoneParticles(it->boneName, inItsPlace ? TheParticleSystemManager->findTemplate(inItsPlace) : particles, abilitySkin);
 				}
 				if (isAirLocomotionState(*m_curState))
 				{
 					const std::vector<TankSkinTrail>& trails = TankSkin_trails(engineSkin);
 					for (size_t i = 0; i < trails.size(); ++i)
-						startBoneParticles(trails[i].bone, TheParticleSystemManager->findTemplate(trails[i].particles));
+						startBoneParticles(trails[i].bone, TheParticleSystemManager->findTemplate(trails[i].particles), 0);
 				}
 			}
 		}
@@ -3569,9 +3578,9 @@ void W3DModelDraw::recalcBonesForClientParticleSystems()
 
 //-------------------------------------------------------------------------------------------------
 /// one of the state's particle systems on its bone; client only, as its caller above says
-void W3DModelDraw::startBoneParticles(const AsciiString& boneName, const ParticleSystemTemplate* particles)
+void W3DModelDraw::startBoneParticles(const AsciiString& boneName, const ParticleSystemTemplate* particles, Int abilitySkin)
 {
-	ParticleSystem *sys = TheParticleSystemManager->createParticleSystem(particles);
+	ParticleSystem *sys = TheParticleSystemManager->createWornParticleSystem(particles, abilitySkin);
 	if (sys == NULL)
 		return;
 	Coord3D pos;

@@ -5233,32 +5233,12 @@ GUI:OnlineLadderButton
 "LADDER"
 END
 
-GUI:OnlineSkinsButton
-"SKINS"
-END
-
 GUI:OnlineSkinsDefault
 "DEFAULT"
 END
 
 GUI:OnlineSkinsSave
 "SAVE"
-END
-
-GUI:OnlineSkinsWaiting
-"Asking zerohour.gg..."
-END
-
-GUI:OnlineSkinsNone
-"Your account has no skins yet."
-END
-
-GUI:OnlineSkinsSaved
-"Saved. Your next online game shows them."
-END
-
-GUI:OnlineSkinsSignedOut
-"Sign in online to pick skins."
 END
 
 GUI:OnlineSkinsThrottled
@@ -6667,45 +6647,13 @@ GUI:OnlineSkinsOpenSite
 "OPEN ZEROHOUR.GG"
 END
 
-GUI:OnlineSkinsPending
-"%d changes not saved yet"
-END
-
-GUI:OnlineSkinsPending1
-"1 change not saved yet"
-END
-
 // the Skins page: list sides, the collected count, the filter, the platform's words and button
-GUI:OnlineSkinsSideUsa
-"USA"
-END
-
-GUI:OnlineSkinsSideChina
-"China"
-END
-
-GUI:OnlineSkinsSideGla
-"GLA"
-END
-
-GUI:OnlineSkinsAll
-"All"
-END
-
 GUI:OnlineSkinsFilterLocked
 "Locked"
 END
 
 GUI:OnlineSkinsWear
 "WEAR"
-END
-
-GUI:OnlineSkinsWornButton
-"WORN"
-END
-
-GUI:OnlineSkinsPickedButton
-"PICKED"
 END
 
 // the load screen's next tip (it counts GUI:LoadTip<n> until one is missing)
@@ -11632,6 +11580,10 @@ END
 
 SKIN:EngineGold
 "Gold"
+END
+
+SKIN:EffectFrost
+"Frost"
 END
 
 SKIN:EarnedAccount

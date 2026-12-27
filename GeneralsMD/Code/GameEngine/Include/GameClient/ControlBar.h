@@ -1777,6 +1777,11 @@ extern Int ControlBar_secondsFromFrames( Real frames );
 extern Int ControlBar_secondsFromFramesAt( Real frames, Int logicFps );	///< ...at a rate you name
 extern Int ControlBar_productionSecondsLeft( const ProductionEntry *entry, Player *owner );	///< a queue entry's seconds left, as the production list counts them
 
+/// an ability's picture under an ability skin (Tools/ability_icons.py), the button's own for 0 and for a skin without one
+const Image *ControlBar_abilityImage( const CommandButton *button, Int abilitySkin );
+/// a command button's picture as this player has dressed its ability
+const Image *ControlBar_buttonImage( const CommandButton *button );
+
 //-------------------------------------------------------------------------------------------------
 // What Key Grid lays out with (ControlBarLayout.cpp, ControlBarKeyGrid.cpp)
 //-------------------------------------------------------------------------------------------------

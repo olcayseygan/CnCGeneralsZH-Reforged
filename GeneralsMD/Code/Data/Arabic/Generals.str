@@ -19021,32 +19021,12 @@ GUI:OnlineLadderButton
 "الترتيب"
 END
 
-GUI:OnlineSkinsButton
-"المظاهر"
-END
-
 GUI:OnlineSkinsDefault
 "الافتراضي"
 END
 
 GUI:OnlineSkinsSave
 "حفظ"
-END
-
-GUI:OnlineSkinsWaiting
-"جارٍ سؤال zerohour.gg..."
-END
-
-GUI:OnlineSkinsNone
-"لا مظاهر في حسابك بعد."
-END
-
-GUI:OnlineSkinsSaved
-"تم الحفظ. ستظهر في لعبتك التالية على الأونلاين."
-END
-
-GUI:OnlineSkinsSignedOut
-"سجل الدخول إلى الأونلاين لاختيار المظاهر."
 END
 
 GUI:OnlineSkinsThrottled
@@ -20389,44 +20369,12 @@ GUI:OnlineSkinsOpenSite
 "فتح ZEROHOUR.GG"
 END
 
-GUI:OnlineSkinsPending
-"تغييرات لم تحفظ بعد: %d"
-END
-
-GUI:OnlineSkinsPending1
-"تغيير واحد لم يحفظ بعد"
-END
-
-GUI:OnlineSkinsSideUsa
-"أمريكا"
-END
-
-GUI:OnlineSkinsSideChina
-"الصين"
-END
-
-GUI:OnlineSkinsSideGla
-"جيش التحرير"
-END
-
-GUI:OnlineSkinsAll
-"الكل"
-END
-
 GUI:OnlineSkinsFilterLocked
 "مقفل"
 END
 
 GUI:OnlineSkinsWear
 "تجهيز"
-END
-
-GUI:OnlineSkinsWornButton
-"مجهّز"
-END
-
-GUI:OnlineSkinsPickedButton
-"مختار"
 END
 
 GUI:LoadTip11
@@ -25563,6 +25511,10 @@ END
 
 SKIN:EngineGold
 "الذهب"
+END
+
+SKIN:EffectFrost
+"الصقيع"
 END
 
 SKIN:EarnedAccount

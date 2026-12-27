@@ -23,8 +23,10 @@
 #include <algorithm>
 #include <vector>
 
+#include "GameClient/ControlBar.h"
 #include "GameClient/Display.h"
 #include "GameClient/GameText.h"
+#include "GameClient/GUICallbacks.h"
 #include "GameClient/Image.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/OnlineHead.h"
@@ -35,13 +37,19 @@
 #include "GameNetwork/Online/OnlineQueues.h"
 #include "Lib/Clock.h"
 
-static const char *const SLOT_WORDS[ TANK_SKIN_SLOTS ] = { "GUI:UnitSlotLook", "GUI:UnitSlotEngine" };
-
 /// one of the unit's slots that has skins
 struct WornSlot
 {
 	TankSkinSlot slot;
 	std::vector<Int> ids;			///< the default first, as 0
+	const CommandButton *ability;		///< the one an ability slot dresses, NULL for the others
+
+	UnicodeString name( void ) const
+	{
+		if (ability)
+			return UIStyle::capitals( ControlBar_withoutHotkey( TheGameText->fetch( ability->getTextLabel() ) ) );
+		return TheGameText->fetch( slot == TANK_SKIN_ENGINE ? "GUI:UnitSlotEngine" : "GUI:UnitSlotLook" );
+	}
 };
 
 static AsciiString s_template, s_unit;				///< whose model stands there, and what the skins' table calls it: empty without skins
@@ -146,6 +154,7 @@ void unitCustomizeSetUnit( const AsciiString &templateName, const UnicodeString 
 		TankSkin_ofUnit( s_unit, worn.slot, worn.ids );
 		if (worn.ids.empty())
 			continue;
+		worn.ability = TheControlBar->findCommandButton( TankSkin_abilityButton( worn.ids[ 0 ] ) );
 		worn.ids.insert( worn.ids.begin(), 0 );
 		s_slots.push_back( worn );
 	}
@@ -175,12 +184,12 @@ void unitCustomizeClose( void )
 	s_isOpen = FALSE;
 }
 
-/// from behind where it is the engines he looks at
+/// from behind where it is the engines he looks at, and firing where it is an ability
 Bool unitCustomizeOpenStage( void )
 {
 	const TankSkinSlot slot = s_slots[ s_slot ].slot;
 	homeSetStage( HOME_STAGE_CUSTOMIZE );
-	return TheDisplay->openUnitStage( s_template, TankSkin_wearing( s_loadout, s_unit, slot, s_shown ), slot == TANK_SKIN_ENGINE );
+	return TheDisplay->openUnitStage( s_template, TankSkin_wearing( s_loadout, s_unit, slot, s_shown ), slot );
 }
 
 static void pressSlot( Int slot )
@@ -236,18 +245,19 @@ static UnicodeString earnedWords( Int id )
 		: TheGameText->fetch( earned.isEmpty() ? "GUI:OnlineSkinsOpenSite" : earned.str() );
 }
 
-/// a look is its model alive in the card, an engine's flame a picture taken of it on the stage (Tools/engine_effect_art.py)
-static void drawSkin( const OnlineBoard &board, TankSkinSlot slot, Int id, Real left, Real top, Real right, Real bottom, Bool isLit )
+/// a look is its model alive in the card, an engine's or an ability's flame a picture taken of it on the stage
+/// (Tools/engine_effect_art.py), with the ability's own button in its corner
+static void drawSkin( const OnlineBoard &board, const WornSlot &slot, Int id, Real left, Real top, Real right, Real bottom, Bool isLit )
 {
 	static const Color GROUND = GameMakeColor( 0x09, 0x0b, 0x13, 0xff ), HOUSE = GameMakeColor( 0x2a, 0x6e, 0xd8, 0xff );
 	static const Real TURN = 0.06f;			// the front quarter toward the eye, so the side and the roof show
 	static const Real UNLIT = 0.45f;
 	const char *const HAULING = "CARRYING";		// the Worker's crate, which his stance hides
-	if (slot == TANK_SKIN_LOOK)
+	if (slot.slot == TANK_SKIN_LOOK)
 	{
 		const IRegion2D at = board.at( left, top, right, bottom );
 		homeFill( at, GROUND );
-		TheDisplay->drawModelPreview( s_template, id, HOUSE, at.lo.x, at.lo.y, at.hi.x - at.lo.x, at.hi.y - at.lo.y, TURN, !isLit, TRUE,
+		TheDisplay->drawModelPreview( s_template, id, HOUSE, at.lo.x, at.lo.y, at.hi.x - at.lo.x, at.hi.y - at.lo.y, TURN, !isLit,
 			s_unit == "Worker" ? HAULING : NULL );
 		return;
 	}
@@ -257,6 +267,12 @@ static void drawSkin( const OnlineBoard &board, TankSkinSlot slot, Int id, Real 
 	else
 		picture.format( "ReforgedEffect%s", s_unit.str() );
 	board.picture( TheMappedImageCollection->findImageByName( picture ), left, top, right, bottom, isLit ? 1.0f : UNLIT );
+	if (slot.ability == NULL)
+		return;
+	static const Real ICON_SHARE = 0.36f, ICON_TALL = 0.8f;			// of the picture's width, and an EA button's 60 by 48
+	const Real wide = ICON_SHARE * ( right - left ), above = bottom - ICON_TALL * wide;
+	board.picture( ControlBar_abilityImage( slot.ability, id ), left, above, left + wide, bottom, isLit ? 1.0f : UNLIT );
+	homeEdge( board.at( left, above, left + wide, bottom ), UIStyle::FRAME );
 }
 
 static void drawStar( const OnlineBoard &board, Real centre, Real middle, Int size )
@@ -281,7 +297,7 @@ Real unitCustomizePanel( const OnlineBoard &board, Real left, Real top, Real rig
 		const Int worn = wornIn( s_slots[ i ].slot );
 		const Real x = left + PAD + i * ( WIDE + GAP ), y = top + PICTURES;
 		const IRegion2D at = board.at( x, y, x + WIDE, y + TALL );
-		drawSkin( board, s_slots[ i ].slot, worn, x, y, x + WIDE, y + TALL, TRUE );
+		drawSkin( board, s_slots[ i ], worn, x, y, x + WIDE, y + TALL, TRUE );
 		homeEdge( at, edgeOf( board, at, FALSE ) );
 		homeCell( board.pane, at, open, (Int)i );
 		if (homeHovered( board.pane, at ))
@@ -312,7 +328,7 @@ static void drawTitle( const OnlineBoard &board, void (*close)( Int ) )
 	enum { SIZE = 30, GAP = 14, CROSS = 36, RULE = 176 };
 	static const Real CROSS_LARGER = 1.6f;
 	const Real x = SLOTS_LEFT + board.words( SLOTS_LEFT, TITLE, s_name, SIZE, UIStyle::INK, TRUE ) + GAP;
-	board.words( x, TITLE, TheGameText->fetch( SLOT_WORDS[ s_slots[ s_slot ].slot ] ), SIZE, UIStyle::MUTED, TRUE );
+	board.words( x, TITLE, s_slots[ s_slot ].name(), SIZE, UIStyle::MUTED, TRUE );
 	const IRegion2D cross = board.at( RIGHT - CROSS, TITLE - CROSS / 2, RIGHT, TITLE + CROSS / 2 );
 	homeMark( cross, HOME_MARK_NO, homeHovered( board.pane, cross ) ? UIStyle::INK : UIStyle::MUTED, CROSS_LARGER );
 	homeCell( board.pane, cross, close );
@@ -321,7 +337,9 @@ static void drawTitle( const OnlineBoard &board, void (*close)( Int ) )
 
 static void drawSlots( const OnlineBoard &board )
 {
-	enum { TALL = 92, PITCH = 100, PAD = 10, SIDE = 72, WORDS = 96, NAME = 34, COUNT = 60, LIT = 70, HOVER = 18, EDGE_WIDE = 3, ARROW_IN = 16, ARROW = 8 };
+	enum { TALL = 92, PITCH = 100, PAD = 10, SIDE = 72, WORDS = 96, NAME = 34, NAME_LINES = 2, LINE = 22, COUNT = 26, LIT = 70, HOVER = 18,
+		EDGE_WIDE = 3, ARROW_IN = 16, ARROW = 8 };
+	const Int room = homePx( SLOTS_RIGHT - 2 * ARROW_IN - SLOTS_LEFT - WORDS );
 	for (size_t i = 0; i < s_slots.size(); ++i)
 	{
 		const Real top = TOP + i * PITCH;
@@ -334,11 +352,13 @@ static void drawSlots( const OnlineBoard &board )
 			homeMark( board.at( SLOTS_RIGHT - ARROW_IN - ARROW, top, SLOTS_RIGHT - ARROW_IN + ARROW, top + TALL ), HOME_MARK_CLOSED, UIStyle::INK );
 		}
 		const Real left = SLOTS_LEFT + PAD, up = top + PAD;
-		drawSkin( board, s_slots[ i ].slot, wornIn( s_slots[ i ].slot ), left, up, left + SIDE, up + SIDE, TRUE );
+		drawSkin( board, s_slots[ i ], wornIn( s_slots[ i ].slot ), left, up, left + SIDE, up + SIDE, TRUE );
 		homeEdge( board.at( left, up, left + SIDE, up + SIDE ), UIStyle::FRAME );
-		board.title( SLOTS_LEFT + WORDS, top + NAME, TheGameText->fetch( SLOT_WORDS[ s_slots[ i ].slot ] ),
-			SLOTS_RIGHT - 2 * ARROW_IN - SLOTS_LEFT - WORDS, TEXT_SLOT );
-		board.words( SLOTS_LEFT + WORDS, top + COUNT, OnlineWords::number( (Int)s_slots[ i ].ids.size() ), TEXT_CARD, UIStyle::MUTED );
+		const std::vector<UnicodeString> &name = homeLines( s_slots[ i ].name(), homeFont( TEXT_SLOT, TRUE ), room, NAME_LINES );
+		const Real first = top + NAME - ( (Int)name.size() - 1 ) * LINE / 2, last = first + ( (Int)name.size() - 1 ) * LINE;
+		for (size_t line = 0; line < name.size(); ++line)
+			board.words( SLOTS_LEFT + WORDS, first + line * LINE, name[ line ], TEXT_SLOT, UIStyle::INK, TRUE );
+		board.words( SLOTS_LEFT + WORDS, last + COUNT, OnlineWords::number( (Int)s_slots[ i ].ids.size() ), TEXT_CARD, UIStyle::MUTED );
 		homeCell( board.pane, row, pressSlot, (Int)i );
 	}
 }
@@ -370,10 +390,10 @@ static Real drawFilter( const OnlineBoard &board, Real left, const char *label, 
 	return end + AFTER;
 }
 
-static void drawCard( const OnlineBoard &board, TankSkinSlot slot, Int id, Real left, Real top, Real wide )
+static void drawCard( const OnlineBoard &board, const WornSlot &slot, Int id, Real left, Real top, Real wide )
 {
 	enum { TALL = 206, PICTURE = 150, NAME = 168, STATE = 190, PAD = 12, GROUND = 170, SHOWN = 60, LOCK_IN = 24, MARK_DOWN = 10, STAR = 18, STAR_IN = 20 };
-	const Bool isMine = isOwned( id ), isWorn = wornIn( slot ) == id, isShown = s_shown == id;
+	const Bool isMine = isOwned( id ), isWorn = wornIn( slot.slot ) == id, isShown = s_shown == id;
 	const Real right = left + wide, foot = top + TALL;
 	const IRegion2D at = board.at( left, top, right, foot );
 	homeFill( at, isShown ? UIStyle::withAlpha( UIStyle::EDGE, SHOWN ) : GameMakeColor( 0, 0, 0, GROUND ) );
@@ -413,7 +433,7 @@ static void drawCards( const OnlineBoard &board )
 	{
 		if (!( isOwned( open.ids[ i ] ) ? s_hasOwned : s_hasLocked ))
 			continue;
-		drawCard( board, open.slot, open.ids[ i ], CARDS_LEFT + place % IN_ROW * ( wide + GAP ), FIRST + place / IN_ROW * ROW_PITCH, wide );
+		drawCard( board, open, open.ids[ i ], CARDS_LEFT + place % IN_ROW * ( wide + GAP ), FIRST + place / IN_ROW * ROW_PITCH, wide );
 		++place;
 	}
 }

@@ -20,6 +20,10 @@ Looks:
                 FlipbookRandomStart: every puff starts on its own frame, so no two look alike.
     fire        ReforgedFireLoop.dds, 8 by 8 frames of 128 pixels, a round flickering flame that
                 licks upward and loops. Additive, EXFire01's ramp, played the same way.
+    ability     ReforgedAbilityFlame.dds, that flame in greys, ReforgedAbilityBall.dds, 256 pixels a
+                side, one grey ball as large and as bright on its card as EXexplo03's, and
+                ReforgedAbilityStream.dds, 256 too, the jet a flame tank spits, which tiles along its
+                height. For the ability skins, whose Tint (SkinsReforged.ini) is the colour.
 
     python sprite_flipbook.py build [preview folder]   writes the atlases into Data/Art/Textures
     python sprite_flipbook.py selfcheck"""
@@ -42,6 +46,7 @@ RAMP_BLAST = ((0.0, (0, 0, 0)), (0.08, (34, 15, 10)), (0.18, (69, 36, 25)), (0.3
 			  (0.42, (134, 81, 73)), (0.65, (188, 138, 128)), (1.0, (236, 186, 170)))
 RAMP_FIRE = ((0.0, (0, 0, 0)), (0.1, (35, 21, 15)), (0.22, (62, 38, 27)), (0.38, (106, 67, 48)),
 			 (0.58, (164, 112, 71)), (0.82, (229, 186, 84)), (1.0, (250, 210, 89)))
+RAMP_GREY = ((0.0, (0, 0, 0)), (0.22, (44, 44, 44)), (0.58, (138, 138, 138)), (1.0, (255, 255, 255)))
 RAMP_SMOKE = ((0.0, (50, 50, 50)), (0.3, (83, 82, 83)), (0.6, (126, 124, 126)), (0.85, (157, 155, 157)),
 			  (1.0, (181, 178, 181)))		# EXCloud01's and EXSmokePuff's grey, which the INI's keys darken
 
@@ -268,7 +273,7 @@ def smoke_frames(seed, cell=256, frames=64):
 	return straight(np.stack(out))
 
 
-def fire_frames(seed, cell=128, frames=64):
+def fire_frames(seed, cell=128, frames=64, stops=RAMP_FIRE):
 	"""A round flame licking upward: two periodic noise fields scrolled up by whole tiles over the
 	loop (one twice as fast), bent sideways by a third, cut by a round mask that leans up."""
 	rng = np.random.default_rng(seed)
@@ -291,10 +296,58 @@ def fire_frames(seed, cell=128, frames=64):
 		value = mask * (0.4 + 1.0 * n) + 0.6 * mask ** 5 - 0.1		# EXFire01's yellow heart
 		value = np.clip(value, 0.0, 1.0)
 		value *= 0.93 + 0.07 * np.sin(a * 2 + 1.3 * seed)
-		rgb = ramp(value, RAMP_FIRE)
+		rgb = ramp(value, stops)
 		alpha = np.clip(rgb.max(axis=-1) * 2.5, 0.0, 1.0)
 		out.append(downsample(np.concatenate((rgb, alpha[..., None]), axis=-1), SUPER))
 	return np.stack(out)
+
+
+def stream_frames(seed, cell=256):
+	"""One frame of a jet of fire that runs up the card and meets itself there, torn across the flow as
+	EXfthrowerStream is: a stream draws its card several times longer than wide."""
+	TORN = 2			# whole times shorter along the flow than across it, so the tile still closes
+	rng = np.random.default_rng(seed)
+	size = cell * SUPER
+	tongues, flecks = periodic_noise(size, rng, 1.5, low=2), periodic_noise(size, rng, 1.0, low=8)
+	axis = np.arange(size, dtype=float)
+	px, py = np.meshgrid(axis, axis)
+	across = np.abs((px + 0.5) / size * 2 - 1)
+	n = 0.7 * sample(tongues, px, TORN * py) + 0.9 * sample(flecks, px, TORN * py)
+	value = smoothstep(0.85, 0.35, across - 1.3 * n) * (0.85 - 0.3 * across + 0.8 * n) * smoothstep(1.0, 0.8, across)
+	rgb = ramp(value, RAMP_GREY)
+	alpha = np.clip(rgb.max(axis=-1) * 2.5, 0.0, 1.0)
+	return downsample(np.concatenate((rgb, alpha[..., None]), axis=-1), SUPER)[None]
+
+
+def ball_frame(seed, cell=256):
+	"""One ball of fire in greys: a heap of billows with smaller ones on their faces, brightest where they
+	turn away, burnt dark in patches and thin at its rim, in the glow it throws round itself."""
+	rng = np.random.default_rng(seed)
+	size = cell * SUPER
+	BILLOWS, ON_EACH = 13, 6
+	direction = rng.standard_normal((BILLOWS, 3))
+	centres = direction / np.linalg.norm(direction, axis=1, keepdims=True) * rng.uniform(0.12, 0.49, BILLOWS)[:, None]
+	radii = rng.uniform(0.28, 0.42, BILLOWS)
+	parent = np.repeat(np.arange(BILLOWS), ON_EACH)
+	offset = rng.standard_normal((parent.size, 3))
+	offset[:, 2] = np.abs(offset[:, 2]) + 0.3			# toward the camera
+	offset /= np.linalg.norm(offset, axis=1, keepdims=True)
+	small = centres[parent] + offset * (radii[parent] * 0.7)[:, None]
+	small_radii = radii[parent] * rng.uniform(0.4, 0.6, parent.size)
+	heats = rng.uniform(0.75, 1.1, BILLOWS + parent.size)
+	coarse, patches, wisps = (periodic_noise(size, rng, falloff, low) for falloff, low in ((1.9, 2), (1.8, 3), (1.6, 4)))
+	coverage, light, heat, crease, facing = billows(np.concatenate((centres, small)), np.concatenate((radii, small_radii)),
+		heats, size, coarse, 0.05)
+	rim = blur(1.0 - facing, size // 60)
+	burning = coverage * smoothstep(0.3, 1.0, blur(coverage, size // 26) + 0.35 * wisps)
+	value = heat * (0.3 + 0.4 * light + 0.9 * rim) * crease * (0.22 + 0.78 * smoothstep(-0.35, 0.35, patches)) * burning
+	value *= 0.95 / np.percentile(value[burning > 0.5], 97)
+	value += 0.8 * blur(value, size // 24) * (1.0 - burning)
+	axis = (np.arange(size) + 0.5) / size * 2.0 - 1.0
+	value *= smoothstep(1.0, 0.82, np.sqrt(axis[None, :] ** 2 + axis[:, None] ** 2))	# nothing cut by the card's rim
+	rgb = np.repeat(np.clip(value, 0.0, 1.0)[..., None], 3, axis=-1)
+	alpha = np.clip(rgb[..., :1] * 2.5, 0.0, 1.0)
+	return downsample(np.concatenate((rgb, alpha), axis=-1), SUPER)[None]
 
 
 def straight(frames):
@@ -378,7 +431,10 @@ def alpha_blocks(alpha):
 
 
 def clear_cell_rings(level, cell):
-	"""No colour or cover on a frame's outer ring, so no mip or filter pulls a neighbour in."""
+	"""No colour or cover on a frame's outer ring, so no mip or filter pulls a neighbour in. A frame
+	that is the whole sheet has no neighbour, and a jet's meets itself there."""
+	if level.shape[0] == cell:
+		return level
 	for edge in range(0, level.shape[0], cell):
 		level[edge, :] = level[edge + cell - 1, :] = 0.0
 		level[:, edge] = level[:, edge + cell - 1] = 0.0
@@ -429,6 +485,9 @@ LOOKS = (
 	("ReforgedBlastV", lambda: np.concatenate([blast_frames(seed) for seed in BLAST_SEEDS]), True),
 	("ReforgedSmokeLoop", lambda: smoke_frames(7), False),
 	("ReforgedFireLoop", lambda: fire_frames(5), True),
+	("ReforgedAbilityFlame", lambda: fire_frames(5, stops=RAMP_GREY), True),
+	("ReforgedAbilityStream", lambda: stream_frames(9), True),
+	("ReforgedAbilityBall", lambda: ball_frame(10), True),
 )
 
 
@@ -484,6 +543,13 @@ def selfcheck():
 	loop = fire_frames(3, cell=32, frames=8)
 	last, largest = seam(loop)
 	assert last <= largest * 1.25, (last, largest)			# the seam is one more step, not a jump
+	jet = stream_frames(3, cell=32)[0, ..., :3]
+	along = np.abs(np.diff(jet, axis=0)).mean(axis=(1, 2))
+	assert np.abs(jet[0] - jet[-1]).mean() <= along.max() * 1.25			# it meets itself
+	assert all(level[0].max() > 0.1 for level in mips(stream_frames(3, cell=32)[0], 32, True))		# at every mip
+	assert jet[:, 0].max() < 0.1 and jet[:, 12:20].mean() > 0.2			# dark at its edge, burning in its middle
+	ball = ball_frame(3, cell=64)[0, ..., 0]
+	assert ball[0].max() == ball[:, 0].max() == 0.0 and ball.max() > 0.8 and 0.2 < (ball > 0.1).mean() < 0.45		# a third of its card
 	image = np.zeros((32, 32, 4))
 	image[4:12, 4:12] = (1.0, 0.5, 0.25, 1.0)
 	data = dds(image, 16, True)

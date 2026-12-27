@@ -99,6 +99,7 @@
 #include "GameClient/Keyboard.h"
 #include "GameClient/MetaEvent.h"
 #include "GameClient/GameWindowTransitions.h"
+#include "GameClient/TankSkin.h"
 #include "GameClient/GUICallbacks.h"
 
 #include "GameNetwork/GameInfo.h"
@@ -5779,6 +5780,23 @@ void ControlBar::setCommandBarBorder( GameWindow *button, CommandButtonMappedBor
 
 
 //-------------------------------------------------------------------------------------------------
+const Image *ControlBar_abilityImage( const CommandButton *button, Int abilitySkin )
+{
+	AsciiString name;
+	name.format( "ReforgedAbilityIcon%d", abilitySkin );
+	const Image *worn = abilitySkin != 0 ? TheMappedImageCollection->findImageByName( name ) : NULL;
+	return worn ? worn : button->getButtonImage();
+}
+
+//-------------------------------------------------------------------------------------------------
+const Image *ControlBar_buttonImage( const CommandButton *button )
+{
+	const Player *player = ThePlayerList ? ThePlayerList->getLocalPlayer() : NULL;		// none while the bar is made
+	const SkinLoadout loadout = player ? TankSkin_ofPlayer( player->getPlayerIndex() ) : 0;
+	return ControlBar_abilityImage( button, TankSkin_forButton( loadout, button->getName() ) );
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Set the command data into the control */
 //-------------------------------------------------------------------------------------------------
 
@@ -5824,7 +5842,7 @@ void ControlBar::setControlCommand( GameWindow *button, const CommandButton *com
 	//
 	// a mod's button may have no picture (ImageCollection::dropModImagesWithoutTexture): the window is
 	// recycled, so it drops the last one's, and the button's name is written in its place
-	GadgetButtonSetEnabledImage( button, commandButton->getButtonImage() );
+	GadgetButtonSetEnabledImage( button, ControlBar_buttonImage( commandButton ) );
 	UnicodeString caption;
 	if( commandButton->getButtonImage() == NULL && commandButton->getTextLabel().isNotEmpty() )
 	{

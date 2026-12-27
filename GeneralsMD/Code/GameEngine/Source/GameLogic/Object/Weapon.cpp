@@ -60,6 +60,7 @@
 #include "GameClient/GameClient.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/ParticleSys.h"
+#include "GameClient/TankSkin.h"
 
 #include "GameLogic/Damage.h"
 #include "GameLogic/ExperienceTracker.h"
@@ -1161,7 +1162,8 @@ UnsignedInt WeaponTemplate::fireWeaponTemplate
 																										reDir,
 																										&targetPos,
 																										getPrimaryDamageRadius(bonus),
-																										isContactWeapon()
+																										isContactWeapon(),
+																										TankSkin_forWeapon( TankSkin_ofOwner( sourceObj ), getName() )
 																										);
 		}
 	}

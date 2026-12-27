@@ -18,25 +18,22 @@
 // Modified 2026 by Olcay Seygan for Zero Hour Reforged; see the git history.
 
 // W3DModelPreview.cpp: Display::drawModelPreview on W3D, one unit model drawn live inside a
-// rectangle of a shell screen (the skins screen); Display::drawShowcase, a team's units made the
+// rectangle of a shell screen (the Customize page's cards); Display::drawShowcase, a team's units made the
 // same way and stood on the versus load screen's hillside; and Display::openUnitStage, one unit made
 // the same way and always travelling, in the world's place (both at the end of the file).
 //
 // The 3D cursor is the precedent (W3DMouse::draw): a scene of its own and a camera of its own,
 // rendered after the interface with the depth cleared, which the interface does not use.  The
 // rectangle is an off-centre view plane over the whole screen (ModelPreviewFrame.h), since the
-// camera's viewport never reaches Direct3D 11.  There is no scissor, so a turning model is framed by
-// the cylinder its body sweeps about its own up axis, which it cannot leave at any turn, and a still
-// (a card) by its body's box corners at its one turn (ModelPreviewFrame::fitPoints).  Rotors are
-// hidden either way: nothing could clip their tips, and framing them shrank a Chinook to two thirds.
+// camera's viewport never reaches Direct3D 11.  There is no scissor, so the model is framed by its
+// body's box corners at its one turn (ModelPreviewFrame::fitPoints).  Rotors are hidden: nothing could
+// clip their tips, and framing them shrank a Chinook to two thirds.
 //
 // The model is what a Drawable of the template draws in its default state: every W3DModelDraw kind
 // of draw module the Drawable would make (the same MinLODRequired filter), each made by the asset
 // manager with the skin and the house colour as W3DModelDraw makes it, with what that module hides
 // hidden: the state's Hide/ShowSubObject lines, its muzzle flashes and every headlight beam, and its
-// state's first animation looping (a Chinook's rotors).  It stands on a low octagonal steel plate with
-// a line in the house colour, drawn as 2D triangles projected through the same camera before the
-// model, so the model always stands over it.
+// state's first animation looping (a Chinook's rotors).
 //
 // No GameLogic: no Object, no Drawable, nothing from the logic frame or its random stream.  The
 // asset manager and the module data's state lookup are the render's to call (the tick parks the
@@ -103,8 +100,7 @@
 namespace {
 
 const float PREVIEW_TAN_HALF = 0.36f;			// about 40 degrees across the rectangle's narrower side
-const float PREVIEW_ELEVATION = 0.38f;		// the eye about 22 degrees above the plate
-const float PREVIEW_STILL_ELEVATION = 0.50f;	// a still from about 29 degrees, so the roof shows with the side
+const float PREVIEW_ELEVATION = 0.50f;		// from about 29 degrees, so the roof shows with the side
 const float PREVIEW_HELD_SHARE = 0.94f;		// the body inside this share of the rectangle's half spans
 const float PREVIEW_DIM = 0.6f;					// the light a look the account lacks is drawn under: dark enough to
 																					// read as locked beside an owned one, light enough that Bronze, Gold
@@ -152,15 +148,9 @@ struct PreviewModel
 	std::vector<RenderObjClass *> parts;	// one a draw module; empty when the template has no model
 	std::vector<PreviewDraw> draws;		// each part's draw module,
 	std::vector<Vector3> offsets;			// and where on the model it is: a Technical's gunner stands in its bed
-	Vector3 center;										// the middle of what it sweeps turning: on its up axis, its box's middle height
-	float radius;											// the sphere round that holding all of it at any turn
-	float footprint;									// how far from the axis it reaches sideways
-	float body;												// the plate's size: its body round the axis, long guns left out
-	Bool drawn;												// one draw went through whole (Direct3D 11 compiles a new program off the frame)
 	std::vector<Vector3> corners;			// the visible parts' box corners at the origin pose, rotor discs left out
 	std::vector<RenderObjClass *> rotors;	// the rotors' own parts, held, hidden in a still
-	float sweep;											// how far the corners reach from the up axis
-	float lowZ, highZ;								// and how low and high they go
+	float lowZ, highZ;								// how low and high the corners go
 	std::vector<PreviewTurret> turrets;	// what the load screen's hillside turns
 };
 
@@ -345,12 +335,6 @@ PreviewModel makeModel(const AsciiString &templateName, const AsciiString &state
 	m.state = stateName;
 	m.skin = skin;
 	m.house = house;
-	m.center.Set(0, 0, 0);
-	m.radius = 1.0f;
-	m.footprint = 1.0f;
-	m.body = 1.0f;
-	m.drawn = FALSE;
-	m.sweep = 1.0f;
 	m.lowZ = 0.0f;
 	m.highZ = 1.0f;
 
@@ -364,7 +348,6 @@ PreviewModel makeModel(const AsciiString &templateName, const AsciiString &state
 	ModelConditionFlags flags = conditionsOf(stateName);
 
 	// every draw module a Drawable of it would make (Drawable's constructor), the W3DModelDraw kinds drawn
-	Vector3 lo(0, 0, 0), hi(0, 0, 0);
 	std::vector<AABoxClass> shown;		// every visible part's own box
 	std::vector<RenderObjClass *> shownParts;	// and the part, held; NULL for a model taken whole
 	const std::vector<PreviewDraw> draws = drawsAsBuilt(*tmpl, &flags);
@@ -498,16 +481,6 @@ PreviewModel makeModel(const AsciiString &templateName, const AsciiString &state
 			shown.push_back(box);
 			shownParts.push_back(NULL);
 		}
-		if (m.parts.empty())
-		{
-			lo = partLo;
-			hi = partHi;
-		}
-		else
-		{
-			lo.Update_Min(partLo);
-			hi.Update_Max(partHi);
-		}
 		m.parts.push_back(robj);
 		m.draws.push_back(draws[d]);
 		m.offsets.push_back(offset);
@@ -530,17 +503,6 @@ PreviewModel makeModel(const AsciiString &templateName, const AsciiString &state
 		DEBUG_LOG(("MODELPREVIEW: nothing to draw for '%s'\n", templateName.str()));
 		return m;
 	}
-
-	// It turns about its own origin, the upright the game turns it about, so what it sweeps is a
-	// cylinder round that axis: its box's farthest corner sideways, its box's height.  The bounding
-	// sphere's centre sits well off the axis on a long barrel (a Crusader's 15 units forward), and
-	// turning about that centre left the hull off its plate.
-	const float farX = WWMath::Max(fabsf(lo.X), fabsf(hi.X));
-	const float farY = WWMath::Max(fabsf(lo.Y), fabsf(hi.Y));
-	m.footprint = WWMath::Max(sqrtf(farX * farX + farY * farY), 0.5f);
-	const float halfHeight = 0.5f * (hi.Z - lo.Z);
-	m.center.Set(0.0f, 0.0f, 0.5f * (hi.Z + lo.Z));
-	m.radius = sqrtf(m.footprint * m.footprint + halfHeight * halfHeight);
 
 	// The frame holds the body; a rotor is hidden in the preview: a part over twelve times wider than
 	// it is tall and at least a quarter of the model's width is a disc (the Chinook's blades reach 20
@@ -595,20 +557,11 @@ PreviewModel makeModel(const AsciiString &templateName, const AsciiString &state
 	}
 	for (size_t i = 0; i < shownParts.size(); ++i)
 		REF_PTR_RELEASE(shownParts[i]);
-	m.sweep = 0.5f;
-	for (size_t i = 0; i < m.corners.size(); ++i)
-		m.sweep = WWMath::Max(m.sweep, sqrtf(m.corners[i].X * m.corners[i].X + m.corners[i].Y * m.corners[i].Y));
 	m.lowZ = bodyLo.Z;
 	m.highZ = bodyHi.Z;
 
-	// the body round the axis: the box's nearer end each way, mirrored, which leaves out a gun
-	// reaching far forward (the Crusader's box runs -15 to +45 on X, its hull about 15 each way)
-	const float nearX = WWMath::Max(WWMath::Min(fabsf(bodyLo.X), fabsf(bodyHi.X)), 0.0f);
-	const float nearY = WWMath::Max(WWMath::Min(fabsf(bodyLo.Y), fabsf(bodyHi.Y)), 0.0f);
-	m.body = WWMath::Max(sqrtf(nearX * nearX + nearY * nearY), 0.25f * m.sweep);
-
-	DEBUG_LOG(("MODELPREVIEW: '%s' skin %d, %d parts, swept radius %.1f, body %.1f, body sweep %.1f, body box (%.1f,%.1f,%.1f) to (%.1f,%.1f,%.1f), %d discs\n",
-		templateName.str(), skin, (Int)m.parts.size(), m.footprint, m.body, m.sweep,
+	DEBUG_LOG(("MODELPREVIEW: '%s' skin %d, %d parts, body box (%.1f,%.1f,%.1f) to (%.1f,%.1f,%.1f), %d discs\n",
+		templateName.str(), skin, (Int)m.parts.size(),
 		bodyLo.X, bodyLo.Y, bodyLo.Z, bodyHi.X, bodyHi.Y, bodyHi.Z, (Int)m.rotors.size()));
 	return m;
 }
@@ -684,17 +637,6 @@ void setPreviewLight(float share)
 	}
 }
 
-UnsignedInt scaleColor(UnsignedInt argb, float k)
-{
-	UnsignedInt r = (UnsignedInt)((float)((argb >> 16) & 0xff) * k);
-	UnsignedInt g = (UnsignedInt)((float)((argb >> 8) & 0xff) * k);
-	UnsignedInt b = (UnsignedInt)((float)(argb & 0xff) * k);
-	if (r > 255) r = 255;
-	if (g > 255) g = 255;
-	if (b > 255) b = 255;
-	return (argb & 0xff000000) | (r << 16) | (g << 8) | b;
-}
-
 // draws Direct3D 11 has left out so far while a program compiled off the frame; nought on Direct3D 9
 unsigned long long drawsWaited()
 {
@@ -709,9 +651,9 @@ unsigned long long drawsWaited()
 
 // W3DDisplay::drawModelPreview ===============================================
 //=============================================================================
-void W3DDisplay::drawModelPreview( const AsciiString &templateName, Int skin, Color house, Int x, Int y, Int w, Int h, Real turns, Bool dim, Bool still, const char *state )
+void W3DDisplay::drawModelPreview( const AsciiString &templateName, Int skin, Color house, Int x, Int y, Int w, Int h, Real turns, Bool dim, const char *state )
 {
-	if( isRecording() ) { record( [=]() { drawModelPreview( templateName, skin, house, x, y, w, h, turns, dim, still, state ); } ); return; }
+	if( isRecording() ) { record( [=]() { drawModelPreview( templateName, skin, house, x, y, w, h, turns, dim, state ); } ); return; }
 	if( w <= 0 || h <= 0 || m_assetManager == NULL || templateName.isEmpty() )
 		return;
 
@@ -727,36 +669,16 @@ void W3DDisplay::drawModelPreview( const AsciiString &templateName, Int skin, Co
 		const float H = (float)getHeight();
 		const ModelPreviewFrame::ViewPlane plane = ModelPreviewFrame::forPanel( W, H, (float)x, (float)y, (float)w, (float)h, PREVIEW_TAN_HALF );
 
-		// the plate: an octagon round the model's body, a little wider, never past what the body sweeps
-		// (a barrel past the edge reads better than a hull on a plate twice its size); none for a still
-		const float plateRadius = still ? 0.0f : WWMath::Min( model->body * 1.25f, model->sweep );
-		const float plateThick = plateRadius * 0.10f;
 		const float angle = (float)turns * 2.0f * WWMATH_PI;
-		const float elevation = still ? PREVIEW_STILL_ELEVATION : PREVIEW_ELEVATION;
-		const Vector3 toEye( cosf( PREVIEW_YAW ) * cosf( elevation ), sinf( PREVIEW_YAW ) * cosf( elevation ), sinf( elevation ) );
+		const Vector3 toEye( cosf( PREVIEW_YAW ) * cosf( PREVIEW_ELEVATION ), sinf( PREVIEW_YAW ) * cosf( PREVIEW_ELEVATION ), sinf( PREVIEW_ELEVATION ) );
 
-		// What the frame holds.  A still: the body's box corners at this turn, tight.  Turning: the
-		// cylinder the body sweeps and the plate under it, the same at every turn so the model never
-		// leaves the rectangle and the frame never breathes.  Rotors are hidden (below), so the body
-		// alone sets the size.
+		// the frame holds the body's box corners at this turn, tight; rotors are hidden (below)
 		std::vector<Vector3> points;
 		const float c = cosf( angle ), s = sinf( angle );
-		if( still )
+		for( size_t i = 0; i < model->corners.size(); ++i )
 		{
-			for( size_t i = 0; i < model->corners.size(); ++i )
-			{
-				const Vector3 &p = model->corners[ i ];
-				points.push_back( Vector3( c * p.X - s * p.Y, s * p.X + c * p.Y, p.Z ) );
-			}
-		}
-		else
-		{
-			for( Int k = 0; k < 16; ++k )
-			{
-				const float a = (float)k * WWMATH_PI / 8.0f;
-				points.push_back( Vector3( model->sweep * cosf( a ), model->sweep * sinf( a ), model->highZ ) );
-				points.push_back( Vector3( model->sweep * cosf( a ), model->sweep * sinf( a ), WWMath::Min( model->lowZ, -plateThick ) ) );
-			}
+			const Vector3 &p = model->corners[ i ];
+			points.push_back( Vector3( c * p.X - s * p.Y, s * p.X + c * p.Y, p.Z ) );
 		}
 
 		// across the view (right, up) and toward the eye, then the tightest eye for this rectangle
@@ -789,77 +711,23 @@ void W3DDisplay::drawModelPreview( const AsciiString &templateName, Int skin, Co
 		modelTransform.Rotate_Z( angle );
 		placeModel( *model, modelTransform );
 
-		// Until the model has drawn whole once, no plate and no dim: on Direct3D 11 a new program is
-		// compiled off the frame and its draws are left out meanwhile, and a plate standing empty for
-		// those frames looks broken.  The model pops in, the plate with it on the next frame.
-		const float shade = dim ? PREVIEW_DIM : 1.0f;
-		if( model->drawn && !still )
-		{
-			// the plate, through the camera; the 2D renderer's triangles are drawn in the order added, so
-			// the sides first and the top over them hides the far ones from this height
-			const UnsignedInt steel = scaleColor( 0xFF3B4148, shade );
-			const UnsignedInt line = scaleColor( house != 0 ? ( (UnsignedInt)house | 0xFF000000 ) : 0xFF8A929C, shade );
-			Vector2 top[8], bottom[8], inner[8];
-			for( Int i = 0; i < 8; ++i )
-			{
-				const float a = angle + ( (float)i + 0.5f ) * WWMATH_PI / 4.0f;
-				Vector3 ndc;
-				s_camera->Project( ndc, Vector3( plateRadius * cosf( a ), plateRadius * sinf( a ), 0.0f ) );
-				ModelPreviewFrame::ndcToPixel( ndc.X, ndc.Y, W, H, &top[i].X, &top[i].Y );
-				s_camera->Project( ndc, Vector3( plateRadius * cosf( a ), plateRadius * sinf( a ), -plateThick ) );
-				ModelPreviewFrame::ndcToPixel( ndc.X, ndc.Y, W, H, &bottom[i].X, &bottom[i].Y );
-				s_camera->Project( ndc, Vector3( 0.84f * plateRadius * cosf( a ), 0.84f * plateRadius * sinf( a ), 0.0f ) );
-				ModelPreviewFrame::ndcToPixel( ndc.X, ndc.Y, W, H, &inner[i].X, &inner[i].Y );
-			}
-			Vector3 ndc;
-			Vector2 middle;
-			s_camera->Project( ndc, Vector3( 0.0f, 0.0f, 0.0f ) );
-			ModelPreviewFrame::ndcToPixel( ndc.X, ndc.Y, W, H, &middle.X, &middle.Y );
-
-			const Vector2 noUV( 0.0f, 0.0f );
-			if( setup2D( NULL, FALSE ) )
-				m_2DRender->Enable_Texturing( FALSE );
-			for( Int i = 0; i < 8; ++i )
-			{
-				// a side lit by how far it faces the eye's way round
-				const float a = angle + ( (float)i + 1.0f ) * WWMATH_PI / 4.0f;
-				const float facing = cosf( a - PREVIEW_YAW );
-				const UnsignedInt side = scaleColor( steel, 0.55f + 0.35f * ( facing > 0.0f ? facing : 0.0f ) );
-				const Int j = ( i + 1 ) % 8;
-				m_2DRender->Add_Tri( top[i], top[j], bottom[j], noUV, noUV, noUV, side );
-				m_2DRender->Add_Tri( top[i], bottom[j], bottom[i], noUV, noUV, noUV, side );
-			}
-			for( Int i = 0; i < 8; ++i )
-				m_2DRender->Add_Tri( middle, top[i], top[( i + 1 ) % 8], noUV, noUV, noUV, steel );
-			for( Int i = 0; i < 8; ++i )
-			{
-				m_2DRender->Add_Line( top[i], top[( i + 1 ) % 8], 1.0f, scaleColor( 0xFF6C747E, shade ) );
-				m_2DRender->Add_Line( inner[i], inner[( i + 1 ) % 8], 2.0f, line );
-			}
-			finish2D();
-			flush2D();
-		}
-
 		// on Direct3D 11 the world's shadow receiving stays on after it, and this perspective draw
 		// would sample the shell map's sun map
 		Direct3D11_Clear_Shadow_Parameters();
 
 		// a look the account lacks: the same model under a fraction of the light, so the model goes
 		// dark and nothing round it does
-		setPreviewLight( shade );
+		setPreviewLight( dim ? PREVIEW_DIM : 1.0f );
 		// the rotors stay out: their discs reach half again past a Chinook's hull, framing them shrank
 		// the body to two thirds, and there is no scissor to clip their tips at the rectangle
 		// ponytail: hidden rather than clipped; a viewport or scissor seam in both backends would let them turn
 		for( size_t i = 0; i < model->rotors.size(); ++i )
 			model->rotors[ i ]->Set_Hidden( true );
-		const unsigned long long waitedBefore = drawsWaited();
 		for( size_t i = 0; i < model->parts.size(); ++i )
 			s_scene->Add_Render_Object( model->parts[ i ] );
 		WW3D::Render( s_scene, s_camera, false, true );
 		for( size_t i = 0; i < model->parts.size(); ++i )
 			s_scene->Remove_Render_Object( model->parts[ i ] );
-		if( drawsWaited() == waitedBefore )
-			model->drawn = TRUE;
 	}
 
 }  // end drawModelPreview
@@ -1275,6 +1143,8 @@ void closeSet(ShowcaseSet &set)
 		assets->Remove_Prototype(names[i]);
 	DEBUG_LOG(("SHOWCASE: closed, %d prototypes let go (none left means the map's purge took them)\n", (Int)names.size()));
 }
+
+const UnsignedInt64 EVERY_SKIN = ~(UnsignedInt64)0;
 
 /// the skin a loadout puts in that slot of the template's default model, 0 for none
 Int skinWorn(const AsciiString &templateName, UnsignedInt64 skins, TankSkinSlot slot = TANK_SKIN_LOOK)
@@ -1791,6 +1661,14 @@ const float SKY_BURNER = 5.5f;										// the afterburner's glare (JetLenzflare
 const float SKY_FLAME_SECONDS = 0.09f;						// how long the flame behind it lasts: a match's, three times that, would leave the picture at this speed
 const Int SKY_FLAME_STEPS = 36;										// as it narrows from one to the next, fewer show as a stair
 const float SKY_FLAME_HALF_WIDE = 1.9f;						// at the engine, of its sheet, whose edges are dark
+const Int JET_PUFFS = 24;														// of the flame an ability is shown by
+const float JET_LAYERS = 4.0f;										// of them over each other are full fire: where more lie, each burns lower, or it goes white
+const float JET_SECONDS = 0.55f;									// from the gun to where one is out,
+const float JET_REACH = 46.0f;										// that far from it,
+const float JET_SEEN = 0.7f;											// this much of the way in the picture
+const float JET_RISE = 7.0f;											// fire goes up as it slows
+const float JET_HALF_WIDE = 11.0f;								// at its end
+const float JET_BORN = 0.2f;											// of a particle's life: its first colour key is the dark it comes out of
 const Int SKY_SPARKS = 9;													// along the flame of an engine
 const float SKY_SPARKS_FARTHER = 1.7f;						// than the flame, those thrown off it
 const float SKY_VAPOUR_HAZE = 0.35f;							// the haze's colour is that much of the vapour's
@@ -1958,6 +1836,7 @@ struct StageRoad
 	StageGround *ground;
 	StageSprites *dust, *shade, *lamps;		// the shade is the one right under the unit, which the low sun's shadow leaves out
 	StageSprites *vapour, *glare, *flame, *sparks;		// off an aircraft's wing tips and out of its engines
+	StageSprites *fire, *greyFire;				// out of a gun whose ability is shown: a flame as it is, and one an ability skin tints
 	std::vector<DynamicMeshClass *> hung;	// all of those, to be taken down again
 	double travelled, foregroundTravelled;
 	double daySeconds;
@@ -1965,7 +1844,7 @@ struct StageRoad
 	StageRoad(Int inClimate, Color inHouse, UnsignedInt seed) : climate(inClimate), weather(STAGE_CLEAR), house(inHouse), dice(seed),
 		land(inClimate, dice), way(inClimate, dice.state), ridge(inClimate == STAGE_DESERT ? dice.below(2) : inClimate + 1),
 		comingKind(0), comingLit(FALSE), isComing(FALSE), sinceLast(0.0), ground(NULL), dust(NULL), shade(NULL), lamps(NULL),
-		vapour(NULL), glare(NULL), flame(NULL), sparks(NULL), travelled(0.0), foregroundTravelled(0.0), daySeconds(0.0), flownSeconds(0.0) {}
+		vapour(NULL), glare(NULL), flame(NULL), sparks(NULL), fire(NULL), greyFire(NULL), travelled(0.0), foregroundTravelled(0.0), daySeconds(0.0), flownSeconds(0.0) {}
 };
 
 /// a wheel of the unit's on its bone
@@ -1996,8 +1875,12 @@ struct StageUnit
 	Bool flies;													// in the sky's set
 	float turn;														// which way it flies there
 	IRegion2D room;												// its page's on the screen
-	Int engineSkin;
+	Int engineSkin, abilitySkin;
 	StageBurner burner;
+	TankSkinSlot shown;										// which of its skins' slots its page is at
+	const ParticleSystemTemplate *jet;		// what its gun spits, NULL unless an ability is shown
+	size_t muzzlePart;										// the part and bone it comes out of
+	Int muzzleBone;
 	Vector3 spot;													// where it flies: its place in a formation, nought alone
 	float ahead;													// seconds its sway is ahead of the clock, or a formation would sway as one
 	std::vector<Vector3> wingtips, engines;	// in the unit's own space
@@ -2012,7 +1895,7 @@ struct StageUnit
 	float speed;													// units a second
 	float noseUp;													// radians, a plane's while it climbs
 	Bool drawnWhole;											// once, with every program it needs
-	StageUnit() : riderPart(0), riderBone(0), flies(FALSE), turn(SKY_TURN), room(), engineSkin(0), spot(0, 0, 0), ahead(0), belts(0), beltSlides(0), stride(0), halfLong(0), halfWide(0), headlights(FALSE), focus(0), sharp(0), speed(0), noseUp(0), drawnWhole(FALSE) {}
+	StageUnit() : riderPart(0), riderBone(0), flies(FALSE), turn(SKY_TURN), room(), engineSkin(0), abilitySkin(0), shown(TANK_SKIN_LOOK), jet(NULL), muzzlePart(0), muzzleBone(0), spot(0, 0, 0), ahead(0), belts(0), beltSlides(0), stride(0), halfLong(0), halfWide(0), headlights(FALSE), focus(0), sharp(0), speed(0), noseUp(0), drawnWhole(FALSE) {}
 	/// nosed up as far as it goes up; a helicopter rises as it is
 	void climb(float climbs) { noseUp = unit.rotors.empty() ? atan2f(climbs, speed) : 0.0f; }
 	Bool rolls() const { return belts > 0 || !wheels.empty(); }
@@ -2979,6 +2862,8 @@ void openRoad(UnitStage &s, Int base)
 	road.shade->Set_Sort_Level(SORT_LEVEL_BIN1);		// under the dust
 	road.lamps = hangSprites(road, "EXFuzzyDot.tga", LAMPS_MOST, TRUE);
 	hangExhaust(road, 1);
+	road.fire = hangSprites(road, "ReforgedFireLoop.tga", JET_PUFFS, TRUE);
+	road.greyFire = hangSprites(road, "ReforgedAbilityFlame.tga", JET_PUFFS, TRUE);
 	road.flownSeconds = visit.between(0.0f, STAGE_ROUND_MOST);
 }
 
@@ -3105,8 +2990,8 @@ void trailVapour(StageSprites &vapour, const StageUnit &s, const Vector3 &eye, c
 			[&](float share) { return spriteColour(haze, SKY_VAPOUR_HAZE, THICKEST * (1.0f - share) * (1.0f - share)); });
 }
 
-/// a particle's colour that far through its life, which its last colour key ends
-UnsignedInt burntColour(const ParticleSystemTemplate &burnt, float share)
+/// a particle's colour that far through its life, which its last colour key ends, in an ability skin's Tint, out of a sheet that bright
+UnsignedInt burntColour(const ParticleSystemTemplate &burnt, float share, Int abilitySkin = 0, float sheet = 1.0f)
 {
 	const RGBColorKeyframe *keys = burnt.getColorKeys();
 	Int last = 0;
@@ -3118,8 +3003,10 @@ UnsignedInt burntColour(const ParticleSystemTemplate &burnt, float share)
 		++next;
 	const RGBColorKeyframe &from = keys[next > 0 ? next - 1 : 0], &to = keys[next];
 	const float between = next > 0 ? (frame - from.frame.raw()) / (float)(to.frame.raw() - from.frame.raw()) : 0.0f;
-	const Real colour[3] = { WWMath::Lerp(from.color.red, to.color.red, between), WWMath::Lerp(from.color.green, to.color.green, between), WWMath::Lerp(from.color.blue, to.color.blue, between) };
-	return spriteColour(colour, 1.0f, 1.0f);
+	const RGBColor own = { WWMath::Lerp(from.color.red, to.color.red, between), WWMath::Lerp(from.color.green, to.color.green, between), WWMath::Lerp(from.color.blue, to.color.blue, between) };
+	const RGBColor burning = TankSkin_tinted(abilitySkin, own);
+	const Real colour[3] = { burning.red, burning.green, burning.blue };
+	return spriteColour(colour, sheet, 1.0f);
 }
 
 /// what the unit's engines burn in the state it stands in, the engine skin's effect in the place of its own
@@ -3194,6 +3081,62 @@ void fitEngines(StageUnit &s, Int engineSkin)
 	const std::vector<AsciiString> &putOut = TankSkin_hiddenParts(engineSkin);
 	for (size_t i = 0; i < putOut.size(); ++i)
 		hideShowSubObject(s.unit.parts[0], putOut[i].str(), TRUE);
+}
+
+/// the gun an ability is shown from: the first bone the unit's weapons play their fire at
+void findMuzzle(StageUnit &s)
+{
+	for (size_t d = 0; d < s.unit.draws.size(); ++d)
+	{
+		const W3DModelDrawModuleData *draw = s.unit.draws[d].thing->getDrawModuleInfo().getNthData(s.unit.draws[d].module)->getAsW3DModelDrawModuleData();
+		const ModelConditionInfo *state = draw->findBestInfo(conditionsOf(s.unit.state));
+		for (Int slot = 0; slot < WEAPONSLOT_COUNT; ++slot)
+		{
+			AsciiString bone = state->m_weaponFireFXBoneName[slot];
+			if (bone.isEmpty())
+				continue;
+			s.muzzlePart = d;
+			s.muzzleBone = s.unit.parts[d]->Get_Bone_Index(bone.str());
+			if (s.muzzleBone > 0)
+				return;
+			bone.concat("01");
+			s.muzzleBone = s.unit.parts[d]->Get_Bone_Index(bone.str());
+			if (s.muzzleBone > 0)
+				return;
+		}
+	}
+}
+
+/// the fire out of the gun whose ability is shown, each flame of it a run of the sheet's frames
+void spitFire(StageRoad &road, const StageUnit &s, float seconds)
+{
+	const Int SHEET_CELLS = 8, FRAMES = SHEET_CELLS * SHEET_CELLS, FRAMES_A_SECOND = 24;
+	road.fire->begin();
+	road.greyFire->begin();
+	if (s.jet)
+	{
+		StageSprites &fire = s.abilitySkin != 0 ? *road.greyFire : *road.fire;
+		const Matrix3D muzzle = s.unit.parts[s.muzzlePart]->Get_Bone_Transform(s.muzzleBone);
+		for (Int puff = 0; puff < JET_PUFFS; ++puff)
+		{
+			const float turns = (puff + 0.5f) / JET_PUFFS + seconds / JET_SECONDS;
+			const Int turn = (Int)turns;
+			const float share = turns - turn, way = share * (1.6f - 0.6f * share);		// it slows
+			const float wide = JET_HALF_WIDE * (0.12f + 0.88f * way) * (0.8f + 0.4f * skyChance(puff, turn, 0));
+			const float apart = JET_REACH * (1.6f - 1.2f * share) / JET_PUFFS, layers = 2.0f * wide / apart;
+			const float strays = 0.35f * wide;
+			const Vector3 at = muzzle.Get_Translation() + muzzle.Get_X_Vector() * (JET_REACH * way)
+				+ Vector3(strays * (2.0f * skyChance(puff, turn, 1) - 1.0f), 0.0f, strays * (2.0f * skyChance(puff, turn, 2) - 1.0f) + JET_RISE * share * share);
+			const float lean = WWMATH_PI * (2.0f * skyChance(puff, turn, 3) - 1.0f);
+			const Vector3 right(wide * cosf(lean), 0.0f, wide * sinf(lean)), up(-wide * sinf(lean), 0.0f, wide * cosf(lean));
+			const Int frame = ((Int)(FRAMES * skyChance(puff, turn, 4)) + (Int)(share * JET_SECONDS * FRAMES_A_SECOND)) % FRAMES;
+			const float column = (float)(frame % SHEET_CELLS), row = (float)(frame / SHEET_CELLS);
+			fire.add(at, right, up, RectClass(column / SHEET_CELLS, row / SHEET_CELLS, (column + 1.0f) / SHEET_CELLS, (row + 1.0f) / SHEET_CELLS),
+				burntColour(*s.jet, JET_BORN + (1.0f - JET_BORN) * share, s.abilitySkin, max(1.0f, layers / JET_LAYERS)));
+		}
+	}
+	road.fire->end();
+	road.greyFire->end();
 }
 
 /// what the aircraft on the stage leave in the air, laid anew
@@ -3640,12 +3583,14 @@ Int textureCount()
 
 // W3DDisplay::openUnitStage ===================================================
 //=============================================================================
-Bool W3DDisplay::openUnitStage( const AsciiString &templateName, UnsignedInt64 skins, Bool isFromBehind )
+Bool W3DDisplay::openUnitStage( const AsciiString &templateName, UnsignedInt64 skins, TankSkinSlot shown )
 {
 	const Int skin = skinWorn( templateName, skins ), engineSkin = skinWorn( templateName, skins, TANK_SKIN_ENGINE );
-	const float turn = isFromBehind ? SKY_TURN_BEHIND : SKY_TURN;
+	const Int abilitySkin = skinWorn( templateName, skins, TANK_SKIN_ABILITY );
+	const Bool isFromBehind = shown == TANK_SKIN_ENGINE;
 	const IRegion2D room = homeStage();
-	if( s_unitStage && s_unitStage->templateName == templateName && s_unitStage->unit.skin == skin && s_unitStage->engineSkin == engineSkin && s_unitStage->turn == turn
+	if( s_unitStage && s_unitStage->templateName == templateName && s_unitStage->unit.skin == skin && s_unitStage->engineSkin == engineSkin
+		&& s_unitStage->abilitySkin == abilitySkin && s_unitStage->shown == shown
 		&& s_unitStage->room.lo.x == room.lo.x && s_unitStage->room.hi.x == room.hi.x && s_unitStage->room.hi.y == room.hi.y )
 		return TRUE;
 	const ThingTemplate *tmpl = TheThingFactory ? TheThingFactory->findTemplate( templateName, FALSE ) : NULL;
@@ -3672,7 +3617,8 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName, UnsignedInt64 s
 	std::vector<StringClass> prototypesOfLast = s.prototypes;
 	(StageUnit &)s = StageUnit();
 	s.templateName = templateName;
-	s.turn = turn;
+	s.turn = isFromBehind ? SKY_TURN_BEHIND : SKY_TURN;
+	s.shown = shown;
 	s.room = room;
 	s.flies = tmpl->isKindOf( KINDOF_AIRCRAFT );
 	const ThingTemplate *made = findBuilt( templateName );
@@ -3734,6 +3680,11 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName, UnsignedInt64 s
 		addRunningGear( s, fastest );
 	if( s.flies )
 		fitEngines( s, engineSkin );
+	s.abilitySkin = abilitySkin;
+	if( shown == TANK_SKIN_ABILITY )
+		findMuzzle( s );
+	if( s.muzzleBone > 0 )
+		s.jet = TheParticleSystemManager->findTemplate( TankSkin_abilityParticles( skinWorn( templateName, EVERY_SKIN, TANK_SKIN_ABILITY ) ) );
 	if( s.stride > 0.0f )
 	{
 		HAnimClass *steps = s.unit.parts[0]->Peek_Animation();
@@ -3753,6 +3704,11 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName, UnsignedInt64 s
 			Vector3 engine;
 			Matrix3D::Transform_Vector( place, s.engines[i], &engine );
 			points.push_back( engine + s.wind() * ( SKY_FLAME_SECONDS * s.speed ) );
+		}
+		if( s.jet )
+		{
+			const Matrix3D muzzle = s.unit.parts[s.muzzlePart]->Get_Bone_Transform( s.muzzleBone );
+			points.push_back( muzzle.Get_Translation() + muzzle.Get_X_Vector() * ( JET_SEEN * JET_REACH ) );
 		}
 		addPoints( points, s.unit, s.flies ? STAGE_BURIED : 0.0f );
 		addPoints( points, s.rider, 0.0f );
@@ -3790,7 +3746,6 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName, UnsignedInt64 s
 //=============================================================================
 AsciiString W3DDisplay::getSkinUnit( const AsciiString &templateName )
 {
-	const UnsignedInt64 EVERY_SKIN = ~(UnsignedInt64)0;
 	AsciiString unit, unitLabel, label;
 	for( Int slot = 0; slot < TANK_SKIN_SLOTS; ++slot )
 		if( TankSkin_describe( skinWorn( templateName, EVERY_SKIN, (TankSkinSlot)slot ), unit, unitLabel, label ) )
@@ -3895,6 +3850,7 @@ void W3DDisplay::drawUnitStage( void )
 	fillAir( road, lie, moment.look, s.speed, s.secondsOpen, flight.seesLand() ? 1.0f - flight.veil : 0.0f );
 
 	poseStageUnit( s, place, road.travelled, seconds, 0.0f, STAGE_TURRET_SWING / LOAD_SHOWCASE_SCAN_TURN );
+	spitFire( road, s, seconds );
 	lightHeadlights( s, moment.look );
 	// the chain's occlusion comes once a picture, and after the lens it would draw every edge of the blurred base
 	// sharp.  It goes on under the dust and the rain; from the air before anything stands in the picture, or it

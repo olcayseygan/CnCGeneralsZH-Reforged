@@ -53,6 +53,7 @@
 #include "GameClient/Drawable.h"
 #include "GameClient/ObserverCamera.h"
 #include "GameClient/ParticleSys.h"
+#include "GameClient/TankSkin.h"
 #include "GameLogic/PartitionManager.h"
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -66,6 +67,7 @@
 #endif
 
 FXListStore *TheFXListStore = NULL;					///< the FXList store definition
+Int FXSkinScope::s_worn = 0;
 
 //-------------------------------------------------------------------------------------------------
 static void adjustVector(Coord3D *vec, const Matrix3D* mtx)
@@ -355,7 +357,8 @@ public:
 			if (m_boundingCirclePct > 0)
 				radius = (primary->boundingCircleRadius * m_boundingCirclePct);
 
-			TheDisplay->createLightPulse(&primary->position, &m_color, 1, radius, m_increaseFrames, m_decreaseFrames);
+			const RGBColor color = TankSkin_tinted(FXSkinScope::worn(), m_color);
+			TheDisplay->createLightPulse(&primary->position, &color, 1, radius, m_increaseFrames, m_decreaseFrames);
 		}
 		else
 		{
@@ -367,7 +370,8 @@ public:
 	{
 		if (primary)
 		{
-			TheDisplay->createLightPulse(primary, &m_color, 1, m_radius, m_increaseFrames, m_decreaseFrames);
+			const RGBColor color = TankSkin_tinted(FXSkinScope::worn(), m_color);
+			TheDisplay->createLightPulse(primary, &color, 1, m_radius, m_increaseFrames, m_decreaseFrames);
 		}
 		else
 		{
@@ -718,7 +722,7 @@ protected:
 		{
 			for (Int i = 0; i < m_count; i++ )
 			{
-				ParticleSystem *sys = TheParticleSystemManager->createParticleSystem(tmp);
+				ParticleSystem *sys = TheParticleSystemManager->createWornParticleSystem(tmp, FXSkinScope::worn());
 				if (sys)
 				{
 					Coord3D newPos;

@@ -47,7 +47,6 @@
 #include "GameClient/OnlineHome.h"
 #include "GameClient/OnlinePlay.h"
 #include "GameClient/OnlineSelfLayout.h"
-#include "GameClient/TankSkin.h"
 #include "GameClient/UIStyle.h"
 #include "GameNetwork/GameSpyOverlay.h"
 #include "GameNetwork/GameSpy/PeerDefs.h"
@@ -55,10 +54,6 @@
 #include "GameNetwork/GameSpy/BuddyDefs.h"
 #include "GameNetwork/Online/OnlineQueues.h"
 #include "GameNetwork/WOLBrowser/WebBrowser.h"
-
-#include <algorithm>
-#include <chrono>
-#include <math.h>
 
 // window ids -------------------------------------------------------------------------------------
 static NameKeyType parentWindowID = NAMEKEY_INVALID;
@@ -167,7 +162,7 @@ static UnicodeString capsFit( const char *key, Int room )
 //-------------------------------------------------------------------------------------------------
 // What the panel shows: the boxes, rows, pictures and words of the open page, laid out whenever its
 // data changes and drawn every frame by drawPanel, the master's WindowLadder draw, after the head.
-// The keys, the ladder's rows and the skins page's units, looks and filters are buttons over it.
+// The keys and the ladder's rows are buttons over it.
 //-------------------------------------------------------------------------------------------------
 enum PieceKind { PIECE_FILL, PIECE_LINE, PIECE_IMAGE, PIECE_WORDS, PIECE_CAPS, PIECE_BOX, PIECE_ROW, PIECE_LIT, PIECE_CARET, PIECE_NICK };
 struct Piece
@@ -253,15 +248,6 @@ static DisplayString *newWords( const UnicodeString &text, GameFont *font, Int w
 	return words;
 }
 
-static Int measure( const UnicodeString &text, GameFont *font )
-{
-	DisplayString *words = newWords( text, font );
-	Int width, height;
-	words->getSize( &width, &height );
-	TheDisplayStringManager->freeDisplayString( words );
-	return width;
-}
-
 enum { ALIGN_LEFT, ALIGN_RIGHT };
 /** Words on the panel from x, or ending at x (ALIGN_RIGHT), centred on the band y to y + band (their
 	* top at y when band is 0).  Returns their width. */
@@ -316,8 +302,6 @@ static void addSection( const char *key, Real left, Real top, Real right )
 	addCaps( capsFit( key, bx( right ) - bx( left + 16.0f ) ), bx( left + 16.0f ), by( top + 16.0f ), bp( 18.0f ), UIStyle::ACTIVE );
 }
 
-static void drawSkinsHero( void );
-
 static void drawPanel( GameWindow *window, WinInstanceData *instData )
 {
 	homeStandOn( TRUE );
@@ -349,7 +333,6 @@ static void drawPanel( GameWindow *window, WinInstanceData *instData )
 			default:					p.words->draw( p.x, p.y, p.color, UIStyle::SHADOW ); break;
 		}
 	}
-	drawSkinsHero();
 }
 
 /// a key drawn in the menu language, lit when primary; shown or hidden
@@ -748,8 +731,6 @@ static void createLadderGadgets( void )
 	showKey( buttonPrev, TRUE );
 	showKey( buttonNext, TRUE, TRUE );
 	showKey( buttonJump, TRUE );
-	showKey( findChild( "ButtonSave" ), FALSE );
-	showKey( findChild( "ButtonAction" ), FALSE );
 	for (Int i = 0; i < LADDER_ROWS; ++i)
 	{
 		char name[ 64 ];
@@ -831,7 +812,7 @@ static void requestLadderPage( Int offset )
 
 /** A row clicked: its player's card over the ladder.  The ladder carries no account ids, so another
 	* player's card shows his ratings and record (stats{nick}) and no match history; his own has both. */
-static Bool openRowCard( GameWindow *control )
+static void openRowCard( GameWindow *control )
 {
 	for (Int i = 0; i < LADDER_ROWS; ++i)
 	{
@@ -850,854 +831,8 @@ static Bool openRowCard( GameWindow *control )
 		GameSpyCloseOverlay( GSOVERLAY_PLAYERINFO );
 		SetLookAtPlayer( id, s_rowNick[ i ] );
 		GameSpyOpenOverlay( GSOVERLAY_PLAYERINFO );
-		return TRUE;
-	}
-	return FALSE;
-}
-
-//-------------------------------------------------------------------------------------------------
-// The skins page, the Skins tab (README-online-self.md, "Skins"), three panels.  Left, the units
-// SkinsReforged.ini dresses, one side's under its tab, each with its cameo, how many of its looks the
-// account owns and that count as a bar.  Middle, the picked unit's looks as cards sized to their count,
-// each its model drawn live at one fixed angle and its name, a tick on the worn and the picked one and a
-// padlock on a locked one, under the owned bar and an All, Owned, Locked filter.  Right, the look in
-// focus turning on its plate, its name and one key: Wear, Worn (Picked until saved), or for a look the
-// account lacks what earns it, which opens zerohour.gg, or the pass's page for a look the pass gives.
-// Save sends the whole loadout; once the site took it the next room and Quick Match seat it
-// (OnlineSaveSkins).
-//-------------------------------------------------------------------------------------------------
-struct SkinChoice
-{
-	GameWindow *button;			///< the card, a push button
-	Int id;									///< 0 for Default
-	Bool owned;
-};
-struct SkinRow
-{
-	AsciiString unit;
-	UnicodeString name;
-	std::vector<SkinChoice> choices;
-	Int pick;								///< picked on this page
-	Int worn;								///< what the account wears, TankSkin_localLoadout
-	GameWindow *tile;				///< the unit's row in the list, a push button
-	Int known;							///< its line in SKIN_UNITS; SKIN_UNKNOWN for a unit missing there
-	DisplayString *count;		///< "owned / looks" at the row's right end
-	Int have;								///< owned looks, Default among them
-};
-enum { FILTER_ALL, FILTER_OWNED, FILTER_LOCKED, FILTER_COUNT };
-static Bool s_skinsPage = FALSE;
-static std::vector<SkinRow> s_skinRows;
-static size_t s_skinUnit = 0;					///< the row whose looks show
-static Int s_skinFocus = 0;						///< the look on the platform, a skin id of that row, 0 Default
-static Int s_skinFilter = FILTER_ALL;
-static GameWindow *buttonSave = NULL;
-static GameWindow *buttonAction = NULL;	///< Wear, Worn, Picked or what earns a locked look
-static GameWindow *buttonFilter[ FILTER_COUNT ] = { NULL, NULL, NULL };
-static Int s_skinsState = -1;					///< OnlineSkinsState last laid out
-static UnsignedInt64 s_skinsOwnedShown = 0;
-static Bool s_skinsDirty = TRUE;				///< lay out again even with the state unchanged
-static Bool s_skinsSaved = FALSE;			///< the last READY answers this page's Save
-static IRegion2D s_hero;								///< where the look in focus turns; empty for none
-static Bool s_heroOwned = TRUE;
-
-enum { SKIN_SIDE_USA, SKIN_SIDE_CHINA, SKIN_SIDE_GLA, SKIN_SIDE_COUNT };
-static GameWindow *buttonSide[ SKIN_SIDE_COUNT ] = { NULL, NULL, NULL };
-/// each unit SkinsReforged.ini dresses, in the list's order: the object template whose model is drawn,
-/// its cameo and side, and the model condition it is shown in (NULL its default; the Worker hauls his
-/// crate, which his stance hides); a unit missing here goes last with its name alone and no model
-static const struct { const char *unit; const char *templateName; const char *cameo; Int side; const char *state; } SKIN_UNITS[] =
-{
-	{ "Crusader", "AmericaTankCrusader", "SACLeopard", SKIN_SIDE_USA, NULL },
-	{ "Paladin", "AmericaTankPaladin", "SAPaladin", SKIN_SIDE_USA, NULL },
-	{ "Humvee", "AmericaVehicleHumvee", "SAHummer", SKIN_SIDE_USA, NULL },
-	{ "Raptor", "AmericaJetRaptor", "SACRaptor", SKIN_SIDE_USA, NULL },
-	{ "Comanche", "AmericaVehicleComanche", "SACCommanche", SKIN_SIDE_USA, NULL },
-	{ "Chinook", "AmericaVehicleChinook", "SAChinook", SKIN_SIDE_USA, NULL },
-	{ "USADozer", "AmericaVehicleDozer", "SACDozer", SKIN_SIDE_USA, NULL },
-	{ "ColonelBurton", "AmericaInfantryColonelBurton", "SABurton", SKIN_SIDE_USA, NULL },
-	{ "Battlemaster", "ChinaTankBattleMaster", "SNBattlemaster", SKIN_SIDE_CHINA, NULL },
-	{ "GattlingTank", "ChinaTankGattling", "SNGatlingTank", SKIN_SIDE_CHINA, NULL },
-	{ "Overlord", "ChinaTankOverlord", "SNOverlord", SKIN_SIDE_CHINA, NULL },
-	{ "MiG", "ChinaJetMIG", "SNMig", SKIN_SIDE_CHINA, NULL },
-	{ "SupplyTruck", "ChinaVehicleSupplyTruck", "SNSupplyTruck", SKIN_SIDE_CHINA, NULL },
-	{ "ChinaDozer", "ChinaVehicleDozer", "SNDozer", SKIN_SIDE_CHINA, NULL },
-	{ "BlackLotus", "ChinaInfantryBlackLotus", "SNBLKLotus2", SKIN_SIDE_CHINA, NULL },
-	{ "Scorpion", "GLATankScorpion", "SUScorpion", SKIN_SIDE_GLA, NULL },
-	{ "QuadCannon", "GLAVehicleQuadCannon", "SUQuadCannon", SKIN_SIDE_GLA, NULL },
-	{ "RocketBuggy", "GLAVehicleRocketBuggy", "SURocketBuggy", SKIN_SIDE_GLA, NULL },
-	{ "ScudLauncher", "GLAVehicleScudLauncher", "SUScudLauncher", SKIN_SIDE_GLA, NULL },
-	{ "Worker", "GLAInfantryWorker", "SUWorker", SKIN_SIDE_GLA, "CARRYING" },
-	{ "JarmenKell", "GLAInfantryJarmenKell", "SUJermanKell1", SKIN_SIDE_GLA, NULL },
-};
-static const Int SKIN_UNKNOWN = (Int)ARRAY_SIZE( SKIN_UNITS );
-
-/// the house colour the models wear, a player's blue
-static const Color SKIN_HOUSE = GameMakeColor( 0x2a, 0x6e, 0xd8, 0xff );
-/// a card's model at a fixed turn: the front quarter toward the eye, so the side and the roof show
-static const Real SKIN_CARD_TURN = 0.06f;
-/// a card's ground, near black, so the model carries it
-static const Color SKIN_CARD_GROUND = GameMakeColor( 0x09, 0x0b, 0x13, 0xff );
-
-/// the three panels at 1080: the list 360 wide, the platform 520, the cards between, 24 apart
-static const Real LIST_LEFT = 60.0f, LIST_RIGHT = 420.0f, MID_LEFT = 444.0f, MID_RIGHT = 1316.0f,
-	PLATFORM_LEFT = 1340.0f, PLATFORM_RIGHT = 1860.0f;
-static const Real CARDS_TOP = ONLINE_SKINS_CARDS_TOP, CARDS_BOTTOM = ONLINE_SKINS_CARDS_BOTTOM;
-/// a five-pointed star, its points on a circle of size across centred in the size-square box at x, y:
-/// a rare look's mark, white on the cyan edge (gold is the local player's alone)
-static void drawRareStar( Int x, Int y, Int size, Color color )
-{
-	const Real cx = x + size * 0.5f, cy = y + size * 0.52f, r = size * 0.5f;
-	const Real stroke = (Real)max( 2, size / 8 );
-	Real px[5], py[5];
-	for (Int i = 0; i < 5; ++i)
-	{
-		const Real a = -1.5707963f + i * 1.2566371f;		// from the top, a fifth of a turn apart
-		px[i] = cx + r * cosf( a );
-		py[i] = cy + r * sinf( a );
-	}
-	for (Int i = 0; i < 5; ++i)
-	{
-		const Int j = ( i + 2 ) % 5;
-		TheDisplay->drawLine( (Int)px[i], (Int)py[i], (Int)px[j], (Int)py[j], stroke, color );
-	}
-}
-
-static IRegion2D region( Int x, Int y, Int width, Int height )
-{
-	IRegion2D r;
-	r.lo.x = x;
-	r.lo.y = y;
-	r.hi.x = x + width;
-	r.hi.y = y + height;
-	return r;
-}
-
-/// the list's order, SKIN_UNITS', the table's own order within a unit kept
-static bool skinRowBefore( const SkinRow &a, const SkinRow &b )
-{
-	return a.known < b.known;
-}
-
-/// the tab a row stands under; a unit SKIN_UNITS lacks goes last, so under the last one
-static Int rowSide( size_t r )
-{
-	return s_skinRows[ r ].known < SKIN_UNKNOWN ? SKIN_UNITS[ s_skinRows[ r ].known ].side : SKIN_SIDE_COUNT - 1;
-}
-
-/** Row r's place in its side's list at 1080 (OnlineSelfLayout.h): 8 apart, 70 high or less where more
-	* units must fit. */
-static void unitPlace( size_t r, Real &x, Real &y, Real &width, Real &height )
-{
-	Int units = 0, above = 0;
-	for (size_t i = 0; i < s_skinRows.size(); ++i)
-		if (rowSide( i ) == rowSide( r ))
-		{
-			++units;
-			above += i < r ? 1 : 0;
-		}
-	const Real gaps = ONLINE_SKINS_UNIT_GAP * ( units - 1 );
-	height = min( ONLINE_SKINS_UNIT_HEIGHT, (Real)(Int)( ( ONLINE_SKINS_UNITS_BOTTOM - ONLINE_SKINS_UNITS_TOP - gaps ) / units ) );
-	x = LIST_LEFT + 8.0f;
-	y = ONLINE_SKINS_UNITS_TOP + above * ( height + ONLINE_SKINS_UNIT_GAP );
-	width = LIST_RIGHT - 8.0f - x;
-}
-
-/// the look in focus on the shown unit's row, its first when the focus is not one of its own
-static SkinChoice *focusChoice( SkinRow &row )
-{
-	for (size_t c = 0; c < row.choices.size(); ++c)
-		if (row.choices[ c ].id == s_skinFocus)
-			return &row.choices[ c ];
-	return row.choices.empty() ? NULL : &row.choices[ 0 ];
-}
-
-/// a tick in a size-square box at x, y: a dark well under a box and stroke in color
-static void drawTick( Int x, Int y, Int size, Color color )
-{
-	TheDisplay->drawFillRect( x, y, size, size, GameMakeColor( 0, 0, 0, 170 ) );
-	TheDisplay->drawOpenRect( x, y, size, size, 1.0f, color );
-	const Real stroke = (Real)max( 2, size / 9 );
-	TheDisplay->drawLine( x + size * 22 / 100, y + size * 52 / 100, x + size * 42 / 100, y + size * 74 / 100, stroke, color );
-	TheDisplay->drawLine( x + size * 42 / 100, y + size * 74 / 100, x + size * 80 / 100, y + size * 28 / 100, stroke, color );
-}
-
-/// a padlock in a size-square box at x, y: a shackle over a solid body
-static void drawPadlock( Int x, Int y, Int size, Color color = UIStyle::MUTED )
-{
-	const Real stroke = (Real)max( 2, size / 10 );
-	TheDisplay->drawOpenRect( x + size * 28 / 100, y + size * 8 / 100, size * 44 / 100, size * 52 / 100, stroke, color );
-	TheDisplay->drawFillRect( x + size * 15 / 100, y + size * 45 / 100, size * 70 / 100, size * 50 / 100, color );
-}
-
-/** The look in focus turning on its plate, once a 12 s by the wall clock, from the panel's draw so
-	* the keys go over it; dimmed with a padlock for a look the account lacks, a rare one on the cyan
-	* edge with its white star. */
-static void drawSkinsHero( void )
-{
-	if (!s_skinsPage || s_skinUnit >= s_skinRows.size() || s_hero.hi.x <= s_hero.lo.x || s_hero.hi.y <= s_hero.lo.y)
 		return;
-	const SkinRow &row = s_skinRows[ s_skinUnit ];
-	if (row.known >= SKIN_UNKNOWN)
-		return;
-	const double seconds = std::chrono::duration<double>( std::chrono::steady_clock::now().time_since_epoch() ).count();
-	const Real turns = (Real)fmod( seconds / 12.0, 1.0 );
-	TheDisplay->drawModelPreview( AsciiString( SKIN_UNITS[ row.known ].templateName ), s_skinFocus, SKIN_HOUSE,
-		s_hero.lo.x, s_hero.lo.y, s_hero.hi.x - s_hero.lo.x, s_hero.hi.y - s_hero.lo.y, turns, !s_heroOwned, FALSE,
-		SKIN_UNITS[ row.known ].state );
-	if (TankSkin_isRare( s_skinFocus ))
-	{
-		UIStyle::litEdge( s_hero, UIStyle::EDGE_LIT );
-		drawRareStar( s_hero.lo.x + bp( 14.0f ), s_hero.lo.y + bp( 14.0f ), bp( 26.0f ), UIStyle::INK );
 	}
-	if (!s_heroOwned)
-		drawPadlock( s_hero.hi.x - bp( 44.0f ), s_hero.lo.y + bp( 14.0f ), bp( 28.0f ) );
-}
-
-static Bool hovered( GameWindow *window, WinInstanceData *instData )
-{
-	return BitTest( window->winGetStatus(), WIN_STATUS_ENABLED ) && BitTest( instData->getState(), WIN_STATE_HILITED );
-}
-
-/// a button's own label in the font asked for
-static DisplayString *buttonWords( WinInstanceData *instData, GameFont *font )
-{
-	DisplayString *words = instData->getTextDisplayString();
-	if (words->getFont() != font)
-		words->setFont( font );
-	return words;
-}
-
-/** A unit's row in the list, drawn over its push button: the open one on the EDGE wash with its lit
-	* left edge, a hovered one the white lift; its cameo framed, its name, its owned count and that count
-	* as a 3 px bar under the name. */
-static void drawSkinUnit( GameWindow *window, WinInstanceData *instData )
-{
-	const SkinRow *row = NULL;
-	size_t r = 0;
-	for (; r < s_skinRows.size(); ++r)
-		if (s_skinRows[r].tile == window)
-		{
-			row = &s_skinRows[r];
-			break;
-		}
-	if (!row)
-		return;
-
-	Int x, y, width, height;
-	window->winGetScreenPosition( &x, &y );
-	window->winGetSize( &width, &height );
-	const IRegion2D box = region( x, y, width, height );
-	if (r == s_skinUnit)
-	{
-		TheDisplay->drawFillRect( x, y, width, height, UIStyle::withAlpha( UIStyle::EDGE, 70 ) );
-		UIStyle::litLine( x, y, max( 2, bp( 3.0f ) ), height, UIStyle::EDGE );
-	}
-	else if (hovered( window, instData ))
-		UIStyle::menuRow( box, UIStyle::ROW_HOVER );
-
-	// the cameo at 70 by 56, centred on the row
-	const Int pictureWidth = bp( 70.0f ), pictureHeight = bp( 56.0f );
-	const Int pictureX = x + bp( 12.0f );
-	const Int pictureY = y + ( height - pictureHeight ) / 2;
-	const Image *cameo = row->known < SKIN_UNKNOWN ? TheMappedImageCollection->findImageByName( SKIN_UNITS[ row->known ].cameo ) : NULL;
-	if (cameo)
-	{
-		TheDisplay->drawImage( cameo, pictureX, pictureY, pictureX + pictureWidth, pictureY + pictureHeight );
-		TheDisplay->drawOpenRect( pictureX - 1, pictureY - 1, pictureWidth + 2, pictureHeight + 2, 1.0f, UIStyle::withAlpha( UIStyle::FRAME, 220 ) );
-	}
-
-	const Int textLeft = pictureX + pictureWidth + bp( 14.0f );
-	const Int right = x + width - bp( 10.0f );
-	const Int textTop = y + bp( 8.0f ), textBand = bp( 28.0f );
-	DisplayString *name = buttonWords( instData, body() );
-	Int wordsWidth, wordsHeight;
-	name->getSize( &wordsWidth, &wordsHeight );
-	name->draw( textLeft, textTop + ( textBand - wordsHeight ) / 2, UIStyle::INK, UIStyle::SHADOW );
-	if (row->count)
-	{
-		row->count->getSize( &wordsWidth, &wordsHeight );
-		row->count->draw( right - wordsWidth, textTop + ( textBand - wordsHeight ) / 2, UIStyle::MUTED, UIStyle::SHADOW );
-	}
-	const Int looks = max( 1, (Int)row->choices.size() );
-	const Int track = right - textLeft;
-	const Int trackTop = y + bp( 44.0f );
-	TheDisplay->drawFillRect( textLeft, trackTop, track, bp( 3.0f ), GameMakeColor( 255, 255, 255, 24 ) );
-	const Int filled = track * row->have / looks;
-	if (filled > 0)
-		UIStyle::litLine( textLeft, trackTop, filled, bp( 3.0f ), UIStyle::EDGE );
-}
-
-/** A look's card, drawn over its push button: the model on a near-black ground at a fixed turn,
-	* dimmed where the account lacks the look; the three-line edge on the look in focus, the cyan edge and
-	* white star on a rare one, the white lift under the mouse; a tick or a padlock top right; its name
-	* at the foot, MUTED when locked. */
-static void drawSkinChoice( GameWindow *window, WinInstanceData *instData )
-{
-	const SkinRow *row = NULL;
-	const SkinChoice *choice = NULL;
-	for (size_t r = 0; r < s_skinRows.size() && !choice; ++r)
-		for (size_t c = 0; c < s_skinRows[r].choices.size(); ++c)
-			if (s_skinRows[r].choices[c].button == window)
-			{
-				row = &s_skinRows[r];
-				choice = &s_skinRows[r].choices[c];
-				break;
-			}
-	if (!choice)
-		return;
-
-	Int x, y, width, height;
-	window->winGetScreenPosition( &x, &y );
-	window->winGetSize( &width, &height );
-	const IRegion2D box = region( x, y, width, height );
-	const Int picture = height - bp( 40.0f );
-
-	TheDisplay->drawFillRect( x, y, width, height, GameMakeColor( 0, 0, 0, 150 ) );
-	if (picture > 2)
-		TheDisplay->drawFillRect( x + 2, y + 2, width - 4, picture - 2, SKIN_CARD_GROUND );
-	if (picture > bp( 24.0f ) && row->known < SKIN_UNKNOWN)
-		TheDisplay->drawModelPreview( AsciiString( SKIN_UNITS[ row->known ].templateName ), choice->id, SKIN_HOUSE,
-			x + 2, y + 2, width - 4, picture - 2, SKIN_CARD_TURN, !choice->owned, TRUE, SKIN_UNITS[ row->known ].state );
-	const Bool rare = TankSkin_isRare( choice->id );
-	if (choice->id == s_skinFocus)
-		UIStyle::edge( x, y, width, height );
-	else if (rare)
-		UIStyle::litEdge( box, UIStyle::EDGE_LIT );
-	else if (hovered( window, instData ))
-	{
-		TheDisplay->drawFillRect( x, y, width, height, GameMakeColor( 255, 255, 255, 14 ) );
-		UIStyle::litEdge( box, UIStyle::EDGE );
-	}
-	else
-		TheDisplay->drawOpenRect( x, y, width, height, 1.0f, UIStyle::withAlpha( UIStyle::FRAME, 230 ) );
-
-	const Int mark = bp( 20.0f );
-	const Int markX = x + width - bp( 30.0f );
-	const Int markY = y + bp( 10.0f );
-	if (rare)
-		drawRareStar( x + bp( 10.0f ), markY, mark, UIStyle::INK );
-	if (choice->id == row->pick)
-		drawTick( markX, markY, mark, row->pick == row->worn ? UIStyle::ACTIVE : UIStyle::EDGE_LIT );
-	else if (choice->id == row->worn)
-		drawTick( markX, markY, mark, UIStyle::MUTED );
-	else if (!choice->owned)
-		drawPadlock( markX, markY, mark );
-
-	DisplayString *name = buttonWords( instData, body() );
-	Int nameWidth, nameHeight;
-	name->getSize( &nameWidth, &nameHeight );
-	name->draw( x + bp( 12.0f ), y + picture + ( height - bp( 4.0f ) - picture - nameHeight ) / 2, choice->owned ? UIStyle::INK : UIStyle::MUTED,
-		UIStyle::SHADOW );
-}
-
-/// the filters' and the sides' words, in the size the filters are measured by
-static GameFont *skinTabFont( void ) { return UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL + 2, TRUE ); }
-
-/// a filter or a side, a tab: the one in force open and green
-static void drawSkinTab( GameWindow *window, WinInstanceData *instData )
-{
-	const Bool open = window == buttonFilter[ s_skinFilter ]
-		|| ( s_skinUnit < s_skinRows.size() && window == buttonSide[ rowSide( s_skinUnit ) ] );
-	Int x, y, width, height;
-	window->winGetScreenPosition( &x, &y );
-	window->winGetSize( &width, &height );
-	UIStyle::menuTab( region( x, y, width, height ), NULL, open, !open && hovered( window, instData ) );
-	DisplayString *label = buttonWords( instData, skinTabFont() );
-	Int labelWidth, labelHeight;
-	label->getSize( &labelWidth, &labelHeight );
-	label->draw( x + ( width - labelWidth ) / 2, y + ( height - labelHeight ) / 2, open ? UIStyle::ACTIVE : UIStyle::INK, UIStyle::SHADOW );
-}
-
-/* Each row's pick and what it wears, from what the account wears. */
-static void picksFromLoadout( void )
-{
-	const SkinLoadout wear = TankSkin_localLoadout();
-	for (size_t r = 0; r < s_skinRows.size(); ++r)
-	{
-		s_skinRows[r].worn = 0;
-		for (size_t c = 0; c < s_skinRows[r].choices.size(); ++c)
-			if (s_skinRows[r].choices[c].id && (wear & ((SkinLoadout)1 << s_skinRows[r].choices[c].id)))
-				s_skinRows[r].worn = s_skinRows[r].choices[c].id;
-		s_skinRows[r].pick = s_skinRows[r].worn;
-	}
-}
-
-/// the units whose pick differs from what the account wears
-static Int unsavedCount( void )
-{
-	Int count = 0;
-	for (size_t r = 0; r < s_skinRows.size(); ++r)
-		if (s_skinRows[r].pick != s_skinRows[r].worn)
-			++count;
-	return count;
-}
-
-static void createSkinsGadgets( void )
-{
-	if (!parentWindow || !windowLadder)
-		return;
-
-	// rows in id order, a unit's looks on the row of its first, Default first; its other slots are on its
-	// Customize page alone (UnitCustomize.cpp)
-	for (Int id = 1; id <= TANK_SKIN_MAX_ID; ++id)
-	{
-		AsciiString unit, unitLabel, label;
-		if (!TankSkin_describe( id, unit, unitLabel, label ) || TankSkin_slot( id ) != TANK_SKIN_LOOK)
-			continue;
-		size_t r = 0;
-		while (r < s_skinRows.size() && s_skinRows[r].unit.compareNoCase( unit ) != 0)
-			++r;
-		SkinChoice choice = { NULL, id, FALSE };
-		if (r == s_skinRows.size())
-		{
-			SkinRow row;
-			row.unit = unit;
-			if (unitLabel.isEmpty())
-				row.name.translate( unit );
-			else
-				row.name = TheGameText->fetch( unitLabel );
-			row.pick = row.worn = 0;
-			row.tile = NULL;
-			row.known = SKIN_UNKNOWN;
-			for (Int u = 0; u < SKIN_UNKNOWN; ++u)
-				if (unit.compareNoCase( SKIN_UNITS[u].unit ) == 0)
-					row.known = u;
-			row.count = NULL;
-			row.have = 1;
-			SkinChoice none = { NULL, 0, TRUE };
-			row.choices.push_back( none );
-			s_skinRows.push_back( row );
-		}
-		s_skinRows[r].choices.push_back( choice );
-	}
-	std::stable_sort( s_skinRows.begin(), s_skinRows.end(), skinRowBefore );
-
-	// the list's rows and the cards, push buttons drawn as rows and cards; the cards are placed and
-	// shown by layoutSkins, the shown unit's that pass the filter
-	for (size_t r = 0; r < s_skinRows.size(); ++r)
-	{
-		SkinRow &row = s_skinRows[r];
-		Real x, y, width, height;
-		unitPlace( r, x, y, width, height );
-		char name[ 80 ];
-		sprintf( name, "WOLLadderScreen.wnd:SkinUnit%s", row.unit.str() );
-		row.tile = makeButton( parentWindow, NULL, bx( x ), by( y ), bx( x + width ) - bx( x ), by( y + height ) - by( y ),
-			"GUI:OnlineSkinsDefault", name );
-		if (row.tile)
-		{
-			// the name between the cameo and the widest count the row can show
-			const Int looks = (Int)row.choices.size();
-			UnicodeString widest = number( looks );
-			widest.concat( u" / " );
-			widest.concat( number( looks ) );
-			const Int room = bx( x + width - 10.0f ) - bx( x + 12.0f + 70.0f + 14.0f ) - measure( widest, body() ) - bp( 12.0f );
-			GadgetButtonSetText( row.tile, UIStyle::fitName( row.name, body(), room ) );		// a name: an ellipsis, never a cut word
-			row.tile->winSetDrawFunc( drawSkinUnit );
-		}
-
-		for (size_t c = 0; c < row.choices.size(); ++c)
-		{
-			AsciiString unit, unitLabel, label = "GUI:OnlineSkinsDefault";
-			if (row.choices[c].id)
-				TankSkin_describe( row.choices[c].id, unit, unitLabel, label );
-			sprintf( name, "WOLLadderScreen.wnd:SkinLook%s%d", row.unit.str(), row.choices[c].id );
-			GameWindow *button = makeButton( parentWindow, NULL, bx( MID_LEFT ), by( CARDS_TOP ), bp( 200.0f ), bp( 100.0f ),
-				label.isEmpty() ? "GUI:OnlineSkinsDefault" : label.str(), name );
-			if (button)
-			{
-				button->winSetDrawFunc( drawSkinChoice );
-				button->winHide( TRUE );
-			}
-			row.choices[c].button = button;
-		}
-	}
-
-	// the filter at the title line's right end: All, Owned, Locked, tabs sized to their words
-	static const char *const FILTER_KEY[ FILTER_COUNT ] = { "GUI:OnlineSkinsAll", "GUI:OnlineSkinsOwned", "GUI:OnlineSkinsFilterLocked" };
-	static const char *const FILTER_NAME[ FILTER_COUNT ] = { "WOLLadderScreen.wnd:SkinFilterAll", "WOLLadderScreen.wnd:SkinFilterOwned",
-		"WOLLadderScreen.wnd:SkinFilterLocked" };
-	const Int tabTop = by( BOX_TOP + 12.0f ), tabHeight = by( BOX_TOP + 44.0f ) - tabTop;
-	Int right = bx( ONLINE_SKINS_CARDS_RIGHT );
-	for (Int i = FILTER_COUNT - 1; i >= 0; --i)
-	{
-		const UnicodeString label = UIStyle::capitals( TheGameText->fetch( FILTER_KEY[i] ) );
-		const Int width = measure( label, skinTabFont() ) + bp( 32.0f );
-		buttonFilter[i] = makeButton( parentWindow, NULL, right - width, tabTop, width, tabHeight, FILTER_KEY[i], FILTER_NAME[i] );
-		if (buttonFilter[i])
-		{
-			GadgetButtonSetText( buttonFilter[i], label );
-			buttonFilter[i]->winSetDrawFunc( drawSkinTab );
-		}
-		right -= width + bp( 8.0f );
-	}
-
-	// the sides on the same line over the list, sharing its rows' width
-	static const char *const SIDE_KEY[ SKIN_SIDE_COUNT ] = { "GUI:OnlineSkinsSideUsa", "GUI:OnlineSkinsSideChina", "GUI:OnlineSkinsSideGla" };
-	static const char *const SIDE_NAME[ SKIN_SIDE_COUNT ] = { "WOLLadderScreen.wnd:SkinSideUsa", "WOLLadderScreen.wnd:SkinSideChina",
-		"WOLLadderScreen.wnd:SkinSideGla" };
-	const Real sideLeft = LIST_LEFT + 8.0f, sideStep = ( LIST_RIGHT - 8.0f - sideLeft + 8.0f ) / SKIN_SIDE_COUNT;
-	for (Int i = 0; i < SKIN_SIDE_COUNT; ++i)
-	{
-		const Int left = bx( sideLeft + i * sideStep );
-		buttonSide[i] = makeButton( parentWindow, NULL, left, tabTop, bx( sideLeft + ( i + 1 ) * sideStep - 8.0f ) - left, tabHeight,
-			SIDE_KEY[i], SIDE_NAME[i] );
-		if (buttonSide[i])
-		{
-			GadgetButtonSetText( buttonSide[i], UIStyle::capitals( TheGameText->fetch( SIDE_KEY[i] ) ) );
-			buttonSide[i]->winSetDrawFunc( drawSkinTab );
-		}
-	}
-
-	// the master's keys: Save where Next stands, the platform's one key; the ladder's go
-	buttonAction = findChild( "ButtonAction" );
-	buttonSave = findChild( "ButtonSave" );
-	showKey( findChild( "ButtonPrev" ), FALSE );
-	showKey( findChild( "ButtonNext" ), FALSE );
-	showKey( findChild( "ButtonJump" ), FALSE );
-	showKey( buttonSave, TRUE );
-	showKey( buttonAction, TRUE );
-
-	s_skinsState = -1;
-	s_skinsDirty = TRUE;
-	s_skinsSaved = FALSE;
-	s_skinFilter = FILTER_ALL;
-	picksFromLoadout();
-
-	// the first unit and what it wears
-	s_skinUnit = 0;
-	s_skinFocus = s_skinRows.empty() ? 0 : s_skinRows[ s_skinUnit ].pick;
-	OnlineRequestSkins();		// a code redeemed on the site since the sign-in
-}
-
-static void freeWords( DisplayString *&words )
-{
-	if (words)
-		TheDisplayStringManager->freeDisplayString( words );
-	words = NULL;
-}
-
-static void destroySkinsGadgets( void )
-{
-	for (size_t r = 0; r < s_skinRows.size(); ++r)
-	{
-		if (s_skinRows[r].tile)
-			TheWindowManager->winDestroy( s_skinRows[r].tile );
-		freeWords( s_skinRows[r].count );
-		for (size_t c = 0; c < s_skinRows[r].choices.size(); ++c)
-		{
-			if (s_skinRows[r].choices[c].button)
-				TheWindowManager->winDestroy( s_skinRows[r].choices[c].button );
-		}
-	}
-	const Bool hadRows = !s_skinRows.empty();
-	s_skinRows.clear();
-	for (Int i = 0; i < FILTER_COUNT; ++i)
-	{
-		if (buttonFilter[i])
-			TheWindowManager->winDestroy( buttonFilter[i] );
-		buttonFilter[i] = NULL;
-	}
-	for (Int i = 0; i < SKIN_SIDE_COUNT; ++i)
-	{
-		if (buttonSide[i])
-			TheWindowManager->winDestroy( buttonSide[i] );
-		buttonSide[i] = NULL;
-	}
-	buttonSave = buttonAction = NULL;		// the master's
-	s_hero.lo.x = s_hero.hi.x = s_hero.lo.y = s_hero.hi.y = 0;
-	if (hadRows && TheDisplay)
-		TheDisplay->freeModelPreviews();		// nothing of the models stays for a match that follows
-}
-
-static Bool passesFilter( const SkinChoice &choice )
-{
-	return s_skinFilter == FILTER_ALL || choice.owned == ( s_skinFilter == FILTER_OWNED );
-}
-
-static void layoutSkins( OnlineSkinsState state, UnsignedInt64 owned, const AsciiString &error )
-{
-	clearPieces();
-	s_hero.lo.x = s_hero.hi.x = s_hero.lo.y = s_hero.hi.y = 0;
-
-	addBox( LIST_LEFT, BOX_TOP, LIST_RIGHT, BOX_BOTTOM );
-	const Real platformLeft = PLATFORM_LEFT, platformBottom = (Real)onlinePlayColumnFoot();
-	addBox( MID_LEFT, BOX_TOP, MID_RIGHT, BOX_BOTTOM );
-	addBox( platformLeft, BOX_TOP, PLATFORM_RIGHT, platformBottom );
-
-	// every look's state, every unit's count; the open side's units show
-	for (size_t r = 0; r < s_skinRows.size(); ++r)
-	{
-		SkinRow &row = s_skinRows[r];
-		row.have = 0;
-		for (size_t c = 0; c < row.choices.size(); ++c)
-		{
-			SkinChoice &choice = row.choices[c];
-			choice.owned = choice.id == 0 || (owned & ((SkinLoadout)1 << choice.id)) != 0;
-			row.have += choice.owned ? 1 : 0;
-		}
-		UnicodeString count = number( row.have );
-		count.concat( u" / " );
-		count.concat( number( (Int)row.choices.size() ) );
-		freeWords( row.count );
-		row.count = newWords( count, body() );
-		if (row.tile)
-			row.tile->winHide( rowSide( r ) != rowSide( s_skinUnit ) );
-	}
-
-	SkinRow *row = s_skinUnit < s_skinRows.size() ? &s_skinRows[ s_skinUnit ] : NULL;
-	SkinChoice *focus = row ? focusChoice( *row ) : NULL;
-	if (focus)
-		s_skinFocus = focus->id;
-
-	// the middle: the unit's name at 28 and its owned count left of the filter, the owned bar, the cards
-	const Real midLeft = ONLINE_SKINS_CARDS_LEFT, midRight = ONLINE_SKINS_CARDS_RIGHT;
-	if (row)
-	{
-		const Int looks = (Int)row->choices.size();
-		UnicodeString count = number( row->have );
-		count.concat( u" / " );
-		count.concat( number( looks ) );
-		Int filterLeft = bx( midRight ), filterTop = 0;
-		if (buttonFilter[0])
-			buttonFilter[0]->winGetScreenPosition( &filterLeft, &filterTop );
-		GameFont *title = UIStyle::menuFont( UIStyle::MENU_TEXT_ROW_FIGURE + 4 );
-		const Int room = filterLeft - bp( 16.0f ) - bx( midLeft ) - measure( count, body() ) - bp( 14.0f );
-		const Int titleWidth = addWords( UIStyle::fitName( row->name, title, room ), title, bx( midLeft ), by( BOX_TOP + 8.0f ), UIStyle::INK,
-			ALIGN_LEFT, bp( 36.0f ) );
-		addWords( count, body(), bx( midLeft ) + titleWidth + bp( 14.0f ), by( BOX_TOP + 8.0f ), UIStyle::MUTED, ALIGN_LEFT, bp( 36.0f ) );
-		addTrack( bx( midLeft ), by( BOX_TOP + 58.0f ), bx( midRight ) - bx( midLeft ), bp( 6.0f ), (Real)row->have / max( 1, looks ) );
-	}
-
-	// the cards: the shown unit's looks the filter lets through, Default first, the rest hidden
-	Int shown = 0;
-	if (row)
-		for (size_t c = 0; c < row->choices.size(); ++c)
-			if (passesFilter( row->choices[c] ))
-				++shown;
-	for (size_t r = 0; r < s_skinRows.size(); ++r)
-	{
-		Int slot = 0;
-		for (size_t c = 0; c < s_skinRows[r].choices.size(); ++c)
-		{
-			SkinChoice &choice = s_skinRows[r].choices[c];
-			if (!choice.button)
-				continue;
-			if (r != s_skinUnit || !passesFilter( choice ))
-			{
-				choice.button->winHide( TRUE );
-				continue;
-			}
-			Real x, y, width, height;
-			OnlineSkinsCardPlace( slot++, shown, midRight - midLeft, CARDS_BOTTOM - CARDS_TOP, x, y, width, height );
-			const Int left = bx( midLeft + x ), top = by( CARDS_TOP + y );
-			choice.button->winSetPosition( left, top );
-			choice.button->winSetSize( bx( midLeft + x + width ) - left, by( CARDS_TOP + y + height ) - top );
-			choice.button->winHide( FALSE );
-		}
-	}
-
-	// the platform: the model in all the room the name and the key leave, the look's name at 40, the key
-	const Int pending = unsavedCount();
-	const Bool saveLive = state != ONLINE_SKINS_WAITING && owned != 0 && pending > 0;
-	if (row && focus)
-	{
-		AsciiString unit, unitLabel, label;
-		if (focus->id)
-			TankSkin_describe( focus->id, unit, unitLabel, label );
-		const UnicodeString name = TheGameText->fetch( label.isEmpty() ? "GUI:OnlineSkinsDefault" : label.str() );
-		GameFont *big = UIStyle::menuFont( UIStyle::MENU_TEXT_TITLE );
-		// from the panel's foot up, which the search line raises: the key, the name, the model
-		enum { KEY_TALL = 52, KEY_GAP = 16, NAME_OVER_KEY = 76, HERO_GAP = 10 };
-		const Real keyTop = platformBottom - KEY_GAP - KEY_TALL, nameTop = keyTop - NAME_OVER_KEY;
-		addWords( UIStyle::fitText( name, big, bx( PLATFORM_RIGHT - 24.0f ) - bx( platformLeft + 24.0f ) ), big, bx( platformLeft + 24.0f ),
-			by( nameTop ), focus->owned ? UIStyle::INK : UIStyle::MUTED, ALIGN_LEFT, bp( 52.0f ) );
-		s_hero = UIStyle::boardRect( (Int)platformLeft + 8, (Int)BOX_TOP + 8, (Int)PLATFORM_RIGHT - 8, (Int)nameTop - HERO_GAP );
-		s_heroOwned = focus->owned;
-
-		if (buttonAction)
-		{
-			buttonAction->winSetPosition( bx( platformLeft + 24.0f ), by( keyTop ) );
-			// a look the account lacks: what earns it, as the key's label; the key opens the site, or the pass
-			const AsciiString earned = TankSkin_earnedBy( focus->id );
-			const Int passLevel = focus->owned ? 0 : TankSkin_passLevel( focus->id );
-			const char *action;
-			Bool live;
-			if (!focus->owned)
-			{
-				action = earned.isEmpty() ? "GUI:OnlineSkinsOpenSite" : earned.str();
-				live = passLevel > 0 || OnlineGetAccountUrl().isNotEmpty();
-			}
-			else if (focus->id == row->pick)
-			{
-				action = row->pick == row->worn ? "GUI:OnlineSkinsWornButton" : "GUI:OnlineSkinsPickedButton";
-				live = FALSE;
-			}
-			else
-			{
-				action = "GUI:OnlineSkinsWear";
-				live = state != ONLINE_SKINS_WAITING;		// an ask's answer resets the picks to what the site holds
-			}
-			Int width, keyHeight;
-			buttonAction->winGetSize( &width, &keyHeight );
-			GameFont *keyFont = UIStyle::menuFont( UIStyle::MENU_TEXT_KEY, TRUE );
-			UnicodeString words = UIStyle::fitKey( action, keyFont, width - bp( 24.0f ) );
-			if (passLevel > 0)
-			{
-				words.format( TheGameText->fetch( "GUI:OnlineLevelValue" ), passLevel );
-				UnicodeString pass = TheGameText->fetch( "GUI:OnlineTabPass" );
-				pass.concat( UIStyle::HEADER_JOINER );
-				pass.concat( words );
-				words = UIStyle::fitText( UIStyle::capitals( pass ), keyFont, width - bp( 24.0f ), UIStyle::capitals( words ) );
-			}
-			GadgetButtonSetText( buttonAction, words );
-			buttonAction->winEnable( live );
-			// the lit key whenever Save has nothing to do
-			showKey( buttonAction, TRUE, live && !saveLive );
-		}
-	}
-	else if (buttonAction)
-		buttonAction->winHide( TRUE );
-
-	// between Back and Save, ending 24 before Save: the unsaved picks counted, else how the last ask went
-	UnicodeString line;
-	Color lineColor = UIStyle::INK;
-	if (pending == 1)
-		line = TheGameText->fetch( "GUI:OnlineSkinsPending1" );
-	else if (pending > 1)
-		line.format( TheGameText->fetch( "GUI:OnlineSkinsPending" ), pending );
-	else
-	{
-		const char *key = NULL;
-		if (state == ONLINE_SKINS_WAITING)
-			key = "GUI:OnlineSkinsWaiting";
-		else if (state == ONLINE_SKINS_READY)
-			key = s_skinsSaved ? "GUI:OnlineSkinsSaved" : owned == 0 ? "GUI:OnlineSkinsNone" : NULL;
-		else if (error == "signedout")
-			key = "GUI:OnlineSkinsSignedOut";
-		else if (error == "throttled")
-			key = "GUI:OnlineSkinsThrottled";
-		else if (error == "unavailable")
-			key = "GUI:OnlineSkinsUnavailable";
-		else
-			key = "GUI:OnlineSkinsRefused";		// not_owned, two_for_unit, unknown: the site's view changed under us
-		if (key)
-			line = TheGameText->fetch( key );
-		lineColor = state == ONLINE_SKINS_READY && s_skinsSaved ? UIStyle::ACTIVE : state == ONLINE_SKINS_WAITING ? UIStyle::MUTED : UIStyle::INK;
-	}
-	if (!line.isEmpty() && buttonSave)
-	{
-		Int right, top;
-		buttonSave->winGetScreenPosition( &right, &top );
-		right -= bp( 24.0f );
-		const Int left = bx( (Real)( UIStyle::ONLINE_LEFT + UIStyle::MENU_KEY_WIDTH + 24 ) );
-		addWords( UIStyle::fitText( line, body(), right - left ), body(), right, by( (Real)UIStyle::MENU_KEYS_TOP ), lineColor, ALIGN_RIGHT,
-			by( (Real)UIStyle::MENU_KEYS_BOTTOM ) - by( (Real)UIStyle::MENU_KEYS_TOP ) );
-	}
-	if (buttonSave)
-	{
-		buttonSave->winEnable( saveLive );
-		UIStyle::setMenuKey( buttonSave, saveLive );
-	}
-}
-
-static void drawSkins( void )
-{
-	UnsignedInt64 owned = 0;
-	AsciiString error;
-	const OnlineSkinsState state = OnlineGetSkins( owned, error );
-	if (!s_skinsDirty && (Int)state == s_skinsState && owned == s_skinsOwnedShown)
-		return;
-	if (state == ONLINE_SKINS_READY && s_skinsState == (Int)ONLINE_SKINS_WAITING)
-		picksFromLoadout();		// an answer arrived: what the site holds now, after a save or a fresh read
-	s_skinsState = (Int)state;
-	s_skinsOwnedShown = owned;
-	s_skinsDirty = FALSE;
-	DEBUG_LOG(( "ONLINE SKINS state=%d error=%s owned=%s worn=%s rows=%d\n", (Int)state, error.str(),
-		TankSkin_slotField( owned ).str(), TankSkin_slotField( TankSkin_localLoadout() ).str(), (Int)s_skinRows.size() ));
-	layoutSkins( state, owned, error );
-	if (s_skinUnit < s_skinRows.size())
-		DEBUG_LOG(( "SKINS PAGE unit=%s focus=%d filter=%d pick=%d worn=%d unsaved=%d\n", s_skinRows[ s_skinUnit ].unit.str(),
-			s_skinFocus, s_skinFilter, s_skinRows[ s_skinUnit ].pick, s_skinRows[ s_skinUnit ].worn, unsavedCount() ));
-}
-
-/// row r's looks show, the one it wears in focus
-static void showUnit( size_t r )
-{
-	s_skinUnit = r;
-	s_skinFocus = s_skinRows[r].pick;
-	s_skinsDirty = TRUE;
-	drawSkins();
-}
-
-/* A side's tab clicked: its units, the first one's looks.  A unit's row clicked: its looks show.  A card
-	 clicked: that look in focus.  A filter: the cards it lets through.  The platform's key: Wear the look
-	 in focus, or for a look the account lacks the pass's page or the site's account page.  FALSE when the
-	 control is none of them. */
-static Bool pickSkin( GameWindow *control )
-{
-	for (size_t r = 0; r < s_skinRows.size(); ++r)
-		if (control == buttonSide[ rowSide( r ) ])
-		{
-			if (rowSide( r ) != rowSide( s_skinUnit ))
-				showUnit( r );
-			return TRUE;
-		}
-	for (Int i = 0; i < FILTER_COUNT; ++i)
-		if (control == buttonFilter[i])
-		{
-			s_skinFilter = i;
-			s_skinsDirty = TRUE;
-			drawSkins();
-			return TRUE;
-		}
-	if (control == buttonAction && s_skinUnit < s_skinRows.size())
-	{
-		SkinRow &row = s_skinRows[ s_skinUnit ];
-		SkinChoice *focus = focusChoice( row );
-		if (focus && !focus->owned)
-		{
-			if (TankSkin_passLevel( focus->id ) > 0)
-				onlineHeadPress( UIStyle::ONLINE_TAB_PASS );
-			else if (OnlineGetAccountUrl().isNotEmpty())
-				OnlineOpenURL( OnlineGetAccountUrl().str() );
-		}
-		else if (focus)
-		{
-			row.pick = focus->id;
-			s_skinsSaved = FALSE;
-			s_skinsDirty = TRUE;
-			drawSkins();
-		}
-		return TRUE;
-	}
-	for (size_t r = 0; r < s_skinRows.size(); ++r)
-	{
-		if (s_skinRows[r].tile == control)
-		{
-			showUnit( r );
-			return TRUE;
-		}
-		for (size_t c = 0; c < s_skinRows[r].choices.size(); ++c)
-			if (s_skinRows[r].choices[c].button == control)
-			{
-				s_skinFocus = s_skinRows[r].choices[c].id;
-				s_skinsDirty = TRUE;
-				drawSkins();
-				return TRUE;
-			}
-	}
-	return FALSE;
-}
-
-static void saveSkins( void )
-{
-	SkinLoadout wear = TankSkin_localLoadout();
-	for (size_t r = 0; r < s_skinRows.size(); ++r)
-		wear = TankSkin_wearing( wear, s_skinRows[r].unit, TANK_SKIN_LOOK, s_skinRows[r].pick );
-	s_skinsSaved = TRUE;
-	OnlineSaveSkins( wear );
-	DEBUG_LOG(( "SKINS PAGE save wear=%s\n", TankSkin_slotField( wear ).str() ));
-	drawSkins();
 }
 
 /* Back, or a tab (UIStyle::onlineTabClicked): Back's body, which holds nothing to ask about here, then
@@ -1728,27 +863,17 @@ void WOLLadderScreenInit( WindowLayout *layout, void *userData )
 
 	if (OnlineIsEnabled())
 	{
-		// one layout serves both tabs
-		s_skinsPage = s_skinsPage || UIStyle::onlineTabAsked() == UIStyle::ONLINE_TAB_SKINS;
-		UIStyle::onlinePageInit( parentWindow, "WOLLadderScreen.wnd", s_skinsPage ? UIStyle::ONLINE_TAB_SKINS : UIStyle::ONLINE_TAB_LADDER );
+		UIStyle::onlinePageInit( parentWindow, "WOLLadderScreen.wnd", UIStyle::ONLINE_TAB_LADDER );
 		if (windowLadder)
 			windowLadder->winSetDrawFunc( drawPanel );
 		showKey( buttonBack, TRUE );
-		if (s_skinsPage)
-		{
-			createSkinsGadgets();
-			drawSkins();
-		}
-		else
-		{
-			createLadderGadgets();
-			requestLadderPage( 0 );
-		}
+		createLadderGadgets();
+		requestLadderPage( 0 );
 	}
 	else
 	{
-		// EA's ladder was a web page; the keys the online pages use stay hidden
-		static const char *const ONLINE_ONLY[] = { "ButtonPrev", "ButtonNext", "ButtonJump", "ButtonSave", "ButtonAction" };
+		// EA's ladder was a web page; the keys the online ladder uses stay hidden
+		static const char *const ONLINE_ONLY[] = { "ButtonPrev", "ButtonNext", "ButtonJump" };
 		for (Int i = 0; i < (Int)ARRAY_SIZE( ONLINE_ONLY ); ++i)
 			if (GameWindow *key = findChild( ONLINE_ONLY[i] ))
 				key->winHide( TRUE );
@@ -1758,11 +883,11 @@ void WOLLadderScreenInit( WindowLayout *layout, void *userData )
 
 	OnlinePlayPage page;
 	page.parent = parentWindow;
-	page.tab = s_skinsPage ? UIStyle::ONLINE_TAB_SKINS : UIStyle::ONLINE_TAB_LADDER;
+	page.tab = UIStyle::ONLINE_TAB_LADDER;
 	page.menuBoard = TRUE;
 	page.leave = leaveTo;
-	// from BACK to the page's own keys: Prev and Next, or Save alone
-	page.chatAt( 376, 976, s_skinsPage ? 1128 : 812, 1028 );
+	// from BACK to the page's own keys, Prev and Next
+	page.chatAt( 376, 976, 812, 1028 );
 	onlinePlayAttach( page );
 
 	// show menu
@@ -1782,11 +907,9 @@ void WOLLadderScreenShutdown( WindowLayout *layout, void *userData )
 	if (OnlineIsEnabled() && GameSpyIsOverlayOpen( GSOVERLAY_PLAYERINFO ))
 		GameSpyCloseOverlay( GSOVERLAY_PLAYERINFO );		// a card a row opened goes with the ladder
 	destroyLadderGadgets();
-	destroySkinsGadgets();
 	clearPieces();
 	onlinePlayDetach();
 	UIStyle::onlinePageShutdown( parentWindow );
-	s_skinsPage = FALSE;		// the Ladder tab opens the ladder again
 	if (TheWebBrowser != NULL && !OnlineIsEnabled())
 	{
 		TheWebBrowser->closeBrowserWindow(windowLadder);
@@ -1821,13 +944,9 @@ void WOLLadderScreenUpdate( WindowLayout *layout, void *userData )
 		if (foot != onlinePlayColumnFoot())
 		{
 			foot = onlinePlayColumnFoot();
-			s_skinsDirty = TRUE;
 			s_ladderShown = -1;
 		}
-		if (s_skinsPage)
-			drawSkins();
-		else
-			drawLadder();
+		drawLadder();
 		// an invite's toast, as the pages that read the buddy queue have it
 		if (TheShell->isAnimFinished())
 			FriendsCornerUpdate();
@@ -1950,13 +1069,9 @@ WindowMsgHandledType WOLLadderScreenSystem( GameWindow *window, UnsignedInt msg,
 			{
 				requestLadderPage( myPage() );
 			}
-			else if( control == buttonSave && buttonSave )
+			else
 			{
-				saveSkins();
-			}
-			else if( !openRowCard( control ) )
-			{
-				pickSkin( control );
+				openRowCard( control );
 			}
 
 			break;

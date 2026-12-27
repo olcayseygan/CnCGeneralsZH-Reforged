@@ -102,7 +102,7 @@ AsciiString OnlineGetRegisterUrl( void );
 /* welcome.resetUrl, the site's forgotten-password page; empty when the server sent none, and the login
 	 screen then hides Forgot Password. */
 AsciiString OnlineGetResetUrl( void );
-/* welcome.accountUrl, the site's account page (the Skins tab sends the player there); empty when the
+/* welcome.accountUrl, the site's account page (the Customize page sends the player there); empty when the
 	 server sent none. */
 AsciiString OnlineGetAccountUrl( void );
 /* Players signed in, open custom games and players in the Quick Match queue, from welcome.counts and the

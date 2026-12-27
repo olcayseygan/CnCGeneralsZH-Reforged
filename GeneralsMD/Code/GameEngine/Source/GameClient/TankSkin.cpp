@@ -30,32 +30,37 @@ namespace
 		AsciiString from, to;
 	};
 
-	const char *const SLOT_NAMES[] = { "Look", "Engine", NULL };		// TankSkinSlot
+	const char *const SLOT_NAMES[] = { "Look", "Engine", "Ability", NULL };		// TankSkinSlot
+	const RGBColor NO_TINT = { 0.0f, 0.0f, 0.0f };
 
 	struct SkinDef
 	{
 		Int id;
 		AsciiString unit;									///< one skin a slot of a unit in a loadout
 		Int slot;													///< TankSkinSlot
-		AsciiString unitLabel;						///< the unit's name in the string table, for the Skins screen
+		AsciiString unitLabel;						///< the unit's name in the string table, for the menus
 		AsciiString label;								///< the skin's own name there
 		AsciiString earned;								///< how an account comes to own it, the line under a locked card
 		Int passLevel;										///< the battle pass level that gives it in place of that, 0 for none
-		Bool rare;												///< the one of a kind, drawn in gold on the Skins screen
+		Bool rare;												///< the one of a kind, drawn in gold in the menus
 		std::vector<AsciiString> models;		///< the models it dresses, damaged states included
 		std::vector<SheetSwap> sheets;
 		std::vector<TankSkinGlow> glows;		///< what it lights at night
 		std::vector<ParticleSwap> particles;
 		std::vector<TankSkinTrail> trails;
 		std::vector<AsciiString> hidden;		///< the model's own parts it puts out
+		AsciiString button;								///< the command button of the ability it dresses
+		std::vector<AsciiString> weapons;	///< the weapons whose shots and hits burn in its tint
+		RGBColor tint;										///< NO_TINT for none
 
 		Bool changesSomething() const { return !( sheets.empty() && glows.empty() && particles.empty() && trails.empty() ); }
+		Bool hasTint() const { return tint.red + tint.green + tint.blue > 0.0f; }
 	};
 
-	Bool namesModel( const std::vector<AsciiString> &models, const char *modelName )
+	Bool isListed( const std::vector<AsciiString> &names, const char *name )
 	{
-		for( size_t m = 0; m < models.size(); ++m )
-			if( models[m].compareNoCase( modelName ) == 0 )
+		for( size_t i = 0; i < names.size(); ++i )
+			if( names[i].compareNoCase( name ) == 0 )
 				return TRUE;
 		return FALSE;
 	}
@@ -71,12 +76,13 @@ namespace
 		( (std::vector<SheetSwap> *)store )->push_back( swap );
 	}
 
-	/// Particle = <system> <lit in its place>
+	/// Particle = <system> [lit in its place]: the system itself in the skin's Tint when it names no other
 	void parseParticleSwap( INI *ini, void * /*instance*/, void *store, const void * /*userData*/ )
 	{
 		ParticleSwap swap;
 		swap.from = ini->getNextToken();
-		swap.to = ini->getNextToken();
+		const char *inItsPlace = ini->getNextTokenOrNull();
+		swap.to = inItsPlace ? AsciiString( inItsPlace ) : swap.from;
 		( (std::vector<ParticleSwap> *)store )->push_back( swap );
 	}
 
@@ -142,6 +148,9 @@ namespace
 		{ "Particle",	parseParticleSwap,									NULL, offsetof( SkinDef, particles ) },
 		{ "Trail",		parseTrail,													NULL, offsetof( SkinDef, trails ) },
 		{ "Hide",			INI::parseAsciiStringVectorAppend,	NULL, offsetof( SkinDef, hidden ) },
+		{ "Button",		INI::parseAsciiString,							NULL, offsetof( SkinDef, button ) },
+		{ "Weapon",		INI::parseAsciiStringVectorAppend,	NULL, offsetof( SkinDef, weapons ) },
+		{ "Tint",			INI::parseRGBColor,									NULL, offsetof( SkinDef, tint ) },
 		{ NULL,				NULL,																NULL, 0 }
 	};
 
@@ -183,9 +192,16 @@ void INI::parseSkinDefinition( INI *ini )
 	skin.slot = TANK_SKIN_LOOK;
 	skin.passLevel = 0;
 	skin.rare = FALSE;
+	skin.tint = NO_TINT;
 	ini->initFromINI( &skin, theSkinFieldParse );
 	if( skin.unit.isEmpty() || skin.models.empty() || !skin.changesSomething() )
 		throw INI_INVALID_DATA;
+	const Bool isAbility = skin.slot == TANK_SKIN_ABILITY;
+	if( isAbility != skin.button.isNotEmpty() || isAbility != skin.hasTint() )
+	{
+		DEBUG_LOG(( "Skin %d: an Ability skin has a Button and a Tint, one of another slot neither\n", id ));
+		throw INI_INVALID_DATA;
+	}
 
 	for( size_t i = 0; i < theSkins.size(); ++i )
 		if( theSkins[i].id == id )
@@ -282,6 +298,66 @@ const char *TankSkin_replacementParticles( Int id, const AsciiString &particles 
 	return NULL;
 }
 
+/// the ability skin in the loadout that `dresses` says yes to, 0 for none
+template <typename Dresses>
+static Int abilityWorn( SkinLoadout loadout, Dresses dresses )
+{
+	for( size_t i = 0; loadout != 0 && i < theSkins.size(); ++i )
+		if( theSkins[i].slot == TANK_SKIN_ABILITY && ( loadout & bit( theSkins[i].id ) ) && dresses( theSkins[i] ) )
+			return theSkins[i].id;
+	return 0;
+}
+
+Int TankSkin_forButton( SkinLoadout loadout, const AsciiString &button )
+{
+	return abilityWorn( loadout, [&]( const SkinDef &skin ) { return skin.button.compareNoCase( button ) == 0; } );
+}
+
+Int TankSkin_forWeapon( SkinLoadout loadout, const AsciiString &weapon )
+{
+	return abilityWorn( loadout, [&]( const SkinDef &skin ) { return isListed( skin.weapons, weapon.str() ); } );
+}
+
+Int TankSkin_forParticles( SkinLoadout loadout, const AsciiString &particles )
+{
+	return abilityWorn( loadout, [&]( const SkinDef &skin ) { return TankSkin_replacementParticles( skin.id, particles ) != NULL; } );
+}
+
+Int TankSkin_forStream( SkinLoadout loadout, const AsciiString &sheet )
+{
+	return abilityWorn( loadout, [&]( const SkinDef &skin ) { return TankSkin_replacementSheet( skin.id, sheet.str() ) != NULL; } );
+}
+
+AsciiString TankSkin_abilityButton( Int id )
+{
+	const SkinDef *skin = findSkin( id );
+	return skin ? skin->button : AsciiString::TheEmptyString;
+}
+
+AsciiString TankSkin_abilityParticles( Int id )
+{
+	const SkinDef *skin = findSkin( id );
+	return skin && !skin->particles.empty() ? skin->particles[0].from : AsciiString::TheEmptyString;
+}
+
+RGBColor TankSkin_tinted( Int id, const RGBColor &color )
+{
+	const Real OWN_HUE = 0.15f;
+	const SkinDef *skin = findSkin( id );
+	if( skin == NULL || !skin->hasTint() )
+		return color;
+	const Real bright = ( 1.0f - OWN_HUE ) * max( color.red, max( color.green, color.blue ) );
+	const RGBColor tinted = { bright * skin->tint.red + OWN_HUE * color.red, bright * skin->tint.green + OWN_HUE * color.green,
+		bright * skin->tint.blue + OWN_HUE * color.blue };
+	return tinted;
+}
+
+SkinLoadout TankSkin_ofOwner( const Object *obj )
+{
+	const Player *owner = obj ? obj->getControllingPlayer() : NULL;
+	return owner ? TankSkin_ofPlayer( owner->getPlayerIndex() ) : 0;
+}
+
 TankSkinSlot TankSkin_slot( Int id )
 {
 	const SkinDef *skin = findSkin( id );
@@ -334,7 +410,7 @@ Int TankSkin_forModel( SkinLoadout loadout, const char *modelName, TankSkinSlot 
 		const SkinDef *skin = findSkin( id );
 		if( skin == NULL )
 			continue;		// a newer build's skin
-		if( skin->slot == slot && namesModel( skin->models, modelName ) )
+		if( skin->slot == slot && isListed( skin->models, modelName ) )
 			return id;
 	}
 	return 0;
@@ -353,7 +429,7 @@ const char *TankSkin_replacementSheet( Int id, const char *sheet, const char *mo
 			continue;
 		if( swap.models.empty() )
 			onAnyModel = onAnyModel ? onAnyModel : swap.to.str();
-		else if( modelName && namesModel( swap.models, modelName ) )
+		else if( modelName && isListed( swap.models, modelName ) )
 			return swap.to.str();
 	}
 	return onAnyModel;

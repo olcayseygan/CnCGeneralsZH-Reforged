@@ -352,7 +352,7 @@ CBCommandStatus ControlBar::processCommandUI( GameWindow *control,
 
 	if( commandButton->getCommandType() != GUI_COMMAND_EXIT_CONTAINER )
 	{
-		GadgetButtonSetEnabledImage( control, commandButton->getButtonImage() );
+		GadgetButtonSetEnabledImage( control, ControlBar_buttonImage( commandButton ) );
 	}
 	
 	//

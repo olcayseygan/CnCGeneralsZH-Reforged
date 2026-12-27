@@ -20777,24 +20777,12 @@ GUI:OnlineSigningIn
 "Connexion..."
 END
 
-GUI:OnlineSkinsAll
-"Tous"
-END
-
-GUI:OnlineSkinsButton
-"SKINS"
-END
-
 GUI:OnlineSkinsDefault
 "DÉFAUT"
 END
 
 GUI:OnlineSkinsFilterLocked
 "Verrouillés"
-END
-
-GUI:OnlineSkinsNone
-"Votre compte ne possède encore aucun skin. Chaque carte indique comment obtenir son skin ; rouvrez cet écran une fois que vous en avez un."
 END
 
 GUI:OnlineSkinsOpenSite
@@ -20805,44 +20793,12 @@ GUI:OnlineSkinsOwned
 "Possédés"
 END
 
-GUI:OnlineSkinsPending
-"%d changements pas encore enregistrés"
-END
-
-GUI:OnlineSkinsPending1
-"1 changement pas encore enregistré"
-END
-
-GUI:OnlineSkinsPickedButton
-"CHOISI"
-END
-
 GUI:OnlineSkinsRefused
 "zerohour.gg a refusé ce choix, vos skins restent donc tels quels. Rouvrez cet écran pour voir ce que possède votre compte."
 END
 
 GUI:OnlineSkinsSave
 "ENREGISTRER"
-END
-
-GUI:OnlineSkinsSaved
-"Enregistré. Votre prochaine partie, perso ou Quickmatch, affichera ces skins."
-END
-
-GUI:OnlineSkinsSideChina
-"Chine"
-END
-
-GUI:OnlineSkinsSideGla
-"GLA"
-END
-
-GUI:OnlineSkinsSideUsa
-"USA"
-END
-
-GUI:OnlineSkinsSignedOut
-"Vous n'êtes pas connecté. Connectez-vous en ligne pour choisir vos skins."
 END
 
 GUI:OnlineSkinsThrottled
@@ -20853,16 +20809,8 @@ GUI:OnlineSkinsUnavailable
 "zerohour.gg n'a pas répondu. Vos skins restent tels quels ; réessayez dans un instant."
 END
 
-GUI:OnlineSkinsWaiting
-"Interrogation de zerohour.gg..."
-END
-
 GUI:OnlineSkinsWear
 "PORTER"
-END
-
-GUI:OnlineSkinsWornButton
-"PORTÉ"
 END
 
 GUI:OnlineSpeedLabel
@@ -26599,6 +26547,10 @@ END
 
 SKIN:EngineGold
 "Or"
+END
+
+SKIN:EffectFrost
+"Givre"
 END
 
 SKIN:EarnedAccount

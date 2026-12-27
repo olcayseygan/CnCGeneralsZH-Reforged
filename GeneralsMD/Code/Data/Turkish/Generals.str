@@ -25710,6 +25710,22 @@ SKIN:EffectFrost
 "Ayaz"
 END
 
+SKIN:EngineBlackFlame
+"Kara Alev"
+END
+
+SKIN:EngineIon
+"İyon"
+END
+
+SKIN:EngineNorthernLights
+"Kuzey Işığı"
+END
+
+SKIN:EffectMagma
+"Magma"
+END
+
 SKIN:EarnedDrop
 "MAÇ ÖDÜLÜ"
 END

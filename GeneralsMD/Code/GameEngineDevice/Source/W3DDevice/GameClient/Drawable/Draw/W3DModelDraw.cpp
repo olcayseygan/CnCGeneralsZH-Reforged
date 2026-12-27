@@ -3580,6 +3580,7 @@ void W3DModelDraw::recalcBonesForClientParticleSystems()
 /// one of the state's particle systems on its bone; client only, as its caller above says
 void W3DModelDraw::startBoneParticles(const AsciiString& boneName, const ParticleSystemTemplate* particles, Int abilitySkin)
 {
+	static const char EXHAUST[] = "Exhaust", ENGINE[] = "Engine";
 	ParticleSystem *sys = TheParticleSystemManager->createWornParticleSystem(particles, abilitySkin);
 	if (sys == NULL)
 		return;
@@ -3588,6 +3589,13 @@ void W3DModelDraw::startBoneParticles(const AsciiString& boneName, const Particl
 	Real rotation = 0.0f;
 
 	Int boneIndex = m_renderObject ? m_renderObject->Get_Bone_Index(boneName.str()) : 0;
+	// the MiG's healthy states name Exhaust01 and 02, which its model calls Engine01 and 02: its burner stood in its belly
+	if (boneIndex == 0 && m_renderObject && boneName.startsWithNoCase(EXHAUST))
+	{
+		AsciiString engine(ENGINE);
+		engine.concat(boneName.str() + strlen(EXHAUST));
+		boneIndex = m_renderObject->Get_Bone_Index(engine.str());
+	}
 	if (boneIndex != 0)
 	{
 		// ugh... kill the mtx so we get it in modelspace, not world space

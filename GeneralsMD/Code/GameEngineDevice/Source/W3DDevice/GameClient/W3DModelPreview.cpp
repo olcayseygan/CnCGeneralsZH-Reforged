@@ -3019,7 +3019,8 @@ StageBurner burnerOf(const PreviewModel &unit, Int engineSkin)
 		const std::vector<ParticleSysBoneInfo> &bones = draw->findBestInfo(conditionsOf(unit.state))->m_particleSysBones;
 		for (size_t b = 0; b < bones.size(); ++b)
 		{
-			if (!bones[b].boneName.startsWithNoCase("ENGINE") || bones[b].particleSystemTemplate == NULL)
+			const Bool isEngine = bones[b].boneName.startsWithNoCase("ENGINE") || bones[b].boneName.startsWithNoCase("EXHAUST");
+			if (!isEngine || bones[b].particleSystemTemplate == NULL)
 				continue;
 			const char *inItsPlace = TankSkin_replacementParticles(engineSkin, bones[b].particleSystemTemplate->getName());
 			burner.glare = inItsPlace ? TheParticleSystemManager->findTemplate(inItsPlace) : bones[b].particleSystemTemplate;

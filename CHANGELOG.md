@@ -26,6 +26,12 @@ Abilities have a slot too, and the Dragon Tank is the first to get one. Toxin, P
 
 The Raptor has a second slot, ENGINE. Toxin leaves green motes hanging in its wake, Inferno throws embers, Plasma burns violet with bright knots standing in the flame, and Gold glitters where the jet has been. The new flame burns on the runway at takeoff, and a thin trail of the same color follows both engines for as long as the jet is in the air, so everybody in the match can tell whose Raptors are coming. It goes on beside a paint job, the generals' own Raptors wear it too, and it burns under Classic Graphics as well.
 
+The MiG and the Aurora have that slot now. A MiG flies in Dragon, gold at the nozzle and shedding crimson scales, or in Black Flame, an ember in the throat of a soot-black tail. An Aurora comes in on Ion, a cyan jet that crackles, or on Northern Lights, a green ribbon that turns violet and hangs in the sky behind the plane long after the bomb is gone.
+
+The Toxin Tractor's spray comes in Plasma and Magma. The stream, the splash, the pool it leaves and the vapor over it all take the color, with the plain toxin, with Anthrax Beta and with the Toxin General's Gamma, and the upgraded pools are a second color inside.
+
+A healthy MiG on full burner used to have the flare in the middle of its belly, because EA hung it on a part the model does not have. It burns in the engines now.
+
 These effects are not for sale and not a gift for signing up. They drop: an online match that pays you XP, won or lost, can leave you one you do not own, one time in five, and never later than the eighth match. Every skin and effect now has a grade, Common, Uncommon, Rare, Mythical, Legendary or Immortal, and its color is the frame around its card, so gold on a card means the same thing on every page. The higher the grade, the rarer the drop.
 
 When one falls, the end screen gives way to a crate. Your army brings it: a Chinook lowers it on its sling for the USA, a supply truck brakes hard and throws it off the bed for China, and for the GLA a Worker carries it in on his back, drops it and stands there catching his breath. It shakes, and every shake lights the next grade, so a crate still shaking after the third is one to hold your breath for. Then it bursts, the card spins out and lands beside its name, and one press puts it on your unit there and then. Escape takes you past it.

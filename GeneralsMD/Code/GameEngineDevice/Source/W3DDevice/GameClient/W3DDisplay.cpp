@@ -4641,6 +4641,11 @@ void W3DDisplay::staleBackdrop( void )
 	Direct3D11_Stale_Backdrop();
 }
 
+Bool W3DDisplay::hasPhotoEffects( void ) const
+{
+	return Direct3D11_Is_Active() ? TRUE : FALSE;
+}
+
 //============================================================================
 // W3DDisplay::drawVideoBuffer
 //============================================================================

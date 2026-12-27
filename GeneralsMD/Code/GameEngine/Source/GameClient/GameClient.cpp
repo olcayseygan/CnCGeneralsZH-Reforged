@@ -88,6 +88,7 @@
 #include "GameClient/Mouse.h"
 #include "GameClient/ObserverCamera.h"
 #include "GameClient/ParticleSys.h"
+#include "GameClient/PhotoMode.h"
 #include "GameClient/PlaceEventTranslator.h"
 #include "GameClient/RayEffect.h"
 #include "GameClient/SelectionXlat.h"
@@ -1108,6 +1109,8 @@ void GameClient::update( void )
 	{
 		TheVideoPlayer->UPDATE();
 	}
+
+	PhotoMode_update();
 
 	// Who is drawn in which colour can move while a match runs: the options screen is reachable
 	// from inside a game, and a script can make or break an alliance. A model's tint is baked into

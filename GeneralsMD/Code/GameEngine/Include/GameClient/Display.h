@@ -188,6 +188,8 @@ public:
 	/// a veil or a panel's glass went down: the next drawBackdropBlur blurs the screen again, so a
 	/// box over a menu frosts the menu and not the world under it
 	virtual void staleBackdrop( void ) { }
+	/// whether the photo mode's exposure, contrast, colour, warmth, vignette and grain can be drawn
+	virtual Bool hasPhotoEffects( void ) const { return FALSE; }
 
 	/// draw a video buffer fit within the screen coordinates
 	virtual void drawVideoBuffer( VideoBuffer *buffer, Int startX, Int startY,

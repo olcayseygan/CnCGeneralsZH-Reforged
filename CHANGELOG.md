@@ -8,6 +8,18 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Photo mode stops the war for you
+
+Photo mode used to be a camera and nothing else: you flew, the battle ran on, and the shell you wanted was gone before you had it framed. Now F9 stops the match. Space lets it run and stops it again, 1 to 4 run it at full, half, quarter or eighth speed, and N moves a stopped battle on by a single step, so you can walk an explosion open until it looks right. Land with F9 or Esc and the match goes on at the speed it had.
+
+You also choose the hour. Drag Time of day and the sun crosses the sky over any map, goes down at six in the evening and leaves the base under a blue moon. Land, and the match has its own light back. Windows and headlights stay as they are in the match, so a base caught by day has no lamps lit at your midnight.
+
+A panel stands at the right, and Tab opens and closes it. It sets the field of view anywhere between 10 and 120 degrees, tilts the camera and says how fast it flies. Click a tank and it is in focus with everything before and behind it soft, and it stays in focus as it drives off. Under that are the styles, among them a war film and a yellowed old photograph, and sliders for exposure, contrast, colour, warmth, glow, detail, sharpness, sun shafts, dark corners and film grain. Double click a slider and it goes back where it was. Your own options are never touched.
+
+The camera has weight now: it gathers speed and settles instead of stopping dead. Ctrl creeps, Q and E tip the horizon, and the mouse turns more finely through a long lens. H hides the panel and the keys, and F12 saves the picture without them.
+
+In network games and rated matches against the computer the clock is not yours alone, so there is no pause and no slow motion there. The styles and the picture sliders need Direct3D 11, and Classic graphics leaves out blur, glow, detail, sharpness and sun shafts. It is still only a camera: replays and network games play the same.
+
 ## Persian
 
 A player asked for Persian on our Discord, and here it is. Options > System > Language offers فارسی, and so does the launcher's language box: 6786 lines, with the campaign's briefings and every unit, upgrade and screen among them. Voices stay as you installed them, and your opponent can read the same match in another language.

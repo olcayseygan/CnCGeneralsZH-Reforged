@@ -323,6 +323,13 @@ extern void DayNight_applyMapLight( const DayNightPalette &palette, UnsignedInt 
 /// `paletteTag` distinguishes palettes sharing a match (plain night vs Blood Moon).
 extern void DayNight_applyCustomLight( const DayNightPalette &palette, Real amount, UnsignedInt frame, Int paletteTag = 0 );
 
+/// main thread only, the photo mode's own hour on any map, the cycle on or off: the cycle's light that
+/// many game seconds in (0 to DAYNIGHT_CYCLE_SECONDS, 0 the sunrise).  What the match asks for
+/// meanwhile waits until the release, which puts it, or the map's own light, back.  The picture
+/// alone: the sight and the lights in the windows stay the match's.
+extern void DayNight_holdPhotoLight( Real cycleSeconds );
+extern void DayNight_releasePhotoLight( void );
+
 /// from GameLogic::reset: the shadow's darkness, a setting of the whole game, comes back, and the
 /// next map keeps its own base light (its tables come with it)
 extern void DayNight_resetPicture( void );

@@ -74,6 +74,7 @@
 #include "GameClient/Snow.h"
 #include "GameClient/CommandXlat.h"
 #include "GameClient/Display.h"
+#include "GameClient/PhotoMode.h"
 #include "GameClient/CinemaDirector.h"
 #include "GameClient/Water.h"
 #include "GameClient/UiAnimClock.h"
@@ -230,7 +231,7 @@ static Int s_bloomWidth, s_bloomHeight;
 static Int bloomIntensity(void)
 {
 	if (TheGlobalData == NULL) return 0;
-	Int intensity = TheGlobalData->m_bloomIntensity;
+	Int intensity = PhotoMode_isOn() ? PhotoMode_get(PHOTO_GLOW) : TheGlobalData->m_bloomIntensity;
 	if (intensity < 0) return 0;
 	if (intensity > 100) return 100;
 	return intensity;
@@ -702,7 +703,9 @@ static void pushSunShafts(Bool denserDust)
 {
 	DX11PostSunShafts shafts;
 	memset(&shafts, 0, sizeof(shafts));
-	const Int level = TheGlobalData->m_sunShafts;
+	// the photo mode weighs the shafts, and draws the soft ones for a player who has them off
+	const Real photoWeight = PhotoMode_isOn() ? PhotoMode_get(PHOTO_SUN_SHAFTS) / 100.0f : 1.0f;
+	const Int level = photoWeight <= 0.0f ? 0 : PhotoMode_isOn() ? max(TheGlobalData->m_sunShafts, 1) : TheGlobalData->m_sunShafts;
 	if (level > 0 && level < SUN_SHAFTS_LEVEL_COUNT && !TheGlobalData->m_classicGraphics && Direct3D11_Present_Is_Enabled()
 		&& TheTerrainRenderObject != NULL && TheTerrainRenderObject->getMap() != NULL)
 	{
@@ -720,7 +723,7 @@ static void pushSunShafts(Bool denserDust)
 		const Real dusk = 4.0f * night * (1.0f - night);
 		const SunShaftTuning &tuning = s_shaftTuning;
 		shafts.Strength = min(SUN_SHAFT_STRENGTH * low * day * (1.0f - night) * (1.0f + tuning.duskGain * dusk),
-			tuning.mostStrength);
+			tuning.mostStrength) * photoWeight;
 		const float diffuse[3] = { sun.diffuse.red, sun.diffuse.green, sun.diffuse.blue };
 		for (Int i = 0; i < 3; ++i)
 			shafts.Colour[i] = diffuse[i] + (SUN_SHAFT_DUSK_COLOUR[i] - diffuse[i]) * low * dusk;
@@ -857,6 +860,28 @@ void W3DShaderManager::clearProtoHaze(void)
 /// a window from the game's own camera height had no halo to see (Heartland Shield, 2026-12-27).
 static const Real SELF_LIT_GAIN = 6.0f;
 
+/** The photo mode's own pass over the finished picture; all noughts, which draws none, when it is off. */
+static void pushPhoto(void)
+{
+	DX11PostPhoto photo;
+	memset(&photo, 0, sizeof(photo));
+	if (PhotoMode_isOn())
+	{
+		// the grain is drawn anew this often, as film's is from frame to frame
+		const UnsignedInt GRAIN_MILLISECONDS = 42;
+		const UnsignedInt GRAIN_PATTERNS = 256;
+		photo.Exposure = PhotoMode_get(PHOTO_EXPOSURE) / 100.0f;
+		photo.Contrast = PhotoMode_get(PHOTO_CONTRAST) / 100.0f;
+		photo.Saturation = PhotoMode_get(PHOTO_COLOUR) / 100.0f;
+		photo.Warmth = PhotoMode_get(PHOTO_WARMTH) / 100.0f;
+		photo.Vignette = PhotoMode_get(PHOTO_VIGNETTE) / 100.0f;
+		photo.Grain = PhotoMode_get(PHOTO_GRAIN) / 100.0f;
+		photo.GrainPattern = (float)(Clock_Milliseconds() / GRAIN_MILLISECONDS % GRAIN_PATTERNS);
+		photo.Sepia = PhotoMode_sepia();
+	}
+	DX11Post_Set_Photo(photo);
+}
+
 /** The Direct3D 11 chain's glow, grade, clarity and HDR choices from the options, pushed every frame
 	so a change on the options screen shows at once. */
 static void pushDirect3D11Post(void)
@@ -867,9 +892,11 @@ static void pushDirect3D11Post(void)
 	Direct3D11_Set_Self_Lit_Gain(tuning.intensity > 0.0f ? SELF_LIT_GAIN * nightOnScreen() : 0.0f);
 	const Bool reforged = TheGlobalData->m_lightingStyle == LIGHTING_STYLE_REFORGED;
 	DX11Post_Set_Grade(reforged ? 1.0f : 0.0f);
-	DX11Post_Set_Clarity(reforged ? REFORGED_CLARITY : 0.0f);
+	const Bool photo = PhotoMode_isOn();
+	DX11Post_Set_Clarity(photo ? PhotoMode_get(PHOTO_DETAIL) / 100.0f : reforged ? REFORGED_CLARITY : 0.0f);
+	pushPhoto();
 	DX11Post_Set_Internal_Hdr(TheGlobalData->m_internalHdr != FALSE);
-	DX11Post_Set_Sharpen(TheGlobalData->m_sharpening / 100.0f);
+	DX11Post_Set_Sharpen((photo ? PhotoMode_get(PHOTO_SHARPNESS) : TheGlobalData->m_sharpening) / 100.0f);
 	DX11Post_Set_Upscaler(TheGlobalData->m_upscaler == UPSCALER_DLSS ? DX11_UPSCALE_DLSS
 		: TheGlobalData->m_upscaler == UPSCALER_EASU ? DX11_UPSCALE_EASU : DX11_UPSCALE_BILINEAR);
 	// a tenth of a degree in radians; the trace reads it, not the post chain, but it moves as live
@@ -878,6 +905,14 @@ static void pushDirect3D11Post(void)
 	Direct3D11_Set_Traced_Light_Resolution(TheGlobalData->m_tracedLightResolution / 100.0f);
 	Direct3D11_Set_Light_Bounces(TheGlobalData->m_lightBounces);
 	Direct3D11_Set_Ray_Denoiser(TheGlobalData->m_rayDenoiser != FALSE);
+	if (photo)
+	{
+		// the slider's middle is the option's own blur
+		const Real blur = PhotoMode_get(PHOTO_BLUR) / 50.0f;
+		DX11Post_Set_Depth_Of_Field(blur > 0.0f ? DX11_DEPTH_OF_FIELD_LENS : DX11_DEPTH_OF_FIELD_OFF,
+			PhotoMode_focusDistance(), 0.0f, blur);
+		return;
+	}
 	// The lens while nothing but the world is on the screen, the tilt in play when the option asks.
 	const Bool cinematic = CinemaDirector_hidesHud() || (TheDisplay != NULL && TheDisplay->isLetterBoxed())
 		|| (TheGameLogic != NULL && TheGameLogic->isInShellGame())

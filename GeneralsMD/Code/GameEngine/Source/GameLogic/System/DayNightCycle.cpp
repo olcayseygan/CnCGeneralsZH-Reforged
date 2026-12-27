@@ -116,6 +116,13 @@ Int DayNight_phase( UnsignedInt frame )
 	return DAYNIGHT_DAWN;
 }
 
+/// the night amount `u` of the way, 0 to 1, through a dusk or a dawn
+static Real turnAmount( Real u, Bool dusk )
+{
+	const Real eased = u * u * ( 3.0f - 2.0f * u );
+	return dusk ? eased : 1.0f - eased;
+}
+
 //-------------------------------------------------------------------------------------------------
 Real DayNight_amount( UnsignedInt frame )
 {
@@ -129,9 +136,7 @@ Real DayNight_amount( UnsignedInt frame )
 	const Bool dusk = phase == DAYNIGHT_DUSK;
 	const UnsignedInt start = ( dusk ? DUSK_START : DAWN_START ) * s;
 	const UnsignedInt length = ( dusk ? DAYNIGHT_DUSK_SECONDS : DAYNIGHT_DAWN_SECONDS ) * s;
-	const Real u = (Real)( t - start ) / (Real)length;
-	const Real eased = u * u * ( 3.0f - 2.0f * u );
-	return dusk ? eased : 1.0f - eased;
+	return turnAmount( (Real)( t - start ) / (Real)length, dusk );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -364,16 +369,20 @@ static void bodyAt( Real u, Real noonBearing, Real sweep, Real peak, DayNightSky
 	out.elevation = (Real)DAYNIGHT_SUN_FLOOR_DEGREES + ( peak - (Real)DAYNIGHT_SUN_FLOOR_DEGREES ) * Sin( PI_REAL * u );
 }
 
-void DayNight_sky( UnsignedInt frame, Real noonBearing, DayNightSky &out )
+/// the sun at its noon, where a sky that does not move stays
+static void noonSky( Real noonBearing, DayNightSky &out )
 {
 	out.bearing = noonBearing;
 	out.elevation = (Real)DAYNIGHT_SUN_PEAK_DEGREES;
 	out.shadow = 1.0f;
 	out.moon = FALSE;
 	out.look = 0.0f;
-	if( !DayNight_isOn() )
-		return;
-	const Real t = (Real)intoCycle( frame ) / (Real)gameSecond();	// game seconds into the cycle
+}
+
+/// the sky `t` game seconds into the cycle
+static void skyAt( Real t, Real noonBearing, DayNightSky &out )
+{
+	noonSky( noonBearing, out );
 	// the night look eases in round the turn of the light, centred on it
 	const Real ease = (Real)DAYNIGHT_LOOK_EASE_SECONDS;
 	if( t >= (Real)NIGHT_START && t < (Real)DAWN_START )
@@ -425,6 +434,14 @@ void DayNight_sky( UnsignedInt frame, Real noonBearing, DayNightSky &out )
 		bodyAt( 0.0f, noonBearing, sunSweep, sunPeak, out );
 		out.shadow = clamp01( ( d - (Real)DAYNIGHT_SUN_FADE_IN_SECONDS ) / (Real)( DAYNIGHT_DAWN_SECONDS - DAYNIGHT_SUN_FADE_IN_SECONDS ) );
 	}
+}
+
+void DayNight_sky( UnsignedInt frame, Real noonBearing, DayNightSky &out )
+{
+	if( DayNight_isOn() )
+		skyAt( (Real)intoCycle( frame ) / (Real)gameSecond(), noonBearing, out );
+	else
+		noonSky( noonBearing, out );
 }
 
 Real DayNight_lowSun( const DayNightSky &sky )
@@ -808,9 +825,106 @@ static void applyMapLightImpl( const DayNightPalette &palette, Real rawAmount, c
 							shown.ambient.red, shown.ambient.green, shown.ambient.blue, shown.diffuse.red, shown.diffuse.green, shown.diffuse.blue ));
 }
 
+/// the light the match last asked for, which waits here while the photo mode holds the sky
+struct MatchLight
+{
+	const DayNightPalette *palette;		///< NULL until it has asked for one
+	Real amount;											///< a caller's own night amount, under 0 for the cycle's clock
+	UnsignedInt frame;
+	Int paletteTag;
+};
+static MatchLight theMatchLight = { NULL, 0.0f, 0, 0 };
+static Bool thePhotoHolds = FALSE;
+
+/// TRUE when that light has to wait for the photo mode
+static Bool noteMatchLight( const DayNightPalette &palette, Real amount, UnsignedInt frame, Int paletteTag )
+{
+	theMatchLight.palette = &palette;
+	theMatchLight.amount = amount;
+	theMatchLight.frame = frame;
+	theMatchLight.paletteTag = paletteTag;
+	return thePhotoHolds;
+}
+
+static void whitenSmoke( void )
+{
+	if( theSmokeStep >= 0 && TheParticleSystemManager != NULL )
+	{
+		RGBColor white;
+		white.red = white.green = white.blue = 1.0f;
+		TheParticleSystemManager->setSmokeTint( white );
+	}
+	theSmokeStep = -1;
+}
+
+/** The map as it loaded, for the next palette to keep its own base from: the two palettes that can
+		share a match start from different hours' colours (DayNightPalette::noonBase). */
+static void restoreMapLight( void )
+{
+	const Int hour = theKeptHour;
+	if( hour < 0 || TheWritableGlobalData == NULL )
+		return;
+	memcpy( TheWritableGlobalData->m_terrainLighting[ hour ], theMapTerrainLight[ hour ], sizeof( theMapTerrainLight[ 0 ] ) );
+	memcpy( TheWritableGlobalData->m_terrainObjectsLighting[ hour ], theMapObjectLight[ hour ], sizeof( theMapObjectLight[ 0 ] ) );
+	TheWritableGlobalData->setTimeOfDay( TheGlobalData->m_timeOfDay );		// the ground's copies, the hour as it is
+	TheWritableGlobalData->m_shadowMapStrength = theBaseShadowStrength;
+	whitenSmoke();
+	const Bool mapNight = TheGlobalData->m_timeOfDay == TIME_OF_DAY_NIGHT;
+	theLookStep = mapNight ? LOOK_STEPS : 0;
+	theKeptHour = -1;
+	theStepApplied = FALSE;
+	theAppliedSunMoves = FALSE;
+	if( TheGlobalData->m_headless || TheGameClient == NULL )
+		return;
+	TheGameClient->setShadowFade( 1.0f );
+	TheGameClient->setNightLook( mapNight ? 1.0f : 0.0f );
+	TheGameClient->refreshMapLight();
+}
+
+//-------------------------------------------------------------------------------------------------
+void DayNight_holdPhotoLight( Real cycleSeconds )
+{
+	if( TheWritableGlobalData == NULL )
+		return;
+	if( !thePhotoHolds )
+		restoreMapLight();
+	thePhotoHolds = TRUE;
+	if( theKeptHour != TheGlobalData->m_timeOfDay )
+		keepMapLight( theCyclePalette );
+
+	Real amount = 0.0f;
+	if( cycleSeconds >= (Real)DAWN_START )
+		amount = turnAmount( ( cycleSeconds - (Real)DAWN_START ) / (Real)DAYNIGHT_DAWN_SECONDS, FALSE );
+	else if( cycleSeconds >= (Real)NIGHT_START )
+		amount = 1.0f;
+	else if( cycleSeconds >= (Real)DUSK_START )
+		amount = turnAmount( ( cycleSeconds - (Real)DUSK_START ) / (Real)DAYNIGHT_DUSK_SECONDS, TRUE );
+	DayNightSky sky;
+	skyAt( cycleSeconds, theNoonBearing, sky );
+	applyMapLightImpl( theCyclePalette, amount, sky, TheGameLogic != NULL ? TheGameLogic->getFrame() : 0, 0 );
+}
+
+//-------------------------------------------------------------------------------------------------
+void DayNight_releasePhotoLight( void )
+{
+	if( !thePhotoHolds )
+		return;
+	thePhotoHolds = FALSE;
+	restoreMapLight();
+	const MatchLight match = theMatchLight;
+	if( match.palette == NULL )
+		return;
+	if( match.amount < 0.0f )
+		DayNight_applyMapLight( *match.palette, match.frame );
+	else
+		DayNight_applyCustomLight( *match.palette, match.amount, match.frame, match.paletteTag );
+}
+
 //-------------------------------------------------------------------------------------------------
 void DayNight_applyMapLight( const DayNightPalette &palette, UnsignedInt frame )
 {
+	if( noteMatchLight( palette, -1.0f, frame, 0 ) )
+		return;
 	if( TheWritableGlobalData == NULL )
 		return;
 	if( theKeptHour != TheGlobalData->m_timeOfDay )		// a new map, or a script changed the hour
@@ -823,12 +937,10 @@ void DayNight_applyMapLight( const DayNightPalette &palette, UnsignedInt frame )
 //-------------------------------------------------------------------------------------------------
 void DayNight_applyCustomLight( const DayNightPalette &palette, Real amount, UnsignedInt frame, Int paletteTag )
 {
+	if( noteMatchLight( palette, clamp01( amount ), frame, paletteTag ) )
+		return;
 	DayNightSky sky;
-	sky.bearing = theNoonBearing;
-	sky.elevation = (Real)DAYNIGHT_SUN_PEAK_DEGREES;
-	sky.shadow = 1.0f;
-	sky.moon = FALSE;
-	sky.look = 0.0f;
+	noonSky( theNoonBearing, sky );
 	applyMapLightImpl( palette, clamp01( amount ), sky, frame, paletteTag );
 }
 
@@ -842,19 +954,13 @@ void DayNight_resetPicture( void )
 			if( TheWritableGlobalData != NULL )
 				TheWritableGlobalData->m_shadowMapStrength = theBaseShadowStrength;
 			if( TheGameClient != NULL )
-			{
 				TheGameClient->setShadowFade( 1.0f );
-				if( theLookStep != 0 )
-					TheGameClient->setNightLook( 0.0f );		// the cloud texture outlives the map
-			}
 		}
-		if( theSmokeStep >= 0 && TheParticleSystemManager != NULL )
-		{
-			RGBColor white;
-			white.red = white.green = white.blue = 1.0f;
-			TheParticleSystemManager->setSmokeTint( white );
-		}
-		theSmokeStep = -1;
+		if( theLookStep != 0 && TheGameClient != NULL )
+			TheGameClient->setNightLook( 0.0f );		// the cloud texture outlives the map
+		whitenSmoke();
+		theMatchLight.palette = NULL;
+		thePhotoHolds = FALSE;
 		theLookStep = 0;
 		theTreeFrame = 0;
 		// the water and the tables come back with the next map's own (W3DTerrainLogic::loadMap)

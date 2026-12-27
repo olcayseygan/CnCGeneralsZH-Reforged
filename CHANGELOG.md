@@ -26,7 +26,7 @@ A panel stands at the right, and Tab opens and closes it. It sets the field of v
 
 The camera has weight now: it gathers speed and settles instead of stopping dead. Ctrl creeps, Q and E tip the horizon, and the mouse turns more finely through a long lens. H hides the panel and the keys, and F12 saves the picture without them.
 
-In network games and rated matches against the computer the clock is not yours alone, so there is no pause and no slow motion there. The styles and the picture sliders need Direct3D 11, and Classic graphics leaves out blur, glow, detail, sharpness and sun shafts. It is still only a camera: replays and network games play the same.
+Photo mode opens in single-player matches and replays only now. In a network game, or a rated match against the computer, F9 does nothing and the console's `freecam` says no; take your pictures in the replay. The styles and the picture sliders need Direct3D 11, and Classic graphics leaves out blur, glow, detail, sharpness and sun shafts. It is still only a camera: a match or a replay plays the same after it.
 
 ## Persian
 

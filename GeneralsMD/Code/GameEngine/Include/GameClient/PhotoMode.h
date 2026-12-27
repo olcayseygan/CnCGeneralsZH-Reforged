@@ -33,7 +33,9 @@ enum PhotoSetting
 	PHOTO_SETTING_COUNT
 };
 
-/// starts the photo mode on a freecam that has just taken off: the match stops where it may
+/// a single-player match or a replay; never a network game or a rated match against the computer
+Bool PhotoMode_mayOpen( void );
+/// starts the photo mode on a freecam that has just taken off, and stops the match
 void PhotoMode_begin( void );
 /// gives the match's pace, its pause and the pointer back; the caller lands the freecam
 void PhotoMode_end( void );

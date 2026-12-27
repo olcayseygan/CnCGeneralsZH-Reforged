@@ -234,6 +234,8 @@ A mod's weapons get the bonuses that mod wrote for them. They were read with Zer
 
 Contra's Cryo Turret shoots Apocalypse's flying zombies. Their hide ignored its beam completely, so the turret stood there and watched them come.
 
+A mod's army earns general's ranks in Art of Defense. The kills on the lane gave none, so in Contra and The End of Days every unit and building behind a rank stayed locked to the last wave. The game's own armies play the mode as before.
+
 A mod's messages in a skirmish show their text. World War II's Russia said MISSING where it should have announced a new age.
 
 A room's countdown stops when somebody joins. The match used to start on the newcomer before he had picked an army or a team.

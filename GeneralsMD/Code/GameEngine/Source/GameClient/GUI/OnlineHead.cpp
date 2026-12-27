@@ -174,6 +174,7 @@ static void addOnlineTabs( void )
 	if (s_hasPass)
 		addTab( UIStyle::ONLINE_TAB_PASS, "GUI:OnlineTabPass" );
 	addTab( UIStyle::ONLINE_TAB_SKINS, "GUI:OnlineSkinsButton" );
+	addTab( UIStyle::ONLINE_TAB_REPLAYS, "GUI:SPReplays" );
 }
 
 static void addSoloTabs( void )
@@ -317,9 +318,9 @@ static void drawHead( GameWindow *window, WinInstanceData *instData )
 //-------------------------------------------------------------------------------------------------
 // The power menu.
 //-------------------------------------------------------------------------------------------------
-enum PowerDeed { DEED_EDITOR, DEED_CREDITS, DEED_SINGLE, DEED_REPLAYS, DEED_SIGN_OUT, DEED_QUIT, POWER_DEEDS };		// a rule stands over the last two
+enum PowerDeed { DEED_EDITOR, DEED_CREDITS, DEED_SINGLE, DEED_SIGN_OUT, DEED_QUIT, POWER_DEEDS };		// a rule stands over the last two
 static const struct { const char *label, *icon; } POWER_ROWS[ POWER_DEEDS ] = { { "GUI:SoloWorldBuilder", "Map" }, { "GUI:SoloCredits", "Leader" },
-	{ "GUI:OnlinePowerSingle", "Graphics" }, { "GUI:SPReplays", "Replay" }, { "GUI:OnlinePowerSignOut", "Leave" }, { "GUI:OnlinePowerQuit", "Power" } };
+	{ "GUI:OnlinePowerSingle", "Graphics" }, { "GUI:OnlinePowerSignOut", "Leave" }, { "GUI:OnlinePowerQuit", "Power" } };
 
 static Bool hasDeed( Int deed )
 {
@@ -343,7 +344,7 @@ static void leaveService( Int deed )
 	if (deed == DEED_SIGN_OUT)
 		WOLWelcomeMenuSignOut();
 	else
-		WOLWelcomeMenuGoToMainMenu( deed == DEED_REPLAYS );
+		WOLWelcomeMenuGoToMainMenu();
 	UIStyle::onlineTabPress( UIStyle::ONLINE_TAB_HOME, s_page.leave );
 }
 

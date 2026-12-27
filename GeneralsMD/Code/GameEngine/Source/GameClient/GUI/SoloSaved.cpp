@@ -20,7 +20,8 @@
 //
 // The offline game's Saved page (SoloShell.h): the saved games and the replays on two shelves, the picked one's facts
 // beside them, and what can be done with it.  What the files say and what is done with them is PopupSaveLoad.cpp's and
-// ReplayMenu.cpp's, which the match's own boxes share.
+// ReplayMenu.cpp's, which the match's own boxes share.  The online game's Replays tab is this page with the replays' shelf
+// alone and its watch key in PLAY's place; the player stays signed in while one plays, and it ends back on the tab.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
@@ -40,6 +41,7 @@
 #include "GameClient/MissionsPage.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/OnlineHome.h"
+#include "GameClient/OnlinePlay.h"
 #include "GameClient/OnlineProfilePage.h"
 #include "GameClient/Shell.h"
 #include "GameClient/SinglePlayerParts.h"
@@ -48,8 +50,8 @@
 #include "GameNetwork/GUIUtil.h"
 
 enum { LEFT = 60, LEFT_END = 420, MIDDLE = 440, MIDDLE_END = 1410, TOP = 130, FOOT = 1028, COUNT_AFTER = 14 };
-enum { LIST_TOP = 176, ROW_PITCH = 78, ROW_TALL = 72, ROWS_SHOWN = 11, LIST_END = MIDDLE_END - 14, TRACK = MIDDLE_END - 4 };
-enum { KEYS_TOP = 896, KEYS_FOOT = 932 };
+enum { LIST_TOP = 176, ROW_PITCH = 78, ROW_TALL = 72, ROWS_SHOWN = 11, ROWS_OVER_CHAT = 10, LIST_END = MIDDLE_END - 14, TRACK = MIDDLE_END - 4 };
+enum { KEYS_FOOT = 932, KEYS_TALL = 36 };
 
 enum Shelf { SHELF_SAVES, SHELF_REPLAYS, SHELVES };
 enum { FILTER_ALL, FILTER_ALONE, FILTER_OTHER, FILTERS };		///< a save's are its missions and its skirmishes, a replay's single and multiplayer
@@ -75,6 +77,8 @@ static AsciiString s_picked[ SHELVES ];						///< by its file
 static std::vector<Int> s_shown;									///< the open shelf's rows the filter and the search leave
 static Int s_firstRow = 0, s_firstSeat = 0;
 static GameWindow *s_search = NULL;
+static Bool s_isOnline = FALSE;										///< the page is the online game's Replays tab
+static Bool s_isWatchingOnline = FALSE;						///< a replay started there plays, and the page opens as that tab again after it
 
 //-------------------------------------------------------------------------------------------------
 // The files.
@@ -218,9 +222,29 @@ static void pressFilter( Int index )
 	gatherShown();
 }
 
+/// the chat room is left as for a match (onlinePlayDetach), and the connection stays
+static void leaveForReplay( void )
+{
+	s_isWatchingOnline = TRUE;
+	onlinePlayLaunching( TRUE );
+	TheShell->hideShell();
+}
+
+static void watchOnline( Int index )
+{
+	PlayReplay( s_replays[ index ].file, leaveForReplay );
+}
+
 static void pressGo( Int )
 {
 	const Int index = pickedIndex();
+	if (s_isOnline)
+	{
+		// a match found while a replay plays would start without him
+		if (!onlinePlayBusy() && onlinePlaySearch().isEmpty())
+			onlinePlayStart( watchOnline, index );
+		return;
+	}
 	if (s_shelf == SHELF_REPLAYS)
 	{
 		PlayReplay( s_replays[ index ].file, []( void ) { TheShell->hideShell(); } );
@@ -407,12 +431,13 @@ static void drawList( const OnlineBoard &board )
 	if (all == 0)
 		board.words( MIDDLE, LIST_TOP + ROW_TALL / 2, TheGameText->fetch( s_shelf == SHELF_SAVES ? "GUI:SPNoSaves" : "GUI:OnlineProfileNoGames" ), UIStyle::MENU_TEXT_BODY,
 			UIStyle::MUTED );
-	s_firstRow = max( 0, min( s_firstRow, all - ROWS_SHOWN ) );
-	const Int end = min( all, s_firstRow + ROWS_SHOWN );
+	const Int shown = s_isOnline ? ROWS_OVER_CHAT : ROWS_SHOWN;
+	s_firstRow = max( 0, min( s_firstRow, all - shown ) );
+	const Int end = min( all, s_firstRow + shown );
 	for (Int place = s_firstRow; place < end; ++place)
 		drawRow( board, s_shown[ place ], (Real)( LIST_TOP + ( place - s_firstRow ) * ROW_PITCH ), place == picked );
-	if (all > ROWS_SHOWN)
-		homeScrollBar( board.at( TRACK, LIST_TOP, MIDDLE_END, FOOT ), s_firstRow, end, all, board.pane, turnRowsTo );
+	if (all > shown)
+		homeScrollBar( board.at( TRACK, LIST_TOP, MIDDLE_END, (Real)( LIST_TOP + shown * ROW_PITCH - ( ROW_PITCH - ROW_TALL ) ) ), s_firstRow, end, all, board.pane, turnRowsTo );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -489,34 +514,44 @@ static void turnSeatsTo( Int first )
 	s_firstSeat = first;
 }
 
+/// where Delete and Copy end: online the search line or LEAVE MATCH may stand between them and PLAY
+static Int keysFoot( void )
+{
+	return s_isOnline ? min( (Int)KEYS_FOOT, onlinePlayColumnFoot() ) : (Int)KEYS_FOOT;
+}
+
 static void drawSeats( const OnlineBoard &board, const std::vector<ReplaySeatInfo> &seats )
 {
-	enum { HEAD = 462, ROWS = 480, PITCH = 42, SHOWN = 9, TRACK_AFTER = 5, TRACK_WIDE = 4, AFTER = 10 };
+	enum { HEAD = 462, ROWS = 480, PITCH = 42, TRACK_AFTER = 5, TRACK_WIDE = 4, AFTER = 10 };
+	const Int shown = ( keysFoot() - KEYS_TALL - ROWS ) / PITCH;
 	const Real head = board.head( PLAY_LEFT, HEAD, "GUI:SPPlayers" );
 	const Int all = (Int)seats.size();
 	board.words( PLAY_LEFT + head + AFTER, HEAD, OnlineWords::number( all ), UIStyle::MENU_TEXT_HINT, UIStyle::INK, TRUE );
-	s_firstSeat = max( 0, min( s_firstSeat, all - SHOWN ) );
-	const Int end = min( all, s_firstSeat + SHOWN );
+	s_firstSeat = max( 0, min( s_firstSeat, all - shown ) );
+	const Int end = min( all, s_firstSeat + shown );
 	for (Int i = s_firstSeat; i < end; ++i)
 		drawSeat( board, seats[ i ], (Real)( ROWS + ( i - s_firstSeat ) * PITCH ) );
-	if (all > SHOWN)
-		homeScrollBar( board.at( PLAY_RIGHT + TRACK_AFTER, ROWS, PLAY_RIGHT + TRACK_AFTER + TRACK_WIDE, ROWS + SHOWN * PITCH ), s_firstSeat, end, all, board.pane, turnSeatsTo );
+	if (all > shown)
+		homeScrollBar( board.at( PLAY_RIGHT + TRACK_AFTER, ROWS, PLAY_RIGHT + TRACK_AFTER + TRACK_WIDE, (Real)( ROWS + shown * PITCH ) ), s_firstSeat, end, all, board.pane, turnSeatsTo );
 }
 
 static void drawKeys( const OnlineBoard &board, const SavedRow &row )
 {
 	enum { GAP = 8, HALF = ( PLAY_RIGHT - PLAY_LEFT - GAP ) / 2 };
+	const Real foot = (Real)keysFoot(), top = foot - KEYS_TALL;
 	const UnicodeString remove = UIStyle::capitals( TheGameText->fetch( "GUI:SPDelete" ) );
 	if (s_shelf == SHELF_SAVES)
 	{
-		homeKey( board.pane, board.at( PLAY_LEFT, KEYS_TOP, PLAY_RIGHT, KEYS_FOOT ), remove, pressDelete, 0, TRUE, UIStyle::MENU_TEXT_HINT );
+		homeKey( board.pane, board.at( PLAY_LEFT, top, PLAY_RIGHT, foot ), remove, pressDelete, 0, TRUE, UIStyle::MENU_TEXT_HINT );
 		homeMainKey( board.pane, homePlayBox(), UIStyle::capitals( TheGameText->fetch( "GUI:LoadGame" ) ), row.title, pressGo, !row.isShut(), !row.isShut(),
 			UIStyle::MENU_TEXT_BOX_TITLE );
 		return;
 	}
-	homeKey( board.pane, board.at( PLAY_LEFT, KEYS_TOP, PLAY_LEFT + HALF, KEYS_FOOT ), remove, pressDelete, 0, TRUE, UIStyle::MENU_TEXT_HINT );
-	homeKey( board.pane, board.at( PLAY_RIGHT - HALF, KEYS_TOP, PLAY_RIGHT, KEYS_FOOT ), UIStyle::capitals( TheGameText->fetch( "GUI:SPCopyToDesktop" ) ), pressCopy, 0, TRUE,
+	homeKey( board.pane, board.at( PLAY_LEFT, top, PLAY_LEFT + HALF, foot ), remove, pressDelete, 0, TRUE, UIStyle::MENU_TEXT_HINT );
+	homeKey( board.pane, board.at( PLAY_RIGHT - HALF, top, PLAY_RIGHT, foot ), UIStyle::capitals( TheGameText->fetch( "GUI:SPCopyToDesktop" ) ), pressCopy, 0, TRUE,
 		UIStyle::MENU_TEXT_HINT );
+	if (s_isOnline)
+		return;		// PLAY's place is OnlinePlay.cpp's (setOnlineKey)
 	homeMainKey( board.pane, homePlayBox(), UIStyle::capitals( TheGameText->fetch( "GUI:SPWatchReplay" ) ), homeJoined( row.title, row.length ), pressGo, TRUE, TRUE,
 		UIStyle::MENU_TEXT_BOX_TITLE );
 }
@@ -567,8 +602,9 @@ static void drawPage( GameWindow *pane, WinInstanceData * )
 	homeStandOn( TRUE );
 	homeHead( FALSE );
 	const OnlineBoard board = boardOf( pane );
-	drawShelf( board, SHELF_SAVES, TOP );
-	drawShelf( board, SHELF_REPLAYS, SECOND_SHELF );
+	if (!s_isOnline)
+		drawShelf( board, SHELF_SAVES, TOP );
+	drawShelf( board, SHELF_REPLAYS, s_isOnline ? TOP : SECOND_SHELF );
 	drawList( board );
 	drawBar( board );
 	homeStandOn( FALSE );
@@ -584,12 +620,35 @@ static void turn( Int lines )
 	first += lines;
 }
 
+/// the watch key in PLAY's place, which RECONNECT, a room or a running search take before it
+static void setOnlineKey( void )
+{
+	const Int index = pickedIndex();
+	OnlinePlayKey key;
+	key.words = UIStyle::capitals( TheGameText->fetch( "GUI:SPWatchReplay" ) );
+	key.live = index >= 0;
+	key.press = pressGo;
+	if (key.live)
+	{
+		const SavedRow &row = s_rows[ SHELF_REPLAYS ][ index ];
+		key.line = homeJoined( row.title, row.length );
+	}
+	onlinePlaySetKey( &key );
+}
+
 void SoloSavedInit( WindowLayout *layout, void * )
 {
+	// after a replay nobody asked for a tab: the shell opens its top page again
+	const UIStyle::OnlineTab asked = UIStyle::onlineTabAsked();
+	s_isOnline = asked == UIStyle::ONLINE_TAB_REPLAYS || ( s_isWatchingOnline && asked == UIStyle::ONLINE_TAB_NONE );
+	s_isWatchingOnline = FALSE;
+	if (s_isOnline && s_shelf != SHELF_REPLAYS)
+		soloShowReplays();
+
 	SoloPage page = {};
 	page.master = "SaveLoad.wnd";
 	page.parent = "SaveLoadParent";
-	page.tab = UIStyle::SOLO_TAB_SAVED;
+	page.tab = s_isOnline ? UIStyle::ONLINE_TAB_REPLAYS : UIStyle::SOLO_TAB_SAVED;
 	page.draw = drawPage;
 	page.wheel = turn;
 	page.system = pageSystem;
@@ -603,11 +662,14 @@ void SoloSavedInit( WindowLayout *layout, void * )
 	homeStandOn( FALSE );
 	s_firstSeat = 0;
 	readFiles();
+	if (s_isOnline)
+		setOnlineKey();
 }
 
 void SoloSavedUpdate( WindowLayout *layout, void * )
 {
-	soloTick( layout );
+	if (soloTick( layout ) && s_isOnline)
+		setOnlineKey();
 }
 
 void SoloSavedShutdown( WindowLayout *layout, void * )

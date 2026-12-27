@@ -230,6 +230,8 @@ A jet that emptied its missiles close to its own runway flies straight home. It 
 
 A mod's weapons get the bonuses that mod wrote for them. They were read with Zero Hour's table instead, so The End of Days' THAAD never fired a missile, even with its radar truck deployed beside it. With the radar up it brought down four Comanches in ten seconds.
 
+Contra's Cryo Turret shoots Apocalypse's flying zombies. Their hide ignored its beam completely, so the turret stood there and watched them come.
+
 A mod's messages in a skirmish show their text. World War II's Russia said MISSING where it should have announced a new age.
 
 A room's countdown stops when somebody joins. The match used to start on the newcomer before he had picked an army or a team.

@@ -15327,7 +15327,7 @@ TEST(direct_strike_lobby_seat_move_swaps_with_a_computer_and_refuses_closed_and_
 
 	// and the one with no start yet takes the seat he leaves, as the lobby shows it
 	CHECK( DirectStrikeTakeSeat( &room, 0, 2 ) );
-	Int seatOf[ DSLOBBY_SEATS ], slotAt[ DSLOBBY_SEATS ];
+	Int seatOf[ MAX_SLOTS ], slotAt[ DSLOBBY_SEATS ];
 	DirectStrikeSeats( &room, seatOf, slotAt );
 	CHECK_EQ( seatOf[ 0 ], 2 );
 	CHECK_EQ( seatOf[ 1 ], 0 );
@@ -30796,6 +30796,218 @@ TEST(a_room_seats_an_observer_beside_its_players)
 	TheWritableGlobalData = saved;
 }
 
+/// a network room as its host sees it
+struct WatchedRoom : public SkirmishGameInfo
+{
+	Bool getAllowObservers( void ) const override { return TRUE; }
+	Bool amIHost( void ) const override { return TRUE; }
+};
+/// one with its host in it, on a map for that many
+struct WatchedRoomBench
+{
+	enum { HOST_IP = 1 };
+	GlobalData *const savedData;
+	GameTextInterface *const savedText;
+	MapCache *const savedCache;
+	LabelsAsText labels;
+	WatchedRoom *room;
+
+	WatchedRoomBench( const AsciiString &map, Int starts ) : savedData( TheWritableGlobalData ), savedText( TheGameText ), savedCache( TheMapCache )
+	{
+		TheWritableGlobalData = NEW GlobalData;
+		TheGameText = &labels;
+		TheMapCache = NEW MapCache;
+		addMap( map, starts );
+		room = NEW WatchedRoom;
+		room->init();
+		room->clearSlotList();
+		room->getSlot( 0 )->setState( SLOT_PLAYER, UnicodeString( u"Host" ), HOST_IP );
+		room->setMap( map );
+	}
+	~WatchedRoomBench()
+	{
+		delete room;
+		delete TheMapCache;
+		TheMapCache = savedCache;
+		TheGameText = savedText;
+		delete TheWritableGlobalData;
+		TheWritableGlobalData = savedData;
+	}
+	void addMap( const AsciiString &map, Int starts )
+	{
+		(*TheMapCache)[ map ].m_numPlayers = starts;
+		(*TheMapCache)[ map ].m_isMultiplayer = TRUE;
+	}
+	/// as a host seats who comes in; -1 where he turns him away
+	Int join( void )
+	{
+		const Int seat = RoomSeatForJoiner( room );
+		if( seat < 0 )
+			return seat;
+		GameSlot *const slot = room->getSlot( seat );
+		const Bool watches = slot->isWatching();
+		const Int team = slot->getTeamNumber();
+		slot->setState( SLOT_PLAYER, UnicodeString( u"Guest" ), HOST_IP + seat );
+		slot->setTeamNumber( team );
+		if( watches )
+			slot->setPlayerTemplate( PLAYERTEMPLATE_OBSERVER );
+		return seat;
+	}
+	Bool isWatching( Int seat ) const { return room->getConstSlot( seat )->isWatching(); }
+	Int closedSeats( void ) const
+	{
+		Int closed = 0;
+		for( Int seat = 0; seat < MAX_SLOTS; ++seat )
+			closed += room->getConstSlot( seat )->getState() == SLOT_CLOSED ? 1 : 0;
+		return closed;
+	}
+};
+
+/// whoever finds the map's seats taken watches, no seat of the room is ever closed, and the map picked next has its own number
+TEST(a_network_room_has_all_its_seats_and_the_map_says_how_many_play)
+{
+	enum { DUEL = 2, FOUR = 4 };
+	const AsciiString duel( "maps\\duel\\duel.map" ), four( "maps\\four\\four.map" );
+	WatchedRoomBench bench( duel, DUEL );
+	bench.addMap( four, FOUR );
+	RoomSettle( bench.room );
+	CHECK_EQ( bench.closedSeats(), 0 );
+	CHECK_EQ( RoomSeatCount( bench.room ), (Int)DUEL );
+	CHECK( !RoomFitMode( bench.room ) );		// a settled room is sent to nobody again
+
+	CHECK( !bench.isWatching( bench.join() ) );
+	CHECK_EQ( RoomOpenSeat( bench.room ), -1 );
+	const Int third = bench.join();
+	CHECK( bench.isWatching( third ) );
+	CHECK_EQ( RoomSeatCount( bench.room ), (Int)DUEL );
+	CHECK_EQ( RoomHumanCount( bench.room ), (Int)DUEL );
+	LobbyFillSeats( bench.room, SLOT_BRUTAL_AI );
+	for( Int seat = 0; seat < MAX_SLOTS; ++seat )
+		CHECK( !bench.room->getConstSlot( seat )->isAI() );
+	Int sides = 0;
+	CHECK( RoomStartRefusal( bench.room, sides ).isEmpty() );
+	CHECK_EQ( sides, (Int)DUEL );
+
+	CHECK( RoomSetMap( bench.room, four ) );
+	RoomFitMode( bench.room );
+	CHECK_EQ( RoomSeatCount( bench.room ), (Int)FOUR );
+	CHECK_EQ( bench.closedSeats(), 0 );
+	CHECK( bench.isWatching( third ) );
+	CHECK( RoomSetMap( bench.room, duel ) );
+	RoomFitMode( bench.room );
+	CHECK_EQ( RoomSeatCount( bench.room ), (Int)DUEL );
+	CHECK_EQ( bench.closedSeats(), 0 );
+
+	Int inRoom = DUEL + 1;
+	while( bench.join() >= 0 )
+		++inRoom;
+	CHECK_EQ( inRoom, (Int)MAX_SLOTS );
+
+	// a mission is for its two, and a skirmish for its own player
+	bench.room->setCoop( GameInfo::COOP_KIND_CHALLENGE, AsciiString::TheEmptyString, 1, 0, 7 );
+	CHECK( !RoomMayBeWatched( bench.room ) );
+	SkirmishGameInfo skirmish;
+	skirmish.init();
+	CHECK( !RoomMayBeWatched( &skirmish ) );
+}
+
+/// no seat to play in empty, he goes on watching; one empty, he has its team and leaves his own to the next observer
+TEST(an_observer_plays_again_only_in_an_empty_seat)
+{
+	enum { HOST, GUEST, WATCHER, DUEL = 2, ARMY = 3 };
+	WatchedRoomBench bench( AsciiString( "maps\\duel\\duel.map" ), DUEL );
+	RoomSettle( bench.room );
+	bench.room->getSlot( GUEST )->setTeamNumber( 1 );
+	CHECK_EQ( bench.join(), (Int)GUEST );
+	CHECK_EQ( bench.join(), (Int)WATCHER );
+
+	CHECK( !RoomPickArmy( bench.room, WATCHER, ARMY ) );
+	CHECK( bench.isWatching( WATCHER ) );
+	RoomFreeSeat( bench.room->getSlot( GUEST ) );
+	CHECK_EQ( RoomOpenSeat( bench.room ), (Int)GUEST );
+	CHECK( RoomPickArmy( bench.room, WATCHER, ARMY ) );
+	CHECK_EQ( bench.room->getConstSlot( WATCHER )->getTeamNumber(), 1 );
+	CHECK_EQ( bench.room->getConstSlot( WATCHER )->getPlayerTemplate(), (Int)ARMY );
+	CHECK( bench.isWatching( GUEST ) );
+	CHECK_EQ( RoomSeatCount( bench.room ), (Int)DUEL );
+
+	// he watches once more and goes: a seat to play in stands open for another, and his is an observer's
+	CHECK( RoomPickArmy( bench.room, WATCHER, PLAYERTEMPLATE_OBSERVER ) );
+	CHECK_EQ( RoomSeatCount( bench.room ), (Int)DUEL );
+	CHECK( RoomOpenSeat( bench.room ) >= 0 );
+	RoomFreeSeat( bench.room->getSlot( WATCHER ) );
+	CHECK( bench.room->getConstSlot( WATCHER )->isOpen() );
+	CHECK( bench.isWatching( WATCHER ) );
+	CHECK( !RoomPickOccupant( bench.room, WATCHER, SLOT_BRUTAL_AI ) );
+	CHECK_EQ( bench.closedSeats(), 0 );
+}
+
+/// six on the lane whoever watches, and the lane's own closed seats stay closed
+TEST(a_direct_strike_room_seats_its_six_and_everybody_else_watches)
+{
+	enum { LEAVES_LANE = 3, SEVENTH = DSLOBBY_SEATS, STEPS_IN, COMPUTER = 5, SHUT = 4 };
+	AsciiString lane;
+	lane.format( "maps\\rmg_v%d_3_6p_642c_lane\\rmg_v%d_3_6p_642c_lane.map", RANDOM_MAP_GENERATOR_VERSION, RANDOM_MAP_GENERATOR_VERSION );
+	WatchedRoomBench bench( lane, DSLOBBY_SEATS );
+	RoomSettle( bench.room );
+	CHECK_EQ( RoomSeatCount( bench.room ), (Int)DSLOBBY_SEATS );
+	CHECK_EQ( bench.closedSeats(), 0 );
+	for( Int seat = 1; seat < DSLOBBY_SEATS; ++seat )
+		CHECK_EQ( bench.join(), seat );
+	CHECK_EQ( bench.join(), (Int)SEVENTH );
+	CHECK( bench.isWatching( SEVENTH ) );
+	FitDirectStrikeRoom( bench.room );
+	CHECK( !FitDirectStrikeRoom( bench.room ) );
+	CHECK_EQ( RoomLaneOf( bench.room, SEVENTH ), -1 );
+
+	CHECK( RoomPickArmy( bench.room, LEAVES_LANE, PLAYERTEMPLATE_OBSERVER ) );
+	FitDirectStrikeRoom( bench.room );
+	CHECK_EQ( RoomSeatCount( bench.room ), (Int)DSLOBBY_SEATS );
+	CHECK_EQ( RoomLaneOf( bench.room, LEAVES_LANE ), -1 );
+	CHECK_EQ( RoomLaneOf( bench.room, STEPS_IN ), (Int)LEAVES_LANE );
+	CHECK( RoomPickStart( bench.room, SEVENTH, LEAVES_LANE ) );
+	CHECK( !bench.isWatching( SEVENTH ) );
+	CHECK( bench.isWatching( STEPS_IN ) );
+	CHECK( !FitDirectStrikeRoom( bench.room ) );
+	CHECK_EQ( RoomLaneOf( bench.room, SEVENTH ), (Int)LEAVES_LANE );
+	CHECK_EQ( bench.room->getConstSlot( SEVENTH )->getTeamNumber(), DirectStrikeLobby_team( LEAVES_LANE ) );
+
+	// a computer changes places with who plays, never with who watches
+	bench.room->getSlot( COMPUTER )->setState( SLOT_BRUTAL_AI );
+	FitDirectStrikeRoom( bench.room );
+	CHECK( !DirectStrikeCanTakeSeat( bench.room, LEAVES_LANE, COMPUTER ) );
+	CHECK( DirectStrikeCanTakeSeat( bench.room, SEVENTH, COMPUTER ) );
+
+	bench.room->getSlot( SHUT )->setState( SLOT_CLOSED );
+	FitDirectStrikeRoom( bench.room );
+	CHECK_EQ( bench.room->getConstSlot( SHUT )->getState(), SLOT_CLOSED );
+	CHECK_EQ( RoomSeatCount( bench.room ), DSLOBBY_SEATS - 1 );
+	CHECK( bench.isWatching( RoomSeatForJoiner( bench.room ) ) );
+}
+
+/// the modes people play alone keep their own number of players, and the rest of the room is for observers
+TEST(the_modes_for_people_alone_are_watched_from_the_seats_past_their_own)
+{
+	const struct { Bool (*fit)( GameInfo *game, Int seats ); Int seats; } modes[] = {
+		{ FitAodRoom, AOD_SEATS }, { FitApocalypseRoom, APOCALYPSE_SEATS } };
+	for( size_t mode = 0; mode < ARRAY_SIZE( modes ); ++mode )
+	{
+		const Int seats = modes[ mode ].seats;
+		WatchedRoomBench bench( AsciiString( "maps\\plain\\plain.map" ), seats );
+		modes[ mode ].fit( bench.room, seats );
+		CHECK_EQ( bench.closedSeats(), 0 );
+		CHECK_EQ( RoomSeatCount( bench.room ), seats );
+		for( Int seat = 1; seat < seats; ++seat )
+			CHECK_EQ( bench.join(), seat );
+		const Int watcher = bench.join();
+		CHECK( bench.isWatching( watcher ) );
+		modes[ mode ].fit( bench.room, seats );
+		CHECK( !modes[ mode ].fit( bench.room, seats ) );
+		CHECK_EQ( bench.room->getConstSlot( watcher )->getStartPos(), -1 );
+		CHECK_EQ( bench.room->getConstSlot( seats - 1 )->getStartPos(), seats - 1 );
+	}
+}
+
 /// a room of any size: what is in it stays as it is, and only what has to go goes, the empty seats first
 TEST(a_room_grows_and_shrinks_seat_by_seat)
 {
@@ -34082,9 +34294,15 @@ TEST(handicap_rides_the_slot_entry_and_full_health_leaves_the_string_unchanged)
 			host.getSlot( 3 + i )->setState( SLOT_OPEN );
 			host.getSlot( 3 + i )->setTeamNumber( keptFor[ i ] );
 		}
+		RoomKeepForObserver( host.getSlot( 3 + ARRAY_SIZE( keptFor ) ) );
 		const AsciiString open = GameInfoOptionsString( &host, mapPath, 0 );
-		CHECK( strstr( open.str(), ":O0:O12:O:" ) != NULL );
+		CHECK( strstr( open.str(), ":O0:O12:O:OW:" ) != NULL );
 		CHECK( ParseAsciiStringToGameInfo( &guest, open ) );
+		CHECK( guest.getSlot( 3 + ARRAY_SIZE( keptFor ) )->isOpen() );
+		CHECK( guest.getSlot( 3 + ARRAY_SIZE( keptFor ) )->isWatching() );
+		CHECK( !guest.getSlot( 3 )->isWatching() );
+		host.getSlot( 3 + ARRAY_SIZE( keptFor ) )->setState( SLOT_MED_AI );
+		host.getSlot( 3 + ARRAY_SIZE( keptFor ) )->setPlayerTemplate( PLAYERTEMPLATE_RANDOM );
 		for( Int i = 0; i < (Int)ARRAY_SIZE( keptFor ); ++i )
 		{
 			CHECK( guest.getSlot( 3 + i )->isOpen() );

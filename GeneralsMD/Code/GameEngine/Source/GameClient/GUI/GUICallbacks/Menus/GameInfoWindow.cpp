@@ -107,7 +107,7 @@ static void drawPickedGame( GameWindow *window, WinInstanceData * )
 	for (Int i = 0; i < MAX_SLOTS; ++i)
 	{
 		GameSlot *slot = info->getSlot( i );
-		if (slot == NULL || slot->getState() == SLOT_CLOSED)
+		if (slot == NULL || slot->getState() == SLOT_CLOSED || ( slot->isOpen() && slot->isWatching() ))
 			continue;
 		++game.seats;
 		if (!slot->isOccupied())

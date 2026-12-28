@@ -34,6 +34,7 @@
 #include "Common/UnicodeString.h"
 
 class GameInfo;
+class GameSlot;
 
 /// a guest's pick for his own seat as it goes to his host, "Color=3"; an army by its slot field
 AsciiString RoomWish( const char *field, Int value );
@@ -41,21 +42,34 @@ AsciiString RoomWish( const char *field, Int value );
 /// the mode the room plays, a HostGameMode
 Int RoomModeOf( const GameInfo *game );
 
+/** A network room but a mission's: every seat nobody plays in stands open for an observer (GameSlot::isWatching), so
+	* the room has all its MAX_SLOTS seats whatever its map or mode plays with. */
+Bool RoomMayBeWatched( const GameInfo *game );
+/// the first empty seat to play in, -1 for none
+Int RoomOpenSeat( const GameInfo *game );
+/// where the next one in sits: a seat to play in, else one to watch from; -1 in a full room
+Int RoomSeatForJoiner( const GameInfo *game );
+/// emptied for the next observer
+void RoomKeepForObserver( GameSlot *slot );
+/// emptied by whoever left it: in the team it was in, or for the next observer after one who watched
+void RoomFreeSeat( GameSlot *slot );
+
 /// no other seat has it; any number of seats may go without (-1)
 Bool RoomColorIsFree( const GameInfo *game, Int seat, Int color );
 Bool RoomSpotIsFree( const GameInfo *game, Int seat, Int spot );
 
 Bool RoomPickColor( GameInfo *game, Int seat, Int color );
 Bool RoomPickTeam( GameInfo *game, Int seat, Int team );
-/// one who starts to watch, or stops, has no colour, team or start
+/** One who starts to watch, or stops, has no colour or start.  One who plays again in a room that may be watched takes
+	* an empty seat's place and team, and that seat is an observer's then; with none empty he goes on watching. */
 Bool RoomPickArmy( GameInfo *game, Int seat, Int playerTemplate );
 Bool RoomPickStart( GameInfo *game, Int seat, Int spot );
 Bool RoomPickHandicap( GameInfo *game, Int seat, Int percent );
 Bool RoomPickPersona( GameInfo *game, Int seat, Int persona );
-/// SlotApplyPick's.  An empty seat stays in the team it was in, so a room's teams keep their sizes
+/// SlotApplyPick's.  An empty seat stays in the team it was in, so a room's teams keep their sizes; a computer never watches
 Bool RoomPickOccupant( GameInfo *game, Int seat, Int pick );
 
-/// the start a Direct Strike room's seat stands on, -1 for a seat past the lane's
+/// the start a Direct Strike room's seat stands on, -1 for a seat off the lane
 Int RoomLaneOf( const GameInfo *game, Int seat );
 
 /** The generated map made again for the seats taken, and those seats put under the mode's rules.  TRUE when that
@@ -66,7 +80,8 @@ Bool RoomFitMode( GameInfo *game );
 Bool RoomMapTravels( const GameInfo *game );
 
 /** The army was picked in a room that had that many seats to play in: one who watches now leaves his to somebody else,
-	* and one who plays again takes an empty one.  The host's alone, and no mode's, which seats its room itself. */
+	* and one who plays again takes an empty one.  The host's alone.  Direct Strike seats its lane itself, and so does a
+	* mode in a room nobody may watch. */
 void RoomKeepSeats( GameInfo *game, Int seats );
 
 /// a new room on its map: a seat open for each of its starts, under the mode's rules

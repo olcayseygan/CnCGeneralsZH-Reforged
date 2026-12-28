@@ -53,6 +53,7 @@
 #include "Lib/Clock.h"
 
 static const Int NO_TEAM = -1;
+static const Int WATCHERS = -2;									///< the observers' group in the list of seats, no team of the room's
 
 enum RoomOpened { OPENED_NOTHING, OPENED_SEAT, OPENED_PLAYERS, OPENED_MAP, OPENED_RULES };
 /// the page's tabs, in the order of what they open
@@ -168,10 +169,10 @@ static Int mySeat( void )
 	return s_facts.isListed ? -1 : s_facts.game->getLocalSlotNum();
 }
 
-/// the seats that are not closed, team by team, the ones on none last
+/// the seats that are not closed, team by team, then the ones on none, then the observers' with the taken ones first
 static std::vector<Int> seatsInOrder( std::vector<Int> &teamOf )
 {
-	Int seatOf[ DSLOBBY_SEATS ], slotAt[ DSLOBBY_SEATS ];
+	Int seatOf[ MAX_SLOTS ], slotAt[ DSLOBBY_SEATS ];
 	const Bool lanes = isDirectStrike();		// a lane's seat stands with its team whoever has it
 	if (lanes)
 		DirectStrikeSeats( s_facts.game, seatOf, slotAt );
@@ -181,12 +182,20 @@ static std::vector<Int> seatsInOrder( std::vector<Int> &teamOf )
 	{
 		if (slotOf( seat ).getState() == SLOT_CLOSED)
 			continue;
-		teamOf[ seat ] = lanes && seat < DSLOBBY_SEATS ? DirectStrikeLobby_team( seatOf[ seat ] ) : slotOf( seat ).getTeamNumber();
+		if (slotOf( seat ).isWatching())
+			teamOf[ seat ] = WATCHERS;
+		else
+			teamOf[ seat ] = lanes && seatOf[ seat ] >= 0 ? DirectStrikeLobby_team( seatOf[ seat ] ) : slotOf( seat ).getTeamNumber();
 		order.push_back( seat );
 	}
-	std::stable_sort( order.begin(), order.end(), [ &teamOf ]( Int a, Int b ) {
-		return (UnsignedInt)teamOf[ a ] < (UnsignedInt)teamOf[ b ];		// NO_TEAM is the largest
-	} );
+	const auto placeOf = [ &teamOf ]( Int seat )
+	{
+		enum { AFTER_TEAMS = MAX_SLOTS, AFTER_PLAYERS, AFTER_OBSERVERS };
+		if (teamOf[ seat ] == WATCHERS)
+			return slotOf( seat ).isOpen() ? (Int)AFTER_OBSERVERS : (Int)AFTER_PLAYERS;
+		return teamOf[ seat ] == NO_TEAM ? (Int)AFTER_TEAMS : teamOf[ seat ];
+	};
+	std::stable_sort( order.begin(), order.end(), [ &placeOf ]( Int a, Int b ) { return placeOf( a ) < placeOf( b ); } );
 	return order;
 }
 
@@ -833,10 +842,20 @@ static void pressSeat( Int seat )
 /// the local player onto an empty seat, which off a lane is into its team
 static void pressSit( Int seat )
 {
+	if (slotOf( seat ).isWatching())
+	{
+		pickArmy( mySeat(), PLAYERTEMPLATE_OBSERVER );
+		return;
+	}
 	if (isDirectStrike())
+	{
 		pickStart( mySeat(), RoomLaneOf( s_facts.game, seat ) );
-	else
-		pickTeam( mySeat(), slotOf( seat ).getTeamNumber() );
+		return;
+	}
+	const Int team = slotOf( seat ).getTeamNumber();		// before he plays again, which moves the empty seats
+	if (slotOf( mySeat() ).isWatching())
+		pickArmy( mySeat(), PLAYERTEMPLATE_RANDOM );
+	pickTeam( mySeat(), team );
 }
 
 static void pressInvite( Int )
@@ -854,8 +873,10 @@ enum { TEAM_HEAD = 24, SEAT_TALL = 42, SEAT_PITCH = 46, TEAM_GAP = 8 };
 static void drawEmptySeat( const IRegion2D &row, Int seat )
 {
 	enum { PLUS_AT = 35, WORDS_AT = 68, KEY_IN = 7, INVITE_WIDE = 92, COMPUTER_WIDE = 94, KEY_GAP = 8 };
-	// a seat of the team he is in already would be the same seat to the rules
-	const Bool takesMe = s_facts.seatOpen && ( isDirectStrike() || slotOf( seat ).getTeamNumber() != slotOf( mySeat() ).getTeamNumber() );
+	const Bool watches = slotOf( seat ).isWatching(), isLane = isDirectStrike() && !watches;
+	// a seat of the team he is in already would be the same seat to the rules, and so would another observer's
+	const Bool takesMe = s_facts.seatOpen && ( watches != slotOf( mySeat() ).isWatching()
+		|| ( !watches && ( isLane || slotOf( seat ).getTeamNumber() != slotOf( mySeat() ).getTeamNumber() ) ) );
 	homeEdge( row, takesMe && homeHovered( s_pane, row ) ? UIStyle::EDGE_LIT : UIStyle::FRAME );
 	drawMark( xIn( row, PLUS_AT ), middleOf( row ), HOME_MARK_PLUS, UIStyle::MUTED, 1.3f );
 	if (takesMe)
@@ -866,12 +887,12 @@ static void drawEmptySeat( const IRegion2D &row, Int seat )
 		homeKey( s_pane, homeIn( row, right - INVITE_WIDE, KEY_IN, right, SEAT_TALL - KEY_IN ), TheGameText->fetch( "GUI:FriendInvite" ), pressInvite, seat );
 		right -= INVITE_WIDE + KEY_GAP;
 	}
-	if (s_facts.hosting && takesComputers())
+	if (s_facts.hosting && takesComputers() && !watches)
 	{
 		homeKey( s_pane, homeIn( row, right - COMPUTER_WIDE, KEY_IN, right, SEAT_TALL - KEY_IN ), TheGameText->fetch( "GUI:OnlineComputerLabel" ), pressComputer, seat );
 		right -= COMPUTER_WIDE + KEY_GAP;
 	}
-	homeWords( TheGameText->fetch( isDirectStrike() ? "GUI:DirectStrikePlotOpen" : "GUI:Open" ), homeFont( UIStyle::MENU_TEXT_BODY ), xIn( row, WORDS_AT ), middleOf( row ),
+	homeWords( TheGameText->fetch( isLane ? "GUI:DirectStrikePlotOpen" : "GUI:Open" ), homeFont( UIStyle::MENU_TEXT_BODY ), xIn( row, WORDS_AT ), middleOf( row ),
 		UIStyle::MUTED, HOME_LEFT, xIn( row, right ) - xIn( row, WORDS_AT ) );
 }
 
@@ -962,13 +983,15 @@ static void scrollSeats( Int first )
 	s_firstSeat = first;
 }
 
-static void drawPlayersHead( const IRegion2D &column, Int seats )
+/// the players of the seats to play in, and who of everybody in the room is ready
+static void drawPlayersHead( const IRegion2D &column )
 {
 	enum { MARK_AT = 6, WORDS_AFTER_MARK = 20, COUNT_AFTER = 10 };
 	static const Color READY = GameMakeColor( 62, 209, 46, 255 );
-	Int taken = 0, ready = 0;
+	Int playing = 0, taken = 0, ready = 0;
 	for (Int seat = 0; seat < MAX_SLOTS; ++seat)
 	{
+		playing += slotOf( seat ).isOccupied() && !slotOf( seat ).isWatching() ? 1 : 0;
 		taken += slotOf( seat ).isOccupied() ? 1 : 0;
 		ready += slotOf( seat ).isOccupied() && slotOf( seat ).isAccepted() ? 1 : 0;
 	}
@@ -985,7 +1008,7 @@ static void drawPlayersHead( const IRegion2D &column, Int seats )
 		homeCell( s_pane, head, pressPlayers );
 	}
 	left += homeCapitals( TheGameText->fetch( "GUI:Players" ), left, middle, lit ? UIStyle::INK : UIStyle::ACTIVE );
-	homeWords( joined( plainNumber( taken ), u" / ", plainNumber( seats ) ), homeFont( UIStyle::MENU_TEXT_HINT, TRUE ), left + homePx( (Real)COUNT_AFTER ), middle, UIStyle::INK );
+	homeWords( joined( plainNumber( playing ), u" / ", plainNumber( openSeatCount() ) ), homeFont( UIStyle::MENU_TEXT_HINT, TRUE ), left + homePx( (Real)COUNT_AFTER ), middle, UIStyle::INK );
 	if (s_facts.isSkirmish || s_facts.isListed)
 		return;
 	UnicodeString words;
@@ -1000,7 +1023,7 @@ static void drawSeats( const IRegion2D &column )
 	std::vector<Int> teamOf;
 	const std::vector<Int> order = seatsInOrder( teamOf );
 	const Int all = (Int)order.size();
-	drawPlayersHead( column, all );
+	drawPlayersHead( column );
 
 	const Bool scrolls = (Int)placeSeats( order, teamOf, 0, (Real)at.listTop, (Real)at.listFoot ).size() < all;
 	const Real foot = (Real)( scrolls ? at.listFoot - BELOW_TALL : at.listFoot );
@@ -1026,8 +1049,9 @@ static void drawSeats( const IRegion2D &column )
 		if (seat.heads)
 		{
 			const Real head = seat.top - TEAM_WORDS_AT;
-			const Int wide = homeCapitals( team != NO_TEAM ? counted( "GUI:RoomTeam", team + 1 ) : counted( alone == 1 ? "GUI:RoomSeat" : "GUI:RoomSeats", alone ),
-				column.lo.x, yIn( column, head ), UIStyle::MUTED );
+			const UnicodeString words = team == WATCHERS ? TheGameText->fetch( "GUI:Observer" ) : team != NO_TEAM ? counted( "GUI:RoomTeam", team + 1 )
+				: counted( alone == 1 ? "GUI:RoomSeat" : "GUI:RoomSeats", alone );
+			const Int wide = homeCapitals( words, column.lo.x, yIn( column, head ), UIStyle::MUTED );
 			drawRule( column, homeUnits( wide ) + LINE_AFTER, COLUMN, head );
 		}
 		drawSeat( homeIn( column, 0, seat.top, COLUMN, seat.top + SEAT_TALL ), seat.seat );
@@ -1145,6 +1169,12 @@ static void drawModTabs( const IRegion2D &card, const std::vector<RoomModArmies>
 	}
 }
 
+/// an observer plays again in an empty seat alone
+static Bool mayPlay( Int seat )
+{
+	return !slotOf( seat ).isWatching() || !RoomMayBeWatched( s_facts.game ) || RoomOpenSeat( s_facts.game ) >= 0;
+}
+
 enum { ARMY_DOWN_GAP = 4 };
 
 static void drawArmies( const IRegion2D &box, Real wide, const std::vector<Int> &armies, Int across, Int rows, Real armyTall, Real &y )
@@ -1155,22 +1185,23 @@ static void drawArmies( const IRegion2D &box, Real wide, const std::vector<Int> 
 	homeWords( armyWords( now ), homeFont( HOME_TAB_TEXT, TRUE ), xIn( box, PAD + wide ), yIn( box, y + 8 ), UIStyle::INK, HOME_RIGHT, homePx( wide - HEAD_WIDE ) );
 	y += TEAM_HEAD;
 	const Real pitch = ( wide + ACROSS_GAP ) / across;
-	const Bool pooled = IsRandomPlayerTemplate( now ) && now != PLAYERTEMPLATE_RANDOM;
+	const Bool pooled = IsRandomPlayerTemplate( now ) && now != PLAYERTEMPLATE_RANDOM, live = mayPlay( s_openedSeat );
 	const RandomPool pool = DecodeRandomPool( now );
 	for (Int i = 0; i < (Int)armies.size(); ++i)
 	{
 		const Real left = PAD + i % across * pitch, top = y + i / across * ( armyTall + ARMY_DOWN_GAP );
 		const IRegion2D cell = homeIn( box, left, top, left + pitch - ACROSS_GAP, top + armyTall );
-		const Bool picked = armies[ i ] == now, hovered = homeHovered( s_pane, cell );
+		const Bool picked = armies[ i ] == now, hovered = live && homeHovered( s_pane, cell );
 		const Int bit = RandomPoolBit( armies[ i ] );
 		const Bool mayCome = pooled && bit >= 0 && pool[ bit ];
 		drawArmy( armies[ i ], cell );
 		if (!picked && !hovered && !mayCome)
-			homeFill( cell, GameMakeColor( 0, 0, 0, pooled ? 150 : 72 ) );
+			homeFill( cell, GameMakeColor( 0, 0, 0, pooled || !live ? 150 : 72 ) );
 		drawPickedEdge( cell, picked || mayCome, hovered );
 		if (hovered)
 			TheMouse->setCursorTooltip( RoomArmyName( armies[ i ] ) );
-		homeCell( s_pane, cell, pressArmy, armies[ i ], pressPool );
+		if (live)
+			homeCell( s_pane, cell, pressArmy, armies[ i ], pressPool );
 	}
 	y += rows * ( armyTall + ARMY_DOWN_GAP ) + ARMY_DOWN_GAP;
 }
@@ -1267,7 +1298,7 @@ static void drawSeatCard( Int beside )
 	const Measures &at = measures();
 	const GameSlot &slot = slotOf( s_openedSeat );
 	const Bool computer = slot.isAI(), watches = slot.getPlayerTemplate() == PLAYERTEMPLATE_OBSERVER;
-	const Bool mayWatch = !computer && s_facts.mayWatch && !isDirectStrike();
+	const Bool mayWatch = !computer && s_facts.mayWatch;
 	std::vector<RoomModArmies> mods = RoomArmiesByMod( s_facts.game );
 	if (computer)
 	{
@@ -1310,7 +1341,8 @@ static void drawSeatCard( Int beside )
 		y += at.control + at.controlGap;
 	}
 	drawArmies( box, wide, shown->armies, across, armyRows, armyTall, y );
-	homeKey( s_pane, homeIn( box, PAD, y, mayWatch ? half - 4 : PAD + wide, y + at.control - 2 ), TheGameText->fetch( "GUI:QMRandomArmy" ), pressArmy, PLAYERTEMPLATE_RANDOM );
+	homeKey( s_pane, homeIn( box, PAD, y, mayWatch ? half - 4 : PAD + wide, y + at.control - 2 ), TheGameText->fetch( "GUI:QMRandomArmy" ), pressArmy, PLAYERTEMPLATE_RANDOM,
+		mayPlay( s_openedSeat ) );
 	if (mayWatch)
 		homeKey( s_pane, homeIn( box, half + 4, y, PAD + wide, y + at.control - 2 ), TheGameText->fetch( "GUI:Observer" ), pressArmy, PLAYERTEMPLATE_OBSERVER );
 	y += at.control - 2 + at.controlGap;
@@ -1420,7 +1452,7 @@ static Int fillingNow( void )
 	Bool known = FALSE;
 	for (Int seat = 0; seat < MAX_SLOTS; ++seat)
 	{
-		if (slotOf( seat ).isHuman() || slotOf( seat ).getState() == SLOT_CLOSED)
+		if (slotOf( seat ).isHuman() || slotOf( seat ).isWatching() || slotOf( seat ).getState() == SLOT_CLOSED)
 			continue;
 		const Int pick = SlotPickOf( &slotOf( seat ) );
 		if (known && pick != s_filling)
@@ -1469,10 +1501,7 @@ static void seatsChanged( void )
 /// a new seat stands open while another does, and else has what the others have
 static void setCount( Int count )
 {
-	Bool isOneOpen = FALSE;
-	for (Int seat = 0; seat < MAX_SLOTS; ++seat)
-		isOneOpen = isOneOpen || slotOf( seat ).isOpen();
-	RoomSetSeats( s_facts.game, count, isOneOpen ? (Int)SLOT_OPEN : fillingNow() );
+	RoomSetSeats( s_facts.game, count, RoomOpenSeat( s_facts.game ) >= 0 ? (Int)SLOT_OPEN : fillingNow() );
 	seatsChanged();
 }
 

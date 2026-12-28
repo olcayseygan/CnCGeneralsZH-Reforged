@@ -30,6 +30,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
 #include "GameNetwork/GUIUtil.h"
+#include "GameNetwork/RoomPicks.h"
 #include "GameNetwork/NetworkDefs.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/MapUtil.h"
@@ -1118,7 +1119,7 @@ struct RoomRuleRow
 /// a Direct Strike team's seats that are not closed
 static Int directStrikeTeamSize( const GameInfo *game, Int team )
 {
-	Int seatOf[ DSLOBBY_SEATS ], slotAt[ DSLOBBY_SEATS ];
+	Int seatOf[ MAX_SLOTS ], slotAt[ DSLOBBY_SEATS ];
 	DirectStrikeSeats( game, seatOf, slotAt );
 	Int size = 0;
 	for (Int row = 0; row < DSLOBBY_ROWS; ++row)
@@ -1130,7 +1131,7 @@ static Int directStrikeTeamSize( const GameInfo *game, Int team )
 /// outside it stays, since closing his seat would be a kick
 static void setDirectStrikeTeamSize( GameInfo *game, Int size )
 {
-	Int seatOf[ DSLOBBY_SEATS ], slotAt[ DSLOBBY_SEATS ];
+	Int seatOf[ MAX_SLOTS ], slotAt[ DSLOBBY_SEATS ];
 	DirectStrikeSeats( game, seatOf, slotAt );
 	for (Int seat = 0; seat < DSLOBBY_SEATS; ++seat)
 	{
@@ -2512,15 +2513,14 @@ void RandomMapTabShutdown(void)
 	seat n, which is start n + 1.  A slot that is filled but has no start yet counts where the lobby shows it. */
 static UnsignedInt directStrikeRoomSeats(const GameInfo *game)
 {
-	Int seatOf[DSLOBBY_SEATS], slotAt[DSLOBBY_SEATS];
+	Int seatOf[MAX_SLOTS], slotAt[DSLOBBY_SEATS];
 	DirectStrikeSeats(game, seatOf, slotAt);
 	UnsignedInt seats = 0;
-	for (Int i = 0; i < DSLOBBY_SEATS; ++i)
+	for (Int seat = 0; seat < DSLOBBY_SEATS; ++seat)
 	{
-		const GameSlot *slot = game->getConstSlot(i);
-		if (slot != NULL && slot->isOccupied() && slot->getPlayerTemplate() != PLAYERTEMPLATE_OBSERVER
-				&& seatOf[i] >= 0 && seatOf[i] < DSLOBBY_SEATS)
-			seats |= 1u << seatOf[i];
+		const GameSlot *slot = game->getConstSlot(slotAt[seat]);
+		if (slot->isOccupied() && !slot->isWatching())
+			seats |= 1u << seat;
 	}
 	return seats;
 }
@@ -2633,35 +2633,59 @@ enum { DIRECT_STRIKE_SEATS = DSLOBBY_SEATS, DIRECT_STRIKE_TEAM_SEATS = DSLOBBY_R
 
 static Int directStrikeTeamOfSeat(Int seat) { return DirectStrikeLobby_team(seat); }
 
-void DirectStrikeSeats(const GameInfo *game, Int seatOf[], Int slotAt[])
+/// the slots that play on the lane: the first six, and for one of them that only watches the next slot that does not
+static void directStrikeSlots(const GameInfo *game, Int slots[DSLOBBY_SEATS])
 {
-	Int start[DSLOBBY_SEATS];
+	Int next = DSLOBBY_SEATS;
 	for (Int i = 0; i < DSLOBBY_SEATS; ++i)
 	{
-		const GameSlot *slot = game->getConstSlot(i);
-		start[i] = slot != NULL && slot->isOccupied() ? slot->getStartPos() : -1;
+		slots[i] = i;
+		if (!game->getConstSlot(i)->isWatching())
+			continue;
+		while (next < MAX_SLOTS && game->getConstSlot(next)->isWatching())
+			++next;
+		if (next < MAX_SLOTS)
+			slots[i] = next++;
 	}
-	DirectStrikeLobby_seats(start, seatOf, slotAt);
+}
+
+void DirectStrikeSeats(const GameInfo *game, Int (&seatOf)[MAX_SLOTS], Int (&slotAt)[DSLOBBY_SEATS])
+{
+	Int slots[DSLOBBY_SEATS], start[DSLOBBY_SEATS], seatOfPlace[DSLOBBY_SEATS], placeAt[DSLOBBY_SEATS];
+	directStrikeSlots(game, slots);
+	for (Int i = 0; i < DSLOBBY_SEATS; ++i)
+	{
+		const GameSlot *slot = game->getConstSlot(slots[i]);
+		start[i] = slot->isOccupied() ? slot->getStartPos() : -1;
+	}
+	DirectStrikeLobby_seats(start, seatOfPlace, placeAt);
+	std::fill(std::begin(seatOf), std::end(seatOf), -1);
+	for (Int i = 0; i < DSLOBBY_SEATS; ++i)
+	{
+		seatOf[slots[i]] = seatOfPlace[i];
+		slotAt[i] = slots[placeAt[i]];
+	}
 }
 
 Bool DirectStrikeCanTakeSeat(const GameInfo *game, Int slot, Int seat)
 {
-	if (seat < 0 || seat >= DSLOBBY_SEATS || slot < 0 || slot >= DSLOBBY_SEATS)
+	if (seat < 0 || seat >= DSLOBBY_SEATS || slot < 0 || slot >= MAX_SLOTS)
 		return FALSE;
 	const GameSlot *mover = game->getConstSlot(slot);
-	if (mover == NULL || !mover->isOccupied() || mover->getPlayerTemplate() == PLAYERTEMPLATE_OBSERVER)
-		return FALSE;
-	Int seatOf[DSLOBBY_SEATS], slotAt[DSLOBBY_SEATS];
+	Int seatOf[MAX_SLOTS], slotAt[DSLOBBY_SEATS];
 	DirectStrikeSeats(game, seatOf, slotAt);
-	const GameSlot *there = slotAt[seat] != slot ? game->getConstSlot(slotAt[seat]) : NULL;
-	return there != NULL && (there->getState() == SLOT_OPEN || there->isAI());
+	if (!mover->isOccupied() || slotAt[seat] == slot || (seatOf[slot] < 0 && !mover->isWatching()))
+		return FALSE;
+	const GameSlot *there = game->getConstSlot(slotAt[seat]);
+	// a computer changes places with a player, and an observer has none to give it
+	return there->isOpen() || (there->isAI() && !mover->isWatching());
 }
 
 Bool DirectStrikeTakeSeat(GameInfo *game, Int slot, Int seat)
 {
 	if (!DirectStrikeCanTakeSeat(game, slot, seat))
 		return FALSE;
-	Int seatOf[DSLOBBY_SEATS], slotAt[DSLOBBY_SEATS];
+	Int seatOf[MAX_SLOTS], slotAt[DSLOBBY_SEATS];
 	DirectStrikeSeats(game, seatOf, slotAt);
 	GameSlot *there = game->getSlot(slotAt[seat]);
 	// a computer takes the seat the player left; an open slot has no start and keeps showing where it is free
@@ -2671,6 +2695,11 @@ Bool DirectStrikeTakeSeat(GameInfo *game, Int slot, Int seat)
 		there->setTeamNumber(directStrikeTeamOfSeat(seatOf[slot]));
 	}
 	GameSlot *mover = game->getSlot(slot);
+	if (mover->isWatching())
+	{
+		mover->setPlayerTemplate(PLAYERTEMPLATE_RANDOM);
+		RoomKeepForObserver(there);
+	}
 	mover->setStartPos(seat);
 	mover->setTeamNumber(directStrikeTeamOfSeat(seat));
 	DEBUG_LOG(("Direct Strike: slot %d takes seat %d from slot %d, which goes to seat %d\n", slot, seat, slotAt[seat], seatOf[slot]));
@@ -2706,33 +2735,68 @@ Bool SetDirectStrikeMap(GameInfo *game)
 	return TRUE;
 }
 
-/// a seat's army as the mode allows it: the observer becomes Random
-static Int directStrikeArmy(Int pick)
+/** A room's seats to play in made `seats` again where the others are an observer's: a seat too many is his, the last
+	ones first, and nobody who plays loses his; one too few is taken back from the observers' empty ones. */
+static Bool fitPlaySeats(GameInfo *game, Int seats)
 {
-	return pick == PLAYERTEMPLATE_OBSERVER ? (Int)PLAYERTEMPLATE_RANDOM : pick;
+	Bool changed = FALSE;
+	Int playing = 0;
+	for (Int i = 0; i < MAX_SLOTS; ++i)
+		playing += game->getConstSlot(i)->isWatching() ? 0 : 1;
+	for (Int i = MAX_SLOTS - 1; i >= 0 && playing > seats; --i)
+	{
+		GameSlot *slot = game->getSlot(i);
+		if (slot->isHuman() || slot->isWatching())
+			continue;
+		RoomKeepForObserver(slot);
+		--playing;
+		changed = TRUE;
+	}
+	for (Int i = 0; i < MAX_SLOTS && playing < seats; ++i)
+	{
+		GameSlot *slot = game->getSlot(i);
+		if (!slot->isOpen() || !slot->isWatching())
+			continue;
+		slot->setState(SLOT_OPEN);
+		++playing;
+		changed = TRUE;
+	}
+	return changed;
+}
+
+/// a lane nobody may watch: its six seats alone, an observer on Random
+static Bool closeDirectStrikeRoom(GameInfo *game)
+{
+	Bool changed = FALSE;
+	for (Int i = 0; i < MAX_SLOTS; ++i)
+	{
+		GameSlot *slot = game->getSlot(i);
+		if (slot->isOccupied() && slot->getPlayerTemplate() == PLAYERTEMPLATE_OBSERVER)
+		{
+			slot->setPlayerTemplate(PLAYERTEMPLATE_RANDOM);
+			changed = TRUE;
+		}
+		// a human is never thrown out; seven players cannot start (the map has six starts)
+		if (i >= DIRECT_STRIKE_SEATS && !slot->isHuman() && slot->getState() != SLOT_CLOSED)
+		{
+			slot->setState(SLOT_CLOSED);
+			changed = TRUE;
+		}
+	}
+	return changed;
 }
 
 Bool FitDirectStrikeRoom(GameInfo *game)
 {
-	Bool changed = FALSE;
+	Bool changed = RoomMayBeWatched(game) ? fitPlaySeats(game, DIRECT_STRIKE_SEATS) : closeDirectStrikeRoom(game);
 	// where every slot shows, read once before anything below moves a start
-	Int seatOf[DSLOBBY_SEATS], slotAt[DSLOBBY_SEATS];
+	Int seatOf[MAX_SLOTS], slotAt[DSLOBBY_SEATS];
 	DirectStrikeSeats(game, seatOf, slotAt);
 	for (Int i = 0; i < MAX_SLOTS; ++i)
 	{
 		GameSlot *slot = game->getSlot(i);
 		if (slot == NULL)
 			continue;
-		if (i >= DIRECT_STRIKE_SEATS)
-		{
-			// a human is never thrown out; seven players cannot start (the map has six starts)
-			if (!slot->isHuman() && slot->getState() != SLOT_CLOSED)
-			{
-				slot->setState(SLOT_CLOSED);
-				changed = TRUE;
-			}
-			continue;
-		}
 		if (!slot->isOccupied())
 		{
 			if (slot->getStartPos() != -1)
@@ -2742,13 +2806,8 @@ Bool FitDirectStrikeRoom(GameInfo *game)
 			}
 			continue;
 		}
-
-		const Int army = directStrikeArmy(slot->getPlayerTemplate());
-		if (army != slot->getPlayerTemplate())
-		{
-			slot->setPlayerTemplate(army);
-			changed = TRUE;
-		}
+		if (seatOf[i] < 0)
+			continue;
 
 		// The seat is the place: seats 1, 3, 5 are team 1's, on the left, and 2, 4, 6 team 2's, on the
 		// right, and seat n is start n, which is how the director reads the teams (DirectStrike_teamOfStart:
@@ -2832,6 +2891,26 @@ static Int roomHumans(const GameInfo *game)
 	return humans;
 }
 
+/** The seats of a mode for people alone (the owner, 2026-11-28 for Art of Defense): a computer's opens, and past the
+	mode's own they are an observer's, or closed where nobody may watch. */
+static Bool fitHumanSeats(GameInfo *game, Int seats)
+{
+	Bool changed = FALSE;
+	const Bool isWatched = RoomMayBeWatched(game);
+	for (Int i = 0; i < MAX_SLOTS; ++i)
+	{
+		GameSlot *slot = game->getSlot(i);
+		if (slot->isHuman())
+			continue;
+		const SlotState fit = isWatched ? SLOT_OPEN : (SlotState)ApocalypseSeatState(i, seats, slot->getState());
+		if (slot->getState() == fit)
+			continue;
+		slot->setState(fit);
+		changed = TRUE;
+	}
+	return (isWatched && fitPlaySeats(game, seats)) || changed;
+}
+
 Bool SetAodMap(GameInfo *game, Bool allSeats)
 {
 	// six starts open six seats in a network room; the room makes it again for the humans seated (FitRandomMapToRoom)
@@ -2840,20 +2919,13 @@ Bool SetAodMap(GameInfo *game, Bool allSeats)
 
 Bool FitAodRoom(GameInfo *game, Int seats)
 {
-	// humans only (the owner, 2026-11-28): a computer seat opens, a seat past the room's closes
-	Bool changed = FALSE;
+	Bool changed = fitHumanSeats(game, seats);
 	Int nextStart = 0;
 	for (Int i = 0; i < MAX_SLOTS; ++i)
 	{
 		GameSlot *slot = game->getSlot(i);
 		if (slot == NULL)
 			continue;
-		const SlotState fit = (SlotState)ApocalypseSeatState(i, seats, slot->getState());
-		if (slot->getState() != fit)
-		{
-			slot->setState(fit);
-			changed = TRUE;
-		}
 		/* The seats stand on starts 1..n in seat order.  Lane n is start n's (AodDirector::seatOfLane) and the map
 			 has one start more, the waves': a seat left to the random draw stood there half the time, and its lane
 			 paid nobody, neither the start money's stipends nor its kills. */
@@ -2967,19 +3039,13 @@ Int ApocalypseSeatState(Int seat, Int seats, Int state)
 
 Bool FitApocalypseRoom(GameInfo *game, Int seats)
 {
-	Bool changed = FALSE;
+	Bool changed = fitHumanSeats(game, seats);
 	Int nextStart = 0;
 	for (Int i = 0; i < MAX_SLOTS; ++i)
 	{
 		GameSlot *slot = game->getSlot(i);
 		if (slot == NULL)
 			continue;
-		const SlotState fit = (SlotState)ApocalypseSeatState(i, seats, slot->getState());
-		if (slot->getState() != fit)
-		{
-			slot->setState(fit);
-			changed = TRUE;
-		}
 		/* The seats stand on starts 1, 2, 3 in seat order.  The day waves rotate over as many fronts as
 			 there are seats and the first front faces start 1, so a player alone on start 2 watched them
 			 walk into an empty lobe. */
@@ -4394,7 +4460,7 @@ namespace
 	/// a team's seats that are not closed
 	Int dsTeamSeats(Int team)
 	{
-		Int seatOf[DSLOBBY_SEATS], slotAt[DSLOBBY_SEATS];
+		Int seatOf[MAX_SLOTS], slotAt[DSLOBBY_SEATS];
 		DirectStrikeSeats(theRoomGame, seatOf, slotAt);
 		Int size = 0;
 		for (Int row = 0; row < DSLOBBY_ROWS; ++row)
@@ -4424,7 +4490,7 @@ namespace
 			{
 				if (!roomDirectStrike())
 					return;
-				Int seatOf[DSLOBBY_SEATS], slotAt[DSLOBBY_SEATS];
+				Int seatOf[MAX_SLOTS], slotAt[DSLOBBY_SEATS];
 				DirectStrikeSeats(theRoomGame, seatOf, slotAt);
 				const Int slot = slotAt[at];
 				const GameSlot *s = theRoomGame->getConstSlot(slot);
@@ -4581,7 +4647,7 @@ namespace
 		const Int local = theRoomGame->getLocalSlotNum();
 		if (local < 0 || local >= DSLOBBY_SEATS)
 			return -1;
-		Int seatOf[DSLOBBY_SEATS], slotAt[DSLOBBY_SEATS];
+		Int seatOf[MAX_SLOTS], slotAt[DSLOBBY_SEATS];
 		DirectStrikeSeats(theRoomGame, seatOf, slotAt);
 		for (Int i = 0; i < theRoomPlan.itemCount; ++i)
 		{
@@ -6038,7 +6104,7 @@ namespace
 				if (directStrike && slot && slot->isOpen() && theRoomGame->getLocalSlotNum() >= 0 && theRoomGame->getLocalSlotNum() < DSLOBBY_SEATS)
 				{
 					// an open seat the player may take says so, lit under the pointer; a press on the row takes it
-					Int seatOf[DSLOBBY_SEATS], slotAt[DSLOBBY_SEATS];
+					Int seatOf[MAX_SLOTS], slotAt[DSLOBBY_SEATS];
 					DirectStrikeSeats(theRoomGame, seatOf, slotAt);
 					const Int at = item.slot < DSLOBBY_SEATS ? seatOf[item.slot] : -1;
 					if (at >= 0 && DirectStrikeCanTakeSeat(theRoomGame, theRoomGame->getLocalSlotNum(), at))
@@ -6408,7 +6474,7 @@ namespace
 		{
 			// the two teams in seat order, open and closed seats under their team's head too: the plan is made
 			// over the seats and read back as the slots that show at them (DirectStrikeSeats)
-			Int seatOf[DSLOBBY_SEATS], slotAt[DSLOBBY_SEATS];
+			Int seatOf[MAX_SLOTS], slotAt[DSLOBBY_SEATS];
 			DirectStrikeSeats(theRoomGame, seatOf, slotAt);
 			LobbySeatState bySeat[DSLOBBY_SEATS];
 			for (Int at = 0; at < count; ++at)
@@ -6935,22 +7001,16 @@ void LobbyFillSeats(GameInfo *game, Int pick)
 	for (Int seat = 0; seat < MAX_SLOTS; ++seat)
 	{
 		const GameSlot *slot = game->getConstSlot(seat);
-		if (!slot->isHuman() && slot->getState() != SLOT_CLOSED)
+		if (!slot->isHuman() && !slot->isWatching() && slot->getState() != SLOT_CLOSED)
 			fillSeat(game, seat, pick, slot->getTeamNumber());
 	}
-}
-
-/// a seat whose player only watches: it takes no start and no place in a team
-static Bool isWatching(const GameSlot *slot)
-{
-	return slot->isHuman() && slot->getPlayerTemplate() == PLAYERTEMPLATE_OBSERVER;
 }
 
 Int RoomSeatCount(const GameInfo *game)
 {
 	Int seats = 0;
 	for (Int seat = 0; seat < MAX_SLOTS; ++seat)
-		seats += game->getConstSlot(seat)->getState() != SLOT_CLOSED && !isWatching(game->getConstSlot(seat)) ? 1 : 0;
+		seats += game->getConstSlot(seat)->getState() != SLOT_CLOSED && !game->getConstSlot(seat)->isWatching() ? 1 : 0;
 	return seats;
 }
 
@@ -6958,7 +7018,7 @@ Int RoomHumanCount(const GameInfo *game)
 {
 	Int humans = 0;
 	for (Int seat = 0; seat < MAX_SLOTS; ++seat)
-		humans += game->getConstSlot(seat)->isHuman() && !isWatching(game->getConstSlot(seat)) ? 1 : 0;
+		humans += game->getConstSlot(seat)->isHuman() && !game->getConstSlot(seat)->isWatching() ? 1 : 0;
 	return humans;
 }
 
@@ -6979,7 +7039,7 @@ Bool LobbyApplyPreset(GameInfo *game, const LobbyPreset &preset)
 	for (Int seat = 0; seat < MAX_SLOTS; ++seat)
 	{
 		GameSlot *slot = game->getSlot(seat);
-		if (slot && slot->isHuman() && !isWatching(slot))
+		if (slot && slot->isHuman() && !slot->isWatching())
 			slot->setTeamNumber(placeTeam[place++]);
 	}
 	// then every other seat in seat order, a computer while places are left, closed after
@@ -7058,7 +7118,8 @@ void RoomSetSeats(GameInfo *game, Int count, Int filling)
 	Int seats = RoomSeatCount(game);
 	for (Int seat = 0; seat < MAX_SLOTS && seats < count; ++seat)
 	{
-		if (game->getConstSlot(seat)->getState() != SLOT_CLOSED)
+		const GameSlot *slot = game->getConstSlot(seat);
+		if (slot->getState() != SLOT_CLOSED && !(slot->isOpen() && slot->isWatching()))
 			continue;
 		const Int team = sizes.size() < 2 ? (Int)ALONE : std::min_element(sizes.begin(), sizes.end(), isSmaller)->first;
 		fillSeat(game, seat, filling, team);
@@ -7073,7 +7134,7 @@ void RoomSetSeats(GameInfo *game, Int count, Int filling)
 		for (Int seat = 0; seat < MAX_SLOTS; ++seat)
 		{
 			const GameSlot *slot = game->getConstSlot(seat);
-			if (slot->isHuman() || slot->getState() == SLOT_CLOSED)
+			if (slot->isHuman() || slot->isWatching() || slot->getState() == SLOT_CLOSED)
 				continue;
 			const std::pair<Bool, Int> rank(slot->isOpen(), slot->getTeamNumber() == ALONE ? 1 : sizes[slot->getTeamNumber()]);
 			if (leaving >= 0 && rank < best)
@@ -7097,7 +7158,7 @@ void RoomSeatToTeam(GameInfo *game, Int seat, Int team)
 	for (Int i = 0; i < MAX_SLOTS && from != team; ++i)
 	{
 		GameSlot *other = game->getSlot(i);
-		if (!other->isOpen() || other->getTeamNumber() != team)
+		if (!other->isOpen() || other->isWatching() || other->getTeamNumber() != team)
 			continue;
 		other->setTeamNumber(from);
 		break;

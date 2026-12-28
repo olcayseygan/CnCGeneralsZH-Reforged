@@ -134,8 +134,9 @@ public:
 			Int faction[MAX_SLOTS];
 			Int color[MAX_SLOTS];
 			Int numPlayers;
-			Int maxPlayers;
+			Int maxPlayers;							///< the seats to play in
 			Int numObservers;
+			Int watchSeats;							///< the open ones kept for observers
 		} gameOptions;
 
 		struct
@@ -351,6 +352,7 @@ public:
 			Int numPlayers;
 			Int numObservers;
 			Int maxPlayers;
+			Int watchSeats;
 			Int percentComplete;
 		} stagingRoom;
 

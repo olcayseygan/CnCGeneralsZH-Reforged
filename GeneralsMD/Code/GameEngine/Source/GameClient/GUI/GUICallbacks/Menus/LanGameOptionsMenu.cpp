@@ -2321,7 +2321,7 @@ static Bool lanSeatPick( const LanSeatVerb &seat, Int value, AsciiString *why )
 	else if (( slot->*seat.now )() == value)
 		return TRUE;
 	else if (!seat.pick( game, local, value ))
-		why->format( "another seat has %s %d", seat.verb, value );
+		why->format( seat.pick == RoomPickArmy ? "no empty seat to play in with %s %d" : "another seat has %s %d", seat.verb, value );
 	else
 	{
 		if (game->amIHost())

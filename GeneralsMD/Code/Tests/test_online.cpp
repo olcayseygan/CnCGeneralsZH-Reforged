@@ -1050,6 +1050,7 @@ TEST(online_adapter_game_list_round_trips_the_host_options)
 	opts.gameOptions.numPlayers = 1;
 	opts.gameOptions.numObservers = 0;
 	opts.gameOptions.maxPlayers = 2;
+	opts.gameOptions.watchSeats = 30;
 	rig.peer->addRequest( opts );
 	CHECK_STR( rig.sentType( 1 ).c_str(), "game.opts" );
 	CHECK_STR( rig.sentType( 2 ).c_str(), "utm" );
@@ -1100,6 +1101,7 @@ TEST(online_adapter_game_list_round_trips_the_host_options)
 		CHECK_STR( r[2].stagingRoomPlayerNames[0].c_str(), "Tank" );
 		CHECK_EQ( r[2].stagingRoom.wins[0], 4 );
 		CHECK_EQ( r[2].stagingRoom.maxPlayers, 2 );
+		CHECK_EQ( r[2].stagingRoom.watchSeats, 30 );
 	}
 }
 
@@ -1140,6 +1142,7 @@ TEST(online_adapter_game_options_send_only_the_seated_players_paired)
 	opts.gameOptions.numPlayers = 2;
 	opts.gameOptions.numObservers = 0;
 	opts.gameOptions.maxPlayers = 3;
+	opts.gameOptions.watchSeats = 0;
 	rig.peer->addRequest( opts );
 	CHECK_STR( rig.sentType( 1 ).c_str(), "game.opts" );
 	OnlineMessage sent;

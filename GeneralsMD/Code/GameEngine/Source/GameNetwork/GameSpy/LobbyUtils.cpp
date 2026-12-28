@@ -242,7 +242,12 @@ Int LobbyJoiningGame( void )
 Int LobbyFreeSeats( const GameSpyStagingRoom *game )
 {
 	const Int seats = game->getReportedMaxPlayers();
-	return seats > 0 ? max( 0, seats - game->getReportedNumPlayers() - game->getReportedNumObservers() ) : (Int)MAX_SLOTS;
+	return seats > 0 ? max( 0, seats - game->getReportedNumPlayers() ) : (Int)MAX_SLOTS;
+}
+
+const char *LobbyJoinKey( Int freeSeats )
+{
+	return freeSeats > 0 ? "GUI:FriendJoin" : "GUI:SPWatchReplay_Short";
 }
 
 Int LobbySeatsNeeded( const GameSpyStagingRoom *room )
@@ -1149,6 +1154,7 @@ void LobbyTakeRoom( const PeerResponse &resp )
 	room.setReportedNumPlayers( resp.stagingRoom.numPlayers );
 	room.setReportedMaxPlayers( resp.stagingRoom.maxPlayers );
 	room.setReportedNumObservers( resp.stagingRoom.numObservers );
+	room.setReportedWatchSeats( resp.stagingRoom.watchSeats );
 	// a started game stays listed, as Playing, which no Join can take
 	room.setGameInProgress( !resp.stagingRoom.isStaging );
 	std::string map = resp.stagingRoomMapName;
@@ -1174,6 +1180,7 @@ void LobbyListRooms( std::vector<LobbyRoom> &out )
 		row.ping = LobbyRoomPing( &room );
 		row.waiting = !room.isGameInProgress();
 		row.freeSeats = LobbyFreeSeats( &room );
+		row.watchSeats = room.getReportedWatchSeats();
 		row.locked = room.getHasPassword();
 		row.ours = room.getExeCRC() == TheGlobalData->m_exeCRC && room.getIniCRC() == TheGlobalData->m_iniCRC
 			&& LobbyRoomModsRefusal( &room ).isEmpty();

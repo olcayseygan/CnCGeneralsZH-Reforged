@@ -21,6 +21,7 @@
 
 #include "Lib/BaseType.h"
 #include "Common/AsciiString.h"
+#include "Common/CriticalSection.h"
 #include "Common/GameMemory.h"
 #include "Lib/WideCharFns.h"
 #include <map>
@@ -68,6 +69,17 @@
 #include "mbedtls/ssl.h"
 #include "map_site_server.h"
 #include "online_test_pki.h"
+
+/* On Windows every operator new here is the engine's allocator, which is safe to call from a second thread only
+	 behind the two locks WinMain installs.  The servers and the connections below have threads of their own, and
+	 without the locks they corrupt a pool sooner or later.  Never deleted: static destructors still free. */
+static const bool s_allocatorIsLocked = []
+{
+	CriticalSection *const blocks = new CriticalSection, *const pools = new CriticalSection;
+	TheDmaCriticalSection = blocks;
+	TheMemoryPoolCriticalSection = pools;
+	return true;
+}();
 
 //-------------------------------------------------------------------------------------------------
 // the JSON line

@@ -69,6 +69,10 @@ extern void DirectStrikeBot_planAt( Real rating, DirectStrikeBotPlan *plan );
 	  level that would pay its price back after a typical match has ended. */
 extern Bool DirectStrikeBot_wantsTier( const DirectStrikeBotPlan &plan, Int track, Int level, UnsignedInt tick );
 
+/** Whether the decision at `now` is the one a rank or an upgrade may be bought on: the first of every second tick
+	  from the plan's extrasTick on.  `tick` counts the spawn ticks so far, the last of them at `tickFrame`. */
+extern Bool DirectStrikeBot_isExtrasTurn( const DirectStrikeBotPlan &plan, UnsignedInt tick, UnsignedInt tickFrame, UnsignedInt now );
+
 /** The rows a unit of `size` slots tries, best first, for its role in a grid `rows` deep (row 0 is the
 	  front).  The grid splits in three bands, the front and back thirds and the middle between them, and
 	  a role's own band comes first: the front from the front back, the back from the back forward, the

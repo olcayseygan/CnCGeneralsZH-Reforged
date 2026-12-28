@@ -266,6 +266,8 @@ GLA's Light Feet takes 15% off vehicles and infantry on top of the faster legs. 
 
 ## Reported on Discord and GitHub
 
+In Direct Strike the computer hardly ever bought a rank or an upgrade: it always had money for one more unit, and that came first. Hard and Brutal also bought a unit and sold it straight back, over and over, instead of building their army. A unit now stays at least until it has gone out in a wave. From Medium up it now buys one every second wave, and moves on to its next unit when the most expensive one has everything.
+
 On Key Grid with a large or tall minimap, the four buttons over it (Options, beacon, worker and chat) took no clicks. They do again, with or without a radar.
 
 Change your name on Home, open Skirmish, and the old name was back, there and on Missions. The name you typed now stays.

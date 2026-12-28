@@ -430,9 +430,20 @@ namespace
 		return FALSE;
 	}
 
+	/// the plot unit still has an upgrade or a rank for sale, whatever the seat can pay
+	Bool hasExtraForSale( View &v, Int plotIndex )
+	{
+		DirectStrikeDirector::UnitUpgrade own[ UNIT_UPGRADES_MAX ];
+		const Int owned = v.director->getUnitUpgrades( plotIndex, own, UNIT_UPGRADES_MAX );
+		for( Int k = 0; k < owned; ++k )
+			if( own[ k ].available && own[ k ].price > 0 )
+				return TRUE;
+		return v.director->getPlotUnits()[ plotIndex ].veterancy < LEVEL_HEROIC && v.director->getNextVeterancyPrice( plotIndex ) > 0;
+	}
+
 	/** Ranks and upgrades on what the seat has, each only when the money is twice its price or the plot has
 		  no room left: a player upgrade worth at least twice its price in the units it touches, then the
-		  dearest unit's own upgrade, then a rank on the dearest unit. */
+		  own upgrade of the dearest unit that still has something for sale, then a rank on it. */
 	Bool buyExtra( View &v, Bool plotFull )
 	{
 		const std::vector<DirectStrikeDirector::PlotUnit> &units = v.director->getPlotUnits();
@@ -476,14 +487,14 @@ namespace
 			return TRUE;
 		}
 
-		// the dearest unit first, the earliest bought on a tie
+		// the dearest unit with something left to buy first, the earliest bought on a tie
 		Int dearest = -1;
 		for( size_t i = 0; i < units.size(); ++i )
 		{
 			const DirectStrikeDirector::PlotUnit &u = units[ i ];
 			if( u.team != v.team || u.seat != v.seat || TheGameLogic->findObjectByID( u.id ) == NULL )
 				continue;
-			if( dearest < 0 || u.cost > units[ dearest ].cost )
+			if( ( dearest < 0 || u.cost > units[ dearest ].cost ) && hasExtraForSale( v, (Int)i ) )
 				dearest = (Int)i;
 		}
 		if( dearest < 0 )
@@ -548,6 +559,9 @@ namespace
 			const DirectStrikeDirector::PlotUnit &u = units[ i ];
 			const Object *obj = u.team == v.team && u.seat == v.seat && u.grid == DIRECTSTRIKE_GRID_GROUND ? TheGameLogic->findObjectByID( u.id ) : NULL;
 			if( obj == NULL || DirectStrike_isHero( v.player, obj->getTemplate() ) || DirectStrikeDirector::isJet( obj->getTemplate() ) )
+				continue;
+			// buyUnit weighs a unit otherwise than this does: sold before its first wave, it was bought again at once, all tick long
+			if( !u.sent )
 				continue;
 			const Real trade = tradeOf( v, obj->getTemplate(), (Real)max( u.cost, 1 ), isSuicide( obj->getTemplate() ) );
 			if( worst < 0 || trade < worstTrade )
@@ -760,6 +774,14 @@ namespace
 				return;
 		}
 
+		/* Ranks and upgrades have a turn of their own (DirectStrikeBot_isExtrasTurn).  It is asked before the
+			 sales and the units, as a plot nearly always has one of those to do and behind them the turn never
+			 came; buyExtra leaves at least the price again for units. */
+		const UnsignedInt tickFrame = director->getNextTickFrame() - DIRECTSTRIKE_TICK_FRAMES;
+		const Bool extrasTurn = DirectStrikeBot_isExtrasTurn( plan, v.tick, tickFrame, now );
+		if( extrasTurn && v.units >= FEW_UNITS && buyExtra( v, FALSE ) )
+			return;
+
 		// late on, a unit that trades badly against what the enemy fields makes room for one that does not
 		if( plan.sellTick < NO_TICK && (Real)v.tick >= plan.sellTick && sellDeadWeight( v ) )
 			return;
@@ -783,13 +805,9 @@ namespace
 		if( buyUnit( v, FALSE, &wanted ) )
 			return;
 
-		// nothing left to place, or the money piling up past what it waits for
-		const Bool plotFull = wanted == 0 && v.units >= FEW_UNITS;
-		// paced: one at most every EXTRAS_EVERY_TICKS ticks, on that tick's first decision, so units come first
-		const UnsignedInt tickFrame = director->getNextTickFrame() - DIRECTSTRIKE_TICK_FRAMES;
-		const Bool extrasTurn = v.tick > 0 && v.tick % EXTRAS_EVERY_TICKS == 0 && now >= tickFrame && now < tickFrame + plan.stepFrames;
-		if( extrasTurn && plan.extrasTick < NO_TICK && (Real)v.tick >= plan.extrasTick && ( plotFull || v.spend >= 2 * wanted ) )
-			buyExtra( v, plotFull );
+		// nothing left to place: the whole purse may go on one
+		if( extrasTurn && wanted == 0 && v.units >= FEW_UNITS )
+			buyExtra( v, TRUE );
 	}
 }
 
@@ -836,6 +854,16 @@ Bool DirectStrikeBot_wantsTier( const DirectStrikeBotPlan &plan, Int track, Int 
 	else if( track == DIRECTSTRIKE_TRACK_TECH && level >= 2 && level <= DIRECTSTRIKE_TECH_TIERS )
 		from = plan.techTick[ level - 2 ];
 	return from < NO_TICK && (Real)tick >= from;
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool DirectStrikeBot_isExtrasTurn( const DirectStrikeBotPlan &plan, UnsignedInt tick, UnsignedInt tickFrame, UnsignedInt now )
+{
+	if( plan.extrasTick >= NO_TICK || (Real)tick < plan.extrasTick || tick == 0 || tick % EXTRAS_EVERY_TICKS != 0 )
+		return FALSE;
+	/* The bot decides before the director turns the tick, so on tickFrame itself it still sees the old one:
+		 counted from there, Brutal, whose step divides the tick, never had a turn. */
+	return now > tickFrame && now <= tickFrame + plan.stepFrames;
 }
 
 //-------------------------------------------------------------------------------------------------

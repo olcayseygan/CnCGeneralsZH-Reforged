@@ -215,8 +215,9 @@ bool PosixDevice9::Stage_Ends_Cascade(unsigned int stage) const
 {
 	// A disabled stage ends it; so does one whose COLORARG1 is the texture when none is bound.  That
 	// second case is D3D9's documented one (FFReference's N20, from the D3DTA and texture blending
-	// pages); ffshader's own answer for a stage with no texture is opaque white, which D3 left for a
-	// Windows measurement to settle, and a stage that reads the texture only elsewhere still gets it.
+	// pages), and a Windows measurement (2026-12-28, hardware and reference device) found the same of any
+	// colour argument the operation reads; ffshader ends the cascade there for stages above 0.  A stage
+	// that reads the missing texture for its alpha alone still gets ffshader's opaque white.
 	const RenderUInt32 *ts = TextureStageStates[stage];
 	return ts[D3DTSS_COLOROP] == D3DTOP_DISABLE
 		|| ((ts[D3DTSS_COLORARG1] & D3DTA_SELECTMASK) == D3DTA_TEXTURE && Textures[stage] == NULL);

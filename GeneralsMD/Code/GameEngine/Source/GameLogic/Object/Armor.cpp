@@ -128,8 +128,10 @@ Real ArmorTemplate::adjustDamage(DamageType t, Real damage) const
 Real Armor::adjustDamageBetweenMods(DamageType t, Real damage, Int attackerMod, Int victimMod) const
 {
 	const Real adjusted = adjustDamage(t, damage);
-	if (adjusted > 0.0f || damage <= 0.0f || m_template == NULL || attackerMod == victimMod)
+	if (damage <= 0.0f || m_template == NULL || attackerMod == victimMod)
 		return adjusted;
+	if (adjusted > 0.0f)
+		return TheArmorStore->isHarmlessInAttackersGame(*m_template, t, attackerMod) ? 0.0f : adjusted;
 	return damage * TheArmorStore->getForeignCoefficient(*m_template, t, attackerMod);
 }
 
@@ -219,6 +221,27 @@ Real ArmorStore::getForeignCoefficient(const ArmorTemplate& armor, DamageType t,
 	const Bool ignoredHere = here.m_ignoring[t] * IN_ALL >= here.m_armors * MOSTLY;
 	const Bool ignoredThere = there.m_ignoring[t] * IN_ALL > there.m_armors * (IN_ALL - MOSTLY);
 	return ignoredHere && !ignoredThere ? armor.m_defaultCoefficient : 0.0f;
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool ArmorStore::isHarmlessInAttackersGame(const ArmorTemplate& armor, DamageType t, Int attackerMod) const
+{
+	const size_t attacker = 1 + attackerMod;
+	if (attackerMod < 0 || armor.m_counterparts.empty() || attacker >= m_ignoredTypes.size())
+		return FALSE;
+	if (t == DAMAGE_UNRESISTABLE || t == DAMAGE_SUBDUAL_UNRESISTABLE)
+		return FALSE;	// no armour is asked about these
+
+	const Int MOSTLY = 2, IN_ALL = 3;
+	const IgnoredTypes& there = m_ignoredTypes[attacker];
+	if (there.m_armors == 0 || there.m_ignoring[t] * IN_ALL < there.m_armors * MOSTLY)
+		return FALSE;
+
+	const ArmorTemplate *counterpart = armor.m_counterparts[attacker];
+	if (counterpart != NULL)
+		return counterpart->m_damageCoefficient[t] <= 0.0f;
+	const IgnoredTypes& here = m_ignoredTypes[1 + Armor::getModOfName(armor.m_name)];
+	return here.m_ignoring[t] * IN_ALL <= here.m_armors * (IN_ALL - MOSTLY);
 }
 
 //-------------------------------------------------------------------------------------------------

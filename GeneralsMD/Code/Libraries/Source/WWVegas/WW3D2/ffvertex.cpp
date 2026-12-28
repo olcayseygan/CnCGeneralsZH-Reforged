@@ -279,6 +279,16 @@ static bool append_texture_coordinates(std::string & body,
 	return true;
 }
 
+/** The lights the program reads. The device keeps the last lit draw's lights on, and an unlit program
+		that declared them was one program under a text for every count: the water's took eight seconds
+		to compile again whenever the shipped cache held it under another. */
+static unsigned lights_read(const VertexPipelineDescription & description)
+{
+	const bool reads_lights = !is_pretransformed(description.FVF)
+		&& (description.LightingEnabled || description.TreeCanopy || description.LeafLighting);
+	return reads_lights ? description.LightCount : 0;
+}
+
 static void append_constants_d3d9(std::string & hlsl, const VertexPipelineDescription & description)
 {
 	// Long enough for the widest block written below.  A short buffer here truncates the last
@@ -314,7 +324,8 @@ static void append_constants_d3d9(std::string & hlsl, const VertexPipelineDescri
 		REGISTER_FOG_PARAMETERS, REGISTER_VIEWPORT);
 	hlsl += line;
 
-	for (unsigned index = 0; index < description.LightCount; ++index) {
+	const unsigned light_count = lights_read(description);
+	for (unsigned index = 0; index < light_count; ++index) {
 		const unsigned base = REGISTER_LIGHTS + index * REGISTERS_PER_LIGHT;
 		snprintf(line, sizeof(line),
 			"float4 Light%uPosition : register(c%u);\n"
@@ -360,7 +371,8 @@ static void append_constants_d3d11(std::string & hlsl,
 		"    float4 FogParameters;\n"
 		"    float4 ViewportInverse;\n";
 
-	for (unsigned index = 0; index < description.LightCount; ++index) {
+	const unsigned light_count = lights_read(description);
+	for (unsigned index = 0; index < light_count; ++index) {
 		char line[1024];
 		snprintf(line, sizeof(line),
 			"    float4 Light%uPosition;\n"
@@ -826,7 +838,8 @@ std::string VertexShader_Key(const VertexPipelineDescription & description)
 		(unsigned long)description.EmissiveMaterialSource, (unsigned long)description.SpecularMaterialSource);
 	key += field;
 
-	for (unsigned index = 0; index < description.LightCount; ++index) {
+	const unsigned light_count = lights_read(description);
+	for (unsigned index = 0; index < light_count; ++index) {
 		snprintf(field, sizeof(field), ":L%lu", (unsigned long)description.Lights[index].Type);
 		key += field;
 	}

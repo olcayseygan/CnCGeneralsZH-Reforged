@@ -7,6 +7,9 @@
 #if defined(_MSC_VER) && defined(_M_X64)
 #include <immintrin.h>
 #define WATER_HEIGHT_LANES 1
+#elif defined(__x86_64__)
+#include <emmintrin.h>
+#define WATER_HEIGHT_LANES 1
 #else
 #define WATER_HEIGHT_LANES 0
 #endif
@@ -39,6 +42,9 @@
  X(-1.2031f,-2.9508f,0.016f,4.94f, 4.37f) \
  X(2.3156f, 3.0217f, 0.013f,5.40f, 2.57f)
 
+#define WATER_RIVER_CREST (0.13f*2.0f)
+#define WATER_RIVER_SLOPE 0.26f
+
 namespace WaterSurfaceModel {
 // Darwin sinf and the combined sin/cos routine can round differently. Use the
 // same combined evaluation for full and height-only ocean paths; derivatives
@@ -52,19 +58,36 @@ inline void OceanSinCos(float phase, float &sine, float &cosine) {
 }
 
 struct Sample { float height, dx, dy; };
-inline Sample Evaluate(float x, float y, float seconds) {
-    Sample value = {0,0,0};
-#define WATER_MODE_EVAL(kx,ky,amplitude,omega,phase) { \
-    const float p = x*kx+y*ky-seconds*omega+phase; \
-    const float s = std::sin(p), c = std::cos(p); \
-    value.height += amplitude*(s+0.13f*2.0f*s*c); \
-    const float derivative = amplitude*(c+0.26f*(c*c-s*s)); \
-    value.dx += derivative*kx; value.dy += derivative*ky; }
-    WATER_SURFACE_MODES(WATER_MODE_EVAL)
-#undef WATER_MODE_EVAL
-    return value;
-}
 #if WATER_HEIGHT_LANES
+#if defined(_MSC_VER)
+inline __m128 SinCos4(__m128 x,__m128 &cosines) { return _mm_sincos_ps(&cosines,x); }
+#else
+// Cephes' polynomials after a reduction by pi/2 in double, so large phases stay exact.
+inline __m128 SinCos4(__m128 x,__m128 &cosines) {
+    const __m128d scale=_mm_set1_pd(0.63661977236758134),high=_mm_set1_pd(1.5707963267948966),
+        low=_mm_set1_pd(6.123233995736766e-17);
+    const __m128d lower=_mm_cvtps_pd(x),upper=_mm_cvtps_pd(_mm_movehl_ps(x,x));
+    const __m128i lowerTurns=_mm_cvtpd_epi32(_mm_mul_pd(lower,scale)),upperTurns=_mm_cvtpd_epi32(_mm_mul_pd(upper,scale));
+    const __m128d lowerWhole=_mm_cvtepi32_pd(lowerTurns),upperWhole=_mm_cvtepi32_pd(upperTurns);
+    const __m128 r=_mm_movelh_ps(
+        _mm_cvtpd_ps(_mm_sub_pd(_mm_sub_pd(lower,_mm_mul_pd(lowerWhole,high)),_mm_mul_pd(lowerWhole,low))),
+        _mm_cvtpd_ps(_mm_sub_pd(_mm_sub_pd(upper,_mm_mul_pd(upperWhole,high)),_mm_mul_pd(upperWhole,low))));
+    const __m128i turns=_mm_unpacklo_epi64(lowerTurns,upperTurns),one=_mm_set1_epi32(1),two=_mm_set1_epi32(2);
+    const __m128 z=_mm_mul_ps(r,r);
+    __m128 sinPoly=_mm_add_ps(_mm_mul_ps(_mm_set1_ps(-1.9515295891e-4f),z),_mm_set1_ps(8.3321608736e-3f));
+    sinPoly=_mm_add_ps(_mm_mul_ps(sinPoly,z),_mm_set1_ps(-1.6666654611e-1f));
+    sinPoly=_mm_add_ps(_mm_mul_ps(_mm_mul_ps(sinPoly,z),r),r);
+    __m128 cosPoly=_mm_add_ps(_mm_mul_ps(_mm_set1_ps(2.443315711809948e-5f),z),_mm_set1_ps(-1.388731625493765e-3f));
+    cosPoly=_mm_add_ps(_mm_mul_ps(cosPoly,z),_mm_set1_ps(4.166664568298827e-2f));
+    cosPoly=_mm_add_ps(_mm_mul_ps(_mm_mul_ps(cosPoly,z),z),
+        _mm_sub_ps(_mm_set1_ps(1.0f),_mm_mul_ps(_mm_set1_ps(0.5f),z)));
+    const __m128 swap=_mm_castsi128_ps(_mm_cmpeq_epi32(_mm_and_si128(turns,one),one));
+    const __m128 sinSign=_mm_castsi128_ps(_mm_slli_epi32(_mm_and_si128(turns,two),30));
+    const __m128 cosSign=_mm_castsi128_ps(_mm_slli_epi32(_mm_and_si128(_mm_add_epi32(turns,one),two),30));
+    cosines=_mm_xor_ps(_mm_or_ps(_mm_and_ps(swap,sinPoly),_mm_andnot_ps(swap,cosPoly)),cosSign);
+    return _mm_xor_ps(_mm_or_ps(_mm_and_ps(swap,cosPoly),_mm_andnot_ps(swap,sinPoly)),sinSign);
+}
+#endif
 // Every mesh vertex sums a whole spectrum each frame, so its height takes the modes four at a
 // time. The phases match the scalar model's to the bit; the sines differ in the last digits.
 template<size_t Count> inline float SumModeHeights(const float (&kx)[Count],const float (&ky)[Count],
@@ -78,7 +101,7 @@ template<size_t Count> inline float SumModeHeights(const float (&kx)[Count],cons
         const __m128 phases=_mm_add_ps(_mm_sub_ps(plane,_mm_mul_ps(times,_mm_loadu_ps(omega+first))),
             _mm_loadu_ps(phase+first));
         __m128 cosines;
-        const __m128 sines=_mm_sincos_ps(&cosines,phases);
+        const __m128 sines=SinCos4(phases,cosines);
         const __m128 crests=_mm_add_ps(sines,_mm_mul_ps(harmonics,_mm_mul_ps(sines,cosines)));
         heights=_mm_add_ps(heights,_mm_mul_ps(_mm_loadu_ps(amplitude+first),crests));
     }
@@ -91,22 +114,61 @@ template<size_t Count> inline float SumModeHeights(const float (&kx)[Count],cons
 #define WATER_MODE_AMPLITUDE(kx,ky,amplitude,omega,phase) amplitude,
 #define WATER_MODE_OMEGA(kx,ky,amplitude,omega,phase) omega,
 #define WATER_MODE_PHASE(kx,ky,amplitude,omega,phase) phase,
+inline Sample Evaluate(float x, float y, float seconds) {
+    static const float kx[]={WATER_SURFACE_MODES(WATER_MODE_KX)},ky[]={WATER_SURFACE_MODES(WATER_MODE_KY)},
+        amplitude[]={WATER_SURFACE_MODES(WATER_MODE_AMPLITUDE)},omega[]={WATER_SURFACE_MODES(WATER_MODE_OMEGA)},
+        phase[]={WATER_SURFACE_MODES(WATER_MODE_PHASE)};
+    static_assert(sizeof(kx)/sizeof(kx[0])%4==0,"The spectrum has to fill whole lanes");
+    const __m128 xs=_mm_set1_ps(x),ys=_mm_set1_ps(y),times=_mm_set1_ps(seconds);
+    const __m128 harmonics=_mm_set1_ps(WATER_RIVER_CREST),slopes=_mm_set1_ps(WATER_RIVER_SLOPE);
+    __m128 heights=_mm_setzero_ps(),dxs=_mm_setzero_ps(),dys=_mm_setzero_ps();
+    for (size_t first=0;first<sizeof(kx)/sizeof(kx[0]);first+=4) {
+        const __m128 waveX=_mm_loadu_ps(kx+first),waveY=_mm_loadu_ps(ky+first),size=_mm_loadu_ps(amplitude+first);
+        const __m128 plane=_mm_add_ps(_mm_mul_ps(xs,waveX),_mm_mul_ps(ys,waveY));
+        const __m128 phases=_mm_add_ps(_mm_sub_ps(plane,_mm_mul_ps(times,_mm_loadu_ps(omega+first))),
+            _mm_loadu_ps(phase+first));
+        __m128 c;
+        const __m128 s=SinCos4(phases,c);
+        heights=_mm_add_ps(heights,_mm_mul_ps(size,_mm_add_ps(s,_mm_mul_ps(harmonics,_mm_mul_ps(s,c)))));
+        const __m128 derivative=_mm_mul_ps(size,
+            _mm_add_ps(c,_mm_mul_ps(slopes,_mm_sub_ps(_mm_mul_ps(c,c),_mm_mul_ps(s,s)))));
+        dxs=_mm_add_ps(dxs,_mm_mul_ps(derivative,waveX));
+        dys=_mm_add_ps(dys,_mm_mul_ps(derivative,waveY));
+    }
+    alignas(16) float h[4],u[4],v[4];
+    _mm_store_ps(h,heights); _mm_store_ps(u,dxs); _mm_store_ps(v,dys);
+    return {h[0]+h[1]+h[2]+h[3],u[0]+u[1]+u[2]+u[3],v[0]+v[1]+v[2]+v[3]};
+}
 #define WATER_SUM_MODE_HEIGHTS(modes,x,y,seconds,harmonic) \
     static const float kx[]={modes(WATER_MODE_KX)},ky[]={modes(WATER_MODE_KY)}, \
         amplitude[]={modes(WATER_MODE_AMPLITUDE)},omega[]={modes(WATER_MODE_OMEGA)},phase[]={modes(WATER_MODE_PHASE)}; \
     const float height=SumModeHeights(kx,ky,amplitude,omega,phase,x,y,seconds,harmonic);
 #endif
+#if !WATER_HEIGHT_LANES
+inline Sample Evaluate(float x, float y, float seconds) {
+    Sample value = {0,0,0};
+#define WATER_MODE_EVAL(kx,ky,amplitude,omega,phase) { \
+    const float p = x*kx+y*ky-seconds*omega+phase; \
+    const float s = std::sin(p), c = std::cos(p); \
+    value.height += amplitude*(s+WATER_RIVER_CREST*s*c); \
+    const float derivative = amplitude*(c+WATER_RIVER_SLOPE*(c*c-s*s)); \
+    value.dx += derivative*kx; value.dy += derivative*ky; }
+    WATER_SURFACE_MODES(WATER_MODE_EVAL)
+#undef WATER_MODE_EVAL
+    return value;
+}
+#endif
 // Displacement uses the same height arithmetic without retaining the outlined full
 // evaluator's slope accumulation on the release compiler.
 inline float EvaluateHeight(float x, float y, float seconds) {
 #if WATER_HEIGHT_LANES
-    WATER_SUM_MODE_HEIGHTS(WATER_SURFACE_MODES,x,y,seconds,0.13f*2.0f)
+    WATER_SUM_MODE_HEIGHTS(WATER_SURFACE_MODES,x,y,seconds,WATER_RIVER_CREST)
 #else
     float height=0;
 #define WATER_MODE_HEIGHT_EVAL(kx,ky,amplitude,omega,phase) { \
     const float p = x*kx+y*ky-seconds*omega+phase; \
     const float s = std::sin(p), c = std::cos(p); \
-    height += amplitude*(s+0.13f*2.0f*s*c); }
+    height += amplitude*(s+WATER_RIVER_CREST*s*c); }
     WATER_SURFACE_MODES(WATER_MODE_HEIGHT_EVAL)
 #undef WATER_MODE_HEIGHT_EVAL
 #endif

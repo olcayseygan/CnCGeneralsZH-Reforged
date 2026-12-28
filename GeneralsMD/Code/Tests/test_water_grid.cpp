@@ -2579,12 +2579,31 @@ TEST(water_ocean_height_only_evaluation_matches_the_full_model)
 	}
 }
 
+// The scalar river loop as it stood before the four-wide one.
+static WaterSurfaceModel::Sample frozenRiverEvaluate(float x, float y, float seconds) {
+	WaterSurfaceModel::Sample value = {0,0,0};
+#define WATER_FROZEN_MODE_EVAL(kx,ky,amplitude,omega,phase) { \
+	const float p = x*kx+y*ky-seconds*omega+phase; \
+	const float s = std::sin(p), c = std::cos(p); \
+	value.height += amplitude*(s+0.13f*2.0f*s*c); \
+	const float derivative = amplitude*(c+0.26f*(c*c-s*s)); \
+	value.dx += derivative*kx; value.dy += derivative*ky; }
+	WATER_SURFACE_MODES(WATER_FROZEN_MODE_EVAL)
+#undef WATER_FROZEN_MODE_EVAL
+	return value;
+}
+
 TEST(water_river_height_only_evaluation_matches_the_full_model)
 {
 	using namespace WaterSurfaceModel;
-	for (float time:{-17.3f,0.0f,3.17f,97.5f,1220.3f}) for (int i=0;i<1200;++i) {
+	for (float time:{-17.3f,0.0f,3.17f,97.5f,1220.3f,7777.7f,20000.0f}) for (int i=0;i<1200;++i) {
 		const float x=-4395.0f+i*7.731f,y=3526.0f-i*5.377f;
-		const float height=EvaluateHeight(x,y,time),fullHeight=Evaluate(x,y,time).height;
+		const Sample expected=frozenRiverEvaluate(x,y,time),full=Evaluate(x,y,time);
+		CHECK_NEAR(full.height,expected.height,0.00001f);
+		CHECK_NEAR(full.dx,expected.dx,0.00001f);
+		CHECK_NEAR(full.dy,expected.dy,0.00001f);
+		const float height=EvaluateHeight(x,y,time),fullHeight=full.height;
+		CHECK_NEAR(height,expected.height,0.00001f);
 		CHECK_NEAR(height,fullHeight,HeightOnlyTolerance);
 		for (const Sample offshore: {Sample{-0.2f,0,0},Sample{0,0,0},Sample{0,0.01f,0},
 			Sample{0.25f,0.01f,-0.005f},Sample{0.5f,0,0},Sample{1,0,0},Sample{1.2f,0.001f,0}}) {
@@ -6291,6 +6310,28 @@ struct WaterPatchScene {
 		JobSystem::shutdown();
 	}
 };
+}
+
+TEST(water_wave_lanes_match_libm_over_the_whole_phase_range)
+{
+#if defined(__x86_64__)
+	CHECK(WATER_HEIGHT_LANES == 1);
+#endif
+#if WATER_HEIGHT_LANES
+	for (int i = 0; i < 200000; ++i) {
+		const float phase = -30000.0f + i * 0.3f + (i % 7) * 0.01f;
+		const float phases[4] = {phase, -phase * 0.5f, phase * 0.001f, phase + 1.5707963f};
+		__m128 cosines;
+		const __m128 sines = WaterSurfaceModel::SinCos4(_mm_loadu_ps(phases), cosines);
+		float s[4], c[4];
+		_mm_storeu_ps(s, sines);
+		_mm_storeu_ps(c, cosines);
+		for (int lane = 0; lane < 4; ++lane) {
+			CHECK_NEAR(s[lane], std::sin(double(phases[lane])), 0.0000003);
+			CHECK_NEAR(c[lane], std::cos(double(phases[lane])), 0.0000003);
+		}
+	}
+#endif
 }
 
 TEST(water_patch_cached_threaded_vertices_match_the_single_threaded_reference)

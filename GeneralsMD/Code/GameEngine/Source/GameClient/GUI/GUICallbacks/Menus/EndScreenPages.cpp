@@ -264,7 +264,7 @@ static void drawHeldFigure( const OnlineBoard &board, const EndHeld &held, Real 
 	const Int whole = held.hasNights ? held.seconds : held.count;
 	const Int value = hasLanded ? whole : REAL_TO_INT( whole * share * ( held.hasNights ? STILL_RUNNING : 1.0f ) );
 	const UnicodeString figure = held.hasNights ? clockText( value ) : number( value );
-	const UnicodeString word = held.hasNights ? UnicodeString::TheEmptyString : UIStyle::capitals( say( "GUI:AodWave" ) );
+	const UnicodeString word = held.hasNights ? UnicodeString::TheEmptyString : UIStyle::capitals( say( whole == 1 ? "GUI:AodWave" : "GUI:LaneEndWaves" ) );
 
 	Real figuresWide = 0.0f;
 	for (Int i = 0; i < figure.getLength(); ++i)

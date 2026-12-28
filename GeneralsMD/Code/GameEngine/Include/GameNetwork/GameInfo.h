@@ -212,6 +212,7 @@ public:
 	Bool isPlayer( UnicodeString userName ) const;					///< Does this slot contain the given user?
 	Bool isPlayer( UnsignedInt ip ) const;									///< Is this slot at this IP?
 	Bool isOpen( void ) const;
+	Bool isWatching( void ) const;													///< An observer's seat: he sits in it, or it stands open for one
 
 	void setLastFrameInGame( UnsignedInt frame ) { m_lastFrameInGame = frame; }
 	void markAsDisconnected( void ) { m_disconnected = TRUE; }
@@ -282,6 +283,7 @@ public:
 	void handleOriginalSetups( void );								///< a restart puts back the pre-random slot setup, a first start saves it
 	virtual Bool amIHost( void ) const;															///< Convenience function - is the local player the game host?
 	virtual Int getLocalSlotNum( void ) const;				///< Get the local slot number, or -1 if we're not present
+	virtual Bool getAllowObservers( void ) const { return FALSE; }	///< May somebody come in only to watch?  Nobody comes into a game played alone
 	Int getSlotNum( AsciiString userName ) const;			///< Get the slot number corresponding to a specific user, or -1 if he's not present
 
 	// Game options

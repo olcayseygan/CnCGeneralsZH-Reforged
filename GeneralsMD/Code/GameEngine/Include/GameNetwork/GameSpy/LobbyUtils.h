@@ -67,6 +67,7 @@ struct LobbyRoom
 	Int freeSeats;				///< LobbyFreeSeats'
 	Bool locked;
 	Bool ours;						///< our build, our data and our mods: a join can work
+	Int watchSeats;				///< open to an observer once no seat to play in is left
 };
 void LobbyListRooms( std::vector<LobbyRoom> &out );
 struct LobbyKindCount
@@ -108,11 +109,13 @@ UnicodeString LobbyServerLabel( void );
 /// the game a join is out for, whose row reads Joining; 0 for none
 void LobbySetJoiningGame( Int gameID );
 Int LobbyJoiningGame( void );
-/** The seats the host still offers, by the numbers the listing reports (the host's np, no and mp, which
+/** The seats to play in the host still offers, by the numbers the listing reports (the host's np and mp, which
 	 the count column prints), not by counting the listed seats against the map: a build before the game
 	 list's names and profile IDs were packed together (GameSpyInfo::setGameOptions) listed an open seat
 	 as a computer.  MAX_SLOTS for a room whose host has not said yet. */
 Int LobbyFreeSeats( const GameSpyStagingRoom *game );
+/// the word on the key into a game with that many seats to play in left: Join, or Watch with none
+const char *LobbyJoinKey( Int freeSeats );
 /// the line a Join refused for mods shows: the room's mods when ours differ, "played without mods" for a stock
 /// room while we have some; empty when the two sets agree (docs/plans/MOD-DISTRIBUTION.md)
 UnicodeString LobbyRoomModsRefusal( const GameSpyStagingRoom *room );

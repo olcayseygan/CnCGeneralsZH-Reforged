@@ -681,6 +681,7 @@ void OnlineSession::gameListEntry( const OnlineMessage &m )
 		r.stagingRoom.numPlayers = (Int)o.getInt( "np", r.stagingRoom.numPlayers );
 		r.stagingRoom.numObservers = (Int)o.getInt( "no" );
 		r.stagingRoom.maxPlayers = (Int)o.getInt( "mp", r.stagingRoom.maxPlayers );
+		r.stagingRoom.watchSeats = (Int)o.getInt( "ws" );
 		const std::vector<std::string> names = o.getStrings( "names" );
 		const std::vector<long long> wins = o.getInts( "wins" ), losses = o.getInts( "losses" ), pids = o.getInts( "pids" );
 		const std::vector<long long> factions = o.getInts( "factions" ), colors = o.getInts( "colors" );
@@ -1895,10 +1896,8 @@ void OnlinePeerQueue::addRequest( const PeerRequest& req )
 		s.hostInfo.setString( "ping", req.hostPingStr );
 		// the map is chosen in the staging room, after this; game.opts carries it to the list
 		m.setString( "t", "game.host" ).setString( "name", WideCharStringToMultiByte( req.text.c_str() ) );
-		// an Apocalypse room seats four, its map's starts at most; the list and a joiner see that size
-		// and an Art of Defense room six
-		m.setString( "map", "-" ).setInt( "maxp", TheHostGameMode == HOST_MODE_APOCALYPSE ? (Int)APOCALYPSE_SEATS
-			: TheHostGameMode == HOST_MODE_AOD ? (Int)AOD_SEATS : TheHostGameMode == HOST_MODE_COOP ? (Int)COOP_SEATS : (Int)MAX_SLOTS );
+		// how many the server lets in: whoever finds the seats to play in taken watches, but a mission is for its two
+		m.setString( "map", "-" ).setInt( "maxp", TheHostGameMode == HOST_MODE_COOP ? (Int)COOP_SEATS : (Int)MAX_SLOTS );
 		// for the server's records and room list only; every client reads the mode off the map's name.  A
 		// server that does not know "apocalypse" refuses the room (badgame), which the host sees as a failed create;
 		// "aod" goes only to a server whose welcome said it knows it, an older one hears "classic"
@@ -1924,6 +1923,7 @@ void OnlinePeerQueue::addRequest( const PeerRequest& req )
 			o.setInt( "np", req.gameOptions.numPlayers );
 			o.setInt( "no", req.gameOptions.numObservers );
 			o.setInt( "mp", req.gameOptions.maxPlayers );
+			o.setInt( "ws", req.gameOptions.watchSeats );
 			/* the seated players only, one entry each in the order GameSpyInfo::setGameOptions packs them, name
 				 i with profile ID i: nothing past the last of them goes out, whatever the request holds there */
 			std::vector<std::string> names;

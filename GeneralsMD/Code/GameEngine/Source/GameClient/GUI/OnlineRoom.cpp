@@ -273,8 +273,11 @@ static void savePicks( void )
 	if (slot == NULL)
 		return;
 	CustomMatchPreferences pref;
-	pref.setPreferredColor( slot->getColor() );
-	pref.setPreferredFaction( slot->getPlayerTemplate() );
+	if (!slot->isWatching())		// a full room seats him as an observer, and the next one is not to
+	{
+		pref.setPreferredColor( slot->getColor() );
+		pref.setPreferredFaction( slot->getPlayerTemplate() );
+	}
 	if (hosting() && RoomModeOf( game ) == HOST_MODE_CLASSIC)
 	{
 		pref.setPreferredMap( game->getMap() );
@@ -559,14 +562,8 @@ Bool onlineRoomOpen( void )
 
 UnicodeString onlineRoomLine( void )
 {
-	Int taken = 0, seats = 0;
-	for (Int seat = 0; seat < MAX_SLOTS; ++seat)
-	{
-		const GameSlot *slot = room()->getConstSlot( seat );
-		taken += slot->isOccupied() ? 1 : 0;
-		seats += slot->getState() != SLOT_CLOSED ? 1 : 0;
-	}
 	const GameSpyStagingRoom *game = room();
+	const Int taken = game->getNumNonObserverPlayers(), seats = RoomSeatCount( game );
 	const UnicodeString name = game->getCoopKind() > 0		// the host may have picked another mission since he named it
 		? CoopMissionLabel( game->getCoopKind(), game->getCoopCampaign(), game->getCoopMission(), game->getCoopDifficulty(), game->getCoopGeneral() )
 		: game->getGameName();
@@ -813,7 +810,7 @@ static void showBar( void )
 		facts.seatPing[ seat ] = seatPing( seat );
 	facts.locked = game->getHasPassword();
 	facts.hosting = hosting();
-	facts.mayWatch = game->getAllowObservers();
+	facts.mayWatch = RoomMayBeWatched( game );
 	facts.rulesFixed = game->getUseStats() != 0;
 	facts.seatOpen = seatOpen();
 	facts.keyLive = facts.seatOpen && !s_startHeld;
@@ -1261,20 +1258,13 @@ static void takeWish( Int seat, const PeerResponse &resp )
 	}
 	else if (key == "PlayerTemplate")
 	{
+		// his own copy shows the pick already: one the room refuses goes back to him as his seat stands
 		const Int pick = PlayerTemplateFromSlotField( words );
-		granted = IsValidPlayerTemplatePick( pick ) && pick != slot->getPlayerTemplate();
+		granted = IsValidPlayerTemplatePick( pick );
 		if (granted)
 		{
 			const PlayerTemplate *army = ThePlayerTemplateStore->getNthPlayerTemplate( pick );
-			const Int seats = RoomSeatCount( game );
-			slot->setPlayerTemplate( game->oldFactionsOnly() && army && !army->isOldFaction() ? (Int)PLAYERTEMPLATE_RANDOM : pick );
-			if (pick == PLAYERTEMPLATE_OBSERVER)
-			{
-				slot->setColor( -1 );
-				slot->setStartPos( -1 );
-				slot->setTeamNumber( -1 );
-			}
-			RoomKeepSeats( game, seats );
+			anew = RoomPickArmy( game, seat, game->oldFactionsOnly() && army && !army->isOldFaction() ? (Int)PLAYERTEMPLATE_RANDOM : pick );
 		}
 	}
 	else if (key == "StartPos")
@@ -1430,7 +1420,7 @@ static void takeRoomMessage( const PeerResponse &resp )
 	}
 }
 
-/// somebody came: the host gives him the first open seat, which stays in the team it was in
+/// somebody came: the host gives him the first seat to play in, which stays in the team it was in, or lets him watch
 static void takeJoin( const PeerResponse &resp )
 {
 	PlayerInfo who;
@@ -1448,10 +1438,8 @@ static void takeJoin( const PeerResponse &resp )
 	if (!hosting())
 		return;
 	GameSpyStagingRoom *game = room();
-	Int open = 0;
-	while (open < MAX_SLOTS && !game->getConstSlot( open )->isOpen())
-		++open;
-	if (open == MAX_SLOTS)
+	const Int open = RoomSeatForJoiner( game );
+	if (open < 0)
 		sendTo( who.m_name, "KICK/", "GameFull" );
 	else
 	{
@@ -1461,6 +1449,8 @@ static void takeJoin( const PeerResponse &resp )
 		seat.setState( SLOT_PLAYER, OnlineNickText( who.m_name ) );
 		seat.setIP( ntohl( resp.player.IP ) );
 		seat.setTeamNumber( game->getConstSlot( open )->getTeamNumber() );
+		if (game->getConstSlot( open )->isWatching())
+			seat.setPlayerTemplate( PLAYERTEMPLATE_OBSERVER );
 		game->setSlot( open, seat );
 		game->resetAccepted();
 	}
@@ -1484,10 +1474,7 @@ static void takeLeave( const PeerResponse &resp )
 	tellOf( "GUI:ChatRoomLeft", resp.nick.c_str() );
 	if (!hosting())
 		return;
-	GameSlot *slot = game->getSlot( seat );
-	const Int team = slot->getTeamNumber();
-	slot->setState( SLOT_OPEN );
-	slot->setTeamNumber( team );
+	RoomFreeSeat( game->getSlot( seat ) );
 	sendChanged();
 }
 

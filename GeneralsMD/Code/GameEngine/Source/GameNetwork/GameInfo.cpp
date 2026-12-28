@@ -721,6 +721,11 @@ Bool GameSlot::isOpen( void ) const
 	return m_state == SLOT_OPEN;
 }
 
+Bool GameSlot::isWatching( void ) const
+{
+	return m_playerTemplate == PLAYERTEMPLATE_OBSERVER && (isHuman() || isOpen());
+}
+
 // GameInfo ----------------------------------------
 
 GameInfo::GameInfo()
@@ -1893,8 +1898,10 @@ static AsciiString buildGameInfoAsciiString( const GameInfo *game, const AsciiSt
 		}
 		else if (slot && slot->getState() == SLOT_OPEN)
 		{
-			// the team its host keeps it for; an older parser reads the letter alone
-			if (slot->getTeamNumber() >= 0)
+			// the observer or the team its host keeps it for; an older parser reads the letter alone
+			if (slot->isWatching())
+				str = "OW:";
+			else if (slot->getTeamNumber() >= 0)
 				str.format("O%d:", slot->getTeamNumber());
 			else
 				str = "O:";
@@ -2611,7 +2618,9 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
 						{
 							newSlot[i].setState( SLOT_OPEN );
 							const char *team = rawSlot.str() + 1;
-							if (isdigit( (UnsignedByte)*team ) && atoi( team ) < MAX_SLOTS/2)
+							if (*team == 'W')
+								newSlot[i].setPlayerTemplate( PLAYERTEMPLATE_OBSERVER );
+							else if (isdigit( (UnsignedByte)*team ) && atoi( team ) < MAX_SLOTS/2)
 								newSlot[i].setTeamNumber( atoi( team ) );
 							//DEBUG_LOG(("ParseAsciiStringToGameInfo - Slot is open\n"));
 						}// case 'O':

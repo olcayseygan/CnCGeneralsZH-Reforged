@@ -35,6 +35,7 @@
 #include "Common/AsciiString.h"
 #include "Common/NameKeyGenerator.h"		// NameKeyType, which LobbyTabClicked takes
 #include "Common/UnicodeString.h"
+#include "GameClient/DirectStrikeLayout.h"	// DSLOBBY_SEATS, the lane's
 #include "GameNetwork/NetworkDefs.h"		// MAX_SLOTS, which the room plan holds
 
 class GameWindow;
@@ -327,17 +328,19 @@ Bool SetDirectStrikeMap(GameInfo *game);
 // seat is the place: seats 1, 3 and 5 are team 1, 2, 4 and 6 team 2, and seat n is start n, which is
 // how the director pairs starts with teams.  A player sits where his start says (he moves by asking
 // for another start, the rooms' own start spot path), every other seated slot takes the seat it was
-// shown at (DirectStrikeSeats) as its start, and the team follows the seat.  Seats past six are
-// closed, the observer becomes Random, and the rules that
-// mean nothing here (unit limit, peace time, income sharing, the tech and supply rules, Pro Rules) go
+// shown at (DirectStrikeSeats) as its start, and the team follows the seat.  Seats past six are the
+// observers' (RoomMayBeWatched); where nobody may watch they close and an observer becomes Random.  The rules
+// that mean nothing here (unit limit, peace time, income sharing, the tech and supply rules, Pro Rules) go
 // off.  TRUE when it changed anything, so a network host sends the options again.
 Bool FitDirectStrikeRoom(GameInfo *game);
-// which of the first six slots shows at which seat, DirectStrikeLobby_seats over the slot list: the
-// same answer on every machine of the room
-void DirectStrikeSeats(const GameInfo *game, Int seatOf[], Int slotAt[]);
+// which of the six slots that play shows at which seat, DirectStrikeLobby_seats over them, and -1 for the
+// others: the first six, each one that only watches replaced by the next slot that does not.  The same
+// answer on every machine of the room
+void DirectStrikeSeats(const GameInfo *game, Int (&seatOf)[MAX_SLOTS], Int (&slotAt)[DSLOBBY_SEATS]);
 // TRUE when the player in `slot` may move to `seat`: a seat of the six whose slot is open or holds a
-// computer.  DirectStrikeTakeSeat moves him: an open seat's start becomes his, a computer there swaps
-// starts with him.  The host and a skirmish take a seat with it, and the host takes a joiner's request
+// computer, for an observer an open one.  DirectStrikeTakeSeat moves him: an open seat's start becomes his, a
+// computer there swaps starts with him, and an observer plays from then on, on Random, his place in the room
+// another observer's.  The host and a skirmish take a seat with it, and the host takes a joiner's request
 // ("StartPos=") with it, so a seat closed or taken by a human meanwhile is refused.  TRUE when it moved
 Bool DirectStrikeCanTakeSeat(const GameInfo *game, Int slot, Int seat);
 Bool DirectStrikeTakeSeat(GameInfo *game, Int slot, Int seat);
@@ -352,13 +355,13 @@ enum
 // (ApocalypseDirector wakes on its waypoints), so nothing travels in the options string.  A fresh
 // Apocalypse map for the room's seats, staged, in the cache and the game's, CRC and size with it
 Bool SetApocalypseMap(GameInfo *game, Bool allSeats = FALSE);	// allSeats: four starts, so a network room opens four seats
-// No computer seats (the owner, 2026-11-27): one becomes Open within the room's seats and Closed past
-// them, as does any empty seat past them; the seated players on starts 1..n in seat order (the day
+// No computer seats (the owner, 2026-11-27): one becomes Open within the room's seats, and past them, as any
+// empty seat there, an observer's (RoomMayBeWatched) or Closed; the seated players on starts 1..n in seat order (the day
 // waves' first front faces start 1), and the rules that mean nothing in a co-op survival off.  seats is
 // APOCALYPSE_SEATS for a network room, APOCALYPSE_SKIRMISH_SEATS for the skirmish room; TRUE when it
 // changed anything
 Bool FitApocalypseRoom(GameInfo *game, Int seats = APOCALYPSE_SEATS);
-// the SlotState FitApocalypseRoom gives seat `seat` of a room of `seats` that holds SlotState `state`
+// the SlotState seat `seat` of a room of `seats` that nobody may watch gets when it holds SlotState `state`
 Int ApocalypseSeatState(Int seat, Int seats, Int state);
 // a generated Apocalypse map ("rmg_v<n>_<seed>_<n>p_<cells>c_apocalypse"), by its name or its folder's,
 // '\' or '/' paths alike: how a joiner, a game list and a network room know the mode
@@ -382,8 +385,8 @@ const char *AodLevelNameKey(Int level);
 // The Art of Defense mode (the owner, 2026-11-28: a mode button and a room of its own, like Direct Strike):
 // up to six humans, the player alone in the skirmish room.  SetAodMap stages a fresh generated map for the
 // room's humans, or for six starts with allSeats so a network room opens six seats (FitRandomMapToRoom makes
-// it again for the humans seated).  FitAodRoom opens computer seats and closes the seats past `seats`, as
-// FitApocalypseRoom does, and puts every seated player on AOD_ROOM_TEAM at full health; TRUE when it changed anything
+// it again for the humans seated).  FitAodRoom seats the room at `seats` as FitApocalypseRoom does, and puts
+// every seated player on AOD_ROOM_TEAM at full health; TRUE when it changed anything
 enum { AOD_SEATS = 6, AOD_SKIRMISH_SEATS = 1, AOD_ROOM_TEAM = 0 };
 Bool SetAodMap(GameInfo *game, Bool allSeats = FALSE);
 Bool FitAodRoom(GameInfo *game, Int seats = AOD_SEATS);
@@ -513,12 +516,12 @@ void LobbyAddPresetRows( GameWindow *listBox, Int humans );
 /// army and colour; every seat left over closes.  FALSE, and nothing changed, when the room has more
 /// humans than the preset seats
 Bool LobbyApplyPreset( GameInfo *game, const LobbyPreset &preset );
-/// every seat without a player that is not closed takes the pick (SlotApplyPick, or LOBBY_PRESET_MIXED) and keeps its team
+/// every seat to play in without a player takes the pick (SlotApplyPick, or LOBBY_PRESET_MIXED) and keeps its team
 void LobbyFillSeats( GameInfo *game, Int pick );
 /// the ways a room of that many seats divides, the evenest first and everyone alone last: two teams, equal teams, one
 /// against all the others and the presets' of that size, a shape once
 std::vector<LobbyPreset> RoomShapes( Int seats );
-/// the seats that are not closed, and the players in them; whoever watches counts in neither
+/// the seats to play in, and the players in them: whoever watches counts in neither, nor does a seat kept for him
 Int RoomSeatCount( const GameInfo *game );
 Int RoomHumanCount( const GameInfo *game );
 /// the room at that many seats, or at its players where they are more; nobody in it moves or changes.  A new seat takes

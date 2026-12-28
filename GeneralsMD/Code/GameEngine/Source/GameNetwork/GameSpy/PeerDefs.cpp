@@ -223,7 +223,9 @@ void GameSpyInfo::setGameOptions( void )
 		const Int seated = req.gameOptions.numObservers + req.gameOptions.numPlayers;
 		if (!slot->isOccupied())
 		{
-			if (slot->isOpen())
+			if (slot->isWatching())
+				++req.gameOptions.watchSeats;
+			else if (slot->isOpen())
 				++numOpenSlots;
 		}
 		else
@@ -277,7 +279,7 @@ void GameSpyInfo::setGameOptions( void )
 			}
 		}
 	}
-	req.gameOptions.maxPlayers = numOpenSlots + req.gameOptions.numPlayers + req.gameOptions.numObservers;
+	req.gameOptions.maxPlayers = numOpenSlots + req.gameOptions.numPlayers;
 	TheGameSpyPeerMessageQueue->addRequest(req);
 
 	req.peerRequestType = PeerRequest::PEERREQUEST_UTMROOM;

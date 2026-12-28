@@ -234,7 +234,7 @@ static UnicodeString listedRefusal( GameSpyStagingRoom *roomToJoin )
 	Bool unknownLadder = (roomToJoin->getLadderPort() && TheLadderList->findLadder(roomToJoin->getLadderIP(), roomToJoin->getLadderPort()) == NULL);
 	if (unknownLadder)
 		return TheGameText->fetch("GUI:JoinFailedUnknownLadder");
-	const Int freeSeats = LobbyFreeSeats( roomToJoin );		// the row's own Full, by the listing's numbers
+	const Int freeSeats = LobbyFreeSeats( roomToJoin ) + roomToJoin->getReportedWatchSeats();		// the row's own Full, by the listing's numbers
 	if (freeSeats <= 0)
 		return TheGameText->fetch("GUI:JoinFailedRoomFull");
 	return freeSeats < LobbySeatsNeeded( roomToJoin ) ? TheGameText->fetch( "GUI:JoinFailedPartySeats" ) : UnicodeString::TheEmptyString;
@@ -1047,7 +1047,7 @@ static UnicodeString hostName( const GameSpyStagingRoom &room )
 
 static LobbyGameState stateOf( const LobbyRoom &room )
 {
-	return LobbyGameStateOf( LobbyJoiningGame() == room.id, !room.waiting, !room.ours, room.freeSeats <= 0 );
+	return LobbyGameStateOf( LobbyJoiningGame() == room.id, !room.waiting, !room.ours, room.freeSeats + room.watchSeats <= 0 );
 }
 
 struct RoomsForm
@@ -1108,7 +1108,7 @@ static void drawRoom( GameWindow *pane, const IRegion2D &at, const RoomRow &row 
 	drawPing( at.lo.x + homePx( form.ping ), middle, row.room.ping, ink );
 	const IRegion2D key = homeIn( at, form.keyLeft, ( form.tall - form.keyTall ) / 2, form.keyRight, ( form.tall + form.keyTall ) / 2 );
 	if (open)
-		homeKey( pane, key, TheGameText->fetch( "GUI:FriendJoin" ), pressJoin, row.room.id, keysLive(), KEY_TEXT );
+		homeKey( pane, key, TheGameText->fetch( LobbyJoinKey( row.room.freeSeats ) ), pressJoin, row.room.id, keysLive(), KEY_TEXT );
 	else
 		homeWords( TheGameText->fetch( LobbyStateKey( state ) ), homeFont( LINE_TEXT ), ( key.lo.x + key.hi.x ) / 2, middle, UIStyle::MUTED,
 			HOME_CENTRE, key.hi.x - key.lo.x );
@@ -1311,8 +1311,8 @@ static void drawPicked( GameWindow *pane, const IRegion2D &at, const GameSpyStag
 		homeWords( TheGameText->fetch( LobbyStateKey( state ) ), homeFont( LINE_TEXT ), key.lo.x - homePx( (Real)TEXT_GAP ), middle, UIStyle::MUTED,
 			HOME_RIGHT, key.lo.x - homePx( (Real)TEXT_GAP ) - left );
 	// a room of another version keeps the key: its box says which half of ours differs
-	homeKey( pane, key, UIStyle::capitals( TheGameText->fetch( "GUI:FriendJoin" ) ), pressJoin, listed.getID(),
-		keysLive() && room.waiting && room.freeSeats > 0, KEY_TEXT );
+	homeKey( pane, key, UIStyle::capitals( TheGameText->fetch( LobbyJoinKey( room.freeSeats ) ) ), pressJoin, listed.getID(),
+		keysLive() && room.waiting && room.freeSeats + room.watchSeats > 0, KEY_TEXT );
 }
 
 /// today's game, or the picked room over it

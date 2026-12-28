@@ -487,6 +487,7 @@ GameSpyStagingRoom::GameSpyStagingRoom()
 	m_ladderIP.clear();
 	m_ladderPort = 0;
 	m_isQM = FALSE;		// GameInfo's ctor runs its own reset, not ours
+	m_reportedWatchSeats = 0;
 }
 
 void GameSpyStagingRoom::cleanUpSlotPointers( void )

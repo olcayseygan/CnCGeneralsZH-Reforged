@@ -99,6 +99,7 @@ private:
 	Int m_reportedNumPlayers;
 	Int m_reportedMaxPlayers;
 	Int m_reportedNumObservers;
+	Int m_reportedWatchSeats;						///< the open seats its host keeps for observers
 
 public:
 	GameSpyStagingRoom();
@@ -111,7 +112,7 @@ public:
 	inline void setHasPassword(Bool val) { m_requiresPassword = val; }
 	inline Bool getHasPassword(void) const { return m_requiresPassword; }
 	inline void setAllowObservers(Bool val) { m_allowObservers = val; }
-	inline Bool getAllowObservers(void) const { return m_allowObservers; }
+	virtual Bool getAllowObservers(void) const { return m_allowObservers; }
 
 	inline void setVersion(UnsignedInt val) { m_version = val; }
 	inline UnsignedInt getVersion(void) const { return m_version; }
@@ -128,6 +129,9 @@ public:
 
 	inline void setReportedNumObservers(Int val) { m_reportedNumObservers = val; }
 	inline Int getReportedNumObservers(void) const { return m_reportedNumObservers; }
+
+	inline void setReportedWatchSeats(Int val) { m_reportedWatchSeats = val; }
+	inline Int getReportedWatchSeats(void) const { return m_reportedWatchSeats; }
 
 	inline void setLadderIP( AsciiString ladderIP ) { m_ladderIP = ladderIP; }
 	inline AsciiString getLadderIP( void ) const { return m_ladderIP; }

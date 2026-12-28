@@ -348,6 +348,8 @@ A dead Scorpion's tracks stop. They went on running round the wreck, and a few o
 
 Two can play while a third watches on a map for two. The room counted whoever watches as a player, so such a map could not be picked with three of you in it, and picking it first shut the third out. Choose Observer now and your seat stands open for somebody else.
 
+Every LAN and online room has all 32 seats now, whatever its map or mode plays with. The seats past the players' stand under a heading of their own, Observer, and anybody can sit there: a duel can have thirty people watching it, and the seventh to walk into a Direct Strike room no longer finds the door shut. A room whose players are complete stays in the list with Watch on its key instead of Join. When a player leaves, whoever watches can press his empty seat and play. Co-op missions stay with their two.
+
 A large random map no longer looks like a crash. Thirty-two seats on Colossal took 27 seconds to build, and all that time the window stood dead until Windows offered to close it. The same map takes 18 now, a box says it is being built, and the window keeps answering.
 
 General Leang can be picked in a skirmish against the computer. In 6.0.1 he arrived without a Command Center and lost before the first second was over; he now starts with his base and his Dozer like everyone else. He is yours alone: the computer cannot play him, and he stays out of online and LAN rooms.

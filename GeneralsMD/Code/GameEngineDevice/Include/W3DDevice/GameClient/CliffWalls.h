@@ -359,8 +359,54 @@ namespace CliffWalls
 
 	// A rock ----------------------------------------------------------------------------------------
 
-	typedef std::vector<Point> Face;
-	typedef std::vector<Face> Solid;
+	/** A short list that never touches the heap.  Cutting a rock goes through hundreds of them, and in the game
+		every allocation waits on one lock: as vectors they were nearly all the time a wall took to grow.  What
+		does not fit is left out, which costs a face a corner. */
+	template <typename Item, int MOST>
+	class ShortList
+	{
+	public:
+		ShortList() : m_count(0) {}
+		ShortList(const Item *first, const Item *last) : m_count(0) { append(first, last); }
+		ShortList(std::initializer_list<Item> items) : m_count(0) { append(items.begin(), items.end()); }
+		ShortList(const ShortList &other) : m_count(0) { append(other.begin(), other.end()); }
+		ShortList &operator=(const ShortList &other)
+		{
+			m_count = (int)(std::copy(other.begin(), other.end(), m_items) - m_items);
+			return *this;
+		}
+
+		size_t size() const { return (size_t)m_count; }
+		bool empty() const { return m_count == 0; }
+		Item *begin() { return m_items; }
+		Item *end() { return m_items + m_count; }
+		const Item *begin() const { return m_items; }
+		const Item *end() const { return m_items + m_count; }
+		const Item &operator[](size_t i) const { return m_items[i]; }
+		const Item &back() const { return m_items[m_count - 1]; }
+		void push_back(const Item &item)
+		{
+			if (m_count < MOST)
+				m_items[m_count++] = item;
+		}
+		void endAt(const Item *end) { m_count = (int)(end - m_items); }
+
+	private:
+		int m_count;
+		Item m_items[MOST];
+
+		void append(const Item *first, const Item *last)
+		{
+			for (; first != last; ++first)
+				push_back(*first);
+		}
+	};
+
+	const int MOST_FACES = 24;		///< a box's six and one for each of a boulder's chips
+	const int MOST_SIDES = 24;		///< a box's four, and a chip adds one to a face at most
+	typedef ShortList<Point, MOST_SIDES> Face;
+	typedef ShortList<Tone, MOST_SIDES> Tones;
+	typedef ShortList<Face, MOST_FACES> Solid;
 
 	/// Newell's normal, unit length.
 	inline Point facing(const Face &face)
@@ -400,8 +446,9 @@ namespace CliffWalls
 		normal.y /= length;
 		normal.z /= length;
 		reach /= length;
+		const int MOST_CROSSINGS = 2 * MOST_FACES;
 		Solid kept;
-		Face rim;
+		ShortList<Point, MOST_CROSSINGS> rim;
 		for (const Face &face : solid)
 		{
 			Face outline;
@@ -442,7 +489,7 @@ namespace CliffWalls
 			// not unit length, and only the order of the turns matters
 			const Point other = { normal.y * side.z - normal.z * side.y, normal.z * side.x - normal.x * side.z,
 				normal.x * side.y - normal.y * side.x };
-			std::vector<std::pair<float, Point> > turned;
+			ShortList<std::pair<float, Point>, MOST_CROSSINGS> turned;
 			for (const Point &point : rim)
 			{
 				const float x = point.x - middle.x, y = point.y - middle.y, z = point.z - middle.z;
@@ -461,7 +508,7 @@ namespace CliffWalls
 			if (cap.size() >= 3)
 				kept.push_back(cap);
 		}
-		solid.swap(kept);
+		solid = kept;
 	}
 
 	/// A quarried block: x along the wall, y out of it, its back in the hill and left open unless it looks over the rim.
@@ -491,11 +538,11 @@ namespace CliffWalls
 		}
 		if (backed)
 			return faces;
-		faces.erase(std::remove_if(faces.begin(), faces.end(), [](const Face &face)
+		faces.endAt(std::remove_if(faces.begin(), faces.end(), [](const Face &face)
 		{
 			const Point normal = facing(face);
 			return normal.y < -0.4f && normal.z < 0.4f;
-		}), faces.end());
+		}));
 		return faces;
 	}
 
@@ -630,7 +677,7 @@ namespace CliffWalls
 				const Point normal = facing(placed);
 				if (normal.z < LOOKS_DOWN)
 					continue;
-				std::vector<Tone> tones;
+				Tones tones;
 				for (const Point &point : placed)
 				{
 					const float share = (point.z - foot) / tall;
@@ -651,7 +698,7 @@ namespace CliffWalls
 		Mesh &m_mesh;
 
 		/// The rock texture is laid on the face's own plane, so no side of a block is smeared.
-		void addFace(const Face &face, const Point &normal, const std::vector<Tone> &tones)
+		void addFace(const Face &face, const Point &normal, const Tones &tones)
 		{
 			const float LIES_FLAT = 0.75f;
 			const size_t first = m_mesh.rocks.size();
@@ -735,7 +782,8 @@ namespace CliffWalls
 					grid[i][j] = point;
 				}
 			}
-			const std::vector<Tone> tones(4, tinted(m_stone.deep, 0.62f));
+			const Tone dark = tinted(m_stone.deep, 0.62f);
+			const Tones tones = { dark, dark, dark, dark };
 			for (int i = 0; i < STEPS; ++i)
 				for (int j = 0; j < RISES; ++j)
 				{

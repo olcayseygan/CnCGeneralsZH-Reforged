@@ -1363,3 +1363,31 @@ TEST(foliage_waits_for_the_player_to_know_of_the_building)
 	CHECK(cleared == std::vector<int>({ 0, 2, 2, 5 }));
 	CHECK(sites.empty());
 }
+
+TEST(foliage_blast_bares_only_the_ground_in_sight)
+{
+	// ten by ten cells of grass, the fog over the left half; the blast lies across its edge, then a cell deeper in it
+	std::vector<unsigned char> cells(10 * 10 * CELL_BYTES, 200), whole(cells);
+	Grid g = { &cells[0], 10, 10, 10.0f, 0.0f, 0.0f, CELL_BYTES }, all = g;
+	all.cells = &whole[0];
+	std::vector<int> held;
+	const auto seen = [](int i, int) { return i >= 5; };
+	const auto hold = [&](int i, int j) { held.push_back(j * 10 + i); };
+	Range range;
+	const int cleared = clearBlast(g, 50.0f, 50.0f, 25.0f, seen, hold, &range);
+	CHECK(cleared > 0);
+	CHECK_EQ(cleared, (int)held.size());
+
+	// nothing moved in the fog, and what was held is just what a blast in plain sight takes there
+	const int inPlainSight = clearCapsule(all, 50.0f, 50.0f, 50.0f, 50.0f, 25.0f);
+	CHECK_EQ(cleared + (int)held.size(), inPlainSight);
+	for (int c = 0; c < 100; ++c)
+	{
+		const bool isHeld = std::find(held.begin(), held.end(), c) != held.end();
+		const unsigned char left = c % 10 < 5 ? 200 : whole[c * CELL_BYTES];
+		for (int b = 0; b < CELL_BYTES; ++b)
+			CHECK_EQ((int)cells[c * CELL_BYTES + b], (int)left);
+		CHECK_EQ(isHeld, c % 10 < 5 && whole[c * CELL_BYTES] == 0);
+	}
+	CHECK_EQ(clearBlast(g, 15.0f, 50.0f, 12.0f, seen, hold, &range), 0);
+}

@@ -203,6 +203,9 @@ public:
 	/// (HeightMapRenderObjClass::prepareSunPerPixel).
 	void doTheLight(VERTEX_FORMAT *vb, Vector3*light, Vector3*normal, RefRenderObjListIterator *pLightsIterator, UnsignedByte alpha, Bool sunPerPixel = FALSE);
 	void addScorch(Vector3 location, Real radius, Scorches type);
+	void addScorchOnceSeen(const Vector3 &location, Real radius, Scorches type);	///< at once where the player sees, else when he comes to look
+	/// Does the player whose fog is drawn see the ground there?  FXList::doFXPos plays its effects by the same rule.
+	static Bool isInSight(Real x, Real y);
 	/// The Battle Marks option: a burn that fades, on the ring's fixed cap.  Nothing without the option.
 	void addGroundMark(const Vector3 &location, Real radius, Int type);
 	/// The same option's crater under a big blast: nothing where one already is (GroundMarks::Craters).
@@ -514,6 +517,8 @@ protected:
 	};
 	std::vector<UnseenSite> m_unseenSites;
 	void clearKnownSites(void);	///< at stepTrees, outside the logic window
+	struct UnseenScorch { Vector3 location; Real radius; Scorches type; };
+	std::vector<UnseenScorch> m_unseenScorches;	///< burnt into the fog, on the ground once the place is seen
 
 	W3DTreeBuffer *m_treeBuffer; ///< Class for drawing trees and other alpha objects.
 	W3DGrassBuffer *m_grassBuffer; ///< The GroundFoliage option's grass, drawn after the trees.

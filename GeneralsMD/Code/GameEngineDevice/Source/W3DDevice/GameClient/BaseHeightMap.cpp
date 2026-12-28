@@ -67,6 +67,7 @@
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
 
+#include "GameClient/ObserverCamera.h"
 #include "GameClient/TerrainVisual.h"
 #include "GameClient/View.h"
 #include "GameClient/Water.h"
@@ -584,8 +585,10 @@ void BaseHeightMapRenderObjClass::adjustTerrainLOD(Int adj)
 		// a fresh one would bring grass back under the match's buildings, or, beside a tick, none
 		if (newROBJ != this && newROBJ->m_grassBuffer && m_grassBuffer)
 			newROBJ->m_grassBuffer->takeGrid(*m_grassBuffer);
-		if (newROBJ != this)
+		if (newROBJ != this) {
 			newROBJ->m_unseenSites = m_unseenSites;
+			newROBJ->m_unseenScorches = m_unseenScorches;
+		}
 		// apply the heightmap to the terrain render object
 		newROBJ->initHeightData( m_map->getDrawWidth(),
 																					 m_map->getDrawHeight(),
@@ -887,6 +890,7 @@ void BaseHeightMapRenderObjClass::reset(void)
 		m_grassBuffer->clear();
 	}
 	m_unseenSites.clear();
+	m_unseenScorches.clear();
 	clearAllScorches();
 #ifdef TEST_CUSTOM_EDGING
 	m_customEdging ->clearAllEdging();
@@ -2434,6 +2438,30 @@ void BaseHeightMapRenderObjClass::addScorch(Vector3 location, Real radius, Scorc
 }
 
 
+Bool BaseHeightMapRenderObjClass::isInSight(Real x, Real y)
+{
+	// the ground drawn past the playable edge has no fog of its own, so it goes by the edge beside it
+	Region3D playable;
+	TheTerrainLogic->getExtent(&playable);
+	Coord3D at;
+	at.set(max(playable.lo.x, min(x, playable.hi.x - 1.0f)), max(playable.lo.y, min(y, playable.hi.y - 1.0f)), 0.0f);
+	return ThePartitionManager->getShroudStatusForPlayer(TheObserverCamera.getShroudPlayerIndex(), &at) == CELLSHROUD_CLEAR;
+}
+
+void BaseHeightMapRenderObjClass::addScorchOnceSeen(const Vector3 &location, Real radius, Scorches type)
+{
+	if (isInSight(location.X, location.Y)) {
+		addScorch(location, radius, type);
+	} else {
+		// no more than the ground holds once they are seen, the oldest out first
+		if (m_unseenScorches.size() >= MAX_SCORCH_MARKS) {
+			m_unseenScorches.erase(m_unseenScorches.begin());
+		}
+		const UnseenScorch scorch = { location, radius, type };
+		m_unseenScorches.push_back(scorch);
+	}
+}
+
 //=============================================================================
 // BaseHeightMapRenderObjClass::getStaticDiffuse
 //=============================================================================
@@ -2809,8 +2837,16 @@ void BaseHeightMapRenderObjClass::stepTrees(void)
 		}
 	}
 	// not while the load screen draws: the fog may not lie on the map yet
-	if (!LogicThread::isInsideWindow() && !TheGlobalData->m_loadScreenRender)
+	if (!LogicThread::isInsideWindow() && !TheGlobalData->m_loadScreenRender) {
 		clearKnownSites();
+		FoliagePlacement::settleSites(m_unseenScorches, [](const UnseenScorch &scorch) {
+			return isInSight(scorch.location.X, scorch.location.Y) ? FoliagePlacement::SITE_KNOWN : FoliagePlacement::SITE_UNSEEN;
+		}, [this](const UnseenScorch &scorch) {
+			addScorch(scorch.location, scorch.radius, scorch.type);
+		});
+		if (m_grassBuffer)
+			m_grassBuffer->clearSeenBlasts();
+	}
 }
 
 void BaseHeightMapRenderObjClass::takeWaypointsForRender(void)

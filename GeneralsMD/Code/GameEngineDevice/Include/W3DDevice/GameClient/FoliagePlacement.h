@@ -40,6 +40,7 @@
 #ifndef FOLIAGE_PLACEMENT_H
 #define FOLIAGE_PLACEMENT_H
 
+#include <algorithm>
 #include <ctype.h>
 #include <math.h>
 #include <vector>
@@ -1582,6 +1583,12 @@ namespace FoliagePlacement
 		int stride;
 	};
 
+	inline bool isCellEmpty(const Grid &g, int i, int j)
+	{
+		const unsigned char *c = g.cells + (j * g.width + i) * g.stride;
+		return std::all_of(c, c + g.stride, [](unsigned char byte) { return byte == 0; });
+	}
+
 	/// Zeroes cell (i, j); TRUE if it held anything.
 	inline bool clearCell(Grid &g, int i, int j)
 	{
@@ -1659,6 +1666,28 @@ namespace FoliagePlacement
 				if (t > 1.0f) t = 1.0f;
 				const float dx = px - t * sx, dy = py - t * sy;
 				if (dx * dx + dy * dy <= radius * radius && clearCell(g, i, j))
+					++cleared;
+			}
+		return cleared;
+	}
+
+	/// clearCapsule for a blast at (x, y): only the cells the player sees.  The others go to hold(i, j).
+	template <typename InSight, typename Hold>
+	int clearBlast(Grid &g, float x, float y, float radius, InSight inSight, Hold hold, Range *range)
+	{
+		const Range r = cellRange(g, x - radius, y - radius, x + radius, y + radius);
+		*range = r;
+		int cleared = 0;
+		for (int j = r.loY; j <= r.hiY; ++j)
+			for (int i = r.loX; i <= r.hiX; ++i)
+			{
+				const float dx = g.originX + (i + 0.5f) * g.cellSize - x;
+				const float dy = g.originY + (j + 0.5f) * g.cellSize - y;
+				if (dx * dx + dy * dy > radius * radius || isCellEmpty(g, i, j))
+					continue;
+				if (!inSight(i, j))
+					hold(i, j);
+				else if (clearCell(g, i, j))
 					++cleared;
 			}
 		return cleared;

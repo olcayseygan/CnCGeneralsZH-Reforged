@@ -8,7 +8,7 @@
 # is really there.  For a sale put "700 sell 1 <id>" in place of the lines at 700 and 706.
 #
 #   generals.exe -win -quickstart -noshellmap -multiInstance
-#     -map "Maps\Flash Effect\Flash Effect.map" -autoskirmish 2 -takeover
+#     -map "Maps\Flash Effect\Flash Effect.map" -autoskirmish 2 -takeover 0 -aidiff easy
 #     -side 0 FactionChina -side 1 FactionGLAStealthGeneral -seed 1 -camera 1090 1460
 #     -screenshot 1400 -maxframes 1560 -scenario fogsite_shadow -logPrefix fogsite_shadow_
 

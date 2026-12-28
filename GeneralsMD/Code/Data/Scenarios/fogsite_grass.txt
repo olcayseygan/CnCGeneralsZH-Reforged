@@ -7,7 +7,7 @@
 # size of a barracks is the leak.  At 120 the truck sees the barracks and the grass is gone from under it.
 #
 #   generals.exe -win -quickstart -noshellmap -multiInstance
-#     -map "Maps\Flash Effect\Flash Effect.map" -autoskirmish 2 -takeover
+#     -map "Maps\Flash Effect\Flash Effect.map" -autoskirmish 2 -takeover 0 -aidiff easy
 #     -side 0 FactionChina -side 1 FactionGLAStealthGeneral -seed 1 -camera 1090 1460
 #     -screenshot 45 -maxframes 200 -scenario fogsite_grass -logPrefix fogsite_grass_
 #

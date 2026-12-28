@@ -161,6 +161,7 @@ typedef struct {
 	UnsignedInt	smokeSystem;			///< its smoke
 	Int					burnGeneration;		///< how many trees the fire passed through to reach this one
 	Bool				burnt;						///< it has caught once and does not catch again
+	Bool				fireSeen;					///< the player saw it burn at its last step, so its flames and smoke are out
 	Real				charring;					///< 0 green to CHAR_MOST, taken off its shade
 
 	FoliagePlacement::AirSway	airSway;	///< under a passing aircraft; never saved

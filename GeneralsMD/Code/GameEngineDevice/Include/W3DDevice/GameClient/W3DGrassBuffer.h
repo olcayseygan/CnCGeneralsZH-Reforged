@@ -80,8 +80,10 @@ public:
 	void clearFootprint(const Coord3D *pos, const GeometryInfo &geom, Real angle);
 	/// Every structure logic holds, after a save loaded.
 	void clearStructures(void);
-	/// A blast: everything growing within radius is thrown off, for the rest of the match.
+	/// A blast: everything growing within radius is thrown off, for the rest of the match; in the fog,
+	/// once the place is seen (clearSeenBlasts, at the render's sync point).
 	void blast(const Vector3 &at, Real radius);
+	void clearSeenBlasts(void);
 	/// A flame: the grass within radius catches; a burning cell lights its neighbours and the trees
 	/// on it, then is bare ground.  Never saved.
 	void ignite(const Vector3 &at, Real radius);
@@ -170,9 +172,17 @@ private:
 		UnsignedInt smokeSystem;
 		Int generation;						///< cells the fire passed through to reach this one
 		UnsignedByte tried;				///< the neighbours it has already had its one chance at, a bit each
+		Bool shown;								///< alight in the player's sight, so with its flames and smoke
+		Bool over;								///< burnt through and seen since
 	};
 	std::vector<BurningCell> m_burning;
-	std::vector<UnsignedByte> m_burnState;	///< a cell: 0 never alight, else it caught once; sized with m_cells when first lit
+	enum { CELL_CAUGHT = 1, CELL_BLOWN_OFF = 2 };
+	std::vector<UnsignedByte> m_burnState;	///< a cell: 0 untouched, CELL_CAUGHT once alight, CELL_BLOWN_OFF by a blast in the fog; sized with m_cells when first asked
+	UnsignedByte &burnState(Int x, Int y);
+	std::vector<ICoord2D> m_unseenBlasts;	///< the CELL_BLOWN_OFF ones, which still show their grass
+	size_t m_cellsShown = 0;								///< burning cells with shown set, held under a cap
+	void showFire(BurningCell &burning, Bool shown);	///< its flames and smoke, made or put out
+	Bool isCellInSight(Int x, Int y) const;
 	UnsignedInt m_lastBurnStepFrame = 0;
 	void igniteCell(Int x, Int y, Int generation);
 	void putOutFires(void);	///< every burning cell's flames and smoke gone, before the cells are

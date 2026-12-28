@@ -3133,6 +3133,7 @@ GameEngineDevice/Include/W3DDevice/Common/W3DRadar.h
 GameEngineDevice/Include/W3DDevice/Common/W3DThingFactory.h
 GameEngineDevice/Include/W3DDevice/GameClient/BaseHeightMap.h
 GameEngineDevice/Include/W3DDevice/GameClient/BridgeTilt.h
+GameEngineDevice/Include/W3DDevice/GameClient/CliffWalls.h
 GameEngineDevice/Include/W3DDevice/GameClient/CloudShadowBake.h
 GameEngineDevice/Include/W3DDevice/GameClient/FireLights.h
 GameEngineDevice/Include/W3DDevice/GameClient/FlatHeightMap.h
@@ -3185,6 +3186,7 @@ GameEngineDevice/Include/W3DDevice/GameClient/W3DBibBuffer.h
 GameEngineDevice/Include/W3DDevice/GameClient/W3DBridgeBuffer.h
 GameEngineDevice/Include/W3DDevice/GameClient/W3DBufferManager.h
 GameEngineDevice/Include/W3DDevice/GameClient/W3DCinematicCamera.h
+GameEngineDevice/Include/W3DDevice/GameClient/W3DCliffWallBuffer.h
 GameEngineDevice/Include/W3DDevice/GameClient/W3DCustomEdging.h
 GameEngineDevice/Include/W3DDevice/GameClient/W3DCustomScene.h
 GameEngineDevice/Include/W3DDevice/GameClient/W3DDebugDisplay.h
@@ -3417,6 +3419,7 @@ GameEngineDevice/Source/W3DDevice/GameClient/W3DAssetManager.cpp
 GameEngineDevice/Source/W3DDevice/GameClient/W3DAssetManagerExposed.cpp
 GameEngineDevice/Source/W3DDevice/GameClient/W3DBibBuffer.cpp
 GameEngineDevice/Source/W3DDevice/GameClient/W3DBridgeBuffer.cpp
+GameEngineDevice/Source/W3DDevice/GameClient/W3DCliffWallBuffer.cpp
 GameEngineDevice/Source/W3DDevice/GameClient/W3DCustomEdging.cpp
 GameEngineDevice/Source/W3DDevice/GameClient/W3DDebugDisplay.cpp
 GameEngineDevice/Source/W3DDevice/GameClient/W3DDebugIcons.cpp
@@ -4689,6 +4692,7 @@ Tests/test_clean_fft_gpu.cpp
 Tests/test_clean_fft_shader.cpp
 Tests/test_clean_fft_water.cpp
 Tests/test_clean_water_depth.cpp
+Tests/test_cliff_walls.cpp
 Tests/test_clock.cpp
 Tests/test_cloud_shadow_bake.cpp
 Tests/test_compression.cpp

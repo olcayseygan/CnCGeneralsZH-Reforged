@@ -80,6 +80,7 @@
 #include "W3DDevice/GameClient/W3DGrassBuffer.h"
 #include "W3DDevice/GameClient/W3DRoadBuffer.h"
 #include "W3DDevice/GameClient/W3DBridgeBuffer.h"
+#include "W3DDevice/GameClient/W3DCliffWallBuffer.h"
 #include "W3DDevice/GameClient/W3DWaypointBuffer.h"
 #include "W3DDevice/GameClient/W3DCustomEdging.h"
 #include "W3DDevice/GameClient/WorldHeightMap.h"
@@ -354,6 +355,7 @@ BaseHeightMapRenderObjClass::~BaseHeightMapRenderObjClass(void)
 	if (m_bridgeBuffer) {
 		delete m_bridgeBuffer;
 	}
+	delete m_cliffWalls;
 
 	if( m_waypointBuffer )
 	{
@@ -459,6 +461,7 @@ BaseHeightMapRenderObjClass::BaseHeightMapRenderObjClass(void)
 	m_curImpassableSlope = 45.0f;	// default to 45 degrees.
 	m_bridgeBuffer = NULL;
 	m_bridgeBuffer = NEW W3DBridgeBuffer;
+	m_cliffWalls = NEW W3DCliffWallBuffer;
 	m_waypointBuffer = NEW W3DWaypointBuffer;
 #ifdef DO_ROADS
 	m_roadBuffer = NULL;
@@ -612,6 +615,7 @@ void BaseHeightMapRenderObjClass::ReleaseResources(void)
 	if (m_bridgeBuffer) {
 		m_bridgeBuffer->freeBridgeBuffers();
 	}
+	m_cliffWalls->forget();	// grown again by the next draw
 
 	if( m_waypointBuffer )
 	{
@@ -1190,7 +1194,7 @@ Real BaseHeightMapRenderObjClass::computeDrawnHalfZ(Int x2, Int y2)
 {
 	if (m_map == NULL)
 		return 0.0f;
-	const TerrainSubdivide::Heights heights = { m_map->getDataPtr(), m_map->getXExtent(), m_map->getYExtent() };
+	const TerrainSubdivide::Heights heights = { m_map->getDataPtr(), m_map->getXExtent(), m_map->getYExtent(), m_cliffWalls->isUp() != FALSE };
 	const Bool flip = (x2 & y2 & 1) ? drawnFlip(x2 >> 1, y2 >> 1) : FALSE;
 	return MAP_HEIGHT_SCALE * TerrainSubdivide::height(heights, x2, y2, flip != FALSE);
 }
@@ -1241,6 +1245,7 @@ Bool BaseHeightMapRenderObjClass::takeDrawnInputs(Int x0, Int y0, Int x1, Int y1
 			const size_t at = (size_t)y*width + x;
 			if (m_drawnHeights[at] != data[at]) {
 				m_drawnHeights[at] = data[at];
+				m_cliffWalls->heightMoved(x, y);
 				moved = TRUE;
 			}
 		}
@@ -1291,7 +1296,7 @@ void BaseHeightMapRenderObjClass::refreshDrawnHalf(Int x0, Int y0, Int x1, Int y
 		BaseHeightMapRenderObjClass *ground;
 		bool operator()(Int x, Int y) const { return ground->drawnFlip(x, y) != FALSE; }
 	} flip = { this };
-	const TerrainSubdivide::Heights heights = { m_map->getDataPtr(), m_map->getXExtent(), m_map->getYExtent() };
+	const TerrainSubdivide::Heights heights = { m_map->getDataPtr(), m_map->getXExtent(), m_map->getYExtent(), m_cliffWalls->isUp() != FALSE };
 	TerrainSubdivide::fill(heights, x0, y0, x1, y1, flip, MAP_HEIGHT_SCALE, &m_drawnHalf[0], width);
 	m_drawnHalfMap = m_map;
 	m_drawnRevision++;
@@ -1915,6 +1920,7 @@ Int BaseHeightMapRenderObjClass::initHeightData(Int x, Int y, WorldHeightMap *pM
 	m_staticDiffuseStale = true;
 	m_terrainContentVersion++;
 	m_drawnRevision++;	// another map, or the same one read again
+	m_cliffWalls->forget();
 	m_skirtStale = TRUE;
 	m_skirtSceneryStale = TRUE;
 
@@ -2931,6 +2937,7 @@ void BaseHeightMapRenderObjClass::staticLightingChanged( void )
 	m_curNumScorchVertices=0;
 	m_curNumScorchIndices=0;
 	m_roadBuffer->updateLighting();
+	m_cliffWalls->lightingChanged();
 
 	// the batched trees and the bibs bake the light into their vertices, and only refill on a change
 	if (m_treeBuffer)
@@ -3039,6 +3046,7 @@ void BaseHeightMapRenderObjClass::setCloudStrength( Real strength )
 
 void BaseHeightMapRenderObjClass::setTimeOfDay( TimeOfDay tod )
 {
+	m_cliffWalls->lightingChanged();
 	const Int retint = DayNight_groundRetint();
 	if ((retint == DAYNIGHT_GROUND_LIGHT_ONLY || retint == DAYNIGHT_GROUND_LIGHT_AND_TREES) && sunPerPixelBaked())
 	{

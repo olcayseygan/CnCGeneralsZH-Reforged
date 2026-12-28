@@ -195,6 +195,31 @@ TEST(the_table_the_ground_reads_is_height_point_for_point)
 	CHECK_EQ(filled, 11 * 9);
 }
 
+TEST(the_table_agrees_with_height_on_a_map_of_rock_walls)
+{
+	const int w = 37, hgt = 29;
+	std::vector<unsigned char> data = rollingMap(w, hgt, 5);
+	const Heights open = { &data[0], w, hgt, false }, walled = { &data[0], w, hgt, true };
+	const int stride = 2 * w - 1, rows = 2 * hgt - 1;
+	const CheckerFlip flip;
+	std::vector<float> table((size_t)stride * rows, -1.0f);
+	fill(walled, 0, 0, w, hgt, flip, 0.625f, &table[0], stride);
+	int moved = 0;
+	for (int y2 = 0; y2 < rows; ++y2)
+		for (int x2 = 0; x2 < stride; ++x2)
+		{
+			const bool cut = flip(x2 >> 1, y2 >> 1);
+			const float drawn = height(walled, x2, y2, cut);
+			CHECK_EQ(table[(size_t)y2 * stride + x2], 0.625f * drawn);
+			if (drawn != height(open, x2, y2, cut))
+			{
+				CHECK((x2 | y2) & 1);	// never a sample
+				++moved;
+			}
+		}
+	CHECK(moved >= rows / 2);	// the cliff band crosses every row
+}
+
 TEST(the_slope_at_a_sample_is_the_central_difference_the_light_used)
 {
 	const int w = 20, hgt = 20;

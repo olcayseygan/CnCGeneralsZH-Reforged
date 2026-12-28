@@ -56,6 +56,7 @@ class W3DGrassBuffer;
 class W3DBibBuffer;
 class W3DRoadBuffer;
 class W3DBridgeBuffer;
+class W3DCliffWallBuffer;
 class W3DWaypointBuffer;
 class W3DTerrainLogic;
 class W3DAssetManager;
@@ -265,6 +266,7 @@ public:
 	void invalidateSkirt(void) { m_skirtStale = TRUE; m_skirtSceneryStale = TRUE; }	///< built again at its next draw: the sea over it moved
 	void drawSkirtProps(RenderInfoClass &rinfo);	///< the skirt scenery's rocks and palms, beside the map's own props
 	W3DBridgeBuffer *getBridgeBuffer()	{return m_bridgeBuffer;}
+	W3DCliffWallBuffer *getCliffWalls()	{return m_cliffWalls;}
 	void setCloudStrength(Real strength);	///< the cloud shadow's darkness, 1 as baked (CloudMapTerrainTextureClass::setStrength)
 	void updateShorelineTiles(Int minX, Int minY, Int maxX, Int maxY, WorldHeightMap *pMap);	///<figure out which tiles on this map cross water plane
 	void updateShorelineTile(Int X, Int Y, Int Border, WorldHeightMap *pMap);	///<figure out which tiles on this map cross water plane
@@ -510,6 +512,7 @@ protected:
 	W3DRoadBuffer *m_roadBuffer; ///< Class for drawing roads.
 #endif
 	W3DBridgeBuffer *m_bridgeBuffer;
+	W3DCliffWallBuffer *m_cliffWalls;	///< rock walls along the steep steps, up only on a map that asks (HeightMapRenderObjClass::rockWallsWanted)
 	W3DShroud *m_shroud;	///< Class for drawing the shroud over terrain.
 	struct shoreLineTileInfo
 	{	Int m_xy;	//x,y position of tile

@@ -590,7 +590,9 @@ const unsigned NORMAL_MAPPED_LIGHTS = 4;
 // order.  The pixel comes back to the world through WorldFromClip as the headlights' does.  The
 // unread normal mapped fields carry the numbers (DX11BackendClass::Set_Terrain_Light):
 // NormalLightDirection[i] the ray of global light i and NormalLightDiffuse[i] its terrain diffuse,
-// NormalLightDirection[3].x one when the light fades under water, NormalLightDiffuse[3].rgb the day
+// NormalLightDirection[3].x one when the light fades under water and .y the byte steps a cell that
+// make a cut under a rock wall, nought on a map with none (a sample past a cut counts as the pixel's
+// own height, so the ground up to a wall's foot lights as flat), NormalLightDiffuse[3].rgb the day
 // and night cycle's ambient against the one the tiles baked (nought with the cycle's light not
 // kept, so the sum is exact and the picture the old one), NormalMapParameters the light
 // count, one over the cell size, the map's border in samples and the height of one byte step,
@@ -690,6 +692,12 @@ const unsigned NORMAL_MAPPED_LIGHTS = 4;
 	"    float slope_y = 0.0;\n" \
 	"    [unroll] for (int row = 0; row < 4; ++row) {\n" \
 	"        float4 heights = terrain_heights_row(corner + int2(0, row), last);\n" \
+	"        if (NormalLightDirection[3].y > 0.0) {\n" \
+	"            float level = world.z / NormalMapParameters.w;\n" \
+	"            float4 away = abs(float4(-1.0, 0.0, 1.0, 2.0) - t.x) + abs(float(row) - 1.0 - t.y);\n" \
+	"            float4 same = step(abs(heights - level), NormalLightDirection[3].y * max(away, 1.0));\n" \
+	"            heights = lerp(level.xxxx, heights, same);\n" \
+	"        }\n" \
 	"        slope_x += weight_y[row] * dot(slope_weight_x, heights);\n" \
 	"        slope_y += slope_weight_y[row] * dot(weight_x, heights);\n" \
 	"    }\n" \

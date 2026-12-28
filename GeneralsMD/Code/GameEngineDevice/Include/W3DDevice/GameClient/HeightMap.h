@@ -44,6 +44,7 @@
 #include "WorldHeightMap.h"
 #include "BaseHeightMap.h"
 #include "TerrainSnow.h"
+#include "W3DCliffWallBuffer.h"
 
 #define VERTEX_BUFFER_TILE_LENGTH	32		//tiles of side length 32 (grid of 33x33 vertices).
 
@@ -208,7 +209,8 @@ protected:
 	Int vertsPerCell(void) const { return m_subdivided ? 9 : 4; }
 	Int polysPerCell(void) const { return m_subdivided ? 8 : 2; }
 	void allocateTileBuffers(Int x, Int y);	///< the vertex buffer tiles, their backups and the index buffer, at m_subdivided
-	Bool setSubdivided(Bool on);	///< TRUE when it changed, and the buffers have to be built again
+	static W3DCliffWallBuffer::Rock rockWallsWanted(void);
+	Bool setSubdivided(Bool on);	///< TRUE when it or the rock walls changed, and the buffers have to be built again
 	/// A cell's four corners as updateVB built them (turned when flipped) into its nine subdivided vertices.
 	void writeSubdividedCell(VERTEX_FORMAT *dst, const VERTEX_FORMAT corners[4], Bool flip, Int cellX, Int cellY);
 

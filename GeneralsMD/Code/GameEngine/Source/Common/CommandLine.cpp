@@ -1064,6 +1064,18 @@ Int parseNoTerrainSubdivide(char *args[], int num)
 	}
 	return 1;
 }
+
+/* -rockWalls <1, 2 or 3>: sandstone, granite or limestone walls along every map's cliffs, as the world
+	 property rockWalls asks for on the maps made for them (HeightMapRenderObjClass::rockWallsWanted).
+	 Drawing only: logic's heights and cliffs never see them. */
+Int parseRockWalls(char *args[], int num)
+{
+	if (TheWritableGlobalData && num > 1)
+	{
+		TheWritableGlobalData->m_rockWalls = atoi(args[1]);
+	}
+	return 2;
+}
 Int parseShadowMapReport(char *args[], int num)
 {
 	if (TheWritableGlobalData)
@@ -3374,6 +3386,7 @@ static CommandLineParam params[] =
 	{ "-shadowmapreport", parseShadowMapReport },
 	{ "-vertexTerrainSun", parseVertexTerrainSun },
 	{ "-noTerrainSubdivide", parseNoTerrainSubdivide },
+	{ "-rockWalls", parseRockWalls },
 	{ "-shadowmapoldcasters", parseShadowMapOldCasters },
 	{ "-rtShadows", parseRtShadows },
 	{ "-shadowmapboth", parseShadowMapBoth },

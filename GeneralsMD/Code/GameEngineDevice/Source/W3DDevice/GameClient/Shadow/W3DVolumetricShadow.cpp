@@ -52,6 +52,7 @@
 #include "W3DDevice/GameClient/W3DGranny.h"
 #include "W3DDevice/GameClient/HeightMap.h"
 #include "W3DDevice/GameClient/W3DBridgeBuffer.h"
+#include "W3DDevice/GameClient/W3DCliffWallBuffer.h"
 #include "W3DDevice/GameClient/W3DWater.h"
 #include "GameLogic/PolygonTrigger.h"
 #include "d3dx9math.h"
@@ -5095,8 +5096,10 @@ void W3DVolumetricShadowManager::renderShadowMap( CameraClass &sceneCamera )
 		 wrapper's cached value, which an invalidate leaves as a sentinel. */
 	const float bridgeSlopeBias = SHADOW_MAP_BRIDGE_SLOPE_BIAS;
 	DX8Wrapper::Set_DX8_Render_State( D3DRS_SLOPESCALEDEPTHBIAS, *(const uint32 *)&bridgeSlopeBias );
-	if (geometryShadows)
+	if (geometryShadows) {
 		TheTerrainRenderObject->getBridgeBuffer()->drawBridgeShadowCasters();
+		TheTerrainRenderObject->getCliffWalls()->drawShadowCasters(casterCull);
+	}
 	DX8Wrapper::Set_DX8_Render_State( D3DRS_SLOPESCALEDEPTHBIAS, 0 );
 
 	DX8Wrapper::Set_DX8_Render_State( D3DRS_COLORWRITEENABLE,

@@ -667,10 +667,12 @@ void MissileAIUpdate::doAttackState(Bool turnOK)
 	}
 
 	// a missile that would not dive before its lock flies EA's flight, not the cruise curve; the lock
-	// distance is halved for a ground position, as below
+	// distance is halved for a ground position, as below. So does one that is no projectile, which the
+	// curve leaves out: ShockWave's hypersonic missile never dived and flew on over its mark.
 	Real effectiveLockDistance = m_isTrackingTarget ? d->m_lockDistance : d->m_lockDistance * 0.5f;
+	const Bool fliesEAsFlight = d->m_diveDistance < effectiveLockDistance || !getObject()->isKindOf(KINDOF_PROJECTILE);
 	if (curLoco)
-		curLoco->setDiveDistance(d->m_diveDistance < effectiveLockDistance ? d->m_diveDistance : 0.0f);
+		curLoco->setDiveDistance(fliesEAsFlight ? d->m_diveDistance : 0.0f);
 
 	// Out of fuel it only falls. The lock put it in the kill state, whose fuel check ended it in mid-air.
 	if (d->m_lockDistance > 0 && TheGameLogic->getFrame() < m_fuelExpirationDate)

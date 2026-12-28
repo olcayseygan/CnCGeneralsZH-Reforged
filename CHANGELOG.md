@@ -246,6 +246,14 @@ GLA's Light Feet takes 15% off vehicles and infantry on top of the faster legs. 
 
 ## Reported on Discord and GitHub
 
+Change your name on Home, open Skirmish, and the old name was back, there and on Missions. The name you typed now stays.
+
+ShockWave's hypersonic cruise missile flew over the spot you marked and came down well past it. It dives onto the mark again, and so does any other mod missile built the same way.
+
+A squad in a mod took your money and nobody came out of the barracks: the 400 dollar riflemen of World War II, and units of Contra built the same way. The men come out again.
+
+World War II's German airfield turned invisible when night fell. A mod's building that has no picture for the night now keeps the one it has by day.
+
 One Particle Cannon beam no longer destroys another superweapon. Since a Particle Cannon, a nuclear missile silo and a Scud Storm came down to 3,000 health, a single beam held on one was enough. They now take a quarter less from the beam and are left standing with under a tenth of their health. Everything else hurts them as before.
 
 Scrap makes a Quad Cannon stronger against ground targets, at every rank. The guns it picks up hit for less than the one it is built with, and could not fire any faster to make up for it, so a crate cost it a fifth of its damage. Now the first crate adds a fifth and the second takes it to two fifths. Its fire against aircraft is as it was.

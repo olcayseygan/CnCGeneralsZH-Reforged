@@ -1,7 +1,7 @@
 # A Toxin Tractor spraying a power plant, for the aim of every blob in its stream. A stream weapon is
 # drawn as one line through all its blobs in the air, so each blob has to fly to the same point: the
-# power plant's middle, EA's aim. Source 22838d05 gave every shot its own point on the body, and the
-# line zigzagged over the building.
+# one spot the truck picked on the power plant (Weapon::aimPointOnBody). Source 22838d05 gave every
+# shot its own point on the body, and the line zigzagged over the building.
 #
 #   generals.exe -headless -quickstart -noshellmap -observer -multiInstance -noFPSLimit
 #     -map "Maps\Twilight Flame\Twilight Flame.map" -autoskirmish 2 -takeover
@@ -9,8 +9,8 @@
 #     -scenario toxinstream -logPrefix toxinstream_
 #
 # Read the SCENARIO SHOT lines of ToxinTruckGun: the aim (x,y,z) must be one point on every line, since
-# the power plant does not move. Before the fix each line had its own. Any other weapon at an object
-# still spreads its shots over the body; this file logs only streams and aircraft.
+# the power plant does not move. Before the fix each line had its own. Only streams and aircraft
+# write these lines; steadyaim.txt has the other kinds of shooter.
 #
 # Power plant spot from blastcheck.txt, the truck from its Overlord block.
 

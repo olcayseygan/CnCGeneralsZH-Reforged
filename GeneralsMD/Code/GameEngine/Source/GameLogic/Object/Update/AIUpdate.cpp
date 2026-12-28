@@ -4759,7 +4759,7 @@ UpdateSleepTime AIUpdateInterface::doLocomotor( void )
 					fighting = TRUE;
 					if (!isCarriedGunOn(target))
 					{
-						faceTargetPos = *target->getPosition();
+						Weapon::aimPointOnBody(getObject(), target, faceTargetPos);
 						faceTarget = &faceTargetPos;
 					}
 				}
@@ -4773,7 +4773,9 @@ UpdateSleepTime AIUpdateInterface::doLocomotor( void )
 					if (turretTarget && !turretTarget->isEffectivelyDead())
 					{
 						fighting = TRUE;
-						Real shortfall = getTurretArcShortfall(tur, ThePartitionManager->getRelativeAngle2D(getObject(), turretTarget->getPosition()));
+						Coord3D aimPoint;
+						Weapon::aimPointOnBody(getObject(), turretTarget, aimPoint);
+						Real shortfall = getTurretArcShortfall(tur, ThePartitionManager->getRelativeAngle2D(getObject(), &aimPoint));
 						if (shortfall != 0.0f)
 						{
 							Real heading = getObject()->getOrientation() + shortfall;

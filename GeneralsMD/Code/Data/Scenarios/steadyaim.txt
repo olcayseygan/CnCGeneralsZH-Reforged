@@ -1,0 +1,72 @@
+# Every kind of shooter on one target that cannot shoot back, for the spot each of them aims at
+# (Weapon::aimPointOnBody). Each picks one spot on its target and keeps it: the barrel, or the whole
+# unit when it has no turret, points there, and every shell, bullet, rocket and beam goes there.
+# Before, each shot went to a new place on the target and the barrel stayed on its middle.
+#
+#   generals.exe -headless -quickstart -noshellmap -observer -multiInstance -noFPSLimit
+#     -map "Maps\Twilight Flame\Twilight Flame.map" -autoskirmish 2 -takeover
+#     -side 0 FactionAmerica -side 1 FactionChina -seed 7 -maxframes 700
+#     -scenario steadyaim -logPrefix steadyaim_
+#
+# West column: an Inferno Cannon on a power plant, a Gattling Tank on a Hacker, two Tank Hunters on
+# an Ambulance and a Laser Crusader on a dozer. East column: two Crusaders on a supply truck, a
+# Comanche on a Radar Van, a Paladin on a dozer that drives up and down in front of it, and four
+# Rangers on a Worker. The targets are mended every second so that they last. The SCENARIO SHOT
+# lines, one for each shot of the Comanche, must carry one aim point: the Radar Van stands still.
+
+30    spawn      0  ChinaVehicleInfernoCannon      1   1080 3640
+30    spawn      1  AmericaPowerPlant              1   1230 3640
+30    spawn      0  AmericaInfantryRanger          4   1420 4080  14
+30    spawn      1  GLAInfantryWorker              1   1515 4080
+30    spawn      0  ChinaTankGattling              1   1120 3830
+30    spawn      1  ChinaInfantryHacker            1   1230 3830
+30    spawn      0  ChinaInfantryTankHunter        2   1120 3900  20
+30    spawn      1  AmericaVehicleMedic            1   1250 3900
+# its laser needs power
+30    spawn      0  AmericaPowerPlant              1   start0:-60:-300
+30    spawn      0  Lazr_AmericaTankCrusader       1   1120 3970
+30    spawn      1  AmericaVehicleDozer            1   1260 3970
+30    spawn      0  AmericaTankCrusader            2   1420 3640  40
+30    spawn      1  ChinaVehicleSupplyTruck        1   1560 3640
+30    spawn      0  AmericaVehicleComanche         1   1420 3760
+30    spawn      1  GLAVehicleRadarVan             1   1560 3760
+30    spawn      0  AmericaTankPaladin             1   1420 3940
+30    spawn      1  ChinaVehicleDozer              1   1550 3900
+
+60    attack     0  ChinaVehicleInfernoCannon      1  AmericaPowerPlant
+60    attack     0  AmericaInfantryRanger          1  GLAInfantryWorker
+60    attack     0  ChinaTankGattling              1  ChinaInfantryHacker
+60    attack     0  ChinaInfantryTankHunter        1  AmericaVehicleMedic
+60    attack     0  Lazr_AmericaTankCrusader       1  AmericaVehicleDozer
+60    attack     0  AmericaTankCrusader            1  ChinaVehicleSupplyTruck
+60    attack     0  AmericaVehicleComanche         1  GLAVehicleRadarVan
+60    attack     0  AmericaTankPaladin             1  ChinaVehicleDozer
+
+90    move       1  ChinaVehicleDozer                 1550 4000
+240   move       1  ChinaVehicleDozer                 1550 3880
+390   move       1  ChinaVehicleDozer                 1550 4000
+540   move       1  ChinaVehicleDozer                 1550 3880
+
+75    health     1  *                              100
+90    health     1  *                              100
+120   health     1  *                              100
+150   health     1  *                              100
+180   health     1  *                              100
+210   health     1  *                              100
+240   health     1  *                              100
+270   health     1  *                              100
+300   health     1  *                              100
+330   health     1  *                              100
+360   health     1  *                              100
+390   health     1  *                              100
+420   health     1  *                              100
+450   health     1  *                              100
+480   health     1  *                              100
+510   health     1  *                              100
+540   health     1  *                              100
+570   health     1  *                              100
+600   health     1  *                              100
+630   health     1  *                              100
+660   health     1  *                              100
+
+690   tally      1  *

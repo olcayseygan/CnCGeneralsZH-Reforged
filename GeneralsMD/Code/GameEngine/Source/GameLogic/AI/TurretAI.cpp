@@ -1072,7 +1072,6 @@ StateReturnType TurretAIAimTurretState::update()
 	TurretTargetType targetType =  turret->friend_getTurretTarget(enemy, enemyPosition);
 	Object *enemyForDistanceCheckOnly = enemy;	// Note: Do not use this anywhere except for the range check.
 	Bool aimingAtGround = (targetType != TARGET_OBJECT);	// a position, or a building; decided before enemy is nulled
-	Real bodyMiddleHeight = 0.0f;	// a shot at an object lands somewhere on its body (Weapon::randomPointOnBody), on average its middle
 
 	Bool nothingInRange = false;
 	switch (targetType)
@@ -1130,9 +1129,7 @@ StateReturnType TurretAIAimTurretState::update()
 			}	
 			else
 			{
-				enemyPosition = *enemy->getPosition();
-				const GeometryInfo& geom = enemy->getGeometryInfo();
-				bodyMiddleHeight = (geom.getMaxHeightAbovePosition() - geom.getMaxHeightBelowPosition()) / 2;
+				Weapon::aimPointOnBody(obj, enemy, enemyPosition);	// where the shots go
 			}
 
 			enemyAI = enemy ? enemy->getAI() : NULL;
@@ -1236,9 +1233,7 @@ StateReturnType TurretAIAimTurretState::update()
 			Weapon::calcProjectileLaunchPosition( obj, turretWeapon->getWeaponSlot(), turretWeapon->getCurBarrel(), launchTransform, launchPos );
 			Vector3 barrel = launchTransform.Get_X_Vector();
 			Real barrelPitch = ATan2( barrel.Z, sqrtf( sqr( barrel.X ) + sqr( barrel.Y ) ) );
-			Coord3D landing = enemyPosition;
-			landing.z += bodyMiddleHeight;
-			desiredPitch = turret->getTurretPitch() + shot->getBallisticLaunchPitch( launchPos, landing, obj->getID() ) - barrelPitch;
+			desiredPitch = turret->getTurretPitch() + shot->getBallisticLaunchPitch( launchPos, enemyPosition, obj->getID() ) - barrelPitch;
 			if( desiredPitch < turret->getMinPitch() )
 			{
 				desiredPitch = turret->getMinPitch();
@@ -1256,7 +1251,7 @@ StateReturnType TurretAIAimTurretState::update()
 			Coord3D launchPos;
 			Weapon::calcProjectileLaunchPosition( obj, turretWeapon->getWeaponSlot(), turretWeapon->getCurBarrel(), launchTransform, launchPos );
 			Real run = sqrtf( sqr( enemyPosition.x - launchPos.x ) + sqr( enemyPosition.y - launchPos.y ) );
-			desiredPitch = ATan2( enemyPosition.z + bodyMiddleHeight - launchPos.z, run );
+			desiredPitch = ATan2( enemyPosition.z - launchPos.z, run );
 			if( desiredPitch < turret->getMinPitch() )
 			{
 				desiredPitch = turret->getMinPitch();

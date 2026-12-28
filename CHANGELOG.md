@@ -260,6 +260,8 @@ On Key Grid with a large or tall minimap, the four buttons over it (Options, bea
 
 Change your name on Home, open Skirmish, and the old name was back, there and on Missions. The name you typed now stays.
 
+A unit picks one spot on its target and keeps shooting at it. Every shot used to go to a new place while the turret stayed on the middle, and more than half of those aimed at a soldier went past him. Now the barrel points at the spot the shells, bullets, rockets and laser beams go to, or the whole unit turns to it when it has no turret, until it takes another target. Two tanks side by side still hit two different places.
+
 ShockWave's hypersonic cruise missile flew over the spot you marked and came down well past it. It dives onto the mark again, and so does any other mod missile built the same way.
 
 A squad in a mod took your money and nobody came out of the barracks: the 400 dollar riflemen of World War II, and units of Contra built the same way. The men come out again.

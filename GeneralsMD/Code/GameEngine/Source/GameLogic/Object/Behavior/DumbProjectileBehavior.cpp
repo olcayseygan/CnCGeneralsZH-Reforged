@@ -375,7 +375,7 @@ void DumbProjectileBehavior::projectileFireAtObjectOrPosition( const Object *vic
 	const DumbProjectileBehaviorModuleData* d = getDumbProjectileBehaviorModuleData();
 	Object* projectile = getObject();
 
-	// At an object, the weapon has picked the shot's point on its body (Weapon::randomPointOnBody) and
+	// At an object, the weapon has picked the shooter's point on its body (Weapon::aimPointOnBody) and
 	// the shell flies there. A bridge's attack point is not on it, so a shell at a bridge aims at its
 	// center, not the ground part.
 	Coord3D victimPosToUse = *victimPos;

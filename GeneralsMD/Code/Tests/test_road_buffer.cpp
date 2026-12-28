@@ -25,6 +25,7 @@
 #include "test_harness.h"
 
 #include "PreRTS.h"
+#include "Common/MapObject.h"
 #include "W3DDevice/GameClient/W3DRoadBuffer.h"
 
 #include <limits>
@@ -44,8 +45,12 @@ TEST(road_columns_are_one_a_cell_at_least_two_and_never_longer_than_the_map)
 	CHECK_EQ(W3DRoadBuffer::roadColumnCountFor(0.0f, x, y), 2);
 	CHECK_EQ(W3DRoadBuffer::roadColumnCountFor(5.0f, x, y), 2);
 	CHECK_EQ(W3DRoadBuffer::roadColumnCountFor(100.0f, x, y), 11);
-	CHECK_EQ(W3DRoadBuffer::roadColumnCountFor(896.0f, x, y), 90);	// Tournament Desert's longest, measured
-	CHECK_EQ(W3DRoadBuffer::roadColumnCountFor(1414.0f, x, y), 142);	// corner to corner: unchanged
+	CHECK_EQ(W3DRoadBuffer::roadColumnCountFor(896.0f, x, y), 91);	// Tournament Desert's longest, measured
+	CHECK_EQ(W3DRoadBuffer::roadColumnCountFor(1414.0f, x, y), 143);	// corner to corner
+	// never farther apart than a cell: with only its two ends, the 14 units between a generated town's curve
+	// and its tee had a cell of ground standing through them
+	for (Real length = 0.5f; length < 1414.0f; length += 0.5f)
+		CHECK(length/(W3DRoadBuffer::roadColumnCountFor(length, x, y) - 1) <= MAP_XY_FACTOR);
 
 	// past the map: capped at its extents, where the count was the length's
 	CHECK_EQ(W3DRoadBuffer::roadColumnCountFor(1.0e9f, x, y), x + y + 2);

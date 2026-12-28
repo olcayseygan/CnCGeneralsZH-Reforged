@@ -67,9 +67,6 @@ public:
 	Bool usesSystemMapDir(void);
 	void setUsesSystemMapDir(Bool val);
 
-	Bool allowsObservers(void);
-	void setAllowsObserver(Bool val);
-
 	Bool getDisallowAsianText( void );
 	void setDisallowAsianText(Bool val);
 

@@ -577,25 +577,6 @@ void CustomMatchPreferences::setUsesSystemMapDir(Bool val)
 	(*this)["UseSystemMapDir"] = s;
 }
 
-Bool CustomMatchPreferences::allowsObservers(void)
-{
-	CustomMatchPreferences::const_iterator it = find("AllowObservers");
-	if (it == end())
-		return TRUE;
-
-	if (strcasecmp(it->second.str(), "1") == 0) {
-		return TRUE;
-	}
-	return FALSE;
-}
-
-void CustomMatchPreferences::setAllowsObserver(Bool val)
-{
-	AsciiString s;
-	s.format("%d", val);
-	(*this)["AllowObservers"] = s;
-}
-
 Bool CustomMatchPreferences::getDisallowAsianText( void )
 {
 	CustomMatchPreferences::const_iterator it = find("DisallowAsianText");

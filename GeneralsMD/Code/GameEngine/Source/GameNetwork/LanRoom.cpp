@@ -209,13 +209,10 @@ void LanRoomTell( const UnicodeString &line )
 	TheLAN->OnChat( UnicodeString( u"SYSTEM" ), TheLAN->GetLocalIP(), line, LANAPIInterface::LANCHAT_SYSTEM );
 }
 
-/// the match counts down on every machine; nobody comes into it any more
-static void beginCountdown( LANGameInfo *game )
+/// the match counts down on every machine; nobody comes into it any more (LANAPI::handleRequestJoin)
+static void beginCountdown( void )
 {
 	enum { SECONDS_WITHOUT_A_SETTING = 5 };
-	for (Int seat = 0; seat < MAX_SLOTS; ++seat)
-		if (game->getSlot( seat )->isOpen())
-			game->getSlot( seat )->setState( SLOT_CLOSED );
 	LanRoomSend( FALSE );
 	const Int seconds = TheMultiplayerSettings->getStartCountdownTimerSeconds();
 	TheLAN->RequestGameStartTimer( seconds > 0 ? seconds : (Int)SECONDS_WITHOUT_A_SETTING );
@@ -262,7 +259,7 @@ void LanRoomStart( void )
 		LanRoomTell( line );
 	}
 	if (isReady)
-		beginCountdown( game );
+		beginCountdown();
 	else if (mapsHere)
 	{
 		LanRoomTell( TheGameText->fetch( "GUI:NotifiedStartIntent" ) );

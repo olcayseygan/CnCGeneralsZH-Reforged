@@ -43,6 +43,7 @@ static LobbyRoom listedRoom( Int id, const char *kind, Int seated, Int ping )
 	room.waiting = room.ours = TRUE;
 	room.locked = FALSE;
 	room.freeSeats = 2;
+	room.watchSeats = 0;
 	return room;
 }
 
@@ -82,6 +83,7 @@ TEST( play_on_a_kind_joins_the_fullest_room_it_can )
 	rooms.back().locked = TRUE;
 	rooms.push_back( listedRoom( 6, "koth", 5, 20 ) );
 	rooms.back().freeSeats = 0;
+	rooms.back().watchSeats = 26;		// Play is no way in to watch
 	rooms.push_back( listedRoom( 7, "koth", 5, 20 ) );
 	rooms.back().waiting = FALSE;
 	rooms.push_back( listedRoom( 8, "koth", 5, 20 ) );

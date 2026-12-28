@@ -65,6 +65,7 @@
 #include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/LANGameInfo.h"
 #include "GameNetwork/LanRoom.h"
+#include "GameNetwork/RoomPicks.h"
 #include "GameNetwork/GameSpy/LobbyUtils.h"
 #include "GameClient/SoloLan.h"
 #include "GameClient/SoloShell.h"
@@ -383,19 +384,10 @@ static Bool lanRow( LANGameInfo *game, LobbyGameRow &row )
 	row.name = game->getPlayerName( 0 );
 	row.mode = game->getCoopKind() > 0 ? HOST_MODE_COOP : LobbyMapMode( game->getMap() );
 	row.map = LobbyMapName( game->getMap() );
-	row.seated = 0;
-	row.seats = 0;
-	for (Int i = 0; i < MAX_SLOTS; ++i)
-	{
-		const GameSlot *slot = game->getConstSlot( i );
-		if (slot == NULL || slot->getState() == SLOT_CLOSED)
-			continue;
-		++row.seats;
-		if (slot->isOccupied())
-			++row.seated;
-	}
+	row.seated = game->getNumNonObserverPlayers();
+	row.seats = RoomSeatCount( game );
 	// a LAN announcement carries no build: the host refuses another build's join, and says so
-	row.state = LobbyGameStateOf( FALSE, game->isGameInProgress(), FALSE, row.seated >= row.seats );
+	row.state = LobbyGameStateOf( FALSE, game->isGameInProgress(), FALSE, RoomSeatForJoiner( game ) < 0 );
 	return TRUE;
 }
 

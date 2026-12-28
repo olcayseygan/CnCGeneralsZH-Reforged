@@ -84,7 +84,6 @@
 static NameKeyType parentPopupID = NAMEKEY_INVALID;
 static NameKeyType textEntryGameNameID = NAMEKEY_INVALID;
 static NameKeyType buttonCreateGameID = NAMEKEY_INVALID;
-static NameKeyType checkBoxAllowObserversID = NAMEKEY_INVALID;
 static NameKeyType textEntryGameDescriptionID = NAMEKEY_INVALID;
 static NameKeyType buttonCancelID = NAMEKEY_INVALID;
 static NameKeyType textEntryLadderPasswordID = NAMEKEY_INVALID;
@@ -96,7 +95,6 @@ static NameKeyType checkBoxUseStatsID = NAMEKEY_INVALID;
 static GameWindow *parentPopup = NULL;
 static GameWindow *textEntryGameName = NULL;
 static GameWindow *buttonCreateGame = NULL;
-static GameWindow *checkBoxAllowObservers = NULL;
 static GameWindow *textEntryGameDescription = NULL;
 static GameWindow *buttonCancel = NULL;
 static GameWindow *comboBoxLadderName = NULL;
@@ -370,11 +368,6 @@ void PopupHostGameInit( WindowLayout *layout, void *userData )
 	buttonCancelID = TheNameKeyGenerator->nameToKey(AsciiString("PopupHostGame.wnd:ButtonCancel"));
 	buttonCancel = TheWindowManager->winGetWindowFromId(parentPopup, buttonCancelID);
 
-	checkBoxAllowObserversID = TheNameKeyGenerator->nameToKey(AsciiString("PopupHostGame.wnd:CheckBoxAllowObservers"));
-	checkBoxAllowObservers = TheWindowManager->winGetWindowFromId(parentPopup, checkBoxAllowObserversID);
-	CustomMatchPreferences customPref;
-	GadgetCheckBoxSetChecked(checkBoxAllowObservers, customPref.allowsObservers());
-
 	comboBoxLadderNameID = TheNameKeyGenerator->nameToKey(AsciiString("PopupHostGame.wnd:ComboBoxLadderName"));
 	comboBoxLadderName = TheWindowManager->winGetWindowFromId(parentPopup, comboBoxLadderNameID);
 	if (comboBoxLadderName)
@@ -383,6 +376,7 @@ void PopupHostGameInit( WindowLayout *layout, void *userData )
 
   checkBoxUseStatsID = TheNameKeyGenerator->nameToKey(AsciiString("PopupHostGame.wnd:CheckBoxUseStats"));
   checkBoxUseStats = TheWindowManager->winGetWindowFromId(parentPopup, checkBoxUseStatsID);
+	CustomMatchPreferences customPref;
 	Bool usingStats = customPref.getUseStats();
 	/* -online: a custom game is never rated (only Quick Match is), so there is no stats game to ask for.
 		 EA's box defaults to ticked, and a stats room locks every option for its host and forces Pro Rules
@@ -641,17 +635,15 @@ void createGame( void )
 	req.password = passwd.str();
 	TheGameSpyGame->setHasPassword(passwd.isNotEmpty());
 	CustomMatchPreferences customPref;
-	Bool aO = GadgetCheckBoxIsChecked(checkBoxAllowObservers);
   Bool limitArmies = GadgetCheckBoxIsChecked( checkBoxLimitArmies );
   Bool useStats = !OnlineIsEnabled() && GadgetCheckBoxIsChecked( checkBoxUseStats );
-	customPref.setAllowsObserver(aO);
 	if (!checkBoxLimitArmies->winIsHidden())	// a Direct Strike room's leaves the Classic choice alone
   customPref.setFactionsLimited( limitArmies );
   customPref.setUseStats( useStats );
 	customPref.write();
-	req.stagingRoomCreation.allowObservers = aO;
+	req.stagingRoomCreation.allowObservers = TRUE;
   req.stagingRoomCreation.useStats = useStats;
-	TheGameSpyGame->setAllowObservers(aO);
+	TheGameSpyGame->setAllowObservers(TRUE);
   TheGameSpyGame->setOldFactionsOnly( limitArmies );
   TheGameSpyGame->setUseStats( useStats );
 	req.stagingRoomCreation.exeCRC = TheGlobalData->m_exeCRC;

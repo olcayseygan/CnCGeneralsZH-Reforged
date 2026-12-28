@@ -401,6 +401,15 @@ void LANAPI::OnGameStartTimer( Int seconds )
 	OnChat(UnicodeString(u"SYSTEM"), m_localIP, text, LANCHAT_SYSTEM);
 }
 
+/// what he played with goes into his next room; a full one seats him as an observer, and the next is not to
+static void keepPicks(LANPreferences &pref, const GameSlot *slot)
+{
+	if (slot->isWatching())
+		return;
+	pref["PlayerTemplate"] = PlayerTemplatePreference(slot->getPlayerTemplate());
+	pref.setInt("Color", slot->getColor());
+}
+
 void LANAPI::OnGameStart( void )
 {
 	LobbyStartModalHide();
@@ -410,10 +419,7 @@ void LANAPI::OnGameStart( void )
 	if (m_currentGame)
 	{
 		LANPreferences pref;
-		AsciiString option;
-		pref["PlayerTemplate"] = PlayerTemplatePreference(m_currentGame->getLANSlot( m_currentGame->getLocalSlotNum() )->getPlayerTemplate());
-		option.format("%d", m_currentGame->getLANSlot( m_currentGame->getLocalSlotNum() )->getColor());
-		pref["Color"] = option;
+		keepPicks(pref, m_currentGame->getConstSlot(m_currentGame->getLocalSlotNum()));
 		// a mission's, a Direct Strike or an Apocalypse room's map and its switched-off rules are not the host's next classic room
 		if (m_currentGame->amIHost() && m_currentGame->getCoopKind() == GameInfo::COOP_KIND_NONE && !IsDirectStrikeMap(m_currentGame->getMap()) && !IsApocalypseMap(m_currentGame->getMap()) && !IsAodMap(m_currentGame->getMap())
 			&& !IsKothMap(m_currentGame->getMap()))
@@ -627,32 +633,22 @@ void LANAPI::OnGameOptions( UnsignedInt playerIP, Int playerSlot, AsciiString op
 				else if (key == "PlayerTemplate")
 				{
 					val = PlayerTemplateFromSlotField(options.str()+1);
-					if (IsValidPlayerTemplatePick(val) && val != slot->getPlayerTemplate())
+					if (IsValidPlayerTemplatePick(val))
 					{
-						const Int seats = RoomSeatCount(m_currentGame);
-						slot->setPlayerTemplate(val);
-						// a pool that pushes the options string past the packet would empty it for everyone
-						if (GameInfoToAsciiString(m_currentGame).isEmpty())
-							slot->setPlayerTemplate(PLAYERTEMPLATE_RANDOM);
-						if (val == PLAYERTEMPLATE_OBSERVER)
-						{
-							slot->setColor(-1);
-							slot->setStartPos(-1);
-							slot->setTeamNumber(-1);
-						}
-						RoomKeepSeats(m_currentGame, seats);
+						// his own copy shows the pick already: one the room refuses goes back to him as his seat stands
 						change = true;
-						shouldUnaccept = true;
+						shouldUnaccept = RoomPickArmy(m_currentGame, playerSlot, val);
 					}
 					else
 					{
 						DEBUG_LOG(("Rejecting invalid PlayerTemplate %d\n", val));
 					}
 				}
-				else if (key == "StartPos" && slot->getPlayerTemplate() != PLAYERTEMPLATE_OBSERVER)
+				else if (key == "StartPos" && (slot->getPlayerTemplate() != PLAYERTEMPLATE_OBSERVER || IsDirectStrikeMap(m_currentGame->getMap())))
 				{
-						
-					// a Direct Strike seat is its start: a player moves to an open seat or swaps with a computer
+
+					// a Direct Strike seat is its start: a player moves to an open seat or swaps with a computer, and an
+					// observer plays from the open seat he takes
 					if (IsDirectStrikeMap(m_currentGame->getMap()))
 					{
 						if (DirectStrikeTakeSeat(m_currentGame, playerSlot, val))
@@ -692,7 +688,7 @@ void LANAPI::OnGameOptions( UnsignedInt playerIP, Int playerSlot, AsciiString op
 				{
 					if (val >= -1 && val < MAX_SLOTS/2 && val != slot->getTeamNumber() && slot->getPlayerTemplate() != PLAYERTEMPLATE_OBSERVER)
 					{
-						slot->setTeamNumber(val);
+						RoomSeatToTeam(m_currentGame, playerSlot, val);
 						change = true;
 						shouldUnaccept = true;
 					}
@@ -858,10 +854,7 @@ void LANAPI::OnPlayerLeave( UnicodeString player )
 		if (m_currentGame && m_currentGame->isInGame() && m_currentGame->getLocalSlotNum() >= 0)
 		{
 			LANPreferences pref;
-			AsciiString option;
-			pref["PlayerTemplate"] = PlayerTemplatePreference(m_currentGame->getLANSlot( m_currentGame->getLocalSlotNum() )->getPlayerTemplate());
-			option.format("%d", m_currentGame->getLANSlot( m_currentGame->getLocalSlotNum() )->getColor());
-			pref["Color"] = option;
+			keepPicks(pref, m_currentGame->getConstSlot(m_currentGame->getLocalSlotNum()));
 			if (m_currentGame->amIHost() && !IsDirectStrikeMap(m_currentGame->getMap()) && !IsApocalypseMap(m_currentGame->getMap()) && !IsAodMap(m_currentGame->getMap())
 				&& !IsKothMap(m_currentGame->getMap()))
 				pref["Map"] = AsciiStringToQuotedPrintable(m_currentGame->getMap());

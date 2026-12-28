@@ -64,6 +64,65 @@ Int RoomModeOf( const GameInfo *game )
 		: game->getCaptain() ? HOST_MODE_ONE_FLAG : game->getSmallMap() ? HOST_MODE_NOMAD : HOST_MODE_CLASSIC;
 }
 
+Bool RoomMayBeWatched( const GameInfo *game )
+{
+	return game->getAllowObservers() && game->getCoopKind() <= 0;
+}
+
+/// the first empty seat of the kind, -1 for none
+static Int emptySeat( const GameInfo *game, Bool isWatching )
+{
+	for (Int seat = 0; seat < MAX_SLOTS; ++seat)
+		if (game->getConstSlot( seat )->isOpen() && game->getConstSlot( seat )->isWatching() == isWatching)
+			return seat;
+	return -1;
+}
+
+Int RoomOpenSeat( const GameInfo *game )
+{
+	return emptySeat( game, FALSE );
+}
+
+Int RoomSeatForJoiner( const GameInfo *game )
+{
+	const Int seat = RoomOpenSeat( game );
+	return seat >= 0 ? seat : emptySeat( game, TRUE );
+}
+
+void RoomKeepForObserver( GameSlot *slot )
+{
+	slot->setState( SLOT_OPEN );
+	slot->setPlayerTemplate( PLAYERTEMPLATE_OBSERVER );
+}
+
+void RoomFreeSeat( GameSlot *slot )
+{
+	if (slot->isWatching())
+	{
+		RoomKeepForObserver( slot );
+		return;
+	}
+	const Int team = slot->getTeamNumber();
+	slot->setState( SLOT_OPEN );
+	slot->setTeamNumber( team );
+}
+
+/// a seat that would stand closed stands open for an observer
+static Bool openWatchSeats( GameInfo *game )
+{
+	if (!RoomMayBeWatched( game ))
+		return FALSE;
+	Bool isChanged = FALSE;
+	for (Int seat = 0; seat < MAX_SLOTS; ++seat)
+	{
+		if (game->getConstSlot( seat )->getState() != SLOT_CLOSED)
+			continue;
+		RoomKeepForObserver( game->getSlot( seat ) );
+		isChanged = TRUE;
+	}
+	return isChanged;
+}
+
 Bool RoomColorIsFree( const GameInfo *game, Int seat, Int color )
 {
 	for (Int other = 0; color >= 0 && other < MAX_SLOTS; ++other)
@@ -108,12 +167,10 @@ Bool RoomPickTeam( GameInfo *game, Int seat, Int team )
 
 void RoomKeepSeats( GameInfo *game, Int seats )
 {
-	if (RoomModeOf( game ) != HOST_MODE_CLASSIC)
+	const Int mode = RoomModeOf( game );
+	if (mode == HOST_MODE_DIRECT_STRIKE || ( mode != HOST_MODE_CLASSIC && !RoomMayBeWatched( game ) ))
 		return;
-	Bool isOneOpen = FALSE;
-	for (Int seat = 0; seat < MAX_SLOTS; ++seat)
-		isOneOpen = isOneOpen || game->getConstSlot( seat )->isOpen();
-	if (RoomSeatCount( game ) < seats || isOneOpen)		// no computer goes for it
+	if (RoomSeatCount( game ) < seats || RoomOpenSeat( game ) >= 0)		// no computer goes for it
 		RoomSetSeats( game, seats, SLOT_OPEN );
 }
 
@@ -122,6 +179,10 @@ Bool RoomPickArmy( GameInfo *game, Int seat, Int playerTemplate )
 	GameSlot *slot = game->getSlot( seat );
 	const Int before = slot->getPlayerTemplate(), seats = RoomSeatCount( game );
 	if (playerTemplate == before)
+		return FALSE;
+	const Bool takesSeat = before == PLAYERTEMPLATE_OBSERVER && RoomMayBeWatched( game );
+	const Int empty = RoomOpenSeat( game );
+	if (takesSeat && empty < 0)
 		return FALSE;
 	slot->setPlayerTemplate( playerTemplate );
 	// only a pool takes more room than a number
@@ -133,10 +194,18 @@ Bool RoomPickArmy( GameInfo *game, Int seat, Int playerTemplate )
 	if (before == PLAYERTEMPLATE_OBSERVER || playerTemplate == PLAYERTEMPLATE_OBSERVER)
 	{
 		RoomPickColor( game, seat, -1 );
-		RoomPickTeam( game, seat, -1 );
 		slot->setStartPos( -1 );
-		if (game->amIHost())
-			RoomKeepSeats( game, seats );
+		if (takesSeat)		// a guest sees what his host will do with the wish
+		{
+			slot->setTeamNumber( game->getConstSlot( empty )->getTeamNumber() );
+			RoomKeepForObserver( game->getSlot( empty ) );
+		}
+		else
+		{
+			RoomPickTeam( game, seat, -1 );
+			if (game->amIHost())
+				RoomKeepSeats( game, seats );
+		}
 	}
 	if (game->amIHost())
 		CaptainSyncTeam( game, seat );
@@ -195,6 +264,13 @@ Bool RoomPickOccupant( GameInfo *game, Int seat, Int pick )
 	GameSlot *slot = game->getSlot( seat );
 	if (!slot->isHuman() && SlotPickOf( slot ) == pick)
 		return FALSE;
+	if (pick == SLOT_OPEN)
+	{
+		RoomFreeSeat( slot );
+		return TRUE;
+	}
+	if (slot->isWatching() && pick != SLOT_CLOSED)
+		return FALSE;
 	const Int team = slot->getTeamNumber();
 	SlotApplyPick( slot, pick );
 	slot->setTeamNumber( team );
@@ -203,9 +279,9 @@ Bool RoomPickOccupant( GameInfo *game, Int seat, Int pick )
 
 Int RoomLaneOf( const GameInfo *game, Int seat )
 {
-	Int seatOf[ DSLOBBY_SEATS ], slotAt[ DSLOBBY_SEATS ];
+	Int seatOf[ MAX_SLOTS ], slotAt[ DSLOBBY_SEATS ];
 	DirectStrikeSeats( game, seatOf, slotAt );
-	return seat < DSLOBBY_SEATS ? seatOf[ seat ] : -1;
+	return seatOf[ seat ];
 }
 
 Bool RoomFitMode( GameInfo *game )
@@ -233,10 +309,12 @@ Bool RoomFitMode( GameInfo *game )
 			return FitAodRoom( game, seats ) || changed;
 		}
 		case HOST_MODE_KOTH:
-			changed = FitKothRoom( game );
+			changed = openWatchSeats( game );
+			changed = FitKothRoom( game ) || changed;
 			return FitRandomMapToRoom( game ) || changed;
 		default:
-			changed = FitSmallMapRoom( game );
+			changed = openWatchSeats( game );
+			changed = FitSmallMapRoom( game ) || changed;
 			changed = FitDeathmatchRoom( game ) || changed;
 			return FitRandomMapToRoom( game ) || changed;
 	}
@@ -302,6 +380,7 @@ void RoomSettle( GameInfo *game )
 		default:
 			break;
 	}
+	openWatchSeats( game );
 	FitDeathmatchRoom( game );
 }
 

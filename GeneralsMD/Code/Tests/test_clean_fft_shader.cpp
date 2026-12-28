@@ -35,6 +35,12 @@ TEST(clean_shader_stages_compile_with_one_shared_atlas_binding) {
             CHECK(pixel.find("float continuousHeight=baseLevel+wave.x;")!=std::string::npos);
             CHECK(pixel.find("float2 slope=baseSlope+wave.yz;")!=std::string::npos);
             CHECK(pixel.find("float3 wave=float3(input.Specular.z,fftParameterGradient(input.Specular.z,parameterDx,parameterDy))")!=std::string::npos);
+            // A slope the mesh carries is one value a triangle and lights it like a flat mirror (#1580).
+            CHECK(pixel.find("float fftWeight=FftParameters.x;")!=std::string::npos);
+            CHECK(pixel.find("cageAmount),fftMeshWeight);")!=std::string::npos);
+            CHECK(pixel.find("fftParameterGradient(freeDamping")==std::string::npos);
+            CHECK(pixel.find("fftParameterGradient(fftOffshore")==std::string::npos);
+            CHECK(pixel.find("fftParameterGradient(input.Diffuse.r")==std::string::npos);
             CHECK(pixel.find("fftSwellField")==std::string::npos);
             CHECK(pixel.find("#define WATER_CLEAN_MAIN 1")!=std::string::npos);
             CHECK(pixel.find("fftCleanWalk(carried,lit,at,depth,lod,tiles,true)")!=std::string::npos);

@@ -1258,6 +1258,8 @@ list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedTopBar\\.tga$")
 list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedPassSkins\\.dds$")
 # The Customize page's flames (Tools/engine_effect_art.py): the same.
 list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedEngineEffects\\.dds$")
+# Its buildings', power's and superweapon's (Tools/building_effect_art.py): the same.
+list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedBuildingEffects\\.dds$")
 # The ability skins' flames (Tools/sprite_flipbook.py): names of the fork's own, drawn only for a player who wears one.
 list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedAbility.*\\.dds$")
 # A profile's medals (Tools/medals.py): the same.

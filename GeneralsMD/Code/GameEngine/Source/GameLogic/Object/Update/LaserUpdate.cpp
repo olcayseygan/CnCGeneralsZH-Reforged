@@ -81,6 +81,7 @@ LaserUpdate::LaserUpdate( Thing *thing, const ModuleData* moduleData ) : ClientU
 	//Added By Sadullah Nader
 	//Initialization missing and needed
 	m_dirty = FALSE;
+	m_skin = 0;
 	m_endPos.zero();
 	m_startPos.zero();
 	//

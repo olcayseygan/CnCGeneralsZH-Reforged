@@ -116,7 +116,7 @@ public:
 
 protected:
 
-	void drawGlow( Real widthScale, Real sinceArrivalMs );
+	void drawGlow( Real widthScale, Real sinceArrivalMs, Int skin );
 	void drawFlow( Real widest, Real widthScale, const Vector3 &hue, Real light, Real sinceArrivalMs );
 
 	SegmentedLineClass **m_line3D;  ///< line 3D for effect

@@ -24,6 +24,11 @@ Looks:
                 side, one grey ball as large and as bright on its card as EXexplo03's, and
                 ReforgedAbilityStream.dds, 256 too, the jet a flame tank spits, which tiles along its
                 height. For the ability skins, whose Tint (SkinsReforged.ini) is the colour.
+    buildings   The greys the building, power and superweapon skins change EA's and the fork's coloured
+                cards for: ReforgedAbilityFire.dds, one wispy ball in EXFire01's place,
+                ReforgedAbilitySmoulder.dds, a ragged patch of fire in EXSmolderingFire's (alpha),
+                ReforgedAbilityFlare.dds, a lens flare in EXLnzFlar2's and 5's, and
+                ReforgedAbilityBlast.dds, ReforgedBlastV's frames in greys.
 
     python sprite_flipbook.py build [preview folder]   writes the atlases into Data/Art/Textures
     python sprite_flipbook.py selfcheck"""
@@ -147,7 +152,7 @@ def downsample(image, factor):
 	return image.reshape(h // factor, factor, w // factor, factor, *image.shape[2:]).mean(axis=(1, 3))
 
 
-def blast_frames(seed, cell=256, frames=16):
+def blast_frames(seed, cell=256, frames=16, stops=RAMP_BLAST):
 	"""One explosion: billows thrown out of a hot centre, swelling fast then slowly, cooling from
 	the outside in, and in the last third broken into lumps that burn down. Additive frames
 	(RGB on black) with alpha as the brightness, so the mips keep the colour."""
@@ -208,7 +213,7 @@ def blast_frames(seed, cell=256, frames=16):
 	edge = smoothstep(1.0, 0.86, np.sqrt(axis[None, :] ** 2 + axis[:, None] ** 2))	# nothing cut by the frame's rim
 	frames_out = []
 	for value, coverage in out:
-		rgb = ramp(value * gain, RAMP_BLAST) * coverage[..., None]
+		rgb = ramp(value * gain, stops) * coverage[..., None]
 		halo = np.stack([blur(rgb[..., c], size // 18) for c in range(3)], axis=-1)	# the glow round the edge
 		rgb = rgb + 0.8 * halo * (1.0 - coverage[..., None])
 		rgb *= edge[..., None]
@@ -350,6 +355,34 @@ def ball_frame(seed, cell=256):
 	return downsample(np.concatenate((rgb, alpha), axis=-1), SUPER)[None]
 
 
+def smoulder_frame(seed, cell=128):
+	"""A patch of fire seen flat: ragged at its edge with holes burnt through, hotter in veins.  Grey, straight
+	alpha, as EXSmolderingFire is an alpha card."""
+	rng = np.random.default_rng(seed)
+	size = cell * SUPER
+	torn, veins = periodic_noise(size, rng, 1.8, low=3), periodic_noise(size, rng, 1.4, low=5)
+	axis = (np.arange(size) + 0.5) / size * 2.0 - 1.0
+	far = np.sqrt(axis[None, :] ** 2 + axis[:, None] ** 2)
+	cover = smoothstep(-0.1, 0.35, 0.8 - far + 0.7 * torn) * smoothstep(0.98, 0.8, far)
+	value = np.clip(0.6 + 0.9 * veins - 0.35 * far, 0.15, 1.0)
+	return downsample(np.concatenate((np.repeat(value[..., None], 3, axis=-1), cover[..., None]), axis=-1), SUPER)[None]
+
+
+def flare_frame(cell=256):
+	"""A lens flare in greys: a hot point in a wide soft oval, a thin streak across and short rays."""
+	size = cell * SUPER
+	axis = (np.arange(size) + 0.5) / size * 2.0 - 1.0
+	x, y = np.meshgrid(axis, axis)
+	far = np.sqrt(x * x + y * y)
+	oval = 0.62 * np.exp(-((x / 0.46) ** 2 + (y / 0.34) ** 2))			# as bright all in all as EA's
+	point = np.exp(-(far / 0.12) ** 2)
+	streak = 0.55 * np.exp(-(y / 0.008) ** 2) * np.exp(-(x / 0.42) ** 2)
+	rays = 0.3 * np.cos(4.0 * np.arctan2(y, x) + 0.6) ** 40 * np.exp(-(far / 0.22) ** 2)
+	value = np.clip(oval + point + streak + rays, 0.0, 1.0) * smoothstep(0.98, 0.7, far)
+	alpha = np.clip(value * 2.5, 0.0, 1.0)
+	return downsample(np.concatenate((np.repeat(value[..., None], 3, axis=-1), alpha[..., None]), axis=-1), SUPER)[None]
+
+
 def straight(frames):
 	"""Premultiplied frames to straight colour, the cover's mean colour where there is none."""
 	alpha = frames[..., 3:]
@@ -488,6 +521,10 @@ LOOKS = (
 	("ReforgedAbilityFlame", lambda: fire_frames(5, stops=RAMP_GREY), True),
 	("ReforgedAbilityStream", lambda: stream_frames(9), True),
 	("ReforgedAbilityBall", lambda: ball_frame(10), True),
+	("ReforgedAbilityFire", lambda: fire_frames(21, cell=256, frames=1, stops=RAMP_GREY), True),
+	("ReforgedAbilitySmoulder", lambda: smoulder_frame(12), False),
+	("ReforgedAbilityFlare", flare_frame, True),
+	("ReforgedAbilityBlast", lambda: np.concatenate([blast_frames(seed, stops=RAMP_GREY) for seed in BLAST_SEEDS]), True),
 )
 
 

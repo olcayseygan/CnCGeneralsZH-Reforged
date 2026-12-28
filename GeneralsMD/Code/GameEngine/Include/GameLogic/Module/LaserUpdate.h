@@ -84,6 +84,10 @@ public:
 	const Coord3D* getStartPos() { return &m_startPos; }
 	const Coord3D* getEndPos() { return &m_endPos; }
 
+	/// the skin its light is drawn in (TankSkin.h), 0 for none.  Client only, not saved.
+	void wearSkin( Int skin ) { m_skin = skin; }
+	Int getSkin() const { return m_skin; }
+
 	void setDirty( Bool dirty ) { m_dirty = dirty; }
 	Bool isDirty() { return m_dirty; }
 
@@ -110,6 +114,7 @@ protected:
 	DrawableID m_parentID;
 	DrawableID m_targetID;
 	DrawableID m_firedAtID;	///< client only, not saved: the drawing reads it in the first passes of a beam
+	Int m_skin;
 
 	Bool m_dirty;
 	ParticleSystemID m_particleSystemID;

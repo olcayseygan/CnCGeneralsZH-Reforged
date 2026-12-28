@@ -41,6 +41,7 @@
 #include "GameClient/Drawable.h"
 #include "GameClient/GameClient.h"
 #include "GameClient/ParticleSys.h"
+#include "GameClient/TankSkin.h"
 #include "GameClient/RayEffect.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
@@ -408,6 +409,14 @@ static const Real BEAM_TEXTURE_ROW = 0.5f;
 static Bool holdsOneTextureRow( const W3DLaserDrawModuleData *data )
 {
 	return data->m_tile && data->m_tilingScalar <= 0.0f && !data->m_textureName.isEmpty();
+}
+
+// a colour as the skin the cannon's owner wears has it (TankSkin.h), itself without one
+static Vector3 worn( Int skin, const Vector3 &color )
+{
+	const RGBColor own = { color.X, color.Y, color.Z };
+	const RGBColor tinted = TankSkin_tinted( skin, own );
+	return Vector3( tinted.red, tinted.green, tinted.blue );
 }
 
 // EA's colour for beam layer i of numBeams, inner to outer
@@ -919,6 +928,8 @@ void W3DLaserDraw::doDrawModule(const Matrix3D* transformMtx)
 
 				m_line3D[ index ]->Set_Width( width );
 				m_line3D[ index ]->Set_Points( 2, &laserPoints[0] );
+				// the lines were built before anybody said whose skin this beam burns in
+				m_line3D[ index ]->Set_Color( worn( update->getSkin(), beamLayerColor( data, i ) ) );
 			}
 
 			if( m_glow3D )
@@ -981,13 +992,13 @@ void W3DLaserDraw::doDrawModule(const Matrix3D* transformMtx)
 	{
 		m_shockwaveSent = TRUE;
 		const ParticleSystemTemplate *ring = TheParticleSystemManager->findTemplate( ORBITAL_SHOCKWAVE );
-		ParticleSystem *system = ring ? TheParticleSystemManager->createParticleSystem( ring ) : NULL;
+		ParticleSystem *system = ring ? TheParticleSystemManager->createWornParticleSystem( ring, update->getSkin() ) : NULL;
 		if( system )
 			system->setPosition( update->getEndPos() );
 	}
 
 	if( m_glow3D )
-		drawGlow( update->getWidthScale(), sinceArrivalMs );
+		drawGlow( update->getWidthScale(), sinceArrivalMs, update->getSkin() );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1008,7 +1019,7 @@ void W3DLaserDraw::smoothMotionApply( Real alpha )
 	* which sit at the beam's ends and are re-placed every draw because their size flickers. The
 	* impact flares are the head while sinceArrivalMs is negative, and swell as it lands. */
 //-------------------------------------------------------------------------------------------------
-void W3DLaserDraw::drawGlow( Real widthScale, Real sinceArrivalMs )
+void W3DLaserDraw::drawGlow( Real widthScale, Real sinceArrivalMs, Int skin )
 {
 	const W3DLaserDrawModuleData *data = getW3DLaserDrawModuleData();
 	const Real brightness = MIN( glowStrength(), 1.0f );
@@ -1037,7 +1048,7 @@ void W3DLaserDraw::drawGlow( Real widthScale, Real sinceArrivalMs )
 	}
 
 	const UnsignedInt seed = (UnsignedInt)getDrawable()->getID() * 8;
-	const Vector3 hue = glowHue( data->m_innerColor, data->m_outerColor );
+	const Vector3 hue = worn( skin, glowHue( data->m_innerColor, data->m_outerColor ) );
 	const Vector3 white( 1.0f, 1.0f, 1.0f );
 	const Real light = brightness * fade;
 	m_light = light;
@@ -1058,7 +1069,7 @@ void W3DLaserDraw::drawGlow( Real widthScale, Real sinceArrivalMs )
 			m_glow3D[ segment * GLOW_LAYERS + g ]->Set_Color( colors[ g ] );
 		// EA's layers come up and go down with the rest
 		for( Int i = 0; i < (Int)data->m_numBeams; i++ )
-			m_line3D[ segment * data->m_numBeams + i ]->Set_Color( beamLayerColor( data, i ) * fade );
+			m_line3D[ segment * data->m_numBeams + i ]->Set_Color( worn( skin, beamLayerColor( data, i ) ) * fade );
 	}
 
 	// a beam LaserUpdate has not placed yet has both ends at the origin: no flares in the map's corner

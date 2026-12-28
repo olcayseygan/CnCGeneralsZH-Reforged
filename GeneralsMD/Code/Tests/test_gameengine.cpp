@@ -35069,6 +35069,59 @@ TEST(the_verdict_stands_whole_before_the_end_screens_opening_leaves)
 	CHECK_NEAR( ScoreScreenVerdict_at( 60.0f ).shown, 0.0f, 0.0001f );
 }
 
+/* The buildings' two, a power's and a superweapon's, ids 45 to 48: steam on the reactor's models only, fire on
+	 every building, the Fuel Air Bomb and the Particle Cannon by their weapons. */
+TEST(building_skins_colour_their_own_buildings_and_the_power_skins_their_weapons)
+{
+	CHECK( bootOnce() );
+	TankSkin_clearTable();
+	CHECK( loadIni( ZH_CODE_DIR "/Data/INI/SkinsReforged.ini" ) );
+	const Int STEAM = 45, FIRE = 46, BOMB = 47, CANNON = 48;
+
+	const SkinLoadout steam = TankSkin_alone( STEAM ), fire = TankSkin_alone( FIRE );
+	CHECK_EQ( TankSkin_forBuilding( steam, "SteamVent", "NBPwrPlant" ), STEAM );
+	CHECK_EQ( TankSkin_forBuilding( steam, "steamlarge", "nbpwrpti_dns" ), STEAM );
+	CHECK_EQ( TankSkin_forBuilding( steam, "SteamVent", "NBNuclearSilo" ), 0 );
+	CHECK_EQ( TankSkin_forBuilding( steam, "SteamVent" ), 0 );		// a fire or a smoke no model is drawn with
+	CHECK_EQ( TankSkin_forBuilding( steam, "SmolderingFire", "NBPwrPlant" ), 0 );
+	CHECK_EQ( TankSkin_forBuilding( fire, "SmolderingFire" ), FIRE );
+	CHECK_EQ( TankSkin_forBuilding( fire, "FireFactionLarge", "ABBtCmdHQ_D" ), FIRE );
+	CHECK_EQ( TankSkin_forBuilding( fire, "SteamVent", "NBPwrPlant" ), 0 );
+	CHECK_EQ( TankSkin_forParticles( fire, "SmolderingFire" ), 0 );		// no ability's
+	CHECK_STR( TankSkin_replacementSheet( FIRE, "EXFire01.tga" ), "ReforgedAbilityFire.tga" );
+
+	for( const char *button : { "Command_DaisyCutter", "Command_DaisyCutterFromShortcut", "AirF_Command_DaisyCutter", "AirF_Command_DaisyCutterFromShortcut" } )
+		CHECK_EQ( TankSkin_forButton( TankSkin_alone( BOMB ), button ), BOMB );
+	CHECK_STR( TankSkin_abilityButton( BOMB ).str(), "Command_DaisyCutter" );
+	for( const char *weapon : { "DaisyCutterBomb", "DaisyCutterGas", "MOAB", "MOABDetonationWeapon",
+			"DaisyCutterBombTalent", "DaisyCutterGasTalent", "MOABTalent", "MOABDetonationWeaponTalent" } )
+		CHECK_EQ( TankSkin_forWeapon( TankSkin_alone( BOMB ), weapon ), BOMB );
+	for( const char *button : { "Command_FireParticleUplinkCannon", "Command_FireParticleUplinkCannonFromShortcut",
+			"SupW_Command_FireParticleUplinkCannon", "SupW_Command_FireParticleUplinkCannonFromShortcut" } )
+		CHECK_EQ( TankSkin_forButton( TankSkin_alone( CANNON ), button ), CANNON );
+	CHECK_STR( TankSkin_abilityButton( CANNON ).str(), "Command_FireParticleUplinkCannon" );
+	for( const char *weapon : { "ParticleUplinkCannon_OrbitalLaser", "SupW_ParticleUplinkCannon_OrbitalLaser" } )
+		CHECK_EQ( TankSkin_forWeapon( TankSkin_alone( CANNON ), weapon ), CANNON );
+	CHECK_EQ( TankSkin_forWeapon( TankSkin_alone( CANNON ), "DaisyCutterBomb" ), 0 );
+
+	static const struct { Int id; const char *unit; TankSkinSlot slot; TankSkinRarity rarity; } entries[] =
+	{
+		{ 45, "Reactor", TANK_SKIN_STEAM, TANK_SKIN_COMMON }, { 46, "Buildings", TANK_SKIN_FIRE, TANK_SKIN_MYTHICAL },
+		{ 47, "FuelAirBomb", TANK_SKIN_ABILITY, TANK_SKIN_LEGENDARY }, { 48, "ParticleCannon", TANK_SKIN_ABILITY, TANK_SKIN_IMMORTAL },
+	};
+	for( const auto &entry : entries )
+	{
+		std::vector<Int> ids;
+		TankSkin_ofUnit( entry.unit, entry.slot, ids );
+		CHECK( ids == std::vector<Int>( 1, entry.id ) );
+		CHECK_EQ( (Int)TankSkin_slot( entry.id ), (Int)entry.slot );
+		CHECK_EQ( (Int)TankSkin_rarity( entry.id ), (Int)entry.rarity );
+		CHECK_STR( TankSkin_earnedBy( entry.id ).str(), "SKIN:EarnedDrop" );
+	}
+
+	TankSkin_clearTable();
+}
+
 /* The crate a match drops: each shake lights the next grade, the rarest bursts last, the card faces the player once it
 	 has landed, and the sounds come in their order. */
 TEST(a_dropped_crate_climbs_to_its_skins_grade_and_leaves_its_card_facing_the_player)

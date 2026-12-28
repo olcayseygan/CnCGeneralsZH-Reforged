@@ -125,7 +125,8 @@ private:
 EMPTY_DTOR(FXNugget)
 
 //-------------------------------------------------------------------------------------------------
-/// While one lives, what the FX lists play burns in that ability skin (TankSkin.h), 0 for none.  A list a tick puts off until after itself does not carry it.
+/// While one lives, what the FX lists play on its thread burns in that ability skin (TankSkin.h), 0 for none.  A list a tick puts off
+/// until after itself takes the skin along.
 class FXSkinScope
 {
 public:
@@ -137,7 +138,7 @@ public:
 	static Int worn( void ) { return s_worn; }
 
 private:
-	static Int s_worn;
+	static thread_local Int s_worn;
 	const Int m_before;
 };
 

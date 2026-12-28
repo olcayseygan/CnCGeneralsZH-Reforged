@@ -70,8 +70,9 @@ static AsciiString baseUnit( const AsciiString &unit )
 	return unit;
 }
 
-void OnlineUnitsOfArmy( const PlayerTemplate *army, std::vector<AsciiString> &units )
+void OnlineUnitsOfArmy( const PlayerTemplate *army, std::vector<AsciiString> &units, Bool isBuildings )
 {
+	const GUICommandType wanted = isBuildings ? GUI_COMMAND_DOZER_CONSTRUCT : GUI_COMMAND_UNIT_BUILD;
 	units.clear();
 	std::vector<const ThingTemplate *> makers;		// what trains or builds, each once, in the order it is reached
 	makers.push_back( TheThingFactory->findTemplate( army->getStartingBuilding(), FALSE ) );
@@ -90,13 +91,13 @@ void OnlineUnitsOfArmy( const PlayerTemplate *army, std::vector<AsciiString> &un
 			if( std::find( makers.begin(), makers.end(), made ) == makers.end() )
 				makers.push_back( made );
 			const AsciiString unit = baseUnit( made->getName() );
-			if( button->getCommandType() == GUI_COMMAND_UNIT_BUILD && std::find( units.begin(), units.end(), unit ) == units.end() )
+			if( button->getCommandType() == wanted && std::find( units.begin(), units.end(), unit ) == units.end() )
 				units.push_back( unit );
 		}
 	}
 }
 
-void OnlineUnitsOfEveryArmy( std::vector<AsciiString> &units )
+void OnlineUnitsOfEveryArmy( std::vector<AsciiString> &units, Bool isBuildings )
 {
 	units.clear();
 	for( Int i = 0; i < ThePlayerTemplateStore->getPlayerTemplateCount(); ++i )
@@ -105,7 +106,7 @@ void OnlineUnitsOfEveryArmy( std::vector<AsciiString> &units )
 		if( !army->isPlayableSide() )
 			continue;
 		std::vector<AsciiString> trained;
-		OnlineUnitsOfArmy( army, trained );
+		OnlineUnitsOfArmy( army, trained, isBuildings );
 		for( size_t each = 0; each < trained.size(); ++each )
 			if( std::find( units.begin(), units.end(), trained[ each ] ) == units.end() )
 				units.push_back( trained[ each ] );

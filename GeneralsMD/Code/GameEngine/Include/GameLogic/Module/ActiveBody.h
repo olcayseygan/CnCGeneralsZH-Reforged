@@ -76,6 +76,7 @@ public:
 	// virtual destructor prototype provided by memory pool declaration
 
 	virtual void onDelete( void );
+	virtual void onCapture( Player *oldOwner, Player *newOwner );	///< its fires burn in the new owner's skin
 
 	virtual void attemptDamage( DamageInfo *damageInfo );		///< try to damage this object
 	virtual Real estimateDamage( DamageInfoInput& damageInfo ) const;

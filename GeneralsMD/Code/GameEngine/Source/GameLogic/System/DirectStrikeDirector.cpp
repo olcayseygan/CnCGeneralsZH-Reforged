@@ -2481,21 +2481,27 @@ static const Real LANE_ARTILLERY_GAIN = 1.5f;					///< a shot has to take this m
 static Bool laneArtilleryAim( const Player *player, Object *obj, Object *victim, Bool *leftReach )
 {
 	*leftReach = FALSE;
+	AIUpdateInterface *ai = obj->getAI();
+	// a unit still turning or driving into range has no current victim yet, only its order's
+	const Bool ordered = ai->getCurrentStateID() == AI_ATTACK_OBJECT;
+	if( victim == NULL && ordered )
+		victim = ai->getGoalObject();
 	const Weapon *gun = obj->getCurrentWeapon();
 	if( gun == NULL || obj->isKindOf( KINDOF_AIRCRAFT ) || gun->getTemplate()->getMinimumAttackRange() <= 0.0f
 			|| gun->getAttackRange( obj ) < LANE_ARTILLERY_REACH || ( victim != NULL && victim->isKindOf( KINDOF_STRUCTURE ) ) )
 		return FALSE;
+	if( ordered && victim != NULL && !gun->isWithinAttackRange( obj, victim ) )
+	{
+		*leftReach = TRUE;
+		return FALSE;
+	}
 	Weapon::StatusPeek peek;	// asking must not move a weapon's fire cycle (Weapon::getStatus)
 	const WeaponStatus status = gun->getStatus();
 	if( victim != NULL && status != RELOADING_CLIP && status != BETWEEN_FIRING_SHOTS )
 		return FALSE;
 	Object *best = AIAbility_blastTarget( player, obj, gun, victim, LANE_ARTILLERY_GAIN );
-	AIUpdateInterface *ai = obj->getAI();
 	if( best == NULL || best == victim )
-	{
-		*leftReach = victim != NULL && ai->getCurrentStateID() == AI_ATTACK_OBJECT && !gun->isWithinAttackRange( obj, victim );
 		return FALSE;
-	}
 	DEBUG_LOG(( "DIRECTSTRIKE ABILITY USE: frame %u player %d '%s' %d artillery aim '%s' %d, was '%s'\n", TheGameLogic->getFrame(),
 							(Int)player->getPlayerIndex(), obj->getTemplate()->getName().str(), (Int)obj->getID(), best->getTemplate()->getName().str(),
 							(Int)best->getID(), victim != NULL ? victim->getTemplate()->getName().str() : "none" ));

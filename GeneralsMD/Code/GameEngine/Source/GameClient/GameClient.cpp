@@ -87,6 +87,7 @@
 #include "GameClient/MetaEvent.h"
 #include "GameClient/ModeAnnouncer.h"
 #include "GameClient/Mouse.h"
+#include "GameClient/OpeningDoors.h"
 #include "GameClient/ObserverCamera.h"
 #include "GameClient/ParticleSys.h"
 #include "GameClient/PhotoMode.h"
@@ -968,7 +969,9 @@ void GameClient::update( void )
 		playSizzle = TRUE;
 	}
 
-	//Initial Game Codition.  We must show the movie first and then we can display the shell	
+	OpeningDoors_update();
+
+	//Initial Game Codition.  We must show the movie first and then we can display the shell
 	if(TheGlobalData->m_afterIntro && !TheDisplay->isMoviePlaying())
 	{
 		if( playSizzle && TheGlobalData->m_playSizzle )

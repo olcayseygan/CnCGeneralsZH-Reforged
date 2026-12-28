@@ -56,6 +56,7 @@
 #include "GameClient/GameText.h"
 #include "GameClient/HeaderTemplate.h"
 #include "GameClient/MapUtil.h"
+#include "GameClient/OpeningDoors.h"
 #include "GameClient/Shell.h"
 #include "GameClient/ShellHooks.h"
 #include "GameClient/SkirmishRoom.h"
@@ -286,7 +287,8 @@ void MainMenuOpened( WindowLayout *layout, GameWindow *parent )
 
 	if(FirstTimeRunningTheGame)
 	{
-		TheTransitionHandler->reverse("FadeWholeScreen");
+		if(!OpeningDoors_areUp())
+			TheTransitionHandler->reverse("FadeWholeScreen");
 		FirstTimeRunningTheGame = FALSE;
 	}
 

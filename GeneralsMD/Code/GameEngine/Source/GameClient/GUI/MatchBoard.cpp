@@ -262,8 +262,9 @@ void MatchBoard::drawSparks( Real x, Real y, Real since, Int count, Real reach )
 static void lightAlong( const BoardPaint &paint, const char *name, Real u, Real wide, Real share )
 {
 	const Color color = mixed( BLACK, BLADE, min( share, 1.0f ) );
-	if (share > 0.0f)
-		paint.shape( imageOf( name ), BoardShape_card( u - wide / 2, paint.screen().top, wide, paint.screen().height(), color, color ),
+	const Image *light = imageOf( name );
+	if (light && share > 0.0f)
+		paint.shape( light, BoardShape_card( u - wide / 2, paint.screen().top, wide, paint.screen().height(), color, color ),
 			Display::DRAW_IMAGE_ADDITIVE );
 }
 

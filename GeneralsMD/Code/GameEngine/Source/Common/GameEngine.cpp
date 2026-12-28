@@ -78,6 +78,7 @@
 #include "Common/NameKeyGenerator.h"
 #include "Common/ModuleFactory.h"
 #include "Common/Debug.h"
+#include "Common/StartupProgress.h"
 #include "Common/StackDump.h"		// the recent throws' stacks, when an exception ends the game
 #include "Common/GameState.h"
 #include "Common/GameStateMap.h"
@@ -129,6 +130,7 @@
 #include "GameClient/Keyboard.h"
 #include "GameClient/Shell.h"
 #include "GameClient/GameText.h"
+#include "GameClient/OpeningDoors.h"
 #include "GameClient/ParticleSys.h"
 #include "GameClient/Water.h"
 #include "GameClient/TerrainRoads.h"
@@ -235,6 +237,20 @@ static void startupHeapCheck( const char *when, const AsciiString &name )
 }
 
 //-------------------------------------------------------------------------------------------------
+/** One more step of the load is behind us.  Windows lays a "not responding" copy over a window that is
+	* pressed after five seconds without asking for its messages, and over the opening's table with it,
+	* so the game asks here and leaves every message where it is. */
+//-------------------------------------------------------------------------------------------------
+static void noteStartupStep( void )
+{
+	++StartupProgress::steps;
+#if defined(_WIN32)
+	MSG waiting;
+	PeekMessage( &waiting, NULL, 0, 0, PM_NOREMOVE | PM_QS_INPUT );
+#endif
+}
+
+//-------------------------------------------------------------------------------------------------
 template<class SUBSYSTEM>
 void initSubsystem(SUBSYSTEM*& sysref, AsciiString name, SUBSYSTEM* sys, Xfer *pXfer,  const char* path1 = NULL,
 									 const char* path2 = NULL, const char* dirpath = NULL)
@@ -243,6 +259,7 @@ void initSubsystem(SUBSYSTEM*& sysref, AsciiString name, SUBSYSTEM* sys, Xfer *p
 	sysref = sys;
 	TheSubsystemList->initSubsystem(sys, path1, path2, dirpath, pXfer, name);
 	startupHeapCheck( "after", name );
+	noteStartupStep();
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1240,6 +1257,14 @@ void GameEngine_startNetGame( void )
 	startAutoNetGame();
 }
 
+/// "IntroMovies = yes" in Options.ini: EA's logo and the reel after it, as the game opened in 2003
+static Bool wantsIntroMovies( void )
+{
+	OptionPreferences saved;
+	const OptionPreferences::const_iterator wanted = saved.find( "IntroMovies" );
+	return wanted != saved.end() && wanted->second.compareNoCase( "yes" ) == 0;
+}
+
 /** -----------------------------------------------------------------------------------------------
  * Initialize the game engine by initializing the GameLogic and GameClient.
  */
@@ -1955,12 +1980,13 @@ void GameEngine::init( int argc, char *argv[] )
 		RELEASE_CRASH(("Uncaught Exception during initialization."));
 	}
 
-	// Options > Skip Intro: -nologo's path, straight to the main menu with no EA logo and no sizzle.
-	if(TheGlobalData->m_skipIntro && TheGlobalData->m_playIntro)
+	// the main menu opens from under the table; Options > Skip Intro leaves out the doors, and EA's films with them
+	const Bool skipsMovies = TheGlobalData->m_playIntro && ( TheGlobalData->m_skipIntro || !wantsIntroMovies() );
+	const Bool opensOnMenu = skipsMovies && !TheGlobalData->m_headless && TheGlobalData->m_initialFile.isEmpty();
+	if (skipsMovies)
 	{
 		TheWritableGlobalData->m_playIntro = FALSE;
 		TheWritableGlobalData->m_playSizzle = FALSE;
-		DEBUG_LOG(("GameEngine::init - Skip Intro: no EA logo, no sizzle\n"));
 	}
 
 	if(!TheGlobalData->m_playIntro)
@@ -1974,6 +2000,11 @@ void GameEngine::init( int argc, char *argv[] )
 	HideControlBar();
 
 	startupHeapCheck( "after", AsciiString( "resetAll" ) );
+	if (opensOnMenu)
+		OpeningDoors_begin( TheGlobalData->m_skipIntro );
+	else
+		StartupProgress::stage = StartupProgress::UNWANTED;
+
 #if defined(_WIN32)
 	if ( !s_startupHeapBroken )
 		DEBUG_LOG(( "HEAPCHECK: the process heap was whole at all %d checks of startup\n", s_startupHeapChecks ));

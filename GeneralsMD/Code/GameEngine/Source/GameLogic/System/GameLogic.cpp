@@ -86,6 +86,7 @@
 #include "GameClient/MatchOpening.h"
 #include "GameClient/MessageBox.h"
 #include "GameClient/Mouse.h"
+#include "GameClient/OpeningDoors.h"
 #include "GameClient/ParticleSys.h"
 #include "GameClient/TerrainVisual.h"
 #include "GameClient/View.h"
@@ -1564,6 +1565,8 @@ void GameLogic::refuseCorruptMap( void )
 	if( TheRecorder->getMode() == RECORDERMODETYPE_RECORD )
 		TheRecorder->stopRecording();
 
+	if( isInShellGame() )
+		TheWritableGlobalData->m_shellMapOn = FALSE;	// showShell waits for this map before it pushes the main menu
 	clearGameData( FALSE );
 	TheShell->showShell( TRUE );
 
@@ -3116,8 +3119,9 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 		matchBoard = m_loadScreen->shutMatchBoard();
 
 	// if we're in a load game, don't fade yet; a seat coming back keeps the board up and fades nothing.
-	// Headless draws nothing, so the fade would only be thirty 33 ms sleeps.
-	if( !matchBoard && loadingSaveGame == FALSE && !( TheNetwork && TheNetwork->isRejoining() ) && !TheGlobalData->m_headless )
+	// Headless draws nothing, so the fade would only be thirty 33 ms sleeps, and the doors the game opens on
+	// already hide the menu's map: the fade would black them out too.
+	if( !matchBoard && loadingSaveGame == FALSE && !( TheNetwork && TheNetwork->isRejoining() ) && !TheGlobalData->m_headless && !OpeningDoors_areUp() )
 	{
 		TheTransitionHandler->setGroup("FadeWholeScreen");
 		while(!TheTransitionHandler->isFinished())

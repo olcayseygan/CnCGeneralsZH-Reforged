@@ -2123,6 +2123,7 @@ target_link_libraries(gameenginedevice PUBLIC gameengine ww3d2 milesaudio binkvi
 
 # ---- generals.exe ---------------------------------------------------------
 add_executable(generals WIN32 ${CMAKE_CURRENT_SOURCE_DIR}/Main/WinMain.cpp
+                             ${CMAKE_CURRENT_SOURCE_DIR}/Main/OpeningTable.cpp
                              ${CMAKE_CURRENT_SOURCE_DIR}/Main/RTS.RC)
 target_include_directories(generals PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Main ${GENERATED})
 # A .map turns the "fault offset" in the Windows Application Error event into a
@@ -2133,7 +2134,7 @@ target_link_options(generals PRIVATE /MAP)
 # ceiling it was working against does not exist in this build.
 set_target_properties(generals PROPERTIES CXX_STANDARD 17)
 target_link_libraries(generals PRIVATE gameenginedevice
-  winmm dsound wsock32 ole32 oleaut32 uuid)
+  winmm dsound wsock32 ole32 oleaut32 uuid gdiplus msimg32)
 # The game reads its data relative to the working directory, so it has to sit
 # beside Run/'s .big files to find anything (Phase 5).
 add_custom_command(TARGET generals POST_BUILD

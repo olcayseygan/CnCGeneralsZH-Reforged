@@ -1808,6 +1808,7 @@ GameEngine/Include/Common/SpecialPower.h
 GameEngine/Include/Common/SpecialPowerMaskType.h
 GameEngine/Include/Common/SpecialPowerType.h
 GameEngine/Include/Common/StackDump.h
+GameEngine/Include/Common/StartupProgress.h
 GameEngine/Include/Common/StateMachine.h
 GameEngine/Include/Common/StatsCollector.h
 GameEngine/Include/Common/StreamingArchiveFile.h
@@ -1966,6 +1967,8 @@ GameEngine/Include/GameClient/OnlinePlay.h
 GameEngine/Include/GameClient/OnlineProfilePage.h
 GameEngine/Include/GameClient/OnlineRoom.h
 GameEngine/Include/GameClient/OnlineSelfLayout.h
+GameEngine/Include/GameClient/OpeningBoard.h
+GameEngine/Include/GameClient/OpeningDoors.h
 GameEngine/Include/GameClient/OptionsHotkeys.h
 GameEngine/Include/GameClient/ParabolicEase.h
 GameEngine/Include/GameClient/ParticleClosedForm.h
@@ -2673,6 +2676,7 @@ GameEngine/Source/GameClient/GUI/OnlinePassPage.cpp
 GameEngine/Source/GameClient/GUI/OnlinePlay.cpp
 GameEngine/Source/GameClient/GUI/OnlineProfilePage.cpp
 GameEngine/Source/GameClient/GUI/OnlineRoom.cpp
+GameEngine/Source/GameClient/GUI/OpeningDoors.cpp
 GameEngine/Source/GameClient/GUI/ProcessAnimateWindow.cpp
 GameEngine/Source/GameClient/GUI/RoomPanel.cpp
 GameEngine/Source/GameClient/GUI/Shell/Shell.cpp
@@ -4599,6 +4603,9 @@ Libraries/Source/sdl3-metal-windowless.patch
 Libraries/Source/template.cpp
 Libraries/Source/template.h
 Main/Generals.ico
+Main/OpeningTable.cpp
+Main/OpeningTable.h
+Main/OpeningText.h
 Main/PosixMain.cpp
 Main/RTS.RC
 Main/WinMain.cpp

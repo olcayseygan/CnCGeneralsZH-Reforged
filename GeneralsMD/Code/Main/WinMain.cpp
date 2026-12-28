@@ -45,6 +45,7 @@
 
 // USER INCLUDES //////////////////////////////////////////////////////////////
 #include "WinMain.h"
+#include "OpeningTable.h"
 #include "Lib/BaseType.h"
 #include "stringex.h"
 #include "Common/CopyProtection.h"
@@ -1713,6 +1714,13 @@ Int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance,
 			return 0;
 		}
 		DEBUG_LOG(("Create GeneralsMutex okay.\n"));
+
+		if (!ApplicationIsHeadless)
+		{
+			char mod[ MAX_PATH ] = "";
+			findEarlyCommandLineValue( L"-mod", mod, sizeof( mod ) );
+			OpeningTable_open( hInstance, ApplicationHWnd, !ApplicationIsWindowed || ApplicationIsBorderless, GetRegistryLanguage().str(), mod );
+		}
 
 #ifdef DO_COPY_PROTECTION
 		if (!CopyProtect::notifyLauncher())

@@ -276,7 +276,11 @@ GLA's Light Feet takes 15% off vehicles and infantry on top of the faster legs. 
 
 In Direct Strike the computer hardly ever bought a rank or an upgrade: it always had money for one more unit, and that came first. Hard and Brutal also bought a unit and sold it straight back, over and over, instead of building their army. A unit now stays at least until it has gone out in a wave. From Medium up it now buys one every second wave, and moves on to its next unit when the most expensive one has everything.
 
-The Watch Tower in Direct Strike has a tank shell beside its Gattling guns. The Gattlings do a tenth of their damage to a tank, so two tanks in the first wave could walk up and take it down. Its health is the same.
+The Watch Tower in Direct Strike has a tank shell beside its Gattling guns. The Gattlings do a tenth of their damage to a tank, so two tanks in the first wave could walk up and take it down. Its health is the same. The shell does 80 damage. Three Crusaders used to take the tower down and still had two thirds of their health; now they die with it at 900 of its 1500. Two Overlords still bring it down.
+
+A wave in Direct Strike stays together. After its first fight each unit used to walk on alone at its own speed, so the fast ones reached the next guns first and died there one by one. Now nobody passes the unit in front: the fast walk at the pace of the slowest, the ones left behind catch up, and the front slows down while the others still fight. A unit that is stuck holds nobody. Aircraft fly their own strikes as before.
+
+Units in Direct Strike waste fewer of their abilities. A Dragon Tank no longer lays its fire wall against tanks, which take a quarter of the damage, and a Toxin Tractor keeps its slime for soldiers and lighter vehicles. Colonel Burton threw a fifth of his timed charges at Comanches in the air; he goes for the most expensive vehicle on the ground now, and two never charge the same one. Tomahawks, SCUD Launchers, Inferno and Nuke Cannons aim where the blast hits the most instead of at the nearest soldier.
 
 The GLA can buy the Radar Van in Direct Strike, on the second tech level. It was the one side with no unit that sees stealth. The van drives with its wave and stops with it when the shooting starts.
 

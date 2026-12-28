@@ -25103,11 +25103,18 @@ Bool AIAbility_shot( const Player *player, AIPlayer *aiOrNull, Object *obj, cons
 	* target. */
 Bool AIPlayer::abilityArea( Object *obj, const AIAbilityButton &entry, Object *victim, Int rung ) { return AIAbility_area( m_player, this, obj, entry, victim, rung ); }
 
-Bool AIAbility_area( const Player *player, AIPlayer *aiOrNull, Object *obj, const AIAbilityButton &entry, Object *victim, Int rung )
+/** The enemies a volley of the weapon could take, and what it takes from each as the aim and beside it
+	* (AIAbility_bestAreaAim's arrays). */
+struct AreaVolley
 {
-	const Weapon *weapon = obj->getWeaponInWeaponSlot( entry.slot );
-	if( !abilityWeaponReady( weapon ) || !abilityUpgradeReady( obj, entry.button ) || (rung < 2 && victim == NULL) )
-		return FALSE;
+	std::vector<Object *> enemies;
+	std::vector<Real> xs, ys, values, centres;
+	Int victimIndex;						///< the unit's own target among them, -1 when it is not
+	Real radius;
+};
+
+static void weighAreaVolley( const Player *player, const Object *obj, const Weapon *weapon, const Object *victim, AreaVolley *weighed )
+{
 	const WeaponTemplate *wt = weapon->getTemplate();
 	const WeaponBonus bonus;
 	const Real range = weapon->getAttackRange( obj );
@@ -25118,13 +25125,13 @@ Bool AIAbility_area( const Player *player, AIPlayer *aiOrNull, Object *obj, cons
 	const Real radius = max( spread, max( inner, outer ) );
 	const Int shots = wt->getClipSize() > 0 ? wt->getClipSize() : ABILITY_STREAM_SHOTS;
 
-	std::vector<Object *> enemies;
+	std::vector<Object *> &enemies = weighed->enemies;
 	abilityEnemiesNear( player, obj->getPosition(), range + radius, &enemies );
 	const Int n = (Int)enemies.size();
-	if( n == 0 )
-		return FALSE;
-	std::vector<Real> xs( n ), ys( n ), values( n ), centres( n );
-	Int only = -1;
+	std::vector<Real> &xs = weighed->xs, &ys = weighed->ys, &values = weighed->values, &centres = weighed->centres;
+	xs.resize( n ); ys.resize( n ); values.resize( n ); centres.resize( n );
+	weighed->victimIndex = -1;
+	weighed->radius = radius;
 	for( Int i = 0; i < n; ++i )
 	{
 		const Object *enemy = enemies[ i ];
@@ -25159,12 +25166,28 @@ Bool AIAbility_area( const Player *player, AIPlayer *aiOrNull, Object *obj, cons
 		const Bool reach = distSqr <= sqr( range ) && distSqr >= sqr( minRange );
 		centres[ i ] = reach ? worth * min( 1.0f, INT_TO_REAL( shots ) * onAim / health ) : -1.0f;
 		if( enemy == victim )
-			only = i;
+			weighed->victimIndex = i;
 	}
+}
+
+Bool AIAbility_area( const Player *player, AIPlayer *aiOrNull, Object *obj, const AIAbilityButton &entry, Object *victim, Int rung )
+{
+	const Weapon *weapon = obj->getWeaponInWeaponSlot( entry.slot );
+	if( !abilityWeaponReady( weapon ) || !abilityUpgradeReady( obj, entry.button ) || (rung < 2 && victim == NULL) )
+		return FALSE;
+	AreaVolley volley;
+	weighAreaVolley( player, obj, weapon, victim, &volley );
+	const std::vector<Object *> &enemies = volley.enemies;
+	const Int n = (Int)enemies.size();
+	if( n == 0 )
+		return FALSE;
+	const Int only = volley.victimIndex;
+	const Real radius = volley.radius;
+	const Real range = weapon->getAttackRange( obj );
 	if( rung < 2 && only < 0 )
 		return FALSE;
 	Real score = 0.0f;
-	const Int aim = AIAbility_bestAreaAim( &xs[ 0 ], &ys[ 0 ], &values[ 0 ], &centres[ 0 ], n, radius, rung < 2 ? only : -1, &score );
+	const Int aim = AIAbility_bestAreaAim( &volley.xs[ 0 ], &volley.ys[ 0 ], &volley.values[ 0 ], &volley.centres[ 0 ], n, radius, rung < 2 ? only : -1, &score );
 	const Real floor = ABILITY_WORTH_FLOOR_SHARE * abilityWorth( obj );
 	if( aim < 0 || score < floor )
 		return FALSE;
@@ -25189,6 +25212,28 @@ Bool AIAbility_area( const Player *player, AIPlayer *aiOrNull, Object *obj, cons
 	logAbility( aiOrNull, player, obj, entry, enemies[ aim ], &at, why );
 	obj->doCommandButtonAtPosition( entry.button, &at, CMD_FROM_AI );
 	return TRUE;
+}
+
+Real AIAbility_armourShare( const WeaponTemplate *weapon, const ThingTemplate *target ) { return abilityArmoured( weapon, target, 1.0f ); }
+
+Object *AIAbility_blastTarget( const Player *player, const Object *obj, const Weapon *weapon, const Object *victim, Real minGain )
+{
+	AreaVolley volley;
+	weighAreaVolley( player, obj, weapon, victim, &volley );
+	const Int n = (Int)volley.enemies.size();
+	if( n == 0 )
+		return NULL;
+	Real score = 0.0f, onVictim = 0.0f;
+	const Int aim = AIAbility_bestAreaAim( &volley.xs[ 0 ], &volley.ys[ 0 ], &volley.values[ 0 ], &volley.centres[ 0 ], n, volley.radius, -1, &score );
+	if( aim < 0 || score <= 0.0f )
+		return NULL;
+	if( volley.victimIndex >= 0 )
+		AIAbility_bestAreaAim( &volley.xs[ 0 ], &volley.ys[ 0 ], &volley.values[ 0 ], &volley.centres[ 0 ], n, volley.radius, volley.victimIndex, &onVictim );
+	if( onVictim > 0.0f && score < minGain * onVictim )
+		return volley.enemies[ volley.victimIndex ];
+	if( abilityFriendsNear( player, obj, volley.enemies[ aim ]->getPosition(), volley.radius ) > ABILITY_AREA_FRIEND_SHARE * score )
+		return NULL;
+	return volley.enemies[ aim ];
 }
 
 /** The nearest live charge one of the unit's specials planted, and how many are live; NULL when none. */

@@ -15342,6 +15342,38 @@ TEST(direct_strike_lobby_seat_move_swaps_with_a_computer_and_refuses_closed_and_
 	TheWritableGlobalData = saved;
 }
 
+TEST(direct_strike_wave_pace_keeps_a_wave_together_and_waits_for_nobody_stuck)
+{
+	const DirectStrikeMarcher slow = { 0, 500.0f, 1.0f, FALSE }, fast = { 0, 500.0f, 3.0f, FALSE };
+	std::vector<DirectStrikeMarcher> wave;
+	wave.push_back( slow );
+	wave.push_back( fast );
+	// level with the slowest, the fast one keeps its pace
+	CHECK_NEAR( DirectStrike_wavePace( wave, 0 ), 1.0f, 1e-6 );
+	CHECK_NEAR( DirectStrike_wavePace( wave, 1 ), 1.0f, 1e-6 );
+
+	// fallen behind, it catches up as fast as it can; the one ahead slows down and does not stop
+	wave[ 1 ].covered = 350.0f;
+	CHECK( DirectStrike_wavePace( wave, 1 ) >= 3.0f );
+	CHECK_NEAR( DirectStrike_wavePace( wave, 0 ), DIRECTSTRIKE_WAVE_WAIT_PERCENT / 100.0f, 1e-6 );
+	wave[ 1 ].fighting = TRUE;
+	CHECK_NEAR( DirectStrike_wavePace( wave, 0 ), DIRECTSTRIKE_WAVE_FIGHT_PERCENT / 100.0f, 1e-6 );
+	wave[ 1 ].fighting = FALSE;
+
+	// one stuck far back is waited for no longer, and sets no pace
+	wave[ 0 ].covered = 100.0f;
+	wave[ 1 ].covered = 101.0f + DIRECTSTRIKE_WAVE_REACH;
+	CHECK_NEAR( DirectStrike_wavePace( wave, 1 ), 3.0f, 1e-6 );
+
+	// a limping or fighting one sets no pace; the other team is no company
+	wave[ 0 ].covered = wave[ 1 ].covered;
+	wave[ 0 ].speed = 0.0f;
+	CHECK_NEAR( DirectStrike_wavePace( wave, 1 ), 3.0f, 1e-6 );
+	wave[ 0 ].speed = 1.0f;
+	wave[ 0 ].team = 1;
+	CHECK_NEAR( DirectStrike_wavePace( wave, 1 ), 3.0f, 1e-6 );
+}
+
 TEST(direct_strike_rotation_takes_seats_in_turn_and_passes_over_empty_ones)
 {
 	const Bool full[ DIRECTSTRIKE_SEATS ] = { TRUE, TRUE, TRUE };

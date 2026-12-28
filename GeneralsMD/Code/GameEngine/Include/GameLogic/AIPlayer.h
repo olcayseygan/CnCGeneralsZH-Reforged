@@ -99,6 +99,12 @@ void AIAbility_enemiesNear(const Player *player, const Coord3D *at, Real radius,
 Bool AIAbility_specialReady(Object *obj, const CommandButton *button);
 /// a charge of the unit's own, remote or timed, lies inside its blast: it gets clear before any new order
 Bool AIAbility_besideOwnCharge(const Object *obj);
+/// the share of the weapon's damage the target's armour lets through, 1 for all of it
+Real AIAbility_armourShare(const WeaponTemplate *weapon, const ThingTemplate *target);
+/** The enemy in reach at which one clip of the weapon takes the most worth, those round it counted and the
+	* victim itself unless another takes minGain times as much; NULL when no shot takes anything, or when it
+	* would take too much of the player's own. */
+Object *AIAbility_blastTarget(const Player *player, const Object *obj, const Weapon *weapon, const Object *victim, Real minGain);
 /// a slot of any of the template's weapon sets that only a button fires, or that goes off where the unit stands
 Bool AIAbility_slotIsManual(const ThingTemplate *tmpl, WeaponSlotType slot);
 Bool AIAbility_slotIsSuicide(const ThingTemplate *tmpl, WeaponSlotType slot);

@@ -30,6 +30,9 @@
 // midpoint takes the tighter of its two cells' limits, so both cells give it the same height and
 // no crack opens between them.
 //
+// A map whose cliffs are rock walls (CliffWalls.h) is the exception: walledHeight drops the points
+// a wall crosses to the wall's foot, which the rocks stand in front of.
+//
 // Everything that lays its own triangles on the ground (the 3-way tiles, the shoreline, the
 // scorches, the decals, picking) asks height() for the same points, so it lies on the
 // same surface.  Nothing here knows the engine: test_terrain_subdivide includes it bare.
@@ -56,6 +59,7 @@ namespace TerrainSubdivide
 		const unsigned char *data;
 		int width;
 		int height;
+		bool walled;	///< the map's cliffs are rock walls (CliffWalls.h), so the ground stops at their line
 
 		int at(int x, int y) const
 		{
@@ -66,6 +70,61 @@ namespace TerrainSubdivide
 			return data[y * width + x];
 		}
 	};
+
+	/// Whether two neighbouring samples lie a pathfinder's cliff apart, which is where a wall stands.
+	inline bool isCut(int a, int b)
+	{
+		return (float)(a > b ? a - b : b - a) > STEEP_END;
+	}
+
+	/** The drawn ground of a walled map at half cell (x2, y2), where a wall crosses it: false anywhere
+		else, and the point is height()'s as ever.  A cut side's midpoint takes the side's lower end, so
+		the hill's slope comes down behind the wall's line and stays in the cell that is closed to units
+		anyway.  The cell's middle lies with whichever corners the line leaves on its own side of it. */
+	inline bool walledHeight(const Heights &h, int x2, int y2, float &value)
+	{
+		const int x = x2 >> 1, y = y2 >> 1;
+		const bool midX = (x2 & 1) != 0, midY = (y2 & 1) != 0;
+		if (!midX && !midY)
+			return false;
+		if (!midX || !midY)
+		{
+			const int a = h.at(x, y), b = midX ? h.at(x + 1, y) : h.at(x, y + 1);
+			value = (float)(a < b ? a : b);
+			return isCut(a, b);
+		}
+		// round the cell, side k running from corner k to the next
+		const int c[4] = { h.at(x, y), h.at(x + 1, y), h.at(x + 1, y + 1), h.at(x, y + 1) };
+		int cuts = 0, cutSide = 0, lowest = c[0], sum = 0;
+		bool cut[4];
+		for (int k = 0; k < 4; ++k)
+		{
+			cut[k] = isCut(c[k], c[(k + 1) & 3]);
+			if (cut[k])
+			{
+				++cuts;
+				cutSide = k;
+			}
+			if (c[k] < lowest) lowest = c[k];
+			sum += c[k];
+		}
+		if (cuts == 0)
+			return false;
+		value = (float)lowest;
+		if (cuts == 1)	// the wall ends here, halfway down
+			value = 0.5f * (float)(c[cutSide] + c[(cutSide + 1) & 3]);
+		else if (cuts == 2 && cut[(cutSide + 2) & 3])	// straight across: the low pair's side
+		{
+			const int pair = c[cutSide] + c[(cutSide + 3) & 3], otherPair = sum - pair;
+			value = 0.5f * (float)(pair < otherPair ? pair : otherPair);
+		}
+		else if (cuts == 2)	// one corner cut off: the other three's
+		{
+			const int alone = cut[(cutSide + 1) & 3] ? (cutSide + 1) & 3 : cutSide;
+			value = (float)(sum - c[alone]) / 3.0f;
+		}
+		return true;
+	}
 
 	/// How far a point of cell (x, y) may leave the cell's plane, and the corners' range.
 	struct Limit
@@ -148,6 +207,9 @@ namespace TerrainSubdivide
 	{
 		const int x = x2 >> 1, y = y2 >> 1;
 		const bool midX = (x2 & 1) != 0, midY = (y2 & 1) != 0;
+		float walled;
+		if (h.walled && walledHeight(h, x2, y2, walled))
+			return walled;
 		if (!midX && !midY)
 			return (float)h.at(x, y);
 		if (midX && !midY)
@@ -221,6 +283,11 @@ namespace TerrainSubdivide
 				const int x = x2 >> 1;
 				const bool midX = (x2 & 1) != 0;
 				float value;
+				if (h.walled && walledHeight(h, x2, y2, value))
+				{
+					row[x2] = scale * value;
+					continue;
+				}
 				if (!midX && !midY)
 					value = (float)h.at(x, y);
 				else if (midX && !midY)

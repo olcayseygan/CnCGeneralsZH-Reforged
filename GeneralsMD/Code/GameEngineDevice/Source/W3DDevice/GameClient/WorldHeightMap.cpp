@@ -606,6 +606,46 @@ void WorldHeightMap::readTexClass(TXTextureClass *texClass, TileData **tileData)
 	}
 }
 
+/** A ground sheet whole, from the files readTexClass reads, whether or not the map wears it: blue, green,
+red and alpha a pixel, side by side of them, the bottom row first. */
+Bool WorldHeightMap::readSheet(const char *fileName, std::vector<UnsignedByte> &pixels, Int &side)
+{
+	Int extent = TILE_PIXEL_EXTENT;
+	char path[_MAX_PATH];
+	snprintf(path, ARRAY_SIZE(path), "%s%s", TERRAIN_HD_TGA_DIR_PATH, fileName);
+	File *file = extent > SOURCE_TILE_PIXEL_EXTENT ? TheFileSystem->openFile(path, File::READ|File::BINARY) : NULL;
+	if (file == NULL) {
+		extent = SOURCE_TILE_PIXEL_EXTENT;
+		snprintf(path, ARRAY_SIZE(path), "%s%s", TERRAIN_TGA_DIR_PATH, fileName);
+		file = TheFileSystem->openFile(path, File::READ|File::BINARY);
+	}
+	if (file == NULL) {
+		return FALSE;
+	}
+	GDIFileStream stream(file);
+	const Int tileCount = countTiles(&stream, NULL, extent);
+	file->seek(0, File::START);
+	const Int rows = (Int)(sqrtf((Real)tileCount) + 0.5f);
+	std::vector<TileData *> tiles(tileCount, (TileData *)NULL);
+	const Bool read = tileCount > 0 && readTiles(&stream, tiles.data(), rows, extent);
+	file->close();
+	if (read) {
+		const Int tileBytes = TILE_PIXEL_EXTENT*TILE_BYTES_PER_PIXEL;
+		side = rows*TILE_PIXEL_EXTENT;
+		pixels.resize((size_t)side*side*TILE_BYTES_PER_PIXEL);
+		for (Int y = 0; y < side; y++) {
+			for (Int column = 0; column < rows; column++) {
+				const UnsignedByte *tile = tiles[y/TILE_PIXEL_EXTENT*rows + column]->getDataPtr();
+				memcpy(&pixels[((size_t)y*rows + column)*tileBytes], tile + y%TILE_PIXEL_EXTENT*tileBytes, tileBytes);
+			}
+		}
+	}
+	for (TileData *&tile : tiles) {
+		REF_PTR_RELEASE(tile);
+	}
+	return read;
+}
+
 /**
 * WorldHeightMap::ParseBlendTileData - read a blend tile info chunk.
 * Format is the newer CHUNKY format.
@@ -1125,6 +1165,43 @@ void WorldHeightMap::getUVForNdx(Int tileNdx, float *minU, float *minV, float *m
 			*maxU = midX;
 		}
 	}
+}
+
+/** Moves a quad's coordinates by whole periods into a texture class's square, start to start + period, and
+one that straddles the square's edge back inside it. */
+static void moveIntoSquare(float place[4], float start, float period)
+{
+	const float low = *std::min_element(place, place+4), high = *std::max_element(place, place+4);
+	const float shift = min(-period*floorf((low - start)/period), start + period - high);
+	for (Int k = 0; k < 4; k++) {
+		place[k] += shift;
+	}
+}
+
+/** The cell's texture class run on past the cell at the tiles' own scale.  FALSE for a cell whose class the
+atlas had no room for. */
+Bool WorldHeightMap::getCarriedUV(Int cellX, Int cellY, const float x[4], const float y[4], float U[4], float V[4])
+{
+	const Int tileNdx = m_tileNdxes[cellY*m_width + cellX];
+	Int k = 0;
+	while (k < m_numTextureClasses && ((tileNdx>>2) < m_textureClasses[k].firstTile
+			|| (tileNdx>>2) >= m_textureClasses[k].firstTile + m_textureClasses[k].numTiles)) {
+		k++;
+	}
+	if (k == m_numTextureClasses || m_textureClasses[k].positionInTexture.x <= 0) {
+		return FALSE;
+	}
+	float left, top, right, bottom;
+	getUVForNdx(tileNdx, &left, &top, &right, &bottom, false);
+	for (Int i = 0; i < 4; i++) {
+		U[i] = left + (x[i] - cellX)*(right - left);
+		V[i] = bottom - (y[i] - cellY)*(bottom - top);	// the texture's v runs down the world
+	}
+	const ICoord2D square = m_textureClasses[k].positionInTexture;
+	const float side = (float)(m_textureClasses[k].width*TILE_PIXEL_EXTENT);
+	moveIntoSquare(U, (float)square.x/TEXTURE_WIDTH, side/TEXTURE_WIDTH);
+	moveIntoSquare(V, (float)square.y/m_terrainTexHeight, side/m_terrainTexHeight);
+	return TRUE;
 }
 
 /** getUVData - Gets the texture coordinates to use.  See getTerrainTexture.

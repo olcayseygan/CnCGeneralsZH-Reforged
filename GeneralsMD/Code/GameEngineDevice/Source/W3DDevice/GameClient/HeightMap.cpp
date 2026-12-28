@@ -1071,16 +1071,34 @@ Bool HeightMapRenderObjClass::subdivideWanted(void)
 }
 
 //=============================================================================
+// HeightMapRenderObjClass::rockWallsWanted
+//=============================================================================
+/** The rock the map's cliffs are drawn as, from its world properties.  EA's maps have no such key and
+keep their slopes; -rockWalls puts one on any map. */
+//=============================================================================
+W3DCliffWallBuffer::Rock HeightMapRenderObjClass::rockWallsWanted(void)
+{
+	Bool exists = FALSE;
+	const Int asked = TheGlobalData->m_rockWalls != W3DCliffWallBuffer::ROCK_NONE ? TheGlobalData->m_rockWalls
+		: MapObject::getWorldDict()->getInt(TheKey_rockWalls, &exists);
+	return asked > W3DCliffWallBuffer::ROCK_NONE && asked < W3DCliffWallBuffer::ROCK_COUNT
+		? (W3DCliffWallBuffer::Rock)asked : W3DCliffWallBuffer::ROCK_NONE;
+}
+
+//=============================================================================
 // HeightMapRenderObjClass::setSubdivided
 //=============================================================================
-/** Called before a whole rebuild.  A change moves the content version, which the 3-way tiles key
-on, and sends the scorches back into their buffers on the new ground. */
+/** Called before a whole rebuild, for the rock walls too, which stand only on subdivided ground.  A
+change moves the content version, which the 3-way tiles key on, and sends the scorches back into
+their buffers on the new ground. */
 //=============================================================================
 Bool HeightMapRenderObjClass::setSubdivided(Bool on)
 {
-	if (m_subdivided == on) {
+	const W3DCliffWallBuffer::Rock rock = on ? rockWallsWanted() : W3DCliffWallBuffer::ROCK_NONE;
+	if (m_subdivided == on && m_cliffWalls->getRock() == rock) {
 		return FALSE;
 	}
+	m_cliffWalls->setRock(rock);
 	m_subdivided = on;
 	m_terrainContentVersion++;
 	m_drawnRevision++;	// Cast_Ray takes the other shape
@@ -1353,6 +1371,7 @@ Bool HeightMapRenderObjClass::prepareSunPerPixel(void)
 	// cycle's light is not kept (the cycle off, the Apocalypse, a script's hour)
 	DayNight_terrainAmbientDelta(&light[28]);
 	light[12] = m_useDepthFade ? 1.0f : 0.0f;
+	light[13] = m_cliffWalls->isUp() ? TerrainSubdivide::STEEP_END : 0.0f;
 	light[32] = (Real)count;
 	light[33] = 1.0f / MAP_XY_FACTOR;
 	light[34] = (Real)m_map->getBorderSizeInline();
@@ -1398,8 +1417,10 @@ Bool HeightMapRenderObjClass::prepareRelief(void)
 		const Int start = (Int)Clock_Milliseconds_Coarse();
 		std::vector<UnsignedInt> ledges;
 		Int width = 0, height = 0;
-		const Bool built = m_map->buildTerrainLedges(ledges, width, height)
-			&& Direct3D11_Set_Terrain_Ledges_Map(ledges.data(), (unsigned)width, (unsigned)height);
+		const Bool made = m_map->buildTerrainLedges(ledges, width, height);
+		if (m_cliffWalls->isUp())
+			std::fill(ledges.begin(), ledges.end(), 0u);	// a wall of rock stands where they would be drawn
+		const Bool built = made && Direct3D11_Set_Terrain_Ledges_Map(ledges.data(), (unsigned)width, (unsigned)height);
 		DEBUG_LOG(("TERRAIN LEDGES: %dx%d %s in %d ms\n", width, height, built ? "made" : "refused",
 			(Int)Clock_Milliseconds_Coarse() - start));
 		m_ledgesVersion = m_terrainContentVersion;
@@ -2444,6 +2465,7 @@ void HeightMapRenderObjClass::Render(RenderInfoClass & rinfo)
 	// them, and draws them as they are: the draw's counts follow the tiles, not the wish.
 	if (m_map != NULL && subdivideWanted() != m_subdivided)
 		m_needFullUpdate = true;
+	m_cliffWalls->update(m_map, m_drawnHeights, m_sunPerPixel, rinfo.Camera.Get_Frustum());
 
 	// Force shaders to update.
 	m_stageTwoTexture->restore();
@@ -2609,7 +2631,11 @@ void HeightMapRenderObjClass::Render(RenderInfoClass & rinfo)
 				}
 
 			}
-	}		
+		if (Is_Hidden() == 0) {
+			m_cliffWalls->drawLids();
+			DX8Wrapper::Set_Index_Buffer(m_indexBuffer,0);
+		}
+	}
 
 	if (sunPerPixel)
 		Direct3D11_Set_Terrain_Relight(false);
@@ -2725,6 +2751,14 @@ void HeightMapRenderObjClass::Render(RenderInfoClass & rinfo)
 		ShaderClass::Invalidate();
 		DX8Wrapper::Apply_Render_State_Changes();
 
+		if (drawGround)
+		{
+			m_cliffWalls->drawWalls(m_disableTextures, doCloud?m_stageTwoTexture:NULL, m_shroud?m_shroud->getShroudTexture():NULL);
+			DX8Wrapper::Set_Texture(0,NULL);
+			DX8Wrapper::Set_Texture(1,NULL);
+			m_stageTwoTexture->restore();
+			ShaderClass::Invalidate();
+		}
 		m_bridgeBuffer->drawBridges(&rinfo.Camera, m_disableTextures, doCloud?m_stageTwoTexture:NULL);
 
 		if (TheTerrainTracksRenderObjClassSystem)
@@ -2758,6 +2792,8 @@ void HeightMapRenderObjClass::Render(RenderInfoClass & rinfo)
 	}
 	else
 	{
+		if (drawGround)
+			m_cliffWalls->drawWalls(m_disableTextures, m_stageTwoTexture, m_shroud?m_shroud->getShroudTexture():NULL);
 		m_bridgeBuffer->drawBridges(&rinfo.Camera, m_disableTextures, m_stageTwoTexture);
 		if (!modernFullMirror)
 			m_bibBuffer->renderBibs();
@@ -2822,6 +2858,8 @@ void HeightMapRenderObjClass::renderTerrainPass(CameraClass *pCamera)
 				DX8Wrapper::Draw_Triangles(	0,numPolys, 0,	numVertex);
 			}
 		}
+	if (Is_Hidden() == 0)
+		m_cliffWalls->drawLids();
 }
 
 //=============================================================================

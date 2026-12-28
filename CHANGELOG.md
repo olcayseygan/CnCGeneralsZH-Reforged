@@ -114,6 +114,12 @@ It follows the Glow setting, so Off turns it off. Over that same town at night t
 
 Sun Shafts used to touch the ground and little else, so even on its highest step you could look at a forest at sunrise and not notice it was on. The light now hangs in the air: where a low sun comes through between two trees or two houses, bright beams lie across the gap and run the way the shadows do. The shadows between them stay as dark as they were, open ground stays clear, and a tank or a house standing in a beam takes only a third of it, so you never lose a unit in the glow. Water and ground you have not explored get none. The Sun Shafts setting now reads Off, Soft or Strong: Low has become Soft, faint beams for those who want the picture calm, and High has become Strong. If you had it on High, you see the strong beams straight away.
 
+## Canyon walls of real rock
+
+A map can now have cliffs that are walls. Where the ground drops off, blocks of stone stand in layers from the foot to the rim, with boulders fallen in front, and the grass or sand of the plateau runs out over the top of them. Nobody places them: they grow along the edge by themselves, every stretch different, and they follow the ground when it changes. They come in sandstone, granite and limestone, take the sun and the clouds like everything else, and throw their shadow over whatever drives below.
+
+The maps you know keep the cliffs they have. The walls are for maps made with them in mind, and a map maker asks for them with one number in the map's world properties: `rockWalls`, 1 for sandstone, 2 for granite, 3 for limestone. They stand in the Reforged picture with the terrain detail turned up; Classic Graphics, Direct3D 9 and the lower terrain detail show the plain slope. Where units can and cannot go is the same either way.
+
 ## New water in the Reforged picture
 
 The Reforged picture used to lay a rippling texture over every sea and river. Real waves now roll across them. They stand taller far out and flatten as the bottom comes up, foam gathers where they break, and in the shallows you see the bed before the depth takes it. A bridge and the palms on the bank stand upside down in the river below them. Each map keeps the water colour its maker gave it, so a toxic green pool stays one.

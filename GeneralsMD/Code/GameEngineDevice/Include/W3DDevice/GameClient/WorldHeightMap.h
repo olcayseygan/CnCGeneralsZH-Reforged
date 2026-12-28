@@ -261,6 +261,9 @@ public:  // tile and texture info.
 	TextureClass *getEdgeTerrainTexture(void); //< generates if needed and returns blend edge texture
 	/// UV mapping data for a cell to map into the terrain texture.  Returns true if the textures had to be stretched for cliffs.
 	Bool getUVData(Int xIndex, Int yIndex, float U[4], float V[4], Bool fullTile);
+	Bool isBlended(Int xIndex, Int yIndex) const { return m_blendTileNdxes[yIndex*m_width + xIndex] != 0; }	///< whether a second texture lies over the cell's tile
+	/// UV mapping data for a quad that carries cell (cellX, cellY)'s ground on, its corners x and y in cells of the whole map.
+	Bool getCarriedUV(Int cellX, Int cellY, const float x[4], const float y[4], float U[4], float V[4]);
 	/** One texture layer of a tile of the skirt past the heightmap (TerrainSkirt::tileLayers): its key
 		(the texture class, or minus one less the source tile for a tile in no class), the tile's place
 		in that key's block, across and down, the source tile (-1 for none), and where the tile's four
@@ -317,6 +320,7 @@ public: // Read tile utilities. jba [7/9/2003]
 		Int sourceExtent=SOURCE_TILE_PIXEL_EXTENT);
 	static Int countTiles(InputStream *pStrm, Bool *halfTile=NULL,
 		Int sourceExtent=SOURCE_TILE_PIXEL_EXTENT);
+	static Bool readSheet(const char *fileName, std::vector<UnsignedByte> &pixels, Int &side);
 
 protected:
 

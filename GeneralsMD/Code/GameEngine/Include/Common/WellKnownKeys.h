@@ -942,6 +942,12 @@ DEFINE_KEY(playerIsPreorder)
 	Usage: (optional) if present, describes the weather. If not present, weather is "Normal"
 */
 DEFINE_KEY(weather)
+/**
+	Which: World Properties
+	Type: Int
+	Usage: (optional) if present, the map's cliffs are drawn as walls of rock: 1 sandstone, 2 granite, 3 limestone
+*/
+DEFINE_KEY(rockWalls)
 DEFINE_KEY(mapName)
 DEFINE_KEY(compression)
 

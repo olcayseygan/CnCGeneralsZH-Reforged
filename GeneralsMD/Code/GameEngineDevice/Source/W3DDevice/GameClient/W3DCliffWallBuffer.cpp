@@ -154,7 +154,7 @@ Bool findPlateau(const WorldHeightMap &map, const CliffWalls::Heights &heights, 
 	return nearest < 2*(FARTHEST + 1);
 }
 
-/// How high a rock's corner may stand: its own height, or just under the deck of a bridge that crosses the wall there.
+/// How high a corner of the rock or of the turf over it may stand: its own height, or just under the deck of a bridge that crosses the wall there.
 Real loweredUnderBridge(Real x, Real y, Real z)
 {
 	const Real UNDER_DECK = 2.0f;
@@ -357,9 +357,10 @@ void W3DCliffWallBuffer::growChunk(size_t index, WorldHeightMap *map, const Clif
 				|| !map->getCarriedUV(plateauX, plateauY, x, y, u, v))
 			continue;
 		for (Int k = 0; k < QUAD_CORNERS; k++) {
-			const VertexFormatXYZDUV2 vertex = { lid.corner[k].x - border, lid.corner[k].y - border, lid.corner[k].z, 0, u[k], v[k], u[k], v[k] };
+			Vector3 at(lid.corner[k].x - border, lid.corner[k].y - border, lid.corner[k].z);
+			at.Z = loweredUnderBridge(at.X, at.Y, at.Z);
+			const VertexFormatXYZDUV2 vertex = { at.X, at.Y, at.Z, 0, u[k], v[k], u[k], v[k] };
 			chunk.lids.push_back(vertex);
-			const Vector3 at(vertex.x, vertex.y, vertex.z);
 			low.Update_Min(at);
 			high.Update_Max(at);
 		}

@@ -807,7 +807,8 @@ void MatchBoard::drawHeads( void )
 	if (teams == 1)
 	{
 		const UnicodeString &words = m_match.teamWords[ 0 ];
-		const Real wide = m_match.isFreeForAll ? 0.0f : m_paint.words( EDGE_LEFT, BASELINE, words, TEAM, faded( WHITE, shown ), HOME_LEFT, TRUE, 620.0f ) + 30.0f;
+		const Bool isNamed = !m_match.isFreeForAll || m_match.kind == MATCH_BOARD_COOP;
+		const Real wide = !isNamed ? 0.0f : m_paint.words( EDGE_LEFT, BASELINE, words, TEAM, faded( WHITE, shown ), HOME_LEFT, TRUE, 620.0f ) + 30.0f;
 		drawReadyCount( EDGE_LEFT + wide, 82.0f, READY, m_teams[ 0 ], HOME_LEFT );
 		return;
 	}

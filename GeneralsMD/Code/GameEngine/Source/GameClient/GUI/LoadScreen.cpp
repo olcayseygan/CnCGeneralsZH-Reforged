@@ -788,6 +788,7 @@ GameWindow *LoadScreenBoard::create( GameInfo *game, const char *modeLabel, Bool
 	m_network = cardBars;
 	const Bool directStrike = IsDirectStrikeMap( game->getMap() );
 	const Bool apocalypse = !directStrike && IsApocalypseMap( game->getMap() );
+	const Bool isAgainstTheGame = apocalypse || IsAodMap( game->getMap() );		// everybody stands on one side
 
 	// a watcher, a replay's viewer among them, sees every side as it is; a player sees what the
 	// lobby let him see of his enemies
@@ -945,14 +946,14 @@ GameWindow *LoadScreenBoard::create( GameInfo *game, const char *modeLabel, Bool
 	else
 		mapName.translate( TheGameState->getMapLeafName( game->getMap() ) );
 	UnicodeString makeup;
-	if( freeForAll )
+	if( freeForAll && !isAgainstTheGame )
 	{
 		UnicodeString players;
 		players.format( u" (%d)", count );
 		makeup = TheGameText->fetch( "GUI:LoadFreeForAll" );
 		makeup.concat( players );
 	}
-	else if( teams.size() > 1 )
+	else if( teams.size() > 1 && !isAgainstTheGame )
 		makeup.translate( AsciiString( format.c_str() ) );
 	UnicodeString subtitle = TheGameText->fetch( modeLabel );
 	if( directStrike )
@@ -1201,7 +1202,7 @@ GameWindow *LoadScreenBoard::create( GameInfo *game, const char *modeLabel, Bool
 				head.box.hi.y = y + plan.headHeight;
 				head.color = teamColor[ group.team ];
 				head.toward = versus ? ( side == 0 ? 1 : -1 ) : 0;
-				if( apocalypse )
+				if( isAgainstTheGame )
 					head.words = UIStyle::capitals( TheGameText->fetch( "GUI:LoadSurvivors" ) );
 				else
 				{
@@ -1260,7 +1261,7 @@ GameWindow *LoadScreenBoard::create( GameInfo *game, const char *modeLabel, Bool
 			stage.litMs = 0;
 			LoadShowcaseHalves halves = { FALSE, FALSE };
 			stage.color = teamColor[ t ];
-			if( apocalypse || IsAodMap( game->getMap() ) )
+			if( isAgainstTheGame )
 				stage.words = UIStyle::capitals( TheGameText->fetch( "GUI:LoadSurvivors" ) );
 			else if( freeForAll )
 			{
@@ -1397,8 +1398,6 @@ void LoadScreenBoard::makeMatchBoard( MatchBoardMatch &match, const GameInfo *ga
 
 	match.mode = boardModeName( game );
 	const Bool isAgainstTheGame = match.mode == "Apocalypse" || match.mode == "Aod";
-	if( isAgainstTheGame )
-		match.subtitle.clear();		// one side: "2v1" says nothing
 	if( match.mode.isNotEmpty() )
 	{
 		AsciiString key;

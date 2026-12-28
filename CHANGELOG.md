@@ -124,6 +124,10 @@ Toxin, anthrax and the fallout of a nuclear blast lay on the ground as bright fl
 
 With Day/Night ticked, the picture froze for about a third of a second each time the sun or the moon moved on, which it does every 400 frames, about every 13 seconds of play: one skirmish had 127 stalls of 280 to 300 ms. Each step of the light built the ground past the map's edge again from nothing. It now only lights that ground again, from what the first build kept, in under 11 ms, and it looks the same as before. A 4000 frame match on Desert Fury with the cycle on went from 12 stalls over 200 ms to none.
 
+## Roads without bare patches
+
+From high up, strips of bare ground could lie across a road where one piece of it meets the next: beside a junction, in a bend, or as thin lines along a straight. The road was there, with the ground drawn over it. It now lies on top of its ground at any height, on random maps, on your own and on the game's.
+
 ## An online home with your friends on it
 
 Friends used to sit behind a key in a box of their own, so you had to open it to find out whether anybody was on. They now stand down the left side of the online home, sorted by what you can do about them: requests to answer first, then who is in a match and what it is, who waits in a room you can join with one click, who is free to be invited. Those who are offline fold away under their count. Below them is your party of up to four, with an empty seat to click when you want somebody in it.

@@ -582,6 +582,14 @@ void W3DRoadBuffer::loadFloatSection(RoadSegment *pRoad, Vector2 loc,
 
 }
 
+/** How many lines of points it takes to cross a length with no two of them farther apart than a step, and
+	* never fewer than two.  Rounded down, a 14 unit piece had its two ends and nothing between: a cell in the
+	* middle that stood a height step up was sampled by neither, and its ground came through the road. */
+static Int linesAcross(Real length, Real step)
+{
+	return max(2, floatToIntAsMsvc(ceilf(length/step)) + 1);
+}
+
 //=============================================================================
 // W3DRoadBuffer::loadFloat4PtSection
 /** How many columns a road section of this length is cut into: one a cell, and never fewer than two.
@@ -590,11 +598,8 @@ void W3DRoadBuffer::loadFloatSection(RoadSegment *pRoad, Vector2 loc,
 	* did, while Windows' INT_MIN fell to two. */
 Int W3DRoadBuffer::roadColumnCountFor(Real roadLen, Int xExtent, Int yExtent)
 {
-	Int columns = floatToIntAsMsvc((roadLen/MAP_XY_FACTOR)+1);
 	const Int longest = xExtent + yExtent + 2;
-	if (columns > longest) columns = longest;
-	if (columns < 2) columns = 2;
-	return columns;
+	return min(linesAcross(roadLen, MAP_XY_FACTOR), longest);
 }
 
 /** The column goes when the straight line between the last column kept and the next one passes over its
@@ -652,15 +657,15 @@ void W3DRoadBuffer::loadFloat4PtSection(RoadSegment *pRoad, Vector2 loc,
 
 
 
-	Real roadLen = roadVector.Length();
-	Real halfHeight = roadNormal.Length();
+	// the sides as they are laid: a curve's outer one is a tenth longer than roadVector
+	const Real roadLen = max((cornersP[bottomRight] - cornersP[bottomLeft]).Length(), (cornersP[topRight] - cornersP[topLeft]).Length());
+	const Real roadWidth = max((cornersP[topLeft] - cornersP[bottomLeft]).Length(), (cornersP[topRight] - cornersP[bottomRight]).Length());
 	roadNormal.Normalize();
 	roadVector.Normalize();
 	Vector2 curVector;
 	// past the heightmap a column every skirt quad, two cells, whose highest corner it lies on (getRoadHeight)
-	Int uCount = pRoad->m_pastEdge ? max(2, floatToIntAsMsvc(roadLen/(2*MAP_XY_FACTOR))+1) : roadColumnCount(roadLen);
-	Int vCount = floatToIntAsMsvc((2*halfHeight/MAP_XY_FACTOR)+1);
-	if (vCount<2) vCount = 2;
+	Int uCount = pRoad->m_pastEdge ? linesAcross(roadLen, 2*MAP_XY_FACTOR) : roadColumnCount(roadLen);
+	Int vCount = linesAcross(roadWidth, MAP_XY_FACTOR);
 
 
 	const int maxRows = 100;
@@ -3509,6 +3514,10 @@ void W3DRoadBuffer::drawRoads(CameraClass * camera, TextureClass *cloudTexture, 
 	m_updateBuffers = false;
 	m_relit = false;
 
+	// A road stands an eighth of a height step over its ground.  From a high camera one step of the depth
+	// buffer is as deep as that, and the rounding of two meshes laid bands of ground across the road.
+	const Int ROAD_ZBIAS = 1;
+	DX8Wrapper::Set_DX8_ZBias(ROAD_ZBIAS);
 	for (stacking=0; stacking <= maxStacking; stacking++) {
 		for (i=0; i<m_maxRoadTypes; i++) {
 			if (stacking != m_roadTypes[i].getStacking()) {
@@ -3542,6 +3551,7 @@ void W3DRoadBuffer::drawRoads(CameraClass * camera, TextureClass *cloudTexture, 
  				W3DShaderManager::resetShader(st);
 		}
 	}
+	DX8Wrapper::Set_DX8_ZBias(0);
 #ifdef LOG_STATS
 	if (loadBuffers) {
 		DEBUG_LOG(("Road poly count %d\n", polys));

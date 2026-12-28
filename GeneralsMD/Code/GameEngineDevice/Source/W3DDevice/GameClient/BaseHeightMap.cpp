@@ -1216,7 +1216,7 @@ Bool BaseHeightMapRenderObjClass::drawnFlip(Int x, Int y)
 }
 
 //=============================================================================
-/** The tiles' flips (getAlphaUVData, as updateVB asks it) and the samples of cells x0..x1 by y0..y1,
+/** The tiles' flips (getAlphaUVData's, or a rock wall's own) and the samples of cells x0..x1 by y0..y1,
 	whole map indices, inclusive.  TRUE when anything differs from what was kept. */
 //=============================================================================
 Bool BaseHeightMapRenderObjClass::takeDrawnInputs(Int x0, Int y0, Int x1, Int y1)
@@ -1240,6 +1240,7 @@ Bool BaseHeightMapRenderObjClass::takeDrawnInputs(Int x0, Int y0, Int x1, Int y1
 	x1 = min(x1, width - 2);
 	y1 = min(y1, height - 2);
 	const UnsignedByte *data = m_map->getDataPtr();
+	const TerrainSubdivide::Heights heights = { data, width, height, m_cliffWalls->isUp() != FALSE };
 	for (Int y = y0; y <= y1 + 1; y++) {
 		for (Int x = x0; x <= x1 + 1; x++) {
 			const size_t at = (size_t)y*width + x;
@@ -1256,7 +1257,7 @@ Bool BaseHeightMapRenderObjClass::takeDrawnInputs(Int x0, Int y0, Int x1, Int y1
 			UnsignedByte alpha[4];
 			Bool flip = FALSE;
 			m_map->getAlphaUVData(x - m_map->getDrawOrgX(), y - m_map->getDrawOrgY(), U, V, alpha, &flip, false);
-			const UnsignedByte value = flip ? 1 : 0;
+			const UnsignedByte value = TerrainSubdivide::drawnFlip(heights, x, y, flip != FALSE) ? 1 : 0;
 			UnsignedByte &kept = m_drawnFlip[(size_t)y*m_drawnFlipWidth + x];
 			if (kept != value) {
 				kept = value;

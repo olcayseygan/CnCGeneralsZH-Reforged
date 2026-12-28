@@ -198,7 +198,7 @@ TEST(rock_is_strewn_on_a_summit_no_ramp_leads_to)
 	const std::vector<unsigned char> data = plateauMap(false);
 	const Heights h = heightsOf(data);
 	const std::vector<unsigned char> ledge = ledges(h);
-	CHECK_EQ((int)ledge[(size_t)17 * SIZE + 17], 1);	// the plateau's middle
+	CHECK(ledge[(size_t)17 * SIZE + 17] > 0);			// the plateau's middle
 	CHECK_EQ((int)ledge[(size_t)17 * SIZE + 7], 0);		// its wall
 	CHECK_EQ((int)ledge[(size_t)17 * SIZE + 6], 0);		// the foot, a cell from open ground
 	CHECK_EQ((int)ledge[(size_t)3 * SIZE + 3], 0);
@@ -213,6 +213,26 @@ TEST(rock_is_strewn_on_a_summit_no_ramp_leads_to)
 	CHECK(strewn > 500);
 }
 
+TEST(units_reach_the_level_ground_round_their_entries_alone)
+{
+	const std::vector<unsigned char> data = plateauMap(false);
+	const Heights h = heightsOf(data);
+	const size_t plain = (size_t)3 * SIZE + 3, summit = (size_t)17 * SIZE + 17, farRim = (size_t)17 * SIZE + 11;
+
+	const std::vector<unsigned char> fromPlain = ledges(h, { (int)plain });
+	CHECK_EQ((int)fromPlain[plain], 0);
+	CHECK(fromPlain[summit] > 0);
+
+	const std::vector<unsigned char> fromSummit = ledges(h, { (int)farRim });
+	CHECK_EQ((int)fromSummit[summit], 0);
+	CHECK(fromSummit[plain] > 0);
+	CHECK(fromSummit[plain] < fromPlain[summit]);		// wide ground gets fewer
+
+	const std::vector<unsigned char> fromBoth = ledges(h, { (int)plain, (int)farRim });
+	CHECK_EQ((int)fromBoth[plain], 0);
+	CHECK_EQ((int)fromBoth[summit], 0);
+}
+
 TEST(a_lid_faces_the_sky_and_lies_on_the_plateau)
 {
 	const std::vector<unsigned char> data = plateauMap();
@@ -225,6 +245,57 @@ TEST(a_lid_faces_the_sky_and_lies_on_the_plateau)
 		for (int k = 0; k < 4; ++k)
 			CHECK(lid.corner[k].z > top - 1.0f && lid.corner[k].z < top + 1.0f);
 	}
+}
+
+TEST(a_wall_cell_is_never_cut_through_its_lone_corner)
+{
+	std::vector<unsigned char> data((size_t)SIZE * SIZE, 0);
+	const Heights h = heightsOf(data);
+	const int X = 5, Y = 5;
+	for (int lone = 0; lone < 4; ++lone)
+		for (int lonely : { 0, PLATEAU })
+		{
+			for (int k = 0; k < 4; ++k)
+				data[(size_t)(Y + (k >> 1)) * SIZE + X + (k & 1)] = (unsigned char)(k == lone ? lonely : PLATEAU - lonely);
+			const bool onFirstDiagonal = lone == 0 || lone == 3;	// from (X, Y), the one an unflipped cell is cut by
+			for (bool asked : { false, true })
+				CHECK_EQ(TerrainSubdivide::drawnFlip(h, X, Y, asked), onFirstDiagonal);
+		}
+	for (bool asked : { false, true })
+		CHECK_EQ(TerrainSubdivide::drawnFlip(h, X + 10, Y, asked), asked);
+}
+
+TEST(the_rim_a_player_cannot_see_the_drop_of_has_more_stones)
+{
+	const std::vector<unsigned char> data = plateauMap(false);
+	size_t lids;
+	int north = 0, south = 0;
+	for (const RockVertex &rock : rocksOf(heightsOf(data), 8, lids))
+		if (rock.at.z > (PLATEAU + 1) * HEIGHT_STEP && rock.at.x > 9 * CELL && rock.at.x < 25 * CELL)
+		{
+			north += rock.at.y > 24 * CELL && rock.at.y < 26 * CELL;
+			south += rock.at.y > 8 * CELL && rock.at.y < 10 * CELL;
+		}
+	CHECK(south > 0);
+	CHECK(north > south * 3 / 2);
+}
+
+TEST(the_turf_of_a_ledge_stays_off_the_wall_behind_it)
+{
+	const int LEDGE = PLATEAU / 2;
+	std::vector<unsigned char> data((size_t)SIZE * SIZE, 0);
+	for (int y = 20; y < SIZE; ++y)
+		for (int x = 0; x < SIZE; ++x)
+			data[(size_t)y * SIZE + x] = (unsigned char)(y > 20 ? PLATEAU : LEDGE);		// one sample wide
+	const Mesh mesh = grown(heightsOf(data), SANDSTONE, ledges(heightsOf(data)), 15, 18, 22, 22);
+	int onLedge = 0;
+	for (const Lid &lid : mesh.lids)
+		for (int k = 0; k < 4 && lid.cellY == 19; ++k)
+		{
+			++onLedge;
+			CHECK(lid.corner[k].z < (LEDGE + 2) * HEIGHT_STEP);
+		}
+	CHECK(onLedge > 0);
 }
 
 TEST(the_ground_stops_at_the_wall)

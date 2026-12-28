@@ -2502,6 +2502,9 @@ static Bool laneArtilleryAim( const Player *player, Object *obj, Object *victim,
 	Object *best = AIAbility_blastTarget( player, obj, gun, victim, LANE_ARTILLERY_GAIN );
 	if( best == NULL || best == victim )
 		return FALSE;
+	// the engine drops an attack it cannot make from here, and ordering it again every pass held the unit on the spot
+	if( obj->getAbleToAttackSpecificObject( ATTACK_NEW_TARGET, best, CMD_FROM_AI ) != ATTACKRESULT_POSSIBLE )
+		return FALSE;
 	DEBUG_LOG(( "DIRECTSTRIKE ABILITY USE: frame %u player %d '%s' %d artillery aim '%s' %d, was '%s'\n", TheGameLogic->getFrame(),
 							(Int)player->getPlayerIndex(), obj->getTemplate()->getName().str(), (Int)obj->getID(), best->getTemplate()->getName().str(),
 							(Int)best->getID(), victim != NULL ? victim->getTemplate()->getName().str() : "none" ));

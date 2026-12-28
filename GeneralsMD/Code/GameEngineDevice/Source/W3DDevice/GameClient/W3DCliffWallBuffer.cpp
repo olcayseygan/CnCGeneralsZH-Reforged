@@ -44,6 +44,7 @@ const Int CHUNK_CELLS = 8;
 const Int MOST_LIDS = CHUNK_CELLS*CHUNK_CELLS*3*8;	///< three stretches meet in a cell at most, eight quads each
 const Int QUAD_CORNERS = 4;
 const Int QUAD_INDICES = 6;
+const Int ALPHA_SHIFT = 24;			///< a ground vertex's alpha, above its light, is how much of the upper texture shows
 const Int GROWN_A_FRAME = 2;		///< a chunk takes a few milliseconds; the first update grows them all
 const Int LIT_A_FRAME = 4;			///< the day and night cycle moves the light in steps too small to see one arrive late
 
@@ -128,22 +129,22 @@ DX8IndexBufferClass *makeQuadIndices(void)
 	return indices;
 }
 
-/** The nearest whole cell on top of the wall in cell (cellX, cellY), whose ground the wall's lid carries on:
-one of a single texture before any blend of two, which a lid cannot wear.  FALSE on a top too narrow to have one. */
-Bool findPlateau(const WorldHeightMap &map, const CliffWalls::Heights &heights, Int cellX, Int cellY, Int &plateauX, Int &plateauY)
+/** The nearest whole cell on top of the wall in cell (cellX, cellY), whose ground the wall's lid carries on.
+FALSE on a top too narrow to have one. */
+Bool findPlateau(const CliffWalls::Heights &heights, Int cellX, Int cellY, Int &plateauX, Int &plateauY)
 {
 	const Int SEARCHED = 2;
-	const Int FARTHEST = 2*SEARCHED*SEARCHED;
+	const Int NONE_FOUND = 2*SEARCHED*SEARCHED + 1;
 	const Int top = max(max(heights.at(cellX, cellY), heights.at(cellX+1, cellY)),
 		max(heights.at(cellX, cellY+1), heights.at(cellX+1, cellY+1)));
-	Int nearest = 2*(FARTHEST + 1);
+	Int nearest = NONE_FOUND;
 	for (Int y = max(cellY - SEARCHED, 0); y <= min(cellY + SEARCHED, heights.height - 2); y++) {
 		for (Int x = max(cellX - SEARCHED, 0); x <= min(cellX + SEARCHED, heights.width - 2); x++) {
 			const Int corner[QUAD_CORNERS] = { heights.at(x, y), heights.at(x+1, y), heights.at(x+1, y+1), heights.at(x, y+1) };
 			Bool whole = TRUE;
 			for (Int k = 0; k < QUAD_CORNERS; k++)
 				whole = whole && !CliffWalls::isCut(top, corner[k]) && !CliffWalls::isCut(corner[k], corner[(k+1)%QUAD_CORNERS]);
-			const Int distance = (x - cellX)*(x - cellX) + (y - cellY)*(y - cellY) + (map.isBlended(x, y) ? FARTHEST + 1 : 0);
+			const Int distance = (x - cellX)*(x - cellX) + (y - cellY)*(y - cellY);
 			if (whole && distance < nearest) {
 				nearest = distance;
 				plateauX = x;
@@ -151,7 +152,7 @@ Bool findPlateau(const WorldHeightMap &map, const CliffWalls::Heights &heights, 
 			}
 		}
 	}
-	return nearest < 2*(FARTHEST + 1);
+	return nearest < NONE_FOUND;
 }
 
 /// How high a corner of the rock or of the turf over it may stand: its own height, or just under the deck of a bridge that crosses the wall there.
@@ -279,14 +280,16 @@ void W3DCliffWallBuffer::update(WorldHeightMap *map, const std::vector<UnsignedB
 		lightingChanged();
 	}
 	if (m_anyStale) {
-		const CliffWalls::Heights samples = { heights.data(), map->getXExtent(), map->getYExtent(), true };
 		const UnsignedInt start = Clock_Milliseconds();
+		const CliffWalls::Heights samples = { heights.data(), map->getXExtent(), map->getYExtent(), true };
+		// an edit far off that opens a way up to a ledge leaves its rocks until the map is grown again
+		const std::vector<UnsignedByte> ledge = CliffWalls::ledges(samples);
 		Int turns = first ? (Int)m_chunks.size() : GROWN_A_FRAME;
 		size_t passed = 0;
 		for (; passed < m_chunks.size() && turns > 0; passed++) {
 			const size_t index = (m_growNext + passed)%m_chunks.size();
 			if (m_chunks[index].stale) {
-				growChunk(index, map, samples);
+				growChunk(index, map, samples, ledge);
 				turns--;
 			}
 		}
@@ -316,14 +319,14 @@ void W3DCliffWallBuffer::update(WorldHeightMap *map, const std::vector<UnsignedB
 	m_lightNext += passed;
 }
 
-void W3DCliffWallBuffer::growChunk(size_t index, WorldHeightMap *map, const CliffWalls::Heights &heights)
+void W3DCliffWallBuffer::growChunk(size_t index, WorldHeightMap *map, const CliffWalls::Heights &heights, const std::vector<UnsignedByte> &ledge)
 {
 	Chunk &chunk = m_chunks[index];
 	chunk.release();
 	chunk.stale = FALSE;
 	const Int cellX = (Int)index%m_chunksAcross*CHUNK_CELLS;
 	const Int cellY = (Int)index/m_chunksAcross*CHUNK_CELLS;
-	CliffWalls::Mesh mesh = CliffWalls::grown(heights, ROCK_LOOKS[m_rock].stone, cellX, cellY,
+	CliffWalls::Mesh mesh = CliffWalls::grown(heights, ROCK_LOOKS[m_rock].stone, ledge, cellX, cellY,
 		min(cellX + CHUNK_CELLS, heights.width - 1) - 1, min(cellY + CHUNK_CELLS, heights.height - 1) - 1);
 	if (mesh.full)
 		DEBUG_LOG(("CLIFFBUDGET full at %d indices, rocks of cells %d,%d on left out\n", (Int)mesh.indices.size(), cellX, cellY));
@@ -348,18 +351,19 @@ void W3DCliffWallBuffer::growChunk(size_t index, WorldHeightMap *map, const Clif
 	for (Int i = 0; i < lidsTaken; i++) {
 		const CliffWalls::Lid &lid = mesh.lids[i];
 		Int plateauX, plateauY;
-		Real x[QUAD_CORNERS], y[QUAD_CORNERS], u[QUAD_CORNERS], v[QUAD_CORNERS];
+		Real x[QUAD_CORNERS], y[QUAD_CORNERS], u[QUAD_CORNERS], v[QUAD_CORNERS], blendU[QUAD_CORNERS], blendV[QUAD_CORNERS];
+		UnsignedByte alpha[QUAD_CORNERS];
 		for (Int k = 0; k < QUAD_CORNERS; k++) {
 			x[k] = lid.corner[k].x/MAP_XY_FACTOR;
 			y[k] = lid.corner[k].y/MAP_XY_FACTOR;
 		}
-		if (!findPlateau(*map, heights, lid.cellX, lid.cellY, plateauX, plateauY)
-				|| !map->getCarriedUV(plateauX, plateauY, x, y, u, v))
+		if (!findPlateau(heights, lid.cellX, lid.cellY, plateauX, plateauY)
+				|| !map->getCarriedUV(plateauX, plateauY, x, y, u, v, blendU, blendV, alpha))
 			continue;
 		for (Int k = 0; k < QUAD_CORNERS; k++) {
 			Vector3 at(lid.corner[k].x - border, lid.corner[k].y - border, lid.corner[k].z);
 			at.Z = loweredUnderBridge(at.X, at.Y, at.Z);
-			const VertexFormatXYZDUV2 vertex = { at.X, at.Y, at.Z, 0, u[k], v[k], u[k], v[k] };
+			const VertexFormatXYZDUV2 vertex = { at.X, at.Y, at.Z, (unsigned)alpha[k] << ALPHA_SHIFT, u[k], v[k], blendU[k], blendV[k] };
 			chunk.lids.push_back(vertex);
 			low.Update_Min(at);
 			high.Update_Max(at);
@@ -427,7 +431,7 @@ void W3DCliffWallBuffer::lightLids(Chunk &chunk)
 			return;
 		Vector3 up(0.0f, 0.0f, 1.0f);
 		for (VERTEX_FORMAT &laid : chunk.lids) {
-			TheTerrainRenderObject->doTheLight(&laid, lightRay, &up, NULL, 0, m_sunPerPixel);
+			TheTerrainRenderObject->doTheLight(&laid, lightRay, &up, NULL, (UnsignedByte)(laid.diffuse >> ALPHA_SHIFT), m_sunPerPixel);
 			*lid++ = laid;
 		}
 	}

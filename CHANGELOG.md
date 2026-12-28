@@ -116,7 +116,7 @@ Sun Shafts used to touch the ground and little else, so even on its highest step
 
 ## Canyon walls of real rock
 
-A map can now have cliffs that are walls. Where the ground drops off, blocks of stone stand in layers from the foot to the rim, with boulders fallen in front, and the grass or sand of the plateau runs out over the top of them. Nobody places them: they grow along the edge by themselves, every stretch different, and they follow the ground when it changes. They come in sandstone, granite and limestone, take the sun and the clouds like everything else, and throw their shadow over whatever drives below.
+A map can now have cliffs that are walls. Where the ground drops off, blocks of stone stand in layers from the foot to the rim, with boulders fallen in front, and the grass or sand of the plateau runs out over the top of them. Nobody places them: they grow along the edge by themselves, every stretch different, and they follow the ground when it changes. Pieces of the same stone lie scattered on summits and ledges nothing can drive up to. They come in sandstone, granite and limestone, take the sun and the clouds like everything else, and throw their shadow over whatever drives below.
 
 The maps you know keep the cliffs they have. The walls are for maps made with them in mind, and a map maker asks for them with one number in the map's world properties: `rockWalls`, 1 for sandstone, 2 for granite, 3 for limestone. They stand in the Reforged picture with the terrain detail turned up; Classic Graphics, Direct3D 9 and the lower terrain detail show the plain slope. Where units can and cannot go is the same either way.
 
@@ -287,6 +287,10 @@ In Direct Strike the computer hardly ever bought a rank or an upgrade: it always
 The Watch Tower in Direct Strike has a tank shell beside its Gattling guns. The Gattlings do a tenth of their damage to a tank, so two tanks in the first wave could walk up and take it down. Its health is the same. The shell does 80 damage. Three Crusaders used to take the tower down and still had two thirds of their health; now they die with it at 900 of its 1500. Two Overlords still bring it down.
 
 A wave in Direct Strike stays together. After its first fight each unit used to walk on alone at its own speed, so the fast ones reached the next guns first and died there one by one. Now nobody passes the unit in front: the fast walk at the pace of the slowest, the ones left behind catch up, and the front slows down while the others still fight. A unit that is stuck holds nobody. Aircraft fly their own strikes as before.
+
+A jet in Direct Strike no longer drops out of the sky on its way to the target. Everything a wave sends out lives 130 seconds, and a jet whose time ran out in the air died right there. It finishes its strike and flies home first now.
+
+An aircraft with a long belt of ammunition no longer drags a line of ammo marks behind it. The Bf 109 in the World War II mod had sixty of them.
 
 Units in Direct Strike waste fewer of their abilities. A Dragon Tank no longer lays its fire wall against tanks, which take a quarter of the damage, and a Toxin Tractor keeps its slime for soldiers and lighter vehicles. Colonel Burton threw a fifth of his timed charges at Comanches in the air; he goes for the most expensive vehicle on the ground now, and two never charge the same one. Tomahawks, SCUD Launchers, Inferno and Nuke Cannons aim where the blast hits the most instead of at the nearest soldier.
 

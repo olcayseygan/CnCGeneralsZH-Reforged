@@ -21,14 +21,14 @@ const int SIZE = 40;
 const int PLATEAU = 72;		// 45 world units
 const int RAMP_STEP = 12;	// 7.5 world units a cell, under a cliff
 
-// A square plateau with a ramp down its south side, and a lone knoll in the north east.
-std::vector<unsigned char> plateauMap()
+// A square plateau with a ramp down its south side, or none, and a lone knoll in the north east.
+std::vector<unsigned char> plateauMap(bool ramp = true)
 {
 	std::vector<unsigned char> data((size_t)SIZE * SIZE, 0);
 	for (int y = 10; y <= 24; ++y)
 		for (int x = 8; x <= 26; ++x)
 			data[(size_t)y * SIZE + x] = PLATEAU;
-	for (int step = 1; step < 6; ++step)
+	for (int step = 1; ramp && step < 6; ++step)
 		for (int x = 14; x <= 17; ++x)
 			data[(size_t)(10 - step) * SIZE + x] = (unsigned char)(PLATEAU - step * RAMP_STEP);
 	for (int y = 31; y <= 33; ++y)
@@ -45,20 +45,43 @@ Heights heightsOf(const std::vector<unsigned char> &data)
 
 bool sameRock(const RockVertex &a, const RockVertex &b) { return memcmp(&a, &b, sizeof(a)) == 0; }
 
-// Every rock vertex of the map grown in squares of cells, sorted so the squares' size does not show.
-std::vector<std::tuple<float, float, float, float, float> > grownInSquares(const Heights &h, int cells, size_t &lids)
+// The pathfinder calls a cell whose corners differ by a wall a cliff, and shuts the cells round it too.
+bool onOpenGround(const Heights &h, const Point &at)
 {
-	std::vector<std::tuple<float, float, float, float, float> > places;
+	const int cellX = (int)floor(at.x / CELL), cellY = (int)floor(at.y / CELL);
+	for (int y = (std::max)(cellY - 1, 0); y <= (std::min)(cellY + 1, SIZE - 2); ++y)
+		for (int x = (std::max)(cellX - 1, 0); x <= (std::min)(cellX + 1, SIZE - 2); ++x)
+		{
+			const int corners[4] = { h.at(x, y), h.at(x + 1, y), h.at(x, y + 1), h.at(x + 1, y + 1) };
+			if (isCut(*std::min_element(corners, corners + 4), *std::max_element(corners, corners + 4)))
+				return false;
+		}
+	return true;
+}
+
+// Every rock vertex of the map grown in squares of cells: in one mesh there is no room for them all.
+std::vector<RockVertex> rocksOf(const Heights &h, int cells, size_t &lids)
+{
+	std::vector<RockVertex> rocks;
+	const std::vector<unsigned char> ledge = ledges(h);
 	lids = 0;
 	for (int y = 0; y < SIZE - 1; y += cells)
 		for (int x = 0; x < SIZE - 1; x += cells)
 		{
-			const Mesh square = grown(h, SANDSTONE, x, y, x + cells - 1, y + cells - 1);
+			const Mesh square = grown(h, SANDSTONE, ledge, x, y, x + cells - 1, y + cells - 1);
 			CHECK(!square.full);
 			lids += square.lids.size();
-			for (const RockVertex &vertex : square.rocks)
-				places.push_back(std::make_tuple(vertex.at.x, vertex.at.y, vertex.at.z, vertex.normal.x, vertex.tone.red));
+			rocks.insert(rocks.end(), square.rocks.begin(), square.rocks.end());
 		}
+	return rocks;
+}
+
+// The same, sorted so the squares' size does not show.
+std::vector<std::tuple<float, float, float, float, float> > grownInSquares(const Heights &h, int cells, size_t &lids)
+{
+	std::vector<std::tuple<float, float, float, float, float> > places;
+	for (const RockVertex &vertex : rocksOf(h, cells, lids))
+		places.push_back(std::make_tuple(vertex.at.x, vertex.at.y, vertex.at.z, vertex.normal.x, vertex.tone.red));
 	std::sort(places.begin(), places.end());
 	return places;
 }
@@ -81,9 +104,9 @@ TEST(a_wall_is_the_same_in_chunks_of_any_size)
 TEST(an_edit_moves_no_rock_beyond_its_reach)
 {
 	std::vector<unsigned char> data = plateauMap();
-	const Mesh before = grown(heightsOf(data), SANDSTONE, 6, 12, 10, 20);
+	const Mesh before = grown(heightsOf(data), SANDSTONE, ledges(heightsOf(data)), 6, 12, 10, 20);
 	data[(size_t)32 * SIZE + 20] = PLATEAU;		// more than REACH cells from the plateau's west side
-	const Mesh after = grown(heightsOf(data), SANDSTONE, 6, 12, 10, 20);
+	const Mesh after = grown(heightsOf(data), SANDSTONE, ledges(heightsOf(data)), 6, 12, 10, 20);
 	CHECK(before.rocks.size() > 1000);
 	CHECK_EQ(before.rocks.size(), after.rocks.size());
 	for (size_t i = 0; i < before.rocks.size() && i < after.rocks.size(); ++i)
@@ -159,39 +182,41 @@ TEST(placing_a_rock_does_not_turn_it_inside_out)
 		CHECK(vertex.normal.x * vertex.at.x + vertex.normal.y * vertex.at.y + vertex.normal.z * vertex.at.z > 0.0f);
 }
 
-// The pathfinder calls a cell whose corners differ by a wall a cliff, and shuts the cells round it too.
 TEST(no_rock_lies_where_a_unit_can_stand)
 {
 	const std::vector<unsigned char> data = plateauMap();
 	const Heights h = heightsOf(data);
-	auto isCliff = [&h](int x, int y) {
-		const int corners[4] = { h.at(x, y), h.at(x + 1, y), h.at(x, y + 1), h.at(x + 1, y + 1) };
-		return isCut(*std::min_element(corners, corners + 4), *std::max_element(corners, corners + 4));
-	};
 	int spilt = 0;
-	float deepest = 0.0f;
-	for (const RockVertex &vertex : grown(h, SANDSTONE, 0, 0, SIZE - 2, SIZE - 2).rocks)
-	{
-		const int cellX = (int)floor(vertex.at.x / CELL), cellY = (int)floor(vertex.at.y / CELL);
-		bool shut = false;
-		for (int y = (std::max)(cellY - 1, 0); y <= (std::min)(cellY + 1, SIZE - 2); ++y)
-			for (int x = (std::max)(cellX - 1, 0); x <= (std::min)(cellX + 1, SIZE - 2); ++x)
-				shut = shut || isCliff(x, y);
-		if (shut)
-			continue;
-		++spilt;
-		const float inX = vertex.at.x - cellX * CELL, inY = vertex.at.y - cellY * CELL;
-		deepest = (std::max)(deepest, (std::min)((std::min)(inX, CELL - inX), (std::min)(inY, CELL - inY)));
-	}
-	if (spilt)
-		printf("  %d rock vertices on open ground, up to %.2f past its edge\n", spilt, deepest);
+	size_t lids;
+	for (const RockVertex &vertex : rocksOf(h, 8, lids))
+		spilt += onOpenGround(h, vertex.at);
 	CHECK_EQ(spilt, 0);
+}
+
+TEST(rock_is_strewn_on_a_summit_no_ramp_leads_to)
+{
+	const std::vector<unsigned char> data = plateauMap(false);
+	const Heights h = heightsOf(data);
+	const std::vector<unsigned char> ledge = ledges(h);
+	CHECK_EQ((int)ledge[(size_t)17 * SIZE + 17], 1);	// the plateau's middle
+	CHECK_EQ((int)ledge[(size_t)17 * SIZE + 7], 0);		// its wall
+	CHECK_EQ((int)ledge[(size_t)17 * SIZE + 6], 0);		// the foot, a cell from open ground
+	CHECK_EQ((int)ledge[(size_t)3 * SIZE + 3], 0);
+	int strewn = 0;
+	size_t lids;
+	for (const RockVertex &vertex : rocksOf(h, 8, lids))
+		if (onOpenGround(h, vertex.at))
+		{
+			++strewn;
+			CHECK(vertex.at.z > PLATEAU * HEIGHT_STEP - 5.0f);
+		}
+	CHECK(strewn > 500);
 }
 
 TEST(a_lid_faces_the_sky_and_lies_on_the_plateau)
 {
 	const std::vector<unsigned char> data = plateauMap();
-	const Mesh mesh = grown(heightsOf(data), SANDSTONE, 6, 14, 10, 20);	// the straight west side
+	const Mesh mesh = grown(heightsOf(data), SANDSTONE, ledges(heightsOf(data)), 6, 14, 10, 20);	// the straight west side
 	CHECK(!mesh.lids.empty());
 	const float top = PLATEAU * HEIGHT_STEP;
 	for (const Lid &lid : mesh.lids)

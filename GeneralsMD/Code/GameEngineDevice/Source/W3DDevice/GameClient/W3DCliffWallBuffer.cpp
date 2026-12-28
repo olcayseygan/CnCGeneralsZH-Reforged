@@ -26,7 +26,10 @@
 #include <colmath.h>
 #include <camera.h>
 #include <surfaceclass.h>
+#include "Lib/Clock.h"
 #include "Common/GlobalData.h"
+#include "GameLogic/GameLogic.h"
+#include "GameLogic/TerrainLogic.h"
 #include "W3DDevice/GameClient/BaseHeightMap.h"
 #include "W3DDevice/GameClient/SunShadowCasterCull.h"
 #include "W3DDevice/GameClient/W3DShaderManager.h"
@@ -67,7 +70,7 @@ TextureClass *makeRockTexture(const char *sheetName)
 {
 	const Int LEVELS = 5;
 	const Real COLOUR_KEPT = 0.35f;
-	const Real BRIGHTENED = 2.1f;
+	const Real BRIGHTENED = 1.5f;
 
 	std::vector<UnsignedByte> pixels;
 	Int side = 0;
@@ -149,6 +152,17 @@ Bool findPlateau(const WorldHeightMap &map, const CliffWalls::Heights &heights, 
 		}
 	}
 	return nearest < 2*(FARTHEST + 1);
+}
+
+/// How high a rock's corner may stand: its own height, or just under the deck of a bridge that crosses the wall there.
+Real loweredUnderBridge(Real x, Real y, Real z)
+{
+	const Real UNDER_DECK = 2.0f;
+	const Coord3D at = { x, y, z };
+	for (Bridge *bridge = TheTerrainLogic->getFirstBridge(); bridge != NULL; bridge = bridge->getNext())
+		if (bridge->isPointOnBridge(&at))
+			z = min(z, bridge->getBridgeHeight(&at, NULL) - UNDER_DECK);
+	return z;
 }
 
 /// The rays doTheLight takes, out of the global lights.
@@ -247,6 +261,8 @@ void W3DCliffWallBuffer::update(WorldHeightMap *map, const std::vector<UnsignedB
 	m_visible.clear();
 	if (m_rock == ROCK_NONE || map == NULL || heights.size() != (size_t)map->getXExtent()*map->getYExtent())
 		return;
+	if (TheGameLogic->isLoadingMap())
+		return;	// the bridges, which hold the rocks under them down, are not all there yet
 
 	const Bool first = m_chunks.empty();
 	if (first) {
@@ -264,6 +280,7 @@ void W3DCliffWallBuffer::update(WorldHeightMap *map, const std::vector<UnsignedB
 	}
 	if (m_anyStale) {
 		const CliffWalls::Heights samples = { heights.data(), map->getXExtent(), map->getYExtent(), true };
+		const UnsignedInt start = Clock_Milliseconds();
 		Int turns = first ? (Int)m_chunks.size() : GROWN_A_FRAME;
 		size_t passed = 0;
 		for (; passed < m_chunks.size() && turns > 0; passed++) {
@@ -275,6 +292,8 @@ void W3DCliffWallBuffer::update(WorldHeightMap *map, const std::vector<UnsignedB
 		}
 		m_growNext = (m_growNext + passed)%m_chunks.size();
 		m_anyStale = passed < m_chunks.size();
+		if (first)
+			DEBUG_LOG(("CLIFF WALLS: rock %d grown over %d chunks in %d ms\n", m_rock, (Int)m_chunks.size(), (Int)(Clock_Milliseconds() - start)));
 	}
 
 	for (size_t index = 0; index < m_chunks.size(); index++) {
@@ -317,6 +336,7 @@ void W3DCliffWallBuffer::growChunk(size_t index, WorldHeightMap *map, const Clif
 	for (CliffWalls::RockVertex &rock : mesh.rocks) {
 		rock.at.x -= border;
 		rock.at.y -= border;
+		rock.at.z = loweredUnderBridge(rock.at.x, rock.at.y, rock.at.z);
 		rock.tone.red = toShown(rock.tone.red);
 		rock.tone.green = toShown(rock.tone.green);
 		rock.tone.blue = toShown(rock.tone.blue);
@@ -365,9 +385,14 @@ void W3DCliffWallBuffer::growChunk(size_t index, WorldHeightMap *map, const Clif
 		chunk.triangles = (Int)mesh.indices.size()/3;
 }
 
-/// The global lights on every vertex as the bridges take them, times its tone.
+/** The global lights on every vertex as the bridges take them, times its tone.  The normal is leaned half way to
+the sun, which wraps its light round the rock: the shadow map darkens every face that looks away from the sun, and
+one that had lost the light here already came out black.  It is shortened too, or the wrapped light would fill every
+face in the sun to the brim and they would all look the same. */
 void W3DCliffWallBuffer::lightRocks(Chunk &chunk)
 {
+	const Real LEANED = 0.5f;
+	const Real SHORTENED = 0.72f;
 	Vector3 lightRay[MAX_GLOBAL_LIGHTS];
 	getLightRays(lightRay);
 	DX8VertexBufferClass::WriteLockClass lock(chunk.rockVertices);
@@ -379,8 +404,9 @@ void W3DCliffWallBuffer::lightRocks(Chunk &chunk)
 		light.x = rock.at.x;
 		light.y = rock.at.y;
 		light.z = rock.at.z;
-		Vector3 normal(rock.normal.x, rock.normal.y, rock.normal.z);
-		TheTerrainRenderObject->doTheLight(&light, lightRay, &normal, NULL, 255);
+		const Vector3 normal(rock.normal.x, rock.normal.y, rock.normal.z);
+		Vector3 leaned = (normal + lightRay[0])*(LEANED*SHORTENED);
+		TheTerrainRenderObject->doTheLight(&light, lightRay, &leaned, NULL, 255);
 		const VertexFormatXYZNDUV1 lit = { rock.at.x, rock.at.y, rock.at.z, normal.X, normal.Y, normal.Z,
 			toned(light.diffuse, rock.tone), rock.u, rock.v };
 		*vertex++ = lit;

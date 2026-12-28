@@ -67,7 +67,9 @@
 #include <camera.h>
 #include "d3dx9runtime.h"
 #include "Common/GlobalData.h"
+#include "Common/MapObject.h"
 #include "Common/PerfTimer.h"
+#include "Common/WellKnownKeys.h"
 
 #include "GameClient/InGameUI.h"
 #include "GameClient/Snow.h"

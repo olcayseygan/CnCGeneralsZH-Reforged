@@ -220,6 +220,12 @@ A skirmish saved by an install with a game file missing used to be refused once 
 
 If you play with the menu battle turned off, Escape now works in the menus from the start.
 
+## The launcher keeps your mods and itself up to date
+
+When a newer version of a mod you installed is out, the launcher's Mods page offers it. Only the files that changed are downloaded, and your old version stays playable until the new one is in.
+
+The launcher tells Mac and Linux players about its own new versions now. The Linux AppImage updates itself and opens again; the tar.gz and the Mac app show a button that takes you to the download page. A Mac or Linux launcher older than 2.1.2 cannot see this one, so download it by hand once.
+
 ## No more Android build
 
 I have taken Android out of the project. Making every change work well on both a PC and a phone takes too much of my time, and I have neither that time nor the budget for it. I am sorry to everyone who played on a phone.

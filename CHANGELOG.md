@@ -40,6 +40,8 @@ When one falls, the end screen gives way to a crate. Your army brings it: a Chin
 
 Jets in the menus and on the loading screen burn the flame they have in a match, where they used to show a plain white glare.
 
+Splinter Camo looks like Splinter Camo again. In 6.0.0 and 6.0.1 a Crusader, a Battlemaster or a Scorpion that wore it drove out in old gold paint with a 1K on its side, because an earlier draft of the three skins went out with those releases. The hard-edged shards are back, in the Reforged picture and in Classic Graphics. The skin was yours all along, so there is nothing to pick again.
+
 ## A match starts from orbit
 
 A skirmish, LAN or online match loads on one board now. The map comes up first with its name and every start spot on it, then two doors shut over it, a team on each. Every player stands there as his general beside his own load bar, in a duel and in a match of 32, and three teams or more get a slab each. The old screen showed one team at a time on a hill and you waited for your own to come round. Direct Strike, Apocalypse, Art of Defense and the other modes open on a picture of their own, and a mod's armies stand under their own emblems.

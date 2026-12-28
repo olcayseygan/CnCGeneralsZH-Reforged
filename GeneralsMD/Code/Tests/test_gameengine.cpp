@@ -35185,6 +35185,7 @@ TEST(the_camera_comes_down_to_the_players_own_view)
 		cuts += isCut;
 		cutsOnTheBeat = cutsOnTheBeat && isCut == ( MatchOpening_look( seconds ) > max( MatchOpening_look( seconds - A_PICTURE ), 0 ) );
 		isComingDown = isComingDown && now.distance <= before.distance && now.pitch <= before.pitch && now.pitch <= 1.0f;
+		CHECK( now.aim == 1.0f );
 		before = now;
 	}
 	CHECK_EQ( cuts, MATCH_OPENING_SECONDS - 1 );
@@ -35197,7 +35198,7 @@ TEST(the_camera_comes_down_to_the_players_own_view)
 	}
 	CHECK( isComingDown );
 	const MatchOpeningCamera landed = MatchOpening_camera( MATCH_OPENING_LANDED );
-	CHECK( landed.distance == 1.0f && landed.pitch == 0.0f && landed.yaw == 0.0f && landed.roll == 0.0f );
+	CHECK( landed.distance == 1.0f && landed.pitch == 0.0f && landed.yaw == 0.0f && landed.roll == 0.0f && landed.aim == 0.0f );
 }
 
 /* The strips of a torn picture cover it from top to foot, and the picture after the last torn one is whole. */
@@ -35228,6 +35229,10 @@ TEST(a_torn_picture_has_no_gap)
 /* Every seat holds a network match for the same frames, whatever its own machine runs at: commands are numbered by them. */
 TEST(a_network_match_is_held_for_what_its_options_say)
 {
+	CHECK( bootOnce() );
+	GlobalData *savedGlobals = TheWritableGlobalData;
+	if (!savedGlobals)
+		TheWritableGlobalData = NEW GlobalData;
 	SkirmishGameInfo game;
 	game.setGameSpeedPercent( RETAIL_GAME_SPEED_PERCENT );
 	CHECK_EQ( (Int)GameLogic::openingHoldOf( GAME_LAN, &game ), MATCH_OPENING_SECONDS * LOGICFRAMES_PER_SECOND );
@@ -35238,6 +35243,11 @@ TEST(a_network_match_is_held_for_what_its_options_say)
 	CHECK_EQ( (Int)GameLogic::openingHoldOf( GAME_SHELL, &game ), 0 );
 	game.setCoop( GameInfo::COOP_KIND_CAMPAIGN, "USA", 1, DIFFICULTY_NORMAL, 0 );
 	CHECK_EQ( (Int)GameLogic::openingHoldOf( GAME_LAN, &game ), 0 );
+	if (!savedGlobals)
+	{
+		delete TheWritableGlobalData;
+		TheWritableGlobalData = NULL;
+	}
 }
 
 static EndSeat endSeat( Int number, Bool isWinner, Int foughtFor, Int held, Int earned, Int army, Int score )

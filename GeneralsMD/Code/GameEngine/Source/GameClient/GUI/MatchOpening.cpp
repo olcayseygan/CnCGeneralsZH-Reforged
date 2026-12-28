@@ -63,8 +63,7 @@ struct Opening
 	Bool isFlown;						///< the picture is the feed's; an observer has only the figure
 	Bool isBarUp;
 	Coord3D base;						///< what the camera comes down to
-	Coord3D target;					///< what the feed has marked: the command centre, the base without one
-	Real targetRadius;
+	Coord3D target;					///< what the feed has in its middle: the command centre, the base without one
 	UnicodeString place;		///< "TWILIGHT FLAME / 2V2"
 	AsciiString radio;
 	AudioHandle feed;
@@ -190,18 +189,16 @@ static Real drawReading( const BoardPaint &paint, Real x, Real baseline, const U
 	return homeWords( text, font, paint.pixelsX( x ), paint.pixelsY( baseline - UNDER_MIDDLE * size ), color, align ) / paint.scale();
 }
 
-/// brackets that close on the command centre at every cut, blink and stand
-static void drawTarget( const BoardPaint &paint, const Opening &opening, Int picture )
+/// brackets that close on the middle of the screen at every cut, blink and stand
+static void drawTarget( const BoardPaint &paint, Int picture )
 {
-	static const Real FROM = 90.0f, CLOSES = 5.0f, BLINKS = 30.0f, LEAST = 34.0f, THICK = 4.0f, ARM = 0.5f;
+	static const Real WIDE = 580.0f, TALL = 600.0f, FROM = 180.0f, CLOSES = 5.0f, BLINKS = 30.0f, THICK = 4.0f, ARM = 60.0f;
 	enum { BLINK = 4 };
-	Coord2D pixel;
-	Real pixelsPerUnit;
-	const Bool isDark = picture >= CLOSES && picture < BLINKS && picture / BLINK % 2;
-	if (isDark || !TheTacticalView->worldToScreenScaled( opening.target, &pixel, &pixelsPerUnit ))
+	if (picture >= CLOSES && picture < BLINKS && picture / BLINK % 2)
 		return;
-	const Real half = max( LEAST, opening.targetRadius * pixelsPerUnit / paint.scale() ) + FROM * max( 0.0f, 1.0f - picture / CLOSES );
-	drawBrackets( paint, boardAround( paint.boardX( pixel.x ), paint.boardY( pixel.y ), 2.0f * half, 2.0f * half ), half * ARM, THICK );
+	const BoardBox &screen = paint.screen();
+	const Real open = FROM * max( 0.0f, 1.0f - picture / CLOSES );
+	drawBrackets( paint, boardAround( screen.middleX(), screen.middleY(), WIDE + open, TALL + open ), ARM, THICK );
 }
 
 /// how high the camera stands, on a ruler and in figures
@@ -255,19 +252,20 @@ static void drawFeed( const BoardPaint &paint, const Opening &opening )
 	drawReadings( paint, frame, opening );
 	drawPlace( paint, frame, opening );
 	if (look >= 0)
-		drawTarget( paint, opening, picture );
+		drawTarget( paint, picture );
 }
 
-/// five, four, three, two, one: at its full size on the picture it comes, gone on the picture the next one does
+/** Five, four, three, two, one in the middle of the screen: at its full size on the picture it comes, gone on the picture
+	* the next one does.  The middle of a figure's picture is the middle of its ink, so the 1 does not lean either. */
 static void drawCount( const BoardPaint &paint, const Opening &opening )
 {
-	static const Real LEFT = 118.0f, TOP = 288.0f, SIZE = 512.0f, SHADOW = 9.0f;
-	static const Real PLATE_LEFT = 110.0f, PLATE_TOP = 260.0f, PLATE_MARGIN = 80.0f, PLATE_TALL = 560.0f;
-	static const Real WIDE[ MATCH_OPENING_SECONDS ] = { 389.4f, 405.5f, 378.2f, 380.7f, 249.2f };		///< from five down
-	static const Real BOX_LEFT = 154.0f, BOX_TOP = 816.0f, BOX_WIDE = 66.0f, BOX_TALL = 16.0f, BOX_APART = 74.0f, SPENT = 0.2f;
+	static const Real SIZE = 512.0f, SHADOW = 9.0f, PLATE_MARGIN = 96.0f, PLATE_TALL = 500.0f;
+	static const Real INK_WIDE[ MATCH_OPENING_SECONDS ] = { 320.0f, 371.0f, 320.0f, 321.0f, 202.0f };		///< from five down
+	static const Real BOXES_WIDE = 362.0f, BOXES_UNDER = 262.0f, BOX_WIDE = 66.0f, BOX_TALL = 16.0f, BOX_APART = 74.0f, BOX_RIM = 4.0f, SPENT = 0.2f;
 	static const Color SHADE = GameMakeColor( 8, 9, 7, 217 ), DARK = GameMakeColor( 11, 12, 10, 255 ), LAMP = GameMakeColor( 194, 58, 36, 255 );
+	static const Color BEHIND_BOXES = GameMakeColor( 8, 9, 7, 179 );
 	enum { FIRST_INVERTED = 1, LAST_INVERTED = 2, CLOCK = 34 };
-	const Real edge = paint.screen().left, top = paint.screen().top;
+	const Real edge = paint.screen().left, top = paint.screen().top, middleX = paint.screen().middleX(), middleY = paint.screen().middleY();
 	const Int look = max( MatchOpening_look( opening.seconds ), 0 ), left = MATCH_OPENING_SECONDS - look;
 
 	UnicodeString words;
@@ -283,16 +281,17 @@ static void drawCount( const BoardPaint &paint, const Opening &opening )
 	const Image *figure = TheMappedImageCollection->findImageByName( name );
 	const Int picture = opening.picture( look );
 	const Bool isInverted = picture >= FIRST_INVERTED && picture <= LAST_INVERTED;
-	const BoardBox at = boardBox( edge + LEFT, TOP, edge + LEFT + SIZE, TOP + SIZE );
 	if (isInverted)
-		paint.fill( boardBox( edge + PLATE_LEFT, PLATE_TOP, edge + PLATE_LEFT + WIDE[ look ] + PLATE_MARGIN, PLATE_TOP + PLATE_TALL ), INK );
+		paint.fill( boardAround( middleX, middleY, INK_WIDE[ look ] + PLATE_MARGIN, PLATE_TALL ), INK );
 	else
-		paint.picture( figure, boardBox( at.left + SHADOW, at.top + SHADOW, at.right + SHADOW, at.bottom + SHADOW ), SHADE );
-	paint.picture( figure, at, isInverted ? DARK : INK );
+		paint.picture( figure, boardAround( middleX + SHADOW, middleY + SHADOW, SIZE, SIZE ), SHADE );
+	paint.picture( figure, boardAround( middleX, middleY, SIZE, SIZE ), isInverted ? DARK : INK );
+	const Real boxesLeft = middleX - BOXES_WIDE / 2, boxesTop = middleY + BOXES_UNDER;
+	paint.fill( boardBox( boxesLeft - BOX_RIM, boxesTop - BOX_RIM, boxesLeft + BOXES_WIDE + BOX_RIM, boxesTop + BOX_TALL + BOX_RIM ), BEHIND_BOXES );
 	for (Int box = 0; box < MATCH_OPENING_SECONDS; ++box)
 	{
-		const Real x = edge + BOX_LEFT + box * BOX_APART;
-		paint.fill( boardBox( x, BOX_TOP, x + BOX_WIDE, BOX_TOP + BOX_TALL ), box < left ? INK : faded( INK, SPENT ) );
+		const Real x = boxesLeft + box * BOX_APART;
+		paint.fill( boardBox( x, boxesTop, x + BOX_WIDE, boxesTop + BOX_TALL ), box < left ? INK : faded( INK, SPENT ) );
 	}
 }
 
@@ -322,7 +321,7 @@ static void drawOpening( GameWindow *, WinInstanceData * )
 /// the player's own view, in the game's own colours
 static void landCamera( void )
 {
-	TheTacticalView->setOpeningFlight( 1.0f, 0.0f, 0.0f, 0.0f );
+	TheTacticalView->setOpeningFlight( 1.0f, 0.0f, 0.0f, 0.0f, s_opening->target, 0.0f );
 	showFeed( FALSE );
 }
 
@@ -354,10 +353,8 @@ void MatchOpening_begin( std::unique_ptr< MatchBoard > board )
 	opening.feed = AHSV_NoSound;
 	TheTacticalView->getPosition( &opening.base );
 	opening.base.z = TheTerrainLogic->getGroundHeight( opening.base.x, opening.base.y );
-	static const Real BASE_RADIUS = 60.0f;
 	const Object *centre = local->findNaturalCommandCenter();
 	opening.target = centre ? *centre->getPosition() : opening.base;
-	opening.targetRadius = centre ? centre->getGeometryInfo().getBoundingCircleRadius() : BASE_RADIUS;
 	const MatchBoardMatch &match = opening.board->match();
 	opening.place = UIStyle::nameCapitals( match.title );
 	if (!match.subtitle.isEmpty())
@@ -441,7 +438,7 @@ void MatchOpening_update( void )
 	else if (opening.isFlown && !opening.isBarUp)
 	{
 		const MatchOpeningCamera camera = MatchOpening_camera( opening.seconds );
-		TheTacticalView->setOpeningFlight( camera.distance, camera.pitch, DEG_TO_RADF( camera.yaw ), DEG_TO_RADF( camera.roll ) );
+		TheTacticalView->setOpeningFlight( camera.distance, camera.pitch, DEG_TO_RADF( camera.yaw ), DEG_TO_RADF( camera.roll ), opening.target, camera.aim );
 		const Int look = MatchOpening_look( opening.seconds );
 		TheTacticalView->setFilterTear( look, look < 0 ? -1 : opening.picture( look ) );
 	}

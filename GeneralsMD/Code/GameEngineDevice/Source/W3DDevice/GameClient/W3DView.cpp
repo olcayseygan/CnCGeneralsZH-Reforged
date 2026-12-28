@@ -289,6 +289,8 @@ W3DView::W3DView()
 	m_openingSteepness = 0.0f;
 	m_openingTurn = 0.0f;
 	m_openingRoll = 0.0f;
+	m_openingAim = 0.0f;
+	m_openingTarget.Set( 0.0f, 0.0f, 0.0f );
 
 	m_freeCamera = FALSE;
 	m_freeCameraEye.Set( 0.0f, 0.0f, 0.0f );
@@ -1262,27 +1264,30 @@ void W3DView::aimCamera(CameraTransformSource source)
 }
 
 //-------------------------------------------------------------------------------------------------
-void W3DView::setOpeningFlight( Real distance, Real steepness, Real turn, Real roll )
+void W3DView::setOpeningFlight( Real distance, Real steepness, Real turn, Real roll, const Coord3D &target, Real aim )
 {
 	m_openingDistance = distance;
 	m_openingSteepness = steepness;
 	m_openingTurn = turn;
 	m_openingRoll = roll;
+	m_openingTarget.Set( target.x, target.y, target.z );
+	m_openingAim = aim;
 	m_recalcCamera = true;
 }
 
-/** The same ground in the middle of the screen, seen from further away and from higher up.  The player's own pose is not
-	* touched, so the flight ends exactly on it, wherever the player has scrolled to meanwhile. */
+/** The base in the middle of the screen, seen from further away and from higher up.  The player's own pose is not touched,
+	* so the flight ends exactly on it, wherever the player has scrolled to meanwhile. */
 void W3DView::flyOpening( Matrix3D *cameraTransform ) const
 {
 	static const Real STEEPEST = DEG_TO_RADF( 88.0f );		// Look_At has no up straight down
 	const Vector3 sight = -cameraTransform->Get_Z_Vector();
-	const Bool isAtHome = m_openingDistance == 1.0f && m_openingSteepness == 0.0f && m_openingTurn == 0.0f && m_openingRoll == 0.0f;
+	const Bool isAtHome = m_openingDistance == 1.0f && m_openingSteepness == 0.0f && m_openingTurn == 0.0f && m_openingRoll == 0.0f && m_openingAim == 0.0f;
 	if (isAtHome || sight.Z >= 0.0f)
 		return;
 	const Vector3 eye = cameraTransform->Get_Translation();
 	const Real toGround = ( eye.Z - m_groundLevel ) / -sight.Z;
-	const Vector3 look = eye + sight * toGround;
+	const Vector3 ownLook = eye + sight * toGround;
+	const Vector3 look = ownLook + ( m_openingTarget - ownLook ) * m_openingAim;
 	const Real ownPitch = asinf( min( -sight.Z, 1.0f ) );
 	const Real pitch = ownPitch + ( STEEPEST - ownPitch ) * m_openingSteepness;
 	const Real heading = atan2f( sight.Y, sight.X ) + m_openingTurn;

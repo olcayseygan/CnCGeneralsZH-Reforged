@@ -349,25 +349,26 @@ struct MatchOpeningCamera
 	Real pitch;						///< 0 the player's own angle, 1 straight down but for two degrees (88)
 	Real yaw;							///< degrees off the player's own heading
 	Real roll;						///< degrees
+	Real aim;							///< 1 the command centre is in the middle of the screen, 0 what the player's own view has there
 };
 
 /** Where the feed looks from, seconds after the doors' first move.  Five standing looks, each nearer
 	* than the last, with nothing in between: at MatchOpening_beat the next one is simply there.  Inside
 	* a look the camera only creeps.  The last one lets go at MATCH_OPENING_DIVE and falls.
-	* From MATCH_OPENING_LANDED on it is exactly the player's own view: 1, 0, 0 and 0, not nearly.
+	* From MATCH_OPENING_LANDED on it is exactly the player's own view: 1 and then only 0, not nearly.
 	* The heights do not depend on the seat, and what has not been seen yet stays black: nobody learns
 	* anything from up there. */
 inline MatchOpeningCamera MatchOpening_camera( Real seconds )
 {
 	static const MatchOpeningCamera looks[ MATCH_OPENING_SECONDS ] =
 	{
-		{ 4.90f, 1.000f, -31.0f, -7.0f },
-		{ 3.35f, 0.723f,  17.0f,  4.0f },
-		{ 2.40f, 0.505f, -13.0f, -3.0f },
-		{ 1.75f, 0.287f,   8.0f,  2.0f },
-		{ 1.32f, 0.129f,   0.0f,  0.0f },
+		{ 4.90f, 1.000f, -31.0f, -7.0f, 1.0f },
+		{ 3.35f, 0.723f,  17.0f,  4.0f, 1.0f },
+		{ 2.40f, 0.505f, -13.0f, -3.0f, 1.0f },
+		{ 1.75f, 0.287f,   8.0f,  2.0f, 1.0f },
+		{ 1.32f, 0.129f,   0.0f,  0.0f, 1.0f },
 	};
-	MatchOpeningCamera camera = { 1.0f, 0.0f, 0.0f, 0.0f };
+	MatchOpeningCamera camera = { 1.0f, 0.0f, 0.0f, 0.0f, 0.0f };
 	if( seconds >= MATCH_OPENING_LANDED )
 		return camera;
 	const Int look = max( MatchOpening_look( seconds ), 0 );
@@ -381,6 +382,7 @@ inline MatchOpeningCamera MatchOpening_camera( Real seconds )
 		camera.distance += ( 1.0f - camera.distance ) * fall;
 		camera.pitch *= 1.0f - fall;
 		camera.yaw *= 1.0f - fall;
+		camera.aim *= 1.0f - fall;
 	}
 	return camera;
 }

@@ -66,6 +66,8 @@ struct BoardBox
 	Real left, top, right, bottom;
 	Real width( void ) const { return right - left; }
 	Real height( void ) const { return bottom - top; }
+	Real middleX( void ) const { return ( left + right ) / 2; }
+	Real middleY( void ) const { return ( top + bottom ) / 2; }
 };
 inline BoardBox boardBox( Real left, Real top, Real right, Real bottom ) { BoardBox box = { left, top, right, bottom }; return box; }
 /// around a middle

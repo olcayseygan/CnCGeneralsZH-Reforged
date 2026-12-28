@@ -242,13 +242,7 @@ void OpeningDoors_update( void )
 {
 	if (!s_doors)
 		return;
-	GameWindow *window = doorsWindow();
-	if (!window)		// the engine was reset under them: a menu map that would not load
-	{
-		end();
-		return;
-	}
-	window->winBringToTop();
+	doorsWindow()->winBringToTop();
 	Doors &doors = *s_doors;
 	const UnsignedInt now = Clock_Milliseconds();
 	const Real step = min( ( now - doors.drawnAt ) / 1000.0f, LONGEST_STEP );

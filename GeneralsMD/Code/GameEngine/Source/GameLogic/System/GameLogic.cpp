@@ -1565,6 +1565,8 @@ void GameLogic::refuseCorruptMap( void )
 	if( TheRecorder->getMode() == RECORDERMODETYPE_RECORD )
 		TheRecorder->stopRecording();
 
+	if( isInShellGame() )
+		TheWritableGlobalData->m_shellMapOn = FALSE;	// showShell waits for this map before it pushes the main menu
 	clearGameData( FALSE );
 	TheShell->showShell( TRUE );
 

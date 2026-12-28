@@ -135,8 +135,8 @@ TEST(map_site_list_keeps_the_good_and_leaves_out_the_rest)
 	CHECK( !MapSiteSigned( SECOND_LIST, FIRST_LIST_SIGNATURE, SITE_KEY ) );
 	std::vector<MapSiteEntry> maps;
 	CHECK( MapSiteParse( FIRST_LIST, maps ) );
-	CHECK_EQ( maps.size(), (size_t)3 );
-	if (maps.size() != 3)
+	CHECK_EQ( maps.size(), (size_t)4 );
+	if (maps.size() != 4)
 		return;
 	CHECK( maps[ 0 ].slug == "Canyon Fodder" && maps[ 0 ].version == "1" && maps[ 0 ].author == "Reforged" );
 	CHECK( maps[ 0 ].players == 3 && maps[ 0 ].reforged && maps[ 0 ].files.size() == 3 );
@@ -145,7 +145,8 @@ TEST(map_site_list_keeps_the_good_and_leaves_out_the_rest)
 	CHECK_EQ( maps[ 0 ].travels(), maps[ 0 ].files[ 0 ].packed + maps[ 0 ].files[ 1 ].packed + maps[ 0 ].files[ 2 ].size );
 	CHECK( maps[ 1 ].slug == "Meltdown Basin [10]" && maps[ 1 ].name == "Eriyen \xC3\x87" "anak" && maps[ 1 ].author.empty() );
 	CHECK( maps[ 1 ].players == 10 && maps[ 1 ].files.size() == 1 );		// not the .png
-	CHECK( maps[ 2 ].slug == "Old Desert" && !maps[ 2 ].reforged );
+	CHECK( maps[ 2 ].slug == "Old Desert" && !maps[ 2 ].reforged && maps[ 2 ].game.empty() );
+	CHECK( maps[ 3 ].slug == "Later" && maps[ 3 ].game == "7.1" );
 
 	CHECK( MapSiteParse( "{\"maps\":[]}", maps ) && maps.empty() );
 	CHECK( !MapSiteParse( "{\"mods\":[]}", maps ) );
@@ -153,6 +154,19 @@ TEST(map_site_list_keeps_the_good_and_leaves_out_the_rest)
 	CHECK( !MapSiteParse( "<!DOCTYPE html>", maps ) );
 	CHECK( !MapSiteParse( std::string( 5000, '[' ), maps ) );		// nesting has an end
 	CHECK( !MapSiteParse( std::string( FIRST_LIST ).substr( 0, 900 ), maps ) );
+}
+
+TEST(map_site_a_map_says_which_release_it_needs)
+{
+	CHECK( MapSiteFits( "", "v6.0.1" ) );
+	CHECK( MapSiteFits( "6.0.1", "v6.0.1" ) );
+	CHECK( MapSiteFits( "6", "v6.0.0" ) );
+	CHECK( MapSiteFits( "6.9.9", "v6.10.0" ) );		// numbers, not letters
+	CHECK( MapSiteFits( "5.12", "v6.0.1" ) );
+	CHECK( !MapSiteFits( "6.0.2", "v6.0.1" ) );
+	CHECK( !MapSiteFits( "6.1", "v6.0.9" ) );
+	CHECK( !MapSiteFits( "7", "v6.10.3" ) );
+	CHECK( MapSiteFits( "7", "" ) );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -173,6 +187,7 @@ struct Desk
 		settings.caPem = pki().caPem;
 		settings.maps = root / "ReforgedMaps";
 		settings.kept = root / "ReforgedMapsCache";
+		settings.game = "v6.0.1";		// "Later" needs 7.1
 	}
 	~Desk()
 	{
@@ -372,6 +387,35 @@ TEST(map_site_new_version_and_no_site)
 	CHECK( site.start( desk.settings ) );
 	CHECK( until( [&] { return site.asked(); } ) );
 	CHECK( site.maps().empty() );
+}
+
+/// an old game does not list it, and the updated one keeps it when there is no line
+TEST(map_site_lists_a_map_from_the_release_it_needs)
+{
+	TestSite server;
+	CHECK( server.start() );
+	Desk desk( server );
+	{
+		MapSite site;
+		CHECK( site.start( desk.settings ) );
+		CHECK( until( [&] { return site.asked(); } ) );
+		CHECK( site.reached() );
+		CHECK_EQ( stateOf( site, "Later" ), (MapSite::State)-1 );
+		CHECK( !site.want( "Later" ) );
+	}
+	desk.settings.game = "v7.1.0";
+	{
+		MapSite site;
+		CHECK( site.start( desk.settings ) );
+		CHECK( until( [&] { return site.want( "Later" ); } ) );
+		CHECK( arrives( site, "Later" ) );
+	}
+	server.shut();
+	MapSite site;
+	CHECK( site.start( desk.settings ) );
+	CHECK( until( [&] { return site.asked(); } ) );
+	CHECK( !site.reached() );
+	CHECK_EQ( stateOf( site, "Later" ), MapSite::HERE );
 }
 
 TEST(map_site_follows_a_version_that_moved_on)

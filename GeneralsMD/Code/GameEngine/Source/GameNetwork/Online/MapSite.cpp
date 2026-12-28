@@ -247,7 +247,10 @@ static bool readEntry( const OnlineValue &v, MapSiteEntry &out )
 	out.name = textIn( v, "name" );
 	out.version = textIn( v, "version" );
 	out.author = textIn( v, "author" );
+	out.game = textIn( v, "game" );
 	if (files == NULL || files->items.size() > (size_t)MAX_FILES || !MapSitePlainName( out.slug ) || out.name.empty() || !MapSitePlainName( out.version ))
+		return false;
+	if (out.game.find_first_not_of( "0123456789." ) != std::string::npos)		// a later site's way to say it
 		return false;
 	if (const OnlineValue *players = member( v, "players", OnlineValue::NUMBER ))
 		out.players = std::max( 0, std::min( atoi( players->text.c_str() ), 32 ) );
@@ -271,6 +274,26 @@ static bool readEntry( const OnlineValue &v, MapSiteEntry &out )
 		out.files.push_back( file );
 	}
 	return map;
+}
+
+bool MapSiteFits( const std::string &needed, const std::string &game )
+{
+	if (needed.empty() || game.empty())
+		return true;
+	const char *a = needed.c_str(), *b = game.c_str();
+	if (*b == 'v')
+		++b;
+	while (*a != 0 || *b != 0)
+	{
+		char *end;
+		const long wants = strtol( a, &end, 10 );
+		a = *end == '.' ? end + 1 : "";
+		const long has = strtol( b, &end, 10 );
+		b = *end == '.' ? end + 1 : "";
+		if (wants != has)
+			return has > wants;
+	}
+	return true;
 }
 
 bool MapSiteParse( const std::string &body, std::vector<MapSiteEntry> &out )
@@ -670,6 +693,7 @@ struct MapSite::Impl
 	void sweep();
 	fs::path pictureOf( const MapSiteEntry &entry, State state ) const;
 	void rest( int ms );
+	bool read( const std::string &body, std::vector<MapSiteEntry> &entries ) const;		///< the maps this release can play
 };
 
 fs::path MapSite::Impl::pictureOf( const MapSiteEntry &entry, State state ) const
@@ -693,6 +717,18 @@ void MapSite::Impl::rest( int ms )
 	wake.wait_for( guard, std::chrono::milliseconds( ms ), [this] { return stop.load(); } );
 }
 
+bool MapSite::Impl::read( const std::string &body, std::vector<MapSiteEntry> &entries ) const
+{
+	if (!MapSiteParse( body, entries ))
+		return false;
+	const std::string &game = settings.game;
+	entries.erase( std::remove_if( entries.begin(), entries.end(), [ &game ]( const MapSiteEntry &entry )
+	{
+		return !MapSiteFits( entry.game, game );
+	} ), entries.end() );
+	return true;
+}
+
 void MapSite::Impl::readKept()
 {
 	std::string body, note;
@@ -700,7 +736,7 @@ void MapSite::Impl::readKept()
 		return;
 	const size_t end = note.find( '\n' );
 	std::vector<MapSiteEntry> entries;
-	if (end == std::string::npos || !MapSiteSigned( body, note.substr( 0, end ), settings.key ) || !MapSiteParse( body, entries ))
+	if (end == std::string::npos || !MapSiteSigned( body, note.substr( 0, end ), settings.key ) || !read( body, entries ))
 		return;
 	tag = note.substr( end + 1 );
 	adopt( entries );
@@ -762,7 +798,7 @@ void MapSite::Impl::ask()
 			why = status;
 		else if (!MapSiteSigned( answer.body, signature, settings.key ))
 			why = "the list's signature does not fit the key";
-		else if (!MapSiteParse( answer.body, entries ))
+		else if (!read( answer.body, entries ))
 			why = "the list does not read";
 		else
 		{

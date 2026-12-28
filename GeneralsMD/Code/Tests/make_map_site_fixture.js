@@ -52,6 +52,10 @@ const old = {
   slug: 'Old Desert', name: 'Old Desert', version: '1', author: 'Someone', players: 2, size: null, description: null, preview: null,
   files: [file('Old%20Desert/1/Old%20Desert.map', Buffer.from('old'), false), file('Old%20Desert/1/Old%20Desert.tga', Buffer.from('pic'), false)],
 };
+const later = {
+  ...old, slug: 'Later', name: 'Later', reforged: true, game: '7.1',
+  files: [file('Later/1/Later.map', Buffer.from('later'), false)],
+};
 const h = sha256('');
 const refused = [
   { ...old, slug: '..', files: [['...map', 1, h]] },
@@ -66,6 +70,7 @@ const refused = [
   { ...old, slug: 'Below', files: [['Below.map', -1, h]] },
   { ...old, slug: 'Twice', files: [['Twice.map', 1, h], ['twice.MAP', 1, h]] },
   { ...old, slug: 'canyon FODDER', files: [['canyon FODDER.map', 1, h]] },
+  { ...old, slug: 'Unsaid', game: '>=7', files: [['Unsaid.map', 1, h]] },
 ];
 
 const text = value => JSON.stringify(value).replace(/[^\x20-\x7E]+/g, s => [...Buffer.from(s)].map(b => `\\${b.toString(8).padStart(3, '0')}`).join('')).replace(/\?\?/g, '?\\?');
@@ -79,7 +84,7 @@ function print(name, body) {
 
 console.log('// made by make_map_site_fixture.js, which threw the signing key away; do not edit\n');
 console.log(`static const char SITE_KEY[] = "${Buffer.from(publicKey.export({ format: 'jwk' }).x, 'base64url').toString('base64')}";\n`);
-print('FIRST_LIST', list([first, basin, old, ...refused]));
+print('FIRST_LIST', list([first, basin, old, later, ...refused]));
 print('SECOND_LIST', list([second, basin]));
 console.log('static const struct { const char *path; const char *base64; } SITE_FILES[] = {');
 for (const [path, content] of files) {

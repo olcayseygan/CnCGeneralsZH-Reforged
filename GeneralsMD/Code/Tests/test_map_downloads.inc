@@ -9,6 +9,7 @@
 #include "Common/NameKeyGenerator.h"
 #include "Common/RandomMapGenerator.h"
 #include "Common/ThingFactory.h"
+#include "Common/version.h"
 #include "GameClient/GameText.h"
 #include "GameClient/MapDownloads.h"
 #include "GameClient/MapUtil.h"
@@ -139,6 +140,8 @@ struct DownloadsBench
 	AdapterRig rig;			// the memory manager
 	fs::path run, user;
 	GlobalData *const savedData = TheWritableGlobalData;
+	Version *const savedVersion = TheVersion;
+	Version version;
 	LocalFileSystem *const savedDisk = TheLocalFileSystem;
 	ArchiveFileSystem *const savedArchives = TheArchiveFileSystem;
 	FileSystem *const savedFiles = TheFileSystem;
@@ -156,6 +159,8 @@ struct DownloadsBench
 		fs::create_directories( run / "Maps" );
 		std::ofstream( run / "Maps" / "MapCache.ini" ) << "; no maps\n";
 		TheWritableGlobalData = NEW GlobalData;
+		version.setVersion( 6, 0, 1, 0, "", "", "", "" );
+		TheVersion = &version;
 		if( TheNameKeyGenerator == NULL )		// for good: a StaticNameKey keeps the first number it was given
 		{
 			TheNameKeyGenerator = NEW NameKeyGenerator;
@@ -192,6 +197,7 @@ struct DownloadsBench
 		TheLocalFileSystem = savedDisk;
 		delete TheWritableGlobalData;
 		TheWritableGlobalData = savedData;
+		TheVersion = savedVersion;
 	}
 	/// the scratch user folder the harness gives every test
 	void clean( void )
@@ -328,6 +334,7 @@ TEST(the_sites_maps_are_offered_until_they_are_here)
 	CHECK( MapsToDownload( DUEL ) == ( std::vector<AsciiString>{ canyon, basin } ) );		// the smallest first; "Old Desert" is nobody's
 	CHECK( MapsToDownload( CROWD ) == std::vector<AsciiString>{ basin } );
 	CHECK( MapDownloadOf( bench.pathOf( "Old Desert" ) ) == NULL );
+	CHECK( MapDownloadOf( bench.pathOf( "Later" ) ) == NULL );		// it needs 7.1
 	CHECK( MapDownloadOf( basin )->name == UnicodeString( u"Eriyen \u00C7anak" ) );
 	CHECK( MapDownloadOf( canyon )->pictureName.startsWith( "reforged_" ) );
 	CHECK( TheFileSystem->doesFileExist( MapDownloadOf( canyon )->picture.str() ) );

@@ -48,6 +48,7 @@ struct MapSiteEntry
 	std::string name;				///< what a player reads
 	std::string version;
 	std::string author;
+	std::string game;				///< the oldest release it plays on, "6.1.0"; empty for any
 	int players;
 	bool reforged;					///< one of the fork's own, beside whatever else the site comes to list
 	std::vector<MapSiteFile> files;		///< the ones the game reads: a .png or .jpg is the site's page's
@@ -61,6 +62,9 @@ struct MapSiteEntry
 	 touch is left out and the rest kept: a folder or file name that is not a plain one, a kind of file no map
 	 has, no <slug>.map, a size past the limit a room's transfer puts on that kind, two maps of one name. */
 bool MapSiteParse( const std::string &body, std::vector<MapSiteEntry> &out );
+
+/* whether that release, "v6.0.1", is the needed one or later; one that says nothing plays on any */
+bool MapSiteFits( const std::string &needed, const std::string &game );
 
 /* key and signature in base64, as the site prints them */
 bool MapSiteSigned( const std::string &body, const std::string &signature, const std::string &key );
@@ -99,6 +103,7 @@ public:
 		std::string caPem;			///< empty: OnlineConnection::defaultRoots()
 		std::filesystem::path maps;
 		std::filesystem::path kept;
+		std::string game;				///< this release, "v6.0.1": a map that needs a later one is not listed.  Empty: every map is
 	};
 
 	struct Map

@@ -1,6 +1,6 @@
 // made by make_map_site_fixture.js, which threw the signing key away; do not edit
 
-static const char SITE_KEY[] = "wToubN64k77Qr/hDHll7XuR8HX3s0U4z7raYl5lkobs=";
+static const char SITE_KEY[] = "gMOf8K2IyFCEx5QDSv/DXtvb7p8Xs8KDVwz+9IM9rck=";
 
 static const char FIRST_LIST[] =
 	"{\"files\":\"https://unused/{slug}/{version}/{path}\",\"preview\":\"https://unused\",\"maps\":[{\"slug\":\"Ca"
@@ -15,39 +15,44 @@ static const char FIRST_LIST[] =
 	"5efce477ba55907\"]]},{\"slug\":\"Old Desert\",\"name\":\"Old Desert\",\"version\":\"1\",\"author\":\"Someone\",\"p"
 	"layers\":2,\"size\":null,\"description\":null,\"preview\":null,\"files\":[[\"Old Desert.map\",3,\"cba06b5736"
 	"faf67e54b07b561eae94395e774c517a7d910a54369e1263ccfbd4\"],[\"Old Desert.tga\",3,\"2255c8b55faa7d4faa"
-	"430f4da70b8ed6ac49d27bf13e84031901b74c281f399b\"]]},{\"slug\":\"..\",\"name\":\"Old Desert\",\"version\":\"1"
-	"\",\"author\":\"Someone\",\"players\":2,\"size\":null,\"description\":null,\"preview\":null,\"files\":[[\"...map"
-	"\",1,\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"]]},{\"slug\":\"a/b\",\"name\":\""
-	"Old Desert\",\"version\":\"1\",\"author\":\"Someone\",\"players\":2,\"size\":null,\"description\":null,\"preview"
-	"\":null,\"files\":[[\"a/b.map\",1,\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"]"
-	"]},{\"slug\":\"NUL\",\"name\":\"Old Desert\",\"version\":\"1\",\"author\":\"Someone\",\"players\":2,\"size\":null,\"d"
-	"escription\":null,\"preview\":null,\"files\":[[\"NUL.map\",1,\"e3b0c44298fc1c149afbf4c8996fb92427ae41e46"
-	"49b934ca495991b7852b855\"]]},{\"slug\":\"No Map\",\"name\":\"Old Desert\",\"version\":\"1\",\"author\":\"Someone"
-	"\",\"players\":2,\"size\":null,\"description\":null,\"preview\":null,\"files\":[[\"No Map.tga\",1,\"e3b0c44298"
-	"fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"]]},{\"slug\":\"Program\",\"name\":\"Old Desert\""
-	",\"version\":\"1\",\"author\":\"Someone\",\"players\":2,\"size\":null,\"description\":null,\"preview\":null,\"fil"
-	"es\":[[\"Program.map\",1,\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"],[\"run."
-	"exe\",1,\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"]]},{\"slug\":\"Climber\",\""
-	"name\":\"Old Desert\",\"version\":\"1\",\"author\":\"Someone\",\"players\":2,\"size\":null,\"description\":null,\""
-	"preview\":null,\"files\":[[\"Climber.map\",1,\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991"
-	"b7852b855\"],[\"..\\\\..\\\\x.ini\",1,\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-	"\"]]},{\"slug\":\"Huge\",\"name\":\"Old Desert\",\"version\":\"1\",\"author\":\"Someone\",\"players\":2,\"size\":null"
-	",\"description\":null,\"preview\":null,\"files\":[[\"Huge.map\",5242881,\"e3b0c44298fc1c149afbf4c8996fb92"
-	"427ae41e4649b934ca495991b7852b855\"]]},{\"slug\":\"Bomb\",\"name\":\"Old Desert\",\"version\":\"1\",\"author\":"
-	"\"Someone\",\"players\":2,\"size\":null,\"description\":null,\"preview\":null,\"files\":[[\"Bomb.map\",10,\"e3b"
-	"0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",4000000]]},{\"slug\":\"Hashless\",\"na"
-	"me\":\"Old Desert\",\"version\":\"1\",\"author\":\"Someone\",\"players\":2,\"size\":null,\"description\":null,\"pr"
-	"eview\":null,\"files\":[[\"Hashless.map\",1,\"abc\"]]},{\"slug\":\"Below\",\"name\":\"Old Desert\",\"version\":\"1"
-	"\",\"author\":\"Someone\",\"players\":2,\"size\":null,\"description\":null,\"preview\":null,\"files\":[[\"Below."
-	"map\",-1,\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"]]},{\"slug\":\"Twice\",\"n"
-	"ame\":\"Old Desert\",\"version\":\"1\",\"author\":\"Someone\",\"players\":2,\"size\":null,\"description\":null,\"p"
-	"review\":null,\"files\":[[\"Twice.map\",1,\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b78"
-	"52b855\"],[\"twice.MAP\",1,\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"]]},{\""
-	"slug\":\"canyon FODDER\",\"name\":\"Old Desert\",\"version\":\"1\",\"author\":\"Someone\",\"players\":2,\"size\":nu"
-	"ll,\"description\":null,\"preview\":null,\"files\":[[\"canyon FODDER.map\",1,\"e3b0c44298fc1c149afbf4c899"
-	"6fb92427ae41e4649b934ca495991b7852b855\"]]}]}"
+	"430f4da70b8ed6ac49d27bf13e84031901b74c281f399b\"]]},{\"slug\":\"Later\",\"name\":\"Later\",\"version\":\"1\","
+	"\"author\":\"Someone\",\"players\":2,\"size\":null,\"description\":null,\"preview\":null,\"files\":[[\"Later.ma"
+	"p\",5,\"1d9283d848ea941ace1fe0d2378ef8b70056a0d4d1648b95a322d90163e78285\"]],\"reforged\":true,\"game\""
+	":\"7.1\"},{\"slug\":\"..\",\"name\":\"Old Desert\",\"version\":\"1\",\"author\":\"Someone\",\"players\":2,\"size\":nul"
+	"l,\"description\":null,\"preview\":null,\"files\":[[\"...map\",1,\"e3b0c44298fc1c149afbf4c8996fb92427ae41"
+	"e4649b934ca495991b7852b855\"]]},{\"slug\":\"a/b\",\"name\":\"Old Desert\",\"version\":\"1\",\"author\":\"Someone"
+	"\",\"players\":2,\"size\":null,\"description\":null,\"preview\":null,\"files\":[[\"a/b.map\",1,\"e3b0c44298fc1"
+	"c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"]]},{\"slug\":\"NUL\",\"name\":\"Old Desert\",\"versi"
+	"on\":\"1\",\"author\":\"Someone\",\"players\":2,\"size\":null,\"description\":null,\"preview\":null,\"files\":[[\""
+	"NUL.map\",1,\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"]]},{\"slug\":\"No Map"
+	"\",\"name\":\"Old Desert\",\"version\":\"1\",\"author\":\"Someone\",\"players\":2,\"size\":null,\"description\":nul"
+	"l,\"preview\":null,\"files\":[[\"No Map.tga\",1,\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca4959"
+	"91b7852b855\"]]},{\"slug\":\"Program\",\"name\":\"Old Desert\",\"version\":\"1\",\"author\":\"Someone\",\"players\""
+	":2,\"size\":null,\"description\":null,\"preview\":null,\"files\":[[\"Program.map\",1,\"e3b0c44298fc1c149afb"
+	"f4c8996fb92427ae41e4649b934ca495991b7852b855\"],[\"run.exe\",1,\"e3b0c44298fc1c149afbf4c8996fb92427a"
+	"e41e4649b934ca495991b7852b855\"]]},{\"slug\":\"Climber\",\"name\":\"Old Desert\",\"version\":\"1\",\"author\":\""
+	"Someone\",\"players\":2,\"size\":null,\"description\":null,\"preview\":null,\"files\":[[\"Climber.map\",1,\"e3"
+	"b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"],[\"..\\\\..\\\\x.ini\",1,\"e3b0c44298f"
+	"c1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"]]},{\"slug\":\"Huge\",\"name\":\"Old Desert\",\"ve"
+	"rsion\":\"1\",\"author\":\"Someone\",\"players\":2,\"size\":null,\"description\":null,\"preview\":null,\"files\":"
+	"[[\"Huge.map\",5242881,\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"]]},{\"slu"
+	"g\":\"Bomb\",\"name\":\"Old Desert\",\"version\":\"1\",\"author\":\"Someone\",\"players\":2,\"size\":null,\"descript"
+	"ion\":null,\"preview\":null,\"files\":[[\"Bomb.map\",10,\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b93"
+	"4ca495991b7852b855\",4000000]]},{\"slug\":\"Hashless\",\"name\":\"Old Desert\",\"version\":\"1\",\"author\":\"So"
+	"meone\",\"players\":2,\"size\":null,\"description\":null,\"preview\":null,\"files\":[[\"Hashless.map\",1,\"abc"
+	"\"]]},{\"slug\":\"Below\",\"name\":\"Old Desert\",\"version\":\"1\",\"author\":\"Someone\",\"players\":2,\"size\":nul"
+	"l,\"description\":null,\"preview\":null,\"files\":[[\"Below.map\",-1,\"e3b0c44298fc1c149afbf4c8996fb92427"
+	"ae41e4649b934ca495991b7852b855\"]]},{\"slug\":\"Twice\",\"name\":\"Old Desert\",\"version\":\"1\",\"author\":\"S"
+	"omeone\",\"players\":2,\"size\":null,\"description\":null,\"preview\":null,\"files\":[[\"Twice.map\",1,\"e3b0c"
+	"44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"],[\"twice.MAP\",1,\"e3b0c44298fc1c149a"
+	"fbf4c8996fb92427ae41e4649b934ca495991b7852b855\"]]},{\"slug\":\"canyon FODDER\",\"name\":\"Old Desert\",\""
+	"version\":\"1\",\"author\":\"Someone\",\"players\":2,\"size\":null,\"description\":null,\"preview\":null,\"files"
+	"\":[[\"canyon FODDER.map\",1,\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"]]},"
+	"{\"slug\":\"Unsaid\",\"name\":\"Old Desert\",\"version\":\"1\",\"author\":\"Someone\",\"players\":2,\"size\":null,\"d"
+	"escription\":null,\"preview\":null,\"files\":[[\"Unsaid.map\",1,\"e3b0c44298fc1c149afbf4c8996fb92427ae41"
+	"e4649b934ca495991b7852b855\"]],\"game\":\">=7\"}]}"
 ;
-static const char FIRST_LIST_SIGNATURE[] = "aGK8JHQytuZRGs5RK97kLfFSs6j3fG2fvw2jKs3fcakpGu1+B2YDFxwsbghYVXQ4mJB0yyrsqr1ptAVRXTUxDA==";
+static const char FIRST_LIST_SIGNATURE[] = "F0RsABDrOlXjmehYtTe7yqNfKv+klH1PHqZBq8nJXnrpOMXfLTPrIdHbQ31a4VgEWpn2AVJHAFBA/WweJiyZBw==";
 
 static const char SECOND_LIST[] =
 	"{\"files\":\"https://unused/{slug}/{version}/{path}\",\"preview\":\"https://unused\",\"maps\":[{\"slug\":\"Ca"
@@ -61,7 +66,7 @@ static const char SECOND_LIST[] =
 	"dcb2dd4f0c22ab2580ee25f2a365cf\"],[\"page.png\",5,\"5e2617f28c6b18450cc9c52e2ccc82241a4bf35b614e4c75"
 	"25efce477ba55907\"]]}]}"
 ;
-static const char SECOND_LIST_SIGNATURE[] = "o+dX7T3kL9sK0jLJ4RVe0ryUu9gPhg4BeODAOOMMRKXcXs2t655LV4+6P9pvkVAbSkLXtASFXMtYYse5d/6RBQ==";
+static const char SECOND_LIST_SIGNATURE[] = "mDJbkmmgH1BtINDw8dmwoAErDjFDjNo2OquecLsnIbv2GynrZZGhKvHyJMMG/OjjgGZHR/GRXX7GiFHB4zNQCw==";
 
 static const struct { const char *path; const char *base64; } SITE_FILES[] = {
 	{ "/api/maps/Canyon%20Fodder/1/Canyon%20Fodder.map.z",
@@ -196,4 +201,6 @@ static const struct { const char *path; const char *base64; } SITE_FILES[] = {
 		"b2xk" },
 	{ "/api/maps/Old%20Desert/1/Old%20Desert.tga",
 		"cGlj" },
+	{ "/api/maps/Later/1/Later.map",
+		"bGF0ZXI=" },
 };

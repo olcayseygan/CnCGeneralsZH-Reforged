@@ -30,6 +30,7 @@
 
 #include "zhio.h"
 #include "Common/GlobalData.h"
+#include "Common/version.h"
 #include "GameClient/MapDownloads.h"
 #include "GameClient/MapUtil.h"
 #include "GameNetwork/Online/MapSite.h"
@@ -84,6 +85,8 @@ static void begin( void )
 	settings.caPem = readAll( TheGlobalData->m_onlineCAFile );
 	settings.maps = onDisk( TheMapCache->getReforgedMapDir() );
 	settings.kept = onDisk( kept );
+	if (TheVersion)
+		settings.game = TheVersion->getReleaseVersion().str();
 	s_site.reset( new MapSite );
 	if (s_site->start( settings ))
 		return;

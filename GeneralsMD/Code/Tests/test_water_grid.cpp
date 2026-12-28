@@ -5914,6 +5914,8 @@ TEST(water_render_cache_preferences_preserve_loading_data_and_invalidate_every_s
 		cache.staticSamples.BeginRender();
 		cache.staticSamples.Get(1,2,3,[&]() { return staticCacheReference(field,1,2,3); });
 		CHECK(cache.terrain.Prewarm(heights.data(),9,9,1,10));
+		cache.gridSamples.BeginRender();
+		CHECK(cache.gridSamples.Claim(field,std::vector<float>(),4));
 		cache.samples.Store(key,7);
 	};
 	populate();
@@ -5921,6 +5923,7 @@ TEST(water_render_cache_preferences_preserve_loading_data_and_invalidate_every_s
 	auto retained=[&]() {
 		CHECK(cache.topology.EntryCount()==1 && cache.prepared.EntryCount()==1);
 		CHECK(cache.staticSamples.Size()==1 && cache.terrain.EntryCount()==1);
+		CHECK(cache.gridSamples.PatchCount()==1);
 	};
 	retained();
 	CHECK(!cache.samples.Find(key)); // animated payloads never survive a render
@@ -5940,11 +5943,17 @@ TEST(water_render_cache_preferences_preserve_loading_data_and_invalidate_every_s
 		cache.BeginRender(next);
 		CHECK(cache.topology.EntryCount()==0 && cache.prepared.EntryCount()==0);
 		CHECK(cache.staticSamples.Size()==0 && cache.terrain.EntryCount()==0 && !cache.samples.Find(key));
+		CHECK(cache.gridSamples.PatchCount()==0);
 		cache.BeginRender(settings);
 	}
 	populate();cache.Clear();
 	CHECK(cache.topology.EntryCount()==0 && cache.prepared.EntryCount()==0);
 	CHECK(cache.staticSamples.Size()==0 && cache.terrain.EntryCount()==0 && !cache.samples.Find(key));
+	CHECK(cache.gridSamples.PatchCount()==0);
+	cache.gridSamples.BeginRender();
+	CHECK(!cache.gridSamples.Claim(field,std::vector<float>(),WaterSurfaceModel::VertexBudget+1));
+	CHECK(cache.gridSamples.Claim(field,std::vector<float>(),WaterSurfaceModel::VertexBudget));
+	CHECK(!cache.gridSamples.Claim(field,std::vector<float>(),1));
 }
 
 TEST(water_static_terrain_snapshot_preserves_original_render_map_interpolation)
@@ -5975,3 +5984,376 @@ TEST(water_static_terrain_snapshot_preserves_original_render_map_interpolation)
 				}
 	CHECK(WaterStaticSampleCache::TerrainDepth(nullptr,0,0,0,10,1,0,0,7)==0);
 }
+
+#if defined(__linux__)
+#include "Common/JobSystem.h"
+#include "Platform/ModernWaterMaterial.h"
+#include "Platform/WaterProjectedMeshCache.h"
+#include "Common/MapObject.h"
+#include "W3DDevice/GameClient/W3DShroud.h"
+
+namespace {
+class FakeShroud : public W3DShroud {
+	static const Int CELLS = 8, MARGIN = 16, WIDE = CELLS + 2 * MARGIN;
+	std::vector<UnsignedShort> texels;
+public:
+	FakeShroud() : texels(WIDE * WIDE)
+	{
+		for (Int y = 0; y < WIDE; ++y) for (Int x = 0; x < WIDE; ++x)
+			texels[y * WIDE + x] = UnsignedShort(((x * 7 + y * 11) % 64) << 5);
+		m_numCellsX = m_numCellsY = CELLS;
+		m_cellWidth = m_cellHeight = 30;
+		m_srcTexturePitch = WIDE * 2;
+		m_srcTextureData = &texels[MARGIN * WIDE + MARGIN];
+	}
+	~FakeShroud() { m_srcTextureData = NULL; }
+};
+
+class WaterPatchProbe : public WaterRenderObjClass {
+public:
+	Vector3 points[4];
+	WaterSurfaceModel::Point corners[4];
+	WaterSurfaceModel::Point edges[4][WaterSurfaceModel::MeshCells + 1];
+	ModernOpticalTexture ocean;
+	FakeShroud *shroud = NULL;
+	static const Int LEVEL = 8;
+
+	void prepare()
+	{
+		m_modernMeshCells = 64;
+		m_modernMeshMorph = 0.6f;
+		m_modernWindGain = 1.3f;
+		m_riverVOrigin = 0.25f;
+		m_modernHeightWidth = m_modernHeightHeight = 40;
+		m_modernHeightBorder = 4;
+		m_modernHeights.resize(1600);
+		for (size_t i = 0; i < 1600; ++i) m_modernHeights[i] = UnsignedByte((i * 37) % 17);
+		ocean.level = LEVEL;
+		ocean.ocean.resize(1600);
+		ocean.shoreContext.exposure.resize(1600);
+		for (size_t i = 0; i < 1600; ++i) {
+			const Int column = Int(i % 40);
+			ocean.ocean[i] = UnsignedByte(column < 12 ? 0 : min(255, (column - 12) * 40));
+			ocean.shoreContext.exposure[i] = UnsignedByte(i % 251);
+		}
+		setCorners(0);
+		ModernWaterObstacle circle = {};
+		circle.position.Set(60, 40, LEVEL);
+		circle.radius = 14;
+		circle.height = 20;
+		ModernWaterObstacle box = circle;
+		box.position.Set(180, 120, LEVEL);
+		box.radius = 30;
+		box.major = 24;
+		box.minor = 12;
+		box.cosine = 0.8f;
+		box.sine = 0.6f;
+		box.box = TRUE;
+		ModernWaterObstacle far = circle;
+		far.position.Set(4000, 4000, LEVEL);
+		ModernWaterObstacle edge = circle;
+		edge.position.Set(-20, 90, LEVEL);
+		ModernWaterObstacle hulled = box;
+		hulled.position.Set(100, 150, LEVEL);
+		hulled.hasHull = TRUE;
+		m_modernPatchObstacles = {circle, box, far, edge, hulled};
+		m_modernHulls.clear();
+		m_modernHulls.push_back(foamTestHull(150, 60, 1, 0, 0, LEVEL));
+	}
+	void setCorners(Real shift)
+	{
+		points[0].Set(shift, shift, LEVEL);
+		points[1].Set(220 + shift, shift, LEVEL);
+		points[2].Set(240 + shift, 160, LEVEL);
+		points[3].Set(shift, 180, LEVEL);
+		const WaterSurfaceModel::Point camera = {100, -50, 130};
+		for (Int i = 0; i < 4; ++i) corners[i] = {points[i].X, points[i].Y, points[i].Z};
+		for (Int i = 0; i <= m_modernMeshCells; ++i) {
+			const Real t = Real(i) / m_modernMeshCells;
+			edges[0][i] = WaterSurfaceModel::EdgePoint(corners[0], corners[1], t, camera);
+			edges[1][i] = WaterSurfaceModel::EdgePoint(corners[1], corners[2], t, camera);
+			edges[2][i] = WaterSurfaceModel::EdgePoint(corners[3], corners[2], t, camera);
+			edges[3][i] = WaterSurfaceModel::EdgePoint(corners[0], corners[3], t, camera);
+		}
+	}
+	void setTime(Real seconds) { m_modernWaveTime = seconds; }
+	void moveObstacle() { m_modernPatchObstacles[0].position.X += 9; }
+	void raiseTerrain() { for (UnsignedByte &h : m_modernHeights) h = UnsignedByte(h + 6); }
+	void invalidate() { clearModernWaterRenderCaches(); }
+
+	// modernWaterDamping as it stood before the obstacle early-out reached offshore zero, terrain cached.
+	Real frozenDamping(Real x, Real y, Real z, Real offshore, Real *obstacleAttenuation, Real *terrainDepth,
+		Real *hullFreeDamping, Real *hullFreeObstacle, const Real *cachedTerrain) const
+	{
+		if (obstacleAttenuation) *obstacleAttenuation=1.0f;
+		if (hullFreeObstacle) *hullFreeObstacle=1.0f;
+		if (hullFreeDamping) *hullFreeDamping=0.0f;
+		Real damping=cachedTerrain[1],cleanObstacle=1.0f;
+		if (terrainDepth) *terrainDepth=cachedTerrain[0];
+		const Bool clean=hullFreeDamping && cleanWaterApplies(z);
+		if (damping<=0.0f && !hullFreeObstacle && !clean) return 0.0f;
+		const WaterObstacleIndex::Range candidates=offshore>0.0f?m_modernObstacleIndex.Query(x,y):WaterObstacleIndex::Range{};
+		const size_t obstacleCount=candidates.indexed?candidates.count:m_modernPatchObstacles.size();
+		for (size_t i=0;i<obstacleCount;++i) {
+			const ModernWaterObstacle &o=m_modernPatchObstacles[candidates.indexed?candidates.indices[i]:i];
+			if (z<o.position.Z-12.0f || z>o.position.Z+o.height+3.0f) continue;
+			const Real dx=x-o.position.X,dy=y-o.position.Y;
+			if (offshore>0.0f && WaterSurfaceModel::BeyondObstacleFade(dx,dy,o.radius)) continue;
+			Real obstacleDamping;
+			if (o.hasHull && offshore>0.0f) {
+				const Real legacy=offshore<1.0f?WaterSurfaceModel::ShoreDamping(sqrtf(dx*dx+dy*dy)-o.radius):1.0f;
+				obstacleDamping=legacy+(1.0f-legacy)*offshore;
+			} else if (o.box && offshore>0.0f) {
+				const Real localX=dx*o.cosine+dy*o.sine,localY=-dx*o.sine+dy*o.cosine;
+				obstacleDamping=WaterSurfaceModel::BoxDamping(localX,localY,o.major,o.minor);
+				if (offshore<1.0f) {
+					const Real legacy=WaterSurfaceModel::ShoreDamping(sqrtf(dx*dx+dy*dy)-o.radius);
+					obstacleDamping=legacy+(obstacleDamping-legacy)*offshore;
+				}
+			} else obstacleDamping=WaterSurfaceModel::ShoreDamping(sqrtf(dx*dx+dy*dy)-o.radius);
+			if(!o.hasHull)cleanObstacle=min(cleanObstacle,obstacleDamping);
+			if (hullFreeObstacle && !o.hasHull) *hullFreeObstacle=min(*hullFreeObstacle,obstacleDamping);
+			if(damping>0.0f) {
+				if (obstacleAttenuation) *obstacleAttenuation=min(*obstacleAttenuation,obstacleDamping);
+				damping=min(damping,obstacleDamping);
+			}
+			if (damping<=0.0f && !hullFreeObstacle && !clean) return 0.0f;
+		}
+		if (hullFreeDamping) *hullFreeDamping=clean?cleanObstacle:damping;
+		if (offshore>0.0f && damping>0.0f) {
+			const Real hull=1.0f+(modernHullDamping(x,y,z)-1.0f)*offshore;
+			damping=min(damping,hull);
+			if (obstacleAttenuation) *obstacleAttenuation=min(*obstacleAttenuation,hull);
+		}
+		return damping;
+	}
+	bool dryLandDampingMatches() const
+	{
+		const Real open[2] = {100.0f, 1.0f};
+		for (Int j = -40; j <= 80; ++j) for (Int i = -40; i <= 120; ++i) {
+			const Real x = i * 2.5f, y = j * 3.5f;
+			Real a[4] = {-1, -1, -1, -1}, b[4] = {-1, -1, -1, -1};
+			a[0] = frozenDamping(x, y, LEVEL, 0, &a[1], NULL, &a[2], &a[3], open);
+			b[0] = modernWaterDamping(x, y, LEVEL, 0, &b[1], NULL, &b[2], &b[3], open);
+			if (memcmp(a, b, sizeof(a)) != 0) return false;
+			if (frozenDamping(x, y, LEVEL, 0, NULL, NULL, NULL, NULL, open) !=
+				modernWaterDamping(x, y, LEVEL, 0, NULL, NULL, NULL, NULL, open)) return false;
+		}
+		return true;
+	}
+	static Int frozenShroud(W3DShroud *shroud, Real x, Real y, Int diffuse)
+	{
+		if (!shroud) return diffuse;
+		const Int level = shroud->getTexelLevel(REAL_TO_INT_FLOOR(x / shroud->getCellWidth()),
+			REAL_TO_INT_FLOOR(y / shroud->getCellHeight()));
+		if (level >= 255) return diffuse;
+		return ((((diffuse >> 24) & 0xff) * level / 255) << 24) | ((((diffuse >> 16) & 0xff) * level / 255) << 16) |
+			((((diffuse >> 8) & 0xff) * level / 255) << 8) | ((diffuse & 0xff) * level / 255);
+	}
+	void terrainOf(const WaterSurfaceModel::Point &p, Real offshore, Real out[2]) const
+	{
+		out[0] = WaterStaticSampleCache::TerrainDepth(m_modernHeights.data(), m_modernHeightWidth, m_modernHeightHeight,
+			m_modernHeightBorder, MAP_XY_FACTOR, MAP_HEIGHT_SCALE, p.x, p.y, p.z);
+		out[1] = WaterSurfaceModel::TerrainDamping(out[0], offshore);
+	}
+	std::vector<VertexFormatXYZNDUV2> reference(Bool river, Bool flatField = TRUE)
+	{
+		const Int cells = m_modernMeshCells, side = cells + 1;
+		std::vector<VertexFormatXYZNDUV2> grid(side * side);
+		VertexFormatXYZNDUV2 *vertex = grid.data();
+		for (Int j = 0; j <= cells; ++j) for (Int i = 0; i <= cells; ++i) {
+			const Real u = (Real) i / cells, v = (Real) j / cells;
+			const WaterSurfaceModel::Point boundary[4] = {edges[0][i], edges[1][j], edges[2][i], edges[3][j]};
+			const WaterSurfaceModel::Point p = WaterSurfaceModel::PatchPoint(corners, boundary, u, v);
+			const WaterSurfaceModel::Sample offshore = !river && flatField ? WaterSurfaceModel::SampleOffshore(ocean.ocean.data(),
+				m_modernHeightWidth, m_modernHeightHeight, p.x / MAP_XY_FACTOR + m_modernHeightBorder,
+				p.y / MAP_XY_FACTOR + m_modernHeightBorder, MAP_XY_FACTOR) : WaterSurfaceModel::Sample{0, 0, 0};
+			Real attenuation = 1.0f, terrain[2];
+			terrainOf(p, offshore.height, terrain);
+			const Real damping = frozenDamping(p.x, p.y, p.z, offshore.height, river ? NULL : &attenuation, NULL,
+				NULL, NULL, terrain);
+			WaterSurfaceModel::Sample wave = {0, 0, 0};
+			if (damping > 0.0f) {
+				if (offshore.height > 0.0f) wave.height = WaterSurfaceModel::EvaluateBlendedHeight(p.x, p.y, m_modernWaveTime, offshore);
+				else wave = WaterSurfaceModel::EvaluateBlended(p.x, p.y, m_modernWaveTime, offshore);
+			}
+			vertex->x = p.x;
+			vertex->y = p.y;
+			ModernWaterMaterial::ApplyWindGain(wave, m_modernWindGain);
+			vertex->z = p.z + damping * wave.height;
+			vertex->diffuse = river ? frozenShroud(shroud, p.x, p.y, 0x80405060) : WaterSurfaceModel::EncodeObstacleAttenuation(0x80405060, attenuation);
+			vertex->u1 = river ? (1.0f - u) * 0.5f : 0.0f;
+			vertex->v1 = river ? 2.0f + (3.5f - 2.0f) * v - m_riverVOrigin : p.y / 150.0f;
+			vertex->u2 = damping;
+			vertex->v2 = p.z;
+			if (!river) {
+				vertex->nx = vertex->ny = 0.0f;
+				vertex->nz = 1.0f;
+			} else {
+				const Real nx = -wave.dx * damping, ny = -wave.dy * damping, inv = 1.0f / sqrtf(1.0f + nx * nx + ny * ny);
+				vertex->nx = nx * inv;
+				vertex->ny = ny * inv;
+				vertex->nz = inv;
+			}
+			++vertex;
+		}
+		for (Int j = 0; j <= cells; ++j) for (Int i = 0; i <= cells; ++i) {
+			if (((i|j) & 1) == 0) continue;
+			const WaterSurfaceModel::CoarsePair pair = WaterSurfaceModel::CoarsePairForVertex(i, j, cells);
+			const VertexFormatXYZNDUV2 &a = grid[pair.first], &b = grid[pair.second];
+			VertexFormatXYZNDUV2 &v = grid[j * side + i];
+			const Real amount = m_modernMeshMorph;
+			v.x = WaterSurfaceModel::MorphCoordinate(v.x, a.x, b.x, amount);
+			v.y = WaterSurfaceModel::MorphCoordinate(v.y, a.y, b.y, amount);
+			v.z = WaterSurfaceModel::MorphCoordinate(v.z, a.z, b.z, amount);
+			v.u1 = WaterSurfaceModel::MorphCoordinate(v.u1, a.u1, b.u1, amount);
+			v.v1 = WaterSurfaceModel::MorphCoordinate(v.v1, a.v1, b.v1, amount);
+			v.u2 = WaterSurfaceModel::MorphCoordinate(v.u2, a.u2, b.u2, amount);
+			v.v2 = WaterSurfaceModel::MorphCoordinate(v.v2, a.v2, b.v2, amount);
+			v.nx = WaterSurfaceModel::MorphCoordinate(v.nx, a.nx, b.nx, amount);
+			v.ny = WaterSurfaceModel::MorphCoordinate(v.ny, a.ny, b.ny, amount);
+			v.nz = WaterSurfaceModel::MorphCoordinate(v.nz, a.nz, b.nz, amount);
+			v.diffuse = WaterSurfaceModel::MorphColour(v.diffuse, a.diffuse, b.diffuse, amount);
+		}
+		return grid;
+	}
+	std::vector<VertexFormatXYZNDUV2> threaded(Bool river, Bool flatField = TRUE, size_t claimedBefore = 0)
+	{
+		const Int side = m_modernMeshCells + 1;
+		std::vector<VertexFormatXYZNDUV2> grid(side * side);
+		m_modernRenderCaches.BeginRender(WaterRenderCaches::Settings());
+		if (claimedBefore)
+			m_modernRenderCaches.gridSamples.Claim(NULL, std::vector<float>(), claimedBefore);
+		ModernGridPatch patch = {points, corners, edges, river, 2.0f, 3.5f, river || !flatField ? NULL : &ocean,
+			Int(0x80405060), shroud};
+		fillModernGridPatch(grid.data(), patch);
+		return grid;
+	}
+	bool matches(Bool river, Bool flatField = TRUE, size_t claimedBefore = 0)
+	{
+		const auto expected = reference(river, flatField), actual = threaded(river, flatField, claimedBefore);
+		return expected.size() == actual.size() &&
+			memcmp(expected.data(), actual.data(), expected.size() * sizeof(expected[0])) == 0;
+	}
+
+	bool projectedMatches(const WaterProjectedMesh::Mesh &mesh)
+	{
+		m_modernRenderCaches.BeginRender(WaterRenderCaches::Settings());
+		m_modernProjectedCacheEnabled = FALSE;
+		computeModernProjectedSamples(mesh, LEVEL, ocean, TRUE);
+		if (m_modernProjectedSamples.size() != mesh.vertices.size()) return false;
+		size_t compared = 0;
+		for (size_t n = 0; n < mesh.vertices.size(); ++n) {
+			if (mesh.vertices[n].boundary >= 0) continue;
+			const WaterSurfaceModel::Point p = {Real(mesh.vertices[n].world.x), Real(mesh.vertices[n].world.y), Real(LEVEL)};
+			const WaterSurfaceModel::Sample offshore = WaterSurfaceModel::SampleOffshore(ocean.ocean.data(), 40, 40,
+				p.x / MAP_XY_FACTOR + m_modernHeightBorder, p.y / MAP_XY_FACTOR + m_modernHeightBorder, MAP_XY_FACTOR);
+			ModernProjectedSample sample;
+			sample.obstacle = sample.hullFreeObstacle = 1;
+			Real terrainDepth = 0, hullFreeDamping = 0, terrain[2];
+			terrainOf(p, offshore.height, terrain);
+			sample.damping = frozenDamping(p.x, p.y, p.z, offshore.height, &sample.obstacle, &terrainDepth,
+				&hullFreeDamping, &sample.hullFreeObstacle, terrain);
+			sample.offshore = offshore.height;
+			sample.exposure = WaterSurfaceModel::SampleOffshore(ocean.shoreContext.exposure.data(), 40, 40,
+				p.x / MAP_XY_FACTOR + m_modernHeightBorder, p.y / MAP_XY_FACTOR + m_modernHeightBorder, MAP_XY_FACTOR).height;
+			sample.fftDamping = WaterFftGeometry::SafeDamping(hullFreeDamping, terrainDepth);
+			sample.height = sample.damping > 0 ? WaterSurfaceModel::EvaluateBlendedHeight(p.x, p.y, m_modernWaveTime,
+				offshore) * sample.damping * m_modernWindGain : 0;
+			if (!m_modernProjectedReady[n] || memcmp(&sample, &m_modernProjectedSamples[n], sizeof(sample)) != 0) return false;
+			++compared;
+		}
+		return compared > 100;
+	}
+	void makeNonFinite()
+	{
+		const WaterSurfaceModel::Point p = {std::numeric_limits<float>::quiet_NaN(), 0, 0};
+		for (Int i = 0; i < 4; ++i) corners[i] = p;
+		for (Int e = 0; e < 4; ++e) for (Int i = 0; i <= m_modernMeshCells; ++i) edges[e][i] = p;
+		m_modernPatchObstacles.clear();
+		m_modernMeshMorph = 0;
+	}
+};
+
+struct WaterPatchScene {
+	WaterTransparencySetting *saved;
+	WaterPatchScene()
+	{
+		boot();
+		JobSystem::init(7);
+		saved = (WaterTransparencySetting*)TheWaterTransparency.getNonOverloadedPointer();
+		TheWaterTransparency = newInstance(WaterTransparencySetting);
+	}
+	// ~WaterRenderObjClass deletes the current TheWaterTransparency
+	~WaterPatchScene()
+	{
+		TheWaterTransparency = saved;
+		JobSystem::shutdown();
+	}
+};
+}
+
+TEST(water_patch_cached_threaded_vertices_match_the_single_threaded_reference)
+{
+	WaterPatchScene scene;
+	{
+		FakeShroud shroud;
+		WaterPatchProbe water;
+		water.prepare();
+		CHECK(water.dryLandDampingMatches());
+		WaterProjectedMesh::Mesh mesh;
+		const WaterProjectedMesh::Point polygon[4] = {{-95,-170},{81,-110},{120,92},{-64,170}};
+		CHECK(mesh.vertices.empty());
+		CHECK(WaterProjectedMeshCache::Cache().Build(polygon, testWaterProjection(), {64,48}, mesh));
+		for (Real seconds : {0.0f, 41.7f}) {
+			water.setTime(seconds);
+			for (Bool river : {TRUE, FALSE}) {
+				CHECK(water.matches(river));
+				CHECK(water.matches(river));
+			}
+			CHECK(water.projectedMatches(mesh));
+		}
+		water.moveObstacle();
+		CHECK(water.matches(TRUE) && water.matches(FALSE) && water.projectedMatches(mesh));
+		water.setCorners(3);
+		CHECK(water.matches(TRUE) && water.matches(FALSE));
+		const auto before = water.threaded(TRUE);
+		water.raiseTerrain();
+		const auto stale = water.threaded(TRUE);
+		CHECK(memcmp(before.data(), stale.data(), before.size() * sizeof(before[0])) == 0);
+		water.invalidate();
+		CHECK(water.matches(TRUE) && water.matches(FALSE) && water.projectedMatches(mesh));
+		water.shroud = &shroud;
+		CHECK(water.matches(TRUE) && water.matches(TRUE) && water.matches(FALSE));
+		water.shroud = NULL;
+		CHECK(water.matches(TRUE, TRUE, WaterSurfaceModel::VertexBudget));
+		CHECK(water.matches(FALSE, TRUE, WaterSurfaceModel::VertexBudget - 100));
+	}
+}
+
+TEST(water_patch_river_and_flat_patches_without_a_field_keep_their_own_samples)
+{
+	WaterPatchScene scene;
+	{
+		WaterPatchProbe water;
+		water.prepare();
+		water.setTime(3.5f);
+		CHECK(water.matches(TRUE));
+		CHECK(water.matches(FALSE, FALSE));
+		CHECK(water.matches(TRUE));
+	}
+}
+
+TEST(water_patch_non_finite_vertices_are_never_taken_from_the_cache)
+{
+	WaterPatchScene scene;
+	{
+		WaterPatchProbe water;
+		water.prepare();
+		water.makeNonFinite();
+		for (Int pass = 0; pass < 2; ++pass)
+			for (const VertexFormatXYZNDUV2 &v : water.threaded(TRUE))
+				CHECK(v.u2 == 0.0f); // dry there; an empty entry would answer one
+	}
+}
+#endif

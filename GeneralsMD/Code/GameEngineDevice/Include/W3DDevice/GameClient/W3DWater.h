@@ -61,6 +61,7 @@
 #include "Platform/WaterHullPoseCache.h"
 #include "Platform/WaterRenderCaches.h"
 #include "Platform/WaterVesselMotion.h"
+#include "dx8fvf.h"
 #include "Platform/WaterFoamHistory.h"
 #include "Platform/WaterShoreSource.h"
 
@@ -81,6 +82,7 @@ class MeshModelClass;
 
 class PolygonTrigger;
 class WaterTracksRenderSystem;
+class W3DShroud;
 class Xfer;
 /// Custom render object that draws mirrors, water, and skies.
 /**
@@ -467,6 +469,32 @@ protected:
 	void refreshModernWaterOpticalPolygons(void);
 	TextureClass *modernWaterOpticalTexture(Real level);
 	void drawModernWaterPatch(const Vector3 points[4], Bool river, Real riverStart = 0, Real riverEnd = 1);
+	struct ModernGridPatch {
+		const Vector3 *points;
+		const WaterSurfaceModel::Point *corners;
+		const WaterSurfaceModel::Point (*edges)[WaterSurfaceModel::MeshCells + 1];
+		Bool river;
+		Real riverStart, riverEnd;
+		const ModernOpticalTexture *ocean;
+		Int diffuse;
+		W3DShroud *shroud;
+	};
+	struct ModernGridSample {
+		WaterSurfaceModel::Point position;
+		WaterSurfaceModel::Sample offshore;
+		Real damping, obstacle;
+		Int diffuse;
+		Real u, v;
+	};
+	WaterGridSampleCache::Entry *claimModernGridSamples(const ModernGridPatch &patch);
+	ModernGridSample modernGridSample(const ModernGridPatch &patch, WaterGridSampleCache::Entry *entries, Int i, Int j) const;
+	void fillModernGridPatch(VertexFormatXYZNDUV2 *grid, const ModernGridPatch &patch);
+	WaterStaticSampleCache::Sample modernStaticFields(const ModernOpticalTexture &ocean, Real x, Real y, Real z) const;
+	ModernProjectedSample modernProjectedSample(const WaterSurfaceModel::Point &p, const WaterStaticSampleCache::Sample &fields, Bool waveCage) const;
+	void computeModernProjectedSamples(const WaterProjectedMesh::Mesh &mesh, Real level, const ModernOpticalTexture &ocean, Bool waveCage);
+	std::vector<ModernProjectedSample> m_modernProjectedSamples;
+	std::vector<UnsignedByte> m_modernProjectedReady;
+	std::vector<float> m_modernGridInputs;
 	Real modernWaterDamping(Real x, Real y, Real z, Real offshore=0.0f, Real *obstacleAttenuation=NULL, Real *terrainDepth=NULL, Real *hullFreeDamping=NULL, Real *hullFreeObstacle=NULL, const Real *cachedTerrain=NULL) const;
 	Bool m_renderingMirror = FALSE; ///< prevents a water draw sampling the mirror being written
 	void cleanupJbaWaterShader(void);

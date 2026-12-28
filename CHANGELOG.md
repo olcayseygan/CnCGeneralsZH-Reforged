@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Modern water asks less of your processor
+
+In a large battle on Linux, Modern water took a large share of the processor's time in every frame. The game now keeps what does not change from one frame to the next, and spreads the work of filling in the water over your processor's cores. The water is meant to look as it did.
+
 ## An online home with your friends on it
 
 Friends used to sit behind a key in a box of their own, so you had to open it to find out whether anybody was on. They now stand down the left side of the online home, sorted by what you can do about them: requests to answer first, then who is in a match and what it is, who waits in a room you can join with one click, who is free to be invited. Those who are offline fold away under their count. Below them is your party of up to four, with an empty seat to click when you want somebody in it.

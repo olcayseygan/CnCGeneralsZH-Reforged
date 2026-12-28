@@ -1,6 +1,7 @@
 // Distributed under the repository's GPL-3.0 terms; see LICENSE.md.
 #pragma once
 
+#include "WaterGridSampleCache.h"
 #include "WaterPreparedMeshCache.h"
 #include "WaterProjectedMeshCache.h"
 #include "WaterProjectedSampleCache.h"
@@ -31,6 +32,7 @@ public:
 	WaterPreparedMeshCache::Cache prepared;
 	WaterProjectedSampleCache::Cache<Sample> samples;
 	WaterStaticSampleCache::Cache staticSamples;
+	WaterGridSampleCache::Cache gridSamples;
 	WaterTerrainCulling::WetNodeCache terrain;
 
 	// Style, terrain, polygon, map and device lifecycle boundaries call Clear.
@@ -39,6 +41,7 @@ public:
 		prepared.Clear();
 		samples.Clear();
 		staticSamples.Clear();
+		gridSamples.Clear();
 		terrain.Clear();
 		configured=false;
 	}
@@ -49,6 +52,7 @@ public:
 		// The first view must retain static data prepared during loading.
 		samples.BeginRender();
 		staticSamples.BeginRender();
+		gridSamples.BeginRender();
 	}
 };
 }

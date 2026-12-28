@@ -2331,6 +2331,7 @@ extern UnsignedInt TheTranslucentDraws;
 extern UnsignedInt TheSortingPolygonsRefused;
 extern UnsignedInt TheParticlesPastGroupLimit;
 extern Real TheShadowMapMS;
+extern Real TheWaterMS;
 extern Int TheShadowMapCasters;
 extern UnsignedInt TheShadowMapDraws;
 extern Real ThePostChainMS;
@@ -3859,7 +3860,7 @@ void GameEngine::update( void )
 		static Real fpsRadarTotal = 0.0f, fpsAudioTotal = 0.0f, fpsDrawTotal = 0.0f, fpsDrawMax = 0.0f;
 		static Real fpsSceneTotal = 0.0f, fpsUITotal = 0.0f, fpsPostTotal = 0.0f, fpsWinTotal = 0.0f;
 		static Real fpsShadowTotal = 0.0f, fpsFillTotal = 0.0f, fpsTranslucentTotal = 0.0f;
-		static Real fpsPostChainTotal = 0.0f, fpsIconTotal = 0.0f;
+		static Real fpsPostChainTotal = 0.0f, fpsIconTotal = 0.0f, fpsWaterTotal = 0.0f;
 		static Real fpsSortTotal = 0.0f, fpsCopyTotal = 0.0f, fpsSortDrawTotal = 0.0f;
 		static Int fpsCasterTotal = 0;
 		static UnsignedInt fpsShadowDrawTotal = 0, fpsSceneDrawTotal = 0, fpsTranslucentDrawTotal = 0;
@@ -3871,7 +3872,7 @@ void GameEngine::update( void )
 		TheOverlapWindowMS = 0.0f;
 		TheParticleUpdateMS = TheParticleFillMS = TheTranslucentMS = 0.0f;
 		TheTranslucentDraws = TheSortingPolygonsRefused = TheParticlesPastGroupLimit = 0;
-		TheShadowMapMS = ThePostChainMS = TheIconDrawMS = 0.0f;
+		TheShadowMapMS = ThePostChainMS = TheIconDrawMS = TheWaterMS = 0.0f;
 		TheSortingSortMS = TheSortingCopyMS = TheSortingDrawMS = 0.0f;
 		TheSortingEntries = 0;
 		TheShadowMapCasters = 0;
@@ -4123,6 +4124,7 @@ void GameEngine::update( void )
 		fpsFillTotal += TheParticleFillMS;
 		fpsTranslucentTotal += TheTranslucentMS;
 		fpsPostChainTotal += ThePostChainMS;
+		fpsWaterTotal += TheWaterMS;
 		fpsIconTotal += TheIconDrawMS;
 		fpsCasterTotal += TheShadowMapCasters;
 		fpsShadowDrawTotal += TheShadowMapDraws;
@@ -4190,7 +4192,7 @@ void GameEngine::update( void )
 										 fpsLogicTotal / fpsFrames, fpsLogicMax,
 										 (Real)windowMS - fpsClientTotal - fpsLogicTotal,
 										 fpsNoTickPasses, fpsNoTickPasses ? fpsNoTickClientTotal / fpsNoTickPasses : 0.0f));
-					DEBUG_LOG(("SCENE SPLIT frame %d: shadow %.1f ms, %d casters, %u shadow draws | fill %.1f translucent %.1f (%u draws) | sort %.1f copy %.1f draw %.1f (%u entries, %u on screen) | icons %.1f | postchain %.1f | scene draws %u\n",
+					DEBUG_LOG(("SCENE SPLIT frame %d: shadow %.1f ms, %d casters, %u shadow draws | fill %.1f translucent %.1f (%u draws) | sort %.1f copy %.1f draw %.1f (%u entries, %u on screen) | icons %.1f | postchain %.1f | water %.1f ms | scene draws %u\n",
 										 TheGameLogic->getFrame(),
 										 fpsShadowTotal / fpsFrames, fpsCasterTotal / fpsFrames, fpsShadowDrawTotal / fpsFrames,
 										 fpsFillTotal / fpsFrames, fpsTranslucentTotal / fpsFrames,
@@ -4198,6 +4200,7 @@ void GameEngine::update( void )
 										 fpsSortTotal / fpsFrames, fpsCopyTotal / fpsFrames, fpsSortDrawTotal / fpsFrames,
 										 fpsSortEntryTotal / fpsFrames, fpsOnScreenTotal / fpsFrames,
 										 fpsIconTotal / fpsFrames, fpsPostChainTotal / fpsFrames,
+										 fpsWaterTotal / fpsFrames,
 										 fpsSceneDrawTotal / fpsFrames));
 				}
 				fpsFrames = 0;
@@ -4207,7 +4210,7 @@ void GameEngine::update( void )
 				fpsRadarTotal = fpsAudioTotal = fpsDrawTotal = fpsDrawMax = 0.0f;
 				fpsSceneTotal = fpsUITotal = fpsPostTotal = fpsWinTotal = 0.0f;
 				fpsShadowTotal = fpsFillTotal = fpsTranslucentTotal = 0.0f;
-				fpsPostChainTotal = fpsIconTotal = 0.0f;
+				fpsPostChainTotal = fpsIconTotal = fpsWaterTotal = 0.0f;
 				fpsSortTotal = fpsCopyTotal = fpsSortDrawTotal = 0.0f;
 				fpsCasterTotal = 0;
 				fpsShadowDrawTotal = fpsSceneDrawTotal = fpsTranslucentDrawTotal = 0;

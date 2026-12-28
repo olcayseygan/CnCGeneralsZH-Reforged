@@ -44,6 +44,21 @@ public:
     void Clear() { entries.clear(); cursor = 0; }
     size_t Size() const { return entries.size(); }
 
+    size_t Claim(size_t count) {
+        const size_t first = cursor;
+        cursor = (std::min)(limit, cursor + count);
+        if (entries.size() < cursor) entries.resize(cursor, Entry{{0x7fc00000u, 0, 0}, {}});
+        return first;
+    }
+    template<class Compute>
+    Sample GetAt(size_t index, float x, float y, float level, const Compute &compute) {
+        if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(level) || index >= entries.size())
+            return compute();
+        const auto key = WaterProjectedMesh::SampleKey(x, y, level);
+        if (!(entries[index].key == key)) entries[index] = {key, compute()};
+        return entries[index].value;
+    }
+
     template<class Compute>
     Sample Get(float x, float y, float level, const Compute &compute, bool *reused = nullptr) {
         if (reused) *reused = false;

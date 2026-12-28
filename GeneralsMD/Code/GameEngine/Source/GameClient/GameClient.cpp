@@ -158,6 +158,7 @@ UnsignedInt TheParticlesPastGroupLimit = 0;	///< on-screen particles doParticles
 // drawable in view.  A slow second that only says "scene" cannot tell those apart.
 //
 Real TheShadowMapMS = 0.0f;					///< W3DVolumetricShadowManager::renderShadowMap()
+Real TheWaterMS = 0.0f;								///< WaterRenderObjClass::Render()
 Int TheShadowMapCasters = 0;					///< casters that pass submitted
 UnsignedInt TheShadowMapDraws = 0;		///< draw calls that pass made
 Real ThePostChainMS = 0.0f;						///< Direct3D11_Finish_Scene(), inside the scene timer

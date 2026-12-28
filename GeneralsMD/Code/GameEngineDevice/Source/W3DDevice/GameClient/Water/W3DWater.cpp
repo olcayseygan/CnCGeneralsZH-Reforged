@@ -37,6 +37,7 @@
 #include "Lib/Clock.h"
 #include "Platform/RenderWaterFoam.h"
 #include "Platform/WaterSurfaceModel.h"
+#include "Common/JobSystem.h"
 #include "Platform/WaterPerformanceSettings.h"
 #include "Platform/ModernWaterMaterial.h"
 #include "Platform/WaterWaveHeading.h"
@@ -3680,6 +3681,18 @@ DECLARE_PERF_TIMER(Water)
 void WaterRenderObjClass::Render(RenderInfoClass & rinfo)
 {
 	USE_PERF_TIMER(Water)
+#ifdef DEBUG_LOGGING
+	extern Real TheWaterMS;
+	struct WaterClock {
+		const long long start = Clock_Ticks();
+		~WaterClock()
+		{
+			const long long freq = Clock_Ticks_Per_Second();
+			if (freq > 0)
+				TheWaterMS += (Real)((double)(Clock_Ticks() - start) * 1000.0 / (double)freq);
+		}
+	} waterClock;
+#endif
 	if (TheTerrainRenderObject && !TheTerrainRenderObject->getMap())
 		return;	//no map has been loaded yet.
 
@@ -4954,7 +4967,7 @@ Real WaterRenderObjClass::modernWaterDamping(Real x, Real y, Real z, Real offsho
 		const ModernWaterObstacle &o=m_modernPatchObstacles[candidates.indexed?candidates.indices[i]:i];
 		if (z<o.position.Z-12.0f || z>o.position.Z+o.height+3.0f) continue;
 		const Real dx=x-o.position.X,dy=y-o.position.Y;
-		if (offshore>0.0f && WaterSurfaceModel::BeyondObstacleFade(dx,dy,o.radius)) continue;
+		if (WaterSurfaceModel::BeyondObstacleFade(dx,dy,o.radius)) continue;
 		Real obstacleDamping;
 		if (o.hasHull && offshore>0.0f) {
 			// An actual rendered waterline replaces the broad collision box offshore. Preserve
@@ -4988,6 +5001,182 @@ Real WaterRenderObjClass::modernWaterDamping(Real x, Real y, Real z, Real offsho
 		if (obstacleAttenuation) *obstacleAttenuation=min(*obstacleAttenuation,hull);
 	}
 	return damping;
+}
+
+template<class Body> static void WaterParallelFor(Int count, Int granularity, Body body)
+{
+	JobSystem::parallel_for(count, granularity, [](Int index, void *context) { (*static_cast<Body *>(context))(index); }, &body);
+}
+
+WaterStaticSampleCache::Sample WaterRenderObjClass::modernStaticFields(const ModernOpticalTexture &ocean, Real x, Real y, Real z) const
+{
+	WaterStaticSampleCache::Sample value;
+	value.offshore=WaterSurfaceModel::SampleOffshore(ocean.ocean.data(),m_modernHeightWidth,m_modernHeightHeight,
+		x/MAP_XY_FACTOR+m_modernHeightBorder,y/MAP_XY_FACTOR+m_modernHeightBorder,MAP_XY_FACTOR);
+	value.exposure=WaterSurfaceModel::SampleOffshore(ocean.shoreContext.exposure.data(),m_modernHeightWidth,
+		m_modernHeightHeight,x/MAP_XY_FACTOR+m_modernHeightBorder,y/MAP_XY_FACTOR+m_modernHeightBorder,MAP_XY_FACTOR).height;
+	value.terrainDepth=WaterStaticSampleCache::TerrainDepth(m_modernHeights.data(),m_modernHeightWidth,m_modernHeightHeight,
+		m_modernHeightBorder,MAP_XY_FACTOR,MAP_HEIGHT_SCALE,x,y,z);
+	value.terrainDamping=WaterSurfaceModel::TerrainDamping(value.terrainDepth,value.offshore.height);
+	return value;
+}
+
+WaterRenderObjClass::ModernProjectedSample WaterRenderObjClass::modernProjectedSample(const WaterSurfaceModel::Point &p, const WaterStaticSampleCache::Sample &fields, Bool waveCage) const
+{
+	ModernProjectedSample sample;
+	const WaterSurfaceModel::Sample &offshore = fields.offshore;
+	sample.obstacle = sample.hullFreeObstacle = 1;
+	Real terrainDepth = 0, hullFreeDamping = 0;
+	const Real terrain[2]={fields.terrainDepth,fields.terrainDamping};
+	sample.damping = modernWaterDamping(p.x, p.y, p.z, offshore.height, &sample.obstacle, &terrainDepth, &hullFreeDamping,
+		waveCage ? &sample.hullFreeObstacle : NULL,terrain);
+	sample.offshore = offshore.height;
+	sample.exposure = fields.exposure;
+	sample.fftDamping = WaterFftGeometry::SafeDamping(hullFreeDamping, terrainDepth);
+	sample.height = sample.damping > 0 ? WaterSurfaceModel::EvaluateBlendedHeight(p.x, p.y, m_modernWaveTime,
+		offshore) * sample.damping * m_modernWindGain : 0;
+	return sample;
+}
+
+void WaterRenderObjClass::computeModernProjectedSamples(const WaterProjectedMesh::Mesh &mesh, Real level, const ModernOpticalTexture &ocean, Bool waveCage)
+{
+	const size_t count = mesh.vertices.size();
+	m_modernProjectedSamples.resize(count);
+	m_modernProjectedReady.assign(count, 0);
+	for (size_t n = 0; n < count; ++n) {
+		const WaterProjectedMesh::Vertex &p = mesh.vertices[n];
+		m_modernProjectedReady[n] = p.boundary < 0 && !(m_modernProjectedCacheEnabled &&
+			m_modernRenderCaches.samples.Find(WaterProjectedMesh::SampleKey(Real(p.world.x), Real(p.world.y), level)));
+	}
+	const size_t first = m_modernRenderCaches.staticSamples.Claim(count);
+	WaterParallelFor((Int) count, 128, [&](Int n) {
+		if (!m_modernProjectedReady[n]) return;
+		const WaterSurfaceModel::Point p = {Real(mesh.vertices[n].world.x), Real(mesh.vertices[n].world.y), level};
+		const WaterStaticSampleCache::Sample fields = m_modernRenderCaches.staticSamples.GetAt(first + n, p.x, p.y, p.z,
+			[&]() { return modernStaticFields(ocean, p.x, p.y, p.z); });
+		m_modernProjectedSamples[n] = modernProjectedSample(p, fields, waveCage);
+	});
+}
+
+WaterGridSampleCache::Entry *WaterRenderObjClass::claimModernGridSamples(const ModernGridPatch &patch)
+{
+	const Int side = m_modernMeshCells + 1;
+	const Bool terrain = !m_modernHeights.empty() && m_modernHeightWidth > 1 && m_modernHeightHeight > 1;
+	m_modernGridInputs.clear();
+	m_modernGridInputs.push_back(terrain ? 1.0f : 0.0f);
+	m_modernGridInputs.push_back(patch.river ? 1.0f : 0.0f);
+	for (const ModernWaterObstacle &o : m_modernPatchObstacles)
+		m_modernGridInputs.insert(m_modernGridInputs.end(), {o.position.X, o.position.Y, o.position.Z, o.radius, o.height,
+			o.major, o.minor, o.cosine, o.sine, o.box ? 1.0f : 0.0f, o.hasHull ? 1.0f : 0.0f});
+	return m_modernRenderCaches.gridSamples.Claim(
+		patch.ocean ? patch.ocean->ocean.data() : NULL, m_modernGridInputs, size_t(side) * side);
+}
+
+WaterRenderObjClass::ModernGridSample WaterRenderObjClass::modernGridSample(const ModernGridPatch &patch,
+	WaterGridSampleCache::Entry *entries, Int i, Int j) const
+{
+	const Int cells = m_modernMeshCells, side = cells + 1;
+	const Bool terrain = !m_modernHeights.empty() && m_modernHeightWidth > 1 && m_modernHeightHeight > 1;
+	const Real u = (Real) i / cells, v = (Real) j / cells;
+	const WaterSurfaceModel::Point boundary[4] = {patch.edges[0][i], patch.edges[1][j], patch.edges[2][i], patch.edges[3][j]};
+	const WaterSurfaceModel::Point p = WaterSurfaceModel::PatchPoint(patch.corners, boundary, u, v);
+	WaterGridSampleCache::Entry uncached, &entry = entries ? entries[j * side + i] : uncached;
+	const WaterProjectedMesh::WorldKey key = WaterProjectedMesh::SampleKey(p.x, p.y, p.z);
+	const Bool cached = std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z) && entry.key == key;
+	if (!cached) {
+		entry.offshore = patch.ocean ? WaterSurfaceModel::SampleOffshore(
+			patch.ocean->ocean.data(), m_modernHeightWidth, m_modernHeightHeight,
+			p.x / MAP_XY_FACTOR + m_modernHeightBorder, p.y / MAP_XY_FACTOR + m_modernHeightBorder,
+			MAP_XY_FACTOR) : WaterSurfaceModel::Sample{0, 0, 0};
+		if (terrain) {
+			entry.terrainDepth = WaterStaticSampleCache::TerrainDepth(m_modernHeights.data(), m_modernHeightWidth,
+				m_modernHeightHeight, m_modernHeightBorder, MAP_XY_FACTOR, MAP_HEIGHT_SCALE, p.x, p.y, p.z);
+			entry.terrainDamping = WaterSurfaceModel::TerrainDamping(entry.terrainDepth, entry.offshore.height);
+		}
+	}
+	const WaterSurfaceModel::Sample offshore = entry.offshore;
+	const Real cachedTerrain[2] = {entry.terrainDepth, entry.terrainDamping};
+	Real damping, obstacleAttenuation = 1.0f;
+	// Offshore the moving hulls damp too, so only the land's share is kept there.
+	if (offshore.height > 0.0f || !cached) {
+		damping = modernWaterDamping(p.x, p.y, p.z, offshore.height, patch.river ? NULL : &obstacleAttenuation,
+			NULL, NULL, NULL, terrain ? cachedTerrain : NULL);
+		entry.damping = damping;
+		entry.obstacle = obstacleAttenuation;
+		entry.key = key;
+	} else {
+		damping = entry.damping;
+		obstacleAttenuation = entry.obstacle;
+	}
+	// The flat modern shader uses only alpha for colour/shroud. PRELIT_DIFFUSE passes RGB
+	// through unchanged, so red carries the obstacle profile independently of terrain.
+	const Int diffuse = patch.river ? applyShroudToRiverDiffuse(patch.shroud, p.x, p.y, patch.diffuse) :
+		WaterSurfaceModel::EncodeObstacleAttenuation(patch.diffuse, obstacleAttenuation);
+	return {p, offshore, damping, obstacleAttenuation, diffuse, patch.river ? (1.0f - u) * 0.5f : 0.0f,
+		patch.river ? patch.riverStart + (patch.riverEnd - patch.riverStart) * v - m_riverVOrigin : p.y / 150.0f};
+}
+
+void WaterRenderObjClass::fillModernGridPatch(VertexFormatXYZNDUV2 *grid, const ModernGridPatch &patch)
+{
+	const Int cells = m_modernMeshCells, side = cells + 1;
+	WaterGridSampleCache::Entry *entries = claimModernGridSamples(patch);
+
+	WaterParallelFor(side, 4, [&](Int j) {
+		for (Int i = 0; i <= cells; ++i) {
+			const ModernGridSample sample = modernGridSample(patch, entries, i, j);
+			const WaterSurfaceModel::Point &p = sample.position;
+			const WaterSurfaceModel::Sample &offshore = sample.offshore;
+			const Real damping = sample.damping;
+			// Broad water polygons also cover dry land. Those vertices cannot move, and evaluating
+			// all wave modes there was needlessly expensive on maps with many shallow pools.
+			WaterSurfaceModel::Sample wave = {0, 0, 0};
+			if (damping > 0.0f) {
+				if (offshore.height > 0.0f) wave.height = WaterSurfaceModel::EvaluateBlendedHeight(p.x, p.y, m_modernWaveTime, offshore);
+				else wave = WaterSurfaceModel::EvaluateBlended(p.x, p.y, m_modernWaveTime, offshore);
+			}
+			VertexFormatXYZNDUV2 *vertex = grid + j * side + i;
+			vertex->x = p.x;
+			vertex->y = p.y;
+			ModernWaterMaterial::ApplyWindGain(wave, m_modernWindGain);
+			vertex->z = p.z + damping * wave.height;
+			vertex->diffuse = sample.diffuse;
+			vertex->u1 = sample.u;
+			vertex->v1 = sample.v;
+			vertex->u2 = damping;
+			vertex->v2 = p.z;
+			if (!patch.river) {
+				vertex->nx = vertex->ny = 0.0f;
+				vertex->nz = 1.0f;
+			} else {
+				const Real nx = -wave.dx * damping, ny = -wave.dy * damping, inv = 1.0f / sqrtf(1.0f + nx * nx + ny * ny);
+				vertex->nx = nx * inv;
+				vertex->ny = ny * inv;
+				vertex->nz = inv;
+			}
+		}
+	});
+	if (m_modernMeshMorph <= 0.0f) return;
+	// The morph reads only the even vertices, which it never writes.
+	WaterParallelFor(side, 16, [&](Int j) {
+		for (Int i = 0; i <= cells; ++i) {
+			if (((i|j) & 1) == 0) continue; // Coarse vertices are unchanged and safe to reuse.
+			const WaterSurfaceModel::CoarsePair pair = WaterSurfaceModel::CoarsePairForVertex(i, j, cells);
+			const VertexFormatXYZNDUV2 &a = grid[pair.first], &b = grid[pair.second];
+			VertexFormatXYZNDUV2 &v = grid[j * side + i];
+			const Real amount = m_modernMeshMorph;
+			v.x = WaterSurfaceModel::MorphCoordinate(v.x, a.x, b.x, amount);
+			v.y = WaterSurfaceModel::MorphCoordinate(v.y, a.y, b.y, amount);
+			v.z = WaterSurfaceModel::MorphCoordinate(v.z, a.z, b.z, amount);
+			v.u1 = WaterSurfaceModel::MorphCoordinate(v.u1, a.u1, b.u1, amount);
+			v.v1 = WaterSurfaceModel::MorphCoordinate(v.v1, a.v1, b.v1, amount);
+			v.u2 = WaterSurfaceModel::MorphCoordinate(v.u2, a.u2, b.u2, amount);
+			v.v2 = WaterSurfaceModel::MorphCoordinate(v.v2, a.v2, b.v2, amount);
+			v.nx = WaterSurfaceModel::MorphCoordinate(v.nx, a.nx, b.nx, amount);
+			v.ny = WaterSurfaceModel::MorphCoordinate(v.ny, a.ny, b.ny, amount);
+			v.nz = WaterSurfaceModel::MorphCoordinate(v.nz, a.nz, b.nz, amount);
+			v.diffuse = WaterSurfaceModel::MorphColour(v.diffuse, a.diffuse, b.diffuse, amount);
+		}
+	});
 }
 
 // Render-only geometry keeps a complete analytic CPU fallback. Projected ocean interiors carry
@@ -5277,14 +5466,16 @@ void WaterRenderObjClass::drawModernWaterPatch(const Vector3 points[4], Bool riv
 	const WaterProjectedMesh::Mesh &drawMesh=*preparedMesh;
 	if (projected && drawMesh.indices.empty()) return;
 	const Bool waveCage = projected && waveCageAvailable;
+	const ModernGridPatch gridPatch = {points, corners, edges, river, riverStart, riverEnd, oceanContext, diffuse,
+		TheTerrainRenderObject ? TheTerrainRenderObject->getShroud() : NULL};
 	DynamicVBAccessClass vertices(BUFFER_TYPE_DYNAMIC_DX8, dynamic_fvf_type, vertexCount);
 	{
 		DynamicVBAccessClass::WriteLockClass lock(&vertices);
 		VertexFormatXYZNDUV2 *grid = lock.Get_Formatted_Vertex_Array();
-		VertexFormatXYZNDUV2 *vertex = grid;
-		W3DShroud *shroud = TheTerrainRenderObject ? TheTerrainRenderObject->getShroud() : NULL;
 		if (projected) {
-			auto makeBaseVertex = [&](const WaterSurfaceModel::Point &p, Bool boundarySample = FALSE) {
+			computeModernProjectedSamples(drawMesh, points[0].Z, *oceanContext, waveCage);
+			auto makeBaseVertex = [&](const WaterSurfaceModel::Point &p, Bool boundarySample = FALSE,
+				const ModernProjectedSample *ready = NULL) {
 				const Bool share = m_modernProjectedCacheEnabled || boundarySample;
 				const WaterProjectedMesh::WorldKey key = WaterProjectedMesh::SampleKey(p.x, p.y, p.z);
 				const ModernProjectedSample *cached=share?m_modernRenderCaches.samples.Find(key):NULL;
@@ -5292,28 +5483,8 @@ void WaterRenderObjClass::drawModernWaterPatch(const Vector3 points[4], Bool riv
 				if (cached) {
 					sample = *cached;
 				} else {
-					const WaterStaticSampleCache::Sample fields=m_modernRenderCaches.staticSamples.Get(p.x,p.y,p.z,[&]() {
-						WaterStaticSampleCache::Sample value;
-						value.offshore=WaterSurfaceModel::SampleOffshore(oceanContext->ocean.data(),m_modernHeightWidth,m_modernHeightHeight,
-							p.x/MAP_XY_FACTOR+m_modernHeightBorder,p.y/MAP_XY_FACTOR+m_modernHeightBorder,MAP_XY_FACTOR);
-						value.exposure=WaterSurfaceModel::SampleOffshore(oceanContext->shoreContext.exposure.data(),m_modernHeightWidth,
-							m_modernHeightHeight,p.x/MAP_XY_FACTOR+m_modernHeightBorder,p.y/MAP_XY_FACTOR+m_modernHeightBorder,MAP_XY_FACTOR).height;
-						value.terrainDepth=WaterStaticSampleCache::TerrainDepth(m_modernHeights.data(),m_modernHeightWidth,m_modernHeightHeight,
-							m_modernHeightBorder,MAP_XY_FACTOR,MAP_HEIGHT_SCALE,p.x,p.y,p.z);
-						value.terrainDamping=WaterSurfaceModel::TerrainDamping(value.terrainDepth,value.offshore.height);
-						return value;
-					});
-					const WaterSurfaceModel::Sample &offshore = fields.offshore;
-					sample.obstacle = sample.hullFreeObstacle = 1;
-					Real terrainDepth = 0, hullFreeDamping = 0;
-					const Real terrain[2]={fields.terrainDepth,fields.terrainDamping};
-					sample.damping = modernWaterDamping(p.x, p.y, p.z, offshore.height, &sample.obstacle, &terrainDepth, &hullFreeDamping,
-						waveCage ? &sample.hullFreeObstacle : NULL,terrain);
-					sample.offshore = offshore.height;
-					sample.exposure = fields.exposure;
-					sample.fftDamping = WaterFftGeometry::SafeDamping(hullFreeDamping, terrainDepth);
-					sample.height = sample.damping > 0 ? WaterSurfaceModel::EvaluateBlendedHeight(p.x, p.y, m_modernWaveTime,
-						offshore) * sample.damping * m_modernWindGain : 0;
+					sample = ready ? *ready : modernProjectedSample(p, m_modernRenderCaches.staticSamples.Get(p.x,p.y,p.z,
+						[&]() { return modernStaticFields(*oceanContext, p.x, p.y, p.z); }), waveCage);
 					if (share) m_modernRenderCaches.samples.Store(key,sample);
 				}
 				VertexFormatXYZNDUV2 result;
@@ -5403,8 +5574,9 @@ void WaterRenderObjClass::drawModernWaterPatch(const Vector3 points[4], Bool riv
 				}
 				return interpolate(edgeVertices[edge][i], edgeVertices[edge][i + 1], t);
 			};
-			auto correctedVertex = [&](WaterProjectedMesh::Point p, const WaterProjectedMesh::BoundaryCollar &collar, Bool share = FALSE) {
-				VertexFormatXYZNDUV2 result = makeBaseVertex({Real(p.x), Real(p.y), points[0].Z}, share);
+			auto correctedVertex = [&](WaterProjectedMesh::Point p, const WaterProjectedMesh::BoundaryCollar &collar, Bool share = FALSE,
+				const ModernProjectedSample *ready = NULL) {
+				VertexFormatXYZNDUV2 result = makeBaseVertex({Real(p.x), Real(p.y), points[0].Z}, share, ready);
 				double correction = 0;
 				for (Int i = 0; i < collar.count; ++i) {
 					const VertexFormatXYZNDUV2 edge = edgeSample(collar.edge[i], collar.parameter[i]);
@@ -5417,8 +5589,9 @@ void WaterRenderObjClass::drawModernWaterPatch(const Vector3 points[4], Bool riv
 			for (size_t n = 0; n < drawMesh.vertices.size(); ++n) {
 				const WaterProjectedMesh::Vertex &p = drawMesh.vertices[n];
 				if (p.boundary < 0) {
-					grid[n] = p.collar >= 0 ? correctedVertex(p.world,
-						drawMesh.collars[p.collar]) : makeBaseVertex({Real(p.world.x), Real(p.world.y), points[0].Z});
+					const ModernProjectedSample *ready = m_modernProjectedReady[n] ? &m_modernProjectedSamples[n] : NULL;
+					grid[n] = p.collar >= 0 ? correctedVertex(p.world, drawMesh.collars[p.collar], FALSE, ready) :
+						makeBaseVertex({Real(p.world.x), Real(p.world.y), points[0].Z}, FALSE, ready);
 					if (p.transition >= 0) {
 						const WaterProjectedMesh::CentreTransition &transition = drawMesh.transitions[p.transition];
 						VertexFormatXYZNDUV2 source[3];
@@ -5450,67 +5623,7 @@ void WaterRenderObjClass::drawModernWaterPatch(const Vector3 points[4], Bool riv
 				grid[n].nz = 1;
 			}
 		} else {
-			for (Int j = 0; j <= cells; ++j) for (Int i = 0; i <= cells; ++i) {
-				const Real u = (Real) i / cells, v = (Real) j / cells;
-				const WaterSurfaceModel::Point boundary[4] = {edges[0][i], edges[1][j], edges[2][i], edges[3][j]};
-				const WaterSurfaceModel::Point p = WaterSurfaceModel::PatchPoint(corners, boundary, u, v);
-				const WaterSurfaceModel::Sample offshore = oceanContext ? WaterSurfaceModel::SampleOffshore(
-				oceanContext->ocean.data(), m_modernHeightWidth, m_modernHeightHeight,
-				p.x / MAP_XY_FACTOR + m_modernHeightBorder, p.y / MAP_XY_FACTOR + m_modernHeightBorder,
-					MAP_XY_FACTOR) : WaterSurfaceModel::Sample{0, 0, 0};
-				Real obstacleAttenuation = 1.0f;
-				Real terrainDepth = 0;
-				const Real damping = modernWaterDamping(p.x, p.y, p.z, offshore.height, river ? NULL : &obstacleAttenuation, &terrainDepth);
-				// Broad water polygons also cover dry land. Those vertices cannot move, and evaluating
-				// all wave modes there was needlessly expensive on maps with many shallow pools.
-				WaterSurfaceModel::Sample wave = {0, 0, 0};
-				if (damping > 0.0f) {
-					if (offshore.height > 0.0f) wave.height = WaterSurfaceModel::EvaluateBlendedHeight(p.x, p.y, m_modernWaveTime, offshore);
-					else wave = WaterSurfaceModel::EvaluateBlended(p.x, p.y, m_modernWaveTime, offshore);
-				}
-				vertex->x = p.x;
-				vertex->y = p.y;
-				ModernWaterMaterial::ApplyWindGain(wave, m_modernWindGain);
-				vertex->z = p.z + damping * wave.height;
-				// The flat modern shader uses only alpha for colour/shroud. PRELIT_DIFFUSE passes RGB
-				// through unchanged, so red carries the obstacle profile independently of terrain.
-				vertex->diffuse = river ? applyShroudToRiverDiffuse(shroud, p.x, p.y, diffuse) :
-				WaterSurfaceModel::EncodeObstacleAttenuation(diffuse, obstacleAttenuation);
-				vertex->u1 = river ? (1.0f - u) * 0.5f : 0.0f;
-				vertex->v1 = river ? riverStart + (riverEnd - riverStart) * v - m_riverVOrigin : p.y / 150.0f;
-				vertex->u2 = damping;
-				vertex->v2 = p.z;
-				if (!river) {
-					vertex->nx = vertex->ny = 0.0f;
-					vertex->nz = 1.0f;
-				} else {
-					const Real nx = -wave.dx * damping, ny = -wave.dy * damping, inv = 1.0f / sqrtf(1.0f + nx * nx + ny * ny);
-					vertex->nx = nx * inv;
-					vertex->ny = ny * inv;
-					vertex->nz = inv;
-				}
-				++vertex;
-			}
-			if (m_modernMeshMorph > 0.0f) {
-				for (Int j = 0; j <= cells; ++j) for (Int i = 0; i <= cells; ++i) {
-					if (((i|j) & 1) == 0) continue; // Coarse vertices are unchanged and safe to reuse.
-					const WaterSurfaceModel::CoarsePair pair = WaterSurfaceModel::CoarsePairForVertex(i, j, cells);
-					const VertexFormatXYZNDUV2 &a = grid[pair.first], &b = grid[pair.second];
-					VertexFormatXYZNDUV2 &v = grid[j * side + i];
-					const Real amount = m_modernMeshMorph;
-					v.x = WaterSurfaceModel::MorphCoordinate(v.x, a.x, b.x, amount);
-					v.y = WaterSurfaceModel::MorphCoordinate(v.y, a.y, b.y, amount);
-					v.z = WaterSurfaceModel::MorphCoordinate(v.z, a.z, b.z, amount);
-					v.u1 = WaterSurfaceModel::MorphCoordinate(v.u1, a.u1, b.u1, amount);
-					v.v1 = WaterSurfaceModel::MorphCoordinate(v.v1, a.v1, b.v1, amount);
-					v.u2 = WaterSurfaceModel::MorphCoordinate(v.u2, a.u2, b.u2, amount);
-					v.v2 = WaterSurfaceModel::MorphCoordinate(v.v2, a.v2, b.v2, amount);
-					v.nx = WaterSurfaceModel::MorphCoordinate(v.nx, a.nx, b.nx, amount);
-					v.ny = WaterSurfaceModel::MorphCoordinate(v.ny, a.ny, b.ny, amount);
-					v.nz = WaterSurfaceModel::MorphCoordinate(v.nz, a.nz, b.nz, amount);
-					v.diffuse = WaterSurfaceModel::MorphColour(v.diffuse, a.diffuse, b.diffuse, amount);
-				}
-			}
+			fillModernGridPatch(grid, gridPatch);
 		}
 	}
 

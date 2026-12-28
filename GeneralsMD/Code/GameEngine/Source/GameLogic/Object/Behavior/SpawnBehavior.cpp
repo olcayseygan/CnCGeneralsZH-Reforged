@@ -237,8 +237,10 @@ UpdateSleepTime SpawnBehavior::update( void )
 		{
 			if ( md->m_initialBurst > 0 )
 			{
-				UnsignedInt birthFrame = now;
-				if ( runtimeProduced && burstInitCount > 0)
+				// A mod's squad is one unit that puts out its men and dies a tenth of a second later: its only
+				// batch comes at once, as in EA's game.  Waiting a pass, it died first and nobody came out.
+				UnsignedInt birthFrame = md->m_isOneShotData ? 0 : now;
+				if ( runtimeProduced && burstInitCount > 0 && !md->m_isOneShotData )
 				{
 					--burstInitCount;
 					birthFrame += (listIndex*SPAWN_DELAY_MIN_FRAMES);

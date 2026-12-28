@@ -1847,6 +1847,19 @@ const ModelConditionInfo* W3DModelDrawModuleData::findBestInfo(const ModelCondit
 {
 	ModelConditionFlags bits = c;
 	bits.clear(m_ignoreConditionStates);
+	const ModelConditionInfo* best = m_conditionStateMap.findBestInfo(m_conditionStates, bits);
+	if (best == NULL || !bits.test(MODELCONDITION_NIGHT) || !best->m_modelName.isEmpty())
+		return best;
+
+	// An empty state whose conditions all hold was meant.  One that also asks for something else won on
+	// NIGHT alone: World War II's German airfield names no night of its own, matched the site that waits
+	// for its builder and vanished at dusk.  It keeps its day's model.
+	for (Int i = best->getConditionsYesCount() - 1; i >= 0; --i)
+	{
+		if (bits.countInverseIntersection(best->getNthConditionsYes(i)) == 0)
+			return best;
+	}
+	bits.set(MODELCONDITION_NIGHT, FALSE);
 	return m_conditionStateMap.findBestInfo(m_conditionStates, bits);
 }
 

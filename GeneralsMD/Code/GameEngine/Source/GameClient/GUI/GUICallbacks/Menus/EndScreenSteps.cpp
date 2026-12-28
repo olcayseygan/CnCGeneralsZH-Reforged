@@ -97,7 +97,9 @@ static Int bestSeat( const std::vector<EndSeat> &seats, Bool isWinner )
 
 Int EndSteps_mvp( const std::vector<EndSeat> &seats )
 {
-	return bestSeat( seats, TRUE );
+	const Int best = bestSeat( seats, TRUE );
+	const Bool hasFought = best >= 0 && ( seats[ best ].foughtFor > 0 || seats[ best ].held > 0 || seats[ best ].earned > 0 );
+	return hasFought ? best : -1;
 }
 
 std::vector<EndNote> EndSteps_notes( const std::vector<EndSeat> &seats, Int mvp, const std::vector<Int> &holders )

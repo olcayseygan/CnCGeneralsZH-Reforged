@@ -35285,7 +35285,9 @@ TEST(the_mvp_is_the_winner_who_did_the_most_and_never_one_of_the_beaten)
 
 	const std::vector<EndSeat> idle( 32, endSeat( 0, TRUE, 0, 0, 0, 0, 0 ) );
 	CHECK_EQ( EndSteps_merits( idle )[ 31 ], 0 );
-	CHECK_EQ( EndSteps_mvp( idle ), 0 );
+	CHECK_EQ( EndSteps_mvp( idle ), -1 );
+	CHECK_EQ( EndSteps_mvp( { endSeat( 0, TRUE, 0, 0, 0, 1000, 200 ) } ), -1 );		// an army never used
+	CHECK_EQ( EndSteps_mvp( { endSeat( 0, TRUE, 0, 0, 10, 1000, 200 ) } ), 0 );
 }
 
 /* Beside the MVP two others are named, one of them beaten; a duel names the other alone. */

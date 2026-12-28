@@ -4584,6 +4584,8 @@ static std::vector< EndNoteCard > noteCards( void )
 		const GraphPlayer &player = s_players[ notes[ each ].seat ];
 		const Int kind = notes[ each ].heading;
 		const Int value = best[ kind ].player == &player ? best[ kind ].value : measuredHighlight( player, kind );
+		if( value == 0 )
+			continue;
 		const EndNoteCard card = { player.name, fetchText( theHighlightLabels[ kind ] ), highlightText( kind, value ),
 			player.portrait ? player.portrait : player.icon, player.color, player.local };
 		cards.push_back( card );

@@ -67,7 +67,8 @@ struct EndSeat
 /// each one's part of what everybody did, in thousandths: half of it what they fought for, a fifth the buildings, a
 /// fifth the money, a tenth the army.  In integers, so every machine names the same MVP
 std::vector<Int> EndSteps_merits( const std::vector<EndSeat> &seats );
-/// the winner of the most merit, then score, then what he fought for, then the lower number.  -1 without a winner
+/// the winner of the most merit, then score, then what he fought for, then the lower number.  -1 without a winner, or
+/// where the best of them did nothing
 Int EndSteps_mvp( const std::vector<EndSeat> &seats );
 
 struct EndNote

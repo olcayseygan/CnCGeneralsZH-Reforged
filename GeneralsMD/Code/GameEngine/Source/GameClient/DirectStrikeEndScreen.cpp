@@ -1093,6 +1093,8 @@ std::vector<EndNoteCard> noteCards( const std::vector<EndSeat> &seats )
 	{
 		const Seat &s = s_seats[ notes[ i ].seat ];
 		const Int stat = HEADINGS[ notes[ i ].heading ];
+		if( s.stat[ stat ] == 0 )
+			continue;
 		const EndNoteCard card = { s.name, TheGameText->fetch( STAT_LABELS[ stat ] ), stat == STAT_MIDDLE ? clockText( s.stat[ stat ] ) : UIStyle::grouped( s.stat[ stat ] ),
 			s.portrait, s.color, s.local };
 		cards.push_back( card );

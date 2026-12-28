@@ -31,6 +31,7 @@
 #include "W3DDevice/GameClient/W3DShaderManager.h"
 #include "W3DDevice/GameClient/W3DShroud.h"
 #include "W3DDevice/GameClient/W3DTreeBuffer.h"
+#include "W3DDevice/GameLogic/W3DGhostObject.h"
 
 #include "Common/FileSystem.h"
 #include "Common/GameCommon.h"
@@ -1348,6 +1349,14 @@ void W3DGrassBuffer::putOutFires(void)
 void W3DGrassBuffer::clearStructures(void)
 {
 	clearStructuresFrom(INVALID_ID);
+	// grass coming up through a building in the fog would tell the player that it is no more
+	if (TheGhostObjectManager) {
+		static_cast<W3DGhostObjectManager *>(TheGhostObjectManager)->forEachGoneStructure([this](const GhostObject &ghost) {
+			const GeometryInfo geom(ghost.getGeometryType(), ghost.getGeometrySmall(), 0.0f, ghost.getGeometryMajorRadius(),
+				ghost.getGeometryMinorRadius());
+			clearFootprint(ghost.getParentPosition(), geom, ghost.getParentAngle());
+		});
+	}
 }
 
 /** BuildAssistant tells the terrain of a player's placement, and nothing tells it of a structure a
@@ -1368,7 +1377,7 @@ void W3DGrassBuffer::clearStructuresFrom(ObjectID first)
 	}
 	for (Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject()) {
 		if (obj->getID() >= first && obj->isKindOf(KINDOF_STRUCTURE)) {
-			clearFootprint(obj->getPosition(), obj->getGeometryInfo(), obj->getOrientation());
+			m_terrain->clearOnceKnown(obj, FALSE);
 		}
 	}
 	m_seenObjectID = TheGameLogic->getObjectIDCounter();

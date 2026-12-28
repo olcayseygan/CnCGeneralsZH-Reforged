@@ -1335,3 +1335,31 @@ TEST(foliage_clear_zeroes_every_byte_of_a_cell)
 	for (size_t i = 0; i < cells.size(); ++i)
 		CHECK_EQ((int)cells[i], 0);
 }
+
+TEST(foliage_waits_for_the_player_to_know_of_the_building)
+{
+	// a site is the picture its building is first seen on, negative for one that goes unseen
+	std::vector<int> sites = { 2, -1, 0, 2, 5 };
+	std::vector<int> cleared;
+	int picture = 0;
+	const auto stateOf = [&](int site) {
+		return site < 0 ? SITE_GONE : site <= picture ? SITE_KNOWN : SITE_UNSEEN;
+	};
+	const auto clear = [&](int site) { cleared.push_back(site); };
+
+	// in sight the moment it stands: at once.  The one that went unseen keeps its ground for good
+	settleSites(sites, stateOf, clear);
+	CHECK(cleared == std::vector<int>({ 0 }));
+	CHECK(sites == std::vector<int>({ 2, 2, 5 }));
+
+	// in the fog nothing moves
+	picture = 1;
+	settleSites(sites, stateOf, clear);
+	CHECK_EQ((int)cleared.size(), 1);
+
+	// scouted: every one there is to see, and each once
+	for (picture = 2; picture < 8; ++picture)
+		settleSites(sites, stateOf, clear);
+	CHECK(cleared == std::vector<int>({ 0, 2, 2, 5 }));
+	CHECK(sites.empty());
+}

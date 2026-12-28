@@ -939,7 +939,8 @@ static Bool isShownOffScreen(RenderObjClass *robj)
 	if (!robj->Is_Not_Hidden_At_All() || robj->Get_User_Data() == NULL)
 		return FALSE;
 	Drawable *draw = ((DrawableInfo *)robj->Get_User_Data())->m_drawable;
-	return !draw->isDrawableEffectivelyHidden() && !draw->getFullyObscuredByShroud()
+	// the fog's picture of a building has none (W3DGhostObject)
+	return draw != NULL && !draw->isDrawableEffectivelyHidden() && !draw->getFullyObscuredByShroud()
 		&& draw->getStealthLook() != STEALTHLOOK_INVISIBLE;
 }
 
@@ -981,11 +982,11 @@ void W3DProjectedShadowManager::queueDecal(W3DProjectedShadow *shadow, Bool sunC
 		{
 			objPos=robj->Get_Position();
 			objXform=robj->Get_Transform();
-			if (robj->Get_User_Data())
+			const DrawableInfo *info = (const DrawableInfo *)robj->Get_User_Data();
+			if (info && info->m_drawable)	// the fog's picture of a building has none (W3DGhostObject)
 			{
-				Drawable *draw=((DrawableInfo *)robj->Get_User_Data())->m_drawable;
 				// the object's layer and its height under the drawable, as the sync point took them
-				const Drawable::ObjectForDraw &forDraw = draw->getObjectForDraw();
+				const Drawable::ObjectForDraw &forDraw = info->m_drawable->getObjectForDraw();
 				if (forDraw.hasObject && forDraw.layer != LAYER_GROUND)
 				{	//check if object that this decal belongs to is not on the ground (bridge?)
 					layerHeight=BRIDGE_OFFSET_FACTOR+forDraw.layerHeight;

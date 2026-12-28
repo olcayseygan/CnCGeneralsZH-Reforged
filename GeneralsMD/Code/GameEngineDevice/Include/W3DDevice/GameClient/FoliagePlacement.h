@@ -1663,6 +1663,30 @@ namespace FoliagePlacement
 			}
 		return cleared;
 	}
+
+	/// A structure whose ground still stands as it did before it.
+	enum SiteState
+	{
+		SITE_UNSEEN,		///< the player does not know of it: the ground waits
+		SITE_KNOWN,
+		SITE_GONE				///< refused, or gone before the player ever knew of it: the ground stays
+	};
+
+	/// Clears the ground of every site the player has come to know of, once, and keeps those that wait.
+	template <typename Site, typename StateOf, typename Clear>
+	void settleSites(std::vector<Site> &sites, StateOf stateOf, Clear clear)
+	{
+		size_t kept = 0;
+		for (size_t i = 0; i < sites.size(); ++i)
+		{
+			const SiteState state = stateOf(sites[i]);
+			if (state == SITE_KNOWN)
+				clear(sites[i]);
+			else if (state == SITE_UNSEEN)
+				sites[kept++] = sites[i];
+		}
+		sites.erase(sites.begin() + kept, sites.end());
+	}
 }
 
 #endif

@@ -1,0 +1,21 @@
+# The grass under a barracks nobody on seat 0 has seen.  Seat 1's stands from frame 15 at 1090 1460 on
+# Flash Effect, in seat 0's fog; a supply truck of seat 0 comes up beside it at frame 60.  Needs the
+# Ground Foliage option and modern graphics.  The place was picked by the Modernized project
+# (foliage_visibility, 6c84678cd).
+#
+# At frame 45 the grass there must match a control run with the slot 1 line left out: a bare patch the
+# size of a barracks is the leak.  At 120 the truck sees the barracks and the grass is gone from under it.
+#
+#   generals.exe -win -quickstart -noshellmap -multiInstance
+#     -map "Maps\Flash Effect\Flash Effect.map" -autoskirmish 2 -takeover
+#     -side 0 FactionChina -side 1 FactionGLAStealthGeneral -seed 1 -camera 1090 1460
+#     -screenshot 45 -maxframes 200 -scenario fogsite_grass -logPrefix fogsite_grass_
+#
+# The trees and props go only for a structure somebody builds, and construct is the local player's
+# alone, so they take two machines: on the opponent's these two lines, and on this one the two trees
+# and the grass at the site still stand at frame 245.
+#   15  spawn      1  Slth_GLAInfantryWorker  1  1090 1340
+#   35  construct  1  Slth_GLABarracks           1090 1460
+
+15   spawn  1  Slth_GLABarracks         1  1090 1460
+60   spawn  0  ChinaVehicleSupplyTruck  1  1090 1380

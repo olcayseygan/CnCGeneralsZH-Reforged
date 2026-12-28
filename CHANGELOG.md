@@ -392,6 +392,10 @@ In a co-op campaign the game waits for the opening camera to finish before handi
 
 The title screen that shows while the game starts had a pale line along the top and down the left edge of the screen. The picture is stretched to fill the screen, and its first row and column were blended with the white that sits beside the picture in its file. The edges are black now, and a picture drawn larger than it was made no longer picks up what lies beside it.
 
+## The fog keeps its secrets
+
+An enemy building you had never seen gave itself away. The grass, trees and props under it vanished the moment it went up, so a bare patch the size of a Barracks in the fog told you where to send the Aurora. The ground now stays as it was until you see the building yourself. The other way round leaked too: a building you had scouted keeps standing in the fog as you last saw it, but when it was sold or destroyed out of your sight its shadow went at once. The picture now keeps its own shadow until you go back and look.
+
 ## Give orders into the fog
 
 You can order at a building the fog has taken back. Click the darkened picture you still see of an enemy's power plant and your tanks set out to destroy it, or your Ranger to capture it. A supply pile works the same: the Chinook flies there and starts loading. Such a click used to send them to the spot and no further.

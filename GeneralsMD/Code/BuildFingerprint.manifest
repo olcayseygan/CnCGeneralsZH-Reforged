@@ -1335,6 +1335,8 @@ Data/Scenarios/firelook.txt
 Data/Scenarios/flatshells.txt
 Data/Scenarios/fogghost.txt
 Data/Scenarios/fogleak.txt
+Data/Scenarios/fogsite_grass.txt
+Data/Scenarios/fogsite_shadow.txt
 Data/Scenarios/foreign_capture.txt
 Data/Scenarios/foreign_dozerkill.txt
 Data/Scenarios/foreign_hijack.txt

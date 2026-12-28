@@ -35,6 +35,7 @@
 #include <algorithm>
 
 #include "Common/Debug.h"
+#include "Common/GlobalData.h"
 #include "Common/LogicThread.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
@@ -48,6 +49,7 @@
 #include "W3DDevice/GameClient/Module/W3DModelDraw.h"
 #include "W3DDevice/GameClient/W3DAssetManager.h"
 #include "W3DDevice/GameClient/W3DDisplay.h"
+#include "W3DDevice/GameClient/W3DShadow.h"
 #include "W3DDevice/GameLogic/W3DGhostObject.h"
 #include "WW3D2/rendobj.h"
 #include "WW3D2/hlod.h"
@@ -69,9 +71,11 @@ class W3DRenderObjectSnapshot : public Snapshot
 	friend W3DGhostObject;
 
 	W3DRenderObjectSnapshot(RenderObjClass *m_parentRobj, DrawableInfo *drawInfo, Bool cloneParentRobj = TRUE);
-	~W3DRenderObjectSnapshot() {REF_PTR_RELEASE(m_robj);}
+	~W3DRenderObjectSnapshot() {releaseShadow(); REF_PTR_RELEASE(m_robj);}
 	inline void update(RenderObjClass *robj, DrawableInfo *drawInfo, Bool cloneParentRobj=TRUE);	///<refresh the current snapshot with latest state
-	inline void addToScene(void);	///< add this fogged renderobject to the scene.
+	inline void addToScene(const ThingTemplate *parentTemplate);	///< add this fogged renderobject to the scene, and a building's shadow with it.
+	inline void removeFromScene(void);
+	inline void releaseShadow(void);
 protected:
 
 	virtual void crc( Xfer *xfer );
@@ -82,6 +86,7 @@ protected:
 	const char *m_robjName;		///<debug pointer so we know what this is a snapshot of.
 #endif
 	RenderObjClass *m_robj;		///<render object representing state at time of snapshot
+	Shadow *m_shadow = NULL;	///<a building's, cast by m_robj; only while it is in the scene
 	char m_modPrefix[8] = "";	///<"M<n>~" the model was asked for under, "" for retail; the robj's own name drops it
 	W3DRenderObjectSnapshot *m_next;	///<snapshot of next render object belonging to same drawable
 };
@@ -137,6 +142,7 @@ void disableUVAnimations(RenderObjClass *robj)
 void W3DRenderObjectSnapshot::update(RenderObjClass *robj, DrawableInfo *drawInfo,
 																		 Bool cloneParentRobj)
 {
+	releaseShadow();	// it points at the model going away here
 	REF_PTR_RELEASE(m_robj);
 
 	if( cloneParentRobj == TRUE )
@@ -173,7 +179,7 @@ void W3DRenderObjectSnapshot::update(RenderObjClass *robj, DrawableInfo *drawInf
 
 // ------------------------------------------------------------------------------------------------
 // ------------------------------------------------------------------------------------------------
-void W3DRenderObjectSnapshot::addToScene(void)
+void W3DRenderObjectSnapshot::addToScene(const ThingTemplate *parentTemplate)
 {
 	//
 	// Ghost objects are logic-side bookkeeping - what a player remembers of ground now under fog -
@@ -184,6 +190,30 @@ void W3DRenderObjectSnapshot::addToScene(void)
 		return;
 
 	((SimpleSceneClass *)W3DDisplay::m_3DScene)->Add_Render_Object(m_robj);
+
+	// The picture casts its own shadow.  It used to stand in the live building's, which went when the building
+	// was sold or destroyed out of sight and told the player so (keepsShadowInFog in W3DModelDraw).
+	if (m_shadow == NULL && !TheGlobalData->m_classicGraphics && !m_robj->Is_Hidden()
+			&& parentTemplate != NULL && parentTemplate->isKindOf(KINDOF_STRUCTURE))
+		m_shadow = W3DModelDraw::createModelShadow(parentTemplate, m_robj);
+}
+
+// ------------------------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------------------------
+void W3DRenderObjectSnapshot::removeFromScene(void)
+{
+	releaseShadow();
+	if (m_robj)
+		m_robj->Remove();
+}
+
+// ------------------------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------------------------
+void W3DRenderObjectSnapshot::releaseShadow(void)
+{
+	if (m_shadow)
+		m_shadow->release();
+	m_shadow = NULL;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -460,7 +490,7 @@ void W3DGhostObject::snapShot(int playerIndex)
 				if (playerIndex == TheGhostObjectManager->getLocalPlayerIndex())
 				{
 					robj->Remove();	//remove normal object from scene
-					snap->addToScene();
+					snap->addToScene(m_parentTemplate);
 				}
 
 				prevSnap=snap;
@@ -623,6 +653,13 @@ void W3DGhostObject::updateParentObject(Object *object, PartitionData *mod)
 }
 
 // ------------------------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------------------------
+Bool W3DGhostObject::isOfStructure(void) const
+{
+	return m_parentTemplate != NULL && m_parentTemplate->isKindOf(KINDOF_STRUCTURE);
+}
+
+// ------------------------------------------------------------------------------------------------
 /**Remove the dummy render objects from scene that belong to given player*/
 // ------------------------------------------------------------------------------------------------
 void W3DGhostObject::removeFromScene(int playerIndex)
@@ -631,8 +668,7 @@ void W3DGhostObject::removeFromScene(int playerIndex)
 
 	while (snap)
 	{
-		if (snap->m_robj)
-			snap->m_robj->Remove();
+		snap->removeFromScene();
 		snap=snap->m_next;
 	}
 }
@@ -642,16 +678,11 @@ void W3DGhostObject::removeFromScene(int playerIndex)
 // ------------------------------------------------------------------------------------------------
 void W3DGhostObject::addToScene(int playerIndex)
 {
-	// no scene to add to on a run with no picture - see W3DRenderObjectSnapshot::addToScene above
-	if (W3DDisplay::m_3DScene == NULL)
-		return;
-
 	W3DRenderObjectSnapshot *snap=m_parentSnapshots[playerIndex];
 
 	while (snap)
 	{
-		if (snap->m_robj)
-			((SimpleSceneClass *)W3DDisplay::m_3DScene)->Add_Render_Object(snap->m_robj);
+		snap->addToScene(m_parentTemplate);
 		snap=snap->m_next;
 	}
 }
@@ -707,6 +738,10 @@ void W3DGhostObject::xfer( Xfer *xfer )
 
 	// extend base class
 	GhostObject::xfer( xfer );
+
+	// a building already gone is known by what the base class kept of it
+	if( xfer->getXferMode() == XFER_LOAD && m_parentObject == NULL )
+		m_parentTemplate = m_goneParent.spot.thing;
 	
 	// xfer the drawable info object id
 	xfer->xferObjectID( &m_drawableInfo.m_shroudStatusObjectID );
@@ -1121,6 +1156,7 @@ GhostObject *W3DGhostObjectManager::addGhostObject(Object *object, PartitionData
 
 	//Copy settings from parent object
 	mod->m_parentObject=object;
+	mod->m_parentTemplate=object ? object->getTemplate() : NULL;
 	mod->m_drawableInfo.m_drawable=NULL;	//these dummy render objects don't have drawables.
 	mod->m_drawableInfo.m_ghostObject = mod;
 	mod->m_partitionData=pd;

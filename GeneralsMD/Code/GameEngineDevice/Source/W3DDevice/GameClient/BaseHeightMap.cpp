@@ -61,14 +61,20 @@
 #include <rinfo.h>
 #include <camera.h>
 #include "d3dx9runtime.h"
+#include "Common/BuildAssistant.h"
 #include "Common/GlobalData.h"
 #include "Common/PerfTimer.h"
+#include "Common/Player.h"
+#include "Common/PlayerList.h"
 
 #include "GameClient/TerrainVisual.h"
 #include "GameClient/View.h"
 #include "GameClient/Water.h"
 
 #include "GameLogic/AIPathfind.h"
+#include "GameLogic/GhostObject.h"
+#include "GameLogic/Object.h"
+#include "GameLogic/PartitionManager.h"
 #include "GameLogic/TerrainLogic.h"
 #include "W3DDevice/GameClient/TerrainTex.h"
 #include "W3DDevice/GameClient/W3DDynamicLight.h"
@@ -578,6 +584,8 @@ void BaseHeightMapRenderObjClass::adjustTerrainLOD(Int adj)
 		// a fresh one would bring grass back under the match's buildings, or, beside a tick, none
 		if (newROBJ != this && newROBJ->m_grassBuffer && m_grassBuffer)
 			newROBJ->m_grassBuffer->takeGrid(*m_grassBuffer);
+		if (newROBJ != this)
+			newROBJ->m_unseenSites = m_unseenSites;
 		// apply the heightmap to the terrain render object
 		newROBJ->initHeightData( m_map->getDrawWidth(),
 																					 m_map->getDrawHeight(),
@@ -878,6 +886,7 @@ void BaseHeightMapRenderObjClass::reset(void)
 	if (m_grassBuffer) {
 		m_grassBuffer->clear();
 	}
+	m_unseenSites.clear();
 	clearAllScorches();
 #ifdef TEST_CUSTOM_EDGING
 	m_customEdging ->clearAllEdging();
@@ -2673,19 +2682,60 @@ void BaseHeightMapRenderObjClass::swayTreesUnderAircraft(const Coord3D &position
 //=============================================================================
 // BaseHeightMapRenderObjClass::removeTreesAndPropsForConstruction
 //=============================================================================
-/** Tell that a unit moved.*/
+/** Tell of a placement, anybody's, before the structure is made. */
 //=============================================================================
 void BaseHeightMapRenderObjClass::removeTreesAndPropsForConstruction(const Coord3D* pos, const GeometryInfo& geom, Real angle )
 {
-	if (m_treeBuffer) {
-		m_treeBuffer->removeTreesForConstruction(pos, geom, angle);
-	}
-	if (m_propBuffer) {
-		m_propBuffer->removePropsForConstruction(pos, geom, angle);
-	}
-	if (m_grassBuffer) {
-		m_grassBuffer->clearFootprint(pos, geom, angle);
-	}
+	const UnseenSite site = { *pos, geom, angle, INVALID_ID, TRUE };
+	m_unseenSites.push_back(site);
+}
+
+void BaseHeightMapRenderObjClass::clearOnceKnown(const Object *structure, Bool built)
+{
+	const UnseenSite site = { *structure->getPosition(), structure->getGeometryInfo(), structure->getOrientation(),
+		structure->getID(), built };
+	m_unseenSites.push_back(site);
+}
+
+/** In sight, the player's own or an ally's, or standing in the picture the fog keeps of the place. */
+static Bool isKnownToLocalPlayer(const Object *structure)
+{
+	const PartitionData *partition = structure->friend_getPartitionData();
+	const GhostObject *ghost = partition ? partition->getGhostObject() : NULL;
+	return !BuildAssistant_isHiddenFromLocalPlayer(structure)
+		|| (ghost && ghost->hasSnapShot(ThePlayerList->getLocalPlayer()->getPlayerIndex()));
+}
+
+//=============================================================================
+// BaseHeightMapRenderObjClass::clearKnownSites
+//=============================================================================
+/** The trees, props and grass go from under every structure the player has come to know of.*/
+//=============================================================================
+void BaseHeightMapRenderObjClass::clearKnownSites(void)
+{
+	FoliagePlacement::settleSites(m_unseenSites, [](UnseenSite &site) {
+		if (site.structure == INVALID_ID) {
+			// the newest structure on the very spot is what the placement was for
+			for (const Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject()) {
+				if (obj->isKindOf(KINDOF_STRUCTURE) && obj->getPosition()->x == site.pos.x && obj->getPosition()->y == site.pos.y && obj->getID() > site.structure)
+					site.structure = obj->getID();
+			}
+		}
+		const Object *structure = TheGameLogic->findObjectByID(site.structure);
+		if (structure == NULL)
+			return FoliagePlacement::SITE_GONE;
+		return isKnownToLocalPlayer(structure) ? FoliagePlacement::SITE_KNOWN : FoliagePlacement::SITE_UNSEEN;
+	}, [this](const UnseenSite &site) {
+		if (site.built && m_treeBuffer) {
+			m_treeBuffer->removeTreesForConstruction(&site.pos, site.geom, site.angle);
+		}
+		if (site.built && m_propBuffer) {
+			m_propBuffer->removePropsForConstruction(&site.pos, site.geom, site.angle);
+		}
+		if (m_grassBuffer) {
+			m_grassBuffer->clearFootprint(&site.pos, site.geom, site.angle);
+		}
+	});
 }
 
 //=============================================================================
@@ -2758,6 +2808,9 @@ void BaseHeightMapRenderObjClass::stepTrees(void)
 			m_grassBuffer->clearNewStructures();	// a script's or an OCL's, which no placement reported
 		}
 	}
+	// not while the load screen draws: the fog may not lie on the map yet
+	if (!LogicThread::isInsideWindow() && !TheGlobalData->m_loadScreenRender)
+		clearKnownSites();
 }
 
 void BaseHeightMapRenderObjClass::takeWaypointsForRender(void)
@@ -3653,6 +3706,13 @@ void BaseHeightMapRenderObjClass::xfer( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 void BaseHeightMapRenderObjClass::loadPostProcess( void )
 {
+	// The save holds the trees and props that stand, not which of them wait for a building to be seen:
+	// under every one with a builder they do again.
+	m_unseenSites.clear();
+	for (const Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject()) {
+		if (obj->isKindOf(KINDOF_STRUCTURE) && obj->getProducerID() != INVALID_ID)
+			clearOnceKnown(obj, TRUE);
+	}
 	// the grass under every building a save holds: built ones never went through the map's objects
 	if (m_grassBuffer) {
 		m_grassBuffer->clearStructures();

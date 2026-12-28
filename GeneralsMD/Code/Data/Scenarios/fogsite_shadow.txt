@@ -1,0 +1,23 @@
+# The shadow of a barracks seat 0 saw, lost to the fog, and that fell while seat 0 was not looking.
+# Seat 1's stands at 1090 1460 on Flash Effect; a supply truck of seat 0 sees it at frame 60 and drives
+# off at 110; seat 1 shoots its own barracks down in the fog after 706.  Needs shadows and modern
+# graphics.  The scene is the Modernized project's (fog_building_shadow, d140663b5).
+#
+# At frame 1400 the picture in the fog must match a control run with the lines at 700, 706 and 1370
+# left out: a barracks standing there without its shadow is the leak.  At 1540 a second truck sees what
+# is really there.  For a sale put "700 sell 1 <id>" in place of the lines at 700 and 706.
+#
+#   generals.exe -win -quickstart -noshellmap -multiInstance
+#     -map "Maps\Flash Effect\Flash Effect.map" -autoskirmish 2 -takeover
+#     -side 0 FactionChina -side 1 FactionGLAStealthGeneral -seed 1 -camera 1090 1460
+#     -screenshot 1400 -maxframes 1560 -scenario fogsite_shadow -logPrefix fogsite_shadow_
+
+20    spawn        1  Slth_GLABarracks         1  1090 1460
+60    spawn        0  ChinaVehicleSupplyTruck  1  1090 1380
+110   move         0  ChinaVehicleSupplyTruck     690 1070
+670   spawn        1  ChinaTankOverlord        1  1250 1460
+685   tally        1  Slth_GLABarracks         1
+700   health       1  Slth_GLABarracks         1
+706   forceattack  1  ChinaTankOverlord        1  Slth_GLABarracks
+1370  tally        1  Slth_GLABarracks         0
+1440  spawn        0  ChinaVehicleSupplyTruck  1  1090 1380

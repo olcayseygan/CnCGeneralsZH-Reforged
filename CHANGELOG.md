@@ -250,7 +250,9 @@ The main menu was a rail of buttons that opened lists that opened panels, and it
 
 A skirmish is set up on one page. The six modes stand on the left, and Classic, King of the Hill and Deathmatch show the map, its list and every rule at once instead of hiding the rules on a second tab. The seats are in the bar on the right that the online rooms have: a click on a row opens that seat's army, colour, team and handicap while the page behind goes dark, and the two cells over the list change the teams or the computers' level for everybody. A click on any empty place of the bar closes what a row opened, here and in the online and LAN rooms; it used to take the page beside the bar or a second click on the same row. The page opens on the mode you played last. Under the rules are the difficulties you have beaten on that map, and a click there opens your whole record. The match ends where it began, on the same page.
 
-The map list has a third shelf. The maps we build ourselves stand under Reforged, between EA's and your own, in a skirmish, on the LAN and in an online room.
+The map list has a third shelf. The maps we build ourselves stand under Reforged, between EA's and your own, in a skirmish, on the LAN and in an online room. They come from our site, so a new map is there the day it is finished and does not wait for a game update.
+
+Press a map to download it, or take them all with one key. The ones you have stay on top and play without internet, and when we improve a map you get the new version with one press. Walk into a room whose map you don't have and it downloads by itself, with the progress on your seat for the whole room to see.
 
 The campaigns of both games and the Generals Challenge stand on one page too. A click on a campaign lists its missions with their picture and place, and all of them are open from the start, so you can go back to one you liked or straight to the last. The game now remembers which missions you have won and the hardest difficulty you won each of them on, and shows it as a medal beside the mission. That record is kept on your computer and counts from this version on.
 

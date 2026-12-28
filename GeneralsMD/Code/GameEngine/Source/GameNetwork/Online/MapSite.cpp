@@ -182,6 +182,19 @@ static std::string sha256Of( const std::string &bytes )
 //-------------------------------------------------------------------------------------------------
 // the list
 //-------------------------------------------------------------------------------------------------
+const MapSiteFile *MapSiteEntry::picture() const
+{
+	const MapSiteFile *any = NULL;
+	for (size_t i = 0; i < files.size(); ++i)
+		if (extensionOf( files[ i ].name ) == ".tga")
+		{
+			if (lower( files[ i ].name ) == lower( slug + ".tga" ))
+				return &files[ i ];
+			any = &files[ i ];
+		}
+	return any;
+}
+
 long long MapSiteEntry::travels() const
 {
 	long long total = 0;
@@ -659,22 +672,9 @@ struct MapSite::Impl
 	void rest( int ms );
 };
 
-static const MapSiteFile *pictureIn( const MapSiteEntry &entry )
-{
-	const MapSiteFile *any = NULL;
-	for (size_t i = 0; i < entry.files.size(); ++i)
-		if (extensionOf( entry.files[ i ].name ) == ".tga")
-		{
-			if (lower( entry.files[ i ].name ) == lower( entry.slug + ".tga" ))
-				return &entry.files[ i ];
-			any = &entry.files[ i ];
-		}
-	return any;
-}
-
 fs::path MapSite::Impl::pictureOf( const MapSiteEntry &entry, State state ) const
 {
-	const MapSiteFile *file = pictureIn( entry );
+	const MapSiteFile *file = entry.picture();
 	std::error_code problem;
 	if (file == NULL)
 		return fs::path();
@@ -795,7 +795,7 @@ void MapSite::Impl::sweep()
 		std::lock_guard<std::mutex> guard( lock );
 		for (size_t i = 0; i < list.size(); ++i)
 		{
-			if (const MapSiteFile *file = pictureIn( list[ i ].entry ))
+			if (const MapSiteFile *file = list[ i ].entry.picture())
 				pictures.insert( file->sha256 + ".tga" );
 			folders.insert( lower( list[ i ].entry.slug ) );
 		}
@@ -948,7 +948,7 @@ bool MapSite::Impl::nextPicture( MapSiteEntry &entry, MapSiteFile &file )
 		return false;
 	for (size_t i = 0; i < list.size(); ++i)
 	{
-		const MapSiteFile *picture = list[ i ].entry.reforged && list[ i ].state != HERE ? pictureIn( list[ i ].entry ) : NULL;
+		const MapSiteFile *picture = list[ i ].entry.reforged && list[ i ].state != HERE ? list[ i ].entry.picture() : NULL;
 		std::error_code problem;
 		if (picture != NULL && passed.count( picture->sha256 ) == 0
 				&& !fs::exists( settings.kept / "pictures" / (picture->sha256 + ".tga"), problem ))

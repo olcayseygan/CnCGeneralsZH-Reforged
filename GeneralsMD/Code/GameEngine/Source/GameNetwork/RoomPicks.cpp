@@ -28,10 +28,12 @@
 #include "Common/PlayerTemplate.h"
 #include "GameClient/DirectStrikeLayout.h"
 #include "GameClient/GameText.h"
+#include "GameClient/MapDownloads.h"
 #include "GameClient/MapUtil.h"
 #include "GameNetwork/GameInfo.h"
 #include "GameNetwork/GUIUtil.h"
 #include "GameNetwork/GameSpy/LobbyUtils.h"
+#include "Lib/Clock.h"
 
 /// a skirmish has nobody to send its options to, so no length to keep them under
 static Bool isSkirmish( const GameInfo *game )
@@ -324,6 +326,49 @@ Bool RoomMapTravels( const GameInfo *game )
 {
 	const MapMetaData *map = TheMapCache->findMap( game->getMap() );
 	return map ? !map->m_isOfficial : WouldMapTransfer( game->getMap() );
+}
+
+Bool RoomFetchMap( GameInfo *game )
+{
+	enum { AGAIN_AFTER_MS = 60 * 1000 };		// one that failed: its host sends it as the match starts
+	static UnsignedInt s_askedAt = 0;
+	const AsciiString path = game->getMap();
+	const Int seat = game->getLocalSlotNum();
+	if (seat < 0 || !isReforgedMapPath( path ))
+		return FALSE;
+	const MapCache::const_iterator map = TheMapCache->find( path );
+	const Bool isHere = map != TheMapCache->end() && map->second.m_CRC == game->getMapCRC();
+	if (seat == 0)
+	{
+		if (isHere || map == TheMapCache->end())
+			return FALSE;
+		game->setMapCRC( map->second.m_CRC );
+		game->setMapSize( map->second.m_filesize );
+		return TRUE;
+	}
+	if (isHere != game->getConstSlot( seat )->hasMap())
+	{
+		game->getSlot( seat )->setMapAvailability( isHere );
+		return TRUE;
+	}
+	if (isHere)
+		return FALSE;
+	const MapDownload *listed = MapDownloadOf( path );
+	if (listed == NULL || listed->state == MAP_HERE)		// the host may have it from a newer list
+		MapDownloadsRefresh();
+	else if (listed->state != MAP_COMING && ( listed->state != MAP_FAILED || Clock_Milliseconds() - s_askedAt >= AGAIN_AFTER_MS ))
+	{
+		s_askedAt = Clock_Milliseconds();
+		MapDownloadWant( path );
+	}
+	return FALSE;
+}
+
+Int RoomMapPercent( const GameInfo *game )
+{
+	const Int seat = game->getLocalSlotNum();
+	const MapDownload *listed = seat < 0 || game->getConstSlot( seat )->hasMap() ? NULL : MapDownloadOf( game->getMap() );
+	return listed && listed->state == MAP_COMING ? listed->percent : -1;
 }
 
 /// a mission plays by its own script: the rules of a game played alone, never those of the host's last Classic room

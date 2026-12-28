@@ -12,6 +12,11 @@
  * for the lines the screens' requests send.
  */
 
+#include <atomic>		// the library's before BaseType.h, whose min and max are macros
+#include <filesystem>
+#include <fstream>
+#include <mutex>
+
 #include "test_harness.h"
 
 #include "Lib/BaseType.h"
@@ -61,6 +66,7 @@
 
 #include "mbedtls/net_sockets.h"
 #include "mbedtls/ssl.h"
+#include "map_site_server.h"
 #include "online_test_pki.h"
 
 //-------------------------------------------------------------------------------------------------
@@ -4543,3 +4549,5 @@ TEST(online_clan_founded_led_and_left)
 	CHECK_EQ( OnlineGetClanChat( 1, lines ), 1u );
 	CHECK( lines.empty() );		// the chat went with the clan
 }
+
+#include "test_map_downloads.inc"

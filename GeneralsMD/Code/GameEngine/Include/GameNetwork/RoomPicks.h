@@ -78,6 +78,11 @@ Bool RoomFitMode( GameInfo *game );
 
 /// one who lacks the room's map gets it from the host as the match starts
 Bool RoomMapTravels( const GameInfo *game );
+/// the room's map from the site, for a guest whose disk has none or another version: call it once a pass.  TRUE when the
+/// map on this disk is another one since, which a guest's host, or a host's guests, have to hear
+Bool RoomFetchMap( GameInfo *game );
+/// how much of it is here in percent, -1 while none is on its way
+Int RoomMapPercent( const GameInfo *game );
 
 /** The army was picked in a room that had that many seats to play in: one who watches now leaves his to somebody else,
 	* and one who plays again takes an empty one.  The host's alone.  Direct Strike seats its lane itself, and so does a

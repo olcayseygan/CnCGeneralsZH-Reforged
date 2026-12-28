@@ -686,6 +686,8 @@ public:
 	AsciiString m_onlineHost;					///< -online <host:port>: the online service to log in to (empty = none; GameNetwork/Online)
 	UnsignedShort m_onlinePort;				///< the port of it, 0 when -online named none
 	AsciiString m_onlineCAFile;				///< -onlineca <file>: PEM CA the service's certificate is checked against (empty = the Let's Encrypt roots)
+	AsciiString m_mapSite;						///< -mapsite <address>: the site's signed list of maps, https (empty = none; MapDownloads.h)
+	AsciiString m_mapSiteKey;					///< -mapkey <base64>: the ed25519 key that list is signed with
 	AsciiString m_onlineUser;					///< -onlineuser <email>: log in with this account instead of the login screen's fields
 	AsciiString m_onlinePass;					///< -onlinepass <password>: its password (a test switch: it shows in the process list)
 	AsciiString m_onlineHostGame;			///< -onlinehost <name>: host a custom game of this name once in the lobby

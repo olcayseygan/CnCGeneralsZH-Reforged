@@ -25249,6 +25249,42 @@ GUI:RoomNoMaps
 "Aucune carte"
 END
 
+GUI:MapsHere
+"Téléchargées"
+END
+
+GUI:MapsToDownload
+"Disponibles"
+END
+
+GUI:MapsDownloadAll
+"TOUT TÉLÉCHARGER · %ls"
+END
+
+GUI:MapMegabytes
+"%ls Mo"
+END
+
+GUI:MapNewVersion
+"MISE À JOUR"
+END
+
+GUI:MapsOffline
+"Pas d'Internet, téléchargement à la reconnexion"
+END
+
+GUI:MapDownloading
+"Téléchargement"
+END
+
+GUI:RoomMapDownloading
+"Téléchargement de la carte · %ls"
+END
+
+GUI:RoomPlayerDownloading
+"%ls télécharge la carte · %ls"
+END
+
 GUI:RoomHowMany
 "Combien"
 END

@@ -54,6 +54,7 @@ struct MapSiteEntry
 
 	MapSiteEntry() : players( 0 ), reforged( false ) {}
 	long long travels() const;		///< bytes a download of every file moves
+	const MapSiteFile *picture() const;		///< its preview among the files, NULL without one
 };
 
 /* The list's bytes into entries.  False when it is not the site's JSON at all.  A map this build must not

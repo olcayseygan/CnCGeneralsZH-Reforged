@@ -1228,6 +1228,7 @@ static AsciiString removeExtension(const AsciiString& in)
 const char* PORTABLE_SAVE				= "Save\\";
 const char* PORTABLE_MAPS				= "Maps\\";
 const char* PORTABLE_USER_MAPS	= "UserData\\Maps\\";
+const char* PORTABLE_REFORGED_MAPS	= "UserData\\ReforgedMaps\\";
 
 // ------------------------------------------------------------------------------------------------
 AsciiString GameState::realMapPathToPortableMapPath(const AsciiString& in) const
@@ -1246,6 +1247,11 @@ AsciiString GameState::realMapPathToPortableMapPath(const AsciiString& in) const
 	else if (in.startsWithNoCase(TheMapCache->getUserMapDir()))
 	{
 		prefix = PORTABLE_USER_MAPS;
+		prefix.concat(getMapLeafAndDirName(in));
+	}
+	else if (isReforgedMapPath(in))
+	{
+		prefix = PORTABLE_REFORGED_MAPS;
 		prefix.concat(getMapLeafAndDirName(in));
 	}
 	else
@@ -1280,6 +1286,12 @@ AsciiString GameState::portableMapPathToRealMapPath(const AsciiString& in) const
 	{
 		// the map dir DOES NOT end with "\\", must add it
 		prefix = TheMapCache->getUserMapDir();
+		prefix.concat("\\");
+		prefix.concat(getMapLeafAndDirName(in));
+	}
+	else if (in.startsWithNoCase(PORTABLE_REFORGED_MAPS))
+	{
+		prefix = TheMapCache->getReforgedMapDir();
 		prefix.concat("\\");
 		prefix.concat(getMapLeafAndDirName(in));
 	}

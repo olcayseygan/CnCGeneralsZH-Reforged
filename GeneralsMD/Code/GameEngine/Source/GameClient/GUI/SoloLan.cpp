@@ -286,9 +286,22 @@ static RoomPanelFacts roomFacts( LANGameInfo &game )
 		facts.seatPing[ seat ] = seatPing( game, seat );
 	facts.hosting = TheLAN->AmIHost();
 	facts.mayWatch = RoomMayBeWatched( &game );
-	facts.seatOpen = facts.hosting || ( !mine.isAccepted() && ( mine.hasMap() || RoomMapTravels( &game ) ) );
+	const Int fetched = facts.seatFetch[ game.getLocalSlotNum() ] = RoomMapPercent( &game );		// the others do not say
+	facts.seatOpen = facts.hosting || ( !mine.isAccepted() && fetched < 0 && ( mine.hasMap() || RoomMapTravels( &game ) ) );
 	facts.keyLive = facts.seatOpen && !TheLAN->isStarting();
 	return facts;
+}
+
+/// the room's map from the site: a guest's own, and its next version for a host who has it
+static void fetchMap( LANGameInfo &game )
+{
+	static Bool s_wasComing = FALSE;
+	const Bool hasChanged = RoomFetchMap( &game ), isComing = RoomMapPercent( &game ) >= 0;
+	if (hasChanged && TheLAN->AmIHost())
+		LanRoomSend( TRUE );
+	else if (hasChanged || ( s_wasComing && !isComing ))		// here, or it did not arrive and the host has to send it
+		TheLAN->RequestHasMap();
+	s_wasComing = isComing;
 }
 
 static void tickRoom( LANGameInfo &game )
@@ -296,6 +309,7 @@ static void tickRoom( LANGameInfo &game )
 	if (game.getLocalSlotNum() < 0)		// his host has just taken the seat away
 		return;
 	LanRoomFit();
+	fetchMap( game );
 	std::vector<UnicodeString> lines;
 	s_changes.diffAndUpdate( &game, lines );
 	for (size_t i = 0; i < lines.size(); ++i)

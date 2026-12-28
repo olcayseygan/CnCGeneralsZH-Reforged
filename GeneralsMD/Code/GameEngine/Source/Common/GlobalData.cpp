@@ -835,6 +835,8 @@ GlobalData::GlobalData()
 	m_onlineHost.clear(); // no online service unless -online names one, and none of the -online* scripting
 	m_onlinePort = 0;
 	m_onlineCAFile.clear();
+	m_mapSite.clear();
+	m_mapSiteKey.clear();
 	m_onlineUser.clear();
 	m_onlinePass.clear();
 	m_onlineHostGame.clear();

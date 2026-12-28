@@ -25,7 +25,7 @@
 # The shipped overlay, from generals' Windows post-build list (CMakeLists.txt) less what package.bat
 # leaves out, as P1 inferred it (to be confirmed against upstream's release tooling):
 #   Data/INI/, Data/Patch.str, Data/Cursors/, Data/Audio/, Data/Scripts/, Data/Turkish/, Data/German/,
-#   Data/Ukrainian/, Data/Russian/, Data/French/, Data/Arabic/, Data/Persian/, Install_Final.bmp, Art/Textures/, Art/W3D/, Window/, Maps/
+#   Data/Ukrainian/, Data/Russian/, Data/French/, Data/Arabic/, Data/Persian/, Install_Final.bmp, Art/Textures/, Art/W3D/, Window/
 # A folder the post-build list gains has to be added here too: Art/W3D is in the multiplayer INI CRC
 # (GameEngine.cpp's checksumModels), and an overlay without it was refused by every Windows player.
 # and the fork's art archives, Reforged*.big from the Run folder when vendor.sh has fetched them,
@@ -91,8 +91,6 @@ else
 	# the fork's own models: their names and bytes are in the multiplayer INI CRC
 	copy Art/W3D Art/W3D
 	copy Window Window
-	# the fork's own maps, byte for byte on every platform (.gitattributes); no folder until the first
-	copy Maps Maps
 	# The string tables and the window layouts go CRLF the same way: the online sign-in holds every
 	# shipped file to the Windows release's sha256, and an LF Patch.str was refused as "not the one the
 	# game shipped with" (issue 319).

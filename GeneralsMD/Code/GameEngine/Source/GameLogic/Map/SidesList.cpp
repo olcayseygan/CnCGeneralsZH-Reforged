@@ -58,6 +58,7 @@
 #include "Common/ThingTemplate.h"
 #include "Common/WellKnownKeys.h"
 #include "Common/Xfer.h"
+#include "GameClient/MapUtil.h"
 #include "GameLogic/AI.h"
 #include "GameLogic/Scripts.h"
 #include "GameLogic/SidesList.h"
@@ -895,6 +896,10 @@ SidesInfo *SidesList::findSkirmishSideNamed(const AsciiString& side, Int mod, Te
 	Int version = 0, seed = 0, players = 0, cells = 0;
 	if (sscanf(leaf.str(), "rmg_v%d_%d_%dp_%dc", &version, &seed, &players, &cells) == 4 &&
 			version == RANDOM_MAP_GENERATOR_VERSION)
+		return true;
+
+	// the fork's maps, downloaded from its site
+	if (isReforgedMapPath(path))
 		return true;
 
 	// The player's own Maps folder first: with no user data folder it would be "Maps" itself, the

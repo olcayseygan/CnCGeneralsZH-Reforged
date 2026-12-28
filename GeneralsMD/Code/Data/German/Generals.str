@@ -23741,6 +23741,42 @@ GUI:RoomNoMaps
 "Keine Karten"
 END
 
+GUI:MapsHere
+"Heruntergeladen"
+END
+
+GUI:MapsToDownload
+"Verfügbar"
+END
+
+GUI:MapsDownloadAll
+"ALLE LADEN · %ls"
+END
+
+GUI:MapMegabytes
+"%ls MB"
+END
+
+GUI:MapNewVersion
+"NEUE VERSION"
+END
+
+GUI:MapsOffline
+"Kein Internet, Download bei Verbindung"
+END
+
+GUI:MapDownloading
+"Wird geladen"
+END
+
+GUI:RoomMapDownloading
+"Karte wird geladen · %ls"
+END
+
+GUI:RoomPlayerDownloading
+"%ls lädt die Karte · %ls"
+END
+
 GUI:RoomHowMany
 "Wie viele"
 END

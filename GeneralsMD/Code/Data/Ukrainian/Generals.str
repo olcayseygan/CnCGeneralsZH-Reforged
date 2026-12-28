@@ -25237,6 +25237,42 @@ GUI:RoomNoMaps
 "Карт немає"
 END
 
+GUI:MapsHere
+"Завантажені"
+END
+
+GUI:MapsToDownload
+"Доступні"
+END
+
+GUI:MapsDownloadAll
+"ЗАВАНТАЖИТИ ВСІ · %ls"
+END
+
+GUI:MapMegabytes
+"%ls МБ"
+END
+
+GUI:MapNewVersion
+"НОВА ВЕРСІЯ"
+END
+
+GUI:MapsOffline
+"Немає мережі, завантаження після підключення"
+END
+
+GUI:MapDownloading
+"Завантаження"
+END
+
+GUI:RoomMapDownloading
+"Завантаження карти · %ls"
+END
+
+GUI:RoomPlayerDownloading
+"%ls завантажує карту · %ls"
+END
+
 GUI:RoomHowMany
 "Скільки місць"
 END

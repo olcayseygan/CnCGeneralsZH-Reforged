@@ -45,6 +45,7 @@
 // FORWARD REFERENCES /////////////////////////////////////////////////////////////////////////////
 struct FieldParse;
 class FXList;
+class GeometryInfo;
 class ObjectCreationList;
 class ThingTemplate;
 class Object;
@@ -786,8 +787,10 @@ public:
 		Int specificBarrelToUse
 	);
 
-	/// a random point on the object's body, from the logic stream: where a shot at the object aims
-	static void randomPointOnBody(const Object* victim, Coord3D& point);
+	/// the one spot on the victim's body this shooter aims at, the same for its hull, turret and every shot
+	static void aimPointOnBody(const Object* shooter, const Object* victim, Coord3D& point);
+	/// that spot in the victim's own frame, worked out from the two IDs and the victim's geometry alone
+	static void aimOffsetOnBody(ObjectID shooterID, ObjectID victimID, const GeometryInfo& geom, Bool isInfantry, Coord3D& offset);
 	/// a point as an offset in the object's own frame, and back, so the point turns with the object
 	static void bodyOffsetFromPoint(const Object* victim, const Coord3D& point, Coord3D& offset);
 	static void pointFromBodyOffset(const Object* victim, const Coord3D& offset, Coord3D& point);

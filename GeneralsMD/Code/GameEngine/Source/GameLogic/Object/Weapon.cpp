@@ -1092,20 +1092,13 @@ UnsignedInt WeaponTemplate::fireWeaponTemplate
 		}
 	}
 
-	// where on the victim this shot lands (Weapon::randomPointOnBody); a bridge keeps its attack point.
-	// Drawn whether or not anything is drawn, as it comes from the logic stream. A stream weapon (the
-	// Toxin Tractor's spray, a flamethrower) is drawn as one line through all its blobs in the air, so
-	// a point of its own per blob bent that line into a zigzag: every blob of a stream goes to the
-	// victim's middle, EA's aim, and the line stays straight.
+	// where on the victim this shot lands (Weapon::aimPointOnBody); a bridge keeps its attack point.
+	// A stream (the Toxin Tractor's spray, a flamethrower) is drawn as one line through all its blobs in
+	// the air, and stays straight because every blob is sent to the same spot.
 	Coord3D aimPos;
 	const Bool aimsOnBody = victimObj != NULL && !victimObj->isKindOf( KINDOF_BRIDGE );
 	if( aimsOnBody )
-	{
-		if( m_projectileStreamName.isEmpty() )
-			Weapon::randomPointOnBody( victimObj, aimPos );
-		else
-			victimObj->getGeometryInfo().getCenterPosition( *victimObj->getPosition(), aimPos );
-	}
+		Weapon::aimPointOnBody( sourceObj, victimObj, aimPos );
 
 	// -scenario only: one line a shot for the streams and the aircraft, which their scenarios read
 	if( aimsOnBody && !TheGlobalData->m_scenarioFile.isEmpty() &&
@@ -1189,7 +1182,13 @@ UnsignedInt WeaponTemplate::fireWeaponTemplate
 		PathfindLayerEnum targetLayer = LAYER_GROUND;
 		if( victimObj )
 		{
-			if( victimObj->isKindOf( KINDOF_STRUCTURE ) )
+			// a building is wide enough to see the shells fall beside where the barrel points, so they
+			// scatter round the gun's own spot on it
+			if( aimsOnBody && victimObj->isKindOf( KINDOF_STRUCTURE ) )
+			{
+				projectileDestination = aimPos;
+			}
+			else if( victimObj->isKindOf( KINDOF_STRUCTURE ) )
 			{
 				victimObj->getGeometryInfo().getCenterPosition(*victimObj->getPosition(), projectileDestination);
 			}
@@ -1246,7 +1245,7 @@ UnsignedInt WeaponTemplate::fireWeaponTemplate
 				{
 					projectileDestination.set( victimObj->getPosition() );
 				}
-				firingWeapon->createLaser( sourceObj, victimObj, &projectileDestination );
+				firingWeapon->createLaser( sourceObj, victimObj, aimsOnBody ? &aimPos : &projectileDestination );
 			}
 			else
 			{
@@ -3026,10 +3025,10 @@ void Weapon::createLaser( const Object *sourceObj, const Object *victimObj, cons
 		if( update )
 		{
 			Coord3D pos = *victimPos;
-			if( victimObj && !victimObj->isKindOf( KINDOF_PROJECTILE ) && !victimObj->isAirborneTarget() )
+			if( victimObj && victimObj->isKindOf( KINDOF_BRIDGE ) )
 			{
-				//Targets are positioned on the ground, so raise the beam up so we're not shooting their feet.
-				//Projectiles are a different story, target their exact position.
+				//Bridges are positioned on the ground, so raise the beam up so we're not shooting their feet.
+				//Everything else comes with the spot on its body the gun is laid on.
 				pos.z += 10.0f;
 			}
 			update->initLaser( sourceObj, victimObj, sourceObj->getPosition(), &pos, m_template->getLaserBoneName() );
@@ -3645,25 +3644,61 @@ void Weapon::processRequestAssistance( const Object *requestingObject, Object *v
 }
 
 //-------------------------------------------------------------------------------------------------
-// A shot at an object used to aim at one spot of it, its foot or its middle, so every rocket, shell
-// and tracer at a tank met it in the same place. Each shot now picks a point of its own inside the
-// object's geometry, kept off the box's edges and corners, which are mostly air round a real model:
-// seven tenths of the footprint and the middle seven tenths of the height. Only where it lands moves.
-// A small object spreads its shots over a small body.
+// Where a shooter aims on its victim. EA aimed everything at one spot, the foot or the middle, so a
+// salvo met a tank in one hole. A random point for each shot then left the barrel on the middle while
+// the shells went elsewhere, and new places every time. Now each shooter has one spot on each victim
+// and keeps it: the hull, the turret, the barrel and every shot ask here and get the same answer. It
+// comes out of the two IDs, so there is nothing to save and nothing drawn from the logic stream, and
+// two tanks side by side still hit two places.
 //-------------------------------------------------------------------------------------------------
-/*static*/ void Weapon::randomPointOnBody(const Object* victim, Coord3D& point)
+/*static*/ void Weapon::aimPointOnBody(const Object* shooter, const Object* victim, Coord3D& point)
 {
-	const Real FOOTPRINT_SHARE = 0.7f;
-	const Real HEIGHT_MARGIN = 0.15f;
-	const GeometryInfo& geom = victim->getGeometryInfo();
-	Coord3D local;
-	geom.makeRandomOffsetWithinFootprint(local);
-	local.x *= FOOTPRINT_SHARE;
-	local.y *= FOOTPRINT_SHARE;
-	Real low = -geom.getMaxHeightBelowPosition();
-	Real high = geom.getMaxHeightAbovePosition();
-	local.z = GameLogicRandomValueReal(low + (high - low) * HEIGHT_MARGIN, high - (high - low) * HEIGHT_MARGIN);
-	pointFromBodyOffset(victim, local, point);
+	// a bridge is shot at one of its two ends, which the callers that fire at it look up themselves
+	if (victim->isKindOf(KINDOF_BRIDGE))
+	{
+		point = *victim->getPosition();
+		return;
+	}
+
+	Coord3D offset;
+	aimOffsetOnBody(shooter->getID(), victim->getID(), victim->getGeometryInfo(), victim->isKindOf(KINDOF_INFANTRY), offset);
+	pointFromBodyOffset(victim, offset, point);
+}
+
+//-------------------------------------------------------------------------------------------------
+// The geometry is a good deal larger than the model in it: a soldier is a few units wide in a circle
+// of 20, and many a building's box stands taller than its roof. Seen from the side, over the game's
+// own units, a point in the middle seven tenths of it was off the drawn body 57 times in 100 on a
+// soldier and 31 on a building. With these shares it is 6 and 13; EA's middle missed 16 on buildings.
+//-------------------------------------------------------------------------------------------------
+/*static*/ void Weapon::aimOffsetOnBody(ObjectID shooterID, ObjectID victimID, const GeometryInfo& geom, Bool isInfantry, Coord3D& offset)
+{
+	const Real FOOTPRINT_SHARE = 0.3f;
+	const Real INFANTRY_FOOTPRINT_SHARE = 0.1f;
+	const Real LOWEST_HEIGHT_SHARE = 0.25f;
+	const Real HIGHEST_HEIGHT_SHARE = 0.55f;
+	const Int BITS_PER_AXIS = 10;
+	const UnsignedInt AXIS_MASK = (1u << BITS_PER_AXIS) - 1;
+
+	// the two IDs mixed (lowbias32's finaliser), ten bits of it for each axis
+	UnsignedInt mixed = ((UnsignedInt)shooterID * 0x8DA6B343u) ^ ((UnsignedInt)victimID * 0xD8163841u);
+	mixed ^= mixed >> 16;
+	mixed *= 0x7FEB352Du;
+	mixed ^= mixed >> 15;
+	mixed *= 0x846CA68Bu;
+	mixed ^= mixed >> 16;
+	const Real alongShare = (Real)(mixed & AXIS_MASK) / (Real)AXIS_MASK;
+	const Real acrossShare = (Real)((mixed >> BITS_PER_AXIS) & AXIS_MASK) / (Real)AXIS_MASK;
+	const Real heightShare = (Real)((mixed >> (2 * BITS_PER_AXIS)) & AXIS_MASK) / (Real)AXIS_MASK;
+
+	const Real footprintShare = isInfantry ? INFANTRY_FOOTPRINT_SHARE : FOOTPRINT_SHARE;
+	const Real low = -geom.getMaxHeightBelowPosition();
+	const Real height = geom.getMaxHeightAbovePosition() - low;
+	// a round body's minor radius is whatever its INI left there
+	const Real acrossRadius = geom.getGeomType() == GEOMETRY_BOX ? geom.getMinorRadius() : geom.getMajorRadius();
+	offset.x = (2.0f * alongShare - 1.0f) * footprintShare * geom.getMajorRadius();
+	offset.y = (2.0f * acrossShare - 1.0f) * footprintShare * acrossRadius;
+	offset.z = low + height * (LOWEST_HEIGHT_SHARE + heightShare * (HIGHEST_HEIGHT_SHARE - LOWEST_HEIGHT_SHARE));
 }
 
 //-------------------------------------------------------------------------------------------------

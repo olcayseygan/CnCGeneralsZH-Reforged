@@ -6194,6 +6194,14 @@ StateReturnType AIAttackAimAtTargetState::update()
 			return STATE_FAILURE;	// can't aim at dead things
 	}
 
+	// the spot the shots go to, the one the turret turns to as well
+	Coord3D aimPoint;
+	if (m_isAttackingObject)
+		Weapon::aimPointOnBody(source, victim, aimPoint);
+	else
+		aimPoint = *getMachineGoalPosition();
+	const Real relAngle = ThePartitionManager->getRelativeAngle2D( source, &aimPoint );
+
 	WhichTurretType tur = sourceAI->getWhichTurretForCurWeapon();
 	if (tur != TURRET_INVALID)
 	{
@@ -6214,9 +6222,6 @@ StateReturnType AIAttackAimAtTargetState::update()
 			// to bring a target behind it into the arc; inside it, the body is left alone
 			if (m_canTurnInPlace)
 			{
-				Real relAngle = m_isAttackingObject ?
-													ThePartitionManager->getRelativeAngle2D( source, victim ) :
-													ThePartitionManager->getRelativeAngle2D( source, getMachineGoalPosition() );
 				Real shortfall = sourceAI->getTurretArcShortfall(tur, relAngle);
 				if (shortfall != 0.0f)
 				{
@@ -6246,9 +6251,6 @@ StateReturnType AIAttackAimAtTargetState::update()
 	{
 		if (m_canTurnInPlace)
 		{
-			Real relAngle = m_isAttackingObject ?
-												ThePartitionManager->getRelativeAngle2D( source, victim ) :
-												ThePartitionManager->getRelativeAngle2D( source, getMachineGoalPosition() );
 			Real shortfall = sourceAI->getTurretArcShortfall(aimTurret, relAngle);
 			if (shortfall != 0.0f)
 			{
@@ -6261,10 +6263,6 @@ StateReturnType AIAttackAimAtTargetState::update()
 
 	// no else here!
 	{
-		Real relAngle = m_isAttackingObject ?
-											ThePartitionManager->getRelativeAngle2D( source, victim ) : 
-											ThePartitionManager->getRelativeAngle2D( source, getMachineGoalPosition() );
-
 		const Real REL_THRESH = 0.035f;	// about 2 degrees. (getRelativeAngle2D is current only accurate to about 1.25 degrees)
 
 		Weapon* weapon = source->getCurrentWeapon();
@@ -6294,8 +6292,7 @@ StateReturnType AIAttackAimAtTargetState::update()
 			// a jet whose last round just went has nothing left to aim: its flight home takes over
 			if (source->isOutOfAmmo())
 				return STATE_FAILURE;
-			const Coord3D &targetPos = m_isAttackingObject ? *victim->getPosition() : *getMachineGoalPosition();
-			sourceAI->setLocomotorGoalPositionExplicit(computeAttackRunGoal(source, weapon, targetPos, relAngle, aimDelta));
+			sourceAI->setLocomotorGoalPositionExplicit(computeAttackRunGoal(source, weapon, aimPoint, relAngle, aimDelta));
 		}
 
 		if (fabs(relAngle) < aimDelta /*&& !m_preAttackFrames*/ )

@@ -333,7 +333,7 @@ void MissileAIUpdate::projectileFireAtObjectOrPosition( const Object *victim, co
 		m_isTrackingTarget = TRUE;// Remember that I was originally shot at a moving object, so if the
 		// target dies I can do something cool.
 		m_victimID = victim->getID();
-		// the weapon's point on the victim (Weapon::randomPointOnBody); a bridge's attack point is not on it
+		// the weapon's point on the victim (Weapon::aimPointOnBody); a bridge's attack point is not on it
 		if (!victim->isKindOf(KINDOF_BRIDGE))
 			Weapon::bodyOffsetFromPoint(victim, *victimPos, m_aimOffset);
 	}

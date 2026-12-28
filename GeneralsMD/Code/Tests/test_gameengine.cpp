@@ -13886,6 +13886,66 @@ TEST(high_ground_reaches_further_and_low_ground_shorter)
 	CHECK_NEAR( Weapon_highGroundRangeBonus( 0.0f, 50.0f ), 0.0f, 0.0001f );
 }
 
+/** A shooter aims at one spot of its victim, well inside the body, for as long as it shoots at it. Its
+	 neighbour has a spot of its own, and so has the next victim. */
+TEST(a_shooter_keeps_one_spot_inside_its_victims_body)
+{
+	const GeometryInfo tank( GEOMETRY_BOX, FALSE, 10.0f, 15.0f, 10.0f );
+	GeometryInfo soldier( GEOMETRY_CYLINDER, TRUE, 12.0f, 10.0f, 10.0f );
+	soldier.setMinorRadius( 50.0f );	// an INI can leave anything there, and a round body ignores it
+	const GeometryInfo ball( GEOMETRY_SPHERE, FALSE, 8.0f, 8.0f, 8.0f );
+	const ObjectID victim = (ObjectID)42;
+	const Int SHOOTERS = 200;
+
+	Int ahead = 0;
+	Int toOneSide = 0;
+	Int sharedWithNeighbour = 0;
+	Int sharedWithNextVictim = 0;
+	Coord3D previous;
+	previous.zero();
+	for( Int each = 1; each <= SHOOTERS; ++each )
+	{
+		const ObjectID shooter = (ObjectID)each;
+		Coord3D spot;
+		Coord3D again;
+		Weapon::aimOffsetOnBody( shooter, victim, tank, FALSE, spot );
+		Weapon::aimOffsetOnBody( shooter, victim, tank, FALSE, again );
+		CHECK( spot == again );
+		CHECK( fabs( spot.x ) <= 4.5001f );
+		CHECK( fabs( spot.y ) <= 3.0001f );
+		CHECK( spot.z >= 2.4999f && spot.z <= 5.5001f );
+		ahead += spot.x > 0.0f;
+		toOneSide += spot.y > 0.0f;
+		sharedWithNeighbour += spot == previous;
+		previous = spot;
+
+		Coord3D onNextVictim;
+		Weapon::aimOffsetOnBody( shooter, (ObjectID)( victim + 1 ), tank, FALSE, onNextVictim );
+		sharedWithNextVictim += spot == onNextVictim;
+
+		// a soldier is far narrower than his circle
+		Weapon::aimOffsetOnBody( shooter, victim, soldier, TRUE, spot );
+		CHECK( fabs( spot.x ) <= 1.0001f );
+		CHECK( fabs( spot.y ) <= 1.0001f );
+		CHECK( spot.z >= 2.9999f && spot.z <= 6.6001f );
+
+		// a sphere's position is its middle, so its lowest point is below it
+		Weapon::aimOffsetOnBody( shooter, victim, ball, FALSE, spot );
+		CHECK( spot.z >= -4.0001f && spot.z <= 0.8001f );
+	}
+	CHECK_EQ( sharedWithNeighbour, 0 );
+	CHECK_EQ( sharedWithNextVictim, 0 );
+	CHECK( ahead > SHOOTERS / 3 && ahead < SHOOTERS * 2 / 3 );
+	CHECK( toOneSide > SHOOTERS / 3 && toOneSide < SHOOTERS * 2 / 3 );
+
+	// every machine has to work out this very spot, to the last bit
+	Coord3D pinned;
+	Weapon::aimOffsetOnBody( (ObjectID)7, victim, tank, FALSE, pinned );
+	CHECK_EQ( pinned.x, -3.52346039f );
+	CHECK_EQ( pinned.y, -1.56891489f );
+	CHECK_EQ( pinned.z, 4.6583581f );
+}
+
 /** A hill hides the ground behind it. Standing in the middle of flat ground with a wall of high cells
 	 two to the east, the unit sees the wall and nothing past it, and sees everything to the west. Put
 	 the eye above the wall, the way an aircraft flies, and the far side comes back. */

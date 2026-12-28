@@ -1130,13 +1130,20 @@ list(REMOVE_ITEM GAMEENGINE_SOURCES
 # includer - the live code went to GameNetwork/GameSpy/ instead.
 list(REMOVE_ITEM GAMEENGINE_SOURCES
   ${GE}/Source/GameNetwork/GameSpyGameInfo.cpp)
-# The online service's connection (TLS line, JSON reader and writer) knows nothing of the engine and is a
-# library of its own, so test_online links it without the game.  The adapters beside it stay in gameengine.
-list(REMOVE_ITEM GAMEENGINE_SOURCES
-  ${GE}/Source/GameNetwork/Online/OnlineConnection.cpp)
-add_library(onlineconnection STATIC ${GE}/Source/GameNetwork/Online/OnlineConnection.cpp)
-target_include_directories(onlineconnection PUBLIC ${GE}/Include)
-target_link_libraries(onlineconnection PRIVATE mbedtls)
+# The online service's connection (TLS line, JSON reader and writer) and the map downloads from the site
+# know nothing of the engine and are a library of their own, so test_online and test_map_site link it
+# without the game.  The adapters beside it stay in gameengine.
+set(ZH_ONLINE_CONNECTION_SOURCES
+  ${GE}/Source/GameNetwork/Online/OnlineConnection.cpp
+  ${GE}/Source/GameNetwork/Online/OnlineTls.cpp
+  ${GE}/Source/GameNetwork/Online/Ed25519Verify.cpp
+  ${GE}/Source/GameNetwork/Online/MapSite.cpp)
+list(REMOVE_ITEM GAMEENGINE_SOURCES ${ZH_ONLINE_CONNECTION_SOURCES})
+add_library(onlineconnection STATIC ${ZH_ONLINE_CONNECTION_SOURCES})
+target_include_directories(onlineconnection PUBLIC ${GE}/Include PRIVATE ${COMP}/ZLib)
+target_link_libraries(onlineconnection PRIVATE mbedtls compression)
+# the site's compressed files are zlib streams, and the zlib beside CompressionManager is built with this on
+target_compile_definitions(onlineconnection PRIVATE Z_PREFIX)
 set_target_properties(onlineconnection PROPERTIES CXX_STANDARD 17)
 if(ZH_PLATFORM_POSIX)
   target_link_libraries(onlineconnection PUBLIC Threads::Threads)
@@ -2755,6 +2762,10 @@ if(ZH_PLATFORM_WINDOWS)
 endif()
 
 add_lib_test(test_compression compression)
+
+# The site's map list and the downloads out of it, against a site inside the test over loopback TLS.
+add_lib_test(test_map_site onlineconnection mbedtls)
+set_target_properties(test_map_site PROPERTIES CXX_STANDARD 17)
 
 # The online service's connection: the JSON line reader and writer, and a TLS loopback against a server
 # inside the test, verified against a CA the test makes on the spot (no key or certificate is committed).

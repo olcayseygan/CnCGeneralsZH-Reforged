@@ -35,6 +35,8 @@
 void MatchOpening_begin( std::unique_ptr< MatchBoard > board );
 /// once a picture, before the view is drawn
 void MatchOpening_update( void );
+/// the count still runs: the command bar is away, and every other panel of the match with it
+Bool MatchOpening_hidesPanels( void );
 /// the match is left, or another one starts
 void MatchOpening_end( void );
 

@@ -1260,7 +1260,7 @@ GameWindow *LoadScreenBoard::create( GameInfo *game, const char *modeLabel, Bool
 			stage.litMs = 0;
 			LoadShowcaseHalves halves = { FALSE, FALSE };
 			stage.color = teamColor[ t ];
-			if( apocalypse )
+			if( apocalypse || IsAodMap( game->getMap() ) )
 				stage.words = UIStyle::capitals( TheGameText->fetch( "GUI:LoadSurvivors" ) );
 			else if( freeForAll )
 			{
@@ -1397,6 +1397,8 @@ void LoadScreenBoard::makeMatchBoard( MatchBoardMatch &match, const GameInfo *ga
 
 	match.mode = boardModeName( game );
 	const Bool isAgainstTheGame = match.mode == "Apocalypse" || match.mode == "Aod";
+	if( isAgainstTheGame )
+		match.subtitle.clear();		// one side: "2v1" says nothing
 	if( match.mode.isNotEmpty() )
 	{
 		AsciiString key;

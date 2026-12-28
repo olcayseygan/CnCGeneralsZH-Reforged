@@ -318,6 +318,11 @@ static void drawOpening( GameWindow *, WinInstanceData * )
 //-------------------------------------------------------------------------------------------------
 // The run.
 //-------------------------------------------------------------------------------------------------
+Bool MatchOpening_hidesPanels( void )
+{
+	return s_opening && !s_opening->isBarUp;
+}
+
 /// the player's own view, in the game's own colours
 static void landCamera( void )
 {

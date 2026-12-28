@@ -23101,6 +23101,10 @@ GUI:LoadReady
 "ГОТОВ"
 END
 
+GUI:LoadEveryoneReady
+"ВСЕ ГОТОВЫ"
+END
+
 GUI:LoadRules
 "ПРАВИЛА"
 END

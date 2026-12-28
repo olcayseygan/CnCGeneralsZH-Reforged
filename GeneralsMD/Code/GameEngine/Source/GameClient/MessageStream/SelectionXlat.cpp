@@ -415,7 +415,7 @@ GameMessageDisposition SelectionTranslator::translateGameMessage(const GameMessa
 {
 	GameMessageDisposition disp = KEEP_MESSAGE;
 
-	if(	!TheInGameUI->getInputEnabled() ) 
+	if(	!TheInGameUI->getInputEnabled() || TheGameLogic->isOpeningHeld() )
 	{
 		//Keep the message so the other translaters (WindowXlat) can handle.
 		if( m_dragSelecting )

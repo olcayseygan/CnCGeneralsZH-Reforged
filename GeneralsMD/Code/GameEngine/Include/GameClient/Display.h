@@ -184,6 +184,18 @@ public:
 	virtual void drawImageRibbon( const Image *image, const std::vector< RibbonRung > &rungs, Real halfWidth, Bool mirrored,
 																Color color = 0xFFFFFFFF, DrawImageMode mode = DRAW_IMAGE_ALPHA ) { }
 
+	struct ImageCorner
+	{
+		Real x, y;					///< in pixels
+		Real u, v;					///< the place in the image, 0 to 1 both ways
+		Color color;
+	};
+	/** draw an image's triangles, three corners each and either way round, for a picture that leans or was cut:
+		* the colours run from corner to corner.  No image draws the colours alone.  The clip rectangle does not cut
+		* them, and a display without it draws nothing. */
+	virtual void drawImageTriangles( const Image *image, const std::vector< ImageCorner > &corners,
+																	 DrawImageMode mode = DRAW_IMAGE_ALPHA ) { }
+
 	/** The menu backdrop: what stands behind a menu's glass, blurred (UI-STYLE's radius 14 at 1080),
 		* drawn into the box from (startX, startY) to (endX, endY).  A display that can (Direct3D 11,
 		* while the interface goes to the screen over a finished world) draws it and returns TRUE; the

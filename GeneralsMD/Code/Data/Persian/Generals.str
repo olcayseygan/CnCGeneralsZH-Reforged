@@ -23561,6 +23561,10 @@ GUI:LoadReady
 "آماده"
 END
 
+GUI:LoadEveryoneReady
+"همه آماده‌اند"
+END
+
 GUI:LoadRules
 "قوانین"
 END

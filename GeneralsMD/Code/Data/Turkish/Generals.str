@@ -22568,6 +22568,10 @@ GUI:LoadReady
 "HAZIR"
 END
 
+GUI:LoadEveryoneReady
+"HERKES HAZIR"
+END
+
 GUI:LoadRules
 "KURALLAR"
 END

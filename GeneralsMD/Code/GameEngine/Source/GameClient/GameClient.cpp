@@ -83,6 +83,7 @@
 #include "GameClient/Keyboard.h"
 #include "GameClient/LanguageFilter.h"
 #include "GameClient/LookAtXlat.h"
+#include "GameClient/MatchOpening.h"
 #include "GameClient/MetaEvent.h"
 #include "GameClient/ModeAnnouncer.h"
 #include "GameClient/Mouse.h"
@@ -579,6 +580,8 @@ void GameClient::reset( void )
 	// and so does the colour table: it is built out of a roster and a set of alliances that the
 	// next map will not have
 	invalidatePlayerColorScheme();
+
+	MatchOpening_end();
 
 	// need to reset the in game UI to clear drawables before they are destroyed
 	TheInGameUI->reset();
@@ -1133,7 +1136,7 @@ void GameClient::update( void )
 	Bool freezeTime = TheTacticalView->isTimeFrozen() && !TheTacticalView->isCameraMovementFinished();
 	freezeTime = freezeTime || TheScriptEngine->isTimeFrozenDebug();
 	freezeTime = freezeTime || TheScriptEngine->isTimeFrozenScript();
-	freezeTime = freezeTime || TheGameLogic->isGamePaused() || TheGameLogic->isMatchPaused();
+	freezeTime = freezeTime || TheGameLogic->isGamePaused() || TheGameLogic->isMatchPaused() || TheGameLogic->isOpeningHeld();
 	// the player whose fog is drawn: this machine's, or the one a watcher looks through with fog on
 	Int localPlayerIndex = ThePlayerList ? TheObserverCamera.getShroudPlayerIndex() : 0;
 
@@ -1344,6 +1347,7 @@ void GameClient::update( void )
 	}
 
 	// update display
+	MatchOpening_update();
 	{
 		TheDisplay->UPDATE();
 	}
@@ -1361,7 +1365,8 @@ void GameClient::update( void )
 			 frame, past the first, which draws the load away. */
 		const Bool jumping = ( TheGlobalData->m_noDraw > TheGameLogic->getFrame() && TheGameLogic->getFrame() > 0 )
 			|| TheObserverCamera.replaySkipsDraw( TheGameLogic->getFrame() )	// -directorreplays draws its replays alone
-			|| ( CutsceneSkip_active() && !CutsceneSkip_drawsThisPass() );	// a skipped scene, drawn ten times a second
+			|| ( CutsceneSkip_active() && !CutsceneSkip_drawsThisPass() )	// a skipped scene, drawn ten times a second
+			|| ( TheGameLogic->isInReplayGame() && TheGameLogic->isOpeningHeld() );	// the countdown nobody waits for twice
 		if (!TheGlobalData->m_headless && !jumping)
 		{
 #ifdef DEBUG_LOGGING

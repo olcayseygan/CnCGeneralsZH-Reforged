@@ -113,6 +113,7 @@ enum FilterModes : Int
 	FM_VIEW_BW_BLACK_AND_WHITE, // BW Filter to black & white
 	FM_VIEW_BW_RED_AND_WHITE, // BW Filter to red & white
 	FM_VIEW_BW_GREEN_AND_WHITE, // BW Filter to green & white
+	FM_VIEW_BW_FEED, // BW Filter to a satellite feed's dull greenish grey
 
 	// These apply to FT_VIEW_CROSSFADE
 	FM_VIEW_CROSSFADE_CIRCLE,	// Fades from previous to current view using expanding circle.

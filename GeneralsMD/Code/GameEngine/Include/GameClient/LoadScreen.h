@@ -33,6 +33,7 @@
 #define _LOADSCREEN_H_
 
 // SYSTEM INCLUDES ////////////////////////////////////////////////////////////
+#include <memory>
 
 // USER INCLUDES //////////////////////////////////////////////////////////////
 #include "Lib/BaseType.h"
@@ -49,6 +50,7 @@ class VideoBuffer;
 class VideoStreamInterface;
 class WindowVideoManager;
 class LoadScreenBoard;
+class MatchBoard;
 class AudioManager;
 
 /// tip number of a set ("GUI:LoadTipApocalypse").  A mode's tip that names a span takes it on the wall clock at the
@@ -89,6 +91,8 @@ public:
 		* clock, with the percent the last step reported, so the screen's motion does not freeze between
 		* steps.  Draws only; nothing is sent and no logic is read.  Does nothing without a load screen. */
 	static void pump( void );
+	/// the picture drawn again now, with the percent the last step reported
+	static void redraw( void );
 	/** A long step's own progress: from and to are the percents the step starts and ends at, share how
 		* much of it is done.  A new percent goes through update() as a step's would, on the network too;
 		* the same percent only pumps.  Does nothing without a load screen. */
@@ -97,6 +101,9 @@ public:
 	/// the load is done when this says so: the bar caught up with the last percent and, on a versus
 	/// showcase, every team shown its least time; wall clock only, nothing of the logic
 	virtual Bool isSettled( void ) const { return TRUE; }
+	/// everyone has loaded: a match's board says so and shuts its doors, and MatchOpening opens them on the match.  NULL
+	/// for a load without one
+	virtual std::unique_ptr< MatchBoard > shutMatchBoard( void );
 protected:
 	void setLoadScreen( GameWindow *g ) { m_loadScreen = g; }
 	GameWindow *m_loadScreen;		///< The GameWindow that is our loadscreen
@@ -242,6 +249,7 @@ public:
 	ShellGameLoadScreen( void );
 	virtual ~ShellGameLoadScreen( void );
 	virtual Bool isSettled( void ) const;
+	virtual std::unique_ptr< MatchBoard > shutMatchBoard( void );
 
 	virtual void init( GameInfo *game );		///< Init the loadscreen
 	virtual void reset( void );		///< Reset the system
@@ -272,6 +280,7 @@ public:
 	MultiPlayerLoadScreen( void );
 	virtual ~MultiPlayerLoadScreen( void );
 	virtual Bool isSettled( void ) const;
+	virtual std::unique_ptr< MatchBoard > shutMatchBoard( void );
 
 	virtual void init( GameInfo *game );		///< Init the loadscreen
 	virtual void reset( void );		///< Reset the system
@@ -297,6 +306,7 @@ public:
 	GameSpyLoadScreen( void );
 	virtual ~GameSpyLoadScreen( void );
 	virtual Bool isSettled( void ) const;
+	virtual std::unique_ptr< MatchBoard > shutMatchBoard( void );
 
 	virtual void init( GameInfo *game );		///< Init the loadscreen
 	virtual void reset( void );		///< Reset the system

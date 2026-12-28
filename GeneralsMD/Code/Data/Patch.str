@@ -8412,6 +8412,10 @@ GUI:LoadReady
 "READY"
 END
 
+GUI:LoadEveryoneReady
+"EVERYONE IS READY"
+END
+
 GUI:LoadRules
 "RULES"
 END

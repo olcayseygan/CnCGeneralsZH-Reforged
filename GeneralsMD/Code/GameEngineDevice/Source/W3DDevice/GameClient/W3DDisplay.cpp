@@ -4646,6 +4646,64 @@ void W3DDisplay::drawImageRibbon( const Image *image, const std::vector< RibbonR
 
 }  // end drawImageRibbon
 
+// W3DDisplay::drawImageTriangles =============================================
+void W3DDisplay::drawImageTriangles( const Image *image, const std::vector< ImageCorner > &corners, DrawImageMode mode )
+{
+	if( corners.empty() )
+		return;
+	if( isRecording() ) { record( [=]() { drawImageTriangles( image, corners, mode ); } ); return; }
+
+	if( setup2D( image, mode == DRAW_IMAGE_ALPHA ) )
+	{
+		m_2DRender->Enable_Texturing( image != NULL );
+		if( mode == DRAW_IMAGE_ADDITIVE )
+			m_2DRender->Enable_Additive( true );
+		else if( mode == DRAW_IMAGE_GRAYSCALE )
+			m_2DRender->Enable_Grayscale( true );
+		if( image && BitTest( image->getStatus(), IMAGE_STATUS_RAW_TEXTURE ) )
+			m_2DRender->Set_Texture( (TextureClass *)(image->getRawTextureData()) );
+		else if( image )
+			m_2DRender->Set_Texture( image->getFilename().str() );
+	}
+
+	enum { CORNERS = 3 };
+	const Vector2 origin = image ? Vector2( image->getUV()->lo.x, image->getUV()->lo.y ) : Vector2( 0.0f, 0.0f );
+	const Vector2 reach = image ? Vector2( image->getUV()->hi.x, image->getUV()->hi.y ) - origin : Vector2( 1.0f, 1.0f );
+	const Bool isTurned = image && BitTest( image->getStatus(), IMAGE_STATUS_ROTATED_90_CLOCKWISE );
+	for( size_t first = 0; first + CORNERS <= corners.size(); first += CORNERS )
+	{
+		Vector2 place[ CORNERS ], texel[ CORNERS ];
+		unsigned long color[ CORNERS ];
+		for( Int each = 0; each < CORNERS; ++each )
+		{
+			const ImageCorner &corner = corners[ first + each ];
+			place[ each ].Set( corner.x, corner.y );
+			if( isTurned )
+				texel[ each ].Set( origin.X + ( 1.0f - corner.v ) * reach.X, origin.Y + corner.u * reach.Y );
+			else
+				texel[ each ].Set( origin.X + corner.u * reach.X, origin.Y + corner.v * reach.Y );
+			color[ each ] = corner.color;
+		}
+		// the renderer culls what runs clockwise on the screen
+		const Vector2 along = place[ 1 ] - place[ 0 ], down = place[ 2 ] - place[ 0 ];
+		if( along.X * down.Y - along.Y * down.X > 0.0f )
+		{
+			std::swap( place[ 1 ], place[ 2 ] );
+			std::swap( texel[ 1 ], texel[ 2 ] );
+			std::swap( color[ 1 ], color[ 2 ] );
+		}
+		m_2DRender->Add_Tri( place, texel, color );
+	}
+
+	finish2D();
+
+	if( mode == DRAW_IMAGE_GRAYSCALE )
+		m_2DRender->Enable_Grayscale( false );
+	else if( mode == DRAW_IMAGE_ADDITIVE )
+		m_2DRender->Enable_Alpha( true );
+
+}  // end drawImageTriangles
+
 //============================================================================
 // W3DDisplay::createVideoBuffer
 //============================================================================

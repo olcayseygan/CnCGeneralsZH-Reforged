@@ -722,11 +722,14 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 			&& msg->getType() != GameMessage::MSG_LOGIC_CRC && msg->getType() != GameMessage::MSG_SELF_DESTRUCT)
 		return;
 
-	// While paused via /pause, drop gameplay commands so nothing mutates world state until /resume.
-	if (m_matchPaused)
+	// While paused via /pause, drop gameplay commands so nothing mutates world state until /resume.  The countdown a match
+	// starts with drops them too, a pause among them; the retaliation switch every seat posts on the first frame counts.
+	const Bool isOpening = m_openingHold > 0 && m_frame > 0;
+	if (m_matchPaused || isOpening)
 	{
 		const GameMessage::Type t = msg->getType();
-		if (t != GameMessage::MSG_MATCH_PAUSE
+		const Bool isOfThisHold = isOpening ? t == GameMessage::MSG_ENABLE_RETALIATION_MODE : t == GameMessage::MSG_MATCH_PAUSE;
+		if (!isOfThisHold
 			&& t != GameMessage::MSG_LOGIC_CRC
 			&& t != GameMessage::MSG_VOTE_KICK
 			&& t != GameMessage::MSG_CLEAR_GAME_DATA

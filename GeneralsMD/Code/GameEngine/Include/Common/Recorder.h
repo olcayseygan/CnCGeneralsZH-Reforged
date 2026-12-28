@@ -151,7 +151,8 @@ public:
 	Bool playbackFile(AsciiString filename);					///< Starts playback of the specified file.
 	Bool testVersionPlayback(AsciiString filename);   ///< Returns if the playback is a valid playback file for this version or not.
 	AsciiString getCurrentReplayFilename( void );			///< valid during playback only
-	UnsignedInt getPlaybackFrameDuration( void );			///< the replay's length in logic frames, from its header; 0 when not playing back
+	UnsignedInt getPlaybackFrameDuration( void );			///< the replay's length in logic frames, from its header, its countdown left out; 0 when not playing back
+	UnsignedInt getPlaybackOpeningHold( void ) const { return m_playbackOpeningHold; }	///< the frames its match was held for at its start (GameLogic::openingHoldOf)
 	Bool playbackKeyboardIsObserver( void ) const { return m_playbackKeyboardIsObserver; }	///< the replay's "KP=1;": a skirmish with no local seat had the ReplayObserver as keyboard player
 
 	/// Where playback stands between two logic frames: enough to pick the replay up again there after
@@ -233,6 +234,7 @@ public:
 		AsciiString gameOptions;
 		Int localPlayerIndex;
 		Int gameSpeedPercent;			///< "GS=", the match's game speed; 0 when the replay wrote none
+		UnsignedInt openingHold;	///< "OH=<frames>;", the countdown the match started with; 0 for a replay from before it
 		Bool keyboardIsObserver;	///< "KP=1;", written by every skirmish recording since the ReplayObserver became an observer's keyboard player
 	};
 	Bool readReplayHeader( ReplayHeader& header );
@@ -283,7 +285,8 @@ protected:
 	Int m_currentFilePosition;
 	RecorderModeType m_mode;
 	AsciiString m_currentReplayFilename;							///< valid during playback only
-	UnsignedInt m_playbackFrameDuration;							///< valid during playback only
+	UnsignedInt m_playbackFrameDuration;							///< valid during playback only; in network frames, the countdown's among them
+	UnsignedInt m_playbackOpeningHold;								///< valid during playback only
 	Int m_playbackFramesPerSecond;										///< valid during playback only
 	Bool m_playbackKeyboardIsObserver;								///< valid during playback only: the header's KP=1
 

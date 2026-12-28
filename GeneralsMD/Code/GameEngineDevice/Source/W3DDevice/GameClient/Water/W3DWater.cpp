@@ -4943,17 +4943,18 @@ Real WaterRenderObjClass::modernWaterDamping(Real x, Real y, Real z, Real offsho
 	if (hullFreeDamping) *hullFreeDamping=0.0f;
 	WorldHeightMap *map=TheTerrainRenderObject?TheTerrainRenderObject->getMap():NULL;
 	Real damping=1.0f,cleanObstacle=1.0f;
-	// The clean FFT envelope ignores terrain damping, so a dry-damped point still owes it its obstacles.
+	// The clean FFT envelope takes the floor from SafeDamping and only the obstacles from here, so a point an
+	// obstacle stilled still owes it the others. A dry one owes nothing: SafeDamping is zero there too.
 	const Bool clean=hullFreeDamping && cleanWaterApplies(z);
 	if (cachedTerrain) {
 		if (terrainDepth) *terrainDepth=cachedTerrain[0];
 		damping=cachedTerrain[1];
-		if (damping<=0.0f && !hullFreeObstacle && !clean) return 0.0f;
+		if (damping<=0.0f && !hullFreeObstacle) return 0.0f;
 	} else if (map && map->getXExtent()>1 && map->getYExtent()>1) {
 		const Real depth=WaterTerrainDepth(map,x,y,z);
 		if (terrainDepth) *terrainDepth=depth;
 		damping=WaterSurfaceModel::TerrainDamping(depth,offshore);
-		if (damping<=0.0f && !hullFreeObstacle && !clean) return 0.0f;
+		if (damping<=0.0f && !hullFreeObstacle) return 0.0f;
 	}
 	// The broad phase only omits objects whose exact narrow phase returns one, on a river as
 	// offshore: the shore fade ends nine units past the radius, the bins reach ten. Failed and
@@ -5468,8 +5469,10 @@ void WaterRenderObjClass::drawModernWaterPatch(const Vector3 points[4], Bool riv
 				grid[n].u1 = grid[n].z - analytic.z;
 				grid[n].u2 = analytic.u2;
 				grid[n].diffuse = analytic.diffuse;
-				grid[n].nx = grid[n].ny = 0;
-				grid[n].nz = 1;
+				// the mesh keeps the edge's own waves, the light needs the damping of the water around it
+				grid[n].nx = 0;
+				grid[n].ny = analytic.ny;
+				grid[n].nz = analytic.nz;
 			}
 		} else {
 			for (Int j = 0; j <= cells; ++j) for (Int i = 0; i <= cells; ++i) {
@@ -5481,8 +5484,9 @@ void WaterRenderObjClass::drawModernWaterPatch(const Vector3 points[4], Bool riv
 				p.x / MAP_XY_FACTOR + m_modernHeightBorder, p.y / MAP_XY_FACTOR + m_modernHeightBorder,
 					MAP_XY_FACTOR) : WaterSurfaceModel::Sample{0, 0, 0};
 				Real obstacleAttenuation = 1.0f;
-				Real terrainDepth = 0;
-				const Real damping = modernWaterDamping(p.x, p.y, p.z, offshore.height, river ? NULL : &obstacleAttenuation, &terrainDepth);
+				Real terrainDepth = 0, hullFreeDamping = 0;
+				const Real damping = modernWaterDamping(p.x, p.y, p.z, offshore.height, river ? NULL : &obstacleAttenuation, &terrainDepth,
+					river ? NULL : &hullFreeDamping);
 				// Broad water polygons also cover dry land. Those vertices cannot move, and evaluating
 				// all wave modes there was needlessly expensive on maps with many shallow pools.
 				WaterSurfaceModel::Sample wave = {0, 0, 0};
@@ -5503,8 +5507,10 @@ void WaterRenderObjClass::drawModernWaterPatch(const Vector3 points[4], Bool riv
 				vertex->u2 = damping;
 				vertex->v2 = p.z;
 				if (!river) {
-					vertex->nx = vertex->ny = 0.0f;
-					vertex->nz = 1.0f;
+					// as in the projected mesh: no spectral height here, but the light needs its damping
+					vertex->nx = 0.0f;
+					vertex->ny = WaterFftGeometry::SafeDamping(hullFreeDamping, terrainDepth);
+					vertex->nz = offshore.height;
 				} else {
 					const Real nx = -wave.dx * damping, ny = -wave.dy * damping, inv = 1.0f / sqrtf(1.0f + nx * nx + ny * ny);
 					vertex->nx = nx * inv;

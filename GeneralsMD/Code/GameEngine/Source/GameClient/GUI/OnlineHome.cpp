@@ -236,8 +236,10 @@ Int homeWidth( const UnicodeString &words, GameFont *font )
 	return w;
 }
 
-Int homeWords( const UnicodeString &words, GameFont *font, Int x, Int middle, Color color, HomeAlign align, Int widest, Bool name )
+Int homeWords( const UnicodeString &words, GameFont *font, Int x, Int middle, Color color, HomeAlign align, Int widest, Bool name,
+	const IRegion2D *within )
 {
+	static const IRegion2D EVERYWHERE = { { SHRT_MIN, SHRT_MIN }, { SHRT_MAX, SHRT_MAX } };
 	const UnicodeString shown = widest > 0 ? homeFitted( words, font, widest, name ) : words;
 	if (shown.isEmpty())
 		return 0;
@@ -245,9 +247,17 @@ Int homeWords( const UnicodeString &words, GameFont *font, Int x, Int middle, Co
 	Int w, h;
 	string->getSize( &w, &h );
 	const Int left = align == HOME_RIGHT ? x - w : align == HOME_CENTRE ? x - w / 2 : x;
+	if (within && ( left + w <= within->lo.x || left >= within->hi.x ))
+		return w;
 	UnsignedByte red, green, blue, alpha;
 	GameGetColorComponents( color, &red, &green, &blue, &alpha );
+	IRegion2D shownIn = within ? *within : EVERYWHERE;
+	if (within)
+		string->setClipRegion( &shownIn );
 	string->draw( left, middle - h / 2, color, UIStyle::withAlpha( UIStyle::SHADOW, alpha ) );		// words that fade in leave no black behind
+	shownIn = EVERYWHERE;		// every page that shows these words shares the string
+	if (within)
+		string->setClipRegion( &shownIn );
 	return w;
 }
 

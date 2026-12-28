@@ -94,8 +94,8 @@ public:
 	Real boardX( Real pixels ) const { return ( pixels - m_fit.x ) / m_fit.scale; }
 	Real boardY( Real pixels ) const { return ( pixels - m_fit.y ) / m_fit.scale; }
 
-	/// from here on only what is between the two leaning lines is drawn, moved by that much; words are not cut, they
-	/// belong to the slab they are anchored in
+	/// from here on only what is between the two leaning lines is drawn, moved by that much; words are cut upright, where
+	/// the lines cross their baseline
 	void slab( Real fromU, Real toU, Real shiftX, Real shiftY );
 	/// the whole board again
 	void whole( Real shiftX = 0.0f, Real shiftY = 0.0f );

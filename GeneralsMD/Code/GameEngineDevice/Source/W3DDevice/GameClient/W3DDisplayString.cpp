@@ -137,6 +137,7 @@ W3DDisplayString::W3DDisplayString( void )
 	m_size.x = 0;
 	m_size.y = 0;
 	m_fontChanged = FALSE;
+	m_clipChanged = FALSE;
 	m_clipRegion.lo.x = 0;
 	m_clipRegion.lo.y = 0;
 	m_clipRegion.hi.x = 0;
@@ -254,6 +255,7 @@ void W3DDisplayString::draw( Int x, Int y, Color color, Color dropColor, Int xDr
 	// text data has changed, we need to redo the texture quads
 	//
 	if( needNewPolys ||
+			m_clipChanged ||
 			x != m_textPos.x || 
 			y != m_textPos.y || 
 			color != m_currTextColor || 
@@ -265,6 +267,7 @@ void W3DDisplayString::draw( Int x, Int y, Color color, Color dropColor, Int xDr
 		m_textPos.y = y;
 		m_currTextColor = color;
 		m_currDropColor = dropColor;
+		m_clipChanged = FALSE;
 
 		// reset the quads
 		m_textRenderer.Reset_Polys();
@@ -383,6 +386,7 @@ void W3DDisplayString::setClipRegion( IRegion2D *region )
 
 		// assign new region
 		m_clipRegion = *region;
+		m_clipChanged = TRUE;
 
 		// set new region in renderer
 		m_textRenderer.Set_Clipping_Rect( RectClass( m_clipRegion.lo.x,

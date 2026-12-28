@@ -230,11 +230,11 @@ Real BoardPaint::words( Real x, Real baseline, const UnicodeString &text, Int si
 {
 	UnsignedByte red, green, blue, alpha;
 	GameGetColorComponents( color, &red, &green, &blue, &alpha );
-	const Real u = x + ( baseline - BOARD_TALL / 2 ) * MATCH_BOARD_SLANT;
-	if (alpha == 0 || ( m_isCut && ( u < m_fromU || u >= m_toU ) ))
+	if (alpha == 0)
 		return 0.0f;
+	const IRegion2D slab = { { pixelsX( MatchBoard_lean( m_fromU, baseline ) ), 0 }, { pixelsX( MatchBoard_lean( m_toU, baseline ) ), (Int)TheDisplay->getHeight() } };
 	return homeWords( text, UIStyle::menuFont( size, bold ), pixelsX( x ), pixelsY( baseline - BASELINE * size ), color, align,
-		REAL_TO_INT( room * m_fit.scale ), isName ) / m_fit.scale;
+		REAL_TO_INT( room * m_fit.scale ), isName, m_isCut ? &slab : NULL ) / m_fit.scale;
 }
 
 Real BoardPaint::wordsWidth( const UnicodeString &text, Int size, Bool bold ) const

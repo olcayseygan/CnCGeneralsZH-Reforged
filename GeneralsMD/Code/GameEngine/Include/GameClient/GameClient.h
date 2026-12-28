@@ -158,6 +158,9 @@ public:
 	virtual void structureFell(const Coord3D *pos, Real radius) {}							///< a building is down: what the client alone does about it
 	virtual void foliageHit(const Coord3D *pos, Real radius, Bool fire) {}	///< a blast throws the grass off and the trees down, a flame sets them alight; nothing logic reads
 	virtual void splashInWater(const Coord3D *pos, Real radius) {}							///< the Water Splashes option: a blast or a body came down here, nothing logic reads
+	/** Where a shot that flew from stepStart to `at` came through the drawn face of the object it struck; `at`
+		stays when it stopped short of the model.  Main thread, after the tick, and for drawing alone. */
+	virtual void moveToStruckFace(ObjectID struck, const Coord3D &stepStart, Coord3D &at) {}
 	virtual void structureCollapsing(Drawable *draw, Real height) {}	///< the Buildings Break option: this drawable's model as it stands is the building's last, nothing logic reads
 
 	virtual Bool loadMap( AsciiString mapName );  ///< load a map into our scene

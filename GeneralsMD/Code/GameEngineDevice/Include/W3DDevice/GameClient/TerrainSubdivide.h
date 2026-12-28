@@ -126,6 +126,25 @@ namespace TerrainSubdivide
 		return true;
 	}
 
+	/// Whether a cell's corners differ more along the diagonal from (x, y) than along the other.
+	inline bool risesAlongDiagonal(const Heights &h, int x, int y)
+	{
+		const int along = h.at(x + 1, y + 1) - h.at(x, y), other = h.at(x, y + 1) - h.at(x + 1, y);
+		return along * along > other * other;
+	}
+
+	/** The diagonal a cell's small quads are cut by, true for the flipped one; flip is the one the ground's
+		blend asks for.  Where a wall crosses the cell it runs past the corner the wall cuts off: through that
+		corner the hill's slope would end half a cell in front of the wall's line, among the rocks. */
+	inline bool drawnFlip(const Heights &h, int x, int y, bool flip)
+	{
+		const int c[4] = { h.at(x, y), h.at(x + 1, y), h.at(x + 1, y + 1), h.at(x, y + 1) };
+		for (int k = 0; h.walled && k < 4; ++k)
+			if (isCut(c[k], c[(k + 1) & 3]))
+				return risesAlongDiagonal(h, x, y);
+		return flip;
+	}
+
 	/// How far a point of cell (x, y) may leave the cell's plane, and the corners' range.
 	struct Limit
 	{

@@ -54,11 +54,11 @@ namespace CliffWalls
 
 	const int SMOOTH_ROUNDS = 3;
 	const float MOST_SHIFT = 3.0f;			///< how far smoothing may carry the line off its cut
-	const float HILL_ROOM = 3.4f;			///< a high corner stays this far behind the line, or the hill sticks out of the wall
+	const float MOST_BEHIND = 0.5f;			///< how far smoothing may take the line back into the hill, whose slope ends where the cut was
 	const float BAND_HEIGHT = 16.0f;		///< a rock layer's thickness, the same layers all over the map
 	const float BAND_JITTER = 5.0f;
 	const float BACK_DEPTH = 7.0f;			///< how deep a rock reaches into the hill behind the line
-	const float LID_BACK = 6.5f;
+	const float LID_BACK = 8.5f;			///< the turf over the rocks begins this far behind the line, on the plateau and not on its slope
 	const float LID_RISE = 0.05f;			///< over the plateau it lies on, or the two fight for the depth
 	const float ROOT = 3.0f;				///< how far the rocks go on under the ground
 	const float MOST_FRONT = 8.5f;			///< how far a block may stand out of the line
@@ -178,8 +178,6 @@ namespace CliffWalls
 		int cellX, cellY;
 		int start, end;		///< of Line::nodes
 		Flat outward;
-		Flat hill[4];		///< the cell's corners behind it
-		int hills;
 	};
 
 	struct Line
@@ -213,25 +211,19 @@ namespace CliffWalls
 	inline void joinNodes(Line &line, const Heights &h, int cellX, int cellY, int start, int end)
 	{
 		Node &from = line.nodes[start], &to = line.nodes[end];
-		Piece piece = { cellX, cellY, start, end, { to.at.y - from.at.y, from.at.x - to.at.x }, {}, 0 };
+		Piece piece = { cellX, cellY, start, end, { to.at.y - from.at.y, from.at.x - to.at.x } };
 		turnOut(line.nodes, piece);
 		const float middle = 0.5f * (from.foot + to.foot);
-		Flat corner[4];
-		float away[4], lean = 0.0f;
+		float lean = 0.0f;
 		for (int k = 0; k < 4; ++k)
 		{
 			const int x = cellX + (k & 1), y = cellY + (k >> 1);
-			corner[k].x = x * CELL;
-			corner[k].y = y * CELL;
-			away[k] = (corner[k].x - from.at.x) * piece.outward.x + (corner[k].y - from.at.y) * piece.outward.y;
-			lean += away[k] * (h.at(x, y) * HEIGHT_STEP - middle);
+			const float away = (x * CELL - from.at.x) * piece.outward.x + (y * CELL - from.at.y) * piece.outward.y;
+			lean += away * (h.at(x, y) * HEIGHT_STEP - middle);
 		}
 		const float side = lean < 0.0f ? 1.0f : -1.0f;
 		piece.outward.x *= side;
 		piece.outward.y *= side;
-		for (int k = 0; k < 4; ++k)
-			if (away[k] * side < 0.0f)
-				piece.hill[piece.hills++] = corner[k];
 		from.neighbour[from.neighbours++] = end;
 		to.neighbour[to.neighbours++] = start;
 		line.pieces.push_back(piece);
@@ -269,9 +261,9 @@ namespace CliffWalls
 				turnOut(nodes, piece);
 				const Flat &start = nodes[piece.start].at;
 				float room = 0.0f;
-				for (int k = 0; k < piece.hills; ++k)
-					room = (std::max)(room, HILL_ROOM - (start.x - piece.hill[k].x) * piece.outward.x
-						- (start.y - piece.hill[k].y) * piece.outward.y);
+				for (int end : { piece.start, piece.end })
+					room = (std::max)(room, (nodes[end].home.x - start.x) * piece.outward.x
+						+ (nodes[end].home.y - start.y) * piece.outward.y - MOST_BEHIND);
 				for (int end : { piece.start, piece.end })
 				{
 					const float missing = room - push[end].x * piece.outward.x - push[end].y * piece.outward.y;
@@ -332,9 +324,8 @@ namespace CliffWalls
 					joinNodes(line, h, x, y, cut[0], cut[1]);
 				else if (cuts == 4)
 				{
-					// two corners cut off, the higher pair when one of the diagonals is a cut itself
-					const int right = h.at(x + 1, y), left = h.at(x, y + 1);
-					const int first = isCut(right, left) && right > left ? 0 : 1;
+					// two corners cut off, the pair that lies farther apart
+					const int first = TerrainSubdivide::risesAlongDiagonal(h, x, y) ? 1 : 0;
 					joinNodes(line, h, x, y, side[first], side[first + 1]);
 					joinNodes(line, h, x, y, side[first + 2], side[(first + 3) & 3]);
 				}
@@ -768,15 +759,29 @@ namespace CliffWalls
 			return (std::min)(one, other) * HEIGHT_STEP;
 		}
 
-		/// The plateau as it is drawn under the lid's back edge, or top where a cut runs through that cell too.
+		/** The plateau as it is drawn under the lid's back edge.  Where a cut runs through that cell too, what the
+			corners say that stand up on the plateau, or its rim's height top when none does. */
 		float plateau(float x, float y, float top) const
 		{
 			const int cellX = (int)std::floor(x / CELL), cellY = (int)std::floor(y / CELL);
 			const int c[4] = { m_heights.at(cellX, cellY), m_heights.at(cellX + 1, cellY),
 				m_heights.at(cellX + 1, cellY + 1), m_heights.at(cellX, cellY + 1) };
+			bool cut = false;
 			for (int k = 0; k < 4; ++k)
-				if (isCut(c[k], c[(k + 1) & 3]))
-					return top;
+				cut = cut || isCut(c[k], c[(k + 1) & 3]);
+			if (cut)
+			{
+				const float shareX = x / CELL - cellX, shareY = y / CELL - cellY;
+				const float weight[4] = { (1.0f - shareX) * (1.0f - shareY), shareX * (1.0f - shareY), shareX * shareY, (1.0f - shareX) * shareY };
+				float sum = 0.0f, weights = 0.0f;
+				for (int k = 0; k < 4; ++k)
+					if (c[k] * HEIGHT_STEP > top - TerrainSubdivide::STEEP_END * HEIGHT_STEP)
+					{
+						sum += weight[k] * c[k] * HEIGHT_STEP;
+						weights += weight[k];
+					}
+				return weights > 0.0f ? sum / weights : top;
+			}
 			const float half = 0.5f * CELL;
 			const int x2 = (int)std::floor(x / half), y2 = (int)std::floor(y / half);
 			const float across = x / half - x2, up = y / half - y2;
@@ -821,7 +826,7 @@ namespace CliffWalls
 		void addLid(const Piece &piece)
 		{
 			const int STEPS = 4, ROWS = 3;
-			const float LEAST_TURF = 3.6f;		// of it is left where it is torn back farthest
+			const float LEAST_TURF = 5.6f;		// of it is left where it is torn back farthest
 			Point before[ROWS] = {};
 			for (int i = 0; i <= STEPS; ++i)
 			{
@@ -919,17 +924,22 @@ namespace CliffWalls
 			place(solid, at, out, foot, top, rolls.between(0.84f, 1.1f), 0.65f);
 		}
 
+		/** Loose stones on the rim.  A wall that faces north is out of the player's sight, who looks north over it,
+			and these are all that tells the drop: there they lie thicker and larger, though still in uneven heaps. */
 		void addRimStones(const Piece &piece, Rolls &rolls)
 		{
-			for (int i = 0; i < 2; ++i)
+			const float hidden = clamped(1.6f * piece.outward.y, 0.0f, 1.0f);
+			const int tries = 2 + (int)(3.0f * hidden + 0.5f);
+			for (int i = 0; i < tries; ++i)
 			{
 				const Spot spot = spotAt(piece, rolls.between(0.0f, 1.0f));
 				const float crowd = noise(FIELD_RIM_CROWD, spot.x / 19.0f, spot.y / 19.0f);
 				const float drop = spot.top - spot.foot;
-				if (drop < 5.0f || !rolls.happens(1.5f * crowd * crowd))
+				if (drop < 5.0f || !rolls.happens(1.5f * crowd * crowd + 0.3f * hidden))
 					continue;
 				const bool broken = drop > 16.0f && rolls.happens(0.3f);
-				const float size = broken ? rolls.between(3.0f, 6.0f) : rolls.between(1.0f, 2.4f) + 4.0f * crowd * crowd * rolls.between(0.0f, 1.0f);
+				const float size = broken ? rolls.between(3.0f, 6.0f)
+					: rolls.between(1.0f, 2.4f) + (4.0f * crowd * crowd + 1.5f * hidden) * rolls.between(0.0f, 1.0f);
 				const float off = rolls.between(-3.0f, 2.4f);
 				const Solid solid = broken ? slab(rolls, size) : boulder(rolls, size);
 				addLoose(rolls, solid, size, spot.x + spot.out.x * off, spot.y + spot.out.y * off, spot.top, rolls.between(0.05f, 0.3f),

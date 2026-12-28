@@ -156,14 +156,30 @@ Bool findPlateau(const CliffWalls::Heights &heights, Int cellX, Int cellY, Int &
 	return nearest < NONE_FOUND;
 }
 
-/// How high a corner of the rock or of the turf over it may stand: its own height, or just under the deck of a bridge that crosses the wall there.
-Real loweredUnderBridge(Real x, Real y, Real z)
+/** How high a corner of the rock or of the turf over it may stand: its own height, or just under the deck of a
+bridge that crosses the wall there.  Rocks keep down within beside of the deck too: one half under it and half
+past its end would come up through the planks. */
+Real loweredUnderBridge(Real x, Real y, Real z, Real beside)
 {
-	const Real UNDER_DECK = 2.0f;
-	const Coord3D at = { x, y, z };
-	for (Bridge *bridge = TheTerrainLogic->getFirstBridge(); bridge != NULL; bridge = bridge->getNext())
-		if (bridge->isPointOnBridge(&at))
-			z = min(z, bridge->getBridgeHeight(&at, NULL) - UNDER_DECK);
+	const Real UNDER_DECK = 2.0f, UNDER_BANK = 0.5f;
+	for (Bridge *bridge = TheTerrainLogic->getFirstBridge(); bridge != NULL; bridge = bridge->getNext()) {
+		const Region2D &bounds = *bridge->getBounds();
+		if (x < bounds.lo.x - beside || x > bounds.hi.x + beside || y < bounds.lo.y - beside || y > bounds.hi.y + beside)
+			continue;
+		const BridgeInfo &info = *bridge->peekBridgeInfo();
+		const Vector2 corner(info.fromLeft.x, info.fromLeft.y), at(x, y);
+		Vector2 along(info.toLeft.x - corner.X, info.toLeft.y - corner.Y), across(info.fromRight.x - corner.X, info.fromRight.y - corner.Y);
+		const Real length = along.Length(), width = across.Length();
+		along.Normalize();
+		across.Normalize();
+		const Vector2 nearest = corner + along*WWMath::Clamp(Vector2::Dot_Product(at - corner, along), 0.0f, length)
+			+ across*WWMath::Clamp(Vector2::Dot_Product(at - corner, across), 0.0f, width);
+		const Real away = (at - nearest).Length();
+		if (away > beside + WWMATH_EPSILON)
+			continue;
+		const Coord3D deck = { nearest.X, nearest.Y, 0.0f };
+		z = min(z, bridge->getBridgeHeight(&deck, NULL) - (away > WWMATH_EPSILON ? UNDER_BANK : UNDER_DECK));
+	}
 	return z;
 }
 
@@ -219,7 +235,7 @@ void growRocks(Int item, void *context)
 	for (CliffWalls::RockVertex &rock : mesh.rocks) {
 		rock.at.x -= growth.border;
 		rock.at.y -= growth.border;
-		rock.at.z = loweredUnderBridge(rock.at.x, rock.at.y, rock.at.z);
+		rock.at.z = loweredUnderBridge(rock.at.x, rock.at.y, rock.at.z, MAP_XY_FACTOR);
 		rock.tone.red = toShown(rock.tone.red);
 		rock.tone.green = toShown(rock.tone.green);
 		rock.tone.blue = toShown(rock.tone.blue);
@@ -421,7 +437,7 @@ void W3DCliffWallBuffer::layChunk(Chunk &chunk, WorldHeightMap *map, const Cliff
 			continue;
 		for (Int k = 0; k < QUAD_CORNERS; k++) {
 			Vector3 at(lid.corner[k].x - border, lid.corner[k].y - border, lid.corner[k].z);
-			at.Z = loweredUnderBridge(at.X, at.Y, at.Z);
+			at.Z = loweredUnderBridge(at.X, at.Y, at.Z, 0.0f);
 			const VertexFormatXYZDUV2 vertex = { at.X, at.Y, at.Z, (unsigned)alpha[k] << ALPHA_SHIFT, u[k], v[k], blendU[k], blendV[k] };
 			chunk.lids.push_back(vertex);
 			low.Update_Min(at);

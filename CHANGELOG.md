@@ -270,6 +270,10 @@ In Direct Strike the computer hardly ever bought a rank or an upgrade: it always
 
 The Watch Tower in Direct Strike has a tank shell beside its Gattling guns. The Gattlings do a tenth of their damage to a tank, so two tanks in the first wave could walk up and take it down. Its health is the same.
 
+The GLA can buy the Radar Van in Direct Strike, on the second tech level. It was the one side with no unit that sees stealth. The van drives with its wave and stops with it when the shooting starts.
+
+A replay of a Direct Strike match recorded before these changes no longer plays back.
+
 On Key Grid with a large or tall minimap, the four buttons over it (Options, beacon, worker and chat) took no clicks. They do again, with or without a radar.
 
 Change your name on Home, open Skirmish, and the old name was back, there and on Missions. The name you typed now stays.

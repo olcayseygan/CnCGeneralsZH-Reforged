@@ -250,6 +250,7 @@ namespace
 		{ "GLAVehicleToxinTruck",								2, FALSE },	// up from 1, and the two dearest of tier 2 to tier 3
 		{ "GLAInfantryAngryMobNexus",						2, FALSE },	// beside the Scud: 8, 5 and 3 (2026-11-23)
 		{ "GLAInfantryHijacker",								2, FALSE },
+		{ "GLAVehicleRadarVan",									2, FALSE },	// the side's one detector, as China's Outpost (2026-12-28)
 		{ "GLATankMarauder",										2, FALSE },
 		{ "GLAVehicleRocketBuggy",							2, FALSE },
 		{ "GLAVehicleBombTruck",								3, FALSE },

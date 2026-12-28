@@ -26,7 +26,9 @@
 //   - device present: Present recording and submitting the frame's last batch, and the gamma pass,
 //     including the swapchain wait;
 //   - swapchain wait: SDL_WaitAndAcquireGPUSwapchainTexture's, which includes display pacing when VSync
-//     is on and GPU backpressure in either mode; work: the frame without that wait;
+//     is on and GPU backpressure in either mode; work: the frame without that wait and the two below;
+//   - latency sleep, frame queue wait: Low Latency's waits;
+//   - pass start to gpu end, to present end, driver start to end: Reflex's times, option off too;
 //   - not paced: frames presented to a window SDL called hidden, occluded or minimised, and frames whose
 //     swapchain gave no drawable.  macOS hands a hidden or occluded window drawables and does not wait for
 //     vsync, so a run full of them measures the game unpaced - a -hiddenwindow run, and a MacBook Air's
@@ -39,6 +41,7 @@
 #include "PosixDevice9.h"
 #include "SdlCreationLog.h"
 #include "SdlGpuFrame.h"
+#include "SdlLatency.h"
 
 #include <SDL3/SDL.h>
 
@@ -64,7 +67,9 @@ struct TimingState
 	Uint64 FirstPresent;
 	Uint64 LastPresent;
 	bool Reported;
-	std::vector<double> Frame, Work, DrawMs, FlushMs, PresentMs, AcquireMs, OffscreenMs, FenceMs, Draws, Flushes;
+	std::vector<double> Frame, Work, DrawMs, FlushMs, PresentMs, AcquireMs, OffscreenMs, FenceMs, Draws, Flushes,
+		SleepMs, QueueMs;
+	SdlLatencyTimes Latency;
 	unsigned int NotVisible;	///< measured frames presented to a window that was not visible
 	unsigned int NotShown;		///< measured frames with no drawable
 	bool Offscreen;
@@ -77,7 +82,7 @@ TimingState &timing_state()
 	if (!made) {
 		made = true;
 		const char *asked = getenv("ZH_GPU_TIMING");
-		state.Asked = asked != NULL && sscanf(asked, "%lf,%u", &state.Delay, &state.Count) == 2 && state.Count > 0;
+		state.Asked = Sdl_Latency_Timing_Asked(asked, state.Delay, state.Count);
 		const char *sync = getenv("ZH_GPU_TIMING_SYNC");
 		state.Sync = state.Asked && sync != NULL && sync[0] == '1';
 		state.FirstPresent = 0;
@@ -126,6 +131,12 @@ void PosixDevice9::Timing_Present(double present_ms, unsigned int draws)
 	unsigned int flushes = 0, not_visible = 0, not_shown = 0;
 	Gpu->Take_Timing(flush_ms, fence_ms, flushes, acquire_ms, offscreen_ms, not_visible, not_shown);
 	state.Offscreen = Gpu->Offscreen_Presents();
+	double sleep_ms = 0.0, queue_ms = 0.0;
+	Sdl_Latency_Take_Timing(sleep_ms, queue_ms);
+	SdlLatencyTimes latency;
+	if (state.Asked) {
+		Sdl_Latency_Take_Reports(latency);
+	}
 	if (state.FirstPresent == 0) {
 		state.FirstPresent = now;
 	}
@@ -135,13 +146,19 @@ void PosixDevice9::Timing_Present(double present_ms, unsigned int draws)
 		fprintf(stderr, "PosixDevice9 timing: LONG FRAME %.1f ms at %.1f s: device draw %.2f, flushes %u (%.2f ms), present %.2f"
 			" (swapchain wait %.2f, offscreen wait %.2f), %u draws; the engine's own %.1f ms\n", frame_ms,
 			(double)(state.LastPresent - state.FirstPresent) / 1.0e9, TimingDrawMs, flushes, flush_ms, present_ms, acquire_ms,
-			offscreen_ms, draws, frame_ms - TimingDrawMs - flush_ms - present_ms);
+			offscreen_ms, draws, frame_ms - TimingDrawMs - flush_ms - present_ms - sleep_ms - queue_ms);
 	}
 	const bool measuring = (double)(now - state.FirstPresent) / 1.0e9 >= state.Delay && state.Frame.size() < state.Count;
 	if (measuring && state.LastPresent != 0) {
 		const double frame_ms = (double)(now - state.LastPresent) / 1.0e6;
 		state.Frame.push_back(frame_ms);
-		state.Work.push_back(frame_ms - acquire_ms - offscreen_ms);
+		state.Work.push_back(frame_ms - acquire_ms - offscreen_ms - sleep_ms - queue_ms);
+		state.SleepMs.push_back(sleep_ms);
+		state.QueueMs.push_back(queue_ms);
+		state.Latency.ToGpuEnd.insert(state.Latency.ToGpuEnd.end(), latency.ToGpuEnd.begin(), latency.ToGpuEnd.end());
+		state.Latency.ToPresentEnd.insert(state.Latency.ToPresentEnd.end(), latency.ToPresentEnd.begin(),
+			latency.ToPresentEnd.end());
+		state.Latency.Driver.insert(state.Latency.Driver.end(), latency.Driver.begin(), latency.Driver.end());
 		state.AcquireMs.push_back(acquire_ms);
 		state.OffscreenMs.push_back(offscreen_ms);
 		state.Draws.push_back((double)draws);
@@ -192,6 +209,11 @@ void PosixDevice9::Timing_Report()
 			state.NotVisible == 0 && state.NotShown == 0 ? ""
 				: " (hidden, occluded or minimised: the display did not pace them, so the times above are not its pacing)");
 	}
+	report("latency sleep", state.SleepMs, "ms");
+	report("frame queue wait", state.QueueMs, "ms");
+	report("pass start to gpu end", state.Latency.ToGpuEnd, "ms");
+	report("pass start to present end", state.Latency.ToPresentEnd, "ms");
+	report("driver start to end", state.Latency.Driver, "ms");
 	report("draws", state.Draws, "");
 	report("device draw", state.DrawMs, "ms");
 	report("device flush", state.FlushMs, "ms");

@@ -23798,7 +23798,7 @@ OPTIONTIP:RenderScale
 END
 
 OPTIONTIP:LowLatency
-"NVIDIA Reflex sur une GeForce, AMD Anti-Lag 2 sur une Radeon. Le jeu attend la carte graphique avant de lire votre souris : un clic apparaît dès l'image suivante au lieu de faire la queue derrière celles déjà dessinées. Boost garde une GeForce à pleine fréquence ; une Radeon le traite comme Activée. Les autres cartes et Direct3D 9 l'ignorent."
+"NVIDIA Reflex sur une GeForce, AMD Anti-Lag 2 sur une Radeon. Le jeu attend la carte graphique avant de lire votre souris : un clic apparaît dès l'image suivante au lieu de faire la queue derrière celles déjà dessinées. Boost garde une GeForce à pleine fréquence ; une Radeon le traite comme Activée. Sous Linux, avec la synchronisation verticale activée, les autres cartes retiennent à la place la file d'images en attente d'affichage. Sous Windows et macOS, les autres cartes l'ignorent, tout comme Direct3D 9."
 END
 
 OPTIONTIP:FrameGeneration

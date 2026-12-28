@@ -2976,6 +2976,10 @@ GameEngineDevice/Source/PosixDevice/Render/SdlHazardCloud.cpp
 GameEngineDevice/Source/PosixDevice/Render/SdlHazardCloudEmbers.cpp
 GameEngineDevice/Source/PosixDevice/Render/SdlHazardCloudEmbers.h
 GameEngineDevice/Source/PosixDevice/Render/SdlHazardCloudShared.cpp
+GameEngineDevice/Source/PosixDevice/Render/SdlLatency.cpp
+GameEngineDevice/Source/PosixDevice/Render/SdlLatency.h
+GameEngineDevice/Source/PosixDevice/Render/SdlLatencyPolicy.cpp
+GameEngineDevice/Source/PosixDevice/Render/SdlLatencyPolicy.h
 GameEngineDevice/Source/PosixDevice/Render/SdlPipelineCache.cpp
 GameEngineDevice/Source/PosixDevice/Render/SdlPipelineCache.h
 GameEngineDevice/Source/PosixDevice/Render/SdlPostAtmosphere.cpp
@@ -4277,6 +4281,7 @@ Libraries/Source/profile/profile_result.h
 Libraries/Source/profile/test1/test1.cpp
 Libraries/Source/profile/test1/test1.dsp
 Libraries/Source/sdl3-metal-windowless.patch
+Libraries/Source/sdl3-vulkan-latency.patch
 Libraries/Source/template.cpp
 Libraries/Source/template.h
 Main/Generals.ico
@@ -4480,6 +4485,7 @@ Tests/test_sdl_gpu_particles.cpp
 Tests/test_sdl_gpu_particles_context.cpp
 Tests/test_sdl_heat.cpp
 Tests/test_sdl_input.cpp
+Tests/test_sdl_latency.cpp
 Tests/test_sdl_pipeline_state.cpp
 Tests/test_sdl_platform.cpp
 Tests/test_sdl_post.cpp

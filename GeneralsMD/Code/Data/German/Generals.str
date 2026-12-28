@@ -22286,7 +22286,7 @@ OPTIONTIP:RenderScale
 END
 
 OPTIONTIP:LowLatency
-"NVIDIA Reflex auf einer GeForce, AMD Anti-Lag 2 auf einer Radeon. Das Spiel wartet auf die Grafikkarte, bevor es deine Maus abfragt, so landet ein Klick im nächsten Bild, statt sich hinter den schon gezeichneten anzustellen. Boost hält eine GeForce auf vollem Takt; eine Radeon behandelt es wie An. Andere Karten und Direct3D 9 ignorieren es."
+"NVIDIA Reflex auf einer GeForce, AMD Anti-Lag 2 auf einer Radeon. Das Spiel wartet auf die Grafikkarte, bevor es deine Maus abfragt, so landet ein Klick im nächsten Bild, statt sich hinter den schon gezeichneten anzustellen. Boost hält eine GeForce auf vollem Takt; eine Radeon behandelt es wie An. Unter Linux halten andere Karten bei aktiviertem VSync stattdessen die Warteschlange der Bilder zurück, die auf den Bildschirm warten. Unter Windows und macOS ignorieren andere Karten die Einstellung, ebenso Direct3D 9."
 END
 
 OPTIONTIP:FrameGeneration

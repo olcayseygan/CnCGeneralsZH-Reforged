@@ -20,6 +20,7 @@
 
 #include "SdlGpuFrame.h"
 #include "SdlGpuDepthFormat.h"
+#include "SdlLatency.h"
 #include "SdlPresentMode.h"
 #include "sdl3shadercompile.h"
 #include "Platform/WaterFftSpectrum.h"
@@ -195,7 +196,7 @@ bool SdlGpuFrame::Anisotropy_Supported()
 // SDL's Vulkan backend wants four optional features by default and passes over a GPU missing any of
 // them.  The game uses none but anisotropy (no clip distances, depth clip always on, no indirect
 // draws), so those three are never asked for, and anisotropy is dropped on a second try.
-static SDL_GPUDevice * Create_Gpu_Device(bool debug, bool anisotropy)
+static SDL_GPUDevice * Create_Gpu_Device(bool debug, bool anisotropy, bool latency)
 {
 	const SDL_PropertiesID properties = SDL_CreateProperties();
 	SDL_SetBooleanProperty(properties, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_SPIRV_BOOLEAN, true);
@@ -205,6 +206,9 @@ static SDL_GPUDevice * Create_Gpu_Device(bool debug, bool anisotropy)
 	SDL_SetBooleanProperty(properties, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_DEPTH_CLAMPING_BOOLEAN, false);
 	SDL_SetBooleanProperty(properties, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_INDIRECT_DRAW_FIRST_INSTANCE_BOOLEAN, false);
 	SDL_SetBooleanProperty(properties, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_ANISOTROPY_BOOLEAN, anisotropy);
+	if (latency) {
+		Sdl_Latency_Prepare_Device(properties);
+	}
 	SDL_GPUDevice * device = SDL_CreateGPUDeviceWithProperties(properties);
 	SDL_DestroyProperties(properties);
 	return device;
@@ -215,11 +219,23 @@ SdlGpuFrame * SdlGpuFrame::Create(RenderWindow window, unsigned int width, unsig
 	SdlGpuFrame * frame = new SdlGpuFrame();
 	// Debug validation only when asked: it is slow, and the game runs without it.
 	const bool debug = getenv("ZH_GPU_DEBUG") != NULL;
-	frame->GpuDevice = Create_Gpu_Device(debug, true);
-	s_anisotropySupported = frame->GpuDevice != NULL;
-	if (frame->GpuDevice == NULL) {
-		SDL_Log("SdlGpuFrame: no GPU device with anisotropy (%s), trying without", SDL_GetError());
-		frame->GpuDevice = Create_Gpu_Device(debug, false);
+#ifdef __APPLE__
+	bool latency = false;
+#else
+	bool latency = true;
+#endif
+	for (;;) {
+		frame->GpuDevice = Create_Gpu_Device(debug, true, latency);
+		s_anisotropySupported = frame->GpuDevice != NULL;
+		if (frame->GpuDevice == NULL) {
+			SDL_Log("SdlGpuFrame: no GPU device with anisotropy (%s), trying without", SDL_GetError());
+			frame->GpuDevice = Create_Gpu_Device(debug, false, latency);
+		}
+		if (frame->GpuDevice != NULL || !latency) {
+			break;
+		}
+		SDL_Log("SdlGpuFrame: no GPU device with the latency extensions (%s), trying without", SDL_GetError());
+		latency = false;
 	}
 	if (frame->GpuDevice == NULL) {
 		error = std::string("SDL_CreateGPUDevice: ") + SDL_GetError();
@@ -235,6 +251,7 @@ SdlGpuFrame * SdlGpuFrame::Create(RenderWindow window, unsigned int width, unsig
 		delete frame;
 		return NULL;
 	}
+	Sdl_Latency_Attach(frame->GpuDevice, frame->Window, latency);
 	const SdlGpuDepthFormat depth = Sdl_Select_Depth_Format(
 		[frame](SDL_GPUTextureFormat format, SDL_GPUTextureType type, SDL_GPUTextureUsageFlags usage) {
 			return SDL_GPUTextureSupportsFormat(frame->GpuDevice, format, type, usage);
@@ -271,6 +288,7 @@ bool SdlGpuFrame::Configure_Presentation(bool vsync)
 	}, applied))
 		return false;
 	VSync = applied == SDL_GPU_PRESENTMODE_VSYNC;
+	Sdl_Latency_Set_Vsync(VSync);
 	PresentationKnown = true;
 	if (applied != mode)
 		fprintf(stderr, "SdlGpuFrame: immediate presentation unavailable; restored VSync\n");
@@ -283,6 +301,7 @@ SdlGpuFrame::~SdlGpuFrame()
 	if (GpuDevice == NULL) {
 		return;
 	}
+	Sdl_Latency_Detach(GpuDevice);
 	for (int i = 0; i < 2; ++i) {
 		if (InFlight[i] != NULL) {
 			SDL_WaitForGPUFences(GpuDevice, true, &InFlight[i], 1);

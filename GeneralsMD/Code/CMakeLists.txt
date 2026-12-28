@@ -194,6 +194,14 @@ if(APPLE)
   endif()
 endif()
 
+if(ZH_PLATFORM_POSIX)
+  file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/Libraries/Source/SDL3/src/gpu/vulkan/SDL_gpu_vulkan.c _zh_sdl3_latency
+       REGEX "SDL_gpu_vulkan_latency")
+  if(NOT _zh_sdl3_latency)
+    message(FATAL_ERROR "Libraries/Source/SDL3 lacks sdl3-vulkan-latency.patch. ${VENDOR_HINT}")
+  endif()
+endif()
+
 # LZH-Light's one patch (Libraries/Source/lzhl-clear-history.patch), on every platform: vendor.sh and
 # vendor.ps1 both apply it.  A tree fetched before it builds without it and compresses from whatever the
 # allocator left in the history buffer, so it is said here instead.
@@ -1575,6 +1583,7 @@ if(ZH_PLATFORM_POSIX)
   # A3: with a window the device draws through SDL3 GPU, and compiles its own small programs (the gamma
   # pass) the way the generated ones are compiled.
   target_link_libraries(posixd3d9 PRIVATE SDL3::SDL3-static sdl3shadercompile engineshader ffshader ffvertex postprocess)
+  target_include_directories(posixd3d9 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Libraries/Source/SDL3/src/video/khronos)
 
   add_executable(test_sdl_reach ${CMAKE_CURRENT_SOURCE_DIR}/Tests/test_sdl_reach.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Source/PosixDevice/Render/SdlReachOverlay.cpp
@@ -1723,6 +1732,14 @@ if(ZH_PLATFORM_POSIX)
   target_link_libraries(sdl_gpu_depth_format_selfcheck PRIVATE SDL3::Headers)
   add_test(NAME sdl_gpu_depth_format_selfcheck COMMAND sdl_gpu_depth_format_selfcheck)
 
+  add_executable(test_sdl_latency ${CMAKE_CURRENT_SOURCE_DIR}/Tests/test_sdl_latency.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Source/PosixDevice/Render/SdlLatencyPolicy.cpp)
+  set_target_properties(test_sdl_latency PROPERTIES CXX_STANDARD 17)
+  target_include_directories(test_sdl_latency PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Source/PosixDevice/Render)
+  target_link_libraries(test_sdl_latency PRIVATE test_harness)
+  add_test(NAME test_sdl_latency COMMAND test_sdl_latency)
+
   # A3a's frame: a clear read back, and the gamma pass through a picture that shows any flip.  Needs a GPU
   # but no window; exits 77 (skipped, and ctest says so) where SDL has no GPU device to give.
   add_executable(sdl_gpu_frame_selfcheck ${CMAKE_CURRENT_SOURCE_DIR}/Tests/test_sdl_gpu_frame.cpp)
@@ -1836,6 +1853,8 @@ if(ZH_PLATFORM_POSIX)
   set_target_properties(ww3d2 PROPERTIES CXX_STANDARD 17)
   # FontCharsClass draws its glyphs with FreeType through it (D6b)
   target_link_libraries(ww3d2 PRIVATE glyphrasteriser)
+  target_include_directories(ww3d2 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Source/PosixDevice/Render)
+  target_link_libraries(ww3d2 PRIVATE SDL3::Headers)
   target_include_directories(ww3d2
     PUBLIC ${WW}/WW3D2 ${ZH_POSIX_D3D9_INCLUDE}
     PRIVATE ${WW}/WWLib ${WW}/WWMath ${WW}/WWDebug ${WW}/WWSaveLoad ${WW}/Wwutil

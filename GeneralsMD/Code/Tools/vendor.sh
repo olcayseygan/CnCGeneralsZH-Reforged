@@ -507,6 +507,23 @@ install_sdl3_patch() {
   step "sdl3-metal-windowless.patch -> Libraries/Source/SDL3"
 }
 
+# --- The fork's second change to SDL3, Libraries/Source/sdl3-vulkan-latency.patch: low latency
+# extensions and present hooks in the Vulkan backend (why and when it goes: the patch's header).
+install_sdl3_vulkan_latency_patch() {
+  local destination="$libraries/Source/SDL3"
+  local source="$destination/src/gpu/vulkan/SDL_gpu_vulkan.c"
+  if grep -q 'SDL_gpu_vulkan_latency' "$source" 2>/dev/null; then return 0; fi
+  local patch="$libraries/Source/sdl3-vulkan-latency.patch"
+  GIT_CEILING_DIRECTORIES="$libraries/Source" \
+    git -C "$destination" -c core.autocrlf=false apply "$patch" || true
+  if ! grep -q 'SDL_gpu_vulkan_latency' "$source" 2>/dev/null; then
+    echo "[vendor] sdl3-vulkan-latency.patch did not apply to Libraries/Source/SDL3" >&2
+    echo "[vendor] ($source still lacks SDL_gpu_vulkan_latency)" >&2
+    exit 1
+  fi
+  step "sdl3-vulkan-latency.patch -> Libraries/Source/SDL3"
+}
+
 # --- miniaudio 0.11.25, the one header and its one implementation file: audio beneath C4's port of
 # MilesAudioManager (decision 3). POSIX only, like SDL3. Copied file by file, so its
 # committed .gitignore is never disturbed; upstream's CMakeLists builds extras this does not want.
@@ -787,6 +804,7 @@ install_gamespy_patch
 install_gamespy_unix_patch
 install_sdl3
 install_sdl3_patch
+install_sdl3_vulkan_latency_patch
 install_miniaudio
 install_glslang
 install_spirv_cross

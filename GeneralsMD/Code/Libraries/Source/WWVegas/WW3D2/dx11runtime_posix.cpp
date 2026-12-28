@@ -28,6 +28,7 @@
 #include "dx11runtime.h"
 #include "dx11twin.h"
 #include "Platform/EngineShaderName.h"
+#include "SdlLatency.h"
 
 #include <stddef.h>
 
@@ -247,12 +248,12 @@ void Direct3D11_Take_Frame_Cost(double & pipeline_milliseconds, unsigned & pipel
 	constant_renames = 0;
 }
 const char * Direct3D11_Take_GPU_Report() { return NULL; }
-bool Direct3D11_Has_Frame_Wait() { return false; }
-void Direct3D11_Wait_For_Frame() {}
-const char * Direct3D11_Low_Latency(int) { return NULL; }
+bool Direct3D11_Has_Frame_Wait() { return Sdl_Latency_Has_Frame_Wait(); }
+void Direct3D11_Wait_For_Frame() { Sdl_Latency_Wait_For_Frame(); }
+const char * Direct3D11_Low_Latency(int mode) { return Sdl_Latency_Set_Option(mode); }
 const char * Direct3D11_Frame_Generation(bool) { return NULL; }
 void Direct3D11_World_Overlays_Drawn() {}
-void Direct3D11_Latency_Sleep() {}
+void Direct3D11_Latency_Sleep() { Sdl_Latency_Sleep(); }
 const char * Direct3D11_Constant_Path() { return ""; }
 void Direct3D11_Refusals(unsigned long long & no_buffer, unsigned long long & no_stage,
 	unsigned long long & no_layout, unsigned long long & no_program,

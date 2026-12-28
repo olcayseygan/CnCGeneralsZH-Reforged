@@ -825,7 +825,7 @@ const OptionDef TheOptionCatalog[] =
 	// NVIDIA Reflex on a GeForce, AMD Anti-Lag 2 on a Radeon: the driver holds the top of each pass
 	// back by as long as the GPU is behind, so the input read after it reaches the next picture.  On
 	// with Boost keeps a GeForce's clocks up as well; Anti-Lag 2 has no boost and takes it as On.
-	// Nothing on other cards or under -d3d9.  Read every pass (W3DDisplay::waitForFrameQueue).
+	// Other cards: only Linux's VSync wait; none under -d3d9.  Read every pass (W3DDisplay::waitForFrameQueue).
 	{ "LowLatency",								OPT_WND( "ComboBoxLowLatency" ), "GUI:LowLatency",
 		OPTION_ENUM, APPLY_LIVE, 0, 2,
 		get_m_lowLatency, set_m_lowLatency },

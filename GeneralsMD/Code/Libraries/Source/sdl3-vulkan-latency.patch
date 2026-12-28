@@ -1,0 +1,330 @@
+The fork's second change to SDL3 3.4.16: the Vulkan backend gives the low latency layer what it needs
+(Reflex through VK_NV_low_latency2, Anti-Lag 2 through VK_AMD_anti_lag, a wait for the present).
+
+Why: SDL_GPU exposes no Vulkan object, its Vulkan options can only require an extension (not take it
+where the GPU has it) and cannot enable VK_KHR_present_id's feature, and VkPresentIdKHR,
+the swapchain's latency create info and the calls around vkQueuePresentKHR all sit inside the
+backend's own submit and swapchain code.
+
+Gated: without the create property SDL_PROP_GPU_DEVICE_CREATE_VULKAN_LATENCY_HOOKS_POINTER the device,
+its swapchains and its submits are upstream's, except that a swapchain recreate that failed is tried
+again at the next acquire instead of acquiring from no swapchain.
+
+Upstream: SDL 3.4 has no low latency, present id or present wait API.
+
+Remove when: SDL gains them. Applied by Tools/vendor.sh; vendor.ps1 does not fetch SDL3.
+
+--- a/src/gpu/vulkan/SDL_gpu_vulkan.c
++++ b/src/gpu/vulkan/SDL_gpu_vulkan.c
+@@ -30,6 +30,7 @@
+ #include "../../video/khronos/vulkan/vulkan.h"
+ 
+ #include <SDL3/SDL_vulkan.h>
++#include <SDL3/SDL_gpu_vulkan_latency.h> // Zero Hour Reforged: altered
+ 
+ #include "../SDL_sysgpu.h"
+ #include "../../events/SDL_windowevents_c.h"
+@@ -72,6 +73,26 @@ typedef struct VulkanExtensions
+ #define DESCRIPTOR_POOL_SIZE          128
+ #define WINDOW_PROPERTY_DATA          "SDL.internal.gpu.vulkan.data"
+ 
++// Zero Hour Reforged: altered.  The bundled headers predate VK_AMD_anti_lag.
++#define ZH_ANTI_LAG_EXTENSION_NAME "VK_AMD_anti_lag"
++#define ZH_STRUCTURE_TYPE_PHYSICAL_DEVICE_ANTI_LAG_FEATURES ((VkStructureType)1000476000)
++typedef struct ZHAntiLagFeatures
++{
++    VkStructureType sType;
++    void *pNext;
++    VkBool32 antiLag;
++} ZHAntiLagFeatures;
++
++typedef struct ZHLatencyFeatures
++{
++    VkPhysicalDevicePresentIdFeaturesKHR presentId;
++    VkPhysicalDevicePresentWaitFeaturesKHR presentWait;
++    VkPhysicalDeviceTimelineSemaphoreFeatures timelineSemaphore;
++    ZHAntiLagFeatures antiLag;
++} ZHLatencyFeatures;
++
++#define ZH_LATENCY_EXTENSION_COUNT 5
++
+ #define IDENTITY_SWIZZLE               \
+     {                                  \
+         VK_COMPONENT_SWIZZLE_IDENTITY, \
+@@ -1132,6 +1153,11 @@ struct VulkanRenderer
+     SDL_PropertiesID props;
+     Uint32 allowedFramesInFlight;
+ 
++    // Zero Hour Reforged: altered
++    bool hasLatencyHooks;
++    SDL_GPUVulkanLatencyHooks latencyHooks;
++    char latencyExtensions[160];
++
+     VulkanExtensions supports;
+     bool supportsDebugUtils;
+     bool supportsColorspace;
+@@ -3361,6 +3387,10 @@ static void VULKAN_INTERNAL_DestroySwapc
+     VULKAN_INTERNAL_DestroySwapchainImage(renderer, windowData);
+ 
+     if (windowData->swapchain) {
++        // Zero Hour Reforged: altered
++        if (renderer->hasLatencyHooks) {
++            renderer->latencyHooks.swapchain_created(renderer->latencyHooks.userdata, 0);
++        }
+         renderer->vkDestroySwapchainKHR(
+             renderer->logicalDevice,
+             windowData->swapchain,
+@@ -4789,12 +4819,26 @@ static Uint32 VULKAN_INTERNAL_CreateSwap
+     swapchainCreateInfo.clipped = VK_TRUE;
+     // The old swapchain could belong to a surface that no longer exists due to app switching.
+     swapchainCreateInfo.oldSwapchain = windowData->needsSurfaceRecreate ? (VkSwapchainKHR)0 : windowData->swapchain;
++    // Zero Hour Reforged: altered
++    VkSwapchainLatencyCreateInfoNV latencyCreateInfo;
++    if (renderer->hasLatencyHooks && renderer->latencyHooks.swapchain_low_latency(renderer->latencyHooks.userdata)) {
++        latencyCreateInfo.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_LATENCY_CREATE_INFO_NV;
++        latencyCreateInfo.pNext = NULL;
++        latencyCreateInfo.latencyModeEnable = VK_TRUE;
++        swapchainCreateInfo.pNext = &latencyCreateInfo;
++    }
++
+     vulkanResult = renderer->vkCreateSwapchainKHR(
+         renderer->logicalDevice,
+         &swapchainCreateInfo,
+         NULL,
+         &windowData->swapchain);
+ 
++    // Zero Hour Reforged: altered
++    if (renderer->hasLatencyHooks) {
++        renderer->latencyHooks.swapchain_created(renderer->latencyHooks.userdata, 0);
++    }
++
+     if (swapchainCreateInfo.oldSwapchain != VK_NULL_HANDLE) {
+         renderer->vkDestroySwapchainKHR(renderer->logicalDevice, swapchainCreateInfo.oldSwapchain, NULL);
+     }
+@@ -4940,6 +4984,10 @@ static Uint32 VULKAN_INTERNAL_CreateSwap
+     }
+ 
+     windowData->needsSwapchainRecreate = false;
++    // Zero Hour Reforged: altered
++    if (renderer->hasLatencyHooks) {
++        renderer->latencyHooks.swapchain_created(renderer->latencyHooks.userdata, (Uint64)windowData->swapchain);
++    }
+     return true;
+ }
+ 
+@@ -10088,6 +10136,9 @@ static Uint32 VULKAN_INTERNAL_RecreateSw
+ {
+     Uint32 i;
+ 
++    // Zero Hour Reforged: altered.  A failure below leaves no swapchain to acquire from; success clears it.
++    windowData->needsSwapchainRecreate = true;
++
+     if (!VULKAN_Wait((SDL_GPURenderer *)renderer)) {
+         return false;
+     }
+@@ -10910,10 +10961,30 @@ static bool VULKAN_Submit(
+         presentInfo.pImageIndices = &presentData->swapchainImageIndex;
+         presentInfo.pResults = NULL;
+ 
++        // Zero Hour Reforged: altered
++        VkPresentIdKHR latencyPresentId;
++        uint64_t presentIdValue = 0;
++        if (renderer->hasLatencyHooks) {
++            renderer->latencyHooks.before_present(renderer->latencyHooks.userdata);
++            presentIdValue = renderer->latencyHooks.present_id(renderer->latencyHooks.userdata);
++            if (presentIdValue != 0) {
++                latencyPresentId.sType = VK_STRUCTURE_TYPE_PRESENT_ID_KHR;
++                latencyPresentId.pNext = NULL;
++                latencyPresentId.swapchainCount = 1;
++                latencyPresentId.pPresentIds = &presentIdValue;
++                presentInfo.pNext = &latencyPresentId;
++            }
++        }
++
+         presentResult = renderer->vkQueuePresentKHR(
+             renderer->unifiedQueue,
+             &presentInfo);
+ 
++        // Zero Hour Reforged: altered
++        if (renderer->hasLatencyHooks) {
++            renderer->latencyHooks.after_present(renderer->latencyHooks.userdata, (int)presentResult);
++        }
++
+         if (presentResult == VK_SUCCESS || presentResult == VK_SUBOPTIMAL_KHR || presentResult == VK_ERROR_OUT_OF_DATE_KHR) {
+             // If presenting, the swapchain is using the in-flight fence
+             presentData->windowData->inFlightFences[presentData->windowData->frameCounter] = (SDL_GPUFence *)vulkanCommandBuffer->inFlightFence;
+@@ -12487,6 +12558,89 @@ static Uint8 VULKAN_INTERNAL_DeterminePh
+     return 1;
+ }
+ 
++// Zero Hour Reforged: altered.  Only extensions the GPU can use, so none can make the device fail.
++static Uint32 VULKAN_INTERNAL_AddLatencyExtensions(
++    VulkanRenderer *renderer,
++    const char **extensions,
++    ZHLatencyFeatures *features,
++    void **chain)
++{
++    Uint32 availableCount = 0;
++    Uint32 added = 0;
++    Uint32 i;
++    VkExtensionProperties *available;
++    VkPhysicalDeviceFeatures2 supported;
++    bool presentId = false, presentWait = false, timeline = false, lowLatency = false, antiLag = false;
++    PFN_vkGetPhysicalDeviceFeatures2KHR getFeatures;
++
++    renderer->latencyExtensions[0] = '\0';
++    if (!renderer->hasLatencyHooks || !renderer->supportsPhysicalDeviceProperties2) {
++        return 0;
++    }
++    getFeatures = (PFN_vkGetPhysicalDeviceFeatures2KHR)vkGetInstanceProcAddr(renderer->instance, "vkGetPhysicalDeviceFeatures2KHR");
++    if (getFeatures == NULL) {
++        return 0;
++    }
++    renderer->vkEnumerateDeviceExtensionProperties(renderer->physicalDevice, NULL, &availableCount, NULL);
++    available = (VkExtensionProperties *)SDL_malloc(availableCount * sizeof(VkExtensionProperties));
++    if (available == NULL) {
++        return 0;
++    }
++    renderer->vkEnumerateDeviceExtensionProperties(renderer->physicalDevice, NULL, &availableCount, available);
++    for (i = 0; i < availableCount; i += 1) {
++        const char *name = available[i].extensionName;
++        presentId |= SDL_strcmp(name, VK_KHR_PRESENT_ID_EXTENSION_NAME) == 0;
++        presentWait |= SDL_strcmp(name, VK_KHR_PRESENT_WAIT_EXTENSION_NAME) == 0;
++        timeline |= SDL_strcmp(name, VK_KHR_TIMELINE_SEMAPHORE_EXTENSION_NAME) == 0;
++        lowLatency |= SDL_strcmp(name, VK_NV_LOW_LATENCY_2_EXTENSION_NAME) == 0;
++        antiLag |= SDL_strcmp(name, ZH_ANTI_LAG_EXTENSION_NAME) == 0;
++    }
++    SDL_free(available);
++
++    SDL_zerop(features);
++    features->presentId.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_FEATURES_KHR;
++    features->presentWait.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_FEATURES_KHR;
++    features->timelineSemaphore.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES;
++    features->antiLag.sType = ZH_STRUCTURE_TYPE_PHYSICAL_DEVICE_ANTI_LAG_FEATURES;
++    SDL_zero(supported);
++    supported.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
++#define ZH_QUERY(available_, member)          \
++    if (available_) {                         \
++        features->member.pNext = supported.pNext; \
++        supported.pNext = &features->member;  \
++    }
++    ZH_QUERY(presentId, presentId)
++    ZH_QUERY(presentWait, presentWait)
++    ZH_QUERY(timeline, timelineSemaphore)
++    ZH_QUERY(antiLag, antiLag)
++#undef ZH_QUERY
++    getFeatures(renderer->physicalDevice, &supported);
++
++    presentId = presentId && features->presentId.presentId;
++    presentWait = presentId && presentWait && features->presentWait.presentWait;
++    timeline = timeline && features->timelineSemaphore.timelineSemaphore;
++    lowLatency = lowLatency && presentId && timeline;
++    antiLag = antiLag && features->antiLag.antiLag;
++
++#define ZH_ENABLE(wanted, member, name)                                                   \
++    if (wanted) {                                                                         \
++        extensions[added++] = name;                                                       \
++        features->member.pNext = *chain;                                                  \
++        *chain = &features->member;                                                       \
++        SDL_strlcat(renderer->latencyExtensions, name " ", sizeof(renderer->latencyExtensions)); \
++    }
++    ZH_ENABLE(presentId, presentId, VK_KHR_PRESENT_ID_EXTENSION_NAME)
++    ZH_ENABLE(presentWait, presentWait, VK_KHR_PRESENT_WAIT_EXTENSION_NAME)
++    ZH_ENABLE(lowLatency, timelineSemaphore, VK_KHR_TIMELINE_SEMAPHORE_EXTENSION_NAME)
++    ZH_ENABLE(antiLag, antiLag, ZH_ANTI_LAG_EXTENSION_NAME)
++#undef ZH_ENABLE
++    if (lowLatency) {
++        extensions[added++] = VK_NV_LOW_LATENCY_2_EXTENSION_NAME;
++        SDL_strlcat(renderer->latencyExtensions, VK_NV_LOW_LATENCY_2_EXTENSION_NAME, sizeof(renderer->latencyExtensions));
++    }
++    return added;
++}
++
+ static Uint8 VULKAN_INTERNAL_CreateLogicalDevice(
+     VulkanRenderer *renderer,
+     VulkanFeatures *features)
+@@ -12560,7 +12714,7 @@ static Uint8 VULKAN_INTERNAL_CreateLogic
+         &renderer->supports);
+     deviceExtensions = SDL_stack_alloc(
+         const char *,
+-        deviceCreateInfo.enabledExtensionCount);
++        deviceCreateInfo.enabledExtensionCount + ZH_LATENCY_EXTENSION_COUNT);
+     CreateDeviceExtensionArray(&renderer->supports, deviceExtensions);
+     deviceCreateInfo.ppEnabledExtensionNames = deviceExtensions;
+ 
+@@ -12625,6 +12779,13 @@ static Uint8 VULKAN_INTERNAL_CreateLogic
+         deviceCreateInfo.pEnabledFeatures = &features->desiredVulkan10DeviceFeatures;
+     }
+ 
++    // Zero Hour Reforged: altered
++    ZHLatencyFeatures latencyFeatures;
++    void *latencyChain = (void *)deviceCreateInfo.pNext;
++    deviceCreateInfo.enabledExtensionCount += VULKAN_INTERNAL_AddLatencyExtensions(
++        renderer, deviceExtensions + deviceCreateInfo.enabledExtensionCount, &latencyFeatures, &latencyChain);
++    deviceCreateInfo.pNext = latencyChain;
++
+     vulkanResult = renderer->vkCreateDevice(
+         renderer->physicalDevice,
+         &deviceCreateInfo,
+@@ -12901,6 +13062,14 @@ static SDL_GPUDevice *VULKAN_CreateDevic
+         }
+     }
+ 
++    // Zero Hour Reforged: altered
++    const SDL_GPUVulkanLatencyHooks *latencyHooks = (const SDL_GPUVulkanLatencyHooks *)SDL_GetPointerProperty(
++        props, SDL_PROP_GPU_DEVICE_CREATE_VULKAN_LATENCY_HOOKS_POINTER, NULL);
++    if (latencyHooks != NULL) {
++        renderer->hasLatencyHooks = true;
++        renderer->latencyHooks = *latencyHooks;
++    }
++
+     if (!VULKAN_INTERNAL_CreateLogicalDevice(renderer, &features)) {
+         SET_STRING_ERROR("Failed to create logical device!");
+         SDL_free(renderer);
+@@ -12908,6 +13077,12 @@ static SDL_GPUDevice *VULKAN_CreateDevic
+         return NULL;
+     }
+ 
++    // Zero Hour Reforged: altered
++    SDL_SetPointerProperty(renderer->props, SDL_PROP_GPU_DEVICE_VULKAN_INSTANCE_POINTER, renderer->instance);
++    SDL_SetPointerProperty(renderer->props, SDL_PROP_GPU_DEVICE_VULKAN_DEVICE_POINTER, renderer->logicalDevice);
++    SDL_SetNumberProperty(renderer->props, SDL_PROP_GPU_DEVICE_VULKAN_VENDOR_ID_NUMBER, vendorId);
++    SDL_SetStringProperty(renderer->props, SDL_PROP_GPU_DEVICE_VULKAN_LATENCY_EXTENSIONS_STRING, renderer->latencyExtensions);
++
+     // FIXME: just move this into this function
+     result = (SDL_GPUDevice *)SDL_calloc(1, sizeof(SDL_GPUDevice));
+     ASSIGN_DRIVER(VULKAN)
+--- /dev/null
++++ b/include/SDL3/SDL_gpu_vulkan_latency.h
+@@ -0,0 +1,31 @@
++/* Zero Hour Reforged: added by sdl3-vulkan-latency.patch, not part of SDL. */
++
++/* What a low latency layer (Reflex, Anti-Lag 2, present wait) needs from the Vulkan backend. */
++
++#ifndef SDL_gpu_vulkan_latency_h_
++#define SDL_gpu_vulkan_latency_h_
++
++#include <SDL3/SDL_stdinc.h>
++
++/* A create property: a SDL_GPUVulkanLatencyHooks, copied; it turns the latency extensions on. */
++#define SDL_PROP_GPU_DEVICE_CREATE_VULKAN_LATENCY_HOOKS_POINTER "zh.gpu.device.create.vulkan.latency_hooks"
++
++/* Device properties (SDL_GetGPUDeviceProperties). */
++#define SDL_PROP_GPU_DEVICE_VULKAN_INSTANCE_POINTER          "zh.gpu.device.vulkan.instance"
++#define SDL_PROP_GPU_DEVICE_VULKAN_DEVICE_POINTER            "zh.gpu.device.vulkan.device"
++#define SDL_PROP_GPU_DEVICE_VULKAN_VENDOR_ID_NUMBER          "zh.gpu.device.vulkan.vendor_id"
++/* The enabled ones, space separated. */
++#define SDL_PROP_GPU_DEVICE_VULKAN_LATENCY_EXTENSIONS_STRING "zh.gpu.device.vulkan.latency_extensions"
++
++/* Every call comes on the thread that submits, and every one must be set. */
++typedef struct SDL_GPUVulkanLatencyHooks
++{
++    void *userdata;
++    bool (*swapchain_low_latency)(void *userdata);                 /* VkSwapchainLatencyCreateInfoNV */
++    void (*swapchain_created)(void *userdata, Uint64 swapchain);   /* a VkSwapchainKHR, 0 when it goes */
++    void (*before_present)(void *userdata);                        /* after the submit */
++    Uint64 (*present_id)(void *userdata);                          /* VkPresentIdKHR, 0 for none */
++    void (*after_present)(void *userdata, int result);             /* vkQueuePresentKHR's VkResult */
++} SDL_GPUVulkanLatencyHooks;
++
++#endif /* SDL_gpu_vulkan_latency_h_ */

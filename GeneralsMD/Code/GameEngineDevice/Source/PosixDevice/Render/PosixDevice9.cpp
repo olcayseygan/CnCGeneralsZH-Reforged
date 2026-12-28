@@ -27,6 +27,7 @@
 #include "PosixImageOps.h"
 #include "PosixResources9.h"
 #include "SdlGpuFrame.h"
+#include "SdlLatency.h"
 #include "SdlPipelineCache.h"
 #include "SdlProgramCache.h"
 #include "SdlResourceMirror.h"
@@ -653,6 +654,7 @@ RenderResult PosixDevice9::BeginScene()
 		return D3DERR_INVALIDCALL;
 	}
 	InScene = true;
+	Sdl_Latency_Begin_Render();
 	return D3D_OK;
 }
 

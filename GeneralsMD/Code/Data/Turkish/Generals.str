@@ -23250,7 +23250,7 @@ OPTIONTIP:RenderScale
 END
 
 OPTIONTIP:LowLatency
-"GeForce'ta NVIDIA Reflex, Radeon'da AMD Anti-Lag 2. Oyun fareyi okumadan önce ekran kartını bekler; bir tıklama önceden çizilmiş karelerin arkasında sıraya girmez, bir sonraki karede görünür. Takviye GeForce'u tam saat hızında tutar, Radeon onu Açık sayar. Başka kartlar ve Direct3D 9 bunu yok sayar."
+"GeForce'ta NVIDIA Reflex, Radeon'da AMD Anti-Lag 2. Oyun fareyi okumadan önce ekran kartını bekler; bir tıklama önceden çizilmiş karelerin arkasında sıraya girmez, bir sonraki karede görünür. Takviye GeForce'u tam saat hızında tutar, Radeon onu Açık sayar. Linux'ta Dikey Senkron açıkken başka kartlar bunun yerine ekrana çıkmayı bekleyen kare kuyruğunu sınırlar. Windows ve macOS'ta başka kartlar bunu yok sayar, Direct3D 9 da öyle."
 END
 
 OPTIONTIP:FrameGeneration

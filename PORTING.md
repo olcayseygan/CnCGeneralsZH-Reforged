@@ -203,7 +203,8 @@ behind the same seam GDI uses on Windows, with GDI's line metrics for the substi
 outside `DX8Wrapper`. Rather than rewrite them, the port gives them a D3D9-shaped device of its own
 (`GameEngineDevice/Source/PosixDevice/Render`, declared by `Libraries/Include/Platform/D3D9Posix.h`).
 Resources live in CPU memory; draws resolve at draw time into cached SDL3 GPU pipelines, which are Metal on
-macOS and Vulkan on Linux. `-headless` makes the same device with no window and
+macOS and Vulkan on Linux. The Low Latency option is a layer beside it on Vulkan (`SdlLatency.cpp`, with its
+decisions in `SdlLatencyPolicy.cpp`): Reflex, Anti-Lag 2, or an early frame wait with VSync on. `-headless` makes the same device with no window and
 no GPU, as Windows' `-headless` keeps a real device and skips only the frame. D3DX's arithmetic is the port's
 own (`d3dx9portable.cpp`), checked bit for bit against Microsoft's `d3dx9_43.dll` by an oracle test.
 
@@ -266,8 +267,10 @@ Linux keeps one world. Upstream gameplay data changes move the pins.
 7. The renderer reaches POSIX through a D3D9-shaped device; Windows keeps Direct3D 9 and 11.
 8. The POSIX engine uses the W3D factories, as Windows' own headless mode does.
 9. The fork's data is an overlay the game mounts, never written into the player's install.
-10. One vendored library is patched: SDL3 may make a Metal device with no window
-    (`Libraries/Source/sdl3-metal-windowless.patch`, behind a hint), for machines with no window server.
+10. SDL3 carries two patches. It may make a Metal device with no window
+    (`Libraries/Source/sdl3-metal-windowless.patch`, behind a hint), for machines with no window server, and
+    its Vulkan backend gives the low latency layer the device handles, the extensions and the calls around
+    present (`Libraries/Source/sdl3-vulkan-latency.patch`, behind a create property).
 11. Smooth motion: units are drawn between logic ticks, one tick behind. It changes the picture, never the
     game, and is on by default everywhere except Windows.
 

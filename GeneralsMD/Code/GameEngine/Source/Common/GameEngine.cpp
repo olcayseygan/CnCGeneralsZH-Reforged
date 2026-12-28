@@ -237,6 +237,20 @@ static void startupHeapCheck( const char *when, const AsciiString &name )
 }
 
 //-------------------------------------------------------------------------------------------------
+/** One more step of the load is behind us.  Windows lays a "not responding" copy over a window that is
+	* pressed after five seconds without asking for its messages, and over the opening's table with it,
+	* so the game asks here and leaves every message where it is. */
+//-------------------------------------------------------------------------------------------------
+static void noteStartupStep( void )
+{
+	++StartupProgress::steps;
+#if defined(_WIN32)
+	MSG waiting;
+	PeekMessage( &waiting, NULL, 0, 0, PM_NOREMOVE | PM_QS_INPUT );
+#endif
+}
+
+//-------------------------------------------------------------------------------------------------
 template<class SUBSYSTEM>
 void initSubsystem(SUBSYSTEM*& sysref, AsciiString name, SUBSYSTEM* sys, Xfer *pXfer,  const char* path1 = NULL,
 									 const char* path2 = NULL, const char* dirpath = NULL)
@@ -245,7 +259,7 @@ void initSubsystem(SUBSYSTEM*& sysref, AsciiString name, SUBSYSTEM* sys, Xfer *p
 	sysref = sys;
 	TheSubsystemList->initSubsystem(sys, path1, path2, dirpath, pXfer, name);
 	startupHeapCheck( "after", name );
-	++StartupProgress::steps;
+	noteStartupStep();
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1966,16 +1980,10 @@ void GameEngine::init( int argc, char *argv[] )
 		RELEASE_CRASH(("Uncaught Exception during initialization."));
 	}
 
-	// Options > Skip Intro: -nologo's path, straight to the main menu with no EA logo and no sizzle.
-	if(TheGlobalData->m_skipIntro && TheGlobalData->m_playIntro)
-	{
-		TheWritableGlobalData->m_playIntro = FALSE;
-		TheWritableGlobalData->m_playSizzle = FALSE;
-		DEBUG_LOG(("GameEngine::init - Skip Intro: no EA logo, no sizzle\n"));
-	}
-
-	const Bool opensOnDoors = TheGlobalData->m_playIntro && !TheGlobalData->m_headless && !wantsIntroMovies();
-	if (opensOnDoors)
+	// the main menu opens from under the table; Options > Skip Intro leaves out the doors, and EA's films with them
+	const Bool skipsMovies = TheGlobalData->m_playIntro && ( TheGlobalData->m_skipIntro || !wantsIntroMovies() );
+	const Bool opensOnMenu = skipsMovies && !TheGlobalData->m_headless && TheGlobalData->m_initialFile.isEmpty();
+	if (skipsMovies)
 	{
 		TheWritableGlobalData->m_playIntro = FALSE;
 		TheWritableGlobalData->m_playSizzle = FALSE;
@@ -1992,9 +2000,10 @@ void GameEngine::init( int argc, char *argv[] )
 	HideControlBar();
 
 	startupHeapCheck( "after", AsciiString( "resetAll" ) );
-	StartupProgress::stage = opensOnDoors ? StartupProgress::LOADED : StartupProgress::COVERED;
-	if (opensOnDoors)
-		OpeningDoors_begin();
+	if (opensOnMenu)
+		OpeningDoors_begin( TheGlobalData->m_skipIntro );
+	else
+		StartupProgress::stage = StartupProgress::UNWANTED;
 
 #if defined(_WIN32)
 	if ( !s_startupHeapBroken )

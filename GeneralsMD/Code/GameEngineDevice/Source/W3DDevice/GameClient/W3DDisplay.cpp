@@ -76,7 +76,6 @@ static void drawFramerateBar(void);
 #include "Common/ThingTemplate.h"
 #include "Common/UserPreferences.h"
 #include "Common/GameLOD.h"
-#include "Common/StartupProgress.h"
 #include "Common/DrawModule.h"
 #include "GameLogic/AIPathfind.h"
 #include "GameLogic/Module/PhysicsUpdate.h"
@@ -1282,8 +1281,6 @@ void W3DDisplay::init( void )
 	enum { DEVICE_TRIES_MS = 15000, MAX_TRIED_ADAPTERS = 32 };
 	Bool adapterTried[MAX_TRIED_ADAPTERS] = { FALSE };
 	Int deviceTry = 1;
-	if( !getWindowed() && !Direct3D11_Present_Is_Enabled() )
-		StartupProgress::stage = StartupProgress::COVERED;		// a device that takes the screen for itself suffers no window over it
 	Bool haveDevice = WW3D::Set_Render_Device( 0, getWidth(), getHeight(), getBitDepth(), getWindowed(), true ) == WW3D_ERROR_OK;
 #if !defined(_WIN32)
 	if( !haveDevice )

@@ -111,9 +111,9 @@ inline void OpeningBoard_place( float latitude, float longitude, float &u, float
 	v = ( 78.0f - latitude ) / 134.0f;
 }
 
-enum OpeningArmy { OPENING_ARMY_USA, OPENING_ARMY_CHINA, OPENING_ARMY_GLA };	///< also the column in AcilisUs and AcilisUsHalka
+enum OpeningArmy { OPENING_ARMY_USA, OPENING_ARMY_CHINA, OPENING_ARMY_GLA };	///< also the column in OpeningBases and OpeningBaseRings
 
-/// made up, like every base of the game: a code and a place, never a country's name.  The nth has the nth cell of AcilisUsYazi
+/// made up, like every base of the game: a code and a place, never a country's name.  The nth has the nth cell of OpeningBaseNames
 struct OpeningBase { const char *code; float latitude, longitude; OpeningArmy army; };
 
 const int OPENING_BASES = 9;
@@ -155,10 +155,10 @@ inline float OpeningBase_height( float seconds, float scale, float &alpha )
 	return ( 1.0f - back ) * 150.0f * scale;
 }
 
-/// how much of the bright row of AcilisUs shows over the plain one, seconds after the base landed or the ring of light went by
+/// how much of the bright row of OpeningBases shows over the plain one, seconds after the base landed or the ring of light went by
 inline float OpeningBase_flare( float since ) { return since < 0.0f ? 0.0f : expf( -5.0f * since ); }
 
-/// the ring on the ground round a base that has just landed (AcilisUsHalka, 100 pixels of it are the radius); false when it is over
+/// the ring on the ground round a base that has just landed (OpeningBaseRings, 100 pixels of it are the radius); false when it is over
 inline bool OpeningBase_ring( float since, float scale, float &radius, float &alpha )
 {
 	const float k = since / 0.60f;
@@ -218,13 +218,13 @@ inline float OpeningBoard_follow( float shown, float progress, float seconds )
 	return shown + step < want ? shown + step : want > shown ? want : shown;
 }
 
-// ---- the doors: seconds from the load's end, or from the moment the last tile has landed -----------
+// ---- the doors: seconds from the moment the menu stands under the table and its last tile has landed
 
 const float OPENING_DOORS_CLOSE = 0.35f;		///< they start in, MatchBoard_closingGap over 0.28
-const float OPENING_DOORS_SHUT = 0.63f;			///< they meet and the emblem is whole; the main menu is built from here, behind them
+const float OPENING_DOORS_SHUT = 0.63f;			///< they meet and the emblem is whole
 const float OPENING_DOORS_ZERO = 0.87f;			///< "ZERO HOUR" lands
 const float OPENING_DOORS_REFORGED = 1.01f;	///< "REFORGED" lands
-const float OPENING_DOORS_OPEN = 2.08f;			///< they open, MatchBoard_openingGap over 0.50, once the menu has drawn a picture of its own
+const float OPENING_DOORS_OPEN = 2.08f;			///< they open, MatchBoard_openingGap over 0.50
 const float OPENING_DOORS_ALL = 2.58f;			///< nothing of the opening is left on the screen
 const float OPENING_DOORS_HURRY = 0.25f;		///< a key: whatever is left of the opening is over in this time
 

@@ -33,8 +33,9 @@ namespace StartupProgress
 	enum Stage
 	{
 		LOADING,
-		LOADED,				///< the picture ends its own way
-		COVERED				///< the game has drawn the same picture under it, or needs the screen: the window goes
+		LOADED,				///< the main menu stands under the picture, which ends its own way
+		COVERED,			///< the game has drawn the same picture under it: the window goes
+		UNWANTED			///< this start has no main menu: the window goes as it is
 	};
 	inline std::atomic<int> steps( 0 );						///< of the load, begun
 	inline std::atomic<int> stage( LOADING );

@@ -17,8 +17,8 @@
 */
 // FILE: OpeningDoors.h ///////////////////////////////////////////////////////////////////////////
 //
-// The end of the game's own opening: two doors carry the emblem's halves together over the table the game loaded under
-// (Main/OpeningTable.cpp), the main menu is built behind them, and they open on it.  Drawing only.
+// The end of the game's own opening: the main menu and its map load under the table (Main/OpeningTable.cpp), then two
+// doors carry the emblem's halves together over it and open on the menu.  Drawing only.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 #pragma once
@@ -28,12 +28,14 @@
 
 #include "Lib/BaseType.h"
 
-void OpeningDoors_begin( void );
+/// isShort: the table gives way to the menu without doors (Skip Intro)
+void OpeningDoors_begin( Bool isShort );
 /// once a picture; again on top of whatever has come up since
 void OpeningDoors_update( void );
+/// the same while a map loads, percent of it done
+void OpeningDoors_updateLoad( Int percent );
+/// from the engine's start until the doors have opened: what comes up behind them does not show
 Bool OpeningDoors_areUp( void );
-/// nothing of what comes up behind them shows: the main menu may
-Bool OpeningDoors_hideMenu( void );
 /// the player's key or click, which the menu does not get while they stand
 Bool OpeningDoors_takePress( void );
 

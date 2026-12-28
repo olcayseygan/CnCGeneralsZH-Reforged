@@ -47,16 +47,17 @@ using UIStyle::through;
 static const char WINDOW_NAME[] = "OpeningDoors.wnd:Doors";
 static const Color WHITE = BoardPaint::WHITE, NIGHT = GameMakeColor( 4, 4, 16, 255 ), SUN = GameMakeColor( 255, 176, 102, 255 );
 static const Real MIDDLE = 960.0f, EMBLEM_Y = 400.0f, BEYOND = 4000.0f;
-static const Real LONGEST_STEP = 0.05f;					///< a load behind the doors holds their clock instead of skipping them
-static const Int PICTURES_UNDER = 2;						///< drawn before the loading picture's window goes
+static const Real LONGEST_STEP = 0.05f;					///< a slow picture holds the doors' clock instead of skipping them
 static const Int PICTURES_OF_MENU = 3;					///< drawn by the menu before anybody sees it
 
 struct Doors
 {
 	Real seconds;
 	Real fading;							///< of the hurried end without doors
+	Real loaded;							///< share of the menu's map
 	UnsignedInt drawnAt;
-	Int pictures, menuPictures;
+	Int engineSteps;					///< of the load, before the menu's map
+	Int menuPictures;
 	Bool isHurried;
 	Bool isShut( void ) const { return seconds >= OPENING_DOORS_SHUT; }
 	Bool isMenuReady( void ) const { return menuPictures >= PICTURES_OF_MENU; }
@@ -74,8 +75,8 @@ static void play( const char *name )
 //-------------------------------------------------------------------------------------------------
 // The picture.
 //-------------------------------------------------------------------------------------------------
-/// the table as its own window left it (Main/OpeningTable.cpp)
-static void drawTable( const BoardPaint &paint, Real share )
+/// the table as its own window leaves it (Main/OpeningTable.cpp), and the only one a system without that window shows
+static void drawTable( const BoardPaint &paint, Real loaded, Real share )
 {
 	static const Real WIDE = 2560.0f, TALL = 1080.0f, COPYRIGHT_X = 172.0f, COPYRIGHT_Y = 954.0f, READY_Y = 1000.0f;
 	static const Real LEFT = 60.0f, RIGHT = 1860.0f, TOP = 1022.0f, BOTTOM = 1042.0f, GAP = 4.0f;
@@ -85,9 +86,10 @@ static void drawTable( const BoardPaint &paint, Real share )
 	paint.picture( imageOf( "OpeningTable" ), boardAround( MIDDLE, TALL / 2, WIDE, TALL ), faded( WHITE, share ) );
 	paint.words( COPYRIGHT_X, COPYRIGHT_Y, TheGameText->fetch( "GUI:EACopyright" ), COPYRIGHT, faded( PALE, share ) );
 	const Color done = faded( UIStyle::ACTIVE, share );
-	paint.words( RIGHT, READY_Y, TheGameText->fetch( "GUI:LoadReady" ), READY, done, HOME_RIGHT );
+	if (loaded >= 1.0f)
+		paint.words( RIGHT, READY_Y, TheGameText->fetch( "GUI:LoadReady" ), READY, done, HOME_RIGHT );
 	const Real wide = ( RIGHT - LEFT + GAP ) / PARTS;
-	for (Int part = 0; part < PARTS; ++part)
+	for (Int part = 0; part < loaded * PARTS; ++part)
 		paint.fill( boardBox( LEFT + part * wide, TOP, LEFT + ( part + 1 ) * wide - GAP, BOTTOM ), done );
 }
 
@@ -148,7 +150,8 @@ static void drawDoors( Real gap, Real seconds )
 		paint.whole( away );
 		const BoardBox &screen = paint.screen();
 		const BoardShape edge = BoardShape_card( MIDDLE - EDGE_LIGHT / 2, screen.top, EDGE_LIGHT, screen.height(), WHITE, WHITE );
-		paint.shape( imageOf( "MatchDoorLight" ), edge, Display::DRAW_IMAGE_ADDITIVE );
+		if (const Image *light = imageOf( "MatchDoorLight" ))
+			paint.shape( light, edge, Display::DRAW_IMAGE_ADDITIVE );
 	}
 	static const Real FLASH = 0.8f, FLASH_SPEED = 9.0f, SPREADS = 0.7f, RING = 1500.0f;
 	const BoardPaint paint;
@@ -167,7 +170,7 @@ static void drawOpening( GameWindow *, WinInstanceData * )
 	const Real seconds = s_doors->seconds;
 	const Bool isOpening = seconds >= OPENING_DOORS_OPEN;
 	if (!s_doors->isShut())
-		drawTable( BoardPaint(), 1.0f - s_doors->fading );
+		drawTable( BoardPaint(), s_doors->loaded, 1.0f - s_doors->fading );
 	if (s_doors->fading > 0.0f)
 		return;
 	const Real opened = through( seconds, OPENING_DOORS_OPEN, OPENING_DOORS_ALL - OPENING_DOORS_OPEN );
@@ -197,15 +200,16 @@ static void end( void )
 	s_doors.reset();
 }
 
-void OpeningDoors_begin( void )
+void OpeningDoors_begin( Bool isShort )
 {
 	s_doors.reset( NEW Doors );
 	s_doors->seconds = OPENING_DOORS_CLOSE;		// the table's own window has shown READY for as long
 	s_doors->fading = 0.0f;
+	s_doors->loaded = 0.0f;
 	s_doors->drawnAt = Clock_Milliseconds();
-	s_doors->pictures = 0;
+	s_doors->engineSteps = StartupProgress::steps;
 	s_doors->menuPictures = 0;
-	s_doors->isHurried = FALSE;
+	s_doors->isHurried = isShort;
 	GameWindow *window = homeMakePane( NULL, WINDOW_NAME, GameWinDefaultSystem, drawOpening, NULL );
 	window->winSetPosition( 0, 0 );
 	window->winSetSize( TheDisplay->getWidth(), TheDisplay->getHeight() );
@@ -213,7 +217,6 @@ void OpeningDoors_begin( void )
 }
 
 Bool OpeningDoors_areUp( void ) { return s_doors != NULL; }
-Bool OpeningDoors_hideMenu( void ) { return s_doors != NULL && ( s_doors->isShut() || s_doors->isHurried ); }
 
 Bool OpeningDoors_takePress( void )
 {
@@ -239,24 +242,38 @@ void OpeningDoors_update( void )
 {
 	if (!s_doors)
 		return;
+	GameWindow *window = doorsWindow();
+	if (!window)		// the engine was reset under them: a menu map that would not load
+	{
+		end();
+		return;
+	}
+	window->winBringToTop();
 	Doors &doors = *s_doors;
-	doorsWindow()->winBringToTop();
 	const UnsignedInt now = Clock_Milliseconds();
 	const Real step = min( ( now - doors.drawnAt ) / 1000.0f, LONGEST_STEP );
 	doors.drawnAt = now;
 
 	doors.isHurried = doors.isHurried || StartupProgress::isHurried;
-	if (++doors.pictures > PICTURES_UNDER && ( StartupProgress::isEnded || doors.isHurried ))
-		StartupProgress::stage = StartupProgress::COVERED;
-	if (TheShell->getScreenCount() > 0 && !TheGameLogic->isLoadingMap())
-		++doors.menuPictures;
-	if (StartupProgress::stage != StartupProgress::COVERED)
+	if (!doors.isMenuReady())
+	{
+		const Bool isMapAhead = TheGlobalData->m_pendingFile.isNotEmpty() || TheGameLogic->isLoadingMap();
+		if (TheShell->getScreenCount() == 0 || isMapAhead)
+			return;
+		++StartupProgress::steps;
+		if (++doors.menuPictures < PICTURES_OF_MENU)
+			return;
+		doors.loaded = 1.0f;
+		StartupProgress::stage = StartupProgress::LOADED;
 		return;
+	}
+	if (!StartupProgress::isEnded && !doors.isHurried)
+		return;
+	StartupProgress::stage = StartupProgress::COVERED;
 
 	if (doors.isHurried && !doors.isShut())
 	{
-		if (doors.isMenuReady())
-			doors.fading += step / OPENING_DOORS_HURRY;
+		doors.fading += step / OPENING_DOORS_HURRY;
 		if (doors.fading >= 1.0f)
 			end();
 		return;
@@ -265,9 +282,18 @@ void OpeningDoors_update( void )
 	if (doors.isHurried)
 		doors.seconds = max( doors.seconds, OPENING_DOORS_OPEN );
 	doors.seconds += doors.isHurried ? step * ( OPENING_DOORS_ALL - OPENING_DOORS_OPEN ) / OPENING_DOORS_HURRY : step;
-	if (!doors.isMenuReady())
-		doors.seconds = min( doors.seconds, OPENING_DOORS_OPEN );
 	cues( before, doors.seconds );
 	if (doors.seconds >= OPENING_DOORS_ALL)
 		end();
+}
+
+void OpeningDoors_updateLoad( Int percent )
+{
+	static const Int ALL = 100;
+	if (s_doors)
+	{
+		s_doors->loaded = min( percent, ALL ) / (Real)ALL;
+		StartupProgress::steps = s_doors->engineSteps + percent;
+	}
+	OpeningDoors_update();
 }

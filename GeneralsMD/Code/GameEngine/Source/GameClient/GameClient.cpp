@@ -972,7 +972,7 @@ void GameClient::update( void )
 	OpeningDoors_update();
 
 	//Initial Game Codition.  We must show the movie first and then we can display the shell
-	if(TheGlobalData->m_afterIntro && !TheDisplay->isMoviePlaying() && ( !OpeningDoors_areUp() || OpeningDoors_hideMenu() ))
+	if(TheGlobalData->m_afterIntro && !TheDisplay->isMoviePlaying())
 	{
 		if( playSizzle && TheGlobalData->m_playSizzle )
 		{

@@ -256,7 +256,7 @@ void LoadScreen::update( Int percent )
 	if( TheGameConsole )
 		TheGameConsole->readLoadScreenKeys();
 	LatchRestore<Bool> drawing( s_loadDrawing, TRUE );
-	OpeningDoors_update();
+	OpeningDoors_updateLoad( percent );
 	TheWindowManager->update();
 	TheDisplay->update();
 	// redraw all views, update the GUI

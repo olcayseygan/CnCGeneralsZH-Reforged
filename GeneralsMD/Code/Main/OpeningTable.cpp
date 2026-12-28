@@ -50,7 +50,7 @@ const wchar_t PICTURES[] = L"Data\\Opening\\";
 const wchar_t WINDOW_CLASS[] = L"GameOpening";
 const char TIMES_FILE[] = "StartupTimes.txt";
 const int BOARD_WIDE = 1920, BOARD_TALL = 1080, PICTURE_WIDE = 2560;
-const int STEPS_UNTIMED = 40;						///< about what the engine's start has, for the first start of all
+const int STEPS_UNTIMED = 150;					///< about what the engine's start and the menu's map have, for the first start of all
 const DWORD FRAME_MILLISECONDS = 16;
 const float WAVE_LASTS = 0.35f, WAVE_THICK = 260.0f;		///< the light that runs out from Ankara when everything is loaded
 const float WAKE_LASTS = 0.8f;		///< the same light's run as OpeningBase_wake counts it
@@ -218,6 +218,13 @@ public:
 		drawBases( startedAt, count, now, readyFor );
 		drawFoot( progress, readyFor >= 0.0f );
 		BitBlt( to, 0, 0, m_wide, m_tall, m_page.context(), 0, 0, SRCCOPY );
+	}
+
+	/// the last frame over a window that has just changed its size, while the table is laid again
+	void stretch( HDC to, SIZE size ) const
+	{
+		SetStretchBltMode( to, COLORONCOLOR );
+		StretchBlt( to, 0, 0, size.cx, size.cy, m_page.context(), 0, 0, m_wide, m_tall, SRCCOPY );
 	}
 
 private:
@@ -484,15 +491,26 @@ bool isKeyPressed( HWND game )
 	return isDown( VK_RETURN );
 }
 
+/// a full screen game stands over every ordinary window, a borderless one only over those the player has left
+bool isOverAll( HWND game ) { return ( GetWindowLongW( game, GWL_EXSTYLE ) & WS_EX_TOPMOST ) != 0; }
+
+bool isPlayerElsewhere()
+{
+	DWORD process = GetCurrentProcessId();
+	GetWindowThreadProcessId( GetForegroundWindow(), &process );		// no window in front leaves it as it is
+	return process != GetCurrentProcessId();
+}
+
 void runWindow( const Opening &opening, HWND window )
 {
 	const HDC screen = GetDC( window );
 	StepTimes times( opening.loadName );
 	std::unique_ptr< Table > table;
 	SIZE laidFor = {};
+	bool wasInFront = false;		///< a start Windows keeps behind another program still shows its table
 	float startedAt[ OPENING_BOARD_TILES ], shown = 0.0f, now = 0.0f, readyAt = -1.0f;
 	ULONGLONG drawnAt = GetTickCount64();
-	while (StartupProgress::stage != StartupProgress::COVERED)
+	while (StartupProgress::stage < StartupProgress::COVERED)
 	{
 		MSG message;
 		while (PeekMessageW( &message, NULL, 0, 0, PM_REMOVE ))
@@ -500,17 +518,32 @@ void runWindow( const Opening &opening, HWND window )
 
 		const RECT place = placeOf( opening );
 		const SIZE size = { place.right - place.left, place.bottom - place.top };
-		if (IsIconic( opening.game ) || size.cx <= 0 || size.cy <= 0)
+		const bool isElsewhere = isPlayerElsewhere();
+		wasInFront = wasInFront || !isElsewhere;
+		if (IsIconic( opening.game ) || size.cx <= 0 || size.cy <= 0 || ( isOverAll( opening.game ) && wasInFront && isElsewhere ))
 		{
 			ShowWindow( window, SW_HIDE );
+			StartupProgress::isEnded = StartupProgress::stage != StartupProgress::LOADING;		// the game does not wait for a player who has left
 			Sleep( FRAME_MILLISECONDS );
 			continue;
 		}
-		if (!table || size.cx != laidFor.cx || size.cy != laidFor.cy)
+
+		const auto lay = [ & ]()
 		{
 			table.reset( new Table( size.cx, size.cy, *opening.text ) );
 			laidFor = size;
-			if (!table->isMade())
+			return table->isMade();
+		};
+		if (!table && !lay())
+			break;
+		// right over the game and under everything else, its message boxes among it
+		const HWND above = GetWindow( opening.game, GW_HWNDPREV );
+		const UINT order = above == window ? SWP_NOZORDER : 0;
+		SetWindowPos( window, above ? above : HWND_TOP, place.left, place.top, size.cx, size.cy, order | SWP_NOACTIVATE | SWP_SHOWWINDOW );
+		if (size.cx != laidFor.cx || size.cy != laidFor.cy)
+		{
+			table->stretch( screen, size );
+			if (!lay())
 				break;
 		}
 
@@ -533,17 +566,12 @@ void runWindow( const Opening &opening, HWND window )
 			StartupProgress::isEnded = true;
 		if (isKeyPressed( opening.game ))
 			StartupProgress::isHurried = true;
-
-		// right over the game and under everything else, its message boxes among it
-		const HWND above = GetWindow( opening.game, GW_HWNDPREV );
-		const UINT order = above == window ? SWP_NOZORDER : 0;
-		SetWindowPos( window, above ? above : HWND_TOP, place.left, place.top, size.cx, size.cy, order | SWP_NOACTIVATE | SWP_SHOWWINDOW );
 		const DWORD spent = (DWORD)( GetTickCount64() - clock );
 		if (spent < FRAME_MILLISECONDS)
 			Sleep( FRAME_MILLISECONDS - spent );
 	}
 	ReleaseDC( window, screen );
-	if (StartupProgress::stage != StartupProgress::LOADING)
+	if (StartupProgress::stage == StartupProgress::COVERED)
 		times.write();
 }
 
@@ -559,7 +587,8 @@ void runThread( Opening opening )
 		kind.lpszClassName = WINDOW_CLASS;
 		RegisterClassW( &kind );
 		const RECT place = placeOf( opening );
-		if (HWND window = CreateWindowExW( WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, WINDOW_CLASS, L"", WS_POPUP, place.left, place.top,
+		const DWORD order = isOverAll( opening.game ) ? WS_EX_TOPMOST : 0;
+		if (HWND window = CreateWindowExW( order | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, WINDOW_CLASS, L"", WS_POPUP, place.left, place.top,
 			place.right - place.left, place.bottom - place.top, NULL, NULL, opening.instance, NULL ))
 		{
 			runWindow( opening, window );

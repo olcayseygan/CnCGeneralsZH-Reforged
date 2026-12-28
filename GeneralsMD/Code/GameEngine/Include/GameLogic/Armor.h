@@ -95,7 +95,9 @@ public:
 	/** The same for a hit that may come from another mod's weapon.  Mods give the damage types meanings of their
 		* own (Contra's PARTICLE_BEAM sets off mines, so nearly every armour of its ignores it), and a Particle
 		* Cannon of retail's did nothing to Contra.  An armour that stops such a hit whole answers as the
-		* attacker's own game would have it.  attackerMod and victimMod are getModOfName of the two names. */
+		* attacker's own game would have it, and one that lets it through stops it when the type is a mod's tool that
+		* hurts nothing at home: Enhanced's infantry checks for water with 999 WATER damage every 40 ms, which blew
+		* up any stock building it garrisoned.  attackerMod and victimMod are getModOfName of the two names. */
 	Real adjustDamageBetweenMods(DamageType t, Real damage, Int attackerMod, Int victimMod) const;
 
 	/// the -mod a template's "M<n>~" name belongs to, -1 for retail's; allocates nothing, so a logic job may ask
@@ -145,6 +147,9 @@ public:
 
 	/// what an armour that ignores t lets through of a hit from another game's weapon
 	Real getForeignCoefficient(const ArmorTemplate& armor, DamageType t, Int attackerMod) const;
+
+	/// whether t is a type nearly every armour of the attacking mod ignores, this armour's namesake there with them
+	Bool isHarmlessInAttackersGame(const ArmorTemplate& armor, DamageType t, Int attackerMod) const;
 
 private:
 

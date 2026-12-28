@@ -466,6 +466,8 @@ Bool MissileAIUpdate::projectileHandleCollision( Object *other )
 	}
 
 	// collided with something... blow'd up!
+	if (other != NULL && other->isKindOf(KINDOF_STRUCTURE) && obj->getDrawable())
+		obj->getDrawable()->setStruckObject(other->getID());
 	detonate();
 
 	// mark ourself as "no collisions" (since we might still exist in slow death mode)

@@ -559,6 +559,9 @@ public:
 		asked for it, so every other hit costs a flag test. */
 	void reactToImpact( const Coord3D &pos, Real radius, const Coord3D *source, DamageType damageType );
 	void setTakesImpacts( void ) { m_takesImpacts = TRUE; }	///< a draw module's constructor: it draws the hits
+	/** Logic tells a shell's or a missile's drawable what it ran into, so handleWeaponFireFX can draw the
+		blast on the side of a building it came in by.  The blast's damage stays where logic set it off. */
+	void setStruckObject( ObjectID struck ) { m_struckObjectID = struck; }
 
 	//---------------------------------------------------------------------------
 	void setDrawableStatus( DrawableStatus bit )  { BitSet( m_status, bit ); }
@@ -949,6 +952,7 @@ private:
 	Real m_decalOpacity;
 
 	Object *m_object;						///< object (if any) that this drawable represents
+	ObjectID m_struckObjectID;	///< setStruckObject; client only, never saved
 		
 	DrawableID m_id;						///< this drawable's unique ID
 	Int m_listSlot = -1;				///< see getListSlot, -1 off the list

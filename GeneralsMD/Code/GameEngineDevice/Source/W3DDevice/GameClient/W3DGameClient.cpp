@@ -58,6 +58,7 @@
 #include "GameClient/View.h"
 #include "Platform/RenderEffects.h"
 #include "W3DDevice/GameClient/W3DAssetManager.h"
+#include "W3DDevice/GameClient/W3DDisplay.h"
 #include "W3DDevice/GameClient/W3DGameClient.h"
 #include "W3DDevice/GameClient/W3DStatusCircle.h"
 #include "W3DDevice/GameClient/W3DScene.h"
@@ -226,6 +227,30 @@ void W3DGameClient::structureFell(const Coord3D *pos, Real radius)
 	const Real JOLT_FROM_RADIUS = 40.0f;
 	if (radius >= JOLT_FROM_RADIUS && TheTacticalView && !TheGlobalData->m_classicGraphics && RenderEffects::WorldEffectsAvailable())
 		TheTacticalView->shake(pos, View::SHAKE_STRONG);
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The pick's ray along the shot's last step: it meets the triangles of a whole building and the pieces
+	* of one that is breaking.  Something else in front (an ally's tank) leaves the blast where it was. */
+//-------------------------------------------------------------------------------------------------
+void W3DGameClient::moveToStruckFace(ObjectID struck, const Coord3D &stepStart, Coord3D &at)
+{
+	if (W3DDisplay::m_3DScene == NULL)
+		return;
+	const LineSegClass step(Vector3(stepStart.x, stepStart.y, stepStart.z), Vector3(at.x, at.y, at.z));
+	CastResultStruct result;
+	RayCollisionTestClass raytest(step, &result, COLL_TYPE_ALL);
+	if (!W3DDisplay::m_3DScene->castRay(raytest, PICK_TYPE_SELECTABLE | PICK_TYPE_FORCEATTACKABLE))
+		return;
+	const DrawableInfo *met = (const DrawableInfo *)raytest.CollidedRenderObj->Get_User_Data();
+	const Object *owner = met && met->m_drawable ? met->m_drawable->getObject() : NULL;
+	if (owner == NULL || owner->getID() != struck)
+		return;
+
+	// half of a blast centred on the wall burns inside it
+	const Real CLEAR_OF_WALL = 2.0f;
+	const Vector3 face = raytest.Ray.Get_P1() - CLEAR_OF_WALL * raytest.Ray.Get_Dir();
+	at.set(face.X, face.Y, face.Z);
 }
 
 //-------------------------------------------------------------------------------------------------

@@ -1343,6 +1343,7 @@ Drawable::Drawable( const ThingTemplate *thingTemplate, DrawableStatus statusBit
 
   m_receivesDynamicLights = TRUE; // a good default... overridden by one of my draw modules if at all
 	m_takesImpacts = FALSE;	// before the modules: one that draws hits sets it
+	m_struckObjectID = INVALID_ID;
 	m_iconUIHidden = FALSE;
 
 	// allocate any modules we need to, we should keep
@@ -7891,6 +7892,7 @@ void Drawable::handleWeaponFireFX(WeaponSlotType wslot, Int specificBarrelToUse,
 	if (recoilAmount != 0.0f && getObject())
 		recoilAngle -= getObject()->getOrientation();
 	const Coord3D victim = *victimPos;
+	const ObjectID struck = m_struckObjectID;
 
 	// After the tick, in its place among the condition states the tick set: the barrels, muzzle flash
 	// and FX bone are the state the shot set, and the tick never flushes a render object to read them
@@ -7915,7 +7917,21 @@ void Drawable::handleWeaponFireFX(WeaponSlotType wslot, Int specificBarrelToUse,
 
 		// bah. just play it at the drawable's pos.
 		if (fxl)
-			FXList::doFXPos(fxl, fxAtVictim ? &victim : getPosition(), getTransformMatrix(), weaponSpeed, &victim, damageRadius);
+		{
+			Coord3D at = fxAtVictim ? victim : *getPosition();
+			if (struck != INVALID_ID)
+			{
+				// a shell meets a building where a tick's step ends, and a step is 15 to 25 long: that can be
+				// deep in the model, whose walls hid the blast
+				const Vector3 ahead = getTransformMatrix()->Get_X_Vector();
+				Coord3D stepStart;
+				stepStart.x = at.x - weaponSpeed * ahead.X;
+				stepStart.y = at.y - weaponSpeed * ahead.Y;
+				stepStart.z = at.z - weaponSpeed * ahead.Z;
+				TheGameClient->moveToStruckFace(struck, stepStart, at);
+			}
+			FXList::doFXPos(fxl, &at, getTransformMatrix(), weaponSpeed, &victim, damageRadius);
+		}
 	}, WORK_AFTER_FLUSH, TRUE );
 }
 

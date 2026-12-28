@@ -59,7 +59,8 @@ enum RoomOpened { OPENED_NOTHING, OPENED_SEAT, OPENED_PLAYERS, OPENED_MAP, OPENE
 enum { ROOM_PAGE_PLAYERS, ROOM_PAGE_MAP, ROOM_PAGE_RULES, ROOM_PAGES };
 /// the drop-down boxes; a rule's is COMBO_RULE and the rule
 enum { COMBO_NONE = -1, COMBO_LEVEL, COMBO_PERSONA, COMBO_HANDICAP, COMBO_FOLDER, COMBO_RULE };
-enum { FOLDER_OFFICIAL, FOLDER_UNOFFICIAL, FOLDER_RANDOM };
+/// the maps' drop-down box, top to bottom: the map lists, then the random maps
+enum { FOLDER_OFFICIAL = MAP_FOLDER_OFFICIAL, FOLDER_REFORGED = MAP_FOLDER_REFORGED, FOLDER_UNOFFICIAL = MAP_FOLDER_USER, FOLDER_RANDOM };
 
 struct Choice
 {
@@ -434,8 +435,12 @@ static void closeOpened( Int )
 
 static Int folderNow( void )
 {
+	if (isGeneratedMapPath( s_facts.game->getMap() ))
+		return FOLDER_RANDOM;
 	const MapMetaData *map = TheMapCache->findMap( s_facts.game->getMap() );
-	return isGeneratedMapPath( s_facts.game->getMap() ) ? FOLDER_RANDOM : map && !map->m_isOfficial ? FOLDER_UNOFFICIAL : FOLDER_OFFICIAL;
+	if (map && !map->m_isOfficial)
+		return FOLDER_UNOFFICIAL;
+	return map && map->m_isReforged ? FOLDER_REFORGED : FOLDER_OFFICIAL;
 }
 
 static void open( RoomOpened opened )
@@ -491,6 +496,7 @@ static std::vector<Choice> choicesOf( Int combo )
 			add( FOLDER_OFFICIAL, TheGameText->fetch( "GUI:SystemMaps" ) );
 			if (!s_facts.rulesFixed)		// a game for the record is played on the game's own maps
 			{
+				add( FOLDER_REFORGED, TheGameText->fetch( "GUI:ReforgedMaps" ) );
 				add( FOLDER_UNOFFICIAL, TheGameText->fetch( "GUI:UserMaps" ) );
 				add( FOLDER_RANDOM, TheGameText->fetch( "GUI:Random" ) );
 			}
@@ -1901,10 +1907,10 @@ static void gatherMaps( void )
 		return;
 	s_mapsFor = made;
 	s_maps.clear();
-	std::vector<AsciiString> offered = mapsOffered( s_folder == FOLDER_OFFICIAL, max( (Int)LEAST_SEATS, humans ) );
+	std::vector<AsciiString> offered = mapsOffered( (MapFolder)s_folder, max( (Int)LEAST_SEATS, humans ) );
 	if (s_facts.isSkirmish && s_folder == FOLDER_UNOFFICIAL)
 	{
-		const std::vector<AsciiString> missions = mapsOffered( FALSE, 0, FALSE );
+		const std::vector<AsciiString> missions = mapsOffered( MAP_FOLDER_USER, 0, FALSE );
 		offered.insert( offered.end(), missions.begin(), missions.end() );
 	}
 	for (size_t i = 0; i < offered.size(); ++i)
@@ -1922,17 +1928,20 @@ static void scrollTiles( Int row )
 	s_firstTile = row * TILES_ACROSS;
 }
 
-/// "?" for a random one first, then the maps; a page's fill of whole rows
+/// "?" for a random one first, then the maps; a page's fill of whole rows.  Ours stand alone
 static void drawMapTiles( const IRegion2D &box, Real right )
 {
 	const Measures &at = measures();
 	gatherMaps();
-	const Bool random = !s_facts.rulesFixed && s_mapsFor.endsWith( " " );		// nothing typed
+	const Bool random = !s_facts.rulesFixed && s_folder != FOLDER_REFORGED && s_mapsFor.endsWith( " " );		// nothing typed
 	const Int extra = random ? 1 : 0, all = (Int)s_maps.size() + extra, rows = ( all + TILES_ACROSS - 1 ) / TILES_ACROSS;
 	const Int shown = max( 1, (Int)( ( homeUnits( box.hi.y - box.lo.y ) - PAGE_CONTENT + ( at.tilePitch - at.tileTall ) / 2 ) / at.tilePitch ) );
 	const Int firstRow = max( 0, min( s_firstTile / TILES_ACROSS, rows - shown ) );
 	s_firstTile = firstRow * TILES_ACROSS;
 	const Real pitch = ( right - TILES_BAR - LIST_LEFT + TILE_GAP ) / TILES_ACROSS;
+	if (all == 0)
+		homeWords( TheGameText->fetch( "GUI:RoomNoMaps" ), homeFont( UIStyle::MENU_TEXT_BODY ), xIn( box, ( LIST_LEFT + right ) / 2 ),
+			yIn( box, PAGE_CONTENT + (Real)at.tileTall / 2 ), UIStyle::MUTED, HOME_CENTRE );
 	for (Int i = s_firstTile; i < min( all, ( firstRow + shown ) * TILES_ACROSS ); ++i)
 	{
 		const Real left = LIST_LEFT + i % TILES_ACROSS * pitch, top = PAGE_CONTENT + (Real)( i / TILES_ACROSS - firstRow ) * at.tilePitch;

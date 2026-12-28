@@ -24109,6 +24109,14 @@ GUI:RoomFindMap
 "ابحث عن خريطة"
 END
 
+GUI:ReforgedMaps
+"Reforged"
+END
+
+GUI:RoomNoMaps
+"لا توجد خرائط"
+END
+
 GUI:RoomHowMany
 "كم لاعبًا"
 END

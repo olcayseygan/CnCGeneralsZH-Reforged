@@ -78,3 +78,53 @@ TEST( map_picker_opens_on_the_picked_row )
 	CHECK_EQ( MapPickerFirstRow( 5, 8, 4, 6 ), 0 );			// fewer than a screen
 	CHECK_EQ( MapPickerFirstRow( 5, 0, 4, 6 ), 0 );
 }
+
+/// a map of ours is in the Reforged list alone, and a game for the record is not played on it
+TEST( the_reforged_list_holds_the_forks_maps_and_no_others )
+{
+	enum { STARTS = 3 };
+	GlobalData *const saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	MapCache *const savedCache = TheMapCache;
+	TheMapCache = NEW MapCache;
+	AsciiString players = TheGlobalData->getPath_UserData();
+	players.concat( "maps\\theirs\\theirs.map" );
+	players.toLower();
+	const AsciiString official( "maps\\official\\official.map" ), ours( "maps\\ours\\ours.map" );
+	for( const AsciiString &path : { official, ours, players } )
+	{
+		MapMetaData &map = ( *TheMapCache )[ path ];
+		map.m_displayName = UnicodeString( u"A map" );
+		map.m_numPlayers = STARTS;
+		map.m_isMultiplayer = TRUE;
+		map.m_isOfficial = path != players;
+	}
+	( *TheMapCache )[ ours ].m_isReforged = TRUE;
+
+	CHECK( mapsOffered( MAP_FOLDER_OFFICIAL, STARTS ) == std::vector<AsciiString>{ official } );
+	CHECK( mapsOffered( MAP_FOLDER_REFORGED, STARTS ) == std::vector<AsciiString>{ ours } );
+	CHECK( mapsOffered( MAP_FOLDER_USER, STARTS ) == std::vector<AsciiString>{ players } );
+	CHECK( mapsOffered( MAP_FOLDER_REFORGED, STARTS + 1 ).empty() );
+
+	delete TheMapCache;
+	TheMapCache = savedCache;
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
+}
+
+/// a folder under Data/Maps the game would not list, or would list without a picture
+TEST( every_map_of_ours_has_its_file_and_its_picture )
+{
+	const std::filesystem::path maps = std::filesystem::path( ZH_CODE_DIR ) / "Data" / "Maps";
+	if( !std::filesystem::exists( maps ) )
+		return;
+	for( const std::filesystem::directory_entry &folder : std::filesystem::directory_iterator( maps ) )
+	{
+		const std::string name = folder.path().filename().string();
+		const Bool listed = std::filesystem::exists( folder.path() / ( name + ".map" ) );
+		const Bool pictured = std::filesystem::exists( folder.path() / ( name + ".tga" ) );
+		if( !listed || !pictured )
+			printf( "    Data/Maps/%s wants %s.map and %s.tga in it\n", name.c_str(), name.c_str(), name.c_str() );
+		CHECK( listed && pictured );
+	}
+}

@@ -24978,6 +24978,14 @@ GUI:RoomFindMap
 "Harita ara"
 END
 
+GUI:ReforgedMaps
+"Reforged"
+END
+
+GUI:RoomNoMaps
+"Harita yok"
+END
+
 GUI:RoomHowMany
 "Kaç kişi"
 END

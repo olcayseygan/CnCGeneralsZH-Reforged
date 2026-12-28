@@ -25217,6 +25217,14 @@ GUI:RoomFindMap
 "Trouver une carte"
 END
 
+GUI:ReforgedMaps
+"Reforged"
+END
+
+GUI:RoomNoMaps
+"Aucune carte"
+END
+
 GUI:RoomHowMany
 "Combien"
 END

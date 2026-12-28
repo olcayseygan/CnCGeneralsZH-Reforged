@@ -35339,9 +35339,26 @@ TEST(the_score_step_stands_whole_before_it_moves_on)
 	CHECK_NEAR( EndSteps_figuresAt( settled ) * EndSteps_bestAt( settled, LAST_COLUMN ), 1.0f, 0.0001f );
 	CHECK_NEAR( EndSteps_ribbonAt( 0.0f ).size, 0.0f, 0.0001f );
 	CHECK_NEAR( EndSteps_ribbonAt( settled ).size, 1.0f, 0.0001f );
-	for( Int step = END_STEP_MVP; step <= END_STEP_XP; ++step )
+	for( Int step = END_STEP_RESULT; step <= END_STEP_XP; ++step )
 		CHECK( EndSteps_stands( (EndStep)step, FALSE ) > EndSteps_settled( (EndStep)step ) );
 	CHECK_NEAR( EndSteps_stands( END_STEP_DROP, FALSE ), 0.0f, 0.0001f );
+}
+
+/* The nights and the waves of a match that nobody wins all light, one after the other, before its figure lands. */
+TEST(the_held_nights_and_waves_are_all_lit_before_the_figure_lands)
+{
+	for( Bool hasNights : { TRUE, FALSE } )
+	{
+		for( Int count : { 1, 2, 7, 90 } )
+		{
+			for( Int step = 1; step < count; ++step )
+				CHECK( EndSteps_heldAt( hasNights, count, step ) > EndSteps_heldAt( hasNights, count, step - 1 ) );
+			CHECK( EndSteps_heldAt( hasNights, count, count - 1 ) < END_HELD_LANDS );
+			CHECK_EQ( EndSteps_heldBy( hasNights, count, 0.0f ), 0 );
+			CHECK_EQ( EndSteps_heldBy( hasNights, count, END_HELD_LANDS ), count );
+		}
+		CHECK_EQ( EndSteps_heldBy( hasNights, 0, END_HELD_LANDS ), 0 );
+	}
 }
 
 /* Everything the end screen plays or shows by name has its entry. */
@@ -35352,16 +35369,23 @@ TEST(every_sound_and_film_of_an_ended_match_has_its_entry)
 	const std::string events( bytes.begin(), bytes.end() );
 	EndMvp mvp;
 	mvp.isLocal = FALSE;
-	mvp.destroyed = mvp.units = mvp.earned = mvp.favouriteCount = 0;
+	mvp.figures = { { "GUI:MvpUnits", 0, END_FIGURE_NUMBER } };
+	mvp.isDeadliest = FALSE;
+	mvp.favouriteCount = 0;
 	mvp.favourite = NULL;
 	mvp.picture.image = NULL;
-	const std::vector<ScreenCue> played[] = { MatchDrop_cues( TANK_SKIN_IMMORTAL ), MatchDrop_arrivalCues( "USA" ),
+	EndHeld nights = EndHeld();
+	nights.hasNights = TRUE;
+	nights.count = 3;
+	nights.figures = mvp.figures;
+	const std::string RETAIL_TICK = "GUIScoreScreenTick";		// EA's own, in the game's archives
+	const std::vector<ScreenCue> played[] = { EndScreenPages_heldCues( nights ), MatchDrop_cues( TANK_SKIN_IMMORTAL ), MatchDrop_arrivalCues( "USA" ),
 		MatchDrop_arrivalCues( "China" ), MatchDrop_arrivalCues( "GLA" ), MatchDrop_arrivalCues( "Neutral" ), EndScreenPages_mvpCues( mvp, TRUE ) };
 	for( const std::vector<ScreenCue> &cues : played )
 	{
 		CHECK( !cues.empty() );
 		for( const ScreenCue &cue : cues )
-			CHECK( events.find( std::string( "AudioEvent " ) + cue.event.str() + "\r\n" ) != std::string::npos );
+			CHECK( cue.event.str() == RETAIL_TICK || events.find( std::string( "AudioEvent " ) + cue.event.str() + "\r\n" ) != std::string::npos );
 		for( size_t cue = 1; cue < cues.size(); ++cue )
 			CHECK( cues[ cue ].at >= cues[ cue - 1 ].at );
 	}

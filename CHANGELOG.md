@@ -52,6 +52,8 @@ Before the figures come up, the scene has the screen to itself for two seconds w
 
 The score comes next. Each row slides in, its figures run up, and the best one of every column lights up, for a duel or for 32 players. Online, your XP then fills your level and your battle pass bar by bar, and a match that dropped something ends on the crate. Space goes on, Esc goes straight to the whole end screen, and a step you have seen opens again from the bar at the top.
 
+Where nobody can win, the first step says how long you held out. In Apocalypse the clock runs up while a moon lights for every night you lived through, red under a Blood Moon, and the night that ended it is crossed out. Art of Defense counts its waves. Direct Strike keeps its falling fortress and then names an MVP too, by the damage done to towers and fortress, and draws the fight over the middle again from the first minute to the last.
+
 Build order sets two players side by side, minute by minute: every building, unit and upgrade as a picture with its time. What came several times in a minute is one picture with a count, and the first of each kind stands brighter than the repeats. The foot tells who had the supply center, the war factory, the airfield, the tech building and the superweapon first. In a bigger match, up to 32 players, press a face to see that player's order. Apocalypse marks the minute each night fell, Art of Defense the wave that was coming, and a mod's unit without a picture shows its name instead of being left out. The page used to count a unit type once however many you built, so 130 units could read as 14; that figure is the real one now. Everybody on one time line is still there, one press away.
 
 ## Watch your replays without leaving online

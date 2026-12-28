@@ -774,6 +774,7 @@ namespace EndScreen
 	//-------------------------------------------------------------------------------------------------
 	const Int DS_TIMELINE_GAP = 24;
 	const Int DS_TIMELINE_BOTTOM = 950;		///< over the faint rule of the key row
+	const Int DS_STEP_TIMELINE_BOTTOM = 940;	///< and inside the step's shorter panel
 
 	/// a Direct Strike row's height: 128 for one a team, 104 for two or three
 	inline Int directStrikeRowHeight( Int seatsPerTeam )

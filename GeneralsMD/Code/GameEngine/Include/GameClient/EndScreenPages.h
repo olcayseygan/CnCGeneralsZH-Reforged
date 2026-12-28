@@ -18,8 +18,8 @@
 
 // FILE: EndScreenPages.h /////////////////////////////////////////////////////////////////////////
 //
-// The two pages of the end screen's steps (EndScreenSteps.h) drawn from nothing but their facts and a time: the MVP
-// over his film, and the XP of the match as it runs into the two levels.
+// The pages of the end screen's steps (EndScreenSteps.h) drawn from nothing but their facts and a time: how long a match
+// that nobody wins was held, the MVP over his film, and the XP of the match as it runs into the two levels.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 #pragma once
@@ -32,11 +32,16 @@
 #include "Lib/BaseType.h"
 #include "GameClient/ScreenFilm.h"
 
+struct EndHeld;
+struct EndStampMoment;
 struct EndMvp;
 struct OnlineBoard;
 struct OnlineXp;
 
 const Real END_LETTERS_AT = 1.62f;			///< the first of the MVP's three letters begins to fall
+
+void EndScreenPages_drawHeld( const OnlineBoard &board, const EndHeld &held, Real seconds );
+std::vector<ScreenCue> EndScreenPages_heldCues( const EndHeld &held );
 
 void EndScreenPages_drawMvp( const OnlineBoard &board, const EndMvp &mvp, Real seconds );
 std::vector<ScreenCue> EndScreenPages_mvpCues( const EndMvp &mvp, Bool isWon );
@@ -47,5 +52,7 @@ std::vector<ScreenCue> EndScreenPages_xpCues( const OnlineXp &xp );
 /// a picture of ReforgedMatchScreens.big, or nothing where it is not installed; a light is added to what stands there
 void EndScreenPages_picture( const char *name, const IRegion2D &at, Color color );
 void EndScreenPages_light( const char *name, const IRegion2D &at, Color color, Real share );
+/// the MVP's ribbon over his row of the score, as it is stamped on
+void EndScreenPages_ribbon( const IRegion2D &at, const EndStampMoment &now );
 
 #endif // _END_SCREEN_PAGES_H_

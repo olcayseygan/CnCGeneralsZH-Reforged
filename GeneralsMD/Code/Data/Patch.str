@@ -4348,6 +4348,43 @@ GUI:MvpUnits
 "Units destroyed"
 END
 
+// the first step of a match that nobody wins, and the MVP's page in the modes; Alone is one player's
+GUI:EndResult
+"Result"
+END
+
+GUI:EndYouHeldOut
+"You held out"
+END
+
+GUI:EndYouHeldOutAlone
+"You held out"
+END
+
+GUI:EndTimeHeld
+"Time held"
+END
+
+GUI:EndZombiesKilled
+"Zombies killed"
+END
+
+GUI:EndBloodMoons
+"Blood Moons"
+END
+
+GUI:EndUnitsLeaked
+"Got through"
+END
+
+GUI:EndFortressDamage
+"Tower and fortress damage"
+END
+
+GUI:EndTopKiller
+"Deadliest unit"
+END
+
 GUI:StepDrop
 "Drop"
 END

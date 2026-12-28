@@ -18943,6 +18943,42 @@ GUI:MvpUnits
 "İmha edilen birlik"
 END
 
+GUI:EndResult
+"Sonuç"
+END
+
+GUI:EndYouHeldOut
+"Dayandınız"
+END
+
+GUI:EndYouHeldOutAlone
+"Dayandın"
+END
+
+GUI:EndTimeHeld
+"Dayandığı süre"
+END
+
+GUI:EndZombiesKilled
+"Öldürülen zombi"
+END
+
+GUI:EndBloodMoons
+"Kan Ayı"
+END
+
+GUI:EndUnitsLeaked
+"Kaçan birlik"
+END
+
+GUI:EndFortressDamage
+"Kule ve kale hasarı"
+END
+
+GUI:EndTopKiller
+"En çok öldüren birlik"
+END
+
 GUI:StepDrop
 "Ödül"
 END

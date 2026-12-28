@@ -19,7 +19,7 @@
 // FILE: EndScreenSteps.cpp ///////////////////////////////////////////////////////////////////////
 //
 // The steps the end of a match is told in (EndScreenSteps.h): what they say, and the pane that turns from one to the
-// next.  EndScreenPages.cpp draws the MVP's page and the XP's, ScoreScreenGraphs.cpp the Summary's.
+// next.  EndScreenPages.cpp draws the held match's page, the MVP's and the XP's, the end screen its own score's.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
@@ -146,6 +146,23 @@ EndLevel EndSteps_levelAfter( Int level, Int into, Int gained, const std::vector
 	return now;
 }
 
+static const Real HELD_FROM = 1.5f, HELD_RUNS = 2.6f;
+
+Real EndSteps_heldAt( Bool hasNights, Int count, Int step )
+{
+	static const Real EVER_FASTER = 0.72f;
+	const Real share = count > 1 ? (Real)step / ( count - 1 ) : 0.0f;
+	return HELD_FROM + HELD_RUNS * ( hasNights ? share : powf( share, EVER_FASTER ) );
+}
+
+Int EndSteps_heldBy( Bool hasNights, Int count, Real seconds )
+{
+	Int reached = 0;
+	while (reached < count && seconds >= EndSteps_heldAt( hasNights, count, reached ))
+		++reached;
+	return reached;
+}
+
 EndRowMoment EndSteps_rowAt( Real seconds, Int row, Bool isRight, Bool isCrowded )
 {
 	static const Real FIRST = 0.45f, APART = 0.11f, APART_CROWDED = 0.032f, RIGHT_LATER = 0.1f, COMES = 0.6f, SHOWS = 0.25f;
@@ -182,14 +199,26 @@ EndStampMoment EndSteps_ribbonAt( Real seconds )
 
 Real EndSteps_settled( EndStep step )
 {
-	static const Real MVP = 5.5f, SCORE = 4.0f, XP = 4.6f;
-	return step == END_STEP_MVP ? MVP : step == END_STEP_SCORE ? SCORE : step == END_STEP_XP ? XP : 0.0f;
+	switch (step)
+	{
+		case END_STEP_RESULT: return 6.3f;
+		case END_STEP_MVP: return 5.5f;
+		case END_STEP_SCORE: return 4.0f;
+		case END_STEP_XP: return 4.6f;
+	}
+	return 0.0f;
 }
 
 Real EndSteps_stands( EndStep step, Bool isCrowded )
 {
-	static const Real MVP = 7.8f, SCORE = 6.2f, SCORE_CROWDED = 9.0f, XP = 6.6f;
-	return step == END_STEP_MVP ? MVP : step == END_STEP_SCORE ? ( isCrowded ? SCORE_CROWDED : SCORE ) : step == END_STEP_XP ? XP : 0.0f;
+	switch (step)
+	{
+		case END_STEP_RESULT: return 8.4f;
+		case END_STEP_MVP: return 7.8f;
+		case END_STEP_SCORE: return isCrowded ? 9.0f : 6.2f;
+		case END_STEP_XP: return 6.6f;
+	}
+	return 0.0f;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -212,7 +241,7 @@ static Real s_seconds = 0.0f, s_fromSeconds = 0.0f;
 static Real s_turned = TURN;									///< seconds into the turn from s_from to s_at
 static Bool s_isUncovered = TRUE;
 static Real s_barShown = 0.0f, s_barSteps = 0.0f;		///< how much of it has come, and for how many steps it is laid
-static UnsignedInt s_updatedAt = 0;
+static UnsignedInt s_updatedAt = 0;						///< 0 until the first update, before which no time has passed
 static ScreenFilm s_film;
 static Real s_filmFrom = 0.0f;								///< the page's second at which the film's first frame is due
 static Bool s_hasFilm = FALSE;
@@ -250,7 +279,9 @@ static std::vector<ScreenCue> scoreCues( void )
 static void startSounds( void )
 {
 	std::vector<ScreenCue> cues;
-	if (isStep( s_at ) && s_steps[ s_at ] == END_STEP_MVP)
+	if (isStep( s_at ) && s_steps[ s_at ] == END_STEP_RESULT)
+		cues = EndScreenPages_heldCues( s_facts.held );
+	else if (isStep( s_at ) && s_steps[ s_at ] == END_STEP_MVP)
 		cues = EndScreenPages_mvpCues( s_facts.mvp, s_facts.isWon );
 	else if (isStep( s_at ) && s_steps[ s_at ] == END_STEP_SCORE)
 		cues = scoreCues();
@@ -299,9 +330,9 @@ static void uncover( void )
 	else if (isStep( s_from ) && s_steps[ s_from ] == END_STEP_DROP)
 		MatchDrop_close();
 	if (!isStep( s_at ))
-		ScoreScreenGraphsLayStep( FALSE );
+		s_facts.layScore( FALSE );
 	else if (s_steps[ s_at ] == END_STEP_SCORE)
-		ScoreScreenGraphsLayStep( TRUE );
+		s_facts.layScore( TRUE );
 	else if (s_steps[ s_at ] == END_STEP_DROP)
 		MatchDrop_open( s_screen, s_xp.drop, s_carrier );
 }
@@ -354,6 +385,7 @@ static UnicodeString stepName( EndStep step )
 {
 	switch (step)
 	{
+		case END_STEP_RESULT: return UIStyle::capitals( TheGameText->fetch( "GUI:EndResult" ) );
 		case END_STEP_MVP: return UnicodeString( u"MVP" );
 		case END_STEP_SCORE: return UIStyle::capitals( TheGameText->fetch( "GUI:SummaryScore" ) );
 		case END_STEP_XP: return UnicodeString( u"XP" );
@@ -425,6 +457,10 @@ static void drawPage( const OnlineBoard &board, EndStep step, Real seconds )
 	enum { UNDER_MVP = 170, UNDER_SCORE = 150, UNDER_XP = 200 };
 	switch (step)
 	{
+		case END_STEP_RESULT:
+			EndScreenPages_drawHeld( board, s_facts.held, seconds );
+			TheDisplay->staleBackdrop();
+			break;
 		case END_STEP_MVP:
 			if (s_hasFilm)
 				s_film.draw();
@@ -436,7 +472,7 @@ static void drawPage( const OnlineBoard &board, EndStep step, Real seconds )
 			break;
 		case END_STEP_SCORE:
 			drawGround( UNDER_SCORE );
-			ScoreScreenGraphsDrawStep( seconds );
+			s_facts.drawScore( seconds );
 			break;
 		case END_STEP_XP:
 			drawGround( UNDER_XP );
@@ -447,6 +483,11 @@ static void drawPage( const OnlineBoard &board, EndStep step, Real seconds )
 	}
 }
 
+static Int stepShown( void )
+{
+	return s_isUncovered ? s_at : s_from;
+}
+
 static void drawSteps( GameWindow *pane, WinInstanceData * )
 {
 	homeStandOn( TRUE );
@@ -455,7 +496,7 @@ static void drawSteps( GameWindow *pane, WinInstanceData * )
 	board.sight = homePaneBegin( pane );
 	board.zero = homeRect( 0, 0, 0, 0 );
 	homeCell( pane, board.sight, pressOn );
-	const Int shown = s_isUncovered ? s_at : s_from;
+	const Int shown = stepShown();
 	if (isStep( shown ))
 		drawPage( board, s_steps[ shown ], s_isUncovered ? s_seconds : s_fromSeconds );
 	const Bool isDropsOwn = isStep( shown ) && s_steps[ shown ] == END_STEP_DROP;
@@ -470,15 +511,15 @@ static void begin( void )
 	s_pane = homeMakePane( s_screen, "ScoreScreen.wnd:Steps", GameWinDefaultSystem, drawSteps );
 	s_pane->winSetPosition( 0, 0 );
 	s_pane->winSetSize( TheDisplay->getWidth(), TheDisplay->getHeight() );
-	if (s_facts.hasMvp && !s_facts.film.isEmpty())
+	if (s_facts.hasMvp && !s_facts.isHeld && !s_facts.film.isEmpty())
 		openFilm( s_facts.film.str(), 0.0f );
-	if (!s_hasFilm)
+	if (!s_hasFilm && !s_facts.isHeld)
 	{
 		turnTo( 0 );
 		return;
 	}
 	s_at = s_furthest = 0;
-	s_isOverVerdict = TRUE;
+	s_isOverVerdict = s_hasFilm;
 	startSounds();
 }
 
@@ -487,13 +528,19 @@ void EndScreenSteps_open( GameWindow *screen, const EndStepFacts &facts )
 	EndScreenSteps_close();
 	s_facts = facts;
 	s_screen = screen;
+	if (facts.isHeld)
+		s_steps.push_back( END_STEP_RESULT );
 	if (facts.hasMvp)
 		s_steps.push_back( END_STEP_MVP );
 	s_steps.push_back( END_STEP_SCORE );
 	s_isOpen = TRUE;
-	s_updatedAt = Clock_Milliseconds();
+	s_updatedAt = 0;
 	ScoreScreenVerdict_hold();
-	DEBUG_LOG(( "END STEPS mvp=%d notes=%d won=%d film=%s\n", facts.hasMvp, (Int)facts.mvp.notes.size(), facts.isWon, facts.film.str() ));
+	DEBUG_LOG(( "END STEPS held=%d mvp=%d notes=%d won=%d film=%s\n", facts.isHeld ? facts.held.count : -1, facts.hasMvp, (Int)facts.mvp.notes.size(),
+		facts.isWon, facts.film.str() ));
+	// a held match has no verdict before its first step, which itself comes out of the black
+	if (facts.isHeld)
+		begin();
 }
 
 Bool EndScreenSteps_bringXp( const OnlineXp &xp, const AsciiString &carrier )
@@ -512,8 +559,9 @@ Bool EndScreenSteps_bringXp( const OnlineXp &xp, const AsciiString &carrier )
 
 static void showBar( Real passed )
 {
-	static const Real WITH_MVP_FROM = 1.1f, COMES = 0.4f, STEPS_A_SECOND = 3.0f;
-	const Bool isEarly = s_steps[ s_at ] == END_STEP_MVP && s_seconds < WITH_MVP_FROM;
+	static const Real WITH_RESULT_FROM = 1.0f, WITH_MVP_FROM = 1.1f, COMES = 0.4f, STEPS_A_SECOND = 3.0f;
+	const EndStep step = s_steps[ s_at ];
+	const Bool isEarly = ( step == END_STEP_RESULT && s_seconds < WITH_RESULT_FROM ) || ( step == END_STEP_MVP && s_seconds < WITH_MVP_FROM );
 	if (!isEarly && s_isUncovered)
 		s_barShown = min( s_barShown + passed / COMES, 1.0f );
 	const Real steps = (Real)s_steps.size();
@@ -538,7 +586,7 @@ Bool EndScreenSteps_update( void )
 	if (!s_isOpen)
 		return FALSE;
 	const UnsignedInt now = Clock_Milliseconds();
-	const Real passed = ( now - s_updatedAt ) / 1000.0f;
+	const Real passed = s_updatedAt > 0 ? ( now - s_updatedAt ) / 1000.0f : 0.0f;
 	s_updatedAt = now;
 	if (s_at == VERDICT)
 	{
@@ -572,6 +620,11 @@ Bool EndScreenSteps_update( void )
 Bool EndScreenSteps_isOpen( void )
 {
 	return s_isOpen;
+}
+
+Bool EndScreenSteps_isCovering( void )
+{
+	return s_isOpen && isStep( stepShown() );
 }
 
 Bool EndScreenSteps_press( void )
